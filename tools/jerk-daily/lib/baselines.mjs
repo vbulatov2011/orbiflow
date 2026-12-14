@@ -47,13 +47,13 @@ export function motionOf(ep) {
 // JERK_ANOM). On the export of 6–11 Dec 2026: cold-start-hitch 430, tab-return 179, wheel-cadence-jerk 166,
 // tab-return-reload 31, view-switch-stall 22, drag-cadence-jerk 17, motion-cadence-jerk 2. The visual detectors
 // (ghosting, blur, blank, seams, DRS flicker) are not jerk: lib/notes.mjs judges those.
-export const JERK_ANOMALIES = new Set(['wheel-cadence-jerk', 'drag-cadence-jerk', 'motion-cadence-jerk', 'cold-start-hitch',
+export const JERK_ANOMALIES = new Set(['wheel-cadence-jerk', 'drag-cadence-jerk', 'motion-cadence-jerk', 'zoom-cadence-jerk', 'cold-start-hitch',
   'view-switch-stall', 'tab-return', 'tab-return-reload']);
 // Lifecycle / startup anomalies fire routinely on view switches or tab returns; when judging a note that names an
 // ongoing motion (scrolling, spinning, Play) or a different view, do not let an earlier lifecycle hitch mask a miss.
 export const LIFECYCLE_JERK_ANOMALIES = new Set(['cold-start-hitch', 'view-switch-stall', 'tab-return', 'tab-return-reload']);
 // Additional stall / gap anomalies emitted by client telemetry.
-export const STALL_ANOMALIES = new Set(['freeze-stall', 'shown-gap']);
+export const STALL_ANOMALIES = new Set(['freeze-stall', 'shown-gap', 'visual-stall']);
 
 // The perf lens's bar (scripts/perf/21_verdicts2.py): an episode stands out with at least 3 counted skips in at least
 // 60 frames, at a rate of at least max(10, the device's 75th-percentile episode rate for that motion) per 1000 frames.
@@ -308,6 +308,9 @@ export function caughtJerk(episodesInWindow, devKey, baselines, {
     const out = [];
     for (const k of raw) {
       if (!JERK_ANOMALIES.has(k) && !STALL_ANOMALIES.has(k)) continue;
+      // Play can share an episode with a hand gesture. A cadence error
+      // specific to that gesture does not establish a hitch in Play.
+      if (actHint === 'play' && /^(?:wheel|drag|zoom)-cadence-jerk$/.test(k)) continue;
       if (LIFECYCLE_JERK_ANOMALIES.has(k) && hasNoteTs && !startupNote) {
         // When the note names a view and no episode matched that view, do not blame a lifecycle hitch on another view.
         if (hasView && epViewMatch(e, viewParts) === 0) continue;

@@ -1,0 +1,165 @@
+// Class: visual and cadence complaints from any surface/print/chart, with several devices, browsers,
+// builds and actions in one window. Link what he named, count that evidence and replay that episode.
+// Synthetic notes, public config and in-memory export rows only. No collector or lab.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { classify, joinNotes, visualBaselines } from '../lib/notes.mjs';
+import { deviceKey, slim } from '../lib/telemetry.mjs';
+import { fixQueue, isDetectorNote, requestFor, requestsIndex } from '../lib/score.mjs';
+import { noteEpisode } from '../lib/recheck.mjs';
+
+const cfg = JSON.parse(readFileSync(new URL('../config.json', import.meta.url)));
+const ts = Date.parse('2026-12-14T18:27:00Z');
+const mac = 'macOS 10.15 · Safari 26.6 · GPU';
+const ipad = 'iPad · Chrome 159 · GPU';
+const row = (id, opts = {}) => ({
+  id, ts, durationMs: 1_000, frames: 60, primaryAction: 'drag', focused: true,
+  app: 'orbiflow', host: 'github-pages', sig: '2*32', print: 'jets', chart: 'disc',
+  deviceLabel: 'macOS 26 · Chrome 158 · M5 Max', dpr: 2, vp: '1841x1474',
+  buildId: 'abcdef1', urlHash: 'k=2*32&print=jets', ...opts,
+});
+const ep = (id, opts = {}) => ({ ...slim(row(id, opts), cfg), attended: true });
+const spoken = (text, dt = 0) => ({ id: 'n-synthetic-' + dt, text: 'Feedback for Orbiflow. ' + text, ts: ts + dt });
+const join = (text, list, opts) => joinNotes([spoken(text)], list, cfg, opts)[0];
+const queue = (items, recheck = []) => fixQueue({ notes: { items }, devices: {}, date: '2026-12-14', recheck }, cfg);
+const safari = (id, opts) => ep(id, { deviceLabel: mac, vp: '800x600', sess: 's-test', ...opts });
+
+test('an active, corroborated privacy-sized Safari note finds the right browser without claiming public Macs', () => {
+  const drag = safari(11, { ts: ts - 25_000 });
+  const play = safari(12, { ts: ts - 1_000, primaryAction: 'play', urlHash: 'k=2*32&print=jets&play=1' });
+  const wheel = safari(15, { ts: ts - 40_000, primaryAction: 'wheel', anomalies: [{ kind: 'wheel-cadence-jerk' }] });
+  const chrome = ep(13, { primaryAction: 'ambient', skips: 60, buildId: 'aaaaaaa' });
+  assert.equal(drag.devKey, 'other');
+  const words = 'I am scrolling on 2Star 3.2 in Safari and there is jitter.';
+  const [a, b] = joinNotes([spoken(words, -10_000), spoken('Things on 2-star 3-2 jump at first play but telemetry is not reflecting that.')], [chrome, play, drag, wheel, safari(14, { ts: ts + 15_000, durationMs: 16_000, primaryAction: 'play' })], cfg);
+  assert.equal(a.devKey, 'm5');
+  assert.equal(a.episodeId, 11);
+  assert.equal(a.caught, 'yes');
+  assert.equal(b.episodeId, 12);
+  assert.ok(!b.why.includes('wheel-cadence-jerk'), 'a Wheel anomaly says nothing about Play');
+  assert.ok(!b.evidenceEpisodes.includes(wheel.id));
+  const prompt = queue([a, b])[0].prompt;
+  for (const id of [11, 12]) assert.match(prompt, new RegExp('repro-episode.mjs ' + id + '\\b'));
+  assert.ok(!prompt.includes('s-test'));
+  assert.equal(b.build, play.build);
+  assert.equal(b.url, play.url);
+  assert.equal(b.browser, 'Safari');
+  assert.equal(isDetectorNote(b), true);
+  assert.match(b.telemetry, /repro-episode\.mjs 12\b/);
+  assert.equal(drag.devKey, 'other');
+  assert.equal(deviceKey(row(1, { deviceLabel: mac, vp: '800x600' }), cfg), 'other');
+  assert.equal(deviceKey(row(1, { deviceLabel: mac, vp: '800x600', deviceId: 'test-known' }),
+    { ...cfg, private: { deviceIds: { m5: ['test-known'] } } }), 'm5');
+  for (const list of [[chrome], [chrome, safari(9, { sig: '3333' })], [safari(9, { dpr: 1 })],
+    [safari(9, { deviceLabel: 'macOS 10.15 · Safari 17.0 · GPU' })], [safari(9, { primaryAction: 'play' })],
+    [{ ...drag, attended: false }], [drag, safari(8, { sess: 's-different' })]]) {
+    const n = join(words, list);
+    assert.equal(n.caught, 'no-telemetry', JSON.stringify(list.map(e => e.id)));
+    assert.ok(!n.telemetry?.includes('repro-episode.mjs'));
+  }
+  // Play and a wheel can be recorded in the same episode. Only the motion it
+  // describes can let a hand-cadence detector answer a complaint.
+  const mixed = ep(16, { primaryAction: 'play', actions: ['wheel', 'play'], anomalies: [{ kind: 'wheel-cadence-jerk' }] });
+  const switched = ep(17, { primaryAction: 'tc', actions: ['tc', 'play'], skips: 15 });
+  const spinning = join('I pressed play and now it stutters.', [mixed, switched]);
+  assert.equal(spinning.caught, 'no');
+  assert.deepEqual(spinning.evidenceEpisodes, [mixed.id]);
+  assert.equal(join('As I scroll it stutters.', [mixed]).caught, 'yes');
+  assert.equal(join('Everything stutters.', [drag]).caught, 'no-telemetry');
+  assert.equal(join('I see jitter on the iPad in Safari.', [chrome, drag]).devKey, 'ipad');
+});
+
+test('same device, different browsers, builds, prints, charts or surfaces do not answer a complaint', () => {
+  const left = ep(1, { deviceLabel: mac, sig: '∞*∞', chart: 'uhp', ts: ts - 10_000, urlHash: 'k=i*i&chart=uhp' });
+  const words = 'In Safari on infinity star infinity half plane, the bottom part is cut off.';
+  const rest = [{ dev: 'Mac · Chrome 150', devModel: 'Chrome', browser: 'Chrome' }, { chart: 'disc' },
+    { print: 'pebbles' }, { sig: '3f*∞×' }, { build: 'aaaaaaa' }].map((o, i) =>
+    ({ ...left, id: i + 2, ts: ts - 75_000, anom: ['viewport-clip'], ...o }));
+  const n = join(words, [...rest, left]);
+  assert.equal(n.episodeId, left.id);
+  assert.equal(n.caught, 'no');
+  assert.match(n.why, /viewport/);
+  assert.deepEqual(n.evidenceEpisodes, [left.id]);
+  const [q] = queue([n]);
+  assert.deepEqual(q.episodes, [left.id]);
+  assert.match(q.prompt, /repro-episode\.mjs 1 replays/);
+  assert.equal(q.url, left.url);
+});
+
+test('figure loss and clipping require the corresponding detector, unrelated pops cannot hide them', () => {
+  const base = visualBaselines(Array.from({length: 25}, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  const hit = (text, event) => join(text, [ep(1, event)], { visualBaselines: base });
+  const pop = kind => ({ popEvents: [{ kind }], pops: 1 });
+  const anomaly = kind => ({ anomalies: [{ kind }] });
+  for (const [text, yes, no] of [
+    ['The scrolls keep appearing and disappearing.', pop('local-figure-pop'), pop('chroma-pop')],
+    ['The scrolls are jumping as I drag.', pop('local-figure-pop'), pop('thickness-pop')],
+    ['The bottom part is cut off.', anomaly('viewport-clip'), anomaly('border-stray-ink')],
+    ['The picture no longer fits in my window.', anomaly('viewport-clip'), pop('uhp-bottom-pop')],
+    ['There is a black screen.', pop('partial-blank-pop'), pop('local-figure-pop')],
+  ]) {
+    assert.equal(hit(text, yes).caught, 'yes', text);
+    assert.equal(hit(text, no).caught, 'no', text);
+  }
+  for (const kind of ['wheel-jerk-pop', 'cadence-jerk-pop', 'uhp-top-pop', 'uhp-bottom-pop', 'partial-blank-pop', 'zoom-quality-pop', 'local-figure-pop']) {
+    assert.equal(hit('The picture pops.', pop(kind)).caught, 'yes', kind);
+  }
+  for (const kind of ['zoom-cadence-jerk', 'visual-stall']) assert.equal(hit('The picture stutters.', anomaly(kind)).caught, 'yes', kind);
+  assert.equal(hit('It jumps on screen.', anomaly('visual-stall')).caught, 'yes');
+  for (const [kind, family] of [['local-figure-pop', 'figure'], ['viewport-clip', 'clip'], ['zoom-quality-pop', 'switch']]) {
+    const event = ep(1, { ...pop(kind), ...anomaly(kind) });
+    const counts = visualBaselines([event], cfg)[event.devKey].families;
+    for (const key of [family, 'pops', 'any']) assert.equal(counts[key].p75, 1, kind + ' counted twice');
+  }
+  assert.notEqual(classify('The menu label is cut off.').category, 'visual');
+});
+
+test('what he said the meter missed outranks detections, including counters stuck and missing local jumps', () => {
+  for (const text of [
+    'Things are jerking and the skips is not being updated.',
+    "It stutters but the skip count isn't updating.",
+    'The scrolls jump as I drag. The telemetry should count these under pops.',
+    'The scrolls are appearing and disappearing. This is not always counted as pops.',
+    'The top part is clipped and the meter never registers it.',
+  ]) {
+    const n = join(text, [ep(1, { anomalies: [{ kind: 'viewport-clip' }], popEvents: [{ kind: 'local-figure-pop' }], skips: 10 })]);
+    assert.equal(n.caught, 'no', text);
+    assert.equal(isDetectorNote(n), true, text);
+    assert.equal(queue([n])[0].kind, 'detector');
+  }
+  assert.ok(isDetectorNote({ category: 'visual', detectorBug: true }));
+  assert.ok(isDetectorNote({ category: 'jerk', meterMissedClaim: true }));
+  for (const text of ['The new build has not updated, the skips are okay.', 'The skip counter is updating.',
+    'The telemetry should count skips per minute.', 'The zoom is not updating when I hit the button.']) {
+    assert.equal(classify(text).meterMissedClaim, false, text);
+  }
+});
+
+test('a crowded window replays the chosen action, never an arbitrary middle row, also on recheck', () => {
+  const pad = (id, opts) => ep(id, { deviceLabel: ipad, vp: '1376x894', sig: 'oooo', print: 'scrolls', ...opts });
+  const matches = pad(9, { ts: ts - 9_000, urlHash: 'k=oooo&print=scrolls' });
+  const list = [pad(1, { ts: ts - 120_000 }), pad(2, { ts: ts - 20_000, sig: 'ooooooo', print: 'pebbles', primaryAction: 'info' }),
+    pad(3, { primaryAction: 'info' }), matches];
+  const n = join('On O-O-O-O, the scrolls are appearing and disappearing while I drag and not always counted as pops.', list);
+  const q = queue([n])[0];
+  assert.equal(q.url, matches.url);
+  assert.match(q.prompt, /repro-episode\.mjs 9 replays/);
+  assert.ok(!q.episodes.includes(2));
+  assert.equal(noteEpisode(n, new Map(list.map(e => [e.id, e]))).id, matches.id);
+});
+
+test('an exact note ID beats a nearby heading, and unrelated historical complaints stay off the queue', () => {
+  const idx = requestsIndex('## Mon 14 Dec 2026, 09:04, spoken · n-1214-090402\n## Mon 14 Dec 2026, 09:04, spoken · n-1214-090416\n');
+  assert.equal(requestFor({ id: 'n-1214-090416', pt: '2026-12-14 09:04' }, idx, cfg).heading, idx[1].heading);
+  assert.equal(requestFor({ id: 'n-1214-090459', pt: '2026-12-14 09:04' }, idx, cfg), null);
+  const builds = { abcdef1: { id: 'abcdef1', known: true, onMain: true, commitsBehind: 12, hoursBehind: 3 } };
+  const stale = suffix => join('The jets stutter.', [ep(1, { buildId: 'abcdef1' + suffix })], { builds }).buildLag;
+  assert.equal(stale('@dirty.behind'), null);
+  assert.equal(stale('@behind').hoursBehind, 3);
+  const n = join('The jets stutter.', [ep(1)]);
+  const old = { devKey: 'm5', sig: '2*32', print: 'jets', status: 'waiting', category: 'jerk', view: '2*32 · jets', text: 'Synthetic', fixCommit: '0000000' };
+  const prior = [{ chart: 'disc' }, { chart: 'uhp' }, { category: 'ui' }, { category: 'feature' }, { category: 'math' }]
+    .map((o, i) => ({ ...old, noteId: 'old-' + i, ...o }));
+  assert.deepEqual(queue([n], prior)[0].earlierNoteIds, ['old-0']);
+});

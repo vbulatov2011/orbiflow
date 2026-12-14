@@ -410,6 +410,25 @@ test('recheckQueue: the caller\'s own attended marks are used as they are', asyn
   assert.ok(plain.every((e) => !('attended' in e)));
 });
 
+test('recheckQueue: a dirty build, other browser, different chart and public visitor cannot verify a reported fix', async () => {
+  const w = world(), note = w.notes.A;
+  const origin = w.episodes.find(e => e.id === 'epA');
+  const base = { ...origin, chart: 'uhp', browser: 'Safari', url: 'k=3333&print=jets&chart=uhp' };
+  const later = { ...base, id: 'later', build: short('f1'), ts: T(THU, 12, 0) };
+  const check = async (...rows) => (await run({ notes: [note], episodes: [base, ...rows] })).items[0];
+  for (const alt of [{ build: short('f1') + '@dirty' }, { devKey: 'other' }]) {
+    const got = await check({ ...later, ...alt });
+    assert.equal(got.status, 'waiting');
+    assert.equal(got.liveTs, null);
+  }
+  for (const alt of [{ browser: 'Chrome' }, { chart: 'disc' }]) {
+    const got = await check({ ...later, ...alt });
+    assert.equal(got.status, 'waiting');
+    assert.equal(got.liveTs, later.ts);
+  }
+  assert.equal((await check(later)).status, 're-seen');
+});
+
 test('recheckQueue: notes older than 14 days are left out, and with none left git is not asked', async () => {
   const calls = [];
   const { items } = await run({ now: T('2026-12-26', 12, 0), calls });

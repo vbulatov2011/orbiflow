@@ -45,7 +45,7 @@ function finalizeSkipBreakdown(sb) {
   return out;
 }
 
-const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk']);
+const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk', 'zoom-cadence-jerk']);
 
 function classifyHzBucket(hzVal, pacerDivVal) {
   if (hzVal >= 50 && hzVal <= 70) return '60 Hz';

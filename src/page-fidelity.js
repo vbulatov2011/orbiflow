@@ -4,6 +4,7 @@ import { createGovernor, readGlRenderer } from './governor.js';
 import { getKnobs } from './knobs.js';
 import { createPageMeter, isLocalDevHost, QUALITY_TRANSITION_KINDS } from './page-meter.js';
 import { computeCameraFidelityMotion } from './fidelity.js';
+import { watchViewportFidelity } from './viewport-fidelity.js';
 import { createSkipLogger, DEFAULT_TELEMETRY_ENDPOINT } from './skip-log.js';
 import { createUnfocusedIdleController, parseIdleSleepMs } from './idle-sleep.js';
 import { mountBuildWatch, STILL_MS } from './build-watch.js';
@@ -707,6 +708,7 @@ export function createPageFidelity(deps) {
     if (typeof fidelity.sampleDragCadence === 'function') {
       const popsBefore = fidelity.pops();
       dragCadRes = fidelity.sampleDragCadence({
+        drew: !!(activeDraw && shown2Now),
         holding: holdingNow, moving: !!(fstate.didMove || zoomActiveGlobal),
         wheeling: wheelActiveNow, wheelKind: wheelKindNow,
         playing: playCtrl.getPlay()?.kind === 'go', coasting: !!(disc.moving() && !holdingNow),
@@ -1010,6 +1012,13 @@ export function createPageFidelity(deps) {
       cardsEl, isPainting: () => getFluid().isPainting(),
     });
     skipLog.onViewChange('init');
+    // A clipped pane can stay still for the rest of the visit. Observe layout
+    // independently of the draw loop. The meter's onPop/onAnomaly hooks also
+    // wake the logger for an episode without any further rendered frames.
+    const viewportWatch = watchViewportFidelity({ rootEl, report: info => fidelity.noteViewportFault(info) });
+    rootEl?.ownerDocument?.defaultView?.addEventListener('pagehide', event => {
+      if (!event.persisted) viewportWatch.destroy();
+    });
     syncLateGlDevice();
 
     const explicitIdleMs = parseIdleSleepMs(search, hash, null);

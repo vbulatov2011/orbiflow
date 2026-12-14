@@ -551,6 +551,15 @@ export function createSkipLogger(deps = {}) {
     c.idSerial = arr.length && typeof arr[arr.length - 1].id === 'number' && arr[arr.length - 1].id > 0 ? arr[arr.length - 1].id : 0;
   };
   const resetRingCursor = (c) => { c.idx = 0; c.serial = -1; c.idSerial = 0; };
+  // The tracker evicts the oldest entry after 24 anomalies. A full ring
+  // can change while its length stays constant, even with zero new draws.
+  function hasPendingAnomaly(fid, reset = false) {
+    if (episodeExtraAnomalies.length) return true;
+    const list = fid?.anomalies;
+    if (!Array.isArray(list) || !list.length) return false;
+    const last = list[list.length - 1];
+    return reset || list.length > anomCursor.idx || last?.seq > anomCursor.serial || last?.id > anomCursor.idSerial;
+  }
 
   const snapshotFidelity = () => tryCall(deps.getFidelity);
   const snapshotGovernor = () => tryCall(deps.getGovernor);
@@ -1109,7 +1118,7 @@ export function createSkipLogger(deps = {}) {
       const deltaFrames = (syncGenReset || frames < lastReportedFrames) ? frames : frames - lastReportedFrames;
       const deltaSkips = (syncGenReset || skips < lastReportedSkips) ? skips : skips - lastReportedSkips;
       const deltaPops = (fidGenReset || popsNow < lastReportedPops) ? popsNow : popsNow - lastReportedPops;
-      const hasNewAnom = episodeExtraAnomalies.length > 0 || !!(fid && Array.isArray(fid.anomalies) && (fidGenReset ? fid.anomalies.length > 0 : fid.anomalies.length > anomCursor.idx));
+      const hasNewAnom = hasPendingAnomaly(fid, fidGenReset);
       let hasGhosting = false;
       if (typeof deps.getGhostWindowMax === 'function') {
         const gwPeek = readGhostWindow(true);
@@ -1245,7 +1254,7 @@ export function createSkipLogger(deps = {}) {
     noteZoomSample(readCurrentZoom(view.zoom));
     const actions = activeActionsList(tNow, view);
     const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
-    const hasNewAnom = episodeExtraAnomalies.length > 0 || !!(fid && Array.isArray(fid.anomalies) && fid.anomalies.length > anomCursor.idx);
+    const hasNewAnom = hasPendingAnomaly(fid);
     const hasAnyIssueOrSwipeBase = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting;
     const allowStaticVisit = reason === 'visit' || hasUiEventInEpisode || episodeJsErrors > 0 || ((reason === 'hidden' || reason === 'pagehide') && !visitLoggedForView && Math.max(0, tNow - episodeStartMs) >= 1200);
     let hasShortSlowSignal = episodeViewSwitchMs >= 150 || episodeLongTasks > 0;
@@ -1847,7 +1856,7 @@ export function createSkipLogger(deps = {}) {
       const deltaFrames = syncGenReset ? (Number(st?.frames) || 0) : Math.max(0, (Number(st?.frames) || 0) - lastReportedFrames);
       const deltaPops = fidGenReset ? (Number(fid?.pops) || 0) : Math.max(0, (Number(fid?.pops) || 0) - lastReportedPops);
       const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0 || currentView.playing || hasUiEventInEpisode;
-      if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace)) {
+      if (deltaSkips > 0 || deltaPops > 0 || hasPendingAnomaly(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace)) {
         flush(reason, { ...currentView, tier: next.tier ?? currentView.tier });
       } else { clearTimers(); syncCursors(st, fid); }
       prevViewSnapshot = compactPrevView(leavingView, leavingUi, reason);

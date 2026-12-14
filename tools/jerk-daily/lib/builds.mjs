@@ -50,6 +50,10 @@ export function buildIdOf(build) {
   return /^[0-9a-f]{4,40}$/.test(id) ? id : null;
 }
 
+// A build marked dirty identifies its parent revision only. A clean @behind build still has
+// a known source and its lag can be measured like any other. Older time suffixes stay valid.
+export const dirtyBuild = build => /@(?:[^.]+\.)*dirty(?:\.|$)/i.test(String(build ?? ''));
+
 function defaultSpawn(cmd, args, opts) {
   return spawnSync(cmd, args, opts);
 }
@@ -479,7 +483,9 @@ export function lagBetween(resolved, build, newest) {
  */
 export function inUseTable({ resolved, episodes = [], staleHours = 2, isLive = () => true, isAttended = (e) => e?.attended === true, devKeys = null } = {}) {
   const mainCode = (b) => Boolean(b?.known && (b.onMain || b.state === 'rebased'));
-  const eps = (episodes ?? []).filter((e) => e && Number.isFinite(e.ts) && e.build).sort((a, z) => a.ts - z.ts);
+  const keys = devKeys ? new Set(devKeys) : null;
+  const eps = (episodes ?? []).filter(e => e && Number.isFinite(e.ts) && e.build && !dirtyBuild(e.build)
+    && (!keys || keys.has(e.devKey))).sort((a, z) => a.ts - z.ts);
   const timeline = {};
   for (const e of eps) {
     if (!isLive(e)) continue;
@@ -500,9 +506,8 @@ export function inUseTable({ resolved, episodes = [], staleHours = 2, isLive = (
     }
   }
   const table = { staleHours, timeline, pairs, devices: {}, rows: {} };
-  const keys = devKeys ? new Set(devKeys) : null;
   for (const e of eps) {
-    if (!isAttended(e) || (keys && !keys.has(e.devKey))) continue;
+    if (!isAttended(e)) continue;
     const frames = Number(e.frames) || 0;
     const lag = lagAtFrom(table, resolved, e.ts, e.build);
     const d = (table.devices[e.devKey] ??= { frames: 0, staleFrames: 0, judgedFrames: 0, stale: null });
@@ -518,7 +523,7 @@ export function inUseTable({ resolved, episodes = [], staleHours = 2, isLive = (
  *  (null when the build is unknown to git, or the table never measured it). A build newer than every live one, or one
  *  run before any, is the newest itself: nothing behind. */
 export function lagAtFrom(table, resolved, ts, build) {
-  if (!table || build == null) return null;
+  if (!table || build == null || dirtyBuild(build)) return null;
   const b = findBuild(resolved, build);
   if (!b?.known) return null;
   const list = table.timeline?.[b.repoName ?? ''] ?? [];

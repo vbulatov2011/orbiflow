@@ -231,7 +231,10 @@ test('lags in use: each episode and note is judged against the newest live build
     ep('m5', 6.5, short('w1'), 600), // off main: judged against m6 (it lacks 4)
     ep('pixel10', 7, 'fb5c68f', 900), // unknown to git: not judged
   ];
+  const dirty = short('m6') + '@dirty.behind';
+  episodes.push(ep('other', 1.3, short('m6'), 400), ep('ipad', 1.4, dirty, 200));
   const t = inUseTable({ resolved: res, episodes, staleHours: 0.5, devKeys: ['ipad', 'm5', 'pixel10'] });
+  assert.equal(lagAtFrom(t, res, at(2), dirty), null, 'uncommitted changes cannot be placed on the live timeline');
   assert.deepEqual(t.timeline, { '': [{ ts: at(1.2), build: short('m2') }, { ts: at(4.5), build: short('m6') }] });
   assert.deepEqual(Object.keys(t.pairs).sort(), [short('m2'), short('m6'), short('w1')].sort()); // m6 against m2: nothing behind
   assert.equal(t.pairs[short('m6')][short('m2')].commitsBehind, 0);

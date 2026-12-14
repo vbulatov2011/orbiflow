@@ -156,6 +156,19 @@ export function createFidelityTracker({
     return entry;
   }
 
+  // A confirmed local fault belongs in both histories. Suppress both halves
+  // of one blink together, and keep each history's independent sequence.
+  function noteVisualFault(kind, detail) {
+    if (!detail) return null;
+    const t = Number.isFinite(detail.t) ? detail.t : nowFn();
+    // A deliberate change of picture can replace its figures. Its canvas
+    // must still fit the viewport, even during the first second of a visit.
+    if (kind === 'local-figure-pop' && t < suppressUntil) return null;
+    const fields = { ...detail, t, kind };
+    if (!recordAnomaly(kind, { ...fields, cooldownMs: REFRACTORY_MS })) return null;
+    return recordPop(fields);
+  }
+
   function onRedBytes(bytes, meta, nowT) {
     readbacks += 1;
     let sumL2 = 0, sumHF2 = 0, sumFine2 = 0, sumW = 0;
@@ -847,7 +860,7 @@ export function createFidelityTracker({
     prevKinStep = step;
   }
 
-  function sampleDragCadence({ holding = false, moving = false, wheeling = false, wheelKind = '', playing = false, coasting = false, sliding = false, zooming = false, stepPx = 0, dxPx = 0, dyPx = 0, dtMs = 16.67, t } = {}) {
+  function sampleDragCadence({ holding = false, moving = false, wheeling = false, wheelKind = '', playing = false, coasting = false, sliding = false, zooming = false, drew = true, stepPx = 0, dxPx = 0, dyPx = 0, dtMs = 16.67, t } = {}) {
     const nowT = Number.isFinite(t) ? t : nowFn(), step = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0, dt = Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 16.67;
 
     if (!holding) {
@@ -862,6 +875,24 @@ export function createFidelityTracker({
       if (step < CADENCE_ZERO_PX) {
         if (kinCount === 0 && !moving) return IDLE_CADENCE;
         kinStillMs += dt;
+        // Play with live fluid can deliver a fresh drawing on every beat
+        // while the camera freezes. On the fourth stationary step the
+        // short catch-up detector forgets its history. Capture the hold
+        // here, even if the camera never catches up. No inference about
+        // what the compositor presented, or how many refreshes were lost.
+        if (kinMode === 'play' && drew && !sliding && !coasting && kinZeroRun === 3 &&
+            kinWarmFrames >= 8 && kinEma >= 0.7 && kinMovedAt >= suppressUntil &&
+            nowT - kinMovedAt <= CADENCE_PAUSE_MS) {
+          let steady = true;
+          for (let i = 1; i <= 4; i++) {
+            const prior = kinSteps[(kinHead + CADENCE_WIN - kinZeroRun - i) % CADENCE_WIN];
+            if (Math.abs(prior - kinEma) > 0.2 * kinEma) steady = false;
+          }
+          if (steady) recordAnomaly('visual-stall', {
+            t: nowT, mode: kinMode, severity: 'high', heldFrames: kinZeroRun + 1,
+            durationMs: Math.round(nowT - kinMovedAt), meanStepPx: +kinEma.toFixed(2),
+          });
+        }
         if (kinStillMs > CADENCE_PAUSE_MS) { resetKinCadenceWindow(); return IDLE_CADENCE; }
       } else kinStillMs = 0;
 
@@ -870,10 +901,11 @@ export function createFidelityTracker({
       // a single step that covers the missing travel at the preceding speed.
       let stall = null;
       if (step >= CADENCE_ZERO_PX) {
-        if (kinZeroRun >= 1 && kinZeroRun <= 3 && kinWarmFrames >= 8 && kinEma >= 2.5 &&
+        const steadyPlay = kinMode === 'play' && !sliding && !coasting;
+        if (kinZeroRun >= 1 && kinZeroRun <= 3 && kinWarmFrames >= 8 && kinEma >= (steadyPlay ? 0.7 : 2.5) &&
             !discreteMouseWheel && kinMode !== 'slide' && nowT >= suppressUntil) {
           const expected = kinEma * (kinZeroRun + 1);
-          let steady = step >= 8 && Math.abs(step - expected) <= 0.2 * expected;
+          let steady = step >= (steadyPlay ? 1.4 : 8) && Math.abs(step - expected) <= 0.2 * expected;
           for (let i = 1; steady && i <= 4; i++) {
             const prev = kinSteps[(kinHead + CADENCE_WIN - kinZeroRun - i) % CADENCE_WIN];
             steady = Math.abs(prev - kinEma) <= 0.2 * kinEma;
@@ -1117,6 +1149,8 @@ export function createFidelityTracker({
       pboKicks: () => glPipe.getKickCount(),
       // Per-frame queries read the live values. Only a full report needs copies of the histories and spatial metrics.
       grade: effectiveGrade, pops: () => pops, ppt: () => ppt, drsScale: () => drsScale, hasValidSpatial: () => spatial.valid,
+      noteLocalFigurePop: detail => noteVisualFault('local-figure-pop', detail),
+      noteViewportFault: detail => noteVisualFault('viewport-clip', detail),
       noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, dispose: () => glPipe.detachGL(), get,
     };
 }

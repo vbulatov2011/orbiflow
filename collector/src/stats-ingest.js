@@ -500,6 +500,21 @@ function sanitizeTrace(raw) {
   return out;
 }
 
+// Keep measurements attached to both the pop and the anomaly. Only the
+// latter is available on compact episode reads. Do not forward arbitrary
+// properties supplied by a client.
+function visualEvidence(event) {
+  const clean = {};
+  for (const name of ['mode', 'source', 'pane', 'edge', 'channel', 'direction']) {
+    if (typeof event[name] === 'string' && event[name]) clean[name] = sanitizeStr(event[name], 48);
+  }
+  for (const name of ['px', 'x', 'y', 'copies', 'lost', 'gained', 'offsetPx', 'viewportW', 'viewportH', 'paneW', 'paneH',
+    'heldFrames', 'durationMs', 'meanStepPx', 'dtMs', 'missedFrames', 'dP', 'prevStepPx', 'emaPx']) {
+    if (Number.isFinite(event[name])) clean[name] = round3(clampNum(event[name], -1000000, 10000000, 0));
+  }
+  return clean;
+}
+
 function sanitizePopEvents(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
@@ -519,6 +534,7 @@ function sanitizePopEvents(raw) {
       ...(ev.ppt !== null && ev.ppt !== undefined ? { ppt: round2(clampNum(ev.ppt, 0, 1000, 0)) } : {}),
       ...(ev.tier !== undefined ? { tier: clampInt(ev.tier, -10, 100, 0) } : {}),
       ...(ev.abrupt ? { abrupt: true } : {}),
+      ...visualEvidence(ev),
     });
   }
   return out;
@@ -601,6 +617,7 @@ function sanitizeAnomalies(raw, cap = 24) {
       ...(an.ts !== undefined ? { ts: clampInt(an.ts, 0, 9999999999999, 0) } : {}),
       kind,
       severity,
+      ...visualEvidence(an),
     };
     const numFields = [
       'ppt', 'simPpt', 'ghostMax', 'stepPx', 'copies', 'velPxPerSec', 'drawHz',

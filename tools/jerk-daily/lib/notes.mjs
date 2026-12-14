@@ -35,6 +35,7 @@ async function optionalPart(name) {
 // lib/baselines.mjs: computeBaselines(slimEpisodes7d, config), motionOf(ep), caughtJerk(episodesInWindow, devKey,
 // baselines). While it is not there, ruleCaughtJerk below applies the same rule (DESIGN-v2 §8).
 const BASELINES = await optionalPart('baselines');
+const BUILDS = await optionalPart('builds');
 // orbiflow's reader of his notes (tools/lib/notes-telemetry.mjs: summarize, formatNote, windowOf; pure, no network and
 // no file): the block a fix-queue item carries is the one tools/notes-telemetry.mjs would print, made here from the
 // local store's episodes, never from the worker (DESIGN-v3 §8, §10). Null outside orbiflow's tree.
@@ -398,6 +399,8 @@ const RULES = [
   R('visual', 'jumps', 1, /\bjump(?:s|ing|ed|y)?\b(?!\s+(?:to|between|back)\b)/gi),
   R('visual', 'quality-switch', 2, /\b(?:switch\w*|alternat\w*|chang\w*|transition\w*|jump\w*|goes|went|flip\w*)\s+(?:\w+\s+){0,2}(?:from|between)\s+(?:\w+\s+){0,2}(?:low|high|regular|reduced|blurry|sharp|fine|coarse)\b|\b(?:switch\w*|alternat\w*|transition\w*|jump\w*)\b[^.]{0,40}?\b(?:higher|lower|low|high|finer|coarser|reduced) (?:quality|resolution|scale|res\b|model)|\b(?:low|high) (?:quality|resolution) (?:to|and) (?:low|high)\b|\bsharp (?:jump|transition|change|discontinuit)\w*|\btransition\w*\b[^.]{0,60}?\b(?:is|was|looks|seems|feels) (?:a little |a bit |kind of |quite |very |too )?(?:clunky|rough|abrupt|bad|jarring|obvious|noticeable)\b/gi),
   R('visual', 'flicker', 3, /\bflicker\w*|\bshimmer\w*/gi),
+  R('visual', 'clipped', 3, /\b(?:top|bottom|left|right|picture|image|rendering|canvas|pattern|view|disc|globe)(?: (?:part|half|edge|side|row|of the (?:picture|image|view|canvas|pattern)))? (?:is |was |gets? |got |looks? )?(?:cut off|clipped|cropped)\b|\b(?:picture|image|rendering|canvas|pattern|view|disc|globe|halves) (?:no longer |doesn't |does not |don't |is not |isn't )fit(?:s|ting)? (?:in|on|into) (?:the |my )?(?:window|screen|viewport)\b/gi),
+  R('visual', 'figure-loss', 3, /\b(?:scrolls?|figures?|motifs?|pinwheels?|commas?|pebbles?|clocks?|copies)\b (?:are |is |keep |keeps |just |suddenly |appearing and )*(?:disappear\w*|vanish\w*|jump(?:s|ing|ed)?)\b/gi),
   R('visual', 'blank', 3, /\b(?:black|white|blank) (?:screen|swaths?|background)\b|\brendered (?:as )?(?:black|white)\b|\bjust black\b|\ball white\b|\b(?:everything|things|they|circles?|lines?|labels?|the \w+) (?:just )?(?:disappear(?:s|ed|ing)?|vanish\w*)\b(?! (?:when|once|after|if))|\bdisappear(?:s|ed|ing)? and (?:then )?reappear\w*|\bappearing (?:and )?disappearing\b/gi),
   R('visual', 'halo', 3, /\bhalos?\b/gi),
   R('visual', 'moire', 3, /\bmoir[eé]\w*/gi),
@@ -474,10 +477,18 @@ const METER_WORD = /\b(?:skip\w*|jerk\w*|stutter\w*|hitch\w*|judder\w*|jitter\w*
 // MISSED reads as no claim): the ghosts, the ghost count, the meter, the counter, the bar or the telemetry, then did not,
 // didn't, does not, doesn't or never, then show, catch or count, then it, them or that.
 const METER_SUBJECT_MISSED = /\bthe (?:ghosts?|ghost count|meter|counter|bar|telemetry)\s+(?:did not|didn't|does not|doesn't|never)\s+(?:show(?:ed|s)?|catch(?:es)?|caught|count(?:ed|s)?)\s+(?:it|them|that)\b/i;
+// A counter stuck while the picture moves, or a request to count the jumps he is seeing now.
+// "The build is not updating" and general proposals for new statistics say nothing about a miss.
+const STUCK_COUNTER = /\b(?:(?:skip|pop|ghost)s?(?: (?:count|counter))?|meter|counter|telemetry) (?:is not |are not |was not |isn't |aren't |doesn't |does not |didn't |never )(?:being )?(?:updat\w*|increas\w*|chang\w*)\b/i;
+const COUNT_THESE = /\b(?:telemetry|meter|counter) should (?:also )?count (?:this|that|these|those|them) (?:as|under|in) (?:the )?(?:skips?|pops?|ghosts?)\b/i;
 // The index of the first claim that the meter missed it, or -1.
 function missedAt(t) {
   if (!METER_WORD.test(t)) return -1;
   const at = [];
+  const stuck = STUCK_COUNTER.exec(t);
+  if (stuck) at.push(stuck.index);
+  const count = COUNT_THESE.exec(t);
+  if (count && /\b(?:jump(?:s|ing)?|jerk(?:s|ing)?|disappear(?:s|ing)?|flicker(?:s|ing)?|stutter(?:s|ing)?)\b/i.test(t)) at.push(count.index);
   const m = MISSED.exec(t);
   if (m) at.push(m.index);
   const ms = METER_SUBJECT_MISSED.exec(t);
@@ -554,7 +565,7 @@ const NOT_SIG_BEFORE = /\b(?:pixel|macos|ios|safari|chrome|chromium|version|wind
 // handles/funnels ("O", "OOF"), written as the page writes it but with ∗ for the mirror ("four star two" → 4∗2).
 export function sigHint(text) {
   if (typeof text !== 'string' || !text) return null;
-  const s = text.replace(/[∗*]/g, ' star ').replace(/∞/g, ' infinity ').replace(/×/g, ' X ').replace(/•/g, ' dot ')
+  const s = text.replace(/(\d)star\b/gi, '$1 star').replace(/[∗*]/g, ' star ').replace(/∞/g, ' infinity ').replace(/×/g, ' X ').replace(/•/g, ' dot ')
     .replace(/(?<=[0-9A-Za-z])-(?=[0-9A-Za-z])/g, ' ');
   const toks = [];
   const re = /[A-Za-z]+[0-9]*[A-Za-z]*|[0-9]+(?:\.[0-9]+)?[A-Za-z]?|[,;:.!?()]/g;
@@ -717,14 +728,14 @@ export function deviceHintsOf(text) {
 
 const ACT_RULES = [
   ['zoom', /\bzoom\w*|\bpinch\w*/i],
-  ['play', /\bplay(?:ing|s|ed)?\b|\banimation\b/i],
+  ['play', /\bplay(?:ing|s|ed)?\b|\banimation\b|\bturned on (?:the )?spinning\b/i],
   ['draw', /\bdraw\w*|\bpaint\w*/i],
   ['twist', /\btwist\w*|\bslider\b/i],
   ['rotate', /\brotat\w*|\bspin\w*|\bturn(?:ing|s)?\b/i],
   ['scroll', /\bscroll\w*|\bdrag\w*|\bswip\w*|\bpan(?:ning)?\b|\bflick(?:s|ed|ing)?\b/i],
   ['unfold', /\bunfold\w*|\bzip it up\b|\btiling\b/i],
 ];
-const ACT_MATCH = { zoom: /zoom|wheel|pinch/, play: /play|ambient/, draw: /paint/, twist: /slide/, rotate: /turn|drag/, scroll: /drag|wheel/, unfold: /unfold|zip/ };
+const ACT_MATCH = { zoom: /zoom|wheel|pinch/, play: /play/, draw: /paint/, twist: /slide/, rotate: /turn|drag/, scroll: /drag|wheel/, unfold: /unfold|zip/ };
 
 // classify(text) -> {category, symptoms, deviceHint, viewHint} (CONTRACT.md), plus deviceHints (every device his words
 // allow, the likeliest first: "my phone" allows both Pixels), deviceSure (he named one device), actHint (what he was
@@ -1028,20 +1039,23 @@ export function ghostSummary(slimEpisodes = [], config, { pageKey = null } = {})
 // ghost frames per 1000 frames (ghostPer1k, DESIGN-v3 §7). `pops` is every pop event the top bar counts; `any` is every
 // family. No family counts a grade any more: a ghost grade of moderate or worse sits in most windows of four devices of
 // five (77 % on the M5), so it made most ghost notes read caught by chance; it stays only as rareGhostGrade below.
-const SWITCH_POPS = ['visual-jump', 'tier-change', 'child-drop', 'child-init', 'child-exit', 'dye-res', 'drs-snap',
-  'lod-switch', 'render-path-switch', 'quality-switch', 'octave', 'zoom-blur-pop', 'zoom-sharpen-pop', 'sharpness-pop'];
+const SWITCH_POPS = ['visual-jump', 'tier-change', 'child-drop', 'child-init', 'child-exit', 'child-blend', 'dye-res', 'render-res', 'drs-snap', 'res-snap', 'bloom-levels', 'zoom-quality-pop',
+  'lod-switch', 'render-path-switch', 'quality-switch', 'octave', 'zoom-blur-pop', 'zoom-sharpen-pop', 'sharpness-pop', 'uhp-top-pop', 'uhp-bottom-pop'];
 const STOP_POPS = ['thickness-pop', 'rim-intensity-pop', 'chroma-pop', 'luma-pop', 'structure-pop'];
 const family = (noun, anom, pops = [], rate = false) => ({ noun, anom, pops, rate });
 export const VISUAL_FAMILIES = {
   blur: family('blur detector', ['center-pixelated', 'uhp-top-blur']),
   ghost: family('ghosting detector', ['severe-ghosting', 'moderate-ghosting', 'generator-ghosting'], [], true),
-  switch: family('quality-switch pop', ['drs-thrash'], SWITCH_POPS),
+  switch: family('quality-switch pop', ['drs-thrash', 'zoom-quality-pop'], SWITCH_POPS),
+  figure: family('local figure pop', ['local-figure-pop'], ['local-figure-pop']),
+  clip: family('viewport clipping detector', ['viewport-clip'], ['viewport-clip']),
   stop: family('stop or start pop', [], STOP_POPS),
   flicker: family('flicker detector', ['drs-flicker'], ['flicker-pop']),
-  blank: family('blank-picture detector', ['blank-screen', 'content-vanished', 'partial-blank', 'white-swath'], ['blank-pop']),
+  blank: family('blank-picture detector', ['blank-screen', 'content-vanished', 'partial-blank', 'white-swath'], ['blank-pop', 'partial-blank-pop']),
   seam: family('seam or stray-ink detector', ['center-seam', 'border-stray-ink']),
 };
-VISUAL_FAMILIES.pops = family('pop', [], [...SWITCH_POPS, ...STOP_POPS, 'flicker-pop', 'blank-pop']);
+VISUAL_FAMILIES.pops = family('pop', ['local-figure-pop', 'viewport-clip', 'zoom-quality-pop'], [...SWITCH_POPS, ...STOP_POPS,
+  'flicker-pop', 'blank-pop', 'partial-blank-pop', 'wheel-jerk-pop', 'cadence-jerk-pop', 'local-figure-pop', 'viewport-clip']);
 VISUAL_FAMILIES.any = family('visual detector',
   [...new Set(Object.values(VISUAL_FAMILIES).flatMap((f) => f.anom))], [...new Set(Object.values(VISUAL_FAMILIES).flatMap((f) => f.pops))], true);
 // The ghost rate as a family's firings: rounded to a tenth, 0 without one.
@@ -1051,7 +1065,7 @@ const rateFirings = (e) => ghostPer1k(e) ?? 0;
 const SYMPTOM_FAMILY = {
   blurry: 'blur', pixelated: 'blur', 'low-quality': 'blur', ghosting: 'ghost', 'motion-blur': 'ghost',
   'quality-switch': 'switch', pops: 'pops', jumps: 'pops', flicker: 'flicker', blank: 'blank', broken: 'blank',
-  artifacts: 'seam', aliasing: null, moire: null, halo: null,
+  'figure-loss': 'figure', clipped: 'clip', artifacts: 'seam', aliasing: null, moire: null, halo: null,
 };
 const UNWATCHED = { aliasing: 'jagged or angular edges', moire: 'moiré', halo: 'halos' };
 // Weak words ask only when he named nothing more specific; a jerk note asks for no visual family on them.
@@ -1060,8 +1074,10 @@ const WEAK_FAMILY = { colour: 'stop', edges: 'seam', 'looks-bad': 'any', scale: 
 function visualFamiliesOf(symptoms, visualNote) {
   const specific = symptoms.filter((s) => s in SYMPTOM_FAMILY);
   let fams = [...new Set(specific.map((s) => SYMPTOM_FAMILY[s]).filter(Boolean))];
+  // A single motif can vanish without the rest of the picture going blank.
+  if (fams.includes('figure')) fams = fams.filter(f => f !== 'blank');
   // "pops" asks for any pop; a kind of pop he named as well (a quality switch, a flicker) is the sharper question
-  if (fams.includes('pops') && fams.some((f) => ['switch', 'stop', 'flicker', 'blank'].includes(f))) fams = fams.filter((f) => f !== 'pops');
+  if (fams.includes('pops') && fams.some((f) => ['switch', 'stop', 'flicker', 'blank', 'figure', 'clip'].includes(f))) fams = fams.filter((f) => f !== 'pops');
   if (!visualNote) return { fams, blind: [] };
   const blind = [...new Set(specific.filter((s) => SYMPTOM_FAMILY[s] === null).map((s) => UNWATCHED[s]))];
   if (specific.length) return { fams, blind };
@@ -1088,13 +1104,17 @@ function worstGrade(e) {
 const GRADE = { noun: 'soft or blurry grade', fire: (e) => (SOFT.test(worstGrade(e) || '') ? 1 : 0) };
 const FAMILIES_WITH_GRADE = { ...VISUAL_FAMILIES, grade: GRADE };
 
+// Some transitions arrive as both an event and an anomaly. Count and describe each only once.
+function anomalyHits(e, fam) {
+  const kinds = anomKinds(e);
+  return fam.anom.filter(k => kinds.includes(k) && !(fam.pops.includes(k) && e.popKinds?.[k] > 0));
+}
 function firings(e, fam) {
   if (fam.fire) return fam.fire(e);
   let n = 0;
   const pk = e.popKinds || {};
   for (const k of fam.pops) n += Number(pk[k]) || 0;
-  const kinds = anomKinds(e);
-  for (const k of fam.anom) if (kinds.includes(k)) n += 1;
+  n += anomalyHits(e, fam).length;
   if (fam.rate) n += rateFirings(e);
   return Math.round(n * 10) / 10;
 }
@@ -1107,8 +1127,7 @@ function firedText(eps, fam) {
   for (const e of eps) {
     if (fam.fire) { grade += fam.fire(e); continue; }
     for (const k of fam.pops) { const v = Number(e.popKinds?.[k]) || 0; if (v) pops.set(k, (pops.get(k) || 0) + v); }
-    const kinds = anomKinds(e);
-    const hit = fam.anom.filter((k) => kinds.includes(k));
+    const hit = anomalyHits(e, fam);
     for (const k of hit) anoms.set(k, (anoms.get(k) || 0) + 1);
     if (fam.rate && rateFirings(e) > 0) { ghostFrames += Math.min(e.ghostFrames, framesOf(e)); ghostOf += framesOf(e); ghostEps++; }
   }
@@ -1199,6 +1218,10 @@ function ghostRedOf(config, devKey) {
 // did not fire.
 function visualCheck(key, pool, ctx) {
   const { config, name, vis, dev, devKey } = ctx;
+  if (key === 'pops' && ctx.symptoms.includes('jumps') && !ctx.symptoms.includes('pops')) {
+    const stall = pool.find(e => anomKinds(e).includes('visual-stall'));
+    if (stall) return { caught: 'yes', text: `a visual-stall in ${viewOf(stall)} at ${hhmm(stall.ts, config)}` };
+  }
   const fam = FAMILIES_WITH_GRADE[key];
   const W = (prep(config).before + prep(config).after) / MIN;
   const n = round1(sumOf(pool, (e) => firings(e, fam)));
@@ -1346,13 +1369,46 @@ function distance(e, t, config) {
 // the episode nearest the note: time first; one he was not there for (telemetry's `attended`) counts as 10 min further,
 // so a device that only played or idled is never chosen over one he had his hands on; one doing what he said he was
 // doing as 30 s nearer; then the one with more frames
-function rank(e, t, c, config) {
-  let d = distance(e, t, config) + (active(e) ? 0 : 10 * MIN);
-  if (c.actHint && ACT_MATCH[c.actHint]?.test(`${e.act || ''} ${(e.acts || []).join(' ')}`)) d -= 30_000;
+function rank(e, t, c) {
+  // Overlap admits an episode to the window. Rank by the end, as the note reader does.
+  // Otherwise a long episode opening just before he spoke beats the one that just ended.
+  let d = Math.abs(e.ts - t) + (active(e) ? 0 : 10 * MIN);
+  if (matchesAction(e, c)) d -= 30_000;
   return d;
 }
-function byRank(t, c, config) {
-  return (a, b) => rank(a, t, c, config) - rank(b, t, c, config) || framesOf(b) - framesOf(a);
+function byRank(t, c) {
+  return (a, b) => rank(a, t, c) - rank(b, t, c) || framesOf(b) - framesOf(a);
+}
+
+function matchesAction(e, c, primary = false) {
+  if (!c.actHint) return false;
+  const acts = primary ? e.act : [e.act, ...(e.acts || [])].join(' ');
+  return ACT_MATCH[c.actHint]?.test(acts) || (c.actHint === 'play' && e.playing && (!primary || !e.act));
+}
+
+function browserHint(text) {
+  const named = ['Safari', 'Chrome', 'Firefox'].filter(name => new RegExp('\\b' + name + '\\b', 'i').test(text));
+  return named.length === 1 ? named[0] : null;
+}
+
+// Only one corroborated Safari session can stand in for a privacy-sized Mac window. A nearby
+// follow-up about the same active session can use it too. Do not change the owner list or
+// historical device rates, and never pass a raw session or device ID to the report.
+function notePool(joined, c, browser, config, confirmed, ts) {
+  const own = joined.filter(e => isHis(e, config) && (!browser || telemetry.browserOf(e) === browser));
+  if ((browser && browser !== 'Safari') || (c.deviceHints.length && !c.deviceHints.includes('m5'))) return own;
+  const mac = joined.filter(e => e.sess && telemetry.privacySizedSafari(e, config));
+  if (!mac.length) return own;
+  const required = Object.values(c.viewParts).filter(Boolean).length;
+  const matches = e => active(e) && viewMatch(e, c.viewParts) === required && (!c.actHint || matchesAction(e, c));
+  if (own.some(matches)) return own;
+  const explicit = browser === 'Safari' && c.viewParts.sig && c.actHint;
+  const sessions = new Set(mac.filter(e => matches(e) && (explicit ||
+    ((required || c.actHint) && ts - confirmed.get(e.sess) <= prep(config).before))).map(e => e.sess));
+  if (sessions.size !== 1) return own;
+  const [session] = sessions;
+  if (explicit) confirmed.set(session, ts);
+  return [...own, ...mac.filter(e => e.sess === session).map(e => ({ ...e, devKey: 'm5', inferred: true }))];
 }
 
 function viewMatch(e, parts) {
@@ -1367,8 +1423,8 @@ function viewMatch(e, parts) {
 // he was not; then the one that showed the view he named (most of its parts: signature, print, chart); then the one
 // whose episode is nearest the note (rank). Two devices both in his hands at once are common (the iPad in his hand, the
 // M5's spacesheep tab drawing beside it), and his words name the picture more often than the device.
-function pickDevice(byDev, t, c, config) {
-  const order = byRank(t, c, config);
+function pickDevice(byDev, t, c) {
+  const order = byRank(t, c);
   let best = null;
   for (const [k, list] of byDev) {
     const there = list.filter(active);
@@ -1384,7 +1440,7 @@ function pickDevice(byDev, t, c, config) {
 // answer is keyed by the build as the telemetry gave it; one keyed otherwise is searched by the bare id ('ac1f7bc4' of
 // 'ac1f7bc4@20261207-1705') or a sha it begins.
 function buildLagOf(build, builds) {
-  if (!build || !builds || typeof builds !== 'object') return null;
+  if (!build || !builds || typeof builds !== 'object' || BUILDS?.dirtyBuild?.(build)) return null;
   let r = builds[build];
   if (!r) {
     const id = String(build).trim().split('@')[0].toLowerCase();
@@ -1457,7 +1513,7 @@ export function collectorShape(e, config) {
 // The REQUESTS.md block for a note (orbiflow AGENTS.md: "Link every note with its telemetry before you act on it"),
 // from the local store's episodes: the time, his words, the views of the four minutes each side, the nearest episode,
 // the address of his view and the command that replays it. Null outside orbiflow's tree or with no time.
-export function telemetryBlock(note, slimEpisodes = [], config) {
+export function telemetryBlock(note, slimEpisodes = [], config, replay = undefined) {
   const NT = NOTES_TELEMETRY;
   if (!NT?.formatNote || !NT?.summarize || !NT?.windowOf || !Number.isFinite(note?.ts)) return null;
   const tz = config?.day?.tz ?? NT.DEFAULT_TZ;
@@ -1469,6 +1525,9 @@ export function telemetryBlock(note, slimEpisodes = [], config) {
     .map((e) => collectorShape(e, config));
   const named = typeof NT.devicesNamed === 'function' ? NT.devicesNamed(n.text) : [];
   const summary = NT.summarize(eps, win, { named });
+  // Keep every group in the four-minute block, but never recommend an unrelated replay.
+  // The scoring window can start earlier, so the chosen episode may be outside this block.
+  if (replay !== undefined) summary.nearest = replay == null ? null : NT.summarize(eps.filter(e => e.id === replay), win).nearest;
   const whose = (build, page) => (page === 'orbiflow' ? ' (Orbiflow)' : page === 'cut' ? ' (the old page)' : '');
   return NT.formatNote(n, summary, { tz, padSec, win, buildNote: whose }).trimEnd();
 }
@@ -1502,6 +1561,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     caughtJerk: opts.caughtJerk ?? BASELINES?.caughtJerk ?? ruleCaughtJerk,
   };
   const out = [];
+  const confirmed = new Map();
   for (const n of selectPageNotes(notes, eps, config)) {
     const c = classify(n.text);
     const [a, b] = noteWindow(n, config);
@@ -1524,8 +1584,10 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       continue;
     }
     // the REQUESTS.md block, for the fix queue (jerk and visual notes)
-    const block = problem && opts.block !== false ? telemetryBlock(n, eps, config) : null;
-    const withBlock = (o) => (block ? { ...o, telemetry: block } : o);
+    const withBlock = (o) => {
+      const block = problem && opts.block !== false ? telemetryBlock(n, eps, config, o.episodeId ?? null) : null;
+      return block ? { ...o, telemetry: block } : o;
+    };
     // the store stops before the note's window ends: what it lacks may still come (review F2)
     const late = reach !== null && b > reach;
     const lateWhy = late ? `after the store's reach (${hhmm(reach, config)}): not judged yet` : null;
@@ -1545,11 +1607,12 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     };
     const joined = eps.filter((e) => overlaps(e, a, b, config));
     // only his devices speak for him: the page is public, and a stranger's episode says nothing of what he saw
-    const pool = joined.filter((e) => isHis(e, config));
+    const browser = browserHint(n.text);
+    const pool = notePool(joined, c, browser, config, confirmed, n.ts);
     const window = `from ${hhmm(a, config)} to ${hhmm(b, config)}`;
     if (!pool.length) {
       const others = joined.length ? ` (${plural(joined.length, 'episode')} from other devices)` : '';
-      out.push(withBlock(unseen(`no telemetry from your devices ${window}${others}`)));
+      out.push(withBlock(unseen(`no telemetry from your devices${browser ? ' in ' + browser : ''} ${window}${others}`)));
       continue;
     }
     const byDev = new Map();
@@ -1564,12 +1627,26 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       out.push(withBlock(unseen(`he named ${devName(c.deviceHint, null, config)}; it sent nothing ${window} (${others})`)));
       continue;
     }
-    if (!dev) dev = pickDevice(byDev, n.ts, c, config);
+    if (!dev) dev = pickDevice(byDev, n.ts, c);
     const devEps = byDev.get(dev);
-    const best = [...devEps].sort((x, y) => viewMatch(y, c.viewParts) - viewMatch(x, c.viewParts) || byRank(n.ts, c, config)(x, y))[0];
+    const attended = devEps.filter(active);
+    const order = byRank(n.ts, c);
+    const best = (attended.length ? attended : [...devEps]).sort((x, y) =>
+      viewMatch(y, c.viewParts) - viewMatch(x, c.viewParts) || order(x, y))[0];
+    const engine = telemetry.browserOf(best);
+    // Keep the whole device window for context. Which detections can answer a complaint,
+    // which build it names and which episode to replay must all refer to the same picture.
+    const onView = problem ? devEps.filter(e => e.sig === best.sig && e.print === best.print &&
+      e.chart === best.chart && e.build === best.build &&
+      telemetry.browserOf(e) === engine && e.mode === best.mode && e.pageKey === best.pageKey) : devEps;
+    // A secondary action can be a single control hit while he did something
+    // else. Use the primary action when the chosen recording confirms it.
+    const primary = matchesAction(best, c, true);
+    const onAction = problem && c.actHint ? onView.filter(e => matchesAction(e, c, primary)) : [];
+    const evidence = matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     const name = devName(dev, best, config);
     const devKey = dev.startsWith('other:') ? 'other' : dev;
-    const verdict0 = judge(c, { ...ctx0, devEps, dev, devKey, name, t: n.ts });
+    const verdict0 = judge(c, { ...ctx0, devEps: evidence, dev, devKey, name, t: n.ts });
     // a miss the rows after the store's reach could still answer is not a miss yet (his own word that the meter missed
     // it stands, as everywhere)
     const verdict = late && verdict0.caught === 'no' && !flags.detectorBug
@@ -1578,7 +1655,9 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...base, devKey, view: viewOf(best) || c.viewHint,
       viewParts: { sig: best.sig || null, print: best.print || null, chart: best.chart || null }, url: best.url || null,
       build: best.build || null, buildLag: buildLagOf(best.build, opts.builds), episodes: devEps.map((e) => e.id),
-      caught: verdict.caught, why: verdict.why, ...(verdict.afterReach ? { afterReach: true } : {}), ...flags,
+      ...(problem ? { episodeId: best.id, evidenceEpisodes: evidence.map(e => e.id), browser: engine || null } : {}),
+      caught: verdict.caught, why: best.inferred ? `Mac inferred from the active Safari session and his words. ${verdict.why}` : verdict.why,
+      ...(verdict.afterReach ? { afterReach: true } : {}), ...flags,
     }));
   }
   return out.sort((x, y) => x.ts - y.ts);
@@ -1607,9 +1686,8 @@ export async function joinNotesFull({
   const ids = [...new Set(out.map((n) => n.build).filter(Boolean))];
   if (!resolved && ids.length) {
     try {
-      const B = await optionalPart('builds');
-      if (typeof B?.resolveBuilds === 'function') {
-        resolved = await B.resolveBuilds({ config, builds: ids, spawnImpl, ...(fetch === undefined ? {} : { fetch }) });
+      if (typeof BUILDS?.resolveBuilds === 'function') {
+        resolved = await BUILDS.resolveBuilds({ config, builds: ids, spawnImpl, ...(fetch === undefined ? {} : { fetch }) });
         for (const w of resolved?.warnings || []) warnings.push(String(w));
       } else warnings.push('lib/builds.mjs is not there: no build lag');
     } catch (err) {

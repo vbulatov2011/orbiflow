@@ -318,6 +318,27 @@ export function deviceKey(raw, config) {
   return 'other';
 }
 
+/** Keep browser identity apart from physical device and model. Only normalized names enter the note. */
+export function browserOf(e) {
+  const names = [e?.browser, e?.devModel, ...deviceLabels(e)];
+  for (const label of names) {
+    if (/\b(?:Chrome|Chromium|CriOS)\b/i.test(label)) return 'Chrome';
+    if (/\bSafari\b/i.test(label)) return 'Safari';
+    if (/\b(?:Firefox|FxiOS)\b/i.test(label)) return 'Firefox';
+  }
+  return '';
+}
+
+/** Safari can return a standardized 800×600 viewport. It cannot identify the owner. Apply the
+ * configured Safari label and DPR rules here, leaving the additional note evidence to joinNotes.
+ * Known IDs have already taken precedence in deviceKey. Never change the all-day device census. */
+export function privacySizedSafari(e, config) {
+  if (e.devKey !== 'other' || browserOf(e) !== 'Safari' || !/^800[x×]600$/.test(e.vp)) return false;
+  const device = compiledDevices(config).find(d => d.key === 'm5');
+  return device?.rules.some(rule => rule.vpMin && rule.dpr === 2 &&
+    matchesRule({ ...rule, vpMin: null }, deviceLabels(e), [800, 600], gpuTextOf(e), dprOf(e))) ?? false;
+}
+
 /** Sub-model / browser tag for devices with multiple hardware/browser variants (M4 vs M1 vs Split View iPad; Chrome vs
  *  Safari on M5). Empty string when no distinct sub-model applies. */
 export function deviceModelOf(raw, devKey = null) {
@@ -480,6 +501,7 @@ export function slim(raw, config) {
     devId: str(r.deviceId ?? r.devId ?? r.device?.deviceId),
     devKey,
     devModel: str(r.devModel) || deviceModelOf(r, devKey),
+    browser: browserOf(r),
     vp: viewportOf(r),
     dpr: dprOf(r),
     gpu: gpuTextOf(r),

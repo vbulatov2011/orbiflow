@@ -153,10 +153,10 @@ test('caughtJerk: a jerk-type anomaly is caught; a visual one is not', () => {
   assert.match(r.why, /^a wheel-cadence-jerk in 3333 · jets · disc at 09:00$/);
   const visual = caughtJerk([mk({ skips: 0, anom: ['severe-ghosting', 'center-pixelated'] })], 'm5', BL);
   assert.deepEqual([visual.caught, visual.rule], ['no', 'none']);
-  for (const k of ['wheel-cadence-jerk', 'drag-cadence-jerk', 'motion-cadence-jerk', 'cold-start-hitch', 'view-switch-stall', 'tab-return', 'tab-return-reload']) {
+  for (const k of ['wheel-cadence-jerk', 'drag-cadence-jerk', 'motion-cadence-jerk', 'zoom-cadence-jerk', 'cold-start-hitch', 'view-switch-stall', 'tab-return', 'tab-return-reload']) {
     assert.ok(JERK_ANOMALIES.has(k), k);
   }
-  assert.equal(JERK_ANOMALIES.size, 7);
+  assert.equal(JERK_ANOMALIES.size, 8);
 });
 
 test('caughtJerk: an episode stands out with >= 3 counted skips in >= 60 frames at max(10, the motion\'s p75)', () => {

@@ -8,8 +8,12 @@ const hasNum = (v) => v !== null && v !== undefined && v !== '' && typeof v !== 
 const normZero = (v) => (v === 0 ? 0 : v);
 
 const IDLE_OPS = new Set(['idle', 'rest', 'ambient', 'view', 'load']);
+// The controller records these observations after the action. Their dt describes
+// motion already seen, not a second input or a wait on the replay clock.
+const PLAY_OBSERVATIONS = new Set(['play-motion', 'play-dir-flip']);
+const menuButton = op => op === 'views-note' ? 'views-key' : op === 'print-menu' ? 'print-pick' : null;
 export const SUPPORTED_REPRO_OPS = Object.freeze([
-  'drag', 'paint', 'surface-drag', 'surface-turn', 'wheel', 'zoom', 'zoom-pinch', 'slide', 'play', 'idle', 'rest', 'ambient',
+  'drag', 'paint', 'surface-drag', 'surface-turn', 'wheel', 'zoom', 'zoom-pinch', 'slide', 'play', 'views-note', 'print-menu', 'idle', 'rest', 'ambient',
 ]);
 
 function defaultDtForOp(op) {
@@ -638,15 +642,19 @@ export function createReproRunner(deps = {}) {
     };
   }
 
-  async function replayPlay(playSpec, opts = {}) {
-    const spec = (playSpec && typeof playSpec === 'object') ? playSpec : { durationMs: hasNum(playSpec) ? Number(playSpec) : 2000, recordedDurationMs: hasNum(playSpec) ? Number(playSpec) : null, rate: null, speed: null, dir: null, startPhase: null };
-    const targetDurMs = hasNum(spec.durationMs) && Number(spec.durationMs) > 0 ? Number(spec.durationMs) : 2000;
-    const capMs = hasNum(opts.maxPlayDurationMs) && Number(opts.maxPlayDurationMs) > 0
-      ? Number(opts.maxPlayDurationMs)
-      : (hasNum(opts.maxDurationMs) && Number(opts.maxDurationMs) > 0 ? Number(opts.maxDurationMs) : null);
-    const capped = capMs !== null && targetDurMs > capMs;
-    const effectiveDurMs = capped ? capMs : targetDurMs;
+  function replayMenu(op, to) {
+    const target = menuButton(op);
+    const button = doc?.getElementById?.(target);
+    if (!button || !['open', 'close'].includes(to)) {
+      return { unsupported: true, target, reason: !button ? `missing-target:${target}` : `unknown state:${op}` };
+    }
+    const current = () => button.getAttribute?.('aria-expanded');
+    const wanted = String(to === 'open');
+    if (current() === String(to !== 'open') && !button.disabled) button.click?.();
+    return current() === wanted ? { ok: true, target } : { unsupported: true, target, reason: `unavailable:${target}` };
+  }
 
+  function startPlay(spec, effectiveDurMs, restart = false) {
     const hasCustomPath = spec.rate !== null || spec.dir !== null;
     const hasCustomPlay = hasCustomPath || spec.speed !== null || spec.startPhase !== null;
     if (hasCustomPath) {
@@ -668,41 +676,50 @@ export function createReproRunner(deps = {}) {
       startPhase: spec.startPhase,
       durationMs: effectiveDurMs,
     };
-    const view = deps.getView?.();
-    let startedHere = false;
-    if (!view || !view.playing || hasCustomPlay) {
-      const btn = deps.getPlayBtn?.();
-      if (hasCustomPlay && typeof deps.goOn === 'function') {
-        deps.goOn(true, Infinity, spec.speed ?? 0);
-        startedHere = true;
-      } else if (hasCustomPlay && typeof deps.setPlay === 'function') {
-        deps.setPlay(true, playOpts);
-        startedHere = true;
-      } else if (!hasCustomPlay && btn && typeof btn.click === 'function') {
-        btn.click();
-        startedHere = true;
-      } else if (typeof deps.setPlay === 'function') {
-        deps.setPlay(true, playOpts);
-        startedHere = true;
-      } else if (win?.orbiflow && typeof win.orbiflow.goOn === 'function') {
-        win.orbiflow.goOn(true, Infinity, spec.speed ?? 0);
-        startedHere = true;
-      } else if (btn && typeof btn.click === 'function') {
-        btn.click();
-        startedHere = true;
-      }
+    const goOn = deps.goOn || win?.orbiflow?.goOn;
+    if (!restart && deps.getView?.()?.playing && !hasCustomPlay) return { startedHere: false, playOpts };
+    const btn = deps.getPlayBtn?.();
+    let started;
+    if (hasCustomPlay && typeof goOn === 'function') started = goOn(true, Infinity, spec.speed ?? 0);
+    else if (!hasCustomPlay && !restart && btn?.click) btn.click();
+    else if (typeof deps.setPlay === 'function') started = deps.setPlay(true, playOpts);
+    else if (typeof goOn === 'function') started = goOn(true, Infinity, spec.speed ?? 0);
+    else if (btn?.click && !deps.getView?.()?.playing) btn.click();
+    else started = false;
+    if (started === false || (restart && deps.getView?.()?.playing === false)) {
+      return { unsupported: true, reason: 'unavailable:play', target: 'pattern' };
     }
+    return { startedHere: true, playOpts };
+  }
 
+  function endPlay(playOpts) {
+    if (typeof deps.goOn === 'function') deps.goOn(false);
+    else if (typeof deps.setPlay === 'function') deps.setPlay(false, playOpts);
+    else if (typeof win?.orbiflow?.goOn === 'function') win.orbiflow.goOn(false);
+    else if (deps.getView?.()?.playing && deps.getPlayBtn?.()?.click) deps.getPlayBtn().click();
+    else return { unsupported: true, reason: 'missing-target:play', target: 'pattern' };
+    return deps.getView?.()?.playing
+      ? { unsupported: true, reason: 'unavailable:pause', target: 'pattern' }
+      : { ok: true, target: 'pattern' };
+  }
+
+  async function replayPlay(playSpec, opts = {}) {
+    const spec = (playSpec && typeof playSpec === 'object') ? playSpec : { durationMs: hasNum(playSpec) ? Number(playSpec) : 2000, recordedDurationMs: hasNum(playSpec) ? Number(playSpec) : null, rate: null, speed: null, dir: null, startPhase: null };
+    const targetDurMs = hasNum(spec.durationMs) && Number(spec.durationMs) > 0 ? Number(spec.durationMs) : 2000;
+    const capMs = hasNum(opts.maxPlayDurationMs) && Number(opts.maxPlayDurationMs) > 0
+      ? Number(opts.maxPlayDurationMs)
+      : (hasNum(opts.maxDurationMs) && Number(opts.maxDurationMs) > 0 ? Number(opts.maxDurationMs) : null);
+    const capped = capMs !== null && targetDurMs > capMs;
+    const effectiveDurMs = capped ? capMs : targetDurMs;
+
+    const started = startPlay(spec, effectiveDurMs);
+    if (started.unsupported) return started;
     const startT = clockNow();
     const tEnd = startT + effectiveDurMs;
     while (!aborted && clockNow() < tEnd) {
       await sleep(Math.min(250, Math.max(1, tEnd - clockNow())));
     }
-    if (startedHere) {
-      if (typeof deps.goOn === 'function') deps.goOn(false);
-      else if (typeof deps.setPlay === 'function') deps.setPlay(false, playOpts);
-      else if (win?.orbiflow && typeof win.orbiflow.goOn === 'function') win.orbiflow.goOn(false);
-    }
+    if (started.startedHere) endPlay(started.playOpts);
     const actualMs = round2(clockNow() - startT);
     const partialReason = capped
       ? `capped at ${capMs} ms (recorded ${Math.round(spec.recordedDurationMs ?? targetDurMs)} ms)`
@@ -727,7 +744,8 @@ export function createReproRunner(deps = {}) {
   }
 
   async function executeTrace(ep, opts = {}) {
-    const trace = Array.isArray(ep.trace) ? ep.trace : [];
+    // Preserve original indexes in timeline and unsupportedDetails.
+    const trace = Array.isArray(ep.trace) ? ep.trace.map(s => PLAY_OBSERVATIONS.has(s?.op) ? null : s) : [];
     const t0 = clockNow();
     const expectedActions = [];
     const executedActions = [];
@@ -741,7 +759,7 @@ export function createReproRunner(deps = {}) {
     let playConfig = null;
     let recordedDurationMs = resolveRecordedDurationMs(ep);
     const recordedFrames = resolveRecordedFrames(ep, recordedDurationMs);
-    const explicitCapMs = hasNum(opts.maxDurationMs) && Number(opts.maxDurationMs) > 0 ? Number(opts.maxDurationMs) : null;
+    let explicitCapMs = hasNum(opts.maxDurationMs) && Number(opts.maxDurationMs) > 0 ? Number(opts.maxDurationMs) : null;
 
     if (ep.decomposing) deps.setDecompose?.(true);
 
@@ -751,7 +769,13 @@ export function createReproRunner(deps = {}) {
       steps.push({ index: idx, op, target, ...timing, status: 'unsupported', reason });
     };
 
-    if (trace.length > 0) {
+    if (trace.some(s => s?.op)) {
+      // Menus are absent from the URL. A leading close tells us which was
+      // already open at entry, including when the episode starts mid-visit.
+      const firstMenu = trace.find(s => menuButton(s?.op));
+      if (firstMenu?.to === 'close') replayMenu(firstMenu.op, 'open');
+      let playEdge = null;
+      let hasPlayEdge = false;
       let prevSchedEnd = 0;
       let prevStepOp = null;
       let prevStepIdx = -1;
@@ -763,7 +787,8 @@ export function createReproRunner(deps = {}) {
         const op = String(step.op);
         expectedActions.push(op);
         const stepT = hasNum(step.t) ? Math.max(0, Number(step.t)) : Math.max(0, clockNow() - t0);
-        const stepDt = hasNum(step.dt) ? Math.max(0, Number(step.dt)) : defaultDtForOp(op);
+        const edge = op === 'play' && step.to != null;
+        const stepDt = edge ? 0 : hasNum(step.dt) ? Math.max(0, Number(step.dt)) : defaultDtForOp(op);
         const schedStart = t0 + stepT;
         const schedEnd = schedStart + stepDt;
         if (stepT + stepDt > maxSchedEndRel) maxSchedEndRel = stepT + stepDt;
@@ -816,6 +841,30 @@ export function createReproRunner(deps = {}) {
           stepRes = await replayZoomPinch(step);
         } else if (op === 'slide') {
           stepRes = await replaySlide(step);
+        } else if (menuButton(op)) {
+          stepRes = replayMenu(op, step.to);
+        } else if (edge) {
+          // A zero-length Play control changes state now. Later gestures, menus
+          // and restarts run at their own times, while motion continues.
+          if (step.to === 'off') {
+            stepRes = endPlay(playEdge);
+            playEdge = null;
+          } else if (step.to === 'on') {
+            const next = trace.slice(i + 1).find(s => s?.op === 'play' && hasNum(s.t));
+            const end = next ? Number(next.t) : recordedDurationMs;
+            const span = end === null ? null : Math.max(0, end - stepT);
+            const playLimit = Number(opts.maxPlayDurationMs);
+            if (playLimit > 0 && (span === null || playLimit < span)) {
+              explicitCapMs = Math.min(explicitCapMs ?? Infinity, stepT + playLimit);
+            }
+            const duration = Math.min(span ?? Infinity, (explicitCapMs ?? Infinity) - stepT);
+            stepRes = startPlay(resolvePlaySpec(ep, step), Number.isFinite(duration) ? duration : null, true);
+            if (!stepRes.unsupported) {
+              playEdge = stepRes.playOpts;
+              playConfig = { ...playEdge, recordedDurationMs: span };
+            }
+          } else stepRes = { unsupported: true, reason: 'unknown state:play' };
+          if (!stepRes.unsupported) hasPlayEdge = true;
         } else if (op === 'play') {
           stepRes = await replayPlay(resolvePlaySpec(ep, step), opts);
           if (stepRes.playConfig) playConfig = stepRes.playConfig;
@@ -852,6 +901,16 @@ export function createReproRunner(deps = {}) {
         }
       }
 
+      if (hasPlayEdge && !aborted) {
+        if (recordedDurationMs === null || (explicitCapMs !== null && explicitCapMs < recordedDurationMs)) {
+          partial = true;
+          partialReason ||= recordedDurationMs === null ? 'missing Play duration' : `capped at ${explicitCapMs} ms`;
+        }
+        const end = Math.min(recordedDurationMs ?? maxSchedEndRel, explicitCapMs ?? Infinity);
+        const remaining = t0 + end - clockNow();
+        if (remaining > 0) await sleep(remaining);
+      }
+      if (playEdge) endPlay(playEdge);
       if (recordedDurationMs === null && maxSchedEndRel > 0) recordedDurationMs = Math.round(maxSchedEndRel);
       const totalElapsedMs = round2(clockNow() - t0);
       if (aborted && recordedDurationMs !== null && totalElapsedMs < recordedDurationMs) {
@@ -882,8 +941,9 @@ export function createReproRunner(deps = {}) {
     }
 
     // Trace-free fallback: faithfully preserve recorded action or idle duration, NEVER coerce idle/unknown into Play or Pattern pan.
-    const actions = Array.isArray(ep.actions) ? ep.actions.map((a) => String(a).toLowerCase().trim()).filter(Boolean) : [];
-    const primary = String(ep.primaryAction || '').toLowerCase().trim();
+    const actions = Array.isArray(ep.actions) ? ep.actions.map((a) => String(a).toLowerCase().trim()).filter(a => a && !PLAY_OBSERVATIONS.has(a)) : [];
+    const rawPrimary = String(ep.primaryAction || '').toLowerCase().trim();
+    const primary = PLAY_OBSERVATIONS.has(rawPrimary) ? '' : rawPrimary;
     const activeActions = actions.filter((a) => !IDLE_OPS.has(a));
     const isExplicitIdle = !ep.playing && activeActions.length === 0 && (
       IDLE_OPS.has(primary)

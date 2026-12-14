@@ -1987,7 +1987,10 @@ clocksView = createClocksView({
   rawToPiece: picToPieceRaw, foldedToPiece: scrollToPiece,
   dark: isDark,
   // (a copy that came or went at once is a pop, and the page's meter counts it; the larger the copy, the worse)
-  pop: (d) => { if (fidelity && typeof fidelity.noteTransition === 'function') fidelity.noteTransition(print.kind + '-copies', { abrupt: true, score: Math.min(1, 0.25 + (d.px || 0) / 40), copies: d.copies, source: print.kind }); },
+  pop: (d) => {
+    if (d.kind === 'local-figure-pop') fidelity?.noteLocalFigurePop({ ...d, source: print.kind });
+    else fidelity?.noteTransition(print.kind + '-copies', { abrupt: true, score: Math.min(1, 0.25 + (d.px || 0) / 40), copies: d.copies, source: print.kind });
+  },
   redraw: () => { dirty2 = true; request(print.kind); },
   // (the hyperbolic picture's motion since this was last asked, and how often the picture has been stood anew)
   cameraTravel: () => clocksCam.M,

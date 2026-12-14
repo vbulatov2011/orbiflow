@@ -1264,3 +1264,104 @@ test('repro: supports inline episode replay and empty-trace playing fallback', a
   assert.ok(playBtn.dispatched.some((e) => e.type === 'click'));
   assert.equal(playState, false);
 });
+
+// Control traces include observations of motion, zero-duration starts and stops,
+// restarts, menus during motion and unrelated gestures. Exercise each with and
+// without a real target, and cover shortened runs as well as whole episodes.
+async function runPlayTrace(ep, opts = {}, extra = {}) {
+  const vc = makeVirtualClock(10);
+  const events = [];
+  const buttons = {};
+  for (const id of ['views-key', 'print-pick']) {
+    let open = false;
+    buttons[id] = {
+      getAttribute: k => k === 'aria-expanded' ? String(open) : null,
+      click() { open = !open; events.push([id, open, vc.now - 20]); },
+    };
+  }
+  let playing = false;
+  const runner = createReproRunner({
+    now: vc.clock, requestAnimationFrame: vc.raf, setTimeout: vc.setTimeout, clearTimeout: vc.clearTimeout,
+    document: { getElementById: id => buttons[id] },
+    getPatternEl: () => makeCanvasBox(),
+    setPlay(on, conf) { playing = on; events.push(['play', on, vc.now - 20, on ? conf.speed : null]); },
+    getView: () => ({ playing }),
+    ...extra,
+  });
+  const result = await runner.run(ep, { mount: false, settleAfterMs: 0, ...opts });
+  return { result, events };
+}
+
+test('Play after a wheel starts at its control edge and finishes at the end of the episode', async () => {
+  const ep = { durationMs: 15274, playing: true, primaryAction: 'play', trace: [
+    { op: 'wheel', t: 866, dt: 521, dy: 100 },
+    { op: 'play', to: 'on', v: 0.45, t: 10369, dt: 0 },
+    { op: 'play-motion', t: 10863, kind: 'start', dt: 500 },
+  ] };
+  const { result, events } = await runPlayTrace(ep);
+  assert.equal(result.parity, 'full');
+  assert.deepEqual(result.expectedActions, ['wheel', 'play']);
+  assert.deepEqual(result.executedActions, result.expectedActions);
+  assert.deepEqual(events, [['play', true, 10369, 0.45], ['play', false, 15274, null]]);
+  assert.equal(result.replayedDurationMs, 15274);
+  assert.equal(result.play.recordedDurationMs, 4905);
+  for (const opts of [{ maxDurationMs: 11000 }, { maxPlayDurationMs: 631 }]) {
+    const short = await runPlayTrace(ep, opts);
+    assert.equal(short.result.parity, 'partial');
+    assert.match(short.result.partialReason, /cap/);
+    assert.equal(short.result.replayedDurationMs, 11000);
+    assert.equal(short.events.at(-1)[1], false);
+  }
+});
+
+test('Views, Print menu and Play restarts share the recording timeline without replaying diagnostics', async () => {
+  const { result, events } = await runPlayTrace({ durationMs: 10288, playing: true, trace: [
+    { op: 'views-note', t: 2637, to: 'close' },
+    { op: 'play', t: 2637, to: 'on', v: 0.203, dt: 0 },
+    { op: 'play-motion', t: 3516, dt: 883 },
+    { op: 'print-menu', t: 6224, to: 'open' },
+    { op: 'print-menu', t: 7403, to: 'close' },
+    { op: 'views-note', t: 7486, to: 'open' },
+    { op: 'play-dir-flip', t: 8393 },
+    { op: 'play', t: 8393, to: 'on', v: 0.45, dt: 0 },
+    { op: 'play', t: 9623, to: 'on', v: 0.45, dt: 0 },
+    { op: 'play-motion', t: 10116, dt: 500 },
+  ] });
+  assert.equal(result.parity, 'full');
+  assert.equal(result.replayedDurationMs, 10288);
+  assert.equal(result.timeline.maxLatenessMs, 0);
+  assert.deepEqual(result.timeline.overlaps, []);
+  assert.deepEqual(result.executedActions, ['views-note', 'play', 'print-menu', 'print-menu', 'views-note', 'play', 'play']);
+  assert.deepEqual(events, [
+    ['views-key', true, 0], ['views-key', false, 2637], ['play', true, 2637, 0.203],
+    ['print-pick', true, 6224], ['print-pick', false, 7403], ['views-key', true, 7486],
+    ['play', true, 8393, 0.45], ['play', true, 9623, 0.45], ['play', false, 10288, null],
+  ]);
+});
+
+test('Play off is a stop, a lone motion sample uses episode intent, and real gaps stay visible', async () => {
+  const sample = { op: 'play-motion', t: 500, dt: 500 };
+  const ep = { durationMs: 1500, trace: [
+    { op: 'play', to: 'on', t: 80, v: 1 }, sample, { op: 'play', to: 'off', t: 320 },
+  ] };
+  const { result, events } = await runPlayTrace(ep);
+  assert.equal(result.parity, 'full');
+  assert.equal(result.replayedDurationMs, 1500);
+  assert.deepEqual(events, [['play', true, 80, 1], ['play', false, 320, null]]);
+  for (const playing of [true, false]) {
+    const lone = await runPlayTrace({ durationMs: 1500, playing, trace: [sample] });
+    assert.deepEqual(lone.result.expectedActions, [playing ? 'play' : 'idle']);
+    assert.equal(lone.result.replayedDurationMs, 1500);
+    assert.equal(lone.events.length, playing ? 2 : 0);
+  }
+  const missing = await runPlayTrace({ durationMs: 500, trace: [
+    ...ep.trace, { op: 'print-menu', t: 340, to: 'open' }, { op: 'views-note', t: 360, to: 'open' },
+    { op: 'print-pause', t: 380, to: 'on' }, { op: 'play', t: 400, to: 'unknown' },
+  ] }, {}, { document: null });
+  assert.equal(missing.result.status, 'unsupported');
+  assert.deepEqual(missing.result.unsupportedOps, ['print-menu', 'views-note', 'print-pause', 'play']);
+  assert.deepEqual(missing.result.executedActions, ['play', 'play']);
+  assert.deepEqual(missing.result.unsupportedDetails.map(d => d.index), [3, 4, 5, 6]);
+  const absent = await runPlayTrace(ep, {}, { setPlay: null });
+  assert.equal(absent.result.status, 'unsupported');
+});

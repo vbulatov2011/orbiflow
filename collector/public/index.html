@@ -1621,7 +1621,7 @@
       <div class="kpi-card">
         <div class="kpi-label">Operations Logged</div>
         <div id="kpi-ops" class="kpi-val num">—</div>
-        <div id="kpi-ops-sub" class="kpi-sub">Smooth vs skipped</div>
+        <div id="kpi-ops-sub" class="kpi-sub">With and without skips</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Active Devices &amp; Sessions</div>
@@ -2023,18 +2023,46 @@
       return 'badge-ok';
     }
 
-    const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk']);
+    const CADENCE_JERK_KINDS = ['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk', 'zoom-cadence-jerk'];
+    const VISUAL_LABELS = new Map([
+      ['visual-stall', 'Play freeze'],
+      ['viewport-clip', 'Clipped view'],
+      ['local-figure-pop', 'Figure pop'],
+      ['zoom-cadence-jerk', 'Zoom jerk'],
+    ]);
 
     function anomalyBadgeClass(kind) {
       const k = String(kind || '');
-      if (CADENCE_JERK_KINDS.has(k)) return 'badge-cadence';
+      if (CADENCE_JERK_KINDS.includes(k)) return 'badge-cadence';
       if (k === 'drs-flicker' || k === 'drs-thrash') return 'badge-flicker';
-      if (k === 'cold-start-hitch' || k === 'view-switch-stall') return 'badge-hitch';
+      if (k === 'cold-start-hitch' || k === 'view-switch-stall' || k === 'visual-stall') return 'badge-hitch';
       if (k === 'tab-return-reload' || k === 'tab-return') return 'badge-reload';
-      if (k === 'comma-screen-fill' || k === 'border-stray-ink') return 'badge-render-bug';
+      if (k === 'comma-screen-fill' || k === 'border-stray-ink' || k === 'viewport-clip' || k === 'local-figure-pop') return 'badge-render-bug';
       if (k === 'play-dir-flip') return 'badge-nav';
       if (k === 'moderate-ghosting' || k === 'severe-ghosting') return 'badge-ghost';
       return 'badge-anom';
+    }
+
+    // Use the anomaly history alone for these counts. A pop can describe the same event.
+    function visualBadges(kinds = {}, cadenceFallback = 0) {
+      const badges = [];
+      const zoom = num(kinds['zoom-cadence-jerk']);
+      const cadence = CADENCE_JERK_KINDS.reduce((n, kind) => n + num(kinds[kind]), 0) || cadenceFallback;
+      if (cadence) badges.push(`<span class="badge badge-cadence">${fmtNum(cadence)} cadence-jerk${zoom ? ` (${fmtNum(zoom)} zoom)` : ''}</span>`);
+      for (const [kind, label] of VISUAL_LABELS) {
+        if (kind === 'zoom-cadence-jerk' || !num(kinds[kind])) continue;
+        badges.push(`<span class="badge ${anomalyBadgeClass(kind)}" title="${kind}">${fmtNum(kinds[kind])} ${label}</span>`);
+      }
+      return badges.join(' ');
+    }
+
+    // A cadence pop has a different name from its anomaly. Only pair records
+    // at the same episode time, never by sequence number (two separate rings).
+    function popAnomalyKind(pop) {
+      if (pop.kind === 'cadence-jerk-pop' && pop.mode === 'zoom') return 'zoom-cadence-jerk';
+      if (pop.kind === 'cadence-jerk-pop' && ['play', 'coast'].includes(pop.mode)) return 'motion-cadence-jerk';
+      if (pop.kind === 'wheel-jerk-pop') return 'wheel-cadence-jerk';
+      return pop.kind;
     }
 
     function fmtHzFilterLabel(hz) {
@@ -2649,7 +2677,7 @@
       }
       $('kpi-ops').textContent = fmtNum(totalEps);
       $('kpi-ops').className = 'kpi-val num';
-      $('kpi-ops-sub').innerHTML = `<span class="sev-ok">${fmtNum(smoothEps)} smooth</span> · <span class="${skippedEps > 0 ? 'sev-warn' : ''}">${fmtNum(skippedEps)} skipped</span>${poppedEps > 0 ? ` · <span class="sev-pop">${fmtNum(poppedEps)} pop</span>` : ''}${hzSplitParts.length ? ` · <span class="mono">${hzSplitParts.join(' / ')}</span>` : ''}`;
+      $('kpi-ops-sub').innerHTML = `<span class="sev-ok">${fmtNum(smoothEps)} without skips</span> · <span class="${skippedEps > 0 ? 'sev-warn' : ''}">${fmtNum(skippedEps)} skipped</span>${poppedEps > 0 ? ` · <span class="sev-pop">${fmtNum(poppedEps)} pop</span>` : ''}${hzSplitParts.length ? ` · <span class="mono">${hzSplitParts.join(' / ')}</span>` : ''}`;
 
       const devs = num(k.activeDevices);
       const sess = num(k.activeSessions);
@@ -2675,9 +2703,10 @@
       const ambigBlankOps = num(k.ambiguousBlankAnomalyEpisodes);
       const anomKindsTop = Object.entries(k.anomalyKinds || {})
         .sort((a, b) => b[1] - a[1])
-        .slice(0, 2)
-        .map(([ak, av]) => `${ak}:${av}`)
+        .filter(([kind], i) => i < 2 || VISUAL_LABELS.has(kind))
+        .map(([kind, count]) => `${fmtNum(count)} ${VISUAL_LABELS.get(kind) || kind}`)
         .join(' · ');
+      if (totalPops && totalAnom) $('kpi-pops-sub').append('Pops can also appear under anomalies.');
       const anomSev = totalAnom > 0 || blankFr > 0 ? 'crit' : 'ok';
       $('kpi-anomalies').textContent = fmtNum(totalAnom);
       $('kpi-anomalies').className = `kpi-val num ${sevClass(anomSev)}`;
@@ -2939,12 +2968,8 @@
         const qualParts = [];
         if (tierChanges > 0) qualParts.push(`<span class="badge badge-tier">${fmtNum(tierChanges)}t</span>`);
         if (worstPpt) qualParts.push(`<span class="mono" style="font-size:11.5px;">${worstPpt.toFixed(2)}ppt</span>`);
-        const cadenceFromAnoms =
-          num(g.anomalyKinds?.['drag-cadence-jerk']) +
-          num(g.anomalyKinds?.['wheel-cadence-jerk']) +
-          num(g.anomalyKinds?.['motion-cadence-jerk']);
-        const cadenceJerks = cadenceFromAnoms || num(g.skipBreakdown?.inputCadence);
-        if (cadenceJerks > 0) qualParts.push(`<span class="badge badge-cadence">${fmtNum(cadenceJerks)} cadence-jerk</span>`);
+        const visuals = visualBadges(g.anomalyKinds || {}, num(g.skipBreakdown?.inputCadence));
+        if (visuals) qualParts.push(visuals);
         if (num(g.totalAnomalies) > 0) qualParts.push(`<span class="badge badge-anom">${fmtNum(g.totalAnomalies)} anom</span>`);
         if (num(g.maxGhostScore) >= 0.40) qualParts.push(`<span class="badge badge-ghost">ghost ${num(g.maxGhostScore).toFixed(2)}</span>`);
         const gP95 = num(g.gpuMsP95);
@@ -3051,9 +3076,10 @@
         const tStr = ep.tierMin !== undefined && ep.tierMax !== undefined && ep.tierMin !== ep.tierMax
           ? `T${ep.tierMin}→${ep.tierMax}`
           : `T${num(ep.tier)}`;
-        const cadenceCnt = Array.isArray(ep.anomalies)
-          ? ep.anomalies.filter((a) => a && CADENCE_JERK_KINDS.has(a.kind)).length
-          : 0;
+        const anomalyKinds = Object.create(null);
+        if (Array.isArray(ep.anomalies)) for (const a of ep.anomalies) {
+          if (a?.kind) anomalyKinds[a.kind] = (anomalyKinds[a.kind] || 0) + 1;
+        }
         const epHz = num(ep.hz, 60);
         const epDrawHz = num(ep.drawHz ?? ep.diagnostics?.drawHz, 60);
         const epDiv = num(ep.pacerDiv ?? ep.diagnostics?.pacerDiv, 1);
@@ -3109,7 +3135,7 @@
             </td>
             <td style="max-width:160px;">${esc(actions)}</td>
             <td class="num">${fmtNum(ep.frames)}</td>
-            <td class="num"><span class="badge ${badgeClass(sev)}">${skips === 0 ? '0 smooth' : fmtNum(skips)}</span></td>
+            <td class="num"><span class="badge ${badgeClass(sev)}">${skips === 0 ? '0 skips' : fmtNum(skips)}</span></td>
             <td class="num">
               ${pops > 0 ? `<span class="badge badge-pop">${fmtNum(pops)}</span>` : '<span style="color:var(--muted);">0</span>'}
               ${maxPop > 0 ? `<div class="mono" style="font-size:11px; color:var(--muted);">${maxPop.toFixed(2)}</div>` : ''}
@@ -3120,7 +3146,7 @@
                 ${tierChanges > 0 ? ` <span class="badge badge-tier">${fmtNum(tierChanges)}Δ</span>` : ''}
                 ${wGrade ? ` <span class="${gradeCssClass(wGrade)}">${esc(wGrade)}</span>` : ''}
                 ${num(ep.anomalyCount) > 0 ? ` <span class="badge badge-anom">${fmtNum(ep.anomalyCount)} anom</span>` : ''}
-                ${cadenceCnt > 0 ? ` <span class="badge badge-cadence">${fmtNum(cadenceCnt)} cadence-jerk</span>` : ''}
+                ${visualBadges(anomalyKinds)}
                 ${num(ep.ghostMax) >= 0.40 ? ` <span class="badge badge-ghost">g=${num(ep.ghostMax).toFixed(2)}</span>` : ''}
               </div>
               <div class="mono" style="font-size:11px; color:var(--muted);">${wPpt ? wPpt.toFixed(2) + 'ppt' : '—'}${dye ? ' · dye ' + dye : ''}${drs !== 1 ? ' · drs ' + drs.toFixed(2) : ''}${ep.buildId ? ' · ' + esc(ep.buildId) : ''}</div>
@@ -3607,7 +3633,7 @@
         `;
       }).join('') : `<div style="color:var(--muted); font-size:12.5px;">No perf stages recorded (&gt;= 0.3 ms)</div>`;
 
-      // Chronological merge of trace + tierEvents + skipEvents + popEvents + nearMissPops
+      // Chronological merge. Keep both histories intact, but show paired records once.
       const merged = [];
       if (Array.isArray(ep.trace)) {
         for (const item of ep.trace) {
@@ -3641,7 +3667,13 @@
       const epAnomalies = Array.isArray(ep.anomalies) ? ep.anomalies : [];
       for (const an of epAnomalies) {
         const t = num(an.tRelMs ?? an.t, 0);
-        merged.push({ type: 'anomaly', t, item: an });
+        const pair = Number.isFinite(an.tRelMs) && merged.find(e => e.type === 'pop'
+          && e.item.tRelMs === an.tRelMs && popAnomalyKind(e.item) === an.kind);
+        if (pair) {
+          pair.pop = pair.item;
+          pair.type = 'anomaly';
+          pair.item = an;
+        } else merged.push({ type: 'anomaly', t, item: an });
       }
       merged.sort((a, b) => a.t - b.t);
 
@@ -3674,6 +3706,38 @@
               <div>
                 <strong>SKIP (${esc(cause)})</strong>
                 ${detail ? `<div class="mono" style="font-size:11.5px; color:var(--ink-2);">${esc(detail)}</div>` : ''}
+              </div>
+            </div>
+          `;
+        }
+        // One history can fill before the other. Keep any surviving pop's
+        // measurements even when its matching anomaly was sampled out.
+        const popOnly = entry.type === 'pop' && VISUAL_LABELS.has(popAnomalyKind(entry.item));
+        if (entry.type === 'anomaly' || popOnly) {
+          const pop = popOnly ? entry.item : entry.pop;
+          const an = popOnly ? {} : entry.item;
+          const kind = an.kind || (pop && popAnomalyKind(pop));
+          const label = VISUAL_LABELS.get(kind);
+          const parts = [];
+          if (kind === 'visual-stall') parts.push('The camera stopped while frame callbacks continued');
+          if (pop && pop.kind !== kind) parts.push(`pop=${pop.kind}`);
+          for (const [ak, av] of Object.entries({ ...pop, ...an })) {
+            if (['tRelMs', 'ts', 't', 'seq', 'kind', 'severity'].includes(ak)) continue;
+            if (av === null || av === undefined || av === '') continue;
+            if (pop && av === 0 && ['dL', 'dHF', 'dFine', 'speedPx'].includes(ak)) continue;
+            if (ak === 'offsetPx') parts.push(`offset ${av} CSS px`);
+            else if (ak === 'durationMs') parts.push(`${av} ms`);
+            else if (ak === 'heldFrames') parts.push(`${av} held frames`);
+            else if (ak === 'px') parts.push(`${av} px`);
+            else parts.push(`${ak}=${typeof av === 'number' ? Number(av.toFixed(3)) : av}`);
+          }
+          const tag = popOnly ? 'VISUAL POP' : pop ? 'VISUAL POP + ANOMALY' : 'ANOMALY';
+          return `
+            <div class="trace-item ${popOnly ? 'is-pop' : 'is-anomaly'}">
+              ${wallClockCell(entry.t).replace('trace-time-col mono', 'trace-time-col mono sev-anom')}
+              <div>
+                <strong>${label ? label + ' · ' : ''}${tag} (<span class="badge ${anomalyBadgeClass(kind)}" style="font-size:10.5px; padding:1px 6px;">${esc(kind || 'anomaly')}</span>${an.severity ? ` · ${esc(an.severity)}` : ''})</strong>
+                ${parts.length ? `<div class="mono" style="font-size:11.5px; color:var(--ink-2);">${esc(parts.join(' · '))}</div>` : ''}
               </div>
             </div>
           `;
@@ -3719,25 +3783,6 @@
               <div>
                 <strong>QUALITY SHIFT (${esc(te.kind || 'tier')})</strong>
                 ${desc ? `<div class="mono" style="font-size:11.5px; color:var(--ink-2);">${esc(desc)}</div>` : ''}
-              </div>
-            </div>
-          `;
-        }
-        if (entry.type === 'anomaly') {
-          const an = entry.item;
-          const parts = [];
-          for (const [ak, av] of Object.entries(an)) {
-            if (ak === 'tRelMs' || ak === 'ts' || ak === 't' || ak === 'seq' || ak === 'kind' || ak === 'severity') continue;
-            if (av === null || av === undefined || av === '') continue;
-            parts.push(`${ak}=${typeof av === 'number' ? Number(av.toFixed(3)) : av}`);
-          }
-          const aCls = anomalyBadgeClass(an.kind);
-          return `
-            <div class="trace-item is-anomaly">
-              ${wallClockCell(entry.t).replace('trace-time-col mono', 'trace-time-col mono sev-anom')}
-              <div>
-                <strong>ANOMALY (<span class="badge ${aCls}" style="font-size:10.5px; padding:1px 6px;">${esc(an.kind || 'anomaly')}</span>${an.severity ? ` · ${esc(an.severity)}` : ''})</strong>
-                ${parts.length ? `<div class="mono" style="font-size:11.5px; color:var(--ink-2);">${esc(parts.join(' · '))}</div>` : ''}
               </div>
             </div>
           `;

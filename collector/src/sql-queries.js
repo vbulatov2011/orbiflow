@@ -590,7 +590,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         WHEN json_type(dj, '$[3]') = 'object'
           THEN COALESCE(CAST(json_extract(dj, '$[3].inputCadence') AS INTEGER), 0)
         WHEN anomalies_json LIKE '%cadence-jerk%' AND json_valid(anomalies_json)
-          THEN (SELECT COUNT(*) FROM json_each(anomalies_json) WHERE json_extract(value, '$.kind') IN ('drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk'))
+          THEN (SELECT COUNT(*) FROM json_each(anomalies_json) WHERE json_extract(value, '$.kind') IN ('drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk', 'zoom-cadence-jerk'))
         ELSE 0 END) AS sb_cadence,
       SUM(CASE
         WHEN json_type(dj, '$[3]') = 'object'

@@ -1,0 +1,103 @@
+// n-1214-091733, n-1214-091808. The two directions of a blink, small drags
+// of the recorded surface and chart variants, ordinary motion and resets.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createFigureAudit } from '../src/figure-pop.js';
+import { createFidelityTracker } from '../src/fidelity.js';
+import { createClocksView } from '../src/clocks-view.js';
+import { baseFluidDomain, picToDomMatrix } from '../src/fluid-domain.js';
+import { decode, shift, settle } from '../src/model.js';
+import { CHARTS, chartGeom, project, unproject } from '../src/chart.js';
+import { inv, rot, tx, mul } from '../src/hyp.js';
+import { pick } from '../tools/lib/devices.mjs';
+
+const fourHandles = 'k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8243916748_0.7416255448_-2.9318342775';
+
+test('the Scrolls layout sees a jump during a small step before the next walk, without a pixel readback', () => {
+  for (const { id, viewport } of pick('ipad-chrome,pixel-10')) for (const chart of CHARTS) {
+    // At the recorded position the top of the half-plane and most of
+    // Klein's disc can be empty. Use a central figure for these controls.
+    const m = decode(chart === 'disc' ? fourHandles : 'k=3333&p=01a.a23&c=2.63392_0_0'), base = baseFluidDomain(m);
+    const { width, height } = viewport, g = chartGeom(chart, width, height);
+    const disc = { chart, hypGeom: () => g, rect: () => viewport, toScreen: p => project(g, p), toPoint: (x, y) => unproject(g, x, y) };
+    const ctx = { setTransform() {}, clearRect() {}, beginPath() {}, fill() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {} };
+    const events = [], label = id + ' ' + chart;
+    let travel = rot(0), slip = rot(0), walks = 0;
+    const view = createClocksView({
+      canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null,
+      getDisc: () => disc, foldedToPiece: () => mul(picToDomMatrix(m, base).M, inv(slip)),
+      cameraTravel: () => travel,
+      cameraMark: () => { walks++; const M = travel; travel = rot(0); return { M, serial: 1 }; },
+      pop: d => events.push(d), requestFrame: () => 1, cancelFrame() {},
+    });
+    view.setOn(true, chart === 'disc');
+    view.sync();
+    if (chart !== 'disc') {
+      view.seek(0); view.seek(1.5); view.seek(2);
+      assert.equal(events.length, 0, 'changing Clocks fill is not a change of layout');
+    }
+    const step = tx(0.004);
+    function move() {
+      shift(m, step); settle(m); travel = mul(step, travel); view.sync();
+    }
+    for (let i = 0; i < 6; i++) move();
+    assert.ok(view.state(0).drawn, label);
+    assert.equal(events.length, 0, label);
+    // Same camera step, but a slipped registration of the picture in its tile.
+    const before = walks;
+    slip = tx(0.075);
+    move();
+    assert.equal(events[0]?.kind, 'local-figure-pop', label);
+    assert.ok(events[0].px > 10 && events[0].copies > 0, label);
+    if (chart === 'disc') assert.equal(walks, before, label);
+  }
+});
+
+test('the fidelity meter counts a layout blink and a confirmed viewport fault, preserving the measurements', () => {
+  const pops = [], faults = [], meter = createFidelityTracker({ nowFn: () => 0, onPop: p => pops.push(p), onAnomaly: a => faults.push(a) });
+  const figure = { t: 2, source: 'scrolls', px: 35, copies: 1, direction: 'drop', score: 35, thresh: 12 };
+  const viewport = { t: 11, source: 'canvas', edge: 'right', offsetPx: 18, score: 18, thresh: 4 };
+  meter.noteLocalFigurePop(figure);
+  meter.noteLocalFigurePop({ ...figure, direction: 'restore', t: 18 });
+  meter.suppress(500);
+  meter.noteLocalFigurePop({ ...figure, t: 320 });
+  meter.noteViewportFault(viewport);
+  meter.noteViewportFault(viewport);
+  assert.equal(meter.pops(), 2);
+  for (const log of [pops, faults]) {
+    assert.deepEqual(log.map(e => e.kind), ['local-figure-pop', 'viewport-clip']);
+    assert.equal(log[0].px, 35);
+    assert.equal(log[1].offsetPx, 18);
+    assert.deepEqual(log.map(e => e.seq), [1, 2]);
+  }
+  meter.reset();
+  meter.noteLocalFigurePop({ ...figure, t: 510 });
+  assert.equal(meter.pops(), 1);
+});
+
+test('one visible body going missing or coming back counts, a reordering, small copy, pane edge or intentional change does not', () => {
+  const { viewport: { width, height } } = pick('ipad-chrome')[0];
+  const audit = createFigureAudit(), set = { r: 1 };
+  const projection = { put(T, p, out) { out[0] = p[0] + T[2]; out[1] = p[1]; out[2] = p[2]; return 1; } };
+  const a = { p: [120, 150, 25] }, b = { p: [352, 90, 60] }, small = { p: [85, 370, 9] }, edge = { p: [2, 600, 14] };
+  function frame(list, dx = 0, stand = 'plane', reported = false) {
+    const T = rot(0);
+    T[2] = dx;
+    for (let i = 0; i < list.length; i++) {
+      const [x, y, r] = list[i].p;
+      audit.add(i, x + dx, y, r);
+    }
+    return audit.finish({ set, stand, list }, T, projection, width, height, null, null, reported);
+  }
+  assert.equal(frame([a, b, small, edge]), null);
+  assert.equal(frame([b, a], -10), null);
+  const drop = frame([b], -11);
+  assert.equal(drop.direction, 'drop');
+  assert.equal(drop.copies, 1);
+  assert.equal(drop.px, 25);
+  assert.equal(frame([a, b], -12).direction, 'restore');
+  assert.equal(frame([], -12, 'proj'), null);
+  assert.equal(frame([b], 5, 'proj', true), null, 'a walk already counted this change');
+  audit.reset();
+  assert.equal(frame([], 5, 'proj'), null);
+});

@@ -10298,3 +10298,302 @@ passed 47, with one WebKit check skipped. The full gate for this unchanged `src/
 **Waiting for his look.** [GitHub Pages](https://yaroslavvb.github.io/orbiflow/) ·
 [Spacesheep](https://spacesheep.dev/@yaroslavvb/orbiflow) ·
 [State of Jerk](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily) (private). Devices: Pixel 10 Pro XL, Pixel 9 Pro XL, M4 iPad Pro, M1 iPad Pro.
+
+
+## Mon 14 Dec 2026, typed — make the visual faults reach the tracker
+
+> Continue on the queue in [Orbiflow: the state of jerk, daily](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily) to fix oh, the telemetry problems. Feel free to reproduce on iPad or Pixel 10 XL, which are connected right now. /goal fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+**Class.** A visible failure can go missing at capture, during episode collection or when the daily queue picks an unrelated recording. Check the three reported misses and the evidence used for the five further queue rows. Compare like views and actions. A skip, a local disappearance and an offset pane are different observations.
+
+**Evidence.** The blocks below come from the Dec 14 daily archive. The nearest episode is evidence of what was recorded. It need not be the action described in the note.
+
+## Mon 14 Dec 2026, 10:27, spoken — [n-1214-102714](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-102714)
+
+> Feedback to OrbiFlow, yeah, I'm looking at the telemetry and the 2-star 3-2 at first play, and things are
+> definitely jumping— Significantly, but the, telemetry is not reflecting that.
+
+**Telemetry**, 10:23 to 10:31 (46 episodes):
+- macOS 10.15 · Safari 26.6 · GPU, build `8fc19bd` (Orbiflow), on GitHub Pages: `2*32` · jets · disc, zoom 1 to
+1.37, picture 1506x768 and 2698x1796; 23 episodes, 90 skips, 38 pops, ghost 1.2, soft, 56.2 fps@60Hz,
+i95=18/iWorst=56ms, workMax=57ms, hoMax=14ms, gpuQ=15ms, slowFrames=954,
+anomalies=22(cold-start-hitch,moderate-ghosting,severe-ghosting); ambient, drag, zoom-pinch, wheel, play
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `2*32` · jets · disc, zoom 1, picture
+2634x1694; 7 episodes, 52 skips, 0 pops, ghost 0.45, 60 fps@60Hz, i95=17.4/iWorst=33.33ms, workMax=39.9ms,
+hoMax=33.5ms, gpuQ=28.5ms, slowFrames=52, anomalies=1(moderate-ghosting); tc, ambient, drag
+- macOS 10.15 · Safari 26.6 · GPU, build `8fc19bd` (Orbiflow), on GitHub Pages: `2*32` · chain · disc, zoom 1.04,
+picture 668x607; 1 episode, 0 skips, 0 pops, 60Hz; print-menu
+- macOS 10.15 · Safari 26.6 · GPU, build `8fc19bd` (Orbiflow), on GitHub Pages: `2*32` · pebbles · disc, zoom 1.03
+to 1.04, picture 668x607 and 1978x1796; 12 episodes, 12 skips, 20 pops, ghost 1.12, soft, 55.7 fps@60Hz,
+i95=18/iWorst=53ms, workMax=36ms, hoMax=11ms, gpuQ=17ms, slowFrames=123,
+anomalies=10(generator-ghosting,moderate-ghosting,severe-ghosting); slide, drag, tab, tc
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `fff` · scrolls · disc, zoom 1,
+picture 2986x1868; 1 episode, 0 skips, 0 pops, 60Hz; idle-sleep (nobody at it)
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+2726x2090 and 2634x1694; 2 episodes, 2 skips, 0 pops, soft, 60 fps@60Hz, i95=17.5/iWorst=49.97ms, workMax=48.97ms,
+hoMax=13.7ms, gpuQ=27.5ms, slowFrames=43, anomalies=1(cold-start-hitch); ambient (nobody at it)
+- nearest to the note: episode 15616 on macOS 10.15 · Safari 26.6 · GPU, ended 10:27:13, `2*32` · jets · disc, 7
+skips and 0 pops in 910 frames, 60 fps@60Hz, i95=17/iWorst=20ms, workMax=10ms, hoMax=7ms, gpuQ=7ms, slowFrames=83,
+anomalies=1(moderate-ghosting). [His view](<https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=2.4_0.25_1_a0&print=jets&tc=g1_c2.0.1&v=0_0.1602388402_0.2020290968_3.123526505&z=1.039&dec=0&play=1>). Replay: `node tools/repro-episode.mjs 15616`
+
+## Mon 14 Dec 2026, 10:32, spoken — [n-1214-103203](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-103203)
+
+> Okay, back to OrbiFlow. I've turned on the spinning for the point-to-red disk; things are spinning and jerking
+> noticeably. I'm thinking about all of the skips I've been detected, like it's jerking 0.7 seconds, but the skips
+> is not being updated.
+
+**Telemetry**, 10:28 to 10:36 (42 episodes):
+- macOS 10.15 · Safari 26.6 · GPU, build `8fc19bd` (Orbiflow), on GitHub Pages: `2*32` · jets · disc, zoom 1.03 to
+1.04, picture 2698x1796 and 668x607; 18 episodes, 56 skips, 9 pops, ghost 1.2, blurry, 57.7 fps@60Hz,
+i95=18/iWorst=54ms, workMax=43ms, hoMax=17ms, gpuQ=18ms, slowFrames=843,
+anomalies=17(cold-start-hitch,generator-ghosting,severe-ghosting); drag, surface-turn, decompose, print-menu, tc
+- macOS 10.15 · Safari 26.6 · GPU, build `8fc19bd` (Orbiflow), on GitHub Pages: `2*32` · pebbles · disc, zoom 1.03
+to 1.04, picture 668x607 and 1978x1796; 12 episodes, 12 skips, 20 pops, ghost 1.12, soft, 55.7 fps@60Hz,
+i95=18/iWorst=53ms, workMax=36ms, hoMax=11ms, gpuQ=17ms, slowFrames=123,
+anomalies=10(generator-ghosting,moderate-ghosting,severe-ghosting); slide, drag, tab, tc
+- macOS 10.15 · Safari 26.6 · GPU, build `8fc19bd` (Orbiflow), on GitHub Pages: `*3333` · jets · disc, zoom 1,
+picture 2698x1796; 4 episodes, 12 skips, 0 pops, blurry, 59.9 fps@60Hz, i95=17/iWorst=31ms, workMax=126ms,
+hoMax=15ms, gpuQ=8ms, slowFrames=368, anomalies=1(cold-start-hitch); tc, ambient
+- macOS 10.15 · Safari 26.6 · GPU, build `8fc19bd` (Orbiflow), on GitHub Pages: `2*32` · chain · disc, zoom 1.04,
+picture 668x607; 1 episode, 0 skips, 0 pops, 60Hz; print-menu
+- macOS 10.15 · Safari 26.6 · GPU, build `8fc19bd` (Orbiflow), on GitHub Pages: `433` · jets · disc, zoom 1, picture
+2698x1796; 3 episodes, 10 skips, 0 pops, ghost 0.51, 60 fps@60Hz, i95=17/iWorst=36ms, workMax=16ms, hoMax=12ms,
+gpuQ=8ms, slowFrames=170, anomalies=1(moderate-ghosting); tc, ambient
+- macOS 10.15 · Safari 26.6 · GPU, build `8fc19bd` (Orbiflow), on GitHub Pages: `2333` · jets · disc, zoom 1,
+picture 2698x1796; 2 episodes, 1 skip, 0 pops, blurry, 60 fps@60Hz, i95=17/iWorst=21ms, workMax=24ms, hoMax=17ms,
+gpuQ=17ms, slowFrames=65, anomalies=1(center-pixelated); print-menu
+- and 1 more view
+- nearest to the note: episode 15647 on macOS 10.15 · Safari 26.6 · GPU, ended 10:31:59, `2*32` · jets · disc, 0
+skips and 0 pops in 615 frames, 60 fps@60Hz, i95=17/iWorst=19ms, workMax=8ms, hoMax=4ms, gpuQ=18ms, slowFrames=43,
+anomalies=2(center-pixelated,uhp-top-blur). [His view](<https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=1.34_0.25_1_a0&print=jets&tc=c2.0.0.1&v=0_0.70094336_0.2530556095_1.0537982671&z=1.03&dec=0&play=1>). Replay: `node tools/repro-episode.mjs 15647`
+
+## Mon 14 Dec 2026, 10:26, spoken — [n-1214-102640](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-102640)
+
+> Feedback, to OrbiFlow: I'm scrolling on the 2Star 3.2 in Safari and I'm seeing significant jitteriness. Let me
+> see— Yeah, it might, it might register in skips and clears.
+
+**Telemetry**, 10:22 to 10:30 (43 episodes):
+- macOS 10.15 · Safari 26.6 · GPU, build `8fc19bd` (Orbiflow), on GitHub Pages: `2*32` · jets · disc, zoom 1 to
+1.37, picture 1506x768 and 2698x1796; 20 episodes, 78 skips, 36 pops, ghost 1.2, soft, 56.2 fps@60Hz,
+i95=18/iWorst=56ms, workMax=57ms, hoMax=14ms, gpuQ=15ms, slowFrames=825,
+anomalies=18(cold-start-hitch,moderate-ghosting,severe-ghosting); ambient, drag, zoom-pinch, wheel, play
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `2*32` · jets · disc, zoom 1, picture
+2634x1694; 7 episodes, 52 skips, 0 pops, ghost 0.45, 60 fps@60Hz, i95=17.4/iWorst=33.33ms, workMax=39.9ms,
+hoMax=33.5ms, gpuQ=28.5ms, slowFrames=52, anomalies=1(moderate-ghosting); tc, ambient, drag
+- macOS 10.15 · Safari 26.6 · GPU, build `8fc19bd` (Orbiflow), on GitHub Pages: `2*32` · chain · disc, zoom 1.04,
+picture 668x607; 1 episode, 0 skips, 0 pops, 60Hz; print-menu
+- macOS 10.15 · Safari 26.6 · GPU, build `8fc19bd` (Orbiflow), on GitHub Pages: `2*32` · pebbles · disc, zoom 1.03
+to 1.04, picture 668x607 and 1978x1796; 12 episodes, 12 skips, 20 pops, ghost 1.12, soft, 55.7 fps@60Hz,
+i95=18/iWorst=53ms, workMax=36ms, hoMax=11ms, gpuQ=17ms, slowFrames=123,
+anomalies=10(generator-ghosting,moderate-ghosting,severe-ghosting); slide, drag, tab, tc
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `fff` · scrolls · disc, zoom 1,
+picture 2986x1868; 1 episode, 0 skips, 0 pops, 60Hz; idle-sleep (nobody at it)
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+2726x2090 and 2634x1694; 2 episodes, 2 skips, 0 pops, soft, 60 fps@60Hz, i95=17.5/iWorst=49.97ms, workMax=48.97ms,
+hoMax=13.7ms, gpuQ=27.5ms, slowFrames=43, anomalies=1(cold-start-hitch); ambient (nobody at it)
+- nearest to the note: episode 15612 on macOS 10.15 · Safari 26.6 · GPU, ended 10:26:34, `2*32` · jets · disc, 5
+skips and 6 pops in 763 frames, 58 fps@60Hz, i95=17/iWorst=53ms, workMax=9ms, hoMax=7ms, gpuQ=8ms, slowFrames=68,
+anomalies=3(moderate-ghosting,severe-ghosting,wheel-cadence-jerk). [His view](<https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=2.4_0.25_1_a0&print=jets&tc=g1_c2.0.1&v=0_0.5371458199_0.1239224205_1.560077113&z=1.039&dec=0>). Replay: `node tools/repro-episode.mjs 15612`
+
+## Mon 14 Dec 2026, 09:17, spoken — [n-1214-091733](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-091733)
+
+> Feedback to Orbit I'm seeing... I'm looking at the O-O-O-O, and as I'm moving the scrolls, the scrolls are
+> appearing and disappearing. and that's not always counted as the, as the pops.
+
+**Telemetry**, 09:13 to 09:21 (29 episodes):
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `oooo` · scrolls · disc, zoom 1, picture
+2752x1788; 10 episodes, 9 skips, 22 pops, ghost 0.63, soft, 59.4 fps@60Hz, i95=17.42/iWorst=49.04ms,
+workMax=19.54ms, hoMax=12.22ms, gpuQ=20.64ms, slowFrames=142, anomalies=6(drs-flicker,moderate-ghosting); drag,
+surface-turn, catalog
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `oooo` · pebbles · disc, zoom 1, picture
+2752x1788; 2 episodes, 1 skip, 3 pops, ghost 0.98, 59.4 fps@60Hz, i95=18.08/iWorst=49.04ms, workMax=7.84ms,
+hoMax=6.56ms, gpuQ=13.02ms, slowFrames=9, anomalies=2(severe-ghosting,drs-thrash); surface-turn, print-menu
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `ooooooo` · pebbles · disc, zoom 1, picture
+2752x1788 and 668x656; 11 episodes, 6 skips, 0 pops, ghost 1.12, 49.2 fps@120Hz(d1), i95=38.1/iWorst=64.08ms,
+workMax=43.46ms, hoMax=12.6ms, slowFrames=330, anomalies=9(severe-ghosting,noop-click,cold-start-hitch); view,
+tab, surface-turn, noop-click, slide
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `•` · scrolls · plane, zoom 0.5, picture
+2752x1788; 1 episode, 5 skips, 0 pops, ghost 0.9, soft, 58.1 fps@60Hz, i95=17.68/iWorst=50.18ms, workMax=19.14ms,
+hoMax=7.22ms, gpuQ=9.46ms, slowFrames=9, anomalies=4(border-stray-ink,drs-flicker,moderate-ghosting); print-menu
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `•` · jets · plane, zoom 0.5, picture
+2237x1453; 3 episodes, 2 skips, 0 pops, ghost 1.03, blurry, 58.9 fps@60Hz, i95=17/iWorst=50.18ms, workMax=12.1ms,
+hoMax=5.48ms, gpuQ=12.02ms, slowFrames=11, anomalies=2(moderate-ghosting,severe-ghosting); ambient, paint
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `22∞` · jets · plane, zoom 1, picture
+2752x1788; 1 episode, 1 skip, 0 pops, ghost 0.9, 60.1 fps@60Hz, i95=17.34/iWorst=32.2ms, workMax=7.94ms,
+hoMax=5.9ms, slowFrames=2, anomalies=1(severe-ghosting); surface-drag
+- and 1 more view
+- nearest to the note: episode 15294 on iPad · Chrome 159 · GPU, ended 09:17:16, `oooo` · scrolls · disc, 1 skip and
+0 pops in 236 frames, 59.4 fps@60Hz, i95=17.14/iWorst=33.1ms, workMax=15.12ms, hoMax=11.5ms, gpuQ=15.12ms,
+slowFrames=12, anomalies=1(drs-flicker). [His view](<https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8243916748_0.7416255448_-2.9318342775&eye=3.113_0.282_0.91_1.063>). Replay: `node tools/repro-episode.mjs 15294`
+
+## Mon 14 Dec 2026, 09:18, spoken — [n-1214-091808](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-091808)
+
+> If to OrbiFlow: I should, count the visual jumps. So right now, there's a bug in visualization; I should fix the
+> telemetry so that as I'm scrolling, right now the scrolls are just jumping on the page from small movements, and
+> the telemetry should count these under pops view. and, preemptively record this and fix these bugs. But this is
+> obviously a bug in the rendering
+
+**Telemetry**, 09:14 to 09:22 (31 episodes):
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `oooo` · scrolls · disc, zoom 1, picture
+2752x1788; 10 episodes, 9 skips, 22 pops, ghost 0.63, soft, 59.4 fps@60Hz, i95=17.42/iWorst=49.04ms,
+workMax=19.54ms, hoMax=12.22ms, gpuQ=20.64ms, slowFrames=142, anomalies=6(drs-flicker,moderate-ghosting); drag,
+surface-turn, catalog
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `•` · scrolls · plane, zoom 0.5, picture
+2752x1788; 1 episode, 5 skips, 0 pops, ghost 0.9, soft, 58.1 fps@60Hz, i95=17.68/iWorst=50.18ms, workMax=19.14ms,
+hoMax=7.22ms, gpuQ=9.46ms, slowFrames=9, anomalies=4(border-stray-ink,drs-flicker,moderate-ghosting); print-menu
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `•` · jets · plane, zoom 0.5, picture
+2237x1453; 3 episodes, 2 skips, 0 pops, ghost 1.03, blurry, 58.9 fps@60Hz, i95=17/iWorst=50.18ms, workMax=12.1ms,
+hoMax=5.48ms, gpuQ=12.02ms, slowFrames=11, anomalies=2(moderate-ghosting,severe-ghosting); ambient, paint
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `oooo` · pebbles · disc, zoom 1, picture
+2752x1788; 2 episodes, 1 skip, 3 pops, ghost 0.98, 59.4 fps@60Hz, i95=18.08/iWorst=49.04ms, workMax=7.84ms,
+hoMax=6.56ms, gpuQ=13.02ms, slowFrames=9, anomalies=2(severe-ghosting,drs-thrash); surface-turn, print-menu
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `22∞` · jets · plane, zoom 1, picture
+2752x1788 and 2237x1453; 2 episodes, 1 skip, 0 pops, ghost 0.9, 60 fps@60Hz, i95=17.34/iWorst=32.2ms,
+workMax=13.24ms, hoMax=5.9ms, gpuQ=7.94ms, slowFrames=3, anomalies=1(severe-ghosting); surface-drag, drag
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `ooooooo` · pebbles · disc, zoom 1, picture
+2752x1788 and 668x656; 11 episodes, 6 skips, 0 pops, ghost 1.12, 49.2 fps@120Hz(d1), i95=38.1/iWorst=64.08ms,
+workMax=43.46ms, hoMax=12.6ms, slowFrames=330, anomalies=9(severe-ghosting,noop-click,cold-start-hitch); view,
+tab, surface-turn, noop-click, slide
+- and 2 more views
+- nearest to the note: episode 15297 on iPad · Chrome 159 · GPU, ended 09:18:05, `oooo` · scrolls · disc, 0 skips
+and 1 pop in 155 frames, 59.6 fps@60Hz, i95=17.08/iWorst=24.8ms, workMax=18.72ms, hoMax=4.64ms, gpuQ=17.76ms,
+slowFrames=10. [His view](<https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8872128504_0.5421167242_-2.8803586558&eye=3.113_0.282_0.91_1.063>). Replay: `node tools/repro-episode.mjs 15297`
+
+## Mon 14 Dec 2026, 10:07, spoken — [n-1214-100751](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-100751)
+
+> Feedback for OrbiFlow: I was just looking at Infinity Star Infinity half-plane mode, and I think I moved something
+> where the bottom part is cut off, so something got offset. yeah, if I switch to PointCurateDisc— Yeah, it's not—
+> it's not fitting in my window, so there's something got broken with this rendering where the top and bottom halves
+> no longer fit.
+
+**Telemetry**, 10:03 to 10:11 (31 episodes):
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `∞*∞` · jets · uhp, zoom 1 to 1.09,
+picture 2958x1780 and 2930x1810; 4 episodes, 35 skips, 10 pops, ghost 0.77, blurry, 60 fps@60Hz,
+i95=17.5/iWorst=50ms, workMax=16.47ms, hoMax=15.67ms, gpuQ=16.3ms, slowFrames=96,
+anomalies=12(center-pixelated,moderate-ghosting,severe-ghosting); drag, tc
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `∞*∞` · chain · disc, zoom 1.09,
+picture 2986x1868; 4 episodes, 0 skips, 5 pops, ghost 0.45, 60 fps@60Hz, i95=16.9/iWorst=17.6ms, workMax=12.41ms,
+hoMax=1.83ms, gpuQ=15.3ms, slowFrames=2, anomalies=3(moderate-ghosting,wheel-cadence-jerk,tab-return-reload);
+views-note, drag, tab-return-reload
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `∞*∞` · jets · disc, zoom 1, picture
+2958x1780; 4 episodes, 19 skips, 2 pops, ghost 0.54, blurry, 60 fps@60Hz, i95=17.2/iWorst=50ms, workMax=30.8ms,
+hoMax=30.2ms, gpuQ=15.3ms, slowFrames=11, anomalies=3(moderate-ghosting,wheel-cadence-jerk); ambient, tc, drag
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+2986x1868; 5 episodes, 2 skips, 0 pops, ghost 0.55, soft, 60 fps@60Hz, i95=17.6/iWorst=50.04ms, workMax=86.04ms,
+hoMax=14.8ms, gpuQ=16.3ms, slowFrames=3, anomalies=2(cold-start-hitch,moderate-ghosting); ambient, drag
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `∞*∞` · pebbles · disc, zoom 1,
+picture 668x601 and 2958x1780; 7 episodes, 10 skips, 0 pops, ghost 0.9, 58 fps@60Hz, i95=33.3/iWorst=50.03ms,
+workMax=33.2ms, hoMax=32.8ms, slowFrames=11, anomalies=3(moderate-ghosting,severe-ghosting); surface-turn, unfold,
+unfold-scrub, print-menu
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `∞*` · pebbles · plane, zoom 1,
+picture 668x601; 1 episode, 0 skips, 1 pop, 60Hz, workMax=6.45ms, hoMax=0.6ms; view
+- and 2 more views
+- nearest to the note: episode 15552 on macOS 26 · Chrome 158 · M5 Max, ended 10:07:49, `∞*∞` · jets · uhp, 12 skips
+and 2 pops in 717 frames, 60 fps@60Hz, i95=17.4/iWorst=33.33ms, workMax=16.47ms, hoMax=15.67ms, gpuQ=2.6ms,
+slowFrames=28, anomalies=4(center-pixelated,moderate-ghosting,uhp-top-blur). [His view](<https://yaroslavvb.github.io/orbiflow/#k=i*i&p=f0-f0t-k0&c=&chart=uhp&print=jets&tc=c2.0.1&v=0_1.2072920356_0.1619317627_0.3690893508&z=1.09&eye=-0.247_0.3_1_-2.81>). Replay: `node tools/repro-episode.mjs 15552`
+
+## Mon 14 Dec 2026, 09:36, spoken — [n-1214-093653](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-093653)
+
+> Feedback for OrbiFlow: The scrolling, yeah, the scrolling is quite slow. I'm looking at, Star X on my iPad, and
+> there's scrolling and ghosting
+
+**Telemetry**, 09:32 to 09:40 (47 episodes):
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*×` · jets · riemann, zoom 1 to 1.51,
+picture 2237x1453 and 2752x1788; 10 episodes, 143 skips, 8 pops, ghost 1.2, blurry, 50.5 fps@60Hz,
+i95=33.6/iWorst=40.3ms, workMax=57.9ms, hoMax=8.76ms, gpuQ=55.9ms, slowFrames=165,
+anomalies=9(moderate-ghosting,severe-ghosting); drag, views-note, tc, surface-turn
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*7` · jets · disc, zoom 1, picture
+2237x1453; 1 episode, 3 skips, 0 pops, soft, 59.7 fps@60Hz, i95=16.8/iWorst=49.42ms, workMax=12.78ms,
+hoMax=10.86ms, gpuQ=16.36ms, slowFrames=10, anomalies=1(moderate-ghosting); drag
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `4*3` · jets · disc, zoom 1, picture
+2237x1453; 2 episodes, 7 skips, 0 pops, 60 fps@60Hz, i95=16.82/iWorst=22.82ms, workMax=10.36ms, hoMax=8.2ms,
+gpuQ=8ms, slowFrames=8; ambient, play
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*×` · jets · plane, zoom 1, picture
+2752x1788 and 2237x1453; 5 episodes, 9 skips, 4 pops, ghost 1.01, 59.7 fps@60Hz, i95=17.06/iWorst=56.58ms,
+workMax=25.34ms, hoMax=21.48ms, slowFrames=24, anomalies=6(severe-ghosting,tab-return,moderate-ghosting); unfold,
+unfold-scrub, tab-return, tab
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `22∞` · jets · plane, zoom 1, picture
+2237x1453 and 2752x1788; 2 episodes, 5 skips, 0 pops, soft, 60 fps@60Hz, i95=16.88/iWorst=69.48ms, workMax=6.98ms,
+hoMax=5.46ms, gpuQ=7.54ms, anomalies=1(moderate-ghosting); catalog
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `∞*∞` · jets · disc, zoom 1 to 1.34, picture
+2237x1453 and 2752x1788; 10 episodes, 19 skips, 2 pops, ghost 0.55, soft, 59.8 fps@60Hz, i95=17.3/iWorst=30.7ms,
+workMax=41.9ms, hoMax=12.26ms, gpuQ=18.3ms, slowFrames=30, anomalies=2(cold-start-hitch,moderate-ghosting); play,
+info, surface-turn, drag, centre
+- and 5 more views
+- nearest to the note: episode 15388 on iPad · Chrome 159 · GPU, ended 09:36:52, `*×` · jets · riemann, 20 skips and
+2 pops in 1522 frames, 50.5 fps@60Hz, i95=24.28/iWorst=40.3ms, workMax=41.36ms, hoMax=8.76ms, gpuQ=39.9ms,
+slowFrames=39, anomalies=1(moderate-ghosting). [His view](<https://yaroslavvb.github.io/orbiflow/#k=*x&e=2&chart=riemann&print=jets&tc=c2.1.0_t2.1.0&v=-2.7009853_-4.0635364_0&ball=-0.4630974_0.745521_0.3902657_0.2782661&z=1.506&eye=1.82_-0.106_0.91_-0.145>). Replay: `node tools/repro-episode.mjs 15388`
+
+## Mon 14 Dec 2026, 08:03, spoken — [n-1214-080312](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-080312)
+
+> The Riemann sphere visualization is quite slow on the column
+
+**Telemetry**, 07:59 to 08:07 (18 episodes):
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `e6b2162` (Orbiflow), on GitHub Pages: `o` ·
+clocks · proj, zoom 1, picture 843x843; 3 episodes, 212 skips, 0 pops, ghost 1.2, 47.4 fps@60Hz(d2),
+i95=25.2/iWorst=50ms, workMax=31.6ms, hoMax=20.3ms, slowFrames=722, anomalies=2(severe-ghosting); views-note,
+play, drag
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `e6b2162` (Orbiflow), on GitHub Pages: `o` ·
+clocks · riemann, zoom 1 to 6.68, picture 843x843; 2 episodes, 94 skips, 5 pops, ghost 0.46, 55.4 fps@120Hz(d2),
+i95=25/iWorst=208.3ms, workMax=232.5ms, hoMax=216.1ms, slowFrames=271,
+anomalies=7(cold-start-hitch,severe-ghosting,tab-return); drag
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `e6b2162` (Orbiflow), on GitHub Pages: `o` ·
+clocks · plane, zoom 1, picture 843x843; 1 episode, 1 skip, 0 pops, 60 fps@60Hz, i95=16.8/iWorst=24.8ms,
+workMax=19.5ms, hoMax=8.8ms, slowFrames=10; play
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `e6b2162` (Orbiflow), on GitHub Pages: `o` ·
+weave · plane, zoom 1, picture 843x843; 1 episode, 2 skips, 0 pops, 60 fps@120Hz(d2), i95=16.8/iWorst=33.4ms,
+workMax=19.7ms, hoMax=9.7ms, gpuQ=3.4ms, slowFrames=2; print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `e6b2162` (Orbiflow), on GitHub Pages: `o` ·
+chain · plane, zoom 1, picture 843x843; 1 episode, 6 skips, 0 pops, 60 fps@120Hz(d2), i95=16.8/iWorst=33.4ms,
+workMax=30.2ms, hoMax=28.1ms, gpuQ=23.9ms, slowFrames=6; print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `e6b2162` (Orbiflow), on GitHub Pages: `632` ·
+chain · plane, zoom 1, picture 843x843; 1 episode, 3 skips, 2 pops, ghost 0.43, 59 fps@120Hz(d2),
+i95=16.8/iWorst=41.7ms, workMax=34.7ms, hoMax=9.7ms, gpuQ=12.1ms, slowFrames=3, anomalies=1(moderate-ghosting);
+drag
+- and 5 more views
+- nearest to the note: episode 15224 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 08:03:12,
+`o` · clocks · proj, 55 skips and 0 pops in 267 frames, 49.9 fps@60Hz(d2), i95=25.2/iWorst=50ms, workMax=31.6ms,
+hoMax=8.7ms, slowFrames=188, anomalies=1(severe-ghosting). [His view](<https://yaroslavvb.github.io/orbiflow/#k=o&e=1.41421_0&chart=proj&print=clocks&marks=0&v=-35.4850699_-3.248194_0&eye=0.21_0.466_1_0.157&play=1>). Replay: `node tools/repro-episode.mjs 15224`
+
+## Mon 14 Dec 2026, 09:04, spoken — [n-1214-090416](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-090416)
+
+> Feedback for Orbiflow. The telemetry page says number of skipped followed by page in parentheses; I'm not sure
+> what this page indicates. And I'm seeing significant, frames per second. 1333 is kind of low.
+
+**Telemetry**, 09:00 to 09:08 (18 episodes):
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+2237x1453; 5 episodes, 53 skips, 1 pop, ghost 0.55, 53.9 fps@120Hz(d2), i95=25.54/iWorst=31.82ms, workMax=38.1ms,
+hoMax=8.28ms, gpuQ=10.38ms, slowFrames=13, anomalies=4(cold-start-hitch,moderate-ghosting); ambient, drag
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `***` · jets · disc, zoom 1, picture
+2237x1453; 1 episode, 21 skips, 1 pop, 57.6 fps@120Hz(d2), i95=17.24/iWorst=55.94ms, workMax=14.34ms,
+hoMax=6.32ms, slowFrames=3, anomalies=1(moderate-ghosting); tc
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `533` · jets · disc, zoom 1, picture
+2237x1453; 2 episodes, 9 skips, 0 pops, ghost 0.46, soft, 60 fps@120Hz(d2), i95=16.88/iWorst=40.86ms,
+workMax=12.34ms, hoMax=10.76ms, gpuQ=7.14ms, slowFrames=17, anomalies=1(moderate-ghosting); drag, print-menu
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*533` · jets · disc, zoom 1, picture
+2237x1453; 6 episodes, 21 skips, 3 pops, ghost 0.55, 58.1 fps@120Hz(d2), i95=17.46/iWorst=52.76ms,
+workMax=55.44ms, hoMax=14ms, gpuQ=40.32ms, slowFrames=56, anomalies=2(cold-start-hitch,moderate-ghosting); tc,
+ambient
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `3*3` · jets · plane, zoom 1, picture
+2237x1453; 3 episodes, 9 skips, 0 pops, 60 fps@120Hz(d2), i95=17.04/iWorst=32.22ms, workMax=16.6ms, hoMax=9.96ms,
+gpuQ=3.6ms, slowFrames=13; drag, tc
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `3*22` · jets · disc, zoom 1, picture
+2237x1453; 1 episode, 4 skips, 0 pops, 60 fps@120Hz(d2), i95=16.9/iWorst=25.78ms, workMax=20.62ms, hoMax=11.62ms,
+gpuQ=18.46ms, slowFrames=12; ambient (nobody at it)
+- nearest to the note: episode 15238 on iPad · Chrome 159 · GPU, ended 09:04:12, `3333` · jets · disc, 9 skips and 1
+pop in 2634 frames, 53.9 fps@120Hz(d2), i95=19.78/iWorst=30.38ms, workMax=7.5ms, hoMax=7.34ms, gpuQ=8.22ms,
+slowFrames=4, anomalies=1(moderate-ghosting). [His view](<https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-2.2421674639_1.4195709778_1.4293112209>). Replay: `node tools/repro-episode.mjs 15238`
+
+### What was measured before changing the rendering
+
+- **Principles 0 and 1.** Check sudden loss, arrival and movement of visible bodies in the Scrolls and Clocks layouts and persistent offsets across both panes, printers and chart switches. For Play check 60 Hz and divided 120 Hz, several speeds, held frames, pauses and input changes. Follow all three faults from the meter to a compact collector read.
+- **Principles 2 and 3.** Compare drawings carried by the camera, before either shutter path. A light drag in the recorded 09:17 view moved 4 CSS pixels per step on Chromium at iPad Chrome size. With shutter off, the Scrolls layer jumped from 11 to 47 bodies between steps 34 and 35. Its opaque area rose from about 6,557 to 31,073 CSS pixels. The walk comparison had been discarded. The new check saw 18 large arrivals, the largest reaching 56 CSS pixels. It recorded one local pop immediately. The old rim signal arrived 413 ms later.
+- **Principles 4 and 7.** The layout watcher checks for sustained offsets in CSS pixels. Injected 52, 64, −48 and 72 px displacements in Chromium on the mini gave 12/12 detections across three screen profiles. Clean resizes and recovery were quiet. A 64 px displacement carried from half-plane to disc on the physical M4 iPad in Safari produced one clip of 64 px. The original window fault was not reproduced spontaneously.
+- **Principles 5 and 8.** Preserve Play on the trace clock, without repeating Play for observations that merely describe it. Replays 15616 and 15647 had stopped on unsupported operations. They now finish in 15.28 and 10.29 seconds in Chromium on the mini. Full replay tests input and timing coverage, not whether desktop Safari displayed the frames.
+- **Principles 9 and 10.** The inspector pairs the two records for a single visual fault. A stationary Play camera after steady travel has its own anomaly even if no catch-up follows. A verified catch-up at smaller Play steps counts missed beats. Neither proves what the compositor showed. Check small and zero-frame episodes, immediate chart changes, full circular logs, a different fault late in a burst, and the details retained by the collector. No new raw image data leaves the page.
+- **Principle 11.** A scripted drag on a physical M4 iPad in Safari at 1376×946 produced two local figure anomalies before the rendering change. The note was in Chrome. On a Pixel 9 Pro XL, Android showed 10 late pictures during an ADB swipe in the Pixel 10 Clocks Riemann view and the prior build counted 10. This does not establish Pixel 10 parity.
+
+The queue now uses the named browser, device, action and view when they are known. In the Dec 14 archive the nine replays by time are 08:03 → 15227, 09:04 → 15238, 09:17 → 15294, 09:18 → 15297, 09:36 → 15388, 10:07 → 15552, 10:26 → 15612, 10:27 → 15616 and 10:32 → 15647. These can differ from the nearest episode in the blocks above. A privacy-sized Mac Safari window alone cannot establish ownership.
+
+**Not tried here.** No unattended device runs or changes of device approval. The meter comes first. The rendering investigation follows in a separate commit.

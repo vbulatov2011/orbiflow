@@ -21,6 +21,7 @@
 //            points is not shown.
 
 import { apply3, mul3, invIso } from './tc-group.js';
+import { createFigureAudit } from './figure-pop.js';
 import { tcGroup, tcLocate, tcViewInto } from './tc-kernel.js';
 import { tcInk } from './jets.js';
 import { projectInto } from './chart.js';
@@ -386,6 +387,8 @@ export function createClocksView(deps) {
   const spare = new Map(), take = (len) => { const b = spare.get(len); return b && b.length ? b.pop() : new Float32Array(len); };
   let stamps = 0, pops = 0, popLast = null, lost = 0;         // (lost: audits that could not lay two walks over one another)
   const neighbourhood = {};
+  const figures = deps.pop && createFigureAudit();
+  let rehearsing = false;
   let walked = null;                                     // (the last walk: its picture's size and chart, and where its middle was, as a point of the piece's frame)
   let lifts = null;                                      // (Peirce's square: each copy's outline in the square's own plane, kept while the sphere is not turned)
   let baked = 0, bakedNow = false;                       // (the time of the last picture the pane took through its shutter; 0: the canvas here has the picture)
@@ -484,6 +487,7 @@ export function createClocksView(deps) {
     const w3 = [0, 0, 0, 0], PM = new Array(9), T = F.toPicM;
     // (a copy's matrix in the picture: the picture's matrix times the copy's, with nothing made on the way)
     const inPic = (M) => { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) PM[3 * i + j] = T[3 * i] * M[j] + T[3 * i + 1] * M[3 + j] + T[3 * i + 2] * M[6 + j]; return PM; };
+    const travelBefore = kind === 'H' && deps.cameraTravel ? deps.cameraTravel() : null, popsBefore = pops;
     if (key !== copiesKey) {
       copiesKey = key;
       let again = !walked || walked.stand !== stand || walked.set !== set;
@@ -495,7 +499,7 @@ export function createClocksView(deps) {
       // position then says little about the motion of the visible copies.
       // Refresh the walk before their travel exhausts the off-screen margin.
       if (!again && kind === 'H' && walked.ref && deps.cameraTravel) {
-        const travel = deps.cameraTravel();
+        const travel = travelBefore;
         again = disc.chart === 'disc' && travel[8] >= DISC_REWALK_Z;
         // In the half-plane a drag translates and scales the picture.
         // A short trip of the centre can bring in an entire strip at one
@@ -636,6 +640,8 @@ export function createClocksView(deps) {
     // -- where the scrolls stand on the screen: worked out once for a view, since they do not move while it stands
     if (!laid || laidKey !== key || laidSet !== set || laid.mesh !== mesh) {
       laidKey = key; laidSet = set;
+      const audit = figures && !rehearsing && !C.pieces && !C.period && (kind === 'E' || travelBefore);
+      if (figures && !rehearsing && !audit) figures.reset();
       // (the last layout's arrays of points are used again: while the picture is dragged a layout is made at every
       // frame, and hundreds of new arrays a frame are work for the browser's own housekeeping)
       giveBack(laid);
@@ -721,6 +727,7 @@ export function createClocksView(deps) {
             if (dot > 0) laid.dotList[c.vi].push(0, 0, dotR(px), dot);
           }
           copies.push(a, (o4[0] - sx) / px, sx, b, (o4[1] - sy) / px, sy);
+          if (audit) figures.add(ci, sx, sy, px);
           laid.drawn++; laid.fitted++;
           continue;
         }
@@ -781,6 +788,7 @@ export function createClocksView(deps) {
             }
           }
           if (!ok) { const b = spare.get(2 * n); if (b) b.push(pts); else spare.set(2 * n, [pts]); continue; }
+          if (audit) figures.add(ci, sx, sy, px);
           const flat = px < FLAT_PX;
           const lay = (q) => {
             const path = laidIn(px).both;
@@ -980,6 +988,10 @@ export function createClocksView(deps) {
         if (!runs.length) continue;
         itemsOf(c.vi, px).push({ lod, px, pts, runs });
         laid.drawn++;
+      }
+      if (audit) {
+        const fault = figures.finish(walked, T, C, W, H, travelBefore, travelBefore && deps.cameraTravel(), popsBefore !== pops);
+        if (fault) deps.pop(fault);
       }
     }
     return { W, H, dark, kind, chart, discClip: (chart === 'projdisc' || chart === 'lambert') ? limb : null, t1, tWalk, tLay: now(), copies: copies.length };
@@ -1449,8 +1461,8 @@ export function createClocksView(deps) {
   /** The mesh of the picture as it stands, onto a picture nobody sees. What stands on the canvases, and its layout, stay. */
   function rehearse(gl, dst, w, h) {
     const keep = [laid, laidKey, laidSet, last];
-    laid = null;
-    try { return meshOnto(paneSize(), gl, dst, w, h, false); } finally { giveBack(laid); [laid, laidKey, laidSet, last] = keep; }
+    laid = null; rehearsing = true;
+    try { return meshOnto(paneSize(), gl, dst, w, h, false); } finally { rehearsing = false; giveBack(laid); [laid, laidKey, laidSet, last] = keep; }
   }
   function cancelWarm() {
     if (warmTimer) { clearTimeout(warmTimer); warmTimer = 0; }
@@ -1528,6 +1540,7 @@ export function createClocksView(deps) {
     if (raf) { cancelTick(raf); raf = 0; }
     endIdleAnim();
     on = want;
+    if (figures) figures.reset();
     still = staticFill;
     canvas.hidden = !on;
     baked = 0; bakedNow = false; own = false;

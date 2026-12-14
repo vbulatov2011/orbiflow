@@ -703,14 +703,29 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
   return { causes, skipBreakdown, maxHandoverMs, maxShownLateMs, maxSlowFrameMs, lostRefreshes, skipEvents };
 }
 
-const POP_DIAG_NUM_FIELDS = ['dFg', 'dSat', 'dRimL', 'dRimSat', 'dRimC', 'cv', 'zeroFrac'];
+const POP_DIAG_NUM_FIELDS = ['dFg', 'dSat', 'dRimL', 'dRimSat', 'dRimC', 'cv', 'zeroFrac',
+  'offsetPx', 'viewportW', 'viewportH', 'paneW', 'paneH', 'px', 'copies', 'lost', 'gained', 'x', 'y'];
 
 function pickPopDiagnostics(ev) {
   const out = {};
   for (const k of POP_DIAG_NUM_FIELDS) if (ev[k] !== undefined && Number.isFinite(Number(ev[k]))) out[k] = round3(Number(ev[k]));
-  for (const k of ['direction', 'renderPathFrom', 'renderPathTo']) if (ev[k] != null && ev[k] !== '') out[k] = String(ev[k]).slice(0, 24);
+  for (const k of ['direction', 'renderPathFrom', 'renderPathTo', 'source', 'channel', 'pane', 'edge', 'mode']) {
+    if (ev[k] != null && ev[k] !== '') out[k] = String(ev[k]).slice(0, 24);
+  }
   if (ev.flicker !== undefined) out.flicker = !!ev.flicker;
   return out;
+}
+
+// A flood of one kind must not hide a different fault at the end of a
+// gesture. Keep a sample of each kind first, then fill in chronological
+// order. In a window of more than cap distinct kinds, prefer the latest.
+function sampleKinds(events, cap) {
+  if (events.length <= cap) return events;
+  const last = new Map();
+  for (let i = 0; i < events.length; i++) if (events[i]) last.set(events[i].kind, i);
+  const keep = new Set([...last.values()].sort((a, b) => b - a).slice(0, cap));
+  for (let i = 0; i < events.length && keep.size < cap; i++) if (events[i]) keep.add(i);
+  return events.filter((_, i) => keep.has(i));
 }
 
 export function formatPopAndNearMissBatch(newPopEventsRaw, newNearMissRaw, viewTier, fid, deltaFrames, episodeStartMs, episodeStartPerfMs) {
@@ -739,7 +754,7 @@ export function formatPopAndNearMissBatch(newPopEventsRaw, newNearMissRaw, viewT
     }
   };
 
-  formatList(newPopEventsRaw, popEvents, MAX_POP_EVENTS, false);
+  formatList(sampleKinds(newPopEventsRaw, MAX_POP_EVENTS), popEvents, MAX_POP_EVENTS, false);
   formatList(newNearMissRaw, nearMissPops, MAX_NEAR_MISS_POPS, true);
 
   if (fid) {
@@ -751,8 +766,7 @@ export function formatPopAndNearMissBatch(newPopEventsRaw, newNearMissRaw, viewT
 
 export function formatAnomaliesBatch(newAnomsRaw, tierEventsOut, durationMsNow, tNow, episodeStartMs, episodeStartPerfMs) {
   const anomaliesOut = [];
-  for (let i = 0; i < newAnomsRaw.length && anomaliesOut.length < MAX_ANOMALIES; i++) {
-    const an = newAnomsRaw[i];
+  for (const an of sampleKinds(newAnomsRaw, MAX_ANOMALIES)) {
     if (!an) continue;
     const tRelMs = relMsFromEventTime(an.t, episodeStartMs, episodeStartPerfMs), kind = String(an.kind || 'anomaly').slice(0, 48);
     const entry = { ...an, tRelMs, ts: Math.round(episodeStartMs + tRelMs), kind, severity: String(an.severity || 'medium').slice(0, 16) };

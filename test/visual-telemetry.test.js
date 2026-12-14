@@ -1,0 +1,113 @@
+// Verify the entire wire format with the real meter, logger and collector.
+// None of these entries leaves this process.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createFidelityTracker } from '../src/fidelity.js';
+import { createSkipLogger } from '../src/skip-log.js';
+import { createSyncMonitor } from '../src/vsync.js';
+import { normalizeIngestPayload } from '../collector/src/stats-ingest.js';
+import { rowToEpisode } from '../collector/src/stats-episodes.js';
+
+function visit() {
+  let now = 1000, chart = 'disc';
+  const sent = [], sync = createSyncMonitor({ targetHz: 60 });
+  const tracker = createFidelityTracker({ nowFn: () => now,
+    onPop: () => logger.onPopsChanged(), onAnomaly: () => logger.onAnomalyChanged() });
+  const logger = createSkipLogger({
+    now: () => 1797272834000 + now, perfNow: () => now,
+    search: '?skiplog=https://collector.test/ingest', attachLifecycle: false,
+    batchDelayMs: 0, idleFlushDelayMs: 0, flushDelayMs: 1000,
+    getFidelity: () => tracker.get(), getSync: () => sync.stats(),
+    getView: () => ({ sig: '2*32', kind: 'H', print: 'jets', chart, zoom: 1, tier: 0, url: '#k=2*32' }),
+    send: (_endpoint, body) => sent.push(JSON.parse(body)),
+  });
+  logger.onViewChange('init');
+  return { tracker, logger, sent, sync, tick: (ms = 1000 / 60) => now += ms,
+    change: () => { chart = 'uhp'; logger.onViewChange('chart'); } };
+}
+
+function throughCollector(episode, compact = false) {
+  const result = normalizeIngestPayload(JSON.stringify(episode));
+  assert.ok(result.ok, result.error);
+  return rowToEpisode(result.items[0].episode, null, { compact });
+}
+
+test('a resting viewport and an interior figure change reach full and compact collector reads', () => {
+  const { tracker, logger, tick } = visit();
+  tick(500);
+  tracker.noteViewportFault({ pane: 'surface', source: 'canvas', edge: 'bottom', offsetPx: 52, viewportH: 894, score: 52, thresh: 3, ignored: 'discard' });
+  const clip = logger.flush('burst');
+  assert.equal(clip.frames, 0);
+  tick(600);
+  tracker.noteLocalFigurePop({ source: 'scrolls', channel: 'layout', lost: 10, gained: 21, px: 41.6, score: 41.6, thresh: 12 });
+  const pop = logger.flush('burst');
+  for (const [entry, fields] of [[clip, { kind: 'viewport-clip', pane: 'surface', edge: 'bottom', offsetPx: 52, viewportH: 894 }],
+    [pop, { kind: 'local-figure-pop', source: 'scrolls', channel: 'layout', lost: 10, gained: 21, px: 41.6 }]]) {
+    assert.equal(entry.pops, 1);
+    const full = throughCollector(entry), compact = throughCollector(entry, true);
+    for (const sample of [full.popEvents[0], full.anomalies[0], compact.anomalies[0]]) {
+      for (const [key, value] of Object.entries(fields)) assert.equal(sample[key], value, key);
+      assert.equal(sample.ignored, undefined);
+    }
+  }
+  logger.close();
+});
+
+test('new anomaly survives a full ring, a burst of another kind and an immediate chart switch', () => {
+  const { tracker, logger, tick, change, sent } = visit();
+  for (let i = 0; i < 24; i++) tracker.recordAnomaly('moderate-ghosting', { t: tick(50), cooldownMs: 0 });
+  const prior = logger.flush('burst');
+  assert.equal(prior.anomalies.length, 16);
+  tracker.recordAnomaly('shown-freeze', { t: tick(), dtMs: 700 });
+  const next = logger.flush('burst');
+  assert.equal(throughCollector(next, true).anomalies[0].dtMs, 700);
+  assert.equal(logger.flush('burst'), null);
+  for (let i = 0; i < 18; i++) tracker.recordAnomaly('moderate-ghosting', { t: tick(50), cooldownMs: 0 });
+  tracker.recordAnomaly('visual-stall', { t: tick(), mode: 'play', durationMs: 67 });
+  change();
+  const last = sent.at(-1)?.episodes?.at(-1) || sent.at(-1);
+  assert.equal(last.chart, 'disc');
+  assert.equal(last.anomalies.at(-1).kind, 'visual-stall');
+  assert.equal(logger.flush('burst'), null);
+  logger.close();
+});
+
+function play(steps, {hz = 60, div = 1, ...opts} = {}) {
+  const v = visit();
+  const dtMs = 1000 * div / hz;
+  for (const stepPx of steps) {
+    const t = v.tick(dtMs), moving = stepPx > 0;
+    v.sync.frame('pattern', t, hz, div);
+    const { jerk, stall } = v.tracker.sampleDragCadence({ playing: true, moving, stepPx, dtMs, t, ...opts });
+    v.sync.noteDragFrame(t, { moving, drew: true, jerk, stall, stepPx });
+  }
+  const entry = v.logger.flush('burst');
+  v.logger.close();
+  return throughCollector(entry);
+}
+
+test('steady Play at small steps counts recovered steps on 60 Hz and divided 120 Hz, even while Jets draws', () => {
+  for (const [hz, div] of [[60,1], [120,2]]) for (const step of [1.35, 2, 3, 6]) for (const held of [1,2,3]) {
+    const result = play([...Array(14).fill(step), ...Array(held).fill(0), step * (held + 1)], {hz, div});
+    assert.equal(result.skips, held, [hz, div, step, held].join('/'));
+    assert.equal(result.pops, 1);
+  }
+});
+
+test('one sustained Play hold is visible even with no catch-up, without inventing screen skips', () => {
+  const steady = Array(14).fill(1.35), freeze = Array(42).fill(0);
+  const result = play([...steady, ...freeze]);
+  assert.equal(result.skips, 0);
+  assert.equal(result.anomalies.length, 1);
+  const [event] = result.anomalies;
+  assert.equal(event.kind, 'visual-stall');
+  assert.equal(event.mode, 'play');
+  assert.equal(event.heldFrames, 4);
+  assert.equal(event.durationMs, 67);
+  for (const opts of [{drew:false}, {sliding:true}, {holding:true}, {coasting:true}, {playing:false}]) {
+    assert.ok(!play([...steady, ...freeze], opts).anomalies.some(a => a.kind === 'visual-stall'));
+  }
+  for (const steps of [steady, freeze, [...Array(14).fill(0.4), ...freeze], [...steady, 0, 0, 0]]) {
+    assert.ok(!play(steps).anomalies.some(a => a.kind === 'visual-stall'));
+  }
+});

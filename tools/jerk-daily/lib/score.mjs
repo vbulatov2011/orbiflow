@@ -6,6 +6,7 @@
 // copies against main's head; main's failing checks; the ranked cells; and a fix queue whose prompts each name the note
 // they answer. Pure functions: the clock comes in as `now`, nothing is read or written.
 import { posix } from 'node:path';
+import { dirtyBuild } from './builds.mjs';
 import { addDays, dayBounds, dayOf, pacific, TITLE } from './day.mjs';
 import { addressOn, pageByKey, pagesOf, primaryPage, splitOf as pageSplitOf } from './pages.mjs';
 
@@ -181,7 +182,7 @@ export const isMissed = (note) => noteState(note) === 'missed';
 // is a detector item in the fix queue: the instrument has to see it, checked with a counter outside the page.
 export const METER_MISSED = Object.freeze(['missed-by-meter', 'meter-missed-some']);
 export function saysMeterMissed(note) {
-  if (note?.meterMissed === true) return true;
+  if (note?.detectorBug === true || note?.meterMissedClaim === true || note?.meterMissed === true) return true;
   return Array.isArray(note?.symptoms) && note.symptoms.some((s) => METER_MISSED.includes(s));
 }
 export const isDetectorNote = (note) => PROBLEM.has(note?.category) && saysMeterMissed(note);
@@ -330,7 +331,7 @@ export function lagOf(build, resolved, S = DEFAULTS) {
   const none = { onMain: null, known: null, rebasedAs: null, offMain: null, commitsBehind: null, pageCommitsBehind: null,
     hoursBehind: null, subject: null, stale: null, repoName: null };
   const r = findResolved(resolved, build);
-  if (!r) return none;
+  if (!r || dirtyBuild(build)) return none;
   const onMain = r.onMain === true ? true : r.onMain === false ? false : null;
   const rebasedAs = onMain === false && typeof r.rebasedAs === 'string' && r.rebasedAs ? r.rebasedAs : null;
   const mainCode = onMain === true || rebasedAs != null;
@@ -395,7 +396,7 @@ export function withUse(lag, use) {
 // How far the note's build was behind the newest live build when he spoke: lib/builds.mjs lagAtFrom over the table,
 // copied here so score.mjs needs no git module (null when the table did not measure it).
 function noteUse(table, resolved, n) {
-  if (!table || !resolved || !n?.build || !Number.isFinite(n.ts)) return null;
+  if (!table || !resolved || !n?.build || dirtyBuild(n.build) || !Number.isFinite(n.ts)) return null;
   const b = findResolved(resolved, n.build);
   if (!b?.known) return null;
   const list = table.timeline?.[b.repoName ?? ''] ?? [];
@@ -1309,7 +1310,8 @@ function noteCandidate(n, summary, config, kind) {
   const at = noteClock(n, config);
   const what = n.category === 'jerk' ? 'jerk' : 'visual fault';
   const ev = [noteLine(n, summary, config), noteWhyLine(n)].filter(Boolean);
-  if (n.episodes?.length) ev.push(`Telemetry episodes around the note: ${idList(n.episodes)}.`);
+  const episodes = n.evidenceEpisodes ?? n.episodes ?? [];
+  if (episodes.length) ev.push(`Telemetry episodes around the note${n.browser ? ' in ' + n.browser : ''}: ${idList(episodes)}.`);
   const vl = viewLine(summary, n.devKey, n.view, label);
   if (vl) ev.push(vl);
   const where = n.view ? ` in ${displayView(n.view)}` : '';
@@ -1319,7 +1321,7 @@ function noteCandidate(n, summary, config, kind) {
     title: kind === 'detector'
       ? `${short}: make the instrument see the ${what} you noticed at ${at || 'an unknown time'}${where}; you said the meter missed it`
       : `${short}: the ${what} you noticed at ${at || 'an unknown time'}${where}, missed by the instruments`,
-    evidence: ev, noteIds: [n.id], episodes: [...(n.episodes ?? [])], build: n.build ?? null,
+    evidence: ev, noteIds: [n.id], episodes: [...episodes], build: n.build ?? null,
   };
 }
 
@@ -1380,8 +1382,8 @@ function regressionCandidate(r, summary, config, S) {
   };
 }
 
-// The notes of earlier days about the item's device and view (signature and print), from the re-check queue: the
-// original complaint, when today's numbers are about a view he spoke of before.
+// A shared surface and print do not link a complaint to unrelated controls or to a different chart.
+// Older summaries without a category or chart retain their existing signature/print match.
 const sigPrintOf = (view) => {
   const p = String(view ?? '').replace(/∗/g, '*').toLowerCase().split(' · ').map((x) => x.trim());
   return p.length >= 2 ? `${p[0]} · ${p[1]}` : p[0] || '';
@@ -1389,8 +1391,14 @@ const sigPrintOf = (view) => {
 function earlierFor(it, summary) {
   if (!it.view || !Array.isArray(summary.recheck)) return [];
   const want = sigPrintOf(it.view);
-  return summary.recheck.filter((r) => r && r.devKey === it.devKey && !it.noteIds.includes(r.noteId)
-    && (r.sig && r.print ? sigPrintOf(`${r.sig} · ${r.print}`) : sigPrintOf(r.view)) === want);
+  const chart = it.view.split(' · ')[2];
+  const browser = noteById(summary, it.noteIds[0])?.browser;
+  return summary.recheck.filter((r) => {
+    if (!r || r.devKey !== it.devKey || it.noteIds.includes(r.noteId) || (r.category && !PROBLEM.has(r.category))) return false;
+    const priorChart = r.chart || r.view?.split(' · ')[2];
+    if ((chart && priorChart && chart !== priorChart) || (browser && r.browser && browser !== r.browser)) return false;
+    return (r.sig && r.print ? sigPrintOf(`${r.sig} · ${r.print}`) : sigPrintOf(r.view)) === want;
+  });
 }
 // What became of an earlier note's fix, in words that read the same on the page and in a prompt.
 export const RECHECK_WORDS = Object.freeze({
@@ -1514,9 +1522,15 @@ const minuteOf = (hm) => (hm ? (+hm.slice(0, 2)) * 60 + (+hm.slice(3, 5)) : null
 // round apart) or inside a range the heading gives.
 export function requestFor(note, index, config) {
   const pt = typeof note?.pt === 'string' && note.pt.length >= 16 ? note.pt : Number.isFinite(note?.ts) && config?.day ? pacific(note.ts, config) : null;
-  if (!pt || !Array.isArray(index)) return null;
+  if (!Array.isArray(index)) return null;
+  // An explicit claim ID wins even when the time was rounded or entered on a different day.
+  const identified = /^n-\d{4}-\d{6}[a-z]?$/.test(note?.id);
+  const ids = e => e.heading?.match(/\bn-\d{4}-\d{6}[a-z]?\b/g) ?? [];
+  const exact = identified && index.find(e => ids(e).includes(note.id));
+  if (exact) return exact;
+  if (!pt) return null;
   const date = pt.slice(0, 10), m = minuteOf(pt.slice(11, 16));
-  const hits = index.filter((e) => e.date === date && e.hm && (e.rangeTo ? m >= minuteOf(e.hm) - 1 && m <= minuteOf(e.rangeTo) + 1 : Math.abs(minuteOf(e.hm) - m) <= 1));
+  const hits = index.filter((e) => e.date === date && e.hm && (!identified || !ids(e).length) && (e.rangeTo ? m >= minuteOf(e.hm) - 1 && m <= minuteOf(e.rangeTo) + 1 : Math.abs(minuteOf(e.hm) - m) <= 1));
   return hits.sort((a, b) => Math.abs(minuteOf(a.hm) - m) - Math.abs(minuteOf(b.hm) - m))[0] ?? null;
 }
 // The page's repository on GitHub: the page's `repoUrl`, else read from its GitHub Pages address
@@ -1573,6 +1587,7 @@ function promptFor(it, rank, summary, config) {
     const b = noteBuildWords(n, summary);
     const na = pageAddress(config, noteUrl(n, summary)) ?? addr;
     L.push(`- His note of ${noteWhen(n, config) || 'an unknown time'}, on the ${noteDevice(config, n.devKey).label}${b ? `, ${b}` : ''}: "${n.text ?? ''}" (note ${n.id}). His view: ${na ?? 'none recorded'}`);
+    if (n.episodeId != null) L.push(`  Matching episode${n.browser ? ' in ' + n.browser : ''} — ${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${n.episodeId}`);
     const e = index ? requestFor(n, index, config) : null;
     const url = requestUrl(app, e);
     if (e) L.push(`  Its entry in REQUESTS.md: "## ${e.heading}"${url ? ` ${url}` : ''}. Add what you build, and what you did not try, to that entry.`);
@@ -1604,7 +1619,10 @@ function promptFor(it, rank, summary, config) {
   } else {
     steps.push(`Find the episodes: the day's telemetry is in ${dayFile} (one episode per line); take the lines with devKey "${it.devKey}" and view "${view}", most counted skips first, and compare their build with git log since.${offWords}`);
   }
-  const ep = it.episodes.length ? it.episodes[Math.floor((it.episodes.length - 1) / 2)] : null;
+  // Reuse the episode that supplied the note's browser, build and URL. Older summaries
+  // predate episodeId, so preserve their existing replay when there is no selection.
+  const ep = notes.find(n => n.episodeId != null)?.episodeId ??
+    (it.episodes.length ? it.episodes[Math.floor((it.episodes.length - 1) / 2)] : null);
   const replay = `${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${ep ?? '<id of one of those episodes>'} replays that episode headless on the mini (its default; never on the laptop, and never headed)`;
   const gate = `Before a push that changes src/, run node ${toolPath(dir, 'ratchet.mjs')} --filter '<part of the name of a section your change touches>' on the mini, once for each such section (AGENTS.md: a change may not add a failing check), and npm test. Commit with a Checks: line (what ran, its count, on which devices, what was not tried) and an Answers: line (his note by its time, or its REQUESTS.md entry): .githooks/commit-msg refuses a commit without them.`;
   const telemetryEnds = `Performance work begins and ends in the telemetry (AGENTS.md): once your build is live and he has used it, set its skips and pops per 1000 frames beside those of the build he spoke on, on the same device and view, and write both numbers in the REQUESTS.md entry.`;
@@ -1671,7 +1689,7 @@ export function fixQueue(summary, config) {
     for (const n of same) {
       it.noteIds.push(n.id);
       for (const e of [noteLine(n, summary, config), noteWhyLine(n)]) if (e && !it.evidence.includes(e)) it.evidence.push(e);
-      for (const id of n.episodes ?? []) if (!it.episodes.includes(id)) it.episodes.push(id);
+      for (const id of n.evidenceEpisodes ?? n.episodes ?? []) if (!it.episodes.includes(id)) it.episodes.push(id);
       it.build = it.build ?? n.build ?? null;
     }
     it.earlier = earlierFor(it, summary);

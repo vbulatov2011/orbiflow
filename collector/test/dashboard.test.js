@@ -106,10 +106,10 @@ function makeMockStore() {
       frames: 380,
       skips: 7,
       totalSkips: 7,
-      pops: 1,
-      totalPops: 1,
+      pops: 5,
+      totalPops: 5,
       popReadbacks: 24,
-      maxPopScore: 0.28,
+      maxPopScore: 52,
       simPpt: 3.4,
       ghostMax: 0.78,
       ghostGrade: 'severe',
@@ -140,8 +140,11 @@ function makeMockStore() {
         { tRelMs: 2700, kind: 'comma-screen-fill', severity: 'high', maxSpanFrac: 0.92 },
         { tRelMs: 2850, kind: 'border-stray-ink', severity: 'medium', borderFgFrac: 0.13, flatFrac: 0.76 },
         { tRelMs: 3000, kind: 'play-dir-flip', severity: 'medium', prevDirDeg: 137.5, nextDirDeg: -42.5, deltaDeg: 180 },
+        { tRelMs: 3100, kind: 'viewport-clip', severity: 'high', source: 'stage', pane: 'pattern', edge: 'bottom', offsetPx: 52 },
+        { tRelMs: 3100, kind: 'local-figure-pop', severity: 'medium', source: 'scrolls', lost: 2, gained: 0, px: 7.5 },
+        { tRelMs: 3200, kind: 'zoom-cadence-jerk', severity: 'medium', mode: 'zoom', maxStepPx: 25.2 },
       ],
-      anomalyCount: 9,
+      anomalyCount: 12,
       tierMin: 1,
       tierMax: 2,
       tierChanges: 1,
@@ -156,12 +159,17 @@ function makeMockStore() {
       displayFilter: 'bilinear',
       bloomLevels: 3,
       buildId: 'testbuild@20261207',
-      markFace: '56 fps · 120 Hz · 7 skips · 1 pop',
+      markFace: '56 fps · 120 Hz · 7 skips · 5 pops',
       tierEvents: [
         { tRelMs: 1380, kind: 'tier', fromTier: 1, toTier: 2, reason: 'gpu-skip', drsScale: 0.75 },
       ],
       popEvents: [
         { tRelMs: 1410, kind: 'tier-change', score: 0.28, thresh: 0.14, dL: 0.06, dHF: 0.18, dFine: 0.24, speedPx: 14.2, ppt: 2.12 },
+        { tRelMs: 3100, kind: 'local-figure-pop', score: 7.5, thresh: 4 },
+        { tRelMs: 3100, kind: 'viewport-clip', score: 52, thresh: 4 },
+        { tRelMs: 3200, kind: 'cadence-jerk-pop', mode: 'zoom', score: 2.7 },
+        // The anomaly ring lost this entry. Do not conflate it with the earlier clip.
+        { tRelMs: 4500, kind: 'viewport-clip', source: 'canvas', pane: 'surface', edge: 'top', offsetPx: 24 },
       ],
       nearMissPops: [
         { tRelMs: 2800, kind: 'quality-switch', score: 0.11, thresh: 0.12, dL: 0.03, dHF: 0.05, dFine: 0.08, speedPx: 9.0, ppt: 1.95, reason: 'below-threshold' },
@@ -305,6 +313,8 @@ function makeMockStore() {
       frames: 492,
       fidGrade: 'sharp',
       skips: 0,
+      anomalyCount: 1,
+      anomalies: [{ tRelMs: 2100, kind: 'visual-stall', severity: 'high', mode: 'play', durationMs: 67, heldFrames: 4, meanStepPx: 2.5 }],
       totalSkips: 0,
       by: 'handover',
       fps: 60.0,
@@ -1147,6 +1157,8 @@ async function run() {
         if (await page.getAttribute('html', 'data-theme') !== theme) await page.click('#theme-btn');
         const use = page.locator('#during-use');
         assert.ok(await use.evaluate(el => el.scrollWidth <= el.clientWidth), `During use fits ${profile.id} · ${theme}`);
+        assert.ok(await page.locator('#kpi-anomalies-sub').evaluate(el => el.scrollWidth <= el.clientWidth),
+          `Visual labels fit ${profile.id} · ${theme}`);
         if (profile.id === phone.id || profile.id === laptop.id) {
           await use.screenshot({ path: path.join(SCREENSHOT_DIR, `during-use-${profile.id}-${theme}.png`) });
         }
@@ -1154,23 +1166,29 @@ async function run() {
     }
     await page.setViewportSize(laptop.viewport);
     await page.click('#theme-btn');
-    assert.equal(await page.textContent('#kpi-pops'), '1');
+    assert.equal(await page.textContent('#kpi-pops'), '5');
+    assert.match(await page.textContent('#kpi-pops-sub'), /also appear under anomalies/);
     assert.equal(await page.textContent('#kpi-quality'), '1 shifts');
     assert.equal(await page.textContent('#kpi-ops'), '4');
     const opsSubText = await page.textContent('#kpi-ops-sub');
     assert.ok(opsSubText.includes('2@60Hz') && opsSubText.includes('1@120Hz') && opsSubText.includes('1@other'), `KPI ops sub must show 60/120/other Hz split: ${opsSubText}`);
     assert.ok((await page.textContent('#kpi-ghost')).includes('0.78 (severe)'));
-    assert.equal(await page.textContent('#kpi-anomalies'), '9');
+    assert.equal(await page.textContent('#kpi-anomalies'), '13');
+    const anomalySummary = await page.textContent('#kpi-anomalies-sub');
+    for (const label of ['1 Play freeze', '1 Clipped view', '1 Figure pop', '1 Zoom jerk']) {
+      assert.ok(anomalySummary.includes(label), `Overview omits ${label}`);
+    }
     assert.ok((await page.textContent('#kpi-swipes')).includes('2 (2 fl)'));
     assert.ok((await page.textContent('#kpi-delay')).includes('33.4 ms'));
     assert.ok((await page.textContent('#kpi-devices')).includes('3 dev'));
 
-    // Verify Operations Log drawHz · dN sublines, amber badge for anomalous 144Hz/72 drawHz, and wheel+drag cadence-jerk count
+    // Verify Operations Log drawHz · dN sublines, amber badge for anomalous 144Hz/72 drawHz, and a freeze with no skips.
     const opsTableText = await page.textContent('#tab-panel-operations');
     assert.ok(opsTableText.includes('draw 60 · d2'), 'Operations Log must show drawHz · dN subline');
     assert.ok(opsTableText.includes('144 Hz') && opsTableText.includes('draw 72 · d2'), 'Operations Log must show anomalous 144Hz / draw 72 · d2');
     assert.ok((await page.locator('#tab-panel-operations .badge-warn', { hasText: 'draw 72 · d2' }).count()) >= 1, 'Non-60 drawHz must render amber warning badge');
-    assert.ok(opsTableText.includes('2 cadence-jerk'), 'Operations Log must count wheel-cadence-jerk alongside drag-cadence-jerk');
+    const stallRow = await page.textContent('#tab-panel-operations tr[data-inspect-id="102"]');
+    assert.ok(stallRow.includes('0 skips') && stallRow.includes('1 Play freeze') && !stallRow.includes('smooth'));
 
     // Verify Skip Root-Cause Breakdown panel renders all 6 causes
     assert.equal(await page.textContent('#skip-breakdown-total'), '8 classified');
@@ -1193,7 +1211,11 @@ async function run() {
     assert.ok((await page.textContent('#tab-panel-hotspots thead')).includes('FPS / Hz'), 'Hotspots header must show FPS / Hz');
     const hotspotsText = await page.textContent('#tab-panel-hotspots');
     assert.ok(hotspotsText.includes('/ 120 Hz') && hotspotsText.includes('draw 60 · d2'), 'Hotspots must show Hz and drawHz subline');
-    assert.ok(hotspotsText.includes('2 cadence-jerk'), 'Hotspots must count wheel-cadence-jerk alongside drag-cadence-jerk');
+    for (const section of [opsTableText, hotspotsText]) {
+      for (const label of ['3 cadence-jerk (1 zoom)', '1 Play freeze', '1 Clipped view', '1 Figure pop']) {
+        assert.ok(section.includes(label), `Log and hotspots must show ${label}`);
+      }
+    }
 
     await page.click('[data-tab="swipes"]');
     await page.waitForSelector('#tab-panel-swipes table');
@@ -1276,17 +1298,45 @@ async function run() {
       ['.badge-render-bug', 'comma-screen-fill'],
       ['.badge-render-bug', 'border-stray-ink'],
       ['.badge-cadence', 'wheel-cadence-jerk'],
+      ['.badge-cadence', 'zoom-cadence-jerk'],
+      ['.badge-render-bug', 'viewport-clip'],
+      ['.badge-render-bug', 'local-figure-pop'],
       ['.badge-nav', 'play-dir-flip'],
     ]) {
       assert.ok((await page.locator(`#inspector-body ${cls}`, { hasText: label }).count()) >= 1, `Inspector must style ${label} with ${cls}`);
     }
 
+    const rows = await page.locator('#inspector-body .trace-item').allTextContents();
+    assert.equal(rows.filter(r => r.includes('VISUAL POP + ANOMALY')).length, 3);
+    for (const [kind, fields] of [
+      ['viewport-clip', ['offset 52 CSS px', 'source=stage', 'pane=pattern', 'edge=bottom', 'thresh=4']],
+      ['local-figure-pop', ['7.5 px', 'source=scrolls', 'lost=2', 'gained=0', 'thresh=4']],
+      ['zoom-cadence-jerk', ['maxStepPx=25.2', 'score=2.7', 'cadence-jerk-pop']],
+    ]) {
+      const events = rows.filter(r => r.includes(kind));
+      assert.equal(events.length, kind === 'viewport-clip' ? 2 : 1);
+      for (const field of fields) assert.ok(events[0].includes(field), `Missing ${kind} ${field}`);
+    }
+    assert.ok(rows.some(r => r.includes('viewport-clip') && r.includes('offset 24 CSS px') && r.includes('source=canvas')));
     const inspectorShot = path.join(SCREENSHOT_DIR, 'dashboard-inspector.png');
     await page.screenshot({ path: inspectorShot, fullPage: false });
+    for (const profile of [phone, laptop]) {
+      await page.setViewportSize(profile.viewport);
+      const pairs = page.locator('#inspector-body .trace-item', { hasText: 'VISUAL POP + ANOMALY' });
+      assert.ok(await pairs.evaluateAll(items => items.length === 3 && items.every(el => el.scrollWidth <= el.clientWidth)),
+        `Paired events fit ${profile.id}`);
+      await pairs.first().screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-pair-${profile.id}.png`) });
+    }
 
     await page.click('#inspector-close-btn');
     await page.waitForFunction(() => !document.getElementById('inspector-backdrop').classList.contains('open'));
 
+    await page.click('#tab-panel-operations tr[data-inspect-id="102"]');
+    const freeze = page.locator('#inspector-body .trace-item', { hasText: 'visual-stall' });
+    await freeze.waitFor();
+    assert.match(await page.textContent('#inspector-badge'), /0 skips/);
+    assert.match(await freeze.textContent(), /Play freeze.*frame callbacks continued.*67 ms.*4 held frames/s);
+    await page.click('#inspector-close-btn');
     // 5. Verify Scope filters (Only Skips, Only Pops, Tier Changed, Issues)
     await page.click('[data-only-skips="1"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '2');
@@ -1297,9 +1347,9 @@ async function run() {
     await page.click('[data-scope="ghost"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
     await page.click('[data-scope="anomalies"]');
-    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '1');
-    await page.click('[data-scope="issues"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '2');
+    await page.click('[data-scope="issues"]');
+    await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '3');
     await page.click('[data-only-skips="0"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
 
