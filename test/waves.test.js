@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { buildWaves, carryWaves, stepWaves, dropsAt, packWaves, waveAt, crestAt, spiralCrestAt, azimuthOf, distOf, waveStrength, groundPoint, WAVE_TUNE, WAVE_ROOM, WAVE_COPIES } from '../src/waves.js';
 import { buildFluidDomain } from '../src/fluid-domain.js';
 import { makeModel, parseSignature, piecesOf, cutsOf, setLen, refresh } from '../src/model.js';
-import { JET_INKS } from '../src/jets.js';
+import { JET_INKS, JET_ENGINE } from '../src/jets.js';
 import { fullAddress, lookOf } from '../src/page-address.js';
 import { build } from '../src/figure.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
@@ -449,7 +449,9 @@ test('a new set under a slider goes on from the old one\'s part of the loop', ()
 
 // (the fluid's loop, driven: it runs the Ripples as a programme of the Jets, with a renderer of its own)
 function ripplesInTheLoop() {
-  const programme = { now: 'waves' }, tuneWas = { ...WAVE_TUNE };
+  const programme = { now: 'waves' }, tuneWas = { ...WAVE_TUNE }, engineWas = { ...JET_ENGINE };
+  // (a loop puts its look on the engine's numbers, which are the module's, and a tool's tuning writes them: put back)
+  const engineBack = () => { for (const k of Object.keys(JET_ENGINE)) if (!(k in engineWas)) delete JET_ENGINE[k]; Object.assign(JET_ENGINE, engineWas); };
   // which programme it is: the page's getProgramme, a function's 'waves' alone
   for (const [what, getProgramme, waves] of [['no getProgramme', undefined, false], ['a word, not a function', 'waves', false], ['the Jets', () => 'jets', false], ['the Ripples', () => 'waves', true]]) {
     const r = ripplesLoop('3333', getProgramme);
@@ -541,7 +543,36 @@ function ripplesInTheLoop() {
     assert.equal(stage.programme, '', 'another print: no programme');
   } finally {
     Object.assign(WAVE_TUNE, tuneWas);
+    engineBack();
     r.restore();
+    resetFlags();
+  }
+  // ... or neither: under a print that is neither the Jets nor the Fluid, at load and on leaving the Jets or the Ripples
+  // for it, neither engine is up (the page sets its print first, then tells the loop, page-ui-input.js)
+  const page = { programme: 'jets' };
+  const o = ripplesLoop('3333', () => page.programme), neither = (what) => {
+    assert.ok(o.loop.gl.isActive() === false && o.loop.apiSlice().waves().gl.active === false, `${what}: neither engine is up (the fluid's ${o.loop.gl.isActive()}, the Ripples' ${o.loop.apiSlice().waves().gl.active})`);
+  };
+  try {
+    resetFlags();
+    o.state.print = 'chain';
+    o.loop.applyOnLoad();
+    neither('another print at load');
+    o.state.print = 'jets';
+    o.loop.applyOnPrintChange('jets', false);
+    assert.ok(o.loop.gl.isActive() === true && o.loop.apiSlice().waves().gl.active === false, 'the Jets: the fluid\'s engine is up');
+    o.state.print = 'chain';
+    o.loop.applyOnPrintChange('chain', true);
+    neither('the Jets left for another print');
+    page.programme = 'waves'; o.state.print = 'jets';
+    o.loop.applyOnPrintChange('jets', false);
+    assert.ok(o.loop.gl.isActive() === false && o.loop.apiSlice().waves().gl.active === true, 'the Ripples: their renderer is up');
+    page.programme = 'jets'; o.state.print = 'chain';
+    o.loop.applyOnPrintChange('chain', true);
+    neither('the Ripples left for another print');
+  } finally {
+    engineBack();
+    o.restore();
     resetFlags();
   }
 }
