@@ -26,5 +26,7 @@ proveLevers(test, {
   free: {
     // The old lines read the engine's record (`ctx.gpuHot`): its fields are the cell's facts under their own names.
     sphereStep: (dev, s) => ({ ...freeOf(dev, s), ctx: s }),
+    // ... and the sphere's (`sg.simFaceRes`) likewise.
+    sphereKnobIters: (dev, s) => ({ ...freeOf(dev, s), ctx: s, sg: s }),
   },
 });

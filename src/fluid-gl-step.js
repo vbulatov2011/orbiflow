@@ -594,6 +594,7 @@ const sphereStepOut = {
   tabletTouchS: false, tabletSphereCadence: false, runParentSphereStep: false, parentSphereIters: undefined, parentSphereDt: 0,
   parentAdvS: undefined,
 };
+const sphereKnobItersS = { kd: undefined, rawK: 0, kItersS: undefined, PRESSURE_ITERS: 0, simFaceRes: 0 };
 
 function stepSphereFrame(ctx, dt, stepOpts, state) {
   const sg = ctx.ensureSphereGL();
@@ -610,9 +611,12 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
     const rawK = ctx.readKnob('fluid.pressureIters');
     if (Number.isFinite(rawK)) {
       const kd = knobDefs()['fluid.pressureIters'];
-      // On phone, fluid.pressureIters defaults to H/E baseIters (10); keep Sphere's native 12 at Tier 0 unless overridden.
-      const unchangedPhoneDef = isPhone && kd && !kd.isForced && rawK === kd.def && rawK === ctx.PRESSURE_ITERS;
-      if (!unchangedPhoneDef) kItersS = (sg.simFaceRes >= 160 && (!kd || !kd.isForced)) ? Math.min(rawK, 10) : rawK;
+      sphereKnobItersS.kd = kd;
+      sphereKnobItersS.rawK = rawK;
+      sphereKnobItersS.kItersS = kItersS;
+      sphereKnobItersS.PRESSURE_ITERS = ctx.PRESSURE_ITERS;
+      sphereKnobItersS.simFaceRes = sg.simFaceRes;
+      kItersS = plan.sphereKnobIters(ctx.dev, sphereKnobItersS);
     }
   }
   const kdAdvS = knobDefs()['fluid.dyeAdvect'];

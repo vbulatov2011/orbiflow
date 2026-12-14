@@ -25,3 +25,13 @@ export function sphereStep({ isPhone, gpuClassS, isTouch, childCoveredS, sphereC
   //>>>
   return { tabletTouchS, tabletSphereCadence, runParentSphereStep, parentSphereIters, parentSphereDt, parentAdvS };
 }
+
+/** The sphere's pressure turns from the knob, where the call names none and the knob holds a number. */
+export function sphereKnobIters({ isPhone, kd, rawK, ctx, kItersS, sg }) {
+  //<<< src/fluid-gl-step.js:599-601
+      // On phone, fluid.pressureIters defaults to H/E baseIters (10); keep Sphere's native 12 at Tier 0 unless overridden.
+      const unchangedPhoneDef = isPhone && kd && !kd.isForced && rawK === kd.def && rawK === ctx.PRESSURE_ITERS;
+      if (!unchangedPhoneDef) kItersS = (sg.simFaceRes >= 160 && (!kd || !kd.isForced)) ? Math.min(rawK, 10) : rawK;
+  //>>>
+  return kItersS;
+}

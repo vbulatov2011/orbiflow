@@ -42,6 +42,22 @@ export function sphereStep(dev, s, out) {
   return out;
 }
 
+/**
+ * The sphere's pressure turns as the knob gives them, where the call names none and the knob holds a number (the
+ * engine asks only then): a phone keeps the sphere's own count while the knob is untouched at the flat surfaces'
+ * default, and a face of 160 or more takes at most 10 unless the knob is forced. `kItersS` is the count so far (none
+ * yet), which stays where the lines assign nothing.
+ */
+export function sphereKnobIters(dev, s) {
+  const { isPhone } = dev;
+  const { kd, rawK } = s, ctx = s, sg = s;
+  let { kItersS } = s;
+      // On phone, fluid.pressureIters defaults to H/E baseIters (10); keep Sphere's native 12 at Tier 0 unless overridden.
+      const unchangedPhoneDef = isPhone && kd && !kd.isForced && rawK === kd.def && rawK === ctx.PRESSURE_ITERS;
+      if (!unchangedPhoneDef) kItersS = (sg.simFaceRes >= 160 && (!kd || !kd.isForced)) ? Math.min(rawK, 10) : rawK;
+  return kItersS;
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -60,5 +76,19 @@ export const LEVERS = Object.freeze({
       stepCount: [0, 1, 2, 3, 4, 5, 6, 7],
     },
     odd: 'the period 1 (617) is chosen only where the window does not cover the sphere, and there neither the test of 618 nor the time step of 622 reads it; and the 10 that stands for a pressure count the knob did not give (620, 621) is under a cap of 4 or 6 wherever it stands: neither decides anything. The reader: a phone is no tabletTouchS, so under a covering window it steps the whole grid every 2nd frame with 6 turns where an iPad steps it every 4th with 4 (in the 2D step the phone is the weaker device)',
+  },
+  sphereKnobIters: {
+    from: 'src/fluid-gl-step.js:599-601',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['kd', 'kd.isForced', 'kd.def', 'rawK', 'kItersS', 'PRESSURE_ITERS', 'simFaceRes'],
+    edges: {
+      kd: [undefined, { isForced: false, def: 10 }, { isForced: true, def: 10 }, { isForced: false, def: 14 }, { isForced: true, def: 14 }],
+      rawK: [4, 9, 10, 11, 14],
+      kItersS: [undefined],
+      PRESSURE_ITERS: [10, 14],
+      simFaceRes: [159, 160, 161],
+    },
+    odd: 'the reader: a way round one knob that two geometries share with different defaults, by asking the knob table every step; the comment says the sphere keeps "its native 12", which is the sphere engine\'s count and not a number of these lines',
   },
 });
