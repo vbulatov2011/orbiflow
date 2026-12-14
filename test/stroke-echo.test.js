@@ -283,6 +283,49 @@ test('the loop lays them by the Jets\' clock: the engine is wired', () => {
     hues.restore();
     resetFlags();
   }
+
+  // While the hand draws, no copy in another colour throws its sparks from the hand's emitter: a spark keeps its
+  // emitter's tint for as long as it lives, so the hand's own would change colour as the copy came (stroke-round.js).
+  // The loop tells the round the hand's emitter with the Jets' clock, so a copy takes the one of the others left alone
+  // the longest. His view when he spoke: 4∗2 with six colours, each generator moving them on by three, half a period
+  // on the mirror; a stroke, and at once another, drawn while the first one's copies come. (The hand's ink, and its
+  // sparks' tint, move on along the wheel with every piece: painted().spark is the tint of this frame's piece.)
+  const six = echoLoop('4*2', 'c6.3.3_t2.1.0');
+  try {
+    resetFlags();
+    const L = six.loop, sameTint = (a, b) => !!a && !!b && Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 0.03;
+    assert.ok(L.getDomain().tc && !L.getDomain().colorSym, '4*2 c6.3.3_t2.1.0: an assignment, on a piece with no colouring of its own (the hand\'s sparks are in the tint it throws)');
+    L.jetsStep(1, 0.37);
+    let emitter = null, frames = 0, others = 0;
+    const draw = (pid, n, x0) => {
+      let p = { z: [x0, 0], p: [x0, 0, 1] };
+      L.onPaintStart(p, pid);
+      for (let i = 1; i <= n; i++, frames++) {
+        const q = { z: [x0 + 0.002 * i, 0.001 * i], p: [x0 + 0.002 * i, 0.001 * i, 1] };
+        L.onPaintMove(p, q, pid); p = q;
+        six.laid.length = 0;
+        L.stepAndRender(1 / 60);
+        const tint = L.painted().spark, lit = six.laid.map((x) => x.s).filter((s) => s.sparks > 0), own = lit.filter((s) => sameTint(s.sparkTint, tint));
+        assert.ok(tint && own.length >= 1, `frame ${frames}: the hand threw sparks (${tint})`);
+        if (emitter === null) emitter = own[0].sparkFrom;
+        assert.ok(own.some((s) => s.sparkFrom === emitter), `frame ${frames}: from its own emitter ${emitter} (${own.map((s) => s.sparkFrom)})`);
+        for (const s of lit) {
+          if (sameTint(s.sparkTint, tint)) continue;
+          others++;
+          assert.notEqual(s.sparkFrom, emitter, `frame ${frames}: a copy in another colour (${s.sparkTint.map((v) => v.toFixed(3))}) thrown from the hand's emitter, which throws ${tint.map((v) => v.toFixed(3))}`);
+        }
+      }
+      L.onPaintEnd(pid, false, p);
+    };
+    draw(2, 40, -0.3);
+    const firstLaid = L.stats().echoes.laid, firstEnd = L.jetsState().clock;
+    draw(2, 300, 0.1);
+    assert.ok(L.jetsState().clock > firstEnd + TC_PERIOD / 2, 'the second stroke was drawn while the first one\'s copies, half a period on, came');
+    assert.ok(frames === 340 && others >= frames && L.stats().echoes.laid - firstLaid > 300, `copies in other colours threw sparks while the hand drew (${others} in ${frames} frames, ${L.stats().echoes.laid - firstLaid} copies laid during the second stroke)`);
+  } finally {
+    six.restore();
+    resetFlags();
+  }
 });
 
 // His notes of Fri 11 Dec 2026, 23:07 ("the thing repeats exactly once ... periodic animation? Like, how it continues
