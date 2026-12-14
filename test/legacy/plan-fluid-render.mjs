@@ -198,3 +198,14 @@ export function flatFlowTaps({ tentTravelE, frame, rosetteTouchSpin, FLOW_MAX_TA
   //>>>
   return { n1, n2, useJitE };
 }
+
+/** The projected charts' one-pass shutter: its taps and jitter (renderEuclideanBranch). */
+export function chartShutterTaps({ isPhone, frame, ctx, lowTierE, warm, nTaps, chartTravelPx }) {
+  //<<< src/fluid-gl-render.js:1314-1317
+        const lowBlurC = isPhone || frame.tapCap <= 4 || frame.tierR >= 1 || ctx.readKnob('fluid.displayFilter') === 'bilinear' || lowTierE;
+        const cCap = isPhone ? 28 : (lowBlurC ? 48 : 72);
+        const cTaps = warm ? 2 : Math.max(nTaps, Math.min(cCap, Math.ceil(chartTravelPx / 1.35)));
+        const cNoJit = (chartTravelPx / cTaps) <= 1.8;
+  //>>>
+  return { cTaps, cNoJit };
+}

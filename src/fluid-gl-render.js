@@ -965,6 +965,8 @@ const flatFlowBudgetS = { currentDomain: null, flowXE: null, tapCap: 0, tierR: 0
 const flatFlowBudgetOut = { rosetteTouchSpin: false, kTaps: 0, isTouch: false };
 const flatFlowTapsS = { tentTravelE: 0, fastTouchShut: false, rosetteTouchSpin: false, FLOW_MAX_TAPS, planE: null, currentDomain: null, flowTravelE: 0 };
 const flatFlowTapsOut = { n1: 0, n2: 0, useJitE: false };
+const chartShutterTapsS = { tapCap: 0, tierR: 0, displayFilterKnob: undefined, lowTierE: false, warm: false, nTaps: 0, chartTravelPx: 0 };
+const chartShutterTapsOut = { cTaps: 0, cNoJit: false };
 export function renderEuclideanBranch(ctx, frame, out) {
   const {
     args, W, H, wPx, hPx, cx, cy, Rpx, curDpr, scaleE, chart, zoom, Ge, euclidChartId, subtypeE,
@@ -1355,10 +1357,10 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const warm = shutChartP && !shutChartP.drawn && !shut && !zooming && !activeMovingTouch;
       const expose = shutChartP && needsExposure;
       if (warm || expose) {
-        const lowBlurC = isPhone || frame.tapCap <= 4 || frame.tierR >= 1 || ctx.readKnob('fluid.displayFilter') === 'bilinear' || lowTierE;
-        const cCap = isPhone ? 28 : (lowBlurC ? 48 : 72);
-        const cTaps = warm ? 2 : Math.max(nTaps, Math.min(cCap, Math.ceil(chartTravelPx / 1.35)));
-        const cNoJit = (chartTravelPx / cTaps) <= 1.8;
+        const sChart = chartShutterTapsS;
+        sChart.tapCap = frame.tapCap; sChart.tierR = frame.tierR; sChart.displayFilterKnob = ctx.readKnob('fluid.displayFilter'); sChart.lowTierE = lowTierE;
+        sChart.warm = warm; sChart.nTaps = nTaps; sChart.chartTravelPx = chartTravelPx;
+        const { cTaps, cNoJit } = plan.chartShutterTaps(ctx.dev, sChart, chartShutterTapsOut);
         const su = shutChartP.u;
         gl.useProgram(shutChartP.prog);
         setMeshUniforms(gl, su, cx, cy, W, H, 0, 0, H);

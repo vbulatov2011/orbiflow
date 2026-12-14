@@ -230,6 +230,23 @@ export function flatFlowTaps(dev, s, out) {
   return out;
 }
 
+/**
+ * The moments of the projected charts' one-pass shutter (renderEuclideanBranch): its cap by device and level (a phone
+ * 28, a low budget 48, else 72), the taps by the chart's travel (two to warm the program), and whether they stand
+ * close enough to go without jitter.
+ */
+export function chartShutterTaps(dev, s, out) {
+  const { isPhone } = dev;
+  const { tapCap, tierR, displayFilterKnob, lowTierE, warm, nTaps, chartTravelPx } = s;
+        const lowBlurC = isPhone || tapCap <= 4 || tierR >= 1 || displayFilterKnob === 'bilinear' || lowTierE;
+        const cCap = isPhone ? 28 : (lowBlurC ? 48 : 72);
+        const cTaps = warm ? 2 : Math.max(nTaps, Math.min(cCap, Math.ceil(chartTravelPx / 1.35)));
+        const cNoJit = (chartTravelPx / cTaps) <= 1.8;
+  out.cTaps = cTaps;
+  out.cNoJit = cNoJit;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -424,5 +441,21 @@ export const LEVERS = Object.freeze({
       flowTravelE: [0, 3.5, 3.6, 3.8, 1000],
     },
     odd: '',
+  },
+  chartShutterTaps: {
+    from: 'src/fluid-gl-render.js:1314-1317',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['tapCap', 'tierR', 'displayFilterKnob', 'lowTierE', 'warm', 'nTaps', 'chartTravelPx'],
+    edges: {
+      tapCap: [3, 4, 5],
+      tierR: [0, 1, 2],
+      displayFilterKnob: ['bilinear', 'catmull'],
+      lowTierE: [false, true],
+      warm: [false, true],
+      nTaps: [1, 80],
+      chartTravelPx: [0, 3.5, 3.6, 3.7, 13.45, 13.6, 200],
+    },
+    odd: 'its low budget is the flat two-pass shutter\'s rule (flatFlowBudget\'s lowBlurE) written again, "isPhone ||" with it, which the cap\'s own first arm makes moot here',
   },
 });
