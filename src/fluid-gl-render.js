@@ -967,6 +967,7 @@ const flatFlowTapsS = { tentTravelE: 0, fastTouchShut: false, rosetteTouchSpin: 
 const flatFlowTapsOut = { n1: 0, n2: 0, useJitE: false };
 const chartShutterTapsS = { tapCap: 0, tierR: 0, displayFilterKnob: undefined, lowTierE: false, warm: false, nTaps: 0, chartTravelPx: 0 };
 const chartShutterTapsOut = { cTaps: 0, cNoJit: false };
+const shutterLinearLightS = { dark: false };
 export function renderEuclideanBranch(ctx, frame, out) {
   const {
     args, W, H, wPx, hPx, cx, cy, Rpx, curDpr, scaleE, chart, zoom, Ge, euclidChartId, subtypeE,
@@ -974,7 +975,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
   } = frame;
   const gl = ctx.gl;
   const currentDomain = ctx.currentDomain;
-  const { isPhone, isTouch, prevRenderInfo, pendingTransitions } = ctx;
+  const { prevRenderInfo, pendingTransitions } = ctx;
   const renderCount = ctx.renderCount;
   const activeMovingTouch = ctx.activeMovingTouch;
   const simTime = ctx.simTime;
@@ -1382,7 +1383,8 @@ export function renderEuclideanBranch(ctx, frame, out) {
         if (su.uOpen != null) gl.uniform1f(su.uOpen, fbOpenE);
         if (su.uTurn != null) gl.uniform1f(su.uTurn, turnVal);
         if (su.uLpSpin != null) gl.uniform1f(su.uLpSpin, lpSpin);
-        if (su.uLinearLight != null) gl.uniform1f(su.uLinearLight, (isPhone || !dark) ? 0.0 : 1.0);
+        shutterLinearLightS.dark = dark;
+        if (su.uLinearLight != null) gl.uniform1f(su.uLinearLight, plan.shutterLinearLight(ctx.dev, shutterLinearLightS));
         if (su.uNoJit != null) gl.uniform1f(su.uNoJit, cNoJit ? 1.0 : 0.0);
         if (su.uUseMip != null) gl.uniform1f(su.uUseMip, didMipE ? 1.0 : 0.0);
         const zoomGL = ctx.zoomGL;

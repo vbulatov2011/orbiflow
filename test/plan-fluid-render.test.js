@@ -51,7 +51,15 @@ const STAND_INS = {
   warmAfterFrames: () => ({ sg: { warmStep() {} } }),
   // the sphere's window: there or not, and what its isActive() answers
   sphereParentUnderChild: (dev, s) => ({ sphereZoomGL: s.sphereZoomGL ? { isActive: () => s.sphereZoomActive } : null }),
+  // the chart shutter's program has the uniform; gl records the value it is set to
+  shutterLinearLight: () => uniformSet('uLinearLight'),
 };
+
+/** A program `su` with the one uniform, a `gl` that records what uniform1f sets it to, and `setTo` that tells. */
+function uniformSet(name) {
+  let value;
+  return { su: { [name]: 7 }, gl: { uniform1f: (at, v) => { if (at === 7) value = v; } }, setTo: () => value };
+}
 
 /** A window that records whether pollReady was called, and `polled` that tells. */
 function pollingWindow() {

@@ -247,6 +247,16 @@ export function chartShutterTaps(dev, s, out) {
   return out;
 }
 
+/**
+ * Whether the projected charts' shutter averages its moments in linear light (renderEuclideanBranch): 1.0 in the dark
+ * theme, never on a phone. The value the old line set its uniform to; the setting stays in the engine.
+ */
+export function shutterLinearLight(dev, s) {
+  const { isPhone } = dev;
+  const { dark } = s;
+  return (isPhone || !dark) ? 0.0 : 1.0;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -457,5 +467,13 @@ export const LEVERS = Object.freeze({
       chartTravelPx: [0, 3.5, 3.6, 3.7, 13.45, 13.6, 200],
     },
     odd: 'its low budget is the flat two-pass shutter\'s rule (flatFlowBudget\'s lowBlurE) written again, "isPhone ||" with it, which the cap\'s own first arm makes moot here',
+  },
+  shutterLinearLight: {
+    from: 'src/fluid-gl-render.js:1339',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['dark'],
+    edges: { dark: [false, true] },
+    odd: '',
   },
 });

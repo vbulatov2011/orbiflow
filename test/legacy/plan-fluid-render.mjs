@@ -209,3 +209,14 @@ export function chartShutterTaps({ isPhone, frame, ctx, lowTierE, warm, nTaps, c
   //>>>
   return { cTaps, cNoJit };
 }
+
+/**
+ * The chart shutter's linear light (renderEuclideanBranch): what the old line sets the uniform to. The cell's
+ * program has the uniform, and its gl records the value it is set to.
+ */
+export function shutterLinearLight({ su, gl, isPhone, dark, setTo }) {
+  //<<< src/fluid-gl-render.js:1339
+        if (su.uLinearLight != null) gl.uniform1f(su.uLinearLight, (isPhone || !dark) ? 0.0 : 1.0);
+  //>>>
+  return setTo();
+}
