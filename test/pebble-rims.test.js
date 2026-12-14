@@ -12,7 +12,7 @@ import { scene } from '../src/pattern.js';
 import { printOf } from '../src/prints.js';
 import { chartGeom } from '../src/chart.js';
 import { drawRibbonsLayer } from '../src/chain-gl-layers.js';
-import { parseHexRgb } from '../src/chain-gl-geom.js';
+import { parseHexRgb } from '../src/gl-math.js';
 
 /** A card that remembers: its buffers, and by which copies each band and each fill is drawn. */
 function card() {

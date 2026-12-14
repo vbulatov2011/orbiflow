@@ -2,10 +2,9 @@
 // and comma/ribbon polygon tessellation helpers for chain-gl.
 
 import { FLOW_MAX_TAPS } from './chain-gl-shaders.js';
-import { srgbChanToLin, rgbToLin, parseHexRgb, safeHexRgb } from './gl-math.js';
+import { srgbChanToLin, parseHexRgb } from './gl-math.js';
 import { softEnd } from './exposure.js';
 import { subdivideH2 } from './smooth.js';
-export { srgbChanToLin, rgbToLin, parseHexRgb, safeHexRgb };
 
 // ---- the exposure of a moving frame
 // The contract (Sat 12 Dec 2026). A frame whose pose came from the pose of the frame drawn before it by a step shows

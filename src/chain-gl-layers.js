@@ -5,13 +5,11 @@ import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE, mirrorInk4 } from 
 import { projectInto, scaleMax, markAngleChart, projectIdeal, uhpReachSeen } from './chart.js';
 import { discLine } from './arcs.js';
 import {
-  rgbToLin,
   rgbaOverGroundToLin, inkAsInLight,
-  parseHexRgb,
-  safeHexRgb,
   parseCssColor,
   mixRgb,
 } from './chain-gl-geom.js';
+import { rgbToLin, parseHexRgb, safeHexRgb } from './gl-math.js';
 
 export const CONE_FLOATS = 14;
 export const LINE_FLOATS = 26;

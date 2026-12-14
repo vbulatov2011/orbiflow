@@ -7,7 +7,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { inkAsInLight, mixRgb, parseHexRgb, srgbChanToLin } from '../src/chain-gl-geom.js';
+import { inkAsInLight, mixRgb } from '../src/chain-gl-geom.js';
+import { parseHexRgb, srgbChanToLin } from '../src/gl-math.js';
 import { drawRibbonsLayer } from '../src/chain-gl-layers.js';
 import { COLORS } from '../src/signature.js';
 

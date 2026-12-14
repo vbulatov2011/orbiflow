@@ -10,7 +10,7 @@ import { printOf } from '../src/prints.js';
 import { createDiscPaint2D } from '../src/disc-paint-2d.js';
 import { drawRibbonsLayer } from '../src/chain-gl-layers.js';
 import { buildDomainBakeKey } from '../src/domain-gl.js';
-import { parseHexRgb } from '../src/chain-gl-geom.js';
+import { parseHexRgb } from '../src/gl-math.js';
 import { rims } from '../src/collars-h.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
