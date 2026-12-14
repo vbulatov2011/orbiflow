@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { KINDS, RULES, GENERATED, isGenerated, isCounted, isPlan, placesOf, countsOf, census, compare, newPlaces, movedOf, overSums, byLine, sumsOf, tighten, deal, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from '../tools/lib/by-case.mjs';
+import { KINDS, RULES, ABOUT, GENERATED, isGenerated, isCounted, isPlan, placesOf, countsOf, census, compare, newPlaces, movedOf, overSums, byLine, sumsOf, tighten, deal, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from '../tools/lib/by-case.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOL = path.join(root, 'tools', 'by-case.mjs'), BASELINE = path.join(root, 'test', 'by-case-baseline.json');
@@ -281,7 +281,8 @@ test('a place that is new to its file on a line that left another file has moved
 test('tightening lowers a number to today\'s count, takes out a file left with none, and never raises one or names a new file', () => {
   const t = tighten(ALLOWS, census(SOME));
   assert.deepEqual(t.files, { 'src/a.js': { print: 0, device: 1, chart: 1 }, 'src/b.js': { print: 1, device: 0, chart: 0 } });
-  assert.deepEqual([t.about, t.recorded], [ALLOWS.about, ALLOWS.recorded]);
+  // (the first count is kept; the words of "about" are the tool's of today, so that the file says what the tool does)
+  assert.deepEqual([t.about, t.recorded], [ABOUT, ALLOWS.recorded]);
   assert.deepEqual(tighten(t, census(SOME)), t, 'a second time changes nothing');
   // a named file that became the plan's is no engine's any more
   assert.deepEqual(tighten({ files: { 'src/plan-frame.js': { print: 1, device: 2, chart: 1 } } }, census({ 'src/plan-frame.js': SOME['src/plan-frame.js'] })).files, {});
@@ -313,7 +314,7 @@ test('a deal gives every file today\'s count, names the file places came to and 
   assert.deepEqual(d.rose, []);
   // engine files that hold a place, and no other: not the plan's file, not an empty one, not the one that is gone
   assert.deepEqual(d.baseline.files, { 'src/a.js': { print: 1, device: 2, chart: 0 }, 'src/b.js': { print: 0, device: 2, chart: 0 }, 'src/c.js': { print: 0, device: 0, chart: 1 }, 'src/new.js': { print: 0, device: 2, chart: 0 } });
-  assert.deepEqual([d.baseline.about, d.baseline.recorded], [before.about, before.recorded]);
+  assert.deepEqual([d.baseline.about, d.baseline.recorded], [ABOUT, before.recorded]);
   assert.deepEqual(sumsOf(d.baseline), { print: 1, device: 6, chart: 1, all: 8 });
   for (const kind of KINDS) assert.ok(sumsOf(d.baseline)[kind] <= sumsOf(before)[kind], kind);
   const v = compare(now, d.baseline);
@@ -544,7 +545,7 @@ test('the command on a small tree: the first baseline, the table, a place added,
   fs.writeFileSync(path.join(s.dir, 'test', 'by-case-baseline.json'), '{"about":"","recorded":{},"files":{"src/a.js":{"print":0,"device":9,"chart":0},\n"src/a.js":{"device":7},"src/none.js":null}}');
   const byHand = s.tool('--tighten');
   assert.ok(byHand.status === 0 && /: 5 places taken out in 1 file; it allows 2 now$/m.test(byHand.stdout), byHand.stdout + byHand.stderr);
-  assert.deepEqual(JSON.parse(s.baseline()).files, { 'src/a.js': { print: 0, device: 2, chart: 0 } });
+  assert.deepEqual([JSON.parse(s.baseline()).files, JSON.parse(s.baseline()).about], [{ 'src/a.js': { print: 0, device: 2, chart: 0 } }, ABOUT]);
   assert.equal(baselineText(JSON.parse(s.baseline())), s.baseline());
 
   // --why: each counted line of a file, by any of its names (once, however often it is named), and it may be given again

@@ -6,8 +6,8 @@
 // files where deciding by case is the job, src/plan-*.js and src/device-profile.js, are the plan: they are listed
 // apart and counted against no one. For every other file and each kind, today's count is at most the baseline's,
 // and a file the baseline does not name holds none. test/by-case.test.js asks this command on every run of the units.
-// Not read: src/vendor, and the files of src/ that the build writes itself (the geo worker's bundle and the three
-// lists of data): what a copy holds is counted where it is written.
+// Not read: src/vendor, and the files of src/ that the build writes itself: the geo worker's bundle, whose modules
+// are src/*.js and are counted there, and three lists of data made from cards/ and data/, which hold no place.
 //
 //   node tools/by-case.mjs                     the table by file and kind, the total, the plan's share, the verdict
 //   node tools/by-case.mjs --json              the same as JSON, for another tool
@@ -46,8 +46,9 @@
 //   then `git add` the file. A file that then comes out over held a place that one branch added where the other
 //   had taken places out; or one branch renamed or split it, and then the two sides together keep neither of its
 //   names, the sum that is left allows no deal, and its line is written again by hand.
-// A number raised by hand reads in the baseline's diff. The test stops it only where a kind's sum would pass the
-// first count, which "recorded" keeps.
+// A deal raises the line of the file that places went to, so a number raised in the baseline's diff is a deal's or a
+// hand's: where a deal wrote it, every line stands at its count of that commit, and --deal run there changes nothing.
+// The test stops a number raised by hand only where a kind's sum would pass the first count, which "recorded" keeps.
 //
 // Exit 0: no file holds more than the baseline allows. 1: one does. 2: a wrong call.
 import fs from 'node:fs';
@@ -184,7 +185,7 @@ function main() {
   const whyFiles = [...new Set(opt.why.flatMap((w) => {
     if (w === 'all') return Object.keys(c.files).filter((f) => countsOf(c.files[f]).all);
     const names = [w.replace(/^\.\//, ''), `src/${path.basename(w)}`, fromRoot(path.resolve(w))], file = names.find((t) => c.files[t]), made = names.find(isGenerated);
-    if (!file) stop(made ? `${made} is written by the build (GENERATED in tools/build.mjs): the census does not read it, and what it holds is counted where it is written` : `${w} is not one of the ${c.read} files that were read (src/*.js)`);
+    if (!file) stop(made ? `${made} is written by the build (GENERATED in tools/build.mjs): the census does not read it. The geo worker's bundle is counted in its modules of src/, and the lists of data are made from cards/ and data/` : `${w} is not one of the ${c.read} files that were read (src/*.js)`);
     return [file];
   }))];
 
@@ -220,7 +221,7 @@ function main() {
       if (nextText !== text) fs.writeFileSync(baselineFile, nextText);
       baseline = next;
       tightened = `${baselinePath}: ${merged ? 'the two sides of the merge put together, the lower number of each; ' : ''}${took ? `${took} place${took === 1 ? '' : 's'} taken out in ${files} file${files === 1 ? '' : 's'}; it allows ${sumsOf(next).all} now`
-        : nextText !== text && !merged ? 'no number changed; written again one file to a line, in order' : 'nothing to tighten'}${held.length ? `; nothing of ${held.join(' or ')} was lowered while a file is over in it` : ''}`;
+        : nextText !== text && !merged ? 'no number changed; written again as the tool writes it (one file to a line, in order, and the tool\'s words of "about")' : 'nothing to tighten'}${held.length ? `; nothing of ${held.join(' or ')} was lowered while a file is over in it` : ''}`;
     }
   }
   let v = compare(c, baseline), before = null, dealt = '';

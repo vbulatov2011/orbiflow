@@ -26,9 +26,10 @@ export const RULES = Object.freeze({
 
 /**
  * The files of src/ that the build writes itself (GENERATED in tools/build.mjs): copies of what is written somewhere
- * else, and one of them, the geo worker, is a minified bundle of 46 modules of src/. The census does not read them.
- * What a copy holds is counted where it is written; and a plan's frozen table that reaches the worker's bundle would
- * otherwise be refused there as an engine's new place, in a file that is nobody's, when the bundle is next made again.
+ * else. The census does not read them. One, the geo worker, is a minified bundle of 46 modules of src/, which are
+ * counted where they are written; a plan's frozen table that reaches the bundle would otherwise be refused there as
+ * an engine's new place, in a file that is nobody's, when the bundle is next made again. The other three are lists of
+ * data made from cards/ and data/ (JSON), which the census does not read either; none of them holds a place.
  * test/by-case.test.js holds this list to the build's.
  */
 export const GENERATED = Object.freeze(['src/cards-data.js', 'src/famous-data.js', 'src/geo-worker-data.js', 'src/play-cache-data.js']);
@@ -183,7 +184,8 @@ export function sumsOf(baseline) {
 /**
  * The baseline after a census: each number the lower of itself and today's count; a file left with none goes. Nothing
  * is raised and no file is put in. While a file is over in a kind, no number of that kind is lowered: its places may
- * have come from a file that now holds fewer, and the deal that follows needs the room they left (deal, below).
+ * have come from a file that now holds fewer, and the deal that follows needs the room they left (deal, below). The
+ * words of "about" are this tool's of today, so that what the file says of itself follows the tool that writes it.
  */
 export function tighten(baseline, c) {
   const over = new Set(compare(c, baseline).over.map((o) => o.kind)), files = {};
@@ -193,7 +195,7 @@ export function tighten(baseline, c) {
     for (const kind of KINDS) { row[kind] = over.has(kind) ? most(a, kind) : Math.min(most(a, kind), n[kind]); any += row[kind]; }
     if (any) files[file] = row;
   }
-  return { ...baseline, files };
+  return { ...baseline, about: ABOUT, files };
 }
 
 /**
@@ -201,10 +203,11 @@ export function tighten(baseline, c) {
  * file): today's count for every engine file that holds a place, so that a file the places came to is named, the one
  * they left is lowered, and one that is gone is named no more. A deal gives no room: `rose` lists each kind of which
  * the tree holds more than `within` allows in all its files (the baseline itself, unless another is given), and a
- * deal that has such a kind is not to be written. Returns { baseline, rose: [{ kind, holds, allowed }] }.
+ * deal that has such a kind is not to be written. "about" is this tool's words, as tighten writes it. Returns
+ * { baseline, rose: [{ kind, holds, allowed }] }.
  */
 export function deal(baseline, c, within = baseline) {
-  const next = { ...baseline, files: firstBaseline(c).files }, holds = sumsOf(next), allowed = sumsOf(within);
+  const next = { ...baseline, about: ABOUT, files: firstBaseline(c).files }, holds = sumsOf(next), allowed = sumsOf(within);
   return { baseline: next, rose: KINDS.filter((kind) => holds[kind] > allowed[kind]).map((kind) => ({ kind, holds: holds[kind], allowed: allowed[kind] })) };
 }
 
@@ -242,7 +245,8 @@ export function lowerOf(a, b) {
   return { ...a, files };
 }
 
-const ABOUT = 'The places in src/*.js (not src/vendor) that ask which print, which chart or which device it is, counted by the three expressions of tools/lib/by-case.mjs: the most each file may hold of each kind. test/by-case.test.js refuses a file that holds more, and a file not named here may hold none. src/plan-*.js and src/device-profile.js are the plan, where deciding by case is the job: they are not counted against anyone. A number here only goes down: node tools/by-case.mjs --tighten lowers it to the count of the day, and nothing raises one. "recorded" is the first count and stays as it is.';
+/** What the baseline says of itself, its "about": written by --init, and again by every --tighten and --deal. */
+export const ABOUT = 'The places in src/*.js (not src/vendor, nor the files the build writes itself) that ask which print, which chart or which device it is, counted by the three expressions of tools/lib/by-case.mjs: the most each file may hold of each kind. test/by-case.test.js refuses a file that holds more, and a file not named here may hold none. src/plan-*.js and src/device-profile.js are the plan, where deciding by case is the job: they are not counted against anyone. No kind\'s sum here ever rises. node tools/by-case.mjs --tighten lowers a number to the count of the day; after places moved between files, --deal moves a file\'s room to the file they went to, which raises that file\'s number and adds nothing. This file is written by that command, by its one keeper, and by no hand. "recorded" is the first count and stays as it is.';
 
 /** A first baseline: every engine file that holds a place, with today's counts. */
 export function firstBaseline(c, { at = '', build = '' } = {}) {
