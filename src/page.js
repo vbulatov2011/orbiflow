@@ -2037,36 +2037,56 @@ function clocksSync() {
 // (whenever the pane has drawn its marks the commas are drawn again in that very frame: marks and commas are one picture)
 // (and while the picture moves the pane takes the scrolls onto its own canvas, through its shutter: disc.js, underPaint)
 {
-  const paneDraw = disc.draw, under = (g) => clocksView.paintInto(g), underDrawn = (g) => drawView.paintInto(g);
+  const paneDraw = disc.draw, under = (g) => clocksView.paintInto(g);
   disc.draw = (o) => {
     if (o && clocksView.isOn()) {
       o.underPaint = under;
       o.underMesh = clocksView.paintMesh;
-    } else if (o && drawView.isOn()) {
-      // (what he drew goes through the pane's shutter as the scrolls do: laid by the chip where it can be, draw-prims-gl.js)
-      o.underPaint = underDrawn;
-      o.underMesh = drawView.paintMesh;
     }
     const r = paneDraw.call(disc, o);
     // The sphere's canvas above the scrolls contains only the transparent
     // marks, names and rim. Expose them along with the scrolls.
     if (o?.kind === 'S' && o.underPaint && (o.marks || o.names?.some(Boolean))) o.sphereOverlay = $('c2');
-    clocksSync(); clocksView.sync(o); drawView.sync(o);
+    clocksSync(); clocksView.sync(o);
     return r;
   };
   // (on the sphere the Clocks have a shutter of their own, clocks-shutter-gl.js: while it is on, the pane says so for
   // them, so that the loop draws the sharp picture when the motion ends, and the meters know a blur is on)
   const info = disc.blurInfo, way = disc.renderPath;
   disc.blurInfo = () => {
-    const own = drawView.isOn() ? drawView : clocksView;
-    const b = info.call(disc), taps = own.shuttered();
+    const b = info.call(disc), taps = clocksView.shuttered();
     if (!taps) return b;
-    const marked = own.exposedMarks();
+    const marked = clocksView.exposedMarks();
     // (the moments stand over the exposure's whole length, so over one step there are that many fewer)
-    const steps = own.shutterSteps() || 1;
-    return { ...b, blurActive: true, blurTaps: taps, effectiveTaps: Math.max(1, Math.floor(taps / steps)), blurPasses: own.shutterPasses(), blurSteps: steps, marksInTex: marked, drewCones: marked };
+    const steps = clocksView.shutterSteps() || 1;
+    return { ...b, blurActive: true, blurTaps: taps, effectiveTaps: Math.max(1, Math.floor(taps / steps)), blurPasses: clocksView.shutterPasses(), blurSteps: steps, marksInTex: marked, drewCones: marked };
   };
-  disc.renderPath = () => (clocksView.shuttered() || drawView.shuttered() ? '2d-blur' : way.call(disc));
+  disc.renderPath = () => (clocksView.shuttered() ? '2d-blur' : way.call(disc));
+}
+// (Draw goes round the pane as the Clocks do, in a block of its own laid round theirs: what he drew goes through the
+// pane's shutter as the scrolls do, laid by the chip where it can be, draw-prims-gl.js. The Clocks are off while Draw
+// is on, so their block hands this one's `o` on as it is, and gives the sphere its overlay for either. Their block
+// stays theirs alone: the pane's tape, tools/pane-tape.mjs, plays that text by itself.)
+{
+  const laidDraw = disc.draw, underDrawn = (g) => drawView.paintInto(g);
+  disc.draw = (o) => {
+    if (o && drawView.isOn()) {
+      o.underPaint = underDrawn;
+      o.underMesh = drawView.paintMesh;
+    }
+    const r = laidDraw.call(disc, o);
+    drawView.sync(o);
+    return r;
+  };
+  // (on the sphere Draw has a shutter of its own too, and says so through the pane as the Clocks do)
+  const info = disc.blurInfo, way = disc.renderPath;
+  disc.blurInfo = () => {
+    const b = info.call(disc), taps = drawView.shuttered();
+    if (!taps) return b;
+    const marked = drawView.exposedMarks(), steps = drawView.shutterSteps() || 1;
+    return { ...b, blurActive: true, blurTaps: taps, effectiveTaps: Math.max(1, Math.floor(taps / steps)), blurPasses: drawView.shutterPasses(), blurSteps: steps, marksInTex: marked, drewCones: marked };
+  };
+  disc.renderPath = () => (drawView.shuttered() ? '2d-blur' : way.call(disc));
 }
 // (a change of the assignment is a new piece of surface for the fluid, which the loop takes up at its next frame, and
 // a new address; the key in the list of prints says what is on)
