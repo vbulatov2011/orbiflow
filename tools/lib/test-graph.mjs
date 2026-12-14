@@ -253,7 +253,7 @@ export function factsOf(text, rel, tree, { names = false, listers = null } = {})
   const listings = [];          // [from, to]: the arguments of a listing call
   const decls = new Map();      // name -> [from, to] of what it is set to (every `const|let|var name = ...`)
   const fns = [];               // { name, params, body: [from, to] }
-  const named = new Map();      // a name this file imports from a file of the tree -> { module, name }
+  const takes = new Map();      // a name this file imports by name from a file of the tree -> { module, name }
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k];
     if (t.t === 'str' && t.v === 'ls-files') {
@@ -293,7 +293,7 @@ export function factsOf(text, rel, tree, { names = false, listers = null } = {})
               for (let q = k + 2 + open; q < j && !(toks[q].t === 'p' && toks[q].v === '}'); q++) {
                 if (toks[q].t !== 'id') continue;
                 const as = toks[q + 1] && toks[q + 1].t === 'id' && toks[q + 1].v === 'as' && toks[q + 2] && toks[q + 2].t === 'id';
-                named.set(as ? toks[q + 2].v : toks[q].v, { module, name: toks[q].v });
+                takes.set(as ? toks[q + 2].v : toks[q].v, { module, name: toks[q].v });
                 if (as) q += 2;
               }
             }
@@ -421,16 +421,16 @@ export function factsOf(text, rel, tree, { names = false, listers = null } = {})
   // (an argument that comes to the top of the tree alone hands over no folder: `path.join(ROOT, 'no-such-folder')` is
   // found by its ROOT, the string being no folder, and would make the caller list the whole tree)
   const calls = [];
-  const lister = (local) => { const n = named.get(local); return Boolean(n && listers && listers.has(`${n.module}\u0000${n.name}`)); };
-  if (listers && [...named.keys()].some(lister)) {
+  const lister = (local) => { const n = takes.get(local); return Boolean(n && listers && listers.has(`${n.module}\u0000${n.name}`)); };
+  if (listers && [...takes.keys()].some(lister)) {
     for (let k = 0; k < toks.length; k++) {
       const t = toks[k], nx = toks[k + 1];
       if (t.t !== 'id' || !lister(t.v) || !nx || nx.t !== 'p' || nx.v !== '(' || isMember(toks, k)) continue;
       const args = argsOf(toks, k + 1).map(([a, b]) => { const got = foldersIn(ctx, a, b, new Set(), 0); return got.elsewhere ? [] : [...got.dirs].filter((d) => d !== ''); });
-      if (args.some((l) => l.length)) calls.push({ ...named.get(t.v), args });
+      if (args.some((l) => l.length)) calls.push({ ...takes.get(t.v), args });
     }
   }
-  return { imports, runs, reads, scans, lists, takes: named, calls };
+  return { imports, runs, reads, scans, lists, takes, calls };
 }
 
 /** The lists of a graph's files, as factsOf's `listers` takes them: a Set of `${module}\u0000${name}`. */
