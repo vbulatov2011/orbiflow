@@ -104,7 +104,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 | 10 | Telemetry and the meters: one report of each frame (`frame-report.js`), the host's feed of the meters as a module that runs in Node (`meters.js`), one row for each field of an episode (`episode-fields.js`) | **specified**: ten lanes in five waves; the first wave changes no line of `src/` (the meters' tape; the episode pinned byte for byte, which is being built) | [`design/spec-meters.md`](design/spec-meters.md) |
 | 11 | The page's state as six sealed records built from one table (`page-state.js`), the frame's state in `frame-state.js`; a module is handed a record, not 109 names | **specified**: a tape of the loop and a mover of state first, then a facade, the readers one file a lane, the bags, the storage last | [`design/spec-state.md`](design/spec-state.md) |
 | 12 | The painters: `D.draw` cut into its four worlds, the painters as rows of one table, every choosing condition in `plan-pane.js` | **specified**: the pane's tape first; no engine file is edited | [`design/spec-painters.md`](design/spec-painters.md) |
-| 13 | The tests: one map of areas, a selector that runs what a change touches (`npm run t`), `tools/check.mjs` split into area folders, then the cuts | **inventoried and specified**; the first wave is **on main**: `npm run t`, permanent section ids, the text tests of the fluid's engines turned into tests of behaviour, the episode pinned byte for byte, 23 unit files merged, 4 slow ones split. The second wave (the split of `tools/check.mjs` into area folders, shared stand-ins) is not begun | [`tests/spec-tests.md`](tests/spec-tests.md) |
+| 13 | The tests: one map of areas, a selector that runs what a change touches (`npm run t`), `tools/check.mjs` split into area folders, then the cuts | **inventoried and specified**; the first wave is **on main**: `npm run t`, permanent section ids, the text tests of the fluid's engines turned into tests of behaviour, the episode pinned byte for byte, 23 unit files merged, 4 slow ones split. Of the second wave, **the split is on main** (the fifth landing, by the second session): `tools/check.mjs` is a 1,025-line entry, and `tools/check/` holds its harness, 40 helpers, 217 section files in 11 area folders and the registry; `tools/check-split.mjs` makes the split from any `tools/check.mjs` of that form; the selector reads it. The shared stand-ins and the count of whether `t` was enough are not begun | [`tests/spec-tests.md`](tests/spec-tests.md) |
 | 14 | The telemetry database is for what people did (his word of 16:05 the same day): no driven browser may reach the collector | **on main** | `tools/lib/playwright.mjs`, `test/collector-guard.test.js`, `collector/README.md`; `AGENTS.md`, "His notes and the telemetry"; `REQUESTS.md`, the entry of 16:05 |
 
 The readers' inventories of every decision site (1,102 sites in ten groups: what each decides, when, from which
@@ -149,7 +149,8 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 
 ## Last true
 
-Mon 14 Dec 2026, 02:30: steps 1 to 6, 8 and 14 on main, four of step 7's seven lanes, and the first wave of step 13
-(the fourth landing). Of step 7: two lanes are under review and one is being built; then Z. A second session works
-beside the first since Sun 21:00, on the tests' second wave (the split of `tools/check.mjs`) and on the first tools
-of steps 10 to 12; the two keep a board in the campaign's working folder. Step 9 waits for the levers.
+Mon 14 Dec 2026, 04:10: steps 1 to 6, 8 and 14 on main, four of step 7's seven lanes, the first wave of step 13 and
+its split of `tools/check.mjs` (the fifth landing). Of step 7: two lanes are under review and one is being built; then
+Z. A second session works beside the first since Sun 21:00, on the tests' second wave and on the first tools of steps
+10 to 12 (the meters' and the pane's tapes under review, the page's tape and the mover of state next); the two keep a
+board in the campaign's working folder. Step 9 waits for the levers.

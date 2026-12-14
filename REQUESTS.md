@@ -9954,6 +9954,68 @@ small texture limit; `lockDrsTier0` is set and never read.
 says a class's name, each class at the level it starts at. The whole ratchet was run on the M5 only. The reviews of
 the census and of golden frames (how many kinds of mistake each catches) were still running when this landed.
 
+**The fifth landing, in the night (Mon 14 Dec): the browser checks split by area, by the second session.**
+
+- **The browser checks are split by area.** `tools/check.mjs` (29,354 lines and 220 sections in one file) is now a
+  1,025-line entry and a folder, `tools/check/`. The folder holds:
+  - a 369-line harness that imports nothing from `src/`;
+  - 40 helpers;
+  - 217 section files in 11 area folders (ui 74, motion 37, pane 25, fluid 20, unfold 17, model 15, sphere3d 9,
+    scrolls 8, meters 7, ripples 4, quality 1), for the 220 sections;
+  - a registry that loads them in today's order.
+- **Each statement moved byte for byte.** The changes are only the ones the spec allows:
+  - ten imports of page modules by the section's own address now go through `here`; the spec had counted one;
+  - `emit()` counts its own n/a lines, so two sections lose `unjudged++`;
+  - the runner's fourteen writes go through four setters.
+- **The split is a program, `tools/check-split.mjs`.** From the parent it makes this split again byte for byte.
+  - A paused branch that edits `tools/check.mjs` rebases, takes this branch's program and `tools/lib/test-graph.mjs`,
+    and runs `--all`. The program stops on a section the map does not know and names it; `--place <id>=<area>` files
+    it. phone-notes needs two.
+- **The selector reads the split.** Each section file is mapped to its ids by its `section()` call, so a changed
+  section file brings its own sections and a helper brings everything.
+  - The map drops each section's home, which is now its folder: 220 lines become 139.
+  - Of 730 files, 727 choose what they chose before. `src/turn.js` and `src/release.js` bring one more section each
+    (a name after a spread had been read as a member). `tools/lib/frames.mjs` brings two fewer: those two sections
+    only had a local variable of its name.
+- **This is his ask of 13:13** ("I want testing to be more modular"). A change of one section's file now runs that
+  section, not the whole file's 220.
+
+**Checks for it.**
+- The lane's own, on the M5 before its guard at 00:12:
+  - the listings byte for byte at all 19 commits;
+  - every area's sections twice at its commit against the parent's two whole runs;
+  - the parent and the split each run whole twice from one build: 2,721 checks, the same keys;
+  - the ratchet against the parent's own `--init`: nothing new and nothing gone in one run. In the other, two checks
+    failed, and each passes alone.
+- Two independent reviews, each with spoilings of its own:
+  - the text: every statement whole, once, in order, by an oracle written without seeing the split, and by a byte
+    count of its own;
+  - the runs: eight whole runs, and the same keys at `--jobs 1` and `--jobs 6`.
+  - Both say ok, with no must.
+- At the landing's tree:
+  - the listings and `check-split --all` from main 089ab9f give main's 220 sections and the taken split byte for byte;
+  - the whole unit suite on the mini: 3,018 tests, 3,015 pass, 2 skipped. The one failure is the collector's
+    wall-clock bound on its summary (`collector/test/worker.test.js`), whose files the split does not touch: run
+    alone by its name it passed twice;
+  - the whole browser ratchet on the mini at `--jobs 4`: 2,705 checks in 220 sections, valid and whole; 28 fail,
+    each named in the baseline, none new (28 minutes).
+- Golden frames were not owed: nothing under `src/`, `cards/` or `data/` changed.
+
+**Nothing to look at.** The page is the same build of the same source. What a mistake would look like: a check that
+runs under another section's name, or a section that no longer runs.
+
+**Found on the way, and left.**
+- A worker that registers the sections in another order runs other sections under the coordinator's numbers. Every
+  check lands under the wrong heading, and the ratchet still calls the run valid. Only the oracle saw it. The runner
+  did this before the split too.
+- The subgroup of 238's stroke check fails by turns on main itself, and the baseline does not name it.
+- An error thrown in test code changes its fingerprint when its section moves (`tools/check.mjs` becomes the section's
+  file). None is pinned.
+- Nothing in the repository yet proves that a split keeps every byte. Until `check-split --verify` lands (a lane that
+  follows), a paused branch's split is checked with the oracle's `statements.mjs`, in the campaign's folder.
+
+**Not tried.** His iPads, phones and Safari: nothing here draws. The lab box did not answer all night.
+
 ## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
 
 > evaluate Mapbox Earcut
