@@ -66,3 +66,10 @@ const INITIAL_AUTO_REASONS = {
   };
   return state;
 }
+
+/** The base of the pressure solver's turns where neither the caller nor the knob gives one: resolveBaseIters' last line. */
+export function baseIters({ isPhone }) {
+  //<<< src/governor.js:216
+    return isPhone ? 10 : 14;
+  //>>>
+}

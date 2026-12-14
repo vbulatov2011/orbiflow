@@ -4,7 +4,7 @@
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { setKnob, setKnobs, knobDefs } from './knobs.js';
 import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, deviceView } from './device-profile.js';
-import { tierPreset, levelLevers, reasons } from './plan-governor.js';
+import { tierPreset, levelLevers, reasons, baseIters } from './plan-governor.js';
 
 // What device this is, and the class of its graphics card, are said in device-profile.js since Sun 13 Dec 2026: the
 // detection and the classification that stood here, word for word. They keep the names this module gave them.
@@ -40,6 +40,9 @@ export const GOVERNOR_CONSTANTS = Object.freeze({
   REST_RECOVER_MS: 4000,
   THRASH_GUARD_WINDOW_MS: 6500,
 });
+
+// (what a lever of the plan that reads nothing of s is handed)
+const NO_FACTS = Object.freeze({});
 
 const defaultNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
 
@@ -108,7 +111,7 @@ export function createGovernor(opts = {}) {
       const def = knobsApi.knobDefs()?.['fluid.pressureIters']?.def;
       if (Number.isFinite(def)) return def;
     } catch { /* fallback */ }
-    return isPhone ? 10 : 14;
+    return baseIters(devView, NO_FACTS);
   };
 
   let renderer = typeof opts.renderer === 'string' ? opts.renderer.trim() : '';

@@ -85,6 +85,15 @@ export function reasons(dev, s) {
   };
 }
 
+/**
+ * The base of the pressure solver's turns where neither the governor's caller nor the knob's definition gives one:
+ * fewer on a phone. It is the last line of the governor's resolveBaseIters, after those two; it reads nothing of s.
+ */
+export function baseIters(dev, s) {
+  const { isPhone } = dev;
+    return isPhone ? 10 : 14;
+}
+
 export const LEVERS = Object.freeze({
   levelLevers: {
     from: 'src/governor.js:137-168',
@@ -104,5 +113,13 @@ export const LEVERS = Object.freeze({
     reads: ['autoReason'],
     edges: { autoReason: [null, undefined, '', 'auto-reset', 'reclassify', 'touch-active'] },
     odd: 'tablet_high and mobile_mid have no reason of their own: they start with \'init\', as a class no rule knows does, where the other three classes are named',
+  },
+  baseIters: {
+    from: 'src/governor.js:216',
+    dev: 'dev',
+    when: 'event',
+    reads: [],
+    edges: {},
+    odd: 'one rule written in three places: here, in tierPreset\'s head (line 137 at df5c945, the lever levelLevers), and in the fluid\'s own start, whose knob\'s definition is what this governor reads first on the page (src/fluid-loop.js)',
   },
 });
