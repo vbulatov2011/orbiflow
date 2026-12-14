@@ -3,6 +3,8 @@
 
 import { defineFlag, flag } from './flags.js';
 import { readGlRenderer, classifyGpu } from './governor.js';
+import { deviceView } from './device-profile.js';
+import { base } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
@@ -34,10 +36,8 @@ defineFlag('fluid.sphereMrt', true, { desc: 'Render all 6 sphere cubemap faces i
 defineFlag('fluid.sphereDyeMrt', 0, { type: 'number', desc: 'Override MRT width (0=auto, 1, 3, or 6) for 512x512 sphere dye passes' });
 defineFlag('fluid.fusePasses', true, { desc: 'Fuse clearP and fold-LUT symmetry sync passes into simulation shaders' });
 
-export const SPHERE_SIM_RES_DESKTOP = 96;
-export const SPHERE_SIM_RES_PHONE = 64;
-export const SPHERE_DYE_RES_DESKTOP = 512;
-export const SPHERE_DYE_RES_PHONE = 256;
+// (the sides of a face before a surface asks for more: the plan's, src/plan-fluid-sphere.js, given out here still)
+export { SPHERE_SIM_RES_DESKTOP, SPHERE_SIM_RES_PHONE, SPHERE_DYE_RES_DESKTOP, SPHERE_DYE_RES_PHONE } from './plan-fluid-sphere.js';
 
 const PRESSURE_OMEGA = 0.85;
 
@@ -97,9 +97,12 @@ export function globeSheetRadius(angle) {
 }
 
 export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuClass = undefined, highResTouch = undefined, emptyVao = null, perf = null } = {}) {
-  const BASE_SIM_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
-  let SIM_RES = BASE_SIM_RES;
-  const BASE_DYE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
+  // (the view of the two flags as they were given, before a class is held: the plan's levers are handed it until then)
+  const devHead = deviceView({ isPhone, isTouch });
+  const baseSizes = base(devHead, {}, {});
+  const BASE_SIM_RES = baseSizes.BASE_SIM_RES;
+  let SIM_RES = baseSizes.SIM_RES;
+  const BASE_DYE_RES = baseSizes.BASE_DYE_RES;
   let DYE_RES = BASE_DYE_RES;
   const maxTextureSize = typeof gl.getParameter === 'function' && gl.MAX_TEXTURE_SIZE !== undefined
     ? (Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 0)

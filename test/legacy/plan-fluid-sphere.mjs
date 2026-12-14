@@ -1,0 +1,19 @@
+// plan-fluid-sphere.mjs — the old lines of lane D's levers (src/plan-fluid-sphere.js), as they stand in
+// src/fluid-sphere-gl.js and src/fluid-sphere-zoom-gl.js at df5c945.
+//
+// Each block between `//<<<` and `//>>>` was cut from git by `node tools/lib/plan-proof.mjs cut <file>:<lines>` and is
+// never edited: test/plan-fluid-sphere.test.js sets it against git's lines byte for byte. Around a block stands only
+// what makes it a function of the names its lines left free: one parameter, destructured; a `let` for a name the lines
+// assign; the return. Where the old line hands its value to an effect (a GL call, a texture made), the effect is a
+// stand-in here that keeps what it was handed, and that is the lever's value: each such place says so. Loading this
+// file does nothing.
+
+/** The sides of a face of the two cubes as the engine is made (the four sizes are handed in as BASE's lines 37-40 had them). */
+export function base({ isPhone, SPHERE_SIM_RES_PHONE, SPHERE_SIM_RES_DESKTOP, SPHERE_DYE_RES_PHONE, SPHERE_DYE_RES_DESKTOP }) {
+  //<<< src/fluid-sphere-gl.js:100-102
+  const BASE_SIM_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
+  let SIM_RES = BASE_SIM_RES;
+  const BASE_DYE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
+  //>>>
+  return { BASE_SIM_RES, SIM_RES, BASE_DYE_RES };
+}
