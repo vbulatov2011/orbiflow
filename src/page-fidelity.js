@@ -14,63 +14,48 @@ import { euclidSubtype } from './euclid-chart.js';
 import { isSphereDiscChart } from './sphere-chart.js';
 import { printEdges } from './ghost-model.js';
 
-/**
- * True when an overlay 3D guest view (Unfold `#unfc` or Zip `#zipc`) owns `#stage3` and `#c3` is veiled/hidden.
- * Prevents probing the cleared/veiled `#c3` WebGL backbuffer and emitting false `content-vanished` anomalies.
- */
-export function isSurfaceGuestActive({
-  rootEl = null,
-  c3El = null,
-  uiFlags = null,
-  stage = null,
-  isGuestOpaque3 = null,
-  unfView = null,
-  zipView = null,
-} = {}) {
-  if (uiFlags && (uiFlags.unfoldOpen || uiFlags.zipOpen)) return true;
-  if (unfView && typeof unfView.isOpen === 'function' && unfView.isOpen()) return true;
-  if (zipView && typeof zipView.isOpen === 'function' && zipView.isOpen()) return true;
-  if (typeof isGuestOpaque3 === 'function' && isGuestOpaque3()) return true;
-  if (stage && typeof stage.veiled === 'function' && stage.veiled()?.on) return true;
-  if (rootEl?.classList && (rootEl.classList.contains('unf-open') || rootEl.classList.contains('zip-open'))) return true;
-  const host = c3El?.parentElement || null;
-  const guest = host?.dataset?.guest || '';
-  if (guest === 'unf' || guest === 'zip') return true;
-  if (host && typeof host.querySelector === 'function') {
-    const unf = host.querySelector('#unfview');
-    const zip = host.querySelector('#zipview');
-    if ((unf && !unf.hidden) || (zip && !zip.hidden)) return true;
-  }
-  return false;
-}
+const shownIn = (host, sel) => { const el = host.querySelector(sel); return !!(el && !el.hidden); };
 
-export function resolveActiveSurfaceCanvas(opts = {}) {
-  const { rootEl = null, c3El = null, uiFlags = null, unfView = null, zipView = null } = opts;
+/**
+ * Which overlay 3D guest view owns `#stage3`: 'unf' (Unfold, `#unfc`), 'zip' (Zip, `#zipc`) or null. Each is told by
+ * its UI flag, its view's isOpen(), the root's class, the host's data-guest, or its element shown in the host; Unfold's
+ * signs are asked first.
+ */
+function openSurfaceGuest({ rootEl = null, c3El = null, uiFlags = null, unfView = null, zipView = null } = {}) {
   const host = c3El?.parentElement || null;
   const guestAttr = host?.dataset?.guest || '';
-  const unfOpen = Boolean(
-    uiFlags?.unfoldOpen
+  if (uiFlags?.unfoldOpen
     || (unfView && typeof unfView.isOpen === 'function' && unfView.isOpen())
     || rootEl?.classList?.contains('unf-open')
     || guestAttr === 'unf'
-    || (host?.querySelector && (() => { const u = host.querySelector('#unfview'); return !!(u && !u.hidden); })()),
-  );
-  if (unfOpen) {
-    const canvas = (host?.querySelector && host.querySelector('#unfc, #unf')) || null;
-    return { canvas, guest: 'unf' };
-  }
-  const zipOpen = Boolean(
-    uiFlags?.zipOpen
+    || (host?.querySelector && shownIn(host, '#unfview'))) return 'unf';
+  if (uiFlags?.zipOpen
     || (zipView && typeof zipView.isOpen === 'function' && zipView.isOpen())
     || rootEl?.classList?.contains('zip-open')
     || guestAttr === 'zip'
-    || (host?.querySelector && (() => { const z = host.querySelector('#zipview'); return !!(z && !z.hidden); })()),
-  );
-  if (zipOpen) {
-    const canvas = (host?.querySelector && host.querySelector('#zipc')) || null;
-    return { canvas, guest: 'zip' };
-  }
-  return { canvas: c3El || null, guest: null };
+    || (host?.querySelector && shownIn(host, '#zipview'))) return 'zip';
+  return null;
+}
+
+/**
+ * True when an overlay 3D guest view (Unfold `#unfc` or Zip `#zipc`) owns `#stage3`, or `#c3` is covered: a guest is
+ * opaque over it (`isGuestOpaque3`) or the stage's veil is on (its `veiled`), with no guest named.
+ * Prevents probing the cleared/veiled `#c3` WebGL backbuffer and emitting false `content-vanished` anomalies.
+ */
+export function isSurfaceGuestActive(opts = {}) {
+  if (openSurfaceGuest(opts)) return true;
+  const { stage = null, isGuestOpaque3 = null } = opts;
+  if (typeof isGuestOpaque3 === 'function' && isGuestOpaque3()) return true;
+  return !!(stage && typeof stage.veiled === 'function' && stage.veiled()?.on);
+}
+
+/** The canvas the Surface's pane shows: the open guest's (`#unfc` or `#zipc`), else `#c3`; and which guest it is. */
+export function resolveActiveSurfaceCanvas(opts = {}) {
+  const guest = openSurfaceGuest(opts);
+  const c3El = opts.c3El || null, host = c3El?.parentElement || null;
+  if (guest === 'unf') return { canvas: (host?.querySelector && host.querySelector('#unfc, #unf')) || null, guest };
+  if (guest === 'zip') return { canvas: (host?.querySelector && host.querySelector('#zipc')) || null, guest };
+  return { canvas: c3El, guest: null };
 }
 
 /**
