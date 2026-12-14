@@ -21,6 +21,7 @@
 //              limit, a format the card refuses, no WebGL2 at all
 //   zoom       a picture held at a zoom on each side of the windows' thresholds, standing and sliding
 //   sweep      a tablet's picture on the half-plane at ten sizes, with cusps and without
+//   triples    every form, level and chart together (three settings a pair schedule does not hold at once)
 //   lost       every context lost in a drag and restored in the next (the engines' webglcontextlost and restored)
 //
 // The Clocks and the Scrolls (engine `clocks`) have a pair schedule of their own (CLOCKS_AXES).
@@ -477,6 +478,16 @@ function fluidCells() {
     }
   }
 
+  // every triple of form, level and chart (pairs hold no triple, and the census's rules join these three:
+  // src/fluid-gl-render.js phoneKleinTier2 is a phone, level 2 and Klein), on a row of each form, under a hand
+  const CHART_VIEWS = ['H-disc', 'H-uhp', 'H-klein', 'E-wide', 'E-proj', 'E-riemann', 'E-frieze-ring', 'E-rosette-logpolar', 'S-globe', 'S-stereo', 'S-peirce', 'S-lambert', 'S-projdisc'];
+  first = true;
+  for (const [device, motion] of [['phone-mobile_mid', 'finger'], ['tablet-tablet_high', 'finger'], ['desk-desktop_high', 'drag']]) {
+    for (const level of [0, 1, 2]) {
+      for (const view of CHART_VIEWS) { add({ device, level, view, motion, ...(first ? { quick: true } : null) }, 'triples: every form, level and chart together'); first = false; }
+    }
+  }
+
   // a lost context, and its return, on the views whose parts are made anew (zoom windows, cusps, the sphere's faces)
   first = true;
   for (const device of ['desk-desktop_high', 'tablet-tablet_high', 'phone-mobile_mid', 'phone-mobile_low']) {
@@ -528,7 +539,7 @@ export function allCells() {
   return CELLS;
 }
 
-/** The cells a command line names: `all`, `quick`, an engine's name, a part of an id, or `/a regular expression/`. */
+/** The cells a command line names: `all`, `quick`, `why:<a family>` (the start of why a cell is there: `why:triples`), a part of an id, or `/a regular expression/`. */
 export function pickCells(spec = 'all', engine = null) {
   let list = allCells();
   if (engine) { const want = String(engine).split(','); list = list.filter((c) => want.includes(c.engine)); }
@@ -537,6 +548,7 @@ export function pickCells(spec = 'all', engine = null) {
   for (const part of String(spec).split(',').map((s) => s.trim()).filter(Boolean)) {
     const m = /^\/(.*)\/$/.exec(part);
     const some = part === 'quick' ? list.filter((c) => c.quick)
+      : part.startsWith('why:') ? list.filter((c) => c.why.startsWith(part.slice(4)))
       : m ? list.filter((c) => new RegExp(m[1]).test(c.id)) : list.filter((c) => c.id === part || c.id.includes(part));
     for (const c of some) if (!out.includes(c)) out.push(c);
   }

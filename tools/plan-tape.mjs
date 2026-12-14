@@ -15,7 +15,8 @@
 //   --engine a,b     only these engines' cells        --cells x,y,/re/   only these (an id, a part of one, an expression)
 //   --jobs n         cells played at once (default 4: this is batch work; on his laptop's place, the M5, 8)
 //   --keep x,/re/    keep these cells' tapes whole     --root <dir>       play another tree's src/ than this one's
-//   --cells quick    the quick set (about thirty cells, for edits; the whole list is the proof)
+//   --cells quick    the quick set (about forty cells, for edits; the whole list is the proof)
+//   --cells why:triples   one family (pairs, threshold, flag, knob, card, zoom, sweep, triples, lost, clocks pairs)
 //   --show n         differing cells shown in full (default 3)
 //
 // Exit: 0 the same (or done), 1 they differ, 2 it could not run (a cell threw, a tree could not be had).
@@ -129,11 +130,21 @@ function treeState(root) {
   try { return execFileSync('git', ['-C', root, 'status', '--porcelain', '--', 'src'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() ? 'src changed since the commit' : 'clean'; } catch { return ''; }
 }
 
+// (the trees taken out for --base and --head: removed when the run ends, and on a signal, which skips a finally)
+const takenOut = new Set();
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.once(sig, () => {
+    for (const dir of takenOut) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* as it is */ } }
+    process.exit(sig === 'SIGINT' ? 130 : 143);
+  });
+}
+
 /** A tree of src/ at a commit, in a folder of its own beside nothing: src/ and package.json, taken with git archive. */
 function checkoutBase(rev) {
   let full;
   try { full = execFileSync('git', ['-C', REPO, 'rev-parse', '--verify', rev + '^{commit}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch (e) { fail(`no such commit here: ${rev}`); }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-tape-base-'));
+  takenOut.add(dir);
   try {
     const tar = execFileSync('git', ['-C', REPO, 'archive', '--format=tar', full, 'src', 'package.json'], { maxBuffer: 1 << 30 });
     execFileSync('tar', ['-x', '-C', dir], { input: tar });
