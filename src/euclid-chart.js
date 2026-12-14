@@ -473,13 +473,6 @@ export function euclidScaleAt(G, p) {
 }
 
 /**
- * Whether world point `p` is visible in the current chart (front hemisphere for Riemann, non-singular for logpolar).
- */
-export function euclidVisible(G, p) {
-  return projectEuclidInto(G, p, _scaleTmp)[2] > 0;
-}
-
-/**
  * Screen angle `Math.atan2(dy, dx)` (radians, y down) for a unit direction vector `dir` at world point `p`.
  */
 export function euclidMarkAngle(G, p, dir) {
@@ -540,56 +533,4 @@ export function euclidViewRadius(G) {
   if (id === 3) return 8.5;
   if (id === 4) return 3.5;
   return Math.hypot(G.W, G.H) / (2 * G.scaleE) + 0.5;
-}
-
-/**
- * Exact analytic inverse Jacobian [dwx/dux, dwx/duy, dwy/dux, dwy/duy] of the projective disc chart
- * with respect to normalized disc coordinates (ux, uy) = ((sx - cx) / Rpx, -(sy - cy) / Rpx).
- */
-export function projJacobian(G, ux, uy) {
-  const r2 = ux * ux + uy * uy;
-  const oneMinusR2 = Math.max(1e-8, 1 - r2);
-  const s = 1 / Math.sqrt(oneMinusR2);
-  const k = G.projR * s * s * s;
-  return [
-    k * (1 - uy * uy),
-    k * ux * uy,
-    k * ux * uy,
-    k * (1 - ux * ux),
-  ];
-}
-
-/**
- * Exact analytic inverse Jacobian [dwx/dux, dwx/duy, dwy/dux, dwy/duy] of the Riemann sphere chart
- * with respect to normalized orthographic sphere coordinates (ux, uy) = ((sx - cx) / Rpx, -(sy - cy) / Rpx).
- */
-export function riemannJacobian(G, ux, uy) {
-  const r2 = ux * ux + uy * uy;
-  const pz = Math.sqrt(Math.max(1e-12, 1 - r2));
-  const R = G.riemannView;
-  const qx = R[0] * ux + R[3] * uy + R[6] * pz;
-  const qy = R[1] * ux + R[4] * uy + R[7] * pz;
-  const qz = R[2] * ux + R[5] * uy + R[8] * pz;
-  const denom = Math.max(1e-4, 1 + qz);
-  const invD = 1 / denom;
-  const scale = G.stereoR * invD;
-  const qxD = qx * invD;
-  const qyD = qy * invD;
-
-  const dp0z = -ux / pz;
-  const dqx0 = R[0] + R[6] * dp0z;
-  const dqy0 = R[1] + R[7] * dp0z;
-  const dqz0 = R[2] + R[8] * dp0z;
-
-  const dp1z = -uy / pz;
-  const dqx1 = R[3] + R[6] * dp1z;
-  const dqy1 = R[4] + R[7] * dp1z;
-  const dqz1 = R[5] + R[8] * dp1z;
-
-  return [
-    scale * (dqx0 - qxD * dqz0),
-    scale * (dqx1 - qxD * dqz1),
-    scale * (dqy0 - qyD * dqz0),
-    scale * (dqy1 - qyD * dqz1),
-  ];
 }

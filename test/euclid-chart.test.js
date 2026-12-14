@@ -24,14 +24,11 @@ import {
   projectEuclidInto,
   unprojectEuclid,
   euclidScaleAt,
-  euclidVisible,
   euclidMarkAngle,
   euclidViewRadius,
   defaultRiemannView,
   stepRiemannView,
   spinRiemannView,
-  projJacobian,
-  riemannJacobian,
 } from '../src/euclid-chart.js';
 import { makeModel, parseSignature } from '../src/model.js';
 
@@ -185,7 +182,6 @@ test('forward/inverse round-trip accuracy < 1e-11 across all 5 charts and bounda
         const res = projectEuclidInto(G, p, out);
         assert.equal(res, out);
         assert.ok(Number.isFinite(out[0]) && Number.isFinite(out[1]) && out[2] > 0, `${cfg.chart} visible`);
-        assert.equal(euclidVisible(G, p), true);
         assert.equal(euclidScaleAt(G, p), out[2]);
 
         const back = unprojectEuclid(G, out[0], out[1]);
@@ -210,11 +206,10 @@ test('forward/inverse round-trip accuracy < 1e-11 across all 5 charts and bounda
   const Gs = euclidChartGeom('riemann', 800, 800, { subtype: 'wallpaper' });
   assert.equal(unprojectEuclid(Gs, Gs.cx + Gs.Rpx, Gs.cy), null);
   assert.equal(unprojectEuclid(Gs, Gs.cx, Gs.cy - Gs.Rpx * 1.05), null);
-  // Back-hemisphere point sets scale to 0 and euclidVisible false
+  // Back-hemisphere point sets scale to 0
   const farBack = [0, -12, 1];
   const pBack = projectEuclid(Gs, farBack);
   assert.equal(pBack[2], 0);
-  assert.equal(euclidVisible(Gs, farBack), false);
 
   const Gr = euclidChartGeom('ring', 800, 800, { subtype: 'frieze' });
   assert.equal(unprojectEuclid(Gr, Gr.cx + 1.5, Gr.cy), null);
@@ -223,55 +218,6 @@ test('forward/inverse round-trip accuracy < 1e-11 across all 5 charts and bounda
   // logpolar origin singularity
   const Glp = euclidChartGeom('logpolar', 800, 800, { subtype: 'rosette' });
   assert.equal(projectEuclid(Glp, [0, 0, 1])[2], 0);
-  assert.equal(euclidVisible(Glp, [0, 0, 1]), false);
-});
-
-test('projJacobian and riemannJacobian match central finite differences', () => {
-  const eps = 1e-6;
-  const Gp = euclidChartGeom('proj', 900, 700, { subtype: 'wallpaper', cellScale: 0.75 });
-  for (const [ux, uy] of [[0, 0], [0.25, -0.3], [-0.6, 0.55], [0.85, -0.35]]) {
-    const J = projJacobian(Gp, ux, uy);
-    const sx = Gp.cx + Gp.Rpx * ux;
-    const sy = Gp.cy - Gp.Rpx * uy;
-    const ds = eps * Gp.Rpx;
-    const wxp = unprojectEuclid(Gp, sx + ds, sy).z;
-    const wxm = unprojectEuclid(Gp, sx - ds, sy).z;
-    const wyp = unprojectEuclid(Gp, sx, sy - ds).z;
-    const wym = unprojectEuclid(Gp, sx, sy + ds).z;
-    const fd = [
-      (wxp[0] - wxm[0]) / (2 * eps),
-      (wyp[0] - wym[0]) / (2 * eps),
-      (wxp[1] - wxm[1]) / (2 * eps),
-      (wyp[1] - wym[1]) / (2 * eps),
-    ];
-    for (let i = 0; i < 4; i++) {
-      assert.ok(Math.abs(J[i] - fd[i]) < 1e-7 * (1 + Math.abs(J[i])), `projJacobian[${i}] ${J[i]} vs ${fd[i]}`);
-    }
-  }
-
-  let R = defaultRiemannView('wallpaper');
-  R = stepRiemannView(R, [0, 0, 1], [0.2, -0.15, 0.968]);
-  R = spinRiemannView(R, 0.4);
-  const Gs = euclidChartGeom('riemann', 900, 700, { subtype: 'wallpaper', riemannView: R, cellScale: 0.8 });
-  for (const [ux, uy] of [[0, 0], [0.2, 0.35], [-0.55, 0.25], [0.4, -0.6]]) {
-    const J = riemannJacobian(Gs, ux, uy);
-    const sx = Gs.cx + Gs.Rpx * ux;
-    const sy = Gs.cy - Gs.Rpx * uy;
-    const ds = eps * Gs.Rpx;
-    const wxp = unprojectEuclid(Gs, sx + ds, sy).z;
-    const wxm = unprojectEuclid(Gs, sx - ds, sy).z;
-    const wyp = unprojectEuclid(Gs, sx, sy - ds).z;
-    const wym = unprojectEuclid(Gs, sx, sy + ds).z;
-    const fd = [
-      (wxp[0] - wxm[0]) / (2 * eps),
-      (wyp[0] - wym[0]) / (2 * eps),
-      (wxp[1] - wxm[1]) / (2 * eps),
-      (wyp[1] - wym[1]) / (2 * eps),
-    ];
-    for (let i = 0; i < 4; i++) {
-      assert.ok(Math.abs(J[i] - fd[i]) < 1e-7 * (1 + Math.abs(J[i])), `riemannJacobian[${i}] ${J[i]} vs ${fd[i]}`);
-    }
-  }
 });
 
 test('ring (±8L = ±16) and logpolar (±2π) periodicity', () => {
