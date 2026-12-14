@@ -311,6 +311,23 @@ export function zoomChildDyeRes(dev, s) {
   return childDyeRes;
 }
 
+/**
+ * The hyperbolic zoom window's desktop size (2560, brought down to the card's largest texture), and the options its
+ * engine is made with: on a touch device that is no phone, or on tablet_high, the tablet's sizes and a flow grid of
+ * 144. Of the GL context's class (`dev` is ctx.devGl) and the card's largest texture. The options are the old
+ * call's last argument, a record made at each call as before; out.extraOpts is that record.
+ */
+export function hypZoomChild(dev, s, out) {
+  const { isPhone, isTouch } = dev, glGpuClass = dev.gpuClass;
+  const { glMaxTextureSize } = s;
+    const wantDeskHypRes = (glMaxTextureSize >= 256 && glMaxTextureSize < 2560) ? glMaxTextureSize : 2560;
+    const tabletHigh = !isPhone && (glGpuClass === 'tablet_high' || isTouch);
+  out.wantDeskHypRes = wantDeskHypRes;
+  out.extraOpts =
+      tabletHigh ? { tabletHigh: true, gpuClass: glGpuClass, simRes: 144 } : { gpuClass: glGpuClass };
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -507,5 +524,14 @@ export const LEVERS = Object.freeze({
     // (the flat window's 2048, the hyperbolic one's 2560 and a card's smaller limit)
     edges: { desktopRes: [2048, 2560, 1024] },
     odd: '',
+  },
+  hypZoomChild: {
+    from: 'src/fluid-gl.js:1230-1231,1238',
+    dev: 'devGl',
+    when: 'event',
+    reads: ['glMaxTextureSize'],
+    // (no limit read; at, under and over 256 and 2560; the largest card's)
+    edges: { glMaxTextureSize: [0, 255, 256, 257, 2559, 2560, 2561, 16384] },
+    odd: 'its name says a class (tablet_high) and its test is any touch device that is no phone, or that class; the window\'s engine makes the same test again (src/fluid-hyp-zoom-gl.js). At a largest texture of 2560 both arms of the size give 2560',
   },
 });

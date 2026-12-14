@@ -175,6 +175,23 @@ export function zoomChildDyeRes({ glGpuClass, isPhone, isTouch, desktopRes }) {
 }
 
 /**
+ * The hyperbolic zoom window's sizes and options (ensureHypZoomGL): the card's largest texture, the GL context's class
+ * and the flags. The line of 1238 is an argument of the call that made the window: a list around it makes it a value.
+ */
+export function hypZoomChild({ glMaxTextureSize, isPhone, glGpuClass, isTouch }) {
+  //<<< src/fluid-gl.js:1230-1231
+    const wantDeskHypRes = (glMaxTextureSize >= 256 && glMaxTextureSize < 2560) ? glMaxTextureSize : 2560;
+    const tabletHigh = !isPhone && (glGpuClass === 'tablet_high' || isTouch);
+  //>>>
+  const extraOpts = [
+  //<<< src/fluid-gl.js:1238
+      tabletHigh ? { tabletHigh: true, gpuClass: glGpuClass, simRes: 144 } : { gpuClass: glGpuClass },
+  //>>>
+  ][0];
+  return { wantDeskHypRes, extraOpts };
+}
+
+/**
  * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
  * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each
  * its own old lines above (the test's `free`).

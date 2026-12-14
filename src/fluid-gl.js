@@ -1197,15 +1197,16 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   function ensureHypZoomGL({ staggered = false } = {}) {
-    const wantDeskHypRes = (glMaxTextureSize >= 256 && glMaxTextureSize < 2560) ? glMaxTextureSize : 2560;
-    const tabletHigh = !isPhone && (glGpuClass === 'tablet_high' || isTouch);
+    // (its size and the options its engine is made with: src/plan-fluid.js, `hypZoomChild`, of the GL context's class)
+    const hypChild = fluidPlan.hypZoomChild(ctx.devGl, { glMaxTextureSize }, {});
+    const wantDeskHypRes = hypChild.wantDeskHypRes;
     return ensureChildZoom(
       hypZoomGL,
       (z) => { hypZoomGL = z; },
       createFluidHypZoomGL,
       wantDeskHypRes,
       staggered,
-      tabletHigh ? { tabletHigh: true, gpuClass: glGpuClass, simRes: 144 } : { gpuClass: glGpuClass },
+      hypChild.extraOpts,
     );
   }
 

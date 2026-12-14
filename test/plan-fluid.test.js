@@ -26,6 +26,9 @@ export const CHANGES_NOTHING = {
   'wantAdaptiveDyeRes: 0.96 -> 0.97 #1': 'the fallback half-width is only set against 0.36 and WIDE_PIECE (0.85): 0.95, 0.96 and 0.97 are over both',
   'wantAdaptiveDyeRes: 0.96 -> 0.95 #2': 'the fallback half-height is only set against 0.36 and WIDE_PIECE (0.85): 0.95, 0.96 and 0.97 are over both',
   'wantAdaptiveDyeRes: 0.96 -> 0.97 #2': 'the fallback half-height is only set against 0.36 and WIDE_PIECE (0.85): 0.95, 0.96 and 0.97 are over both',
+  // hypZoomChild: the size keeps the card's limit under 2560 and is 2560 otherwise; the two meet at 2560.
+  'hypZoomChild: < -> <= #1': 'it differs only at a limit of 2560, where the arm that keeps the limit gives 2560 and the other gives 2560 too',
+  'hypZoomChild: 2560 -> 2561 #1': 'it differs only at a limit of 2560, where the arm that keeps the limit gives 2560 and the other gives 2560 too',
 };
 
 proveLevers(test, {
