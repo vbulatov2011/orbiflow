@@ -596,6 +596,7 @@ const sphereStepOut = {
 };
 const sphereKnobItersS = { kd: undefined, rawK: 0, kItersS: undefined, PRESSURE_ITERS: 0, simFaceRes: 0 };
 const sphereAdvectS = { stepOpts: null, kdAdvS: undefined, dyeFaceRes: 0, dyeAdvectKnob: undefined };
+const sphereHeldSplatCapS = { tabletSphereCadence: false };
 
 function stepSphereFrame(ctx, dt, stepOpts, state) {
   const sg = ctx.ensureSphereGL();
@@ -686,7 +687,8 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
     }
   } else if (hadSplats) {
     pendingParentSphereSplats.length = 0;
-    const capPending = tabletSphereCadence ? 8 : 16;
+    sphereHeldSplatCapS.tabletSphereCadence = tabletSphereCadence;
+    const capPending = plan.sphereHeldSplatCap(null, sphereHeldSplatCapS);
     for (let i = 0; i < splatQueue.length && i < capPending; i++) {
       pendingParentSphereSplats.push(splatQueue[i]);
     }

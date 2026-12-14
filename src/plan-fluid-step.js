@@ -71,6 +71,13 @@ export function sphereAdvect(dev, s) {
   return kAdvS;
 }
 
+/** How many splats the sphere keeps for its whole grid's next step, in a frame that does not step it. */
+export function sphereHeldSplatCap(dev, s) {
+  const { tabletSphereCadence } = s;
+    const capPending = tabletSphereCadence ? 8 : 16;
+  return capPending;
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -116,5 +123,13 @@ export const LEVERS = Object.freeze({
       dyeAdvectKnob: ['maccormack', 'semilag', undefined],
     },
     odd: 'the 512 that stands for a face the sphere does not say (608) is under 768, as 511 and 513 are, and so is a face of 0: a sphere with no dye size is never the cheaper advection by its size, so neither the 512 nor `||` against `??` decides anything. The reader: by the grid\'s size, which the device class chose upstream; a device decision at one remove',
+  },
+  sphereHeldSplatCap: {
+    from: 'src/fluid-gl-step.js:667',
+    dev: 'none',
+    when: 'frame',
+    reads: ['tabletSphereCadence'],
+    edges: { tabletSphereCadence: [false, true] },
+    odd: '',
   },
 });
