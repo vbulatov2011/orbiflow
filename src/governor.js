@@ -5,7 +5,7 @@ import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { setKnob, setKnobs, knobDefs } from './knobs.js';
 import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, deviceView } from './device-profile.js';
 import {
-  tierPreset, levelLevers, reasons, baseIters, learnedTier, releaseReason, skipEvidence, windowTrigger,
+  tierPreset, levelLevers, reasons, baseIters, learnedTier, releaseReason, skipEvidence, windowTrigger, stepDownRate,
 } from './plan-governor.js';
 
 // What device this is, and the class of its graphics card, are said in device-profile.js since Sun 13 Dec 2026: the
@@ -157,6 +157,7 @@ export function createGovernor(opts = {}) {
     bucketDenom: 0, bucketClockSkips: 0, bucketGpuSkips: 0,
   };
   const windowTriggerIn = { byShown: false, touchNow: false, isDesktopIgpu: false, byHandover: false, winClockSkips: 0 };
+  const stepDownRateIn = { byShown: false, C, isDesktopIgpu: false };
 
   let baselineSynced = true;
   let prevFrames = 0, prevShown = 0, prevSkips = 0, prevInTimeSkips = 0, prevGpuShownSkips = 0, prevClockSkips = 0;
@@ -419,7 +420,9 @@ export function createGovernor(opts = {}) {
     const clockSkipRate = allowClock && winDenom > 0 ? winClockSkips / winDenom : 0;
     recentGpuSkipPct = Math.round(Math.max(gpuSkipRate, clockSkipRate) * 10000) / 100;
 
-    const stepDownThresh = byShown ? C.STEP_DOWN_SHOWN_RATE : (isDesktopIgpu ? C.STEP_DOWN_IGPU_RATE : C.STEP_DOWN_HANDOVER_RATE);
+    stepDownRateIn.byShown = byShown;
+    stepDownRateIn.isDesktopIgpu = isDesktopIgpu;
+    const stepDownThresh = stepDownRate(devView, stepDownRateIn);
     const baseMaxTier = gpuSkipRate >= C.EXTREME_GPU_SKIP_RATE ? gpuInfo.extremeMaxTier : gpuInfo.maxTier;
     const effMaxTier = !isFluid && Number.isFinite(gpuInfo.nonFluidMaxTier) ? Math.min(baseMaxTier, gpuInfo.nonFluidMaxTier) : baseMaxTier;
     const minWindowSkips = winFrames < C.MIN_WINDOW_FRAMES ? C.WARMUP_MIN_GPU_SKIPS : C.MIN_WINDOW_GPU_SKIPS;

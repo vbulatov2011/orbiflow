@@ -156,6 +156,17 @@ export function windowTrigger(dev, s) {
   return canTrigger;
 }
 
+/**
+ * The share of a window's frames that, late, steps the level down: by the meter that reports and the class. The
+ * numbers are the governor's constants (GOVERNOR_CONSTANTS in src/governor.js, which stay its own): they come in as
+ * s.C, under the old name.
+ */
+export function stepDownRate(dev, s) {
+  const { byShown, C, isDesktopIgpu } = s;
+    const stepDownThresh = byShown ? C.STEP_DOWN_SHOWN_RATE : (isDesktopIgpu ? C.STEP_DOWN_IGPU_RATE : C.STEP_DOWN_HANDOVER_RATE);
+  return stepDownThresh;
+}
+
 export const LEVERS = Object.freeze({
   levelLevers: {
     from: 'src/governor.js:137-168',
@@ -231,5 +242,21 @@ export const LEVERS = Object.freeze({
       winClockSkips: [-1, 0, 1],
     },
     odd: '',
+  },
+  stepDownRate: {
+    from: 'src/governor.js:491',
+    dev: 'none',
+    when: 'frame',
+    reads: ['byShown', 'C', 'C.STEP_DOWN_SHOWN_RATE', 'C.STEP_DOWN_IGPU_RATE', 'C.STEP_DOWN_HANDOVER_RATE', 'isDesktopIgpu'],
+    edges: {
+      byShown: [false, true],
+      // (the governor's own constants, and three that tell the arms apart)
+      C: [
+        { STEP_DOWN_SHOWN_RATE: 0.06, STEP_DOWN_HANDOVER_RATE: 0.15, STEP_DOWN_IGPU_RATE: 0.06 },
+        { STEP_DOWN_SHOWN_RATE: 0.01, STEP_DOWN_HANDOVER_RATE: 0.02, STEP_DOWN_IGPU_RATE: 0.03 },
+      ],
+      isDesktopIgpu: [false, true],
+    },
+    odd: 'with the governor\'s constants two of the three arms give one number: STEP_DOWN_SHOWN_RATE and STEP_DOWN_IGPU_RATE are both 0.06 (and so is STEP_DOWN_CLOCK_RATE, read where the clock triggers): only the handover\'s 0.15 differs',
   },
 });

@@ -114,3 +114,11 @@ export function windowTrigger({ byShown, touchNow, isDesktopIgpu, byHandover, wi
   //>>>
   return canTrigger;
 }
+
+/** The share of late frames that steps the level down: the line of sample() after the window's rates. */
+export function stepDownRate({ byShown, C, isDesktopIgpu }) {
+  //<<< src/governor.js:491
+    const stepDownThresh = byShown ? C.STEP_DOWN_SHOWN_RATE : (isDesktopIgpu ? C.STEP_DOWN_IGPU_RATE : C.STEP_DOWN_HANDOVER_RATE);
+  //>>>
+  return stepDownThresh;
+}
