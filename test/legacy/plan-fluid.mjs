@@ -202,6 +202,19 @@ export function sphereZoomChild({ isPhone, glGpuClass, isTouch }) {
   return { tabletHigh, childDyeRes };
 }
 
+/** Whether a finger is moving the picture (updateMovingTouchState): a rule with memory, its last answer handed in. */
+export function movingTouchNext({ optsObj, isTouch, activeMovingTouch: last }) {
+  let activeMovingTouch = last;
+  //<<< src/fluid-gl.js:1346-1350
+    if (optsObj && (optsObj.playing || optsObj.painting)) {
+      activeMovingTouch = false;
+    } else if (optsObj && 'movingTouch' in optsObj) {
+      activeMovingTouch = !!(isTouch && optsObj.movingTouch);
+    }
+  //>>>
+  return activeMovingTouch;
+}
+
 /**
  * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
  * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each

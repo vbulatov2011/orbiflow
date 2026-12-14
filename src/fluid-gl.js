@@ -1311,12 +1311,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     }
   });
 
+  // (whether a finger is moving the picture: src/plan-fluid.js, `movingTouchNext`, a rule with memory; the engine stores
+  // its answer here as before, and the record it is handed is kept)
+  const touchS = { optsObj: null, activeMovingTouch: false };
   function updateMovingTouchState(optsObj = null) {
-    if (optsObj && (optsObj.playing || optsObj.painting)) {
-      activeMovingTouch = false;
-    } else if (optsObj && 'movingTouch' in optsObj) {
-      activeMovingTouch = !!(isTouch && optsObj.movingTouch);
-    }
+    touchS.optsObj = optsObj; touchS.activeMovingTouch = activeMovingTouch;
+    activeMovingTouch = fluidPlan.movingTouchNext(devView, touchS);
+    touchS.optsObj = null;
     return activeMovingTouch;
   }
 

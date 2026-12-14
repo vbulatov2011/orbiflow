@@ -345,6 +345,23 @@ export function sphereZoomChild(dev, s, out) {
   return out;
 }
 
+/**
+ * Whether a finger is moving the picture: never under Play or the brush; else the caller's word, on a touch device
+ * only, where the caller gives one; else as it was. A rule with memory: its last answer is s.activeMovingTouch, and the
+ * engine stores the new one. `optsObj` is what render or the step was handed (render's args, the step's options).
+ */
+export function movingTouchNext(dev, s) {
+  const { isTouch } = dev;
+  const { optsObj } = s;
+  let { activeMovingTouch } = s;
+    if (optsObj && (optsObj.playing || optsObj.painting)) {
+      activeMovingTouch = false;
+    } else if (optsObj && 'movingTouch' in optsObj) {
+      activeMovingTouch = !!(isTouch && optsObj.movingTouch);
+    }
+  return activeMovingTouch;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -558,5 +575,21 @@ export const LEVERS = Object.freeze({
     reads: [],
     edges: {},
     odd: 'its name says a class (tablet_high) and its test is any touch device that is no phone, or that class',
+  },
+  movingTouchNext: {
+    from: 'src/fluid-gl.js:1346-1350',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['optsObj', 'optsObj.playing', 'optsObj.painting', 'optsObj.movingTouch', 'activeMovingTouch'],
+    // (nothing handed; Play, the brush, both, and either with the caller's word; the word given as each value, and as a
+    // field that is there with no value; no word)
+    edges: {
+      optsObj: [
+        null, {}, { playing: true }, { painting: true }, { playing: false, painting: false }, { playing: false, painting: true }, { playing: true, movingTouch: true },
+        { painting: true, movingTouch: true }, { movingTouch: true }, { movingTouch: false }, { movingTouch: 1 }, { movingTouch: undefined },
+      ],
+      activeMovingTouch: [false, true],
+    },
+    odd: '',
   },
 });
