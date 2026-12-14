@@ -163,6 +163,24 @@ export function flatLowTier(dev, s) {
   return lowTierE;
 }
 
+/**
+ * Whether a flat fine window may open, may stay, and is wanted (renderEuclideanBranch): always allowed on a projected
+ * chart, on the plane only when zoomed or when it would be narrower than the pattern's cell; it opens sooner on the
+ * Riemann sphere (1.25). Two runs of the old text, with two lines between them that ask the window itself (whether it
+ * is active) and stay in the engine, after this. CHILD_PPT_THRESHOLD is fluid-quality.js's.
+ */
+export function euclidChildEnter(dev, s, out) {
+  const { euclidChartId, CHILD_PPT_THRESHOLD, ringOffscreen, zoom, currentDomain, wantSpan, eMax, parentGridE, lowTierE } = s;
+  const enterChildPptE = euclidChartId === 2 ? 1.25 : CHILD_PPT_THRESHOLD;
+  const canChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.25 || (!currentDomain.rosette ? wantSpan < eMax * 0.92 : parentGridE.worstPpt > enterChildPptE));
+  const canStayChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.08 || (!currentDomain.rosette ? wantSpan < eMax * 1.12 : parentGridE.worstPpt > 1.35));
+  const wantChildE = !lowTierE && canChildE && (zoom > 1.25 || parentGridE.worstPpt > enterChildPptE);
+  out.canChildE = canChildE;
+  out.canStayChildE = canStayChildE;
+  out.wantChildE = wantChildE;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -308,5 +326,23 @@ export const LEVERS = Object.freeze({
     reads: ['stepRateKnob', 'perfGovernor', 'useBilinear'],
     edges: { stepRateKnob: [1, 2, 3, undefined], perfGovernor: [true, false, undefined], useBilinear: [0, 1, 2] },
     odd: 'sphereLowTier\'s rule, written again',
+  },
+  euclidChildEnter: {
+    from: 'src/fluid-gl-render.js:970-972,975',
+    dev: 'none',
+    when: 'frame',
+    reads: ['euclidChartId', 'CHILD_PPT_THRESHOLD', 'ringOffscreen', 'zoom', 'currentDomain', 'currentDomain.rosette', 'wantSpan', 'eMax', 'parentGridE', 'parentGridE.worstPpt', 'lowTierE'],
+    edges: {
+      euclidChartId: [0, 2, 3],
+      CHILD_PPT_THRESHOLD: [1.45],
+      ringOffscreen: [false, true],
+      zoom: [1.07, 1.08, 1.09, 1.24, 1.25, 1.26],
+      currentDomain: [{ rosette: null }, { rosette: { n: 6 } }],
+      wantSpan: [0.91, 0.92, 0.93, 1.11, 1.12, 1.13],
+      eMax: [1],
+      parentGridE: [1.24, 1.25, 1.26, 1.34, 1.35, 1.36, 1.44, 1.45, 1.46].map((worstPpt) => ({ worstPpt })),
+      lowTierE: [false, true],
+    },
+    odd: 'the line after this run (BASE 979) hands stepChildLifecycle wantChildE || (!lowTierE && zoomWasActive && canStayChildE): left in the engine, see the report',
   },
 });

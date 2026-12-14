@@ -957,6 +957,10 @@ export function renderSphericalBranch(ctx, frame) {
 
 // (what the flat picture's levers read, filled before each call)
 const flatLowTierS = { stepRateKnob: undefined, perfGovernor: undefined, useBilinear: 0 };
+const euclidChildEnterS = {
+  euclidChartId: 0, CHILD_PPT_THRESHOLD, ringOffscreen: false, zoom: 1, currentDomain: null, wantSpan: 0, eMax: 0, parentGridE: null, lowTierE: false,
+};
+const euclidChildEnterOut = { canChildE: false, canStayChildE: false, wantChildE: false };
 export function renderEuclideanBranch(ctx, frame, out) {
   const {
     args, W, H, wPx, hPx, cx, cy, Rpx, curDpr, scaleE, chart, zoom, Ge, euclidChartId, subtypeE,
@@ -1010,12 +1014,14 @@ export function renderEuclideanBranch(ctx, frame, out) {
   const activePlayOrPaintE = !!(frame.playing || frame.painting);
   const ringR0 = (euclidChartId === 3 && Ge) ? (Ge.ringMid * Math.exp(-(currentDomain.stripHalf || 1.5) / Math.max(1e-4, Ge.ringKappa))) : 0;
   const ringOffscreen = euclidChartId === 3 && ringR0 > 0.5 * Math.hypot(W, H);
-  const enterChildPptE = euclidChartId === 2 ? 1.25 : CHILD_PPT_THRESHOLD;
-  const canChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.25 || (!currentDomain.rosette ? wantSpan < eMax * 0.92 : parentGridE.worstPpt > enterChildPptE));
-  const canStayChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.08 || (!currentDomain.rosette ? wantSpan < eMax * 1.12 : parentGridE.worstPpt > 1.35));
+  // (the lever's two runs had these two lines between them: they ask the window and nothing the lever reads, so they
+  //  follow it)
+  const sEnterE = euclidChildEnterS;
+  sEnterE.euclidChartId = euclidChartId; sEnterE.ringOffscreen = ringOffscreen; sEnterE.zoom = zoom; sEnterE.currentDomain = currentDomain;
+  sEnterE.wantSpan = wantSpan; sEnterE.eMax = eMax; sEnterE.parentGridE = parentGridE; sEnterE.lowTierE = lowTierE;
+  const { canChildE, canStayChildE, wantChildE } = plan.euclidChildEnter(ctx.dev, sEnterE, euclidChildEnterOut);
   const existingZoomGL = ctx.zoomGL;
   const zoomWasActive = !!(existingZoomGL && existingZoomGL.isActive());
-  const wantChildE = !lowTierE && canChildE && (zoom > 1.25 || parentGridE.worstPpt > enterChildPptE);
   let zoomChildOn = false;
   const eStep = stepChildLifecycle(
     ctx, 'lastViewE', existingZoomGL, ctx.ensureZoomGL,

@@ -141,3 +141,16 @@ export function flatLowTier({ ctx, flag, useBilinear }) {
   //>>>
   return lowTierE;
 }
+
+/** The flat fine window: may it open, may it stay, is it wanted (renderEuclideanBranch). Two runs, two blocks. */
+export function euclidChildEnter({ euclidChartId, CHILD_PPT_THRESHOLD, ringOffscreen, zoom, currentDomain, wantSpan, eMax, parentGridE, lowTierE }) {
+  //<<< src/fluid-gl-render.js:970-972
+  const enterChildPptE = euclidChartId === 2 ? 1.25 : CHILD_PPT_THRESHOLD;
+  const canChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.25 || (!currentDomain.rosette ? wantSpan < eMax * 0.92 : parentGridE.worstPpt > enterChildPptE));
+  const canStayChildE = !ringOffscreen && (euclidChartId !== 0 || zoom > 1.08 || (!currentDomain.rosette ? wantSpan < eMax * 1.12 : parentGridE.worstPpt > 1.35));
+  //>>>
+  //<<< src/fluid-gl-render.js:975
+  const wantChildE = !lowTierE && canChildE && (zoom > 1.25 || parentGridE.worstPpt > enterChildPptE);
+  //>>>
+  return { canChildE, canStayChildE, wantChildE };
+}
