@@ -61,24 +61,54 @@
 //                                      handed it throws at the first frame; one handed `renderFrame.devNow || devView`
 //                                      passes every unit test of the engine, and decides a frame that names a class of
 //                                      its own by the class of the frame before.
+//                                      The head of createFluidGL, before all of these: BASE's lines 89-96 (lane A's
+//                                      levers at load: baseSimRes, baseDyeRes, sphereSimFaceRes, sphereDyeFaceRes,
+//                                      pressureIters, maxFoldSteps) stand before `ctx` and `devView` are made (BASE's
+//                                      line 133; 187 at step 0), where the engine holds the detector's two flags and
+//                                      no class. Hand them the view of the flags alone, made once on the line after
+//                                      `const { isPhone, isTouch } = detectDevice();` (BASE's line 87, 88 at step 0),
+//                                      as `const devHead = deviceView({ isPhone, isTouch });`: no class is held there,
+//                                      so its gpuClass is undefined, and those lines read none. (The census counts the
+//                                      two names; `deviceView(<the detector's answer>)`, the answer kept in a name of
+//                                      its own, is the same object and names neither.) NEVER devView, ctx.dev or a view
+//                                      of `gpuClass` there: each is made further down, and a lever handed one throws as
+//                                      the engine is made ("Cannot access 'devView' before initialization": 61 of the
+//                                      71 tests of test/fluid-gl.test.js and test/plan-rules.test.js).
 //              src/fluid-gl-render.js  `frame.gpuClassNow`: frame.devNow. Every part that reads it is called after
 //                                      render has filled the record.
 //              src/fluid-gl-step.js    `gpuClassS`, and its `gpuClassNow`: withClass(ctx.devGl, stepOpts &&
 //                                      stepOpts.gpuClass).
 //              any other engine        (the factories of lanes D and E, the loop, the governor) has no view made for
-//                                      it. Make it from the two flags and the class name the engine holds, where it
-//                                      holds them: deviceView({ isPhone, isTouch }, <the name>) once where the name
-//                                      is set, and withClass(<that view>, <the call's own name>) where a call names a
-//                                      class of its own. So in src/fluid-sphere-gl.js the factory's view is
-//                                      deviceView({ isPhone, isTouch }, glGpuClass), with the flags it holds (it hands
-//                                      the classifier `isTouch || isPhone` and keeps its own isTouch as it was given),
-//                                      and its step's `gpuClassNow = gpuClass || glGpuClass` is withClass(<that
-//                                      view>, gpuClass).
+//                                      it. Make one of what the engine holds where the lever stands, as it holds it:
+//                                      deviceView(<its flags>, <its class name>), once, where the last of them is set;
+//                                      and withClass(<that view>, <the call's own name>) where a call names a class of
+//                                      its own. A flag the engine is not given is left out of the call (it is false in
+//                                      the view), and so is a class name it does not hold (undefined in the view): a
+//                                      factory that has no isTouch throws "isTouch is not defined" where
+//                                      `deviceView({ isPhone, isTouch })` is written. A lever that stands before the
+//                                      name is set takes the view of the flags alone, made on the factory's first line
+//                                      (a view of the name there throws "Cannot access … before initialization"). By
+//                                      factory (their lines are the same at BASE and at step 0):
+//                                        createSphereFluidGL (src/fluid-sphere-gl.js): BASE's lines 100 and 102, the
+//                                        sizes of a face, stand before glGpuClass is set (107): deviceView({ isPhone,
+//                                        isTouch }). From 107 on, deviceView({ isPhone, isTouch }, glGpuClass). Both
+//                                        with the flags as the factory was given them: it hands the classifier
+//                                        `isTouch || isPhone` and keeps its own isTouch. Its step's `gpuClassNow =
+//                                        gpuClass || glGpuClass` is withClass(<the factory's view>, gpuClass).
+//                                        createFluidCuspGL, createFluidHypZoomGL: isPhone and the option gpuClass, no
+//                                        isTouch: deviceView({ isPhone }, gpuClass).
+//                                        createFluidZoomGL, createFluidSphereZoomGL: isPhone alone, no isTouch and no
+//                                        name: deviceView({ isPhone }).
+//                                        createFluidBloomPass: both flags and no name: deviceView({ isPhone,
+//                                        isTouch }).
 //            The proof cannot see which view the engine hands (each cell is one view): this list is the rule, and
 //            test/plan-rules.test.js holds the views of src/fluid-gl.js to the names they stand for at every moment. A
-//            run that reads the two flags alone may take any view the engine holds (each carries its two flags): take
-//            the first, `dev`. Of a view a lever reads isPhone, isTouch and gpuClass, and no more (the named forms,
-//            `tablet` and the others, are for the wave after); of s.devGl too. A second class comes as s.devGl, a view.
+//            run that reads the two flags alone may take any view the engine holds where the run stands (each carries
+//            the same two flags): take the first, `dev` (devView in src/fluid-gl.js), and where the engine holds none
+//            yet, the view of the flags alone (above). Never a view whose name is declared further down: a `const` or a
+//            `let` cannot be read before its line. Of a view a lever reads isPhone, isTouch and gpuClass, and no more
+//            (the named forms, `tablet` and the others, are for the wave after); of s.devGl too. A second class comes
+//            as s.devGl, a view.
 //      s     plain facts under the names the old text had: numbers, booleans, strings, a record of them (`domain`);
 //            nothing with a method. A flag's or a knob's value comes in through s, and so does whether it is forced.
 //            A rule with memory reads its last answer in s and returns the new one (its name ends in Next); the
@@ -150,7 +180,8 @@
 //
 // 7. CALL IT FROM THE ENGINE, where the lines were: the same names are assigned from the lever's value, in the same
 //    place, and every effect stays where it was. Hand it the view step 3 names for your file, made at that moment (in
-//    src/fluid-gl.js's render, the devNow made beside gpuClassNow), and an `s` and an `out` the engine keeps: records
+//    src/fluid-gl.js's render, the devNow made beside gpuClassNow; at its head, the devHead made on the line after the
+//    detector's; in a factory, the view of what it holds there), and an `s` and an `out` the engine keeps: records
 //    made once beside renderFrame and renderOut (or stepStateScratch), filled before each call, so that a frame
 //    allocates nothing. Then, on the M5: the whole unit suite; and the frames. For each of
 //    the four classes (desktop, tablet, phone, phone-low), with the page built from your tree:
