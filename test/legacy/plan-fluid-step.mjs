@@ -189,3 +189,17 @@ export function parentStep({
   //>>>
   return { kIters, pressureIters, highMotion, holdChildPde, tabletTouch, childIters2D, dyeAdvect, childDyeAdvect };
 }
+
+/**
+ * Whether the splats of this step throw sparks. The line opens the block whose body throws them: the line after it
+ * here closes it, and says that the body ran. `sparks.isOk()` is the cell's.
+ */
+export function sparksOn({ tierNow, sparks }) {
+  let on = false;
+  //<<< src/fluid-gl-step.js:884
+    if (tierNow < 2 && sparks.isOk()) {
+  //>>>
+      on = true;
+    }
+  return on;
+}

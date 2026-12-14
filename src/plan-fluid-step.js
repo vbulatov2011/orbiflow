@@ -240,6 +240,19 @@ export function parentStep(dev, s, out) {
   return out;
 }
 
+/**
+ * Whether the splats of this step throw sparks: below level 2, while the sparks' engine is whole. The old line opens
+ * the block whose body throws them; here the body says that it runs, and the engine runs it.
+ */
+export function sparksOn(dev, s) {
+  const { tierNow, sparksOk } = s;
+  let on = false;
+    if (tierNow < 2 && sparksOk) {
+      on = true;
+    }
+  return on;
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -395,5 +408,13 @@ export const LEVERS = Object.freeze({
       dyeAdvectKnob: ['maccormack', 'semilag', undefined],
     },
     odd: 'the 10 that stands for a pressure count the call and the knob did not give (831) is under a cap of 8 at most; capIters(6) of 823 adds nothing under 6: 819 has capped a tablet_high at 6 whenever the shutter is open, which tabletWideUhpShut asks too; and 806\'s 3 for a mobile_low phone at level 2 decides nothing: wherever capIters lets it through, the call names no count, and 809 caps that phone at 3 itself. The reader: 836-839 raises a phone\'s flat rosette to 16 turns after the caps above had cut the phone to 8, 6, 5 or 4 (at level 1 the governor asked 6), more than its default of 10, the one place the step raises a count; 807-810 repeat 806 for a phone number for number and override a forced knob, which capIters does not; !isPhone in 815 says nothing on the devices the classifier makes (no phone is tablet_high); 815 is one pinned case (an iPad, the half-plane, the shutter open, over 1.8 million pixels); the iPad\'s caps of 817-820 go by tablet_high alone, not by tabletTouch; (isPhone || tabletTouch) is isTouch on those devices; childIters2D\'s 6 and 8 reach the flat window only (the hyperbolic one is cut to 5 or less); three meanings of "he fixed this value" in one run: the call and a forced knob (capIters, 844, 847), the call alone (798, 808, 826, 837, 843), neither (highMotion at 842)',
+  },
+  sparksOn: {
+    from: 'src/fluid-gl-step.js:884',
+    dev: 'none',
+    when: 'frame',
+    reads: ['tierNow', 'sparksOk'],
+    edges: { tierNow: [0, 1, 2, 3], sparksOk: [false, true] },
+    odd: 'the reader: the same choice by the level is made again further down the step (1060-1061, where the sparks are stepped or let go on the lines that choose, so they stay in the engine), in fluid-loop.js (740, 830), and in fluid-gl.js by mobile_low (1144)',
   },
 });

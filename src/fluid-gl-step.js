@@ -789,6 +789,7 @@ const parentStepOut = {
   kIters: undefined, pressureIters: 0, highMotion: false, holdChildPde: false, tabletTouch: false, childIters2D: 0,
   dyeAdvect: undefined, childDyeAdvect: undefined,
 };
+const sparksOnS = { tierNow: 0, sparksOk: false };
 
 function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (!ctx.ensure2DResources()) return false;
@@ -907,7 +908,9 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   }
 
   if (splatQueue.length > 0) {
-    if (tierNow < 2 && sparks.isOk()) {
+    sparksOnS.tierNow = tierNow;
+    sparksOnS.sparksOk = sparks.isOk();
+    if (plan.sparksOn(null, sparksOnS)) {
       for (let i = 0; i < splatQueue.length; i++) {
         if (splatQueue[i].sparks > 0) sparks.spawn(splatQueue[i]);
       }
