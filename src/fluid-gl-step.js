@@ -779,6 +779,16 @@ const motionGatesS = {
 };
 const motionGatesOut = { fastTouchDragActive: false, disableTier0Surrogate: false, swipeSurrogateActive: false };
 const heldChildItersS = { tierNow: 0 };
+const parentStepS = {
+  stepOpts: null, pressureItersKnob: undefined, PRESSURE_ITERS: 0, playOrPaint: false, surrogateOn: true, disableTier0Surrogate: false,
+  mAlpha: 0, swipeSurrogateActive: false, kdIters2D: undefined, kdAdv2D: undefined, tierNow: 0, currentDomain: null,
+  lastRenderChart: undefined, lastShut: null, lastCanvasW: 0, lastCanvasH: 0, cuspCount: 0, SIM_RES: 0, DYE_RES: 0, gpuHot: false,
+  activeZoomChild: false, wallCount2D: 0, BASE_SIM_RES: 0, stepRateKnob: undefined, dyeAdvectKnob: undefined,
+};
+const parentStepOut = {
+  kIters: undefined, pressureIters: 0, highMotion: false, holdChildPde: false, tabletTouch: false, childIters2D: 0,
+  dyeAdvect: undefined, childDyeAdvect: undefined,
+};
 
 function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (!ctx.ensure2DResources()) return false;
@@ -788,7 +798,6 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const currentDomain = ctx.currentDomain;
   const { isPhone, isTouch, splatQueue, pendingTransitions, perfHooks, cuspState, sparks } = ctx;
   const { playOrPaint, surrogateOn, mAlpha, tierNow, forceStep, dyeOnly } = state;
-  const gpuClassNow = (stepOpts && stepOpts.gpuClass) || ctx.glGpuClass;
   // (the step's view of the device: its GL context's, under the class the call names where it names one)
   const devNow = withClass(ctx.devGl, stepOpts && stepOpts.gpuClass);
   const isZooming = !!(stepOpts && stepOpts.zooming);
@@ -830,64 +839,40 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const effDt2D = ctx.surrogate2DAccumDt > 0 ? Math.min(1 / 20, dt + ctx.surrogate2DAccumDt) : dt;
   ctx.surrogate2DAccumDt = 0;
 
-  const kIters = stepOpts && Number.isFinite(stepOpts.pressureIters)
-    ? stepOpts.pressureIters
-    : ctx.readKnob('fluid.pressureIters');
-  let pressureIters = Number.isFinite(kIters) && kIters >= 1 ? Math.round(kIters) : ctx.PRESSURE_ITERS;
-  const highMotion = !playOrPaint && surrogateOn && !disableTier0Surrogate && mAlpha > 0.35;
-  const holdChildPde = !playOrPaint && swipeSurrogateActive && mAlpha > 0.35;
-  if (highMotion && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
-    pressureIters = Math.min(pressureIters, 5);
-  }
   const kdIters2D = knobDefs()['fluid.pressureIters'];
   const kdAdv2D = knobDefs()['fluid.dyeAdvect'];
-  const unforcedIters2D = !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && (!kdIters2D || !kdIters2D.isForced);
-  const unforcedAdv2D = !(stepOpts && stepOpts.dyeAdvect) && (!kdAdv2D || !kdAdv2D.isForced);
-  const capIters = (n) => { if (unforcedIters2D) pressureIters = Math.min(pressureIters, n); };
-  if (isPhone) capIters(tierNow >= 2 ? (gpuClassNow === 'mobile_low' ? 3 : 4) : (tierNow >= 1 ? 5 : 8));
-  if ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
-    && tierNow >= 1 && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
-    pressureIters = Math.min(pressureIters, tierNow >= 2 ? (gpuClassNow === 'mobile_low' ? 3 : 4) : (isPhone ? 5 : 6));
-  }
   const cuspGL = ctx.cuspGL;
   const cuspCount = cuspGL ? cuspGL.count() : 0;
   const wallCount2D = currentDomain.walls ? currentDomain.walls.length : 0;
   const activeZoomChild = (hypZoomGL && hypZoomGL.isActive()) || (zoomGL && zoomGL.isActive());
-  const tabletWideUhpShut = !!(gpuClassNow === 'tablet_high' && !isPhone && currentDomain.kind === 'H' && ctx.lastRenderChart === 'uhp' && !!ctx.lastShut && (ctx.lastCanvasW * ctx.lastCanvasH) > 1.8e6);
-  const tabletTouch = gpuClassNow === 'tablet_high' || (!isPhone && isTouch);
-  if (gpuClassNow === 'tablet_high') {
-    capIters(8);
-    if (ctx.lastShut || mAlpha > 0.25 || (currentDomain.kind === 'E' && currentDomain.rosette)) capIters(6);
-  }
-  if (gpuClassNow === 'desktop_high' && cuspCount >= 2 && (ctx.SIM_RES >= 224 || ctx.DYE_RES >= 1024)) capIters(10);
-  if (gpuClassNow === 'desktop_high' && currentDomain.kind === 'E' && currentDomain.frieze) capIters(10);
-  if (tabletWideUhpShut) capIters(6);
-  if (gpuHot) capIters(6);
-  if (isPhone && ctx.DYE_RES >= 384 && !!ctx.lastShut) capIters(6);
-  if (activeZoomChild && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
-    const heavyHypChild = cuspCount >= 1 || ctx.lastRenderChart === 'klein' || wallCount2D >= 12;
-    pressureIters = Math.min(pressureIters, (isPhone || tabletTouch) ? (heavyHypChild ? 3 : 4) : ((heavyHypChild || ctx.SIM_RES >= 224) ? 6 : 8));
-  }
-  const childIters2D = Math.min(
-    Number.isFinite(kIters) ? kIters : 10,
-    (isPhone || tabletTouch || tierNow >= 2)
-      ? 4
-      : ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low' || tierNow >= 1) ? 6 : 8),
-  );
-  if (isPhone && currentDomain.kind === 'E' && currentDomain.rosette && ctx.SIM_RES > ctx.BASE_SIM_RES
-    && !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && ctx.readKnob('fluid.stepRate') !== 2 && !highMotion) {
-    pressureIters = Math.max(pressureIters, 16);
-  }
-  const activeMotion1024 = ctx.DYE_RES >= 1024 && (!!ctx.lastShut || mAlpha > 0.05 || highMotion);
-  if (activeMotion1024) capIters(tabletTouch ? 6 : 10);
-  const forceParentSemilag = highMotion
-    || (activeZoomChild && (ctx.DYE_RES >= 512 || isPhone || tabletTouch) && !(stepOpts && stepOpts.dyeAdvect))
-    || (unforcedAdv2D && (activeMotion1024 || tabletWideUhpShut || gpuHot || (isPhone && ctx.DYE_RES >= 256 && !!ctx.lastShut)));
-  const kAdv = (stepOpts && stepOpts.dyeAdvect) || (forceParentSemilag ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
-  const dyeAdvect = kAdv === 'semilag' ? 'semilag' : 'maccormack';
-  const forceChildSemilag = highMotion || (unforcedAdv2D && (isPhone || tabletTouch) && (!!ctx.lastShut || mAlpha > 0.25));
-  const childBaseAdvect = (stepOpts && stepOpts.dyeAdvect) || (forceChildSemilag ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
-  const childDyeAdvect = childBaseAdvect === 'semilag' ? 'semilag' : 'maccormack';
+  parentStepS.stepOpts = stepOpts;
+  parentStepS.pressureItersKnob = ctx.readKnob('fluid.pressureIters');
+  parentStepS.PRESSURE_ITERS = ctx.PRESSURE_ITERS;
+  parentStepS.playOrPaint = playOrPaint;
+  parentStepS.surrogateOn = surrogateOn;
+  parentStepS.disableTier0Surrogate = disableTier0Surrogate;
+  parentStepS.mAlpha = mAlpha;
+  parentStepS.swipeSurrogateActive = swipeSurrogateActive;
+  parentStepS.kdIters2D = kdIters2D;
+  parentStepS.kdAdv2D = kdAdv2D;
+  parentStepS.tierNow = tierNow;
+  parentStepS.currentDomain = currentDomain;
+  parentStepS.lastRenderChart = ctx.lastRenderChart;
+  parentStepS.lastShut = ctx.lastShut;
+  parentStepS.lastCanvasW = ctx.lastCanvasW;
+  parentStepS.lastCanvasH = ctx.lastCanvasH;
+  parentStepS.cuspCount = cuspCount;
+  parentStepS.SIM_RES = ctx.SIM_RES;
+  parentStepS.DYE_RES = ctx.DYE_RES;
+  parentStepS.gpuHot = gpuHot;
+  parentStepS.activeZoomChild = activeZoomChild;
+  parentStepS.wallCount2D = wallCount2D;
+  parentStepS.BASE_SIM_RES = ctx.BASE_SIM_RES;
+  parentStepS.stepRateKnob = ctx.readKnob('fluid.stepRate');
+  parentStepS.dyeAdvectKnob = ctx.readKnob('fluid.dyeAdvect');
+  const {
+    kIters, pressureIters, highMotion, holdChildPde, tabletTouch, childIters2D, dyeAdvect, childDyeAdvect,
+  } = plan.parentStep(devNow, parentStepS, parentStepOut);
   const cuspCadence = ctx.readCuspCadence(stepOpts);
   ctx.lastCuspCadence = cuspCadence;
   const useBatchSplat = !!flag('fluid.batchSplat');

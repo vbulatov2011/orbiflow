@@ -165,6 +165,81 @@ export function heldChildIters(dev, s) {
   );
 }
 
+/**
+ * The 2D step's whole grid: its pressure turns (the call's count or the knob's, then caps by Math.min, by the
+ * device, the level, the surface, the chart, the grid's size, the motion and the heat, and last a raise to 16 for a
+ * phone's flat rosette), the zoom window's turns (childIters2D), and the advection of the grid's dye and of its
+ * window's. A cap that the call or a forced knob overrides goes through capIters; the others do not.
+ */
+export function parentStep(dev, s, out) {
+  const { isPhone, isTouch } = dev, gpuClassNow = dev.gpuClass;
+  const {
+    stepOpts, pressureItersKnob, playOrPaint, surrogateOn, disableTier0Surrogate, mAlpha, swipeSurrogateActive, kdIters2D,
+    kdAdv2D, tierNow, currentDomain, cuspCount, gpuHot, activeZoomChild, wallCount2D, stepRateKnob, dyeAdvectKnob,
+  } = s, ctx = s;
+  const kIters = stepOpts && Number.isFinite(stepOpts.pressureIters)
+    ? stepOpts.pressureIters
+    : pressureItersKnob;
+  let pressureIters = Number.isFinite(kIters) && kIters >= 1 ? Math.round(kIters) : ctx.PRESSURE_ITERS;
+  const highMotion = !playOrPaint && surrogateOn && !disableTier0Surrogate && mAlpha > 0.35;
+  const holdChildPde = !playOrPaint && swipeSurrogateActive && mAlpha > 0.35;
+  if (highMotion && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
+    pressureIters = Math.min(pressureIters, 5);
+  }
+  const unforcedIters2D = !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && (!kdIters2D || !kdIters2D.isForced);
+  const unforcedAdv2D = !(stepOpts && stepOpts.dyeAdvect) && (!kdAdv2D || !kdAdv2D.isForced);
+  const capIters = (n) => { if (unforcedIters2D) pressureIters = Math.min(pressureIters, n); };
+  if (isPhone) capIters(tierNow >= 2 ? (gpuClassNow === 'mobile_low' ? 3 : 4) : (tierNow >= 1 ? 5 : 8));
+  if ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
+    && tierNow >= 1 && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
+    pressureIters = Math.min(pressureIters, tierNow >= 2 ? (gpuClassNow === 'mobile_low' ? 3 : 4) : (isPhone ? 5 : 6));
+  }
+  const tabletWideUhpShut = !!(gpuClassNow === 'tablet_high' && !isPhone && currentDomain.kind === 'H' && ctx.lastRenderChart === 'uhp' && !!ctx.lastShut && (ctx.lastCanvasW * ctx.lastCanvasH) > 1.8e6);
+  const tabletTouch = gpuClassNow === 'tablet_high' || (!isPhone && isTouch);
+  if (gpuClassNow === 'tablet_high') {
+    capIters(8);
+    if (ctx.lastShut || mAlpha > 0.25 || (currentDomain.kind === 'E' && currentDomain.rosette)) capIters(6);
+  }
+  if (gpuClassNow === 'desktop_high' && cuspCount >= 2 && (ctx.SIM_RES >= 224 || ctx.DYE_RES >= 1024)) capIters(10);
+  if (gpuClassNow === 'desktop_high' && currentDomain.kind === 'E' && currentDomain.frieze) capIters(10);
+  if (tabletWideUhpShut) capIters(6);
+  if (gpuHot) capIters(6);
+  if (isPhone && ctx.DYE_RES >= 384 && !!ctx.lastShut) capIters(6);
+  if (activeZoomChild && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
+    const heavyHypChild = cuspCount >= 1 || ctx.lastRenderChart === 'klein' || wallCount2D >= 12;
+    pressureIters = Math.min(pressureIters, (isPhone || tabletTouch) ? (heavyHypChild ? 3 : 4) : ((heavyHypChild || ctx.SIM_RES >= 224) ? 6 : 8));
+  }
+  const childIters2D = Math.min(
+    Number.isFinite(kIters) ? kIters : 10,
+    (isPhone || tabletTouch || tierNow >= 2)
+      ? 4
+      : ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low' || tierNow >= 1) ? 6 : 8),
+  );
+  if (isPhone && currentDomain.kind === 'E' && currentDomain.rosette && ctx.SIM_RES > ctx.BASE_SIM_RES
+    && !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && stepRateKnob !== 2 && !highMotion) {
+    pressureIters = Math.max(pressureIters, 16);
+  }
+  const activeMotion1024 = ctx.DYE_RES >= 1024 && (!!ctx.lastShut || mAlpha > 0.05 || highMotion);
+  if (activeMotion1024) capIters(tabletTouch ? 6 : 10);
+  const forceParentSemilag = highMotion
+    || (activeZoomChild && (ctx.DYE_RES >= 512 || isPhone || tabletTouch) && !(stepOpts && stepOpts.dyeAdvect))
+    || (unforcedAdv2D && (activeMotion1024 || tabletWideUhpShut || gpuHot || (isPhone && ctx.DYE_RES >= 256 && !!ctx.lastShut)));
+  const kAdv = (stepOpts && stepOpts.dyeAdvect) || (forceParentSemilag ? 'semilag' : dyeAdvectKnob);
+  const dyeAdvect = kAdv === 'semilag' ? 'semilag' : 'maccormack';
+  const forceChildSemilag = highMotion || (unforcedAdv2D && (isPhone || tabletTouch) && (!!ctx.lastShut || mAlpha > 0.25));
+  const childBaseAdvect = (stepOpts && stepOpts.dyeAdvect) || (forceChildSemilag ? 'semilag' : dyeAdvectKnob);
+  const childDyeAdvect = childBaseAdvect === 'semilag' ? 'semilag' : 'maccormack';
+  out.kIters = kIters;
+  out.pressureIters = pressureIters;
+  out.highMotion = highMotion;
+  out.holdChildPde = holdChildPde;
+  out.tabletTouch = tabletTouch;
+  out.childIters2D = childIters2D;
+  out.dyeAdvect = dyeAdvect;
+  out.childDyeAdvect = childDyeAdvect;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -280,5 +355,45 @@ export const LEVERS = Object.freeze({
     reads: ['tierNow'],
     edges: { tierNow: [0, 1, 2, 3] },
     odd: 'the reader: it contradicts the zoom window\'s turns of a whole step (830-835, parentStep\'s childIters2D), where the same classes and levels get 6 and 4, and a phone or a tablet 4; here they get 8 and 6, or the window\'s own. The governor never puts desktop_igpu below level 1, so its test of the level speaks only under a level set by hand or with the governor off',
+  },
+  parentStep: {
+    from: 'src/fluid-gl-step.js:792-800,803-810,815-849',
+    dev: 'devNow',
+    when: 'frame',
+    reads: [
+      'stepOpts', 'stepOpts.pressureIters', 'stepOpts.dyeAdvect', 'pressureItersKnob', 'PRESSURE_ITERS', 'playOrPaint', 'surrogateOn',
+      'disableTier0Surrogate', 'mAlpha', 'swipeSurrogateActive', 'kdIters2D', 'kdIters2D.isForced', 'kdAdv2D', 'kdAdv2D.isForced',
+      'tierNow', 'currentDomain', 'currentDomain.kind', 'currentDomain.rosette', 'currentDomain.frieze', 'lastRenderChart',
+      'lastShut', 'lastCanvasW', 'lastCanvasH', 'cuspCount', 'SIM_RES', 'DYE_RES', 'gpuHot', 'activeZoomChild', 'wallCount2D',
+      'BASE_SIM_RES', 'stepRateKnob', 'dyeAdvectKnob',
+    ],
+    edges: {
+      stepOpts: [null, {}, { pressureIters: 3 }, { pressureIters: 12 }, { dyeAdvect: 'semilag' }, { dyeAdvect: 'maccormack' }, { dyeAdvect: '' }, { pressureIters: 3, dyeAdvect: 'semilag' }],
+      pressureItersKnob: [undefined, 0.5, 1, 1.5, 4, 6, 10, 14],
+      PRESSURE_ITERS: [10, 14],
+      playOrPaint: [false, true],
+      surrogateOn: [false, true],
+      disableTier0Surrogate: [false, true],
+      mAlpha: [0, 0.04, 0.05, 0.06, 0.24, 0.25, 0.26, 0.34, 0.35, 0.36, 1],
+      swipeSurrogateActive: [false, true],
+      kdIters2D: [undefined, { isForced: false }, { isForced: true }],
+      kdAdv2D: [undefined, { isForced: false }, { isForced: true }],
+      tierNow: [0, 1, 2, 3],
+      currentDomain: [{ kind: 'H' }, { kind: 'H', rosette: true, frieze: true }, { kind: 'E' }, { kind: 'E', rosette: true }, { kind: 'E', frieze: true }],
+      lastRenderChart: ['uhp', 'klein', 'disc'],
+      lastShut: [null, false, { taps: 4, open: 1 }],
+      lastCanvasW: [1799, 1800, 1801],
+      lastCanvasH: [1000],
+      cuspCount: [0, 1, 2],
+      SIM_RES: [128, 160, 223, 224, 225],
+      DYE_RES: [255, 256, 257, 383, 384, 385, 511, 512, 513, 1023, 1024, 1025],
+      gpuHot: [false, true],
+      activeZoomChild: [false, true],
+      wallCount2D: [0, 11, 12, 13],
+      BASE_SIM_RES: [128, 160],
+      stepRateKnob: [1, 2],
+      dyeAdvectKnob: ['maccormack', 'semilag', undefined],
+    },
+    odd: 'the 10 that stands for a pressure count the call and the knob did not give (831) is under a cap of 8 at most; capIters(6) of 823 adds nothing under 6: 819 has capped a tablet_high at 6 whenever the shutter is open, which tabletWideUhpShut asks too; and 806\'s 3 for a mobile_low phone at level 2 decides nothing: wherever capIters lets it through, the call names no count, and 809 caps that phone at 3 itself. The reader: 836-839 raises a phone\'s flat rosette to 16 turns after the caps above had cut the phone to 8, 6, 5 or 4 (at level 1 the governor asked 6), more than its default of 10, the one place the step raises a count; 807-810 repeat 806 for a phone number for number and override a forced knob, which capIters does not; !isPhone in 815 says nothing on the devices the classifier makes (no phone is tablet_high); 815 is one pinned case (an iPad, the half-plane, the shutter open, over 1.8 million pixels); the iPad\'s caps of 817-820 go by tablet_high alone, not by tabletTouch; (isPhone || tabletTouch) is isTouch on those devices; childIters2D\'s 6 and 8 reach the flat window only (the hyperbolic one is cut to 5 or less); three meanings of "he fixed this value" in one run: the call and a forced knob (capIters, 844, 847), the call alone (798, 808, 826, 837, 843), neither (highMotion at 842)',
   },
 });

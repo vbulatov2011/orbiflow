@@ -26,6 +26,12 @@ export const CHANGES_NOTHING = {
   // motionGatesNext: the px60 of a call that gave none.
   'motionGatesNext: 0 -> 1 #2': 'px60 is 0 only where hasPx60 is false, and there 758 is true by !hasPx60 before px60 is read (760 is not reached)',
   'motionGatesNext: 0 -> (-1) #2': 'px60 is 0 only where hasPx60 is false, and there 758 is true by !hasPx60 before px60 is read (760 is not reached)',
+  // parentStep: two caps that a later or an earlier one makes again, and the count that stands for no knob.
+  'parentStep: \'mobile_low\' -> \'mobile_low~\' #1': 'where 806 caps a phone at level 2 or more, capIters lets it through only with no count in the call, and then 809 caps a mobile_low phone at 3 itself: 806 giving it 4 changes nothing',
+  'parentStep: 3 -> 4 #1': 'where 806 caps a phone at level 2 or more, capIters lets it through only with no count in the call, and then 809 caps a mobile_low phone at 3 itself: 806 giving it 4 changes nothing',
+  'parentStep: 6 -> 7 #3': 'tabletWideUhpShut asks tablet_high and an open shutter, and there 819 has already capped the count at 6 through capIters, under the same test: a cap of 7 at 823 changes nothing',
+  'parentStep: 10 -> 11 #3': 'the 10 of 831 is under Math.min(…, x) with x 4, 6 or 8: 9, 10 and 11 all give x',
+  'parentStep: 10 -> 9 #3': 'the 10 of 831 is under Math.min(…, x) with x 4, 6 or 8: 9, 10 and 11 all give x',
 };
 
 // The engine's knobs as the old lines ask them (`ctx.readKnob(name)`): the cell's answer, under the name the plan has
@@ -54,5 +60,6 @@ proveLevers(test, {
       ctx: { fastTouchDragActive: s.fastTouchDragActive },
       flag: (name) => (name === 'fluid.swipeSurrogate' ? s.fluidSwipeSurrogate : undefined),
     }),
+    parentStep: (dev, s) => ({ ...freeOf(dev, s), ctx: { ...s, readKnob: readKnobOf(s) } }),
   },
 });

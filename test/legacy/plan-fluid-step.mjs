@@ -120,3 +120,72 @@ export function heldChildIters({ gpuClassNow, tierNow }) {
   ][0];
   return iters;
 }
+
+/**
+ * The 2D step's whole grid: its pressure turns, its zoom window's, and the two advections. Between the blocks the
+ * engine reads the knob table (801-802) and the cusps, the walls and the windows (811-814): here those are the cell's.
+ */
+export function parentStep({
+  stepOpts, ctx, playOrPaint, surrogateOn, disableTier0Surrogate, mAlpha, swipeSurrogateActive, kdIters2D, kdAdv2D, isPhone,
+  tierNow, gpuClassNow, currentDomain, isTouch, cuspCount, gpuHot, activeZoomChild, wallCount2D,
+}) {
+  //<<< src/fluid-gl-step.js:792-800
+  const kIters = stepOpts && Number.isFinite(stepOpts.pressureIters)
+    ? stepOpts.pressureIters
+    : ctx.readKnob('fluid.pressureIters');
+  let pressureIters = Number.isFinite(kIters) && kIters >= 1 ? Math.round(kIters) : ctx.PRESSURE_ITERS;
+  const highMotion = !playOrPaint && surrogateOn && !disableTier0Surrogate && mAlpha > 0.35;
+  const holdChildPde = !playOrPaint && swipeSurrogateActive && mAlpha > 0.35;
+  if (highMotion && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
+    pressureIters = Math.min(pressureIters, 5);
+  }
+  //>>>
+  //<<< src/fluid-gl-step.js:803-810
+  const unforcedIters2D = !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && (!kdIters2D || !kdIters2D.isForced);
+  const unforcedAdv2D = !(stepOpts && stepOpts.dyeAdvect) && (!kdAdv2D || !kdAdv2D.isForced);
+  const capIters = (n) => { if (unforcedIters2D) pressureIters = Math.min(pressureIters, n); };
+  if (isPhone) capIters(tierNow >= 2 ? (gpuClassNow === 'mobile_low' ? 3 : 4) : (tierNow >= 1 ? 5 : 8));
+  if ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
+    && tierNow >= 1 && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
+    pressureIters = Math.min(pressureIters, tierNow >= 2 ? (gpuClassNow === 'mobile_low' ? 3 : 4) : (isPhone ? 5 : 6));
+  }
+  //>>>
+  //<<< src/fluid-gl-step.js:815-849
+  const tabletWideUhpShut = !!(gpuClassNow === 'tablet_high' && !isPhone && currentDomain.kind === 'H' && ctx.lastRenderChart === 'uhp' && !!ctx.lastShut && (ctx.lastCanvasW * ctx.lastCanvasH) > 1.8e6);
+  const tabletTouch = gpuClassNow === 'tablet_high' || (!isPhone && isTouch);
+  if (gpuClassNow === 'tablet_high') {
+    capIters(8);
+    if (ctx.lastShut || mAlpha > 0.25 || (currentDomain.kind === 'E' && currentDomain.rosette)) capIters(6);
+  }
+  if (gpuClassNow === 'desktop_high' && cuspCount >= 2 && (ctx.SIM_RES >= 224 || ctx.DYE_RES >= 1024)) capIters(10);
+  if (gpuClassNow === 'desktop_high' && currentDomain.kind === 'E' && currentDomain.frieze) capIters(10);
+  if (tabletWideUhpShut) capIters(6);
+  if (gpuHot) capIters(6);
+  if (isPhone && ctx.DYE_RES >= 384 && !!ctx.lastShut) capIters(6);
+  if (activeZoomChild && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
+    const heavyHypChild = cuspCount >= 1 || ctx.lastRenderChart === 'klein' || wallCount2D >= 12;
+    pressureIters = Math.min(pressureIters, (isPhone || tabletTouch) ? (heavyHypChild ? 3 : 4) : ((heavyHypChild || ctx.SIM_RES >= 224) ? 6 : 8));
+  }
+  const childIters2D = Math.min(
+    Number.isFinite(kIters) ? kIters : 10,
+    (isPhone || tabletTouch || tierNow >= 2)
+      ? 4
+      : ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low' || tierNow >= 1) ? 6 : 8),
+  );
+  if (isPhone && currentDomain.kind === 'E' && currentDomain.rosette && ctx.SIM_RES > ctx.BASE_SIM_RES
+    && !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && ctx.readKnob('fluid.stepRate') !== 2 && !highMotion) {
+    pressureIters = Math.max(pressureIters, 16);
+  }
+  const activeMotion1024 = ctx.DYE_RES >= 1024 && (!!ctx.lastShut || mAlpha > 0.05 || highMotion);
+  if (activeMotion1024) capIters(tabletTouch ? 6 : 10);
+  const forceParentSemilag = highMotion
+    || (activeZoomChild && (ctx.DYE_RES >= 512 || isPhone || tabletTouch) && !(stepOpts && stepOpts.dyeAdvect))
+    || (unforcedAdv2D && (activeMotion1024 || tabletWideUhpShut || gpuHot || (isPhone && ctx.DYE_RES >= 256 && !!ctx.lastShut)));
+  const kAdv = (stepOpts && stepOpts.dyeAdvect) || (forceParentSemilag ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
+  const dyeAdvect = kAdv === 'semilag' ? 'semilag' : 'maccormack';
+  const forceChildSemilag = highMotion || (unforcedAdv2D && (isPhone || tabletTouch) && (!!ctx.lastShut || mAlpha > 0.25));
+  const childBaseAdvect = (stepOpts && stepOpts.dyeAdvect) || (forceChildSemilag ? 'semilag' : ctx.readKnob('fluid.dyeAdvect'));
+  const childDyeAdvect = childBaseAdvect === 'semilag' ? 'semilag' : 'maccormack';
+  //>>>
+  return { kIters, pressureIters, highMotion, holdChildPde, tabletTouch, childIters2D, dyeAdvect, childDyeAdvect };
+}
