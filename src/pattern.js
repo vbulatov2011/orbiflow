@@ -14,7 +14,7 @@
 //
 // A model is { kind: 'H', st, geo } or { kind: 'E', st } (model.js builds them).
 
-import { I3, mul, mulInto, apply, inv, det, mdot, dist, toOrigin, unitPt, neg, tangentToward, frameAt, frameToward, pointOn, ROT_PI, horo, ORIGIN } from './hyp.js';
+import { I3, mul, apply, inv, det, mdot, dist, toOrigin, neg, tangentToward, frameAt, frameToward, pointOn, ROT_PI, horo, ORIGIN } from './hyp.js';
 import { tilesNear, tilesAroundPoint, tileHere, TileSet, createIncrementalTiler, elementaryTiles } from './tree.js';
 import { flag } from './flags.js';
 import { Heap, gapTo } from './carve.js';
@@ -22,16 +22,16 @@ import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
 import { sceneEuclid, collarsEuclid } from './euclidean.js';
 import { sceneSphere, collarsSphere } from './sphere.js';
 import {
-  OVERLAP, OWN, RMAX, RING, ROUND, BAND, SOFT, CUSP_DEEP, FUNNEL_DEEP, NECK_SHARE,
+  OVERLAP, OWN, RMAX, ROUND, CUSP_DEEP, FUNNEL_DEEP, NECK_SHARE,
   ringCount, softenArr, cornerFrame, neckDepth, around, rims, pick,
 } from './collars-h.js';
 
 const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1], FLIP_Y = [1, 0, 0, 0, -1, 0, 0, 0, 1];
 
-export const SAMPLES = 40;
+const SAMPLES = 40;
 export {
-  OVERLAP, OWN, RMAX, RING, ROUND, BAND, SOFT, CUSP_DEEP, FUNNEL_DEEP, NECK_SHARE,
-  cornerFrame, neckDepth, around, rims, pick,
+  OVERLAP, OWN, RMAX, CUSP_DEEP, FUNNEL_DEEP, NECK_SHARE,
+  cornerFrame, neckDepth, rims, pick,
 };
 /**
  * How wide a feature's ribbon is in the chainmail (half of it, in units of the surface: what disc.js and chain-gl.js
@@ -254,7 +254,7 @@ const beyond = (p, X) => { const c = -mdot(p, X), t = FAR + Math.max(0, Math.log
  * (The measure goes with how near the line comes to the middle, as the walk that lists the stretches does: the lines
  * have faded out before the walk stops listing them.)
  */
-export function spreadOf(p, X) {
+function spreadOf(p, X) {
   let n0 = p[1] * X[2] - p[2] * X[1], n1 = p[2] * X[0] - p[0] * X[2], n2 = -(p[0] * X[1] - p[1] * X[0]);
   const nn = n0 * n0 + n1 * n1 - n2 * n2;
   if (!(nn > 0)) return 0;
@@ -1717,5 +1717,3 @@ export function playableNearH(model, pt, reach) {
   }
   return { cones, corners, ideal };
 }
-
-export { unitPt };
