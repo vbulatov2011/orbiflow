@@ -16,20 +16,28 @@
 //   --jobs n         cells played at once (default 4: this is batch work; on his laptop's place, the M5, 8)
 //   --keep x,/re/    keep these cells' tapes whole     --root <dir>       play another tree's src/ than this one's
 //   --cells quick    the quick set (about forty cells, for edits; the whole list is the proof)
-//   --cells why:triples   one family (pairs, threshold, flag, knob, card, zoom, sweep, triples, lost, clocks pairs)
+//   --cells why:triples   one family (pairs, threshold, flag, knob, card, zoom, sweep, triples, lost, governor,
+//                    heat-ramp, shutter, zoom-play, levels, clocks pairs, clocks governor)
 //   --show n         differing cells shown in full (default 3)
 //
 // Exit: 0 the same (or done), 1 they differ, 2 it could not run (a cell threw, a tree could not be had).
 //
 // The engines: `fluid` (the Fluid, the Jets and the Ripples through src/fluid-loop.js, with the page's disc and
-// governor) and `clocks` (the Clocks and the Scrolls through src/clocks-view.js). The cells are
+// governor) and `clocks` (the Clocks and the Scrolls through src/clocks-view.js, with the governor). The cells are
 // tools/lib/tape-cells.mjs, the stand-in tools/lib/gl-tape.mjs and tape-page.mjs, the players tools/lib/tape-play.mjs
-// and tape-play-clocks.mjs. Under --base and --root the cells, the stand-in and the players are always this tree's:
-// only src/ is the other's. What a tape is not, and what must not be claimed from it, is said at the head of
-// gl-tape.mjs: no card, no compile, no pixel; a lost context only as the script loses it.
+// and tape-play-clocks.mjs, the governor as the page drives it tools/lib/tape-governor.mjs. Under --base and --root the
+// cells, the stand-in and the players are always this tree's: only src/ is the other's. What a tape is not, and what
+// must not be claimed from it, is said at the head of gl-tape.mjs: no card, no compile, no pixel; a lost context only
+// as the script loses it. Held fixed in every cell, so never proven by an exit 0 (the tape's review, F6, F8, F13): a
+// read-back answers zeros (the pencil's picked colour is always black; the sparks read nothing back); a compile and a
+// link never fail; a timer query is never disjoint; what an engine does to its canvas's style (its visibility) is not
+// on the tape; the print is never paused, decomposed or changed in a run, nor the surface but by the slider; the
+// governor's skip meter is the script's, and its other calls on the page (a chart, a print or a tab changed, a wake)
+// have no cell. Incomplete targets, missing extensions, a slow compile and a lost context are played.
 //
 // A lane's proof, in one line: with its change in the working tree, `node tools/plan-tape.mjs --base <the commit it
-// started from> --jobs 8` on the M5 (one process on the mini); exit 0 is the same tape in every cell.
+// started from> --jobs 8` on the M5 (one process on the mini); exit 0 is the same tape in every cell. Read it beside
+// `--coverage`: a decision no cell ran, or ran on one side only, is proven by an exit 0 of nothing.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -67,9 +75,19 @@ function parseArgs(argv) {
   }
   return a;
 }
-function fail(msg) { console.error('plan-tape: ' + msg); process.exit(2); }
+function fail(msg) {
+  console.error('plan-tape: ' + msg);
+  // (a tree already taken out for --base goes too: an exit skips a finally; the review's F7, a --head that is no commit)
+  for (const dir of takenOut) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* as it is */ } }
+  process.exit(2);
+}
 
-/** Play cells on a tree, `jobs` at once, each in a thread of its own. Gives a Map id -> result (ok or not). */
+/**
+ * Play cells on a tree, `jobs` at once, each in a thread of its own. Gives a Map id -> result (ok or not). One cell to a
+ * thread, always: the page's modules keep state (a dressed row's module hook, the module cache, knobs, flags, caches),
+ * and a cell played after another in the same thread is not the cell played alone (the tape's review, F10: a dressed
+ * cell, then a plain one, gave the plain one another tape). Reusing threads to go faster would invent differences.
+ */
 export function playAll(cells, { root, jobs = 4, keep = () => false, coverage = false, onDone = null } = {}) {
   return new Promise((resolve) => {
     const results = new Map();

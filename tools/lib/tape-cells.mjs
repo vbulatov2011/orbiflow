@@ -589,7 +589,7 @@ function fluidCells() {
   }
   // (one step down and 22 s of calm, where sample() steps back up; on the phone two steps down latch it, and it stays)
   for (const [device, meter, view] of [
-    ['tablet-tablet_high', 'handover:work:6', 'E-wide'], ['tablet-mobile_mid', 'shown:gpu:8', 'E-wide'], ['desk-desktop_igpu', 'shown:gpu:8', 'E-wide'],
+    ['tablet-tablet_high', 'shown:gpu:8', 'E-wide'], ['tablet-mobile_mid', 'shown:gpu:8', 'E-wide'], ['desk-desktop_igpu', 'shown:gpu:8', 'E-wide'],
     ['phone-mobile_mid', 'shown:gpu:8', 'E-wide'], ['tablet-tablet_high', 'handover:work:6', 'H-uhp'], ['phone-powervr', 'shown:gpu:8', 'H-uhp'],
   ]) add({ device, level: 'auto', view, motion: 'govern-long', meter }, 'governor: a step down, and the calm after it');
 

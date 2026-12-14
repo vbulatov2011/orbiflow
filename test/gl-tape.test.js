@@ -8,9 +8,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { fnum, inum, describeFloats, describeData, enumName, createTape, createTapeGL, digestOfLines, diffTapes, readShaderInterface } from '../tools/lib/gl-tape.mjs';
-import { DEVICE_ROWS, PAIR_AXES, allowPair, CLOCKS_AXES, allowClocks, allCells, pickCells, resolveCell } from '../tools/lib/tape-cells.mjs';
+import { DEVICE_ROWS, PAIR_AXES, allowPair, CLOCKS_AXES, allowClocks, allCells, pickCells, resolveCell, governorClassOf, levelsReached } from '../tools/lib/tape-cells.mjs';
+import { createSkipMeter, meterByOf } from '../tools/lib/tape-governor.mjs';
 import { playAll } from '../tools/plan-tape.mjs';
-import { classifyGpu } from '../src/governor.js';
+import { classifyGpu, detectGovernorDevice } from '../src/governor.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -119,6 +120,74 @@ test('every device row the page can give is what the page\'s classifier says of 
   const spec = Object.values(DEVICE_ROWS).filter((r) => r.spec);
   assert.equal(spec.length, 18);
   assert.equal(new Set(spec.map((r) => r.form + '|' + r.klass)).size, 18);
+});
+
+test('the class the governor gives each row, and the levels it reaches, are the governor\'s own (its detector and classifier)', () => {
+  const had = Object.getOwnPropertyDescriptor(globalThis, 'screen');
+  try {
+    for (const [id, row] of Object.entries(DEVICE_ROWS)) {
+      // (the page's governor: page-fidelity.js hands it the Fluid's phone and touch where they are true; it finds the rest)
+      Object.defineProperty(globalThis, 'screen', { value: { width: row.screen[0], height: row.screen[1] }, configurable: true, writable: true });
+      const win = { navigator: { userAgent: row.ua, maxTouchPoints: row.maxTouchPoints }, matchMedia: (q) => ({ matches: q === '(pointer: coarse)' && !!row.coarse }), innerWidth: row.win[0], innerHeight: row.win[1], devicePixelRatio: row.dpr };
+      const both = row.form === 'phone';
+      const det = both ? { isPhone: true, isTouch: true, highResTablet: false } : detectGovernorDevice(win);
+      const isPhone = row.form === 'phone' ? true : det.isPhone;
+      const renderer = row.caps.debugRendererInfo === false ? 'WebKit WebGL' : row.caps.renderer;
+      for (const touched of [false, true]) {
+        const isTouch = touched || (row.form !== 'desk' ? true : det.isTouch) || isPhone;
+        const p = classifyGpu(renderer, { isPhone, isTouch, maxTextureSize: row.caps.maxTextureSize, highResTablet: det.highResTablet });
+        const mine = governorClassOf(row, { touched });
+        assert.deepEqual([mine.gpuClass, mine.floor, mine.max, mine.extreme, mine.locked], [p.gpuClass, p.floorTier, p.maxTier, p.extremeMaxTier, p.locked], `${id}${touched ? ', touched' : ''}`);
+      }
+      const p = governorClassOf(row);
+      assert.deepEqual(levelsReached(row), p.locked ? [p.floor] : Array.from({ length: p.extreme - p.floor + 1 }, (_, i) => p.floor + i), id);
+    }
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'screen', had); else delete globalThis.screen;
+  }
+  // (a cell at a level its class never reaches says so; every row is played at each level it reaches in the levels family)
+  const cells = allCells();
+  assert.ok(cells.some((c) => c.reach === 'held only') && cells.some((c) => c.reach === 'own'));
+  const levels = cells.filter((c) => c.why.startsWith('levels:') || c.why.startsWith('triples:'));
+  for (const [id, row] of Object.entries(DEVICE_ROWS)) for (const l of levelsReached(row)) for (const print of ['jets', 'fluid']) {
+    assert.ok(levels.some((c) => c.device === id && c.level === l && (c.print || 'jets') === print), `${id} at level ${l} with the ${print}`);
+  }
+});
+
+test('the skip meter counts as the page\'s runStats: a late picture by its cause, the screen\'s counts only when by shown', () => {
+  const m = createSkipMeter('shown');
+  for (let i = 0; i < 10; i++) m.count(i === 3 || i === 7, i === 3 ? 'gpu' : 'clock');
+  m.count(true, 'work');
+  assert.deepEqual(m.stats(), { frames: 11, shown: 11, skips: 3, clockSkips: 1, inTimeSkips: 1, gpuShownSkips: 1, by: 'shown' });
+  const h = createSkipMeter('handover');
+  h.count(true, 'gpu'); h.count(false);
+  assert.deepEqual(h.stats(), { frames: 2, shown: 0, skips: 1, clockSkips: 0, inTimeSkips: 0, gpuShownSkips: 0, by: 'handover' });
+  assert.throws(() => createSkipMeter('frames'), /shown, handover or clock/);
+  assert.throws(() => h.count(true, 'heat'), /gpu, the clock or the work/);
+  assert.equal(meterByOf(DEVICE_ROWS['phone-mobile_mid']), 'shown');      // (Chrome on Android)
+  assert.equal(meterByOf(DEVICE_ROWS['tablet-tablet_high']), 'handover'); // (Chrome on an iPad is WebKit)
+  assert.equal(meterByOf(DEVICE_ROWS['desk-desktop_high']), 'shown');
+  assert.throws(() => resolveCell({ engine: 'fluid', device: 'desk-desktop_high', level: 0, view: 'H-disc', motion: 'rest', meter: 'shown:gpu:9' }), /no segment for it/);
+});
+
+test('the governor hears the page: late pictures step a level down above its rate and not below it, a touched desk changes class, a late picture is late', async () => {
+  const at = (device, view, motion, meter, extra = {}) => ({ engine: 'fluid', device, level: 'auto', view, motion, print: 'jets', theme: 'dark', meter, ...extra });
+  const cells = [
+    at('phone-mobile_mid', 'E-wide', 'govern-finger', 'shown:gpu:15'),      // (1 in 15 pictures late, shown late: above 0.06)
+    at('phone-mobile_mid', 'E-wide', 'govern-finger', 'shown:gpu:20'),      // (1 in 20: below it)
+    at('desk-1x', 'H-uhp', 'govern-finger', 'shown:gpu:20'),                // (a desk of a fine pointer, touched, in a hard motion)
+    { engine: 'fluid', device: 'desk-desktop_high', level: 0, view: 'H-disc', motion: 'finger-late', print: 'jets', theme: 'dark' },
+  ].map((c) => ({ ...c, id: resolveCell(c).id }));
+  const res = await playAll(cells, { root: ROOT, jobs: 4 });
+  const f = cells.map((c) => { const r = res.get(c.id); assert.ok(r && r.ok, `${c.id}: ${r && r.error}`); return r.facts; });
+  assert.equal(f[0].governor.reason, 'gpu-skips');
+  assert.ok(f[0].governor.transitions >= 1 && f[0].governor.tier >= 1, JSON.stringify(f[0].governor));
+  assert.ok(f[0].meter.gpuShownSkips >= 15, JSON.stringify(f[0].meter));
+  assert.equal(f[1].governor.transitions, 0, JSON.stringify(f[1].governor));
+  assert.ok(f[1].meter.gpuShownSkips >= 12, JSON.stringify(f[1].meter));
+  // (while the finger is down the desk's card is no longer desktop_high's: the governor is free to move, and moves back)
+  assert.ok(f[2].governor.transitions >= 1 && f[2].governor.gpuClass === 'desktop_high', JSON.stringify(f[2].governor));
+  assert.equal(f[3].played.lateSeen, true);
 });
 
 /**

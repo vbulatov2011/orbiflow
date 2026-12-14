@@ -4,8 +4,13 @@
 // run when any cell ran it. A line of code is "never run" when none of its signs ran, and "an arm not taken" when some
 // ran and some did not (a ternary's other side, the right of an && that never got there, an else). Of those lines,
 // the ones the by-case census counts (its three expressions: print, device, chart) and the tests the census does not
-// see (a level or tier compared with a number; a knob or a flag read) are listed: they are the decisions the tape does
-// not prove, and a lane that moves one must prove it another way.
+// see (BESIDE below) are listed: they are the decisions the tape does not prove, and a lane that moves one must prove
+// it another way.
+//
+// Two cautions a lane must hear (the tape's review, F5 and F9). "Run" says a cell reached the line, never that both
+// outcomes of its comparisons were played: `wPx * hPx > 1.2e6` counts as run when it was evaluated once, true or false
+// (spoilings measure that, not coverage). And a line is the unit: a block's closing brace shares its line with what
+// follows, so "an arm not taken" on `} else if (…) {` can be the block above it that never ran.
 //
 // What it reads: the files under <root>/src that a cell loaded; a file of src/ no cell loaded is listed with its count
 // of census places. Comment lines (those that begin with // or *) are not counted as code.
@@ -25,9 +30,16 @@ try {
 } catch { /* not on this branch: the copy above */ }
 export { RULES };
 
-/** What the census does not see: a level held against a number, and a knob or a flag read. */
+/**
+ * What the census does not see: a level held against a number; a level's floor or ceiling, or a level held against
+ * one (the governor's maxTier, extremeMaxTier, nonFluidMaxTier, floorTier: `tier < effMaxTier`); a test of the
+ * device by a name the census's list lacks (touch, the integrated card of a desk, the high-resolution tablet); a knob
+ * or a flag read. (The ceiling and the form were added after the tape's review found sample()'s rules unnamed: F1.)
+ */
 export const BESIDE = Object.freeze({
   level: /\b(?:tier\w*|\w*Tier\w*|level\w*|lowTier)\s*(?:[<>]=?|[!=]==?)\s*-?\d|\b\d\s*(?:[<>]=?|[!=]==?)\s*(?:tier\w*|\w*Tier\b|level\w*)/g,
+  ceiling: /\b(?:max|floor|extremeMax|nonFluidMax|effMax|baseMax|start)Tier\b|\btier\s*[<>]=?\s*[A-Za-z_$]/g,
+  form: /\b(?:desktop_igpu|isDesktopIgpu|touchNow|effectiveIsTouch|touchActive|isTouch|isMobile|highResTablet|isHighResTouch)\b/g,
   knob: /\b(?:knob|readKnob|getKnob|getKnobForGl)\(\s*['"]/g,
   flag: /\bflag\(\s*['"]/g,
 });
@@ -132,7 +144,7 @@ export async function coverageReport({ cells, root, jobs, json, quiet, playAll, 
   const unloaded = files.filter((f) => !f.loaded && f.census && f.neverCensus);
   if (unloaded.length) out.push(`\nfiles of src/ that no cell loaded, with census places: ${unloaded.map((f) => `${f.file.slice(4)} ${f.neverCensus}`).join(', ')}`);
   if (!quiet) {
-    out.push('\nlines with a decision that no cell ran (census kinds first; "beside": a level, a knob or a flag the census does not see):');
+    out.push('\nlines with a decision that no cell ran (census kinds first; "beside": a level, a ceiling of the levels, a test of the device by another name, a knob or a flag, which the census does not see):');
     for (const f of loaded) for (const l of f.neverList) out.push(`  ${f.file}:${l.line}  [${l.asks.join(',')}]  ${l.text}`);
     out.push('\nlines with a decision whose every part no cell ran (an arm not taken):');
     for (const f of loaded) for (const l of f.partList) out.push(`  ${f.file}:${l.line}  [${l.asks.join(',')}]  ${l.text}`);
