@@ -49,6 +49,11 @@ export function motionOf(ep) {
 // (ghosting, blur, blank, seams, DRS flicker) are not jerk: lib/notes.mjs judges those.
 export const JERK_ANOMALIES = new Set(['wheel-cadence-jerk', 'drag-cadence-jerk', 'motion-cadence-jerk', 'cold-start-hitch',
   'view-switch-stall', 'tab-return', 'tab-return-reload']);
+// Lifecycle / startup anomalies fire routinely on view switches or tab returns; when judging a note that names an
+// ongoing motion (scrolling, spinning, Play) or a different view, do not let an earlier lifecycle hitch mask a miss.
+export const LIFECYCLE_JERK_ANOMALIES = new Set(['cold-start-hitch', 'view-switch-stall', 'tab-return', 'tab-return-reload']);
+// Additional stall / gap anomalies emitted by client telemetry.
+export const STALL_ANOMALIES = new Set(['freeze-stall', 'shown-gap']);
 
 // The perf lens's bar (scripts/perf/21_verdicts2.py): an episode stands out with at least 3 counted skips in at least
 // 60 frames, at a rate of at least max(10, the device's 75th-percentile episode rate for that motion) per 1000 frames.
@@ -59,10 +64,117 @@ export const BASELINE_MIN_FRAMES = 100;
 export const MIN_N = 10;
 
 const int = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? n : 0; };
+const finiteOrNull = (v) => { if (v === undefined || v === null || v === '' || typeof v === 'boolean') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 const round2 = (v) => Math.round(v * 100) / 100;
 const round1 = (v) => Math.round(v * 10) / 10;
 const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
+const sigKey = (s) => String(s || '').replace(/[∗*]/g, '*').toLowerCase();
+
+function epViewMatch(e, parts) {
+  if (!parts || typeof parts !== 'object') return 0;
+  let n = 0;
+  if (parts.sig && sigKey(parts.sig) === sigKey(e?.sig)) n++;
+  if (parts.print && parts.print === e?.print) n++;
+  if (parts.chart && (parts.chart === e?.chart || (parts.chart === '3D' && e?.mode === 'surface'))) n++;
+  return n;
+}
+
+function deviceRedPer1k(config, devKey) {
+  const d = (config?.devices ?? []).find((x) => x.key === devKey);
+  const r = finiteOrNull(d?.target?.redPer1k);
+  return r !== null && r > 0 ? r : null;
+}
+
+// Slowness / stall / onset / WebKit-late evidence on a single judged episode `x = { e, motion, f, k, ... }`.
+// Returns { rule, severity, why } or null.
+function slowEvidence(x, { slow = false, config = null } = {}) {
+  const e = x.e;
+  const at = hhmm(e.ts, config);
+  const view = named(e);
+  const min1s = finiteOrNull(e.min1sFps);
+  const fpsM = finiteOrNull(e.fpsMotion);
+  const fps = finiteOrNull(e.fps);
+  const slowF = int(e.slowF ?? e.slowFrames);
+  const verySlowF = int(e.verySlowF ?? e.verySlowFrames);
+  const intP95 = finiteOrNull(e.intP95 ?? e.intervalP95Ms);
+  const intMax = finiteOrNull(e.intMax ?? e.intervalWorstMs);
+  const workMax = finiteOrNull(e.workMax ?? e.frameWorkMaxMs);
+  const shownLat = finiteOrNull(e.shownLat ?? e.shownLatencyMs);
+  const gpuQ = finiteOrNull(e.gpuQMax ?? e.gpuQueueMsMax);
+  const maxStall = finiteOrNull(e.maxStallMs);
+  const stalls = int(e.stallCount);
+  const wbLate = int(e.webkitBegunLate);
+  const onset = int(e.onsetSkips);
+  const onsetMs = finiteOrNull(e.onsetWorstMs);
+  const lostRef = int(e.lostRef ?? e.lostRefreshes);
+  const activeMotion = hasHand(e) || !!e.playing || ['play', 'drag', 'wheel', 'pinch', 'unfold', 'surface', 'slider', 'paint'].includes(x.motion);
+
+  if ((maxStall !== null && maxStall >= 250) || stalls > 0) {
+    const msPart = maxStall !== null && maxStall > 0 ? `${round1(maxStall)} ms max` : '';
+    const cntPart = stalls > 0 ? plural(stalls, 'stall') : 'a stall';
+    return { rule: 'stall', severity: 1000 + (maxStall || 250), why: `${cntPart}${msPart ? ` (${msPart})` : ''} in ${view}${at}` };
+  }
+  if (wbLate > 0) {
+    return { rule: 'webkit-late', severity: 900 + wbLate, why: `${plural(wbLate, 'WebKit late-start frame')} in ${view}${at}` };
+  }
+  if (onset > 0) {
+    return { rule: 'onset', severity: 850 + onset, why: `${plural(onset, 'onset skip')}${onsetMs ? ` (worst ${round1(onsetMs)} ms)` : ''} in ${view}${at}` };
+  }
+  if (slow) {
+    if (x.f >= 60 && activeMotion && min1s !== null && min1s > 0 && min1s < 50) {
+      return { rule: 'slow', severity: 700 + (60 - min1s), why: `${view} dropped to ${round1(min1s)} fps (worst 1 s)${at}` };
+    }
+    if (x.f >= 60 && activeMotion && fpsM !== null && fpsM > 0 && fpsM < 50) {
+      return { rule: 'slow', severity: 680 + (60 - fpsM), why: `${view} drawn at ${round1(fpsM)} fps${at}` };
+    }
+    if (x.f >= 60 && activeMotion && fps !== null && fps > 0 && fps < 50) {
+      return { rule: 'slow', severity: 660 + (60 - fps), why: `${view} drawn at ${round1(fps)} fps${at}` };
+    }
+    if (x.f >= 60 && ((slowF >= 15 && slowF / x.f >= 0.10) || verySlowF >= 3)) {
+      const n = slowF >= 15 && slowF / x.f >= 0.10 ? slowF : verySlowF;
+      const lbl = slowF >= 15 && slowF / x.f >= 0.10 ? 'slow frame' : 'very slow frame';
+      return { rule: 'slow', severity: 640 + (100 * n) / x.f, why: `${plural(n, lbl)} in ${plural(x.f, 'frame')} (${round1((100 * n) / x.f)}%) in ${view}${at}` };
+    }
+    if (x.f >= 30) {
+      if (workMax !== null && workMax >= 40) return { rule: 'slow', severity: 620 + workMax, why: `frame work reached ${round1(workMax)} ms in ${view}${at}` };
+      if (intMax !== null && intMax >= 45) return { rule: 'slow', severity: 610 + intMax, why: `frame gap reached ${round1(intMax)} ms in ${view}${at}` };
+      if (intP95 !== null && intP95 >= 25) return { rule: 'slow', severity: 600 + intP95, why: `p95 frame interval ${round1(intP95)} ms in ${view}${at}` };
+      if (shownLat !== null && shownLat >= 50) return { rule: 'slow', severity: 590 + shownLat, why: `shown latency ${round1(shownLat)} ms in ${view}${at}` };
+      if (gpuQ !== null && gpuQ >= 30) return { rule: 'slow', severity: 580 + gpuQ, why: `GPU queue reached ${round1(gpuQ)} ms in ${view}${at}` };
+      if (lostRef >= 2) return { rule: 'slow', severity: 570 + lostRef, why: `${plural(lostRef, 'lost refresh')} in ${view}${at}` };
+    }
+    const dur = Number(e.dur);
+    if (dur >= 2000 && x.f >= 60 && (hasHand(e) || e.playing || x.motion === 'play')) {
+      const avgFps = x.f / (dur / 1000);
+      if (avgFps < 50) return { rule: 'slow', severity: 550 + (60 - avgFps), why: `${view} drawn at ${round1(avgFps)} frames a second over ${round1(dur / 1000)} s${at}` };
+    }
+    return null;
+  }
+  // Even on non-slow jerk/stutter/jitter notes, catch severe frame work spikes, large frame gaps, severe 1s FPS drops,
+  // high slow-frame shares, or heavy GPU queue stalls when skips alone missed them.
+  if (x.f >= 30 && workMax !== null && workMax >= 50) {
+    return { rule: 'slow', severity: 500 + workMax, why: `frame work spiked to ${round1(workMax)} ms in ${view}${at}` };
+  }
+  if (x.f >= 30 && intMax !== null && intMax >= 50) {
+    return { rule: 'slow', severity: 490 + intMax, why: `frame gap spiked to ${round1(intMax)} ms in ${view}${at}` };
+  }
+  if (x.f >= 60 && activeMotion && min1s !== null && min1s > 0 && min1s < 45) {
+    return { rule: 'slow', severity: 480 + (60 - min1s), why: `${view} dropped to ${round1(min1s)} fps (worst 1 s)${at}` };
+  }
+  if (x.f >= 60 && ((slowF >= 20 && slowF / x.f >= 0.15) || verySlowF >= 5)) {
+    const n = slowF >= 20 && slowF / x.f >= 0.15 ? slowF : verySlowF;
+    const lbl = slowF >= 20 && slowF / x.f >= 0.15 ? 'slow frame' : 'very slow frame';
+    return { rule: 'slow', severity: 470 + (100 * n) / x.f, why: `${plural(n, lbl)} in ${plural(x.f, 'frame')} (${round1((100 * n) / x.f)}%) in ${view}${at}` };
+  }
+  if (x.f >= 30 && gpuQ !== null && gpuQ >= 40) {
+    return { rule: 'slow', severity: 460 + gpuQ, why: `GPU queue reached ${round1(gpuQ)} ms in ${view}${at}` };
+  }
+  if (x.f >= 30 && shownLat !== null && shownLat >= 80) {
+    return { rule: 'slow', severity: 450 + shownLat, why: `shown latency ${round1(shownLat)} ms in ${view}${at}` };
+  }
+  return null;
+}
 // the perf lens's quantile: the value at index floor(p·n) of the sorted list
 const quantile = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : null);
 
@@ -170,15 +282,54 @@ function barWords(x) {
  * of the 48 and the anomaly rule 9. Baselines over the 7 days before the note's day (none for the first days) agree
  * on 44; so do baselines over the whole export.
  */
-export function caughtJerk(episodesInWindow, devKey, baselines, { slow = false, config = null } = {}) {
+const LIFECYCLE_NEAR_MS = 90_000;
+const ONGOING_ACTS = new Set(['scroll', 'rotate', 'play', 'zoom', 'draw']);
+
+export function caughtJerk(episodesInWindow, devKey, baselines, {
+  slow = false, config = null, viewParts = null, noteTs = null, symptoms = null, actHint = null,
+} = {}) {
   const eps = (Array.isArray(episodesInWindow) ? episodesInWindow : []).filter((e) => e && typeof e === 'object');
   const frames = eps.reduce((s, e) => s + int(e.frames), 0);
   const skips = eps.reduce((s, e) => s + countedOf(e, config), 0);
   const base = { episodes: eps.length, frames, skips, per1k: frames > 0 ? round2((1000 * skips) / frames) : null, standout: [], anomalies: [], bar: null };
   if (!eps.length) return { ...base, caught: 'no', rule: 'no-episodes', why: 'no episode in the window' };
 
-  const anomalies = [...new Set(eps.flatMap((e) => (Array.isArray(e.anom) ? e.anom : []).filter((k) => JERK_ANOMALIES.has(k))))].sort();
-  const judged = eps.map((e) => {
+  const hasView = Boolean(viewParts && (viewParts.sig || viewParts.print || viewParts.chart));
+  const maxMatch = hasView ? Math.max(0, ...eps.map((e) => epViewMatch(e, viewParts))) : 0;
+  const matched = maxMatch > 0 ? eps.filter((e) => epViewMatch(e, viewParts) === maxMatch) : [];
+  const scope = matched.length ? matched : eps;
+  const syms = new Set(Array.isArray(symptoms) ? symptoms : []);
+  const startupNote = syms.has('cold-start');
+  const ongoingMotion = ONGOING_ACTS.has(actHint);
+  const hasNoteTs = Number.isFinite(noteTs);
+
+  const relevantAnomOf = (e) => {
+    const raw = Array.isArray(e.anom) ? e.anom : [];
+    const out = [];
+    for (const k of raw) {
+      if (!JERK_ANOMALIES.has(k) && !STALL_ANOMALIES.has(k)) continue;
+      if (LIFECYCLE_JERK_ANOMALIES.has(k) && hasNoteTs && !startupNote) {
+        // When the note names a view and no episode matched that view, do not blame a lifecycle hitch on another view.
+        if (hasView && epViewMatch(e, viewParts) === 0) continue;
+        // A lifecycle hitch (cold-start-hitch, tab-return, view-switch-stall) far before the note is unrelated noise.
+        const dist = Number.isFinite(e.ts) ? Math.abs(noteTs - e.ts) : Infinity;
+        if (dist > LIFECYCLE_NEAR_MS) continue;
+        // For ongoing motion complaints (scrolling/spinning/playing), ignore cold-start/tab-return unless right at the note.
+        if (ongoingMotion && k !== 'view-switch-stall' && dist > 30_000) continue;
+      }
+      out.push(k);
+    }
+    return out;
+  };
+
+  // Prefer episodes nearest noteTs when picking which anomaly to report.
+  const orderedScope = hasNoteTs
+    ? [...scope].sort((a, b) => Math.abs((a.ts ?? 0) - noteTs) - Math.abs((b.ts ?? 0) - noteTs))
+    : scope;
+  const anomalies = [...new Set(orderedScope.flatMap(relevantAnomOf))].sort();
+  const motionAnomalies = anomalies.filter((k) => !LIFECYCLE_JERK_ANOMALIES.has(k));
+
+  const judged = scope.map((e) => {
     const motion = motionOf(e);
     const f = int(e.frames), k = countedOf(e, config);
     return { e, motion, f, k, rate: f > 0 ? (1000 * k) / f : 0, ...barFor(baselines, devKey, motion, basisOf(e)) };
@@ -187,27 +338,47 @@ export function caughtJerk(episodesInWindow, devKey, baselines, { slow = false, 
     .sort((a, b) => (b.rate - a.rate) || (b.k - a.k));
   const out = { ...base, anomalies, standout: over.map((x) => x.e.id) };
 
-  if (anomalies.length) {
-    const e = eps.find((x) => (x.anom || []).includes(anomalies[0]));
-    const more = anomalies.length > 1 ? ` (and ${anomalies.slice(1).join(', ')})` : '';
-    return { ...out, caught: 'yes', rule: 'anomaly', bar: over[0]?.bar ?? null, why: `a ${anomalies[0]}${more} in ${named(e)}${hhmm(e.ts, config)}` };
+  // Prefer direct motion/stall anomalies first; for non-startup notes, prefer standout skips over incidental lifecycle hitches.
+  const primaryAnoms = (startupNote || !over.length) ? anomalies : motionAnomalies;
+  if (primaryAnoms.length) {
+    const e = orderedScope.find((x) => relevantAnomOf(x).includes(primaryAnoms[0]));
+    const more = primaryAnoms.length > 1 ? ` (and ${primaryAnoms.slice(1).join(', ')})` : '';
+    return { ...out, caught: 'yes', rule: 'anomaly', bar: over[0]?.bar ?? null, why: `a ${primaryAnoms[0]}${more} in ${named(e)}${hhmm(e.ts, config)}` };
   }
   if (over.length) {
     const x = over[0];
     return { ...out, caught: 'yes', rule: 'standout', bar: round2(x.bar),
       why: `${plural(x.k, 'skip')} in ${plural(x.f, 'frame')} of ${x.motion} (${round1(x.rate)} per 1000) in ${named(x.e)}${hhmm(x.e.ts, config)}, over ${barWords(x)}` };
   }
-  if (slow) {
-    const fps = (x) => x.f / (Number(x.e.dur) / 1000);
-    const low = judged.filter((x) => Number(x.e.dur) >= 2000 && x.f >= 60 && (hasHand(x.e) || x.e.playing || x.motion === 'play') && fps(x) < 50)
-      .sort((a, b) => fps(a) - fps(b));
-    if (low.length) {
-      const x = low[0];
-      return { ...out, caught: 'yes', rule: 'slow', why: `${named(x.e)} drawn at ${round1(fps(x))} frames a second over ${round1(Number(x.e.dur) / 1000)} s${hhmm(x.e.ts, config)}` };
+  // Boiling-frog guard: when a device's 7-day p75 is chronically above 2× its red line (min 15/1k), severe skips
+  // still count as caught rather than being downgraded to 'partly'.
+  const red = deviceRedPer1k(config, devKey);
+  if (red !== null) {
+    const severeBar = Math.max(15, red * 2);
+    const severe = judged.filter((x) => x.k >= STANDOUT.minSkips && x.f >= STANDOUT.minFrames && x.rate >= severeBar && x.bar > severeBar)
+      .sort((a, b) => (b.rate - a.rate) || (b.k - a.k));
+    if (severe.length) {
+      const x = severe[0];
+      return {
+        ...out, caught: 'yes', rule: 'severe', bar: round2(severeBar), standout: severe.map((s) => s.e.id),
+        why: `${plural(x.k, 'skip')} in ${plural(x.f, 'frame')} of ${x.motion} (${round1(x.rate)} per 1000) in ${named(x.e)}${hhmm(x.e.ts, config)}, over the severe bar of ${round1(severeBar)} per 1000 (red line ${red}; device's 75th percentile is ${round1(x.bar)})`,
+      };
     }
   }
+  // Real slowness, stalls, WebKit late-start, onset skips, frame-work/gap spikes (for slow=true and severe zero-skip jerk).
+  const slowHits = judged.map((x) => ({ x, hit: slowEvidence(x, { slow, config }) })).filter((o) => o.hit)
+    .sort((a, b) => b.hit.severity - a.hit.severity);
+  if (slowHits.length) {
+    const { hit } = slowHits[0];
+    return { ...out, caught: 'yes', rule: hit.rule, why: hit.why };
+  }
   if (skips > 0) {
-    const top = judged.filter((x) => x.k > 0).sort((a, b) => (b.k - a.k) || (b.rate - a.rate))[0];
+    const allJudged = scope === eps ? judged : eps.map((e) => {
+      const motion = motionOf(e);
+      const f = int(e.frames), k = countedOf(e, config);
+      return { e, motion, f, k, rate: f > 0 ? (1000 * k) / f : 0, ...barFor(baselines, devKey, motion, basisOf(e)) };
+    });
+    const top = allJudged.filter((x) => x.k > 0).sort((a, b) => (b.k - a.k) || (b.rate - a.rate))[0];
     return { ...out, caught: 'partly', rule: 'background', bar: round2(top.bar),
       why: `${plural(skips, 'skip')} in ${plural(frames, 'frame')} (${round1((1000 * skips) / frames)} per 1000), none over ${barWords(top)}` };
   }

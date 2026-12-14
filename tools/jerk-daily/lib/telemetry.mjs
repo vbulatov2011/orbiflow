@@ -211,18 +211,59 @@ function parseRetryAfter(res) {
 // Devices and views
 
 const deviceCache = new WeakMap();
+const privateIdCache = new WeakMap();
+
+function compileMatchRule(m) {
+  if (!m || typeof m !== 'object') return null;
+  const re = m.dev ? new RegExp(m.dev) : null;
+  const gpuRe = m.gpu ? new RegExp(m.gpu, 'i') : null;
+  const vpAny = Array.isArray(m.vpAny) && m.vpAny.length ? m.vpAny.map(Number) : null;
+  const vpMin = Array.isArray(m.vpMin) && m.vpMin.length >= 2 ? [Number(m.vpMin[0]), Number(m.vpMin[1])] : null;
+  const vpMax = Array.isArray(m.vpMax) && m.vpMax.length >= 2 ? [Number(m.vpMax[0]), Number(m.vpMax[1])] : null;
+  const dpr = m.dpr !== undefined && m.dpr !== null && Number.isFinite(Number(m.dpr)) ? Number(m.dpr) : null;
+  return { re, gpuRe, vpAny, vpMin, vpMax, dpr };
+}
+
 function compiledDevices(config) {
   const list = Array.isArray(config?.devices) ? config.devices : [];
   let out = deviceCache.get(list);
   if (!out) {
-    out = list.map((d) => ({
-      key: d.key,
-      re: d?.match?.dev ? new RegExp(d.match.dev) : null,
-      vpAny: Array.isArray(d?.match?.vpAny) && d.match.vpAny.length ? d.match.vpAny.map(Number) : null,
-    }));
+    out = list.map((d) => {
+      const rules = [];
+      const main = compileMatchRule(d?.match);
+      if (main) rules.push(main);
+      if (Array.isArray(d?.match?.alt)) {
+        for (const a of d.match.alt) {
+          const r = compileMatchRule(a);
+          if (r) rules.push(r);
+        }
+      }
+      return { key: d.key, rules };
+    });
     deviceCache.set(list, out);
   }
   return out;
+}
+
+// Optional private deviceId -> devKey map (config.private.deviceIds: either {<deviceId>: <devKey>} or
+// {<devKey>: [<deviceId>, ...]}). Never in public config.json.
+function privateDeviceIdMap(config) {
+  const priv = config?.private;
+  if (!priv || typeof priv !== 'object' || !priv.deviceIds || typeof priv.deviceIds !== 'object') return null;
+  let map = privateIdCache.get(priv);
+  if (!map) {
+    const known = new Set((Array.isArray(config?.devices) ? config.devices : []).map((d) => d.key));
+    map = new Map();
+    for (const [k, v] of Object.entries(priv.deviceIds)) {
+      if (Array.isArray(v) && known.has(k)) {
+        for (const id of v) if (typeof id === 'string' && id.trim()) map.set(id.trim(), k);
+      } else if (typeof v === 'string' && known.has(v.trim()) && k.trim()) {
+        map.set(k.trim(), v.trim());
+      }
+    }
+    privateIdCache.set(priv, map);
+  }
+  return map;
 }
 
 // The names the telemetry gives a device: a raw episode's label (an alias he set in the worker wins there), the name
@@ -238,18 +279,64 @@ function viewportOf(raw) {
   return typeof v === 'string' ? v : '';
 }
 
-/** 'm5' | 'mini' | 'ipad' | 'pixel10' | 'pixel9' | 'other': the first of config.devices whose `match.dev` regex matches
- *  the label and, when `match.vpAny` is set, has one of the viewport's two numbers in that list. */
+function gpuTextOf(raw) {
+  const g = raw?.gpu ?? raw?.device?.gpu ?? '';
+  return typeof g === 'string' ? g : '';
+}
+
+function dprOf(raw) {
+  const v = raw?.dpr ?? raw?.device?.dpr;
+  return finiteOrNull(v);
+}
+
+function matchesRule(rule, labels, nums, gpuText, dpr) {
+  if (!rule.re || !labels.some((s) => rule.re.test(s))) return false;
+  if (rule.gpuRe && !rule.gpuRe.test(gpuText) && !labels.some((s) => rule.gpuRe.test(s))) return false;
+  if (rule.vpAny && !nums.some((n) => rule.vpAny.includes(n))) return false;
+  if (rule.vpMin && !(nums.length >= 2 && nums[0] >= rule.vpMin[0] && nums[1] >= rule.vpMin[1])) return false;
+  if (rule.vpMax && !(nums.length >= 2 && nums[0] <= rule.vpMax[0] && nums[1] <= rule.vpMax[1])) return false;
+  if (rule.dpr !== null && (dpr === null || Math.abs(dpr - rule.dpr) > 0.25)) return false;
+  return true;
+}
+
+/** 'm5' | 'mini' | 'ipad' | 'pixel10' | 'pixel9' | 'other': private deviceId map first (when configured), else the
+ *  first of config.devices whose `match` (or any `match.alt`) matches the label, viewport, GPU and dpr. */
 export function deviceKey(raw, config) {
+  const devId = str(raw?.deviceId ?? raw?.devId ?? raw?.device?.deviceId).trim();
+  if (devId) {
+    const idMap = privateDeviceIdMap(config);
+    if (idMap && idMap.has(devId)) return idMap.get(devId);
+  }
   const labels = deviceLabels(raw);
   if (!labels.length) return 'other';
   const nums = (viewportOf(raw).match(/\d+/g) || []).slice(0, 2).map(Number);
+  const gpuText = gpuTextOf(raw);
+  const dpr = dprOf(raw);
   for (const d of compiledDevices(config)) {
-    if (!d.re || !labels.some((s) => d.re.test(s))) continue;
-    if (d.vpAny && !nums.some((n) => d.vpAny.includes(n))) continue;
-    return d.key;
+    if (d.rules.some((rule) => matchesRule(rule, labels, nums, gpuText, dpr))) return d.key;
   }
   return 'other';
+}
+
+/** Sub-model / browser tag for devices with multiple hardware/browser variants (M4 vs M1 vs Split View iPad; Chrome vs
+ *  Safari on M5). Empty string when no distinct sub-model applies. */
+export function deviceModelOf(raw, devKey = null) {
+  const dk = devKey || str(raw?.devKey);
+  const labels = deviceLabels(raw);
+  const nums = (viewportOf(raw).match(/\d+/g) || []).slice(0, 2).map(Number);
+  if (dk === 'ipad') {
+    if (labels.some((s) => /\(M4\)|\bM4\b/i.test(s)) || nums.includes(1376) || nums.includes(1032)) return 'M4';
+    if (labels.some((s) => /\(M1\)|\bM1\b/i.test(s)) || nums.includes(1366)) return 'M1';
+    if (nums.length >= 2 && nums[0] === 1024 && nums[1] >= 1100 && nums[1] <= 1400) return 'M1';
+    if (nums.length >= 2 && nums[0] >= 320 && nums[0] < 1000 && nums[1] >= 780 && nums[1] <= 1032) return 'Split View';
+    return '';
+  }
+  if (dk === 'm5') {
+    if (labels.some((s) => /\bSafari\b/i.test(s))) return 'Safari';
+    if (labels.some((s) => /\bChrom(?:e|ium)\b/i.test(s))) return 'Chrome';
+    return '';
+  }
+  return '';
 }
 
 /** "<sig> · <print> · <chart>", missing parts left out ("23∞ · chain · disc"); '' when there is none. */
@@ -354,24 +441,48 @@ export function sessionKeyOf(sessionId) {
  */
 export function slim(raw, config) {
   const r = raw || {};
-  const ui = r.ui && typeof r.ui === 'object' ? r.ui : (r.diagnostics?.ui && typeof r.diagnostics.ui === 'object' ? r.diagnostics.ui : null);
+  const diag = r.diagnostics && typeof r.diagnostics === 'object' ? r.diagnostics : {};
+  const gpuM = (r.gpuMetrics && typeof r.gpuMetrics === 'object' ? r.gpuMetrics : null)
+    || (diag.gpuMetrics && typeof diag.gpuMetrics === 'object' ? diag.gpuMetrics : null) || {};
+  const ui = r.ui && typeof r.ui === 'object' ? r.ui : (diag.ui && typeof diag.ui === 'object' ? diag.ui : null);
   const ts = finiteOrNull(r.ts);
-  const dur = finiteOrNull(r.durationMs);
+  const dur = finiteOrNull(r.durationMs ?? r.dur);
+  const frames = int(r.frames);
   const reason = str(r.reason);
-  const hidden = !!ui?.hidden;
-  const hoMax = finiteOrNull(r.handoverMaxMs ?? r.maxHandoverMs);
-  const delayMax = finiteOrNull(r.maxDelayMs) ?? Math.max(0, ...[r.handoverMaxMs, r.frameWorkMaxMs, r.intervalWorstMs, r.maxShownLateMs].map((v) => finiteOrNull(v) ?? 0));
+  const hidden = !!(ui?.hidden ?? r.hidden);
+  const hoMax = finiteOrNull(r.handoverMaxMs ?? r.maxHandoverMs ?? r.hoMax);
+  const workMax = round(r.frameWorkMaxMs ?? r.workMax ?? diag.frameWorkMaxMs, 2);
+  const intP95 = frames > 0 ? round(r.intervalP95Ms ?? r.intP95 ?? diag.intervalP95Ms, 2) : null;
+  const intMax = frames > 0 ? round(r.intervalWorstMs ?? r.intMax ?? diag.intervalWorstMs, 2) : null;
+  const shownLat = round(r.shownLatencyMs ?? r.shownLat ?? diag.shownLatencyMs, 2);
+  const shownLate = round(r.maxShownLateMs ?? r.shownLate ?? diag.maxShownLateMs, 2);
+  const maxStallMs = round(r.maxStallMs ?? diag.maxStallMs, 1);
+  const delayMax = finiteOrNull(r.maxDelayMs ?? r.delayMax)
+    ?? Math.max(0, ...[hoMax, workMax, intMax, shownLate, maxStallMs].map((v) => finiteOrNull(v) ?? 0));
+  const timerRaw = r.timerSupported ?? gpuM.timerSupported ?? diag.timerSupported;
+  const timerSupported = typeof timerRaw === 'boolean' ? timerRaw : null;
+  const gpuQMax = round(r.gpuQueueMsMax ?? r.gpuQMax ?? gpuM.gpuQueueMsMax, 2);
+  const gpuP95Raw = round(r.gpuMsP95 ?? r.gpuP95 ?? gpuM.gpuMsP95, 2);
+  const gpuP95 = timerSupported === false ? null : gpuP95Raw;
+  const devKey = deviceKey(r, config);
   const popKinds = {};
-  for (const k of kindsOf(r.popEvents)) popKinds[k] = (popKinds[k] || 0) + 1;
+  if (Array.isArray(r.popEvents)) {
+    for (const k of kindsOf(r.popEvents)) popKinds[k] = (popKinds[k] || 0) + 1;
+  } else if (r.popKinds && typeof r.popKinds === 'object') {
+    for (const [k, v] of Object.entries(positiveMap(r.popKinds))) popKinds[k] = v;
+  }
   const ep = {
     id: r.id ?? null,
     ts,
-    pt: ts !== null && config?.day ? pacific(ts, config) : '',
+    pt: ts !== null && config?.day ? pacific(ts, config) : str(r.pt),
     dur,
     dev: deviceLabels(r)[0] || '',
     devId: str(r.deviceId ?? r.devId ?? r.device?.deviceId),
-    devKey: deviceKey(r, config),
+    devKey,
+    devModel: str(r.devModel) || deviceModelOf(r, devKey),
     vp: viewportOf(r),
+    dpr: dprOf(r),
+    gpu: gpuTextOf(r),
     app: str(r.app),
     host: str(r.host),
     // the collector's word for the page (animated-groups-fable f7ce00b4: 'orbiflow' or 'cut'), and the key of the page
@@ -388,7 +499,7 @@ export function slim(raw, config) {
     mode: str(r.mode),
     act: str(r.primaryAction ?? r.act),
     acts: Array.isArray(r.actions) ? r.actions.map(String) : (Array.isArray(r.acts) ? r.acts.map(String) : []),
-    frames: int(r.frames),
+    frames,
     skips: int(r.skips),
     counted: 0,
     pops: int(r.pops),
@@ -396,10 +507,37 @@ export function slim(raw, config) {
     by: str(r.by),
     hz: finiteOrNull(r.hz),
     drawHz: finiteOrNull(r.drawHz),
-    skipBy: positiveMap(r.skipBreakdown ?? r.diagnostics?.skipBreakdown ?? r.skipBy),
+    pacerDiv: finiteOrNull(r.pacerDiv ?? diag.pacerDiv),
+    drsScale: round(r.drsScale ?? diag.drsScale, 3),
+    skipBy: positiveMap(r.skipBreakdown ?? diag.skipBreakdown ?? r.skipBy),
     causes: normalizeCauses(r.causes),
     hoMax,
     delayMax: round(delayMax, 2),
+    // Slowness, stall, onset, GPU & WebKit metrics (shared additive schema; f=0 frames guard against legacy bleed)
+    fps: frames > 0 ? round(r.fps, 1) : null,
+    fpsMotion: frames > 0 ? round(r.fpsMotion ?? diag.fpsMotion, 1) : null,
+    min1sFps: frames > 0 ? round(r.min1sFps ?? diag.min1sFps, 1) : null,
+    slowF: frames > 0 ? int(r.slowFrames ?? r.slowF ?? diag.slowFrames) : 0,
+    verySlowF: frames > 0 ? int(r.verySlowFrames ?? r.verySlowF ?? diag.verySlowFrames) : 0,
+    intP95,
+    intMax,
+    workMax,
+    shownLat,
+    shownLate,
+    switchMs: round(r.viewSwitchMs ?? r.switchMs ?? diag.viewSwitchMs, 1),
+    lostRef: int(r.lostRefreshes ?? r.lostRef ?? diag.lostRefreshes),
+    skipRuns: int(r.skipRuns ?? diag.skipRuns),
+    lostPics: int(r.lostPictures ?? r.lostPics ?? diag.lostPictures),
+    stallCount: int(r.stallCount ?? diag.stallCount),
+    maxStallMs,
+    onsetSkips: int(r.onsetSkips ?? diag.onsetSkips),
+    onsetWorstMs: round(r.onsetWorstMs ?? diag.onsetWorstMs, 1),
+    webkitBegunLate: int(r.webkitBegunLate ?? diag.webkitBegunLate),
+    longTasks: int(r.longTasks ?? diag.longTasks),
+    maxLongTaskMs: round(r.maxLongTaskMs ?? diag.maxLongTaskMs, 1),
+    gpuQMax,
+    gpuP95,
+    timerSupported,
     fid: r.fidGradeReported === false ? '' : str(r.fidWorstGrade || r.fidGrade || r.fid),
     // the top bar's grade when the episode flushed (lib/notes.mjs judges blur by it: `fid` above is the worst grade)
     fidGrade: str(r.fidGrade),
@@ -412,13 +550,14 @@ export function slim(raw, config) {
     // the episode's start and its canvas, for the REQUESTS.md block (lib/notes.mjs telemetryBlock)
     start: finiteOrNull(r.episodeStartTs ?? r.start),
     canvasPx: str(r.canvasPx),
-    anom: [...new Set(kindsOf(r.anomalies))].sort(),
+    anom: Array.isArray(r.anomalies) ? [...new Set(kindsOf(r.anomalies))].sort()
+      : (Array.isArray(r.anom) ? [...new Set(r.anom.map(String).filter(Boolean))].sort() : []),
     reason,
-    focused: typeof ui?.focused === 'boolean' ? ui.focused : null,
+    focused: typeof ui?.focused === 'boolean' ? ui.focused : (typeof r.focused === 'boolean' ? r.focused : null),
     url: addressOf(r),
     hidden,
-    sleep: !!ui?.idleSleep || reason === 'idle-sleep',
-    tailSkips: tailSkipsOf(r, reason, hidden, dur),
+    sleep: !!(ui?.idleSleep ?? r.sleep) || reason === 'idle-sleep',
+    tailSkips: Number.isFinite(Number(r.tailSkips)) ? int(r.tailSkips) : tailSkipsOf(r, reason, hidden, dur),
     sess: r.sess !== undefined ? str(r.sess) : sessionKeyOf(r.sessionId ?? r.session),
     framed: !!(ui?.framed ?? r.framed),
     playing: !!r.playing,
@@ -567,6 +706,112 @@ const sideOut = (s) => ({ episodes: s.episodes, frames: s.frames, skips: s.skips
 const BASES = ['handover', 'shown'];
 const newSplit = () => ({ hand: newSide(), play: newSide(), other: newSide() });
 const newHosts = () => Object.fromEntries(HOSTS.map((h) => [h, newSide()]));
+
+const maxOpt = (cur, v) => (v !== null && Number.isFinite(v) && v > 0 ? (cur === null ? v : Math.max(cur, v)) : cur);
+const minOpt = (cur, v) => (v !== null && Number.isFinite(v) && v > 0 ? (cur === null ? v : Math.min(cur, v)) : cur);
+
+/** True when a drawing attended episode recorded 0 counted skips yet showed real slowness, stall, onset or WebKit-late
+ *  signals (surfaces zero-skip slowness on iPad and Pixel Unfold/3D views). */
+export function isZeroSkipSlow(ep, config = null) {
+  if (!ep || typeof ep !== 'object') return false;
+  const f = int(ep.frames);
+  const k = Number.isFinite(Number(ep.counted)) ? Math.max(0, Number(ep.counted)) : countedSkips(ep, config).counted;
+  if (k > 0) return false;
+  const min1s = finiteOrNull(ep.min1sFps);
+  const fpsM = finiteOrNull(ep.fpsMotion);
+  const fps = finiteOrNull(ep.fps);
+  const slowF = int(ep.slowF ?? ep.slowFrames);
+  const verySlowF = int(ep.verySlowF ?? ep.verySlowFrames);
+  const intMax = finiteOrNull(ep.intMax ?? ep.intervalWorstMs);
+  const workMax = finiteOrNull(ep.workMax ?? ep.frameWorkMaxMs);
+  const maxStall = finiteOrNull(ep.maxStallMs);
+  const gpuQ = finiteOrNull(ep.gpuQMax ?? ep.gpuQueueMsMax);
+  const wbLate = int(ep.webkitBegunLate);
+  const onset = int(ep.onsetSkips);
+  const runs = int(ep.skipRuns);
+  if (maxStall !== null && maxStall >= 250) return true;
+  if (int(ep.stallCount) > 0) return true;
+  if (f < 30) return false;
+  if (wbLate > 0 || onset > 0 || runs > 0) return true;
+  if ((intMax !== null && intMax >= 45) || (workMax !== null && workMax >= 40) || (gpuQ !== null && gpuQ >= 30)) return true;
+  if (f >= 60) {
+    if ((min1s !== null && min1s < 48) || (fpsM !== null && fpsM < 48) || (fps !== null && fps < 50)) return true;
+    if ((slowF >= 15 && slowF / f >= 0.05) || verySlowF >= 3) return true;
+  }
+  return false;
+}
+
+const newSlowness = () => ({
+  frames: 0, slowFrames: 0, verySlowFrames: 0, zeroSkipSlowEpisodes: 0,
+  worstIntervalMs: null, maxWorkMs: null, maxStallMs: null, stallCount: 0,
+  maxShownLatencyMs: null, maxGpuQueueMs: null, maxSwitchMs: null,
+  min1sFps: null, webkitBegunLate: 0, onsetSkips: 0, lostRefreshes: 0,
+});
+
+function addSlowness(acc, ep, config) {
+  const f = int(ep.frames);
+  acc.frames += f;
+  acc.slowFrames += int(ep.slowF ?? ep.slowFrames);
+  acc.verySlowFrames += int(ep.verySlowF ?? ep.verySlowFrames);
+  acc.stallCount += int(ep.stallCount);
+  acc.webkitBegunLate += int(ep.webkitBegunLate);
+  acc.onsetSkips += int(ep.onsetSkips);
+  acc.lostRefreshes += int(ep.lostRef ?? ep.lostRefreshes);
+  if (isZeroSkipSlow(ep, config)) acc.zeroSkipSlowEpisodes++;
+  if (f > 0) {
+    acc.worstIntervalMs = maxOpt(acc.worstIntervalMs, finiteOrNull(ep.intMax ?? ep.intervalWorstMs));
+    acc.maxWorkMs = maxOpt(acc.maxWorkMs, finiteOrNull(ep.workMax ?? ep.frameWorkMaxMs));
+    acc.maxShownLatencyMs = maxOpt(acc.maxShownLatencyMs, finiteOrNull(ep.shownLat ?? ep.shownLatencyMs));
+    acc.maxGpuQueueMs = maxOpt(acc.maxGpuQueueMs, finiteOrNull(ep.gpuQMax ?? ep.gpuQueueMsMax));
+  }
+  acc.maxStallMs = maxOpt(acc.maxStallMs, finiteOrNull(ep.maxStallMs));
+  acc.maxSwitchMs = maxOpt(acc.maxSwitchMs, finiteOrNull(ep.switchMs ?? ep.viewSwitchMs));
+  if (f >= 60) {
+    const lowFps = finiteOrNull(ep.min1sFps) ?? finiteOrNull(ep.fpsMotion) ?? finiteOrNull(ep.fps);
+    if (lowFps !== null && lowFps > 0) acc.min1sFps = minOpt(acc.min1sFps, lowFps);
+  }
+}
+
+function hasSlownessSignal(s) {
+  if (!s) return false;
+  return s.slowFrames > 0 || s.verySlowFrames > 0 || s.zeroSkipSlowEpisodes > 0 || s.stallCount > 0
+    || s.webkitBegunLate > 0 || s.onsetSkips > 0 || s.lostRefreshes > 0
+    || (s.worstIntervalMs !== null && s.worstIntervalMs >= 40)
+    || (s.maxWorkMs !== null && s.maxWorkMs >= 40)
+    || (s.maxStallMs !== null && s.maxStallMs >= 250)
+    || (s.maxShownLatencyMs !== null && s.maxShownLatencyMs >= 50)
+    || (s.maxGpuQueueMs !== null && s.maxGpuQueueMs >= 30)
+    || (s.min1sFps !== null && s.min1sFps < 50);
+}
+
+function slownessOut(s) {
+  if (!hasSlownessSignal(s)) return null;
+  return {
+    slowFrames: s.slowFrames,
+    slowFramesPer1k: per1k(s.slowFrames, s.frames),
+    verySlowFrames: s.verySlowFrames,
+    zeroSkipSlowEpisodes: s.zeroSkipSlowEpisodes,
+    worstIntervalMs: round(s.worstIntervalMs, 1),
+    maxWorkMs: round(s.maxWorkMs, 1),
+    maxStallMs: round(s.maxStallMs, 1),
+    stallCount: s.stallCount,
+    maxShownLatencyMs: round(s.maxShownLatencyMs, 1),
+    maxGpuQueueMs: round(s.maxGpuQueueMs, 1),
+    min1sFps: round(s.min1sFps, 1),
+    webkitBegunLate: s.webkitBegunLate,
+    onsetSkips: s.onsetSkips,
+    lostRefreshes: s.lostRefreshes,
+  };
+}
+
+function modelsOut(models) {
+  if (!models || !models.size) return null;
+  const out = {};
+  for (const [m, x] of [...models.entries()].sort((a, b) => b[1].frames - a[1].frames || (a[0] < b[0] ? -1 : 1))) {
+    out[m] = sideOut(x);
+  }
+  return out;
+}
 /**
  * A device's attended use by host (DeviceAgg.byHost): {pages, spacesheep, other}, each {episodes, frames, skips, per1k,
  * topBuild: {build, share} | null}, and `sameBuild`: [{build, pages, spacesheep}] for each build that drew at least
@@ -785,7 +1030,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
 
     // who watched, and on which basis
     const basis = basisOf(ep), att = ep.attended === true, side = att ? 'att' : 'un';
-    const b = d.bases[basis] || (d.bases[basis] = { att: newSide(), un: newSide(), split: newSplit(), quality: newQuality(), drew: 0, smooth: 0, views: new Map(), builds: {}, hosts: newHosts() });
+    const b = d.bases[basis] || (d.bases[basis] = { att: newSide(), un: newSide(), split: newSplit(), quality: newQuality(), slow: newSlowness(), models: new Map(), drew: 0, smooth: 0, views: new Map(), builds: {}, hosts: newHosts() });
     const s = b[side];
     s.episodes++; s.frames += frames; s.skips += counted; s.pops += pops;
     s.ms += drawingMs(ep);
@@ -795,6 +1040,13 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
     if (att) {
       const part = b.split[attendedPart(ep)];
       part.episodes++; part.frames += frames; part.skips += counted;
+      addSlowness(b.slow, ep, config);
+      const model = str(ep.devModel) || deviceModelOf(ep, devKey);
+      if (model) {
+        const ms = b.models.get(model) || newSide();
+        ms.episodes++; ms.frames += frames; ms.skips += counted;
+        b.models.set(model, ms);
+      }
       if (frames > 0) {
         b.drew++;
         if (counted === 0) b.smooth++;
@@ -817,8 +1069,9 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
     // the views grid: one cell per device, basis and side
     const va = viewAcc.get(view) || new Map();
     const ck = `${devKey}\u0000${basis}\u0000${side}`;
-    const pd = va.get(ck) || { episodes: 0, frames: 0, skips: 0, pops: 0, best: null };
+    const pd = va.get(ck) || { episodes: 0, frames: 0, skips: 0, pops: 0, best: null, slow: att ? newSlowness() : null };
     pd.episodes++; pd.frames += frames; pd.skips += counted; pd.pops += pops;
+    if (att && pd.slow) addSlowness(pd.slow, ep, config);
     if (better(ep, counted, pd.best)) pd.best = { skips: counted, frames, url: ep.url || '' };
     va.set(ck, pd);
     viewAcc.set(view, va);
@@ -832,7 +1085,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
     for (const x of Object.values(d.buildStats)) x.per1k = per1k(x.skips, x.frames);
     const basis = majorityBasis(d.bases);
     basisOfDev[key] = basis;
-    const B = d.bases[basis] || { att: newSide(), un: newSide(), split: newSplit(), quality: newQuality(), drew: 0, smooth: 0, views: new Map(), builds: {}, hosts: newHosts() };
+    const B = d.bases[basis] || { att: newSide(), un: newSide(), split: newSplit(), quality: newQuality(), slow: newSlowness(), models: new Map(), drew: 0, smooth: 0, views: new Map(), builds: {}, hosts: newHosts() };
     const other = basis === 'shown' ? 'handover' : 'shown';
     const O = d.bases[other];
     const otherBasis = O ? {
@@ -850,12 +1103,16 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
       .sort((a, b) => (b.skips - a.skips) || (b.frames - a.frames) || (a.build < b.build ? -1 : a.build > b.build ? 1 : 0));
     const attended = sideOut(B.att), unattended = sideOut(B.un);
     const attendedSplit = { hand: sideOut(B.split.hand), play: sideOut(B.split.play), other: sideOut(B.split.other) };
+    const slowness = slownessOut(B.slow);
+    const byModel = modelsOut(B.models);
     devices[key] = {
       label: meta[key]?.label || (key === 'other' ? 'Other devices' : key),
       short: meta[key]?.short || key,
       episodes: d.episodes, frames: d.frames, skips: d.skips,
       per1k: attended.per1k, allPer1k: per1k(d.skips, d.frames),
       basis, attended, unattended, attendedSplit, attendedQuality: B.quality, otherBasis,
+      ...(slowness ? { slowness } : {}),
+      ...(byModel ? { byModel } : {}),
       // how long the two halves drew (the sum of their episodes' durations), for "left running … over 34.6 h"
       attendedMs: Math.round(B.att.ms), unattendedMs: Math.round(B.un.ms),
       pops: d.pops, popsPer1k: per1k(d.pops, d.frames),
@@ -880,6 +1137,8 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
       if (!pd) continue;
       const cell = { episodes: pd.episodes, frames: pd.frames, skips: pd.skips, per1k: per1k(pd.skips, pd.frames),
         pops: pd.pops, popsPer1k: per1k(pd.pops, pd.frames), url: pd.best?.url || '', basis };
+      const cs = slownessOut(pd.slow);
+      if (cs) cell.slowness = cs;
       const un = va.get(`${k}\u0000${basis}\u0000un`);
       if (un) cell.unattended = { episodes: un.episodes, frames: un.frames, skips: un.skips, per1k: per1k(un.skips, un.frames) };
       perDevice[k] = cell;

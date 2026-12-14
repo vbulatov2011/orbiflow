@@ -31,9 +31,9 @@
     "userAgent": "curl/8.7.1",
     "pageSize": 1000,
     "maxReadShare": 0.9,
-    "_maxReadShare": "past this share of the worker's shared daily read budget (5M rows, a UTC day) a sync is a small one, of at most pagesPastShare pages: other sessions read it too (DESIGN-v2 §1), and a day of his use is 1 to 4 pages of about 2,000 rows read. 0 pages: fetch nothing past it",
+    "_maxReadShare": "past this share of the worker's read budget (Workers Paid plan: 25B rows/month, ~833M/day; or daily limit when reported) a sync is a small one, of at most pagesPastShare pages. When the budget endpoint is unavailable, sync falls back to a polite bounded pass of at most pagesPastShare pages. 0 pages: fetch nothing past it",
     "pagesPastShare": 8,
-    "overlapMin": 15,
+    "overlapMin": 90,
     "backfillDays": 8,
     "maxPagesPerSync": 60
   },
@@ -41,12 +41,17 @@
   "notes": {
     "recentCheckins": "~/git0/flush-util/recent_checkins",
     "beforeMin": 6,
-    "afterMin": 1
+    "afterMin": 3
   },
   "devices": [
     {
       "key": "m5", "label": "M5 Max laptop", "short": "M5",
-      "match": { "dev": "^macOS .*· M5 Max$" },
+      "match": {
+        "dev": "^macOS .*· M5 Max$",
+        "alt": [
+          { "dev": "^macOS (?:10\\.15|2[6-9]) · Safari (?:2[6-9]|[3-9]\\d)\\.\\d+ · GPU$", "vpMin": [1000, 800], "dpr": 2 }
+        ]
+      },
       "target": { "greenPer1k": 0, "redPer1k": 2, "why": "the top machine: no skip at all is the target (his words, 11 Dec 2026); red above 2 per 1000 frames attended" }
     },
     {
@@ -56,17 +61,34 @@
     },
     {
       "key": "ipad", "label": "M4 iPad Pro", "short": "iPad",
-      "match": { "dev": "^iPad", "vpAny": [1376, 1032] },
+      "match": {
+        "dev": "^iPad", "vpAny": [1376, 1032, 1366],
+        "alt": [
+          { "dev": "^iPad", "vpMin": [320, 780], "vpMax": [999, 1032] },
+          { "dev": "^iPad", "vpMin": [1024, 1100], "vpMax": [1024, 1400] },
+          { "dev": "^iPad \\(M[14]\\)" }
+        ]
+      },
       "target": { "greenPer1k": 2, "redPer1k": 5, "why": "at most 2 per 1000 at 120 Hz, red above 5 (the coverage lens's targets, findings/coverage.md §5.4, 11 Dec 2026)" }
     },
     {
       "key": "pixel10", "label": "Pixel 10 Pro XL", "short": "Pixel 10",
-      "match": { "dev": "^Pixel 10 Pro XL\\b" },
+      "match": {
+        "dev": "^Pixel 10 Pro XL\\b",
+        "alt": [
+          { "dev": "^Android\\b", "gpu": "PowerVR" }
+        ]
+      },
       "target": { "greenPer1k": 10, "redPer1k": 15, "why": "at most 10 per 1000 for now (5 once met), red above 15, counted as Android says pictures reached the screen (findings/coverage.md §5.4, 11 Dec 2026)" }
     },
     {
       "key": "pixel9", "label": "Pixel 9 Pro XL", "short": "Pixel 9",
-      "match": { "dev": "^Pixel 9 Pro XL\\b" },
+      "match": {
+        "dev": "^Pixel 9 Pro XL\\b",
+        "alt": [
+          { "dev": "^Android\\b", "gpu": "Mali-G715" }
+        ]
+      },
       "target": { "greenPer1k": 5, "redPer1k": 8, "why": "at most 5 per 1000, red above 8, counted as Android says pictures reached the screen (findings/coverage.md §5.4, 11 Dec 2026)" }
     }
   ],

@@ -345,6 +345,37 @@ function ghostLine(d, config) {
 `;
 }
 
+// Hardware / browser breakdown when a tile spans more than one variant (M4 vs M1 vs Split View iPad; Chrome vs Safari on M5).
+function modelSplitLine(d) {
+  const m = d?.byModel;
+  if (!m || typeof m !== 'object' || d.source !== 'live') return '';
+  const entries = Object.entries(m).filter(([, x]) => x && (x.frames ?? 0) > 0 && Number.isFinite(x.per1k));
+  if (!entries.length) return '';
+  const notable = entries.length > 1 || entries.some(([k]) => k === 'M1' || k === 'Split View' || k === 'Safari');
+  if (!notable) return '';
+  const parts = entries.map(([k, x]) => `${esc(k)} <b>${esc(fmtRate(x.per1k))}</b>`);
+  const title = entries.map(([k, x]) => `${k}: ${fmtInt(x.skips)} skips in ${fmtInt(x.frames)} frames (${plural(x.episodes, 'episode')})`).join('; ');
+  return `<div class="models" title="${esc(title)}">${parts.join(' · ')} per 1000</div>\n`;
+}
+
+// Attended slowness / stall / WebKit-late / onset signals beside skip rate (surfaces zero-skip slowness).
+function slownessFact(d) {
+  const s = d?.slowness;
+  if (!s || typeof s !== 'object' || d.source !== 'live') return null;
+  const parts = [];
+  if (Number.isFinite(s.slowFramesPer1k) && s.slowFramesPer1k > 0) parts.push(`${fmtRate(s.slowFramesPer1k)} slow/1k`);
+  if ((s.zeroSkipSlowEpisodes ?? 0) > 0) parts.push(`${fmtInt(s.zeroSkipSlowEpisodes)} zero-skip slow ${s.zeroSkipSlowEpisodes === 1 ? 'ep' : 'eps'}`);
+  if (Number.isFinite(s.min1sFps) && s.min1sFps > 0 && s.min1sFps < 50) parts.push(`min ${fmtRate(s.min1sFps)} fps`);
+  if (Number.isFinite(s.maxStallMs) && s.maxStallMs >= 250) parts.push(`stall ${fmtMs(s.maxStallMs)} ms`);
+  if (Number.isFinite(s.worstIntervalMs) && s.worstIntervalMs >= 40) parts.push(`gap ${fmtMs(s.worstIntervalMs)} ms`);
+  if (Number.isFinite(s.maxWorkMs) && s.maxWorkMs >= 40) parts.push(`work ${fmtMs(s.maxWorkMs)} ms`);
+  if (Number.isFinite(s.maxShownLatencyMs) && s.maxShownLatencyMs >= 50) parts.push(`shown lag ${fmtMs(s.maxShownLatencyMs)} ms`);
+  if ((s.webkitBegunLate ?? 0) > 0) parts.push(`WebKit late ${fmtInt(s.webkitBegunLate)}`);
+  if ((s.onsetSkips ?? 0) > 0) parts.push(`onset ${fmtInt(s.onsetSkips)}`);
+  if (!parts.length) return null;
+  return `slowness: ${parts.slice(0, 5).join(' · ')}`;
+}
+
 function tile(o, summary, history, config) {
   const { key, d, short, label, target: t } = o;
   const v = d.verdict ?? 'gray';
@@ -362,7 +393,8 @@ function tile(o, summary, history, config) {
   const quality = q && (q.gradedEpisodes
     ? `${fmtInt(q.blurryEpisodes)} blurry · ${fmtInt(q.softEpisodes)} soft out of ${plural(q.gradedEpisodes, 'graded episode')} during use`
     : 'No sharpness grades during use');
-  const facts = [trendText(d, summary), esc(frames), quality && esc(quality), ow && esc(ow), labState(d, summary, key),
+  const slowFact = slownessFact(d);
+  const facts = [trendText(d, summary), esc(frames), slowFact && esc(slowFact), quality && esc(quality), ow && esc(ow), labState(d, summary, key),
     needs?.set ? `<b>What you could set:</b> ${esc(needs.set)}` : null,
     esc(lastSeenText(key, d, summary, history, config))].filter(Boolean);
   return `<article class="tile v-${v}" data-ss-id="tile-${safeId(key)}" aria-label="${esc(`${label}: ${VERDICT_WORD[v]}`)}">
@@ -370,7 +402,7 @@ function tile(o, summary, history, config) {
 <div class="verdict">${icon(v, 18)}<b>${VERDICT_WORD[v]}</b></div>
 <div class="big">${Number.isFinite(d.per1k) ? fmtRate(d.per1k) : '–'}<span class="unit">${unit}</span></div>
 <div class="target">target ${esc(t.greenPer1k)} · red above ${esc(t.redPer1k)}</div>
-${ghostLine(d, config)}${hostSplitLine(d, config, summary)}${pageRowLines(d, config) ? `${pageRowLines(d, config)}\n` : ''}${d.basis && BASIS_WORDS[d.basis] ? `<div class="basis">${esc(BASIS_WORDS[d.basis])}</div>\n` : ''}${left ? `<div class="left">${esc(left)}</div>\n` : ''}<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>
+${ghostLine(d, config)}${modelSplitLine(d)}${hostSplitLine(d, config, summary)}${pageRowLines(d, config) ? `${pageRowLines(d, config)}\n` : ''}${d.basis && BASIS_WORDS[d.basis] ? `<div class="basis">${esc(BASIS_WORDS[d.basis])}</div>\n` : ''}${left ? `<div class="left">${esc(left)}</div>\n` : ''}<ul class="facts">${facts.map((f) => `<li>${f}</li>`).join('')}</ul>
 ${tileBuilds(d, summary)}
 <p class="why">${esc(d.why)}</p>
 </article>`;
@@ -520,13 +552,23 @@ function gridSection(summary, config) {
       const gx = ghostOfCell(c?.ghost, o, v.view);
       if (!c || !((c.frames ?? 0) > 0) || !Number.isFinite(c.per1k)) return `<td class="c-none">no data${gx}</td>`;
       const addr = pageAddress(config, c.url);
-      const tip = `${o.short} · ${displayView(v.view)}: ${fmtRate(c.per1k)} skips per 1000 frames (${plural(c.skips ?? 0, 'skip')} in ${fmtInt(c.frames)} frames${Number.isFinite(c.pops) ? `, ${plural(c.pops, 'pop')}` : ''}).${addr ? ' Opens this view.' : ''}`;
+      const cs = c.slowness;
+      const slowTip = cs ? [
+        Number.isFinite(cs.slowFramesPer1k) && cs.slowFramesPer1k > 0 ? `${fmtRate(cs.slowFramesPer1k)} slow/1k` : null,
+        Number.isFinite(cs.worstIntervalMs) && cs.worstIntervalMs >= 40 ? `gap ${fmtMs(cs.worstIntervalMs)} ms` : null,
+        Number.isFinite(cs.maxWorkMs) && cs.maxWorkMs >= 40 ? `work ${fmtMs(cs.maxWorkMs)} ms` : null,
+        Number.isFinite(cs.maxStallMs) && cs.maxStallMs >= 250 ? `stall ${fmtMs(cs.maxStallMs)} ms` : null,
+        (cs.webkitBegunLate ?? 0) > 0 ? `WebKit late ${fmtInt(cs.webkitBegunLate)}` : null,
+        (cs.onsetSkips ?? 0) > 0 ? `onset ${fmtInt(cs.onsetSkips)}` : null,
+      ].filter(Boolean).join(', ') : '';
+      const tip = `${o.short} · ${displayView(v.view)}: ${fmtRate(c.per1k)} skips per 1000 frames (${plural(c.skips ?? 0, 'skip')} in ${fmtInt(c.frames)} frames${Number.isFinite(c.pops) ? `, ${plural(c.pops, 'pop')}` : ''}${slowTip ? `; ${slowTip}` : ''}).${addr ? ' Opens this view.' : ''}`;
       const few = c.frames < minFrames;
       const lvl = few ? 'gray' : band(c.per1k, o.target);
       const up = !few && regressed.has(`${o.key}|${v.view}`) ? '<span class="up" title="worse than its 7-day median">↑</span>' : '';
       const inner = `${few ? '' : icon(lvl, 11)}${fmtRate(c.per1k)}${up}${few ? '<span class="few">few frames</span>' : ''}`;
       const content = addr ? `<a href="${esc(addr)}" target="_blank" rel="noopener" title="${esc(tip)}">${inner}</a>` : `<span title="${esc(tip)}">${inner}</span>`;
-      return `<td class="c-${few ? 'few' : lvl}">${content}${gx}</td>`;
+      const sx = (c.skips ?? 0) === 0 && (cs?.zeroSkipSlowEpisodes ?? 0) > 0 ? `<span class="scell" title="${esc(slowTip || 'zero-skip slowness')}">slow</span>` : '';
+      return `<td class="c-${few ? 'few' : lvl}">${content}${sx}${gx}</td>`;
     }).join('');
     return `<tr><th scope="row" class="vcol"><span class="vname">${esc(displayView(v.view))}</span><span class="vframes">${fmtInt(v.frames)} frames</span></th>${cells}</tr>`;
   }).join('\n');
@@ -1094,6 +1136,7 @@ section{margin-top:30px}
 .target{font-size:12.5px;margin-top:2px}
 .basis{font-size:12.5px;margin-top:2px}
 .hosts{font-size:12.5px;margin-top:4px}
+.models{font-size:12px;margin-top:3px;color:var(--ink2)}
 .hstudy{font-size:12px;margin-top:1px}
 .hnote{font-size:12px;margin-top:1px;color:var(--ink2)}
 .pagerow{font-size:12px;margin-top:3px;color:var(--ink2)}
@@ -1116,6 +1159,7 @@ section{margin-top:30px}
 .p4cols .set{display:block;margin:1px 0 0 20px}
 p.set{margin:4px 0 0}
 .grid td span.gcell{display:flex;align-items:center;justify-content:center;gap:3px;font-size:10.5px;color:var(--ink2);margin-top:2px;white-space:nowrap}
+.grid td span.scell{display:block;font-size:10px;color:var(--warn);margin-top:1px}
 .p4 td{min-width:84px}
 .p4 .p4l{display:block;white-space:nowrap}
 .p4 td .ic{margin-right:3px}

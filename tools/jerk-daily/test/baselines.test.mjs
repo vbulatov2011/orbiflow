@@ -206,3 +206,45 @@ test('caughtJerk with slow: an episode of 2 s or more under 50 frames a second, 
   assert.equal(caughtJerk([mk({ act: 'play', skips: 0, frames: 120, dur: 3000, playing: true })], 'm5', BL, { slow: true }).caught, 'yes');
   assert.equal(caughtJerk([mk({ act: 'drag', skips: 0, frames: 120, dur: 1500 })], 'm5', BL, { slow: true }).caught, 'no', 'under 2 s');
 });
+
+test('caughtJerk detects real slowness, stalls, WebKit late-start, onset skips, boiling-frog rates, and excludes unrelated cold-start-hitch', () => {
+  // min1sFps < 50 catches mid-episode drops even when trailing fps = 60 and skips = 0
+  const burst = { ...mk({ devKey: 'ipad', act: 'drag', skips: 0, frames: 600, dur: 10000 }), fps: 60, min1sFps: 42.3 };
+  const rSlow = caughtJerk([burst], 'ipad', {}, { slow: true, config });
+  assert.deepEqual([rSlow.caught, rSlow.rule], ['yes', 'slow']);
+  assert.match(rSlow.why, /dropped to 42\.3 fps \(worst 1 s\)/);
+
+  // Zero-skip severe frame gap (Dec 13 iPad #14943: 50.4ms gap, 0 skips) and Pixel Unfold workMax (628ms, 0 skips)
+  const gap = { ...mk({ devKey: 'ipad', act: 'drag', skips: 0, frames: 519 }), intMax: 50.4 };
+  assert.equal(caughtJerk([gap], 'ipad', {}, { config }).caught, 'yes');
+  const unfold = { ...mk({ devKey: 'pixel9', act: 'unfold', skips: 0, frames: 120 }), workMax: 628.5, slowF: 27 };
+  assert.equal(caughtJerk([unfold], 'pixel9', {}, { config }).caught, 'yes');
+
+  // WebKit begun-late, onsetSkips, and maxStallMs >= 250ms
+  assert.deepEqual(caughtJerk([{ ...mk({ devKey: 'ipad', skips: 0, frames: 400 }), webkitBegunLate: 3 }], 'ipad', {}, { config }).rule, 'webkit-late');
+  assert.deepEqual(caughtJerk([{ ...mk({ devKey: 'pixel10', skips: 0, frames: 200 }), onsetSkips: 2, onsetWorstMs: 44 }], 'pixel10', {}, { config }).rule, 'onset');
+  assert.deepEqual(caughtJerk([{ ...mk({ devKey: 'pixel10', skips: 0, frames: 60 }), stallCount: 1, maxStallMs: 1250 }], 'pixel10', {}, { config }).rule, 'stall');
+
+  // Boiling-frog p75 override: Pixel 10 drag p75 = 55/1k (red 15 -> severeBar 30), episode at 40/1k -> caught: yes!
+  const p10Bl = { pixel10: { drag: { p50: 30, p75: 55, n: 100, basis: 'shown' }, all: { p50: 25, p75: 48, n: 200, basis: 'shown' } } };
+  const p10Res = caughtJerk([mk({ devKey: 'pixel10', act: 'drag', skips: 40, frames: 1000, by: 'shown' })], 'pixel10', p10Bl, { config });
+  assert.deepEqual([p10Res.caught, p10Res.rule], ['yes', 'severe']);
+  assert.match(p10Res.why, /over the severe bar of 30 per 1000/);
+  // iPad drag p75 = 24.6/1k (red 5 -> severeBar 15), episode at 16.3/1k -> caught: yes!
+  const ipadBl = { ipad: { drag: { p50: 14, p75: 24.6, n: 100, basis: 'handover' }, all: { p50: 12, p75: 22, n: 200, basis: 'handover' } } };
+  const ipadRes = caughtJerk([mk({ devKey: 'ipad', act: 'drag', skips: 16, frames: 980 })], 'ipad', ipadBl, { config });
+  assert.deepEqual([ipadRes.caught, ipadRes.rule], ['yes', 'severe']);
+
+  // Unrelated cold-start-hitch 3 minutes earlier on another view must NOT falsely catch a scrolling complaint on *432
+  const hitchOther = mk({ devKey: 'ipad', sig: '3333', print: 'jets', chart: 'disc', min: -3, skips: 0, anom: ['cold-start-hitch'] });
+  const scrollTarget = mk({ devKey: 'ipad', sig: '*432', print: 'clocks', chart: 'globe', min: 0, skips: 0, frames: 500 });
+  const noFalsePos = caughtJerk([hitchOther, scrollTarget], 'ipad', ipadBl, {
+    config, viewParts: { sig: '*432', print: 'clocks', chart: 'globe' }, noteTs: T0, symptoms: ['jitter'], actHint: 'scroll',
+  });
+  assert.equal(noFalsePos.caught, 'no', 'unrelated cold-start-hitch on another view is ignored');
+  // A cold-start complaint DOES still match cold-start-hitch
+  const coldNote = caughtJerk([hitchOther], 'ipad', ipadBl, {
+    config, viewParts: { sig: '3333', print: 'jets', chart: 'disc' }, noteTs: T0, symptoms: ['cold-start', 'stutter'], actHint: 'scroll',
+  });
+  assert.equal(coldNote.caught, 'yes');
+});

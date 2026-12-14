@@ -820,7 +820,7 @@
      "ep-m5-3"
     ],
     "caught": "no",
-    "why": "no episode he was there for on the M5 then, so on its 1 episode all the same: no blur detector fired in the 7 minutes around the note (one fires in 20% of 7-minute windows on the M5); the top bar read sharp at 13:29; 3600 frames over 1 episode on the M5 (*432 · jets · globe) from 13:28 to 13:29",
+    "why": "no episode he was there for on the M5 then, so on its 1 episode all the same: no blur detector fired in the 9 minutes around the note (one fires in 20% of 9-minute windows on the M5); the top bar read sharp at 13:29; 3600 frames over 1 episode on the M5 (*432 · jets · globe) from 13:28 to 13:29",
     "meterMissedClaim": false,
     "detectorBug": false
    },
@@ -915,7 +915,7 @@
      "ep-m5-7"
     ],
     "caught": "no",
-    "why": "he says the meter did not show it: a detector bug; around it: center-pixelated in 1 episode in the 7 minutes around the note: 1, more than the M5's 75th percentile of 0; a blur detector fires in 20% of 7-minute windows on the M5 anyway; the top bar read sharp at 20:29",
+    "why": "he says the meter did not show it: a detector bug; around it: center-pixelated in 1 episode in the 9 minutes around the note: 1, more than the M5's 75th percentile of 0; a blur detector fires in 20% of 9-minute windows on the M5 anyway; the top bar read sharp at 20:29",
     "meterMissedClaim": true,
     "detectorBug": true
    },
@@ -965,7 +965,7 @@
     "buildLag": null,
     "episodes": [],
     "caught": "no-telemetry",
-    "why": "no telemetry from your devices from 23:24 to 23:31",
+    "why": "no telemetry from your devices from 23:24 to 23:33",
     "text": "Fenchel Nielsen on the iPad, the commas on star three three look pixelated.",
     "meterMissedClaim": false,
     "detectorBug": false
@@ -978,7 +978,7 @@
     "buildLag": null,
     "episodes": [],
     "caught": "no-telemetry",
-    "why": "he named the Pixel 10; it sent nothing from 00:34 to 00:41 (the M5 sent 1 episode)",
+    "why": "he named the Pixel 10; it sent nothing from 00:34 to 00:43 (the M5 sent 1 episode)",
     "meterMissedClaim": false,
     "detectorBug": false
    },
@@ -997,7 +997,7 @@
      "ep-p10-1"
     ],
     "caught": "yes",
-    "why": "flicker-pop ×3 in the 7 minutes around the note: 3, more than the Pixel 10's 75th percentile of 0; a flicker detector fires in 12% of 7-minute windows on the Pixel 10 anyway",
+    "why": "flicker-pop ×3 in the 9 minutes around the note: 3, more than the Pixel 10's 75th percentile of 0; a flicker detector fires in 12% of 9-minute windows on the Pixel 10 anyway",
     "meterMissedClaim": false,
     "detectorBug": false
    }
@@ -1041,7 +1041,7 @@
  "visualBaselines": {
   "m5": {
    "windows": 400,
-   "windowMin": 7,
+   "windowMin": 9,
    "families": {
     "blur": {
      "n": 400,
@@ -1063,7 +1063,7 @@
   },
   "ipad": {
    "windows": 300,
-   "windowMin": 7,
+   "windowMin": 9,
    "families": {
     "blur": {
      "n": 300,
@@ -1085,7 +1085,7 @@
   },
   "pixel10": {
    "windows": 200,
-   "windowMin": 7,
+   "windowMin": 9,
    "families": {
     "flicker": {
      "n": 200,

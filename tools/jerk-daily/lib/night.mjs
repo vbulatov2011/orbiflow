@@ -51,7 +51,7 @@ import { homedir } from 'node:os';
 import { join, posix } from 'node:path';
 import { addDays, dayOf } from './day.mjs';
 import * as L from './lab/index.mjs';
-import { approvalCheck, CODE_ROOT, gitRead, mainDiffers, resolveCommit } from './lab/approval.mjs';
+import { approvalCheck, CODE_ROOT, gitRead, mainDiffers, NO_APPROVAL_WHY, resolveCommit } from './lab/approval.mjs';
 import { hasHand } from './telemetry.mjs';
 
 /** The approved commit's rules (lib/lab/approval.mjs), re-exported: run.mjs and the tests read them here. */
@@ -835,9 +835,15 @@ export function gapWords(config, key, night) {
   if (key === 'mini') return night ? 'the mini lab did not run that night' : 'no night ran (the jobs did not run: the Intel asleep, or not installed)';
   const sw = labSwitchOf(config, key);
   if (sw.mode !== 'night') return sw.why;
+  const approved = typeof config?.private?.labApproved === 'string' && /^[0-9a-f]{7,40}$/i.test(config.private.labApproved.trim());
+  const hasPrivate = config?.private && typeof config.private === 'object' && Object.keys(config.private).length > 0;
   const noRound = 'no night round ran (the jobs did not run: the Intel asleep, or not installed)';
-  if (!night) return noRound;
-  return night.devices?.[key]?.why ?? (Array.isArray(night.rounds) && night.rounds.length ? 'no night round reached it' : noRound);
+  if (!night) return !approved && hasPrivate && config?.lab?.deviceRuns !== false ? NO_APPROVAL_WHY : noRound;
+  if (night.devices?.[key]?.why) return night.devices[key].why;
+  if (Array.isArray(night.rounds) && night.rounds.length) return 'no night round reached it';
+  if (night.approval && night.approval.ok === false && night.approval.why) return night.approval.why;
+  if (!approved && config?.lab?.deviceRuns !== false) return NO_APPROVAL_WHY;
+  return noRound;
 }
 
 /** The night after his day `date` (keyed date + 1): each device's lab file, or null where it has none. */

@@ -1065,3 +1065,26 @@ test('a device the lab could not pass says what it needs, in your words, with wh
     assert.match(lab2, /class="f-bad"/, 'red, with its shape');
   });
 }
+
+test('tiles and views surface slowness metrics, zero-skip slow badges, and M4/M1 / Chrome/Safari model breakdown', () => {
+  const s = clone(sample);
+  s.devices.ipad.slowness = {
+    slowFrames: 180, slowFramesPer1k: 36.2, verySlowFrames: 5, zeroSkipSlowEpisodes: 4,
+    worstIntervalMs: 58.6, maxWorkMs: 43.1, maxStallMs: null, stallCount: 0,
+    maxShownLatencyMs: null, maxGpuQueueMs: 32, min1sFps: 44.5, webkitBegunLate: 7, onsetSkips: 2, lostRefreshes: 3,
+  };
+  s.devices.ipad.byModel = {
+    M4: { episodes: 20, frames: 8000, skips: 120, per1k: 15 },
+    M1: { episodes: 5, frames: 2000, skips: 4, per1k: 2 },
+  };
+  s.views[0].perDevice.ipad = {
+    episodes: 2, frames: 1200, skips: 0, per1k: 0, pops: 0, popsPer1k: 0, url: 'k=*432&print=clocks', basis: 'handover',
+    slowness: { slowFrames: 50, slowFramesPer1k: 41.7, zeroSkipSlowEpisodes: 1, worstIntervalMs: 50.4, webkitBegunLate: 2 },
+  };
+  const h = renderPage({ summary: s, history: sampleHistory, config });
+  const ip = tileOf(h, 'ipad');
+  has(ip.text, ['M4 15.0 · M1 2.0 per 1000', 'slowness: 36.2 slow/1k · 4 zero-skip slow eps · min 44.5 fps · gap 58.6 ms · work 43.1 ms'], 'iPad tile');
+  const viewsSec = sectionOf(h, 'views');
+  assert.match(viewsSec, /<span class="scell"[^>]*>slow<\/span>/, 'zero-skip slow view gets slow badge');
+  assert.match(viewsSec, /WebKit late 2/);
+});

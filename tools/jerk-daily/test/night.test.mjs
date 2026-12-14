@@ -855,9 +855,14 @@ test('the mini\'s night and the morning\'s reads: nights/<day + 1>/, gaps in wor
   assert.equal(labs.m5, null);
   assert.equal(N.nightOfDay(data, FRI).key, SAT);
   assert.equal(N.gapWords(base, 'm5', null), 'no night round ran (the jobs did not run: the Intel asleep, or not installed)');
-  // the mini's night.json alone, with no round: the jobs' gap, not the device's (found in the integration's smoke run)
+  // when a private config is loaded without labApproved, or when mini ran (proving Intel is awake) with rounds: []
+  // and no labApproved, gapWords reports NO_APPROVAL_WHY instead of blaming Intel being asleep
   assert.deepEqual(n.rounds, []);
-  assert.equal(N.gapWords(base, 'm5', n), 'no night round ran (the jobs did not run: the Intel asleep, or not installed)');
+  assert.equal(N.gapWords(base, 'm5', n), N.NO_APPROVAL_WHY);
+  assert.equal(N.gapWords({ ...base, private: { hosts: { mini: 'x' } } }, 'm5', null), N.NO_APPROVAL_WHY);
+  const withApproved = { ...base, private: { labApproved: 'a'.repeat(40) } };
+  assert.equal(N.gapWords(withApproved, 'm5', n), 'no night round ran (the jobs did not run: the Intel asleep, or not installed)');
+  assert.equal(N.gapWords(withApproved, 'm5', null), 'no night round ran (the jobs did not run: the Intel asleep, or not installed)');
   assert.equal(N.gapWords(base, 'pixel9', { ...n, rounds: [{ n: 1, refused: {}, ran: [] }] }), 'no night round reached it');
   assert.equal(N.gapWords(base, 'pixel10', n), 'on demand only; nights if you set labs.pixel10');
   assert.match(N.gapWords(base, 'ipad', n), /^not run at night/);

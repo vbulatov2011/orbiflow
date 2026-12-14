@@ -8,8 +8,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zonedMs } from '../lib/day.mjs';
 import {
-  cleanNote, checkinMs, readNotes, spawnFromFixture, isPageNote, classify, sigHint, deviceHintsOf, joinNotes, NOTE_NAME,
-  joinNotesFull, ruleCaughtJerk, jerkBaselines, visualBaselines, VISUAL_FAMILIES, namesPage, opensForPage, telemetryBlock,
+  cleanNote, checkinMs, readNotes, spawnFromFixture, isPageNote, selectPageNotes, forAnotherProject, episodeSpan, classify, sigHint, deviceHintsOf, joinNotes, NOTE_NAME,
+  joinNotesFull, ruleCaughtJerk, jerkBaselines, visualBaselines, VISUAL_FAMILIES, namesPage, opensForPage, collectorShape, telemetryBlock,
 } from '../lib/notes.mjs';
 import { isForPage } from '../../lib/notes-telemetry.mjs';
 
@@ -192,15 +192,17 @@ test('a note that opens "requests for OrbiFold" or "feedback for Orbifold" is ab
     assert.ok(namesPage(s), s);
     assert.ok(isPageNote(note(s, t), [], config), s);
   }
-  // the word alone, or past the opening, is the mathematics: only with an episode of his then (the vocabulary)
-  for (const s of ['the orbifold 2223 has four cone points', 'Remember to read about the Orbifold notation', 'I keep thinking about this today and tomorrow and next week, the feedback on the orbifold talk was good']) {
+  // the word alone, or past the opening (16 words), is the mathematics: only with an episode of his then (the vocabulary)
+  for (const s of ['the orbifold 2223 has four cone points', 'Remember to read about the Orbifold notation', 'I keep thinking about this today and tomorrow and next week and the week after, the feedback on the orbifold talk was good']) {
     assert.ok(!namesPage(s), s);
     assert.ok(!isPageNote(note(s, t), [], config), s);
   }
-  // the same rule as orbiflow's own reader of his notes
+  // the same rule as orbiflow's own reader of his notes (including 13-word correction clips)
   const sentences = ['Requests for OrbiFold. The slider jumps.', 'Feedback for Orbifold, the rim looks soft.', 'the orbifold 2223 has four cone points',
-    'Feedback on Nelson: the twist', 'Requests for Orbiflow.', 'or be flow, the menu', 'nothing about the page'];
+    'Feedback on Nelson: the twist', 'Requests for Orbiflow.', 'or be flow, the menu', 'nothing about the page',
+    'Oh, scratch that. That was projective disk. This is feedback for Orbi Fold'];
   for (const s of sentences) assert.equal(opensForPage(s), isForPage(s), s);
+  assert.equal(opensForPage('Oh, scratch that. That was projective disk. This is feedback for Orbi Fold'), true);
 });
 
 test('isPageNote: the name alone, or the vocabulary while one of his devices had the page open', () => {
@@ -401,14 +403,14 @@ test('classify: the device he names', () => {
 // ------------------------------------------------------------------------------------------------------------------
 // joinNotes: which episodes, which device
 
-test('joinNotes: an episode joins when [ts - dur, ts] overlaps [t - 6 min, t + 1 min]', () => {
+test('joinNotes: an episode joins when [start, ts] overlaps [t - 6 min, t + 3 min]', () => {
   const t = T(12, 0);
   const caught = (eps) => join1('Fenchel Nielsen, it stutters on the laptop', eps, t, config, { caughtJerk: YES }).caught;
   assert.equal(caught([ep('m5', t - 6 * MIN)]), 'yes', 'ends at t - 6 min');
   assert.equal(caught([ep('m5', t - 6 * MIN - 1000)]), 'no-telemetry', 'ends a second before');
-  assert.equal(caught([ep('m5', t + MIN + 60_000)]), 'yes', 'starts at t + 1 min');
-  assert.equal(caught([ep('m5', t + MIN + 61_000)]), 'no-telemetry', 'starts a second after');
-  assert.equal(caught([ep('m5', t + 3 * MIN, { dur: 5 * MIN })]), 'yes', 'covers t');
+  assert.equal(caught([ep('m5', t + 3 * MIN + 60_000)]), 'yes', 'starts at t + 3 min');
+  assert.equal(caught([ep('m5', t + 3 * MIN + 61_000)]), 'no-telemetry', 'starts a second after');
+  assert.equal(caught([ep('m5', t + 5 * MIN, { dur: 5 * MIN })]), 'yes', 'covers t');
   assert.equal(caught([ep('m5', t - 5.5 * MIN, { dur: 150_000 })]), 'yes', 'started before the window, ended inside it');
 });
 
@@ -436,10 +438,10 @@ test('joinNotes: the device he named when it sent an episode, else the nearest h
   const named = join1('Fenchel Nielsen on the Pixel ten it skips', [ep('pixel9', t - MIN), m5], t);
   assert.equal(named.devKey, 'pixel10');
   assert.equal(named.caught, 'no-telemetry');
-  assert.equal(named.why, 'he named the Pixel 10; it sent nothing from 11:54 to 12:01 (the Pixel 9 sent 1 episode, the M5 sent 1 episode)');
+  assert.equal(named.why, 'he named the Pixel 10; it sent nothing from 11:54 to 12:03 (the Pixel 9 sent 1 episode, the M5 sent 1 episode)');
   const stranger = join1('Fenchel Nielsen, it stutters', [ep('other', t, { counted: 30, skips: 30 })], t);
   assert.equal(stranger.caught, 'no-telemetry');
-  assert.equal(stranger.why, 'no telemetry from your devices from 11:54 to 12:01 (1 episode from other devices)');
+  assert.equal(stranger.why, 'no telemetry from your devices from 11:54 to 12:03 (1 episode from other devices)');
   assert.deepEqual(stranger.episodes, []);
 });
 
@@ -535,7 +537,7 @@ test("joinNotes: a jerk note is caught when a skip stands out against the device
   assert.equal(both({ anom: ['center-pixelated'] }).caught, 'yes');
   const half = both({});
   assert.equal(half.caught, 'partly');
-  assert.match(half.why, /^90 skips in 3600 frames of drag .*; no blur detector fired in the 7 minutes around the note/);
+  assert.match(half.why, /^90 skips in 3600 frames of drag .*; no blur detector fired in the 9 minutes around the note/);
   // another caughtJerk (lib/baselines.mjs's) answers in its own words; an answer it does not know is a no
   assert.deepEqual([j({}, undefined, { caughtJerk: () => ({ caught: 'partly', why: 'its words' }) })].map((n) => [n.caught, n.why]), [['partly', 'its words']]);
   const odd = j({}, undefined, { caughtJerk: () => ({ caught: 'maybe' }) });
@@ -548,22 +550,22 @@ test('joinNotes: a visual note is caught when a detector of the family he names 
   const v = (text, o = {}, extra = []) => join1(`Fenchel Nielsen, ${text}`, [ep('m5', at, o), ...extra], t);
   const over = v('it pops when I stop', { popKinds: { 'visual-jump': 5 } });
   assert.equal(over.caught, 'yes');
-  assert.equal(over.why, "visual-jump ×5 in the 7 minutes around the note: 5, more than the M5's 75th percentile of 3; a pop fires in 60% of 7-minute windows on the M5 anyway");
+  assert.equal(over.why, "visual-jump ×5 in the 9 minutes around the note: 5, more than the M5's 75th percentile of 3; a pop fires in 60% of 9-minute windows on the M5 anyway");
   const usual = v('it pops when I stop', { popKinds: { 'visual-jump': 2 } });
   assert.equal(usual.caught, 'partly');
-  assert.equal(usual.why, "visual-jump ×2 in the 7 minutes around the note: 2, the M5's usual rate (75th percentile 3); a pop fires in 60% of 7-minute windows on the M5 anyway");
+  assert.equal(usual.why, "visual-jump ×2 in the 9 minutes around the note: 2, the M5's usual rate (75th percentile 3); a pop fires in 60% of 9-minute windows on the M5 anyway");
   const none = v('it pops when I stop');
   assert.equal(none.caught, 'no');
-  assert.equal(none.why, 'no pop fired in the 7 minutes around the note (one fires in 60% of 7-minute windows on the M5); 3600 frames over 1 episode on the M5 (3333 · jets · disc) from 12:08 to 12:09');
+  assert.equal(none.why, 'no pop fired in the 9 minutes around the note (one fires in 60% of 9-minute windows on the M5); 3600 frames over 1 episode on the M5 (3333 · jets · disc) from 12:08 to 12:09');
   assert.equal(v('it pops when I stop', { anom: ['center-pixelated'] }).caught, 'no', 'a detector of another family is not what he named');
   // ghosting: the top line's ghost count and the anomalies by episode; a grade alone no longer fires, since one sits in
   // most windows of four devices of five (DESIGN-v3 §7; test/ghosts.test.mjs has the rest)
   const ghost = v('I see ghosts behind the lines', { ghostGrade: 'moderate' });
   assert.equal(ghost.caught, 'no');
-  assert.match(ghost.why, /^no ghosting detector fired in the 7 minutes around the note \(one fires in 50% of 7-minute windows on the M5\);/);
+  assert.match(ghost.why, /^no ghosting detector fired in the 9 minutes around the note \(one fires in 50% of 9-minute windows on the M5\);/);
   const ghosts = v('I see ghosts behind the lines', { anom: ['severe-ghosting'] }, [ep('m5', T(12, 7), { anom: ['severe-ghosting'] }), ep('m5', T(12, 5), { anom: ['moderate-ghosting'] })]);
   assert.equal(ghosts.caught, 'yes');
-  assert.match(ghosts.why, /^severe-ghosting in 2 episodes, moderate-ghosting in 1 episode in the 7 minutes around the note: 3, more than the M5's 75th percentile of 2;/);
+  assert.match(ghosts.why, /^severe-ghosting in 2 episodes, moderate-ghosting in 1 episode in the 9 minutes around the note: 3, more than the M5's 75th percentile of 2;/);
   // nothing looks for moiré or jagged edges, whatever else fired
   const moire = v('the edges look jagged and there is moire near the rim', { popKinds: { 'visual-jump': 9 } });
   assert.equal(moire.caught, 'no');
@@ -571,7 +573,7 @@ test('joinNotes: a visual note is caught when a detector of the family he names 
   // a device whose usual rate is not known: it fired, but nobody can say it fired more than usual
   const p9 = join1('Fenchel Nielsen on the Pixel nine, it pops', [ep('pixel9', at, { popKinds: { 'visual-jump': 9 } })], t);
   assert.equal(p9.caught, 'partly');
-  assert.equal(p9.why, 'visual-jump ×9 in the 7 minutes around the note (too few windows on the Pixel 9 to know its usual rate)');
+  assert.equal(p9.why, 'visual-jump ×9 in the 9 minutes around the note (too few windows on the Pixel 9 to know its usual rate)');
 });
 
 test("joinNotes: blur is caught by the top bar's grade when he spoke, or by a blur detector firing more than usual", () => {
@@ -583,16 +585,16 @@ test("joinNotes: blur is caught by the top bar's grade when he spoke, or by a bl
   assert.equal(blur({ fidGrade: undefined, markFace: '60 fps · 120 Hz · 0 skips · 0 pops · blurry · HQ' }).caught, 'yes', "the grade in the bar's own text");
   const detector = blur({ anom: ['center-pixelated'] });
   assert.equal(detector.caught, 'yes');
-  assert.equal(detector.why, "center-pixelated in 1 episode in the 7 minutes around the note: 1, more than the M5's 75th percentile of 0; a blur detector fires in 20% of 7-minute windows on the M5 anyway; the top bar read sharp at 12:09");
+  assert.equal(detector.why, "center-pixelated in 1 episode in the 9 minutes around the note: 1, more than the M5's 75th percentile of 0; a blur detector fires in 20% of 9-minute windows on the M5 anyway; the top bar read sharp at 12:09");
   const worst = blur({ fid: 'soft' });
   assert.equal(worst.caught, 'partly', 'a grade that fell to soft at some moment is weak evidence');
-  assert.equal(worst.why, "no blur detector fired in the 7 minutes around the note (one fires in 20% of 7-minute windows on the M5); the grade soft or blurry in 1 episode in the 7 minutes around the note: 1, the M5's usual rate (75th percentile 1); a soft or blurry grade fires in 40% of 7-minute windows on the M5 anyway; the top bar read sharp at 12:09");
+  assert.equal(worst.why, "no blur detector fired in the 9 minutes around the note (one fires in 20% of 9-minute windows on the M5); the grade soft or blurry in 1 episode in the 9 minutes around the note: 1, the M5's usual rate (75th percentile 1); a soft or blurry grade fires in 40% of 9-minute windows on the M5 anyway; the top bar read sharp at 12:09");
   const often = blur({ fid: 'soft' }, [ep('m5', T(12, 7), { fid: 'soft' }), ep('m5', T(12, 5), { fid: 'blurry' })]);
   assert.equal(often.caught, 'partly', 'however often');
-  assert.match(often.why, /the grade soft or blurry in 3 episodes in the 7 minutes around the note: 3, more than the M5's 75th percentile of 1, but a grade that fell at some moment is weak evidence;/);
+  assert.match(often.why, /the grade soft or blurry in 3 episodes in the 9 minutes around the note: 3, more than the M5's 75th percentile of 1, but a grade that fell at some moment is weak evidence;/);
   const sharp = blur({});
   assert.equal(sharp.caught, 'no');
-  assert.equal(sharp.why, 'no blur detector fired in the 7 minutes around the note (one fires in 20% of 7-minute windows on the M5); the top bar read sharp at 12:09; 3600 frames over 1 episode on the M5 (3333 · jets · disc) from 12:08 to 12:09');
+  assert.equal(sharp.why, 'no blur detector fired in the 9 minutes around the note (one fires in 20% of 9-minute windows on the M5); the top bar read sharp at 12:09; 3600 frames over 1 episode on the M5 (3333 · jets · disc) from 12:08 to 12:09');
   // the bar he was looking at: the last episode flushed by 5 s after he spoke, not an earlier soft one nor a later one
   const timing = blur({}, [ep('m5', T(12, 5), { fidGrade: 'soft', fid: 'soft' }), ep('m5', t + 30_000, { fidGrade: 'blurry', fid: 'blurry' })]);
   assert.equal(timing.caught, 'partly');
@@ -622,7 +624,7 @@ test('joinNotes: when he says the meter missed it, the note is a miss and a dete
   const unseen = join1("Fenchel Nielsen on the iPad, it's blurry but the bar says it's sharp", [], t);
   assert.equal(unseen.caught, 'no', 'his word makes it a miss with no telemetry too');
   assert.equal(unseen.detectorBug, true);
-  assert.equal(unseen.why, 'he says the meter did not show it: a detector bug; no telemetry from your devices from 12:04 to 12:11');
+  assert.equal(unseen.why, 'he says the meter did not show it: a detector bug; no telemetry from your devices from 12:04 to 12:13');
   const plain = join1('Fenchel Nielsen, it stutters', skipping, t, config, { baselines: jb });
   assert.deepEqual([plain.caught, plain.meterMissedClaim, plain.detectorBug], ['yes', false, false]);
   const falseAlarm = join1('Fenchel Nielsen, the counter registers many skips, though I do not notice them', skipping, t);
@@ -650,7 +652,7 @@ test("joinNotes: a note after the store's reach is not judged yet, never \"no te
   // before the reach, as ever
   const early = join1('Fenchel Nielsen, it stutters', [], T(11, 0), config, { reach });
   assert.deepEqual([early.caught, early.afterReach], ['no-telemetry', undefined]);
-  assert.match(early.why, /^no telemetry from your devices from 10:54 to 11:01$/);
+  assert.match(early.why, /^no telemetry from your devices from 10:54 to 11:03$/);
 });
 
 test('joinNotes: ui, math and feature notes are no unless an anomaly matches; non-page notes are dropped', () => {
@@ -702,7 +704,7 @@ test("visualBaselines: how often each family fires in a window of the notes' len
   const vb = visualBaselines(eps, config);
   assert.deepEqual(Object.keys(vb), ['m5'], 'episodes nobody was there for, and strangers, are not his usual');
   assert.equal(vb.m5.windows, 40);
-  assert.equal(vb.m5.windowMin, 7);
+  assert.equal(vb.m5.windowMin, 9);
   assert.deepEqual(vb.m5.families.blur, { n: 40, p50: 0, p75: 0, share: 0.2 });
   assert.deepEqual(vb.m5.families.pops, { n: 40, p50: 2, p75: 2, share: 0.5 });
   assert.deepEqual(vb.m5.families.switch, vb.m5.families.pops, 'visual-jump is a quality-switch pop');
@@ -747,7 +749,7 @@ test('joinNotesFull: baselines from seven days of history, and builds resolved t
   const never = () => { throw new Error('no git call with the builds in hand'); };
   const [withHistory] = await joinNotesFull({ notes, episodes: day, history, config, builds, spawnImpl: never });
   assert.equal(withHistory.caught, 'partly');
-  assert.match(withHistory.why, /^center-pixelated in 1 episode in the 7 minutes around the note: 1, the M5's usual rate \(75th percentile 1\); a blur detector fires in 100% of 7-minute windows on the M5 anyway/);
+  assert.match(withHistory.why, /^center-pixelated in 1 episode in the 9 minutes around the note: 1, the M5's usual rate \(75th percentile 1\); a blur detector fires in 100% of 9-minute windows on the M5 anyway/);
   assert.deepEqual(withHistory.buildLag, { onMain: true, commitsBehind: 0, hoursBehind: 0, known: true });
   const [dayOnly] = await joinNotesFull({ notes, episodes: day, config, builds, spawnImpl: never });
   assert.match(dayOnly.why, /\(too few windows on the M5 to know its usual rate\)/);
@@ -818,4 +820,76 @@ test('telemetryBlock: the REQUESTS.md block orbiflow\'s tools/notes-telemetry.mj
   const joined = joinNotes([note('Orbiflow: synthetic, the jets jerk on the Pixel 10 when I fling', t)], eps, config, OPTS)[0];
   assert.ok(joined.telemetry?.startsWith('## Thu 10 Dec 2026, 11:47, spoken'), JSON.stringify(joined.telemetry));
   assert.equal(joinNotes([note('Orbiflow: synthetic, the jets jerk on the Pixel 10 when I fling', t)], eps, config, { ...OPTS, block: false })[0].telemetry, undefined);
+});
+
+test('notes fixes: Sat 12 Dec opensForPage, backward scratch-that linking (2026-12-14 08:03:12), sleep-span clamp, slow forwarding, ghost boiling-frog, float rounding, and UI pause shortcut', () => {
+  // 1. Sat 12 Dec opensForPage rule & other-project exclusion
+  for (const s of ['Feedback for Orbi Flow: slow', 'Okay, feedback for RB flow', 'In the back for orbital on the FF surface', 'Feedback for Penchell, the rim jumps']) {
+    assert.equal(opensForPage(s), true, s);
+  }
+  for (const s of ['Feedback for gyroscope: add a reminder', 'Request for spacesheep: check the share link']) {
+    assert.equal(opensForPage(s), false, s);
+    assert.equal(forAnotherProject(s), true, s);
+  }
+
+  // 2. Backward "scratch that / correction" linking catches 2026-12-14 08:03:12 even with zero telemetry
+  const t1 = T(8, 3, 12, '2026-12-14'), t2 = T(8, 3, 28, '2026-12-14');
+  const clip1 = note('The Riemann sphere visualization is quite slow on the column', t1);
+  const clip2 = note('Oh, scratch that. That was projective disk. this is feedback for Orbi Flow', t2);
+  const selected = selectPageNotes([clip1, clip2], [], config);
+  assert.deepEqual(selected.map((n) => n.ts), [t1, t2], 'preceding clip linked via backward correction cue');
+  const joinedBoth = joinNotes([clip1, clip2], [ep('pixel10', t1 - 5_000, { sig: 'o', print: 'clocks', chart: 'proj', act: 'drag', frames: 638, skips: 106, counted: 106, by: 'shown', fps: 47.4 })], config);
+  assert.equal(joinedBoth.length, 2);
+  assert.equal(joinedBoth[0].category, 'jerk');
+  assert.equal(joinedBoth[0].caught, 'yes');
+
+  // 3. Sleep-spanning episodeStartTs clamp: 47-min Pixel 10 (#15278) and 14.75h Pixel 9 (#15235) stop hijacking iPad notes
+  const tNote = T(9, 4, 16, '2026-12-14');
+  const sleepingP10 = ep('pixel10', T(9, 13, 5, '2026-12-14'), { start: T(8, 25, 50, '2026-12-14'), dur: 47 * MIN, frames: 90, act: 'drag' });
+  const activeIpad = ep('ipad', T(9, 4, 10, '2026-12-14'), { dur: 40_000, frames: 2400, act: 'drag', skips: 9, counted: 9 });
+  const [spStart, spEnd] = episodeSpan(sleepingP10, config);
+  assert.equal(spEnd - spStart, 60_000, '47-min sparse episode clamped to 60 s near ts');
+  const picked = join1('Feedback for Orbiflow, seeing low fps right now', [sleepingP10, activeIpad], tNote, config);
+  assert.equal(picked.devKey, 'ipad', 'sleeping Pixel 10 does not overlap 09:04 or hijack active iPad');
+
+  // 4. Dead-code fix: joinNotes forwards { slow, config, viewParts, noteTs } to caughtJerk (catches low fps / slowF with skips=0)
+  const slowEp = ep('ipad', T(12, 9), { act: 'drag', skips: 0, counted: 0, frames: 600, dur: 10_000, min1sFps: 43.2, fps: 60 });
+  const [slowNote] = joinNotes([note('Feedback for Orbiflow on the iPad, scrolling is quite slow', T(12, 10))], [slowEp], config, { baselines: {}, visualBaselines: VIS });
+  assert.equal(slowNote.caught, 'yes', slowNote.why);
+  assert.match(slowNote.why, /dropped to 43\.2 fps \(worst 1 s\) at 12:09/);
+
+  // 5. Boiling-frog ghosting override + rounded floats (no 1489.9999999999998!)
+  const ghostVis = {
+    pixel10: { windows: 60, windowMin: 9, bar: { n: 60, share: 0.1 }, families: { ghost: { n: 60, p50: 400, p75: 1157.2000000000003, share: 0.9 } } },
+  };
+  const ghostEp = ep('pixel10', T(12, 54), { frames: 716, face: '60 fps · 60 Hz · 14 skips · 0 pops · sharp · 474 ghosts · HQ', ghostGrade: 'severe' });
+  const ghostNote = join1('Feedback for Orbiflow on the Pixel 10, seeing a lot of ghosting', [ghostEp], T(12, 54, 27), config, { visualBaselines: ghostVis });
+  assert.equal(ghostNote.caught, 'yes', ghostNote.why);
+  assert.doesNotMatch(ghostNote.why, /000000000/);
+  assert.match(ghostNote.why, /1157\.2/);
+
+  // 6. UI shortcut "space button pauses animation" classifies as ui, NOT jerk
+  assert.equal(classify('Feedback for Orbiflow, the space button pauses animation').category, 'ui');
+  assert.equal(classify('Pressing spacebar pauses the play').category, 'ui');
+  assert.equal(classify('The animation pauses briefly when I scroll').category, 'jerk');
+
+  // 7. collectorShape aligns with collector/notes-telemetry schema: nested gpuMetrics, vp+gpu pass-through, and clamped dur when start is null
+  const shapedGpu = collectorShape(ep('pixel10', tNote, {
+    id: 88001, dev: 'Android 10 · Chrome 158', vp: '443x771', gpu: 'ANGLE (Imagination Technologies, PowerVR D-Series DXT-48-1536)',
+    gpuQMax: 24.5, timerSupported: false, gpuP95: null,
+  }), config);
+  assert.equal('gpuQueueMsMax' in shapedGpu, false, 'gpuQueueMsMax is nested under gpuMetrics, not top-level');
+  assert.deepEqual(shapedGpu.gpuMetrics, { gpuQueueMsMax: 24.5, timerSupported: false });
+  assert.equal(shapedGpu.vp, '443x771');
+  assert.match(shapedGpu.gpu, /PowerVR/);
+  const shapedSleepNoStart = collectorShape(ep('pixel10', T(9, 13, 5, '2026-12-14'), {
+    id: 88002, start: null, dur: 47 * MIN, frames: 90, act: 'drag',
+  }), config);
+  assert.equal(shapedSleepNoStart.episodeStartTs, null);
+  assert.equal(shapedSleepNoStart.durationMs, 60_000, 'sleep-spanning row with missing start clamps durationMs via span()');
+  const blk = telemetryBlock({ ts: tNote, text: 'Feedback for Orbiflow on the iPad, low fps' }, [
+    ep('pixel10', T(9, 13, 5, '2026-12-14'), { id: 88002, start: null, dur: 47 * MIN, frames: 90, act: 'drag' }),
+    activeIpad,
+  ], config);
+  assert.ok(!blk.includes('88002'), 'clamped sleep-spanning episode with null start does not leak into 09:04 telemetryBlock');
 });

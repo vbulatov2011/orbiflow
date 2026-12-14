@@ -106,26 +106,28 @@ test('syncStore into an empty store: from sinceMs, paged down by bucketTo, never
   } finally { done(); }
 });
 
-test('syncStore again: only the overlap before the newest row; a late row inside it is caught, one older is not', async () => {
+test('syncStore again: only the overlap before the newest row; a late row inside 90 min is caught, one older is not', async () => {
   const { config, done } = setup();
   try {
     let rows = [...ROWS];
     const w = fakeWorker(() => rows);
     await syncStore({ config, fetchImpl: w.fetchImpl, now: NOW, sinceMs: SINCE, sleepImpl: noWait });
     const at = (id, t) => ({ ...byId(521), id, ts: t, receivedAt: NOW + MIN });
-    rows = [at(522, ts(521) - 20 * MIN), at(523, ts(521) - 10 * MIN), at(524, ts(521) + 5 * MIN), ...rows];
+    // 100 min late is outside the 90-min overlap; 81.4 min late (Pixel 10 #13098) and 5 min after are caught
+    rows = [at(522, ts(521) - 100 * MIN), at(523, ts(521) - 81 * MIN), at(524, ts(521) + 5 * MIN), ...rows];
     const before = w.exportCalls().length;
     const r = await syncStore({ config, fetchImpl: w.fetchImpl, now: NOW + 10 * MIN, sleepImpl: noWait });
     const ex = w.exportCalls().slice(before);
     assert.equal(ex.length, 1);
+    assert.equal(DEFAULT_OVERLAP_MIN, 90);
     assert.equal(Number(ex[0].bucketFrom), ts(521) - DEFAULT_OVERLAP_MIN * MIN);
     assert.equal(ex[0].bucketTo, undefined);
-    assert.deepEqual([r.fetched, r.seen, r.pages, r.cursorTs, r.coveredFrom], [2, 4, 1, ts(521) + 5 * MIN, SINCE]);
+    assert.deepEqual([r.fetched, r.pages, r.cursorTs, r.coveredFrom], [2, 1, ts(521) + 5 * MIN, SINCE]);
     const ids = storedIds(config);
     assert.ok(ids.includes(523) && ids.includes(524) && !ids.includes(522));
     const s = storeStatus(config);
     assert.equal(s.rows, 22);
-    assert.equal(s.missingIds, 2, '512 (never sent) and 522 (came 20 minutes late)');
+    assert.equal(s.missingIds, 2, '512 (never sent) and 522 (came 100 minutes late)');
     // a third sync finds nothing new and stores nothing twice
     const again = await syncStore({ config, fetchImpl: w.fetchImpl, now: NOW + 20 * MIN, sleepImpl: noWait });
     assert.equal(again.fetched, 0);
@@ -198,27 +200,60 @@ test('syncStore past the share: at most pagesPastShare pages in all; what it too
   } finally { lenient.done(); }
 });
 
-test('readBudget: /api/usage first, /api/health when it fails, unknown when neither answers (and syncStore then fetches nothing)', async () => {
+test('readBudget: /api/usage first (daily and paid monthly), /api/health fallback, polite bounded sync when unknown', async () => {
   const { config, done } = setup();
   try {
     const usage = await readBudget({ config, fetchImpl: fakeWorker(() => [], { usage: usageOf(0.6713) }).fetchImpl, sleepImpl: noWait });
     assert.deepEqual([usage.readShare, usage.rowsRead, usage.limit, usage.source, usage.dayUtc, usage.error], [0.6713, 3356500, 5000000, 'usage', '2026-12-10', null]);
+    // Workers Paid plan: daily compatible limit (~833M/day) and monthly-only limit (25B/month)
+    const paidDaily = await readBudget({ config, fetchImpl: fakeWorker(() => [], { usage: {
+      plan: 'paid', dayUtc: '2026-12-14', limits: { rowsReadDaily: 833333333, rowsReadMonthly: 25000000000 },
+      today: { rowsRead: 2500000 }, month: { rowsRead: 40000000 },
+    } }).fetchImpl, sleepImpl: noWait });
+    assert.equal(paidDaily.plan, 'paid');
+    assert.ok(paidDaily.readShare > 0 && paidDaily.readShare < 0.01);
+    const paidMonthlyOnly = await readBudget({ config, fetchImpl: fakeWorker(() => [], { usage: {
+      plan: 'paid', limits: { rowsReadMonthly: 25000000000 }, month: { rowsRead: 2500000000 },
+    } }).fetchImpl, sleepImpl: noWait });
+    assert.deepEqual([paidMonthlyOnly.plan, paidMonthlyOnly.period, paidMonthlyOnly.readShare], ['paid', 'monthly', 0.1]);
+
     const w = fakeWorker(() => [], { usageStatus: 404, health: usageOf(0.5) });
     const health = await readBudget({ config, fetchImpl: w.fetchImpl, sleepImpl: noWait });
     assert.deepEqual([health.readShare, health.source], [0.5, 'health']);
     assert.deepEqual(w.calls.map((c) => new URL(c.url).pathname), ['/api/usage', '/api/health'], 'a 404 is not retried');
     const pctOnly = await readBudget({ config, fetchImpl: fakeWorker(() => [], { usage: { pct: { rowsRead: 42.5 } } }).fetchImpl, sleepImpl: noWait });
     assert.equal(pctOnly.readShare, 0.425);
+
+    // When neither /api/usage nor /api/health answers, sync falls back to polite bounded paging (pagesPastShare) instead of aborting
     const none = fakeWorker(() => ROWS, { usageStatus: 404, healthStatus: 500 });
     const unknown = await readBudget({ config, fetchImpl: none.fetchImpl, sleepImpl: noWait });
     assert.equal(unknown.readShare, null);
     assert.match(unknown.error, /api\/usage.*404.*api\/health.*500/);
-    const r = await syncStore({ config, fetchImpl: none.fetchImpl, now: NOW, sinceMs: SINCE, sleepImpl: noWait });
+    const delays = [];
+    const r = await syncStore({ config: { ...config, telemetry: { ...config.telemetry, pageSize: 10 } }, fetchImpl: none.fetchImpl, now: NOW, sinceMs: SINCE, sleepImpl: async (ms) => { delays.push(ms); } });
     assert.equal(r.readShare, null);
-    assert.match(r.skipped, /^read budget unknown \(.*api\/usage.*404/);
-    assert.deepEqual([r.fetched, r.pages], [0, 0]);
-    assert.ok(!none.calls.some((c) => new URL(c.url).pathname.endsWith('/api/export')), 'an unknown budget counts as spent: no export read');
+    assert.equal(r.skipped, null, 'fits inside pagesPastShare: sync succeeds cleanly');
+    assert.equal(r.fetched, 20);
+    assert.ok(delays.some((ms) => ms === 250), 'polite delay between pages when budget is unknown');
   } finally { done(); }
+
+  // Unknown budget that exceeds pagesPastShare stops short without advancing cursor; pagesPastShare: 0 fetches nothing
+  const short = setup({ pageSize: 6, pagesPastShare: 2 });
+  try {
+    const none = fakeWorker(() => ROWS, { usageStatus: 404, healthStatus: 500 });
+    const r = await syncStore({ config: short.config, fetchImpl: none.fetchImpl, now: NOW, sinceMs: SINCE, sleepImpl: noWait });
+    assert.match(r.skipped, /^read budget unknown \(.*api\/usage.*404/);
+    assert.equal(r.pages, 2);
+    assert.equal(readCursor(short.config).syncedAt, null);
+  } finally { short.done(); }
+
+  const zero = setup({ pagesPastShare: 0 });
+  try {
+    const none = fakeWorker(() => ROWS, { usageStatus: 404, healthStatus: 500 });
+    const r = await syncStore({ config: zero.config, fetchImpl: none.fetchImpl, now: NOW, sinceMs: SINCE, sleepImpl: noWait });
+    assert.match(r.skipped, /^read budget unknown/);
+    assert.deepEqual([r.fetched, r.pages], [0, 0]);
+  } finally { zero.done(); }
 });
 
 test('a sync that fails half way keeps what it stored and its cursor; the next one completes, nothing twice', async () => {

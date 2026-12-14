@@ -176,24 +176,32 @@ export function spawnFromFixture(checkinsByDate = {}) {
 // The making-of's rules (collect.py NOTE_NAME and NOTE_VOCAB), kept as they are so both tools pick the same notes, plus
 // the successor app's name (OrbiFlow, extracted Fri 11 Dec 2026; dictated "orbi flow", "orbit flow", "Zorbi flow") and
 // two more spellings of the surname heard in the notes ("Nielson", "Neilson").
-export const NOTE_NAME = /f[ae]n[cs]h\w*|fancho|fenshiel|ruffinchen|nie?lsen|nilsen|essential nielsen|french all|nielson|neilson|orbi\s*-?\s*flow|orbit\s*-?\s*flow|\bor\s+be\s+flow\b/i;
+export const NOTE_NAME = /f[ae]n[cs]h\w*|fancho|fenshiel|ruffinchen|nie?lsen|nilsen|essential nielsen|french all|nielson|neilson|orbi\s*-?\s*flow|orbit\s*-?\s*flow|\bor\s+be\s+flow\b|\brb\s*-?\s*flow\b|\borb\s*-?\s*flow\b/i;
 // The page's name as he dictates it, word by word: both names, the old one for as long as a note may open "feedback for
 // Fenchel–Nielsen". lib/recheck.mjs leaves these words out of a note's topic (and "orbifold", which opens a note as
 // often as speech recognition writes OrbiFold for Orbiflow, so it says nothing of what two notes share).
 export const NOTE_NAME_WORDS = Object.freeze(['fenchel', 'finchel', 'fenchil', 'fanchil', 'penchil', 'penchell', 'felchel',
   'henschel', 'fenschel', 'fenchill', 'nielsen', 'neilson', 'nilsen', 'nielson', 'orbiflow', 'orbifold', 'orbi', 'zorbi']);
 
-// How his notes for the page open (orbiflow's AGENTS.md, "His notes and the telemetry"): "requests for Orbiflow" since
-// Fri 11 Dec 2026, "feedback for Orbiflow" that afternoon, "feedback for Fenchel–Nielsen" before; speech recognition
-// also writes the name OrbiFlow, OrbiFold and Orbifold. An orbifold is also the mathematics he speaks of in most notes,
-// so that word names the page only in the note's first dozen words beside "request" or "feedback", or spelt OrbiFold:
-// the rule of orbiflow's own reader, tools/lib/notes-telemetry.mjs isForPage, which test/notes.test.mjs holds this to.
-const HEAD_WORDS = 12;
+// How his notes for the page open (orbiflow's AGENTS.md, "His notes and the telemetry", Sat 12 Dec 2026):
+//   - "feedback" opens it (after filler words like "okay", "another", "here's some", or heard as "in the back for"),
+//     unless another project of his is named right after it ("Feedback for gyroscope", "Feedback for spacesheep");
+//   - or its first 16 words name Orbiflow (OrbiFlow, RB flow, Orb flow, Orbit flow, or be flow);
+//   - or its first 6 words name a Nielsen (the surname that outlives garbling);
+//   - or "request" or "feedback" stands in its first 16 words beside a name that could be the page's (orbifold, Nelson).
+const HEAD_WORDS = 16;
+const NAME_FIRST_WORDS = 6;
 const OPEN_CUE = /\b(?:requests?|feedback|feed\s+back)\b/i;
-const OPEN_SURE = /\b(?:z?orb[iy]?[\s-]*flow|orbit[\s-]*flow|or\s+be\s+flow)\b/i;
+const OPEN_SURE = /\b(?:z?orb[iy]?[\s-]*flow|orbit[\s-]*flow|or\s+be\s+flow|rb[\s-]*flow|orb[\s-]*flow)\b/i;
 const OPEN_NIELSEN = /\b(?:n[ie]{1,2}l+s+[eo]n|nelson)\b/i;
+const OPEN_NIELSEN_STRICT = /\bn(?:i|ie|ei)l+s+[eo]n\b/i;
 const OPEN_FOLD = /\borb[iy]?[\s-]*fold\b/i;
 const CAMEL_FOLD = /\bOrbiFold\b/; // case-sensitive: the app's name as the recogniser spells it, never the word
+const FILLER = new Set(('okay ok alright all right oh so um uh yeah yes and also another one more some here\'s here is '
+  + 'this is it\'s my your our ui user interface a an the in good right well hey hmm now then actually quick small little '
+  + 'big bigger major minor new design visual performance').split(' '));
+const CUE_OPENING = /^(?:feed[\s-]*(?:the\s+)?back|feedback|feeding\s+back|in\s+the\s+back(?=[\s,.:;-]+(?:for|to|on)\b))(?![a-z])[\s,.:;!-]*/i;
+const OTHER_PROJECT = /^(?:(?:for|to|on|of|from|a|about)\s+)?(?:the\s+)?(?:gyroscope|gyro|grs|generoscope|spacesheep|space\s*sheep|spaceship|sheep\s*it|esperanto|ai\s*foundry|sym\s*hub)(?![a-z])/i;
 // The reader's alternatives ([a|b|c], ∅ where one heard nothing), each reading in turn: the i-th alternative everywhere.
 function readingsOf(text) {
   const s = String(text ?? '');
@@ -208,12 +216,37 @@ function readingsOf(text) {
   }
   return out;
 }
-// Does the note open as one for the page? Its first dozen words name Orbiflow, or say "request" or "feedback" beside a
-// name that could be something else (an orbifold, a Nielsen).
+function openingCue(reading) {
+  const words = String(reading || '').replace(/^(?:\[[^\]|]*\]\s*)+/, '').trim().split(/\s+/);
+  for (let i = 0; i <= Math.min(4, words.length - 1); i++) {
+    const rest = words.slice(i).join(' ');
+    const m = CUE_OPENING.exec(rest);
+    if (m) return rest.slice(m[0].length);
+    const w = words[i].toLowerCase().replace(/[^a-z']/g, '');
+    if (!FILLER.has(w)) return null;
+  }
+  return null;
+}
+export function forAnotherProject(text) {
+  return readingsOf(text).some((r) => {
+    const s = r.replace(/^(?:\[[^\]|]*\]\s*)+/, '');
+    const after = openingCue(s);
+    if (after !== null) return OTHER_PROJECT.test(after) && !OPEN_SURE.test(s) && !OPEN_NIELSEN_STRICT.test(s);
+    const m = /^(?:[\s,.:;!-]*[a-z']+[\s,.:;!-]+){0,3}?requests?\b[\s,.:;!-]*/i.exec(s);
+    return Boolean(m && OTHER_PROJECT.test(s.slice(m[0].length)) && !OPEN_SURE.test(s) && !OPEN_NIELSEN_STRICT.test(s));
+  });
+}
+// Does the note open as one for the page? Matches tools/lib/notes-telemetry.mjs isForPage (Sat 12 Dec 2026 rule).
 export function opensForPage(text) {
   return readingsOf(text).some((r) => {
-    const head = r.replace(/^(?:\[[^\]|]*\]\s*)+/, '').split(/\s+/).slice(0, HEAD_WORDS).join(' ');
-    return OPEN_SURE.test(head) || (OPEN_CUE.test(head) && (OPEN_NIELSEN.test(head) || OPEN_FOLD.test(head)));
+    const s = r.replace(/^(?:\[[^\]|]*\]\s*)+/, '');
+    const words = s.split(/\s+/);
+    const head = words.slice(0, HEAD_WORDS).join(' ');
+    if (OPEN_SURE.test(head)) return true;
+    const after = openingCue(s);
+    if (after !== null) return !OTHER_PROJECT.test(after) || OPEN_NIELSEN.test(head) || OPEN_FOLD.test(head);
+    if (OPEN_NIELSEN_STRICT.test(words.slice(0, NAME_FIRST_WORDS).join(' '))) return true;
+    return OPEN_CUE.test(head) && (OPEN_NIELSEN.test(head) || OPEN_FOLD.test(head));
   });
 }
 // The note names the page: anywhere by NOTE_NAME or as OrbiFold, or in its opening (opensForPage).
@@ -222,11 +255,17 @@ export function namesPage(text) {
   return NOTE_NAME.test(t) || CAMEL_FOLD.test(t) || opensForPage(t);
 }
 export const NOTE_VOCAB = new RegExp(
-  'orbifold|norbifold|two features|two handles|handles?\\b|pattern|scroll|jets?\\b|kagome|fluid|catalog|rosette|half.?plane|' +
-  'poincar|klein|cusp|cone point|mirror|hertz|\\bhz\\b|frames?\\b|jerk|blur|skip|icons?\\b|zoom|chain ?mail|weave|commas?\\b|' +
-  'pebbles|ripples|pinwheel|surface view|unfold|zipper|star ?\\d|visuali[sz]ation|ipad|pixel|' +
+  'orbifold|norbifold|two features|two handles|handles?\\b|pattern|scrolls?|jets?\\b|kagome|fluid|catalog|rosette|half.?plane|' +
+  'poincar|klein|riemann|projective|peirce|pierce|quincuncial|conformal ring|globe|lambert|log[- ]?polar|stereographic|' +
+  'cusp|cone point|mirror|hertz|\\bhz\\b|frames?\\b|jerk|blur|skip|icons?\\b|zoom|chain ?mail|voronoi|clocks?|weave|commas?\\b|' +
+  'pebbles|ripples|pinwheel|surface view|unfold|zip it up|zipper|star ?\\d|visuali[sz]ation|ipad|pixel|' +
   'twist|slider|frieze|sphere|hyperbolic|euclidean|tiling|geodesic|swarm|refactor|telemetry|latency|ghost|sharp|glow|turbulen',
   'i');
+
+// Backward correction/reference cues: when a page note says "scratch that / correction / that was ... feedback for Orbiflow"
+// within BACK_LINK_MS of the preceding clip, that preceding clip belongs to the page even without its own opening or telemetry.
+const BACK_REF_RE = /\b(?:scratch that|correction|actually|that was|i meant|meant to say|referring to|previous note|last note)\b/i;
+export const BACK_LINK_MS = 180_000;
 
 const MIN = 60_000;
 const cache = new WeakMap();
@@ -236,10 +275,11 @@ function prep(config) {
     const notes = config.notes || {};
     c = {
       before: (notes.beforeMin ?? 6) * MIN,
-      after: (notes.afterMin ?? 1) * MIN,
-      // An episode's span is [ts - dur, ts]; the telemetry also sends hidden / idle / sleep episodes up to a day long
-      // (104 of 11,194 last longer than 10 min, the longest 24 h), which would join every note of the day, so a span is
-      // taken as at most its last maxSpanMin minutes (null or 0: the whole span).
+      after: (notes.afterMin ?? 3) * MIN,
+      // An episode's span is [start, ts]; the telemetry also sends hidden / idle / sleep episodes up to a day long
+      // (Pixel 9 #15235 spanned 14.75 h, Pixel 10 #15278 47 min, iPad #14488 1.93 h), which would join unrelated notes
+      // and hijack `nearest`, so a span is capped at maxSpanMin (null or 0: uncapped) and sleep-spanning sparse episodes
+      // are clamped to their active drawing time near `ts`.
       maxSpan: notes.maxSpanMin === null || notes.maxSpanMin === 0 ? Infinity : (notes.maxSpanMin ?? 10) * MIN,
       keys: new Set((config.devices || []).map((d) => d.key)),
       byKey: new Map((config.devices || []).map((d) => [d.key, d])),
@@ -256,10 +296,23 @@ function noteWindow(note, config) {
   return [note.ts - before, note.ts + after];
 }
 
-function span(e, config) {
-  const dur = Math.max(0, Number(e.dur) || 0);
-  return [e.ts - Math.min(dur, prep(config).maxSpan), e.ts];
+// Active span [start, ts] of an episode: prefers e.start (episodeStartTs) when reasonable, caps at maxSpan, and clamps
+// sleep-spanning episodes (dur > 5 min with sparse frames, or idle-sleep) near ts so sleeping phones don't hijack notes.
+export function episodeSpan(e, config) {
+  const maxSpan = prep(config).maxSpan;
+  const startTs = Number(e?.start ?? e?.episodeStartTs);
+  const hasStart = Number.isFinite(startTs) && startTs > 0 && startTs <= e.ts;
+  const durField = Math.max(0, Number(e?.dur ?? e?.durationMs) || 0);
+  const rawDur = hasStart ? Math.max(durField, e.ts - startTs) : durField;
+  if (!Number.isFinite(maxSpan)) return [e.ts - rawDur, e.ts];
+  let eff = Math.min(rawDur, maxSpan);
+  const f = framesOf(e);
+  const activeMs = f > 0 ? Math.max(30_000, Math.round((f / 30) * 1000)) : 30_000;
+  const isSleepSpan = e?.sleep || e?.reason === 'idle-sleep' || (rawDur > 5 * MIN && rawDur > Math.max(5 * MIN, activeMs * 4));
+  if (isSleepSpan && rawDur > MIN) eff = Math.min(eff, Math.max(MIN, activeMs));
+  return [e.ts - eff, e.ts];
 }
+const span = episodeSpan;
 
 function overlaps(e, a, b, config) {
   if (!Number.isFinite(e?.ts)) return false;
@@ -279,9 +332,37 @@ function isHis(e, config) {
 export function isPageNote(note, episodes = [], config) {
   if (!note) return false;
   if (namesPage(note.text || '') || namesPage(note.raw || '')) return true;
+  if (forAnotherProject(note.text || '') || forAnotherProject(note.raw || '')) return false;
   if (!NOTE_VOCAB.test(note.text || '')) return false;
   const [a, b] = noteWindow(note, config);
   return episodes.some((e) => isHis(e, config) && overlaps(e, a, b, config));
+}
+
+// Selects every note about the page from a day's clips: direct isPageNote matches plus any immediately preceding clip
+// within BACK_LINK_MS that a page note corrects or refers back to ("Oh, scratch that. That was projective disk. this is
+// feedback for Orbi Flow"), unless that earlier clip is addressed to another project.
+export function selectPageNotes(notes = [], episodes = [], config) {
+  const list = (notes || []).filter((n) => n && Number.isFinite(n.ts));
+  const indexed = list.map((n, idx) => ({ n, idx })).sort((a, b) => a.n.ts - b.n.ts || a.idx - b.idx);
+  const direct = indexed.map(({ n }) => isPageNote(n, episodes, config));
+  const keep = [...direct];
+  for (let i = 1; i < indexed.length; i++) {
+    if (!direct[i]) continue;
+    const text = `${indexed[i].n.text || ''} ${indexed[i].n.raw || ''}`;
+    if (!BACK_REF_RE.test(text)) continue;
+    for (let j = i - 1; j >= 0; j--) {
+      const dt = indexed[i].n.ts - indexed[j].n.ts;
+      if (dt < 0 || dt > BACK_LINK_MS) break;
+      if (keep[j]) break;
+      const prevText = indexed[j].n.text || '';
+      const prevRaw = indexed[j].n.raw || '';
+      if (forAnotherProject(prevText) || forAnotherProject(prevRaw)) continue;
+      keep[j] = true;
+      break;
+    }
+  }
+  const kept = new Set(indexed.filter((_, i) => keep[i]).map(({ idx }) => idx));
+  return list.filter((_, idx) => kept.has(idx));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -302,7 +383,7 @@ const RULES = [
   R('jerk', 'low-fps', 2, /\bframe ?rates?\b|\bframes? (?:per|a) second\b|\bfps\b|\bworst(?:[- ]case)? frames?\b|\b\d{1,3} ?frames\b/gi),
   R('jerk', 'sluggish', 3, /\bsluggish\w*|\blagg(?:y|ing)\b|\blags\b/gi),
   R('jerk', 'slow', 2, /\bslowness\b|\b(?:quite|so|very|really|pretty|too|a bit|a little|kind of|felt|feels|feel|is|was|it's|looks|rendering) slow\b(?!\s*(?:down|motion)\b)/gi),
-  R('jerk', 'pause', 2, /\bpauses\b|\bpause (?:a little|briefly|for a)\b|\bhangs\b|\bhanging\b/gi),
+  R('jerk', 'pause', 2, /(?<!\b(?:button|key|space|spacebar|bar|tap|click|toggle|shortcut|control)\s+)\bpauses\b(?!\s+(?:the\s+)?(?:play|animation|playback|motion|flow|video|rotation|spinning)\b)|\bpause (?:a little|briefly|for a)\b|\bhangs\b|\bhanging\b/gi),
   R('jerk', 'hitch', 2, /\bhitch\w*|\bstall(?:s|ed|ing)?\b|\b(?:a|some|noticeable) delay\b/gi),
   R('jerk', 'not-smooth', 2, /\b(?:not|isn't|wasn't|aren't|never|doesn't|don't|didn't|does not|do not) (?:(?:look|feel|seem|looking|feeling)s? )?(?:very |really |quite |that |at all )?smooth\b/gi, { noNeg: true }),
   R('jerk', 'perf', 1, /\bperformance\b|\binefficien\w*|\bfast enough\b|\brendering speed\b/gi),
@@ -347,7 +428,7 @@ const RULES = [
   R('ui', 'menu', 1, /\bmenus?\b|\bdrop-?downs?\b|\bselectors?\b|\bswitcher\b|\btabs\b|\bdialog\b|\bpanel\b|\btop (?:bar|row)\b|\bbottom (?:bar|controls)\b|\bcontrols?\b/gi),
   R('ui', 'gesture', 2, /\btwo[- ]?fing\w*|\bwith (?:my |two |one )?fingers\b|\bpinch\w*|\bswip\w+|\bflick(?:s|ed|ing)?\b|\blong[- ]?press\w*|\bhover\w*|\bgestures?\b|\binertia\b|\bdouble[- ]click\w*|\bscroll direction\b|\b(?:counter-?)?clockwise\b/gi),
   R('ui', 'pointer', 2, /\bmouse\b|\btrack ?pad\b|\b(?:scroll|mouse) ?wheel\b/gi),
-  R('ui', 'keyboard', 2, /\bkeyboard\b|\bshortcut\b|\bcommand ?\+|\barrow (?:keys?|buttons?)\b/gi),
+  R('ui', 'keyboard', 2, /\bkeyboard\b|\bshortcut\b|\bcommand ?\+|\barrow (?:keys?|buttons?)\b|\bspace ?(?:bar|button|key)\b/gi),
   R('ui', 'keyboard', 2, /\bpress (?:the )?[A-Z]\b(?![a-z])/g),
   R('ui', 'text', 1, /\blabels?\b|\bwording\b|\bwords\b|\btext\b|\bdescriptions?\b|\bparagraph\b|\bexplanation\b|\btooltips?\b|\b(?:could|should) (?:just )?be called\b|\bcall it\b/gi),
   R('ui', 'layout', 1, /\b(?:too|very|super|quite|kind of) (?:small|tiny|narrow|large|big|wide)\b|\b(?:bigger|larger|smaller|wider|narrower)\b|\b(?:doesn't|don't|does not|didn't) fit\b|\bfit (?:on|in|vertically|horizontally)\b|\bhard to (?:click|tap|see|find|hit|reach|read|select)\b|\bcan't find\b|\bhidden\b|\b(?:upper|lower|bottom|top) (?:left|right)\b|\blayout\b|\bpadding\b|\bgr[ae]yed out\b|\btranslucen\w*|\bopacity\b|\bvertical(?:ly)?\b|\bhorizontal(?:ly)?\b|\barranged\b/gi),
@@ -1075,12 +1156,12 @@ export function visualBaselines(slimEpisodes = [], config) {
     const counts = Object.fromEntries(Object.keys(FAMILIES_WITH_GRADE).map((k) => [k, []]));
     for (const r of list) {
       const inWindow = around(r.ts - c.before, r.ts + c.after);
-      for (const [k, fam] of Object.entries(FAMILIES_WITH_GRADE)) counts[k].push(sumOf(inWindow, (e) => firings(e, fam)));
+      for (const [k, fam] of Object.entries(FAMILIES_WITH_GRADE)) counts[k].push(round1(sumOf(inWindow, (e) => firings(e, fam))));
     }
     const families = {};
     for (const [k, v] of Object.entries(counts)) {
       v.sort((x, y) => x - y);
-      families[k] = { n: v.length, p50: quantile(v, 0.5), p75: quantile(v, 0.75), share: v.length ? v.filter((x) => x > 0).length / v.length : null };
+      families[k] = { n: v.length, p50: round1(quantile(v, 0.5)), p75: round1(quantile(v, 0.75)), share: v.length ? v.filter((x) => x > 0).length / v.length : null };
     }
     const graded = list.map(barGrade).filter(Boolean);
     const gg = grades.get(dev);
@@ -1105,25 +1186,51 @@ function barAtNote(pool, t) {
   return best;
 }
 
+const fmtNum = (x) => (Number.isFinite(x) ? String(round1(x)) : String(x));
+function ghostRedOf(config, devKey) {
+  const t = (config?.devices ?? []).find((d) => d.key === devKey)?.ghostTarget;
+  if (Array.isArray(t) && t.length >= 2 && Number.isFinite(t[1])) return t[1];
+  return devKey === 'm5' ? 2 : 20;
+}
+
 // One family against the note: {caught, text}. yes: it fired more than the device's 75th percentile in a window of the
-// same length (or, for blur, the top bar read soft or blurry at the note); partly: it fired at its usual rate; no: it
+// same length (or, for blur, the top bar read soft or blurry at the note; or, for ghosting on a chronically ghosty
+// device, severe ghosting over 5× the red line even under an inflated p75); partly: it fired at its usual rate; no: it
 // did not fire.
 function visualCheck(key, pool, ctx) {
-  const { config, name, vis, dev } = ctx;
+  const { config, name, vis, dev, devKey } = ctx;
   const fam = FAMILIES_WITH_GRADE[key];
   const W = (prep(config).before + prep(config).after) / MIN;
-  const n = sumOf(pool, (e) => firings(e, fam));
+  const n = round1(sumOf(pool, (e) => firings(e, fam)));
   const base = vis?.[dev]?.families?.[key];
   const known = base && base.n >= MIN_WINDOWS && Number.isFinite(base.p75) && Number.isFinite(base.share);
+  const p75 = known ? round1(base.p75) : null;
   const anyway = known ? `; a ${fam.noun} fires in ${pct(base.share)} of ${W}-minute windows on ${name} anyway` : '';
   let caught = 'no', text;
   if (n > 0) {
     const fired = `${firedText(pool, fam)} in the ${W} minutes around the note`;
     if (!known) { caught = 'partly'; text = `${fired} (too few windows on ${name} to know its usual rate)`; }
-    else if (n > base.p75 && key !== 'grade') { caught = 'yes'; text = `${fired}: ${n}, more than ${name}'s 75th percentile of ${base.p75}${anyway}`; }
+    else if (n > p75 && key !== 'grade') { caught = 'yes'; text = `${fired}: ${fmtNum(n)}, more than ${name}'s 75th percentile of ${fmtNum(p75)}${anyway}`; }
     // the worst grade of an episode is weak evidence however often it fell (visual-quality.md §4): partly at most
-    else if (n > base.p75) { caught = 'partly'; text = `${fired}: ${n}, more than ${name}'s 75th percentile of ${base.p75}, but a grade that fell at some moment is weak evidence${anyway}`; }
-    else { caught = 'partly'; text = `${fired}: ${n}, ${name}'s usual rate (75th percentile ${base.p75})${anyway}`; }
+    else if (n > p75) { caught = 'partly'; text = `${fired}: ${fmtNum(n)}, more than ${name}'s 75th percentile of ${fmtNum(p75)}, but a grade that fell at some moment is weak evidence${anyway}`; }
+    else if (key === 'ghost') {
+      // Boiling-frog guard for ghosting: when the device's 7-day p75 is inflated past severe levels (e.g. Pixel 10/iPad
+      // > 1,000), a note with >= 100 ghost frames per 1,000 (10% of frames, >= 5× red line) is still caught.
+      const severeGhost = Math.max(100, ghostRedOf(config, devKey) * 5);
+      const readF = sumOf(pool, (e) => (typeof e.ghostFrames === 'number' ? framesOf(e) : 0));
+      const gF = sumOf(pool, (e) => (typeof e.ghostFrames === 'number' ? Math.min(e.ghostFrames, framesOf(e)) : 0));
+      const winRate = readF >= MIN_GHOST_FRAMES ? round1((1000 * gF) / readF) : 0;
+      const maxEpRate = Math.max(0, ...pool.map((e) => ghostPer1k(e) ?? 0));
+      const rateHit = Math.max(winRate, maxEpRate);
+      if (p75 >= severeGhost && rateHit >= severeGhost) {
+        caught = 'yes';
+        text = `${fired}: ${fmtNum(rateHit)} ghost frames per 1,000, over the severe bar of ${severeGhost} per 1,000 (even under ${name}'s 75th percentile of ${fmtNum(p75)})${anyway}`;
+      } else {
+        caught = 'partly';
+        text = `${fired}: ${fmtNum(n)}, ${name}'s usual rate (75th percentile ${fmtNum(p75)})${anyway}`;
+      }
+    }
+    else { caught = 'partly'; text = `${fired}: ${fmtNum(n)}, ${name}'s usual rate (75th percentile ${fmtNum(p75)})${anyway}`; }
   } else {
     text = `no ${fam.noun} fired in the ${W} minutes around the note${known ? ` (one fires in ${pct(base.share)} of ${W}-minute windows on ${name})` : ''}`;
   }
@@ -1165,9 +1272,15 @@ function rareGhostGrade(pool, ctx) {
   return `the nearest episode${named ? ` on the view he named (${viewOf(near) || 'no name'})` : ''} graded its ghosting ${near.ghostGrade} at ${hhmm(near.ts, config)}, which ${name} does in only ${pct(g.share)} of its episodes: weak evidence, partly at most`;
 }
 
+const SLOW_SYMPTOMS = new Set(['slow', 'low-fps', 'sluggish', 'hitch', 'pause']);
+
 // The jerk family against the note, by caughtJerk (lib/baselines.mjs, or ruleCaughtJerk).
 function jerkCheck(pool, ctx) {
-  const r = ctx.caughtJerk(pool, ctx.devKey, ctx.baselines) || {};
+  const syms = Array.isArray(ctx.symptoms) ? ctx.symptoms : [];
+  const slow = syms.some((s) => SLOW_SYMPTOMS.has(s));
+  const r = ctx.caughtJerk(pool, ctx.devKey, ctx.baselines, {
+    slow, config: ctx.config, viewParts: ctx.parts, noteTs: ctx.t, symptoms: syms, actHint: ctx.actHint ?? null,
+  }) || {};
   const caught = ['yes', 'partly', 'no'].includes(r.caught) ? r.caught : 'no';
   return { caught, text: String(r.why || '').trim() || (caught === 'no' ? 'no skip that stood out' : 'skips') };
 }
@@ -1184,7 +1297,7 @@ function judge(c, ctx) {
   const where = `${plural(devEps.length, 'episode')} on ${name}${views ? ` (${views})` : ''} ${from === to ? `at ${to}` : `from ${from} to ${to}`}`;
   const frames = `${plural(sumOf(pool, framesOf), 'frame')} over ${where}`;
   const sym = new Set(c.symptoms);
-  const ctx2 = { ...ctx, bar: barAtNote(pool, ctx.t), parts: c.viewParts };
+  const ctx2 = { ...ctx, bar: barAtNote(pool, ctx.t), parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint };
 
   if (sym.has('meter-false-alarm')) {
     const counted = sumOf(pool, countedOf);
@@ -1297,14 +1410,46 @@ function zonedOf(ms, tz) {
 }
 // A slim episode in the collector's own shape, as tools/lib/notes-telemetry.mjs reads it. The page is the collector's
 // word for it: 'orbiflow' for the headline page's episodes (lib/pages.mjs), 'cut' for the old page's.
-function collectorShape(e, config) {
+export function collectorShape(e, config) {
   const head = primaryPage(config)?.key;
   const page = e.pageKey ? (e.pageKey === head ? 'orbiflow' : 'cut') : (e.pageSaid || '');
+  const [spStart] = Number.isFinite(e.ts) ? span(e, config) : [null];
+  const rawStart = Number(e.start) > 0 && (!Number.isFinite(e.ts) || Number(e.start) <= e.ts) ? Number(e.start) : null;
+  const clampedStart = rawStart !== null && spStart !== null ? Math.max(rawStart, spStart) : rawStart;
+  const rawDur = Math.max(0, Number(e.dur) || 0);
+  const spanDur = spStart !== null && Number.isFinite(e.ts) ? Math.max(0, e.ts - spStart) : null;
+  const clampedDur = clampedStart !== null && Number.isFinite(e.ts)
+    ? Math.max(0, e.ts - clampedStart)
+    : (spanDur !== null ? Math.min(rawDur, spanDur) : rawDur);
+  const gpuMetrics = {};
+  if (Number.isFinite(e.gpuQMax)) gpuMetrics.gpuQueueMsMax = e.gpuQMax;
+  if (typeof e.timerSupported === 'boolean') gpuMetrics.timerSupported = e.timerSupported;
+  if (Number.isFinite(e.gpuP95)) gpuMetrics.gpuMsP95 = e.gpuP95;
   return {
-    id: e.id, ts: e.ts, durationMs: Number(e.dur) || 0, episodeStartTs: Number(e.start) > 0 ? Number(e.start) : null,
+    id: e.id, ts: e.ts, durationMs: clampedDur, episodeStartTs: clampedStart,
     deviceLabel: e.dev || e.devKey || '?', buildId: e.build || 'untagged', host: e.host || '?', origin: '', page,
+    vp: e.vp || '', gpu: e.gpu || '',
     sig: e.sig || '?', print: e.print || '?', chart: e.chart || '?', frames: Number(e.frames) || 0, skips: Number(e.skips) || 0,
     pops: Number(e.pops) || 0, ghostMax: Number(e.ghost) || 0, fidWorstGrade: e.fid || '', fidGrade: e.fidGrade || '',
+    // Slowness / stall / onset / WebKit fields for upgraded formatNote()
+    ...(Number.isFinite(e.fps) ? { fps: e.fps } : {}),
+    ...(Number.isFinite(e.fpsMotion) ? { fpsMotion: e.fpsMotion } : {}),
+    ...(Number.isFinite(e.min1sFps) ? { min1sFps: e.min1sFps } : {}),
+    ...(Number.isFinite(e.hz) ? { hz: e.hz } : {}),
+    ...(Number.isFinite(e.pacerDiv) ? { pacerDiv: e.pacerDiv } : {}),
+    ...(Number.isFinite(e.intP95) ? { intervalP95Ms: e.intP95 } : {}),
+    ...(Number.isFinite(e.intMax) ? { intervalWorstMs: e.intMax } : {}),
+    ...(Number.isFinite(e.workMax) ? { frameWorkMaxMs: e.workMax } : {}),
+    ...(Number.isFinite(e.hoMax) ? { handoverMaxMs: e.hoMax } : {}),
+    ...(Object.keys(gpuMetrics).length ? { gpuMetrics } : {}),
+    ...(Number.isFinite(e.slowF) && e.slowF > 0 ? { slowFrames: e.slowF } : {}),
+    ...(Number.isFinite(e.verySlowF) && e.verySlowF > 0 ? { verySlowFrames: e.verySlowF } : {}),
+    ...(Number.isFinite(e.stallCount) && e.stallCount > 0 ? { stallCount: e.stallCount } : {}),
+    ...(Number.isFinite(e.onsetSkips) && e.onsetSkips > 0 ? { onsetSkips: e.onsetSkips } : {}),
+    ...(Number.isFinite(e.onsetWorstMs) && e.onsetWorstMs > 0 ? { onsetWorstMs: e.onsetWorstMs } : {}),
+    ...(Number.isFinite(e.webkitBegunLate) && e.webkitBegunLate > 0 ? { webkitBegunLate: e.webkitBegunLate } : {}),
+    ...(Number.isFinite(e.maxStallMs) && e.maxStallMs > 0 ? { maxStallMs: e.maxStallMs } : {}),
+    ...(Array.isArray(e.anom) && e.anom.length ? { anomalies: e.anom.map((k) => ({ kind: k })) } : {}),
     // (a zoom the store did not keep is left out: summarize reads Number(null) as a zoom of 0)
     primaryAction: e.act || '', zoom: Number.isFinite(e.zoom) ? e.zoom : undefined, canvasPx: e.canvasPx || null, urlHash: e.url || '',
   };
@@ -1357,8 +1502,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     caughtJerk: opts.caughtJerk ?? BASELINES?.caughtJerk ?? ruleCaughtJerk,
   };
   const out = [];
-  for (const n of notes || []) {
-    if (!n || !Number.isFinite(n.ts) || !isPageNote(n, eps, config)) continue;
+  for (const n of selectPageNotes(notes, eps, config)) {
     const c = classify(n.text);
     const [a, b] = noteWindow(n, config);
     const problem = c.category === 'jerk' || c.category === 'visual';

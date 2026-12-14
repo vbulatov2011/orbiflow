@@ -146,7 +146,7 @@ test('a ghosting note on the iPad shaped like 15:15 reads caught: the top line c
   assert.equal(n.category, 'visual');
   assert.equal(n.devKey, 'ipad');
   assert.equal(n.caught, 'yes', n.why);
-  assert.match(n.why, /^the top line's ghost count: 1,599 ghost frames in 2,160 frames of 3 episodes in the 7 minutes around the note: [\d.]+, more than the iPad's 75th percentile of 2.8/);
+  assert.match(n.why, /^the top line's ghost count: 1,599 ghost frames in 2,160 frames of 3 episodes in the 9 minutes around the note: [\d.]+, more than the iPad's 75th percentile of 2.8/);
   assert.equal(noteState(n), 'caught');
 });
 
@@ -155,7 +155,7 @@ test('the same note with a quiet meter reads missed', () => {
   const day = afternoon([0, 0, 0]);
   const n = join1(SAYS_GHOSTS, day, T(15, 16), [...week, ...day]);
   assert.equal(n.caught, 'no', n.why);
-  assert.match(n.why, /^no ghosting detector fired in the 7 minutes around the note/);
+  assert.match(n.why, /^no ghosting detector fired in the 9 minutes around the note/);
   assert.ok(isMissed(n));
 });
 

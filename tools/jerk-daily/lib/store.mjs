@@ -26,12 +26,13 @@ import { compareIds, defaultSleep, exportHeaders, exportUrl, fetchJson, nextUppe
 // tenth of a percent of the budget.
 export const DEFAULT_MAX_READ_SHARE = 0.9;
 export const DEFAULT_PAGES_PAST_SHARE = 8;
-// config.telemetry.overlapMin: each sync asks again for the 15 minutes before the newest stored row. A row's `ts` is
-// the end of its episode on the client's clock, and the row reaches the worker later: on the export of 6–11 Dec 2026
-// (11,194 rows) receivedAt − ts had a median of 1 s, a 99.9th percentile of 17.5 s and a maximum of 374.5 s, and no row
-// came more than 15 minutes late. Device clocks ran up to 2.2 s ahead, and the worker clamps ts to receivedAt, so no
-// row is dated after it arrived.
-export const DEFAULT_OVERLAP_MIN = 15;
+// config.telemetry.overlapMin: each sync asks again for the 90 minutes before the newest stored row. A row's `ts` is
+// the end of its episode on the client's clock, and backgrounded mobile tabs can queue uploads far past 15 minutes
+// (Pixel 10 #13098 uploaded 81.4 minutes late; iPad Chrome up to 12.6 minutes late). Device clocks ran up to 2.2 s
+// ahead, and the worker clamps ts to receivedAt, so no row is dated after it arrived.
+export const DEFAULT_OVERLAP_MIN = 90;
+// Polite pause between pages when the budget endpoint is unavailable and we fall back to bounded paging.
+export const DEFAULT_UNKNOWN_BUDGET_DELAY_MS = 250;
 // config.telemetry.backfillDays: what an empty store fetches when the caller names no start (a day and the seven
 // before it, which baselines need).
 export const DEFAULT_BACKFILL_DAYS = 8;
@@ -240,24 +241,37 @@ export async function readBudget({ config, fetchImpl = globalThis.fetch, sleepIm
       const u = pick(body);
       const share = shareOf(u);
       if (share === null) { errors.push(`${path} had no read counters`); continue; }
+      const { rowsRead, limit, period } = readCountersOf(u);
       return {
-        readShare: share, rowsRead: num(u?.today?.rowsRead), limit: num(u?.limits?.rowsReadDaily),
+        readShare: share, rowsRead, limit, period, plan: u?.plan ?? null,
         dayUtc: u?.dayUtc ?? null, resetsAtUtc: u?.resetsAtUtc ?? null, source, error: null,
       };
     } catch (err) {
       errors.push(`${path}: ${err?.message || err}`);
     }
   }
-  return { readShare: null, rowsRead: null, limit: null, dayUtc: null, resetsAtUtc: null, source: null, error: errors.join('; ') };
+  return { readShare: null, rowsRead: null, limit: null, period: null, plan: null, dayUtc: null, resetsAtUtc: null, source: null, error: errors.join('; ') };
 }
 
 const num = (v) => (isNum(v) ? Number(v) : null);
 
+function readCountersOf(u) {
+  if (!u || typeof u !== 'object') return { rowsRead: null, limit: null, period: null };
+  const dRead = num(u.today?.rowsRead), dLimit = num(u.limits?.rowsReadDaily);
+  const mRead = num(u.month?.rowsRead ?? u.thisMonth?.rowsRead ?? u.monthly?.rowsRead);
+  const mLimit = num(u.limits?.rowsReadMonthly ?? u.limitsMonthly?.rowsRead);
+  // Prefer monthly counters when the worker explicitly reports paid monthly usage and monthly counters are present,
+  // or when daily counters are absent; otherwise use daily counters (which paid-plan /api/usage keeps backward-compatible).
+  if (dRead !== null && dLimit) return { rowsRead: dRead, limit: dLimit, period: 'daily' };
+  if (mRead !== null && mLimit) return { rowsRead: mRead, limit: mLimit, period: 'monthly' };
+  return { rowsRead: dRead ?? mRead, limit: dLimit ?? mLimit, period: mLimit && !dLimit ? 'monthly' : dLimit ? 'daily' : null };
+}
+
 function shareOf(u) {
   if (!u || typeof u !== 'object') return null;
-  const read = num(u.today?.rowsRead), limit = num(u.limits?.rowsReadDaily);
-  if (read !== null && limit) return read / limit;
-  const pct = num(u.pct?.rowsRead);
+  const { rowsRead, limit } = readCountersOf(u);
+  if (rowsRead !== null && limit) return rowsRead / limit;
+  const pct = num(u.pct?.rowsRead ?? u.pct?.rowsReadMonthly);
   return pct !== null ? pct / 100 : null;
 }
 
@@ -269,12 +283,13 @@ const pctText = (share) => `${Math.round(share * 1000) / 10}%`;
 // Pages the export down from `to` (null: from the newest row) to `from`, newest first, by bucketTo (nextUpper),
 // until a short page; never by offset (lib/telemetry.mjs exportUrl says why). Each page goes to onPage. More than
 // `maxPages` is an error, unless `room` (the pages a spent budget leaves) runs out first: then it stops there, `short`.
-async function pageDown({ base, from, to, pageSize, fetchOpts, maxPages, room = Infinity, onPage }) {
+async function pageDown({ base, from, to, pageSize, fetchOpts, maxPages, room = Infinity, pageDelayMs = 0, sleepImpl = defaultSleep, onPage }) {
   let upper = Number.isFinite(to) ? to : null;
   let pages = 0, seen = 0;
   for (;;) {
     if (pages >= room) return { pages, seen, short: true };
     if (pages >= maxPages) throw new Error(`store: more than ${maxPages} pages of ${pageSize}; stopped (the next sync goes on from the cursor)`);
+    if (pages > 0 && pageDelayMs > 0) await sleepImpl(pageDelayMs);
     const url = exportUrl(base, { from, to: upper, limit: pageSize });
     const body = await fetchJson(url, fetchOpts);
     const rows = body && Array.isArray(body.episodes) ? body.episodes : null;
@@ -334,23 +349,26 @@ export async function syncStore({
     fetched: 0, pages: 0, skipped: null, readShare: budget.readShare, cursorTs: cursor ? Number(cursor.lastTs) : null,
     fromTs: null, coveredFrom: cursor && isNum(cursor.coveredFrom) ? Number(cursor.coveredFrom) : null, seen: 0, days: [], budget,
   };
-  if (budget.readShare === null) {
-    result.skipped = `read budget unknown (${budget.error})`;
-    say(`store: ${result.skipped}: nothing fetched (an unknown budget counts as spent)`);
-    return result;
+  const unknown = budget.readShare === null;
+  const spent = !unknown && budget.readShare > maxShare;
+  const bounded = unknown || spent;
+  const pageDelayMs = unknown ? Math.max(0, configured(t.unknownBudgetDelayMs, DEFAULT_UNKNOWN_BUDGET_DELAY_MS)) : 0;
+  if (unknown) {
+    say(`store: read budget unknown (${budget.error}): polite bounded sync${pagesPast ? ` of at most ${pagesPast} ${pagesPast === 1 ? 'page' : 'pages'}` : ': nothing fetched'}`);
+  } else {
+    say(`store: read budget at ${pctText(budget.readShare)}${budget.plan ? ` (${budget.plan}, ${budget.source})` : ` (${budget.source})`}`);
   }
-  say(`store: read budget at ${pctText(budget.readShare)} (${budget.source})`);
-  const spent = budget.readShare > maxShare;
-  // the sync stopped short of what it was asked for, because the budget is spent: the cursor stays as the last complete
-  // pass left it, so the next sync asks again
+  // the sync stopped short of what it was asked for, because the budget is spent or unknown: the cursor stays as the
+  // last complete pass left it, so the next sync asks again
   const stopShort = () => {
-    result.skipped = `read budget at ${pctText(budget.readShare)}`;
+    result.skipped = unknown ? `read budget unknown (${budget.error})` : `read budget at ${pctText(budget.readShare)}`;
     result.days = [...days].sort();
-    say(`store: ${result.skipped}, over ${pctText(maxShare)}: ${result.pages ? `stopped after ${result.pages} ${result.pages === 1 ? 'page' : 'pages'} (${result.fetched} new rows), with more to fetch` : 'nothing fetched'}`);
+    const how = result.pages ? `stopped after ${result.pages} ${result.pages === 1 ? 'page' : 'pages'} (${result.fetched} new rows), with more to fetch` : 'nothing fetched';
+    say(unknown ? `store: ${result.skipped}: ${how}` : `store: ${result.skipped}, over ${pctText(maxShare)}: ${how}`);
     return result;
   };
   const days = new Set();
-  if (spent && pagesPast === 0) return stopShort();
+  if (bounded && pagesPast === 0) return stopShort();
   if (spent) say(`store: over ${pctText(maxShare)}: at most ${pagesPast} ${pagesPast === 1 ? 'page' : 'pages'} this time`);
 
   const pageSize = pageSizeOf(config);
@@ -359,7 +377,8 @@ export async function syncStore({
   const pass = async (label, from, to) => {
     const top = newTop();
     const { pages, seen, short } = await pageDown({
-      base, from, to, pageSize, fetchOpts, maxPages, room: spent ? pagesPast - result.pages : Infinity,
+      base, from, to, pageSize, fetchOpts, maxPages, room: bounded ? pagesPast - result.pages : Infinity,
+      pageDelayMs, sleepImpl,
       onPage: (rows, { page, upper }) => {
         for (const r of rows) { const h = rowHead(r); if (h) trackTop(top, h); }
         const { added, days: d } = appendRows(config, rows, idsOf);

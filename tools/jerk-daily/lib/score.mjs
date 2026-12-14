@@ -612,6 +612,8 @@ function scoreDevice(dev, { agg, notes, lab, prior, config, resolved, S, scopeTo
     unattended,
     otherWindow: live?.otherWindow && typeof live.otherWindow === 'object' ? live.otherWindow : null,
     byHost: hostSplitOf(live),
+    ...(live?.byModel && typeof live.byModel === 'object' ? { byModel: live.byModel } : {}),
+    ...(live?.slowness && typeof live.slowness === 'object' ? { slowness: live.slowness } : {}),
     pageRows: otherPageRows(agg, dev.key),
     buildsBySkips: builds,
     offMain: offMainOf(builds, S),

@@ -8,10 +8,10 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig, dayBounds } from '../lib/day.mjs';
 import {
-  fetchDay, fetchJson, exportUrl, nextUpper, pageSizeOf, exportHeaders, slim, deviceKey, viewKey, countedSkips, aggregate,
+  fetchDay, fetchJson, exportUrl, nextUpper, pageSizeOf, exportHeaders, slim, deviceKey, deviceModelOf, viewKey, countedSkips, aggregate,
   summarizeExcluded, perDayFile, toJsonl, fromJsonl, normalizeCauseKey, HIDING_TAIL_MS, EXCLUDED_WHY, EXPORT_MAX_LIMIT,
   annotateAttended, basisOf, watched, hasHand, isHandAct, NOT_HAND, ATTENDED_WINDOW_MS, sessionKey, sessionKeyOf,
-  otherWindowStats, attendedPart, hostClass, HOSTS, drawingMs, LONG_SPAN_MS,
+  otherWindowStats, attendedPart, hostClass, HOSTS, drawingMs, LONG_SPAN_MS, isZeroSkipSlow,
 } from '../lib/telemetry.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -241,10 +241,41 @@ test('deviceKey tags his five devices by label and viewport, everything else as 
   assert.equal(k('iPad · Chrome 158 · GPU', '1376x894'), 'ipad');
   assert.equal(k('iPad · Chrome 158 · GPU', '1376x836'), 'ipad');
   assert.equal(k('iPad · Safari 27.2 · GPU', '1376x900'), 'ipad');
-  assert.equal(k('iPad · Chrome 158 · GPU', '1032x1290'), 'ipad', 'portrait');
-  assert.equal(k('iPad · Safari 26.1 · GPU', '1366x950'), 'other', 'an older iPad reports 1366');
-  assert.equal(k('iPad · Chrome 158 · GPU', '1024x704'), 'other', 'or 1024');
+  assert.equal(k('iPad · Chrome 158 · GPU', '1032x1290'), 'ipad', 'portrait M4');
+  // M1 iPad Pro (12.9": 1366x917 / 1366x900 / portrait 1024x1260) and Split View / Stage Manager (744x829) now match ipad
+  assert.equal(k('iPad · Safari 18.5 · GPU', '1366x917'), 'ipad', 'M1 iPad Pro Safari');
+  assert.equal(k('iPad · Chrome 137 · GPU', '1366x900'), 'ipad', 'M1 iPad Pro Chrome');
+  assert.equal(k('iPad · Safari 18.5 · GPU', '1024x1260'), 'ipad', 'portrait M1 iPad Pro');
+  assert.equal(k('iPad · Chrome 159 · GPU', '744x829'), 'ipad', 'Split View iPad');
+  assert.equal(k('iPad (M1) · Safari 18.5 · GPU', ''), 'ipad', 'explicit M1 model tag');
+  assert.equal(k('iPad · Chrome 158 · GPU', '1024x704'), 'other', 'old 9.7" 1024x704 iPad stays other');
+  assert.equal(k('iPad · Chrome 158 · GPU', '1194x834'), 'other', 'stranger 11" iPad Pro stays other');
+  assert.equal(k('iPad · Chrome 158 · GPU', '1180x820'), 'other', 'stranger 11" iPad Air stays other');
+  assert.equal(k('iPad · Chrome 158 · GPU', '1080x810'), 'other', 'stranger 10th-gen iPad stays other');
+  assert.equal(k('iPad · Chrome 158 · GPU', '834x1070'), 'other', 'stranger portrait 11" iPad stays other');
   assert.equal(k('iPad · Chrome 158 · GPU', ''), 'other', 'no viewport, no iPad Pro');
+  // MacBook Safari (macOS 10.15 · Safari 26/27 · GPU at Retina MacBook viewport) matches m5
+  assert.equal(deviceKey({ deviceLabel: 'macOS 10.15 · Safari 26.6 · GPU', vp: '1625x1033', dpr: 2 }, config), 'm5');
+  assert.equal(deviceKey({ deviceLabel: 'macOS 10.15 · Safari 27.0 · GPU', vp: '1411x837', dpr: 2 }, config), 'm5');
+  assert.equal(deviceKey({ deviceLabel: 'macOS 10.15 · Safari 26.6 · GPU', vp: '1625x1033', dpr: 1 }, config), 'other', 'non-Retina Safari stays other');
+  assert.equal(deviceKey({ deviceLabel: 'macOS 10.15 · Safari 26.6 · GPU', vp: '1625x1033' }, config), 'other', 'missing-dpr Safari stays other');
+  assert.equal(deviceKey({ deviceLabel: 'macOS 10.15 · Safari 17.0 · GPU', vp: '1625x1033', dpr: 2 }, config), 'other', 'older Safari stays other');
+  // Pixel 9/10 Spacesheep iframe ch-ua-model strip fallback (generic Android + GPU)
+  assert.equal(deviceKey({ deviceLabel: 'Android 10 · Chrome 158 · PowerVR D-Series DXT-48-1536', vp: '443x771' }, config), 'pixel10');
+  assert.equal(deviceKey({ deviceLabel: 'Android 10 · Chrome 158', gpu: 'ANGLE (Imagination Technologies, PowerVR D-Series DXT-48-1536)', vp: '443x771' }, config), 'pixel10');
+  assert.equal(deviceKey({ deviceLabel: 'Android 10 · Chrome 158 · Mali-G715', vp: '448x875' }, config), 'pixel9');
+  assert.equal(deviceKey({ deviceLabel: 'Android 10 · Chrome 158', gpu: 'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)', vp: '448x875' }, config), 'pixel9');
+  // Private deviceIds map takes precedence over labels (supports both {id: key} and {key: [ids]})
+  const withIds = { ...config, private: { deviceIds: { dev_priv_m5: 'm5', ipad: ['dev_priv_ipad'] } } };
+  assert.equal(deviceKey({ deviceId: 'dev_priv_m5', deviceLabel: 'macOS 10.15 · Safari 18 · GPU', vp: '800x600' }, withIds), 'm5');
+  assert.equal(deviceKey({ deviceId: 'dev_priv_ipad', deviceLabel: 'iPad · Safari 18 · GPU', vp: '' }, withIds), 'ipad');
+  // Sub-model tagging distinguishes M4 vs M1 vs Split View on iPad, and Chrome vs Safari on M5
+  assert.equal(deviceModelOf({ deviceLabel: 'iPad · Chrome 159 · GPU', vp: '1376x1032' }, 'ipad'), 'M4');
+  assert.equal(deviceModelOf({ deviceLabel: 'iPad · Safari 18.5 · GPU', vp: '1366x917' }, 'ipad'), 'M1');
+  assert.equal(deviceModelOf({ deviceLabel: 'iPad · Safari 18.5 · GPU', vp: '1024x1260' }, 'ipad'), 'M1');
+  assert.equal(deviceModelOf({ deviceLabel: 'iPad · Chrome 159 · GPU', vp: '744x829' }, 'ipad'), 'Split View');
+  assert.equal(deviceModelOf({ deviceLabel: 'macOS 10.15 · Safari 27.0 · GPU', vp: '1411x837' }, 'm5'), 'Safari');
+  assert.equal(deviceModelOf({ deviceLabel: 'macOS 26 · Chrome 158 · M5 Max', vp: '1705x1082' }, 'm5'), 'Chrome');
   assert.equal(k('Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536', '443x771'), 'pixel10');
   assert.equal(k('Pixel 9 Pro XL · Chrome 158 · Mali-G715', '448x875'), 'pixel9');
   // other people's machines of the same families, seen in the export of 6–11 Dec 2026, are not his devices
@@ -841,4 +872,81 @@ test('the fixture is synthetic', () => {
     assert.match(e.deviceId, /^dev_fixture_/);
     assert.match(e.sessionId, /^ses_fixture_/);
   }
+});
+
+test('slim retains all shared slowness/stall/onset/WebKit fields, guards f=0 bleed, and aggregate surfaces slowness and byModel', () => {
+  const raw = {
+    ...rawById(900102),
+    id: 999001, deviceLabel: 'iPad · Chrome 159 · GPU', deviceName: undefined, device: undefined, vp: '1376x1032', dpr: 2,
+    frames: 519, skips: 0, fps: 60, slowFrames: 76, intervalP95Ms: 24.5, intervalWorstMs: 50.4,
+    shownLatencyMs: 0, maxShownLateMs: 0, frameWorkMaxMs: 43.1, handoverMaxMs: 11.44,
+    viewSwitchMs: 185, lostRefreshes: 2, pacerDiv: 2, drsScale: 0.75,
+    gpuMetrics: { gpuQueueMsMax: 38.2, gpuMsP95: 0, timerSupported: false },
+    diagnostics: {
+      fpsMotion: 46.2, min1sFps: 41.5, verySlowFrames: 4, stallCount: 1, maxStallMs: 310.4,
+      onsetSkips: 2, onsetWorstMs: 36.8, webkitBegunLate: 5, longTasks: 1, maxLongTaskMs: 72.3,
+    },
+  };
+  const s = slim(raw, config);
+  assert.equal(s.devKey, 'ipad');
+  assert.equal(s.devModel, 'M4');
+  assert.equal(s.fps, 60);
+  assert.equal(s.fpsMotion, 46.2);
+  assert.equal(s.min1sFps, 41.5);
+  assert.equal(s.slowF, 76);
+  assert.equal(s.verySlowF, 4);
+  assert.equal(s.intP95, 24.5);
+  assert.equal(s.intMax, 50.4);
+  assert.equal(s.workMax, 43.1);
+  assert.equal(s.switchMs, 185);
+  assert.equal(s.lostRef, 2);
+  assert.equal(s.pacerDiv, 2);
+  assert.equal(s.drsScale, 0.75);
+  assert.equal(s.stallCount, 1);
+  assert.equal(s.maxStallMs, 310.4);
+  assert.equal(s.onsetSkips, 2);
+  assert.equal(s.onsetWorstMs, 36.8);
+  assert.equal(s.webkitBegunLate, 5);
+  assert.equal(s.gpuQMax, 38.2);
+  assert.equal(s.gpuP95, null, 'timerSupported=false keeps gpuP95 null instead of misleading 0');
+  assert.equal(s.timerSupported, false);
+  assert.equal(isZeroSkipSlow(s, config), true);
+  // round-trips through telemetry.jsonl and re-slim cleanly
+  assert.deepEqual(slim(fromJsonl(toJsonl([s]))[0], config), s);
+  // Spacesheep ch-ua-model-stripped Pixel 9/10 preserve `gpu` so re-slimming stays idempotent
+  const p10Raw = { ...rawById(900102), id: 999004, deviceLabel: 'Android 10 · Chrome 158', deviceName: undefined, device: undefined, gpu: 'ANGLE (Imagination Technologies, PowerVR D-Series DXT-48-1536)', vp: '443x771' };
+  const p10Slim = slim(p10Raw, config);
+  assert.equal(p10Slim.devKey, 'pixel10');
+  assert.match(p10Slim.gpu, /PowerVR/);
+  assert.deepEqual(slim(fromJsonl(toJsonl([p10Slim]))[0], config), p10Slim, 'Pixel 10 GPU re-slim is idempotent');
+  const p9Raw = { ...rawById(900102), id: 999005, deviceLabel: 'Android 10 · Chrome 158', deviceName: undefined, device: undefined, gpu: 'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)', vp: '448x875' };
+  const p9Slim = slim(p9Raw, config);
+  assert.equal(p9Slim.devKey, 'pixel9');
+  assert.deepEqual(slim(fromJsonl(toJsonl([p9Slim]))[0], config), p9Slim, 'Pixel 9 GPU re-slim is idempotent');
+  // frames === 0 guards against legacy stale fps / intervalWorstMs / slowFrames bleed
+  const zeroF = slim({ ...raw, id: 999002, frames: 0, skips: 0 }, config);
+  assert.deepEqual([zeroF.fps, zeroF.fpsMotion, zeroF.min1sFps, zeroF.intP95, zeroF.intMax, zeroF.slowF], [null, null, null, null, null, 0]);
+  assert.equal(zeroF.maxStallMs, 310.4, 'stalls still preserved on 0-frame freeze');
+
+  // M1 iPad episode joins the same ipad aggregate with distinct byModel breakdown
+  const m1Raw = { ...rawById(900102), id: 999003, deviceLabel: 'iPad · Safari 18.5 · GPU', deviceName: undefined, device: undefined, vp: '1366x917', dpr: 2, frames: 700, skips: 2, slowFrames: 5 };
+  const m1 = slim(m1Raw, config);
+  assert.equal(m1.devKey, 'ipad');
+  assert.equal(m1.devModel, 'M1');
+  const agg = aggregate([s, m1], config, { date: DATE });
+  const ip = agg.devices.ipad;
+  assert.equal(ip.slowness.zeroSkipSlowEpisodes, 1);
+  assert.equal(ip.slowness.slowFrames, 81);
+  assert.equal(ip.slowness.worstIntervalMs, 50.4);
+  assert.equal(ip.slowness.maxWorkMs, 43.1);
+  assert.equal(ip.slowness.maxStallMs, 310.4);
+  assert.equal(ip.slowness.min1sFps, 41.5);
+  assert.equal(ip.slowness.webkitBegunLate, 5);
+  assert.equal(ip.slowness.onsetSkips, 2);
+  assert.deepEqual(Object.keys(ip.byModel).sort(), ['M1', 'M4']);
+  assert.equal(ip.byModel.M4.frames, 519);
+  assert.equal(ip.byModel.M1.frames, 700);
+  const vCell = agg.views[0].perDevice.ipad;
+  assert.equal(vCell.slowness.zeroSkipSlowEpisodes, 1);
+  assert.equal(vCell.slowness.webkitBegunLate, 5);
 });
