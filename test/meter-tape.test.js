@@ -1,17 +1,20 @@
 // meter-tape.test.js — the meters' tape (tools/meter-tape.mjs, tools/lib/meter-tape.mjs) held to what it is for: a tape
 // that a replay gives back without a difference, where the meters are as they were; that names, at its first call, the
-// place where meters that were spoiled part from it; that sees, replayed as WebKit through two trees, a spoiling of
-// WebKit's own rule that the browser's replay cannot see; that is one file, byte for byte, however often it is
-// recorded; and a --spoil that replays a spoiling against the tapes that run its code, names the code none runs, takes
-// an earlier run's verdicts from their lines, and, where a process of its own ends early, gives no spoiling twice and
-// does not go on for ever.
+// place where meters that were spoiled part from it; that holds every episode whole, those the logger's own timers make
+// too; that sees, replayed as WebKit through two trees, a spoiling of WebKit's own rule that the browser's replay cannot
+// see; that is one file, byte for byte, however often it is recorded; a replay that names each changed file the host
+// runs, which it never runs itself (the meters' own files among them: what the host runs of them is named, file by
+// file); and a --spoil that replays a spoiling against the tapes that run its code, names the code none runs, takes an
+// earlier run's verdicts from their lines, and, where a process of its own ends early, gives no spoiling twice and does
+// not go on for ever.
 //
 // Its host here is the page's own (src/page-fidelity.js, createPageFidelity) on stand-ins, driven by a script in Node
 // (recordScripted): what a browser adds (golden frames' cells, the GL pipe, the hand's events) is the tool's to record,
-// and its own runs say so (the lane's report). Three spoilings, one in each kind of meter: a share of a frame's time in
-// src/vsync.js, a grade of the ghosting in src/fidelity.js, a rounding of the episode's numbers in src/skip-log-format.js.
-// Each is set beside a recording of the spoiled tree itself: the replay must name the same first call as the two
-// recordings part at.
+// and its own runs say so (the lane's reports). Seven spoilings, of each kind of meter and of the logger: a share of a
+// frame's time in src/vsync.js, a grade of the ghosting in src/fidelity.js, a rounding of the episode's numbers in
+// src/skip-log-format.js, and in src/skip-log.js a timer's argument, a field from the wrong clock, a field of an episode
+// the logger's own timer makes, and a count since the episode before not moved on. Each is set beside a recording of
+// the spoiled tree itself: the replay must name the same first call as the two recordings part at.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -96,6 +99,11 @@ test('a scripted host\'s tape holds the four doors\' calls, the logger\'s questi
   const flushes = tape.top.filter((e) => e.w === 'log.flush');
   assert.equal(flushes.length, 2);
   assert.ok(flushes.every((e) => e.r && e.r.episodeId && Number.isFinite(e.r.skips) && e.r.device && Array.isArray(e.r.skipEvents)), 'two episodes, each whole on the tape');
+  // (and every episode the logger made, those its own timers flushed too: they cross no door of their own)
+  const listed = tape.top.filter((e) => e.w === 'log.list');
+  assert.equal(listed.length, 1);
+  assert.deepEqual(listed[0].r.map((ep) => ep.reason), ['visit', 'marker', 'idle', 'marker'], 'the visit\'s and the idle one, made by the logger\'s timers, beside the two asked for');
+  assert.deepEqual(listed[0].r.filter((ep) => ep.reason === 'marker').map((ep) => ep.episodeId), flushes.map((e) => e.r.episodeId));
   const all = [...T.entriesOf(tape.top)].map(([, e]) => e);
   assert.ok(all.some((e) => e.k === 'in' && e.f !== undefined && /setTimeout/.test(tape.foot.fnNames[e.f])), 'a timer of the logger fired, as an entry of its own');
   assert.ok(all.some((e) => e.k === 'out' && /getView/.test((tape.foot.names[e.i] || {}).as || '')), 'the logger asked the page what it shows');
@@ -141,6 +149,11 @@ const SPOILINGS = [
   { name: 'the episode\'s rounding to a tenth (src/skip-log-format.js, round1 to hundredths)', file: 'skip-log-format.js', was: 'export const round1 = (v) => (Number.isFinite(v) ? +v.toFixed(1) : 0);', is: 'export const round1 = (v) => (Number.isFinite(v) ? +v.toFixed(2) : 0);', told: /^the answer of log\.flush\(…\), at \w/ },
   { name: 'the logger\'s idle timer, 8000 ms into 8001 (src/skip-log.js): told at the argument it hands setTimeout', file: 'skip-log.js', was: "(host === 'spacesheep' ? 5000 : 8000)", is: "(host === 'spacesheep' ? 5000 : 8001)", told: /^the arguments of setTimeout\(…\) asked, at \[1\]$/ },
   { name: 'an episode\'s duration from the page\'s clock, not the wall clock (src/skip-log.js, durationMs)', file: 'skip-log.js', was: 'const durationMsNow = Math.max(0, Math.round(tNow - episodeStartMs));', is: 'const durationMsNow = Math.max(0, Math.round(perfNow() - episodeStartPerfMs));', told: /^the answer of log\.flush\(…\), at durationMs$/ },
+  // (the sixth and seventh, the second look's must 2: an episode the logger's own timer flushes crosses no door but the
+  // stored list, which keeps a few of its fields, so it is on the tape only through list(); and a count "since the
+  // episode before" not moved on at a flush is seen only where the episode before had some)
+  { name: 'the visit episode\'s face, a field the stored list leaves out (src/skip-log.js, markFace): told by list()', file: 'skip-log.js', was: '      markFace,\n', is: "      markFace: reason === 'visit' ? `${markFace}~` : markFace,\n", told: /^the answer of log\.list\(…\), at \[0\]\.markFace$/ },
+  { name: 'the skips since the episode before, not moved on at a flush (src/skip-log.js, lastReportedSkips)', file: 'skip-log.js', was: '    lastReportedSkips = totalSkips;\n', is: '    lastReportedSkips = Math.min(lastReportedSkips, totalSkips);\n', told: /^the answer of log\.(flush|list)\(…\), at (\[\d\]\.)?(skips|cursorRange\.sync\.fromSkips)$/ },
 ];
 
 for (const spoil of SPOILINGS) {
@@ -171,6 +184,73 @@ test('the wall clock is the recording\'s: whole milliseconds where the head says
   assert.ok(r.first, 'the same tape replayed with the page\'s clock as its wall clock parts from it');
   assert.equal(T.wallOf({ day: 1000 })(0.75), 1000.75, 'a tape of the first tool: the page\'s clock');
   assert.equal(T.wallOf({ day: 1000, wall: 'ms' })(0.75), 1000, 'a tape that says so: whole milliseconds');
+});
+
+test('what the host runs of the meters\' own files is named, file by file, and --replay holds only the rest', () => {
+  // (--replay runs what the doors' makers make; the host imports more of the same files, and a change there lived 195 of
+  // 195 tapes: the second look of Mon 14 Dec 2026, N9a and N9b)
+  const { inside, reach } = T.hostReach(SRC);
+  const by = (file, name) => [...((reach.get(file) || new Map()).get(name) || [])];
+  assert.ok(inside.has('vsync.js') && inside.has('rhythm.js') && inside.has('fidelity-math.js') && inside.has('skip-log-capture.js'), 'the meters\' own files');
+  assert.ok(by('vsync.js', 'createFrameEndClock').includes('loop.js'), 'the frame-end clock (vsync.js), the host\'s: loop.js');
+  assert.ok(by('vsync.js', 'defaultSlowScreens').some((w) => /the tape's door/.test(w)), 'what the tape\'s door reads before the monitor is made');
+  for (const d of T.DOORS.filter((x) => !x.outside)) assert.equal(by(d.file, d.factory).length, 0, `${d.factory}: a door's maker is the tape's, not the host's`);
+  assert.ok(by('fidelity-math.js', 'computeCameraFidelityMotion').includes('page-fidelity.js'), 'the camera\'s motion: taken from fidelity.js, made in fidelity-math.js');
+  assert.ok(by('fidelity-math.js', 'STATS_FS').includes('fidelity-gl.js'), 'the GL pipe\'s shaders: the outside is the host\'s');
+  assert.ok(by('rhythm.js', 'createRhythm').includes('through vendor/motion/motion-60hz.js'), 'the rhythm, run by the pacer: a file of the meters\' own the host runs');
+  assert.ok(by('rhythm.js', 'begunLate').includes('canvas-probe.js'));
+  assert.ok(by('latency.js', 'fmtFps').includes('page-meter.js') && by('skip-log-format.js', 'readParam').includes('page-meter.js'));
+  assert.deepEqual([...reach.get('skip-log.js').keys()], ['DEFAULT_TELEMETRY_ENDPOINT'], 'of skip-log.js the host takes only a name it passes on');
+  assert.ok(!reach.has('skip-log-capture.js'), 'so what skip-log.js imports is not the host\'s through it');
+  const { held, host } = T.heldByReplay(['src/vsync.js', 'src/fidelity-math.js', 'src/rhythm.js', 'src/skip-log-capture.js', 'src/page-fidelity.js', 'data/prints.json'], [T.hostReach(SRC)]);
+  assert.deepEqual(held, ['src/skip-log-capture.js']);
+  assert.deepEqual(host.map(([f]) => f), ['src/vsync.js', 'src/fidelity-math.js', 'src/rhythm.js', 'src/page-fidelity.js', 'data/prints.json']);
+  assert.match(host[0][1], /^the meters' own, and the host's too: .*createFrameEndClock \(loop\.js\)/);
+  assert.equal(host[3][1], 'the host\'s own');
+  assert.deepEqual(T.importsOf("import a, { b as c, d } from './x.js';\nexport { e as f } from './y.js';\nexport * from './z.js';\nimport './w.js';\nconst m = import('./v.js');"),
+    [{ spec: './x.js', names: ['b', 'd', 'default'] }, { spec: './w.js', names: [''] }, { spec: './v.js', names: ['*'] }, { spec: './z.js', names: ['*'], re: [['*', '*']] }, { spec: './y.js', names: ['e'], re: [['e', 'f']] }]);
+});
+
+test('the replay names, through a git tree, a changed file of the meters\' own that the host runs, and passes one it holds', async (t) => {
+  const { spawnSync } = await import('node:child_process');
+  const { tape } = await clean(t);
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (/^GIT_/.test(k)) delete env[k];
+  delete env.NODE_TEST_CONTEXT;
+  const tree = copyOf(t), git = (...a) => spawnSync('git', ['-C', tree, '-c', 'user.name=meter-tape', '-c', 'user.email=meter-tape@localhost', '-c', 'commit.gpgsign=false', ...a], { env, encoding: 'utf8' });
+  assert.equal(git('init', '-q').status, 0);
+  assert.equal(git('add', 'src').status, 0);
+  assert.equal(git('commit', '-q', '-m', 'base').status, 0);
+  const base = git('rev-parse', 'HEAD').stdout.trim();
+  const tapes = T.tmpDir('test-note');
+  made.push(tapes);
+  T.writeTape(path.join(tapes, 'scripted.tape.gz'), { head: tape.head, lines: tape.lines, foot: tape.foot });
+  fs.writeFileSync(path.join(tapes, '_tapes.json'), JSON.stringify({ commit: base }));
+  const replay = () => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'meter-tape.mjs'), '--replay', tapes, '--src', tree], { env, encoding: 'utf8', timeout: 120000 });
+  // (N9b of the second look: the frame-end clock, which loop.js runs, reads a frame's end 1 ms late: no tape of the
+  // meters sees it, the scripted one neither)
+  const file = path.join(tree, 'src', 'vsync.js'), was = fs.readFileSync(file, 'utf8');
+  assert.ok(was.includes('const t = performance.now(), s = cur;'), 'createFrameEndClock reads the clock so (mend the test if vsync.js was changed)');
+  fs.writeFileSync(file, was.replace('const t = performance.now(), s = cur;', 'const t = performance.now() + 1, s = cur;'));
+  const r = replay();
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /1 of 1 the same/);
+  const note = r.stdout.split('\n').filter((l) => /^NOTE: 1 file that differs from [0-9a-f]{7}/.test(l));
+  assert.equal(note.length, 2, `the NOTE at the replay's top and foot:\n${r.stdout}`);
+  assert.match(r.stdout, /\n {4}src\/vsync\.js \(the meters' own, and the host's too: .*createFrameEndClock \(loop\.js\)/);
+  // (a file the host runs nothing of: the replay holds it, and says so without a NOTE)
+  fs.writeFileSync(file, was);
+  const capture = path.join(tree, 'src', 'skip-log-capture.js');
+  fs.appendFileSync(capture, '\n// (a line more)\n');
+  const r2 = replay();
+  assert.equal(r2.status, 0, `${r2.stdout}\n${r2.stderr}`);
+  assert.ok(!/NOTE/.test(r2.stdout), r2.stdout);
+  assert.match(r2.stdout, /note: 1 file of the meters' own that the host does not run differs from [0-9a-f]{7}: src\/skip-log-capture\.js; this replay holds it/);
+  // (and a tree that is no git tree of its own: the replay cannot tell, and says so rather than nothing)
+  const loose = copyOf(t);
+  const r3 = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'meter-tape.mjs'), '--replay', tapes, '--src', loose], { env, encoding: 'utf8', timeout: 120000 });
+  assert.equal(r3.status, 0, `${r3.stdout}\n${r3.stderr}`);
+  assert.match(r3.stdout, /note: whether this tree differs from the tapes' commit in a file the host runs cannot be told here \(.* is not a git tree of its own\)/);
 });
 
 /** A tape like `tape` with its foot (or head, or one entry) changed by `edit`, as a new object. */

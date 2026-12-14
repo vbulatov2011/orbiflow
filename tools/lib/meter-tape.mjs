@@ -79,6 +79,143 @@ export function insideFiles(srcDir, roots, skip = []) {
   return [...out].sort();
 }
 
+/**
+ * What a door's shim reads of the meters' files outside the tape, before the door is made (meter-tape-shims/door-vsync.js):
+ * their answers are the tape's arguments of `sync()`, so the replay hands in the recording's and never runs them.
+ */
+export const DOOR_READS = Object.freeze({ 'vsync.js': Object.freeze(['defaultSlowScreens', 'defaultMaxClockHz']), 'rhythm.js': Object.freeze(['begunLate']) });
+
+const stripComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+const ID = '[\\w$]+';
+/**
+ * The imports and re-exports of a file's text: [{ spec, names, re }]. `names`: what it takes of the file it names, by
+ * the names that file exports ('default'; '*' all of it, a namespace or a dynamic import; '' the module alone, an import
+ * for its own sake). `re`, on a re-export: [[the name there, the name here]] ('*', '*' for `export * from`).
+ */
+export function importsOf(text) {
+  const t = stripComments(text), out = [];
+  const listed = (inner) => inner.split(',').map((p) => new RegExp(`^\\s*(${ID})(?:\\s+as\\s+(${ID}))?\\s*$`).exec(p)).filter(Boolean).map((m) => [m[1], m[2] || m[1]]);
+  for (const m of t.matchAll(/(?:^|[\s;}])import\s+([^'"`;()]*?)\s*from\s*['"]([^'"]+)['"]/g)) {
+    const c = m[1], braces = /\{([^}]*)\}/.exec(c), rest = c.replace(/\{[^}]*\}/, ''), names = braces ? listed(braces[1]).map(([a]) => a) : [];
+    if (/\*\s*as\s+[\w$]+/.test(rest)) names.push('*');
+    if (new RegExp(`^\\s*${ID}\\s*(,|$)`).test(rest)) names.push('default');
+    out.push({ spec: m[2], names });
+  }
+  for (const m of t.matchAll(/(?:^|[\s;}])import\s*['"]([^'"]+)['"]/g)) out.push({ spec: m[1], names: [''] });
+  for (const m of t.matchAll(/(?:^|[^\w$.])import\s*\(\s*['"]([^'"]+)['"]\s*\)/g)) out.push({ spec: m[1], names: ['*'] });
+  for (const m of t.matchAll(new RegExp(`(?:^|[\\s;}])export\\s*\\*\\s*(?:as\\s+(${ID})\\s*)?from\\s*['"]([^'"]+)['"]`, 'g'))) out.push({ spec: m[2], names: ['*'], re: [['*', m[1] || '*']] });
+  for (const m of t.matchAll(/(?:^|[\s;}])export\s*\{([^}]*)\}\s*from\s*['"]([^'"]+)['"]/g)) { const re = listed(m[1]); out.push({ spec: m[2], names: re.map(([a]) => a), re }); }
+  return out;
+}
+
+/** The names a file makes and exports itself (not those it passes on from another file). */
+function ownExports(text) {
+  const t = stripComments(text), out = new Set();
+  for (const m of t.matchAll(new RegExp(`(?:^|[\\s;}])export\\s+(?:async\\s+)?(?:function\\s*\\*?|class)\\s*(${ID})`, 'g'))) out.add(m[1]);
+  for (const m of t.matchAll(/(?:^|[\s;}])export\s+(?:const|let|var)\s+([^;]*)/g)) {
+    let depth = 0, at = 0;
+    const body = m[1], parts = [];
+    for (let i = 0; i < body.length; i++) { const ch = body[i]; if ('([{'.includes(ch)) depth++; else if (')]}'.includes(ch)) depth--; else if (ch === ',' && depth === 0) { parts.push(body.slice(at, i)); at = i + 1; } }
+    parts.push(body.slice(at));
+    for (const p of parts) { const n = new RegExp(`^\\s*(${ID})\\s*=`).exec(p); if (n) out.add(n[1]); }
+  }
+  for (const m of t.matchAll(/(?:^|[\s;}])export\s*\{([^}]*)\}(?!\s*from)/g)) for (const p of m[1].split(',')) { const n = new RegExp(`(${ID})\\s*$`).exec(p.trim()); if (n) out.add(n[1]); }
+  if (/(?:^|[\s;}])export\s+default\b/.test(t)) out.add('default');
+  return out;
+}
+
+/** Every file of a src/ folder that a page may load, as paths from it ('vendor/motion/motion-60hz.js'). */
+function jsFiles(srcDir) {
+  return fs.readdirSync(srcDir, { recursive: true }).map((f) => String(f).split(path.sep).join('/')).filter((f) => /\.m?js$/.test(f) && !/\.real\.js$/.test(f) && !RUNTIME.includes(f)).sort();
+}
+
+/**
+ * What the host runs of the meters' own files (insideFiles) besides what the doors' makers make, in a tree's src/: a
+ * replay never runs it. --replay feeds the tape's calls to what createSyncMonitor, createFidelityTracker,
+ * createLatencyMeter, createSkipLogger (and createMeters) make, and to every function of the meters' files those call;
+ * the host imports more of the same files: vsync.js's frame-end clock (loop.js), fidelity-math.js's camera motion
+ * through fidelity.js (page-fidelity.js), rhythm.js's rhythm (the pacer), and the GL pipe (fidelity-gl.js, the outside)
+ * fidelity-math.js's shaders. A change there reaches the page and not the replay (the second look of Mon 14 Dec 2026, N9a
+ * and N9b: 195 of 195 tapes the same, and told by --record and --compare). Every file of src/ that is not the meters'
+ * own counts as the host's; a name the host takes through a re-export of the meters' own is followed to the file that
+ * makes it; the doors' makers are the tape's, and what a door reads outside the tape (DOOR_READS) is the host's. And,
+ * file by file rather than line by line: where the host runs a name that a file of the meters' own makes itself (not one
+ * it only passes on), everything that file imports of the meters' own is taken to be run by the host too (the pacer of
+ * vendor/motion/motion-60hz.js runs rhythm.js's createRhythm): no line is told from another, so this may name more than
+ * the host runs, never less.
+ * Returns { inside: Set, reach: Map(file → Map(name → Set(the host's files, or `through <file>`))) }: only files of which
+ * the host runs something are in `reach`. '*' is all of a file (a namespace, a dynamic import); '' its module alone.
+ */
+export function hostReach(srcDir) {
+  const roots = DOORS.filter((d) => !d.outside).map((d) => d.file);
+  const inside = new Set(insideFiles(srcDir, roots, ['fidelity-gl.js']));
+  const files = jsFiles(srcDir), texts = new Map(files.map((f) => [f, fs.readFileSync(path.join(srcDir, f), 'utf8')]));
+  const to = (from, spec) => { if (!spec.startsWith('.')) return null; const p = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec)); return texts.has(p) ? p : null; };
+  const stmts = new Map(files.map((f) => [f, importsOf(texts.get(f)).map((s) => ({ ...s, to: to(f, s.spec) })).filter((s) => s.to)]));
+  const reach = new Map(), makers = new Map(DOORS.filter((d) => !d.outside).map((d) => [d.file, d.factory]));
+  const add = (file, name, who) => {
+    if (makers.get(file) === name) return false;                         // (a door's maker: the tape's)
+    const m = reach.get(file) || reach.set(file, new Map()).get(file), w = m.get(name) || m.set(name, new Set()).get(name), n = w.size;
+    for (const x of who) w.add(x);
+    return w.size > n;
+  };
+  for (const f of files) if (!inside.has(f)) for (const s of stmts.get(f)) if (inside.has(s.to)) for (const n of s.names) add(s.to, n, [f]);
+  for (const [f, names] of Object.entries(DOOR_READS)) if (inside.has(f)) for (const n of names) add(f, n, ['the tape\'s door of vsync.js']);
+  // (a name the host takes of a file of the meters' own that passes it on from another: followed to where it is made;
+  // and a name the file makes itself: what the file imports of the meters' own is the host's through it)
+  const own = new Map();
+  for (let more = true; more;) {
+    more = false;
+    for (const f of inside) {
+      const u = reach.get(f);
+      if (!u) continue;
+      if (!own.has(f)) own.set(f, ownExports(texts.get(f)));
+      const made = [...u.keys()].some((n) => n === '*' || n === '' || own.get(f).has(n));
+      for (const s of stmts.get(f)) {
+        if (!inside.has(s.to)) continue;
+        if (!s.re) { if (made) for (const n of s.names) more = add(s.to, n, [`through ${f}`]) || more; continue; }
+        for (const [there, here] of s.re) {
+          const by = (n) => [...(u.get(n) || []), ...(u.get('*') || [])];
+          if (there === '*' && here === '*') { for (const n of u.keys()) if (n === '*' || (n !== '' && !own.get(f).has(n))) more = add(s.to, n, by(n)) || more; }
+          else if (there === '*') { if (u.has(here) || u.has('*')) more = add(s.to, '*', by(here)) || more; }
+          else if (u.has(here) || u.has('*')) more = add(s.to, there, by(here)) || more;
+        }
+      }
+    }
+  }
+  for (const [f, m] of reach) if (!m.size) reach.delete(f);
+  return { inside, reach, files: new Set(files) };
+}
+
+/**
+ * Which of the files that differ between two trees (paths from the repository's root, as git names them) --replay holds,
+ * by hostReach at each: a file of src/ the meters own at both (where it is) and of which the host runs nothing at either
+ * is held by the replay; any other is the host's to see (--record and --compare), with why. [ at ] are hostReach's
+ * answers, one for each tree (null where a tree could not be read: the other decides alone).
+ * Returns { held: [file], host: [[file, why]] }.
+ */
+export function heldByReplay(changed, at) {
+  const sides = at.filter(Boolean), held = [], host = [];
+  for (const p of changed) {
+    if (!p.startsWith('src/')) { host.push([p, 'outside src/: the build\'s, the host\'s']); continue; }
+    const rel = p.slice(4), there = sides.filter((s) => s.files.has(rel));
+    if (!there.length) { host.push([p, 'in neither tree as a file of the page']); continue; }
+    if (there.some((s) => !s.inside.has(rel))) { host.push([p, 'the host\'s own']); continue; }
+    const names = new Map();
+    for (const s of there) for (const [n, by] of s.reach.get(rel) || []) { const w = names.get(n) || names.set(n, new Set()).get(n); for (const x of by) w.add(x); }
+    if (names.size) host.push([p, `the meters' own, and the host's too: ${reachText(names, 4)}`]); else held.push(p);
+  }
+  return { held, host };
+}
+
+/** hostReach's `reach` of one file in words: `createFrameEndClock (loop.js), parseSyncConfig (page-fidelity.js, …)`. */
+export function reachText(names, most = 6) {
+  // (the names a file of the host takes itself first, then those it runs through another of the meters' own)
+  const through = ([, by]) => ([...by].every((w) => w.startsWith('through ')) ? 1 : 0);
+  const list = [...names].sort((x, y) => through(x) - through(y) || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)).map(([n, by]) => `${n === '*' ? 'all of it' : n === '' ? 'its module' : n} (${[...by].sort().slice(0, 2).join(', ')}${by.size > 2 ? ', …' : ''})`);
+  return `${list.slice(0, most).join(', ')}${list.length > most ? `, and ${list.length - most} more` : ''}`;
+}
+
 // ------------------------------------------------------------------------------------------------ the copy
 
 const cleanEnv = () => { const env = { ...process.env }; for (const k of Object.keys(env)) if (/^GIT_/.test(k)) delete env[k]; delete env.NODE_TEST_CONTEXT; return env; };
@@ -87,13 +224,13 @@ const run = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', e
 /** What a build reads of a tree (tools/build.mjs, READS) and what the copy needs to make one. */
 const PARTS = ['src', 'cards', 'data', 'tools', 'package.json'];
 
-/** A commit of `repo`, as a folder of its own at `dest` (git archive): the parts a build reads. Returns its full id. */
-export function archiveTree(rev, dest, repo = ROOT) {
+/** A commit of `repo`, as a folder of its own at `dest` (git archive): the parts a build reads (or `only` those). Returns its full id. */
+export function archiveTree(rev, dest, repo = ROOT, only = null) {
   const sha = run('git', ['-C', repo, 'rev-parse', '--verify', `${rev}^{commit}`]);
   if (sha.status !== 0) throw new Error(`${rev}: not a commit of ${repo}`);
   const id = sha.stdout.trim();
   const have = run('git', ['-C', repo, 'ls-tree', '--name-only', id]).stdout.split('\n').filter(Boolean);
-  const parts = PARTS.filter((p) => have.includes(p)).concat(have.includes('package-lock.json') ? ['package-lock.json'] : []);
+  const parts = only ? only.filter((p) => have.includes(p)) : PARTS.filter((p) => have.includes(p)).concat(have.includes('package-lock.json') ? ['package-lock.json'] : []);
   fs.mkdirSync(dest, { recursive: true });
   const tar = run('git', ['-C', repo, 'archive', '--format=tar', id, '--', ...parts], { encoding: 'buffer' });
   if (tar.status !== 0) throw new Error(`git archive ${id}: ${String(tar.stderr).trim().split('\n')[0]}`);
@@ -995,6 +1132,7 @@ export async function recordScripted(dir, { seed = 7 } = {}) {
     for (let i = 0; i < 20; i++) beat({ stepPx: 0, dt: 1000 / 60 });
     advance(9000);                                                 // (the logger's own timers: an idle flush, a visit)
     skipLog.flush('marker');
+    skipLog.list();                                                // (every episode whole, those of its own timers too)
     sync.stats(); fid.get();
     idleSleepCtrl?.destroy?.();
     skipLog.close();
@@ -1023,6 +1161,8 @@ export async function recordScripted(dir, { seed = 7 } = {}) {
  *              late, the drawing after it late as well)
  *   draw       the frame's end task runs `ms` late: its drawing took that long; the next beat is missed, and the clock
  *              stands until it has caught up
+ *   episode    before the next step, the logger is asked for an episode (`window.orbiflow.skipLog.flush('marker')`, as
+ *              the tool asks for the cell's last), once the page has drawn `at` frames or more
  * The clock stays the stepped clock's: a plant moves performance.now and Date.now on within a frame, and the next frame
  * is again on the beat (or one late), never before a time the page has read. `own`: the build's stamp (one name and one
  * time for every build, so that two builds of a commit tape alike) and the browser's high-entropy hints (answered at
@@ -1070,7 +1210,7 @@ export function tapePage({ from = 120, plants = [], hints = null, build = { id: 
   // that an episode's field taken from the one where it was the other's is seen. The head says so, `wall: 'ms'`, and the
   // replay keeps the same clock: wallOf)
   const basePerf = performance.now, day = Date.now() - basePerf();
-  const P = (window.__meterTapePlants = { off: 0, floor: 0, hold: false, holdNext: false, late: 0, lateNext: 0, drawn: 0, step: -1, fired: [], day, wall: 'ms' });
+  const P = (window.__meterTapePlants = { off: 0, floor: 0, hold: false, holdNext: false, late: 0, lateNext: 0, drawn: 0, step: -1, fired: [], episodes: [], day, wall: 'ms' });
   performance.now = () => Math.max(basePerf() + P.off, P.floor);
   Date.now = () => Math.floor(day + performance.now());
   const rawRaf = window.requestAnimationFrame, rawCancel = window.cancelAnimationFrame, live = new Map();
@@ -1113,18 +1253,45 @@ export function tapePage({ from = 120, plants = [], hints = null, build = { id: 
     P.floor = Math.max(P.floor, basePerf() + P.off); P.off = 0;
     P.hold = P.holdNext; P.holdNext = false;
     P.late = P.lateNext; P.lateNext = 0;
+    // (an episode asked for between two frames, as the tool asks for the cell's last: the logger's own visit episode, at
+    // the motion's first step, holds nothing, and the episode after this one counts "since the episode before" from it)
+    const ep = plants.findIndex((p, i) => p.kind === 'episode' && P.drawn >= p.at && !P.fired.includes(i));
+    if (ep >= 0) {
+      P.fired.push(ep);
+      try { P.episodes.push(!!window.orbiflow.skipLog.flush('marker')); } catch (e) { P.episodes.push(String((e && e.message) || e)); }
+    }
     return frame0(act);
   };
 }
 
 /**
  * The plants of a recording (spec-meters.md, lane T): a late beat; handovers 4, 9 and 14 ms late; a 22 ms drawing. And,
- * since Mon 14 Dec 2026 (the review's findings 3 and 8), two more kinds of late beat:
- *   - three beats on end begun 4, 9 and 13 ms late, as WebKit gives them (his iPad's, src/rhythm.js): their steps are
- *     one within a millisecond (20.7, 21.7, 20.7 ms), so the rhythm's own-time rule and its FOLLOW move the places the
- *     sync monitor books, as WebKit (--webkit). The one late beat of 7 ms moved no answer of any rule of rhythm.js;
+ * since Mon 14 Dec 2026 (the reviews' findings), more kinds of late beat and an episode in the middle:
+ *   - three beats on end begun 4, 9 and 13 ms late, as WebKit gives them (his iPad's, src/rhythm.js): steps of 20.7,
+ *     21.7 and 20.7 ms, one within a millisecond of the next; under WebKit's rule (--webkit) the rhythm gives way to
+ *     each by its FOLLOW, and a spoiled own-time count (own < 2) or FOLLOW of 0.5 books them otherwise. The one late beat
+ *     of 7 ms moved no answer of any rule of rhythm.js;
  *   - a beat 6 ms late: 22.7 ms after the one before, past the account's loss of a step (22.0 ms) and short of the
- *     clock's slip (23.3 ms): a loss booked without a slip, which no other plant makes (a late beat counted on time).
+ *     clock's slip (23.3 ms): a loss booked without a slip, which no other plant makes (a late beat counted on time);
+ *   - an episode asked for once 26 frames are drawn (the second look of Mon 14 Dec 2026, must 2): the logger's own visit
+ *     episode comes at the motion's first step and holds nothing, so without it the cell's last episode counted "since
+ *     the episode before" from nothing, and a count not moved on at a flush was the same either way;
+ *   - six beats on end begun 2.2, 5.1, 7.3, 10.2, 12.4 and 15.3 ms late (his iPad's page that is full: beats 18.9 and
+ *     19.6 ms apart in turn, src/rhythm.js's head), then one on its refresh: under WebKit's rule the fourth like step makes
+ *     the rhythm keep the beats' own time (own >= 3: OWN_TIME, SAME), which the three of 4, 9 and 13 ms never reach (the
+ *     second look's should 1); in Chrome the skip account's drift books a loss at the fourth. After the 52nd beat, well
+ *     past a zoom's turn (about the 40th): at the 30th they fell on it, and the zoom's one still sample at the turn, which
+ *     the fidelity tracker's rule of a stalled camera reads, and some of its near misses were gone (13 spoilings of
+ *     src/fidelity.js and src/skip-log-format.js that the tapes before told lived, Mon 14 Dec 2026);
+ *   - two handovers 5.25 and 5.4 ms late, either side of LATE_SHARE's 5.33 ms (0.32 of a 60 Hz picture, src/vsync.js and
+ *     src/skip-account.js): one in time, one late, so that the share moved by a hundredth either way is seen (spec-meters.md,
+ *     risk 4: in the end architect's trial a spoiled LATE_SHARE passed, and on the first tapes 0.31 and 0.33 lived). Not
+ *     just after the six beats: their last is followed 1.4 ms later by a beat at which the page draws nothing and hands
+ *     the picture over, and a picture's second handover is no one's to judge (src/vsync.js, handed: `first`).
+ * (`at` counts the beats at which the page hands a picture over, as the plants count `drawn`: a beat at which the pacer
+ * lets the page draw nothing but the picture is handed over counts too.)
+ * The tool asks for the cell's last episode at its end, and then for every episode the logger made (`list()`), so that
+ * each is on the tape whole: the visit's, the one asked for in the middle, and the last.
  */
 export const PLANTS = Object.freeze([
   { kind: 'beat', at: 3, ms: 7 },
@@ -1136,4 +1303,13 @@ export const PLANTS = Object.freeze([
   { kind: 'beat', at: 19, ms: 9 },
   { kind: 'beat', at: 20, ms: 13 },
   { kind: 'beat', at: 24, ms: 6 },
+  { kind: 'episode', at: 26 },
+  { kind: 'handover', at: 44, ms: 5.25 },
+  { kind: 'handover', at: 48, ms: 5.4 },
+  { kind: 'beat', at: 52, ms: 2.2 },
+  { kind: 'beat', at: 53, ms: 5.1 },
+  { kind: 'beat', at: 54, ms: 7.3 },
+  { kind: 'beat', at: 55, ms: 10.2 },
+  { kind: 'beat', at: 56, ms: 12.4 },
+  { kind: 'beat', at: 57, ms: 15.3 },
 ].map((p) => Object.freeze(p)));
