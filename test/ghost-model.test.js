@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  GHOST_FROM, GHOST_COUNT_JND, csf, seenWeight, exposureGain, followShare, exposureGhost, ghostScore,
+  GAP_SEEN_PX, GHOST_FROM, GHOST_COUNT_JND, csf, seenWeight, exposureGain, followShare, exposureGhost, ghostScore,
   PRINT_EDGES, printEdges,
 } from '../src/ghost-model.js';
 import { computePerceptualGhosting } from '../src/fidelity-math.js';
@@ -186,6 +186,38 @@ test('a print is weighed by its own edges: an even step at Play x16 is counted i
   assert.equal(none.leakJnd, 0);
   assert.ok(none.score < 0.15);
   for (const bad of [NaN, -1, Infinity]) assert.ok(computePerceptualGhosting({ ...base, ...IPAD, edges: bad }).score >= 0.40, `edges ${bad}: taken for the Voronoi's`);
+});
+
+// ---- an exposure laid by moments: the gaps between them
+
+const MOVING = { dtMs: 1000 / 60, drawHz: 60, screenHz: 60, dpr: 2, edgeContrast: 1, blurActive: true, edges: 0.8 };
+
+test('the gaps between the moments count where an eye can tell them apart, and the model reads them as the frames do', () => {
+  for (const perStep of [4, 7, 14, 36]) for (const steps of [1, 1.5, 2]) {
+    assert.ok(Math.abs(exposureGain(perStep, steps, perStep) - 1) < 1e-9, `a wave as long as a gap is kept whole (${perStep} a step, ${steps} steps)`);
+    assert.ok(Math.abs(exposureGain(0.6, steps, perStep) - exposureGain(0.6, steps)) < 0.06, 'and one much longer than a gap goes as with no gaps');
+    for (let phi = 0.1; phi < 2 * perStep; phi += 0.37) assert.ok(exposureGain(phi, steps, perStep) <= 1 + 1e-12);
+  }
+  // close moments read as no gaps at all, and wider gaps never read less
+  for (const [name, spanPx, ppd] of SCREENS) for (const steps of [1, 1.5, 2]) for (const stepPx of [8, 20, 48, 100]) {
+    const at = (gap) => exposureGhost({ stepPx, steps, ppd, spanPx, perStep: gap > 0 ? stepPx / gap : 0 }).rest;
+    assert.equal(at(GAP_SEEN_PX - 0.05), at(0), `${name}, ${stepPx} px: closer than ${GAP_SEEN_PX} px is one smear`);
+    for (const gap of [1.5, 2, 3, 5]) assert.ok(at(gap) >= at(0) - 1e-9, `${name}, ${stepPx} px, ${gap} px apart: ${at(gap)} against ${at(0)}`);
+    assert.ok(at(5) > at(1.5), `${name}, ${stepPx} px: five px apart reads more than one and a half`);
+  }
+  // The frames themselves: the Jets of 2222 under a drag on Riemann's sphere, one pass of 28 moments at most on a
+  // phone and 72 on the iPad (tools/lib/jets-bench.js, Sun 13 Dec 2026, counted by tools/lib/retina.mjs). Every one a
+  // tent of two, or nearly. [what, the picture's shorter side, px a frame, moments, steps, jnd in the frames]
+  const frames = [['phone', 421, 14, 21, 2, 1.8], ['phone', 421, 20, 28, 2, 1.8], ['phone', 421, 26, 28, 2, 1.9], ['phone', 421, 32, 28, 2, 2.4], ['phone', 421, 40, 28, 2, 2.8],
+    ['phone', 421, 50, 28, 2, 3.5], ['phone', 421, 70, 28, 2, 6.0], ['iPad', 860, 24, 35, 1.93, 2.0], ['iPad', 860, 50, 72, 2, 2.6], ['iPad', 860, 90, 72, 2, 2.9], ['iPad', 860, 120, 72, 2, 3.8]];
+  for (const [what, spanPx, stepPx, moments, steps, read] of frames) {
+    const isPhone = what === 'phone', g = computePerceptualGhosting({ ...MOVING, isPhone, spanPx, stepPx, blurTaps: moments / steps, blurPasses: 1, blurJitter: isPhone, blurSteps: steps });
+    const gap = stepPx * steps / moments, here = `${what}, ${stepPx} px a frame, moments ${gap.toFixed(1)} px apart: the meter reads ${g.leakJnd.toFixed(1)} jnd (${g.score.toFixed(2)}), the frames ${read}`;
+    assert.ok(read < GHOST_COUNT_JND && g.score < 0.40, `${here}: not counted`);
+    if (gap >= 5) assert.ok(g.leakJnd > read / 1.4 && g.leakJnd < read * 1.4, here);
+  }
+  // and where they stand wide apart they are counted, a soft end or none
+  for (const steps of [1, 2]) assert.ok(computePerceptualGhosting({ ...MOVING, isPhone: true, spanPx: 421, stepPx: 110, blurTaps: 14, blurPasses: 1, blurJitter: true, blurSteps: steps }).score >= 0.40, `${steps} steps of moments 8 px apart`);
 });
 
 // ---- the same weights on frames (tools/lib/retina.mjs, ghostSeen)
