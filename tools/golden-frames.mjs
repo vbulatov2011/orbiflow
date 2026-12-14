@@ -84,9 +84,15 @@
 // browsers at once, none: neither changed a frame there. They are owned all the same, since a worker's answer and
 // the browser's frame come when the machine has them. No cell is masked or left out. A record is the machine's and
 // the browser's as well as the page's: compare records made on one machine with one browser.
+// That machine was quiet. Busy, with the card drawing the 2D canvases, about 3,400 records of cells of one build had
+// 15 cells that differed, by hundredths or tenths of ΔE (the review's M1). With them drawn in software, on the M5 at
+// a load of 100 to 540 (a dozen lanes' suites beside it), build 690b10c: the full set recorded twice at once in the
+// desktop class (495 s each) and in the phone class (294 s each), 382 of 382 cells the same each time; the 91 cells
+// at rest recorded three times in the tablet class and three in the phone-low class, a record of each at once, every
+// pair the same.
 //
 // How long, there: the sample in 14 s with 12 browsers, 35 s with 4, 136 s with 1; the full set of 382 cells and
-// 25,488 frames in 177 s with 8.
+// 25,488 frames in 177 s with 8 (a quiet machine; at a load of 300 to 500, with another record beside it, 495 s).
 //
 // What it is not: his devices. It is Chromium at a device's size, with a card that says a class's name: the paths the
 // page takes by class, not an iPad's WebKit or a phone's card. Every frame costs nothing on this clock, so the
