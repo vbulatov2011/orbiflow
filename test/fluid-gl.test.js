@@ -21,6 +21,7 @@ import { euclidSubtype } from '../src/euclid-chart.js';
 import { createFluidSphereZoomGL } from '../src/fluid-sphere-zoom-gl.js';
 import { createFluidHypZoomGL, HYP_ZOOM_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
 import { readCuspCadence } from '../src/fluid-gl-cusps.js';
+import { createFluidBloomPass } from '../src/fluid-bloom-gl.js';
 import { createHoldGL, createSphereHoldGL } from '../src/fluid-hold-gl.js';
 import { resolveMaxRenderArea } from '../src/fluid-gl-programs.js';
 import { INK_H_FS, INK_TILE } from '../src/fluid-gl-ink.js';
@@ -4062,8 +4063,20 @@ test('UHP 3*4 horizon anti-moire LOD fade and *3. rapid spin angular clamp + cir
   // 2. *3. rapid spin circular-arc fallback, bloom NaN guard, and extreme sweep clamp
   assert.ok(FLUID_SHADERS.DISPLAY_E_FS.includes('uRosette.x > 0.0') && FLUID_SHADERS.DISPLAY_E_FS.includes('clamp(dAng * tFrac, -1.35, 1.35)'),
     'DISPLAY_E_FS rotates rosette shutter fallback taps along circular arcs instead of linear chords');
-  const bloomSrc = fs.readFileSync(new URL('../src/fluid-bloom-gl.js', import.meta.url), 'utf8');
-  assert.ok(bloomSrc.includes('!(a > 1e-4)'), 'bloom shaders use NaN-safe !(a > 1e-4) alpha guard');
+  {
+    // (the bloom pass, made on the stand-in, hands it its shaders at once: the one that picks out the bright part of the
+    // picture divides by its alpha, and turns a pixel whose alpha is no number, or nearly none, into none)
+    const benv = createMockWebGL2Env({ fboFloatComplete: true });
+    try {
+      const staged = [], shaderSource = benv.gl.shaderSource.bind(benv.gl);
+      benv.gl.shaderSource = (sh, src) => { staged.push(String(src)); return shaderSource(sh, src); };
+      createFluidBloomPass(benv.gl, null, { isPhone: false });
+      const prefilter = staged.filter((x) => /uniform\s+float\s+uThreshold\s*;/.test(x));
+      assert.ok(prefilter.length === 1 && /if\s*\(\s*!\s*\(\s*a\s*>\s*1e-4\s*\)\s*\)/.test(prefilter[0]), 'bloom shaders use NaN-safe !(a > 1e-4) alpha guard');
+    } finally {
+      benv.restore();
+    }
+  }
 
   const env = createMockWebGL2Env({ fboFloatComplete: true });
   const prevWin = globalThis.window;
