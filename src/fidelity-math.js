@@ -1,7 +1,7 @@
 // fidelity-math.js — Pure GLSL shader sources, CPU pixel/ghosting analysis, and camera motion math.
 
 import { chartGeom, projectInto, unproject } from './chart.js';
-import { sphereChartGeom, isSphereDiscChart, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { sphereChartGeom, isSphereDiscChart, wrapPeirceDelta } from './sphere-chart.js';
 import { euclidChartGeom } from './euclid-chart.js';
 import { ringOuterPx } from './euclidean.js';
 import { apply } from './hyp.js';
@@ -505,9 +505,7 @@ export function computeCameraFidelityMotion({
     const Gs = sphereChartGeom(chart, safeW, safeH, peircePan, safeZoom);
     let panDx = 0, panDy = 0, rotPx = 0;
     if (chart === 'peirce' && peircePan && prevPeircePan) {
-      let dux = peircePan[0] - prevPeircePan[0], duy = peircePan[1] - prevPeircePan[1];
-      if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
-      if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+      const dux = wrapPeirceDelta(peircePan[0] - prevPeircePan[0]), duy = wrapPeirceDelta(peircePan[1] - prevPeircePan[1]);
       panDx = dux * Gs.S; panDy = -duy * Gs.S;
     }
     if (sphereView && prevSphereView) {

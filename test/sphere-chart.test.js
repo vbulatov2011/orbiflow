@@ -16,6 +16,7 @@ import {
   normSphereChart,
   sphereChartOf,
   wrapPeircePan,
+  wrapPeirceDelta,
   jacobiSCD,
   peirceToS2,
   s2ToPeirce,
@@ -332,4 +333,25 @@ test('PEIRCE_GLSL and fluid-sphere-gl.js spherical shaders expose stereo & peirc
   assert.match(SPHERE_FLUID_SHADERS.DISPLAY_FS, /uniform float uSphereScale;/);
   assert.match(SPHERE_FLUID_SHADERS.DISPLAY_FS, /uniform vec2 uPeircePan;/);
   assert.match(SPHERE_FLUID_SHADERS.DISPLAY_FS, /peirceToS2\(/);
+});
+
+test('wrapPeirceDelta takes the step between two pans the short way, with the bits of the wrap written out before it', () => {
+  // (as fidelity-math.js wrote it until Sun 13 Dec 2026; fluid-sphere-gl.js, fluid-domain-splats.js and page-loop.js
+  //  still do, until the levers' wave: the helper must give what they give, number for number)
+  const was = (d) => { if (d > PEIRCE_TILE) d -= PEIRCE_PERIOD; else if (d < -PEIRCE_TILE) d += PEIRCE_PERIOD; return d; };
+  const beside = (x, up) => { const b = new Float64Array([x]), u = new BigInt64Array(b.buffer); u[0] += (x > 0) === up ? 1n : -1n; return b[0]; };
+  const steps = [0, -0, NaN, Infinity, -Infinity, 5e-324, 1e-300, 1e300, -1e300, PEIRCE_PERIOD, -PEIRCE_PERIOD, 2 * PEIRCE_PERIOD];
+  for (const e of [PEIRCE_TILE, -PEIRCE_TILE]) steps.push(e, beside(e, true), beside(e, false));
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let i = 0; i < 20000; i++) {
+    const a = wrapPeircePan((rnd() - 0.5) * 30, (rnd() - 0.5) * 30), b = wrapPeircePan((rnd() - 0.5) * 30, (rnd() - 0.5) * 30);
+    steps.push(a[0] - b[0], a[1] - b[1]);
+  }
+  const differ = steps.filter((d) => !Object.is(wrapPeirceDelta(d), was(d)));
+  assert.deepEqual(differ, [], 'the same bits as the wrap written out');
+  assert.ok(steps.filter((d) => Math.abs(d) > PEIRCE_TILE).length > 1000, 'and many of the steps cross the seam');
+  assert.equal(wrapPeirceDelta(PEIRCE_TILE), PEIRCE_TILE, 'a step of a tile exactly is left as it is');
+  assert.equal(wrapPeirceDelta(PEIRCE_TILE + 0.5), PEIRCE_TILE + 0.5 - PEIRCE_PERIOD);
+  assert.equal(wrapPeirceDelta(-PEIRCE_TILE - 0.5), -PEIRCE_TILE - 0.5 + PEIRCE_PERIOD);
 });
