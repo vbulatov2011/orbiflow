@@ -53,13 +53,19 @@ const SIGNS = {
   launch: /\b(?:chromium|webkit|firefox)\s*\.\s*(?:launch|launchPersistentContext|launchServer|connect|connectOverCDP)\s*\(|\]\s*\.\s*(?:launch|launchPersistentContext|launchServer|connectOverCDP)\s*\(|\.\s*(?:launchPersistentContext|launchServer|connectOverCDP)\s*\(|\b_(?:android|electron)\s*\.\s*\w+\s*\(/,
   // Playwright, or another driver of browsers, taken other than through the door
   around: /['"`](?:playwright|playwright-core|@playwright\/test|puppeteer|puppeteer-core|selenium-webdriver|webdriverio)['"`]|playwright\/index\.mjs|codex-primary-runtime|\bPLAYWRIGHT_MJS\b|\bJD_PLAYWRIGHT\b|\bresolvePlaywrightPath\b/,
-  // a device, a browser's debugging protocol, Safari's driver, a browser started by hand, a web view of our own
-  device: /['"`](?:adb|xcrun|devicectl|simctl|safaridriver|\/usr\/bin\/safaridriver|ios_webkit_debug_proxy)['"`]|\b(?:run|spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*(?:adb|ADB|o\.adb)\b|\badb\s*\(\s*['"`]|\bdevicectl\b|\bsafaridriver\b|chrome_devtools_remote|webSocketDebuggerUrl|:(?:\d+|\$\{[^}]+\})\/json\/(?:version|new|list)\b|--remote-debugging-(?:port|pipe)|\bWKWebView\b/,
+  // a device (adb as a program, a call, or a command in a script or a string: `adb -s <serial> shell am start -d <url>`
+  // opens his phone's own Chrome), a browser's debugging protocol, Safari's driver, a web view of our own, and a Chrome
+  // started by hand (the Chrome the door resolves, spawned; Chrome's one-shot switches; --headless in a spawn's
+  // arguments): such a Chrome tells the page it is not driven (navigator.webdriver is false), so at a live host it
+  // reports as a visitor
+  device: /['"`](?:adb|xcrun|devicectl|simctl|safaridriver|\/usr\/bin\/safaridriver|ios_webkit_debug_proxy)['"`]|\b(?:run|spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*(?:adb|ADB|o\.adb)\b|\badb\s*\(\s*['"`]|(?:\badb|\$\{?ADB\}?"?)(?:\s+-s\s+\S+)?\s+(?:shell|reverse|forward|install)\b|\bdevicectl\b|\bsafaridriver\b|chrome_devtools_remote|webSocketDebuggerUrl|:(?:\d+|\$\{[^}]+\})\/json\/(?:version|new|list)\b|--remote-debugging-(?:port|pipe)|\bWKWebView\b|\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*(?:resolveChromeBin\s*\(\s*\)|testBrowserBin\s*\(\s*\)|[A-Z_]*CHROME[A-Z_]*\b)|['"`]--(?:dump-dom|print-to-pdf)\b|\b(?:spawn|spawnSync|execFile|execFileSync)\s*\([^;]{0,600}?['"`]--headless\b/,
   // the WebKit view, through its door
   view: /\bopenWebKit\s*\(/,
 };
-const LIVE = /yaroslavvb\.github\.io|spacesheep\.(?:dev|app)\b/;
-const COLLECTOR = /fn-telemetry\.mathornament\.workers\.dev/;
+/** Playwright taken by a file: through the door, by an import or a require of its package, or by the path a variable holds. */
+const PLAYWRIGHT_TAKEN = /\bloadPlaywright\s*\(|\bfrom\s*['"`](?:playwright|playwright-core|@playwright\/test)['"`]|\b(?:import|require)\s*\(\s*(?:['"`](?:playwright|playwright-core|@playwright\/test)['"`]|(?:process\.env\.)?(?:PLAYWRIGHT_MJS|JD_PLAYWRIGHT)\b|resolvePlaywrightPath\s*\()/;
+const LIVE = /yaroslavvb\.github\.io|spacesheep\.(?:dev|app)\b/i;
+const COLLECTOR = /fn-telemetry\.mathornament\.workers\.dev/i;
 /** Never a live host or the collector in the file's code: what a device run loads is a copy served by the lab machine. */
 const servedHere = (c) => !LIVE.test(c) && !COLLECTOR.test(c);
 
@@ -99,8 +105,8 @@ const NAMED = {
   },
   'tools/perf/bench-android.mjs': {
     why: 'device code (tools/sync-android.mjs imports it): his phone\'s Chrome over adb and its debugging protocol',
-    then: 'the page is served by this machine through adb reverse at 127.0.0.1, and no live host or collector is named',
-    ok: (c) => servedHere(c) && /`http:\/\/127\.0\.0\.1:\$\{opt\.httpPort\}\/index\.html`/.test(c),
+    then: 'the page is served by this machine through adb reverse at 127.0.0.1, it takes no --url, and no live host or collector is named',
+    ok: (c) => servedHere(c) && /`http:\/\/127\.0\.0\.1:\$\{opt\.httpPort\}\/index\.html`/.test(c) && !/['"`]--url['"`]|\bopt\.url\b/.test(c),
   },
   'tools/perf/bench-ios.mjs': {
     why: 'his iPad\'s Safari or Chrome, opened by devicectl',
@@ -157,10 +163,15 @@ const NAMED = {
     then: 'it starts nothing (no child_process)',
     ok: (c) => !/['"`](?:node:)?child_process['"`]/.test(c),
   },
+  'tools/jerk-daily/lib/score.mjs': {
+    why: 'the morning page: the prompts it writes for an agent name adb commands (its RULES), as words to read',
+    then: 'it starts nothing (no child_process), takes no Playwright and launches nothing',
+    ok: (c) => !/['"`](?:node:)?child_process['"`]/.test(c) && !PLAYWRIGHT_TAKEN.test(c) && !SIGNS.launch.test(c),
+  },
   'tools/jerk-daily/test/': {
     why: 'the night\'s tests, with stand-ins for adb, Chrome and Playwright',
-    then: 'none takes Playwright or launches a browser',
-    ok: (c) => !/\bloadPlaywright\s*\(|import\(\s*['"`]playwright|\b(?:chromium|webkit)\.launch\s*\(/.test(c),
+    then: 'none takes Playwright (through the door, by an import, or by the path a variable holds) or launches or attaches a browser',
+    ok: (c) => !SIGNS.launch.test(c) && !PLAYWRIGHT_TAKEN.test(c),
   },
   'test/served-build.test.js': {
     why: 'runs the ratchet in a scratch copy, with PLAYWRIGHT_MJS set to the repository\'s own Playwright',
@@ -194,7 +205,9 @@ const HIDES_THE_FLAG = {
   'test/collector-guard.test.js': 'names the flag in its patterns; it hides nothing',
 };
 const HIDES = /AutomationControlled|['"`]--enable-automation['"`]|webdriver['"`]?\s*,\s*\{\s*get\s*:\s*\(\)\s*=>\s*false/;
-const ANSWERS = /collector\s*:\s*['"`]answered['"`]/;
+// a launch's collector named as anything but the default 'refused': a word in quotes, or a name, a member or an index
+// (the review's R9: collector: COLLECTOR_MODES[1]); prose such as `reached the collector: ${n}` is not a launch's
+const ANSWERS = /\bcollector\s*:\s*(?!['"`]refused['"`])(?:['"`][\w-]+['"`]|[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*|\s*\[[^\]\n]*\])*)\s*[,})\n]/;
 
 function sweptFiles() {
   const out = [];
