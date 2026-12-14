@@ -1814,9 +1814,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const filterForced = Boolean(args.displayFilter || (filterDef && filterDef.isForced));
         const tierR = Number.isFinite(args.tier) ? Math.max(0, Math.round(args.tier)) : 0;
         lastRenderTier = tierR;
-        const gpuClassNow = args.gpuClass || gpuClass;
-        // (the frame's own view, under the frame's class: what the render's levers are handed. It is the very object
-        // the frame's record gets further down, made here because the record holds the last render's until then)
+        // (the frame's own view, under the frame's class (the render's own where it names one, else the engine's): what
+        // the render's levers are handed. It is the very object the frame's record gets further down, with its class,
+        // made here because the record holds the last render's until then)
         const devNow = withClass(devView, args.gpuClass);
         // (the display filter at rest: src/plan-fluid.js, `keepSharp`; the flag read first, as before)
         renderS.perfGovernor = flag('perf.governor'); renderS.filterForced = filterForced;
@@ -1999,8 +1999,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderFrame.before = before;
         renderFrame.useBilinear = useBilinear;
         renderFrame.tierR = tierR;
-        // (the seam: the old field is set as it was, and `devNow` is the view under the very name it is set to)
-        renderFrame.devNow = deviceView(ctx, renderFrame.gpuClassNow = gpuClassNow);
+        // (the seam: the frame's view, and the old field, its class, which no module of the page reads any more and
+        // test/plan-rules.test.js still does; set in the order they were)
+        renderFrame.gpuClassNow = devNow.gpuClass; renderFrame.devNow = devNow;
         renderFrame.activeDrs = activeDrs;
         renderFrame.zooming = zooming;
         renderFrame.playing = !!args.playing;
