@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { describe, nameOf, geometryOf, partingOf, noteOf, deficitOf, legendOf } from '../src/describe.js';
+import { describe, nameOf, geometryOf, partingOf, noteOf, legendOf } from '../src/describe.js';
 import { parseSignature, makeModel, featuresOf, cutsOf, sigOf } from '../src/model.js';
-import { parseSignature as parseSuperset, classifySignature } from '../src/signature.js';
+import { parseSignature as parseSuperset, classifySignature, deficitOf } from '../src/signature.js';
 import { areaOf } from '../src/tree.js';
 import { SOURCE } from '../tools/build-famous.mjs';
 

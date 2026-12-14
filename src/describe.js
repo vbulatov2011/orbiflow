@@ -1,6 +1,6 @@
 // describe.js — Short plain-language topological & geometric descriptions derived purely from an orbifold signature.
 
-import { classifySignature, deficitOf as exactDeficitOf, orderText, rosetteOf } from './signature.js';
+import { classifySignature, orderText, rosetteOf } from './signature.js';
 
 const WORDS = [
   'no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
@@ -144,12 +144,7 @@ export function nameOf(sig) {
   return text;
 }
 
-/** Minus the Euler characteristic, as a fraction [n, d] in lowest terms (exact rational via signature.js). */
-export function deficitOf(sig) {
-  return exactDeficitOf(sig);
-}
-
-const frac = ([n, d]) => (d === 1 ? String(n) : `${n}/${d}`);
+const frac =([n, d]) => (d === 1 ? String(n) : `${n}/${d}`);
 
 /** Spherical, flat, hyperbolic or non-geometric, and the exact Euler characteristic. (No area.) */
 export function geometryOf(sig) {
