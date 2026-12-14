@@ -8,6 +8,9 @@ import { defineFlag, flag } from './flags.js';
 import { knob, knobDefs } from './knobs.js';
 import { classifyGpu, readGlRenderer } from './governor.js';
 import { deviceView } from './device-profile.js';
+// (the engine's decisions by device and level: each a lever of the plan, handed a view of the device and what the old
+// lines read)
+import * as fluidPlan from './plan-fluid.js';
 import {
   createSphereFluidGL,
   SPHERE_SIM_RES_DESKTOP,
@@ -85,16 +88,18 @@ const INK_SPECS = {
 };
 
 export function createFluidGL(overlayCanvas, opts = {}) {
-  const { isPhone, isTouch } = detectDevice();
+  const detected = detectDevice();
+  const { isPhone, isTouch } = detected;
+  // (the device as the view of the detector's two flags alone: what the levers of this head are handed, for the engine
+  // holds no class until a line further down sets one. It is the very object of those two flags.)
+  const devHead = deviceView(detected);
   const isMobile = isTouch;
-  const BASE_SIM_RES = isPhone ? 128 : 160;
+  // (the sizes at the making: src/plan-fluid.js, `base`)
+  const { BASE_SIM_RES, DYE_RES_FLAT, SPHERE_SIM_FACE_RES, SPHERE_DYE_FACE_RES, PRESSURE_ITERS, MAX_FOLD_STEPS } = fluidPlan.base(devHead, {
+    SPHERE_SIM_RES_PHONE, SPHERE_SIM_RES_DESKTOP, SPHERE_DYE_RES_PHONE, SPHERE_DYE_RES_DESKTOP,
+  }, {});
   let SIM_RES = BASE_SIM_RES;
-  const DYE_RES_FLAT = isPhone ? 256 : 512;
   let DYE_RES = DYE_RES_FLAT;
-  const SPHERE_SIM_FACE_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
-  const SPHERE_DYE_FACE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
-  const PRESSURE_ITERS = isPhone ? 10 : 14;
-  const MAX_FOLD_STEPS = isPhone ? 28 : 40;
 
   let perfHooks = opts && opts.perf ? opts.perf : null;
   let onGlChange = opts && typeof opts.onGl === 'function' ? opts.onGl : null;

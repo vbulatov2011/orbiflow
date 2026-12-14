@@ -1,0 +1,24 @@
+// plan-fluid.mjs — the old lines of src/plan-fluid.js's levers, as they stood at df5c945 in src/fluid-gl.js,
+// src/fluid-quality.js and src/fluid-gl-programs.js (lane A of the levers' wave).
+//
+// Each block between `//<<<` and `//>>>` was cut from git by `node tools/lib/plan-proof.mjs cut <file>:<lines>` and is
+// never edited: test/plan-fluid.test.js sets it against git's lines byte for byte. Around a block stands only what
+// makes it a function of the names its lines left free: one parameter, destructured; a `let` for a name the lines
+// assign; the return. Loading this module does nothing (Node runs every file under test/ as a test).
+
+/** The engine's sizes at its making, before it holds a class (createFluidGL's head). */
+export function base({ isPhone, SPHERE_SIM_RES_PHONE, SPHERE_SIM_RES_DESKTOP, SPHERE_DYE_RES_PHONE, SPHERE_DYE_RES_DESKTOP }) {
+  //<<< src/fluid-gl.js:89
+  const BASE_SIM_RES = isPhone ? 128 : 160;
+  //>>>
+  //<<< src/fluid-gl.js:91
+  const DYE_RES_FLAT = isPhone ? 256 : 512;
+  //>>>
+  //<<< src/fluid-gl.js:93-96
+  const SPHERE_SIM_FACE_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
+  const SPHERE_DYE_FACE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
+  const PRESSURE_ITERS = isPhone ? 10 : 14;
+  const MAX_FOLD_STEPS = isPhone ? 28 : 40;
+  //>>>
+  return { BASE_SIM_RES, DYE_RES_FLAT, SPHERE_SIM_FACE_RES, SPHERE_DYE_FACE_RES, PRESSURE_ITERS, MAX_FOLD_STEPS };
+}

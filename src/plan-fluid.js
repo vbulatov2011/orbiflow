@@ -1,0 +1,64 @@
+// plan-fluid.js — the fluid engine's decisions by device and by level: lane A of the levers' wave, cut word for word
+// from src/fluid-gl.js, src/fluid-quality.js and src/fluid-gl-programs.js as they stood at BASE.
+//
+// Why (docs/reports/skips-ghosts-refactors, request r7; his word, Sun 13 Dec 2026, 12:06: "The 706 places to decide how
+// to draw frame is too much. It needs to be centralized, and the contexting needs to be reduced significantly"): every
+// decision of these three files that asks which device, which class of card or which level it is now stands here as
+// a pure function, a lever, that a tool can list and compare (tools/plan-space.mjs). The move changed nothing: each
+// lever's body is its old lines with their names bound, proven against them over a grid of devices by
+// test/plan-fluid.test.js (the old lines are in test/legacy/plan-fluid.mjs), and the engines hand each lever what the
+// old lines read, at the moment they read it.
+//
+// How a lever is handed the device (the head of tools/lib/plan-proof.mjs, step 3, `dev`): a view of
+// src/device-profile.js. src/fluid-gl.js hands
+//   - the view of the detector's two flags alone (`devHead`) to the levers of createFluidGL's head, where the engine
+//     holds no class yet;
+//   - `devView`, the view under the class the engine goes by, where the old lines read `gpuClass` (and to a run that
+//     reads the two flags alone); `ctx.devGl`, under the class of its GL context, as `s.devGl` or as `dev` where the
+//     old lines read `glGpuClass`;
+//   - in render, `devNow`, the view under the frame's own class, made once beside `gpuClassNow`.
+// What the old lines read of the engine comes in `s`, under the names the old lines had; a flag's or a knob's value and
+// the answer of a call that is no plain fact (`flag('perf.governor')`, `readKnob(…)`) come in `s` too, under a name
+// of their own. In a frame `s` and `out` are records the engine keeps, so that the move allocates nothing.
+
+export const BASE = 'df5c945';
+
+/**
+ * The engine's sizes at its making: the grids, the sphere's faces as reported before its engine exists, the solver's
+ * turns and the fold's reflections. By the phone flag alone (createFluidGL's head, before any class is held).
+ */
+export function base(dev, s, out) {
+  const { isPhone } = dev;
+  const { SPHERE_SIM_RES_PHONE, SPHERE_SIM_RES_DESKTOP, SPHERE_DYE_RES_PHONE, SPHERE_DYE_RES_DESKTOP } = s;
+  const BASE_SIM_RES = isPhone ? 128 : 160;
+  const DYE_RES_FLAT = isPhone ? 256 : 512;
+  const SPHERE_SIM_FACE_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
+  const SPHERE_DYE_FACE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
+  const PRESSURE_ITERS = isPhone ? 10 : 14;
+  const MAX_FOLD_STEPS = isPhone ? 28 : 40;
+  out.BASE_SIM_RES = BASE_SIM_RES;
+  out.DYE_RES_FLAT = DYE_RES_FLAT;
+  out.SPHERE_SIM_FACE_RES = SPHERE_SIM_FACE_RES;
+  out.SPHERE_DYE_FACE_RES = SPHERE_DYE_FACE_RES;
+  out.PRESSURE_ITERS = PRESSURE_ITERS;
+  out.MAX_FOLD_STEPS = MAX_FOLD_STEPS;
+  return out;
+}
+
+export const LEVERS = Object.freeze({
+  base: {
+    from: 'src/fluid-gl.js:89,91,93-96',
+    dev: 'dev',
+    when: 'load',
+    reads: ['SPHERE_SIM_RES_PHONE', 'SPHERE_SIM_RES_DESKTOP', 'SPHERE_DYE_RES_PHONE', 'SPHERE_DYE_RES_DESKTOP'],
+    // (the four are src/fluid-sphere-gl.js's constants, lane D's: 64, 96, 256 and 512 at BASE and now; and two
+    // values of each beside them, so that a lever that took one for another, or a number of its own, is seen)
+    edges: {
+      SPHERE_SIM_RES_PHONE: [64, 63],
+      SPHERE_SIM_RES_DESKTOP: [96, 97],
+      SPHERE_DYE_RES_PHONE: [256, 255],
+      SPHERE_DYE_RES_DESKTOP: [512, 513],
+    },
+    odd: '',
+  },
+});
