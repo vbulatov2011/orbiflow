@@ -17,7 +17,6 @@ import {
   SKIP_LOG_DEVICE_NAME_KEY,
 } from '../src/skip-log.js';
 import { createSkipLogServer } from '../tools/skip-log-server.mjs';
-import { createPerf } from '../src/perf.js';
 import { normalizeCause, compactReportForStorage } from '../src/skip-log-format.js';
 import { computePlayDirDeg, createPlayController } from '../src/play-controller.js';
 import { makeModel, parseSignature } from '../src/model.js';
@@ -1199,39 +1198,6 @@ test('skip-log: gpuMetrics sampling, per-skip enrichment, skipBreakdown classifi
   assert.equal(sum.byView[0].dragCadenceJerks, 2);
 
   logger.close();
-});
-
-test('perf.js totalCount, lastFrame, and gpuStats report frame metrics without hot allocations', () => {
-  let t = 1000;
-  const p = createPerf({ ring: 8, now: () => t });
-  const sFluid = p.registerStage('fluidStep');
-  p.beginFrame(16.67);
-  p.startSpan(sFluid);
-  t += 3.5;
-  p.endSpan(sFluid);
-  p.addCount('fboPasses', 18);
-  p.addCount('drawCalls', 25);
-  p.endFrame({ handoverMs: 1.1, gpuTotalMs: 5.5 });
-
-  p.beginFrame(33.34);
-  p.startSpan(sFluid);
-  t += 2.0;
-  p.endSpan(sFluid);
-  p.addCount('fboPasses', 22);
-  p.addCount('drawCalls', 30);
-  p.endFrame({ handoverMs: 1.4, gpuTotalMs: 7.5 });
-
-  assert.equal(p.totalCount('fboPasses'), 40);
-  assert.equal(p.totalCount('missing'), 0);
-  const last = p.lastFrame();
-  assert.equal(last.topStage, 'fluidStep');
-  assert.equal(last.topStageMs, 2.0);
-  assert.equal(last.fboPasses, 22);
-  assert.equal(last.drawCalls, 30);
-  assert.equal(last.gpuTotalMs, 7.5);
-  const gs = p.gpuStats();
-  assert.equal(gs.n, 2);
-  assert.equal(gs.max, 7.5);
 });
 
 test('skip-log: where the very read of the device\'s store is refused (another site\'s frame), the logger is made all the same, with no store', () => {

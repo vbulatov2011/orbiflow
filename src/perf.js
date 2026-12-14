@@ -41,18 +41,6 @@ function summarizeInto(scratch, len, sum) {
   return { n: len, mean: sum / len, p50: medianSorted(sub, len), p95: percentileSorted(sub, len, 0.95), p99: percentileSorted(sub, len, 0.99), max: sub[len - 1] };
 }
 
-/** Summarize an arbitrary numeric array/typed array: { n, mean, p50, p95, p99, max }. */
-export function summarizeValues(values) {
-  if (!values || !values.length) return { n: 0, mean: 0, p50: 0, p95: 0, p99: 0, max: 0 };
-  const scratch = new Float64Array(values.length);
-  let k = 0, sum = 0;
-  for (let i = 0; i < values.length; i++) {
-    const v = values[i];
-    if (Number.isFinite(v)) { scratch[k++] = v; sum += v; }
-  }
-  return summarizeInto(scratch, k, sum);
-}
-
 /** Create a per-frame performance ruler with a preallocated ring of `ring` frames (default 600). */
 export function createPerf({ ring = DEFAULT_RING, now = readRealNow, gpuStage, gpuFrame, search, hash } = {}) {
   const CAP = Math.max(1, Math.floor(Number(ring) || DEFAULT_RING));
@@ -76,7 +64,7 @@ export function createPerf({ ring = DEFAULT_RING, now = readRealNow, gpuStage, g
 
   const stageByName = new Map(), stageNamesList = [], stageMsCols = [], stageGpuCols = [], stageGpuHasCols = [];
   let spanStart = new Float64Array(32), spanDepth = new Uint16Array(32);
-  const countByName = new Map(), countNamesList = [], countCols = [], countTotal = [];
+  const countByName = new Map(), countNamesList = [], countCols = [];
 
   const scratch = new Float64Array(CAP), pxBuf = new Uint8Array(4);
   const glMap = new Map();
@@ -115,7 +103,6 @@ export function createPerf({ ring = DEFAULT_RING, now = readRealNow, gpuStage, g
     countByName.set(key, id);
     countNamesList.push(key);
     countCols.push(new Float64Array(CAP));
-    countTotal.push(0);
     return id;
   }
 
@@ -193,16 +180,11 @@ export function createPerf({ ring = DEFAULT_RING, now = readRealNow, gpuStage, g
     return dt;
   }
 
-  function span(idOrName, fn, gpuFinishFn = null) {
-    const id = startSpan(idOrName);
-    try { return fn(); } finally { endSpan(id, gpuFinishFn); }
-  }
-
   function addCount(name, delta = 1) {
     const id = registerCount(name);
     if (!open) return 0;
     const d = Number(delta);
-    if (Number.isFinite(d)) { countCols[id][curSlot] += d; countTotal[id] += d; }
+    if (Number.isFinite(d)) countCols[id][curSlot] += d;
     return countCols[id][curSlot];
   }
 
@@ -328,42 +310,15 @@ export function createPerf({ ring = DEFAULT_RING, now = readRealNow, gpuStage, g
     frameGpuMs.fill(NaN); frameHandoverMs.fill(NaN); frameSkip.fill(0);
     frameLateKind.fill(''); frameCause.fill(''); frameMeta.fill(null); frameFlags.fill(null); frameKnobs.fill(null);
     for (let i = 0; i < stageMsCols.length; i++) { stageMsCols[i].fill(0); stageGpuCols[i].fill(0); stageGpuHasCols[i].fill(0); spanDepth[i] = 0; }
-    for (let i = 0; i < countCols.length; i++) { countCols[i].fill(0); countTotal[i] = 0; }
-  }
-
-  function lastFrame() {
-    if (stored <= 0) return null;
-    const idx = (writeHead - 1 + CAP) % CAP;
-    let topStage = '', topStageMs = 0;
-    for (let s = 0; s < stageNamesList.length; s++) {
-      const ms = stageMsCols[s][idx];
-      if (ms > topStageMs) { topStageMs = ms; topStage = stageNamesList[s]; }
-    }
-    const fboId = countByName.get('fboPasses'), drawId = countByName.get('drawCalls');
-    return {
-      frame: frameSerial[idx], tRaf: frameTRaf[idx], scriptTotalMs: frameScriptMs[idx],
-      gpuTotalMs: Number.isFinite(frameGpuMs[idx]) ? frameGpuMs[idx] : null,
-      handoverMs: Number.isFinite(frameHandoverMs[idx]) ? frameHandoverMs[idx] : null,
-      skip: !!frameSkip[idx], lateKind: frameLateKind[idx], cause: frameCause[idx],
-      topStage, topStageMs,
-      fboPasses: fboId !== undefined ? countCols[fboId][idx] : 0,
-      drawCalls: drawId !== undefined ? countCols[drawId][idx] : 0,
-    };
-  }
-
-  function gpuStats(n) {
-    const { count, startIdx } = windowRange(n);
-    return summarizeColumn(frameGpuMs, count, startIdx, true).stats;
+    for (let i = 0; i < countCols.length; i++) countCols[i].fill(0);
   }
 
   return {
     registerStage,
-    stageId: (name) => { const id = stageByName.get(String(name)); return id === undefined ? -1 : id; },
     stageNames: () => stageNamesList.slice(),
     registerGl, unregisterGl: (name) => glMap.delete(String(name)), glContexts: () => [...glMap.keys()], finishGl,
-    setConfig, getConfig, beginFrame, startSpan, endSpan, span, addCount, setCount,
-    totalCount: (name) => { const id = countByName.get(String(name)); return id === undefined ? 0 : countTotal[id]; },
-    setMeta, endFrame, ring: getRing, lastFrame, gpuStats, summary, reset, playTrace,
+    setConfig, getConfig, beginFrame, startSpan, endSpan, addCount, setCount,
+    setMeta, endFrame, ring: getRing, summary, reset, playTrace,
   };
 }
 

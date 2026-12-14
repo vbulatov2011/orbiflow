@@ -8,7 +8,6 @@ import {
   createPerf,
   parsePerfConfig,
   playTrace,
-  summarizeValues,
 } from '../src/perf.js';
 import {
   TRACES,
@@ -152,7 +151,7 @@ test('createPerf default ring is 600, registerStage is idempotent and survives r
 
   p.reset();
   assert.equal(p.ring().length, 0);
-  assert.equal(p.stageId('scene'), 0);
+  assert.deepEqual(p.stageNames(), ['scene', 'paint']);
   assert.equal(p.registerStage('scene'), 0);
 });
 
@@ -509,15 +508,6 @@ test('run.mjs ledger builders and compareLedger compare script, GPU, stages, and
   assert.equal(safariRecs[0].script.p50, 0.51);
   assert.equal(safariRecs[0].gpu.p50, 0.74);
   assert.equal(safariRecs[0].machine.browser, 'Safari');
-});
-
-test('summarizeValues handles empty and non-finite inputs cleanly', () => {
-  assert.deepEqual(summarizeValues([]), { n: 0, mean: 0, p50: 0, p95: 0, p99: 0, max: 0 });
-  const s = summarizeValues([1, NaN, 5, 3, Infinity]);
-  assert.equal(s.n, 3);
-  assert.equal(s.p50, 3);
-  assert.equal(s.mean, 3);
-  assert.equal(s.max, 5);
 });
 
 // ---- QUEUE #7 & 16:12 lab-parity / overnight 4x ghosting / live attended ?app=orbiflow hotspots ----
