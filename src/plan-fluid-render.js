@@ -199,6 +199,37 @@ export function flatFlowBudget(dev, s, out) {
   return out;
 }
 
+/**
+ * The taps of each pass of the flat flow shutter (renderEuclideanBranch), by device and by how far the picture
+ * travels, from the blur plan's (`planE`, what resolveBlurPlan gave); and whether a rosette's moments are jittered.
+ * FLOW_MAX_TAPS is chain-gl-shaders.js's.
+ */
+export function flatFlowTaps(dev, s, out) {
+  const { isPhone } = dev;
+  const { tentTravelE, fastTouchShut, rosetteTouchSpin, FLOW_MAX_TAPS, planE, currentDomain, flowTravelE } = s;
+      // Scale phone/touch 2-pass taps with step travel: ~11-15 texture reads yield 30-56 moments cleanly spaced.
+      const phoneMax1 = tentTravelE > 65 ? 7 : (tentTravelE > 32 ? 6 : (tentTravelE > 12 ? 5 : 4));
+      const phoneMax2 = phoneMax1 + 1;
+      const touchMax1 = tentTravelE > 40 ? 7 : 6;
+      const touchMax2 = touchMax1 + 1;
+      const touchCap = fastTouchShut && !rosetteTouchSpin;
+      const n1 = Math.min(FLOW_MAX_TAPS, isPhone
+        ? Math.max(2, Math.min(phoneMax1, planE.taps1))
+        : (rosetteTouchSpin
+            ? Math.max(4, Math.min(10, planE.taps1))
+            : (touchCap ? Math.max(2, Math.min(touchMax1, planE.taps1)) : planE.taps1)));
+      const n2 = Math.min(FLOW_MAX_TAPS, isPhone
+        ? Math.max(2, Math.min(phoneMax2, planE.taps2))
+        : (rosetteTouchSpin
+            ? Math.max(5, Math.min(11, planE.taps2))
+            : (touchCap ? Math.max(2, Math.min(touchMax2, planE.taps2)) : planE.taps2)));
+      const useJitE = !!(currentDomain.rosette && flowTravelE > n1 * n2 * 0.9);
+  out.n1 = n1;
+  out.n2 = n2;
+  out.useJitE = useJitE;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -377,5 +408,21 @@ export const LEVERS = Object.freeze({
       lowTierE: [false, true],
     },
     odd: '"isPhone ||" adds nothing on the page: tapCap is at most 4 on a phone already (fluid-gl.js, shutterTapCap). gpuHot is not asked here, though the hyperbolic twin of this budget (hypFlowLowBlur) asks it, and that one leaves out the low level',
+  },
+  flatFlowTaps: {
+    from: 'src/fluid-gl-render.js:1194-1210',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['tentTravelE', 'fastTouchShut', 'rosetteTouchSpin', 'FLOW_MAX_TAPS', 'planE', 'planE.taps1', 'planE.taps2', 'currentDomain', 'currentDomain.rosette', 'flowTravelE'],
+    edges: {
+      tentTravelE: [11, 12, 13, 31, 32, 33, 39, 40, 41, 64, 65, 66],
+      fastTouchShut: [false, true],
+      rosetteTouchSpin: [false, true],
+      FLOW_MAX_TAPS: [44],
+      planE: [[1, 1], [2, 2], [3, 3], [4, 4], [5, 5], [6, 6], [7, 7], [8, 8], [9, 9], [10, 10], [11, 11], [44, 12], [45, 44], [3, 45]].map(([taps1, taps2]) => ({ taps1, taps2 })),
+      currentDomain: [{ rosette: null }, { rosette: { n: 6 } }],
+      flowTravelE: [0, 3.5, 3.6, 3.8, 1000],
+    },
+    odd: '',
   },
 });

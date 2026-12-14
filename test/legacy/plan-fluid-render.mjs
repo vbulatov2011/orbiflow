@@ -174,3 +174,27 @@ export function flatFlowBudget({ isTouch, currentDomain, flowXE, isPhone, frame,
   };
   return { rosetteTouchSpin, kTaps: opts.kTaps, isTouch: opts.isTouch };
 }
+
+/** The flat flow shutter's taps, after the blur plan (renderEuclideanBranch). */
+export function flatFlowTaps({ tentTravelE, frame, rosetteTouchSpin, FLOW_MAX_TAPS, isPhone, planE, currentDomain, flowTravelE }) {
+  //<<< src/fluid-gl-render.js:1194-1210
+      // Scale phone/touch 2-pass taps with step travel: ~11-15 texture reads yield 30-56 moments cleanly spaced.
+      const phoneMax1 = tentTravelE > 65 ? 7 : (tentTravelE > 32 ? 6 : (tentTravelE > 12 ? 5 : 4));
+      const phoneMax2 = phoneMax1 + 1;
+      const touchMax1 = tentTravelE > 40 ? 7 : 6;
+      const touchMax2 = touchMax1 + 1;
+      const touchCap = frame.fastTouchShut && !rosetteTouchSpin;
+      const n1 = Math.min(FLOW_MAX_TAPS, isPhone
+        ? Math.max(2, Math.min(phoneMax1, planE.taps1))
+        : (rosetteTouchSpin
+            ? Math.max(4, Math.min(10, planE.taps1))
+            : (touchCap ? Math.max(2, Math.min(touchMax1, planE.taps1)) : planE.taps1)));
+      const n2 = Math.min(FLOW_MAX_TAPS, isPhone
+        ? Math.max(2, Math.min(phoneMax2, planE.taps2))
+        : (rosetteTouchSpin
+            ? Math.max(5, Math.min(11, planE.taps2))
+            : (touchCap ? Math.max(2, Math.min(touchMax2, planE.taps2)) : planE.taps2)));
+      const useJitE = !!(currentDomain.rosette && flowTravelE > n1 * n2 * 0.9);
+  //>>>
+  return { n1, n2, useJitE };
+}

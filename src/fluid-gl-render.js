@@ -963,6 +963,8 @@ const euclidChildEnterS = {
 const euclidChildEnterOut = { canChildE: false, canStayChildE: false, wantChildE: false };
 const flatFlowBudgetS = { currentDomain: null, flowXE: null, tapCap: 0, tierR: 0, displayFilterKnob: undefined, lowTierE: false };
 const flatFlowBudgetOut = { rosetteTouchSpin: false, kTaps: 0, isTouch: false };
+const flatFlowTapsS = { tentTravelE: 0, fastTouchShut: false, rosetteTouchSpin: false, FLOW_MAX_TAPS, planE: null, currentDomain: null, flowTravelE: 0 };
+const flatFlowTapsOut = { n1: 0, n2: 0, useJitE: false };
 export function renderEuclideanBranch(ctx, frame, out) {
   const {
     args, W, H, wPx, hPx, cx, cy, Rpx, curDpr, scaleE, chart, zoom, Ge, euclidChartId, subtypeE,
@@ -1246,23 +1248,10 @@ export function renderEuclideanBranch(ctx, frame, out) {
       //  and this one, chain-gl-geom.js)
       const T = Math.min(planE.tentT || stepE, stepE);
       const tentTravelE = flowTravelE * (T / Math.max(1e-6, shutOpenE));
-      // Scale phone/touch 2-pass taps with step travel: ~11-15 texture reads yield 30-56 moments cleanly spaced.
-      const phoneMax1 = tentTravelE > 65 ? 7 : (tentTravelE > 32 ? 6 : (tentTravelE > 12 ? 5 : 4));
-      const phoneMax2 = phoneMax1 + 1;
-      const touchMax1 = tentTravelE > 40 ? 7 : 6;
-      const touchMax2 = touchMax1 + 1;
-      const touchCap = frame.fastTouchShut && !rosetteTouchSpin;
-      const n1 = Math.min(FLOW_MAX_TAPS, isPhone
-        ? Math.max(2, Math.min(phoneMax1, planE.taps1))
-        : (rosetteTouchSpin
-            ? Math.max(4, Math.min(10, planE.taps1))
-            : (touchCap ? Math.max(2, Math.min(touchMax1, planE.taps1)) : planE.taps1)));
-      const n2 = Math.min(FLOW_MAX_TAPS, isPhone
-        ? Math.max(2, Math.min(phoneMax2, planE.taps2))
-        : (rosetteTouchSpin
-            ? Math.max(5, Math.min(11, planE.taps2))
-            : (touchCap ? Math.max(2, Math.min(touchMax2, planE.taps2)) : planE.taps2)));
-      const useJitE = !!(currentDomain.rosette && flowTravelE > n1 * n2 * 0.9);
+      const sTaps = flatFlowTapsS;
+      sTaps.tentTravelE = tentTravelE; sTaps.fastTouchShut = frame.fastTouchShut; sTaps.rosetteTouchSpin = rosetteTouchSpin; sTaps.planE = planE;
+      sTaps.currentDomain = currentDomain; sTaps.flowTravelE = flowTravelE;
+      const { n1, n2, useJitE } = plan.flatFlowTaps(ctx.dev, sTaps, flatFlowTapsOut);
       // (tentTravel: the way the picture goes over the exposure itself, T; flowTravelE is over the whole of `open`)
       ctx.lastFlowTaps = { n1, n2, total: n1 + n2, effective: n1 * n2, passes: 2, jitter: useJitE, tentTravel: tentTravelE };
 
