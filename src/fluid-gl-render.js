@@ -558,15 +558,17 @@ function dropDisabledChild(ctx, existing, lowTier, tierR) {
 }
 
 const childIdleWarmCadenceS = { renderCount: 0, hasParallelCompile: false, zooming: false, allowShut: false, activeMovingTouch: false };
+const idleWarmPollS = { hasParallelCompile: false };
 function warmIdleChild(ctx, existing, ensureFn, canWarm, allowShut, zooming, activeMovingTouch, stagger) {
   if (!canWarm) return;
-  const { isPhone, isTouch, hasParallelCompile, renderCount } = ctx;
+  const { hasParallelCompile, renderCount } = ctx;
   const s = childIdleWarmCadenceS;
   s.renderCount = renderCount; s.hasParallelCompile = hasParallelCompile; s.zooming = zooming; s.allowShut = allowShut; s.activeMovingTouch = activeMovingTouch;
   if (plan.childIdleWarmCadence(ctx.dev, s)) {
     const z = existing || ensureFn({ staggered: stagger });
     if (z && (!z.isReady() || (typeof z.isSplatReady === 'function' && !z.isSplatReady()))) {
-      if (hasParallelCompile && !isPhone && !isTouch) z.pollReady();
+      idleWarmPollS.hasParallelCompile = hasParallelCompile;
+      if (plan.idleWarmPoll(ctx.dev, idleWarmPollS)) z.pollReady();
       else z.warmStep(1);
     }
   }

@@ -43,6 +43,7 @@ const STAND_INS = {
   childStaggeredBuild: () => ({ existing: null, ensureFn: (opts) => opts.staggered }),
   // the window is advanced: z records whether it was polled
   childWarmPoll: () => pollingWindow(),
+  idleWarmPoll: () => pollingWindow(),
 };
 
 /** A window that records whether pollReady was called, and `polled` that tells. */

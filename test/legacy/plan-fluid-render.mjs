@@ -65,3 +65,11 @@ export function childIdleWarmCadence({ renderCount, hasParallelCompile, zooming,
   }
   return warm;
 }
+
+/** How a window warmed while idle is advanced (warmIdleChild): whether `z.pollReady()` is called. */
+export function idleWarmPoll({ hasParallelCompile, isPhone, isTouch, z, polled }) {
+  //<<< src/fluid-gl-render.js:551
+      if (hasParallelCompile && !isPhone && !isTouch) z.pollReady();
+  //>>>
+  return polled();
+}

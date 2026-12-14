@@ -80,6 +80,16 @@ export function childIdleWarmCadence(dev, s) {
   return renderCount >= (hasParallelCompile ? 1 : 6) && !zooming && allowShut && !activeMovingTouch && (!isPhone || (renderCount & 1) === 0);
 }
 
+/**
+ * How a window warmed while idle is advanced (warmIdleChild): by asking the driver (true) or by building one step
+ * (false). The rule of childWarmPoll, written again with the flags destructured.
+ */
+export function idleWarmPoll(dev, s) {
+  const { isPhone, isTouch } = dev;
+  const { hasParallelCompile } = s;
+  return hasParallelCompile && !isPhone && !isTouch;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -148,5 +158,13 @@ export const LEVERS = Object.freeze({
       activeMovingTouch: [false, true],
     },
     odd: '',
+  },
+  idleWarmPoll: {
+    from: 'src/fluid-gl-render.js:551',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['hasParallelCompile'],
+    edges: { hasParallelCompile: [false, true] },
+    odd: 'childWarmPoll\'s rule, written again',
   },
 });
