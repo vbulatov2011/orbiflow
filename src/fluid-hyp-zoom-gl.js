@@ -496,11 +496,12 @@ export function findBestHypShift(prevM, nextM, walls = null, maxWalls = MAX_HYP_
 /** Create the lazily-allocated conformal Poincaré-disc nested fine-scale hyperbolic zoom solver. */
 export function createFluidHypZoomGL(
   gl,
-  { velFmt, dyeFmt, scalarFmt, isPhone = false, tabletHigh = false, gpuClass = '', simRes = null, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
+  { velFmt, dyeFmt, scalarFmt, dev: devGiven = null, isPhone = false, tabletHigh = false, gpuClass = '', simRes = null, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
 ) {
-  // (the window's view of the device: the phone's flag and the class it is given, and no touch. Its sizes are
+  // (the window's view of the device: the one it is handed (src/fluid-gl.js hands the view of its GL context's class),
+  // and where none is handed, the view of the phone's flag and the class it is given, and no touch. Its sizes are
   // hypZoomBase of src/plan-fluid-parts.js, the old lines word for word)
-  const dev = deviceView({ isPhone }, gpuClass);
+  const dev = devGiven || deviceView({ isPhone }, gpuClass);
   const hypBase = hypZoomBase(dev, { tabletHigh, simRes, dyeRes }, {});
   const { SIM_RES, BASE_DYE_RES, PRESSURE_ITERS, MAX_FOLD_STEPS } = hypBase;
   let DYE_RES = hypBase.DYE_RES;
