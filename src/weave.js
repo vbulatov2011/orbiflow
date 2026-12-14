@@ -894,7 +894,6 @@ class Feet {
     this.n++;
     return true;
   }
-  add(k, n) { return this.addXYZ(k, n[0], n[1], n[2]); }
 }
 const sharedFeet = new Feet();
 
