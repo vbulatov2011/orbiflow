@@ -1682,6 +1682,7 @@ function drawDisplayHPass(
 // (what the hyperbolic flow shutter's levers read, filled before each call)
 const flowShortPassesS = { G: null, fastTouchShut: false, stepOpen: 0, shutOpen: 0 };
 const flowShortPassesOut = { tabletUhpFlow: false, shortPasses: false, travelTime: 0 };
+const hypFlowLowBlurS = { tapCap: 0, tierR: 0, gpuHot: false, G: null, wPx: 0, hPx: 0, displayFilterKnob: undefined, stepRateKnob: undefined };
 export function renderHyperbolicShutterComposite(
   ctx, frame, M, wallCount, meshMode, meshR, meshYMax, drawVerts,
   mainOutFbo, hasCusps, showCusps, hypChildOn, useMip = false
@@ -1707,7 +1708,11 @@ export function renderHyperbolicShutterComposite(
       ? uhpFlowTravelPx(G, W, H, flowX, travelTime)
       : (G.chartId === 2 ? 2.0 : 1.0) * psuMaxTravel(flowX, travelTime) * Rpx;
   }
-  const lowBlur = isPhone || tapCap <= 4 || tierR >= 1 || ctx.gpuHot || (ctx.isTouch && !isPhone && G.chartId === 1 && wPx * hPx > 2.2e6) || ctx.readKnob('fluid.displayFilter') === 'bilinear' || ctx.readKnob('fluid.stepRate') === 2;
+  // (the hot card and the two knobs are read at every call, in their order: each read does nothing else)
+  const sBlur = hypFlowLowBlurS;
+  sBlur.tapCap = tapCap; sBlur.tierR = tierR; sBlur.gpuHot = ctx.gpuHot; sBlur.G = G; sBlur.wPx = wPx; sBlur.hPx = hPx;
+  sBlur.displayFilterKnob = ctx.readKnob('fluid.displayFilter'); sBlur.stepRateKnob = ctx.readKnob('fluid.stepRate');
+  const lowBlur = plan.hypFlowLowBlur(ctx.dev, sBlur);
   // Allocate shutter FBOs at full device baseline (baseShutScale) once at rest and scale the active
   // viewport + uSrcScale during movingTouch (0.75x on tablet, 0.67x on phone) for zero FBO reallocation
   // and smooth restoration at rest without any pixel-intensity discontinuity.

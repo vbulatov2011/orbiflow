@@ -288,3 +288,11 @@ export function flowShortPasses({ isPhone, ctx, frame, G, stepOpen, shutOpen }) 
   //>>>
   return { tabletUhpFlow, shortPasses, travelTime };
 }
+
+/** The hyperbolic flow shutter's smaller budget (renderHyperbolicShutterComposite). */
+export function hypFlowLowBlur({ isPhone, tapCap, tierR, ctx, G, wPx, hPx }) {
+  //<<< src/fluid-gl-render.js:1659
+  const lowBlur = isPhone || tapCap <= 4 || tierR >= 1 || ctx.gpuHot || (ctx.isTouch && !isPhone && G.chartId === 1 && wPx * hPx > 2.2e6) || ctx.readKnob('fluid.displayFilter') === 'bilinear' || ctx.readKnob('fluid.stepRate') === 2;
+  //>>>
+  return lowBlur;
+}

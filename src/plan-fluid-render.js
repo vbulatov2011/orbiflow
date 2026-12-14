@@ -349,6 +349,18 @@ export function flowShortPasses(dev, s, out) {
   return out;
 }
 
+/**
+ * Whether the hyperbolic flow shutter takes the smaller budget of taps (renderHyperbolicShutterComposite): a phone, a
+ * small tap cap, a level of 1 or more, a hot card, a tablet's large half-plane, the bilinear filter or the half rate.
+ * The old line asked `ctx.gpuHot` and two knobs: here gpuHot, displayFilterKnob and stepRateKnob.
+ */
+export function hypFlowLowBlur(dev, s) {
+  const { isPhone, isTouch } = dev;
+  const { tapCap, tierR, gpuHot, G, wPx, hPx, displayFilterKnob, stepRateKnob } = s;
+  const lowBlur = isPhone || tapCap <= 4 || tierR >= 1 || gpuHot || (isTouch && !isPhone && G.chartId === 1 && wPx * hPx > 2.2e6) || displayFilterKnob === 'bilinear' || stepRateKnob === 2;
+  return lowBlur;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -633,5 +645,22 @@ export const LEVERS = Object.freeze({
       shutOpen: [1],
     },
     odd: 'a tablet here is touch or the class tablet_high (bloomFast: the class alone; hypChildEnterPpt: touch alone). The half-plane is G.chartId === 1 here and chart === \'uhp\' in hypChildEnterPpt, two spellings of one question in one file',
+  },
+  hypFlowLowBlur: {
+    from: 'src/fluid-gl-render.js:1659',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['tapCap', 'tierR', 'gpuHot', 'G', 'G.chartId', 'wPx', 'hPx', 'displayFilterKnob', 'stepRateKnob'],
+    edges: {
+      tapCap: [3, 4, 5],
+      tierR: [0, 1, 2],
+      gpuHot: [false, true],
+      G: [{ chartId: 0 }, { chartId: 1 }, { chartId: 2 }],
+      wPx: [2100, 2150, 2200, 2250, 2300],
+      hPx: [1000],
+      displayFilterKnob: ['bilinear', 'catmull'],
+      stepRateKnob: [1, 2, 3],
+    },
+    odd: 'not the flat shutter\'s rule (flatFlowBudget): this one adds the hot card and the tablet\'s large half-plane, and of the low level asks the half rate alone, leaving out "governor off and bilinear". The phone flag adds nothing on the page: tapCap is at most 4 on a phone (fluid-gl.js, shutterTapCap)',
   },
 });
