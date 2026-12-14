@@ -55,10 +55,11 @@ function parseVerdictFromOutput(stdout) {
 }
 
 /**
- * Create a disposable repo copy using the REAL tools/build.mjs, tools/ratchet.mjs, tools/lib/ratchet.mjs,
- * and the REAL harness edges of tools/check.mjs with the REAL tools/check/harness.mjs and helpers (with 4 fast test
- * sections, in two files of their own loaded where the real sections stand, verifying the source sentinel,
- * service-worker blocking, and a deterministic flake for retry-byte-reuse verification).
+ * Create a disposable repo copy using the REAL tools/build.mjs, tools/ratchet.mjs, tools/lib/ratchet.mjs, and the REAL
+ * browser checks' entry and harness, tools/check.mjs and tools/check/harness.mjs, whole, with a registry of its own
+ * (tools/check/sections.mjs) of 4 fast test sections in two files, verifying the source sentinel, service-worker
+ * blocking, and a deterministic flake for retry-byte-reuse verification. No module of src/ has a stand-in: the entry,
+ * the harness and the four sections import none, and a harness that came to import one fails here.
  */
 function makeDisposableRepo(t, { sentinel = 'FRESH_SRC_SENTINEL_V2', staleSentinel = 'STALE_DOCS_SENTINEL_V1', flakeStateFile = '' } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-served-build-'));
@@ -87,31 +88,13 @@ function makeDisposableRepo(t, { sentinel = 'FRESH_SRC_SENTINEL_V2', staleSentin
     '',
   ].join('\n'));
   put('src/orbiflow-coi-sw.js', '// disposable service worker\nself.addEventListener("fetch", () => {});\n');
-  // Stub source modules imported at top of tools/check.mjs
-  put('src/turn.js', 'export const qmul = () => [0,0,0,1]; export const qconj = () => [0,0,0,1];\n');
-  put('src/hyp.js', 'export const ORIGIN = [0,0,1];\n');
-  put('src/chart.js', 'export const chartGeom = () => ({ y0Base: 0, SBase: 1 });\n');
-  put('src/play.js', 'export const noop = () => {};\n');
-  // Any other module of src/ that tools/check.mjs, or a helper of tools/check/helpers/ (the split, Sun 13 Dec 2026),
-  // imports at its top gets an empty stand-in: the fixture's four sections call none of them, and a new check that
-  // brings a new import must not break this test (as src/sphere-chart.js did on Sun 13 Dec 2026, when b20385d's import
-  // met this fixture on main).
-  const helpers = fs.existsSync(path.join(REPO, 'tools', 'check', 'helpers')) ? fs.readdirSync(path.join(REPO, 'tools', 'check', 'helpers')).filter((f) => f.endsWith('.mjs')).map((f) => `tools/check/helpers/${f}`) : [];
-  for (const rel of ['tools/check.mjs', ...helpers]) {
-    for (const m of fs.readFileSync(path.join(REPO, rel), 'utf8').matchAll(/^(?:export )?const \w+ = await import\(path\.join\(here, '\.\.', 'src', '([\w.-]+)'\)\);/gm)) {
-      if (!fs.existsSync(path.join(dir, 'src', m[1]))) put(`src/${m[1]}`, 'export {};\n');
-    }
-  }
-  put('tools/perf/traces.mjs', 'export const TELEMETRY_TRACES = [];\n');
-  put('tools/lib/stepped-page.mjs', 'export const steppedInit = () => {}; export const pictureOf = () => null; export const picturesApart = () => 0; export const sharpnessOf = () => 0;\n');
-  put('tools/lib/frames.mjs', 'export const noop = () => {};\n');
 
   // Deliberately STALE committed docs/index.html (different sentinel and old build stamp)
   const staleHtml = `<!doctype html><html><head><meta charset="utf-8"><style>body{}</style></head><body><div id="sentinel">${staleSentinel}</div><script>window.__ORBIFLOW_BUILD__="0000000";window.__ORBIFLOW_BUILD_TS__="2026-01-01T00:00:00.000Z";window.__G2_SENTINEL__=${JSON.stringify(staleSentinel)};</script></body></html>\n`;
   put('docs/index.html', staleHtml);
   put('docs/orbiflow-coi-sw.js', '// stale sw\n');
 
-  // Copy REAL build, ratchet, lib, playwright, devices, and the split's harness and helpers
+  // Copy REAL build, ratchet, lib, playwright, devices, and the browser checks' entry and harness, whole
   for (const rel of [
     'tools/build.mjs',
     'tools/ratchet.mjs',
@@ -119,21 +102,15 @@ function makeDisposableRepo(t, { sentinel = 'FRESH_SRC_SENTINEL_V2', staleSentin
     'tools/lib/esbuild.mjs',
     'tools/lib/playwright.mjs',
     'tools/lib/devices.mjs',
+    'tools/check.mjs',
     'tools/check/harness.mjs',
-    ...helpers,
   ]) copy(rel);
+  assert.match(fs.readFileSync(path.join(REPO, 'tools', 'check.mjs'), 'utf8'), /^await import\('\.\/check\/sections\.mjs'\);$/m, 'tools/check.mjs loads its sections from the registry');
 
-  // Splice 4 fast sentinel sections into the REAL tools/check.mjs harness edges
-  const realCheck = fs.readFileSync(path.join(REPO, 'tools', 'check.mjs'), 'utf8');
-  const startMarker = '// ---- Registered test sections ----';
-  const endMarker = '// ---- coordinator / worker pool runner';
-  const iStart = realCheck.indexOf(startMarker);
-  const iEnd = realCheck.indexOf(endMarker);
-  assert.ok(iStart > 0 && iEnd > iStart, 'tools/check.mjs must contain harness section markers');
-
-  // (the four sections stand in two files of their own, as every section of the split does, loaded where the real ones
-  // stand: they import what they use from the real harness)
+  // Its own registry: the 4 sections, in two files that import what they use from the real harness, as every file of
+  // sections does
   const FIXTURE_SECTIONS = ['tools/check/fixture/sentinels.mjs', 'tools/check/fixture/flaky.mjs'];
+  put('tools/check/sections.mjs', `export const FILES = [\n${FIXTURE_SECTIONS.map((f) => `  '${f.slice('tools/check/'.length)}',`).join('\n')}\n];\nfor (const f of FILES) await import(new URL(f, import.meta.url).href);\n`);
   put(FIXTURE_SECTIONS[0], `import { browser, base, ok, section } from '../harness.mjs';
 
 for (const label of ['alpha', 'beta', 'gamma']) {
@@ -173,8 +150,6 @@ section('sentinel-flaky', async () => {
   await ctx.close();
 }, 1);
 `);
-  const testSections = `\n${startMarker}\n${FIXTURE_SECTIONS.map((f) => `await import('./${f.slice('tools/'.length)}');`).join('\n')}\n`;
-  put('tools/check.mjs', realCheck.slice(0, iStart) + testSections + '\n' + realCheck.slice(iEnd));
   put('test/check-baseline.json', LIB.baselineText({ about: 'fixture', recorded: { at: '2026-12-12', build: 'fixture', on: 'test' }, failing: [] }));
 
   // Initialize git repo so build.mjs records real sourceRev & sourceDirty
