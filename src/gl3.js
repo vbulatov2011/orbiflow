@@ -1,6 +1,8 @@
 // gl3.js — draws a pose of the figure (figure.js) with WebGL2: balls with holes, spikes, open necks; picks; labels.
 //
-//   const S = createStage3(canvas, labelLayer, { onTap(key | null), onChange() });
+//   const S = createStage3(canvas, labelLayer, { onTap(key | null), onChange(), pacer, loop });
+//                             pacer, loop: the page's motion pacer and frame loop (loop.js), both required for a stage
+//                             that draws: it asks loop.request('surface') for a turn and draws in S.tick(t, pace)
 //   S.setPose(pose, deco)     deco: { color(f) -> [r,g,b], name(f), order(f) (a cone point's, for its mark), port(key) -> { name, color, order } (an end of a handle, a crown, a mirror's corner), selected: Set(keys), cutNo(c) -> text, cutSide(c) -> piece id,
 //                                     loop: { piece, a, b, n, total, cap: [x, y, z, angle] | null } | null }   (the arc from a to b in the plane across n; the loop Cut will pinch)
 //   S.eye()                   the direction from the figure to the eye
@@ -14,13 +16,10 @@
 // is built on the CPU each frame and meets the ball along that hole's rim. Both sides of every surface are shaded:
 // the outside teal, the inside sand, as on the Classification page.
 
-import { createMotionPacer, parseMotionConfig } from './vendor/motion/motion-60hz.js';
 import { marked, markPath } from './marks.js';
 import { createTurner, viewOf, azElRollOf, axesOf, qmul, qconj, qpow, qunit, flingVelocity, SPIN_TAU, SPIN_MIN, SPIN_MAX, SPIN_END, SPIN_TURN, SPIN_CATCH } from './turn.js';
 import { createBlur3, createGuard } from './blur3.js';
-import { requestFrame, cancelFrame } from './ahead.js';
 import { perf as defaultPerf } from './perf.js';
-import { onPacerReset, attachFastStepUpPacer } from './loop.js';
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { defineKnob, knob, onKnobsChange } from './knobs.js';
 import { HOME_EYE } from './round-plate.js';
@@ -414,7 +413,7 @@ export function pickFeature(x, y, { pose, cam, rectW, rectH, fov = 0.5, tubeLine
   return best ? best.end : null;
 }
 
-export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer: extPacer = null, loop: extLoop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false, sideKeysShift = () => false } = {}) {
+export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer = null, loop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false, sideKeysShift = () => false } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
   const stage3GpuClass = gl ? classifyGpu(readGlRenderer(gl), detectGovernorDevice(typeof window !== 'undefined' ? window : undefined, gl)).gpuClass : 'desktop_high';
   const S = { ok: !!gl, gl: gl || null, canvas, pose: null, deco: null, tubeLines: [], theme: { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.80, 0.16] }, times: { meshMs: 0, drawMs: 0, labelMs: 0 } };
@@ -728,7 +727,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   }
 
   // ---- camera, cached bounds, cached mesh, and 120 Hz wheel smoother
-  let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true, raf = 0;
+  let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true;
   let rectLeft = 0, rectTop = 0, rectW = 2, rectH = 2, sizeDirty = true, rectDirty = true;
   let meshDirty = true, cachedBallDraws = [], cachedBeads = [];
   // The figure's sheets that are no balls, coarse (gl3-mesh.js, shadeOf). One hides a point when it is nearer to the eye by
@@ -1100,17 +1099,6 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let wRemH = 0, wRemV = 0, wRemRo = 0, wRemZm = 0, wLeadH = 0, wLeadV = 0, wLeadRo = 0, wLeadZm = 0;
   const wStop = () => { wRemH = wRemV = wRemRo = wRemZm = wLeadH = wLeadV = wLeadRo = wLeadZm = 0; wheeling = false; wPrev = 0; };
   let wPrev = 0, wFrameMs = 16.6667, wFrameN = 0, wheeling = false;
-  const pacer = extPacer || attachFastStepUpPacer(createMotionPacer(parseMotionConfig(
-    typeof location !== 'undefined' ? location.search : '',
-    typeof location !== 'undefined' ? location.hash : '',
-  )));
-  if (!extPacer) {
-    pacer.probeDisplayHz(14);
-    onPacerReset(({ probe = 14 } = {}) => {
-      pacer.resetDisplayRate();
-      if (probe > 0) pacer.probeDisplayHz(probe);
-    });
-  }
   function stepWheel(now, dtOverrideMs = NaN) {
     if (!wheeling) return false;
     let dt = wFrameMs;
@@ -1511,14 +1499,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const isHeld = () => pts.size > 0 && moved > 5;
   const isAnim = () => wheeling || !!run || isEasing() || isHeld();
 
-  const idleSurface = (resetPacer = !extLoop) => {
+  const idleSurface = () => {
     lastPoseAt = 0; poseIdleTicks = 0;
-    if (resetPacer) pacer.resetCadence();
     if (onIdle) onIdle();
   };
 
   function draw(now, fromRaf = false, extPace = null) {
-    raf = 0;
     wantTick = false;
     const at = Number.isFinite(now) ? now : performance.now();
     let dtOverrideMs = NaN, pace = extPace;
@@ -1527,10 +1513,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       // (a hand that is down and has begun to drag: the frames keep to their grid for as long as it is down)
       const held = isHeld();
       const anim = wheeling || !!run || easing || held;
-      const isAutonomous = !!run && pts.size === 0;
       const poseGrace = poseGraceActive(at);
-      // (the sharp frame that follows a smeared one waits for its turn on the grid, as the frames before it did)
-      const p = extPace || pacer.step(now, { force: !anim && dirty && !smeared, policy: isAutonomous ? 'step' : 'catch' });
+      // (every frame waits for its turn on the page's grid, the sharp one that follows a smeared one too: the pace that
+      //  the page's loop hands S.tick)
+      const p = extPace;
       if (!p.draw) {
         if (anim || dirty || smeared || poseGrace) alive();
         else idleSurface();
@@ -1549,7 +1535,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         }
         return;
       }
-      dtOverrideMs = p.stepSec * 1000; pace = p;
+      dtOverrideMs = p.stepSec * 1000;
       // (did this frame come on time after a smeared one?)
       // (and how many frames of the grid after it: the guard tells a slow card from frames late whatever is drawn)
       if (before && !p.fresh) guard.heed(before, p.gap > p.div, p.gap / p.div);
@@ -1701,15 +1687,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     else if (poseGraceActive(at)) alive();
     else idleSurface();
   }
-  const drawRaf = (now) => draw(now, true);
   /** A frame is asked for: alive() one more turn of the loop (a hand is down, and the grid is kept); request() one in which there is something to draw. */
   function alive() {
-    if (extLoop) {
-      wantTick = true;
-      extLoop.request('surface');
-      return;
-    }
-    if (!raf) raf = requestFrame(drawRaf);
+    wantTick = true;
+    loop.request('surface');
   }
   function request() { dirty = true; alive(); }
   S.loopState = (at) => ({
@@ -1730,8 +1711,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   };
   S.render = (now, pace = null) => {
     wantTick = false;
-    if (raf) { cancelFrame(raf); raf = 0; }
-    if (!pace) idleSurface(false);
+    if (!pace) idleSurface();
     draw(now, false, pace);
   };
   S.request = request;
@@ -1778,7 +1758,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * room left round the frame. dist = radius * fit * margin / sin(fov / 2) / zoom, fit = max(1, height / width).
    */
   S.camera = () => ({ q: turner.q.slice(), target: target.slice(), radius, zoom, fov: FOV, margin: 1.02 });
-  S.resetView = () => { idleSurface(false); run = null; wStop(); S.view = EYE0; request(); };
+  S.resetView = () => { idleSurface(); run = null; wStop(); S.view = EYE0; request(); };
   S.zoomBy = (factor) => {
     if (!Number.isFinite(factor) || !(factor > 0)) return;
     wRemZm += Math.log(factor);
@@ -1787,7 +1767,6 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     request();
   };
   S.stop = () => {
-    if (raf) { cancelFrame(raf); raf = 0; }
     if (meshSnapTimer) { clearTimeout(meshSnapTimer); meshSnapTimer = 0; }
     if (meshBuiltCoarse) meshDirty = true;
     wantTick = false;
