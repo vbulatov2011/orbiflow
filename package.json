@@ -12,6 +12,7 @@
   },
   "scripts": {
     "test": "node --test",
+    "t": "node tools/test-for.mjs --run",
     "build": "node tools/build.mjs",
     "build:app": "node tools/build.mjs --app",
     "check": "node tools/check.mjs",

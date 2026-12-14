@@ -188,6 +188,7 @@
     "src/tree.js": "pane",
     "src/turn.js": "motion",
     "src/unfold-cell.js": "unfold",
+    "src/unfold-copies.js": "unfold",
     "src/unfold-gather.js": "unfold",
     "src/unfold-handle.js": "unfold",
     "src/unfold-hyp.js": "unfold",
@@ -509,6 +510,7 @@
     "test/pacer-beats.test.js",
     "test/stage-none.test.js",
     "test/no-device-ids.test.js",
-    "tools/jerk-daily/test/no-private.test.mjs"
+    "tools/jerk-daily/test/no-private.test.mjs",
+    "test/collector-guard.test.js"
   ]
 }
