@@ -15,7 +15,11 @@ import { fileURLToPath } from 'node:url';
 import { ONE_SCALE, MULTISCALE_DEFAULT } from '../src/fluid-quality.js';
 import { buildSampleCrispGLSL, buildDyeAnchorBlock } from '../src/fluid-zoom-core.js';
 import { createFluidGL } from '../src/fluid-gl.js';
-import { HYP_ZOOM_INK_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
+import { createFluidZoomGL, ZOOM_SHADERS } from '../src/fluid-zoom-gl.js';
+import { createFluidHypZoomGL, HYP_ZOOM_SHADERS, HYP_ZOOM_INK_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
+import { createFluidSphereZoomGL, SPHERE_ZOOM_SHADERS } from '../src/fluid-sphere-zoom-gl.js';
+import { createFluidLoop } from '../src/fluid-loop.js';
+import { JET_ENGINE } from '../src/jets.js';
 import { buildFluidDomain, picToDomMatrix, starterSplats } from '../src/fluid-domain.js';
 import { setFlags, resetFlags } from '../src/flags.js';
 import { fullAddress, lookOf } from '../src/page-address.js';
@@ -24,6 +28,65 @@ import { build } from '../src/figure.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+
+/**
+ * A WebGL2 that draws nothing and keeps what it is asked: each program's fragment shader (`fs`) and the uniforms it was
+ * last given, and every draw in order with its program and its uniforms as they stood (`draws`). `page()` puts it behind
+ * the canvas an engine makes; `restore()` takes it away.
+ */
+function recordingGl() {
+  let id = 1;
+  const draws = [], names = new Map();
+  let cur = null;
+  const store = (loc, v) => { if (loc && loc.p) loc.p.set[loc.name] = v; };
+  const known = {
+    VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, ACTIVE_UNIFORMS: 0x8b86, FRAMEBUFFER_COMPLETE: 0x8cd5,
+    RGBA16F: 0x881a, RGBA: 0x1908, HALF_FLOAT: 0x140b, LINEAR: 0x2601,
+    getExtension: () => ({}), getParameter: () => 16384, getError: () => 0, isContextLost: () => false,
+    getShaderParameter: () => true, getShaderInfoLog: () => '', getProgramInfoLog: () => '', getUniformBlockIndex: () => 0,
+    createShader: (type) => ({ id: id++, type, src: '' }),
+    createProgram: () => ({ id: id++, fs: '', uniforms: [], set: {} }),
+    shaderSource: (sh, src) => { sh.src = String(src); sh.uniforms = [...sh.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[[^\]]+\])?\s*;/g)].map((m) => m[1]); },
+    attachShader: (p, sh) => { p.uniforms = [...new Set([...p.uniforms, ...(sh.uniforms || [])])]; if (sh.type === known.FRAGMENT_SHADER) p.fs = sh.src; },
+    getProgramParameter: (p, what) => (what === known.ACTIVE_UNIFORMS ? p.uniforms.length : true),
+    getActiveUniform: (p, i) => ({ name: p.uniforms[i], size: 1, type: 0 }), getUniformLocation: (p, name) => ({ p, name }),
+    checkFramebufferStatus: () => known.FRAMEBUFFER_COMPLETE,
+    useProgram: (p) => { cur = p; },
+    drawArrays: () => { draws.push({ p: cur, u: cur ? { ...cur.set } : {} }); },
+    uniform1f: store, uniform1i: store,
+    uniform2f: (loc, ...v) => store(loc, v), uniform3f: (loc, ...v) => store(loc, v), uniform4f: (loc, ...v) => store(loc, v),
+    uniformMatrix3fv: (loc, _t, v) => store(loc, Array.from(v)),
+  };
+  const gl = new Proxy(known, {
+    get(t, k) {
+      if (k in t || typeof k !== 'string') return t[k];
+      if (/^[A-Z][A-Z0-9_]*$/.test(k)) { if (!names.has(k)) names.set(k, 0x4000 + names.size); return names.get(k); }
+      return k.startsWith('create') ? () => ({ id: id++ }) : () => {};
+    },
+  });
+  const canvas = { style: {}, width: 0, height: 0, setAttribute() {}, getAttribute() {}, addEventListener() {}, getContext: (kind) => (kind === 'webgl2' ? gl : null) };
+  const before = globalThis.document;
+  return {
+    gl, draws,
+    overlay: { width: 800, height: 600, parentElement: { insertBefore() {} }, setAttribute() {} },
+    page() { globalThis.document = { createElement: () => canvas }; },
+    restore() { if (before === undefined) delete globalThis.document; else globalThis.document = before; },
+  };
+}
+
+// (the three windows of the eddies: how each is made, given its piece of surface and stepped, as their own tests do it)
+const plane = () => ({ attach: (u) => u, w: 160, h: 160 }), planeDye = () => ({ attach: (u) => u, w: 1024, h: 1024 });
+const WINDOWS = [
+  { name: 'fluid-zoom-gl.js', make: createFluidZoomGL, table: ZOOM_SHADERS, sig: '4*2', par: plane, parDye: planeDye, velBox: ONE_SCALE.velBox / 160,
+    sync: (w, d, vel, dye) => w.syncWindow(d, { camX: 0, camY: 0, wantSpan: 1.4, zoom: 4.0, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024 }),
+    args: (vel, dye) => ({ dt: 1 / 60, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, curlStrength: 6, viscosity: 0.5 }) },
+  { name: 'fluid-hyp-zoom-gl.js', make: createFluidHypZoomGL, table: HYP_ZOOM_SHADERS, sig: '3333', par: plane, parDye: planeDye, velBox: ONE_SCALE.velBox / 160,
+    sync: (w, d, vel, dye) => { w.syncWindow(d, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.1 }); return w.syncWindow(d, { zoom: 4, parentPpt: 3, wantHalfR: 0.25, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, dt: 0.2 }); },
+    args: (vel, dye) => ({ dt: 1 / 60, velFade: 0.992, curlStrength: 6, viscosity: 0.5, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024 }) },
+  { name: 'fluid-sphere-zoom-gl.js', make: createFluidSphereZoomGL, table: SPHERE_ZOOM_SHADERS, sig: '*432', par: () => ({ tex: { id: 102 } }), parDye: () => ({ tex: { id: 101 } }), velBox: (2 * ONE_SCALE.velBox) / 208,
+    sync: (w, d, vel, dye) => { w.syncWindow(d, { wantHalfR: 0.25, zoom: 3.5, parentPpt: 3.2, parentVelTex: vel, parentDyeTex: dye, dt: 0.1 }); return w.syncWindow(d, { wantHalfR: 0.25, zoom: 3.5, parentPpt: 3.2, parentVelTex: vel, parentDyeTex: dye, dt: 0.2 }); },
+    args: (vel, dye) => ({ dt: 1 / 60, velFade: 0.992, curlStrength: 6, viscosity: 0.5, parentDyeTex: dye, parentVelTex: vel, parentSimRes: 208 }) },
+];
 
 test('one scale runs on a gentler pull to the parent\'s ink, the parent\'s ink read smooth, and its flow as a mean', () => {
   assert.ok(Object.isFrozen(ONE_SCALE));
@@ -36,20 +99,49 @@ test('one scale runs on a gentler pull to the parent\'s ink, the parent\'s ink r
 });
 
 test('the three windows take all their one-scale numbers from fluid-quality.js', () => {
-  for (const f of ['src/fluid-zoom-gl.js', 'src/fluid-hyp-zoom-gl.js', 'src/fluid-sphere-zoom-gl.js']) {
-    const src = read(f);
-    assert.match(src, /import \{[^}]*\bONE_SCALE\b[^}]*\} from '\.\/fluid-quality\.js';/, `${f} imports ONE_SCALE`);
-    assert.match(src, /let multiscale = true;/, `${f}: a window is multiscale until told`);
-    assert.match(src, /if \(typeof t\.multiscale === 'boolean'\) multiscale = t\.multiscale;/, `${f}: setTuning takes the choice`);
-    assert.match(src, /ONE_SCALE\.anchorRate/, `${f}: the pull`);
-    assert.match(src, /ONE_SCALE\.velBox/, `${f}: the mean`);
-    assert.match(src, /uniform float uAnchorRate;/, `${f}: the pull is a number handed to the shader, not written in it`);
-    assert.doesNotMatch(src, /max\((0\.85|2\.6) \* uDt, uDyeLock\)/, `${f}: no pull written into a shader`);
+  resetFlags();
+  for (const w of WINDOWS) {
+    const f = w.name, rec = recordingGl(), gl = rec.gl, fmt = { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR };
+    const win = w.make(gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+    assert.equal(win.isMultiscale(), true, `${f}: a window is multiscale until told`);
+    win.setTuning({ velFade: 0.992, curl: 6, viscosity: 0.5 });
+    assert.equal(win.isMultiscale(), true, `${f}: a tuning that does not speak of it leaves it`);
+    for (const not of [0, 1, 'false', null]) {
+      win.setTuning({ multiscale: not });
+      assert.equal(win.isMultiscale(), true, `${f}: setTuning takes the choice as a yes or a no only (${JSON.stringify(not)})`);
+    }
+    win.setTuning({ multiscale: false });
+    assert.equal(win.isMultiscale(), false, `${f}: setTuning takes the choice`);
+    win.setTuning({ multiscale: true });
+    assert.equal(win.isMultiscale(), true, `${f}: either way`);
+    const vel = w.par(), dye = w.parDye(), args = w.args(vel, dye);
+    assert.equal(w.sync(win, buildFluidDomain(makeModel(parseSignature(w.sig))), vel, dye), true, `${f}: the window is on ${w.sig}`);
+    assert.equal(win.step(args), true);
+    const declares = (src) => /uniform\s+float\s+uAnchorRate\s*;/.test(src);
+    const dyeOf = (draws) => draws.find((e) => e.p && declares(e.p.fs) && e.u.uAnchorRate !== undefined);
+    const ownPull = dyeOf([...rec.draws].reverse());
+    assert.ok(ownPull && ownPull.u.uAnchorRate > ONE_SCALE.anchorRate, `${f}: multiscale, its own pull (${ownPull && ownPull.u.uAnchorRate})`);
+    win.setTuning({ multiscale: false });
+    for (let i = 0; i < 40; i++) win.step(args);                            // (past the first half second, in which any window is held hard to the parent)
+    rec.draws.length = 0;
+    assert.equal(win.step(args), true);
+    const pull = dyeOf(rec.draws), mean = rec.draws.find((e) => e.p && e.u.uIsVel === 1 && e.u.uVelBox !== undefined);
+    assert.equal(pull && pull.u.uAnchorRate, ONE_SCALE.anchorRate, `${f}: the pull`);
+    assert.ok(mean && Math.abs(mean.u.uVelBox - w.velBox) < 1e-12, `${f}: the mean (${mean && mean.u.uVelBox})`);
+    // (the pull is a number handed to the shader, not written in it: every shader of the window that reads it declares
+    // it, the one that pulls among them, and none has a pull of its own written into it)
+    const shaders = Object.values(w.table).filter((x) => typeof x === 'string');
+    assert.ok(shaders.includes(pull.p.fs), `${f}: the shader that pulls is one of the window's`);
+    for (const src of shaders) {
+      if (/\buAnchorRate\b/.test(src)) assert.ok(declares(src), `${f}: the pull is a number handed to the shader, not written in it`);
+      assert.doesNotMatch(src, /max\(\s*(0\.85|2\.6)\s*\*\s*uDt\s*,\s*uDyeLock\s*\)/, `${f}: no pull written into a shader`);
+    }
   }
+  resetFlags();
 });
 
 test('the page has no Multiscale box: the Jets are at one scale, and the fluid can still be told otherwise through the API', () => {
-  const html = read('src/page.template.html'), css = read('src/page.css'), js = ['src/page.js', 'src/page-ui-input.js', 'src/page-api.js'].map(read).join('\n'), loop = read('src/fluid-loop.js');
+  const html = read('src/page.template.html'), css = read('src/page.css'), js = ['src/page.js', 'src/page-ui-input.js', 'src/page-api.js'].map(read).join('\n');
   assert.equal(MULTISCALE_DEFAULT, false, 'the page opens at one scale');
   assert.doesNotMatch(html, /print-multi|multi-check|Multiscale/, 'no box in the list of prints');
   assert.doesNotMatch(css, /\.print-multi/, 'and no styles for one');
@@ -61,13 +153,79 @@ test('the page has no Multiscale box: the Jets are at one scale, and the fluid c
   assert.ok(js.includes("multiscale: (on) => (on === undefined ? getMultiscale() : setMultiscale(on)),"), 'orbiflow.fluid.multiscale');
   assert.doesNotMatch(js, /look\.multi\b/, 'no address sets it');
   // the loop hands it on with every tuning it gives the fluid
-  assert.ok(loop.includes('let jetsMultiscale = MULTISCALE_DEFAULT;'));
-  assert.ok(loop.includes("jetsMultiscale = typeof on === 'boolean' ? on : MULTISCALE_DEFAULT;"), 'told nothing, the loop is as the page opens');
-  const jets = loop.slice(loop.indexOf('const jetEngineFor ='), loop.indexOf('const fluidTuning ='));
-  assert.match(jets, /multiscale: jetsMultiscale/, 'all domains share the engine setting');
-  assert.match(jets, /domain.rosette \|\| domain.hasFunnel/, 'rosettes and funnels only override seep');
-  assert.equal((loop.match(/multiscale: jetsMultiscale/g) || []).length, 3, 'the shared Jets engine, Fluid print and state');
-  assert.doesNotMatch(loop, /setTuning\([^)]*\{ viscosity: jetsViscosity \}\)/, 'no tuning leaves the choice out');
+  const rec = recordingGl();
+  try {
+    resetFlags(); rec.page();
+    const sigs = { plain: '*632', rosette: '*5.', funnel: 'of' };
+    let m = makeModel(sigs.plain), print = 'jets';
+    const loop = createFluidLoop({
+      canvas: rec.overlay, getModel: () => m, getPrintKind: () => print, getChartKind: () => 'disc', getUhpAngle: () => 0,
+      isDark: () => true, isShown2: () => true, isDecomposing: () => false, request: () => {},
+      getDisc: () => ({ rect: () => ({ width: 800, height: 600 }), stop: () => {}, paintView: () => ({ W: 800, H: 600, targetPx: 20, originScale: 200 }) }),
+    });
+    const told = [], fluid = loop.gl, setTuning = fluid.setTuning;
+    fluid.setTuning = (t) => { told.push({ print, sig: m.sig || '', t: { ...t } }); return setTuning.call(fluid, t); };
+    assert.equal(loop.getMultiscale(), MULTISCALE_DEFAULT, 'the loop opens as the page does');
+    assert.equal(loop.state().multiscale, MULTISCALE_DEFAULT, 'and its state says so');
+    loop.applyOnLoad();
+    assert.ok(told.length >= 1 && told.every((x) => x.t.multiscale === MULTISCALE_DEFAULT), 'the fluid is told it from the first');
+    for (const not of [undefined, 'yes', 1, null]) {
+      loop.setMultiscale(!MULTISCALE_DEFAULT);
+      assert.equal(loop.setMultiscale(not), MULTISCALE_DEFAULT, `told nothing, the loop is as the page opens (${JSON.stringify(not)})`);
+      assert.equal(loop.getMultiscale(), MULTISCALE_DEFAULT);
+    }
+    // (every tuning the loop gives the fluid, whatever the print, the piece and the choice: a load, a change of piece, of
+    // print, of viscosity, of look and of the choice itself, and a tool's)
+    let fluidTuned = 0;
+    for (const on of [true, false]) {
+      for (const kind of ['jets', 'fluid']) {
+        for (const [what, sig] of Object.entries(sigs)) {
+          print = kind; m = makeModel(sig);
+          told.length = 0;
+          loop.setMultiscale(on);
+          loop.applyOnPrintChange();
+          loop.ensureDomain(true);
+          loop.setViscosity(0.3); loop.setViscosity(undefined);
+          loop.setJetsLook(loop.getJetsLook() === 'glow' ? 'fill' : 'glow');
+          loop.jetsTune({ engine: { viscosity: 0.4 } }); loop.setViscosity(undefined);
+          assert.ok(told.length >= 3, `${kind} on ${what}: the fluid was tuned (${told.length})`);
+          for (const x of told) {
+            assert.equal(x.t.multiscale, on, `${kind} on ${what}: every tuning carries the choice (${JSON.stringify(x.t)})`);
+          }
+          assert.equal(loop.state().multiscale, on, `${kind} on ${what}: the state says it`);
+          const d = loop.getDomain();
+          if (what === 'rosette') assert.ok(d && d.rosette, `${sig} is a rosette`);
+          if (what === 'funnel') assert.ok(d && d.hasFunnel, `${sig} has a funnel`);
+          if (kind === 'fluid') fluidTuned += told.length;
+        }
+      }
+      // under the Jets all pieces share the engine's setting: rosettes and funnels override the seep alone (each piece
+      // tuned once, in the same look and viscosity)
+      print = 'jets';
+      const tuned = {};
+      for (const [what, sig] of Object.entries(sigs)) {
+        m = makeModel(sig); loop.applyOnPrintChange(); loop.ensureDomain(true);
+        told.length = 0; loop.setViscosity(undefined);
+        tuned[what] = told[told.length - 1].t;
+      }
+      assert.equal(tuned.plain.seep, JET_ENGINE.seep, 'a plain piece has the engine\'s seep');
+      assert.equal(tuned.plain.multiscale, on, 'all domains share the engine setting');
+      for (const what of ['rosette', 'funnel']) {
+        assert.equal(tuned[what].seep, 0, `${what}: no seep`);
+        const { seep: _a, ...rest } = tuned[what], { seep: _b, ...restPlain } = tuned.plain;
+        assert.deepEqual(rest, restPlain, `${what}: only the seep is its own`);
+      }
+    }
+    assert.ok(fluidTuned > 0, 'the Fluid print was tuned too');
+    loop.setMultiscale(true);
+    print = 'jets'; m = makeModel(sigs.plain); loop.applyOnPrintChange(); loop.ensureDomain(true);
+    told.length = 0;
+    loop.jetsTune({ engine: { multiscale: false } });
+    assert.ok(loop.getMultiscale() === false && told.length >= 1 && told.every((x) => x.t.multiscale === false), 'a tool that tells the engine is heard as the choice');
+  } finally {
+    rec.restore();
+    resetFlags();
+  }
 });
 
 test('an address says nothing of the scales, and reads nothing of them', () => {
@@ -117,9 +275,14 @@ test('one-scale deep zoom (multi=0, zoom=6 on 3333) runs 2560 MacCormack child d
 
   const anchorGlsl = buildDyeAnchorBlock({ guardAndSample: 'vec4 parentCol = texture(uParentDye, uv);' });
   assert.ok(anchorGlsl.includes('rIn = 0.45 * r') && anchorGlsl.includes('rDiag = 0.70710678 * r'), '2-ring 9-tap parent dye low-pass anchor');
-  assert.match(read('src/fluid-hyp-zoom-gl.js'), /0\.0028 \/ max\(0\.02, uHalfR\)/);
-  assert.match(read('src/fluid-sphere-zoom-gl.js'), /0\.0020 \/ max\(0\.02, uHalfR\)/);
-  assert.match(read('src/fluid-zoom-gl.js'), /blurRadius:/);
+  // (each window draws its anchor's rings at a radius of its own: the hyperbolic one 0.0028 and the sphere's 0.0020 over
+  // the window's half span, the flat one not the anchor's default; read in the shaders the windows compile)
+  const shadersOf = (table) => Object.values(table).filter((x) => typeof x === 'string');
+  const radiusOf = (table) => shadersOf(table).filter((x) => x.includes('rIn = 0.45 * r')).map((x) => /vec2 r = ([^;]+);/.exec(x)[1]);
+  assert.ok(radiusOf(HYP_ZOOM_SHADERS).length && radiusOf(HYP_ZOOM_SHADERS).every((r) => /0\.0028\s*\/\s*max\(\s*0\.02\s*,\s*uHalfR\s*\)/.test(r)), 'the hyperbolic window\'s rings');
+  assert.ok(radiusOf(SPHERE_ZOOM_SHADERS).length && radiusOf(SPHERE_ZOOM_SHADERS).every((r) => /0\.0020\s*\/\s*max\(\s*0\.02\s*,\s*uHalfR\s*\)/.test(r)), 'the sphere window\'s rings');
+  const flatRings = radiusOf(ZOOM_SHADERS), anchorDefault = /vec2 r = ([^;]+);/.exec(buildDyeAnchorBlock({ guardAndSample: '' }))[1];
+  assert.ok(flatRings.length && flatRings.every((r) => r !== anchorDefault), `the flat window's rings are its own (${flatRings[0]})`);
 
   // 2. End-to-end mock-WebGL2 verification on 3333 at zoom=6 with multiscale=false
   let nextId = 1;
