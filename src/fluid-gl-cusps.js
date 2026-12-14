@@ -2,6 +2,8 @@
 
 import { flag } from './flags.js';
 import { MAX_FLUID_WALLS } from './fluid-shaders-sim.js';
+import { deviceView } from './device-profile.js';
+import { cuspCadence } from './plan-fluid-parts.js';
 
 /**
  * Whether a packet is a well's ink far up a cusp, which the cusp's own solver alone draws: ink with no push, marked
@@ -202,15 +204,17 @@ export function updateCuspVisibility(state, domain, G, cx, cy, Rpx, W, H, M, inr
   state.visValid = true;
 }
 
+// (what the cadence's lever is handed in a call: kept by the module and filled before each call, so that a frame
+// allocates nothing for it)
+const cadenceS = { raw: 'auto', optsObj: null, activeMovingTouch: false, cuspCount: 0, gpuHot: false };
+
 export function readCuspCadence(optsObj, readKnob, isTouch, isPhone, activeMovingTouch, cuspCount, gpuHot = false) {
   const raw = optsObj && optsObj.cuspCadence ? optsObj.cuspCadence : readKnob('fluid.cuspCadence');
-  const base = (raw === 'half' || raw === 'zoom' || raw === 'off') ? raw : 'auto';
-  const playOrPaint = !!(optsObj && (optsObj.playing || optsObj.painting));
-  const touchOn = !playOrPaint && (optsObj && 'movingTouch' in optsObj ? !!(isTouch && optsObj.movingTouch) : activeMovingTouch);
-  if (touchOn && base === 'auto') return 'half';
-  const fastPan = !playOrPaint && !!(optsObj && (optsObj.swipeFast || (Number.isFinite(optsObj.motionAlpha) && optsObj.motionAlpha >= 0.35)));
-  if (base === 'auto' && cuspCount >= 2 && (isPhone || fastPan || (gpuHot && !playOrPaint))) return 'half';
-  return base;
+  // (the rest is cuspCadence of src/plan-fluid-parts.js, the old lines word for word, handed the view of the two flags
+  // this is given)
+  cadenceS.raw = raw; cadenceS.optsObj = optsObj; cadenceS.activeMovingTouch = activeMovingTouch;
+  cadenceS.cuspCount = cuspCount; cadenceS.gpuHot = gpuHot;
+  return cuspCadence(deviceView({ isPhone, isTouch }), cadenceS);
 }
 
 export function isCuspZoomed(state, ci) {

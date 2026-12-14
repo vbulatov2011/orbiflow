@@ -89,3 +89,16 @@ export function cuspBase({ isPhone, gpuClass }) {
   //>>>
   return { SIM_W, SIM_H, DYE_W, DYE_H, PRESSURE_ITERS };
 }
+
+/** The rate of the cusps' solvers in a frame (readCuspCadence, after its first line, which reads the knob). */
+export function cuspCadence({ raw, optsObj, isTouch, activeMovingTouch, cuspCount, isPhone, gpuHot }) {
+  //<<< src/fluid-gl-cusps.js:207-213
+  const base = (raw === 'half' || raw === 'zoom' || raw === 'off') ? raw : 'auto';
+  const playOrPaint = !!(optsObj && (optsObj.playing || optsObj.painting));
+  const touchOn = !playOrPaint && (optsObj && 'movingTouch' in optsObj ? !!(isTouch && optsObj.movingTouch) : activeMovingTouch);
+  if (touchOn && base === 'auto') return 'half';
+  const fastPan = !playOrPaint && !!(optsObj && (optsObj.swipeFast || (Number.isFinite(optsObj.motionAlpha) && optsObj.motionAlpha >= 0.35)));
+  if (base === 'auto' && cuspCount >= 2 && (isPhone || fastPan || (gpuHot && !playOrPaint))) return 'half';
+  return base;
+  //>>>
+}

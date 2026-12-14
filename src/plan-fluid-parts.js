@@ -143,6 +143,24 @@ export function cuspBase(dev, s, out) {
   return out;
 }
 
+/**
+ * The rate of the cusps' solvers in a frame (readCuspCadence): 'auto', 'half', 'zoom' or 'off'. `raw` is the call's
+ * own cadence or the knob's, as the engine read it; `optsObj` the render's or the step's options (or null). Half rate
+ * while a finger moves the picture (not under Play or the pencil), and with two cusps or more on a phone, in a fast
+ * pan, or while the card is hot (not under Play or the pencil).
+ */
+export function cuspCadence(dev, s) {
+  const { isPhone, isTouch } = dev;
+  const { raw, optsObj, activeMovingTouch, cuspCount, gpuHot } = s;
+  const base = (raw === 'half' || raw === 'zoom' || raw === 'off') ? raw : 'auto';
+  const playOrPaint = !!(optsObj && (optsObj.playing || optsObj.painting));
+  const touchOn = !playOrPaint && (optsObj && 'movingTouch' in optsObj ? !!(isTouch && optsObj.movingTouch) : activeMovingTouch);
+  if (touchOn && base === 'auto') return 'half';
+  const fastPan = !playOrPaint && !!(optsObj && (optsObj.swipeFast || (Number.isFinite(optsObj.motionAlpha) && optsObj.motionAlpha >= 0.35)));
+  if (base === 'auto' && cuspCount >= 2 && (isPhone || fastPan || (gpuHot && !playOrPaint))) return 'half';
+  return base;
+}
+
 export const LEVERS = Object.freeze({
   hypZoomBase: {
     from: 'src/fluid-hyp-zoom-gl.js:499-504,512',
@@ -221,5 +239,30 @@ export const LEVERS = Object.freeze({
     reads: [],
     edges: {},
     odd: 'the ink grid goes by the class (desktop_high has twice the side) and everything else by the phone\'s flag alone: a tablet has a desktop\'s sizes',
+  },
+  cuspCadence: {
+    from: 'src/fluid-gl-cusps.js:207-213',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['raw', 'optsObj', 'optsObj.playing', 'optsObj.painting', 'optsObj.movingTouch', 'optsObj.swipeFast', 'optsObj.motionAlpha', 'activeMovingTouch', 'cuspCount', 'gpuHot'],
+    edges: {
+      raw: [undefined, 'auto', 'half', 'zoom', 'off', 'other'],
+      // (none, and every mix of the fields the lines read: a field absent, false or true; the motion absent, about
+      // 0.35, or no number)
+      optsObj: [null, undefined, ...[undefined, false, true].flatMap((movingTouch) => [undefined, false, true].flatMap((playing) =>
+        [undefined, false, true].flatMap((painting) => [undefined, false, true].flatMap((swipeFast) => [undefined, 0.34, 0.35, 0.36, NaN].map((motionAlpha) => {
+          const o = {};
+          if (movingTouch !== undefined) o.movingTouch = movingTouch;
+          if (playing !== undefined) o.playing = playing;
+          if (painting !== undefined) o.painting = painting;
+          if (swipeFast !== undefined) o.swipeFast = swipeFast;
+          if (motionAlpha !== undefined) o.motionAlpha = motionAlpha;
+          return o;
+        })))))],
+      activeMovingTouch: [false, true],
+      cuspCount: [0, 1, 2, 3],
+      gpuHot: [false, true],
+    },
+    odd: '',
   },
 });
