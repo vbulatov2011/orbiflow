@@ -745,6 +745,11 @@ function makeStage(run, { model, figure, motion, psu, tree, vnowOf, line, hush, 
     W.pv = pv;
     W.dirty2 = W.dirty3 = true;
   };
+  // the scene the pane builds ahead (page.js's paneBuild): only for the commas on the hyperbolic disc with the pane
+  // wanted, on a surface with no cusp, no funnel, not elementary; else none
+  const paneBuilds = cfg.pane && m.kind === 'H' && cfg.chart === 'disc' && cfg.print === 'commas' && !m.st.elementary
+    && !(m.st.F > 0) && !(m.st.halfFunnels > 0) && !(m.st.orders || []).includes(Infinity);
+  self.preScene = () => (paneBuilds ? { raw: full(m.kind), frames: feats.map(() => ID3), rBase: 4 } : null);
   self.phase = (seconds) => (L0 ? hush(() => [{ from: W.now3 || L0, to: figure.retarget(L0, view), seconds }]) : []);
   self.rimsFor = () => Object.fromEntries(feats.map((f) => [f.key, { pts: [[0, 0, 1], [0.1, 0, 1.005]], open: false, reach: 0, h: 0.5, i0: 0, prev: null, next: null, room: 0 }]));
   const viewport = { left: 0, top: 0, width: 1024, height: 700 };
@@ -860,7 +865,7 @@ function makeStage(run, { model, figure, motion, psu, tree, vnowOf, line, hush, 
       // (page.js: a slide that changed the surface leaves a probe of where the features were, for the next picture)
       if (ps.was && ps.before) W.probe = { id: ps.id, before: ps.before };
       W.dirty2 = W.dirty3 = true;
-      return moving ? { raw: full(m.kind), frames: [], rBase: 4 } : null;
+      return moving ? self.preScene() : null;
     },
     stepGlide: () => {
       const g = W.glide;
@@ -871,7 +876,7 @@ function makeStage(run, { model, figure, motion, psu, tree, vnowOf, line, hush, 
       return !!W.glide;
     },
     stepPlay: () => { const s = H.playStep; H.playStep = null; if (s) s(); return !!H.play; },
-    paneBuild: () => { self.work(cost.push); return null; }, panePush: () => { self.work(cost.push); },
+    paneBuild: () => { self.work(cost.push); return self.preScene(); }, panePush: () => { self.work(cost.push); },
     settleAll: () => {}, refreshPreview: () => {},
     touch: () => {}, isFeat: (e) => featAt.has(tree.keyOf(e)), schedulePlayWarm: () => {},
   };
@@ -912,6 +917,7 @@ function makeStage(run, { model, figure, motion, psu, tree, vnowOf, line, hush, 
       wait: (ms) => { const end = at() + ms; while (at() + P() <= end) refresh(); },
       now: () => d.now(),
       choose: (n) => self.choose(n),
+      preScene: () => self.preScene(),
       /** page.js takes a still (pageLoop.shot()) between frames: the canvas and the DOM it asks for stand in */
       still: ({ dirty = false } = {}) => {
         line(() => `── a still is taken (pageLoop.shot)${dirty ? ', the pattern marked to be drawn' : ''}`);
@@ -971,6 +977,12 @@ export const RUNS = [
     sig: 'k=2222f',
     page: { print: 'commas', chart: 'uhp', pane: true, gl: true, reproject: true, marks: true, decomposing: true, mobile: true, gpuClass: 'phone_mid' },
     script: (S) => { rest(S); drag(S); coast(S); play(S); glide(S); slider(S); zoom(S); S.still({ dirty: true }); },
+  },
+  {
+    id: 'pane-disc',
+    says: 'the hyperbolic 222x, commas on the disc with the pane on, which builds its scene ahead: the slider\'s pre-scene, and the pattern drawn outside a frame when the slider is let go',
+    page: { print: 'commas', chart: 'disc', pane: true, gl: true, marks: true },
+    script: (S) => { rest(S); drag(S); coast(S); slider(S); play(S); zoom(S); },
   },
   {
     id: 'weave',
@@ -1126,7 +1138,14 @@ function slider(S) {
     S.api.camAcc.addSlide(0.02);      // (page.js, when the cut's length or twist changed under the slider)
     S.request();
   });
-  S.wait(600);
+  S.wait(300);
+  // (page.js's onSliderChange: the slide flushed, the pane's scene built, and where it built one the pattern drawn at
+  //  once, outside any frame of the loop's)
+  S.say('the slider let go: where the pane builds a scene, page.js has the pattern drawn at once, outside a frame');
+  S.W.slideUntil = 0;
+  const pre = S.preScene();
+  if (pre && S.cfg.shown2) { S.W.dirty2 = false; S.api.draw2(pre); }
+  S.wait(300);
 }
 
 function zoom(S) {
