@@ -19,11 +19,21 @@ import { SOFT_LIGHT_GLSL } from '../src/fluid-shaders-common.js';
 import { softFlowPlan } from '../src/fluid-quality.js';
 import { exposureShare, exposureWeights, softEnd, softSizes } from '../src/exposure.js';
 import { EDGE_FROM, EDGE_LIGHT, GHOST_FROM, exposureGhost, seenWeight } from '../src/ghost-model.js';
+import { computePerceptualGhosting } from '../src/fidelity-math.js';
 import { buildFluidDomain, starterSplats } from '../src/fluid-domain.js';
 import { makeModel, parseSignature } from '../src/model.js';
 import { defaultRiemannView, euclidChartGeom } from '../src/euclid-chart.js';
 import { genLog, so21StepToPSU } from '../src/vendor/motion/motion-60hz.js';
 import { resetFlags } from '../src/flags.js';
+
+// (The moments of the sphere's two passes as the engine takes them: the plan's even ones, by device and level
+// (src/plan-fluid-sphere.js, shutterMoments: `low` is a phone, or a level under the full one), carried over the soft end
+// by softSphereTentPlan. Until the refactor of Sun 13 Dec 2026 both were one function of the engine,
+// chooseSphereFluidTentPlan(travel, low, soft).)
+const chooseSphereFluidTentPlan = (travel, low, soft = 0) => {
+  const even = shutterMoments(deviceView({ isPhone: low, isTouch: low }), { canTentChart: true, travelPx: travel, tier: 0 });
+  return even ? softSphereTentPlan(even, travel, soft) : null;
+};
 
 // ---------------------------------------------------------------------------------------------------------------
 // The shape
@@ -104,6 +114,32 @@ test('the plan: an even last pass of six or more, moments no further apart than 
     const n1 = Math.min(3, Math.max(2, Math.round(1.5 + Math.sqrt(step)))), was = { n0: Math.max(1, Math.min(10, Math.ceil(step / (n1 * (n1 + 1))))), n1, n2: n1 + 1 };
     const now = softFlowPlan({ n1, n2: n1 + 1 }, 2 * step, true);
     assert.ok(reads(now) <= reads(was) + 3.2, `${step} px a frame: ${reads(now).toFixed(1)} reads a pixel against ${reads(was).toFixed(1)}`);
+  }
+});
+
+test('a stroke over the Jets: no plan of the fluid\'s shutters is counted at any speed, until a phone\'s 28 moments stand five px apart', () => {
+  // His note of Sun 13 Dec 2026, 08:16: "I can see ghosting, and it's also reported in the telemetry". The frames were
+  // mended, and the meter's old guess went on counting one or two frames of a stroke, at 18 to 20 px a frame, and every
+  // frame on Riemann's sphere and the projective disc, whose shutters have one pass.
+  const screens = [['his phone', 421, true, true], ['his iPad', 864, false, true], ['his laptop', 1048, false, false]];
+  for (const [name, spanPx, isPhone, few] of screens) for (const way of ['two passes', 'the sphere', 'one pass']) for (let stepPx = 3; stepPx <= 140; stepPx += 0.5) {
+    // (steady, and a frame that was half as fast before this one: its soft end is the shorter for it)
+    for (const before of [Infinity, 0.5 * stepPx]) {
+      let soft = softEnd(stepPx, 2, before, spanPx), moments;
+      if (way === 'two passes') {
+        const n1 = few ? 3 : 5 + Math.round(Math.sqrt(stepPx)), n2 = n1 + 1, p = soft > 0 ? softFlowPlan({ n1, n2 }, stepPx * (1 + soft), few) : { n0: Math.max(1, Math.ceil(stepPx / (n1 * n2))), n1, n2 };
+        moments = p.n0 * p.n1 * p.n2;
+      } else if (way === 'the sphere') { const p = chooseSphereFluidTentPlan(stepPx, isPhone, soft); moments = p.n1 * p.n2; soft = p.soft; } else moments = Math.max(4, Math.min(isPhone ? 28 : 72, Math.ceil(stepPx * (1 + soft) / TAP_PITCH_PX)));
+      const perStep = Math.floor(moments / (1 + soft) + 1e-9), gap = stepPx / perStep;
+      const g = computePerceptualGhosting({ dtMs: 1000 / 60, drawHz: 60, screenHz: 60, dpr: 2, edgeContrast: 1, blurActive: true, edges: 0.8, isPhone, spanPx, stepPx, blurTaps: perStep, blurPasses: way === 'one pass' ? 1 : 2, blurJitter: way === 'one pass' && isPhone, blurSteps: 1 + soft });
+      const here = `${name}, ${way}, ${stepPx} px a frame after ${before === Infinity ? 'the same' : before}: ${perStep} moments a step, ${gap.toFixed(2)} px apart, over ${(1 + soft).toFixed(2)} steps: ${g.score.toFixed(2)}`;
+      // (a frame twice as fast as the one before it has half a soft end at most: from 40 px a frame on a phone that leaves
+      //  8 jnd by its shape alone, and is counted for what it is. The gaps between the moments add next to nothing.)
+      const shape = exposureGhost({ stepPx, steps: 1 + soft, ppd: isPhone ? 38 : 45, spanPx, contrast: 1.2 * 0.8 }).score;
+      if (before === Infinity && gap < 5) assert.ok(g.score < 0.40, here);
+      if (before !== Infinity && gap < 3) assert.ok(g.score < 0.40 || shape > 0.36, `${here}; its shape alone ${shape.toFixed(2)}`);
+      if (gap > 8) assert.ok(g.score >= 0.40, here);
+    }
   }
 });
 
@@ -380,15 +416,6 @@ test('the one-pass charts (Riemann\'s sphere, the projective disc, a rosette\'s 
     } finally { resetFlags(); restore(); }
   }
 });
-
-// (The moments of the sphere's two passes as the engine takes them: the plan's even ones, by device and level
-// (src/plan-fluid-sphere.js, shutterMoments: `low` is a phone, or a level under the full one), carried over the soft end
-// by softSphereTentPlan. Until the refactor of Sun 13 Dec 2026 both were one function of the engine,
-// chooseSphereFluidTentPlan(travel, low, soft).)
-const chooseSphereFluidTentPlan = (travel, low, soft = 0) => {
-  const even = shutterMoments(deviceView({ isPhone: low, isTouch: low }), { canTentChart: true, travelPx: travel, tier: 0 });
-  return even ? softSphereTentPlan(even, travel, soft) : null;
-};
 
 test('the sphere: the plan carries the soft end as far as its moments go, evenly counted', () => {
   for (const low of [false, true]) for (const travel of [0.5, 3, 7, 13, 25, 40, 60, 90, 132, 180, 260, 400]) for (const asked of [0, 0.2, 0.5, 1]) {

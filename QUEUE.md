@@ -234,13 +234,14 @@ resting eye sees of the page and of the motion; `REQUESTS.md`, the entry of Fri 
   the sphere and, since Sun 13 Dec 2026, in the fluid's (`REQUESTS.md`, his note of 08:16 that day). By the frames,
   Play at ×16 on the globe of `532` at the iPad's size (an even step and a tent made of the tool's sharp pictures):
   the Ripples 2.8 jnd with an even step and 0.4 with a tent, under the 8 where the top line counts. Unfold's has
-  not been read. **The Surface's is the next to mend:** on his phone the same morning the turning Surface of
-  `2222222222222` with the Scrolls read 1.08 in every episode, at 24 to 32 px a frame: `blur3.js` has one jittered
-  pass of few moments there, so it is the comb that is seen, before the hard ends.
+  not been read. **The Surface's is the next to read:** on his phone the same morning the turning Surface of
+  `2222222222222` with the Scrolls was counted at 1.08 in every episode, at 24 to 32 px a frame. `blur3.js` exposes
+  it evenly over two steps, in one to six drawn pictures with each smeared by 8 or 12 reads along the way, and tells
+  the meter of the 8 or 12 alone, so how much of that count its frames have is not known.
 - **The one-pass charts of the fluid are the dear ones, and Riemann's sphere has too few moments on a phone.** It
   folds every moment at every pixel: on the Pixel 9, 28 moments take 12.9 ms a frame (the projective disc 13.4),
-  where the globe's two passes take 3.8 for 80. At 50 px a frame its moments stand 3.6 px apart and leave 7.4 jnd,
-  where the true exposure leaves 2.7. A turn of Riemann's sphere is the globe's turn: wanted, the globe's way, a
+  where the globe's two passes take 3.8 for 80. At 50 px a frame its moments stand 3.6 px apart and leave 3.5 jnd,
+  where the true exposure leaves 2.9, and at 70 px 5.0 apart, 6.0 and 3.2: past 76 the page counts them (8). A turn of Riemann's sphere is the globe's turn: wanted, the globe's way, a
   sheet of the sphere that holds the light of the first pass's moments (`fluid-sphere-gl.js`, `TENT_PASS1_FS`), for
   the drag and Play that turn it, with the one pass kept for a motion of the plane under it.
 - **The lower tiers' soft end has not been timed on a device.** Since Sun 13 Dec 2026 a lower quality takes
@@ -286,8 +287,12 @@ done:
   only where that is cut. The Jets and the Fluid were read on Sun 13 Dec 2026 (0.8 and 0.37 of the Voronoi's),
   from an even step made of the tool's sharp pictures, the only reading item 19 allows them; the Ripples'
   0.25 was set from two windows, and the same reckoning over them gives 0.29 to 0.33.
-- **The comb's own weight is still the old formula's** (moments further apart than a pixel), and it still
-  gives an Unfold frame exposed over 16 moments 1.67 "severe" where the frame reads 0.36.
+- **The comb's old guess stands for an even exposure.** Since Sun 13 Dec 2026 the gaps between the moments of an
+  exposure with a soft end are read by the model of the eye, set by eleven readings of the Jets' own frames
+  (`COMB_SEEN` in `ghost-model.js`), and where they are closer than the eye can tell (`GAP_SEEN_PX`, 1.4 px) they
+  count for nothing. An Unfold frame exposed evenly over 16 moments 2.8 px apart still has the whole score of a frame
+  left sharp (1.03) where the frame reads 0.36; with a tent of two it would have 0.16. The guess goes when the
+  Ripples', Unfold's and the Surface's shutters have the soft end (item 17).
 - **A shutter's word is taken on trust.** The ripples', Unfold's and the Surface's shutters do not say their
   length (an even step is assumed, which is what they are; the fluid's has said its own since Sun 13 Dec 2026);
   nothing checks a shutter's word against its frames (item 16 would).

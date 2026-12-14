@@ -73,18 +73,42 @@ export function seenWeight(rho, nu, hz = 60) {
   return w;
 }
 
+/** An even row of moments, `perStep` to a step of the picture, over `part` of a step: the part of a wave its mean keeps. */
+function rowGain(phi, part, perStep) {
+  const s = Math.sin(Math.PI * phi / perStep);
+  return Math.abs(s) < 1e-9 ? 1 : Math.min(1, Math.abs(Math.sin(Math.PI * part * phi) / (Math.max(1, part * perStep) * s)));
+}
+
 /**
  * The part of a wave an exposure keeps: `phi` is how often the wave passes in a frame, `steps` the exposure's
  * length in steps of the picture. Up to one step it is an even exposure of that length. Longer, it is the even
  * exposure of one step averaged again over the rest (1.5: a trapezoid; 2: a tent), and over a whole step once
- * more from 2 to 3.
+ * more from 2 to 3. `perStep` is how many moments lie on one step of it, where they are told apart: a wave that
+ * goes by once from one moment to the next is kept whole, however many moments there are. 0: no gaps at all.
  */
-export function exposureGain(phi, steps = 1) {
+export function exposureGain(phi, steps = 1, perStep = 0) {
   if (!(steps > 0)) return 1;
   let g = 1, left = steps;
-  while (left > 1e-9) { const part = Math.min(1, left); g *= Math.abs(sinc(part * phi)); left -= part; }
+  while (left > 1e-9) { const part = Math.min(1, left); g *= perStep >= 1 ? rowGain(phi, part, perStep) : Math.abs(sinc(part * phi)); left -= part; }
   return g;
 }
+
+/**
+ * Moments that stand closer than this, in CSS px, are one smear to the eye. A row of copies 1.35 px apart (as close as
+ * the fluid's shutters lay theirs) is a wave of 28 cycles a degree on a phone, and by csf above no contrast a screen
+ * has makes it seen; at 1.5 px it takes seven tenths of that contrast, at 1.85 a seventh, at 4 under a hundredth.
+ */
+export const GAP_SEEN_PX = 1.4;
+
+/**
+ * What the gaps between the moments leave, beside what rowGain says of them (a factor on the light squared). Read on
+ * Sun 13 Dec 2026 from the frames of the Jets on Riemann's sphere and the projective disc, whose one pass has 28
+ * moments on a phone and 72 elsewhere (tools/lib/jets-bench.js and the count of tools/lib/retina.mjs): tents of two
+ * steps with moments 5.0 px apart (70 px a frame) read 6.0 jnd where the exposure with no gaps read 3.2; 3.6 px apart
+ * 3.5 and 2.9; 2.9 px, 2.8 and 2.5; 3.3 px apart on the iPad's size 3.8 and 1.6. Of that the rows of the model's own
+ * borders leave 2.2 times too little at 5.0 px, where the gaps are most of what is read; this makes it up.
+ */
+export const COMB_SEEN = 5;
 
 /** How long an eye takes to get onto a point it starts to follow, in seconds: what each crossing loses. */
 export const FOLLOW_LAG_S = 0.3;
@@ -148,20 +172,23 @@ const ghostMemo = new Map();
  * The ghosts an eye at rest sees in frames exposed over `steps` steps of a picture of edges that goes
  * `stepPx` CSS px a frame, in jnd: `rest`. `follow` is the part of the time the eye is taken to follow the
  * picture (followShare), `jnd` what is left for the rest of the time (rest x (1 - follow)), and `score` that on
- * the meter's scale (ghostScore). `ppd` is CSS px a degree, `contrast` scales the picture's contrast.
+ * the meter's scale (ghostScore). `ppd` is CSS px a degree, `contrast` scales the picture's contrast. `perStep` is
+ * how many moments the shutter laid on one step: where they stand far enough apart to be told apart (GAP_SEEN_PX), the
+ * copies between them are counted too. 0: no gaps.
  */
-export function exposureGhost({ stepPx = 0, steps = 1, ppd = 45, hz = 60, spanPx = 800, contrast = 1 } = {}) {
+export function exposureGhost({ stepPx = 0, steps = 1, ppd = 45, hz = 60, spanPx = 800, contrast = 1, perStep = 0 } = {}) {
   const s = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0;
   if (!(s > 0)) return { rest: 0, follow: 1, jnd: 0, score: 0 };
-  const key = `${Math.round(s * 8)}|${Math.round(steps * 64)}|${ppd}|${Math.round(hz)}`;
+  const apart = steps > 0 && perStep >= 1 && s / perStep > GAP_SEEN_PX ? perStep : 0;
+  const key = `${Math.round(s * 8)}|${Math.round(steps * 64)}|${ppd}|${Math.round(hz)}|${Math.round(apart * 4)}`;
   let rest = ghostMemo.get(key);
   if (rest === undefined) {
     // over the waves from GHOST_FROM of a cycle a frame up to half a cycle a CSS px, where the drawing has little left
     const d = 1 / 16, top = Math.min(0.5, 60 / ppd) * s;
     let sum = 0;
     for (let phi = GHOST_FROM + 0.5 * d; phi < top; phi += d) {
-      const u = phi / s, g = exposureGain(phi, steps);
-      sum += edgePower(u) * g * g * seenWeight(u * ppd, phi - Math.round(phi), hz);
+      const u = phi / s, g = exposureGain(phi, steps), g2 = g * g, r = apart ? exposureGain(phi, steps, apart) : 0;
+      sum += edgePower(u) * (g2 + COMB_SEEN * Math.max(0, r * r - g2)) * seenWeight(u * ppd, phi - Math.round(phi), hz);
     }
     rest = Math.sqrt(EDGE_LIGHT * sum * d / s);
     if (ghostMemo.size > 2048) ghostMemo.clear();
