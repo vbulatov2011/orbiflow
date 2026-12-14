@@ -31,6 +31,15 @@ function evalCatmullE2(p0, p1, p2, p3, t) {
   return [w0 * p0[0] + w1 * p1[0] + w2 * p2[0] + w3 * p3[0], w0 * p0[1] + w1 * p1[1] + w2 * p2[1] + w3 * p3[1], 1];
 }
 
+// The outer neighbours of the piece from p1 = poly[i] to p2, the point after it: the point before p1, and the one after
+// p2. Past the ends of an open strand they are its ghosts, or the end points themselves; a closed one wraps round.
+function prevOf(poly, i, m, open, prevGhost, p1) {
+  return i > 0 ? poly[i - 1] : (open ? (prevGhost || p1) : poly[m - 1]);
+}
+function nextOf(poly, i, m, open, nextGhost, p2) {
+  return i + 2 < m ? poly[i + 2] : (open ? (nextGhost || p2) : poly[(i + 2) % m]);
+}
+
 function copyStrandMeta(out, poly, open, hiPrev, hiNext) {
   out.open = open;
   if (poly.reach !== undefined) out.reach = poly.reach;
@@ -76,8 +85,8 @@ export function subdivideH2(poly, opts = {}) {
   for (let i = 0; i < lim; i++) {
     const p1 = poly[i];
     const p2 = poly[open ? i + 1 : (i + 1) % m];
-    const p0 = i > 0 ? poly[i - 1] : (open ? (prevGhost || p1) : poly[m - 1]);
-    const p3 = i + 2 < m ? poly[i + 2] : (open ? (nextGhost || p2) : poly[(i + 2) % m]);
+    const p0 = prevOf(poly, i, m, open, prevGhost, p1);
+    const p3 = nextOf(poly, i, m, open, nextGhost, p2);
 
     const dot12 = p1[2] * p2[2] - p1[0] * p2[0] - p1[1] * p2[1];
     const d = dot12 > 1 ? Math.acosh(dot12) : 0;
@@ -117,8 +126,8 @@ export function subdivideH2(poly, opts = {}) {
   for (let i = 0; i < lim; i++) {
     const p1 = poly[i];
     const p2 = poly[open ? i + 1 : (i + 1) % m];
-    const p0 = i > 0 ? poly[i - 1] : (open ? (prevGhost || p1) : poly[m - 1]);
-    const p3 = i + 2 < m ? poly[i + 2] : (open ? (nextGhost || p2) : poly[(i + 2) % m]);
+    const p0 = prevOf(poly, i, m, open, prevGhost, p1);
+    const p3 = nextOf(poly, i, m, open, nextGhost, p2);
     const sub = subs[i];
     out[ptr++] = p1;
     for (let s = 1; s < sub; s++) {
@@ -162,8 +171,8 @@ export function subdivideE2(poly, opts = {}) {
   for (let i = 0; i < lim; i++) {
     const p1 = poly[i];
     const p2 = poly[open ? i + 1 : (i + 1) % m];
-    const p0 = i > 0 ? poly[i - 1] : (open ? (prevGhost || p1) : poly[m - 1]);
-    const p3 = i + 2 < m ? poly[i + 2] : (open ? (nextGhost || p2) : poly[(i + 2) % m]);
+    const p0 = prevOf(poly, i, m, open, prevGhost, p1);
+    const p3 = nextOf(poly, i, m, open, nextGhost, p2);
 
     const d = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
     let sub = d > maxSeg ? Math.ceil(d / maxSeg) : 1;
@@ -189,8 +198,8 @@ export function subdivideE2(poly, opts = {}) {
   for (let i = 0; i < lim; i++) {
     const p1 = poly[i];
     const p2 = poly[open ? i + 1 : (i + 1) % m];
-    const p0 = i > 0 ? poly[i - 1] : (open ? (prevGhost || p1) : poly[m - 1]);
-    const p3 = i + 2 < m ? poly[i + 2] : (open ? (nextGhost || p2) : poly[(i + 2) % m]);
+    const p0 = prevOf(poly, i, m, open, prevGhost, p1);
+    const p3 = nextOf(poly, i, m, open, nextGhost, p2);
     const sub = subs[i];
     out[ptr++] = p1;
     for (let s = 1; s < sub; s++) {
