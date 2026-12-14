@@ -18,10 +18,19 @@ const TOOL = path.join(root, 'tools', 'by-case.mjs'), BASELINE = path.join(root,
 const srcHere = () => fs.readdirSync(path.join(root, 'src')).filter((f) => /^[^.].*\.js$/.test(f) && !GENERATED.includes(`src/${f}`) && (fs.statSync(path.join(root, 'src', f), { throwIfNoEntry: false }) || { isFile: () => false }).isFile()).map((f) => [`src/${f}`, fs.readFileSync(path.join(root, 'src', f), 'utf8')]);
 
 // ------------------------------------------------------------------------------------------------- the ratchet
+/** The command, asked once for the tree here: its verdict, and the baseline set against the last commit's. */
+let asked = null;
+const theTool = () => {
+  if (!asked) {
+    const r = spawnSync(process.execPath, [TOOL, '--json', '--since', 'HEAD'], { encoding: 'utf8' });
+    assert.ok((r.status === 0 || r.status === 1) && r.stdout, `node tools/by-case.mjs --json --since HEAD ended with ${r.status}: ${r.stderr}`);
+    asked = { status: r.status, out: JSON.parse(r.stdout) };
+  }
+  return asked;
+};
+
 test('no file of src/ asks which print, chart or device it is in more places than the baseline allows', (t) => {
-  const r = spawnSync(process.execPath, [TOOL, '--json'], { encoding: 'utf8' });
-  assert.ok((r.status === 0 || r.status === 1) && r.stdout, `node tools/by-case.mjs --json ended with ${r.status}: ${r.stderr}`);
-  const out = JSON.parse(r.stdout);
+  const { out } = theTool();
   // it judged the files that are here: every src/*.js, counted as this file counts them
   const texts = srcHere(), mine = compare(census(texts), JSON.parse(fs.readFileSync(BASELINE, 'utf8')));
   assert.ok(texts.length > 0 && out.read === texts.length, `the tool read ${out.read} files, and src/ holds ${texts.length}`);
@@ -29,7 +38,6 @@ test('no file of src/ asks which print, chart or device it is in more places tha
   assert.deepEqual([out.total, out.planTotal, out.allowed], [mine.now, mine.plan, mine.allowed]);
   // the rule: for every file and kind, today's count is at most the baseline's, and a file it does not name has none
   assert.ok(out.over.length === 0 && mine.over.length === 0, `\n${out.report.join('\n')}\n`);
-  assert.equal(r.status, 0);
   t.diagnostic(out.report[0]);
   t.diagnostic(`the plan (src/plan-*.js, src/device-profile.js) holds ${out.planTotal.all} of ${out.total.all + out.planTotal.all} places (${Math.round(out.share * 100)}%)`);
 });
@@ -48,6 +56,22 @@ test('the baseline in the repository: one file to a line as the tool writes it, 
   }
   for (const kind of KINDS) assert.ok(sum[kind] <= b.recorded[kind], `the baseline allows ${sum[kind]} ${kind} places, more than the ${b.recorded[kind]} first recorded: a number is never raised`);
   assert.equal(b.recorded.total, b.recorded.print + b.recorded.device + b.recorded.chart);
+  // the first count itself, by the three expressions as they stood at df5c945 (the review of Sun 13 Dec 2026, S2: a
+  // baseline deleted and made again with --init, or "recorded" written higher by a hand, passed every test). It is not
+  // written again; a change of the expressions comes with a baseline recorded anew, and changes these numbers here in
+  // the same commit
+  assert.deepEqual([b.recorded.print, b.recorded.device, b.recorded.chart, b.recorded.total, b.recorded.build], [80, 473, 153, 706, 'df5c945'], 'the first count in test/by-case-baseline.json ("recorded") is not the one that was counted: 80, 473 and 153, 706 in all, at df5c945');
+});
+
+test('no number of the baseline was raised since the last commit: the command alone writes it', (t) => {
+  // (a number goes down by --tighten, and up only in a deal, to what its file holds and with no kind's sum higher. A
+  //  hand's edit of the file here fails before it is committed; the gate of a landing asks the same of the commit the
+  //  landing stands on: node tools/by-case.mjs --since <it>. The review of Sun 13 Dec 2026, S2)
+  const { status, out } = theTool();
+  assert.equal(out.since.commit, 'HEAD');
+  if (!out.since.asked) { t.diagnostic(`not asked: ${out.since.why}`); assert.equal(status, out.over.length ? 1 : 0); return; }
+  assert.deepEqual(out.since.raised, { sums: [], files: [] }, `\n${out.report.join('\n')}\n`);
+  assert.equal(status, out.over.length ? 1 : 0);
 });
 
 test('the files left out as the build\'s own are the ones tools/build.mjs names, and each says in its first line that a generator wrote it', () => {

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { KINDS, RULES, ABOUT, GENERATED, isGenerated, isCounted, isPlan, placesOf, countsOf, census, compare, newPlaces, movedOf, overSums, byLine, sumsOf, tighten, deal, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from '../tools/lib/by-case.mjs';
+import { KINDS, RULES, ABOUT, GENERATED, isGenerated, isCounted, isPlan, placesOf, countsOf, census, compare, newPlaces, movedOf, overSums, byLine, sumsOf, tighten, deal, raisedSince, sinceWords, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from '../tools/lib/by-case.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOL = path.join(root, 'tools', 'by-case.mjs');
@@ -293,6 +293,42 @@ test('a deal gives every file today\'s count, names the file places came to and 
   assert.deepEqual(deal(before, now, { files: {} }).rose.map((r) => [r.kind, r.holds, r.allowed]), [['print', 1, 0], ['device', 6, 0], ['chart', 1, 0]]);
   // tightening in the same state lowers nothing of the device, where files are over, and the chart that is only under
   assert.deepEqual(tighten(before, now).files, { ...before.files, 'src/c.js': { print: 0, device: 0, chart: 1 } });
+});
+
+test('a baseline set against an earlier one (--since): a sum that is higher is raised, and so is a number that is higher and above what its file holds; what the command writes never is', () => {
+  // (the review of Sun 13 Dec 2026, S2: a number raised by hand passed while no kind's sum went past the first count)
+  const then = { files: { 'src/a.js': { print: 1, device: 3, chart: 0 }, 'src/b.js': { print: 0, device: 1, chart: 0 }, 'src/old.js': { print: 0, device: 2, chart: 0 } } };
+  const texts = { 'src/a.js': "print === 'jets'; isPhone; isPhone", 'src/b.js': 'isPhone; isTablet', 'src/new.js': 'x(isPhone); y(isPhone);', 'src/plan-frame.js': 'isPhone' };
+  const c = census(texts), none = { sums: [], files: [] };
+  // what the command writes: the same, tightened, dealt (a file newly named at its count, one named no more), and
+  // tightened again after the tree lost places
+  assert.deepEqual(raisedSince(then, then, c), none);
+  assert.deepEqual(raisedSince(tighten(then, c), then, c), none);
+  const dealt = deal(then, c);
+  assert.deepEqual(dealt.rose, []);
+  assert.deepEqual(Object.keys(dealt.baseline.files), ['src/a.js', 'src/b.js', 'src/new.js']);
+  assert.deepEqual(raisedSince(dealt.baseline, then, c), none);
+  const fewer = census({ ...texts, 'src/b.js': 'isPhone' });
+  assert.deepEqual(raisedSince(tighten(dealt.baseline, fewer), then, fewer), none);
+  // a hand: a number raised above what its file holds (b.js holds 2: 3 is room no deal gave), with a sum that is not higher
+  const hand = { files: { ...then.files, 'src/b.js': { print: 0, device: 3, chart: 0 }, 'src/old.js': { print: 0, device: 0, chart: 0 } } };
+  assert.deepEqual(raisedSince(hand, then, c), { sums: [], files: [{ file: 'src/b.js', kind: 'device', allowed: 3, then: 1, named: true, holds: 2 }] });
+  // a file newly named by a hand, above what it holds, and a sum that is higher
+  const named = { files: { ...then.files, 'src/new.js': { print: 0, device: 3, chart: 0 } } };
+  assert.deepEqual(raisedSince(named, then, c), { sums: [{ kind: 'device', allowed: 9, then: 6 }], files: [{ file: 'src/new.js', kind: 'device', allowed: 3, then: 0, named: false, holds: 2 }] });
+  // a sum that is higher, though each number stands at what its file holds (a place added, and the line raised to it)
+  const added = census({ ...texts, 'src/b.js': 'isPhone; isTablet; isIOS; isAndroid' });
+  assert.deepEqual(raisedSince({ files: { ...then.files, 'src/b.js': { print: 0, device: 4, chart: 0 } } }, then, added), { sums: [{ kind: 'device', allowed: 9, then: 6 }], files: [] });
+  // the plan's file holds nothing for the count: a number written for it is above what it holds
+  assert.deepEqual(raisedSince({ files: { ...then.files, 'src/old.js': { print: 0, device: 1, chart: 0 }, 'src/plan-frame.js': { print: 0, device: 1, chart: 0 } } }, then, c).files.map((x) => [x.file, x.holds]), [['src/plan-frame.js', 0]]);
+  // an earlier baseline that is none names nothing: every number of today is above it, and the sums too
+  assert.deepEqual(raisedSince(then, null, census({})).sums.map((x) => x.kind), ['print', 'device']);
+  // in words
+  assert.deepEqual(sinceWords({ commit: 'HEAD', asked: false, why: 'there is no git' }), ['since HEAD: not asked: there is no git']);
+  assert.deepEqual(sinceWords({ commit: 'origin/main', asked: true, at: 'abc1234', raised: none }), ['since origin/main (read at abc1234, the commit this tree and it both come from): no number of test/by-case-baseline.json was raised']);
+  const said = sinceWords({ commit: 'HEAD', asked: true, at: 'HEAD', raised: raisedSince(named, then, c) });
+  assert.match(said[0], /^RAISED since HEAD: test\/by-case-baseline\.json allows more than it did there\. .*git checkout HEAD -- test\/by-case-baseline\.json/);
+  assert.deepEqual(said.slice(1), ['  - device: 9 in all its files, and 6 there', '  - src/new.js, device: 3, and the file not named there; the file holds 2']);
 });
 
 test('two branches that tightened apart are put together by the lower number of each, whichever side is read first', () => {
@@ -579,6 +615,73 @@ test('the command in a repository: the new lines are told from git, with the com
   assert.deepEqual(s.json('--at', start).total, { print: 1, device: 2, chart: 1, all: 4 });
   assert.equal(s.tool('--at', 'no-such-commit').status, 2);
   assert.equal(s.git('status', '--porcelain'), '', 'the command left the tree as it was');
+});
+
+test('the command with --since: a number a hand raised is refused, before it is committed and after; what --tighten and --deal write is not; a branch is read where it left the commit named', (t) => {
+  // (the review of Sun 13 Dec 2026, S2: a number raised by hand passed every check while no kind's sum went past the
+  //  first count; --since sets the baseline against a commit's)
+  const s = scratch(t);
+  assert.equal(s.tool('--init').status, 0);
+  // with no repository, nothing is asked, and the verdict is the ratchet's alone
+  const blind = s.json('--since', 'HEAD');
+  assert.deepEqual([blind.status, blind.since], [0, { commit: 'HEAD', asked: false, why: 'there is no git, or no commit of this tree, to ask' }]);
+  assert.equal(blind.report[blind.report.length - 1], 'since HEAD: not asked: there is no git, or no commit of this tree, to ask');
+  if (spawnSync('git', ['--version']).status !== 0) { t.diagnostic('no git on this machine'); return; }
+  s.git('init', '-q', '-b', 'main');
+  s.git('add', '-A'); s.git('commit', '-q', '-m', 'the start');
+  const start = s.baseline(), none = { sums: [], files: [] };
+  const clean = s.json('--since', 'HEAD');
+  assert.deepEqual([clean.status, clean.since], [0, { commit: 'HEAD', asked: true, at: 'HEAD', raised: none }]);
+  assert.match(s.tool('--since', 'HEAD').stdout, /^since HEAD: no number of test\/by-case-baseline\.json was raised$/m);
+  // a hand raises a.js's device from 2 to 3: the ratchet alone has nothing to say, --since refuses it, not committed and committed
+  const raise = () => s.put('test/by-case-baseline.json', baselineText({ ...JSON.parse(start), files: { ...JSON.parse(start).files, 'src/a.js': { print: 0, device: 3, chart: 0 } } }));
+  raise();
+  assert.equal(s.tool().status, 0, 'the ratchet alone passes a number raised by hand');
+  const hand = s.json('--since', 'HEAD');
+  assert.equal(hand.status, 1);
+  assert.deepEqual(hand.since.raised, { sums: [{ kind: 'device', allowed: 3, then: 2 }], files: [{ file: 'src/a.js', kind: 'device', allowed: 3, then: 2, named: true, holds: 2 }] });
+  assert.match(hand.report.find((l) => /^RAISED/.test(l)), /^RAISED since HEAD: test\/by-case-baseline\.json allows more than it did there\./);
+  const text = s.tool('--since', 'HEAD');
+  assert.equal(text.status, 1);
+  assert.match(text.stdout, /^ {2}- src\/a\.js, device: 3, and 2 there; the file holds 2$/m);
+  // --tighten in the same run lowers it to what the file holds: the run judges the baseline it wrote
+  const lowered = s.json('--tighten', '--since', 'HEAD');
+  assert.deepEqual([lowered.status, lowered.since.raised, s.baseline()], [0, none, start]);
+  raise();
+  s.git('commit', '-q', '-a', '-m', 'a hand raised a number');
+  assert.equal(s.json('--since', 'HEAD').status, 0, 'committed, it is the last commit\'s own: the gate asks it of the commit the landing stands on');
+  const gate = s.json('--since', 'HEAD~1');
+  assert.deepEqual([gate.status, gate.since.at, gate.since.raised.files.map((x) => x.file)], [1, s.git('rev-parse', '--short=7', 'HEAD~1'), ['src/a.js']]);
+  s.git('checkout', '-q', 'HEAD~1', '--', 'test/by-case-baseline.json'); s.git('commit', '-q', '-a', '-m', 'the hand taken back');
+  // what the command writes is never raised: a file renamed and dealt (a file newly named at its count), then a place
+  // taken out and tightened
+  fs.renameSync(path.join(s.dir, 'src/a.js'), path.join(s.dir, 'src/a2.js'));
+  assert.equal(s.tool('--deal').status, 0);
+  const dealt = s.json('--since', 'HEAD');
+  assert.deepEqual([dealt.status, dealt.since.raised], [0, none]);
+  assert.deepEqual(Object.keys(JSON.parse(s.baseline()).files), ['src/a2.js', 'src/b.js']);
+  s.git('add', '-A'); s.git('commit', '-q', '-m', 'a.js is a2.js, dealt');
+  const lane = s.git('rev-parse', 'HEAD');
+  // a branch read where it left the commit named: main takes b.js's chart out and tightens; a lane made before that
+  // still holds the higher line, and has raised nothing (set against main's own baseline its chart's sum would be higher)
+  s.put('src/b.js', `${TREE['src/b.js'].split('\n')[0]}\n`);
+  assert.equal(s.tool('--tighten').status, 0);
+  s.git('commit', '-q', '-a', '-m', 'main: the chart taken out of b.js, tightened');
+  s.git('checkout', '-q', '-b', 'lane', lane);
+  const branch = s.json('--since', 'main');
+  assert.deepEqual([branch.status, branch.since.at, branch.since.raised], [0, lane.slice(0, 7), none]);
+  assert.deepEqual(raisedSince(JSON.parse(s.baseline()), JSON.parse(s.git('show', 'main:test/by-case-baseline.json')), census({ 'src/a2.js': s.read('src/a2.js'), 'src/b.js': s.read('src/b.js') })).sums, [{ kind: 'chart', allowed: 1, then: 0 }]);
+  // what cannot be asked: a commit git does not know; with --at or --init
+  for (const [args, said] of [[['--since', 'no-such-commit'], /git knows no commit "no-such-commit"/], [['--at', 'HEAD', '--since', 'HEAD'], /--at only counts/], [['--init', '--since', 'HEAD'], /--init makes the first baseline/], [['--since'], /--since needs a value/]]) {
+    const r = s.tool(...args);
+    assert.ok(r.status === 2 && said.test(r.stderr), `${args.join(' ')}: ${r.status} ${r.stderr}`);
+  }
+  // a baseline that no commit holds (a trial's, --baseline) has no earlier version to read: not asked
+  const trial = path.join(s.dir, 'trial.json');
+  fs.writeFileSync(trial, s.baseline());
+  const outside = s.json('--baseline', trial, '--since', 'HEAD');
+  assert.deepEqual([outside.status, outside.since.asked], [0, false]);
+  assert.equal(s.git('status', '--porcelain', '--', 'src', 'test'), '', 'the command left the tree as it was');
 });
 
 test('the command where places only moved: a file renamed and a file split are told from a place added, with git and without', (t) => {
