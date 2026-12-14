@@ -122,3 +122,12 @@ export function stepDownRate({ byShown, C, isDesktopIgpu }) {
   //>>>
   return stepDownThresh;
 }
+
+/** The lowest level the class may reach now: the two lines of sample() after the share that steps down. */
+export function tierCeiling({ gpuSkipRate, C, gpuInfo, isFluid }) {
+  //<<< src/governor.js:492-493
+    const baseMaxTier = gpuSkipRate >= C.EXTREME_GPU_SKIP_RATE ? gpuInfo.extremeMaxTier : gpuInfo.maxTier;
+    const effMaxTier = !isFluid && Number.isFinite(gpuInfo.nonFluidMaxTier) ? Math.min(baseMaxTier, gpuInfo.nonFluidMaxTier) : baseMaxTier;
+  //>>>
+  return effMaxTier;
+}

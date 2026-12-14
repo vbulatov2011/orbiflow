@@ -167,6 +167,18 @@ export function stepDownRate(dev, s) {
   return stepDownThresh;
 }
 
+/**
+ * The lowest level the class may reach now: its extreme ceiling where the window's late frames reach the extreme
+ * rate, else its ordinary one; and a print that is no fluid goes no lower than the class's ceiling for such prints.
+ * The profile's levels come as s.gpuInfo, the governor's constants as s.C.
+ */
+export function tierCeiling(dev, s) {
+  const { gpuSkipRate, C, gpuInfo, isFluid } = s;
+    const baseMaxTier = gpuSkipRate >= C.EXTREME_GPU_SKIP_RATE ? gpuInfo.extremeMaxTier : gpuInfo.maxTier;
+    const effMaxTier = !isFluid && Number.isFinite(gpuInfo.nonFluidMaxTier) ? Math.min(baseMaxTier, gpuInfo.nonFluidMaxTier) : baseMaxTier;
+  return effMaxTier;
+}
+
 export const LEVERS = Object.freeze({
   levelLevers: {
     from: 'src/governor.js:137-168',
@@ -258,5 +270,26 @@ export const LEVERS = Object.freeze({
       isDesktopIgpu: [false, true],
     },
     odd: 'with the governor\'s constants two of the three arms give one number: STEP_DOWN_SHOWN_RATE and STEP_DOWN_IGPU_RATE are both 0.06 (and so is STEP_DOWN_CLOCK_RATE, read where the clock triggers): only the handover\'s 0.15 differs',
+  },
+  tierCeiling: {
+    from: 'src/governor.js:492-493',
+    dev: 'none',
+    when: 'frame',
+    reads: ['gpuSkipRate', 'C', 'C.EXTREME_GPU_SKIP_RATE', 'gpuInfo', 'gpuInfo.extremeMaxTier', 'gpuInfo.maxTier', 'gpuInfo.nonFluidMaxTier', 'isFluid'],
+    edges: {
+      gpuSkipRate: [0, 0.17, 0.18, 0.19, 0.5],
+      C: [{ EXTREME_GPU_SKIP_RATE: 0.18 }],
+      // (the profiles classifyGpu gives, a ceiling for other prints that is no number, and one above the ordinary)
+      gpuInfo: [
+        { maxTier: 0, extremeMaxTier: 0, nonFluidMaxTier: 0 },
+        { maxTier: 1, extremeMaxTier: 2, nonFluidMaxTier: 1 },
+        { maxTier: 2, extremeMaxTier: 2, nonFluidMaxTier: 1 },
+        { maxTier: 2, extremeMaxTier: 2, nonFluidMaxTier: 2 },
+        { maxTier: 1, extremeMaxTier: 2, nonFluidMaxTier: undefined },
+        { maxTier: 1, extremeMaxTier: 2, nonFluidMaxTier: 3 },
+      ],
+      isFluid: [true, false],
+    },
+    odd: 'the same ceiling by print is written again for a level taken ahead of motion (the lever motionCeiling) with another test, `ctx?.isFluid === false` where this line has `!isFluid`, and without the extreme ceiling. It is a decision by print in the governor\'s words: its caller hands isFluid as the page\'s fluidy() (the Fluid, the Jets, the Ripples)',
   },
 });

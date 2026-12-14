@@ -6,6 +6,7 @@ import { setKnob, setKnobs, knobDefs } from './knobs.js';
 import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, deviceView } from './device-profile.js';
 import {
   tierPreset, levelLevers, reasons, baseIters, learnedTier, releaseReason, skipEvidence, windowTrigger, stepDownRate,
+  tierCeiling,
 } from './plan-governor.js';
 
 // What device this is, and the class of its graphics card, are said in device-profile.js since Sun 13 Dec 2026: the
@@ -158,6 +159,7 @@ export function createGovernor(opts = {}) {
   };
   const windowTriggerIn = { byShown: false, touchNow: false, isDesktopIgpu: false, byHandover: false, winClockSkips: 0 };
   const stepDownRateIn = { byShown: false, C, isDesktopIgpu: false };
+  const tierCeilingIn = { gpuSkipRate: 0, C, gpuInfo: null, isFluid: true };
 
   let baselineSynced = true;
   let prevFrames = 0, prevShown = 0, prevSkips = 0, prevInTimeSkips = 0, prevGpuShownSkips = 0, prevClockSkips = 0;
@@ -423,8 +425,10 @@ export function createGovernor(opts = {}) {
     stepDownRateIn.byShown = byShown;
     stepDownRateIn.isDesktopIgpu = isDesktopIgpu;
     const stepDownThresh = stepDownRate(devView, stepDownRateIn);
-    const baseMaxTier = gpuSkipRate >= C.EXTREME_GPU_SKIP_RATE ? gpuInfo.extremeMaxTier : gpuInfo.maxTier;
-    const effMaxTier = !isFluid && Number.isFinite(gpuInfo.nonFluidMaxTier) ? Math.min(baseMaxTier, gpuInfo.nonFluidMaxTier) : baseMaxTier;
+    tierCeilingIn.gpuSkipRate = gpuSkipRate;
+    tierCeilingIn.gpuInfo = gpuInfo;
+    tierCeilingIn.isFluid = isFluid;
+    const effMaxTier = tierCeiling(devView, tierCeilingIn);
     const minWindowSkips = winFrames < C.MIN_WINDOW_FRAMES ? C.WARMUP_MIN_GPU_SKIPS : C.MIN_WINDOW_GPU_SKIPS;
     const gpuTriggered = winGpuSkips >= minWindowSkips && gpuSkipRate >= stepDownThresh;
     const clockTriggered = allowClock && winClockSkips >= minWindowSkips && clockSkipRate >= C.STEP_DOWN_CLOCK_RATE;
