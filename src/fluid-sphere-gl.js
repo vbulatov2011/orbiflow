@@ -1543,10 +1543,12 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       // the light ground too since Sun 13 Dec: against the mean of 72 sharp pictures of the Jets, weighed by the
       // exposure, the averaged dye stood 2.0 to 5.2 % of white away and this 0.6 to 1.7 (tools/lib/jets-bench.js, the
       // globe at 14 and 50 px a frame, the stereographic and Peirce's charts at 14). A phone has it too since that day:
-      // the two passes colour a moment in the small sheet. (That sheet holds light then, and the dark ground's is 0.003
-      // of the whole, which eight bits cannot hold: where the card has no half floats the dye is averaged, as it was.)
-      const inLight = !!rgba16f;
-      const bindSphereDisplayBase = (u, prog) => {
+      // the two passes colour a moment in the small sheet. That sheet holds light then, and the dark ground's is 0.003
+      // of the whole, which eight bits cannot hold: where the card has no half floats the two passes average the dye,
+      // as they did. The one pass (a short turn of the globe, Peirce's chart sliding, and where the sheet cannot be
+      // made) keeps no sheet and sums in the shader's own numbers: it has the light on every card.
+      const sheetLight = !!rgba16f;
+      const bindSphereDisplayBase = (u, prog, light) => {
         gl.useProgram(prog);
         gl.uniform1i(u.uMeshMode, Gs.chartId === 0 ? 1 : 0);
         gl.uniform1f(u.uMeshR, meshR);
@@ -1559,7 +1561,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         gl.uniform2f(u.uInvPxScale, W / wPx, H / hPx);
         gl.uniformMatrix3fv(u.uPicToDom, false, Vcol);
         gl.uniform1f(u.uDark, dark ? 1.0 : 0.0);
-        if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, inLight ? 1.0 : 0.0);
+        if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, light ? 1.0 : 0.0);
       };
       const prepMainOut = () => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
@@ -1645,13 +1647,13 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           if (tentPass1P.u.uRmax) gl.uniform1f(tentPass1P.u.uRmax, rMax);
           gl.uniform1i(tentPass1P.u.uGlobe, globe ? 1 : 0);
           if (tentPass1P.u.uDark != null) gl.uniform1f(tentPass1P.u.uDark, dark ? 1.0 : 0.0);
-          if (tentPass1P.u.uLinearLight != null) gl.uniform1f(tentPass1P.u.uLinearLight, inLight ? 1.0 : 0.0);
+          if (tentPass1P.u.uLinearLight != null) gl.uniform1f(tentPass1P.u.uLinearLight, sheetLight ? 1.0 : 0.0);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
           countPass();
 
           const dt2 = reachT / plan.n2;
           prepMainOut();
-          bindSphereDisplayBase(tentPass2P.u, tentPass2P.prog);
+          bindSphereDisplayBase(tentPass2P.u, tentPass2P.prog, sheetLight);
           gl.uniform1i(tentPass2P.u.uTmp, tentTmpFbo.attach(0));
           gl.uniform1i(tentPass2P.u.uDyeCube, dyeCube.read.attach(1));
           if (tentPass2P.u.uPeirceLut != null) {
@@ -1698,7 +1700,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
       prepMainOut();
       setPassState();
-      bindSphereDisplayBase(displayP.u, displayP.prog);
+      bindSphereDisplayBase(displayP.u, displayP.prog, true);
       gl.uniform1i(displayP.u.uDyeCube, dyeCube.read.attach(0));
       if (displayP.u.uPeirceLut != null) {
         gl.activeTexture(gl.TEXTURE1);

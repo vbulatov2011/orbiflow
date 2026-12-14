@@ -1441,8 +1441,9 @@ export function renderEuclideanBranch(ctx, frame, out) {
         if (su.uSoft != null) gl.uniform1f(su.uSoft, cSoft);
         if (su.uTurn != null) gl.uniform1f(su.uTurn, turnVal);
         if (su.uLpSpin != null) gl.uniform1f(su.uLpSpin, lpSpin);
-        // (as light on either ground: the averaged dye came out up to a fifth too dark, and on the light one 5 % of white
-        //  away. Since Sun 13 Dec 2026 the plan's shutterLinearLight, by device and theme, is not asked here)
+        // (as light on either ground and on every device: the averaged dye came out up to a fifth too dark, and on the
+        //  light ground 5 % of white away. The plan's lever by device and theme, shutterLinearLight, went with the
+        //  choice, Sun 13 Dec 2026)
         if (su.uLinearLight != null) gl.uniform1f(su.uLinearLight, 1.0);
         if (su.uNoJit != null) gl.uniform1f(su.uNoJit, cNoJit ? 1.0 : 0.0);
         if (su.uUseMip != null) gl.uniform1f(su.uUseMip, didMipE ? 1.0 : 0.0);
