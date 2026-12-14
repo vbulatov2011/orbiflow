@@ -63,7 +63,7 @@ const optsOf = (o = {}) => { const maxTiles = o.maxTiles || MAX_TILES; return { 
 // what a geometry gives the weave: its tiles as polygons round their own centres, the kinds of tile, the steps
 
 const KITS = new WeakMap();
-function kitOf(geo) {
+export function kitOf(geo) {
   let kit = KITS.get(geo);
   if (kit) return kit;
   const st = geo.st, n = st.pants.length;

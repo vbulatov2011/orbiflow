@@ -17,6 +17,7 @@
 // No DOM here and no drawing.
 
 import { mdot, mcross, mul, apply } from './hyp.js';
+import { kitOf } from './weave.js';
 import { gcd } from './tc-group.js';
 
 /** The colours of the ways of dividing the features, in order (10 Tol hues so 5-point spheres never wrap); and that of a band that divides nothing. */
@@ -411,16 +412,8 @@ function tileRingsOf(geo) {
   if (!geo || !geo.nb || !geo.hc || !geo.st) return null;
   let rings = RING_CACHE.get(geo.nb);
   if (rings) return rings;
-  const st = geo.st, nPants = st.pants.length;
-  const top = st.pants.map((pp) => !!pp[1].twin);
-  const allMirSeams = st.mirrorDouble === 'poly' || st.mirrorDouble === 'half-funnel';
-  const both = st.pants.map((pp, y) => !top[y] && (allMirSeams || pp.some((e) => e.k !== undefined)));
-  const typeOf = (y, par) => (both[y] ? 2 * y : 2 * y + par);
-  const poly = geo.hc.map((h, y) => {
-    const real = [];
-    geo.hex[y].sides.forEach((s, j) => { if (s.chord === undefined) real.push(j); });
-    return { sn: h.sides.map((s) => s.n), real, radius: h.radius };
-  });
+  // (the kinds of tile, and each tile's sides in its own frame, are the weave's: weave.js, kitOf)
+  const nPants = geo.st.pants.length, { both, typeOf, poly } = kitOf(geo);
   const hasTile = (nodes, y, par, px, py) => {
     for (let i = 0; i < nodes.length; i++) {
       const t = nodes[i];
