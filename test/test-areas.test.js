@@ -8,6 +8,7 @@
 // home; smoke and always name what is there; and the kinds of change on fixed inputs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -415,6 +416,91 @@ test("the rules: a change of tools/check.mjs brings the sections its lines stand
   const gap = pick(['tools/check.mjs'], [{ oldStart: from, oldCount: 2, newStart: from - 1, newCount: 0 }]);
   assert.equal(gap.whole, false);
   for (const id of [...one, ...two]) assert.ok(gap.sections.ids.has(id), `${id}, on a side of the gap`);
+});
+
+// ------------------------------------------------------------------------------------------------ the default path
+// The reviewer's finding M3 (Sun 13 Dec 2026): what `npm run t` does with no file named (the change since where HEAD and
+// main part, committed or not, files not yet added included) had no test: a copy that read only what was committed, or
+// no file not yet added, or that handed the ratchet one section fewer than it named, passed everything. Here on a
+// repository of its own, with this tree's tools/test-for.mjs and its library: a file modified, one staged, one not yet
+// added, one deleted, one renamed, and a line changed inside a section of its tools/check.mjs. The choice by --json;
+// then --run, whose unit files run and whose sections go to a stand-in for tools/ratchet.mjs that writes down what it
+// was handed.
+test('the default path: the change since the base, committed or not, files not yet added included; --run hands on every section it names', (t) => {
+  const idOf = (name) => `sec:${crypto.createHash('sha256').update(name).digest('hex').slice(0, 12)}`;
+  const body = (k) => `async () => {\n  const k = ${k};\n  return k;\n}`;
+  const NAMES = { one: 'one: of the first area', two: 'two: of the second', three: 'three: of the third', smoke: 'smoke: of the fourth, in the smoke', lines: 'lines: of the fourth, its line changed', four: 'four: of the fourth, left out' };
+  const checkOf = (k) => [
+    "import crypto from 'node:crypto';",
+    'const SECTIONS = [];',
+    "const section = (name, fn) => SECTIONS.push({ id: 'sec:' + crypto.createHash('sha256').update(name).digest('hex').slice(0, 12), name, fn });",
+    SECTIONS_START,
+    ...Object.entries(NAMES).map(([key, name]) => `section(${JSON.stringify(name)}, ${body(key === 'lines' ? k : 1)});`),
+    SECTIONS_END,
+    "if (process.argv.includes('--list-json')) console.log(JSON.stringify(SECTIONS.map(({ id, name }) => ({ id, name }))));",
+  ].join('\n') + '\n';
+  const map = {
+    about: 'a fixture', areas: ['one', 'two', 'three', 'four'], spine: ['package.json'],
+    src: { 'src/a.js': 'one', 'src/d.js': 'one', 'src/r*.js': 'one', 'src/b.js': 'two', 'src/three/*': 'three', 'src/e.js': 'four' },
+    noPage: ['**/*.md', 'test/**'],
+    sections: { [idOf(NAMES.one)]: ['one'], [idOf(NAMES.two)]: ['two'], [idOf(NAMES.three)]: ['three'], [idOf(NAMES.smoke)]: ['four'], [idOf(NAMES.lines)]: ['four'], [idOf(NAMES.four)]: ['four'] },
+    retired: {}, smoke: { sections: [idOf(NAMES.smoke)], units: [] }, always: ['test/scan.test.js'],
+  };
+  // (a unit file of the fixture writes down that it ran, outside the tree)
+  const unit = (name, what) => `import test from 'node:test';\nimport fs from 'node:fs';\n${what}\nfs.appendFileSync(process.env.FIXTURE_UNITS_RAN, '${name}\\n');\ntest('fine', () => {});\n`;
+  const dir = treeWith(t, {
+    'package.json': '{"name":"orbiflow-fixture","type":"module"}\n',
+    'src/a.js': 'export const a = 1;\n', 'src/b.js': 'export const b = 1;\n', 'src/d.js': 'export const d = 1;\n',
+    'src/r1.js': 'export const r = 1;\n', 'src/e.js': 'export const e = 1;\n',
+    'test/a.test.js': unit('test/a.test.js', "import { a } from '../src/a.js';"),
+    'test/scan.test.js': unit('test/scan.test.js', "fs.readdirSync(new URL('../src/', import.meta.url));"),
+    'tools/check.mjs': checkOf(1),
+    'tools/test-areas.json': `${JSON.stringify(map, null, 1)}\n`,
+    // (the stand-in writes down the arguments it was handed, outside the tree, and holds)
+    'tools/ratchet.mjs': "import fs from 'node:fs';\nfs.writeFileSync(process.env.FIXTURE_RATCHET_ARGS, JSON.stringify(process.argv.slice(2)));\n",
+  });
+  for (const rel of ['tools/test-for.mjs', 'tools/lib/test-graph.mjs']) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, rel), path.join(dir, rel));
+  }
+  const argsFile = path.join(path.dirname(dir), `${path.basename(dir)}-ratchet-args.json`), unitsFile = path.join(path.dirname(dir), `${path.basename(dir)}-units-ran.txt`);
+  t.after(() => { fs.rmSync(argsFile, { force: true }); fs.rmSync(unitsFile, { force: true }); });
+  const env = { ...process.env, FIXTURE_RATCHET_ARGS: argsFile, FIXTURE_UNITS_RAN: unitsFile, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  delete env.NODE_TEST_CONTEXT;
+  const git = (...a) => { const r = spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', env }); assert.equal(r.status, 0, r.stderr); };
+  git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'fixture');
+  // the change, none of it committed
+  fs.writeFileSync(path.join(dir, 'src', 'a.js'), 'export const a = 2;\n');                       // modified
+  fs.writeFileSync(path.join(dir, 'src', 'b.js'), 'export const b = 2;\n'); git('add', 'src/b.js');  // staged
+  fs.mkdirSync(path.join(dir, 'src', 'three'));
+  fs.writeFileSync(path.join(dir, 'src', 'three', 'c.js'), 'export const c = 1;\n');                // not yet added
+  fs.rmSync(path.join(dir, 'src', 'd.js'));                                                          // deleted
+  git('mv', 'src/r1.js', 'src/r2.js');                                                               // renamed
+  fs.writeFileSync(path.join(dir, 'tools', 'check.mjs'), checkOf(2));                                // a line in a section
+  const run = (...a) => spawnSync(process.execPath, [path.join(dir, 'tools', 'test-for.mjs'), ...a], { cwd: dir, encoding: 'utf8', env, maxBuffer: 1 << 26 });
+  const want = sorted(['one', 'two', 'three', 'smoke', 'lines'].map((k) => idOf(NAMES[k])));
+  const r = run('--json');
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  const got = JSON.parse(r.stdout);
+  assert.match(got.what, /^the change since [0-9a-f]{7}, where HEAD and main part$/);
+  assert.deepEqual(got.changed, ['src/a.js', 'src/b.js', 'src/d.js', 'src/r1.js', 'src/r2.js', 'src/three/c.js', 'tools/check.mjs']);
+  assert.equal(got.whole, false);
+  assert.deepEqual(sorted(got.areas), ['one', 'three', 'two']);
+  assert.deepEqual(sorted(got.sections.ids.map((s) => s.id)), want);
+  assert.match(got.sections.ids.find((s) => s.id === idOf(NAMES.lines)).why, /^its lines changed \(tools\/check\.mjs:\d+\)$/);
+  assert.equal(got.leftOut.sections, 1, 'the fourth area\'s other section');
+  const chosenUnits = got.units.files.map((u) => u.file);
+  assert.ok(chosenUnits.includes('test/a.test.js') && chosenUnits.includes('test/scan.test.js'), 'the unit file that imports the modified file, and the scanner');
+  // --base names the same base; --run runs the unit files, then hands the ratchet every section it named
+  const ran = run('--run', '--base', 'HEAD');
+  assert.equal(ran.status, 0, `${ran.stdout}\n${ran.stderr}`);
+  const handed = JSON.parse(fs.readFileSync(argsFile, 'utf8'));
+  const ids = handed.flatMap((a, k) => (handed[k - 1] === '--section-id' ? [a] : []));
+  assert.equal(handed.filter((a) => a === '--section-id').length, ids.length);
+  assert.deepEqual(sorted(ids), want, 'the ratchet is handed every section the choice named, and no other');
+  const ranUnits = fs.readFileSync(unitsFile, 'utf8').split('\n').filter(Boolean);
+  assert.deepEqual(sorted(ranUnits), sorted(chosenUnits.filter((f) => f.startsWith('test/'))), 'node --test is handed every unit file the choice named');
+  assert.match(ran.stdout, /^test-for: unit files passed; sections held; partial$/m);
 });
 
 // ------------------------------------------------------------------------------------------------ the ratchet's build
