@@ -406,8 +406,9 @@ Play at ×4 in headless Chrome, read on the page's own meters (DESIGN-v3 §6c, �
 Summary: `{date, generatedAt, episodes, builds, devices: {<devKey>: DeviceSummary}, views, notes, blindSpots, regressions, fixQueue, excluded, pages, labs, labPrev, recheck, live, main, cells, requests, play4x, leak, telemetry, run}` (v3 adds `pages`, `requests`, `play4x` and `leak`).
 - `builds`: `{live, tested, resolved, staleHours, stale: {<devKey>: share}, offMain, staleNotes, staleRef: 'newest'|'main'}`.
 - `notes`: `{count, byCategory, caught, missed, detector, items: Note[]}`.
-- `loadChecks` holds rises where high-pressure episodes contributed skips and the lower-pressure sample
-  alone does not meet the frame and rise thresholds. Those entries leave `regressions`. A `load-check`
+- `loadChecks` holds rises where high-pressure episodes contributed skips and neither the measured
+  lower-pressure sample nor all episodes remaining after removing known high pressure meet the frame
+  and rise thresholds. Unknown readings stay unknown. Those entries leave `regressions`. A `load-check`
   queue item asks for a comparable lower-pressure replay. The displayed rates, raw verdicts, detector
   complaints and visual findings keep their original counts.
 - `main`: `{head, failing, total, prevFailing, prevDate, change, newFailures, fixed, failingNames, build, ranAt, machine, measured, why, ratchet}`;

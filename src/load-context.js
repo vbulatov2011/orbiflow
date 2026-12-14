@@ -110,7 +110,9 @@ export function createLoadContext({ nav, win, doc, now }) {
     // control. Its lateness at flush is already a lower bound.
     if (due !== null && now() - due >= 50) measureTimer();
     try { if (observer?.takeRecords) consume(observer.takeRecords()); } catch {}
-    const observed = peak >= 0;
+    // Only an update in this episode establishes its peak for the whole
+    // episode. A carried reading must still be fresh when we report it.
+    const observed = peak >= 0 && (updates > 0 || now() - lastAt <= CARRY_MS);
     return {
       v: 1, ...device,
       cpuStatus: observed ? 'observed' : last ? 'stale' : status,

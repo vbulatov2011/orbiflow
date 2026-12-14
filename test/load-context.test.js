@@ -53,6 +53,20 @@ test('worst pressure and latest state are separate, with no stale high-pressure 
   assert.equal(c.snapshot().cpuPeak, 'fair');
 });
 
+test('a carried state expires at flush, while in-episode pressure stays in the peak', () => {
+  for (const state of ['nominal', 'fair', 'serious', 'critical']) {
+    const f = fake(), c = f.context;
+    c.setActive(true);
+    f.time(200); f.report(state);
+    f.time(1200); c.reset();
+    f.time(5200); assert.equal(c.snapshot().cpuPeak, state);
+    f.time(5201); assert.equal(c.snapshot().cpuStatus, 'stale');
+    f.time(30000); assert.equal(c.snapshot().cpuPeak, undefined);
+    f.report(state);
+    f.time(40000); assert.equal(c.snapshot().cpuPeak, state);
+  }
+});
+
 test('foreground lag does not imply CPU pressure and is counted once across a late flush', () => {
   const f = fake(), c = f.context;
   delete f.win.PressureObserver;
@@ -105,14 +119,16 @@ test('blocked and unsupported APIs are unknown, silent, and distinct from nomina
   assert.equal(no.snapshot().memoryGiB, undefined);
 });
 
-test('long tasks, foreground lag and CPU state follow the episode without erasing raw skips', t => {
+function loggingFixture(t) {
   const f = fake(), old = {window:globalThis.window, document:globalThis.document, PerformanceObserver:globalThis.PerformanceObserver};
   t.after(() => { for(const [k, v] of Object.entries(old)) if (v === undefined) delete globalThis[k]; else globalThis[k] = v; });
   globalThis.window = Object.assign(new EventTarget(), f.win);
   globalThis.document = Object.assign(new EventTarget(), f.doc);
   const queue = [];
+  let callback;
   globalThis.PerformanceObserver = class {
     static supportedEntryTypes = ['longtask'];
+    constructor(cb) { callback = cb; }
     observe() {}
     takeRecords() { return queue.splice(0); }
     disconnect() {}
@@ -123,6 +139,11 @@ test('long tasks, foreground lag and CPU state follow the episode without erasin
     send:()=>{}, search:'?skiplog=https://collector.test/ingest', flushDelayMs:0, batchDelayMs:0 });
   t.after(()=>logger.close());
   logger.onViewChange('init');
+  return { f, logger, queue, sync, deliver: (...entries) => callback({ getEntries: () => entries }) };
+}
+
+test('long tasks, foreground lag and CPU state follow the episode without erasing raw skips', t => {
+  const { f, logger, queue, sync } = loggingFixture(t);
   f.time(1200); f.report('serious');
   queue.push({startTime:60,duration:100},{startTime:600,duration:85.5});
   Object.assign(sync,{frames:60,skips:3});
@@ -145,4 +166,34 @@ test('long tasks, foreground lag and CPU state follow the episode without erasin
   assert.equal(next.diagnostics.loadContext.cpuLast,'nominal');
   logger.setPaused(true);
   assert.equal(f.timer(), null);
+});
+
+test('only foreground intervals of long tasks belong to the report, even with delayed delivery', t => {
+  const { f, logger, queue, sync, deliver } = loggingFixture(t);
+  const visibility = hidden => {
+    document.hidden = hidden;
+    document.visibilityState = hidden ? 'hidden' : 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  f.time(1200); f.report('critical');
+  queue.push({ startTime: 800, duration: 120 });
+  Object.assign(sync, { frames: 60, skips: 3 });
+  visibility(true);
+  const last = logger.list().at(-1);
+  assert.equal(last.diagnostics.loadContext.longTaskTotalMs, 120);
+  assert.equal(last.skips, 3);
+  f.time(2400); deliver({ startTime: 1600, duration: 600 });
+  f.time(8000); visibility(false);
+  f.time(9000); f.report('nominal');
+  deliver({ startTime: 3000, duration: 900 }, { startTime: 7980, duration: 80 });
+  sync.frames += 60;
+  const resumed = logger.flush('manual').diagnostics;
+  assert.equal(resumed.longTasks, 1);
+  assert.equal(resumed.loadContext.longTaskTotalMs, 60);
+  assert.equal(resumed.loadContext.cpuPeak, 'nominal');
+  f.time(10000); logger.setPaused(true);
+  f.time(12000); logger.setPaused(false);
+  f.time(13000); sync.frames += 60;
+  queue.push({ startTime: 10500, duration: 240 }, { startTime: 11990, duration: 85 });
+  assert.equal(logger.flush('manual').diagnostics.loadContext.longTaskTotalMs, 75);
 });

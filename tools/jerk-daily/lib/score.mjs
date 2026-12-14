@@ -684,11 +684,17 @@ function isRise(from, to, green, S) {
 // The day's scope for its views: attended when telemetry split its devices so (views follow the devices).
 const dayScope = (devices) => (Object.values(devices ?? {}).some((d) => d?.scope === 'attended') ? 'attended' : 'all');
 
-// A raw rise remains visible. If the episodes under high pressure contributed
-// skips, the lower-pressure sample has to establish the rise independently.
+// A rise established at observed nominal/fair pressure stands on its own.
+// Also ask whether the ordinary score still rises after removing *only*
+// the serious/critical episodes. One skip in those must not hide a rise
+// on browsers without pressure support. Keep their readings unknown.
 function needsLoadCheck(load, S, exceeds) {
-  return load?.pressure?.skips > 0 &&
-    !(load.lower?.frames >= S.minFrames && exceeds(load.lower.per1k));
+  if (!(load?.pressure?.skips > 0)) return false;
+  const { lower, unknown } = load;
+  if (lower?.frames >= S.minFrames && exceeds(lower.per1k)) return false;
+  const frames = (lower?.frames ?? 0) + (unknown?.frames ?? 0);
+  const skips = (lower?.skips ?? 0) + (unknown?.skips ?? 0);
+  return frames < S.minFrames || !exceeds(rate(skips, frames));
 }
 
 // Regressions against the 7-day median: per device (like against like) and per view on each device.

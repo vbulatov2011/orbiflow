@@ -119,6 +119,47 @@ test('lower-pressure evidence still establishes a rise and missing readings pres
   assert.match(html, /System CPU pressure unknown/);
 });
 
+test('one high-pressure skip cannot hide a rise that remains with the unknown readings included', () => {
+  for (const ctx of [null, stale, { v: 1, cpuStatus: 'unsupported' }]) {
+    const issue = episode(2, ctx, { skips: 120 });
+    for (const skips of [0, 1]) {
+      const s = daily([episode(1, high, { skips }), issue], { history });
+      assert.equal(s.regressions.length, 2, 'device and view');
+      assert.equal(s.loadChecks, undefined);
+      assert.equal(s.fixQueue[0].kind, 'red-view');
+      assert.ok(s.fixQueue[0].also.includes('regression'));
+      assert.equal(s.devices.m5.skips, 120 + skips);
+      for (const load of [s.devices.m5.live.load, s.views[0].perDevice.m5.load]) {
+        assert.equal(load.unknown.per1k, 25);
+        assert.equal(load.lower.frames, 0);
+        assert.equal(load.pressure.skips, skips);
+      }
+    }
+  }
+});
+
+test('outside serious/critical episodes, add skips and frames before applying the usual sample and rate floors', () => {
+  const half = 300;
+  const sample = frames => daily([
+    episode(1, high),
+    episode(2, low, { frames: half, skips: 0 }),
+    episode(3, stale, { frames, skips: 3 }),
+  ], { history });
+  const enough = sample(half);
+  assert.equal(enough.regressions.length, 2);
+  assert.equal(enough.loadChecks, undefined);
+  assert.equal(enough.devices.m5.live.load.lower.skips, 0);
+  assert.equal(enough.devices.m5.live.load.unknown.skips, 3);
+  const short = sample(half - 1);
+  assert.equal(short.regressions.length, 0);
+  assert.equal(short.loadChecks.length, 2);
+  assert.equal(short.fixQueue[0].kind, 'load-check');
+  // Many unknown frames cannot dilute sufficient observed lower-pressure evidence.
+  const lower = daily([episode(1, high), episode(2, low, { skips: 5 }),
+    episode(3, stale, { skips: 0 })], { history });
+  assert.equal(lower.regressions.length, 2);
+});
+
 test('high pressure cannot clear a visual complaint, reroute a detector or change the selected replay', () => {
   const surface = episode(7, high, { sig: 'o×', mode: 'surface', primaryAction: 'surface-turn', chart: 'uhp',
     urlHash: 'k=ox&chart=uhp&tab=surface' });

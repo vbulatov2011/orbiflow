@@ -133,6 +133,9 @@ export function createSkipLogger(deps = {}) {
     doc: typeof document !== 'undefined' ? document : null,
   });
   let longTaskSupported = false, longTaskTotalMs = 0, taskObserver = null;
+  const isHidden = () => typeof document !== 'undefined' &&
+    (document.hidden || document.visibilityState === 'hidden');
+  let foregroundSince = isHidden() || paused ? Infinity : episodeStartPerfMs;
   let hiddenHere = null;
   let currentView = null, currentUiState = null, flushTimer = null, idleTimer = null, visitTimer = null, periodicTimer = null;
   let visitLoggedForView = false, hasUiEventInEpisode = false, hasPlayControl = false, prevViewSnapshot = null;
@@ -1955,8 +1958,12 @@ export function createSkipLogger(deps = {}) {
       hiddenHere = { ts: tHide, sig: vNow.sig || '', print: vNow.print || '', url: curLocationUrl(), sessionId };
       writeLastHidden(hiddenHere);
       if (!flush('hidden') && transport.isPersistDirty()) transport.persistNow(reports);
+      // flush drained the last foreground entries. Drop tasks delivered
+      // while hidden, and clip late deliveries to the next visible span.
+      foregroundSince = Infinity;
       loadContext.setActive(false);
     } else if (document.visibilityState === 'visible') {
+      foregroundSince = paused ? Infinity : perfNow();
       loadContext.setActive(!paused);
       const tVis = now();
       const prev = hiddenHere;
@@ -2011,13 +2018,14 @@ export function createSkipLogger(deps = {}) {
     cleanupFns.push(() => { window.removeEventListener('error', onErr); window.removeEventListener('unhandledrejection', onErr); });
   }
   function recordLongTasks(entries) {
-    if (paused) return;
+    if (paused || foregroundSince === Infinity) return;
+    const start = Math.max(episodeStartPerfMs, foregroundSince);
     for (const e of entries) {
       const dur = Number(e?.duration);
       if (!(dur > 0 && Number.isFinite(dur))) continue;
       // A delayed observer delivery must not charge the previous view to
       // the new one. Count only the overlap with the current time window.
-      const ms = Number.isFinite(e.startTime) ? Math.min(dur, e.startTime + dur - episodeStartPerfMs) : dur;
+      const ms = Number.isFinite(e.startTime) ? Math.min(dur, e.startTime + dur - start) : dur;
       if (ms <= 0) continue;
       episodeLongTasks++;
       longTaskTotalMs += ms;
@@ -2055,7 +2063,13 @@ export function createSkipLogger(deps = {}) {
     return deviceName;
   };
   const recordViewSwitchMs = (ms) => { const v = Number(ms); if (Number.isFinite(v) && v >= 0) episodeViewSwitchMs = Math.max(episodeViewSwitchMs, v); };
-  const setPaused = (v) => { paused = !!v; loadContext.setActive(!paused); };
+  const setPaused = (v) => {
+    if (paused === !!v) return;
+    if (!paused && taskObserver?.takeRecords) recordLongTasks(taskObserver.takeRecords());
+    paused = !!v;
+    foregroundSince = paused || isHidden() ? Infinity : perfNow();
+    loadContext.setActive(!paused);
+  };
   const isPaused = () => paused;
   const getDeviceName = () => deviceName, getDeviceId = () => deviceId, getSessionId = () => sessionId;
 
