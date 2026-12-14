@@ -50,6 +50,13 @@ export function pressureBase(dev, s) {
   return PRESSURE_ITERS;
 }
 
+/** How many surfaces' baked fold tables the engine keeps (about 4 MB each). */
+export function caches(dev) {
+  const { isPhone } = dev;
+  const MAX_FOLD_CACHE = isPhone ? 2 : 4;
+  return MAX_FOLD_CACHE;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -66,5 +73,13 @@ export const LEVERS = Object.freeze({
     reads: ['isHighResTouch'],
     edges: { isHighResTouch: [false, true] },
     odd: 'through the page only a phone at the knob\'s default reads this count in a step: off a phone the caller names a count every time (the inventory, F116), so 10 and 14 reach the stats\' pressureIters and no step. isHighResTouch is a second, private "tablet" beside the class tablet_high',
+  },
+  caches: {
+    from: 'src/fluid-sphere-gl.js:714',
+    dev: 'dev',
+    when: 'load',
+    reads: [],
+    edges: {},
+    odd: '',
   },
 });

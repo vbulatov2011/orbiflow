@@ -25,3 +25,11 @@ export function pressureBase({ isPhone, isHighResTouch }) {
   //>>>
   return PRESSURE_ITERS;
 }
+
+/** How many surfaces' baked fold tables the engine keeps. */
+export function caches({ isPhone }) {
+  //<<< src/fluid-sphere-gl.js:714
+  const MAX_FOLD_CACHE = isPhone ? 2 : 4;
+  //>>>
+  return MAX_FOLD_CACHE;
+}

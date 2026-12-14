@@ -4,7 +4,7 @@
 import { defineFlag, flag } from './flags.js';
 import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView } from './device-profile.js';
-import { base, pressureBase } from './plan-fluid-sphere.js';
+import { base, pressureBase, caches } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
@@ -716,7 +716,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
   // LRU cache of baked MRT fold LUTs & group textures (keyed by `${domain.key}|${SIM_RES}`):
   // ~4 MB per sphere (3.1 MB R16F foldDye + 0.88 MB RGBA32F foldSim) -> 0.0 ms revisits while browsing!
-  const MAX_FOLD_CACHE = isPhone ? 2 : 4;
+  const MAX_FOLD_CACHE = caches(dev);
   const mrtFoldCache = new Map();
 
   function deleteFaceArrayFbo(arr) {
