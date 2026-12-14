@@ -112,6 +112,10 @@ test('the three windows take all their one-scale numbers from fluid-quality.js',
     }
     win.setTuning({ multiscale: false });
     assert.equal(win.isMultiscale(), false, `${f}: setTuning takes the choice`);
+    for (const not of [0, 1, 'false', null]) {
+      win.setTuning({ multiscale: not });
+      assert.equal(win.isMultiscale(), false, `${f}: at one scale too, setTuning takes the choice as a yes or a no only (${JSON.stringify(not)})`);
+    }
     win.setTuning({ multiscale: true });
     assert.equal(win.isMultiscale(), true, `${f}: either way`);
     const vel = w.par(), dye = w.parDye(), args = w.args(vel, dye);
