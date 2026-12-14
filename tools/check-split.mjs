@@ -20,10 +20,17 @@
 //                                                 only that section uses goes with it, one that others use too to
 //                                                 tools/check/helpers/
 //   node tools/check-split.mjs --stage registry   (5) the loadings in place to the registry, tools/check/sections.mjs
+//   node tools/check-split.mjs --verify <old>     the split tree held to the tools/check.mjs it was made from (<old>: a
+//                                                 file, or <commit>:tools/check.mjs read through git): every top-level
+//                                                 statement of it, with the comments above it, found byte for byte and
+//                                                 once among the split's files, in its order, the sections registering
+//                                                 in its order; each name a file uses imported from where it stands now;
+//                                                 nothing else but the spec's rewrites, each listed by kind. Writes
+//                                                 nothing. Exit 0: it holds; 1: it does not, each fault by file and line
 //   --place <id or start of a name>=<area>        the home of a section the map does not know (each such section needs
 //                                                 one: it is never guessed)
 //   --dry                                         say what it would do; write nothing
-//   --root <dir>                                  the tree to split (default: the repository this file is in)
+//   --root <dir>                                  the tree to split, or to verify (default: the repository this file is in)
 //
 // What it keeps: every name, word and line a section prints, and the order the sections register in, so the listing
 // (--list, --list-json), every id and every check's key are what they were. What it changes: only where a statement
@@ -32,7 +39,8 @@
 // that cannot tell stops and writes nothing (with --all, the stages before it stay made): a section the map does not
 // know (--all asks before any stage), a name a section writes that it would import, a name of the entry a section
 // uses, a statement that finds a module by its own address in a way it does not know, two statements on one line.
-// Exit 0: done, or nothing to do. 1: it stopped, and says why. 2: a wrong call.
+// Exit 0: done, or nothing to do (--verify: the split holds). 1: it stopped, and says why (--verify: a fault, each
+// named). 2: a wrong call, or an old file it cannot read.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -842,6 +850,639 @@ function registryStage(tree) {
   return { files, text: rebuild(entry, { replace }), done: [`${REGISTRY}: ${order.length} files of sections, in their order`, `${ENTRY}: loads the registry between its markers`] };
 }
 
+// ------------------------------------------------------------------------------------------------ --verify
+// What a split keeps is not seen by running nothing: both listings, `node --check` and this program's own test passed
+// a split that dropped a statement, changed a byte of a comment or swapped two statements of a file (the text review
+// spoiled the program each way). --verify holds a split tree to the tools/check.mjs it was made from: every top-level
+// statement of the old file, with the comments above it, found byte for byte and once among the split's files (the
+// entry, the harness, the helpers, the files of sections); in the old file's order within its file; one statement of
+// sections a file, the sections registering in the old file's order as the entry and the registry load them; each name
+// a file uses imported, from the file that now holds it; and nothing else in them but the rewrites the tests' spec
+// allows, each listed by kind. What the split adds (an import, a setter, `here`, the registry and its loop) is judged by
+// what it does, not by this program's words for it, so a split made another way is held to the same rules. It reads
+// with this program's own reader: the selector's tokens and statements, and the scope reader above.
+const TOOLS = path.posix.dirname(ENTRY);
+const MARKERS = [SECTIONS_START, SECTIONS_END];
+const isMarkerLine = (line) => MARKERS.some((m) => line.startsWith(m));
+const STATEMENT_START = new Set(['const', 'let', 'var', 'function', 'async', 'class']);
+
+/** Each bracket's partner among a file's tokens, both ways (-1 for a token that is no bracket, or closes nothing). */
+function partnersOf(toks) {
+  const out = new Int32Array(toks.length).fill(-1), stack = [];
+  toks.forEach((t, k) => {
+    if (t.t !== 'p') return;
+    if (OPENERS.has(t.v)) stack.push(k);
+    else if (CLOSERS.has(t.v) && stack.length) { const o = stack.pop(); out[o] = k; out[k] = o; }
+  });
+  return out;
+}
+
+/**
+ * A file as the proof reads it: its statements (statementsOf), each with `piece` [from, to], the lines a split moves (the
+ * comments above it and its code; not the blank lines before it, nor a marker line or what stands above one); `gaps`
+ * (the lines outside every piece that are not blank: the markers, and what stands above one), `trailer` (what follows
+ * its last statement), `twoOnOne` (the lines where a statement begins on the last line of the one before).
+ */
+function proofFileOf(text, rel) {
+  const toks = tokensOf(text), sts = statementsOf(text, toks), lines = text.split('\n'), at = [0];
+  for (const l of lines) at.push(at[at.length - 1] + l.length + 1);
+  const f = { rel, dir: path.posix.dirname(rel), text, toks, sts, lines, at, partner: partnersOf(toks), gaps: [], twoOnOne: [] };
+  sts.forEach((st, i) => {
+    if (i > 0 && st.first <= sts[i - 1].to) f.twoOnOne.push(st.first);
+    let from = st.from;
+    for (let l = st.from; l < st.first; l++) if (isMarkerLine(f.lines[l - 1])) from = l + 1;
+    while (from < st.first && f.lines[from - 1].trim() === '') from++;
+    st.piece = [from, st.to];
+    for (let l = st.from; l < from; l++) if (f.lines[l - 1].trim()) f.gaps.push({ line: l, text: f.lines[l - 1] });
+    st.import = importOf(toks, st.a, st.b);
+  });
+  f.trailer = lines.slice(sts.length ? sts[sts.length - 1].to : 0).join('\n');
+  return f;
+}
+/** The text of lines a..b of a file, and of a statement's piece with edits ({ at, end, text }, offsets of the file) made in it. */
+const linesText = (f, a, b) => (a > b ? '' : f.text.slice(f.at[a - 1], f.at[b] - 1));
+function pieceWith(f, st, edits = []) {
+  const a = f.at[st.piece[0] - 1], b = f.at[st.piece[1]] - 1;
+  return applyEdits(f.text.slice(a, b), edits.filter((e) => e.at >= a && e.end <= b).map((e) => ({ ...e, at: e.at - a, end: e.end - a })));
+}
+/** Where the code of a statement begins: the start of its first token's line (its comments above it come before). */
+const codeAt = (f, st) => f.at[st.first - 1];
+const lastEnd = (f, a, b) => { let e = 0; for (let k = a; k <= b; k++) e = Math.max(e, f.toks[k].end); return e; };
+
+/** A template's text as written, each `${name}` kept so; null when it puts in more than a name, or escapes a character. */
+function templateText(f, tok) {
+  const raw = f.text.slice(tok.at + 1, tok.end - 1);
+  let plain = !raw.includes('\\');
+  const out = raw.replace(/\$\{([^}]*)\}/g, (m, e) => { if (!/^\s*[A-Za-z_$][\w$]*\s*$/.test(e)) plain = false; return `\${${e.trim()}}`; });
+  return plain ? out : null;
+}
+/** The text tokens a..b hold when they are one string or one template (with its own tokens), else null. */
+function oneString(f, a, b) {
+  const t = f.toks;
+  if (a > b || !t[a]) return null;
+  if (t[a].t === 'str') return a === b ? t[a].v : null;
+  if (t[a].t !== 'tpl') return null;
+  for (let k = a + 1; k <= b; k++) if (t[k].at >= t[a].end) return null;
+  return t[a].dyn ? templateText(f, t[a]) : t[a].parts[0];
+}
+/** The file a path names from a folder: '../src/x.js' from tools/ is src/x.js; a part known when it runs stays ${name}. */
+function pathFrom(dir, written) {
+  const cut = written.indexOf('${'), head = cut < 0 ? written : written.slice(0, cut);
+  const p = path.posix.join(dir, head);
+  return cut < 0 ? p : `${p}${p.endsWith('/') || !head.endsWith('/') ? '' : '/'}${written.slice(cut)}`;
+}
+const fromOwnPlace = (w) => (w !== null && /^\.\.?\//.test(w) ? w : null);
+/** A module's path from the top of the tree as a file in `dir` names it ('../lib/x.mjs' from tools/check/ is tools/lib/x.mjs); node's and the packages' as they are. */
+const rebasedPath = (source, dir) => (source.startsWith('.') ? path.posix.join(dir, source) : source);
+
+/**
+ * What the argument of an import(), tokens s..e, names by a path: { path (from the top of the tree), how }, or null (a
+ * module by its name, or a path put together otherwise). A path from the file's own place ('../src/x.js',
+ * `../src/${f}`, new URL(..., import.meta.url)), or from `here`, which is tools/ (path.join(here, '..', 'src', f)); in
+ * pathToFileURL(...) or with .href, the same file.
+ */
+function addressOf(f, s, e, dir) {
+  const t = f.toks, P = f.partner;
+  if (s > e) return null;
+  if (e - 2 >= s && isP(t[e - 1], '.') && isId(t[e], 'href')) return addressOf(f, s, e - 2, dir);
+  if (isId(t[s], 'pathToFileURL') && isP(t[s + 1], '(') && P[s + 1] === e) return addressOf(f, s + 2, e - 1, dir);
+  const own = fromOwnPlace(oneString(f, s, e));
+  if (own) return { path: pathFrom(dir, own), how: 'a path from its own place' };
+  if (isId(t[s], 'new') && isId(t[s + 1], 'URL') && isP(t[s + 2], '(') && P[s + 2] === e && e - 7 >= s + 3
+    && isP(t[e - 6], ',') && isId(t[e - 5], 'import') && isP(t[e - 4], '.') && isId(t[e - 3], 'meta') && isP(t[e - 2], '.') && isId(t[e - 1], 'url')) {
+    const w = fromOwnPlace(oneString(f, s + 3, e - 7));
+    return w ? { path: pathFrom(dir, w), how: 'new URL(…, import.meta.url)' } : null;
+  }
+  if (isId(t[s], 'path') && isP(t[s + 1], '.') && isId(t[s + 2], 'join') && isP(t[s + 3], '(') && P[s + 3] === e && isId(t[s + 4], 'here') && isP(t[s + 5], ',')) {
+    const parts = [];
+    for (let k = s + 6; k < e; k += 2) {
+      if (t[k].t === 'str') parts.push(t[k].v); else if (isId(t[k])) parts.push(`\${${t[k].v}}`); else return null;
+      if (!(isP(t[k + 1], ',') || k + 1 === e)) return null;
+    }
+    return parts.length ? { path: pathFrom(TOOLS, parts.join('/')), how: 'path.join(here, …)' } : null;
+  }
+  return null;
+}
+/** Each import() of a statement whose argument names a file by a path (addressOf): [{ k, at, end, path, how, written }]. */
+function addressesIn(f, st, dir = f.dir) {
+  const t = f.toks, out = [];
+  for (let k = st.a; k <= st.b; k++) {
+    if (!(isId(t[k], 'import') && isP(t[k + 1], '(') && !isMember(t, k))) continue;
+    const c = f.partner[k + 1];
+    if (c < 0 || c > st.b) continue;
+    const got = addressOf(f, k + 2, c - 1, dir);
+    if (got) { const at = t[k + 2].at, end = lastEnd(f, k + 2, c - 1); out.push({ k, at, end, ...got, written: f.text.slice(at, end) }); }
+  }
+  return out;
+}
+/** A first argument that says an n/a line: a string or a template that begins 'n/a  '. */
+const saysNa = (tok) => Boolean(tok) && ((tok.t === 'str' && tok.v.startsWith('n/a  ')) || (tok.t === 'tpl' && tok.parts[0].startsWith('n/a  ')));
+/** `unjudged++;` at token k. */
+const countsAt = (t, k) => isId(t[k], 'unjudged') && !isMember(t, k) && isP(t[k + 1], '+') && isP(t[k + 2], '+') && isP(t[k + 3], ';');
+
+/**
+ * A statement's piece as the old file read, the spec's rewrites undone where they stand, and each path an import()
+ * names written as the file it names (⟪src/model.js⟫), each `import.meta` as the file it stands in: { text, did }.
+ * The old file's: a section's `unjudged++;` before its emit() of an n/a line out (step 1: emit() counts it; `keepCount`
+ * leaves it in). A file of the split's: `export ` off a declaration; emit()'s count of its n/a lines out; in the entry,
+ * a setter's call (setters: name -> the name it sets) read as the assignment it stands for. `dir`: the folder its paths
+ * are read from (another than its own, to see a path left as it was in tools/check.mjs).
+ */
+function normalOf(f, st, { old = false, region = '', keepCount = false, setters = null, dir = f.dir } = {}) {
+  const t = f.toks, edits = [], did = [];
+  const sites = addressesIn(f, st, dir);
+  for (const s of sites) edits.push({ at: s.at, end: s.end, text: `⟪${s.path}⟫` });
+  for (let k = st.a; k <= st.b; k++) {
+    if (isId(t[k], 'import') && isP(t[k + 1], '.') && isId(t[k + 2], 'meta') && !sites.some((s) => s.at <= t[k].at && t[k].at < s.end)) edits.push({ at: t[k].at, end: t[k + 2].end, text: `⟪meta:${f.rel}⟫` });
+  }
+  if (old) {
+    if (region === 'sections' && !keepCount) {
+      for (let k = st.a; k <= st.b; k++) if (countsAt(t, k) && isId(t[k + 4], 'emit') && isP(t[k + 5], '(') && saysNa(t[k + 6])) { edits.push({ at: t[k].at, end: t[k + 4].at, text: '' }); did.push({ kind: 'count', line: t[k].line }); }
+    }
+    return { text: pieceWith(f, st, edits), did, sites };
+  }
+  if (isId(t[st.a], 'export') && t[st.a + 1] && t[st.a + 1].t === 'id' && STATEMENT_START.has(t[st.a + 1].v)) { edits.push({ at: t[st.a].at, end: t[st.a + 1].at, text: '' }); did.push({ kind: 'export', line: st.first }); }
+  if (st.names.has('emit')) {
+    // emit()'s branch for an n/a line: `unjudged++;` first in it is the count step (1) puts there
+    for (let k = st.a; k <= st.b; k++) {
+      if (!(t[k].t === 'str' && t[k].v === 'n/a  ')) continue;
+      let j = k + 1;
+      while (j <= st.b && !isP(t[j], '{')) j++;
+      if (j <= st.b && countsAt(t, j + 1)) { edits.push({ at: t[j + 1].at, end: t[j + 5].at, text: '' }); did.push({ kind: 'emit counts', line: t[j + 1].line }); }
+      break;
+    }
+  }
+  if (setters && setters.size) {
+    for (let k = st.a; k <= st.b; k++) {
+      if (!(isId(t[k]) && setters.has(t[k].v) && !isMember(t, k) && isP(t[k + 1], '('))) continue;
+      const c = f.partner[k + 1], p = t[k - 1];
+      if (c < 0 || !isP(t[c + 1], ';') || !(k === st.a || isP(p, ';') || isP(p, '{') || isP(p, '}') || isP(p, ')') || isId(p, 'else'))) continue;
+      edits.push({ at: t[k].at, end: t[k + 1].end, text: `${setters.get(t[k].v)} = ` }, { at: t[c].at, end: t[c + 1].end, text: ';' });
+      did.push({ kind: 'setter call', line: t[k].line, setter: t[k].v, what: `${t[k].v}(...) for ${setters.get(t[k].v)} = ...` });
+    }
+  }
+  return { text: pieceWith(f, st, edits), did, sites };
+}
+
+/** A setter of the harness, `[export] const setX = (v) => { x = v; };` or `[export] function setX(v) { x = v; }`: { name, sets }, or null. */
+function setterIn(f, st) {
+  const t = f.toks;
+  let k = st.a;
+  if (isId(t[k], 'export')) k++;
+  const body = (o) => isP(t[o], '{') && isId(t[o + 1]) && isP(t[o + 2], '=') && isId(t[o + 3]) && isP(t[o + 4], ';') && isP(t[o + 5], '}') ? { sets: t[o + 1].v, v: t[o + 3].v, end: o + 5 } : null;
+  if (isId(t[k], 'const') && isId(t[k + 1]) && isP(t[k + 2], '=') && isP(t[k + 3], '(') && isId(t[k + 4]) && isP(t[k + 5], ')') && isP(t[k + 6], '=') && isP(t[k + 7], '>')) {
+    const b = body(k + 8);
+    if (b && b.v === t[k + 4].v && (b.end === st.b || (b.end + 1 === st.b && isP(t[st.b], ';')))) return { name: t[k + 1].v, sets: b.sets };
+  }
+  if (isId(t[k], 'function') && isId(t[k + 1]) && isP(t[k + 2], '(') && isId(t[k + 3]) && isP(t[k + 4], ')')) {
+    const b = body(k + 5);
+    if (b && b.v === t[k + 3].v && b.end === st.b) return { name: t[k + 1].v, sets: b.sets };
+  }
+  return null;
+}
+/** `here` worked out again: `[export] const here = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', ...);` naming tools/ from where the file stands. */
+function hereIn(f, st) {
+  const t = f.toks;
+  let k = st.a;
+  if (isId(t[k], 'export')) k++;
+  if (!(st.names.size === 1 && st.names.has('here') && isId(t[k], 'const'))) return null;
+  const m = /^const here = path\.join\(path\.dirname\(([A-Za-z_$][\w$]*)\(import\.meta\.url\)\), ((?:'[^'\\]*', )*'[^'\\]*')\);$/.exec(f.text.slice(t[k].at, t[st.b].end));
+  if (!m) return null;
+  const parts = m[2].split(', ').map((x) => x.slice(1, -1));
+  return path.posix.join(f.dir, ...parts) === TOOLS ? { fileURLToPath: m[1] } : null;
+}
+/** The registry's list, `[export] const NAME = ['a.mjs', ...];`: { name, files: [{ name, line }] }, or null. */
+function listIn(f, st) {
+  const t = f.toks;
+  let k = st.a;
+  if (isId(t[k], 'export')) k++;
+  if (!(isId(t[k], 'const') && isId(t[k + 1]) && isP(t[k + 2], '=') && isP(t[k + 3], '['))) return null;
+  const c = f.partner[k + 3];
+  if (!(c === st.b || (c + 1 === st.b && isP(t[st.b], ';')))) return null;
+  const files = [];
+  for (let j = k + 4; j < c; j += 2) {
+    if (t[j].t !== 'str') return null;
+    files.push({ name: t[j].v, line: t[j].line });
+    if (!(isP(t[j + 1], ',') || j + 1 === c)) return null;
+  }
+  return { name: t[k + 1].v, files };
+}
+/**
+ * The loop that loads a list's files one by one, awaiting each: `for (const f of LIST) await import(new URL(f,
+ * import.meta.url).href);` (or `${...}` around f in the URL, or the braces of a block): { list, fileOf (a name of the
+ * list -> the file it loads, from the top of the tree) }, or null.
+ */
+function loopIn(f, st) {
+  const t = f.toks;
+  const a = st.a;
+  if (!(isId(t[a], 'for') && isP(t[a + 1], '(') && (isId(t[a + 2], 'const') || isId(t[a + 2], 'let')) && isId(t[a + 3]) && isId(t[a + 4], 'of') && isId(t[a + 5]) && isP(t[a + 6], ')'))) return null;
+  const v = t[a + 3].v;
+  let s = a + 7, end = st.b;
+  if (isP(t[s], '{')) { if (f.partner[s] !== st.b) return null; s++; end = st.b - 1; }
+  if (!(isId(t[s], 'await') && isId(t[s + 1], 'import') && isP(t[s + 2], '(') && f.partner[s + 2] === end - 1 && isP(t[end], ';'))) return null;
+  let x = s + 3, y = end - 2;
+  if (isP(t[y - 1], '.') && isId(t[y], 'href')) y -= 2;
+  let written = null;
+  if (isId(t[x], 'new') && isId(t[x + 1], 'URL') && isP(t[x + 2], '(') && f.partner[x + 2] === y && isP(t[y - 6], ',') && isId(t[y - 5], 'import') && isId(t[y - 3], 'meta') && isId(t[y - 1], 'url')) {
+    const [p, q] = [x + 3, y - 7];
+    written = p === q && isId(t[p], v) ? `\${${v}}` : oneString(f, p, q);
+    if (written !== null && !written.startsWith('${') && !fromOwnPlace(written)) written = `./${written}`;
+  } else written = oneString(f, x, y);
+  if (written === null || written.split(`\${${v}}`).length !== 2) return null;
+  if (!(written.startsWith(`\${${v}}`) || fromOwnPlace(written))) return null;
+  const [pre, post] = written.split(`\${${v}}`);
+  return { list: t[a + 5].v, fileOf: (name) => path.posix.join(f.dir, `${pre}${name}${post}`) };
+}
+/** `await import('./check/x.mjs');` alone (a file loaded where it stood): the file, or null. */
+function awaitsIn(f, st) {
+  const t = f.toks, a = st.a;
+  if (!(isId(t[a], 'await') && isId(t[a + 1], 'import') && isP(t[a + 2], '(') && t[a + 3] && t[a + 3].t === 'str' && isP(t[a + 4], ')') && isP(t[a + 5], ';') && st.b === a + 5)) return null;
+  return fromOwnPlace(t[a + 3].v) ? path.posix.join(f.dir, t[a + 3].v) : null;
+}
+/** `const { a, b } = await import('./check/helpers/x.mjs');` (a helper loaded where it stood): { names, file }, or null. */
+function loadIn(f, st) {
+  const t = f.toks, a = st.a;
+  if (!(isId(t[a], 'const') && isP(t[a + 1], '{'))) return null;
+  const c = f.partner[a + 1], names = [];
+  for (let j = a + 2; j < c; j += 2) { if (!isId(t[j])) return null; names.push(t[j].v); if (!(isP(t[j + 1], ',') || j + 1 === c)) return null; }
+  if (!(isP(t[c + 1], '=') && isId(t[c + 2], 'await') && isId(t[c + 3], 'import') && isP(t[c + 4], '(') && t[c + 5] && t[c + 5].t === 'str' && isP(t[c + 6], ')') && isP(t[c + 7], ';') && c + 7 === st.b)) return null;
+  return fromOwnPlace(t[c + 5].v) ? { names, file: path.posix.join(f.dir, t[c + 5].v) } : null;
+}
+
+/** Where two texts first differ, for a fault's words: 'its line 3, column 41: was "…x…", is "…y…"'. */
+function firstDiff(a, b) {
+  const A = a.split('\n'), B = b.split('\n');
+  let i = 0;
+  while (i < A.length && i < B.length && A[i] === B[i]) i++;
+  if (A[i] === undefined || B[i] === undefined) return `its line ${i + 1}: was ${A[i] === undefined ? '(nothing)' : JSON.stringify(A[i].slice(0, 100))}, is ${B[i] === undefined ? '(nothing)' : JSON.stringify(B[i].slice(0, 100))}`;
+  let c = 0;
+  while (c < A[i].length && A[i][c] === B[i][c]) c++;
+  const from = Math.max(0, c - 40);
+  const near = (s) => JSON.stringify(`${from ? '…' : ''}${s.slice(from, c + 50)}${s.length > c + 50 ? '…' : ''}`);
+  return `its line ${i + 1}, column ${c + 1}: was ${near(A[i])}, is ${near(B[i])}`;
+}
+
+/** The old tools/check.mjs for --verify: a file, or `<commit>:<path>` read through git in the tree's repository. */
+function oldTextOf(spec, root) {
+  if (fs.existsSync(spec) && fs.statSync(spec).isFile()) return fs.readFileSync(spec, 'utf8');
+  if (/^[^:\s]+:[^:]+$/.test(spec)) {
+    const r = spawnSync('git', ['-C', root, 'show', spec], { encoding: 'utf8', maxBuffer: 1 << 28 });
+    if (r.status === 0) return r.stdout;
+    throw new Stop(`--verify ${spec}: git could not read it (${(r.stderr || '').trim().split('\n')[0]})`, 2);
+  }
+  throw new Stop(`--verify ${spec}: no such file (give a file, or <commit>:tools/check.mjs)`, 2);
+}
+
+/**
+ * The split tree at root, held to the old tools/check.mjs (its text): { faults: [{ where, what }], allowed: Map(kind ->
+ * [{ where, what }]), counts }. A fault is anything missing, doubled, out of order or not allowed, by file and line.
+ */
+export function verifySplit(root, oldText, label = 'the old file') {
+  const faults = [], allowed = new Map();
+  const fault = (where, what) => faults.push({ where, what });
+  const allow = (kind, where, what = '') => { if (!allowed.has(kind)) allowed.set(kind, []); allowed.get(kind).push({ where, what }); };
+  const at = (f, line) => `${f.rel}:${line}`, was = (line) => `${label}:${line}`;
+
+  // ---- the old file: its statements, their regions, what it declares and imports
+  const old = proofFileOf(oldText, ENTRY);
+  const outline = outlineOfCheck(oldText);
+  if (!outline) throw new Stop(`--verify: ${label} has not the two markers ("${SECTIONS_START}", "${SECTIONS_END}")`, 2);
+  if (old.twoOnOne.length) throw new Stop(`--verify: ${label}:${old.twoOnOne[0]}: two statements on one line: a statement moves by its lines`, 2);
+  old.sts.forEach((st, i) => {
+    st.i = i; st.region = outline.statements[i].region;
+    if (st.import) return;
+    const n = normalOf(old, st, { old: true, region: st.region });
+    st.norm = n.text; st.counts = n.did; st.sites = n.sites;
+    st.keepNorm = n.did.length ? normalOf(old, st, { old: true, region: st.region, keepCount: true }).text : null;
+  });
+  const oldImports = new Map(), oldDecl = new Map(), oldModules = new Set();
+  for (const st of old.sts) {
+    if (st.import) { oldModules.add(rebasedPath(st.import.source, TOOLS)); for (const s of st.import.specs) oldImports.set(s.local, { ...s, source: st.import.source, path: rebasedPath(st.import.source, TOOLS), line: st.first }); }
+    else for (const n of st.names) oldDecl.set(n, st.i);
+  }
+  const oldTop = new Set([...oldImports.keys(), ...oldDecl.keys()]);
+
+  // ---- the split's files, by where they stand
+  const files = [], byRel = new Map();
+  const add = (rel, role) => { const f = proofFileOf(fs.readFileSync(path.join(root, rel), 'utf8'), rel); f.role = role; files.push(f); byRel.set(rel, f); return f; };
+  if (!fs.existsSync(path.join(root, ENTRY))) throw new Stop(`--verify: no ${ENTRY} under ${root}`, 2);
+  const entry = add(ENTRY, 'entry');
+  const walk = (rel) => {
+    for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true }).sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0))) {
+      if (e.name.startsWith('.')) continue;
+      const r = `${rel}/${e.name}`;
+      const depth = r.split('/').length - CHECK_DIR.split('/').length;
+      if (e.isDirectory()) { if (depth === 1) walk(r); else fault(r, 'a folder no split makes (tools/check/ holds the harness, the registry, helpers/ and a folder for each area)'); continue; }
+      if (!r.endsWith('.mjs')) { fault(r, 'a file no split makes'); continue; }
+      if (r === HARNESS) add(r, 'harness');
+      else if (r === REGISTRY) add(r, 'registry');
+      else if (depth === 1) fault(r, 'a file no split makes (beside the harness and the registry)');
+      else add(r, r.startsWith(`${HELPERS}/`) ? 'helper' : 'section');
+    }
+  };
+  if (fs.existsSync(path.join(root, CHECK_DIR))) walk(CHECK_DIR);
+  const harness = byRel.get(HARNESS) || null, registry = byRel.get(REGISTRY) || null;
+  for (const f of files) {
+    for (const line of f.twoOnOne) fault(at(f, line), 'two statements on one line');
+    if (f.role !== 'entry') {
+      for (const g of f.gaps) fault(at(f, g.line), isMarkerLine(g.text) ? 'a marker of tools/check.mjs in another file' : 'a line outside every statement');
+      if (f.trailer.trim()) fault(at(f, f.lines.length - f.trailer.split('\n').length + 1), 'text after the last statement');
+    }
+  }
+  // the entry keeps the old file's markers, and what stands above each, and what follows its last statement
+  const eOutline = outlineOfCheck(entry.text);
+  if (!eOutline) fault(ENTRY, `the two markers are not there ("${SECTIONS_START}", "${SECTIONS_END}")`);
+  else entry.sts.forEach((st, i) => { st.region = eOutline.statements[i].region; });
+  if (old.gaps.map((g) => g.text).join('\n') !== entry.gaps.map((g) => g.text).join('\n')) {
+    fault(ENTRY, `the lines between its statements are not the old file's (its markers, and what stands above each): ${firstDiff(old.gaps.map((g) => g.text).join('\n'), entry.gaps.map((g) => g.text).join('\n'))}`);
+  }
+  if (old.trailer !== entry.trailer) fault(`${ENTRY}:${entry.lines.length}`, `what follows its last statement is not the old file's: ${firstDiff(old.trailer, entry.trailer)}`);
+
+  // ---- matching: each statement of the split, its rewrites undone, against the old file's
+  const byNorm = new Map();
+  for (const st of old.sts) if (!st.import) { if (!byNorm.has(st.norm)) byNorm.set(st.norm, []); byNorm.get(st.norm).push(st); }
+  const holder = new Map();           // old index -> { f, st } (its piece in the split)
+  const placed = (o, f, st) => { o.at = { f, st }; st.old = o.i; holder.set(o.i, { f, st }); };
+  const matchIn = (f, opts) => {
+    for (const st of f.sts) {
+      if (st.import || st.old !== undefined) continue;
+      const n = normalOf(f, st, opts);
+      st.norm = n.text; st.did = n.did; st.sites = n.sites;
+      const olds = byNorm.get(st.norm);
+      if (!olds) continue;
+      const o = olds.find((x) => !x.at);
+      if (o) placed(o, f, st);
+      else st.doubled = olds[0];
+    }
+  };
+  if (harness) matchIn(harness, {});
+  // the setters: a statement of the harness of their form that is none of the old file's
+  const setters = new Map();
+  if (harness) for (const st of harness.sts) { if (st.old !== undefined || st.import) continue; const s = setterIn(harness, st); if (s) { setters.set(s.name, s.sets); st.setter = s; } }
+  matchIn(entry, { setters });
+  const sectionFiles = files.filter((f) => f.role === 'section'), helperFiles = files.filter((f) => f.role === 'helper');
+  for (const f of [...helperFiles, ...sectionFiles]) matchIn(f, {});
+  if (registry) matchIn(registry, {});
+
+  // what was rewritten, said, for each statement found
+  const rewrites = (o) => {
+    const { f, st } = o.at;
+    for (const d of st.did) {
+      if (d.kind === 'export') { if (f.role === 'harness' || f.role === 'helper') allow(`export (the ${f.role === 'harness' ? 'harness' : 'helpers'})`, at(f, d.line), [...st.names].join(', ')); else fault(at(f, d.line), `\`export\` added in ${f.role === 'entry' ? 'the entry' : 'a file of sections'}: the spec exports only from the harness and the helpers`); }
+      else if (d.kind === 'emit counts') allow('step (1): emit() counts the n/a lines it prints', at(f, d.line), "unjudged++ first in its branch for an 'n/a  ' line");
+      else if (d.kind === 'setter call') allow('a setter in place of an assignment of the entry', at(f, d.line), d.what);
+    }
+    for (const d of o.counts || []) allow('step (1): unjudged++ out of a section (emit() counts it)', at(f, st.first), `the old file's line ${d.line}`);
+    (o.sites || []).forEach((s, j) => { const n = st.sites[j]; if (n && n.written !== s.written) allow("step (1): a path of src/ mended for the file's place", at(f, f.toks[n.k].line), `${s.written} -> ${n.written} (both ${s.path})`); });
+  };
+  for (const o of old.sts) if (o.at) rewrites(o);
+
+  // ---- what was not found: said as near as it can be
+  const leftovers = () => files.flatMap((f) => f.sts.filter((st) => !st.import && st.old === undefined && !st.doubled).map((st) => ({ f, st })));
+  const commentsOf = (norm, st) => norm.split('\n').slice(0, st.first - st.piece[0]).join('\n');
+  const codeOf = (norm, st) => norm.split('\n').slice(st.first - st.piece[0]).join('\n');
+  const take = (o, hit, bad) => { hit.st.old = o.i; o.at = hit; o.bad = bad; holder.set(o.i, hit); };
+  // `let x = <from the options>;` -> the harness's `let x;` (or a literal) and the entry's setter call where it stood
+  for (const o of old.sts) {
+    const t = old.toks;
+    if (o.at || o.import || o.region !== 'head' || !(isId(t[o.a], 'let') && isId(t[o.a + 1]) && isP(t[o.a + 2], '=') && isP(t[o.b], ';') && o.names.size === 1)) continue;
+    const name = t[o.a + 1].v, value = old.text.slice(t[o.a + 3].at, t[o.b - 1].end);
+    const before = old.text.slice(codeAt(old, o), t[o.a + 1].end), after = old.text.slice(t[o.b].at, old.at[o.piece[1]] - 1);
+    const bare = (code) => code.startsWith(before) && code.endsWith(after) && /^(?:| = (?:'[^'\\\n]*'|"[^"\\\n]*"|-?\d+(?:\.\d+)?|null|undefined|true|false))$/.test(code.slice(before.length, code.length - after.length));
+    const left = leftovers();
+    const h = left.find(({ f, st }) => f === harness && commentsOf(st.norm, st) === commentsOf(o.norm, o) && bare(codeOf(st.norm, st)));
+    const e = left.find(({ f, st }) => f === entry && st.norm === `${name} = ${value};`);
+    if (!h || !e) continue;
+    take(o, h, false);
+    e.st.old = o.i; e.st.pair = true;
+    allow('a name the options give: bare in the harness, set by the entry where it stood', `${at(h.f, h.st.first)} + ${at(e.f, e.st.first)}`, `${name} = ${value}`);
+    rewrites(o);
+    for (const d of e.st.did) if (d.kind === 'setter call') allow('a setter in place of an assignment of the entry', at(e.f, d.line), d.what);
+  }
+  // the split's own statements: an import is judged below; the rest by what each does
+  let hereFile = null;
+  for (const { f, st } of leftovers()) {
+    if (f === harness && st.setter) { allow('a setter of the harness', at(f, st.first), `${st.setter.name} sets ${st.setter.sets}`); st.own = 'setter'; }
+    else if ((f === harness || f.role === 'helper') && hereIn(f, st)) { allow('here worked out again (tools/)', at(f, st.first)); st.own = 'here'; hereFile = hereFile || f; }
+    else if (f === registry && listIn(f, st)) { st.own = 'list'; st.list = listIn(f, st); allow('the registry: its list of files', at(f, st.first), `${st.list.name}, ${st.list.files.length} files`); }
+    else if ((f === registry || f === entry) && loopIn(f, st)) { st.own = 'loop'; st.loop = loopIn(f, st); allow(`the loop that loads the registry's files one by one (in ${f === entry ? 'the entry' : 'the registry'})`, at(f, st.first)); }
+    else if (f === entry && awaitsIn(f, st)) { st.own = 'awaits'; st.awaits = awaitsIn(f, st); allow(st.awaits === REGISTRY ? 'the entry awaits the registry' : 'a file of sections loaded where its statement stood', at(f, st.first), st.awaits); }
+    else if (f === entry && loadIn(f, st)) { st.own = 'load'; st.load = loadIn(f, st); allow('a helper loaded where it stood', at(f, st.first), st.load.file); }
+    if (st.own && st.first > st.piece[0]) allow("a comment of the split's own, above a statement it adds", at(f, st.piece[0]));
+  }
+  // each statement of the old file not found: paired with the one most like it, and the difference said
+  for (const o of old.sts) {
+    if (o.at || o.import) continue;
+    const left = leftovers().filter(({ st }) => !st.own);
+    let hit = o.keepNorm !== null ? left.find(({ st }) => st.norm === o.keepNorm) : null;
+    if (hit) { take(o, hit, true); fault(at(hit.f, hit.st.first), `step (1) not done: the old file's line ${o.first} still counts its own n/a line (unjudged++ before its emit()); the spec has emit() count them`); continue; }
+    hit = left.find(({ f, st }) => normalOf(f, st, { setters: f === entry ? setters : null, dir: TOOLS }).text === o.norm);
+    if (hit) {
+      take(o, hit, true);
+      const s = hit.st.sites.find((x) => !o.sites.some((y) => y.path === x.path));
+      fault(at(hit.f, s ? hit.f.toks[s.k].line : hit.st.first), `step (1) not done: ${s ? `${s.written} names ${s.path} from ${hit.f.dir}/: ` : ''}a path written for ${ENTRY} (the old file's line ${o.first})`);
+      continue;
+    }
+    hit = left.find(({ st }) => codeOf(st.norm, st) === codeOf(o.norm, o));
+    if (hit) { take(o, hit, true); fault(at(hit.f, hit.st.piece[0]), `the comments above the old file's line ${o.first} are not its own: ${firstDiff(commentsOf(o.norm, o), commentsOf(hit.st.norm, hit.st))}`); continue; }
+    hit = left.find(({ st }) => (o.names.size > 0 && [...o.names].join() === [...st.names].join()) || (o.calls.length > 0 && st.calls.length > 0 && 'name' in o.calls[0] && st.calls[0].name === o.calls[0].name));
+    if (hit) { take(o, hit, true); fault(at(hit.f, hit.st.first), `differs from the old file's line ${o.first}: ${firstDiff(o.norm, hit.st.norm)}`); continue; }
+    fault(was(o.first), `missing: ${(codeOf(o.norm, o).split('\n').find((l) => l.trim()) || '').trim().slice(0, 120)}`);
+  }
+  for (const f of files) {
+    for (const st of f.sts) {
+      if (st.doubled) fault(at(f, st.first), `doubled: the old file's line ${st.doubled.first} stands here and at ${at(st.doubled.at.f, st.doubled.at.st.first)} (a name declared twice is two bindings: what one keeps, the other does not see)`);
+      else if (!st.import && st.old === undefined && !st.own) fault(at(f, st.first), `a statement the old file does not have: ${(linesText(f, st.first, st.piece[1]).split('\n').find((l) => l.trim()) || '').trim().slice(0, 120)}`);
+    }
+  }
+  for (const st of harness ? harness.sts : []) {
+    if (st.own === 'setter' && !entry.sts.some((x) => x.did && x.did.some((d) => d.kind === 'setter call' && d.setter === st.setter.name))) fault(at(harness, st.first), `a setter the entry never calls: ${st.setter.name}`);
+  }
+
+  // ---- step (1) whole: emit() counts the n/a lines it prints when, and only when, the sections no longer count theirs
+  const emitAt = oldDecl.has('emit') ? holder.get(oldDecl.get('emit')) : null;
+  const counted = Boolean(emitAt && emitAt.st.did && emitAt.st.did.some((d) => d.kind === 'emit counts'));
+  const dropped = old.sts.filter((o) => o.at && !o.bad && o.counts && o.counts.length);
+  if (dropped.length && emitAt && !counted) fault(at(emitAt.f, emitAt.st.first), `emit() does not count the n/a lines it prints, and the sections no longer count theirs (the old file's lines ${dropped.flatMap((o) => o.counts.map((d) => d.line)).join(', ')})`);
+  if (counted) {
+    const t = old.toks;
+    for (const o of old.sts) {
+      if (o.import || o.names.has('emit')) continue;
+      for (let k = o.a; k <= o.b; k++) if (isId(t[k], 'emit') && !isMember(t, k) && isP(t[k + 1], '(') && saysNa(t[k + 2]) && !countsAt(t, k - 4)) fault(was(t[k].line), 'an n/a line the old file printed without counting it, which emit() now counts');
+    }
+  }
+
+  // ---- where each statement stands: the runner in the entry; sections in a file of sections or between the entry's
+  // markers; the registry its list and its loop alone; one statement of sections a file of sections
+  const regionWords = (r) => (r === 'head' ? 'before the first marker' : r === 'runner' ? 'after the second marker' : 'between the markers');
+  for (const o of old.sts) {
+    if (!o.at || o.import) continue;
+    const { f, st } = o.at;
+    if (f === entry) { if (eOutline && st.region !== o.region) fault(at(f, st.first), `the old file's line ${o.first} stood ${regionWords(o.region)}, and stands ${regionWords(st.region)} here`); }
+    else if (f === registry) fault(at(f, st.first), `the old file's line ${o.first} in the registry, which holds its list of files and the loop that loads them, nothing else`);
+    else if (o.region === 'runner') fault(at(f, st.first), `a statement of the runner (the old file's line ${o.first}) out of ${ENTRY}: the runner forks the entry's own file`);
+    else if (o.region === 'head' && f.role === 'section') fault(at(f, st.first), `a statement of the old file's head (its line ${o.first}) in a file of sections`);
+    else if (o.region === 'sections' && f.role === 'harness') fault(at(f, st.first), `a statement between the old file's markers (its line ${o.first}) in the harness`);
+    if (o.calls.length && (f.role === 'harness' || f.role === 'helper')) fault(at(f, st.first), `the sections of the old file's line ${o.first} register in ${f.role === 'harness' ? 'the harness' : 'a helper'}, which is loaded as no file of sections`);
+  }
+  for (const f of sectionFiles) {
+    const n = f.sts.filter((st) => st.calls.length).length;
+    if (n !== 1) fault(f.rel, `${n} statements that register sections: a file of sections holds one`);
+  }
+
+  // ---- the order within each file: the old file's
+  for (const f of files) {
+    let last = null;
+    for (const st of f.sts) {
+      if (st.old === undefined) continue;
+      if (last && st.old < last.i) fault(at(f, st.first), `the old file's line ${old.sts[st.old].first} stands after its line ${old.sts[last.i].first} (${at(f, last.line)}): what a file does as it loads, it does in the old file's order`);
+      if (!last || st.old > last.i) last = { i: st.old, line: st.first };
+    }
+  }
+
+  // ---- the order the sections register in: the entry's statements in turn, a file of sections loaded where it stood,
+  // the registry's files in its order; each once, every file of sections loaded
+  const seq = [], loaded = new Set();
+  const listOf = (f) => { const st = f && f.sts.find((x) => x.own === 'list'); return st ? st.list : null; };
+  const loadFile = (rel, by) => {
+    const f = byRel.get(rel);
+    if (!f || f.role !== 'section') { fault(by, `loads ${rel}, which is no file of sections of the split`); return; }
+    if (loaded.has(rel)) { fault(by, `loads ${rel} again`); return; }
+    loaded.add(rel);
+    for (const st of f.sts) if (st.calls.length && st.old !== undefined) seq.push({ i: st.old, where: at(f, st.first) });
+  };
+  const loadList = (loopSt, lf, by) => {
+    const list = listOf(registry);
+    if (!list) { fault(by, 'loads the registry, which holds no list of files'); return; }
+    if (!loopSt) { fault(by, "the registry's files are never loaded: no loop goes over its list"); return; }
+    if (loopSt.loop.list !== list.name) { fault(at(lf, loopSt.first), `the loop goes over ${loopSt.loop.list}, not the registry's ${list.name}`); return; }
+    for (const x of list.files) loadFile(loopSt.loop.fileOf(x.name), at(registry, x.line));
+  };
+  const rLoop = registry ? registry.sts.find((x) => x.own === 'loop') : null;
+  for (const st of entry.sts) {
+    if (st.old !== undefined && old.sts[st.old].calls.length) seq.push({ i: st.old, where: at(entry, st.first) });
+    if (st.own !== 'awaits' && st.own !== 'loop') continue;
+    if (eOutline && st.region !== 'sections') fault(at(entry, st.first), 'it loads sections outside the markers');
+    if (st.own === 'awaits' && st.awaits === REGISTRY) loadList(rLoop, registry, at(entry, st.first));
+    else if (st.own === 'awaits') loadFile(st.awaits, at(entry, st.first));
+    else if (rLoop) fault(at(entry, st.first), 'the registry loads its files itself: they would load twice');
+    else loadList(st, entry, at(entry, st.first));
+  }
+  if (rLoop && !entry.sts.some((st) => st.own === 'awaits' && st.awaits === REGISTRY)) fault(at(registry, rLoop.first), 'the entry does not await the registry: its loop would run when the registry is first imported, out of its place');
+  let top = null;
+  for (const x of seq) {
+    if (top && x.i <= top.i) fault(x.where, `${x.i === top.i ? 'registers again' : `registers the sections of the old file's line ${old.sts[x.i].first} after those of its line ${old.sts[top.i].first} (${top.where})`}: a section's place in the list is the number a worker runs it by`);
+    if (!top || x.i > top.i) top = x;
+  }
+  const unloaded = sectionFiles.filter((f) => !loaded.has(f.rel));
+  if (unloaded.length > 3) fault(CHECK_DIR, `${unloaded.length} files of sections nothing loads, neither the registry nor the entry: ${unloaded.slice(0, 3).map((f) => f.rel).join(', ')} ...`);
+  else for (const f of unloaded) fault(f.rel, 'a file of sections nothing loads: neither the registry nor the entry');
+
+  // ---- the old file's imports: each in the entry in its order, with the comments above it; or gone with its names
+  let lastImport = -1;
+  for (const o of old.sts) {
+    if (!o.import) continue;
+    const e = entry.sts.findIndex((st) => st.import && st.import.source === o.import.source);
+    const above = linesText(old, o.piece[0], o.first - 1), code = linesText(old, o.first, o.piece[1]);
+    if (e < 0) {
+      if (above.trim()) fault(was(o.first), `the comments above the old file's import of ${o.import.source} are in no file: ${firstDiff(above, '')}`);
+      else if (!o.import.specs.length) fault(was(o.first), `the old file's import of ${o.import.source}, for what it does as it loads, is not in ${ENTRY}`);
+      else allow("an import of the old file left the entry: each of its names imported where it is used", was(o.first), o.import.source);
+      continue;
+    }
+    const st = entry.sts[e], eCode = linesText(entry, st.first, st.piece[1]);
+    st.oldImport = o;
+    if (linesText(entry, st.piece[0], st.first - 1) !== above) fault(at(entry, st.piece[0]), `the comments above the import of ${o.import.source} are not the old file's (its line ${o.piece[0]}): ${firstDiff(above, linesText(entry, st.piece[0], st.first - 1))}`);
+    if (eCode !== code) {
+      if (/\/\/|\/\*/.test(code.replace(/'[^'\n]*'|"[^"\n]*"/g, ''))) fault(at(entry, st.first), `the import of ${o.import.source} holds a comment, and is not the old file's (its line ${o.first}) byte for byte`);
+      else allow('an import of the old file: the names the entry no longer uses taken out', at(entry, st.first), o.import.source);
+    }
+    if (e < lastImport) fault(at(entry, st.first), `the import of ${o.import.source} stands before one the old file had before it`);
+    lastImport = Math.max(lastImport, e);
+  }
+  for (const f of files) for (const st of f.sts) if (st.import && !st.oldImport && st.first > st.piece[0]) allow("a comment of the split's own, above a statement it adds", at(f, st.piece[0]));
+
+  // ---- names: each name of the old file's top a file uses, declared there or imported: from the file that holds it
+  // now, or from the module the old file had it from; no imported name assigned; no module the old file did not import
+  const exported = new Map();
+  const exportsOf = (f) => { if (!exported.has(f)) exported.set(f, new Set(f.sts.filter((st) => isId(f.toks[st.a], 'export')).flatMap((st) => [...st.names]))); return exported.get(f); };
+  const splitNames = new Set([...setters.keys(), ...files.flatMap((f) => f.sts.filter((st) => st.own === 'list').map((st) => st.list.name))]);
+  const roleWords = { entry: 'the entry', harness: 'the harness', registry: 'the registry', helper: 'a helper', section: 'a file of sections' };
+  for (const f of files) {
+    const imported = new Set(), declared = new Set(), oldReads = new Set(), said = new Set();
+    for (const st of f.sts) {
+      if (st.import) for (const s of st.import.specs) imported.add(s.local);
+      else for (const n of st.names) declared.add(n);
+    }
+    for (const st of f.sts) {
+      if (st.import) continue;
+      for (const { k, name } of freeUsesOf(f.toks, st.a, st.b)) {
+        if (st.old !== undefined) oldReads.add(name);
+        if (declared.has(name)) continue;
+        const line = f.toks[k].line;
+        if (imported.has(name)) { if (writesAt(f.toks, k) && !said.has(`w ${name}`)) { said.add(`w ${name}`); fault(at(f, line), `writes ${name}, which it imports (an imported name cannot be assigned: a TypeError when the line runs)`); } continue; }
+        if ((oldTop.has(name) || splitNames.has(name)) && !said.has(`u ${name}`)) { said.add(`u ${name}`); fault(at(f, line), `uses ${name}, which it neither declares nor imports (a ReferenceError when the line runs)`); }
+      }
+    }
+    for (const st of f.sts) {
+      const specs = st.import ? st.import.specs : st.own === 'load' ? st.load.names.map((n) => ({ imported: n, local: n })) : null;
+      if (!specs) continue;
+      const source = st.import ? st.import.source : `./${path.posix.relative(f.dir, st.load.file)}`;
+      const to = rebasedPath(source, f.dir), where = at(f, st.first), target = byRel.get(to);
+      if (f === registry) { fault(where, 'the registry imports: it holds its list of files and the loop that loads them, nothing else'); continue; }
+      if (to === ENTRY) { fault(where, `imports ${ENTRY}, which waits on the files it loads`); continue; }
+      if (target && target.role === 'section') { fault(where, `imports ${to}, a file of sections: its sections would register when ${f.rel} loads, out of their place`); continue; }
+      if (!target && !oldModules.has(to)) { fault(where, `imports ${to}, which the old file does not import (what that module runs as it loads would run)`); continue; }
+      let ok = true;
+      const bad = (what) => { ok = false; fault(where, what); };
+      for (const s of specs) {
+        if (oldImports.has(s.local)) {
+          const w = oldImports.get(s.local);
+          if (to !== w.path || s.imported !== w.imported) bad(`imports ${s.local} as ${s.imported} of ${to}; the old file's ${s.local} is ${w.imported} of ${w.path} (its line ${w.line})`);
+        } else if (s.local === 'here' || oldDecl.has(s.local)) {
+          const h = s.local === 'here' ? (hereFile ? { f: hereFile } : null) : holder.get(oldDecl.get(s.local));
+          if (!h) { if (s.local === 'here') bad('imports here, which no file of the split works out again'); continue; }
+          if (to !== h.f.rel || s.imported !== s.local) bad(`imports ${s.local}${s.imported !== s.local ? ` as ${s.imported}` : ''} from ${to}; the old file's ${s.local} stands in ${h.f.rel}`);
+          else if (!exportsOf(h.f).has(s.local)) bad(`imports ${s.local} from ${to}, which does not export it`);
+        } else {
+          if (target && !exportsOf(target).has(s.imported)) bad(`imports ${s.imported} from ${to}, which does not export it`);
+          if (oldReads.has(s.local) && !splitNames.has(s.local)) bad(`imports ${s.local}, which the old file's statements here read as node's or the page's own`);
+        }
+      }
+      if (ok && st.import && !st.oldImport) allow(`an import added (${roleWords[f.role]})`, where, source);
+      if (ok && st.own === 'load') allow('a helper loaded where it stood: the names the entry still uses', where, st.load.names.join(', '));
+    }
+  }
+
+  const good = old.sts.filter((o) => !o.import && o.at && !o.bad);
+  const inRegion = (r) => old.sts.filter((o) => o.region === r).length;
+  return {
+    faults, allowed,
+    counts: {
+      old: old.sts.length, imports: old.sts.filter((o) => o.import).length, statements: old.sts.filter((o) => !o.import).length,
+      head: inRegion('head'), sections: inRegion('sections'), runner: inRegion('runner'), registering: old.sts.filter((o) => o.calls.length).length,
+      found: good.length, whole: good.filter((o) => pieceWith(old, o) === pieceWith(o.at.f, o.at.st)).length,
+      harness: Boolean(harness), registry: Boolean(registry), helpers: helperFiles.length, sectionFiles: sectionFiles.length,
+    },
+  };
+}
+
+/** The words --verify prints: what was found, each kind allowed (the steps (1) in full), and each fault by file and line. */
+function verifyWords(r, label) {
+  const c = r.counts, out = [];
+  out.push(`check-split --verify: ${label}: ${c.old} top-level statements (${c.head} before the first marker, ${c.sections} between the markers, ${c.registering} of them registering sections, ${c.runner} in the runner; ${c.imports} imports)`);
+  out.push(`  the split: ${ENTRY}, ${c.harness ? 'the harness' : 'no harness'}, ${c.registry ? 'the registry' : 'no registry'}, ${c.helpers} helpers, ${c.sectionFiles} files of sections`);
+  out.push(`  found whole and once: ${c.found} of ${c.statements} statements (imports apart): ${c.whole} byte for byte, ${c.found - c.whole} through a rewrite the spec allows`);
+  out.push('  allowed, by kind:');
+  for (const [kind, xs] of r.allowed) {
+    out.push(`    ${String(xs.length).padStart(4)}  ${kind}${xs.length > 3 && !/step \(1\)|base|options|here|registry|loop|setter of/.test(kind) ? `   e.g. ${xs[0].where}${xs[0].what ? `  ${xs[0].what}` : ''}` : ''}`);
+    if (xs.length <= 3 || /step \(1\)|options|here|registry|loop|setter of/.test(kind)) for (const x of xs) out.push(`            ${x.where}${x.what ? `  ${x.what}` : ''}`);
+  }
+  if (r.faults.length) { out.push(`  FAULTS (${r.faults.length}):`); for (const x of r.faults) out.push(`    ${x.where}  ${x.what}`); }
+  out.push(r.faults.length ? `check-split --verify: FAIL: ${r.faults.length} fault${r.faults.length === 1 ? '' : 's'}` : `check-split --verify: PASS: every statement of ${label} whole and once, in its order; nothing else but the rewrites the spec allows`);
+  return out.join('\n');
+}
+
 // ------------------------------------------------------------------------------------------------ the run
 /** The home of each statement of sections still in the entry: by the map's first area for its ids, or by --place. */
 function homesIn(tree, places) {
@@ -896,7 +1537,7 @@ function write(root, result, dry) {
 }
 
 function optionsOf(argv) {
-  const opt = { all: false, stage: '', areas: [], place: [], dry: false, root: path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), help: false };
+  const opt = { all: false, stage: '', areas: [], place: [], dry: false, verify: '', root: path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), help: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => { const v = argv[++i]; if (v === undefined || v.startsWith('--')) throw new Stop(`${a} needs a value`, 2); return v; };
@@ -905,12 +1546,13 @@ function optionsOf(argv) {
     else if (a === '--area') opt.areas.push(...value().split(',').map((x) => x.trim()).filter(Boolean));
     else if (a === '--place') opt.place.push(value());
     else if (a === '--dry') opt.dry = true;
+    else if (a === '--verify') opt.verify = value();
     else if (a === '--root') opt.root = path.resolve(value());
     else if (a === '-h' || a === '--help') opt.help = true;
     else throw new Stop(`unknown argument ${a} (node tools/check-split.mjs --help)`, 2);
   }
   if (opt.stage && !['inplace', 'harness', 'registry'].includes(opt.stage)) throw new Stop(`--stage ${opt.stage}: inplace, harness or registry`, 2);
-  if ([opt.all, Boolean(opt.stage), opt.areas.length > 0].filter(Boolean).length !== 1 && !opt.help) throw new Stop('give one of --all, --stage <inplace|harness|registry>, --area <a>', 2);
+  if ([opt.all, Boolean(opt.stage), opt.areas.length > 0, Boolean(opt.verify)].filter(Boolean).length !== 1 && !opt.help) throw new Stop('give one of --all, --stage <inplace|harness|registry>, --area <a>, --verify <old tools/check.mjs>', 2);
   return opt;
 }
 
@@ -938,6 +1580,11 @@ function main() {
     const head = fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1);
     console.log(head.slice(0, head.findIndex((l) => !l.startsWith('//'))).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
     return 0;
+  }
+  if (opt.verify) {
+    const r = verifySplit(opt.root, oldTextOf(opt.verify, opt.root), opt.verify);
+    console.log(verifyWords(r, opt.verify));
+    return r.faults.length ? 1 : 0;
   }
   let stages;
   if (opt.stage) stages = [opt.stage];
