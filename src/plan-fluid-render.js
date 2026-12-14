@@ -111,6 +111,22 @@ export function sphereLowTier(dev, s) {
   return lowTierS;
 }
 
+/**
+ * Whether the sphere gets a fine window (renderSphericalBranch), and the sharpness figure the window is told: on
+ * Peirce near 1x the worst point is capped by the centre, so the chart's corners do not open it. `parentGridS` is the
+ * parent's grid (computeViewportPptGrid); SPHERE_CHILD_PPT_THRESHOLD is fluid-quality.js's.
+ */
+export function sphereChildEnter(dev, s, out) {
+  const { chart, zoom, parentGridS, lowTierS, sphereFlagOn, SPHERE_CHILD_PPT_THRESHOLD } = s;
+  const enterPptS = (chart === 'peirce' && zoom < 1.35)
+    ? Math.min(parentGridS.worstPpt, parentGridS.centerPpt * 1.35)
+    : parentGridS.worstPpt;
+  const wantSphereEnter = !lowTierS && sphereFlagOn && (zoom >= 1.48 || enterPptS > Math.max(SPHERE_CHILD_PPT_THRESHOLD, 1.85));
+  out.enterPptS = enterPptS;
+  out.wantSphereEnter = wantSphereEnter;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -203,5 +219,20 @@ export const LEVERS = Object.freeze({
     reads: ['stepRateKnob', 'perfGovernor', 'useBilinear'],
     edges: { stepRateKnob: [1, 2, 3, undefined], perfGovernor: [true, false, undefined], useBilinear: [0, 1, 2] },
     odd: 'the low level is written three times in the file (here, flatLowTier, hypLowTier), and read a fourth way in fluid-gl.js (stepRate 2 or the bilinear filter knob); hypFlowLowBlur asks stepRate === 2 alone',
+  },
+  sphereChildEnter: {
+    from: 'src/fluid-gl-render.js:766-769',
+    dev: 'none',
+    when: 'frame',
+    reads: ['chart', 'zoom', 'parentGridS', 'parentGridS.worstPpt', 'parentGridS.centerPpt', 'lowTierS', 'sphereFlagOn', 'SPHERE_CHILD_PPT_THRESHOLD'],
+    edges: {
+      chart: ['peirce', 'globe'],
+      zoom: [1.34, 1.35, 1.36, 1.47, 1.48, 1.49],
+      parentGridS: [1.84, 1.85, 1.86, 3].flatMap((worstPpt) => [1, 1.37, 1.375, 3].map((centerPpt) => ({ worstPpt, centerPpt }))),
+      lowTierS: [false, true],
+      sphereFlagOn: [false, true],
+      SPHERE_CHILD_PPT_THRESHOLD: [1.6, 1.9],
+    },
+    odd: 'SPHERE_CHILD_PPT_THRESHOLD is 1.60 (fluid-quality.js), so Math.max(it, 1.85) is always 1.85: the constant decides nothing here. The line after this run (BASE 772) hands stepChildLifecycle wantSphereEnter || (sphereFlagOn && !lowTierS && sphereWasActive): left in the engine, see the report',
   },
 });

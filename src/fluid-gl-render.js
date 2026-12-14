@@ -758,6 +758,8 @@ function recordRenderTransitionsAndMetrics(
 // (what the sphere's levers read, filled before each call. The knob and the flag of the low level are read at every
 //  call: reading either does nothing else, see src/plan-fluid-render.js)
 const sphereLowTierS = { stepRateKnob: undefined, perfGovernor: undefined, useBilinear: 0 };
+const sphereChildEnterS = { chart: 'disc', zoom: 1, parentGridS: null, lowTierS: false, sphereFlagOn: false, SPHERE_CHILD_PPT_THRESHOLD };
+const sphereChildEnterOut = { enterPptS: 0, wantSphereEnter: false };
 export function renderSphericalBranch(ctx, frame) {
   const {
     W, H, wPx, hPx, cx, cy, Rpx, curDpr, chart, zoom, dark, picToDom, before,
@@ -795,10 +797,9 @@ export function renderSphericalBranch(ctx, frame) {
   const sphereFlagOn = !!flag('fluid.sphereZoom');
   const existingSphereZoom = ctx.sphereZoomGL;
   const sphereWasActive = !!(existingSphereZoom && existingSphereZoom.isActive());
-  const enterPptS = (chart === 'peirce' && zoom < 1.35)
-    ? Math.min(parentGridS.worstPpt, parentGridS.centerPpt * 1.35)
-    : parentGridS.worstPpt;
-  const wantSphereEnter = !lowTierS && sphereFlagOn && (zoom >= 1.48 || enterPptS > Math.max(SPHERE_CHILD_PPT_THRESHOLD, 1.85));
+  const sEnter = sphereChildEnterS;
+  sEnter.chart = chart; sEnter.zoom = zoom; sEnter.parentGridS = parentGridS; sEnter.lowTierS = lowTierS; sEnter.sphereFlagOn = sphereFlagOn;
+  const { enterPptS, wantSphereEnter } = plan.sphereChildEnter(ctx.dev, sEnter, sphereChildEnterOut);
   const sStep = stepChildLifecycle(
     ctx, 'lastViewS', existingSphereZoom, ctx.ensureSphereZoomGL,
     wantSphereEnter || (sphereFlagOn && !lowTierS && sphereWasActive), sphereFlagOn,

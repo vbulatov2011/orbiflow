@@ -94,3 +94,14 @@ export function sphereLowTier({ ctx, flag, useBilinear }) {
   //>>>
   return lowTierS;
 }
+
+/** The sphere's fine window: the figure it is told and whether it is wanted (renderSphericalBranch). */
+export function sphereChildEnter({ chart, zoom, parentGridS, lowTierS, sphereFlagOn, SPHERE_CHILD_PPT_THRESHOLD }) {
+  //<<< src/fluid-gl-render.js:766-769
+  const enterPptS = (chart === 'peirce' && zoom < 1.35)
+    ? Math.min(parentGridS.worstPpt, parentGridS.centerPpt * 1.35)
+    : parentGridS.worstPpt;
+  const wantSphereEnter = !lowTierS && sphereFlagOn && (zoom >= 1.48 || enterPptS > Math.max(SPHERE_CHILD_PPT_THRESHOLD, 1.85));
+  //>>>
+  return { enterPptS, wantSphereEnter };
+}
