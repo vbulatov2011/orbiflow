@@ -860,12 +860,15 @@ function registryStage(tree) {
 // a split that dropped a statement, changed a byte of a comment or swapped two statements of a file (the text review
 // spoiled the program each way). --verify holds a split tree to the tools/check.mjs it was made from: every top-level
 // statement of the old file, with the comments above it, found byte for byte and once among the split's files (the
-// entry, the harness, the helpers, the files of sections); in the old file's order within its file; one statement of
-// sections a file, the sections registering in the old file's order as the entry and the registry load them; each name
-// a file uses imported, from the file that now holds it; and nothing else in them but the rewrites the tests' spec
-// allows, each listed by kind. What the split adds (an import, a setter, `here`, the registry and its loop) is judged by
-// what it does, not by this program's words for it, so a split made another way is held to the same rules. It reads
-// with this program's own reader: the selector's tokens and statements, and the scope reader above.
+// entry, the harness, the helpers, the files of sections); in the old file's order within its file, and what stays in
+// the entry (a name the options give set by it, too) in the old file's region, before, between or after the markers;
+// one statement of sections a file, the sections registering in the old file's order as the entry and the registry load
+// them (the registry's list before its loop); each name a file uses imported, from the file that now holds it; and
+// nothing else in them but the rewrites the tests' spec allows, each listed by kind. What the split adds (an import, a
+// setter, `here`, the registry and its loop) is judged by what it does, not by this program's words for it, so a split
+// made another way is held to the same rules. It reads with this program's own reader: the selector's tokens and
+// statements, and the scope reader above. A fault is named by file and line: a statement found in no other way is
+// paired by its place (the one statement of the split where it stood) and the line where it first differs is said.
 const TOOLS = path.posix.dirname(ENTRY);
 const MARKERS = [SECTIONS_START, SECTIONS_END];
 const isMarkerLine = (line) => MARKERS.some((m) => line.startsWith(m));
@@ -1198,8 +1201,12 @@ export function verifySplit(root, oldText, label = 'the old file') {
   const eOutline = outlineOfCheck(entry.text);
   if (!eOutline) fault(ENTRY, `the two markers are not there ("${SECTIONS_START}", "${SECTIONS_END}")`);
   else entry.sts.forEach((st, i) => { st.region = eOutline.statements[i].region; });
-  if (old.gaps.map((g) => g.text).join('\n') !== entry.gaps.map((g) => g.text).join('\n')) {
-    fault(ENTRY, `the lines between its statements are not the old file's (its markers, and what stands above each): ${firstDiff(old.gaps.map((g) => g.text).join('\n'), entry.gaps.map((g) => g.text).join('\n'))}`);
+  const oldGaps = old.gaps.map((g) => g.text), newGaps = entry.gaps.map((g) => g.text);
+  if (oldGaps.join('\n') !== newGaps.join('\n')) {
+    let g = 0;
+    while (g < oldGaps.length && g < newGaps.length && oldGaps[g] === newGaps[g]) g++;
+    const line = entry.gaps.length ? entry.gaps[Math.min(g, entry.gaps.length - 1)].line : 1;
+    fault(at(entry, line), `the lines between its statements are not the old file's (its markers, and what stands above each): ${firstDiff(oldGaps.join('\n'), newGaps.join('\n'))}`);
   }
   if (old.trailer !== entry.trailer) fault(`${ENTRY}:${entry.lines.length}`, `what follows its last statement is not the old file's: ${firstDiff(old.trailer, entry.trailer)}`);
 
@@ -1276,6 +1283,15 @@ export function verifySplit(root, oldText, label = 'the old file') {
     if (st.own && st.first > st.piece[0]) allow("a comment of the split's own, above a statement it adds", at(f, st.piece[0]));
   }
   // each statement of the old file not found: paired with the one most like it, and the difference said
+  /** The line of a file where a statement of the split first differs from the old one's (their texts as read): that
+   * line when its rewrites kept its lines (they only ever take lines out), else the statement's first. */
+  const differsAt = (f, st, oldNorm) => {
+    const A = oldNorm.split('\n'), B = st.norm.split('\n');
+    let i = 0;
+    while (i < A.length && i < B.length && A[i] === B[i]) i++;
+    return at(f, B.length === st.piece[1] - st.piece[0] + 1 ? st.piece[0] + Math.min(i, B.length - 1) : st.first);
+  };
+  const unfound = [];
   for (const o of old.sts) {
     if (o.at || o.import) continue;
     const left = leftovers().filter(({ st }) => !st.own);
@@ -1291,7 +1307,29 @@ export function verifySplit(root, oldText, label = 'the old file') {
     hit = left.find(({ st }) => codeOf(st.norm, st) === codeOf(o.norm, o));
     if (hit) { take(o, hit, true); fault(at(hit.f, hit.st.piece[0]), `the comments above the old file's line ${o.first} are not its own: ${firstDiff(commentsOf(o.norm, o), commentsOf(hit.st.norm, hit.st))}`); continue; }
     hit = left.find(({ st }) => (o.names.size > 0 && [...o.names].join() === [...st.names].join()) || (o.calls.length > 0 && st.calls.length > 0 && 'name' in o.calls[0] && st.calls[0].name === o.calls[0].name));
-    if (hit) { take(o, hit, true); fault(at(hit.f, hit.st.first), `differs from the old file's line ${o.first}: ${firstDiff(o.norm, hit.st.norm)}`); continue; }
+    if (hit) { take(o, hit, true); fault(differsAt(hit.f, hit.st, o.norm), `differs from the old file's line ${o.first}: ${firstDiff(o.norm, hit.st.norm)}`); continue; }
+    unfound.push(o);
+  }
+  // what is still not found, by its place: in the files of its nearest neighbours found (the old file's statements just
+  // before and after it), the statements of the split that stand between that file's statements from before it and
+  // from after it; when exactly one there is the old file's in no other way, it is this one changed (a statement that
+  // declares nothing and registers nothing, as the runner's `if (isWorker)`, is known by nothing else), and where it
+  // first differs is said; else it is missing
+  const foundNear = (o, step) => { for (let j = o.i + step; j >= 0 && j < old.sts.length; j += step) if (!old.sts[j].import && old.sts[j].at) return old.sts[j].at.f; return null; };
+  const between = (f, o) => {
+    let from = 0, to = f.sts.length;
+    for (let j = 0; j < f.sts.length; j++) { const x = f.sts[j].old; if (x === undefined) continue; if (x > o.i) { to = j; break; } from = j + 1; }
+    return f.sts.slice(from, to).filter((st) => !st.import && st.old === undefined && !st.doubled && !st.own).map((st) => ({ f, st }));
+  };
+  for (const o of unfound) {
+    const near = [...new Set([foundNear(o, -1), foundNear(o, 1)].filter(Boolean))];
+    const hits = near.flatMap((f) => between(f, o));
+    if (hits.length === 1) {
+      const [hit] = hits;
+      take(o, hit, true);
+      fault(differsAt(hit.f, hit.st, o.norm), `differs from the old file's line ${o.first} (the one statement of the split where it stood): ${firstDiff(o.norm, hit.st.norm)}`);
+      continue;
+    }
     fault(was(o.first), `missing: ${(codeOf(o.norm, o).split('\n').find((l) => l.trim()) || '').trim().slice(0, 120)}`);
   }
   for (const f of files) {
@@ -1369,6 +1407,8 @@ export function verifySplit(root, oldText, label = 'the old file') {
     for (const x of list.files) loadFile(loopSt.loop.fileOf(x.name), at(registry, x.line));
   };
   const rLoop = registry ? registry.sts.find((x) => x.own === 'loop') : null;
+  const rList = registry ? registry.sts.find((x) => x.own === 'list') : null;
+  if (rLoop && rList && rLoop.first < rList.first) fault(at(registry, rLoop.first), `the loop stands above the list it goes over (${at(registry, rList.first)}): it reads ${rList.list.name} before its declaration, and the registry throws as it loads`);
   for (const st of entry.sts) {
     if (st.old !== undefined && old.sts[st.old].calls.length) seq.push({ i: st.old, where: at(entry, st.first) });
     if (st.own !== 'awaits' && st.own !== 'loop') continue;

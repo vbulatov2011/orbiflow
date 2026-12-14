@@ -5,9 +5,10 @@
 // know stops it until --place gives its home; what it cannot move stops it. --verify passes the split, from the old file
 // or from a commit's, and fails each spoiling of it, by file and line: a statement dropped, a byte of a comment, two
 // statements of a file swapped, a section's own helper dropped with its names kept, a file of sections out of the
-// registry's order, a name the options give set only once the sections have loaded. Then, on this tree and on the
-// fixture, the form every commit of the split keeps: each file of tools/check/ imports every shared name it uses, and
-// writes none it imports.
+// registry's order, a name the options give set only once the sections have loaded, a statement doubled, a byte of a
+// marker, emit() not counting its n/a lines, the registry's loop above its list, a change inside a statement known by
+// its place alone. Then, on this tree and on the fixture, the form every commit of the split keeps: each file of
+// tools/check/ imports every shared name it uses, and writes none it imports.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -16,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { tokensOf, statementsOf, CHECK_DIR, MAP_FILE } from '../tools/lib/test-graph.mjs';
+import { tokensOf, statementsOf, CHECK_DIR, MAP_FILE, SECTIONS_END } from '../tools/lib/test-graph.mjs';
 import { freeNamesOf, freeUsesOf, writesAt, slugOf, verifySplit, ENTRY, HARNESS, REGISTRY, HELPERS } from '../tools/check-split.mjs';
 
 // The fixture's files go by the program's own names for them (ENTRY, HARNESS ...), put together from CHECK_DIR, and the
@@ -336,6 +337,37 @@ test('--verify: the split held to the file it was made from; each spoiling of it
     const move = (s) => s.replace(`${set}\n`, '').replace(load, `${load}${set}`);
     const after = move(fs.readFileSync(path.join(dir, ENTRY), 'utf8'));
     assert.deepEqual(spoiled({ [ENTRY]: move }), [{ where: `${ENTRY}:${lineOf(after, 'setBase(')}`, what: `the old file's line ${lineOf(CHECK, 'let base = ')} stood before the first marker, and the entry sets it between the markers here` }]);
+  });
+  await t.test('a statement doubled: a helper copied into a file of sections in place of its import', () => {
+    const file = `${CHECK_DIR}/two/${slugOf(NAMES.mine)}.mjs`, helper = `${HELPERS}/shared.mjs`;
+    const copy = (s) => s.replace(/^import \{ shared \} from .*\n/m, '/** two areas use it */\nconst shared = (x) => x + 1;\n');
+    const after = copy(fs.readFileSync(path.join(dir, file), 'utf8'));
+    assert.deepEqual(spoiled({ [file]: copy }), [{ where: `${file}:${lineOf(after, 'const shared = ')}`, what: `doubled: the old file's line ${lineOf(CHECK, 'const shared = ')} stands here and at ${helper}:${lineOf(fs.readFileSync(path.join(dir, helper), 'utf8'), 'export const shared = ')} (a name declared twice is two bindings: what one keeps, the other does not see)` }]);
+  });
+  await t.test("one byte of the entry's second marker changed", () => {
+    const mark = (s) => s.replace(`${SECTIONS_END}\n`, `${SECTIONS_END}!\n`);
+    const after = mark(fs.readFileSync(path.join(dir, ENTRY), 'utf8'));
+    assert.deepEqual(spoiled({ [ENTRY]: mark }), [{ where: `${ENTRY}:${lineOf(after, SECTIONS_END)}`, what: `the lines between its statements are not the old file's (its markers, and what stands above each): its line 2, column ${SECTIONS_END.length + 1}: was ${JSON.stringify(SECTIONS_END)}, is ${JSON.stringify(`${SECTIONS_END}!`)}` }]);
+  });
+  await t.test('emit() no longer counting the n/a lines it prints, while the sections no longer count theirs', () => {
+    const at = lineOf(fs.readFileSync(path.join(dir, HARNESS), 'utf8'), 'export const emit = ');
+    assert.deepEqual(spoiled({ [HARNESS]: (s) => s.replace("    unjudged++;\n    said.push('(an n/a)');", "    said.push('(an n/a)');") }),
+      [{ where: `${HARNESS}:${at}`, what: `emit() does not count the n/a lines it prints, and the sections no longer count theirs (the old file's lines ${lineOf(CHECK, "unjudged++; emit('n/a")})` }]);
+  });
+  await t.test("the registry's loop above its list", () => {
+    const up = (s) => { const L = s.split('\n'), [loop] = L.splice(L.findIndex((l) => l.startsWith('for (')), 1); L.splice(L.findIndex((l) => l.startsWith('export const FILES')), 0, loop); return L.join('\n'); };
+    const after = up(fs.readFileSync(path.join(dir, REGISTRY), 'utf8'));
+    assert.deepEqual(spoiled({ [REGISTRY]: up }), [{ where: `${REGISTRY}:${lineOf(after, 'for (')}`, what: `the loop stands above the list it goes over (${REGISTRY}:${lineOf(after, 'export const FILES')}): it reads FILES before its declaration, and the registry throws as it loads` }]);
+  });
+  await t.test('a change inside a statement known by its place alone (the runner\'s loop; the options\' loop, whose neighbours stand in two files): the line where it differs', () => {
+    const entryText = fs.readFileSync(path.join(dir, ENTRY), 'utf8');
+    for (const [was, is, old, words] of [
+      ['  await s.fn();\n', '  await s.fn(1);\n', 'for (const s of SECTIONS)', 'its line 4, column 14: was "  await s.fn();", is "  await s.fn(1);"'],
+      ["  if (a === '--list-json') listJson = true;\n", "  if (a === '--list') listJson = true;\n", 'for (let i = 0;', `its line 3, column 20: was "  if (a === '--list-json') listJson = true;", is "  if (a === '--list') listJson = true;"`],
+    ]) {
+      const change = (s) => s.replace(was, is);
+      assert.deepEqual(spoiled({ [ENTRY]: change }), [{ where: `${ENTRY}:${lineOf(change(entryText), is.trim())}`, what: `differs from the old file's line ${lineOf(CHECK, old)} (the one statement of the split where it stood): ${words}` }]);
+    }
   });
   await t.test('a fault exits 1 and is named; a wrong call exits 2', () => {
     fs.writeFileSync(path.join(dir, ENTRY), fs.readFileSync(path.join(dir, ENTRY), 'utf8').replace('if (process.env.NODE_TEST_CONTEXT) process.exit(0);\n', ''));
