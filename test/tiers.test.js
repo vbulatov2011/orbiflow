@@ -4,7 +4,7 @@
 // outline, 1 to 2 CSS px wide, comes out as dashes; on the iPad a fast frame was drawn at 0.55.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DRS_TIERS, BLUR_MAX_SIDE, PX_PER_CSS_MIN, blurCapOf, tierScaleOf } from '../src/chain-gl.js';
+import { DRS_TIERS, BLUR_MAX_SIDE, PX_PER_CSS_MIN, blurCapOf, tierScaleOf } from '../src/chain-gl-geom.js';
 
 /** Pixels to the CSS pixel of tier i's picture on a canvas of w by h CSS px at `dpr`, blurred or not. */
 const pxPerCss = (i, w, h, dpr, blurred) => { const cap = blurred ? blurCapOf(Math.round(w * dpr), Math.round(h * dpr), dpr) : 1; return dpr * cap * tierScaleOf(i, dpr, cap); };

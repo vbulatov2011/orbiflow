@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveBlurPlan } from '../src/chain-gl.js';
-import { softLayout, TAP_PITCH_PX, SOFT_TAIL_LIGHT, LOWER_SOFT_SLACK } from '../src/chain-gl-geom.js';
+import { resolveBlurPlan, softLayout, TAP_PITCH_PX, SOFT_TAIL_LIGHT, LOWER_SOFT_SLACK } from '../src/chain-gl-geom.js';
 import { softEnd } from '../src/exposure.js';
 
 test('resolveBlurPlan covers the whole step on a flat lattice at any speed: no cap leaves a gap between two frames', () => {

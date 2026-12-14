@@ -112,7 +112,7 @@ test('a normal of any length gives the same line', () => {
 });
 
 test('the half-plane\'s and the Klein disc\'s blur takes each pixel\'s moments at its own places too (the one pass)', async () => {
-  const { FLOW_CHART_SHADER: src } = await import('../src/chain-gl.js');
+  const { FLOW_CHART_FS: src } = await import('../src/chain-gl-shaders.js');
   assert.match(src, /uniform vec2 uJit;/);
   // (a pass that is not jittered stands its taps where it is told, uTapPhase: in the middle of their parts of the span,
   //  0.5, as it was written here until Sat 12 Dec 2026, or at their starts, the first of two passes: chain-gl.js,
@@ -124,7 +124,7 @@ test('the half-plane\'s and the Klein disc\'s blur takes each pixel\'s moments a
 });
 
 test('the half-plane\'s and the Klein disc\'s blur averages in linear light with linear bilinear and premultiplied-alpha preservation', async () => {
-  const { FLOW_CHART_SHADER: src } = await import('../src/chain-gl.js');
+  const { FLOW_CHART_FS: src } = await import('../src/chain-gl-shaders.js');
   assert.match(src, /uniform float uSrcLinear;/);
   assert.match(src, /uniform float uDstLinear;/);
   assert.match(src, /vec3 srgbToLin\(vec3 c\)/);

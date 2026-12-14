@@ -14,24 +14,18 @@ import {
   CONE_VS, CONE_FS, FUNNEL_VS, FUNNEL_FS, FUNNEL_CUFF_FS,
   LINE_VS, LINE_FS, FLAT_VS, FLAT_FS, WEAVE_VS, WEAVE_FS,
   COMMA_VS, COMMA_FS, KAGOME_POLY_VS, KAGOME_POLY_FS,
-  FLOW_CHART_VS, FLOW_MAX_TAPS, FLOW_CHART_FS, FLOW_DISC_FAST_FS, FLOW_PLANE_FAST_FS, FLOW_CHART_SHADER,
+  FLOW_CHART_VS, FLOW_MAX_TAPS, FLOW_CHART_FS, FLOW_DISC_FAST_FS, FLOW_PLANE_FAST_FS,
 } from './chain-gl-shaders.js';
 import {
-  resolveBlurPlan, exposureSpan, rampedMotion, rgbaOverGroundToLin, psuMul4, genExp4, uhpMob4, uhpMaxTravelPx,
+  resolveBlurPlan, exposureSpan, rampedMotion, psuMul4, genExp4, uhpMob4, uhpMaxTravelPx,
   decimateClosedPoly, ID3, buildCommaMeshData, buildHypFillMeshData, isCollapsedPoly, buildStripData,
-  clampPatZoom, DRS_TIERS, BLUR_MAX_SIDE, PX_PER_CSS_MIN,
+  clampPatZoom, DRS_TIERS,
   blurCapOf, tier0BlurCapOf, blurOnsetRamp, tierScaleOf,
 } from './chain-gl-geom.js';
 import {
   CONE_FLOATS, LINE_FLOATS, WEAVE_FLOATS, WEAVE_SEGS, WEAVE_VERTS,
   LINE_STRIP_SEGS, LINE_STRIP_VERTS, renderSceneContent,
 } from './chain-gl-layers.js';
-
-export {
-  FLOW_CHART_SHADER, resolveBlurPlan, rgbaOverGroundToLin,
-  DRS_TIERS, BLUR_MAX_SIDE, PX_PER_CSS_MIN,
-  blurCapOf, tier0BlurCapOf, tierScaleOf,
-};
 
 const NONE = Object.freeze([]);
 const EMPTY_SET = new Set();

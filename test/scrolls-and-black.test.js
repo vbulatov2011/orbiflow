@@ -4,15 +4,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { createChainGL } from '../src/chain-gl.js';
 import {
   DRS_TIERS,
   BLUR_MAX_SIDE,
   blurCapOf,
   tier0BlurCapOf,
   tierScaleOf,
-  createChainGL,
   resolveBlurPlan,
-} from '../src/chain-gl.js';
+} from '../src/chain-gl-geom.js';
 import { resolveEuclidTargetScale } from '../src/domain-gl.js';
 import { resetFlags } from '../src/flags.js';
 import { createDisc } from '../src/disc.js';

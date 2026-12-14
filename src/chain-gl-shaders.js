@@ -1120,6 +1120,3 @@ void main() {
   }
   o = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));
 }`;
-
-/** The half-plane's and the Klein disc's blur shader, as it is compiled (for the tests). */
-export const FLOW_CHART_SHADER = FLOW_CHART_FS;

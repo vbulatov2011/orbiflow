@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import { createSyncMonitor, defaultMaxClockHz, syncMark, syncTitle, screenRateNote, parseSyncConfig, createPresentationProbe, createFrameEndClock } from '../src/vsync.js';
 import { attachFastStepUpPacer } from '../src/loop.js';
 import { createMotionPacer } from '../src/vendor/motion/motion-60hz.js';
-import { rgbaOverGroundToLin } from '../src/chain-gl.js';
+import { rgbaOverGroundToLin } from '../src/chain-gl-geom.js';
 
 const T = 1000 / 60;
 /** n frames, one every `step` ms from t0; each ends `work` ms after it began, and (if lat) is shown lat ms after. */
