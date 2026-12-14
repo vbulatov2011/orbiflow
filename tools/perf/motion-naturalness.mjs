@@ -124,13 +124,13 @@
 // 1.7 px in the other at 20 px a frame.
 
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEVICES, contextOf } from '../lib/devices.mjs';
 import { loadPlaywright, resolveChromeBin, REPO_ROOT } from '../lib/playwright.mjs';
 import { decodePng, encodeGreyPng } from '../lib/png.mjs';
+import { servePage } from '../lib/serve.mjs';
 import {
   blockMatch, exposureFit, eyeWeights, fineAlong, flickerError, flickerWeights, gaussian, ghostSeen, lightnessError, lumaPlane,
   perceptOf, planeWindow, shiftImage, smear, srgbEncode, toSrgbBytes,
@@ -1194,9 +1194,8 @@ async function main() {
   let outDir = o.out;
   if (outDir) made.folder(outDir);
   else { outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'motion-naturalness-')); made.made(outDir); }
-  const server = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(htmlBuf); });
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const baseUrl = `http://127.0.0.1:${server.address().port}/`;
+  const { server, origin } = await servePage(htmlBuf, { headers: { 'Cache-Control': 'no-store' } });
+  const baseUrl = `${origin}/`;
   const { chromium } = await loadPlaywright();
   const browser = await chromium.launch({ headless: true, executablePath: resolveChromeBin(), args: ['--use-gl=angle', '--use-angle=metal', '--enable-webgl', '--ignore-gpu-blocklist'] });
   const report = { tool: 'motion-naturalness', html: o.html, device: { id: device.id, viewport: device.viewport, dpr: device.dpr }, K: SLOTS_A_FRAME, timeline: TIMELINE, refine: o.refine, ideals: o.ideals, views: [] };

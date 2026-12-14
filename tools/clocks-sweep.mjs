@@ -23,9 +23,9 @@
 // A line for each case, and at the end how many failed. --shots keeps a still from the middle of the fast drag.
 import fs from 'node:fs';
 import os from 'node:os';
-import http from 'node:http';
 import path from 'node:path';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
+import { servePage } from './lib/serve.mjs';
 const CHROME = resolveChromeBin();
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
 const here = path.dirname(new URL(import.meta.url).pathname);
@@ -77,10 +77,8 @@ const runs = Math.max(1, Math.round(Number(flag('runs')) || 1));
 if (runs > 1) { const baseCases = cases.slice(); cases = []; for (let r = 1; r <= runs; r++) for (const c of baseCases) cases.push({ ...c, name: `${c.name}#${r}` }); }
 
 fs.mkdirSync(outDir, { recursive: true });
-const html = fs.readFileSync(file);
-const server = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html); }).listen(0, '127.0.0.1');
-await new Promise((r) => server.once('listening', r));
-const base = `http://127.0.0.1:${server.address().port}/${path.basename(file)}`;
+const { server, origin } = await servePage(fs.readFileSync(file));
+const base = `${origin}/${path.basename(file)}`;
 const { chromium } = await loadPlaywright();
 const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--enable-webgl', '--ignore-gpu-blocklist', '--hide-scrollbars', '--use-angle=metal'] });
 const frame = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(1))));

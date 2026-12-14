@@ -9,10 +9,10 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from '../lib/playwright.mjs';
+import { servePage } from '../lib/serve.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
@@ -39,20 +39,8 @@ function parseArgs(argv) {
 }
 
 async function startLocalServer(htmlFile) {
-  const html = fs.readFileSync(htmlFile, 'utf8');
-  const server = http.createServer((req, res) => {
-    const u = (req.url || '/').split('?')[0];
-    if (u === '/' || u === '/index.html') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(html);
-      return;
-    }
-    res.writeHead(404);
-    res.end('not found');
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
-  return { server, url: `http://127.0.0.1:${port}/index.html` };
+  const { server, origin } = await servePage(fs.readFileSync(htmlFile, 'utf8'), { at: ['/', '/index.html'] });
+  return { server, url: `${origin}/index.html` };
 }
 
 async function resolveAppFrame(page) {

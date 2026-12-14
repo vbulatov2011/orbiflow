@@ -25,13 +25,13 @@
 // --engine webkit in the engine his iPad draws with (tools/lib/webkit.mjs), where a shader or a rule of style that
 // WebKit refuses shows. A phone's GPU is its own, and so is an iPad's. A fault of the picture is still judged by eye.
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 import { pick, contextOf } from './lib/devices.mjs';
 import { viewsOf, fileOf, sheetHtml } from './lib/contact-sheet.mjs';
 import { openWebKit, whyNoWebKit } from './lib/webkit.mjs';
+import { servePage } from './lib/serve.mjs';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
 const here = path.dirname(fileURLToPath(import.meta.url)), docs = path.join(here, '..', 'docs');
@@ -59,11 +59,6 @@ opt.out = opt.out || path.join(here, '..', 'tmp', webkit ? 'contact-sheet-webkit
 let devices;
 try { devices = pick(opt.devices || (webkit ? 'ipad-chrome' : 'pages')); } catch (e) { console.error(e.message); process.exit(2); }
 
-function startServer() {
-  const indexHtml = fs.readFileSync(path.join(docs, 'index.html'));
-  const server = http.createServer((req, res) => { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(indexHtml); });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}/index.html` })));
-}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The page at one address, come to rest: what it shows, and whether anything runs off the side. */
@@ -87,7 +82,7 @@ async function look(page, url) {
 let server = null, base = opt.url;
 if (!base) {
   if (!fs.existsSync(path.join(docs, 'index.html'))) { console.error('no local build: run npm run build, or pass --live or --url'); process.exit(2); }
-  const srv = await startServer(); server = srv.server; base = srv.url;
+  const srv = await servePage(fs.readFileSync(path.join(docs, 'index.html'))); server = srv.server; base = `${srv.origin}/index.html`;
 }
 const browser = webkit ? null : await (await loadPlaywright()).chromium.launch({ executablePath: resolveChromeBin(), headless: true, args: ['--enable-webgl', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--hide-scrollbars'] });
 /** A page at a device's size, with what it has logged as errors since it was last asked, and the way to put it away. */

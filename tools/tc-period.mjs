@@ -31,9 +31,9 @@
 // same moment where it costs no time. "Carried" beside it is then the same without the inks' turn.
 import fs from 'node:fs';
 import os from 'node:os';
-import http from 'node:http';
 import path from 'node:path';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
+import { servePage } from './lib/serve.mjs';
 import { tcParse, tcImages } from '../src/tc-store.js';
 import { tcRecolour } from '../src/jets.js';
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
@@ -67,10 +67,8 @@ function turnsOf(text, gen, k) {
 fs.mkdirSync(outDir, { recursive: true });
 let base = file, server = null;
 if (!/^https?:/.test(file)) {
-  const html = fs.readFileSync(file);
-  server = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); r.end(html); }).listen(0, '127.0.0.1');
-  await new Promise((r) => server.once('listening', r));
-  base = `http://127.0.0.1:${server.address().port}/${path.basename(file)}`;
+  const srv = await servePage(fs.readFileSync(file));
+  server = srv.server; base = `${srv.origin}/${path.basename(file)}`;
 }
 const { chromium } = await loadPlaywright();
 const browser = await chromium.launch({ executablePath: resolveChromeBin(), headless: true, args: ['--enable-webgl', '--ignore-gpu-blocklist', '--hide-scrollbars', '--use-angle=metal'] });

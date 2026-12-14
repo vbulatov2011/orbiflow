@@ -22,9 +22,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import http from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from '../lib/playwright.mjs';
+import { servePage } from '../lib/serve.mjs';
 import { makeModel, parseSignature } from '../../src/model.js';
 import { buildFluidDomain } from '../../src/fluid-domain.js';
 import { FAMOUS } from '../../src/famous-data.js';
@@ -324,13 +324,8 @@ export function auditAllFamousAnalytic(opts = {}) {
 
 async function runLiveAudit(htmlPath, { cases, viewport = { width: 1280, height: 800 }, dpr = 2 }) {
   const { chromium } = await loadPlaywright();
-  const html = fs.readFileSync(htmlPath);
-  const srv = http.createServer((req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(html);
-  });
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const baseUrl = `http://127.0.0.1:${srv.address().port}/`;
+  const { server: srv, origin } = await servePage(fs.readFileSync(htmlPath));
+  const baseUrl = `${origin}/`;
   const browser = await chromium.launch({
     executablePath: resolveChromeBin(),
     headless: true,
