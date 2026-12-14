@@ -29,7 +29,7 @@ export function rotatedAxes(angle) {
 // The lens is two quadratic arcs. At a 5px radius eight chords per arc
 // put their midpoints within 0.04 CSS pixels of the curve.
 const outlines = new Map();
-export function markOutline(n) {
+function markOutline(n) {
   const key = marked(n) ? n : 0;
   if (!outlines.has(key)) {
     const xy = [];

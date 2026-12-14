@@ -2,13 +2,11 @@
 // globe / stereographic / Peirce 2D canvas painting extracted from disc.js.
 
 import { s2ToPeirce, peirceVisibleTiles, peirceConformalScale, PEIRCE_K, PEIRCE_TILE } from './sphere-chart.js';
-import { createSphereDrawer, xform3, xformMat3, norm3, sampleArcS2, forEachSphereKagomePatch, paintSphereMarksFlush, drawSphereDiscRim, projectSphereCompat } from './sphere-draw.js';
+import { createSphereDrawer, xform3, xformMat3, sampleArcS2, forEachSphereKagomePatch, paintSphereMarksFlush, drawSphereDiscRim, projectSphereCompat } from './sphere-draw.js';
 import { markRadius, marked, isRingOrder, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { sphereMarkAxes, appendSphereMark, globeMarkRadius } from './sphere-marks.js';
 import { sphereDashSpec, traceSphereGlobeDashes } from './sphere-dashes.js';
 import { roundOutline, mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
-
-export { drawSphereDiscRim };
 
 const TAU = 2 * Math.PI;
 const rpxBaseOf = (W, H, Rpx, zoom) => (
@@ -64,7 +62,7 @@ function addLimbArc(path, prev, cur, w, m, cx, cy, Rpx) {
 /**
  * Draw a Thurston bad orbifold ('B') lifted-cover holonomy obstruction diagram onto `ctx`.
  */
-export function paintBadOrbifold(ctx, { o, W, H, cx, cy, Rpx, dark, ground, ink }) {
+function paintBadOrbifold(ctx, { o, W, H, cx, cy, Rpx, dark, ground, ink }) {
   ctx.fillStyle = ground;
   ctx.fillRect(0, 0, W, H);
   const bd = o.bad;

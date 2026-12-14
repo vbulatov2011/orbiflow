@@ -16,7 +16,7 @@
 
 import { createMotionPacer, parseMotionConfig } from './vendor/motion/motion-60hz.js';
 import { marked, markPath } from './marks.js';
-import { createTurner, viewOf, azElRollOf, axesOf, qmul, qconj, qpow, qunit, qangle, flingVelocity, SPIN_TAU, SPIN_MIN, SPIN_MAX, SPIN_END, SPIN_TURN, SPIN_CATCH } from './turn.js';
+import { createTurner, viewOf, azElRollOf, axesOf, qmul, qconj, qpow, qunit, flingVelocity, SPIN_TAU, SPIN_MIN, SPIN_MAX, SPIN_END, SPIN_TURN, SPIN_CATCH } from './turn.js';
 import { createBlur3, createGuard } from './blur3.js';
 import { requestFrame, cancelFrame } from './ahead.js';
 import { perf as defaultPerf } from './perf.js';
@@ -24,7 +24,7 @@ import { onPacerReset, attachFastStepUpPacer } from './loop.js';
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { defineKnob, knob, onKnobsChange } from './knobs.js';
 import { HOME_EYE } from './round-plate.js';
-import { icosphere, add, sub, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitCrown, emitCornerBeads, emitPlate, emitTube, buildExtendedMesh, shadeOf, BELL_IN, CORNER_BEAD, BEAD_SEEN } from './gl3-mesh.js';
+import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitCrown, emitCornerBeads, emitPlate, emitTube, buildExtendedMesh, shadeOf, BELL_IN, CORNER_BEAD, BEAD_SEEN } from './gl3-mesh.js';
 import { cornerFeats, cornerSpots, funnelSpots } from './rim.js';
 import { hiddenBehind } from './vendor/zipper/render3d.js';
 import { stampOf } from './release.js';
@@ -136,11 +136,11 @@ void main() { o = vec4(shade(uCol, normalize(vDir), vWorld), 1.0); }`;
 
 const hex3 = (h) => { const n = parseInt(h.slice(1), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 
+/** How long a handle's cuffs take to come or go, ms (createStage3, S.setCuff). */
+const CUFF_MS = 360;
 /** The marks' smear (createStage3, placeLabels): the shortest way that is smeared, css px; a mark's own size along
  * its way; and the faintest a smeared mark is drawn (it is not let vanish on the fastest turn). */
-/** How long a handle's cuffs take to come or go, ms (createStage3, S.setCuff). */
-export const CUFF_MS = 360;
-export const MARK_SMEAR_MIN = 1.5, MARK_SIZE = 13, MARK_FAINTEST = 0.16;
+const MARK_SMEAR_MIN = 1.5, MARK_SIZE = 13, MARK_FAINTEST = 0.16;
 /** A mark's radius in its box (of 18 to MARK_SIZE px). Of marks of 16 px in the ink's full strength he said, Thu 3 Dec 2026:
  *  "crystallographic generator symbols right now are too prominent, maybe make them a little smaller or faded". They have
  *  been of 13 px since, in a gray of half strength, and since Sat 12 Dec in their features' colours (page.css, .fig-mark),
@@ -230,10 +230,6 @@ export function computeMeshSanity(verts, vertCount, idx, idxCount, pose = null) 
 }
 
 /**
- * Pure feature picker for 3D Surface stage: tests handle tubes, interior/ball spikes, crosscaps, necks/mirrors/crowns,
- * and visible feature label boxes with silhouette-aware back-limb tolerance and transitive front/proximity ranking.
- */
-/**
  * Does a part of the figure stand between the eye (ex, ey, ez) and the point (px, py, pz)? A ball of another piece;
  * the point's own piece's ball, when the point is on the far side of it (on the near side a neck's label may stand
  * inside the ball's sphere, where the neck has opened it); or a handle's tube, taken as thick as its waist all
@@ -280,6 +276,10 @@ export function labelCovered(ex, ey, ez, px, py, pz, pieces, tubes, self = -1, s
   return false;
 }
 
+/**
+ * Pure feature picker for 3D Surface stage: tests handle tubes, interior/ball spikes, crosscaps, necks/mirrors/crowns,
+ * and visible feature label boxes with silhouette-aware back-limb tolerance and transitive front/proximity ranking.
+ */
 export function pickFeature(x, y, { pose, cam, rectW, rectH, fov = 0.5, tubeLines = [], project, labelBoxes = [], touch = false } = {}) {
   if (!pose || !cam || typeof project !== 'function') return null;
   const spikeR = touch ? 24 : 18;

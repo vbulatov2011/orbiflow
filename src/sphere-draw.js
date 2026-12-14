@@ -4,7 +4,7 @@
 
 import {
   PEIRCE_K, PEIRCE_TILE, PEIRCE_PERIOD,
-  s2ToPeirce, peirceConformalScale, peirceLiftCurve, peirceLiftNext, peirceVisibleTiles,
+  s2ToPeirce, peirceConformalScale, peirceLiftCurve, peirceVisibleTiles,
   projectSphereInto, sphereScaleAt, markAngleSphere,
 } from './sphere-chart.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R } from './marks.js';
