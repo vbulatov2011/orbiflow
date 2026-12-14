@@ -30,7 +30,6 @@ const sha256Hex = (data) => crypto.createHash('sha256').update(data).digest('hex
 
 const CSS_SLOT = '/*__INLINE_CSS__*/';
 const JS_SLOT = '/*__INLINE_JS__*/';
-const MATH_CACHE_SLOT = '<!--__MATH_CACHE__-->';
 
 // Allowed URL prefixes that built HTML may reference (plus exact source links in cards/links.json).
 const ALLOW_PREFIXES = [
@@ -246,7 +245,6 @@ function assembleAndVerify({ templateRel, cssRels, cssRaw, js, outPath, allowExa
   const templateAbs = path.resolve(sourceRoot, templateRel);
   const templateRaw = fs.readFileSync(templateAbs, 'utf8');
   let shell = templateRaw;
-  shell = shell.replace(MATH_CACHE_SLOT, '');
   shell = shell.replace(/<!--[\s\S]*?-->\n?/g, '').replace(/\n{3,}/g, '\n\n');
 
   for (const slot of [CSS_SLOT, JS_SLOT]) {
