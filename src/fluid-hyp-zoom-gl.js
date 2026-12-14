@@ -9,6 +9,8 @@ import { toColMajor3, maxAbsDiff3 } from './gl-math.js';
 import { ONE_SCALE } from './fluid-quality.js';
 import { packHypWallBuf } from './fluid-gl-programs.js';
 import { isPureCuspWell } from './fluid-gl-cusps.js';
+import { deviceView } from './device-profile.js';
+import { hypZoomBase } from './plan-fluid-parts.js';
 import {
   INK_TILE_VS_GLSL, INK_FS_HEAD, H_NEAR_GLSL, inkLoopGLSL, createZoomInk,
 } from './fluid-gl-ink.js';
@@ -496,12 +498,12 @@ export function createFluidHypZoomGL(
   gl,
   { velFmt, dyeFmt, scalarFmt, isPhone = false, tabletHigh = false, gpuClass = '', simRes = null, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
 ) {
-  const isTabletHigh = !isPhone && (tabletHigh || gpuClass === 'tablet_high');
-  const SIM_RES = Number.isFinite(simRes) && simRes >= 64 ? Math.round(simRes) : (isPhone ? 128 : (isTabletHigh ? 144 : 192));
-  const BASE_DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : (isTabletHigh ? 768 : 1024));
-  let DYE_RES = BASE_DYE_RES;
-  const PRESSURE_ITERS = isPhone ? 8 : 10;
-  const MAX_FOLD_STEPS = isPhone ? 28 : 40;
+  // (the window's view of the device: the phone's flag and the class it is given, and no touch. Its sizes are
+  // hypZoomBase of src/plan-fluid-parts.js, the old lines word for word)
+  const dev = deviceView({ isPhone }, gpuClass);
+  const hypBase = hypZoomBase(dev, { tabletHigh, simRes, dyeRes }, {});
+  const { isTabletHigh, SIM_RES, BASE_DYE_RES, PRESSURE_ITERS, MAX_FOLD_STEPS } = hypBase;
+  let DYE_RES = hypBase.DYE_RES;
   const DETAIL_TAU = 0.45;
   const ENTER_ZOOM = 1.25;
   const EXIT_ZOOM = 1.08;
@@ -509,7 +511,7 @@ export function createFluidHypZoomGL(
   const EXIT_PPT = 1.22;
   const MIN_DWELL_S = 0.45;
 
-  const anchorRes = isPhone ? SIM_RES : Math.min(isTabletHigh ? 256 : 512, BASE_DYE_RES);
+  const anchorRes = hypBase.anchorRes;
   const wallData = new Float32Array(WALL_TEX_W * WALL_TEX_H * 4);
   const IDENTITY_COL3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 
