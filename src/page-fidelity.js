@@ -945,7 +945,7 @@ export function createPageFidelity(deps) {
           idleSleep: !!idleSleepCtrl?.isSleeping(),
         };
       },
-      getBuildId: () => (typeof window !== 'undefined' && (window.__ORBIFLOW_BUILD__ || window.__FN_BUILD__) ? String(window.__ORBIFLOW_BUILD__ || window.__FN_BUILD__) : ''),
+      getBuildId: () => (typeof window !== 'undefined' && window.__ORBIFLOW_BUILD__ ? String(window.__ORBIFLOW_BUILD__) : ''),
       getBuildTs: () => (typeof window !== 'undefined' && window.__ORBIFLOW_BUILD_TS__ ? String(window.__ORBIFLOW_BUILD_TS__) : (typeof globalThis !== 'undefined' && globalThis.__ORBIFLOW_BUILD_TS__ ? String(globalThis.__ORBIFLOW_BUILD_TS__) : '')),
       getBuildMark: () => (typeof window !== 'undefined' && window.__ORBIFLOW_BUILD_MARK__ ? String(window.__ORBIFLOW_BUILD_MARK__) : ''),
       getAddressHash: () => { const last = getAddrLast(); return last ? '#' + last : (typeof location !== 'undefined' ? (location.hash || '') : ''); },

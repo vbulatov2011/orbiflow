@@ -1257,12 +1257,7 @@ export function createSkipLogger(deps = {}) {
 
     const gov = snapshotGovernor(), pacer = snapshotPacer();
     const buildId = String(tryCall(deps.getBuildId, '') || '').slice(0, 48);
-    const buildTs = String(
-      tryCall(deps.getBuildTs, '')
-      || (typeof window !== 'undefined' && window.__ORBIFLOW_BUILD_TS__)
-      || (typeof globalThis !== 'undefined' && globalThis.__ORBIFLOW_BUILD_TS__)
-      || '',
-    ).slice(0, 48);
+    const buildTs = String(tryCall(deps.getBuildTs, '') || '').slice(0, 48);
     const buildMark = String(tryCall(deps.getBuildMark, '') || '').slice(0, 48);
     const markFace = String(tryCall(deps.getMarkFace, '') || '').slice(0, 120);
     const tierVal = Number.isFinite(view.tier) ? view.tier : 0;

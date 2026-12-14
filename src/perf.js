@@ -394,7 +394,7 @@ export function createDomTraceDrivers(doc = typeof document !== 'undefined' ? do
     pointerMove: (target, nx, ny, opts = {}) => dispatchPointer(target, 'pointermove', nx, ny, opts, false),
     pointerUp: (target, nx, ny, opts = {}) => dispatchPointer(target, 'pointerup', nx, ny, opts, false),
     setPlay(on, opts = {}) {
-      const api = typeof window !== 'undefined' ? (window.orbiflow || window.fn) : null;
+      const api = typeof window !== 'undefined' ? window.orbiflow : null;
       if (!api || typeof api.goOn !== 'function') return false;
       const st = typeof api.state === 'function' ? api.state() : null;
       const playing = !!(api.play && api.play() && api.play().kind === 'go');
