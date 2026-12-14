@@ -101,6 +101,16 @@ export function idleStaggeredBuild(dev, s) {
   return isPhone || isTouch || hasParallelCompile;
 }
 
+/**
+ * Whether the sphere's frame is drawn at the low level: no fine window (renderSphericalBranch). The old line asked
+ * `ctx.readKnob('fluid.stepRate')` and `flag('perf.governor')`: here stepRateKnob and perfGovernor.
+ */
+export function sphereLowTier(dev, s) {
+  const { stepRateKnob, perfGovernor, useBilinear } = s;
+  const lowTierS = stepRateKnob === 2 || (perfGovernor !== true && useBilinear === 1);
+  return lowTierS;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -185,5 +195,13 @@ export const LEVERS = Object.freeze({
     reads: ['hasParallelCompile'],
     edges: { hasParallelCompile: [false, true] },
     odd: 'childStaggeredBuild\'s rule, written again as a default; the flat branch passes true in its place whatever the device (BASE 981)',
+  },
+  sphereLowTier: {
+    from: 'src/fluid-gl-render.js:747',
+    dev: 'none',
+    when: 'frame',
+    reads: ['stepRateKnob', 'perfGovernor', 'useBilinear'],
+    edges: { stepRateKnob: [1, 2, 3, undefined], perfGovernor: [true, false, undefined], useBilinear: [0, 1, 2] },
+    odd: 'the low level is written three times in the file (here, flatLowTier, hypLowTier), and read a fourth way in fluid-gl.js (stepRate 2 or the bilinear filter knob); hypFlowLowBlur asks stepRate === 2 alone',
   },
 });

@@ -755,6 +755,9 @@ function recordRenderTransitionsAndMetrics(
   };
 }
 
+// (what the sphere's levers read, filled before each call. The knob and the flag of the low level are read at every
+//  call: reading either does nothing else, see src/plan-fluid-render.js)
+const sphereLowTierS = { stepRateKnob: undefined, perfGovernor: undefined, useBilinear: 0 };
 export function renderSphericalBranch(ctx, frame) {
   const {
     W, H, wPx, hPx, cx, cy, Rpx, curDpr, chart, zoom, dark, picToDom, before,
@@ -771,7 +774,9 @@ export function renderSphericalBranch(ctx, frame) {
   const sg = ctx.ensureSphereGL();
   if (!sg) return false;
   const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
-  const lowTierS = ctx.readKnob('fluid.stepRate') === 2 || (flag('perf.governor') !== true && useBilinear === 1);
+  const sLow = sphereLowTierS;
+  sLow.stepRateKnob = ctx.readKnob('fluid.stepRate'); sLow.perfGovernor = flag('perf.governor'); sLow.useBilinear = useBilinear;
+  const lowTierS = plan.sphereLowTier(ctx.dev, sLow);
   const spPlan = computeSphereChildPlan(chart, {
     W,
     H,

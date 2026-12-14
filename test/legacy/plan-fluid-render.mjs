@@ -86,3 +86,11 @@ function stepChildLifecycle(ctx, viewKey, existing, ensureFn, wantActive, flagOn
   }
   return stepChildLifecycle(ctx);
 }
+
+/** The sphere's low level (renderSphericalBranch): a knob and a flag, asked by name. */
+export function sphereLowTier({ ctx, flag, useBilinear }) {
+  //<<< src/fluid-gl-render.js:747
+  const lowTierS = ctx.readKnob('fluid.stepRate') === 2 || (flag('perf.governor') !== true && useBilinear === 1);
+  //>>>
+  return lowTierS;
+}
