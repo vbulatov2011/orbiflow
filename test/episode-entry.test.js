@@ -325,7 +325,11 @@ function runPage() {
     const sent = [], calls = [];
     const storage = memoryStorage({ [SKIP_LOG_DEVICE_ID_KEY]: 'dev_pin0000000000a' });
     const session = memoryStorage({ 'orbiflow.lastHidden': JSON.stringify({ ts: T0 - 4200, sig: '*632', print: 'jets', url: PAGE_URL, sessionId: 'ses_before' }) });
-    const sync = syncMeter(clock), ghost = ghostMeter(), fid = fidelityMeter(ghost), card = gpuCard();
+    const sync = syncMeter(clock), ghost = ghostMeter(), fid = fidelityMeter(ghost);
+    // (a pipe for each painter, as the page has one in fluid-gl.js and one in gpu-monitor.js's chain timer; `card` is the
+    //  one the page reads now, as activeGpuMetrics() chooses)
+    const chain = gpuCard(), fluid = gpuCard();
+    let card = chain;
     const view = { sig: '*632', kind: 'S', print: 'jets', chart: 'globe', mode: 'pattern', jetsLook: 'ink', zoom: 1, tier: 0, toy: false, decomposing: false, playing: false, url: '#k=*632&print=jets' };
     const ui = { mainTab: 'pattern', theme: 'dark', framed: false, marksOn: true, full: false, visc: 0.0008, multiscale: true, fluidMode: '', toplineOn: true, sharpnessGrade: 'sharp', quality: 'auto', cssPx: '1180x760', catalogOpen: false, catalogCat: '', printMenuOpen: false, printTuning: false, viewsNoteOpen: false, infoOpen: false, zipOpen: false, unfoldOpen: false, focused: true, hidden: false, idleSleep: false };
     let hash = '#k=*632&print=jets', phase = { phase: 'rest', jsMs: 2.75, stage: 'disc.draw', resChanged: false }, play = null;
@@ -371,7 +375,7 @@ function runPage() {
     const skip = (k) => { sync.skip(TROUBLE[k % TROUBLE.length]); L.onSkipsChanged(); };
 
     // 1. The tab comes back 4.2 s after it was hidden, as a reload; the view is the first: its visit's breadcrumb (2 s).
-    card.card = { source: 'jets', timerSupported: true, fboPasses: 4, drawCalls: 18, cuspCount: 6, bloomLevels: 0, shutTaps: 0, renderW: 2360, renderH: 1640, totalCompiles: 14, totalFboAllocs: 9, gpuQueueMs: 0.75, gpuInFlight: 1, lifetimeGpuQueueMsMax: 2.5, gpuMsMax: 6.75 };
+    chain.card = { source: 'chain-gl', timerSupported: true, fboPasses: 4, drawCalls: 18, cuspCount: 6, bloomLevels: 0, shutTaps: 0, renderW: 2360, renderH: 1640, totalCompiles: 14, totalFboAllocs: 9, gpuQueueMs: 0.75, gpuInFlight: 1, lifetimeGpuQueueMsMax: 2.5, gpuMsMax: 6.75 };
     L.onViewChange('init');
     frames(130, (i) => { if (i === 5) L.recordViewSwitchMs(41.27); if (i === 9) L.recordViewSwitchMs(12.5); return { ghost: 0.05 }; });
 
@@ -382,7 +386,8 @@ function runPage() {
     L.recordEvent('play', { to: 'on', startedAt: clock.perfNow() - 2.5 });
     L.recordPlayControl();
     const seqPlay = L.getInputSeq();
-    card.card = { ...card.card, source: 'fluid', fboPasses: 9, drawCalls: 31, simRes: 256, dyeRes: 1024, childActive: true, childRes: 128, bloomLevels: 3, shutTaps: 6, renderW: 2360, renderH: 1640, compiledThisFrame: 2, totalCompiles: 16, fboAllocThisFrame: true, totalFboAllocs: 11, gpuMissingResults: 1, gpuDisjointCount: 0, gpuTimedOutResults: 0 };
+    fluid.card = { source: 'fluid-gl', timerSupported: true, fboPasses: 9, drawCalls: 31, simRes: 256, dyeRes: 1024, childActive: true, childRes: 128, bloomLevels: 3, shutTaps: 6, renderW: 2360, renderH: 1640, compiledThisFrame: 2, totalCompiles: 5, fboAllocThisFrame: true, totalFboAllocs: 3, gpuQueueMs: 0.75, gpuInFlight: 1, lifetimeGpuQueueMsMax: 4.25, gpuMsMax: 9.5, gpuMissingResults: 1, gpuDisjointCount: 0, gpuTimedOutResults: 0 };
+    card = fluid;
     fid.f.source = 'fluid-gl'; fid.f.simRes = 256; fid.f.dyeRes = 1024; fid.f.bloomLevels = 3; fid.f.childActive = true; fid.f.childSpan = 0.4567; fid.f.childBlend = 0.25;
     fid.f.spatial = { valid: true, imgSharpness: 0.8123, centerSharpness: 0.9, edgeSharpness: 0.7, centerBlurRatio: 1.05, lumaMean: 0.45, lumaStd: 0.2, flatFrac: 0.1, whiteFrac: 0.02, blackFrac: 0.01, seamScore: 0.003 };
     frames(250, (i) => {
@@ -403,7 +408,7 @@ function runPage() {
       }
       if (i === 64) {
         // (each of the card's numbers falls: those kept as the episode's most stay, those kept as its last follow)
-        card.card = { ...card.card, shutTaps: 4, fboPasses: 7, drawCalls: 27, simRes: 192, dyeRes: 768, childRes: 96, bloomLevels: 2, cuspCount: 5, renderW: 1888, renderH: 1312, compiledThisFrame: 0, fboAllocThisFrame: false, gpuMissingResults: 2, gpuDisjointCount: 1, gpuTimedOutResults: 1, gpuInFlight: 3, gpuQueueMs: 2.25 };
+        fluid.card = { ...fluid.card, shutTaps: 4, fboPasses: 7, drawCalls: 27, simRes: 192, dyeRes: 768, childRes: 96, bloomLevels: 2, renderW: 1888, renderH: 1312, compiledThisFrame: 0, totalCompiles: 7, fboAllocThisFrame: false, totalFboAllocs: 4, gpuMissingResults: 2, gpuDisjointCount: 1, gpuTimedOutResults: 1, gpuInFlight: 3, gpuQueueMs: 2.25 };
       }
       if (i === 70) win.fire('orbiflow:ui-noop', { detail: { control: 'print-menu', label: 'Print', reason: 'busy', sig: '*632' } });
       if (i === 75) {
@@ -432,12 +437,13 @@ function runPage() {
     L.recordGhosting();
     frames(500);
 
-    // 3. Two late answers of the timer (a frame of the episode before, another pane's), then play goes on under another
-    //    painter; two skips, then the burst's 12 s.
-    card.late(14.5, 600);
-    card.foreign(3.25, 'surface');
+    // 3. Two late answers of the fluid's timer (a frame of the episode before, another pane's), then play goes on under
+    //    the chain's painter again; two skips, then the burst's 12 s.
+    fluid.late(14.5, 600);
+    fluid.foreign(3.25, 'surface');
     frames(5);
-    card.card = { source: 'jets', timerSupported: true, fboPasses: 3, drawCalls: 12, cuspCount: 4, shutTaps: 2, renderW: 1888, renderH: 1312, totalCompiles: 16, totalFboAllocs: 11, gpuQueueMs: 1.5, gpuInFlight: 2, lifetimeGpuQueueMsMax: 3.75, gpuMsMax: 8.5 };
+    chain.card = { source: 'chain-gl', timerSupported: true, fboPasses: 3, drawCalls: 12, cuspCount: 4, shutTaps: 2, renderW: 1888, renderH: 1312, totalCompiles: 16, totalFboAllocs: 11, gpuQueueMs: 1.5, gpuInFlight: 2, lifetimeGpuQueueMsMax: 3.75, gpuMsMax: 8.5 };
+    card = chain;
     fid.f.source = 'jets'; fid.f.childActive = false;
     frames(800, (i) => { if (i === 60) skip(7); if (i === 90) skip(0); return { ghost: 0.08 }; });
 
