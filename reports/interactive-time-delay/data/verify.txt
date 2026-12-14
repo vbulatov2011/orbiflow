@@ -1,0 +1,56 @@
+{ sig: 'E|*632', orders: [ 6, 3, 2 ] }
+{
+  set: 0,
+  rows: [ [ 1, 0, 1 ], [ 0, 2, -2 ], [ 0, -0, 2 ] ],
+  candidates: 6083,
+  accepted: 29,
+  edits: 609
+}
+{
+  set: 1,
+  rows: [ [ 2, 0 ], [ 0, 2 ] ],
+  candidates: 649,
+  accepted: 29,
+  edits: 406
+}
+{
+  bits: '0.1.0',
+  jets: 6,
+  wellChecks: 54,
+  comparisons: 360,
+  worst: 4.6629367034256575e-15,
+  matrices: [ [ -1, 0, 1, 1 ] ],
+  shifts: [ [ 0, -0 ] ]
+}
+{
+  bits: '1.0.1',
+  jets: 6,
+  wellChecks: 108,
+  comparisons: 720,
+  worst: 4.6629367034256575e-15,
+  matrices: [ [ 0, 1, 1, 0 ], [ 1, 0, -1, -1 ] ],
+  shifts: [ [ -0, 0 ], [ -1.1102230246251565e-16, 2.220446049250313e-16 ] ]
+}
+{
+  bits: '1.1.1',
+  jets: 6,
+  wellChecks: 162,
+  comparisons: 1080,
+  worst: 4.6629367034256575e-15,
+  matrices: [ [ 0, 1, 1, 0 ], [ -1, 0, 1, 1 ], [ 1, 0, -1, -1 ] ],
+  shifts: [
+    [ -0, 0 ],
+    [ 0, -0 ],
+    [ -1.1102230246251565e-16, 2.220446049250313e-16 ]
+  ]
+}
+{ n: 25, delivered: [ 12, 12, 1 ], lost: 0, going: 50 }
+{ n: 3001, delivered: [ 17, 17, 17 ], lost: 2, going: 6000 }
+{
+  first: 180,
+  slots: 35,
+  shots: [ 51, 51 ],
+  resumed: true,
+  mix: [ 0.7, 1 ]
+}
+{ octagonFit: true, checked: true, countOpen: false, firstEdit: null }

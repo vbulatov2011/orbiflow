@@ -1,0 +1,48 @@
+ac-default: t2.1.0.1 index 2; generator a (mirror) time 1/2, on the screen [867,469] -> [902,531]
+ac-default: 48 pictures over 23.5 s of the Jets' clock (worst timing 0.017 s)
+   period 1: round 3.21  mirror 3.29  (not mirrored 25.55)  half 25.55  mirrored at the same moment 25.26  |  by the generator's own map: carried 2.29  (the other way 2.29; at the same moment 25.15)
+   period 2: round 1.61  mirror 3.05  (not mirrored 26.31)  half 26.31  mirrored at the same moment 25.85  |  by the generator's own map: carried 1.99  (the other way 1.99; at the same moment 25.73)
+   period 3: round 1.54  mirror 2.83  (not mirrored 26.20)  half 26.20  mirrored at the same moment 25.88  |  by the generator's own map: carried 1.68  (the other way 1.68; at the same moment 25.76)
+ac-default: the hand: {"on":true,"rate":1.2,"clock":42.01666666666557,"kept":35,"slots":35,"res":224,"pulls":2332,"shots":419,"weights":[1,1,0],"ready":true,"kind":"E","tables":0}; errors: none
+ac-off: t2.1.0.1 index 2; generator a (mirror) time 1/2, on the screen [867,469] -> [902,531]
+ac-off: 48 pictures over 23.5 s of the Jets' clock (worst timing 0.017 s)
+   period 1: round 1.17  mirror 2.79  (not mirrored 26.34)  half 26.34  mirrored at the same moment 25.90  |  by the generator's own map: carried 1.74  (the other way 1.74; at the same moment 25.78)
+   period 2: round 1.35  mirror 3.14  (not mirrored 26.57)  half 26.57  mirrored at the same moment 26.08  |  by the generator's own map: carried 2.24  (the other way 2.24; at the same moment 25.97)
+   period 3: round 1.44  mirror 2.84  (not mirrored 26.46)  half 26.46  mirrored at the same moment 26.00  |  by the generator's own map: carried 1.83  (the other way 1.83; at the same moment 25.88)
+ac-off: the hand: {"on":true,"rate":0,"clock":42.03333333333224,"kept":35,"slots":35,"res":224,"pulls":55,"shots":40,"weights":[1,1,0],"ready":true,"kind":"E","tables":0}; errors: none
+ac-weak: t2.1.0.1 index 2; generator a (mirror) time 1/2, on the screen [867,469] -> [902,531]
+ac-weak: 48 pictures over 23.5 s of the Jets' clock (worst timing 0.017 s)
+   period 1: round 2.07  mirror 3.11  (not mirrored 25.98)  half 25.98  mirrored at the same moment 25.51  |  by the generator's own map: carried 2.23  (the other way 2.23; at the same moment 25.40)
+   period 2: round 2.65  mirror 3.57  (not mirrored 26.00)  half 26.00  mirrored at the same moment 25.56  |  by the generator's own map: carried 2.67  (the other way 2.67; at the same moment 25.44)
+   period 3: round 2.24  mirror 2.99  (not mirrored 26.31)  half 26.31  mirrored at the same moment 25.92  |  by the generator's own map: carried 1.88  (the other way 1.88; at the same moment 25.81)
+ac-weak: the hand: {"on":true,"rate":0.4,"clock":42.08333333333224,"kept":35,"slots":35,"res":224,"pulls":2327,"shots":420,"weights":[1,1,0],"ready":true,"kind":"E","tables":0}; errors: none
+ac-strong: t2.1.0.1 index 2; generator a (mirror) time 1/2, on the screen [867,469] -> [902,531]
+ac-strong: 48 pictures over 23.5 s of the Jets' clock (worst timing 0.017 s)
+   period 1: round 2.21  mirror 2.75  (not mirrored 25.28)  half 25.28  mirrored at the same moment 24.99  |  by the generator's own map: carried 1.55  (the other way 1.55; at the same moment 24.88)
+   period 2: round 1.30  mirror 2.74  (not mirrored 25.67)  half 25.67  mirrored at the same moment 25.23  |  by the generator's own map: carried 1.64  (the other way 1.64; at the same moment 25.12)
+   period 3: round 1.29  mirror 2.69  (not mirrored 25.93)  half 25.93  mirrored at the same moment 25.65  |  by the generator's own map: carried 1.44  (the other way 1.44; at the same moment 25.53)
+ac-strong: the hand: {"on":true,"rate":4,"clock":42.299999999998896,"kept":35,"slots":35,"res":224,"pulls":2343,"shots":423,"weights":[1,1,0],"ready":true,"kind":"E","tables":0}; errors: none
+ac-b: t2.1.0.1 index 2; generator b (mirror) time 0/2, on the screen [867,469] -> [772,414]
+ac-b: 48 pictures over 23.5 s of the Jets' clock (worst timing 0.017 s)
+   period 1: round 2.78  mirror -  (not mirrored -)  half 25.83  mirrored at the same moment 1.88  |  by the generator's own map: carried -  (the other way -; at the same moment 1.18)
+   period 2: round 1.50  mirror -  (not mirrored -)  half 26.51  mirrored at the same moment 1.89  |  by the generator's own map: carried -  (the other way -; at the same moment 1.17)
+   period 3: round 1.75  mirror -  (not mirrored -)  half 26.46  mirrored at the same moment 1.89  |  by the generator's own map: carried -  (the other way -; at the same moment 1.19)
+ac-b: the hand: {"on":true,"rate":1.2,"clock":42.1499999999989,"kept":35,"slots":35,"res":224,"pulls":2342,"shots":421,"weights":[1,1,0],"ready":true,"kind":"E","tables":0}; errors: none
+b-default: t2.0.1.0 index 2; generator b (mirror) time 1/2, on the screen [867,469] -> [772,414]
+b-default: 48 pictures over 23.5 s of the Jets' clock (worst timing 0.017 s)
+   period 1: round 1.89  mirror 2.57  (not mirrored 22.85)  half 22.85  mirrored at the same moment 22.80  |  by the generator's own map: carried 2.06  (the other way 2.06; at the same moment 22.81)
+   period 2: round 1.12  mirror 2.50  (not mirrored 23.02)  half 23.02  mirrored at the same moment 23.01  |  by the generator's own map: carried 2.02  (the other way 2.02; at the same moment 23.01)
+   period 3: round 1.03  mirror 2.50  (not mirrored 23.09)  half 23.09  mirrored at the same moment 23.02  |  by the generator's own map: carried 2.05  (the other way 2.05; at the same moment 23.03)
+b-default: the hand: {"on":true,"rate":1.2,"clock":42.366666666665516,"kept":35,"slots":35,"res":224,"pulls":2306,"shots":422,"weights":[1,0,0],"ready":true,"kind":"E","tables":0}; errors: none
+abc-default: t2.1.1.1 index 2; generator a (mirror) time 1/2, on the screen [867,469] -> [902,531]
+abc-default: 48 pictures over 23.5 s of the Jets' clock (worst timing 0.017 s)
+   period 1: round 1.32  mirror 2.56  (not mirrored 19.15)  half 19.15  mirrored at the same moment 18.31  |  by the generator's own map: carried 1.80  (the other way 1.80; at the same moment 18.31)
+   period 2: round 1.02  mirror 2.64  (not mirrored 19.26)  half 19.26  mirrored at the same moment 18.27  |  by the generator's own map: carried 1.83  (the other way 1.83; at the same moment 18.27)
+   period 3: round 1.57  mirror 2.89  (not mirrored 19.11)  half 19.11  mirrored at the same moment 18.10  |  by the generator's own map: carried 2.18  (the other way 2.18; at the same moment 18.09)
+abc-default: the hand: {"on":true,"rate":1.2,"clock":42.316666666665576,"kept":35,"slots":35,"res":224,"pulls":2341,"shots":423,"weights":[1,1,1],"ready":true,"kind":"E","tables":0}; errors: none
+ac-repeat: t2.1.0.1 index 2; generator a (mirror) time 1/2, on the screen [867,469] -> [902,531]
+ac-repeat: 48 pictures over 23.5 s of the Jets' clock (worst timing 0.050 s)
+   period 1: round 2.58  mirror 3.52  (not mirrored 26.10)  half 26.10  mirrored at the same moment 25.33  |  by the generator's own map: carried 2.72  (the other way 2.72; at the same moment 25.21)
+   period 2: round 2.26  mirror 3.03  (not mirrored 26.00)  half 26.00  mirrored at the same moment 25.75  |  by the generator's own map: carried 1.96  (the other way 1.96; at the same moment 25.63)
+   period 3: round 1.38  mirror 2.87  (not mirrored 26.26)  half 26.26  mirrored at the same moment 25.88  |  by the generator's own map: carried 1.80  (the other way 1.80; at the same moment 25.77)
+ac-repeat: the hand: {"on":true,"rate":1.2,"clock":42.866666666665516,"kept":35,"slots":35,"res":224,"pulls":2340,"shots":426,"weights":[1,1,0],"ready":true,"kind":"E","tables":0}; errors: none

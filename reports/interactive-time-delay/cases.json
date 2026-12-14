@@ -1,0 +1,77 @@
+[
+  {
+    "name": "ac-default",
+    "hash": "k=*236&print=jets&tc=t2.1.0.1",
+    "gen": 0,
+    "warm": 14,
+    "periods": 3,
+    "w": 1705,
+    "h": 1082
+  },
+  {
+    "name": "ac-off",
+    "hash": "k=*236&print=jets&tc=t2.1.0.1",
+    "gen": 0,
+    "hold": 0,
+    "warm": 14,
+    "periods": 3,
+    "w": 1705,
+    "h": 1082
+  },
+  {
+    "name": "ac-weak",
+    "hash": "k=*236&print=jets&tc=t2.1.0.1",
+    "gen": 0,
+    "hold": 0.4,
+    "warm": 14,
+    "periods": 3,
+    "w": 1705,
+    "h": 1082
+  },
+  {
+    "name": "ac-strong",
+    "hash": "k=*236&print=jets&tc=t2.1.0.1",
+    "gen": 0,
+    "hold": 4,
+    "warm": 14,
+    "periods": 3,
+    "w": 1705,
+    "h": 1082
+  },
+  {
+    "name": "ac-b",
+    "hash": "k=*236&print=jets&tc=t2.1.0.1",
+    "gen": 1,
+    "warm": 14,
+    "periods": 3,
+    "w": 1705,
+    "h": 1082
+  },
+  {
+    "name": "b-default",
+    "hash": "k=*236&print=jets&tc=t2.0.1.0",
+    "gen": 1,
+    "warm": 14,
+    "periods": 3,
+    "w": 1705,
+    "h": 1082
+  },
+  {
+    "name": "abc-default",
+    "hash": "k=*236&print=jets&tc=t2.1.1.1",
+    "gen": 0,
+    "warm": 14,
+    "periods": 3,
+    "w": 1705,
+    "h": 1082
+  },
+  {
+    "name": "ac-repeat",
+    "hash": "k=*236&print=jets&tc=t2.1.0.1",
+    "gen": 0,
+    "warm": 14,
+    "periods": 3,
+    "w": 1705,
+    "h": 1082
+  }
+]

@@ -10904,3 +10904,17 @@ With a long hyperbolic walk, normalizing a distant matrix can amplify rounding e
 - **Principle 11.** The Surface tests used headless Chromium at the laptop size. The label sweep used draw commands at laptop, Pixel 9 and iPad frame sizes. These are measurements of the simulated views, without a second physical display comparison or a verdict from him. The old trace stores the Cut press and sliders but omits the separate hover. That highlight was exercised explicitly. Changing these instruments does not fix the three rendering defects.
 
 **Waiting for his look.** On the MacBook, try the [turn](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=0_2.7682030894_0.6110204499_-2.37970828&eye=2.532_0.748_1_-2.614&tab=surface), [highlight cut 4](https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_-0.226_4&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&g=bcd-x-984000r00900i00r00zvxi00r00.daA-0-zzzi00r008vy000r008vyi00r00_a000b000c000d000&tab=surface), and [scroll with the names visible](https://yaroslavvb.github.io/orbiflow/#k=432&print=chain&marks=0&v=0.599012_0.0165432_0.3628138_0.7136365&eye=-0.288_0.341_1_0.108&dec=1).
+
+## Mon 14 Dec 2026, typed · p-01a2767e-1214-1340 · Implementation of Interactive Time Delay
+
+> Do an in-depth investigation of the time delay solver that's being used, ie, \*236 with time offset. Check if it's correct and if there are any solver parameters. Is there a different way I can implement it? Do a report called "Implementation of Interactive Time Delay." Put it on Spaceship.
+
+**The class.** Time-only assignments on the *236 mirror triangle, normalized to *632. Both generator sets, every denominator from 2 to 12, all three nonzero schedules and both the automatic and hand-drawn Jets inputs. Clocks evaluates its phase directly. Static Scrolls has no time control.
+
+**Built.** [Implementation of Interactive Time Delay](https://spacesheep.dev/@yaroslavvb/interactive-time-delay), a separate Spacesheep report with a mirror selector, measured frames and errors, gain calculator, parameter references, failure cases and implementation alternatives. The [scripts and observations](reports/interactive-time-delay/) use source `06002d6` in release tree `5c3a8b2`. The app is unchanged.
+
+**Checked.** 100 focused units passed. The group checks agreed on 6,732 candidates, 1,015 edits and 2,484 jet and well packet comparisons. Eight undisturbed browser runs and five stroke or control runs used headless Chrome on the M4 mini. For the a + c timing, the 160 px stroke probe measured mirror a at 3.38 RGB levels before the stroke, 9.57 in the first six seconds, 3.70 in the fourth cycle. A simultaneous burst can deliver late with no counted loss. Restarting the feedback can interpolate across an unrecorded gap. The report controls passed at all nine viewport profiles, and its live desktop and phone screenshots were inspected.
+
+**Not tried.** Physical phones, iPads, Safari, direct GPU field residuals, formal stability, or implementation of any proposed replacement. No timing or pressure settings in the app were changed.
+
+**Waiting for his look** at the [report](https://spacesheep.dev/@yaroslavvb/interactive-time-delay) and the [a + c configuration](https://yaroslavvb.github.io/orbiflow/#k=*236&print=jets&tc=t2.1.0.1).

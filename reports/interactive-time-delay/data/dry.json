@@ -1,0 +1,292 @@
+{
+  "gain": 1.2,
+  "checks": [
+    {
+      "clock": 31.166666666666192,
+      "splats": 0,
+      "waiting": 0,
+      "going": 0,
+      "rounds": 0,
+      "laid": 0,
+      "sparked": 0,
+      "lost": 0,
+      "let": 0,
+      "next": null,
+      "cycle": 0,
+      "dyeFade": 0.9955
+    },
+    {
+      "clock": 34.23333333333269,
+      "splats": 0,
+      "waiting": 0,
+      "going": 0,
+      "rounds": 0,
+      "laid": 0,
+      "sparked": 0,
+      "lost": 0,
+      "let": 0,
+      "next": null,
+      "cycle": 0,
+      "dyeFade": 0.9955
+    },
+    {
+      "clock": 37.21666666666585,
+      "splats": 0,
+      "waiting": 0,
+      "going": 0,
+      "rounds": 0,
+      "laid": 0,
+      "sparked": 0,
+      "lost": 0,
+      "let": 0,
+      "next": null,
+      "cycle": 0,
+      "dyeFade": 0.9955
+    },
+    {
+      "clock": 40.26666666666568,
+      "splats": 0,
+      "waiting": 0,
+      "going": 0,
+      "rounds": 0,
+      "laid": 0,
+      "sparked": 0,
+      "lost": 0,
+      "let": 0,
+      "next": null,
+      "cycle": 0,
+      "dyeFade": 0.9955
+    },
+    {
+      "clock": 43.19999999999885,
+      "splats": 0,
+      "waiting": 0,
+      "going": 0,
+      "rounds": 0,
+      "laid": 0,
+      "sparked": 0,
+      "lost": 0,
+      "let": 0,
+      "next": null,
+      "cycle": 0,
+      "dyeFade": 0.9955
+    },
+    {
+      "clock": 46.18333333333203,
+      "splats": 0,
+      "waiting": 0,
+      "going": 0,
+      "rounds": 0,
+      "laid": 0,
+      "sparked": 0,
+      "lost": 0,
+      "let": 0,
+      "next": null,
+      "cycle": 0,
+      "dyeFade": 0.9955
+    },
+    {
+      "clock": 49.26666666666519,
+      "splats": 0,
+      "waiting": 0,
+      "going": 0,
+      "rounds": 0,
+      "laid": 0,
+      "sparked": 0,
+      "lost": 0,
+      "let": 0,
+      "next": null,
+      "cycle": 0,
+      "dyeFade": 0.9955
+    },
+    {
+      "clock": 54.766666666664904,
+      "splats": 0,
+      "waiting": 0,
+      "going": 0,
+      "rounds": 0,
+      "laid": 0,
+      "sparked": 0,
+      "lost": 0,
+      "let": 0,
+      "next": null,
+      "cycle": 0,
+      "dyeFade": 0.9955
+    }
+  ],
+  "build": "06002d6",
+  "start": 18.066666666666915,
+  "mark": 30.133333333332917,
+  "initial": {
+    "on": true,
+    "rate": 1.2,
+    "clock": 18.066666666666915,
+    "kept": 35,
+    "slots": 35,
+    "res": 224,
+    "pulls": 894,
+    "shots": 181,
+    "weights": [
+      1,
+      1,
+      0
+    ],
+    "ready": true,
+    "kind": "E",
+    "tables": 0
+  },
+  "final": {
+    "on": true,
+    "rate": 1.2,
+    "clock": 54.78333333333157,
+    "kept": 35,
+    "slots": 35,
+    "res": 224,
+    "pulls": 3036,
+    "shots": 547,
+    "weights": [
+      1,
+      1,
+      0
+    ],
+    "ready": true,
+    "kind": "E",
+    "tables": 0
+  },
+  "profiles": [
+    {
+      "w": 160,
+      "h": 102,
+      "pixels": 1114,
+      "bands": [
+        {
+          "start": -6,
+          "n": 12,
+          "errors": [
+            3.229,
+            2.836,
+            3.232,
+            1.862,
+            26.296
+          ],
+          "jitter": 3.304023721284466e-13
+        },
+        {
+          "start": 0,
+          "n": 12,
+          "errors": [
+            3.498,
+            3.005,
+            3.424,
+            2.775,
+            26.071
+          ],
+          "jitter": 3.375077994860476e-13
+        },
+        {
+          "start": 6,
+          "n": 12,
+          "errors": [
+            3.129,
+            2.805,
+            3.157,
+            2.377,
+            26.104
+          ],
+          "jitter": 3.410605131648481e-13
+        },
+        {
+          "start": 12,
+          "n": 12,
+          "errors": [
+            3.349,
+            2.784,
+            3.339,
+            2.626,
+            26.124
+          ],
+          "jitter": 0.03333333333348065
+        },
+        {
+          "start": 18,
+          "n": 12,
+          "errors": [
+            3.252,
+            2.804,
+            3.209,
+            2.362,
+            26.373
+          ],
+          "jitter": 0.03333333333365118
+        }
+      ]
+    },
+    {
+      "w": 480,
+      "h": 305,
+      "pixels": 13476,
+      "bands": [
+        {
+          "start": -6,
+          "n": 12,
+          "errors": [
+            7.648,
+            4.573,
+            7.541,
+            5.93,
+            51.966
+          ],
+          "jitter": 3.304023721284466e-13
+        },
+        {
+          "start": 0,
+          "n": 12,
+          "errors": [
+            8.553,
+            4.94,
+            8.465,
+            8.39,
+            52.133
+          ],
+          "jitter": 3.375077994860476e-13
+        },
+        {
+          "start": 6,
+          "n": 12,
+          "errors": [
+            8.203,
+            4.62,
+            8.084,
+            7.445,
+            52.242
+          ],
+          "jitter": 3.410605131648481e-13
+        },
+        {
+          "start": 12,
+          "n": 12,
+          "errors": [
+            8.29,
+            4.482,
+            8.223,
+            7.813,
+            52.041
+          ],
+          "jitter": 0.03333333333348065
+        },
+        {
+          "start": 18,
+          "n": 12,
+          "errors": [
+            7.823,
+            4.494,
+            7.692,
+            7.062,
+            52.295
+          ],
+          "jitter": 0.03333333333365118
+        }
+      ]
+    }
+  ]
+}
