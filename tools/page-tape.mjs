@@ -13,7 +13,8 @@
 //   node tools/page-tape.mjs --compare <dirA> <dirB>       two records, run for run
 //   node tools/page-tape.mjs --list                        the runs, and what each plays
 //   node tools/page-tape.mjs --coverage                    what of src/page-loop.js and src/loop.js no run ran (V8's
-//                                                          count of blocks, over every run): what an exit 0 cannot prove
+//                                                          count of blocks, over every run): what an exit 0 cannot prove;
+//                                                          and what one run alone ran: proven in that one world only
 //
 //   --runs a,b       only these runs (ids of --list; default all)
 //   --root <dir>     tape another tree's src/ than this one's (a folder holding src/ and package.json)
@@ -25,7 +26,9 @@
 //
 // Exit: 0 one tape (or done); 1 the tapes differ; 2 it could not run (a tree could not be had, a worker died, an
 // argument it does not know). A loop that throws is a tape too: it ends with a line `✗ threw …` and is compared as
-// any other.
+// any other. In every mode a run's verdict is followed by what its tapes say of themselves: the names page.js's scope
+// had no field for (read as undefined), and how many lines are ✗; two tapes that stop alike at an error are one tape.
+// Where two lines part past the 400 characters shown of each, the two are shown again around where they part.
 //
 // A lane's proof, in one line: with its change committed or in the working tree, `node tools/page-tape.mjs --against
 // <the commit it branched from>`: exit 0 is the same tape in every run; exit 1 names the first line that differs, in
@@ -41,7 +44,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { RUNS, PAGE_TAPE_FORMAT, COVERED_FILES, takeTree, recordTree, firstDifference, countKinds, notRun } from './lib/page-tape.mjs';
+import { RUNS, PAGE_TAPE_FORMAT, COVERED_FILES, takeTree, recordTree, firstDifference, countKinds, notRun, ranInOne } from './lib/page-tape.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..');
@@ -128,6 +131,16 @@ function readRecord(dir) {
   return { rec, res };
 }
 
+/** What a run's tape says of itself that a verdict alone hides: names page.js's scope had no field for, and errors. */
+function notesOf(name, r) {
+  const out = [];
+  const unknown = (r.meta && r.meta.unknown) || [];
+  if (unknown.length) out.push(`${name}: names page.js's scope had no field for, read as undefined: ${unknown.join(', ')}`);
+  const errs = r.lines.filter((l) => l.startsWith('✗ '));
+  if (errs.length) out.push(`${name}: ${errs.length} line${errs.length > 1 ? 's' : ''} ✗ (an error left the loop, or loop.js reported one); the first: ${clip(errs[0])}`);
+  return out;
+}
+
 /** Set two tapes of each run side by side; print the first difference of each; true when every run is one tape. */
 function compare(nameA, resA, nameB, resB, show, quiet) {
   let same = true, total = 0;
@@ -137,23 +150,53 @@ function compare(nameA, resA, nameB, resB, show, quiet) {
     if (!b) { console.log(`  ${a.id}: not taped in ${nameB}`); same = false; continue; }
     total += a.lines.length;
     const i = firstDifference(a.lines, b.lines);
-    if (i < 0) { if (!quiet) console.log(`  ${a.id}: one tape, ${a.lines.length} lines, ${a.meta.frames} frames (${sha(a.lines)})`); continue; }
+    // (said in every mode: a tape that reads a name the stand-ins lack, or that stops at an error, is one tape with
+    //  another that does the same, and only these lines say so)
+    const notes = [...notesOf(nameA, a), ...notesOf(nameB, b)];
+    if (i < 0) {
+      if (!quiet) console.log(`  ${a.id}: one tape, ${a.lines.length} lines, ${a.meta.frames} frames (${sha(a.lines)})`);
+      else if (notes.length) console.log(`  ${a.id}: one tape`);
+      for (const n of notes) console.log(`    ${n}`);
+      continue;
+    }
     same = false;
     console.log(`  ${a.id}: DIFFER at line ${i + 1} of ${a.lines.length} and ${b.lines.length}`);
-    let frame = '';
-    for (let j = i; j >= 0; j--) if (a.lines[j] && a.lines[j].startsWith('── frame ')) { frame = a.lines[j]; break; }
-    if (frame) console.log(`    in ${frame.replace(/^── /, '')}`);
+    // where in the run: the frame, the last event of the loop's or the browser's, and the script's motion before it
+    let frame = '', event = '', motion = '';
+    for (let j = i - 1; j >= 0 && !(frame && event && motion); j--) {
+      const l = a.lines[j];
+      if (!frame && l.startsWith('── frame ')) frame = l.replace(/^── /, '');
+      if (!event && l.startsWith('── ')) event = l;
+      if (!motion && l.startsWith('══ ')) motion = l.replace(/^══ /, '');
+    }
+    console.log(`    in ${frame || 'no frame yet'}${event && !event.startsWith('── frame ') ? `; after ${event}` : ''}`);
+    if (motion) console.log(`    during ${clip(motion)}`);
     for (let j = Math.max(0, i - show); j < i; j++) console.log(`      ${j + 1}  ${clip(a.lines[j])}`);
+    const la = a.lines[i], lb = b.lines[i];
     console.log(`    ${nameA}:`);
-    console.log(`    - ${i + 1}  ${clip(a.lines[i] ?? '(the tape ends)')}${a.places[i] ? `    «${a.places[i]}»` : ''}`);
+    console.log(`    - ${i + 1}  ${clip(la ?? '(the tape ends)')}${a.places[i] ? `    «${a.places[i]}»` : ''}`);
     console.log(`    ${nameB}:`);
-    console.log(`    + ${i + 1}  ${clip(b.lines[i] ?? '(the tape ends)')}${b.places[i] ? `    «${b.places[i]}»` : ''}`);
+    console.log(`    + ${i + 1}  ${clip(lb ?? '(the tape ends)')}${b.places[i] ? `    «${b.places[i]}»` : ''}`);
+    // (a long line, a draw's arguments, may differ past what is shown of it: then the two around the first character
+    //  that differs)
+    if (la !== undefined && lb !== undefined) {
+      let c = 0;
+      while (c < la.length && c < lb.length && la[c] === lb[c]) c++;
+      if (c >= CLIP - 20) {
+        const from = Math.max(0, c - WINDOW);
+        console.log(`    the two part at character ${c + 1}; around it:`);
+        console.log(`    - …${la.slice(from, c + WINDOW)}${c + WINDOW < la.length ? '…' : ''}`);
+        console.log(`    + …${lb.slice(from, c + WINDOW)}${c + WINDOW < lb.length ? '…' : ''}`);
+      }
+    }
+    for (const n of notes) console.log(`    ${n}`);
   }
   for (const b of resB) if (!resA.some((a) => a.id === b.id)) { console.log(`  ${b.id}: not taped in ${nameA}`); same = false; }
   console.log(same ? `one tape: ${resA.length} runs, ${total} lines` : 'the tapes DIFFER');
   return same;
 }
-const clip = (s) => (s.length > 400 ? s.slice(0, 400) + ` … (${s.length} characters)` : s);
+const CLIP = 400, WINDOW = 150;
+const clip = (s) => (s.length > CLIP ? s.slice(0, CLIP) + ` … (${s.length} characters)` : s);
 
 async function main() {
   const a = parseArgs(process.argv.slice(2));
@@ -190,6 +233,12 @@ async function main() {
         const gaps = notRun(per);
         console.log(`src/${f}: ${ran} of ${codeLines} lines of code ran in some run (${(100 * ran / Math.max(1, codeLines)).toFixed(1)} %); ${gaps.length} stretches ran in none:`);
         for (const g of gaps) console.log(`  ${g.from === g.to ? g.from : `${g.from}-${g.to}`}`.padEnd(14) + clip(text[g.from - 1].trim()).slice(0, 110));
+        // (and the lines one run alone reaches: a fault there is seen in that one world, and in no other)
+        const ones = ranInOne(per);
+        let oneLines = 0;
+        for (const g of ones) for (let i = g.from; i <= g.to; i++) if (per[g.run][i - 1] === 1) oneLines++;
+        console.log(`src/${f}: ${oneLines} lines of code ran in one run only, in ${ones.length} stretches${ones.length ? ':' : ''}`);
+        for (const g of ones) console.log(`  ${g.from === g.to ? g.from : `${g.from}-${g.to}`}`.padEnd(14) + `${res[g.run].id.padEnd(13)}` + clip(text[g.from - 1].trim()).slice(0, 96));
         code += gaps.length;
       }
       return 0;

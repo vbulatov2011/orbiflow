@@ -696,6 +696,26 @@ export function notRun(perRun) {
   return out;
 }
 
+/**
+ * Lines that are code and ran in exactly one run, as stretches: [{ from, to, run }] (1-based, inclusive; run: its index).
+ * A fault there is seen by the tape in that one world alone.
+ */
+export function ranInOne(perRun) {
+  const n = Math.max(0, ...perRun.map((a) => a.length));
+  const out = [];
+  let open = null;
+  for (let i = 0; i < n; i++) {
+    const ran = [];
+    for (let r = 0; r < perRun.length; r++) if (perRun[r][i] === 1) ran.push(r);
+    if (!ran.length && !perRun.some((a) => a[i] === 0)) continue;          // (no code on it: a stretch goes on past it)
+    if (ran.length === 1 && open && open.run === ran[0]) { open.to = i + 1; continue; }
+    if (open) { out.push(open); open = null; }
+    if (ran.length === 1) open = { from: i + 1, to: i + 1, run: ran[0] };
+  }
+  if (open) out.push(open);
+  return out;
+}
+
 // ------------------------------------------------------------------------------------------- the runs' stage
 
 const ID3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];

@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { RUNS, FSTATE_FIELDS, recordTree, firstDifference, countKinds, bagLiteralOf, pageRecordOf, closingBracket, createShow, linesRun } from '../tools/lib/page-tape.mjs';
+import { RUNS, FSTATE_FIELDS, recordTree, firstDifference, countKinds, bagLiteralOf, pageRecordOf, closingBracket, createShow, linesRun, notRun, ranInOne } from '../tools/lib/page-tape.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOL = path.join(REPO, 'tools', 'page-tape.mjs');
@@ -380,7 +380,32 @@ test('the command: --record and --compare name a spoiled copy\'s first line (exi
       r = tool(['--compare', path.join(recs, 'a'), path.join(recs, 'c')]);
       assert.equal(r.status, 1, r.stdout + r.stderr);
       assert.match(r.stdout, /\+ \d+ {2}✗ threw createCameraAccumulatorX is not defined/);
+      // (and says, in every mode, that a tape stops at an error: two that stop alike are one tape)
+      r = tool(['--compare', path.join(recs, 'c'), path.join(recs, 'c'), '--quiet']);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.match(r.stdout, /: 1 line ✗ \(an error left the loop, or loop\.js reported one\); the first: ✗ threw createCameraAccumulatorX is not defined/);
     } finally { gone(broken); }
+    // a name the bag reads that page.js's scope has no field for is said beside the verdict, in every mode
+    const unnamed = treeWith([['page.js', 'pageLoop = createPageLoop({\n  stage2,', 'pageLoop = createPageLoop({\n  page, stage2,']]);
+    try {
+      r = tool(['--record', path.join(recs, 'd'), '--root', unnamed, '--runs', 'plane']);
+      assert.equal(r.status, 0, r.stderr);
+      r = tool(['--compare', path.join(recs, 'd'), path.join(recs, 'd'), '--quiet']);
+      assert.equal(r.status, 0, r.stdout + r.stderr);
+      assert.match(r.stdout, /names page\.js's scope had no field for, read as undefined: page$/m);
+    } finally { gone(unnamed); }
+    // two long lines that part past what is shown of them (a draw's arguments): the two around where they part
+    const tent = treeWith([['page-loop.js', 'motion: drawPlan.keepTent ? { ...motion, keepTent: true } : motion,', 'motion,']]);
+    try {
+      r = tool(['--record', path.join(recs, 'e'), '--root', clean, '--runs', 'clocks']);
+      assert.equal(r.status, 0, r.stderr);
+      r = tool(['--record', path.join(recs, 'f'), '--root', tent, '--runs', 'clocks']);
+      assert.equal(r.status, 0, r.stderr);
+      r = tool(['--compare', path.join(recs, 'e'), path.join(recs, 'f')]);
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stdout, /- \d+ {2}disc\.draw\(.{380,} … \(\d+ characters\)/);
+      assert.match(r.stdout, /the two part at character \d+; around it:\n {4}- …[^\n]*keepTent:true[^\n]*\n {4}\+ …(?:(?!keepTent)[^\n])*\n/);
+    } finally { gone(tent); }
     r = tool(['--twice', '--root', clean, '--runs', 'plane']);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     assert.match(r.stdout, /one tape: 1 runs/);
@@ -406,7 +431,7 @@ test('older commits: 5aa81b8 and 089ab9f differ where loop.js stopped handing th
   assert.match(r.stdout, /\+ \d+ {2}fidelity\.afterFrameFidelity\(@\d+\{dtMs:[^}]*,handoverMs:NaN,keepGoing:false,pace:@\d+,t:1016\.6666666666666\}/);
 });
 
-test('coverage: V8\'s block counts become lines that ran, did not, or hold no code', () => {
+test('coverage: V8\'s block counts become lines that ran, did not, or hold no code; over runs, lines no run ran and lines one run alone ran', () => {
   const source = 'function f(x) {\n  if (x) {\n    return 1;\n  }\n  return 2;\n}\n// a note\nf(0);\n';
   const fnStart = 0, fnEnd = source.indexOf('}\n// a') + 1;
   const ifStart = source.indexOf('{\n    return 1'), ifEnd = source.indexOf('}\n  return 2') + 1;
@@ -415,4 +440,8 @@ test('coverage: V8\'s block counts become lines that ran, did not, or hold no co
     { ranges: [{ startOffset: fnStart, endOffset: fnEnd, count: 1 }, { startOffset: ifStart, endOffset: ifEnd, count: 0 }] },
   ];
   assert.deepEqual(linesRun(source, functions), [1, 1, 0, 0, 1, 1, -1, 1, -1]);
+  // and over runs: the stretches no run ran, and those one run alone ran (past lines with no code on them)
+  const per = [[1, -1, 1, 0, 1, 0], [0, -1, 0, 1, 1, 0]];
+  assert.deepEqual(notRun(per), [{ from: 6, to: 6 }]);
+  assert.deepEqual(ranInOne(per), [{ from: 1, to: 3, run: 0 }, { from: 4, to: 4, run: 1 }]);
 });
