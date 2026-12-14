@@ -10128,6 +10128,52 @@ rule, not recorded. The M5 takes no batch work, and the lab box did not answer.
 
 **Not tried.** His devices: nothing here draws.
 
+**The ninth landing, Mon 14 Dec, early afternoon: lane Z of the levers, by the second session.**
+
+- **The child engines take the parent's view of the device.**
+  - Of the fluid family, the three zoom windows, the cusps' solver, the bloom and `readCuspCadence` are now handed the
+    parent engine's own view of the device. Before, they were handed separate flags and a class and made a view of
+    their own from them.
+  - Each keeps its options and defaults for a caller that hands no view.
+  - The frame's class is no longer worked out twice, and an unused read is gone.
+- **The by-case places** in the engines: 319 to 310 (706 on Sunday morning).
+- **The four old fields stay** (`ctx.isPhone`, `ctx.isTouch`, `ctx.glGpuClass`, `frame.gpuClassNow`), because
+  `test/plan-rules.test.js` reads each. Converting that test is wave 3's.
+- **What the spec asked of Z is done in part.** Its "the old fields go" waits for that test's conversion.
+
+**Checks for it.**
+- **The lane's own.** The builder:
+  - the GL tape against its base, 3,381 cells: every one the same;
+  - golden frames, the full set in the five classes: 1,910 cells and 127,440 frames, every frame the same;
+  - the unit suite: none failing;
+  - the fluid and quality browser sections, 46 sections: none failing that the baseline does not name;
+  - a probe of 2,071,344 cells: no lever of the children reads the one flag their views now carry differently (the
+    touch flag), and a spoiled twin that reads it is caught.
+- **An independent review,** with sixteen spoilings of its own:
+  - it ran the tape and two classes of golden frames again;
+  - the tape saw every spoiling it played that changes a decision, and golden frames saw both played on them.
+  - No must.
+- **At the landing.**
+  - Main had moved on to `1afdb27` at 12:19, by a session that is not on the board: the telemetry's findability and
+    the slowness counts, in 15 files of `src/`. None of them is one of Z's files.
+  - Z was rebased onto it with no conflict, and its diff is the same 85 lines.
+  - The landing was then gated again on that head:
+    - the unit suite: 3,198 tests, one failing: the page's tape's "older commits", where `tar` met a closed pipe
+      (EPIPE) at a load of 40; it passed alone twice;
+    - the whole browser ratchet: 2,705 checks in 220 sections, 34 failing, each named in `test/check-baseline.json`;
+      one failed once and passed on its retry (exit 0);
+    - the GL tape against `1afdb27`: 3,381 cells, every one the same;
+    - golden frames' sample in the five classes against `1afdb27`: 39 cells and 2,607 frames in each, every frame the
+      same.
+
+**Nothing to look at.** The page must be as it was on every device.
+
+**Found on the way, and left.** The engine unit files cannot see a wrong view handed to the windows, the cusps' solver
+or the bloom: of eleven such spoilings they see none. The tape does, cell by cell. Only the tape sees the hyperbolic
+window handed the plain view in place of the GL context's (one row: a desk with no touch dressed tablet_high).
+
+**Not tried.** His iPads, phones and Safari. Golden frames are Chromium at his devices' sizes and card names.
+
 ## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
 
 > evaluate Mapbox Earcut
