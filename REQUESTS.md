@@ -9876,7 +9876,7 @@ passed alone twice on this tree and twice on main's own: a count of timed looks,
   none differ. `--against` asks both pages what there is to play. A fifth class: his Pixel 9 as it reports itself.
 - **Two lanes of take-outs.** The guest views (Unfold's own drag, fling and spin, which no pointer reaches; what of
   Zip it up's vendored code nothing reaches): 328 lines. The vendored folding code (the checkerboard, the rings, the
-  figure-8 Klein fold, Paisley's search, 62 exports nothing reaches): 3,376 lines. The built page is 3,992 kB where
+  figure-8 Klein fold, Paisley's search, 62 exports nothing reaches): 3,376 lines. The built page is 4,001 kB where
   it was 4,052.
 - **Permanent ids for the browser check's sections** (the first lane of the tests' redesign), and **the census tool
   mended** after three looks: the build's own files are not counted, a place that only moved is not called new, and
@@ -9889,6 +9889,32 @@ failing. The whole browser ratchet: 2,705 checks in 220 sections; 30 fail, each 
 none new; one failed and passed alone; 16 are not judged on the mini. Golden frames against main with the mended
 tool, the full set in each of the five classes: 382 cells and 25,488 frames, every frame the same pixels. Chromium at
 his sizes, not his devices.
+
+**The third landing, later that evening.**
+
+- **The GL tape** (`tools/plan-tape.mjs`): the fluid family and the Clocks played in Node on a recording stand-in for
+  WebGL2, 3,381 cells (every valid pair of device row, level, view, motion, print and theme; the governor driven as
+  the page drives it), the commands compared. Run on main against the morning's commit: 3,381 of 3,381 the same, so
+  nothing that landed that day changed a GL command of the fluid.
+- **The tests, first wave of the redesign.** `npm run t` runs what a change touches: its unit files, the browser
+  sections of its areas, a smoke tier, and everything when a shared or unknown file changed (in a replay of main's
+  last 267 commits, 115 needed no browser and the median commit 21 % of the sections' time). The ten text tests that
+  read the fluid's engines became tests of what the code does, so that the lever lanes can move lines (two reviewers
+  found nine places where a converted test no longer failed when its subject was broken: each mended and seen to
+  fail). The episode the page sends is pinned byte for byte. Twenty-three unit files merged into their homes, four
+  slow ones split.
+- **Three more lanes of take-outs** (Unfold's duplicates and dead code, the vendored pane code, the model and
+  colouring's unreached code): 3,037 lines out; the built page is 3,952 kB.
+- **Step 0's follow-up**: which view a lever is handed where its engine holds none yet, and `plan-space --diff`
+  closed to five kinds of change it let through.
+- **The guard for the telemetry database** (the entry of 16:05).
+
+**Checks for it.** At the gated tree b82ad7e on the mini: the unit suite, 2,926 tests, 2,923 pass, 2 skipped, 1 fail
+(the collector's sub-10 ms timing test inside the whole suite; its file alone three times, 35 of 35); the whole
+browser ratchet, 2,705 checks in 220 sections: 29 fail, each named in the baseline, none new; one failed and passed
+alone; 16 not judged on the mini. Golden frames against 64d16f7 on the M5, the full set in each of the five classes:
+382 cells and 25,488 frames, every frame the same pixels. The landed tree is that tree on `55c765b` (another
+session's mending of the collector, which landed meanwhile: four files under `collector/`, none of the page's).
 
 **Nothing to look at.** The page must be as it was on every device: that is the proof. What a mistake would look
 like: a picture, a count or a quality word that differs from the build before on the same view.
@@ -9949,23 +9975,39 @@ device tools, the nightly job, the unit tests), on a fresh profile or a kept one
   once, eleven lists of a week, three lookups by build with a word that defeats the cache), to weigh golden frames'
   cells by what his devices play. None after.
 
-**Built so far.** The campaign's brief forbids every agent the collector from 16:15 on: no request to it, no tool
-that reads it, no run that loads a live host. A lane was started the same quarter of an hour to make the rule true by
-construction and keep it true (branch `tools/collector-guard`): a sweep of every tool and test that launches a
-browser or drives a device, with whether an episode of its run can reach the collector; one guard in the launcher
-that 35 tools share, so that a driven browser cannot reach the collector unless a tool says how it is answered; a
-unit test that fails when a tool launches around the guard; and the table of what may reach the database, in the
-collector's README. Its rule for `AGENTS.md` goes in when it lands.
+**Built.** The campaign's brief forbade every agent the collector from 16:15 on, and a lane made the rule true by
+construction; it is on main with the third landing:
 
-**Not built, and why.** The mending of the cause: a collector that keeps its last summary and sheds load instead of
-answering 500 is built and checked on branch `telemetry-audit` (his ask of Sat 12 Dec, about 17:00), and was paused
-at 13:05 because all other work was paused for the refactor. It is not on main and not live.
+- **One guard in the launcher that 35 tools share** (`tools/lib/playwright.mjs`, `loadPlaywright()`): a driven
+  Chromium is launched with the collector's names mapped to nowhere (which also holds for a beacon sent as a page
+  closes, a worker and a service worker), WebKit and Firefox get a route on every context, and a tool says by name if
+  a post is to be answered inside the browser (`'answered'`: only `tools/telemetry-hosts.mjs` does). A tool's own
+  routes, a second browser taken from the first, a kept profile and a caller's own resolver rules cannot undo it.
+- **`test/collector-guard.test.js`**: a sweep of `tools/`, `test/` and `collector/test/` that fails on a file which
+  launches a browser through Playwright, attaches to one, starts Chrome itself, or runs `adb`, `devicectl` or
+  `safaridriver` around the door, unless it is named there with its reason; and the guard itself held in a real
+  Chromium and in Playwright's WebKit against a stand-in collector on 127.0.0.1.
+- **The table of what may reach the database**, in [`collector/README.md`](collector/README.md): every launcher,
+  and every reader with what it asks and how wide.
+- **The rule in `AGENTS.md`**, under "His notes and the telemetry".
 
-**His to decide.**
-1. Release the audit's collector now, ahead of the refactor's pause? It conflicts with main in seven files and wants
-   a rebase and its checks again.
-2. Does "only for user events" close the database to agents' READING too? The device tools (the nightly job, the
-   phone tools) and the readers (`tools/repro-episode.mjs`, `tools/notes-telemetry.mjs`, the morning scoring) are
-   listed by the lane and left as they are until he says.
+Three looks went into it: the first review found that the sweep's comment stripper had hidden some 1,300 lines of
+code from itself, and four ways past the guard in a real browser against a stand-in; all were mended, and a second
+look found nothing that had to change (thirty browser sections before and after: no verdict differs). One real leak
+was found and closed on the way: a beacon sent as `tools/telemetry-hosts.mjs` closed its browser could pass its route.
+
+**The cause, mended by another session.** `55c765b`, the same evening: "Stop D1 10-second overload on cold 7-day
+telemetry reads" (the week's summary parsed once per row and sequenced, the dashboard's start no longer a stampede,
+a floor of a minute under a recompute). Not this entry's work.
+
+**His verdict (Sun 13 Dec 2026, evening, through the session pipe), to the three things this entry had left to him:**
+
+> 1. another session is doing 2. yes, can read telemetry database, but be aare of limits 3. keep the nightly runs
+
+1. The collector that sheds load: another session's (above).
+2. Agents and tools may read the database, within its limits: one narrow question at a time, the answer kept.
+3. The nightly device runs stay: the three paths on his real devices that the guard left alone (a device tool given
+   a live host or `skiplog=`; an endpoint stored in his phone's Chrome profile for a local address; the same on the
+   iPad) are not edited, and the care is the runner's.
 
 **Not tried.** Who asked for the ten summaries (the collector keeps no list of its callers). Nothing ran on a device.

@@ -802,13 +802,6 @@ stands and say so.
   the tails point the way the generator turns, whatever its offsets. His catalogue of polar groups draws n with m
   below it: no tails for a turn with no rise, the mirrored mark past half. (`REQUESTS.md`, the entry of 18:26.)
 
-- **The collector's database, and reading it.** 13 Dec 16:05, typed under a dashboard that answered "D1 DB is
-  overloaded": *"the cloudflare database should only be used for user events, not for automated tests."* That no
-  driven browser or device may write an episode is built as a rule. Whether agents and tools may still READ it (the
-  week's report for performance work, a replay of one episode, the morning scoring) he has not said; the same
-  morning he had written that its budget "is much larger. It's not nearly spent". Until he says, an agent asks once
-  for what a piece of work needs and keeps the answer, and a wave of agents asks nothing. (`REQUESTS.md`, the entry
-  of 16:05.)
 - **Play over the shape.** 11 Dec 16:40: *"The pattern visualization has a play, reload, and full screen. I think I
   should still have the same, three buttons. the reload one just puts it in the standard location."* The reload and
   the whole screen's key are there since 12 Dec. Whether Play should turn the shape or not be there he has not said:
