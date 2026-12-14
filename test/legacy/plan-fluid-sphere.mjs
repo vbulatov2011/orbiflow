@@ -47,3 +47,15 @@ export function warmShutterMapSide({ isPhone }) {
   //>>>
   return handed;
 }
+
+/** The side of a face of the velocity cube for a surface, at its change (setDomain). */
+export function simFaceRes({ lowTier, isPhone, isTouch, glGpuClass, G, BASE_SIM_RES }) {
+  //<<< src/fluid-sphere-gl.js:1208-1212
+      const hiDesk = !lowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high';
+      const hiTabSim = !lowTier && !isPhone && glGpuClass === 'tablet_high';
+      const wantSimRes = !lowTier && G >= 24
+        ? (isPhone ? 96 : (hiDesk ? 208 : (hiTabSim && G >= 60 ? 144 : 160)))
+        : (!lowTier && G >= 4 ? (isPhone ? 80 : (hiDesk ? 160 : 128)) : BASE_SIM_RES);
+  //>>>
+  return wantSimRes;
+}

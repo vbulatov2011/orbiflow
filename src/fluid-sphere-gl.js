@@ -4,7 +4,7 @@
 import { defineFlag, flag } from './flags.js';
 import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView } from './device-profile.js';
-import { base, pressureBase, caches, warmShutterMapSide } from './plan-fluid-sphere.js';
+import { base, pressureBase, caches, warmShutterMapSide, simFaceRes } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
@@ -1210,11 +1210,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       // moderate spherical symmetry groups (|G| >= 4: 222, *222, 2*2, 332, 432) lift from 96/64 to 128/80
       // so spherical turbulence fidelity matches *432 and *237 while keeping bare sphere / lowTier at base res.
       const G = Array.isArray(domain.group) ? domain.group.length : 1;
-      const hiDesk = !lowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high';
-      const hiTabSim = !lowTier && !isPhone && glGpuClass === 'tablet_high';
-      const wantSimRes = !lowTier && G >= 24
-        ? (isPhone ? 96 : (hiDesk ? 208 : (hiTabSim && G >= 60 ? 144 : 160)))
-        : (!lowTier && G >= 4 ? (isPhone ? 80 : (hiDesk ? 160 : 128)) : BASE_SIM_RES);
+      const wantSimRes = simFaceRes(dev, { lowTier, G, BASE_SIM_RES });
       const firstSimInit = !velCube;
       if (setSimRes(wantSimRes) && !firstSimInit) {
         preserve = false;

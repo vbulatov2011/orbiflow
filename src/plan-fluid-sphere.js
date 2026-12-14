@@ -67,6 +67,22 @@ export function warmShutterMapSide(dev) {
   return isPhone ? 512 : 1024;
 }
 
+/**
+ * The side of a face of the velocity cube for a surface, at its change (setDomain): larger for a larger symmetry
+ * group, by the device. `lowTier` is setDomain's option, `G` the order of the surface's group, `BASE_SIM_RES` the side
+ * the engine was made with (base).
+ */
+export function simFaceRes(dev, s) {
+  const { isPhone, isTouch } = dev, glGpuClass = dev.gpuClass;
+  const { lowTier, G, BASE_SIM_RES } = s;
+      const hiDesk = !lowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high';
+      const hiTabSim = !lowTier && !isPhone && glGpuClass === 'tablet_high';
+      const wantSimRes = !lowTier && G >= 24
+        ? (isPhone ? 96 : (hiDesk ? 208 : (hiTabSim && G >= 60 ? 144 : 160)))
+        : (!lowTier && G >= 4 ? (isPhone ? 80 : (hiDesk ? 160 : 128)) : BASE_SIM_RES);
+  return wantSimRes;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -99,5 +115,17 @@ export const LEVERS = Object.freeze({
     reads: [],
     edges: {},
     odd: 'one rule written twice: BASE\'s line 1565 (shutterMapSide) picks the side of the map a frame paints into by the same words, and the warm step makes the map the frame will ask for only while the two agree (the inventory, F817). They are two levers here, as they were two lines',
+  },
+  simFaceRes: {
+    from: 'src/fluid-sphere-gl.js:1208-1212',
+    dev: 'dev',
+    when: 'view',
+    reads: ['lowTier', 'G', 'BASE_SIM_RES'],
+    edges: {
+      lowTier: [false, true],
+      G: [1, 3, 4, 5, 23, 24, 25, 59, 60, 61, 120],
+      BASE_SIM_RES: [64, 96],
+    },
+    odd: 'the `!lowTier` of hiDesk and of hiTabSim decides nothing: both are read only in arms that ask `!lowTier` first. hiDesk is defined again in render (dyeFaceRes, BASE\'s line 1491) with one term more, `(tier || 0) <= 1`, and hiTabSim there as hiTablet, with the level and `G < 60` (the inventory: two predicates of one name). lowTier is latched here until the next change of surface: a level that falls afterwards does not shrink this grid (F1210)',
   },
 });
