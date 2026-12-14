@@ -466,6 +466,20 @@ export function fastTouchShut(dev, s) {
   return fastTouchShut;
 }
 
+/**
+ * The ink grid wanted while a zoom window is shown: the one there is, except in the Klein chart, and except a smaller
+ * one at a lowered level. `wantDyeRes` comes in as the grids' rule gave it (dyeRes) and leaves as render goes on with
+ * it. Reads no view.
+ */
+export function dyeResUnderChild(dev, s) {
+  const { childActiveNow, chart, tierR, DYE_RES } = s;
+  let { wantDyeRes } = s;
+          if (childActiveNow && chart !== 'klein' && !(tierR >= 1 && wantDyeRes < DYE_RES)) {
+            wantDyeRes = DYE_RES;
+          }
+  return wantDyeRes;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -758,6 +772,14 @@ export const LEVERS = Object.freeze({
     when: 'frame',
     reads: ['playOrPaintR', 'activeMovingTouch', 'mAlphaR'],
     edges: { playOrPaintR: [false, true], activeMovingTouch: [false, true], mAlphaR: [0, 0.39, 0.40, 0.41, 1] },
+    odd: '',
+  },
+  dyeResUnderChild: {
+    from: 'src/fluid-gl.js:1910-1912',
+    dev: 'none',
+    when: 'frame',
+    reads: ['childActiveNow', 'chart', 'tierR', 'wantDyeRes', 'DYE_RES'],
+    edges: { childActiveNow: [false, true], chart: ['klein', 'disc', 'uhp'], tierR: [0, 1, 2], wantDyeRes: [256, 512, 1024], DYE_RES: [512] },
     odd: '',
   },
 });

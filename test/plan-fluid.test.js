@@ -33,6 +33,8 @@ export const CHANGES_NOTHING = {
   'keepSharp: \'catmull\' -> \'catmull~\' #1': 'the filter is only asked whether it is \'bilinear\': \'catmull\' and \'catmull~\' both give 0 (the lever\'s odd)',
   // resolveMaxRenderArea (moved whole; its lever is maxRenderArea)
   'resolveMaxRenderArea: \'\' -> \'~\' #1': 'the renderer that stands in for one that is no string is only tested against the D-Series\' name: \'\' and \'~\' both fail it',
+  // dyeResUnderChild
+  'dyeResUnderChild: < -> <= #1': 'it differs only where the wanted grid is the one there is, and then both arms give that grid',
 };
 
 proveLevers(test, {

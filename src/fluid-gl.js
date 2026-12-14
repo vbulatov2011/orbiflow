@@ -1486,6 +1486,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   const renderS = {
     perfGovernor: undefined, filterForced: false, args: null, rawFilterKnob: undefined, tier: 0, renderer: '',
     playOrPaintR: false, activeMovingTouch: false, mAlphaR: 0,
+    childActiveNow: false, chart: 'disc', tierR: 0, wantDyeRes: 0, DYE_RES: 0,
   };
   const renderOut = {
     fidelityPpt: 1.0,
@@ -1898,9 +1899,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
             (currentDomain.kind === 'H' && hypZoomGL && hypZoomGL.isActive() && hypZoomGL.blendWeight() > 0.15)
             || (currentDomain.kind === 'E' && zoomGL && zoomGL.isActive() && zoomGL.blendWeight() > 0.15)
           );
-          if (childActiveNow && chart !== 'klein' && !(tierR >= 1 && wantDyeRes < DYE_RES)) {
-            wantDyeRes = DYE_RES;
-          }
+          // (the ink grid while a zoom window is shown: src/plan-fluid.js, `dyeResUnderChild`)
+          renderS.childActiveNow = childActiveNow; renderS.chart = chart; renderS.tierR = tierR;
+          renderS.wantDyeRes = wantDyeRes; renderS.DYE_RES = DYE_RES;
+          wantDyeRes = fluidPlan.dyeResUnderChild(devView, renderS);
           let resized = false;
           if (wantSimRes !== SIM_RES) { setSimGrid(wantSimRes, true); resized = true; }
           if (wantDyeRes !== DYE_RES) {

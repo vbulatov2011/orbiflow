@@ -269,6 +269,17 @@ export function fastTouchShut({ playOrPaintR, isPhone, isTouch, activeMovingTouc
   return fastTouchShut;
 }
 
+/** The ink grid wanted while a zoom window is shown (render): the window, the chart, the level, the two sizes. */
+export function dyeResUnderChild({ childActiveNow, chart, tierR, wantDyeRes: wanted, DYE_RES }) {
+  let wantDyeRes = wanted;
+  //<<< src/fluid-gl.js:1910-1912
+          if (childActiveNow && chart !== 'klein' && !(tierR >= 1 && wantDyeRes < DYE_RES)) {
+            wantDyeRes = DYE_RES;
+          }
+  //>>>
+  return wantDyeRes;
+}
+
 /**
  * The picture's pixel budget by class and level: src/fluid-gl-programs.js's resolveMaxRenderArea, its body (the
  * parameter has the function's own default). POWERVR_D_RE, that module's constant at its line 35, comes in as the
