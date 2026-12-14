@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Implementation of Interactive Time Delay</title>
+<style>
+:root{--ink:#19272c;--sub:#4f6268;--accent:#006f68;--rule:#cad6d6;--pale:#e2f3ef;--soft:#f3f6f6;--gray:#788c92;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;--serif:Georgia,'Times New Roman',serif}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;-webkit-text-size-adjust:100%}
+main{width:min(100% - 44px,950px);margin:auto;padding:clamp(24px,5vw,62px) 0 78px}
+a{color:var(--accent);text-decoration-thickness:1px;text-underline-offset:3px}a:hover{color:#003d39}
+a,code,td{overflow-wrap:anywhere}
+h1,h2,h3,p,ul,figure,dl,ol,pre{margin:0}p+p,p+details,details+p,ul+p,figure+p,p+pre,table+p{margin-top:14px}
+h1,h2{font-family:var(--serif);font-weight:500;text-wrap:balance;line-height:1.08}
+h1{font-size:clamp(40px,6.5vw,72px);letter-spacing:-.045em;margin:26px 0 19px}
+h2{font-size:clamp(30px,4.1vw,42px);letter-spacing:-.032em;margin:9px 0 18px}
+h3{font-size:19px;line-height:1.33;margin:25px 0 10px}
+p{max-width:80ch;text-wrap:pretty}strong{font-weight:650}
+header{border-top:3px solid var(--accent)}
+.meta,.label,.no,dt{font:600 12px/1.45 var(--mono);color:var(--accent);letter-spacing:.085em;text-transform:uppercase}
+.meta,nav,.between{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:8px 20px}
+.meta{padding-top:15px}.meta span+span{color:var(--sub)}
+.lead{max-width:74ch;font-size:clamp(19px,2.55vw,23px);line-height:1.42;letter-spacing:-.014em}
+.small,figcaption,summary,td,th,dd,li,.notes p{font-size:15px;line-height:1.5}
+.small,figcaption,.notes{color:var(--sub)}.notes{margin-top:22px}.notes p{margin:7px 0}
+nav{margin-top:22px;justify-content:start;gap:0 21px;font-size:15px}
+nav a,.jump{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
+section{padding:36px 0 38px;border-top:1px solid var(--rule);scroll-margin-top:22px}section:last-of-type{padding-bottom:10px}
+figure{margin:18px 0}figcaption{margin-top:10px}
+.hero{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1fr);align-items:center;gap:clamp(15px,4vw,44px);margin:24px 0 10px;padding:20px 0;border-block:1px solid var(--rule)}
+.hero h3{margin-top:6px;font-size:22px}.hero svg{display:block;width:100%;height:auto}
+button,select,input{font:inherit;color:inherit;accent-color:var(--accent)}
+button,select{border-radius:6px;border:1px solid #87979a;background:white;font-size:15px;min-height:44px;padding:8px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--accent);color:white;border-color:var(--accent);font-weight:600}
+button:hover,select:hover{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+:focus-visible{outline:3px solid #3186af;outline-offset:3px}
+.choices{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0}
+.choices button{flex:auto;min-width:52px}
+#choiceText{min-height:3em}#choiceCode{color:var(--sub);font-size:14px}
+code,pre{font-family:var(--mono);font-size:.91em}
+pre{font-size:14px;line-height:1.6;padding:16px 18px;background:var(--soft);border-left:3px solid var(--accent);white-space:pre-wrap;overflow-wrap:anywhere}
+.formula{overflow-x:auto;padding:10px 4px;text-align:center;font-size:18px}
+details{border-top:1px solid var(--rule);margin-top:16px}details+details{margin-top:0}details[open]{padding-bottom:18px}
+summary{cursor:pointer;min-height:48px;padding:13px 0;font-weight:600;color:var(--accent)}
+ul,ol{padding-left:21px}li{padding:4px 0}
+table{border-collapse:collapse;width:100%;margin:14px 0}th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid #dfe6e7}
+th{font-weight:600;color:var(--sub)}th:first-child,td:first-child{padding-left:0}th:last-child,td:last-child{padding-right:0}
+.num :is(th,td):not(:first-child){text-align:right}.num td{white-space:nowrap}
+.highlight{color:var(--accent);font-weight:650}
+.scroll{overflow-x:auto}
+.flow,.strips{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-top:23px}
+.flow>div{border-top:2px solid var(--accent);padding-top:13px}
+dd{margin:7px 0 0}
+.strips{gap:8px}.strips img{display:block;width:100%;aspect-ratio:160/102}.strips span{display:block;font-size:14px;font-weight:600;margin-top:6px}
+figure.frame{border:1px solid var(--rule);border-radius:10px;padding:clamp(14px,3vw,25px)}
+.frame h3{margin:0 0 8px}
+.bar{display:grid;grid-template-columns:minmax(125px,1.3fr) 3fr 52px;align-items:center;gap:12px;margin:10px 0;font-size:15px}
+.bar i{background:var(--soft);height:14px;border-radius:2px;overflow:hidden}.bar i:before{content:'';background:var(--gray);display:block;width:var(--v);height:100%}.bar.good i:before,.track div{background:var(--accent)}
+.bar b{text-align:right}
+.tune{margin:19px 0;display:grid;grid-template-columns:1fr 1fr;gap:32px;align-items:center}
+input[type=range]{width:100%;height:44px;margin:0;cursor:pointer}
+.big{font:500 clamp(36px,5vw,52px)/1.2 var(--serif);letter-spacing:-.04em;color:var(--accent)}
+.track{height:12px;background:var(--soft);margin:10px 0}.track div{height:100%}
+#chart{width:100%;display:block;margin-top:12px}
+.callout{border-left:3px solid var(--accent);padding:5px 0 5px 17px;margin:20px 0}
+.legal{margin-top:15px;padding-top:14px;border-top:1px solid var(--rule)}
+@media(max-width:690px){
+main{width:calc(100% - 36px);padding-top:20px}header .meta{font-size:11px;letter-spacing:.045em}
+.hero,.flow,.tune{grid-template-columns:1fr;gap:14px}.hero svg{max-width:375px;margin:auto}.hero{margin-top:20px;padding:14px 0}
+.choices{gap:5px}.choices button{padding:7px 10px}.hero h3{font-size:20px}#choiceText{min-height:0}.jump{padding-top:1px}
+td,th{padding:9px 6px;font-size:14px}.strips span{font-size:12px}.strips{gap:5px}.bar{grid-template-columns:105px 1fr 43px;gap:7px;font-size:14px}
+h1{margin-top:18px}section{padding:27px 0}nav{gap:0 15px;margin:7px 0 12px}
+nav a{font-size:14px}.params tr{display:block;border-bottom:1px solid var(--rule);padding:10px 0}.params td,.params th{display:block;padding:2px 0;border:none;font-size:15px}
+.params thead{display:none}.params td:first-child{font-weight:650;color:var(--accent)}
+}
+@media print{details>*,details:not([open])>*{display:block}nav{display:none}figure,tr{break-inside:avoid}body{font-size:13px}}
+</style>
+</head>
+<body>
+<main>
+<header id="summarytop" data-ss-id="summary">
+<div class="meta"><span>Orbiflow &nbsp;/&nbsp; Jets &nbsp;/&nbsp; *236</span><span>14 Dec 2026 &nbsp;·&nbsp; 06002d6</span></div>
+<h1>Implementation of Interactive Time Delay</h1>
+<p class="lead"><strong>The mirror offsets are correct.</strong> Orbiflow replays the inputs every six seconds and gently steers the flow toward its reflected past. The picture comes close to repeating, with the largest errors just after you draw.</p>
+<figure class="hero" data-ss-id="mirrors">
+<svg viewBox="0 0 420 265" role="img" id="diagram" aria-label="Across mirrors a and c the neighbouring triangle is delayed three seconds. Across b it is simultaneous.">
+<g transform="translate(30 5) scale(1.06)" stroke-linejoin="round">
+<g stroke="#93aaa9" stroke-width="1.35">
+<path id="pa" d="M44 161H210L168.5 232.88Z" fill="#e2f3ef"/>
+<path id="pb" d="M44 161L168.5 89.12L127 17.24Z" fill="#f3f6f6"/>
+<path id="pc" d="M210 161L168.5 89.12L293 17.24Z" fill="#e2f3ef"/>
+</g>
+<path d="M44 161H210L168.5 89.12Z" stroke="#26393d" stroke-width="2.2" fill="white"/>
+<g stroke="#26393d" fill="white" stroke-width="1.4">
+<circle cx="127" cy="161" r="10"/><circle cx="106.25" cy="125.06" r="10"/><circle cx="189.25" cy="125.06" r="10"/>
+</g>
+<g font-family="Georgia,serif" fill="#19272c" font-size="17" font-style="italic" text-anchor="middle">
+<text x="127" y="166">a</text><text x="106" y="130">b</text><text x="189" y="130">c</text>
+</g>
+<g font-size="15" font-weight="600" text-anchor="middle" fill="#006f68">
+<text id="ta" x="144" y="194">+3 s</text><text id="tb" x="115" y="90" fill="#4f6268">0 s</text><text id="tc" x="225" y="93">+3 s</text>
+<text x="145" y="141" fill="#19272c">Now</text>
+</g>
+<g fill="#19272c"><circle cx="44" cy="161" r="3"/><circle cx="210" cy="161" r="3"/><circle cx="168.5" cy="89.12" r="3"/></g>
+<g font-size="14" fill="#4f6268" text-anchor="middle"><text x="28" y="168">6</text><text x="224" y="169">3</text><text x="168" y="78">2</text></g></g>
+</svg>
+<div>
+<div class="label">Try the four valid settings</div>
+<h3>Which mirrors play later?</h3>
+<div class="choices" role="group" aria-label="Delayed mirrors">
+<button data-bits="000" aria-pressed="false">None</button>
+<button data-bits="010" aria-pressed="false">b</button>
+<button data-bits="101" aria-pressed="true">a + c</button>
+<button data-bits="111" aria-pressed="false">All three</button>
+</div>
+<p class="small" id="choiceText" aria-live="polite">Mirrors a and c delay the picture by 3 s. Mirror b reflects the current picture.</p>
+<div class="between"><code id="choiceCode">t2.1.0.1</code>
+<a class="jump" id="try" target="_blank" rel="noopener" href="https://yaroslavvb.github.io/orbiflow/#k=*236&amp;print=jets&amp;tc=t2.1.0.1">Open in Orbiflow ↗</a></div>
+</div></figure>
+<p class="small">Chrome for Testing on the M4 Mac mini. No iPad, Pixel or Safari tests. Times refer to the Jets simulation clock. The diagram shows the requested phases.</p>
+<nav aria-label="Report contents"><a href="#proof">Mirror rules</a><a href="#method">Solver</a><a href="#results">Measurements</a><a href="#knobs">Parameters</a><a href="#options">Alternatives</a><a href="#sources">Reproduce</a></nav>
+</header>
+
+<section id="proof" data-ss-id="proof">
+<div class="no">01 &nbsp; / &nbsp; Geometry</div>
+<h2>Why a and c must move together</h2>
+<p>Orbiflow normalizes <code>*236</code> to <code>*632</code>. The star means the edges are mirrors. The numbers at the corners mark rotation orders. Reflecting twice returns to the starting point, so two copies of a mirror’s delay must add up to a whole number of periods. Each mirror can therefore shift time by zero or half a period.</p>
+<dl class="flow">
+<div><dt>ab · order 6</dt><dd>Six repetitions cancel any pair of half-period shifts.</dd></div>
+<div><dt>ac · order 3</dt><dd>If only a or c shifts, three repetitions leave half a period over. Both must agree.</dd></div>
+<div><dt>bc · order 2</dt><dd>Two repetitions cancel either choice. Mirror b is independent.</dd></div>
+</dl>
+<details><summary>Proof and independent check of all 6,732 assignments</summary>
+<p>Let a timing be a homomorphism from the reflection group to \(\mathbb Z/m\). A path returning to the same tile must return to the same phase. The <a href="https://people.math.osu.edu/davis.12/stricthyperbolization.pdf#page=8">Coxeter presentation</a> gives the complete test for this triangle. I multiplied the app’s mirror matrices to determine which pair has which order.</p>
+<div class="formula">\[2a=2b=2c=6(a+b)=3(a+c)=2(b+c)=0\pmod m.\]</div>
+<p>For odd \(m\) only zero survives. For even \(m\), put \(h=m/2\). Every solution is \((x,y,x)\) with \(x,y\in\{0,h\}\). The alternate generators \(c,ab\) have values \((x,x+y)\) modulo \(m\). The same six-second period gives a three-second delay for every nonzero mirror, even if you select twelfths.</p>
+<div class="scroll"><table class="num"><thead><tr><th>Generators</th><th>Tested</th><th>Valid</th><th>Edit tests</th><th>Errors</th></tr></thead>
+<tbody><tr><td>a, b, c</td><td>6,083</td><td>29</td><td>609</td><td>0</td></tr><tr><td>c, ab</td><td>649</td><td>29</td><td>406</td><td>0</td></tr></tbody></table></div>
+<p class="small">Every tuple for every denominator 2 through 12 went through both <code>offsetsFit</code> and <code>tcChecker</code>. For each legal starting tuple, I tried every single-coordinate edit and checked feasibility and the fewest changed entries. Counts include the zero solution for each denominator. The standard relation rows were <code>[1,0,1], [0,2,−2], [0,0,2]</code>.</p>
+</details>
+<details><summary>Where the general assignment search can give up early</summary>
+<p>In the plane the app gathers relations to depth 9 or 6,000 elements, adds explicit generator and pair orders, and cross-checks words to depth 8 or 5,000 elements. Those pair orders suffice here. The edit search tries changing up to two additional entries, then exhausts the remainder only for at most six other generators.</p>
+<p>On <code>*33333333</code> I found a valid all-half assignment that passes both checks while <code>countOpen</code> returns false. Starting from zero requires seven companion changes. This tests algebraic availability only. Fluid capacity is a separate constraint. For Coxeter polygons, join mirrors meeting at odd orders into connected components and toggle a whole component in one edit.</p>
+</details>
+</section>
+
+<section id="method" data-ss-id="method">
+<div class="no">02 &nbsp; / &nbsp; Implementation</div>
+<h2>What happens to a brush stroke</h2>
+<p>Consider the a + c setting with no colour change. The unchanged symmetries form a subgroup of index two. The flat solver stores both phases on one periodic grid. All delayed mirrors reach the same second class, so each brush deposit needs just one delayed copy.</p>
+<figure class="frame" data-ss-id="echo">
+<h3>One deposit, two repeating schedules</h3>
+<svg viewBox="0 0 560 157" role="img" aria-label="The hand deposits ink at time zero, with returns at six and twelve seconds. The transformed copy appears at three and nine seconds.">
+<path stroke="#b8c7c8" fill="none" stroke-width="1.5" d="M120 40H530M120 94H530"/>
+<path stroke="#cbd7d7" fill="none" stroke-dasharray="3 4" d="M120 40V120M222.5 40V120M325 40V120M427.5 40V120M530 40V120"/>
+<g font-size="20" fill="#26393d"><text x="1" y="46">Original</text><text x="1" y="100">Mirror</text></g>
+<g fill="#006f68"><circle cx="120" cy="40" r="10"/><circle cx="325" cy="40" r="10"/><circle cx="530" cy="40" r="10"/></g>
+<path fill="#fff" stroke="#006f68" stroke-width="4" d="M222.5 82l12 12-12 12-12-12zM427.5 82l12 12-12 12-12-12z"/>
+<g text-anchor="middle" fill="#4f6268" font-size="19"><text x="120" y="145">0 s</text><text x="222.5" y="145">3 s</text><text x="325" y="145">6 s</text><text x="427.5" y="145">9 s</text><text x="530" y="145">12 s</text></g>
+</svg>
+<figcaption>The queue replays the position, push and ink. The fluid keeps evolving between injections. A pause freezes the schedule. A change of domain or assignment can clear it.</figcaption>
+</figure>
+<p>At the moment you draw, the previous three seconds are already visible history. An unexpected new stroke cannot also have appeared in that past. The earliest scheduled reflection is three seconds ahead. An immediate, freely editable stroke necessarily introduces a transient.</p>
+<h3>Each fluid step applies a small correction</h3>
+<ol>
+<li><strong>Inject.</strong> Add due brush copies and the jets. The jets evaluate their own phase with the assigned time subtracted.</li>
+<li><strong>Record.</strong> Save the current velocity when a history sample is due, before the correction. Find the two snapshots bracketing the desired past time.</li>
+<li><strong>Reflect.</strong> For each delayed mirror, look up the past velocity at the inverse-mapped point. Reflect the vector itself back into the present frame. Average the available targets.</li>
+<li><strong>Blend and evolve.</strong> Move velocity toward that average, restore the simultaneous symmetries, then run vorticity, pressure projection and advection. Dye rides the flow. Spark particles get their own new samples.</li>
+</ol>
+<details><summary>Equations, conventions and the fixed-point condition</summary>
+<p>For \(g(x)=A_g x+b_g\) with delay \(d_g=T\tau(g)/m\), the scalar ink and vector velocity should obey</p>
+<div class="formula">\[I(gx,t+d_g)=I(x,t),\qquad v(gx,t+d_g)=A_g v(x,t).\]</div>
+<p>For time only, let \(G_t\) be the delayed generators with usable history. The actual pre-projection velocity update is</p>
+<div class="formula">\[u(x,t)=\frac{1}{|G_t|}\sum_{g\in G_t}A_g\widetilde v(g^{-1}x,t-d_g),\]</div>
+<div class="formula">\[v^+=(1-\alpha)v+\alpha u,\qquad \alpha=1-\exp(-k\,\Delta t).\]</div>
+<p>Here \(\widetilde v\) is the sampled history. With no target the update is skipped. The shader wraps the inverse point in lattice coordinates, then transposes the inverse orthogonal matrix for the physical vector. A reflection is its own inverse. The gain multiplies an average, so three delayed mirrors do not triple it.</p>
+<p>This is a discrete version of <a href="https://www.aimsciences.org/article/doi/10.3934/dcds.2016.36.451">equivariant delayed feedback</a>. On an exactly symmetric continuous trajectory the correction vanishes with exact history. The GPU approximation can still alter that trajectory. There is no residual threshold, iterative time solve or convergence certificate. A mean target can also hide disagreement between mirrors.</p>
+</details>
+</section>
+<section id="results" data-ss-id="results">
+<div class="no">03 &nbsp; / &nbsp; Measured in the browser</div>
+<h2>The image recovers over several cycles</h2>
+<p>I drew one diagonal stroke across the a + c view. I compared each frame with the image reflected across a three seconds earlier. Lower values mean a closer match. Each point averages twelve pairs of frames over six seconds.</p>
+<figure class="frame" data-ss-id="recovery">
+<div class="between"><h3>Mirror a &nbsp;·&nbsp; mean absolute RGB error</h3><select id="profile" aria-label="Image sampling method"><option value="0">160 px · blurred</option><option value="1">480 px · no added blur</option></select></div>
+<svg id="chart" viewBox="0 0 540 240" role="img" aria-label="Before drawing, error was 3.38. It rose to 9.57 then fell to 3.70 by cycle four. With feedback off it stayed at 5.98."></svg>
+<div class="scroll"><table class="num" aria-label="Mirror a errors by six-second interval"><thead><tr><th>Gain</th><th>Before</th><th>1</th><th>2</th><th>3</th><th>4</th></tr></thead>
+<tbody id="measurements">
+<tr class="highlight"><td>1.2</td><td>3.38</td><td>9.57</td><td>4.84</td><td>3.82</td><td>3.70</td></tr>
+<tr><td>Off</td><td>3.90</td><td>14.47</td><td>6.95</td><td>5.80</td><td>5.98</td></tr>
+<tr><td>0.000001</td><td>3.55</td><td>14.75</td><td>6.99</td><td>6.24</td><td>6.44</td></tr>
+<tr><td>4</td><td>3.11</td><td>10.11</td><td>4.36</td><td>3.97</td><td>4.10</td></tr>
+<tr><td>Untouched</td><td>3.23</td><td>3.50</td><td>3.13</td><td>3.35</td><td>3.25</td></tr>
+</tbody></table></div>
+<figcaption id="cap">One run per row on the 0–255 channel scale. The untouched run uses gain 1.2 without drawing. The chart highlights three of the five runs.</figcaption>
+</figure>
+<p><strong>I would keep the default gain of 1.2.</strong> By the fourth cycle it was close to the untouched run. The maximum gain helped some measurements and hurt others. These trials cannot establish an optimum. At higher resolution you can see more of the remaining error.</p>
+<details><summary>Controls, all three mirrors and the actual stroke counts</summary>
+<p>Four fresh tabs received eight mouse moves along the same path. Each produced 64 deposits and 128 repeating entries. The default run had 64 scheduled deliveries by about 4 s after the mark, 128 by 7 s and 512 by 24.7 s, without loss or eviction. These are CPU delivery counts. They do not measure how long the ink stays visible.</p>
+<div class="scroll"><table class="num"><thead><tr><th>Default · 160 px</th><th>Before</th><th>First</th><th>Fourth</th></tr></thead>
+<tbody><tr><td>a · 3 s</td><td>3.38</td><td>9.57</td><td>3.70</td></tr>
+<tr><td>b · simultaneous</td><td>2.78</td><td>3.09</td><td>3.30</td></tr>
+<tr><td>c · 3 s</td><td>3.35</td><td>9.56</td><td>3.70</td></tr>
+<tr><td>Same place · 6 s</td><td>2.59</td><td>12.85</td><td>2.69</td></tr>
+<tr><td>Same place · 3 s</td><td>25.97</td><td>26.82</td><td>24.60</td></tr></tbody></table></div>
+<p>The same pixels were visible across all three mirrors. I sampled 1,114 points at 160 × 102 with a 1.6 px blur and 13,476 at 480 × 305 without extra blur. I mapped subpixel points bilinearly. Timing deviations reached 33.4 ms or less. The two views differ in spatial resolution, filtering and mask density.</p>
+<p>At zero gain the code skips an extra symmetry averaging pass as well. A tiny positive gain keeps that pass and makes the direct correction negligible. I verified 2,194 pulls in the near-zero run and zero in the disabled interval. Both showed larger residuals than the default. Timing, initial phase and brush colour were not locked across tabs.</p>
+</details>
+<h3>Before drawing, the reflected past already matches closely</h3>
+<figure data-ss-id="frames">
+<div class="strips">
+<div><img alt="Current blue and orange Jets pattern" src="ac-default-now.png"><span>Current frame</span></div>
+<div><img alt="Reflected frame three seconds earlier with only the overlap visible" src="ac-default-mirrored.png"><span>Reflected past</span></div>
+<div><img alt="Three times the absolute error, dark except for fine edges" src="ac-default-diff.png"><span>Difference ×3</span></div>
+</div>
+<figcaption>Actual final sample from a separate, undisturbed run. The dark corners lie outside the reflected frame. This preview uses the mirror line estimated from the drawing. The primary score below uses the generator’s coordinate map.</figcaption>
+</figure>
+<figure class="frame" data-ss-id="control">
+<h3>What changes when you reflect the earlier frame?</h3>
+<div class="bar"><span>3 s earlier</span><i style="--v:100%"></i><b>26.20</b></div>
+<div class="bar"><span>Mirror now</span><i style="--v:98.32%"></i><b>25.76</b></div>
+<div class="bar good"><span>Mirror at 3 s</span><i style="--v:6.41%"></i><b>1.68</b></div>
+<div class="bar good"><span>6 s earlier</span><i style="--v:5.88%"></i><b>1.54</b></div>
+<figcaption>Mean absolute RGB error in the third measured cycle. Comparing the same mapped pixels at the wrong time gives 25.76. The large difference rules out a nearly static, trivially symmetric picture.</figcaption>
+</figure>
+<details><summary>Eight runs across all nonzero time patterns and four gains</summary>
+<div class="scroll"><table class="num"><thead><tr><th>Delayed</th><th>Test</th><th>Gain</th><th>Mirror</th><th>6 s</th><th>3 s plain</th></tr></thead>
+<tbody>
+<tr class="highlight"><td>a + c</td><td>a</td><td>1.2</td><td>1.68</td><td>1.54</td><td>26.20</td></tr>
+<tr><td>a + c</td><td>a</td><td>1.2</td><td>1.80</td><td>1.38</td><td>26.26</td></tr>
+<tr><td>a + c</td><td>a</td><td>0</td><td>1.83</td><td>1.44</td><td>26.46</td></tr>
+<tr><td>a + c</td><td>a</td><td>0.4</td><td>1.88</td><td>2.24</td><td>26.31</td></tr>
+<tr><td>a + c</td><td>a</td><td>4</td><td>1.44</td><td>1.29</td><td>25.93</td></tr>
+<tr><td>a + c</td><td>b, 0 s</td><td>1.2</td><td>1.19</td><td>1.75</td><td>26.46</td></tr>
+<tr><td>b</td><td>b</td><td>1.2</td><td>2.05</td><td>1.03</td><td>23.09</td></tr>
+<tr><td>All</td><td>a</td><td>1.2</td><td>2.18</td><td>1.57</td><td>19.11</td></tr>
+</tbody></table></div>
+<p>At rest the periodic forcing alone can produce a close match. In this test, disabling the feedback after setup gave 1.83, close to the two default runs. The tool applies overrides after opening the card, so the zero-gain run had 55 early pulls. The simultaneous b error of 1.19 gives context for sampling error, without defining a universal floor.</p>
+<p class="small"><code>tools/tc-period.mjs</code> used 14 s warm-up after setup, then 48 samples over 23.5 simulation seconds, with a maximum sample interval deviation of 50 ms across runs. Scores above use the last 12 comparisons. The tool resizes twice and blurs. Its geometric mirror estimate gave 2.83 in the first row. Mapped scores use the visible overlap, plain scores the interior. Compare within each protocol.</p>
+</details>
+</section>
+
+<section id="knobs" data-ss-id="parameters">
+<div class="no">04 &nbsp; / &nbsp; Parameters</div>
+<h2>Gain sets the correction per step</h2>
+<p>Time + Color sets the phase. The feedback strength is a separate console control. The calculator below shows how much of the averaged target enters one update. It leaves your Orbiflow session unchanged.</p>
+<figure class="frame tune" data-ss-id="gain">
+<div>
+<div class="between"><label for="gain"><strong>Gain per second</strong></label><output id="k">1.2</output></div>
+<input id="gain" min="0" max="4" step="0.1" value="1.2" type="range">
+<div class="between"><select id="rate" aria-label="Fluid steps per second"><option value="60">60 steps/s</option><option value="30">30 steps/s</option><option value="20">20 steps/s</option></select><button id="reset">Reset</button></div>
+</div>
+<div aria-live="polite"><div class="big" id="alpha">1.98%</div>
+<div class="small">of target mixed in per step</div>
+<div class="track"><div id="share" style="width:1.98%"></div></div>
+<code id="cmd">orbiflow.fluid.hold(1.2)</code></div>
+</figure>
+<pre data-ss-id="console">const f = window.orbiflow.fluid
+f.hold()       // rate, clock, kept, slots, res, pulls, weights
+f.hold(0)      // disable delayed feedback
+f.hold(null)   // restore the surface default
+f().echoes     // waiting, going, laid, lost, let, next
+orbiflow.tc()  // text, period, index, info.problem</pre>
+<p class="small">Use fresh tabs to compare gains. Check the change in <code>pulls</code> over time. A plan can be on and compiled while no correction runs. Turning feedback off leaves the periodic inputs and stroke replay active.</p>
+<table class="params"><thead><tr><th>Setting</th><th>Value in this build</th><th>Where to change it</th></tr></thead>
+<tbody>
+<tr><td>Period</td><td>6 s, half-period 3 s</td><td><code>TC_PERIOD</code> in <code>tc-store.js</code>. Shared with Clocks. No period slider.</td></tr>
+<tr><td>Divisions</td><td>2, 4, 6, 8, 12 allow halves here</td><td>Time + Color. Thirds and fifths are unavailable. The URL also accepts tenths. <code>t4.2.0.2</code> and <code>t2.1.0.1</code> give the same timing.</td></tr>
+<tr><td>Feedback</td><td>1.2 on the plane, 3 on sphere and hyperbolic plane</td><td><code>fluid.hold(k)</code> clamps to 0–4 per second. At most three eligible generators. This override is session-local.</td></tr>
+<tr><td>History</td><td>35 slots here, hard cap 36</td><td><code>fluid-hold-gl.js</code>. Minimum spacing 93.75 ms here, 100 ms at steady 60 Hz. Full side through 256, then half. Observed side 224.</td></tr>
+<tr><td>Viscosity</td><td>0.75, range 0–1</td><td>Viscosity control, <code>visc=</code> in the hash or <code>fluid.viscosity(v)</code>. Changes damping, swirl and smoothing.</td></tr>
+<tr><td>Brush queue</td><td>12 per 60 Hz step, 2,400 soft limit, 6,000 hard limit</td><td><code>stroke-round.js</code> expands the budget for long steps or large queues. Evicts older strokes first. Glow’s nominal per-tick dye retention rises from 0.9955 to at least 0.998076 while a stroke repeats.</td></tr>
+</tbody></table>
+<details><summary>Fluid quality, time step, memory and other limits</summary>
+<ul>
+<li>At default viscosity the Jets’ base velocity retention of 0.992 becomes 0.986 per nominal tick, and curl strength 6 becomes 3.75. Smoothing is \(\min(0.24,0.073 R/160)\) for grid side \(R\). The dye change applies to the shared field. Advection can still carry ink away.</li>
+<li>Inspect <code>orbiflow.knobs.get()</code>. Pressure options are 14, 10, 8, 6, 5 and 4 iterations, dye advection is MacCormack or semi-Lagrangian, and step rate can be 1 or 2. Device and motion policies can cap the effective settings. Pressure iterations solve a spatial problem.</li>
+<li>The main step clamps time to 1/240–1/20 s. The feedback formula caps its own time argument at 0.1 s. The longest delay \(D\) sets minimum snapshot spacing \(\max(1/30,D/32)\). Counting actual timestamps avoids assuming a fixed screen refresh rate.</li>
+<li>At four bytes per velocity sample (RG16F), 35 snapshots at 224 × 224 occupy 6.70 MiB before pooling and framebuffer overhead. An exact 180-tick history at that resolution would use 34.45 MiB, plus a current buffer. Actual formats can vary.</li>
+<li>Time-only <code>*236</code> needs two classes. The general image-size limits are 24 classes for fluid and 192 for Clocks. A colour permutation can enlarge the image. Clocks evaluates the phase analytically. Static Scrolls uses colours alone.</li>
+</ul>
+</details>
+</section>
+<section id="limits" data-ss-id="limits">
+<div class="no">05 &nbsp; / &nbsp; Failure cases</div>
+<h2>Two timing defects you can reproduce</h2>
+<h3>A burst can arrive late with zero losses</h3>
+<p>I queued 25 copies due at the same instant. At 60 steps per second the queue delivered 12, then 12, then 1. The last copy was 33.3 ms late, although <code>lost</code> remained zero. A long stroke drawn while paused can put many deposits at one time.</p>
+<figure class="frame">
+<div class="bar"><span>Due time</span><i style="--v:100%"></i><b>12</b></div>
+<div class="bar"><span>+16.7 ms</span><i style="--v:100%"></i><b>12</b></div>
+<div class="bar good"><span>+33.3 ms</span><i style="--v:8.33%"></i><b>1</b></div>
+<figcaption>The next due time is calculated from the old deadline, so an isolated delay does not accumulate. At the hard limit, 3,001 originals plus 3,001 echoes left two echoes out. The active stroke is exempt from the soft limit.</figcaption>
+</figure>
+<h3>Resuming feedback can use a fictional past</h3>
+<p>I stepped the real history code with a stub graphics interface. It recorded through 5 s, then I disabled feedback and restored it at 15 s. The target was 12 s. No snapshot existed near it. The code immediately blended the 5 s and 15 s snapshots with weights 30% and 70%.</p>
+<p class="callout"><strong>First change I would make</strong> &nbsp; Clear the history when gain switches from zero to positive, or keep collecting while disabled. Reject brackets spanning a recording gap. Log actual lateness per deposit and reserve space for a full set of copies before admitting it.</p>
+<details><summary>Even a perfect continuous loop can receive a correction</summary>
+<p><strong>Time sampling.</strong> At 60 Hz the history records every sixth tick. For a sinusoidal component with a peak halfway between two samples 0.1 s apart, linear interpolation recovers \(\cos(\pi f/10)\) of the peak at frequency \(f\) in Hz. At one cycle in six seconds the target loses 0.137%. At 5 Hz, which also repeats after six seconds, that peak is lost completely. Choose a spatial mode with the matching reflection parity.</p>
+<p><strong>Spatial sampling.</strong> Mirror b maps lattice coordinates \((u,v)\) to \((-u,u+v)\) modulo one. If \(u=(i+1/2)/R\) and \(v=(j+1/2)/R\), the second coordinate lands exactly between two texel centres. Linear filtering cancels alternating rows. Applying this sampled mirror twice cannot restore arbitrary grid data. A lower-resolution ring also removes fine detail.</p>
+<p class="small">These are constructed counterexamples to exactness. They do not estimate how much of either frequency the tested picture contains. A pixel comparison also includes resampling, dye, sparks and display filtering.</p>
+</details>
+</section>
+
+<section id="options" data-ss-id="alternatives">
+<div class="no">06 &nbsp; / &nbsp; Alternatives</div>
+<h2>Choose what has to repeat exactly</h2>
+<p>For drawing, I would keep live feedback and improve its history and queue. For export, I would add a separate operation after the last stroke. A three-second reflected solve is enough for <code>*236</code> if the numerical step respects the mirrors.</p>
+<table class="params">
+<thead><tr><th>Goal</th><th>Implementation</th><th>Trade-off</th></tr></thead>
+<tbody>
+<tr><td>Responsive drawing</td><td>Use fixed ticks, a timestamped history and a queue grouped by phase. Batch deposits due together on the GPU.</td><td>Predictable timing costs memory and work on busy frames. The fluid still needs time to settle.</td></tr>
+<tr><td>Exact visual loop</td><td>Once edits stop, save three seconds, reflect those samples for the second half, then repeat.</td><td>Cheap playback. The join can jump and the projected frames may violate the dynamics.</td></tr>
+<tr><td>Periodic simulated flow</td><td>Freeze the repeating input and solve for a starting state that evolves into its reflection after three seconds.</td><td>Many simulation passes. Convergence depends on the initial state. Every new edit can require another solve.</td></tr>
+<tr><td>Exact phase by design</td><td>Draw parameterized marks at a shifted phase, as Clocks does. Keep a periodic stroke path for each mark.</td><td>Direct evaluation gives a predictable loop. It gives up nonlinear fluid interaction.</td></tr>
+</tbody></table>
+<details><summary>Live version · use a grid that the mirrors permute</summary>
+<p>At 60 fixed steps per second, keep a circular history of 180 previous velocity fields. Read the oldest slot before overwriting it. Put the lattice origin at the symmetry centre and store the entire simulation on nodes \((i,j)/R\). For these three mirror transforms, the lattice matrices have integer entries and the translations vanish modulo one. Use integer wrapped indices and <code>texelFetch</code>. Transform physical velocities separately.</p>
+<pre>past = ring[tick % 180]
+target = mean(pushForward(g, past) for g in delayed)
+ring[tick % 180] = copy(currentVelocity)
+if tick &gt;= 180:
+    blend toward target with the chosen gain
+restore simultaneous symmetries
+advance pressure, velocity and dye</pre>
+<p>Keep spatial conventions identical for splats, advection, symmetry averaging and display. If full history is too expensive, correct only the recorded frequency band by subtracting the equally filtered current velocity from the reflected past. Compare per-mirror residuals and retained detail before switching. One delayed representative suffices mathematically on an exactly subgroup-symmetric field. Test that assumption numerically before dropping the others.</p>
+</details>
+<details><summary>Visual loop · use both halves without a hard cut</summary>
+<p>For 360 saved frames \(Y\), use a reflection operator \(S\) acting on the periodic texture. Work in linear light. For \(0\le j&lt;180\) form the closest paired average</p>
+<div class="formula">\[Z_j=(Y_j+S Y_{j+180})/2,\qquad Z_{j+180}=S Z_j.\]</div>
+<p>If \(S\) is an exact isometric involution and the field has the simultaneous symmetries, the pair obeys all three mirror rules. A moving edge can double. Measure the jumps at 179→180 and 359→0 against ordinary adjacent frames. If needed, blend the transition over a short overlap and regenerate its partner by reflection.</p>
+</details>
+<details open><summary>Fluid solution · solve a three-second boundary condition</summary>
+<p>Let \(X\) include velocity, dye, warm-start pressure and any state reused on the next step. Freeze quality, clock, repeating jets and the stroke schedule. Disable the feedback term. Seed particles consistently or render them separately. Let \(\Phi_3\) advance that solver by 180 fixed ticks and \(S\) apply one delayed reflection.</p>
+<div class="formula">\[F(X)=\Phi_3(X)-S X=0.\]</div>
+<p>Start from a settled live frame. Try a damped iteration towards \(S\Phi_3(X)\). If it stalls, use a matrix-free Newton–Krylov method with finite differences and a trust region. <a href="https://arxiv.org/abs/physics/0604062">Viswanath’s relative periodic flow calculations</a> give an example in a different flow. This is a proposed implementation for Orbiflow.</p>
+<p>If the second half’s input and update are the reflected first half’s, the next three seconds end at \(S^2X=X\). Otherwise solve over all six seconds with additional mirror constraints. In either case replay without feedback, report normalized velocity and dye errors separately at three and six seconds, and test all intermediate phases. Check that the result still moves.</p>
+</details>
+</section>
+
+<section id="sources" data-ss-id="reproduce">
+<div class="no">07 &nbsp; / &nbsp; Evidence</div>
+<h2>Reproduce the investigation</h2>
+<p>Source <a href="https://github.com/yaroslavvb/orbiflow/commit/06002d61779378c39451179fe8a2978eecedec18">06002d6</a>, bundled in <a href="https://github.com/yaroslavvb/orbiflow/commit/5c3a8b2a4a68d0c33bee94c622a90a7afa912200">5c3a8b2</a>. All 100 focused tests passed. The browser ran the local release at 1705 × 1082, scale 1, in headless Chromium with WebGL2 on the mini. The automated runs could not reach the telemetry collector.</p>
+<div class="between"><a class="jump" href="https://github.com/yaroslavvb/orbiflow/tree/61eb20cb7dec33ce2cc39b2f1ba9a26e7e12a5e8/reports/interactive-time-delay/">Scripts and instructions ↗</a><a class="jump" href="https://github.com/yaroslavvb/orbiflow/tree/61eb20cb7dec33ce2cc39b2f1ba9a26e7e12a5e8/reports/interactive-time-delay/data">All measurement files ↗</a></div>
+<details><summary>Trace the call path in the pinned source</summary>
+<ul>
+<li><a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/tc-store.js#L114-L134">Address and period</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/tc-ui.js#L429-L467">Time card</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/tc-group.js#L227-L278">companion edits</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/tc-kernel.js#L207-L274">relation checks</a></li>
+<li><a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/tc-kernel.js#L718-L747">Torus transforms</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/jets.js#L1364-L1468">jet and well phases</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/clocks.js#L514">direct phase in Clocks</a></li>
+<li><a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/fluid-domain-splats.js#L1214-L1267">Moving a stroke</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/stroke-round.js#L112-L194">replay queue</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/fluid-loop.js#L833-L849">simulation clock</a></li>
+<li><a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/fluid-hold-gl.js#L48-L74">Velocity shader</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/fluid-hold-gl.js#L317-L427">history and gain</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/fluid-gl-step.js#L925-L1059">step order</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/fluid-shaders-sim.js#L564-L590">symmetry averaging</a></li>
+<li><a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/page-api.js#L100-L125">Console API</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/fluid-quality.js#L497-L512">viscosity</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/plan-fluid-step.js#L174-L228">quality caps</a> · <a href="https://github.com/yaroslavvb/orbiflow/blob/06002d61779378c39451179fe8a2978eecedec18/src/fluid-sparks-gl.js#L140-L174">spark birth</a></li>
+</ul>
+</details>
+<details><summary>What the checks establish and what remains open</summary>
+<p>I compared 2,160 jet packets and 324 emitted well packets over 60 phases under all delayed standard mirrors, allowing for the simultaneous symmetries. At each transformed location I matched push, radius, dye radius and RGB. The largest component error was below \(5\times10^{-15}\) in JavaScript. Particle emissions and the GPU integration are outside this packet check.</p>
+<div class="notes">
+<p><b>0 · Scope.</b> Tested both generator sets for time alone, every denominator from 2 to 12 and all three nonzero patterns. The stroke experiment used a + c. Mixed colour permutations and curved surfaces were outside the experiment.</p>
+<p><b>5 · State.</b> Each example encodes the chosen timing in its address. The report calculator is local and does not set app state.</p>
+<p><b>6 · Availability.</b> Checked every permitted single-row change against the independent group rules. The separate octagon example exposes a search limit.</p>
+<p><b>7 · Continuity.</b> Compared five six-second windows around one scripted gesture. Within-frame continuity and every possible gesture remain untested.</p>
+<p><b>10 · Measurement.</b> Checked the displayed pixels at two resolutions, the replay counts and a synthetic burst. No direct GPU velocity readback or divergence measurement.</p>
+<p><b>11 · Verification.</b> No iPad, Pixel, Safari or human judgement. This report changes no solver behaviour. Alternative implementations are proposals.</p>
+</div>
+</details>
+<p class="small legal">Orbiflow · Implementation of Interactive Time Delay · <a href="#summarytop" id="back">Back to top ↑</a></p>
+</section>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const wording={
+  '000':'All three mirrors act at the same time. The Jets run freely without a six-second replay schedule.',
+  '010':'Only b shifts by 3 s. Mirrors a and c reflect the current picture.',
+  '101':'Mirrors a and c delay the picture by 3 s. Mirror b reflects the current picture.',
+  '111':'Each mirror shifts by 3 s. Two successive reflections restore the original phase.'
+};
+const choices=document.querySelectorAll('[data-bits]');
+function choose(bits){
+  for(const el of choices) el.setAttribute('aria-pressed',String(bits===el.dataset.bits));
+  for(const [i,m] of Array.from('abc').entries()){
+    const delayed=bits[i]==='1';
+    byId('p'+m).setAttribute('fill',delayed?'#e2f3ef':'#f3f6f6');
+    byId('t'+m).setAttribute('fill',delayed?'#006f68':'#4f6268');
+    byId('t'+m).textContent=delayed?'+3 s':'0 s';
+  }
+  byId('diagram').setAttribute('aria-label',wording[bits]);
+  byId('choiceText').textContent=wording[bits];
+  const assignment=bits==='000'?'':'t2.'+Array.from(bits).join('.');
+  byId('choiceCode').textContent=assignment||'No assignment';
+  byId('try').href='https://yaroslavvb.github.io/orbiflow/#k=*236&print=jets'+(assignment?'&tc='+assignment:'');
+}
+for(const el of choices) el.addEventListener('click',()=>choose(el.dataset.bits));
+function updateGain(){
+  const k=+byId('gain').value, hz=+byId('rate').value, frac=100*(1-Math.exp(-k/hz));
+  byId('alpha').textContent=frac.toFixed(2)+'%';
+  byId('k').textContent=k.toFixed(1);
+  byId('share').style.width=frac+'%';
+  byId('cmd').textContent='orbiflow.fluid.hold('+k+')';
+}
+byId('gain').addEventListener('input',updateGain);
+byId('rate').addEventListener('change',updateGain);
+byId('reset').addEventListener('click',()=>{byId('gain').value='1.2';byId('rate').value='60';updateGain()});
+const data=[
+[[3.377,9.566,4.842,3.816,3.701],[3.899,14.468,6.949,5.795,5.979],[3.55,14.745,6.991,6.236,6.441],[3.108,10.109,4.357,3.974,4.103],[3.229,3.498,3.129,3.349,3.252]],
+[[8.881,17.582,13.243,10.612,8.78],[13.046,29.676,23.014,20.602,17.622],[10.416,30.495,22.458,19.992,21.416],[8.628,16.611,10.935,10.289,11.301],[7.648,8.553,8.203,8.29,7.823]]
+];
+function chart(){
+  const index=+byId('profile').value, rows=data[index], max=index?32:16, svg=byId('chart');
+  const x=i=>40+99*i, y=v=>207-175*v/max;
+  svg.replaceChildren();
+  function draw(tag,attrs,label){
+    const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+    for(const [key,val] of Object.entries(attrs))e.setAttribute(key,val);
+    if(label!==undefined)e.textContent=label;
+    svg.appendChild(e);
+  }
+  for(let i=0;i<=4;i++){
+    const v=i*max/4;
+    draw('line',{x1:35,x2:444,y1:y(v),y2:y(v),stroke:'#d7e1e2'});
+    draw('text',{x:23,y:y(v)+5,fill:'#4f6268','font-size':16,'text-anchor':'end'},v);
+    draw('text',{x:x(i),y:232,fill:'#4f6268','font-size':16,'text-anchor':'middle'},i?'Cycle '+i:'Before');
+  }
+  draw('path',{d:'M89 30V207',stroke:'#50686a','stroke-dasharray':'3 4'});
+  draw('text',{x:89,y:18,'text-anchor':'middle',fill:'#4f6268','font-size':15},'Stroke');
+  for(const [i,c,label] of [[4,'#728489','Untouched'],[1,'#34454d','Off'],[0,'#006f68','1.2']]){
+    const r=rows[i];
+    draw('polyline',{fill:'none',stroke:c,'stroke-width':i===0?4.5:2.7,'stroke-linejoin':'round',
+      'stroke-dasharray':i===4?'5 5':'none',points:r.map((v,j)=>x(j)+','+y(v)).join(' ')});
+    for(const [j,v] of r.entries()) draw('circle',{cx:x(j),cy:y(v),r:4.5,fill:c});
+    const ty=i===4?y(r[4])+20:i===0?y(r[4])+1:y(r[4])+2;
+    draw('text',{x:452,y:ty,fill:i===4?'#4f6268':c,'font-size':i===4?15:17,'font-weight':600},label);
+  }
+  const labels=['1.2','Off','0.000001','4','Untouched'];
+  byId('measurements').innerHTML=rows.map((r,i)=>'<tr'+(i?'':' class="highlight"')+'><td>'+labels[i]+'</td>'+r.map(v=>'<td>'+(Math.round(v*100)/100).toFixed(2)+'</td>').join('')+'</tr>').join('');
+  svg.setAttribute('aria-label','Mean mirror error at gain 1.2, from before the stroke to cycle four, '+rows[0].join(', ')+'. With feedback off, '+rows[1].join(', ')+'.');
+}
+byId('profile').addEventListener('change',chart);
+chart(); updateGain();
+</script>
+</body></html>
