@@ -9884,3 +9884,54 @@ Keep the current code pending evidence that mesh rebuilding limits gestures. No 
 **Limits.** Timed isolated passes, not live playback. A busy host led me to stop the broad half-plane suite.
 Reran its figure-specific check and eight related suites. No physical devices, new telemetry, or full browser gate.
 The four Scrolls views used the 2D path, so their frame hashes cannot certify every crossed mesh.
+
+## Sun 13 Dec 2026, 16:05, typed with a screenshot · The collector's database is for what people did, not for automated tests
+
+> I'm getting overloaded telemetry notes, the cloudflare database should only be used for user events, not for
+> automated tests
+
+The screenshot is the collector's dashboard, its red note saying `Error: HTTP 500 {"ok":false,"error":"D1_ERROR: D1 DB
+is overloaded. Too many resources consumed within a 10 second window."}`, and under the title "Waiting for telemetry ·
+Last ingested: —". Typed to the session that runs the refactor, which had some forty headless browsers on the batch
+machine at that hour. (A typed note with a picture of the dashboard: there is no view of the page to link.)
+
+**The class.** The database holds what people did on the page, and nothing a machine drove: every way a browser or a
+device is driven from this repository (the browser checks, golden frames, the tapes, the stills, the benches, the
+device tools, the nightly job, the unit tests), on a fresh profile or a kept one, from a local server or a live host.
+
+**Found, within the hour** (the store asked once, and Cloudflare's own list of the database's queries):
+
+- **The tests were not writing.** The newest 500 episodes (11:20 to 16:07) come from eight devices: six are his own
+  known browsers (`OWNER_DEVICE_IDS`), two are visitors. The database took 1,669 episodes in the day before, all at
+  the pace of hands. The page reports only from a live host and never when driven (`src/skip-log-capture.js`); the
+  checks serve it from 127.0.0.1; golden frames aborts every outside request; the one browser section that names the
+  live hosts answers them inside the browser.
+- **What overloaded it is the week's summary.** Its heaviest query read 98,000 rows a run and ran ten times in the
+  hour before the screenshot (979,000 rows of the hour's 1.2 million); another took 3.3 s a run. A summary is made
+  anew after every episode that arrives, five seconds apart at least, so a dashboard opened while a page is in use
+  makes the week again each time, a dozen queries at once, and D1 refuses when they take too much inside ten seconds.
+  None of those ten was asked by the refactor's agents.
+- **What the refactor's agents had asked:** one of them, fourteen requests between 14:25 and 15:20 (the week's report
+  once, eleven lists of a week, three lookups by build with a word that defeats the cache), to weigh golden frames'
+  cells by what his devices play. None after.
+
+**Built so far.** The campaign's brief forbids every agent the collector from 16:15 on: no request to it, no tool
+that reads it, no run that loads a live host. A lane was started the same quarter of an hour to make the rule true by
+construction and keep it true (branch `tools/collector-guard`): a sweep of every tool and test that launches a
+browser or drives a device, with whether an episode of its run can reach the collector; one guard in the launcher
+that 35 tools share, so that a driven browser cannot reach the collector unless a tool says how it is answered; a
+unit test that fails when a tool launches around the guard; and the table of what may reach the database, in the
+collector's README. Its rule for `AGENTS.md` goes in when it lands.
+
+**Not built, and why.** The mending of the cause: a collector that keeps its last summary and sheds load instead of
+answering 500 is built and checked on branch `telemetry-audit` (his ask of Sat 12 Dec, about 17:00), and was paused
+at 13:05 because all other work was paused for the refactor. It is not on main and not live.
+
+**His to decide.**
+1. Release the audit's collector now, ahead of the refactor's pause? It conflicts with main in seven files and wants
+   a rebase and its checks again.
+2. Does "only for user events" close the database to agents' READING too? The device tools (the nightly job, the
+   phone tools) and the readers (`tools/repro-episode.mjs`, `tools/notes-telemetry.mjs`, the morning scoring) are
+   listed by the lane and left as they are until he says.
+
+**Not tried.** Who asked for the ten summaries (the collector keeps no list of its callers). Nothing ran on a device.
