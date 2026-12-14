@@ -83,6 +83,37 @@ export function simFaceRes(dev, s) {
   return wantSimRes;
 }
 
+/**
+ * Whether this step of the fluid is one of those left out under motion or at a lower level (every second one is,
+ * with its time and its splats carried to the next), and what the rest of the step reads of that: the motion as the
+ * step counts it, the level rounded, and whether a strong card at the full level keeps every step. `dev` is the
+ * step's view: the engine's, under the step's own class where it names one. `surrogateOn` is the flag
+ * fluid.motionSurrogate as the engine read it; the others are the step's options as it was handed them, and
+ * `playOrPaint` the engine's word for Play or a brush. Fills and returns `out`.
+ */
+export function stepCadence(dev, s, out) {
+  const gpuClassNow = dev.gpuClass;
+  const { surrogateOn, playOrPaint, motionAlpha, tier, zooming, swipeFast } = s;
+      const mAlpha = surrogateOn && !playOrPaint && Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
+      const tierNow = Number.isFinite(tier) ? Math.max(0, Math.round(tier)) : 0;
+      const isZooming = !!zooming;
+      const isSwipeFast = !isZooming && !playOrPaint && !!swipeFast;
+      const strong = gpuClassNow === 'desktop_high' || gpuClassNow === 'tablet_high';
+      const disableTier0Surrogate = strong && tierNow === 0;
+      // (A globe that stands or goes slowly takes every step of its flow at tier 1 too on a tablet and a strong desktop,
+      // as the plane does: the flow stood still in every second frame from the one that the quality fell in, and that
+      // is seen, as its smaller ink is not. His note of Fri 11 Dec 2026, 17:57: "Maybe the quality should drop gradually".)
+      const surrogateActive = surrogateOn && !isZooming && !playOrPaint && (
+        (!disableTier0Surrogate && (mAlpha > 0.28 || (isSwipeFast && mAlpha > 0.15)))
+        || tierNow >= (strong ? 2 : 1)
+      );
+  out.mAlpha = mAlpha;
+  out.tierNow = tierNow;
+  out.disableTier0Surrogate = disableTier0Surrogate;
+  out.surrogateActive = surrogateActive;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -127,5 +158,20 @@ export const LEVERS = Object.freeze({
       BASE_SIM_RES: [64, 96],
     },
     odd: 'the `!lowTier` of hiDesk and of hiTabSim decides nothing: both are read only in arms that ask `!lowTier` first. hiDesk is defined again in render (dyeFaceRes, BASE\'s line 1491) with one term more, `(tier || 0) <= 1`, and hiTabSim there as hiTablet, with the level and `G < 60` (the inventory: two predicates of one name). lowTier is latched here until the next change of surface: a level that falls afterwards does not shrink this grid (F1210)',
+  },
+  stepCadence: {
+    from: 'src/fluid-sphere-gl.js:1276-1277,1279-1289',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['surrogateOn', 'playOrPaint', 'motionAlpha', 'tier', 'zooming', 'swipeFast'],
+    edges: {
+      surrogateOn: [false, true],
+      playOrPaint: [false, true],
+      motionAlpha: [NaN, -0.5, 0, 0.14, 0.15, 0.16, 0.27, 0.28, 0.29, 0.5, 1, 1.5],
+      tier: [NaN, -1, 0, 0.5, 1, 1.5, 2, 3],
+      zooming: [false, true],
+      swipeFast: [false, true],
+    },
+    odd: 'a step\'s class is the step\'s option, else the engine\'s (BASE\'s line 1278: the view the engine hands, withClass of its own by that option), while simFaceRes and dyeFaceRes read the engine\'s alone: two sources for one fact (the inventory, F1281)',
   },
 });

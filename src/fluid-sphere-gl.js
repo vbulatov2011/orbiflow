@@ -3,8 +3,8 @@
 
 import { defineFlag, flag } from './flags.js';
 import { readGlRenderer, classifyGpu } from './governor.js';
-import { deviceView } from './device-profile.js';
-import { base, pressureBase, caches, warmShutterMapSide, simFaceRes } from './plan-fluid-sphere.js';
+import { deviceView, withClass } from './device-profile.js';
+import { base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
@@ -1187,6 +1187,11 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     runSplatQueue(dyePkts, false);
   }
 
+  // (what the plan's levers of a step and of a frame are handed, and what they answer: records kept here and filled
+  //  before each call, so that a step and a frame allocate nothing for them; src/plan-fluid-sphere.js)
+  const cadenceFacts = { surrogateOn: false, playOrPaint: false, motionAlpha: 0, tier: 0, zooming: false, swipeFast: false };
+  const cadenceOut = { mAlpha: 0, tierNow: 0, disableTier0Surrogate: false, surrogateActive: false };
+
   return {
     get simFaceRes() { return SIM_RES; },
     get dyeFaceRes() { return DYE_RES; },
@@ -1274,20 +1279,16 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       ensureSimEntry(SIM_RES);
       const playOrPaint = !!(playing || painting);
       const surrogateOn = flag('fluid.motionSurrogate') !== false;
-      const mAlpha = surrogateOn && !playOrPaint && Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
-      const tierNow = Number.isFinite(tier) ? Math.max(0, Math.round(tier)) : 0;
       const gpuClassNow = gpuClass || glGpuClass;
-      const isZooming = !!zooming;
-      const isSwipeFast = !isZooming && !playOrPaint && !!swipeFast;
-      const strong = gpuClassNow === 'desktop_high' || gpuClassNow === 'tablet_high';
-      const disableTier0Surrogate = strong && tierNow === 0;
-      // (A globe that stands or goes slowly takes every step of its flow at tier 1 too on a tablet and a strong desktop,
-      // as the plane does: the flow stood still in every second frame from the one that the quality fell in, and that
-      // is seen, as its smaller ink is not. His note of Fri 11 Dec 2026, 17:57: "Maybe the quality should drop gradually".)
-      const surrogateActive = surrogateOn && !isZooming && !playOrPaint && (
-        (!disableTier0Surrogate && (mAlpha > 0.28 || (isSwipeFast && mAlpha > 0.15)))
-        || tierNow >= (strong ? 2 : 1)
-      );
+      // (the two flags under this step's own class where it names one, else the engine's: the step's levers' view)
+      const devNow = withClass(dev, gpuClass);
+      cadenceFacts.surrogateOn = surrogateOn;
+      cadenceFacts.playOrPaint = playOrPaint;
+      cadenceFacts.motionAlpha = motionAlpha;
+      cadenceFacts.tier = tier;
+      cadenceFacts.zooming = zooming;
+      cadenceFacts.swipeFast = swipeFast;
+      const { mAlpha, tierNow, disableTier0Surrogate, surrogateActive } = stepCadence(devNow, cadenceFacts, cadenceOut);
       if (surrogateActive && !forceStep && (surrogateTick++ & 1) === 1) {
         surrogateAccumDt = Math.min(1 / 20, surrogateAccumDt + dt);
         if (splats && splats.length) {

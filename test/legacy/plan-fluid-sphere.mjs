@@ -59,3 +59,25 @@ export function simFaceRes({ lowTier, isPhone, isTouch, glGpuClass, G, BASE_SIM_
   //>>>
   return wantSimRes;
 }
+
+/** Whether this step is one of those left out under motion or at a lower level, and what the step reads of that. */
+export function stepCadence({ surrogateOn, playOrPaint, motionAlpha, tier, zooming, swipeFast, gpuClassNow }) {
+  //<<< src/fluid-sphere-gl.js:1276-1277
+      const mAlpha = surrogateOn && !playOrPaint && Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
+      const tierNow = Number.isFinite(tier) ? Math.max(0, Math.round(tier)) : 0;
+  //>>>
+  //<<< src/fluid-sphere-gl.js:1279-1289
+      const isZooming = !!zooming;
+      const isSwipeFast = !isZooming && !playOrPaint && !!swipeFast;
+      const strong = gpuClassNow === 'desktop_high' || gpuClassNow === 'tablet_high';
+      const disableTier0Surrogate = strong && tierNow === 0;
+      // (A globe that stands or goes slowly takes every step of its flow at tier 1 too on a tablet and a strong desktop,
+      // as the plane does: the flow stood still in every second frame from the one that the quality fell in, and that
+      // is seen, as its smaller ink is not. His note of Fri 11 Dec 2026, 17:57: "Maybe the quality should drop gradually".)
+      const surrogateActive = surrogateOn && !isZooming && !playOrPaint && (
+        (!disableTier0Surrogate && (mAlpha > 0.28 || (isSwipeFast && mAlpha > 0.15)))
+        || tierNow >= (strong ? 2 : 1)
+      );
+  //>>>
+  return { mAlpha, tierNow, disableTier0Surrogate, surrogateActive };
+}
