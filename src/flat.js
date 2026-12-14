@@ -36,9 +36,6 @@ export function modelOf(st) {
   return { L, h, pts, v1: [L, 0], v2: [2 * s, 2 * h] };
 }
 
-/** Where the cone point f stands in the picture (one copy). */
-export const conePointFlat = (st, f) => apply(st.view, modelOf(st).pts[f]);
-
 /**
  * Everything the pattern pane draws, within the distance R of the picture's centre:
  *   cones [{ f, T, p }]  a copy of the cone point f at p; T carries the collar of f (drawn round its model point) there

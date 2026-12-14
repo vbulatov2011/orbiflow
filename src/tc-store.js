@@ -11,13 +11,11 @@
 //   time     each generator's offset in time, in m-th parts of the period
 
 const fresh = () => ({ sig: '', set: 0, n: 1, generic: false, col: [], perms: [], m: 1, time: [] });
-let state = fresh(), rev = 0, uid = 1;
+let state = fresh(), uid = 1;
 const listeners = new Set();
 
 /** The assignment that is on (do not change it in place: tcSet). */
 export const tcGet = () => state;
-/** How many times it has changed. */
-export const tcRev = () => rev;
 /**
  * Which assignment is on, as a number: every change that someone made (tcSet) is a new one. The same assignment said
  * in other generators (tcRewrite: the surface was reshaped, and its generators are other ones) keeps its number.
@@ -31,7 +29,7 @@ const tidyCounts = () => {
 export function tcSet(patch) {
   state = { ...state, ...patch };
   tidyCounts();
-  rev++; uid++;
+  uid++;
   for (const f of listeners) { try { f(state, { rewrite: false }); } catch { /* a listener's own trouble */ } }
   return state;
 }
@@ -43,7 +41,6 @@ export function tcSet(patch) {
 export function tcRewrite(patch) {
   state = { ...state, ...patch };
   tidyCounts();
-  rev++;
   const at = state;
   Promise.resolve().then(() => { if (state !== at) return; for (const f of listeners) { try { f(state, { rewrite: true }); } catch { /* a listener's own trouble */ } } });
   return state;

@@ -897,6 +897,5 @@ export function tcViewInto(tc, T) {
   return mul3(tc.reps[vi], T);
 }
 
-/** The colour number and the part of the period of the copy `vi`, for a thing whose own colour number at home is `c`. */
+/** The colour number of the copy `vi`, for a thing whose own colour number at home is `c`. */
 export const tcColorOf = (tc, vi, c = 0) => tc.vals[vi].p[c % tc.n];
-export const tcPhaseOf = (tc, vi) => tc.vals[vi].t / tc.m;

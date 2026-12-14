@@ -19,14 +19,14 @@ import {
 } from './signature.js';
 import {
   defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, tidyHigh, tubeView,
-  isHyperbolic, areaOf, cusped, funnelled, funnelAt, checkState, centreView, homeRoot, conePoint, tileHere, locate,
+  isHyperbolic, areaOf, cusped, funnelled, funnelAt, checkState, centreView, homeRoot, tileHere, locate,
   isCross, isArc, isHalfFunnel, isElementary, isMirrorDouble, advanceStar238cPerm,
   LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL,
 } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
 import {
   isFlat, defaultFlat, piecesFlat, canCutFlat, findArcFlat, cutFlat, joinFlat,
-  setLengthFlat, setTwistFlat, move, conePointFlat, modelOf, FLAT_LEN_MIN, FLAT_LEN_MAX,
+  setLengthFlat, setTwistFlat, move, modelOf, FLAT_LEN_MIN, FLAT_LEN_MAX,
 } from './flat.js';
 import {
   euclidKey, defaultEuclid, featuresEuclid, cutsEuclid, piecesEuclid,
@@ -46,9 +46,6 @@ export {
   MAX_ORDER, MAX_CONES, MAX_FEATURES, MAX_CORNERS,
   stepSphere, badDiagram, fenceEuclid,
 };
-
-/** Cuts are drawn in ink; they are told apart by their number. */
-export const CUT_INK = '#22222a';
 
 const SUB = '₀₁₂₃₄₅₆₇₈₉';
 const subNum = (n) => String(n).split('').map((d) => SUB[Number(d)] || d).join('');
@@ -113,7 +110,6 @@ export function makeModel(sig) {
 
 export const refresh = (m) => { if (m.kind === 'H') m.geo = geometry(m.st); m._rev = (m._rev || 0) + 1; return m; };
 export const refreshView = (m) => { if (m.kind === 'H') m.geo = m.geo ? reposition(m.geo, m.st) : geometry(m.st); return m; };
-export const ordersOf = (m) => m.st.orders || [];
 /** The corners of each mirror, in the order of the mirrors: [] for a mirror with none. */
 const mirrorsIn = (st) => Array.from({ length: st.B || 0 }, (_, k) => ((st.crowns || [])[k] ? st.crowns[k].corners.map((j) => st.corners[j]) : []));
 /** How many open funnels (they are the first of the state's mirrors). */
@@ -160,7 +156,6 @@ export function sigOf(m) {
 export const sigText = (m) => sigTextOf(sigOf(m));
 /** The signature as an address writes it: Spacesheep-safe [A-Za-z0-9_.*] (round-tripable by parseSignature). */
 export const sigToken = (m) => sigTokenOf(sigOf(m));
-export const nameOf = (m, f) => (LETTERS[f] || 'P') + orderText((m.st.orders || [])[f]);
 
 /**
  * The features, in the order of their colours: cone points, handle ports (o- / o+), mirrors, funnels, crowns,
@@ -625,12 +620,6 @@ export function recentre(m) {
  */
 export function forgetCam(m) {
   if (m.geo) { m.geo.cam = null; m.geo.camPrev = null; m.geo.camEpoch = (m.geo.camEpoch || 0) + 1; m.geo._expectedView = null; m.geo._expectedRoot = -1; }
-}
-
-export function coneAt(m, f) {
-  if (m.kind === 'B' || m.kind === 'S') return null;
-  if (m.kind === 'E') return m.euclid ? null : conePointFlat(m.st, f);
-  return m.geo && m.geo.home && m.geo.home[f] ? conePoint(m.geo, f) : null;
 }
 
 // ---- the address: enough to come back to the same shape and the same cuts

@@ -17,7 +17,6 @@ const cap = (s) => s[0].toUpperCase() + s.slice(1);
 const TURNS = { 2: 'a half turn', 3: 'a third of a turn', 4: 'a quarter turn', 5: 'a fifth of a turn', 6: 'a sixth of a turn', 7: 'a seventh of a turn', 8: 'an eighth of a turn', 9: 'a ninth of a turn' };
 /** a fifth of a turn; 1/12 of a turn */
 const turnText = (n) => TURNS[n] || `1/${n} of a turn`;
-const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) [a, b] = [b, a % b]; return a || 1; };
 
 /** What a signature holds, counted. */
 function partsOf(sig) {

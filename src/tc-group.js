@@ -285,7 +285,6 @@ export const permMul = (p, q) => q.map((x) => p[x]);
 export function permInv(p) { const out = new Array(p.length); for (let i = 0; i < p.length; i++) out[p[i]] = i; return out; }
 export const permIsId = (p) => p.every((x, i) => x === i);
 export const permShift = (n, d) => Array.from({ length: n }, (_, i) => mod(i + d, n));
-export const permOk = (p, n) => Array.isArray(p) && p.length === n && p.slice().sort((a, b) => a - b).every((x, i) => x === i);
 /** A permutation in cycles, colours counted from 1: "(1 2)(3 4 5)", or "e". */
 export function permCycles(p) {
   const seen = new Array(p.length).fill(false), out = [];
