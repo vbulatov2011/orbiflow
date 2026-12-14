@@ -277,13 +277,14 @@ test('the free names of a statement: bound by declarations, parameters, loops an
   const free = (src) => { const toks = tokensOf(src); return [...freeNamesOf(toks, 0, toks.length - 1)].sort(); };
   assert.deepEqual(free('const a = b + c;'), ['b', 'c']);
   assert.deepEqual(free('f(({ a, b: c = d, ...e }) => a + c + e + g);'), ['d', 'f', 'g']);
-  assert.deepEqual(free('for (const x of xs) use(x); use(x);'), ['use', 'x', 'xs']);
+  assert.deepEqual(free('for (const x of xs) use(x); use(x);'), ['of', 'use', 'x', 'xs'], '(`of` is read as a name: no top level declares one)');
   assert.deepEqual(free('try { a(); } catch (e) { b(e); } c(e);'), ['a', 'b', 'c', 'e']);
   assert.deepEqual(free('const o = { key: v, short, [k]: 1, m(p) { return p + q; } };'), ['k', 'q', 'short', 'v']);
   assert.deepEqual(free('x.y.z; ({ ...spread }); outer: for (;;) break outer;'), ['spread', 'x']);
   assert.deepEqual(free('function f(a = b) { var c = a; return c + f; } g(f);'), ['b', 'g']);
   assert.deepEqual(free('const h = (p) => p\n  + p;'), ['p'], 'an arrow\'s body ends early, at a new line: its name after is free (more, never less)');
   assert.deepEqual(free('{ let leave = 1; use(leave); } leave(2);'), ['leave', 'use'], 'a name of a block is not the one outside it');
+  assert.deepEqual(free('const of = 1; set(of, get); for (const x of xs) x; class C { static m() {} get g() { return 1; } }').filter((n) => !['C', 'm', 'g'].includes(n)), ['get', 'set', 'static', 'xs'], 'a contextual word can be a name (a helper called set or get): taken as one');
   const toks = tokensOf('a = 1; b++; c += 2; d == 3; e => e; --f;');
   assert.deepEqual(freeUsesOf(toks, 0, toks.length - 1).filter(({ k }) => writesAt(toks, k)).map((u) => u.name), ['a', 'b', 'c', 'f']);
 });

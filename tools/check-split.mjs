@@ -45,11 +45,12 @@ import { tokensOf, statementsOf, outlineOfCheck, mapOf, SECTIONS_START, SECTIONS
 // function or the loop it is made for; a name after a dot, an object's key, a label is no use of a name. Where it
 // cannot tell where a scope ends it ends it early: a name is then taken as free, and imported when the file has it to
 // import (more, never less).
+// (the words of the language that never name a binding; `async`, `of`, `get`, `set` and `static` can, and are read as
+// names: a use of one where it is a word is no name a top level declares, so it costs nothing)
 const KEYWORDS = new Set([
   'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do', 'else', 'export',
   'extends', 'false', 'finally', 'for', 'function', 'if', 'import', 'in', 'instanceof', 'let', 'new', 'null', 'return',
-  'super', 'switch', 'this', 'throw', 'true', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield', 'async', 'of',
-  'get', 'set', 'static', 'arguments',
+  'super', 'switch', 'this', 'throw', 'true', 'try', 'typeof', 'var', 'void', 'while', 'with', 'yield', 'arguments',
 ]);
 const OPENERS = new Set(['(', '[', '{']), CLOSERS = new Set([')', ']', '}']);
 const isP = (t, v) => Boolean(t) && t.t === 'p' && t.v === v;
