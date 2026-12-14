@@ -16,7 +16,11 @@
 //   A second: draw2 hands the pane a crown's corners after the features (page-loop.js drawOptsBase: colors, orders,
 //   names and the commas each have an entry more for every corner of m.st.corners, so `n` is larger on the page for
 //   2*23 and the crowns); the options here have the features alone (optionsOf). Both are for P1 step 2's twin to
-//   make as the page makes them (the second look of Mon 14 Dec 2026, its notes).
+//   make as the page makes them (the second look of Mon 14 Dec 2026, its notes). A third: draw2 hands the figure's
+//   angle (theta) and the Fluid's domain on every draw; here only the views that ask for them do (the probes made
+//   for them, since the third look's R3-S1), so that every earlier line stays as it was; the others hand null.
+//   Of the same family, for P1 step 2's twin (the third look's note): sphereWeave, always null here, and carryNames,
+//   which draw2 sets while the hand carries a decomposed surface's names, false here.
 //   Standing in:
 //   - #c2 and the three pools (and any canvas a painter makes): 2D contexts that write every call and every property
 //     set into a running digest, one digest line a canvas between two events. A clear (clearRect) and a canvas laid
@@ -38,7 +42,7 @@
 //     alone. Timers run after each step, in their order.
 //
 // WHAT A LINE IS (one event, in the order it happened; `#…` is a digest of the canonical form of a value)
-//   # <step>                          the script's step (the same on every tree: the differ names the one before)
+//   # <step> <label>                  the script's step (the same on every tree: the differ names the one before)
 //   now                               the clock was read (the zoom's step, once a draw; the names' fading)
 //   2d <canvas> <n> #…                what that canvas was asked since the line before: n calls, their digest
 //   clear <canvas> <x,y,w,h>          a clearRect
@@ -897,7 +901,10 @@ function optionsOf(v, ctx) {
     motion: motionFor(v, ctx, m, uhpAngle),
     lod: v.lod || 0, drsTier: v.drsTier || 0, fluid: !!v.fluid, fluidOverlaySkip: !!v.skip, marks: v.marks !== false, zoom: v.zoomNear ? nearZoom(v, ctx, m) : v.zoom || 1, sceneR: v.sceneR && !v.empty ? (s.sceneRs.get(key) || 0) : 0,
     captureSharp: !!v.captureSharp,
-    model: m, theta: null, domain: null, print: v.print || 'none', st: m.st,
+    // (the figure's angle and the Fluid's domain, which draw2 hands (page-loop.js: `theta: thetaNow, domain:
+    // fluidDomainNow`) and the folding pass is handed through buildDomOpts: on the views that say so, since the third
+    // look of Mon 14 Dec 2026 (its R3-S1); null on every other, as before, so that no earlier line moves)
+    model: m, theta: v.theta ? thetaOf(s) : null, domain: v.domain ? fluidDomainOf(s) : null, print: v.print || 'none', st: m.st,
     useDomainGL: v.useDomainGL,
   };
   if (v.commas === 'absent') delete o.commas;                  // (a caller that hands no commas: the tests, the bad orbifold's draw)
@@ -910,6 +917,20 @@ function optionsOf(v, ctx) {
     if (v.under === 'meshNo') o.underMesh = ctx.under.meshNo;
   }
   return o;
+}
+
+/**
+ * The figure's angle, a number for each feature (page.js figureTheta: print.theta, the shifts added), some of them not
+ * 0: its numbers are on the tape (the folding pass's options are digested whole).
+ */
+function thetaOf(s) {
+  return s.feats.map((_, i) => (i % 2 === 0 ? +(0.25 + 0.05 * i).toFixed(2) : 0));
+}
+
+/** A stand-in for the Fluid's domain (fluid.domain()), named: nothing reads it but the folding pass, which is scripted. */
+function fluidDomainOf(s) {
+  if (!s.fluidDomain) s.fluidDomain = label({ kind: s.m.kind, of: s.name }, `fluid-domain:${s.name}`);
+  return s.fluidDomain;
 }
 
 /** How large each feature's marks are drawn (marks.js markUnits, as draw2 makes them when it needs them), once a scene. */
@@ -1105,6 +1126,13 @@ function playStep(step, ctx) {
       else ctx.lib.modelMod.pan(m, [0, 0, 1], [step.by, 0, 1]);
       s.pans++;
       for (const k of [...s.scenes.keys()]) if (k !== 'canon') { s.scenes.delete(k); s.sceneRs.delete(k); }
+      return;
+    }
+    case 'carryFlat': {
+      // the names carried by the hand on the flat plane (page.js, a drag of the flat plane: disc.carryFlat), after a
+      // pan of its model; a step of the probes alone (the tour's pans of a flat surface carry no names, as before)
+      if (step.by) D.carryFlatBy((p) => [p[0] + step.dx, p[1] + step.dy, 1]);
+      else D.carryFlat(step.dx, step.dy);
       return;
     }
     case 'redraw': D.redrawGL(); return;

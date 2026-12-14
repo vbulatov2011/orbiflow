@@ -22,7 +22,7 @@
 //   --seeds n,n,...            each run played under these seeds instead of its own (ids become <run>@<seed>)
 //   --steps n                  each run's tour this many steps long (a wider sweep: 20,000 draws a seed is --steps
 //                              6000 over the five runs, about 2 minutes a seed with four threads); the probes
-//                              (tools/lib/pane-cells.mjs probeSteps, 244 steps) come after the tour in every run
+//                              (tools/lib/pane-cells.mjs probeSteps, 436 steps) come after the tour in every run
 //   --jobs n                   threads at once (default 4; one run to a thread, always: modules keep state)
 //   --root <dir>               play another tree's src/ than this one's (the tool and the script are always this tree's)
 //   --full                     (--record) a value on a line as its canonical text, not its digest: for reading one
@@ -193,8 +193,12 @@ export function takeOut(rev, repo = REPO) {
   const full = execFileSync('git', ['-C', repo, 'rev-parse', '--verify', rev + '^{commit}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const dir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'pane-tape-'));
   takenOut.add(dir);
-  const tar = execFileSync('git', ['-C', repo, 'archive', '--format=tar', full, 'src', 'package.json'], { maxBuffer: 1 << 30 });
-  execFileSync('tar', ['-x', '-C', dir], { input: tar });
+  // (through a file, not tar's stdin: on the loaded mini a child handed its input by execFileSync once failed with
+  // EPIPE here, and once hung for good in the test; Mon 14 Dec 2026)
+  const tarFile = path.join(dir, '.pane-tape-src.tar');
+  execFileSync('git', ['-C', repo, 'archive', '--format=tar', '-o', tarFile, full, 'src', 'package.json'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  execFileSync('tar', ['-x', '-f', tarFile, '-C', dir], { stdio: ['ignore', 'ignore', 'pipe'] });
+  fs.rmSync(tarFile, { force: true });
   return { dir, full };
 }
 const gitShort = (root) => { try { return execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } };

@@ -33,8 +33,14 @@
 // surface (a 2D shutter at a reduced pool, or the plane drawn by the folding pass, then at once the sphere in GL or in
 // 2D, or the bad orbifold, whose every path writes the pool's scale, and the bad orbifold's its path and the folding
 // result, the same way); the last picture moved to another zoom, refused or drawn, then the frame at that zoom
-// (reprojectGL's undo); the Kagome and plain weaves with weave.gl off. Being after the tour, they leave every line
-// before them as it was: a tape of the probes is the tape without them and more lines after it.
+// (reprojectGL's undo); the Kagome and plain weaves with weave.gl off. Since the third look of Mon 14 Dec 2026, three
+// more after those: the sphere zoomed (its GL try, its kept GL rim, its 2D painter and its marks' warmer at a zoom
+// other than 1, where the disc's radius at the zoom is not its radius at 1); the names after each thing that moves
+// them (the hand's carry, the flat plane's carry, namesMoved, settleNames, resetNames), at rest and not, into each
+// path that writes them (the plane's kept rim, its full frame, its 2D shutter, a folded flat chart, the sphere, the
+// bad orbifold); and the figure's angle and the Fluid's domain handed to the folding pass. 436 steps in all. Being
+// after the tour, they leave every line before them as it was: a tape of the probes is the tape without them and
+// more lines after it.
 
 export const PANES = Object.freeze({
   desk: Object.freeze({ W: 900, H: 700, dpr: 2, screen: [1440, 900], inner: [1440, 860], coarse: false }),
@@ -551,5 +557,72 @@ export function probeSteps(P) {
     for (const weave of ['kagome', 'plain']) draw(sig, chart, { weave, motion: 'big' }, STRANDS_DREW, `the ${weave === 'kagome' ? 'Kagome' : 'plain'} weave, weave.gl off`);
   }
   put({ op: 'flags', f: { 'commas.gl': true, 'weave.gl': true, 'commas.glRest': true }, a: DREW_ALL, dt: 0, label: 'the flags as they stand' });
+
+  // (since the third look of Mon 14 Dec 2026, R3-M1, R3-M3, R3-S1: three groups more, after all the others)
+  // ---- the sphere zoomed. The page draws the sphere at its zoom (page-loop.js, `zoom: patZoom`), and at zoom 1 the
+  // disc's radius at that zoom (Rpx) is its radius at 1 (RpxBase): a slip between the two, in what the sphere's GL
+  // painter is handed, its kept GL rim, its 2D painter or its marks' warmer, is told only at another zoom. Each chart
+  // opened at a zoom: drawn in GL with the marks off (the rim laid, then kept), with the marks on, at a zoom the hand
+  // moved on (the rim laid anew); in 2D under the Fluid with the marks off (the rim laid, then kept); in 2D with the
+  // marks (every GL painter refusing); its marks warmed.
+  for (const [chart, zoom] of [['globe', 1.6], ['projdisc', 1.6], ['lambert', 1.6], ['stereo', 1.6], ['peirce', 1.6], ['globe', 0.7], ['projdisc', 0.7]]) {
+    load('532', chart, zoom);
+    const z = { zoom };
+    draw('532', chart, { ...z, marks: false }, DREW_ALL, `the sphere zoomed ${zoom}: in GL, the marks off, the rim laid`);
+    draw('532', chart, { ...z, marks: false }, DREW_ALL, `the sphere zoomed ${zoom}: in GL, the rim kept`);
+    draw('532', chart, { ...z }, DREW_ALL, `the sphere zoomed ${zoom}: in GL, the marks on`);
+    draw('532', chart, { zoom: +(zoom * 1.1).toFixed(4), marks: false }, DREW_ALL, `the sphere zoomed ${zoom}: in GL, the zoom moved on by the hand`);
+    draw('532', chart, { ...z, marks: false, fluid: true }, DREW_ALL, `the sphere zoomed ${zoom}: in 2D under the Fluid, the rim laid`);
+    draw('532', chart, { ...z, marks: false, fluid: true }, DREW_ALL, `the sphere zoomed ${zoom}: in 2D under the Fluid, the rim kept`);
+    draw('532', chart, { ...z }, NONE_DREW, `the sphere zoomed ${zoom}: in 2D with its marks`);
+    put({ op: 'warm', what: 'sphere', v: probeView('532', chart, { ...z }), a: DREW_ALL, label: `the sphere zoomed ${zoom}: its marks warmed: 532 ${chart}` });
+  }
+
+  // ---- the names after each thing that moves them, at rest and not, into each path that writes them (D.draw: the
+  // plane's kept rim settles them at rest; its full frame and its 2D shutter pick them through the 2D painter; a
+  // folded flat chart, the sphere and the bad orbifold set them as picked at every frame). What moves them: the hand
+  // carrying them (D.carry on the hyperbolic plane, D.carryFlat on the flat one, as page.js does with a drag), the
+  // pattern changed under them (D.namesMoved, a slider), a picture to be read (D.settleNames), and the names put up
+  // afresh (D.resetNames; a load does it too). After each: a frame with the hand on the picture, then two at rest.
+  // (A kept rim that settled the names only when it laid the rim anew lived through every run before this group.)
+  const BLUR_2D_NAMES = { ...NONE_DREW, blur: DREW_ALL.blur };
+  for (const [sig, chart, patch, a, what, movers] of [
+    ['3333', 'disc', { print: 'chain' }, STRANDS_DREW, 'the plane\'s kept rim, the strands\' painter', ['carry', 'moved', 'settle', 'reset']],
+    ['3333', 'uhp', { print: 'chain' }, DREW_ALL, 'the half-plane\'s kept rim, the folding pass', ['carry', 'moved', 'settle', 'reset']],
+    ['*632', 'plane', {}, DREW_ALL, 'the flat plane\'s kept rim', ['carryFlat', 'moved', 'settle', 'reset']],
+    ['3333', 'disc', { print: 'chain', names: true }, STRANDS_DREW, 'the plane\'s full frame, the names shown', ['carry', 'settle']],
+    ['3333', 'disc', { print: 'chain', names: true, shutter: true }, BLUR_2D_NAMES, 'the plane\'s 2D shutter, the names shown', ['carry', 'settle']],
+    ['*632', 'proj', { names: true }, DREW_ALL, 'a folded flat chart, the names shown', ['moved', 'settle']],
+    ['532', 'globe', { names: true }, DREW_ALL, 'the sphere, the names shown', ['moved', 'settle']],
+    ['23', 'disc', { names: true }, DREW_ALL, 'the bad orbifold, the names shown', ['moved', 'settle']],
+  ]) {
+    const { shutter, ...view } = patch;
+    // (the hand on the picture: moving, and so the 2D shutter where every GL painter refuses; at rest: no motion)
+    const moving = { ...view, rest: false, motion: shutter ? 'big' : 'tiny' };
+    load(sig, chart);
+    draw(sig, chart, view, a, `the names: ${what}: the first frame, at rest`);
+    draw(sig, chart, view, a, `the names: ${what}: at rest`);
+    for (const how of movers) {
+      if (how === 'carry') put({ op: 'pan', v: { sig }, by: 0.08, a, label: `the names: ${what}: the hand carries them: pan ${sig} 0.08` });
+      else if (how === 'carryFlat') {
+        put({ op: 'pan', v: { sig }, by: 0.08, a, dt: 0, label: `the names: ${what}: the hand moves the plane: pan ${sig} 0.08` });
+        put({ op: 'carryFlat', dx: 0.08, dy: 0.048, a, label: `the names: ${what}: the hand carries them: carryFlat` });
+      } else put({ op: 'names', how, a, dt: 0, label: `the names: ${what}: names ${how}` });
+      draw(sig, chart, moving, a, `the names: ${what}: after names ${how}, the hand on it`);
+      draw(sig, chart, view, a, `the names: ${what}: after names ${how}, at rest`);
+      draw(sig, chart, view, a, `the names: ${what}: after names ${how}, at rest again`);
+    }
+  }
+
+  // ---- what draw2 hands the folding pass that no step handed before: the figure's angle (theta) and the Fluid's
+  // domain (page-loop.js; buildDomOpts hands both on). On the plane drawn by the folding pass, on a folded flat chart
+  // (its canRender, then its render), and to the pass's warmer.
+  const TD = { theta: true, domain: true };
+  for (const [sig, chart, patch] of [['3333', 'disc', { print: 'chain' }], ['*632', 'plane', {}], ['*632', 'proj', {}], ['2222', 'riemann', {}]]) {
+    load(sig, chart);
+    draw(sig, chart, { ...patch, ...TD }, DREW_ALL, 'the folding pass handed the figure\'s angle and the Fluid\'s domain');
+    draw(sig, chart, { ...patch, ...TD, motion: 'big', rest: false }, DREW_ALL, 'the same, the hand moving');
+    put({ op: 'warm', what: 'folding', v: probeView(sig, chart, { ...patch, ...TD }), a: DREW_ALL, label: `the folding pass warmed with the figure's angle and the Fluid's domain: ${sig} ${chart}` });
+  }
   return out;
 }

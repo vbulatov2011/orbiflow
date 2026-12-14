@@ -17,6 +17,13 @@
 // command's --disc of a value drawn and nothing else, and its --base, the painters' lanes' proof, against HEAD's own
 // src/ with one value drawn otherwise, each ending 1 at a 2D digest line. And a tree named through a link (macOS's
 // /tmp and /var) played through the hooks, as the tree is: it was not, and that --base test found it.
+// Since the third look of Mon 14 Dec 2026 (R3-M2, R3-M4): no test asserts D.draw's present shape where the painters'
+// lane P1 will run it (the setVisible sweeps are of src/disc.js, not of D.draw's braces; D.draw's length and its count
+// of spoilings are asserted only for the text CHANGES_NOTHING is of; the spoilings are found at any indentation and
+// under either name of the lets), so that the whole file passes on today's tree and on P1's cut of it; and THE CORPUS
+// (below): the spoilings the reviews have shown the tool sees, each held to the place where it is first seen, played
+// in the recorder and through the command (--base and --record of a commit that is not HEAD, --compare, --spoil).
+// It takes the place of the guards written for one blinding each; the DROPPED list of the round before is in it.
 //
 // CHANGES_NOTHING: the spoilings of D.draw (node tools/pane-tape.mjs --spoil) that leave the tape as it is, each with
 // the reason it changes nothing the page does, or why no cell can tell it. The command reads this list from this
@@ -349,17 +356,22 @@ test('the recorder: its own script played twice in two threads is one tape, and 
     /^vis 0$/, /^vis 1$/, /^anchor drop$/, /^clear c2 /, /^clear pool\d /, /^image pool\d -> c2 /, /^under paint ctx:pool0$/, /^now$/, /^read path /, /^read marks #/]) assert.ok(has(re), `no line ${re}`);
 });
 
-/** D.draw's text in disc.js, by its first and last lines (the command finds it by its braces: drawSpanOf). */
-function drawSpanOfText(text) {
-  const from = text.indexOf('\n  D.draw = (o) => {\n') + 1, to = text.indexOf('\n  };\n', from) + 5;
-  return { from, to };
+/**
+ * Every setVisible(true) and setVisible(false) of src/disc.js: where in the text each stands. All ten are D.draw's at
+ * 791c7f8 and after (550 the bad orbifold, 615, 646, 715, 762, 768, 775, 818, 1023, 1058); the painters' lane P1 moves
+ * nine of them out of D.draw's braces into its worlds' functions (step 1), so the sweep is of the file, not of
+ * D.draw's braces (the third look of Mon 14 Dec 2026, its R3-M2: a sweep of the braces saw one site of ten on P1's
+ * tree, and asserted ten).
+ */
+function setVisibleSites(text) {
+  const sites = [...text.matchAll(/setVisible\((true|false)\)/g)].map((m) => m.index);
+  assert.ok(sites.length > 0, 'src/disc.js: no setVisible(true) or setVisible(false) to turn round');
+  return sites;
 }
 
-test('the recorder sees each setVisible of D.draw turned round, on its own script', async () => {
+test('the recorder sees each setVisible of src/disc.js turned round, on its own script', async () => {
   const clean = (await play({ root: ROOT, script: RECORDER_SCRIPT })).lines;
-  const span = drawSpanOfText(DISC);
-  const sites = [...DISC.slice(span.from, span.to).matchAll(/setVisible\((true|false)\)/g)].map((m) => span.from + m.index);
-  assert.equal(sites.length, 10, `${sites.length} setVisible in D.draw`);
+  const sites = setVisibleSites(DISC);
   const res = await Promise.all(sites.map((at) => {
     const was = /setVisible\((true|false)\)/.exec(DISC.slice(at))[1];
     return play({ root: ROOT, script: RECORDER_SCRIPT, discText: DISC.slice(0, at) + `setVisible(${was === 'true' ? 'false' : 'true'})` + DISC.slice(at + `setVisible(${was})`.length), against: clean });
@@ -412,7 +424,8 @@ test('a value a painter draws is on the tape: an argument of a call, a property 
   assert.match(at(aside), /^# 4 /, 'seen where the chain is drawn in 2D');
   // (an argument of a try, and nothing else: the globe's phone rule turned round, which the sphere painter's stand-in
   // does not read: seen only by the try's line, `try sphere-gl #<its arguments>`; the review's H22 is of this kind)
-  const phone = await play({ root: ROOT, script: DRAWN_SCRIPT, against: clean.lines, discText: spoilText(DISC, 'motion: o.motion || null, isPhone: isPhoneS,', 'motion: o.motion || null, isPhone: !isPhoneS,') });
+  // (by a pattern that takes the rule under any name, called or not: P2 step 2 names it phoneForGlobeDraw)
+  const phone = await play({ root: ROOT, script: DRAWN_SCRIPT, against: clean.lines, discText: spoilAt(DISC, /(motion: o\.motion \|\| null, isPhone: )([A-Za-z_$][\w$]*(?:\(\))?),/, '$1!$2,') });
   assert.ok(phone.seen, 'the globe\'s phone rule turned round: the tape did not see it');
   assert.match(phone.seen.line, /^try sphere-gl #/);
   assert.match(at(phone), /^# 6 /, 'seen where the globe is drawn in GL');
@@ -506,13 +519,18 @@ test('the Clocks\' block is cut from this tree\'s page.js, and D.draw is found w
   assert.match(block, /const paneDraw = disc\.draw/);
   assert.match(block, /disc\.renderPath = \(\) =>/);
   assert.doesNotThrow(() => new Function('disc', 'clocksView', 'clocksSync', '$', block));
+  // (D.draw's braces, whatever its length: P1 step 1 cuts it from 560 lines to under 80, its worlds moved into
+  // functions of their own; its length and its count of spoilings are asserted only for the text CHANGES_NOTHING is
+  // of, 791c7f8's, which has 1,338. Until the third look of Mon 14 Dec 2026 (R3-M2) this test asserted more than 100
+  // lines and 500 spoilings, and failed on the very tree it is to prove)
   const span = drawSpanOf(DISC);
-  assert.ok(span.last - span.first > 100, `D.draw at ${span.first}-${span.last}`);
+  assert.ok(span.last > span.first, `D.draw at ${span.first}-${span.last}`);
   assert.match(DISC.slice(span.from, span.to), /^ {2}D\.draw = \(o\) => \{[\s\S]*\n {2}\};$/);
   const s = spoilingsOfSpan(DISC, span);
-  assert.ok(s.length > 500);
+  assert.ok(s.length > 0, 'no spoiling of D.draw');
   assert.ok(s.every((x) => x.from >= span.from && x.to <= span.to && /^D\.draw: .+ #\d+$/.test(x.id)));
   assert.equal(new Set(s.map((x) => x.id)).size, s.length, 'ids are unique');
+  if (textDigest(DISC.slice(span.from, span.to)) === CHANGES_NOTHING_FOR) assert.equal(s.length, 1338, 'the spoilings of the text CHANGES_NOTHING is of');
 });
 
 // A script of the test's own for page.js's block around the pane (spec-painters.md, risk 6: "the Clocks' calls
@@ -549,7 +567,9 @@ test('what page.js\'s block writes on o for the Clocks is on their sync line: th
 
 test('CHANGES_NOTHING is of this text of D.draw, and names only spoilings the command makes of it, each with a reason', (t) => {
   const span = drawSpanOf(DISC);
-  if (textDigest(DISC.slice(span.from, span.to)) !== CHANGES_NOTHING_FOR) { t.skip('D.draw is another text than the list was made for: --spoil makes its list anew'); return; }
+  // (the list is of one text of D.draw, by its digest; a lane that changes D.draw's text, as P1 does from its first
+  // step, has other spoilings with other ids: this part is then skipped, and says so)
+  if (textDigest(DISC.slice(span.from, span.to)) !== CHANGES_NOTHING_FOR) { t.skip(`D.draw is another text than the one CHANGES_NOTHING was made for (${CHANGES_NOTHING_FOR}): its spoilings are other ones, so the list is not held to it; \`node tools/pane-tape.mjs --spoil\` says which of them live, and a lane that keeps the new text makes the list anew`); return; }
   const ids = new Set(spoilingsOfSpan(DISC, span).map((x) => x.id));
   for (const [id, why] of Object.entries(CHANGES_NOTHING)) {
     assert.ok(ids.has(id), `${id}: no such spoiling of D.draw`);
@@ -606,11 +626,8 @@ async function playAgainst(discText, { quickOnly = false, only = null } = {}) {
   return [];
 }
 
-test('each setVisible of D.draw turned round is seen, and so is setVisible put after the anchor\'s drop it came before', async () => {
-  const span = drawSpanOf(DISC);
-  const sites = [...DISC.slice(span.from, span.to).matchAll(/setVisible\((true|false)\)/g)].map((m) => span.from + m.index);
-  assert.ok(sites.length >= 8, `${sites.length} setVisible in D.draw`);
-  for (const at of sites) {
+test('each setVisible of src/disc.js turned round is seen, and so is setVisible put after the anchor\'s drop it came before', async () => {
+  for (const at of setVisibleSites(DISC)) {
     const was = /setVisible\((true|false)\)/.exec(DISC.slice(at))[1];
     const text = DISC.slice(0, at) + `setVisible(${was === 'true' ? 'false' : 'true'})` + DISC.slice(at + `setVisible(${was})`.length);
     const seen = await playAgainst(text);
@@ -694,28 +711,355 @@ test('D.draw cut into its four worlds (ps2_cut.mjs) is the same tape; each of ps
 });
 
 
-// Writes dropped, which plan-mutate's kinds (a value changed, never a statement dropped) do not make, so that --spoil
-// cannot tell whether the probes made for them still see them: the second look's J27, J29, J54 (R2-M1), J49 (R2-S1)
-// and J37 (R2-S2), each lived through the eight runs until its probe group came (tools/lib/pane-cells.mjs probeSteps).
-// By pattern (spoilAt), so that P1's moving and renaming of these lines leaves them found.
-const DROPPED = [
-  ['the sphere drawn in GL keeps the 2D pool\'s scale of the frame before', new RegExp(`(\\n[ \\t]*${LET('renderPath')} = 'sphere-gl';)\\n[ \\t]*${LET('patScale')} = 1\\.0;`), '$1'],
-  ['the bad orbifold keeps the 2D pool\'s scale of the frame before', new RegExp(`\\n[ \\t]*${LET('patScale')} = 1\\.0;(\\n[ \\t]*resetBaseCtx\\(\\);\\n[ \\t]*ctx = baseCtx;\\n[ \\t]*spherePainter\\.paintBad\\()`), '$1'],
-  ['the sphere drawn in 2D keeps the 2D pool\'s scale of the frame before', new RegExp(`\\n[ \\t]*${LET('patScale')} = 1\\.0;(\\n[ \\t]*// The globe \\(or projective/Lambert disc\\) turns under a fixed rim\\.)`), '$1'],
-  ['reprojectGL refused keeps the zoom\'s step it took (its undo dropped)', /if \(!ok\) \{ \[prevDrawZoom, prevDrawKind, prevDrawChart, prevDrawModel, prevDrawAt\] = was; return false; \}/, 'if (!ok) { return false; }'],
-  ['the Kagome weave refused by the strands\' painter when weave.gl is off', /(const glKagome = !glChain && hasAnyWeave && !!o\.woven && !hasAnyCollar && !hasAnyCommas);/, "$1 && !!flag('weave.gl');"],
-  // (and the same class, the round-2 fixer's: the bad orbifold's path, and its folding result, the second look's J30,
-  // which the tour told only by chance in one run of eight)
-  ['the bad orbifold keeps the path of the frame before', new RegExp(`(\\n[ \\t]*if \\(chainGL\\) chainGL\\.setVisible\\(false\\);)\\n[ \\t]*${LET('renderPath')} = '2d';(\\n[ \\t]*c2RimKey = '';)`), '$1$2'],
-  ['the bad orbifold keeps the folding pass\'s result of the frame before', new RegExp(`(\\n[ \\t]*tags\\.list = \\[\\]; tags\\.fresh = false; tags\\.picked = true; tags\\.force = false;)\\n[ \\t]*${LET('domainOpts')} = null; ${LET('domainInfo')} = null;(\\n[ \\t]*if \\(chainGL\\) chainGL\\.setVisible\\(false\\);)`), '$1$2'],
-];
+// ---------------------------------------------------------------------------------------------------- the corpus
+//
+// THE CORPUS (since the third look of Mon 14 Dec 2026, its R3-M4): the spoilings of the pane that the reviews and the
+// fixes have shown the tool sees, each with the place where this tool first sees it: the tool must still see every
+// one of them there or before it. Three looks in a row found narrow blindings of the tool that each passed every
+// guard written for the one before (TS1-TS5, TS8-TS12, TB1-TB29: a value left off one kind of line, one kind of step
+// not played, a command that records the wrong tree); a guard for each blinding has no end. A corpus of what the tool
+// has been seen to see does: any blinding that hides one of these fails here, whichever it is.
+//
+// An entry: [id, what, edits, run, step, kind, n].
+//   edits  [from, to] texts of src/disc.js, whole lines, applied in order, each found exactly once at any indentation
+//          (the painters' lane P1 moves D.draw's worlds into functions two spaces in, step 1) and with either name of
+//          the nine `last…` lets (P1 step 4 makes them `drew.…`); `{ <a file of src/>: edits }` for another file. A
+//          text not found once fails with "the text to spoil is not where it was": the entry asks to follow the text.
+//   place  the run, the step (its line `# <step> …`), the kind of the clean tape's line where the two tapes part
+//          (kindOf: `try sphere-gl`, `read names`, `2d c2`...), and how many lines of that kind the step had up to it
+//          and with it: a place a tool keeps when it adds lines of other kinds, and loses when it writes less.
+// The ids are the reviews': H the first review's (H01-H51), J the second look's, K the round-2 fixer's, L, F, V, W,
+// CR, I, S, R, B, P, KC, Q, D, N, Z, T the third look's (pane-tape.review3.md: its own spoilings, and those of "one
+// kind of line each" it measured each blinding against), CUT1-CUT5 the five spoilings of ps2_cut.mjs's cut and C6
+// its swapped pair, NM and TM this round's (the names' class, R3-M3; work put onto a timer). Each entry's edits were
+// made from the review's own spoiled copy and give it back byte for byte; left out: those that lived rightly (H10,
+// J12, J14, J59, L15, L17) and H29 (the projected world's own last `return`, which ends its function on P1's tree).
+// A play stops at the end of the entry's step (the script cut there), so most cost a few hundred steps.
+//
+// To measure the places anew (a tool that sees an entry earlier, or a new entry): `PANE_TAPE_CORPUS=<file> node
+// --test --test-name-pattern corpus test/pane-tape.test.js` plays each entry on every quick run, then the whole
+// ones, and writes { id: [run, step, kind, n] } of the first place to <file> (the test then fails: it is not a check).
 
-test('a write dropped that only another surface, another zoom or a flag tells is seen by the probes: the pool\'s scale, the bad orbifold\'s path and folding result, reprojectGL\'s undo, the Kagome weave\'s flag', async () => {
-  // (desk-q alone: the probes are the same in every run, and nogl-q, with no WebGL2, has no GL path to tell from 2D;
-  // the spoilings at once, a thread each)
-  await cleanTapes(runsOf('desk-q'));
-  const seen = await Promise.all(DROPPED.map(([, re, to]) => playAgainst(spoilAt(DISC, re, to), { only: runsOf('desk-q') })));
-  DROPPED.forEach(([what], i) => assert.ok(seen[i].length > 0, `${what}: the tape did not see it`));
+// <corpus: made by the round-3 fixer from the reviews' spoiled copies; see the comment above>
+export const CORPUS = [
+  ["H01", "two draws swapped: the ring's shutter lays the print under it after the pattern", [["          if (underPaint) underPaint(pat2dCtx);", ""], ["          if (chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, travelPx: ringTravel, patScale })) {", "          if (underPaint) underPaint(pat2dCtx);\n          if (chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, travelPx: ringTravel, patScale })) {"]], "phone-q", 6, "under paint", 1],
+  ["H02", "two draws swapped: the plane's 2D shutter lays the print under it after paintPattern", [["      if (underPaint) underPaint(ctx);", ""], ["    const funnelArt = painter2D.paintPattern(ctx, p2d);", "    const funnelArt = painter2D.paintPattern(ctx, p2d);\n    if (wants2DBlur && underPaint) underPaint(ctx);"]], "desk-q", 27, "under paint", 1],
+  ["H03", "two calls swapped: the refused 2D shutter hides the GL canvas after laying the picture on #c2", [["        chainGL.setVisible(false);\n        ctx.drawImage(pat2d, 0, 0, W, H);", "        ctx.drawImage(pat2d, 0, 0, W, H);"], ["        ctx.drawImage(pat2d, 0, 0, W, H);", "        ctx.drawImage(pat2d, 0, 0, W, H);\n        chainGL.setVisible(false);"]], "phone-q", 31, "vis", 1],
+  ["H04", "setVisible(false) dropped: the plane drawn in 2D", [["        chainGL.setVisible(false);\n        if (!over && !isFluid && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)), dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));", "        if (!over && !isFluid && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)), dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));"]], "desk-q", 25, "vis", 2],
+  ["H05", "setVisible(true) doubled: the plane folded", [["          if (chainGL.setVisible) chainGL.setVisible(true);\n        } else {", "          if (chainGL.setVisible) chainGL.setVisible(true);\n          if (chainGL.setVisible) chainGL.setVisible(true);\n        } else {"]], "desk-q", 24, "2d c2", 1],
+  ["H06", "setVisible(false) dropped: the Fluid", [["      if (chainGL && !underPaint) chainGL.setVisible(false);", ""]], "desk-q", 2, "vis", 2],
+  ["H07", "rim key not written: the plane's rim redrawn at every rim-only frame", [["          c2RimKey = rimKey;\n        }\n        if (rest) { tags.fresh = false; tags.force = false; tags.picked = true; }", "        }\n        if (rest) { tags.fresh = false; tags.force = false; tags.picked = true; }"]], "desk-q", 52, "clocks setOn", 1],
+  ["H08", "rim key without the theme: the plane's kept rim keeps its colour when the theme changes", [["        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);", "        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);"]], "phone-q", 308, "2d c2", 1],
+  ["H09", "rim key without the zoom: the plane's kept rim keeps its radius while a zoom runs", [["        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);", "        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0);"]], "phone-q", 311, "clocks setOn", 1],
+  ["H11", "the sphere's kept rim compared without its guard: an empty key matches an empty key", [["      if (rimKey && c2RimKey === rimKey) { setSphereShown(scS); return; }", "      if (c2RimKey === rimKey) { setSphereShown(scS); return; }"]], "phone-q", 134, "2d c2", 1],
+  ["H12", "a reader kept across a draw: lastUsedRimOnly not cleared at the head", [["    lastUsedRimOnly = false;\n    lastUnblurredMarks = false;", "    lastUnblurredMarks = false;"]], "phone-q", 43, "read chainGL", 1],
+  ["H13", "a reader kept across a draw: lastUnblurredMarks not cleared at the head", [["    lastUnblurredMarks = false;", ""]], "phone-q", 286, "read blur", 1],
+  ["H14", "a reader kept across a draw: the folding result kept when the plane tries no GL", [["      lastDomainOpts = null;\n      lastDomainInfo = null;\n    }\n    // In H, names are painted by paintOverlay *after* the shutter on", "    }\n    // In H, names are painted by paintOverlay *after* the shutter on"]], "desk-q", 25, "read blur", 1],
+  ["H15", "a reader kept across a draw: lastPatScale not written on the plane", [["    lastPatScale = patScale;", ""]], "phone-q", 25, "read lod", 1],
+  ["H16", "a reader kept across a draw: lastLod and lastDrsTier not written", [["    lastLod = lod;\n    lastDrsTier = drsTier;", ""]], "desk-q", 1, "read lodState", 1],
+  ["H17", "a reader kept across a draw: pendingMarkStats not cleared when GL drew no cones", [["    } else {\n      pendingMarkStats = null;", "    } else {"]], "desk-q", 29, "read marks", 1],
+  ["H18", "the 2D fallback where WebGL2 was: commas alone never by the strands' painter", [["        if (glChain || glWeave || glCommas) {", "        if (glChain || glWeave) {"]], "desk-q", 37, "try strands-gl", 1],
+  ["H19", "the 2D fallback where WebGL2 was: the folded flat chart refused when commas are on", [["      if (!isFluid && !over && !hasAnyWeaveE && (!hasAnyCollarE || canUseChainGL(o.collar)) && o.useDomainGL !== false) {", "      if (!isFluid && !over && !hasAnyWeaveE && !(o.commas && o.commas.polys && o.commas.polys.some(Boolean)) && (!hasAnyCollarE || canUseChainGL(o.collar)) && o.useDomainGL !== false) {"]], "desk-q", 13, "ask folding.can", 1],
+  ["H20", "the 2D fallback where WebGL2 was: the sphere drawn in 2D when names are on", [["      if (!isFluid && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {", "      if (!isFluid && o.sphereCanonScene && !(o.names && o.names.some(Boolean)) && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {"]], "desk-q", 135, "try sphere-gl", 1],
+  ["H21", "the 2D fallback where WebGL2 was: the Clocks' mesh shutter on the hyperbolic plane only", [["    if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && o.motion?.open > 0 && chainGL?.isReady()) {", "    if (underPaint && o.underMesh && o.kind === 'H' && canMeshMarks && !over && !funnels && !o.preview && o.motion?.open > 0 && chainGL?.isReady()) {"]], "desk-q", 28, "try mesh", 1],
+  ["H22", "the globe's phone rule read from the window where it read the screen", [["          (typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500) ||", "          (typeof screen !== 'undefined' && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500) ||"]], "phone-q", 150, "try sphere-gl", 1],
+  ["H23", "a clear moved after a draw: the bad orbifold's picture wiped", [["      resetBaseCtx();\n      ctx = baseCtx;\n      spherePainter.paintBad(ctx, { o, W, H, cx, cy, Rpx, dark, ground, ink });", "      ctx = baseCtx;\n      spherePainter.paintBad(ctx, { o, W, H, cx, cy, Rpx, dark, ground, ink });"], ["      spherePainter.paintBad(ctx, { o, W, H, cx, cy, Rpx, dark, ground, ink });", "      spherePainter.paintBad(ctx, { o, W, H, cx, cy, Rpx, dark, ground, ink });\n      resetBaseCtx();"]], "desk-q", 149, "2d c2", 1],
+  ["H24", "a clear moved after a draw: the ring's refused shutter with a print under it lays the picture, then clears", [["            resetBaseCtx();\n            baseCtx.drawImage(pat2d, 0, 0, W, H);", "            baseCtx.drawImage(pat2d, 0, 0, W, H);"], ["            baseCtx.drawImage(pat2d, 0, 0, W, H);", "            baseCtx.drawImage(pat2d, 0, 0, W, H);\n            resetBaseCtx();"]], "phone-q", 6, "2d c2", 1],
+  ["H25", "a question asked elsewhere: ensureDomainGLPass dropped from the plane", [["      ensureDomainGLPass();\n      if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {", "      if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {"]], "desk-1", 144, "chain getGL", 1],
+  ["H26", "a question dropped: syncChainGLSize before the plane's folding render", [["        syncChainGLSize();\n        const domOpts = buildDomOpts(o, { ...commonGLOpts, mark: null });", "        const domOpts = buildDomOpts(o, { ...commonGLOpts, mark: null });"]], "phone-2", 1, "size gl.w", 1],
+  ["H27", "the zoom's step lost: the frame keeps the hand's motion (the step still noted)", [["    const effMotion = withZoomStep(o.motion || null, zoomShuts, o.kind, activeChartKey, o.model || null);", "    withZoomStep(o.motion || null, zoomShuts, o.kind, activeChartKey, o.model || null); const effMotion = o.motion || null;"]], "desk-q", 37, "try strands-gl", 1],
+  ["H28", "a body's return lost: the rim-only frame goes on to draw the pattern in 2D too", [["        lastUsedRimOnly = true;\n        return;", "        lastUsedRimOnly = true;"]], "desk-q", 37, "clocks setOn", 1],
+  ["H30", "a question asked twice: the folded flat chart asks canRender again before it renders", [["          if (domainGLPass.canRender(domProbe)) {", "          if (domainGLPass.canRender(domProbe) && domainGLPass.canRender(domProbe)) {"]], "desk-q", 13, "size gl.w", 1],
+  ["H31", "a reader's rule changed outside D.draw: lodState takes the pool's scale on the 2D shutter only", [["    if (path === '2d-blur' || path === '2d') {", "    if (path === '2d-blur') {"]], "phone-q", 31, "read lodState", 1],
+  ["H32", "canUseChainGL asked once more at the head of every draw (the spec: it stays where it is)", [["    const effMotion = withZoomStep(o.motion || null, zoomShuts, o.kind, activeChartKey, o.model || null);", "    canUseChainGL(o.collar); const effMotion = withZoomStep(o.motion || null, zoomShuts, o.kind, activeChartKey, o.model || null);"]], "desk-q", 1, "now", 1],
+  ["H33", "a refusal's effects lost: the plane's refused folding render keeps the last result", [["          lastDomainOpts = null;\n          lastDomainInfo = null;\n        }\n      } else {", "        }\n      } else {"]], "phone-q", 43, "ask blurInfo", 1],
+  ["H34", "the anchor dropped twice: the plane folded drops it again after showing the canvas", [["          if (chainGL.setVisible) chainGL.setVisible(true);\n        } else {", "          if (chainGL.setVisible) chainGL.setVisible(true);\n          if (chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();\n        } else {"]], "desk-q", 24, "2d c2", 1],
+  ["H35", "rim key without the theme, in the plane's key and reprojectGL's alike: the kept rim keeps its colour when the theme changes", [["        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);", "        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);"], ["    const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|0|' + D.zoom.toFixed(4);", "    const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + uhpAngle + '|0|' + D.zoom.toFixed(4);"]], "phone-q", 308, "2d c2", 1],
+  ["H36", "rim key without the zoom, in the plane's key and reprojectGL's alike: the kept rim keeps its radius while a zoom runs", [["        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);", "        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0);"], ["    const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|0|' + D.zoom.toFixed(4);", "    const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|0';"]], "phone-q", 530, "2d c2", 1],
+  ["H37", "the plane's kept rim (992): hasSelOverlay without the cones chosen", [["      const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);\n      if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder && !hasSelOverlay) {", "      const hasSelOverlay = selK.size > 0 || !!(o.mark && o.mark.size > 0);\n      if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder && !hasSelOverlay) {"]], "phone-q", 360, "2d c2", 2],
+  ["H38", "the plane's kept rim (992): hasSelOverlay without the cuts chosen", [["      const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);\n      if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder && !hasSelOverlay) {", "      const hasSelOverlay = selC.size > 0 || !!(o.mark && o.mark.size > 0);\n      if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder && !hasSelOverlay) {"]], "desk-q", 75, "2d c2", 2],
+  ["H39", "the plane's kept rim (992): hasSelOverlay without the marked feature", [["      const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);\n      if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder && !hasSelOverlay) {", "      const hasSelOverlay = selC.size > 0 || selK.size > 0;\n      if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder && !hasSelOverlay) {"]], "phone-q", 114, "2d c2", 2],
+  ["H40", "the folded flat chart's rim (722): hasSelOverlay without the cuts chosen", [["              const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);\n              const needRim = D.euclidChart === 'proj' || D.euclidChart === 'riemann';", "              const hasSelOverlay = selC.size > 0 || !!(o.mark && o.mark.size > 0);\n              const needRim = D.euclidChart === 'proj' || D.euclidChart === 'riemann';"]], "phone-q", 381, "2d c2", 2],
+  ["H41", "the marks off with something chosen (657): chosen without the cuts", [["    const lit = o.mark || null, chosen = marksOff && (selC.size > 0 || selK.size > 0 || !!(lit && lit.size));", "    const lit = o.mark || null, chosen = marksOff && (selC.size > 0 || !!(lit && lit.size));"]], "desk-q", 74, "try folding", 1],
+  ["H42", "the Clocks' mesh (859): hasSelOverlay without the cones chosen", [["    const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);\n    // In H/E, marks (cones, lines, segs, glides, ideal) render directly into the shutter's", "    const hasSelOverlay = selK.size > 0 || !!(o.mark && o.mark.size > 0);\n    // In H/E, marks (cones, lines, segs, glides, ideal) render directly into the shutter's"]], "phone-q", 400, "2d c2", 1],
+  ["H43", "the sphere's kept rim in 2D (622) without the theme", [["        ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';", "        ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}` : '';"]], "nogl-q", 193, "2d c2", 1],
+  ["H44", "the folded flat chart's kept rim (725) without the theme", [["                const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${dark}|${D.zoom.toFixed(4)}`;", "                const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${D.zoom.toFixed(4)}`;"]], "phone-q", 328, "2d c2", 1],
+  ["H45", "a reader kept across a draw: shownRef not written for the plane and the flat charts", [["    shownRef = { off: marksOff, cones: conesShown, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown };", ""]], "desk-q", 1, "read shown", 1],
+  ["H46", "a reader kept across a draw: commaStats not made anew at the head", [["    commaStats = { round: 0, plain: 0, sizes: o.commas && o.commas.size ? Array.from(o.commas.size) : [], maxSpanFrac: 0 };", ""]], "desk-q", 13, "read commas", 1],
+  ["H47", "a reader kept across a draw: markStats not emptied when GL drew no cones", [["    if (!glDrewCones) markStats = { n: {}, big: {}, dots: 0 };", ""]], "phone-q", 25, "read marks", 1],
+  ["H48", "a reader kept across a draw: the bad orbifold keeps the names of the surface before it", [["      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;\n      lastDomainOpts = null; lastDomainInfo = null;", "      lastDomainOpts = null; lastDomainInfo = null;"]], "desk-q", 149, "read names", 1],
+  ["H49", "rim key not revisited: the theme dropped from both of the sphere's rim keys alike (:599 and :622)", [["            const sRimKey = needRim ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : `SGL|${W}|${H}|${dpr}`;", "            const sRimKey = needRim ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}` : `SGL|${W}|${H}|${dpr}`;"], ["        ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';", "        ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}` : '';"]], "nogl-q", 193, "2d c2", 1],
+  ["H50", "a drawn value: the plane's kept rim one shade off in the dark theme (a property's value, :1000)", [["            baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();\n          }", "            baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b69' : '#7d8a87'; baseCtx.stroke();\n          }"]], "phone-q", 308, "2d c2", 2],
+  ["H51", "a drawn value: the plane's kept rim one pixel wider (an argument of arc, :999)", [["            if (isUhp) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); } else baseCtx.arc(cx, cy, Rpx, 0, TAU);", "            if (isUhp) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); } else baseCtx.arc(cx, cy, Rpx + 1, 0, TAU);"]], "desk-q", 59, "2d c2", 2],
+  ["J01", "seam f (the half-plane's collar info, :883-946) moved before the Clocks' mesh try: its is2D read before the mesh decides usedGL", [["    if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && o.motion?.open > 0 && chainGL?.isReady()) {\n      const marksOpts = marksOff ? null : {\n        ground, edge, dark, ribbon: RIB, byF, colors: o.colors, selC, selK, n,\n        cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,\n        orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,\n        lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown, lod, sceneR: o.sceneR || 0,\n      };\n      usedGL = chainGL.blurCanvas2D({ paintMesh: o.underMesh, marks: marksOpts, W, H, dpr, cx, cy, Rpx,\n        scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, chart, uhpAngle, motion: o.motion });\n      if (usedGL) lastRenderPath = '2d-blur';\n    }\n    const glInfo = usedGL ? (lastDomainInfo || (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : null)) : null;\n    const glDrewCones = !!(glInfo && glInfo.drewCones);\n    const glDrewLines = !!(glInfo && (glInfo.drewLines || glInfo.drewOverlay));\n    const glDrewSegs = !!(glInfo && (glInfo.drewSegs || glInfo.drewOverlay));\n    const glDrewIdeal = !!(glInfo && (glInfo.drewIdeal || glInfo.drewOverlay));\n", ""], ["    if (usedGL && glDrewCones) {", "    if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && o.motion?.open > 0 && chainGL?.isReady()) {\n      const marksOpts = marksOff ? null : {\n        ground, edge, dark, ribbon: RIB, byF, colors: o.colors, selC, selK, n,\n        cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,\n        orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,\n        lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown, lod, sceneR: o.sceneR || 0,\n      };\n      usedGL = chainGL.blurCanvas2D({ paintMesh: o.underMesh, marks: marksOpts, W, H, dpr, cx, cy, Rpx,\n        scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, chart, uhpAngle, motion: o.motion });\n      if (usedGL) lastRenderPath = '2d-blur';\n    }\n    const glInfo = usedGL ? (lastDomainInfo || (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : null)) : null;\n    const glDrewCones = !!(glInfo && glInfo.drewCones);\n    const glDrewLines = !!(glInfo && (glInfo.drewLines || glInfo.drewOverlay));\n    const glDrewSegs = !!(glInfo && (glInfo.drewSegs || glInfo.drewOverlay));\n    const glDrewIdeal = !!(glInfo && (glInfo.drewIdeal || glInfo.drewOverlay));\n\n    if (usedGL && glDrewCones) {"]], "desk-q", 197, "try mesh", 1],
+  ["J02", "what GL drew (glInfo, glDrewCones/Lines/Segs/Ideal) asked before the Clocks' mesh try, not after it", [["    if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && o.motion?.open > 0 && chainGL?.isReady()) {", "    const glInfo = usedGL ? (lastDomainInfo || (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : null)) : null;\n    const glDrewCones = !!(glInfo && glInfo.drewCones);\n    const glDrewLines = !!(glInfo && (glInfo.drewLines || glInfo.drewOverlay));\n    const glDrewSegs = !!(glInfo && (glInfo.drewSegs || glInfo.drewOverlay));\n    const glDrewIdeal = !!(glInfo && (glInfo.drewIdeal || glInfo.drewOverlay));\n    if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && o.motion?.open > 0 && chainGL?.isReady()) {"], ["    const glInfo = usedGL ? (lastDomainInfo || (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : null)) : null;\n    const glDrewCones = !!(glInfo && glInfo.drewCones);\n    const glDrewLines = !!(glInfo && (glInfo.drewLines || glInfo.drewOverlay));\n    const glDrewSegs = !!(glInfo && (glInfo.drewSegs || glInfo.drewOverlay));\n    const glDrewIdeal = !!(glInfo && (glInfo.drewIdeal || glInfo.drewOverlay));\n", ""], ["    if (o.kind === 'H' && isUhp && !over && sc && sc.tiles) {", "\n    if (o.kind === 'H' && isUhp && !over && sc && sc.tiles) {"]], "desk-q", 28, "ask blurInfo", 1],
+  ["J03", "disc-paint-2d.js paintPattern: the lines and rungs drawn before the cones (cones over lines become lines over cones)", { "disc-paint-2d.js": [["    paintCones(ctx, p);\n    paintFunnelCuffs(ctx, p, funnelArt);", ""], ["    paintLinesAndRungs(ctx, p);", "    paintLinesAndRungs(ctx, p);\n    paintFunnelCuffs(ctx, p, funnelArt);\n    paintCones(ctx, p);"]] }, "nogl-q", 23, "2d c2", 2],
+  ["J04", "disc-paint-2d.js paintOverlay: the names drawn before the cut preview", { "disc-paint-2d.js": [["    paintPreview(ctx, p);", ""], ["    paintRimAndCusps(ctx, p, ideal);", "    paintPreview(ctx, p);\n    paintRimAndCusps(ctx, p, ideal);"]] }, "desk-4", 147, "2d c2", 2],
+  ["J05", "disc-paint-sphere.js paintSphereGlobe: the commas drawn over the collars, not under", { "disc-paint-sphere.js": [["    else { paintSphereCommas2D(); paintSphereCollars2D(); }", "    else { paintSphereCollars2D(); paintSphereCommas2D(); }"]] }, "phone-2", 959, "2d c2", 2],
+  ["J06", "the folded flat chart's commas count moved into the branch that lays the rim: a kept rim leaves round 0", [["                }\n                if (o.commas && o.commas.polys) { commaStats.round = o.commas.polys.reduce((s, p) => s + (p ? p.length : 0), 0); commaStats.plain = 0; }", "                  if (o.commas && o.commas.polys) { commaStats.round = o.commas.polys.reduce((s, p) => s + (p ? p.length : 0), 0); commaStats.plain = 0; }\n                }\n                if (o.commas && o.commas.polys) { commaStats.round = o.commas.polys.reduce((s, p) => s + (p ? p.length : 0), 0); commaStats.plain = 0; }"], ["                if (o.commas && o.commas.polys) { commaStats.round = o.commas.polys.reduce((s, p) => s + (p ? p.length : 0), 0); commaStats.plain = 0; }\n                lastPatScale = 1.0; lastUsedRimOnly = false;", "                lastPatScale = 1.0; lastUsedRimOnly = false;"]], "phone-q", 93, "read commas", 1],
+  ["J07", "the sphere drawn in 2D (:615): the GL canvas left as it was", [["\n      if (chainGL) chainGL.setVisible(false);", ""], ["      lastRenderPath = '2d';\n      lastPatScale = 1.0;", "\n      lastRenderPath = '2d';\n      lastPatScale = 1.0;"]], "desk-q", 124, "vis", 1],
+  ["J08", "the ring's shutter drew (:762): setVisible(true) twice", [["            lastRenderPath = '2d-blur'; lastPatScale = patScale;", "            if (chainGL.setVisible) chainGL.setVisible(true);\n            lastRenderPath = '2d-blur'; lastPatScale = patScale;"]], "phone-q", 1, "clocks setOn", 1],
+  ["J09", "the plane's refused 2D shutter (:1058): the GL canvas left shown over the picture laid on #c2", [["        chainGL.setVisible(false);\n        ctx.drawImage(pat2d, 0, 0, W, H);", "        ctx.drawImage(pat2d, 0, 0, W, H);"]], "phone-q", 31, "vis", 1],
+  ["J10", "the projected chart in 2D (:775): setVisible(false) twice", [["        }\n        if (chainGL) chainGL.setVisible(false);", "        }\n        if (chainGL) chainGL.setVisible(false);\n        if (chainGL) chainGL.setVisible(false);"]], "desk-q", 1, "2d c2", 1],
+  ["J11", "the bad orbifold (:550): the GL canvas left as it was", [["      lastDomainOpts = null; lastDomainInfo = null;\n      if (chainGL) chainGL.setVisible(false);", "      lastDomainOpts = null; lastDomainInfo = null;"]], "desk-q", 149, "vis", 1],
+  ["J13", "the half-plane's turn dropped from the plane's kept-rim key and reprojectGL's alike", [["        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);", "        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);"], ["    const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|0|' + D.zoom.toFixed(4);", "    const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|0|' + D.zoom.toFixed(4);"]], "phone-2", 33, "2d c2", 1],
+  ["J15", "the sphere's chart dropped from both its rim keys alike (:599, :622): a chart changed keeps the other chart's rim", [["            const sRimKey = needRim ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : `SGL|${W}|${H}|${dpr}`;", "            const sRimKey = needRim ? `|${W}|${H}|${dpr}|${Rpx}|${dark}` : `SGL|${W}|${H}|${dpr}`;"], ["        ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';", "        ? `|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';"]], "desk-1", 347, "2d c2", 1],
+  ["J16", "the sphere's chart dropped from its 2D rim key alone (:622)", [["        ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';", "        ? `|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';"]], "phone-q", 198, "clocks setOn", 1],
+  ["J17", "the sphere's GL rim key not written (:603): the rim laid again every frame", [["              c2RimKey = sRimKey;", ""]], "phone-q", 196, "clocks setOn", 1],
+  ["J18", "the canvas restored keeps the rim key (:72, the contextrestored listener dropped): a kept rim not laid again on the restored canvas", [["  canvas.addEventListener('contextrestored', () => { c2RimKey = ''; });", ""]], "phone-q", 247, "2d c2", 1],
+  ["J19", "the plane's rim-only frame clears #c2 every frame, and lays the rim only when the key changed (:996 moved out of the test)", [["        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);", "        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);\n        resetBaseCtx();"], ["          resetBaseCtx();\n          if (o.kind === 'H' && !over) {", "          if (o.kind === 'H' && !over) {"]], "desk-q", 52, "clocks setOn", 1],
+  ["J20", "the folded flat chart's rim-only frame clears #c2 every frame (:727 moved out of the test)", [["                const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${dark}|${D.zoom.toFixed(4)}`;", "                const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${dark}|${D.zoom.toFixed(4)}`;\n                resetBaseCtx();"], ["                  resetBaseCtx();\n                  if (needRim) {", "                  if (needRim) {"]], "phone-q", 93, "clocks setOn", 1],
+  ["J21", "the sphere's 2D kept rim cleared before it is kept (:623)", [["      if (rimKey && c2RimKey === rimKey) { setSphereShown(scS); return; }", "      if (rimKey && c2RimKey === rimKey) { resetBaseCtx(); setSphereShown(scS); return; }"]], "desk-q", 126, "clocks setOn", 1],
+  ["J22", "the ring's shutter: the pool cleared after the Clocks painted into it, before the pattern (:758)", [["          if (underPaint) underPaint(pat2dCtx);", "          if (underPaint) underPaint(pat2dCtx); pat2dCtx.clearRect(0, 0, W, H);"]], "phone-q", 1, "2d pool1", 2],
+  ["J23", "the plane's 2D shutter: the pool cleared after the Clocks painted into it, before the pattern (:1033)", [["      if (underPaint) underPaint(ctx);", "      if (underPaint) { underPaint(ctx); ctx.clearRect(0, 0, W, H); }"]], "desk-q", 27, "2d pool0", 2],
+  ["J24", "the sphere's GL overlay: #c2 cleared after the overlay is painted, not before (:608-610)", [["          resetBaseCtx();\n          ctx = baseCtx;\n          spherePainter.paintSphereGLOverlay(ctx, { o, refSc, useViewOnRef, viewS, nS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, dark, ground, edge, ink, skipMarksDraw, hasNamesS, commaStats, markStats });", "          ctx = baseCtx;\n          spherePainter.paintSphereGLOverlay(ctx, { o, refSc, useViewOnRef, viewS, nS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, dark, ground, edge, ink, skipMarksDraw, hasNamesS, commaStats, markStats });"], ["          spherePainter.paintSphereGLOverlay(ctx, { o, refSc, useViewOnRef, viewS, nS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, dark, ground, edge, ink, skipMarksDraw, hasNamesS, commaStats, markStats });", "          spherePainter.paintSphereGLOverlay(ctx, { o, refSc, useViewOnRef, viewS, nS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, dark, ground, edge, ink, skipMarksDraw, hasNamesS, commaStats, markStats });\n          resetBaseCtx();"]], "desk-q", 133, "2d c2", 1],
+  ["J25", "the folded flat chart's GL overlay: #c2 cleared after the overlay is drawn, not before (:739-741)", [["              c2RimKey = ''; lastPatScale = 1.0;\n              resetBaseCtx();", "              c2RimKey = ''; lastPatScale = 1.0;"], ["              drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid: false, overlayOnly: true, glDrewCones: glCones && !hasSelOverlay, glDrewLines: glLines, glDrewSegs: glSegs });", "              drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid: false, overlayOnly: true, glDrewCones: glCones && !hasSelOverlay, glDrewLines: glLines, glDrewSegs: glSegs });\n              resetBaseCtx();"]], "desk-q", 14, "2d c2", 1],
+  ["J26", "lastCoarseCollar not written (:537): lodState keeps the coarse collar of an earlier frame", [["    lastCoarseCollar = collarFast || !!o.coarseCollar;", ""]], "phone-2", 43, "read lodState", 1],
+  ["J27", "the sphere drawn in GL keeps the last patScale (:585)", [["          lastPatScale = 1.0;\n          const refSc = scS && scS.cones && scS.cones.length ? scS : o.sphereCanonScene;", "          const refSc = scS && scS.cones && scS.cones.length ? scS : o.sphereCanonScene;"]], "phone-q", 469, "read lod", 1],
+  ["J28", "the folded flat chart's kept rim keeps the last patScale (:735)", [["                lastPatScale = 1.0; lastUsedRimOnly = false;", "                lastUsedRimOnly = false;"]], "desk-4", 361, "read lod", 1],
+  ["J29", "the bad orbifold keeps the last patScale (:553)", [["      c2RimKey = '';\n      lastPatScale = 1.0;", "      c2RimKey = '';"]], "phone-q", 485, "read lod", 1],
+  ["J30", "the bad orbifold keeps the folding pass's last result (:549): chainGL() and blurInfo() answer from it", [["      lastDomainOpts = null; lastDomainInfo = null;\n      if (chainGL) chainGL.setVisible(false);", "      if (chainGL) chainGL.setVisible(false);"]], "phone-q", 525, "read blur", 1],
+  ["J31", "the sphere keeps the folding pass's last result (:562)", [["      lastDomainOpts = null; lastDomainInfo = null;\n      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;", "      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;"]], "phone-q", 284, "read blur", 1],
+  ["J32", "the folded flat chart drawn by the folding pass keeps the pass's earlier result (:713)", [["              lastDomainInfo = domRes;\n              if (chainGL && chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();", "              if (chainGL && chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();"]], "desk-q", 14, "read blur", 1],
+  ["J33", "redrawGL keeps the coarse collar (:1170, lastCoarseCollar not cleared)", [["    lastLod = 0; lastDrsTier = 0; lastCoarseCollar = false;", "    lastLod = 0; lastDrsTier = 0;"]], "desk-1", 344, "read lodState", 1],
+  ["J34", "the Fluid's frame keeps the last path (:647): a frame that skips the overlay answers the path before it", [["      lastRenderPath = '2d';\n      if (o.fluidOverlaySkip) return;", "      if (o.fluidOverlaySkip) return;"]], "desk-1", 245, "read path", 1],
+  ["J35", "the sphere drawn in GL: lastUnblurredMarks not written (:596)", [["          lastUnblurredMarks = !!(!skipMarksDraw && sphereInfo && sphereInfo.blurActive);", ""]], "phone-q", 284, "read blur", 1],
+  ["J36", "the sphere drawn in GL: its commas not counted (:591)", [["          if (o.sphereCommas && o.sphereCommas.polys) { commaStats.round = o.sphereCommas.polys.length; commaStats.plain = 0; }", ""]], "desk-q", 147, "read commas", 1],
+  ["J37", "the Kagome weave refused by the strands painter when weave.gl is off (the plain weave alone obeys it, :831)", [["        const glKagome = !glChain && hasAnyWeave && !!o.woven && !hasAnyCollar && !hasAnyCommas;", "        const glKagome = !glChain && hasAnyWeave && !!o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('weave.gl');"]], "phone-q", 538, "try strands-gl", 1],
+  ["J38", "commas over outlines never in GL (outlineOnly taken as false, :829)", [["        const outlineOnly = isOutlineOnlyCollar(o.collar);", "        const outlineOnly = false && isOutlineOnlyCollar(o.collar);"]], "phone-q", 43, "try strands-gl", 1],
+  ["J39", "the plane's folding pass refused with commas when commas.glRest is off (it reads commas.gl, :807)", [["      if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {", "      if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.glRest')) && (!hasAnyCollar || canUseChainGL(o.collar)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {"]], "phone-q", 38, "try folding", 1],
+  ["J40", "the sphere's GL try refused when the sphere has commas (:571)", [["      if (!isFluid && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {", "      if (!isFluid && !o.sphereCommas && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {"]], "desk-q", 147, "try sphere-gl", 1],
+  ["J41", "the ring's shutter refused at a coarse level of detail (:753)", [["        const ringCanBlur = !!(D.euclidChart === 'ring' && (!isFluid || underPaint) && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());", "        const ringCanBlur = !!(D.euclidChart === 'ring' && (!isFluid || underPaint) && !lod && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());"]], "phone-q", 1, "2d pool1", 1],
+  ["J42", "the strands' painter not tried with the marks off (:840)", [["        if (glChain || glWeave || glCommas) {", "        if ((glChain || glWeave || glCommas) && !marksOff) {"]], "desk-q", 37, "try strands-gl", 1],
+  ["J43", "the folded flat chart's folding pass not tried on Riemann's sphere (:692)", [["      if (!isFluid && !over && !hasAnyWeaveE && (!hasAnyCollarE || canUseChainGL(o.collar)) && o.useDomainGL !== false) {", "      if (!isFluid && !over && !hasAnyWeaveE && (!hasAnyCollarE || canUseChainGL(o.collar)) && o.useDomainGL !== false && D.euclidChart !== 'riemann') {"]], "desk-q", 1, "ask folding.can", 1],
+  ["J44", "the Clocks' mesh shutter not tried while names are on (:866)", [["    if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && o.motion?.open > 0 && chainGL?.isReady()) {", "    if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && !o.names?.some(Boolean) && o.motion?.open > 0 && chainGL?.isReady()) {"]], "desk-q", 28, "try mesh", 1],
+  ["J45", "the Clocks' mesh shutter not tried on a frame that says it is not at rest (:866)", [["    if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && o.motion?.open > 0 && chainGL?.isReady()) {", "    if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && o.rest !== false && o.motion?.open > 0 && chainGL?.isReady()) {"]], "desk-q", 28, "try mesh", 1],
+  ["J46", "the plane's folding pass not tried in Klein's disc (:807)", [["      if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {", "      if (o.useDomainGL !== false && !isKlein && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {"]], "desk-q", 55, "try folding", 1],
+  ["J47", "the plane's 2D shutter not tried in the half-plane (:1015): plain 2D where the GL blur was", [["    const wants2DBlur = (!isFluid || !!underPaint) && !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (", "    const wants2DBlur = (!isFluid || !!underPaint) && !usedGL && !over && !isUhp && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && ("]], "desk-q", 189, "2d pool0", 1],
+  ["J48", "the ring's shutter refused with the Clocks under it (:753)", [["        const ringCanBlur = !!(D.euclidChart === 'ring' && (!isFluid || underPaint) && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());", "        const ringCanBlur = !!(D.euclidChart === 'ring' && (!isFluid) && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());"]], "phone-q", 6, "2d pool0", 1],
+  ["J49", "reprojectGL's undo dropped (:1197): a refused move leaves its own zoom step's memory", [["    if (!ok) { [prevDrawZoom, prevDrawKind, prevDrawChart, prevDrawModel, prevDrawAt] = was; return false; }", "    if (!ok) { return false; }"]], "phone-q", 530, "try folding", 1],
+  ["J50", "reprojectGL never given the zoom's shutter (:1195, shuts false)", [["    const stepped = withZoomStep(motion, true, 'H', chart, prevDrawModel);", "    const stepped = withZoomStep(motion, false, 'H', chart, prevDrawModel);"]], "phone-q", 529, "try reproj", 1],
+  ["J51", "reprojectGL never takes a new zoom (:1187, !== turned ===)", [["    if (Number.isFinite(zoom) && zoom > 0 && zoom !== D.zoom) {", "    if (Number.isFinite(zoom) && zoom > 0 && zoom === D.zoom) {"]], "phone-q", 529, "try reproj", 1],
+  ["J52", "reprojectGL at a new zoom keeps the flat scale (:1190 dropped)", [["      D.scaleE = scaleEOf();\n    }", "    }"]], "phone-q", 530, "try folding", 1],
+  ["J53", "the sphere's shown marks leave pendingMarkStats as the frame before left it (setSphereShown, :567)", [["        pendingMarkStats = null;\n        markStats = { n: {}, big: {}, dots: 0 };", "        markStats = { n: {}, big: {}, dots: 0 };"]], "phone-q", 287, "read marks", 1],
+  ["J54", "the sphere drawn in 2D keeps the last patScale (:617)", [["      lastPatScale = 1.0;\n      // The globe (or projective/Lambert disc) turns under a fixed rim. When the print has its own canvas", "      // The globe (or projective/Lambert disc) turns under a fixed rim. When the print has its own canvas"]], "phone-q", 477, "read lod", 1],
+  ["J55", "the projected chart drawn in 2D keeps the last patScale (:776)", [["        }\n        if (chainGL) chainGL.setVisible(false);\n        lastPatScale = 1.0;", "        }\n        if (chainGL) chainGL.setVisible(false);"]], "phone-q", 2, "read lod", 1],
+  ["J56", "the folded flat chart's GL overlay keeps the last patScale (:738)", [["              c2RimKey = ''; lastPatScale = 1.0;", "              c2RimKey = '';"]], "desk-q", 314, "read lod", 1],
+  ["J57", "the ring's refused shutter with the Clocks under it keeps the last patScale (:769)", [["            lastPatScale = 1.0;\n            resetBaseCtx();\n            baseCtx.drawImage(pat2d, 0, 0, W, H);", "            resetBaseCtx();\n            baseCtx.drawImage(pat2d, 0, 0, W, H);"]], "desk-q", 296, "read lod", 1],
+  ["J58", "the plane's rim-only frame keeps the last patScale (:1005)", [["        lastPatScale = 1.0;\n        lastUsedRimOnly = true;", "        lastUsedRimOnly = true;"]], "desk-q", 50, "read lod", 1],
+  ["K1", "the bad orbifold keeps the path of the frame before", [["      lastRenderPath = '2d';\n      c2RimKey = '';\n      lastPatScale = 1.0;", "      c2RimKey = '';\n      lastPatScale = 1.0;"]], "desk-q", 149, "read path", 1],
+  ["K2", "the sphere drawn in 2D keeps the path of the frame before", [["      lastRenderPath = '2d';\n      lastPatScale = 1.0;", "      lastPatScale = 1.0;"]], "desk-q", 124, "read path", 1],
+  ["K3", "the sphere drawn in GL keeps the path of the frame before", [["          lastRenderPath = 'sphere-gl';", ""]], "desk-q", 122, "read path", 1],
+  ["Z1", "the sphere's GL try handed RpxBase for Rpx", [["          canonScene: o.sphereCanonScene, viewS, W, H, dpr, cx, cy, Rpx, RpxBase,", "          canonScene: o.sphereCanonScene, viewS, W, H, dpr, cx, cy, Rpx: RpxBase, RpxBase,"]], "phone-q", 545, "try sphere-gl", 1],
+  ["Z2", "the sphere's GL try handed the zoom 1", [["          sphereChart: D.sphereChart, peircePan: o.peircePan || D.peircePan, zoom: o.zoom || D.zoom,", "          sphereChart: D.sphereChart, peircePan: o.peircePan || D.peircePan, zoom: 1,"]], "phone-q", 545, "try sphere-gl", 1],
+  ["Z4", "the sphere's GL rim drawn at RpxBase", [["              if (needRim) spherePainter.drawSphereDiscRim(baseCtx, cx, cy, Rpx, dark, D.sphereChart === 'projdisc');", "              if (needRim) spherePainter.drawSphereDiscRim(baseCtx, cx, cy, RpxBase, dark, D.sphereChart === 'projdisc');"]], "phone-q", 554, "2d c2", 2],
+  ["Z5", "the globe in 2D painted at RpxBase", [["      spherePainter.paintSphereGlobe(ctx, { o, scS, viewS, nS, W, H, cx, cy, Rpx, collarWmax, dark, ground, edge, ink, isFluid, marksOff, commaStats, markStats });", "      spherePainter.paintSphereGlobe(ctx, { o, scS, viewS, nS, W, H, cx, cy, Rpx: RpxBase, collarWmax, dark, ground, edge, ink, isFluid, marksOff, commaStats, markStats });"]], "nogl-q", 395, "2d c2", 2],
+  ["Z6", "the sphere's marks warmed at the zoom 1", [["      W, H, dpr, Rpx, RpxBase,", "      W, H, dpr, Rpx: RpxBase, RpxBase,"]], "phone-q", 552, "warm sphere-marks", 1],
+  ["T1", "the folding pass handed no figure's angle (theta: o.theta || null -> null)", [["    theta: o.theta || null,", "    theta: null,"]], "phone-q", 721, "try folding", 1],
+  ["T2", "the folding pass handed the Fluid's domain only by its other name", [["    domain: o.domain || o.fluidDomain || null,", "    domain: o.fluidDomain || null,"]], "phone-q", 721, "try folding", 1],
+  ["L01", "the sphere in GL: its marks counted before what was shown is reset (setSphereShown after computeSphereGLMarkStats: the count lost)", [["          setSphereShown(refSc);", ""], ["          if (o.sphereCommas && o.sphereCommas.polys) { commaStats.round = o.sphereCommas.polys.length; commaStats.plain = 0; }", "          setSphereShown(refSc);\n          if (o.sphereCommas && o.sphereCommas.polys) { commaStats.round = o.sphereCommas.polys.length; commaStats.plain = 0; }"]], "desk-q", 133, "read marks", 1],
+  ["L02", "the plane in 2D: the marks' count emptied after the pattern is painted, not before (the count lost)", [["    if (!glDrewCones) markStats = { n: {}, big: {}, dots: 0 };", ""], ["    const funnelArt = painter2D.paintPattern(ctx, p2d);", "    const funnelArt = painter2D.paintPattern(ctx, p2d);\n    if (!glDrewCones) markStats = { n: {}, big: {}, dots: 0 };"]], "phone-q", 25, "read marks", 1],
+  ["L03", "the folded flat chart drawn by the folding pass: its result kept only when it draws the overlay (moved past the kept rim's return)", [["              lastDomainOpts = domProbe;\n              lastDomainInfo = domRes;", ""], ["              c2RimKey = ''; lastPatScale = 1.0;", "              lastDomainOpts = domProbe;\n              lastDomainInfo = domRes;\n              c2RimKey = ''; lastPatScale = 1.0;"]], "phone-q", 73, "read blur", 1],
+  ["L04", "the sphere's GL rim-only frame clears #c2 every frame (resetBaseCtx out of the key's test)", [["            if (c2RimKey !== sRimKey) {", "            resetBaseCtx();\n            if (c2RimKey !== sRimKey) {"], ["              resetBaseCtx();\n              if (needRim) spherePainter.drawSphereDiscRim(baseCtx, cx, cy, Rpx, dark, D.sphereChart === 'projdisc');", "              if (needRim) spherePainter.drawSphereDiscRim(baseCtx, cx, cy, Rpx, dark, D.sphereChart === 'projdisc');"]], "phone-q", 196, "clocks setOn", 1],
+  ["L05", "reprojectGL clears #c2 at every move (resetBaseCtx out of the key's test)", [["    const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|0|' + D.zoom.toFixed(4);", "    const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|0|' + D.zoom.toFixed(4);\n    resetBaseCtx();"], ["      resetBaseCtx();\n      baseCtx.beginPath();", "      baseCtx.beginPath();"]], "phone-2", 257, "reprojectGL", 1],
+  ["L06", "the sphere's GL overlay leaves the rim key as it was (:607): a kept rim after it is not laid again", [["            return;\n          }\n          c2RimKey = '';", "            return;\n          }"]], "desk-1", 313, "2d c2", 1],
+  ["L07", "the folded flat chart's GL overlay leaves the rim key as it was (:738)", [["              c2RimKey = ''; lastPatScale = 1.0;", "              lastPatScale = 1.0;"]], "phone-q", 383, "2d c2", 1],
+  ["L08", "the folded flat chart in 2D leaves the rim key as it was (:750)", [["        c2RimKey = '';\n        let patScale = 1.0;", "        let patScale = 1.0;"]], "desk-4", 57, "2d c2", 1],
+  ["L09", "the sphere in 2D leaves the rim key as it was before it draws (:624)", [["      if (rimKey && c2RimKey === rimKey) { setSphereShown(scS); return; }\n      c2RimKey = '';", "      if (rimKey && c2RimKey === rimKey) { setSphereShown(scS); return; }"]], "desk-4", 447, "2d c2", 1],
+  ["L10", "the plane's full frame leaves the rim key as it was (:1010): a kept rim after it is not laid again", [["      }\n    }\n    c2RimKey = '';", "      }\n    }"]], "desk-q", 97, "2d c2", 1],
+  ["L11", "the folded flat chart in 2D keeps the folding pass's last result (:748)", [["        lastDomainOpts = null; lastDomainInfo = null;\n        lastRenderPath = '2d';", "        lastRenderPath = '2d';"]], "desk-q", 17, "read blur", 1],
+  ["L12", "the plane, the folding pass not tried (a weave, commas, a collar it cannot draw): its last result kept (:824)", [["        lastDomainOpts = null;\n        lastDomainInfo = null;\n      }\n      if (!usedGL) {", "      }\n      if (!usedGL) {"]], "desk-q", 44, "read blur", 1],
+  ["L13", "redrawGL keeps the level of detail and the tier (:1170, lastLod and lastDrsTier not cleared)", [["    lastLod = 0; lastDrsTier = 0; lastCoarseCollar = false;", "    lastCoarseCollar = false;"]], "tablet-3", 350, "read lodState", 1],
+  ["L14", "redrawGL by the folding pass keeps the pass's earlier result (lastDomainInfo = res dropped)", [["      if (res && res.rendered) { lastDomainInfo = res; lastRenderPath = 'domain-gl'; return; }", "      if (res && res.rendered) { lastRenderPath = 'domain-gl'; return; }"]], "phone-2", 524, "read blur", 1],
+  ["L16", "the folding pass taken away (setDomainGLPass(null)): its last result kept", [["    if (!domainGLPass) { lastDomainOpts = null; lastDomainInfo = null; }", ""]], "desk-q", 603, "read blur", 1],
+  ["L18", "the ring's shutter drew: the pool's scale not written (lastPatScale = patScale dropped, :764)", [["            lastRenderPath = '2d-blur'; lastPatScale = patScale;", "            lastRenderPath = '2d-blur';"]], "phone-q", 1, "read lod", 1],
+  ["L19", "the folded flat charts keep the names of the frame before (:672, the tags not emptied)", [["      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;\n      const Ge = D.euclidGeom();", "      const Ge = D.euclidGeom();"]], "desk-q", 1, "read names", 1],
+  ["L20", "the sphere keeps the names of the frame before (:563, the tags not emptied)", [["      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;\n      const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];", "      const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];"]], "desk-q", 122, "read names", 1],
+  ["L21", "the plane's kept rim at rest leaves the names fresh (:1004, the tags not settled)", [["        if (rest) { tags.fresh = false; tags.force = false; tags.picked = true; }", ""]], "phone-q", 612, "read names", 1],
+  ["L22", "the ring's shutter drew: #c2 not cleared (the picture before left under the shutter's)", [["            resetBaseCtx();\n            if (chainGL.setVisible) chainGL.setVisible(true);", "            if (chainGL.setVisible) chainGL.setVisible(true);"]], "phone-q", 1, "2d c2", 1],
+  ["L23", "syncChainGLSize dropped before the folded flat chart's folding render (:707; H26 was the plane's)", [["            syncChainGLSize();\n            const domRes = domainGLPass.render(domProbe);", "            const domRes = domainGLPass.render(domProbe);"]], "desk-q", 13, "size gl.w", 1],
+  ["L24", "ensureDomainGLPass dropped from the folded flat chart (:694; H25 was the plane's)", [["        ensureDomainGLPass();\n        if (domainGLPass && domainGLPass.canRender && domainGLPass.render) {", "        if (domainGLPass && domainGLPass.canRender && domainGLPass.render) {"]], "tablet-3", 30, "chain getGL", 1],
+  ["L25", "the folded flat chart drawn by the folding pass: the sharp anchor not dropped (:714)", [["              if (chainGL && chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();\n              if (chainGL && chainGL.setVisible) chainGL.setVisible(true);", "              if (chainGL && chainGL.setVisible) chainGL.setVisible(true);"]], "desk-q", 14, "anchor", 1],
+  ["L26", "the zoom's step forgets when the frame before was (prevDrawAt not written)", [["    prevDrawAt = at;", ""]], "desk-q", 37, "try strands-gl", 1],
+  ["L27", "the zoom's step forgets the frame before's surface (prevDrawModel not written)", [["    prevDrawModel = model;", ""]], "desk-q", 37, "try strands-gl", 1],
+  ["L28", "the folded flat chart drawn by the folding pass (:715): the GL canvas not shown", [["              if (chainGL && chainGL.setVisible) chainGL.setVisible(true);", ""]], "desk-q", 14, "vis", 1],
+  ["L29", "the ring's refused shutter with a print under it (:768): setVisible(false) twice", [["            // (no blur after all: the picture that was made for it, the print in it, as it is)\n            if (chainGL) chainGL.setVisible(false);", "            // (no blur after all: the picture that was made for it, the print in it, as it is)\n            if (chainGL) chainGL.setVisible(false);\n            if (chainGL) chainGL.setVisible(false);"]], "phone-q", 6, "2d c2", 1],
+  ["L30", "the plane's 2D shutter: the picture laid on #c2 (refused blur) after the clip is set, not before", [["        ctx.drawImage(pat2d, 0, 0, W, H);", ""], ["      ctx.lineJoin = 'round'; ctx.lineCap = 'round';", "      if (!blurred2D) ctx.drawImage(pat2d, 0, 0, W, H);\n      ctx.lineJoin = 'round'; ctx.lineCap = 'round';"]], "phone-q", 31, "image pool0", 1],
+  ["L31", "the plane's 2D shutter refused: the path left '2d-blur' from the try (lastRenderPath = '2d' dropped, :1056)", [["        lastRenderPath = '2d';\n        chainGL.setVisible(false);", "        chainGL.setVisible(false);"]], "desk-q", 182, "read path", 1],
+  ["L32", "the sphere in GL: its commas counted only when it draws the overlay (moved past the kept rim's return)", [["          if (o.sphereCommas && o.sphereCommas.polys) { commaStats.round = o.sphereCommas.polys.length; commaStats.plain = 0; }", ""], ["            return;\n          }\n          c2RimKey = '';", "            return;\n          }\n          if (o.sphereCommas && o.sphereCommas.polys) { commaStats.round = o.sphereCommas.polys.length; commaStats.plain = 0; }\n          c2RimKey = '';"]], "desk-1", 25, "read commas", 1],
+  ["L33", "the plane's kept rim: the names settled only when the rim is laid anew (moved into the key's test)", [["        }\n        if (rest) { tags.fresh = false; tags.force = false; tags.picked = true; }", "          if (rest) { tags.fresh = false; tags.force = false; tags.picked = true; }\n        }\n        if (rest) { tags.fresh = false; tags.force = false; tags.picked = true; }"], ["        if (rest) { tags.fresh = false; tags.force = false; tags.picked = true; }\n        lastPatScale = 1.0;", "        lastPatScale = 1.0;"]], "phone-q", 612, "read names", 1],
+  ["F1", "seam f: a feature with no sample (no copy, no rim of it) reaches one unit further (rO + 1.0 -> 1.1)", [["                rP = rO + 1.0;", "                rP = rO + 1.1;"]], "nogl-q", 60, "uhp collar", 1],
+  ["F2", "seam f: the least reach 0.4 -> 0.41", [["          let maxR = 0.4;", "          let maxR = 0.41;"]], "nogl-q", 75, "uhp collar", 1],
+  ["F3", "seam f: the weave alone reaches 0.5 -> 0.51", [["        setUhpCollarForTiles(sc.tiles, { maxR: 0.5, coneR: null, originR: null, is2D: !usedGL, hasWeave: true });", "        setUhpCollarForTiles(sc.tiles, { maxR: 0.51, coneR: null, originR: null, is2D: !usedGL, hasWeave: true });"]], "phone-2", 304, "uhp collar", 1],
+  ["F4", "seam f: the commas' size not counted in the reach", [["              if (cs > rP) rP = cs;", ""]], "nogl-q", 75, "uhp collar", 1],
+  ["F5", "seam f: is2D handed the other way round", [["          info = { maxR, coneR, originR, is2D: !usedGL, hasWeave, complete };", "          info = { maxR, coneR, originR, is2D: usedGL, hasWeave, complete };"]], "nogl-q", 60, "uhp collar", 1],
+  ["CR1", "resetBaseCtx clears one pixel short of the bottom", [["    baseCtx.clearRect(0, 0, W, H);", "    baseCtx.clearRect(0, 0, W, H - 1);"]], "desk-q", 1, "clear c2", 1],
+  ["CR2", "prep2DPool clears the pool one pixel short of the right", [["    pat2dCtx.clearRect(0, 0, W, H);", "    pat2dCtx.clearRect(0, 0, W - 1, H);"]], "phone-q", 1, "clear pool1", 1],
+  ["I1", "the plane's refused 2D shutter lays the pool on #c2 one pixel short", [["        ctx.drawImage(pat2d, 0, 0, W, H);", "        ctx.drawImage(pat2d, 0, 0, W, H - 1);"]], "phone-q", 31, "image pool0", 1],
+  ["R1", "the strands' painter handed null for no collar (NONE)", [["            collar: glChain ? o.collar : NONE,", "            collar: glChain ? o.collar : null,"]], "desk-q", 37, "try strands-gl", 1],
+  ["B1", "the ring's shutter handed a travel 1 % longer", [["          if (chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, travelPx: ringTravel, patScale })) {", "          if (chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, travelPx: ringTravel * 1.01, patScale })) {"]], "phone-q", 1, "try 2d-blur", 1],
+  ["P1", "prepare2DTargets handed a target one pixel wider (D.draw's call)", [["        if (!over && !isFluid && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)), dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));", "        if (!over && !isFluid && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)) + 1, Math.max(2, Math.round(H * dpr)), dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));"]], "desk-q", 36, "prep2D", 1],
+  ["KC1", "canUseChainGL handed a copy of the collar (the plane's strands)", [["        const glChain = !hasAnyWeave && canUseChainGL(o.collar);", "        const glChain = !hasAnyWeave && canUseChainGL(o.collar && o.collar.slice());"]], "phone-q", 25, "ask canUseChainGL", 2],
+  ["N1", "D.carry leaves the names picked", [["  D.carry = (S) => { for (const t of tags.list) t.v = apply(S, t.v); tags.picked = false; };", "  D.carry = (S) => { for (const t of tags.list) t.v = apply(S, t.v); };"]], "phone-q", 246, "read names", 1],
+  ["W1", "a window resized leaves the pane's size as it was (sizeDirty not set)", [["    window.addEventListener('resize', () => { sizeDirty = true; rectDirty = true; }, { passive: true });", "    window.addEventListener('resize', () => { rectDirty = true; }, { passive: true });"]], "desk-q", 21, "prep2D", 1],
+  ["V1", "the uhp viewport handed a floor of 0.001", [["        xMin: -G.cx / G.S, xMax: (G.W - G.cx) / G.S, yMin: Math.max(0, (G.y0 - G.H) / G.S), yMax: G.y0 / G.S,", "        xMin: -G.cx / G.S, xMax: (G.W - G.cx) / G.S, yMin: Math.max(0.001, (G.y0 - G.H) / G.S), yMax: G.y0 / G.S,"]], "nogl-q", 59, "uhp viewport", 1],
+  ["Q1", "the folded chart's canRender handed the probe at lod 0 (the render as it was)", [["          if (domainGLPass.canRender(domProbe)) {", "          if (domainGLPass.canRender({ ...domProbe, lod: 0 })) {"]], "desk-q", 1, "ask folding.can", 1],
+  ["D1", "the plane's folding try handed the marked feature (mark: null -> o.mark)", [["        const domOpts = buildDomOpts(o, { ...commonGLOpts, mark: null });", "        const domOpts = buildDomOpts(o, { ...commonGLOpts, mark: o.mark || null });"]], "desk-q", 24, "try folding", 1],
+  ["S1", "syncChainGLSize sets the GL canvas one pixel wider", [["      chainGL.canvas.width = wPx;", "      chainGL.canvas.width = wPx + 1;"]], "desk-q", 13, "size gl.w", 1],
+  ["CUT1", "drawBad: its path '2d' written as 'chain-gl'", [["    lastRenderPath = '2d';\n    c2RimKey = '';\n    lastPatScale = 1.0;", "    lastRenderPath = 'chain-gl';\n    c2RimKey = '';\n    lastPatScale = 1.0;"]], "desk-q", 149, "read path", 1],
+  ["CUT2", "drawSphere: its path 'sphere-gl' written as '2d'", [["        lastRenderPath = 'sphere-gl';", "        lastRenderPath = '2d';"]], "desk-q", 122, "read path", 1],
+  ["CUT3", "drawProjected: its path 'domain-gl' written as '2d'", [["            lastRenderPath = 'domain-gl';\n            lastDomainOpts = domProbe;", "            lastRenderPath = '2d';\n            lastDomainOpts = domProbe;"]], "desk-q", 14, "read path", 1],
+  ["CUT4", "drawPlane: the mesh's path '2d-blur' written as '2d'", [["    if (usedGL) lastRenderPath = '2d-blur';", "    if (usedGL) lastRenderPath = '2d';"]], "desk-q", 28, "read path", 1],
+  ["CUT5", "drawPlane: the kept rim says it is not (lastUsedRimOnly true written as false)", [["      lastUsedRimOnly = true;", "      lastUsedRimOnly = false;"]], "desk-q", 60, "now", 1],
+  ["C6", "the folded flat chart drawn by the folding pass: its canvas shown before the sharp anchor is dropped (disc.js:714-715 swapped)", [["              if (chainGL && chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();\n              if (chainGL && chainGL.setVisible) chainGL.setVisible(true);", "              if (chainGL && chainGL.setVisible) chainGL.setVisible(true);"], ["              const glCones = !!domRes.drewCones;", "              if (chainGL && chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();\n              const glCones = !!domRes.drewCones;"]], "desk-q", 14, "anchor", 1],
+  ["NM1", "the sphere's frame leaves settleNames' force (tags.force not cleared): the names pending over a still sphere", [["      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;\n      const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];", "      tags.list = []; tags.fresh = false; tags.picked = true;\n      const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];"]], "nogl-q", 556, "read names", 1],
+  ["NM2", "a folded flat chart leaves the names unpicked (tags.picked not set): pending after namesMoved", [["      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;\n      const Ge = D.euclidGeom();", "      tags.list = []; tags.fresh = false; tags.force = false;\n      const Ge = D.euclidGeom();"]], "desk-q", 1, "read names", 1],
+  ["NM3", "the bad orbifold leaves settleNames' force", [["      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;\n      lastDomainOpts = null; lastDomainInfo = null;\n      if (chainGL) chainGL.setVisible(false);", "      tags.list = []; tags.fresh = false; tags.picked = true;\n      lastDomainOpts = null; lastDomainInfo = null;\n      if (chainGL) chainGL.setVisible(false);"]], "nogl-q", 567, "read names", 1],
+  ["NM4", "D.carryFlat leaves the names picked (the flat plane's drag: no pick owed)", [["  D.carryFlat = (dx, dy) => { for (const t of tags.list) if (t.kind === 'p') t.v = [t.v[0] + dx, t.v[1] + dy, 1]; tags.picked = false; };", "  D.carryFlat = (dx, dy) => { for (const t of tags.list) if (t.kind === 'p') t.v = [t.v[0] + dx, t.v[1] + dy, 1]; };"]], "nogl-q", 499, "read names", 1],
+  ["NM6", "D.namesMoved leaves the names picked", [["  D.namesMoved = () => { tags.picked = false; tags.carried = MAX_NAME_CARRY; };", "  D.namesMoved = () => { tags.carried = MAX_NAME_CARRY; };"]], "nogl-q", 464, "read names", 1],
+  ["NM7", "D.settleNames does nothing", [["  D.settleNames = () => { tags.force = true; };", "  D.settleNames = () => {};"]], "phone-q", 54, "read names", 1],
+  ["TM1", "the plane's kept rim: #c2 cleared after the frame, by a timer (the picture wiped once shown)", [["        lastPatScale = 1.0;\n        lastUsedRimOnly = true;\n        return;", "        lastPatScale = 1.0;\n        lastUsedRimOnly = true;\n        setTimeout(() => resetBaseCtx(), 0);\n        return;"]], "desk-q", 38, "#", 1],
+];
+// </corpus>
+
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const LETS9 = 'RenderPath|PatScale|UsedRimOnly|UnblurredMarks|Lod|DrsTier|CoarseCollar|DomainOpts|DomainInfo';
+/** The nine `last…` lets as P1 step 4 names them in its record `drew` (lastPatScale is drew.patScale). */
+const asDrew = (s) => s.replace(new RegExp(`\\blast(${LETS9})\\b`, 'g'), (_, n) => `drew.${n[0].toLowerCase()}${n.slice(1)}`);
+/**
+ * `text` with the whole lines `from` (found exactly once, at any indentation) made `to`, its lines indented as they
+ * were against `from`'s first line, from where that was found; in a tree whose lets are `drew.…`, both by those names.
+ */
+export function editLines(text, from, to) {
+  if (/\bdrew\.renderPath\b/.test(text)) { from = asDrew(from); to = asDrew(to); }
+  const base = /^[ \t]*/.exec(from)[0].length;
+  const re = new RegExp('(^|\\n)([ \\t]*)' + from.split('\n').map((l, i) => (i ? '[ \\t]*' : '') + escRe(l.trimStart())).join('\\n') + '(?=\\n|$)', 'g');
+  const n = (text.match(re) || []).length;
+  assert.equal(n, 1, `the text to spoil is not where it was (found ${n} times): ${from.split('\n').map((l) => l.trim()).join(' / ').slice(0, 200)}`);
+  return text.replace(re, (m, pre, ind) => (to === '' ? '' : pre + to.split('\n').map((l) => (l.trim() ? ' '.repeat(Math.max(0, ind.length + /^ */.exec(l)[0].length - base)) + l.trimStart() : '')).join('\n')));
+}
+/** What an entry's edits make: { discText, srcTexts } for the recorder. */
+function spoiledOf(edits) {
+  if (Array.isArray(edits)) return { discText: edits.reduce((t, [f, x]) => editLines(t, f, x), DISC), srcTexts: null };
+  let discText = null;
+  const srcTexts = {};
+  for (const [file, list] of Object.entries(edits)) {
+    const t = list.reduce((x, [f, y]) => editLines(x, f, y), file === 'disc.js' ? DISC : fs.readFileSync(path.join(ROOT, 'src', file), 'utf8'));
+    if (file === 'disc.js') discText = t; else srcTexts[file] = t;
+  }
+  return { discText, srcTexts };
+}
+/**
+ * A line's kind: its first word, or its first two where the second says what of (`2d c2`, `clear pool0`, `try
+ * folding`, `ask canUseChainGL`, `read names`, `uhp collar`, `clocks sync`, `warm sphere-marks`, `size gl.w`...);
+ * '#' a step's own line; '(end)' past a tape's end.
+ */
+export function kindOf(line) {
+  if (line === undefined || line === null) return '(end)';
+  const w = String(line).split(' ');
+  return /^(2d|clear|image|size|try|ask|read|uhp|clocks|warm|chain|under|make|folding)$/.test(w[0]) ? `${w[0]} ${w[1]}` : w[0];
+}
+/** Where line `at` of a tape stands: [step, kind, n] (n: the lines of that kind in its step up to it, with it). */
+export function placeOf(lines, at) {
+  let k = Math.min(at, lines.length - 1);
+  while (k > 0 && !lines[k].startsWith('# ')) k--;
+  const step = Number(/^# (\d+) /.exec(lines[k])[1]);
+  if (at >= lines.length) return [step, '(end)', 1];
+  const kind = kindOf(lines[at]);
+  let n = 0;
+  for (let i = k; i <= at; i++) if (kindOf(lines[i]) === kind) n++;
+  return [step, kind, n];
+}
+/** The line of a tape at a place ([step, kind, n]): its index, or -1. */
+export function lineAt(lines, step, kind, n) {
+  const m = lines.findIndex((l) => l.startsWith(`# ${step} `));
+  if (m < 0) return -1;
+  if (kind === '(end)') { const e = lines.findIndex((l, i) => i > m && l.startsWith('# ')); return e < 0 ? lines.length : e; }
+  let c = 0;
+  for (let i = m; i < lines.length && (i === m || !lines[i].startsWith('# ')); i++) if (kindOf(lines[i]) === kind && ++c === n) return i;
+  return -1;
+}
+/** One recording in a thread of its own, given `ms` to end. */
+function playFor(job, ms = 240000) {
+  return new Promise((resolve) => {
+    const w = new Worker(LIB, { workerData: { paneTape: job }, stdout: false, stderr: false });
+    let done = false;
+    const finish = (m) => { if (done) return; done = true; clearTimeout(timer); w.terminate(); resolve(m); };
+    const timer = setTimeout(() => finish({ ok: false, hung: true, error: `no tape in ${ms / 1000} s` }), ms);
+    w.once('message', finish);
+    w.once('error', (e) => finish({ ok: false, error: String((e && e.stack) || e) }));
+    w.once('exit', (code) => finish({ ok: false, error: `the thread ended with code ${code} and no tape` }));
+  });
+}
+/** Jobs played `n` at once, in a pool: their results in their order. */
+async function pool(jobs, n = 4) {
+  const out = new Array(jobs.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(n, jobs.length)) }, async () => {
+    for (;;) { const i = next++; if (i >= jobs.length) return; out[i] = await playFor(jobs[i]); }
+  }));
+  return out;
+}
+const RUN_OF = new Map([...runsOf('quick'), ...runsOf('all')].map((r) => [r.id, r]));
+/** A run's script, the seed with it, cut after a step (or whole). */
+const scriptOf = (run, upTo = Infinity) => { const r = RUN_OF.get(run), s = { ...paneScript(r), seed: r.seed }; s.steps = s.steps.slice(0, upTo + 1); return s; };
+
+/**
+ * The corpus measured: each entry on every quick run, then (where none saw it) on the whole runs; the first place.
+ * PANE_TAPE_CORPUS_ONLY=<id,id,...>: those alone, the file's other places kept.
+ */
+async function measureCorpus(file) {
+  const clocksBlock = clocksBlockOf(ROOT);
+  const only = (process.env.PANE_TAPE_CORPUS_ONLY || '').split(',').map((s) => s.trim()).filter(Boolean);
+  const rec = only.length && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  for (const id of only) delete rec[id];
+  const want = CORPUS.filter((e) => !only.length || only.includes(e[0]));
+  for (const group of [runsOf('quick'), runsOf('all')]) {
+    const left = want.filter((e) => !rec[e[0]]);
+    if (!left.length) break;
+    const c = await cleanTapes(group);
+    const jobs = left.flatMap((e) => group.map((r, i) => ({ e, r, lines: c.runs[i].lines, job: { root: ROOT, script: scriptOf(r.id), clocksBlock, ...spoiledOf(e[2]), against: c.runs[i].lines } })));
+    const res = await pool(jobs.map((j) => j.job));
+    jobs.forEach((j, i) => {
+      const r = res[i];
+      if (!r.seen) return;
+      const [step, kind, n] = placeOf(j.lines, r.seen.at);
+      const was = rec[j.e[0]];
+      if (!was || step < was[1]) rec[j.e[0]] = [j.r.id, step, kind, n];
+    });
+  }
+  fs.writeFileSync(file, JSON.stringify(rec, null, 1) + '\n');
+  return rec;
+}
+
+test('the corpus: every spoiling the reviews and the fixes showed the tool sees is still seen, at its place or before', async () => {
+  if (process.env.PANE_TAPE_CORPUS) {
+    const rec = await measureCorpus(process.env.PANE_TAPE_CORPUS);
+    assert.fail(`the corpus measured, not checked: ${Object.keys(rec).length} of ${CORPUS.length} places written to ${process.env.PANE_TAPE_CORPUS}; not seen anywhere: ${CORPUS.filter((e) => !rec[e[0]]).map((e) => e[0]).join(' ') || 'none'}`);
+  }
+  assert.ok(CORPUS.length > 0, 'the corpus is empty');
+  assert.equal(new Set(CORPUS.map((e) => e[0])).size, CORPUS.length, 'the corpus\'s ids are unique');
+  const clocksBlock = clocksBlockOf(ROOT);
+  await cleanTapes([...new Set(CORPUS.map((e) => e[3]))].map((id) => RUN_OF.get(id)));
+  const lost = [];
+  const jobs = [];
+  for (const [id, what, edits, run, step, kind, n] of CORPUS) {
+    // (the script cut after the entry's step, and the clean tape with it: a play costs its steps up to there)
+    const full = clean.get(run).lines;
+    const next = full.findIndex((l) => l.startsWith(`# ${step + 1} `));
+    const cut = next < 0 ? full : full.slice(0, next);
+    const p = lineAt(cut, step, kind, n);
+    if (p < 0) { lost.push(`${id}: its place (${run}, step ${step}, '${kind}' #${n}) is not on this tool's tape of the tree | ${what}`); continue; }
+    jobs.push({ id, what, run, step, kind, n, p, cut, job: { root: ROOT, script: scriptOf(run, step), clocksBlock, ...spoiledOf(edits), against: cut } });
+  }
+  const res = await pool(jobs.map((j) => j.job));
+  jobs.forEach((j, i) => {
+    const r = res[i], want = `${j.run}, step ${j.step}, '${j.kind}' #${j.n}`;
+    if (!r.ok) lost.push(`${j.id}: could not be played (${String(r.error).split('\n')[0]}) | ${j.what}`);
+    else if (!r.seen) lost.push(`${j.id}: NOT SEEN by step ${j.step} (the corpus: ${want}) | ${j.what}`);
+    else if (r.seen.at > j.p) { const [s, k, m] = placeOf(j.cut, r.seen.at); lost.push(`${j.id}: seen later, at step ${s}, '${k}' #${m} (the corpus: ${want}) | ${j.what}`); }
+  });
+  assert.ok(lost.length === 0, `${lost.length} of the corpus's ${CORPUS.length} spoilings lost:\n  ${lost.join('\n  ')}`);
 });
 
 /** The command run as a lane runs it: its exit code and what it printed. */
@@ -754,7 +1098,10 @@ test('the command, as a lane runs it: --disc of a spoiled copy ends 1 at the fir
     // must be the two trees, and part at that line)
     const other = path.join(dir, 'tree');
     fs.mkdirSync(other);
-    execFileSync('tar', ['-x', '-C', other], { input: execFileSync('git', ['-C', ROOT, 'archive', '--format=tar', 'HEAD', 'src', 'package.json'], { maxBuffer: 1 << 30 }) });
+    // (by a file, not a child's stdin: see the corpus's command test)
+    const tarFile = path.join(dir, 'head.tar');
+    execFileSync('git', ['-C', ROOT, 'archive', '--format=tar', '-o', tarFile, 'HEAD', 'src', 'package.json'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    execFileSync('tar', ['-x', '-f', tarFile, '-C', other], { stdio: ['ignore', 'ignore', 'pipe'] });
     const headDisc = fs.readFileSync(path.join(other, 'src', 'disc.js'), 'utf8');
     fs.writeFileSync(path.join(other, 'src', 'disc.js'), spoilText(headDisc, '} else baseCtx.arc(cx, cy, Rpx, 0, TAU);', '} else baseCtx.arc(cx, cy, Rpx + 1, 0, TAU);'));
     const base = await command(['--base', 'HEAD', '--root', other, '--runs', 'desk-q', '--jobs', '2']);
@@ -781,6 +1128,61 @@ test('the command, as a lane runs it: --disc of a spoiled copy ends 1 at the fir
     assert.match(cmp.out, /≠ 2d c2 \d+ #[0-9a-f]{16}/);
     const self = await command(['--compare', recA, recA]);
     assert.equal(self.code, 0, self.out);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// The corpus through the command's own ways of choosing what it records (the third look of Mon 14 Dec 2026: TB27,
+// TB28 and TB29 blind the command, not the recorder). The base a lane names is a commit that is not HEAD: a command
+// that took HEAD whatever it was named recorded one tree on both sides, and every proof of every lane said "the same".
+test('the corpus through the command, as a lane runs it: --base of a commit that holds one of its spoilings, the same by --record and --compare, and --spoil\'s verdicts of one spoiling it sees and one that changes nothing', async () => {
+  // (the corpus's entry seen soonest on desk-q, committed: this tree's HEAD with src/disc.js so spoiled, written into
+  // the repository's objects by git's plumbing through an index of the test's own; no ref moves, and git's own
+  // clean-up takes the objects away in time)
+  const [id, what, edits, run, step] = CORPUS.filter((e) => e[3] === 'desk-q' && Array.isArray(e[2])).sort((a, b) => a[4] - b[4])[0];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-tape-corpus-'));
+  try {
+    const who = { GIT_AUTHOR_NAME: 'pane-tape test', GIT_AUTHOR_EMAIL: 'pane-tape@invalid', GIT_COMMITTER_NAME: 'pane-tape test', GIT_COMMITTER_EMAIL: 'pane-tape@invalid' };
+    const env = { ...process.env, ...who, GIT_INDEX_FILE: path.join(dir, 'index') };
+    // (no child is handed anything on its stdin: execFileSync's `input` to git hash-object once hung for good on the
+    // loaded mini, the two ends each waiting on the other; the blob is written from a file)
+    const git = (args) => execFileSync('git', ['-C', ROOT, ...args], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26 }).trim();
+    const spoiledFile = path.join(dir, 'disc.js');
+    fs.writeFileSync(spoiledFile, spoiledOf(edits).discText);
+    const blob = git(['hash-object', '-w', '--', spoiledFile]);
+    git(['read-tree', 'HEAD']);
+    git(['update-index', '--cacheinfo', `100644,${blob},src/disc.js`]);
+    const commit = git(['commit-tree', git(['write-tree']), '-p', 'HEAD', '-m', `pane-tape test: the corpus's ${id}`]);
+    const stepOf = (out) => { const m = /the tapes part at line \d+, in the step\n {2}# (\d+) /.exec(out); return m ? Number(m[1]) : Infinity; };
+    // (--base: that commit, against this tree; the lanes' proof)
+    const base = await command(['--base', commit, '--runs', run, '--jobs', '2']);
+    assert.equal(base.code, 1, `--base of a commit that holds ${id} (${what}): ${base.out}`);
+    assert.ok(stepOf(base.out) <= step, `--base of a commit that holds ${id}: seen after its step ${step}: ${base.out}`);
+    // (--record of that commit by --base, --record of this tree, --compare of the two)
+    const recA = path.join(dir, 'rec-base'), recB = path.join(dir, 'rec-tree');
+    const ra = await command(['--record', recA, '--base', commit, '--runs', run, '--jobs', '2']);
+    const rb = await command(['--record', recB, '--runs', run, '--jobs', '2']);
+    assert.equal(ra.code, 0, ra.out);
+    assert.equal(rb.code, 0, rb.out);
+    const cmp = await command(['--compare', recA, recB]);
+    assert.equal(cmp.code, 1, `--record --base of a commit that holds ${id}, --compare with this tree: ${cmp.out}`);
+    assert.ok(stepOf(cmp.out) <= step, `--compare: seen after its step ${step}: ${cmp.out}`);
+    // (--spoil: of D.draw's own spoilings, two of the line that clamps the level of detail: its floor turned into a
+    // ceiling, which it sees at desk-q's first step, and its ceiling 1 made 2, which CHANGES_NOTHING names as
+    // changing nothing the page does (draw2 hands 0 to 1), and which must live; found by that line, not by their ids,
+    // so that a lane that moves D.draw's head about keeps them)
+    const json = path.join(dir, 'spoil.json');
+    const lodAt = DISC.split('\n').findIndex((l) => l.trim() === 'const lod = Math.max(0, Math.min(1, o.lod || 0));') + 1;
+    const onLod = spoilingsOfSpan(DISC, drawSpanOf(DISC)).filter((s) => s.line === lodAt);
+    const seenId = (onLod.find((s) => / Math\.max -> Math\.min #\d+$/.test(s.id)) || {}).id, livesId = (onLod.find((s) => / 1 -> 2 #\d+$/.test(s.id)) || {}).id;
+    assert.ok(lodAt > 0 && seenId && livesId, `the level of detail's clamp is not on a line of D.draw (line ${lodAt}): ${onLod.map((s) => s.id).join(', ')}`);
+    const sp = await command(['--spoil', '--only', seenId, '--only', livesId, '--runs', 'desk-q', '--jobs', '2', '--json', json]);
+    assert.ok(fs.existsSync(json), sp.out);
+    const rows = JSON.parse(fs.readFileSync(json, 'utf8')).rows, row = (x) => rows.find((r) => r.id === x) || {};
+    assert.match(String(row(seenId).verdict), /^seen/, `${seenId}: ${JSON.stringify(row(seenId))}`);
+    assert.ok(Number((/^# (\d+) /.exec(row(seenId).step || '') || [])[1]) <= 1, `${seenId}: seen after desk-q's step 1: ${JSON.stringify(row(seenId))}`);
+    assert.equal(row(livesId).verdict, 'lived', `${livesId} (the governor's lod clamped at 2, not 1: the page hands 0 to 1) said ${row(livesId).verdict}`);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
