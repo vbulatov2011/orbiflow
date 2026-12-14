@@ -39,6 +39,7 @@ import { geometry, TileSet, stepOf, locate } from './tree.js';
 import { modelOf } from './flat.js';
 import { weaveEuclid, linesWeaveEuclid } from './euclidean.js';
 import { weaveSphere } from './sphere.js';
+import { gcd } from './tc-group.js';
 
 /** A class is shown while it is shorter than CUT times the shortest; its band is full up to FADE0 times; classes up to MARGIN more are followed. */
 export const CUT = 1.9, FADE0 = 1.35, MARGIN = 0.2;
@@ -1000,7 +1001,6 @@ export function cuspReach(model, W) {
 // ---------------------------------------------------------------------------------------------------------------
 // 2222
 
-const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) { [a, b] = [b, a % b]; } return a; };
 /**
  * The classes of the pillow: the primitive vectors a v1 + b v2 of the pattern's lattice (one of each pair v, -v), by
  * length. Nothing is followed here and nothing can be missed: the list is made anew each time, a class's key is its

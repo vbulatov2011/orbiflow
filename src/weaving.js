@@ -16,6 +16,8 @@
 //
 // No DOM here and no drawing.
 
+import { gcd } from './tc-group.js';
+
 /** The colours of the ways of dividing the features, in order (10 Tol hues so 5-point spheres never wrap); and that of a band that divides nothing. */
 export const PARTS = ['#0072B2', '#D55E00', '#882E72', '#009E73', '#E69F00', '#56B4E9', '#CC79A7', '#8C6D1F', '#44AA99', '#332288'];
 export const PLAIN = '#56646f';
@@ -389,7 +391,6 @@ const apply3 = (M, v) => [
   M[6] * v[0] + M[7] * v[1] + M[8] * v[2],
 ];
 const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-const gcdInt = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) { const t = a % b; a = b; b = t; } return a; };
 const smoothU = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u));
 
 /**
@@ -503,7 +504,7 @@ function intrinsicClearances(W, activeKs, geo, fallbackLines, Hmax = 0.25) {
           if (!ct || !ct.v || !(ct.len > 0)) continue;
           const dbc = Math.round((cj.v[0] * ct.v[1] - cj.v[1] * ct.v[0]) / D);
           const dca = Math.round((ct.v[0] * ci.v[1] - ct.v[1] * ci.v[0]) / D);
-          const g = gcdInt(gcdInt(dab, dbc), dca);
+          const g = gcd(gcd(dab, dbc), dca);
           if (!g) continue;
           const sum = Math.abs(dab + dbc + dca), rem = sum % (2 * g), q = Math.min(rem, 2 * g - rem);
           const den = Math.abs(dbc) * ci.len + Math.abs(dca) * cj.len + Math.abs(dab) * ct.len;

@@ -8,6 +8,7 @@ import {
   TAU, OVERLAP, OWN, RING_N, COLORS, PARTS,
   ribOf, fine, softenLoop, clipHalfPlane, buildCommaPoly, finishCollar, cleanConwayStr, copySigFields,
 } from './sphere.js';
+import { gcd } from './tc-group.js';
 
 export { AREA };
 export const EUCLID_WALLPAPERS = [
@@ -129,8 +130,6 @@ function invE(M) {
   const a = M[0], b = M[1], tx = M[2], c = M[3], d = M[4], ty = M[5];
   return [a, c, -(a * tx + c * ty), b, d, -(b * tx + d * ty), 0, 0, 1];
 }
-
-const gcd = (a, b) => { a = Math.abs(a); b = Math.abs(b); while (b) { [a, b] = [b, a % b]; } return a; };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Classification: euclidKey(sig)
