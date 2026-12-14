@@ -15,9 +15,9 @@ export const PEBBLE = 0.9;
 /** How many rings a feature has if its cell is a disc of its share of the surface; and how many any feature has at most. */
 export const RIPPLES = 3, RIPPLES_MAX = 14;
 /** A cusp's rings go on down the cusp, each shorter than the last: this many are drawn below the horocycle it is measured from. */
-export const RIPPLES_DOWN = 4;
+const RIPPLES_DOWN = 4;
 /** What an open funnel counts for in the surface's area when the ripples' step is worked out, in units of 2 pi. */
-export const FUNNEL_SHARE = 0.5;
+const FUNNEL_SHARE = 0.5;
 /** Two neighbouring bands' fills overlap by this much across their line (no hairline of the ground between them). */
 const SEAM = 0.004;
 
@@ -177,16 +177,11 @@ const rippleOf = (delta) => (info) => {
   return entry(strands, info.reach(Math.max(0, Math.min(top, J * delta))));
 };
 /** A ripple's line: half its width on the surface, and its width on the screen at most (px). */
-export const RIPPLE_RIB = 0.016, RIPPLE_W = 3.2;
+const RIPPLE_RIB = 0.016, RIPPLE_W = 3.2;
 
 /** The prints made here, in the order the page lists them. */
 export const CELL_PRINTS = ['pebbles', 'rings', 'ripples'];
 
-/**
- * A print made of the cells: kind is 'rings', 'pebbles' or 'ripples'. starts: as rims (hyperbolic: by the feature's
- * key) or collars (flat: by the cone point's number) take it. Returns what they return, with the print's entries:
- * { key: entry } (hyperbolic) or [entry, ...] (flat).
- */
 /**
  * Return true if Euclidean feature `f` has a flipped non-corner point site (`site.flip && !site.corner`)
  * whose Voronoi cell shares a positive-length edge with an unflipped (`!site.flip`) copy of the same feature.
@@ -253,11 +248,6 @@ function tagFlipColors(out, hasFlip) {
   }
 }
 
-/**
- * Tag Euclidean Pebble entries with a distinct `flipColor` whenever a `site.flip && !site.corner`
- * point site shares its feature index `f` with an adjacent `flip: false` point site (e.g. `3*3`, `2*22`),
- * so touching pebbles across a mirror never share the same color in 2D or WebGL2.
- */
 function tagEuclidPebbleFlipColors(model, out) {
   const m = modelOfEuclid(model.st);
   const mAlt = model.st && model.st.key === '2*22' ? modelOfEuclid({ ...model.st, len: 1.4 }) : null;
@@ -298,6 +288,11 @@ function tagSpherePebbleFlipColors(model, out) {
   tagFlipColors(out, (f) => hasAdjacentFlippedSphereSite(sc, f));
 }
 
+/**
+ * A print made of the cells: kind is 'rings', 'pebbles' or 'ripples'. starts: as rims (hyperbolic: by the feature's
+ * key) or collars (flat: by the cone point's number) take it. Returns what they return, with the print's entries:
+ * { key: entry } (hyperbolic) or [entry, ...] (flat).
+ */
 export function printOf(model, starts, kind) {
   if (model.kind === 'B') return [];
   const run = (overlap, opts) => (model.kind === 'H' ? rims(model, starts, overlap, opts) : collars(model, overlap, starts, opts));
