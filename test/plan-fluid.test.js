@@ -37,6 +37,13 @@ export const CHANGES_NOTHING = {
   'dyeResUnderChild: < -> <= #1': 'it differs only where the wanted grid is the one there is, and then both arms give that grid',
   // shutterTapCap
   'shutterTapCap: 8 -> 9 #1': 'rawTapCap is at most 8: the engine\'s line before this one clamps the knob to 8, so a cap of 9 is never the smaller (the lever\'s odd)',
+  // bloomLevels (as the fixture of the tools has it): the arm that gives 2 names three classes, and the arm after it
+  // gives every class but desktop_high 2 as well. So no one of those names decides anything (the lever's odd).
+  'bloomLevels: \'mobile_low\' -> \'mobile_low~\' #2': 'a class that is not named in this arm reaches the last arm, which gives 2 to every class but desktop_high',
+  'bloomLevels: \'mobile_mid\' -> \'mobile_mid~\' #1': 'a class that is not named in this arm reaches the last arm, which gives 2 to every class but desktop_high',
+  'bloomLevels: \'desktop_igpu\' -> \'desktop_igpu~\' #1': 'a class that is not named in this arm reaches the last arm, which gives 2 to every class but desktop_high',
+  'bloomLevels: || -> && #3': 'it joins two class names, which then name no class: both reach the last arm, which gives them 2 as well',
+  'bloomLevels: || -> && #4': 'it joins two class names, which then name no class: both reach the last arm, which gives them 2 as well',
 };
 
 proveLevers(test, {

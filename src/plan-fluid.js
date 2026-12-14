@@ -565,6 +565,26 @@ export function bloomHeavy(dev, s, out) {
   return out;
 }
 
+/**
+ * The bloom's mip levels in a frame: none over a large picture (12 Mpx on desktop_high, 6 elsewhere) or on mobile_low
+ * at level 2; 1 on a PowerVR D-Series card (s.powerVrDR, the renderer's test, which the engine reads); 3 on a desk of
+ * desktop_high whose frame is not heavy; 2 everywhere else. Of the frame's view, as the fixture of the tools has it.
+ */
+export function bloomLevels(dev, s) {
+  const { isPhone } = dev, gpuClassNow = dev.gpuClass;
+  const { tierR, wPx, hPx, powerVrDR, tabletHeavyR, deskHeavyR } = s;
+        // (the light about a jet is a part of its look: 6 Mpx left the laptop's whole window, 7.4 since his notes of
+        // Fri 11 Dec 2026, 16:38 and 18:24, without it, and with the scissors on it came back)
+        let bloomLevels = ((tierR >= 2 && gpuClassNow === 'mobile_low') || wPx * hPx > (gpuClassNow === 'desktop_high' ? 12.0e6 : 6.0e6))
+          ? 0
+          : (powerVrDR
+            ? 1
+            : ((isPhone || gpuClassNow === 'mobile_low' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'desktop_igpu' || tabletHeavyR || deskHeavyR)
+              ? 2
+              : (gpuClassNow === 'desktop_high' && !deskHeavyR ? 3 : 2)));
+  return bloomLevels;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -935,5 +955,20 @@ export const LEVERS = Object.freeze({
       hPx: [100, 1200, 1250, 1850, 1855],
     },
     odd: 'its name for the tablet says a class (tablet_high) and its test is any touch device that is no phone, or that class',
+  },
+  bloomLevels: {
+    from: 'src/fluid-gl.js:1975-1981',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['tierR', 'wPx', 'hPx', 'powerVrDR', 'tabletHeavyR', 'deskHeavyR'],
+    edges: {
+      tierR: [0, 1, 2, 3],
+      wPx: [5900, 6000, 6100, 11900, 12000, 12100],
+      hPx: [1000],
+      powerVrDR: [false, true],
+      tabletHeavyR: [false, true],
+      deskHeavyR: [false, true],
+    },
+    odd: 'the arm that gives 2 names three classes that the arm after it gives 2 as well: only the phone flag and the two heavy scenes decide there. And in the last arm `!deskHeavyR` always holds: the arm before it has taken every frame whose deskHeavyR is true',
   },
 });

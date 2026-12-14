@@ -341,6 +341,20 @@ export function bloomHeavy({ gpuClassNow, isPhone, isTouch, cuspGL, ctx, current
   return { tabletHeavyR, deskHeavyR };
 }
 
+/** The bloom's mip levels (render): a table by class, the frame's. */
+export function bloomLevels({ tierR, gpuClassNow, wPx, hPx, powerVrDR, isPhone, tabletHeavyR, deskHeavyR }) {
+  //<<< src/fluid-gl.js:1975-1981
+        let bloomLevels = ((tierR >= 2 && gpuClassNow === 'mobile_low') || wPx * hPx > (gpuClassNow === 'desktop_high' ? 12.0e6 : 6.0e6))
+          ? 0
+          : (powerVrDR
+            ? 1
+            : ((isPhone || gpuClassNow === 'mobile_low' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'desktop_igpu' || tabletHeavyR || deskHeavyR)
+              ? 2
+              : (gpuClassNow === 'desktop_high' && !deskHeavyR ? 3 : 2)));
+  //>>>
+  return bloomLevels;
+}
+
 /**
  * The picture's pixel budget by class and level: src/fluid-gl-programs.js's resolveMaxRenderArea, its body (the
  * parameter has the function's own default). POWERVR_D_RE, that module's constant at its line 35, comes in as the

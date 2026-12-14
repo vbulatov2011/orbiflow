@@ -1490,7 +1490,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     rawTapCap: 8, fastTouchShut: false, shut: false, kindNow: 'H', tapCap: 8,
     wPx: 0, hPx: 0, zoom: 1, travelPx: 0, nTaps: 0,
     shutOpen: 0, useFastShutter: true, currentDomain: null, useBilinear: 0,
-    cuspGL: false, cuspCount: 0, lastCuspCadence: 'auto',
+    cuspGL: false, cuspCount: 0, lastCuspCadence: 'auto', powerVrDR: false, tabletHeavyR: false, deskHeavyR: false,
   };
   const shutOut = { wideTabletUhpShut: false, shutFilter: 0 };
   const heavyOut = { tabletHeavyR: false, deskHeavyR: false };
@@ -1972,15 +1972,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const tabletHeavyR = heavyOut.tabletHeavyR;
         const deskHeavyR = heavyOut.deskHeavyR;
         const powerVrDR = isPowerVrD(rendererArg);
-        // (the light about a jet is a part of its look: 6 Mpx left the laptop's whole window, 7.4 since his notes of
-        // Fri 11 Dec 2026, 16:38 and 18:24, without it, and with the scissors on it came back)
-        let bloomLevels = ((tierR >= 2 && gpuClassNow === 'mobile_low') || wPx * hPx > (gpuClassNow === 'desktop_high' ? 12.0e6 : 6.0e6))
-          ? 0
-          : (powerVrDR
-            ? 1
-            : ((isPhone || gpuClassNow === 'mobile_low' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'desktop_igpu' || tabletHeavyR || deskHeavyR)
-              ? 2
-              : (gpuClassNow === 'desktop_high' && !deskHeavyR ? 3 : 2)));
+        // (the bloom's levels, and why it keeps its light: src/plan-fluid.js, `bloomLevels`, of the frame's view)
+        renderS.tierR = tierR; renderS.wPx = wPx; renderS.hPx = hPx; renderS.powerVrDR = powerVrDR;
+        renderS.tabletHeavyR = tabletHeavyR; renderS.deskHeavyR = deskHeavyR;
+        let bloomLevels = fluidPlan.bloomLevels(devNow, renderS);
         const cuspCadenceR = readCuspCadence(args);
         ctx.lastCuspCadence = cuspCadenceR;
         const baseShutScale = 1.0;
