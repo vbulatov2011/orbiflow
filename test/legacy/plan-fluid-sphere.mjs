@@ -144,3 +144,25 @@ export function linearLight({ isPhone, dark }) {
   //>>>
   return handed;
 }
+
+/** The moments of the moving sphere's two-pass shutter in this frame (the helper is the first block, as git has it). */
+export function shutterMoments({ canTentChart, travelPx, isPhone, tier }) {
+  //<<< src/fluid-sphere-gl.js:78-89
+// The two passes of the moving sphere's shutter: n2 = n1 + 1 moments over the step, each filled with n1 (render,
+// below), so `effective` = n1 * n2 moments stand evenly along it: 30 to 90, 30 or 56 on a phone or a lower tier.
+function chooseSphereFluidTentPlan(travelPx, lowBlur = false) {
+  if (!(travelPx >= 0.35)) return null;
+  let n1 = 5;
+  if (lowBlur) {
+    if (travelPx >= 14) n1 = 7;
+  } else if (travelPx >= 18) n1 = 9;
+  else if (travelPx >= 9) n1 = 8;
+  else if (travelPx >= 4) n1 = 6;
+  return { n1, n2: n1 + 1, effective: n1 * (n1 + 1) };
+}
+  //>>>
+  //<<< src/fluid-sphere-gl.js:1561
+        const plan = canTentChart ? chooseSphereFluidTentPlan(travelPx, isPhone || tier >= 1) : null;
+  //>>>
+  return plan;
+}

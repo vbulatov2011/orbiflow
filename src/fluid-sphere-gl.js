@@ -6,7 +6,7 @@ import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView, withClass } from './device-profile.js';
 import {
   base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence, stepIters, dyeAdvection, velSyncSkip,
-  dyeFaceRes, linearLight,
+  dyeFaceRes, linearLight, shutterMoments,
 } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
@@ -78,18 +78,7 @@ function expSO3(ux, uy, uz, ang) {
   ];
 }
 
-// The two passes of the moving sphere's shutter: n2 = n1 + 1 moments over the step, each filled with n1 (render,
-// below), so `effective` = n1 * n2 moments stand evenly along it: 30 to 90, 30 or 56 on a phone or a lower tier.
-function chooseSphereFluidTentPlan(travelPx, lowBlur = false) {
-  if (!(travelPx >= 0.35)) return null;
-  let n1 = 5;
-  if (lowBlur) {
-    if (travelPx >= 14) n1 = 7;
-  } else if (travelPx >= 18) n1 = 9;
-  else if (travelPx >= 9) n1 = 8;
-  else if (travelPx >= 4) n1 = 6;
-  return { n1, n2: n1 + 1, effective: n1 * (n1 + 1) };
-}
+// (The moments of the two passes of the moving sphere's shutter, and how they are counted: the plan's shutterMoments.)
 
 // A point that began on the visible hemisphere can reach at most
 // z = -sin(angle) during a turn of less than a quarter revolution.
@@ -1198,7 +1187,9 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     pressureIters: undefined, PRESSURE_ITERS: 0, surrogateActive: false, tierNow: 0, playOrPaint: false,
     dyeAdvect: undefined, mAlpha: 0, SIM_RES: 0, DYE_RES: 0, surrogateOn: false, disableTier0Surrogate: false,
   };
-  const renderFacts = { curLowTier: false, tier: 0, G: 1, Gs: null, wPx: 0, BASE_DYE_RES: 0, dark: false };
+  const renderFacts = {
+    curLowTier: false, tier: 0, G: 1, Gs: null, wPx: 0, BASE_DYE_RES: 0, dark: false, canTentChart: false, travelPx: 0,
+  };
 
   return {
     get simFaceRes() { return SIM_RES; },
@@ -1569,7 +1560,10 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           peirceTravelPx = travelPx + peircePanDelta;
         }
         const canTentChart = Gs.chartId === 0 || Gs.chartId === 1 || Gs.chartId === 3 || Gs.chartId === 4 || (Gs.chartId === 2 && peircePanDelta < 0.25);
-        const plan = canTentChart ? chooseSphereFluidTentPlan(travelPx, isPhone || tier >= 1) : null;
+        renderFacts.canTentChart = canTentChart;
+        renderFacts.travelPx = travelPx;
+        renderFacts.tier = tier;
+        const plan = shutterMoments(dev, renderFacts);
         const globe = Gs.chartId === 0;
         const rMax = globe ? globeSheetRadius(th * tentT)
           : Gs.chartId === 3 ? 1.35 : (Gs.chartId === 2 || Gs.chartId === 4 ? 2.5 : 2.0);

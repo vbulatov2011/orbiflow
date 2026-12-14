@@ -186,6 +186,33 @@ export function linearLight(dev, s) {
   return (isPhone || !dark) ? 0.0 : 1.0;
 }
 
+// (BASE's lines 78-89 of src/fluid-sphere-gl.js, moved whole: the engine's render is the "render, below" they speak of)
+// The two passes of the moving sphere's shutter: n2 = n1 + 1 moments over the step, each filled with n1 (render,
+// below), so `effective` = n1 * n2 moments stand evenly along it: 30 to 90, 30 or 56 on a phone or a lower tier.
+function chooseSphereFluidTentPlan(travelPx, lowBlur = false) {
+  if (!(travelPx >= 0.35)) return null;
+  let n1 = 5;
+  if (lowBlur) {
+    if (travelPx >= 14) n1 = 7;
+  } else if (travelPx >= 18) n1 = 9;
+  else if (travelPx >= 9) n1 = 8;
+  else if (travelPx >= 4) n1 = 6;
+  return { n1, n2: n1 + 1, effective: n1 * (n1 + 1) };
+}
+
+/**
+ * The moments of the moving sphere's two-pass shutter in this frame: `{ n1, n2, effective }`, or null where its chart
+ * takes no such shutter or the turn is too short. A phone, and every device below the full level, takes the smaller
+ * counts. `canTentChart` is the chart's word, `travelPx` how far the turn carries a point in this frame, `tier` the
+ * frame's level.
+ */
+export function shutterMoments(dev, s) {
+  const { isPhone } = dev;
+  const { canTentChart, travelPx, tier } = s;
+        const plan = canTentChart ? chooseSphereFluidTentPlan(travelPx, isPhone || tier >= 1) : null;
+  return plan;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -307,5 +334,17 @@ export const LEVERS = Object.freeze({
     reads: ['dark'],
     edges: { dark: [false, true] },
     odd: 'the phone is left out because it was not measured there, its comment says (the inventory, F1529)',
+  },
+  shutterMoments: {
+    from: 'src/fluid-sphere-gl.js:78-89,1561',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['canTentChart', 'travelPx', 'tier'],
+    edges: {
+      canTentChart: [false, true],
+      travelPx: [NaN, -1, 0, 0.34, 0.35, 0.36, 3, 4, 5, 8, 9, 10, 13, 14, 15, 17, 18, 19, 40],
+      tier: [NaN, 0, 1, 2, 3],
+    },
+    odd: 'a lower level takes fewer moments here, where the cubemap pass of the flat charts answered the same question the other way on Fri 11 Dec (sphere-gl.js:202-209, "the same at every quality": a lower count showed as copies; the inventory, F1561). The default of lowBlur is never taken: its one caller hands it always',
   },
 });

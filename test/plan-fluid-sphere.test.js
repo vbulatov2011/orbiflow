@@ -20,6 +20,8 @@ export const CHANGES_NOTHING = {
   'dyeFaceRes: || -> ?? #4': 'in (wPx || 0) >= 900 the two part only where wPx is 0, NaN, false or an empty string, and each then gives 0 or that value, none of them 900 or more',
   'dyeFaceRes: 0 -> (-1) #4': 'in (wPx || 0) >= 900 a missing width gives -1 for 0, and neither is 900 or more',
   'dyeFaceRes: 0 -> 1 #4': 'in (wPx || 0) >= 900 a missing width gives 1 for 0, and neither is 900 or more',
+  // shutterMoments: the helper it calls has a default its one caller never leaves to it (the lever's odd says so).
+  'chooseSphereFluidTentPlan: false -> true #1': 'the default of lowBlur is never taken: the helper\'s one caller, shutterMoments, hands it `isPhone || tier >= 1` every time',
 };
 
 // The four sides of a face that src/fluid-sphere-gl.js gave out at BASE (its lines 37-40). They moved into the plan
