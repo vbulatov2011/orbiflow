@@ -2,6 +2,8 @@
 
 import { ONE_SCALE } from './fluid-quality.js';
 import { E_SYM_UNIFORMS_GLSL } from './fluid-shaders-common.js';
+import { deviceView } from './device-profile.js';
+import { flatZoomBase } from './plan-fluid-parts.js';
 import {
   INK_TILE_VS_GLSL, INK_FS_HEAD, E_NEAR_GLSL, inkLoopGLSL, createZoomInk, INK_TILE,
 } from './fluid-gl-ink.js';
@@ -357,10 +359,10 @@ export function snapZoomWindow(camX, camY, wantSpan, simRes, curSpan = 0) {
  * Create the lazily-allocated nested fine-scale Euclidean wallpaper zoom solver.
  */
 export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, isPhone = false, dyeRes = null, perf = null, staggered = false } = {}) {
-  const SIM_RES = isPhone ? 128 : 256;
-  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : 1024;
-  const DYE_PER_SIM = DYE_RES / SIM_RES;
-  const PRESSURE_ITERS = isPhone ? 6 : 8;
+  // (the window's view of the device: the phone's flag alone. Its sizes are flatZoomBase of src/plan-fluid-parts.js,
+  // the old lines word for word)
+  const dev = deviceView({ isPhone });
+  const { SIM_RES, DYE_RES, DYE_PER_SIM, PRESSURE_ITERS } = flatZoomBase(dev, { dyeRes }, {});
   const BLEND_TAU = 0.28;
   const DETAIL_TAU = 0.45;
   const MIN_DWELL_S = 0.55;

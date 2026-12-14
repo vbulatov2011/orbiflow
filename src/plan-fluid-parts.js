@@ -105,6 +105,24 @@ export function hypAnchorCadence(dev, s) {
   return false;
 }
 
+/**
+ * The flat zoom window's sizes, made once with the window (createFluidZoomGL): its velocity grid, its ink grid (the
+ * caller's where it gives one), the ratio of the two, and its most pressure iterations.
+ */
+export function flatZoomBase(dev, s, out) {
+  const { isPhone } = dev;
+  const { dyeRes } = s;
+  const SIM_RES = isPhone ? 128 : 256;
+  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : 1024;
+  const DYE_PER_SIM = DYE_RES / SIM_RES;
+  const PRESSURE_ITERS = isPhone ? 6 : 8;
+  out.SIM_RES = SIM_RES;
+  out.DYE_RES = DYE_RES;
+  out.DYE_PER_SIM = DYE_PER_SIM;
+  out.PRESSURE_ITERS = PRESSURE_ITERS;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   hypZoomBase: {
     from: 'src/fluid-hyp-zoom-gl.js:499-504,512',
@@ -167,5 +185,13 @@ export const LEVERS = Object.freeze({
       anchorTick: [0, 1, 2, 3],
     },
     odd: 'it reads the quality level through a side door: the step\'s pressure iterations (the level\'s, capped by the window) stand for "a level that is not low"',
+  },
+  flatZoomBase: {
+    from: 'src/fluid-zoom-gl.js:360-363',
+    dev: 'dev',
+    when: 'load',
+    reads: ['dyeRes'],
+    edges: { dyeRes: [null, NaN, Infinity, 255, 256, 257, 1023.5, 2048] },
+    odd: 'its sizes disagree with the hyperbolic window\'s, with no reason given: a phone\'s ink grid is 1024 here and 512 there, a tablet\'s velocity grid 256 here and 144 there and its ink grid 1024 and 768, the pressure iterations 6 or 8 here and 8 or 10 there. And it has no tablet\'s sizes at all: a tablet is a desktop here',
   },
 });

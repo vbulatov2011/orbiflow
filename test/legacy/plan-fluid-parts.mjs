@@ -65,3 +65,14 @@ export function hypAnchorCadence({ anchorDirty, isTabletHigh, iters, anchorTick 
   }
   return false;
 }
+
+/** The flat zoom window's sizes, made with the window (createFluidZoomGL). */
+export function flatZoomBase({ isPhone, dyeRes }) {
+  //<<< src/fluid-zoom-gl.js:360-363
+  const SIM_RES = isPhone ? 128 : 256;
+  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : 1024;
+  const DYE_PER_SIM = DYE_RES / SIM_RES;
+  const PRESSURE_ITERS = isPhone ? 6 : 8;
+  //>>>
+  return { SIM_RES, DYE_RES, DYE_PER_SIM, PRESSURE_ITERS };
+}
