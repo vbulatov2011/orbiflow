@@ -50,6 +50,7 @@ const HIT_PX = 18;                  // how near a press must be to a thing to me
 const LEAST_MOVE_PX = 0.75;         // a pen's point nearer than this to the last one is not kept
 const THIN_PX = 0.35;               // a finished stroke keeps the points that stand farther than this from its line
 const TAP_PX = 4;                   // a press that moved less than this is a tap
+const PALM_MS = 350;                // a finger that lands this soon after a pencil lifted is the hand that held it
 const TAKEN_MS = 350, TAKEN_PX = 12;   // a line younger or shorter than this, when a second finger comes down, was the start of two fingers
 const WHEEL_TAP_PX = 56, CANNON_TAP_PX = 260, PULSE_TAP_PX = 90;   // what a tap stands, by the screen
 
@@ -116,6 +117,7 @@ export function createDrawUi(deps) {
   let stroke = null;                    // the line under the pen: { id (the pointer's), line, px, style, scale }
   let stand = null;                     // the thing being stood: { id, type, P, scale, at, hit, item, moved }
   let solving = null;                   // a Solve that is being shown
+  let penId = null, penUpAt = -Infinity;   // the pencil that is down, and when the last one lifted
   let saveTimer = 0, liveRev = 0, barDue = false;
 
   // ---- the store --------------------------------------------------------------------------------------------
@@ -475,14 +477,24 @@ export function createDrawUi(deps) {
     view.setLive({ items: [f], ways: type === 'cannon' ? [f] : [], rev: ++liveRev });
   };
 
-  function onPaintStart(at, pointerId, xy) {
+  const handOf = (ev) => (ev && ev.pointerType === 'pen' ? 'pen' : ev && ev.pointerType === 'touch' ? 'touch' : 'mouse');
+  function onPaintStart(at, pointerId, xy, t, ev) {
     if (solving) return;
+    const hand = handOf(ev);
+    if (hand === 'pen') {
+      // (a finger that was making a mark when the pencil came down is the hand that holds the pencil: its mark goes)
+      if (stroke && stroke.hand === 'touch') endStroke(false);
+      if (stand && stand.hand === 'touch') onPaintEnd(stand.id, false, null, 0, null);
+      penId = pointerId;
+    } else if (hand === 'touch' && (penId !== null || clock() - penUpAt < PALM_MS)) return;
+    // (one mark at a time: the pointer that began it makes it, and one that comes down meanwhile makes none)
+    if (stroke || stand) return;
     const fr = frame(), u = fr && under(fr, at);
     if (!u) return;
     const tool = chosen.tool;
-    if (tool === 'eraser') { stroke = null; stand = { id: pointerId, type: 'eraser', took: 0 }; stand.took += erase(fr, u); return; }
+    if (tool === 'eraser') { stroke = null; stand = { id: pointerId, hand, type: 'eraser', took: 0 }; stand.took += erase(fr, u); return; }
     if (tool === 'pen') {
-      stroke = { id: pointerId, line: beginLine(fr.set, fr.locate, u.P), px: [xy[0], xy[1]], style: styleNow(u.scale), scale: u.scale, far: 0, t0: clock() };
+      stroke = { id: pointerId, hand, line: beginLine(fr.set, fr.locate, u.P), px: [xy[0], xy[1]], style: styleNow(u.scale), scale: u.scale, far: 0, t0: clock() };
       pickedId = null;
       view.setLive({ parts: stroke.line.parts, style: stroke.style, rev: ++liveRev });
       return;
@@ -491,22 +503,37 @@ export function createDrawUi(deps) {
       // (a press on a thing of this kind chooses it; anywhere else it stands a new one)
       const ids = hitItems(folded(), fr.set, fr.locate, u.P, HIT_PX / u.scale);
       const hit = ids.map((id) => cur.items.find((x) => x.id === id)).find((x) => x && x.type === tool);
-      stand = { id: pointerId, type: tool, P: u.P, scale: u.scale, at: [xy[0], xy[1]], hit: hit ? hit.id : null, item: null, moved: 0 };
+      stand = { id: pointerId, hand, type: tool, P: u.P, scale: u.scale, at: [xy[0], xy[1]], hit: hit ? hit.id : null, item: null, moved: 0 };
       if (!hit) { stand.item = standing(fr, stand, u.P); if (stand.item) showStanding(fr, stand.item, tool); }
     }
   }
-  function onPaintMove(from, to, pointerId, xy) {
+  /** One more place of the line under the pen; true where the line grew by it. */
+  function lineTo(fr, at, xy) {
+    const u = under(fr, at);
+    if (!u) return false;
+    const d = Math.hypot(xy[0] - stroke.px[0], xy[1] - stroke.px[1]);
+    if (d < LEAST_MOVE_PX) return false;
+    // (how far the hand went, as a length of the surface: by the smaller of the chart's sizes at the two ends)
+    const grew = extendLine(stroke.line, u.P, d / Math.min(u.scale, stroke.lastScale || u.scale));
+    stroke.px = [xy[0], xy[1]]; stroke.lastScale = u.scale; stroke.far += d;
+    return grew;
+  }
+  function onPaintMove(from, to, pointerId, xy, t, ev) {
     if (solving) return;
-    const fr = frame(), u = fr && under(fr, to);
-    if (!u) return;
+    const fr = frame();
+    if (!fr) return;
     if (stroke && stroke.id === pointerId) {
-      const d = Math.hypot(xy[0] - stroke.px[0], xy[1] - stroke.px[1]);
-      if (d < LEAST_MOVE_PX) return;
-      // (how far the hand went, as a length of the surface: by the smaller of the chart's sizes at the two ends)
-      if (extendLine(stroke.line, u.P, d / Math.min(u.scale, stroke.lastScale || u.scale))) view.setLive({ parts: stroke.line.parts, style: stroke.style, rev: ++liveRev });
-      stroke.px = [xy[0], xy[1]]; stroke.lastScale = u.scale; stroke.far += d;
+      // (a pencil, and a fast mouse, report several places between two frames: every one is a place of the line)
+      const more = ev && deps.placeOf && typeof ev.getCoalescedEvents === 'function' ? ev.getCoalescedEvents() : null;
+      let grew = false;
+      if (more && more.length > 1) {
+        for (const e of more) { const pl = deps.placeOf(e); if (pl && pl.at) grew = lineTo(fr, pl.at, pl.xy) || grew; }
+      } else grew = lineTo(fr, to, xy);
+      if (grew) view.setLive({ parts: stroke.line.parts, style: stroke.style, rev: ++liveRev });
       return;
     }
+    const u = under(fr, to);
+    if (!u) return;
     if (!stand || stand.id !== pointerId) return;
     if (stand.type === 'eraser') { stand.took += erase(fr, u); return; }
     stand.moved = Math.max(stand.moved, Math.hypot(xy[0] - stand.at[0], xy[1] - stand.at[1]));
@@ -522,6 +549,9 @@ export function createDrawUi(deps) {
    * stood is not stood, and what the eraser took in that touch comes back. A line he had been drawing stays.
    */
   function onPaintEnd(pointerId, wasTap, at, unit, xy) {
+    if (pointerId === penId) { penId = null; penUpAt = clock(); }
+    // (a pointer that made no mark, the hand that holds the pencil or one that came down during a mark, ends none)
+    if (!(stroke && stroke.id === pointerId) && !(stand && stand.id === pointerId)) return;
     // (with the scissors on, a tap on one of the cut view's marks chooses that mark, as it does under the Jets: the
     // press was no mark of his, and goes the way of a touch that a second finger took)
     const cut = !!(wasTap && at && at.p && (stroke || stand) && deps.cutTap && deps.cutTap(at.p, unit));
@@ -633,7 +663,7 @@ export function createDrawUi(deps) {
     sync: () => {
       const on = isOn();
       bar.hidden = !on;
-      if (!on) { endStroke(false); stand = null; view.setLive(null); saveNow(); if (pop) setPop(''); fit(); if (deps.stage) delete deps.stage.dataset.drawTool; return; }
+      if (!on) { endStroke(false); stand = null; penId = null; view.setLive(null); saveNow(); if (pop) setPop(''); fit(); if (deps.stage) delete deps.stage.dataset.drawTool; return; }
       frame(); inkRow(); syncBar();
     },
     /** The view has a new piece (another surface, another shape, another assignment). */

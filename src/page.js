@@ -402,14 +402,14 @@ disc = createDisc($('c2'), {
   isWheelZoomKey: () => zKeyHeld,
   // (a drag paints the Fluid and the Jets, and draws where Draw is the print: draw-ui.js)
   isPainting: () => painting(),
-  onPaintStart: (at, pointerId, localXY, t) => {
+  onPaintStart: (at, pointerId, localXY, t, ev) => {
     const sl = pageFidelity.getSkipLog();
-    if (isDrawPrint(print.kind)) { if (sl) sl.recordAction('draw'); drawUi.onPaintStart(at, pointerId, localXY, t); return; }
+    if (isDrawPrint(print.kind)) { if (sl) sl.recordAction('draw'); drawUi.onPaintStart(at, pointerId, localXY, t, ev); return; }
     if (sl) sl.recordAction('paint');
     fluid.onPaintStart(at, pointerId, localXY, t);
   },
-  onPaintMove: (fromPt, toPt, pointerId, localXY, t) => (isDrawPrint(print.kind) ? drawUi.onPaintMove(fromPt, toPt, pointerId, localXY, t) : fluid.onPaintMove(fromPt, toPt, pointerId, localXY, t)),
-  onPaintEnd: (pointerId, wasTap, pt, unit, screenXY) => (isDrawPrint(print.kind) ? drawUi.onPaintEnd(pointerId, wasTap, pt, unit, screenXY) : fluid.onPaintEnd(pointerId, wasTap, pt, unit, screenXY)),
+  onPaintMove: (fromPt, toPt, pointerId, localXY, t, ev) => (isDrawPrint(print.kind) ? drawUi.onPaintMove(fromPt, toPt, pointerId, localXY, t, ev) : fluid.onPaintMove(fromPt, toPt, pointerId, localXY, t)),
+  onPaintEnd: (pointerId, wasTap, pt, unit, screenXY, ev) => (isDrawPrint(print.kind) ? drawUi.onPaintEnd(pointerId, wasTap, pt, unit, screenXY, ev) : fluid.onPaintEnd(pointerId, wasTap, pt, unit, screenXY)),
 });
 
 const chainGl = stage2 ? stage2.querySelector('canvas.chain-gl')?.getContext('webgl2') : null;
@@ -2022,6 +2022,8 @@ const drawUi = createDrawUi({
   bar: $('draw-bar'), stage: stage2, view: drawView, store: drawStore, dark: isDark,
   isOn: drawHandOn,
   cutTap: (p, unit) => { if (!decomposing) return false; const hit = hitAt(p, unit); if (!hit) return false; choose(promote(hit)); return true; },
+  // (where a pointer's event is on the picture: a pencil reports several places between two frames)
+  placeOf: (e) => { const r = disc.rect(), x = e.clientX - r.left, y = e.clientY - r.top; return { at: disc.toPoint(x, y), xy: [x, y] }; },
   redraw: () => { dirty2 = true; request('draw'); },
   onAct: (what) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordAction('draw-' + what); },
 });

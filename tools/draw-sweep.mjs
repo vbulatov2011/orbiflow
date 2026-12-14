@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// draw-sweep.mjs [page file] [--only=sig,sig] [--catalogue] [--device=id] [--hand=mouse|touch] [--shots=dir] [--quick]
+// draw-sweep.mjs [page file] [--only=sig,sig] [--catalogue] [--device=id] [--hand=mouse|touch|pen] [--shots=dir] [--quick]
 //
 // The Draw print over the surfaces and over every chart the page lists for each, under a hand. By hand, before a
 // change to Draw ships (headless Chrome on a real GPU); not part of the checks, which have their own section.
@@ -13,6 +13,10 @@
 // For each surface, in each chart the page lists for it:
 //   at rest      the print is on, every copy the picture has room for is drawn, and nothing is logged
 //   a stroke     a line drawn by the hand across the middle is one thing more, and there is ink on the canvas
+//   the palm     (--hand=pen: a pencil as the browser itself makes one, with the hand that holds it) a touch that
+//                comes down while the pencil draws, drags and lifts, and comes down again as the pencil lifts,
+//                makes no line, cuts the pencil's line no shorter and leaves the picture where it was: "palm"
+//                with the line's points beside those of the pencil alone
 //   a wheel, a cannon   each stood by a press and a drag
 //   Solve        the cannon's ball comes in at a copy of the cannon: the gap is closed, in how many steps; on a
 //                pattern round one centre, where no way closes, no Solve is offered and nothing is called open
@@ -82,7 +86,29 @@ try {
       await page.waitForFunction(() => window.orbiflow && window.orbiflow.state && window.orbiflow.state().sig !== undefined, null, { timeout: 60000 });
       await page.waitForTimeout(700);
     };
-    const drag = async (pts) => {
+    const drag = async (pts, palm = null) => {
+      if (HAND === 'pen') {
+        // (a pencil as the browser makes one: a mouse event of pointerType 'pen', two places to a frame, as a pencil
+        // reports them. With `palm`, a touch comes down a third of the way along, drags and lifts, and comes down
+        // again as the pencil lifts: the hand that holds it)
+        const pen = (type, [x, y], buttons) => cdp.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1, pointerType: 'pen', force: 0.5 });
+        const touch = async (list) => {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: list[0][0], y: list[0][1], id: 7 }] });
+          for (const [x, y] of list.slice(1)) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y, id: 7 }] });
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        };
+        const third = Math.floor(pts.length / 3);
+        await pen('mousePressed', pts[0], 1); await frames(2);
+        for (let i = 1; i < pts.length; i++) {
+          await pen('mouseMoved', pts[i], 1);
+          if (i % 2 === 0) await frames(1);
+          if (palm && i === third) { await touch(palm); await frames(1); }
+        }
+        await pen('mouseReleased', pts[pts.length - 1], 0);
+        if (palm) await touch(palm);
+        await frames(3);
+        return;
+      }
       if (HAND === 'touch') {
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pts[0][0], y: pts[0][1], id: 1 }] }); await frames(2);
         for (const [x, y] of pts.slice(1)) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y, id: 1 }] }); await frames(1); }
@@ -137,7 +163,22 @@ try {
       const rest0 = { copies: s.copies, ms: s.ms };
       await act('clear'); await frames(3);
       await act('tool', 'pen'); await act('ink', 'c1');
-      await drag(line([cx - 1.4 * u, cy + 0.5 * u], [cx + 1.1 * u, cy + 1.1 * u], 22, 0.3 * u));
+      const stroke1 = line([cx - 1.4 * u, cy + 0.5 * u], [cx + 1.1 * u, cy + 1.1 * u], 22, 0.3 * u);
+      let palmSay = '';
+      if (HAND === 'pen') {
+        // The hand that holds the pencil. First the pencil's line alone, to know how long it is, and taken back;
+        // then the same line with the hand on the glass.
+        const lines = () => page.evaluate(() => ({ n: window.orbiflow.drawDo('items').filter((x) => x.type === 'stroke').map((x) => x.raw.length / 3), view: JSON.stringify(window.orbiflow.state().view) }));
+        await drag(stroke1);
+        const alone = await lines();
+        await act('undo'); await frames(2); await page.waitForTimeout(400);
+        await drag(stroke1, line([cx + 0.6 * u, cy + 2.2 * u], [cx + 1.8 * u, cy + 2.9 * u], 6));
+        const held = await lines();
+        want(alone.n.length === 1 && held.n.length === 1 && held.n[0] >= 0.8 * alone.n[0], `the hand that holds the pencil: ${held.n.length} lines of ${held.n.join(', ') || 'no'} points, where the pencil alone drew ${alone.n.length} of ${alone.n.join(', ') || 'no'}`);
+        want(held.view === alone.view, 'the hand that holds the pencil moved the picture');
+        palmSay = `  palm ${held.n.join(',')}/${alone.n.join(',')}`;
+        await page.waitForTimeout(400);
+      } else await drag(stroke1);
       s = await st();
       want(s.strokes === 1, `a stroke: ${s.strokes} lines kept`); want(s.ink > 0 || s.hidden, `a stroke: no ink on the canvas (${s.ink})`);
       await act('tool', 'wheel'); await act('ink', 'c0');
@@ -223,7 +264,7 @@ try {
       }
       want(!logs.length, `logged: ${[...new Set(logs)].slice(0, 2).join(' | ')}`);
       if (bad.length) { failed++; fails.push(`${sig} ${chart}`); }
-      console.log(`${sig.padEnd(8)} ${chart.padEnd(9)} ${bad.length ? 'FAIL' : 'ok  '}${head.dec ? ' scissors' : ''} copies ${String(rest0.copies).padStart(4)} ${rest0.ms.toFixed(1).padStart(5)} ms  gap ${gap0.toFixed(2)} → ${freeSolve}  ${chipSay}  ${loopSay}  ${playSay}${bad.length ? `\n           ✗ ${bad.join('\n           ✗ ')}` : ''}`);
+      console.log(`${sig.padEnd(8)} ${chart.padEnd(9)} ${bad.length ? 'FAIL' : 'ok  '}${head.dec ? ' scissors' : ''} copies ${String(rest0.copies).padStart(4)} ${rest0.ms.toFixed(1).padStart(5)} ms  gap ${gap0.toFixed(2)} → ${freeSolve}  ${chipSay}${palmSay}  ${loopSay}  ${playSay}${bad.length ? `\n           ✗ ${bad.join('\n           ✗ ')}` : ''}`);
     }
     await ctx.close();
   }

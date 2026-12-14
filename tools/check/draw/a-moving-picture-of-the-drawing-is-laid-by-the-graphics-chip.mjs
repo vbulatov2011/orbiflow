@@ -172,13 +172,15 @@ section('Draw in motion (his note of Sat 12 Dec 2026, 19:51: "It should support 
       if (chipFrames > 0 && canvasFrames <= ONSET) byChip++;
       if (p.mid.tiles) withTiles++;
       if (!(chipFrames >= 6 && canvasFrames <= ONSET && p.mid.on && p.mid.shutter === shutter)) moved.push(`${at}, Play: ${chipFrames} frames by the chip and ${canvasFrames} by the canvas, through ${p.mid.shutter ? `the ${p.mid.shutter === 'own' ? 'print\'s own' : 'pane\'s'} shutter` : 'no shutter'}${p.mid.why ? ` (${p.mid.why})` : ''}`);
+      // (the pops are counted from the last moving frame on: what is held here is the hand-over to the sharp picture.
+      // A pop while the picture still moves is the pane's on the sphere, under the Clocks as under Draw: QUEUE.md)
       if (!(p.a.warmed && p.mid.makes === p.a.makes)) cold.push(`${at}: ${p.a.warmed ? 'ready' : 'not ready'} before Play, ${p.mid.makes - p.a.makes} of the tiles' pictures made in it`);
-      if (!(!p.end.baked && p.end.shutter === '' && p.end.ink > 0 && p.end.pops === p.a.pops)) blunt.push(`${at}, after Play: ${p.end.baked ? 'the shutter\'s picture still up' : 'sharp'}, ink at ${p.end.ink} places, ${p.end.pops - p.a.pops} pops`);
+      if (!(!p.end.baked && p.end.shutter === '' && p.end.ink > 0 && p.end.pops === p.mid.pops)) blunt.push(`${at}, after Play: ${p.end.baked ? 'the shutter\'s picture still up' : 'sharp'}, ink at ${p.end.ink} places, ${p.end.pops - p.mid.pops} pops`);
       const d = await drag(P);
       const dChip = d.mid.chip - d.a.chip, dCanvas = d.mid.canvas - d.a.canvas;
       // (a good part of the frames, not most: on a machine with ten browsers at work a frame that is late goes without a shutter)
       if (!(dChip >= 0.3 * d.frames && dCanvas <= ONSET && d.seen.length === 1 && d.seen[0] === shutter)) moved.push(`${at}, a drag of ${d.frames} steps: ${dChip} frames by the chip and ${dCanvas} by the canvas, through ${d.seen.length ? d.seen.map((x) => (x === 'own' ? 'the print\'s own shutter' : 'the pane\'s')).join(' and ') : 'no shutter'} after ${d.through} of the steps${d.mid.why ? ` (${d.mid.why})` : ''}`);
-      if (!(!d.end.baked && d.end.shutter === '' && d.end.ink > 0 && d.end.pops === d.a.pops)) blunt.push(`${at}, after a drag: ${d.end.baked ? 'the shutter\'s picture still up' : 'sharp'}, ink at ${d.end.ink} places, ${d.end.pops - d.a.pops} pops`);
+      if (!(!d.end.baked && d.end.shutter === '' && d.end.ink > 0 && d.end.pops === d.mid.pops)) blunt.push(`${at}, after a drag: ${d.end.baked ? 'the shutter\'s picture still up' : 'sharp'}, ink at ${d.end.ink} places, ${d.end.pops - d.mid.pops} pops`);
       if (device.id === 'laptop' && sig === '*237') {
         // -- the rest: asked not to, the page lays the frame by the canvas and says why; asked again, by the chip
         await act(P, 'mesh', 'off');
