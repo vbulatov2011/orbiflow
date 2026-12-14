@@ -1683,6 +1683,8 @@ function drawDisplayHPass(
 const flowShortPassesS = { G: null, fastTouchShut: false, stepOpen: 0, shutOpen: 0 };
 const flowShortPassesOut = { tabletUhpFlow: false, shortPasses: false, travelTime: 0 };
 const hypFlowLowBlurS = { tapCap: 0, tierR: 0, gpuHot: false, G: null, wPx: 0, hPx: 0, displayFilterKnob: undefined, stepRateKnob: undefined };
+const flowPassesS = { fastTouchShut: false, tabletUhpFlow: false, lowBlur: false, tentTravel: 0, FLOW_MAX_TAPS, shortPasses: false };
+const flowPassesOut = { n0: 1, n1: 0, n2: 0, passes: 2 };
 export function renderHyperbolicShutterComposite(
   ctx, frame, M, wallCount, meshMode, meshR, meshYMax, drawVerts,
   mainOutFbo, hasCusps, showCusps, hypChildOn, useMip = false
@@ -1692,7 +1694,6 @@ export function renderHyperbolicShutterComposite(
     useFastShutter, tapCap, shut, nTaps, shutOpen, turnVal, baseShutScale, mAlphaR,
   } = frame;
   const gl = ctx.gl;
-  const isPhone = ctx.isPhone;
   const stepOpen = frameShutStep(frame);
 
   // (short passes, and the stretch the travel is measured over: src/plan-fluid-render.js flowShortPasses)
@@ -1748,28 +1749,9 @@ export function renderHyperbolicShutterComposite(
     //    steps: 1 is the whole way back to `before`).
     const tentT = stepOpen;
     const tentTravel = flowTravelPx * (tentT / Math.max(1e-6, travelTime));
-    let minPass1;
-    let maxPass1;
-    let n1Raw;
-    if (ctx.isPhone) {
-      minPass1 = 2; maxPass1 = 3;
-      n1Raw = 1.5 + 1.0 * Math.sqrt(Math.max(0, tentTravel));
-    } else if (frame.fastTouchShut) {
-      minPass1 = 3; maxPass1 = 5;
-      n1Raw = 1.5 + 1.05 * Math.sqrt(Math.max(0, tentTravel));
-    } else if (tabletUhpFlow) {
-      minPass1 = 3; maxPass1 = lowBlur ? 6 : 8;
-      n1Raw = 1.5 + 1.05 * Math.sqrt(Math.max(0, tentTravel));
-    } else {
-      minPass1 = 5; maxPass1 = lowBlur ? 13 : 20;
-      n1Raw = 4 + (lowBlur ? 1.18 : 2.10) * Math.sqrt(Math.max(0, tentTravel));
-    }
-    const n1 = Math.min(FLOW_MAX_TAPS - 1, Math.max(minPass1, Math.min(maxPass1, Math.round(n1Raw))));
-    const n2 = Math.min(FLOW_MAX_TAPS, n1 + 1);
-    // If the samples would be over a CSS pixel apart, split each interval again, to a bounded
-    // cost. A 175 px iPad spin now gets 6 * 5 * 6 = 180 moments for 17 reads instead of 30 for 11.
-    const n0 = shortPasses ? Math.max(1, Math.min(10, Math.ceil(tentTravel / (n1 * n2)))) : 1;
-    const passes = n0 > 1 ? 3 : 2;
+    const sPasses = flowPassesS;
+    sPasses.fastTouchShut = frame.fastTouchShut; sPasses.tabletUhpFlow = tabletUhpFlow; sPasses.lowBlur = lowBlur; sPasses.tentTravel = tentTravel; sPasses.shortPasses = shortPasses;
+    const { n0, n1, n2, passes } = plan.flowPasses(ctx.dev, sPasses, flowPassesOut);
     ctx.lastFlowTaps = { n0, n1, n2, total: (n0 > 1 ? n0 : 0) + n1 + n2, effective: n0 * n1 * n2, passes, jitter: false, tentTravel };
     const fp = ctx.flowFluidHP, fu = fp.u, isUhpF = G.chartId === 1, flowTapsBuf = ctx.flowTapsBuf;
     gl.useProgram(fp.prog);

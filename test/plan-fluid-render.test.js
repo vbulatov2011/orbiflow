@@ -22,6 +22,11 @@ export const CHANGES_NOTHING = {
   // flatFlowBudget: `flowXE.k || 0` against `flowXE.k ?? 0`. They part only on a k that is falsy and not null or
   // undefined (0, -0, NaN, '', false), which ?? keeps; Math.abs of each is 0 or NaN, and neither is over 1e-4, as 0 is not.
   'flatFlowBudget: || -> ?? #1': 'the falsy values ?? keeps instead of 0 (0, -0, NaN, \'\', false) are each 0 or NaN under Math.abs, never over 1e-4',
+  // flowPasses: floors that decide where the spoiled number would. (Searched: tentTravel from -2 to 30 by 0.0005, all
+  // the lever's other edges, every pair of flags under six class names: no cell tells either apart.)
+  'flowPasses: 2 -> 1 #1': 'on a phone n1Raw is 1.5 at least, which Math.round makes 2: a floor of 1 under it is never the larger (the lever\'s odd)',
+  'flowPasses: 0 -> 1 #2': 'Math.max(1, t) parts from Math.max(0, t) only below a travel of 1, where n1Raw is under 2.55 either way and rounds to 3 at most: the floor of 3 decides',
+  'flowPasses: 0 -> 1 #3': 'Math.max(1, t) parts from Math.max(0, t) only below a travel of 1, where n1Raw is under 2.55 either way and rounds to 3 at most: the floor of 3 decides',
 };
 
 /**

@@ -361,6 +361,43 @@ export function hypFlowLowBlur(dev, s) {
   return lowBlur;
 }
 
+/**
+ * The passes of the hyperbolic flow shutter and their taps (renderHyperbolicShutterComposite): the first pass's taps
+ * by device and by the step's travel (`tentTravel`), the second one more, and a third pass where short passes would
+ * leave moments over a pixel apart. FLOW_MAX_TAPS is chain-gl-shaders.js's.
+ */
+export function flowPasses(dev, s, out) {
+  const { isPhone } = dev;
+  const { fastTouchShut, tabletUhpFlow, lowBlur, tentTravel, FLOW_MAX_TAPS, shortPasses } = s;
+    let minPass1;
+    let maxPass1;
+    let n1Raw;
+    if (isPhone) {
+      minPass1 = 2; maxPass1 = 3;
+      n1Raw = 1.5 + 1.0 * Math.sqrt(Math.max(0, tentTravel));
+    } else if (fastTouchShut) {
+      minPass1 = 3; maxPass1 = 5;
+      n1Raw = 1.5 + 1.05 * Math.sqrt(Math.max(0, tentTravel));
+    } else if (tabletUhpFlow) {
+      minPass1 = 3; maxPass1 = lowBlur ? 6 : 8;
+      n1Raw = 1.5 + 1.05 * Math.sqrt(Math.max(0, tentTravel));
+    } else {
+      minPass1 = 5; maxPass1 = lowBlur ? 13 : 20;
+      n1Raw = 4 + (lowBlur ? 1.18 : 2.10) * Math.sqrt(Math.max(0, tentTravel));
+    }
+    const n1 = Math.min(FLOW_MAX_TAPS - 1, Math.max(minPass1, Math.min(maxPass1, Math.round(n1Raw))));
+    const n2 = Math.min(FLOW_MAX_TAPS, n1 + 1);
+    // If the samples would be over a CSS pixel apart, split each interval again, to a bounded
+    // cost. A 175 px iPad spin now gets 6 * 5 * 6 = 180 moments for 17 reads instead of 30 for 11.
+    const n0 = shortPasses ? Math.max(1, Math.min(10, Math.ceil(tentTravel / (n1 * n2)))) : 1;
+    const passes = n0 > 1 ? 3 : 2;
+  out.n0 = n0;
+  out.n1 = n1;
+  out.n2 = n2;
+  out.passes = passes;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -662,5 +699,22 @@ export const LEVERS = Object.freeze({
       stepRateKnob: [1, 2, 3],
     },
     odd: 'not the flat shutter\'s rule (flatFlowBudget): this one adds the hot card and the tablet\'s large half-plane, and of the low level asks the half rate alone, leaving out "governor off and bilinear". The phone flag adds nothing on the page: tapCap is at most 4 on a phone (fluid-gl.js, shutterTapCap)',
+  },
+  flowPasses: {
+    from: 'src/fluid-gl-render.js:1695-1716',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['fastTouchShut', 'tabletUhpFlow', 'lowBlur', 'tentTravel', 'FLOW_MAX_TAPS', 'shortPasses'],
+    edges: {
+      fastTouchShut: [false, true],
+      tabletUhpFlow: [false, true],
+      lowBlur: [false, true],
+      // (each number a rounding edge of one arm's n1Raw stands at, found by search: 0.506, 1.5895, 1.6165, 3.275,
+      //  3.5605, 3.629; the rest spread over the arms' ranges, with -1 for the guard Math.max(0, …))
+      tentTravel: [-1, 0, 0.25, 0.506, 0.9025, 1, 1.1025, 1.5895, 1.6165, 2.25, 3.275, 3.5605, 3.629, 4, 6.25, 9, 16, 25, 36, 49, 64, 100, 115, 144, 175, 200, 400, 900, 1600, 2500, 5000],
+      FLOW_MAX_TAPS: [44, 6, 21],
+      shortPasses: [false, true],
+    },
+    odd: 'a phone\'s floor of 2 taps never decides: its n1Raw is 1.5 at least, which Math.round makes 2. FLOW_MAX_TAPS - 1 (43) and FLOW_MAX_TAPS (44) never bind on the page: n1 is at most 20 (the edges try 6 and 21 to hold the text)',
   },
 });
