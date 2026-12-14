@@ -30,7 +30,9 @@
 //                                        and its runner: everything
 //   a test, the collector, jerk-daily, tools/perf, a document      the unit files that reach it; no section
 //   another tool                         the unit files that reach it; the smoke
-//   any file tools/check.mjs imports     also the sections that use what it takes from that file
+//   any file a section's code in node reaches     also that section: its own statement, or a helper it uses (of the
+//                                        head, between sections or of the runner, through every chain of names),
+//                                        imports, runs, reads or lists it, or imports or runs a file that reaches it
 //   the spine, a file the map does not know, four areas and more   everything
 // The four folder scanners run every time. Anything less than everything is partial: the whole gate (npm run gate)
 // is still owed before a build is stamped, before a lane lands, and each night.
@@ -41,7 +43,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  graphOf, unitsFor, readMap, kindOf, outlineOfCheck, idsOfOutline, idsByName, importsOfCheck, selectFor,
+  graphOf, unitsFor, readMap, kindOf, outlineOfCheck, idsOfOutline, idsByName, sectionReachOf, sectionsReaching, sectionWhy, selectFor,
 } from './lib/test-graph.mjs';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);   // (node --test runs this file too: its name is test-*.mjs)
@@ -138,6 +140,14 @@ async function main() {
   const list = listed();
   const graph = graphOf(ROOT);
   const times = timesOf(opt.times);
+  // what each section's code reaches in node, and its ids (with no tools/check.mjs, no section reaches anything; with
+  // one that cannot be read section by section, reach is null and the selector takes everything)
+  const checkPath = path.join(ROOT, 'tools', 'check.mjs');
+  const checkText = fs.existsSync(checkPath) ? fs.readFileSync(checkPath, 'utf8') : '';
+  const outlineNow = checkText ? outlineOfCheck(checkText) : null;
+  const sections = checkText
+    ? { reach: sectionReachOf(checkText, graph, outlineNow), ids: outlineNow && list ? idsOfOutline(outlineNow, list) : null }
+    : { reach: { outline: null, of: new Map(), files: new Map(), dirs: new Map() }, ids: new Map() };
 
   // ------------------------------------------------------------------------------------------------ the replay
   if (opt.history) {
@@ -150,12 +160,12 @@ async function main() {
     for (const c of commits) {
       const parent = (git('rev-parse', '--verify', '-q', `${c}^1`) || '').trim() || EMPTY_TREE;
       const files = namesOf(git('diff', '--name-status', '-M', parent, c));
-      const ctx = { map, graph, listed: list };
+      // (what the sections reach is today's tools/check.mjs; the lines a commit changed in it are read in its own)
+      const ctx = { map, graph, listed: list, sections };
       if (files.includes('tools/check.mjs')) {
         const now = git('show', `${c}:tools/check.mjs`), then = parent === EMPTY_TREE ? null : git('show', `${parent}:tools/check.mjs`);
         const outline = now ? outlineOfCheck(now) : null;
         ctx.check = { outline, ids: idsByName(outline, list), before: then ? outlineOfCheck(then) : null, hunks: hunksOf(git('diff', '-U0', parent, c, '--', 'tools/check.mjs')) };
-        ctx.checkImports = now ? importsOfCheck(now, graph.tree, outline) : new Map();
       }
       const sel = selectFor(ctx, files);
       const ids = sel.sections.all ? list.map((s) => s.id) : [...sel.sections.ids.keys()];
@@ -208,16 +218,13 @@ async function main() {
     changed = [...new Set([...namesOf(git('diff', '--name-status', '-M', base)), ...(git('ls-files', '--others', '--exclude-standard') || '').split('\n').filter(Boolean)])].sort();
   }
 
-  const checkText = fs.existsSync(path.join(ROOT, 'tools', 'check.mjs')) ? fs.readFileSync(path.join(ROOT, 'tools', 'check.mjs'), 'utf8') : '';
-  const ctx = { map, graph, listed: list || [] };
+  const ctx = { map, graph, listed: list || [], sections };
   if (checkText) {
-    const outline = outlineOfCheck(checkText);
     const before = base ? git('show', `${base}:tools/check.mjs`) : null;
     ctx.check = {
-      outline, ids: list ? idsOfOutline(outline, list) : null, before: before ? outlineOfCheck(before) : null,
+      outline: outlineNow, ids: sections.ids, before: before ? outlineOfCheck(before) : null,
       hunks: changed.includes('tools/check.mjs') ? hunksOf(base ? git('diff', '-U0', base, '--', 'tools/check.mjs') : git('diff', '-U0', 'HEAD', '--', 'tools/check.mjs')) : [],
     };
-    ctx.checkImports = importsOfCheck(checkText, graph.tree, outline);
     if (opt.files.includes('tools/check.mjs') && !ctx.check.hunks.length) ctx.check.hunks = [{ oldStart: 1, oldCount: 1, newStart: 1, newCount: 1 }];
   }
 
@@ -234,6 +241,12 @@ async function main() {
     sel = { whole: false, why: '', notes: [], areas: new Set(opt.area), units: { all: false, files: unitsFor(graph, files) }, sections: { all: false, ids: new Map() } };
     for (const u of map.always) if (!sel.units.files.has(u)) sel.units.files.set(u, 'always (a folder scanner)');
     for (const s of ctx.listed) { const of = map.sections[s.id] || [], hit = of.find((a) => opt.area.includes(a)); if (hit) sel.sections.ids.set(s.id, of[0] === hit ? `area ${hit}` : `area ${hit} (it also sweeps it)`); }
+    // (and the sections whose code in node reaches a file of those areas, as for a change of that file)
+    if (sections.reach && sections.ids) {
+      for (const f of files) for (const i of sectionsReaching(sections.reach, f)) for (const id of sections.ids.get(i) || []) if (!sel.sections.ids.has(id)) sel.sections.ids.set(id, `it ${sectionWhy(sections.reach, i, f)}`);
+    } else if (ctx.listed.length) {
+      sel = { ...sel, whole: true, why: 'tools/check.mjs could not be read section by section, so what its sections reach in node is not known', units: { all: true, files: new Map() }, sections: { all: true, ids: new Map() } };
+    }
     for (const id of map.smoke.sections) if (!sel.sections.ids.has(id)) sel.sections.ids.set(id, 'the smoke');
     baseWords = `the areas ${opt.area.join(', ')}`;
   } else {
@@ -252,7 +265,14 @@ async function main() {
   const leftByArea = {};
   for (const s of leftOut) { const home = (map.sections[s.id] || ['?'])[0]; leftByArea[home] = (leftByArea[home] || 0) + 1; }
   const unitFiles = sel.units.all ? graph.units : [...sel.units.files.keys()].sort();
-  const areasWord = sel.whole ? 'everything' : opt.smoke ? 'smoke' : opt.units ? 'units' : [...sel.areas].sort().join(',') || (secIds.length ? 'smoke' : 'units');
+  const unitsLeft = sel.units.all ? 0 : graph.units.filter((u) => !sel.units.files.has(u)).length;
+  // (why what is left out is left out: each mode says it once, for all it leaves out)
+  const areasAsked = opt.area.length === 1 ? `area ${opt.area[0]}` : `areas ${opt.area.join(', ')}`;
+  const leftWhy = opt.smoke ? { units: 'not the smoke, nor a folder scanner', sections: 'not the smoke' }
+    : opt.area.length ? { units: `none of them imports, runs, reads or lists a file of the ${areasAsked}`, sections: `not of the ${areasAsked}, and their code in node reaches no file of it` }
+      : { units: 'none of them imports, runs, reads or lists a changed file, through any chain', sections: opt.units ? '--units runs no section' : 'no changed file is of their areas, and their code in node reaches none' };
+  const onlySmoke = secIds.length > 0 && secIds.every((id) => map.smoke.sections.includes(id));
+  const areasWord = sel.whole ? 'everything' : opt.smoke ? 'smoke' : opt.units ? 'units' : [...sel.areas].sort().join(',') || (secIds.length ? (onlySmoke ? 'smoke' : 'sections') : 'units');
   const checksLine = `Checks: t ${areasWord} (unit files ${sel.units.all ? 'all' : `${unitFiles.length} of ${graph.units.length}`}; sections ${sel.sections.all ? `all ${secIds.length}` : `${secIds.length} of ${(list || []).length}`}${sel.whole || (!secIds.length && !opt.units) ? '' : ': partial'})`;
 
   if (opt.json) {
@@ -260,7 +280,7 @@ async function main() {
       base: base || null, what: baseWords, changed, whole: sel.whole, why: sel.why, notes: sel.notes, areas: [...sel.areas],
       units: { all: sel.units.all, files: sel.units.all ? [] : unitFiles.map((f) => ({ file: f, why: sel.units.files.get(f) })) },
       sections: { all: sel.sections.all, ids: secIds.map((id) => ({ id, name: names.get(id) || null, why: sel.sections.all ? sel.why : sel.sections.ids.get(id) })) },
-      leftOut: { sections: leftOut.length, byHome: leftByArea },
+      leftOut: { units: unitsLeft, unitsWhy: unitsLeft ? leftWhy.units : null, sections: leftOut.length, byHome: leftByArea, sectionsWhy: leftOut.length ? leftWhy.sections : null },
       seconds: times ? { chosen: sum(secIds), all: sum((list || []).map((s) => s.id)) } : null,
       checks: checksLine,
     }, null, 1));
@@ -276,14 +296,16 @@ async function main() {
     }
     if (opt.units) console.log('\nsections: none (--units)');
     else if (sel.sections.all) console.log(`\nsections: all ${secIds.length}${times ? ` (${Math.round(sum(secIds))} section-seconds)` : ''}`);
-    else if (!secIds.length) console.log('\nsections: none: no changed file is a part of the page, a tool or a section');
+    else if (!secIds.length) console.log('\nsections: none: no changed file is a part of the page, a tool or a section, and no section\'s code in node reaches one');
     else {
       console.log(`\nsections: ${secIds.length} of ${(list || []).length}${times ? ` (${Math.round(sum(secIds))} of ${Math.round(sum((list || []).map((s) => s.id)))} section-seconds)` : ''}`);
       for (const id of secIds) console.log(`  ${id}  ${sel.sections.ids.get(id)}: ${(names.get(id) || '').slice(0, 90)}`);
     }
-    if (!sel.whole && !sel.sections.all) {
+    if (!sel.whole && (!sel.sections.all || unitsLeft)) {
       const words = Object.entries(leftByArea).sort((a, b) => b[1] - a[1]).map(([a, n]) => `${a} ${n}`).join(', ');
-      if (leftOut.length) console.log(`\nleft out: ${leftOut.length} sections (by home: ${words}): no changed file is theirs by the map${opt.units ? ', and --units runs none' : ''}`);
+      console.log('');
+      if (unitsLeft) console.log(`left out: ${unitsLeft} unit files: ${leftWhy.units}`);
+      if (leftOut.length) console.log(`left out: ${leftOut.length} sections (by home: ${words}): ${leftWhy.sections}`);
       console.log('partial: the whole gate (npm run gate) is still owed before a build is stamped or a lane lands');
     }
     console.log(`\n${checksLine}`);

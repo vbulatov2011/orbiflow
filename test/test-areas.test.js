@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   graphOf, unitsFor, whyReached, isUnitFile, tokensOf, treeOf, readMap, srcLinesOf, kindOf,
-  outlineOfCheck, idsOfOutline, importsOfCheck, selectFor,
+  outlineOfCheck, idsOfOutline, sectionReachOf, sectionsReaching, sectionWhy, factsOf, selectFor, SECTIONS_START, SECTIONS_END,
 } from '../tools/lib/test-graph.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,6 +73,19 @@ const SMALL = {
   'test/gone.test.js': "import '../src/gone.js';\n",
   // a comment and a string are no import
   'test/words.test.js': "// import { e } from '../src/e.js';\nconst said = \"import { e } from '../src/e.js'\";\n/* import '../src/e.js' */\nexport { said };\n",
+  // a file that imports by a path it puts together elsewhere (a lab's loader, `import(new URL(s.file, base).href)`):
+  // the code files it names are imported, and what they import is followed
+  'tools/lab.mjs': "const load = (href) => import(href);\nconst FILES = ['src/m.js'];\nexport const all = () => Promise.all(FILES.map((f) => load(new URL(`../${f}`, import.meta.url).href)));\n",
+  'src/m.js': "import { m2 } from './m2.js';\nexport const m = m2;\n",
+  'src/m2.js': 'export const m2 = 5;\n',
+  'test/lab.test.js': "import { all } from '../tools/lab.mjs';\nawait all();\n",
+  // a re-export is an import (followed: what it re-exports from imports in turn)
+  'tools/re.mjs': "export { h } from '../src/h.js';\nexport * from '../src/h2.js';\n",
+  'src/h.js': "import { h3 } from './h3.js';\nexport const h = h3;\n",
+  'src/h3.js': 'export const h3 = 6;\n',
+  'src/h2.js': "import { h4 } from './h4.js';\nexport const h2 = h4;\n",
+  'src/h4.js': 'export const h4 = 7;\n',
+  'test/re.test.js': "import { h } from '../tools/re.mjs';\nexport { h };\n",
 };
 
 test('each kind of edge reaches what it should, and nothing else, on a small tree', (t) => {
@@ -92,9 +105,74 @@ test('each kind of edge reaches what it should, and nothing else, on a small tre
   assert.deepEqual(reached('cards/two.json'), ['test/default.test.js'], "a parameter's default names the folder listed");
   assert.deepEqual(reached('test/_start.js'), ['test/_start.js', 'test/names-a-tool.test.js'], 'a helper under test/ is run by node --test too');
   assert.deepEqual(reached('README.md'), []);
+  assert.deepEqual(reached('src/m2.js'), ['test/lab.test.js', 'test/scans.test.js'], 'a code file named by a file that imports by a path it puts together is imported');
+  assert.deepEqual(reached('src/h3.js'), ['test/re.test.js', 'test/scans.test.js'], 'export { x } from');
+  assert.deepEqual(reached('src/h4.js'), ['test/re.test.js', 'test/scans.test.js'], 'export * from');
+  assert.equal(whyReached(g, 'test/re.test.js', 'src/h3.js'), 'imports tools/re.mjs, which imports src/h.js, which imports src/h3.js');
+  assert.equal(whyReached(g, 'test/lab.test.js', 'src/m2.js'), 'imports tools/lab.mjs, which imports src/m.js, which imports src/m2.js');
   assert.equal(whyReached(g, 'test/runs.test.js', 'src/e2.js'), 'runs tools/t.mjs, which imports src/e.js, which imports src/e2.js');
   assert.equal(whyReached(g, 'test/reads.test.js', 'src/c.js'), 'reads src/c.js');
   assert.equal(whyReached(g, 'test/scans.test.js', 'src/new.js'), 'lists src/');
+});
+
+// The sections of a tools/check.mjs, each with what its code in node reaches: its own statement, a helper between
+// sections, a helper of the head made from what the head imports, and the library every section stands on; an import,
+// a read, a listing, a run, and a chain one step on. (On this tree no section reads a file directly: the case is here.)
+test("the sections' reach on a small tree: what each one's code in node imports, runs, reads or lists, its own or its helpers'", (t) => {
+  const dir = treeWith(t, {
+    'src/x.js': "import { y } from './y.js';\nexport const x = y;\n",
+    'src/y.js': 'export const y = 1;\n',
+    'src/z.js': 'export const z = 2;\n',
+    'tools/lib/lib.mjs': 'export const idOf = (n) => `sec:${n[0]}`;\n',
+    'tools/list.mjs': 'export const precoded = [];\n',
+    'tools/run-me.mjs': 'console.log(1);\n',
+    'data/d.json': '{}\n',
+    'cards/one.json': '{}\n',
+    'tools/check.mjs': [
+      "import fs from 'node:fs';",
+      "import path from 'node:path';",
+      "import { execFileSync } from 'node:child_process';",
+      "import { idOf } from './lib/lib.mjs';",
+      'const here = path.dirname(new URL(import.meta.url).pathname);',
+      "const X = await import(path.join(here, '..', 'src', 'x.js'));",
+      'const frame = () => X.x + 1;',
+      'const SECTIONS = [];',
+      'const section = (name, fn) => SECTIONS.push({ id: idOf(name), name, fn });',
+      SECTIONS_START,
+      "section('a: imports a tool', async () => { const { precoded } = await import(path.join(here, 'list.mjs')); return precoded; });",
+      "const Z = await import(path.join(here, '..', 'src', 'z.js'));",
+      "section('b: a helper between sections', async () => Z.z);",
+      "section('c: a helper of the head', async () => frame());",
+      "section('d: reads a file', async () => fs.readFileSync(path.join(here, '..', 'data', 'd.json'), 'utf8'));",
+      "section('e: lists a folder', async () => fs.readdirSync(path.join(here, '..', 'cards')));",
+      "section('f: runs a tool', async () => execFileSync(process.execPath, [path.join(here, 'run-me.mjs')]));",
+      SECTIONS_END,
+      'console.log(SECTIONS.length);',
+    ].join('\n') + '\n',
+  });
+  const g = graphOf(dir), text = fs.readFileSync(path.join(dir, 'tools', 'check.mjs'), 'utf8'), outline = outlineOfCheck(text);
+  const listed = ['a: imports a tool', 'b: a helper between sections', 'c: a helper of the head', 'd: reads a file', 'e: lists a folder', 'f: runs a tool'].map((name) => ({ id: `sec:${name[0]}`, name }));
+  const ids = idsOfOutline(outline, listed), reach = sectionReachOf(text, g, outline);
+  assert.ok(ids, 'the six sections found in order');
+  const statementOf = (id) => [...ids].find(([, l]) => l.includes(id))[0];
+  const who = (file) => [...sectionsReaching(reach, file)].flatMap((i) => ids.get(i)).sort();
+  const why = (file, id) => sectionWhy(reach, statementOf(id), file);
+  assert.deepEqual(who('tools/list.mjs'), ['sec:a']);
+  assert.equal(why('tools/list.mjs', 'sec:a'), 'imports tools/list.mjs');
+  assert.deepEqual(who('src/z.js'), ['sec:b']);
+  assert.equal(why('src/z.js', 'sec:b'), 'uses Z (tools/check.mjs:12), which imports src/z.js');
+  assert.deepEqual(who('src/x.js'), ['sec:c']);
+  assert.deepEqual(who('src/y.js'), ['sec:c'], 'one step on: what the head\'s import imports');
+  assert.equal(why('src/y.js', 'sec:c'), 'uses frame (tools/check.mjs:7), which uses X (tools/check.mjs:6), which imports src/x.js, which imports src/y.js');
+  assert.deepEqual(who('data/d.json'), ['sec:d']);
+  assert.equal(why('data/d.json', 'sec:d'), 'reads data/d.json');
+  assert.deepEqual(who('cards/two.json'), ['sec:e'], 'a file not there yet, in a folder a section lists');
+  assert.equal(why('cards/two.json', 'sec:e'), 'lists cards/');
+  assert.deepEqual(who('tools/run-me.mjs'), ['sec:f']);
+  assert.equal(why('tools/run-me.mjs', 'sec:f'), 'runs tools/run-me.mjs');
+  assert.deepEqual(who('tools/lib/lib.mjs'), ['sec:a', 'sec:b', 'sec:c', 'sec:d', 'sec:e', 'sec:f'], 'every section stands on section(), made from idOf');
+  assert.equal(why('tools/lib/lib.mjs', 'sec:d'), 'uses section (tools/check.mjs:9), which uses idOf (tools/check.mjs:4), which imports tools/lib/lib.mjs');
+  assert.deepEqual(who('src/a-file-no-section-names.js'), []);
 });
 
 test('the tokens: strings, templates, comments and regular expressions are told apart', () => {
@@ -184,13 +262,13 @@ function real() {
   if (realOnce) return realOnce;
   const map = readMap(ROOT), graph = treeGraph(), listed = registered();
   const text = fs.readFileSync(path.join(ROOT, 'tools', 'check.mjs'), 'utf8'), outline = outlineOfCheck(text);
-  realOnce = { map, graph, listed, outline, ids: idsOfOutline(outline, listed), imports: importsOfCheck(text, graph.tree, outline) };
+  realOnce = { map, graph, listed, text, outline, ids: idsOfOutline(outline, listed), reach: sectionReachOf(text, graph, outline) };
   return realOnce;
 }
 /** The selector's choice for changed files; `hunks` as git gives them for tools/check.mjs. */
 function pick(files, hunks = []) {
   const r = real();
-  return selectFor({ map: r.map, graph: r.graph, listed: r.listed, check: { outline: r.outline, ids: r.ids, before: r.outline, hunks }, checkImports: r.imports }, files);
+  return selectFor({ map: r.map, graph: r.graph, listed: r.listed, sections: { reach: r.reach, ids: r.ids }, check: { outline: r.outline, ids: r.ids, before: r.outline, hunks } }, files);
 }
 const lineOf = (pred) => real().outline.statements.find(pred).first;
 const at = (line) => [{ oldStart: line, oldCount: 1, newStart: line, newCount: 1 }];
@@ -243,7 +321,55 @@ test('the rules: another tool brings the smoke, and the sections that use what t
   const sel = pick(['tools/lib/stepped-page.mjs']);
   const more = [...sel.sections.ids].filter(([id]) => !real().map.smoke.sections.includes(id));
   assert.ok(more.length > 0, 'the sections that use steppedInit, pictureOf, picturesApart or sharpnessOf');
-  for (const [, why] of more) assert.match(why, /from tools\/lib\/stepped-page\.mjs$/);
+  for (const [, why] of more) assert.match(why, /^it .*imports tools\/lib\/stepped-page\.mjs$/);
+});
+
+// The reviewer's finding M1 (Sun 13 Dec 2026): sections whose own code imported or read the changed file were left out
+// ("tools/jets-list.mjs" took the smoke and none of the four sections that import it). The rule is swept here over
+// every section of tools/check.mjs, against an oracle worked out in this test: the files each statement names in node
+// (factsOf of its text: imports, runs, reads), gathered over the section's own statement and every statement it uses
+// by name (of the head, between sections, of the runner), to a fixed point; and one step on, what each of those
+// imports and runs imports.
+test("the rules: a section comes with every file its code in node imports, runs or reads, its helpers' (in the head or between sections) and one step on", () => {
+  const r = real(), lines = r.text.split('\n'), sts = r.outline.statements;
+  const textOf = (st) => lines.slice(st.from - 1, st.to).join('\n');
+  const declares = new Map();
+  sts.forEach((st, j) => { for (const n of st.names) declares.set(n, [...(declares.get(n) || []), j]); });
+  const want = new Map();
+  const add = (file, i) => { if (file === 'tools/check.mjs') return; const s = want.get(file) || new Set(); for (const id of r.ids.get(i)) s.add(id); want.set(file, s); };
+  let sections = 0;
+  sts.forEach((st, i) => {
+    if (!st.calls.length) return;
+    sections++;
+    const seen = new Set([i]), todo = [i];
+    while (todo.length) { const j = todo.pop(); for (const n of sts[j].refs) for (const k of declares.get(n) || []) if (!seen.has(k)) { seen.add(k); todo.push(k); } }
+    for (const j of seen) {
+      const f = factsOf(textOf(sts[j]), 'tools/check.mjs', r.graph.tree);
+      for (const p of [...f.imports, ...f.runs, ...f.reads]) add(p, i);
+      for (const p of [...f.imports, ...f.runs]) for (const q of r.graph.facts.get(p)?.imports || []) add(q, i);
+    }
+  });
+  assert.ok(sections > 200 && want.size > 20, `${sections} section statements, ${want.size} files they reach`);
+  const missing = [];
+  for (const [file, ids] of want) {
+    const sel = pick([file]);
+    if (sel.whole) continue;
+    for (const id of ids) if (!sel.sections.ids.has(id)) missing.push(`${file}: ${id}`);
+  }
+  assert.deepEqual(missing, [], 'a section left out though its code in node imports, runs or reads the changed file');
+  // the reviewer's cases, in words: a section's own import; a helper between sections (PICK_M); a helper of the head
+  // made from what the head imports (uhpFrame, from CHART); the harness's library, which every section stands on
+  const own = sts.filter((st) => st.calls.length && textOf(st).includes("'jets-list.mjs'")).flatMap((st) => r.ids.get(sts.indexOf(st)));
+  assert.ok(own.length >= 1);
+  const jets = pick(['tools/jets-list.mjs']);
+  for (const id of own) assert.match(jets.sections.ids.get(id) || '', /^it imports tools\/jets-list\.mjs$/, id);
+  const paint = [...pick(['src/paint-pick.js']).sections.ids.values()];
+  assert.ok(paint.some((why) => /^it uses PICK_M \(tools\/check\.mjs:\d+\), which imports src\/paint-pick\.js$/.test(why)), 'PICK_M, a helper between sections');
+  const chart = [...pick(['src/chart.js']).sections.ids.values()];
+  assert.ok(chart.some((why) => /^it uses (?:middleOf \(tools\/check\.mjs:\d+\), which uses )?uhpFrame \(tools\/check\.mjs:\d+\), which uses CHART \(tools\/check\.mjs:\d+\), which imports src\/chart\.js$/.test(why)), 'uhpFrame, a helper of the head');
+  const lib = pick(['tools/lib/ratchet.mjs']);
+  assert.equal(lib.whole, false);
+  assert.deepEqual(sorted(lib.sections.ids.keys()), sorted(r.listed.map((s) => s.id)), 'every section stands on section(), made from its sectionIdOf');
 });
 
 test("the rules: a change of tools/check.mjs brings the sections its lines stand in, the users of a name they declare, and the smoke; its head and runner everything", () => {
