@@ -68,14 +68,15 @@ export function cooked(raw) {
 }
 
 /**
- * The tokens of a script: { t: 'id' | 'str' | 'tpl' | 'num' | 're' | 'p', v, line, nl } (nl: the first token of its
- * line). A template is one 'tpl' token with its text pieces (`parts`, cooked) and `dyn` when it holds an expression;
- * the expression's own tokens come after it.
+ * The tokens of a script: { t: 'id' | 'str' | 'tpl' | 'num' | 're' | 'p', v, line, nl, at, end } (nl: the first token
+ * of its line; at and end: where it stands in the text, end past its last character). A template is one 'tpl' token
+ * with its text pieces (`parts`, cooked) and `dyn` when it holds an expression; the expression's own tokens come after
+ * it, and its `end` is past its closing backtick.
  */
 export function tokensOf(text) {
   const out = [], n = text.length, open = [], templates = [];
   let i = 0, line = 1, fresh = true, prev = null;
-  const emit = (t, v) => { const tok = { t, v, line, nl: fresh }; fresh = false; out.push(tok); prev = tok; return tok; };
+  const emit = (t, v, at, end) => { const tok = { t, v, line, nl: fresh, at, end }; fresh = false; out.push(tok); prev = tok; return tok; };
   const regexMayStart = () => !prev || (prev.t === 'p' ? !(prev.v === ')' || prev.v === ']' || prev.v === '}') : prev.t === 'id' && WORDS_BEFORE_REGEX.has(prev.v));
   // A template's text from i to its end or to its next ${ (then the expression is read as code, up to its }).
   // After it, what comes is read as after a value when the template ended, and as after '{' when an expression opens.
@@ -83,7 +84,7 @@ export function tokensOf(text) {
     let start = i;
     while (i < n) {
       const c = text.charCodeAt(i);
-      if (c === 96) { tok.parts.push(cooked(text.slice(start, i))); i++; prev = tok; return; }
+      if (c === 96) { tok.parts.push(cooked(text.slice(start, i))); i++; tok.end = i; prev = tok; return; }
       if (c === 36 && text.charCodeAt(i + 1) === 123) {
         tok.parts.push(cooked(text.slice(start, i))); i += 2;
         tok.dyn = true; open.push('${'); templates.push(tok); prev = { t: 'p', v: '{' };
@@ -94,6 +95,7 @@ export function tokensOf(text) {
       i++;
     }
     tok.parts.push(cooked(text.slice(start, i)));
+    tok.end = i;
     prev = tok;
   };
   while (i < n) {
@@ -122,7 +124,7 @@ export function tokensOf(text) {
         }
         i++;
         while (i < n && isIdPart(text.charCodeAt(i))) i++;
-        emit('re', text.slice(start, i)); continue;
+        emit('re', text.slice(start, i), start, i); continue;
       }
     }
     if (c === 35 && i === 0 && text.charCodeAt(1) === 33) { const e = text.indexOf('\n'); i = e < 0 ? n : e; continue; }
@@ -133,15 +135,15 @@ export function tokensOf(text) {
         if (d === c || d === 10) break;
         if (d === 92) { if (text.charCodeAt(i + 1) === 10) line++; i += 2; } else i++;
       }
-      emit('str', cooked(text.slice(start, i)));
+      emit('str', cooked(text.slice(start, i)), start - 1, i + 1);
       i++; continue;
     }
-    if (c === 96) { i++; const tok = emit('tpl', ''); tok.parts = []; tok.dyn = false; templateText(tok); continue; }
-    if (isIdStart(c)) { const start = i++; while (i < n && isIdPart(text.charCodeAt(i))) i++; emit('id', text.slice(start, i)); continue; }
+    if (c === 96) { i++; const tok = emit('tpl', '', i - 1, i); tok.parts = []; tok.dyn = false; templateText(tok); continue; }
+    if (isIdStart(c)) { const start = i++; while (i < n && isIdPart(text.charCodeAt(i))) i++; emit('id', text.slice(start, i), start, i); continue; }
     if (isDigit(c) || (c === 46 && isDigit(text.charCodeAt(i + 1)))) {
       const start = i++;
       while (i < n && (isIdPart(text.charCodeAt(i)) || text.charCodeAt(i) === 46)) i++;
-      emit('num', text.slice(start, i)); continue;
+      emit('num', text.slice(start, i), start, i); continue;
     }
     if (c === 125 && open.length && open[open.length - 1] === '${') {
       open.pop(); i++;
@@ -151,7 +153,7 @@ export function tokensOf(text) {
     const ch = text[i];
     if (c === 123 || c === 40 || c === 91) open.push(ch);
     else if (c === 125 || c === 41 || c === 93) open.pop();
-    emit('p', ch); i++;
+    emit('p', ch, i, i + 1); i++;
   }
   return out;
 }
@@ -664,11 +666,11 @@ export function outlineOfCheck(text) {
 }
 
 /**
- * A file by its top-level statements: [{ first, from, to, calls, names, refs }], as outlineOfCheck reads them (a file
- * of tools/check/ is read so).
+ * A file by its top-level statements: [{ first, from, to, a, b, calls, names, refs }], as outlineOfCheck reads them (a
+ * file of tools/check/ is read so); a and b are the indices of its first and last tokens in `toks` (tokensOf of text).
  */
-export function statementsOf(text) {
-  const toks = tokensOf(text), statements = [];
+export function statementsOf(text, toks = tokensOf(text)) {
+  const statements = [];
   let depth = 0, from = 0, lastLine = 0;
   const close = (a, b) => {
     if (a > b) return;
@@ -706,7 +708,6 @@ export function statementsOf(text) {
       }
     }
     st.names = declaredBy(toks, st.a, st.b);
-    delete st.a; delete st.b;
   }
   return statements;
 }

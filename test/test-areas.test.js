@@ -603,8 +603,10 @@ test('the rules: a test, the collector, a document bring their unit files and no
     const sel = pick([f]);
     assert.ok(!sel.whole && sel.sections.ids.size === 0, f);
   }
-  // (the selector's own test and files come too: its graph lists the tree, and its tests read this tree)
-  const own = ['test/test-areas.test.js', 'tools/lib/test-graph.mjs', 'tools/test-for.mjs'];
+  // (the selector's own test and files come too: its graph lists the tree, and its tests read this tree; and so does
+  // every unit file that imports its library, as the split's test does)
+  const g = real().graph, own = ['tools/lib/test-graph.mjs', ...g.units.filter((u) => reachOf(g, u).via.has('tools/lib/test-graph.mjs'))];
+  assert.ok(own.includes('test/test-areas.test.js') && own.includes('tools/test-for.mjs'));
   assert.deepEqual(sorted([...pick(['test/drag.test.js']).units.files.keys()].filter((u) => !own.includes(u))), sorted(['test/drag.test.js', ...real().map.always]));
 });
 
