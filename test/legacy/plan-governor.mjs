@@ -89,3 +89,20 @@ export function releaseReason({ gpuInfo }) {
   //>>>
   return autoReason;
 }
+
+/** A sample's skips, as the window takes them: the lines of sample() between the baseline's save and the ring's write. */
+export function skipEvidence({ curBy, effectiveIsTouch, gpuInfo, dShown, dFrames, dClockSkips, dGpuShownSkips, dSkips }) {
+  //<<< src/governor.js:459-468
+    const byShown = curBy === 'shown';
+    const byHandover = curBy === 'handover';
+    const touchNow = effectiveIsTouch();
+    const isDesktopIgpu = gpuInfo.gpuClass === 'desktop_igpu';
+    const allowClock = !byShown && (touchNow || isDesktopIgpu);
+    const bucketDenom = byShown ? Math.max(dShown, dFrames) : dFrames;
+    const bucketClockSkips = allowClock ? dClockSkips : 0;
+    const bucketGpuSkips = byShown
+      ? dGpuShownSkips
+      : ((touchNow || isDesktopIgpu) ? (byHandover ? Math.max(dSkips, dClockSkips) : dClockSkips) : 0);
+  //>>>
+  return { byShown, byHandover, touchNow, isDesktopIgpu, allowClock, bucketDenom, bucketClockSkips, bucketGpuSkips };
+}

@@ -116,6 +116,35 @@ export function releaseReason(dev, s) {
   return autoReason;
 }
 
+/**
+ * Which of a sample's skips count, and as what, before they go into the window: by the meter that reports them (the
+ * screen's word, 'shown'; the handover; the page's own clock), the touch of the moment and the class. `out` gets every
+ * name the old lines set, and the governor reads each where it read the name.
+ */
+export function skipEvidence(dev, s, out) {
+  const gpuInfo = dev, effectiveIsTouch = dev.isTouch;
+  const { curBy, dShown, dFrames, dClockSkips, dGpuShownSkips, dSkips } = s;
+    const byShown = curBy === 'shown';
+    const byHandover = curBy === 'handover';
+    const touchNow = effectiveIsTouch;
+    const isDesktopIgpu = gpuInfo.gpuClass === 'desktop_igpu';
+    const allowClock = !byShown && (touchNow || isDesktopIgpu);
+    const bucketDenom = byShown ? Math.max(dShown, dFrames) : dFrames;
+    const bucketClockSkips = allowClock ? dClockSkips : 0;
+    const bucketGpuSkips = byShown
+      ? dGpuShownSkips
+      : ((touchNow || isDesktopIgpu) ? (byHandover ? Math.max(dSkips, dClockSkips) : dClockSkips) : 0);
+  out.byShown = byShown;
+  out.byHandover = byHandover;
+  out.touchNow = touchNow;
+  out.isDesktopIgpu = isDesktopIgpu;
+  out.allowClock = allowClock;
+  out.bucketDenom = bucketDenom;
+  out.bucketClockSkips = bucketClockSkips;
+  out.bucketGpuSkips = bucketGpuSkips;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   levelLevers: {
     from: 'src/governor.js:137-168',
@@ -162,5 +191,20 @@ export const LEVERS = Object.freeze({
     reads: [],
     edges: {},
     odd: 'tablet_high is a class that is not locked too, and gets no \'auto-reset\': its release says \'init\' (the lever reasons)',
+  },
+  skipEvidence: {
+    from: 'src/governor.js:459-468',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['curBy', 'dShown', 'dFrames', 'dClockSkips', 'dGpuShownSkips', 'dSkips'],
+    edges: {
+      curBy: ['shown', 'handover', 'clock', ''],
+      dShown: [0, 29, 31],
+      dFrames: [0, 30],
+      dClockSkips: [0, 2, 5],
+      dGpuShownSkips: [0, 3],
+      dSkips: [1, 4],
+    },
+    odd: 'on a desk that is no integrated card, no skip counts but those the screen reports: by the handover or by the clock its bucket\'s skips are 0, so the window never steps it down (a touch that lasts makes it a touch device here, and then they count)',
   },
 });

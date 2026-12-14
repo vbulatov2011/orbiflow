@@ -10,6 +10,8 @@ import { proveLevers, freeOf } from '../tools/lib/plan-proof.mjs';
 // The old lines read the class as gpuInfo.gpuClass, a field of the profile classifyGpu gave. Where they read the class
 // alone of it, the cell's profile is a record of the view's class.
 const withProfileClass = (dev, s) => ({ ...freeOf(dev, s), gpuInfo: { gpuClass: dev.gpuClass } });
+// And they read the touch as effectiveIsTouch(), the governor's touch with a touch that lasts: the view's touch flag.
+const withTouchCall = (dev, s) => ({ ...withProfileClass(dev, s), effectiveIsTouch: () => dev.isTouch });
 
 // The spoilings of the plan that change nothing (node tools/plan-mutate.mjs src/plan-governor.js), each by its id,
 // with the reason.
@@ -28,5 +30,6 @@ proveLevers(test, {
   free: {
     reasons: withProfileClass,
     releaseReason: withProfileClass,
+    skipEvidence: withTouchCall,
   },
 });

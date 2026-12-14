@@ -4,7 +4,7 @@
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { setKnob, setKnobs, knobDefs } from './knobs.js';
 import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, deviceView } from './device-profile.js';
-import { tierPreset, levelLevers, reasons, baseIters, learnedTier, releaseReason } from './plan-governor.js';
+import { tierPreset, levelLevers, reasons, baseIters, learnedTier, releaseReason, skipEvidence } from './plan-governor.js';
 
 // What device this is, and the class of its graphics card, are said in device-profile.js since Sun 13 Dec 2026: the
 // detection and the classification that stood here, word for word. They keep the names this module gave them.
@@ -148,6 +148,12 @@ export function createGovernor(opts = {}) {
   const bGpuSkips = new Int32Array(CAP);
   const bClockSkips = new Int32Array(CAP);
   let ringHead = 0, ringCount = 0, calmFrames = 0;
+  // (what the levers of a sample are handed, and what one gives: records kept here and filled at each sample)
+  const skipEvidenceIn = { curBy: '', dShown: 0, dFrames: 0, dClockSkips: 0, dGpuShownSkips: 0, dSkips: 0 };
+  const skipEvidenceOut = {
+    byShown: false, byHandover: false, touchNow: false, isDesktopIgpu: false, allowClock: false,
+    bucketDenom: 0, bucketClockSkips: 0, bucketGpuSkips: 0,
+  };
 
   let baselineSynced = true;
   let prevFrames = 0, prevShown = 0, prevSkips = 0, prevInTimeSkips = 0, prevGpuShownSkips = 0, prevClockSkips = 0;
@@ -374,16 +380,15 @@ export function createGovernor(opts = {}) {
     saveBaseline(curFrames, curShown, curSkips, curInTime, curGpuShown, curClockSkips, curBy, ts);
     if (dFrames <= 0 && dShown <= 0) return false;
 
-    const byShown = curBy === 'shown';
-    const byHandover = curBy === 'handover';
-    const touchNow = effectiveIsTouch();
-    const isDesktopIgpu = gpuInfo.gpuClass === 'desktop_igpu';
-    const allowClock = !byShown && (touchNow || isDesktopIgpu);
-    const bucketDenom = byShown ? Math.max(dShown, dFrames) : dFrames;
-    const bucketClockSkips = allowClock ? dClockSkips : 0;
-    const bucketGpuSkips = byShown
-      ? dGpuShownSkips
-      : ((touchNow || isDesktopIgpu) ? (byHandover ? Math.max(dSkips, dClockSkips) : dClockSkips) : 0);
+    skipEvidenceIn.curBy = curBy;
+    skipEvidenceIn.dShown = dShown;
+    skipEvidenceIn.dFrames = dFrames;
+    skipEvidenceIn.dClockSkips = dClockSkips;
+    skipEvidenceIn.dGpuShownSkips = dGpuShownSkips;
+    skipEvidenceIn.dSkips = dSkips;
+    const {
+      byShown, byHandover, touchNow, isDesktopIgpu, allowClock, bucketDenom, bucketClockSkips, bucketGpuSkips,
+    } = skipEvidence(devView, skipEvidenceIn, skipEvidenceOut);
 
     bFrames[ringHead] = dFrames;
     bDenom[ringHead] = bucketDenom;
