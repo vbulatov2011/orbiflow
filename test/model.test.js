@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeModel, parseSignature, cutsOf, piecesOf, preview, doCut, doJoin, setLen, setTw, encode, decode, pan, settle, canCutM } from '../src/model.js';
-import { collars, scene, pick } from '../src/pattern.js';
+import { collars, rims, scene, pick } from '../src/pattern.js';
 import { areaOf } from '../src/tree.js';
 import { apply, inv, toOrigin, dist, fromDisc, mdot } from '../src/hyp.js';
 import { cutFlat, defaultFlat, sceneFlat, modelOf } from '../src/flat.js';
@@ -31,8 +31,10 @@ test('signatures', () => {
 
 test('the collars are the Voronoi cells, pushed out: with no overlap their areas add up to the surface', () => {
   for (const orders of [[3, 3, 3, 3], [2, 2, 2, 3], [2, 3, 4, 5], [2, 2, 2, 2, 2, 2], [2, 3, 7]]) {
-    const m = makeModel(orders), cs = collars(m, 1);
-    // collars(…, 1) are the cells themselves, but rounded off; so compare with a generous margin, from below
+    // (the hyperbolic collars are the rims the page draws, collars-h.js: a cone point's ring stands in its pair of
+    // pants' own frame)
+    const m = makeModel(orders), rs = rims(m, {}, 1, { own: 1 }), cs = orders.map((_, f) => rs['f' + f].pts);
+    // rims(…, 1, { own: 1 }) are the cells themselves, but rounded off; so compare with a generous margin, from below
     let sum = 0;
     cs.forEach((poly, f) => {
       const h = m.geo.home[f], P = m.geo.hex[h.y].end[h.i].P, B = toOrigin(P);
@@ -53,10 +55,10 @@ test('the collars are the Voronoi cells, pushed out: with no overlap their areas
 });
 
 test('a collar is the same round every copy: carried there, it is centred on the copy', () => {
-  const m = makeModel([2, 3, 4, 5]), cs = collars(m), sc = scene(m, 4);
+  const m = makeModel([2, 3, 4, 5]), rs = rims(m), sc = scene(m, 4);
   assert.ok(sc.cones.length > 30);
   for (const c of sc.cones.slice(0, 40)) {
-    const poly = cs[c.f].map((p) => apply(c.T, p));
+    const poly = rs['f' + c.f].pts.map((p) => apply(c.T, p));
     const ds = poly.map((p) => dist(p, c.p));
     assert.ok(Math.max(...ds) < 3 && Math.min(...ds) > 0.05);
     // its mirror images under the turn about the copy: the polygon is invariant, so distances repeat with period n / order

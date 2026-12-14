@@ -7,7 +7,7 @@ import {
   defaultState, geometry, checkState, areaOf, conePoint, tilesNear, reroot, incidence,
 } from '../src/tree.js';
 import { tileOf, surfaceArea } from '../src/pane.js';
-import { scene, rims, collars } from '../src/pattern.js';
+import { scene, rims } from '../src/pattern.js';
 import { printOf, CELL_PRINTS, rippleStep } from '../src/prints.js';
 import { commaPolys, kaleidoPolys } from '../src/commas.js';
 import {
@@ -105,7 +105,7 @@ test('high orders p >= 10 (2,3,13; 2,3,30; 2,3,99): exact areas, Dirichlet tiles
     const sc = scene(m, 3.8, { cache: false });
     assert.ok(sc.cones.length > 10, `${c.name}: cones`);
 
-    // rims() and collars() bound vertex count safely (<= 120) while preserving exact p-fold symmetry
+    // rims() bound vertex count safely (<= 120) while preserving exact p-fold symmetry
     const pBig = c.orders[2];
     const rm = rims(m);
     const ring = rm.f2;
@@ -129,10 +129,6 @@ test('high orders p >= 10 (2,3,13; 2,3,30; 2,3,99): exact areas, Dirichlet tiles
       ]);
       assert.ok(Math.abs(dk - d0) < 1e-7, `${c.name}: ${pBig}-fold radial symmetry at sector ${k}`);
     }
-
-    const col = collars(m);
-    assert.equal(col[2].length % pBig, 0);
-    assert.ok(col[2].length <= 120, `${c.name}: collar vertex count bounded (${col[2].length} <= 120)`);
 
     // Commas & prints run cleanly for large p
     const cp = commaPolys(pBig, 0.4, 'H');

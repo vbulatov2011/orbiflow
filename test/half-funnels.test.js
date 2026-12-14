@@ -10,7 +10,7 @@ import {
 } from '../src/tree.js';
 import { canCut, join } from '../src/carve.js';
 import { tileOf } from '../src/pane.js';
-import { scene, rims, collars } from '../src/pattern.js';
+import { scene, rims } from '../src/pattern.js';
 import { printOf, CELL_PRINTS, rippleStep } from '../src/prints.js';
 import { sizesFor, polysFor, framesOf, retie } from '../src/commas.js';
 import { rng } from './support.js';
@@ -103,13 +103,12 @@ test('*|*|* (3 half-funnels): 1 right-angled hexagon, 3 Length-only cuts, extend
     assert.ok(match, `root seam ${s} emitted as extended mirror segment`);
   }
 
-  // rims, collars, prints, commas all run with zero NaNs
+  // rims, prints, commas all run with zero NaNs
   const rm = rims(m);
   for (const id of [1, 2, 3]) {
     assert.ok(rm['c' + id] && rm['c' + id].pts.length > 10, `rim c${id}`);
     for (const pt of rm['c' + id].pts) assert.ok(pt.every(Number.isFinite));
   }
-  assert.deepEqual(collars(m), []);
   assert.ok(Number.isFinite(rippleStep(m)) && rippleStep(m) > 0);
   for (const pk of CELL_PRINTS) {
     const pr = printOf(m, {}, pk);
@@ -204,7 +203,7 @@ test('elementary hyperbolic 2-funnel cylinders: ff, f*, f× deck groups, funnelA
     const faAfter = funnelAt(geometry(st), ORIGIN);
     assert.ok(Math.abs(faAfter.depth - 0.4) < 1e-10, `${name}: reroot preserved distance from waist (${faAfter.depth})`);
 
-    // scene, rims, collars, prints, commas
+    // scene, rims, prints, commas
     const m = modelOf(st);
     const sc = scene(m, 4.5);
     assert.equal(sc.lines.length, 1, `${name}: waist geodesic emitted`);
@@ -218,7 +217,6 @@ test('elementary hyperbolic 2-funnel cylinders: ff, f*, f× deck groups, funnelA
     assert.ok(rm.c1 && rm.c1.pts.length > 10);
     if (elem === 'ff') assert.ok(rm['c1-'] && rm['c1+']);
     for (const r of Object.values(rm)) for (const pt of r.pts) assert.ok(pt.every(Number.isFinite));
-    assert.deepEqual(collars(m), []);
     assert.ok(Number.isFinite(rippleStep(m)) && rippleStep(m) > 0);
     for (const pk of CELL_PRINTS) {
       const pr = printOf(m, {}, pk);

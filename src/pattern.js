@@ -8,16 +8,16 @@
 // above all collars. The collars depend on the surface's shape alone, not on how it is cut, and they move
 // continuously with every Length and Twist.
 //
-//   collars(model)            -> [polygon per cone point], in the frame of the point's own pair of pants (hyperbolic)
-//                                or round its model point (flat); a polygon is a closed list of points [x, y, z]
+//   collars(model)            -> [polygon per cone point], round its model point (flat and spherical models; a
+//                                hyperbolic model's are the rims of collars-h.js); a polygon is a closed list of points
+//                                [x, y, z]
 //   scene(model, R)           -> { kind, cones: [{ f, T, p }], rows: [{ c, s, F, p }], lines: [...] }
 //
 // A model is { kind: 'H', st, geo } or { kind: 'E', st } (model.js builds them).
 
-import { I3, mul, apply, inv, det, mdot, dist, toOrigin, neg, tangentToward, frameAt, frameToward, pointOn, ROT_PI, horo, ORIGIN } from './hyp.js';
+import { I3, mul, apply, inv, det, mdot, dist, neg, tangentToward, frameAt, frameToward, pointOn, ROT_PI, horo, ORIGIN } from './hyp.js';
 import { tilesNear, tilesAroundPoint, tileHere, TileSet, createIncrementalTiler, elementaryTiles } from './tree.js';
 import { flag } from './flags.js';
-import { Heap, gapTo } from './carve.js';
 import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
 import { sceneEuclid, collarsEuclid } from './euclidean.js';
 import { sceneSphere, collarsSphere } from './sphere.js';
@@ -104,45 +104,6 @@ function collarIn(f, nbrs, tanhOf, big, overlap, own = OWN) {
   return { ring, reach };
 }
 
-/**
- * The collars of the hyperbolic model: one polygon per cone point, in the standard position of its pair of pants.
- * The cone points round P are met by walking the tiles outward from P in the order of their distance, and the walk
- * ends as soon as no tile left can hold a cone point near enough to cut the cell (twice the cell's reach).
- */
-function collarsH(model, overlap) {
-  const { st, geo } = model, out = [];
-  if (st.elementary) return out;
-  for (let f = 0; f < st.orders.length; f++) {
-    const h = geo.home[f], P = geo.hex[h.y].end[h.i].P, B = toOrigin(P), Bi = inv(B), start = { kind: 'pt', p: P };
-    const seenT = new TileSet(), seenP = new TileSet(), heap = new Heap(), nbrs = [];
-    const add = (t) => { const H = geo.hex[t.y]; if (!seenT.add(t.y, t.par, apply(t.M, H.centre))) return; t.lb = gapTo(start, H, t.M); heap.push(t); };
-    add({ y: h.y, par: 0, M: I3 });
-    let cell = [], reach = Infinity, count = 0;
-    for (let a = 0; a < 16; a++) { const t = (2 * Math.PI * a) / 16; cell.push([0.9999 * Math.cos(t), 0.9999 * Math.sin(t)]); }
-    while (heap.size && count++ < 6000) {
-      const t = heap.pop();
-      if (t.lb > 2 * reach + 1e-9) break;
-      for (let i = 0; i < 3; i++) {
-        const e = st.pants[t.y][i];
-        if (e.f === undefined) continue;
-        const q = apply(B, apply(t.M, geo.hex[t.y].end[i].P)), r = Math.hypot(q[0], q[1]), d = Math.asinh(r);
-        if (d < 1e-5 || d > 2 * reach + 1e-9 || !seenP.add(e.f, 0, q)) continue;
-        const u = [q[0] / r, q[1] / r];
-        nbrs.push({ f: e.f, u, d });
-        cell = clip(cell, u[0], u[1], Math.tanh(d / 2));
-        let m = 0;
-        for (const v of cell) m = Math.max(m, Math.hypot(v[0], v[1]));
-        reach = Math.atanh(Math.min(0.999999, m));
-      }
-      for (const r of geo.nb[t.y][t.par]) add({ y: r.y, par: r.par, M: mul(t.M, r.M) });
-    }
-    nbrs.sort((a, b) => a.d - b.d);
-    const got = collarIn(f, nbrs, Math.tanh, 0.9999, overlap);
-    const pts = got.ring.length >= 3 ? smooth(got.ring, st.orders[f], countFrom(nbrs)) : [];
-    out.push(pts.map(([u, v]) => { const s = 1 / Math.sqrt(Math.max(1e-12, 1 - u * u - v * v)); return apply(Bi, [u * s, v * s, s]); }));
-  }
-  return out;
-}
 /** How far a convex polygon round the origin lies in each of n evenly spaced directions, counted from phi0. */
 function raysTo(poly, n, phi0) {
   const m = poly.length, rs = new Array(n).fill(0);
@@ -192,12 +153,13 @@ function collarsE(model, overlap, starts, opts = {}) {
   Object.defineProperty(out, 'fast', { value: !!(opts && opts.fast), enumerable: false, configurable: true, writable: true });
   return out;
 }
+/** The collars of a flat or a spherical model. A hyperbolic model's are its rims (collars-h.js), which the page takes. */
 export function collars(model, overlap = OVERLAP, starts = null, opts = {}) {
-  if (model.kind === 'B') return [];
+  if (model.kind === 'B' || model.kind === 'H') return [];
   let res;
   if (model.kind === 'S') res = collarsSphere(model.st, overlap, opts);
   else if (model.kind === 'E' && model.euclid) res = collarsEuclid(model.st, overlap, starts, opts);
-  else res = model.kind === 'H' ? collarsH(model, overlap) : collarsE(model, overlap, starts, opts);
+  else res = collarsE(model, overlap, starts, opts);
   if (opts && opts.fast && res && typeof res === 'object') {
     Object.defineProperty(res, 'fast', { value: true, enumerable: false, configurable: true, writable: true });
   }
