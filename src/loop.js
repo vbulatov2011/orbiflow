@@ -246,12 +246,8 @@ export function createFrameLoop(initialOpts = {}) {
     pace: null,
     dtMs: 1000 / 60,
     dtSec: 1 / 60,
-    frame: 0,
-    reason: '',
     handoverMs: NaN,
     keepGoing: false,
-    meta: null,
-    plan: null,
   };
   const _perfEnd = {
     handoverMs: NaN,
@@ -480,11 +476,7 @@ export function createFrameLoop(initialOpts = {}) {
     }
 
     const deferredByPacer = !!(
-      pendingExternalRequest && (
-        (plan && plan.deferred) ||
-        (plan && plan.pace && plan.pace.draw === false) ||
-        (pacer && typeof pacer.wasDeferred === 'function' && pacer.wasDeferred())
-      )
+      pendingExternalRequest && pacer && typeof pacer.wasDeferred === 'function' && pacer.wasDeferred()
     );
 
     if (!plan || plan.run === false) {
@@ -514,14 +506,10 @@ export function createFrameLoop(initialOpts = {}) {
     ctx.pace = pace;
     ctx.dtSec = dtSec;
     ctx.dtMs = dtSec * 1000;
-    ctx.frame = frameCount;
-    ctx.reason = lastReason;
     ctx.handoverMs = lastHandoverT === t ? lastHandoverMs : NaN;
     ctx.keepGoing = !!plan.keepGoing;
-    ctx.meta = plan.meta || null;
-    ctx.plan = plan;
 
-    if (perf) perf.beginFrame(t, ctx.meta);
+    if (perf) perf.beginFrame(t, plan.meta || null);
 
     let endInfo;
     try {
@@ -722,7 +710,6 @@ export function createFrameLoop(initialOpts = {}) {
     isPaused: () => paused,
     isActive: () => !paused && (!!raf || inTick),
     isInTick: () => inTick,
-    lastHandover: () => ({ t: lastHandoverT, ms: lastHandoverMs }),
     stats: () => ({
       frames: frameCount,
       paused,
@@ -746,9 +733,6 @@ export const loop = createFrameLoop();
 export const request = (reason) => loop.request(reason);
 export const later = (keyOrFn, fnOrBudget, maybeBudget) => loop.later(keyOrFn, fnOrBudget, maybeBudget);
 export const cancelLater = (key) => loop.cancelLater(key);
-export const registerStage = (name, fn, opts) => loop.registerStage(name, fn, opts);
-export const unregisterStage = (name) => loop.unregisterStage(name);
-export const getSharedPacer = () => loop.getPacer();
 /**
  * Whether the browser's frame of time `t` is a picture's turn, by the page's one pacer: for all that draws beside the
  * page's own loop (Unfold, Zip it up and the stage under them, the Clocks at rest). Each had a rule of its own until Sat
