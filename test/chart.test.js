@@ -10,7 +10,6 @@ import {
   clampZoom,
   chartOf,
   uhpTranslate,
-  uhpBorelStep,
   uhpBorelMotion,
   defaultUhpAngle,
   chartGeom,
@@ -110,7 +109,7 @@ test('project / unproject round-trips across all 3 charts and multiple uhpAngle 
   assert.equal(unproject(Gu, Gu.cx, Gu.y0 - 0.002 * Gu.S), null);
 });
 
-test('uhpTranslate and uhpBorelStep are exact SO+(2,1) matrices, preserve infinity, and compose round loops', () => {
+test('uhpTranslate and uhpBorelMotion are exact SO+(2,1) matrices, preserve infinity, and compose round loops', () => {
   for (const beta of [0, 0.5, -1.75, 3.2]) {
     const T = uhpTranslate(beta);
     checkSO21(T, `uhpTranslate(${beta})`);
@@ -122,9 +121,9 @@ test('uhpTranslate and uhpBorelStep are exact SO+(2,1) matrices, preserve infini
     assert.ok(Math.hypot(uv[0] - (0.4 + beta), uv[1] - 1.3) < 1e-11);
   }
 
-  assert.equal(uhpBorelStep(0, [0, 0], [1, 1]), null);
-  assert.equal(uhpBorelStep(0, [0, -0.1], [1, 1]), null);
-  assert.equal(uhpBorelStep(0, [0, 1], [1, NaN]), null);
+  assert.equal(uhpBorelMotion(0, [0, 0], [1, 1]), null);
+  assert.equal(uhpBorelMotion(0, [0, -0.1], [1, 1]), null);
+  assert.equal(uhpBorelMotion(0, [0, 1], [1, NaN]), null);
 
   for (const theta of [0, 0.41, -1.8, 2.5]) {
     const G = chartGeom('uhp', 1000, 800, theta);
@@ -138,9 +137,9 @@ test('uhpTranslate and uhpBorelStep are exact SO+(2,1) matrices, preserve infini
     for (let i = 0; i < poly.length; i++) {
       const a = poly[i];
       const b = poly[(i + 1) % poly.length];
-      const step = uhpBorelStep(theta, a, b);
+      const step = uhpBorelMotion(theta, a, b);
       assert.ok(step);
-      checkSO21(step.S, `uhpBorelStep(${theta})`);
+      checkSO21(step.S, `uhpBorelMotion(${theta})`);
       // Check infinity fixed: R_{-theta}(0, 1, 1) = (sin theta, cos theta, 1)
       const infVec = [Math.sin(theta), Math.cos(theta), 1];
       const infAfter = apply(step.S, infVec);

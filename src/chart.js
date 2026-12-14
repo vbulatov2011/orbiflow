@@ -75,8 +75,6 @@ export function uhpBorelMotion(uhpAngle, fromUV, toUV) {
   return { S, beta, logLam, part };
 }
 
-export const uhpBorelStep = uhpBorelMotion;
-
 const uhpAngleCache = new Map();
 
 /**
