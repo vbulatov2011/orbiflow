@@ -7,7 +7,7 @@ import { jetNozzles, jetFrames, jetRadius, JET_INKS } from './jets.js';
 import { rippleStep, RIPPLES } from './prints.js';
 import { sigText } from './model.js';
 import { foldPoint } from './fluid-domain.js';
-import { mul, rot, horo } from './hyp.js';
+import { mul, rot, horo, det as det3, apply as apply3, mdot, inv as invH } from './hyp.js';
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -93,23 +93,7 @@ function radiusOf(K, r0, own) {
 const placeOf = (F) => [F[2], F[5], F[8]];
 const col0Of = (F) => [F[0], F[3], F[6]];
 const col1Of = (F) => [F[1], F[4], F[7]];
-const det3 = (m) => (
-  m[0] * (m[4] * m[8] - m[5] * m[7])
-  - m[1] * (m[3] * m[8] - m[5] * m[6])
-  + m[2] * (m[3] * m[7] - m[4] * m[6])
-);
-const apply3 = (m, v) => [
-  m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
-  m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
-  m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
-];
-const mdot = (a, b) => a[0] * b[0] + a[1] * b[1] - a[2] * b[2];
 const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const invH = (m) => [
-  m[0], m[3], -m[6],
-  m[1], m[4], -m[7],
-  -m[2], -m[5], m[8],
-];
 const invS = (m) => [
   m[0], m[3], m[6],
   m[1], m[4], m[7],
