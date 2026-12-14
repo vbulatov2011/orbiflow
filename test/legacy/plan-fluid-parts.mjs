@@ -55,3 +55,13 @@ export function hypZoomDyeRes({ isTabletHigh, deepRest1024, BASE_DYE_RES, maxDye
   //>>>
   return targetDyeRes;
 }
+
+/** Whether the anchor copy of the parent's ink is made again in this step (step, onBeforeDyeAnchor). */
+export function hypAnchorCadence({ anchorDirty, isTabletHigh, iters, anchorTick }) {
+  //<<< src/fluid-hyp-zoom-gl.js:951
+            if (anchorDirty || (!isTabletHigh && iters > 4) || (anchorTick & 1) === 0) {
+  //>>>
+    return true;
+  }
+  return false;
+}

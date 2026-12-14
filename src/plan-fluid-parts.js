@@ -91,6 +91,20 @@ export function hypZoomDyeRes(dev, s) {
   return targetDyeRes;
 }
 
+/**
+ * Whether the hyperbolic zoom window makes its anchor copy of the parent's ink again in this step (step, before the
+ * ink is anchored): when it is out of date, at every step where the level gives more than four pressure iterations
+ * and the window is no tablet's, and else every other step. The engine runs the copy, clears anchorDirty and counts
+ * anchorTick, as before. It reads the device only as hypZoomBase's isTabletHigh.
+ */
+export function hypAnchorCadence(dev, s) {
+  const { anchorDirty, isTabletHigh, iters, anchorTick } = s;
+            if (anchorDirty || (!isTabletHigh && iters > 4) || (anchorTick & 1) === 0) {
+    return true;
+  }
+  return false;
+}
+
 export const LEVERS = Object.freeze({
   hypZoomBase: {
     from: 'src/fluid-hyp-zoom-gl.js:499-504,512',
@@ -140,5 +154,18 @@ export const LEVERS = Object.freeze({
       DYE_RES: [768, 1280, 1536, 2048, 2560],
     },
     odd: 'the strong desktop\'s cap tests !isPhone beside BASE_DYE_RES > 1536, which on the page only desktop_high has (a phone\'s grid is 512 unless the caller gives one, and the one caller gives 2560 only to desktop_high with no touch): the phone test never decides there. The comment says the cap is for "non-UHP low zoom (< 1.45)", and between 1.45 and 1.60 the lines keep the grid of the frame before, which the comment does not say',
+  },
+  hypAnchorCadence: {
+    from: 'src/fluid-hyp-zoom-gl.js:951',
+    dev: 'none',
+    when: 'frame',
+    reads: ['anchorDirty', 'isTabletHigh', 'iters', 'anchorTick'],
+    edges: {
+      anchorDirty: [false, true],
+      isTabletHigh: [false, true],
+      iters: [3, 4, 5, 8],
+      anchorTick: [0, 1, 2, 3],
+    },
+    odd: 'it reads the quality level through a side door: the step\'s pressure iterations (the level\'s, capped by the window) stand for "a level that is not low"',
   },
 });

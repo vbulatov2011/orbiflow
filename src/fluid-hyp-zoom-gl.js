@@ -10,7 +10,7 @@ import { ONE_SCALE } from './fluid-quality.js';
 import { packHypWallBuf } from './fluid-gl-programs.js';
 import { isPureCuspWell } from './fluid-gl-cusps.js';
 import { deviceView } from './device-profile.js';
-import { hypZoomBase, hypZoomFrameNext, hypZoomDyeRes } from './plan-fluid-parts.js';
+import { hypZoomBase, hypZoomFrameNext, hypZoomDyeRes, hypAnchorCadence } from './plan-fluid-parts.js';
 import {
   INK_TILE_VS_GLSL, INK_FS_HEAD, H_NEAR_GLSL, inkLoopGLSL, createZoomInk,
 } from './fluid-gl-ink.js';
@@ -502,7 +502,7 @@ export function createFluidHypZoomGL(
   // hypZoomBase of src/plan-fluid-parts.js, the old lines word for word)
   const dev = deviceView({ isPhone }, gpuClass);
   const hypBase = hypZoomBase(dev, { tabletHigh, simRes, dyeRes }, {});
-  const { isTabletHigh, SIM_RES, BASE_DYE_RES, PRESSURE_ITERS, MAX_FOLD_STEPS } = hypBase;
+  const { SIM_RES, BASE_DYE_RES, PRESSURE_ITERS, MAX_FOLD_STEPS } = hypBase;
   let DYE_RES = hypBase.DYE_RES;
   const DETAIL_TAU = 0.45;
   const ENTER_ZOOM = 1.25;
@@ -563,6 +563,8 @@ export function createFluidHypZoomGL(
     sameDomain: false, sameFamily: false, stillFrames: 0, deepRest1024: false, maxDyeRes: 0, isUhp: false,
   };
   const syncOut = { stillFrames: 0, deepRest1024: false };
+  // (and what the anchor's lever in step is handed, the same way)
+  const anchorS = { ...hypBase, anchorDirty: true, iters: 0, anchorTick: 0 };
   const ANCHOR_RATE = 0.85, ANCHOR_LOCK = 2.6, PARENT_CRISP = 0.45;
   const parentCrispNow = () => (multiscale ? PARENT_CRISP : ONE_SCALE.parentCrisp);
 
@@ -947,7 +949,9 @@ export function createFluidHypZoomGL(
         bindPressureSize: (u, sz) => { gl.uniform1i(u.uRes, sz); },
         onBeforeDyeAnchor: () => {
           if (!dyeOnly && parentDyeTex && parentDyeAnchorFbo) {
-            if (anchorDirty || (!isTabletHigh && iters > 4) || (anchorTick & 1) === 0) {
+            // (whether the anchor is made again in this step: hypAnchorCadence of src/plan-fluid-parts.js)
+            anchorS.anchorDirty = anchorDirty; anchorS.iters = iters; anchorS.anchorTick = anchorTick;
+            if (hypAnchorCadence(dev, anchorS)) {
               runShiftInit(parentDyeAnchorFbo, parentDyeTex, anchorRes, true, false, parentDyeRes, I3, 1, curHalfR, curHalfR, curM, curMDet, simTime, true, dye.read);
               anchorDirty = false;
             }
