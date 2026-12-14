@@ -469,10 +469,11 @@ function wrapDist(a, b) {
 /**
  * Create the conformal cusp fluid solver sharing `gl`, `emptyVao`, and `wallUbo` with `fluid-gl.js`.
  */
-export function createFluidCuspGL(gl, { isPhone = false, gpuClass = '', velFmt, dyeFmt, scalarFmt, lutFmt, emptyVao, maxFoldSteps = 40, perf = null }) {
-  // (the solver's view of the device: the phone's flag and the class it is given, and no touch. Its grids and its
+export function createFluidCuspGL(gl, { dev: devGiven = null, isPhone = false, gpuClass = '', velFmt, dyeFmt, scalarFmt, lutFmt, emptyVao, maxFoldSteps = 40, perf = null }) {
+  // (the solver's view of the device: the one it is handed (src/fluid-gl.js hands the view of its GL context's class),
+  // and where none is handed, the view of the phone's flag and the class it is given, and no touch. Its grids and its
   // iterations are cuspBase of src/plan-fluid-parts.js, the old lines word for word)
-  const dev = deviceView({ isPhone }, gpuClass);
+  const dev = devGiven || deviceView({ isPhone }, gpuClass);
   const { SIM_W, SIM_H, DYE_W, DYE_H, PRESSURE_ITERS } = cuspBase(dev, {}, {});
 
   let perfHooks = perf || null;

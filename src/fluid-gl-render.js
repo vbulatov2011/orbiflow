@@ -1883,7 +1883,7 @@ export function renderHyperbolicBranch(ctx, frame, out) {
 }
 
 export function finishTwoDRender(ctx, frame, out) {
-  const { wPx, hPx, dark, useBilinear, kindNow, zooming, resized2D, shut, bloomLevels, mAlphaR, tierR, gpuClassNow } = frame;
+  const { wPx, hPx, dark, useBilinear, kindNow, zooming, resized2D, shut, bloomLevels, mAlphaR, tierR } = frame;
   const gl = ctx.gl;
 
   if (out.bloomActive && out.bloomPassRef) {

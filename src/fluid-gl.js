@@ -1172,10 +1172,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
   if (perfHooks) bindPerf(perfHooks);
 
-  function initChildSolver(factory, childDyeRes, staggered, extraOpts = null) {
+  // (a zoom window is handed its view of the device, `dev`, as the one it made of the phone's flag and the class it was
+  // given: devHead where it was given no class, the GL context's view where it was given that class. None of its levers
+  // reads the touch flag, which its own view held false and these hold as the detector says)
+  function initChildSolver(factory, childDyeRes, staggered, extraOpts, dev) {
     try {
       const z = factory(gl, {
-        isPhone, dyeRes: childDyeRes, velFmt: velFmtNow, dyeFmt: dyeFmtNow, scalarFmt: scalarFmtNow,
+        dev, dyeRes: childDyeRes, velFmt: velFmtNow, dyeFmt: dyeFmtNow, scalarFmt: scalarFmtNow,
         emptyVao, staggered, perf: perfHooks,
         ...(extraOpts || null),
       });
@@ -1187,11 +1190,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     }
   }
 
-  function ensureChildZoom(existing, assign, factory, desktopRes, staggered, extraOpts = null) {
+  function ensureChildZoom(existing, assign, factory, desktopRes, staggered, extraOpts, dev) {
     if (existing || !gl || !ready || lost) return existing;
     // (src/plan-fluid.js, `zoomChildDyeRes`, of the GL context's class)
     const childDyeRes = fluidPlan.zoomChildDyeRes(ctx.devGl, { desktopRes });
-    const z = initChildSolver(factory, childDyeRes, staggered, extraOpts);
+    const z = initChildSolver(factory, childDyeRes, staggered, extraOpts, dev);
     assign(z);
     return z;
   }
@@ -1207,6 +1210,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       wantDeskHypRes,
       staggered,
       hypChild.extraOpts,
+      ctx.devGl,
     );
   }
 
@@ -1214,7 +1218,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     if (sphereZoomGL || !gl || !ready || lost) return sphereZoomGL;
     // (src/plan-fluid.js, `sphereZoomChild`, of the GL context's class)
     const { tabletHigh, childDyeRes } = fluidPlan.sphereZoomChild(ctx.devGl, {}, {});
-    const z = initChildSolver(createFluidSphereZoomGL, childDyeRes, staggered, tabletHigh ? { simRes: 128 } : null);
+    const z = initChildSolver(createFluidSphereZoomGL, childDyeRes, staggered, tabletHigh ? { simRes: 128 } : null, devHead);
     sphereZoomGL = z;
     return z;
   }
@@ -1222,7 +1226,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   function ensureBloomPass() {
     if (bloomPass || !gl || !ready || lost) return bloomPass;
     try {
-      bloomPass = createFluidBloomPass(gl, emptyVao, { isPhone, isTouch, perf: perfHooks });
+      // (its view of the device: devHead, the very view of the two flags it was given)
+      bloomPass = createFluidBloomPass(gl, emptyVao, { dev: devHead, perf: perfHooks });
     } catch {
       bloomPass = null;
     }
@@ -1233,7 +1238,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   // notes of Fri 11 Dec 2026, 16:38 and 18:24, that is 1705 CSS px on the laptop, where it was 798: with the 1280 texels
   // of before, the ink zoomed in four times was half as fine, and on a frieze twice as coarse.)
   function ensureZoomGL({ staggered = false } = {}) {
-    return ensureChildZoom(zoomGL, (z) => { zoomGL = z; }, createFluidZoomGL, 2048, staggered);
+    return ensureChildZoom(zoomGL, (z) => { zoomGL = z; }, createFluidZoomGL, 2048, staggered, null, devHead);
   }
 
   function ensureSphereGL() {
@@ -1246,9 +1251,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   function ensureCuspGL() {
     if (cuspGL || !gl || !ready || lost) return cuspGL;
     try {
+      // (its view of the device: the GL context's, the class it was given; it reads the phone's flag and the class)
       cuspGL = createFluidCuspGL(gl, {
-        isPhone,
-        gpuClass: glGpuClass,
+        dev: ctx.devGl,
         velFmt: velFmtNow,
         dyeFmt: dyeFmtNow,
         scalarFmt: scalarFmtNow,
@@ -1343,8 +1348,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     return gpuHot;
   }
 
+  // (the cusps' cadence is handed devHead, the very view of the two flags it was given; the flags' own places are null)
   function readCuspCadence(optsObj = null) {
-    return readCuspCadenceRaw(optsObj, readKnob, isTouch, isPhone, activeMovingTouch, cuspGL ? cuspGL.count() : 0, gpuHot);
+    return readCuspCadenceRaw(optsObj, readKnob, null, null, activeMovingTouch, cuspGL ? cuspGL.count() : 0, gpuHot, devHead);
   }
 
   function setPassState() { setPassStateGl(gl, emptyVao); }
@@ -1808,9 +1814,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const filterForced = Boolean(args.displayFilter || (filterDef && filterDef.isForced));
         const tierR = Number.isFinite(args.tier) ? Math.max(0, Math.round(args.tier)) : 0;
         lastRenderTier = tierR;
-        const gpuClassNow = args.gpuClass || gpuClass;
-        // (the frame's own view, under the frame's class: what the render's levers are handed. It is the very object
-        // the frame's record gets further down, made here because the record holds the last render's until then)
+        // (the frame's own view, under the frame's class (the render's own where it names one, else the engine's): what
+        // the render's levers are handed. It is the very object the frame's record gets further down, with its class,
+        // made here because the record holds the last render's until then)
         const devNow = withClass(devView, args.gpuClass);
         // (the display filter at rest: src/plan-fluid.js, `keepSharp`; the flag read first, as before)
         renderS.perfGovernor = flag('perf.governor'); renderS.filterForced = filterForced;
@@ -1993,8 +1999,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderFrame.before = before;
         renderFrame.useBilinear = useBilinear;
         renderFrame.tierR = tierR;
-        // (the seam: the old field is set as it was, and `devNow` is the view under the very name it is set to)
-        renderFrame.devNow = deviceView(ctx, renderFrame.gpuClassNow = gpuClassNow);
+        // (the seam: the frame's view, and the old field, its class, which no module of the page reads any more and
+        // test/plan-rules.test.js still does; set in the order they were)
+        renderFrame.gpuClassNow = devNow.gpuClass; renderFrame.devNow = devNow;
         renderFrame.activeDrs = activeDrs;
         renderFrame.zooming = zooming;
         renderFrame.playing = !!args.playing;

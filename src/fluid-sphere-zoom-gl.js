@@ -429,10 +429,11 @@ function transpose3(M) {
  */
 export function createFluidSphereZoomGL(
   gl,
-  { velFmt, dyeFmt, scalarFmt, lutFmt = null, isPhone = false, simRes = null, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
+  { velFmt, dyeFmt, scalarFmt, lutFmt = null, dev: devGiven = null, isPhone = false, simRes = null, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
 ) {
-  // (the view of its one flag: it is given no touch flag and no class; the plan's zoomBase is handed it)
-  const dev = deviceView({ isPhone });
+  // (the view it is handed (src/fluid-gl.js hands the view of its detector's two flags), and where none is handed, the
+  // view of its one flag: it is given no touch flag and no class; the plan's zoomBase is handed it)
+  const dev = devGiven || deviceView({ isPhone });
   const { SIM_RES, DYE_RES, PRESSURE_ITERS } = zoomBase(dev, { simRes, dyeRes }, {});
   const DETAIL_TAU = 0.45;
   const ENTER_ZOOM = 1.48;

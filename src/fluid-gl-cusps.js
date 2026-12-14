@@ -208,13 +208,14 @@ export function updateCuspVisibility(state, domain, G, cx, cy, Rpx, W, H, M, inr
 // allocates nothing for it)
 const cadenceS = { raw: 'auto', optsObj: null, activeMovingTouch: false, cuspCount: 0, gpuHot: false };
 
-export function readCuspCadence(optsObj, readKnob, isTouch, isPhone, activeMovingTouch, cuspCount, gpuHot = false) {
+export function readCuspCadence(optsObj, readKnob, isTouch, isPhone, activeMovingTouch, cuspCount, gpuHot = false, dev = null) {
   const raw = optsObj && optsObj.cuspCadence ? optsObj.cuspCadence : readKnob('fluid.cuspCadence');
-  // (the rest is cuspCadence of src/plan-fluid-parts.js, the old lines word for word, handed the view of the two flags
-  // this is given)
+  // (the rest is cuspCadence of src/plan-fluid-parts.js, the old lines word for word, handed the view this is given
+  // (src/fluid-gl.js gives the view of its detector's two flags, and no flags), and where none is given, the view of
+  // the two flags)
   cadenceS.raw = raw; cadenceS.optsObj = optsObj; cadenceS.activeMovingTouch = activeMovingTouch;
   cadenceS.cuspCount = cuspCount; cadenceS.gpuHot = gpuHot;
-  return cuspCadence(deviceView({ isPhone, isTouch }), cadenceS);
+  return cuspCadence(dev || deviceView({ isPhone, isTouch }), cadenceS);
 }
 
 // (what the zoomed cusp's lever is handed in a call, kept as cadenceS is)
