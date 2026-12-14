@@ -1490,8 +1490,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     rawTapCap: 8, fastTouchShut: false, shut: false, kindNow: 'H', tapCap: 8,
     wPx: 0, hPx: 0, zoom: 1, travelPx: 0, nTaps: 0,
     shutOpen: 0, useFastShutter: true, currentDomain: null, useBilinear: 0,
+    cuspGL: false, cuspCount: 0, lastCuspCadence: 'auto',
   };
   const shutOut = { wideTabletUhpShut: false, shutFilter: 0 };
+  const heavyOut = { tabletHeavyR: false, deskHeavyR: false };
   const renderOut = {
     fidelityPpt: 1.0,
     fidelityCenterPpt: 1.0,
@@ -1962,16 +1964,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         fluidPlan.shutterFilter(devNow, renderS, shutOut);
         const wideTabletUhpShut = shutOut.wideTabletUhpShut;
         const shutFilter = shutOut.shutFilter;
-        const tabletHeavyR = (gpuClassNow === 'tablet_high' || (!isPhone && isTouch))
-          && ((cuspGL && cuspGL.count() > 0 && ctx.lastCuspCadence !== 'off')
-            || currentDomain.kind === 'S'
-            || tierR >= 1);
-        const deskHeavyR = gpuClassNow === 'desktop_high'
-          && (wPx * hPx > 1.85e6
-            || (currentDomain.frieze && wPx * hPx > 1.2e6)
-            || currentDomain.kind === 'S'
-            || (cuspGL && cuspGL.count() > 0 && ctx.lastCuspCadence !== 'off')
-            || tierR >= 1);
+        // (the heavy frames: src/plan-fluid.js, `bloomHeavy`, of the frame's view; two values. The cusps' count is read
+        // at every call, as reading it does nothing)
+        renderS.cuspGL = !!cuspGL; renderS.cuspCount = cuspGL ? cuspGL.count() : 0; renderS.lastCuspCadence = ctx.lastCuspCadence;
+        renderS.currentDomain = currentDomain; renderS.tierR = tierR; renderS.wPx = wPx; renderS.hPx = hPx;
+        fluidPlan.bloomHeavy(devNow, renderS, heavyOut);
+        const tabletHeavyR = heavyOut.tabletHeavyR;
+        const deskHeavyR = heavyOut.deskHeavyR;
         const powerVrDR = isPowerVrD(rendererArg);
         // (the light about a jet is a part of its look: 6 Mpx left the laptop's whole window, 7.4 since his notes of
         // Fri 11 Dec 2026, 16:38 and 18:24, without it, and with the scissors on it came back)

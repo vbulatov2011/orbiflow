@@ -57,6 +57,12 @@ proveLevers(test, {
     // The function's three parameters, its options as the lever beside it hands them; POWERVR_D_RE as
     // src/fluid-gl-programs.js had it at df5c945, line 35 (test/device-profile.test.js holds it to that line too).
     maxRenderArea: (dev, s) => ({ gpuClass: dev.gpuClass, tier: s.tier, opts: { renderer: s.renderer }, POWERVR_D_RE: /PowerVR D-Series/i }),
+    // The cusps' engine where s says it is made, with the count s gives; ctx with its last cadence.
+    bloomHeavy: (dev, s) => ({
+      ...freeOf(dev, s),
+      cuspGL: s.cuspGL ? { count: () => s.cuspCount } : null,
+      ctx: { lastCuspCadence: s.lastCuspCadence },
+    }),
     sphereLowTier: (dev, s) => ({
       ...freeOf(dev, s),
       readKnob: (name) => (name === 'fluid.stepRate' ? s.stepRateKnob : (name === 'fluid.displayFilter' ? s.displayFilterKnob : undefined)),

@@ -322,6 +322,26 @@ export function shutterFilter({ tierR, activeMovingTouch, mAlphaR, nTaps, shutOp
 }
 
 /**
+ * Whether a tablet's and a desk's frame is heavy (render): the frame's class, the flags, the cusps, the surface, the
+ * level, the picture. The old lines call cuspGL.count() and read ctx.lastCuspCadence: the cell gives both (`free`).
+ */
+export function bloomHeavy({ gpuClassNow, isPhone, isTouch, cuspGL, ctx, currentDomain, tierR, wPx, hPx }) {
+  //<<< src/fluid-gl.js:1962-1971
+        const tabletHeavyR = (gpuClassNow === 'tablet_high' || (!isPhone && isTouch))
+          && ((cuspGL && cuspGL.count() > 0 && ctx.lastCuspCadence !== 'off')
+            || currentDomain.kind === 'S'
+            || tierR >= 1);
+        const deskHeavyR = gpuClassNow === 'desktop_high'
+          && (wPx * hPx > 1.85e6
+            || (currentDomain.frieze && wPx * hPx > 1.2e6)
+            || currentDomain.kind === 'S'
+            || (cuspGL && cuspGL.count() > 0 && ctx.lastCuspCadence !== 'off')
+            || tierR >= 1);
+  //>>>
+  return { tabletHeavyR, deskHeavyR };
+}
+
+/**
  * The picture's pixel budget by class and level: src/fluid-gl-programs.js's resolveMaxRenderArea, its body (the
  * parameter has the function's own default). POWERVR_D_RE, that module's constant at its line 35, comes in as the
  * cell's (the test's `free`): a constant cannot stand in a function.

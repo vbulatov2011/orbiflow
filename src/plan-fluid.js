@@ -539,6 +539,32 @@ export function shutterFilter(dev, s, out) {
   return out;
 }
 
+/**
+ * Whether the frame is heavy, for the bloom: a tablet's (tablet_high, or any touch device that is no phone) under
+ * live cusps, on a sphere or at a lowered level; a desk's (desktop_high) in a picture over 1.85 Mpx, a frieze over 1.2,
+ * a sphere, live cusps or a lowered level. Of the frame's view; out.tabletHeavyR and out.deskHeavyR, both at every
+ * call. The old lines asked `cuspGL.count()` where the cusps' engine was made: s.cuspGL says whether it is (its
+ * truth is all the lines take of it) and s.cuspCount is its count, read at every call (a getter: reading it does
+ * nothing); `ctx.lastCuspCadence` is s.lastCuspCadence.
+ */
+export function bloomHeavy(dev, s, out) {
+  const { isPhone, isTouch } = dev, gpuClassNow = dev.gpuClass;
+  const { cuspGL, cuspCount, lastCuspCadence, currentDomain, tierR, wPx, hPx } = s;
+        const tabletHeavyR = (gpuClassNow === 'tablet_high' || (!isPhone && isTouch))
+          && ((cuspGL && cuspCount > 0 && lastCuspCadence !== 'off')
+            || currentDomain.kind === 'S'
+            || tierR >= 1);
+        const deskHeavyR = gpuClassNow === 'desktop_high'
+          && (wPx * hPx > 1.85e6
+            || (currentDomain.frieze && wPx * hPx > 1.2e6)
+            || currentDomain.kind === 'S'
+            || (cuspGL && cuspCount > 0 && lastCuspCadence !== 'off')
+            || tierR >= 1);
+  out.tabletHeavyR = tabletHeavyR;
+  out.deskHeavyR = deskHeavyR;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -891,5 +917,23 @@ export const LEVERS = Object.freeze({
       useBilinear: [0, 1],
     },
     odd: 'deskBilinearShut asks no device, though its name says desk, and wideDeskUhpShut neither; the tablet\'s rules test any touch device that is no phone, or the class tablet_high',
+  },
+  bloomHeavy: {
+    from: 'src/fluid-gl.js:1962-1971',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['cuspGL', 'cuspCount', 'lastCuspCadence', 'currentDomain', 'currentDomain.kind', 'currentDomain.frieze', 'tierR', 'wPx', 'hPx'],
+    // (the cusps' engine made or not, with none and one cusp, under each cadence; each surface and a frieze; the picture
+    // (1000 px by the second side) at and just over 1.2 and 1.85 Mpx, and small)
+    edges: {
+      cuspGL: [false, true],
+      cuspCount: [0, 1],
+      lastCuspCadence: ['auto', 'off', 'half'],
+      currentDomain: [{ kind: 'H' }, { kind: 'S' }, { kind: 'E', frieze: true }, { kind: 'E' }],
+      tierR: [0, 1],
+      wPx: [1000],
+      hPx: [100, 1200, 1250, 1850, 1855],
+    },
+    odd: 'its name for the tablet says a class (tablet_high) and its test is any touch device that is no phone, or that class',
   },
 });
