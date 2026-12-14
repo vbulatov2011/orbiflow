@@ -277,3 +277,70 @@ test("the rules: a change of tools/check.mjs brings the sections its lines stand
   assert.equal(gap.whole, false);
   for (const id of [...one, ...two]) assert.ok(gap.sections.ids.has(id), `${id}, on a side of the gap`);
 });
+
+// ------------------------------------------------------------------------------------------------ the ratchet's build
+// tools/ratchet.mjs keeps the page it built by its source and serves it again to a run of the same source (the
+// spec's lane select, step 4). Shown on a small page of its own, with a temporary folder of its own: the same source
+// serves the same bytes; a file tools/build.mjs reads, changed, makes a new build; so does a new commit (the build
+// names its commit); a file the build does not read changes nothing; --fresh keeps nothing.
+test('the ratchet keeps a build by its source, and serves it again to the same source', async (t) => {
+  const { findEsbuildBin } = await import('../tools/lib/esbuild.mjs');
+  const LIB = await import('../tools/lib/ratchet.mjs');
+  const esbuild = findEsbuildBin(ROOT);
+  if (!esbuild) { t.skip('no esbuild binary on this machine'); return; }
+  const dir = treeWith(t, {
+    'package.json': '{"name":"orbiflow-fixture","type":"module"}\n',
+    'src/page.template.html': '<!doctype html><html><head><meta charset="utf-8"><style>/*__INLINE_CSS__*/</style></head><body><script>/*__INLINE_JS__*/</script></body></html>\n',
+    'src/page.css': 'body { margin: 0; }\n',
+    'src/page.js': 'window.SENTINEL = "one";\n',
+    'src/orbiflow-coi-sw.js': 'self.addEventListener("fetch", () => {});\n',
+    'tools/check.mjs': '// a stand-in that takes --serve-dir and --filter-exact\nif (process.argv.includes("--list")) console.log("a section");\n',
+    'test/a.test.js': '// not read by the build\n',
+  });
+  for (const rel of ['tools/build.mjs', 'tools/ratchet.mjs', 'tools/lib/ratchet.mjs', 'tools/lib/esbuild.mjs']) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, rel), path.join(dir, rel));
+  }
+  fs.writeFileSync(path.join(dir, 'test', 'check-baseline.json'), LIB.baselineText({ about: 'fixture', recorded: { at: '2026-12-13', build: 'fixture', on: 'test' }, failing: [] }));
+  const tmp = path.join(dir, 'tmp');
+  fs.mkdirSync(tmp);
+  const env = { ...process.env, TMPDIR: tmp, ESBUILD_BIN: esbuild, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  delete env.NODE_TEST_CONTEXT;
+  const git = (...a) => { const r = spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', env }); assert.equal(r.status, 0, r.stderr); };
+  git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'fixture');
+  const built = (...more) => {
+    const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'ratchet.mjs'), '--build-only', '--skip-gen', ...more], { cwd: dir, encoding: 'utf8', env });
+    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+    const how = /^build: (made afresh|reused)/m.exec(r.stdout), sha = /index\.html sha256 ([0-9a-f]{64})/.exec(r.stdout), at = /^build: (\/\S+?),/m.exec(r.stdout);
+    assert.ok(how && sha && at, r.stdout);
+    return { how: how[1], sha: sha[1], dir: at[1], out: r.stdout };
+  };
+  const first = built();
+  assert.equal(first.how, 'made afresh');
+  assert.match(first.out, /^build: made afresh in \d+\.\d s, kept for the next run of the same source$/m, 'B is printed');
+  const again = built();
+  assert.equal(again.how, 'reused');
+  assert.equal(again.sha, first.sha, 'the same bytes');
+  assert.equal(again.dir, first.dir);
+  assert.match(again.out, /^build: reused, made at \d\d:\d\d:\d\d from the same source \(\d+\.\d s then; \d+\.\d s now to find it\)$/m);
+  fs.writeFileSync(path.join(dir, 'test', 'a.test.js'), '// changed, and still not read by the build\n');
+  assert.equal(built().how, 'reused', 'a file the build does not read changes nothing');
+  fs.writeFileSync(path.join(dir, 'src', 'page.js'), 'window.SENTINEL = "two";\n');
+  const changed = built();
+  assert.equal(changed.how, 'made afresh', 'a file the build reads, changed');
+  assert.notEqual(changed.sha, first.sha);
+  fs.writeFileSync(path.join(dir, 'src', 'page.js'), 'window.SENTINEL = "three";\n');
+  const again2 = built();
+  assert.equal(again2.how, 'made afresh', 'the same file changed again, with no commit between (the build calls both "@dirty")');
+  assert.notEqual(again2.sha, changed.sha);
+  fs.writeFileSync(path.join(dir, 'src', 'page.js'), 'window.SENTINEL = "one";\n');
+  assert.equal(built().sha, first.sha, 'the first source again: its build, kept');
+  git('commit', '-q', '-am', 'a test changed');
+  const committed = built();
+  assert.equal(committed.how, 'made afresh', 'a new commit: the build names it');
+  assert.notEqual(committed.sha, first.sha);
+  const fresh = built('--fresh');
+  assert.equal(fresh.how, 'made afresh');
+  assert.match(fresh.out, /for this run alone \(--fresh\)/);
+  assert.ok(!fs.existsSync(fresh.dir), 'a --fresh build is gone after its run');
+});
