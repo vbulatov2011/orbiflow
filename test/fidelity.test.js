@@ -2925,7 +2925,10 @@ test('R2 fixes: clean monotonic wheel flick onset, steady-Play chroma-pop, nativ
     const fs = await import('node:fs');
     const pageSrc = ['../src/page.js', '../src/page-loop.js', '../src/page-fidelity.js']
       .map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
-    assert.ok(pageSrc.indexOf('const cones = new Set(') >= 0 && pageSrc.indexOf('const cones = new Set(') < pageSrc.indexOf('const needMarkUnitsNow ='), 'cones must be initialized before needMarkUnitsNow in draw2()');
+    // (Until Sun 13 Dec 2026 a line here read draw2's text for the order of two of its lines: `cones`, what is chosen,
+    // before `needMarkUnitsNow`, which is decided from their count. The second is the plan's now (src/plan-pattern.js,
+    // planScene), and what the order stood for is tested as what draw2 does: test/plan-pattern.test.js runs the real
+    // draw2 with features chosen and the marks off, and holds that the painter is handed the mark units they need.)
     assert.ok(pageSrc.includes('fstate.drewSurface3'), 'page.js tracks freshly drawn #c3 surface frames');
     assert.ok(pageSrc.includes('bInfo.effectiveTaps || bInfo.blurTaps || 0'), 'page.js passes effectiveTaps to sampleGhosting');
     assert.ok(pageSrc.includes('tiler.epochSync'), 'page.js keeps tiler epoch synced across skipped domain-gl scenes');

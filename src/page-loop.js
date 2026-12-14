@@ -24,6 +24,7 @@ import { markUnits, isRingOrder } from './marks.js';
 import { isMotif, usesScrollLayout } from './motifs.js';
 import { geoWorker, serializeModel } from './geo-worker-client.js';
 import { rimsMapToCollar } from './page-scene.js';
+import { ask, planCanvas, planBase, planCollar, planSphere, planSphereRest, planSphereWarm, planPhase, planPainter, planReproject, planLines, planScene, planTiler, planDraw, planFallback, planRedraw, planAnchor, planLoad, planWarm, planWarmDue, planPlayWarm, planFluidSkip } from './plan-pattern.js';
 
 export const DRS_REST_MS = 120;
 export const DRS_DWELL_MS = 260;
@@ -595,6 +596,9 @@ export function createPageLoop(deps) {
   }
 
   function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
+    // A frame of the pattern. What it is drawn by, from what scene, with what over it, and what is warmed after it, is
+    // the plan's to say (plan-pattern.js): draw2 gathers what the page knows, asks, and carries the answer out. It
+    // builds and it draws; it holds no condition that chooses.
     bareFluidRimKey = '';
     setScStale(false);
     ensureGeoFresh();
@@ -620,20 +624,20 @@ export function createPageLoop(deps) {
     const decomposing = isDecomposing();
     const times = getTimes();
 
-    // Clocks and Scrolls share a canvas under the marks, as the fluid prints do.
-    const scrollLayout = usesScrollLayout(print.kind);
-    const fluidOn = (fluidy() && fluid.hasDomain()) || scrollLayout;
-    const effectiveStrands = strandy() || (fluidy() && !fluidOn);
-    const outlineStrands = !effectiveStrands && figured(print.kind) && !fluidOn && m.kind !== 'B';
-    const wantCollar = effectiveStrands || outlineStrands;
-    const encKey = encode(m), key = (fluidy() && !fluidOn ? 'chain' : outlineStrands ? 'outlines' : print.kind) + '|' + encKey, t0 = performance.now();
-    const sliding = !inLodStill && t0 < slideUntil;
-    // Only hyperbolic Voronoi uses the shorter neighbour search. Other
-    // prints have no worker refinement, so keep the ordinary outlines.
-    const fastCollar = effectiveStrands && sliding && m.kind === 'H' && (fluidy() || print.kind === 'chain');
+    // What the plan asks of the pane and of Play on its way: each when the plan comes to it, and only then.
+    const moving = () => disc.moving(), holding = () => disc.holding(), play = () => playCtrl.getPlay();
+    const fading = () => disc.fading(), canReproject = () => disc.canReprojectGL && disc.canReprojectGL();
+
+    const scrollLayout = usesScrollLayout(print.kind), fluidyPrint = fluidy();
+    const fluidOn = ask(planCanvas({ fluidy: fluidyPrint, scrollLayout }), { fluidDomain: () => fluid.hasDomain() }).fluidOn;
+    const encKey = encode(m), t0 = performance.now();
+    const figuredPrint = figured(print.kind);
+    const base = planBase({ kind: m.kind, print: print.kind, fluidy: fluidyPrint, strandy: strandy(), figured: figuredPrint, fluidOn, inLodStill, now: t0, slideUntil });
+    const { wantCollar, outlineStrands, fastCollar, sliding } = base;
+    const key = base.collarOf + '|' + encKey;
     fstate.fastCollar = Boolean(fastCollar);
     fstate.inLodStill = Boolean(inLodStill);
-    if (m.kind === 'B') {
+    if (base.world === 'bad') {
       disc.kind = 'B';
       const badSc = { kind: 'B', cones: [], lines: [] };
       setSc(badSc);
@@ -645,11 +649,12 @@ export function createPageLoop(deps) {
       }
       return;
     }
-    const builtCollars = wantCollar && (key !== getCollarFor() || getCollarFast() !== fastCollar);
+    const collarPlan = ask(planCollar(base, { key, worker: workerCollarCache, sliderWorker: flag('slider.worker') }), { collarFor: getCollarFor, collarFast: getCollarFast });
+    const builtCollars = collarPlan.builtCollars;
     if (builtCollars) {
       perf.startSpan(spanCollars);
       try {
-        if (!fastCollar && workerCollarCache.key === key && !workerCollarCache.fast && workerCollarCache.collar) {
+        if (collarPlan.source === 'worker') {
           setCollar(workerCollarCache.collar);
           setCollarFor(key);
           setCollarFast(false);
@@ -659,7 +664,7 @@ export function createPageLoop(deps) {
           setCollarFor(key);
           setCollarFast(fastCollar);
           times.collars = performance.now() - t0;
-          if (fastCollar && flag('slider.worker')) {
+          if (collarPlan.refine) {
             const starts = {};
             for (const x of feats) starts[x.key] = print.theta[x.i] || 0;
             geoWorker.warmUp();
@@ -681,7 +686,7 @@ export function createPageLoop(deps) {
       if (disc.setRiemannView) disc.setRiemannView(riemannView);
       if (disc.setLpPanY) disc.setLpPanY(lpPanY);
     }
-    if (m.kind === 'S') {
+    if (base.world === 'sphere') {
       disc.setPeircePan(m.st.peircePan);
       const sKey = m.st.key || encode(m);
       if (!sphereCanonCache || sphereCanonCache.key !== sKey) {
@@ -692,8 +697,9 @@ export function createPageLoop(deps) {
           weave: null,
         };
       }
-      const useSphereGL = !fluidOn && disc.chainGL() && flag('sphere.gl');
-      const skipViewScene = (useSphereGL || (fluidOn && !marksOn() && !decomposing)) && !!(motion || disc.moving() || glide || playCtrl.getPlay());
+      const marksS = marksOn();
+      const spherePlan = ask(planSphere(base, { marks: marksS, decomposing, motion, glide, sphereGL: flag('sphere.gl'), print: print.kind, figured: figuredPrint, woven: woven() }), { chainGL: () => disc.chainGL(), moving, play });
+      const skipViewScene = spherePlan.skipViewScene;
       const t1 = performance.now();
       let sc = getSc();
       if (skipViewScene) {
@@ -722,12 +728,12 @@ export function createPageLoop(deps) {
       const t2 = performance.now();
       const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i));
       let sphereCommas = null;
-      if (figured(print.kind) && !fluidOn) {
+      if (spherePlan.commas) {
         if (!sphereCanonCache.commas || sphereCanonCache.commasStyle !== styleOf()) { sphereCanonCache.commas = commasSphere(m.st, styleOf()); sphereCanonCache.commasStyle = styleOf(); }
         sphereCommas = sphereCanonCache.commas;
       }
       let sphereWeave = null;
-      if (woven() && !fluidOn) {
+      if (spherePlan.weave) {
         if (!sphereCanonCache.weave) {
           perf.startSpan(spanWeave);
           try {
@@ -741,7 +747,7 @@ export function createPageLoop(deps) {
       if (sphereWeave) {
         wv.W = sphereWeave; wv.at = encKey; times.bands = (sphereWeave.bands || []).length;
         perf.setCount('bands', times.bands);
-        if (print.kind === 'kagome') {
+        if (spherePlan.kagome) {
           const byCol = new Map();
           for (const b of sphereWeave.bands || []) {
             let g = byCol.get(b.color);
@@ -757,17 +763,17 @@ export function createPageLoop(deps) {
       } else {
         wv.W = null; wv.picked = null; wv.pile = null;
       }
-      const restS = !disc.moving() && !disc.holding() && !glide && !playCtrl.getPlay() && !pendingSlide && performance.now() - movedAt >= NAME_REST;
+      const restS = ask(planSphereRest({ glide, pendingSlide, restAfter: NAME_REST }), { moving, holding, play, sinceMoved: () => performance.now() - movedAt }).rest;
       const sphereDrawOpts = {
         kind: 'S', sphereChart, peircePan: m.st.peircePan, scene: skipViewScene ? null : sc, sphereCanonScene: sphereCanonCache.canonScene,
         sphereView: m.st.view, sphereCommas, sphereWeave,
-        woven: print.kind === 'kagome',
+        woven: spherePlan.kagome,
         collar: wantCollar ? collar : [],
         ribbon: ribOf(m),
         colors: feats.map((x) => x.color),
         orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)),
         sel: { cones, cuts: new Set() },
-        names: feats.map((x) => (!decomposing ? null : x.name)),
+        names: feats.map((x) => (!spherePlan.named ? null : x.name)),
         dark: isDark(), motion, rest: restS,
         fluid: fluidOn, marks: marksOn(), zoom: patZoom,
       };
@@ -777,10 +783,10 @@ export function createPageLoop(deps) {
       } finally {
         perf.endSpan(spanDiscDraw, finishChainGl);
       }
-      if (!fluidOn && !inLodStill) fstate.drewNonFluid2 = true;
+      if (base.nonFluidDraw) fstate.drewNonFluid2 = true;
       const tEndS = performance.now();
       finishRestTimer(restS, tEndS, fluidOn);
-      if (restS && !fluidOn && marksOn() && disc.warmSphereMarks) {
+      if (planSphereWarm(base, { marks: marksS, canWarmMarks: !!disc.warmSphereMarks }, restS).marks) {
         const box2S = disc.rect();
         const dprS = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
         // (the zoom by halves: the marks of a zoomed globe are cut anew at each, sphere-gl.js)
@@ -788,14 +794,14 @@ export function createPageLoop(deps) {
         if (draw2.warmedKey !== warmKeyS) {
           draw2.warmedKey = warmKeyS;
           setTimeout(() => {
-            if (getModel() && draw2.warmedKey === warmKeyS && !disc.moving() && !getGlide() && !playCtrl.getPlay()) {
+            if (ask(planWarmDue(), { model: getModel, sameKey: () => draw2.warmedKey === warmKeyS, moving, glide: getGlide, play }).due) {
               try { if (disc.prepareGLTargets) disc.prepareGLTargets(); } catch { /* ignore */ }
               try { if (disc.warmSphereMarks) disc.warmSphereMarks(sphereDrawOpts); } catch { /* ignore */ }
             }
           }, 16);
         }
       }
-      if (restS && !playCtrl.hasWarmLine()) deps.schedulePlayWarm(380);
+      if (ask(planPlayWarm({ rest: restS, kind: m.kind }), { warmLine: () => playCtrl.hasWarmLine() }).warm) deps.schedulePlayWarm(380);
       times.paint = tEndS - t2;
       return;
     }
@@ -806,203 +812,109 @@ export function createPageLoop(deps) {
     const isMD = m.kind === 'H' && !!m.st.mirrorDouble;
     const extraCorners = m.kind === 'H' && !isMD ? m.st.corners || [] : [];
     const crownOf = (k) => feats.find((x) => x.kind === 'crown' && x.corners.includes(k));
-    const movingOverlay = !!(motion || disc.moving() || disc.holding() || glide || playCtrl.getPlay() || fstate.zoomChanged);
-    const rest = !disc.moving() && !disc.holding() && !glide && !playCtrl.getPlay() && !pendingSlide && t1 - movedAt >= NAME_REST;
+    const phase = ask(planPhase({ motion, glide, pendingSlide, zoomChanged: fstate.zoomChanged, sinceMoved: t1 - movedAt, restAfter: NAME_REST }), { moving, holding, play });
+    const { movingOverlay, rest } = phase;
     const box2 = disc.rect();
     const dpr2 = Math.min(2, window.devicePixelRatio || 1);
     const chartNow = activeChart();
     const anchorKey = `${encKey}|${print.kind}|${chartNow}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}|${Math.round(box2.width)}|${Math.round(box2.height)}|${dpr2}`;
-    const isWallpaper = m.kind === 'E' && !isFrieze(m) && !isRosette(m);
-    const domProbeOpts = (
-      flag('domain.gl') &&
-      disc.canUseDomainGL &&
-      !inLodStill &&
-      !fluidOn &&
-      !paneBridge.on &&
-      !woven() &&
-      !probe &&
-      !sliding &&
-      !pendingSlide &&
-      (m.kind === 'H' || (isWallpaper && !(activeEuclidChart() === 'plane' && patZoom < 0.6)))
-    ) ? {
-      kind: m.kind,
-      chart: chartNow,
-      model: m,
-      domain: fluid.domain ? fluid.domain() : null,
-      marks: marksOn(),
-      fluid: fluidOn,
-      over: paneBridge.on,
-      sel: { cones: new Set(), cuts: new Set() },
-      preview: null,
-      names: null,
-      collar: wantCollar ? collar : [],
-      ...(m.kind === 'E' ? { riemannView, lpPanY, cellScale: disc.cellScale, euclidSubtype: 'wallpaper' } : null),
-    } : null;
-    const domainGLSupported = !!(domProbeOpts && disc.canUseDomainGL(domProbeOpts));
-    const isDomainGLCrisp = !!(domainGLSupported && disc.isDomainGLCrisp && disc.isDomainGLCrisp(domProbeOpts));
-    // (the number in the ring of an order of 10 or more, and the ticks across the waist of a surface with two ends:
-    // the pane lays them over the picture at rest, and the folding painter has neither in its picture of one cell. So
-    // the pane needs the list of their places, at every rest)
-    const ringsAtRest = !!(rest && marksOn() && feats.some((x) => (x.kind === 'cone' || x.kind === 'corner') && isRingOrder(x.order)));
-    const ticksAtRest = !!(rest && m.kind === 'H' && m.st && m.st.elementary && marksOn() && print.kind === 'chain');
-    const allowFiguredRest = !(rest && figured(print.kind) && !flag('commas.glRest'));
-    // (a colour symmetry, color-sym.js: the folding painter is the one that knows which triangle shows which
-    // permutation of the inks. So it paints the pattern at every zoom and at rest too: where its picture of the
-    // ground is stretched it is a little soft, and still in the right colours. Until Wed 9 Dec 2026 the other
-    // painter took over there, and the colouring went out as the zoom came in.)
-    const symPainted = !!(m.kind === 'H' && m.st && m.st.colorSym);
-    // (the half-plane moves by the folding painter, whose bands and thin lines come out as wide there as in the still
-    // picture, domain-gl.js, bakeField and bakeLines. A funnel's tint and the line at its edge are in no such field: they
-    // swelled as a hand came down. Where a surface has one, the painter of the still picture draws the moving one too, in
-    // every print: there are few copies to draw.)
-    const onePainter = m.kind === 'H' && chartNow === 'uhp' && !symPainted && !!m.st && ((m.st.F || 0) > 0 || (m.st.halfFunnels || 0) > 0);
-    const zoomStretchedDom = !isDomainGLCrisp && !symPainted && ((m.kind === 'H' && chartNow !== 'uhp') || (m.kind === 'E' && activeEuclidChart() === 'plane'));
-    // ONE PAINTER FOR THE PICTURE AT REST AND IN MOTION: the two do not draw one thickness (a band is held to 11 px on
-    // the screen by the one, and in the cell's own picture by the other), so wherever one took over from the other the
-    // bands, the marks and the outlines changed. Until Sat 12 Dec 2026 the folding one drew every motion and the other
-    // one the rest: with the scissors on (since Thu 10 Dec: 4 to 28 % of the picture changed as a hand came down and
-    // again when it let go, and the chosen features lost their yellow line meanwhile), and with them off where an
-    // order is 10 or more (5 to 10 %) and on the surfaces with two ends (1 %). Now the folding one draws both wherever
-    // it is sharp enough for rest.
-    // Except with the scissors on where there is a cut, seen or not yet: a slider makes a new surface at every step, too
-    // fast for an atlas of its cell, so the other painter draws a slider's way, and with it the rest before and after
-    // and every drag. It costs no more there (the copies are walked at each frame for their names), but for the prints
-    // with figures on the few smallest mirror surfaces (*2223, 2*23 and their like), where it draws so many that the
-    // folding one keeps them, in the charts where that one draws the rest too.
-    // And except where the cell is so large that its picture is coarse at the cell's ends (domain-gl.js, farTexels): the
-    // other painter draws such a surface always. It has few copies in the picture.
-    const cellTooLarge = !!(domainGLSupported && m.kind === 'H' && !symPainted && disc.isDomainGLCoarse && disc.isDomainGLCoarse(domProbeOpts));
-    const manyFigures = () => { const area = figured(print.kind) && chartNow !== 'uhp' ? areaOfState(m.st) : 0; return area > 0 && area < 1; };
-    const strandsOnly = cellTooLarge || (decomposing && (m.kind === 'E'
-      ? isWallpaper && activeEuclidChart() === 'plane'
-      : m.kind === 'H' && !symPainted && !!m.st.cuts && Object.keys(m.st.cuts).length > 0 && !manyFigures()));
-    // The Voronoi of the hyperbolic plane and of the flat one goes by one rule under Play, in its last exposure and at
-    // rest (n-1208-141348: "3333's Voronoi animation pops when paused"). On the half-plane too the folding painter draws
-    // it at rest and in motion where no mark is shown, with the bands as wide as the other painter has them (domain-gl.js,
-    // bakeField). With the marks shown it draws the motion, the marks over it (marksOverUhp), and the other one the rest:
-    // that one takes four times as long for a frame of a drag there.
-    const steadyVoronoi = print.kind === 'chain' && (m.kind === 'H' || chartNow === 'plane');
-    const useDomainGLNow = domainGLSupported && !strandsOnly && !onePainter && (symPainted || (steadyVoronoi
-      ? isDomainGLCrisp || (chartNow === 'uhp' && (!marksOn() || !rest || movingOverlay))
-      : (!rest && !zoomStretchedDom)
-      || (movingOverlay && !zoomStretchedDom)
-      || (allowFiguredRest && isDomainGLCrisp)
-      || (m.kind === 'E' && activeEuclidChart() !== 'plane')
-    ));
+    // What the view is, in plain values: every stage of the two planes reads it (plan-pattern.js, planPainter).
+    const view = {
+      kind: m.kind, st: m.st, euclid: m.euclid, encKey,
+      chart: chartNow, chartKind, euclidChart: activeEuclidChart(), frieze: isFrieze(m), rosette: isRosette(m), zoom: patZoom,
+      print: print.kind, figured: figuredPrint, woven: woven(), motif: isMotif(print.kind), scrollLayout, fluidOn,
+      marks: marksOn(), decomposing, pane: paneBridge.on,
+      selected: sel.length, active, preview: pv, probe,
+      motion, pendingSlide, zoomChanged: fstate.zoomChanged, sliding, inLodStill, preRaw, allowOnlyLines,
+      hasFolding: !!disc.canUseDomainGL, domainGL: flag('domain.gl'), commasGlRest: flag('commas.glRest'),
+    };
+    // (what the folding painter is asked about: made when the plan first asks it, and not before)
+    let domProbeOpts = null;
+    const painter = ask(planPainter(view, phase), {
+      folding: () => disc.canUseDomainGL(domProbeOpts = {
+        kind: m.kind,
+        chart: chartNow,
+        model: m,
+        domain: fluid.domain ? fluid.domain() : null,
+        marks: marksOn(),
+        fluid: fluidOn,
+        over: paneBridge.on,
+        sel: { cones: new Set(), cuts: new Set() },
+        preview: null,
+        names: null,
+        collar: wantCollar ? collar : [],
+        ...(m.kind === 'E' ? { riemannView, lpPanY, cellScale: disc.cellScale, euclidSubtype: 'wallpaper' } : null),
+      }),
+      crisp: () => disc.isDomainGLCrisp && disc.isDomainGLCrisp(domProbeOpts),
+      ringOrders: () => feats.some((x) => (x.kind === 'cone' || x.kind === 'corner') && isRingOrder(x.order)),
+      coarse: () => disc.isDomainGLCoarse && disc.isDomainGLCoarse(domProbeOpts),
+      cellArea: () => areaOfState(m.st),
+    });
     const sharpAnchor = getSharpAnchor();
-    if (
-      !useDomainGLNow &&
-      m.kind === 'H' &&
-      (chartKind === 'disc' || chartKind === 'klein') &&
-      !fluidOn &&
-      !paneBridge.on &&
-      !decomposing &&
-      !sel.length &&
-      active === null &&
-      !pv &&
-      !probe &&
-      !rest &&
-      !sliding &&
-      !pendingSlide &&
-      !inLodStill &&
-      !disc.fading() &&
-      !builtCollars &&
-      sharpAnchor &&
-      sharpAnchor.key === anchorKey &&
-      sharpAnchor.geo === m.geo &&
-      sharpAnchor.moves === moves &&
-      sharpAnchor.fullDisc &&
-      disc.canReprojectGL && disc.canReprojectGL()
-    ) {
-      const acc = sharpAnchor.accH;
-      const dCum = 2 * Math.asinh(Math.hypot(acc[2], acc[3]));
-      const zRatio = patZoom / Math.max(1e-6, sharpAnchor.zoom);
-      const travelPx = motion && motion.open > 0 ? psuMaxTravel(motion.X, motion.open) * disc.Rpx() : 0;
-      const isRotGen = !!(motion && motion.X && Math.abs(motion.X.k || 0) > 1e-4 && Math.hypot(motion.X.br || 0, motion.X.bi || 0) <= 0.25 * Math.abs(motion.X.k || 0));
-      const pureRot = isRotGen && dCum <= 0.08 && Math.abs(zRatio - 1) < 1e-4 && travelPx >= 0.75;
-      const slowOrTouchReproj = (lodGov && lodGov.jsEma > 4.5) || pageFidelity.isMobileFidelityDevice();
-      const fastDragAlt = slowOrTouchReproj && !!motion && travelPx >= 1.5 && patZoom <= 1.05 && Math.abs(zRatio - 1) < 1e-4 && dCum <= 0.35 && sharpAnchor.reused < 2;
-      const zoomAlt = fstate.zoomChanged && patZoom <= 1.15 && zRatio >= 0.85 && zRatio <= 1.18 && dCum <= 0.22 && sharpAnchor.reused < 1;
-      if (pureRot || fastDragAlt || zoomAlt) {
-        const reprojPsu = psuInv(acc);
-        let ok = false;
-        perf.startSpan(spanDiscDraw);
-        try {
-          ok = disc.reprojectGL({
-            chart: chartKind,
-            uhpAngle,
-            dark: isDark(),
-            // (a pinch that also drags has its own drag, as the drawn frames on either side of this one have)
-            motion,
-            zoom: patZoom,
-            reprojPsu,
-          });
-        } finally {
-          perf.endSpan(spanDiscDraw, finishChainGl);
-        }
-        if (ok) {
-          sharpAnchor.reused++;
-          setScStale(true);
-          lastFrameReproj = true;
-          times.scene = 0;
-          times.weave = 0;
-          times.paint = performance.now() - t1;
-          perf.addCount('reprojFrames', 1);
-          const liR = disc.lodInfo ? disc.lodInfo() : { blurPasses: 0, drsScale: 1, patScale: 1 };
-          protoStats.blurPasses += liR.blurPasses || 0;
-          if (liR.blurPasses) perf.addCount('blurPasses', liR.blurPasses);
-          if (!fluidOn && !inLodStill) fstate.drewNonFluid2 = true;
-          scheduleRestRedraw(Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8, false);
-          return;
-        }
+    const reprojectPlan = ask(planReproject(view, phase, painter, { anchor: sharpAnchor, anchorKey, geo: m.geo, moves, builtCollars, jsEma: lodGov.jsEma }), {
+      fading,
+      canReproject,
+      travelPx: () => psuMaxTravel(motion.X, motion.open) * disc.Rpx(),
+      mobile: () => pageFidelity.isMobileFidelityDevice(),
+    });
+    if (reprojectPlan.reproject) {
+      const reprojPsu = psuInv(sharpAnchor.accH);
+      let ok = false;
+      perf.startSpan(spanDiscDraw);
+      try {
+        ok = disc.reprojectGL({
+          chart: chartKind,
+          uhpAngle,
+          dark: isDark(),
+          // (a pinch that also drags has its own drag, as the drawn frames on either side of this one have)
+          motion,
+          zoom: patZoom,
+          reprojPsu,
+        });
+      } finally {
+        perf.endSpan(spanDiscDraw, finishChainGl);
+      }
+      if (ok) {
+        sharpAnchor.reused++;
+        setScStale(true);
+        lastFrameReproj = true;
+        times.scene = 0;
+        times.weave = 0;
+        times.paint = performance.now() - t1;
+        perf.addCount('reprojFrames', 1);
+        const liR = disc.lodInfo ? disc.lodInfo() : { blurPasses: 0, drsScale: 1, patScale: 1 };
+        protoStats.blurPasses += liR.blurPasses || 0;
+        if (liR.blurPasses) perf.addCount('blurPasses', liR.blurPasses);
+        if (base.nonFluidDraw) fstate.drewNonFluid2 = true;
+        scheduleRestRedraw(Math.max(16, NAME_REST - (performance.now() - movedAt)) + 8, false);
+        return;
       }
     }
     lastFrameReproj = false;
-    const useOnlyLines = !!(
-      allowOnlyLines &&
-      !inLodStill &&
-      fluidOn &&
-      !marksOn() &&
-      !sel.length &&
-      active === null &&
-      !pv &&
-      !probe &&
-      !disc.fading() &&
-      !rest &&
-      (!decomposing || getTagsSeeded())
-    );
+    const linesPlan = ask(planLines(view, phase), { fading, tagsSeeded: getTagsSeeded });
+    const useOnlyLines = linesPlan.useOnlyLines;
     const cones = new Set(sel.filter(isFeat).map((e) => featAt.get(keyOf(e)).i)), cuts = new Set(sel.filter((e) => !isFeat(e)).map((e) => e.c));
     for (const c of cuts) for (const f of carvedSide(c)) cones.add(f);
     for (const x of feats) if (x.kind === 'crown' && cones.has(x.i)) for (const k of x.corners) cones.add(nF + k);
-    const needMarkUnitsNow = marksOn() || cones.size > 0 || active !== null;
-    // (the half-plane's marks are never in the folding painter's picture: they are drawn over it, from a scene of the
-    // marks alone. Until Sat 12 Dec 2026 it moved without one, and the marks went as a hand came down and came back when
-    // it let go.)
-    const marksOverUhp = marksOn() && m.kind === 'H' && chartNow === 'uhp';
-    const needSceneForMore = !!(decomposing || cones.size > 0 || cuts.size > 0 || active !== null || (sel.length === 2 && pv) || disc.fading() || ringsAtRest || ticksAtRest);
-    const needOverlayScene = marksOverUhp || needSceneForMore;
-    const marksAlone = useDomainGLNow && marksOverUhp && !needSceneForMore && !preRaw && !rest;
-    const skippedSceneForDomain = useDomainGLNow && !needOverlayScene && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached));
-    // Clocks walks its own tiles. An unmarked view needs no second walk
-    // while its only labels are settled points already moved by disc.carry.
-    // Rebuild at rest to pick new labels, and before any hit test.
-    const simpleMovingScrolls = scrollLayout && movingOverlay && !rest &&
-      !inLodStill && !paneBridge.on && !preRaw && !sliding && !pendingSlide &&
-      !needMarkUnitsNow && !sel.length && !pv && !probe && !disc.fading() && !fluidHasStructuralOverlay();
-    const carryNames = simpleMovingScrolls && decomposing && m.kind === 'H' && !!motion &&
-      !fstate.zoomChanged && getTagsSeeded() && disc.canCarryNames();
-    if (skippedSceneForDomain || (simpleMovingScrolls && (!decomposing || carryNames))) {
+    const scenePlan = ask(planScene(view, phase, painter, linesPlan, { cones: cones.size, cuts: cuts.size, markUnitsFor, markUnits: markUnitsCached }), {
+      fading,
+      structuralOverlay: fluidHasStructuralOverlay,
+      tagsSeeded: getTagsSeeded,
+      canCarryNames: () => disc.canCarryNames(),
+    });
+    const { marksAlone } = scenePlan;
+    if (scenePlan.scene === 'none') {
       const emptySc = makeEmptyScene(m.kind);
       setSc(emptySc);
       raw = emptySc;
       frames = [];
-      euclidCommas = (m.kind === 'E' && m.euclid && figured(print.kind)) ? fixedEuclidFigures(m.st, styleOf()) : null;
+      euclidCommas = scenePlan.fixedFigures ? fixedEuclidFigures(m.st, styleOf()) : null;
       onlyLinesUsed = false;
       sceneR = 0;
       setScStale(true);
       times.scene = 0;
       times.cones = 0;
-      if (rest) scheduleTilerEpochSyncIfNeeded(chartNow);
+      if (planTiler(scenePlan, phase, onlyLinesUsed) === 'sync') scheduleTilerEpochSyncIfNeeded(chartNow);
     } else {
       perf.startSpan(spanScene);
       try {
@@ -1012,8 +924,9 @@ export function createPageLoop(deps) {
         euclidCommas = built.euclidCommas;
         onlyLinesUsed = !!built.onlyLines;
         sceneR = built.rBase || 0;
-        if (onlyLinesUsed) scheduleTilerEpochSyncIfNeeded(chartNow);
-        else if (!marksAlone) noteTilerSceneBuilt(built.rBase);
+        const tiler = planTiler(scenePlan, phase, onlyLinesUsed);
+        if (tiler === 'sync') scheduleTilerEpochSyncIfNeeded(chartNow);
+        else if (tiler === 'note') noteTilerSceneBuilt(built.rBase);
         recordConesTiming(getSc(), t1);
       } finally {
         perf.endSpan(spanScene, NOOP_GPU);
@@ -1022,17 +935,20 @@ export function createPageLoop(deps) {
     let scNow = getSc();
     if (probe) { const pr = probe; clearProbe(); if (shown2()) hint(pr.id, movedInSight(pr.before, scNow.cones)); }
     const t2 = performance.now();
-    const weaving = woven(), bare = effectiveStrands || weaving || fluidOn;
+    const drawPlan = planDraw(base, view, phase, painter, scenePlan, {
+      onlyLinesUsed, fixedFigures: !!euclidCommas, cones: cones.size, markUnitsFor, markUnits: markUnitsCached, lod: lodGov.lod, drsTier: lodGov.drsTier,
+    });
+    const { weaving, bare, needMarkUnits, captureSharp } = drawPlan;
     let commasArg;
-    if (onlyLinesUsed) {
+    if (drawPlan.commas === 'none') {
       commasArg = EMPTY_COMMAS;
-    } else if (euclidCommas) {
+    } else if (drawPlan.commas === 'fixed') {
       commasArg = {
         polys: bare ? euclidCommas.polys.map(() => null) : euclidCommas.polys,
         frames: euclidCommas.frames,
         size: euclidCommas.size,
         usesRims: euclidCommas.usesRims,
-        under: bare || !isMotif(print.kind) ? null : euclidCommas.under,
+        under: drawPlan.fixedUnder ? euclidCommas.under : null,
       };
     } else {
       if (!bare) ensureCommas();
@@ -1059,90 +975,66 @@ export function createPageLoop(deps) {
         perf.endSpan(spanWeave, NOOP_GPU);
       }
     } else times.weave = 0;
-    const marked = active !== null ? new Set(carvedSide(active)) : null, mark = weaving && cones.size ? new Set([...cones, ...(marked || [])]) : marked;
-    const needMarkUnits = !onlyLinesUsed && (marksOn() || cones.size > 0 || active !== null);
-    if (needMarkUnits && !skippedSceneForDomain && (encKey !== markUnitsFor || !markUnitsCached)) {
+    const marked = active !== null ? new Set(carvedSide(active)) : null, mark = drawPlan.markChosen ? new Set([...cones, ...(marked || [])]) : marked;
+    if (drawPlan.makeMarkUnits) {
       markUnitsCached = markUnits(scNow.cones, nF + extraCorners.length, m.kind === 'H');
       markUnitsFor = encKey;
     }
     const thetaNow = figureTheta();
     const fluidDomainNow = fluid.domain ? fluid.domain() : null;
-    const captureSharp = !!(
-      fstate.zoomChanged &&
-      m.kind === 'H' &&
-      (chartKind === 'disc' || chartKind === 'klein') &&
-      !fluidOn &&
-      !paneBridge.on &&
-      !decomposing &&
-      !sel.length &&
-      active === null &&
-      !pv &&
-      patZoom <= 1.05
-    );
-    // The pane takes the Clocks at full resolution throughout the shutter (disc.js).
-    // Keep the marks in that same detail tier. In particular, a change of speed
-    // should not resample their curves or switch the labels to a coarser layout.
-    const fullOverlay = scrollLayout;
     const drawOptsBase = {
-      kind: m.kind, chart: chartNow, uhpAngle, scene: scNow, weave: wovenGroups, woven: print.kind === 'kagome',
+      kind: m.kind, chart: chartNow, uhpAngle, scene: scNow, weave: wovenGroups, woven: drawPlan.kagome,
       ...(m.kind === 'E' ? { euclidSubtype: subE || 'wallpaper', riemannView, lpPanY, cellScale: disc.cellScale } : null),
       collar: wantCollar ? collar : [],
-      levelGap: print.kind === 'ripples' ? rippleStep(m) : 0,
+      levelGap: drawPlan.ripples ? rippleStep(m) : 0,
       commas: commasArg,
       colors: feats.map((x) => x.color).concat(extraCorners.map((_, k) => (crownOf(k) || { color: '#555' }).color)),
       orders: feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)).concat(extraCorners.map((p) => (Number.isFinite(p) ? p : 0))),
       markUnit: needMarkUnits && markUnitsFor === encKey ? markUnitsCached : null, sel: { cones, cuts }, mark,
-      preview: sel.length === 2 ? pv : null,
-      names: feats.map((x) => (!decomposing || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
-      carryNames,
-      rest, dark: isDark(), over: paneBridge.on, cutInk: getCutInkCached(),
-      motion: fullOverlay && motion ? { ...motion, keepTent: true } : motion,
-      lod: fullOverlay ? 0 : onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod,
-      drsTier: fullOverlay ? 0 : lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,
+      preview: drawPlan.preview ? pv : null,
+      names: feats.map((x) => (!drawPlan.named || x.kind === 'crown' ? null : x.name)).concat(extraCorners.map(() => null)),
+      carryNames: drawPlan.carryNames,
+      rest: drawPlan.rest, dark: isDark(), over: paneBridge.on, cutInk: getCutInkCached(),
+      motion: drawPlan.keepTent ? { ...motion, keepTent: true } : motion,
+      lod: drawPlan.lod,
+      drsTier: drawPlan.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,
       captureSharp,
       model: m, theta: thetaNow, domain: fluidDomainNow, print: print.kind, st: m.st,
-      useDomainGL: useDomainGLNow,
+      useDomainGL: drawPlan.useDomainGL,
     };
     perf.startSpan(spanDiscDraw);
     try {
       disc.draw(drawOptsBase);
-      if (skippedSceneForDomain && !disc.chainGL()) {
+      let seedTags = drawPlan.seedTags;
+      if (ask(planFallback(scenePlan), { glDrew: () => disc.chainGL() }).redraw) {
         const built = buildSceneForCurrent(preRaw, sliding, movingOverlay, useOnlyLines);
         raw = built.raw;
         frames = built.frames;
         euclidCommas = built.euclidCommas;
         onlyLinesUsed = !!built.onlyLines;
         sceneR = built.rBase || 0;
-        if (!onlyLinesUsed) noteTilerSceneBuilt(built.rBase);
+        const redraw = planRedraw(view, drawPlan, { onlyLinesUsed, markUnitsFor, markUnits: markUnitsCached });
+        if (redraw.tiler === 'note') noteTilerSceneBuilt(built.rBase);
         scNow = getSc();
         recordConesTiming(scNow, t1);
-        if (needMarkUnits && (encKey !== markUnitsFor || !markUnitsCached)) {
+        if (redraw.makeMarkUnits) {
           markUnitsCached = markUnits(scNow.cones, nF + extraCorners.length, m.kind === 'H');
           markUnitsFor = encKey;
         }
-        disc.draw({ ...drawOptsBase, scene: scNow, markUnit: needMarkUnits ? markUnitsCached : null, sceneR, useDomainGL: false });
+        disc.draw({ ...drawOptsBase, scene: scNow, markUnit: redraw.needMarkUnits ? markUnitsCached : null, sceneR, useDomainGL: redraw.useDomainGL });
+        seedTags = redraw.seedTags;
       }
-      if (!onlyLinesUsed && decomposing) setTagsSeeded(true);
-      if (
-        m.kind === 'H' &&
-        (chartKind === 'disc' || chartKind === 'klein') &&
-        !fluidOn &&
-        !paneBridge.on &&
-        !decomposing &&
-        !sel.length &&
-        active === null &&
-        !pv &&
-        disc.canReprojectGL && disc.canReprojectGL()
-      ) {
-        const rpxNow = disc.Rpx();
+      if (seedTags) setTagsSeeded(true);
+      const anchorPlan = ask(planAnchor(view, box2), { canReproject, rpx: () => disc.Rpx() });
+      if (anchorPlan.keep) {
         setSharpAnchor({
           key: anchorKey,
           geo: m.geo,
           moves,
           accH: psuI(),
           zoom: patZoom,
-          Rpx: rpxNow,
-          fullDisc: 2 * rpxNow <= Math.min(box2.width, box2.height) - 4,
+          Rpx: anchorPlan.rpx,
+          fullDisc: anchorPlan.fullDisc,
           reused: 0,
         });
       } else {
@@ -1153,7 +1045,7 @@ export function createPageLoop(deps) {
     }
     times.paint = performance.now() - t2;
     const jsFrame = times.scene + times.paint + times.weave + times.collars;
-    if ((!!motion || disc.moving() || !!glide || !!playCtrl.getPlay()) && !builtCollars && times.collars === 0) {
+    if (ask(planLoad({ motion, glide, builtCollars, collarsMs: times.collars }), { moving, play }).feedJsEma) {
       lodGov.jsEma = 0.25 * jsFrame + 0.75 * lodGov.jsEma;
     }
     const li = disc.lodInfo ? disc.lodInfo() : { blurPasses: 0, drsScale: 1, patScale: 1 };
@@ -1166,24 +1058,24 @@ export function createPageLoop(deps) {
     protoStats._frames++;
     protoStats.avgScale = protoStats._scaleSum / protoStats._frames;
     protoStats.avgCones = protoStats._coneSum / protoStats._frames;
-    if (!fluidOn && !inLodStill) fstate.drewNonFluid2 = true;
+    if (base.nonFluidDraw) fstate.drewNonFluid2 = true;
     finishRestTimer(rest, performance.now(), fluidOn);
-    if (rest && (domainGLSupported || disc.prepareGLTargets)) {
+    const warmPlan = planWarm(phase, painter, scenePlan, { canPrepare: !!disc.prepareGLTargets });
+    if (warmPlan.warm) {
       const warmKey = anchorKey;
       if (draw2.warmedKey !== warmKey) {
         draw2.warmedKey = warmKey;
-        // (what the folding painter will move: nothing, where the painter of the still picture moves it too)
-        const warmOpts = domainGLSupported && !useDomainGLNow && !strandsOnly && !onePainter ? { ...drawOptsBase, motion: null, useDomainGL: true } : null;
+        const warmOpts = warmPlan.folding ? { ...drawOptsBase, motion: null, useDomainGL: true } : null;
         setTimeout(() => {
-          if (getModel() && draw2.warmedKey === warmKey && !disc.moving() && !getGlide() && !playCtrl.getPlay()) {
+          if (ask(planWarmDue(), { model: getModel, sameKey: () => draw2.warmedKey === warmKey, moving, glide: getGlide, play }).due) {
             try { if (disc.prepareGLTargets) disc.prepareGLTargets(); } catch { /* ignore */ }
             try { if (warmOpts && disc.warmDomainGL) disc.warmDomainGL(warmOpts); } catch { /* ignore */ }
-            try { if (warmOpts && marksOverUhp) buildSceneForCurrent(null, false, true, false, 'ahead'); } catch { /* ignore */ }
+            try { if (warmPlan.marksAhead) buildSceneForCurrent(null, false, true, false, 'ahead'); } catch { /* ignore */ }
           }
         }, 16);
       }
     }
-    if (rest && m && m.kind !== 'B' && !playCtrl.hasWarmLine()) deps.schedulePlayWarm(380);
+    if (ask(planPlayWarm({ rest, kind: m.kind }), { warmLine: () => playCtrl.hasWarmLine() }).warm) deps.schedulePlayWarm(380);
   }
 
   function draw3(now, pace = null) {
@@ -1583,22 +1475,24 @@ export function createPageLoop(deps) {
         }
       } else if (shown2() && (fluid.getOverlayDirty() || fstate.didMove || fstate.zoomChanged || fstate.hadSlide || disc.fading() || !fluid.hasDomain())) {
         const nowT = performance.now();
-        const restNow = !disc.moving() && !getGlide() && !playCtrl.getPlay() && !getPendingSlide() && nowT - getMovedAt() >= NAME_REST;
-        const canSkipFluidDraw2 = !!(
-          !inLodStill &&
-          !fluidHasStructuralOverlay() &&
-          !marksOn() &&
-          !getSel().length &&
-          getActive() === null &&
-          !getPv() &&
-          !getProbe() &&
-          !disc.fading() &&
-          (!isDecomposing() || getTagsSeeded()) &&
-          (fstate.hadSlide || nowT < getSlideUntil()) &&
-          !fstate.didMove &&
-          !fstate.zoomChanged &&
-          !restNow
-        );
+        // (may draw2 be left out of this frame: plan-pattern.js, planFluidSkip, which asks each of these when it comes to it)
+        const { canSkipFluidDraw2 } = ask(planFluidSkip({ inLodStill, now: nowT, restAfter: NAME_REST, hadSlide: fstate.hadSlide, didMove: fstate.didMove, zoomChanged: fstate.zoomChanged }), {
+          moving: () => disc.moving(),
+          glide: getGlide,
+          play: () => playCtrl.getPlay(),
+          pendingSlide: getPendingSlide,
+          movedAt: getMovedAt,
+          structuralOverlay: fluidHasStructuralOverlay,
+          marks: marksOn,
+          selected: () => getSel().length,
+          active: getActive,
+          preview: getPv,
+          probe: getProbe,
+          fading: () => disc.fading(),
+          decomposing: isDecomposing,
+          tagsSeeded: getTagsSeeded,
+          slideUntil: getSlideUntil,
+        });
         setDirty2(false);
         fluid.setOverlayDirty(false);
         if (canSkipFluidDraw2) {

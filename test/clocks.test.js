@@ -28,7 +28,8 @@ import {
 import { createClockMesh } from '../src/clocks-mesh-gl.js';
 import { attachFastStepUpPacer } from '../src/loop.js';
 import { createMotionPacer } from '../src/vendor/motion/motion-60hz.js';
-import { takesTc } from '../src/motifs.js';
+import { takesTc, usesScrollLayout } from '../src/motifs.js';
+import { planCanvas, settle } from '../src/plan-pattern.js';
 
 tcSetRetryMs(0);
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -365,7 +366,7 @@ test('with no assignment every copy is the one kind: one colour, one time', () =
 });
 
 test('the page is wired for the print: its entry in the list, its canvas under the marks, the assignment it takes', () => {
-  const html = read('src/page.template.html'), page = read('src/page.js'), css = read('src/page.css'), loop = read('src/page-loop.js'), ui = read('src/page-ui-input.js'), api = read('src/page-api.js');
+  const html = read('src/page.template.html'), page = read('src/page.js'), css = read('src/page.css'), ui = read('src/page-ui-input.js'), api = read('src/page-api.js');
   assert.match(html, /data-print="clocks"[^>]*>.*<span class="print-name">Clocks<\/span>/, 'an entry in the list of prints');
   assert.ok(html.indexOf('data-print="clocks"') > html.indexOf('data-print="waves"') && html.indexOf('data-print="clocks"') < html.indexOf('id="print-visc"'), 'at the foot of the list');
   assert.match(html, /<canvas id="clocks" class="clocks" aria-hidden="true" hidden><\/canvas>/);
@@ -373,7 +374,11 @@ test('the page is wired for the print: its entry in the list, its canvas under t
   assert.ok(page.includes("'jets', 'waves', 'clocks'];"), 'a print of the page');
   assert.ok(takesTc('clocks') && page.includes('tcSetLiveTest(() => takesTc(print.kind));'), 'an assignment is live for it');
   assert.ok(page.includes('if (d && d.tc && d.tc.base === base && d.tc.uid === uid) return { tc: d.tc };'), 'where the Jets\' fluid holds this assignment, the Clocks count the copies by it');
-  assert.ok(loop.includes('const fluidOn = (fluidy() && fluid.hasDomain()) || scrollLayout;'), 'Clocks and Scrolls leave only marks to the pane');
+  // (whose canvas holds the picture is the plan's to say: src/plan-pattern.js, planCanvas. The fluid is not even asked
+  // for a print that is not its own. That draw2 then hands the painter the marks alone: test/page-loop-clocks.test.js.
+  // Until Sun 13 Dec 2026 this read one line of draw2's text.)
+  for (const kind of ['clocks', 'scrolls']) assert.equal(settle(planCanvas({ fluidy: false, scrollLayout: usesScrollLayout(kind) }), {}).fluidOn, true, `${kind}: Clocks and Scrolls leave only marks to the pane`);
+  assert.equal(settle(planCanvas({ fluidy: false, scrollLayout: usesScrollLayout('chain') }), {}).fluidOn, false, 'a print with no canvas of its own is the pane\'s to draw');
   assert.ok(ui.includes("printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind);"), 'the key Time + Color is in the bar for it');
   assert.ok(api.includes('clocks: (t) => {'), 'orbiflow.clocks');
 });
