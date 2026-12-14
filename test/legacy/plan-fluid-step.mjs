@@ -78,3 +78,35 @@ export function sphereChild({ kItersS, tierNow, tabletTouchS, ctx, mAlpha, gpuCl
   //>>>
   return { childItersS, childAdvectS };
 }
+
+/**
+ * The gates of motion in the 2D step, and the latch of a fast drag. `ctx` is a record that holds the latch's last
+ * answer (the cell's), and `flag` answers as the engine's flags do; the new latch is what `ctx` holds after the lines.
+ */
+export function motionGatesNext({ playOrPaint, isPhone, stepOpts, gpuClassNow, tierNow, gpuHot, isZooming, ctx, flag, surrogateOn, mAlpha }) {
+  //<<< src/fluid-gl-step.js:745
+  const isTouchOrPhone = !playOrPaint && (isPhone || !!(stepOpts && stepOpts.movingTouch));
+  //>>>
+  //<<< src/fluid-gl-step.js:748-766
+  const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0 && !isTouchOrPhone && !gpuHot;
+  // Keep continuous 60 Hz drag advection on desktop_high and tablet_high (iPad) Tier 0; only engage
+  // half-cadence 2D swipe surrogate on constrained mobile/iGPU devices or throttled tiers (Tier >= 1).
+  const allowHalfCadence2D = isPhone || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low' || gpuClassNow === 'desktop_igpu' || tierNow >= 1;
+  const swipeFast = !isZooming && !playOrPaint && !!(stepOpts && stepOpts.swipeFast);
+  const hasPx60 = !!(stepOpts && Number.isFinite(stepOpts.px60));
+  const px60 = hasPx60 ? stepOpts.px60 : 0;
+  const movingTouchNow = !!(stepOpts && stepOpts.movingTouch);
+  if (!(movingTouchNow || swipeFast)) {
+    ctx.fastTouchDragActive = false;
+  } else if (!hasPx60 || px60 >= 5.5) {
+    ctx.fastTouchDragActive = true;
+  } else if (px60 <= 3.8) {
+    ctx.fastTouchDragActive = false;
+  }
+  const fastTouchDrag = !hasPx60 || ctx.fastTouchDragActive;
+  const swipeSurrogateOn = flag('fluid.swipeSurrogate') !== false && surrogateOn && !isZooming && !playOrPaint && allowHalfCadence2D;
+  const swipeSurrogateActive = swipeSurrogateOn && !disableTier0Surrogate && fastTouchDrag
+    && (mAlpha > 0.42 || (swipeFast && mAlpha > 0.18) || (gpuHot && mAlpha > 0.22));
+  //>>>
+  return { disableTier0Surrogate, swipeSurrogateActive, fastTouchDragActive: ctx.fastTouchDragActive };
+}

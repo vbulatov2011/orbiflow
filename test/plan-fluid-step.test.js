@@ -23,6 +23,9 @@ export const CHANGES_NOTHING = {
   // sphereChild: the count that stands for a knob that gave none.
   'sphereChild: 10 -> 11 #1': 'the 10 of 700 is under Math.min(…, x) with x at most 8 (4, 5, 6 or 8): 9, 10 and 11 all give x',
   'sphereChild: 10 -> 9 #1': 'the 10 of 700 is under Math.min(…, x) with x at most 8 (4, 5, 6 or 8): 9, 10 and 11 all give x',
+  // motionGatesNext: the px60 of a call that gave none.
+  'motionGatesNext: 0 -> 1 #2': 'px60 is 0 only where hasPx60 is false, and there 758 is true by !hasPx60 before px60 is read (760 is not reached)',
+  'motionGatesNext: 0 -> (-1) #2': 'px60 is 0 only where hasPx60 is false, and there 758 is true by !hasPx60 before px60 is read (760 is not reached)',
 };
 
 // The engine's knobs as the old lines ask them (`ctx.readKnob(name)`): the cell's answer, under the name the plan has
@@ -44,5 +47,12 @@ proveLevers(test, {
     sphereChildStagger: (dev, s) => ({ ...freeOf(dev, s), ctx: s }),
     // (the zoom window's `sphereZoomGL.dyeRes` likewise)
     sphereChild: (dev, s) => ({ ...freeOf(dev, s), ctx: s, sphereZoomGL: s }),
+    // The latch lives on the engine's record: a record of its own for each cell, holding the cell's last answer. The
+    // flag answers as the engine's flags do.
+    motionGatesNext: (dev, s) => ({
+      ...freeOf(dev, s),
+      ctx: { fastTouchDragActive: s.fastTouchDragActive },
+      flag: (name) => (name === 'fluid.swipeSurrogate' ? s.fluidSwipeSurrogate : undefined),
+    }),
   },
 });

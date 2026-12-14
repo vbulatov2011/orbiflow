@@ -110,6 +110,43 @@ export function sphereChild(dev, s, out) {
   return out;
 }
 
+/**
+ * The gates of motion in the 2D step: whether a fast desk at full quality keeps its whole step in motion
+ * (disableTier0Surrogate), and whether this frame is in the half-cadence regime of a fast swipe (swipeSurrogateActive);
+ * with the latch of a fast drag (on at 5.5 px a frame, off at 3.8), a rule with memory. The old lines keep the latch on
+ * the engine's record, `ctx`: here that record is `out`, which holds the last answer (s.fastTouchDragActive) before the
+ * lines run and the new one after, and the engine stores it where it was.
+ */
+export function motionGatesNext(dev, s, out) {
+  const { isPhone } = dev, gpuClassNow = dev.gpuClass;
+  const { playOrPaint, stepOpts, isZooming, gpuHot, tierNow, fluidSwipeSurrogate, surrogateOn, mAlpha } = s;
+  const ctx = out;
+  ctx.fastTouchDragActive = s.fastTouchDragActive;
+  const isTouchOrPhone = !playOrPaint && (isPhone || !!(stepOpts && stepOpts.movingTouch));
+  const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0 && !isTouchOrPhone && !gpuHot;
+  // Keep continuous 60 Hz drag advection on desktop_high and tablet_high (iPad) Tier 0; only engage
+  // half-cadence 2D swipe surrogate on constrained mobile/iGPU devices or throttled tiers (Tier >= 1).
+  const allowHalfCadence2D = isPhone || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low' || gpuClassNow === 'desktop_igpu' || tierNow >= 1;
+  const swipeFast = !isZooming && !playOrPaint && !!(stepOpts && stepOpts.swipeFast);
+  const hasPx60 = !!(stepOpts && Number.isFinite(stepOpts.px60));
+  const px60 = hasPx60 ? stepOpts.px60 : 0;
+  const movingTouchNow = !!(stepOpts && stepOpts.movingTouch);
+  if (!(movingTouchNow || swipeFast)) {
+    ctx.fastTouchDragActive = false;
+  } else if (!hasPx60 || px60 >= 5.5) {
+    ctx.fastTouchDragActive = true;
+  } else if (px60 <= 3.8) {
+    ctx.fastTouchDragActive = false;
+  }
+  const fastTouchDrag = !hasPx60 || ctx.fastTouchDragActive;
+  const swipeSurrogateOn = fluidSwipeSurrogate !== false && surrogateOn && !isZooming && !playOrPaint && allowHalfCadence2D;
+  const swipeSurrogateActive = swipeSurrogateOn && !disableTier0Surrogate && fastTouchDrag
+    && (mAlpha > 0.42 || (swipeFast && mAlpha > 0.18) || (gpuHot && mAlpha > 0.22));
+  out.disableTier0Surrogate = disableTier0Surrogate;
+  out.swipeSurrogateActive = swipeSurrogateActive;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -196,5 +233,26 @@ export const LEVERS = Object.freeze({
       dyeRes: [undefined, 1023, 1024, 1025],
     },
     odd: 'the 10 that stands for a pressure count the knob did not give (700) is under a cap of 8 at most: it decides nothing. The reader: a phone (mobile_mid) gets 6 turns here, more than a tablet\'s 5 or 4; tabletTouchS adds nothing to isTouch in 707 on the devices the detector makes (a step\'s own class can make a desk tablet_high); and 707 overrides an advection that the knob or the call forced',
+  },
+  motionGatesNext: {
+    from: 'src/fluid-gl-step.js:745,748-766',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['playOrPaint', 'stepOpts', 'stepOpts.movingTouch', 'stepOpts.swipeFast', 'stepOpts.px60', 'isZooming', 'gpuHot', 'tierNow', 'fluidSwipeSurrogate', 'surrogateOn', 'mAlpha', 'fastTouchDragActive'],
+    edges: {
+      playOrPaint: [false, true],
+      // (none, and every record of the three fields the lines read: no finger or a moving one, no swipe or a fast
+      // one, and no px60 or one on each side of the latch's two numbers)
+      stepOpts: [null, ...[false, true].flatMap((movingTouch) => [false, true].flatMap((swipeFast) =>
+        [undefined, 3.7, 3.8, 3.9, 4.5, 5.4, 5.5, 5.6].map((px60) => ({ movingTouch, swipeFast, px60 }))))],
+      isZooming: [false, true],
+      gpuHot: [false, true],
+      tierNow: [0, 1, 2, 3],
+      fluidSwipeSurrogate: [true, false],
+      surrogateOn: [false, true],
+      mAlpha: [0, 0.17, 0.18, 0.19, 0.21, 0.22, 0.23, 0.41, 0.42, 0.43, 1],
+      fastTouchDragActive: [false, true],
+    },
+    odd: 'the 0 that px60 takes without one (754) is never read: where hasPx60 is false the latch\'s test is true by !hasPx60 first. The reader: isTouchOrPhone is misnamed (isTouch is not in it: a phone, or a finger moving, while nothing plays or paints); !disableTier0Surrogate cannot change swipeSurrogateActive (allowHalfCadence2D already shuts out a cool desktop_high at level 0, and playing or painting shuts the regime); the gpuHot arm of 766 is reached only on tablet_high at level 1 or a level set by hand (gpuHot is never true on the classes allowHalfCadence2D lets in at level 0); and the governor locks desktop_high at level 0, so tierNow === 0 in 748 speaks only under a level set by hand',
   },
 });

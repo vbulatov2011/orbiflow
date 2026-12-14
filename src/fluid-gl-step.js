@@ -771,6 +771,14 @@ function stepTwoDChild(ctx, child, dt, dyeAdvect, pressureIters, dyeOnly, trackL
   if (trackLastWritten) ctx.setLastWritten(child.lastWrittenFbo() || ctx.dyeFbo.read.fbo, ctx.simIsFloat);
 }
 
+// What the 2D step hands its levers (src/plan-fluid-step.js), and what they give back: records made once and filled
+// before each call, so that a step allocates nothing for them.
+const motionGatesS = {
+  playOrPaint: false, stepOpts: null, isZooming: false, gpuHot: false, tierNow: 0, fluidSwipeSurrogate: true, surrogateOn: true,
+  mAlpha: 0, fastTouchDragActive: false,
+};
+const motionGatesOut = { fastTouchDragActive: false, disableTier0Surrogate: false, swipeSurrogateActive: false };
+
 function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (!ctx.ensure2DResources()) return false;
   ctx.setPassState();
@@ -780,28 +788,21 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const { isPhone, isTouch, splatQueue, pendingTransitions, perfHooks, cuspState, sparks } = ctx;
   const { playOrPaint, surrogateOn, mAlpha, tierNow, forceStep, dyeOnly } = state;
   const gpuClassNow = (stepOpts && stepOpts.gpuClass) || ctx.glGpuClass;
-  const isTouchOrPhone = !playOrPaint && (isPhone || !!(stepOpts && stepOpts.movingTouch));
+  // (the step's view of the device: its GL context's, under the class the call names where it names one)
+  const devNow = withClass(ctx.devGl, stepOpts && stepOpts.gpuClass);
   const isZooming = !!(stepOpts && stepOpts.zooming);
   const gpuHot = !!ctx.gpuHot;
-  const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0 && !isTouchOrPhone && !gpuHot;
-  // Keep continuous 60 Hz drag advection on desktop_high and tablet_high (iPad) Tier 0; only engage
-  // half-cadence 2D swipe surrogate on constrained mobile/iGPU devices or throttled tiers (Tier >= 1).
-  const allowHalfCadence2D = isPhone || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low' || gpuClassNow === 'desktop_igpu' || tierNow >= 1;
-  const swipeFast = !isZooming && !playOrPaint && !!(stepOpts && stepOpts.swipeFast);
-  const hasPx60 = !!(stepOpts && Number.isFinite(stepOpts.px60));
-  const px60 = hasPx60 ? stepOpts.px60 : 0;
-  const movingTouchNow = !!(stepOpts && stepOpts.movingTouch);
-  if (!(movingTouchNow || swipeFast)) {
-    ctx.fastTouchDragActive = false;
-  } else if (!hasPx60 || px60 >= 5.5) {
-    ctx.fastTouchDragActive = true;
-  } else if (px60 <= 3.8) {
-    ctx.fastTouchDragActive = false;
-  }
-  const fastTouchDrag = !hasPx60 || ctx.fastTouchDragActive;
-  const swipeSurrogateOn = flag('fluid.swipeSurrogate') !== false && surrogateOn && !isZooming && !playOrPaint && allowHalfCadence2D;
-  const swipeSurrogateActive = swipeSurrogateOn && !disableTier0Surrogate && fastTouchDrag
-    && (mAlpha > 0.42 || (swipeFast && mAlpha > 0.18) || (gpuHot && mAlpha > 0.22));
+  motionGatesS.playOrPaint = playOrPaint;
+  motionGatesS.stepOpts = stepOpts;
+  motionGatesS.isZooming = isZooming;
+  motionGatesS.gpuHot = gpuHot;
+  motionGatesS.tierNow = tierNow;
+  motionGatesS.fluidSwipeSurrogate = flag('fluid.swipeSurrogate');
+  motionGatesS.surrogateOn = surrogateOn;
+  motionGatesS.mAlpha = mAlpha;
+  motionGatesS.fastTouchDragActive = ctx.fastTouchDragActive;
+  const { disableTier0Surrogate, swipeSurrogateActive, fastTouchDragActive } = plan.motionGatesNext(devNow, motionGatesS, motionGatesOut);
+  ctx.fastTouchDragActive = fastTouchDragActive;
   ctx.lastSwipeSurrogateActive = swipeSurrogateActive;
   if (swipeSurrogateActive) ctx.swipeSurrogateFrames++;
 
