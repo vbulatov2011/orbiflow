@@ -507,8 +507,12 @@ function shouldDeferColdChild(ctx, existing, activePlayOrPaint, shut, zooming, a
   return plan.childColdDefer(ctx.dev, s);
 }
 
+const childBackgroundCompileS = { existing: false, hasParallelCompile: false };
 function startParallelBgChild(ctx, existing, ensureFn) {
-  if (!existing && ctx.hasParallelCompile && !(ctx.isPhone || ctx.isTouch)) {
+  // (`existing`: whether the window is made; the plan asks no more of it)
+  const s = childBackgroundCompileS;
+  s.existing = !!existing; s.hasParallelCompile = ctx.hasParallelCompile;
+  if (plan.childBackgroundCompile(ctx.dev, s)) {
     const bg = ensureFn({ staggered: true });
     if (bg) bg.pollReady();
   }

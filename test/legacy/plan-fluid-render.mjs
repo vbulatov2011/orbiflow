@@ -24,3 +24,14 @@ export function childColdDefer({ ready, zooming, activeMovingTouch, activePlayOr
   return !ready && (zooming || activeMovingTouch || (!activePlayOrPaint && (shut || ((isPhone || isTouch) && (renderCount < 6 || (isPhone && (renderCount & 1) === 1))))));
   //>>>
 }
+
+/** A put-off window compiled in the background (startParallelBgChild): whether the if's body runs. */
+export function childBackgroundCompile({ existing, ctx }) {
+  let start = false;
+  //<<< src/fluid-gl-render.js:504
+  if (!existing && ctx.hasParallelCompile && !(ctx.isPhone || ctx.isTouch)) {
+  //>>>
+    start = true;
+  }
+  return start;
+}

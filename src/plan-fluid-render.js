@@ -38,6 +38,16 @@ export function childColdDefer(dev, s) {
   return !ready && (zooming || activeMovingTouch || (!activePlayOrPaint && (shut || ((isPhone || isTouch) && (renderCount < 6 || (isPhone && (renderCount & 1) === 1))))));
 }
 
+/**
+ * Whether a put-off fine window starts compiling in the background (startParallelBgChild): a desktop with parallel
+ * compile only. `existing`: whether the window is made already (the old line asks no more of it).
+ */
+export function childBackgroundCompile(dev, s) {
+  const { isPhone, isTouch } = dev;
+  const { existing, hasParallelCompile } = s;
+  return !existing && hasParallelCompile && !(isPhone || isTouch);
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -67,6 +77,14 @@ export const LEVERS = Object.freeze({
       shut: [false, true],
       renderCount: [0, 1, 4, 5, 6, 7, 8, 9],
     },
+    odd: '',
+  },
+  childBackgroundCompile: {
+    from: 'src/fluid-gl-render.js:504',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['existing', 'hasParallelCompile'],
+    edges: { existing: [false, true], hasParallelCompile: [false, true] },
     odd: '',
   },
 });
