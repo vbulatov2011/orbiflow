@@ -48,6 +48,17 @@ export function childBackgroundCompile(dev, s) {
   return !existing && hasParallelCompile && !(isPhone || isTouch);
 }
 
+/**
+ * Whether a fine window made now has its programs built a few at a time (ensureAndWarmChild): the option `staggered`
+ * of the window's making. The rest of the old line, `const z = existing || ensureFn({ staggered: … })`, makes the
+ * window and stays in the engine, which asks this only where it makes one, as the old line did.
+ */
+export function childStaggeredBuild(dev, s) {
+  const { isPhone, isTouch } = dev;
+  const { hasParallelCompile } = s;
+  return isPhone || isTouch || hasParallelCompile;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -86,5 +97,13 @@ export const LEVERS = Object.freeze({
     reads: ['existing', 'hasParallelCompile'],
     edges: { existing: [false, true], hasParallelCompile: [false, true] },
     odd: '',
+  },
+  childStaggeredBuild: {
+    from: 'src/fluid-gl-render.js:511',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['hasParallelCompile'],
+    edges: { hasParallelCompile: [false, true] },
+    odd: 'the same rule is written again as the default of stepChildLifecycle\'s idleStagger (idleStaggeredBuild); the flat branch gives that default true whatever the device',
   },
 });

@@ -39,6 +39,8 @@ const cellOf = (more = () => ({})) => (dev, s) => ({ ...freeOf(dev, s), ctx: ctx
 
 /** The stand-ins of a lever whose lines make or warm a window, set a uniform or call a helper. */
 const STAND_INS = {
+  // the window is made: ensureFn hands back the option it is given
+  childStaggeredBuild: () => ({ existing: null, ensureFn: (opts) => opts.staggered }),
 };
 
 proveLevers(test, {

@@ -35,3 +35,14 @@ export function childBackgroundCompile({ existing, ctx }) {
   }
   return start;
 }
+
+/**
+ * The staggered build of a window made now (ensureAndWarmChild). The cell gives no window (`existing` null) and an
+ * `ensureFn` that hands back the option it is given, so `z` is the value of `staggered`.
+ */
+export function childStaggeredBuild({ existing, ensureFn, ctx }) {
+  //<<< src/fluid-gl-render.js:511
+  const z = existing || ensureFn({ staggered: ctx.isPhone || ctx.isTouch || ctx.hasParallelCompile });
+  //>>>
+  return z;
+}
