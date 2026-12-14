@@ -325,6 +325,25 @@ export function classOf(device) { const f = flagsOf(device); return !f.isTouch ?
 
 // ---------------------------------------------------------------------------------------------- a record
 
+/**
+ * What makes a played cell no proof (its problems: the record is kept, and the cell fails) and what is told of it (its
+ * notes): the class the page and the fluid's engine say they took, against the one asked for; a worker that did not
+ * answer; the window, the print and the chart. `env`: { klass, gpu, device } asked for; `view`: what the page said of
+ * itself after the cell (G.view); `up`: what it said before the first frame (G.begin); `played`: the frames kept.
+ */
+export function judgeCell({ cell, env, view, up, played }) {
+  const last = played.length ? played[played.length - 1].f || {} : {}, problems = [], notes = [...(view.said || [])];
+  if (!played.length) problems.push('no frame was kept');
+  if (view.gpuClass !== env.gpu) problems.push(`the page says its class is ${view.gpuClass || 'unknown'}, not ${env.gpu} (--class ${env.klass})`);
+  if (last.fluidClass && last.fluidClass !== env.gpu) problems.push(`the fluid's engine says its class is ${last.fluidClass}, not ${env.gpu} (--class ${env.klass})`);
+  if (view.late) problems.push(`a worker gave no answer within 5 s, ${view.late} time${view.late === 1 ? '' : 's'}: its answer may land in another frame on another run`);
+  if (view.noFrame) notes.push(`the browser gave no frame of its own within 250 ms, ${view.noFrame} time${view.noFrame === 1 ? '' : 's'}`);
+  if (up.vw !== env.device.viewport.width || up.vh !== env.device.viewport.height) notes.push(`the window was ${up.vw}×${up.vh}`);
+  if (cell.print !== 'any' && view.print !== cell.print) notes.push(`shows ${view.print}: ${cell.print} is not offered here`);
+  if (cell.chart !== 'any' && view.chart !== cell.chart) notes.push(`shows the chart ${view.chart}, not ${cell.chart}`);
+  return { problems, notes };
+}
+
 const runs = (list) => { const out = []; for (const v of list) { const last = out[out.length - 1]; if (last && last[0] === v) last[1]++; else out.push([v, 1]); } return out; };
 const unrun = (pairs) => { const out = []; for (const [v, n] of pairs || []) for (let i = 0; i < n; i++) out.push(v); return out; };
 const tabled = (list) => { const table = [], at = new Map(), of = []; for (const v of list) { const k = JSON.stringify(v); if (!at.has(k)) { at.set(k, table.length); table.push(v); } of.push(at.get(k)); } return { table, of }; };
@@ -421,12 +440,20 @@ export function compareCell(A, B, { tol = DEFAULT_TOL, facts = true } = {}) {
 /**
  * Two sets of records, cell by cell. `before` and `after` are maps from a cell's name to its record, as it was written
  * (not opened). A cell that only one of them has is not the same. Returns the rows in the order of `after`'s cells.
+ * `unplayed`: { before, after }, each a map from a cell's name to why, of the cells that record asked for and has no
+ * record of (its own list, _record.json). A cell asked for and played in neither is named too, and is not the same.
  */
 export function compareRecords(before, after, opts = {}) {
-  const rows = [], ids = [...new Set([...after.keys(), ...before.keys()])];
+  const ub = (opts.unplayed && opts.unplayed.before) || new Map(), ua = (opts.unplayed && opts.unplayed.after) || new Map();
+  const rows = [], ids = [...new Set([...after.keys(), ...before.keys(), ...ua.keys(), ...ub.keys()])];
   for (const id of ids) {
     const a = before.get(id), b = after.get(id);
-    if (!a || !b) { rows.push({ id, only: a ? 'before' : 'after', bad: true, frames: 0, differ: 0, any: 0, pixels: 0, facts: 0, max: 0, first: -1, notes: [`only in the record ${a ? 'before' : 'after'}`] }); continue; }
+    if (!a || !b) {
+      const only = a ? 'before' : b ? 'after' : 'neither';
+      const why = [['before', ub], ['after', ua]].filter(([, u]) => u.has(id)).map(([side, u]) => `asked in the record ${side} and not played there${u.get(id) ? `: ${u.get(id)}` : ''}`);
+      rows.push({ id, only, bad: true, frames: 0, differ: 0, any: 0, pixels: 0, facts: 0, max: 0, first: -1, notes: [only === 'neither' ? 'in neither record' : `only in the record ${only}`, ...why] });
+      continue;
+    }
     rows.push(compareCell(openRecord(a), openRecord(b), opts));
   }
   return rows;
@@ -438,12 +465,14 @@ export function compareRecords(before, after, opts = {}) {
  */
 export function verdictOf(rows, { tol = DEFAULT_TOL, facts = true, plan = [] } = {}) {
   const n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`, sum = (f) => rows.reduce((t, r) => t + (f(r) || 0), 0);
-  const bad = rows.filter((r) => r.bad), light = rows.filter((r) => r.differ > 0), fact = rows.filter((r) => r.facts > 0), only = rows.filter((r) => r.only), px = rows.filter((r) => r.pixels > 0);
+  const bad = rows.filter((r) => r.bad), light = rows.filter((r) => r.differ > 0), fact = rows.filter((r) => r.facts > 0), px = rows.filter((r) => r.pixels > 0);
+  const only = rows.filter((r) => r.only === 'before' || r.only === 'after'), neither = rows.filter((r) => r.only === 'neither');
   const parts = [`${n(rows.length, 'cell')}, ${n(sum((r) => r.frames), 'frame')}`];
   parts.push(light.length ? `${n(light.length, 'cell differs', 'cells differ')} by more than ${tol} in CIELAB (${n(sum((r) => r.differ), 'frame')})` : `no frame differs by more than ${tol} in CIELAB`);
   parts.push(px.length ? `the pixels of ${n(sum((r) => r.pixels), 'frame')} in ${n(px.length, 'cell')} are not the same` : 'every frame has the same pixels');
   if (fact.length) parts.push(`${n(fact.length, 'cell has', 'cells have')} other facts (${n(sum((r) => r.facts), 'frame')})${facts ? '' : ', not judged'}`);
   if (only.length) parts.push(`${n(only.length, 'cell is', 'cells are')} in one record only`);
+  if (neither.length) parts.push(`${n(neither.length, 'cell was', 'cells were')} asked for and played in neither record`);
   if (plan.length) parts.push(`the two pages do not offer the same (${plan.join('; ')})`);
   const named = [...(plan.length ? ['what the pages offer'] : []), ...bad.map((r) => r.id)];
   return { bad: bad.length + (plan.length ? 1 : 0), text: `${parts.join('; ')}. ${named.length ? `NOT THE SAME: ${named.join(', ')}` : 'The same.'}` };

@@ -61,7 +61,9 @@
 // drawings give other pixels (91 of those 91 cells): a record says which it was made with, and records of the two
 // are not made alike. Every record made before that day is of the card's drawing.
 //
-// Exit 0: the same (or recorded). 1: a cell differs, is in one record only, or could not be played. 2: it could not run.
+// Exit 0: the same (or recorded). 1: a cell differs, is in one record only, was asked for and played in neither (each
+// folder's own list says what it asked for), failed its own checks, or the two pages do not offer the same. 2: it
+// could not run.
 //
 // What a compare says of a cell: how many frames were compared; how many differ by more than the tolerance; the largest
 // distance and the first frame that differs, with the part of the motion it is in; how many frames have other pixels
@@ -84,7 +86,13 @@
 // page takes by class, not an iPad's WebKit or a phone's card. Every frame costs nothing on this clock, so the
 // governor never lowers a quality because the machine was slow; what it lowers by rule (a tablet's level in a drag of
 // the half-plane) is in the frames, and the same on every run. What is not a canvas (a key over the picture)
-// is not in the look, and the picture is read in the dark theme.
+// is not in the look, and the picture is read in the dark theme. In every class the browser says it is Chrome on a
+// Mac, the screen is the window, and one touch point: what asks for the browser's name takes Chrome's path on the
+// "iPad". With the card owned the page is told there is no KHR_parallel_shader_compile, so the engines' path for a
+// browser that has it (his laptop's and his phones' Chrome) is in no record: --without card plays it, and gives up
+// the sameness of the Jets. In the touch classes a drag is a finger's, but a zoom is still a trackpad's pinch (a wheel
+// with Control), not two fingers on the glass: what holds only under two fingers (the fluid's movingTouch in a pinch)
+// is in no cell (the review of Sun 13 Dec 2026, C2 and C3).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -241,15 +249,7 @@ async function playCell(browser, base, cell, env, stillsAt = []) {
         a.grid = GOLD.gridOfText(a.grid);
       }
     });
-    const last = played.length ? played[played.length - 1].f : {}, problems = [], notes = [...view.said];
-    if (!played.length) problems.push('no frame was kept');
-    if (view.gpuClass !== env.gpu) problems.push(`the page says its class is ${view.gpuClass || 'unknown'}, not ${env.gpu} (--class ${env.klass})`);
-    if (last.fluidClass && last.fluidClass !== env.gpu) problems.push(`the fluid's engine says its class is ${last.fluidClass}, not ${env.gpu} (--class ${env.klass})`);
-    if (view.late) problems.push(`a worker gave no answer within 5 s, ${view.late} time${view.late === 1 ? '' : 's'}: its answer may land in another frame on another run`);
-    if (view.noFrame) notes.push(`the browser gave no frame of its own within 250 ms, ${view.noFrame} time${view.noFrame === 1 ? '' : 's'}`);
-    if (up.vw !== env.device.viewport.width || up.vh !== env.device.viewport.height) notes.push(`the window was ${up.vw}×${up.vh}`);
-    if (cell.print !== 'any' && view.print !== cell.print) notes.push(`shows ${view.print}: ${cell.print} is not offered here`);
-    if (cell.chart !== 'any' && view.chart !== cell.chart) notes.push(`shows the chart ${view.chart}, not ${cell.chart}`);
+    const { problems, notes } = GOLD.judgeCell({ cell, env, view, up, played });
     const meta = {
       tool: 'golden-frames', build: up.build, buildAt: up.buildAt, mark: up.mark, device: env.device.id, class: env.klass, gpuAsked: env.gpu, gpuSaid: view.gpuClass,
       viewport: [up.vw, up.vh], dpr: up.dpr, touch: !!env.device.touch, card: view.card, cardOwn: view.cardOwn, browser: browser.version(), on: `${os.platform()} ${os.arch()}`,
@@ -266,19 +266,25 @@ const fileOf = (dir, id) => path.join(dir, `${id}.json`);
 const stillOf = (dir, id, frame, pane, tag = '') => path.join(dir, 'stills', id, `${tag}f${String(frame).padStart(3, '0')}-${pane}.png`);
 const panesOf = (rec) => (rec.panes.table[0] || []).map(([id, w, h]) => `${id} ${w}×${h}`).join(', ') || 'no pane';
 
-/** The records of a folder, by their cells' names, in the order they were asked for (the folder's own list), then by name. */
-function readRecords(dir) {
+/**
+ * The records of a folder, by their cells' names, in the order they were asked for (the folder's own list), then by
+ * name. `other`: the names of files that are records of another version of this tool, which are not read.
+ */
+function readRecords(dir, other = []) {
   const got = new Map(), out = new Map();
   if (!fs.existsSync(dir)) stop(2, `no such folder: ${dir}`);
-  const read = (f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } };
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json') && !x.startsWith('_')).sort()) {
-    const j = read(f);
+    const j = readJson(dir, f);
     if (j && j.golden === GOLD.RECORD_VERSION && j.id && typeof j.light === 'string') got.set(j.id, j);
+    else if (j && j.golden !== undefined && j.id) other.push(f);
   }
-  for (const c of (read('_record.json') || {}).cells || []) if (got.has(c.id)) out.set(c.id, got.get(c.id));
+  for (const c of listOf(dir)) if (got.has(c.id)) out.set(c.id, got.get(c.id));
   for (const [id, j] of got) if (!out.has(id)) out.set(id, j);
   return out;
 }
+const readJson = (dir, f) => { try { return JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { return null; } };
+/** The cells a folder's record asked for, as its own list says (_record.json): [{ id, ok, problems }]. */
+const listOf = (dir) => ((readJson(dir, '_record.json') || {}).cells || []).filter((c) => c && c.id);
 
 /** The cells played on one page and written into a folder: { done: [{ id, ok, … }], failed }. */
 async function recordInto(lab, dir, cells, env, { clear = false, say = console.log, label = '' } = {}) {
@@ -321,14 +327,18 @@ const readPlan = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(di
  * the same; nor are the two when both folders say what their pages offered and that is not the same.
  */
 function compareDirs(a, b) {
-  const before = readRecords(a), after = readRecords(b);
+  const otherA = [], otherB = [], before = readRecords(a, otherA), after = readRecords(b, otherB);
   if (!before.size || !after.size) stop(2, `no record in ${!before.size ? a : b}`);
   const planA = readPlan(a), planB = readPlan(b), plan = planA && planB ? GOLD.planDiff(planA, planB) : [];
-  const rows = GOLD.compareRecords(before, after, { tol: opt.tol, facts: opt.facts });
+  // (the cells each folder's own list asked for and it has no record of: one that neither could play is named too)
+  const unplayed = (dir, got) => new Map(listOf(dir).filter((c) => !got.has(c.id)).map((c) => [c.id, String((c.problems || [])[0] || '').slice(0, 140)]));
+  const rows = GOLD.compareRecords(before, after, { tol: opt.tol, facts: opt.facts, unplayed: { before: unplayed(a, before), after: unplayed(b, after) } });
   for (const r of rows) {
     if (r.only) continue;
     const was = new Set(before.get(r.id).errors || []), fresh = (after.get(r.id).errors || []).filter((e) => !was.has(e));
     if (fresh.length) { r.bad = true; r.notes.push(`the page logged an error it had not: ${fresh[0].slice(0, 140)}`); }
+    // (a record that failed its own checks, as a class the page did not take, proves nothing either way)
+    for (const [side, rec] of [['before', before.get(r.id)], ['after', after.get(r.id)]]) if (rec.problems && rec.problems.length) { r.bad = true; r.notes.push(`the record ${side} failed: ${String(rec.problems[0]).slice(0, 140)}`); }
     if (r.factsNot && r.factsNot.length) r.notes.push(`not compared: ${r.factsNot.join(', ')}`);
   }
   // (a record that does not say how its 2D canvases were drawn was made before the tool said: by the card)
@@ -337,6 +347,7 @@ function compareDirs(a, b) {
   const head = [`before: ${a}  (build ${A.build || '?'}, ${A.class} on ${A.device}, 2D canvases ${A['2D canvases'] === 'card' ? 'by the card' : 'in software'})`, `after:  ${b}  (build ${B.build || '?'}, ${B.class} on ${B.device}, 2D canvases ${B['2D canvases'] === 'card' ? 'by the card' : 'in software'})`];
   if (unlike.length) head.push(`NOT MADE ALIKE: ${unlike.map((k) => `${k} ${A[k]} / ${B[k]}`).join('; ')}. A record is its machine's and its browser's: what differs below may be theirs.`);
   if (plan.length) head.push(`THE TWO PAGES DO NOT OFFER THE SAME (their _plan.json):\n  ${plan.join('\n  ')}`);
+  for (const [dir, other] of [[a, otherA], [b, otherB]]) if (other.length) head.push(`note: ${dir}: ${other.length} file${other.length === 1 ? ' is a record' : 's are records'} of another version of this tool, not read (${other.slice(0, 3).join(', ')}${other.length > 3 ? ', …' : ''})`);
   const verdict = GOLD.verdictOf(rows, { tol: opt.tol, facts: opt.facts, plan });
   return { rows, verdict, plan, text: `${head.join('\n')}\n\n${GOLD.tableText(rows)}\n\n${verdict.text}` };
 }

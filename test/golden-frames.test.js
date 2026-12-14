@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import {
   GRID, Q, DEFAULT_TOL, makeEye, gridsApart, packLight, unpackLight, gridOfText,
   SURFACES, MOTIONS, SAMPLE_MOTIONS, SETTLE, framesOf, safeSig, sigOfSafe, cellId, cellOf, hashOf, HIS_VIEWS, sampleOf, fullOf, cellsOfPlans, planDiff,
-  CLASSES, flagsOf, classOf, recordOf, openRecord, compareCell, compareRecords, verdictOf, tableText, keptFrames,
+  CLASSES, flagsOf, classOf, judgeCell, recordOf, openRecord, compareCell, compareRecords, verdictOf, tableText, keptFrames,
   OWNED, goldenOwn, goldenPage, pageScript,
 } from '../tools/lib/golden.mjs';
 import { DEVICES } from '../tools/lib/devices.mjs';
@@ -266,6 +266,24 @@ test('a class is a screen of the table and a card\'s name, and the page\'s own r
   }
 });
 
+test('a played cell is judged: the class the page and its fluid took against the one asked for, a late worker, the window, the print', () => {
+  const env = (klass) => { const c = CLASSES[klass]; return { klass, gpu: c.gpu, device: DEVICES.find((d) => d.id === c.device) }; };
+  const cell = cellOf('3333-uhp-jets-drag'), up = (e) => ({ vw: e.device.viewport.width, vh: e.device.viewport.height }), frames = (f) => [{ f: {} }, { f }];
+  for (const klass of Object.keys(CLASSES)) {
+    const e = env(klass), view = { gpuClass: e.gpu, print: 'jets', chart: 'uhp', said: [] };
+    assert.deepEqual(judgeCell({ cell, env: e, view, up: up(e), played: frames({ fluidClass: e.gpu }) }), { problems: [], notes: [] }, klass);
+    // the page, or its fluid's engine, took another class than the one asked for: the cell proves nothing
+    const other = Object.values(CLASSES).find((c) => c.gpu !== e.gpu).gpu;
+    assert.deepEqual(judgeCell({ cell, env: e, view: { ...view, gpuClass: other }, up: up(e), played: frames({}) }).problems, [`the page says its class is ${other}, not ${e.gpu} (--class ${klass})`]);
+    assert.deepEqual(judgeCell({ cell, env: e, view, up: up(e), played: frames({ fluidClass: other }) }).problems, [`the fluid's engine says its class is ${other}, not ${e.gpu} (--class ${klass})`]);
+  }
+  const e = env('desktop'), view = { gpuClass: 'desktop_high', print: 'jets', chart: 'uhp', said: ['Play did not start here'] };
+  assert.deepEqual(judgeCell({ cell, env: e, view: { ...view, late: 2 }, up: up(e), played: frames({}) }).problems, ['a worker gave no answer within 5 s, 2 times: its answer may land in another frame on another run']);
+  assert.deepEqual(judgeCell({ cell, env: e, view, up: up(e), played: [] }).problems, ['no frame was kept']);
+  assert.deepEqual(judgeCell({ cell, env: e, view: { ...view, noFrame: 1, print: 'chain', chart: 'disc' }, up: { vw: 800, vh: 600 }, played: frames({}) }),
+    { problems: [], notes: ['Play did not start here', 'the browser gave no frame of its own within 250 ms, 1 time', 'the window was 800×600', 'shows chain: jets is not offered here', 'shows the chart disc, not uhp'] });
+});
+
 /** A played cell, as the page gives it: `n` frames of one pane (two with `surface`), the light a ramp that `mark` may change. */
 function played(n, { mark = null, facts = () => ({ painter: 'domain-gl', tier: 0 }), surface = false, w = 96, h = 64 } = {}) {
   return Array.from({ length: n }, (_, i) => {
@@ -360,6 +378,10 @@ test('records that cannot be laid on each other are not the same: another count 
   const wider = compareCell(openRecord(rec()), openRecord(rec({ w: 98 })));
   assert.deepEqual([wider.bad, wider.differ, wider.panes, wider.max, wider.first], [true, 12, 12, Infinity, 0]);
   assert.match(wider.notes.join(' '), /pattern 96×64, then pattern 98×64/);
+  // (a pane of another height alone: its grid has as many cells, and is not laid on the other)
+  const taller = compareCell(openRecord(rec()), openRecord(rec({ h: 66 })));
+  assert.deepEqual([taller.bad, taller.panes, taller.max], [true, 12, Infinity]);
+  assert.match(taller.notes.join(' '), /pattern 96×64, then pattern 96×66/);
   const pane = compareCell(openRecord(rec()), openRecord(rec({ surface: true })));
   assert.deepEqual([pane.bad, pane.panes], [true, 12]);
   // by their names: a cell in one record only
@@ -367,6 +389,14 @@ test('records that cannot be laid on each other are not the same: another count 
   const rows = compareRecords(A, B);
   assert.deepEqual(rows.map((r) => [r.id, r.bad, r.only || '']), [[CELL.id, false, ''], [other.id, true, 'before']]);
   assert.deepEqual(compareRecords(B, A).map((r) => [r.id, r.only || '']), [[CELL.id, ''], [other.id, 'after']]);
+  // a cell both records asked for and neither has (their own lists): named, with why, and not the same
+  const asked = { before: new Map([[other.id, 'the page did not come up']]), after: new Map([[other.id, '']]) };
+  const none = compareRecords(B, B, { unplayed: asked });
+  assert.deepEqual(none.map((r) => [r.id, r.bad, r.only || '']), [[CELL.id, false, ''], [other.id, true, 'neither']]);
+  assert.deepEqual(none[1].notes, ['in neither record', 'asked in the record before and not played there: the page did not come up', 'asked in the record after and not played there']);
+  assert.match(verdictOf(none).text, /; 1 cell was asked for and played in neither record\. NOT THE SAME: 632-plane-jets-rest$/);
+  // one asked for after and not played, which the record before has: in one record only, and why
+  assert.deepEqual(compareRecords(A, B, { unplayed: { after: new Map([[other.id, 'hung']]) } })[1].notes, ['only in the record before', 'asked in the record after and not played there: hung']);
   // and with what a command asked: a tolerance, the light alone
   const S = new Map([[CELL.id, rec({ mark: speck(7) })]]), P = new Map([[CELL.id, rec({ facts: () => ({ painter: 'chain-gl', tier: 0 }) })]]);
   assert.deepEqual([compareRecords(B, S)[0].bad, compareRecords(B, S, { tol: 150 })[0].bad], [true, false]);
@@ -614,11 +644,11 @@ test('the command compares two folders: the table in the order the cells were as
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'golden-frames-test-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const ids = ['star532-globe-clocks-play', '3333-disc-chain-zoom', '632-plane-jets-rest'].map(cellOf);
-  const folder = (name, made, { listed = true, meta = {}, plan = null } = {}) => {
+  const folder = (name, made, { listed = true, meta = {}, plan = null, also = [] } = {}) => {
     const d = path.join(dir, name);
     fs.mkdirSync(d);
     for (const r of made) fs.writeFileSync(path.join(d, `${r.id}.json`), JSON.stringify({ ...r, meta: { ...r.meta, ...meta } }));
-    if (listed) fs.writeFileSync(path.join(d, '_record.json'), JSON.stringify({ golden: 1, cells: made.map((r) => ({ id: r.id })) }));
+    if (listed) fs.writeFileSync(path.join(d, '_record.json'), JSON.stringify({ golden: 1, cells: [...made.map((r) => ({ id: r.id, ok: !(r.problems && r.problems.length) })), ...also] }));
     if (plan) fs.writeFileSync(path.join(d, '_plan.json'), JSON.stringify(plan));
     fs.writeFileSync(path.join(d, 'something-else.json'), '{ "not": "a record" }');
     fs.writeFileSync(path.join(d, 'index.html'), '<!doctype html>');
@@ -674,6 +704,23 @@ test('the command compares two folders: the table in the order the cells were as
   assert.match(drawn.out, /^NOT MADE ALIKE: 2D canvases card \/ software\./m);
   assert.doesNotMatch(command('--compare', soft, folder('soft-too', whole(), { meta: { raster2d: 'software' } })).out, /NOT MADE ALIKE/);
   assert.match(command('--compare', soft, folder('card', whole(), { meta: { raster2d: 'card' } })).out, /^NOT MADE ALIKE: 2D canvases software \/ card\./m);
+
+  // the review's S2: both folders' own lists say a cell was asked for, and neither could play it: 1, and it is named
+  const unplayed = { id: '632-plane-jets-rest', ok: false, frames: 0, problems: ['the cell 632-plane-jets-rest did not end in 240.0 s'] };
+  const lost = (name) => folder(name, whole().filter((r) => r.id !== unplayed.id), { also: [unplayed] });
+  const gone = command('--compare', lost('lost-before'), lost('lost-after'));
+  assert.equal(gone.code, 1);
+  assert.match(gone.out, /^DIFF\s+632-plane-jets-rest\s+0\s.*\(in neither record; asked in the record before and not played there: the cell 632-plane-jets-rest did not end in 240\.0 s; asked in the record after and not played there: /m);
+  assert.match(gone.last, /^3 cells, 24 frames; no frame differs by more than 0 in CIELAB; every frame has the same pixels; 1 cell was asked for and played in neither record\. NOT THE SAME: 632-plane-jets-rest$/);
+  // a record that failed its own checks (a class the page did not take) proves nothing: 1, and why
+  const failed = command('--compare', A, folder('failed', whole().map((r) => (r.id === '3333-disc-chain-zoom' ? { ...r, problems: ['the page says its class is mobile_low, not desktop_high (--class desktop)'] } : r))));
+  assert.equal(failed.code, 1);
+  assert.match(failed.out, /^DIFF\s+3333-disc-chain-zoom .*the record after failed: the page says its class is mobile_low, not desktop_high/m);
+  // a file of another version of the tool is not read as a record, and is said
+  const newer = command('--compare', A, folder('v2', whole().map((r) => (r.id === '3333-disc-chain-zoom' ? { ...r, golden: 2 } : r))));
+  assert.equal(newer.code, 1);
+  assert.match(newer.out, /^note: .*v2: 1 file is a record of another version of this tool, not read \(3333-disc-chain-zoom\.json\)$/m);
+  assert.match(newer.out, /^DIFF\s+3333-disc-chain-zoom .*\(only in the record before; asked in the record after and not played there\)$/m);
 
   // two folders whose pages did not offer the same (their _plan.json): 1, and what one has and the other lacks is named,
   // though every frame is the same; a folder that does not say what its page offered is judged by its cells alone
