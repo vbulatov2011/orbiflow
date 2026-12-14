@@ -15,8 +15,12 @@
 //     the lever, where the old lines asked it only when what stood before it held: deps.getTier() reads the
 //     governor's level, and does nothing else.
 //   - JET_TUNE, the Jets' tuning (jets.js, TUNE), is a record of plain numbers: it is in s as it is.
-//   - A line that hands its value to an effect (fluidGL.setTuning(…)) moves as its value, `return <the value>;`, and
-//     the loop hands the lever's answer to the effect, which stays where it was.
+//   - A line that hands its value to an effect (fluidGL.setTuning(…), a field of a record being made) moves as its
+//     value, `return <the value>;`, and the loop hands the lever's answer to the effect, which stays where it was.
+//   - A line `if (<condition>) <effect>`, or one that opens a block of effects, moves as its condition: the lever says
+//     whether the effect runs, `if (<condition>) return true;` (or the block, holding `return true;`) and then
+//     `return false;`. The loop keeps the effect where it was and asks the lever in the condition's place.
+//   - A rule with memory reads its memory in s and fills `out` with the new; the loop stores it where it stood.
 //
 // The view a lever is handed. The loop holds one flag of the device, the engine's own (fluidGL.stats().isPhone), and
 // no class: its levers are handed deviceView(glInitStats), the view of that flag alone (no touch, no class: the stats
@@ -105,6 +109,18 @@ export function shutterMostNext(dev, s, out) {
   return out;
 }
 
+/**
+ * Whether this frame's picture moved too little to be blurred (fluidShutter): under 1.0 px of travel with the fast
+ * shutter, 0.75 without it. The loop then holds the last blur for a beat or two, or shows the frame sharp.
+ */
+export function belowBlur(dev, s) {
+  const { px, fastShut } = s;
+    if (!(px >= (fastShut ? 1.0 : 0.75))) {
+      return true;
+    }
+  return false;
+}
+
 export const LEVERS = Object.freeze({
   engineRetuning: {
     from: 'src/fluid-loop.js:392',
@@ -170,5 +186,13 @@ export const LEVERS = Object.freeze({
       fluidShutLog: [2, 3, 4, 5, 6, 7, 8, 9].map((most) => ({ shut: 0, apart: 0, most })),
     },
     odd: 'the wait only grows: each step down doubles it, up to 14400 frames, and nothing in the loop makes it shorter again, nor sets the most back (resetFluidState keeps SHUT_MOST and fluidShutLog.most across loads and prints); a governor of the quality outside the governor, which it never tells (only fluidShutter().most shows it)',
+  },
+  belowBlur: {
+    from: 'src/fluid-loop.js:976',
+    dev: 'none',
+    when: 'frame',
+    reads: ['px', 'fastShut'],
+    edges: { px: [0, 0.74, 0.75, 0.76, 0.9, 1.0, 1.1, 5, NaN], fastShut: [false, true] },
+    odd: '',
   },
 });

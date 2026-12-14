@@ -88,3 +88,13 @@ export function shutterMostNext({ was, p, SHUT_MOST: lastMost, fluidShutLog: las
   //>>>
   return { top: SHUT_MOST.top, least: SHUT_MOST.least, late: SHUT_MOST.late, fine: SHUT_MOST.fine, wait: SHUT_MOST.wait, most: fluidShutLog.most };
 }
+
+/** Whether the frame moved too little to blur (fluidShutter): the line opens the block the loop runs then. */
+export function belowBlur({ px, fastShut }) {
+  //<<< src/fluid-loop.js:976
+    if (!(px >= (fastShut ? 1.0 : 0.75))) {
+  //>>>
+      return true;
+    }
+  return false;
+}

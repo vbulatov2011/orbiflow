@@ -23,7 +23,7 @@ import { request as defaultRequest, later as defaultLater, cancelLater as defaul
 import { speedAfter, swipeGain } from './swipe-force.js';
 import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
 import { deviceView } from './device-profile.js';
-import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext } from './plan-fluid-loop.js';
+import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext, belowBlur } from './plan-fluid-loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -899,6 +899,7 @@ export function createFluidLoop(deps) {
     return null;
   }
 
+  const belowIn = { px: 0, fastShut: false };
   function fluidShutter(pic, p, W, H, frameMotion = null) {
     lastFramePx = 0;
     const was = fluidWas, at = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -977,7 +978,8 @@ export function createFluidLoop(deps) {
     lastFramePx = open > 0 ? px / open : 0;
     const fastShut = !!flag('fluid.fastShutter');
     const holding = !!(frameMotion && frameMotion.holding);
-    if (!(px >= (fastShut ? 1.0 : 0.75))) {
+    belowIn.px = px; belowIn.fastShut = fastShut;
+    if (belowBlur(devLoop, belowIn)) {
       if (holding && sameShutState(lastShutHold) && lastShutHold.picKind === pic.kind && lastShutHold.px >= 4.0 && (at - lastShutHold.at) <= 65 && lastShutHold.beats < 2) {
         lastShutHold.beats++;
         const decay = lastShutHold.beats === 1 ? 0.85 : 0.60;
