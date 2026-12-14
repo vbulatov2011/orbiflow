@@ -223,8 +223,6 @@ export function straighten(mid, X) {
 export const lineThrough = (a, b) => leftOf(frameToward(a, b));
 /** Where two crossing lines meet. */
 export const meet = (n1, n2) => unitPt(mcross(n1, n2));
-/** The distance between two lines that do not meet (0 if they do). */
-export const lineGap = (n1, n2) => Math.acosh(Math.max(1, Math.abs(mdot(n1, n2))));
 /** The common perpendicular of two lines that do not meet, as a unit normal (its sign is arbitrary). */
 export const commonPerp = (n1, n2) => unitLn(mcross(n1, n2));
 /** The coordinate along a frame's own line of the point x on it. */

@@ -391,7 +391,7 @@ function gapToXSeg(u0, u2, v0, v2, uvC, H, M, vertsReady = false) {
 }
 
 /** The cuts whose line is measured from a curve beyond it: { cut: how far beyond } (open funnels, and the necks of neckDepth). */
-export function deepCuts(model) {
+function deepCuts(model) {
   const out = {};
   for (const id of Object.keys(model.st.cuts)) { const d = model.st.cuts[id].open ? FUNNEL_DEEP : neckDepth(model, id); if (d > 0) out[id] = d; }
   return out;

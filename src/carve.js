@@ -35,7 +35,6 @@ import { geometry, pieces, endSpec, TileSet, evenAt, locate, reroot, cloneState,
 
 // (an end is told by its key: a cone point, a cut, or ONE side of a handle's waist; both sides of a waist can be ends of one piece)
 const same = (a, b) => keyOf(a) === keyOf(b);
-const nameOf = keyOf;
 const atanhC = (x) => Math.atanh(Math.max(-1 + 1e-15, Math.min(1 - 1e-15, x)));
 
 class Heap {
@@ -187,13 +186,6 @@ function tilesAlong(st, geo, seg, from, allowed, accept = null, tol = 1e-9) {
     }
   }
   return out;
-}
-
-/** Local coordinates in which the tile t stands in (or mirrored next to) its standard position: { L, tile }, old = L * new. */
-function standOn(geo, t) {
-  if (t.par === 0) return { L: t.M, tile: { y: t.y, par: 0, M: I3.slice() } };
-  const R = geo.hex[t.y].refl[2];
-  return { L: mul(t.M, R), tile: { y: t.y, par: 1, M: R } };
 }
 
 /** The pair of pants on the left of the arc a -> b between a copy of e0 (at a) and a copy of e1 (at b). */
@@ -683,4 +675,4 @@ export function landmarks(state, g, R, pairMax = 4) {
 /** Hide a cut again: the pieces on its two sides are one piece, and its numbers stay as hidden coordinates. */
 export function join(st0, c) { const st = cloneState(st0); if (st.cuts[c] && !isWaist(st, c) && !isMirror(st, c) && !isCross(st, c) && !isArc(st, c) && st.cuts[c].crown === undefined) st.cuts[c].vis = 0; return st; }   // (a handle's waist, mirror, crosscap, crown neck or mirror arc stays)
 
-export { nameOf, same, Heap, gapTo, tilesAlong as _tilesAlong, segStart as _segStart };
+export { Heap, gapTo, segStart as _segStart };

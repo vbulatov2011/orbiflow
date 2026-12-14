@@ -6,14 +6,13 @@ import { defineFlag, flag } from './flags.js';
 
 defineFlag('uhp.frustumPrune', true, { desc: 'Prune hyperbolic tile walks and scene extraction to the visible Upper Half-Plane viewport frustum' });
 
-export const TW_HALF = 0.5;
+const TW_HALF = 0.5;
 const FLIP_X = [-1, 0, 0, 0, 1, 0, 0, 0, 1], FLIP_Y = [1, 0, 0, 0, -1, 0, 0, 0, 1];
 export const LEN_MIN = 0.6, LEN_MAX = 7;
 export const LEN_FLOOR = 0.05, LEN_CEIL = 13;
 export const wrapTw = (t) => { let r = t - Math.round(t); if (r <= -0.5 + 1e-12) r += 1; return Math.abs(r) < 1e-13 ? 0 : r; };
 
 export const keyOf = (e) => (e.f !== undefined ? 'f' + e.f : e.k !== undefined ? 'k' + e.k : 'c' + e.c + (e.twin ? '~' : e.s === 0 ? '-' : e.s === 1 ? '+' : ''));
-export const sameEnd = (a, b) => keyOf(a) === keyOf(b);
 
 const mirrorsOf = (B) => (Array.isArray(B) ? B : Array.from({ length: B || 0 }, () => []));
 const deficit = (orders, H = 0, B = 0, X = 0, halfFunnels = 0) => {
@@ -42,8 +41,11 @@ export function isHyperbolic(orders, H = 0, B = 0, F = 0, X = 0, halfFunnels = 0
 export const areaOf = (orders, H = 0, B = 0, X = 0, halfFunnels = 0) => 2 * Math.PI * deficit(orders, H, B, X, halfFunnels);
 /** The area of one copy of a surface, the plane's own unit: the smaller it is, the more of them a picture holds. */
 export const areaOfState = (st) => areaOf(st.orders || [], st.H || 0, Array.from({ length: st.B || 0 }, (_, k) => ((st.crowns || [])[k] ? st.crowns[k].corners.map((j) => st.corners[j]) : [])), st.X || 0, st.halfFunnels || 0);
-export const WAIST0 = 2.0, HIDDEN0 = 3.6;
-export const MIRROR0 = 2.4, NECK0 = 2.4, ARC0 = 2.4, CROSS0 = 2.4;
+export const WAIST0 = 2.0;
+const HIDDEN0 = 3.6;
+export const MIRROR0 = 2.4;
+const NECK0 = 2.4, ARC0 = 2.4;
+export const CROSS0 = 2.4;
 export const FUNNEL0 = 2.4;
 
 export function tangential(orders) {
@@ -419,7 +421,7 @@ export const isHalfFunnel = (st, c) => !!st.cuts[c] && st.cuts[c].halfFunnel !==
 export const isElementary = (st) => !!st.elementary;
 export const isMirrorDouble = (st) => !!st.mirrorDouble;
 /** Is the cut c a crown's neck? */
-export const isCrown = (st, c) => !!st.cuts[c] && st.cuts[c].crown !== undefined;
+const isCrown = (st, c) => !!st.cuts[c] && st.cuts[c].crown !== undefined;
 /** Is the cut c an open funnel's cuff (a mirror that reflects nothing)? Has the surface a funnel? */
 export const isFunnel = (st, c) => !!st.cuts[c] && !!st.cuts[c].open;
 export const funnelled = (st) => (st.F || 0) > 0 || (st.halfFunnels || 0) > 0;

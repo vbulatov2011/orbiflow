@@ -36,7 +36,9 @@ const keyOf = (e) => {
 /** The pillow of 22∞ (tubeGeometry, and gl3.js emitTube): where its seam stands along the tube (of halfH) and how far
  *  it reaches to either side (of waistR); a corner's point: how long, which way it leans (along the tube, across it),
  *  how far round the corner the pillow is drawn out with it, and how far from the point its colour is told. */
-export const PILLOW_SEAM_AT = 0.85, PILLOW_SEAM_HALF = 0.92, EAR_LEN = 0.2, EAR_DIR = Object.freeze([0.6, 0.8]), EAR_REACH = 0.36, EAR_TINT = 0.34;
+export const PILLOW_SEAM_AT = 0.85, PILLOW_SEAM_HALF = 0.92;
+const EAR_LEN = 0.2, EAR_DIR = Object.freeze([0.6, 0.8]);
+export const EAR_REACH = 0.36, EAR_TINT = 0.34;
 export const bodyR = (k) => (k < 3 ? 0.94 : k <= 10 ? 0.64 + 0.1 * k : 1.64 + 0.18 * (k - 10));
 export const rhoOf = (len) => clamp(0.19 + 0.042 * len, 0.2, 0.5);
 /**
@@ -65,7 +67,8 @@ export const BELL_A = 0.62, BELL = bellOf(BELL_A);
  * is cut off. It fills the same room at every length (TUBE_REACH, from its middle), and stands leaned towards the eye
  * at home (TUBE_LEAN: rim.js, tubePlace), so that one sees into its mouth.
  */
-export const TUBE_REACH = 1.55, TUBE_LEAN = 20 * DEG;
+export const TUBE_REACH = 1.55;
+const TUBE_LEAN = 20 * DEG;
 const TUBE_ROOM = 0.22;                                                            // (round it, for its ends' names)
 const cuffA = (len) => clamp(len / TAU, 0.04, 1.4);
 /** A bell on a body that reaches `down` below its waist (of radius r): the height on its axis that is in the middle of the
@@ -84,7 +87,7 @@ export function spikeOf(order, R) {
   return { th0: r0 / R, h: (r0 * slope) / 1.5 };
 }
 /** An open neck of radius rho on a ball of radius R, the cut standing open: where its rim and its foot are. */
-export function neckOf(rho, R) {
+function neckOf(rho, R) {
   const x = R <= 1.64 + 1e-9 ? Math.sqrt(R * R + Q2) : R + 0.146;
   const flare = R <= 1.04 + 1e-9 ? 0.3 * R : Math.max(0.16, 0.3 * 1.04 * (1.04 / R) * (1.04 / R));
   const rb = Math.min(0.93 * R, rho + flare), zb = Math.sqrt(R * R - rb * rb);
