@@ -44,7 +44,6 @@ export function createGeoWorkerClient(opts = {}) {
   const source = typeof opts.source === 'string' ? opts.source : GEO_WORKER_SOURCE;
   const workerFactory = typeof opts.workerFactory === 'function' ? opts.workerFactory : defaultWorkerFactory;
   const syncFallback = typeof opts.syncFallback === 'function' ? opts.syncFallback : computeSyncFast;
-  const emitStale = !!opts.emitStale;
 
   let onResult = typeof opts.onResult === 'function' ? opts.onResult : null;
   let worker = null;
@@ -143,7 +142,7 @@ export function createGeoWorkerClient(opts = {}) {
     const out = { ...data, seq: resSeq, fallback: false, stale };
 
     if (pending) dispatchPending();
-    if (out.ok && (!stale || emitStale) && resSeq >= lastAppliedSeq) {
+    if (out.ok && !stale && resSeq >= lastAppliedSeq) {
       lastAppliedSeq = resSeq;
       if (onResult && (!entry || entry.notifyOnComplete)) { try { onResult(out); } catch { /* ignore */ } }
     }
@@ -220,7 +219,6 @@ export function createGeoWorkerClient(opts = {}) {
     const { seq } = normReq;
     if (!canUseWorker() || !ensureWorker()) {
       const result = runSync(normReq);
-      if (normReq.notifySync && onResult && result.ok) { try { onResult(result); } catch { /* ignore */ } }
       return { mode: 'sync', seq, result };
     }
     if (!workerReady) return { mode: 'warmup-fallback', seq, result: runSync(normReq), promise: enqueueWorker(normReq, seq, true) };
@@ -233,8 +231,6 @@ export function createGeoWorkerClient(opts = {}) {
     if (!canUseWorker() || !ensureWorker()) return Promise.resolve(runSync(normReq));
     return enqueueWorker(normReq, normReq.seq, false);
   }
-
-  function requestFast(req) { fallbackCount++; return syncFallback(req); }
 
   function cancelPending(reason = { cancelled: true }) {
     if (!pending) return false;
@@ -264,7 +260,7 @@ export function createGeoWorkerClient(opts = {}) {
 
   return {
     isEnabled, isSupported, isReady: () => workerReady, warmUp, setOnResult,
-    submit, request, requestFast, cancelPending, stats, dispose,
+    submit, request, cancelPending, stats, dispose,
   };
 }
 
