@@ -10037,6 +10037,52 @@ runs under another section's name, or a section that no longer runs.
 
 **Not tried.** His iPads, phones and Safari: nothing here draws. The lab box did not answer all night.
 
+**The seventh landing, in the morning (Mon 14 Dec): the meters' tape and the page's tape, by the second session.**
+
+- **The meters' tape** (`tools/meter-tape.mjs`, `tools/lib/meter-tape.mjs` and its shims), the proof that steps 10's
+  lanes are held to:
+  - **What it records.** It records every call into the meters and the logger, and their callbacks, on golden frames'
+    cells in headless Chrome: `vsync.js`, `fidelity.js`, `latency.js` and `skip-log.js`, with what the page answers
+    them.
+  - **What it does with a tape.** `--replay` feeds a tape to fresh meters of any tree in Node. `--compare` sets two
+    tapes side by side. `--spoil` runs `plan-mutate`'s spoilings over the meters' files.
+  - **The tapes of record:** 195, the sample in five classes, recorded on the mini outside the repository. Each
+    replays in Node as its browser gave it, and as WebKit.
+  - **What it says of a change.** `--reach` names the files of the meters whose code the host also runs. A change
+    there is held by recording again, not by replaying alone, and the command says which a change needs.
+- **The page's tape** (`tools/page-tape.mjs`, `tools/lib/page-tape.mjs`), the proof of step 11's lanes:
+  - **What it records.** It plays the page's own loop (`page-loop.js`, driven by `loop.js`) in Node on recording
+    stand-ins. Written down in order: every read and write of the page's state, every question to a part, clock read,
+    timer and draw, through rest, drag, a coast, Play, a slider and a zoom.
+  - **How much it reaches:** twenty runs reach 98 % of `page-loop.js`, and any commit can be taped.
+  - **What it found.** Taped against older commits, it names two changes main made on purpose: a take-out's four fields
+    of the frame's context, and the frame plan's clock read moved ahead.
+
+**Checks for it.**
+- **The meters' tape** was reviewed three times, each with spoilings of its own, and mended twice. The last look found
+  no must and no should.
+- **The page's tape** was reviewed and looked at again after its mends; no must remains.
+- **Each tool's own test** fails when the tool is blinded. Two recordings of one tree are one tape, byte for byte.
+- **At the landing's tree:**
+  - the unit suite on the mini, 3,136 tests: 3,134 pass, 2 skipped, none fail;
+  - the two lanes' tests, the map's and the collector guard's, 69 tests: none fail.
+- **Not owed:**
+  - the whole browser ratchet, because no file under `src/` changed: the sixth landing's stamp records a whole run of
+    this same source;
+  - golden frames, for the same reason.
+
+**Nothing to look at.** These are tools: the page is the same source, built again.
+
+**Found on the way, and left.**
+- The meters' spoilings that live through the tapes are listed by group in the lane's report. Among them, as the spec
+  foresaw, are `skip-account.js`'s own bounds: a lane that touches them needs a plant at the bound, or the unit tests.
+- The page's tape does not yet hold a write onto a part (`disc.kind`), nor the clear lines. Both are left as the
+  review's should and note.
+- The episodes the logger stores reach the meters' tape only with the fields its storage keeps.
+
+**Not tried.** His iPads, phones and Safari. The tapes are Chromium on the stepped clock, and WebKit is replayed by its
+rule, not recorded. The M5 takes no batch work, and the lab box did not answer.
+
 ## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
 
 > evaluate Mapbox Earcut
