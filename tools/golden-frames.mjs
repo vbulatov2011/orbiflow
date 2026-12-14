@@ -29,10 +29,14 @@
 //   --cells a,b          these cells: <surface>-<chart>-<print>-<motion>, as 3333-uhp-scrolls-drag or
 //                        star532-globe-jets-zoom (star is ∗, dot is •; any: as the page opens it). The motions: rest,
 //                        drag, dragfast, play, play1, play16, zoom, zoom8, slider
-//   --class desktop|tablet|phone|phone-low   one Chromium takes that class's path: the screen and the touch of its
-//                        device (tools/lib/devices.mjs: the laptop, the iPad, the Pixel 10, the Pixel 9) and a
-//                        graphics card that says the class's name. The page's own word for its class is recorded, and
-//                        a cell fails where it is not the one asked for. Default: desktop
+//   --class desktop|tablet|phone|phone-mid|phone-low   one Chromium takes that class's path: the screen and the
+//                        touch of its device (tools/lib/devices.mjs) and a graphics card that says the class's name:
+//                        desktop, the laptop (desktop_high, level 0); tablet, the iPad (tablet_high, levels 0 to 1);
+//                        phone, the Pixel 10 (its PowerVR D: mobile_mid from level 1); phone-mid, the Pixel 9 as it
+//                        reports itself (Mali-G715: mobile_mid from level 0); phone-low, the Pixel 9's screen with a
+//                        Pixel 6's card (Mali-G78: mobile_low, held at level 2), which none of his devices is today.
+//                        The page's own word for its class and its levels is recorded, and a cell fails where it is
+//                        not the one asked for. Default: desktop
 //   --device <id>        another screen of tools/lib/devices.mjs (its class, unless --class says another)
 //   --html <built page>  the page to play (default docs/index.html; build it first: node tools/build.mjs)
 //   --jobs <n>           browsers at once (default 4)
@@ -150,7 +154,7 @@ function envOf() {
   let device;
   try { device = pick(opt.device || GOLD.CLASSES[opt.klass || 'desktop'].device)[0]; } catch (e) { stop(2, e.message); }
   const klass = opt.klass || GOLD.classOf(device), c = GOLD.CLASSES[klass];
-  return { device, klass, card: c.card, vendor: c.vendor, gpu: c.gpu, not: opt.not, raster2d: opt.card2d ? 'card' : 'software' };
+  return { device, klass, card: c.card, vendor: c.vendor, gpu: c.gpu, levels: c.levels, not: opt.not, raster2d: opt.card2d ? 'card' : 'software' };
 }
 
 const secs = (ms) => (ms / 1000).toFixed(1);

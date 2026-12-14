@@ -247,14 +247,23 @@ test('the full set: every print a surface offers, in two charts, under every mot
 });
 
 test('a class is a screen of the table and a card\'s name, and the page\'s own rule puts it in the class asked for', () => {
-  assert.deepEqual(Object.keys(CLASSES), ['desktop', 'tablet', 'phone', 'phone-low']);
+  assert.deepEqual(Object.keys(CLASSES), ['desktop', 'tablet', 'phone', 'phone-low', 'phone-mid']);
   for (const [name, c] of Object.entries(CLASSES)) {
     const device = DEVICES.find((d) => d.id === c.device);
     assert.ok(device, `${name}: ${c.device} is in tools/lib/devices.mjs`);
-    assert.equal(classifyGpu(c.card, flagsOf(device)).gpuClass, c.gpu, name);
-    assert.equal(classOf(device), name === 'phone-low' ? 'phone' : name, `${c.device} is a ${name}'s screen`);
+    const p = classifyGpu(c.card, flagsOf(device));
+    assert.equal(p.gpuClass, c.gpu, name);
+    // the levels the class's governor may take are the page's own rule's (the tool holds the page to them)
+    assert.deepEqual([p.floorTier, p.maxTier], c.levels, `${name}'s levels`);
+    assert.equal(classOf(device), /^phone-/.test(name) ? 'phone' : name, `${c.device} is a ${name}'s screen`);
   }
-  assert.deepEqual(Object.values(CLASSES).map((c) => c.gpu), ['desktop_high', 'tablet_high', 'mobile_mid', 'mobile_low']);
+  assert.deepEqual(Object.values(CLASSES).map((c) => c.gpu), ['desktop_high', 'tablet_high', 'mobile_mid', 'mobile_low', 'mobile_mid']);
+  // his Pixel 9 as it reports itself (the review's C1): a mobile_mid that is no PowerVR D, so it starts at level 0 where
+  // the Pixel 10 starts at 1, on the Pixel 9's own screen; its card's name is not a Pixel 6's (Mali-G7[0-7] ends there)
+  const p9 = classifyGpu(CLASSES['phone-mid'].card, flagsOf(DEVICES.find((d) => d.id === 'pixel-9')));
+  assert.deepEqual([p9.gpuClass, p9.startTier, p9.floorTier, p9.maxTier, p9.locked], ['mobile_mid', 0, 0, 2, false]);
+  assert.equal(classifyGpu(CLASSES.phone.card, flagsOf(DEVICES.find((d) => d.id === 'pixel-10'))).startTier, 1);
+  assert.equal(CLASSES['phone-mid'].device, CLASSES['phone-low'].device);
   // the screen is part of it: the iPad's card on a phone's screen is no tablet, and no card makes the laptop a phone
   assert.notEqual(classifyGpu(CLASSES.tablet.card, flagsOf(DEVICES.find((d) => d.id === 'pixel-10'))).gpuClass, 'tablet_high');
   assert.equal(classifyGpu(CLASSES['phone-low'].card, flagsOf(DEVICES.find((d) => d.id === 'laptop'))).gpuClass, 'desktop_high');
@@ -267,17 +276,23 @@ test('a class is a screen of the table and a card\'s name, and the page\'s own r
 });
 
 test('a played cell is judged: the class the page and its fluid took against the one asked for, a late worker, the window, the print', () => {
-  const env = (klass) => { const c = CLASSES[klass]; return { klass, gpu: c.gpu, device: DEVICES.find((d) => d.id === c.device) }; };
+  const env = (klass) => { const c = CLASSES[klass]; return { klass, gpu: c.gpu, levels: c.levels, device: DEVICES.find((d) => d.id === c.device) }; };
   const cell = cellOf('3333-uhp-jets-drag'), up = (e) => ({ vw: e.device.viewport.width, vh: e.device.viewport.height }), frames = (f) => [{ f: {} }, { f }];
   for (const klass of Object.keys(CLASSES)) {
-    const e = env(klass), view = { gpuClass: e.gpu, print: 'jets', chart: 'uhp', said: [] };
+    const e = env(klass), view = { gpuClass: e.gpu, floor: e.levels[0], most: e.levels[1], print: 'jets', chart: 'uhp', said: [] };
     assert.deepEqual(judgeCell({ cell, env: e, view, up: up(e), played: frames({ fluidClass: e.gpu }) }), { problems: [], notes: [] }, klass);
     // the page, or its fluid's engine, took another class than the one asked for: the cell proves nothing
     const other = Object.values(CLASSES).find((c) => c.gpu !== e.gpu).gpu;
     assert.deepEqual(judgeCell({ cell, env: e, view: { ...view, gpuClass: other }, up: up(e), played: frames({}) }).problems, [`the page says its class is ${other}, not ${e.gpu} (--class ${klass})`]);
     assert.deepEqual(judgeCell({ cell, env: e, view, up: up(e), played: frames({ fluidClass: other }) }).problems, [`the fluid's engine says its class is ${other}, not ${e.gpu} (--class ${klass})`]);
   }
-  const e = env('desktop'), view = { gpuClass: 'desktop_high', print: 'jets', chart: 'uhp', said: ['Play did not start here'] };
+  // the two mobile_mid phones say one class's name: the levels tell them apart (the Pixel 9 asked, the Pixel 10's taken)
+  const mid = env('phone-mid'), ten = { gpuClass: 'mobile_mid', floor: 1, most: 2, print: 'jets', chart: 'uhp', said: [] };
+  assert.deepEqual(judgeCell({ cell, env: mid, view: ten, up: up(mid), played: frames({ fluidClass: 'mobile_mid' }) }).problems, ['the page\'s governor takes levels 1 to 2, not 0 to 2 (--class phone-mid)']);
+  assert.deepEqual(judgeCell({ cell, env: env('phone'), view: ten, up: up(env('phone')), played: frames({}) }).problems, []);
+  // (a page whose governor does not say its levels is held to its class alone)
+  assert.deepEqual(judgeCell({ cell, env: mid, view: { ...ten, floor: undefined, most: undefined }, up: up(mid), played: frames({}) }).problems, []);
+  const e = env('desktop'), view = { gpuClass: 'desktop_high', floor: 0, most: 0, print: 'jets', chart: 'uhp', said: ['Play did not start here'] };
   assert.deepEqual(judgeCell({ cell, env: e, view: { ...view, late: 2 }, up: up(e), played: frames({}) }).problems, ['a worker gave no answer within 5 s, 2 times: its answer may land in another frame on another run']);
   assert.deepEqual(judgeCell({ cell, env: e, view, up: up(e), played: [] }).problems, ['no frame was kept']);
   assert.deepEqual(judgeCell({ cell, env: e, view: { ...view, noFrame: 1, print: 'chain', chart: 'disc' }, up: { vw: 800, vh: 600 }, played: frames({}) }),
@@ -740,7 +755,7 @@ test('the command compares two folders: the table in the order the cells were as
     [['--compare', A, B, '--tol', '-1'], /--tol is a distance/],
     [['--compare', A, B, '--record', dir], /one at a time/],
     [['--frobnicate'], /unknown argument --frobnicate/],
-    [['--list', '--class', 'watch'], /no such class: watch \(desktop, tablet, phone, phone-low\)/],
+    [['--list', '--class', 'watch'], /no such class: watch \(desktop, tablet, phone, phone-low, phone-mid\)/],
     [['--list', '--device', 'pixel-11'], /no such device: pixel-11/],
     [['--list', '--without', 'wind'], /--without takes time, card, workers, frame: not wind/],
     [['--list', '--cells', '3333-disc-chain-wobble', '--html', path.join(A, 'index.html')], /no such motion in 3333-disc-chain-wobble/],

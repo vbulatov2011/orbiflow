@@ -304,15 +304,22 @@ export function planDiff(before, after) {
 
 /**
  * A class of device: whose screen and touch a page is given (tools/lib/devices.mjs), what the graphics card says its
- * name is, and the class the page must then say it is in (src/governor.js, classifyGpu). The fluid's engine and the
- * governor decide by these; one Chromium takes each path. It is Chromium at that size with that name: not the
- * device's own engine or card.
+ * name is, and the class the page must then say it is in, with the lowest and the highest level its governor may take
+ * (src/governor.js, classifyGpu: floorTier, maxTier). The fluid's engine and the governor decide by these; one
+ * Chromium takes each path. It is Chromium at that size with that name: not the device's own engine or card.
+ *   desktop    the laptop: desktop_high, level 0
+ *   tablet     the iPad: tablet_high, levels 0 to 1
+ *   phone      the Pixel 10, its PowerVR D: mobile_mid from level 1
+ *   phone-mid  the Pixel 9 as it reports itself (Mali-G715): mobile_mid from level 0, which no PowerVR cap holds
+ *   phone-low  the Pixel 9's screen with a Pixel 6's card (Mali-G78): mobile_low, held at level 2 (none of his
+ *              devices is in this class today; old builds put the Pixel 10 there)
  */
 export const CLASSES = Object.freeze({
-  desktop: { device: 'laptop', card: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)', vendor: 'Google Inc. (Apple)', gpu: 'desktop_high' },
-  tablet: { device: 'ipad-chrome', card: 'Apple GPU', vendor: 'Apple Inc.', gpu: 'tablet_high' },
-  phone: { device: 'pixel-10', card: 'PowerVR D-Series DXT-48-1536', vendor: 'Imagination Technologies', gpu: 'mobile_mid' },
-  'phone-low': { device: 'pixel-9', card: 'Mali-G78', vendor: 'ARM', gpu: 'mobile_low' },
+  desktop: { device: 'laptop', card: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)', vendor: 'Google Inc. (Apple)', gpu: 'desktop_high', levels: [0, 0] },
+  tablet: { device: 'ipad-chrome', card: 'Apple GPU', vendor: 'Apple Inc.', gpu: 'tablet_high', levels: [0, 1] },
+  phone: { device: 'pixel-10', card: 'PowerVR D-Series DXT-48-1536', vendor: 'Imagination Technologies', gpu: 'mobile_mid', levels: [1, 2] },
+  'phone-low': { device: 'pixel-9', card: 'Mali-G78', vendor: 'ARM', gpu: 'mobile_low', levels: [2, 2] },
+  'phone-mid': { device: 'pixel-9', card: 'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)', vendor: 'ARM', gpu: 'mobile_mid', levels: [0, 2] },
 });
 
 /** What the page works out of a screen (src/governor.js, detectGovernorDevice), for a device of the table. */
@@ -335,6 +342,8 @@ export function judgeCell({ cell, env, view, up, played }) {
   const last = played.length ? played[played.length - 1].f || {} : {}, problems = [], notes = [...(view.said || [])];
   if (!played.length) problems.push('no frame was kept');
   if (view.gpuClass !== env.gpu) problems.push(`the page says its class is ${view.gpuClass || 'unknown'}, not ${env.gpu} (--class ${env.klass})`);
+  // (two classes may share a name, as the two mobile_mid phones: their levels tell them apart)
+  else if (env.levels && view.floor !== undefined && (view.floor !== env.levels[0] || view.most !== env.levels[1])) problems.push(`the page's governor takes levels ${view.floor} to ${view.most}, not ${env.levels[0]} to ${env.levels[1]} (--class ${env.klass})`);
   if (last.fluidClass && last.fluidClass !== env.gpu) problems.push(`the fluid's engine says its class is ${last.fluidClass}, not ${env.gpu} (--class ${env.klass})`);
   if (view.late) problems.push(`a worker gave no answer within 5 s, ${view.late} time${view.late === 1 ? '' : 's'}: its answer may land in another frame on another run`);
   if (view.noFrame) notes.push(`the browser gave no frame of its own within 250 ms, ${view.noFrame} time${view.noFrame === 1 ? '' : 's'}`);
@@ -716,7 +725,7 @@ export function goldenPage(eye, { gw, gh, q, touch = false }) {
     try { const e = gl && gl.getExtension('WEBGL_debug_renderer_info'); card = gl ? String(gl.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '') : ''; } catch { /* none */ }
     return {
       sig: s.sig, kind: s.kind, chart: s.chart, print: s.print, zoom: s.zoom, main: s.main, dec: s.dec, dark: s.dark, pane: !!s.pane, quality: s.quality || '', fluid: !!s.fluidActive, moving: !!s.moving, address: s.address,
-      gpuClass: gov ? gov.gpuClass : '', tier: gov ? gov.tier : null, card, cardOwn: gl && G.cardOwn ? G.cardOwn(gl) : '',
+      gpuClass: gov ? gov.gpuClass : '', tier: gov ? gov.tier : null, floor: gov ? gov.floorTier : undefined, most: gov ? gov.maxTier : undefined, card, cardOwn: gl && G.cardOwn ? G.cardOwn(gl) : '',
       workers: G.asked, late: G.late, noFrame: G.noFrame, said: said.slice(),
     };
   };
