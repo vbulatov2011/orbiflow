@@ -1173,6 +1173,20 @@ function command(args) {
   });
 }
 
+// The length of every run a lane's proof plays, with neither --runs nor --steps (the fifth look of Mon 14 Dec 2026,
+// R5-S2): the tours are written here, not read from tools/lib/pane-cells.mjs, so that runs cut in the cells (its RB5)
+// or a command that cuts them (its RB2) is seen. Each run plays its pane's probes after its tour. 2,900 of the 5,300
+// tour steps could go with every other test of this file green.
+const WHOLE_TOURS = Object.freeze({ 'desk-1': 1400, 'phone-2': 1100, 'tablet-3': 1100, 'desk-4': 1100, 'nogl-5': 600 });
+test('the command plays every whole run at its whole length when it is given neither --runs nor --steps: --list says each run\'s steps, its tour and its pane\'s probes', async () => {
+  const list = await command(['--list']);
+  assert.equal(list.code, 0, list.out);
+  const said = Object.fromEntries([...list.out.matchAll(/^([\w-]+): seed \d+, the (\w+) pane .*?, (\d+) steps: /gm)].map((m) => [m[1], { pane: m[2], steps: Number(m[3]) }]));
+  assert.deepEqual(Object.keys(said), Object.keys(WHOLE_TOURS), list.out);
+  for (const [id, tour] of Object.entries(WHOLE_TOURS)) assert.equal(said[id].steps, tour + probeSteps(PANES[said[id].pane]).length, `${id}: ${said[id].steps} steps, where its tour is ${tour} with its pane's probes after it`);
+  assert.deepEqual(Object.values(said).map((s) => s.steps), [1836, 1536, 1536, 1536, 1036]);
+});
+
 test('the command, as a lane runs it: --disc of a spoiled copy ends 1 at the first difference, of the tree\'s own disc.js 0; --base against another tree ends 1; --twice of a tree that does not repeat itself ends 1; --compare of two records of them ends 1', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-tape-test-'));
   try {
