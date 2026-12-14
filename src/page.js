@@ -2021,8 +2021,14 @@ clocksView = createClocksView({
 // drawing at each frame, and the hand asks the view for the piece: each is handed the other through these closures.)
 const drawStore = (() => { try { const s = window.localStorage; s.getItem('orbiflow.draw.tool'); return s; } catch { return null; } })();
 const drawView = createDrawView({
-  isShown: shown2, pictureDue,
+  isShown: shown2, pictureDue, requestFrame, cancelFrame,
   paneAnimating: () => disc.moving() || !!glide || !!playCtrl.getPlay(),
+  // (its wheels and balls move while the pattern stands: those frames are the pattern's to the meters, as the Clocks')
+  onFrame: (t) => {
+    pageFidelity.recordFrame('pattern', t);
+    pageFidelity.getSkipLog()?.noteFrameRendered?.(null, { pane: 'pattern', drawPerfT: performance.now() });
+  },
+  onIdle: () => pageFidelity.endStreak('pattern'),
   canvas: $('drawing'), getModel: () => m, getBase: scrollBase, getPlan: clocksPlan, getDisc: () => disc,
   rawToPiece: picToPieceRaw, foldedToPiece: scrollToPiece,
   dark: isDark,

@@ -227,6 +227,7 @@ export const FILES = [
   'draw/draw-under-a-pencil-the-hand-that-holds-it-makes-no-mark-one.mjs',
   'draw/draw-keeps-what-was-on-the-screen-a-cannon-solve-closed-is.mjs',
   'meters/a-view-that-is-set-while-nothing-moves-is-no-travel-to-the.mjs',
+  'meters/a-print-that-moves-by-itself-is-frames-to-the-meter-the.mjs',
   'ui/dark.mjs',
   'meters/fidelity-tracking-zoom-sharpness-bloom-and-peirce.mjs',
 ];

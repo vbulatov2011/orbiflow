@@ -1356,7 +1356,9 @@ export function createDrawView(deps) {
   }
   /**
    * One frame on the canvas here. A drawing in which nothing moves is drawn once and left; where things move, the
-   * strokes are kept on a canvas of their own and only what moves is drawn again each frame.
+   * strokes are kept on a canvas of their own and only what moves is drawn again each frame. True where the picture
+   * it made has things that move by themselves: a frame of the print's own motion, which the loop below tells the
+   * page's meters of.
    */
   function draw() {
     lastDrawAt = clock();
@@ -1365,12 +1367,12 @@ export function createDrawView(deps) {
     shutter.hide();
     const shown = last;
     const pr = prepare(size);
-    if (!pr) { clear(size); return; }
+    if (!pr) { clear(size); return false; }
     const t = time(), dt = frameSpan(t), going = moves(pr);
     const key = [copiesKey, pr.rev, pr.dark ? 1 : 0, hideKey(), tilesWant].join('|');
     const sized = canvas.width > 0 && Math.abs(canvas.width / Math.max(1, size.W) - Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1)) < 0.01;
     // (the picture on the screen is this one already: its record stays, with one more frame that was not drawn)
-    if (!going && !wasBaked && sized && key === shownKey) { last = { ...shown, copies: last.copies, skipped: (shown.skipped || 0) + 1 }; return; }
+    if (!going && !wasBaked && sized && key === shownKey) { last = { ...shown, copies: last.copies, skipped: (shown.skipped || 0) + 1 }; return false; }
     clear(size);
     if (going && layStill(pr, key)) {
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(stillCv, 0, 0); ctx.restore();
@@ -1378,6 +1380,7 @@ export function createDrawView(deps) {
     } else paintFrame(ctx, pr, t, dt, 'all');
     shownKey = key;
     warmAtRest();
+    return going;
   }
 
   /**
@@ -1441,23 +1444,35 @@ export function createDrawView(deps) {
   }
 
   const BAKED_MOST = 220;
+  // The loop asks for its frames as the page's own loop does (requestFrame of ahead.js, which tells the meters of every
+  // beat), and says of each picture it makes of things that move by themselves that it is one, and when they stop:
+  // the page counts those frames, their rate and their late ones, as it counts the pane's (onFrame, onIdle). The
+  // Clocks' loop does the same since Mon 14 Dec 2026; before that neither print's own motion was in any count.
+  const reqTick = (fn) => (typeof deps.requestFrame === 'function' ? deps.requestFrame(fn) : requestAnimationFrame(fn));
+  const cancelTick = (id) => (typeof deps.cancelFrame === 'function' ? deps.cancelFrame(id) : cancelAnimationFrame(id));
+  let ownMotion = false;
+  const endOwnMotion = () => { if (ownMotion) { ownMotion = false; if (typeof deps.onIdle === 'function') deps.onIdle(); } };
   const tick = (t) => {
     raf = 0;
-    if (!on) return;
-    if (synced) synced = false;
+    if (!on) { endOwnMotion(); return; }
+    if (synced) { synced = false; ownMotion = false; }      // (the pane drew this frame, and the page counted it)
     else if (baked > 0) {
       if (now() - baked > BAKED_MOST) { if (deps.redraw) deps.redraw(); if (now() - baked > 4 * BAKED_MOST) draw(); }
-    } else if (deps.isShown?.() !== false && !deps.paneAnimating?.()) {
+    } else if (held === null && deps.isShown?.() !== false && !deps.paneAnimating?.()) {
       // (the things move by themselves while the pattern stands: in the frames that are pictures by the page's own
       // pacer, as the Clocks do, and by no count of its own)
-      if (held === null && (!deps.pictureDue || deps.pictureDue(t))) draw();
-    }
-    raf = requestAnimationFrame(tick);
+      if (!deps.pictureDue || deps.pictureDue(t)) {
+        if (draw()) { ownMotion = true; if (typeof deps.onFrame === 'function') deps.onFrame(t); }
+        else endOwnMotion();
+      }
+    } else endOwnMotion();
+    raf = reqTick(tick);
   };
   function setOn(want) {
     want = !!want;
     if (want === on) return;
-    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    if (raf) { cancelTick(raf); raf = 0; }
+    endOwnMotion();
     on = want;
     canvas.hidden = !on;
     baked = 0; bakedNow = false; own = false; shownKey = ''; stillKey = '';
@@ -1465,7 +1480,7 @@ export function createDrawView(deps) {
     if (on) {
       lastDrawAt = -Infinity; copiesKey = ''; prevT = null;
       if (!t0) t0 = clock();
-      raf = requestAnimationFrame(tick);
+      raf = reqTick(tick);
     } else { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); stillCv = null; cancelWarm(); restKind = ''; }
   }
 
