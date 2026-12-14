@@ -243,6 +243,39 @@ export function gpuHotNext({ ms, qMs, gpuHot: lastHot, gpuHotCoolFrames: lastCoo
   return { gpuHot, gpuHotCoolFrames };
 }
 
+/** The engine's own resolution scale on a touch device (updateDrs): a machine with memory, its last state handed in. */
+export function drsNext({ dtMs, isTouch, emaFrameMs: lastEma, slowStreak: lastSlow, fastStreak: lastFast, drsScale: lastScale }) {
+  const isMobile = isTouch;
+  let emaFrameMs = lastEma, slowStreak = lastSlow, fastStreak = lastFast, drsScale = lastScale;
+  //<<< src/fluid-gl.js:1477-1500
+      if (dtMs > 3 && dtMs < 150) {
+        emaFrameMs = 0.88 * emaFrameMs + 0.12 * dtMs;
+        if (isMobile) {
+          if (dtMs > 18.5) {
+            slowStreak++;
+            fastStreak = 0;
+            if (slowStreak >= 8 && drsScale > 0.63) {
+              drsScale = drsScale > 0.8 ? 0.75 : 0.62;
+              slowStreak = 0;
+            }
+          } else {
+            slowStreak = 0;
+            if (emaFrameMs < 17.5 && drsScale < 1.0) {
+              fastStreak++;
+              if (fastStreak >= 30) {
+                drsScale = drsScale < 0.7 ? 0.75 : 1.0;
+                fastStreak = 0;
+              }
+            } else {
+              fastStreak = 0;
+            }
+          }
+        }
+      }
+  //>>>
+  return { emaFrameMs, slowStreak, fastStreak, drsScale };
+}
+
 /** Whether a sphere opens with its low level's setup (setDomain): the two knobs, which the cell answers. */
 export function sphereLowTier({ readKnob }) {
   //<<< src/fluid-gl.js:1717

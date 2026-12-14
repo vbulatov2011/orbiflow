@@ -1427,6 +1427,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
   const readKnob = (name) => (knobsGetter ? knobsGetter(name) : knob(name));
 
+  const drsS = { dtMs: 0, emaFrameMs: 0, slowStreak: 0, fastStreak: 0, drsScale: 1 };
+  const drsOut = { emaFrameMs: 0, slowStreak: 0, fastStreak: 0, drsScale: 1 };
   function updateDrs(stepOpts = null) {
     if (typeof performance === 'undefined') return;
     const now = performance.now();
@@ -1444,30 +1446,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     }
     if (lastStepPerfNow > 0) {
       const dtMs = now - lastStepPerfNow;
-      if (dtMs > 3 && dtMs < 150) {
-        emaFrameMs = 0.88 * emaFrameMs + 0.12 * dtMs;
-        if (isMobile) {
-          if (dtMs > 18.5) {
-            slowStreak++;
-            fastStreak = 0;
-            if (slowStreak >= 8 && drsScale > 0.63) {
-              drsScale = drsScale > 0.8 ? 0.75 : 0.62;
-              slowStreak = 0;
-            }
-          } else {
-            slowStreak = 0;
-            if (emaFrameMs < 17.5 && drsScale < 1.0) {
-              fastStreak++;
-              if (fastStreak >= 30) {
-                drsScale = drsScale < 0.7 ? 0.75 : 1.0;
-                fastStreak = 0;
-              }
-            } else {
-              fastStreak = 0;
-            }
-          }
-        }
-      }
+      // (the machine of the engine's own scale: src/plan-fluid.js, `drsNext`, of the touch flag; the engine stores its
+      // four fields here, as the old lines did inside it, and the two records are kept)
+      drsS.dtMs = dtMs; drsS.emaFrameMs = emaFrameMs; drsS.slowStreak = slowStreak; drsS.fastStreak = fastStreak; drsS.drsScale = drsScale;
+      fluidPlan.drsNext(devView, drsS, drsOut);
+      emaFrameMs = drsOut.emaFrameMs; slowStreak = drsOut.slowStreak; fastStreak = drsOut.fastStreak; drsScale = drsOut.drsScale;
     }
     lastStepPerfNow = now;
   }

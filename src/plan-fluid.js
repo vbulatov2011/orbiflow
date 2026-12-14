@@ -402,6 +402,49 @@ export function gpuHotNext(dev, s, out) {
 }
 
 /**
+ * The engine's own resolution scale, where the governor is off and the step rate full (the engine's gate before it
+ * keeps it there; with the governor on, the default, the scale is held at 1): a frame time between 3 and 150 ms is
+ * smoothed into emaFrameMs, and on a touch device 8 slow frames in a row (over 18.5 ms) take the scale to 0.75, then
+ * 0.62; 30 fast ones (the smoothed time under 17.5) take it back to 0.75, then 1. A machine with memory: its last
+ * state comes in s with the frame's time (dtMs), and the engine stores the four fields where it stored them. `isMobile`
+ * is the engine's name for the touch flag; it is handed devView.
+ */
+export function drsNext(dev, s, out) {
+  const isMobile = dev.isTouch;
+  const { dtMs } = s;
+  let { emaFrameMs, slowStreak, fastStreak, drsScale } = s;
+      if (dtMs > 3 && dtMs < 150) {
+        emaFrameMs = 0.88 * emaFrameMs + 0.12 * dtMs;
+        if (isMobile) {
+          if (dtMs > 18.5) {
+            slowStreak++;
+            fastStreak = 0;
+            if (slowStreak >= 8 && drsScale > 0.63) {
+              drsScale = drsScale > 0.8 ? 0.75 : 0.62;
+              slowStreak = 0;
+            }
+          } else {
+            slowStreak = 0;
+            if (emaFrameMs < 17.5 && drsScale < 1.0) {
+              fastStreak++;
+              if (fastStreak >= 30) {
+                drsScale = drsScale < 0.7 ? 0.75 : 1.0;
+                fastStreak = 0;
+              }
+            } else {
+              fastStreak = 0;
+            }
+          }
+        }
+      }
+  out.emaFrameMs = emaFrameMs;
+  out.slowStreak = slowStreak;
+  out.fastStreak = fastStreak;
+  out.drsScale = drsScale;
+  return out;
+}
+
+/**
  * Whether a sphere opens with its low level's setup: at the half step rate, or under the cheap filter (which level 2
  * sets). The old line read the two knobs: their values are s.stepRateKnob and s.displayFilterKnob, the second read at
  * every call (reading a knob does nothing). Reads no view.
@@ -876,6 +919,22 @@ export const LEVERS = Object.freeze({
       qMs: [0, 9.9, 10.0, 10.1, 14.4, 14.5, 14.6],
       gpuHot: [false, true],
       gpuHotCoolFrames: [0, 28, 29, 30],
+    },
+    odd: '',
+  },
+  drsNext: {
+    from: 'src/fluid-gl.js:1477-1500',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['dtMs', 'emaFrameMs', 'slowStreak', 'fastStreak', 'drsScale'],
+    // (the frame's time at and over 3, 18.5 and 150, and where the smoothed time meets 17.5 (17.5 from 17.4, 17.5,
+    // 17.6); the streaks where the next frame reaches 8 and 30; the scale at and about each number it is set against)
+    edges: {
+      dtMs: [3, 4, 16, 17.5, 18.5, 18.6, 149, 150],
+      emaFrameMs: [10, 17.4, 17.5, 17.6, 20],
+      slowStreak: [0, 6, 7],
+      fastStreak: [0, 28, 29],
+      drsScale: [0.62, 0.63, 0.64, 0.65, 0.7, 0.8, 0.85, 0.95, 1.0],
     },
     odd: '',
   },
