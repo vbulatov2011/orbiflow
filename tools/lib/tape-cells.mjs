@@ -28,7 +28,9 @@
 //              how often, on each side of sample()'s rates), and a calm of 22 s after a step down, where it steps up
 //   levels     every device row at each level its class reaches by itself, on every chart, with the Jets and the Fluid
 //   heat-ramp  the card's readings through 10 to 16 ms, the timer apart from the queue, where the Fluid's heat latch turns
-//   shutter    a long drag with two late pictures and then 520 on time: the shutter's taps down, and up again
+//   shutter    a long drag with two late pictures and then 520 on time: the shutter's taps down, and up again; and
+//              three late pictures (one left over at the step down), 500 on time, then late again: the late count is
+//              set back at the step up, or the next step down comes a picture sooner (the GL tape's second look, G7)
 //   zoom-play  Play at a held zoom, where the windows' rules under Play are read
 //
 // A cell at a level its row's class never reaches by itself (only the address's `?tier=` puts it there) says so:
@@ -260,6 +262,9 @@ export const MOTIONS = Object.freeze({
   'govern-rest': [{ n: 100 }, { n: 30, v: 1300, dir: 0.3, hand: 'touch' }, { n: 60 }],
   // (the Fluid's shutter: two late pictures take two of its taps away and double its wait; 480 on time give one back)
   'shutter-long': [{ n: 8 }, { n: 30, v: 600, dir: 0.5, hand: 'mouse' }, { n: 7, v: 600, dir: 0.5, hand: 'mouse', late: 3 }, { n: 520, v: 600, dir: 0.5, hand: 'mouse' }, { n: 10 }],
+  // (three late pictures: down at the second, one left over; 500 on time: up, where the late count is set back; then
+  // late again: down at the second new late picture, not at the first. The GL tape's second look, G7)
+  'shutter-odd': [{ n: 8 }, { n: 30, v: 600, dir: 0.5, hand: 'mouse' }, { n: 10, v: 600, dir: 0.5, hand: 'mouse', late: 3 }, { n: 500, v: 600, dir: 0.5, hand: 'mouse' }, { n: 6, v: 600, dir: 0.5, hand: 'mouse', late: 3 }, { n: 10 }],
   // (the card's heat, reading by reading on each side of the Fluid's latch: on above 13.0 ms or a queue above 14.5, a
   // cool frame below 10.5 ms with a queue below 10.0, off after 30 of them; the timer's readings apart from the queue.
   // A queue one picture deep reads one picture's time: 16.7 ms at 60 Hz, 13.9 at 144 Hz, where it neither turns the
@@ -620,6 +625,9 @@ function fluidCells() {
   first = true;
   for (const device of ['desk-desktop_high', 'tablet-tablet_high', 'phone-mobile_mid']) {
     for (const view of ['H-uhp', 'E-wide']) for (const print of ['jets', 'fluid']) { add({ device, view, motion: 'shutter-long', print, ...(first ? { quick: true } : null) }, 'shutter: its taps down after late pictures, and up after calm ones'); first = false; }
+  }
+  for (const device of ['desk-desktop_high', 'tablet-tablet_high', 'phone-mobile_mid']) {
+    for (const view of ['H-uhp', 'E-wide']) for (const print of ['jets', 'fluid']) add({ device, view, motion: 'shutter-odd', print }, 'shutter: a late picture left over at a step down, then up, then late again (the late count set back at the step up)');
   }
 
   // Play at a held zoom, where the windows' rules under Play are read (the review's r03b: the zoom family held a zoom
