@@ -466,14 +466,17 @@ test('on this tree: a tool a test starts brings what it imports, and the folder 
   assert.ok(first.length >= 1, 'a unit file that starts tools/check.mjs');
   for (const u of first) {
     assert.deepEqual(reachOf(g, u).via.get('tools/check.mjs'), { from: u, kind: 'runs' }, u);
-    assert.ok(reachOf(g, u).via.has('src/turn.js'), `${u}: what tools/check.mjs imports (src/turn.js)`);
+    assert.ok(reachOf(g, u).via.has('src/turn.js'), `${u}: what tools/check.mjs imports (src/turn.js), itself or through the files it loads`);
   }
-  assert.ok(first.some((u) => why(u, 'src/turn.js') === 'runs tools/check.mjs, which imports src/turn.js'), first.map((u) => `${u}: ${why(u, 'src/turn.js')}`).join('\n'));
+  // (tools/check.mjs imported src/turn.js itself until the split; since, it loads the files of sections, which import
+  // the helper that imports src/turn.js: the chain's words name the files between)
+  const throughCheck = /^runs tools\/check\.mjs, which (?:.+, which )?imports src\/turn\.js$/;
+  assert.ok(first.some((u) => throughCheck.test(why(u, 'src/turn.js'))), first.map((u) => `${u}: ${why(u, 'src/turn.js')}`).join('\n'));
   // two steps on: a unit file that starts tools/ratchet.mjs, which starts tools/check.mjs
   const second = g.units.filter((u) => starts(u, 'tools/ratchet.mjs') && !starts(u, 'tools/check.mjs'));
   assert.ok(second.length >= 1, 'a unit file that starts tools/ratchet.mjs and not tools/check.mjs');
-  for (const u of second) assert.match(why(u, 'src/turn.js'), /runs tools\/check\.mjs, which imports src\/turn\.js$/, u);
-  assert.ok(second.some((u) => why(u, 'src/turn.js') === 'runs tools/ratchet.mjs, which runs tools/check.mjs, which imports src/turn.js'), second.map((u) => `${u}: ${why(u, 'src/turn.js')}`).join('\n'));
+  for (const u of second) assert.match(why(u, 'src/turn.js'), /runs tools\/check\.mjs, which (?:.+, which )?imports src\/turn\.js$/, u);
+  assert.ok(second.some((u) => /^runs tools\/ratchet\.mjs, which runs tools\/check\.mjs, which (?:.+, which )?imports src\/turn\.js$/.test(why(u, 'src/turn.js'))), second.map((u) => `${u}: ${why(u, 'src/turn.js')}`).join('\n'));
   assert.match(why('test/by-case.test.js', 'src/a-file-not-there-yet.js'), /lists src\//);
   assert.match(why('test/stage-none.test.js', 'src/a-file-not-there-yet.js'), /lists src\//);
   assert.match(why('test/pacer-beats.test.js', 'src/vendor/motion/a-file-not-there-yet.js'), /lists src\//);
@@ -490,18 +493,30 @@ test('the map: each file the page is built from has one area, and the map names 
   assert.ok(page.length > 200, `${page.length} files of the page`);
   const wrong = page.map((f) => [f, srcLinesOf(map, f)]).filter(([, lines]) => lines.length !== 1).map(([f, lines]) => `${f}: ${lines.length ? lines.map((l) => l[0]).join(', ') : 'no line'}`);
   assert.deepEqual(wrong, [], 'a file the page is built from needs one line in the src of tools/test-areas.json');
-  const named = new Set([...Object.values(map.src), ...Object.values(map.sections).flat()]);
+  const named = new Set([...Object.values(map.src), ...Object.values(map.also || map.sections).flat()]);
   assert.deepEqual([...named].filter((a) => !map.areas.includes(a)), []);
+  // (a folder of tools/check/ that holds sections is the home of its files: an area of the map)
+  const folders = new Set([...files].map(sectionFileArea).filter(Boolean));
+  assert.deepEqual([...folders].filter((a) => !map.areas.includes(a)), [], 'a folder of sections that is no area of the map');
 });
 
-test("the map: its ids are registered sections or retired ones, and every registered section has a home", () => {
-  const map = readMap(ROOT), listed = registered(), ids = new Set(listed.map((s) => s.id));
+// (the map gives each section its areas, its home first, under `sections`; once every section stands in a file of
+// tools/check/<area>/, whose folder is its home, the map keeps the areas a section also sweeps, under `also`: both are
+// read, areasOfSection)
+test("the map: its ids are registered sections or retired ones, and every registered section has a home, its file's folder or the map's first area", () => {
+  const map = readMap(ROOT), listed = registered(), ids = new Set(listed.map((s) => s.id)), lists = map.also || map.sections;
   assert.ok(listed.length > 200, `${listed.length} sections`);
-  const unknown = Object.keys(map.sections).filter((id) => !ids.has(id) && !(id in map.retired));
+  const unknown = Object.keys(lists).filter((id) => !ids.has(id) && !(id in map.retired));
   assert.deepEqual(unknown, [], 'an id of the map that tools/check.mjs does not register is a mistake, or retired with its reason');
   assert.deepEqual(Object.keys(map.retired).filter((id) => ids.has(id)), [], 'a retired id is registered again');
-  const homeless = listed.filter((s) => !(map.sections[s.id] && map.sections[s.id].length && map.areas.includes(map.sections[s.id][0])));
-  assert.deepEqual(homeless.map((s) => `${s.id} ${s.name.slice(0, 80)}`), [], 'a new section needs a line in the sections of tools/test-areas.json');
+  const homes = homesOf(real().ids);
+  const homeless = listed.filter((s) => !map.areas.includes(areasOfSection(map, s.id, homes.get(s.id))[0]));
+  assert.deepEqual(homeless.map((s) => `${s.id} ${s.name.slice(0, 80)}`), [], 'a new section needs a home: a file of tools/check/<area>/, or while it stands in tools/check.mjs a line in the sections of tools/test-areas.json');
+  // while the map gives the homes, a file of sections stands in the folder of its sections' home
+  if (!map.also) {
+    const astray = listed.filter((s) => homes.has(s.id) && homes.get(s.id) !== (map.sections[s.id] || [])[0]);
+    assert.deepEqual(astray.map((s) => `${s.id} in ${homes.get(s.id)}/, its home ${(map.sections[s.id] || [])[0]}: ${s.name.slice(0, 60)}`), [], 'a section whose file stands in another area than its home');
+  }
   assert.deepEqual(map.smoke.sections.filter((id) => !ids.has(id)), [], 'smoke names a section that is not registered');
 });
 
@@ -538,7 +553,8 @@ function real() {
   if (realOnce) return realOnce;
   const map = readMap(ROOT), graph = treeGraph(), listed = registered();
   const text = fs.readFileSync(path.join(ROOT, 'tools', 'check.mjs'), 'utf8'), outline = outlineOfCheck(text);
-  realOnce = { map, graph, listed, text, outline, ids: idsOfOutline(outline, listed), reach: sectionReachOf(text, graph, outline) };
+  const ids = idsOfSections(sectionUnitsOf({ outline, tree: graph.tree, read: (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8') }), listed);
+  realOnce = { map, graph, listed, text, outline, ids, reach: sectionReachOf(text, graph, outline) };
   return realOnce;
 }
 /** The selector's choice for changed files; `hunks` as git gives them for tools/check.mjs. */
@@ -548,13 +564,13 @@ function pick(files, hunks = []) {
 }
 const lineOf = (pred) => real().outline.statements.find(pred).first;
 const at = (line) => [{ oldStart: line, oldCount: 1, newStart: line, newCount: 1 }];
-const areaIds = (area) => real().listed.filter((s) => (real().map.sections[s.id] || []).includes(area)).map((s) => s.id);
+const areaIds = (area) => { const homes = homesOf(real().ids); return real().listed.filter((s) => areasOfSection(real().map, s.id, homes.get(s.id)).includes(area)).map((s) => s.id); };
 const sorted = (it) => [...it].sort();
 
-test('the rules: tools/check.mjs is read section by section, every registered section found in it', () => {
+test('the rules: every registered section is found once, in a statement of tools/check.mjs or in a file of tools/check/<area>/', () => {
   const r = real();
   assert.ok(r.outline, 'the two markers are there');
-  assert.ok(r.ids, 'the section() calls, in order, tell the same story as --list-json');
+  assert.ok(r.ids, 'the section() calls of its statements and of the files of sections tell the same story as --list-json');
   assert.deepEqual(sorted([...r.ids.values()].flat()), sorted(r.listed.map((s) => s.id)));
 });
 
@@ -602,30 +618,37 @@ test('the rules: another tool brings the smoke, and the sections that use what t
 
 // The reviewer's finding M1 (Sun 13 Dec 2026): sections whose own code imported or read the changed file were left out
 // ("tools/jets-list.mjs" took the smoke and none of the four sections that import it). The rule is swept here over
-// every section of tools/check.mjs, against an oracle worked out in this test: the files each statement names in node
-// (factsOf of its text: imports, runs, reads), gathered over the section's own statement and every statement it uses
-// by name (of the head, between sections, of the runner), to a fixed point; and one step on, what each of those
-// imports and runs imports.
-test("the rules: a section comes with every file its code in node imports, runs or reads, its helpers' (in the head or between sections) and one step on", () => {
+// every section, against an oracle worked out in this test. A section still in tools/check.mjs: the files each
+// statement names in node (factsOf of its text: imports, runs, reads), gathered over the section's own statement and
+// every statement it uses by name (of the head, between sections, of the runner), to a fixed point. A file of sections
+// (the split): the files it and every file of tools/check/ it imports (its helpers, the harness), to a fixed point,
+// name. Then, for both, one step on: what each of those imports and runs imports.
+test("the rules: a section comes with every file its code in node imports, runs or reads, its helpers' (in the head, between sections, or the files of helpers it imports) and one step on", () => {
   const r = real(), lines = r.text.split('\n'), sts = r.outline.statements;
   const textOf = (st) => lines.slice(st.from - 1, st.to).join('\n');
   const declares = new Map();
   sts.forEach((st, j) => { for (const n of st.names) declares.set(n, [...(declares.get(n) || []), j]); });
   const want = new Map();
-  const add = (file, i) => { if (file === 'tools/check.mjs') return; const s = want.get(file) || new Set(); for (const id of r.ids.get(i)) s.add(id); want.set(file, s); };
+  const add = (file, key) => { if (file === 'tools/check.mjs' || file === key) return; const s = want.get(file) || new Set(); for (const id of r.ids.get(key)) s.add(id); want.set(file, s); };
+  const named = (f, key) => {
+    for (const p of [...f.imports, ...f.runs, ...f.reads]) add(p, key);
+    for (const p of [...f.imports, ...f.runs]) for (const q of r.graph.facts.get(p)?.imports || []) add(q, key);
+  };
   let sections = 0;
   sts.forEach((st, i) => {
     if (!st.calls.length) return;
     sections++;
     const seen = new Set([i]), todo = [i];
     while (todo.length) { const j = todo.pop(); for (const n of sts[j].refs) for (const k of declares.get(n) || []) if (!seen.has(k)) { seen.add(k); todo.push(k); } }
-    for (const j of seen) {
-      const f = factsOf(textOf(sts[j]), 'tools/check.mjs', r.graph.tree);
-      for (const p of [...f.imports, ...f.runs, ...f.reads]) add(p, i);
-      for (const p of [...f.imports, ...f.runs]) for (const q of r.graph.facts.get(p)?.imports || []) add(q, i);
-    }
+    for (const j of seen) named(factsOf(textOf(sts[j]), 'tools/check.mjs', r.graph.tree), i);
   });
-  assert.ok(sections > 200 && want.size > 20, `${sections} section statements, ${want.size} files they reach`);
+  for (const key of [...r.ids.keys()].filter((k) => typeof k === 'string')) {
+    sections++;
+    const seen = new Set([key]), todo = [key];
+    while (todo.length) { const f = todo.pop(); for (const q of r.graph.facts.get(f)?.imports || []) if (q.startsWith('tools/check/') && !seen.has(q)) { seen.add(q); todo.push(q); } }
+    for (const f of seen) named(r.graph.facts.get(f), key);
+  }
+  assert.ok(sections > 200 && want.size > 20, `${sections} section statements and files, ${want.size} files they reach`);
   const missing = [];
   for (const [file, ids] of want) {
     const sel = pick([file]);
@@ -634,50 +657,83 @@ test("the rules: a section comes with every file its code in node imports, runs 
   }
   assert.deepEqual(missing, [], 'a section left out though its code in node imports, runs or reads the changed file');
   // the reviewer's cases, in words: a section's own import; a helper between sections (PICK_M); a helper of the head
-  // made from what the head imports (uhpFrame, from CHART); the harness's library, which every section stands on
-  const own = sts.filter((st) => st.calls.length && textOf(st).includes("'jets-list.mjs'")).flatMap((st) => r.ids.get(sts.indexOf(st)));
+  // made from what the head imports (uhpFrame, from CHART); the harness's library, which every section stands on. The
+  // words name the files between as the split has left them: "uses PICK_M (tools/check.mjs:19036), which imports
+  // src/paint-pick.js" in tools/check.mjs; "uses uhpFrame (tools/check.mjs:70), which imports
+  // tools/check/helpers/uhp-frame.mjs, ..." where the entry loads the helper; "imports tools/check/helpers/..." in a file
+  const own = [
+    ...sts.filter((st) => st.calls.length && textOf(st).includes("'jets-list.mjs'")).flatMap((st) => r.ids.get(sts.indexOf(st))),
+    ...[...r.ids].filter(([k]) => typeof k === 'string' && fs.readFileSync(path.join(ROOT, k), 'utf8').includes("'jets-list.mjs'")).flatMap(([, l]) => l),
+  ];
   assert.ok(own.length >= 1);
   const jets = pick(['tools/jets-list.mjs']);
   for (const id of own) assert.match(jets.sections.ids.get(id) || '', /^it imports tools\/jets-list\.mjs$/, id);
-  const paint = [...pick(['src/paint-pick.js']).sections.ids.values()];
-  assert.ok(paint.some((why) => /^it uses PICK_M \(tools\/check\.mjs:\d+\), which imports src\/paint-pick\.js$/.test(why)), 'PICK_M, a helper between sections');
+  const through = (why, name, file, src) => /^it (?:uses|imports) /.test(why) && (why.includes(`uses ${name} (tools/check.mjs:`) || why.includes(`imports tools/check/helpers/${file}.mjs,`)) && why.endsWith(`, which imports ${src}`);
+  // (PICK_M, which one section alone uses, goes with it into its file: there the section imports src/paint-pick.js
+  // itself)
+  const pickers = [
+    ...sts.filter((st) => st.calls.length && st.refs.has('PICK_M')).flatMap((st) => r.ids.get(sts.indexOf(st))),
+    ...[...r.ids].filter(([k]) => typeof k === 'string' && /\bPICK_M\b/.test(fs.readFileSync(path.join(ROOT, k), 'utf8'))).flatMap(([, l]) => l),
+  ];
+  assert.ok(pickers.length >= 1, 'a section that uses PICK_M');
+  const paint = pick(['src/paint-pick.js']).sections.ids;
+  for (const id of pickers) {
+    const why = paint.get(id) || '';
+    assert.ok(through(why, 'PICK_M', 'pick-m', 'src/paint-pick.js') || (why === 'it imports src/paint-pick.js' && !sts.some((st) => st.names.has('PICK_M'))), `PICK_M, a helper between sections: ${id} ${why}`);
+  }
   const chart = [...pick(['src/chart.js']).sections.ids.values()];
-  assert.ok(chart.some((why) => /^it uses (?:middleOf \(tools\/check\.mjs:\d+\), which uses )?uhpFrame \(tools\/check\.mjs:\d+\), which uses CHART \(tools\/check\.mjs:\d+\), which imports src\/chart\.js$/.test(why)), 'uhpFrame, a helper of the head');
+  assert.ok(chart.some((why) => through(why, 'uhpFrame', 'uhp-frame', 'src/chart.js') && /CHART|helpers\/chart\.mjs/.test(why)), 'uhpFrame, a helper of the head made from CHART');
   const lib = pick(['tools/lib/ratchet.mjs']);
   assert.equal(lib.whole, false);
   assert.deepEqual(sorted(lib.sections.ids.keys()), sorted(r.listed.map((s) => s.id)), 'every section stands on section(), made from its sectionIdOf');
 });
 
-test("the rules: a change of tools/check.mjs brings the sections its lines stand in, the users of a name they declare, and the smoke; its head and runner everything", () => {
-  const r = real(), smoke = r.map.smoke.sections;
-  const desk = r.outline.statements.findIndex((st) => (r.ids.get(r.outline.statements.indexOf(st)) || []).includes('sec:f4ed38e7d389'));
-  const deskLine = r.outline.statements[desk].first;
-  assert.deepEqual(sorted(pick(['tools/check.mjs'], at(deskLine + 3)).sections.ids.keys()), sorted(new Set(['sec:f4ed38e7d389', ...smoke])));
-  const other = r.listed.find((s) => !smoke.includes(s.id) && !s.solo);
-  const otherLine = r.outline.statements[[...r.ids].find(([, ids]) => ids.includes(other.id))[0]].first;
-  assert.deepEqual(sorted(pick(['tools/check.mjs'], at(otherLine)).sections.ids.keys()), sorted(new Set([other.id, ...smoke])));
-  // a helper between sections: the sections that use it, and those that use the helpers made from it
-  const helpers = pick(['tools/check.mjs'], at(lineOf((st) => st.names.has('secondNoteHelpers'))));
-  assert.equal(helpers.whole, false);
-  const only = r.outline.statements.filter((st) => st.calls.length && !st.refs.has('secondNoteHelpers') && (st.refs.has('runSecondNoteMain') || st.refs.has('runSecondNoteSlides')));
-  assert.ok(only.length >= 1, 'a section that names only a helper made from secondNoteHelpers');
-  for (const st of r.outline.statements.filter((x) => x.calls.length && ['secondNoteHelpers', 'runSecondNoteMain', 'runSecondNoteSlides'].some((n) => x.refs.has(n)))) {
-    for (const id of r.ids.get(r.outline.statements.indexOf(st))) assert.match(helpers.sections.ids.get(id) || '', /^it uses /, id);
+// (while the split is under way tools/check.mjs holds some sections and the files of tools/check/<area>/ the others:
+// each part of this rule is held on the tree as far as it has gone, and on the fixtures above in full)
+test("the rules: a change of tools/check.mjs brings the sections its lines stand in, the users of a name they declare, and the smoke; its head and runner everything; a file of sections the sections it registers and the smoke", () => {
+  const r = real(), smoke = r.map.smoke.sections, sts = r.outline.statements;
+  const statementOf = (id) => [...r.ids].find(([k, l]) => typeof k === 'number' && l.includes(id))?.[0];
+  const inCheck = r.listed.filter((s) => statementOf(s.id) !== undefined), inFiles = [...r.ids].filter(([k]) => typeof k === 'string');
+  assert.ok(inCheck.length + inFiles.reduce((n, [, l]) => n + l.length, 0) === r.listed.length);
+  // a section of tools/check.mjs, of the smoke or not: a line of it brings it and the smoke
+  for (const s of [inCheck.find((x) => smoke.includes(x.id)), inCheck.find((x) => !smoke.includes(x.id) && !x.solo)].filter(Boolean)) {
+    const st = sts[statementOf(s.id)];
+    assert.deepEqual(sorted(pick(['tools/check.mjs'], at(Math.min(st.first + 3, st.to))).sections.ids.keys()), sorted(new Set([s.id, ...smoke])), s.name.slice(0, 60));
   }
-  // the harness and the runner: a line changed there, a line added there, a line taken out there
-  for (const line of [lineOf((st) => st.names.has('section')), lineOf((st) => st.region === 'runner')]) {
+  // a helper between sections: the sections that use it, and those that use the helpers made from it
+  const helperSt = sts.find((st) => st.region === 'sections' && st.names.has('secondNoteHelpers'));
+  if (helperSt) {
+    const helpers = pick(['tools/check.mjs'], at(helperSt.first));
+    assert.equal(helpers.whole, false);
+    const only = sts.filter((st) => st.calls.length && !st.refs.has('secondNoteHelpers') && (st.refs.has('runSecondNoteMain') || st.refs.has('runSecondNoteSlides')));
+    assert.ok(only.length >= 1, 'a section that names only a helper made from secondNoteHelpers');
+    for (const st of sts.filter((x) => x.calls.length && ['secondNoteHelpers', 'runSecondNoteMain', 'runSecondNoteSlides'].some((n) => x.refs.has(n)))) {
+      for (const id of r.ids.get(sts.indexOf(st))) assert.match(helpers.sections.ids.get(id) || '', /^it uses /, id);
+    }
+  }
+  // the harness (the head) and the runner: a line changed there, a line added there, a line taken out there
+  const headSt = sts.find((st) => st.region === 'head' && st.names.has('section')) || sts.find((st) => st.region === 'head');
+  for (const line of [headSt.first, lineOf((st) => st.region === 'runner')]) {
     for (const hunks of [at(line), [{ oldStart: line, oldCount: 0, newStart: line + 1, newCount: 1 }], [{ oldStart: line, oldCount: 1, newStart: line - 1, newCount: 0 }]]) {
       const sel = pick(['tools/check.mjs'], hunks);
       assert.ok(sel.whole && sel.sections.all, `line ${line}: ${JSON.stringify(hunks)}`);
     }
   }
   // lines taken out between two sections bring both (git names the line before the gap)
-  const j = r.outline.statements.findIndex((st, i) => i > 0 && st.calls.length && r.outline.statements[i - 1].calls.length && r.outline.statements[i - 1].region === 'sections');
-  const [one, two] = [r.ids.get(j - 1), r.ids.get(j)], from = r.outline.statements[j].from;
-  assert.equal(r.outline.statements[j - 1].to, from - 1);
-  const gap = pick(['tools/check.mjs'], [{ oldStart: from, oldCount: 2, newStart: from - 1, newCount: 0 }]);
-  assert.equal(gap.whole, false);
-  for (const id of [...one, ...two]) assert.ok(gap.sections.ids.has(id), `${id}, on a side of the gap`);
+  const j = sts.findIndex((st, i) => i > 0 && st.calls.length && sts[i - 1].calls.length && sts[i - 1].region === 'sections');
+  if (j > 0) {
+    const [one, two] = [r.ids.get(j - 1), r.ids.get(j)], from = sts[j].from;
+    assert.equal(sts[j - 1].to, from - 1);
+    const gap = pick(['tools/check.mjs'], [{ oldStart: from, oldCount: 2, newStart: from - 1, newCount: 0 }]);
+    assert.equal(gap.whole, false);
+    for (const id of [...one, ...two]) assert.ok(gap.sections.ids.has(id), `${id}, on a side of the gap`);
+  }
+  // a file of sections: the sections it registers and the smoke, not its whole area
+  for (const [file, list] of inFiles) {
+    const sel = pick([file]);
+    assert.equal(sel.whole, false, file);
+    assert.deepEqual(sorted(sel.sections.ids.keys()), sorted(new Set([...list, ...smoke])), file);
+  }
 });
 
 // ------------------------------------------------------------------------------------------------ the default path
