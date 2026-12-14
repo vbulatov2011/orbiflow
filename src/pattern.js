@@ -1639,8 +1639,7 @@ export function playableNearH(model, pt, reach) {
           const py = m3 * cp[0] + m4 * cp[1] + m5 * cp[2];
           const pz = m6 * cp[0] + m7 * cp[1] + m8 * cp[2];
           if (pz * pz0 - px * px0 - py * py0 <= zNear) {
-            const sl = 4e-13 * pz * pz;
-            if (seenK.addXYZ(em.k, 0, px, py, pz, sl > 1e-6 ? sl : 1e-6)) corners.push({ k: em.k, p: [px, py, pz] });
+            if (seenK.addXYZ(em.k, 0, px, py, pz, TileSet.slack(pz))) corners.push({ k: em.k, p: [px, py, pz] });
           }
           continue;
         }
@@ -1651,8 +1650,7 @@ export function playableNearH(model, pt, reach) {
           const py = m3 * P[0] + m4 * P[1] + m5 * P[2];
           const pz = m6 * P[0] + m7 * P[1] + m8 * P[2];
           if (pz * pz0 - px * px0 - py * py0 <= zNear) {
-            const sl = 4e-13 * pz * pz;
-            if (seenP.addXYZ(em.f, 0, px, py, pz, sl > 1e-6 ? sl : 1e-6)) cones.push({ f: em.f, p: [px, py, pz] });
+            if (seenP.addXYZ(em.f, 0, px, py, pz, TileSet.slack(pz))) cones.push({ f: em.f, p: [px, py, pz] });
           }
         } else if (k3 === 3 || k3 === 1) {
           const Xv = par === 0 ? em.X0 : em.X1;
