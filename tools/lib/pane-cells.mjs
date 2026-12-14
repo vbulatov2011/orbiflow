@@ -1,0 +1,336 @@
+// pane-cells.mjs — the script the pane's tape plays (tools/lib/pane-tape.mjs): steps in sequence on one pane, made by
+// a seeded generator, so that what the pane keeps between frames (the rim and its key, the last path and scale, the
+// zoom's step, the names, the uhp collars' cache, the folding pass) is part of what is recorded.
+//
+// A step is plain data, the same whatever tree plays it: { op, v (the view: what draw2 would hand), a (what each
+// painter answers), dt (ms the clock moves first), label }. The surfaces are real ones, made by the tree's own
+// model.js and pattern.js (spec-painters.md, lane T: `3333`, `*632`, `2222`, a frieze `*22∞`, `532`; and the bad
+// orbifold `23`, the funnels, rungs and one mirror of `f*`, the cusps of `23∞`, and more, each for what the others
+// lack: SURFACES), with marks, selections, names, rings and
+// previews; zoom runs; rims kept and revisited; the screen and matchMedia both ways (the globe's two phone rules); a
+// canvas lost and restored; the folding pass made, taken away and handed; redrawGL, reprojectGL and draw2's second
+// draw.
+//
+// HOW A RUN IS MADE: a tour. The surfaces in a seeded order, each in every one of its charts, a block of frames in
+// each; a block begins in one of the MODES (how the page stands: the pattern alone, with the marks off and something
+// chosen, the Fluid over it, the Clocks under it, the pane over it, the weave, the commas, names and rings...) and
+// is then changed a little from frame to frame (the hand moves or stops, a zoom runs, the marks are turned off, a
+// print is changed). Between frames, now and then, what the page does to the pane besides drawing: the screen and
+// the pointer change, the window is resized, the canvas is lost and restored, the flags change, the folding pass is
+// lost or handed, the picture is reprojected or redrawn, a painter is warmed, the anchor dropped, the names reset.
+// The painters' answers are drawn for each step: mostly "drew", sometimes "could not", at every try.
+//
+// RUNS: the runs a record is made of, each a pane of its own size (the laptop, the phone, the tablet, and one with no
+// WebGL2 at all, where the pane draws in 2D alone). QUICK: a shorter tour of each, for a lane's edits and the test.
+
+export const PANES = Object.freeze({
+  desk: Object.freeze({ W: 900, H: 700, dpr: 2, screen: [1440, 900], inner: [1440, 860], coarse: false }),
+  phone: Object.freeze({ W: 412, H: 640, dpr: 2, screen: [412, 915], inner: [412, 860], coarse: true }),
+  tablet: Object.freeze({ W: 1024, H: 720, dpr: 2, screen: [1366, 1024], inner: [1366, 980], coarse: true }),
+  nogl: Object.freeze({ W: 900, H: 700, dpr: 2, screen: [1440, 900], inner: [1440, 860], coarse: false, noWebGL2: true }),
+});
+
+export const RUNS = Object.freeze([
+  { id: 'desk-1', seed: 1, pane: 'desk', steps: 1400, block: 8 },
+  { id: 'phone-2', seed: 2, pane: 'phone', steps: 1100, block: 6 },
+  { id: 'tablet-3', seed: 3, pane: 'tablet', steps: 1100, block: 6 },
+  { id: 'desk-4', seed: 4, pane: 'desk', steps: 1100, block: 4 },
+  { id: 'nogl-5', seed: 5, pane: 'nogl', steps: 600, block: 3 },
+]);
+export const QUICK = Object.freeze([
+  { id: 'desk-q', seed: 11, pane: 'desk', steps: 600, block: 1 },
+  { id: 'phone-q', seed: 12, pane: 'phone', steps: 300, block: 1 },
+  { id: 'nogl-q', seed: 13, pane: 'nogl', steps: 150, block: 1 },
+]);
+
+export const SURFACES = Object.freeze({
+  3333: { kind: 'H', charts: ['disc', 'uhp', 'klein'] },
+  '*632': { kind: 'E', charts: ['plane', 'proj', 'riemann'] },
+  532: { kind: 'S', charts: ['globe', 'stereo', 'peirce', 'projdisc', 'lambert'] },
+  '3×': { kind: 'S', charts: ['globe', 'projdisc'] },          // (a sphere with a glide: its marks' glides)
+  '3*2': { kind: 'S', charts: ['stereo', 'globe'] },            // (a sphere with mirrors: its marks' stretches)
+  2222: { kind: 'E', charts: ['plane', 'proj'] },
+  '*22∞': { kind: 'E', charts: ['plane', 'ring'] },
+  '2*∞': { kind: 'E', charts: ['ring', 'plane'] },           // (a frieze's open edges, and its glide)
+  '*∞∞': { kind: 'E', charts: ['plane', 'ring'] },           // (a frieze of open edges alone: no mirror, no glide)
+  'f*': { kind: 'H', charts: ['disc', 'uhp'] },                // (funnels and rungs, and one line of mirror: the waist)
+  '23∞': { kind: 'H', charts: ['uhp', 'disc'] },              // (cusps: points at infinity)
+  '2*23': { kind: 'H', charts: ['disc', 'uhp'] },             // (a crown: arcs of mirror and its stretches)
+  '*3×': { kind: 'H', charts: ['disc', 'klein'] },            // (crosscaps' lines)
+  '4*2': { kind: 'E', charts: ['plane', 'riemann'] },         // (glides and mirrors)
+  '*5•': { kind: 'E', charts: ['plane', 'logpolar', 'riemann'] },   // (a rosette: its whole fitted, the log-polar chart)
+  '*•': { kind: 'E', charts: ['plane', 'logpolar'] },        // (a rosette of one line of mirror)
+  23: { kind: 'B', charts: ['disc'] },
+});
+const SIGS = Object.keys(SURFACES);
+const PRINTS = ['none', 'chain', 'chain', 'chain', 'pebbles', 'ripples', 'rings', 'outlines', 'odd'];
+
+/** How the page stands at the start of a block (each a patch of the view). */
+export const MODES = Object.freeze({
+  plain: { marks: true, names: false },
+  bare: { marks: false, names: false },
+  named: { marks: true, names: true, rest: true },
+  chosen: { marks: false, selCones: [0], mark: [1] },
+  selected: { marks: true, selCones: [0], selCuts: [1] },
+  ringed: { marks: true, rings: true },
+  preview: { marks: true, preview: true },
+  fluid: { fluid: true, marks: false, under: 'none' },
+  fluidSkip: { fluid: true, skip: true, marks: false },
+  fluidMesh: { fluid: true, under: 'mesh', marks: false },
+  fluidPaint: { fluid: true, under: 'paint', marks: true },
+  clocks: { fluid: true, clocks: true, marks: false },
+  scrolls: { fluid: true, clocks: true, scrolls: true, marks: true },
+  over: { over: true, marks: true },
+  weave: { weave: 'plain', print: 'none' },
+  kagome: { weave: 'kagome', print: 'none' },
+  commas: { commas: true, print: 'none' },
+  commasChain: { commas: true, print: 'outlines' },
+  commasBare: { commas: 'bare', print: 'chain' },
+  commasAbsent: { commas: 'absent', print: 'none', weave: 'plain' },
+  sharp: { captureSharp: true, marks: true },
+  coarse: { lod: 0.7, drsTier: 1, fastCollar: 'list' },
+});
+const MODE_NAMES = Object.keys(MODES);
+/**
+ * What lies under or over the pattern: each, in turn, at the head of every block where it can change what the pane
+ * does (the Clocks' through page.js's block). `on`: the worlds it is played in: S the sphere, P a projected flat
+ * chart, F a plane (the hyperbolic charts and the flat plane), where every painter may be tried.
+ */
+export const LAYERS = Object.freeze([
+  { on: 'SPF' },
+  { on: 'SPF', fluid: true, under: 'none' },
+  { on: 'SPF', fluid: true, under: 'paint' },
+  { on: 'PF', fluid: true, under: 'mesh' },
+  { on: 'PF', fluid: true, under: 'meshNo' },
+  { on: 'SPF', fluid: true, clocks: true },
+  { on: 'SPF', fluid: true, clocks: true, scrolls: true },
+  { on: 'PF', over: true },
+  { on: 'SPF', fluid: true, skip: true },
+  // (what the strands' painter is handed: commas alone or over outlines, drawn in GL at rest or only while they move,
+  // and the weaves; the flags as the page's address can set them, put back after the frame)
+  { on: 'F', commas: true, print: 'none', flags: { 'commas.gl': true, 'commas.glRest': false }, zoomNear: true },
+  { on: 'F', commas: true, print: 'outlines', flags: { 'commas.gl': true, 'commas.glRest': false }, zoomNear: true },
+  { on: 'PF', commas: true, print: 'none', flags: { 'commas.gl': false } },
+  { on: 'PF', weave: 'plain', print: 'none', flags: { 'weave.gl': false } },
+  { on: 'PF', weave: 'kagome', print: 'none' },
+]);
+const FLAGS_AS_THEY_STAND = Object.freeze({ 'commas.gl': true, 'weave.gl': true, 'commas.glRest': true });
+/**
+ * The globe's phone rule for drawing (disc.js, the sphere's GL try: the screen's short side, or a coarse pointer and
+ * the window's short side, at most 500 CSS px), met from both sides of its edges: in the sphere's blocks, one of these
+ * before each frame of the layers, in turn. [screen, window, coarse pointer]
+ */
+export const PHONE_EDGES = Object.freeze([
+  [[500, 900], [1280, 800], false], [[501, 900], [1280, 800], false],
+  [[1440, 900], [500, 800], true], [[1440, 900], [501, 800], true],
+  [[1440, 900], [412, 860], false], [[412, 915], [412, 860], true],
+]);
+/** What a mode may set: put back as the surface's plain view stands before the next mode is laid on. */
+const MODE_KEYS = ['marks', 'names', 'rest', 'selCones', 'selCuts', 'mark', 'rings', 'preview', 'fluid', 'skip', 'under', 'clocks', 'scrolls', 'over', 'weave', 'commas', 'print', 'captureSharp', 'lod', 'drsTier', 'fastCollar'];
+
+/** mulberry32: the same numbers on every machine. */
+export function seeded(seed) {
+  let a = (seed >>> 0) || 0x9e3779b9;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** The script of one run: { pane, steps }. */
+export function paneScript({ seed, pane, steps: count, block = 10 }) {
+  const P = PANES[pane];
+  if (!P) throw new Error(`no pane '${pane}': ${Object.keys(PANES).join(', ')}`);
+  const rnd = seeded(seed);
+  const pick = (a) => a[Math.floor(rnd() * a.length)];
+  const chance = (p) => rnd() < p;
+  const shuffle = (a) => { const b = a.slice(); for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+  const steps = [];
+  let v = null, passN = 0;
+
+  const baseView = (sig, chart) => ({
+    sig, kind: SURFACES[sig].kind, chart, zoom: 1, dark: chance(0.3), marks: true, names: false, rest: pick([undefined, true, true, false]),
+    print: SURFACES[sig].kind === 'B' ? 'none' : pick(PRINTS), weave: null, commas: false, over: false, fluid: false, skip: false, under: 'none',
+    clocks: false, scrolls: false, lod: 0, drsTier: 0, captureSharp: false, useDomainGL: pick([undefined, undefined, true, false]),
+    canon: SURFACES[sig].kind === 'S' ? chance(0.85) : false, skipView: SURFACES[sig].kind === 'S' && chance(0.3), selCones: [], selCuts: [], mark: null, rings: false, preview: false,
+    fastCollar: false, coarseCollar: false, levelGap: 0, motion: 'none', fallback: null, turned: SURFACES[sig].kind === 'H' && chance(0.3),
+    euclidKey: SURFACES[sig].kind === 'E' && chance(0.15), chartKey: SURFACES[sig].kind === 'S' && chance(0.2),
+    turnView: false, lpPan: 0, pan: false, markUnit: false, sceneR: false, cutInk: false,
+  });
+  const answers = () => {
+    const cones = chance(0.75), lines = chance(0.75), segs = chance(0.75);
+    return {
+      ready: chance(0.93),
+      strands: { draw: chance(0.88), anchor: chance(0.65), blur: chance(0.4) ? { on: true, passes: pick([1, 2]), taps: pick([8, 12]) } : null, cones, lines, segs, ideal: chance(0.5), overlay: chance(0.4), drs: pick([1, 1, 0.85, 0.74]) },
+      blur: { reach: chance(0.85), draw: chance(0.85), passes: pick([1, 2]), taps: pick([8, 12]) },
+      mesh: { reach: chance(0.85), draw: chance(0.85), marks: { cones: chance(0.7), lines: chance(0.6), segs: chance(0.6), ideal: chance(0.5) } },
+      sphere: { draw: chance(0.82), blur: chance(0.45), marksInTex: pick([true, true, false, undefined]), ppt: pick([1, 1, 1.3, 0.8]), face: pick([512, 768]) },
+      reproj: { draw: chance(0.85), blur: chance(0.5) },
+      pass: { ready: chance(0.95), can: chance(0.82), draw: chance(0.82), reason: pick(['bake-failed', 'cannot-render', 'no-domain']), crisp: chance(0.5), coarse: chance(0.3),
+        info: { blur: chance(0.4), cones, lines: chance(0.8), segs: chance(0.8), ideal: chance(0.5), overlay: chance(0.4), drs: pick([1, 1, 0.8]), ppt: pick([undefined, undefined, 1.4, 0.9]), atlasPpt: pick([undefined, 0.5, 2]) } },
+      clocks: { on: !!v.clocks, mesh: chance(0.85), shuttered: v.clocks ? pick([0, 0, 0, 8]) : 0, exposed: chance(0.5), steps: pick([0, 1, 2]), passes: pick([1, 2]), layout: !!v.clocks, scrolls: !!v.scrolls },
+    };
+  };
+  const labelOf = (op, view) => {
+    const bits = [op, `${view.kind}:${view.sig}`, view.chart, `z${view.zoom}`, view.print];
+    if (view.marks === false) bits.push('marks-off');
+    if (view.names) bits.push('names');
+    if (view.selCones.length || view.selCuts.length) bits.push('sel');
+    if (view.mark) bits.push('mark');
+    if (view.rings) bits.push('ring');
+    if (view.preview) bits.push('preview');
+    if (view.weave) bits.push('weave:' + view.weave);
+    if (view.commas) bits.push(view.commas === true ? 'commas' : 'commas:' + view.commas);
+    if (view.skipView) bits.push('no-view-scene');
+    if (view.turned) bits.push('turned');
+    if (view.euclidKey) bits.push('euclidChart-key');
+    if (view.chartKey) bits.push('chart-key');
+    if (view.turnView || view.lpPan || view.pan) bits.push('panned');
+    if (view.over) bits.push('over');
+    if (view.fluid) bits.push(view.skip ? 'fluid-skip' : 'fluid');
+    if (view.under !== 'none') bits.push('under:' + view.under);
+    if (view.clocks) bits.push(view.scrolls ? 'scrolls' : 'clocks');
+    if (view.motion && view.motion !== 'none') bits.push('motion:' + view.motion);
+    if (view.lod || view.drsTier) bits.push(`lod${view.lod}/${view.drsTier}`);
+    if (view.captureSharp) bits.push('sharp');
+    if (view.useDomainGL !== undefined) bits.push('fold:' + view.useDomainGL);
+    if (view.canon) bits.push('canon');
+    if (view.dark) bits.push('dark');
+    if (view.fallback) bits.push('fallback:' + view.fallback);
+    if (view.zoomNear) bits.push('zoom-a-hair');
+    return bits.join(' ');
+  };
+  const snap = () => ({ ...v, selCones: v.selCones.slice(), selCuts: v.selCuts.slice(), mark: v.mark ? v.mark.slice() : null });
+  const push = (step) => { if (steps.length < count) steps.push(step); };
+  const full = () => steps.length >= count;
+
+  // a change of the view from one frame to the next
+  const tweak = () => {
+    const what = pick(['marks', 'names', 'sel', 'mark', 'rings', 'preview', 'print', 'over', 'fluid', 'clocks', 'dark', 'lod', 'sharp', 'rest', 'fold', 'canon', 'weave', 'commas', 'collar', 'levels', 'mode', 'view', 'hand', 'hand', 'units']);
+    if (what === 'marks') v.marks = !v.marks;
+    else if (what === 'names') v.names = !v.names;
+    else if (what === 'sel') { v.selCones = chance(0.5) ? [0] : []; v.selCuts = chance(0.3) ? [1] : []; }
+    else if (what === 'mark') v.mark = pick([null, [1], []]);
+    else if (what === 'units') { v.markUnit = !v.markUnit; v.sceneR = !v.sceneR; v.cutInk = !v.cutInk; }
+    else if (what === 'rings') v.rings = !v.rings;
+    else if (what === 'preview') v.preview = !v.preview;
+    else if (what === 'print') v.print = pick(PRINTS);
+    else if (what === 'over') v.over = !v.over;
+    else if (what === 'fluid') { v.fluid = !v.fluid; v.skip = v.fluid && chance(0.2); v.under = v.fluid ? pick(['none', 'paint', 'mesh', 'meshNo']) : 'none'; v.clocks = false; v.scrolls = false; }
+    else if (what === 'clocks') { v.clocks = !v.clocks; v.scrolls = v.clocks && chance(0.4); v.fluid = v.clocks || (v.fluid && chance(0.5)); v.under = 'none'; v.skip = false; }
+    else if (what === 'dark') v.dark = !v.dark;
+    else if (what === 'lod') { const l = pick([[0, 0], [0.245, 0], [0.25, 0], [0.3, 0], [0.7, 0], [0, 1], [0, 2]]); v.lod = l[0]; v.drsTier = l[1]; }
+    else if (what === 'sharp') v.captureSharp = !v.captureSharp;
+    else if (what === 'rest') v.rest = pick([undefined, true, false]);
+    else if (what === 'fold') v.useDomainGL = pick([undefined, true, false]);
+    else if (what === 'canon') v.canon = !v.canon;
+    else if (what === 'weave') v.weave = v.weave ? null : pick(['plain', 'kagome']);
+    else if (what === 'commas') v.commas = v.commas ? false : pick([true, true, 'bare', 'absent']);
+    else if (what === 'view') { v.skipView = !v.skipView; v.turned = !v.turned; v.euclidKey = !v.euclidKey && v.kind === 'E'; v.chartKey = !v.chartKey && v.kind === 'S'; }
+    else if (what === 'hand') { v.turnView = !v.turnView; v.lpPan = v.lpPan ? 0 : 0.25; v.pan = !v.pan; }
+    else if (what === 'collar') { v.fastCollar = pick([false, 'list', 'parts']); v.coarseCollar = chance(0.3); }
+    else if (what === 'levels') v.levelGap = v.levelGap ? 0 : 0.3;
+    else if (what === 'mode') Object.assign(v, MODES[pick(MODE_NAMES)]);
+  };
+  // what the page does to the pane besides drawing
+  const aside = () => {
+    const r = rnd();
+    if (r < 0.14) {
+      const phone = chance(0.5);
+      // (the phone rules' edge, 500 CSS px, met from both sides: a short side of 500 and of 501)
+      push({ op: 'env', screen: phone ? pick([[412, 915], [390, 844], [500, 900], [501, 900]]) : pick([[1440, 900], [1366, 1024]]), inner: pick([[412, 860], [1280, 800], [500, 800], [501, 800]]), coarse: chance(0.5), a: answers(), dt: 0, label: 'env' });
+    } else if (r < 0.22) {
+      const big = chance(0.5);
+      push({ op: 'resize', rect: big ? [P.W, P.H] : [Math.round(P.W * 0.8), Math.round(P.H * 0.9)], dpr: pick([2, 2, 1.5]), a: answers(), dt: 0, label: 'resize' });
+    } else if (r < 0.28) push({ op: 'restored', a: answers(), dt: 0, label: 'context restored' });
+    else if (r < 0.38) push({ op: 'flags', f: { 'commas.gl': chance(0.7), 'weave.gl': chance(0.7), 'commas.glRest': chance(0.5) }, a: answers(), dt: 0, label: 'flags' });
+    else if (r < 0.50) { const how = pick(['lose', 'lose', 'hand', 'none', 'hand']); push({ op: 'pass', how, n: ++passN, a: answers(), dt: 0, label: 'pass ' + how }); }
+    else if (r < 0.62) push({ op: 'redraw', a: answers(), dt: 16.667, label: 'redrawGL' });
+    else if (r < 0.76 && v.kind !== 'B') push({ op: 'warm', what: pick(['sphere', 'folding', 'targets']), v: snap(), a: answers(), dt: 0, label: 'warm' });
+    else if (r < 0.84) push({ op: 'drop', a: answers(), dt: 0, label: 'invalidateSharpAnchor' });
+    else push({ op: 'names', how: pick(['reset', 'settle', 'moved']), a: answers(), dt: 0, label: 'names' });
+  };
+  const frame = (dt) => {
+    const view = snap();
+    push({ op: 'draw', v: view, a: answers(), dt, label: labelOf('draw', view), readMarks: chance(0.4) });
+    // (the same frame again, at once, often: a rim kept, a key revisited)
+    // (and now and then the same frame with the painters answering otherwise: a refusal where there was none)
+    if (chance(0.3)) push({ op: 'draw', v: snap(), a: chance(0.5) ? steps[steps.length - 1].a : answers(), dt: 16.667, label: labelOf('draw again', view), readMarks: chance(0.4) });
+    // (a picture that only moved: draw2 asks the pane to move its last picture, page-loop.js planReproject)
+    if (v.kind === 'H' && chance(0.3)) push({ op: 'reproject', v: { sig: v.sig, chart: v.chart, dark: v.dark, motion: pick(['none', 'big', 'tiny']), zoom: v.zoom, psu: chance(0.95) }, a: answers(), dt: 16.667, label: 'reproject ' + v.chart });
+  };
+
+  let tour = [], modeAt = Math.floor(rnd() * MODE_NAMES.length), edgeAt = Math.floor(rnd() * PHONE_EDGES.length);
+  while (!full()) {
+    if (!tour.length) tour = shuffle(SIGS);
+    const sig = tour.shift();
+    const charts = shuffle(SURFACES[sig].charts);
+    for (const [ci, chart] of charts.entries()) {
+      if (full()) break;
+      v = baseView(sig, chart);
+      const plain = snap();
+      // (a surface opened at once after another, the zoom's step then compares the frame's model with the last's)
+      if (ci === 0) push({ op: 'load', v: snap(), a: answers(), dt: pick([300, 300, 16.667, 0]), label: labelOf('load', v) });
+      else if (chance(0.5)) push({ op: 'chart', v: { chart, uhpAngle: 0 }, a: answers(), dt: 0, label: 'chart ' + chart });
+      // first the layers, in turn, each with a moving hand: what lies under or over the pattern decides which painter
+      // the pane may try (spec-painters.md, section 2: the rows), in every chart of every surface
+      if (v.kind !== 'B') {
+        const world = v.kind === 'S' ? 'S' : v.kind === 'E' && v.chart !== 'plane' ? 'P' : 'F';
+        for (const [li, layer] of LAYERS.entries()) {
+          if (full()) break;
+          if (!layer.on.includes(world)) continue;
+          for (const key of MODE_KEYS) v[key] = Array.isArray(plain[key]) ? plain[key].slice() : plain[key];
+          const { flags, on, zoomNear, ...patch } = layer;
+          void on;
+          Object.assign(v, patch);
+          if (world === 'S') { const [screen, inner, coarse] = PHONE_EDGES[edgeAt++ % PHONE_EDGES.length]; push({ op: 'env', screen: screen.slice(), inner: inner.slice(), coarse, a: answers(), dt: 0, label: `env ${screen} ${inner} ${coarse ? 'coarse' : 'fine'}` }); }
+          if (flags) push({ op: 'flags', f: flags, a: answers(), dt: 0, label: 'flags ' + JSON.stringify(flags) });
+          v.marks = chance(0.6);
+          v.lod = pick([0, 0, 0, 0.245, 0.25, 0.3, 0.7]);
+          // (on the sphere: names over no print at all now and then, whose collar is empty while its names are not)
+          if (world === 'S' && chance(0.3)) { v.print = 'none'; v.names = true; }
+          // (the Riemann sphere turned, the log-polar strip and the Peirce square panned: by the hand, as the page hands them)
+          v.turnView = chance(0.4); v.lpPan = chance(0.4) ? 0.25 : 0; v.pan = chance(0.4);
+          // (and what is said over the picture: rings, names, a mark chosen, a cut chosen)
+          v.rings = chance(0.25); v.names = chance(0.25); v.mark = pick([null, null, null, null, [1], []]); v.selCuts = chance(0.15) ? [1] : [];
+          v.markUnit = chance(0.5); v.sceneR = chance(0.7); v.captureSharp = chance(0.2); v.cutInk = chance(0.5);
+          v.motion = li % 2 === 0 || chance(0.5) ? (v.kind === 'E' && v.chart !== 'plane' ? pick(['turn', 'big', 'near-lo', 'near-hi']) : pick(['big', 'big', 'near-lo', 'near-hi'])) : pick(['none', 'tiny', 'edge']);
+          v.fallback = null;
+          v.empty = false;
+          frame(16.667);
+          // (and the zoom moved on by a hair at once: the zoom's own step, just over its onset)
+          if (zoomNear) { v.zoomNear = true; v.motion = pick(['none', 'big']); v.captureSharp = false; v.over = false; v.fluid = false; frame(16.667); v.zoomNear = false; }
+          if (flags) push({ op: 'flags', f: FLAGS_AS_THEY_STAND, a: answers(), dt: 0, label: 'flags as they stand' });
+        }
+        for (const key of MODE_KEYS) v[key] = Array.isArray(plain[key]) ? plain[key].slice() : plain[key];
+      }
+      let zoomRun = 0, zoomDir = 1;
+      for (let k = 0; k < block && !full(); k++) {
+        if (chance(0.22)) aside();
+        // (the hand moves the surface itself now and then: its view, and so its scene)
+        if (v.kind !== 'B' && chance(0.12)) push({ op: 'pan', v: { sig: v.sig }, by: pick([0.08, -0.05, 0.13]), a: answers(), dt: 0, label: 'pan ' + v.sig });
+        // (the modes in turn, the next of the list at each change, so that a run meets every mode in many charts)
+        if (v.kind !== 'B' && (k === 0 || chance(0.5))) {
+          for (const key of MODE_KEYS) v[key] = Array.isArray(plain[key]) ? plain[key].slice() : plain[key];
+          Object.assign(v, MODES[MODE_NAMES[modeAt++ % MODE_NAMES.length]]);
+        } else if (k > 0 && chance(0.35) && v.kind !== 'B') tweak();
+        if (v.fluid && chance(0.08)) push({ op: 'bareFluid', v: snap(), a: answers(), dt: 16.667, label: labelOf('bare fluid', v) });
+        let dt = chance(0.85) ? 16.667 : pick([33.333, 50, 120, 400]);
+        if (zoomRun > 0) { zoomRun--; v.zoom = +(v.zoom * (zoomDir > 0 ? 1.08 : 1 / 1.08)).toFixed(4); dt = 16.667; }
+        else if ((v.kind === 'H' || v.kind === 'E') && chance(0.12)) { zoomRun = 2 + Math.floor(rnd() * 4); zoomDir = chance(0.5) ? 1 : -1; }
+        else if (chance(0.04)) v.zoom = 1;
+        // (the charts whose own painters wait for a hand that moves: the ring's turn, the projected charts' folding)
+        const moving = v.kind === 'E' && v.chart !== 'plane' ? ['turn', 'turn', 'big'] : [];
+        v.motion = pick(['none', 'none', 'none', 'tiny', 'edge', 'big', 'big', v.kind === 'E' ? 'turn' : 'big', 'shut', 'keep', 'near-lo', 'near-hi', ...moving]);
+        v.fallback = (v.kind === 'H' || v.kind === 'E') && chance(0.07) ? pick(['on', 'off']) : null;
+        v.empty = !!v.fallback;
+        frame(dt);
+        v.fallback = null;
+        v.empty = false;
+      }
+    }
+  }
+  return { pane: { ...P, screen: P.screen.slice(), inner: P.inner.slice() }, steps };
+}

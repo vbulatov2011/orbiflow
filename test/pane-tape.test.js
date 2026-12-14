@@ -1,6 +1,7 @@
-// The pane's tape: the recorder (tools/lib/pane-tape.mjs). Its canonical form; a short script of its own, played
-// twice in two threads to one tape, that passes every setVisible of D.draw, each of which turned round it sees.
-// Node only, each recording in a thread of its own; a few seconds.
+// The pane's tape: the recorder (tools/lib/pane-tape.mjs) and its script (tools/lib/pane-cells.mjs). The recorder's
+// canonical form; a short script of its own, played twice in two threads to one tape, that passes every setVisible of
+// D.draw, each of which turned round it sees; the script's steps the same for a seed; two recordings of the quick
+// runs one tape. Node only, each recording in a thread of its own; a few seconds.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,6 +11,7 @@ import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 
 import { feed, createHasher, digestOf, textOf, label } from '../tools/lib/pane-tape.mjs';
+import { paneScript, RUNS, QUICK, PANES } from '../tools/lib/pane-cells.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const LIB = path.join(ROOT, 'tools', 'lib', 'pane-tape.mjs');
@@ -106,4 +108,34 @@ test('the recorder sees each setVisible of D.draw turned round, on its own scrip
     return play({ root: ROOT, script: RECORDER_SCRIPT, discText: DISC.slice(0, at) + `setVisible(${was === 'true' ? 'false' : 'true'})` + DISC.slice(at + `setVisible(${was})`.length), against: clean });
   }));
   res.forEach((r, i) => assert.ok(r.seen, `setVisible at line ${DISC.slice(0, sites[i]).split('\n').length} turned round: the tape did not see it (${r.error || 'the same tape'})`));
+});
+
+// ---------------------------------------------------------------------------------------------------- the script
+
+test('the script: the same steps for a seed, on every tree; the runs and the panes', () => {
+  const a = paneScript(QUICK[0]), b = paneScript(QUICK[0]);
+  assert.deepEqual(a, b);
+  assert.equal(a.steps.length, QUICK[0].steps);
+  assert.notDeepEqual(paneScript({ ...QUICK[0], seed: QUICK[0].seed + 1 }).steps, a.steps);
+  for (const r of [...RUNS, ...QUICK]) assert.ok(PANES[r.pane], r.id);
+  assert.equal(new Set([...RUNS, ...QUICK].map((r) => r.id)).size, RUNS.length + QUICK.length);
+  // (every kind of step, the surfaces the spec names, and the screen both ways, in the whole script)
+  const all = RUNS.flatMap((r) => paneScript(r).steps);
+  const ops = new Set(all.map((s) => s.op));
+  for (const op of ['load', 'draw', 'chart', 'redraw', 'reproject', 'pass', 'env', 'resize', 'restored', 'flags', 'warm', 'drop', 'names']) assert.ok(ops.has(op), op);
+  const sigs = new Set(all.filter((s) => s.v && s.v.sig).map((s) => s.v.sig));
+  for (const sig of ['3333', '*632', '2222', '*22∞', '532']) assert.ok(sigs.has(sig), sig);
+  const envs = all.filter((s) => s.op === 'env');
+  assert.ok(envs.some((s) => Math.min(...s.screen) <= 500) && envs.some((s) => Math.min(...s.screen) > 500), 'the screen both ways');
+  assert.ok(envs.some((s) => s.coarse) && envs.some((s) => !s.coarse), 'matchMedia both ways');
+  assert.ok(all.some((s) => s.op === 'draw' && s.v.fallback), 'draw2\'s second draw');
+});
+
+test('two recordings of the quick runs are one tape, each run in a thread of its own', async () => {
+  for (const run of QUICK) {
+    const [one, two] = await Promise.all([play({ root: ROOT, run }), play({ root: ROOT, run })]);
+    assert.ok(one.ok, `${run.id}: ${one.error}`);
+    assert.equal(one.throws, 0, `${run.id}: a step threw`);
+    assert.deepEqual(two.lines, one.lines, run.id);
+  }
 });
