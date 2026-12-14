@@ -862,12 +862,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     return fluidPlan.gridDisplayFilter(devView, filterS);
   };
 
-  // The grids are the same at the full tier and at the one a drag takes ("I don't want to have these sharp transitions
-  // between qualities while I'm looking at the picture", 7 Dec 2026, 14:31; "when the quality setting drops … this
-  // should be fixed", 11 Dec, 17:57). That tier gives way in work that is not seen (the solver's turns, the second
-  // half of the ink's advection); a grid of another size is seen twice, when the hand lifts and when the picture has
-  // rested, and it was made anew each time, with the flow's past that an assignment with a cost reads.
-  const fullGrids = (tier) => tier <= (gpuClass === 'desktop_high' ? 0 : 1);
+  // (up to which level the grids keep their full size, and why: src/plan-fluid.js, `fullGrids`; the record is kept)
+  const fullS = { tier: 0 };
+  const fullGrids = (tier) => { fullS.tier = tier; return fluidPlan.fullGrids(devView, fullS); };
 
   const wantAdaptiveSimRes = (domain, chart = 'disc') => {
     const stepRate = readKnob('fluid.stepRate');

@@ -84,6 +84,22 @@ export function gridDisplayFilter(dev, s) {
       : displayFilterKnob;
 }
 
+/**
+ * Up to which level the grids keep their full size: level 0 on desktop_high, 1 on every other class. `tier` was the
+ * old arrow's parameter; simRes and dyeRes call it as the old lines called the arrow, with (dev, s) in its place.
+ *
+ * The grids are the same at the full tier and at the one a drag takes ("I don't want to have these sharp transitions
+ * between qualities while I'm looking at the picture", 7 Dec 2026, 14:31; "when the quality setting drops … this
+ * should be fixed", 11 Dec, 17:57). That tier gives way in work that is not seen (the solver's turns, the second
+ * half of the ink's advection); a grid of another size is seen twice, when the hand lifts and when the picture has
+ * rested, and it was made anew each time, with the flow's past that an assignment with a cost reads.
+ */
+export function fullGrids(dev, s) {
+  const gpuClass = dev.gpuClass;
+  const { tier } = s;
+  return tier <= (gpuClass === 'desktop_high' ? 0 : 1);
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -133,6 +149,14 @@ export const LEVERS = Object.freeze({
     when: 'view',
     reads: ['perfGovernor', 'stepRate', 'displayFilterKnob', 'devGl', 'devGl.gpuClass'],
     edges: { perfGovernor: [true, false, 1, undefined], stepRate: [1, 2, 3], displayFilterKnob: ['catmull', 'bilinear', undefined] },
+    odd: '',
+  },
+  fullGrids: {
+    from: 'src/fluid-gl.js:856',
+    dev: 'dev',
+    when: 'view',
+    reads: ['tier'],
+    edges: { tier: [0, 1, 2, 3] },
     odd: '',
   },
 });

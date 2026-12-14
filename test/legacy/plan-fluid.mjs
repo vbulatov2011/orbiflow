@@ -57,3 +57,11 @@ export function gridDisplayFilter({ flag, readKnob, stepRate, gpuClass, glGpuCla
   //>>>
   return adaptiveGridDisplayFilter(stepRate);
 }
+
+/** Up to which level the grids keep their full size: the engine's class. */
+export function fullGrids({ gpuClass, tier }) {
+  //<<< src/fluid-gl.js:856
+  const fullGrids = (tier) => tier <= (gpuClass === 'desktop_high' ? 0 : 1);
+  //>>>
+  return fullGrids(tier);
+}
