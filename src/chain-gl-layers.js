@@ -2,7 +2,7 @@
 
 import { isOutlineOnlyCollar } from './prints.js';
 import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE, mirrorInk4 } from './marks.js';
-import { projectInto, scaleMax, markAngleChart, projectIdeal, uhpReachSeen } from './chart.js';
+import { projectInto, scaleMax, markAngleChart, projectIdeal, uhpReachSeen, funnelView } from './chart.js';
 import { discLine } from './arcs.js';
 import {
   rgbaOverGroundToLin, inkAsInLight,
@@ -190,6 +190,7 @@ function drawEuclidOpenTintLayer(ctx, frame) {
 
 // ---- 3. Hyperbolic open funnel tint & level lines ----
 
+const funnelSeen = new Float64Array(3);   // (a funnel's [skip, showLevels, rho]: chart.js, funnelView)
 function drawFunnelTintLayer(ctx, frame) {
   const { isEuclid, funnels, dark, G, selC, colors, gRgb, gCol, sharpLinear } = frame;
   let funnelCount = 0;
@@ -201,18 +202,14 @@ function drawFunnelTintLayer(ctx, frame) {
   const baseLevel = dark ? 0.5 : 0.42;
   for (let i = 0; i < funnels.length; i++) {
     const l = funnels[i], fn = l.n;
-    let nx = fn[0], ny = fn[1], nz = fn[2], showLevels = 0;
+    funnelView(G, fn, G.Rpx, funnelSeen);
+    if (funnelSeen[0]) continue;
+    const showLevels = funnelSeen[1];
+    let nx = fn[0], ny = fn[1];
+    const nz = fn[2];
     if (G.chartId === 1) {
       nx = G.cosA * fn[0] - G.sinA * fn[1];
       ny = G.sinA * fn[0] + G.cosA * fn[1];
-      const a = nz - ny, rhoUhp = G.S / Math.max(1e-9, Math.abs(a));
-      if (a < 0 && rhoUhp < 1.5) continue;
-      showLevels = rhoUhp >= 30 || a >= 0 ? 1 : 0;
-    } else {
-      const denom = G.chartId === 2 ? Math.hypot(nx, ny) : Math.abs(nz);
-      const rho = G.Rpx / Math.max(1e-9, denom);
-      if (rho < 1.5 && nz < 0) continue;
-      showLevels = rho >= 30 || nz >= 0 ? 1 : 0;
     }
     const on = selC.has(l.f);
     const fcRgb = safeHexRgb(colors[l.f], gRgb);

@@ -9,7 +9,7 @@
 
 import { mcross, mdot, unitPt } from './hyp.js';
 import { arcOn, traceDiscLine } from './arcs.js';
-import { projectInto, scaleMax, projectIdeal, markAngleChart, uhpReachSeen } from './chart.js';
+import { projectInto, scaleMax, projectIdeal, markAngleChart, uhpReachSeen, funnelView } from './chart.js';
 import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 
@@ -300,6 +300,7 @@ export function createDiscPaint2D() {
     return entry;
   };
 
+  const funnelSeen = new Float64Array(3);   // (a funnel's [skip, showLevels, rho]: chart.js, funnelView)
   // ---- the open funnels. Beyond its cuff a funnel holds nothing of the pattern: that half of the plane is tinted in
   // the funnel's colour, with the curves that run at one depth after another beyond the cuff (hypercycles; on the
   // surface they are closed curves, each longer than the last by the cosh of its depth: the funnel flares), fainter
@@ -392,22 +393,9 @@ export function createDiscPaint2D() {
     };
     for (const l of funnels) {
       const n = l.n;
-      let rho, skip = false, showLevels = false;
-      if (isUhp) {
-        const [, ny, nz] = uhpRotN(G, n), a = nz - ny;
-        rho = G.S / Math.max(1e-9, Math.abs(a));
-        skip = a < 0 && rho < 1.5;
-        showLevels = rho >= 30 || a >= 0;
-      } else if (isKlein) {
-        rho = Rpx / Math.max(1e-9, Math.hypot(n[0], n[1]));
-        skip = rho < 1.5 && n[2] < 0;
-        showLevels = rho >= 30 || n[2] >= 0;
-      } else {
-        rho = Rpx / Math.max(1e-9, Math.abs(n[2]));
-        skip = rho < 1.5 && n[2] < 0;
-        showLevels = rho >= 30 || n[2] >= 0;
-      }
-      if (skip) continue;
+      funnelView(G, n, Rpx, funnelSeen);
+      if (funnelSeen[0]) continue;
+      const rho = funnelSeen[2], showLevels = funnelSeen[1] === 1;
       let g = funnelArt.get(l.f);
       if (!g) funnelArt.set(l.f, (g = usedGL ? { best: null, cuff: null } : { area: new Path2D(), cuff: new Path2D(), levels: FUNNEL_LEVELS.map(() => new Path2D()), has: FUNNEL_LEVELS.map(() => false), best: null }));
       const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]);

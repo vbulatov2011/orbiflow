@@ -351,3 +351,27 @@ export function sightOf(G, half, bandMin = 0.6) {
   }
   return Math.acosh(Math.max(1.01, (2 * half * G.Rpx) / bandMin - 1));
 }
+
+/**
+ * How an open funnel shows in the chart G (the 2D painter's funnels, disc-paint-2d.js, and chain-gl's funnel tint,
+ * chain-gl-layers.js): the funnel whose cuff is the line of normal n, n towards the pattern. rho is the radius in px
+ * its cuff is drawn with: G.S over a = n'z - n'y in the half-plane (n' is n turned by the chart's angle), Rpx over
+ * |n z| in the disc, and over the length of (n x, n y) in Klein's. The funnel is not shown (skip) when it lies away
+ * from the pattern and its cuff is under 1.5 px; its level lines show from 30 px on, or when it opens towards the
+ * pattern. Into out: [skip, showLevels, rho] (1 or 0, 1 or 0, px). Rpx: the disc's radius as the caller has it.
+ * Allocates nothing.
+ */
+export function funnelView(G, n, Rpx, out) {
+  if (G.chartId === 1) {
+    const a = n[2] - (G.sinA * n[0] + G.cosA * n[1]), rho = G.S / Math.max(1e-9, Math.abs(a));
+    out[0] = a < 0 && rho < 1.5 ? 1 : 0;
+    out[1] = rho >= 30 || a >= 0 ? 1 : 0;
+    out[2] = rho;
+  } else {
+    const rho = Rpx / Math.max(1e-9, G.chartId === 2 ? Math.hypot(n[0], n[1]) : Math.abs(n[2]));
+    out[0] = rho < 1.5 && n[2] < 0 ? 1 : 0;
+    out[1] = rho >= 30 || n[2] >= 0 ? 1 : 0;
+    out[2] = rho;
+  }
+  return out;
+}
