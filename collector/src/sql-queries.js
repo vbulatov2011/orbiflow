@@ -339,7 +339,7 @@ async function runTimelineSql(db, whereSql, whereParams, params) {
       SUM(COALESCE(e.pops, 0)) AS pops,
       SUM(COALESCE(e.tier_changes, 0)) AS tierChanges,
       SUM(COALESCE(e.anomaly_count, 0)) AS anomalies,
-      SUM(CASE WHEN ${E_IS_DELTA_BLANK} THEN COALESCE(e.blank_frames, 0) ELSE 0 END) AS blankFrames,
+      SUM(CASE WHEN COALESCE(e.blank_frames, 0) > 0 AND ${E_IS_DELTA_BLANK} THEN e.blank_frames ELSE 0 END) AS blankFrames,
       MAX(COALESCE(e.max_pop_score, 0)) AS maxPopScore,
       MAX(COALESCE(e.ghost_max, 0)) AS maxGhostScore,
       SUM(COALESCE(e.frames, 0)) AS frames,
@@ -410,11 +410,23 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   const eKind = "COALESCE(e.kind, '')";
   const eDevName = "COALESCE(e.device_name, '')";
 
-  // Single-pass GROUP BY over episodes (NO MATERIALIZED CTE, NO 5x UNION ALL re-scans!).
-  // Produces ~200-1000 compact rollup rows folded in <2ms JS into kpis, byPrint, byOrbifold,
-  // byBuildId, availableBuilds, devices, byCombo, byAction, and gpuHotspots.
+  const djMetricVersion = `(CASE WHEN COALESCE(json_extract(dj, '$[0]'), json_extract(dj, '$[1]')) IS NOT NULL THEN CAST(COALESCE(json_extract(dj, '$[0]'), json_extract(dj, '$[1]')) AS INTEGER) ELSE 1 END)`;
+  const djIsDeltaBlank = `(COALESCE(CAST(COALESCE(json_extract(dj, '$[0]'), json_extract(dj, '$[1]')) AS INTEGER), 1) >= 2 OR COALESCE(json_extract(dj, '$[2]'), '') IN ('delta', 'window-delta'))`;
+  const djHasGpuMetrics = `(json_type(dj, '$[4]') = 'object' AND (
+    COALESCE(CAST(json_extract(dj, '$[4].gpuMsP95') AS REAL), 0) > 0
+    OR COALESCE(CAST(json_extract(dj, '$[4].gpuMsMax') AS REAL), 0) > 0
+    OR COALESCE(CAST(json_extract(dj, '$[4].gpuQueueMsMax') AS REAL), 0) > 0
+    OR COALESCE(CAST(json_extract(dj, '$[4].gpuInFlightMax') AS INTEGER), 0) > 0
+    OR COALESCE(CAST(json_extract(dj, '$[4].fboPassesMax') AS INTEGER), 0) > 0
+    OR COALESCE(CAST(json_extract(dj, '$[4].drawCallsMax') AS INTEGER), 0) > 0
+    OR COALESCE(CAST(json_extract(dj, '$[4].simRes') AS INTEGER), 0) > 0
+    OR COALESCE(CAST(json_extract(dj, '$[4].dyeRes') AS INTEGER), 0) > 0
+  ))`;
+
+  // Single-pass GROUP BY over episodes: parse diagnostics_json at most once per row into a compact 5-element JSONB array
+  // so SQLite avoids re-parsing ~10 MB of diagnostics_json dozens of times per row in the outer aggregates.
   const rollupSql = `
-    WITH base AS NOT MATERIALIZED (
+    WITH base AS MATERIALIZED (
       SELECT
         e.id,
         e.ts,
@@ -446,8 +458,6 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         COALESCE(e.center_blur_ratio, 1) AS center_blur_ratio,
         COALESCE(e.anomaly_count, 0) AS anomaly_count,
         COALESCE(e.blank_frames, 0) AS blank_frames,
-        CASE WHEN ${E_IS_DELTA_BLANK} THEN 1 ELSE 0 END AS is_delta_blank,
-        ${E_METRIC_VERSION} AS metric_version,
         CASE WHEN ${E_IS_AMBIG_APP} THEN 1 ELSE 0 END AS is_ambig_app,
         COALESCE(e.fps, 0) AS fps,
         COALESCE(e.hz, 60) AS hz,
@@ -471,14 +481,24 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         ${E_WORST_GRADE} AS eff_grade,
         ${E_WORST_PPT} AS eff_ppt,
         ${E_SCORE} AS score,
-        e.diagnostics_json,
+        CASE WHEN LENGTH(COALESCE(e.diagnostics_json, '')) > 2 AND json_valid(e.diagnostics_json) THEN
+          jsonb_extract(
+            e.diagnostics_json,
+            '$.metricVersion',
+            '$.telemetryVersion',
+            '$.blankFramesMode',
+            '$.skipBreakdown',
+            '$.gpuMetrics'
+          )
+        END AS dj,
         e.causes_json,
         e.anomalies_json
       FROM episodes e
       ${whereSql}
     )
     SELECT
-      sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket, metric_version,
+      sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket,
+      ${djMetricVersion} AS metric_version,
       COUNT(*) AS episodes,
       SUM(CASE WHEN skips > 0 THEN 1 ELSE 0 END) AS skipped_ep,
       SUM(CASE WHEN pops > 0 THEN 1 ELSE 0 END) AS popped_ep,
@@ -487,9 +507,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(CASE WHEN eff_grade = 'blurry' THEN 1 ELSE 0 END) AS blurry_ep,
       SUM(CASE WHEN ghost_max >= 0.40 THEN 1 ELSE 0 END) AS ghost_ep,
       SUM(CASE WHEN ghost_max >= 0.70 THEN 1 ELSE 0 END) AS sev_ghost_ep,
-      SUM(CASE WHEN anomaly_count > 0 OR (blank_frames > 0 AND is_delta_blank = 1) THEN 1 ELSE 0 END) AS anom_ep,
+      SUM(CASE WHEN anomaly_count > 0 OR (blank_frames > 0 AND ${djIsDeltaBlank}) THEN 1 ELSE 0 END) AS anom_ep,
       SUM(CASE WHEN anomaly_count > 0 THEN 1 ELSE 0 END) AS direct_anom_ep,
-      SUM(CASE WHEN anomaly_count = 0 AND blank_frames > 0 AND is_delta_blank = 0 THEN 1 ELSE 0 END) AS ambig_blank_ep,
+      SUM(CASE WHEN anomaly_count = 0 AND blank_frames > 0 AND NOT ${djIsDeltaBlank} THEN 1 ELSE 0 END) AS ambig_blank_ep,
       SUM(CASE WHEN hz BETWEEN 50 AND 70 THEN 1 ELSE 0 END) AS hz_60_ep,
       SUM(CASE WHEN hz BETWEEN 110 AND 130 THEN 1 ELSE 0 END) AS hz_120_ep,
       SUM(CASE WHEN hz > 0 AND NOT (hz BETWEEN 50 AND 70) AND NOT (hz BETWEEN 110 AND 130) THEN 1 ELSE 0 END) AS hz_other_ep,
@@ -498,10 +518,10 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(tier_changes) AS tier_changes,
       SUM(pop_readbacks) AS pop_readbacks,
       SUM(anomaly_count) AS total_anomalies,
-      SUM(CASE WHEN is_delta_blank = 1 THEN blank_frames ELSE 0 END) AS total_blank_frames,
-      SUM(CASE WHEN is_delta_blank = 0 AND blank_frames > 0 THEN 1 ELSE 0 END) AS legacy_blank_rows,
-      SUM(CASE WHEN is_delta_blank = 0 THEN blank_frames ELSE 0 END) AS legacy_blank_raw_sum,
-      MAX(CASE WHEN is_delta_blank = 0 THEN blank_frames ELSE 0 END) AS legacy_blank_max,
+      SUM(CASE WHEN blank_frames > 0 AND ${djIsDeltaBlank} THEN blank_frames ELSE 0 END) AS total_blank_frames,
+      SUM(CASE WHEN blank_frames > 0 AND NOT ${djIsDeltaBlank} THEN 1 ELSE 0 END) AS legacy_blank_rows,
+      SUM(CASE WHEN blank_frames > 0 AND NOT ${djIsDeltaBlank} THEN blank_frames ELSE 0 END) AS legacy_blank_raw_sum,
+      MAX(CASE WHEN blank_frames > 0 AND NOT ${djIsDeltaBlank} THEN blank_frames ELSE 0 END) AS legacy_blank_max,
       SUM(is_ambig_app) AS ambig_app_ep,
       SUM(frames) AS frames,
       SUM(CASE WHEN fps > 0 THEN fps ELSE 0 END) AS fps_sum,
@@ -526,73 +546,46 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       MAX(ts) AS max_ts,
       ${PACK_SAMPLE_SQL} AS sp,
       ${PACK_FIRST_KIND_SQL} AS fk,
-      SUM(CASE WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.cpuJs') AS INTEGER), 0) ELSE 0 END) AS sb_cpu,
-      SUM(CASE WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.shaderCompile') AS INTEGER), 0) ELSE 0 END) AS sb_shader,
-      SUM(CASE WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.fboAlloc') AS INTEGER), 0) ELSE 0 END) AS sb_fbo,
-      SUM(CASE WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.gpuBackpressure') AS INTEGER), 0) ELSE 0 END) AS sb_gpu,
+      SUM(COALESCE(CAST(json_extract(dj, '$[3].cpuJs') AS INTEGER), 0)) AS sb_cpu,
+      SUM(COALESCE(CAST(json_extract(dj, '$[3].shaderCompile') AS INTEGER), 0)) AS sb_shader,
+      SUM(COALESCE(CAST(json_extract(dj, '$[3].fboAlloc') AS INTEGER), 0)) AS sb_fbo,
+      SUM(COALESCE(CAST(json_extract(dj, '$[3].gpuBackpressure') AS INTEGER), 0)) AS sb_gpu,
       SUM(CASE
-        WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) AND json_type(diagnostics_json, '$.skipBreakdown') = 'object'
-          THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.inputCadence') AS INTEGER), 0)
+        WHEN json_type(dj, '$[3]') = 'object'
+          THEN COALESCE(CAST(json_extract(dj, '$[3].inputCadence') AS INTEGER), 0)
         WHEN anomalies_json LIKE '%cadence-jerk%' AND json_valid(anomalies_json)
           THEN (SELECT COUNT(*) FROM json_each(anomalies_json) WHERE json_extract(value, '$.kind') IN ('drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk'))
         ELSE 0 END) AS sb_cadence,
       SUM(CASE
-        WHEN diagnostics_json LIKE '%skipBreakdown%' AND json_valid(diagnostics_json) AND json_type(diagnostics_json, '$.skipBreakdown') = 'object'
-          THEN COALESCE(CAST(json_extract(diagnostics_json, '$.skipBreakdown.displayExternal') AS INTEGER), 0)
+        WHEN json_type(dj, '$[3]') = 'object'
+          THEN COALESCE(CAST(json_extract(dj, '$[3].displayExternal') AS INTEGER), 0)
         WHEN causes_json LIKE '%"screen"%' AND json_valid(causes_json)
           THEN COALESCE(CAST(json_extract(causes_json, '$.screen') AS INTEGER), 0)
         ELSE 0 END) AS sb_display,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP95') AS REAL), 0) ELSE 0 END) AS gm_p95,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsMax') AS REAL), 0) ELSE 0 END) AS gm_max,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuQueueMsMax') AS REAL), 0) ELSE 0 END) AS gm_q_max,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuInFlightMax') AS INTEGER), 0) ELSE 0 END) AS gm_inflight_max,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.fboPassesMax') AS INTEGER), 0) ELSE 0 END) AS gm_fbo,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.drawCallsMax') AS INTEGER), 0) ELSE 0 END) AS gm_draws,
-      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) AND (
-        COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP95') AS REAL), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsMax') AS REAL), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuQueueMsMax') AS REAL), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuInFlightMax') AS INTEGER), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.fboPassesMax') AS INTEGER), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.drawCallsMax') AS INTEGER), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.simRes') AS INTEGER), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.dyeRes') AS INTEGER), 0) > 0
-      ) THEN 1 ELSE 0 END) AS gm_ep,
-      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) AND (
-        COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP95') AS REAL), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsMax') AS REAL), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuQueueMsMax') AS REAL), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuInFlightMax') AS INTEGER), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.fboPassesMax') AS INTEGER), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.drawCallsMax') AS INTEGER), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.simRes') AS INTEGER), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.dyeRes') AS INTEGER), 0) > 0
-      ) THEN skips ELSE 0 END) AS gm_skips,
-      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) AND (
-        COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP95') AS REAL), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsMax') AS REAL), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuQueueMsMax') AS REAL), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuInFlightMax') AS INTEGER), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.fboPassesMax') AS INTEGER), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.drawCallsMax') AS INTEGER), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.simRes') AS INTEGER), 0) > 0
-        OR COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.dyeRes') AS INTEGER), 0) > 0
-      ) THEN frames ELSE 0 END) AS gm_frames,
-      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) AND COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP50') AS REAL), 0) > 0 THEN CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP50') AS REAL) ELSE 0 END) AS gm_p50_sum,
-      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) AND COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP50') AS REAL), 0) > 0 THEN 1 ELSE 0 END) AS gm_p50_cnt,
-      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.compilesInEpisode') AS INTEGER), 0) ELSE 0 END) AS gm_comp,
-      SUM(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.fboAllocsInEpisode') AS INTEGER), 0) ELSE 0 END) AS gm_alloc,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.simRes') AS INTEGER), 0) ELSE 0 END) AS gm_sim_max,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.dyeRes') AS INTEGER), 0) ELSE 0 END) AS gm_dye_max,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) AND COALESCE(json_extract(diagnostics_json, '$.gpuMetrics.childActive'), 0) THEN 1 ELSE 0 END) AS gm_child_active,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.childRes') AS INTEGER), 0) ELSE 0 END) AS gm_child_res_max,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.cuspCount') AS INTEGER), 0) ELSE 0 END) AS gm_cusps,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.bloomLevels') AS INTEGER), 0) ELSE 0 END) AS gm_bloom,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.shutTaps') AS INTEGER), 0) ELSE 0 END) AS gm_shut,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.renderW') AS INTEGER), 0) ELSE 0 END) AS gm_rw_max,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.renderH') AS INTEGER), 0) ELSE 0 END) AS gm_rh_max,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN printf('%010.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d', COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.gpuMsP95') AS REAL), 0), ts, id, id) END) AS gp,
-      MAX(CASE WHEN diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json) THEN printf('%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s', ts, id, COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.simRes') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.dyeRes') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.childRes') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.renderW') AS INTEGER), 0), COALESCE(CAST(json_extract(diagnostics_json, '$.gpuMetrics.renderH') AS INTEGER), 0), kind, device_name) END) AS gl
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuMsP95') AS REAL), 0)) AS gm_p95,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuMsMax') AS REAL), 0)) AS gm_max,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuQueueMsMax') AS REAL), 0)) AS gm_q_max,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuInFlightMax') AS INTEGER), 0)) AS gm_inflight_max,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].fboPassesMax') AS INTEGER), 0)) AS gm_fbo,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].drawCallsMax') AS INTEGER), 0)) AS gm_draws,
+      SUM(CASE WHEN ${djHasGpuMetrics} THEN 1 ELSE 0 END) AS gm_ep,
+      SUM(CASE WHEN ${djHasGpuMetrics} THEN skips ELSE 0 END) AS gm_skips,
+      SUM(CASE WHEN ${djHasGpuMetrics} THEN frames ELSE 0 END) AS gm_frames,
+      SUM(CASE WHEN COALESCE(CAST(json_extract(dj, '$[4].gpuMsP50') AS REAL), 0) > 0 THEN CAST(json_extract(dj, '$[4].gpuMsP50') AS REAL) ELSE 0 END) AS gm_p50_sum,
+      SUM(CASE WHEN COALESCE(CAST(json_extract(dj, '$[4].gpuMsP50') AS REAL), 0) > 0 THEN 1 ELSE 0 END) AS gm_p50_cnt,
+      SUM(COALESCE(CAST(json_extract(dj, '$[4].compilesInEpisode') AS INTEGER), 0)) AS gm_comp,
+      SUM(COALESCE(CAST(json_extract(dj, '$[4].fboAllocsInEpisode') AS INTEGER), 0)) AS gm_alloc,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].simRes') AS INTEGER), 0)) AS gm_sim_max,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].dyeRes') AS INTEGER), 0)) AS gm_dye_max,
+      MAX(CASE WHEN COALESCE(json_extract(dj, '$[4].childActive'), 0) THEN 1 ELSE 0 END) AS gm_child_active,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].childRes') AS INTEGER), 0)) AS gm_child_res_max,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].cuspCount') AS INTEGER), 0)) AS gm_cusps,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].bloomLevels') AS INTEGER), 0)) AS gm_bloom,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].shutTaps') AS INTEGER), 0)) AS gm_shut,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].renderW') AS INTEGER), 0)) AS gm_rw_max,
+      MAX(COALESCE(CAST(json_extract(dj, '$[4].renderH') AS INTEGER), 0)) AS gm_rh_max,
+      MAX(CASE WHEN json_type(dj, '$[4]') = 'object' THEN printf('%010.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d', COALESCE(CAST(json_extract(dj, '$[4].gpuMsP95') AS REAL), 0), ts, id, id) END) AS gp,
+      MAX(CASE WHEN json_type(dj, '$[4]') = 'object' THEN printf('%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s', ts, id, COALESCE(CAST(json_extract(dj, '$[4].simRes') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].dyeRes') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].childRes') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].renderW') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].renderH') AS INTEGER), 0), kind, device_name) END) AS gl
     FROM base
     GROUP BY sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket, metric_version
   `;
@@ -673,7 +666,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(COALESCE(e.tier_changes, 0)) AS tierChanges,
       SUM(COALESCE(e.pop_readbacks, 0)) AS popReadbacks,
       SUM(COALESCE(e.anomaly_count, 0)) AS totalAnomalies,
-      SUM(CASE WHEN ${E_IS_DELTA_BLANK} THEN COALESCE(e.blank_frames, 0) ELSE 0 END) AS totalBlankFrames,
+      SUM(CASE WHEN COALESCE(e.blank_frames, 0) > 0 AND ${E_IS_DELTA_BLANK} THEN e.blank_frames ELSE 0 END) AS totalBlankFrames,
       SUM(COALESCE(e.frames, 0)) AS frames,
       SUM(CASE WHEN COALESCE(e.fps, 0) > 0 THEN e.fps ELSE 0 END) AS fpsSum,
       SUM(CASE WHEN COALESCE(e.fps, 0) > 0 THEN 1 ELSE 0 END) AS fpsCount,
@@ -717,18 +710,13 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     ? buildEpisodePredicate(filters, { alias: 'e', forceAmbiguousApp: true })
     : null;
 
-  const [
-    devRowsRes,
-    rollupRes,
-    sessionsRes,
-    noDevRes,
-    noBuildRes,
-    ambigEpRes,
-  ] = await Promise.all([
+  const [devRowsRes, rollupRes] = await Promise.all([
     options.deviceRows
       ? Promise.resolve({ results: options.deviceRows })
       : db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all(),
     db.prepare(rollupSql).bind(...whereParams).all(),
+  ]);
+  const [sessionsRes, noDevRes, noBuildRes, ambigEpRes] = await Promise.all([
     includeSessions
       ? db.prepare(sessionsSql).bind(...whereParams).all()
       : db.prepare(sessionsSql).bind(...whereParams).first(),

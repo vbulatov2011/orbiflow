@@ -3792,3 +3792,164 @@ test('The kept count is the count: episodes added late and out of order, the win
   for (const qs of questions) await check(qs, 'after a deletion');
   assert.equal(whole, questions.length);
 });
+
+test('rollupSql single-parse JSONB handles metric versions, blankFramesMode, skipBreakdown fallbacks, gpuMetrics, and malformed JSON', async () => {
+  const now = 1_797_110_000_000;
+  const { sqlite, worker, env } = makeTestEnv(now);
+  const ins = sqlite.prepare(`
+    INSERT INTO episodes (
+      ts, received_at, duration_ms, session_id, device_id, device_name, app, build_id,
+      sig, print, chart, mode, primary_action, frames, skips, blank_frames, anomaly_count,
+      causes_json, anomalies_json, diagnostics_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  // 1. v1 legacy blank_frames + anomalies_json cadence-jerk + causes_json screen fallback + gpuMetrics
+  ins.run(
+    now - 5000, now, 1000, 's1', 'dev1', 'Pixel 9', 'orbiflow', 'bld1',
+    '3333', 'jets', 'plane', 'pattern', 'drag', 100, 4, 7, 0,
+    JSON.stringify({ screen: 3 }),
+    JSON.stringify([{ kind: 'drag-cadence-jerk' }, { kind: 'wheel-cadence-jerk' }]),
+    JSON.stringify({ gpuMetrics: { gpuMsP95: 14.5, gpuMsMax: 22.0, gpuMsP50: 8.0, fboPassesMax: 12, simRes: 192, dyeRes: 512, childActive: true } })
+  );
+  // 2. v2 metricVersion with blankFramesMode='window-delta' + explicit skipBreakdown object
+  ins.run(
+    now - 4000, now, 1000, 's1', 'dev1', 'Pixel 9', 'orbiflow', 'bld2',
+    '3333', 'jets', 'plane', 'pattern', 'drag', 120, 2, 5, 0,
+    JSON.stringify({ screen: 9 }),
+    JSON.stringify([{ kind: 'motion-cadence-jerk' }]),
+    JSON.stringify({
+      metricVersion: 2,
+      blankFramesMode: 'window-delta',
+      skipBreakdown: { cpuJs: 2, shaderCompile: 1, fboAlloc: 1, gpuBackpressure: 4, inputCadence: 5, displayExternal: 6 },
+      gpuMetrics: { gpuMsP95: 9.0, gpuMsMax: 15.0, fboPassesMax: 6, simRes: 128, dyeRes: 256, childActive: false },
+    })
+  );
+  // 3. v1 blankFramesMode='window-delta' (no metricVersion)
+  ins.run(
+    now - 3000, now, 1000, 's2', 'dev1', 'Pixel 9', 'orbiflow', 'bld1',
+    '532', 'chains', 'globe', 'surface', 'drag', 60, 0, 3, 0,
+    '{}', '[]',
+    JSON.stringify({ blankFramesMode: 'window-delta' })
+  );
+  // 4. Malformed diagnostics_json must not throw
+  ins.run(
+    now - 2000, now, 1000, 's3', 'dev1', 'Pixel 9', 'orbiflow', 'bld1',
+    '532', 'chains', 'globe', 'surface', 'drag', 50, 1, 2, 1,
+    '{}', '[]',
+    '{bad json'
+  );
+
+  const res = await callApi(worker, env, '/api/summary?window=7d');
+  assert.equal(res.status, 200);
+  const sum = await res.json();
+  assert.equal(sum.kpis.totalEpisodes, 4);
+  assert.equal(sum.kpis.totalBlankFrames, 8, 'only delta/v2 blank_frames (5 + 3) count toward totalBlankFrames');
+  assert.equal(sum.kpis.legacyBlankFrameRows, 2, 'v1 legacy + malformed row with blank_frames > 0');
+  assert.equal(sum.kpis.legacyBlankFramesRawSum, 9, '7 + 2');
+  assert.equal(sum.kpis.legacyBlankFramesMax, 7);
+  assert.equal(sum.kpis.anomalyEpisodes, 3, '2 delta-blank episodes + 1 direct anomaly episode');
+  assert.deepEqual(sum.skipBreakdown, {
+    cpuJs: 2,
+    shaderCompile: 1,
+    fboAlloc: 1,
+    gpuBackpressure: 4,
+    inputCadence: 7, // 2 from anomalies_json + 5 from skipBreakdown
+    displayExternal: 9, // 3 from causes_json + 6 from skipBreakdown
+  });
+  const bld1 = sum.byBuildId.find((b) => b.buildId === 'bld1');
+  assert.equal(bld1.gpuMsP95Max, 14.5);
+  assert.equal(bld1.fboPassesMax, 12);
+  assert.equal(sum.gpuHotspots.length, 1);
+  assert.equal(sum.gpuHotspots[0].episodes, 2);
+  assert.equal(sum.gpuHotspots[0].gpuMsP95, 14.5);
+  assert.equal(sum.gpuHotspots[0].childActive, true);
+});
+
+test('serveCachedGet does not amplify D1 overload with a second retry when no stale snapshot exists', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  const baseDb = createD1Adapter(sqlite);
+  let rollupAttempts = 0;
+  const overloadedDb = {
+    prepare(sql) {
+      const stmt = baseDb.prepare(sql);
+      return {
+        bind(...args) { return this._wrap(stmt.bind(...args)); },
+        _wrap(bound) {
+          return {
+            async run() { return bound.run(); },
+            async first(col) { return bound.first(col); },
+            async all() {
+              if (/WITH base AS/i.test(sql)) {
+                rollupAttempts += 1;
+                throw new Error('D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window.');
+              }
+              return bound.all();
+            },
+          };
+        },
+        async run() { return stmt.run(); },
+        async first(col) { return stmt.first(col); },
+        async all() {
+          if (/WITH base AS/i.test(sql)) {
+            rollupAttempts += 1;
+            throw new Error('D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window.');
+          }
+          return stmt.all();
+        },
+      };
+    },
+    batch: baseDb.batch,
+    exec: baseDb.exec,
+  };
+  const worker = createWorkerHandler({ cacheTtlMs: 15000 });
+  const res = await callApi(worker, { DB: overloadedDb }, '/api/summary?window=7d');
+  assert.equal(res.status, 500);
+  const body = await res.json();
+  assert.match(body.error, /overloaded/i);
+  assert.equal(rollupAttempts, 1, 'must fail fast without retrying inside the 10s overload window');
+});
+
+test('serveCachedGet coalesces concurrent cold heavy misses via plain-data single-flight', async () => {
+  const now = Date.now();
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  sqlite.prepare('INSERT INTO episodes (ts, received_at, duration_ms, sig, skips, frames) VALUES (?, ?, ?, ?, ?, ?)')
+    .run(now - 5000, now, 900, '3333', 2, 60);
+  const baseDb = createD1Adapter(sqlite);
+  let rollupRuns = 0;
+  const slowDb = {
+    prepare(sql) {
+      const wrap = (stmt) => ({
+        bind(...args) { return wrap(stmt.bind(...args)); },
+        async run() { return stmt.run(); },
+        async first(col) { return stmt.first(col); },
+        async all() {
+          if (/WITH base AS/i.test(sql)) {
+            rollupRuns += 1;
+            await new Promise((r) => setTimeout(r, 120));
+          }
+          return stmt.all();
+        },
+      });
+      return wrap(baseDb.prepare(sql));
+    },
+    batch: baseDb.batch,
+    exec: baseDb.exec,
+  };
+  const worker = createWorkerHandler({ cacheTtlMs: 15000 });
+  const [r1, r2] = await Promise.all([
+    callApi(worker, { DB: slowDb }, '/api/summary?window=7d&_live=1'),
+    (async () => {
+      await new Promise((r) => setTimeout(r, 15));
+      return callApi(worker, { DB: slowDb }, '/api/summary?window=7d&_live=1');
+    })(),
+  ]);
+  assert.equal(r1.status, 200);
+  assert.equal(r2.status, 200);
+  assert.equal(rollupRuns, 1, 'concurrent cold misses on the same key must execute rollupSql only once');
+  assert.equal(r2.headers.get('x-telemetry-cache'), 'single-flight');
+  const [j1, j2] = await Promise.all([r1.json(), r2.json()]);
+  assert.equal(j1.kpis.totalEpisodes, 1);
+  assert.equal(j2.kpis.totalEpisodes, 1);
+});

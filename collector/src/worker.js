@@ -1281,16 +1281,16 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
     if (devIps.length > 0) geoMap = await resolveGeoMap(devIps, now);
   }
 
-  const [summary, topEpisodes, swipeData] = await Promise.all([
-    querySummaryFromDb(db, filters, {
-      comboLimit: topN,
-      includeTimeline: false,
-      includeSessions: false,
-      includeDevices: true,
-      includeAvailableBuilds: false,
-      deviceRows,
-      geoMap,
-    }),
+  const summary = await querySummaryFromDb(db, filters, {
+    comboLimit: topN,
+    includeTimeline: false,
+    includeSessions: false,
+    includeDevices: true,
+    includeAvailableBuilds: false,
+    deviceRows,
+    geoMap,
+  });
+  const [topEpisodes, swipeData] = await Promise.all([
     queryAgentTopEpisodesFromDb(db, filters, { topN, recentN, markdownOnly: wantMd }),
     querySwipesFromDb(db, swipeFilters, {
       includePage: false,
@@ -1537,16 +1537,29 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
   // for read-heavy dashboard & agent endpoints (disabled by default when a fixed nowFn is injected in unit tests).
   // Short edge/isolate TTL (15s) + data_version validation ensures newly ingested episodes appear immediately
   // while keeping D1 read cost low via unchanged-version snapshot reuse.
+  const prodCache = !Number.isFinite(cacheTtlMs) && typeof nowFn !== 'function';
   const ttlMs = Number.isFinite(cacheTtlMs) ? cacheTtlMs : (typeof nowFn === 'function' ? 0 : 15000);
   const agentTtlMs = Number.isFinite(cacheTtlMs)
     ? (ttlMs > 0 ? Math.min(ttlMs, Math.max(60000, Math.floor(ttlMs / 2))) : 0)
     : (ttlMs > 0 ? 300000 : 0);                          // (the agents' reports: 60,000 to 200,000 rows each, read by every session)
-  const summaryMinRecomputeMs = ttlMs > 0 ? Math.min(ttlMs, 5000) : 0;
+  const summaryMinRecomputeMs = ttlMs > 0 ? (prodCache ? 60000 : Math.min(ttlMs, 5000)) : 0;
+  const agentMinRecomputeMs = agentTtlMs > 0 ? (prodCache ? 300000 : Math.min(agentTtlMs, 30000)) : 0;
   const staleGraceMs = 7200000; // serve last good snapshot up to 2h if D1 throttles or hits quota
   const dedupeMs = Number.isFinite(burstDedupeMs) ? burstDedupeMs : (typeof nowFn === 'function' ? 0 : 45000);
   // Plain-data in-isolate cache (strings + header tuples ONLY — never store I/O objects
   // or Promises across requests, which Cloudflare Workers forbids).
   const memCache = new Map();
+  let memGen = 0;
+  const runningFlights = new Map(); // key -> wall-clock start (plain numbers only, never Promises)
+  const isFlightRunning = (k) => {
+    const startedAt = runningFlights.get(k);
+    if (startedAt === undefined) return false;
+    if (Date.now() - startedAt > 20000) {
+      runningFlights.delete(k);
+      return false;
+    }
+    return true;
+  };
   const burstDedupeMap = new Map();
   // Runtime cache of recent owner IP lookups against `devices.last_ip` for OWNER_DEVICE_IDS.
   const ownerIpCache = new Map(); // ip -> { allowed, expiresAt }
@@ -1808,7 +1821,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     ctx,
     key,
     fn,
-    { allowEdgeCache = true, allowD1Snapshot = true, effectiveTtlMs = ttlMs, minRecomputeMs = 0 } = {}
+    { allowEdgeCache = true, allowD1Snapshot = true, effectiveTtlMs = ttlMs, minRecomputeMs = 0, heavy = false } = {}
   ) => {
     const isLive = url.searchParams.has('_live');
     const bypass = url.searchParams.has('_fresh') || effectiveTtlMs <= 0;
@@ -1831,79 +1844,122 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
       }
     }
 
-    // Layer 3: Global cross-PoP D1 snapshot cache (3 rows read instead of 50k-100k+ on PoP/isolate miss).
-    let d1Snap = null;
-    let curVersion = '';
-    if (useD1Snap) {
-      const [snapRow, verStr] = await Promise.all([
-        !bypass ? readD1Snapshot(db, key) : Promise.resolve(null),
-        readD1DataVersion(db),
-      ]);
-      d1Snap = snapRow;
-      curVersion = verStr;
-
-      // In live dashboard mode (_live=1), validate memCache against curVersion first (0 heavy SQL scans if unchanged).
-      if (isLive && !bypass && prevHit && !prevHit.invalidated) {
-        const memVerOk = !curVersion || !prevHit.dataVersion || prevHit.dataVersion === curVersion;
-        const memWithinCooldown = minRecomputeMs > 0 && (nowTs - prevHit.storedAt) < minRecomputeMs;
-        const memMaxAge = unchangedSnapshotMaxAgeMs(url, effectiveTtlMs);
-        if ((memVerOk && (nowTs - prevHit.storedAt) < memMaxAge) || memWithinCooldown) {
-          return new Response(prevHit.body, {
-            status: prevHit.status,
-            headers: [...withLiveNoStore(prevHit.headers), ['X-Telemetry-Cache', 'mem-live']],
-          });
-        }
-      }
-
-      if (!bypass && d1Snap) {
-        const snapExpiresAt = Number(d1Snap.expires_at || 0);
-        const snapCreatedAt = Number(d1Snap.created_at || 0);
-        const versionKnown = !!curVersion && !!d1Snap.data_version;
-        const versionMatches = !versionKnown || d1Snap.data_version === curVersion;
-        const withinCooldown = minRecomputeMs > 0 && (nowTs - snapCreatedAt) < minRecomputeMs;
-        const unchangedOk = versionKnown
-          && d1Snap.data_version === curVersion
-          && (nowTs - snapCreatedAt) < unchangedSnapshotMaxAgeMs(url, effectiveTtlMs);
-        if ((versionMatches && (snapExpiresAt > nowTs || unchangedOk)) || withinCooldown) {
-          const effTtlSec = Math.max(1, Math.floor(effectiveTtlMs / 1000));
-          const remMs = snapExpiresAt > nowTs ? Math.min(effectiveTtlMs, snapExpiresAt - nowTs) : effectiveTtlMs;
-          const headers = [
-            ['Content-Type', d1Snap.content_type || 'application/json; charset=utf-8'],
-            ...Object.entries(CORS_HEADERS),
-            ['Cache-Control', isLive ? 'no-store' : `public, max-age=${effTtlSec}, stale-while-revalidate=${effTtlSec * 2}`],
-            ['X-Telemetry-Cache', 'd1-snapshot'],
-          ];
-          if (memCache.size >= 64) {
-            const oldestKey = memCache.keys().next().value;
-            if (oldestKey !== undefined) memCache.delete(oldestKey);
-          }
-          memCache.set(key, {
-            body: d1Snap.body,
-            status: 200,
-            headers,
-            storedAt: snapCreatedAt || nowTs,
-            expiresAt: nowTs + Math.max(5000, remMs),
-            dataVersion: curVersion || d1Snap.data_version || '',
-          });
-          if (cacheKey) {
-            try {
-              const putPromise = caches.default.put(cacheKey, new Response(d1Snap.body, { status: 200, headers }));
-              if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
-            } catch { /* ignore edge cache write error */ }
-          }
-          return new Response(d1Snap.body, { status: 200, headers });
-        }
-      }
-    } else if (isLive && !bypass && prevHit && !prevHit.invalidated && prevHit.expiresAt > nowTs) {
+    // Inside a heavy answer's recompute floor, live dashboard polling serves memCache with zero D1 queries.
+    if (!bypass && isLive && heavy && prevHit && !prevHit.invalidated && minRecomputeMs > 0 && (nowTs - prevHit.storedAt) < minRecomputeMs) {
       return new Response(prevHit.body, {
         status: prevHit.status,
-        headers: withLiveNoStore(prevHit.headers),
+        headers: [...withLiveNoStore(prevHit.headers), ['X-Telemetry-Cache', 'mem-live']],
       });
     }
 
-    let entry = null;
-    let lastErr = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
+    // Coalesce concurrent misses on the same heavy key in this isolate using plain timestamps/gen counters (never shared Promises).
+    if (heavy && !bypass && isFlightRunning(key)) {
+      if (prevHit && (nowTs - prevHit.storedAt) < staleGraceMs) {
+        return new Response(prevHit.body, {
+          status: prevHit.status,
+          headers: [...(isLive ? withLiveNoStore(prevHit.headers) : prevHit.headers), ['X-Telemetry-Cache', 'stale-while-revalidate']],
+        });
+      }
+      const startGen = prevHit ? Number(prevHit.gen || 0) : 0;
+      let waited = 0;
+      let sharedHit = null;
+      while (waited < 10000) {
+        await new Promise((r) => setTimeout(r, 50));
+        waited += 50;
+        const curHit = memCache.get(key);
+        if (curHit && Number(curHit.gen || 0) > startGen) {
+          sharedHit = curHit;
+          break;
+        }
+        if (!isFlightRunning(key)) {
+          const finalHit = memCache.get(key);
+          if (finalHit && Number(finalHit.gen || 0) > startGen) sharedHit = finalHit;
+          break;
+        }
+      }
+      if (sharedHit) {
+        return new Response(sharedHit.body, {
+          status: sharedHit.status,
+          headers: [...(isLive ? withLiveNoStore(sharedHit.headers) : sharedHit.headers), ['X-Telemetry-Cache', 'single-flight']],
+        });
+      }
+    }
+
+    const trackFlight = heavy && !bypass;
+    if (trackFlight) runningFlights.set(key, Date.now());
+    try {
+      // Layer 3: Global cross-PoP D1 snapshot cache (3 rows read instead of 50k-100k+ on PoP/isolate miss).
+      let d1Snap = null;
+      let curVersion = '';
+      if (useD1Snap) {
+        const [snapRow, verStr] = await Promise.all([
+          !bypass ? readD1Snapshot(db, key) : Promise.resolve(null),
+          readD1DataVersion(db),
+        ]);
+        d1Snap = snapRow;
+        curVersion = verStr;
+
+        // In live dashboard mode (_live=1), validate memCache against curVersion first (0 heavy SQL scans if unchanged).
+        if (isLive && !bypass && prevHit && !prevHit.invalidated) {
+          const memVerOk = !curVersion || !prevHit.dataVersion || prevHit.dataVersion === curVersion;
+          const memWithinCooldown = minRecomputeMs > 0 && (nowTs - prevHit.storedAt) < minRecomputeMs;
+          const memMaxAge = unchangedSnapshotMaxAgeMs(url, effectiveTtlMs);
+          if ((memVerOk && (nowTs - prevHit.storedAt) < memMaxAge) || memWithinCooldown) {
+            return new Response(prevHit.body, {
+              status: prevHit.status,
+              headers: [...withLiveNoStore(prevHit.headers), ['X-Telemetry-Cache', 'mem-live']],
+            });
+          }
+        }
+
+        if (!bypass && d1Snap) {
+          const snapExpiresAt = Number(d1Snap.expires_at || 0);
+          const snapCreatedAt = Number(d1Snap.created_at || 0);
+          const versionKnown = !!curVersion && !!d1Snap.data_version;
+          const versionMatches = !versionKnown || d1Snap.data_version === curVersion;
+          const withinCooldown = minRecomputeMs > 0 && (nowTs - snapCreatedAt) < minRecomputeMs;
+          const unchangedOk = versionKnown
+            && d1Snap.data_version === curVersion
+            && (nowTs - snapCreatedAt) < unchangedSnapshotMaxAgeMs(url, effectiveTtlMs);
+          if ((versionMatches && (snapExpiresAt > nowTs || unchangedOk)) || withinCooldown) {
+            const effTtlSec = Math.max(1, Math.floor(effectiveTtlMs / 1000));
+            const remMs = snapExpiresAt > nowTs ? Math.min(effectiveTtlMs, snapExpiresAt - nowTs) : effectiveTtlMs;
+            const headers = [
+              ['Content-Type', d1Snap.content_type || 'application/json; charset=utf-8'],
+              ...Object.entries(CORS_HEADERS),
+              ['Cache-Control', isLive ? 'no-store' : `public, max-age=${effTtlSec}, stale-while-revalidate=${effTtlSec * 2}`],
+              ['X-Telemetry-Cache', 'd1-snapshot'],
+            ];
+            if (memCache.size >= 64) {
+              const oldestKey = memCache.keys().next().value;
+              if (oldestKey !== undefined) memCache.delete(oldestKey);
+            }
+            memCache.set(key, {
+              body: d1Snap.body,
+              status: 200,
+              headers,
+              storedAt: snapCreatedAt || nowTs,
+              expiresAt: nowTs + Math.max(5000, remMs),
+              dataVersion: curVersion || d1Snap.data_version || '',
+              gen: ++memGen,
+            });
+            if (cacheKey) {
+              try {
+                const putPromise = caches.default.put(cacheKey, new Response(d1Snap.body, { status: 200, headers }));
+                if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
+              } catch { /* ignore edge cache write error */ }
+            }
+            return new Response(d1Snap.body, { status: 200, headers });
+          }
+        }
+      } else if (isLive && !bypass && prevHit && !prevHit.invalidated && prevHit.expiresAt > nowTs) {
+        return new Response(prevHit.body, {
+          status: prevHit.status,
+          headers: withLiveNoStore(prevHit.headers),
+        });
+      }
+
+      let entry = null;
       try {
         const res = await fn();
         const body = await res.text();
@@ -1920,9 +1976,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
           }
         }
         entry = { body, status: res.status, headers, staleFallback: false };
-        break;
       } catch (err) {
-        lastErr = err;
         const msg = err instanceof Error ? err.message : String(err || '');
         const isOverloaded = /overloaded|too many resources|busy|locked|exceeded.*limit|daily.*limit/i.test(msg);
         if (isOverloaded) {
@@ -1933,9 +1987,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
               headers: [...prevHit.headers, ['X-Telemetry-Stale', '1']],
               staleFallback: true,
             };
-            break;
-          }
-          if (d1Snap && (nowTs - Number(d1Snap.created_at || 0)) < staleGraceMs) {
+          } else if (d1Snap && (nowTs - Number(d1Snap.created_at || 0)) < staleGraceMs) {
             entry = {
               body: d1Snap.body,
               status: 200,
@@ -1946,50 +1998,47 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
               ],
               staleFallback: true,
             };
-            break;
           }
         }
-        if (attempt === 0 && isOverloaded) {
-          await new Promise((r) => setTimeout(r, 350));
-          continue;
-        }
-        throw err;
+        if (!entry) throw err;
       }
-    }
-    if (!entry) throw lastErr || new Error('failed to build response');
 
-    if (entry.status === 200 && effectiveTtlMs > 0 && !entry.staleFallback) {
-      if (memCache.size >= 64) {
-        const oldestKey = memCache.keys().next().value;
-        if (oldestKey !== undefined) memCache.delete(oldestKey);
+      if (entry.status === 200 && effectiveTtlMs > 0 && !entry.staleFallback) {
+        if (memCache.size >= 64) {
+          const oldestKey = memCache.keys().next().value;
+          if (oldestKey !== undefined) memCache.delete(oldestKey);
+        }
+        const expiresAt = nowTs + effectiveTtlMs;
+        memCache.set(key, {
+          body: entry.body,
+          status: entry.status,
+          headers: entry.headers,
+          storedAt: nowTs,
+          expiresAt,
+          dataVersion: curVersion,
+          gen: ++memGen,
+        });
+        if (cacheKey && !bypass) {
+          try {
+            const putPromise = caches.default.put(
+              cacheKey,
+              new Response(entry.body, { status: entry.status, headers: entry.headers })
+            );
+            if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
+          } catch { /* ignore edge cache write error */ }
+        }
+        if (useD1Snap) {
+          const ctHeader = entry.headers.find(([k]) => k.toLowerCase() === 'content-type');
+          const contentType = ctHeader ? ctHeader[1] : 'application/json; charset=utf-8';
+          const writePromise = writeD1Snapshot(db, key, entry.body, contentType, nowTs, expiresAt, curVersion, staleGraceMs);
+          if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(writePromise);
+          else await writePromise;
+        }
       }
-      const expiresAt = nowTs + effectiveTtlMs;
-      memCache.set(key, {
-        body: entry.body,
-        status: entry.status,
-        headers: entry.headers,
-        storedAt: nowTs,
-        expiresAt,
-        dataVersion: curVersion,
-      });
-      if (cacheKey && !bypass) {
-        try {
-          const putPromise = caches.default.put(
-            cacheKey,
-            new Response(entry.body, { status: entry.status, headers: entry.headers })
-          );
-          if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(putPromise);
-        } catch { /* ignore edge cache write error */ }
-      }
-      if (useD1Snap) {
-        const ctHeader = entry.headers.find(([k]) => k.toLowerCase() === 'content-type');
-        const contentType = ctHeader ? ctHeader[1] : 'application/json; charset=utf-8';
-        const writePromise = writeD1Snapshot(db, key, entry.body, contentType, nowTs, expiresAt, curVersion, staleGraceMs);
-        if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(writePromise);
-        else await writePromise;
-      }
+      return new Response(entry.body, { status: entry.status, headers: entry.headers });
+    } finally {
+      if (trackFlight) runningFlights.delete(key);
     }
-    return new Response(entry.body, { status: entry.status, headers: entry.headers });
   };
 
   return {
@@ -2114,7 +2163,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             `v6:health:${url.host}`,
             () => handleHealth(db, now, (t) => readCfUsage(rawDb, t)),
             // (it counts both tables whole, 23,000 rows: five minutes; /api/usage has the day's reads for four rows)
-            { effectiveTtlMs: Number.isFinite(cacheTtlMs) ? ttlMs : (ttlMs > 0 ? 300000 : 0), minRecomputeMs: ttlMs > 0 ? 300000 : 0 }
+            { effectiveTtlMs: Number.isFinite(cacheTtlMs) ? ttlMs : (ttlMs > 0 ? 300000 : 0), minRecomputeMs: ttlMs > 0 ? 300000 : 0, heavy: true }
           ));
         }
 
@@ -2159,7 +2208,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             ctx,
             buildFilterCacheKey('v7:summary', url, '7d'),
             () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t), resolveGeoMap),
-            { minRecomputeMs: summaryMinRecomputeMs }
+            { minRecomputeMs: summaryMinRecomputeMs, heavy: true }
           ));
         }
 
@@ -2182,7 +2231,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             ctx,
             buildFilterCacheKey('v7:swipes', url, '7d'),
             () => handleSwipes(url, db, now),
-            { minRecomputeMs: summaryMinRecomputeMs }
+            { minRecomputeMs: summaryMinRecomputeMs, heavy: true }
           ));
         }
 
@@ -2193,7 +2242,8 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             db,
             ctx,
             buildFilterCacheKey('v7:corpus', url, '30d'),
-            () => handleSwipeCorpus(url, db, now)
+            () => handleSwipeCorpus(url, db, now),
+            { minRecomputeMs: summaryMinRecomputeMs, heavy: true }
           ));
         }
 
@@ -2223,7 +2273,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             ctx,
             buildFilterCacheKey(`v7:agentj:${url.host}`, url, '7d'),
             () => handleAgentReport(url, db, now, false, agentHdrs, resolveGeoMap),
-            { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentTtlMs > 0 ? Math.min(agentTtlMs, 30000) : 0 }
+            { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentMinRecomputeMs, heavy: true }
           ));
         }
 
@@ -2236,7 +2286,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             ctx,
             buildFilterCacheKey(`v7:agentm:${url.host}`, url, '7d'),
             () => handleAgentReport(url, db, now, true, agentHdrs, resolveGeoMap),
-            { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentTtlMs > 0 ? Math.min(agentTtlMs, 30000) : 0 }
+            { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentMinRecomputeMs, heavy: true }
           ));
         }
 

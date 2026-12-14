@@ -2272,11 +2272,12 @@
       const epQs = epParams.toString();
       lastSumQs = sumQs;
       try {
-        const [summary, episodesRes, swipesRes] = await Promise.all([
+        const [summary, episodesRes] = await Promise.all([
           apiFetch(`/api/summary?${sumQs}`),
           apiFetch(`/api/episodes?${epQs}`),
-          apiFetch(`/api/swipes?${sumQs}&limit=50&includeCorpus=1`).catch(() => null),
         ]);
+        if (seq !== loadSeq) return;
+        const swipesRes = await apiFetch(`/api/swipes?${sumQs}&limit=50&includeCorpus=1`).catch(() => null);
         if (seq !== loadSeq) return;
         state.summary = summary;
         state.episodesRes = episodesRes;
