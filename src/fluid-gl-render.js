@@ -961,6 +961,8 @@ const euclidChildEnterS = {
   euclidChartId: 0, CHILD_PPT_THRESHOLD, ringOffscreen: false, zoom: 1, currentDomain: null, wantSpan: 0, eMax: 0, parentGridE: null, lowTierE: false,
 };
 const euclidChildEnterOut = { canChildE: false, canStayChildE: false, wantChildE: false };
+const flatFlowBudgetS = { currentDomain: null, flowXE: null, tapCap: 0, tierR: 0, displayFilterKnob: undefined, lowTierE: false };
+const flatFlowBudgetOut = { rosetteTouchSpin: false, kTaps: 0, isTouch: false };
 export function renderEuclideanBranch(ctx, frame, out) {
   const {
     args, W, H, wPx, hPx, cx, cy, Rpx, curDpr, scaleE, chart, zoom, Ge, euclidChartId, subtypeE,
@@ -1214,8 +1216,12 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const shutSharpFbo = ctx.shutSharpFbo;
       const shutTmpFbo = ctx.shutTmpFbo;
       const shutTmpSrgb = ctx.shutTmpSrgb;
-      const rosetteTouchSpin = !!(isTouch && currentDomain.rosette && Math.abs(flowXE.k || 0) > 1e-4);
-      const lowBlurE = isPhone || frame.tapCap <= 4 || frame.tierR >= 1 || ctx.readKnob('fluid.displayFilter') === 'bilinear' || lowTierE;
+      // (the budget's knob is read at every frame here: a plain lookup. The two options of the blur plan below are
+      //  the lever's)
+      const sBudget = flatFlowBudgetS;
+      sBudget.currentDomain = currentDomain; sBudget.flowXE = flowXE; sBudget.tapCap = frame.tapCap; sBudget.tierR = frame.tierR;
+      sBudget.displayFilterKnob = ctx.readKnob('fluid.displayFilter'); sBudget.lowTierE = lowTierE;
+      const { rosetteTouchSpin, kTaps: flowKTapsE, isTouch: flowTouchE } = plan.flatFlowBudget(ctx.dev, sBudget, flatFlowBudgetOut);
       // (the part of the way back this exposure covers: the frame's own, or what a turn's cap above left of it. A
       //  cap only ever shortens: `shutOpenE` cut from 2 to between 1 and 1.25 read as an exposure of its own was
       //  longer than the step it was cut from.)
@@ -1230,11 +1236,11 @@ export function renderEuclideanBranch(ctx, frame, out) {
         lattice: latticeE,
         tent: true,
       }, flowTravelE, {
-        kTaps: lowBlurE ? 8 : 12,
+        kTaps: flowKTapsE,
         kPasses: 2,
         adaptive: true,
         allowTent: true,
-        isTouch: isPhone || isTouch,
+        isTouch: flowTouchE,
       });
       // (the exposure, in steps: that step, or what the pane's plan leaves of it: one rule for the pane's shutter
       //  and this one, chain-gl-geom.js)

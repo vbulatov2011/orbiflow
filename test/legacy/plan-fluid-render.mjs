@@ -154,3 +154,23 @@ export function euclidChildEnter({ euclidChartId, CHILD_PPT_THRESHOLD, ringOffsc
   //>>>
   return { canChildE, canStayChildE, wantChildE };
 }
+
+/**
+ * The flat flow shutter's budget (renderEuclideanBranch): the two lines before the blur plan's call, and two options
+ * of that call, which stand here in a record of their own, as they stood in the call's.
+ */
+export function flatFlowBudget({ isTouch, currentDomain, flowXE, isPhone, frame, ctx, lowTierE }) {
+  //<<< src/fluid-gl-render.js:1168-1169
+      const rosetteTouchSpin = !!(isTouch && currentDomain.rosette && Math.abs(flowXE.k || 0) > 1e-4);
+      const lowBlurE = isPhone || frame.tapCap <= 4 || frame.tierR >= 1 || ctx.readKnob('fluid.displayFilter') === 'bilinear' || lowTierE;
+  //>>>
+  const opts = {
+  //<<< src/fluid-gl-render.js:1184
+        kTaps: lowBlurE ? 8 : 12,
+  //>>>
+  //<<< src/fluid-gl-render.js:1188
+        isTouch: isPhone || isTouch,
+  //>>>
+  };
+  return { rosetteTouchSpin, kTaps: opts.kTaps, isTouch: opts.isTouch };
+}

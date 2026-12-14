@@ -19,6 +19,9 @@ export const CHANGES_NOTHING = {
   'bloomFast: > -> >= #4': 'the area is asked only where mAlphaR > 0.35, and there mAlphaR > 0.20 has made the answer true already',
   'bloomFast: 2.0e6 -> 1.9e6 #1': 'the area is asked only where mAlphaR > 0.35, and there mAlphaR > 0.20 has made the answer true already',
   'bloomFast: 2.0e6 -> 2.1e6 #1': 'the area is asked only where mAlphaR > 0.35, and there mAlphaR > 0.20 has made the answer true already',
+  // flatFlowBudget: `flowXE.k || 0` against `flowXE.k ?? 0`. They part only on a k that is falsy and not null or
+  // undefined (0, -0, NaN, '', false), which ?? keeps; Math.abs of each is 0 or NaN, and neither is over 1e-4, as 0 is not.
+  'flatFlowBudget: || -> ?? #1': 'the falsy values ?? keeps instead of 0 (0, -0, NaN, \'\', false) are each 0 or NaN under Math.abs, never over 1e-4',
 };
 
 /**

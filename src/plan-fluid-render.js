@@ -181,6 +181,24 @@ export function euclidChildEnter(dev, s, out) {
   return out;
 }
 
+/**
+ * The budget of the flat two-pass flow shutter, as the blur plan is handed it (renderEuclideanBranch): whether a
+ * rosette is turned by touch (it keeps more taps than other touch motion), the taps of the smaller or larger budget,
+ * and whether the device counts as touch. Three runs of the old text: the two lines before the plan's call
+ * (resolveBlurPlan, chain-gl-geom.js, which stays in the engine), and two of the options of that call, `kTaps: …` and
+ * `isTouch: …`, whose values are written to out under the same names.
+ */
+export function flatFlowBudget(dev, s, out) {
+  const { isPhone, isTouch } = dev;
+  const { currentDomain, flowXE, tapCap, tierR, displayFilterKnob, lowTierE } = s;
+      const rosetteTouchSpin = !!(isTouch && currentDomain.rosette && Math.abs(flowXE.k || 0) > 1e-4);
+      const lowBlurE = isPhone || tapCap <= 4 || tierR >= 1 || displayFilterKnob === 'bilinear' || lowTierE;
+  out.rosetteTouchSpin = rosetteTouchSpin;
+        out.kTaps = lowBlurE ? 8 : 12;
+        out.isTouch = isPhone || isTouch;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -344,5 +362,20 @@ export const LEVERS = Object.freeze({
       lowTierE: [false, true],
     },
     odd: 'the line after this run (BASE 979) hands stepChildLifecycle wantChildE || (!lowTierE && zoomWasActive && canStayChildE): left in the engine, see the report',
+  },
+  flatFlowBudget: {
+    from: 'src/fluid-gl-render.js:1168-1169,1184,1188',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['currentDomain', 'currentDomain.rosette', 'flowXE', 'flowXE.k', 'tapCap', 'tierR', 'displayFilterKnob', 'lowTierE'],
+    edges: {
+      currentDomain: [{ rosette: null }, { rosette: { n: 6 } }],
+      flowXE: [{ k: 0 }, { k: 1e-4 }, { k: 2e-4 }, { k: -2e-4 }],
+      tapCap: [3, 4, 5],
+      tierR: [0, 1, 2],
+      displayFilterKnob: ['bilinear', 'catmull', undefined],
+      lowTierE: [false, true],
+    },
+    odd: '"isPhone ||" adds nothing on the page: tapCap is at most 4 on a phone already (fluid-gl.js, shutterTapCap). gpuHot is not asked here, though the hyperbolic twin of this budget (hypFlowLowBlur) asks it, and that one leaves out the low level',
   },
 });
