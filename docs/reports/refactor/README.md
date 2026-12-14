@@ -71,10 +71,16 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
   git beside the new function over a grid, with a watch on what each reads), and its head is the page a lever lane
   follows step by step; `tools/plan-mutate.mjs` spoils a plan one sign at a time and runs the lane's test on each
   copy; `test/plan-rules.test.js` holds every `src/plan-*.js` to purity.
-- **The GL tape** (on a branch, reviewed and mended; next landing): `node tools/plan-tape.mjs --base <commit>` plays
-  the fluid family and the Clocks in Node on a recording stand-in for WebGL2, 2,318 cells and more, every valid pair
-  of device row, level, view, motion, print and theme, and compares the commands. It is the proof of a lever lane
-  beside golden frames; the pane's painters through `disc.draw` and `gl3.js` are not on it.
+- **The GL tape** (on main): `node tools/plan-tape.mjs --base <commit>` plays the fluid family and the Clocks in Node
+  on a recording stand-in for WebGL2, 3,381 cells: every valid pair of device row, level, view, motion, print and
+  theme, the governor driven as the page drives it; it compares the commands. A minute with eight processes, six on
+  the mini with one. It is the proof of a lever lane beside golden frames; the pane's painters through `disc.draw`
+  and `gl3.js` are not on it. Main against the morning's commit: every cell the same.
+- **`npm run t`** (on main): the tests a change touches: its unit files, the browser sections of its areas, a smoke
+  tier of 17 sections, and everything when a shared or unknown file changed. `node tools/test-for.mjs --dry` says
+  what it would run and what it leaves out. Anything less than everything is partial: the whole gate still stands
+  before a build is stamped. A new file under `src/` needs its line in `tools/test-areas.json` (the integrator adds
+  it), and a new browser section its line there too.
 - **The tapes the designs ask for** (steps 10 to 12), each a tool that changes no line of `src/`: the meters' tape
   (every call into the meters and the logger, replayed in Node), the pane's tape (the real `createDisc` on recording
   stand-ins), the page's tape (the loop in Node: every read and write of state, in order), and a mover of state with
@@ -91,15 +97,15 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 | 3 | Golden frames | **on main**, mended after its review (software 2D canvases, both pages' plans, a fifth class) | `tools/golden-frames.mjs`, `tools/lib/golden.mjs` |
 | 4 | The pattern's frame plan: every condition of `draw2` is a stage of one pure module (21 stages), and `draw2` carries the plan out | **on main** | `src/plan-pattern.js`, `src/page-loop.js`, `test/plan-pattern.test.js` (the old `draw2` beside the new over 185,000 combinations; 8.6 million in its deep run) |
 | 5 | Step 0 of the levers: device views and rows, the seam `ctx.dev` in the fluid's engine, `plan-space`, `plan-proof`, `plan-mutate` | **on main** | `src/device-profile.js`, `src/fluid-gl.js` (the seam), `tools/lib/plan-proof.mjs` (its head is the lane's page) |
-| 6 | The GL tape: the engines in Node on a recording stand-in for WebGL2, the same commands before and after | built, reviewed, mended (the governor is driven as the page drives it); next landing | branch `plan/gl-tape-fix` |
-| 7 | The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out | specified; waits for the tests' lane `pins-first` (the text tests that read those engines' source would stop it), for step 0's records made again with the mended golden frames, and for one sentence its second review asks of the lane's page (a lever that stands before the engine has made its view) | [`design/levers-spec.md`](design/levers-spec.md) |
-| 8 | Take-outs, first wave: twelve lanes, about 6,200 lines nothing reaches or written twice | two lanes **on main** (the guest views and the vendored folding code: 3,704 lines out); `unfold` reviewed and waiting; `vendor-pane` built; three being built; five not begun | [`take-outs/lanes.md`](take-outs/lanes.md); branches `takeout/<lane>` |
+| 6 | The GL tape: the engines in Node on a recording stand-in for WebGL2, the same commands before and after | **on main** | `tools/plan-tape.mjs`, `tools/lib/tape-*.mjs` |
+| 7 | The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out | **begun**: seven lanes side by side, each with a builder, a reviewer, a fixer and a second look; what they waited for is on main (the text tests turned into tests of behaviour, the tape, the lane's page mended) | [`design/levers-spec.md`](design/levers-spec.md); branches `plan/lever-<lane>` |
+| 8 | Take-outs, first wave: twelve lanes, about 6,200 lines nothing reaches or written twice | five lanes **on main** (the guest views, the vendored folding and pane code, Unfold, the model and colouring: 6,741 lines out); three being built; four not begun | [`take-outs/lanes.md`](take-outs/lanes.md); branches `takeout/<lane>` |
 | 9 | Take-outs, second wave: eight lanes, about 2,200 lines, after the levers | planned | the same file, section 4 |
 | 10 | Telemetry and the meters: one report of each frame (`frame-report.js`), the host's feed of the meters as a module that runs in Node (`meters.js`), one row for each field of an episode (`episode-fields.js`) | **specified**: ten lanes in five waves; the first wave changes no line of `src/` (the meters' tape; the episode pinned byte for byte, which is being built) | [`design/spec-meters.md`](design/spec-meters.md) |
 | 11 | The page's state as six sealed records built from one table (`page-state.js`), the frame's state in `frame-state.js`; a module is handed a record, not 109 names | **specified**: a tape of the loop and a mover of state first, then a facade, the readers one file a lane, the bags, the storage last | [`design/spec-state.md`](design/spec-state.md) |
 | 12 | The painters: `D.draw` cut into its four worlds, the painters as rows of one table, every choosing condition in `plan-pane.js` | **specified**: the pane's tape first; no engine file is edited | [`design/spec-painters.md`](design/spec-painters.md) |
-| 13 | The tests: one map of areas, a selector that runs what a change touches (`npm run t`), `tools/check.mjs` split into area folders, then the cuts | **inventoried and specified**; of the first wave, permanent section ids are **on main**; the selector and the text tests that would stop the levers are built and being mended after their reviews; the episode's pin, the slow files' split and the free merges are being built | [`tests/spec-tests.md`](tests/spec-tests.md) |
-| 14 | The telemetry database is for what people did (his word of 16:05 the same day): no driven browser or device may reach the collector | built, reviewed, mended; next landing | branch `tools/collector-guard-fix`; `REQUESTS.md`, the entry of 16:05 |
+| 13 | The tests: one map of areas, a selector that runs what a change touches (`npm run t`), `tools/check.mjs` split into area folders, then the cuts | **inventoried and specified**; the first wave is **on main**: `npm run t`, permanent section ids, the text tests of the fluid's engines turned into tests of behaviour, the episode pinned byte for byte, 23 unit files merged, 4 slow ones split. The second wave (the split of `tools/check.mjs` into area folders, shared stand-ins) is not begun | [`tests/spec-tests.md`](tests/spec-tests.md) |
+| 14 | The telemetry database is for what people did (his word of 16:05 the same day): no driven browser may reach the collector | **on main** | `tools/lib/playwright.mjs`, `test/collector-guard.test.js`, `collector/README.md`; `AGENTS.md`, "His notes and the telemetry"; `REQUESTS.md`, the entry of 16:05 |
 
 The readers' inventories of every decision site (1,102 sites in ten groups: what each decides, when, from which
 inputs) are in `inventory/` beside this page (ten JSON files): a lane's sites are its files' rows there.
@@ -143,7 +149,6 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 
 ## Last true
 
-Sun 13 Dec 2026, 19:10: steps 1 to 5 on main, with two lanes of step 8 and the section ids of step 13 (the second
-landing). 6 and 14 are built and mended, for the next landing with the `unfold` take-outs. The rest of step 8 goes
-on, three lanes at a time. 7 waits for three small things named in its row. 10 to 12 are specified; their first
-tools are not begun.
+Sun 13 Dec 2026, 20:55: steps 1 to 6 and 14 on main, with five lanes of step 8 and the first wave of step 13 (the
+third landing). Step 7, the levers, has begun: seven lanes on branches. The rest of step 8 goes on, three lanes at
+a time. 10 to 12 are specified; their first tools are not begun.

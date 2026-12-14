@@ -240,10 +240,16 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
   git beside the new function over a grid, with a watch on what each reads), and its head is the page a lever lane
   follows step by step; <code>tools/plan-mutate.mjs</code> spoils a plan one sign at a time and runs the lane's test on each
   copy; <code>test/plan-rules.test.js</code> holds every <code>src/plan-*.js</code> to purity.</li>
-<li><strong>The GL tape</strong> (on a branch, reviewed and mended; next landing): <code>node tools/plan-tape.mjs --base &lt;commit&gt;</code> plays
-  the fluid family and the Clocks in Node on a recording stand-in for WebGL2, 2,318 cells and more, every valid pair
-  of device row, level, view, motion, print and theme, and compares the commands. It is the proof of a lever lane
-  beside golden frames; the pane's painters through <code>disc.draw</code> and <code>gl3.js</code> are not on it.</li>
+<li><strong>The GL tape</strong> (on main): <code>node tools/plan-tape.mjs --base &lt;commit&gt;</code> plays the fluid family and the Clocks in Node
+  on a recording stand-in for WebGL2, 3,381 cells: every valid pair of device row, level, view, motion, print and
+  theme, the governor driven as the page drives it; it compares the commands. A minute with eight processes, six on
+  the mini with one. It is the proof of a lever lane beside golden frames; the pane's painters through <code>disc.draw</code>
+  and <code>gl3.js</code> are not on it. Main against the morning's commit: every cell the same.</li>
+<li><strong><code>npm run t</code></strong> (on main): the tests a change touches: its unit files, the browser sections of its areas, a smoke
+  tier of 17 sections, and everything when a shared or unknown file changed. <code>node tools/test-for.mjs --dry</code> says
+  what it would run and what it leaves out. Anything less than everything is partial: the whole gate still stands
+  before a build is stamped. A new file under <code>src/</code> needs its line in <code>tools/test-areas.json</code> (the integrator adds
+  it), and a new browser section its line there too.</li>
 <li><strong>The tapes the designs ask for</strong> (steps 10 to 12), each a tool that changes no line of <code>src/</code>: the meters' tape
   (every call into the meters and the logger, replayed in Node), the pane's tape (the real <code>createDisc</code> on recording
   stand-ins), the page's tape (the loop in Node: every read and write of state, in order), and a mover of state with
@@ -295,19 +301,19 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-6">
 <td>6</td>
 <td>The GL tape: the engines in Node on a recording stand-in for WebGL2, the same commands before and after</td>
-<td>built, reviewed, mended (the governor is driven as the page drives it); next landing</td>
-<td>branch <code>plan/gl-tape-fix</code></td>
+<td><strong>on main</strong></td>
+<td><code>tools/plan-tape.mjs</code>, <code>tools/lib/tape-*.mjs</code></td>
 </tr>
 <tr id="row-7">
 <td>7</td>
 <td>The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out</td>
-<td>specified; waits for the tests' lane <code>pins-first</code> (the text tests that read those engines' source would stop it), for step 0's records made again with the mended golden frames, and for one sentence its second review asks of the lane's page (a lever that stands before the engine has made its view)</td>
-<td><a href="design/levers-spec.md"><code>design/levers-spec.md</code></a></td>
+<td><strong>begun</strong>: seven lanes side by side, each with a builder, a reviewer, a fixer and a second look; what they waited for is on main (the text tests turned into tests of behaviour, the tape, the lane's page mended)</td>
+<td><a href="design/levers-spec.md"><code>design/levers-spec.md</code></a>; branches <code>plan/lever-&lt;lane&gt;</code></td>
 </tr>
 <tr id="row-8">
 <td>8</td>
 <td>Take-outs, first wave: twelve lanes, about 6,200 lines nothing reaches or written twice</td>
-<td>two lanes <strong>on main</strong> (the guest views and the vendored folding code: 3,704 lines out); <code>unfold</code> reviewed and waiting; <code>vendor-pane</code> built; three being built; five not begun</td>
+<td>five lanes <strong>on main</strong> (the guest views, the vendored folding and pane code, Unfold, the model and colouring: 6,741 lines out); three being built; four not begun</td>
 <td><a href="take-outs/lanes.md"><code>take-outs/lanes.md</code></a>; branches <code>takeout/&lt;lane&gt;</code></td>
 </tr>
 <tr id="row-9">
@@ -337,14 +343,14 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-13">
 <td>13</td>
 <td>The tests: one map of areas, a selector that runs what a change touches (<code>npm run t</code>), <code>tools/check.mjs</code> split into area folders, then the cuts</td>
-<td><strong>inventoried and specified</strong>; of the first wave, permanent section ids are <strong>on main</strong>; the selector and the text tests that would stop the levers are built and being mended after their reviews; the episode's pin, the slow files' split and the free merges are being built</td>
+<td><strong>inventoried and specified</strong>; the first wave is <strong>on main</strong>: <code>npm run t</code>, permanent section ids, the text tests of the fluid's engines turned into tests of behaviour, the episode pinned byte for byte, 23 unit files merged, 4 slow ones split. The second wave (the split of <code>tools/check.mjs</code> into area folders, shared stand-ins) is not begun</td>
 <td><a href="tests/spec-tests.md"><code>tests/spec-tests.md</code></a></td>
 </tr>
 <tr id="row-14">
 <td>14</td>
-<td>The telemetry database is for what people did (his word of 16:05 the same day): no driven browser or device may reach the collector</td>
-<td>built, reviewed, mended; next landing</td>
-<td>branch <code>tools/collector-guard-fix</code>; <code>REQUESTS.md</code>, the entry of 16:05</td>
+<td>The telemetry database is for what people did (his word of 16:05 the same day): no driven browser may reach the collector</td>
+<td><strong>on main</strong></td>
+<td><code>tools/lib/playwright.mjs</code>, <code>test/collector-guard.test.js</code>, <code>collector/README.md</code>; <code>AGENTS.md</code>, "His notes and the telemetry"; <code>REQUESTS.md</code>, the entry of 16:05</td>
 </tr>
 </tbody>
 </table></div>
@@ -387,10 +393,9 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 <li>Land in batches: several proven lanes onto the integration branch, one gate, one build, one stamp.</li>
 </ol>
 <h2 id="last-true">Last true</h2>
-<p>Sun 13 Dec 2026, 19:10: steps 1 to 5 on main, with two lanes of step 8 and the section ids of step 13 (the second
-landing). 6 and 14 are built and mended, for the next landing with the <code>unfold</code> take-outs. The rest of step 8 goes
-on, three lanes at a time. 7 waits for three small things named in its row. 10 to 12 are specified; their first
-tools are not begun.</p>
+<p>Sun 13 Dec 2026, 20:55: steps 1 to 6 and 14 on main, with five lanes of step 8 and the first wave of step 13 (the
+third landing). Step 7, the levers, has begun: seven lanes on branches. The rest of step 8 goes on, three lanes at
+a time. 10 to 12 are specified; their first tools are not begun.</p>
 </main>
 </div>
 
