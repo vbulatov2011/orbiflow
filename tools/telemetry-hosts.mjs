@@ -124,8 +124,10 @@ async function held(target) {
 }
 
 const { chromium } = await loadPlaywright();
+// (the one launch that hides the automation flag: so it names how the collector is answered, inside the browser; the
+// route in visit() reads the posts first, and Chromium's rule of tools/lib/playwright.mjs stops what a route misses)
 const browser = await chromium.launch({
-  executablePath: resolveChromeBin(), headless: true,
+  executablePath: resolveChromeBin(), headless: true, collector: 'answered',
   ignoreDefaultArgs: ['--enable-automation'], args: ['--disable-blink-features=AutomationControlled'],
 });
 let bad = 0;

@@ -7,11 +7,10 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveChromeBin } from '../../tools/lib/playwright.mjs';
+import { loadPlaywright, resolveChromeBin } from '../../tools/lib/playwright.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const htmlPath = path.join(here, '..', 'public', 'index.html');
-const PLAYWRIGHT = process.env.PLAYWRIGHT_MJS || `${process.env.HOME}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs`;
 const CHROME = resolveChromeBin();
 const SCREENSHOT_DIR = process.env.SCREENSHOT_DIR || os.tmpdir();
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
@@ -1104,7 +1103,7 @@ async function run() {
   const { port } = server.address();
   const baseUrl = `http://127.0.0.1:${port}`;
 
-  const { chromium } = await import(PLAYWRIGHT);
+  const { chromium } = await loadPlaywright();
   const browser = await chromium.launch({ executablePath: CHROME, headless: true });
 
   const consoleErrors = [];

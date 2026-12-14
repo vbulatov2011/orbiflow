@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { isCollectorHost } from './playwright.mjs';
 
 const SOURCE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'webkit', 'view.swift');
 /** Chrome's own words on his iPad, so that the page takes the paths it takes there (its classes of devices). */
@@ -37,9 +38,12 @@ export function webkitBinary(cache = path.join(os.homedir(), '.cache', 'orbiflow
 
 /**
  * A page of its own at a device's size. `hosts`: what it may ask of the network (a local server by default); the rest
- * is blocked, and the page is told that it is driven, so it reports nothing.
+ * is blocked, and the page is told that it is driven, so it reports nothing. The collector is never among them (his
+ * word of Sun 13 Dec 2026, 16:05: its database is for what people did; tools/lib/playwright.mjs).
  */
 export async function openWebKit({ device = null, width = device ? device.viewport.width : 1376, height = device ? device.viewport.height : 894, dpr = device ? device.dpr : 1, agent = device && device.engine === 'webkit' ? IPAD_AGENT : '', touch = !!(device && device.touch), hosts = ['127.0.0.1'], patience = 120000 } = {}) {
+  const collector = hosts.find((h) => isCollectorHost(h));
+  if (collector) throw new Error(`the WebKit view may not reach ${collector}: it is the collector's (tools/lib/playwright.mjs)`);
   const child = spawn(webkitBinary(), [String(width), String(height), String(dpr), agent, touch ? '1' : '0', hosts.join(',')], { stdio: ['pipe', 'pipe', 'ignore'] });
   const waiting = new Map(), events = [];
   let n = 0, ready, notReady, gone = false;
