@@ -10,7 +10,10 @@ import { proveLevers, DRESSED_ROWS } from '../tools/lib/plan-proof.mjs';
 
 // The spoilings of the plan that change nothing (node tools/plan-mutate.mjs src/plan-fluid-parts.js), each by its id,
 // with the reason a reader can check.
-export const CHANGES_NOTHING = {};
+export const CHANGES_NOTHING = {
+  // hypZoomFrameNext: the deep rest's second test of the zoom never decides (the lever's `odd` says so).
+  'hypZoomFrameNext: 2.0 -> 1.9 #2': 'where stillFrames >= 8 the first test held in this very call (else the count is 0 there), and it asks zoom >= 2.0: so zoom >= 1.9 holds as well',
+};
 
 proveLevers(test, {
   plan,

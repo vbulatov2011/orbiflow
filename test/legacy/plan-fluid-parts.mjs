@@ -21,3 +21,20 @@ export function hypZoomBase({ isPhone, tabletHigh, gpuClass, simRes, dyeRes }) {
   //>>>
   return { isTabletHigh, SIM_RES, BASE_DYE_RES, DYE_RES, PRESSURE_ITERS, MAX_FOLD_STEPS, anchorRes };
 }
+
+/** A tablet's deep rest (syncWindow): a rule with memory; stillFrames and deepRest1024 come in as the last answers. */
+export function hypZoomFrameNext({ isTabletHigh, dyeOnly, highWall, forceFadeOut, zoom, cameraStill, sameDomain, sameFamily, stillFrames, deepRest1024 }) {
+  //<<< src/fluid-hyp-zoom-gl.js:831-840
+      if (isTabletHigh && !dyeOnly && !highWall && !forceFadeOut && zoom >= 2.0 && cameraStill) {
+        stillFrames++;
+      } else {
+        stillFrames = 0;
+      }
+      if (!isTabletHigh || dyeOnly || highWall || forceFadeOut || zoom < 1.75 || !(sameDomain || sameFamily)) {
+        deepRest1024 = false;
+      } else if (stillFrames >= 8 && zoom >= 2.0) {
+        deepRest1024 = true;
+      }
+  //>>>
+  return { stillFrames, deepRest1024 };
+}

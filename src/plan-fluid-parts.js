@@ -45,6 +45,31 @@ export function hypZoomBase(dev, s, out) {
   return out;
 }
 
+/**
+ * A tablet's deep rest in the hyperbolic zoom window (syncWindow, in a frame): how many frames the window has stood
+ * still zoomed in twice or more, and whether its ink grid may go to 1024 (after eight of them) or goes back (under
+ * zoom 1.75, a fade, ink alone asked, a high-wall piece, another domain). Its memory is the last answers,
+ * s.stillFrames and s.deepRest1024; the engine stores the new ones where it stored them. It reads the device only as
+ * hypZoomBase's isTabletHigh.
+ */
+export function hypZoomFrameNext(dev, s, out) {
+  const { isTabletHigh, dyeOnly, highWall, forceFadeOut, zoom, cameraStill, sameDomain, sameFamily } = s;
+  let { stillFrames, deepRest1024 } = s;
+      if (isTabletHigh && !dyeOnly && !highWall && !forceFadeOut && zoom >= 2.0 && cameraStill) {
+        stillFrames++;
+      } else {
+        stillFrames = 0;
+      }
+      if (!isTabletHigh || dyeOnly || highWall || forceFadeOut || zoom < 1.75 || !(sameDomain || sameFamily)) {
+        deepRest1024 = false;
+      } else if (stillFrames >= 8 && zoom >= 2.0) {
+        deepRest1024 = true;
+      }
+  out.stillFrames = stillFrames;
+  out.deepRest1024 = deepRest1024;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   hypZoomBase: {
     from: 'src/fluid-hyp-zoom-gl.js:499-504,512',
@@ -57,5 +82,24 @@ export const LEVERS = Object.freeze({
       dyeRes: [null, NaN, Infinity, 255, 256, 257, 511, 512, 513, 767.5, 1024, 2560],
     },
     odd: 'the tablet test is made twice: the one caller (src/fluid-gl.js, ensureHypZoomGL) already gives tabletHigh as a touch device that is no phone or a tablet_high class, and hands the sizes of a tablet (simRes 144) that are the defaults here; and its name says a class while its test is any touch device that is no phone. The phone arm of MAX_FOLD_STEPS stands in src/fluid-gl.js too. On a tablet the anchor is Math.min(256, BASE_DYE_RES), where BASE_DYE_RES is never under 256: always 256',
+  },
+  hypZoomFrameNext: {
+    from: 'src/fluid-hyp-zoom-gl.js:831-840',
+    dev: 'none',
+    when: 'frame',
+    reads: ['isTabletHigh', 'dyeOnly', 'highWall', 'forceFadeOut', 'zoom', 'cameraStill', 'sameDomain', 'sameFamily', 'stillFrames', 'deepRest1024'],
+    edges: {
+      isTabletHigh: [false, true],
+      dyeOnly: [false, true],
+      highWall: [false, true],
+      forceFadeOut: [false, true],
+      zoom: [1.74, 1.75, 1.76, 1.9, 2.0, 2.1],
+      cameraStill: [false, true],
+      sameDomain: [false, true],
+      sameFamily: [false, true],
+      stillFrames: [0, 6, 7, 8],
+      deepRest1024: [false, true],
+    },
+    odd: 'in the arm that sets the deep rest, zoom >= 2.0 always holds where stillFrames >= 8: the count grows only where the first test has zoom >= 2.0, and is 0 otherwise. A change of quality at rest made inside the engine: the grid it sets is reallocated (rt.resizeDye) and the window starts cold; motion alone does not take it back',
   },
 });

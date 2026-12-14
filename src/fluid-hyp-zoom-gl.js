@@ -10,7 +10,7 @@ import { ONE_SCALE } from './fluid-quality.js';
 import { packHypWallBuf } from './fluid-gl-programs.js';
 import { isPureCuspWell } from './fluid-gl-cusps.js';
 import { deviceView } from './device-profile.js';
-import { hypZoomBase } from './plan-fluid-parts.js';
+import { hypZoomBase, hypZoomFrameNext } from './plan-fluid-parts.js';
 import {
   INK_TILE_VS_GLSL, INK_FS_HEAD, H_NEAR_GLSL, inkLoopGLSL, createZoomInk,
 } from './fluid-gl-ink.js';
@@ -556,6 +556,13 @@ export function createFluidHypZoomGL(
   let cachedWalls = [], cachedWallCount = 0, cachedInradiusCosh = 1.0, cachedDomCenter = [0, 0], cachedDomHalf = [0.96, 0.96];
   let multiscale = true;
   let stillFrames = 0, deepRest1024 = false, anchorDirty = true, anchorTick = 0;
+  // (what the window's levers in syncWindow are handed, made once: hypZoomBase's answers, kept, and the frame's facts,
+  // filled before each call; and the record of the deep rest's two answers)
+  const syncS = {
+    ...hypBase, dyeOnly: false, highWall: false, forceFadeOut: false, zoom: 1, cameraStill: false,
+    sameDomain: false, sameFamily: false, stillFrames: 0, deepRest1024: false,
+  };
+  const syncOut = { stillFrames: 0, deepRest1024: false };
   const ANCHOR_RATE = 0.85, ANCHOR_LOCK = 2.6, PARENT_CRISP = 0.45;
   const parentCrispNow = () => (multiscale ? PARENT_CRISP : ONE_SCALE.parentCrisp);
 
@@ -830,16 +837,13 @@ export function createFluidHypZoomGL(
       const shiftDet = hypDet(shiftM) < 0 ? -1 : 1;
       const shiftEpsPre = Math.max(1e-4, 0.5 * (curHalfR || 0.5) / Math.max(64, DYE_RES));
       const cameraStill = hasPrevFamily && sameDomain && Math.abs(nextHalfR - curHalfR) <= 1e-6 && maxAbsDiff3(shiftM, I3) <= shiftEpsPre;
-      if (isTabletHigh && !dyeOnly && !highWall && !forceFadeOut && zoom >= 2.0 && cameraStill) {
-        stillFrames++;
-      } else {
-        stillFrames = 0;
-      }
-      if (!isTabletHigh || dyeOnly || highWall || forceFadeOut || zoom < 1.75 || !(sameDomain || sameFamily)) {
-        deepRest1024 = false;
-      } else if (stillFrames >= 8 && zoom >= 2.0) {
-        deepRest1024 = true;
-      }
+      // (a tablet's deep rest, a rule with memory: hypZoomFrameNext of src/plan-fluid-parts.js)
+      syncS.dyeOnly = dyeOnly; syncS.highWall = highWall; syncS.forceFadeOut = forceFadeOut; syncS.zoom = zoom;
+      syncS.cameraStill = cameraStill; syncS.sameDomain = sameDomain; syncS.sameFamily = sameFamily;
+      syncS.stillFrames = stillFrames; syncS.deepRest1024 = deepRest1024;
+      hypZoomFrameNext(dev, syncS, syncOut);
+      stillFrames = syncOut.stillFrames;
+      deepRest1024 = syncOut.deepRest1024;
 
       // Cap hyperbolic child dyeRes on high-wall domains (e.g. 333333 with 18 walls), tablet_high (768 default, 1024 only deeply zoomed at rest),
       // or non-UHP low zoom (< 1.45) so 2560^2 RGBA16F passes never blow the frame budget while preserving sharpness.
