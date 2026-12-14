@@ -489,3 +489,61 @@ export function unitsFor(graph, changed) {
   for (const c of changed) if (isUnitFile(c) && graph.tree.files.has(c) && !out.has(c)) out.set(c, 'is the changed file');
   return out;
 }
+
+// ------------------------------------------------------------------------------------------------ the map
+// tools/test-areas.json, kept by hand: its "about" says what each part is.
+export const MAP_FILE = 'tools/test-areas.json';
+
+/** A glob of the map as an expression: '*' within a folder, '**' across folders (or none), '?' one character. */
+export function globRe(glob) {
+  let re = '';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === '*' && glob[i + 1] === '*') {
+      if (glob[i + 2] === '/') { re += '(?:.*/)?'; i += 2; } else { re += '.*'; i += 1; }
+    } else if (c === '*') re += '[^/]*';
+    else if (c === '?') re += '[^/]';
+    else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`);
+}
+
+/** The map, read, with its globs made into expressions. */
+export function mapOf(json) {
+  const m = typeof json === 'string' ? JSON.parse(json) : json;
+  const each = (list) => (list || []).map((g) => [g, globRe(g)]);
+  return {
+    ...m,
+    spineRe: each(m.spine),
+    noPageRe: each(m.noPage),
+    srcRe: Object.entries(m.src || {}).map(([g, area]) => [g, globRe(g), area]),
+  };
+}
+export const readMap = (root) => mapOf(fs.readFileSync(path.join(root, MAP_FILE), 'utf8'));
+
+/** The lines of the map's src that name a file: [glob, area] each. A file the map knows has one. */
+export const srcLinesOf = (map, file) => map.srcRe.filter(([, re]) => re.test(file)).map(([g, , area]) => [g, area]);
+
+/**
+ * What a changed file is to the selector, by the map:
+ *   noPage    the unit files the graph reaches, no section (tests, the collector, jerk-daily, tools/perf, documents)
+ *   spine     everything
+ *   check     tools/check.mjs: the sections its changed lines stand in (its head and runner are the harness: everything)
+ *   sections  a file of tools/check/<area>/ (after the split): that area's sections
+ *   page      a file the page is built from, of one area: that area's sections
+ *   tool      another file of tools/: the smoke
+ *   unknown   anything else, or a page file the map names not once: everything
+ */
+export function kindOf(map, file) {
+  if (map.noPageRe.some(([, re]) => re.test(file))) return { kind: 'noPage' };
+  if (map.spineRe.some(([, re]) => re.test(file))) return { kind: 'spine' };
+  if (file === 'tools/check.mjs') return { kind: 'check' };
+  const home = /^tools\/check\/([\w-]+)\/[^/]+$/.exec(file);
+  if (home && map.areas.includes(home[1])) return { kind: 'sections', area: home[1] };
+  const lines = srcLinesOf(map, file);
+  if (lines.length === 1) return { kind: 'page', area: lines[0][1] };
+  if (lines.length > 1) return { kind: 'unknown', why: `${lines.length} lines of the map's src name it` };
+  if (/^(src|cards|data)\//.test(file)) return { kind: 'unknown', why: "no line of the map's src names it" };
+  if (file.startsWith('tools/')) return { kind: 'tool' };
+  return { kind: 'unknown', why: 'the map does not say what it is' };
+}

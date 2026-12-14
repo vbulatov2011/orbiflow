@@ -2,15 +2,29 @@
 // tree made here, one case of each edge (import, run, read, scan) and what must not count as one; then the edges of
 // this tree that the selector exists for, such as test/ratchet.test.js, which starts tools/check.mjs, which imports
 // src/turn.js (the harness reader's case, Sun 13 Dec 2026: a change to turn.js did not pick it).
+//
+// Then the map (tools/test-areas.json), held to the tree: each file the page is built from has one area; each id the
+// map names is a registered section (node tools/check.mjs --list-json) or retired; each registered section has a
+// home; smoke and always name what is there; and the kinds of change on fixed inputs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { graphOf, unitsFor, whyReached, isUnitFile, tokensOf } from '../tools/lib/test-graph.mjs';
+import { graphOf, unitsFor, whyReached, isUnitFile, tokensOf, treeOf, readMap, srcLinesOf, kindOf } from '../tools/lib/test-graph.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** The sections tools/check.mjs registers, as --list-json gives them (it does nothing under node --test's own flag). */
+function registered() {
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'check.mjs'), '--list-json'], { encoding: 'utf8', env, maxBuffer: 1 << 26 });
+  assert.equal(r.status, 0, `node tools/check.mjs --list-json: ${r.stderr}`);
+  return JSON.parse(r.stdout);
+}
 
 function treeWith(t, files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-test-graph-'));
@@ -107,4 +121,51 @@ test('on this tree: a tool a test starts brings what it imports, and the folder 
   assert.equal(why('test/fluid-sphere-gl.test.js', 'collector/src/worker.js'), '');
   // what the listing of a cache in the home folder lists is not the tree (tools/lib/playwright.mjs)
   assert.equal(why('test/test-browser.test.js', 'src/fluid-sphere-gl.js'), '');
+});
+
+test('the map: each file the page is built from has one area, and the map names no area it does not list', () => {
+  const map = readMap(ROOT), { files } = treeOf(ROOT);
+  const page = [...files].filter((f) => /^(src|cards|data)\//.test(f) && kindOf(map, f).kind !== 'noPage');
+  assert.ok(page.length > 200, `${page.length} files of the page`);
+  const wrong = page.map((f) => [f, srcLinesOf(map, f)]).filter(([, lines]) => lines.length !== 1).map(([f, lines]) => `${f}: ${lines.length ? lines.map((l) => l[0]).join(', ') : 'no line'}`);
+  assert.deepEqual(wrong, [], 'a file the page is built from needs one line in the src of tools/test-areas.json');
+  const named = new Set([...Object.values(map.src), ...Object.values(map.sections).flat()]);
+  assert.deepEqual([...named].filter((a) => !map.areas.includes(a)), []);
+});
+
+test("the map: its ids are registered sections or retired ones, and every registered section has a home", () => {
+  const map = readMap(ROOT), listed = registered(), ids = new Set(listed.map((s) => s.id));
+  assert.ok(listed.length > 200, `${listed.length} sections`);
+  const unknown = Object.keys(map.sections).filter((id) => !ids.has(id) && !(id in map.retired));
+  assert.deepEqual(unknown, [], 'an id of the map that tools/check.mjs does not register is a mistake, or retired with its reason');
+  assert.deepEqual(Object.keys(map.retired).filter((id) => ids.has(id)), [], 'a retired id is registered again');
+  const homeless = listed.filter((s) => !(map.sections[s.id] && map.sections[s.id].length && map.areas.includes(map.sections[s.id][0])));
+  assert.deepEqual(homeless.map((s) => `${s.id} ${s.name.slice(0, 80)}`), [], 'a new section needs a line in the sections of tools/test-areas.json');
+  assert.deepEqual(map.smoke.sections.filter((id) => !ids.has(id)), [], 'smoke names a section that is not registered');
+});
+
+test('the map: smoke and always name unit files that are there', () => {
+  const map = readMap(ROOT);
+  for (const f of [...map.smoke.units, ...map.always]) assert.ok(isUnitFile(f) && fs.existsSync(path.join(ROOT, f)), f);
+  assert.deepEqual(map.always, ['test/pacer-beats.test.js', 'test/stage-none.test.js', 'test/no-device-ids.test.js', 'tools/jerk-daily/test/no-private.test.mjs']);
+});
+
+test('the map: what a changed file is, on fixed inputs', () => {
+  const map = readMap(ROOT);
+  const cases = {
+    'src/page.js': 'spine', 'src/vsync.js': 'spine', 'src/vendor/motion/motion-60hz.js': 'spine', 'src/page.template.html': 'spine',
+    'tools/build.mjs': 'spine', 'tools/build-famous.mjs': 'spine', 'tools/lib/playwright.mjs': 'spine', 'package.json': 'spine',
+    'tools/check/harness.mjs': 'spine',
+    'src/fluid-sphere-gl.js': 'page fluid', 'src/skip-account.js': 'page meters', 'src/page-cards.js': 'page ui',
+    'src/vendor/folding/groups.js': 'page unfold', 'cards/surfaces.json': 'page ui', 'data/famous-own.json': 'page ui',
+    'test/drag.test.js': 'noPage', 'collector/src/worker.js': 'noPage', 'tools/perf/traces.mjs': 'noPage',
+    'tools/jerk-daily/run.mjs': 'noPage', 'docs/index.html': 'noPage', 'AGENTS.md': 'noPage', 'cards/BRIEF.md': 'noPage',
+    'tools/check.mjs': 'check', 'tools/check/fluid/jets.mjs': 'sections fluid',
+    'tools/golden-frames.mjs': 'tool', 'tools/lib/ratchet.mjs': 'tool', 'tools/ratchet.mjs': 'tool',
+    'src/a-module-the-map-does-not-name.js': 'unknown', 'LICENSE': 'unknown',
+  };
+  for (const [file, want] of Object.entries(cases)) {
+    const k = kindOf(map, file);
+    assert.equal([k.kind, k.area].filter(Boolean).join(' '), want, file);
+  }
 });
