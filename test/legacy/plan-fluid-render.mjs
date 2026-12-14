@@ -237,3 +237,28 @@ export function uhpProbes({ isPhone, zoom }) {
   //>>>
   return extraMid;
 }
+
+/**
+ * The hyperbolic window's two thresholds (syncHyperbolicChild). Two runs: between them stood the two counts the cell
+ * hands in as cuspCount and wallCountH.
+ */
+export function hypChildEnterPpt({ chart, frame, isTouch, isPhone, cuspCount, zoom, wallCountH, DYE_RES, tierR }) {
+  //<<< src/fluid-gl-render.js:1448-1449
+  const isUhpH = chart === 'uhp';
+  const isDyeOnlyH = !!(frame.args && frame.args.dyeOnly);
+  //>>>
+  //<<< src/fluid-gl-render.js:1452-1462
+  const highCuspTabletUhp = isTouch && !isPhone && isUhpH && cuspCount >= 1 && zoom <= 1.1;
+  const deferDyeOnlyDiscH = isDyeOnlyH && chart !== 'uhp' && zoom <= 1.25;
+  const highWall1xH = wallCountH >= 12 && !isUhpH && !isDyeOnlyH && zoom <= 1.38 && DYE_RES >= 1024;
+  const phoneKleinTier2 = isPhone && tierR >= 2 && chart === 'klein' && zoom <= 1.25;
+  // On a native desktop disc a 512² parent can already be soft at 1.65 px/texel
+  // (3333 in a wide laptop frame). Keep the extra headroom on costlier paths.
+  const refineDisc = chart === 'disc' && !isDyeOnlyH && DYE_RES === 512 && wallCountH < 12
+    && frame.gpuClassNow === 'desktop_high' && tierR === 0;
+  const enterPptH = phoneKleinTier2 ? 4.0 : deferDyeOnlyDiscH ? 3.5 : highWall1xH ? 4.50
+    : highCuspTabletUhp ? 1.95 : isPhone ? (zoom <= 1.2 ? 2.75 : 2.50) : isTouch ? 2.05 : refineDisc ? 1.65 : 2.15;
+  const stayPptH = phoneKleinTier2 ? 3.5 : (deferDyeOnlyDiscH ? 3.0 : (highWall1xH ? 3.60 : (highCuspTabletUhp ? 1.65 : (enterPptH - 0.30))));
+  //>>>
+  return { isUhpH, highCuspTabletUhp, enterPptH, stayPptH };
+}

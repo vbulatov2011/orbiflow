@@ -278,6 +278,36 @@ export function uhpProbes(dev, s) {
   return extraMid;
 }
 
+/**
+ * The sharpness at which the hyperbolic fine window opens (enterPptH) and the one at which it closes (stayPptH), by
+ * device, level, chart, zoom and the surface (its walls, its cusps, the grid's size) (syncHyperbolicChild); and the two
+ * facts the rule after it reads (isUhpH, highCuspTabletUhp). Two runs of the old text: the two counts between them
+ * (`cuspCount`, which asks the cusps' GL object, and `wallCountH`) stay in the engine and come in through s. `args` is
+ * render's args.
+ */
+export function hypChildEnterPpt(dev, s, out) {
+  const { isPhone, isTouch } = dev, gpuClassNow = dev.gpuClass;
+  const { chart, args, cuspCount, zoom, wallCountH, DYE_RES, tierR } = s;
+  const isUhpH = chart === 'uhp';
+  const isDyeOnlyH = !!(args && args.dyeOnly);
+  const highCuspTabletUhp = isTouch && !isPhone && isUhpH && cuspCount >= 1 && zoom <= 1.1;
+  const deferDyeOnlyDiscH = isDyeOnlyH && chart !== 'uhp' && zoom <= 1.25;
+  const highWall1xH = wallCountH >= 12 && !isUhpH && !isDyeOnlyH && zoom <= 1.38 && DYE_RES >= 1024;
+  const phoneKleinTier2 = isPhone && tierR >= 2 && chart === 'klein' && zoom <= 1.25;
+  // On a native desktop disc a 512² parent can already be soft at 1.65 px/texel
+  // (3333 in a wide laptop frame). Keep the extra headroom on costlier paths.
+  const refineDisc = chart === 'disc' && !isDyeOnlyH && DYE_RES === 512 && wallCountH < 12
+    && gpuClassNow === 'desktop_high' && tierR === 0;
+  const enterPptH = phoneKleinTier2 ? 4.0 : deferDyeOnlyDiscH ? 3.5 : highWall1xH ? 4.50
+    : highCuspTabletUhp ? 1.95 : isPhone ? (zoom <= 1.2 ? 2.75 : 2.50) : isTouch ? 2.05 : refineDisc ? 1.65 : 2.15;
+  const stayPptH = phoneKleinTier2 ? 3.5 : (deferDyeOnlyDiscH ? 3.0 : (highWall1xH ? 3.60 : (highCuspTabletUhp ? 1.65 : (enterPptH - 0.30))));
+  out.isUhpH = isUhpH;
+  out.highCuspTabletUhp = highCuspTabletUhp;
+  out.enterPptH = enterPptH;
+  out.stayPptH = stayPptH;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -512,5 +542,21 @@ export const LEVERS = Object.freeze({
     reads: ['zoom'],
     edges: { zoom: [1.24, 1.25, 1.26] },
     odd: '',
+  },
+  hypChildEnterPpt: {
+    from: 'src/fluid-gl-render.js:1448-1449,1452-1462',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['chart', 'args', 'args.dyeOnly', 'cuspCount', 'zoom', 'wallCountH', 'DYE_RES', 'tierR'],
+    edges: {
+      chart: ['disc', 'uhp', 'klein', 'band'],
+      args: [null, { dyeOnly: false }, { dyeOnly: true }],
+      cuspCount: [0, 1, 2],
+      zoom: [1.09, 1.1, 1.11, 1.19, 1.2, 1.21, 1.24, 1.25, 1.26, 1.37, 1.38, 1.39],
+      wallCountH: [11, 12, 13],
+      DYE_RES: [511, 512, 513, 1023, 1024, 1025],
+      tierR: [0, 1, 2, 3],
+    },
+    odd: 'in the chain of enterPptH isTouch is asked before refineDisc, so a desktop_high machine with a touch screen gets 2.05 and never 1.65. A tablet here is touch without a phone, by its flags alone. The ink-only mode is read from render\'s args here (ctx.dyeOnly everywhere else in the file) and is false at every caller in src/, so deferDyeOnlyDiscH never holds on the page. The half-plane is asked twice in two spellings: isUhpH, and chart !== \'uhp\' beside it',
   },
 });

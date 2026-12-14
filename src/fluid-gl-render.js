@@ -1428,9 +1428,11 @@ export function renderEuclideanBranch(ctx, frame, out) {
 // (what the hyperbolic fine window's levers read, filled before each call)
 const uhpCentreS = { zoom: 1, vBot: 0, vTop: 0 };
 const uhpProbesS = { zoom: 1 };
+const hypChildEnterPptS = { chart: 'disc', args: null, cuspCount: 0, zoom: 1, wallCountH: 0, DYE_RES: 0, tierR: 0 };
+const hypChildEnterPptOut = { isUhpH: false, highCuspTabletUhp: false, enterPptH: 0, stayPptH: 0 };
 function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const { W, H, chart, uhpAngle, zoom, G, curDpr, tierR, zooming, shut } = frame;
-  const { isPhone, isTouch, pendingTransitions } = ctx;
+  const { pendingTransitions } = ctx;
   const currentDomain = ctx.currentDomain;
   const renderCount = ctx.renderCount;
   const activeMovingTouch = ctx.activeMovingTouch;
@@ -1498,21 +1500,13 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const hypFlagOn = !!flag('fluid.hypZoom') && !(currentDomain && currentDomain.colorSym);
   const existingHypZoom = ctx.hypZoomGL;
   const hypWasActive = !!(existingHypZoom && existingHypZoom.isActive());
-  const isUhpH = chart === 'uhp';
-  const isDyeOnlyH = !!(frame.args && frame.args.dyeOnly);
+  // (the thresholds' lever is asked after the two counts that stood between its two runs: what it moved past them
+  //  does nothing but compute)
   const cuspCount = ctx.cuspGL ? ctx.cuspGL.count() : 0;
   const wallCountH = currentDomain && Array.isArray(currentDomain.walls) ? currentDomain.walls.length : 0;
-  const highCuspTabletUhp = isTouch && !isPhone && isUhpH && cuspCount >= 1 && zoom <= 1.1;
-  const deferDyeOnlyDiscH = isDyeOnlyH && chart !== 'uhp' && zoom <= 1.25;
-  const highWall1xH = wallCountH >= 12 && !isUhpH && !isDyeOnlyH && zoom <= 1.38 && DYE_RES >= 1024;
-  const phoneKleinTier2 = isPhone && tierR >= 2 && chart === 'klein' && zoom <= 1.25;
-  // On a native desktop disc a 512² parent can already be soft at 1.65 px/texel
-  // (3333 in a wide laptop frame). Keep the extra headroom on costlier paths.
-  const refineDisc = chart === 'disc' && !isDyeOnlyH && DYE_RES === 512 && wallCountH < 12
-    && frame.gpuClassNow === 'desktop_high' && tierR === 0;
-  const enterPptH = phoneKleinTier2 ? 4.0 : deferDyeOnlyDiscH ? 3.5 : highWall1xH ? 4.50
-    : highCuspTabletUhp ? 1.95 : isPhone ? (zoom <= 1.2 ? 2.75 : 2.50) : isTouch ? 2.05 : refineDisc ? 1.65 : 2.15;
-  const stayPptH = phoneKleinTier2 ? 3.5 : (deferDyeOnlyDiscH ? 3.0 : (highWall1xH ? 3.60 : (highCuspTabletUhp ? 1.65 : (enterPptH - 0.30))));
+  const sPpt = hypChildEnterPptS;
+  sPpt.chart = chart; sPpt.args = frame.args; sPpt.cuspCount = cuspCount; sPpt.zoom = zoom; sPpt.wallCountH = wallCountH; sPpt.DYE_RES = DYE_RES; sPpt.tierR = tierR;
+  const { isUhpH, highCuspTabletUhp, enterPptH, stayPptH } = plan.hypChildEnterPpt(frame.devNow, sPpt, hypChildEnterPptOut);
   const deferSwipeEnterH = !hypWasActive && shut && !activePlayOrPaintH && zoom <= 1.25;
   const hypCuspMinPpt = highCuspTabletUhp ? 1.95 : CHILD_PPT_THRESHOLD;
   const hypCuspStayPpt = highCuspTabletUhp ? 1.65 : 1.22;
