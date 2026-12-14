@@ -677,7 +677,7 @@ test('the command where places only moved: a file renamed and a file split are t
   }
 });
 
-test('the guards of a deal, which adds nothing: --all does not deal a sum that would rise, a line copied has not moved, nor has one that left a file which holds no fewer, or the plan, and a line that left once answers once, whatever commits brought its copies', (t) => {
+test('the guards of a deal, which adds nothing: --all does not deal a sum that would rise, a line copied has not moved, nor has one that left a file which holds no fewer, or the plan, and a line that left once answers once, whatever commits brought its copies; and what left after each commit answers for that commit\'s lines', (t) => {
   // (--deal is the one command that raises a file's line. Each of these three it must refuse; a later change to the
   //  tool that lets one through raises the count unseen, for the sums the test holds are the first count's, with room)
   if (spawnSync('git', ['--version']).status !== 0) { t.skip('no git on this machine'); return; }
@@ -752,6 +752,16 @@ test('the guards of a deal, which adds nothing: --all does not deal a sum that w
   const gj = g.json('--deal');
   assert.deepEqual([gj.status, over(gj), gj.under.map((u) => [u.file, u.kind]), g.baseline()], [1, [['src/e.js', 'device', 1, 0, 0, []]], [['src/x.js', 'device']], gWas], `a line out of the plan was taken as moved: ${gj.dealt}`);
   assert.match(gj.dealt, /NOT dealt again\. Of the 1 place that stands over, 1 was not found on a line that left another file/);
+  // (h) two files over in one kind whose lines came in different commits: a split made in two commits, each moving one
+  //     line, M to q.js (K1) and then L to p.js (K2). What left after each file's commit answers for it, and only
+  //     that: p.js's line came last and asks first, and what x.js lost since K1 is not all that q.js may find. Both
+  //     moved, and a plain deal deals them
+  const h = from(`${L}\n${M}\n`);
+  h.put('src/x.js', `${L}\n`); h.put('src/q.js', `${M}\n`); commit(h, 'K1: M moves to q.js');
+  h.rm('src/x.js'); h.put('src/p.js', `${L}\n`); commit(h, 'K2: L moves to p.js');
+  const hj = h.json('--deal');
+  assert.equal(hj.status, 0, `a split made in two commits, a line moved in each, did not deal: ${hj.dealt}`);
+  assert.match(hj.dealt, /newly named: src\/p\.js, src\/q\.js; named no more: src\/x\.js; it allows 6 now, and allowed 6\. Of the 2 places that stood over, 2 stood on lines that left another file\.$/);
 });
 
 test('a move made in two commits, the line taken out first, is not found: the file\'s line and a refused deal name that way, and say what a lane does then', (t) => {
