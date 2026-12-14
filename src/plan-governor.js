@@ -1,0 +1,81 @@
+// plan-governor.js — the governor's decisions by device and by level, moved word for word out of src/governor.js.
+//
+// His word, Sun 13 Dec 2026, 12:06: "The 706 places to decide how to draw frame is too much. It needs to be
+// centralized" (request p-2aaa7589-1213-1046-r7, lane Q). Each lever below is a run of the governor's old lines at
+// df5c945, as a pure function of the device and of plain facts; the governor calls it where the lines stood and keeps
+// every effect, its windows, its latches and the rule for when a level switches. What each lever reads, and the grid
+// it is proven on against its old lines: LEVERS, and test/plan-governor.test.js. The steps: the head of
+// tools/lib/plan-proof.mjs.
+//
+// THE DEVICE A LEVER IS HANDED. The governor holds its device as two flags and the class of its card: the phone flag,
+// the touch flag (with a touch that lasts: effectiveIsTouch()), and gpuInfo, the profile classifyGpu gave (the class's
+// name, where its levels start, its floor and its ceilings, whether it is locked). Its view (src/device-profile.js
+// deviceView) is made of the flags as it holds them and of the profile's class, and made again wherever one of them
+// is set. How the old text's names of the device are bound here, and nothing else changes:
+//   gpuInfo.gpuClass     `const gpuInfo = dev`, where the lines read the class alone of gpuInfo; the profile's levels
+//                        come as s.gpuInfo, in the levers that read them, and no lever reads both
+//   effectiveIsTouch()   `effectiveIsTouch = dev.isTouch`: the view is made of that call's answer, so the call's
+//                        parentheses go (the one change a line may see: the page's step 3)
+
+export const BASE = 'df5c945';
+
+/** Return the hardware-validated knob preset for Tier 0 (`full`), Tier 1 (`balanced`), or Tier 2 (`smooth`). */
+export function tierPreset(tier, { baseIters = 14, isPhone = false } = {}) {
+  const iters0 = Number.isFinite(baseIters) && baseIters > 0 ? baseIters : (isPhone ? 10 : 14);
+  if (tier === 2 || tier === 1) {
+    const t2 = tier === 2;
+    return {
+      'fluid.pressureIters': t2 ? 5 : 6,
+      'fluid.dyeAdvect': 'semilag',
+      'fluid.shutterTaps': 4,
+      'fluid.stepRate': 1,
+      'fluid.drsScale': 1,
+      'fluid.displayFilter': t2 ? 'bilinear' : 'catmull',
+      'fluid.cuspCadence': t2 ? 'zoom' : 'half',
+      // (fewer taps, in two passes as at tier 0: 8 and 9 of them lay 72 moments at equal distances over the step, 6
+      // and 7 lay 42. One pass laid 8 or 6: that many copies of the picture, in the middle of the scroll that the
+      // quality dropped in. His note of Fri 11 Dec 2026, 17:57: "When the quality setting drops, and the meter flags
+      // ghosting, well, this should be fixed")
+      'chain.blurPasses': 2,
+      'chain.blurTaps': t2 ? 6 : 8,
+      'gl3.meshLod': 'coarse',
+    };
+  }
+  return {
+    'fluid.pressureIters': iters0,
+    'fluid.dyeAdvect': 'maccormack',
+    'fluid.shutterTaps': 8,
+    'fluid.stepRate': 1,
+    'fluid.drsScale': 1,
+    'fluid.displayFilter': 'catmull',
+    'fluid.cuspCadence': 'auto',
+    'chain.blurPasses': 2,
+    'chain.blurTaps': 12,
+    'gl3.meshLod': 'full',
+  };
+}
+
+/**
+ * The knobs a level sets: tierPreset (above, moved whole, with its parameters: src/governor.js gives it out still),
+ * asked as the governor asked it when it set a level, with the level, the base of the pressure solver's turns, and
+ * the device's phone flag.
+ */
+export function levelLevers(dev, s) {
+  const { isPhone } = dev;
+  const { tier, baseIters } = s;
+  return tierPreset(tier, { baseIters, isPhone });
+}
+
+export const LEVERS = Object.freeze({
+  levelLevers: {
+    from: 'src/governor.js:137-168',
+    dev: 'dev',
+    when: 'event',
+    reads: ['tier', 'baseIters'],
+    edges: {
+      tier: [0, 1, 2, 3],
+      baseIters: [undefined, null, NaN, Infinity, '14', -1, 0, 1, 10, 14],
+    },
+    odd: 'the phone\'s fallback of the base (10 on a phone, 14 elsewhere) is not reached from the page: the governor hands the base it resolved, which there is its caller\'s or the knob\'s, a positive number; the same fallback is written a second time where the base is resolved (src/governor.js:216 at df5c945, the lever baseIters). Three knobs are the same at every level: fluid.stepRate 1, fluid.drsScale 1 and chain.blurPasses 2. The default isPhone = false of the head is never taken here: a view\'s phone flag is a boolean',
+  },
+});

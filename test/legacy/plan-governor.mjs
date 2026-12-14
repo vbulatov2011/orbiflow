@@ -1,0 +1,48 @@
+// plan-governor.mjs — the old lines of src/plan-governor.js's levers, as they stand in src/governor.js at df5c945.
+//
+// Each block between `//<<<` and `//>>>` was cut from git by `node tools/lib/plan-proof.mjs cut <file>:<lines>` and is
+// never edited: test/plan-governor.test.js sets it against git's lines byte for byte (`node tools/lib/plan-proof.mjs
+// recut test/legacy/plan-governor.mjs` fills every block again). Around a block stands only what makes it a function
+// of the names its lines left free: one parameter, destructured; a record for lines that stood inside one; the return.
+// Loading this file does nothing.
+
+/**
+ * The knobs of a level: tierPreset's body. Its head (line 136) was `tierPreset(tier, { baseIters = 14, isPhone =
+ * false } = {})`: the parameter here takes the same names with the same defaults.
+ */
+export function levelLevers({ tier, baseIters = 14, isPhone = false }) {
+  //<<< src/governor.js:137-168
+  const iters0 = Number.isFinite(baseIters) && baseIters > 0 ? baseIters : (isPhone ? 10 : 14);
+  if (tier === 2 || tier === 1) {
+    const t2 = tier === 2;
+    return {
+      'fluid.pressureIters': t2 ? 5 : 6,
+      'fluid.dyeAdvect': 'semilag',
+      'fluid.shutterTaps': 4,
+      'fluid.stepRate': 1,
+      'fluid.drsScale': 1,
+      'fluid.displayFilter': t2 ? 'bilinear' : 'catmull',
+      'fluid.cuspCadence': t2 ? 'zoom' : 'half',
+      // (fewer taps, in two passes as at tier 0: 8 and 9 of them lay 72 moments at equal distances over the step, 6
+      // and 7 lay 42. One pass laid 8 or 6: that many copies of the picture, in the middle of the scroll that the
+      // quality dropped in. His note of Fri 11 Dec 2026, 17:57: "When the quality setting drops, and the meter flags
+      // ghosting, well, this should be fixed")
+      'chain.blurPasses': 2,
+      'chain.blurTaps': t2 ? 6 : 8,
+      'gl3.meshLod': 'coarse',
+    };
+  }
+  return {
+    'fluid.pressureIters': iters0,
+    'fluid.dyeAdvect': 'maccormack',
+    'fluid.shutterTaps': 8,
+    'fluid.stepRate': 1,
+    'fluid.drsScale': 1,
+    'fluid.displayFilter': 'catmull',
+    'fluid.cuspCadence': 'auto',
+    'chain.blurPasses': 2,
+    'chain.blurTaps': 12,
+    'gl3.meshLod': 'full',
+  };
+  //>>>
+}

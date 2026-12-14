@@ -3,11 +3,15 @@
 
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { setKnob, setKnobs, knobDefs } from './knobs.js';
-import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu } from './device-profile.js';
+import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, deviceView } from './device-profile.js';
+import { tierPreset, levelLevers } from './plan-governor.js';
 
 // What device this is, and the class of its graphics card, are said in device-profile.js since Sun 13 Dec 2026: the
 // detection and the classification that stood here, word for word. They keep the names this module gave them.
 export { detectGovernorDevice, readGlRenderer, classifyGpu };
+// The governor's decisions by device and by level are its plan's, src/plan-governor.js, word for word (lane Q of the
+// levers' wave). tierPreset moved there whole and keeps the name this module gave it.
+export { tierPreset };
 
 defineFlag('perf.governor', true, {
   desc: 'Adaptive reduced-quality tier governor for low-tier mobile GPUs and sustained GPU drops',
@@ -63,42 +67,6 @@ export function parseTierConfig(search = readLocationPart('search'), hash = read
     if (str) for (const v of new URLSearchParams(str).getAll('tier')) applyRaw(v);
   }
   return out;
-}
-
-/** Return the hardware-validated knob preset for Tier 0 (`full`), Tier 1 (`balanced`), or Tier 2 (`smooth`). */
-export function tierPreset(tier, { baseIters = 14, isPhone = false } = {}) {
-  const iters0 = Number.isFinite(baseIters) && baseIters > 0 ? baseIters : (isPhone ? 10 : 14);
-  if (tier === 2 || tier === 1) {
-    const t2 = tier === 2;
-    return {
-      'fluid.pressureIters': t2 ? 5 : 6,
-      'fluid.dyeAdvect': 'semilag',
-      'fluid.shutterTaps': 4,
-      'fluid.stepRate': 1,
-      'fluid.drsScale': 1,
-      'fluid.displayFilter': t2 ? 'bilinear' : 'catmull',
-      'fluid.cuspCadence': t2 ? 'zoom' : 'half',
-      // (fewer taps, in two passes as at tier 0: 8 and 9 of them lay 72 moments at equal distances over the step, 6
-      // and 7 lay 42. One pass laid 8 or 6: that many copies of the picture, in the middle of the scroll that the
-      // quality dropped in. His note of Fri 11 Dec 2026, 17:57: "When the quality setting drops, and the meter flags
-      // ghosting, well, this should be fixed")
-      'chain.blurPasses': 2,
-      'chain.blurTaps': t2 ? 6 : 8,
-      'gl3.meshLod': 'coarse',
-    };
-  }
-  return {
-    'fluid.pressureIters': iters0,
-    'fluid.dyeAdvect': 'maccormack',
-    'fluid.shutterTaps': 8,
-    'fluid.stepRate': 1,
-    'fluid.drsScale': 1,
-    'fluid.displayFilter': 'catmull',
-    'fluid.cuspCadence': 'auto',
-    'chain.blurPasses': 2,
-    'chain.blurTaps': 12,
-    'gl3.meshLod': 'full',
-  };
 }
 
 const INITIAL_AUTO_REASONS = {
@@ -162,6 +130,11 @@ export function createGovernor(opts = {}) {
   if (!glProbed) probeGlContext();
 
   let gpuInfo = classifyGpu(renderer, deviceCtx());
+  // The device as the levers of src/plan-governor.js are handed it (src/device-profile.js deviceView): the two flags
+  // as this governor holds them, a touch that lasts included, under the class it goes by now. Made again wherever one
+  // of those is set (the profile, the touch), so that no lever's call makes one.
+  const viewNow = () => deviceView(deviceCtx(), gpuInfo.gpuClass);
+  let devView = viewNow();
   const urlCfg = parseTierConfig(
     opts.search !== undefined ? opts.search : readLocationPart('search'),
     opts.hash !== undefined ? opts.hash : readLocationPart('hash'),
@@ -238,8 +211,13 @@ export function createGovernor(opts = {}) {
     }
   }
 
+  // (what levelLevers is handed: a record kept here and filled before each call)
+  const levelLeversIn = { tier: 0, baseIters: 0 };
+
   function applyKnobsForTier(targetTier) {
-    const preset = tierPreset(targetTier, { baseIters: resolveBaseIters(), isPhone });
+    levelLeversIn.tier = targetTier;
+    levelLeversIn.baseIters = resolveBaseIters();
+    const preset = levelLevers(devView, levelLeversIn);
     let defs = null;
     try { defs = knobsApi.knobDefs(); } catch { defs = null; }
     const patch = {};
@@ -278,6 +256,7 @@ export function createGovernor(opts = {}) {
     const nextInfo = classifyGpu(renderer, deviceCtx());
     const changedClass = nextInfo.gpuClass !== gpuInfo.gpuClass || nextInfo.maxTier !== gpuInfo.maxTier;
     gpuInfo = nextInfo;
+    devView = viewNow();
     if (changedClass && mode !== 'manual' && transitions === 0) {
       const prevTier = tier;
       ({ tier, mode, reason } = resolveAutoState());
@@ -570,6 +549,7 @@ export function createGovernor(opts = {}) {
     const changedClass = nextInfo.gpuClass !== gpuInfo.gpuClass || nextInfo.maxTier !== gpuInfo.maxTier;
     const prevTier = tier, prevMode = mode;
     gpuInfo = nextInfo;
+    devView = viewNow();
     if (!changedClass || mode === 'manual' || flag('perf.governor') !== true) return { changedClass, changedState: false };
     ({ tier, mode, reason } = resolveAutoState(nextReason));
     anticipatedDuringMotion = false;
@@ -608,6 +588,7 @@ export function createGovernor(opts = {}) {
     const nextTouch = !!active;
     if (nextTouch === touchActive) return false;
     touchActive = nextTouch;
+    devView = viewNow();
     if (!glProbed) maybeProbeGl();
     const { changedState } = applyClassTransition(classifyGpu(renderer, deviceCtx()), nextTouch ? 'touch-active' : null);
     return changedState;
