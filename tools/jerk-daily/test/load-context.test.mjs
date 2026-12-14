@@ -1,0 +1,136 @@
+// Class: all devices and views, exported and compact records, sessions with high,
+// lower or unknown CPU pressure. Preserve the existing scored sample, a usable
+// independent signal and every visual complaint. Offline synthetic data only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { aggregate, slim } from '../lib/telemetry.mjs';
+import { joinNotes } from '../lib/notes.mjs';
+import { score, rollHistory } from '../lib/score.mjs';
+import { renderPage } from '../lib/page.mjs';
+import { loadGroup } from '../lib/load-context.mjs';
+import { DEVICES } from '../../lib/devices.mjs';
+
+const config = JSON.parse(readFileSync(new URL('../config.json', import.meta.url)));
+const ts = Date.parse('2026-12-16T18:30:00Z');
+const laptop = DEVICES.find(d => d.id === 'laptop').viewport;
+const high = {
+  v: 1, logicalCores: 8, memoryGiB: 4, cpuStatus: 'observed', cpuPeak: 'critical',
+  cpuLast: 'fair', cpuAgeMs: 400, cpuUpdates: 0, lagSamples: 10, lagMaxMs: 210,
+  lagLate: 2, longTaskSupported: true, longTaskTotalMs: 65,
+};
+const low = { ...high, cpuPeak: 'fair' };
+const stale = { ...high, cpuStatus: 'stale' };
+const episode = (id, loadContext, opts = {}) => ({
+  ...slim({
+    id, ts, durationMs: 80_000, frames: 4800, skips: 24, pops: 2,
+    primaryAction: 'drag', focused: true, app: 'orbiflow', host: 'github-pages',
+    sig: '332', print: 'jets', chart: 'stereo', deviceLabel: 'macOS 26 · Chrome 158 · M5 Max',
+    dpr: 2, vp: laptop.width + 'x' + laptop.height, buildId: 'abcdef1',
+    urlHash: 'k=332&print=jets&chart=stereo', diagnostics: { loadContext }, ...opts,
+  }, config),
+  attended: true,
+});
+const daily = (eps, { date = '2026-12-16', history, notes } = {}) =>
+  score({ agg: aggregate(eps, config, { date }), config, history, notes });
+const history = ['13', '14', '15'].reduce((h, day) => rollHistory(h, daily(
+  [episode(1, null, { skips: 0 })], { date: '2026-12-' + day })), null);
+
+test('slim reads only the known device and load fields from exports and compact records', () => {
+  const raw = { ...high, unrecognizedName: 'discard' };
+  const exp = episode(1, raw);
+  const compact = episode(2, null, { loadContext: raw });
+  assert.deepEqual(exp.loadContext, high);
+  assert.deepEqual(compact.loadContext, high);
+  assert.deepEqual(slim(compact, config).loadContext, high);
+  const { memoryGiB, logicalCores, ...rest } = high;
+  assert.deepEqual(episode(3, { ...raw, memoryGiB: -1, logicalCores: '4' }).loadContext, rest);
+  assert.equal(episode(4, { ...raw, v: 2 }).loadContext, undefined);
+  assert.equal(episode(5, null).loadContext, undefined);
+});
+
+test('only an observed peak identifies CPU pressure, including a fresh reading with zero updates', () => {
+  for (const cpuStatus of ['pending', 'stale', 'unsupported', 'blocked', 'error']) {
+    assert.equal(loadGroup(episode(1, { ...high, cpuStatus }).loadContext), 'unknown');
+  }
+  for (const cpuPeak of [undefined, 'suspicious', 'nominal', 'fair', 'serious', 'critical']) {
+    const c = episode(1, { ...high, cpuPeak }).loadContext;
+    assert.equal(loadGroup(c), !c.cpuPeak ? 'unknown' : ['nominal', 'fair'].includes(cpuPeak) ? 'lower' : 'pressure');
+  }
+  assert.equal(loadGroup(null), 'unknown');
+});
+
+test('device and view load buckets partition attended frames and counted skips without mixing views', () => {
+  const eps = [episode(0, null), episode(1, stale), episode(2, high), episode(3, low),
+    episode(4, low, { print: 'scrolls', skips: 0 }),
+    { ...episode(5, high), attended: false }];
+  const s = daily(eps);
+  const d = s.devices.m5;
+  assert.equal(d.frames, 24000);
+  assert.equal(d.skips, 96);
+  assert.equal(d.per1k, 4);
+  assert.equal(d.unattended.frames, 4800);
+  const load = d.live.load;
+  assert.deepEqual(load.pressure, { episodes: 1, skips: 24, frames: 4800, pops: 2, per1k: 5 });
+  assert.equal(load.unknown.frames, 9600);
+  assert.equal(load.lower.frames, 9600);
+  assert.equal(load.lower.per1k, 2.5);
+  const jets = s.views.find(v => v.view === eps[0].view).perDevice.m5;
+  assert.equal(jets.load.lower.frames, 4800);
+  assert.equal(jets.load.unknown.skips + jets.load.lower.skips + jets.load.pressure.skips, jets.skips);
+  assert.equal(jets.load.lagLate, 6);
+  assert.equal(jets.load.longTaskTotalMs, 195);
+  assert.equal(s.views.find(v => v.view === eps[4].view).perDevice.m5.load.pressure.frames, 0);
+});
+
+test('a pressure-dependent rise asks for a comparable replay while the raw rates remain on the page', () => {
+  for (const eps of [[episode(1, high)], [episode(1, high), episode(2, low, { skips: 0 })]]) {
+    const s = daily(eps, { history });
+    assert.equal(s.devices.m5.verdict, 'red');
+    assert.equal(s.regressions.length, 0);
+    assert.equal(s.loadChecks.length, 2);
+    assert.equal(s.fixQueue.length, 1);
+    const q = s.fixQueue[0];
+    assert.equal(q.kind, 'load-check');
+    assert.deepEqual(q.episodes, [1]);
+    assert.match(q.prompt, /repro-episode\.mjs 1\b/);
+    assert.match(q.prompt, /same device, browser, build, view and action/);
+    assert.match(q.prompt, /serious or critical 24\/4800/);
+    assert.doesNotMatch(q.prompt, /got worse|find the cause and fix|undo what/i);
+    const html = renderPage({ summary: s, config });
+    for (const x of ['8 logical cores', '4 GiB reported', 'CPU pressure peaked at critical',
+      '24/4800 (5 per 1000)', 'repeat at lower load', 'timers late', 'ms in long tasks']) assert.ok(html.includes(x), x);
+    assert.doesNotMatch(html, /worse than the 7-day median of/);
+  }
+});
+
+test('lower-pressure evidence still establishes a rise and missing readings preserve legacy scoring', () => {
+  for (const eps of [[episode(1, low), episode(2, high)], [episode(1, stale)], [episode(1, null)]]) {
+    const s = daily(eps, { history });
+    assert.equal(s.regressions.length, 2);
+    assert.equal(s.fixQueue[0].kind, 'red-view');
+    assert.ok(s.fixQueue[0].also.includes('regression'));
+    assert.equal(s.loadChecks, undefined);
+  }
+  const html = renderPage({ summary: daily([episode(1, null)]), config });
+  assert.match(html, /System CPU pressure unknown/);
+});
+
+test('high pressure cannot clear a visual complaint, reroute a detector or change the selected replay', () => {
+  const surface = episode(7, high, { sig: 'o×', mode: 'surface', primaryAction: 'surface-turn', chart: 'uhp',
+    urlHash: 'k=ox&chart=uhp&tab=surface' });
+  const text = 'Feedback for Orbiflow. The blocky handle on OX is not registered by the meter.';
+  const eps = [surface, episode(8, low, { skips: 0 })];
+  const notes = joinNotes([{ id: 'n-test', text, ts }], eps, config);
+  assert.equal(notes[0].category, 'visual');
+  assert.equal(notes[0].episodeId, surface.id);
+  assert.deepEqual(notes[0].loadContext, high);
+  const s = daily(eps, { notes });
+  assert.equal(s.notes.detector, 1);
+  const q = s.fixQueue[0];
+  assert.equal(q.kind, 'detector');
+  assert.ok(q.also.includes('load-check'));
+  assert.match(q.prompt, /repro-episode\.mjs 7\b/);
+  assert.match(q.prompt, /Episode 7. System CPU pressure peak critical/);
+  assert.match(q.prompt, /Make the instrument see it/);
+});

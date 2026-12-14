@@ -6,6 +6,7 @@
 // copies against main's head; main's failing checks; the ranked cells; and a fix queue whose prompts each name the note
 // they answer. Pure functions: the clock comes in as `now`, nothing is read or written.
 import { posix } from 'node:path';
+import { episodeLoad, loadBreakdown } from './load-context.mjs';
 import { dirtyBuild } from './builds.mjs';
 import { addDays, dayBounds, dayOf, pacific, TITLE } from './day.mjs';
 import { addressOn, pageByKey, pagesOf, primaryPage, splitOf as pageSplitOf } from './pages.mjs';
@@ -293,7 +294,7 @@ function worstLiveView(live, summary, devKey, S, green = -Infinity) {
   rows.sort((a, b) => skipsOf(b) - skipsOf(a) || b.per1k - a.per1k || (b.frames ?? 0) - (a.frames ?? 0));
   const w = rows[0];
   if (!w) return null;
-  return { view: w.view, frames: w.frames, skips: w.skips ?? Math.round((w.per1k * w.frames) / 1000), per1k: w.per1k,
+  return { view: w.view, frames: w.frames, load: w.load, skips: w.skips ?? Math.round((w.per1k * w.frames) / 1000), per1k: w.per1k,
     url: w.url ?? viewCell(summary, w.view, devKey)?.url ?? null, lab: false };
 }
 function worstLabView(lab) {
@@ -683,6 +684,13 @@ function isRise(from, to, green, S) {
 // The day's scope for its views: attended when telemetry split its devices so (views follow the devices).
 const dayScope = (devices) => (Object.values(devices ?? {}).some((d) => d?.scope === 'attended') ? 'attended' : 'all');
 
+// A raw rise remains visible. If the episodes under high pressure contributed
+// skips, the lower-pressure sample has to establish the rise independently.
+function needsLoadCheck(load, S, exceeds) {
+  return load?.pressure?.skips > 0 &&
+    !(load.lower?.frames >= S.minFrames && exceeds(load.lower.per1k));
+}
+
 // Regressions against the 7-day median: per device (like against like) and per view on each device.
 function findRegressions({ devices, views, prior, attendedWindowMs, config, S }) {
   const livePrior = rateHistory(prior, 'live', attendedWindowMs);
@@ -925,6 +933,15 @@ export function score({ date, agg, notes, labs, history, config, now = Date.now,
   const hp = primaryPage(config);
   const headlinePage = { key: hp.key, name: hp.name ?? null, split: pageSplitOf(config),
     began: Number.isFinite(hp.sinceMs) && config?.day ? dayOf(hp.sinceMs, config) : null };
+  const loadChecks = [];
+  const regressions = findRegressions({ devices, views, prior, attendedWindowMs: agg?.attendedWindowMs, config, S }).filter(r => {
+    const d = devices[r.devKey];
+    const load = r.view ? views.find(v => v.view === r.view)?.perDevice?.[r.devKey]?.load
+      : d.source === 'live' ? d.live?.load : null;
+    if (!needsLoadCheck(load, S, rate => isRise(r.from, rate, d.target.greenPer1k, S))) return true;
+    loadChecks.push(r);
+    return false;
+  });
   const summary = {
     date,
     generatedAt: new Date(Number.isFinite(t) ? t : Date.now()).toISOString(),
@@ -941,7 +958,8 @@ export function score({ date, agg, notes, labs, history, config, now = Date.now,
       // each note with how far its build was behind the newest live build when he spoke (`useLag`), when measured
       items: useTable ? items.map((n) => { const u = noteUse(useTable, resolved, n); return u ? { ...n, useLag: u } : n; }) : items },
     blindSpots,
-    regressions: findRegressions({ devices, views, prior, attendedWindowMs: agg?.attendedWindowMs, config, S }),
+    regressions,
+    ...(loadChecks.length ? { loadChecks } : {}),
     fixQueue: [],
     excluded: agg?.excluded ?? {},
     // which page each episode of the day was (lib/pages.mjs): {split, head, census: {<page key>: n, unknown: n}}
@@ -1333,6 +1351,7 @@ function viewCandidate(dev, kind, summary, config, S) {
   const word = kind === 'red-view' ? 'red' : 'amber';
   const w = d.source === 'live' ? worstLiveView(d.live, summary, dev.key, S, t.greenPer1k ?? 0) : d.source === 'lab' ? worstLabView(d.lab) : null;
   if (w && w.per1k > (t.greenPer1k ?? 0)) {
+    const replay = needsLoadCheck(w.load, S, rate => rate > (t.greenPer1k ?? 0));
     const ev = [
       w.lab
         ? `In the lab (scenario ${w.scenario}) on the ${label}: ${fmtRate(w.per1k)} skips per 1000 frames (${fmtInt(w.skips)} skips in ${fmtInt(w.frames)} frames; target ${t.greenPer1k}, red line ${t.redPer1k}).`
@@ -1341,8 +1360,8 @@ function viewCandidate(dev, kind, summary, config, S) {
       culpritsLine(d.live, label),
     ].filter(Boolean);
     return {
-      kind, devKey: dev.key, view: w.view, url: w.url,
-      title: `${short} is ${word}: its worst view, ${displayView(w.view)}, has ${fmtRate(w.per1k)} skips per 1000 frames`,
+      kind: replay ? 'load-check' : kind, devKey: dev.key, view: w.view, url: w.url,
+      title: replay ? `${short} · ${displayView(w.view)} — repeat under lower CPU pressure` : `${short} is ${word}: its worst view, ${displayView(w.view)}, has ${fmtRate(w.per1k)} skips per 1000 frames`,
       evidence: ev, noteIds: [], episodes: [], build: d.buildsBySkips?.[0]?.build ?? (w.lab ? d.lab?.build ?? null : null),
     };
   }
@@ -1571,7 +1590,8 @@ function promptFor(it, rank, summary, config) {
   const hash = hashOf(it.url);
   const act = androidAct(notes[0]);
   const index = Array.isArray(summary.requests) ? summary.requests : null;
-  const what = detector
+  const what = it.kind === 'load-check' ? `Repeat ${view} on the ${label} under lower CPU pressure before calling this a regression.`
+    : detector
     ? `Make the instrument see a ${cat} on ${name} that a voice note says the meter missed: the ${label}, view ${view}. This is a detector item: the page's own count did not show what he saw.`
     : missed ? `Fix a ${cat} on ${name} that a voice note reported and the instruments missed: the ${label}, view ${view}.`
       : it.kind === 'red-view' ? `Make the view ${view} smooth on the ${label}: it is the worst view of a device that is red today.`
@@ -1626,6 +1646,12 @@ function promptFor(it, rank, summary, config) {
   const replay = `${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${ep ?? '<id of one of those episodes>'} replays that episode headless on the mini (its default; never on the laptop, and never headed)`;
   const gate = `Before a push that changes src/, run node ${toolPath(dir, 'ratchet.mjs')} --filter '<part of the name of a section your change touches>' on the mini, once for each such section (AGENTS.md: a change may not add a failing check), and npm test. Commit with a Checks: line (what ran, its count, on which devices, what was not tried) and an Answers: line (his note by its time, or its REQUESTS.md entry): .githooks/commit-msg refuses a commit without them.`;
   const telemetryEnds = `Performance work begins and ends in the telemetry (AGENTS.md): once your build is live and he has used it, set its skips and pops per 1000 frames beside those of the build he spoke on, on the same device and view, and write both numbers in the REQUESTS.md entry.`;
+  if (it.kind === 'load-check') {
+    steps.push('Check the same device, browser, build, view and action with nominal or fair CPU pressure observed. A missing pressure reading is unknown. ' + replay + ' for diagnosis only.');
+    steps.push('Compare the counted skips per 1000 frames and the sample sizes. System CPU pressure may include this page. Timer lag and long tasks alone cannot identify the cause. Keep any visual fault or user complaint open independently.');
+    steps.forEach((s, i) => L.push(`${i + 1}. ${s}`));
+    return L.join('\n');
+  }
   if (detector) {
     steps.push(`Count it from outside the page on that device, the way he saw it: ${outsideCounterLine(dev, d, dir, hash)} To compare with what the page counted: ${replay}.`);
     steps.push(`Make the instrument see it: find why the page's own count (the sync mark in src/vsync.js, the skip log in src/skip-log.js, the fidelity grades in src/fidelity.js and src/page-fidelity.js) missed what he saw, and change the detector in ${codeAt} so that it counts it. Never make a meter less sensitive anywhere to do it. Build with npm run build. ${gate}`);
@@ -1680,6 +1706,19 @@ export function fixQueue(summary, config) {
     .sort((a, b) => (b.to - b.from) - (a.to - a.from) || ord(a.devKey) - ord(b.devKey));
   for (const r of regs) add(regressionCandidate(r, summary, config, S));
   for (const d of devs) if (summary.devices?.[d.key]?.verdict === 'amber') add(viewCandidate(d, 'amber-view', summary, config, S));
+  // Keep an ambiguous rise available even if the device was green overall
+  // or no single view reached the frame floor. Never divert a detector note.
+  for (const r of summary.loadChecks ?? []) {
+    const d = summary.devices[r.devKey];
+    const w = !r.view && d?.live?.worstViews?.find(x => x.load?.pressure?.skips);
+    const view = r.view || w?.view || d?.live?.load?.replay?.view || null;
+    add({
+      kind: 'load-check', devKey: r.devKey, view, url: r.url ?? w?.url ?? null,
+      title: `${d.short}${view ? ' · ' + displayView(view) : ''} — repeat under lower CPU pressure`,
+      evidence: [r.why, ...(!r.view ? ['Whole device. ' + loadBreakdown(d.live?.load)] : [])],
+      noteIds: [], episodes: [], build: d.buildsBySkips?.[0]?.build ?? null,
+    });
+  }
   // A jerk or visual note about the same device and view is the note the item answers: its words, what the
   // instruments made of it, and its episodes (something to replay) join the item.
   for (const it of items) {
@@ -1697,6 +1736,22 @@ export function fixQueue(summary, config) {
   }
   for (const it of items) {
     const d = summary.devices?.[it.devKey];
+    const load = viewCell(summary, it.view, it.devKey)?.load ?? d?.live?.worstViews?.find(w => w.view === it.view)?.load;
+    if (load) it.evidence.push('This view. ' + loadBreakdown(load));
+    if (it.kind === 'load-check' || it.also.includes('load-check')) {
+      it.evidence.push('High CPU pressure may include the page itself. Check the same view at lower pressure before attributing a change to the build.');
+      const replay = load?.replay ?? (d?.live?.load?.replay?.view === it.view ? d?.live?.load?.replay : null);
+      if (it.kind === 'load-check' && replay && !it.noteIds.length) {
+        it.episodes.push(replay.id);
+        it.url = replay.url || it.url;
+        it.build = replay.build || it.build;
+        it.evidence.push(`Episode ${replay.id}${replay.browser ? ' in ' + replay.browser : ''} recorded ${replay.skips} skips under high pressure.`);
+      }
+    }
+    for (const id of it.noteIds) {
+      const n = noteById(summary, id);
+      if (n?.loadContext) it.evidence.push(`Episode ${n.episodeId}. ${episodeLoad(n.loadContext)}`);
+    }
     for (const e of [buildsLine(d, d?.label ?? it.devKey), offMainLine(d, d?.label ?? it.devKey)]) if (e && !it.evidence.includes(e)) it.evidence.push(e);
   }
   return items.slice(0, S.fixQueueMax).map((it, i) => ({

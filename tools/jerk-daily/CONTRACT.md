@@ -124,6 +124,10 @@ annotated.
 - `counted` is the skips that count.
 - `url` is the page's state hash only, as the telemetry has it.
 - `sess` is a hash of the session id, never the raw id.
+- Optional `loadContext` holds the collector's v1 fields from `diagnostics.loadContext` or a compact row's
+  `loadContext`. The matching episode supplies the same fields to a complaint. Only an observed `cpuPeak`
+  of serious or critical shows high system CPU pressure, even if the last sample was lower. The page can
+  itself contribute. Timer lag and long tasks alone cannot establish pressure or identify the cause.
 
 Agg: `{date, episodes, builds: {<build>: episodes}, devices: {<devKey>: DeviceAgg}, views: [ViewAgg], excluded: {<why>: {episodes, skips, frames, label, devices}}, totals}`.
 
@@ -133,6 +137,10 @@ DeviceAgg, the score:
 - `basis`: `handover` or `shown`, the one with the most attended frames that day.
 - `attended` and `unattended`: `{episodes, frames, skips, per1k}` each, on that basis.
 - `smoothPct`: the share of attended episodes with no counted skip.
+- Optional `load` partitions these same attended episodes into `pressure`, `lower` (observed nominal or fair)
+  and `unknown` (including older episodes), each with `episodes`, `frames`, counted `skips`, `pops` and `per1k`.
+  The same split appears per device on the view grid and on worst views. When all readings predate load
+  reporting, the field is absent and all pressure readings are unknown.
 - `attendedSplit`: `{hand, play, other}`.
 - `otherBasis`: the episodes counted on the other basis, apart, or null.
 - `worstViews`, and `buildsBySkips` `[{build, episodes, frames, skips, per1k}]` (most counted skips first): over the
@@ -388,6 +396,10 @@ Play at ×4 in headless Chrome, read on the page's own meters (DESIGN-v3 §6c, �
 Summary: `{date, generatedAt, episodes, builds, devices: {<devKey>: DeviceSummary}, views, notes, blindSpots, regressions, fixQueue, excluded, pages, labs, labPrev, recheck, live, main, cells, requests, play4x, leak, telemetry, run}` (v3 adds `pages`, `requests`, `play4x` and `leak`).
 - `builds`: `{live, tested, resolved, staleHours, stale: {<devKey>: share}, offMain, staleNotes, staleRef: 'newest'|'main'}`.
 - `notes`: `{count, byCategory, caught, missed, detector, items: Note[]}`.
+- `loadChecks` holds rises where high-pressure episodes contributed skips and the lower-pressure sample
+  alone does not meet the frame and rise thresholds. Those entries leave `regressions`. A `load-check`
+  queue item asks for a comparable lower-pressure replay. The displayed rates, raw verdicts, detector
+  complaints and visual findings keep their original counts.
 - `main`: `{head, failing, total, prevFailing, prevDate, change, newFailures, fixed, failingNames, build, ranAt, machine, measured, why, ratchet}`;
   `ratchet` (v3, `ratchetOfLab`) is the mini's ratchet verdict, or `{ran: false, why}`, or null (see "As built in v3").
 - `telemetry`: `{syncedAt, newestTs, complete, through, store}`: how far the store reached.

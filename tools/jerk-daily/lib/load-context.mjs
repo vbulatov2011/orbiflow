@@ -1,0 +1,95 @@
+// Only an observed peak measures system CPU pressure. The page may itself
+// cause that pressure. Its timer delays and long tasks never establish it.
+const status = new Set(['observed', 'pending', 'unsupported', 'blocked', 'error', 'stale']);
+const peak = ['nominal', 'fair', 'serious', 'critical'];
+
+// The collector keeps it in diagnostics on export and at top level on compact rows.
+// Keep this allowlist narrow, including when re-reading older slim data.
+export function slimLoad(ctx) {
+  if (ctx?.v !== 1 || !status.has(ctx.cpuStatus)) return null;
+  const out = { v: 1, cpuStatus: ctx.cpuStatus };
+  if (ctx.cpuStatus === 'observed') {
+    for (const k of ['cpuPeak', 'cpuLast']) if (peak.includes(ctx[k])) out[k] = ctx[k];
+  }
+  if (Number.isSafeInteger(ctx.logicalCores) && ctx.logicalCores > 0 && ctx.logicalCores <= 256) out.logicalCores = ctx.logicalCores;
+  if (Number.isFinite(ctx.memoryGiB) && ctx.memoryGiB >= 0.125 && ctx.memoryGiB <= 256) out.memoryGiB = ctx.memoryGiB;
+  for (const k of ['cpuUpdates', 'lagSamples', 'lagLate']) {
+    if (Number.isSafeInteger(ctx[k]) && ctx[k] >= 0) out[k] = ctx[k];
+  }
+  for (const k of ['cpuAgeMs', 'lagMaxMs', 'longTaskTotalMs']) {
+    if (Number.isFinite(ctx[k]) && ctx[k] >= 0) out[k] = ctx[k];
+  }
+  if (typeof ctx.longTaskSupported === 'boolean') out.longTaskSupported = ctx.longTaskSupported;
+  if (!out.longTaskSupported) delete out.longTaskTotalMs;
+  if (!out.lagSamples) delete out.lagMaxMs;
+  return out;
+}
+
+export function loadGroup(ctx) {
+  if (ctx?.v !== 1 || ctx.cpuStatus !== 'observed' || !peak.includes(ctx.cpuPeak)) return 'unknown';
+  return ctx.cpuPeak === 'serious' || ctx.cpuPeak === 'critical' ? 'pressure' : 'lower';
+}
+
+const bucket = () => ({ episodes: 0, frames: 0, skips: 0, pops: 0 });
+
+// Mirror the attended sample and counted skips exactly, including unknowns
+// that preceded the first episode with this field. Keep no raw device IDs.
+export function countLoad(acc, ep, frames, skips, pops) {
+  const ctx = ep.loadContext;
+  const load = acc.load ??= { pressure: bucket(), lower: bucket(), unknown: bucket() };
+  const group = loadGroup(ctx);
+  const b = load[group];
+  b.episodes++; b.frames += frames; b.skips += skips; b.pops += pops;
+  if (!ctx) return;
+  load.reported = true;
+  if (group === 'pressure' && skips > (load.replay?.skips ?? 0) && /^\d+$/.test(String(ep.id))) {
+    load.replay = { id: ep.id, skips, url: ep.url, build: ep.build, browser: ep.browser, view: ep.view };
+  }
+  if (group !== 'unknown' && peak.indexOf(ctx.cpuPeak) > peak.indexOf(load.cpuPeak)) load.cpuPeak = ctx.cpuPeak;
+  // Browser limits can differ between windows and engines. Show each value reported.
+  for (const k of ['logicalCores', 'memoryGiB']) {
+    if (ctx[k] > 0) (load[k] ??= new Set()).add(ctx[k]);
+  }
+  for (const k of ['lagSamples', 'lagLate', 'longTaskTotalMs']) {
+    if (Number.isFinite(ctx[k])) load[k] = (load[k] ?? 0) + ctx[k];
+  }
+  if (Number.isFinite(ctx.lagMaxMs)) load.lagMaxMs = Math.max(load.lagMaxMs ?? 0, ctx.lagMaxMs);
+}
+
+export function loadFields(acc, per1k) {
+  if (!acc.load?.reported) return {};
+  const { reported, logicalCores, memoryGiB, ...load } = acc.load;
+  if (logicalCores) load.logicalCores = [...logicalCores].sort((a, b) => a - b);
+  if (memoryGiB) load.memoryGiB = [...memoryGiB].sort((a, b) => a - b);
+  for (const b of [load.pressure, load.lower, load.unknown]) b.per1k = per1k(b.skips, b.frames);
+  return { load };
+}
+
+function details(c) {
+  return [
+    c.logicalCores && c.logicalCores + ' logical cores',
+    c.memoryGiB && c.memoryGiB + ' GiB reported',
+    c.lagSamples && (c.lagLate ?? 0) + '/' + c.lagSamples + ' timers late' +
+      (c.lagMaxMs != null ? ' (max ' + Math.round(c.lagMaxMs) + ' ms)' : ''),
+    c.longTaskTotalMs != null ? Math.round(c.longTaskTotalMs) + ' ms in long tasks' : null,
+  ].filter(Boolean);
+}
+
+export function episodeLoad(c) {
+  const state = loadGroup(c) === 'unknown' ? 'unknown (' + (c?.cpuStatus ?? 'unreported') + ')' : 'peak ' + c.cpuPeak;
+  return ['System CPU pressure ' + state, ...details(c ?? {})].join(' · ');
+}
+
+export function loadBreakdown(load) {
+  if (!load) return 'System CPU pressure unknown';
+  const line = (label, b) => b.episodes && label + ' ' + b.skips + '/' + b.frames +
+    (b.per1k != null ? ' (' + b.per1k + ' per 1000)' : '');
+  return [
+    'System CPU pressure' + (load.cpuPeak ? ' peaked at ' + load.cpuPeak : ' unknown'),
+    ...details(load),
+    'Skips/frames by CPU pressure',
+    line('serious or critical', load.pressure),
+    line('nominal or fair', load.lower),
+    line('unknown', load.unknown),
+  ].filter(Boolean).join(' · ');
+}

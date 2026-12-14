@@ -6,6 +6,7 @@
 // `sleepImpl`, so the tests run offline and instantly.
 import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, newQuality, sessionKey } from './interaction.mjs';
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, sessionKey, watched } from './interaction.mjs';
+import { countLoad, loadFields, slimLoad } from './load-context.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { dayBounds, dayOf, pacific, expandHome } from './day.mjs';
@@ -463,6 +464,7 @@ export function sessionKeyOf(sessionId) {
 export function slim(raw, config) {
   const r = raw || {};
   const diag = r.diagnostics && typeof r.diagnostics === 'object' ? r.diagnostics : {};
+  const loadContext = slimLoad(diag.loadContext) ?? slimLoad(r.loadContext);
   const gpuM = (r.gpuMetrics && typeof r.gpuMetrics === 'object' ? r.gpuMetrics : null)
     || (diag.gpuMetrics && typeof diag.gpuMetrics === 'object' ? diag.gpuMetrics : null) || {};
   const ui = r.ui && typeof r.ui === 'object' ? r.ui : (diag.ui && typeof diag.ui === 'object' ? diag.ui : null);
@@ -502,6 +504,7 @@ export function slim(raw, config) {
     devKey,
     devModel: str(r.devModel) || deviceModelOf(r, devKey),
     browser: browserOf(r),
+    ...(loadContext ? { loadContext } : {}),
     vp: viewportOf(r),
     dpr: dprOf(r),
     gpu: gpuTextOf(r),
@@ -1063,6 +1066,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
       const part = b.split[attendedPart(ep)];
       part.episodes++; part.frames += frames; part.skips += counted;
       addSlowness(b.slow, ep, config);
+      countLoad(b, ep, frames, counted, pops);
       const model = str(ep.devModel) || deviceModelOf(ep, devKey);
       if (model) {
         const ms = b.models.get(model) || newSide();
@@ -1074,10 +1078,6 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
         if (counted === 0) b.smooth++;
         addGrade(b.quality, ep.fid);
       }
-      const dv = b.views.get(view) || { frames: 0, skips: 0, best: null };
-      dv.frames += frames; dv.skips += counted;
-      if (better(ep, counted, dv.best)) dv.best = { skips: counted, frames, url: ep.url || '' };
-      b.views.set(view, dv);
       const bb = b.builds[build] || (b.builds[build] = { episodes: 0, frames: 0, skips: 0 });
       bb.episodes++; bb.frames += frames; bb.skips += counted;
       const hh = b.hosts[hostClass(ep)];
@@ -1093,7 +1093,11 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
     const ck = `${devKey}\u0000${basis}\u0000${side}`;
     const pd = va.get(ck) || { episodes: 0, frames: 0, skips: 0, pops: 0, best: null, slow: att ? newSlowness() : null };
     pd.episodes++; pd.frames += frames; pd.skips += counted; pd.pops += pops;
-    if (att && pd.slow) addSlowness(pd.slow, ep, config);
+    if (att && pd.slow) {
+      addSlowness(pd.slow, ep, config);
+      countLoad(pd, ep, frames, counted, pops);
+      b.views.set(view, pd); // worstViews and the grid use the very same attended sample
+    }
     if (better(ep, counted, pd.best)) pd.best = { skips: counted, frames, url: ep.url || '' };
     va.set(ck, pd);
     viewAcc.set(view, va);
@@ -1117,7 +1121,8 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
     } : null;
     const worstViews = [...B.views.entries()]
       .filter(([, x]) => x.skips > 0)
-      .map(([view, x]) => ({ view, frames: x.frames, skips: x.skips, per1k: per1k(x.skips, x.frames), url: x.best?.url || '' }))
+      .map(([view, x]) => ({ view, frames: x.frames, skips: x.skips, per1k: per1k(x.skips, x.frames), url: x.best?.url || '',
+        ...loadFields(x, per1k) }))
       .sort((a, b) => (b.skips - a.skips) || ((b.per1k ?? 0) - (a.per1k ?? 0)) || (b.frames - a.frames) || (a.view < b.view ? -1 : 1))
       .slice(0, WORST_VIEWS);
     const buildsBySkips = Object.entries(B.builds)
@@ -1133,6 +1138,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
       episodes: d.episodes, frames: d.frames, skips: d.skips,
       per1k: attended.per1k, allPer1k: per1k(d.skips, d.frames),
       basis, attended, unattended, attendedSplit, attendedQuality: B.quality, otherBasis,
+      ...loadFields(B, per1k),
       ...(slowness ? { slowness } : {}),
       ...(byModel ? { byModel } : {}),
       // how long the two halves drew (the sum of their episodes' durations), for "left running … over 34.6 h"
@@ -1158,7 +1164,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
       const pd = va.get(`${k}\u0000${basis}\u0000att`);
       if (!pd) continue;
       const cell = { episodes: pd.episodes, frames: pd.frames, skips: pd.skips, per1k: per1k(pd.skips, pd.frames),
-        pops: pd.pops, popsPer1k: per1k(pd.pops, pd.frames), url: pd.best?.url || '', basis };
+        pops: pd.pops, popsPer1k: per1k(pd.pops, pd.frames), url: pd.best?.url || '', basis, ...loadFields(pd, per1k) };
       const cs = slownessOut(pd.slow);
       if (cs) cell.slowness = cs;
       const un = va.get(`${k}\u0000${basis}\u0000un`);

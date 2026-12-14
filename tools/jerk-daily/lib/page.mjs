@@ -3,6 +3,7 @@
 // itself), light and dark, readable at 390 px. Every section has data-ss-id; radii are 8 px or less; no card has a
 // stripe on one side; colour never says anything alone (each verdict is also a word or a number, and each mark also
 // has a shape).
+import { episodeLoad, loadBreakdown } from './load-context.mjs';
 import { homedir } from 'node:os';
 import { addDays, pacific, TITLE } from './day.mjs';
 import { pagesOf, primaryPage } from './pages.mjs';
@@ -185,6 +186,7 @@ function trendText(d, summary = null) {
   const hp = summary?.headlinePage;
   if (!dir) return hp?.began && hp.name && summary?.date && hp.began <= summary.date && hp.began > addDays(summary.date, -7) ? `${hp.name} began on ${shortDate(hp.began)}: no 7-day median yet` : 'no 7-day median yet';
   const m = fmtRate(tr.median7);
+  if (dir === 'worse' && d.source === 'live' && d.live?.load?.pressure?.skips > 0) return `Raw rate above the 7-day median of ${m}`;
   if (dir === 'steady') return `<span class="arrow" aria-hidden="true">→</span> steady: 7-day median ${m}`;
   return `<span class="arrow" aria-hidden="true">${dir === 'worse' ? '↑' : '↓'}</span> ${dir} than the 7-day median of ${m}`;
 }
@@ -394,7 +396,8 @@ function tile(o, summary, history, config) {
     ? `${fmtInt(q.blurryEpisodes)} blurry · ${fmtInt(q.softEpisodes)} soft out of ${plural(q.gradedEpisodes, 'graded episode')} during use`
     : 'No sharpness grades during use');
   const slowFact = slownessFact(d);
-  const facts = [trendText(d, summary), esc(frames), slowFact && esc(slowFact), quality && esc(quality), ow && esc(ow), labState(d, summary, key),
+  const facts = [trendText(d, summary), esc(frames),
+    d.source === 'live' && esc(loadBreakdown(live?.load)), slowFact && esc(slowFact), quality && esc(quality), ow && esc(ow), labState(d, summary, key),
     needs?.set ? `<b>What you could set:</b> ${esc(needs.set)}` : null,
     esc(lastSeenText(key, d, summary, history, config))].filter(Boolean);
   return `<article class="tile v-${v}" data-ss-id="tile-${safeId(key)}" aria-label="${esc(`${label}: ${VERDICT_WORD[v]}`)}">
@@ -485,6 +488,7 @@ function noteItem(n, summary, config) {
     n.view ? displayView(n.view) : 'view unknown',
     n.build ? `build ${n.build}${lw ? `, ${lw}${lag.stale === true ? ' (stale)' : ''}` : ''}` : 'build unknown',
     n.episodes?.length ? plural(n.episodes.length, 'episode') : null,
+    n.loadContext && episodeLoad(n.loadContext),
   ].filter(Boolean);
   const meter = isDetectorNote(n) ? `<span class="chip">${icon('gray', 14)}you said the meter missed it</span>` : '';
   // its entry in the page's REQUESTS.md (orbiflow's AGENTS.md: every note of his is recorded there), when it was read
@@ -561,14 +565,15 @@ function gridSection(summary, config) {
         (cs.webkitBegunLate ?? 0) > 0 ? `WebKit late ${fmtInt(cs.webkitBegunLate)}` : null,
         (cs.onsetSkips ?? 0) > 0 ? `onset ${fmtInt(cs.onsetSkips)}` : null,
       ].filter(Boolean).join(', ') : '';
-      const tip = `${o.short} · ${displayView(v.view)}: ${fmtRate(c.per1k)} skips per 1000 frames (${plural(c.skips ?? 0, 'skip')} in ${fmtInt(c.frames)} frames${Number.isFinite(c.pops) ? `, ${plural(c.pops, 'pop')}` : ''}${slowTip ? `; ${slowTip}` : ''}).${addr ? ' Opens this view.' : ''}`;
+      const tip = `${o.short} · ${displayView(v.view)}: ${fmtRate(c.per1k)} skips per 1000 frames (${plural(c.skips ?? 0, 'skip')} in ${fmtInt(c.frames)} frames${Number.isFinite(c.pops) ? `, ${plural(c.pops, 'pop')}` : ''}${slowTip ? `; ${slowTip}` : ''}). ${loadBreakdown(c.load)}.${addr ? ' Opens this view.' : ''}`;
       const few = c.frames < minFrames;
       const lvl = few ? 'gray' : band(c.per1k, o.target);
       const up = !few && regressed.has(`${o.key}|${v.view}`) ? '<span class="up" title="worse than its 7-day median">↑</span>' : '';
       const inner = `${few ? '' : icon(lvl, 11)}${fmtRate(c.per1k)}${up}${few ? '<span class="few">few frames</span>' : ''}`;
       const content = addr ? `<a href="${esc(addr)}" target="_blank" rel="noopener" title="${esc(tip)}">${inner}</a>` : `<span title="${esc(tip)}">${inner}</span>`;
       const sx = (c.skips ?? 0) === 0 && (cs?.zeroSkipSlowEpisodes ?? 0) > 0 ? `<span class="scell" title="${esc(slowTip || 'zero-skip slowness')}">slow</span>` : '';
-      return `<td class="c-${few ? 'few' : lvl}">${content}${sx}${gx}</td>`;
+      const cpu = c.load?.pressure?.episodes ? `<span class="scell" title="${esc(loadBreakdown(c.load))}">CPU pressure</span>` : '';
+      return `<td class="c-${few ? 'few' : lvl}">${content}${cpu}${sx}${gx}</td>`;
     }).join('');
     return `<tr><th scope="row" class="vcol"><span class="vname">${esc(displayView(v.view))}</span><span class="vframes">${fmtInt(v.frames)} frames</span></th>${cells}</tr>`;
   }).join('\n');
@@ -621,7 +626,8 @@ function fixItem(f, summary, config) {
   const earlier = (f.earlierNoteIds ?? []).map((id) => (summary.recheck ?? []).find((r) => r?.noteId === id)).filter(Boolean);
   const answers = [notes.length ? `answers your ${notes.length > 1 ? 'notes' : 'note'} at ${esc(listWords(notes.map((n) => noteClock(n, config))))}` : null,
     earlier.length ? `and your earlier ${earlier.length > 1 ? 'notes' : 'note'} of ${esc(listWords(earlier.map((r) => whenText(r.noteTs, config) ?? 'an earlier day')))}` : null].filter(Boolean).join(' ');
-  const kind = f.kind === 'detector' ? `<span class="chip">${icon('gray', 14)}detector: make the instrument see it</span>` : '';
+  const kind = f.kind === 'load-check' ? '<span class="chip">repeat at lower load</span>'
+    : f.kind === 'detector' ? `<span class="chip">${icon('gray', 14)}detector: make the instrument see it</span>` : '';
   return `<li class="fix" data-ss-id="fix-${f.rank}">
 <div class="fix-head"><span class="rank" aria-label="rank ${f.rank}">${f.rank}</span><b>${esc(f.title)}</b></div>
 <div class="meta">${kind}${esc(devLabel(summary, config, f.devKey))} · ${esc(f.view ? displayView(f.view) : 'view unknown')}${addr ? ` · <a href="${esc(addr)}" target="_blank" rel="noopener">open this view</a>` : ''}${answers ? ` · ${answers}` : ''}</div>
@@ -1295,6 +1301,9 @@ export function renderPage({ summary: rawSummary, history: rawHistory = null, co
   const summary = maskRefused(rawSummary, config);
   const history = rawHistory ? maskRefused(rawHistory, config) : rawHistory;
   const devs = deviceOrder(summary, config);
+  const pressure = devs.some(o => o.d?.live?.load)
+    ? '<p class="lede">All counts include high CPU pressure. The browser reports system pressure, which can include this page. Timer delays and long tasks alone cannot tell us what caused them. When a rise depends on episodes under serious or critical pressure, repeat the same view at nominal or fair pressure before judging a regression.</p>'
+    : '';
   const failed = failedSteps(summary);
   const alert = failed.length
     ? `<p class="alert">${icon('red', 14)} <b>Not every step finished:</b> ${esc(failed.map((f) => `${f.step} failed (${f.error || 'no reason given'})`).join('; '))}. What ${failed.length > 1 ? 'those steps make is' : 'that step makes is'} missing below.</p>`
@@ -1336,7 +1345,7 @@ export function renderPage({ summary: rawSummary, history: rawHistory = null, co
 <div class="sub">${esc(sub.join(' · '))}</div>
 ${stops ? `<p class="sub store-stops">${icon('amber', 12)} ${esc(stops)}</p>\n` : ''}<p class="headline">${esc(headline(summary))}</p>
 ${alert}</header>
-${section('devices', 'Devices', `<div class="tiles">${devs.map((o) => tile(o, summary, history, config)).join('\n')}</div>`)}
+${section('devices', 'Devices', `${pressure}<div class="tiles">${devs.map((o) => tile(o, summary, history, config)).join('\n')}</div>`)}
 ${section('play4x', 'Play at 4x', play4xSection(summary, config))}
 ${section('recheck', 'Waiting for your look', recheckSection(summary, config))}
 ${section('noticed', 'What you noticed', notesSection(summary, config))}
