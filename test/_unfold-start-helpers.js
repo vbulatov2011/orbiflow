@@ -1,4 +1,5 @@
-// _unfold-start-helpers.js — what the tests of the first leg of Unfold share (unfold-starts.test.js, unfold-ball.test.js):
+// _unfold-start-helpers.js — what the tests of the first leg of Unfold share (unfold-starts.test.js,
+// unfold-starts-slid.test.js, unfold-ball.test.js):
 // a surface's unfolding, the page's figure of it and the sheet's place on that figure, as page.js makes them; that
 // figure as the page draws it, in triangles; and how far a set of points is from a set of triangles.
 import { buildUnfold, canUnfold, mapUnfold, placeOnFigure, mapLead, leadLook, leadSecondsOf, FADE_SECONDS, HORN_LOG } from '../src/unfold.js';
@@ -167,6 +168,17 @@ export function placeAt(pl, f) {
   for (let i = 0; i < 40; i++) { const w = (lo + hi) / 2; if (leadLook(pl, w).shape < f) lo = w; else hi = w; }
   return f <= 0 ? 0 : hi;
 }
+/** The lines that go round each end of a tube or of a ball with necks, its mirrors and waists: the least of how wide they are on the way, over how wide at its narrower end. */
+export const narrowest = (o, steps = 12) => {
+  const { S, pl } = o, lines = S.edges.filter((e) => e.mirror || e.open), wide = [];
+  for (let i = 0; i <= steps; i++) {
+    mapLead(S, pl, placeAt(pl, i / steps));
+    wide.push(lines.map((e) => { let w = 0; const n = e.out.length / 3, at = (j) => [e.out[3 * j], e.out[3 * j + 1], e.out[3 * j + 2]]; for (let a = 0; a < n; a += 3) for (let b = a + 3; b < n; b += 3) w = Math.max(w, len(sub(at(a), at(b)))); return w * pl.sc; }));
+  }
+  mapUnfold(S, 1);
+  return Math.min(...lines.map((_, j) => Math.min(...wide.map((w) => w[j])) / Math.min(wide[0][j], wide[steps][j])));
+};
+
 /**
  * The way from the start to the closed sheet, in eleven even steps: how far its points go, the farthest and on the mean,
  * in the radius of the figure's frame; and the share of the sheet's area that is turned over between two of the steps, in
