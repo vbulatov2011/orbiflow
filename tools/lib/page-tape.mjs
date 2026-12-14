@@ -42,7 +42,9 @@
 //   frame asked    frame cancelled    loop.request(r)    loop.later(key, fn, budget)    loop.cancelLater(key)
 //   frameEnd.after    ── after the frame                   the frame-end task and its running
 //   ── frame n at t    gate → plan    stage <name>    end → info    fstate {…}    (the loop's frame, as loop.js runs it;
-//                                                          fstate's 21 fields where the meters read them, and after it)
+//                                                          the plan and the info by content alone, no @n: loop.js keeps
+//                                                          neither; fstate's 21 fields where the meters read them, and
+//                                                          after the frame)
 //   ══ <run>: <what the script does>                       the script, between frames (its own doings are untold)
 //   ✗ threw <message>    ✗ reported <message>              an error that left the loop; one loop.js caught and reported
 // A value: a primitive exactly (String(x); -0 kept; a string quoted); an object by its identity, @n, numbered in the
@@ -494,8 +496,11 @@ export async function recordRun({ root, run: runId, where: keepWhere = true, cov
     loop.configure = (patch = {}) => {
       line(() => `loop.configure(${Object.keys(patch).sort().join(', ')})`);
       const p = { ...patch };
-      if (typeof patch.beforeFrame === 'function') p.beforeFrame = (t) => { const r = patch.beforeFrame(t); line(() => `gate → ${show(r)}`); return r; };
-      if (typeof patch.afterFrame === 'function') p.afterFrame = (ctx) => { const r = patch.afterFrame(ctx); line(() => `end → ${show(r)}`); return r; };
+      // (what the gate and the frame's end hand loop.js is told by its content alone: loop.js reads its members and
+      //  keeps nothing, so a record kept and reused where a fresh one was made, or the other way, changes nothing)
+      const plain = (r) => (r && typeof r === 'object' ? fields(r) : show(r));
+      if (typeof patch.beforeFrame === 'function') p.beforeFrame = (t) => { const r = patch.beforeFrame(t); line(() => `gate → ${plain(r)}`); return r; };
+      if (typeof patch.afterFrame === 'function') p.afterFrame = (ctx) => { const r = patch.afterFrame(ctx); line(() => `end → ${plain(r)}`); return r; };
       return was.configure(p);
     };
     loop.registerStage = (name, fn, o) => {

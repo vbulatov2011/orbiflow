@@ -123,8 +123,9 @@ test('a tree taped twice is one tape, byte for byte, in every run; and every kin
   has(/^── after the frame$/, 'the frame-end task');
   has(/^geoWorker\.submit\(/, 'the geometry worker asked');
   has(/^── the geometry worker answers$/, 'the geometry worker answering');
-  has(/^gate → @\d+\{keepGoing:(true|false),pace:@\d+,resetCadence:(true|false),run:true\}$/, 'the gate of a frame that runs');
-  has(/^gate → @\d+\{keepGoing:(true|false),resetCadence:(true|false),run:false\}$/, 'the gate of a frame that does not');
+  has(/^gate → \{keepGoing:(true|false),pace:@\d+,resetCadence:(true|false),run:true\}$/, 'the gate of a frame that runs');
+  has(/^gate → \{keepGoing:(true|false),resetCadence:(true|false),run:false\}$/, 'the gate of a frame that does not');
+  has(/^end → \{cause:"",flags:@\d+,keepGoing:(true|false),knobs:@\d+,lateKind:"",skip:false\}$/, 'the frame\'s end');
   has(/^stage input\.step$/, 'a stage');
   has(/^fstate \{animating:/, 'the frame\'s state');
   has(/^set now3 ← /, 'a layout\'s phase');
@@ -158,6 +159,20 @@ for (const [name, edits] of Object.entries(SPOILINGS)) {
     } finally { gone(dir); }
   });
 }
+
+test('what changes nothing is one tape: the gate\'s plan kept in a record of the loop\'s and reused, not made anew', async () => {
+  // (loop.js reads the plan's members and keeps nothing: a lane that keeps it to make no allocation a frame, as the
+  //  frame state's lane may, changes nothing, and the tape must not say it does)
+  const dir = treeWith([
+    ['page-loop.js', '  loop.configure({\n    beforeFrame(t) {', '  const RUN_PLAN = {};\n  loop.configure({\n    beforeFrame(t) {'],
+    ['page-loop.js', 'return { run: true, pace: p, keepGoing: false, resetCadence: true };', 'return Object.assign(RUN_PLAN, { run: true, pace: p, keepGoing: false, resetCadence: true });'],
+  ]);
+  try {
+    const runs = ['plane', 'surface', 'jets'];
+    const clean = await tapeOf(REPO, runs), kept = await tapeOf(dir, runs);
+    for (let j = 0; j < runs.length; j++) assert.equal(firstDifference(clean[j].lines, kept[j].lines), -1, `run ${runs[j]}`);
+  } finally { gone(dir); }
+});
 
 test('a read through the record is the same line as a read through a key: page.hand.glide is getGlide(); a field its record lacks is seen', async () => {
   const runs = RUNS.map((r) => r.id);
@@ -267,7 +282,7 @@ test('older commits: 5aa81b8 and 089ab9f differ where loop.js stopped handing th
   if (!have('5aa81b8') || !have('089ab9f')) { t.skip('the commits are not in this clone'); return; }
   const r = tool(['--against', '5aa81b8', '--head', '089ab9f', '--runs', 'plane']);
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /- \d+ {2}fidelity\.afterFrameFidelity\(@\d+\{dtMs:[^}]*frame:0,handoverMs:NaN,keepGoing:false,meta:null,pace:@\d+,plan:@\d+,reason:"",t:1016\.6666666666666\}/);
+  assert.match(r.stdout, /- \d+ {2}fidelity\.afterFrameFidelity\(@\d+\{dtMs:[^}]*frame:0,handoverMs:NaN,keepGoing:false,meta:null,pace:@\d+,plan:@\d+\{keepGoing:false,pace:@\d+,resetCadence:true,run:true\},reason:"",t:1016\.6666666666666\}/);
   assert.match(r.stdout, /\+ \d+ {2}fidelity\.afterFrameFidelity\(@\d+\{dtMs:[^}]*,handoverMs:NaN,keepGoing:false,pace:@\d+,t:1016\.6666666666666\}/);
 });
 
