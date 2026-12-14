@@ -2,25 +2,10 @@
 // Pure math module (no DOM, no circular imports).
 
 import { PEIRCE_TILE, peirceLiftNext } from './sphere-chart.js';
+import { dot3, cross3, norm3, apply3 } from './gl-math.js';
 
 const TAU = 2 * Math.PI;
 const SPEC_CACHE = new Map();
-
-const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross3 = (a, b) => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-const norm3 = (v) => {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / l, v[1] / l, v[2] / l];
-};
-const xform3 = (M, q) => [
-  M[0] * q[0] + M[1] * q[1] + M[2] * q[2],
-  M[3] * q[0] + M[4] * q[1] + M[5] * q[2],
-  M[6] * q[0] + M[7] * q[1] + M[8] * q[2],
-];
 
 /**
  * Bucket base sphere radius (at zoom = 1) so dash placement stays identical across rest, zoom, and cubemap bakes.
@@ -71,17 +56,17 @@ export function circleFrame(circle, viewM = null) {
   if (!circle) return null;
   if (circle.e1 && circle.e2) {
     return {
-      e1: viewM ? norm3(xform3(viewM, circle.e1)) : circle.e1,
-      e2: viewM ? norm3(xform3(viewM, circle.e2)) : circle.e2,
+      e1: viewM ? norm3(apply3(viewM, circle.e1)) : circle.e1,
+      e2: viewM ? norm3(apply3(viewM, circle.e2)) : circle.e2,
     };
   }
   const pts = Array.isArray(circle) ? circle : circle.pts;
   if (!pts || pts.length < 2) return null;
-  const e1 = viewM ? norm3(xform3(viewM, pts[0])) : norm3(pts[0]);
-  let n = circle.n ? (viewM ? norm3(xform3(viewM, circle.n)) : norm3(circle.n)) : null;
+  const e1 = viewM ? norm3(apply3(viewM, pts[0])) : norm3(pts[0]);
+  let n = circle.n ? (viewM ? norm3(apply3(viewM, circle.n)) : norm3(circle.n)) : null;
   if (!n) {
     for (let i = 1; i < pts.length; i++) {
-      const pi = viewM ? norm3(xform3(viewM, pts[i])) : norm3(pts[i]);
+      const pi = viewM ? norm3(apply3(viewM, pts[i])) : norm3(pts[i]);
       const cr = cross3(e1, pi);
       if (Math.hypot(cr[0], cr[1], cr[2]) > 1e-6) { n = norm3(cr); break; }
     }
@@ -183,8 +168,8 @@ export function traceSphereGlobeDashes(path, circles, viewM, cx, cy, Rpx, spec) 
       if (!pts || pts.length < 2) continue;
       let dist = 0;
       for (let i = 0; i < pts.length - 1; i++) {
-        const a = viewM ? norm3(xform3(viewM, pts[i])) : norm3(pts[i]);
-        const b = viewM ? norm3(xform3(viewM, pts[i + 1])) : norm3(pts[i + 1]);
+        const a = viewM ? norm3(apply3(viewM, pts[i])) : norm3(pts[i]);
+        const b = viewM ? norm3(apply3(viewM, pts[i + 1])) : norm3(pts[i + 1]);
         const segLen = 2 * Math.asin(Math.min(1, 0.5 * Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2])));
         if (!(segLen > 1e-6)) continue;
         let pos = 0;

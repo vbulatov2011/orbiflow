@@ -5,7 +5,7 @@ import { PEIRCE_PERIOD } from './sphere-chart.js';
 import { RING_KAPPA } from './euclid-chart.js';
 import { leadUpright, lapOf, PLAY_RISE_MS, slideTime, approachTime, approachFraction } from './play.js';
 import { createPlayMotion } from './play-motion.js';
-import { rodrigues } from './sphere.js';
+import { rodrigues } from './gl-math.js';
 import { so21StepToPSU } from './vendor/motion/motion-60hz.js';
 import { uprightLine, UPRIGHT, frameOn } from './play-line.js';
 import { PLAY_CACHE } from './play-cache-data.js';

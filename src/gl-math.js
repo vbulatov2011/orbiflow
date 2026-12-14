@@ -1,4 +1,4 @@
-// gl-math.js — Shared tiny zero-dep 3x3 matrix and sRGB/hex color helpers for WebGL modules.
+// gl-math.js — Shared tiny zero-dep 3-vector, 3x3 matrix and sRGB/hex color helpers (WebGL modules and the sphere's).
 
 /** Write row-major 3x3 matrix `M` in column-major order into `out` and return `out`. */
 export function toColMajor3(M, out) {
@@ -79,4 +79,41 @@ export function maxAbsDiff3(A, B) {
     if (d > m) m = d;
   }
   return m;
+}
+
+// The 3-vectors and turns of the sphere. Each was written out in two to five files; these are those bodies, operation
+// for operation, so they give the same bits (test/gl-math.test.js holds the copies they replaced).
+
+/** The dot product of two 3-vectors. */
+export const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The cross product `a` x `b` of two 3-vectors, as a new array. */
+export const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+
+/** The 3-vector `v` made of length 1, as a new array (one of length 0 stays as it is). */
+export const norm3 = (v) => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+
+/** The row-major 3x3 matrix `M` applied to the 3-vector `q`: `M q`, as a new array. */
+export const apply3 = (M, q) => [
+  M[0] * q[0] + M[1] * q[1] + M[2] * q[2],
+  M[3] * q[0] + M[4] * q[1] + M[5] * q[2],
+  M[6] * q[0] + M[7] * q[1] + M[8] * q[2],
+];
+
+/** The transpose of the row-major 3x3 matrix `M` (of a rotation, its inverse), as a new array. */
+export const transpose3 = (M) => [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]];
+
+/** The rotation by |w| radians about the axis w (Rodrigues: exp([w]x)), as a new row-major 3x3 array; the identity when |w| is not above 1e-12. */
+export function rodrigues(wx, wy, wz) {
+  const th = Math.hypot(wx, wy, wz);
+  if (!(th > 1e-12)) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const kx = wx / th, ky = wy / th, kz = wz / th, c = Math.cos(th), s = Math.sin(th), t = 1 - c;
+  return [
+    c + kx * kx * t, kx * ky * t - kz * s, kx * kz * t + ky * s,
+    ky * kx * t + kz * s, c + ky * ky * t, ky * kz * t - kx * s,
+    kz * kx * t - ky * s, kz * ky * t + kx * s, c + kz * kz * t,
+  ];
 }

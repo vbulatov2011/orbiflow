@@ -2,11 +2,12 @@
 // globe / stereographic / Peirce 2D canvas painting extracted from disc.js.
 
 import { s2ToPeirce, peirceVisibleTiles, peirceConformalScale, PEIRCE_K, PEIRCE_TILE } from './sphere-chart.js';
-import { createSphereDrawer, xform3, xformMat3, sampleArcS2, forEachSphereKagomePatch, paintSphereMarksFlush, drawSphereDiscRim, projectSphereCompat } from './sphere-draw.js';
+import { createSphereDrawer, sampleArcS2, forEachSphereKagomePatch, paintSphereMarksFlush, drawSphereDiscRim, projectSphereCompat } from './sphere-draw.js';
 import { markRadius, marked, isRingOrder, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { sphereMarkAxes, appendSphereMark, globeMarkRadius } from './sphere-marks.js';
 import { sphereDashSpec, traceSphereGlobeDashes } from './sphere-dashes.js';
 import { roundOutline, mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
+import { apply3, mul3 } from './gl-math.js';
 
 const TAU = 2 * Math.PI;
 const rpxBaseOf = (W, H, Rpx, zoom) => (
@@ -197,9 +198,9 @@ export function createSpherePainter() {
     const r = globeMarkRadius(Rpx);
     for (const c of sc?.cones || []) {
       if (!c.p) continue;
-      const p = view ? xform3(view, c.p) : c.p;
+      const p = view ? apply3(view, c.p) : c.p;
       if (p[2] <= 0) continue;
-      const T = view && c.T ? xformMat3(view, c.T) : c.T;
+      const T = view && c.T ? mul3(view, c.T) : c.T;
       const ord = orders ? orders[c.f] : (c.order || 0);
       if (recordSphereMark(stats, ctx, badges, c, ord, cx + Rpx * p[0], cy - Rpx * p[1], r, sphereMarkAxes(null, T, p), p[2])) any = true;
     }
@@ -218,21 +219,21 @@ export function createSpherePainter() {
       const zLim = sphereChart === 'projdisc' ? -0.02 : (sphereChart === 'lambert' ? -0.995 : G.zCut);
       for (const c of refSc.cones) {
         if (!c.p) continue;
-        const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+        const p = useViewOnRef ? apply3(viewS, c.p) : c.p;
         if (p[2] < zLim) continue;
         projectSphereCompat(G, p, _outP);
         const px = _outP[0], py = _outP[1], k = _outP[2];
         if (px < -20 || px > W + 20 || py < -20 || py > H + 20) continue;
         const ord = ordsS ? ordsS[c.f] : (c.order || 0);
         const r = Math.max(1.8, Math.min(9.5, markRadius(k * 0.72, MARK_UNIT)));
-        const T = c.T && useViewOnRef ? xformMat3(viewS, c.T) : c.T;
+        const T = c.T && useViewOnRef ? mul3(viewS, c.T) : c.T;
         recordSphereMark(markStats, null, null, c, ord, px, py, r, sphereMarkAxes(G, T, p));
       }
     } else {
       const markTiles = peirceVisibleTiles(G, 1.2 * PEIRCE_K);
       for (const c of refSc.cones) {
         if (!c.p) continue;
-        const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+        const p = useViewOnRef ? apply3(viewS, c.p) : c.p;
         s2ToPeirce(p, _pq);
         const u0 = _pq[0], v0 = _pq[1];
         const r = Math.max(1.8, Math.min(9.5, markRadius(G.S * peirceConformalScale(p) * 0.72, MARK_UNIT)));
@@ -288,20 +289,20 @@ export function createSpherePainter() {
         if (useViewOnRef) {
           const rotCircle = (c) => {
             if (!c) return c;
-            if (Array.isArray(c)) return c.map((pt) => xform3(viewS, pt));
+            if (Array.isArray(c)) return c.map((pt) => apply3(viewS, pt));
             return {
               ...c,
-              n: c.n ? xform3(viewS, c.n) : c.n,
-              e1: c.e1 ? xform3(viewS, c.e1) : c.e1,
-              e2: c.e2 ? xform3(viewS, c.e2) : c.e2,
-              pts: c.pts ? c.pts.map((pt) => xform3(viewS, pt)) : c.pts,
+              n: c.n ? apply3(viewS, c.n) : c.n,
+              e1: c.e1 ? apply3(viewS, c.e1) : c.e1,
+              e2: c.e2 ? apply3(viewS, c.e2) : c.e2,
+              pts: c.pts ? c.pts.map((pt) => apply3(viewS, pt)) : c.pts,
             };
           };
           projSc = {
             ...refSc,
             view: viewS,
-            cones: (refSc.cones || []).map((c) => ({ ...c, p: xform3(viewS, c.p), T: c.T ? xformMat3(viewS, c.T) : null })),
-            segs: (refSc.segs || []).map((seg) => (Array.isArray(seg) ? seg.map((pt) => xform3(viewS, pt)) : seg)),
+            cones: (refSc.cones || []).map((c) => ({ ...c, p: apply3(viewS, c.p), T: c.T ? mul3(viewS, c.T) : null })),
+            segs: (refSc.segs || []).map((seg) => (Array.isArray(seg) ? seg.map((pt) => apply3(viewS, pt)) : seg)),
             mirrors: refSc.mirrors ? refSc.mirrors.map(rotCircle) : undefined,
             glides: (refSc.glides || []).map(rotCircle),
           };
@@ -325,7 +326,7 @@ export function createSpherePainter() {
         let bestP = null;
         for (const c of refSc.cones || []) {
           if (c.f !== f || !c.p) continue;
-          const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+          const p = useViewOnRef ? apply3(viewS, c.p) : c.p;
           if (p[2] > 0.15 && (!bestP || p[2] > bestP[2])) bestP = p;
         }
         if (bestP) drawNamePill(ctx, text, cx + Rpx * bestP[0], cy - Rpx * bestP[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
@@ -339,7 +340,7 @@ export function createSpherePainter() {
         let best = null, bestD2 = Infinity;
         for (const c of refSc.cones || []) {
           if (c.f !== f || !c.p) continue;
-          const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+          const p = useViewOnRef ? apply3(viewS, c.p) : c.p;
           if (p[2] < zLim) continue;
           projectSphereCompat(G, p, _outP);
           const px = _outP[0], py = _outP[1];
@@ -356,7 +357,7 @@ export function createSpherePainter() {
       const bestD2 = new Float64Array(nS).fill(Infinity);
       for (const c of refSc.cones || []) {
         if (c.f < 0 || c.f >= nS || !o.names[c.f] || !c.p) continue;
-        const p = useViewOnRef ? xform3(viewS, c.p) : c.p;
+        const p = useViewOnRef ? apply3(viewS, c.p) : c.p;
         s2ToPeirce(p, _pq);
         const u0 = _pq[0], v0 = _pq[1];
         for (let ti = 0; ti < markTiles.length; ti++) {
@@ -397,7 +398,7 @@ export function createSpherePainter() {
       const w = new Array(m);
       let anyFront = false;
       for (let i = 0; i < m; i++) {
-        const p = M ? xform3(M, pts[i]) : pts[i];
+        const p = M ? apply3(M, pts[i]) : pts[i];
         w[i] = p;
         if (p[2] >= 0) anyFront = true;
       }
@@ -508,7 +509,7 @@ export function createSpherePainter() {
         if (s2x.length < m) { s2x = new Float64Array(m + 32); s2y = new Float64Array(m + 32); }
         let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
         for (let i = 0; i < m; i++) {
-          const q = xform3(M, pts[i]);
+          const q = apply3(M, pts[i]);
           if (!(q[2] >= 0)) return false;
           const px = cx + Rpx * q[0], py = cy - Rpx * q[1];
           s2x[i] = px; s2y[i] = py;
@@ -525,7 +526,7 @@ export function createSpherePainter() {
         return true;
       };
       for (const p of o.sphereCommas.polys) {
-        const c3 = xform3(viewS, p.center);
+        const c3 = apply3(viewS, p.center);
         if (c3[2] < -0.25) continue;
         const col = o.colors[p.colorIdx % Math.max(1, o.colors.length)] || '#0072B2';
         let path = byCol.get(col);

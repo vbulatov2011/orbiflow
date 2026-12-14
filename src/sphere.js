@@ -6,6 +6,7 @@ import { analyse, tiles as symTiles } from './vendor/sym/orbifold.js';
 import { I3, mul, apply, det } from './vendor/sym/geom.js';
 import { wrapPeircePan } from './sphere-chart.js';
 import { lone, lift, isMotif } from './motifs.js';
+import { dot3, cross3, norm3, rodrigues } from './gl-math.js';
 
 export const TAU = 2 * Math.PI;
 export const OVERLAP = 1.08;
@@ -28,13 +29,7 @@ export const SPHERE_FAMILIES = [
   '332', '*332', '3*2', '432', '*432', '532', '*532',
 ];
 
-const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm3 = (v) => {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / l, v[1] / l, v[2] / l];
-};
-const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+const clamp =(x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const sdist = (a, b) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2));
 
 export function ribOf(room, overlap = OVERLAP, own = OWN, wide = RIB_WIDE, thin = RIB_THIN) {
@@ -140,17 +135,6 @@ const MZ = [1, 0, 0, 0, 1, 0, 0, 0, -1];
 const MY = [1, 0, 0, 0, -1, 0, 0, 0, 1];
 const HX = [1, 0, 0, 0, -1, 0, 0, 0, -1];
 const NEG_I3 = [-1, 0, 0, 0, -1, 0, 0, 0, -1];
-
-export function rodrigues(wx, wy, wz) {
-  const th = Math.hypot(wx, wy, wz);
-  if (!(th > 1e-12)) return I3.slice();
-  const kx = wx / th, ky = wy / th, kz = wz / th, c = Math.cos(th), s = Math.sin(th), t = 1 - c;
-  return [
-    c + kx * kx * t, kx * ky * t - kz * s, kx * kz * t + ky * s,
-    ky * kx * t + kz * s, c + ky * ky * t, ky * kz * t - kx * s,
-    kz * kx * t - ky * s, kz * ky * t + kx * s, c + kz * kz * t,
-  ];
-}
 
 function frameOnS2(p0, dir0 = null, flip = false) {
   const p = norm3(p0);

@@ -11,6 +11,10 @@ import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_
 import { sphereMarkAxes, rotatedAxes, appendSphereMark } from './sphere-marks.js';
 import { sphereDashBucket, sphereDashSpec, traceSphereProjectedDashes, sliceLiftedPeirceDashes, stampPeirceDashes } from './sphere-dashes.js';
 import { mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
+import { apply3, norm3 } from './gl-math.js';
+
+// (euclid-draw.js takes apply3 from here, as xform3, until it imports it from gl-math.js: the levers' wave)
+export { apply3 as xform3 };
 
 /**
  * The colour a figure of the sphere's commas is painted in: its own, or darkened towards the theme's edge colour.
@@ -89,23 +93,6 @@ function softConformalScale(k, k0, rMax) {
   return k0 * (1 + span * Math.tanh((r - 1) / span));
 }
 
-export const xform3 = (M, q) => [
-  M[0] * q[0] + M[1] * q[1] + M[2] * q[2],
-  M[3] * q[0] + M[4] * q[1] + M[5] * q[2],
-  M[6] * q[0] + M[7] * q[1] + M[8] * q[2],
-];
-
-export const xformMat3 = (A, B) => [
-  A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
-  A[3] * B[0] + A[4] * B[3] + A[5] * B[6], A[3] * B[1] + A[4] * B[4] + A[5] * B[7], A[3] * B[2] + A[4] * B[5] + A[5] * B[8],
-  A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
-];
-
-export const norm3 = (v) => {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / l, v[1] / l, v[2] / l];
-};
-
 export function sampleArcS2(q, tVec, angHalf, N = 10) {
   const pts = new Array(N + 1);
   for (let i = 0; i <= N; i++) {
@@ -121,11 +108,11 @@ export function sampleArcS2(q, tVec, angHalf, N = 10) {
  * `acceptQ(q)` returns truthy if `q` is visible in the current chart; `onPatch(band, q, tVec, near, bUnder, sinCross)` emits the patch.
  */
 export function forEachSphereKagomePatch(bands, crossings, viewS, { bothHemispheres = false, acceptQ = null }, onPatch) {
-  const viewNormals = bands.map((b) => norm3(xform3(viewS, b.n)));
+  const viewNormals = bands.map((b) => norm3(apply3(viewS, b.n)));
   const vertexDone = [];
   const signs = bothHemispheres ? [1, -1] : [1];
   for (const cr of crossings) {
-    const qBase = xform3(viewS, cr.p);
+    const qBase = apply3(viewS, cr.p);
     for (const sgn of signs) {
       let q = [sgn * qBase[0], sgn * qBase[1], sgn * qBase[2]];
       if (!bothHemispheres && q[2] < 0) q = [-q[0], -q[1], -q[2]];
@@ -227,7 +214,7 @@ export function clipS2Runs(w, closed, zCut = 0) {
 function refineS2(pts, M, closed, maxCos = 0.992) {
   const m = pts.length;
   const src = new Array(m);
-  for (let i = 0; i < m; i++) src[i] = M ? xform3(M, pts[i]) : pts[i];
+  for (let i = 0; i < m; i++) src[i] = M ? apply3(M, pts[i]) : pts[i];
   const out = [];
   const total = closed ? m : m - 1;
   const emit = (a, b, depth) => {
@@ -809,7 +796,7 @@ function tileBBoxVisible(bb, tile, G, padPx = 44) {
 function precomputeLifted(pts, M, closed, wantFill, flip = false, half = 0) {
   if (!pts || pts.length < 2) return null;
   let w = new Array(pts.length);
-  for (let i = 0; i < pts.length; i++) w[i] = M ? xform3(M, pts[i]) : pts[i];
+  for (let i = 0; i < pts.length; i++) w[i] = M ? apply3(M, pts[i]) : pts[i];
   if (wantFill && ((half > 0) !== !!flip)) w = w.slice().reverse();
   const lifted = peirceLiftCurve(w, closed, wantFill);
   if (!lifted || lifted.pts.length < 2) return null;
