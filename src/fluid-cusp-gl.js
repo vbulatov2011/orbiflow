@@ -9,6 +9,8 @@ import { defineFlag, flag } from './flags.js';
 import { defineKnob } from './knobs.js';
 import { toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
+import { deviceView } from './device-profile.js';
+import { cuspBase } from './plan-fluid-parts.js';
 import {
   QUAD_VS,
   compileProgramWithUniforms,
@@ -468,12 +470,10 @@ function wrapDist(a, b) {
  * Create the conformal cusp fluid solver sharing `gl`, `emptyVao`, and `wallUbo` with `fluid-gl.js`.
  */
 export function createFluidCuspGL(gl, { isPhone = false, gpuClass = '', velFmt, dyeFmt, scalarFmt, lutFmt, emptyVao, maxFoldSteps = 40, perf = null }) {
-  // Isotropic velocity grid: dx = 1/SIM_W === (Y_MAX - Y_MIN)/SIM_H = dy
-  const SIM_W = isPhone ? 32 : 64;
-  const SIM_H = isPhone ? 128 : 256;
-  const DYE_W = isPhone ? 128 : (gpuClass === 'desktop_high' ? 512 : 256);
-  const DYE_H = isPhone ? 256 : (gpuClass === 'desktop_high' ? 1024 : 512);
-  const PRESSURE_ITERS = isPhone ? 6 : 8;
+  // (the solver's view of the device: the phone's flag and the class it is given, and no touch. Its grids and its
+  // iterations are cuspBase of src/plan-fluid-parts.js, the old lines word for word)
+  const dev = deviceView({ isPhone }, gpuClass);
+  const { SIM_W, SIM_H, DYE_W, DYE_H, PRESSURE_ITERS } = cuspBase(dev, {}, {});
 
   let perfHooks = perf || null;
   let lastFbo = null;

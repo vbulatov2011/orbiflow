@@ -76,3 +76,16 @@ export function flatZoomBase({ isPhone, dyeRes }) {
   //>>>
   return { SIM_RES, DYE_RES, DYE_PER_SIM, PRESSURE_ITERS };
 }
+
+/** The sizes of each cusp's solver, made with the solver (createFluidCuspGL). */
+export function cuspBase({ isPhone, gpuClass }) {
+  //<<< src/fluid-cusp-gl.js:471-476
+  // Isotropic velocity grid: dx = 1/SIM_W === (Y_MAX - Y_MIN)/SIM_H = dy
+  const SIM_W = isPhone ? 32 : 64;
+  const SIM_H = isPhone ? 128 : 256;
+  const DYE_W = isPhone ? 128 : (gpuClass === 'desktop_high' ? 512 : 256);
+  const DYE_H = isPhone ? 256 : (gpuClass === 'desktop_high' ? 1024 : 512);
+  const PRESSURE_ITERS = isPhone ? 6 : 8;
+  //>>>
+  return { SIM_W, SIM_H, DYE_W, DYE_H, PRESSURE_ITERS };
+}

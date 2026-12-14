@@ -123,6 +123,26 @@ export function flatZoomBase(dev, s, out) {
   return out;
 }
 
+/**
+ * The sizes of each cusp's solver, made once with the solver (createFluidCuspGL): its velocity grid, its ink grid and
+ * its most pressure iterations. It reads nothing but the device.
+ */
+export function cuspBase(dev, s, out) {
+  const { isPhone } = dev, gpuClass = dev.gpuClass;
+  // Isotropic velocity grid: dx = 1/SIM_W === (Y_MAX - Y_MIN)/SIM_H = dy
+  const SIM_W = isPhone ? 32 : 64;
+  const SIM_H = isPhone ? 128 : 256;
+  const DYE_W = isPhone ? 128 : (gpuClass === 'desktop_high' ? 512 : 256);
+  const DYE_H = isPhone ? 256 : (gpuClass === 'desktop_high' ? 1024 : 512);
+  const PRESSURE_ITERS = isPhone ? 6 : 8;
+  out.SIM_W = SIM_W;
+  out.SIM_H = SIM_H;
+  out.DYE_W = DYE_W;
+  out.DYE_H = DYE_H;
+  out.PRESSURE_ITERS = PRESSURE_ITERS;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   hypZoomBase: {
     from: 'src/fluid-hyp-zoom-gl.js:499-504,512',
@@ -193,5 +213,13 @@ export const LEVERS = Object.freeze({
     reads: ['dyeRes'],
     edges: { dyeRes: [null, NaN, Infinity, 255, 256, 257, 1023.5, 2048] },
     odd: 'its sizes disagree with the hyperbolic window\'s, with no reason given: a phone\'s ink grid is 1024 here and 512 there, a tablet\'s velocity grid 256 here and 144 there and its ink grid 1024 and 768, the pressure iterations 6 or 8 here and 8 or 10 there. And it has no tablet\'s sizes at all: a tablet is a desktop here',
+  },
+  cuspBase: {
+    from: 'src/fluid-cusp-gl.js:471-476',
+    dev: 'dev',
+    when: 'load',
+    reads: [],
+    edges: {},
+    odd: 'the ink grid goes by the class (desktop_high has twice the side) and everything else by the phone\'s flag alone: a tablet has a desktop\'s sizes',
   },
 });
