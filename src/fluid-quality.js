@@ -43,36 +43,10 @@ function isEuclid3ViewChart(chart) {
   return chart === 'proj' || chart === 'ring' || chart === 'logpolar' || chart === 'riemann';
 }
 
-/**
- * Compute adaptive velocity/pressure simulation grid resolution for a domain & chart.
- */
-export function wantAdaptiveSimRes(domain, chart = 'disc', opts = {}) {
-  const baseSimRes = Number.isFinite(opts.baseSimRes) && opts.baseSimRes > 0
-    ? opts.baseSimRes
-    : (opts.isPhone ? 128 : 160);
-  if (!domain || domain.kind === 'S') return baseSimRes;
-  if (opts.displayFilter === 'bilinear' || opts.stepRate === 2) {
-    return baseSimRes;
-  }
-  const isPhone = !!opts.isPhone;
-  // Rosette cell is 6.40 units wide (~3.2x wider than a wallpaper cell): boost velocity grid so
-  // rosette turbulence fidelity matches wallpapers on both flagship phones and desktop/tablets.
-  if (domain.kind === 'E' && domain.rosette) {
-    return isPhone ? 160 : 256;
-  }
-  if (domain.kind === 'E' && isEuclid3ViewChart(chart)) {
-    if (chart === 'riemann') return isPhone ? 160 : 256;
-    return isPhone ? 160 : 224;
-  }
-  const dh = domain.domHalf;
-  const fallbackHx = Number.isFinite(opts.domHx) ? opts.domHx : 0.96;
-  const fallbackHy = Number.isFinite(opts.domHy) ? opts.domHy : 0.96;
-  const maxH = dh ? Math.max(dh[0], dh[1]) : Math.max(fallbackHx, fallbackHy);
-  if (domain.kind === 'H' && ((chart === 'klein' && maxH >= 0.36) || maxH >= 0.88)) {
-    return isPhone ? 160 : 224;
-  }
-  return baseSimRes;
-}
+// The adaptive velocity/pressure simulation grid resolution for a domain & chart: moved whole, with its text and its
+// parameters, into src/plan-fluid.js (Sun 13 Dec 2026, the levers' wave), where the decisions by device and level
+// stand together. This module exports it from there as before.
+export { wantAdaptiveSimRes } from './plan-fluid.js';
 
 /**
  * Compute adaptive dye texture resolution for a domain, chart, and zoom level.

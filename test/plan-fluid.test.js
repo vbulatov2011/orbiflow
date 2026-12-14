@@ -12,6 +12,14 @@ export const CHANGES_NOTHING = {
   // isWideEuclidPlane: where a cell has no two sides, eMax is the fallback, which only 2.5 is set against.
   'isWideEuclidPlane: 0 -> 1 #3': 'a cell without e1 and e2 has eMax 0, or 1 when spoiled: both under 2.5, so the picture\'s size alone decides either way',
   'isWideEuclidPlane: 0 -> (-1) #3': 'a cell without e1 and e2 has eMax 0, or -1 when spoiled: both under 2.5, so the picture\'s size alone decides either way',
+  // wantAdaptiveSimRes (moved whole; its lever is simGrid)
+  'wantAdaptiveSimRes: \'disc\' -> \'disc~\' #1': 'the default chart is named by no comparison of the function: \'disc\' and \'disc~\' are both none of proj, ring, logpolar, riemann and klein, and are taken alike',
+  'wantAdaptiveSimRes: || -> ?? #1': '`!domain` is a boolean, so ?? keeps its value and a sphere is not returned on that line: it then meets no other arm (each asks for E or H) and the last line gives it its base, the same (the lever\'s odd)',
+  'wantAdaptiveSimRes: \'S\' -> \'S~\' #1': 'a sphere that is not returned on that line meets no other arm (each asks for E or H) and the last line gives it its base, the same (the lever\'s odd)',
+  'wantAdaptiveSimRes: 0.96 -> 0.95 #1': 'the fallback half-width is only set against 0.36 and 0.88: 0.95, 0.96 and 0.97 are over both',
+  'wantAdaptiveSimRes: 0.96 -> 0.97 #1': 'the fallback half-width is only set against 0.36 and 0.88: 0.95, 0.96 and 0.97 are over both',
+  'wantAdaptiveSimRes: 0.96 -> 0.95 #2': 'the fallback half-height is only set against 0.36 and 0.88: 0.95, 0.96 and 0.97 are over both',
+  'wantAdaptiveSimRes: 0.96 -> 0.97 #2': 'the fallback half-height is only set against 0.36 and 0.88: 0.95, 0.96 and 0.97 are over both',
 };
 
 proveLevers(test, {
@@ -25,6 +33,11 @@ proveLevers(test, {
       ...freeOf(dev, s),
       flag: (name) => (name === 'perf.governor' ? s.perfGovernor : undefined),
       readKnob: (name) => (name === 'fluid.displayFilter' ? s.displayFilterKnob : undefined),
+    }),
+    // The function's three parameters, its options as the lever beside it hands them.
+    simGrid: (dev, s) => ({
+      domain: s.domain, chart: s.chart,
+      opts: { baseSimRes: s.baseSimRes, isPhone: s.isPhone, domHx: s.domHx, domHy: s.domHy, displayFilter: s.displayFilter, stepRate: s.stepRate },
     }),
   },
 });

@@ -65,3 +65,42 @@ export function fullGrids({ gpuClass, tier }) {
   //>>>
   return fullGrids(tier);
 }
+
+/**
+ * The flow grid of a surface and a chart by the caller's options: src/fluid-quality.js's wantAdaptiveSimRes, its
+ * body and the helper it calls (the parameter has the function's own defaults).
+ */
+export function simGrid({ domain, chart = 'disc', opts = {} }) {
+  //<<< src/fluid-quality.js:42-44
+function isEuclid3ViewChart(chart) {
+  return chart === 'proj' || chart === 'ring' || chart === 'logpolar' || chart === 'riemann';
+}
+  //>>>
+  //<<< src/fluid-quality.js:50-74
+  const baseSimRes = Number.isFinite(opts.baseSimRes) && opts.baseSimRes > 0
+    ? opts.baseSimRes
+    : (opts.isPhone ? 128 : 160);
+  if (!domain || domain.kind === 'S') return baseSimRes;
+  if (opts.displayFilter === 'bilinear' || opts.stepRate === 2) {
+    return baseSimRes;
+  }
+  const isPhone = !!opts.isPhone;
+  // Rosette cell is 6.40 units wide (~3.2x wider than a wallpaper cell): boost velocity grid so
+  // rosette turbulence fidelity matches wallpapers on both flagship phones and desktop/tablets.
+  if (domain.kind === 'E' && domain.rosette) {
+    return isPhone ? 160 : 256;
+  }
+  if (domain.kind === 'E' && isEuclid3ViewChart(chart)) {
+    if (chart === 'riemann') return isPhone ? 160 : 256;
+    return isPhone ? 160 : 224;
+  }
+  const dh = domain.domHalf;
+  const fallbackHx = Number.isFinite(opts.domHx) ? opts.domHx : 0.96;
+  const fallbackHy = Number.isFinite(opts.domHy) ? opts.domHy : 0.96;
+  const maxH = dh ? Math.max(dh[0], dh[1]) : Math.max(fallbackHx, fallbackHy);
+  if (domain.kind === 'H' && ((chart === 'klein' && maxH >= 0.36) || maxH >= 0.88)) {
+    return isPhone ? 160 : 224;
+  }
+  return baseSimRes;
+  //>>>
+}

@@ -100,6 +100,53 @@ export function fullGrids(dev, s) {
   return tier <= (gpuClass === 'desktop_high' ? 0 : 1);
 }
 
+// ---- moved whole from src/fluid-quality.js, which exports them from here (its text and its parameters as they were)
+
+function isEuclid3ViewChart(chart) {
+  return chart === 'proj' || chart === 'ring' || chart === 'logpolar' || chart === 'riemann';
+}
+
+/**
+ * Compute adaptive velocity/pressure simulation grid resolution for a domain & chart.
+ */
+export function wantAdaptiveSimRes(domain, chart = 'disc', opts = {}) {
+  const baseSimRes = Number.isFinite(opts.baseSimRes) && opts.baseSimRes > 0
+    ? opts.baseSimRes
+    : (opts.isPhone ? 128 : 160);
+  if (!domain || domain.kind === 'S') return baseSimRes;
+  if (opts.displayFilter === 'bilinear' || opts.stepRate === 2) {
+    return baseSimRes;
+  }
+  const isPhone = !!opts.isPhone;
+  // Rosette cell is 6.40 units wide (~3.2x wider than a wallpaper cell): boost velocity grid so
+  // rosette turbulence fidelity matches wallpapers on both flagship phones and desktop/tablets.
+  if (domain.kind === 'E' && domain.rosette) {
+    return isPhone ? 160 : 256;
+  }
+  if (domain.kind === 'E' && isEuclid3ViewChart(chart)) {
+    if (chart === 'riemann') return isPhone ? 160 : 256;
+    return isPhone ? 160 : 224;
+  }
+  const dh = domain.domHalf;
+  const fallbackHx = Number.isFinite(opts.domHx) ? opts.domHx : 0.96;
+  const fallbackHy = Number.isFinite(opts.domHy) ? opts.domHy : 0.96;
+  const maxH = dh ? Math.max(dh[0], dh[1]) : Math.max(fallbackHx, fallbackHy);
+  if (domain.kind === 'H' && ((chart === 'klein' && maxH >= 0.36) || maxH >= 0.88)) {
+    return isPhone ? 160 : 224;
+  }
+  return baseSimRes;
+}
+
+/**
+ * The lever beside wantAdaptiveSimRes (the spec: what is pure moves whole, and a lever beside it calls it): the flow
+ * grid of a surface and a chart by the caller's options, which come in s one by one. It decides by the phone flag of
+ * those options, as the function did, and reads no view.
+ */
+export function simGrid(dev, s) {
+  const { domain, chart, baseSimRes, isPhone, domHx, domHy, displayFilter, stepRate } = s;
+  return wantAdaptiveSimRes(domain, chart, { baseSimRes, isPhone, domHx, domHy, displayFilter, stepRate });
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -158,5 +205,30 @@ export const LEVERS = Object.freeze({
     reads: ['tier'],
     edges: { tier: [0, 1, 2, 3] },
     odd: '',
+  },
+  simGrid: {
+    from: 'src/fluid-quality.js:42-44,50-74',
+    dev: 'none',
+    when: 'view',
+    reads: ['domain', 'domain.kind', 'domain.rosette', 'domain.domHalf', 'chart', 'baseSimRes', 'isPhone', 'domHx', 'domHy', 'displayFilter', 'stepRate'],
+    // (each kind, a rosette; a piece's half-widths about 0.36 and 0.88, by each of its two numbers, or none, when the
+    // caller's domHx and domHy stand in for them; every chart it names and two it does not, and none; a base that is
+    // no number, not over 0, 1, and none that is finite)
+    edges: {
+      domain: [
+        null, { kind: 'S' }, { kind: 'E', rosette: true }, { kind: 'E' }, { kind: 'H' },
+        { kind: 'H', domHalf: [0.9, 0.1] }, { kind: 'H', domHalf: [0.1, 0.9] },
+        { kind: 'H', domHalf: [0.35, 0.1] }, { kind: 'H', domHalf: [0.36, 0.1] }, { kind: 'H', domHalf: [0.37, 0.1] },
+        { kind: 'H', domHalf: [0.87, 0.1] }, { kind: 'H', domHalf: [0.88, 0.1] }, { kind: 'H', domHalf: [0.89, 0.1] },
+      ],
+      chart: ['proj', 'ring', 'logpolar', 'riemann', 'plane', 'disc', 'klein', 'uhp', undefined],
+      baseSimRes: [undefined, -1, 0, 1, 144, Infinity],
+      isPhone: [false, true],
+      domHx: [undefined, 0.1, 0.35, 0.36, 0.37, 0.87, 0.88, 0.89],
+      domHy: [undefined, 0.1],
+      displayFilter: ['catmull', 'bilinear'],
+      stepRate: [1, 2, 3],
+    },
+    odd: 'the sphere\'s early return gives what the last line gives it anyway: a sphere not returned there meets no other arm (each asks for E or H) and is given its base at the end. A wide hyperbolic piece is 0.88 here and WIDE_PIECE, 0.85, for the ink (wantAdaptiveDyeRes). The base by the phone flag (128 or 160) is a copy of src/fluid-gl.js\'s, which always hands its own',
   },
 });
