@@ -21,7 +21,7 @@
 //
 // A SHAPE print (the pattern round of 13 Nov 2026): any two-tone pattern of a lattice, handed over as a signed-distance
 // TEXTURE of one lattice cell. style.print = { mode: 3, A, I, O, tex } with
-//   I    Float32Array(4), the rows of [e1 e2]^-1 (as mode 2's): the lattice coordinates of a paper point p are
+//   I    Float32Array(4), the rows of [e1 e2]^-1: the lattice coordinates of a paper point p are
 //        (s, t) = (I.xy . (p - origin), I.zw . (p - origin))
 //   O    Float32Array(3): (origin.x, origin.y, range)          A    Float32Array(4): (e1, e2); checked, the shader does
 //        not need it. L is not looked at.
@@ -667,9 +667,9 @@ function softLimit(x, lo, hi, over) {
 }
 
 /**
- * setStyle's check of a shape print: the print as the renderer keeps it — { mode: 3, L, A, I, O, tex: { size, data,
- * range } }, the small arrays copied, the texture's data array NOT (see the top of the file), O[2] = the range — or a
- * string that says what is wrong with it.
+ * setStyle's check of a shape print: the print as the renderer keeps it — { mode: 3, I, O, tex: { size, data, range } },
+ * the small arrays copied, the texture's data array NOT (see the top of the file), O[2] = the range — or a string that
+ * says what is wrong with it.
  */
 function shapePrint(P) {
   const fine = (a, k) => !!a && a.length >= k && Array.prototype.every.call(a, Number.isFinite);
@@ -683,7 +683,7 @@ function shapePrint(P) {
   const range = Number.isFinite(T.range) && T.range > 0 ? +T.range : +P.O[2];
   if (!(range > 0)) return 'the range (tex.range, or O[2]) must be a positive length';
   const O = Float32Array.of(P.O[0], P.O[1], range);
-  return { mode: 3, L: fine(P.L, 9) ? Float32Array.from(P.L) : new Float32Array(9), A: Float32Array.from(P.A), I: Float32Array.from(P.I), O, tex: { size, data, range } };
+  return { mode: 3, I: Float32Array.from(P.I), O, tex: { size, data, range } };
 }
 const warned = new Set();
 function warnOnce(msg) { if (!warned.has(msg)) { warned.add(msg); console.warn(msg); } }
@@ -1093,12 +1093,11 @@ in vec2 vUV;
 in float vFade;
 uniform vec3 uFront, uBack, uGhost, uFill;
 uniform float uOpacity;
-// the print (pattern.js): 0 none; 1 the product of three square waves of linear forms; 2 rings round a lattice;
-// 3 a shape print: the signed distance to its outlines, one lattice cell of it in a texture
+// the print (pattern.js): 0 none; 3 a shape print: the signed distance to its outlines, one lattice cell of it in a
+// texture
 uniform int uPat;
-uniform vec3 uPatL0, uPatL1, uPatL2;      // mode 1: (lx, ly, offset) of each form
-uniform vec4 uPatA, uPatI;                // mode 2: the basis (a, b) and the rows of its inverse; mode 3: uPatI alike
-uniform vec3 uPatO;                       // mode 2: the origin, 1 / the width of a ring; mode 3: the origin, the range
+uniform vec4 uPatI;                       // mode 3: the rows of the inverse of the lattice's basis (e1, e2)
+uniform vec3 uPatO;                       // mode 3: the origin, the range
 uniform highp sampler2D uPatT;            // mode 3: R8, repeating; v -> sd = (255 v - 128) / 127 * range, < 0 in the dark tone
 uniform vec3 uPatF0, uPatF1, uPatB0, uPatB1;   // light and dark, front and back
 uniform float uGhostMix;
@@ -1109,12 +1108,6 @@ uniform vec3 uPalB[16];
 uniform int uFade;
 uniform vec3 uFadeP, uFadeQ, uFadeK, uFadeC;   // the forms (lx, ly, offset); (where it begins, where it ends, how much); the colour it goes to
 out vec4 o;
-// (-1)^floor(c), anti-aliased over the pixel's footprint: +1 / -1 inside a band, the mean (0) when bands are finer
-// than a pixel
-float sqw(float c) {
-  float w = max(fwidth(c), 1e-6);
-  return clamp(sin(3.14159265 * c) / (2.4 * w), -1.0, 1.0);
-}
 // Mode 3. The tone at the signed distance sd from an outline: a ramp one pixel wide, w being the pixel's footprint
 // across the outline (all in paper units). From w = 2 range on it is 0.5 - sd / (2 range): linear in the texture, the
 // mean of the print under the pixel. (sdfTone in JavaScript is its twin; test/render3d.test.js runs this very text.)
@@ -1133,22 +1126,11 @@ float sdfFootprint(vec2 a, vec2 b, vec2 gs) {
   return mix(iso, length(gs) / max(gm, 1e-6), smoothstep(0.2, 0.6, gm));
 }
 float printTone() {                       // 0 light .. 1 dark
-  if (uPat == 1) {
-    float p = sqw(dot(uPatL0.xy, vUV) + uPatL0.z) * sqw(dot(uPatL1.xy, vUV) + uPatL1.z) * sqw(dot(uPatL2.xy, vUV) + uPatL2.z);
-    return 0.5 - 0.5 * p;
-  }
-  if (uPat == 3) {
-    // the lattice coordinates stay continuous (REPEAT wraps them): fract() would make their derivatives, and with
-    // them the mip level, jump along the borders of the cells
-    vec2 q = vUV - uPatO.xy;
-    float sd = (texture(uPatT, vec2(dot(uPatI.xy, q), dot(uPatI.zw, q))).r * 255.0 - 128.0) * (uPatO.z / 127.0);
-    return sdfTone(sd, sdfFootprint(dFdx(vUV), dFdy(vUV), vec2(dFdx(sd), dFdy(sd))), uPatO.z);
-  }
-  vec2 d = vUV - uPatO.xy;
-  vec2 f = fract(vec2(dot(uPatI.xy, d), dot(uPatI.zw, d)));
-  vec2 q = f.x * uPatA.xy + f.y * uPatA.zw;
-  float r = min(min(length(q), length(q - uPatA.xy)), min(length(q - uPatA.zw), length(q - uPatA.xy - uPatA.zw)));
-  return 0.5 - 0.5 * sqw(r * uPatO.z);
+  // the lattice coordinates stay continuous (REPEAT wraps them): fract() would make their derivatives, and with
+  // them the mip level, jump along the borders of the cells
+  vec2 q = vUV - uPatO.xy;
+  float sd = (texture(uPatT, vec2(dot(uPatI.xy, q), dot(uPatI.zw, q))).r * 255.0 - 128.0) * (uPatO.z / 127.0);
+  return sdfTone(sd, sdfFootprint(dFdx(vUV), dFdy(vUV), vec2(dFdx(sd), dFdy(sd))), uPatO.z);
 }
 void main() {
   vec3 v = normalize(vV);
@@ -2106,8 +2088,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       gl.uniform1i(u.uPat, pr && !(pr.mode === 3 && !sdfTex) ? pr.mode : 0);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sdfTex || G.blankTex); gl.uniform1i(u.uPatT, 0);
       if (pr) {
-        gl.uniform3f(u.uPatL0, pr.L[0], pr.L[1], pr.L[2]); gl.uniform3f(u.uPatL1, pr.L[3], pr.L[4], pr.L[5]); gl.uniform3f(u.uPatL2, pr.L[6], pr.L[7], pr.L[8]);
-        gl.uniform4fv(u.uPatA, pr.A); gl.uniform4fv(u.uPatI, pr.I); gl.uniform3fv(u.uPatO, pr.O);
+        gl.uniform4fv(u.uPatI, pr.I); gl.uniform3fv(u.uPatO, pr.O);
         gl.uniform3fv(u.uPatF0, style.printFront[0]); gl.uniform3fv(u.uPatF1, style.printFront[1]);
         gl.uniform3fv(u.uPatB0, style.printBack[0]); gl.uniform3fv(u.uPatB1, style.printBack[1]);
       }
@@ -2403,16 +2384,14 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     if (s.fill !== undefined) style.fill = toRgb(s.fill, style.fill);
     if (s.opacity !== undefined && Number.isFinite(+s.opacity)) style.opacity = Math.min(1, Math.max(0, +s.opacity));
     if (s.print !== undefined) {
-      // pattern.js printUniforms(print): { mode, L(9), A(4), I(4), O(3) }, and tex for a shape print (mode 3, see the top
-      // of the file and shapePrint); anything else (null, mode 0, a malformed print) is no print
+      // pattern.js printUniforms(print): a shape print, { mode: 3, A(4), I(4), O(3), tex } (see the top of the file and
+      // shapePrint); anything else (null, mode 0, a malformed print) is no print
       const P = s.print;
-      const fine = (a, k) => a && a.length >= k && Array.prototype.every.call(a, Number.isFinite);
       if (P && P.mode === 3) {
         const sp = shapePrint(P);
         if (typeof sp === 'string') warnOnce('render3d.setStyle: a shape print (mode 3) is left out: ' + sp);
         style.print = typeof sp === 'string' ? null : sp;
-      } else style.print = P && (P.mode === 1 || P.mode === 2) && fine(P.L, 9) && fine(P.A, 4) && fine(P.I, 4) && fine(P.O, 3)
-        ? { mode: P.mode, L: Float32Array.from(P.L), A: Float32Array.from(P.A), I: Float32Array.from(P.I), O: Float32Array.from(P.O) } : null;
+      } else style.print = null;
     }
     for (const [key, own] of [['printFront', 'printFront'], ['printBack', 'printBack']]) {
       const v = s[key];
