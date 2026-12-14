@@ -443,35 +443,54 @@ vec4 sampleShutAt(vec2 posAt, out float valid) {
 }
 `;
 
-const SAMPLE_SHUT_ACC_GLSL = `float v;
-    vec4 s = ok > 0.5 ? sampleShutAt(posAt, v) : vec4(0.0);
-    if (ok > 0.5 && v > 0.5 && s.a > 0.02) { accLin += srgbToLin(s.a < 0.996 ? (s.rgb / s.a) : s.rgb); wSum += 1.0; }`;
-
-const BLUR_H = BLUR_HEAD + `
-uniform int uChart;
-uniform vec4 uUhp;
-uniform mat3 uPrevFromNow;
-${HYP_SCREEN_TO_Q_GLSL}
+// The shutter's blur, one shader for the three geometries: at a pixel of the picture it looks back along the frame's
+// step, takes the source picture at `taps` moments of it, and averages them as light. What is each chart's own, as
+// GLSL text that is put in where it stands:
+//   uniforms  its declarations, and the GLSL they call (after BLUR_HEAD)
+//   setup     in main(), before the taps: where the pixel is on the surface, and where that stood a step before
+//   at        in the loop: where it stands at the moment tau
+//   place     in the loop: its place on the screen then (posAt), and whether that is on the picture (ok)
+//   light     after the loop: the taps' light back to the colour `acc` (the sphere's has its own; the matched light
+//             pairs, CC-4, wait with the fixes)
+const BLUR_LIGHT = `  vec3 acc = wSum > 0.0 ? linToSrgb(accLin / wSum) : baseCol;`;
+const blurShader = ({ uniforms, setup, at, place, light = BLUR_LIGHT }) => `${BLUR_HEAD}
+${uniforms}
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
   vec4 base = texture(uShutTex, vec2(pos.x / uSize.x, 1.0 - pos.y / uSize.y));
   if (base.a <= 0.002) discard;
   vec3 baseCol = base.rgb / max(1e-4, base.a);
   int taps = clamp(uTaps, 2, 16);
-  vec3 qPic = screenToQPic(pos);
-  vec3 qPrev = uPrevFromNow * qPic;
-  qPrev.z = sqrt(1.0 + dot(qPrev.xy, qPrev.xy));
+${setup}
   float ph = tapPhase();
   vec3 accLin = vec3(0.0);
   float wSum = 0.0;
   for (int j = 0; j < 16; j++) {
     if (j >= taps) break;
     float tau = uOpen * (float(j) + ph) / float(taps);
-    vec3 qt = mix(qPic, qPrev, tau);
-    qt.z = sqrt(1.0 + dot(qt.xy, qt.xy));
+${at}
     vec2 posAt;
     float ok = 1.0;
-    if (uChart == 1) {
+${place}
+    float v;
+    vec4 s = ok > 0.5 ? sampleShutAt(posAt, v) : vec4(0.0);
+    if (ok > 0.5 && v > 0.5 && s.a > 0.02) { accLin += srgbToLin(s.a < 0.996 ? (s.rgb / s.a) : s.rgb); wSum += 1.0; }
+  }
+${light}
+  o = vec4(acc * base.a, base.a);
+}`;
+
+const BLUR_H = blurShader({
+  uniforms: `uniform int uChart;
+uniform vec4 uUhp;
+uniform mat3 uPrevFromNow;
+${HYP_SCREEN_TO_Q_GLSL}`,
+  setup: `  vec3 qPic = screenToQPic(pos);
+  vec3 qPrev = uPrevFromNow * qPic;
+  qPrev.z = sqrt(1.0 + dot(qPrev.xy, qPrev.xy));`,
+  at: `    vec3 qt = mix(qPic, qPrev, tau);
+    qt.z = sqrt(1.0 + dot(qt.xy, qt.xy));`,
+  place: `    if (uChart == 1) {
       float rx = uUhp.z * qt.x - uUhp.w * qt.y;
       float ry = uUhp.w * qt.x + uUhp.z * qt.y;
       float uy = 1.0 / max(1e-4, qt.z - ry);
@@ -486,29 +505,19 @@ void main() {
       vec2 z = qt.xy / max(1.0, 1.0 + qt.z);
       if (dot(z, z) >= 0.999) ok = 0.0;
       posAt = uCenter + vec2(z.x, -z.y) * uRpx;
-    }
-    ${SAMPLE_SHUT_ACC_GLSL}
-  }
-  vec3 acc = wSum > 0.0 ? linToSrgb(accLin / wSum) : baseCol;
-  o = vec4(acc * base.a, base.a);
-}`;
+    }`,
+});
 
-const BLUR_E = BLUR_HEAD + `
-uniform int uEuclidChart;
+const BLUR_E = blurShader({
+  uniforms: `uniform int uEuclidChart;
 uniform float uScaleE;
 uniform vec4 uEuclidParam;
 uniform vec4 uPrevVi0;
 uniform vec4 uPrevVi1;
 uniform mat3 uRiemannT;
 uniform mat3 uPrevRiemannT;
-uniform float uLpPanDelta;
-void main() {
-  vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
-  vec4 base = texture(uShutTex, vec2(pos.x / uSize.x, 1.0 - pos.y / uSize.y));
-  if (base.a <= 0.002) discard;
-  vec3 baseCol = base.rgb / max(1e-4, base.a);
-  int taps = clamp(uTaps, 2, 16);
-  vec2 wp;
+uniform float uLpPanDelta;`,
+  setup: `  vec2 wp;
   vec3 pScreen = vec3(0.0, 0.0, 1.0);
   if (uEuclidChart == 0) {
     wp = vec2((pos.x - uCenter.x) / uScaleE, -(pos.y - uCenter.y) / uScaleE);
@@ -534,17 +543,9 @@ void main() {
     float r = exp(clamp(uEuclidParam.y + dLp.y / uEuclidParam.x, -10.0, 6.0));
     wp = vec2(r * sin(theta), r * cos(theta));
   }
-  vec2 wpPrev = vec2(uPrevVi0.x * wp.x + uPrevVi0.y * wp.y + uPrevVi0.z, uPrevVi1.x * wp.x + uPrevVi1.y * wp.y + uPrevVi1.z);
-  float ph = tapPhase();
-  vec3 accLin = vec3(0.0);
-  float wSum = 0.0;
-  for (int j = 0; j < 16; j++) {
-    if (j >= taps) break;
-    float tau = uOpen * (float(j) + ph) / float(taps);
-    vec2 wpAt = mix(wp, wpPrev, tau);
-    vec2 posAt;
-    float ok = 1.0;
-    if (uEuclidChart == 0) {
+  vec2 wpPrev = vec2(uPrevVi0.x * wp.x + uPrevVi0.y * wp.y + uPrevVi0.z, uPrevVi1.x * wp.x + uPrevVi1.y * wp.y + uPrevVi1.z);`,
+  at: `    vec2 wpAt = mix(wp, wpPrev, tau);`,
+  place: `    if (uEuclidChart == 0) {
       posAt = uCenter + vec2(wpAt.x, -wpAt.y) * uScaleE;
     } else if (uEuclidChart == 1) {
       vec2 wN = wpAt / max(1e-3, uEuclidParam.x);
@@ -566,27 +567,17 @@ void main() {
       float th = atan(wpAt.x, wpAt.y);
       float lpY = mix(uEuclidParam.y, uEuclidParam.y + uLpPanDelta, tau);
       posAt = vec2(uCenter.x + th * uEuclidParam.x, uCenter.y - (log(r) - lpY) * uEuclidParam.x);
-    }
-    ${SAMPLE_SHUT_ACC_GLSL}
-  }
-  vec3 acc = wSum > 0.0 ? linToSrgb(accLin / wSum) : baseCol;
-  o = vec4(acc * base.a, base.a);
-}`;
+    }`,
+});
 
-const BLUR_S = BLUR_HEAD + `
-uniform int uSphereChart;
+const BLUR_S = blurShader({
+  uniforms: `uniform int uSphereChart;
 uniform float uSphereScale;
 uniform vec2 uPeircePan;
 uniform vec2 uPrevPeircePan;
 uniform mat3 uPrevFromNow;
-` + PEIRCE_GLSL + `
-void main() {
-  vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
-  vec4 base = texture(uShutTex, vec2(pos.x / uSize.x, 1.0 - pos.y / uSize.y));
-  if (base.a <= 0.002) discard;
-  vec3 baseCol = base.rgb / max(1e-4, base.a);
-  int taps = clamp(uTaps, 2, 16);
-  vec3 pScreen;
+` + PEIRCE_GLSL,
+  setup: `  vec3 pScreen;
   vec2 baseZ = vec2(0.0);
   if (uSphereChart == 0) {
     vec2 uv = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
@@ -611,17 +602,9 @@ void main() {
     baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
     pScreen = peirceToS2(baseZ - uPeircePan);
   }
-  vec3 pPrev = normalize(uPrevFromNow * pScreen);
-  float ph = tapPhase();
-  vec3 accLin = vec3(0.0);
-  float wSum = 0.0;
-  for (int j = 0; j < 16; j++) {
-    if (j >= taps) break;
-    float tau = uOpen * (float(j) + ph) / float(taps);
-    vec3 ps = normalize(mix(pScreen, pPrev, tau));
-    vec2 posAt;
-    float ok = 1.0;
-    if (uSphereChart == 0) {
+  vec3 pPrev = normalize(uPrevFromNow * pScreen);`,
+  at: `    vec3 ps = normalize(mix(pScreen, pPrev, tau));`,
+  place: `    if (uSphereChart == 0) {
       if (ps.z <= 0.01) ok = 0.0;
       posAt = uCenter + vec2(ps.x, -ps.y) * uRpx;
     } else if (uSphereChart == 1) {
@@ -654,10 +637,8 @@ void main() {
       vec2 panAt = mix(uPeircePan, uPrevPeircePan, tau);
       vec2 zAt = (baseZ - uPeircePan) + dz + panAt;
       posAt = uCenter + vec2(zAt.x, -zAt.y) * uSphereScale;
-    }
-    ${SAMPLE_SHUT_ACC_GLSL}
-  }
-  vec3 linear = accLin / max(1.0, wSum);
+    }`,
+  light: `  vec3 linear = accLin / max(1.0, wSum);
   vec3 acc = linToSrgb(linear);
   // The fast cubic on the way in is not the inverse of pow(1/2.2).
   // Refine its inverse so a switch between one and two passes does
@@ -666,9 +647,8 @@ void main() {
     vec3 slope = acc * (0.915918033 * acc + 1.364342222) + 0.012522878;
     acc -= (srgbToLin(acc) - linear) / slope;
   }
-  if (wSum <= 0.0) acc = baseCol;
-  o = vec4(acc * base.a, base.a);
-}`;
+  if (wSum <= 0.0) acc = baseCol;`,
+});
 
 // h = 1 - dot(source, point). A source at depth z reaches a dot of
 // sqrt(1-z²) at the horizon, and ±1 only on its own (or opposite) side.
