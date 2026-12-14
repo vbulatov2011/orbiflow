@@ -9916,6 +9916,32 @@ alone; 16 not judged on the mini. Golden frames against 64d16f7 on the M5, the f
 382 cells and 25,488 frames, every frame the same pixels. The landed tree is that tree on `55c765b` (another
 session's mending of the collector, which landed meanwhile: four files under `collector/`, none of the page's).
 
+**The fourth landing, in the night (Mon 14 Dec).**
+
+- **Four of the seven lever lanes.** The decisions by device and level of the fluid's step (15 levers), of its parts
+  (the zoom windows, the cusps, the bloom: 12), of its loop (13) and of the governor (11) are functions of
+  `src/plan-fluid-step.js`, `src/plan-fluid-parts.js`, `src/plan-fluid-loop.js` and `src/plan-governor.js`: each
+  body the old lines, cut from git by a command and held to them over the device rows by the lever's edges, with
+  spoilings; each lever declared with where it came from, what it reads and what the reader found odd. The engines
+  hold 546 by-case places (659 the evening before, 706 that morning). Each lane's reviewer compared every body with
+  git's text token by token and read every place the engine fills what a lever reads: no must in any of the four.
+  The source grows by this: four plan files of 1,733 lines for 334 lines that left their engines. What it buys is
+  that every such decision can be listed and compared by a tool.
+- **The last seven lanes of the take-outs' first wave** (the tiler, the chain and the weave, the Clocks and the
+  Ripples, the loop's meters, the shell, the globe and the surface, the worker and the build): 1,018 lines out of
+  `src/` and 512 in (one helper where two stood).
+
+**Checks for it.** At the landing's tree: the unit suite on the M5 under load, 3,005 tests, 2,999 pass, 1 skipped;
+of the 5 failing, 2 are that machine's own and 3 are wall-clock tests of `test/weave-extremes.test.js`, whose file
+passes alone twice on the mini (5 of 5). The whole browser ratchet on the M5: 2,706 checks in 220 sections; 29
+fail, each named in the baseline, none new; one check of the Clocks failed once (5 of 24 frames) and passed alone
+(24 of 24). Golden frames against main on the mini, the full set in each of the five classes: 382 cells and 25,488
+frames, every frame the same pixels. **The GL tape** against main, 3,381 cells: 3,309 the same and 72 that differ,
+all of them the Ripples, and all by one item of the take-outs (`CC-6a`: the Ripples' blur shaders lose a uniform no
+shader reads, with the two calls that set it, and a division by one, so the shader's text and two calls a pass
+differ and no pixel does); with that one commit put back, 3,381 of 3,381 are the same: the four lever lanes and the
+other take-outs changed no GL command. Chromium at his sizes, not his devices.
+
 **Nothing to look at.** The page must be as it was on every device: that is the proof. What a mistake would look
 like: a picture, a count or a quality word that differs from the build before on the same view.
 

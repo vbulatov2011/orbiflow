@@ -48,7 +48,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 
 - **The census**: `node tools/by-case.mjs` counts the places in `src/` that ask which print, chart or device it is.
   The engines held 706 on the first morning; `test/by-case.test.js` refuses a file that holds more than
-  `test/by-case-baseline.json` allows (659 since the pattern's plan landed), and the plan's own files are judged
+  `test/by-case-baseline.json` allows (546 since four lever lanes landed; 659 after the pattern's plan), and the plan's own files are judged
   against no one. `--why <file>` lists a file's places; `--tighten` lowers the baseline after a move. A place that
   only moved between two engine files is told from a new one (git is asked which lines left), and `--deal` deals the
   baseline again after such a move: no kind's sum may rise. Only the integrator tightens or deals; a lane never
@@ -98,8 +98,8 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 | 4 | The pattern's frame plan: every condition of `draw2` is a stage of one pure module (21 stages), and `draw2` carries the plan out | **on main** | `src/plan-pattern.js`, `src/page-loop.js`, `test/plan-pattern.test.js` (the old `draw2` beside the new over 185,000 combinations; 8.6 million in its deep run) |
 | 5 | Step 0 of the levers: device views and rows, the seam `ctx.dev` in the fluid's engine, `plan-space`, `plan-proof`, `plan-mutate` | **on main** | `src/device-profile.js`, `src/fluid-gl.js` (the seam), `tools/lib/plan-proof.mjs` (its head is the lane's page) |
 | 6 | The GL tape: the engines in Node on a recording stand-in for WebGL2, the same commands before and after | **on main** | `tools/plan-tape.mjs`, `tools/lib/tape-*.mjs` |
-| 7 | The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out | **begun**: seven lanes side by side, each with a builder, a reviewer, a fixer and a second look; what they waited for is on main (the text tests turned into tests of behaviour, the tape, the lane's page mended) | [`design/levers-spec.md`](design/levers-spec.md); branches `plan/lever-<lane>` |
-| 8 | Take-outs, first wave: twelve lanes, about 6,200 lines nothing reaches or written twice | five lanes **on main** (the guest views, the vendored folding and pane code, Unfold, the model and colouring: 6,741 lines out); three being built; four not begun | [`take-outs/lanes.md`](take-outs/lanes.md); branches `takeout/<lane>` |
+| 7 | The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out | four lanes **on main** (the fluid's step, its parts, its loop, the governor: 51 levers in `src/plan-fluid-step.js`, `plan-fluid-parts.js`, `plan-fluid-loop.js`, `plan-governor.js`); the engine's own lane and the render's are built and under review; the sphere's is being built. Then Z: the old fields out | [`design/levers-spec.md`](design/levers-spec.md); branches `plan/lever-<lane>` |
+| 8 | Take-outs, first wave: twelve lanes of code nothing reaches or written twice | **on main**, all twelve | [`take-outs/lanes.md`](take-outs/lanes.md) |
 | 9 | Take-outs, second wave: eight lanes, about 2,200 lines, after the levers | planned | the same file, section 4 |
 | 10 | Telemetry and the meters: one report of each frame (`frame-report.js`), the host's feed of the meters as a module that runs in Node (`meters.js`), one row for each field of an episode (`episode-fields.js`) | **specified**: ten lanes in five waves; the first wave changes no line of `src/` (the meters' tape; the episode pinned byte for byte, which is being built) | [`design/spec-meters.md`](design/spec-meters.md) |
 | 11 | The page's state as six sealed records built from one table (`page-state.js`), the frame's state in `frame-state.js`; a module is handed a record, not 109 names | **specified**: a tape of the loop and a mover of state first, then a facade, the readers one file a lane, the bags, the storage last | [`design/spec-state.md`](design/spec-state.md) |
@@ -149,6 +149,7 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 
 ## Last true
 
-Sun 13 Dec 2026, 20:55: steps 1 to 6 and 14 on main, with five lanes of step 8 and the first wave of step 13 (the
-third landing). Step 7, the levers, has begun: seven lanes on branches. The rest of step 8 goes on, three lanes at
-a time. 10 to 12 are specified; their first tools are not begun.
+Mon 14 Dec 2026, 02:30: steps 1 to 6, 8 and 14 on main, four of step 7's seven lanes, and the first wave of step 13
+(the fourth landing). Of step 7: two lanes are under review and one is being built; then Z. A second session works
+beside the first since Sun 21:00, on the tests' second wave (the split of `tools/check.mjs`) and on the first tools
+of steps 10 to 12; the two keep a board in the campaign's working folder. Step 9 waits for the levers.
