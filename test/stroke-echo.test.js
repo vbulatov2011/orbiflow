@@ -14,7 +14,7 @@ import { buildFluidDomain, tcSigOf, tcSetRetryMs, strokeSplats, strokeEcho, stro
 import { tcSet, tcClear, tcParse, tcInfo, TC_PERIOD } from '../src/tc-store.js';
 import { tcLocate, tcMoves } from '../src/tc-kernel.js';
 import { apply3 } from '../src/tc-group.js';
-import { tcInk, tcRecolour } from '../src/jets.js';
+import { tcInk, tcRecolour, JET_ENGINE } from '../src/jets.js';
 import { createStrokeRound, strokePeriod, ECHO_STEP } from '../src/stroke-round.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
 import { resetFlags } from '../src/flags.js';
@@ -238,6 +238,49 @@ test('the loop lays them by the Jets\' clock: the engine is wired', () => {
     assert.equal(loop.jetsState().clock, 0, 'and it did begin again');
   } finally {
     j.restore();
+    resetFlags();
+  }
+
+  // A long step lays as many as its time asks for (stroke-round.js, feed: at half rate a sixtieth's twelve would not
+  // replay a whole round in its period): two strokes laid together have more copies due at one moment than a
+  // sixtieth's twelve, and the first step that begins when they are due lays them all.
+  const two = echoLoop('3*3', 't2.1.0');
+  try {
+    two.loop.jetsStep(1, 0.37);
+    const h1 = two.stroke(2, from, to), h2 = two.stroke(3, from, to), t0 = two.loop.jetsState().clock, d = two.loop.getDomain();
+    const plans = [...strokeEchoes(d, h1), ...strokeEchoes(d, h2)], soonest = Math.min(...plans.map((e) => e.wait));
+    const dueThen = plans.filter((e) => Math.abs(e.wait - soonest) < 1e-9).length;
+    assert.ok(dueThen > ECHO_STEP && dueThen <= Math.round(ECHO_STEP * 60 * Math.min(1 / 20, DT)), `${dueThen} copies due at one moment: more than a sixtieth's ${ECHO_STEP}, within the step's own`);
+    let first = null;
+    for (let k = 0; k < 200 && !first; k++) {
+      const start = two.loop.jetsState().clock, was = two.loop.stats().echoes.laid;
+      two.loop.jetsStep(1, DT);
+      const n = two.loop.stats().echoes.laid - was;
+      if (n > 0) first = { start, n };
+    }
+    assert.ok(first && first.start >= t0 + soonest - 1e-9 && first.start < t0 + soonest - 1e-9 + DT, `laid in the first step that begins when they are due (${first && first.start} for ${t0 + soonest})`);
+    assert.equal(first.n, dueThen, `a step of ${DT} s lays all ${dueThen} at once`);
+  } finally {
+    two.restore();
+    resetFlags();
+  }
+
+  // Where the assignment has colours alone its copies are laid at once and the film has no period to keep: nothing
+  // comes round, and the ink fades as it always does (stroke-round.js, strokePeriod and dyeFade).
+  const hues = echoLoop('3*3', 'c2.1.0');
+  try {
+    hues.loop.jetsStep(1, 0.37);
+    const hand = hues.stroke(2, from, to), d = hues.loop.getDomain(), plan = strokeEchoes(d, hand);
+    assert.ok(d.tc && d.tc.m === 1 && strokePeriod(d.tc) === 0 && hand.length >= 2 && plan.length > 0 && plan.every((e) => e.wait === 0), `c2.1.0: colours alone, ${plan.length} copies laid at once`);
+    let st = hues.loop.stats().echoes;
+    assert.ok(st.going === 0 && st.cycle === 0 && st.waiting === plan.length, `nothing comes round: only the copies wait (${JSON.stringify(st)})`);
+    assert.equal(st.dyeFade, JET_ENGINE.dyeFade, 'and the ink fades as it always does');
+    for (let k = 0; k < 200; k++) hues.loop.jetsStep(1, DT);   // (14 s: two periods and more)
+    st = hues.loop.stats().echoes;
+    assert.ok(st.laid === plan.length && st.rounds === 0 && st.waiting === 0 && st.going === 0 && st.cycle === 0, `two periods on, the copies were laid once and nothing came round (${JSON.stringify(st)})`);
+    assert.equal(st.dyeFade, JET_ENGINE.dyeFade, 'and the ink still fades as it always does');
+  } finally {
+    hues.restore();
     resetFlags();
   }
 });
