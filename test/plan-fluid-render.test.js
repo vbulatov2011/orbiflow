@@ -1,0 +1,50 @@
+// The proof of lane C, fluid-render: the levers of ../src/plan-fluid-render.js against their old lines
+// (./legacy/plan-fluid-render.mjs), which are git's lines of src/fluid-gl-render.js at df5c945.
+// The steps: the head of tools/lib/plan-proof.mjs.
+import test from 'node:test';
+import * as plan from '../src/plan-fluid-render.js';
+import * as legacy from './legacy/plan-fluid-render.mjs';
+import { proveLevers, freeOf } from '../tools/lib/plan-proof.mjs';
+
+// The spoilings of the plan that change nothing (node tools/plan-mutate.mjs src/plan-fluid-render.js), each by its id,
+// with the reason.
+export const CHANGES_NOTHING = {
+  // bloomFast: the last clause, `mAlphaR > 0.35 && wPx * hPx > 2.0e6`, holds only where mAlphaR is over 0.35, and
+  // there `mAlphaR > 0.20` before it has made the answer true already (the lever's `odd`). A spoiling that keeps its
+  // first term at a bound of 0.34 or more, or changes only the area's term, changes nothing.
+  'bloomFast: > -> >= #3': 'mAlphaR >= 0.35 holds only where mAlphaR > 0.20, which is asked before it and makes the answer true',
+  'bloomFast: 0.35 -> 0.34 #1': 'mAlphaR > 0.34 holds only where mAlphaR > 0.20, which is asked before it and makes the answer true',
+  'bloomFast: 0.35 -> 0.36 #1': 'mAlphaR > 0.36 holds only where mAlphaR > 0.20, which is asked before it and makes the answer true',
+  'bloomFast: > -> < #4': 'the area is asked only where mAlphaR > 0.35, and there mAlphaR > 0.20 has made the answer true already',
+  'bloomFast: > -> >= #4': 'the area is asked only where mAlphaR > 0.35, and there mAlphaR > 0.20 has made the answer true already',
+  'bloomFast: 2.0e6 -> 1.9e6 #1': 'the area is asked only where mAlphaR > 0.35, and there mAlphaR > 0.20 has made the answer true already',
+  'bloomFast: 2.0e6 -> 2.1e6 #1': 'the area is asked only where mAlphaR > 0.35, and there mAlphaR > 0.20 has made the answer true already',
+};
+
+/**
+ * How a cell fills the names the old lines left free. `ctx` is the engine's record: its two flags (the view's), every
+ * fact of s under its own name, and readKnob answering the two knobs the lines ask from s. `frame` is render's record:
+ * every fact of s, and the frame's class under gpuClassNow. `flag` answers perf.governor from s. `more` gives a lever's
+ * stand-ins for the calls its lines make.
+ */
+const ctxOf = (dev, s) => ({
+  isPhone: dev.isPhone,
+  isTouch: dev.isTouch,
+  ...s,
+  readKnob: (name) => (name === 'fluid.displayFilter' ? s.displayFilterKnob : (name === 'fluid.stepRate' ? s.stepRateKnob : undefined)),
+});
+const frameOf = (dev, s) => ({ ...s, gpuClassNow: dev.gpuClass });
+const flagOf = (s) => (name) => (name === 'perf.governor' ? s.perfGovernor : undefined);
+const cellOf = (more = () => ({})) => (dev, s) => ({ ...freeOf(dev, s), ctx: ctxOf(dev, s), frame: frameOf(dev, s), flag: flagOf(s), ...more(dev, s) });
+
+/** The stand-ins of a lever whose lines make or warm a window, set a uniform or call a helper. */
+const STAND_INS = {
+};
+
+proveLevers(test, {
+  plan,
+  legacy,
+  planFile: new URL('../src/plan-fluid-render.js', import.meta.url),
+  legacyFile: new URL('./legacy/plan-fluid-render.mjs', import.meta.url),
+  free: Object.fromEntries(Object.keys(plan.LEVERS).map((name) => [name, cellOf(STAND_INS[name])])),
+});

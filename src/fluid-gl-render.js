@@ -34,6 +34,9 @@ import {
   anyCuspZoomed,
   anyCuspVisible,
 } from './fluid-gl-cusps.js';
+// (the decisions by device and level of these passes: each lever is the run of lines that stood where it is called,
+//  word for word, and its facts are gathered into a record of its own below, filled before each call)
+import * as plan from './plan-fluid-render.js';
 
 const COS_PI_12 = 0.9659258262890683;
 const IDENTITY_MAT3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -434,9 +437,11 @@ function setMipFilter(gl, fboObj, enable, dirty = true) {
   return true;
 }
 
+const bloomFastS = { tierR: 0, mAlphaR: 0, childActive: false, shut: false, wPx: 0, hPx: 0 };
 function isFastBloom(ctx, frame, childActive = false) {
-  return (ctx.isPhone && (frame.tierR >= 1 || frame.mAlphaR > 0.25))
-    || (frame.gpuClassNow === 'tablet_high' && (childActive || frame.shut || frame.mAlphaR > 0.20 || (frame.mAlphaR > 0.35 && frame.wPx * frame.hPx > 2.0e6)));
+  const s = bloomFastS;
+  s.tierR = frame.tierR; s.mAlphaR = frame.mAlphaR; s.childActive = childActive; s.shut = frame.shut; s.wPx = frame.wPx; s.hPx = frame.hPx;
+  return plan.bloomFast(frame.devNow, s);
 }
 
 function setFidelityOut(out, grid, parentGrid, childActive, childSpan) {

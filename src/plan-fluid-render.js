@@ -1,0 +1,47 @@
+// plan-fluid-render.js — the plan of the fluid's render passes (src/fluid-gl-render.js): which device and which level
+// gets a cheap glow, a fine window, how many moments its shutters take, and where the half-plane's window stands.
+//
+// Until Sun 13 Dec 2026 each of these was a run of lines inside the engine, among its GL calls. His words that day:
+// "The 706 places to decide how to draw frame is too much. It needs to be centralized, and the contexting needs to be
+// reduced significantly." Each run is here word for word as it stood at BASE (the lines its `from` names), under the
+// names the engine had for what it read; the engine gathers those into `s`, calls the lever where the lines stood,
+// and carries the answer out. The move changed nothing the page draws: test/plan-fluid-render.test.js sets every
+// lever against its old lines (test/legacy/plan-fluid-render.mjs, cut from git) on every device row by its edges.
+// How a lane moves a run, step by step: the head of tools/lib/plan-proof.mjs.
+//
+// Pure: this file imports nothing and touches no GL, clock, flag or knob. What the old lines asked of a knob or a
+// flag (`ctx.readKnob('fluid.displayFilter')`, `flag('perf.governor')`) comes in as a name of `s`
+// (displayFilterKnob, perfGovernor), and so do the constants other files own (FLOW_MAX_TAPS, CHILD_PPT_THRESHOLD).
+//
+// `dev` is the view of the device the old lines read: `frame.devNow` where they read the frame's class
+// (`frame.gpuClassNow`), `ctx.dev` where they read the engine's two flags alone. Several rules are written more than
+// once in the engine (the low level three times); each copy is a lever of its own here, so that nothing is merged by
+// the move: wave 3 merges them, with `node tools/plan-space.mjs --diff` as the proof.
+
+export const BASE = 'df5c945';
+
+/** Whether the glow is composed the cheap way this frame (isFastBloom). */
+export function bloomFast(dev, s) {
+  const { isPhone } = dev, gpuClassNow = dev.gpuClass;
+  const { tierR, mAlphaR, childActive, shut, wPx, hPx } = s;
+  return (isPhone && (tierR >= 1 || mAlphaR > 0.25))
+    || (gpuClassNow === 'tablet_high' && (childActive || shut || mAlphaR > 0.20 || (mAlphaR > 0.35 && wPx * hPx > 2.0e6)));
+}
+
+export const LEVERS = Object.freeze({
+  bloomFast: {
+    from: 'src/fluid-gl-render.js:438-439',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['tierR', 'mAlphaR', 'childActive', 'shut', 'wPx', 'hPx'],
+    edges: {
+      tierR: [0, 1, 2, 3],
+      mAlphaR: [0, 0.19, 0.195, 0.20, 0.21, 0.24, 0.25, 0.26, 0.34, 0.35, 0.36, 1],
+      childActive: [false, true],
+      shut: [false, true],
+      wPx: [1900, 1950, 2000, 2050, 2100],
+      hPx: [1000],
+    },
+    odd: 'the last clause, mAlphaR > 0.35 && wPx * hPx > 2.0e6, is never what decides: where mAlphaR > 0.35 holds, mAlphaR > 0.20 before it has already held. And the tablet here is the class tablet_high alone; elsewhere in the file a tablet is told by touch too (sphereParentUnderChild, flowShortPasses)',
+  },
+});

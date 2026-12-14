@@ -1,0 +1,19 @@
+// plan-fluid-render.mjs — the old lines of src/plan-fluid-render.js's levers, as they stand in src/fluid-gl-render.js
+// at df5c945 (BASE).
+//
+// Each block between `//<<<` and `//>>>` was cut from git by `node tools/lib/plan-proof.mjs cut <file>:<lines>` and is
+// never edited: test/plan-fluid-render.test.js sets it against git's lines byte for byte. Around a block stands only
+// what makes it a function of the names its lines left free: one parameter, destructured; a `let` for a name the lines
+// assign; the return. The test's `free` fills the parameter from a cell as the engine did: `ctx` and `frame` are
+// records of the fields the lines read, and where a line's decision is a part of a call (a window made, a uniform
+// set), the call is a stand-in that hands back what the part gave.
+//
+// Loaded by node's test runner as a file of test/: it does nothing when loaded.
+
+/** The cheap glow (isFastBloom): the frame's class, the engine's phone flag. */
+export function bloomFast({ ctx, frame, childActive }) {
+  //<<< src/fluid-gl-render.js:438-439
+  return (ctx.isPhone && (frame.tierR >= 1 || frame.mAlphaR > 0.25))
+    || (frame.gpuClassNow === 'tablet_high' && (childActive || frame.shut || frame.mAlphaR > 0.20 || (frame.mAlphaR > 0.35 && frame.wPx * frame.hPx > 2.0e6)));
+  //>>>
+}
