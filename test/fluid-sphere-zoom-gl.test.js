@@ -2,12 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeModel, parseSignature } from '../src/model.js';
-import { buildFluidDomain } from '../src/fluid-domain.js';
+import { buildFluidDomain, nearbySplatCopiesS, MAX_SPLAT_COPIES } from '../src/fluid-domain.js';
 import { flag, setFlags, resetFlags } from '../src/flags.js';
 import {
   SPHERE_ZOOM_SHADERS,
   SPHERE_ZOOM_SPLAT_SHADERS,
   SPHERE_ZOOM_TAU_S,
+  MAX_SPHERE_ZOOM_GROUP,
   stereoToS2,
   s2ToStereo,
   snapSphereSpan,
@@ -188,7 +189,7 @@ test('createFluidSphereZoomGL activates on *532 zoom, bakes O(1) fold LUT, ramps
   assert.equal(sz.syncWindow(d532, { wantHalfR: 0.24, zoom: 4.0, parentPpt: 4.5, parentDyeTex: cubeTex, dt: 0 }), true);
   assert.equal(sz.isActive(), true);
   assert.equal(sz.blendWeight(), 0);
-  assert.equal(env.events.texSubImageCalls, 1, 'uploads 128-entry group tex once');
+  assert.equal(env.events.texSubImageCalls, 1, 'uploads the table of the group once');
   assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_BAKE_FOLD_FS'), 1);
   assert.equal(env.events.drawsByTag.get('SPHERE_ZOOM_SHIFT_INIT_FS'), 2);
 
@@ -215,6 +216,46 @@ test('createFluidSphereZoomGL activates on *532 zoom, bakes O(1) fold LUT, ramps
   sz.dispose();
   assert.equal(env.events.deletedPrograms, 13);
   resetFlags();
+});
+
+// A packet of the jets carries twelve copies of its spot at most, those about the base cell, and the window may show any part of
+// the sphere. Until Sun 13 Dec 2026 it laid its ink at those twelve and nowhere else: at rest in the stereographic view of 532 the
+// other 48 copies had only what the base picture lent them, and stood dim. Here: every group with more than twelve elements,
+// the place brought home by the window's own table (128 by 128 places), against the whole orbit.
+test('the window lays a jet on every copy: the place is brought home before it meets the twelve copies', () => {
+  const N = 128, ap = (m, p) => [m[0] * p[0] + m[1] * p[1] + m[2] * p[2], m[3] * p[0] + m[4] * p[1] + m[5] * p[2], m[6] * p[0] + m[7] * p[1] + m[8] * p[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = (p) => { const l = Math.hypot(...p); return p.map((x) => x / l); };
+  const fold = (u, v) => [(1 - Math.abs(v)) * (u >= 0 ? 1 : -1), (1 - Math.abs(u)) * (v >= 0 ? 1 : -1)];
+  const encode = ([x, y, z]) => { const t = Math.abs(x) + Math.abs(y) + Math.abs(z); let u = x / t, v = y / t; if (z < 0) [u, v] = fold(u, v); return [u / 2 + 0.5, v / 2 + 0.5]; };
+  const decode = (a, b) => { let u = a * 2 - 1, v = b * 2 - 1; const z = 1 - Math.abs(u) - Math.abs(v); if (z < 0) [u, v] = fold(u, v); return unit([u, v, z]); };
+  let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const somewhere = () => { const z = 2 * rnd() - 1, t = 2 * Math.PI * rnd(), r = Math.sqrt(1 - z * z); return [r * Math.cos(t), r * Math.sin(t), z]; };
+  for (const sig of ['532', '*532', '432', '*432', '3*2', '*332', '*77', '2*9', '229', '*229', '22(40)', '*22(40)']) {
+    const d = buildFluidDomain(makeModel(parseSignature(sig))), G = d.group, p0 = unit(d.p0 || [0, 0, 1]), r = d.splatRadius || 0.14;
+    assert.ok(G.length > 12 && G.length <= MAX_SPHERE_ZOOM_GROUP, `${sig}: ${G.length} elements`);
+    const table = new Int32Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const p = decode((i + 0.5) / N, (j + 0.5) / N); let best = -9; G.forEach((g, k) => { const x = dot(ap(g, p), p0); if (x > best) { best = x; table[j * N + i] = k; } }); }
+    const ink = (p, spots) => 1 - Math.exp(-1.5 * Math.min(1.2, spots.reduce((a, q) => { const e = ((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2) / (r * r); return a + (e < 14 ? Math.exp(-e) : 0); }, 0)));
+    let worst = 0, missed = 0;
+    for (let s = 0; s < 12; s++) {
+      const twelve = nearbySplatCopiesS(d, somewhere(), [0, 0, 0], r, MAX_SPLAT_COPIES).map((c) => c.p), all = G.map((g) => ap(g, twelve[0]));
+      assert.equal(twelve.length, 12);
+      for (let t = 0; t < 200; t++) {
+        // (places near the spots, where there is ink to miss, and places anywhere)
+        const q = t & 1 ? somewhere() : unit(all[Math.floor(rnd() * all.length)].map((x) => x + (rnd() - 0.5) * 2 * r)), [u, v] = encode(q);
+        const home = ap(G[table[Math.min(N - 1, Math.floor(v * N)) * N + Math.min(N - 1, Math.floor(u * N))]], q), want = ink(q, all);
+        worst = Math.max(worst, Math.abs(want - ink(home, twelve))); missed = Math.max(missed, Math.abs(want - ink(q, twelve)));
+      }
+    }
+    assert.ok(worst < 0.06, `${sig}: at worst ${worst.toFixed(3)} of the ink astray`);
+    assert.ok(missed > 0.5, `${sig}: and without the way home whole copies have none (${missed.toFixed(2)})`);
+  }
+  // the shaders: the table holds which element brings a place home, and both the ink and the push are laid there
+  const { SPHERE_ZOOM_BAKE_FOLD_FS } = SPHERE_ZOOM_SHADERS, { SPHERE_ZOOM_SPLAT_VEL_FS, SPHERE_ZOOM_SPLAT_DYE_FS } = SPHERE_ZOOM_SPLAT_SHADERS;
+  assert.ok(SPHERE_ZOOM_BAKE_FOLD_FS.includes('bestDet = r0.w * float(i + 1);') && SPHERE_ZOOM_BAKE_FOLD_FS.includes(`i < ${MAX_SPHERE_ZOOM_GROUP};`));
+  for (const fs of [SPHERE_ZOOM_SPLAT_VEL_FS, SPHERE_ZOOM_SPLAT_DYE_FS]) assert.match(fs, /home = sphereHome\(/);
+  assert.match(SPHERE_ZOOM_SPLAT_DYE_FS, /dot\(home - uSplatPR\[i\]\.xyz/);
+  assert.match(SPHERE_ZOOM_SPLAT_VEL_FS, /push = r0 \* push\.x \+ r1 \* push\.y \+ r2 \* push\.z;/, 'the push is carried back by the transpose');
 });
 
 test('createFluidSphereZoomGL supports staggered rest warmup and mobile phone grid', () => {

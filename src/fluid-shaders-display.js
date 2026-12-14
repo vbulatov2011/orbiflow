@@ -924,6 +924,8 @@ void main() {` + rimSetupH(true, true) + `
 // Renders 1 sharp pass into shutSharpFbo and averages it over the moments of uTapsMat along exact PSU(1,1) /
 // PSL(2,R) flow curves (fluid-gl-render.js lays them in two or three passes, evenly over the step from the pose of the frame
 // before to this one), so outer edges blur smoothly along curved equidistant arcs with zero fold-budget drop-off.
+// uShaped: the pass that paints the screen weighs its moments by the shape of a fast frame's exposure (uTapW, of mean
+// 1: exposure.js, exposureWeights). At 0, as it stands when nothing sets it, they are alike.
 export const FLOW_FLUID_H_FS = GLSL_HDR + `
 uniform sampler2D uSrc;
 uniform float uSrcFlipY;
@@ -939,6 +941,8 @@ uniform float uDpr;
 uniform float uApplyRim; // 1.0 on final screen pass to apply crisp antialiased disc/UHP rim
 uniform int uTaps;
 uniform vec4 uTapsMat[24];
+uniform float uTapW[24];
+uniform float uShaped;
 out vec4 o;
 ` + SRGB_LINEAR_GLSL + MOBIUS_H_APPLY_GLSL + `
 vec2 uhpMobApplyF(vec4 m, vec2 z) {
@@ -990,6 +994,7 @@ void main() {
       if (j >= uTaps) break;
       vec2 posj = origin + uhpMobApplyF(uTapsMat[j], uhp) * uUhp.y;
       float weight = visibleTap(posj, prev, j, vec2(0.0, max(0.0, uUhp.x)));
+      if (uShaped > 0.5) weight *= uTapW[j];
       prev = posj;
       if (weight > 0.0) {
         acc += weight * sampleLin(clamp((max(posj, vec2(0.0, uUhp.x)) * invCss) * srcScale, halfSrcPx, uvSrcMax));
@@ -1017,6 +1022,7 @@ void main() {
     vec2 pj = uChart == 2 ? ((2.0 * wj) / (1.0 + dot(wj, wj))) : wj;
     vec2 posj = uRect.xy + pj * uRect.z;
     float weight = cropped ? visibleTap(posj, prev, j, vec2(0.0)) : 1.0;
+    if (uShaped > 0.5) weight *= uTapW[j];
     prev = posj;
     if (weight > 0.0) {
       acc += weight * sampleLin(clamp((posj * invCss) * srcScale, halfSrcPx, uvSrcMax));

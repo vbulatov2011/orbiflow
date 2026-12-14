@@ -932,7 +932,7 @@ export function createFluidHypZoomGL(
         curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU), vt,
         velLock: Math.min(0.85, (3.4 + 14.0 * lockFrac) * dt),
         dyeLock: Math.min(0.78, ((multiscale ? ANCHOR_LOCK : ONE_SCALE.anchorRate * oneScaleTaper) + 12.0 * lockFrac) * dt),
-        anchorRate,
+        anchorRate, seepRate: st.seepRate, seepCap: st.seepCap,
         simTime,
         dyeAdvect,
         multiscale,

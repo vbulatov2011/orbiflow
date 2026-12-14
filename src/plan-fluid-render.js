@@ -202,7 +202,7 @@ export function flatFlowBudget(dev, s, out) {
 /**
  * The taps of each pass of the flat flow shutter (renderEuclideanBranch), by device and by how far the picture
  * travels, from the blur plan's (`planE`, what resolveBlurPlan gave); and whether a rosette's moments are jittered.
- * FLOW_MAX_TAPS is chain-gl-shaders.js's.
+ * FLOW_MAX_TAPS is chain-gl-shaders.js's. `few`: whether a fast frame's soft end takes the fewer moments (softFlowPlan).
  */
 export function flatFlowTaps(dev, s, out) {
   const { isPhone } = dev;
@@ -224,9 +224,13 @@ export function flatFlowTaps(dev, s, out) {
             ? Math.max(5, Math.min(11, planE.taps2))
             : (touchCap ? Math.max(2, Math.min(touchMax2, planE.taps2)) : planE.taps2)));
       const useJitE = !!(currentDomain.rosette && flowTravelE > n1 * n2 * 0.9);
+  // (not of BASE: the soft end of a fast frame, Sun 13 Dec 2026, takes the fewer moments of softFlowPlan, fluid-quality.js,
+  //  wherever the taps above were capped, on a phone, under a finger, or in a rosette's turn by touch)
+  const few = isPhone || touchCap || rosetteTouchSpin;
   out.n1 = n1;
   out.n2 = n2;
   out.useJitE = useJitE;
+  out.few = few;
   return out;
 }
 

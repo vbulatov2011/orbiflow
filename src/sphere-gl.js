@@ -19,7 +19,7 @@ import { det3, mul3, parseHexRgb, rgbToLin, toColMajor3 } from './gl-math.js';
 import { GLSL_HEAD, QUAD_VS, SRGB_GLSL, compileProgramBatch, createTex2D, createGlBuffer } from './gl-utils.js';
 import { cross as cross3, dot as dot3, norm as norm3 } from './gl3-mesh.js';
 import { earClip2D, exposureSpan, TAP_PITCH_PX } from './chain-gl-geom.js';
-import { softEnd } from './exposure.js';
+import { softEnd, exposureWeights } from './exposure.js';
 import { sphereDashSpec, buildCircleDashArcs } from './sphere-dashes.js';
 
 const TAU = 2 * Math.PI;
@@ -225,19 +225,7 @@ export function chooseChartBlurTaps(travelPx, { lowTier = false, soft = 0 } = {}
 export function sphereShutterMoments(T, n1, n2, soft = 0) {
   const e = soft > 0 ? Math.min(1, soft) : 0, len = (1 + e) * T;
   const dt2 = len / n2, dt1 = dt2 / n1;
-  const w2 = new Float32Array(n2);
-  if (!(e > 0)) w2.fill(1 / n2);
-  else {
-    // the light of the exposure from this pose back to tau: it rises to tau = eT, runs even to T, falls to (1 + e) T
-    const upTo = (tau) => {
-      const x = tau / T;
-      if (x <= e) return x * x / (2 * e);
-      if (x <= 1) return x - 0.5 * e;
-      const r = 1 + e - x;
-      return 1 - r * r / (2 * e);
-    };
-    for (let j = 0; j < n2; j++) w2[j] = upTo((j + 1) * dt2) - upTo(j * dt2);
-  }
+  const w2 = exposureWeights(n2, e);
   return { tau0_1: -0.5 * dt2 + 0.5 * dt1, dt1, tau0_2: 0.5 * dt2, dt2, w2 };
 }
 

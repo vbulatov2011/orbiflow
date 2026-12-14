@@ -134,8 +134,8 @@ const edgePower = (u) => Math.exp(-((Math.PI * u) ** 2)) / (EDGE_FROM * EDGE_FRO
  * that had them). The first four were read from the page's own frames before the soft end reached the sphere,
  * when they were an even step to the pixel. The Jets and the Fluid were read on Sun 13 Dec 2026 from an even
  * step made of the tool's sharp pictures, because the tool's two passes step the fluid at different rates and
- * the page's frames cannot be set beside them (QUEUE.md, item 19); their own shutter is an even step still, so
- * at x16 the Jets are counted on the iPad, as their frames say. A print that was not measured counts as the
+ * the page's frames cannot be set beside them (QUEUE.md, item 19); their own shutter was an even step until that
+ * day, and a drag of the Jets on his phone was counted, as their frames said. A print that was not measured counts as the
  * Voronoi: a print of drawn lines is the likelier kind, and a ghost counted that is not seen costs less than one
  * seen and not counted. The Scrolls and the Drops were not measured (QUEUE.md).
  */
