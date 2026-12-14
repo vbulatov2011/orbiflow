@@ -164,7 +164,6 @@ test('the page: the key in the bar, to the left of the list of prints, the card,
   assert.match(css, /^\[hidden\] \{ display: none !important; \}/m, 'hidden is hidden, whatever the key is laid out as');
   assert.match(css, /\.print-menu\.tuning \.print-opt \{ visibility: hidden; \}/, 'the prints are out of the way while the slider is held');
   assert.match(css, /\.tc-over \{[^}]*pointer-events: none;/, 'the drawing takes no touch from the picture under it');
-  assert.match(css, /\.tc-pop\[hidden\] \{ display: none; \}/);
   assert.match(css, /@media \(max-width: 700px\) \{ \.tc-pop \{[^}]*bottom:/, 'a sheet at the foot of a phone');
   // the key is there for a print that takes an assignment, and opens the card and shuts it
   assert.ok(ui.includes("printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind);"));
