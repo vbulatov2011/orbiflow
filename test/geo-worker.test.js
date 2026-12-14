@@ -5,7 +5,6 @@ import vm from 'node:vm';
 import { rims, OVERLAP } from '../src/collars-h.js';
 import { makeModel, parseSignature, decode, setLen, featuresOf } from '../src/model.js';
 import { scene, ribOf } from '../src/pattern.js';
-import { buildFluidDomain, picToDomMatrix } from '../src/fluid-domain.js';
 import { apply, dist, mdot, tx } from '../src/hyp.js';
 import { flag, setFlags, resetFlags, flagDefs } from '../src/flags.js';
 import { computeGeoTask } from '../src/geo-worker.js';
@@ -204,7 +203,7 @@ test('rims({ fast: true }) preserves valid hyperboloid geometry, Voronoi separat
 
 // ---- Task 2: Worker computation, inline-Blob bundle, and coalescing client
 
-test('geo-worker.js & GEO_WORKER_SOURCE: computes exact rims + fluidDomain from stripped model with zero forbidden HTML/URLs', () => {
+test('geo-worker.js & GEO_WORKER_SOURCE: computes exact rims from stripped model with zero forbidden HTML/URLs', () => {
   assert.ok(typeof GEO_WORKER_SOURCE === 'string' && GEO_WORKER_SOURCE.length > 10000);
   assert.equal(/<\/script/i.test(GEO_WORKER_SOURCE), false);
   assert.equal(/<!--/.test(GEO_WORKER_SOURCE), false);
@@ -223,8 +222,6 @@ test('geo-worker.js & GEO_WORKER_SOURCE: computes exact rims + fluidDomain from 
       key: h,
       m: serializeModel(m),
       wantRims: m.kind === 'H',
-      wantDomain: true,
-      wantPicToDom: true,
     });
     assert.equal(res.ok, true);
     assert.equal(res.id, 7);
@@ -241,11 +238,6 @@ test('geo-worker.js & GEO_WORKER_SOURCE: computes exact rims + fluidDomain from 
     } else {
       assert.equal(res.rims, null);
     }
-
-    const directDom = buildFluidDomain(m);
-    assert.equal(res.domain.kind, directDom.kind);
-    assert.equal(res.domain.key, directDom.key);
-    assert.deepEqual(res.picToDom, picToDomMatrix(m, directDom));
   }
 });
 
@@ -259,15 +251,14 @@ test('geo-worker-client.js: registers slider.worker flag and falls back cleanly 
   // 1. Plain Node (no global Worker/Blob) -> automatic sync { fast: true } fallback
   const nodeClient = createGeoWorkerClient();
   assert.equal(nodeClient.isSupported(), false);
-  const sub = nodeClient.submit({ key: '3333|0.62', m, wantRims: true, wantDomain: true });
+  const sub = nodeClient.submit({ key: '3333|0.62', m, wantRims: true });
   assert.equal(sub.mode, 'sync');
   assert.equal(sub.result.ok, true);
   assert.equal(sub.result.fallback, true);
   assert.equal(sub.result.fast, true);
   assert.equal(sub.result.rims.f0.pts.length, 24);
-  assert.ok(sub.result.domain && sub.result.domain.walls.length > 0);
 
-  const promRes = await nodeClient.request({ key: '3333|0.62', m, wantRims: true, wantDomain: false });
+  const promRes = await nodeClient.request({ key: '3333|0.62', m, wantRims: true });
   assert.equal(promRes.ok, true);
   assert.equal(promRes.fallback, true);
   assert.equal(promRes.fast, true);
@@ -315,7 +306,7 @@ test('geo-worker-client.js: warmup fallback + latest-wins coalescing drops inter
   // 1. Before warmup pong completes, submit() gives immediate sync { fast: true } preview AND queues exact worker job
   assert.equal(client.warmUp(), true);
   assert.equal(client.isReady(), false);
-  const pre = client.submit({ key: 'seq1', m, wantRims: true, wantDomain: true });
+  const pre = client.submit({ key: 'seq1', m, wantRims: true });
   assert.equal(pre.mode, 'warmup-fallback');
   assert.equal(pre.result.fallback, true);
   assert.equal(pre.result.fast, true);
@@ -338,7 +329,7 @@ test('geo-worker-client.js: warmup fallback + latest-wins coalescing drops inter
 
   // 2. Rapid slider scrub: submit seq 2..6 while seq 2 is inFlight
   setLen(m, 1, 0.70, false);
-  const s2 = client.submit({ key: 'seq2', m, wantRims: true, wantDomain: true });
+  const s2 = client.submit({ key: 'seq2', m, wantRims: true });
   assert.equal(s2.mode, 'worker');
   assert.equal(s2.queued, false);
 
@@ -346,7 +337,7 @@ test('geo-worker-client.js: warmup fallback + latest-wins coalescing drops inter
   const p4 = client.submit({ key: 'seq4', m, wantRims: true }).promise;
   const p5 = client.submit({ key: 'seq5', m, wantRims: true }).promise;
   setLen(m, 1, 0.85, false);
-  const s6 = client.submit({ key: 'seq6', m, wantRims: true, wantDomain: true });
+  const s6 = client.submit({ key: 'seq6', m, wantRims: true });
   assert.equal(s6.queued, true);
 
   const [r3, r4, r5] = await Promise.all([p3, p4, p5]);

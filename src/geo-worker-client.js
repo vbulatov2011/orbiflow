@@ -6,7 +6,7 @@ import { computeGeoTask } from './geo-worker.js';
 import { GEO_WORKER_SOURCE } from './geo-worker-data.js';
 
 defineFlag('slider.worker', true, {
-  desc: 'Offload exact hyperbolic collar rims and fluid domain builds to an inline-Blob Web Worker during slider scrubs',
+  desc: 'Offload exact hyperbolic collar rims to an inline-Blob Web Worker during slider scrubs',
 });
 
 /** Strip heavy derived caches (`m.geo`) before structured-cloning a model across `postMessage`. */
@@ -183,8 +183,6 @@ export function createGeoWorkerClient(opts = {}) {
       overlap: normReq.overlap !== undefined ? normReq.overlap : OVERLAP,
       opts: normReq.opts || {},
       wantRims: normReq.wantRims !== undefined ? !!normReq.wantRims : !!(m && m.kind === 'H'),
-      wantDomain: !!(normReq.wantDomain || normReq.needDomain),
-      wantPicToDom: !!(normReq.wantPicToDom || normReq.needPicToDom),
     };
     return new Promise((resolve) => {
       const entry = { id, seq, key, payload, rawReq: normReq, notifyOnComplete, resolve };
