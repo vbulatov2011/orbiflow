@@ -398,6 +398,13 @@ export function flowPasses(dev, s, out) {
   return out;
 }
 
+/** Whether the hyperbolic picture's frame is drawn at the low level (renderHyperbolicBranch): sphereLowTier's rule, again. */
+export function hypLowTier(dev, s) {
+  const { stepRateKnob, perfGovernor, useBilinear } = s;
+  const lowTierH = stepRateKnob === 2 || (perfGovernor !== true && useBilinear === 1);
+  return lowTierH;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -716,5 +723,13 @@ export const LEVERS = Object.freeze({
       shortPasses: [false, true],
     },
     odd: 'a phone\'s floor of 2 taps never decides: its n1Raw is 1.5 at least, which Math.round makes 2. FLOW_MAX_TAPS - 1 (43) and FLOW_MAX_TAPS (44) never bind on the page: n1 is at most 20 (the edges try 6 and 21 to hold the text)',
+  },
+  hypLowTier: {
+    from: 'src/fluid-gl-render.js:1782',
+    dev: 'none',
+    when: 'frame',
+    reads: ['stepRateKnob', 'perfGovernor', 'useBilinear'],
+    edges: { stepRateKnob: [1, 2, 3, undefined], perfGovernor: [true, false, undefined], useBilinear: [0, 1, 2] },
+    odd: 'sphereLowTier\'s rule, written again',
   },
 });

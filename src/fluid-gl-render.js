@@ -1804,6 +1804,7 @@ export function renderHyperbolicShutterComposite(
   }
 }
 
+const hypLowTierS = { stepRateKnob: undefined, perfGovernor: undefined, useBilinear: 0 };
 export function renderHyperbolicBranch(ctx, frame, out) {
   const {
     W, H, wPx, hPx, cx, cy, Rpx, curDpr, chart, uhpAngle, zoom, G,
@@ -1817,7 +1818,9 @@ export function renderHyperbolicBranch(ctx, frame, out) {
 
   const M = (picToDom && picToDom.M) || IDENTITY_MAT3;
   const wallCount = Math.min(MAX_FLUID_WALLS, currentDomain.walls ? currentDomain.walls.length : 0);
-  const lowTierH = ctx.readKnob('fluid.stepRate') === 2 || (flag('perf.governor') !== true && useBilinear === 1);
+  const hLow = hypLowTierS;
+  hLow.stepRateKnob = ctx.readKnob('fluid.stepRate'); hLow.perfGovernor = flag('perf.governor'); hLow.useBilinear = useBilinear;
+  const lowTierH = plan.hypLowTier(ctx.dev, hLow);
   const { hypPlan, parentGridH, hypChildOn } = syncHyperbolicChild(ctx, frame, M, lowTierH);
 
   const isUhp = G.chartId === 1;

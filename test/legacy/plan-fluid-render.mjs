@@ -325,3 +325,11 @@ export function flowPasses({ ctx, frame, tabletUhpFlow, lowBlur, tentTravel, FLO
   //>>>
   return { n0, n1, n2, passes };
 }
+
+/** The hyperbolic picture's low level (renderHyperbolicBranch). */
+export function hypLowTier({ ctx, flag, useBilinear }) {
+  //<<< src/fluid-gl-render.js:1782
+  const lowTierH = ctx.readKnob('fluid.stepRate') === 2 || (flag('perf.governor') !== true && useBilinear === 1);
+  //>>>
+  return lowTierH;
+}
