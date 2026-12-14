@@ -1,0 +1,121 @@
+// tape-governor.mjs — the governor of the levels (src/governor.js createGovernor), told what the page tells it, for the
+// GL tape's players (tools/lib/tape-play.mjs, tape-play-clocks.mjs). Without it the governor of a cell heard nothing but
+// what a script said once (a level set, a hard motion, a rest), and sample(), where it steps a level down by late frames
+// and back up by calm ones, ran in no cell (the tape's review, Sun 13 Dec 2026, F1).
+//
+// What the page tells it, and from where; a player calls each hook at the same moment of its frame:
+//   a load            src/page.js load(): resetForSwitch(), resetWindow(), suppressMotionAdaptation(1500)    atLoad()
+//   a zoom step       page.js zoomAt() and setZoom(): suppressMotionAdaptation(1500)                          zoomStep()
+//   a pointer         page-ui-input.js, on the window: a finger down noteTouchActive(true), the last finger up
+//                     noteTouchActive(false), a mouse down noteTouchActive(false)                             hand(was, now)
+//   a moving frame    page-loop.js, the camera's stage, before the draw: the lod governor's velEma, the rule of
+//                     a hard motion, noteMotion(t, { workloadKey, hardMotion, isFluid }), then scheduleGovRest:
+//                     680 ms later, if nothing moves, noteRest(now)                                         moved(t, …)
+//   a still picture   page-loop.js restSnap after a blurred frame: the lod governor starts again from rest   still()
+//   every picture     page-fidelity.js afterFrameFidelity: the skip meter counts the picture, then
+//                     sample(t, skipRuns, { isFluid })                                                       drawn(t, p, cause)
+//
+// The skip meter is scripted, as the card's heat is (src/vsync.js runStats is what the page hands sample(): frames,
+// shown, skips, clockSkips, inTimeSkips, gpuShownSkips, by). A picture the pacer finds late (p.gap > p.div, not fresh:
+// a script's `late` makes one) is a skip of the cause its segment names: 'gpu' (the default: handed over in time and
+// shown late, so an in-time skip and a skip the GPU showed late), 'clock' (the browser's frame came late) or 'work' (the
+// page's own work was late: a skip and nothing more). `by` is what the cell's meter says, else what the row's browser
+// reports: 'shown' where Chrome has Element Timing (not on iOS), 'handover' elsewhere. The inTime and gpuShown counts are
+// reported only when `by` is 'shown', as runStats reports them only when it trusts the screen's word.
+//
+// What it does not mirror: the lod governor's velEma is measured on the hyperbolic plane only (only there does the rule
+// of a hard motion read it); its start again from rest is taken at the first still picture after a moving one
+// (page-loop.js restSnap needs a blurred last frame, which a moving fluid has); the brush's pointer is not a touch; a
+// skip is counted only where the script made a picture late; the page's other calls (a chart or a print changed, a tab,
+// a wake: resetWindow and suppressMotionAdaptation again) have no cell.
+
+/** What the row's browser would hand the governor as `by` when the screen's word is trusted: Chrome off iOS has it. */
+export function meterByOf(dev) {
+  const ua = String((dev && dev.ua) || '');
+  return /Chrome\//.test(ua) && !/CriOS|iPad|iPhone/.test(ua) ? 'shown' : 'handover';
+}
+
+/** A skip meter as src/vsync.js runStats reports one, scripted: count(late, cause) once a picture. */
+export function createSkipMeter(by) {
+  if (by !== 'shown' && by !== 'handover' && by !== 'clock') throw new Error('tape-governor: a meter is by shown, handover or clock, not ' + by);
+  let frames = 0, shown = 0, skips = 0, clockSkips = 0, inTime = 0, gpuShown = 0;
+  return {
+    by,
+    count(late, cause = 'gpu') {
+      frames++;
+      if (by === 'shown') shown++;
+      if (!late) return;
+      skips++;
+      if (cause === 'clock') clockSkips++;
+      else if (cause === 'gpu') { inTime++; gpuShown++; }
+      else if (cause !== 'work') throw new Error('tape-governor: a skip is of the gpu, the clock or the work, not ' + cause);
+    },
+    stats: () => ({
+      frames, shown, skips, clockSkips, inTimeSkips: by === 'shown' ? inTime : 0, gpuShownSkips: by === 'shown' ? gpuShown : 0, by,
+    }),
+  };
+}
+
+/**
+ * The hooks of one cell. `governor`: the cell's createGovernor. `page`: the stand-in page (its clock, timers and marks).
+ * `isFluid`: page.js fluidy() (the Fluid, the Jets, the Ripples). `by`: the meter's. `workloadKey`: page-loop.js's key
+ * of the surface, chart and print. `genLog`: the played tree's src/vendor/motion/motion-60hz.js genLog.
+ */
+export function pageGovernor({ governor, page, isFluid, by, workloadKey, genLog }) {
+  const meter = createSkipMeter(by);
+  let velEma = 0, restTimer = 0, moving = () => false;
+  const said = (what, went) => {
+    if (went) page.mark(`the governor ${what}: level ${governor.tier}, ${governor.mode}, ${governor.snapshot().reason}`);
+    return went;
+  };
+  return {
+    meter,
+    /** page.js load(), at its start. */
+    atLoad() {
+      said('is told of a load', governor.resetForSwitch());
+      governor.resetWindow();
+      governor.suppressMotionAdaptation(1500);
+    },
+    /** page.js zoomAt() and setZoom(): each step of a zoom. */
+    zoomStep() { governor.suppressMotionAdaptation(1500); },
+    /** page-ui-input.js: the pointers that go down and up as one hand gives way to the next. */
+    hand(was, now) {
+      if (now === 'touch' && was !== 'touch') said('hears a finger down', governor.noteTouchActive(true));
+      else if (was === 'touch' && now !== 'touch') said('hears the last finger up', governor.noteTouchActive(false));
+      if (now === 'mouse' && was !== 'mouse') said('hears a mouse down', governor.noteTouchActive(false));
+    },
+    /** What the rest timer asks when it fires: is anything moving (a hand held, Play, a glide)? */
+    setMoving(fn) { moving = fn; },
+    /**
+     * page-loop.js, a frame in which the camera moved (didMove, and a step of time): the lod governor's velEma, the rule
+     * of a hard motion, noteMotion, and the rest timer. `kind`: H, E or S; `chart`: the H chart (disc, uhp, klein);
+     * `deltaH`: the frame's hyperbolic step (a PSU spinor), `stepSec` its time; `cusps`: the surface's m.st.B.
+     */
+    moved(t, { kind, chart, deltaH, stepSec, Rpx, cusps }) {
+      if (kind === 'H' && deltaH && stepSec > 1e-6) {
+        const X = genLog(deltaH, stepSec), vMag = Math.hypot(X.br, X.bi);
+        const vNorm = Math.min(1.5, Math.max((2 * vMag) / 10, (vMag * Rpx) / 1200));
+        velEma = vNorm > velEma ? 0.7 * vNorm + 0.3 * velEma : 0.35 * vNorm + 0.65 * velEma;
+      }
+      const hardMotion = (
+        (kind === 'H' && chart === 'uhp' && (velEma >= 0.20 || ((cusps || 0) > 0 && velEma >= 0.14)))
+        || (kind === 'H' && isFluid && (chart === 'uhp' || chart === 'klein') && velEma >= 0.28)
+      );
+      said(`is told of a${hardMotion ? ' hard' : ''} motion`, governor.noteMotion(t, { workloadKey, hardMotion, isFluid }));
+      // (scheduleGovRest: the page's timer, on the page's clock)
+      globalThis.clearTimeout(restTimer);
+      restTimer = globalThis.setTimeout(() => {
+        restTimer = 0;
+        if (moving()) return;
+        said('is told of a rest', governor.noteRest(globalThis.performance.now()));
+      }, 680);
+    },
+    /** The first still picture after a moving one: the lod governor starts again from rest. */
+    still() { velEma = 0; },
+    /** After a picture is drawn: the meter counts it, then the governor samples. */
+    drawn(t, p, cause) {
+      meter.count(!!(p && !p.fresh && p.gap > p.div), cause);
+      said('samples the late frames', governor.sample(t, meter, { isFluid }));
+    },
+  };
+}

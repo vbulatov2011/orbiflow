@@ -192,12 +192,19 @@ async function main() {
     for (const c of cells) { if (!by.has(c.engine)) by.set(c.engine, []); by.get(c.engine).push(c); }
     for (const [engine, list] of by) {
       console.log(`${engine}: ${list.length} cells`);
-      const why = new Map();
-      for (const c of list) why.set(c.why, (why.get(c.why) || 0) + 1);
-      for (const [w, n] of why) console.log(`  ${String(n).padStart(5)}  ${w}`);
+      // (by family, the part of why before its colon; a family's cells at a level the row's class never reaches by itself)
+      const fam = new Map();
+      for (const c of list) {
+        const f = c.why.split(':')[0];
+        if (!fam.has(f)) fam.set(f, { n: 0, held: 0, why: c.why });
+        const e = fam.get(f);
+        e.n++;
+        if (c.reach === 'held only') e.held++;
+      }
+      for (const [f, e] of fam) console.log(`  ${String(e.n).padStart(5)}  ${f}${e.held ? ` (${e.held} at a level the class reaches only when it is held)` : ''}`);
     }
-    console.log(`${cells.length} cells in all (of ${allCells().length})`);
-    if (!a.quiet) for (const c of cells) console.log(c.id);
+    console.log(`${cells.length} cells in all (of ${allCells().length}); quick: ${cells.filter((c) => c.quick).length}`);
+    if (!a.quiet) for (const c of cells) console.log(c.id + (c.reach === 'held only' ? '   (a level held: the class never reaches it by itself)' : ''));
     return 0;
   }
 

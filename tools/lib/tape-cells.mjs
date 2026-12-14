@@ -23,7 +23,16 @@
 //   sweep      a tablet's picture on the half-plane at ten sizes, with cusps and without
 //   triples    every form, level and chart together (three settings a pair schedule does not hold at once)
 //   lost       every context lost in a drag and restored in the next (the engines' webglcontextlost and restored)
+//   governor   the governor left to itself (no level held) under a scripted skip meter: every device row that moves
+//              (and two that are locked) meets every script of late pictures (by what the meter is `by`, their cause and
+//              how often, on each side of sample()'s rates), and a calm of 22 s after a step down, where it steps up
+//   levels     every device row at each level its class reaches by itself, on every chart, with the Jets and the Fluid
+//   heat-ramp  the card's readings through 10 to 16 ms, the timer apart from the queue, where the Fluid's heat latch turns
+//   shutter    a long drag with two late pictures and then 520 on time: the shutter's taps down, and up again
+//   zoom-play  Play at a held zoom, where the windows' rules under Play are read
 //
+// A cell at a level its row's class never reaches by itself (only the address's `?tier=` puts it there) says so:
+// `reach: 'held only'` (levelsReached below); `--list` counts them.
 // The Clocks and the Scrolls (engine `clocks`) have a pair schedule of their own (CLOCKS_AXES).
 //
 // `quick` marks about forty cells for day-to-day edits (`--cells quick`): a pair cell of each device row on a view of
@@ -31,6 +40,8 @@
 //
 // A device row is a class of device, never a device: a made-up window, screen and pointer of that form, and a
 // renderer string of the kind src/governor.js classifyGpu reads. No id, serial or address of any real device is here.
+
+import { meterByOf } from './tape-governor.mjs';
 
 // ---- device rows -----------------------------------------------------------------------------------------------------
 
@@ -124,20 +135,41 @@ export const DEVICE_ROWS = Object.freeze({
 });
 
 /**
- * The levels a row's class reaches by itself (src/governor.js gpuProfile: from its floor to its most, and the extreme
- * the governor may go to); the others only the address's `?tier=` reaches. An engine handed a class it was not
- * classified as (a dressed row) is marked by the governor's own class, which reads the renderer.
+ * The class the page's governor gives a row (src/page-fidelity.js makes it with the Fluid's phone and touch where they
+ * are true, and src/governor.js detectGovernorDevice finds the rest; classifyGpu then reads the renderer the card
+ * reports), with the levels of its profile: { gpuClass, floor, max, extreme, locked }. A dressed row is classed by its
+ * renderer like any other: the governor reads the card, not the class the engine was handed. `touched`: as while a
+ * finger is down (noteTouchActive). test/gl-tape.test.js holds this against the governor's own classifyGpu.
+ */
+export function governorClassOf(row, { touched = false } = {}) {
+  const ua = row.ua || '', [sw, sh] = row.screen, [ww, wh] = row.win;
+  const ipadOs = /\biPad\b/i.test(ua) || (/Macintosh/i.test(ua) && (row.maxTouchPoints || 0) > 1);
+  const minScreen = Math.min(sw, sh), minView = Math.min(ww, wh);
+  const isPhone = row.form === 'phone' || minScreen <= 500 || (!!row.coarse && !ipadOs && minView <= 500);
+  const touchMade = row.form !== 'desk' || !!row.coarse || isPhone || ipadOs, isTouch = touched || touchMade;
+  const maxTex = row.caps.maxTextureSize || 0;
+  const highRes = (!isPhone && touchMade && (ipadOs || (minScreen >= 820 && row.dpr >= 2))) || maxTex >= 16384;
+  const r = row.caps.debugRendererInfo === false ? 'WebKit WebGL' : (row.caps.renderer || '');
+  const P = (gpuClass, floor, max, extreme, locked) => ({ gpuClass, floor, max, extreme, locked });
+  if (/Apple M\d/i.test(r)) return P('desktop_high', 0, 0, 0, true);
+  if (!isPhone && /Intel.*(?:UHD|HD|Iris)|Mesa Intel|SwiftShader|llvmpipe/i.test(r)) return P('desktop_igpu', 1, 2, 2, false);
+  if (!isTouch) return P('desktop_high', 0, 0, 0, true);
+  if (/Mali-G78\b|Mali-G7[0-7]\b|Mali-G6\d\b|Mali-G5\d\b|Adreno.* [56]\d\d\b|PowerVR Rogue/i.test(r)) return P('mobile_low', 2, 2, 2, true);
+  if (/PowerVR D-Series/i.test(r)) return P('mobile_mid', 1, 2, 2, false);
+  if (!isPhone && /^Apple GPU$/i.test(r) && highRes) return P('tablet_high', 0, 1, 2, false);
+  return P('mobile_mid', 0, isPhone ? 2 : 1, 2, false);
+}
+
+/**
+ * The levels a row reaches by itself: from its class's floor to the extreme the governor may go to (src/governor.js
+ * gpuProfile); a locked class stays at its start. The others only the address's `?tier=` reaches.
  */
 export function levelsReached(row) {
-  const r = row.caps.renderer || '';
-  const touch = row.form !== 'desk', phone = row.form === 'phone';
-  let k = row.dress ? null : row.klass;
-  if (!k) k = /Apple M\d/i.test(r) ? 'desktop_high' : !touch ? 'desktop_high' : /Mali-G7[0-8]\b/.test(r) ? 'mobile_low' : (!phone && /^Apple GPU$/i.test(r) && (row.caps.maxTextureSize || 0) >= 16384) ? 'tablet_high' : 'mobile_mid';
-  if (k === 'desktop_high') return [0];
-  if (k === 'desktop_igpu') return [1, 2];
-  if (k === 'mobile_low') return [2];
-  if (/PowerVR D-Series/i.test(r)) return [1, 2];
-  return [0, 1, 2];
+  const g = governorClassOf(row);
+  if (g.locked) return [g.floor];
+  const out = [];
+  for (let l = g.floor; l <= g.extreme; l++) out.push(l);
+  return out;
 }
 
 // ---- views -----------------------------------------------------------------------------------------------------------
@@ -189,7 +221,13 @@ export const VIEWS = Object.freeze({
  * 'fling' (let go, after a finger), 'play' (Play, with `rate`), 'paint' (a brush), or none (rest); `zoom`: the factor
  * the zoom is multiplied by over the segment; `late`: every `late`-th picture comes a refresh late; `do`: things done
  * at the segment's first picture ({ tierUp }, { gpuMs, fenceLagMs }, { noteMotion }, { noteRest }, { resize },
- * { tap }), `each`: at every picture ({ slider }, { paint }).
+ * { tap }), `each`: at every picture ({ slider }, { paint }); `cause`: what a late picture is to the skip meter ('gpu',
+ * the default, 'clock' or 'work': tools/lib/tape-governor.mjs); `skip`: the cell's meter makes this segment's pictures
+ * late (its `every` and `cause`: a cell's `meter`, 'by:cause:every').
+ *
+ * The page holds the governor still for 1.5 s after a load (page.js load(): suppressMotionAdaptation(1500)), and so
+ * does the tape: what a motion asks of the governor by itself comes after that (level-auto's first rest, the governor's
+ * motions).
  */
 export const MOTIONS = Object.freeze({
   rest: [{ n: 36 }],
@@ -205,14 +243,38 @@ export const MOTIONS = Object.freeze({
   heat: [{ n: 8 }, { n: 16, v: 420, dir: 0.2, hand: 'mouse' }, { n: 26, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 15.5, fenceLagMs: 22 } }, { n: 44, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 4, fenceLagMs: 0 } }, { n: 8 }],
   'heat-finger': [{ n: 8 }, { n: 20, v: 1100, dir: 1.9, hand: 'touch', do: { gpuMs: 16, fenceLagMs: 24 } }, { n: 40, v: 1100, dir: 1.9, hand: 'touch', do: { gpuMs: 3, fenceLagMs: 0 } }, { n: 10 }],
   'level-down': [{ n: 8 }, { n: 14, v: 600, dir: 0.7, hand: 'mouse' }, { n: 18, v: 600, dir: 0.7, hand: 'mouse', do: { tierUp: 1 } }, { n: 12, do: { tierUp: 1 } }, { n: 12, do: { tierUp: -2 } }, { n: 8 }],
-  'level-auto': [{ n: 8 }, { n: 20, v: 1300, dir: 0.3, hand: 'touch', do: { noteMotion: true } }, { n: 14 }, { n: 10, do: { noteRest: true } }, { n: 8 }],
+  // (its first rest outlasts the 1.5 s in which the page's governor hears nothing after a load)
+  'level-auto': [{ n: 96 }, { n: 20, v: 1300, dir: 0.3, hand: 'touch', do: { noteMotion: true } }, { n: 14 }, { n: 10, do: { noteRest: true } }, { n: 8 }],
   paint: [{ n: 8 }, { n: 22, each: { paint: [0.012, 0.007] }, hand: 'paint' }, { n: 14 }, { n: 4, do: { tap: [0.62, 0.4] } }, { n: 12 }],
   resize: [{ n: 10 }, { n: 12, do: { resize: 0.82 } }, { n: 12, do: { resize: 1 / 0.82 } }, { n: 8 }],
   // (a named family's, not the pairs': the card loses every context in a drag, and gives them back in the next)
   lost: [{ n: 8 }, { n: 14, v: 480, dir: 0.5, hand: 'mouse' }, { n: 10, v: 480, dir: 0.5, hand: 'mouse', do: { lose: true } }, { n: 16, v: 480, dir: 0.5, hand: 'mouse', do: { restore: true } }, { n: 12 }],
+  // (the governor's: five seconds of a hand on the picture with the cell's late pictures throughout, so that the window
+  // of sample() is all of them once the 1.5 s after the load are past; then a rest)
+  govern: [{ n: 300, v: 450, dir: 0.4, hand: 'mouse', skip: true }, { n: 20 }],
+  'govern-finger': [{ n: 300, v: 900, dir: -0.8, hand: 'touch', skip: true }, { n: 12, v: 500, dir: -0.8, hand: 'fling' }, { n: 20 }],
+  // (a step down, and 22 s of calm after it: sample() steps up only when 20 s have passed since a step down)
+  'govern-long': [{ n: 220, v: 450, dir: 0.4, hand: 'mouse', skip: true }, { n: 1340, v: 300, dir: 0.4, hand: 'mouse' }, { n: 20 }],
+  // (the Fluid's shutter: two late pictures take two of its taps away and double its wait; 480 on time give one back)
+  'shutter-long': [{ n: 8 }, { n: 30, v: 600, dir: 0.5, hand: 'mouse' }, { n: 7, v: 600, dir: 0.5, hand: 'mouse', late: 3 }, { n: 520, v: 600, dir: 0.5, hand: 'mouse' }, { n: 10 }],
+  // (the card's heat, reading by reading on each side of the Fluid's latch: on above 13.0 ms or a queue above 14.5, a
+  // cool frame below 10.5 ms with a queue below 10.0, off after 30 of them; the timer's readings apart from the queue)
+  'heat-ramp': [
+    { n: 8 },
+    { n: 12, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 12.5, fenceLagMs: 0 } },
+    { n: 12, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 13.5 } },
+    { n: 12, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 11 } },
+    { n: 36, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 10.4 } },
+    { n: 12, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 2, fenceLagMs: 20 } },
+    { n: 36, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 2, fenceLagMs: 0 } },
+    { n: 12, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 14.5 } },
+    { n: 36, v: 420, dir: 0.2, hand: 'mouse', do: { gpuMs: 10.6 } },
+    { n: 8, do: { gpuMs: 2 } },
+  ],
 });
-/** The motions of the pair schedule: all but those a named family plays alone. */
-const PAIR_MOTIONS = Object.keys(MOTIONS).filter((k) => k !== 'lost');
+/** The motions of the pair schedule: those it had before the named families' (its rows stay as they were). */
+const PAIR_MOTIONS = ['rest', 'drag', 'drag-slow', 'finger', 'finger-late', 'play1', 'play16', 'zoom', 'zoom-finger', 'slider', 'heat', 'heat-finger', 'level-down', 'level-auto', 'paint', 'resize'];
+for (const k of PAIR_MOTIONS) if (!MOTIONS[k]) throw new Error('tape-cells: a pair motion with no script: ' + k);
 
 // ---- the pair schedule -----------------------------------------------------------------------------------------------
 
@@ -318,18 +380,31 @@ export function pairSchedule(axes, allow) {
 
 // ---- cells -----------------------------------------------------------------------------------------------------------
 
-const idOf = (c) => [c.engine, c.device, 'L' + c.level, c.view, c.size ? c.size.join('x') : 'win', c.motion, c.print || '-', c.theme === 'light' ? 'light' : '', c.opt || '', c.q || '', c.caps ? Object.entries(c.caps).map(([k, v]) => k + '=' + (Array.isArray(v) ? v.join('+') : v)).join(',') : '', c.noWebGL2 ? 'nogl2' : '', c.zoom && c.zoom !== 1 ? 'z' + c.zoom : '', c.tc || '']
+// (a part added at the end is empty for the cells before it, and an id loses its empty parts at the end: their ids stay)
+const idOf = (c) => [c.engine, c.device, 'L' + c.level, c.view, c.size ? c.size.join('x') : 'win', c.motion, c.print || '-', c.theme === 'light' ? 'light' : '', c.opt || '', c.q || '', c.caps ? Object.entries(c.caps).map(([k, v]) => k + '=' + (Array.isArray(v) ? v.join('+') : v)).join(',') : '', c.noWebGL2 ? 'nogl2' : '', c.zoom && c.zoom !== 1 ? 'z' + c.zoom : '', c.tc || '', c.meter ? 'meter=' + c.meter : '', c.hz ? c.hz + 'Hz' : '']
   .join('/').replace(/\/+$/, '');
+
+/** A cell's meter, 'by:cause:every' (tools/lib/tape-governor.mjs): what the meter is by, what a late picture is, how often. */
+export function parseMeter(spec) {
+  const [by, cause, every] = String(spec).split(':');
+  const n = Number(every);
+  if (!['shown', 'handover', 'clock'].includes(by) || !['gpu', 'clock', 'work'].includes(cause) || !(Number.isInteger(n) && n >= 2)) throw new Error('tape-cells: a meter is by:cause:every (shown|handover|clock, gpu|clock|work, 2 or more), not ' + spec);
+  return { by, cause, every: n };
+}
 
 /** A cell with its device row and view written out, as a player needs it. */
 export function resolveCell(cell) {
-  const dev = DEVICE_ROWS[cell.device];
-  if (!dev) throw new Error('tape-cells: no such device row: ' + cell.device);
+  const row = DEVICE_ROWS[cell.device];
+  if (!row) throw new Error('tape-cells: no such device row: ' + cell.device);
   const view = VIEWS[cell.view];
   if (!view) throw new Error('tape-cells: no such view: ' + cell.view);
   const motion = MOTIONS[cell.motion];
   if (!motion) throw new Error('tape-cells: no such motion: ' + cell.motion);
-  return { ...cell, id: cell.id || idOf(cell), dev: { ...dev, caps: { ...dev.caps, ...(cell.caps || {}) } }, viewSpec: view, script: motion };
+  const dev = { ...row, ...(cell.hz ? { hz: cell.hz } : null), caps: { ...row.caps, ...(cell.caps || {}) } };
+  const meter = cell.meter ? parseMeter(cell.meter) : null;
+  if (meter && !motion.some((s) => s.skip)) throw new Error(`tape-cells: the cell has a meter and its motion ${cell.motion} no segment for it`);
+  const script = meter ? motion.map((s) => (s.skip ? { ...s, late: meter.every, cause: meter.cause } : s)) : motion;
+  return { ...cell, id: cell.id || idOf(cell), dev, viewSpec: view, script, meterBy: meter ? meter.by : meterByOf(dev) };
 }
 
 /** A picture of `px` device pixels in all, wide as 16 to 10, in CSS pixels on a row. */
@@ -495,6 +570,77 @@ function fluidCells() {
       for (const print of ['jets', 'fluid']) { add({ device, view, motion: 'lost', print, ...(first ? { quick: true } : null) }, 'lost: every context lost in a drag, and restored'); first = false; }
     }
   }
+
+  // the governor left to itself under a scripted skip meter (tools/lib/tape-governor.mjs; the review's F1): every row
+  // whose class moves, and two locked ones, meet every script of late pictures, on each side of sample()'s rates (0.06
+  // by the screen's word, by a desk's card or by the clock; 0.15 by the handover; 0.18 the extreme), on views with a
+  // hard motion (the half-plane, Klein) and without, with each print. A row of a fine pointer drags with the mouse; the
+  // others, and the desk that is touched (noteTouchActive), with a finger.
+  const GOV_AXES = {
+    device: ['phone-mobile_mid', 'tablet-tablet_high', 'tablet-mobile_mid', 'desk-desktop_igpu', 'tablet-desktop_igpu', 'phone-powervr', 'desk-1x', 'phone-mobile_low', 'desk-desktop_high'],
+    meter: ['shown:gpu:20', 'shown:gpu:15', 'shown:gpu:6', 'shown:gpu:5', 'shown:work:5', 'shown:clock:5', 'handover:work:20', 'handover:work:15', 'handover:work:8', 'handover:work:6', 'handover:work:5', 'handover:clock:6', 'clock:clock:20', 'clock:clock:15', 'clock:work:5'],
+    view: ['H-uhp', 'E-wide', 'H-klein', 'S-globe'],
+    print: ['jets', 'fluid', 'waves'],
+  };
+  const govMotion = (d) => (DEVICE_ROWS[d].coarse || d === 'desk-1x' ? 'govern-finger' : 'govern');
+  first = true;
+  for (const r of pairSchedule(GOV_AXES, () => true)) {
+    add({ ...r, level: 'auto', motion: govMotion(r.device), ...(first ? { quick: true } : null) }, 'governor: the governor by itself under a scripted skip meter'); first = false;
+  }
+  // (one step down and 22 s of calm, where sample() steps back up; on the phone two steps down latch it, and it stays)
+  for (const [device, meter, view] of [
+    ['tablet-tablet_high', 'handover:work:6', 'E-wide'], ['tablet-mobile_mid', 'shown:gpu:8', 'E-wide'], ['desk-desktop_igpu', 'shown:gpu:8', 'E-wide'],
+    ['phone-mobile_mid', 'shown:gpu:8', 'E-wide'], ['tablet-tablet_high', 'handover:work:6', 'H-uhp'], ['phone-powervr', 'shown:gpu:8', 'H-uhp'],
+  ]) add({ device, level: 'auto', view, motion: 'govern-long', meter }, 'governor: a step down, and the calm after it');
+
+  // the card's heat by readings on each side of the Fluid's latch (the review's r01: no reading lay between 4 and 15.5
+  // ms), on a row with a timer query, one without (tablet_high: only the queue speaks there), the M1 iPad's class, and a
+  // desk of 144 Hz, where a queue one picture deep reads 13.9 ms (between the latch's 10.0 and 14.5; 16.7 ms at 60 Hz)
+  first = true;
+  for (const [device, hz] of [['desk-desktop_high', 0], ['tablet-tablet_high', 0], ['tablet-desktop_high', 0], ['desk-desktop_high', 144]]) {
+    for (const view of ['H-disc', 'H-uhp', 'S-globe', 'E-wide', 'H-cusp-disc']) {
+      for (const print of ['jets', 'fluid']) { add({ device, view, motion: 'heat-ramp', print, ...(hz ? { hz } : null), ...(first ? { quick: true } : null) }, 'heat-ramp: the card\'s readings on each side of the heat latch'); first = false; }
+    }
+  }
+
+  // the Fluid's shutter: its taps down after two late pictures, and up after 480 on time (the review's F12; no motion
+  // was longer than 102 pictures)
+  first = true;
+  for (const device of ['desk-desktop_high', 'tablet-tablet_high', 'phone-mobile_mid']) {
+    for (const view of ['H-uhp', 'E-wide']) for (const print of ['jets', 'fluid']) { add({ device, view, motion: 'shutter-long', print, ...(first ? { quick: true } : null) }, 'shutter: its taps down after late pictures, and up after calm ones'); first = false; }
+  }
+
+  // Play at a held zoom, where the windows' rules under Play are read (the review's r03b: the zoom family held a zoom
+  // only at rest and in a slow drag)
+  first = true;
+  for (const zoom of [1.55, 2.2]) {
+    for (const motion of ['play1', 'play16']) {
+      for (const device of ['desk-desktop_high', 'tablet-tablet_high', 'phone-mobile_mid']) {
+        for (const view of ['S-globe', 'H-disc', 'E-wide']) { add({ device, view, motion, zoom, ...(first ? { quick: true } : null) }, `zoom-play: Play at a zoom held at ${zoom}`); first = false; }
+      }
+    }
+  }
+
+  // the areas again on the touch rows that are no phone and not tablet_high (the review's r05: the bloom's single mip
+  // above 2.0 Mpx decides there; on tablet_high isFastBloom asks for one mip first)
+  for (const T of AREA_THRESHOLDS) {
+    for (const [side, f] of [['under', 0.96], ['over', 1.04]]) {
+      for (const device of ['tablet-desktop_high', 'tablet-mobile_mid']) {
+        for (const view of ['H-uhp', 'S-globe', 'E-frieze-ring']) add({ device, view, motion: 'finger', size: pictureOfArea(DEVICE_ROWS[device], T * 1e6 * f) }, `threshold: a target of ${T} Mpx, ${side}, on a touch row that is no phone and not tablet_high`);
+      }
+    }
+  }
+
+  // every row at each level its class reaches by itself, on every chart, with the Jets and the Fluid (the review's F3:
+  // most rows met their own levels in one cell each). A pair schedule of the row at its level, the chart and the print
+  // holds every row, level and chart together, and each print with each.
+  const LEVEL_AXES = { at: [], view: CHART_VIEWS, print: ['jets', 'fluid'] };
+  for (const device of Object.keys(DEVICE_ROWS)) for (const level of levelsReached(DEVICE_ROWS[device])) LEVEL_AXES.at.push(`${device}@${level}`);
+  first = true;
+  for (const r of pairSchedule(LEVEL_AXES, () => true)) {
+    const [device, lv] = r.at.split('@');
+    add({ device, level: Number(lv), view: r.view, print: r.print, motion: DEVICE_ROWS[device].coarse ? 'finger' : 'drag', ...(first ? { quick: true } : null) }, 'levels: every row at each level its class reaches, on every chart'); first = false;
+  }
   return cells;
 }
 
@@ -523,16 +669,24 @@ function clocksCells() {
     quickAt.add(at >= 0 ? at : schedule.findIndex((r) => r.device === device));
   });
   schedule.forEach((r, i) => cells.push({ engine: 'clocks', level: 0, ...r, ...(quickAt.has(i) ? { quick: true } : null), why: 'clocks pairs: every pair of device row, view, motion, print and theme' }));
+  // (the governor by itself under the Clocks and the Scrolls, which are not the Fluid's: sample() and noteMotion hold
+  // them under the class's ceiling for other prints, nonFluidMaxTier; extreme rates on a tablet and a PowerVR phone)
+  for (const [device, meter] of [['tablet-tablet_high', 'handover:work:5'], ['phone-powervr', 'shown:gpu:6'], ['phone-mobile_mid', 'shown:gpu:5'], ['tablet-mobile_mid', 'shown:gpu:15']]) {
+    for (const view of ['H-uhp', 'E-wide']) {
+      for (const print of ['clocks', 'scrolls']) cells.push({ engine: 'clocks', level: 'auto', device, view, motion: DEVICE_ROWS[device].coarse ? 'govern-finger' : 'govern', print, theme: 'dark', meter, why: 'clocks governor: the governor by itself under a scripted skip meter' });
+    }
+  }
   return cells;
 }
 
 let CELLS = null;
-/** Every cell, in a fixed order, each with its id and why it is there. */
+/** Every cell, in a fixed order, each with its id, why it is there, and (at a level held) whether its class reaches it. */
 export function allCells() {
   if (CELLS) return CELLS;
   const seen = new Map();
   for (const c of [...fluidCells(), ...clocksCells()]) {
     const r = { ...c, id: idOf(c) };
+    if (typeof r.level === 'number') r.reach = levelsReached(resolveCell(r).dev).includes(r.level) ? 'own' : 'held only';
     if (!seen.has(r.id)) seen.set(r.id, r);
   }
   CELLS = [...seen.values()];

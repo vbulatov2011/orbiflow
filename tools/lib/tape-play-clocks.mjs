@@ -11,13 +11,20 @@
 // travel (page.js clocksCam) is kept as the page keeps it. What the pane itself draws is not on this tape.
 //
 // The surface is set up by the caller's setupView (tools/lib/tape-play.mjs), the same as for the Fluid.
+//
+// The level is the governor's, as on the page (page.js hands the view getTier: () => governor.tier): src/governor.js
+// createGovernor made as page-fidelity.js makes it (its phone and touch are the row's form, as the page hands it the
+// Fluid's), with `?tier=` for a level held, and told what the page tells it (tools/lib/tape-governor.mjs), the Clocks
+// being no print of the Fluid's (page.js fluidy()).
+
+import { pageGovernor } from './tape-governor.mjs';
 
 const ISSUE = (msg) => { throw new Error('tape-play-clocks: ' + msg); };
 
 export async function playClocks(c, { page, tape, src, setupView, beatsOf, fnum }) {
-  const [modelMod, hyp, discMod, viewMod, domainMod, tcStore, motionMod, matMod, sphereMod] = await Promise.all([
+  const [modelMod, hyp, discMod, viewMod, domainMod, tcStore, motionMod, matMod, sphereMod, govMod] = await Promise.all([
     src('model.js'), src('hyp.js'), src('disc.js'), src('clocks-view.js'), src('fluid-domain.js'), src('tc-store.js'),
-    src('vendor/motion/motion-60hz.js'), src('scroll-frame.js'), src('sphere.js'),
+    src('vendor/motion/motion-60hz.js'), src('scroll-frame.js'), src('sphere.js'), src('governor.js'),
   ]);
   const view = c.viewSpec, dev = c.dev;
   const { makeModel, parseSignature, shift, pan } = modelMod;
@@ -43,10 +50,20 @@ export async function playClocks(c, { page, tape, src, setupView, beatsOf, fnum 
   const still = c.print === 'scrolls';
   const pacer = motionMod.createMotionPacer(motionMod.parseMotionConfig(globalThis.location.search, globalThis.location.hash));
   let moving = false, redraws = 0, pops = 0;
+  // (the governor, as src/page-fidelity.js makes it; the page's own load() tells it of the load first)
+  const governor = govMod.createGovernor({
+    getGl: () => paneGl,
+    isPhone: dev.form === 'phone' ? true : undefined,
+    isTouch: dev.form !== 'desk' ? true : undefined,
+    onTierChange: () => {},
+  });
+  const chartOf = () => (m.kind === 'H' ? disc.chart : m.kind === 'S' ? disc.sphereChart : view.chart);
+  const gov = pageGovernor({ governor, page, isFluid: false, by: c.meterBy, workloadKey: `${view.sig}|${chartOf()}|${c.print}`, genLog: motionMod.genLog });
+  gov.atLoad();
   const clocksView = viewMod.createClocksView({
     isShown: () => true, pictureDue: () => true,
     paneAnimating: () => moving,
-    shutterFrames: () => pacer.getConfig().shutter, getTier: () => (Number.isFinite(c.level) ? c.level : 0),
+    shutterFrames: () => pacer.getConfig().shutter, getTier: () => governor.tier,
     canvas: clocksCanvas, getModel: () => m, getBase: () => base, getPlan: () => plan, getDisc: () => disc,
     rawToPiece: domainMod.picToPieceRaw, foldedToPiece: matMod.scrollToPiece,
     dark: () => c.theme !== 'light',
@@ -60,21 +77,26 @@ export async function playClocks(c, { page, tape, src, setupView, beatsOf, fnum 
   const t0 = page.clock.now();
   let drawn = 0, meshes = 0, lastT = t0;
   const [W0, H0] = page.picture;
+  let handNow = null, speedNow = 0, handWas = null, movedLast = false;
+  gov.setMoving(() => !!(handNow && handNow !== 'coast' && handNow !== 'fling') || speedNow > 0);
   for (const beat of beatsOf(c.script, dev.hz || 60)) {
     const t = t0 + beat.t;
     page.advanceTo(t);
     const seg = beat.seg, hand = seg.hand || null;
+    handNow = hand; speedNow = seg.v || 0;
+    if (beat.first) { gov.hand(handWas, hand); handWas = hand; }
     const p = pacer.step(t, { policy: hand === 'play' ? 'step' : 'catch' });
     if (!p.draw) continue;
     const dtSec = p.stepSec > 0 ? p.stepSec : 1 / 60;
     const speed = seg.v || 0;
-    let omega = null, peirceVel = null;
+    let omega = null, peirceVel = null, deltaH = null;
     if (speed > 0) {
       const px = speed * dtSec, a = seg.dir || 0, R = disc.Rpx();
       if (m.kind === 'H') {
         const S = hyp.mul(hyp.mul(hyp.rot(a), hyp.tx((2 * px) / R)), hyp.rot(-a));
         shift(m, S);
         cam.M = hyp.mul(S, cam.M);
+        deltaH = motionMod.so21StepToPSU(S);
       } else if (m.kind === 'E') {
         const dx = (px * Math.cos(a)) / disc.scaleE, dy = (px * Math.sin(a)) / disc.scaleE;
         pan(m, [0, 0], [dx, dy]);
@@ -92,8 +114,10 @@ export async function playClocks(c, { page, tape, src, setupView, beatsOf, fnum 
         omega = { wx: -Math.sin(a), wy: Math.cos(a), wz: 0, radPerSec: ang / dtSec };
       }
     }
-    if (seg.zoom && seg.zoom !== 1) disc.setZoom(disc.zoom * Math.pow(seg.zoom, 1 / seg.n));
+    if (seg.zoom && seg.zoom !== 1) { disc.setZoom(disc.zoom * Math.pow(seg.zoom, 1 / seg.n)); gov.zoomStep(); }
     moving = speed > 0;
+    if (moving) { gov.moved(t, { kind: m.kind, chart: chartOf(), deltaH, stepSec: p.stepSec, Rpx: disc.Rpx(), B: m.st && m.st.B }); movedLast = true; }
+    else if (movedLast) { gov.still(); movedLast = false; }
     const motion = moving ? { kind: m.kind, open: dtSec, shutter: 1, frameT: dtSec, ...(omega ? { omega } : null), ...(peirceVel ? { peirceVel } : null) } : null;
     page.mark(`picture ${beat.picture} t=${fnum(t)} ${hand || 'rest'}${speed ? ' v=' + speed : ''} zoom=${fnum(disc.zoom)}`);
     // (the pane's shutter takes the scrolls through the mesh while the picture moves: disc.js underMesh, chain-gl.js)
@@ -104,13 +128,19 @@ export async function playClocks(c, { page, tape, src, setupView, beatsOf, fnum 
     clocksView.sync({ kind: m.kind, chart: m.kind === 'H' ? disc.chart : undefined, sphereChart: m.kind === 'S' ? disc.sphereChart : undefined, rest: !moving, motion, ...(m.kind === 'S' ? { sphereOverlay: pane } : null) });
     page.frame(t);           // (the view's own frames: a still print's recovery, the Clocks' ticking)
     drawn++;
+    if (drawn === 1 && paneGl) { governor.reclassify(paneGl); governor.reclassify(govMod.readGlRenderer(paneGl)); }
+    // (page-fidelity.js afterFrameFidelity: the meter counts the picture, then the governor samples)
+    gov.drawn(t, p, seg.cause);
     lastT = t;
     page.flush2D();
     await page.settle();
   }
   const st = clocksView.state(0);
+  const snap = governor.snapshot();
   return {
     clocks: { on: st.on, still: st.still, copies: st.copies, drawn: st.drawn, dots: st.dots, shutter: st.shutter, why: st.why, classes: (st.classes || []).length },
     played: { pictures: drawn, meshes, redraws, pops, contexts: page.contexts.length, scene },
+    // (a cell with a scripted meter says what the governor and the meter did; the others' last line is as it was)
+    ...(c.meter ? { governor: { tier: snap.tier, mode: snap.mode, gpuClass: snap.gpuClass, reason: snap.reason, transitions: snap.transitions, latched: snap.latched, recentGpuSkipPct: snap.recentGpuSkipPct }, meter: gov.meter.stats() } : null),
   };
 }

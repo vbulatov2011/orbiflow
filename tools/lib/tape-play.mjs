@@ -9,7 +9,13 @@
 //   the Fluid and the Jets: createFluidLoop (src/fluid-loop.js) with the page's own createDisc, as src/page.js wires
 //   them; a surface is loaded as page.js load() sets the disc up; a frame is page-loop.js's stage 'fluid.step' (the
 //   pacer's beat, the step the camera made, what the hand does); the level is the governor's (src/governor.js
-//   createGovernor as page-fidelity.js makes it, `?tier=` for a level held, noteMotion and noteRest for its own moves).
+//   createGovernor as page-fidelity.js makes it, `?tier=` for a level held), told what the page tells it: a load, each
+//   zoom step, the pointers, every moving frame and the rest after it, every picture with the skip meter's counts
+//   (tools/lib/tape-governor.mjs), and what a script says (a level set, a hard motion, a rest forced).
+//
+// One cell to a thread (tools/plan-tape.mjs playAll makes a Worker for each): a dressed row's module hook, the module
+// cache and the modules' own state (knobs, flags, caches) stay in a thread, and a second cell played in it is not the
+// cell played alone (the tape's review, F10: a dressed cell then a plain one gave the plain one another tape).
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,6 +25,7 @@ import { createTape, fnum } from './gl-tape.mjs';
 import { installPage } from './tape-page.mjs';
 import { resolveCell } from './tape-cells.mjs';
 import { playClocks } from './tape-play-clocks.mjs';
+import { pageGovernor } from './tape-governor.mjs';
 
 const ISSUE = (msg) => { throw new Error('tape-play: ' + msg); };
 
@@ -104,7 +111,10 @@ export async function playCell(cellIn, { root, keep = false } = {}) {
 
 /**
  * The beats of a motion: one record a refresh of the screen, with what the script does at it. A device of 120 Hz has
- * two beats to a picture (the pacer says which is a picture's turn); a late picture is a beat left out.
+ * two beats to a picture (the pacer says which is a picture's turn). A late picture is a picture's refreshes left out:
+ * the browser, its frame missed, calls the page next a picture's time later, and the pacer finds the gap (p.gap >
+ * p.div). (Until Sun 13 Dec 2026 the left-out refreshes were handed to the page as beats of their own, so the pacer
+ * drew on them and no cell ever had a late picture: the fixer of the tape's review, F1.)
  */
 function* beatsOf(script, hz) {
   const P = 1000 / hz, per = Math.max(1, Math.round(hz / 60));
@@ -112,10 +122,11 @@ function* beatsOf(script, hz) {
   for (let si = 0; si < script.length; si++) {
     const seg = script[si];
     for (let k = 0; k < seg.n; k++) {
-      const late = seg.late && k > 0 && k % seg.late === 0;
-      for (let b = 0; b < per + (late ? per : 0); b++) {
+      const late = !!(seg.late && k > 0 && k % seg.late === 0);
+      if (late) t += per * P;
+      for (let b = 0; b < per; b++) {
         t += P;
-        yield { t, seg, si, k, first: k === 0 && b === 0, last: b === per + (late ? per : 0) - 1, picture };
+        yield { t, seg, si, k, first: k === 0 && b === 0, last: b === per - 1, picture, late };
       }
       picture++;
     }
@@ -215,6 +226,9 @@ async function playFluid(c, { page, tape, src }) {
     baseIters: initStats && Number.isFinite(initStats.pressureIters) ? initStats.pressureIters : undefined,
     onTierChange: () => { fluid.markDirty(); },
   });
+  // (what the page tells the governor: tools/lib/tape-governor.mjs; page.js load() begins with it)
+  const gov = pageGovernor({ governor, page, isFluid: true, by: c.meterBy, workloadKey: `${view.sig}|${chart}|${printKind}`, genLog: motionMod.genLog });
+  gov.atLoad();
   fluid.resetOnLoad();
   fluid.applyOnLoad();
   if (c.motion === 'paint' && printKind === 'jets') fluid.setMode('draw');
@@ -225,11 +239,16 @@ async function playFluid(c, { page, tape, src }) {
   const [W0, H0] = page.picture;
   let picW = W0, picH = H0;
   const setCard = (patch) => { for (const gl of page.contexts) gl.__tape.set(patch); };
+  // (the hand of the beat played last, which the governor's rest timer asks about when it fires; the hand before it)
+  let handNow = null, speedNow = 0, handWas = null, movedLast = false;
+  gov.setMoving(() => !!(handNow && handNow !== 'coast' && handNow !== 'fling') || speedNow > 0);
   for (const beat of beatsOf(c.script, dev.hz || 60)) {
     const t = t0 + beat.t;
     lastBeat = beat.t;
     page.advanceTo(t);
     const seg = beat.seg, hand = seg.hand || null;
+    handNow = hand; speedNow = seg.v || 0;
+    if (beat.first) { gov.hand(handWas, hand); handWas = hand; }
     if (beat.first && seg.do) {
       const d = seg.do;
       if (d.gpuMs !== undefined || d.fenceLagMs !== undefined) setCard({ ...(d.gpuMs !== undefined ? { gpuMs: d.gpuMs } : null), ...(d.fenceLagMs !== undefined ? { fenceLagMs: d.fenceLagMs } : null) });
@@ -293,7 +312,7 @@ async function playFluid(c, { page, tape, src }) {
       }
       moved++;
     }
-    if (seg.zoom && seg.zoom !== 1) { zoom *= Math.pow(seg.zoom, 1 / seg.n); disc.setZoom(zoom); zoom = disc.zoom; }
+    if (seg.zoom && seg.zoom !== 1) { zoom *= Math.pow(seg.zoom, 1 / seg.n); disc.setZoom(zoom); zoom = disc.zoom; gov.zoomStep(); }
     if (seg.each && seg.each.slider && m.kind !== 'S') {
       const cuts = cutsOf(m);
       if (cuts.length) setLen(m, cuts[0].id, cuts[0].len + seg.each.slider);
@@ -317,12 +336,18 @@ async function playFluid(c, { page, tape, src }) {
     fm.holding = !!((hand === 'mouse' || hand === 'touch') && !(speed > 0));
     if (p.gap > p.div) lateSeen = true;
 
+    // (page-loop.js: a frame in which the camera moved tells the governor before the draw; the first still one after it
+    // starts the lod governor again from rest)
+    if (speed > 0) { gov.moved(t, { kind: m.kind, chart, deltaH: fm.deltaH, stepSec: p.stepSec, Rpx: disc.Rpx(), B: m.st && m.st.B }); movedLast = true; }
+    else if (movedLast) { gov.still(); movedLast = false; }
     page.mark(`picture ${beat.picture} t=${fnum(t)} ${hand || 'rest'}${speed ? ' v=' + speed : ''}${seg.zoom ? ' zoom=' + fnum(zoom) : ''} level=${governor.tier} step=${fnum(dtSec)} gap=${p.gap}/${p.div}`);
     if (fluid.hasDomain() && fluid.isActive()) {
       fluid.stepAndRender(dtSec, p, fm);
       drawn++;
       if (drawn === 1) { const gl = fluid.getGlContext() && fluid.getGlContext().gl; if (gl) { governor.reclassify(gl); governor.reclassify(govMod.readGlRenderer(gl)); } }
     }
+    // (page-fidelity.js afterFrameFidelity: the meter counts the picture, then the governor samples)
+    gov.drawn(t, p, seg.cause);
     page.flush2D();
     // what was put off to after the frame (loop.js later): each has one turn a picture, and stays while it says so
     for (const e of slack.splice(0, slack.length)) { if (e.fn(8) === true && !slack.some((x) => x.key === e.key)) slack.push(e); }
@@ -333,9 +358,11 @@ async function playFluid(c, { page, tape, src }) {
   return {
     engine: pick(st, ['ready', 'active', 'mode', 'simRes', 'dyeRes', 'pressureIters', 'maxFoldSteps', 'sphereSimFaceRes', 'sphereDyeFaceRes', 'sphereMrtWidth', 'drsScale', 'isPhone', 'isMobile', 'gpuClass', 'multiscale', 'hypZoomActive', 'sphereZoomActive', 'zoomActive', 'bloomActive', 'stepCount', 'format', 'frames', 'shutFrames', 'cuspCadence', 'cuspCount', 'gpuHot', 'swipeSurrogateFrames', 'movingTouch']),
     fidelity: pick(fmx, ['simRes', 'dyeRes', 'wPx', 'hPx', 'bloomLevels', 'childActive', 'tier', 'displayFilter', 'shutTaps', 'drsScale']),
-    governor: pick(snap, ['tier', 'mode', 'gpuClass', 'reason', 'floorTier', 'maxTier', 'transitions', 'isTouch']),
+    governor: pick(snap, ['tier', 'mode', 'gpuClass', 'reason', 'floorTier', 'maxTier', 'transitions', 'isTouch', ...(c.meter ? ['latched', 'recentGpuSkipPct', 'learnedMotionTier', 'motionAnticipated'] : [])]),
     shutter: fluid.fluidShutter(),
     played: { pictures: drawn, moved, lateSeen, requests, contexts: page.contexts.length, zoom },
+    // (a cell with a scripted meter says what the meter counted; the others' last line is as it was)
+    ...(c.meter ? { meter: gov.meter.stats() } : null),
   };
 }
 
