@@ -45,6 +45,18 @@ export function base(dev, s, out) {
   return out;
 }
 
+/**
+ * The class the engine goes by until a GL context has been read: the caller's (tests name one; the page names none),
+ * else mobile_mid on a touch device and desktop_high elsewhere. `opts` is the factory's own option record: only its
+ * `gpuClass` is read.
+ */
+export function classBeforeGl(dev, s) {
+  const { isTouch } = dev;
+  const { opts } = s;
+  let gpuClass = opts && opts.gpuClass ? opts.gpuClass : (isTouch ? 'mobile_mid' : 'desktop_high');
+  return gpuClass;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -59,6 +71,16 @@ export const LEVERS = Object.freeze({
       SPHERE_DYE_RES_PHONE: [256, 255],
       SPHERE_DYE_RES_DESKTOP: [512, 513],
     },
+    odd: '',
+  },
+  classBeforeGl: {
+    from: 'src/fluid-gl.js:184',
+    dev: 'dev',
+    when: 'load',
+    reads: ['opts', 'opts.gpuClass'],
+    // (createFluidGL's `opts = {}`: the record, or null where a caller hands null; a class named, '' and a name no
+    // rule knows)
+    edges: { opts: [null, {}, { gpuClass: undefined }, { gpuClass: '' }, { gpuClass: 'mobile_low' }, { gpuClass: 'desktop_high' }, { gpuClass: 'a name no rule knows' }] },
     odd: '',
   },
 });

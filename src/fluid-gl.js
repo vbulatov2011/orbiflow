@@ -191,7 +191,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   // two places, on the next line and where a GL context is read, and each makes the view with it.)
   let devView = null;
   const viewedAs = (name) => { devView = deviceView(ctx, name); return name; };
-  let gpuClass = viewedAs(opts && opts.gpuClass ? opts.gpuClass : (isTouch ? 'mobile_mid' : 'desktop_high'));
+  let gpuClass = viewedAs(fluidPlan.classBeforeGl(devHead, { opts }));
   let lastRenderTier = 0;
   let emaFrameMs = 16.67;
   let paintShinePts = [];

@@ -22,3 +22,11 @@ export function base({ isPhone, SPHERE_SIM_RES_PHONE, SPHERE_SIM_RES_DESKTOP, SP
   //>>>
   return { BASE_SIM_RES, DYE_RES_FLAT, SPHERE_SIM_FACE_RES, SPHERE_DYE_FACE_RES, PRESSURE_ITERS, MAX_FOLD_STEPS };
 }
+
+/** The class the engine goes by until a GL context is read: the caller's, else one by the touch flag. */
+export function classBeforeGl({ opts, isTouch }) {
+  //<<< src/fluid-gl.js:184
+  let gpuClass = opts && opts.gpuClass ? opts.gpuClass : (isTouch ? 'mobile_mid' : 'desktop_high');
+  //>>>
+  return gpuClass;
+}
