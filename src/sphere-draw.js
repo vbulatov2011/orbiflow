@@ -80,15 +80,6 @@ export function scaleSphereCompat(G, p) {
   return sphereScaleAt(G, p);
 }
 
-export function markAngleSphereCompat(G, T, p) {
-  if (G.chartId === 3 || G.chartId === 4) {
-    const v0 = T ? T[0] : 1, v1 = T ? T[3] : 0, v2 = T ? T[6] : 0;
-    const w = (G.chartId === 4 ? 2 : 1) * (1 + p[2]);
-    return Math.atan2(-(v1 * w - p[1] * v2), v0 * w - p[0] * v2);
-  }
-  return markAngleSphere(G, T, p);
-}
-
 // Smooth C^infinity saturation on conformal ribbon scale so ribbons stay conformal across tiles
 // without ballooning or self-intersecting at Peirce branch points or stereographic corners.
 function softConformalScale(k, k0, rMax) {
