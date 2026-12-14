@@ -67,15 +67,13 @@ function summarizeStepWindow(buf, count) {
 
 /** Create a perceptual pop detector + sharpness/fidelity tracker. */
 export function createFidelityTracker({
-  log = 24, ring = 120, nowFn = () => performance.now(), onPop = null, onAnomaly = null, spatialStats = false,
+  log = 24, nowFn = () => performance.now(), onPop = null, onAnomaly = null, spatialStats = false,
 } = {}) {
   const maxLog = Math.max(0, Math.floor(Number(log) || 0));
-  const ringCap = Math.max(1, Math.floor(Number(ring) || 120));
   const onPopCb = typeof onPop === 'function' ? onPop : null;
   const onAnomalyCb = typeof onAnomaly === 'function' ? onAnomaly : null;
-  const frameRing = new Uint16Array(ringCap);
 
-  let frameSerial = 0, generation = 0, pops = 0, popSeq = 0, nearSeq = 0, anomalySeq = 0, recentPops = 0, lastPopAt = -Infinity;
+  let generation = 0, pops = 0, popSeq = 0, nearSeq = 0, anomalySeq = 0, lastPopAt = -Infinity;
   const events = [], nearMisses = [], anomalies = [], lastAnomalyAt = new Map();
 
   let grade = 'sharp', empiricalBlurGrade = null, ppt = null, pptEma = null, worstPpt = null, curWorstPpt = null, simPpt = null;
@@ -114,22 +112,20 @@ export function createFidelityTracker({
     if (nearMisses.length > NEAR_MISS_CAP) nearMisses.shift();
   }
 
-  function recordPop(ev, slot = frameSerial % ringCap) {
+  function recordPop(ev) {
     const entry = { seq: ++popSeq, ...ev };
     pops += 1;
     lastPopAt = Math.max(lastPopAt, entry.t);
-    frameRing[slot] += 1;
-    recentPops += 1;
     if (maxLog > 0) { events.push(entry); if (events.length > maxLog) events.shift(); }
     if (onPopCb) try { onPopCb(entry); } catch { /* ignore */ }
     return entry;
   }
 
-  function emitOrNearMiss(t, kind, score, thresh, fields, { refT = lastPopAt, refWindow = REFRACTORY_MS, ringSlot, popExtra = null, suppressedReason = null } = {}) {
+  function emitOrNearMiss(t, kind, score, thresh, fields, { refT = lastPopAt, refWindow = REFRACTORY_MS, popExtra = null, suppressedReason = null } = {}) {
     const supByTime = t < suppressUntil;
     const supByRef = !supByTime && (t - refT) < refWindow;
     if (!supByTime && !supByRef && !suppressedReason) {
-      return recordPop({ t, kind, score, thresh, ...fields, ...popExtra }, ringSlot);
+      return recordPop({ t, kind, score, thresh, ...fields, ...popExtra });
     }
     pushNearMiss({
       t, kind, score, thresh, ...fields,
@@ -160,7 +156,7 @@ export function createFidelityTracker({
     return entry;
   }
 
-  function onRedBytes(bytes, meta, nowT, ringSlot) {
+  function onRedBytes(bytes, meta, nowT) {
     readbacks += 1;
     let sumL2 = 0, sumHF2 = 0, sumFine2 = 0, sumW = 0;
     for (let i = 0; i < 16; i++) {
@@ -201,11 +197,11 @@ export function createFidelityTracker({
       if (edge >= 0.52 && edge / 0.52 > score / thresh) {
         lastScore = edge; maxScore = Math.max(maxScore, edge);
         emitOrNearMiss(nowT, channel < 2 ? 'uhp-top-pop' : 'uhp-bottom-pop', edge, 0.52, fields,
-          { ringSlot, popExtra: { direction: channel % 2 ? 'blur' : 'sharpen' } });
+          { popExtra: { direction: channel % 2 ? 'blur' : 'sharpen' } });
         return;
       }
     }
-    if (score > thresh) emitOrNearMiss(nowT, kind, score, thresh, fields, { ringSlot });
+    if (score > thresh) emitOrNearMiss(nowT, kind, score, thresh, fields);
     else if (score >= thresh * 0.55 || isQualityHint) pushNearMiss({ t: nowT, kind, score, thresh, ...fields, suppressed: nowT < suppressUntil || (nowT - lastPopAt) < REFRACTORY_MS, reason: nowT < suppressUntil ? 'suppress-window' : ((nowT - lastPopAt) < REFRACTORY_MS ? 'refractory' : 'below-threshold') });
   }
 
@@ -650,19 +646,15 @@ export function createFidelityTracker({
 
   function sampleFrame(srcTex, wPx, hPx, opts = {}) {
     const nowT = Number.isFinite(opts.t) ? opts.t : nowFn();
-    frameSerial += 1;
-    const ringSlot = frameSerial % ringCap;
-    recentPops -= frameRing[ringSlot];
-    frameRing[ringSlot] = 0;
     const activeHint = pendingHint || (opts.causeHint ? String(opts.causeHint) : '');
     if (pendingHintFrames > 0 && --pendingHintFrames === 0) pendingHint = '';
     if (opts.zooming && glPipe.isGpuReady()) lastZoomAt = nowT;
-    glPipe.sampleFrame(srcTex, wPx, hPx, opts, nowT, ringSlot, activeHint);
+    glPipe.sampleFrame(srcTex, wPx, hPx, opts, nowT, activeHint);
   }
 
   function pollReadback(nowT = nowFn(), opts = {}) {
     const popsBefore = pops;
-    glPipe.pollReadback(Number.isFinite(nowT) ? nowT : nowFn(), frameSerial % ringCap, opts);
+    glPipe.pollReadback(Number.isFinite(nowT) ? nowT : nowFn(), opts);
     return { pending: glPipe.hasPendingReadback(), pboPending: glPipe.hasPendingPbo(), popsDelta: pops - popsBefore, pops };
   }
 
@@ -1070,7 +1062,7 @@ export function createFidelityTracker({
   function reset() {
     generation += 1;
     canvasGeneration++;
-    pops = 0; recentPops = 0; lastPopAt = -Infinity;
+    pops = 0; lastPopAt = -Infinity;
     events.length = 0; nearMisses.length = 0; anomalies.length = 0; lastAnomalyAt.clear();
     anomalyCount = blankFrames = blankProbes = blankStreak = partialBlankStreak = uhpTopBlurStreak = whiteSwathStreak = centerBlurStreak = seamStreak = 0;
     empiricalBlurGrade = null; hadValidFrame = false;
@@ -1078,7 +1070,7 @@ export function createFidelityTracker({
     prevApp2 = lastAppPop = null;
     resetGhostState();
     lastScore = maxScore = maxDL = maxDHF = maxDFine = 0;
-    frameRing.fill(0); pendingHint = ''; pendingHintFrames = 0; drsSnapTimes.length = 0; keepBlankWatchActive = false;
+    pendingHint = ''; pendingHintFrames = 0; drsSnapTimes.length = 0; keepBlankWatchActive = false;
     resetDragCadenceWindow(); resetKinCadenceWindow();
     cadJerks = cadWorstCv = cadWorstZeroFrac = 0;
   }
@@ -1098,7 +1090,7 @@ export function createFidelityTracker({
   function get() {
     return {
       generation, ghostGeneration, ghostSerial,
-      pops, recentPops, grade: effectiveGrade(), ppt, pptEma, worstPpt, simPpt, exposurePx, motionSoft,
+      pops, grade: effectiveGrade(), ppt, pptEma, worstPpt, simPpt, exposurePx, motionSoft,
       canvasUpscale, simRes, dyeRes, drsScale, canvasW, canvasH, displayFilter, bloomLevels,
       childActive, childSpan, childBlend, filamentSharpness, source, readbacks,
       lastScore, maxScore, maxDL, maxDHF, maxDFine,

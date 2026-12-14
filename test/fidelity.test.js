@@ -371,7 +371,7 @@ test('attachGL handles missing WebGL2 / PBO gracefully and disposes cleanly', ()
 
 test('async PBO pipeline: zero sync readPixels, motion-dampened pop scoring, refractory debounce, and causeHint', () => {
   let now = 1000;
-  const t = createFidelityTracker({ nowFn: () => now, ring: 5 });
+  const t = createFidelityTracker({ nowFn: () => now });
   const gl = createMockWebGL2();
   t.attachGL(gl, { id: 1 });
   t.sampleMetrics({ ppt: 1.25 });
@@ -437,7 +437,7 @@ test('async PBO pipeline: zero sync readPixels, motion-dampened pop scoring, ref
   assert.equal(st.pops, 2);
   assert.equal(st.events[1].kind, 'visual-jump');
 
-  // ring=5 decay check: 5 quiet frames decay recentPops to 0 while total pops stays 2
+  // Quiet frames after the jump add no pop: the total stays 2
   gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0 }));
   gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0 }));
   for (let i = 0; i < 6; i++) {
@@ -446,7 +446,6 @@ test('async PBO pipeline: zero sync readPixels, motion-dampened pop scoring, ref
     t.sampleFrame(tex, 512, 512, {});
   }
   assert.equal(t.get().pops, 2);
-  assert.equal(t.get().recentPops, 0);
 });
 
 test('suppress ignores pops, resets prevValid, and drops pre-suppress PBO epochs', () => {
@@ -620,7 +619,6 @@ test('noteTransition abrupt, injectPop, log cap, and reset preserve live metrics
   t.reset();
   st = t.get();
   assert.equal(st.pops, 0);
-  assert.equal(st.recentPops, 0);
   assert.equal(st.lastPopAt, -Infinity);
   assert.deepEqual(st.events, []);
   // Preserves live metrics & GL

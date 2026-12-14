@@ -230,17 +230,17 @@ export function createFidelityGL({
     }
   }
 
-  function pollPendingPBOs(nowT, ringSlot) {
+  function pollPendingPBOs(nowT) {
     if (!gpuReady || !glCtx) return;
     const curEpoch = getEpoch();
-    pollPair(glCtx, redQ, readBuf, curEpoch, (b, m) => onRedBytes(b, m, nowT, ringSlot));
+    pollPair(glCtx, redQ, readBuf, curEpoch, (b, m) => onRedBytes(b, m, nowT));
     if (statsProg) pollPair(glCtx, statsQ, statsReadBuf, curEpoch, (b, m) => onStatsBytes(b, nowT, m));
   }
 
-  function sampleFrame(srcTex, wPx, hPx, opts, nowT, ringSlot, activeHint) {
+  function sampleFrame(srcTex, wPx, hPx, opts, nowT, activeHint) {
     lastSampleAt = nowT;
     const deferReadback = Boolean(opts.deferReadback);
-    if (!deferReadback) pollPendingPBOs(nowT, ringSlot);
+    if (!deferReadback) pollPendingPBOs(nowT);
     if (!gpuReady || !glCtx || !srcTex || !(wPx > 0) || !(hPx > 0)) return;
     const g = glCtx;
     if (typeof g.isContextLost === 'function' && g.isContextLost()) { gpuReady = false; return; }
@@ -344,8 +344,8 @@ export function createFidelityGL({
     g.bindVertexArray(null); g.useProgram(null);
   }
 
-  function pollReadback(t, ringSlot, opts = {}) {
-    pollPendingPBOs(t, ringSlot);
+  function pollReadback(t, opts = {}) {
+    pollPendingPBOs(t);
     if (gpuReady && glCtx && batch.count > 0 && !redQ.pending[redQ.writeSlot]
       && (opts.flush || (opts.flushStale && t - lastSampleAt >= 32))) {
       const g = glCtx;
