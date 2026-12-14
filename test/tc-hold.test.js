@@ -14,7 +14,11 @@ import { baseFluidDomain, buildFluidDomain, tcSigOf, tcSetRetryMs } from '../src
 import { tcSet, tcClear, tcParse, tcInfo } from '../src/tc-store.js';
 import { buildJets, jetNozzles } from '../src/jets.js';
 import { createHoldGL, holdBracket, HOLD_PROGRAMS, HOLD_VEL_FS, HOLD_VEL_H_FS, HOLD_LUT_H_FS, HOLD_VEL_S_SPEC, HOLD_RATE, HOLD_RATE_H, HOLD_RATE_S } from '../src/fluid-hold-gl.js';
-import { buildFaceShader } from '../src/fluid-sphere-shaders.js';
+import { buildFaceShader, SYNC_VEL_SPEC, CURL_SPEC, VORTICITY_SPEC } from '../src/fluid-sphere-shaders.js';
+import { MAX_FLUID_WALLS, SYNC_VEL_FS, CURL_FS, VORTICITY_FS, DIVERGENCE_FS, PRESSURE_FS, ADVECT_VEL_FS } from '../src/fluid-shaders-sim.js';
+import { createFluidGL } from '../src/fluid-gl.js';
+import { createFluidLoop } from '../src/fluid-loop.js';
+import { resetFlags } from '../src/flags.js';
 import { apply3, mul3, invIso } from '../src/tc-group.js';
 import { tcGens, tcLocate } from '../src/tc-kernel.js';
 
@@ -162,8 +166,52 @@ test('the ring of kept pictures: the two that stand round a time', () => {
   assert.ok(b && times[b.a] === 0.2 && b.mix === 0, 'the earliest kept, exactly');
 });
 
+/**
+ * A WebGL2 that draws nothing and keeps what it is asked: each program's fragment shader (`fs`), the uniforms it was
+ * last given, and every draw in order, with its program and its uniforms as they stood (`draws`). `page()` puts it
+ * behind the canvas a fluid engine makes, and `restore()` takes it away.
+ */
+function recordingGl() {
+  let id = 1;
+  const draws = [], names = new Map();
+  let cur = null;
+  const store = (loc, v) => { if (loc && loc.p) loc.p.set[loc.name] = v; };
+  const known = {
+    VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, ACTIVE_UNIFORMS: 0x8b86, FRAMEBUFFER_COMPLETE: 0x8cd5,
+    getExtension: () => ({}), getParameter: () => 16384, getError: () => 0, isContextLost: () => false,
+    getShaderParameter: () => true, getShaderInfoLog: () => '', getProgramInfoLog: () => '', getUniformBlockIndex: () => 0,
+    createShader: (type) => ({ id: id++, type, src: '' }),
+    createProgram: () => ({ id: id++, fs: '', uniforms: [], set: {} }),
+    shaderSource: (s, src) => { s.src = String(src); s.uniforms = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[[^\]]+\])?\s*;/g)].map((m) => m[1]); },
+    attachShader: (p, s) => { p.uniforms = [...new Set([...p.uniforms, ...(s.uniforms || [])])]; if (s.type === known.FRAGMENT_SHADER) p.fs = s.src; },
+    getProgramParameter: (p, what) => (what === known.ACTIVE_UNIFORMS ? p.uniforms.length : true),
+    getActiveUniform: (p, i) => ({ name: p.uniforms[i], size: 1, type: 0 }), getUniformLocation: (p, name) => ({ p, name }),
+    checkFramebufferStatus: () => known.FRAMEBUFFER_COMPLETE,
+    useProgram: (p) => { cur = p; },
+    drawArrays: () => { draws.push({ p: cur, u: cur ? { ...cur.set } : {} }); },
+    uniform1f: store, uniform1i: store,
+    uniform2f: (loc, ...v) => store(loc, v), uniform3f: (loc, ...v) => store(loc, v), uniform4f: (loc, ...v) => store(loc, v),
+    uniformMatrix3fv: (loc, _t, v) => store(loc, Array.from(v)),
+  };
+  const gl = new Proxy(known, {
+    get(t, k) {
+      if (k in t || typeof k !== 'string') return t[k];
+      if (/^[A-Z][A-Z0-9_]*$/.test(k)) { if (!names.has(k)) names.set(k, 0x4000 + names.size); return names.get(k); }
+      return k.startsWith('create') ? () => ({ id: id++ }) : () => {};
+    },
+  });
+  const canvas = { style: {}, width: 0, height: 0, setAttribute() {}, getAttribute() {}, addEventListener() {}, getContext: (kind) => (kind === 'webgl2' ? gl : null) };
+  const before = globalThis.document;
+  return {
+    gl, draws,
+    overlay: { width: 800, height: 600, parentElement: { insertBefore() {} }, setAttribute() {} },
+    page() { globalThis.document = { createElement: () => canvas }; },
+    restore() { if (before === undefined) delete globalThis.document; else globalThis.document = before; },
+  };
+}
+
 test('the engine is wired for the hand: a flat piece, a hyperbolic one and a sphere ask for it, the loop gives it the jets\' clock, the page can set its strength', () => {
-  const gl = read('src/fluid-gl.js'), step = read('src/fluid-gl-step.js'), loop = read('src/fluid-loop.js'), api = read('src/page-api.js'), kern = read('src/tc-kernel.js');
+  const api = read('src/page-api.js');
   assert.ok(HOLD_RATE > 0.05 && HOLD_RATE <= 2, `a hand of ${HOLD_RATE} a second (the model fluid: 0.1 to 1 finds the film, 4 does not settle; the page: the stronger the better, up to the 1.6 tried)`);
   for (const u of ['uVelocity', 'uPastA0', 'uPastB0', 'uPastA1', 'uPastB1', 'uPastA2', 'uPastB2', 'uMixW0', 'uMixW1', 'uMixW2', 'uGM0', 'uGT0', 'uGA0', 'uRes', 'uCopy', 'uRate']) {
     assert.ok(HOLD_VEL_FS.includes(u), `the shader has ${u}`);
@@ -174,25 +222,185 @@ test('the engine is wired for the hand: a flat piece, a hyperbolic one and a sph
   for (const u of ['uWallCount', 'uMaxFoldSteps', 'uInradiusCosh', 'uDomCenter', 'uDomHalf', 'uRes', 'uPreM', 'uPreDet', 'WallBlock']) {
     assert.ok(HOLD_LUT_H_FS.includes(u), `the table's shader has ${u}`);
   }
-  assert.ok(gl.includes("if (d.kind === 'E') return !d.frieze && !d.rosette && !h.kind ? h : null;"), 'a flat piece with an assignment that costs something');
-  assert.ok(gl.includes("if (d.kind === 'H') return h.kind === 'H' && Array.isArray(d.walls) && d.walls.length ? h : null;"), 'and a hyperbolic one, with cusps too (his note of Fri 11 Dec 2026, 22:46)');
-  assert.ok(gl.includes('return holdGL.step(ctx, dt, h, currentDomain);'), 'the piece itself goes with it: its walls and its box are what a table is baked for');
-  assert.ok(step.includes("if (typeof ctx.holdStep === 'function' && ctx.holdStep(effDt2D)) { ctx.setPassState(); runSyncVel(ctx); }"), 'before the flow is worked on (by the time this step advances), and then the piece\'s own symmetries again');
-  assert.equal((loop.match(/fluidGL\.setHoldClock\(jetClock\)/g) || []).length, 2, 'the jets\' clock, wherever the fluid is stepped with the jets');
   assert.ok(api.includes('hold: (k) =>'), 'orbiflow.fluid.hold');
-  assert.ok(kern.includes('tc.hold = tcHoldOf(gens, images, tc.period / m, inv, E1, E2, uid);'), 'the fluid\'s piece carries it');
-  assert.equal((kern.match(/tc\.hold = tcHoldCurved\(kind, gens, images, tc\.period \/ m, uid\);/g) || []).length, 2, 'a hyperbolic piece and a sphere too');
   assert.ok(HOLD_RATE_H >= HOLD_RATE && HOLD_RATE_H <= 4 && HOLD_RATE_S >= HOLD_RATE && HOLD_RATE_S <= 4, 'the stronger hands of the hyperbolic plane and the sphere');
-  // the sphere: its own engine steps the hand, with the jets' clock, and leaves its eddies of noise out under an assignment
-  const sph = read('src/fluid-sphere-gl.js'), shd = read('src/fluid-sphere-shaders.js');
   for (const w of [1, 3, 6]) {
     const fs = buildFaceShader(HOLD_VEL_S_SPEC, w);
     for (const u of ['uVelocity', 'uPastA0', 'uPastB2', 'uMixW0', 'uG0', 'uG2', 'uRes', 'uCopy', 'uRate']) assert.ok(fs.includes(u), `the sphere's pull, ${w} faces a pass, has ${u}`);
   }
-  assert.ok(sph.includes('if (sphereHold.step({ hold, dt: effDt, velCube, simRes: SIM_RES, fmt: vecFmt, mrtW }) && useFold) runSyncVel(ps, mrtW);'), 'before the flow is worked on, and then the piece\'s own symmetries again');
-  assert.ok(sph.includes('calm = !!hold && sphereHold.getRate() > 0;') && sph.includes('gl.uniform1f(ps.vorticityP.u.uCalm, calm ? 1 : 0);')
-    && shd.includes('if (uCurlStrength > 0.0 && sp0 > 0.05 && uCalm < 0.5) {'), 'no eddies of noise while the hand holds the flow to an assignment (told a strength of 0, the fluid is alone again, eddies and all)');
-  assert.ok(step.includes('holdClock: ctx.holdClock,') && step.includes('holdRate: ctx.holdRate,'), 'the jets\' clock and the strength reach the sphere\'s step');
+
+  // The fluid's piece carries the hand: a flat one, and a hyperbolic one and a sphere too, each with one part of the period.
+  const piece = (sig, text) => { if (!text) { tcClear(); return buildFluidDomain(makeModel(sig)); } const { d } = lay(sig, text); return d; };
+  for (const [sig, text, kind] of [['*632', 't2.1.0.1', undefined], ['*2223', 't2.1.0.1.0', 'H'], ['*23i', 't2.1.0.0', 'H'], ['*532', 't2.1.1.1', 'S']]) {
+    const d = piece(sig, text), h = d.tc.hold;
+    assert.ok(h && h.list.length > 0 && h.kind === kind && Math.abs(h.part - d.tc.period / d.tc.m) < 1e-12, `${sig} ${text}: the fluid's piece carries it (${h ? h.kind : 'none'}, ${h ? h.part : '-'})`);
+  }
+
+  const rec = recordingGl();
+  const isPull = (e) => e.p && ((e.p.fs === HOLD_VEL_FS && e.u.uCopy === 0) || e.p.fs === HOLD_VEL_H_FS);
+  const is = (fs) => (e) => e.p && e.p.fs === fs;
+  try {
+    resetFlags(); rec.page();
+    const engine = (d) => { const f = createFluidGL(rec.overlay, { gpuClass: 'desktop_high' }); f.setVisible(true); f.setDomain(d, { preserve: false, burst: false, chart: 'disc' }); return f; };
+    // (the hand's clock goes a tenth of a second a step, the fluid's a sixtieth: it has a past to pull to within a few dozen steps)
+    const run = (f, n, t0 = 0) => { for (let i = 1; i <= n; i++) { f.setHoldClock(t0 + 0.1 * i); f.step(1 / 60); } return t0 + 0.1 * n; };
+    // (under a fast drag at a lower quality every other step is left out, and the next one carries its time: the first
+    // step whose vorticity is given more than a sixtieth, with the hand's pull in it)
+    const halfCadence = (f, t0, pullOf = isPull, vortOf = is(VORTICITY_FS)) => {
+      for (let i = 1; i <= 6; i++) {
+        rec.draws.length = 0; f.setHoldClock(t0 + 0.1 * i);
+        f.step(1 / 60, { motionAlpha: 0.6, tier: 1, movingTouch: true });
+        const vort = rec.draws.find(vortOf), pull = rec.draws.find(pullOf);
+        if (vort && pull && vort.u.uDt > 1.5 / 60) return { dt: vort.u.uDt, pull };
+      }
+      return null;
+    };
+
+    // Which pieces ask for the hand: a flat piece and a hyperbolic one, with cusps too (his note of Fri 11 Dec 2026,
+    // 22:46); not a frieze, nor (were it handed one) a rosette, nor a flat piece handed a curved hand, nor a hyperbolic
+    // piece handed a flat one or with no walls.
+    const flatHold = piece('*632', 't2.1.0.1').tc.hold, hypHold = piece('*2223', 't2.1.0.1.0').tc.hold;
+    const asks = (d) => engine(d).holdStats().on;
+    assert.equal(asks(piece('*632', 't2.1.0.1')), true, 'a flat piece with an assignment that costs something');
+    assert.equal(asks(piece('2222', 't2.1.0.0')), true, 'another wallpaper');
+    for (const [sig, text] of [['*22i', 't2.1.0'], ['ii', 't2.1'], ['2*i', 't2.1.1']]) {
+      const d = piece(sig, text);
+      assert.ok(d.frieze && d.tc.hold, `${sig} ${text}: a frieze whose piece carries a hand`);
+      assert.equal(asks(d), false, `${sig} ${text}: a frieze does not ask for it`);
+    }
+    const ros = piece('*5.', 't2.1.1');
+    assert.ok(ros.rosette && ros.tc, '*5. is a rosette with an assignment');
+    assert.equal(asks({ ...ros, tc: { ...ros.tc, hold: flatHold } }), false, 'a rosette does not ask for it, handed one');
+    const flat = piece('*632', 't2.1.0.1');
+    assert.equal(asks({ ...flat, tc: { ...flat.tc, hold: { ...flatHold, kind: 'H' } } }), false, 'nor a flat piece handed a curved hand');
+    assert.equal(asks(piece('*2223', 't2.1.0.1.0')), true, 'a hyperbolic piece');
+    assert.equal(asks(piece('*23i', 't2.1.0.0')), true, 'and one with cusps');
+    const hyp = piece('*2223', 't2.1.0.1.0');
+    assert.equal(asks({ ...hyp, tc: { ...hyp.tc, hold: { ...hypHold, kind: undefined } } }), false, 'not a hyperbolic piece handed a flat hand');
+    assert.equal(asks({ ...hyp, walls: [] }), false, 'nor one with no walls');
+    assert.equal(asks({ ...hyp, walls: undefined }), false, 'nor one whose walls are not a list');
+    assert.equal(asks(piece('*632', '')), false, 'no assignment, no hand');
+
+    // A frieze's step draws nothing of the hand.
+    const fr = engine(piece('*22i', 't2.1.0'));
+    rec.draws.length = 0;
+    run(fr, 45);
+    assert.equal(rec.draws.filter((e) => e.p && [HOLD_VEL_FS, HOLD_VEL_H_FS, HOLD_LUT_H_FS].includes(e.p.fs)).length, 0, 'a frieze: the hand draws nothing');
+
+    // On a flat and a hyperbolic piece: in a step, the hand pulls before the flow is worked on (curl, vorticity,
+    // pressure, advection), by the time this step advances, and then the piece's own symmetries are given again.
+    for (const [sig, text, pull] of [['*632', 't2.1.0.1', HOLD_VEL_FS], ['*2223', 't2.1.0.1.0', HOLD_VEL_H_FS], ['*23i', 't2.1.0.0', HOLD_VEL_H_FS]]) {
+      const d = piece(sig, text), f = engine(d);
+      run(f, 45);
+      rec.draws.length = 0;
+      f.setHoldClock(4.6); f.step(1 / 60);
+      const st = f.holdStats(), step = rec.draws, at = step.findIndex(isPull);
+      assert.ok(st.on && st.pulls > 0 && at >= 0 && step[at].p.fs === pull, `${sig} ${text}: the hand pulls (${st.pulls} pulls)`);
+      for (const fs of [CURL_FS, VORTICITY_FS, DIVERGENCE_FS, PRESSURE_FS, ADVECT_VEL_FS]) {
+        const k = step.findIndex(is(fs));
+        assert.ok(k > at, `${sig} ${text}: before the flow is worked on`);
+      }
+      assert.ok(is(SYNC_VEL_FS)(step[at + 1]) && is(CURL_FS)(step[at + 2]), `${sig} ${text}: and then the piece's own symmetries again`);
+      const vort = step.find(is(VORTICITY_FS));
+      assert.equal(vort.u.uDt, 1 / 60, `${sig} ${text}: the step's own time`);
+      assert.ok(Math.abs(step[at].u.uRate - (1 - Math.exp(-st.rate * Math.min(0.1, vort.u.uDt)))) < 1e-12, `${sig} ${text}: the hand pulls by the time this step advances (${step[at].u.uRate})`);
+      assert.ok(Math.abs(st.clock - 4.6) < 1e-12, `${sig} ${text}: on the clock it is told`);
+      if (d.kind === 'H') assert.ok(st.tables >= 1, `${sig} ${text}: the generators' tables are baked`);
+      // (a step that carries the time of one left out, under a fast drag: the hand is given that time too)
+      const late = halfCadence(f, 4.6);
+      assert.ok(late, `${sig} ${text}: a step carried the time of one left out`);
+      assert.ok(Math.abs(late.pull.u.uRate - (1 - Math.exp(-f.holdStats().rate * Math.min(0.1, late.dt)))) < 1e-12, `${sig} ${text}: the hand pulls by that step's time, ${late.dt}`);
+    }
+    // (the tables: baked once for the piece, with its walls; a step without the piece would bake none and pull nothing)
+    for (const [sig, text] of [['*2223', 't2.1.0.1.0'], ['*23i', 't2.1.0.0']]) {
+      const d = piece(sig, text), f = engine(d);
+      rec.draws.length = 0;
+      run(f, 45);
+      const bakes = rec.draws.filter(is(HOLD_LUT_H_FS));
+      assert.ok(bakes.length >= 1 && bakes.every((e) => e.u.uWallCount === Math.min(MAX_FLUID_WALLS, d.walls.length)), `${sig} ${text}: the tables are baked for the piece's ${d.walls.length} walls (${bakes.map((e) => e.u.uWallCount).join(', ')})`);
+      assert.ok(f.holdStats().pulls > 0, `${sig} ${text}: and the hand pulls with them`);
+    }
+
+    // The strength the page sets: the hand pulls by it, and 0 is no hand at all.
+    const fs = engine(piece('*632', 't2.1.0.1'));
+    run(fs, 45);
+    assert.equal(fs.setHold(2.5), 2.5);
+    rec.draws.length = 0; fs.setHoldClock(4.6); fs.step(1 / 60);
+    const pulled = rec.draws.find(isPull);
+    assert.ok(pulled && Math.abs(pulled.u.uRate - (1 - Math.exp(-2.5 / 60))) < 1e-12 && fs.holdStats().rate === 2.5, 'the strength it is given');
+    fs.setHold(0);
+    rec.draws.length = 0; fs.setHoldClock(4.7); fs.step(1 / 60);
+    assert.equal(rec.draws.filter(isPull).length, 0, 'a strength of 0: no pull');
+
+    // The sphere: its own engine steps the hand with the jets' clock and the strength it is told, before the flow is
+    // worked on, and then the piece's own symmetries again; and it leaves its eddies of noise out while the hand holds
+    // the flow to an assignment (told a strength of 0, the fluid is alone again, eddies and all).
+    const sphereFs = (spec) => new Set([1, 2, 3, 4, 5, 6].map((w) => buildFaceShader(spec, w)));
+    const S = { hold: sphereFs(HOLD_VEL_S_SPEC), sync: sphereFs(SYNC_VEL_SPEC), curl: sphereFs(CURL_SPEC), vort: sphereFs(VORTICITY_SPEC) };
+    const isS = (set) => (e) => !!(e && e.p && set.has(e.p.fs));
+    const sPull = (e) => isS(S.hold)(e) && e.u.uCopy === 0;
+    const sd = piece('*532', 't2.1.1.1'), sf = engine(sd);
+    let t = run(sf, 45);
+    rec.draws.length = 0; sf.setHoldClock(t += 0.1); sf.step(1 / 60);
+    let sst = sf.holdStats(), sstep = rec.draws, sat = sstep.findIndex(sPull);
+    assert.ok(sst.on && sst.kind === 'S' && sst.pulls > 0 && sat >= 0, `the sphere's hand pulls (${sst.pulls})`);
+    assert.ok(Math.abs(sst.clock - t) < 1e-12, `with the jets' clock it is told (${sst.clock})`);
+    assert.ok(isS(S.sync)(sstep[sat + 1]) && isS(S.curl)(sstep[sat + 2]) && sstep.findIndex(isS(S.vort)) > sat + 2, 'before the flow is worked on, and then the piece\'s own symmetries again');
+    let svort = sstep.find(isS(S.vort));
+    assert.ok(Math.abs(sstep[sat].u.uRate - (1 - Math.exp(-sst.rate * Math.min(0.1, svort.u.uDt)))) < 1e-12 && svort.u.uDt === 1 / 60, 'by the time this step advances');
+    assert.equal(svort.u.uCalm, 1, 'no eddies of noise while the hand holds the flow');
+    assert.match(svort.p.fs, /if\s*\(\s*uCurlStrength\s*>\s*0\.0\s*&&\s*sp0\s*>\s*0\.05\s*&&\s*uCalm\s*<\s*0\.5\s*\)\s*\{/, 'the noise is left out where the vorticity is told to be calm');
+    const slate = halfCadence(sf, t += 0.1, sPull, isS(S.vort));
+    t += 0.6;
+    assert.ok(slate && Math.abs(slate.pull.u.uRate - (1 - Math.exp(-sf.holdStats().rate * Math.min(0.1, slate.dt)))) < 1e-12, `a step that carries the time of one left out: the sphere's hand pulls by it (${slate && slate.dt})`);
+    assert.equal(sf.setHold(2.25), 2.25);
+    rec.draws.length = 0; sf.setHoldClock(t += 0.1); sf.step(1 / 60);
+    sst = sf.holdStats(); sat = rec.draws.findIndex(sPull); svort = rec.draws.find(isS(S.vort));
+    assert.ok(sst.rate === 2.25 && Math.abs(rec.draws[sat].u.uRate - (1 - Math.exp(-2.25 / 60))) < 1e-12, 'the strength reaches the sphere\'s step');
+    sf.setHold(0);
+    rec.draws.length = 0; sf.setHoldClock(t += 0.1); sf.step(1 / 60);
+    assert.ok(rec.draws.filter(sPull).length === 0 && rec.draws.find(isS(S.vort)).u.uCalm === 0, 'told a strength of 0: no pull, and the eddies are back');
+    sf.setHold(null);
+    sf.setDomain(piece('*532', ''), { preserve: false, burst: false, chart: 'disc' });
+    rec.draws.length = 0; sf.setHoldClock(t += 0.1); sf.step(1 / 60);
+    assert.ok(rec.draws.filter(sPull).length === 0 && rec.draws.find(isS(S.vort)).u.uCalm === 0, 'no assignment: no pull, and the eddies as ever');
+  } finally {
+    rec.restore();
+    resetFlags();
+    tcClear();
+  }
+
+  // The loop: every step of the fluid with the jets is told the jets' clock first: a step of the jets, a frame and a shot.
+  const loopRec = recordingGl();
+  try {
+    resetFlags(); loopRec.page();
+    const m = makeModel('*632');
+    tcClear(); tcSet({ ...tcParse('t2.1.0.1'), sig: tcSigOf(m) });
+    const loop = createFluidLoop({
+      canvas: loopRec.overlay, getModel: () => m, getPrintKind: () => 'jets', getChartKind: () => 'disc', getUhpAngle: () => 0,
+      isDark: () => true, isShown2: () => true, isDecomposing: () => false, request: () => {},
+      getDisc: () => ({ rect: () => ({ width: 800, height: 600 }), stop: () => {}, paintView: () => ({ W: 800, H: 600, targetPx: 20, originScale: 200 }) }),
+    });
+    loop.applyOnLoad();
+    let told = null;
+    const steps = [], f = loop.gl, setClock = f.setHoldClock, step = f.step;
+    f.setHoldClock = (c) => { told = c; return setClock.call(f, c); };
+    f.step = (...a) => { steps.push({ told, jets: loop.jetsState().clock }); told = null; return step.apply(f, a); };
+    assert.equal(loop.jetsStep(4), 4, 'the jets are stepped');
+    const byJets = steps.length;
+    for (let i = 0; i < 3; i++) assert.equal(loop.stepAndRender(1 / 60), true, 'a frame');
+    const byFrames = steps.length - byJets;
+    loop.markDirty();
+    loop.stepForShot({ width: 800, height: 600 }, 1);
+    const byShot = steps.length - byJets - byFrames;
+    assert.ok(byJets === 4 && byFrames >= 3 && byShot >= 1, `the fluid was stepped by the jets (${byJets}), by frames (${byFrames}) and for a shot (${byShot})`);
+    for (const s of steps) assert.ok(s.told !== null && s.told === s.jets, `each step is told the jets' clock first (${s.told} against ${s.jets})`);
+    assert.ok(steps[steps.length - 1].jets > steps[0].jets && steps[0].jets > 0, 'and the clock goes on');
+  } finally {
+    loopRec.restore();
+    resetFlags();
+    tcClear();
+  }
 });
 
 test('round a corner, two jets of two kinds stand a whole wedge apart or more: a corner\'s nozzle leans to a mirror that costs nothing, or stands in the middle of its wedge where both cost', () => {
