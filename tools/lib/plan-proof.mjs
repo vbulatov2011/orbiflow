@@ -212,8 +212,9 @@
 // pair of values, and says how often; three inputs that must meet at particular values may never meet in it: keep a
 // lever's edges few enough for a whole grid where you can, and cut a long run in two where you cannot. And a phone
 // with no touch: no row is one, since no detector makes one, but a unit test that dresses a factory by hand does
-// (`createSphereFluidGL(gl, { isPhone: true })`): a lane whose factory is dressed so adds
-// `rows: [...DEVICE_ROWS, ...DRESSED_ROWS]` to proveLevers.
+// (`createSphereFluidGL(gl, { isPhone: true })`), and so does, on every phone, a factory that is given isPhone and
+// no isTouch (step 3: createFluidZoomGL, createFluidSphereZoomGL, createFluidCuspGL, createFluidHypZoomGL): a lane
+// whose factory is dressed so, or is one of those, adds `rows: [...DEVICE_ROWS, ...DRESSED_ROWS]` to proveLevers.
 // ====================================================================================================================
 //
 // HOW THE TEXT IS READ (regionsOf, below), for the rules and for the spoilings. With no parser beyond what Node has:
