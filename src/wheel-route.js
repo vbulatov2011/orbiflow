@@ -71,11 +71,8 @@ export function createModifierTracker(
 const mods = createModifierTracker();
 /** Ensure live modifier keydown/keyup/blur listeners are attached (once; in a browser). */
 export const watchModifiers = () => mods.watch();
-/** Is each modifier key currently down, as far as the focused page has observed? */
+/** Is the Control key currently down, as far as the focused page has observed? */
 export const ctrlHeld = () => mods.held('ctrl');
-export const altHeld = () => mods.held('alt');
-export const metaHeld = () => mods.held('meta');
-export const shiftHeld = () => mods.held('shift');
 /**
  * Whether `mod` ('ctrl' | 'alt' | 'meta' | 'shift') should count as actively held on wheel event `ev`.
  * Untrusted synthetic events honor their modifier bit directly; trusted browser events require an observed keydown.
