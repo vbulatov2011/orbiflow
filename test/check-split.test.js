@@ -8,9 +8,10 @@
 // registry's order, a name the options give set only once the sections have loaded, a statement doubled, a byte of a
 // marker, emit() not counting its n/a lines, the registry's loop above its list, a change inside a statement known by
 // its place alone, two such neighbours changed, a setter imported under another setter's name, the registry's list
-// under another list's name or from another file, a helper nothing loads. Then, on this tree and on the fixture, the
-// form every commit of the split keeps: each file of tools/check/ imports every shared name it uses, and writes none it
-// imports.
+// under another list's name or from another file, a helper nothing loads, the registry imported by a file (the entry,
+// the harness, a helper, a file of sections) or loaded in the entry's head, a setter whose parameter has the name it
+// sets. Then, on this tree and on the fixture, the form every commit of the split keeps: each file of tools/check/
+// imports every shared name it uses, and writes none it imports.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -292,6 +293,14 @@ test('--verify: the split held to the file it was made from; each spoiling of it
   /** The line of the import statement of a text that holds `name`. */
   const importLineOf = (text, name) => { const L = text.split('\n'); let i = L.findIndex((l) => l.includes(name)); assert.ok(i >= 0, `not found: ${name}`); while (i > 0 && !L[i].startsWith('import')) i--; return i + 1; };
   const swap = (text, a, b) => { const lines = text.split('\n'), i = lines.findIndex((l) => l.startsWith(a)); assert.ok(lines[i + 1].startsWith(b), `${a} then ${b}`); [lines[i], lines[i + 1]] = [lines[i + 1], lines[i]]; return lines.join('\n'); };
+  // the oracle's form of the registry: its list alone, the entry importing the list (by `names`) and looping over it
+  // between its markers in place of its await of the registry
+  const reg = `./${path.posix.relative(TOOLS, REGISTRY)}`, files = `./${path.posix.relative(TOOLS, CHECK_DIR)}`;
+  const loop = 'for (const f of FILES) await import(new URL(`' + files + '/${f}`, import.meta.url).href);';
+  const entryLoop = (names, list = (s) => s) => ({
+    [REGISTRY]: (s) => list(s.replace(/^for \(const f of FILES\) .*\n/m, '')),
+    [ENTRY]: (s) => s.replace(`await import('${reg}');`, loop).replace("import { fileURLToPath } from 'node:url';\n", `import { fileURLToPath } from 'node:url';\nimport { ${names} } from '${reg}';\n`),
+  });
 
   await t.test('a clean split passes: the old file read from a file or from a commit; each kind of rewrite listed', () => {
     assert.deepEqual(verifySplit(dir, CHECK, OLD).faults, []);
@@ -386,13 +395,7 @@ test('--verify: the split held to the file it was made from; each spoiling of it
     }
   });
   await t.test("the registry's list imported under another list's name, where the entry holds the loop (as the oracle's trial does)", () => {
-    const reg = `./${path.posix.relative(TOOLS, REGISTRY)}`, files = `./${path.posix.relative(TOOLS, CHECK_DIR)}`;
-    const loop = 'for (const f of FILES) await import(new URL(`' + files + '/${f}`, import.meta.url).href);';
     const other = (s) => { const m = /^export const FILES = \[\n([^]*?)\n\];$/m.exec(s); return `${s}export const OTHER = [\n${m[1].split('\n').reverse().join('\n')}\n];\n`; };
-    const entryLoop = (names, list = (s) => s) => ({
-      [REGISTRY]: (s) => list(s.replace(/^for \(const f of FILES\) .*\n/m, '')),
-      [ENTRY]: (s) => s.replace(`await import('${reg}');`, loop).replace("import { fileURLToPath } from 'node:url';\n", `import { fileURLToPath } from 'node:url';\nimport { ${names} } from '${reg}';\n`),
-    });
     assert.deepEqual(spoiled(entryLoop('FILES')), [], 'the loop in the entry, over the list it imports: a clean split');
     const why = `the registry's list goes by its own name, from ${REGISTRY} (the loop that loads its files is known by the name of the list it goes over)`;
     const after = entryLoop('OTHER as FILES')[ENTRY](fs.readFileSync(path.join(dir, ENTRY), 'utf8'));
@@ -415,6 +418,58 @@ test('--verify: the split held to the file it was made from; each spoiling of it
       { where: `${OLD}:${lineOf(CHECK, 'console.log(said.join(')}`, what: "missing: console.log(said.join('\\n'));" },
       { where: `${ENTRY}:${lineOf(after, 'setCurrentSection(0);')}`, what: 'a statement the old file does not have: setCurrentSection(0);' },
       { where: `${ENTRY}:${lineOf(after, 'console.log(said.join(')}`, what: "a statement the old file does not have: console.log(said.join('\\n\\n'));" },
+    ]);
+  });
+  await t.test("the registry loaded anywhere but where the entry awaits it: imported by the entry (bare, or its list), the harness, a helper, a file of sections, or loaded in the entry's head; each at its line (the third review, M1)", () => {
+    const read = (rel) => (fs.existsSync(path.join(dir, rel)) ? fs.readFileSync(path.join(dir, rel), 'utf8') : '');
+    const from = (rel) => { const r = path.posix.relative(path.posix.dirname(rel), REGISTRY); return r.startsWith('.') ? r : `./${r}`; };
+    const looped = (rel, how) => `${how} ${REGISTRY}, the registry, whose loop loads every file of sections: ${how === 'imports' ? `an import is linked before ${rel} runs a line, so they would register then` : 'they would register at this line'}, out of their place (the registry is loaded where ${ENTRY} awaits it between its markers, and nowhere else)`;
+    const listed = (how) => `${how} ${REGISTRY}, the registry, which holds its list alone: ${ENTRY}, whose loop goes over that list, has it by an import of the list, and nothing else loads it`;
+    const harnessFrom = `} from './${path.posix.relative(TOOLS, HARNESS)}';\n`, set = "setBase(opt['server-url'] || opt.url || '');\n";
+    const helper = `${HELPERS}/shared.mjs`, file = `${CHECK_DIR}/one/${slugOf(NAMES.na)}.mjs`, fresh = `${HELPERS}/load.mjs`;
+    const top = (line) => (s) => `${line}\n${s}`, afterHarness = (line) => (s) => s.replace(harnessFrom, `${harnessFrom}${line}\n`);
+    const headLoad = `const { FILES } = await import('${from(ENTRY)}');`;
+    for (const [edits, rel, line, what] of [
+      [{ [ENTRY]: afterHarness(`import '${from(ENTRY)}';`) }, ENTRY, `import '${from(ENTRY)}';`, looped(ENTRY, 'imports')],
+      [{ [ENTRY]: afterHarness(`import { FILES } from '${from(ENTRY)}';`) }, ENTRY, `import { FILES } from '${from(ENTRY)}';`, looped(ENTRY, 'imports')],
+      [{ [HARNESS]: top(`import '${from(HARNESS)}';`) }, HARNESS, `import '${from(HARNESS)}';`, looped(HARNESS, 'imports')],
+      [{ [helper]: top(`import '${from(helper)}';`) }, helper, `import '${from(helper)}';`, looped(helper, 'imports')],
+      [{ [ENTRY]: afterHarness(`import './${path.posix.relative(TOOLS, fresh)}';`), [fresh]: top(`import '${from(fresh)}';`) }, fresh, `import '${from(fresh)}';`, looped(fresh, 'imports')],
+      [{ [file]: top(`import '${from(file)}';`) }, file, `import '${from(file)}';`, looped(file, 'imports')],
+      [{ [ENTRY]: (s) => s.replace(set, `${set}${headLoad}\n`) }, ENTRY, headLoad, looped(ENTRY, 'loads')],
+      // the oracle's form (the registry its list alone, the entry looping over the list it imports): a helper's import of
+      // the list; the entry's loading of it in place of its import
+      [{ ...entryLoop('FILES'), [helper]: top(`import { FILES } from '${from(helper)}';`) }, helper, `import { FILES } from '${from(helper)}';`, listed('imports')],
+      [{ ...entryLoop('FILES'), [ENTRY]: (s) => entryLoop('FILES')[ENTRY](s).replace(`import { FILES } from '${reg}';\n`, '').replace(loop, `${headLoad}\n${loop}`) }, ENTRY, headLoad, listed('loads')],
+    ]) {
+      const after = edits[rel](read(rel));
+      assert.deepEqual(spoiled(edits), [{ where: `${rel}:${lineOf(after, line)}`, what }], `${rel}: ${line}`);
+    }
+    assert.deepEqual(spoiled(entryLoop('FILES')), [], "the good forms: the entry's await of the registry that loops (the first subtest), the entry's import of the list it loops over");
+  });
+  await t.test('a setter whose parameter has the name it sets writes its parameter: no setter, said at its line, in the form of an arrow and of a function; a parameter of a name of its own makes one (the third review, M2)', () => {
+    const harnessText = fs.readFileSync(path.join(dir, HARNESS), 'utf8'), entryText = fs.readFileSync(path.join(dir, ENTRY), 'utf8');
+    const swapIn = (was, is) => ({ [HARNESS]: (s) => s.replace(was, is) });
+    const SB = 'export const setBrowser = (v) => { browser = v; };', SA = 'export const setBase = (v) => { base = v; };', SC = 'export const setCurrentSection = (v) => { currentSection = v; };';
+    for (const is of ['export const setBrowser = (value) => { browser = value; };', 'export const setBrowser = (setBrowser) => { browser = setBrowser; };']) assert.deepEqual(spoiled(swapIn(SB, is)), [], is);
+    assert.deepEqual(spoiled(swapIn(SC, 'export function setCurrentSection(v) { currentSection = v; }')), [], 'a function of the same form');
+    const no = (name, sets) => ({ where: `${HARNESS}:${lineOf(harnessText, `export const ${name} = `)}`, what: `${name} is no setter: the ${sets} it assigns is bound inside it (its parameter has that name), so a call of it writes its parameter and the harness's ${sets} never changes (a setter's parameter takes a name of its own); its calls are not read back as the entry's assignments` });
+    // each call of it the entry makes is then said as it stands: none is read back as the assignment it stood for
+    assert.deepEqual(spoiled(swapIn(SB, 'export const setBrowser = (browser) => { browser = browser; };')), [
+      no('setBrowser', 'browser'),
+      { where: `${ENTRY}:${lineOf(entryText, "setBrowser('the browser');")}`, what: `differs from the old file's line ${lineOf(CHECK, "browser = 'the browser';")} (the one statement of the split where it stood): its line 1, column 1: was "browser = 'the browser';", is "setBrowser('the browser');"` },
+    ]);
+    assert.deepEqual(spoiled(swapIn(SA, 'export const setBase = (base) => { base = base; };')), [
+      no('setBase', 'base'),
+      { where: `${HARNESS}:${lineOf(harnessText, 'export let base;')}`, what: `differs from the old file's line ${lineOf(CHECK, 'let base = ')}: its line 1, column 9: was "let base = opt['server-url'] || opt.url || '';", is "let base;"` },
+      { where: `${ENTRY}:${lineOf(entryText, 'setBase(')}`, what: "a statement the old file does not have: setBase(opt['server-url'] || opt.url || '');" },
+    ]);
+    assert.deepEqual(spoiled(swapIn(SC, 'export function setCurrentSection(currentSection) { currentSection = currentSection; }')), [
+      no('setCurrentSection', 'currentSection'),
+      { where: `${OLD}:${lineOf(CHECK, 'for (const s of SECTIONS)')}`, what: 'missing: for (const s of SECTIONS) {' },
+      { where: `${OLD}:${lineOf(CHECK, 'currentSection = null;\nconsole.log(')}`, what: 'missing: currentSection = null;' },
+      { where: `${ENTRY}:${lineOf(entryText, 'for (const s of SECTIONS)')}`, what: 'a statement the old file does not have: for (const s of SECTIONS) {' },
+      { where: `${ENTRY}:${lineOf(entryText, 'setCurrentSection(null);')}`, what: 'a statement the old file does not have: setCurrentSection(null);' },
     ]);
   });
   await t.test('a fault exits 1 and is named; a wrong call exits 2', () => {

@@ -24,11 +24,14 @@
 //                                                 file, or <commit>:tools/check.mjs read through git): every top-level
 //                                                 statement of it, with the comments above it, found byte for byte and
 //                                                 once among the split's files, in its order, the sections registering
-//                                                 in its order; each name a file uses imported from where it stands now,
-//                                                 the split's own (a setter, the registry's list) by its own name; the
-//                                                 harness and every helper loaded by an import; nothing else but the
-//                                                 spec's rewrites, each listed by kind. Writes
-//                                                 nothing. Exit 0: it holds; 1: it does not, each fault by file and line
+//                                                 in its order where the entry loads them between its markers, and
+//                                                 nowhere else (no file imports a registry that loads them); each name
+//                                                 a file uses imported from where it stands now, the split's own (a
+//                                                 setter, the registry's list) by its own name; a setter writing the
+//                                                 harness's binding (its parameter a name of its own); the harness and
+//                                                 every helper loaded by an import; nothing else but the spec's
+//                                                 rewrites, each listed by kind. Writes nothing. Exit 0: it holds; 1:
+//                                                 it does not, each fault by file and line
 //   --place <id or start of a name>=<area>        the home of a section the map does not know (each such section needs
 //                                                 one: it is never guessed)
 //   --dry                                         say what it would do; write nothing
@@ -865,10 +868,13 @@ function registryStage(tree) {
 // entry, the harness, the helpers, the files of sections); in the old file's order within its file, and what stays in
 // the entry (a name the options give set by it, too) in the old file's region, before, between or after the markers;
 // one statement of sections a file, the sections registering in the old file's order as the entry and the registry load
-// them (the registry's list before its loop); each name a file uses imported, from the file that now holds it, and each
-// of the split's own names (a setter, the registry's list), which are read by the name a file calls them by, imported
-// by that name from the file that declares it; the harness and every helper reached by an import from the entry or a
-// file of sections (a helper nothing loads never runs); and nothing else in them but the rewrites the tests' spec
+// them (the registry's list before its loop), and loaded nowhere else: no file imports a registry that holds the loop
+// (an import is linked before its file runs a line), and none but the entry imports the list of one that does not; each
+// name a file uses imported, from the file that now holds it, and each of the split's own names (a setter, the
+// registry's list), which are read by the name a file calls them by, imported by that name from the file that declares
+// it; a setter counted as one only where it writes the harness's binding it names (a parameter of that name, which the
+// scope reader sees, makes it write the parameter); the harness and every helper reached by an import from the entry or
+// a file of sections (a helper nothing loads never runs); and nothing else in them but the rewrites the tests' spec
 // allows, each listed by kind. What the split adds (an import, a setter, `here`, the registry and its loop) is judged by
 // what it does, not by this program's words for it, so a split made another way is held to the same rules. It reads
 // with this program's own reader: the selector's tokens and statements, and the scope reader above. A fault is named by
@@ -1040,21 +1046,30 @@ function normalOf(f, st, { old = false, region = '', keepCount = false, setters 
   return { text: pieceWith(f, st, edits), did, sites };
 }
 
-/** A setter of the harness, `[export] const setX = (v) => { x = v; };` or `[export] function setX(v) { x = v; }`: { name, sets }, or null. */
+/**
+ * A statement of the form of a setter of the harness, `[export] const setX = (v) => { x = v; };` or `[export] function
+ * setX(v) { x = v; }`: { name, sets, shadowed }, or null. `shadowed`: the x it assigns is not the harness's binding but
+ * a name bound inside the setter (the scope reader above finds no free use of a name at the assignment: in this form
+ * the one local is its parameter, so the parameter is named x), and a call of it writes that local, never the
+ * harness's x: such a statement is no setter.
+ */
 function setterIn(f, st) {
   const t = f.toks;
   let k = st.a;
   if (isId(t[k], 'export')) k++;
-  const body = (o) => isP(t[o], '{') && isId(t[o + 1]) && isP(t[o + 2], '=') && isId(t[o + 3]) && isP(t[o + 4], ';') && isP(t[o + 5], '}') ? { sets: t[o + 1].v, v: t[o + 3].v, end: o + 5 } : null;
+  const body = (o) => isP(t[o], '{') && isId(t[o + 1]) && isP(t[o + 2], '=') && isId(t[o + 3]) && isP(t[o + 4], ';') && isP(t[o + 5], '}') ? { sets: t[o + 1].v, v: t[o + 3].v, end: o + 5, assigns: o + 1 } : null;
+  let s = null;
   if (isId(t[k], 'const') && isId(t[k + 1]) && isP(t[k + 2], '=') && isP(t[k + 3], '(') && isId(t[k + 4]) && isP(t[k + 5], ')') && isP(t[k + 6], '=') && isP(t[k + 7], '>')) {
     const b = body(k + 8);
-    if (b && b.v === t[k + 4].v && (b.end === st.b || (b.end + 1 === st.b && isP(t[st.b], ';')))) return { name: t[k + 1].v, sets: b.sets };
+    if (b && b.v === t[k + 4].v && (b.end === st.b || (b.end + 1 === st.b && isP(t[st.b], ';')))) s = { name: t[k + 1].v, b };
   }
-  if (isId(t[k], 'function') && isId(t[k + 1]) && isP(t[k + 2], '(') && isId(t[k + 3]) && isP(t[k + 4], ')')) {
+  if (!s && isId(t[k], 'function') && isId(t[k + 1]) && isP(t[k + 2], '(') && isId(t[k + 3]) && isP(t[k + 4], ')')) {
     const b = body(k + 5);
-    if (b && b.v === t[k + 3].v && b.end === st.b) return { name: t[k + 1].v, sets: b.sets };
+    if (b && b.v === t[k + 3].v && b.end === st.b) s = { name: t[k + 1].v, b };
   }
-  return null;
+  if (!s) return null;
+  const writesOuter = freeUsesOf(t, st.a, st.b).some((u) => u.k === s.b.assigns);
+  return { name: s.name, sets: s.b.sets, shadowed: !writesOuter };
 }
 /** `here` worked out again: `[export] const here = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', ...);` naming tools/ from where the file stands. */
 function hereIn(f, st) {
@@ -1236,9 +1251,18 @@ export function verifySplit(root, oldText, label = 'the old file') {
     }
   };
   if (harness) matchIn(harness, {});
-  // the setters: a statement of the harness of their form that is none of the old file's
+  // the setters: a statement of the harness of their form that is none of the old file's, and writes the harness's
+  // binding it names (one whose parameter has that name writes its parameter: no setter, and its calls are not read
+  // back as assignments; it is said below)
   const setters = new Map();
-  if (harness) for (const st of harness.sts) { if (st.old !== undefined || st.import) continue; const s = setterIn(harness, st); if (s) { setters.set(s.name, s.sets); st.setter = s; } }
+  if (harness) {
+    for (const st of harness.sts) {
+      if (st.old !== undefined || st.import) continue;
+      const s = setterIn(harness, st);
+      if (s && s.shadowed) st.shadowed = s;
+      else if (s) { setters.set(s.name, s.sets); st.setter = s; }
+    }
+  }
   matchIn(entry, { setters });
   const sectionFiles = files.filter((f) => f.role === 'section'), helperFiles = files.filter((f) => f.role === 'helper');
   for (const f of [...helperFiles, ...sectionFiles]) matchIn(f, {});
@@ -1283,7 +1307,11 @@ export function verifySplit(root, oldText, label = 'the old file') {
   let hereFile = null;
   for (const { f, st } of leftovers()) {
     if (f === harness && st.setter) { allow('a setter of the harness', at(f, st.first), `${st.setter.name} sets ${st.setter.sets}`); st.own = 'setter'; }
-    else if ((f === harness || f.role === 'helper') && hereIn(f, st)) { allow('here worked out again (tools/)', at(f, st.first)); st.own = 'here'; hereFile = hereFile || f; }
+    else if (f === harness && st.shadowed) {
+      const { name, sets } = st.shadowed;
+      st.own = 'shadowed';
+      fault(at(f, st.first), `${name} is no setter: the ${sets} it assigns is bound inside it (its parameter has that name), so a call of it writes its parameter and the harness's ${sets} never changes (a setter's parameter takes a name of its own); its calls are not read back as the entry's assignments`);
+    } else if ((f === harness || f.role === 'helper') && hereIn(f, st)) { allow('here worked out again (tools/)', at(f, st.first)); st.own = 'here'; hereFile = hereFile || f; }
     else if (f === registry && listIn(f, st)) { st.own = 'list'; st.list = listIn(f, st); allow('the registry: its list of files', at(f, st.first), `${st.list.name}, ${st.list.files.length} files`); }
     else if ((f === registry || f === entry) && loopIn(f, st)) { st.own = 'loop'; st.loop = loopIn(f, st); allow(`the loop that loads the registry's files one by one (in ${f === entry ? 'the entry' : 'the registry'})`, at(f, st.first)); }
     else if (f === entry && awaitsIn(f, st)) { st.own = 'awaits'; st.awaits = awaitsIn(f, st); allow(st.awaits === REGISTRY ? 'the entry awaits the registry' : 'a file of sections loaded where its statement stood', at(f, st.first), st.awaits); }
@@ -1482,7 +1510,9 @@ export function verifySplit(root, oldText, label = 'the old file') {
   // that declares it, or a file could call one setter by another's name, and --verify would read what it does not do
   const ownNames = new Map([...setters.keys()].map((n) => [n, { home: HARNESS, what: 'a setter', why: 'each call of it is read back as the assignment its name stands for' }]));
   for (const f of files) for (const st of f.sts) if (st.own === 'list') ownNames.set(st.list.name, { home: f.rel, what: "the registry's list", why: 'the loop that loads its files is known by the name of the list it goes over' });
-  const splitNames = new Set(ownNames.keys());
+  // (a setter whose parameter shadows its binding, said above, is a name of the split's too: its import is no reason
+  // for more words)
+  const splitNames = new Set([...ownNames.keys(), ...(harness ? harness.sts.filter((st) => st.own === 'shadowed').map((st) => st.shadowed.name) : [])]);
   const roleWords = { entry: 'the entry', harness: 'the harness', registry: 'the registry', helper: 'a helper', section: 'a file of sections' };
   for (const f of files) {
     const imported = new Set(), declared = new Set(), oldReads = new Set(), said = new Set();
@@ -1508,6 +1538,18 @@ export function verifySplit(root, oldText, label = 'the old file') {
       if (f === registry) { fault(where, 'the registry imports: it holds its list of files and the loop that loads them, nothing else'); continue; }
       if (to === ENTRY) { fault(where, `imports ${ENTRY}, which waits on the files it loads`); continue; }
       if (target && target.role === 'section') { fault(where, `imports ${to}, a file of sections: its sections would register when ${f.rel} loads, out of their place`); continue; }
+      // the registry is loaded one way: where it holds the loop, by the entry's `await import(...)` of it between the
+      // markers (the statement of its own, above); where it holds its list alone (the oracle's form), by the entry's
+      // import of that list, for the entry's own loop. Any other file's import of it, bare, of its list or as a
+      // helper's own, and any import or loading of it by the entry where it holds the loop, loads every section out of
+      // its place: an import is linked before its file runs a line (from the entry: before its guard, its options and
+      // its setBase(...)), a loading runs where it stands
+      if (target && target.role === 'registry' && (rLoop || f !== entry || !st.import)) {
+        const verb = st.import ? 'imports' : 'loads';
+        if (rLoop) fault(where, `${verb} ${to}, the registry, whose loop loads every file of sections: ${st.import ? `an import is linked before ${f.rel} runs a line, so they would register then` : 'they would register at this line'}, out of their place (the registry is loaded where ${ENTRY} awaits it between its markers, and nowhere else)`);
+        else fault(where, `${verb} ${to}, the registry, which holds its list alone: ${ENTRY}, whose loop goes over that list, has it by an import of the list, and nothing else loads it`);
+        continue;
+      }
       if (!target && !oldModules.has(to)) { fault(where, `imports ${to}, which the old file does not import (what that module runs as it loads would run)`); continue; }
       let ok = true;
       const bad = (what) => { ok = false; fault(where, what); };
