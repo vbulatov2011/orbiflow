@@ -36,3 +36,13 @@ export function pieceBurst({ printKind }) {
   };
   return domainOpts.burst;
 }
+
+/** Under a slider, the Jets' sources get a slack slice of their own (runSliderSlackSlice): a field of the staged rebuild. */
+export function jetsSlice({ printKind }) {
+  const staged = {
+  //<<< src/fluid-loop.js:599
+          needsJets: printKind === 'jets',
+  //>>>
+  };
+  return staged.needsJets;
+}

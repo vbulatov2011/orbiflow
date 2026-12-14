@@ -43,6 +43,15 @@ export function pieceBurst(dev, s) {
         return printKind === 'fluid';
 }
 
+/**
+ * Under a slider, whether the Jets' sources get a slack slice of their own between the piece's build and its upload
+ * (runSliderSlackSlice: the staged rebuild's `needsJets`), so that the two builds never stack in one slice.
+ */
+export function jetsSlice(dev, s) {
+  const { printKind } = s;
+          return printKind === 'jets';
+}
+
 export const LEVERS = Object.freeze({
   engineRetuning: {
     from: 'src/fluid-loop.js:392',
@@ -67,6 +76,14 @@ export const LEVERS = Object.freeze({
     when: 'view',
     reads: ['printKind'],
     edges: { printKind: ['fluid', 'jets', 'waves'] },
+    odd: '',
+  },
+  jetsSlice: {
+    from: 'src/fluid-loop.js:599',
+    dev: 'none',
+    when: 'event',
+    reads: ['printKind'],
+    edges: { printKind: ['jets', 'fluid', 'waves'] },
     odd: '',
   },
 });

@@ -23,7 +23,7 @@ import { request as defaultRequest, later as defaultLater, cancelLater as defaul
 import { speedAfter, swipeGain } from './swipe-force.js';
 import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
 import { deviceView } from './device-profile.js';
-import { engineRetuning, engineTuning, pieceBurst } from './plan-fluid-loop.js';
+import { engineRetuning, engineTuning, pieceBurst, jetsSlice } from './plan-fluid-loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -565,6 +565,7 @@ export function createFluidLoop(deps) {
     return np && np.M ? mul(oldPic.M, inv(np.M)) : null;
   };
 
+  const sliceIn = { printKind: '' };
   function runSliderSlackSlice() {
     slackQueued = false;
     const m = deps.getModel();
@@ -600,13 +601,14 @@ export function createFluidLoop(deps) {
         if (fluidDomain.kind === 'H' && next.kind === 'H') {
           newPicToDom = picToDomMatrix(m, next);
         }
+        sliceIn.printKind = printKind;
         stagedRebuild = {
           domain: next,
           key: nextKey,
           topo: nextTopo,
           newPicToDom,
           jets: null,
-          needsJets: printKind === 'jets',
+          needsJets: jetsSlice(devLoop, sliceIn),
         };
         slackQueued = true;
         return true;
