@@ -38,8 +38,10 @@
 //   branch       an `if (c)` into `if (!(c))`; the two branches of `c ? a : b` changed over
 // How literals and operators are found with no parser (not inside a comment, a string, a template or a regular
 // expression), where that can be wrong, and what is not reached: the head of tools/lib/plan-proof.mjs, "HOW THE
-// TEXT IS READ". A spoiled copy that does not parse is not a failed test: it is counted apart ("not valid") and is
-// this tool's fault. Left alone: LEVERS, BASE, and the lines that import or export from another module.
+// TEXT IS READ". A spoiled copy that does not parse is not a failed test: it is counted apart ("not valid"), is this
+// tool's fault, and leaves the exit as it is; the last line says how many were not tried that way (a number moved below
+// zero as a key of a table, `{ 0: 1 }` into `{ (-1): 1 }`, is one). Left alone: LEVERS, BASE, and the lines that
+// import or export from another module.
 //
 // How it is run, and why that is the same as running the whole test on each: a first pass runs the test with
 // PLAN_PROOF_ONLY=<the lever the spoiling stands in> and PLAN_PROOF_QUICK=20000, which proves that lever alone on the
@@ -195,7 +197,9 @@ async function main() {
   if (notValid.length) { console.log(`\n  not valid: ${notValid.length} spoiled cop${notValid.length === 1 ? 'y does' : 'ies do'} not parse. That is this tool's fault and no failed test; they were not tried:`); for (const s of notValid) console.log(`    '${s.id}'  ${planRel}:${s.line}:${s.col}`); }
   const hung = chosen.filter((s) => s.hung);
   if (hung.length) console.log(`\n  ${hung.length} did not end in ${RUN_MS / 60000} minutes and count as failed: ${hung.map((s) => `'${s.id}'`).join(', ')}`);
-  console.log(`\n${bad ? 'plan-mutate: NOT PROVEN' : 'plan-mutate: every spoiling fails the test, or is listed with its reason'}`);
+  // (a spoiling that does not parse was not tried: the verdict says how many, so that it is never read as "every one")
+  const untried = notValid.length ? `; ${notValid.length} of ${chosen.length} did not parse and ${notValid.length === 1 ? 'was' : 'were'} NOT TRIED (this tool's reading, not the test: 'not valid' above)` : '';
+  console.log(`\n${bad ? `plan-mutate: NOT PROVEN${untried}` : `plan-mutate: every spoiling ${notValid.length ? 'that parses ' : ''}fails the test, or is listed with its reason${untried}`}`);
   return bad ? 1 : 0;
 }
 

@@ -27,7 +27,11 @@
 //   node tools/plan-space.mjs --diff <commit>   that commit's plan modules are loaded beside this tree's (they
 //                                               import nothing but each other and the device profile); every
 //                                               lever, row and edge point whose value differs is printed, with the
-//                                               levers added and gone. --expect-none: exit 1 on any of them
+//                                               levers added and gone; every value a module exports that is no
+//                                               function, where it changed; and every module that no cell can
+//                                               compare and that changed, came or went (one with no LEVERS, as
+//                                               src/plan-pattern.js, by its code, comments aside): "NOT COMPARED".
+//                                               --expect-none: exit 1 on any of them
 //   --json                                      the same as JSON
 //   --dir <folder>                              another folder than src/ (the fixture's: test/fixtures/plan/src)
 //
@@ -44,7 +48,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DEVICE_ROWS } from '../src/device-profile.js';
 import { census, compare } from './lib/by-case.mjs';
-import { planFilesOf, loadPlan, rulesOf, gridOf, foldedValues, onRow, unreachableOf, diffLever, levelOf, show, WHENS } from './lib/plan-proof.mjs';
+import { planFilesOf, loadPlan, rulesOf, gridOf, foldedValues, onRow, unreachableOf, diffLever, levelOf, show, keyOf, regionsOf, WHENS } from './lib/plan-proof.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..');
 const opt = { mode: 'list', lever: '', device: '', commit: '', expectNone: false, json: false, dir: 'src' };
@@ -104,6 +108,22 @@ const findLever = (mods, word) => {
 const whenCounts = (levers) => Object.fromEntries(WHENS.map((w) => [w, levers.filter((l) => l.entry.when === w).length]));
 const isOdd = (l) => typeof l.entry.odd === 'string' && l.entry.odd.trim() !== '';
 const rowOf = (id) => DEVICE_ROWS.find((r) => r.id === id) || stop(2, `no row ${id}: ${DEVICE_ROWS.map((r) => r.id).join(', ')}`);
+/**
+ * A module's code with its comments taken out and each run of spacing in its code made one blank; its strings,
+ * templates and regular expressions as they are. Two versions of a module with no LEVERS are the same where this is.
+ */
+function codeOfModule(text) {
+  const out = [];
+  let run = '';
+  const flush = () => { if (run) out.push(run.replace(/\s+/g, ' ')); run = ''; };
+  for (const r of regionsOf(text)) {
+    if (r.kind === 'comment') run += ' ';
+    else if (r.kind === 'code') run += text.slice(r.from, r.to);
+    else { flush(); out.push(text.slice(r.from, r.to)); }
+  }
+  flush();
+  return out.join('').trim();
+}
 /** A lever's values at a level: the one, or the set (the first dozen of a long one, and how many there are). */
 const setOf = (values) => (values.length === 1 ? values[0] : `one of ${values.length}: ${values.slice(0, 12).join(' , ')}${values.length > 12 ? ' , …' : ''}`);
 
@@ -187,7 +207,7 @@ async function main() {
     Object.assign(json, { unreachable: list, cells, dressed, level });
   } else if (opt.mode === 'diff') {
     const before = await atCommit(opt.commit);
-    const diff = { commit: before.sha, added: [], gone: [], levers: [], cells: 0, differ: 0 };
+    const diff = { commit: before.sha, added: [], gone: [], levers: [], cells: 0, differ: 0, notCompared: [], values: [] };
     const now = new Map(mods.flatMap((m) => (m.levers || []).map((l) => [`${m.name}:${l.name}`, { m, l }])));
     const then = new Map(before.mods.flatMap((m) => (m.levers || []).map((l) => [`${m.name}:${l.name}`, { m, l }])));
     for (const k of now.keys()) if (!then.has(k)) diff.added.push(k);
@@ -199,6 +219,31 @@ async function main() {
       diff.cells += d.cells; diff.differ += d.count;
       diff.levers.push({ lever: k, ...d });
     }
+    // What has no cells to set against each other is said, not passed over: a module with no LEVERS on either side
+    // (src/plan-pattern.js), by its code (its comments and its spacing aside); and every value a module exports that
+    // is no function (a table, a constant), by its value. Each one that changed, came or went counts as a difference.
+    const byName = (list) => new Map(list.map((m) => [m.name, m]));
+    const modsThen = byName(before.mods), modsNow = byName(mods);
+    for (const name of [...new Set([...modsThen.keys(), ...modsNow.keys()])].sort()) {
+      const a = modsThen.get(name), b = modsNow.get(name);
+      if (!a || !b) {
+        // (a module with levers that came or went is told by its levers, as added or gone)
+        if (!((a || b).levers && (a || b).levers.length)) diff.notCompared.push({ module: name, how: !a ? 'added, with no levers' : 'gone, which had no levers' });
+      } else if (a.levers && b.levers) continue;
+      else if (a.levers) diff.notCompared.push({ module: name, how: 'its LEVERS went' });
+      else if (b.levers) diff.notCompared.push({ module: name, how: 'it has LEVERS now and had none' });
+      else if (codeOfModule(a.text) !== codeOfModule(b.text)) diff.notCompared.push({ module: name, how: 'no LEVERS, and its code changed' });
+    }
+    for (const [name, b] of modsNow) {
+      const a = modsThen.get(name);
+      if (!a) continue;
+      const values = (m) => new Map(Object.entries(m.module).filter(([k, v]) => typeof v !== 'function' && k !== 'LEVERS' && k !== 'BASE'));
+      const va = values(a), vb = values(b);
+      for (const k of [...new Set([...va.keys(), ...vb.keys()])].sort()) {
+        const was = va.has(k) ? keyOf({ value: va.get(k) }) : '(none)', is = vb.has(k) ? keyOf({ value: vb.get(k) }) : '(none)';
+        if (was !== is) diff.values.push({ value: `${name}:${k}`, before: was, after: is });
+      }
+    }
     say(`before: ${before.sha.slice(0, 7)} (${before.subject})   after: the tree at ${root}   ${dirRel}/plan-*.js`);
     for (const k of diff.gone) say(`gone:   ${k}`);
     for (const k of diff.added) say(`added:  ${k}`);
@@ -208,8 +253,10 @@ async function main() {
       for (const c of d.differ) say(`    ${c.row}${Object.keys(c.s).length ? `, ${show(c.s)}` : ''}:  ${c.before}  ->  ${c.after}`);
       if (d.count > d.differ.length) say(`    … and ${d.count - d.differ.length} more`);
     }
-    const drawn = diff.levers.filter((d) => d.drawn).length, any = diff.differ > 0 || diff.added.length > 0 || diff.gone.length > 0;
-    say(`${diff.levers.length} lever${diff.levers.length === 1 ? '' : 's'} in both, ${diff.cells} cells${drawn ? ` (${drawn} of them drawn, not every cell)` : ''}: ${diff.differ ? `${diff.differ} differ in ${diff.levers.filter((d) => d.count).length} lever${diff.levers.filter((d) => d.count).length === 1 ? '' : 's'}` : 'no cell differs'}; ${diff.added.length} added, ${diff.gone.length} gone`);
+    for (const v of diff.values) say(`value ${v.value}: ${v.before.slice(0, 120)}  ->  ${v.after.slice(0, 120)}`);
+    for (const n of diff.notCompared) say(`NOT COMPARED, no cells to set against each other: ${n.module}: ${n.how}`);
+    const drawn = diff.levers.filter((d) => d.drawn).length, any = diff.differ > 0 || diff.added.length > 0 || diff.gone.length > 0 || diff.values.length > 0 || diff.notCompared.length > 0;
+    say(`${diff.levers.length} lever${diff.levers.length === 1 ? '' : 's'} in both, ${diff.cells} cells${drawn ? ` (${drawn} of them drawn, not every cell)` : ''}: ${diff.differ ? `${diff.differ} differ in ${diff.levers.filter((d) => d.count).length} lever${diff.levers.filter((d) => d.count).length === 1 ? '' : 's'}` : 'no cell differs'}; ${diff.added.length} added, ${diff.gone.length} gone; ${diff.values.length} value${diff.values.length === 1 ? '' : 's'} changed; ${diff.notCompared.length} module${diff.notCompared.length === 1 ? '' : 's'} changed that no cell compares`);
     Object.assign(json, { diff });
     if (opt.json) console.log(JSON.stringify(json, null, 1)); else for (const line of out) console.log(line);
     return opt.expectNone && any ? 1 : 0;

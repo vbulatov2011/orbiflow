@@ -88,8 +88,11 @@
 //            taken for one of a single value). In a frame the engine keeps one `s` and one `out` and fills them: the
 //            move adds no allocation.
 //    The module imports './device-profile.js' and './plan-*.js' and nothing else, and names no window, document,
-//    navigator, clock, random, GL, `flag(` or `knob(` (rulesOf, below; test/plan-rules.test.js asks it of every
-//    src/plan-*.js).
+//    navigator, clock, random, GL, `flag(` or `knob(`, none of the browser's other globals (`innerWidth`,
+//    `matchMedia(`, `console`, …: NOT_NAMED, below), and none of device-profile.js's five readers of the browser and of
+//    a GL context (detectDevice, detectGovernorDevice, deviceProfile, readGlRenderer, readMaxTexSize). Comments and
+//    strings may say any of these; the code inside a template's `${…}` may not (rulesOf, below;
+//    test/plan-rules.test.js asks it of every src/plan-*.js).
 //
 // 4. DECLARE IT in the module's LEVERS:
 //        shutterTapCap: { from: 'src/fluid-gl.js:1934', dev: 'dev', when: 'frame',
@@ -119,12 +122,15 @@
 //    For each lever it tests three things. THE CUT: each block of the legacy function is git's lines of BASE at the
 //    lever's `from` (skipped, and said in the test's own words, where git does not have the commit: say so in your
 //    commit then). THE GRID: the legacy function and the plan function give the same value (Object.is; a record field
-//    by field; the same error where both throw) on every cell: all eighteen DEVICE_ROWS, under all six class names
-//    for s.devGl where the lever reads it, by the product of the edges. Up to two million cells every one is tried;
+//    by field, a Map or a Set entry by entry, and only of the same prototype; the same error where both throw) on
+//    every cell: all eighteen DEVICE_ROWS (a lever of dev 'none': one row, or one of each pair of flags where it reads
+//    s.devGl, which carries them), under all six class names for s.devGl where the lever reads it, by the product of
+//    the edges. Up to two million cells every one is tried;
 //    beyond, two million are drawn by a seeded generator, and the test says the seed, the count, and how often the
 //    rarest value and the rarest pair of values were drawn. THE WATCH: the plan function is handed `dev` and `s`
-//    behind a watch, and over the grid it must read every name of `reads` and no other, of `dev` only the three
-//    facts, and write nothing but `out`.
+//    behind a watch, and over the grid it must read every name of `reads` and no other (a question of a field's own
+//    presence, `Object.hasOwn(s, 'x')`, is a read of it), of `dev` and of s.devGl only the three facts, and write
+//    nothing but `out`; a lever of several values writes the same fields at every call.
 //    How a cell fills the legacy function's parameter: the cell's facts under the old names, which is isPhone and
 //    isTouch, the view's class under gpuClass, glGpuClass, gpuClassNow and gpuClassS alike, every field of s, and
 //    s.devGl's class under glGpuClass. Where the old lines left other names free (`ctx.SIM_RES`, `stepOpts`), say how
@@ -179,12 +185,14 @@
 // or a regular expression is touched.
 // Where it can be wrong: a regular expression straight after `)` or `]` (`if (x) /re/.test(y)`) is read as a
 // division, and its body as code; a `}` that ends an object literal and is followed by a division is read as the
-// start of a regular expression. A ternary's branches are found by counting brackets, `?` and `:`, so an arrow
+// start of a regular expression, and so is a division straight after a postfix `++` or `--` (`i++ / 2 / 3`: the 2 is
+// then never spoiled). A ternary's branches are found by counting brackets, `?` and `:`, so an arrow
 // function or an object literal written bare in a branch may be cut short: such a spoiling does not parse, and one
 // that does not parse is told apart from one the test failed on ("not valid") and counts as a fault of the tool, not
-// as a spoiling that failed. Not reached: numbers in hex, octal or binary and BigInts; what is inside a template;
-// arithmetic operators; a `switch`. The LEVERS table, BASE, and the lines that import or export from another module
-// are left as they are: they are not decisions.
+// as a spoiling that failed (a number moved below zero as the key of a table, `{ 0: 1 }`, is one). Not reached by the
+// spoilings: numbers in hex, octal or binary, with separators (`1_000`) and BigInts; what is inside a template (the
+// rules of purity do read the code of its `${…}`); arithmetic operators; a `switch`. The LEVERS table, BASE, and the
+// lines that import or export from another module are left as they are: they are not decisions.
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -362,32 +370,71 @@ export function statementsOf(text, code = codeOf(text)) {
 // ---------------------------------------------------------------------------------------------- a plan module's rules
 
 const MAY_IMPORT = /^\.\/(?:device-profile|plan-[^/]+)\.js$/;
-// What a pure module does not name, outside comments and strings. (`gl` is the word alone: glGpuClass is no GL.)
+// What a pure module does not name, outside comments and strings (and inside a template's `${…}`, which is code).
+// `gl` is the word alone: glGpuClass is no GL. The browser's other globals are refused where they stand bare
+// (`innerWidth`, `matchMedia(`; `s.innerWidth` is a fact the engine handed in), but for those the engines use as names
+// of their own (`top`, `parent`, `frames`, `location`): a lever's old text would be refused for them.
+// ./device-profile.js may be imported, but not its five readers of the browser and of a GL context.
 const NOT_NAMED = [
   [/\b(window|document|navigator|screen|globalThis|performance|Date|localStorage|requestAnimationFrame|setTimeout|setInterval|fetch|process)\b/g, (m) => `names ${m[1]}`],
+  [/(?<![\w$.])(self|sessionStorage|indexedDB|cancelAnimationFrame|requestIdleCallback|queueMicrotask|clearTimeout|clearInterval|XMLHttpRequest|WebSocket|Worker|postMessage|addEventListener|console|crypto|devicePixelRatio|innerWidth|innerHeight|outerWidth|outerHeight|visualViewport|matchMedia|getComputedStyle)(?![\w$])/g, (m) => `names ${m[1]}`],
+  [/\b(detectDevice|detectGovernorDevice|deviceProfile|readGlRenderer|readMaxTexSize)\b/g, (m) => `names ${m[1]}, which reads the browser or a GL context when called: a plan is handed what it found, through dev and s`],
   [/\bgl\b/g, () => 'names gl'],
   [/\bMath\s*\.\s*random\b/g, () => 'names Math.random'],
   [/\b(flag|knob)\s*\(/g, (m) => `calls ${m[1]}(`],
-  [/\b(require|eval)\s*\(/g, (m) => `calls ${m[1]}(`],
-  [/\bnew\s+Function\b/g, () => 'makes a function from text'],
+  [/\brequire\s*\(/g, () => 'calls require('],
+  [/\beval\b(\s*\()?/g, (m) => (m[1] ? 'calls eval(' : 'names eval')],
+  [/\b(?:new\s+)?Function\b/g, () => 'makes a function from text'],
   [/\bimport\s*\(/g, () => 'imports when it runs: import('],
   [/\bimport\s*\.\s*meta\b/g, () => 'names import.meta'],
 ];
 
+/** The places of a template's `${…}` that begins at `i`: [[from, to]], what stands between `${` and its `}`. */
+function holesOf(text, i) {
+  const n = text.length, out = [];
+  let j = i + 1;
+  while (j < n) {
+    const c = text[j];
+    if (c === '\\') { j += 2; continue; }
+    if (c === '`') break;
+    if (c === '$' && text[j + 1] === '{') {
+      let depth = 1;
+      const from = j + 2;
+      j = from;
+      while (j < n && depth > 0) {
+        const d = text[j];
+        if (d === '\'' || d === '"') { j = endOfString(text, j); continue; }
+        if (d === '`') { j = endOfTemplate(text, j); continue; }
+        if (d === '/' && text[j + 1] === '/') { const e = text.indexOf('\n', j); j = e < 0 ? n : e; continue; }
+        if (d === '/' && text[j + 1] === '*') { const e = text.indexOf('*/', j + 2); j = e < 0 ? n : e + 2; continue; }
+        if (d === '{') depth++;
+        else if (d === '}') depth--;
+        j++;
+      }
+      out.push([from, depth === 0 ? j - 1 : j]);
+      continue;
+    }
+    j++;
+  }
+  return out;
+}
+
 /**
  * What a plan module's text breaks of the rule "pure": a list of words, each with its line; empty where it is pure.
  * It imports './device-profile.js' and './plan-*.js' only (an `export … from` is an import too), and names no window,
- * document, navigator, screen, clock, random, GL, flag( or knob( outside comments and strings.
+ * document, navigator, screen, clock, random, GL, flag( or knob( outside comments and strings; the code inside a
+ * template's `${…}` is read too (`offset`: where `text` stands in the module, for the lines).
  */
-export function purityFaults(text) {
+export function purityFaults(text, { whole = text, offset = 0 } = {}) {
   const regions = regionsOf(text), code = codeOf(text, regions), faults = [];
-  const at = (i) => `line ${placeOf(text, i).line}`;
+  const at = (i) => `line ${placeOf(whole, offset + i).line}`;
   const stringAt = (i) => { const r = regions.find((x) => x.kind === 'string' && x.from === i); return r ? text.slice(r.from + 1, r.to - 1) : null; };
   for (const m of code.matchAll(/\b(?:import|export)\b[^;'"`]*?\bfrom\s*(?=['"])|\bimport\s*(?=['"])/g)) {
     const spec = stringAt(m.index + m[0].length);
     if (spec === null || !MAY_IMPORT.test(spec)) faults.push(`${at(m.index)}: imports ${spec === null ? 'something that is no plain name' : `'${spec}'`}: a plan module imports './device-profile.js' and './plan-*.js' only`);
   }
   for (const [re, say] of NOT_NAMED) for (const m of code.matchAll(re)) faults.push(`${at(m.index)}: ${say(m)}`);
+  for (const r of regions) if (r.kind === 'template') for (const [from, to] of holesOf(text, r.from)) faults.push(...purityFaults(text.slice(from, to), { whole, offset: offset + from }));
   return faults;
 }
 
@@ -600,11 +647,20 @@ export function recut(legacyText, repo, commit) {
 
 // ---------------------------------------------------------------------------------------------- values
 
-/** The same value: Object.is; two records or two lists, field by field and item by item. */
+/**
+ * The same value: Object.is; two records or two lists, field by field and item by item. Two objects are the same only
+ * with the same prototype (a list is no record, a Float32Array no Float64Array); two Maps or two Sets by their entries
+ * in order, each by this rule; any other object by its own fields.
+ */
 export function sameValue(a, b) {
   if (Object.is(a, b)) return true;
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) !== Array.isArray(b) || Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
+  if (a instanceof Map || a instanceof Set) {
+    if (a.size !== b.size) return false;
+    const ea = [...a], eb = [...b];
+    return ea.every((x, i) => (a instanceof Map ? sameValue(x[0], eb[i][0]) && sameValue(x[1], eb[i][1]) : sameValue(x, eb[i])));
+  }
   const ka = Object.keys(a), kb = Object.keys(b);
   if (ka.length !== kb.length) return false;
   for (const k of ka) if (!Object.prototype.hasOwnProperty.call(b, k) || !sameValue(a[k], b[k])) return false;
@@ -632,8 +688,10 @@ const showOutcome = (o) => (o.error ? `throws ${o.error.constructor.name}: ${o.e
 
 /**
  * A record behind a watch: every name read of it is told to `read` (a record's field as 'record.field', a membership
- * test and a missing name too; a listing of its names as 'record.*'), a record inside it is watched in its turn, and
- * a write throws. An array, a view of bytes and anything with a prototype of its own is handed out as it is: one name.
+ * test, a question of its own fields (Object.hasOwn, hasOwnProperty, Object.getOwnPropertyDescriptor) and a missing
+ * name too; a listing of its names as 'record.*', and each name a listing goes on to ask of), a record inside it is
+ * watched in its turn, and a write throws. An array, a view of bytes and anything with a prototype of its own is
+ * handed out as it is: one name.
  */
 export function watched(record, read, prefix = '') {
   const no = () => { throw new TypeError(`a plan function writes nothing but out: it wrote to ${prefix || 'a record'}`); };
@@ -651,6 +709,7 @@ export function watched(record, read, prefix = '') {
     has(_, key) { if (typeof key !== 'symbol') read(`${prefix}${key}`); return key in record; },
     ownKeys() { read(`${prefix}*`); return Reflect.ownKeys(record); },
     getOwnPropertyDescriptor(_, key) {
+      if (typeof key !== 'symbol') read(`${prefix}${key}`);
       if (!Object.prototype.hasOwnProperty.call(record, key)) return undefined;
       return { value: record[key], writable: false, enumerable: true, configurable: true };
     },
@@ -672,10 +731,14 @@ export function seeded(seed) {
   };
 }
 
+/** The first row of each pair of flags among `rows`: the devices a lever that takes no view of its own may still meet through s.devGl. */
+const rowsOfEachFlags = (rows) => rows.filter((r, i) => rows.findIndex((x) => x.view.isPhone === r.view.isPhone && x.view.isTouch === r.view.isTouch) === i);
+
 /**
  * The grid of a lever: what it is tried on.
- *   dims    [{ name, values }]: 'row' (the rows; one row where the lever takes no device), then 'devGl' (the six
- *           class names, where the lever reads s.devGl), then each first name of its reads with its edge, in order
+ *   dims    [{ name, values }]: 'row' (the rows; where the lever takes no device, one row, or where it reads s.devGl
+ *           the first row of each pair of flags, since the second view carries the device's flags), then 'devGl' (the
+ *           six class names, where the lever reads s.devGl), then each first name of its reads with its edge, in order
  *   total   how many cells: the product
  *   full    whether every cell is tried (total is at most `max`); else `count` cells are drawn by `seed`
  * `quick`: that many cells at most, drawn (tools/plan-mutate.mjs, its first pass): the first cells of the draw a
@@ -683,7 +746,7 @@ export function seeded(seed) {
  */
 export function gridOf(entry, { rows = DEVICE_ROWS, max = MAX_CELLS, seed = SEED, quick = 0 } = {}) {
   const reads = entry.reads || [], first = [...new Set(reads.map((r) => r.split('.')[0]))];
-  const dims = [{ name: 'row', values: entry.dev === 'none' ? rows.slice(0, 1) : [...rows] }];
+  const dims = [{ name: 'row', values: entry.dev === 'none' ? (first.includes('devGl') ? rowsOfEachFlags(rows) : rows.slice(0, 1)) : [...rows] }];
   if (first.includes('devGl')) dims.push({ name: 'devGl', values: [...CLASS_NAMES] });
   for (const name of first) if (name !== 'devGl') dims.push({ name, values: (entry.edges && entry.edges[name]) || [] });
   for (const d of dims.slice(1)) for (const v of d.values) deepFreeze(v);
@@ -764,6 +827,12 @@ export function proveLever({ name, entry, plan, legacy, free = freeOf, rows, max
   const readS = (r) => sRead.add(r), readDev = (r) => devRead.add(r);
   const views = new Map();
   const watchedView = (view) => { if (!views.has(view)) views.set(view, watched(view, readDev)); return views.get(view); };
+  const cellSaid = (row, s) => `${row.id}${Object.keys(s).length ? `, ${show(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, k === 'devGl' ? v.gpuClass : v])))}` : ''}`;
+  // (a lever of several values: the plan's lists of fields, each with the first cell that gave it, which must be one
+  // list, whatever the order of the cells; and what the plan gave on the cell before, as the engine's record would
+  // hold it from the frame before)
+  const fieldLists = new Map();
+  let lastOut = null;
   const { cells, rarest } = walk(grid, (at) => {
     const { row, dev, s } = cellAt(grid, at);
     const then = outcome(() => legacy(free(dev, s)));
@@ -771,21 +840,29 @@ export function proveLever({ name, entry, plan, legacy, free = freeOf, rows, max
     const now = outcome(() => (takesOut ? plan(watchedView(dev), watched(s, readS), {}) : plan(watchedView(dev), watched(s, readS))));
     let same = sameOutcome(then, now), why = '';
     if (same && takesOut && !now.error) {
-      // every field is written at every call: a record kept from the frame before gives the same
+      // every field is written at every call, and none is read: a record kept from another call gives the same. Its
+      // fields are this call's (that every call writes the same fields is asked below, of all of them): the cell
+      // before's value where it gave one, else a marker no plan computes.
       const kept = {};
-      for (const k of Object.keys(now.value || {})) kept[k] = { stale: true };
+      for (const k of Object.keys(now.value || {})) kept[k] = lastOut && Object.prototype.hasOwnProperty.call(lastOut, k) ? lastOut[k] : { stale: true };
+      lastOut = now.value !== null && typeof now.value === 'object' ? { ...now.value } : null;
       const again = outcome(() => plan(dev, s, kept));
-      if (!sameOutcome(now, again)) { same = false; why = ` (with a record kept from another call it gives ${showOutcome(again)}: a field is not written at every call)`; }
+      if (!sameOutcome(now, again)) { same = false; why = ` (with a record kept from another call it gives ${showOutcome(again)}: a field is not written at every call, or out is read)`; }
+      const list = Object.keys(now.value || {}).sort().join(', ');
+      if (!fieldLists.has(list)) fieldLists.set(list, cellSaid(row, s));
     }
-    if (!same) { differs++; if (differ.length < 5) differ.push(`  ${row.id}${Object.keys(s).length ? `, ${show(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, k === 'devGl' ? v.gpuClass : v])))}` : ''}\n      the old lines: ${showOutcome(then)}\n      the plan:      ${showOutcome(now)}${why}`); }
+    if (!same) { differs++; if (differ.length < 5) differ.push(`  ${cellSaid(row, s)}\n      the old lines: ${showOutcome(then)}\n      the plan:      ${showOutcome(now)}${why}`); }
   });
   const say = `${name} (${entry.from}): ${cells} cell${cells === 1 ? '' : 's'}${grid.full ? '' : ` drawn of ${grid.total} by seed ${grid.seed}`}`;
   if (differs) assert.fail(`${say}; the plan is not the old lines on ${differs} of them. The first:\n${differ.join('\n')}`);
+  if (fieldLists.size > 1) assert.fail(`${say}; a field is not written at every call: the plan writes ${[...fieldLists].map(([list, cell]) => `{ ${list} } (first at ${cell})`).join(' and ')}. A lever of several values writes every field at every call`);
   if (rarest && !part) assert.ok(rarest.value > 0 && rarest.pair > 0, `${say}; the draw never reached ${rarest.value > 0 ? `the pair ${rarest.least}` : 'one of the values'}: fewer values in the edges, or more cells`);
   // the watch
   const declared = new Set(entry.reads), undeclared = [...sRead].filter((r) => !declared.has(r)), unread = [...declared].filter((r) => !sRead.has(r));
   assert.equal(undeclared.length, 0, `${say}; it reads ${undeclared.map((r) => `s.${r}`).join(', ')}, which reads does not name`);
   if (!part) assert.equal(unread.length, 0, `${say}; reads names ${unread.join(', ')}, which no cell of the grid made it read`);
+  const glMore = [...sRead].filter((r) => r.startsWith('devGl.') && !DEV_FACTS.includes(r.slice('devGl.'.length))).sort();
+  if (!forms) assert.equal(glMore.length, 0, `${say}; it reads s.${glMore.join(', s.')}: of a view a lever reads ${DEV_FACTS.join(', ')} and no more in this wave, of s.devGl too`);
   const devReads = [...devRead].sort();
   if (entry.dev === 'none') assert.equal(devReads.length, 0, `${say}; its dev is 'none' and it reads dev.${devReads.join(', dev.')}`);
   else {

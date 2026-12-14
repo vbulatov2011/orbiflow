@@ -93,6 +93,9 @@ test('a plan module is pure: what it may import, and what it may not name outsid
     '// it names no window, document or navigator, and calls no flag( or knob(: said in a comment\nexport const f = (dev, s) => s.a ? \'window.gl\' : `performance.now() ${s.b}`;\n',
     'import { POWERVR_D_RE } from \'./device-profile.js\';\nimport * as other from "./plan-fluid.js";\nexport { other };\nexport const glGpuClass = (dev) => dev.gpuClass, updated = 1, flagged = (s) => s.flags, knobs = 2;\n',
     'export function* planCanvas(f) { const useSphereGL = f.sphereGL; return yield \'ask\'; }\n',
+    // a template's text is no code; what its `${…}` holds is, and there a string or a regular expression is none
+    'export const f = (s) => `${s.a} self console innerWidth ${\'window\'} ${/navigator/.source} ${`deviceProfile ${s.b}`}`;\n',
+    'import { classifyGpu, deviceView, withClass, POWERVR_D_RE } from \'./device-profile.js\';\nexport const f = (s) => withClass(deviceView(s, classifyGpu(s.r).gpuClass), s.c);\n',
   ];
   for (const text of pure) assert.deepEqual(purityFaults(text), [], text);
   const impure = [
@@ -125,6 +128,24 @@ test('a plan module is pure: what it may import, and what it may not name outsid
     ['export const f = () => setTimeout(() => 1, 0);\n', /names setTimeout/],
     ['export const f = () => localStorage.getItem(\'a\');\n', /names localStorage/],
     ['export const f = () => process.env.X;\n', /names process/],
+    // the device profile may be imported, but not its readers of the browser and of a GL context
+    ['import { detectDevice } from \'./device-profile.js\';\n', /names detectDevice, which reads the browser or a GL context when called/],
+    ['import * as dp from \'./device-profile.js\'; export const f = () => dp.deviceProfile().fluid;\n', /names deviceProfile/],
+    ['export { detectGovernorDevice } from \'./device-profile.js\';\n', /names detectGovernorDevice/],
+    ['import { readGlRenderer as r } from \'./device-profile.js\';\n', /names readGlRenderer/],
+    ['import { readMaxTexSize } from \'./device-profile.js\';\n', /names readMaxTexSize/],
+    // the browser's globals named bare, and text made a function or run
+    ['export const f = () => devicePixelRatio > 1;\n', /names devicePixelRatio/],
+    ['export const f = () => innerWidth < 500;\n', /names innerWidth/],
+    ['export const f = () => matchMedia(\'(pointer: coarse)\').matches;\n', /names matchMedia/],
+    ['export const f = () => self.x;\n', /names self/],
+    ['export const f = () => crypto.getRandomValues(new Uint8Array(1))[0];\n', /names crypto/],
+    ['export const f = (s) => { console.log(s); return 1; };\n', /names console/],
+    ['export const f = () => Function(\'return 1\')();\n', /makes a function from text/],
+    ['export const f = (t) => (0, eval)(t);\n', /names eval/],
+    // the code inside a template's `${…}`, nested too
+    ['export const f = (s) => `${window.x}`;\n', /names window/],
+    ['export const f = (s) => `a ${s.b ? `b ${performance.now()}` : \'\'}`;\n', /names performance/],
   ];
   for (const [text, re] of impure) {
     const faults = purityFaults(text);
@@ -132,8 +153,9 @@ test('a plan module is pure: what it may import, and what it may not name outsid
     assert.match(faults[0], re, text);
     assert.match(faults[0], /^line 1: /);
   }
-  // The line is the place's own.
+  // The line is the place's own, inside a template too.
   assert.match(purityFaults('// one\n// two\nexport const f = () => window;\n')[0], /^line 3: names window$/);
+  assert.deepEqual(purityFaults('export const f = (s) => `one\ntwo ${s.a}\n${\n  window.x}`;\n'), ['line 4: names window']);
 });
 
 const goodEntry = () => ({ from: 'src/fluid-gl.js:10-12', dev: 'dev', when: 'frame', reads: ['a', 'rec', 'rec.kind', 'devGl', 'devGl.gpuClass'], edges: { a: [1, 2], rec: [null, { kind: 'H' }] }, odd: '' });
@@ -302,6 +324,10 @@ test('the watch tells every name read: through destructuring, a record, `in`, a 
   assert.ok(seen(() => ({ ...w })).includes('*'));
   assert.ok(seen(() => JSON.stringify(w)).includes('*'));
   assert.deepEqual(seen(() => { for (const k in w.rec) void k; })[1], 'rec.*');
+  // a question of a field's own presence is a read of it: Object.hasOwn, hasOwnProperty, its descriptor
+  assert.deepEqual(seen(() => Object.hasOwn(w, 'b')), ['b']);
+  assert.deepEqual(seen(() => Object.prototype.hasOwnProperty.call(w, 'missing')), ['missing']);
+  assert.deepEqual(seen(() => Object.getOwnPropertyDescriptor(w.rec, 'kind')), ['rec', 'rec.kind']);
   const helper = (record) => record.kind === 'H' && record.deep.x > 0;
   assert.deepEqual(seen(() => helper(w.rec)), ['rec', 'rec.kind', 'rec.deep', 'rec.deep.x']);
   assert.deepEqual(seen(() => w.view.gpuClass), ['view', 'view.gpuClass'], 'a frozen view is watched like any record');
@@ -334,8 +360,12 @@ test('the grid: every row by every edge, all six class names for the second view
     seen.add(`${row.id}|${s.devGl.gpuClass}|${s.a}|${s.rec && s.rec.kind}`);
   });
   assert.deepEqual([r.cells, r.rarest, seen.size], [648, null, 648]);
-  // no device: one row; other rows where a lane says so
-  assert.equal(gridOf({ ...entry, dev: 'none' }).total, 36);
+  // no device: one row; but where the lever reads s.devGl, which carries the device's flags, one row of each pair of
+  // flags; other rows where a lane says so
+  assert.deepEqual(gridOf({ ...entry, dev: 'none' }).dims[0].values.map((x) => x.id), ['desktop:desktop_high', 'tablet:desktop_high', 'phone:desktop_high']);
+  assert.equal(gridOf({ ...entry, dev: 'none' }).total, 3 * 36);
+  assert.equal(gridOf({ dev: 'none', reads: ['a'], edges: { a: [1, 2, 3] } }).total, 3);
+  assert.equal(gridOf({ ...entry, dev: 'none' }, { rows: [...DEVICE_ROWS, ...DRESSED_ROWS] }).dims[0].values.length, 4);
   assert.equal(gridOf(entry, { rows: [...DEVICE_ROWS, ...DRESSED_ROWS] }).total, 24 * 36);
   assert.deepEqual(DRESSED_ROWS.map((x) => [x.view.isPhone, x.view.isTouch, x.can]), CLASS_NAMES.map(() => [true, false, false]));
   assert.equal(gridOf({ dev: 'dev', reads: ['a'], edges: { a: [] } }).total, 0);
@@ -420,6 +450,8 @@ test('a lever is not proven: one cell that differs is named with its inputs, and
   fails({ plan: (dev, s) => { void Object.keys(s); return cap.plan(dev, s); } }, /it reads s\.\*/);
   fails({ plan: (dev, s) => { const all = { ...s }; return cap.legacy({ ...all, isPhone: dev.isPhone }); } }, /it reads s\.\*/);
   fails({ plan: (dev, s) => { const helper = (x) => x.hidden; void helper(s); return cap.plan(dev, s); } }, /it reads s\.hidden/);
+  fails({ plan: (dev, s) => { void Object.hasOwn(s, 'extra'); return cap.plan(dev, s); } }, /it reads s\.extra/);
+  fails({ plan: (dev, s) => { void Object.getOwnPropertyDescriptor(s, 'tier'); return cap.plan(dev, s); } }, /it reads s\.tier/);
   // a name declared and never read, and one read only where an edge never goes
   fails({ entry: { reads: ['raw', 'fast', 'tier'], edges: { ...cap.entry.edges, tier: [0, 1] } } }, /reads names tier, which no cell of the grid made it read/);
   // of a record, each field apart
@@ -458,6 +490,16 @@ test('a lever is not proven: the second view is tried under all six names, and a
   }
   // the second view's flags are the row's
   assert.equal(proveLever({ name: 'two', ...two, entry: { ...two.entry, reads: [...two.entry.reads, 'devGl.isPhone'] }, plan: (dev, s) => { assert.equal(s.devGl.isPhone, dev.isPhone); return two.plan(dev, s); } }).cells, 216);
+  // of s.devGl too, a lever reads the three facts and no more (but in the wave after)
+  const formRead = { ...two.entry, reads: [...two.entry.reads, 'devGl.formFactor'] }, formPlan = (dev, s) => (s.devGl.formFactor === 'never' ? 0 : two.plan(dev, s));
+  throwsWith(() => proveLever({ name: 'two', ...two, entry: formRead, plan: formPlan }), /it reads s\.devGl\.formFactor: of a view a lever reads isPhone, isTouch, gpuClass and no more in this wave, of s\.devGl too/);
+  assert.equal(proveLever({ name: 'two', ...two, entry: formRead, plan: formPlan, forms: true }).cells, 216);
+  // A lever of dev 'none' that reads s.devGl meets the device's flags there: it is tried under each pair of them.
+  const glOnly = { from: 'src/fluid-gl.js:1136', dev: 'none', when: 'load', reads: ['devGl', 'devGl.gpuClass', 'devGl.isTouch'], edges: {}, odd: '' };
+  const glLegacy = ({ glGpuClass, isTouch }) => (glGpuClass === 'tablet_high' || isTouch ? 1 : 0);
+  assert.equal(proveLever({ name: 'gl', entry: glOnly, legacy: glLegacy, plan: (dev, s) => (s.devGl.gpuClass === 'tablet_high' || s.devGl.isTouch ? 1 : 0) }).cells, 3 * 6);
+  throwsWith(() => proveLever({ name: 'gl', entry: glOnly, legacy: glLegacy, plan: (dev, s) => (s.devGl.gpuClass === 'tablet_high' ? 1 : 0) + (s.devGl.isTouch ? 7 : 0) }),
+    /the plan is not the old lines on 12 of them\. The first:\n {2}tablet:desktop_high, \{ devGl: 'desktop_high' \}/);
 
   const several = {
     entry: { from: 'src/fluid-gl-step.js:792-849', dev: 'devNow', when: 'frame', reads: ['tier'], edges: { tier: [0, 1, 2, 3] }, odd: '' },
@@ -469,8 +511,24 @@ test('a lever is not proven: the second view is tried under all six names, and a
     /a field is not written at every call/);
   throwsWith(() => proveLever({ name: 'several', ...several, plan: (dev, s, out) => { out.iters = dev.isPhone ? 4 : 8; out.half = s.tier >= 1; out.more = 1; return out; } }), /the plan is not the old lines on 72 of them/);
   throwsWith(() => proveLever({ name: 'several', ...several, plan: (dev, s, out) => { out.iters = dev.isPhone ? 4 : 8; out.half = s.tier > 1; return out; } }), /\{ tier: 1 \}\n\s+the old lines: \{ iters: 8, half: true \}\n\s+the plan:\s+\{ iters: 8, half: false \}/);
+  // A field written at some calls only fails where the old lines give it at some calls only as well, whatever the
+  // order of the cells: here the grid's last cell alone writes it, so no record kept from a cell before has it.
+  const lastOnly = (dev, tier) => dev.isPhone && dev.gpuClass === 'unknown' && tier === 3;
+  throwsWith(() => proveLever({
+    name: 'several', ...several,
+    legacy: ({ isPhone, gpuClass, tier }) => { const r = { iters: isPhone ? 4 : 8 }; if (lastOnly({ isPhone, gpuClass }, tier)) r.half = true; return r; },
+    plan: (dev, s, out) => { out.iters = dev.isPhone ? 4 : 8; if (lastOnly(dev, s.tier)) out.half = true; return out; },
+  }), /a field is not written at every call: the plan writes \{ iters \} \(first at desktop:desktop_high, \{ tier: 0 \}\) and \{ half, iters \} \(first at phone:unknown, \{ tier: 3 \}\)/);
+  // a record kept from another call is not read: here as memory, under a test of its kind that a marker would pass
+  throwsWith(() => proveLever({ name: 'several', ...several, plan: (dev, s, out) => { out.iters = typeof out.iters === 'number' ? out.iters : (dev.isPhone ? 4 : 8); out.half = s.tier >= 1; return out; } }),
+    /a field is not written at every call, or out is read/);
   assert.equal(sameValue({ a: 1, b: [1, { c: NaN }] }, { b: [1, { c: NaN }], a: 1 }), true);
-  for (const [a, b] of [[0, -0], [{ a: 1 }, { a: 1, b: undefined }], [[1, 2], { 0: 1, 1: 2 }], [{ a: 1 }, null], [1, '1'], [{ a: { b: 1 } }, { a: { b: 2 } }]]) assert.equal(sameValue(a, b), false, JSON.stringify([a, b]));
+  [[new Set([1, 2]), new Set([1, 2])], [new Map([['a', { b: 1 }]]), new Map([['a', { b: 1 }]])], [new Float32Array([1, 2]), new Float32Array([1, 2])]].forEach(([a, b], i) => assert.equal(sameValue(a, b), true, `the same, pair ${i}`));
+  [[0, -0], [{ a: 1 }, { a: 1, b: undefined }], [[1, 2], { 0: 1, 1: 2 }], [{ a: 1 }, null], [1, '1'], [{ a: { b: 1 } }, { a: { b: 2 } }],
+    [new Set([1]), new Set([2])], [new Set([1]), new Set([1, 2])], [new Map([[1, 1]]), new Map()], [new Map([[1, 1]]), new Map([[1, 2]])], [new Map([[1, 1]]), new Map([[2, 1]])],
+    [new Set([1]), new Map([[1, 1]])], [new Float32Array([1]), { 0: 1 }], [new Float32Array([1]), new Float64Array([1])], [Object.create(null), {}]].forEach(([a, b], i) => assert.equal(sameValue(a, b), false, `not the same, pair ${i}`));
+  // a lever whose value is a Set is set against the old lines entry by entry
+  throwsWith(() => proveCap({ plan: (dev, s) => new Set([s.raw, s.fast, dev.isPhone]), legacy: ({ raw, fast, isPhone }) => new Set([raw, fast, !isPhone]) }), /the plan is not the old lines on 108 of them/);
 });
 
 // ---- 7. the spoilings ---------------------------------------------------------------------------------------------------
@@ -644,6 +702,32 @@ test('plan-space --diff: a cell that another version of a lever moves is printed
   assert.equal(diff().status, 0, 'without --expect-none it lists and ends with 0');
   const asJson = JSON.parse(diff('--json').out);
   assert.deepEqual([asJson.diff.differ, asJson.diff.added, asJson.diff.gone], [48, ['plan-fixture.js:gridFilter'], ['plan-fixture.js:gridDisplayFilter']]);
+
+  // What no cell can compare is said and counted: a module with no LEVERS (as src/plan-pattern.js is), by its code,
+  // its comments aside; and a value a module exports that is no function.
+  const SHAPES = 'test/fixtures/plan/src/plan-shapes.js', shapesText = 'import { GPU_CLASSES } from \'./device-profile.js\';\n// the shapes\nexport const SHAPES = Object.freeze([\'disc\', \'uhp\']);\nexport function shapeOf(i) { return SHAPES[i % SHAPES.length] + GPU_CLASSES.length; }\n';
+  fs.writeFileSync(path.join(dir, PLAN), planText);
+  fs.writeFileSync(path.join(dir, SHAPES), shapesText);
+  git('add', '-A');
+  assert.equal(git('commit', '-q', '-m', 'a module with no LEVERS').status, 0);
+  assert.equal(diff('--expect-none').status, 0);
+  fs.writeFileSync(path.join(dir, SHAPES), shapesText.replace('// the shapes\n', '// the shapes, said otherwise\n\n').replace('{ return', '{  return'));
+  const comment = diff('--expect-none');
+  assert.equal(comment.status, 0, `a comment and a blank are no change: ${comment.out}${comment.err}`);
+  fs.writeFileSync(path.join(dir, SHAPES), shapesText.replace('i % SHAPES.length', '(i + 1) % SHAPES.length'));
+  const code = diff('--expect-none');
+  assert.equal(code.status, 1, code.out + code.err);
+  assert.match(code.out, /NOT COMPARED, no cells to set against each other: plan-shapes\.js: no LEVERS, and its code changed\n/);
+  assert.match(code.out, /3 levers in both, \d+ cells: no cell differs; 0 added, 0 gone; 0 values changed; 1 module changed that no cell compares/);
+  assert.equal(diff().status, 0);
+  fs.rmSync(path.join(dir, SHAPES));
+  assert.match(diff('--expect-none').out, /plan-shapes\.js: gone, which had no levers/);
+  fs.writeFileSync(path.join(dir, SHAPES), shapesText);
+  fs.writeFileSync(path.join(dir, PLAN), planText.replace('export const CLASS_COUNT = GPU_CLASSES.length;', 'export const CLASS_COUNT = GPU_CLASSES.length + 1;'));
+  const value = diff('--expect-none');
+  assert.equal(value.status, 1, value.out + value.err);
+  assert.match(value.out, /value plan-fixture\.js:CLASS_COUNT: 5 {2}-> {2}6\n/);
+  assert.deepEqual(JSON.parse(diff('--json').out).diff.values, [{ value: 'plan-fixture.js:CLASS_COUNT', before: '5', after: '6' }]);
 });
 
 test('plan-mutate on the fixture: it lists its spoilings, fails where one lives, and passes where each fails or is listed', (t) => {
@@ -707,6 +791,23 @@ test('plan-mutate on the fixture: it lists its spoilings, fails where one lives,
   const broken = run(['tools/plan-mutate.mjs', PLAN, '--only', 'bloomLevels: ?: turned round #1'], { cwd: dir });
   assert.equal(broken.status, 2, broken.out + broken.err);
   assert.match(broken.err, /fails before anything is spoiled/);
+
+  // A spoiling that does not parse was not tried, and the verdict says so: a table keyed by tier, whose key 0 moved
+  // below zero is `{ (-1): 1 }`. (A lane of its own, in this tree: its plan, its old lines and its test.)
+  const KEYED = 'test/fixtures/plan/src/plan-keyed.js', KEYED_LEGACY = 'test/fixtures/plan/test/legacy/plan-keyed.mjs', KEYED_TEST = 'test/fixtures/plan/test/plan-keyed.test.js';
+  const keyedText = 'export const BASE = \'df5c945\';\nconst ONE_BY_TIER = { 0: 1, 1: 2 };\nexport function keyed(dev, s) { const { isPhone } = dev; return isPhone ? ONE_BY_TIER[s.tier] : 0; }\n'
+    + 'export const LEVERS = Object.freeze({ keyed: { from: \'src/fluid-gl.js:1\', dev: \'dev\', when: \'frame\', reads: [\'tier\'], edges: { tier: [0, 1, 2] }, odd: \'\' } });\n';
+  fs.writeFileSync(path.join(dir, KEYED), keyedText);
+  fs.writeFileSync(path.join(dir, KEYED_LEGACY), 'const ONE_BY_TIER = { 0: 1, 1: 2 };\nexport function keyed({ isPhone, tier }) {\n  let v;\n  //<<< src/fluid-gl.js:1\n  v = isPhone ? ONE_BY_TIER[tier] : 0;\n  //>>>\n  return v;\n}\n');
+  fs.writeFileSync(path.join(dir, KEYED_TEST), 'import test from \'node:test\';\nimport * as plan from \'../src/plan-keyed.js\';\nimport * as legacy from \'./legacy/plan-keyed.mjs\';\nimport { proveLevers } from \'../../../../tools/lib/plan-proof.mjs\';\n'
+    + 'export const CHANGES_NOTHING = {};\nproveLevers(test, { plan, legacy, planFile: new URL(\'../src/plan-keyed.js\', import.meta.url), legacyFile: new URL(\'./legacy/plan-keyed.mjs\', import.meta.url) });\n');
+  const made = spoilingsOf(keyedText);
+  assert.ok(made.some((s) => s.id === 'ONE_BY_TIER: 0 -> (-1) #1'));
+  const untried = run(['tools/plan-mutate.mjs', KEYED, '--test', KEYED_TEST, '--jobs', '1', '--whole'], { cwd: dir });
+  assert.equal(untried.status, 0, untried.out + untried.err);
+  assert.match(untried.out, new RegExp(`in all\\s+${made.length}\\s+${made.length - 1}\\s+0\\s+0\\s+1\\n`));
+  assert.match(untried.out, /not valid: 1 spoiled copy does not parse[^\n]*\n {4}'ONE_BY_TIER: 0 -> \(-1\) #1'/);
+  assert.match(untried.out, new RegExp(`plan-mutate: every spoiling that parses fails the test, or is listed with its reason; 1 of ${made.length} did not parse and was NOT TRIED \\(this tool's reading, not the test: 'not valid' above\\)\\n$`));
 });
 
 test('the commands of the cut: the old lines are printed between their marks, and a legacy file is filled again', (t) => {
