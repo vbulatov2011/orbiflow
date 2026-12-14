@@ -14,7 +14,6 @@ import {
 import { createFrameEndClock as defaultCreateFrameEndClock, defaultMaxClockHz } from './vsync.js';
 import { perf as defaultPerf, readRealNow } from './perf.js';
 import { defineFlag, flag } from './flags.js';
-import { pictureEvery } from './vendor/motion/motion-60hz.js';
 
 export const DEFAULT_SLACK_BUDGET_MS = 4.0;
 
@@ -22,150 +21,14 @@ defineFlag('pacer.fastStepUp', true, {
   desc: 'Take the clock for a fast one after 3 beats of 100 to 144 Hz on end (60->120 Hz touch bursts) and for 60 Hz again after 24 of those',
 });
 
-const FAST_PACER_MARK = Symbol('orbiflow.fastStepUpPacer');
-const FAST_DT_MIN = 6.5;
-const FAST_DT_MAX = 10.5;
-const SLOW_DT_MIN = 14.0;
-const SLOW_DT_MAX = 20.0;
-const FAST_LOCK_STREAK = 3;
-const SLOW_RELEASE_STREAK = 24;
-const FAST_SNAP_HZ = [100, 120, 144];
-
-function snapHighHz(estHz, capHz = Infinity) {
-  const est = estHz > capHz ? capHz : estHz;
-  let best = FAST_SNAP_HZ[0];
-  let bestDiff = Math.abs(best - est);
-  for (let i = 1; i < FAST_SNAP_HZ.length; i++) {
-    const r = FAST_SNAP_HZ[i];
-    if (r > capHz) break;
-    const d = Math.abs(r - est);
-    if (d < bestDiff) { best = r; bestDiff = d; }
-  }
-  const got = bestDiff / best <= 0.08 ? best : Math.round(est);
-  return got > capHz ? capHz : got;
-}
-
 /**
- * A quicker eye for the clock's rate, put on a `motionPacer` in place (behind `flag('pacer.fastStepUp')`). Android raises
- * the clock from 60 to 120 Hz under a finger, and an iPad's frame does at its first tap; the pacer's own ring takes 0.8
- * to 1.1 s to follow. Three beats of a fast clock on end say that it is fast, twenty-four of 60 Hz that it is 60 again
- * (that many, so that an iPad with a slow frame now and then does not swing between the two). It says which rate the
- * pacer goes by, and nothing else: which beats are drawn in is the pacer's one rule (motion-60hz.js).
- * The instance stays the same, so all who share it (`page.js`, `gl3.js`, `loop.getPacer()`) see the rate in force in
- * `hz`, `div`, `drawHz`, `frameMs`, `snapshot()` and `info()`.
+ * Put the pacer's quicker eye for the clock's rate on (createMotionPacer's stepUp, motion-60hz.js, says what it sees), behind
+ * `flag('pacer.fastStepUp')`, with the clock's highest rate: `maxClockHz`, or the screen's own (vsync.js). The loop puts it
+ * on the pacer it is given, in place, so all who share it (`page.js`, `gl3.js`, `loop.getPacer()`) see the rate in force.
+ * Once on, a second call changes nothing; a pacer that createMotionPacer did not make is left as it is.
  */
 export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
-  if (!pacer || typeof pacer !== 'object' || typeof pacer.step !== 'function') return pacer;
-  if (pacer[FAST_PACER_MARK]) return pacer;
-  const capHz = maxClockHz > 0 ? maxClockHz : defaultMaxClockHz();
-
-  const baseStep = pacer.step.bind(pacer);
-  const baseResetDisplayRate = typeof pacer.resetDisplayRate === 'function' ? pacer.resetDisplayRate.bind(pacer) : null;
-  const baseHz = typeof pacer.hz === 'function' ? pacer.hz.bind(pacer) : () => 60;
-  const baseDiv = typeof pacer.div === 'function' ? pacer.div.bind(pacer) : () => pictureEvery(baseHz());
-  const baseGetConfig = typeof pacer.getConfig === 'function' ? pacer.getConfig.bind(pacer) : () => ({ rate: '60hz', shutter: 2, gate: 0 });
-  const baseSetConfig = typeof pacer.setConfig === 'function' ? pacer.setConfig.bind(pacer) : null;
-  const baseSnapshot = typeof pacer.snapshot === 'function' ? pacer.snapshot.bind(pacer) : baseGetConfig;
-
-  let prev = 0;                            // the place of the beat before
-  let fastStreak = 0, slowStreak = 0;
-  const fastDts = new Float64Array(8);     // the last fast beats, all of one streak
-  let fastDtCount = 0, fastDtHead = 0;
-  const slowTs = [];
-  let fastHz = 0;                          // the rate in force, 0: the pacer's own
-  let lastStepRejected = false;
-
-  const isNativeRate = () => { const cfg = baseGetConfig(); return !!(cfg && cfg.rate === 'native'); };
-  const clearStreaks = () => { fastStreak = slowStreak = fastDtCount = fastDtHead = 0; slowTs.length = 0; };
-  const isOverrideLive = () => {
-    if (!flag('pacer.fastStepUp')) { if (fastHz > 0) { fastHz = 0; clearStreaks(); } return false; }
-    return fastHz > 0 && !isNativeRate();
-  };
-  /** The rate that the pacer is to go by, where it is not the pacer's own (0: it is). */
-  const told = () => (isOverrideLive() ? fastHz : baseHz() > capHz ? capHz : 0);
-  const rateNow = () => told() || baseHz();
-
-  function meanFastDt() {
-    let sum = 0;
-    for (let i = 0; i < fastDtCount; i++) sum += fastDts[i];
-    return fastDtCount > 0 ? sum / fastDtCount : 1000 / 120;
-  }
-
-  /** A beat, for the rate alone: by its place, so that frames begun late do not break a streak. */
-  function heed(ts) {
-    const place = pacer.placeOf ? pacer.placeOf(ts, 1000 / rateNow()) : ts, dt = place - prev;
-    if (prev > 0 && dt >= 0 && dt < 2) return;
-    const first = !(prev > 0) || dt < 0 || dt > 100;      // (the first beat, one after a rest, or a clock set back)
-    prev = place;
-    if (first) { clearStreaks(); return; }
-    if (dt >= FAST_DT_MIN && dt <= FAST_DT_MAX) {
-      fastStreak++;
-      slowStreak = 0;
-      slowTs.length = 0;
-      fastDts[fastDtHead] = dt;
-      fastDtHead = (fastDtHead + 1) & 7;
-      if (fastDtCount < 8) fastDtCount++;
-      // (three beats say that the clock is fast, and how fast if they are alike; three that are not, for WebKit began them
-      // late, are 120 Hz, as a screen that goes faster is. Eight on end say it again)
-      if (fastStreak >= FAST_LOCK_STREAK && !isNativeRate() && (!(fastHz > 0) || fastDtCount === 8)) {
-        const alike = fastDtCount === 8 || Math.max(fastDts[0], fastDts[1], fastDts[2]) - Math.min(fastDts[0], fastDts[1], fastDts[2]) < 1.1;
-        fastHz = Math.min(capHz, alike ? snapHighHz(1000 / meanFastDt(), capHz) : 120);
-      }
-    } else if (dt >= SLOW_DT_MIN && dt <= SLOW_DT_MAX) {
-      slowStreak++;
-      fastStreak = fastDtCount = fastDtHead = 0;
-      if (slowTs.length === 0) slowTs.push(place - dt);
-      if (slowStreak >= SLOW_RELEASE_STREAK) {
-        fastHz = 0;
-        if (pictureEvery(baseHz()) > 1 && pacer.relearn) pacer.relearn(slowTs);
-      }
-      slowTs.push(place);
-      if (slowTs.length > 8) slowTs.shift();
-    } else {
-      // Single jitter/hiccup outside both bands: break streak, preserve active state (hysteresis).
-      clearStreaks();
-    }
-  }
-
-  function step(ts, opts = {}) {
-    if (flag('pacer.fastStepUp') && Number.isFinite(ts) && ts > 0) heed(ts);
-    const res = baseStep(ts, { ...opts, told: told() });
-    lastStepRejected = !!(res && !res.draw);
-    return res;
-  }
-
-  const curRate = () => {
-    const hz = rateNow(), div = isNativeRate() ? 1 : told() ? pictureEvery(hz) : baseDiv(), nominalMs = 1000 / hz;
-    return { hz, div, drawHz: hz / div, nominalMs, frameMs: div * nominalMs };
-  };
-  const snapshot = () => ({ ...baseSnapshot(), ...curRate() });
-
-  pacer.step = step;
-  pacer.hz = () => curRate().hz;
-  pacer.div = () => curRate().div;
-  pacer.drawHz = () => curRate().drawHz;
-  pacer.nominalMs = () => curRate().nominalMs;
-  pacer.frameMs = () => curRate().frameMs;
-  pacer.snapshot = snapshot;
-  pacer.info = () => { const s = snapshot(); return { ...s, every: s.div, paceHz: s.hz, fastStepUp: isOverrideLive() }; };
-  pacer.wasDeferred = () => lastStepRejected;
-  pacer.resetDisplayRate = () => {
-    fastHz = 0;
-    prev = 0;
-    lastStepRejected = false;
-    clearStreaks();
-    if (baseResetDisplayRate) baseResetDisplayRate();
-  };
-  if (baseSetConfig) {
-    pacer.setConfig = (next = {}) => {
-      prev = 0;
-      clearStreaks();
-      if (next && (next.rate === 'native' || next.rate === 'full' || next.rate === '120hz' || next.rate === 'auto120' || next.rate === 'auto')) fastHz = 0;
-      baseSetConfig(next);
-    };
-  }
-
-  Object.defineProperty(pacer, FAST_PACER_MARK, { value: true, enumerable: false });
+  if (pacer && typeof pacer.stepUp === 'function') pacer.stepUp(() => flag('pacer.fastStepUp'), maxClockHz > 0 ? maxClockHz : defaultMaxClockHz());
   return pacer;
 }
 
