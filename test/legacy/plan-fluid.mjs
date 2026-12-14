@@ -174,3 +174,48 @@ export function simRes({ wantAdaptiveSimResCfg, domain, chart, BASE_SIM_RES, isP
     return baseSim;
   //>>>
 }
+
+/**
+ * The ink grid the engine wants (createFluidGL's wantAdaptiveDyeRes, after its knob and its filter): the engine's
+ * class and flags. The old lines call wantAdaptiveDyeResCfg, fullGrids, isWideEuclidPlane and isPowerVrD: the cell
+ * hands the first three their own old lines above, and the last the cell's answer (the test's `free`).
+ */
+export function dyeRes({ wantAdaptiveDyeResCfg, domain, chart, zoom, DYE_RES_FLAT, DYE_RES, isPhone, domHx, domHy, displayFilter, stepRate, dyeOnlyNow, isTouch, gpuClass, tier, lastCanvasW, lastCanvasH, fullGrids, isWideEuclidPlane, isPowerVrD }) {
+  //<<< src/fluid-gl.js:881-915
+    const base = wantAdaptiveDyeResCfg(domain, chart, zoom, {
+      dyeResFlat: DYE_RES_FLAT, currentDyeRes: DYE_RES, isPhone, domHx, domHy, displayFilter, stepRate, dyeOnly: dyeOnlyNow,
+    });
+    if (!domain || displayFilter === 'bilinear' || stepRate === 2) return base;
+    // (a rosette's one cell is 6.4 units wide, and the picture shows 3.2 of them from the point to its nearer side: 1024
+    // texels were 1.5 device px to a texel in the laptop's picture of before, and 2.1 over the whole of its window since
+    // his notes of Fri 11 Dec 2026, 16:38 and 18:24, where the top line says "blurry")
+    if (
+      domain.rosette && !isPhone && !isTouch && gpuClass === 'desktop_high' && tier === 0
+      && Math.min(lastCanvasW, lastCanvasH) >= 1800
+    ) return Math.max(1536, base);
+    if (
+      domain.kind === 'H' && domain.colorSym
+      && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high')
+      && fullGrids(tier)
+    ) return Math.max(1024, base);
+    if (
+      ((domain.kind === 'H' && ((chart === 'uhp' && lastCanvasW >= 1200 && lastCanvasH >= 1000) || (chart === 'disc' && ((dyeOnlyNow && Math.min(lastCanvasW, lastCanvasH) >= 1000) || (lastCanvasW >= 2500 && lastCanvasH >= 1900)))))
+        || (domain.kind === 'E' && domain.frieze && chart === 'ring' && lastCanvasW >= 1200 && lastCanvasH >= 1000))
+      && !isPhone && !isTouch && gpuClass === 'desktop_high' && tier === 0
+    ) return Math.max(1024, base);
+    if (
+      domain.kind === 'H' && chart === 'disc' && !isPhone && isTouch && tier <= 1
+      && Math.min(lastCanvasW, lastCanvasH) >= 950 && Math.max(domHx, domHy) >= 0.55
+    ) return Math.max(1024, base);
+    if (domain.kind === 'H' && chart === 'klein' && isPhone && fullGrids(tier)) return Math.max(512, base);
+    if (
+      domain.kind === 'E' && !domain.frieze && !domain.rosette && chart === 'plane'
+      && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high')
+      && tier <= 1 && isWideEuclidPlane(domain)
+    ) return Math.max(1024, base);
+    if (isPowerVrD() && !dyeOnlyNow) {
+      return Math.min(base, domain.kind === 'E' ? (domain.rosette ? 512 : 256) : 384);
+    }
+    return base;
+  //>>>
+}

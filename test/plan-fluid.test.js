@@ -62,5 +62,13 @@ proveLevers(test, {
       lastRenderTier: s.tier,
       isWideEuclidPlane: (domain) => legacy.isWideEuclidPlane({ domain, lastCanvasW: s.lastCanvasW, lastCanvasH: s.lastCanvasH }),
     }),
+    dyeRes: (dev, s) => ({
+      ...freeOf(dev, s),
+      wantAdaptiveDyeResCfg: (domain, chart, zoom, opts) => legacy.dyeGrid({ domain, chart, zoom, opts, WIDE_PIECE: 0.85 }),
+      fullGrids: (tier) => legacy.fullGrids({ gpuClass: dev.gpuClass, tier }),
+      isWideEuclidPlane: (domain) => legacy.isWideEuclidPlane({ domain, lastCanvasW: s.lastCanvasW, lastCanvasH: s.lastCanvasH }),
+      // (the GL renderer's test, a capability: its answer is the cell's)
+      isPowerVrD: () => s.powerVrD,
+    }),
   },
 });

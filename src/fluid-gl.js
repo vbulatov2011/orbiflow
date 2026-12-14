@@ -55,10 +55,7 @@ import {
   SPARK_N, SPECK_N, SPARK_EMITTERS, SPARK_LOOK, SPECK_LOOK, ROSETTE_INK_OUT,
   sparkLifePart, speckLifePart, createSparkSystem,
 } from './fluid-sparks-gl.js';
-import {
-  wantAdaptiveDyeRes as wantAdaptiveDyeResCfg,
-  resolveViscosityTuning,
-} from './fluid-quality.js';
+import { resolveViscosityTuning } from './fluid-quality.js';
 import { detectDevice, resolveMaxRenderArea, toColMajor3, DEFAULT_E_SYMS, buildFallbackBurst, POWERVR_D_RE } from './fluid-gl-programs.js';
 import { createCuspState, readCuspCadence as readCuspCadenceRaw } from './fluid-gl-cusps.js';
 import { createHoldGL, HOLD_PROGRAMS, HOLD_RATE as HOLD_RATE_DEFAULT, HOLD_RATE_S } from './fluid-hold-gl.js';
@@ -824,13 +821,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     return true;
   }
 
-  // (src/plan-fluid.js, `isWideEuclidPlane`; the record it is handed is kept, so that a call makes nothing)
-  const wideS = { domain: null, lastCanvasW: 0, lastCanvasH: 0 };
-  const isWideEuclidPlane = (domain) => {
-    wideS.domain = domain; wideS.lastCanvasW = lastCanvasW; wideS.lastCanvasH = lastCanvasH;
-    return fluidPlan.isWideEuclidPlane(devView, wideS);
-  };
-
   function seedCanvasDimsFromOverlay() {
     if (lastCanvasW > 2 && lastCanvasH > 2) return;
     if (!overlayCanvas) return;
@@ -861,10 +851,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     return fluidPlan.gridDisplayFilter(devView, filterS);
   };
 
-  // (up to which level the grids keep their full size, and why: src/plan-fluid.js, `fullGrids`; the record is kept)
-  const fullS = { tier: 0 };
-  const fullGrids = (tier) => { fullS.tier = tier; return fluidPlan.fullGrids(devView, fullS); };
-
   // (the flow grid the engine wants: src/plan-fluid.js, `simRes`, handed the knob's step rate and the filter as read
   // here, and what its rules read of the engine; the record is kept)
   const simS = {
@@ -880,44 +866,20 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     return fluidPlan.simRes(devView, simS);
   };
 
+  // (the ink grid the engine wants: src/plan-fluid.js, `dyeRes`, handed the knob's step rate and the filter as read
+  // here, the arrow's parameters, what its rules read of the engine, and the GL renderer's test, read at every call
+  // as reading it does nothing; the record is kept)
+  const dyeS = {
+    domain: null, chart: 'disc', zoom: 1, tier: 0, dyeOnlyNow: false, DYE_RES_FLAT, DYE_RES: 0, domHx: 0, domHy: 0,
+    displayFilter: undefined, stepRate: undefined, lastCanvasW: 0, lastCanvasH: 0, powerVrD: false,
+  };
   const wantAdaptiveDyeRes = (domain, chart = 'disc', zoom = 1, tier = lastRenderTier, dyeOnlyNow = ctx.dyeOnly) => {
     const stepRate = readKnob('fluid.stepRate');
     const displayFilter = adaptiveGridDisplayFilter(stepRate);
-    const base = wantAdaptiveDyeResCfg(domain, chart, zoom, {
-      dyeResFlat: DYE_RES_FLAT, currentDyeRes: DYE_RES, isPhone, domHx, domHy, displayFilter, stepRate, dyeOnly: dyeOnlyNow,
-    });
-    if (!domain || displayFilter === 'bilinear' || stepRate === 2) return base;
-    // (a rosette's one cell is 6.4 units wide, and the picture shows 3.2 of them from the point to its nearer side: 1024
-    // texels were 1.5 device px to a texel in the laptop's picture of before, and 2.1 over the whole of its window since
-    // his notes of Fri 11 Dec 2026, 16:38 and 18:24, where the top line says "blurry")
-    if (
-      domain.rosette && !isPhone && !isTouch && gpuClass === 'desktop_high' && tier === 0
-      && Math.min(lastCanvasW, lastCanvasH) >= 1800
-    ) return Math.max(1536, base);
-    if (
-      domain.kind === 'H' && domain.colorSym
-      && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high')
-      && fullGrids(tier)
-    ) return Math.max(1024, base);
-    if (
-      ((domain.kind === 'H' && ((chart === 'uhp' && lastCanvasW >= 1200 && lastCanvasH >= 1000) || (chart === 'disc' && ((dyeOnlyNow && Math.min(lastCanvasW, lastCanvasH) >= 1000) || (lastCanvasW >= 2500 && lastCanvasH >= 1900)))))
-        || (domain.kind === 'E' && domain.frieze && chart === 'ring' && lastCanvasW >= 1200 && lastCanvasH >= 1000))
-      && !isPhone && !isTouch && gpuClass === 'desktop_high' && tier === 0
-    ) return Math.max(1024, base);
-    if (
-      domain.kind === 'H' && chart === 'disc' && !isPhone && isTouch && tier <= 1
-      && Math.min(lastCanvasW, lastCanvasH) >= 950 && Math.max(domHx, domHy) >= 0.55
-    ) return Math.max(1024, base);
-    if (domain.kind === 'H' && chart === 'klein' && isPhone && fullGrids(tier)) return Math.max(512, base);
-    if (
-      domain.kind === 'E' && !domain.frieze && !domain.rosette && chart === 'plane'
-      && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high')
-      && tier <= 1 && isWideEuclidPlane(domain)
-    ) return Math.max(1024, base);
-    if (isPowerVrD() && !dyeOnlyNow) {
-      return Math.min(base, domain.kind === 'E' ? (domain.rosette ? 512 : 256) : 384);
-    }
-    return base;
+    dyeS.domain = domain; dyeS.chart = chart; dyeS.zoom = zoom; dyeS.tier = tier; dyeS.dyeOnlyNow = dyeOnlyNow;
+    dyeS.DYE_RES = DYE_RES; dyeS.domHx = domHx; dyeS.domHy = domHy; dyeS.displayFilter = displayFilter; dyeS.stepRate = stepRate;
+    dyeS.lastCanvasW = lastCanvasW; dyeS.lastCanvasH = lastCanvasH; dyeS.powerVrD = isPowerVrD();
+    return fluidPlan.dyeRes(devView, dyeS);
   };
 
   function setSimWrap(wrapS, wrapT = wrapS) {

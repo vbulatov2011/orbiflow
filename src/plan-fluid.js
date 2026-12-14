@@ -224,6 +224,57 @@ export function simRes(dev, s) {
     return baseSim;
 }
 
+/**
+ * The ink grid the engine wants for a surface in a chart at a zoom and a level: the base by surface, chart and zoom
+ * (wantAdaptiveDyeRes), and finer on a desktop_high desk at the full level in a large window, on the strong classes for
+ * a colour-symmetric piece and a wide wallpaper, on a tablet for a wide piece in the disc, on a phone in Klein; and at
+ * most 256, 384 or 512 on a PowerVR D-Series card. The engine has read the step rate's knob and the display filter
+ * (gridDisplayFilter) and hands both in s, with what the old arrow's parameters were (`zoom`, `tier`, `dyeOnlyNow`).
+ * The old lines called wantAdaptiveDyeResCfg (the engine's name for wantAdaptiveDyeRes), two helpers that moved too
+ * (`fullGrids(tier)` is `fullGrids(dev, s)`, s.tier being that tier; `isWideEuclidPlane(domain)` is
+ * `isWideEuclidPlane(dev, s)`), and `isPowerVrD()`, the GL renderer's test, whose answer is s.powerVrD.
+ */
+export function dyeRes(dev, s) {
+  const { isPhone, isTouch } = dev, gpuClass = dev.gpuClass;
+  const { domain, chart, zoom, tier, dyeOnlyNow, DYE_RES_FLAT, DYE_RES, domHx, domHy, displayFilter, stepRate, lastCanvasW, lastCanvasH, powerVrD } = s;
+  const wantAdaptiveDyeResCfg = wantAdaptiveDyeRes;
+    const base = wantAdaptiveDyeResCfg(domain, chart, zoom, {
+      dyeResFlat: DYE_RES_FLAT, currentDyeRes: DYE_RES, isPhone, domHx, domHy, displayFilter, stepRate, dyeOnly: dyeOnlyNow,
+    });
+    if (!domain || displayFilter === 'bilinear' || stepRate === 2) return base;
+    // (a rosette's one cell is 6.4 units wide, and the picture shows 3.2 of them from the point to its nearer side: 1024
+    // texels were 1.5 device px to a texel in the laptop's picture of before, and 2.1 over the whole of its window since
+    // his notes of Fri 11 Dec 2026, 16:38 and 18:24, where the top line says "blurry")
+    if (
+      domain.rosette && !isPhone && !isTouch && gpuClass === 'desktop_high' && tier === 0
+      && Math.min(lastCanvasW, lastCanvasH) >= 1800
+    ) return Math.max(1536, base);
+    if (
+      domain.kind === 'H' && domain.colorSym
+      && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high')
+      && fullGrids(dev, s)
+    ) return Math.max(1024, base);
+    if (
+      ((domain.kind === 'H' && ((chart === 'uhp' && lastCanvasW >= 1200 && lastCanvasH >= 1000) || (chart === 'disc' && ((dyeOnlyNow && Math.min(lastCanvasW, lastCanvasH) >= 1000) || (lastCanvasW >= 2500 && lastCanvasH >= 1900)))))
+        || (domain.kind === 'E' && domain.frieze && chart === 'ring' && lastCanvasW >= 1200 && lastCanvasH >= 1000))
+      && !isPhone && !isTouch && gpuClass === 'desktop_high' && tier === 0
+    ) return Math.max(1024, base);
+    if (
+      domain.kind === 'H' && chart === 'disc' && !isPhone && isTouch && tier <= 1
+      && Math.min(lastCanvasW, lastCanvasH) >= 950 && Math.max(domHx, domHy) >= 0.55
+    ) return Math.max(1024, base);
+    if (domain.kind === 'H' && chart === 'klein' && isPhone && fullGrids(dev, s)) return Math.max(512, base);
+    if (
+      domain.kind === 'E' && !domain.frieze && !domain.rosette && chart === 'plane'
+      && !isPhone && (gpuClass === 'desktop_high' || gpuClass === 'tablet_high')
+      && tier <= 1 && isWideEuclidPlane(dev, s)
+    ) return Math.max(1024, base);
+    if (powerVrD && !dyeOnlyNow) {
+      return Math.min(base, domain.kind === 'E' ? (domain.rosette ? 512 : 256) : 384);
+    }
+    return base;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -364,5 +415,36 @@ export const LEVERS = Object.freeze({
       dyeOnly: [false, true],
     },
     odd: 'the three charts it names for a wide hyperbolic piece are all the hyperbolic charts: the chart picks the threshold alone (0.36 in Klein, WIDE_PIECE elsewhere), and a piece is wide at 0.85 here and at 0.88 for the flow (wantAdaptiveSimRes). The ink without flow (opts.dyeOnly) is false wherever src/fluid-loop.js sets it. The base by the phone flag (256 or 512) is a copy of src/fluid-gl.js\'s, which always hands its own. A frieze in the ring off a phone is left out of the wide charts\' 1024, and src/fluid-gl.js gives it 1024 again in a large desktop window',
+  },
+  dyeRes: {
+    from: 'src/fluid-gl.js:881-915',
+    dev: 'dev',
+    when: 'view',
+    reads: ['domain', 'domain.kind', 'domain.rosette', 'domain.frieze', 'domain.colorSym', 'domain.domHalf', 'domain.e1', 'domain.e2',
+      'chart', 'zoom', 'tier', 'dyeOnlyNow', 'DYE_RES_FLAT', 'DYE_RES', 'domHx', 'domHy', 'displayFilter', 'stepRate', 'lastCanvasW', 'lastCanvasH', 'powerVrD'],
+    // (each rule's surface: a rosette, a colour-symmetric piece, a plain one, a frieze, a wallpaper; the charts the
+    // rules name; the levels about 0 and 1; the picture's sides at and one under each number they are set against
+    // (900, 950, 1000, 1200, 1800, 1900, 2500), the half-widths about 0.55 by the larger of the two)
+    edges: {
+      // (and a narrow piece, under 0.36: the base a phone is given in Klein is then under the 512 its rule raises it to)
+      domain: [
+        null, { kind: 'E', rosette: true }, { kind: 'H', colorSym: true }, { kind: 'H' }, { kind: 'H', domHalf: [0.1, 0.1] },
+        { kind: 'E', frieze: true }, { kind: 'E', e1: [1, 0], e2: [0, 1] },
+      ],
+      chart: ['uhp', 'disc', 'klein', 'ring', 'plane'],
+      zoom: [1],
+      tier: [0, 1, 2],
+      dyeOnlyNow: [false, true],
+      DYE_RES_FLAT: [256, 512],
+      DYE_RES: [512],
+      domHx: [0.54, 0.55],
+      domHy: [0.1, 0.6],
+      displayFilter: ['catmull', 'bilinear'],
+      stepRate: [1, 2],
+      lastCanvasW: [899, 900, 949, 950, 999, 1000, 1199, 1200, 1799, 1800, 2499, 2500],
+      lastCanvasH: [899, 900, 949, 950, 999, 1000, 1799, 1800, 1899, 1900],
+      powerVrD: [false, true],
+    },
+    odd: 'its first test lets a phone and a lowered level through, where the flow grid\'s (simRes) stops both. The PowerVR D-Series ceiling is met only where no rule above has returned: a phone in Klein at a level that keeps the full grids is given 512 or more by the rule before it, over the D-Series\' 384',
   },
 });
