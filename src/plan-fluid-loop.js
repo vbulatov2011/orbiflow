@@ -197,6 +197,13 @@ export function enterBurst(dev, s) {
   return false;
 }
 
+/** No sparks from the pencil at the lowest level (attachBrushSparks): where it holds, the loop returns before it adds them. */
+export function brushSparksOff(dev, s) {
+  const { hasTier, tier } = s;
+    if (hasTier && tier >= 2) return true;
+  return false;
+}
+
 export const LEVERS = Object.freeze({
   engineRetuning: {
     from: 'src/fluid-loop.js:392',
@@ -331,5 +338,13 @@ export const LEVERS = Object.freeze({
     reads: ['dom', 'kind'],
     edges: { dom: [null, { kind: 'H' }], kind: ['fluid', 'jets', 'waves'] },
     odd: 'with pieceBurst (499) the Fluid print\'s first ink has two sources when it comes up: the engine\'s own burst on the new piece, and these four splats',
+  },
+  brushSparksOff: {
+    from: 'src/fluid-loop.js:1265',
+    dev: 'none',
+    when: 'event',
+    reads: ['hasTier', 'tier'],
+    edges: { hasTier: [false, true], tier: [0, 1, 2, 3] },
+    odd: 'the same test of the lowest level as sparkOff (830) and specksOn (740), in its own words',
   },
 });

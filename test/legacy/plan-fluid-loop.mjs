@@ -158,3 +158,14 @@ export function enterBurst({ dom, kind }) {
   //>>>
   return burst;
 }
+
+/** No sparks from the pencil at the lowest level (attachBrushSparks): whether the line returns before they are added. */
+export function brushSparksOff({ deps }) {
+  const attach = () => {
+  //<<< src/fluid-loop.js:1265
+    if (deps.getTier && deps.getTier() >= 2) return;
+  //>>>
+    return 'sparks';
+  };
+  return attach() !== 'sparks';
+}

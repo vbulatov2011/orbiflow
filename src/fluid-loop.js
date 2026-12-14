@@ -23,7 +23,7 @@ import { request as defaultRequest, later as defaultLater, cancelLater as defaul
 import { speedAfter, swipeGain } from './swipe-force.js';
 import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
 import { deviceView } from './device-profile.js';
-import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext, belowBlur, shutterTaps, motionTarget, motionAlphaNext, enterBurst } from './plan-fluid-loop.js';
+import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext, belowBlur, shutterTaps, motionTarget, motionAlphaNext, enterBurst, brushSparksOff } from './plan-fluid-loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -1254,10 +1254,12 @@ export function createFluidLoop(deps) {
 
   // Attach directional/radial sparkles to interactive user brush strokes in both Fluid and Jets Draw modes
   // (Hi-Q 2026-12-05 15:35). Respects Tier-2 sparkOff and uses the last 4 emitter slots reserved from Jets.
+  const brushIn = { hasTier: false, tier: undefined };
   function attachBrushSparks(splats, rgb, entry, pointerId, isTap = false) {
     paintSpark = null;
     if (!splats || !splats.length || (entry && entry.dark)) return;
-    if (deps.getTier && deps.getTier() >= 2) return;
+    brushIn.hasTier = !!deps.getTier; brushIn.tier = deps.getTier ? deps.getTier() : undefined;
+    if (brushSparksOff(devLoop, brushIn)) return;
     const onLight = !!(deps.isDark && !deps.isDark());
     const w = 0.72;
     // (a stroke whose ink was taken from the picture throws sparks as bright as that ink: paint-pick.js, sparkTint)

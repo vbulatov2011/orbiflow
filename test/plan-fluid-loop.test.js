@@ -49,5 +49,6 @@ proveLevers(test, {
     shutterTaps: (dev, s) => ({ ...freeOf(dev, s), isPhoneGl: dev.isPhone }),
     // (the old line asks the flag by its name: the cell answers as flags.js does for it)
     motionAlphaNext: (dev, s) => ({ ...freeOf(dev, s), flag: (name) => (name === 'fluid.motionSurrogate' ? s.motionSurrogate : 'another flag') }),
+    brushSparksOff: (dev, s) => ({ ...freeOf(dev, s), deps: levelAsked(s) }),
   },
 });
