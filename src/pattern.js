@@ -20,7 +20,7 @@ import { tilesNear, tilesAroundPoint, tileHere, TileSet, createIncrementalTiler,
 import { flag } from './flags.js';
 import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
 import { sceneEuclid, collarsEuclid } from './euclidean.js';
-import { sceneSphere, collarsSphere } from './sphere.js';
+import { sceneSphere, collarsSphere, clipHalfPlane } from './sphere.js';
 import {
   OVERLAP, OWN, RMAX, ROUND, CUSP_DEEP, FUNNEL_DEEP, NECK_SHARE,
   ringCount, softenArr, cornerFrame, neckDepth, around, rims, pick,
@@ -59,15 +59,6 @@ export function ribOf(room, overlap = OVERLAP, own = OWN) {
   return Math.max(RIB_THIN, Math.min(RIB_WIDE, 0.5 * RIB_FILL * gap));
 }
 
-function clip(poly, nx, ny, rhs) {
-  const out = [];
-  for (let i = 0; i < poly.length; i++) {
-    const a = poly[i], b = poly[(i + 1) % poly.length], da = a[0] * nx + a[1] * ny - rhs, db = b[0] * nx + b[1] * ny - rhs;
-    if (da <= 0) out.push(a);
-    if ((da < 0 && db > 0) || (da > 0 && db < 0)) { const t = da / (da - db); out.push([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])]); }
-  }
-  return out;
-}
 /**
  * A convex polygon round the origin as a ring of points, one in each of n evenly spaced directions starting from the
  * direction `phi0`, rounded off by a few passes of averaging. The directions are counted from phi0, the direction
@@ -95,8 +86,8 @@ function collarIn(f, nbrs, tanhOf, big, overlap, own = OWN) {
   let ring = [], cell = [];
   for (let a = 0; a < 16; a++) { const t = (2 * Math.PI * a) / 16; ring.push([big * Math.cos(t), big * Math.sin(t)]); cell.push([big * Math.cos(t), big * Math.sin(t)]); }
   for (const q of nbrs) {
-    cell = clip(cell, q.u[0], q.u[1], tanhOf(q.d / 2));
-    ring = clip(ring, q.u[0], q.u[1], tanhOf(((q.f === f ? Math.min(own, overlap) : overlap) * q.d) / 2));
+    cell = clipHalfPlane(cell, q.u[0], q.u[1], tanhOf(q.d / 2), 0);
+    ring = clipHalfPlane(ring, q.u[0], q.u[1], tanhOf(((q.f === f ? Math.min(own, overlap) : overlap) * q.d) / 2), 0);
     if (ring.length < 3 || cell.length < 3) break;
   }
   let reach = 0;
