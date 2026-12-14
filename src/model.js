@@ -10,17 +10,12 @@
 //   piecesOf(m)      Contract E 3D piece descriptors: ball | plate | tube
 //   canCutM / preview / doCut / doJoin, setLen / setTw / rangeOf, pan / shift / fence, encode / decode
 
-import { I3, mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, tidy, matDiff, ORIGIN } from './hyp.js';
-import {
-  parseSignature, classifySignature, friezeOf, FRIEZES, FRIEZE_INFO,
-  WALLPAPERS, WALLPAPER_INFO, wallpaperOf, costOf, chiOf, deficitOf,
-  orderText, sigTextOf, sigTokenOf, COLORS, LETTERS,
-  MAX_ORDER, MAX_CONES, MAX_FEATURES, MAX_CORNERS,
-} from './signature.js';
+import { I3, mul, inv, det, tx, rot, apply, frameToward, dist, fromDisc, posOf, matDiff, ORIGIN } from './hyp.js';
+import { parseSignature, classifySignature, orderText, sigTextOf, sigTokenOf, COLORS, LETTERS } from './signature.js';
 import {
   defaultState, geometry, reposition, pieces, partOf, partKeys, setLength, setTwist, moveView, reroot, tidyHigh, tubeView,
-  isHyperbolic, areaOf, cusped, funnelled, funnelAt, checkState, centreView, homeRoot, tileHere, locate,
-  isCross, isArc, isHalfFunnel, isElementary, isMirrorDouble, advanceStar238cPerm,
+  cusped, funnelled, funnelAt, checkState, centreView, homeRoot, tileHere, locate,
+  isCross, advanceStar238cPerm,
   LEN_MIN, LEN_MAX, LEN_FLOOR, LEN_CEIL,
 } from './tree.js';
 import { canCut, findArc, cut, join, CUT_LEN_MAX } from './carve.js';
@@ -29,23 +24,17 @@ import {
   setLengthFlat, setTwistFlat, move, modelOf, FLAT_LEN_MIN, FLAT_LEN_MAX,
 } from './flat.js';
 import {
-  euclidKey, defaultEuclid, featuresEuclid, cutsEuclid, piecesEuclid,
+  defaultEuclid, featuresEuclid, cutsEuclid, piecesEuclid,
   setLengthEuclid, setTwistEuclid, rangeEuclid, panEuclid, fenceEuclid, recentreEuclid,
   encodeEuclid, decodeEuclid, viewTokenEuclid, applyViewEuclid,
 } from './euclidean.js';
 import {
-  sphereKey, defaultSphere, featuresSphere, piecesSphere,
-  panSphere, stepSphere, recentreSphere, viewTokenSphere, applyViewSphere,
+  defaultSphere, featuresSphere, piecesSphere,
+  panSphere, recentreSphere, viewTokenSphere, applyViewSphere,
 } from './sphere.js';
-import { badSpec, defaultBad, featuresBad, piecesBad, badDiagram } from './bad.js';
+import { defaultBad, featuresBad, piecesBad, badDiagram } from './bad.js';
 
-export {
-  parseSignature, classifySignature, friezeOf, FRIEZES, FRIEZE_INFO,
-  WALLPAPERS, WALLPAPER_INFO, wallpaperOf, costOf, chiOf, deficitOf,
-  orderText, sigTextOf, sigTokenOf, COLORS, LETTERS,
-  MAX_ORDER, MAX_CONES, MAX_FEATURES, MAX_CORNERS,
-  stepSphere, badDiagram, fenceEuclid,
-};
+export { parseSignature, orderText, COLORS, badDiagram };
 
 const SUB = '₀₁₂₃₄₅₆₇₈₉';
 const subNum = (n) => String(n).split('').map((d) => SUB[Number(d)] || d).join('');

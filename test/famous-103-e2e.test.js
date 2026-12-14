@@ -7,10 +7,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  makeModel, parseSignature, sigOf, sigText, sigToken, sigTextOf,
+  makeModel, parseSignature, sigOf, sigText, sigToken,
   featuresOf, cutsOf, piecesOf, setLen, setTw, rangeOf,
   encode, decode, viewToken, applyView, pan, recentre, badDiagram,
 } from '../src/model.js';
+import { sigTextOf } from '../src/signature.js';
 import { scene, collars, rims } from '../src/pattern.js';
 import { printOf, rippleStep } from '../src/prints.js';
 import { weave, linesOf } from '../src/weave.js';
