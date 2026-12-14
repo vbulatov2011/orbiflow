@@ -138,6 +138,24 @@ export function warmAfterFrames(dev, s) {
   return !zooming && (!shut || activePlayOrPaint) && !activeMovingTouch && renderCount >= (hasParallelCompile ? 1 : (isPhone || isTouch ? 6 : 2));
 }
 
+/**
+ * On a tablet, the level and the filter of the sphere's parent picture while its fine window covers it
+ * (renderSphericalBranch): level 1 at least past a blend of 0.25, the bilinear filter past 0.85. The old line asked
+ * the window itself (`sphereZoomGL && sphereZoomGL.isActive()`): here `sphereZoomGL`, whether there is one, and
+ * sphereZoomActive, what isActive() answered.
+ */
+export function sphereParentUnderChild(dev, s, out) {
+  const { isPhone, isTouch } = dev, gpuClassNow = dev.gpuClass;
+  const { sphereChildOn, sphereZoomGL, sphereZoomActive, sphereBlendEff, tierR, shutFilter } = s;
+  const tabletSphereCovered = !isPhone && (gpuClassNow === 'tablet_high' || isTouch)
+    && sphereChildOn && sphereZoomGL && sphereZoomActive && sphereBlendEff > 0.25;
+  const sphereParentTier = tabletSphereCovered ? Math.max(tierR, 1) : tierR;
+  const sphereParentFilter = (tabletSphereCovered && sphereBlendEff > 0.85) ? 1 : shutFilter;
+  out.sphereParentTier = sphereParentTier;
+  out.sphereParentFilter = sphereParentFilter;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -260,5 +278,20 @@ export const LEVERS = Object.freeze({
       hasParallelCompile: [false, true],
     },
     odd: 'the waits of the file differ for no reason it gives: 6 frames for a fine window without parallel compile on any device (childIdleWarmCadence), 6 here on touch and 2 on a desk, 6 for splats (BASE 521), 6 for lazy programs (1857), 2 for the tent (874), 3 for staging (1865)',
+  },
+  sphereParentUnderChild: {
+    from: 'src/fluid-gl-render.js:809-812',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['sphereChildOn', 'sphereZoomGL', 'sphereZoomActive', 'sphereBlendEff', 'tierR', 'shutFilter'],
+    edges: {
+      sphereChildOn: [false, true],
+      sphereZoomGL: [false, true],
+      sphereZoomActive: [false, true],
+      sphereBlendEff: [0, 0.24, 0.25, 0.26, 0.84, 0.85, 0.86, 1],
+      tierR: [0, 1, 2, 3],
+      shutFilter: [0, 1, 2],
+    },
+    odd: 'a tablet here is either the class tablet_high or touch (bloomFast asks the class alone, hypChildEnterPpt touch alone). The window is asked whether it is there and active although sphereBlendEff, computed just before from the same two questions, is 0 where it is not',
   },
 });

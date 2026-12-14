@@ -761,13 +761,15 @@ const sphereLowTierS = { stepRateKnob: undefined, perfGovernor: undefined, useBi
 const sphereChildEnterS = { chart: 'disc', zoom: 1, parentGridS: null, lowTierS: false, sphereFlagOn: false, SPHERE_CHILD_PPT_THRESHOLD };
 const sphereChildEnterOut = { enterPptS: 0, wantSphereEnter: false };
 const warmAfterFramesS = { zooming: false, shut: false, activePlayOrPaint: false, activeMovingTouch: false, renderCount: 0, hasParallelCompile: false };
+const sphereParentUnderChildS = { sphereChildOn: false, sphereZoomGL: false, sphereZoomActive: false, sphereBlendEff: 0, tierR: 0, shutFilter: 0 };
+const sphereParentUnderChildOut = { sphereParentTier: 0, sphereParentFilter: 0 };
 export function renderSphericalBranch(ctx, frame) {
   const {
     W, H, wPx, hPx, cx, cy, Rpx, curDpr, chart, zoom, dark, picToDom, before,
     useBilinear, tierR, zooming, shut, nTaps, shutOpen, turnVal, shutFilter,
     bloomLevels, mAlphaR,
   } = frame;
-  const { isPhone, isTouch, prevRenderInfo, pendingTransitions } = ctx;
+  const { prevRenderInfo, pendingTransitions } = ctx;
   const currentDomain = ctx.currentDomain;
   const renderCount = ctx.renderCount;
   const activeMovingTouch = ctx.activeMovingTouch;
@@ -842,10 +844,11 @@ export function renderSphericalBranch(ctx, frame) {
   const sphereBlendEff = (sphereZoomGL && sphereZoomGL.isActive())
     ? (typeof sphereZoomGL.effectiveBlendWeight === 'function' ? sphereZoomGL.effectiveBlendWeight() : sphereZoomGL.blendWeight())
     : 0;
-  const tabletSphereCovered = !isPhone && (frame.gpuClassNow === 'tablet_high' || isTouch)
-    && sphereChildOn && sphereZoomGL && sphereZoomGL.isActive() && sphereBlendEff > 0.25;
-  const sphereParentTier = tabletSphereCovered ? Math.max(tierR, 1) : tierR;
-  const sphereParentFilter = (tabletSphereCovered && sphereBlendEff > 0.85) ? 1 : shutFilter;
+  // (the window's isActive() is asked wherever there is a window: it reads the window's state and does nothing else)
+  const sParent = sphereParentUnderChildS;
+  sParent.sphereChildOn = sphereChildOn; sParent.sphereZoomGL = !!sphereZoomGL; sParent.sphereZoomActive = !!sphereZoomGL && sphereZoomGL.isActive();
+  sParent.sphereBlendEff = sphereBlendEff; sParent.tierR = tierR; sParent.shutFilter = shutFilter;
+  const { sphereParentTier, sphereParentFilter } = plan.sphereParentUnderChild(frame.devNow, sParent, sphereParentUnderChildOut);
   const ok = sg.render({
     wPx,
     hPx,

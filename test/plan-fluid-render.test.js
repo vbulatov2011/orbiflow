@@ -46,6 +46,8 @@ const STAND_INS = {
   idleWarmPoll: () => pollingWindow(),
   // the sphere has a warmStep (the line's last term is the engine's)
   warmAfterFrames: () => ({ sg: { warmStep() {} } }),
+  // the sphere's window: there or not, and what its isActive() answers
+  sphereParentUnderChild: (dev, s) => ({ sphereZoomGL: s.sphereZoomGL ? { isActive: () => s.sphereZoomActive } : null }),
 };
 
 /** A window that records whether pollReady was called, and `polled` that tells. */

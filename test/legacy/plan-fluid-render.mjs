@@ -119,3 +119,17 @@ export function warmAfterFrames({ zooming, shut, activePlayOrPaint, activeMoving
   }
   return warm;
 }
+
+/**
+ * The sphere's parent under its fine window, on a tablet (renderSphericalBranch). The cell's window is there where
+ * s.sphereZoomGL says so, and its isActive() answers s.sphereZoomActive.
+ */
+export function sphereParentUnderChild({ isPhone, isTouch, frame, sphereChildOn, sphereZoomGL, sphereBlendEff, tierR, shutFilter }) {
+  //<<< src/fluid-gl-render.js:809-812
+  const tabletSphereCovered = !isPhone && (frame.gpuClassNow === 'tablet_high' || isTouch)
+    && sphereChildOn && sphereZoomGL && sphereZoomGL.isActive() && sphereBlendEff > 0.25;
+  const sphereParentTier = tabletSphereCovered ? Math.max(tierR, 1) : tierR;
+  const sphereParentFilter = (tabletSphereCovered && sphereBlendEff > 0.85) ? 1 : shutFilter;
+  //>>>
+  return { sphereParentTier, sphereParentFilter };
+}
