@@ -48,27 +48,33 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 
 - **The census**: `node tools/by-case.mjs` counts the places in `src/` that ask which print, chart or device it is.
   The engines held 706 on the first morning; `test/by-case.test.js` refuses a file that holds more than
-  `test/by-case-baseline.json` allows (678 now), and the plan's own files are judged against no one.
-  `--why <file>` lists a file's places; `--tighten` lowers the baseline after a move, and nothing raises it.
-- **Golden frames**: `node tools/golden-frames.mjs --against <commit> --class desktop|tablet|phone|phone-low` builds
-  that commit and the tree you stand in, plays the same cells (a surface in a chart in a print under one motion) on a
-  stepped clock in headless Chrome, and compares every frame. `--sample` is 36 cells and 2,442 frames (about three
-  minutes a class on the M5), `--full` 382 cells and 25,488 frames (about seven). "No frame differs", in all four
-  classes, is what lets a change of `src/` onto main. It is Chromium with a card that says a class's name: not his
-  devices, and each class only at the level it starts at.
-  **Until its mending lands, read a DIFF twice.** Its reviewer found that the tool on main can call one build "not
-  the same" on a busy machine: Chrome rasters the page's 2D canvases on the graphics card, and under load a path
-  comes out a fraction of a pixel off in some runs (the Scrolls, the Clocks, the Weave and the Voronoi by the 2D
-  painter; never yet a Jets cell). One cell of 382 differed between two records of one build at a load of 27, three
-  or four of 91 at a load near 200. So a DIFF of a frame or a few, with a ΔE of hundredths and no fact changed, is
-  played again on both sides (`--cells <name>`) before it is believed. The cure, being built on branch
-  `plan/golden-fix`: 2D canvases rastered in software (287 of 287 cells the same at a load of 450 to 630), and
-  `--against` asking BOTH pages what there is to play (today it asks only the page after, so a print or a slider the
-  change lost is in no cell). A fifth class goes in with it: his Pixel 9 as it reports itself, which plays a level
-  the four classes do not.
-- **The device rows and the plan's own tools** (step 0, below): `tools/plan-space.mjs` lists every lever over the
-  eighteen device rows and the levels; `tools/lib/plan-proof.mjs` and `tools/plan-mutate.mjs` are the twin and the
-  spoilings a move owes.
+  `test/by-case-baseline.json` allows (659 since the pattern's plan landed), and the plan's own files are judged
+  against no one. `--why <file>` lists a file's places; `--tighten` lowers the baseline after a move. A place that
+  only moved between two engine files is told from a new one (git is asked which lines left), and `--deal` deals the
+  baseline again after such a move: no kind's sum may rise. Only the integrator tightens or deals; a lane never
+  commits the baseline. The files the build writes itself are not counted.
+- **Golden frames**: `node tools/golden-frames.mjs --against <commit> --class desktop|tablet|phone|phone-mid|phone-low`
+  builds that commit and the tree you stand in, asks BOTH pages what there is to play (the prints listed, the charts
+  stepped through, whether a cut gives sliders: a difference ends the run, for no frame could tell it), plays the same
+  cells (a surface in a chart in a print under one motion) on a stepped clock in headless Chrome, and compares every
+  frame. `--sample` is 39 cells; `--full` 382 cells and 25,488 frames, about eleven minutes a class on the mini with
+  four browsers. "No frame differs", in all five classes, is what lets a change of `src/` onto main. It is Chromium
+  with a card that says a class's name: not his devices. `phone-mid` is his Pixel 9 as it reports itself, and each
+  class is held to the levels its governor may take.
+  The page's 2D canvases are drawn in software there. On the graphics card a path came out a fraction of a pixel off
+  in some runs of a busy machine, so one build differed from itself (one cell of 382 at a load of 27, three or four of
+  91 near 200); in software, 1,528 cells recorded twice at once at loads of 100 to 540 had none differ. The price: a
+  change of WHICH rasterizer a 2D canvas gets on a device is not seen. A lane that touches how a canvas is made runs
+  `--card-2d` as a second opinion, and reads a small DIFF there twice.
+- **The device rows and the plan's own tools** (step 0, on main): `tools/plan-space.mjs` lists every lever over the
+  eighteen device rows and the levels; `tools/lib/plan-proof.mjs` is the twin a move owes (the old lines cut from
+  git beside the new function over a grid, with a watch on what each reads), and its head is the page a lever lane
+  follows step by step; `tools/plan-mutate.mjs` spoils a plan one sign at a time and runs the lane's test on each
+  copy; `test/plan-rules.test.js` holds every `src/plan-*.js` to purity.
+- **The GL tape** (on a branch, reviewed and mended; next landing): `node tools/plan-tape.mjs --base <commit>` plays
+  the fluid family and the Clocks in Node on a recording stand-in for WebGL2, 2,318 cells and more, every valid pair
+  of device row, level, view, motion, print and theme, and compares the commands. It is the proof of a lever lane
+  beside golden frames; the pane's painters through `disc.draw` and `gl3.js` are not on it.
 - **The tapes the designs ask for** (steps 10 to 12), each a tool that changes no line of `src/`: the meters' tape
   (every call into the meters and the logger, replayed in Node), the pane's tape (the real `createDisc` on recording
   stand-ins), the page's tape (the loop in Node: every read and write of state, in order), and a mover of state with
@@ -82,17 +88,18 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 |---|---|---|---|
 | 1 | The census and its ratchet | **on main** | `tools/by-case.mjs`, `test/by-case.test.js` |
 | 2 | One device profile: the two detectors and the classifier in one module, word for word | **on main** | `src/device-profile.js`; `src/governor.js` and `src/fluid-gl-programs.js` give the old names out |
-| 3 | Golden frames | **on main** | `tools/golden-frames.mjs`, `tools/lib/golden.mjs` |
-| 4 | The pattern's frame plan: every condition of `draw2` as pure stages, and `draw2` carrying the plan out | built, its twin passes; its wider proofs are running; an independent review follows | branch `plan/pattern` (on the mini) |
-| 5 | Step 0 of the levers: device views and rows, the seam `ctx.dev` in the fluid's engine, `plan-space`, `plan-proof`, `plan-mutate` | built; its report is being finished; an independent review follows | branch `plan/step0` |
-| 6 | The GL tape: the engines in Node on a recording stand-in for WebGL2, the same commands before and after | a first cut; being finished | branch `plan/gl-tape` |
-| 7 | The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out | specified; waits for step 5, and for the tests' lane `pins-first` (the text tests that read those engines' source would stop it) | [`design/levers-spec.md`](design/levers-spec.md) |
-| 8 | Take-outs, first wave: twelve lanes, about 6,200 lines nothing reaches or written twice | being built, four lanes at a time, one item to a commit, each lane reviewed | [`take-outs/lanes.md`](take-outs/lanes.md); branches `takeout/<lane>` |
+| 3 | Golden frames | **on main**, mended after its review (software 2D canvases, both pages' plans, a fifth class) | `tools/golden-frames.mjs`, `tools/lib/golden.mjs` |
+| 4 | The pattern's frame plan: every condition of `draw2` is a stage of one pure module (21 stages), and `draw2` carries the plan out | **on main** | `src/plan-pattern.js`, `src/page-loop.js`, `test/plan-pattern.test.js` (the old `draw2` beside the new over 185,000 combinations; 8.6 million in its deep run) |
+| 5 | Step 0 of the levers: device views and rows, the seam `ctx.dev` in the fluid's engine, `plan-space`, `plan-proof`, `plan-mutate` | **on main** | `src/device-profile.js`, `src/fluid-gl.js` (the seam), `tools/lib/plan-proof.mjs` (its head is the lane's page) |
+| 6 | The GL tape: the engines in Node on a recording stand-in for WebGL2, the same commands before and after | built, reviewed, mended (the governor is driven as the page drives it); next landing | branch `plan/gl-tape-fix` |
+| 7 | The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out | specified; waits for the tests' lane `pins-first` (the text tests that read those engines' source would stop it), for step 0's records made again with the mended golden frames, and for one sentence its second review asks of the lane's page (a lever that stands before the engine has made its view) | [`design/levers-spec.md`](design/levers-spec.md) |
+| 8 | Take-outs, first wave: twelve lanes, about 6,200 lines nothing reaches or written twice | two lanes **on main** (the guest views and the vendored folding code: 3,704 lines out); `unfold` reviewed and waiting; `vendor-pane` built; three being built; five not begun | [`take-outs/lanes.md`](take-outs/lanes.md); branches `takeout/<lane>` |
 | 9 | Take-outs, second wave: eight lanes, about 2,200 lines, after the levers | planned | the same file, section 4 |
 | 10 | Telemetry and the meters: one report of each frame (`frame-report.js`), the host's feed of the meters as a module that runs in Node (`meters.js`), one row for each field of an episode (`episode-fields.js`) | **specified**: ten lanes in five waves; the first wave changes no line of `src/` (the meters' tape; the episode pinned byte for byte, which is being built) | [`design/spec-meters.md`](design/spec-meters.md) |
 | 11 | The page's state as six sealed records built from one table (`page-state.js`), the frame's state in `frame-state.js`; a module is handed a record, not 109 names | **specified**: a tape of the loop and a mover of state first, then a facade, the readers one file a lane, the bags, the storage last | [`design/spec-state.md`](design/spec-state.md) |
 | 12 | The painters: `D.draw` cut into its four worlds, the painters as rows of one table, every choosing condition in `plan-pane.js` | **specified**: the pane's tape first; no engine file is edited | [`design/spec-painters.md`](design/spec-painters.md) |
-| 13 | The tests: one map of areas, a selector that runs what a change touches (`npm run t`), `tools/check.mjs` split into area folders, then the cuts | **inventoried and specified**; the first wave is being built: the selector, permanent section ids, the text tests that would stop the levers, the slow files split, the free merges | [`tests/spec-tests.md`](tests/spec-tests.md) |
+| 13 | The tests: one map of areas, a selector that runs what a change touches (`npm run t`), `tools/check.mjs` split into area folders, then the cuts | **inventoried and specified**; of the first wave, permanent section ids are **on main**; the selector and the text tests that would stop the levers are built and being mended after their reviews; the episode's pin, the slow files' split and the free merges are being built | [`tests/spec-tests.md`](tests/spec-tests.md) |
+| 14 | The telemetry database is for what people did (his word of 16:05 the same day): no driven browser or device may reach the collector | built, reviewed, mended; next landing | branch `tools/collector-guard-fix`; `REQUESTS.md`, the entry of 16:05 |
 
 The readers' inventories of every decision site (1,102 sites in ten groups: what each decides, when, from which
 inputs) are in `inventory/` beside this page (ten JSON files): a lane's sites are its files' rows there.
@@ -126,13 +133,17 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
    code (steps 4 and 5 so far); readers, designs, tools, tests, take-outs and reviews run on the next one
    (`model: 'opus'` in a workflow's agent options). On the first day five agents on the strongest model took its week
    from 40 % to 67 % in eighty minutes.
-7. The batch machine takes six heavy jobs at a time (golden frames, the ratchet, a whole unit suite, a tape): the
-   helper that runs a command there makes the seventh wait its turn. With every lane's suites on it at once it stood
-   at a load of 560 on 18 cores, and a unit suite of one minute had not ended in seventeen.
+7. The batch machines. His laptop, while he offers it, takes five of the lanes' heavy jobs at a time (golden frames,
+   the ratchet, a whole unit suite, a tape): the helper that runs a command there makes the sixth wait its turn. With
+   every lane's suites on it at once it stood at a load of 560 on 18 cores, and a unit suite of one minute had not
+   ended in seventeen. It goes where he goes: it left the network for ten minutes in the middle of a landing's proofs.
+   The mini then carries the heavy jobs two at a time, and a landing's own gate runs there: the whole unit suite in
+   two minutes, the whole ratchet in thirty with four workers, a full class of golden frames in eleven.
 8. Land in batches: several proven lanes onto the integration branch, one gate, one build, one stamp.
 
 ## Last true
 
-Sun 13 Dec 2026, 16:00: steps 1 to 3 on main (build dadbe22). 4 and 5 built on the mini, their proofs and reviews
-in flight; 6 and the mending of golden frames in flight; 8 running (four of twelve lanes at a time); 10 to 13
-specified, and the first wave of 13 with the first lane of 10 being built. 7 and 9 wait.
+Sun 13 Dec 2026, 19:10: steps 1 to 5 on main, with two lanes of step 8 and the section ids of step 13 (the second
+landing). 6 and 14 are built and mended, for the next landing with the `unfold` take-outs. The rest of step 8 goes
+on, three lanes at a time. 7 waits for three small things named in its row. 10 to 12 are specified; their first
+tools are not begun.

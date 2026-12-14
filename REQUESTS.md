@@ -9856,6 +9856,40 @@ stood at a load of 27 to 35: 33 fail that `test/check-baseline.json` names, and 
 meter has as many looks as it has as Chromium, but for the last": 67 looks for 70 on the Weave in the disc), which then
 passed alone twice on this tree and twice on main's own: a count of timed looks, taken under that load.
 
+**The second landing, the same evening.**
+
+- **The pattern's frame plan.** Every condition of `draw2` is a stage of one pure module, `src/plan-pattern.js` (21
+  stages), and `draw2` carries the plan out. `src/page-loop.js` holds 14 by-case places where it held 33; the engines
+  hold 659 (706 that morning). Its proof: the old `draw2`, cut from git, beside the new over 184,990 combinations in
+  the unit suite and 8.58 million in its deep run; 1,149 single spoilings of the new code, 1,121 caught and 28 shown
+  to change nothing; and a second agent's reading of old against new, condition by condition, with 41 spoilings of
+  its own: no change in what the page does. That reader left three holes of the proof for a later change (a threshold
+  moved by a hair, what one frame leaves for a frame of another kind, a stand-in that never throws).
+- **Step 0 of the levers.** The device as views and eighteen rows (`src/device-profile.js`), a seam in the fluid's
+  engine that nothing reads yet (`ctx.dev`), and the tools a lever lane is held to (`tools/lib/plan-proof.mjs`, whose
+  head is the page a lane follows; `tools/plan-mutate.mjs`; `tools/plan-space.mjs`; `test/plan-rules.test.js`). Its
+  review found that the page sent a lane to a view that is not yet made where a render decides: followed to the
+  letter, 45 of the engine's 67 tests fail, and the likely way round passes all 67 with the render before's class.
+  Mended in the page and held by a test.
+- **Golden frames, mended after its review.** One build could differ from itself on a busy machine (Chrome's drawing
+  of 2D paths on the card): the 2D canvases are drawn in software now, and 1,528 cells recorded twice at once had
+  none differ. `--against` asks both pages what there is to play. A fifth class: his Pixel 9 as it reports itself.
+- **Two lanes of take-outs.** The guest views (Unfold's own drag, fling and spin, which no pointer reaches; what of
+  Zip it up's vendored code nothing reaches): 328 lines. The vendored folding code (the checkerboard, the rings, the
+  figure-8 Klein fold, Paisley's search, 62 exports nothing reaches): 3,376 lines. The built page is 3,992 kB where
+  it was 4,052.
+- **Permanent ids for the browser check's sections** (the first lane of the tests' redesign), and **the census tool
+  mended** after three looks: the build's own files are not counted, a place that only moved is not called new, and
+  `--deal` deals the baseline after a move without raising any kind's sum.
+
+**Checks for it.** On the mini, at the landing's tree: the unit suite, 2,879 tests, 2,877 pass, 1 skipped, 1 fail
+(the collector's sub-10 ms timing test while golden frames ran beside it: its file alone, twice, 35 of 35; the
+landing changes nothing under `collector/`); at the tree before the census tool was added, 2,872 of 2,873 and none
+failing. The whole browser ratchet: 2,705 checks in 220 sections; 30 fail, each named in `test/check-baseline.json`,
+none new; one failed and passed alone; 16 are not judged on the mini. Golden frames against main with the mended
+tool, the full set in each of the five classes: 382 cells and 25,488 frames, every frame the same pixels. Chromium at
+his sizes, not his devices.
+
 **Nothing to look at.** The page must be as it was on every device: that is the proof. What a mistake would look
 like: a picture, a count or a quality word that differs from the build before on the same view.
 
