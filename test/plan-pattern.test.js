@@ -1710,6 +1710,7 @@ const BASE = () => ({
   marks: false, decomposing: false, pane: false, sel: SEL.none, active: null, preview: null, probe: null, shown2: false, stExtra: 0, bands3: false, dpr: 2, dark: true, lodInfo: 0, rBase: 3,
   twice: false,      // the frame is drawn again at once: what the first left in the page's own state is in hand for the second
   turned: false,     // ... and between the two the sphere was turned (its view is another, its key the same)
+  first: null,       // a frame of another combination comes first (these of its fields laid for it alone): what it left in the page's own state is in hand for this one
   // the hand
   motion: null, glide: null, pendingSlide: null, zoomChanged: false, inLodStill: false, preRaw: null, allowOnlyLines: false,
   slideUntil: 900, sinceMoved: 400, tick: 0,
@@ -1736,6 +1737,12 @@ const model = () => { MODEL.kind = X.kind; MODEL.st = stOf(X.st, X.stExtra); MOD
 
 /** One run of a body on X: the world is set as it was before the frame, the frame is drawn, its timers come. */
 function run(body, vals, qs, own = null) {
+  // (`first`: the frame before this one is of another combination, these of its fields laid on X for it alone; the page's
+  //  own state is not set again between the two, so what the first left is in hand for this one. The review of
+  //  plan/pattern, Sun 13 Dec 2026, F2: a line that stopped setting what a frame of one kind leaves, for the next frame of
+  //  another kind, passed every walk, each of which set the page's state afresh before each combination)
+  const after = X.first ? Object.fromEntries(Object.keys(X.first).map((k) => [k, X[k]])) : null;
+  if (after) { Object.assign(X, X.first); model(); }
   PHASE = 0; TNOW = 1000; TIMERS.length = 0; LAST = null; ASKED_OF = null; DRAWN = null;
   VALS = vals; N = 0; QS = qs; QN = 0;
   CUR_SC = SC0; CUR_COLLAR = OLD_COLLAR; ANCHOR.reused = X.anchorReused; disc.kind = '';
@@ -1753,9 +1760,17 @@ function run(body, vals, qs, own = null) {
     protoStats.blurPasses = 0; protoStats.minScale = 1; protoStats._scaleSum = 0; protoStats._coneSum = 0; protoStats._frames = 0; protoStats.avgScale = 1; protoStats.avgCones = 0;
     wv.W = null; wv.at = ''; wv.picked = null; wv.pile = null;
   }
-  const stWas = X.m.st;
-  for (let n = X.twice ? 2 : 1; n > 0; n--) {
+  let stWas = X.m.st;
+  for (let n = X.twice || after ? 2 : 1; n > 0; n--) {
     PHASE = 0;
+    if (n === 1 && after) {
+      // (the combination of this frame; of the page's state only what a caller hands draw2 each time is set again)
+      Object.assign(X, after); model(); stWas = X.m.st;
+      if (!own) inLodStill = X.inLodStill;
+      seen('a frame of another combination before');
+      if (F.fastCollar) seen('the frame before left a fast collar');
+      if (F.inLodStill !== X.inLodStill) seen('the frame before left another still');
+    }
     if (n === 1 && X.twice && X.turned && X.m === MODEL) { MODEL.st = stOf(X.st, X.stExtra === 3 ? 4 : 3); seen('a sphere turned between two frames'); }
     body(X.preRaw, X.motion, X.allowOnlyLines);
     // the timers the frame set come: the warming's (16 ms on), then the rest's redraw
@@ -1969,6 +1984,26 @@ test('the plan is what draw2 decided: the two planes, the hand and the painter',
   walk(t, 'the painter: a pane that cannot say whether it is sharp, or coarse', OPEN, [
     VIEWS_H, [st(), st({ colorSym: true }), st({ cuts: 1 })], [P('chain'), P('commas')], ...yesNo('decomposing', 'hasCrisp', 'hasCoarse'), less([AT_REST, IN_MOTION], PHASES), FOLDING,
   ]);
+});
+
+test('the plan is what draw2 decided: a frame of another kind before it, what that one left in the page\'s state in hand', (t) => {
+  // (the review of plan/pattern, F2: the slider's fast collar left by a frame of the hyperbolic plane, then a bad
+  // orbifold's frame, which returns early; a still, then a frame that is none; the marks and the sphere's caches, the
+  // fluid's frame, the weave, each before a frame of every kind)
+  const firsts = [
+    { kind: 'H', chart: 'disc', chartKind: 'disc', ...P('chain'), slideUntil: 1100 },
+    { kind: 'H', chart: 'disc', chartKind: 'disc', ...P('chain'), inLodStill: true },
+    { kind: 'H', chart: 'uhp', chartKind: 'uhp', ...P('commas'), marks: true, ...IN_MOTION },
+    { kind: 'E', chart: 'plane', euclidChart: 'plane', ...P('drops'), marks: true },
+    { kind: 'S', chart: 'globe', stExtra: 3, ...P('commas'), marks: true },
+    { kind: 'B', ...P('chain') },
+    { kind: 'H', chart: 'disc', chartKind: 'disc', ...P('jets', true), ...IN_MOTION },
+    { kind: 'H', chart: 'klein', chartKind: 'klein', ...P('weave'), sel: SEL.feature },
+  ].map((first) => ({ first }));
+  const kinds = [DISC, UHP, PLANE, { kind: 'S', chart: 'globe', stExtra: 3 }, { kind: 'B' }];
+  walk(t, 'a frame of another combination before it', OPEN, [firsts, kinds, [P('chain'), P('commas'), P('jets', true)], [AT_REST, IN_MOTION], ...yesNo('marks'), each('slideUntil', 900, 1100)], {
+    must: ['a frame of another combination before', 'the frame before left a fast collar', 'the frame before left another still', 'world:bad', 'world:sphere', 'world:plane'],
+  });
 });
 
 test('the plan is what draw2 decided: the last sharp picture shown again', (t) => {
