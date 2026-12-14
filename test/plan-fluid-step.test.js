@@ -66,5 +66,6 @@ proveLevers(test, {
     sparksOn: (dev, s) => ({ ...freeOf(dev, s), sparks: { isOk: () => s.sparksOk } }),
     hypChildHalfCadence: (dev, s) => ({ ...freeOf(dev, s), ctx: s }),
     hypChildIters: (dev, s) => ({ ...freeOf(dev, s), ctx: s }),
+    hypChildAdvect: (dev, s) => ({ ...freeOf(dev, s), ctx: s, hypZoomGL: s }),
   },
 });

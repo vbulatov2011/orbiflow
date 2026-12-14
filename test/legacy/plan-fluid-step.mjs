@@ -238,3 +238,13 @@ export function hypChildIters({ wallCount2D, gpuHot, isPhone, tabletTouch, cuspC
   //>>>
   return { highWallH, hypIters };
 }
+
+/** The hyperbolic zoom window's advection: an argument line of its step, as the one item of a list. */
+export function hypChildAdvect({ dyeOnly, highMotion, highWallH, tierNow, isTouch, ctx, mAlpha, hypZoomGL, childDyeAdvect }) {
+  const advect = [
+  //<<< src/fluid-gl-step.js:1116
+          (dyeOnly || highMotion || highWallH || tierNow >= 1 || (isTouch && (ctx.multiscale || !!ctx.lastShut || mAlpha > 0.10)) || (ctx.multiscale && hypZoomGL.dyeRes >= 1536)) ? 'semilag' : childDyeAdvect,
+  //>>>
+  ][0];
+  return advect;
+}

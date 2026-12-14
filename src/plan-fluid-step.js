@@ -303,6 +303,20 @@ export function hypChildIters(dev, s, out) {
   return out;
 }
 
+/**
+ * The hyperbolic zoom window's advection, in a frame it steps: the cheaper one with the dye alone, in fast motion,
+ * with 12 walls or more, below full quality, on touch (always while the window makes eddies of its own, else with the
+ * shutter open or in motion), or on a window of 1536 with eddies of its own; else the zoom windows' own
+ * (childDyeAdvect). The line is one argument of the window's step.
+ */
+export function hypChildAdvect(dev, s) {
+  const { isTouch } = dev;
+  const { dyeOnly, highMotion, highWallH, tierNow, mAlpha, childDyeAdvect } = s, ctx = s, hypZoomGL = s;
+  return argument(
+          (dyeOnly || highMotion || highWallH || tierNow >= 1 || (isTouch && (ctx.multiscale || !!ctx.lastShut || mAlpha > 0.10)) || (ctx.multiscale && hypZoomGL.dyeRes >= 1536)) ? 'semilag' : childDyeAdvect,
+  );
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -515,5 +529,23 @@ export const LEVERS = Object.freeze({
       childIters2D: [1, 2, 3, 4, 5, 6, 8],
     },
     odd: 'the reader: the test of 1111 says heavyHypChild of 827 again in other words; (isPhone || tabletTouch) is isTouch on the devices the detector makes; and childIters2D\'s 6 and 8 never reach this window, which is cut to 5 or less here',
+  },
+  hypChildAdvect: {
+    from: 'src/fluid-gl-step.js:1116',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['dyeOnly', 'highMotion', 'highWallH', 'tierNow', 'mAlpha', 'childDyeAdvect', 'multiscale', 'lastShut', 'dyeRes'],
+    edges: {
+      dyeOnly: [false, true],
+      highMotion: [false, true],
+      highWallH: [false, true],
+      tierNow: [0, 1, 2, 3],
+      mAlpha: [0, 0.09, 0.10, 0.11, 1],
+      childDyeAdvect: ['maccormack', 'semilag'],
+      multiscale: [false, true],
+      lastShut: [null, false, { taps: 4, open: 1 }],
+      dyeRes: [1535, 1536, 1537],
+    },
+    odd: 'the reader: it overrides an advection that the knob or the call forced, which 847 took care to honour; multiscale is on by default, so on touch the answer is the cheaper one whatever else holds',
   },
 });

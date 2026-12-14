@@ -800,6 +800,10 @@ const hypChildHalfCadenceS = {
 };
 const hypChildItersS = { wallCount2D: 0, gpuHot: false, tabletTouch: false, cuspCount: 0, lastRenderChart: undefined, childIters2D: 0 };
 const hypChildItersOut = { highWallH: false, hypIters: 0 };
+const hypChildAdvectS = {
+  dyeOnly: false, highMotion: false, highWallH: false, tierNow: 0, mAlpha: 0, childDyeAdvect: undefined, multiscale: false,
+  lastShut: null, dyeRes: 0,
+};
 
 function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (!ctx.ensure2DResources()) return false;
@@ -1161,9 +1165,18 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
         hypChildItersS.lastRenderChart = ctx.lastRenderChart;
         hypChildItersS.childIters2D = childIters2D;
         const { highWallH, hypIters } = plan.hypChildIters(ctx.dev, hypChildItersS, hypChildItersOut);
+        hypChildAdvectS.dyeOnly = dyeOnly;
+        hypChildAdvectS.highMotion = highMotion;
+        hypChildAdvectS.highWallH = highWallH;
+        hypChildAdvectS.tierNow = tierNow;
+        hypChildAdvectS.mAlpha = mAlpha;
+        hypChildAdvectS.childDyeAdvect = childDyeAdvect;
+        hypChildAdvectS.multiscale = ctx.multiscale;
+        hypChildAdvectS.lastShut = ctx.lastShut;
+        hypChildAdvectS.dyeRes = hypZoomGL.dyeRes;
         stepTwoDChild(
           ctx, hypZoomGL, hypStepDt,
-          (dyeOnly || highMotion || highWallH || tierNow >= 1 || (isTouch && (ctx.multiscale || !!ctx.lastShut || mAlpha > 0.10)) || (ctx.multiscale && hypZoomGL.dyeRes >= 1536)) ? 'semilag' : childDyeAdvect,
+          plan.hypChildAdvect(ctx.dev, hypChildAdvectS),
           hypIters,
           dyeOnly, true,
         );
