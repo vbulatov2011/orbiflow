@@ -249,6 +249,32 @@ function smoothAll(g, pts, n) {
 }
 
 /**
+ * The part from t0 to t1 (0 <= t0 <= t1 <= 1) of one arc of the smooth outline, into the path g: the arc from
+ * (x0, y0) to (x3, y3) that bends toward (x1, y1) and (x2, y2). `first`: a stretch begins with this arc, with a line
+ * to the part's first point (or, with `start`, a move to it). A stretch draws its whole arcs after the first itself:
+ * this is too long for the script engine to inline, and a call of it for every arc took twice the time.
+ */
+function cubicPiece(g, x0, y0, x1, y1, x2, y2, x3, y3, t0, t1, first, start) {
+  if (first) {
+    const u = 1 - t0, c0 = u * u * u, c1 = 3 * t0 * u * u, c2 = 3 * t0 * t0 * u, c3 = t0 * t0 * t0, x = c0 * x0 + c1 * x1 + c2 * x2 + c3 * x3, y = c0 * y0 + c1 * y1 + c2 * y2 + c3 * y3;
+    if (start) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  if (!(t1 > t0)) return;
+  if (t0 === 0 && t1 === 1) { g.bezierCurveTo(x1, y1, x2, y2, x3, y3); return; }
+  // (the part of the arc between t0 and t1 is an arc of the same kind; its four points are the arc's own "blossom"
+  // at (t0, t0, t1), (t0, t1, t1) and (t1, t1, t1), after the point it starts from)
+  const u0 = 1 - t0, u1 = 1 - t1;
+  const a0 = u0 * u0 * u1, a1 = 2 * t0 * u0 * u1 + u0 * u0 * t1, a2 = t0 * t0 * u1 + 2 * t0 * u0 * t1, a3 = t0 * t0 * t1;
+  const b0 = u0 * u1 * u1, b1 = t0 * u1 * u1 + 2 * u0 * t1 * u1, b2 = 2 * t0 * t1 * u1 + u0 * t1 * t1, b3 = t0 * t1 * t1;
+  const e0 = u1 * u1 * u1, e1 = 3 * t1 * u1 * u1, e2 = 3 * t1 * t1 * u1, e3 = t1 * t1 * t1;
+  g.bezierCurveTo(
+    a0 * x0 + a1 * x1 + a2 * x2 + a3 * x3, a0 * y0 + a1 * y1 + a2 * y2 + a3 * y3,
+    b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3, b0 * y0 + b1 * y1 + b2 * y2 + b3 * y3,
+    e0 * x0 + e1 * x1 + e2 * x2 + e3 * x3, e0 * y0 + e1 * y1 + e2 * y2 + e3 * y3,
+  );
+}
+
+/**
  * The stretch of the smooth outline from the place a to the place b (a <= b, counted on round the outline), into the
  * path g; it begins with a line to its first point (or, with `start`, a move to it). `lo`, `hi`: where the chart
  * shows a part of the outline only, the first and the last of its points that the curve may lean on (an arc at the
@@ -262,24 +288,9 @@ function smoothRun(g, pts, n, a, b, start, lo = -Infinity, hi = Infinity) {
     // the arc's four points: its ends, and the two it bends toward
     const x0 = pts[2 * i], y0 = pts[2 * i + 1], x3 = pts[2 * j], y3 = pts[2 * j + 1];
     const x1 = x0 + (x3 - pts[2 * h]) / 6, y1 = y0 + (y3 - pts[2 * h + 1]) / 6, x2 = x3 - (pts[2 * k] - x0) / 6, y2 = y3 - (pts[2 * k + 1] - y0) / 6;
-    if (first) {
-      first = false;
-      const u = 1 - t0, c0 = u * u * u, c1 = 3 * t0 * u * u, c2 = 3 * t0 * t0 * u, c3 = t0 * t0 * t0, x = c0 * x0 + c1 * x1 + c2 * x2 + c3 * x3, y = c0 * y0 + c1 * y1 + c2 * y2 + c3 * y3;
-      if (start) g.moveTo(x, y); else g.lineTo(x, y);
-    }
-    if (!(t1 > t0)) continue;
-    if (t0 === 0 && t1 === 1) { g.bezierCurveTo(x1, y1, x2, y2, x3, y3); continue; }
-    // (the part of the arc between t0 and t1 is an arc of the same kind; its four points are the arc's own "blossom"
-    // at (t0, t0, t1), (t0, t1, t1) and (t1, t1, t1), after the point it starts from)
-    const u0 = 1 - t0, u1 = 1 - t1;
-    const a0 = u0 * u0 * u1, a1 = 2 * t0 * u0 * u1 + u0 * u0 * t1, a2 = t0 * t0 * u1 + 2 * t0 * u0 * t1, a3 = t0 * t0 * t1;
-    const b0 = u0 * u1 * u1, b1 = t0 * u1 * u1 + 2 * u0 * t1 * u1, b2 = 2 * t0 * t1 * u1 + u0 * t1 * t1, b3 = t0 * t1 * t1;
-    const e0 = u1 * u1 * u1, e1 = 3 * t1 * u1 * u1, e2 = 3 * t1 * t1 * u1, e3 = t1 * t1 * t1;
-    g.bezierCurveTo(
-      a0 * x0 + a1 * x1 + a2 * x2 + a3 * x3, a0 * y0 + a1 * y1 + a2 * y2 + a3 * y3,
-      b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3, b0 * y0 + b1 * y1 + b2 * y2 + b3 * y3,
-      e0 * x0 + e1 * x1 + e2 * x2 + e3 * x3, e0 * y0 + e1 * y1 + e2 * y2 + e3 * y3,
-    );
+    if (!first && t0 === 0 && t1 === 1) g.bezierCurveTo(x1, y1, x2, y2, x3, y3);
+    else cubicPiece(g, x0, y0, x1, y1, x2, y2, x3, y3, t0, t1, first, start);
+    first = false;
   }
 }
 
@@ -328,22 +339,9 @@ function limbRun(g, pts, n, a, b, start, back, limb) {
     // (an arc leans on the points before and after it where they are shown; toward a hidden one it leaves along its own chord)
     const h0 = i ? i - 1 : n - 1, k0 = j + 1 < n ? j + 1 : 0, h = back[h0] || back[i] ? i : h0, k = back[k0] || back[j] ? j : k0;
     const x1 = x0 + (x3 - pts[2 * h]) / 6, y1 = y0 + (y3 - pts[2 * h + 1]) / 6, x2 = x3 - (pts[2 * k] - x0) / 6, y2 = y3 - (pts[2 * k + 1] - y0) / 6;
-    if (first) {
-      first = false;
-      const u = 1 - t0, c0 = u * u * u, c1 = 3 * t0 * u * u, c2 = 3 * t0 * t0 * u, c3 = t0 * t0 * t0, x = c0 * x0 + c1 * x1 + c2 * x2 + c3 * x3, y = c0 * y0 + c1 * y1 + c2 * y2 + c3 * y3;
-      if (start) g.moveTo(x, y); else g.lineTo(x, y);
-    }
-    if (!(t1 > t0)) continue;
-    if (t0 === 0 && t1 === 1) { g.bezierCurveTo(x1, y1, x2, y2, x3, y3); continue; }
-    const u0 = 1 - t0, u1 = 1 - t1;
-    const a0 = u0 * u0 * u1, a1 = 2 * t0 * u0 * u1 + u0 * u0 * t1, a2 = t0 * t0 * u1 + 2 * t0 * u0 * t1, a3 = t0 * t0 * t1;
-    const b0 = u0 * u1 * u1, b1 = t0 * u1 * u1 + 2 * u0 * t1 * u1, b2 = 2 * t0 * t1 * u1 + u0 * t1 * t1, b3 = t0 * t1 * t1;
-    const e0 = u1 * u1 * u1, e1 = 3 * t1 * u1 * u1, e2 = 3 * t1 * t1 * u1, e3 = t1 * t1 * t1;
-    g.bezierCurveTo(
-      a0 * x0 + a1 * x1 + a2 * x2 + a3 * x3, a0 * y0 + a1 * y1 + a2 * y2 + a3 * y3,
-      b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3, b0 * y0 + b1 * y1 + b2 * y2 + b3 * y3,
-      e0 * x0 + e1 * x1 + e2 * x2 + e3 * x3, e0 * y0 + e1 * y1 + e2 * y2 + e3 * y3,
-    );
+    if (!first && t0 === 0 && t1 === 1) g.bezierCurveTo(x1, y1, x2, y2, x3, y3);
+    else cubicPiece(g, x0, y0, x1, y1, x2, y2, x3, y3, t0, t1, first, start);
+    first = false;
   }
 }
 
