@@ -258,6 +258,23 @@ export function peirceTaps(dev, s, out) {
   return out;
 }
 
+/**
+ * The finer window's grids as it is made (src/fluid-sphere-zoom-gl.js): its velocity's side and its dye's, each the
+ * size the caller names where it names one large enough, else by the device; and its most pressure iterations.
+ * `dev` is the view of the factory's one flag.
+ */
+export function zoomBase(dev, s, out) {
+  const { isPhone } = dev;
+  const { simRes, dyeRes } = s;
+  const SIM_RES = Number.isFinite(simRes) && simRes >= 96 ? Math.round(simRes) : (isPhone ? 128 : 192);
+  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
+  const PRESSURE_ITERS = isPhone ? 8 : 10;
+  out.SIM_RES = SIM_RES;
+  out.DYE_RES = DYE_RES;
+  out.PRESSURE_ITERS = PRESSURE_ITERS;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -427,5 +444,16 @@ export const LEVERS = Object.freeze({
       dispNoJit: [false, true],
     },
     odd: '',
+  },
+  zoomBase: {
+    from: 'src/fluid-sphere-zoom-gl.js:432-434',
+    dev: 'dev',
+    when: 'load',
+    reads: ['simRes', 'dyeRes'],
+    edges: {
+      simRes: [null, NaN, 95, 96, 96.5, 97, 128],
+      dyeRes: [null, NaN, 255, 256, 256.5, 257, 1280],
+    },
+    odd: 'the caller adds a third answer from outside: simRes 128 for a strong tablet or any touch device that is no phone, and dyeRes 1280 on a strong desk with no touch and 768 on a tablet (fluid-gl.js:1244-1248); only the rest falls to these lines, so the table is in two files (the inventory, Z432, Z433). Every phone reaches it as a phone with no touch: the factory is given no touch flag',
   },
 });

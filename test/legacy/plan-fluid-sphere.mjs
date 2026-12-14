@@ -202,3 +202,13 @@ export function peirceTaps({ Gs, peirceTravelPx, isPhone, nTaps, dispTaps, dispN
   }
   return { dispTaps, dispNoJit };
 }
+
+/** The finer window's grids as it is made (src/fluid-sphere-zoom-gl.js). */
+export function zoomBase({ simRes, dyeRes, isPhone }) {
+  //<<< src/fluid-sphere-zoom-gl.js:432-434
+  const SIM_RES = Number.isFinite(simRes) && simRes >= 96 ? Math.round(simRes) : (isPhone ? 128 : 192);
+  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
+  const PRESSURE_ITERS = isPhone ? 8 : 10;
+  //>>>
+  return { SIM_RES, DYE_RES, PRESSURE_ITERS };
+}

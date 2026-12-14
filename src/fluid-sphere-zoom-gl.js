@@ -6,6 +6,8 @@ import { SHADE_FLUID_GLSL, SAMPLE_CLAMPED_GLSL } from './fluid-shaders-display.j
 import { sphereChartGeom, PEIRCE_GLSL } from './sphere-chart.js';
 import { toColMajor3, det3 } from './gl-math.js';
 import { ONE_SCALE } from './fluid-quality.js';
+import { deviceView } from './device-profile.js';
+import { zoomBase } from './plan-fluid-sphere.js';
 import {
   QUAD_VS, GLSL_HDR, clampVelGLSL, ZOOM_NOISE_GLSL, buildSampleCrispGLSL,
   buildZoomCurlDiffGLSL, buildZoomVelBoxGLSL, buildZoomCoreShaders,
@@ -429,9 +431,9 @@ export function createFluidSphereZoomGL(
   gl,
   { velFmt, dyeFmt, scalarFmt, lutFmt = null, isPhone = false, simRes = null, dyeRes = null, emptyVao = null, perf = null, staggered = false } = {},
 ) {
-  const SIM_RES = Number.isFinite(simRes) && simRes >= 96 ? Math.round(simRes) : (isPhone ? 128 : 192);
-  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
-  const PRESSURE_ITERS = isPhone ? 8 : 10;
+  // (the view of its one flag: it is given no touch flag and no class; the plan's zoomBase is handed it)
+  const dev = deviceView({ isPhone });
+  const { SIM_RES, DYE_RES, PRESSURE_ITERS } = zoomBase(dev, { simRes, dyeRes }, {});
   const DETAIL_TAU = 0.45;
   const ENTER_ZOOM = 1.48;
   const EXIT_ZOOM = 1.24;
