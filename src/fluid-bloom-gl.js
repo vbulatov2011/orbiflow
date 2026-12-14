@@ -12,6 +12,8 @@ import {
   deleteFbo,
 } from './gl-utils.js';
 import { GLSL_HDR, setPassStateGl } from './fluid-shaders-common.js';
+import { deviceView } from './device-profile.js';
+import { bloomMips } from './plan-fluid-parts.js';
 
 export const BLOOM_FLAG = defineFlag('fluid.bloom', true, {
   desc: 'Subtle Pavel Dobryakov-style mip bloom glow for fluid Jets & Fluid prints',
@@ -112,35 +114,18 @@ export const BLOOM_SHADERS = Object.freeze({
   BLOOM_COMPOSITE_FS,
 });
 
-/**
- * Compute the 4 mip pyramid dimensions (1/2, 1/4, 1/8, 1/16, capped <= 256 on phones).
- */
-export function computeBloomMipSizes(wPx, hPx, isPhone = false, isTouch = false) {
-  let w0 = Math.max(1, wPx >> 1);
-  let h0 = Math.max(1, hPx >> 1);
-  const maxMip0 = isPhone ? 256 : (isTouch ? 512 : 0);
-  if (maxMip0 > 0) {
-    const m = Math.max(w0, h0);
-    if (m > maxMip0) {
-      const s = maxMip0 / m;
-      w0 = Math.max(1, Math.round(w0 * s));
-      h0 = Math.max(1, Math.round(h0 * s));
-    }
-  }
-  const sizes = [{ w: w0, h: h0 }];
-  for (let i = 1; i < 4; i++) {
-    sizes.push({
-      w: Math.max(1, sizes[i - 1].w >> 1),
-      h: Math.max(1, sizes[i - 1].h >> 1),
-    });
-  }
-  return sizes;
-}
+// (the 4 mip pyramid dimensions: computeBloomMipSizes moved whole to src/plan-fluid-parts.js, and is exported here
+// again as it was)
+export { computeBloomMipSizes } from './plan-fluid-parts.js';
 
 /**
  * Create the Pavel Dobryakov-style 4-level mip bloom pass.
  */
 export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isTouch = false, perf = null } = {}) {
+  // (the pass's view of the device: the two flags it is given, and no class. Its decisions by device are
+  // src/plan-fluid-parts.js's, the old lines word for word; mipsS is what the mip sizes' lever is handed)
+  const dev = deviceView({ isPhone, isTouch });
+  const mipsS = { wPx: 0, hPx: 0 };
   const ownsVao = !emptyVao;
   const vao = emptyVao || gl.createVertexArray();
   let perfHooks = perf || null;
@@ -224,7 +209,8 @@ export function createFluidBloomPass(gl, emptyVao = null, { isPhone = false, isT
     deleteFbo(gl, scene);
     for (const m of mips) deleteFbo(gl, m);
     scene = createRgba8Fbo(wPx, hPx);
-    const sizes = computeBloomMipSizes(wPx, hPx, isPhone, isTouch);
+    mipsS.wPx = wPx; mipsS.hPx = hPx;
+    const sizes = bloomMips(dev, mipsS);
     mips = sizes.map((s) => createRgba8Fbo(s.w, s.h));
     return true;
   }

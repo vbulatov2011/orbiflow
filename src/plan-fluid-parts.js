@@ -175,6 +175,44 @@ export function cuspZoomedNext(dev, s) {
   return next;
 }
 
+// computeBloomMipSizes was pure already: it moved here whole from src/fluid-bloom-gl.js (lines 115-138 at BASE, held to
+// git's by test/plan-fluid-parts.test.js), keeps its parameters, and that file exports it again. bloomMips calls it.
+/**
+ * Compute the 4 mip pyramid dimensions (1/2, 1/4, 1/8, 1/16, capped <= 256 on phones).
+ */
+export function computeBloomMipSizes(wPx, hPx, isPhone = false, isTouch = false) {
+  let w0 = Math.max(1, wPx >> 1);
+  let h0 = Math.max(1, hPx >> 1);
+  const maxMip0 = isPhone ? 256 : (isTouch ? 512 : 0);
+  if (maxMip0 > 0) {
+    const m = Math.max(w0, h0);
+    if (m > maxMip0) {
+      const s = maxMip0 / m;
+      w0 = Math.max(1, Math.round(w0 * s));
+      h0 = Math.max(1, Math.round(h0 * s));
+    }
+  }
+  const sizes = [{ w: w0, h: h0 }];
+  for (let i = 1; i < 4; i++) {
+    sizes.push({
+      w: Math.max(1, sizes[i - 1].w >> 1),
+      h: Math.max(1, sizes[i - 1].h >> 1),
+    });
+  }
+  return sizes;
+}
+
+/**
+ * The bloom's four mip sizes for a picture of wPx by hPx (createFluidBloomPass, where its buffers are made for a new
+ * size): computeBloomMipSizes, handed the pass's two flags.
+ */
+export function bloomMips(dev, s) {
+  const { isPhone, isTouch } = dev;
+  const { wPx, hPx } = s;
+    const sizes = computeBloomMipSizes(wPx, hPx, isPhone, isTouch);
+  return sizes;
+}
+
 export const LEVERS = Object.freeze({
   hypZoomBase: {
     from: 'src/fluid-hyp-zoom-gl.js:499-504,512',
@@ -296,5 +334,16 @@ export const LEVERS = Object.freeze({
       ci: [0, 1],
     },
     odd: '',
+  },
+  bloomMips: {
+    from: 'src/fluid-bloom-gl.js:119-137,227',
+    dev: 'dev',
+    when: 'view',
+    reads: ['wPx', 'hPx'],
+    edges: {
+      wPx: [1, 2, 3, 8, 510, 511, 512, 513, 514, 1022, 1023, 1024, 1025, 1026, 1500, 2560],
+      hPx: [1, 8, 512, 513, 1024, 1025, 1600],
+    },
+    odd: 'its comment says the first mip is capped on phones; it is capped on any touch device too, at 512, and a desktop\'s never',
   },
 });

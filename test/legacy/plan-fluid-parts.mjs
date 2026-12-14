@@ -113,3 +113,38 @@ export function cuspZoomedNext({ state, ci }) {
   //>>>
   return next;
 }
+
+/**
+ * The bloom's mip sizes for a new size (createFluidBloomPass's ensureFbos): the call of 227, and the function it called
+ * as it stood (119-137, its body; its first line and its end, which a block may not hold inside a function since they
+ * say `export`, are written around it with the same parameters and defaults). The plan moved that function whole.
+ */
+export function bloomMips({ wPx, hPx, isPhone, isTouch }) {
+  const computeBloomMipSizes = (wPx, hPx, isPhone = false, isTouch = false) => {
+  //<<< src/fluid-bloom-gl.js:119-137
+  let w0 = Math.max(1, wPx >> 1);
+  let h0 = Math.max(1, hPx >> 1);
+  const maxMip0 = isPhone ? 256 : (isTouch ? 512 : 0);
+  if (maxMip0 > 0) {
+    const m = Math.max(w0, h0);
+    if (m > maxMip0) {
+      const s = maxMip0 / m;
+      w0 = Math.max(1, Math.round(w0 * s));
+      h0 = Math.max(1, Math.round(h0 * s));
+    }
+  }
+  const sizes = [{ w: w0, h: h0 }];
+  for (let i = 1; i < 4; i++) {
+    sizes.push({
+      w: Math.max(1, sizes[i - 1].w >> 1),
+      h: Math.max(1, sizes[i - 1].h >> 1),
+    });
+  }
+  return sizes;
+  //>>>
+  };
+  //<<< src/fluid-bloom-gl.js:227
+    const sizes = computeBloomMipSizes(wPx, hPx, isPhone, isTouch);
+  //>>>
+  return sizes;
+}
