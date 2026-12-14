@@ -179,8 +179,8 @@ function ghostOf(moments, fill, stepPx, ppd = 38, hz = 60) {
 // ---------------------------------------------------------------------------------------------------------------
 
 /** A WebGL2 that keeps, for every draw, the program and the values its uniforms held. */
-function recordingGL() {
-  let id = 1, prog = null, clip = false;
+function recordingGL({ halfFloats = true } = {}) {
+  let id = 1, prog = null, clip = false, lastType = null;
   const real = {
     VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82, ACTIVE_UNIFORMS: 0x8b86,
     FRAMEBUFFER_COMPLETE: 0x8cd5, INVALID_INDEX: 0xffffffff, TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515, COLOR_ATTACHMENT0: 0x8ce0, TEXTURE0: 0x84c0,
@@ -197,7 +197,10 @@ function recordingGL() {
     getProgramParameter: (p, k) => (k === real.ACTIVE_UNIFORMS ? p.names.length : true),
     getActiveUniform: (p, i) => ({ name: p.names[i], size: 1, type: 0 }),
     getUniformLocation: (p, name) => (p.names.includes(name.replace(/\[0\]$/, '')) ? { p, name: name.replace(/\[0\]$/, '') } : null),
-    getUniformBlockIndex: () => 0, getExtension: () => ({}), getError: () => 0, checkFramebufferStatus: () => real.FRAMEBUFFER_COMPLETE,
+    getUniformBlockIndex: () => 0, getExtension: () => ({}), getError: () => 0,
+    // (a card with no half floats: a sheet of that kind, the last one given a size, cannot be drawn into)
+    texImage2D: (...a) => { lastType = a[7]; }, texImage3D: (...a) => { lastType = a[8]; },
+    checkFramebufferStatus: () => (!halfFloats && lastType === gl.HALF_FLOAT ? 0 : real.FRAMEBUFFER_COMPLETE),
     getParameter: (k) => (k === real.MAX_DRAW_BUFFERS || k === real.MAX_COLOR_ATTACHMENTS ? 0 : 8192), isContextLost: () => false,
     useProgram: (p) => { prog = p; },
     enable: (k) => { if (k === real.SCISSOR_TEST) clip = true; }, disable: (k) => { if (k === real.SCISSOR_TEST) clip = false; },
@@ -404,6 +407,10 @@ test('the one-pass charts (Riemann\'s sphere, the projective disc, a rosette\'s 
         assert.ok(draws.some((d) => d.src.includes('softLight(') && !d.clip), `${label}: ${shown(ft)}, ${draws.length} draws`);
         const { u } = draws.filter((d) => d.src.includes('softLight(') && !d.clip).at(-1);
         assert.equal(ft.passes, 1, label);
+        // (its moments are added up as light, on a phone as on a desktop and on either ground: the rule by device and
+        //  theme went on Sun 13 Dec 2026)
+        assert.equal(u.uLinearLight, 1, `${label}: as light`);
+        for (const dark of [true, false]) { draw({ dark }); assert.equal(draws.filter((d) => d.src.includes('softLight(') && !d.clip).at(-1).u.uLinearLight, 1, `${label}, ${dark ? 'dark' : 'light'}: as light`); }
         // (a rosette's turn is cut to its cap, 0.47 of a radian for six, so that its soft end has the room that is left)
         const soft = sig === '6•' ? Math.min(want, Math.max(0, 0.4712389 / (0.7 * a) - 1)) : want;
         assert.ok(Math.abs(ft.steps - 1 - soft) < 1e-6 && Math.abs(u.uSoft - soft) < 1e-6 && Math.abs(u.uOpen - 1 - soft) < 1e-6, `${label}: ${shown(ft)}, uOpen ${u.uOpen}, uSoft ${u.uSoft}, the rule's ${soft}`);
@@ -450,7 +457,12 @@ test('the sphere\'s charts: the two passes\' turns and weights make the step and
       const st = draw(stepBefore, shutter), here = `${label}, the step before ${stepBefore}, a shutter of ${shutter}`;
       const soft = st.steps - 1, want = shutter > 0 ? softEnd(st.stepPx, shutter, stepBefore, Math.min(W, H)) : 0;
       if (want === 0) assert.equal(soft, 0, here); else assert.ok(soft > 0 && soft <= want + 1e-12, `${here}: ${soft} of ${want}`);
-      if (st.passes !== 2) { assert.equal(soft, 0, `${here}: the short turn's one pass is even`); continue; }
+      if (st.passes !== 2) {
+        assert.equal(soft, 0, `${here}: the short turn's one pass is even`);
+        const shownBy = draws.filter((x) => x.src.includes('uLinearLight') && !x.src.includes('uTmp') && !x.src.includes('uStepCan')).at(-1);
+        assert.equal(shownBy && shownBy.u.uLinearLight, 1, `${here}: the one pass adds up light too`);
+        continue;
+      }
       const one = draws.find((x) => x.u.uStartCan && x.src.includes('uStepCan')), two = draws.find((x) => x.u.uStepRot && x.src.includes('uTmp'));
       const start1 = turnOf(mul(V, rows(one.u.uStartCan))) / ang, step1 = turnOf(mul(mul(V, rows(one.u.uStepCan)), Vt)) / ang;
       const start2 = turnOf(rows(two.u.uStartRot)) / ang, step2 = turnOf(rows(two.u.uStepRot)) / ang;
@@ -462,6 +474,85 @@ test('the sphere\'s charts: the two passes\' turns and weights make the step and
     }
     s.destroy();
   }
+});
+
+test('a card with no half floats: the two passes average the dye, as they did, and the one pass still adds up light', () => {
+  // (the sheet between the two passes holds light, and the dark ground's is 0.003 of the whole, which eight bits cannot
+  //  hold; the one pass keeps no sheet. Until Mon 14 Dec 2026 one flag served both, and a short turn of the globe, or
+  //  Peirce's chart sliding, averaged the dye on such a card: the smear a fifth too dark that the light was for)
+  const seen = { two: 0, one: 0 };
+  for (const halfFloats of [false, true]) for (const dark of [true, false]) for (const [chart, ang, pan] of [['globe', 0.01, 0], ['globe', 0.3, 0], ['stereo', 0.3, 0], ['lambert', 0.12, 0], ['peirce', 0.12, 0], ['peirce', 0.12, 0.2]]) {
+    const { gl, draws } = recordingGL({ halfFloats }), s = createSphereFluidGL(gl, { isPhone: false, isTouch: false, gpuClass: 'desktop_high' });
+    const d = buildFluidDomain(makeModel(parseSignature('*532'))), W = 900, H = 800, R = 0.47 * Math.min(W, H);
+    assert.equal(!!s.isFloat, halfFloats, `the engine found the card as it is (${s.format})`);
+    s.setDomain(d, { preserve: false });
+    s.step({ dt: 1 / 60, splats: starterSplats(d), tier: 0 });
+    for (let i = 0; i < 4; i++) s.warmStep(50);
+    // (after a fast step, which has a soft end and so two passes wherever they can be; and after rest, where a short
+    //  turn of the globe, 6 px and less, is exposed in the one)
+    for (const stepBeforePx of [1e6, 0]) {
+      const label = `${halfFloats ? 'half floats' : 'no half floats'}, ${dark ? 'dark' : 'light'}, ${chart}, a turn of ${ang}${pan ? ', sliding' : ''}, the step before ${stepBeforePx}`;
+      draws.length = 0;
+      assert.equal(s.render({ W, H, wPx: 2 * W, hPx: 2 * H, cx: W / 2, cy: H / 2, Rpx: R, chart, picToDom: { view: yaw(ang + 0.2), peircePan: [pan, 0] }, before: { view: yaw(0.2), peircePan: [0, 0] }, nTaps: 8, open: 2, exposed: 1, shutter: 2, stepBeforePx, tier: 0, dark }), true, label);
+      const st = s.lastBlurStats(), want = halfFloats ? 1 : 0;
+      if (st.passes === 2) {
+        seen.two++;
+        const one = draws.find((x) => x.u.uStartCan && x.src.includes('uStepCan')), two = draws.find((x) => x.u.uStepRot && x.src.includes('uTmp'));
+        assert.deepEqual([one.u.uLinearLight, two.u.uLinearLight], [want, want], `${label}: the two passes, by what their sheet can hold`);
+      } else {
+        seen.one++;
+        assert.ok(st.n1 > 1, `${label}: more than one moment (${shown(st)})`);
+        const shownBy = draws.filter((x) => x.src.includes('uLinearLight') && !x.src.includes('uTmp') && !x.src.includes('uStepCan')).at(-1);
+        assert.equal(shownBy && shownBy.u.uLinearLight, 1, `${label}: the one pass adds up light on any card`);
+      }
+    }
+    s.destroy();
+  }
+  assert.ok(seen.two >= 16 && seen.one >= 12, `both kinds of frame were met: ${shown(seen)}`);
+});
+
+test('a phone, and a tablet under a finger, take the plan of few moments in a fast frame; a desktop takes the fuller one', () => {
+  // (softFlowPlan's `few`: six moments in the last pass, which is drawn at the whole size. The engines hand it what the
+  //  plan decides by device (flatFlowTaps' `few`, flowShortPasses' `shortPasses`); a frame that lost it would cost a
+  //  phone about two reads more a pixel in every fast frame, and no test of the light would see it)
+  const E = (a, x, y) => [Math.cos(a), -Math.sin(a), x, Math.sin(a), Math.cos(a), y];
+  const apart = { phone: 0, tablet: 0, desktop: 0 };
+  for (const device of ['phone', 'tablet', 'desktop']) {
+    const few = device !== 'desktop', { f, size: [W, H], wait, restore } = flatEngine(device);
+    try {
+      resetFlags();
+      const hand = { open: 2, exposed: 1, taps: 8, shutter: 2, movingTouch: few, motionAlpha: few ? 0.7 : 0 };
+      const frames = [];
+      for (const chart of ['disc', 'klein', 'uhp']) for (const [way, S] of [['a drag', boost(0.4, 0.3)], ['a fast drag', boost(1.1, 2)], ['a turn', spin(0.3)]]) {
+        frames.push([`3333 ${chart}, ${way}`, '3333', { W, H, dpr: 2, chart, picToDom: { kind: 'H', M: I3, flip: false }, before: { kind: 'H', M: S, flip: false }, ...hand }, { W, H, dpr: 2, chart, picToDom: { kind: 'H', M: I3, flip: false }, before: null, open: 0, taps: 0 }]);
+      }
+      for (const [sig, chart, way, before] of [['2222', 'plane', 'a drag', E(0, 0.5, 0.2)], ['2222', 'plane', 'a fast drag', E(0, -1.6, 0.4)], ['*632', 'plane', 'a turn with a drag', E(0.2, 0.3, -0.2)], ['22∞', 'strip', 'a drag', E(0, 0.6, 0)], ['∞∞', 'ring', 'a drag', E(0, 0.5, 0)]]) {
+        const subtype = /∞/.test(sig) ? 'frieze' : 'wallpaper', Ge = euclidChartGeom(chart, W, H, { subtype, zoom: 1 });
+        frames.push([`${sig} ${chart}, ${way}`, sig, { W, H, dpr: 2, chart, subtype, zoom: 1, scaleE: chart === 'plane' || chart === 'strip' ? 100 : Ge.scaleE, picToDom: { kind: 'E', Vi: E(0, 0, 0) }, before: { kind: 'E', Vi: before, lpPanY: 0 }, ...hand }, null]);
+      }
+      let sigNow = '';
+      for (const [name, sig, moving, rest] of frames) {
+        if (sig !== sigNow || !rest) f.setDomain(buildFluidDomain(makeModel(parseSignature(sigNow = sig))), { preserve: false, burst: false });
+        // (at rest first: a frame of rest where the chart has one, and a tenth of a second and more without a frame)
+        if (rest) assert.equal(f.render(rest), true);
+        wait(250);
+        assert.equal(f.render(moving), true);                        // (the first frame after rest)
+        assert.equal(f.render(moving), true);
+        const ft = f.stats().flowTaps, soft = ft.steps - 1;
+        // (the same frame again under a shutter of one frame: the even step's plan, as the frame before had it. The
+        //  first frame after rest is no measure of it: a desktop's has more moments than its frames in motion)
+        assert.equal(f.render({ ...moving, shutter: 1 }), true);
+        const even = f.stats().flowTaps, label = `${device}, ${name}: ${shown(ft)} from ${shown({ n1: even.n1, n2: even.n2 })}`;
+        assert.ok(Math.abs(even.steps - 1) < 1e-9 && soft > 0, `${label}: an even step, then a soft end`);
+        const mine = softFlowPlan({ n1: even.n1, n2: even.n2 }, ft.tentTravel * (1 + soft), few), other = softFlowPlan({ n1: even.n1, n2: even.n2 }, ft.tentTravel * (1 + soft), !few);
+        assert.deepEqual({ n0: ft.n0 > 1 ? ft.n0 : 1, n1: ft.n1, n2: ft.n2 }, mine, `${label}: ${few ? 'the few moments' : 'the fuller plan'}`);
+        if (few) assert.equal(ft.n2, 6, `${label}: six moments at the whole size`);
+        if (shown(mine) !== shown(other)) apart[device]++;
+      }
+    } finally { resetFlags(); restore(); }
+  }
+  // (the two plans are not one: in most of these frames the other one would have been seen)
+  for (const [device, n] of Object.entries(apart)) assert.ok(n >= 10, `${device}: the plans differ in ${n} of 14 frames`);
 });
 
 test('the moving globe\'s sheet reaches as far as its longer exposure, and the engine hands the sphere the rule\'s two numbers', async () => {
