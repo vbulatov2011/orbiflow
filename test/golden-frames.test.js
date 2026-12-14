@@ -297,6 +297,19 @@ test('a played cell is judged: the class the page and its fluid took against the
   assert.deepEqual(judgeCell({ cell, env: env('phone'), view: ten, up: up(env('phone')), played: frames({}) }).problems, []);
   // (a page whose governor does not say its levels is held to its class alone)
   assert.deepEqual(judgeCell({ cell, env: mid, view: { ...ten, floor: undefined, most: undefined }, up: up(mid), played: frames({}) }).problems, []);
+  // both ends of the levels, in every class: the highest one more, and another lowest (the second review of Sun 13 Dec
+  // 2026, R1: s13, a tablet's highest level 1 made 2, is seen by the highest level where the lowest is 0; a check of the
+  // lowest alone, or one skipped where the lowest is 0, as on the desk, the iPad and the Pixel 9, passed every case here)
+  for (const klass of Object.keys(CLASSES)) {
+    const e = env(klass), [floor, most] = e.levels, ok = { gpuClass: e.gpu, floor, most, print: 'jets', chart: 'uhp', said: [] };
+    const takes = (v) => [`the page's governor takes levels ${v.floor} to ${v.most}, not ${floor} to ${most} (--class ${klass})`];
+    const higher = { ...ok, most: most + 1 };
+    const lower = { ...ok, ...(floor < most ? { floor: floor + 1 } : floor > 0 ? { floor: floor - 1 } : { floor: floor + 1, most: most + 1 }) };
+    assert.deepEqual(judgeCell({ cell, env: e, view: higher, up: up(e), played: frames({}) }).problems, takes(higher), `${klass}: its highest level one more`);
+    assert.deepEqual(judgeCell({ cell, env: e, view: lower, up: up(e), played: frames({}) }).problems, takes(lower), `${klass}: another lowest level`);
+  }
+  assert.deepEqual(judgeCell({ cell, env: env('tablet'), view: { gpuClass: 'tablet_high', floor: 0, most: 2, print: 'jets', chart: 'uhp', said: [] }, up: up(env('tablet')), played: frames({}) }).problems,
+    ['the page\'s governor takes levels 0 to 2, not 0 to 1 (--class tablet)'], 's13: the tablet\'s highest level 1 made 2');
   const e = env('desktop'), view = { gpuClass: 'desktop_high', floor: 0, most: 0, print: 'jets', chart: 'uhp', said: ['Play did not start here'] };
   assert.deepEqual(judgeCell({ cell, env: e, view: { ...view, late: 2 }, up: up(e), played: frames({}) }).problems, ['a worker gave no answer within 5 s, 2 times: its answer may land in another frame on another run']);
   assert.deepEqual(judgeCell({ cell, env: e, view, up: up(e), played: [] }).problems, ['no frame was kept']);
