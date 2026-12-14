@@ -1491,6 +1491,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     wPx: 0, hPx: 0, zoom: 1, travelPx: 0, nTaps: 0,
     shutOpen: 0, useFastShutter: true, currentDomain: null, useBilinear: 0,
     cuspGL: false, cuspCount: 0, lastCuspCadence: 'auto', powerVrDR: false, tabletHeavyR: false, deskHeavyR: false,
+    wideTabletUhpShut: false, leastShutScale: 1.0,
   };
   const shutOut = { wideTabletUhpShut: false, shutFilter: 0 };
   const heavyOut = { tabletHeavyR: false, deskHeavyR: false };
@@ -1979,23 +1980,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const cuspCadenceR = readCuspCadence(args);
         ctx.lastCuspCadence = cuspCadenceR;
         const baseShutScale = 1.0;
-        // A moving picture on the hyperbolic plane is drawn at a part of its size, as small as the device needs it, and
-        // only under a smear that hides what is left out: the drawing finds the smear and says how large (movingScale,
-        // fluid-quality.js), so that the picture is whole again before its shutter closes. ("When it stops scrolling …
-        // the thickness jumps", 8 Dec 2026, 12:40.) A tablet of the strongest class gives up some in the wide half-plane
-        // alone. Under a hand that lifts while the picture goes on, the part grows back a little at a time.
-        const hyp = currentDomain.kind === 'H';
-        let least = 1.0;
-        if (!shut || !hyp) leastShutScale = 1.0;
-        else {
-          if (wideTabletUhpShut) least = 0.68;
-          else if (activeMovingTouch) {
-            if (isPhone) least = mAlphaR <= 0.15 ? 1.0 : Math.max(0.67, 1.0 - 0.33 * Math.min(1, (mAlphaR - 0.15) / 0.55));
-            else if (tierR >= 1 && gpuClassNow !== 'tablet_high') least = 0.75;
-          } else if (wPx * hPx > 1.35e6 && mAlphaR > 0.20) least = Math.max(0.78, 1.0 - 0.22 * Math.min(1, (mAlphaR - 0.20) / 0.35));
-          const back = least - leastShutScale;
-          leastShutScale = back <= 0.02 ? least : leastShutScale + 0.35 * back;
-        }
+        // (the least size of a moving picture of the hyperbolic plane, and why: src/plan-fluid.js, `movingLeastNext`, a
+        // rule with memory of the frame's view; the engine stores its answer here, as before)
+        renderS.currentDomain = currentDomain; renderS.shut = shut; renderS.wideTabletUhpShut = wideTabletUhpShut;
+        renderS.activeMovingTouch = activeMovingTouch; renderS.mAlphaR = mAlphaR; renderS.tierR = tierR;
+        renderS.wPx = wPx; renderS.hPx = hPx; renderS.leastShutScale = leastShutScale;
+        leastShutScale = fluidPlan.movingLeastNext(devNow, renderS);
         curShutScale = baseShutScale;
 
         renderFrame.args = args;

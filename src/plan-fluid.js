@@ -585,6 +585,36 @@ export function bloomLevels(dev, s) {
   return bloomLevels;
 }
 
+/**
+ * The least size a moving picture of the hyperbolic plane may have: a rule with memory, as the fixture of the tools
+ * has it. The last answer is s.leastShutScale, and the engine stores the new one where it stored it. Of the frame's
+ * view.
+ *
+ * A moving picture on the hyperbolic plane is drawn at a part of its size, as small as the device needs it, and
+ * only under a smear that hides what is left out: the drawing finds the smear and says how large (movingScale,
+ * fluid-quality.js), so that the picture is whole again before its shutter closes. ("When it stops scrolling …
+ * the thickness jumps", 8 Dec 2026, 12:40.) A tablet of the strongest class gives up some in the wide half-plane
+ * alone. Under a hand that lifts while the picture goes on, the part grows back a little at a time.
+ */
+export function movingLeastNext(dev, s) {
+  const { isPhone } = dev, gpuClassNow = dev.gpuClass;
+  const { currentDomain, shut, wideTabletUhpShut, activeMovingTouch, mAlphaR, tierR, wPx, hPx } = s;
+  let { leastShutScale } = s;
+        const hyp = currentDomain.kind === 'H';
+        let least = 1.0;
+        if (!shut || !hyp) leastShutScale = 1.0;
+        else {
+          if (wideTabletUhpShut) least = 0.68;
+          else if (activeMovingTouch) {
+            if (isPhone) least = mAlphaR <= 0.15 ? 1.0 : Math.max(0.67, 1.0 - 0.33 * Math.min(1, (mAlphaR - 0.15) / 0.55));
+            else if (tierR >= 1 && gpuClassNow !== 'tablet_high') least = 0.75;
+          } else if (wPx * hPx > 1.35e6 && mAlphaR > 0.20) least = Math.max(0.78, 1.0 - 0.22 * Math.min(1, (mAlphaR - 0.20) / 0.35));
+          const back = least - leastShutScale;
+          leastShutScale = back <= 0.02 ? least : leastShutScale + 0.35 * back;
+        }
+  return leastShutScale;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -970,5 +1000,23 @@ export const LEVERS = Object.freeze({
       deskHeavyR: [false, true],
     },
     odd: 'the arm that gives 2 names three classes that the arm after it gives 2 as well: only the phone flag and the two heavy scenes decide there. And in the last arm `!deskHeavyR` always holds: the arm before it has taken every frame whose deskHeavyR is true',
+  },
+  movingLeastNext: {
+    from: 'src/fluid-gl.js:1990-2001',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['currentDomain', 'currentDomain.kind', 'shut', 'wideTabletUhpShut', 'activeMovingTouch', 'mAlphaR', 'tierR', 'wPx', 'hPx', 'leastShutScale'],
+    edges: {
+      currentDomain: [{ kind: 'H' }, { kind: 'E' }, { kind: 'S' }],
+      shut: [true, false],
+      wideTabletUhpShut: [false, true],
+      activeMovingTouch: [false, true],
+      mAlphaR: [0, 0.14, 0.145, 0.15, 0.16, 0.19, 0.195, 0.20, 0.21, 0.42, 0.54, 0.55, 0.56, 0.69, 0.70, 0.71, 1],
+      tierR: [0, 1, 2, 3],
+      wPx: [1340, 1350, 1360],
+      hPx: [1000],
+      leastShutScale: [1.0, 0.985, 0.975, 0.9, 0.75, 0.68, 0.5],
+    },
+    odd: 'each ramp\'s floor sits where the ramp ends, so its inner Math.min(1, …) decides nothing; `back <= 0.02` and `back < 0.02` never differ for two sizes between 0.5 and 1',
   },
 });

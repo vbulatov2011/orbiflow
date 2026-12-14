@@ -355,6 +355,25 @@ export function bloomLevels({ tierR, gpuClassNow, wPx, hPx, powerVrDR, isPhone, 
   return bloomLevels;
 }
 
+/** The least size a moving picture of the hyperbolic plane may have (render): a rule with memory, its last answer handed in. */
+export function movingLeastNext({ currentDomain, shut, wideTabletUhpShut, activeMovingTouch, isPhone, mAlphaR, tierR, gpuClassNow, wPx, hPx, leastShutScale }) {
+  //<<< src/fluid-gl.js:1990-2001
+        const hyp = currentDomain.kind === 'H';
+        let least = 1.0;
+        if (!shut || !hyp) leastShutScale = 1.0;
+        else {
+          if (wideTabletUhpShut) least = 0.68;
+          else if (activeMovingTouch) {
+            if (isPhone) least = mAlphaR <= 0.15 ? 1.0 : Math.max(0.67, 1.0 - 0.33 * Math.min(1, (mAlphaR - 0.15) / 0.55));
+            else if (tierR >= 1 && gpuClassNow !== 'tablet_high') least = 0.75;
+          } else if (wPx * hPx > 1.35e6 && mAlphaR > 0.20) least = Math.max(0.78, 1.0 - 0.22 * Math.min(1, (mAlphaR - 0.20) / 0.35));
+          const back = least - leastShutScale;
+          leastShutScale = back <= 0.02 ? least : leastShutScale + 0.35 * back;
+        }
+  //>>>
+  return leastShutScale;
+}
+
 /**
  * The picture's pixel budget by class and level: src/fluid-gl-programs.js's resolveMaxRenderArea, its body (the
  * parameter has the function's own default). POWERVR_D_RE, that module's constant at its line 35, comes in as the
