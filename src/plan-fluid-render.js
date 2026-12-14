@@ -257,6 +257,19 @@ export function shutterLinearLight(dev, s) {
   return (isPhone || !dark) ? 0.0 : 1.0;
 }
 
+/**
+ * How high in the half-plane its fine window is centred (syncHyperbolicChild), as the height of the window's centre:
+ * at the top on a desktop at 1x, lower on a tablet, lowest on a phone or when zoomed. `vBot` and `vTop` are the heights
+ * of the picture's bottom and top, measured just before.
+ */
+export function uhpCentre(dev, s) {
+  const { isPhone, isTouch } = dev;
+  const { zoom, vBot, vTop } = s;
+    const deskUhp1x = !isPhone && !isTouch && zoom <= 1.25;
+    const vCenter = Math.max(1.0, Math.sqrt(vBot * vTop), (deskUhp1x ? 1.0 : (!isPhone && zoom <= 1.25 ? 0.76 : 0.72)) * vTop);
+  return vCenter;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -475,5 +488,13 @@ export const LEVERS = Object.freeze({
     reads: ['dark'],
     edges: { dark: [false, true] },
     odd: '',
+  },
+  uhpCentre: {
+    from: 'src/fluid-gl-render.js:1395-1396',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['zoom', 'vBot', 'vTop'],
+    edges: { zoom: [1.24, 1.25, 1.26], vBot: [0.04, 9], vTop: [1, 10] },
+    odd: 'a tablet here is any touch device that is no phone, by its flags alone',
   },
 });

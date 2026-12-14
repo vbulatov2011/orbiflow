@@ -220,3 +220,12 @@ export function shutterLinearLight({ su, gl, isPhone, dark, setTo }) {
   //>>>
   return setTo();
 }
+
+/** The height of the half-plane window's centre (syncHyperbolicChild). */
+export function uhpCentre({ isPhone, isTouch, zoom, vBot, vTop }) {
+  //<<< src/fluid-gl-render.js:1395-1396
+    const deskUhp1x = !isPhone && !isTouch && zoom <= 1.25;
+    const vCenter = Math.max(1.0, Math.sqrt(vBot * vTop), (deskUhp1x ? 1.0 : (!isPhone && zoom <= 1.25 ? 0.76 : 0.72)) * vTop);
+  //>>>
+  return vCenter;
+}
