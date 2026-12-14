@@ -275,6 +275,18 @@ export function dyeRes(dev, s) {
     return base;
 }
 
+/**
+ * Whether the bloom is left unmade ahead of its first use (where programs are staged, at the first flat or hyperbolic
+ * piece): on mobile_low, by the engine's class or its GL context's, under the governor. The old line asked
+ * `flag('perf.governor')` in its last term: its value is s.perfGovernor, read at every call (reading it does nothing).
+ */
+export function lowExtras(dev, s) {
+  const gpuClass = dev.gpuClass, glGpuClass = s.devGl.gpuClass;
+  const { perfGovernor } = s;
+      const skipLowExtras = (gpuClass === 'mobile_low' || glGpuClass === 'mobile_low') && perfGovernor === true;
+  return skipLowExtras;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -446,5 +458,13 @@ export const LEVERS = Object.freeze({
       powerVrD: [false, true],
     },
     odd: 'its first test lets a phone and a lowered level through, where the flow grid\'s (simRes) stops both. The PowerVR D-Series ceiling is met only where no rule above has returned: a phone in Klein at a level that keeps the full grids is given 512 or more by the rule before it, over the D-Series\' 384',
+  },
+  lowExtras: {
+    from: 'src/fluid-gl.js:1136',
+    dev: 'dev',
+    when: 'view',
+    reads: ['devGl', 'devGl.gpuClass', 'perfGovernor'],
+    edges: { perfGovernor: [true, false, 1, undefined] },
+    odd: '',
   },
 });

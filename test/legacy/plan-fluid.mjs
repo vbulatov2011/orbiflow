@@ -150,6 +150,14 @@ function isEuclid3ViewChart(chart) {
   //>>>
 }
 
+/** Whether the bloom is left unmade ahead of its use: the engine's class and its GL context's, and the flag. */
+export function lowExtras({ gpuClass, glGpuClass, flag }) {
+  //<<< src/fluid-gl.js:1136
+      const skipLowExtras = (gpuClass === 'mobile_low' || glGpuClass === 'mobile_low') && flag('perf.governor') === true;
+  //>>>
+  return skipLowExtras;
+}
+
 /**
  * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
  * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each

@@ -1100,7 +1100,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         if (later(grp)) corePending.push({ key, spec, assign, st: null, kind: grp === 2 ? 'H' : grp === 3 ? 'E' : '' });
       }
       if (isE) stageFlowPlaneFastP();
-      const skipLowExtras = (gpuClass === 'mobile_low' || glGpuClass === 'mobile_low') && flag('perf.governor') === true;
+      // (src/plan-fluid.js, `lowExtras`: the flag is read before the classes, as reading it does nothing)
+      const skipLowExtras = fluidPlan.lowExtras(devView, { devGl: ctx.devGl, perfGovernor: flag('perf.governor') });
       if (flag('fluid.bloom') && !skipLowExtras) ensureBloomPass();
     } else {
       const core = coreTable.filter((e) => !INK_SPECS[e[0]]), compiled = compileProgramBatch(core.map((e) => e[2]));
