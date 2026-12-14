@@ -174,3 +174,19 @@ export function shutterMapSide({ isPhone }) {
   //>>>
   return tmpSide;
 }
+
+/**
+ * The moments of a short turn of the globe exposed directly. The block opens the `if` whose body goes on in the engine
+ * (the turn's two matrices): the brace after it is this function's.
+ */
+export function directMoments({ plan, sLen, globe, travelPx, directTaps }) {
+  //<<< src/fluid-sphere-gl.js:1566-1570
+        // The display program is already available on the first drag.
+        // A short turn fits into it at <= 0.75 CSS px between moments,
+        // with no resampling through a lower-resolution intermediate.
+        if (plan && sLen > 1e-6 && globe && travelPx <= 6) {
+          directTaps = Math.max(4, Math.ceil(travelPx / 0.75));
+  //>>>
+  }
+  return directTaps;
+}

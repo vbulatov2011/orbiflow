@@ -6,7 +6,7 @@ import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView, withClass } from './device-profile.js';
 import {
   base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence, stepIters, dyeAdvection, velSyncSkip,
-  dyeFaceRes, linearLight, shutterMoments, shutterMapSide,
+  dyeFaceRes, linearLight, shutterMoments, shutterMapSide, directMoments,
 } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
@@ -1189,6 +1189,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   };
   const renderFacts = {
     curLowTier: false, tier: 0, G: 1, Gs: null, wPx: 0, BASE_DYE_RES: 0, dark: false, canTentChart: false, travelPx: 0,
+    plan: null, sLen: 0, globe: false, directTaps: 0,
   };
 
   return {
@@ -1568,11 +1569,15 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         const rMax = globe ? globeSheetRadius(th * tentT)
           : Gs.chartId === 3 ? 1.35 : (Gs.chartId === 2 || Gs.chartId === 4 ? 2.5 : 2.0);
         const tmpSide = shutterMapSide(dev);
-        // The display program is already available on the first drag.
-        // A short turn fits into it at <= 0.75 CSS px between moments,
-        // with no resampling through a lower-resolution intermediate.
-        if (plan && sLen > 1e-6 && globe && travelPx <= 6) {
-          directTaps = Math.max(4, Math.ceil(travelPx / 0.75));
+        // (a short turn of the globe, exposed directly: the plan's directMoments. It gives 0 where its test fails and 4
+        //  or more where it holds, and directTaps is 0 before it, so the `if` below is that test)
+        renderFacts.plan = plan;
+        renderFacts.sLen = sLen;
+        renderFacts.globe = globe;
+        renderFacts.travelPx = travelPx;
+        renderFacts.directTaps = directTaps;
+        directTaps = directMoments(dev, renderFacts);
+        if (directTaps) {
           const dt = th * tentT / directTaps;
           const x = sx / sLen, y = sy / sLen, z = sz / sLen;
           directStart = mul3(Vt, expSO3(x, y, z, 0.5 * dt));

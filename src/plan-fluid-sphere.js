@@ -220,6 +220,24 @@ export function shutterMapSide(dev) {
   return tmpSide;
 }
 
+/**
+ * The moments of a short turn of the globe exposed directly by the display program, with no map between: 0 where the
+ * frame takes another way (the two-pass shutter where its programs are ready, else the one pass with the caller's
+ * taps). `directTaps` is its value before (0: render sets it so and nothing changes it before this), `plan` the
+ * shutter's moments (shutterMoments), `sLen` the size of the turn's axis, `globe` the chart's word.
+ */
+export function directMoments(dev, s) {
+  const { plan, sLen, globe, travelPx } = s;
+  let { directTaps } = s;
+        // The display program is already available on the first drag.
+        // A short turn fits into it at <= 0.75 CSS px between moments,
+        // with no resampling through a lower-resolution intermediate.
+        if (plan && sLen > 1e-6 && globe && travelPx <= 6) {
+          directTaps = Math.max(4, Math.ceil(travelPx / 0.75));
+  }
+  return directTaps;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -361,5 +379,19 @@ export const LEVERS = Object.freeze({
     reads: [],
     edges: {},
     odd: 'one rule written twice: BASE\'s line 817 (warmShutterMapSide) gives the warm step the same side by the same words, and makes the map this frame asks for only while the two agree (the inventory, F817)',
+  },
+  directMoments: {
+    from: 'src/fluid-sphere-gl.js:1566-1570',
+    dev: 'none',
+    when: 'frame',
+    reads: ['plan', 'sLen', 'globe', 'travelPx', 'directTaps'],
+    edges: {
+      plan: [null, { n1: 5, n2: 6, effective: 30 }],
+      sLen: [0, 1e-6, 2e-6, 0.5],
+      globe: [false, true],
+      travelPx: [NaN, 0, 3, 3.76, 5, 6, 6.5, 7],
+      directTaps: [0],
+    },
+    odd: 'the third way is found by trying: where this gives 0, the two-pass shutter is taken only if its programs and map are ready (ensureTentResources, an effect left in the engine), and else the frame falls through to the one pass; only lastBlurStats tells which drew (the inventory, F1569)',
   },
 });
