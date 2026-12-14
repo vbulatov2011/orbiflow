@@ -394,7 +394,8 @@ async function main() {
     console.log(`  no section          ${summary.noSection}`);
     console.log(`  everything          ${summary.everything}${Object.keys(kinds).length ? ` (${Object.entries(kinds).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}`);
     console.log(`  a part              ${summary.part}`);
-    console.log(`  of the ${run.length} that ran sections: median ${pct(summary.share.median)} of the sections' ${summary.share.by} (mean ${pct(summary.share.mean)}, three in four at most ${pct(summary.share.q75)})`);
+    if (run.length) console.log(`  of the ${run.length} that ran sections: median ${pct(summary.share.median)} of the sections' ${summary.share.by} (mean ${pct(summary.share.mean)}, three in four at most ${pct(summary.share.q75)})`);
+    else console.log('  (none of them ran a section)');
     console.log(`  unit files: everything for ${summary.unitFiles.everything}; for the others a median of ${summary.unitFiles.medianOfTheRest} of ${summary.unitFiles.of}`);
     return 0;
   }
