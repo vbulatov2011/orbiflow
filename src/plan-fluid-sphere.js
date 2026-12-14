@@ -57,6 +57,16 @@ export function caches(dev) {
   return MAX_FOLD_CACHE;
 }
 
+/**
+ * The side of the shutter's map that the warm step makes where none is made yet. BASE's line 817 is
+ * `if (!tentTmpFbo) ensureTentFbo(isPhone ? 512 : 1024);`: the test for a map and the call that makes one stay in the
+ * engine, which hands the call this lever's value. What is here is what the call was handed, as it was written.
+ */
+export function warmShutterMapSide(dev) {
+  const { isPhone } = dev;
+  return isPhone ? 512 : 1024;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -81,5 +91,13 @@ export const LEVERS = Object.freeze({
     reads: [],
     edges: {},
     odd: '',
+  },
+  warmShutterMapSide: {
+    from: 'src/fluid-sphere-gl.js:817',
+    dev: 'dev',
+    when: 'frame',
+    reads: [],
+    edges: {},
+    odd: 'one rule written twice: BASE\'s line 1565 (shutterMapSide) picks the side of the map a frame paints into by the same words, and the warm step makes the map the frame will ask for only while the two agree (the inventory, F817). They are two levers here, as they were two lines',
   },
 });

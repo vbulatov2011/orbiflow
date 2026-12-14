@@ -4,7 +4,7 @@
 import { defineFlag, flag } from './flags.js';
 import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView } from './device-profile.js';
-import { base, pressureBase, caches } from './plan-fluid-sphere.js';
+import { base, pressureBase, caches, warmShutterMapSide } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
@@ -819,7 +819,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         if (tentPending.length === 0) tentPending = null;
         if (!tentPass1P || !tentPass2P || budget <= 1) return false;
       }
-      if (!tentTmpFbo) ensureTentFbo(isPhone ? 512 : 1024);
+      if (!tentTmpFbo) ensureTentFbo(warmShutterMapSide(dev));
       return !!(tentPass1P && tentPass2P && tentTmpFbo);
     } catch {
       return failTent(tentPending);

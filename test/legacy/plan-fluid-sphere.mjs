@@ -33,3 +33,17 @@ export function caches({ isPhone }) {
   //>>>
   return MAX_FOLD_CACHE;
 }
+
+/**
+ * The side of the shutter's map that the warm step makes where none is made yet. The line hands it to ensureTentFbo,
+ * which makes the texture: here no map is made yet, and the stand-in keeps what it is handed.
+ */
+export function warmShutterMapSide({ isPhone }) {
+  const tentTmpFbo = null;
+  let handed;
+  const ensureTentFbo = (side) => { handed = side; };
+  //<<< src/fluid-sphere-gl.js:817
+      if (!tentTmpFbo) ensureTentFbo(isPhone ? 512 : 1024);
+  //>>>
+  return handed;
+}
