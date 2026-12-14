@@ -5,8 +5,9 @@
 // know stops it until --place gives its home; what it cannot move stops it. --verify passes the split, from the old file
 // or from a commit's, and fails each spoiling of it, by file and line: a statement dropped, a byte of a comment, two
 // statements of a file swapped, a section's own helper dropped with its names kept, a file of sections out of the
-// registry's order. Then, on this tree and on the fixture, the form every commit of the split keeps: each file of
-// tools/check/ imports every shared name it uses, and writes none it imports.
+// registry's order, a name the options give set only once the sections have loaded. Then, on this tree and on the
+// fixture, the form every commit of the split keeps: each file of tools/check/ imports every shared name it uses, and
+// writes none it imports.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -329,6 +330,12 @@ test('--verify: the split held to the file it was made from; each spoiling of it
     const faults = spoiled({ [REGISTRY]: (s) => swap(s, `  '${first.slice(CHECK_DIR.length + 1)}',`, `  '${second.slice(CHECK_DIR.length + 1)}',`) });
     const at = (f) => lineOf(fs.readFileSync(path.join(dir, f), 'utf8'), 'section(');
     assert.deepEqual(faults, [{ where: `${first}:${at(first)}`, what: `registers the sections of the old file's line ${lineOf(CHECK, `section(${JSON.stringify(NAMES.twice)}`)} after those of its line ${lineOf(CHECK, `section(${JSON.stringify(NAMES.na)}`)} (${second}:${at(second)}): a section's place in the list is the number a worker runs it by` }]);
+  });
+  await t.test('a name the options give, set by the entry only once the sections have loaded (the review of --verify, M1)', () => {
+    const set = "setBase(opt['server-url'] || opt.url || '');\n", load = `await import('./${path.posix.relative(TOOLS, REGISTRY)}');\n`;
+    const move = (s) => s.replace(`${set}\n`, '').replace(load, `${load}${set}`);
+    const after = move(fs.readFileSync(path.join(dir, ENTRY), 'utf8'));
+    assert.deepEqual(spoiled({ [ENTRY]: move }), [{ where: `${ENTRY}:${lineOf(after, 'setBase(')}`, what: `the old file's line ${lineOf(CHECK, 'let base = ')} stood before the first marker, and the entry sets it between the markers here` }]);
   });
   await t.test('a fault exits 1 and is named; a wrong call exits 2', () => {
     fs.writeFileSync(path.join(dir, ENTRY), fs.readFileSync(path.join(dir, ENTRY), 'utf8').replace('if (process.env.NODE_TEST_CONTEXT) process.exit(0);\n', ''));

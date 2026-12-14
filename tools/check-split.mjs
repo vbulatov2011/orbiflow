@@ -1330,6 +1330,11 @@ export function verifySplit(root, oldText, label = 'the old file') {
     else if (o.region === 'sections' && f.role === 'harness') fault(at(f, st.first), `a statement between the old file's markers (its line ${o.first}) in the harness`);
     if (o.calls.length && (f.role === 'harness' || f.role === 'helper')) fault(at(f, st.first), `the sections of the old file's line ${o.first} register in ${f.role === 'harness' ? 'the harness' : 'a helper'}, which is loaded as no file of sections`);
   }
+  // the entry's half of a name the options give (the setter's call where the old declaration stood) is held to that
+  // statement's region too: set before the first marker, as it was declared there, it is set before any section loads
+  for (const st of entry.sts) {
+    if (st.pair && eOutline && st.region !== old.sts[st.old].region) fault(at(entry, st.first), `the old file's line ${old.sts[st.old].first} stood ${regionWords(old.sts[st.old].region)}, and the entry sets it ${regionWords(st.region)} here`);
+  }
   for (const f of sectionFiles) {
     const n = f.sts.filter((st) => st.calls.length).length;
     if (n !== 1) fault(f.rel, `${n} statements that register sections: a file of sections holds one`);
