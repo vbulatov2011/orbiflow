@@ -1430,6 +1430,11 @@ const uhpCentreS = { zoom: 1, vBot: 0, vTop: 0 };
 const uhpProbesS = { zoom: 1 };
 const hypChildEnterPptS = { chart: 'disc', args: null, cuspCount: 0, zoom: 1, wallCountH: 0, DYE_RES: 0, tierR: 0 };
 const hypChildEnterPptOut = { isUhpH: false, highCuspTabletUhp: false, enterPptH: 0, stayPptH: 0 };
+const hypChildEnterS = {
+  hypWasActive: false, shut: false, activePlayOrPaintH: false, zoom: 1, highCuspTabletUhp: false, CHILD_PPT_THRESHOLD,
+  isUhpH: false, enterPptH: 0, stayPptH: 0, lowTierH: false, hypFlagOn: false, parentGridH: null,
+};
+const hypChildEnterOut = { syncEnterPptH: 0, syncExitPptH: 0, wantHypEnter: false, wantHypStay: false };
 function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const { W, H, chart, uhpAngle, zoom, G, curDpr, tierR, zooming, shut } = frame;
   const { pendingTransitions } = ctx;
@@ -1507,13 +1512,10 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const sPpt = hypChildEnterPptS;
   sPpt.chart = chart; sPpt.args = frame.args; sPpt.cuspCount = cuspCount; sPpt.zoom = zoom; sPpt.wallCountH = wallCountH; sPpt.DYE_RES = DYE_RES; sPpt.tierR = tierR;
   const { isUhpH, highCuspTabletUhp, enterPptH, stayPptH } = plan.hypChildEnterPpt(frame.devNow, sPpt, hypChildEnterPptOut);
-  const deferSwipeEnterH = !hypWasActive && shut && !activePlayOrPaintH && zoom <= 1.25;
-  const hypCuspMinPpt = highCuspTabletUhp ? 1.95 : CHILD_PPT_THRESHOLD;
-  const hypCuspStayPpt = highCuspTabletUhp ? 1.65 : 1.22;
-  const syncEnterPptH = isUhpH ? Math.min(enterPptH, hypCuspMinPpt) : enterPptH;
-  const syncExitPptH = isUhpH ? Math.min(stayPptH, hypCuspStayPpt) : stayPptH;
-  const wantHypEnter = !lowTierH && hypFlagOn && !deferSwipeEnterH && (zoom > 1.38 || (isUhpH && parentGridH.worstPpt > hypCuspMinPpt) || parentGridH.worstPpt > enterPptH);
-  const wantHypStay = !lowTierH && hypFlagOn && (zoom > 1.18 || (isUhpH && parentGridH.worstPpt > hypCuspStayPpt) || parentGridH.worstPpt > stayPptH);
+  const sWant = hypChildEnterS;
+  sWant.hypWasActive = hypWasActive; sWant.shut = shut; sWant.activePlayOrPaintH = activePlayOrPaintH; sWant.zoom = zoom; sWant.highCuspTabletUhp = highCuspTabletUhp;
+  sWant.isUhpH = isUhpH; sWant.enterPptH = enterPptH; sWant.stayPptH = stayPptH; sWant.lowTierH = lowTierH; sWant.hypFlagOn = hypFlagOn; sWant.parentGridH = parentGridH;
+  const { syncEnterPptH, syncExitPptH, wantHypEnter, wantHypStay } = plan.hypChildEnter(ctx.dev, sWant, hypChildEnterOut);
   let hypChildOn = false;
   const hStep = stepChildLifecycle(
     ctx, 'lastViewH', existingHypZoom, ctx.ensureHypZoomGL,

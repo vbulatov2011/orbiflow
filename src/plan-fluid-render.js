@@ -308,6 +308,28 @@ export function hypChildEnterPpt(dev, s, out) {
   return out;
 }
 
+/**
+ * Whether the hyperbolic picture gets a fine window, and keeps it (syncHyperbolicChild); and the two thresholds the
+ * window itself is told: the half-plane's lower pair where its cusps ask for it. The lines straight after
+ * hypChildEnterPpt's: one run of the old text, cut in two here so that each half is tried on its whole grid (the
+ * page's step for a run whose edges would pass two million cells). CHILD_PPT_THRESHOLD is fluid-quality.js's.
+ */
+export function hypChildEnter(dev, s, out) {
+  const { hypWasActive, shut, activePlayOrPaintH, zoom, highCuspTabletUhp, CHILD_PPT_THRESHOLD, isUhpH, enterPptH, stayPptH, lowTierH, hypFlagOn, parentGridH } = s;
+  const deferSwipeEnterH = !hypWasActive && shut && !activePlayOrPaintH && zoom <= 1.25;
+  const hypCuspMinPpt = highCuspTabletUhp ? 1.95 : CHILD_PPT_THRESHOLD;
+  const hypCuspStayPpt = highCuspTabletUhp ? 1.65 : 1.22;
+  const syncEnterPptH = isUhpH ? Math.min(enterPptH, hypCuspMinPpt) : enterPptH;
+  const syncExitPptH = isUhpH ? Math.min(stayPptH, hypCuspStayPpt) : stayPptH;
+  const wantHypEnter = !lowTierH && hypFlagOn && !deferSwipeEnterH && (zoom > 1.38 || (isUhpH && parentGridH.worstPpt > hypCuspMinPpt) || parentGridH.worstPpt > enterPptH);
+  const wantHypStay = !lowTierH && hypFlagOn && (zoom > 1.18 || (isUhpH && parentGridH.worstPpt > hypCuspStayPpt) || parentGridH.worstPpt > stayPptH);
+  out.syncEnterPptH = syncEnterPptH;
+  out.syncExitPptH = syncExitPptH;
+  out.wantHypEnter = wantHypEnter;
+  out.wantHypStay = wantHypStay;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -558,5 +580,26 @@ export const LEVERS = Object.freeze({
       tierR: [0, 1, 2, 3],
     },
     odd: 'in the chain of enterPptH isTouch is asked before refineDisc, so a desktop_high machine with a touch screen gets 2.05 and never 1.65. A tablet here is touch without a phone, by its flags alone. The ink-only mode is read from render\'s args here (ctx.dyeOnly everywhere else in the file) and is false at every caller in src/, so deferDyeOnlyDiscH never holds on the page. The half-plane is asked twice in two spellings: isUhpH, and chart !== \'uhp\' beside it',
+  },
+  hypChildEnter: {
+    from: 'src/fluid-gl-render.js:1463-1469',
+    dev: 'none',
+    when: 'frame',
+    reads: ['hypWasActive', 'shut', 'activePlayOrPaintH', 'zoom', 'highCuspTabletUhp', 'CHILD_PPT_THRESHOLD', 'isUhpH', 'enterPptH', 'stayPptH', 'lowTierH', 'hypFlagOn', 'parentGridH', 'parentGridH.worstPpt'],
+    edges: {
+      hypWasActive: [false, true],
+      shut: [false, true],
+      activePlayOrPaintH: [false, true],
+      zoom: [1.17, 1.18, 1.19, 1.24, 1.25, 1.26, 1.37, 1.38, 1.39],
+      highCuspTabletUhp: [false, true],
+      CHILD_PPT_THRESHOLD: [1.45],
+      isUhpH: [false, true],
+      enterPptH: [1.65, 2.15, 4.5],
+      stayPptH: [1.0, 1.35, 1.85, 3.6],
+      lowTierH: [false, true],
+      hypFlagOn: [false, true],
+      parentGridH: [0.99, 1, 1.01, 1.21, 1.22, 1.23, 1.34, 1.35, 1.36, 1.44, 1.45, 1.46, 1.64, 1.65, 1.66, 1.84, 1.85, 1.86, 1.94, 1.95, 1.96, 2.14, 2.15, 2.16, 3.59, 3.6, 3.61, 4.49, 4.5, 4.51].map((worstPpt) => ({ worstPpt })),
+    },
+    odd: 'the line after this run (BASE 1473) hands stepChildLifecycle wantHypEnter || (hypFlagOn && !lowTierH && hypWasActive && wantHypStay): left in the engine, see the report',
   },
 });

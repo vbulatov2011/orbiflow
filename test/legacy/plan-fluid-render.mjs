@@ -262,3 +262,17 @@ export function hypChildEnterPpt({ chart, frame, isTouch, isPhone, cuspCount, zo
   //>>>
   return { isUhpH, highCuspTabletUhp, enterPptH, stayPptH };
 }
+
+/** Whether the hyperbolic window is wanted and kept, and the thresholds it is told (syncHyperbolicChild). */
+export function hypChildEnter({ hypWasActive, shut, activePlayOrPaintH, zoom, highCuspTabletUhp, CHILD_PPT_THRESHOLD, isUhpH, enterPptH, stayPptH, lowTierH, hypFlagOn, parentGridH }) {
+  //<<< src/fluid-gl-render.js:1463-1469
+  const deferSwipeEnterH = !hypWasActive && shut && !activePlayOrPaintH && zoom <= 1.25;
+  const hypCuspMinPpt = highCuspTabletUhp ? 1.95 : CHILD_PPT_THRESHOLD;
+  const hypCuspStayPpt = highCuspTabletUhp ? 1.65 : 1.22;
+  const syncEnterPptH = isUhpH ? Math.min(enterPptH, hypCuspMinPpt) : enterPptH;
+  const syncExitPptH = isUhpH ? Math.min(stayPptH, hypCuspStayPpt) : stayPptH;
+  const wantHypEnter = !lowTierH && hypFlagOn && !deferSwipeEnterH && (zoom > 1.38 || (isUhpH && parentGridH.worstPpt > hypCuspMinPpt) || parentGridH.worstPpt > enterPptH);
+  const wantHypStay = !lowTierH && hypFlagOn && (zoom > 1.18 || (isUhpH && parentGridH.worstPpt > hypCuspStayPpt) || parentGridH.worstPpt > stayPptH);
+  //>>>
+  return { syncEnterPptH, syncExitPptH, wantHypEnter, wantHypStay };
+}
