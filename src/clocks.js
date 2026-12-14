@@ -39,7 +39,7 @@ export const CLOCK_PERIOD = TC_PERIOD;
  * comes and goes).
  */
 export const CLOCK_FILL = 0.84;
-export const CLOCK_CLEAR = 0.07;
+const CLOCK_CLEAR = 0.07;
 /** On a sphere a scroll reaches this far from its place at most (radians): one that went farther would wrap round. */
 export const CLOCK_SPHERE_MOST = 1.05;
 /**
@@ -307,7 +307,9 @@ export function roomAt(kind, p0, walls, x, edge = null) {
  * each way from p0. The piece's reach is ROOM_REACH times how far it goes from p0 in most directions (three in
  * four of ROOM_RAYS), and no more than ROOM_FAR on the hyperbolic plane, where a piece may go on for ever.
  */
-export const ROOM_POWER = 8, ROOM_NEAR = 0.3, ROOM_GRID = 24, ROOM_RAYS = 32, ROOM_REACH = 1.5, ROOM_FAR = 3.5;
+const ROOM_POWER = 8, ROOM_NEAR = 0.3, ROOM_GRID = 24;
+export const ROOM_RAYS = 32;
+const ROOM_REACH = 1.5, ROOM_FAR = 3.5;
 /** A flat piece open to more than this much of the directions round its own point goes on for ever (radians; a closed piece is open to nothing, up to rounding; the narrowest rosette's wedge the page takes is of some degrees). */
 export const ROOM_OPEN = 1e-6;
 

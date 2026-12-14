@@ -31,7 +31,8 @@ import { softEnd } from './exposure.js';
 import { lightIn } from './gl-math.js';
 
 /** The baked scroll lies on a square this far either way from its middle (it reaches 1), and has so many places a side. */
-export const BAKE_HALF = 1.16, BAKE_N = 256;
+export const BAKE_HALF = 1.16;
+const BAKE_N = 256;
 const NEAR = 0.14;                // of the reach: a scroll this far from a place, or nearer, is told of there (its outline, and the width of a pixel)
 const SMALL = 7, LARGE = 12;      // css px of reach, across the way the picture shows it smallest: from the cell's picture to the scroll itself
 const TAPS = 7;                   // moments of an exposure at most: each is worked out at every pixel (0.7 ms of an M4's card at the iPad's size)
