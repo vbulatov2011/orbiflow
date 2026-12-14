@@ -993,7 +993,7 @@ const flatFlowBudgetS = { currentDomain: null, flowXE: null, tapCap: 0, tierR: 0
 const flatFlowBudgetOut = { rosetteTouchSpin: false, kTaps: 0, isTouch: false };
 const flatFlowTapsS = { tentTravelE: 0, fastTouchShut: false, rosetteTouchSpin: false, FLOW_MAX_TAPS, planE: null, currentDomain: null, flowTravelE: 0 };
 const flatFlowTapsOut = { n1: 0, n2: 0, useJitE: false, few: false };
-const chartShutterTapsS = { tapCap: 0, tierR: 0, displayFilterKnob: undefined, lowTierE: false, warm: false, nTaps: 0, chartTravelPx: 0 };
+const chartShutterTapsS = { tapCap: 0, tierR: 0, displayFilterKnob: undefined, lowTierE: false, warm: false, nTaps: 0, chartTravelPx: 0, stepPx: 0 };
 const chartShutterTapsOut = { cTaps: 0, cNoJit: false };
 export function renderEuclideanBranch(ctx, frame, out) {
   const {
@@ -1412,12 +1412,13 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const expose = shutChartP && needsExposure;
       if (warm || expose) {
         // (the soft end of a fast frame, as on the plane; its moments go on along the same map beyond the step before.
-        //  The plan's taps are handed the way over the whole exposure, cReachPx, where they were handed chartTravelPx)
+        //  The plan's taps are handed the way over the whole exposure, cReachPx, where they were handed chartTravelPx,
+        //  and the frame's own way beside it: a phone and a tablet count their moments by that one)
         const cSoft = warm ? 0 : Math.max(0, Math.min(softEndOf(ctx, frame, chartTravelPx), fbSweep / Math.max(1e-6, fbOpenE) - 1));
         const cReachPx = chartTravelPx * (1 + cSoft);
         const sChart = chartShutterTapsS;
         sChart.tapCap = frame.tapCap; sChart.tierR = frame.tierR; sChart.displayFilterKnob = ctx.readKnob('fluid.displayFilter'); sChart.lowTierE = lowTierE;
-        sChart.warm = warm; sChart.nTaps = nTaps; sChart.chartTravelPx = cReachPx;
+        sChart.warm = warm; sChart.nTaps = nTaps; sChart.chartTravelPx = cReachPx; sChart.stepPx = chartTravelPx;
         const { cTaps, cNoJit } = plan.chartShutterTaps(ctx.dev, sChart, chartShutterTapsOut);
         const su = shutChartP.u;
         gl.useProgram(shutChartP.prog);

@@ -173,13 +173,20 @@ export function directMoments({ plan, sLen, globe, travelPx, directTaps }) {
 }
 
 /** The moments of the one-pass shutter, and whether they are jittered, when Peirce's chart slides. */
-export function peirceTaps({ Gs, peirceTravelPx, isPhone, nTaps, dispTaps, dispNoJit }) {
+export function peirceTaps({ Gs, peirceTravelPx, isPhone, isTouch, nTaps, dispTaps, dispNoJit, peirceStepPx }) {
   //<<< src/fluid-sphere-gl.js:1631-1634
         if (Gs.chartId === 2 && peirceTravelPx > 0.35) {
           const cap = isPhone ? 24 : 64;
           dispTaps = Math.max(nTaps, Math.min(cap, Math.ceil(peirceTravelPx / 1.35)));
           dispNoJit = (peirceTravelPx / dispTaps) <= 1.8;
   //>>>
+    // (not of BASE: a touch screen's count, Mon 14 Dec 2026, in its own words here: on a phone and a tablet, from half
+    //  a step of soft end on, the moments are as many as the slide's own way asks, `peirceStepPx`, over the whole
+    //  exposure, `peirceTravelPx`)
+    if ((isPhone || isTouch) && peirceTravelPx >= 1.5 * peirceStepPx) {
+      dispTaps = Math.max(nTaps, Math.min(isPhone ? 24 : 64, Math.ceil(peirceStepPx / 1.35)));
+      dispNoJit = (peirceTravelPx / dispTaps) <= 1.8;
+    }
   }
   return { dispTaps, dispNoJit };
 }

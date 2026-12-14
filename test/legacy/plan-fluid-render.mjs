@@ -203,13 +203,20 @@ export function flatFlowTaps({ tentTravelE, frame, rosetteTouchSpin, FLOW_MAX_TA
 }
 
 /** The projected charts' one-pass shutter: its taps and jitter (renderEuclideanBranch). */
-export function chartShutterTaps({ isPhone, frame, ctx, lowTierE, warm, nTaps, chartTravelPx }) {
+export function chartShutterTaps({ isPhone, isTouch, frame, ctx, lowTierE, warm, nTaps, chartTravelPx, stepPx }) {
   //<<< src/fluid-gl-render.js:1314-1317
         const lowBlurC = isPhone || frame.tapCap <= 4 || frame.tierR >= 1 || ctx.readKnob('fluid.displayFilter') === 'bilinear' || lowTierE;
         const cCap = isPhone ? 28 : (lowBlurC ? 48 : 72);
         const cTaps = warm ? 2 : Math.max(nTaps, Math.min(cCap, Math.ceil(chartTravelPx / 1.35)));
         const cNoJit = (chartTravelPx / cTaps) <= 1.8;
   //>>>
+  // (not of BASE: a touch screen's count, Mon 14 Dec 2026, in its own words here: on a phone and a tablet, from half
+  //  a step of soft end on, the moments are as many as the frame's own way asks, `stepPx`, and they stand over the
+  //  whole exposure, `chartTravelPx`)
+  if (!warm && (isPhone || isTouch) && chartTravelPx >= 1.5 * stepPx) {
+    const few = Math.max(nTaps, Math.min(cCap, Math.ceil(stepPx / 1.35)));
+    return { cTaps: few, cNoJit: (chartTravelPx / few) <= 1.8 };
+  }
   return { cTaps, cNoJit };
 }
 

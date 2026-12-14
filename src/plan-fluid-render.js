@@ -239,13 +239,23 @@ export function flatFlowTaps(dev, s, out) {
  * 28, a low budget 48, else 72), the taps by the way they are spread over (two to warm the program), and whether they
  * stand close enough to go without jitter. `chartTravelPx` is that way: since Sun 13 Dec 2026 the engine hands the
  * whole exposure's, the frame's travel and its soft end (cReachPx), where it handed the frame's travel alone.
+ * `stepPx` is the frame's travel alone. On a phone and a tablet, once the soft end is half a step or more, the moments
+ * are counted by it, as many as before the soft end, and stand over the whole exposure, up to twice as far apart
+ * (Mon 14 Dec 2026). Each moment of these charts is folded into the piece at every pixel of the picture: his iPad
+ * drew the Jets of ∗× on Riemann's sphere at 50 pictures a second, and counted by the whole exposure a frame at 36 px
+ * had 54 moments where it had had 27. By the page's model of the eye (fidelity-math.js), swept every half pixel of
+ * pace at his phone's size and his iPads', the wider gaps add 0.07 at most once the soft end is half a step, and up
+ * to 0.25 under that: 0.39 at 13 px a frame on the smaller iPad, where a ghost is counted from 0.40. So a shorter end
+ * keeps the whole exposure's count.
  */
 export function chartShutterTaps(dev, s, out) {
-  const { isPhone } = dev;
-  const { tapCap, tierR, displayFilterKnob, lowTierE, warm, nTaps, chartTravelPx } = s;
+  const { isPhone, isTouch } = dev;
+  const { tapCap, tierR, displayFilterKnob, lowTierE, warm, nTaps, chartTravelPx, stepPx } = s;
         const lowBlurC = isPhone || tapCap <= 4 || tierR >= 1 || displayFilterKnob === 'bilinear' || lowTierE;
         const cCap = isPhone ? 28 : (lowBlurC ? 48 : 72);
-        const cTaps = warm ? 2 : Math.max(nTaps, Math.min(cCap, Math.ceil(chartTravelPx / 1.35)));
+        let cTaps = warm ? 2 : Math.max(nTaps, Math.min(cCap, Math.ceil(chartTravelPx / 1.35)));
+  // (not of BASE: a touch screen's count)
+  if (!warm && (isPhone || isTouch) && chartTravelPx >= 1.5 * stepPx) cTaps = Math.max(nTaps, Math.min(cCap, Math.ceil(stepPx / 1.35)));
         const cNoJit = (chartTravelPx / cTaps) <= 1.8;
   out.cTaps = cTaps;
   out.cNoJit = cNoJit;
@@ -599,7 +609,7 @@ export const LEVERS = Object.freeze({
     from: 'src/fluid-gl-render.js:1314-1317',
     dev: 'dev',
     when: 'frame',
-    reads: ['tapCap', 'tierR', 'displayFilterKnob', 'lowTierE', 'warm', 'nTaps', 'chartTravelPx'],
+    reads: ['tapCap', 'tierR', 'displayFilterKnob', 'lowTierE', 'warm', 'nTaps', 'chartTravelPx', 'stepPx'],
     edges: {
       tapCap: [3, 4, 5],
       tierR: [0, 1, 2],
@@ -607,7 +617,8 @@ export const LEVERS = Object.freeze({
       lowTierE: [false, true],
       warm: [false, true],
       nTaps: [1, 80],
-      chartTravelPx: [0, 3.5, 3.6, 3.7, 13.45, 13.6, 200],
+      chartTravelPx: [0, 3.5, 3.6, 3.7, 13.45, 13.5, 13.6, 200],
+      stepPx: [0, 1.8, 2.39, 2.4, 2.41, 3.6, 6.8, 9, 9.06, 9.07, 37.8, 64.8, 97.2, 100, 133.3, 133.4, 250],
     },
     odd: 'its low budget is the flat two-pass shutter\'s rule (flatFlowBudget\'s lowBlurE) written again, "isPhone ||" with it, which the cap\'s own first arm makes moot here',
   },

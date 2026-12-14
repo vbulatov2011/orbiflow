@@ -129,9 +129,9 @@ test('a stroke over the Jets: no plan of the fluid\'s shutters is counted at any
       if (way === 'two passes') {
         const n1 = few ? 3 : 5 + Math.round(Math.sqrt(stepPx)), n2 = n1 + 1, p = soft > 0 ? softFlowPlan({ n1, n2 }, stepPx * (1 + soft), few) : { n0: Math.max(1, Math.ceil(stepPx / (n1 * n2))), n1, n2 };
         moments = p.n0 * p.n1 * p.n2;
-      } else if (way === 'the sphere') { const p = chooseSphereFluidTentPlan(stepPx, isPhone, soft); moments = p.n1 * p.n2; soft = p.soft; } else moments = Math.max(4, Math.min(isPhone ? 28 : 72, Math.ceil(stepPx * (1 + soft) / TAP_PITCH_PX)));
+      } else if (way === 'the sphere') { const p = chooseSphereFluidTentPlan(stepPx, isPhone, soft); moments = p.n1 * p.n2; soft = p.soft; } else moments = Math.max(4, Math.min(isPhone ? 28 : 72, Math.ceil(stepPx * (few && soft >= 0.5 ? 1 : 1 + soft) / TAP_PITCH_PX)));   // (a touch screen counts by the frame's own way from half a step of soft end on: chartShutterTaps)
       const perStep = Math.floor(moments / (1 + soft) + 1e-9), gap = stepPx / perStep;
-      const g = computePerceptualGhosting({ dtMs: 1000 / 60, drawHz: 60, screenHz: 60, dpr: 2, edgeContrast: 1, blurActive: true, edges: 0.8, isPhone, spanPx, stepPx, blurTaps: perStep, blurPasses: way === 'one pass' ? 1 : 2, blurJitter: way === 'one pass' && isPhone, blurSteps: 1 + soft });
+      const g = computePerceptualGhosting({ dtMs: 1000 / 60, drawHz: 60, screenHz: 60, dpr: 2, edgeContrast: 1, blurActive: true, edges: 0.8, isPhone, spanPx, stepPx, blurTaps: perStep, blurPasses: way === 'one pass' ? 1 : 2, blurJitter: way === 'one pass' && (isPhone || stepPx * (1 + soft) / moments > 1.8), blurSteps: 1 + soft });
       const here = `${name}, ${way}, ${stepPx} px a frame after ${before === Infinity ? 'the same' : before}: ${perStep} moments a step, ${gap.toFixed(2)} px apart, over ${(1 + soft).toFixed(2)} steps: ${g.score.toFixed(2)}`;
       // (a frame twice as fast as the one before it has half a soft end at most: from 40 px a frame on a phone that leaves
       //  8 jnd by its shape alone, and is counted for what it is. The gaps between the moments add next to nothing.)
@@ -562,4 +562,59 @@ test('the moving globe\'s sheet reaches as far as its longer exposure, and the e
   assert.match(flat, /shutter: frame\.shutFrames,\s*stepBeforePx: frame\.stepBeforePx,/, 'the setting and the step of the frame before');
   // the page hands the setting on every frame it exposes: its own step's, and a held one's as it fades
   assert.equal(loop.split('shutter: shutterCfg').length - 1, 2);
+});
+
+test('the one-pass charts on a touch screen: from half a step of soft end on, as many moments as the frame\'s own way asks, over the whole exposure; a desktop counts by the exposure', () => {
+  // His note of Mon 14 Dec 2026, 09:36, from the iPad: "the scrolling is quite slow. I'm looking at, Star X on my iPad".
+  // Each moment of these charts is folded into the piece at every pixel. Counted by the whole exposure, a frame at
+  // 36 px had 54 moments where it had had 27 before the soft end, and the 72 of the cap came at 60 px, not at 97.
+  const E = (a, x) => [Math.cos(a), -Math.sin(a), x, Math.sin(a), Math.cos(a), 0], still = E(0, 0), seen = {};
+  for (const device of ['phone', 'tablet', 'desktop']) {
+    const { f, size: [W, H], restore } = flatEngine(device), cap = device === 'phone' ? 28 : 72;
+    try {
+      resetFlags();
+      f.setDomain(buildFluidDomain(makeModel(parseSignature('2222'))), { preserve: false, burst: false });
+      for (const chart of ['riemann', 'proj']) for (const a of [0.02, 0.05, 0.1, 0.25]) {
+        const V0 = defaultRiemannView('wallpaper'), now = chart === 'riemann' ? mul(V0, yaw(a)) : null, Ge = euclidChartGeom(chart, W, H, { subtype: 'wallpaper', zoom: 1, ...(now ? { riemannView: now } : null) });
+        const Vi = chart === 'riemann' ? still : E(0, 2 * a);
+        const draw = () => { assert.equal(f.render({ W, H, dpr: 2, chart, subtype: 'wallpaper', zoom: 1, scaleE: Ge.scaleE || 100, riemannView: now, picToDom: { kind: 'E', Vi }, before: { kind: 'E', Vi: still, riemannView: V0, lpPanY: 0 }, open: 2, exposed: 1, taps: 8, shutter: 2 }), true); return f.stats().flowTaps; };
+        draw(); const ft = draw(), label = `${device}, 2222 ${chart}, ${ft.tentTravel.toFixed(1)} px a frame over ${ft.steps.toFixed(2)} steps: ${ft.total} moments`;
+        assert.equal(ft.passes, 1, label);
+        // (the frame's own way where a touch screen's soft end is half a step or more, else the whole exposure; and
+        //  never fewer than the caller's own taps, which this frame's are at most 8 of)
+        const own = Math.min(cap, Math.ceil(ft.tentTravel / TAP_PITCH_PX)), whole = Math.min(cap, Math.ceil(ft.tentTravel * ft.steps / TAP_PITCH_PX)), want = device !== 'desktop' && ft.steps >= 1.5 ? own : whole;
+        assert.ok(ft.total === want || (ft.total > want && ft.total <= 8), `${label}, where the rule asks ${want}`);
+        // (and they are told apart: jittered once they stand over 1.8 px from each other over the whole exposure)
+        assert.equal(ft.jitter, ft.tentTravel * ft.steps / ft.total > 1.8, label);
+        if (ft.steps > 1.5 && own < cap && ft.total > 8) (seen[device] ||= []).push(whole / ft.total);
+      }
+    } finally { resetFlags(); restore(); }
+  }
+  // (the list is not empty of what it is for: frames with a long soft end under the cap, where the two counts part.
+  //  A touch screen has two moments there for a desktop's three or more; a desktop has the exposure's own count)
+  for (const device of ['phone', 'tablet']) assert.ok((seen[device] || []).some((r) => r >= 1.5), `${device}: ${JSON.stringify(seen[device])}`);
+  assert.ok((seen.desktop || []).length > 0 && seen.desktop.every((r) => r === 1), `desktop: ${JSON.stringify(seen.desktop)}`);
+});
+
+test('Peirce\'s chart on a touch screen: from half a step of soft end on, the slide\'s own moments over the whole exposure; a desktop counts by the exposure', () => {
+  const R = 300, W = 900, H = 900, rows = {};
+  for (const [device, o] of [['phone', { isPhone: true, isTouch: true, gpuClass: 'mobile_mid' }], ['tablet', { isPhone: false, isTouch: true, gpuClass: 'tablet_high' }], ['desktop', { isPhone: false, isTouch: false, gpuClass: 'desktop_high' }]]) {
+    const { gl } = recordingGL(), s = createSphereFluidGL(gl, o), cap = device === 'phone' ? 24 : 64, d = buildFluidDomain(makeModel(parseSignature('*532')));
+    s.setDomain(d, { preserve: false });
+    s.step({ dt: 1 / 60, splats: starterSplats(d), tier: 0 });
+    for (let i = 0; i < 4; i++) s.warmStep(50);
+    for (const pan of [0.03, 0.06, 0.08, 0.1, 0.12, 0.2, 0.4]) {   // (5.7 to 76 px a frame: no soft end, a fifth of a step of it, a half, the whole)
+      const draw = () => { assert.equal(s.render({ W, H, wPx: 2 * W, hPx: 2 * H, cx: W / 2, cy: H / 2, Rpx: R, chart: 'peirce', picToDom: { view: yaw(0.2), peircePan: [pan, 0] }, before: { view: yaw(0.2), peircePan: [0, 0] }, nTaps: 8, open: 2, exposed: 1, shutter: 2, stepBeforePx: 1e6, tier: 0, dark: true }), true); return s.lastBlurStats(); };
+      draw(); const b = draw();
+      if (!b || b.passes !== 1 || !(b.tentTravel > 0)) continue;
+      const own = Math.min(cap, Math.ceil(b.tentTravel / TAP_PITCH_PX)), whole = Math.min(cap, Math.ceil(b.tentTravel * b.steps / TAP_PITCH_PX)), want = device !== 'desktop' && b.steps >= 1.5 ? own : whole;
+      const label = `${device}, a slide of ${b.tentTravel.toFixed(1)} px over ${b.steps.toFixed(2)} steps: ${b.total} moments`;
+      assert.ok(b.total === want || (b.total > want && b.total <= 8), `${label}, where the rule asks ${want}`);
+      if (b.total > 8) (rows[device] ||= []).push(whole / b.total);
+    }
+  }
+  // (a slide with a long soft end under the cap is in the list, where the two counts part: a phone's cap of 24 comes
+  //  at 32 px a frame, a tablet's 64 at 86; and a fifth of a step of soft end keeps the exposure's count on any card)
+  for (const [device, least] of [['phone', 1.4], ['tablet', 1.8]]) assert.ok((rows[device] || []).some((r) => r >= least) && rows[device].some((r) => r === 1), `${device}: ${JSON.stringify(rows[device])}`);
+  assert.ok((rows.desktop || []).length >= 5 && rows.desktop.every((r) => r === 1), `desktop: ${JSON.stringify(rows.desktop)}`);
 });

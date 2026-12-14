@@ -1210,7 +1210,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   };
   const renderFacts = {
     curLowTier: false, tier: 0, G: 1, Gs: null, wPx: 0, BASE_DYE_RES: 0, dark: false, canTentChart: false, travelPx: 0,
-    plan: null, sLen: 0, globe: false, directTaps: 0, peirceTravelPx: 0, nTaps: 0, dispTaps: 0, dispNoJit: false,
+    plan: null, sLen: 0, globe: false, directTaps: 0, peirceTravelPx: 0, peirceStepPx: 0, nTaps: 0, dispTaps: 0, dispNoJit: false,
   };
   const peirceOut = { dispTaps: 0, dispNoJit: false };
 
@@ -1684,10 +1684,11 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       let dispNoJit = directTaps > 0, dispSoft = 0;
       if (nTaps > 1 && open > 0 && before) {
         // (the soft end where Peirce's chart slides; the plan's taps are handed the way over the whole exposure where
-        //  they were handed the slide's)
+        //  they were handed the slide's, and the slide's beside it: a phone and a tablet count their moments by that)
         dispSoft = Gs.chartId === 2 && peirceTravelPx > 0.35 ? softWant : 0;
         renderFacts.Gs = Gs;
         renderFacts.peirceTravelPx = peirceTravelPx * (1 + dispSoft);
+        renderFacts.peirceStepPx = peirceTravelPx;
         renderFacts.nTaps = nTaps;
         renderFacts.dispTaps = dispTaps;
         renderFacts.dispNoJit = dispNoJit;
