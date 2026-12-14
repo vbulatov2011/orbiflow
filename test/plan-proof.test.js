@@ -529,6 +529,10 @@ test('a lever is not proven: the second view is tried under all six names, and a
     [new Set([1]), new Map([[1, 1]])], [new Float32Array([1]), { 0: 1 }], [new Float32Array([1]), new Float64Array([1])], [Object.create(null), {}]].forEach(([a, b], i) => assert.equal(sameValue(a, b), false, `not the same, pair ${i}`));
   // a lever whose value is a Set is set against the old lines entry by entry
   throwsWith(() => proveCap({ plan: (dev, s) => new Set([s.raw, s.fast, dev.isPhone]), legacy: ({ raw, fast, isPhone }) => new Set([raw, fast, !isPhone]) }), /the plan is not the old lines on 108 of them/);
+  // and in order: the same entries in another order are another Set or Map, for a walk over it meets them in that order
+  // (step 0's second review, R3: a Set compared in any order passed every test)
+  [[new Set([1, 2]), new Set([2, 1])], [new Map([[1, 1], [2, 2]]), new Map([[2, 2], [1, 1]])], [new Set([{ a: 1 }, { b: 2 }]), new Set([{ b: 2 }, { a: 1 }])]].forEach(([a, b], i) => assert.equal(sameValue(a, b), false, `another order, pair ${i}`));
+  throwsWith(() => proveCap({ plan: (dev, s) => new Set([s.fast, s.raw, dev.isPhone]), legacy: ({ raw, fast, isPhone }) => new Set([raw, fast, isPhone]) }), /the plan is not the old lines on 108 of them/);
 });
 
 // ---- 7. the spoilings ---------------------------------------------------------------------------------------------------
@@ -767,6 +771,33 @@ test('plan-space --diff: a cell that another version of a lever moves is printed
   // (a function inside a table is its text: written otherwise, even by a blank, it is told, and a lane says why)
   both(TABLES.replace('(d) => d.isPhone', '(d) =>  d.isPhone'), RETURN);
   assert.match(diff('--expect-none').out, /\nvalue plan-fixture\.js:RULES: .* {2}-> {2}.*\(d\) => {2}d\.isPhone/);
+
+  // Step 0's second review, R3: two sentences of the mends that no test held. An exported record is compared by its
+  // values, not by its keys alone: a value changed under the same key, in a table and in a record inside a list.
+  for (const [tables, re] of [
+    [TABLES.replace('mobile_low: 2', 'mobile_low: 3'), /\nvalue plan-fixture\.js:ORDER: \{ "mobile_low": 2, "mobile_mid": 1 \} {2}-> {2}\{ "mobile_low": 3, "mobile_mid": 1 \}\n/],
+    // (shown from a little before the first place the two part)
+    [TABLES.replace('v: 1 })', 'v: 2 })'), /\nvalue plan-fixture\.js:RULES: … \[function when\] \(d\) => d\.isPhone, "v": 1 \}\] {2}-> {2}… \[function when\] \(d\) => d\.isPhone, "v": 2 \}\]\n/],
+  ]) {
+    both(tables, RETURN);
+    const r = diff('--expect-none');
+    assert.equal(r.status, 1, r.out + r.err);
+    assert.match(r.out, re);
+  }
+  // And a module with no LEVERS keeps its strings, templates and regular expressions as they are: their spacing too.
+  const LITERALS = 'test/fixtures/plan/src/plan-literals.js', STR = '\'one  of\'', TPL = '`${1}  of`', RE = '/^1  2$/';
+  const literalsOf = (str, tpl, re) => `export function said(i) {\n  return ${str} + ${tpl} + String(${re}.test(String(i)));\n}\n`;
+  both(TABLES, RETURN);
+  fs.writeFileSync(path.join(dir, LITERALS), literalsOf(STR, TPL, RE));
+  git('add', '-A');
+  assert.equal(git('commit', '-q', '-m', 'a module of literals').status, 0);
+  assert.equal(diff('--expect-none').status, 0);
+  for (const literals of [[STR.replace('  ', ' '), TPL, RE], [STR, TPL.replace('  ', ' '), RE], [STR, TPL, RE.replace('  ', ' ')]]) {
+    fs.writeFileSync(path.join(dir, LITERALS), literalsOf(...literals));
+    const r = diff('--expect-none');
+    assert.equal(r.status, 1, `${literals.join(' ')}: ${r.out}${r.err}`);
+    assert.match(r.out, /\nNOT COMPARED, no cells to set against each other: plan-literals\.js: no LEVERS, and its code changed\n/);
+  }
 });
 
 test('exportText: a value a plan module exports as text, the same only where nothing that walks it can tell two apart', () => {
