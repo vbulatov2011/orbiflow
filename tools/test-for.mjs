@@ -33,6 +33,8 @@
 //   any file a section's code in node reaches     also that section: its own statement, or a helper it uses (of the
 //                                        head, between sections or of the runner, through every chain of names),
 //                                        imports, runs, reads or lists it, or imports or runs a file that reaches it
+//   a file deleted, or renamed (its old name)     as if it had changed: the edges that name it stand, so what imports,
+//                                        runs, reads or lists it comes (its new name is a file of its own)
 //   the spine, a file the map does not know, four areas and more   everything
 // The four folder scanners run every time. Anything less than everything is partial: the whole gate (npm run gate)
 // is still owed before a build is stamped, before a lane lands, and each night.
@@ -43,7 +45,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  graphOf, unitsFor, readMap, kindOf, outlineOfCheck, idsOfOutline, idsByName, sectionReachOf, sectionsReaching, sectionWhy, selectFor,
+  graphOf, treeOf, withGone, unitsFor, readMap, kindOf, outlineOfCheck, idsOfOutline, idsByName, sectionReachOf, sectionsReaching, sectionWhy, selectFor,
 } from './lib/test-graph.mjs';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);   // (node --test runs this file too: its name is test-*.mjs)
@@ -138,16 +140,43 @@ async function main() {
   }
   const map = readMap(ROOT);
   const list = listed();
-  const graph = graphOf(ROOT);
   const times = timesOf(opt.times);
   // what each section's code reaches in node, and its ids (with no tools/check.mjs, no section reaches anything; with
   // one that cannot be read section by section, reach is null and the selector takes everything)
   const checkPath = path.join(ROOT, 'tools', 'check.mjs');
   const checkText = fs.existsSync(checkPath) ? fs.readFileSync(checkPath, 'utf8') : '';
   const outlineNow = checkText ? outlineOfCheck(checkText) : null;
-  const sections = checkText
-    ? { reach: sectionReachOf(checkText, graph, outlineNow), ids: outlineNow && list ? idsOfOutline(outlineNow, list) : null }
-    : { reach: { outline: null, of: new Map(), files: new Map(), dirs: new Map() }, ids: new Map() };
+  const sectionIds = outlineNow && list ? idsOfOutline(outlineNow, list) : null;
+  const sectionsOf = (g) => (checkText
+    ? { reach: sectionReachOf(checkText, g, outlineNow), ids: sectionIds }
+    : { reach: { outline: null, of: new Map(), files: new Map(), dirs: new Map() }, ids: new Map() });
+
+  // ------------------------------------------------------------------------------------------------ the change
+  // (read before the graph is made: a file the change deletes, or the old name of one it renames, stays in the graph's
+  // tree, so that what imports, runs, reads or lists it comes as it would for a change of it; withGone)
+  let changed = [], base = '', baseWords = '';
+  if (opt.history) {
+    // (the replay's commits are read below)
+  } else if (opt.files.length) {
+    changed = opt.files.map((f) => path.relative(ROOT, path.resolve(process.cwd(), f)).split(path.sep).join('/'));
+    baseWords = `as if ${changed.length === 1 ? 'this file had' : `these ${changed.length} files had`} changed`;
+  } else if (!opt.smoke && !opt.area.length) {
+    if (opt.base) {
+      base = (git('rev-parse', '--verify', '-q', `${opt.base}^{commit}`) || '').trim();
+      if (!base) stop(`no such revision: ${opt.base}`);
+      baseWords = `the change since ${opt.base} (${base.slice(0, 7)})`;
+    } else {
+      for (const up of ['origin/main', 'main']) {
+        base = (git('merge-base', 'HEAD', up) || '').trim();
+        if (base) { baseWords = `the change since ${base.slice(0, 7)}, where HEAD and ${up} part`; break; }
+      }
+      if (!base) { base = 'HEAD'; baseWords = 'the change not yet committed'; }
+    }
+    changed = [...new Set([...namesOf(git('diff', '--name-status', '-M', base)), ...(git('ls-files', '--others', '--exclude-standard') || '').split('\n').filter(Boolean)])].sort();
+  }
+  const treeNow = treeOf(ROOT);
+  const graph = graphOf(ROOT, { tree: withGone(treeNow, changed) });
+  const sections = sectionsOf(graph);
 
   // ------------------------------------------------------------------------------------------------ the replay
   if (opt.history) {
@@ -160,8 +189,12 @@ async function main() {
     for (const c of commits) {
       const parent = (git('rev-parse', '--verify', '-q', `${c}^1`) || '').trim() || EMPTY_TREE;
       const files = namesOf(git('diff', '--name-status', '-M', parent, c));
-      // (what the sections reach is today's tools/check.mjs; the lines a commit changed in it are read in its own)
-      const ctx = { map, graph, listed: list, sections };
+      // (what the sections reach is today's tools/check.mjs; the lines a commit changed in it are read in its own. A
+      // commit that changed a name today's tree does not hold, deleted then or since, gets a graph of its own in which
+      // that name stands, as the default path's does for a file it deletes)
+      const goneHere = files.filter((f) => !treeNow.files.has(f) && !treeNow.dirs.has(f));
+      const g = goneHere.length ? graphOf(ROOT, { tree: withGone(treeNow, goneHere) }) : graph;
+      const ctx = { map, graph: g, listed: list, sections: g === graph ? sections : sectionsOf(g) };
       if (files.includes('tools/check.mjs')) {
         const now = git('show', `${c}:tools/check.mjs`), then = parent === EMPTY_TREE ? null : git('show', `${parent}:tools/check.mjs`);
         const outline = now ? outlineOfCheck(now) : null;
@@ -198,26 +231,7 @@ async function main() {
     return 0;
   }
 
-  // ------------------------------------------------------------------------------------------------ the change
-  let changed = [], base = '', baseWords = '';
-  if (opt.files.length) {
-    changed = opt.files.map((f) => path.relative(ROOT, path.resolve(process.cwd(), f)).split(path.sep).join('/'));
-    baseWords = `as if ${changed.length === 1 ? 'this file had' : `these ${changed.length} files had`} changed`;
-  } else if (!opt.smoke && !opt.area.length) {
-    if (opt.base) {
-      base = (git('rev-parse', '--verify', '-q', `${opt.base}^{commit}`) || '').trim();
-      if (!base) stop(`no such revision: ${opt.base}`);
-      baseWords = `the change since ${opt.base} (${base.slice(0, 7)})`;
-    } else {
-      for (const up of ['origin/main', 'main']) {
-        base = (git('merge-base', 'HEAD', up) || '').trim();
-        if (base) { baseWords = `the change since ${base.slice(0, 7)}, where HEAD and ${up} part`; break; }
-      }
-      if (!base) { base = 'HEAD'; baseWords = 'the change not yet committed'; }
-    }
-    changed = [...new Set([...namesOf(git('diff', '--name-status', '-M', base)), ...(git('ls-files', '--others', '--exclude-standard') || '').split('\n').filter(Boolean)])].sort();
-  }
-
+  // ------------------------------------------------------------------------------------------------ the choice
   const ctx = { map, graph, listed: list || [], sections };
   if (checkText) {
     const before = base ? git('show', `${base}:tools/check.mjs`) : null;

@@ -15,7 +15,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  graphOf, unitsFor, whyReached, reachOf, isUnitFile, tokensOf, treeOf, readMap, srcLinesOf, kindOf,
+  graphOf, unitsFor, whyReached, reachOf, isUnitFile, tokensOf, treeOf, withGone, readMap, srcLinesOf, kindOf,
   outlineOfCheck, idsOfOutline, sectionReachOf, sectionsReaching, sectionWhy, factsOf, selectFor, SECTIONS_START, SECTIONS_END,
 } from '../tools/lib/test-graph.mjs';
 
@@ -123,6 +123,42 @@ test('each kind of edge reaches what it should, and nothing else, on a small tre
   assert.equal(whyReached(g, 'test/scans.test.js', 'src/new.js'), 'lists src/');
 });
 
+// The second look's finding D1 (Sun 13 Dec 2026): a file the change took away brought none of what ran it, read it or
+// imported it by a path put together (`rm tools/main-check.mjs` left out test/main-check.test.js, which runs it), as the
+// graph counted a named file only while it was there. withGone keeps the names a change takes away: the change chooses
+// what it chooses when those files are merely changed. Nothing is read from them, and none is a unit file to run.
+test('a file taken away (deleted, or the old name of one renamed) brings what imports, runs, reads or lists it; it is no unit file to run', (t) => {
+  const dir = treeWith(t, {
+    ...SMALL,
+    'test/lists-steps.test.js': `${HEAD}fs.readdirSync(path.join(ROOT, 'tools', 'steps'));\n`,
+    'test/imports-tool.test.js': `${HEAD}const T = await import(path.join(ROOT, 'tools', 't.mjs'));\nexport { T };\n`,
+  });
+  const reached = (g, files) => [...unitsFor(g, files).keys()].sort();
+  const changed = ['tools/t.mjs', 'src/c.js', 'src/c2.js', 'src/m.js', 'tools/steps/alpha.mjs', 'test/words.test.js'];
+  const before = graphOf(dir);
+  const want = reached(before, changed).filter((u) => u !== 'test/words.test.js');
+  assert.deepEqual(want, ['test/imports-tool.test.js', 'test/lab.test.js', 'test/lists-steps.test.js', 'test/names-a-tool.test.js', 'test/reads.test.js', 'test/runs.test.js', 'test/scans.test.js', 'test/steps.test.js']);
+  // a tool that is run, a module imported by a path put together, a unit file: deleted; tools/steps/ with its one file
+  // (git leaves no empty folder); src/c.js, read as text, renamed to src/c2.js
+  for (const f of ['tools/t.mjs', 'src/m.js', 'test/words.test.js']) fs.rmSync(path.join(dir, f));
+  fs.rmSync(path.join(dir, 'tools', 'steps'), { recursive: true });
+  fs.renameSync(path.join(dir, 'src', 'c.js'), path.join(dir, 'src', 'c2.js'));
+  const bare = treeOf(dir), tree = withGone(bare, changed);
+  assert.deepEqual([...tree.gone].sort(), ['src/c.js', 'src/m.js', 'test/words.test.js', 'tools/steps/alpha.mjs', 'tools/t.mjs'], 'the names no longer there; the new name is there');
+  assert.equal(tree.files, bare.files, 'what is there stays what is there');
+  assert.ok(tree.dirs.has('tools/steps') && !bare.dirs.has('tools/steps'), 'the folder of a file taken away comes back with it');
+  assert.equal(withGone(bare, ['src/a.js']), bare, 'nothing taken away: the tree itself');
+  const g = graphOf(dir, { tree });
+  assert.deepEqual(reached(g, changed), want, 'the same unit files as for the files changed, but the unit file taken away');
+  assert.ok(!g.units.includes('test/words.test.js') && !g.facts.has('tools/t.mjs'), 'a gone name is no unit file, and nothing is read from it');
+  assert.equal(whyReached(g, 'test/runs.test.js', 'tools/t.mjs'), 'runs tools/t.mjs');
+  assert.equal(whyReached(g, 'test/imports-tool.test.js', 'tools/t.mjs'), 'imports tools/t.mjs', 'imported by a path put together, not run');
+  assert.equal(whyReached(g, 'test/reads.test.js', 'src/c.js'), 'reads src/c.js');
+  assert.equal(whyReached(g, 'test/lab.test.js', 'src/m.js'), 'imports tools/lab.mjs, which imports src/m.js');
+  assert.equal(whyReached(g, 'test/steps.test.js', 'tools/steps/alpha.mjs'), 'imports tools/steps.mjs, which imports tools/steps/alpha.mjs');
+  assert.equal(whyReached(g, 'test/lists-steps.test.js', 'tools/steps/alpha.mjs'), 'lists tools/steps/');
+});
+
 // The sections of a tools/check.mjs, each with what its code in node reaches: its own statement, a helper between
 // sections, a helper of the head made from what the head imports, and the library every section stands on; an import,
 // a read, a listing, a run, and a chain one step on. (On this tree no section reads a file directly: the case is here.)
@@ -185,6 +221,13 @@ test("the sections' reach on a small tree: what each one's code in node imports,
   assert.deepEqual(who('tools/lib/lib.mjs'), ['sec:a', 'sec:b', 'sec:c', 'sec:d', 'sec:e', 'sec:f', 'sec:g'], 'every section stands on section(), made from idOf');
   assert.equal(why('tools/lib/lib.mjs', 'sec:d'), 'uses section (tools/check.mjs:9), which uses idOf (tools/check.mjs:4), which imports tools/lib/lib.mjs');
   assert.deepEqual(who('src/a-file-no-section-names.js'), []);
+  // the files taken away (the second look's D1): each still brings the sections that import, read, run it, or import it
+  // by a bare name, as when it is changed
+  const away = ['tools/list.mjs', 'src/z.js', 'data/d.json', 'tools/run-me.mjs', 'src/w.js'];
+  for (const f of away) fs.rmSync(path.join(dir, f));
+  const reachGone = sectionReachOf(text, graphOf(dir, { tree: withGone(treeOf(dir), away) }), outline);
+  for (const f of away) assert.deepEqual([...sectionsReaching(reachGone, f)].flatMap((i) => ids.get(i)).sort(), who(f), `${f}, taken away`);
+  assert.equal(sectionWhy(reachGone, statementOf('sec:g'), 'src/w.js'), 'imports src/w.js');
 });
 
 test('the tokens: strings, templates, comments and regular expressions are told apart', () => {
@@ -436,17 +479,21 @@ test("the rules: a change of tools/check.mjs brings the sections its lines stand
 // repository of its own, with this tree's tools/test-for.mjs and its library: a file modified, one staged, one not yet
 // added, one deleted, one renamed, and a line changed inside a section of its tools/check.mjs. The choice by --json;
 // then --run, whose unit files run and whose sections go to a stand-in for tools/ratchet.mjs that writes down what it
-// was handed.
+// was handed. The deleted tool is run by a unit file and imported by a path put together in a section, and the renamed
+// file is read by a unit file: each comes as for a change of the file (the second look's D1).
 test('the default path: the change since the base, committed or not, files not yet added included; --run hands on every section it names', (t) => {
   const idOf = (name) => `sec:${crypto.createHash('sha256').update(name).digest('hex').slice(0, 12)}`;
   const body = (k) => `async () => {\n  const k = ${k};\n  return k;\n}`;
-  const NAMES = { one: 'one: of the first area', two: 'two: of the second', three: 'three: of the third', smoke: 'smoke: of the fourth, in the smoke', lines: 'lines: of the fourth, its line changed', four: 'four: of the fourth, left out' };
+  const NAMES = { one: 'one: of the first area', two: 'two: of the second', three: 'three: of the third', smoke: 'smoke: of the fourth, in the smoke', lines: 'lines: of the fourth, its line changed', four: 'four: of the fourth, left out', gone: 'gone: of the fourth, imports a tool by a path put together' };
+  const bodies = { gone: "async () => import(path.join(here, 'gone.mjs'))" };
   const checkOf = (k) => [
     "import crypto from 'node:crypto';",
+    "import path from 'node:path';",
+    'const here = path.dirname(new URL(import.meta.url).pathname);',
     'const SECTIONS = [];',
     "const section = (name, fn) => SECTIONS.push({ id: 'sec:' + crypto.createHash('sha256').update(name).digest('hex').slice(0, 12), name, fn });",
     SECTIONS_START,
-    ...Object.entries(NAMES).map(([key, name]) => `section(${JSON.stringify(name)}, ${body(key === 'lines' ? k : 1)});`),
+    ...Object.entries(NAMES).map(([key, name]) => `section(${JSON.stringify(name)}, ${bodies[key] || body(key === 'lines' ? k : 1)});`),
     SECTIONS_END,
     "if (process.argv.includes('--list-json')) console.log(JSON.stringify(SECTIONS.map(({ id, name }) => ({ id, name }))));",
   ].join('\n') + '\n';
@@ -454,17 +501,22 @@ test('the default path: the change since the base, committed or not, files not y
     about: 'a fixture', areas: ['one', 'two', 'three', 'four'], spine: ['package.json'],
     src: { 'src/a.js': 'one', 'src/d.js': 'one', 'src/r*.js': 'one', 'src/b.js': 'two', 'src/three/*': 'three', 'src/e.js': 'four' },
     noPage: ['**/*.md', 'test/**'],
-    sections: { [idOf(NAMES.one)]: ['one'], [idOf(NAMES.two)]: ['two'], [idOf(NAMES.three)]: ['three'], [idOf(NAMES.smoke)]: ['four'], [idOf(NAMES.lines)]: ['four'], [idOf(NAMES.four)]: ['four'] },
+    sections: { [idOf(NAMES.one)]: ['one'], [idOf(NAMES.two)]: ['two'], [idOf(NAMES.three)]: ['three'], [idOf(NAMES.smoke)]: ['four'], [idOf(NAMES.lines)]: ['four'], [idOf(NAMES.four)]: ['four'], [idOf(NAMES.gone)]: ['four'] },
     retired: {}, smoke: { sections: [idOf(NAMES.smoke)], units: [] }, always: ['test/scan.test.js'],
   };
   // (a unit file of the fixture writes down that it ran, outside the tree)
   const unit = (name, what) => `import test from 'node:test';\nimport fs from 'node:fs';\n${what}\nfs.appendFileSync(process.env.FIXTURE_UNITS_RAN, '${name}\\n');\ntest('fine', () => {});\n`;
+  const ROOT_OF = "import path from 'node:path';\nconst ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..');";
   const dir = treeWith(t, {
     'package.json': '{"name":"orbiflow-fixture","type":"module"}\n',
     'src/a.js': 'export const a = 1;\n', 'src/b.js': 'export const b = 1;\n', 'src/d.js': 'export const d = 1;\n',
     'src/r1.js': 'export const r = 1;\n', 'src/e.js': 'export const e = 1;\n',
     'test/a.test.js': unit('test/a.test.js', "import { a } from '../src/a.js';"),
     'test/scan.test.js': unit('test/scan.test.js', "fs.readdirSync(new URL('../src/', import.meta.url));"),
+    // (each names its file in code it does not call: it passes with the file gone)
+    'test/spawns.test.js': unit('test/spawns.test.js', `${ROOT_OF}\nimport { spawnSync } from 'node:child_process';\nexport const later = () => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'gone.mjs')]);`),
+    'test/reads-r.test.js': unit('test/reads-r.test.js', `${ROOT_OF}\nexport const later = () => fs.readFileSync(path.join(ROOT, 'src', 'r1.js'), 'utf8');`),
+    'tools/gone.mjs': "console.log('a tool the change deletes');\n",
     'tools/check.mjs': checkOf(1),
     'tools/test-areas.json': `${JSON.stringify(map, null, 1)}\n`,
     // (the stand-in writes down the arguments it was handed, outside the tree, and holds)
@@ -486,22 +538,26 @@ test('the default path: the change since the base, committed or not, files not y
   fs.mkdirSync(path.join(dir, 'src', 'three'));
   fs.writeFileSync(path.join(dir, 'src', 'three', 'c.js'), 'export const c = 1;\n');                // not yet added
   fs.rmSync(path.join(dir, 'src', 'd.js'));                                                          // deleted
+  fs.rmSync(path.join(dir, 'tools', 'gone.mjs'));                                                    // deleted, run and imported
   git('mv', 'src/r1.js', 'src/r2.js');                                                               // renamed
   fs.writeFileSync(path.join(dir, 'tools', 'check.mjs'), checkOf(2));                                // a line in a section
   const run = (...a) => spawnSync(process.execPath, [path.join(dir, 'tools', 'test-for.mjs'), ...a], { cwd: dir, encoding: 'utf8', env, maxBuffer: 1 << 26 });
-  const want = sorted(['one', 'two', 'three', 'smoke', 'lines'].map((k) => idOf(NAMES[k])));
+  const want = sorted(['one', 'two', 'three', 'smoke', 'lines', 'gone'].map((k) => idOf(NAMES[k])));
   const r = run('--json');
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   const got = JSON.parse(r.stdout);
   assert.match(got.what, /^the change since [0-9a-f]{7}, where HEAD and main part$/);
-  assert.deepEqual(got.changed, ['src/a.js', 'src/b.js', 'src/d.js', 'src/r1.js', 'src/r2.js', 'src/three/c.js', 'tools/check.mjs']);
+  assert.deepEqual(got.changed, ['src/a.js', 'src/b.js', 'src/d.js', 'src/r1.js', 'src/r2.js', 'src/three/c.js', 'tools/check.mjs', 'tools/gone.mjs']);
   assert.equal(got.whole, false);
   assert.deepEqual(sorted(got.areas), ['one', 'three', 'two']);
   assert.deepEqual(sorted(got.sections.ids.map((s) => s.id)), want);
   assert.match(got.sections.ids.find((s) => s.id === idOf(NAMES.lines)).why, /^its lines changed \(tools\/check\.mjs:\d+\)$/);
+  assert.equal(got.sections.ids.find((s) => s.id === idOf(NAMES.gone)).why, 'it imports tools/gone.mjs', 'a section that imports the deleted tool by a path put together');
   assert.equal(got.leftOut.sections, 1, 'the fourth area\'s other section');
-  const chosenUnits = got.units.files.map((u) => u.file);
+  const chosenUnits = got.units.files.map((u) => u.file), unitWhy = (f) => (got.units.files.find((u) => u.file === f) || {}).why;
   assert.ok(chosenUnits.includes('test/a.test.js') && chosenUnits.includes('test/scan.test.js'), 'the unit file that imports the modified file, and the scanner');
+  assert.equal(unitWhy('test/spawns.test.js'), 'runs tools/gone.mjs', 'the unit file that runs the deleted tool');
+  assert.equal(unitWhy('test/reads-r.test.js'), 'reads src/r1.js', 'the unit file that reads the renamed file by its old name');
   // --base names the same base; --run runs the unit files, then hands the ratchet every section it named
   const ran = run('--run', '--base', 'HEAD');
   assert.equal(ran.status, 0, `${ran.stdout}\n${ran.stderr}`);

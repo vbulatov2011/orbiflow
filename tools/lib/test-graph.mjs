@@ -14,7 +14,8 @@
 //   scan    a folder of the tree that a listing call lists (readdirSync, glob, git ls-files): what the call lists is
 //           found in its arguments, in what the file declares them to be, and for a parameter at the calls of its
 //           function; a listing whose folder is found nowhere and is not a temporary one counts as the whole tree
-// A page module (src/) is only imported from: it reads no file and starts no process.
+// A page module (src/) is only imported from: it reads no file and starts no process. A file the change takes away
+// (deleted, or the old name of one renamed) still counts as there (withGone): every edge that names it stands.
 //
 // It errs on the side of more: a string that only looks like a path, or a file a spawning test reads rather than
 // runs, selects a unit file that did not need it. What it cannot see: a path made at run time from pieces no string
@@ -206,13 +207,15 @@ const PAGE_IMPORT = /(?:\bimport\s+(?:[^'"();]*?\s+from\s+)?|\bimport\s*\(\s*|\b
 
 /**
  * What one file holds of the graph: { imports, runs, reads, scans }. Imports keep a path that is not there (a module
- * taken away still selects the unit files that import it); a named file or folder counts only when it is there.
+ * taken away still selects the unit files that import it); a named file or folder counts only when it is there, or
+ * when the change took it away (the tree's `gone`, withGone).
  * `{ names: true }` for a text as short as one statement (a section of tools/check.mjs): where it imports by a path
  * put together and holds an ending ('.js', `${f}.js`), each bare name it holds, with that ending, beside a folder it
  * names, is imported too (['clocks', 'model'].map((f) => imp(f + '.js'))). A whole file holds too many words for it.
  */
 export function factsOf(text, rel, tree, { names = false } = {}) {
   const dir = posix.dirname(rel) === '.' ? '' : posix.dirname(rel);
+  const there = (p) => tree.files.has(p) || Boolean(tree.gone && tree.gone.has(p));
   const imports = new Set();
   const importOf = (spec) => {
     if (typeof spec !== 'string' || !(spec.startsWith('./') || spec.startsWith('../'))) return;
@@ -260,7 +263,7 @@ export function factsOf(text, rel, tree, { names = false } = {}) {
         if (toks[k + 2] && toks[k + 2].t === 'str' && k + 3 === end) importOf(toks[k + 2].v);
         else {
           computed = true; loads.push(k);
-          for (const s of stringsIn(toks, k + 2, end - 1)) for (const p of where(s)) if (tree.files.has(p) && CODE.test(p)) imports.add(p);
+          for (const s of stringsIn(toks, k + 2, end - 1)) for (const p of where(s)) if (there(p) && CODE.test(p)) imports.add(p);
         }
       } else if (after.t === 'str') importOf(after.v);             // import 'x'
       else if (!(after.t === 'p' && after.v === '.')) {            // import ... from 'x'
@@ -329,7 +332,7 @@ export function factsOf(text, rel, tree, { names = false } = {}) {
         if (prev && ((prev.t === 'p' && prev.v === '.') || (prev.t === 'id' && prev.v === 'function'))) continue;
         const arg = argsOf(toks, c + 1)[at];
         if (!arg || arg[0] !== arg[1] || toks[arg[0]].t !== 'str') continue;
-        for (const q of where(`${tp.parts[0]}${toks[arg[0]].v}${tp.parts[1]}`, bases)) if (q !== rel && tree.files.has(q) && CODE.test(q)) imports.add(q);
+        for (const q of where(`${tp.parts[0]}${toks[arg[0]].v}${tp.parts[1]}`, bases)) if (q !== rel && there(q) && CODE.test(q)) imports.add(q);
       }
     }
   }
@@ -337,7 +340,7 @@ export function factsOf(text, rel, tree, { names = false } = {}) {
     const ends = [...new Set(strings.filter((s) => /^\.[cm]?js$/.test(s)))];
     for (const s of ends.length ? new Set(strings) : []) {
       if (!/^[A-Za-z_][\w-]*$/.test(s)) continue;
-      for (const e of ends) for (const q of where(s + e, bases)) if (q !== rel && tree.files.has(q)) imports.add(q);
+      for (const e of ends) for (const q of where(s + e, bases)) if (q !== rel && there(q)) imports.add(q);
     }
   }
   const runs = new Set(), reads = new Set();
@@ -346,7 +349,7 @@ export function factsOf(text, rel, tree, { names = false } = {}) {
   const starts = spawns || rel.startsWith('test/') || isUnitFile(rel);
   for (const s of strings) {
     for (const p of where(s, /\.\w{1,5}$/.test(s) ? bases : [])) {
-      if (p === rel || !tree.files.has(p) || imports.has(p)) continue;
+      if (p === rel || !there(p) || imports.has(p)) continue;
       if (starts && CODE.test(p) && !p.startsWith('src/')) runs.add(p);
       else if (computed && CODE.test(p)) imports.add(p);
       else reads.add(p);
@@ -464,7 +467,26 @@ export function treeOf(root) {
   return { files, dirs };
 }
 
-/** The graph of a tree: every code file's facts, and the unit files. `read(rel)` may stand in for the disk (a test). */
+/**
+ * The tree with the names a change took out of it (a file deleted, a file's old name when it was renamed) counted as
+ * there again, with their folders: { files, dirs, gone }. Every edge that names them stands as it stood before the
+ * change, so the unit files and sections that import, run, read or list a file are chosen when it is taken away as
+ * when it is changed (the second look's D1, Sun 13 Dec 2026: `rm tools/main-check.mjs` left out
+ * test/main-check.test.js, which runs it). Nothing is read from a gone name, and it is no unit file to run: `files`
+ * stays what is there.
+ */
+export function withGone(tree, names) {
+  const gone = new Set((names || []).filter((f) => f && !tree.files.has(f) && !tree.dirs.has(f)));
+  if (!gone.size) return tree;
+  const dirs = new Set(tree.dirs);
+  for (const f of gone) for (let d = posix.dirname(f); d !== '.' && !dirs.has(d); d = posix.dirname(d)) dirs.add(d);
+  return { files: tree.files, dirs, gone };
+}
+
+/**
+ * The graph of a tree: every code file's facts, and the unit files. `read(rel)` may stand in for the disk (a test).
+ * A tree of withGone gives its gone names no facts and no unit file.
+ */
 export function graphOf(root, { tree = treeOf(root), read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8') } = {}) {
   const facts = new Map();
   for (const f of tree.files) {
