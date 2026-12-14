@@ -507,6 +507,70 @@ test('in the page, the plan: what a surface offers, and what was said of its cut
   assert.deepEqual(planDiff({ prints: [], surfaces: [await planOfFakes()] }, { prints: [], surfaces: [broken] }), ['3333: a cut of it gives 2 sliders, then 0', '3333: of its cut the page said nothing, then "no cut: the scissors are broken"']);
 });
 
+/**
+ * goldenPage in a page of fakes for its look, its facts, its hand and its view: a stage of 96 by 64 with canvases
+ * (`layers`: [name, z-index, opacity, visibility]) on a ground, and the page's debug api. What it draws, the events it
+ * sends and how often it waited are kept.
+ */
+function pageOfFakes({ touch = false, layers = [] } = {}) {
+  const drawn = [], events = [], waited = { quiet: 0, real: 0, frames: 0 }, style = new Map();
+  const box = () => ({ left: 0, top: 0, width: 96, height: 64, right: 96, bottom: 64 });
+  const el = (props, cs = {}) => { const e = { nodeType: 1, getBoundingClientRect: box, ...props }; style.set(e, { visibility: 'visible', display: 'block', zIndex: 'auto', opacity: '1', backgroundColor: 'rgba(0, 0, 0, 0)', ...cs }); return e; };
+  const root = el({ parentElement: null }, { backgroundColor: 'rgb(10, 20, 30)' });
+  const stage = el({ parentElement: root, dataset: { pane: '0' } });
+  const c2 = el({ parentElement: stage, width: 192, height: 128, dispatchEvent: (e) => events.push(e) });
+  const canvases = layers.map(([name, z, opacity, visibility = 'visible']) => el({ name, parentElement: stage, width: 192, height: 128 }, { zIndex: String(z), opacity: String(opacity), visibility }));
+  stage.querySelectorAll = () => canvases;
+  const document = {
+    getElementById: (id) => ({ stage2: stage, c2 }[id] || null),
+    createElement: () => {
+      const ctx = { globalAlpha: 1, fillStyle: '', fillRect() {}, drawImage(c) { drawn.push([c.name, ctx.globalAlpha]); }, getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(4 * w * h) }) };
+      return { width: 0, height: 0, getContext: () => ctx };
+    },
+  };
+  const window = {
+    innerWidth: 400, innerHeight: 300,
+    __golden: { own: {}, asked: 3, late: 0, noFrame: 0, quiet: async () => { waited.quiet++; }, realFrame: async () => { waited.real++; } },
+    __step: { gls: [], frame: async (act) => { waited.frames++; if (act) act(); return 16.667; } },
+    orbiflow: {
+      state: () => ({ sig: '3333', kind: 'H', chart: 'disc', print: 'jets' }),
+      perf: { tier: () => ({ tier: 1, gpuClass: 'mobile_mid', floorTier: 0, maxTier: 2 }) },
+      disc: { renderPath: () => 'domain-gl', lodState: () => ({ source: 'gpu', ppt: 2 }) },
+      motion: { get: () => ({ draws: 5, blurredDraws: 1 }), blurInfo: () => null },
+    },
+  };
+  class PointerEvent { constructor(type, init) { Object.assign(this, init, { type }); } }
+  new Function('window', 'document', 'getComputedStyle', 'PointerEvent', pageScript({ touch }))(window, document, (e) => style.get(e), PointerEvent);
+  return { G: window.__golden, window, drawn, events, waited };
+}
+
+test('in the page, the look, the facts, the hand and the view: what each frame keeps, and what the tool holds the page to', async () => {
+  // the look: the canvases laid as the page stacks them, by z-index and then in order, each at its own strength; a
+  // hidden canvas and one of no strength are not laid
+  const p = pageOfFakes({ layers: [['front', 2, 1], ['back', 0, 1], ['faded', 1, 0.5], ['hidden', 3, 1, 'hidden'], ['gone', 4, 0]] });
+  const look = p.G.look();
+  assert.deepEqual(p.drawn, [['back', 1], ['faded', 0.5], ['front', 1]]);
+  assert.deepEqual(look.map((a) => [a.id, a.w, a.h]), [['pattern', 96, 64]]);
+  assert.equal(gridOfText(look[0].grid).length, 3 * GRID.w * GRID.h);
+  // the facts: what the page says of the frame, its level among them
+  assert.deepEqual(p.G.facts(), { painter: 'domain-gl', detail: 'gpu', ppt: 2, tier: 1, class: 'mobile_mid' });
+  // a frame: the hand's act, the clock, the browser's own frame and the workers' answers, then the facts and the look
+  const steps = [{ ph: 'rest', rec: true }, { ph: 'drag', rec: true, a: ['down', 0.5, 0.25] }, { ph: 'drag', rec: false, a: ['move', 0.75, 0.25] }];
+  const out = await p.G.play(steps);
+  assert.deepEqual(p.waited, { quiet: 3, real: 3, frames: 3 });
+  assert.deepEqual(out.map((f) => [f.ph, f.ms, f.panes.length, f.f.tier, f.f.drew]), [['rest', 16.667, 1, 1, 0], ['drag', 16.667, 1, 1, 0]]);
+  // the hand: a mouse at a desk, a finger in a touch class, where the pane says
+  assert.deepEqual(p.events.map((e) => [e.type, e.pointerType, e.clientX, e.clientY, e.buttons]), [['pointerdown', 'mouse', 48, 16, 1], ['pointermove', 'mouse', 72, 16, 1]]);
+  const f = pageOfFakes({ touch: true });
+  await f.G.play([{ ph: 'drag', rec: false, a: ['down', 0.5, 0.5] }]);
+  assert.deepEqual(f.events.map((e) => [e.type, e.pointerType, e.pointerId]), [['pointerdown', 'touch', 7]]);
+  // the view: the class and the levels the page's governor says, which the tool holds to the class asked for
+  const v = p.G.view();
+  assert.deepEqual([v.gpuClass, v.tier, v.floor, v.most, v.workers], ['mobile_mid', 1, 0, 2, 3]);
+  p.window.orbiflow.perf.tier = () => { throw new Error('no governor'); };
+  assert.deepEqual((({ gpuClass, floor, most }) => [gpuClass, floor, most])(p.G.view()), ['', undefined, undefined]);
+});
+
 test('the stills kept of a cell: the first frame and the last, and the rest evenly between', () => {
   assert.deepEqual(keptFrames(76, 0), []);
   assert.deepEqual(keptFrames(76, 1), [75]);
