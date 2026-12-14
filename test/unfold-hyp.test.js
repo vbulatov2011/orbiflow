@@ -9,11 +9,13 @@ import assert from 'node:assert/strict';
 import {
   UNFOLD_IDS, canUnfold, buildUnfold, mapUnfold, unfoldLines, unfoldPoints, unfoldMarkers, paperOf, pageLook, seenTop, creaseAlpha,
   tilingOf, mapTiling, tilingLines, tilingMarkers, layoutOf, stateWithLead, wordsAt,
-  placeOnFigure, mapLead, leadLook, leadSecondsOf, frameFor, frameOverPattern, eyeFor,
+  placeOnFigure, mapLead, leadLook, leadSecondsOf, frameFor, frameOverPattern, eyeFor, HORN_LOG, HORN_TOP, HORN_BLEND,
 } from '../src/unfold.js';
-import { hypUnfoldKey, canUnfoldHyp, buildUnfoldHyp, patternDisc, DENSITY } from '../src/unfold-hyp.js';
+import { hypUnfoldKey, canUnfoldHyp, buildUnfoldHyp, patternDisc, DENSITY, HORN_MOUTH } from '../src/unfold-hyp.js';
 import { makeModel, parseSignature, sigOf, piecesOf, cutsOf, featuresOf } from '../src/model.js';
 import { build, pose } from '../src/figure.js';
+import { marked } from '../src/marks.js';
+import { drawOut, RIM_RING, RIM_SHARE, TIMING } from '../src/vendor/folding/hyperbolic/tiling.js';
 
 const THEME = { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16] };
 const ROOM = 1.16;
@@ -66,7 +68,7 @@ test('the key: a hyperbolic surface that is a kaleidoscope\'s cell doubled has o
   // that lie evenly about no line (round one mirror, or round one of two); a handle beside a cusp, a mirror or a
   // funnel (a closed surface with handles has its own: test/unfold-handle.test.js); the frieze 22∞, which is flat
   // (it has its own too: test/unfold-open.test.js).
-  // (A cusp, and a mirror's corner at infinity, have a key since Fri 11 Dec 2026: test/unfold-cusp.test.js)
+  // (A cusp, and a mirror's corner at infinity, have a key since Fri 11 Dec 2026: the cusps' tests, below)
   for (const s of ['oi', 'o*', '22i', 'ff', '22f', 'of', 'off', '23x', '2*234', '*234*']) assert.equal(keyOf(s), null, s);
   assert.equal(keyOf('o33'), 'h:o3.3');
   // nor a flat surface or a sphere (the page asks only for a hyperbolic one; the answer is no all the same)
@@ -255,7 +257,7 @@ test('the pattern: the copies out to the rim of the Poincaré disc, the scrubber
     if (!kal) assert.ok(few.some((l) => l.width === 2.6 && look.seams.includes(l.color)), `${s}: a copy on its way, its seam coloured`);
     assert.ok(wordsAt(sc, { t: 0, tile: 0.02, w: 1 }).length > 5, `${s}: words for the first copies`);
     // (late in the pattern: a layer, or the last step out to the rim that a closed tile's pattern ends with:
-    //  his note of Fri 11 Dec 2026, 20:44; test/unfold-rim.test.js)
+    //  his note of Fri 11 Dec 2026, 20:44; the rim's tests, at the end)
     assert.match(wordsAt(sc, { t: 0, tile: 0.9, w: 1 }), /^layer \d+ of \d+$|^out to the rim$|^$/);
     assert.equal(wordsAt(sc, { t: 0.5, tile: 0, w: 1 }), '');
     assert.equal(wordsAt(sc, { t: 0, tile: 0, w: 1 }), '');
@@ -515,4 +517,336 @@ test('a surface with funnels: its tile is what is left inside the waists, a wais
   }
   // a surface that has no funnel has no collar and no fade
   for (const s of ['237', '***', '*237']) { const sc = sceneOf(s); assert.equal(sc.fade, null); assert.equal(sc.M.fade, null); assert.equal(sc.hyp.funnels, false); assert.equal(tilingOf(sc).fade, null); }
+});
+
+// ---- surfaces with a cusp or a mirror's corner at infinity (until Sun 13 Dec 2026 unfold-cusp.test.js; its helpers
+// were byte for byte this file's, and its lists of surfaces stay with its tests in this block)
+// Unfold on a surface with a cusp (his words, Fri 11 Dec 2026: "add the Unfolding animation to surfaces with
+// infinities like 23i"). A cusp, or a mirror's corner at infinity, is a corner of the kaleidoscope's cell on the rim
+// of the plane; The Folding: hyperbolic's modules take such a cell since that day (its test/cusps.test.js holds the
+// geometry), and src/unfold-hyp.js names the key, the tile's points at infinity and the cusps for the first leg.
+// These tests hold the key, the scene, the first leg on the figure's horn, the pattern and the eye, in node;
+// tools/check.mjs looks at the page.
+{
+  /** Spheres with cusps (pillows), kaleidoscopes with a corner at infinity, and cone points or a cusp inside one mirror. */
+  const PILLOWS = ['23i', 'iii', '2ii', '3ii', '24i', '222i'], KALEIDOSCOPES = ['*23i', '*iii'], POUCHES = ['22*i', '333*i', '3*i', 'i*2'];
+  const ALL = [...PILLOWS, ...KALEIDOSCOPES, ...POUCHES];
+
+  test('the key: a doubled cell with a corner at infinity has one, the point at infinity as the letter i', () => {
+    const want = {
+      '23i': 'h:2.3.i', iii: 'h:i.i.i', '2ii': 'h:2.i.i', '3ii': 'h:3.i.i', iiii: 'h:i.i.i.i', '24i': 'h:2.4.i', '25i': 'h:2.5.i', '26i': 'h:2.6.i', '222i': 'h:2.2.2.i',
+      '*23i': 'h:*2.3.i', '*iii': 'h:*i.i.i', '22*i': 'h:2.2*i', '333*i': 'h:3.3.3*i', '3*i': 'h:3*i', 'i*2': 'h:i*2',
+    };
+    for (const [s, key] of Object.entries(want)) {
+      assert.equal(keyOf(s), key, s);
+      assert.ok(canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
+    }
+    // typed with the sign ∞ it is the same surface
+    assert.equal(keyOf('23∞'), 'h:2.3.i');
+    // a funnel beside the cusp, since Fri 11 Dec 2026 (his ask of that day: test/unfold-hyp.test.js, the funnels)
+    assert.equal(keyOf('iif'), 'h:i.if'); assert.equal(keyOf('ffi'), 'h:iff');
+    // no key: a handle beside the cusp, a cusp with one funnel and nothing else (all funnel: no cell), what is flat, a
+    // cone point too far for the search
+    for (const s of ['oi', 'o*i', 'fi', '22i', '*22i', '2,99,i']) assert.equal(keyOf(s), null, s);
+    for (const k of ['h:2.3.I', 'h:i', 'h:2.i', 'h:2.2.i', 'h:2.3.ii', 'h:2.3.i.', 'h:*2.2.i', 'h:i.i']) {
+      assert.equal(canUnfoldHyp(k), false, k);
+      assert.equal(buildUnfoldHyp(k), null, k);
+    }
+  });
+
+  test('the scene: the tile reaches the rim, its point at infinity is a marked point of the order Infinity, and nothing is not a number', () => {
+    for (const s of ALL) {
+      const sc = sceneOf(s), m = makeModel(parseSignature(s));
+      assert.ok(sc && sc.n > 100 && sc.M.tri.length > 300, s);
+      const far = sc.cones.filter((c) => c.ideal);
+      const sig = sigOf(m), want = sig.orders.filter((x) => x === Infinity).length + (sig.mirrors[0] || []).filter((x) => x === Infinity).length;
+      // (a mirror's corner at infinity off the mirror line of the cell would come twice, once on each copy: none of these has one)
+      assert.equal(far.length, want, `${s}: its points at infinity`);
+      for (const c of far) {
+        assert.equal(c.order, Infinity); assert.equal(c.h, 0);
+        assert.equal(c.label, c.onMirror ? '∗∞' : '∞');
+        assert.equal(marked(c.order), false, 'the page draws no mark for it');
+      }
+      // the page's marks: the cone points and corners, and none for a point at infinity
+      assert.equal(unfoldPoints(sc).length, new Set(sc.cones.filter((c) => !c.ideal).map((c) => c.cls)).size, `${s}: the marks`);
+      for (const t of [0, 0.15, 0.5, 0.85, 1]) {
+        mapUnfold(sc, t);
+        assert.equal(sc.nonFinite, 0, `${s} at ${t}`);
+        assert.ok(finite(sc.pos) && sc.frame.radius > 0);
+        for (let v = 0; v < sc.n; v++) assert.ok(Math.hypot(sc.pos[3 * v], sc.pos[3 * v + 1], sc.pos[3 * v + 2]) < 1, `${s} at ${t}: a point outside the ball`);
+        for (const e of sc.edges) assert.ok(finite(e.out));
+        for (const c of sc.cones) assert.ok(finite(c.p));
+        assert.ok(unfoldLines(sc, 1).every((l) => finite(l.points)));
+      }
+      // flat, the tile's point at infinity lies on the rim of the disc
+      mapUnfold(sc, 0);
+      for (const c of far) near(Math.hypot(c.p[0], c.p[1]), 1, 2e-3, `${s}: the point at infinity`);
+      // the cusps of a pillow, for its first leg: the rim's point, on both sides of the needle; the mouth narrower than the middle
+      const cusps = sc.hyp.cusps;
+      assert.equal(cusps.length, sc.group.fold === 'hinge' ? far.filter((c) => !c.onMirror).length : 0, `${s}: its cusps`);
+      for (const cu of cusps) {
+        near(cu.xi[0] * cu.xi[0] + cu.xi[1] * cu.xi[1], 1, 1e-9);
+        for (const n of [cu.n1, cu.n2]) near(cu.xi[0] * n[0] + cu.xi[1] * n[1] - n[2], 0, 1e-8, 'the rim\'s point is on the side');
+        assert.ok(cu.mouth > 0 && Math.hypot(cu.across[0], cu.across[1]) > 0.999);
+        near(cu.across[0] * cu.xi[0] + cu.across[1] * cu.xi[1], 0, 1e-9, 'across is at right angles to the way to the cusp');
+        assert.ok(sc.cones.some((c) => c.ideal && c.cls === cu.cls));
+      }
+      mapUnfold(sc, 1);
+    }
+    assert.ok(HORN_MOUTH > 0 && HORN_MOUTH < 1 && HORN_BLEND > 1 && HORN_TOP === 0.05 && Math.abs(HORN_LOG - Math.log(20)) < 1e-12);
+  });
+
+  test('the first leg: the pillow starts on the figure, its needle round the horn; a kaleidoscope on its plate, corner on corner; a crown and a plate with a cone point have their own motions', () => {
+    // (those two faded until Sat 12 Dec 2026, his note of the evening before, 20:54: "I need smooth transitions for all
+    //  examples". Where their sheets start: test/unfold-starts.test.js)
+    const OTHERS = { '22*i': 'necks', '333*i': 'necks', '3*i': 'cone-plate', 'i*2': 'cone-plate' };
+    for (const s of ALL) {
+      const sc = sceneOf(s), fig = figureOf(s), place = placeOf(s);
+      const want = PILLOWS.includes(s) ? 'morph' : KALEIDOSCOPES.includes(s) ? 'plate' : OTHERS[s];
+      assert.ok(place, s);
+      assert.equal(place.kind, want, `${s}: ${place.kind}`);
+      assert.ok(place.sets, `${s}: every point has a start`);
+      assert.equal(leadSecondsOf(place), 2.4);
+      // every marked point has taken a feature of the page of its order (a cusp a cusp), and no two the same
+      const got = new Set();
+      for (const c of sc.cones) {
+        const f = place.match.get(c.cls);
+        if (!Number.isInteger(f) || f < 0) continue;
+        const ft = fig.feats.find((x) => x.i === f);
+        assert.ok(ft && ft.order === c.order, `${s}: a point of order ${c.order} took ${ft ? ft.kind + ' ' + ft.order : 'nothing'}`);
+      }
+      for (const cls of new Set(sc.cones.map((c) => c.cls))) { const f = place.match.get(cls); if (!(f >= 0)) continue; assert.ok(!got.has(f), `${s}: one feature for two points`); got.add(f); }
+      // (a match gives a mark its feature's colour. A corner at infinity has no mark, and needs none where the sheet has its own motion)
+      const need = sc.cones.filter((c) => !(OTHERS[s] && c.ideal && c.onMirror));
+      for (const c of need) assert.ok(place.match.get(c.cls) >= 0, `${s}: a point of order ${c.order} has its feature`);
+      // a motion: at its end the folded surface, to the last digit
+      mapLead(sc, place, 1);
+      const end = Float32Array.from(sc.pos);
+      mapUnfold(sc, 1);
+      for (let i = 0; i < end.length; i++) near(end[i], sc.pos[i], 1e-6);
+      mapLead(sc, place, 0);
+      assert.ok(finite(sc.pos));
+      assert.deepEqual([leadLook(place, 0).guest, leadLook(place, 0).page], [0, 1]);
+      assert.deepEqual([leadLook(place, 1).guest, leadLook(place, 1).page, leadLook(place, 1).shape], [1, 0, 1]);
+      if (want !== 'morph') { mapUnfold(sc, 1); continue; }
+      // at its start every point of the sheet lies on the ball, on a spike of it, or on a horn
+      const one = fig.pose.pieces[0], W = [0, 0, 0];
+      assert.ok(one.ends.some((e) => e.cusp), `${s}: the figure has a horn`);
+      const reach = (d) => {
+        let r = one.R;
+        for (const e of one.ends) {
+          const g = Math.acos(Math.max(-1, Math.min(1, d[0] * e.dir[0] + d[1] * e.dir[1] + d[2] * e.dir[2])));
+          if (g < e.th0) r += e.cusp ? e.h * Math.pow(Math.min(1, Math.log(e.th0 / Math.max(g, 1e-12)) / HORN_LOG), 1.5) : e.h * Math.pow(1 - g / e.th0, 1.5);
+        }
+        return r;
+      };
+      const horns = one.ends.filter((e) => e.cusp).map((e) => ({ e, round: [], top: 0 }));
+      let worst = 0;
+      for (let v = 0; v < sc.n; v++) {
+        place.toWorld([sc.pos[3 * v], sc.pos[3 * v + 1], sc.pos[3 * v + 2]], W);
+        const d = [W[0] - one.c[0], W[1] - one.c[1], W[2] - one.c[2]], r = Math.hypot(d[0], d[1], d[2]);
+        d[0] /= r; d[1] /= r; d[2] /= r;
+        worst = Math.max(worst, Math.abs(r - reach(d)));
+        for (const H of horns) {
+          const cs = d[0] * H.e.dir[0] + d[1] * H.e.dir[1] + d[2] * H.e.dir[2], g = Math.acos(Math.max(-1, Math.min(1, cs)));
+          if (!(g < 0.8 * H.e.th0) || !(g > 0.02 * H.e.th0)) continue;
+          // where round the horn's axis this point of the sheet stands: against the eye's side of the figure (the world's y)
+          const p = [d[0] - cs * H.e.dir[0], d[1] - cs * H.e.dir[1], d[2] - cs * H.e.dir[2]], side = [H.e.dir[2], 0, -H.e.dir[0]];
+          H.round.push(Math.atan2(p[1], p[0] * side[0] + p[2] * side[2]));
+          H.top = Math.max(H.top, r - one.R);
+        }
+      }
+      assert.ok(worst < 2e-3 * one.R, `${s}: a point of the sheet off the figure by ${worst}`);
+      for (const H of horns) {
+        // the needle goes all the way round its horn: no gap of a sixth of a turn among the directions of its points
+        assert.ok(H.round.length > 12, `${s}: ${H.round.length} points of the sheet on a horn`);
+        H.round.sort((a, b) => a - b);
+        let gap = H.round[0] + 2 * Math.PI - H.round[H.round.length - 1];
+        for (let i = 1; i < H.round.length; i++) gap = Math.max(gap, H.round[i] - H.round[i - 1]);
+        assert.ok(gap < Math.PI / 3 + 0.3, `${s}: the needle leaves ${(gap * 180 / Math.PI).toFixed(0)} degrees of its horn bare`);
+        assert.ok(H.top > 0.8 * H.e.h, `${s}: the needle reaches ${(H.top / H.e.h).toFixed(2)} of the horn's height`);
+      }
+      // each marked point starts on the tip of its spike, the cusp on the top of its horn
+      for (const c of sc.cones) {
+        const f = place.match.get(c.cls), e = one.ends.find((x) => x.f === f);
+        assert.ok(e, `${s}: a point without an end of the ball`);
+        assert.equal(!!e.cusp, !!c.ideal, `${s}: a cusp on a spike, or a cone point on a horn`);
+        place.toWorld(c.p, W);
+        const tip = [one.c[0] + (one.R + e.h) * e.dir[0], one.c[1] + (one.R + e.h) * e.dir[1], one.c[2] + (one.R + e.h) * e.dir[2]];
+        assert.ok(Math.hypot(W[0] - tip[0], W[1] - tip[1], W[2] - tip[2]) < 0.06 * one.R, `${s}: a marked point off its end`);
+      }
+      mapUnfold(sc, 1);
+    }
+  });
+
+  test('the pattern: copies in rows round the cusps, words for the motion round a cusp, and one disc for the eye', () => {
+    for (const s of ALL) {
+      const sc = sceneOf(s), T = tilingOf(sc), L = layoutOf(sc, leadSecondsOf(placeOf(s)));
+      assert.ok(T.copies.length > 60 && T.n < 150001, `${s}: ${T.copies.length} copies, ${T.n} vertices`);
+      assert.ok(L && L.lay.a > 0 && L.lay.a < 1);
+      for (const u of [0, 0.05, 0.3, 0.7, 1]) {
+        mapTiling(sc, u);
+        assert.ok(finite(T.pos), `${s} at ${u}`);
+        const d = patternDisc(T, u);
+        near(d[0], T.frame.center[0], 1e-6, `${s} at ${u}: x`); near(d[1], T.frame.center[1], 1e-6, `${s} at ${u}: y`); near(d[2], T.frame.radius, 1e-6, `${s} at ${u}: radius`);
+        assert.ok(tilingLines(sc, u, 1).every((l) => finite(l.points)));
+      }
+      // the tile's own disc alone; the whole disc once copies have landed
+      assert.deepEqual(patternDisc(T, 0).map((x) => +x.toFixed(9)), T.discs[0].map((x) => +x.toFixed(9)));
+      const whole = patternDisc(T, 1);
+      near(whole[0], 0, 1e-12); near(whole[1], 0, 1e-12); near(whole[2], 1, 1e-12);
+      const words = new Set();
+      for (let i = 1; i < 300; i++) words.add(wordsAt(sc, { t: 0, tile: i / 300 }));
+      const cusp = sc.cones.some((c) => c.ideal && !c.onMirror);
+      assert.equal(words.has('slides round the cusp ∞'), cusp, `${s}: the words`);
+      mapUnfold(sc, 1);
+    }
+  });
+
+  test('the eye: from the page\'s frame on the figure to the whole disc, without a jump or a step back', () => {
+    for (const s of ['23i', 'iii', '*23i', '22*i']) {
+      const sc = sceneOf(s), place = placeOf(s), L = layoutOf(sc, leadSecondsOf(place));
+      const frameAt = (j) => {
+        const st = stateWithLead(L, j);
+        if (st.t === 0 && st.tile > 0) { mapTiling(sc, st.tile); return frameOverPattern(sc, place, ROOM, st.tile); }
+        if (st.w < 1) mapLead(sc, place, st.w); else mapUnfold(sc, st.t);
+        const k = st.w < 1 ? 1 + (ROOM - 1) * (st.w * st.w * (3 - 2 * st.w)) : ROOM;
+        return frameFor(place, sc.pos, sc.n, k);
+      };
+      const f0 = frameAt(0);
+      assert.deepEqual(f0, { c: place.home.c.slice(), r: place.home.r }, `${s}: on the figure the frame is the page's own`);
+      let prev = f0, worst = 0, back = 0;
+      const N = 400, a = L.lay.a;
+      for (let i = 1; i <= N; i++) {
+        const j = i / N, f = frameAt(j);
+        assert.ok(finite(f.c) && f.r > 0, `${s} at ${j}`);
+        worst = Math.max(worst, Math.abs(Math.log(f.r / prev.r)), Math.hypot(f.c[0] - prev.c[0], f.c[1] - prev.c[1], f.c[2] - prev.c[2]) / prev.r);
+        if (j > a + 1e-9) back = Math.max(back, prev.r - f.r);
+        prev = f;
+      }
+      assert.ok(worst < 0.06, `${s}: the frame steps by ${worst.toFixed(4)} of itself at its worst`);
+      assert.ok(back < 1e-9 * prev.r, `${s}: over the pattern the eye never comes nearer (${back})`);
+      const e = 1e-5, p = frameAt(a - e), q = frameAt(a + e);
+      assert.ok(Math.abs(Math.log(q.r / p.r)) < 1e-3 && Math.hypot(q.c[0] - p.c[0], q.c[1] - p.c[1], q.c[2] - p.c[2]) < 1e-3 * p.r, `${s}: a jump at the tile`);
+      // at the pattern the frame holds the rim of the disc
+      const end = frameAt(1);
+      for (let k = 0; k < 24; k++) {
+        const w = place.toWorld([Math.cos((k * Math.PI) / 12), Math.sin((k * Math.PI) / 12), 0]);
+        assert.ok(Math.hypot(w[0] - end.c[0], w[1] - end.c[1], w[2] - end.c[2]) <= end.r * (1 + 1e-6), `${s}: a point of the rim outside the frame`);
+      }
+      mapUnfold(sc, 1);
+    }
+  });
+}
+
+// ---- (until Sun 13 Dec 2026 unfold-rim.test.js)
+// The pattern's last step, out to the rim (src/vendor/folding/hyperbolic/tiling.js: RIM_RING, drawOut).
+//
+// His note of Fri 11 Dec 2026, 20:44, on ∗642: "For the hyperbolic ones like star 642 I really like the fractal
+// tiling. And I think maybe add the very last point, which fills in the jagged edge completely. So add a little
+// bit, add an additional special thing where you go to the pattern, and it ... fills like a bleed circle."
+// The copies of a tile end where their middles pass 0.99 of the disc's radius, and the end of the pattern is
+// jagged, a tile deep. The class: every unfolding on the hyperbolic plane. What is checked here, with no GPU: the
+// pattern's mesh itself, by which points of the disc lie in one of its triangles.
+/** Of n points on each circle of these radii, how many lie in no triangle of the pattern's mesh as it stands. */
+function bare(T, radii, n = 360) {
+  const pos = T.pos, tri = T.tri, m = tri.length / 3, G = 128, cells = Array.from({ length: G * G }, () => []);
+  const cellOf = (v) => Math.max(0, Math.min(G - 1, Math.floor(((v + 1) / 2) * G)));
+  for (let t = 0; t < m; t++) {
+    const a = 3 * tri[3 * t], b = 3 * tri[3 * t + 1], c = 3 * tri[3 * t + 2];
+    const x0 = Math.min(pos[a], pos[b], pos[c]), x1 = Math.max(pos[a], pos[b], pos[c]), y0 = Math.min(pos[a + 1], pos[b + 1], pos[c + 1]), y1 = Math.max(pos[a + 1], pos[b + 1], pos[c + 1]);
+    if (!Number.isFinite(x0 + x1 + y0 + y1)) continue;
+    for (let i = cellOf(x0); i <= cellOf(x1); i++) for (let j = cellOf(y0); j <= cellOf(y1); j++) cells[j * G + i].push(t);
+  }
+  const inTri = (px, py, t) => {
+    const a = 3 * tri[3 * t], b = 3 * tri[3 * t + 1], c = 3 * tri[3 * t + 2];
+    const d1 = (px - pos[b]) * (pos[a + 1] - pos[b + 1]) - (pos[a] - pos[b]) * (py - pos[b + 1]);
+    const d2 = (px - pos[c]) * (pos[b + 1] - pos[c + 1]) - (pos[b] - pos[c]) * (py - pos[c + 1]);
+    const d3 = (px - pos[a]) * (pos[c + 1] - pos[a + 1]) - (pos[c] - pos[a]) * (py - pos[a + 1]);
+    return !((d1 < -1e-12 || d2 < -1e-12 || d3 < -1e-12) && (d1 > 1e-12 || d2 > 1e-12 || d3 > 1e-12));
+  };
+  return radii.map((r) => {
+    let miss = 0;
+    for (let k = 0; k < n; k++) {
+      const th = ((k + 0.37) * 2 * Math.PI) / n, px = r * Math.cos(th), py = r * Math.sin(th);
+      if (!cells[cellOf(py) * G + cellOf(px)].some((t) => inTri(px, py, t))) miss++;
+    }
+    return miss;
+  });
+}
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+// (closed tiles: a kaleidoscope of the smallest triangles and his own, cone points alone, a cone point and
+//  mirrors, four and six corners)
+const CLOSED = ['h:*6.4.2', 'h:*2.3.7', 'h:6.4.2', 'h:2.2.2.3', 'h:3.3.3.3', 'h:2*3.2', 'h:*2.2.2.2.2', 'h:2.2.2.2.2.2'];
+
+test('a closed tile\'s pattern ends as a whole disc: before the last step its end is jagged, after it every point up to the circle is in a copy', () => {
+  for (const key of CLOSED) {
+    const scene = buildUnfold(key), T = tilingOf(scene), plan = T.plan, f = plan.fill;
+    assert.ok(f && f.r0 > 0.5 && f.r0 < f.r1 && f.r1 < 0.99 && f.t1 > f.t0, `${key}: the plan has the step (${JSON.stringify(f)})`);
+    const last = plan.phases[plan.phases.length - 1];
+    const took = last.t1 - last.t0;
+    assert.ok(last.key === 'rim' && last.copies.length === 0 && Math.abs(last.t1 - plan.T) < 1e-9 && took >= TIMING.rim - 1e-9 && took / plan.T >= RIM_SHARE - 1e-9 && took < 2.5,
+      `${key}: it is the pattern's last ${took.toFixed(2)} s of ${plan.T.toFixed(2)}`);
+    assert.ok(Math.abs(plan.stops[plan.stops.length - 1].t - f.t0 / plan.T) < 1e-9, `${key}: and has a stop of its own where it begins`);
+    // ("the very last point": on the slider too, where a stop too near the next is left out)
+    // (with the page's figure before the fold, as the page opens it, and without)
+    for (const lead of [0, 1.5]) {
+      const L = layoutOf(scene, lead), ticks = L.stops.map((x) => x.t).sort((a, b) => a - b), want = L.lay.a + (1 - L.lay.a) * (f.t0 / plan.T);
+      assert.ok(ticks.some((x) => Math.abs(x - want) < 1e-6), `${key}, lead ${lead}: the slider has the stop at ${want.toFixed(3)} (its stops: ${ticks.map((x) => x.toFixed(3)).join(' ')})`);
+      assert.ok(1 - want >= 0.06 - 1e-9, `${key}, lead ${lead}: and the thumb can tell it from the end (${(1 - want).toFixed(3)} of the slider before it)`);
+      for (let i = 1; i < ticks.length; i++) assert.ok(ticks[i] - ticks[i - 1] >= 0.06 - 1e-9, `${key}, lead ${lead}: two stops ${(ticks[i] - ticks[i - 1]).toFixed(3)} apart`);
+    }
+    // (the ring: three times as wide as what is left beyond r1; everything nearer the middle than r1 is covered)
+    assert.ok(Math.abs((f.r1 - f.r0) - RIM_RING * (1 - f.r1)) < 1e-9 || Math.abs(f.r0 - 0.5 * f.r1) < 1e-9, `${key}: the ring`);
+    const inner = [0.5 * f.r0, f.r0, 0.5 * (f.r0 + f.r1), f.r1 - 0.004], outer = [0.99, 0.995, 0.998];
+    mapTiling(scene, f.t0 / plan.T);
+    const before = new Float32Array(T.pos);
+    assert.equal(sum(bare(T, inner)), 0, `${key}: before the step the disc is covered as far as r1`);
+    assert.ok(sum(bare(T, outer)) > 300, `${key}: and jagged beyond (${bare(T, outer)} of 360 bare at 0.99, 0.995, 0.998)`);
+    mapTiling(scene, 1);
+    assert.equal(sum(bare(T, [...inner, ...outer])), 0, `${key}: after it every point is in a copy, up to 0.998 of the radius (${bare(T, [...inner, ...outer])})`);
+    let far = 0, moved = 0;
+    for (let i = 0; i < T.pos.length; i += 3) {
+      const r = Math.hypot(T.pos[i], T.pos[i + 1]), r0 = Math.hypot(before[i], before[i + 1]);
+      far = Math.max(far, r);
+      if (r0 <= f.r0 && (T.pos[i] !== before[i] || T.pos[i + 1] !== before[i + 1])) moved++;
+      assert.ok(r >= r0 - 1e-6, `${key}: no point goes inward`);
+    }
+    assert.ok(far <= 1 + 1e-6 && far > 0.9999, `${key}: the farthest point is on the circle (${far})`);
+    assert.equal(moved, 0, `${key}: nothing nearer the middle than the ring is moved`);
+    // half-way it is on its way, and taken back it is as it was
+    mapTiling(scene, (f.t0 + 0.5 * (f.t1 - f.t0)) / plan.T);
+    const half = sum(bare(T, outer));
+    assert.ok(half > 0 && half < sum(bare({ pos: before, tri: T.tri }, outer)), `${key}: half-way some of the jags are closed (${half})`);
+    mapTiling(scene, f.t0 / plan.T);
+    assert.deepEqual(Array.from(T.pos), Array.from(before), `${key}: taken back, the pattern is as it was`);
+    assert.equal(wordsAt(scene, { t: 0, tile: (f.t0 + 0.5 * (f.t1 - f.t0)) / plan.T }), 'out to the rim', `${key}: and the words say what the step is`);
+  }
+});
+
+test('no such step where the pattern has an end of its own: a tile that reaches the rim, an open edge, a tile with handles', () => {
+  for (const key of ['h:2.3.i', 'h:*i.i.i', 'h:oo', 'h:o2', 'h:ooo']) {
+    const scene = buildUnfold(key);
+    if (!scene) continue;                                   // (a key this tree does not unfold)
+    const plan = tilingOf(scene).plan;
+    assert.equal(plan.fill || null, null, `${key}: no last step`);
+    assert.ok(!plan.phases.some((p) => p.key === 'rim'), `${key}: no phase for it`);
+  }
+});
+
+test('the step itself: the ring from r0 to r1 goes onto the ring from r0 to the circle, what is beyond r1 onto the circle, the rest stays', () => {
+  const f = { r0: 0.9, r1: 0.96 }, pts = [[0.5, 0], [0, 0.9], [0.93, 0], [0, -0.96], [0.7, 0.7], [-0.99, 0.05]];
+  const a = Float32Array.from(pts.flatMap(([x, y]) => [x, y, 0.25]));
+  drawOut(a, 0, pts.length, f, 1);
+  const r = (i) => Math.hypot(a[3 * i], a[3 * i + 1]);
+  assert.ok(Math.abs(r(0) - 0.5) < 1e-6 && Math.abs(r(1) - 0.9) < 1e-6, 'inside r0: where it was');
+  assert.ok(Math.abs(r(2) - 0.95) < 1e-6, 'half-way through the ring: half-way to the circle');
+  assert.ok(Math.abs(r(3) - 1) < 1e-6 && Math.abs(r(4) - 1) < 1e-6 && Math.abs(r(5) - 1) < 1e-6, 'at r1 and beyond: on the circle');
+  // (straight out: the direction is kept, and the height)
+  pts.forEach(([x, y], i) => { assert.ok(Math.abs(Math.atan2(a[3 * i + 1], a[3 * i]) - Math.atan2(y, x)) < 1e-6); assert.equal(a[3 * i + 2], 0.25); });
+  const b = Float32Array.from([0.93, 0, 0, 0.98, 0, 0]);
+  drawOut(b, 0, 2, f, 0.5);
+  assert.ok(Math.abs(b[0] - 0.94) < 1e-6 && Math.abs(b[3] - 0.99) < 1e-6, 'at half its way: half as far');
+  drawOut(b, 0, 2, f, 0);
+  assert.ok(Math.abs(b[0] - 0.94) < 1e-6, 'at none: nothing');
 });
