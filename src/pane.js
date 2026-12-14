@@ -99,7 +99,7 @@ function clipAll(ws) {
 }
 
 /** Why the last tileOf() gave no tile (for the tests and for looking into one). */
-export let lastFail = '';
+let lastFail = '';
 const fail = (why) => { lastFail = why; return null; };
 /**
  * The polygon as the pane's tile: corners, edges with what each is glued to, the gluings. null (with the reason in
