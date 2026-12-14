@@ -5,10 +5,12 @@
 // there that one rules, and this one everywhere else on a flat pattern, where one stroke flooded the tiles as well.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { buildFluidDomain, viewSplatRadius, viewScale, strokeSplats, FLAT_PEN, flatTileInradius } from '../src/fluid-domain.js';
 import { makeModel, parseSignature } from '../src/model.js';
 import { fromDisc } from '../src/hyp.js';
+import { createFluidLoop, JETS_PEN, JETS_PEN_LOOK, JETS_PEN_LEAST_PX } from '../src/fluid-loop.js';
+import { flag, flagDefs, setFlags, resetFlags } from '../src/flags.js';
+import { swipeGain, speedAfter } from '../src/swipe-force.js';
 
 const WALLPAPERS = ['o', '2222', '333', '442', '632', '**', '*x', 'xx', '22*', '22x', '2*22', '*2222', '3*3', '*333', '4*2', '*442', '*632'];
 const HIGH = ['632', '3*3', '*333', '4*2', '*442', '*632'];      // (the wallpapers whose own, narrower bound rules)
@@ -102,10 +104,9 @@ test('a stroke on a wallpaper is laid with the bounded brush, and one on a large
 // pencil is as it was; a stroke CAN be laid with its ink a part of the push's reach (inkScale), never narrower on
 // the screen than a line that is seen (inkLeastPx) nor wider than the push, and the address asks for it
 // (opt=pen.ink:0.5), for him to try.
-const LOOP = fs.readFileSync(new URL('../src/fluid-loop.js', import.meta.url), 'utf8');
-const LOOK = (() => { const m = /export const JETS_PEN_LOOK = Object\.freeze\(\{ ink: ([\d.]+), reach: ([\d.]+), push: ([\d.]+) \}\);/.exec(LOOP); return m ? { ink: +m[1], reach: +m[2], push: +m[3] } : null; })();
+const LOOK = JETS_PEN_LOOK;
 const TRY = 0.5;                                          // (the ink the address is asked for in his link)
-const LEAST = (() => { const m = /export const JETS_PEN_LEAST_PX = ([\d.]+);/.exec(LOOP); return m ? +m[1] : NaN; })();
+const LEAST = JETS_PEN_LEAST_PX;
 
 test('the Jets\' pencil: its ink is laid narrower than its push, on the plane, the hyperbolic plane and the sphere; a stroke that asks for nothing is as it was', () => {
   // [surface, from, to, the view's scale]
@@ -130,7 +131,7 @@ test('the Jets\' pencil: its ink is laid narrower than its push, on the plane, t
 
 test('the pencil\'s ink is never a hair on the screen, and never wider than its push', () => {
   const m = makeModel(parseSignature('442')), d = buildFluidDomain(m), from = { z: [0, 0], p: [0, 0, 1] }, to = { z: [0.5, 0.2], p: [0.5, 0.2, 1] };
-  assert.ok(LOOK && LEAST > 0, 'the loop names the pencil\'s numbers');
+  assert.ok(LOOK && Object.isFrozen(LOOK) && LEAST > 0, 'the loop names the pencil\'s numbers');
   // (a phone's wallpaper as it opens: 45 px to the unit; the iPad's: some 105; zoomed far in: 900)
   for (const k of [20, 45, 70, 105, 240, 900]) {
     const view = { targetPx: k >= 100 ? 20 : 11, scaleE: k };
@@ -153,12 +154,125 @@ test('the pencil\'s ink is never a hair on the screen, and never wider than its 
   assert.equal(viewScale(null, [0, 0, 1], OPEN), 0);
 });
 
+/**
+ * The Jets' loop on a page that draws nothing, with a card that cannot read its picture back (so a stroke's colour is
+ * the wheel's, at once). `stroke(id, fast)` lays one stroke of the hand from `from` to `to` (fast: 60 px in 10 ms) and
+ * gives what the loop says the stroke was laid with (painted(): the radius of its push, of its ink, its force).
+ */
+function pencilLoop(sig, view) {
+  let id = 1;
+  const names = new Map(), known = {
+    getExtension: () => ({}), getParameter: () => 16384, getError: () => 0, isContextLost: () => false,
+    getShaderParameter: () => true, getShaderInfoLog: () => '', getProgramInfoLog: () => '', getUniformBlockIndex: () => 0,
+    shaderSource: (sh, src) => { sh.uniforms = [...src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[[^\]]+\])?\s*;/g)].map((m) => m[1]); },
+    attachShader: (p, sh) => { p.uniforms = [...new Set([...(p.uniforms || []), ...(sh.uniforms || [])])]; },
+    getProgramParameter: (p, what) => (what === gl.ACTIVE_UNIFORMS ? (p.uniforms || []).length : true),
+    getActiveUniform: (p, i) => ({ name: p.uniforms[i] }), getUniformLocation: (p, name) => ({ name }),
+    checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
+    fenceSync: undefined, clientWaitSync: undefined, getBufferSubData: undefined,
+  };
+  const gl = new Proxy(known, {
+    get(t, k) {
+      if (k in t || typeof k !== 'string') return t[k];
+      if (/^[A-Z][A-Z0-9_]*$/.test(k)) { if (!names.has(k)) names.set(k, 0x4000 + names.size); return names.get(k); }
+      return k.startsWith('create') ? () => ({ id: id++ }) : () => {};
+    },
+  });
+  const canvas = { style: {}, width: 0, height: 0, setAttribute() {}, getAttribute() {}, addEventListener() {}, getContext: (kind) => (kind === 'webgl2' ? gl : null) };
+  const before = globalThis.document;
+  globalThis.document = { createElement: () => canvas };
+  const m = makeModel(parseSignature(sig));
+  const state = { print: 'jets' };
+  const loop = createFluidLoop({
+    canvas: { parentElement: { insertBefore() {} }, setAttribute() {} }, getModel: () => m, getPrintKind: () => state.print, getChartKind: () => 'disc',
+    getUhpAngle: () => 0, isDark: () => true, isShown2: () => true, isDecomposing: () => false, request: () => {},
+    getDisc: () => ({ rect: () => ({ width: view.W, height: view.H }), stop: () => {}, paintView: () => view, toPoint: () => null }),
+  });
+  loop.applyOnLoad();
+  const from = { z: [0, 0], p: [0, 0, 1] }, to = { z: [0.5, 0.2], p: [0.5, 0.2, 1] };
+  let t = 1000;
+  const stroke = (pid, fast = false) => {
+    if (fast) {
+      t += 500;
+      loop.onPaintStart(from, pid, [100, 100], t);
+      loop.onPaintMove(from, to, pid, [160, 100], t + 10);
+    } else {
+      loop.onPaintStart(from, pid);
+      loop.onPaintMove(from, to, pid);
+    }
+    loop.onPaintEnd(pid, false, to);
+    return loop.painted();
+  };
+  // (what a stroke laid with `brush` is: the last splat's push, its ink, as strokeSplats lays it)
+  const laid = (brush) => { const sp = strokeSplats(m, loop.getDomain(), from, to, [1, 0.5, 0.1], { ...view, ...brush }); const last = sp[sp.length - 1]; return { radius: last.radius, inkRadius: last.dyeRadius || last.radius }; };
+  // (the push of the fast stroke: 60 px in 10 ms, the picture's least side its measure, swipe-force.js)
+  const fastPush = swipeGain(speedAfter(null, 60, 10), Math.min(view.W, view.H));
+  return { loop, state, stroke, laid, fastPush, restore() { if (before === undefined) delete globalThis.document; else globalThis.document = before; } };
+}
+
 test('the pencil is as he approved it; the address can ask for a narrower ink, in the Jets alone; a tool may try other numbers', () => {
   assert.deepEqual(LOOK, { ink: 1, reach: 1, push: 1 }, 'the pencil\'s ink is as wide as its push, and its push as it was');
+  assert.ok(Object.isFrozen(LOOK), 'and stays so');
   assert.ok(LEAST >= 2 && LEAST <= 3.5, `the least ${LEAST} px`);
-  assert.ok(/defineFlag\('pen\.ink', 1, \{ type: 'number', min: 0\.3, max: 1,/.test(LOOP), 'the option is the ink\'s part of the push, 1 where it is not asked for, never a thread');
-  assert.ok(LOOP.includes("? { radiusScale: JETS_PEN * PEN.reach, forceScale: push * PEN.push, inkScale: PEN.ink < 1 ? PEN.ink : flag('pen.ink'), inkLeastPx: JETS_PEN_LEAST_PX }")
-    && LOOP.includes(': { radiusScale: 1, forceScale: push });'), 'the Jets\' pencil has them, another print\'s brush is as it was');
-  assert.ok(LOOP.includes('const brush = { ...deps.getDisc().paintView(), ...penOf(push) };'), 'every stroke of the hand is laid with them');
-  assert.ok(LOOP.includes("for (const k of ['ink', 'reach', 'push']) if (o.pen && o.pen[k] > 0) PEN[k] = Math.min(4, Number(o.pen[k]));"), 'jetsTune({ pen }) tries others');
+  const def = flagDefs()['pen.ink'];
+  assert.ok(def && def.def === 1 && def.type === 'number' && def.min === 0.3 && def.max === 1, `the option is the ink's part of the push, 1 where it is not asked for, never a thread (${JSON.stringify(def)})`);
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) <= 1e-12, `${what}: ${a} against ${b}`);
+  const pen = pencilLoop('442', { W: 800, H: 600, targetPx: 20, scaleE: 240, originScale: 200 });
+  try {
+    resetFlags();
+    pen.loop.setMode('draw');
+    const is = (got, brush, force, what) => {
+      const want = pen.laid(brush);
+      near(got.radius, want.radius, `${what}: the push`);
+      near(got.inkRadius, want.inkRadius, `${what}: the ink`);
+      near(got.force, force, `${what}: the force`);
+    };
+    assert.ok(pen.fastPush > 1.5, `a fast stroke pushes harder (${pen.fastPush})`);
+    // the Jets' pencil has them, and every stroke of the hand is laid with them
+    is(pen.stroke(1), { radiusScale: JETS_PEN, forceScale: 1, inkScale: 1, inkLeastPx: LEAST }, 1, 'the Jets, as approved');
+    is(pen.stroke(2, true), { radiusScale: JETS_PEN, forceScale: pen.fastPush, inkScale: 1, inkLeastPx: LEAST }, pen.fastPush, 'the Jets, a fast stroke');
+    // the address asks for a narrower ink (opt=pen.ink:0.5), never a thread, never wider than the push
+    setFlags({ 'pen.ink': TRY });
+    is(pen.stroke(3), { radiusScale: JETS_PEN, forceScale: 1, inkScale: TRY, inkLeastPx: LEAST }, 1, 'the Jets, the address\'s ink');
+    setFlags({ 'pen.ink': 0.1 });
+    assert.equal(flag('pen.ink'), 0.3, 'never a thread');
+    is(pen.stroke(4), { radiusScale: JETS_PEN, forceScale: 1, inkScale: 0.3, inkLeastPx: LEAST }, 1, 'the Jets, the thinnest ink');
+    setFlags({ 'pen.ink': 2 });
+    assert.equal(flag('pen.ink'), 1, 'never wider than the push');
+    resetFlags();
+    // jetsTune({ pen }) tries others: each of the three above 0, at most 4; and the tool's ink rules over the address's
+    const tried = pen.loop.jetsTune({ pen: { ink: 0.6, reach: 1.25, push: 0.75 } }).pen;
+    assert.deepEqual(tried, { ink: 0.6, reach: 1.25, push: 0.75 }, 'a tool tries other numbers');
+    setFlags({ 'pen.ink': TRY });
+    is(pen.stroke(5, true), { radiusScale: JETS_PEN * 1.25, forceScale: pen.fastPush * 0.75, inkScale: 0.6, inkLeastPx: LEAST }, pen.fastPush * 0.75, 'the Jets, a tool\'s pencil');
+    resetFlags();
+    assert.deepEqual(pen.loop.jetsTune({ pen: { ink: 0, reach: -1, push: 'x' } }).pen, tried, 'nothing at or below 0, nor what is no number');
+    assert.deepEqual(pen.loop.jetsTune({ pen: { ink: 9, reach: '2', push: 4.5 } }).pen, { ink: 4, reach: 2, push: 4 }, 'at most 4');
+    assert.deepEqual(pen.loop.jetsTune({ pen: { ...LOOK } }).pen, { ...LOOK }, 'and back as he approved it');
+    is(pen.stroke(6), { radiusScale: JETS_PEN, forceScale: 1, inkScale: 1, inkLeastPx: LEAST }, 1, 'the Jets, as approved again');
+    // another print's brush is as it was: the whole brush, pushed by the hand alone, its ink as wide as its push,
+    // whatever the address and a tool asked of the Jets' pencil
+    pen.loop.jetsTune({ pen: { ink: 0.6, reach: 1.25, push: 0.75 } });
+    setFlags({ 'pen.ink': TRY });
+    pen.state.print = 'fluid'; pen.loop.applyOnPrintChange(); pen.loop.setMode('draw');
+    is(pen.stroke(7), { radiusScale: 1, forceScale: 1 }, 1, 'the Fluid print');
+    is(pen.stroke(8, true), { radiusScale: 1, forceScale: pen.fastPush }, pen.fastPush, 'the Fluid print, a fast stroke');
+    assert.equal(pen.loop.painted().inkRadius, pen.loop.painted().radius, 'the Fluid print\'s ink is as wide as its push');
+  } finally {
+    pen.restore();
+    resetFlags();
+  }
+  // (on a phone's wallpaper as it opens the least rules the address's ink: the stroke is laid with it)
+  const phone = pencilLoop('442', { W: 426, H: 900, ...OPEN, originScale: 45 });
+  try {
+    resetFlags();
+    phone.loop.setMode('draw');
+    setFlags({ 'pen.ink': TRY });
+    const got = phone.stroke(1), want = phone.laid({ radiusScale: JETS_PEN, forceScale: 1, inkScale: TRY, inkLeastPx: LEAST });
+    assert.ok(Math.abs(got.inkRadius - want.inkRadius) <= 1e-12 && Math.abs(got.radius - want.radius) <= 1e-12, `a phone: push ${got.radius}, ink ${got.inkRadius}`);
+    assert.ok(Math.abs(got.inkRadius * OPEN.scaleE - LEAST) < 1e-9 && got.inkRadius > TRY * got.radius, `a phone: the ink is the least seen (${(got.inkRadius * OPEN.scaleE).toFixed(2)} px)`);
+  } finally {
+    phone.restore();
+    resetFlags();
+  }
 });
