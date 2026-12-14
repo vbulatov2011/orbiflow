@@ -38,3 +38,20 @@ export function hypZoomFrameNext({ isTabletHigh, dyeOnly, highWall, forceFadeOut
   //>>>
   return { stillFrames, deepRest1024 };
 }
+
+/** The ink grid the hyperbolic zoom window wants in a frame (syncWindow). */
+export function hypZoomDyeRes({ isTabletHigh, deepRest1024, BASE_DYE_RES, maxDyeRes, highWall, isPhone, isUhp, dyeOnly, zoom, DYE_RES }) {
+  //<<< src/fluid-hyp-zoom-gl.js:842-851
+      // Cap hyperbolic child dyeRes on high-wall domains (e.g. 333333 with 18 walls), tablet_high (768 default, 1024 only deeply zoomed at rest),
+      // or non-UHP low zoom (< 1.45) so 2560^2 RGBA16F passes never blow the frame budget while preserving sharpness.
+      let targetDyeRes = isTabletHigh ? (deepRest1024 ? Math.max(BASE_DYE_RES, 1024) : BASE_DYE_RES) : BASE_DYE_RES;
+      if (Number.isFinite(maxDyeRes) && maxDyeRes >= 256) targetDyeRes = Math.min(targetDyeRes, Math.round(maxDyeRes));
+      if (highWall) {
+        targetDyeRes = Math.min(targetDyeRes, 1280);
+      } else if (!isPhone && !isUhp && !dyeOnly && BASE_DYE_RES > 1536) {
+        if (zoom < 1.45) targetDyeRes = Math.min(targetDyeRes, 1536);
+        else if (zoom < 1.60) targetDyeRes = Math.min(targetDyeRes, DYE_RES);
+      }
+  //>>>
+  return targetDyeRes;
+}

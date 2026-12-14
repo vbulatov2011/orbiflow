@@ -10,7 +10,7 @@ import { ONE_SCALE } from './fluid-quality.js';
 import { packHypWallBuf } from './fluid-gl-programs.js';
 import { isPureCuspWell } from './fluid-gl-cusps.js';
 import { deviceView } from './device-profile.js';
-import { hypZoomBase, hypZoomFrameNext } from './plan-fluid-parts.js';
+import { hypZoomBase, hypZoomFrameNext, hypZoomDyeRes } from './plan-fluid-parts.js';
 import {
   INK_TILE_VS_GLSL, INK_FS_HEAD, H_NEAR_GLSL, inkLoopGLSL, createZoomInk,
 } from './fluid-gl-ink.js';
@@ -560,7 +560,7 @@ export function createFluidHypZoomGL(
   // filled before each call; and the record of the deep rest's two answers)
   const syncS = {
     ...hypBase, dyeOnly: false, highWall: false, forceFadeOut: false, zoom: 1, cameraStill: false,
-    sameDomain: false, sameFamily: false, stillFrames: 0, deepRest1024: false,
+    sameDomain: false, sameFamily: false, stillFrames: 0, deepRest1024: false, maxDyeRes: 0, isUhp: false,
   };
   const syncOut = { stillFrames: 0, deepRest1024: false };
   const ANCHOR_RATE = 0.85, ANCHOR_LOCK = 2.6, PARENT_CRISP = 0.45;
@@ -845,16 +845,9 @@ export function createFluidHypZoomGL(
       stillFrames = syncOut.stillFrames;
       deepRest1024 = syncOut.deepRest1024;
 
-      // Cap hyperbolic child dyeRes on high-wall domains (e.g. 333333 with 18 walls), tablet_high (768 default, 1024 only deeply zoomed at rest),
-      // or non-UHP low zoom (< 1.45) so 2560^2 RGBA16F passes never blow the frame budget while preserving sharpness.
-      let targetDyeRes = isTabletHigh ? (deepRest1024 ? Math.max(BASE_DYE_RES, 1024) : BASE_DYE_RES) : BASE_DYE_RES;
-      if (Number.isFinite(maxDyeRes) && maxDyeRes >= 256) targetDyeRes = Math.min(targetDyeRes, Math.round(maxDyeRes));
-      if (highWall) {
-        targetDyeRes = Math.min(targetDyeRes, 1280);
-      } else if (!isPhone && !isUhp && !dyeOnly && BASE_DYE_RES > 1536) {
-        if (zoom < 1.45) targetDyeRes = Math.min(targetDyeRes, 1536);
-        else if (zoom < 1.60) targetDyeRes = Math.min(targetDyeRes, DYE_RES);
-      }
+      // (the ink grid the window wants, capped: hypZoomDyeRes of src/plan-fluid-parts.js)
+      syncS.deepRest1024 = deepRest1024; syncS.maxDyeRes = maxDyeRes; syncS.isUhp = isUhp; syncS.DYE_RES = DYE_RES;
+      const targetDyeRes = hypZoomDyeRes(dev, syncS);
       const dyeResChanged = targetDyeRes !== DYE_RES && rt.resizeDye(targetDyeRes);
       if (dyeResChanged) DYE_RES = rt.getDyeRes();
 
