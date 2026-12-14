@@ -37,10 +37,16 @@ const MADE_UP = 'collector.guard.invalid';
 
 // ------------------------------------------------------------------------------------------------------- the sweep
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-/** The text with its comments taken out (`//` and block comments; `#` in a shell or Python script). */
+// The text with its comments taken out, one line at a time: no removal runs past its own line, so the mark of a comment
+// inside a comment or a string (a glob in prose, docs/*.html; a route's '**/*'; an address, http://…) hides no line but
+// its own. Taken out: a line that is a comment (it begins with //, with /* or with the * of a block comment's inner
+// line), a block comment that opens and closes on one line, and what follows // after a space; in a shell or Python
+// script, what follows #. A line inside a block comment that begins with none of these is read as code: a sign there
+// fails the sweep, which is the side to err on. (The stripper before Sun 13 Dec 2026, 18:00 took a block comment from
+// any /* to the next */ below, and so did not read 1,343 lines of code in 8 files: the review's F1.)
 const code = (f, src = read(f)) => (/\.(?:sh|py)$/.test(f)
   ? src.replace(/(^|\s)#.*$/gm, '$1')
-  : src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1'));
+  : src.replace(/\/\*.*?\*\//g, ' ').replace(/^[ \t]*(?:\/\/|\/\*|\*(?=[\s/]|$)).*$/gm, '').replace(/(^|\s)\/\/.*$/gm, '$1'));
 
 const SIGNS = {
   // a browser launched or attached through Playwright
@@ -215,6 +221,31 @@ function sweep() {
   }
   return rows;
 }
+
+test('the sweep reads a file\'s code whole: the mark of a comment inside a comment or a string hides no line but its own', () => {
+  // The review's R1 (Sun 13 Dec 2026): a new tool in the usual shape, whose first comment names a glob and whose route
+  // further down takes every address ('**/*' holds a */). The stripper of that day read neither its import nor its launch.
+  const tool = [
+    '// every print of docs/*.html, played at x4',
+    "import { chromium } from 'playwright';",
+    'const browser = await chromium.launch();',
+    "await ctx.route('**/*', (r) => r.continue());",
+    '/* a block comment',
+    ' * of two lines, naming firefox.launch( */',
+    "const b = 2; /* on one line */ await page.goto('https://example.invalid/');",
+    'await page.close(); // and one after the code',
+  ].join('\n');
+  const c = code('tools/_r1.mjs', tool);
+  assert.match(c, /from 'playwright'/, 'the import is read');
+  assert.match(c, /chromium\.launch\(\)/, 'the launch is read');
+  assert.match(c, /ctx\.route\('\*\*\/\*'/, 'the route is read');
+  assert.match(c, /const b = 2;\s+await page\.goto\('https:\/\/example\.invalid\/'\)/, 'the code on both sides of a block comment on one line is read');
+  assert.match(c, /await page\.close\(\);/);
+  assert.doesNotMatch(c, /docs\/\*\.html|of two lines|firefox|on one line|and one after/, 'and the comments are not');
+  assert.ok(SIGNS.around.test(c) && SIGNS.launch.test(c), 'so the sweep sees a launch around the door');
+  // a shell script's comments go after a #, and its commands stay
+  assert.equal(code('tools/_r1.sh', '# adb shell am start\nnode x.mjs # a note\n'), '\nnode x.mjs \n');
+});
 
 test('every file that launches a browser, attaches to one or drives a device comes through a door, or is named with its reason', () => {
   const rows = sweep(), driving = rows.filter((r) => r.drives);
