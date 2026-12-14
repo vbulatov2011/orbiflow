@@ -23,7 +23,7 @@ import { request as defaultRequest, later as defaultLater, cancelLater as defaul
 import { speedAfter, swipeGain } from './swipe-force.js';
 import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
 import { deviceView } from './device-profile.js';
-import { engineRetuning, engineTuning, pieceBurst, jetsSlice } from './plan-fluid-loop.js';
+import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn } from './plan-fluid-loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -747,9 +747,11 @@ export function createFluidLoop(deps) {
   }
 
   /** The specks of the surface that is up: asked of the engine before each of its steps. None off the Jets, none at the lowest level of quality. */
+  const specksIn = { jetsOn: false, JET_TUNE, hasTier: false, tier: undefined };
   function feedSpecks() {
     if (typeof fluidGL.setSpecks !== 'function') return;
-    const on = isJetsOn() && JET_TUNE.specks > 0 && !(deps.getTier && deps.getTier() >= 2);
+    specksIn.jetsOn = isJetsOn(); specksIn.hasTier = !!deps.getTier; specksIn.tier = deps.getTier ? deps.getTier() : undefined;
+    const on = specksOn(devLoop, specksIn);
     const n = on ? speckCount(fluidDomain) : 0;
     if (!(n > 0)) { fluidGL.setSpecks({ n: 0 }); return; }
     const look = deps.isDark && !deps.isDark() ? SPECK_DAY : SPECK_NIGHT;

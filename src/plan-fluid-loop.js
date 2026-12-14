@@ -9,7 +9,12 @@
 // How the old lines were bound (the page's step 3):
 //   - A call that asks for something that is no plain fact has a name of s in its place, and the loop puts the call's
 //     answer there: deps.getPrintKind() is printKind; jetEngineFor(<the piece>) is jetsTuning and fluidTuning() is
-//     fluidTuning (the loop makes both records before it asks; making one does nothing but make it).
+//     fluidTuning (the loop makes both records before it asks; making one does nothing but make it); isJetsOn() is
+//     jetsOn; deps.getTier(), the page's level, is tier, and deps.getTier itself, which the old lines ask first
+//     (whether the loop was given a way to ask the level at all), is hasTier. The loop asks the level before it asks
+//     the lever, where the old lines asked it only when what stood before it held: deps.getTier() reads the
+//     governor's level, and does nothing else.
+//   - JET_TUNE, the Jets' tuning (jets.js, TUNE), is a record of plain numbers: it is in s as it is.
 //   - A line that hands its value to an effect (fluidGL.setTuning(…)) moves as its value, `return <the value>;`, and
 //     the loop hands the lever's answer to the effect, which stays where it was.
 //
@@ -52,6 +57,13 @@ export function jetsSlice(dev, s) {
           return printKind === 'jets';
 }
 
+/** The specks afloat in the Jets (feedSpecks): on where the Jets run and the print has specks, and none at the lowest level. */
+export function specksOn(dev, s) {
+  const { jetsOn, JET_TUNE, hasTier, tier } = s;
+    const on = jetsOn && JET_TUNE.specks > 0 && !(hasTier && tier >= 2);
+  return on;
+}
+
 export const LEVERS = Object.freeze({
   engineRetuning: {
     from: 'src/fluid-loop.js:392',
@@ -84,6 +96,14 @@ export const LEVERS = Object.freeze({
     when: 'event',
     reads: ['printKind'],
     edges: { printKind: ['jets', 'fluid', 'waves'] },
+    odd: '',
+  },
+  specksOn: {
+    from: 'src/fluid-loop.js:740',
+    dev: 'none',
+    when: 'frame',
+    reads: ['jetsOn', 'JET_TUNE', 'JET_TUNE.specks', 'hasTier', 'tier'],
+    edges: { jetsOn: [false, true], JET_TUNE: [{ specks: -1 }, { specks: 0 }, { specks: 1 }, { specks: 5 }], hasTier: [false, true], tier: [0, 1, 2, 3] },
     odd: '',
   },
 });

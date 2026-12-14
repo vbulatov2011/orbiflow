@@ -46,3 +46,11 @@ export function jetsSlice({ printKind }) {
   };
   return staged.needsJets;
 }
+
+/** The specks afloat in the Jets (feedSpecks). */
+export function specksOn({ isJetsOn, JET_TUNE, deps }) {
+  //<<< src/fluid-loop.js:740
+    const on = isJetsOn() && JET_TUNE.specks > 0 && !(deps.getTier && deps.getTier() >= 2);
+  //>>>
+  return on;
+}

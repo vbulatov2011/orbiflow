@@ -18,6 +18,9 @@ const tunings = (s, piece) => ({
   jetEngineFor: (d) => (d === piece ? s.jetsTuning : 'jetEngineFor of another piece'),
   fluidTuning: () => s.fluidTuning,
 });
+// The page's level, as the old lines ask it (`deps.getTier && deps.getTier()`): there where the cell says the loop can
+// ask one (hasTier), and then the cell's tier.
+const levelAsked = (s) => ({ getTier: s.hasTier ? () => s.tier : undefined });
 
 proveLevers(test, {
   plan,
@@ -29,5 +32,6 @@ proveLevers(test, {
   free: {
     engineRetuning: (dev, s) => ({ ...freeOf(dev, s), deps: { getPrintKind: () => s.printKind }, fluidDomain: PIECE, ...tunings(s, PIECE) }),
     engineTuning: (dev, s) => ({ ...freeOf(dev, s), next: PIECE, ...tunings(s, PIECE) }),
+    specksOn: (dev, s) => ({ ...freeOf(dev, s), isJetsOn: () => s.jetsOn, deps: levelAsked(s) }),
   },
 });
