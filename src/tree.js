@@ -1,6 +1,6 @@
 // tree.js — hyperbolic orbifolds as trees of pairs of pants and their tile walks.
 
-import { I3, mul, mulAll, mulInto, apply, applyInto, inv, invInto, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, fromOrigin, dist, ORIGIN, matDiff, tidy, reflect, det, horo, footOn } from './hyp.js';
+import { I3, mul, mulAll, mulInto, apply, applyInto, inv, invInto, tx, rot, ROT_PI, toDisc, mdot, unitPt, toOrigin, fromOrigin, dist, ORIGIN, tidy, reflect, det, horo, footOn } from './hyp.js';
 import { hexagon, exists } from './pants.js';
 import { defineFlag, flag } from './flags.js';
 
@@ -2448,5 +2448,4 @@ export function partKeys(st, c) {
 /** The cone points on each side of a cut: [[f, ...], [f, ...]], the side of sides[c][0] first. */
 export const partOf = (st, c) => partKeys(st, c).map((side) => side.filter((k) => k[0] === 'f').map((k) => Number(k.slice(1))).sort((x, y) => x - y));
 
-export const sameView = (a, b) => matDiff(a, b) < 1e-9;
 export { dist, toDisc, rot, tx, ROT_PI };
