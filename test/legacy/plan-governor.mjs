@@ -81,3 +81,11 @@ export function learnedTier({ tier, gpuInfo }) {
   //>>>
   return nextLearned;
 }
+
+/** The reason a release of a held level gives, by class: setTier('auto'), the line before it resolves the state. */
+export function releaseReason({ gpuInfo }) {
+  //<<< src/governor.js:386
+      const autoReason = (gpuInfo.gpuClass === 'mobile_mid' || gpuInfo.gpuClass === 'desktop_igpu') ? 'auto-reset' : null;
+  //>>>
+  return autoReason;
+}

@@ -105,6 +105,17 @@ export function learnedTier(dev, s) {
   return nextLearned;
 }
 
+/**
+ * The reason a release of a held level gives (setTier('auto'): the address's or the debug bar's level let go), by class:
+ * 'auto-reset' for two classes, none for the others, which then take the reason of the state they start in (the lever
+ * reasons). It reads nothing of s.
+ */
+export function releaseReason(dev, s) {
+  const gpuInfo = dev;
+      const autoReason = (gpuInfo.gpuClass === 'mobile_mid' || gpuInfo.gpuClass === 'desktop_igpu') ? 'auto-reset' : null;
+  return autoReason;
+}
+
 export const LEVERS = Object.freeze({
   levelLevers: {
     from: 'src/governor.js:137-168',
@@ -143,5 +154,13 @@ export const LEVERS = Object.freeze({
       gpuInfo: [{ maxTier: 0 }, { maxTier: 1 }, { maxTier: 2 }],
     },
     odd: '',
+  },
+  releaseReason: {
+    from: 'src/governor.js:386',
+    dev: 'dev',
+    when: 'event',
+    reads: [],
+    edges: {},
+    odd: 'tablet_high is a class that is not locked too, and gets no \'auto-reset\': its release says \'init\' (the lever reasons)',
   },
 });

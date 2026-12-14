@@ -27,5 +27,6 @@ proveLevers(test, {
   legacyFile: new URL('./legacy/plan-governor.mjs', import.meta.url),
   free: {
     reasons: withProfileClass,
+    releaseReason: withProfileClass,
   },
 });

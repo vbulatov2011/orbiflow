@@ -4,7 +4,7 @@
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { setKnob, setKnobs, knobDefs } from './knobs.js';
 import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, deviceView } from './device-profile.js';
-import { tierPreset, levelLevers, reasons, baseIters, learnedTier } from './plan-governor.js';
+import { tierPreset, levelLevers, reasons, baseIters, learnedTier, releaseReason } from './plan-governor.js';
 
 // What device this is, and the class of its graphics card, are said in device-profile.js since Sun 13 Dec 2026: the
 // detection and the classification that stood here, word for word. They keep the names this module gave them.
@@ -301,7 +301,7 @@ export function createGovernor(opts = {}) {
       hardWorkloads.clear(); lastCalmRecoveryAt = -Infinity; suppressLearnedUntil = -Infinity;
       motionFlipWindowStart = -Infinity; motionFlipCount = 0; anticipatedDuringMotion = false;
       recentAutoTransitions.length = 0;
-      const autoReason = (gpuInfo.gpuClass === 'mobile_mid' || gpuInfo.gpuClass === 'desktop_igpu') ? 'auto-reset' : null;
+      const autoReason = releaseReason(devView, NO_FACTS);
       ({ tier, mode, reason } = resolveAutoState(autoReason));
     }
     applyKnobsForTier(tier);
