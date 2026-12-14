@@ -339,6 +339,42 @@ export function uhpMob4(X, tau, cosA, sinA) {
   return [g[0] + pi, pr + g[1], pr - g[1], g[0] - pi];
 }
 
+/**
+ * The shutter's taps in the plane (the Euclidean prints' fast pass, chain-gl.js runFastPlaneBlurPass; the fluid's
+ * plane pass is the same with no zoom): the motion X (a turn at the rate 2 k, a slide (br, bi) in units of the
+ * picture, scalePx pixels to the unit) at the moments tau0 + (j + off) * (tau1 - tau0) / taps, each a map of four
+ * numbers into `out` (the turn's cos and sin, then the slide, all times exp of a zoom that goes from z0 to z1 over the
+ * span). Into `jitStep` go the four numbers by which a jittered pixel moves on from one moment to the next (uJitStep).
+ * Returns whether the motion is a pure slide (no turn and no zoom): its maps are then [1, 0, slide in pixels].
+ * Allocates nothing.
+ */
+export function fillPlaneTapMats(out, jitStep, X, tau0, tau1, taps, off, scalePx, z0 = 0, z1 = 0) {
+  const k = X.k || 0, br = X.br || 0, bi = X.bi || 0;
+  const hasZoom = Math.abs(z0) + Math.abs(z1) > 1e-6;
+  const pureTrans = Math.abs(k) < 1e-6 && !hasZoom;
+  const dt = (tau1 - tau0) / taps, dz = (z1 - z0) / taps;
+  if (pureTrans) {
+    jitStep[0] = dt * br * scalePx; jitStep[1] = dt * bi * scalePx; jitStep[2] = 0; jitStep[3] = 0;
+    for (let j = 0; j < taps; j++) {
+      const tau = tau0 + (j + off) * dt, o = j * 4;
+      out[o] = 1; out[o + 1] = 0; out[o + 2] = tau * br * scalePx; out[o + 3] = tau * bi * scalePx;
+    }
+  } else {
+    jitStep[0] = 2 * k * dt; jitStep[1] = br; jitStep[2] = bi; jitStep[3] = dt;
+    for (let j = 0; j < taps; j++) {
+      const tau = tau0 + (j + off) * dt, th = 2 * k * tau;
+      const zScale = hasZoom ? Math.exp(z0 + (j + off) * dz) : 1;
+      const c = Math.cos(th), s = Math.sin(th);
+      const A = Math.abs(th) > 1e-4 ? s / th : 1 - (th * th) / 6;
+      const B = Math.abs(th) > 1e-4 ? (1 - c) / th : 0.5 * th;
+      const o = j * 4;
+      out[o] = c * zScale; out[o + 1] = s * zScale;
+      out[o + 2] = tau * (br * A - bi * B) * zScale; out[o + 3] = tau * (br * B + bi * A) * zScale;
+    }
+  }
+  return pureTrans;
+}
+
 export function uhpMaxTravelPx(G, gW, gH, X, open) {
   const m = uhpMob4(X, open, G.cosA, G.sinA);
   const uSpan = gW / (2 * G.S), vTop = Math.max(0.2, (G.y0 - 4) / G.S);

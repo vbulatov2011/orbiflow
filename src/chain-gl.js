@@ -17,7 +17,7 @@ import {
   FLOW_CHART_VS, FLOW_MAX_TAPS, FLOW_CHART_FS, FLOW_DISC_FAST_FS, FLOW_PLANE_FAST_FS,
 } from './chain-gl-shaders.js';
 import {
-  resolveBlurPlan, exposureSpan, rampedMotion, psuMul4, genExp4, uhpMob4, uhpMaxTravelPx,
+  resolveBlurPlan, exposureSpan, rampedMotion, psuMul4, genExp4, uhpMob4, uhpMaxTravelPx, fillPlaneTapMats,
   decimateClosedPoly, ID3, buildCommaMeshData, buildHypFillMeshData, isCollapsedPoly, buildStripData,
   clampPatZoom, DRS_TIERS,
   blurCapOf, tier0BlurCapOf, blurOnsetRamp, tierScaleOf,
@@ -325,6 +325,7 @@ export function createChainGL(overlayCanvas) {
   let flatBuf = new Float32Array(24), weaveBuf = new Float32Array(256 * WEAVE_FLOATS), kagomeVtxBuf = new Float32Array(4096 * 3);
   const kagBuf = new Float64Array(400), kagY3 = [0, 0, 0], kagPB = [], kagKB = new Float64Array(24), kagEnx = new Float64Array(200), kagEny = new Float64Array(200);
   const kagCellPool = new Map(), tapsMatBuf = new Float32Array(FLOW_MAX_TAPS * 4);
+  const planeJitStep = new Float64Array(4);   // (the plane pass's uJitStep, as fillPlaneTapMats leaves it)
   const polyCache = new Map(), fillPolyCache = new Map(), stripPool = [];
   let commaCache = new WeakMap(), dotBoundVbo = null, dotBoundOff = -1, lastCollarRef = null, lastKind = 'H';
   const _p3 = [0, 0, 0], _pA = [0, 0, 0], _pB = [0, 0, 0], sceneParams = {};
@@ -607,30 +608,9 @@ export function createChainGL(overlayCanvas) {
     gl.uniform1i(u.uTaps, taps);
     if (jit) jitTurn = (jitTurn + 1) & 63;
     gl.uniform2f(u.uJit, jit ? 1 : 0, jit ? jitTurn : 0);
-    const X = motion.X, k = X.k || 0, br = X.br || 0, bi = X.bi || 0;
-    const z0 = opts.z0 || 0, z1 = opts.z1 || 0, hasZoom = Math.abs(z0) + Math.abs(z1) > 1e-6;
-    const pureTrans = Math.abs(k) < 1e-6 && !hasZoom;
+    const pureTrans = fillPlaneTapMats(tapsMatBuf, planeJitStep, motion.X, tau0, tau1, taps, jit ? 0 : phase, scalePx, opts.z0 || 0, opts.z1 || 0);
     gl.uniform1i(u.uPureTrans, pureTrans ? 1 : 0);
-    const dt = (tau1 - tau0) / taps, dz = (z1 - z0) / taps, off = jit ? 0 : phase;
-    if (pureTrans) {
-      gl.uniform4f(u.uJitStep, dt * br * scalePx, dt * bi * scalePx, 0, 0);
-      for (let j = 0; j < taps; j++) {
-        const tau = tau0 + (j + off) * dt, o = j * 4;
-        tapsMatBuf[o] = 1; tapsMatBuf[o + 1] = 0; tapsMatBuf[o + 2] = tau * br * scalePx; tapsMatBuf[o + 3] = tau * bi * scalePx;
-      }
-    } else {
-      gl.uniform4f(u.uJitStep, 2 * k * dt, br, bi, dt);
-      for (let j = 0; j < taps; j++) {
-        const tau = tau0 + (j + off) * dt, th = 2 * k * tau;
-        const zScale = hasZoom ? Math.exp(z0 + (j + off) * dz) : 1;
-        const c = Math.cos(th), s = Math.sin(th);
-        const A = Math.abs(th) > 1e-4 ? s / th : 1 - (th * th) / 6;
-        const B = Math.abs(th) > 1e-4 ? (1 - c) / th : 0.5 * th;
-        const o = j * 4;
-        tapsMatBuf[o] = c * zScale; tapsMatBuf[o + 1] = s * zScale;
-        tapsMatBuf[o + 2] = tau * (br * A - bi * B) * zScale; tapsMatBuf[o + 3] = tau * (br * B + bi * A) * zScale;
-      }
-    }
+    gl.uniform4f(u.uJitStep, planeJitStep[0], planeJitStep[1], planeJitStep[2], planeJitStep[3]);
     gl.uniform4fv(u.uTapsMat, tapsMatBuf);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
