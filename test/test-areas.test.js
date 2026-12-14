@@ -1,7 +1,7 @@
 // test-areas.test.js — the selector's graph (tools/lib/test-graph.mjs): which unit files a change reaches. On a small
 // tree made here, one case of each edge (import, run, read, scan) and what must not count as one; then the edges of
-// this tree that the selector exists for, such as test/ratchet.test.js, which starts tools/check.mjs, which imports
-// src/turn.js (the harness reader's case, Sun 13 Dec 2026: a change to turn.js did not pick it).
+// this tree that the selector exists for, such as a unit file that starts tools/check.mjs, which imports src/turn.js
+// (the harness reader's case, Sun 13 Dec 2026: a change to turn.js did not pick it).
 //
 // Then the map (tools/test-areas.json), held to the tree: each file the page is built from has one area; each id the
 // map names is a registered section (node tools/check.mjs --list-json) or retired; each registered section has a
@@ -14,7 +14,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  graphOf, unitsFor, whyReached, isUnitFile, tokensOf, treeOf, readMap, srcLinesOf, kindOf,
+  graphOf, unitsFor, whyReached, reachOf, isUnitFile, tokensOf, treeOf, readMap, srcLinesOf, kindOf,
   outlineOfCheck, idsOfOutline, sectionReachOf, sectionsReaching, sectionWhy, factsOf, selectFor, SECTIONS_START, SECTIONS_END,
 } from '../tools/lib/test-graph.mjs';
 
@@ -197,8 +197,21 @@ test('a unit file is what node --test runs with no paths given: this tool and it
 test('on this tree: a tool a test starts brings what it imports, and the folder scanners take every file of their folder', () => {
   const g = treeGraph();
   const why = (unit, file) => whyReached(g, unit, file);
-  assert.match(why('test/ratchet.test.js', 'src/turn.js'), /^runs tools\/check\.mjs, which imports src\/turn\.js$/);
-  assert.match(why('test/gate-verdicts.test.js', 'src/turn.js'), /runs tools\/ratchet\.mjs, which runs tools\/check\.mjs, which imports src\/turn\.js/);
+  // (the unit files are found, not named: the ids lane folds test/ratchet.test.js into gate-verdicts, which then starts
+  // tools/check.mjs itself; the reviewer's finding M2, Sun 13 Dec 2026)
+  const starts = (u, tool) => Boolean(g.facts.get(u)?.runs.has(tool));
+  const first = g.units.filter((u) => starts(u, 'tools/check.mjs'));
+  assert.ok(first.length >= 1, 'a unit file that starts tools/check.mjs');
+  for (const u of first) {
+    assert.deepEqual(reachOf(g, u).via.get('tools/check.mjs'), { from: u, kind: 'runs' }, u);
+    assert.ok(reachOf(g, u).via.has('src/turn.js'), `${u}: what tools/check.mjs imports (src/turn.js)`);
+  }
+  assert.ok(first.some((u) => why(u, 'src/turn.js') === 'runs tools/check.mjs, which imports src/turn.js'), first.map((u) => `${u}: ${why(u, 'src/turn.js')}`).join('\n'));
+  // two steps on: a unit file that starts tools/ratchet.mjs, which starts tools/check.mjs
+  const second = g.units.filter((u) => starts(u, 'tools/ratchet.mjs') && !starts(u, 'tools/check.mjs'));
+  assert.ok(second.length >= 1, 'a unit file that starts tools/ratchet.mjs and not tools/check.mjs');
+  for (const u of second) assert.match(why(u, 'src/turn.js'), /runs tools\/check\.mjs, which imports src\/turn\.js$/, u);
+  assert.ok(second.some((u) => why(u, 'src/turn.js') === 'runs tools/ratchet.mjs, which runs tools/check.mjs, which imports src/turn.js'), second.map((u) => `${u}: ${why(u, 'src/turn.js')}`).join('\n'));
   assert.match(why('test/by-case.test.js', 'src/a-file-not-there-yet.js'), /lists src\//);
   assert.match(why('test/stage-none.test.js', 'src/a-file-not-there-yet.js'), /lists src\//);
   assert.match(why('test/pacer-beats.test.js', 'src/vendor/motion/a-file-not-there-yet.js'), /lists src\//);
