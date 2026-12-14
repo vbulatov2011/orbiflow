@@ -226,8 +226,7 @@ export function createFrameLoop(initialOpts = {}) {
   let slackRuns = 0;
   let slackDefers = 0;
 
-  // Shared pacer reset subscribers & visibility listener
-  const pacerResetListeners = new Set();
+  // Visibility listener
   let unbindVisibilityFn = null;
 
   // Reusable per-frame context object (zero per-frame heap allocation)
@@ -628,20 +627,11 @@ export function createFrameLoop(initialOpts = {}) {
     return pacer;
   }
 
-  function onPacerReset(cb) {
-    if (typeof cb !== 'function') return () => {};
-    pacerResetListeners.add(cb);
-    return () => { pacerResetListeners.delete(cb); };
-  }
-
-  /** Reset the shared pacer display rate (and notify any secondary pacers, e.g. after visibilitychange). */
+  /** Reset the shared pacer display rate (e.g. after visibilitychange). */
   function resetPacer({ probe = 14 } = {}) {
     if (pacer) {
       if (typeof pacer.resetDisplayRate === 'function') pacer.resetDisplayRate();
       if (probe > 0 && typeof pacer.probeDisplayHz === 'function') pacer.probeDisplayHz(probe);
-    }
-    for (const cb of [...pacerResetListeners]) {
-      try { cb({ probe, pacer }); } catch (err) { reportErr(err); }
     }
   }
 
@@ -693,7 +683,6 @@ export function createFrameLoop(initialOpts = {}) {
     armFrameEnd,
     setPacer,
     getPacer,
-    onPacerReset,
     resetPacer,
     bindVisibility,
     setPaused,
@@ -730,4 +719,3 @@ export const cancelLater = (key) => loop.cancelLater(key);
  * Unfold's sheet and the figure under it changed by turns, one in each refresh. Now they draw in the same frames.
  */
 export const pictureDue = (t) => { const pacer = loop.getPacer(); return !pacer || typeof pacer.step !== 'function' || pacer.step(t).draw; };
-export const onPacerReset = (cb) => loop.onPacerReset(cb);
