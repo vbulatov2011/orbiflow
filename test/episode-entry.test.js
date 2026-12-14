@@ -120,9 +120,19 @@ function syncMeter(clock, opts = {}) {
     if (slowFrames.length > 16) slowFrames.shift();
     worstMs = Math.max(worstMs, ms);
   };
-  m.restartAccount = () => { skips = 0; lostPictures = 0; stoodBy = [0, 0, 0, 0, 0]; stoodMs = 0; };  // (48 or 50 Hz: frames go on)
-  m.shiftCause = (from, to, k) => { cc[from] -= k; cc[to] = (cc[to] || 0) + k; };                   // (a skip told again under another cause)
-  m.reset = () => { m.generation += 1; clear(); };
+  // (as vsync.js's reopen(), for a screen of 48 or 50 Hz: the account from nothing, the frames going on; the log keeps
+  //  its entries, each counted as none)
+  m.restartAccount = () => {
+    skips = lostPictures = stoodMs = lostRefreshes = 0; stoodBy = [0, 0, 0, 0, 0]; cc = {};
+    for (const e of events) { e.n = 0; e.lost = 0; }
+  };
+  m.shiftCause = (from, to, k) => { cc[from] -= k; cc[to] = (cc[to] || 0) + k; };   // (a skip told again under another cause)
+  // (as vsync.js's reset(): a new generation, its counts and log from nothing; the serial and the ring of frames go on)
+  m.reset = () => {
+    m.generation += 1;
+    eventSeq = frames = skipRuns = worstHand = worstMs = 0; events = []; slowFrames = []; answers = [];
+    m.restartAccount();
+  };
   m.stats = () => ({
     ...(m.opts.generation ? { generation: m.generation } : {}), serial, eventSeq, lostRefreshes, frames, shown: 0, skips, slow: slowFrames.length,
     lostPictures, stood: { hz: 60, by: stoodBy.slice(), ms: stoodMs }, skipRule: 2, skipRuns,
