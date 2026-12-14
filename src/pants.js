@@ -20,7 +20,7 @@
 //                      verts, sides, centre, radius, area, flat }
 //   glue(hexA, i, hexB, j, tw) -> the motion that carries B's standard position next to A's, across A's cuff i
 
-import { TAU, mdot, mcross, unitPt, unitLn, neg, mul, mulAll, apply, inv, rot, tx, reflect, ROT_PI, frameToward, posOf, leftOf, dist, meet, commonPerp, footOn, horo, horoFoot, horoFrame, lineThrough, ORIGIN } from './hyp.js';
+import { TAU, mdot, mcross, unitPt, neg, mul, mulAll, apply, inv, rot, tx, reflect, ROT_PI, frameToward, posOf, leftOf, dist, meet, commonPerp, footOn, horoFoot, horoFrame, lineThrough, ORIGIN } from './hyp.js';
 
 export const isCone = (e) => e.cone !== undefined;
 /**
