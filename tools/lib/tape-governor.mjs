@@ -11,6 +11,12 @@
 //   a moving frame    page-loop.js, the camera's stage, before the draw: the lod governor's velEma, the rule of
 //                     a hard motion, noteMotion(t, { workloadKey, hardMotion, isFluid }), then scheduleGovRest:
 //                     680 ms later, if nothing moves, noteRest(now)                                         moved(t, …)
+//
+// The rule of a hard motion here is a COPY of page-loop.js's (hardMotionOf, below): the tape does not run page-loop.js,
+// so a lane that changes the page's rule is seen by no cell, and changes this copy with it. test/gl-tape.test.js sets
+// the copy against the page's own text over every input the rule reads, and fails where they part. (The GL tape's
+// second look, Sun 13 Dec 2026, G1: the copy read a `cusps` that the players never handed, for they hand the
+// surface's `B`, so its clause of a half-plane with a boundary, from a velocity of 0.14, never held.)
 //   a still picture   page-loop.js restSnap after a blurred frame: the lod governor starts again from rest   still()
 //   every picture     page-fidelity.js afterFrameFidelity: the skip meter counts the picture, then
 //                     sample(t, skipRuns, { isFluid })                                                       drawn(t, p, cause)
@@ -57,6 +63,21 @@ export function createSkipMeter(by) {
 }
 
 /**
+ * The rule of a hard motion, a copy of src/page-loop.js's (the camera's stage, `const hardMotion = (…)`), read with the
+ * page's names: `kind` m.kind, `chart` chartKind (the H chart), `isFluid` fluidy(), `B` m.st.B (the surface's count of
+ * boundaries, not of its cusps: ∞∞∞ has none, 22∞ one), `velEma` lodGov.velEma.
+ */
+export function hardMotionOf({ kind, chart, isFluid, B, velEma }) {
+  return (
+    (kind === 'H' && chart === 'uhp' && (velEma >= 0.20 || ((B || 0) > 0 && velEma >= 0.14)))
+    || (kind === 'H' && isFluid && (chart === 'uhp' || chart === 'klein') && velEma >= 0.28)
+  );
+}
+
+/** What a player hands moved(), each of them, and nothing else: a copy out of step with its players throws at once. */
+export const MOVED_KEYS = Object.freeze(['kind', 'chart', 'deltaH', 'stepSec', 'Rpx', 'B']);
+
+/**
  * The hooks of one cell. `governor`: the cell's createGovernor. `page`: the stand-in page (its clock, timers and marks).
  * `isFluid`: page.js fluidy() (the Fluid, the Jets, the Ripples). `by`: the meter's. `workloadKey`: page-loop.js's key
  * of the surface, chart and print. `genLog`: the played tree's src/vendor/motion/motion-60hz.js genLog.
@@ -89,18 +110,18 @@ export function pageGovernor({ governor, page, isFluid, by, workloadKey, genLog 
     /**
      * page-loop.js, a frame in which the camera moved (didMove, and a step of time): the lod governor's velEma, the rule
      * of a hard motion, noteMotion, and the rest timer. `kind`: H, E or S; `chart`: the H chart (disc, uhp, klein);
-     * `deltaH`: the frame's hyperbolic step (a PSU spinor), `stepSec` its time; `cusps`: the surface's m.st.B.
+     * `deltaH`: the frame's hyperbolic step (a PSU spinor), `stepSec` its time; `B`: the surface's m.st.B.
      */
-    moved(t, { kind, chart, deltaH, stepSec, Rpx, cusps }) {
+    moved(t, m) {
+      const keys = Object.keys(m);
+      if (keys.length !== MOVED_KEYS.length || keys.some((k) => !MOVED_KEYS.includes(k))) throw new Error(`tape-governor: moved() takes ${MOVED_KEYS.join(', ')}, and was handed ${keys.join(', ')}`);
+      const { kind, chart, deltaH, stepSec, Rpx, B } = m;
       if (kind === 'H' && deltaH && stepSec > 1e-6) {
         const X = genLog(deltaH, stepSec), vMag = Math.hypot(X.br, X.bi);
         const vNorm = Math.min(1.5, Math.max((2 * vMag) / 10, (vMag * Rpx) / 1200));
         velEma = vNorm > velEma ? 0.7 * vNorm + 0.3 * velEma : 0.35 * vNorm + 0.65 * velEma;
       }
-      const hardMotion = (
-        (kind === 'H' && chart === 'uhp' && (velEma >= 0.20 || ((cusps || 0) > 0 && velEma >= 0.14)))
-        || (kind === 'H' && isFluid && (chart === 'uhp' || chart === 'klein') && velEma >= 0.28)
-      );
+      const hardMotion = hardMotionOf({ kind, chart, isFluid, B, velEma });
       said(`is told of a${hardMotion ? ' hard' : ''} motion`, governor.noteMotion(t, { workloadKey, hardMotion, isFluid }));
       // (scheduleGovRest: the page's timer, on the page's clock)
       globalThis.clearTimeout(restTimer);
