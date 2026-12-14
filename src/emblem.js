@@ -51,7 +51,7 @@ export const FIELD_SIGNS = {
  * A sign, as SVG text: `shapes` is a list of [tag, attributes] in a square of 24. `weight` thins or thickens every
  * stroke (a sign set large wants a finer pen than one set at 24 px).
  */
-export function svgOf(shapes, { weight = 1, box = '0 0 24 24', cls = '' } = {}) {
+function svgOf(shapes, { weight = 1, box = '0 0 24 24', cls = '' } = {}) {
   const body = shapes.map(([tag, a]) => {
     const b = { ...a };
     if (b['stroke-width'] !== undefined) b['stroke-width'] = r2(Number(b['stroke-width']) * weight);

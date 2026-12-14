@@ -38,7 +38,7 @@ export function dispatchUiNoop(control, sig = '', reason = 'noop') {
  * Synthesizes crisp clicks on pen-up within `maxTapPx` when not scrolled, and drops
  * any trailing native click within `echoMs` / `echoNearPx` to prevent double-fires.
  */
-export function installPenTapNormalizer({
+function installPenTapNormalizer({
   selector,
   excludeSelector = null,
   passiveDown = true,

@@ -25,13 +25,13 @@ export function sidesOf(c, featAt) {
 }
 
 /** A cut in words: its features by their names, the two sides parted by a bar ("P3 Q3 | R3 S3"). What its tab is called, and what a pointer held over the tab is told. */
-export function partsText(c, featAt) {
+function partsText(c, featAt) {
   const [a, b] = sidesOf(c, featAt), words = (xs) => xs.map((x) => x.name).join(' ');
   return a.length && b.length ? words(a) + ' | ' + words(b) : words(a) || words(b) || c.label || 'cut';
 }
 
 /** Compact colored dot badge for a cut's tab (tab-dots.js), or label text when feature-free. */
-export function dotsHtml(c, featAt, used = null) {
+function dotsHtml(c, featAt, used = null) {
   const [a, b] = sidesOf(c, featAt), byKey = new Map([...a, ...b].map((x) => [x.key, x]));
   const xs = tabDots(a.map((x) => x.key), b.map((x) => x.key), { waist: c.o !== undefined, used }).map((k) => byKey.get(k));     // (tab-dots.js)
   if (!xs.length) return `<span class="parts">${escHtml(c.label || 'cut')}</span>`;
@@ -51,7 +51,7 @@ export function syncCards(deps) {
 }
 
 /** The row of chips over the surface: every feature in its colour (the cone points, the two ends of each handle), every cut made by its number. A tap chooses, as a tap in a picture does. */
-export function buildFeats(deps) {
+function buildFeats(deps) {
   const m = deps.getModel();
   const feats = deps.getFeats();
   const box = deps.getFeatsEl(), ps = piecesOf(m), open = ps.filter((p) => (p.ends || []).length >= 4);

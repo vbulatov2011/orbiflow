@@ -357,7 +357,7 @@ export function createViewsUI(deps) {
 export const AIM = { TOL: 1e-5, EVERY: 1.5, SEEK: 4, FINE: 1e-12, LOOK: 5.5, WIDE: 7, RAIL: 0.27, RAIL_IN: 0.7, NEAR: 0.25, HELD: 1e-9 };
 const wrapTurn = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 /** Is this a surface that is aimed: hyperbolic, with an open funnel, no cusp, and more to it than a tube? */
-export const isAimedModel = (model) => !!model && model.kind === 'H' && !!model.geo && !model.st.elementary && funnelled(model.st) && !cusped(model.st);
+const isAimedModel = (model) => !!model && model.kind === 'H' && !!model.geo && !model.st.elementary && funnelled(model.st) && !cusped(model.st);
 /** A point of the plane in the half-plane whose point at infinity is the disc's point straight up turned by -A (A = 0: straight up; pi: straight down): [u, v]; null at that point. */
 const uvAt = (A, p) => { const c = Math.cos(A), sn = Math.sin(A), den = p[2] - (sn * p[0] + c * p[1]); return den > 1e-12 ? [(c * p[0] - sn * p[1]) / den, 1 / den] : null; };
 /** The motion that keeps that point of the rim and takes a to b (points of the plane), as a step for moveStep; null if there is none. */

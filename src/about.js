@@ -11,7 +11,7 @@ const CHEVRON = '<svg class="ab-chev" viewBox="0 0 16 16" width="14" height="14"
 const OUT = '<svg class="ab-out" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h6v6M12.5 3.5 5 11M10.5 12.5h-7v-7"/></svg>';
 
 /** A person's own hue, the same on every card: from the letters of their id. */
-export function hueOfPerson(id) {
+function hueOfPerson(id) {
   let h = 7;
   for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 360;
   return h;
