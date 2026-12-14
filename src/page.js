@@ -163,7 +163,6 @@ let home = ORIGIN.slice(), gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const clocksCam = { M: [1, 0, 0, 0, 1, 0, 0, 0, 1], serial: 0 };
 const clocksCamAnew = () => { clocksCam.M = [1, 0, 0, 0, 1, 0, 0, 0, 1]; clocksCam.serial++; };
 let playRide = null, trip = 0, moves = 0;
-const NAME_REST = 180;
 let movedAt = 0;
 const PAT_ZOOM_MIN = 0.35, PAT_ZOOM_MAX = 8.0, PAT_ZOOM_MAX_H = 32.0;
 const patZoomMax = (kind = (m ? m.kind : 'H')) => (kind === 'H' ? PAT_ZOOM_MAX_H : (kind === 'E' && typeof activeEuclidChart === 'function' && activeEuclidChart() === 'ring' ? 3.2 : PAT_ZOOM_MAX));
@@ -274,7 +273,6 @@ function promote(item) {
   return item;
 }
 
-const NOOP_GPU = () => {};
 const spans = {
   spanCollars: perf.registerStage('collars'),
   spanScene: perf.registerStage('scene'),
@@ -435,7 +433,7 @@ const paneBridge = createPaneBridge({
   requestPaneBuild: (moving, freshFlag) => paneBuild(moving, freshFlag),
 });
 const pane = paneBridge.pane;
-const { paneGap, paneSync, panePush, settleAll } = paneBridge;
+const { paneGap, panePush, settleAll } = paneBridge;
 function paneOff() { paneBridge.paneOff(); }
 function paneBuild(moving = false, freshFlag = false) {
   ensureGeoFresh();
@@ -499,7 +497,7 @@ const pageFidelity = createPageFidelity({
     request();
   },
 });
-const { governor, fidelity, syncMon, screenLink, markViewSwitch, paintLatency, endStreak, sizeLatencyCanvas, paintAfterProbe } = pageFidelity;
+const { governor, fidelity, syncMon, screenLink, markViewSwitch, endStreak, sizeLatencyCanvas, paintAfterProbe } = pageFidelity;
 const syncTargetHzFromPacer = () => {
   const cfg = motionPacer && motionPacer.getConfig ? motionPacer.getConfig() : null;
   if (syncMon && typeof syncMon.setTargetHz === 'function') {
@@ -1910,7 +1908,7 @@ const printMenuUI = createPrintMenuUI({
   onSetPrint: (kind, exact) => setPrint(kind, exact),
   toggleTimeColor: () => tcDialog.toggle(),
 });
-const { getViscosity, setViscosity, getMultiscale, setMultiscale, listed, syncPrintUI, openPrintMenu, closePrintMenu } = printMenuUI;
+const { getViscosity, setViscosity, getMultiscale, listed, syncPrintUI, closePrintMenu } = printMenuUI;
 
 // "Time + Color" (his ask of Thu 10 Dec 2026): the card that gives each generator of the surface's group an offset in
 // time and an offset of the colours (tc-ui.js), and the generator under the pointer drawn over the picture (tc-over.js).

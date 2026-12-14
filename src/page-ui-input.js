@@ -9,7 +9,6 @@ import { PAD_ROWS, padKey, padPress } from './sig-pad.js';
 import { chartOf } from './chart.js';
 import { sphereChartOf } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
-import { ORIGIN } from './hyp.js';
 import { MULTISCALE_DEFAULT } from './fluid-quality.js';
 import { tcSummary } from './tc-ui.js';
 import { takesTc } from './motifs.js';
