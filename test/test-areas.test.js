@@ -124,6 +124,48 @@ test('each kind of edge reaches what it should, and nothing else, on a small tre
   assert.equal(whyReached(g, 'test/scans.test.js', 'src/new.js'), 'lists src/');
 });
 
+// The lane enough's trace of the whole unit suite (Mon 14 Dec 2026: every module each unit file loaded and every file
+// it read or listed, put to the graph) found two reaches it did not follow. test/plan-rules.test.js lists src/ by a
+// function of another file, planFilesOf(path.join(ROOT, 'src')) of tools/lib/plan-proof.mjs, and loads each plan file:
+// a change of src/plan-fluid-loop.js did not bring it. test/episode-entry.test.js reads its fixtures by
+// path.join(FIXTURES, `${name}.sent.jsonl`): a fixture changed did not bring it. Here on a small tree of its own.
+test("a listing whose folder another file's caller hands it; a file read by a name put together and an ending", (t) => {
+  const dir = treeWith(t, {
+    'src/a.js': 'export const a = 1;\n',
+    'src/plan-x.js': 'export const x = 1;\n',
+    'cards/c.json': '{}\n',
+    // a function that lists what its parameter hands it, as an arrow with an expression for its body, and one written out
+    'tools/lister.mjs': "import fs from 'node:fs';\nexport const filesOf = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);\nexport function namesOf(dir) { return fs.readdirSync(dir); }\nexport function second(label, dir) { return fs.readdirSync(dir).map((f) => `${label}${f}`); }\n",
+    'test/lists-by-helper.test.js': `${HEAD}import { filesOf } from '../tools/lister.mjs';\nfilesOf(path.join(ROOT, 'src'));\n`,
+    'test/lists-renamed.test.js': `${HEAD}import { namesOf as names } from '../tools/lister.mjs';\nnames(path.join(ROOT, 'cards'));\n`,
+    // (the folder its second parameter hands it, and not the one its first does)
+    'data/d.json': '{}\n',
+    'test/lists-second.test.js': `${HEAD}import { second } from '../tools/lister.mjs';\nsecond(path.join(ROOT, 'cards'), path.join(ROOT, 'data'));\n`,
+    // a folder that is not there (found by ROOT alone: the top) and a temporary one hand over nothing of the tree
+    'test/lists-nothing-there.test.js': `${HEAD}import { filesOf } from '../tools/lister.mjs';\nfilesOf(path.join(ROOT, 'no-such-folder'));\nfilesOf(fs.mkdtempSync(path.join(os.tmpdir(), 'x-')));\n`,
+    'test/fixtures/out/one.out.json': '{}\n', 'test/fixtures/out/two.out.json': '{}\n', 'test/fixtures/out/three.in.json': '{}\n',
+    'test/reads-by-ending.test.js': `${HEAD}const FIX = path.join(ROOT, 'test', 'fixtures', 'out');\nfor (const n of ['one', 'two']) fs.readFileSync(path.join(FIX, \`\${n}.out.json\`), 'utf8');\n`,
+  });
+  const g = graphOf(dir);
+  const reached = (file) => [...unitsFor(g, [file]).keys()].sort();
+  assert.deepEqual(reached('src/plan-x.js'), ['test/lists-by-helper.test.js'], 'the caller lists the folder it hands over');
+  assert.deepEqual(reached('src/plan-new.js'), ['test/lists-by-helper.test.js'], 'a file not there yet, in that folder');
+  assert.equal(whyReached(g, 'test/lists-by-helper.test.js', 'src/a.js'), 'lists src/');
+  assert.deepEqual(reached('cards/c.json'), ['test/lists-renamed.test.js'], 'a name taken with `as`, of a function written out; not the folder of a parameter that is not listed');
+  assert.deepEqual(reached('data/d.json'), ['test/lists-second.test.js'], 'the folder of the parameter that is listed, the second');
+  assert.deepEqual(reached('test/another.test.js'), [], 'a folder that is not there, and a temporary one: no folder of the tree');
+  assert.deepEqual(reached('test/fixtures/out/one.out.json'), ['test/reads-by-ending.test.js']);
+  assert.equal(whyReached(g, 'test/reads-by-ending.test.js', 'test/fixtures/out/two.out.json'), 'reads test/fixtures/out/two.out.json');
+  assert.deepEqual(reached('test/fixtures/out/three.in.json'), [], 'another ending');
+});
+
+test("on this tree: plan-rules.test.js lists src/ by planFilesOf, and episode-entry.test.js reads its fixtures by a name and an ending", () => {
+  const g = treeGraph();
+  assert.equal(whyReached(g, 'test/plan-rules.test.js', 'src/plan-fluid-loop.js'), 'lists src/');
+  assert.equal(whyReached(g, 'test/episode-entry.test.js', 'test/fixtures/episode-entry/page.sent.jsonl'), 'reads test/fixtures/episode-entry/page.sent.jsonl');
+  assert.equal(whyReached(g, 'test/episode-entry.test.js', 'test/fixtures/episode-entry/bare.stored.json'), 'reads test/fixtures/episode-entry/bare.stored.json');
+});
+
 // The second look's finding D1 (Sun 13 Dec 2026): a file the change took away brought none of what ran it, read it or
 // imported it by a path put together (`rm tools/main-check.mjs` left out test/main-check.test.js, which runs it), as the
 // graph counted a named file only while it was there. withGone keeps the names a change takes away: the change chooses
