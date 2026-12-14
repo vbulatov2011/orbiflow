@@ -229,3 +229,11 @@ export function uhpCentre({ isPhone, isTouch, zoom, vBot, vTop }) {
   //>>>
   return vCenter;
 }
+
+/** Two more points at mid height for the half-plane's window (syncHyperbolicChild). */
+export function uhpProbes({ isPhone, zoom }) {
+  //<<< src/fluid-gl-render.js:1399
+    const extraMid = !isPhone && zoom <= 1.25;
+  //>>>
+  return extraMid;
+}

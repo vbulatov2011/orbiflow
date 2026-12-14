@@ -1427,6 +1427,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
 
 // (what the hyperbolic fine window's levers read, filled before each call)
 const uhpCentreS = { zoom: 1, vBot: 0, vTop: 0 };
+const uhpProbesS = { zoom: 1 };
 function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const { W, H, chart, uhpAngle, zoom, G, curDpr, tierR, zooming, shut } = frame;
   const { isPhone, isTouch, pendingTransitions } = ctx;
@@ -1447,7 +1448,8 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
     const vCenter = plan.uhpCentre(ctx.dev, sCentre);
     const C = hypMul(hypRot(-G.uhpAngle), hypTy(Math.log(vCenter)));
     const Cinv = hypInv(C);
-    const extraMid = !isPhone && zoom <= 1.25;
+    uhpProbesS.zoom = zoom;
+    const extraMid = plan.uhpProbes(ctx.dev, uhpProbesS);
     const xLeft = Math.min(8, 0.02 * W);
     const xRight = Math.max(W - 8, 0.98 * W);
     uhpProbesBase[0][0] = 0.5 * W; uhpProbesBase[0][1] = 4;

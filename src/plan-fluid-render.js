@@ -270,6 +270,14 @@ export function uhpCentre(dev, s) {
   return vCenter;
 }
 
+/** Whether two more points at mid height are measured to size the half-plane's fine window (syncHyperbolicChild). */
+export function uhpProbes(dev, s) {
+  const { isPhone } = dev;
+  const { zoom } = s;
+    const extraMid = !isPhone && zoom <= 1.25;
+  return extraMid;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -496,5 +504,13 @@ export const LEVERS = Object.freeze({
     reads: ['zoom', 'vBot', 'vTop'],
     edges: { zoom: [1.24, 1.25, 1.26], vBot: [0.04, 9], vTop: [1, 10] },
     odd: 'a tablet here is any touch device that is no phone, by its flags alone',
+  },
+  uhpProbes: {
+    from: 'src/fluid-gl-render.js:1399',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['zoom'],
+    edges: { zoom: [1.24, 1.25, 1.26] },
+    odd: '',
   },
 });
