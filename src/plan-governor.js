@@ -179,6 +179,18 @@ export function tierCeiling(dev, s) {
   return effMaxTier;
 }
 
+/**
+ * The lowest level a level taken ahead of motion may reach: the class's ordinary ceiling, and for a print that is no
+ * fluid no lower than the class's ceiling for such prints. The record the page hands with the motion comes as s.ctx
+ * (null where it is null), the profile's levels as s.gpuInfo.
+ */
+export function motionCeiling(dev, s) {
+  const { ctx, gpuInfo } = s;
+    const maxTierNow = (ctx?.isFluid === false && Number.isFinite(gpuInfo.nonFluidMaxTier))
+      ? Math.min(gpuInfo.maxTier, gpuInfo.nonFluidMaxTier) : gpuInfo.maxTier;
+  return maxTierNow;
+}
+
 export const LEVERS = Object.freeze({
   levelLevers: {
     from: 'src/governor.js:137-168',
@@ -291,5 +303,23 @@ export const LEVERS = Object.freeze({
       isFluid: [true, false],
     },
     odd: 'the same ceiling by print is written again for a level taken ahead of motion (the lever motionCeiling) with another test, `ctx?.isFluid === false` where this line has `!isFluid`, and without the extreme ceiling. It is a decision by print in the governor\'s words: its caller hands isFluid as the page\'s fluidy() (the Fluid, the Jets, the Ripples)',
+  },
+  motionCeiling: {
+    from: 'src/governor.js:575-576',
+    dev: 'none',
+    when: 'frame',
+    reads: ['ctx', 'ctx.isFluid', 'gpuInfo', 'gpuInfo.nonFluidMaxTier', 'gpuInfo.maxTier'],
+    edges: {
+      ctx: [null, {}, { isFluid: true }, { isFluid: false }, { isFluid: 0 }],
+      gpuInfo: [
+        { maxTier: 0, nonFluidMaxTier: 0 },
+        { maxTier: 1, nonFluidMaxTier: 1 },
+        { maxTier: 2, nonFluidMaxTier: 1 },
+        { maxTier: 2, nonFluidMaxTier: 2 },
+        { maxTier: 1, nonFluidMaxTier: undefined },
+        { maxTier: 1, nonFluidMaxTier: 3 },
+      ],
+    },
+    odd: 'the window\'s ceiling (the lever tierCeiling) written again with another test: it never takes the extreme ceiling, and it asks `ctx?.isFluid === false` where that asks `!isFluid`, so a motion whose record says nothing of the print is taken for a fluid here',
   },
 });

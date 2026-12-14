@@ -131,3 +131,12 @@ export function tierCeiling({ gpuSkipRate, C, gpuInfo, isFluid }) {
   //>>>
   return effMaxTier;
 }
+
+/** The ceiling of a level taken ahead of motion: the first lines of noteMotion's anticipation. */
+export function motionCeiling({ ctx, gpuInfo }) {
+  //<<< src/governor.js:575-576
+    const maxTierNow = (ctx?.isFluid === false && Number.isFinite(gpuInfo.nonFluidMaxTier))
+      ? Math.min(gpuInfo.maxTier, gpuInfo.nonFluidMaxTier) : gpuInfo.maxTier;
+  //>>>
+  return maxTierNow;
+}
