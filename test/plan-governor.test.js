@@ -1,11 +1,20 @@
 // The proof of lane Q (the governor): every lever of ../src/plan-governor.js against its old lines
 // (./legacy/plan-governor.mjs), which are git's at df5c945. The steps: the head of tools/lib/plan-proof.mjs.
-// What this proof does not see (whether src/governor.js hands each lever what the old lines read, at the moment they
-// read it): the GL tape (tools/plan-tape.mjs), golden frames, and the governor's own unit tests, test/governor.test.js.
+// What that proof does not see (whether src/governor.js hands each lever what the old lines read, at the moment they
+// read it, and uses the answer as they did): the engine's twin at the foot of this file, the GL tape
+// (tools/plan-tape.mjs), golden frames, and the governor's own unit tests, test/governor.test.js.
 import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as plan from '../src/plan-governor.js';
 import * as legacy from './legacy/plan-governor.mjs';
-import { proveLevers, freeOf } from '../tools/lib/plan-proof.mjs';
+import { proveLevers, freeOf, repoOf, hasCommit, seeded } from '../tools/lib/plan-proof.mjs';
+import { createGovernor } from '../src/governor.js';
+import { setFlags, resetFlags } from '../src/flags.js';
 
 // The old lines read the class as gpuInfo.gpuClass, a field of the profile classifyGpu gave. Where they read the class
 // alone of it, the cell's profile is a record of the view's class.
@@ -35,4 +44,222 @@ proveLevers(test, {
     skipEvidence: withTouchCall,
     anticipatedTier: withTouchCall,
   },
+});
+
+// ---- the engine's twin ---------------------------------------------------------------------------------------------
+//
+// The proof above holds each lever to its old lines; it does not see the engine that calls them. And the governor's
+// own unit tests do not see all of that: on a scratch copy of this lane's tree, src/governor.js with the base of the
+// pressure solver's turns left out of levelLevers' record, the caller's reason left out of reasons', the release's
+// reason left out, the other phone flag handed to baseIters, or its view not made again after its class changed,
+// passes test/governor.test.js (the lane's report, S/reports/lever-governor.build.md, "Spoilings of the engine"). So
+// here the governor as it stood when this lane began (ENGINE_BASE, read from git) and the governor as it stands are made
+// alike on a list of devices and told the same things, in a seeded walk of the calls the page makes: a sample of a
+// scripted skip meter under each of its three words (the reset of its counts too), a motion with and without a hard
+// hint, a print that is no fluid, a rest, a touch, a card that answers late, a level held and let go, a switch, the
+// flag. At every step the two answer alike: what the call returns (or how it throws), the level and the mode, every
+// patch of knobs and every call of onTierChange in order, and every seventh step the whole snapshot. Skipped, and
+// said, where git has no ENGINE_BASE (a scratch copy of the tree, PLAN_PROOF_NO_GIT).
+
+/** The commit this lane began at: the governor before any lever left it. */
+const ENGINE_BASE = '7f98e7a';
+const TWIN_SEED = 20261213, TWIN_STEPS = 700;
+
+/** The governor of ENGINE_BASE, loaded beside today's modules: { module } or { why } where it cannot be. */
+async function governorOfEngineBase() {
+  if (process.env.PLAN_PROOF_NO_GIT) return { why: 'PLAN_PROOF_NO_GIT is set' };
+  const repo = repoOf(fileURLToPath(import.meta.url));
+  if (!repo || !hasCommit(repo, ENGINE_BASE)) return { why: `git has no commit ${ENGINE_BASE} here` };
+  const env = { ...process.env };
+  for (const k of Object.keys(env)) if (/^GIT_/.test(k)) delete env[k];
+  const r = spawnSync('git', ['-C', repo, 'show', `${ENGINE_BASE}:src/governor.js`], { encoding: 'utf8', env, maxBuffer: 1 << 24 });
+  if (r.status !== 0) return { why: `git show ${ENGINE_BASE}:src/governor.js failed` };
+  // (its imports made absolute: the two share today's flags, knobs and device profile, so one flag rules both)
+  const text = r.stdout.replace(/from '\.\/([\w.-]+\.js)'/g, (_, name) => `from '${new URL(`../src/${name}`, import.meta.url).href}'`);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-governor-engine-base-'));
+  try {
+    const file = path.join(dir, 'governor.mjs');
+    fs.writeFileSync(file, text);
+    return { module: await import(pathToFileURL(file).href) };
+  } catch (e) {
+    return { why: `the governor of ${ENGINE_BASE} does not load beside today's modules: ${e.message}` };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const TWIN_CARDS = Object.freeze({
+  m4: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)',
+  nvidia: 'ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 Direct3D11 vs_5_0 ps_5_0, D3D11)',
+  igpu: 'ANGLE (Intel, Intel(R) UHD Graphics 630 Direct3D11 vs_5_0 ps_5_0, D3D11)',
+  maliLow: 'ANGLE (ARM, Mali-G78, OpenGL ES 3.2)',
+  maliMid: 'ANGLE (ARM, Mali-G715, OpenGL ES 3.2)',
+  powerVrD: 'PowerVR D-Series DXT-48-1536',
+  appleGpu: 'Apple GPU',
+});
+// The devices: what createGovernor is given (beside the knobs, the clock and onTierChange). `late`: no card at first, and
+// a context that names this card from step `lateAt` on (the late probe: at step 2 before any level changed, at step 40
+// after). `noDef`: the knobs say no base of the pressure solver's turns (so the fallback by the phone flag is taken
+// where no base is given). `noCusp`: no cadence knob.
+const TWIN_DEVICES = [
+  { id: 'desk, Apple M4', opts: { renderer: TWIN_CARDS.m4, isPhone: false, isTouch: false } },
+  { id: 'desk, a card of its own', opts: { renderer: TWIN_CARDS.nvidia, isPhone: false, isTouch: false } },
+  { id: 'desk, an integrated card, base 12', opts: { renderer: TWIN_CARDS.igpu, isPhone: false, isTouch: false, baseIters: 12 } },
+  { id: 'desk, an integrated card that answers late', opts: { isPhone: false, isTouch: false }, late: TWIN_CARDS.igpu, lateAt: 2 },
+  { id: 'desk, an integrated card that answers later', opts: { isPhone: false, isTouch: false }, late: TWIN_CARDS.igpu, lateAt: 40 },
+  { id: 'desk, a card that answers late, no base anywhere', opts: { isPhone: false, isTouch: false }, late: TWIN_CARDS.nvidia, lateAt: 2, noDef: true },
+  { id: 'desk, an integrated card, no cadence knob', opts: { renderer: TWIN_CARDS.igpu, isPhone: false, isTouch: false }, noCusp: true },
+  { id: 'tablet, iPad', opts: { renderer: TWIN_CARDS.appleGpu, isPhone: false, isTouch: true, highResTablet: true } },
+  { id: 'tablet, Mali, base 12', opts: { renderer: TWIN_CARDS.maliMid, isPhone: false, isTouch: true, baseIters: 12 } },
+  { id: 'tablet, Mali, no base anywhere', opts: { renderer: TWIN_CARDS.maliMid, isPhone: false, isTouch: true }, noDef: true },
+  { id: 'phone, Mali-G715', opts: { renderer: TWIN_CARDS.maliMid, isPhone: true, isTouch: true } },
+  { id: 'phone, Mali-G715, base 12', opts: { renderer: TWIN_CARDS.maliMid, isPhone: true, isTouch: true, baseIters: 12 } },
+  { id: 'phone, Mali-G715, no base anywhere', opts: { renderer: TWIN_CARDS.maliMid, isPhone: true, isTouch: true }, noDef: true },
+  { id: 'phone, Mali-G78', opts: { renderer: TWIN_CARDS.maliLow, isPhone: true, isTouch: true } },
+  { id: 'phone, PowerVR D, base 12', opts: { renderer: TWIN_CARDS.powerVrD, isPhone: true, isTouch: true, baseIters: 12 } },
+  { id: 'phone, PowerVR D that answers late', opts: { isPhone: true, isTouch: true }, late: TWIN_CARDS.powerVrD, lateAt: 2 },
+  { id: 'phone, a level held in the address', opts: { renderer: TWIN_CARDS.maliMid, isPhone: true, isTouch: true, search: '?tier=2' } },
+];
+
+/** A WebGL context that names a card, and nothing more: what the governor's probe asks of one. */
+const glNaming = (renderer) => ({
+  RENDERER: 0x1f01, MAX_TEXTURE_SIZE: 0x0d33,
+  isContextLost: () => false,
+  getExtension: (name) => (name === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : null),
+  getParameter: (q) => (q === 0x9246 ? renderer : (q === 0x0d33 ? 16384 : null)),
+});
+
+/** One governor of a device, with its own log of what it asked of the knobs and told onTierChange. */
+function twinOf(create, device, clock, cardReady) {
+  const log = [];
+  const knobs = {
+    knobDefs: () => ({
+      ...(device.noDef ? null : { 'fluid.pressureIters': { def: 11 } }),
+      ...(device.noCusp ? null : { 'fluid.cuspCadence': { def: 'auto' } }),
+    }),
+    setKnobs: (patch) => { log.push(['knobs', { ...patch }]); },
+    setKnob: (name, value) => { log.push(['knob', name, value]); },
+  };
+  const gov = create({
+    search: '', hash: '', ...device.opts, knobs, now: () => clock.t,
+    ...(device.late ? { getGl: () => (cardReady() ? glNaming(device.late) : null) } : null),
+    onTierChange: (snap) => { log.push(['tierChange', snap]); },
+  });
+  return { gov, log };
+}
+
+const outcomeOf = (fn) => { try { return { value: fn() }; } catch (e) { return { error: `${e.constructor.name}: ${e.message}` }; } };
+
+test('the engine\'s twin: src/governor.js answers as it did before the levers left it, over a seeded walk of the page\'s calls', async (t) => {
+  const engineBase = await governorOfEngineBase();
+  if (!engineBase.module) { t.skip(`THE ENGINE'S TWIN WAS NOT RUN: ${engineBase.why}`); return; }
+  const before = engineBase.module.createGovernor;
+  const seen = new Map(), reasons = new Set();
+  let steps = 0, patches = 0;
+  resetFlags();
+  try {
+    TWIN_DEVICES.forEach((device, di) => {
+      const rnd = seeded(TWIN_SEED + di), pick = (xs) => xs[Math.floor(rnd() * xs.length)];
+      const clock = { t: 1000 };
+      let ready = false;
+      const a = twinOf(before, device, clock, () => ready), b = twinOf(createGovernor, device, clock, () => ready);
+      const stats = { frames: 0, shown: 0, skips: 0, inTimeSkips: 0, gpuShownSkips: 0, clockSkips: 0, by: pick(['shown', 'handover', 'clock']) };
+      let logged = 0;
+      try {
+        // (as made: the level the device starts at, and what it asked of the knobs to get there)
+        assert.deepEqual(b.log, a.log, `${device.id}, as made: the knobs patched`);
+        logged = a.log.length;
+        const made = a.gov.snapshot();
+        assert.deepEqual(b.gov.snapshot(), made, `${device.id}, as made: the snapshot`);
+        reasons.add(made.reason);
+        for (let step = 0; step < TWIN_STEPS; step++) {
+          // (every other stretch of 150 steps is calm, so that the calm step up is reached: the level let go, then one
+          // sample with a tenth of its frames late, which steps it down once, then calm samples half a second apart)
+          const calm = Math.floor(step / 150) % 2 === 1, k = step % 150;
+          clock.t += calm ? 500 + Math.floor(rnd() * 300) : (rnd() < 0.1 ? 3000 + Math.floor(rnd() * 20000) : 100 + Math.floor(rnd() * 600));
+          if (device.late && step === device.lateAt) ready = true;
+          const r = calm ? (k === 0 ? 0.88 : 0) : rnd(), ts = clock.t;
+          let name, call;
+          if (r < 0.45) {
+            const frames = calm ? 30 : Math.floor(rnd() * 40);
+            stats.frames += frames;
+            stats.shown += calm || rnd() < 0.7 ? frames : Math.floor(rnd() * 60);
+            const late = calm ? (k === 1 ? 3 : 0) : Math.floor(rnd() * 8);
+            stats.skips += calm ? late : Math.floor(rnd() * 12);
+            stats.clockSkips += calm ? late : (rnd() < 0.5 ? 0 : Math.floor(rnd() * 8));
+            stats.inTimeSkips += late;
+            stats.gpuShownSkips += calm || rnd() < 0.8 ? late : 0;
+            if (!calm && rnd() < 0.05) stats.by = pick(['shown', 'handover', 'clock']);
+            if (!calm && rnd() < 0.02) Object.assign(stats, { frames: 0, shown: 0, skips: 0, inTimeSkips: 0, gpuShownSkips: 0, clockSkips: 0 });
+            const said = { ...stats }, isFluid = rnd() < 0.6;
+            name = `sample ${said.by} ${isFluid ? 'fluid' : 'no fluid'}`;
+            call = (g) => g.sample(ts, said, { isFluid });
+          } else if (r < 0.7) {
+            const ctx = rnd() < 0.03 ? null : {
+              workloadKey: pick(['a', 'b', 'c']), hardMotion: rnd() < 0.5, isFluid: pick([true, false, false, undefined]), playing: rnd() < 0.3,
+              ...(rnd() < 0.5 ? { hardTier: pick([0, 1, 2, 2, 3]) } : null),
+            };
+            name = `noteMotion ${JSON.stringify(ctx)}`;
+            call = (g) => g.noteMotion(ts, ctx);
+          } else if (r < 0.8) {
+            const force = rnd() < 0.1;
+            name = `noteRest${force ? ' force' : ''}`;
+            call = (g) => g.noteRest(ts, force ? { force: true } : undefined);
+          } else if (r < 0.86) {
+            const on = rnd() < 0.5;
+            name = `noteTouchActive ${on}`;
+            call = (g) => g.noteTouchActive(on);
+          } else if (r < 0.9) {
+            const v = calm ? 'auto' : pick([0, 1, 2, 'auto', 'auto', 'x']);
+            name = `setTier ${v}`;
+            call = (g) => g.setTier(v);
+          } else if (r < 0.92) {
+            const card = pick(Object.values(TWIN_CARDS));
+            name = `reclassify ${card}`;
+            call = (g) => g.reclassify(card);
+          } else if (r < 0.95) {
+            name = 'resetForSwitch';
+            call = (g) => g.resetForSwitch();
+          } else if (r < 0.97) {
+            const ms = pick([0, 1200, 1500]);
+            name = `suppressMotionAdaptation ${ms}`;
+            call = (g) => g.suppressMotionAdaptation(ms, ts);
+          } else if (r < 0.985) {
+            name = 'resetWindow';
+            call = (g) => g.resetWindow(ts);
+          } else {
+            const on = rnd() < 0.5;
+            name = `flag ${on}`;
+            call = null;
+            setFlags({ 'perf.governor': on });
+          }
+          const where = `${device.id}, step ${step} (${name})`;
+          if (call) assert.deepEqual(outcomeOf(() => call(b.gov)), outcomeOf(() => call(a.gov)), `${where}: what the call gives`);
+          assert.deepEqual([b.gov.tier, b.gov.mode], [a.gov.tier, a.gov.mode], `${where}: the level and the mode`);
+          assert.deepEqual(b.log.slice(logged), a.log.slice(logged), `${where}: the knobs patched and onTierChange told`);
+          assert.equal(b.log.length, a.log.length, `${where}: as many patches and changes`);
+          for (const [what] of a.log.slice(logged)) if (what !== 'tierChange') patches++;
+          logged = a.log.length;
+          if (step % 7 === 6) {
+            const snap = a.gov.snapshot();
+            assert.deepEqual(b.gov.snapshot(), snap, `${where}: the snapshot`);
+            reasons.add(snap.reason);
+          }
+          seen.set(name.split(' ')[0], (seen.get(name.split(' ')[0]) || 0) + 1);
+          steps++;
+        }
+        const last = a.gov.snapshot();
+        assert.deepEqual(b.gov.snapshot(), last, `${device.id}: the last snapshot`);
+        reasons.add(last.reason);
+        for (const [, snap] of a.log.filter(([what]) => what === 'tierChange')) reasons.add(snap.reason);
+      } finally {
+        a.gov.dispose();
+        b.gov.dispose();
+        resetFlags();
+      }
+    });
+  } finally {
+    resetFlags();
+  }
+  t.diagnostic(`${TWIN_DEVICES.length} devices, ${steps} steps (seed ${TWIN_SEED}): ${[...seen].map(([k, n]) => `${k} ${n}`).join(', ')}; ${patches} patches of knobs; the reasons seen: ${[...reasons].sort().join(', ')}`);
 });
