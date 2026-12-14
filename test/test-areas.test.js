@@ -161,11 +161,12 @@ test('a file taken away (deleted, or the old name of one renamed) brings what im
 
 // The sections of a tools/check.mjs, each with what its code in node reaches: its own statement, a helper between
 // sections, a helper of the head made from what the head imports, and the library every section stands on; an import,
-// a read, a listing, a run, and a chain one step on. (On this tree no section reads a file directly: the case is here.)
+// a read, a listing, a run, and a chain two steps on. (On this tree no section reads a file directly: the case is here.)
 test("the sections' reach on a small tree: what each one's code in node imports, runs, reads or lists, its own or its helpers'", (t) => {
   const dir = treeWith(t, {
     'src/x.js': "import { y } from './y.js';\nexport const x = y;\n",
-    'src/y.js': 'export const y = 1;\n',
+    'src/y.js': "import { y2 } from './y2.js';\nexport const y = y2;\n",
+    'src/y2.js': 'export const y2 = 1;\n',
     'src/z.js': 'export const z = 2;\n',
     'src/w.js': 'export const w = 3;\n',
     'tools/lib/lib.mjs': 'export const idOf = (n) => `sec:${n[0]}`;\n',
@@ -210,6 +211,9 @@ test("the sections' reach on a small tree: what each one's code in node imports,
   assert.deepEqual(who('src/x.js'), ['sec:c']);
   assert.deepEqual(who('src/y.js'), ['sec:c'], 'one step on: what the head\'s import imports');
   assert.equal(why('src/y.js', 'sec:c'), 'uses frame (tools/check.mjs:7), which uses X (tools/check.mjs:6), which imports src/x.js, which imports src/y.js');
+  // (and through every chain, not one step only: the second look's V8, Sun 13 Dec 2026)
+  assert.deepEqual(who('src/y2.js'), ['sec:c'], 'two steps on');
+  assert.equal(why('src/y2.js', 'sec:c'), 'uses frame (tools/check.mjs:7), which uses X (tools/check.mjs:6), which imports src/x.js, which imports src/y.js, which imports src/y2.js');
   assert.deepEqual(who('data/d.json'), ['sec:d']);
   assert.equal(why('data/d.json', 'sec:d'), 'reads data/d.json');
   assert.deepEqual(who('cards/two.json'), ['sec:e'], 'a file not there yet, in a folder a section lists');
@@ -480,20 +484,28 @@ test("the rules: a change of tools/check.mjs brings the sections its lines stand
 // added, one deleted, one renamed, and a line changed inside a section of its tools/check.mjs. The choice by --json;
 // then --run, whose unit files run and whose sections go to a stand-in for tools/ratchet.mjs that writes down what it
 // was handed. The deleted tool is run by a unit file and imported by a path put together in a section, and the renamed
-// file is read by a unit file: each comes as for a change of the file (the second look's D1).
-test('the default path: the change since the base, committed or not, files not yet added included; --run hands on every section it names', (t) => {
+// file is read by a unit file: each comes as for a change of the file (the second look's D1). A helper between sections
+// is taken out whole: the section that uses a helper made from it comes (its V1, V2). Then each mode once: --units,
+// --smoke, --area (its V4, V5, V7).
+test('the default path: the change since the base, committed or not, files not yet added included; --run hands on every section it names; the modes', (t) => {
   const idOf = (name) => `sec:${crypto.createHash('sha256').update(name).digest('hex').slice(0, 12)}`;
   const body = (k) => `async () => {\n  const k = ${k};\n  return k;\n}`;
-  const NAMES = { one: 'one: of the first area', two: 'two: of the second', three: 'three: of the third', smoke: 'smoke: of the fourth, in the smoke', lines: 'lines: of the fourth, its line changed', four: 'four: of the fourth, left out', gone: 'gone: of the fourth, imports a tool by a path put together' };
-  const bodies = { gone: "async () => import(path.join(here, 'gone.mjs'))" };
-  const checkOf = (k) => [
+  const NAMES = { one: 'one: of the first area', two: 'two: of the second', three: 'three: of the third', smoke: 'smoke: of the fourth, in the smoke', lines: 'lines: of the fourth, its line changed', four: 'four: of the fourth, left out', gone: 'gone: of the fourth, imports a tool by a path put together', far: 'far: of the fourth, uses a helper made from one taken out' };
+  const bodies = { gone: "async () => import(path.join(here, 'gone.mjs'))", far: 'async () => viaHelper()' };
+  // (the helper `takenOut` stands between two sections before the change, and is taken out by it; `viaHelper`, made
+  // from it, stays, and the section `far` uses only viaHelper)
+  const checkOf = (k, helper) => [
     "import crypto from 'node:crypto';",
     "import path from 'node:path';",
     'const here = path.dirname(new URL(import.meta.url).pathname);',
     'const SECTIONS = [];',
     "const section = (name, fn) => SECTIONS.push({ id: 'sec:' + crypto.createHash('sha256').update(name).digest('hex').slice(0, 12), name, fn });",
     SECTIONS_START,
-    ...Object.entries(NAMES).map(([key, name]) => `section(${JSON.stringify(name)}, ${bodies[key] || body(key === 'lines' ? k : 1)});`),
+    ...Object.entries(NAMES).flatMap(([key, name]) => [
+      ...(key === 'lines' && helper ? ['const takenOut = () => 1;'] : []),
+      ...(key === 'far' ? ['const viaHelper = () => takenOut();'] : []),
+      `section(${JSON.stringify(name)}, ${bodies[key] || body(key === 'lines' ? k : 1)});`,
+    ]),
     SECTIONS_END,
     "if (process.argv.includes('--list-json')) console.log(JSON.stringify(SECTIONS.map(({ id, name }) => ({ id, name }))));",
   ].join('\n') + '\n';
@@ -501,8 +513,8 @@ test('the default path: the change since the base, committed or not, files not y
     about: 'a fixture', areas: ['one', 'two', 'three', 'four'], spine: ['package.json'],
     src: { 'src/a.js': 'one', 'src/d.js': 'one', 'src/r*.js': 'one', 'src/b.js': 'two', 'src/three/*': 'three', 'src/e.js': 'four' },
     noPage: ['**/*.md', 'test/**'],
-    sections: { [idOf(NAMES.one)]: ['one'], [idOf(NAMES.two)]: ['two'], [idOf(NAMES.three)]: ['three'], [idOf(NAMES.smoke)]: ['four'], [idOf(NAMES.lines)]: ['four'], [idOf(NAMES.four)]: ['four'], [idOf(NAMES.gone)]: ['four'] },
-    retired: {}, smoke: { sections: [idOf(NAMES.smoke)], units: [] }, always: ['test/scan.test.js'],
+    sections: { [idOf(NAMES.one)]: ['one'], [idOf(NAMES.two)]: ['two'], [idOf(NAMES.three)]: ['three'], [idOf(NAMES.smoke)]: ['four'], [idOf(NAMES.lines)]: ['four'], [idOf(NAMES.four)]: ['four'], [idOf(NAMES.gone)]: ['four'], [idOf(NAMES.far)]: ['four'] },
+    retired: {}, smoke: { sections: [idOf(NAMES.smoke)], units: ['test/a.test.js'] }, always: ['test/scan.test.js'],
   };
   // (a unit file of the fixture writes down that it ran, outside the tree)
   const unit = (name, what) => `import test from 'node:test';\nimport fs from 'node:fs';\n${what}\nfs.appendFileSync(process.env.FIXTURE_UNITS_RAN, '${name}\\n');\ntest('fine', () => {});\n`;
@@ -517,7 +529,7 @@ test('the default path: the change since the base, committed or not, files not y
     'test/spawns.test.js': unit('test/spawns.test.js', `${ROOT_OF}\nimport { spawnSync } from 'node:child_process';\nexport const later = () => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'gone.mjs')]);`),
     'test/reads-r.test.js': unit('test/reads-r.test.js', `${ROOT_OF}\nexport const later = () => fs.readFileSync(path.join(ROOT, 'src', 'r1.js'), 'utf8');`),
     'tools/gone.mjs': "console.log('a tool the change deletes');\n",
-    'tools/check.mjs': checkOf(1),
+    'tools/check.mjs': checkOf(1, true),
     'tools/test-areas.json': `${JSON.stringify(map, null, 1)}\n`,
     // (the stand-in writes down the arguments it was handed, outside the tree, and holds)
     'tools/ratchet.mjs': "import fs from 'node:fs';\nfs.writeFileSync(process.env.FIXTURE_RATCHET_ARGS, JSON.stringify(process.argv.slice(2)));\n",
@@ -530,7 +542,8 @@ test('the default path: the change since the base, committed or not, files not y
   t.after(() => { fs.rmSync(argsFile, { force: true }); fs.rmSync(unitsFile, { force: true }); });
   const env = { ...process.env, FIXTURE_RATCHET_ARGS: argsFile, FIXTURE_UNITS_RAN: unitsFile, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
   delete env.NODE_TEST_CONTEXT;
-  const git = (...a) => { const r = spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', env }); assert.equal(r.status, 0, r.stderr); };
+  // (no hook of the machine's: a commit hook set for every repository would refuse the fixture's commit)
+  const git = (...a) => { const r = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-C', dir, ...a], { encoding: 'utf8', env }); assert.equal(r.status, 0, r.stderr); };
   git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'fixture');
   // the change, none of it committed
   fs.writeFileSync(path.join(dir, 'src', 'a.js'), 'export const a = 2;\n');                       // modified
@@ -540,9 +553,9 @@ test('the default path: the change since the base, committed or not, files not y
   fs.rmSync(path.join(dir, 'src', 'd.js'));                                                          // deleted
   fs.rmSync(path.join(dir, 'tools', 'gone.mjs'));                                                    // deleted, run and imported
   git('mv', 'src/r1.js', 'src/r2.js');                                                               // renamed
-  fs.writeFileSync(path.join(dir, 'tools', 'check.mjs'), checkOf(2));                                // a line in a section
+  fs.writeFileSync(path.join(dir, 'tools', 'check.mjs'), checkOf(2, false));                         // a line in a section; a helper out
   const run = (...a) => spawnSync(process.execPath, [path.join(dir, 'tools', 'test-for.mjs'), ...a], { cwd: dir, encoding: 'utf8', env, maxBuffer: 1 << 26 });
-  const want = sorted(['one', 'two', 'three', 'smoke', 'lines', 'gone'].map((k) => idOf(NAMES[k])));
+  const want = sorted(['one', 'two', 'three', 'smoke', 'lines', 'gone', 'far'].map((k) => idOf(NAMES[k])));
   const r = run('--json');
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   const got = JSON.parse(r.stdout);
@@ -553,6 +566,7 @@ test('the default path: the change since the base, committed or not, files not y
   assert.deepEqual(sorted(got.sections.ids.map((s) => s.id)), want);
   assert.match(got.sections.ids.find((s) => s.id === idOf(NAMES.lines)).why, /^its lines changed \(tools\/check\.mjs:\d+\)$/);
   assert.equal(got.sections.ids.find((s) => s.id === idOf(NAMES.gone)).why, 'it imports tools/gone.mjs', 'a section that imports the deleted tool by a path put together');
+  assert.match(got.sections.ids.find((s) => s.id === idOf(NAMES.far)).why, /^it uses viaHelper \(tools\/check\.mjs:\d+\), which uses takenOut, which changed$/, 'a section that uses a helper made from one taken out');
   assert.equal(got.leftOut.sections, 1, 'the fourth area\'s other section');
   const chosenUnits = got.units.files.map((u) => u.file), unitWhy = (f) => (got.units.files.find((u) => u.file === f) || {}).why;
   assert.ok(chosenUnits.includes('test/a.test.js') && chosenUnits.includes('test/scan.test.js'), 'the unit file that imports the modified file, and the scanner');
@@ -568,6 +582,26 @@ test('the default path: the change since the base, committed or not, files not y
   const ranUnits = fs.readFileSync(unitsFile, 'utf8').split('\n').filter(Boolean);
   assert.deepEqual(sorted(ranUnits), sorted(chosenUnits.filter((f) => f.startsWith('test/'))), 'node --test is handed every unit file the choice named');
   assert.match(ran.stdout, /^test-for: unit files passed; sections held; partial$/m);
+  // the modes, each once (the second look's V4, V5, V7): --units, the same unit files and no section, the ratchet not
+  // started; --smoke, its sections and its unit files with the scanners; --area, the area's own sections and the smoke
+  const json = (...a) => { const x = run(...a, '--json'); assert.equal(x.status, 0, `${a.join(' ')}: ${x.stdout}\n${x.stderr}`); return JSON.parse(x.stdout); };
+  const unitsOnly = json('--units');
+  assert.deepEqual(unitsOnly.sections.ids, [], '--units names no section');
+  assert.deepEqual(sorted(unitsOnly.units.files.map((u) => u.file)), sorted(chosenUnits), '--units: the same unit files');
+  fs.rmSync(argsFile, { force: true }); fs.rmSync(unitsFile, { force: true });
+  const ranUnitsOnly = run('--units', '--run', '--base', 'HEAD');
+  assert.equal(ranUnitsOnly.status, 0, `${ranUnitsOnly.stdout}\n${ranUnitsOnly.stderr}`);
+  assert.ok(!fs.existsSync(argsFile), '--units --run starts no ratchet');
+  assert.deepEqual(sorted(fs.readFileSync(unitsFile, 'utf8').split('\n').filter(Boolean)), sorted(ranUnits), '--units --run runs the same unit files');
+  assert.match(ranUnitsOnly.stdout, /^test-for: unit files passed; no section run; partial$/m);
+  const smoke = json('--smoke');
+  assert.deepEqual(smoke.sections.ids.map((s) => s.id), [idOf(NAMES.smoke)]);
+  assert.deepEqual(sorted(smoke.units.files.map((u) => u.file)), ['test/a.test.js', 'test/scan.test.js'], "--smoke: the smoke's unit files and the scanners");
+  const area = json('--area', 'two');
+  assert.deepEqual(sorted(area.sections.ids.map((s) => s.id)), sorted([idOf(NAMES.two), idOf(NAMES.smoke)]), "--area: the area's own sections and the smoke");
+  assert.equal(area.sections.ids.find((s) => s.id === idOf(NAMES.two)).why, 'area two');
+  // (the selector's own two files, unit files by their names, list the tree's folders and come too)
+  assert.deepEqual(sorted(area.units.files.map((u) => u.file)).filter((f) => !f.startsWith('tools/')), ['test/scan.test.js'], "--area: the unit files that reach the area's files, and the scanners");
 });
 
 // ------------------------------------------------------------------------------------------------ the ratchet's build
@@ -598,7 +632,7 @@ test('the ratchet keeps a build by its source, and serves it again to the same s
   fs.mkdirSync(tmp);
   const env = { ...process.env, TMPDIR: tmp, ESBUILD_BIN: esbuild, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
   delete env.NODE_TEST_CONTEXT;
-  const git = (...a) => { const r = spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', env }); assert.equal(r.status, 0, r.stderr); };
+  const git = (...a) => { const r = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-C', dir, ...a], { encoding: 'utf8', env }); assert.equal(r.status, 0, r.stderr); };
   git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'fixture');
   const built = (...more) => {
     const r = spawnSync(process.execPath, [path.join(dir, 'tools', 'ratchet.mjs'), '--build-only', '--skip-gen', ...more], { cwd: dir, encoding: 'utf8', env });
