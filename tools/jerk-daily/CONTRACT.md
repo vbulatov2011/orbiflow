@@ -141,6 +141,10 @@ DeviceAgg, the score:
   and `unknown` (including older episodes), each with `episodes`, `frames`, counted `skips`, `pops` and `per1k`.
   The same split appears per device on the view grid and on worst views. When all readings predate load
   reporting, the field is absent and all pressure readings are unknown.
+  A spoken note naming the browser, signature and gesture can link to input that ended within five
+  seconds of the note in a visible, unfocused window when no attended gesture matches in that interval.
+  Only one session can qualify. This gives at most partial evidence, leaves the attended rates and
+  device ownership unchanged, and cannot confirm a directional error from uneven timing.
 - `attendedSplit`: `{hand, play, other}`.
 - `otherBasis`: the episodes counted on the other basis, apart, or null.
 - `worstViews`, and `buildsBySkips` `[{build, episodes, frames, skips, per1k}]` (most counted skips first): over the

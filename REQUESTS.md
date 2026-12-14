@@ -10928,3 +10928,204 @@ With a long hyperbolic walk, normalizing a distant matrix can amplify rounding e
 - **Principles 0 and 10.** Each episode now distinguishes the device's reported CPU pressure from delays in a foreground timer and blocking work in the tab. Browser-reported logical processors and approximate memory are optional. A reading from the last five seconds can cross a quick view change, never a hidden period. No reading means unknown. Serious or critical pressure calls for a second run. Orbiflow itself can contribute to that pressure.
 - **Principles 3 and 7.** Use a one-second foreground timer, the existing long-task observer and the browser's optional pressure observer. No rendering, layout reads, per-frame load checks, process lists or new network requests. A timer delayed by 50 ms is counted separately from the skip counter. The count and peak delay are the page's experience of scheduling, not a measurement of CPU usage.
 - **Principle 11.** A replay reports the original browser's reading separately from the machine running the test. The test machine reports elapsed time, busy CPU fraction and recent load per logical CPU where available. A busy machine never turns a failed test into a pass. No retroactive machine load can be obtained for episodes recorded before these fields existed.
+
+**What reaches the tracker.** The Operations Log shows device capacity, CPU observations, timer delays and long tasks. Detail, compact views and exports retain the same measurements. The daily rate still counts every attended skip. A rise involving high-pressure episodes goes to a lower-load check unless enough nominal or fair frames independently show the rise. Red flags for a missed visual fault stay on the queue.
+
+**Checks.** At laptop, Pixel 10 and framed laptop sizes in Chromium an 80 ms tab stall was recorded with CPU pressure pending, emulated critical, and blocked respectively. Both browser profiles and the Worker kept all skip counts. In a set of eight example episodes the tracker preserved 36 skips, including three during high pressure. All 31 sample episodes kept every existing byte after removing the added context. The compact response time test exceeded 10 ms under contention on the mini and passed on the laptop. Replaying the Pixel 10 episode 15224 on the mini measured 99.98% CPU busy over 6.298 seconds, correctly warning only about that replay. It says nothing about the load on the phone at the time. No physical-device workload was induced for this test.
+
+**Waiting for his look** at [Device & load in the tracker](https://fn-telemetry.mathornament.workers.dev/) and [the daily comparison](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily), especially a new episode on the MacBook. Safari or a restricted frame can lack a pressure reading. The device lab requires his renewed approval for changed device code.
+
+## Mon 14 Dec 2026, 14:12, spoken — [n-1214-141228](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-141228)
+
+> [Feedback|I'm] [∅|back] for OrbiFlow [M-Look|I'm] [∅|looking] 732, and, after zooming in [I'm seeing— I'm|I'm]
+> seeing some jerks or other kind of artifacts, and it's also [below|been] [∅|over] 60 frames per second.
+
+**Telemetry**, 14:08 to 14:16 (44 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `*732` · jets · disc, zoom 1 to 8.73,
+  picture 3044x1928; 23 episodes, 119 skips, 10 pops, ghost 1.2, soft, 55.9 fps (min1s 44.4)@60Hz,
+  i95=17.7/iWorst=99.88ms, workMax=100.58ms, hoMax=104ms, gpuQ=67.3ms, slowFrames=34, onsetSkips=4,
+  anomalies=18(moderate-ghosting,severe-ghosting,drs-thrash); ambient, zoom-pinch, drag, tab-return-reload,
+  idle-wake
+- macOS 10.15 · Safari 26.6 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*732` · jets · disc, zoom 1.07 to
+  1.3, picture 2698x1796; 20 episodes, 397 skips, 44 pops, ghost 1.2, 39.5 fps (min1s 1)@60Hz, i95=47/iWorst=1025ms,
+  workMax=1024ms, hoMax=79ms, gpuQ=57ms, slowFrames=696, onsetSkips=22, webkitLate=535, maxStall=1025ms,
+  anomalies=55(moderate-ghosting,severe-ghosting,wheel-cadence-jerk); drag, wheel, turn, zoom-pinch, print-pause
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+  300x150; 1 episode, 0 skips, 0 pops, 60Hz; load (nobody at it)
+- nearest to the note: episode 16272 on macOS 26 · Chrome 158 · M5 Max, ended 14:12:25, `*732` · jets · disc, 5
+  skips and 1 pop in 304 frames, 59.2 fps (min1s 56)@60Hz, i95=17.13/iWorst=50ms, workMax=5.7ms, hoMax=1.3ms,
+  gpuQ=16.4ms, slowFrames=2, anomalies=2(moderate-ghosting,wheel-cadence-jerk). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*732&p=k0-k1-k2&c=&print=jets&tc=g1_c2.1.0_t2.1.0&v=0_2.4805111699_0.1591036074_-0.1230711218&eye=-0.394_0.354_1_0.151
+  . Replay: `node tools/repro-episode.mjs 16272`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797286348000&padSec=240&compact=1&limit=200&_fresh=1`
+
+## Mon 14 Dec 2026, 14:13, spoken — [n-1214-141312](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-141312)
+
+> Feedback to OrbiFlow: scrolling quickly on Safari, on the Star 732 I can see [obvious drift.|all] [∅|these]
+> [∅|drives.]
+
+**Telemetry**, 14:09 to 14:17 (56 episodes):
+
+- macOS 10.15 · Safari 26.6 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*732` · jets · disc, zoom 1.07 to
+  1.3, picture 2698x1796; 20 episodes, 397 skips, 44 pops, ghost 1.2, 39.5 fps (min1s 1)@60Hz, i95=47/iWorst=1025ms,
+  workMax=1024ms, hoMax=79ms, gpuQ=57ms, slowFrames=696, onsetSkips=22, webkitLate=535, maxStall=1025ms,
+  anomalies=55(moderate-ghosting,severe-ghosting,wheel-cadence-jerk); drag, wheel, turn, zoom-pinch, print-pause
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `*732` · jets · disc, zoom 1 to 8.73,
+  picture 3044x1928; 23 episodes, 119 skips, 10 pops, ghost 1.2, soft, 55.9 fps (min1s 44.4)@60Hz,
+  i95=17.7/iWorst=99.88ms, workMax=100.58ms, hoMax=104ms, gpuQ=67.3ms, slowFrames=34, onsetSkips=4,
+  anomalies=18(moderate-ghosting,severe-ghosting,drs-thrash); ambient, zoom-pinch, drag, tab-return-reload,
+  idle-wake
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+  3044x1928 and 300x150; 4 episodes, 5 skips, 0 pops, 49.5 fps (min1s 12)@60Hz, i95=17.4/iWorst=391.7ms,
+  workMax=391.7ms, hoMax=15.4ms, gpuQ=55.6ms, slowFrames=5, onsetSkips=5, maxStall=391.7ms,
+  anomalies=1(cold-start-hitch); tab, marks, ambient, load
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `33` · jets · globe, zoom 1, picture
+  3044x1928; 2 episodes, 13 skips, 1 pop, ghost 0.49, blurry, 57.7 fps (min1s 56)@60Hz, i95=17.3/iWorst=50ms,
+  workMax=39.5ms, hoMax=38.7ms, gpuQ=38.8ms, slowFrames=5, anomalies=4(moderate-ghosting,center-pixelated);
+  print-menu, tab
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `33` · chain · globe, zoom 1, picture
+  3044x1928; 4 episodes, 5 skips, 6 pops, soft, 58.7 fps (min1s 56)@60Hz, i95=17.4/iWorst=50ms, workMax=17.8ms,
+  hoMax=5.54ms, gpuQ=17.1ms, slowFrames=4, onsetSkips=2, anomalies=1(cold-start-hitch); print-menu, play-rate, drag
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `33` · pebbles · globe, zoom 1,
+  picture 3044x1928; 2 episodes, 3 skips, 2 pops, soft, 57.8 fps (min1s 56.2)@60Hz, i95=17.4/iWorst=50ms,
+  workMax=6.67ms, hoMax=6.07ms, slowFrames=2, onsetSkips=1, anomalies=1(cold-start-hitch); drag, play
+- and 1 more view
+- nearest to the note: episode 16281 on macOS 10.15 · Safari 26.6 · GPU, ended 14:13:11, `*732` · jets · disc, 20
+  skips and 3 pops in 301 frames, 57.4 fps (min1s 50.8)@60Hz, i95=19/iWorst=56ms, workMax=26ms, hoMax=20ms,
+  gpuQ=18ms, slowFrames=30, webkitLate=13, anomalies=4(zoom-cadence-jerk,moderate-ghosting,wheel-cadence-jerk). His
+  view:
+  https://yaroslavvb.github.io/orbiflow/#k=*732&p=k0-k1-k2&c=&print=jets&tc=g1_c2.1.0_t2.1.0&v=0_-0.4812665692_0.1022500657_0.2738842831&z=1.071&eye=-0.394_0.354_1_0.151
+  . Replay: `node tools/repro-episode.mjs 16281`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797286392000&padSec=240&compact=1&limit=200&_fresh=1`
+
+## Mon 14 Dec 2026, 14:14, spoken — [n-1214-141410](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-141410)
+
+> Feedback to [OrbiFlow,|Orbi] [∅|Flow,] the Star 732 rotation on Safari is quite clunky.
+
+**Telemetry**, 14:10 to 14:18 (64 episodes):
+
+- macOS 10.15 · Safari 26.6 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*732` · jets · disc, zoom 0.73 to
+  1.3, picture 2698x1796; 23 episodes, 397 skips, 63 pops, ghost 1.2, 39.5 fps (min1s 1)@60Hz, i95=47/iWorst=1025ms,
+  workMax=1024ms, hoMax=79ms, gpuQ=57ms, slowFrames=696, onsetSkips=22, webkitLate=535, maxStall=1025ms,
+  anomalies=64(moderate-ghosting,severe-ghosting,zoom-cadence-jerk); drag, turn, wheel, zoom-pinch, print-pause
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `*732` · jets · disc, zoom 1 to 8.73,
+  picture 3044x1928; 23 episodes, 119 skips, 10 pops, ghost 1.2, soft, 55.9 fps (min1s 44.4)@60Hz,
+  i95=17.7/iWorst=99.88ms, workMax=100.58ms, hoMax=104ms, gpuQ=67.3ms, slowFrames=34, onsetSkips=4,
+  anomalies=18(moderate-ghosting,severe-ghosting,drs-thrash); ambient, zoom-pinch, drag, tab-return-reload,
+  idle-wake
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+  3044x1928 and 300x150; 4 episodes, 5 skips, 0 pops, 49.5 fps (min1s 12)@60Hz, i95=17.4/iWorst=391.7ms,
+  workMax=391.7ms, hoMax=15.4ms, gpuQ=55.6ms, slowFrames=5, onsetSkips=5, maxStall=391.7ms,
+  anomalies=1(cold-start-hitch); tab, marks, ambient, load
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `33` · jets · globe, zoom 1, picture
+  3044x1928; 2 episodes, 13 skips, 1 pop, ghost 0.49, blurry, 57.7 fps (min1s 56)@60Hz, i95=17.3/iWorst=50ms,
+  workMax=39.5ms, hoMax=38.7ms, gpuQ=38.8ms, slowFrames=5, anomalies=4(moderate-ghosting,center-pixelated);
+  print-menu, tab
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `33` · chain · globe, zoom 1, picture
+  3044x1928; 4 episodes, 5 skips, 6 pops, soft, 58.7 fps (min1s 56)@60Hz, i95=17.4/iWorst=50ms, workMax=17.8ms,
+  hoMax=5.54ms, gpuQ=17.1ms, slowFrames=4, onsetSkips=2, anomalies=1(cold-start-hitch); print-menu, play-rate, drag
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `33` · pebbles · globe, zoom 1,
+  picture 3044x1928; 2 episodes, 3 skips, 2 pops, soft, 57.8 fps (min1s 56.2)@60Hz, i95=17.4/iWorst=50ms,
+  workMax=6.67ms, hoMax=6.07ms, slowFrames=2, onsetSkips=1, anomalies=1(cold-start-hitch); drag, play
+- and 2 more views
+- nearest to the note: episode 16298 on macOS 10.15 · Safari 26.6 · GPU, ended 14:14:09, `*732` · jets · disc, 7
+  skips and 7 pops in 106 frames, 56.4 fps (min1s 56.4)@60Hz, i95=28/iWorst=73ms, workMax=66ms, hoMax=49ms,
+  gpuQ=17ms, slowFrames=16, onsetSkips=5, webkitLate=12, anomalies=3(moderate-ghosting,cold-start-hitch). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*732&p=k0-k1-k2&c=&print=jets&tc=g1_c2.1.0_t2.1.0&v=0_-2.2245771376_0.0799359954_-0.631745076&z=1.144&eye=-0.394_0.354_1_0.151&paused=1
+  . Replay: `node tools/repro-episode.mjs 16298`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797286450000&padSec=240&compact=1&limit=200&_fresh=1`
+
+## Mon 14 Dec 2026, 14:14, spoken — [n-1214-141436](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-141436)
+
+> Feedback to OrbiFlow: I just [stopped—uh,|stopped] for the Star 732 in Safari, I just stopped
+> [animations.|animation.] Scrolling is really clunky. The telemetry [should—yeah,|should... yeah,] I think the
+> [telem-|∅] telemetry is covering this.
+
+**Telemetry**, 14:10 to 14:18 (64 episodes):
+
+- macOS 10.15 · Safari 26.6 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*732` · jets · disc, zoom 0.73 to
+  1.3, picture 2698x1796; 25 episodes, 403 skips, 70 pops, ghost 1.2, 39.5 fps (min1s 1)@60Hz, i95=47/iWorst=1025ms,
+  workMax=1024ms, hoMax=79ms, gpuQ=57ms, slowFrames=705, onsetSkips=22, webkitLate=536, maxStall=1025ms,
+  anomalies=68(moderate-ghosting,wheel-cadence-jerk,severe-ghosting); play, turn, drag, wheel, zoom-pinch
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `*732` · jets · disc, zoom 1 to 8.73,
+  picture 3044x1928; 21 episodes, 118 skips, 10 pops, ghost 1.2, soft, 55.9 fps (min1s 44.4)@60Hz,
+  i95=17.7/iWorst=99.88ms, workMax=100.58ms, hoMax=104ms, gpuQ=67.3ms, slowFrames=33, onsetSkips=4,
+  anomalies=18(moderate-ghosting,severe-ghosting,drs-thrash); ambient, zoom-pinch, drag, tab-return-reload
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+  3044x1928 and 300x150; 4 episodes, 5 skips, 0 pops, 49.5 fps (min1s 12)@60Hz, i95=17.4/iWorst=391.7ms,
+  workMax=391.7ms, hoMax=15.4ms, gpuQ=55.6ms, slowFrames=5, onsetSkips=5, maxStall=391.7ms,
+  anomalies=1(cold-start-hitch); tab, marks, ambient, load
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `33` · jets · globe, zoom 1, picture
+  3044x1928; 2 episodes, 13 skips, 1 pop, ghost 0.49, blurry, 57.7 fps (min1s 56)@60Hz, i95=17.3/iWorst=50ms,
+  workMax=39.5ms, hoMax=38.7ms, gpuQ=38.8ms, slowFrames=5, anomalies=4(moderate-ghosting,center-pixelated);
+  print-menu, tab
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `33` · chain · globe, zoom 1, picture
+  3044x1928; 4 episodes, 5 skips, 6 pops, soft, 58.7 fps (min1s 56)@60Hz, i95=17.4/iWorst=50ms, workMax=17.8ms,
+  hoMax=5.54ms, gpuQ=17.1ms, slowFrames=4, onsetSkips=2, anomalies=1(cold-start-hitch); print-menu, play-rate, drag
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `33` · pebbles · globe, zoom 1,
+  picture 3044x1928; 2 episodes, 3 skips, 2 pops, soft, 57.8 fps (min1s 56.2)@60Hz, i95=17.4/iWorst=50ms,
+  workMax=6.67ms, hoMax=6.07ms, slowFrames=2, onsetSkips=1, anomalies=1(cold-start-hitch); drag, play
+- and 2 more views
+- nearest to the note: episode 16300 on macOS 10.15 · Safari 26.6 · GPU, ended 14:14:35, `*732` · jets · disc, 75
+  skips and 5 pops in 247 frames, 49.9 fps (min1s 36.9)@60Hz, i95=47/iWorst=81ms, workMax=83ms, hoMax=79ms,
+  gpuQ=8ms, slowFrames=42, onsetSkips=3, webkitLate=67,
+  anomalies=9(moderate-ghosting,cold-start-hitch,severe-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*732&p=k0-k1-k2&c=&print=jets&tc=g1_c2.1.0_t2.1.0&v=0_0.1756501723_0.2658391407_2.880650367&z=1.142&eye=-0.394_0.354_1_0.151&paused=1
+  . Replay: `node tools/repro-episode.mjs 16300`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797286476000&padSec=240&compact=1&limit=200&_fresh=1`
+
+**Class.** A complaint about motion can say “clunky” or “drift” without saying “skip.” Check scrolling, rotation, zoom and dragging on multiple views, with concurrent browsers, mixed gestures, unrelated actions, an adjacent tab return, a clunky quality transition, negation, and combined drift and timing faults. Keep drift visible even when a skip coincides with it. A reported path error cannot be inferred from uneven cadence alone.
+
+**Principles 0 and 10.** Daily note matching now treats clunky movement as a cadence complaint. Transition quality, menus and negated faults keep their own meanings. A recorded turn outranks a generic drag, including a turn mixed with a pinch. A tab return supplies no rotation evidence. Where he named the browser, signature and movement, a visible but unfocused window with matching input within five seconds can provide a tentative replay. Only one session can qualify. This does not add to attended rates or confirm what he saw.
+
+**Principle 11.** The daily pass found 16272 for the zoom complaint, 16281 for the drift, 16298 for rotation and 16300 for the final scroll. The two scrolling episodes logged 20 skips in 301 frames and 75 in 247. Both lack focus. Their timing is relevant to a replay. Neither record measures directional drift, and build `06002d6` had no CPU readings. Keep drift on the missed list. The trace stores wheel totals and loses the original path. No change to Safari scrolling or inertia was tried.
+
+**Waiting for his look** on the M5 in [Safari, ∗732 Jets](https://yaroslavvb.github.io/orbiflow/#k=*732&print=jets) and [the daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily).
+
+## Mon 14 Dec 2026, 14:17, spoken — [n-1214-141707](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-141707)
+
+> [Okay,|Feedback] [sitting|∅] [back|∅] to [OrbitFlow.|Orbi Flow.] I want pebbles to use different colors if
+> [they're|they are] adjacent if possible, so currently with [3/3|3.3] I have a lot of pebbles which are adjacent
+> and they have the same color.
+
+**Telemetry**, 14:13 to 14:21 (58 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `33` · pebbles · globe, zoom 1,
+  picture 3044x1928; 2 episodes, 3 skips, 2 pops, soft, 57.8 fps (min1s 56.2)@60Hz, i95=17.4/iWorst=50ms,
+  workMax=6.67ms, hoMax=6.07ms, slowFrames=2, onsetSkips=1, anomalies=1(cold-start-hitch); drag, play
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `33` · chain · globe, zoom 1, picture
+  3044x1928; 4 episodes, 5 skips, 6 pops, soft, 58.7 fps (min1s 56)@60Hz, i95=17.4/iWorst=50ms, workMax=17.8ms,
+  hoMax=5.54ms, gpuQ=17.1ms, slowFrames=4, onsetSkips=2, anomalies=1(cold-start-hitch); print-menu, play-rate, drag
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `*∞∞` · pebbles · plane, zoom 1,
+  picture 3044x1928; 1 episode, 0 skips, 0 pops, soft, 60 fps (min1s 59.9)@60Hz, i95=17.3/iWorst=17.7ms,
+  workMax=3.37ms, hoMax=3.07ms; play-rate
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `*∞∞` · scrolls · plane, zoom 1,
+  picture 3044x1928; 5 episodes, 18 skips, 9 pops, ghost 0.98, 56.6 fps (min1s 54.3)@60Hz, i95=17.4/iWorst=50ms,
+  workMax=14.25ms, hoMax=11.67ms, gpuQ=13.2ms, slowFrames=9, anomalies=3(severe-ghosting); surface-turn, play,
+  play-rate
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `33` · jets · globe, zoom 1, picture
+  3044x1928; 2 episodes, 13 skips, 1 pop, ghost 0.49, blurry, 57.7 fps (min1s 56)@60Hz, i95=17.3/iWorst=50ms,
+  workMax=39.5ms, hoMax=38.7ms, gpuQ=38.8ms, slowFrames=5, anomalies=4(moderate-ghosting,center-pixelated);
+  print-menu, tab
+- macOS 26 · Chrome 158 · M5 Max, build `06002d6` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+  3044x1928 and 300x150; 4 episodes, 5 skips, 0 pops, 49.5 fps (min1s 12)@60Hz, i95=17.4/iWorst=391.7ms,
+  workMax=391.7ms, hoMax=15.4ms, gpuQ=55.6ms, slowFrames=5, onsetSkips=5, maxStall=391.7ms,
+  anomalies=1(cold-start-hitch); tab, marks, ambient, load
+- and 2 more views
+- nearest to the note: episode 16316 on macOS 26 · Chrome 158 · M5 Max, ended 14:16:59, `33` · pebbles · globe, 3
+  skips and 2 pops in 275 frames, 59.6 fps (min1s 57.9)@60Hz, i95=17.2/iWorst=50ms, workMax=6.67ms, hoMax=6.07ms,
+  slowFrames=1. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=33&print=pebbles&marks=0&v=0.2206974_0.7221726_-0.6008719_0.2621306&rate=3.48&play=1
+  . Replay: `node tools/repro-episode.mjs 16316`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797286627000&padSec=240&compact=1&limit=200&_fresh=1`
+
+
+**Class and principles 0 and 10.** A request for spatial contrast between neighbouring items had been counted as partly detected because the rim changed brightness in time. The daily report now treats this as a feature request. Checked adjacent and neighbouring shapes, both spellings of colour, and a separate change in brightness. Pebbles colouring remains open.
+
+**Waiting for his look** on the M5 at [33, Pebbles on the globe](https://yaroslavvb.github.io/orbiflow/#k=33&print=pebbles&chart=globe).

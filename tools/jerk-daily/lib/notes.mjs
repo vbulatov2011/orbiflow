@@ -382,6 +382,8 @@ const RULES = [
   R('jerk', 'stutter', 3, /\bstutter\w*/gi),
   R('jerk', 'jitter', 3, /\bjitter\w*/gi),
   R('jerk', 'choppy', 3, /\bchopp(?:y|iness)\b|\bjudder\w*/gi),
+  R('jerk', 'choppy', 3, /\bclunk(?:y|ier|iness)\b/gi),
+  R('visual', 'drift', 3, /\bdrift(?:s|ed|ing)?\b/gi),
   R('jerk', 'low-fps', 2, /\bframe ?rates?\b|\bframes? (?:per|a) second\b|\bfps\b|\bworst(?:[- ]case)? frames?\b|\b\d{1,3} ?frames\b/gi),
   R('jerk', 'sluggish', 3, /\bsluggish\w*|\blagg(?:y|ing)\b|\blags\b/gi),
   R('jerk', 'slow', 2, /\bslowness\b|\b(?:quite|so|very|really|pretty|too|a bit|a little|kind of|felt|feels|feel|is|was|it's|looks|rendering) slow\b(?!\s*(?:down|motion)\b)/gi),
@@ -539,6 +541,20 @@ function scoreText(raw) {
       if (m[0] === '') { rule.re.lastIndex++; continue; }
       const neg = !rule.noNeg && (rule.cat === 'jerk' || rule.cat === 'visual') && negated(text, m.index);
       if (neg) continue;
+      // Spatial colour choices ask for a palette rule. A single flash or
+      // a change in brightness when motion stops cannot answer that request.
+      if (tag === 'colour' && /^same colou?r$/i.test(m[0]) &&
+          /\b(?:adjacent|neighbou?ring|next to each other|side by side)\b/i.test(text) &&
+          /\b(?:i (?:want|wish)|could|should|please|if possible)\b/i.test(text)) continue;
+      if (/^clunk/i.test(m[0]) || tag === 'drift') {
+        const phrase = text.slice(0, m.index).split(/[.!?]/).pop() + text.slice(m.index).split(/[.!?]/)[0];
+        const motion = /\b(?:scroll(?:ing|ed)?|rotat\w*|spin\w*|turning|drag\w*|swip\w*|wheel|pan(?:ning)?|motion|flick\w*|zoom\w*|pinch\w*|play(?:ing)?|animat\w*)\b/i;
+        // A clunky change of picture quality has its own detector. A clunky
+        // menu, without a motion complaint, is not evidence of dropped frames.
+        if (tag === 'choppy' && (!motion.test(phrase) || /\btransition\w*/i.test(phrase))) continue;
+        if (tag === 'drift' && !motion.test(phrase) &&
+            !/\b(?:image|disc|picture|pattern|view|surface|camera|globe|tiles?|cursor|finger)\b/i.test(phrase)) continue;
+      }
       // The new probes see these particular regions, not every jagged
       // edge, aliased image, or motion of text elsewhere in the UI.
       if (tag === 'aliasing' && /\b(?:cut|bands?|highlight(?:ed|ing)?)\b/i.test(text) &&
@@ -759,7 +775,7 @@ const ACT_RULES = [
   ['scroll', /\bscroll\w*|\bdrag\w*|\bswip\w*|\bpan(?:ning)?\b|\bflick(?:s|ed|ing)?\b/i],
   ['unfold', /\bunfold\w*|\bzip it up\b|\btiling\b/i],
 ];
-const ACT_MATCH = { zoom: /zoom|wheel|pinch/, play: /play/, draw: /paint/, twist: /slide/, rotate: /turn|drag/, scroll: /drag|wheel/, unfold: /unfold|zip/, cut: /\bcut\b/ };
+const ACT_MATCH = { zoom: /zoom|wheel|pinch/, play: /play/, draw: /paint/, twist: /slide/, rotate: /\bturn\b|drag/, scroll: /drag|wheel/, unfold: /unfold|zip/, cut: /\bcut\b/ };
 
 // classify(text) -> {category, symptoms, deviceHint, viewHint} (CONTRACT.md), plus deviceHints (every device his words
 // allow, the likeliest first: "my phone" allows both Pixels), deviceSure (he named one device), actHint (what he was
@@ -1094,9 +1110,9 @@ const SYMPTOM_FAMILY = {
   'cut-band': 'cutBand', 'surface-alias': 'surfaceAlias', 'label-jump': 'labelJump',
   faceting: 'faceting', blurry: 'blur', pixelated: 'blur', 'low-quality': 'blur', ghosting: 'ghost', 'motion-blur': 'ghost',
   'quality-switch': 'switch', pops: 'pops', jumps: 'pops', flicker: 'flicker', blank: 'blank', broken: 'blank',
-  'figure-loss': 'figure', clipped: 'clip', artifacts: 'seam', aliasing: null, moire: null, halo: null,
+  'figure-loss': 'figure', clipped: 'clip', artifacts: 'seam', aliasing: null, moire: null, halo: null, drift: null,
 };
-const UNWATCHED = { aliasing: 'jagged or angular edges', moire: 'moiré', halo: 'halos' };
+const UNWATCHED = { aliasing: 'jagged or angular edges', moire: 'moiré', halo: 'halos', drift: 'directional drift' };
 // Weak words ask only when he named nothing more specific; a jerk note asks for no visual family on them.
 const WEAK_FAMILY = { colour: 'stop', edges: 'seam', 'looks-bad': 'any', scale: 'any' };
 
@@ -1110,9 +1126,8 @@ function visualFamiliesOf(symptoms, visualNote) {
   if (fams.includes('labelJump')) fams = fams.filter(f => f !== 'pops');
   // "pops" asks for any pop; a kind of pop he named as well (a quality switch, a flicker) is the sharper question
   if (fams.includes('pops') && fams.some((f) => ['switch', 'stop', 'flicker', 'blank', 'figure', 'clip'].includes(f))) fams = fams.filter((f) => f !== 'pops');
-  if (!visualNote) return { fams, blind: [] };
   const blind = [...new Set(specific.filter((s) => SYMPTOM_FAMILY[s] === null).map((s) => UNWATCHED[s]))];
-  if (specific.length) return { fams, blind };
+  if (specific.length || !visualNote) return { fams, blind };
   const weak = [...new Set(symptoms.map((s) => WEAK_FAMILY[s]).filter(Boolean))];
   return { fams: !weak.length || weak.includes('any') ? ['any'] : weak, blind: [] };
 }
@@ -1347,7 +1362,7 @@ function judge(c, ctx) {
   const { devEps, name, config } = ctx;
   const there = devEps.filter(active);
   const pool = there.length ? there : devEps;
-  const unattended = there.length ? '' : `no episode he was there for on ${name} then, so on its ${plural(devEps.length, 'episode')} all the same: `;
+  const unattended = there.length || ctx.tentative ? '' : `no episode he was there for on ${name} then, so on its ${plural(devEps.length, 'episode')} all the same: `;
   const span0 = Math.min(...devEps.map((e) => span(e, config)[0]));
   const span1 = Math.max(...devEps.map((e) => e.ts));
   const views = [...new Set(devEps.map(viewOf).filter(Boolean))].slice(0, 2).join('; ');
@@ -1410,17 +1425,41 @@ function rank(e, t, c) {
   let d = Math.abs(e.ts - t) + (active(e) ? 0 : 10 * MIN);
   // A gesture can also appear as incidental context (a cut followed by
   // a slider change). Prefer the same gesture as the primary action.
-  if (matchesAction(e, c)) d -= matchesAction(e, c, true) ? 30_000 : 15_000;
+  // Native rotation and pinch can share a gesture. If both include
+  // an actual turn, choose the closer recording even if pinch led it.
+  if (c.actHint === 'rotate' && recordedTurn(e)) d -= 45_000;
+  else if (matchesAction(e, c)) d -= matchesAction(e, c, true) ? 30_000 : 15_000;
   return d;
 }
 function byRank(t, c) {
   return (a, b) => rank(a, t, c) - rank(b, t, c) || framesOf(b) - framesOf(a);
 }
 
+// A turn is stronger evidence of rotation than a drag. The word
+// "return" in a tab lifecycle event is unrelated to rotation.
+function recordedTurn(e, primary = false) {
+  return [e.act, ...(primary ? [] : e.acts || [])].some(a => /\bturn\b/.test(a));
+}
+
 function matchesAction(e, c, primary = false) {
   if (!c.actHint) return false;
   const acts = primary ? e.act : [e.act, ...(e.acts || [])].join(' ');
   return ACT_MATCH[c.actHint]?.test(acts) || (c.actHint === 'play' && e.playing && (!primary || !e.act));
+}
+
+// A visible window can receive wheel/turn input without focus. A directly
+// named gesture that ended within five seconds of the note gives a replay
+// candidate. Keep it out of attended scores and qualify its evidence.
+function visibleInputAtNote(eps, c, browser, t) {
+  if (!browser || !c.viewParts.sig || !['rotate', 'scroll', 'zoom'].includes(c.actHint)) return null;
+  const wanted = Object.values(c.viewParts).filter(Boolean).length;
+  const same = eps.filter(e => telemetry.browserOf(e) === browser && viewMatch(e, c.viewParts) === wanted &&
+    Math.abs(t - e.ts) <= 5000 && matchesAction(e, c, true));
+  if (same.some(active)) return null;
+  const hand = same.filter(e => e.focused === false && e.hidden === false && e.sleep === false &&
+    e.hand === true && framesOf(e) > 0 && (c.actHint !== 'rotate' || recordedTurn(e, true)));
+  if (!hand.length || new Set(hand.map(e => e.sess)).size !== 1) return null;
+  return hand.sort((a, b) => Math.abs(t - a.ts) - Math.abs(t - b.ts))[0];
 }
 
 function browserHint(text) {
@@ -1728,7 +1767,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     }
     const attended = named.filter(active);
     const order = byRank(n.ts, c);
-    const best = (attended.length ? attended : [...named]).sort((x, y) =>
+    const tentative = problem && visibleInputAtNote(named, c, browser, n.ts);
+    const best = tentative || (attended.length ? attended : [...named]).sort((x, y) =>
       viewMatch(y, c.viewParts) - viewMatch(x, c.viewParts) || order(x, y))[0];
     const engine = telemetry.browserOf(best);
     // Keep the whole device window for context. Which detections can answer a complaint,
@@ -1739,11 +1779,18 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // A secondary action can be a single control hit while he did something
     // else. Use the primary action when the chosen recording confirms it.
     const primary = matchesAction(best, c, true);
-    const onAction = problem && c.actHint ? onView.filter(e => matchesAction(e, c, primary)) : [];
-    const evidence = matchesAction(best, c) && onAction.some(active) ? onAction : onView;
+    const exactTurn = c.actHint === 'rotate' && recordedTurn(best);
+    const onAction = problem && c.actHint ? onView.filter(e => exactTurn ?
+      recordedTurn(e, recordedTurn(best, true)) : matchesAction(e, c, primary)) : [];
+    const evidence = tentative ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     const name = devName(dev, best, config);
     const devKey = dev.startsWith('other:') ? 'other' : dev;
-    const verdict0 = judge(c, { ...ctx0, devEps: evidence, dev, devKey, name, t: n.ts });
+    const verdict0 = judge(c, { ...ctx0, devEps: evidence, dev, devKey, name, t: n.ts, tentative: !!tentative });
+    if (tentative) {
+      if (verdict0.caught === 'yes') verdict0.caught = 'partly';
+      verdict0.why = 'A matching gesture was recorded in a visible window without focus. This replay is excluded from attended rates. ' +
+        verdict0.why[0].toUpperCase() + verdict0.why.slice(1);
+    }
     // a miss the rows after the store's reach could still answer is not a miss yet (his own word that the meter missed
     // it stands, as everywhere)
     const verdict = late && verdict0.caught === 'no' && !flags.detectorBug

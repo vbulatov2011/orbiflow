@@ -25,6 +25,78 @@ const join = (text, list, opts) => joinNotes([spoken(text)], list, cfg, opts)[0]
 const queue = (items, recheck = []) => fixQueue({ notes: { items }, devices: {}, date: '2026-12-14', recheck }, cfg);
 const safari = (id, opts) => ep(id, { deviceLabel: mac, vp: '800x600', sess: 's-test', ...opts });
 
+test('clunky motion and quality changes use different evidence across gestures', () => {
+  for (const noun of ['Scrolling', 'Rotation', 'Zooming', 'Dragging', 'Pinching', 'Play']) {
+    assert.equal(classify(noun + ' on Safari is really clunky.').category, 'jerk', noun);
+    assert.ok(!classify(noun + ' is not clunky.').symptoms.includes('choppy'));
+  }
+  assert.equal(classify('I stopped animations. Scrolling is quite clunky.').actHint, 'scroll');
+  assert.equal(classify('The transition while zooming is clunky.').category, 'visual');
+  assert.equal(classify('The menu is clunky.').symptoms.includes('choppy'), false);
+  assert.equal(classify('The clocks drift apart.').symptoms.includes('drift'), false);
+  assert.equal(classify('While scrolling I see no drift.').symptoms.includes('drift'), false);
+});
+
+test('timing, pops and high CPU pressure cannot establish directional drift', () => {
+  const wheel = ep(41, { primaryAction: 'wheel', skips: 20, pops: 3, popKinds: { 'wheel-jerk-pop': 3 },
+    diagnostics: {loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'critical' }} });
+  const opts = { caughtJerk: () => ({ caught: 'yes', why: 'late frames' }) };
+  const only = join('Scrolling quickly I can see obvious drift.', [wheel], opts);
+  assert.equal(only.category, 'visual');
+  assert.equal(only.caught, 'no');
+  assert.equal(only.episodeId, 41);
+  assert.match(only.why, /directional drift/);
+  const both = join('Scrolling is clunky and the picture drifts.', [wheel], opts);
+  assert.equal(both.caught, 'partly');
+  assert.match(both.why, /directional drift/);
+  assert.match(both.why, /late frames/);
+});
+
+test('adjacent colours are a design request even if an unrelated brightness pop fired', () => {
+  for (const phrase of ['adjacent pebbles of the same color', 'neighbouring tiles with the same colour']) {
+    const n = join('I want to avoid ' + phrase + '.', [ep(1, { pops: 3, popKinds: { 'rim-intensity-pop': 3 } })]);
+    assert.equal(n.category, 'feature');
+    assert.equal(n.caught, 'no');
+    assert.ok(!n.why.includes('intensity'));
+  }
+  assert.ok(classify('The colors change color when motion stops.').symptoms.includes('colour'));
+});
+
+test('visible, unfocused hand input gives a qualified replay only for the exact named gesture', () => {
+  const text = 'Scrolling on Star 732 in Safari is really clunky.';
+  const other = safari(81, {sig:'*732', ts:ts-40_000, primaryAction:'turn', actions:['turn','wheel']});
+  const exact = {...safari(82, {sig:'*732', ts:ts-1000, primaryAction:'wheel', skips:32}),
+    focused:false, hidden:false, sleep:false, attended:false, hand:true };
+  const opts = { caughtJerk: () => ({ caught: 'yes', why: 'late frames' }) };
+  const n = join(text, [other,exact], opts);
+  assert.equal(n.episodeId,82);
+  assert.deepEqual(n.evidenceEpisodes,[82]);
+  assert.equal(n.caught,'partly');
+  assert.match(n.why,/without focus/);
+  assert.equal(exact.attended,false);
+  for (const change of [{ts:ts-6000}, {hidden:true}, {sleep:true}, {hand:false}, {sig:'*238'}, {act:'ambient'}]) {
+    assert.equal(join(text,[other,{...exact,...change}],opts).episodeId,81);
+  }
+  const focused = safari(83, {sig:'*732', ts:ts-2000, primaryAction:'wheel'});
+  assert.equal(join(text,[other,exact,focused],opts).episodeId,83);
+});
+
+test('a recorded Safari turn outranks incidental drags and tab returns for rotation', () => {
+  const note = 'The Star 732 rotation on Safari is quite clunky.';
+  for (const act of ['turn', 'surface-turn']) {
+    const intended = safari(71, { sig: '*732', primaryAction: act, ts: ts - 3000 });
+    const controls = ['drag', 'tab-return', 'tab-return-reload'].map((primaryAction, i) =>
+      safari(72 + i, { sig: '*732', primaryAction, skips: 45 }));
+    const n = join(note, [...controls, intended, ep(81, { sig: '*732', primaryAction: act }),
+      safari(82, { sig: '*238', primaryAction: act })]);
+    assert.equal(n.episodeId, 71);
+    assert.deepEqual(n.evidenceEpisodes, [71]);
+    assert.equal(n.caught, 'no');
+    const pinch = safari(84, { sig: '*732', primaryAction: 'zoom-pinch', actions: ['zoom-pinch', act], ts: ts - 1000 });
+    assert.equal(join(note, [...controls, intended, pinch]).episodeId, 84);
+  }
+});
+
 test('an active, corroborated privacy-sized Safari note finds the right browser without claiming public Macs', () => {
   const drag = safari(11, { ts: ts - 25_000 });
   const play = safari(12, { ts: ts - 1_000, primaryAction: 'play', urlHash: 'k=2*32&print=jets&play=1' });
