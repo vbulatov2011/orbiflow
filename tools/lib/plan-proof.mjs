@@ -955,6 +955,43 @@ export const valueOn = (fn, dev, s) => outcome(() => (fn.length >= 3 ? fn(dev, s
 /** A value as a key: the same key for the same value (sameValue), another for another. */
 export const keyOf = (o) => (o.error ? `throws ${o.error.constructor.name}: ${o.error.message}` : inspect(o.value, { depth: 8, breakLength: Infinity, sorted: true, maxArrayLength: Infinity, maxStringLength: Infinity }));
 
+/**
+ * A value a plan module exports, as text (tools/plan-space.mjs --diff, for what no cell compares): two values have the
+ * same text only where nothing that walks them can tell them apart. Stricter than sameValue, which is for a lever's
+ * value: here a record's keys count in their order and a Map's or a Set's entries in theirs (a walk over a table takes
+ * the first that matches), and a function is its source text (a rule inside a table). A string is JSON's, a number
+ * keeps the sign of zero, an array its holes, a regular expression its source and flags, a record its prototype where
+ * that is not Object's; a value met again inside itself is '[Circular]'. Not seen: what a function closes over (a
+ * constant of the module that it reads: a lever that reads the table sees that in its cells), a key that is a symbol
+ * or not enumerable, what another built-in object holds apart from its own fields (a Date), two symbols of one
+ * description.
+ */
+export function exportText(v, seen = new Set()) {
+  if (typeof v === 'string') return JSON.stringify(v);
+  if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v);
+  if (typeof v === 'bigint') return `${v}n`;
+  if (typeof v === 'symbol' || typeof v === 'boolean' || v === undefined || v === null) return String(v);
+  if (typeof v === 'function') return `[function ${v.name || '(anonymous)'}] ${Function.prototype.toString.call(v)}`;
+  if (seen.has(v)) return '[Circular]';
+  seen.add(v);
+  try {
+    const of = (x) => exportText(x, seen), proto = Object.getPrototypeOf(v);
+    const keys = Object.keys(v), fields = (ks) => ks.map((k) => `${JSON.stringify(k)}: ${of(v[k])}`);
+    let body;
+    if (Array.isArray(v)) {
+      body = `[${Array.from({ length: v.length }, (_, i) => (Object.prototype.hasOwnProperty.call(v, i) ? of(v[i]) : '<hole>')).join(', ')}]`;
+      const more = keys.filter((k) => !(String(k >>> 0) === k && (k >>> 0) < v.length));
+      return more.length ? `${body} & { ${fields(more).join(', ')} }` : body;
+    }
+    if (v instanceof Map) body = `{ ${[...v].map(([k, x]) => `${of(k)} => ${of(x)}`).join(', ')} }`;
+    else if (v instanceof Set) body = `{ ${[...v].map(of).join(', ')} }`;
+    else if (v instanceof RegExp) body = `${String(v)} lastIndex ${v.lastIndex}`;
+    const name = proto === Object.prototype ? '' : `${proto === null ? '[null prototype]' : ((proto.constructor && proto.constructor.name) || '[an object of its own]')} `;
+    if (body !== undefined) return `${name}${body}${keys.length ? ` & { ${fields(keys).join(', ')} }` : ''}`;
+    return `${name}{ ${fields(keys).join(', ')} }`;
+  } finally { seen.delete(v); }
+}
+
 /** The name of the dimension that is the level, where a lever has one: tier, tierNow, tierR, lastRenderTier. */
 export const levelOf = (grid) => { const d = grid.dims.find((x) => /^(?:tier\w*|\w*Tier)$/.test(x.name)); return d ? d.name : ''; };
 

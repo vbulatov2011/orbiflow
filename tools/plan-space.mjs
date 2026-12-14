@@ -28,9 +28,12 @@
 //                                               import nothing but each other and the device profile); every
 //                                               lever, row and edge point whose value differs is printed, with the
 //                                               levers added and gone; every value a module exports that is no
-//                                               function, where it changed; and every module that no cell can
-//                                               compare and that changed, came or went (one with no LEVERS, as
-//                                               src/plan-pattern.js, by its code, comments aside): "NOT COMPARED".
+//                                               function, where it changed (a table's keys and a Map's or a Set's
+//                                               entries in their order, a function inside it by its source text:
+//                                               exportText); and every module that no cell can compare and that
+//                                               changed, came or went (one with no LEVERS, as src/plan-pattern.js,
+//                                               by its code: comments and spacing aside, but not a line end, which
+//                                               can end a statement): "NOT COMPARED".
 //                                               --expect-none: exit 1 on any of them
 //   --json                                      the same as JSON
 //   --dir <folder>                              another folder than src/ (the fixture's: test/fixtures/plan/src)
@@ -48,7 +51,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DEVICE_ROWS } from '../src/device-profile.js';
 import { census, compare } from './lib/by-case.mjs';
-import { planFilesOf, loadPlan, rulesOf, gridOf, foldedValues, onRow, unreachableOf, diffLever, levelOf, show, keyOf, regionsOf, WHENS } from './lib/plan-proof.mjs';
+import { planFilesOf, loadPlan, rulesOf, gridOf, foldedValues, onRow, unreachableOf, diffLever, levelOf, show, exportText, regionsOf, WHENS } from './lib/plan-proof.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.join(here, '..');
 const opt = { mode: 'list', lever: '', device: '', commit: '', expectNone: false, json: false, dir: 'src' };
@@ -108,21 +111,34 @@ const findLever = (mods, word) => {
 const whenCounts = (levers) => Object.fromEntries(WHENS.map((w) => [w, levers.filter((l) => l.entry.when === w).length]));
 const isOdd = (l) => typeof l.entry.odd === 'string' && l.entry.odd.trim() !== '';
 const rowOf = (id) => DEVICE_ROWS.find((r) => r.id === id) || stop(2, `no row ${id}: ${DEVICE_ROWS.map((r) => r.id).join(', ')}`);
+const LINE_END = /[\n\r\u2028\u2029]/;
 /**
- * A module's code with its comments taken out and each run of spacing in its code made one blank; its strings,
- * templates and regular expressions as they are. Two versions of a module with no LEVERS are the same where this is.
+ * A module's code with its comments taken out and each run of spacing in its code made one blank, or one line end
+ * where a line end stood in it (in the spacing, or inside a comment of the run): a line end can end a statement, so
+ * `return` with its value on the next line is another module, and so is a comment that holds a line end between them.
+ * Its strings, templates and regular expressions as they are. Two versions of a module with no LEVERS are the same
+ * where this is: a comment, how wide a spacing within a line is, and blank lines are no change; a line broken in
+ * another place is one. (Where tools/lib/plan-proof.mjs misreads a regular expression as a division, after `)`, its
+ * spacing is made one blank like code's.)
  */
 function codeOfModule(text) {
   const out = [];
   let run = '';
-  const flush = () => { if (run) out.push(run.replace(/\s+/g, ' ')); run = ''; };
+  const flush = () => { if (run) out.push(run.replace(/\s+/g, (m) => (LINE_END.test(m) ? '\n' : ' '))); run = ''; };
   for (const r of regionsOf(text)) {
-    if (r.kind === 'comment') run += ' ';
+    if (r.kind === 'comment') run += LINE_END.test(text.slice(r.from, r.to)) ? '\n' : ' ';
     else if (r.kind === 'code') run += text.slice(r.from, r.to);
     else { flush(); out.push(text.slice(r.from, r.to)); }
   }
   flush();
   return out.join('').trim();
+}
+/** Two texts that differ, each shown from a little before the first place they part: [before, after]. */
+function partOf(a, b, width = 120) {
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  const from = Math.max(0, i - 40);
+  return [a, b].map((t) => `${from ? '…' : ''}${t.slice(from, from + width)}${t.length > from + width ? '…' : ''}`);
 }
 /** A lever's values at a level: the one, or the set (the first dozen of a long one, and how many there are). */
 const setOf = (values) => (values.length === 1 ? values[0] : `one of ${values.length}: ${values.slice(0, 12).join(' , ')}${values.length > 12 ? ' , …' : ''}`);
@@ -234,13 +250,14 @@ async function main() {
       else if (b.levers) diff.notCompared.push({ module: name, how: 'it has LEVERS now and had none' });
       else if (codeOfModule(a.text) !== codeOfModule(b.text)) diff.notCompared.push({ module: name, how: 'no LEVERS, and its code changed' });
     }
+    // (a value by its text, exportText: its keys and entries in their order, a function inside it by its source)
     for (const [name, b] of modsNow) {
       const a = modsThen.get(name);
       if (!a) continue;
       const values = (m) => new Map(Object.entries(m.module).filter(([k, v]) => typeof v !== 'function' && k !== 'LEVERS' && k !== 'BASE'));
       const va = values(a), vb = values(b);
       for (const k of [...new Set([...va.keys(), ...vb.keys()])].sort()) {
-        const was = va.has(k) ? keyOf({ value: va.get(k) }) : '(none)', is = vb.has(k) ? keyOf({ value: vb.get(k) }) : '(none)';
+        const was = va.has(k) ? exportText(va.get(k)) : '(none)', is = vb.has(k) ? exportText(vb.get(k)) : '(none)';
         if (was !== is) diff.values.push({ value: `${name}:${k}`, before: was, after: is });
       }
     }
@@ -253,7 +270,7 @@ async function main() {
       for (const c of d.differ) say(`    ${c.row}${Object.keys(c.s).length ? `, ${show(c.s)}` : ''}:  ${c.before}  ->  ${c.after}`);
       if (d.count > d.differ.length) say(`    … and ${d.count - d.differ.length} more`);
     }
-    for (const v of diff.values) say(`value ${v.value}: ${v.before.slice(0, 120)}  ->  ${v.after.slice(0, 120)}`);
+    for (const v of diff.values) { const [was, is] = partOf(v.before, v.after); say(`value ${v.value}: ${was}  ->  ${is}`); }
     for (const n of diff.notCompared) say(`NOT COMPARED, no cells to set against each other: ${n.module}: ${n.how}`);
     const drawn = diff.levers.filter((d) => d.drawn).length, any = diff.differ > 0 || diff.added.length > 0 || diff.gone.length > 0 || diff.values.length > 0 || diff.notCompared.length > 0;
     say(`${diff.levers.length} lever${diff.levers.length === 1 ? '' : 's'} in both, ${diff.cells} cells${drawn ? ` (${drawn} of them drawn, not every cell)` : ''}: ${diff.differ ? `${diff.differ} differ in ${diff.levers.filter((d) => d.count).length} lever${diff.levers.filter((d) => d.count).length === 1 ? '' : 's'}` : 'no cell differs'}; ${diff.added.length} added, ${diff.gone.length} gone; ${diff.values.length} value${diff.values.length === 1 ? '' : 's'} changed; ${diff.notCompared.length} module${diff.notCompared.length === 1 ? '' : 's'} changed that no cell compares`);

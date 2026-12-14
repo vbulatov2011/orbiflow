@@ -21,7 +21,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   regionsOf, codeOf, statementsOf, placeOf, purityFaults, leverFaults, rulesOf, fromOf, repoOf, hasCommit, cutOf, cutText, recut, blocksOf, cutFaults,
-  sameValue, watched, seeded, gridOf, cellAt, walk, freeOf, proveLever, foldedValues, onRow, unreachableOf, diffLever, levelOf,
+  sameValue, exportText, watched, seeded, gridOf, cellAt, walk, freeOf, proveLever, foldedValues, onRow, unreachableOf, diffLever, levelOf,
   movedNumbers, spoilingsOf, spoiled, changesNothingOf, MAX_CELLS, SEED, LEVERS_BASE, CLASS_NAMES, DRESSED_ROWS, DEV_FACTS,
 } from '../tools/lib/plan-proof.mjs';
 import { DEVICE_ROWS, deviceView } from '../src/device-profile.js';
@@ -728,6 +728,66 @@ test('plan-space --diff: a cell that another version of a lever moves is printed
   assert.equal(value.status, 1, value.out + value.err);
   assert.match(value.out, /value plan-fixture\.js:CLASS_COUNT: 5 {2}-> {2}6\n/);
   assert.deepEqual(JSON.parse(diff('--json').out).diff.values, [{ value: 'plan-fixture.js:CLASS_COUNT', before: '5', after: '6' }]);
+
+  // What a reader of an exported value could tell, --diff tells (exportText): a table's keys and a Map's entries in
+  // another order (a walk over them takes the first that matches), and a rule inside a table, by its text. And in a
+  // module with no LEVERS, a line end where it ends a statement: `return` with its value on the next line, or a comment
+  // that holds a line end between them, gives undefined. (Step 0's second review, R2: each of these went through.)
+  const TABLES = 'export const ORDER = Object.freeze({ mobile_low: 2, mobile_mid: 1 });\nexport const RULES = Object.freeze([Object.freeze({ when: (d) => d.isPhone, v: 1 })]);\nexport const BY = new Map([[\'a\', 1], [\'b\', 2]]);\n';
+  const KINDS = 'test/fixtures/plan/src/plan-kinds.js', kindsOf = (body) => `import { GPU_CLASSES } from './device-profile.js';\nexport function kindOf(i) {\n  ${body}\n}\n`, RETURN = 'return GPU_CLASSES[i % 5];';
+  const both = (tables, kinds) => { fs.writeFileSync(path.join(dir, PLAN), planText + tables); fs.writeFileSync(path.join(dir, KINDS), kindsOf(kinds)); };
+  both(TABLES, RETURN);
+  git('add', '-A');
+  assert.equal(git('commit', '-q', '-m', 'three tables, and a module that returns').status, 0);
+  assert.equal(diff('--expect-none').status, 0);
+  for (const [tables, kinds, re] of [
+    [TABLES.replace('{ mobile_low: 2, mobile_mid: 1 }', '{ mobile_mid: 1, mobile_low: 2 }'), RETURN, /\nvalue plan-fixture\.js:ORDER: \{ "mobile_low": 2, "mobile_mid": 1 \} {2}-> {2}\{ "mobile_mid": 1, "mobile_low": 2 \}\n/],
+    [TABLES.replace('(d) => d.isPhone', '(d) => d.isTouch'), RETURN, /\nvalue plan-fixture\.js:RULES: \[\{ "when": \[function when\] \(d\) => d\.isPhone, "v": 1 \}\] {2}-> {2}\[\{ "when": \[function when\] \(d\) => d\.isTouch, "v": 1 \}\]\n/],
+    [TABLES.replace('new Map([[\'a\', 1], [\'b\', 2]])', 'new Map([[\'b\', 2], [\'a\', 1]])'), RETURN, /\nvalue plan-fixture\.js:BY: Map \{ "a" => 1, "b" => 2 \} {2}-> {2}Map \{ "b" => 2, "a" => 1 \}\n/],
+    [TABLES, 'return\n    GPU_CLASSES[i % 5];', /\nNOT COMPARED, no cells to set against each other: plan-kinds\.js: no LEVERS, and its code changed\n/],
+    [TABLES, 'return /*\n    */ GPU_CLASSES[i % 5];', /\nNOT COMPARED, no cells to set against each other: plan-kinds\.js: no LEVERS, and its code changed\n/],
+  ]) {
+    both(tables, kinds);
+    const r = diff('--expect-none');
+    assert.equal(r.status, 1, `${kinds} ${tables}: ${r.out}${r.err}`);
+    assert.match(r.out, re);
+    assert.match(r.out, /; 1 value changed; 0 modules changed|; 0 values changed; 1 module changed/);
+  }
+  // None of these is a change: the same values written otherwise; a comment within a line; blank lines, the spacing
+  // within a line, and a comment at a line's end.
+  for (const [tables, kinds] of [
+    [TABLES.replace('{ mobile_low: 2, mobile_mid: 1 }', '{\n  mobile_low: 2,\n  mobile_mid: 1,\n}').replace('[[\'a\', 1], [\'b\', 2]]', '[["a", 1],   ["b", 2]]'), 'return /* the class */ GPU_CLASSES[i % 5];'],
+    [TABLES.replace('{ when:', '{\n  when:'), '\n\n  return  GPU_CLASSES[i  %  5]; // the class\n'],
+  ]) {
+    both(tables, kinds);
+    const r = diff('--expect-none');
+    assert.equal(r.status, 0, `${kinds} ${tables}: ${r.out}${r.err}`);
+    assert.match(r.out, /; 0 values changed; 0 modules changed that no cell compares\n$/);
+  }
+  // (a function inside a table is its text: written otherwise, even by a blank, it is told, and a lane says why)
+  both(TABLES.replace('(d) => d.isPhone', '(d) =>  d.isPhone'), RETURN);
+  assert.match(diff('--expect-none').out, /\nvalue plan-fixture\.js:RULES: .* {2}-> {2}.*\(d\) => {2}d\.isPhone/);
+});
+
+test('exportText: a value a plan module exports as text, the same only where nothing that walks it can tell two apart', () => {
+  const same = [
+    [{ a: 1, b: [1, { c: NaN }] }, { a: 1, b: [1, { c: NaN }] }], [new Map([['a', { b: 1 }]]), new Map([['a', { b: 1 }]])], [new Set([1, 'x']), new Set([1, 'x'])],
+    [Object.freeze({ when: (d) => d.isPhone }), { when: (d) => d.isPhone }], [/a+b/g, /a+b/g], [new Float32Array([1, 2]), new Float32Array([1, 2])], [[1, , 3], [1, , 3]], // eslint-disable-line no-sparse-arrays
+  ];
+  same.forEach(([a, b], i) => assert.equal(exportText(a), exportText(b), `the same, pair ${i}`));
+  const apart = [
+    [{ a: 1, b: 2 }, { b: 2, a: 1 }], [new Map([[1, 1], [2, 2]]), new Map([[2, 2], [1, 1]])], [new Set([1, 2]), new Set([2, 1])],
+    [{ when: (d) => d.isPhone }, { when: (d) => d.isTouch }], [{ when: (d) => d.isPhone }, { when: (e) => e.isPhone }], [0, -0], ['a b', 'a  b'], [1, '1'], [1, 1n], [undefined, 'undefined'], [null, 'null'],
+    [[1, , 3], [1, undefined, 3]], [/a/g, /a/i], [new Float32Array([1]), new Float64Array([1])], [new Float32Array([1]), { 0: 1 }], [Object.create(null), {}], [[1, 2], { 0: 1, 1: 2 }], // eslint-disable-line no-sparse-arrays
+    [{ a: { b: 1 } }, { a: { b: 2 } }], [{ a: 1 }, { a: 1, b: undefined }], [Object.assign([1], { x: 2 }), [1]], [new Map([['a', 1]]), new Set(['a'])],
+  ];
+  apart.forEach(([a, b], i) => assert.notEqual(exportText(a), exportText(b), `apart, pair ${i}: ${exportText(a)}`));
+  const loop = { a: 1 };
+  loop.self = loop;
+  assert.equal(exportText(loop), '{ "a": 1, "self": [Circular] }');
+  const twice = { x: 1 };
+  assert.equal(exportText({ p: twice, q: twice }), '{ "p": { "x": 1 }, "q": { "x": 1 } }', 'met twice, not inside itself: no circle');
+  assert.equal(exportText(Object.freeze({ mobile_low: 2, when: (d) => d.isPhone })), '{ "mobile_low": 2, "when": [function when] (d) => d.isPhone }');
 });
 
 test('plan-mutate on the fixture: it lists its spoilings, fails where one lives, and passes where each fails or is listed', (t) => {
