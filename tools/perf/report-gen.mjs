@@ -326,12 +326,6 @@ export function summarizeRun(scenarios, meta) {
   };
 }
 
-function fmtSignedDelta(delta, digits = 1, unit = '') {
-  if (!Number.isFinite(delta) || Math.abs(delta) < 0.05) return '';
-  const sign = delta > 0 ? '+' : '';
-  return `${sign}${delta.toFixed(digits)}${unit}`;
-}
-
 function renderSpotlightSvg(datasets) {
   const spotlightIds = [
     'uhp-23i-chain-fling',
