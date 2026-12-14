@@ -17,6 +17,8 @@ import {
   buildCuspPacing as buildCuspPacingState,
   isPureCuspWell,
 } from './fluid-gl-cusps.js';
+import { withClass } from './device-profile.js';
+import * as plan from './plan-fluid-step.js';
 
 function packBatchJetHeader(buf, offCol, offRng, jetIdx, color, push, startIdx, copyCount, radius, dyeRadius) {
   const j4 = jetIdx * 4;
@@ -582,15 +584,27 @@ export function applySplatBatch(ctx, queue, fuseSync, dyeOnly = false) {
   return didAny;
 }
 
+// What the sphere's step hands its levers (src/plan-fluid-step.js), and what they give back: records made once and
+// filled before each call, so that a step allocates nothing for them.
+const sphereStepS = {
+  childCoveredS: false, sphereChildDeep: false, forceStep: false, kItersS: undefined, dt: 0, stepOpts: null, kAdvS: undefined,
+  gpuHot: false, stepCount: 0,
+};
+const sphereStepOut = {
+  tabletTouchS: false, tabletSphereCadence: false, runParentSphereStep: false, parentSphereIters: undefined, parentSphereDt: 0,
+  parentAdvS: undefined,
+};
+
 function stepSphereFrame(ctx, dt, stepOpts, state) {
   const sg = ctx.ensureSphereGL();
   if (!sg) return false;
   const { isPlaying, isPainting, playOrPaint, surrogateOn, mAlpha, tierNow, forceStep } = state;
   const { isPhone, isTouch, splatQueue, pendingParentSphereSplats, pendingTransitions, perfHooks } = ctx;
   const gpuClassS = (stepOpts && stepOpts.gpuClass) || ctx.glGpuClass;
+  // (the step's view of the device: its GL context's, under the class the call names where it names one)
+  const devS = withClass(ctx.devGl, stepOpts && stepOpts.gpuClass);
   const isZoomingS = !!(stepOpts && stepOpts.zooming);
   const swipeFastS = !isZoomingS && !playOrPaint && !!(stepOpts && stepOpts.swipeFast);
-  const tabletTouchS = !isPhone && (gpuClassS === 'tablet_high' || isTouch);
   let kItersS = stepOpts && Number.isFinite(stepOpts.pressureIters) ? stepOpts.pressureIters : undefined;
   if (kItersS === undefined) {
     const rawK = ctx.readKnob('fluid.pressureIters');
@@ -611,16 +625,18 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
   const sphereZoomGL = ctx.sphereZoomGL;
   const childCoveredS = !!(sphereZoomGL && sphereZoomGL.isActive() && sphereZoomGL.blendWeight() > 0.25 && !isPainting);
   const sphereChildDeep = !!(childCoveredS && sphereZoomGL.blendWeight() > 0.70);
-  const tabletSphereCadence = tabletTouchS && childCoveredS;
-  const parentStepPeriod = tabletSphereCadence
-    ? ((sphereChildDeep || ctx.gpuHot) ? 6 : 4)
-    : (sphereChildDeep ? 4 : (childCoveredS ? 2 : 1));
-  const runParentSphereStep = !childCoveredS || (ctx.stepCount % parentStepPeriod) === 0 || forceStep;
-  const parentSphereIters = (sphereChildDeep || tabletSphereCadence)
-    ? Math.min(Number.isFinite(kItersS) ? kItersS : 10, 4)
-    : (childCoveredS ? Math.min(Number.isFinite(kItersS) ? kItersS : 10, 6) : kItersS);
-  const parentSphereDt = childCoveredS ? Math.min(1 / 15, dt * parentStepPeriod) : dt;
-  const parentAdvS = (tabletSphereCadence || (childCoveredS && ctx.gpuHot)) && !(stepOpts && stepOpts.dyeAdvect) ? 'semilag' : kAdvS;
+  sphereStepS.childCoveredS = childCoveredS;
+  sphereStepS.sphereChildDeep = sphereChildDeep;
+  sphereStepS.forceStep = forceStep;
+  sphereStepS.kItersS = kItersS;
+  sphereStepS.dt = dt;
+  sphereStepS.stepOpts = stepOpts;
+  sphereStepS.kAdvS = kAdvS;
+  sphereStepS.gpuHot = ctx.gpuHot;
+  sphereStepS.stepCount = ctx.stepCount;
+  const {
+    tabletTouchS, tabletSphereCadence, runParentSphereStep, parentSphereIters, parentSphereDt, parentAdvS,
+  } = plan.sphereStep(devS, sphereStepS, sphereStepOut);
 
   let ok = true;
   if (runParentSphereStep) {
