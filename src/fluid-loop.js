@@ -22,6 +22,8 @@ import { defineKnob, knob, knobDefs, onKnobsChange } from './knobs.js';
 import { request as defaultRequest, later as defaultLater, cancelLater as defaultCancelLater } from './loop.js';
 import { speedAfter, swipeGain } from './swipe-force.js';
 import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
+import { deviceView } from './device-profile.js';
+import { engineRetuning } from './plan-fluid-loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -317,6 +319,9 @@ export function createFluidLoop(deps) {
   const baseIters = glInitStats.pressureIters;
   const isPhoneGl = !!glInitStats.isPhone;
   const isTabletGl = !isPhoneGl && ((typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1));
+  // (what the levers of src/plan-fluid-loop.js are handed of the device: the view of the engine's own phone flag as its
+  // stats hold it, with no touch and no class; that file's head says why)
+  const devLoop = deviceView(glInitStats);
   defineKnob('fluid.pressureIters', [14, 10, 8, 6, 5, 4], baseIters);
   defineKnob('fluid.dyeAdvect', ['maccormack', 'semilag'], 'maccormack');
   defineKnob('fluid.displayFilter', ['catmull', 'bilinear'], 'catmull');
@@ -387,9 +392,11 @@ export function createFluidLoop(deps) {
   /** What the Fluid print is told beyond its own numbers: the two things the list of prints sets for every ink. */
   const fluidTuning = () => ({ viscosity: jetsViscosity, multiscale: jetsMultiscale, dyeOnly: false });
 
+  const retuningIn = { printKind: '', jetsTuning: null, fluidTuning: null };
   const applyEngineTuning = (reason) => {
     if (!isFluidPrint()) return;
-    fluidGL.setTuning(deps.getPrintKind() === 'jets' ? jetEngineFor(fluidDomain) : fluidTuning());
+    retuningIn.printKind = deps.getPrintKind(); retuningIn.jetsTuning = jetEngineFor(fluidDomain); retuningIn.fluidTuning = fluidTuning();
+    fluidGL.setTuning(engineRetuning(devLoop, retuningIn));
     fluidNeedsRender = true;
     reqFrame(reason);
   };

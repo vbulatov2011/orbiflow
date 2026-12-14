@@ -1,0 +1,18 @@
+// plan-fluid-loop.mjs — the old lines of lane F's levers (src/plan-fluid-loop.js), as they stand in src/fluid-loop.js
+// at df5c945.
+//
+// Each block between `//<<<` and `//>>>` was cut from git by `node tools/lib/plan-proof.mjs cut <file>:<lines>` and is
+// never edited: the test sets it against git's lines byte for byte. Around a block stands only what makes it a function
+// of the names its lines left free: one parameter, destructured (test/plan-fluid-loop.test.js's `free` fills it from a
+// cell, the loop's own calls answered as the loop's readers answer them); where a line hands its value to an effect, a
+// stand-in for the effect that keeps what it was handed; and the return. Nothing here runs when the file is loaded.
+
+/** The engine's numbers when the page's viscosity or multiscale changes (applyEngineTuning). */
+export function engineRetuning({ deps, jetEngineFor, fluidDomain, fluidTuning }) {
+  let tuned;
+  const fluidGL = { setTuning: (t) => { tuned = t; } };
+  //<<< src/fluid-loop.js:392
+    fluidGL.setTuning(deps.getPrintKind() === 'jets' ? jetEngineFor(fluidDomain) : fluidTuning());
+  //>>>
+  return tuned;
+}

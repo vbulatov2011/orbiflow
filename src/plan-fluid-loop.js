@@ -1,0 +1,41 @@
+// plan-fluid-loop.js — the decisions of src/fluid-loop.js by print and level, moved out of it word for word: lane F of
+// the levers' wave (docs/reports/skips-ghosts-refactors, request r7; his words, Sun 13 Dec 2026, 12:06: "The 706
+// places to decide how to draw frame is too much. It needs to be centralized", and 13:07: "refactor things without
+// changing functionality"). Each lever is a run of the loop's old lines with its names bound. The lines as git has
+// them at BASE stand in test/legacy/plan-fluid-loop.mjs, and test/plan-fluid-loop.test.js proves each lever is its
+// lines on every cell (the steps: the head of tools/lib/plan-proof.mjs). Nothing here was mended: what looks odd is
+// said in the lever's `odd`.
+//
+// How the old lines were bound (the page's step 3):
+//   - A call that asks for something that is no plain fact has a name of s in its place, and the loop puts the call's
+//     answer there: deps.getPrintKind() is printKind; jetEngineFor(<the piece>) is jetsTuning and fluidTuning() is
+//     fluidTuning (the loop makes both records before it asks; making one does nothing but make it).
+//   - A line that hands its value to an effect (fluidGL.setTuning(…)) moves as its value, `return <the value>;`, and
+//     the loop hands the lever's answer to the effect, which stays where it was.
+//
+// The view a lever is handed. The loop holds one flag of the device, the engine's own (fluidGL.stats().isPhone), and
+// no class: its levers are handed deviceView(glInitStats), the view of that flag alone (no touch, no class: the stats
+// carry no isTouch). On a phone that is a phone with no touch, so the proof adds DRESSED_ROWS.
+
+export const BASE = 'df5c945';
+
+/**
+ * The engine's numbers when the page's viscosity or multiscale changes (applyEngineTuning): the Jets' own, or the
+ * Fluid's. The loop hands the answer to fluidGL.setTuning.
+ */
+export function engineRetuning(dev, s) {
+  const { printKind, jetsTuning, fluidTuning } = s;
+    return printKind === 'jets' ? jetsTuning : fluidTuning;
+}
+
+export const LEVERS = Object.freeze({
+  engineRetuning: {
+    from: 'src/fluid-loop.js:392',
+    dev: 'none',
+    when: 'event',
+    reads: ['printKind', 'jetsTuning', 'fluidTuning'],
+    // (the two records stand in by a name each: the lever hands one on and looks into neither)
+    edges: { printKind: ['jets', 'fluid', 'waves'], jetsTuning: ['the Jets\' numbers'], fluidTuning: ['the Fluid\'s numbers'] },
+    odd: '',
+  },
+});
