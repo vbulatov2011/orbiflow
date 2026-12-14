@@ -1489,7 +1489,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     childActiveNow: false, chart: 'disc', tierR: 0, wantDyeRes: 0, DYE_RES: 0,
     rawTapCap: 8, fastTouchShut: false, shut: false, kindNow: 'H', tapCap: 8,
     wPx: 0, hPx: 0, zoom: 1, travelPx: 0, nTaps: 0,
+    shutOpen: 0, useFastShutter: true, currentDomain: null, useBilinear: 0,
   };
+  const shutOut = { wideTabletUhpShut: false, shutFilter: 0 };
   const renderOut = {
     fidelityPpt: 1.0,
     fidelityCenterPpt: 1.0,
@@ -1953,12 +1955,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         if (shut) shutCount++;
         lastShut = shut ? { taps: nTaps, open: shutOpen } : null;
         ctx.lastFlowTaps = null;
-        const tierBilinearShut = tierR >= 1 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35);
-        const deskBilinearShut = nTaps >= 6 && (wPx * hPx > 1.35e6 || kindNow === 'S') && (mAlphaR >= 0.25 || kindNow === 'S');
-        const tabletUhpShut = !!(shut && useFastShutter && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 1.2e6);
-        const wideDeskUhpShut = !!(shut && useFastShutter && currentDomain.kind === 'H' && chart === 'uhp' && wPx * hPx > 3.2e6);
-        const wideTabletUhpShut = !!(shut && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 2.2e6);
-        const shutFilter = (useBilinear || wideTabletUhpShut || tabletUhpShut || wideDeskUhpShut || (shut && useFastShutter && (tierBilinearShut || deskBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0;
+        // (the filter under the shutter: src/plan-fluid.js, `shutterFilter`, of the frame's view; two values)
+        renderS.tierR = tierR; renderS.activeMovingTouch = activeMovingTouch; renderS.mAlphaR = mAlphaR; renderS.nTaps = nTaps;
+        renderS.shutOpen = shutOpen; renderS.wPx = wPx; renderS.hPx = hPx; renderS.kindNow = kindNow; renderS.shut = shut;
+        renderS.useFastShutter = useFastShutter; renderS.currentDomain = currentDomain; renderS.chart = chart; renderS.useBilinear = useBilinear;
+        fluidPlan.shutterFilter(devNow, renderS, shutOut);
+        const wideTabletUhpShut = shutOut.wideTabletUhpShut;
+        const shutFilter = shutOut.shutFilter;
         const tabletHeavyR = (gpuClassNow === 'tablet_high' || (!isPhone && isTouch))
           && ((cuspGL && cuspGL.count() > 0 && ctx.lastCuspCadence !== 'off')
             || currentDomain.kind === 'S'

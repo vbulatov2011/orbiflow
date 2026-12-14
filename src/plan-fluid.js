@@ -518,6 +518,27 @@ export function sphereTaps(dev, s) {
   return nTaps;
 }
 
+/**
+ * The filter the shutter samples with: the cheap one (1) under the cheap display filter; in the half-plane on a tablet
+ * over 2.2 Mpx (and then the moving picture is drawn smaller: movingLeastNext reads wideTabletUhpShut), and over 1.2
+ * Mpx with the fast shutter; in the half-plane on any device over 3.2 Mpx; at a lowered level when the picture moves
+ * fast; under 6 exposures or more in a large picture or on a sphere; on a phone in fast motion. Of the frame's view.
+ * Several values: out.wideTabletUhpShut and out.shutFilter, both at every call.
+ */
+export function shutterFilter(dev, s, out) {
+  const { isPhone, isTouch } = dev, gpuClassNow = dev.gpuClass;
+  const { tierR, activeMovingTouch, mAlphaR, nTaps, shutOpen, wPx, hPx, kindNow, shut, useFastShutter, currentDomain, chart, useBilinear } = s;
+        const tierBilinearShut = tierR >= 1 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35);
+        const deskBilinearShut = nTaps >= 6 && (wPx * hPx > 1.35e6 || kindNow === 'S') && (mAlphaR >= 0.25 || kindNow === 'S');
+        const tabletUhpShut = !!(shut && useFastShutter && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 1.2e6);
+        const wideDeskUhpShut = !!(shut && useFastShutter && currentDomain.kind === 'H' && chart === 'uhp' && wPx * hPx > 3.2e6);
+        const wideTabletUhpShut = !!(shut && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 2.2e6);
+        const shutFilter = (useBilinear || wideTabletUhpShut || tabletUhpShut || wideDeskUhpShut || (shut && useFastShutter && (tierBilinearShut || deskBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0;
+  out.wideTabletUhpShut = wideTabletUhpShut;
+  out.shutFilter = shutFilter;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -845,5 +866,30 @@ export const LEVERS = Object.freeze({
     // a px gives a whole count (20) or crosses one when moved (18); a count under and at the caps)
     edges: { wPx: [1000, 1800, 1850], hPx: [1000], zoom: [1, 1.9, 2], travelPx: [11, 12, 13, 18, 20, 30], nTaps: [2, 8] },
     odd: '',
+  },
+  shutterFilter: {
+    from: 'src/fluid-gl.js:1956-1961',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['tierR', 'activeMovingTouch', 'mAlphaR', 'nTaps', 'shutOpen', 'wPx', 'hPx', 'kindNow', 'shut', 'useFastShutter',
+      'currentDomain', 'currentDomain.kind', 'chart', 'useBilinear'],
+    // (the motion about 0.25, 0.35 and 0.40; the picture (1000 px by the second side) at and just over 1.2, 1.35, 2.2
+    // and 3.2 Mpx, and small; the exposures about 6, the shutter's opening about 1.35; the half-plane and another chart)
+    edges: {
+      tierR: [0, 1],
+      activeMovingTouch: [false, true],
+      mAlphaR: [0, 0.24, 0.25, 0.34, 0.35, 0.39, 0.40],
+      nTaps: [5, 6],
+      shutOpen: [1, 1.35, 1.36],
+      wPx: [1000],
+      hPx: [100, 1200, 1250, 1350, 1355, 2200, 2250, 3200, 3250],
+      kindNow: ['S', 'H'],
+      shut: [false, true],
+      useFastShutter: [false, true],
+      currentDomain: [{ kind: 'H' }, { kind: 'E' }],
+      chart: ['uhp', 'disc'],
+      useBilinear: [0, 1],
+    },
+    odd: 'deskBilinearShut asks no device, though its name says desk, and wideDeskUhpShut neither; the tablet\'s rules test any touch device that is no phone, or the class tablet_high',
   },
 });

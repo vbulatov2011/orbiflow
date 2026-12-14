@@ -308,6 +308,19 @@ export function sphereTaps({ wPx, hPx, zoom, travelPx, nTaps: counted }) {
   return nTaps;
 }
 
+/** The filter the shutter samples with (render): the frame's class, the flags, the shutter, the motion, the picture. */
+export function shutterFilter({ tierR, activeMovingTouch, mAlphaR, nTaps, shutOpen, wPx, hPx, kindNow, shut, useFastShutter, currentDomain, chart, isPhone, isTouch, gpuClassNow, useBilinear }) {
+  //<<< src/fluid-gl.js:1956-1961
+        const tierBilinearShut = tierR >= 1 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35);
+        const deskBilinearShut = nTaps >= 6 && (wPx * hPx > 1.35e6 || kindNow === 'S') && (mAlphaR >= 0.25 || kindNow === 'S');
+        const tabletUhpShut = !!(shut && useFastShutter && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 1.2e6);
+        const wideDeskUhpShut = !!(shut && useFastShutter && currentDomain.kind === 'H' && chart === 'uhp' && wPx * hPx > 3.2e6);
+        const wideTabletUhpShut = !!(shut && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 2.2e6);
+        const shutFilter = (useBilinear || wideTabletUhpShut || tabletUhpShut || wideDeskUhpShut || (shut && useFastShutter && (tierBilinearShut || deskBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0;
+  //>>>
+  return { wideTabletUhpShut, shutFilter };
+}
+
 /**
  * The picture's pixel budget by class and level: src/fluid-gl-programs.js's resolveMaxRenderArea, its body (the
  * parameter has the function's own default). POWERVR_D_RE, that module's constant at its line 35, comes in as the
