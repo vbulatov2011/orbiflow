@@ -169,8 +169,8 @@ function paintBadOrbifold(ctx, { o, W, H, cx, cy, Rpx, dark, ground, ink }) {
  * Create a stateful spherical/bad 2D canvas painter holding per-disc scratch buffers
  * and the stereographic/Peirce drawer instance.
  */
-export function createSpherePainter() {
-  const drawSphereProjected = createSphereDrawer();
+export function createSpherePainter(labelTracker) {
+  const drawSphereProjected = createSphereDrawer(labelTracker);
   let s2x = new Float64Array(64), s2y = new Float64Array(64);
   const _outP = [0, 0, 0], _pq = [0, 0];
 
@@ -327,9 +327,12 @@ export function createSpherePainter() {
         for (const c of refSc.cones || []) {
           if (c.f !== f || !c.p) continue;
           const p = useViewOnRef ? apply3(viewS, c.p) : c.p;
-          if (p[2] > 0.15 && (!bestP || p[2] > bestP[2])) bestP = p;
+          if (p[2] > 0.15) {
+            labelTracker?.candidate(f, cx + Rpx * p[0], cy - Rpx * p[1] - 14);
+            if (!bestP || p[2] > bestP[2]) bestP = p;
+          }
         }
-        if (bestP) drawNamePill(ctx, text, cx + Rpx * bestP[0], cy - Rpx * bestP[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
+        if (bestP) drawNamePill(ctx, text, cx + Rpx * bestP[0], cy - Rpx * bestP[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f);
       }
     } else if (sphereChart === 'stereo' || sphereChart === 'projdisc' || sphereChart === 'lambert') {
       const zLim = sphereChart === 'projdisc' ? -0.02 : (sphereChart === 'lambert' ? -0.995 : G.zCut);
@@ -346,10 +349,11 @@ export function createSpherePainter() {
           const px = _outP[0], py = _outP[1];
           if (discClip && (px - cx) * (px - cx) + (py - cy) * (py - cy) > (Rpx + 1) * (Rpx + 1)) continue;
           if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
+          labelTracker?.candidate(f, px, py - 14);
           const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
           if (d2 < bestD2) { bestD2 = d2; best = [px, py]; }
         }
-        if (best) drawNamePill(ctx, text, best[0], best[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
+        if (best) drawNamePill(ctx, text, best[0], best[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f);
       }
     } else {
       const markTiles = peirceVisibleTiles(G, 1.2 * PEIRCE_K);
@@ -364,13 +368,14 @@ export function createSpherePainter() {
           const tile = markTiles[ti], s = tile.even ? 1 : -1;
           const px = G.cx + G.S * (tile.m * PEIRCE_TILE + s * u0 + G.ox), py = G.cy - G.S * (tile.n * PEIRCE_TILE + s * v0 + G.oy);
           if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
+          labelTracker?.candidate(c.f, px, py - 14);
           const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
           if (d2 < bestD2[c.f]) { bestD2[c.f] = d2; bestPerF[c.f] = [px, py]; }
         }
       }
       for (let f = 0; f < nS; f++) {
         const best = bestPerF[f];
-        if (best) drawNamePill(ctx, o.names[f], best[0], best[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
+        if (best) drawNamePill(ctx, o.names[f], best[0], best[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f);
       }
     }
   }
@@ -643,8 +648,11 @@ export function createSpherePainter() {
         const text = o.names[f];
         if (!text) continue;
         let best = null;
-        for (const c of byFS[f]) if (c.p && c.p[2] > 0.15 && (!best || c.p[2] > best.p[2])) best = c;
-        if (best) drawNamePill(ctx, text, cx + Rpx * best.p[0], cy - Rpx * best.p[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
+        for (const c of byFS[f]) if (c.p && c.p[2] > 0.15) {
+          labelTracker?.candidate(f, cx + Rpx * c.p[0], cy - Rpx * c.p[1] - 14);
+          if (!best || c.p[2] > best.p[2]) best = c;
+        }
+        if (best) drawNamePill(ctx, text, cx + Rpx * best.p[0], cy - Rpx * best.p[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f);
       }
     }
 

@@ -2029,6 +2029,9 @@
       ['viewport-clip', 'Clipped view'],
       ['local-figure-pop', 'Figure pop'],
       ['surface-faceting', 'Faceted handle'],
+      ['surface-alias-risk', 'Surface aliasing risk'],
+      ['cut-band-jagged', 'Jagged cut band'],
+      ['feature-label-jump', 'Label jump'],
       ['zoom-cadence-jerk', 'Zoom jerk'],
     ]);
 
@@ -2038,7 +2041,7 @@
       if (k === 'drs-flicker' || k === 'drs-thrash') return 'badge-flicker';
       if (k === 'cold-start-hitch' || k === 'view-switch-stall' || k === 'visual-stall') return 'badge-hitch';
       if (k === 'tab-return-reload' || k === 'tab-return') return 'badge-reload';
-      if (k === 'comma-screen-fill' || k === 'border-stray-ink' || k === 'viewport-clip' || k === 'local-figure-pop' || k === 'surface-faceting') return 'badge-render-bug';
+      if (k === 'comma-screen-fill' || k === 'border-stray-ink' || VISUAL_LABELS.has(k)) return 'badge-render-bug';
       if (k === 'play-dir-flip') return 'badge-nav';
       if (k === 'moderate-ghosting' || k === 'severe-ghosting') return 'badge-ghost';
       return 'badge-anom';
@@ -3727,6 +3730,11 @@
             if (av === null || av === undefined || av === '') continue;
             if (pop && av === 0 && ['dL', 'dHF', 'dFine', 'speedPx'].includes(ak)) continue;
             if (ak === 'offsetPx') parts.push(`offset ${av} CSS px`);
+            else if (ak === 'aliasTeeth') parts.push(`${av} repeated teeth`);
+            else if (ak === 'aliasPeriodPx') parts.push(`period ${av} CSS px`);
+            else if (ak === 'bandErrorPx') parts.push(`band error ${av} CSS px`);
+            else if (ak === 'bandsJagged') parts.push(`${av} of ${an?.bandsChecked ?? '?'} bands jagged`);
+            else if (ak === 'bandsChecked' && an?.bandsJagged != null) continue;
             else if (ak === 'durationMs') parts.push(`${av} ms`);
             else if (ak === 'heldFrames') parts.push(`${av} held frames`);
             else if (ak === 'px') parts.push(`${av} px`);

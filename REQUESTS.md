@@ -10733,3 +10733,134 @@ With a long hyperbolic walk, normalizing a distant matrix can amplify rounding e
 - **Principle 11.** The M4 iPad Safari drag on the 09:17 pose went from two local figure anomalies before the rendering change to none in 105 frames after. The 64 px induced clip was still detected. In the Pixel 9 comparison Android showed 9 late pictures on the new build, all covered by 8 skip entries, and 10 of 10 on the prior build. The device tool reported no missing or unmatched skip entries among the frames it could compare. Neither run was sent to the live collector.
 
 **Waiting for his look.** [MacBook, stereographic Jets](https://yaroslavvb.github.io/orbiflow/#k=332&chart=stereo&print=jets&v=0.4518356_0.2962523_-0.7122352_0.4481075) and [M4 iPad, o× Surface](https://yaroslavvb.github.io/orbiflow/#k=ox&p=aAb&c=2_0_1_o0/2.4_0_2_x0&chart=uhp&print=pebbles&marks=0&v=0_0.0988870184_1.4154915347_1.7411832264_f&eye=0.16_-0.396_1.589_3.025&tab=surface&dec=0).
+
+
+### Comparing the two Pixels with Android
+
+> pixel 10 and pixel 9 are available through Wi-Fi debug mode.
+>
+> pixel 10 is connected through usb debugging, but should also be available on wifi
+
+**Class.** Verify the detector independently of the counter it drives. The Pixel 9 ran over Wi-Fi. Both connections appeared for the Pixel 10 Pro XL and the comparison used USB. The Clocks swipe on the Pixel 10 found 8 late pictures and one lost picture over 71 comparisons. The page covered all nine. During Play all 15 introduced stalls had a nearby event, with 14 late pictures in their windows. The first stall had no preceding Android picture to compare. Of the 536 comparable intervals, all 27 that were late were seen. Android could not be matched to 43 timed frames. One of the 25 page events (46 skips) was inside a 533 ms hole in Android's record. The comparison now marks missing evidence separately from a contradicted event and fails either case. These are local device tests. No synthetic sample was uploaded. The scheduled device job needs renewed approval for the changed code.
+
+## Mon 14 Dec 2026, 13:12, spoken — [n-1214-131207](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-131207)
+
+> Feedback for UrbiFlow when I'm quickly spinning the 333 sheep; there's artifacts, strange artifact, or moire at
+> the very top of the bowl.
+
+**Telemetry**, 13:08 to 13:16 (26 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+  3572x2948 and 2602x2014; 11 episodes, 86 skips, 0 pops, ghost 0.94, soft, 57.5 fps (min1s 50)@60Hz,
+  i95=17.7/iWorst=67.04ms, workMax=116.64ms, hoMax=30.8ms, gpuQ=27.6ms, slowFrames=61, onsetSkips=4,
+  anomalies=10(cold-start-hitch,moderate-ghosting,severe-ghosting); ambient, drag, surface-turn
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `o**` · jets · disc, zoom 1, picture
+  2602x1928; 4 episodes, 11 skips, 0 pops, ghost 1.05, blurry, 58.1 fps (min1s 58)@60Hz, i95=17.6/iWorst=33.33ms,
+  workMax=9.87ms, hoMax=9.07ms, gpuQ=16.3ms, slowFrames=9,
+  anomalies=4(noop-click,severe-ghosting,moderate-ghosting); noop-click, drag, print-menu
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `o**` · chain · disc, zoom 1, picture
+  2602x1928 and 632x652; 8 episodes, 8 skips, 9 pops, ghost 0.44, 57.4 fps (min1s 54)@60Hz, i95=17.6/iWorst=66.66ms,
+  workMax=27.07ms, hoMax=16.34ms, slowFrames=26, onsetSkips=3,
+  anomalies=5(drs-thrash,moderate-ghosting,wheel-cadence-jerk); drag, zip, zip-scrub, tab, decompose
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `dadbe22` (Orbiflow), on GitHub Pages: `3333` · chain · disc, zoom
+  1, picture 852x852; 1 episode, 0 skips, 0 pops, 60Hz, anomalies=1(tab-return); tab-return (nobody at it)
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `2××` · pebbles · disc, zoom 1,
+  picture 3572x2948; 2 episodes, 0 skips, 0 pops, 60Hz, anomalies=1(tab-return); tab-return, idle-sleep (nobody at
+  it)
+- nearest to the note: episode 15930 on macOS 26 · Chrome 158 · M5 Max, ended 13:12:08, `3333` · jets · disc, 18
+  skips and 0 pops in 257 frames, 58 fps (min1s 57.1)@60Hz, i95=17.6/iWorst=33.33ms, workMax=13.27ms, hoMax=12.6ms,
+  slowFrames=9, anomalies=1(severe-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=0_2.7682030894_0.6110204499_-2.37970828&eye=2.532_0.748_1_-2.614&tab=surface
+  . Replay: `node tools/repro-episode.mjs 15930`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797282727000&padSec=240&compact=1&limit=200`
+
+**Class.** A repeated edge pattern during a Surface turn. Check the projected outline while the surface turns, against a still and simple gradients. Episode 15930 and its neighbours 15929 and 15931 have no pops despite the report. Distinguish a measured aliasing risk from a confirmed defect.
+
+## Mon 14 Dec 2026, 13:15, spoken — [n-1214-131537](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-131537)
+
+> Feedback to OrbiFlow: I just did a cut of the O star-style on my computer, and when I highlight the handle, the
+> yellow—uh, the yellow band marking the cut—it's a little jagged on one side. So there are 4 bands, and 2 of them
+> are jagged on the inside edge.
+
+**Telemetry**, 13:11 to 13:19 (39 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `o**` · chain · disc, zoom 1, picture
+  2602x1928 and 632x652; 9 episodes, 8 skips, 10 pops, ghost 0.9, 57.4 fps (min1s 54)@60Hz, i95=17.6/iWorst=66.66ms,
+  workMax=28.28ms, hoMax=16.34ms, gpuQ=5.9ms, slowFrames=29, onsetSkips=5,
+  anomalies=7(drs-thrash,moderate-ghosting,wheel-cadence-jerk); drag, zip, zip-scrub, tab, decompose
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `223` · chain · globe, zoom 1,
+  picture 1918x1928; 1 episode, 0 skips, 0 pops, 60 fps (min1s 60)@60Hz, i95=16.7/iWorst=17.2ms, workMax=24.47ms,
+  hoMax=8.6ms, slowFrames=5, onsetSkips=2; drag
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `432` · chain · globe, zoom 1,
+  picture 1918x1928; 8 episodes, 6 skips, 38 pops, ghost 0.9, soft, 59.1 fps (min1s 56)@60Hz,
+  i95=17.63/iWorst=33.37ms, workMax=17.9ms, hoMax=13.91ms, gpuQ=39.1ms, slowFrames=16, onsetSkips=5,
+  anomalies=17(generator-ghosting,severe-ghosting,wheel-cadence-jerk); drag
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `o**` · jets · disc, zoom 1, picture
+  2602x1928; 4 episodes, 11 skips, 0 pops, ghost 1.05, blurry, 58.1 fps (min1s 58)@60Hz, i95=17.6/iWorst=33.33ms,
+  workMax=9.87ms, hoMax=9.07ms, gpuQ=16.3ms, slowFrames=9,
+  anomalies=4(noop-click,severe-ghosting,moderate-ghosting); noop-click, drag, print-menu
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+  3572x2948 and 2602x2014; 11 episodes, 86 skips, 0 pops, ghost 0.94, soft, 57.5 fps (min1s 50)@60Hz,
+  i95=17.7/iWorst=67.04ms, workMax=116.64ms, hoMax=30.8ms, gpuQ=27.6ms, slowFrames=61, onsetSkips=4,
+  anomalies=10(cold-start-hitch,moderate-ghosting,severe-ghosting); ambient, drag, surface-turn
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `∞×` · chain · plane, zoom 1, picture
+  1918x1928; 1 episode, 0 skips, 0 pops, 60Hz, workMax=44.79ms, hoMax=0.6ms, onsetSkips=1,
+  anomalies=1(cold-start-hitch); view
+- and 5 more views
+- nearest to the note: episode 15947 on macOS 26 · Chrome 158 · M5 Max, ended 13:15:37, `o**` · chain · disc, 2
+  skips and 0 pops in 127 frames, 58.7 fps (min1s 58.9)@60Hz, i95=17.3/iWorst=33.37ms, workMax=16.74ms,
+  hoMax=16.34ms, slowFrames=5, anomalies=1(drs-thrash). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_-0.226_4&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&g=bcd-x-984000r00900i00r00zvxi00r00.daA-0-zzzi00r008vy000r008vyi00r00_a000b000c000d000&tab=surface
+  . Replay: `node tools/repro-episode.mjs 15947`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797282937000&padSec=240&compact=1&limit=200`
+
+**Class.** The two inside edges and two outside edges of a highlighted cut. Check all projected bands, including curved joins, varying scale and an unhighlighted control. Episode 15946 records the cut just before the slide in 15947. A slide is insufficient evidence for a fault on a cut.
+
+## Mon 14 Dec 2026, 13:17, spoken — [n-1214-131724](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-131724)
+
+> Feedback to ORBIFLOW: I'm looking at 2, 3, 4 in the cut menu right now, and when I'm scrolling, the names of
+> features are jumping, jumping unpleasantly. So I want to make sure that those features scroll smoothly, like
+> everything else.
+
+**Telemetry**, 13:13 to 13:21 (35 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `432` · chain · globe, zoom 1,
+  picture 1918x1928; 8 episodes, 6 skips, 38 pops, ghost 0.9, soft, 59.1 fps (min1s 56)@60Hz,
+  i95=17.63/iWorst=33.37ms, workMax=17.9ms, hoMax=13.91ms, gpuQ=39.1ms, slowFrames=16, onsetSkips=5,
+  anomalies=17(generator-ghosting,severe-ghosting,wheel-cadence-jerk); drag
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `223` · chain · globe, zoom 1,
+  picture 1918x1928; 1 episode, 0 skips, 0 pops, 60 fps (min1s 60)@60Hz, i95=16.7/iWorst=17.2ms, workMax=24.47ms,
+  hoMax=8.6ms, slowFrames=5, onsetSkips=2; drag
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `o**` · chain · disc, zoom 1, picture
+  2602x1928 and 632x652; 9 episodes, 8 skips, 10 pops, ghost 0.9, 57.4 fps (min1s 54)@60Hz, i95=17.6/iWorst=66.66ms,
+  workMax=28.28ms, hoMax=16.34ms, gpuQ=5.9ms, slowFrames=29, onsetSkips=5,
+  anomalies=7(drs-thrash,moderate-ghosting,wheel-cadence-jerk); drag, zip, zip-scrub, tab, decompose
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `∞×` · chain · plane, zoom 1, picture
+  1918x1928; 1 episode, 0 skips, 0 pops, 60Hz, workMax=44.79ms, hoMax=0.6ms, onsetSkips=1,
+  anomalies=1(cold-start-hitch); view
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `∞∞×` · scrolls · disc, zoom 1,
+  picture 1918x1928; 1 episode, 0 skips, 0 pops, 60Hz, workMax=17.81ms, hoMax=2.04ms, onsetSkips=1; cut
+- macOS 26 · Chrome 158 · M5 Max, build `9e24c1c` (Orbiflow), on GitHub Pages: `∞∞×` · chain · disc, zoom 1, picture
+  1918x1928; 1 episode, 0 skips, 0 pops, 60Hz, workMax=16.82ms, hoMax=0.95ms; view
+- and 6 more views
+- nearest to the note: episode 15950 on macOS 26 · Chrome 158 · M5 Max, ended 13:17:24, `432` · chain · globe, 5
+  skips and 13 pops in 259 frames, 59.1 fps (min1s 56)@60Hz, i95=17.4/iWorst=33.37ms, workMax=17.83ms, hoMax=8ms,
+  gpuQ=39.1ms, slowFrames=8, onsetSkips=1, anomalies=3(generator-ghosting,severe-ghosting,wheel-cadence-jerk). His
+  view:
+  https://yaroslavvb.github.io/orbiflow/#k=432&print=chain&marks=0&v=0.599012_0.0165432_0.3628138_0.7136365&eye=-0.288_0.341_1_0.108&dec=1
+  . Replay: `node tools/repro-episode.mjs 15950`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797283044000&padSec=240&compact=1&limit=200&_fresh=1`
+
+**Class.** A label jumps to another copy while the same projected feature remains nearby. Check stable labels and changed copies under continuous motion with intentional view changes excluded. In 15950 and 15953, changes to the ink do not tell us whether the names moved.
+
+### Corresponding measurements
+
+- **Principles 0 and 10.** A cut and a turning Surface are checked even beside the Pattern pane. The daily matcher now distinguishes all three faults. Unrelated changes of ink, thickness, or the frame clock give no credit. Tests send all three readings through the page and collector in one visit, and compare the full and compact records. The tracker shows a label jump once even though it is both a pop and an anomaly.
+- **Principles 4 and 8.** In Chromium at the laptop size, an actual horizontal drag on 3333 produced four repeated teeth, spaced 18.46 CSS pixels, on the upper outline. Retain the painted sample transforms and read a small region asynchronously. Vertical motion and a small turn stayed quiet. This is evidence of aliasing risk and the report remains for review. It cannot establish whether he saw moiré elsewhere. In the split o** view, highlighting cut 4 detected repeated overlaps at both measured ball-to-neck joins, reaching 0.79 CSS pixels. Leaving cleared the measurement. The two separate waist contours are outside the measurement.
+- **Principles 5 and 7.** Feature labels are compared only while the same picture moves, using existing projections. At the reported 432 pose the chosen copy jumped 712 CSS pixels while the nearest continuing copy moved 7.1 and the camera moved 10.2. The check covers the five spherical charts and the four projected Euclidean charts on the 2D and overlay paths. Hidden names, a chart or size change, or a stationary camera cannot trigger it. The diagram and the label placement are unchanged.
+- **Principle 11.** The Surface tests used headless Chromium at the laptop size. The label sweep used draw commands at laptop, Pixel 9 and iPad frame sizes. These are measurements of the simulated views, without a second physical display comparison or a verdict from him. The old trace stores the Cut press and sliders but omits the separate hover. That highlight was exercised explicitly. Changing these instruments does not fix the three rendering defects.
+
+**Waiting for his look.** On the MacBook, try the [turn](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=0_2.7682030894_0.6110204499_-2.37970828&eye=2.532_0.748_1_-2.614&tab=surface), [highlight cut 4](https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_-0.226_4&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&g=bcd-x-984000r00900i00r00zvxi00r00.daA-0-zzzi00r008vy000r008vyi00r00_a000b000c000d000&tab=surface), and [scroll with the names visible](https://yaroslavvb.github.io/orbiflow/#k=432&print=chain&marks=0&v=0.599012_0.0165432_0.3628138_0.7136365&eye=-0.288_0.341_1_0.108&dec=1).

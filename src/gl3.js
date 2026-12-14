@@ -18,8 +18,10 @@
 
 import { marked, markPath } from './marks.js';
 import { handleSilhouetteError } from './handle-faceting.js';
+import { cutBandStats } from './cut-band-jagged.js';
 import { createTurner, viewOf, azElRollOf, axesOf, qmul, qconj, qpow, qunit, flingVelocity, SPIN_TAU, SPIN_MIN, SPIN_MAX, SPIN_END, SPIN_TURN, SPIN_CATCH } from './turn.js';
-import { createBlur3, createGuard } from './blur3.js';
+import { createBlur3, createGuard, MOST } from './blur3.js';
+import { createSurfaceAliasProbe, upperTrack } from './surface-alias.js';
 import { perf as defaultPerf } from './perf.js';
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { defineKnob, knob, onKnobsChange } from './knobs.js';
@@ -434,7 +436,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let zoom = EYE0.zoom, told = null, toldQ = null, toldZoom = 0, viewSet = true, stopMotion = () => {};
   // (veiled: Unfold's sheet stands over the figure, which is not seen. The eye goes on as a hand and its run move it,
   // and nothing of the figure is drawn: S.veil, and the frame function below)
-  let veiled = false, veiledFrames = 0;
+  let veiled = false, veiledFrames = 0, aliasEpoch = 0;
   Object.defineProperty(S, 'view', {
     enumerable: true,
     get() {
@@ -443,6 +445,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     },
     set(v) {
       if (!v) return;
+      aliasEpoch++;
       const num = (x, d) => (Number.isFinite(x) ? x : d);
       stopMotion();
       turner.set(viewOf(num(v.az, EYE0.az), Math.max(-Math.PI / 2, Math.min(Math.PI / 2, num(v.el, EYE0.el))), num(v.roll, 0)));
@@ -465,6 +468,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let meshDiag = { nonFiniteVerts: 0, zeroAreaTris: 0, maxCuffGap: 0, glErr: 0 };
   S.meshStats = () => ({ ...meshDiag });
   S.handleStats = () => null;
+  S.cutBandInfo = () => null;
   S.getGpuMetrics = () => null;
   S.resetGpuMonitor = () => {};
   S.setTheme = (t) => { Object.assign(S.theme, t); };
@@ -759,6 +763,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true;
   let rectLeft = 0, rectTop = 0, rectW = 2, rectH = 2, sizeDirty = true, rectDirty = true;
   let meshDirty = true, cachedBallDraws = [], cachedBeads = [];
+  const cutBands = [];
   // The figure's sheets that are no balls, coarse (gl3-mesh.js, shadeOf). One hides a point when it is nearer to the eye by
   // more than a corner's bead stands out of its own sheet.
   let grids = [], shade = null;
@@ -1200,6 +1205,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     pn = 0; pi = 0; faint.length = 0; faintEnds.length = 0; faintOn = false; grids.length = 0; shade = null;
     cachedBallDraws.length = 0;
     cachedBeads.length = 0;
+    cutBands.length = 0;
     if (S.tubeLines) S.tubeLines.length = 0; else S.tubeLines = [];
     shape = 0;
     topoMatches = false;
@@ -1241,6 +1247,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           rings[4 * i] = c[0]; rings[4 * i + 1] = c[1]; rings[4 * i + 2] = c[2]; rings[4 * i + 3] = sel ? 0.06 : 0;
           const port = e.kind === 'port', mirror = e.kind === 'mirror';
           _col4[0] = c[0]; _col4[1] = c[1]; _col4[2] = c[2]; _col4[3] = port ? 0 : Math.min(1, e.blend * 1.4);
+          // Only the first row of the highlighted neck can obscure the
+          // inner edge of the yellow ring on the ball. Keep its actual mesh.
+          if (sel) cutBands.push({ base: pn, sectors: neckSect, c: p.c, R: p.R, dir: e.dir, cos: dirCos[4 * i + 3], piece: p.id });
           revolve(p.c, e.dir, neckRings(p.R, e, coarseMesh), _col4, 1, neckSect, true);
           if (mirror && e.flare && e.bell) {
             // an open funnel: no pane of glass. Beyond the rim the surface flares into a bell (figure.js, BELL), in the
@@ -1480,10 +1489,18 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       gl.drawElements(gl.TRIANGLES, mesh.n, gl.UNSIGNED_INT, 0);
     }
   }
+  // Save the cameras actually painted. Interpolation scratch is reused
+  // during the exposure, so replaying it later can give a different path.
+  const exposureVP = Array.from({ length: MOST }, () => new Float32Array(16));
   function expose(start, K, taps, small, usePosePrev = false) {
     if (perfHooks) perfHooks.startSpan(spanDraw);
     try {
-      for (let k = 0; k < K; k++) { paint(eyeBetween(start, cam, (k + 0.5) / K, cam.P, _camMoment), small, k === 0); if (small) blur.end(k, K); else blur.take(); }
+      for (let k = 0; k < K; k++) {
+        const moment = eyeBetween(start, cam, (k + 0.5) / K, cam.P, _camMoment);
+        if (K >= 4) exposureVP[k].set(moment.VP);
+        paint(moment, small, k === 0);
+        if (small) blur.end(k, K); else blur.take();
+      }
     } finally {
       if (perfHooks) perfHooks.endSpan(spanDraw, gl3Finish);
     }
@@ -1506,6 +1523,17 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * guard on late frames allows now (the most moments; is a slow turn drawn as fine as the canvas).
    */
   S.blurInfo = () => ({ ok: blur.ok, many: blur.many, blurActive: smeared, travel: lastFar, moments: lastK, taps: lastTaps, small: lastSmall, size: [blur.mw, blur.mh], most: guard.most, fine: guard.fine, away: guard.away, shutter: pacer.getConfig().shutter, draws, smears });
+  // Call just after drawing. Only a camera turn with four or more
+  // moments can leave the repeated outline this probe can identify.
+  const aliasProbe = createSurfaceAliasProbe(gl);
+  S.probeAlias = (t, done, dark = false) => {
+    if (!smeared || lastK < 4 || veiled || viewSet || !pn || !aliasProbe.ready(t)) return false;
+    const w = canvas.width, h = canvas.height, pose = S.pose, epoch = aliasEpoch;
+    if (lastFar * rectW < 6 * (lastK - 1) * w) return false;
+    const track = upperTrack(pverts, pn, exposureVP, lastK, w, h, w / rectW);
+    return aliasProbe.sample(t, track, dark, () => !veiled && epoch === aliasEpoch && pose === S.pose
+      && !meshDirty && w === canvas.width && h === canvas.height, done);
+  };
   /** The pace and the shutter, as the page sets them for the pattern: { rate: '60hz' | 'native', shutter: 0 to 2 (frames) }; and `moments`, the most drawn for one exposure (1 to MOST). Whatever the guard on late frames had taken away is given back. */
   S.setMotion = (cfg) => { pacer.setConfig(cfg); guard.reset(cfg && Number.isFinite(cfg.moments) ? cfg.moments : undefined); request(); return pacer.snapshot(); };
   // For the checks. S.expose(to) draws the view `to` sharp, now; S.expose(to, from) draws it as the shutter shows
@@ -1755,7 +1783,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.veil = (on) => {
     on = !!on;
     if (veiled === on) return;
-    veiled = on;
+    veiled = on; aliasEpoch++;
     if (!on) { viewSet = true; request(); }
   };
   S.veiled = () => ({ on: veiled, frames: veiledFrames });
@@ -1766,6 +1794,13 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       || smeared || isAnim() || cuff || cuffTo) return null;
     const handleErrorPx = handleSilhouetteError(S.pose.tubes, pverts, pn, cachedBallDraws, cachedBeads, cam.VP, rectW, rectH);
     return handleErrorPx === null ? null : { handleErrorPx, handleSegments: 2 * (S.tubeLines[0].line.length - 1) };
+  };
+  S.cutBandInfo = () => {
+    if (!cam || !S.pose || !cutBands.length || veiled || dirty || meshDirty || sizeDirty
+      || viewSet || meshBuiltCoarse || smeared || isAnim()) return null;
+    const { eye } = cam;
+    return cutBandStats(cutBands, pverts, ico, eye, project, rectW, rectH, canvas.width / rectW,
+      (p, b) => labelCovered(eye[0], eye[1], eye[2], p[0], p[1], p[2], S.pose.pieces, S.pose.tubes, b.piece));
   };
   S.wheeling = () => wheeling || !!run || smeared;
   S.setPose = (pose, deco, opts = null) => { S.pose = pose; if (deco) S.deco = deco; meshDirty = true; if (!opts || !opts.defer) request(); };

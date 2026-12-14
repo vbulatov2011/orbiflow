@@ -256,7 +256,7 @@ function logPolarShifts(G, minTh, maxTh, pad = 36) {
 /**
  * Create a stateful projected-Euclidean 2D canvas drawer.
  */
-export function createEuclidDrawer() {
+export function createEuclidDrawer(labelTracker) {
   const subE2Cache = new WeakMap();
   const subE2RadCache = new WeakMap();
   const textWidths = new Map();
@@ -1530,6 +1530,7 @@ export function createEuclidDrawer() {
         let best = null, bestD2 = Infinity;
         // (the copy nearest the middle, of those where the name lies on no other name)
         const take = (px, py) => {
+          labelTracker?.candidate(f, px, py - ringOff);
           const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
           if (d2 < bestD2 && !placed.some((q) => Math.abs(q.x - px) < 0.5 * (q.wide + wide) + 2 && Math.abs(q.y - (py - ringOff)) < 20)) { bestD2 = d2; best = [px, py]; }
         };
@@ -1574,7 +1575,7 @@ export function createEuclidDrawer() {
         }
         if (!best) continue;
         placed.push({ x: best[0], y: best[1] - ringOff, wide });
-        drawNamePill(ctx, text, best[0], best[1] - ringOff, plate, selC.has(f) ? ink : (colors[f] || ink), textWidths);
+        drawNamePill(ctx, text, best[0], best[1] - ringOff, plate, selC.has(f) ? ink : (colors[f] || ink), textWidths, labelTracker, f);
       }
     }
 

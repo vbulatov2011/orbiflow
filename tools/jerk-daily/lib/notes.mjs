@@ -539,6 +539,13 @@ function scoreText(raw) {
       if (m[0] === '') { rule.re.lastIndex++; continue; }
       const neg = !rule.noNeg && (rule.cat === 'jerk' || rule.cat === 'visual') && negated(text, m.index);
       if (neg) continue;
+      // The new probes see these particular regions, not every jagged
+      // edge, aliased image, or motion of text elsewhere in the UI.
+      if (tag === 'aliasing' && /\b(?:cut|bands?|highlight(?:ed|ing)?)\b/i.test(text) &&
+          /\b(?:bands?|rings?|highlight(?:ed|ing)?|yellow)\b/i.test(text)) tag = 'cut-band';
+      if (tag === 'moire' && /\b(?:spin\w*|rotat\w*|turning|bowl|3d surface)\b/i.test(text)) tag = 'surface-alias';
+      if ((tag === 'jumps' || tag === 'pops') &&
+          /\b(?:names? of (?:the )?features?|feature (?:names?|labels?)|(?:cut|feature) (?:menu|view)[^.]{0,80}\blabels?)\b/i.test(text)) tag = 'label-jump';
       if (tag === 'faceting') {
         // "The handle is blocky" is about its shape. "The picture is
         // blocky" still asks the pixelation detector, as before.
@@ -752,7 +759,7 @@ const ACT_RULES = [
   ['scroll', /\bscroll\w*|\bdrag\w*|\bswip\w*|\bpan(?:ning)?\b|\bflick(?:s|ed|ing)?\b/i],
   ['unfold', /\bunfold\w*|\bzip it up\b|\btiling\b/i],
 ];
-const ACT_MATCH = { zoom: /zoom|wheel|pinch/, play: /play/, draw: /paint/, twist: /slide/, rotate: /turn|drag/, scroll: /drag|wheel/, unfold: /unfold|zip/ };
+const ACT_MATCH = { zoom: /zoom|wheel|pinch/, play: /play/, draw: /paint/, twist: /slide/, rotate: /turn|drag/, scroll: /drag|wheel/, unfold: /unfold|zip/, cut: /\bcut\b/ };
 
 // classify(text) -> {category, symptoms, deviceHint, viewHint} (CONTRACT.md), plus deviceHints (every device his words
 // allow, the likeliest first: "my phone" allows both Pixels), deviceSure (he named one device), actHint (what he was
@@ -819,7 +826,7 @@ export function classify(text) {
   const viewParts = viewHintParts(t);
   return {
     category, symptoms, deviceHint: dev.keys[0] ?? null, viewHint: joinView(viewParts),
-    deviceHints: dev.keys, deviceSure: dev.sure, actHint: firstOf(ACT_RULES, t), viewParts, meterMissedClaim: missed,
+    deviceHints: dev.keys, deviceSure: dev.sure, actHint: firstOf(ACT_RULES, t) ?? (symptoms.includes('cut-band') ? 'cut' : null), viewParts, meterMissedClaim: missed,
   };
 }
 
@@ -1063,6 +1070,9 @@ const family = (noun, anom, pops = [], rate = false) => ({ noun, anom, pops, rat
 export const VISUAL_FAMILIES = {
   blur: family('blur detector', ['center-pixelated', 'uhp-top-blur']),
   faceting: family('surface faceting detector', ['surface-faceting']),
+  cutBand: family('cut band edge detector', ['cut-band-jagged']),
+  surfaceAlias: family('surface aliasing detector', ['surface-alias-risk']),
+  labelJump: family('feature label jump detector', ['feature-label-jump'], ['feature-label-jump']),
   ghost: family('ghosting detector', ['severe-ghosting', 'moderate-ghosting', 'generator-ghosting'], [], true),
   switch: family('quality-switch pop', ['drs-thrash', 'zoom-quality-pop'], SWITCH_POPS),
   figure: family('local figure pop', ['local-figure-pop'], ['local-figure-pop']),
@@ -1072,15 +1082,16 @@ export const VISUAL_FAMILIES = {
   blank: family('blank-picture detector', ['blank-screen', 'content-vanished', 'partial-blank', 'white-swath'], ['blank-pop', 'partial-blank-pop']),
   seam: family('seam or stray-ink detector', ['center-seam', 'border-stray-ink']),
 };
-VISUAL_FAMILIES.pops = family('pop', ['local-figure-pop', 'viewport-clip', 'zoom-quality-pop'], [...SWITCH_POPS, ...STOP_POPS,
-  'flicker-pop', 'blank-pop', 'partial-blank-pop', 'wheel-jerk-pop', 'cadence-jerk-pop', 'local-figure-pop', 'viewport-clip']);
+VISUAL_FAMILIES.pops = family('pop', ['local-figure-pop', 'viewport-clip', 'feature-label-jump', 'zoom-quality-pop'], [...SWITCH_POPS, ...STOP_POPS,
+  'flicker-pop', 'blank-pop', 'partial-blank-pop', 'wheel-jerk-pop', 'cadence-jerk-pop', 'local-figure-pop', 'viewport-clip', 'feature-label-jump']);
 VISUAL_FAMILIES.any = family('visual detector',
   [...new Set(Object.values(VISUAL_FAMILIES).flatMap((f) => f.anom))], [...new Set(Object.values(VISUAL_FAMILIES).flatMap((f) => f.pops))], true);
 // The ghost rate as a family's firings: rounded to a tenth, 0 without one.
 const rateFirings = (e) => ghostPer1k(e) ?? 0;
 
-// What his words ask the detectors for. Nothing looks for moiré, jagged edges or halos (visual-quality.md §3.1).
+// Broader moiré, aliasing and halo reports still have no general-purpose detector.
 const SYMPTOM_FAMILY = {
+  'cut-band': 'cutBand', 'surface-alias': 'surfaceAlias', 'label-jump': 'labelJump',
   faceting: 'faceting', blurry: 'blur', pixelated: 'blur', 'low-quality': 'blur', ghosting: 'ghost', 'motion-blur': 'ghost',
   'quality-switch': 'switch', pops: 'pops', jumps: 'pops', flicker: 'flicker', blank: 'blank', broken: 'blank',
   'figure-loss': 'figure', clipped: 'clip', artifacts: 'seam', aliasing: null, moire: null, halo: null,
@@ -1094,6 +1105,9 @@ function visualFamiliesOf(symptoms, visualNote) {
   let fams = [...new Set(specific.map((s) => SYMPTOM_FAMILY[s]).filter(Boolean))];
   // A single motif can vanish without the rest of the picture going blank.
   if (fams.includes('figure')) fams = fams.filter(f => f !== 'blank');
+  // "Artifacts, or moiré" names one issue, not also a separate seam.
+  if (fams.includes('surfaceAlias')) fams = fams.filter(f => f !== 'seam');
+  if (fams.includes('labelJump')) fams = fams.filter(f => f !== 'pops');
   // "pops" asks for any pop; a kind of pop he named as well (a quality switch, a flicker) is the sharper question
   if (fams.includes('pops') && fams.some((f) => ['switch', 'stop', 'flicker', 'blank', 'figure', 'clip'].includes(f))) fams = fams.filter((f) => f !== 'pops');
   if (!visualNote) return { fams, blind: [] };
@@ -1274,6 +1288,9 @@ function visualCheck(key, pool, ctx) {
     else { caught = 'partly'; text = `${fired}: ${fmtNum(n)}, ${name}'s usual rate (75th percentile ${fmtNum(p75)})${anyway}`; }
   } else {
     text = `no ${fam.noun} fired in the ${W} minutes around the note${known ? ` (one fires in ${pct(base.share)} of ${W}-minute windows on ${name})` : ''}`;
+  }
+  if (key === 'surfaceAlias' && n > 0) {
+    return { caught: 'partly', text: text + '. Repeated teeth on a moving outline indicate aliasing risk. The image needs review.' };
   }
   if (key === 'ghost' && caught === 'no') {
     const rare = rareGhostGrade(pool, ctx);

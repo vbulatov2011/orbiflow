@@ -230,3 +230,25 @@ test('a blocky handle is surface geometry, independent of the raster sharpness o
   assert.equal(join('The OX unfolding is not there yet.', [...wrong, surface]).viewParts.sig, 'o×');
   assert.equal(joinNotes([{ ...spoken(handle), text: 'Feedback for gyroscope. The handle is blocky.' }], [surface], cfg).length, 0);
 });
+
+// Same gestures, unrelated detections, and the same words away from the measured regions.
+test('cut edges, feature names and moving surfaces require their own evidence', () => {
+  const base = visualBaselines(Array.from({length: 25}, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  const joinAt = (text, list) => join(text, list, { visualBaselines: base });
+  const words = 'The yellow band marking the cut is a little jagged on one side.';
+  const label = 'When scrolling in the cut menu, the names of features are jumping.';
+  const spin = 'When spinning the surface, there are artifacts or moire at the top of the bowl.';
+  const other = ep(11, { pops: 5, popEvents: [{kind: 'thickness-pop'}], anomalies: [{ kind: 'border-stray-ink' }] });
+  for (const text of [words, label, spin]) assert.equal(joinAt(text, [other]).caught, 'no', text);
+  const cut = ep(12, { ts: ts - 8000, primaryAction: 'cut', anomalies: [{ kind: 'cut-band-jagged' }] });
+  const target = joinAt(words, [cut, ep(13, {primaryAction: 'slide'})]);
+  assert.equal(target.episodeId, cut.id);
+  assert.equal(target.caught, 'yes');
+  assert.equal(joinAt(label, [ep(14, { anomalies: [{kind: 'feature-label-jump'}] })]).caught, 'yes');
+  const risk = ep(15, { primaryAction: 'surface-turn', anomalies: [{ kind: 'surface-alias-risk' }] });
+  const partial = joinAt(spin, [risk]);
+  assert.equal(partial.caught, 'partly');
+  assert.match(partial.why, /aliasing risk/);
+  assert.equal(joinAt('The letters are jagged.', [cut]).caught, 'no');
+  assert.equal(joinAt('There is moiré on a flat pattern.', [risk]).caught, 'no');
+});

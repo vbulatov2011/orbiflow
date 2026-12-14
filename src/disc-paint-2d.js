@@ -110,7 +110,7 @@ export function recordMarkStat(markStats, ord, x, y, r, ang, corner) {
   }
 }
 
-export function drawNamePill(ctx, text, px, py, plate, color, widthCache) {
+export function drawNamePill(ctx, text, px, py, plate, color, widthCache, labelTracker, f) {
   let w = widthCache ? widthCache.get(text) : undefined;
   if (w === undefined) {
     w = ctx.measureText(text).width;
@@ -123,6 +123,7 @@ export function drawNamePill(ctx, text, px, py, plate, color, widthCache) {
   ctx.fill();
   ctx.fillStyle = color;
   ctx.fillText(text, px, py + 0.5);
+  labelTracker?.place(f, text, px, py);
 }
 
 export function bucketInMap(map, w, invLn2, bucketStep) {

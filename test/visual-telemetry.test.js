@@ -162,3 +162,22 @@ test('a sharp Surface retains its independent geometry measurement in the collec
   }
   v.logger.close();
 });
+
+test('motion, cut and label evidence survive both forms of collector read in one visit', () => {
+  const v = visit();
+  v.tick(2200);
+  v.tracker.noteLabelJump({ t: v.tick(), px: 212, copies: 2, meanStepPx: 3.5, channel: 'label', score: 212, thresh: 40 });
+  v.tracker.recordAnomaly('cut-band-jagged', { t: v.tick(), bandsChecked: 4, bandsJagged: 2, bandErrorPx: 2.73 });
+  v.tracker.recordAnomaly('surface-alias-risk', { t: v.tick(), aliasTeeth: 6, aliasPeriodPx: 23.97, aliasContrast: 13 });
+  const entry = v.logger.flush('burst');
+  for (const compact of [false, true]) {
+    const episode = throughCollector(entry, compact);
+    assert.equal(episode.pops, 1);
+    assert.equal(episode.skips, 0);
+    const [label, band, spin] = episode.anomalies;
+    assert.deepEqual([label.kind, label.px, label.copies, label.meanStepPx], ['feature-label-jump', 212, 2, 3.5]);
+    assert.deepEqual([band.kind, band.bandsChecked, band.bandsJagged, band.bandErrorPx], ['cut-band-jagged', 4, 2, 2.73]);
+    assert.deepEqual([spin.kind, spin.aliasTeeth, spin.aliasPeriodPx, spin.aliasContrast], ['surface-alias-risk', 6, 23.97, 13]);
+  }
+  v.logger.close();
+});

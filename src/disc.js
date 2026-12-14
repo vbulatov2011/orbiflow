@@ -28,6 +28,7 @@ import { psuMaxTravel, eMaxTravelPx } from './vendor/motion/motion-60hz.js';
 import { attachPatternGestures } from './pattern-gestures.js';
 import { setUhpViewport, setUhpCollarForTiles } from './pattern.js';
 import { flag } from './flags.js';
+import { createFeatureLabelTracker } from './feature-label-jump.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
 import { createDiscPaint2D, computeMarkStatsFromArgs, COMMA_ROUND_PX, roundKeep, roundOutline, BAND_MIN } from './disc-paint-2d.js';
 import { isOutlineOnlyCollar } from './prints.js';
@@ -165,9 +166,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   };
   const uhpCollarInfoCache = new WeakMap();
   const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], euclidChart: 'plane', euclidSubtype: 'wallpaper', riemannView: defaultRiemannView('wallpaper'), lpPanY: 0, uhpAngle: 0, scaleE: 1, zoom: 1, cover: 0, whole: 0, cellScale: 1 };
-  const spherePainter = createSpherePainter();
+  const labelTracker = createFeatureLabelTracker();
+  D.takeLabelJump = labelTracker.take;
+  const spherePainter = createSpherePainter(labelTracker);
   const painter2D = createDiscPaint2D();
-  const drawEuclidProjected = createEuclidDrawer();
+  const drawEuclidProjected = createEuclidDrawer(labelTracker);
   let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, RpxBase = 1, Rpx = 1;
   let rectLeft = 0, rectTop = 0, sizeDirty = true, rectDirty = true;
   /**
@@ -431,7 +434,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   /** The pattern has changed under the names (a slider): they are picked anew when it rests. */
   D.namesMoved = () => { tags.picked = false; tags.carried = MAX_NAME_CARRY; };
   /** Another surface, or a jump of the picture: the names are put up afresh, at once. */
-  D.resetNames = () => { tags.list = []; tags.fresh = true; tags.picked = false; };
+  D.resetNames = () => { labelTracker.reset(); tags.list = []; tags.fresh = true; tags.picked = false; };
   /** The next picture shows the names as they will stand at rest, at once (for a picture that is to be read). */
   D.settleNames = () => { tags.force = true; };
   /** Is a name still coming up or going? Is a pick still owed (the pattern has moved and not yet rested)? */
@@ -498,6 +501,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         }
       }
     }
+    // Advance the Cut meter on the same frame boundary, even when this
+    // picture has no labels. Never compare across a change of surface.
+    if (prevDrawModel !== model) labelTracker.reset();
+    labelTracker.begin(kind, chartKey, W, H);
     prevDrawZoom = D.zoom;
     prevDrawKind = kind;
     prevDrawChart = chartKey;

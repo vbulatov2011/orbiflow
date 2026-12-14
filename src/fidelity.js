@@ -163,7 +163,7 @@ export function createFidelityTracker({
     const t = Number.isFinite(detail.t) ? detail.t : nowFn();
     // A deliberate change of picture can replace its figures. Its canvas
     // must still fit the viewport, even during the first second of a visit.
-    if (kind === 'local-figure-pop' && t < suppressUntil) return null;
+    if ((kind === 'local-figure-pop' || kind === 'feature-label-jump') && t < suppressUntil) return null;
     const fields = { ...detail, t, kind };
     if (!recordAnomaly(kind, { ...fields, cooldownMs: REFRACTORY_MS })) return null;
     return recordPop(fields);
@@ -1150,6 +1150,7 @@ export function createFidelityTracker({
       // Per-frame queries read the live values. Only a full report needs copies of the histories and spatial metrics.
       grade: effectiveGrade, pops: () => pops, ppt: () => ppt, drsScale: () => drsScale, hasValidSpatial: () => spatial.valid,
       noteLocalFigurePop: detail => noteVisualFault('local-figure-pop', detail),
+      noteLabelJump: detail => noteVisualFault('feature-label-jump', detail),
       noteViewportFault: detail => noteVisualFault('viewport-clip', detail),
       noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, dispose: () => glPipe.detachGL(), get,
     };

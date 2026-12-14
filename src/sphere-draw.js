@@ -559,7 +559,7 @@ function paintSphereRibbonTier(ctx, { col, edge, dark, fillP, mailEdgeP, mailBod
   if (hasPlain) { ctx.fillStyle = col; ctx.fill(plainP); }
 }
 
-function drawStereo(ctx, G, o, helpers) {
+function drawStereo(ctx, G, o, helpers, labelTracker) {
   const { ground, edge, ink, dark, isFluid, marksOff, roundOutline, commaStats, markStats } = helpers;
   const { W, H, cx, cy, Rpx } = G;
   const isDiscClip = G.chartId === 3 || G.chartId === 4;
@@ -750,10 +750,11 @@ function drawStereo(ctx, G, o, helpers) {
         const px = _projTmp[0], py = _projTmp[1];
         if (isDiscClip && (px - cx) * (px - cx) + (py - cy) * (py - cy) > (Rpx + 1) * (Rpx + 1)) continue;
         if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
+        labelTracker?.candidate(f, px, py - 14);
         const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
         if (d2 < bestD2) { bestD2 = d2; best = { px, py }; }
       }
-      if (best) drawNamePill(ctx, text, best.px, best.py - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
+      if (best) drawNamePill(ctx, text, best.px, best.py - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f);
     }
   }
   ctx.restore();
@@ -998,7 +999,7 @@ function stampPeirceFill(path, lifted, tiles, G, roundOutline, wantRound = false
   return drew;
 }
 
-function drawPeirce(ctx, G, o, helpers, cache) {
+function drawPeirce(ctx, G, o, helpers, cache, labelTracker) {
   const { ground, edge, ink, dark, isFluid, marksOff, roundOutline, commaStats, markStats } = helpers;
   const { W, H, cx, cy, S, ox, oy } = G;
   const scS = o.scene;
@@ -1226,13 +1227,14 @@ function drawPeirce(ctx, G, o, helpers, cache) {
         if (c.f < 0 || c.f >= nS || !o.names[c.f]) continue;
         const px = cx + S * (mu + s * c.u + ox), py = cy - S * (nv + s * c.v + oy);
         if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
+        labelTracker?.candidate(c.f, px, py - 14);
         const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
         if (d2 < bestD2[c.f]) { bestD2[c.f] = d2; bestPerF[c.f] = { px, py }; }
       }
     }
     for (let f = 0; f < nS; f++) {
       const best = bestPerF[f];
-      if (best) drawNamePill(ctx, o.names[f], best.px, best.py - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink));
+      if (best) drawNamePill(ctx, o.names[f], best.px, best.py - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f);
     }
   }
   ctx.restore();
@@ -1241,10 +1243,10 @@ function drawPeirce(ctx, G, o, helpers, cache) {
 /**
  * Create a stateful projected-sphere drawer (keeps a lightweight lifted-geometry cache for Peirce Quincuncial).
  */
-export function createSphereDrawer() {
+export function createSphereDrawer(labelTracker) {
   const peirceCache = { key: '', collar: null, commas: null, weave: null, data: null };
   return function drawSphereProjected(ctx, G, o, helpers) {
-    if (G.chartId === 1 || G.chartId === 3 || G.chartId === 4) return drawStereo(ctx, G, o, helpers);
-    if (G.chartId === 2) return drawPeirce(ctx, G, o, helpers, peirceCache);
+    if (G.chartId === 1 || G.chartId === 3 || G.chartId === 4) return drawStereo(ctx, G, o, helpers, labelTracker);
+    if (G.chartId === 2) return drawPeirce(ctx, G, o, helpers, peirceCache, labelTracker);
   };
 }

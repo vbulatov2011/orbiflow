@@ -241,8 +241,18 @@ export function createPageFidelity(deps) {
   let handleTimer = null, handleSample = null;
   function checkHandles() {
     handleTimer = null;
-    if (!isShown3() || isShown2() || isPageHiddenNow() || surfaceGuestActiveNow()) return;
-    const stage = getStage(), sample = stage?.handleStats?.();
+    if (!isShown3() || isPageHiddenNow() || surfaceGuestActiveNow()) return;
+    const stage = getStage();
+    // Highlight joins are measurable in cut views where the outer handle
+    // silhouette is deliberately unavailable.
+    const bands = stage?.cutBandInfo?.();
+    if (bands?.jagged > 0) {
+      fidelity.recordAnomaly('cut-band-jagged', {
+        source: 'surface', bandsChecked: bands.checked, bandsJagged: bands.jagged,
+        bandErrorPx: bands.maxPx, cooldownMs: 2000,
+      });
+    }
+    const sample = stage?.handleStats?.();
     if (!sample) return;
     handleSample = { stage, model: getModel(), sample };
     if (sample.handleErrorPx >= 2) {
@@ -636,6 +646,8 @@ export function createPageFidelity(deps) {
         euclidSubtype: m ? (euclidSubtype(m) || 'wallpaper') : 'wallpaper', cellScale: disc.cellScale,
         hadSlide: slidingNow, slideDelta: fidSnap.slideDelta,
       });
+      const jump = disc.takeLabelJump?.(camMotion.speedPx);
+      if (jump && shown2Now && activeDraw && !slidingNow) fidelity.noteLabelJump({ ...jump, t });
       const ghostStepPx = Math.max(camMotion.flowPx, camMotion.zoomPx);
       if ((fstate.didMove || fstate.zoomChanged) && (ghostStepPx > 0.1 || fstate.zoomChanged)) {
         const isWavesFrame = !!(isFluidNow && fluid.isWaves?.());
@@ -850,6 +862,27 @@ export function createPageFidelity(deps) {
       skipLog?.noteFrameRendered?.(gpuMFrame, { pane: 'surface', ...seqMeta });
     }
 
+    // A decomposed view can show both panes. Measure the Surface after its own draw.
+    if (shown3Now && drewSurface3ThisFrame) {
+      handleSample = null;
+      if (surfaceGuestActiveNow() || isPageHiddenNow()) {
+        if (!shown2Now) meter.clearSurfaceProbe?.();
+      } else if (c3El && c3El.width >= 32 && c3El.height >= 32) {
+        const st3Now = stage?.loopState?.(t);
+        if (!st3Now?.animating && (stage?.handleStats || stage?.cutBandInfo) && handleTimer === null) {
+          handleTimer = setTimeout(checkHandles, 100);
+        }
+        stage?.probeAlias?.(t, sample => {
+          // The GPU returns a crop asynchronously. A switch in between
+          // must not attach it to the incoming view.
+          if (!sample || stage !== getStage() || m !== getModel() || !isShown3()
+              || surfaceGuestActiveNow() || isPageHiddenNow()) return;
+          fidelity.recordAnomaly('surface-alias-risk', { ...sample, source: 'surface', cooldownMs: 2000 });
+        }, isDark());
+        if (!shown2Now) maybeScheduleSurfaceProbe({ moving: !!st3Now?.animating, drawn: true, t });
+      }
+    }
+
     if (!isFluidNow && shown2Now) {
       if (activeDraw || drewNonFluid2ThisFrame) {
         const cStats = disc.commaStats?.();
@@ -896,17 +929,6 @@ export function createPageFidelity(deps) {
         }
       }
       disc.clearGlFrameDrawn?.();
-    } else if (shown3Now && !shown2Now && drewSurface3ThisFrame) {
-      handleSample = null;
-      if (surfaceGuestActiveNow() || isPageHiddenNow()) {
-        meter.clearSurfaceProbe?.();
-      } else if (c3El && c3El.width >= 32 && c3El.height >= 32) {
-        const st3Now = stage?.loopState?.(t);
-        if (!st3Now?.animating && stage?.handleStats && handleTimer === null) {
-          handleTimer = setTimeout(checkHandles, 100);
-        }
-        maybeScheduleSurfaceProbe({ moving: !!st3Now?.animating, drawn: true, t });
-      }
     }
 
     if (isFluidNow || activeDraw) {

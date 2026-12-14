@@ -628,6 +628,7 @@ function sanitizeAnomalies(raw, cap = 24) {
       'borderFgFrac', 'maxSpanFrac', 'tabReturnMs', 'workMs', 'clockMs', 'handedMs',
       'snapCount', 'prevDirDeg', 'nextDirDeg', 'deltaDeg', 'windowMs',
       'handleErrorPx', 'handleSegments',
+      'bandsChecked', 'bandsJagged', 'bandErrorPx', 'aliasTeeth', 'aliasPeriodPx', 'aliasContrast',
     ];
     for (const nf of numFields) {
       if (an[nf] !== null && an[nf] !== undefined && an[nf] !== '' && typeof an[nf] !== 'boolean' && Number.isFinite(Number(an[nf]))) {
