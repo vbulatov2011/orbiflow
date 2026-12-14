@@ -13,18 +13,26 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { graphOf, unitsFor, whyReached, isUnitFile, tokensOf, treeOf, readMap, srcLinesOf, kindOf } from '../tools/lib/test-graph.mjs';
+import {
+  graphOf, unitsFor, whyReached, isUnitFile, tokensOf, treeOf, readMap, srcLinesOf, kindOf,
+  outlineOfCheck, idsOfOutline, importsOfCheck, selectFor,
+} from '../tools/lib/test-graph.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The sections tools/check.mjs registers, as --list-json gives them (it does nothing under node --test's own flag). */
+let listedOnce = null;
 function registered() {
+  if (listedOnce) return listedOnce;
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const r = spawnSync(process.execPath, [path.join(ROOT, 'tools', 'check.mjs'), '--list-json'], { encoding: 'utf8', env, maxBuffer: 1 << 26 });
   assert.equal(r.status, 0, `node tools/check.mjs --list-json: ${r.stderr}`);
-  return JSON.parse(r.stdout);
+  listedOnce = JSON.parse(r.stdout);
+  return listedOnce;
 }
+let graphOnce = null;
+const treeGraph = () => (graphOnce ||= graphOf(ROOT));
 
 function treeWith(t, files) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-test-graph-'));
@@ -109,7 +117,7 @@ test('a unit file is what node --test runs with no paths given: this tool and it
 });
 
 test('on this tree: a tool a test starts brings what it imports, and the folder scanners take every file of their folder', () => {
-  const g = graphOf(ROOT);
+  const g = treeGraph();
   const why = (unit, file) => whyReached(g, unit, file);
   assert.match(why('test/ratchet.test.js', 'src/turn.js'), /^runs tools\/check\.mjs, which imports src\/turn\.js$/);
   assert.match(why('test/gate-verdicts.test.js', 'src/turn.js'), /runs tools\/ratchet\.mjs, which runs tools\/check\.mjs, which imports src\/turn\.js/);
@@ -168,4 +176,104 @@ test('the map: what a changed file is, on fixed inputs', () => {
     const k = kindOf(map, file);
     assert.equal([k.kind, k.area].filter(Boolean).join(' '), want, file);
   }
+});
+
+// ------------------------------------------------------------------------------------------------ the rules
+let realOnce = null;
+function real() {
+  if (realOnce) return realOnce;
+  const map = readMap(ROOT), graph = treeGraph(), listed = registered();
+  const text = fs.readFileSync(path.join(ROOT, 'tools', 'check.mjs'), 'utf8'), outline = outlineOfCheck(text);
+  realOnce = { map, graph, listed, outline, ids: idsOfOutline(outline, listed), imports: importsOfCheck(text, graph.tree, outline) };
+  return realOnce;
+}
+/** The selector's choice for changed files; `hunks` as git gives them for tools/check.mjs. */
+function pick(files, hunks = []) {
+  const r = real();
+  return selectFor({ map: r.map, graph: r.graph, listed: r.listed, check: { outline: r.outline, ids: r.ids, before: r.outline, hunks }, checkImports: r.imports }, files);
+}
+const lineOf = (pred) => real().outline.statements.find(pred).first;
+const at = (line) => [{ oldStart: line, oldCount: 1, newStart: line, newCount: 1 }];
+const areaIds = (area) => real().listed.filter((s) => (real().map.sections[s.id] || []).includes(area)).map((s) => s.id);
+const sorted = (it) => [...it].sort();
+
+test('the rules: tools/check.mjs is read section by section, every registered section found in it', () => {
+  const r = real();
+  assert.ok(r.outline, 'the two markers are there');
+  assert.ok(r.ids, 'the section() calls, in order, tell the same story as --list-json');
+  assert.deepEqual(sorted([...r.ids.values()].flat()), sorted(r.listed.map((s) => s.id)));
+});
+
+test('the rules: with nothing changed, the four folder scanners and no section', () => {
+  const sel = pick([]);
+  assert.equal(sel.whole, false);
+  assert.deepEqual(sorted(sel.units.files.keys()), sorted(real().map.always));
+  assert.equal(sel.sections.ids.size, 0);
+});
+
+test("the rules: a file of the page brings the unit files that reach it, its area's sections and the smoke", () => {
+  const sel = pick(['src/fluid-sphere-gl.js']);
+  assert.equal(sel.whole, false);
+  assert.deepEqual(sorted(sel.sections.ids.keys()), sorted(new Set([...areaIds('fluid'), ...real().map.smoke.sections])));
+  for (const u of ['test/fluid-sphere-gl.test.js', 'test/fluid-gl.test.js', 'test/tc-hold.test.js', ...real().map.always]) assert.ok(sel.units.files.has(u), u);
+  assert.ok(!sel.units.files.has('test/drag.test.js'));
+  assert.deepEqual(sorted(pick(['src/fluid-sphere-gl.js', 'src/skip-account.js', 'src/carve.js']).areas), ['fluid', 'meters', 'unfold'], 'three areas are a part');
+});
+
+test('the rules: the spine, a file the map does not know, and four areas run everything', () => {
+  for (const files of [['src/page.js'], ['src/vendor/motion/motion-60hz.js'], ['tools/build.mjs'], ['package.json'], ['src/a-module-the-map-does-not-name.js'], ['LICENSE'],
+    ['src/fluid-sphere-gl.js', 'src/skip-account.js', 'src/carve.js', 'src/page-cards.js']]) {
+    const sel = pick(files);
+    assert.ok(sel.whole && sel.units.all && sel.sections.all, files.join(' '));
+  }
+});
+
+test('the rules: a test, the collector, a document bring their unit files and no section', () => {
+  for (const f of ['test/drag.test.js', 'collector/src/worker.js', 'AGENTS.md', 'tools/jerk-daily/run.mjs']) {
+    const sel = pick([f]);
+    assert.ok(!sel.whole && sel.sections.ids.size === 0, f);
+  }
+  // (the selector's own test and files come too: its graph lists the tree, and its tests read this tree)
+  const own = ['test/test-areas.test.js', 'tools/lib/test-graph.mjs', 'tools/test-for.mjs'];
+  assert.deepEqual(sorted([...pick(['test/drag.test.js']).units.files.keys()].filter((u) => !own.includes(u))), sorted(['test/drag.test.js', ...real().map.always]));
+});
+
+test('the rules: another tool brings the smoke, and the sections that use what tools/check.mjs takes from it', () => {
+  assert.deepEqual(sorted(pick(['tools/golden-frames.mjs']).sections.ids.keys()), sorted(real().map.smoke.sections));
+  const sel = pick(['tools/lib/stepped-page.mjs']);
+  const more = [...sel.sections.ids].filter(([id]) => !real().map.smoke.sections.includes(id));
+  assert.ok(more.length > 0, 'the sections that use steppedInit, pictureOf, picturesApart or sharpnessOf');
+  for (const [, why] of more) assert.match(why, /from tools\/lib\/stepped-page\.mjs$/);
+});
+
+test("the rules: a change of tools/check.mjs brings the sections its lines stand in, the users of a name they declare, and the smoke; its head and runner everything", () => {
+  const r = real(), smoke = r.map.smoke.sections;
+  const desk = r.outline.statements.findIndex((st) => (r.ids.get(r.outline.statements.indexOf(st)) || []).includes('sec:f4ed38e7d389'));
+  const deskLine = r.outline.statements[desk].first;
+  assert.deepEqual(sorted(pick(['tools/check.mjs'], at(deskLine + 3)).sections.ids.keys()), sorted(new Set(['sec:f4ed38e7d389', ...smoke])));
+  const other = r.listed.find((s) => !smoke.includes(s.id) && !s.solo);
+  const otherLine = r.outline.statements[[...r.ids].find(([, ids]) => ids.includes(other.id))[0]].first;
+  assert.deepEqual(sorted(pick(['tools/check.mjs'], at(otherLine)).sections.ids.keys()), sorted(new Set([other.id, ...smoke])));
+  // a helper between sections: the sections that use it, and those that use the helpers made from it
+  const helpers = pick(['tools/check.mjs'], at(lineOf((st) => st.names.has('secondNoteHelpers'))));
+  assert.equal(helpers.whole, false);
+  const only = r.outline.statements.filter((st) => st.calls.length && !st.refs.has('secondNoteHelpers') && (st.refs.has('runSecondNoteMain') || st.refs.has('runSecondNoteSlides')));
+  assert.ok(only.length >= 1, 'a section that names only a helper made from secondNoteHelpers');
+  for (const st of r.outline.statements.filter((x) => x.calls.length && ['secondNoteHelpers', 'runSecondNoteMain', 'runSecondNoteSlides'].some((n) => x.refs.has(n)))) {
+    for (const id of r.ids.get(r.outline.statements.indexOf(st))) assert.match(helpers.sections.ids.get(id) || '', /^it uses /, id);
+  }
+  // the harness and the runner: a line changed there, a line added there, a line taken out there
+  for (const line of [lineOf((st) => st.names.has('section')), lineOf((st) => st.region === 'runner')]) {
+    for (const hunks of [at(line), [{ oldStart: line, oldCount: 0, newStart: line + 1, newCount: 1 }], [{ oldStart: line, oldCount: 1, newStart: line - 1, newCount: 0 }]]) {
+      const sel = pick(['tools/check.mjs'], hunks);
+      assert.ok(sel.whole && sel.sections.all, `line ${line}: ${JSON.stringify(hunks)}`);
+    }
+  }
+  // lines taken out between two sections bring both (git names the line before the gap)
+  const j = r.outline.statements.findIndex((st, i) => i > 0 && st.calls.length && r.outline.statements[i - 1].calls.length && r.outline.statements[i - 1].region === 'sections');
+  const [one, two] = [r.ids.get(j - 1), r.ids.get(j)], from = r.outline.statements[j].from;
+  assert.equal(r.outline.statements[j - 1].to, from - 1);
+  const gap = pick(['tools/check.mjs'], [{ oldStart: from, oldCount: 2, newStart: from - 1, newCount: 0 }]);
+  assert.equal(gap.whole, false);
+  for (const id of [...one, ...two]) assert.ok(gap.sections.ids.has(id), `${id}, on a side of the gap`);
 });

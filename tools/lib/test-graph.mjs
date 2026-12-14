@@ -71,12 +71,13 @@ export function tokensOf(text) {
   let i = 0, line = 1, fresh = true, prev = null;
   const emit = (t, v) => { const tok = { t, v, line, nl: fresh }; fresh = false; out.push(tok); prev = tok; return tok; };
   const regexMayStart = () => !prev || (prev.t === 'p' ? !(prev.v === ')' || prev.v === ']' || prev.v === '}') : prev.t === 'id' && WORDS_BEFORE_REGEX.has(prev.v));
-  // A template's text from i to its end or to its next ${ (then the expression is read as code, up to its })
+  // A template's text from i to its end or to its next ${ (then the expression is read as code, up to its }).
+  // After it, what comes is read as after a value when the template ended, and as after '{' when an expression opens.
   const templateText = (tok) => {
     let start = i;
     while (i < n) {
       const c = text.charCodeAt(i);
-      if (c === 96) { tok.parts.push(cooked(text.slice(start, i))); i++; return; }
+      if (c === 96) { tok.parts.push(cooked(text.slice(start, i))); i++; prev = tok; return; }
       if (c === 36 && text.charCodeAt(i + 1) === 123) {
         tok.parts.push(cooked(text.slice(start, i))); i += 2;
         tok.dyn = true; open.push('${'); templates.push(tok); prev = { t: 'p', v: '{' };
@@ -87,6 +88,7 @@ export function tokensOf(text) {
       i++;
     }
     tok.parts.push(cooked(text.slice(start, i)));
+    prev = tok;
   };
   while (i < n) {
     const c = text.charCodeAt(i);
@@ -137,9 +139,7 @@ export function tokensOf(text) {
     }
     if (c === 125 && open.length && open[open.length - 1] === '${') {
       open.pop(); i++;
-      const tok = templates.pop();
-      templateText(tok);
-      prev = tok;
+      templateText(templates.pop());
       continue;
     }
     const ch = text[i];
@@ -546,4 +546,275 @@ export function kindOf(map, file) {
   if (/^(src|cards|data)\//.test(file)) return { kind: 'unknown', why: "no line of the map's src names it" };
   if (file.startsWith('tools/')) return { kind: 'tool' };
   return { kind: 'unknown', why: 'the map does not say what it is' };
+}
+
+// ------------------------------------------------------------------------------------------------ tools/check.mjs
+// Until the sections are split into files of their own (the spec's wave 2), they stand in one file between two
+// markers: the head before them is the harness and the runner after them the entry, both the spine's.
+export const SECTIONS_START = '// ---- Registered test sections ----';
+export const SECTIONS_END = '// ---- coordinator / worker pool runner';
+const STATEMENT_WORDS = new Set(['const', 'let', 'var', 'function', 'async', 'class', 'for', 'if', 'while', 'section', 'import', 'export', 'await', 'try', 'switch', 'do', 'return', 'throw']);
+const GOES_ON = new Set(['.', ',', ')', ']', '}', ';', '?', ':', '(', '[', '=', '+', '-', '*', '/', '%', '&', '|', '^', '<', '>', '!']);
+
+/**
+ * tools/check.mjs by its top-level statements: { start, end (the markers' lines), statements: [{ first, from, to,
+ * region: 'head' | 'sections' | 'runner', calls: [{ name } | { head, tail }], names, refs }] }, or null without the
+ * markers. A statement's lines take in the comments above it; `calls` are the section() calls it makes (a template's
+ * text before its first and after its last expression); `names` what it declares; `refs` every name it uses.
+ */
+export function outlineOfCheck(text) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => l.startsWith(SECTIONS_START)) + 1, end = lines.findIndex((l) => l.startsWith(SECTIONS_END)) + 1;
+  if (!start || !end || end < start) return null;
+  const toks = tokensOf(text), statements = [];
+  let depth = 0, from = 0, lastLine = 0;
+  const close = (a, b) => {
+    if (a > b) return;
+    const first = toks[a].line, st = { first, from: Math.min(lastLine + 1, first), to: toks[b].line, region: first < start ? 'head' : first >= end ? 'runner' : 'sections', a, b };
+    lastLine = st.to;
+    statements.push(st);
+  };
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k], next = toks[k + 1];
+    if (t.t === 'p') {
+      if (t.v === '(' || t.v === '[' || t.v === '{') depth++;
+      else if (t.v === ')' || t.v === ']' || t.v === '}') depth--;
+    }
+    if (depth !== 0) continue;
+    const ends = (t.t === 'p' && t.v === ';')
+      || !next
+      || (next.nl && t.t === 'p' && t.v === '}' && !(next.t === 'p' && GOES_ON.has(next.v)) && !(next.t === 'id' && /^(else|catch|finally|while)$/.test(next.v)))
+      || (next.nl && t.t !== 'p' && next.t === 'id' && STATEMENT_WORDS.has(next.v))
+      || (next.nl && t.t === 'p' && (t.v === ')' || t.v === ']') && next.t === 'id' && STATEMENT_WORDS.has(next.v));
+    if (ends) { close(from, k); from = k + 1; }
+  }
+  for (const st of statements) {
+    st.calls = []; st.names = new Set(); st.refs = new Set();
+    for (let k = st.a; k <= st.b; k++) {
+      const t = toks[k];
+      if (t.t !== 'id') continue;
+      const before = toks[k - 1], after = toks[k + 1];
+      if (!(before && before.t === 'p' && before.v === '.')) st.refs.add(t.v);
+      if (t.v === 'section' && after && after.t === 'p' && after.v === '(' && !(before && before.t === 'p' && before.v === '.')) {
+        const arg = toks[k + 2];
+        if (arg && arg.t === 'str') st.calls.push({ name: arg.v });
+        else if (arg && arg.t === 'tpl' && !arg.dyn) st.calls.push({ name: arg.parts[0] });
+        else if (arg && arg.t === 'tpl') st.calls.push({ head: arg.parts[0], tail: arg.parts[arg.parts.length - 1] });
+        else st.calls.push({ head: '', tail: '' });
+      }
+    }
+    st.names = declaredBy(toks, st.a, st.b);
+    delete st.a; delete st.b;
+  }
+  return { start, end, statements };
+}
+
+/** The names a top-level statement declares (const/let/var, function, class, import). */
+function declaredBy(toks, a, b) {
+  const out = new Set();
+  let k = a;
+  if (toks[k] && toks[k].v === 'export') k++;
+  const t = toks[k];
+  if (!t || t.t !== 'id') return out;
+  if (t.v === 'async' && toks[k + 1] && toks[k + 1].v === 'function') k++;
+  if (toks[k].v === 'function' || toks[k].v === 'class') {
+    let j = k + 1;
+    if (toks[j] && toks[j].v === '*') j++;
+    if (toks[j] && toks[j].t === 'id') out.add(toks[j].v);
+    return out;
+  }
+  if (toks[k].v === 'import') {
+    for (let j = k + 1; j <= b && !(toks[j].t === 'id' && toks[j].v === 'from'); j++) {
+      const x = toks[j], after = toks[j + 1];
+      if (x.t === 'id' && x.v !== 'as' && !(after && after.t === 'id' && after.v === 'as')) out.add(x.v);
+    }
+    return out;
+  }
+  if (!['const', 'let', 'var'].includes(toks[k].v)) return out;
+  // each declarator at the statement's own depth: a name, or the names of a pattern (those not followed by ':')
+  let depth = 0, expectName = true;
+  for (let j = k + 1; j <= b; j++) {
+    const x = toks[j];
+    if (expectName) {
+      if (x.t === 'id') { out.add(x.v); expectName = false; continue; }
+      if (x.t === 'p' && (x.v === '{' || x.v === '[')) {
+        const close = closerOf(toks, j);
+        for (let q = j + 1; q < close; q++) {
+          const y = toks[q], after = toks[q + 1];
+          if (y.t === 'id' && !(after && after.t === 'p' && after.v === ':') && !(toks[q - 1] && toks[q - 1].t === 'p' && toks[q - 1].v === '.')) out.add(y.v);
+        }
+        j = close; expectName = false; continue;
+      }
+      expectName = false;
+    }
+    if (x.t !== 'p') continue;
+    if (x.v === '(' || x.v === '[' || x.v === '{') depth++;
+    else if (x.v === ')' || x.v === ']' || x.v === '}') depth--;
+    else if (x.v === ',' && depth === 0) expectName = true;
+  }
+  return out;
+}
+
+/**
+ * The ids of the sections each statement registers, by its section() calls in order against the registered list
+ * (node tools/check.mjs --list-json): a written name is the next name; a template takes the names that open and end
+ * as it does. null when the two do not tell the same story: the selector then takes every section.
+ */
+export function idsOfOutline(outline, listed) {
+  if (!outline) return null;
+  const byStatement = new Map();
+  let k = 0;
+  const all = outline.statements.flatMap((st, i) => st.calls.map((c) => ({ i, c })));
+  for (let n = 0; n < all.length; n++) {
+    const { i, c } = all[n];
+    const got = byStatement.get(i) || [];
+    if ('name' in c) {
+      if (!listed[k] || listed[k].name !== c.name) return null;
+      got.push(listed[k++].id);
+    } else {
+      const nextName = all.slice(n + 1).find((x) => 'name' in x.c)?.c.name;
+      let took = 0;
+      while (listed[k] && listed[k].name !== nextName && listed[k].name.startsWith(c.head) && listed[k].name.endsWith(c.tail)) { got.push(listed[k++].id); took++; }
+      if (!took) return null;
+    }
+    byStatement.set(i, got);
+  }
+  return k === listed.length ? byStatement : null;
+}
+
+/**
+ * The ids of an outline's sections by their names alone, for a file of another day against today's list (the
+ * replay): a written name that is listed today; for a template, today's names that open and end as it does.
+ */
+export function idsByName(outline, listed) {
+  if (!outline) return null;
+  const byName = new Map(listed.map((s) => [s.name, s.id])), out = new Map();
+  outline.statements.forEach((st, i) => {
+    const got = [];
+    for (const c of st.calls) {
+      if ('name' in c) { if (byName.has(c.name)) got.push(byName.get(c.name)); } else if (c.head || c.tail) for (const s of listed) if (s.name.startsWith(c.head) && s.name.endsWith(c.tail)) got.push(s.id);
+    }
+    if (got.length) out.set(i, got);
+  });
+  return out;
+}
+
+/** The statements a set of changed lines (inclusive [from, to] pairs) stand in. */
+function statementsAt(outline, ranges) {
+  const out = new Set();
+  outline.statements.forEach((st, i) => { for (const [a, b] of ranges) if (a <= st.to && b >= st.from) out.add(i); });
+  return out;
+}
+
+/**
+ * The sections that use names, through the statements between sections that declare names from them (a helper made
+ * from a helper); `runner` when the head or the runner uses one too.
+ */
+function sectionsUsing(outline, ids, names0) {
+  const names = new Set(names0), out = new Set();
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const st of outline.statements) {
+      if (st.region !== 'sections' || st.calls.length) continue;
+      if ([...st.refs].some((r) => names.has(r))) for (const n of st.names) if (!names.has(n)) { names.add(n); grew = true; }
+    }
+  }
+  outline.statements.forEach((st, i) => { if (st.calls.length && [...st.refs].some((r) => names.has(r))) for (const id of ids.get(i) || []) out.add(id); });
+  return out;
+}
+
+/**
+ * What a change of tools/check.mjs runs: { all, why, ids: Map(id -> why) }. `hunks` are git's (-U0): the old lines
+ * [oldStart, oldCount] and the new [newStart, newCount]; `before` the outline of the file before the change.
+ */
+export function checkChange({ outline, ids, before, hunks }) {
+  if (!outline || !ids) return { all: true, why: 'tools/check.mjs could not be read section by section', ids: new Map() };
+  const newRanges = [], oldRanges = [];
+  for (const h of hunks) {
+    newRanges.push(h.newCount ? [h.newStart, h.newStart + h.newCount - 1] : [h.newStart, h.newStart + 1]);
+    if (h.oldCount) oldRanges.push([h.oldStart, h.oldStart + h.oldCount - 1]);
+  }
+  const out = new Map(), names = new Set();
+  for (const i of statementsAt(outline, newRanges)) {
+    const st = outline.statements[i];
+    if (st.region !== 'sections') return { all: true, why: `its ${st.region === 'head' ? 'head (the harness)' : 'runner'} changed (line ${st.first})`, ids: new Map() };
+    if (st.calls.length) for (const id of ids.get(i) || []) out.set(id, `its lines changed (tools/check.mjs:${st.first})`);
+    else if (st.names.size) for (const n of st.names) names.add(n);
+    else return { all: true, why: `a statement between sections that declares nothing changed (line ${st.first})`, ids: new Map() };
+  }
+  if (before) {
+    for (const i of statementsAt(before, oldRanges)) {
+      const st = before.statements[i];
+      if (st.region !== 'sections') return { all: true, why: `its ${st.region === 'head' ? 'head (the harness)' : 'runner'} changed (line ${st.first} before)`, ids: new Map() };
+      if (!st.calls.length) { if (!st.names.size) return { all: true, why: `a statement between sections that declared nothing changed (line ${st.first} before)`, ids: new Map() }; for (const n of st.names) names.add(n); }
+    }
+  }
+  if (names.size) for (const id of sectionsUsing(outline, ids, names)) if (!out.has(id)) out.set(id, `it uses ${[...names].slice(0, 3).join(', ')}${names.size > 3 ? ', …' : ''}, which changed`);
+  return { all: false, why: '', ids: out };
+}
+
+/** The names tools/check.mjs takes from a file it imports (an import, or `await import(...)` at its top), by file. */
+export function importsOfCheck(text, tree, outline = outlineOfCheck(text)) {
+  const out = new Map();
+  if (!outline) return out;
+  const lines = text.split('\n');
+  for (const st of outline.statements) {
+    if (st.region !== 'head' || !st.names.size || !st.refs.has('import')) continue;
+    const facts = factsOf(lines.slice(st.first - 1, st.to).join('\n'), 'tools/check.mjs', tree);
+    for (const f of facts.imports) { const got = out.get(f) || new Set(); for (const n of st.names) got.add(n); out.set(f, got); }
+  }
+  return out;
+}
+
+/**
+ * The selection for a change. ctx: { map, graph, listed (node tools/check.mjs --list-json), check: { outline, ids,
+ * before, hunks } when tools/check.mjs changed, checkImports (importsOfCheck) }. changed: the files changed (a
+ * renamed file by both its names). Returns { whole, units: { all, files: Map(file -> why) }, sections: { all,
+ * ids: Map(id -> why) }, areas: Set, notes: [[file, what it is, what it brings]], why (when whole) }.
+ */
+export function selectFor(ctx, changed) {
+  const { map, graph, listed } = ctx;
+  const notes = [], areas = new Set(), ids = new Map();
+  let all = null, smoke = false;
+  for (const file of changed) {
+    const k = kindOf(map, file);
+    if (k.kind === 'spine') { notes.push([file, 'the spine', 'everything']); all = all || `${file} is the spine's`; continue; }
+    if (k.kind === 'unknown') { notes.push([file, 'not known', `everything (${k.why})`]); all = all || `${file}: ${k.why}`; continue; }
+    if (k.kind === 'noPage') notes.push([file, 'no part of the page', 'its unit files']);
+    else if (k.kind === 'page' || k.kind === 'sections') {
+      areas.add(k.area); smoke = true;
+      notes.push([file, `${k.kind === 'page' ? 'the page' : 'sections'}, area ${k.area}`, `${k.area}'s sections and the smoke`]);
+    } else if (k.kind === 'tool') {
+      smoke = true;
+      notes.push([file, 'a tool', 'the smoke']);
+    } else if (k.kind === 'check') {
+      const got = checkChange(ctx.check || {});
+      if (got.all) { notes.push([file, 'the harness', `everything: ${got.why}`]); all = all || `tools/check.mjs: ${got.why}`; continue; }
+      smoke = true;
+      for (const [id, why] of got.ids) if (!ids.has(id)) ids.set(id, why);
+      notes.push([file, 'the sections', `${got.ids.size} section${got.ids.size === 1 ? '' : 's'} its lines stand in, and the smoke`]);
+    }
+    // the sections that name what tools/check.mjs takes from this file (what its head makes of it is the smoke's)
+    const taken = ctx.checkImports && ctx.checkImports.get(file);
+    if (taken && ctx.check && ctx.check.outline && ctx.check.ids) {
+      for (const id of sectionsUsing(ctx.check.outline, ctx.check.ids, taken)) if (!ids.has(id)) ids.set(id, `it uses ${[...taken].join(', ')} from ${file}`);
+    }
+  }
+  if (!all && areas.size >= 4) all = `${areas.size} areas (${[...areas].join(', ')}): four and more run everything`;
+  const units = { all: Boolean(all), files: new Map() };
+  if (!all) {
+    for (const [u, why] of unitsFor(graph, changed)) units.files.set(u, why);
+    for (const u of map.always) if (!units.files.has(u)) units.files.set(u, 'always (a folder scanner)');
+  }
+  const sections = { all: Boolean(all), ids: new Map() };
+  if (!all) {
+    for (const s of listed) {
+      const of = map.sections[s.id] || [];
+      const hit = of.find((a) => areas.has(a));
+      if (hit) sections.ids.set(s.id, of[0] === hit ? `area ${hit}` : `area ${hit} (it also sweeps it)`);
+    }
+    for (const [id, why] of ids) if (!sections.ids.has(id)) sections.ids.set(id, why);
+    if (smoke) for (const id of map.smoke.sections) if (!sections.ids.has(id)) sections.ids.set(id, 'the smoke');
+  }
+  return { whole: Boolean(all), why: all || '', units, sections, areas, notes };
 }
