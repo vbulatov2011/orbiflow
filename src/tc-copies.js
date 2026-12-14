@@ -12,15 +12,12 @@
 //
 // All in the frame of the fluid's domain, as points of the model (the plane, the sphere, the hyperboloid). No canvas.
 
-import { apply3, invIso, moveOf } from './tc-group.js';
+import { mdot as mink } from './hyp.js';
+import { apply3, invIso, moveOf, cross3, unit3, onH } from './tc-group.js';
 import { clockCopies } from './clocks.js';
 import { tcLocate } from './tc-kernel.js';
 
 const TAU = 2 * Math.PI;
-const mink =(a, b) => a[0] * b[0] + a[1] * b[1] - a[2] * b[2];
-const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const onH = (q) => [q[0], q[1], Math.hypot(1, q[0], q[1])];
 /** A point of the model, put back on it exactly. */
 export const fixOf = (kind) => (kind === 'H' ? onH : kind === 'S' ? unit3 : (x) => [x[0], x[1], 1]);
 

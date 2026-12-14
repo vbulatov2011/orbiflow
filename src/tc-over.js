@@ -12,7 +12,8 @@
 // The shapes are found in the frame of the fluid's domain, as rows of points of the model (the plane, the sphere, the
 // hyperboloid): tcGenShapes, pure. createTcOverlay puts them on a canvas over the picture.
 
-import { apply3, mul3, invIso, describeIso, cellOutline } from './tc-group.js';
+import { mdot as mink } from './hyp.js';
+import { apply3, mul3, invIso, describeIso, cellOutline, dot3, cross3, unit3, onH } from './tc-group.js';
 import { markShape, marked, turnTails } from './marks.js';
 import { pictureDue } from './loop.js';
 import { walkPlaces } from './clocks.js';
@@ -25,11 +26,6 @@ export const TURN_MARK_PX = 9.5;
 export const COPY_LINE_PX = 1.5, COPY_MARK_PX = 5.6, COPY_ALPHA = 0.72;
 /** From 0 at `a` to 1 at `b`, smoothly: copies too small to tell apart are not drawn, and none comes or goes at once. */
 const ramp = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const mink = (a, b) => a[0] * b[0] + a[1] * b[1] - a[2] * b[2];
-const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const unit3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const onH = (q) => [q[0], q[1], Math.hypot(1, q[0], q[1])];
 
 /** The point a part `t` of the shortest way from a to b. */
 function between(kind, a, b, t) {

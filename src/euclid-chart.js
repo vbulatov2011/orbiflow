@@ -2,6 +2,9 @@
 // conformal ring for friezes, and log-polar strip for rosettes).
 // Pure ES module with zero DOM dependencies.
 
+import { I3, mul as mul3 } from './hyp.js';
+import { dot3, cross3, unit3 as norm3 } from './tc-group.js';
+
 export const EUCLID_WALLPAPER_CHARTS = ['plane', 'proj', 'riemann'];
 // Friezes open in their flat strip, with the conformal ring as the second view: his note of Fri 11 Dec 2026, 11:41,
 // "for the frieze patterns, make the flat strip the default view". (From Sun 6 Dec, at his word of that day, the
@@ -134,35 +137,7 @@ export function euclidChartNext(chart, subtype = 'wallpaper') {
   return 'log-polar strip';
 }
 
-// ---- SO(3) helpers for Riemann sphere view ----
-
-const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-
-const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross3 = (a, b) => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-
-function norm3(v) {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / l, v[1] / l, v[2] / l];
-}
-
-function mul3(A, B) {
-  return [
-    A[0] * B[0] + A[1] * B[3] + A[2] * B[6],
-    A[0] * B[1] + A[1] * B[4] + A[2] * B[7],
-    A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
-    A[3] * B[0] + A[4] * B[3] + A[5] * B[6],
-    A[3] * B[1] + A[4] * B[4] + A[5] * B[7],
-    A[3] * B[2] + A[4] * B[5] + A[5] * B[8],
-    A[6] * B[0] + A[7] * B[3] + A[8] * B[6],
-    A[6] * B[1] + A[7] * B[4] + A[8] * B[7],
-    A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
-  ];
-}
+// ---- SO(3) helpers for Riemann sphere view (I3 and mul3 are hyp.js's; dot3, cross3, norm3 tc-group.js's) ----
 
 function fixSO3(M) {
   if (!Array.isArray(M) || M.length !== 9 || !M.every(Number.isFinite)) return I3.slice();

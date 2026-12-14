@@ -16,18 +16,18 @@
 // for permutations they are checked on a ball of the Cayley graph, where every relation shows as a closed walk.
 // Pure: no DOM, no WebGL.
 
-export const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-export const mul3 = (A, B) => [
-  A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
-  A[3] * B[0] + A[4] * B[3] + A[5] * B[6], A[3] * B[1] + A[4] * B[4] + A[5] * B[7], A[3] * B[2] + A[4] * B[5] + A[5] * B[8],
-  A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
-];
-export const apply3 = (M, v) => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]];
-export const det3 = (M) => M[0] * (M[4] * M[8] - M[5] * M[7]) - M[1] * (M[3] * M[8] - M[5] * M[6]) + M[2] * (M[3] * M[7] - M[4] * M[6]);
+import { I3, mul as mul3, apply as apply3, det as det3 } from './hyp.js';
+
+// (the 3 x 3 products are hyp.js's, the same sums in the same order: the Time + Color files and the Clocks take them
+// from here as mul3 and apply3)
+export { I3, mul3, apply3 };
 const transpose3 = (M) => [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+/** Vectors of three (tc-over.js, tc-copies.js and euclid-chart.js take them too): the dot and cross products, the unit vector. */
+export const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const unit3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+/** A point of the plane put on the hyperboloid (the model of the hyperbolic plane). */
+export const onH = (q) => [q[0], q[1], Math.hypot(1, q[0], q[1])];
 const TAU = 2 * Math.PI;
 
 /** The inverse of an isometry of the geometry `kind`. */
@@ -43,7 +43,7 @@ export const flipsIso = (kind, M) => (kind === 'E' ? M[0] * M[4] - M[1] * M[3] <
 export function moveOf(kind, M, p) {
   const w = apply3(M, p);
   if (kind === 'H') return Math.acosh(Math.max(1, w[2] * p[2] - w[0] * p[0] - w[1] * p[1]));
-  if (kind === 'S') return Math.acos(Math.max(-1, Math.min(1, dot(w, p))));
+  if (kind === 'S') return Math.acos(Math.max(-1, Math.min(1, dot3(w, p))));
   return Math.hypot(w[0] - p[0], w[1] - p[1]);
 }
 /** The numbers a point is told apart by (they change by about the distance the point moves, near and far). */
@@ -369,7 +369,7 @@ const nullVec = (M, lam) => {
   const A = [M[0] - lam, M[1], M[2], M[3], M[4] - lam, M[5], M[6], M[7], M[8] - lam];
   const r = [[A[0], A[1], A[2]], [A[3], A[4], A[5]], [A[6], A[7], A[8]]];
   let best = null, bl = -1;
-  for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) { const c = cross(r[i], r[j]), l = Math.hypot(c[0], c[1], c[2]); if (l > bl) { bl = l; best = c; } }
+  for (const [i, j] of [[0, 1], [0, 2], [1, 2]]) { const c = cross3(r[i], r[j]), l = Math.hypot(c[0], c[1], c[2]); if (l > bl) { bl = l; best = c; } }
   return best;
 };
 
@@ -394,7 +394,7 @@ export function describeIso(kind, M) {
     const a = M[0], b = M[1], x = M[2], c = M[3], d = M[4], y = M[5];
     if (!flip) {
       const angle = Math.atan2(c, a);
-      if (Math.abs(angle) < 1e-7) return { type: 'slide', flip, length: Math.hypot(x, y), dir: [x, y], axis: { at: [0, 0], dir: norm([x, y, 0]).slice(0, 2) } };
+      if (Math.abs(angle) < 1e-7) return { type: 'slide', flip, length: Math.hypot(x, y), dir: [x, y], axis: { at: [0, 0], dir: unit3([x, y, 0]).slice(0, 2) } };
       // the centre: (1 − A) c = t
       const p = 1 - a, q = -b, r = -c, s = 1 - d, det = p * s - q * r;
       return { type: 'turn', flip, angle, order: orderOfAngle(angle), centre: [(s * x - q * y) / det, (-r * x + p * y) / det, 1] };
@@ -407,15 +407,15 @@ export function describeIso(kind, M) {
   }
   if (kind === 'S') {
     if (!flip) {
-      const ax = norm(nullVec(M, 1)), u = norm(Math.abs(ax[0]) < 0.9 ? cross(ax, [1, 0, 0]) : cross(ax, [0, 1, 0])), v = cross(ax, u), Mu = apply3(M, u);
-      const angle = Math.atan2(dot(Mu, v), dot(Mu, u));
+      const ax = unit3(nullVec(M, 1)), u = unit3(Math.abs(ax[0]) < 0.9 ? cross3(ax, [1, 0, 0]) : cross3(ax, [0, 1, 0])), v = cross3(ax, u), Mu = apply3(M, u);
+      const angle = Math.atan2(dot3(Mu, v), dot3(Mu, u));
       return { type: 'turn', flip, angle, order: orderOfAngle(angle), centre: ax };
     }
     const tr = M[0] + M[4] + M[8];
-    if (Math.abs(tr - 1) < 1e-7) return { type: 'mirror', flip, axis: norm(nullVec(M, -1)) };
+    if (Math.abs(tr - 1) < 1e-7) return { type: 'mirror', flip, axis: unit3(nullVec(M, -1)) };
     if (Math.abs(tr + 3) < 1e-7) return { type: 'roto', flip, angle: Math.PI, order: 2, centre: [0, 0, 1], antipodal: true };
-    const ax = norm(nullVec(M, -1)), u = norm(Math.abs(ax[0]) < 0.9 ? cross(ax, [1, 0, 0]) : cross(ax, [0, 1, 0])), v = cross(ax, u), Mu = apply3(M, u);
-    const angle = Math.atan2(dot(Mu, v), dot(Mu, u));
+    const ax = unit3(nullVec(M, -1)), u = unit3(Math.abs(ax[0]) < 0.9 ? cross3(ax, [1, 0, 0]) : cross3(ax, [0, 1, 0])), v = cross3(ax, u), Mu = apply3(M, u);
+    const angle = Math.atan2(dot3(Mu, v), dot3(Mu, u));
     return { type: 'roto', flip, angle, order: orderOfAngle(angle) % 2 ? 2 * orderOfAngle(angle) : orderOfAngle(angle), centre: ax };
   }
   // H: by the trace
@@ -467,13 +467,13 @@ export function describeIso(kind, M) {
 export function dirichletCell(kind, p0, els) {
   const planes = [];
   let e1 = null, e2 = null;
-  if (kind === 'S') { e1 = norm(Math.abs(p0[0]) < 0.9 ? cross(p0, [1, 0, 0]) : cross(p0, [0, 1, 0])); e2 = cross(p0, e1); }
+  if (kind === 'S') { e1 = unit3(Math.abs(p0[0]) < 0.9 ? cross3(p0, [1, 0, 0]) : cross3(p0, [0, 1, 0])); e2 = cross3(p0, e1); }
   els.forEach((M, i) => {
     const w = apply3(M, p0);
     if (kind === 'S') {
-      const c = 1 - dot(w, p0);
+      const c = 1 - dot3(w, p0);
       if (c < 1e-9) return;
-      planes.push({ n: [dot(w, e1), dot(w, e2)], c, i, d: c });
+      planes.push({ n: [dot3(w, e1), dot3(w, e2)], c, i, d: c });
     } else if (kind === 'H') {
       if (!(w[2] > 1 + 1e-9)) return;
       planes.push({ n: [w[0], w[1]], c: w[2] - 1, i, d: w[2] });
@@ -529,7 +529,7 @@ export function dirichletFaces(kind, p0, els) {
 /** A point of that chart as a point of the surface's own model (the plane, the sphere, the hyperboloid). */
 export function cellPoint(kind, p0, cell, P) {
   if (kind === 'E') return [p0[0] + P[0], p0[1] + P[1], 1];
-  if (kind === 'S') { const e1 = cell.e1, e2 = cell.e2; return norm([p0[0] + P[0] * e1[0] + P[1] * e2[0], p0[1] + P[0] * e1[1] + P[1] * e2[1], p0[2] + P[0] * e1[2] + P[1] * e2[2]]); }
+  if (kind === 'S') { const e1 = cell.e1, e2 = cell.e2; return unit3([p0[0] + P[0] * e1[0] + P[1] * e2[0], p0[1] + P[0] * e1[1] + P[1] * e2[1], p0[2] + P[0] * e1[2] + P[1] * e2[2]]); }
   const k = 1 / Math.sqrt(Math.max(1e-12, 1 - P[0] * P[0] - P[1] * P[1]));
   return [P[0] * k, P[1] * k, k];
 }
