@@ -955,6 +955,8 @@ export function renderSphericalBranch(ctx, frame) {
   return ok;
 }
 
+// (what the flat picture's levers read, filled before each call)
+const flatLowTierS = { stepRateKnob: undefined, perfGovernor: undefined, useBilinear: 0 };
 export function renderEuclideanBranch(ctx, frame, out) {
   const {
     args, W, H, wPx, hPx, cx, cy, Rpx, curDpr, scaleE, chart, zoom, Ge, euclidChartId, subtypeE,
@@ -969,7 +971,9 @@ export function renderEuclideanBranch(ctx, frame, out) {
   const DYE_RES = ctx.DYE_RES;
 
   const Vi = (picToDom && picToDom.Vi) || IDENTITY_MAT3;
-  const lowTierE = ctx.readKnob('fluid.stepRate') === 2 || (flag('perf.governor') !== true && useBilinear === 1);
+  const eLow = flatLowTierS;
+  eLow.stepRateKnob = ctx.readKnob('fluid.stepRate'); eLow.perfGovernor = flag('perf.governor'); eLow.useBilinear = useBilinear;
+  const lowTierE = plan.flatLowTier(ctx.dev, eLow);
   const eMax = Math.max(
     Math.hypot(currentDomain.e1[0], currentDomain.e1[1]),
     Math.hypot(currentDomain.e2[0], currentDomain.e2[1])

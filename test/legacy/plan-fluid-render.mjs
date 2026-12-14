@@ -133,3 +133,11 @@ export function sphereParentUnderChild({ isPhone, isTouch, frame, sphereChildOn,
   //>>>
   return { sphereParentTier, sphereParentFilter };
 }
+
+/** The flat picture's low level (renderEuclideanBranch). */
+export function flatLowTier({ ctx, flag, useBilinear }) {
+  //<<< src/fluid-gl-render.js:933
+  const lowTierE = ctx.readKnob('fluid.stepRate') === 2 || (flag('perf.governor') !== true && useBilinear === 1);
+  //>>>
+  return lowTierE;
+}

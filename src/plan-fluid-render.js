@@ -156,6 +156,13 @@ export function sphereParentUnderChild(dev, s, out) {
   return out;
 }
 
+/** Whether the flat picture's frame is drawn at the low level (renderEuclideanBranch): sphereLowTier's rule, again. */
+export function flatLowTier(dev, s) {
+  const { stepRateKnob, perfGovernor, useBilinear } = s;
+  const lowTierE = stepRateKnob === 2 || (perfGovernor !== true && useBilinear === 1);
+  return lowTierE;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -293,5 +300,13 @@ export const LEVERS = Object.freeze({
       shutFilter: [0, 1, 2],
     },
     odd: 'a tablet here is either the class tablet_high or touch (bloomFast asks the class alone, hypChildEnterPpt touch alone). The window is asked whether it is there and active although sphereBlendEff, computed just before from the same two questions, is 0 where it is not',
+  },
+  flatLowTier: {
+    from: 'src/fluid-gl-render.js:933',
+    dev: 'none',
+    when: 'frame',
+    reads: ['stepRateKnob', 'perfGovernor', 'useBilinear'],
+    edges: { stepRateKnob: [1, 2, 3, undefined], perfGovernor: [true, false, undefined], useBilinear: [0, 1, 2] },
+    odd: 'sphereLowTier\'s rule, written again',
   },
 });
