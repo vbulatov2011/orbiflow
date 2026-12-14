@@ -105,3 +105,17 @@ export function sphereChildEnter({ chart, zoom, parentGridS, lowTierS, sphereFla
   //>>>
   return { enterPptS, wantSphereEnter };
 }
+
+/**
+ * The sphere's own warm-up while idle (renderSphericalBranch): whether the if's body runs. The cell's sphere has a
+ * warmStep, as every sphere of the engine does: the line's last term is the engine's, and the lever ends before it.
+ */
+export function warmAfterFrames({ zooming, shut, activePlayOrPaint, activeMovingTouch, renderCount, ctx, isPhone, isTouch, sg }) {
+  let warm = false;
+  //<<< src/fluid-gl-render.js:798
+  if (!zooming && (!shut || activePlayOrPaint) && !activeMovingTouch && renderCount >= (ctx.hasParallelCompile ? 1 : (isPhone || isTouch ? 6 : 2)) && typeof sg.warmStep === 'function') {
+  //>>>
+    warm = true;
+  }
+  return warm;
+}

@@ -127,6 +127,17 @@ export function sphereChildEnter(dev, s, out) {
   return out;
 }
 
+/**
+ * Whether the sphere's own programs are warmed this idle frame (renderSphericalBranch): from the first frame with
+ * parallel compile, else after six frames on touch and two on a desk. The old line's last term, whether the sphere
+ * has `warmStep` at all, asks the engine's object: it stays in the engine, after this, where it was asked.
+ */
+export function warmAfterFrames(dev, s) {
+  const { isPhone, isTouch } = dev;
+  const { zooming, shut, activePlayOrPaint, activeMovingTouch, renderCount, hasParallelCompile } = s;
+  return !zooming && (!shut || activePlayOrPaint) && !activeMovingTouch && renderCount >= (hasParallelCompile ? 1 : (isPhone || isTouch ? 6 : 2));
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -234,5 +245,20 @@ export const LEVERS = Object.freeze({
       SPHERE_CHILD_PPT_THRESHOLD: [1.6, 1.9],
     },
     odd: 'SPHERE_CHILD_PPT_THRESHOLD is 1.60 (fluid-quality.js), so Math.max(it, 1.85) is always 1.85: the constant decides nothing here. The line after this run (BASE 772) hands stepChildLifecycle wantSphereEnter || (sphereFlagOn && !lowTierS && sphereWasActive): left in the engine, see the report',
+  },
+  warmAfterFrames: {
+    from: 'src/fluid-gl-render.js:798',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['zooming', 'shut', 'activePlayOrPaint', 'activeMovingTouch', 'renderCount', 'hasParallelCompile'],
+    edges: {
+      zooming: [false, true],
+      shut: [false, true],
+      activePlayOrPaint: [false, true],
+      activeMovingTouch: [false, true],
+      renderCount: [0, 1, 2, 3, 5, 6, 7],
+      hasParallelCompile: [false, true],
+    },
+    odd: 'the waits of the file differ for no reason it gives: 6 frames for a fine window without parallel compile on any device (childIdleWarmCadence), 6 here on touch and 2 on a desk, 6 for splats (BASE 521), 6 for lazy programs (1857), 2 for the tent (874), 3 for staging (1865)',
   },
 });

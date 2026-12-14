@@ -44,6 +44,8 @@ const STAND_INS = {
   // the window is advanced: z records whether it was polled
   childWarmPoll: () => pollingWindow(),
   idleWarmPoll: () => pollingWindow(),
+  // the sphere has a warmStep (the line's last term is the engine's)
+  warmAfterFrames: () => ({ sg: { warmStep() {} } }),
 };
 
 /** A window that records whether pollReady was called, and `polled` that tells. */

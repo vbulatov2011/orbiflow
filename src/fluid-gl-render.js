@@ -760,6 +760,7 @@ function recordRenderTransitionsAndMetrics(
 const sphereLowTierS = { stepRateKnob: undefined, perfGovernor: undefined, useBilinear: 0 };
 const sphereChildEnterS = { chart: 'disc', zoom: 1, parentGridS: null, lowTierS: false, sphereFlagOn: false, SPHERE_CHILD_PPT_THRESHOLD };
 const sphereChildEnterOut = { enterPptS: 0, wantSphereEnter: false };
+const warmAfterFramesS = { zooming: false, shut: false, activePlayOrPaint: false, activeMovingTouch: false, renderCount: 0, hasParallelCompile: false };
 export function renderSphericalBranch(ctx, frame) {
   const {
     W, H, wPx, hPx, cx, cy, Rpx, curDpr, chart, zoom, dark, picToDom, before,
@@ -828,7 +829,9 @@ export function renderSphericalBranch(ctx, frame) {
       shut, activePlayOrPaint, activeMovingTouch,
     );
   }
-  if (!zooming && (!shut || activePlayOrPaint) && !activeMovingTouch && renderCount >= (ctx.hasParallelCompile ? 1 : (isPhone || isTouch ? 6 : 2)) && typeof sg.warmStep === 'function') {
+  const sWarm = warmAfterFramesS;
+  sWarm.zooming = zooming; sWarm.shut = shut; sWarm.activePlayOrPaint = activePlayOrPaint; sWarm.activeMovingTouch = activeMovingTouch; sWarm.renderCount = renderCount; sWarm.hasParallelCompile = ctx.hasParallelCompile;
+  if (plan.warmAfterFrames(ctx.dev, sWarm) && typeof sg.warmStep === 'function') {
     sg.warmStep(1);
   }
 
