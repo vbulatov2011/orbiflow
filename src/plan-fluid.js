@@ -505,6 +505,19 @@ export function sphereTapsOn(dev, s) {
   return false;
 }
 
+/**
+ * The exposures a sphere's turn adds where sphereTapsOn says it may: a turn of more than 12 px takes up to 10, or 8 in
+ * a picture over 1.8 Mpx or zoomed in twice, at 0.45 an exposure a px. `travelPx` is the turn the engine measured
+ * (the shutter's travel), `nTaps` the count so far, and the new count is returned. Reads no view.
+ */
+export function sphereTaps(dev, s) {
+  const { wPx, hPx, zoom, travelPx } = s;
+  let { nTaps } = s;
+          const sMaxTaps = (wPx * hPx > 1.8e6 || zoom >= 2) ? 8 : 10;
+          if (travelPx > 12) nTaps = Math.max(nTaps, Math.min(sMaxTaps, Math.ceil(travelPx * 0.45)));
+  return nTaps;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -821,6 +834,16 @@ export const LEVERS = Object.freeze({
     when: 'frame',
     reads: ['shut', 'kindNow', 'tapCap'],
     edges: { shut: [false, true], kindNow: ['S', 'H', 'E'], tapCap: [2, 4, 6, 7, 8] },
+    odd: '',
+  },
+  sphereTaps: {
+    from: 'src/fluid-gl.js:1947-1948',
+    dev: 'none',
+    when: 'frame',
+    reads: ['wPx', 'hPx', 'zoom', 'travelPx', 'nTaps'],
+    // (the picture at 1.8 Mpx and between it and 1.9; the zoom about 2; the travel about 12, and where 0.45 an exposure
+    // a px gives a whole count (20) or crosses one when moved (18); a count under and at the caps)
+    edges: { wPx: [1000, 1800, 1850], hPx: [1000], zoom: [1, 1.9, 2], travelPx: [11, 12, 13, 18, 20, 30], nTaps: [2, 8] },
     odd: '',
   },
 });

@@ -298,6 +298,16 @@ export function sphereTapsOn({ shut, kindNow, tapCap }) {
   return false;
 }
 
+/** The exposures a sphere's turn adds (render): the picture's size, the zoom, the travel, the count so far. */
+export function sphereTaps({ wPx, hPx, zoom, travelPx, nTaps: counted }) {
+  let nTaps = counted;
+  //<<< src/fluid-gl.js:1947-1948
+          const sMaxTaps = (wPx * hPx > 1.8e6 || zoom >= 2) ? 8 : 10;
+          if (travelPx > 12) nTaps = Math.max(nTaps, Math.min(sMaxTaps, Math.ceil(travelPx * 0.45)));
+  //>>>
+  return nTaps;
+}
+
 /**
  * The picture's pixel budget by class and level: src/fluid-gl-programs.js's resolveMaxRenderArea, its body (the
  * parameter has the function's own default). POWERVR_D_RE, that module's constant at its line 35, comes in as the
