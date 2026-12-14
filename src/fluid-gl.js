@@ -1321,8 +1321,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     return activeMovingTouch;
   }
 
+  // (whether the card's heat is watched: src/plan-fluid.js, `gpuHotWatched`, of the GL context's class; it reads nothing
+  // of the record it is handed)
+  const noFacts = Object.freeze({});
   function updateGpuHot() {
-    if ((glGpuClass !== 'desktop_high' && glGpuClass !== 'tablet_high') || isPhone) {
+    if (!fluidPlan.gpuHotWatched(ctx.devGl, noFacts)) {
       gpuHot = false;
       gpuHotCoolFrames = 0;
       return gpuHot;

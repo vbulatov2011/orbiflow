@@ -362,6 +362,19 @@ export function movingTouchNext(dev, s) {
   return activeMovingTouch;
 }
 
+/**
+ * Whether the card's heat is watched at all: only on the two strong classes of the GL context (`dev` is ctx.devGl),
+ * and never on a phone. The old line opened the branch that cools the latch and returns: the engine keeps that branch,
+ * and asks the monitor for its numbers only where this is true, as before.
+ */
+export function gpuHotWatched(dev, s) {
+  const { isPhone } = dev, glGpuClass = dev.gpuClass;
+    if ((glGpuClass !== 'desktop_high' && glGpuClass !== 'tablet_high') || isPhone) {
+      return false;
+    }
+  return true;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -590,6 +603,14 @@ export const LEVERS = Object.freeze({
       ],
       activeMovingTouch: [false, true],
     },
+    odd: '',
+  },
+  gpuHotWatched: {
+    from: 'src/fluid-gl.js:1355',
+    dev: 'devGl',
+    when: 'frame',
+    reads: [],
+    edges: {},
     odd: '',
   },
 });

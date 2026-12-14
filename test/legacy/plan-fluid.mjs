@@ -215,6 +215,16 @@ export function movingTouchNext({ optsObj, isTouch, activeMovingTouch: last }) {
   return activeMovingTouch;
 }
 
+/** Whether the card's heat is watched at all (updateGpuHot): the GL context's class and the phone flag. */
+export function gpuHotWatched({ glGpuClass, isPhone }) {
+  //<<< src/fluid-gl.js:1355
+    if ((glGpuClass !== 'desktop_high' && glGpuClass !== 'tablet_high') || isPhone) {
+  //>>>
+      return false;
+    }
+  return true;
+}
+
 /**
  * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
  * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each
