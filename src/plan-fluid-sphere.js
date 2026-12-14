@@ -114,6 +114,26 @@ export function stepCadence(dev, s, out) {
   return out;
 }
 
+/**
+ * The pressure iterations of this step: the count its caller names, else the engine's (pressureBase), lowered while the
+ * step is thinned under motion, on a phone at a lower level, under Play or a brush, and on every class but the
+ * strongest desk's at a lower level, each only where the caller named none. `dev` is the step's view.
+ */
+export function stepIters(dev, s) {
+  const { isPhone } = dev, gpuClassNow = dev.gpuClass;
+  const { pressureIters, PRESSURE_ITERS, surrogateActive, tierNow, playOrPaint } = s;
+      let iters = Number.isFinite(pressureIters) && pressureIters >= 1 ? Math.round(pressureIters) : PRESSURE_ITERS;
+      if (surrogateActive && pressureIters === undefined) iters = Math.min(iters, 6);
+      if (isPhone && pressureIters === undefined && (tierNow >= 1 || gpuClassNow === 'mobile_low' || playOrPaint)) {
+        iters = Math.min(iters, tierNow >= 2 ? 5 : (tierNow >= 1 || gpuClassNow === 'mobile_low' ? 6 : 8));
+      }
+      if ((gpuClassNow === 'tablet_high' || gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
+        && tierNow >= 1 && pressureIters === undefined) {
+        iters = Math.min(iters, tierNow >= 2 ? 6 : 8);
+      }
+  return iters;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-sphere-gl.js:100-102',
@@ -173,5 +193,19 @@ export const LEVERS = Object.freeze({
       swipeFast: [false, true],
     },
     odd: 'a step\'s class is the step\'s option, else the engine\'s (BASE\'s line 1278: the view the engine hands, withClass of its own by that option), while simFaceRes and dyeFaceRes read the engine\'s alone: two sources for one fact (the inventory, F1281)',
+  },
+  stepIters: {
+    from: 'src/fluid-sphere-gl.js:1308-1316',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['pressureIters', 'PRESSURE_ITERS', 'surrogateActive', 'tierNow', 'playOrPaint'],
+    edges: {
+      pressureIters: [undefined, null, NaN, 0, 0.5, 1, 1.5, 2, 6, 9],
+      PRESSURE_ITERS: [4, 7, 10, 12, 14],
+      surrogateActive: [false, true],
+      tierNow: [0, 1, 2, 3],
+      playOrPaint: [false, true],
+    },
+    odd: 'every cap holds only where the caller named no count, and through the page the caller names one on every device but a phone at the knob\'s default (the inventory, F1309, F1310, F1313): the caps for the surrogate and for the classes look dead off a phone, and once the governor moves the knob a phone\'s clamp is skipped too (two controllers of one lever). On a phone the class cap is never the smaller: the phone\'s clamp before it gives 6 under its 8 at level 1, and 5 under its 6 at level 2',
   },
 });

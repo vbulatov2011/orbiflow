@@ -81,3 +81,19 @@ export function stepCadence({ surrogateOn, playOrPaint, motionAlpha, tier, zoomi
   //>>>
   return { mAlpha, tierNow, disableTier0Surrogate, surrogateActive };
 }
+
+/** The pressure iterations of this step. */
+export function stepIters({ pressureIters, PRESSURE_ITERS, surrogateActive, isPhone, tierNow, gpuClassNow, playOrPaint }) {
+  //<<< src/fluid-sphere-gl.js:1308-1316
+      let iters = Number.isFinite(pressureIters) && pressureIters >= 1 ? Math.round(pressureIters) : PRESSURE_ITERS;
+      if (surrogateActive && pressureIters === undefined) iters = Math.min(iters, 6);
+      if (isPhone && pressureIters === undefined && (tierNow >= 1 || gpuClassNow === 'mobile_low' || playOrPaint)) {
+        iters = Math.min(iters, tierNow >= 2 ? 5 : (tierNow >= 1 || gpuClassNow === 'mobile_low' ? 6 : 8));
+      }
+      if ((gpuClassNow === 'tablet_high' || gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
+        && tierNow >= 1 && pressureIters === undefined) {
+        iters = Math.min(iters, tierNow >= 2 ? 6 : 8);
+      }
+  //>>>
+  return iters;
+}
