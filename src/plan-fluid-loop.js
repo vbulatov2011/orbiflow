@@ -139,6 +139,24 @@ export function shutterTaps(dev, s) {
   return taps;
 }
 
+/**
+ * How fast the picture moves this frame (stepAndRender): px60, the shutter's travel (lastFramePx) as at 60 frames a
+ * second, and the target of the motion envelope (motionAlphaNext), the largest of a ramp of the travel (1.5 px to 10),
+ * a ramp of the zoom's rate (0.35 to 2.15 a second) and, under a moving touch from 2.5 px, a floor from 0.20 up to
+ * 0.45. Fills out.px60 and out.targetAlpha.
+ */
+export function motionTarget(dev, s, out) {
+  const { lastFramePx, stepSec, prevZoom, curZoom, movingTouch } = s;
+    const px60 = lastFramePx / Math.max(0.5, stepSec * 60);
+    const zoomRate = prevZoom !== null ? Math.abs(Math.log(curZoom / Math.max(1e-6, prevZoom))) / Math.max(1e-3, stepSec) : 0;
+    const velAlpha = Math.max(0, Math.min(1, (px60 - 1.5) / 8.5));
+    const zoomAlpha = Math.max(0, Math.min(1, (zoomRate - 0.35) / 1.8));
+    const touchFloor = movingTouch && px60 >= 2.5 ? Math.min(0.45, 0.20 + (px60 - 2.5) * 0.04) : 0;
+    const targetAlpha = Math.max(velAlpha, zoomAlpha, touchFloor);
+  out.px60 = px60; out.targetAlpha = targetAlpha;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   engineRetuning: {
     from: 'src/fluid-loop.js:392',
@@ -228,5 +246,23 @@ export const LEVERS = Object.freeze({
       px: [0, 1, 2.2, 4.4, 4.5, 6, 6.5, 6.6, 6.7, 9, 9.5, 12, 13.2, 15, 17.6, 18, 21, 24, 30],
     },
     odd: 'the tablet\'s cap changes nothing: Math.min(cap, 8) where cap is never over 8 (the most is at most SHUT_MOST.top, 8, and the knob\'s largest value is 8), and isTabletGl has no other reader; the device caps hold under the fast shutter only, the other arm takes cap alone',
+  },
+  motionTarget: {
+    from: 'src/fluid-loop.js:1103-1108',
+    dev: 'none',
+    when: 'frame',
+    reads: ['lastFramePx', 'stepSec', 'prevZoom', 'curZoom', 'movingTouch'],
+    edges: {
+      // (with a step of 1/60 s px60 is the travel itself: around 1.5 and 10, where the travel's ramp begins and ends;
+      // 2.5, where the touch's floor begins; 3, where that floor is still above the ramp; 8.75, where it would reach 0.45)
+      lastFramePx: [0, 1.4, 1.5, 1.6, 2.4, 2.5, 2.6, 3, 5, 8.7, 8.75, 8.8, 9.9, 10, 10.1, 20],
+      // (no step; under 1e-3 and between it and 2e-3; around half a frame at 60, where the travel's floor of 0.5 begins)
+      stepSec: [0, 0.0005, 0.0015, 0.0075, 0.009, 1 / 60, 0.05],
+      // (none; under 1e-6, where its floor stands; and plain zooms)
+      prevZoom: [null, 0, 1, 2],
+      curZoom: [1, 1.01e-6, 1.003, 1.01, 1.05, 2],
+      movingTouch: [false, true],
+    },
+    odd: 'the touch\'s floor never decides at its cap: it would pass 0.45 only above a px60 of 8.75, where the travel\'s own ramp is past 0.85, so Math.min(0.45, …) changes no target; and each ramp\'s floor of 0, and the touch floor\'s 0 where it does not hold, changes nothing by itself: the target is the largest of the three, which the others keep at 0 or more',
   },
 });

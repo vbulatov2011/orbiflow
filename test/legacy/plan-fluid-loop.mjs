@@ -110,3 +110,16 @@ export function shutterTaps({ knobCap, fluidShutLog, isPhoneGl, isTabletGl, fast
   //>>>
   return taps;
 }
+
+/** How fast the picture moves this frame, and the target of the motion envelope (stepAndRender). */
+export function motionTarget({ lastFramePx, stepSec, prevZoom, curZoom, movingTouch }) {
+  //<<< src/fluid-loop.js:1103-1108
+    const px60 = lastFramePx / Math.max(0.5, stepSec * 60);
+    const zoomRate = prevZoom !== null ? Math.abs(Math.log(curZoom / Math.max(1e-6, prevZoom))) / Math.max(1e-3, stepSec) : 0;
+    const velAlpha = Math.max(0, Math.min(1, (px60 - 1.5) / 8.5));
+    const zoomAlpha = Math.max(0, Math.min(1, (zoomRate - 0.35) / 1.8));
+    const touchFloor = movingTouch && px60 >= 2.5 ? Math.min(0.45, 0.20 + (px60 - 2.5) * 0.04) : 0;
+    const targetAlpha = Math.max(velAlpha, zoomAlpha, touchFloor);
+  //>>>
+  return { px60, targetAlpha };
+}

@@ -23,7 +23,7 @@ import { request as defaultRequest, later as defaultLater, cancelLater as defaul
 import { speedAfter, swipeGain } from './swipe-force.js';
 import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
 import { deviceView } from './device-profile.js';
-import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext, belowBlur, shutterTaps } from './plan-fluid-loop.js';
+import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext, belowBlur, shutterTaps, motionTarget } from './plan-fluid-loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -1052,6 +1052,7 @@ export function createFluidLoop(deps) {
     return { W, H, dpr, dark: deps.isDark(), set: jetSet, domain: fluidDomain, picToDom: pic || picToDomMatrix(m, fluidDomain), view: disc.paintView(), tier: typeof deps.getTier === 'function' ? deps.getTier() : 0, shut };
   }
 
+  const motionIn = { lastFramePx: 0, stepSec: 0, prevZoom: null, curZoom: 1, movingTouch: false }, motionOut = { px60: 0, targetAlpha: 0 };
   /** Advance one frame of Fluid/Jets simulation & render to the WebGL2 fluid canvas. */
   function stepAndRender(stepSec, pace = null, frameMotion = null) {
     lastRenderedShut = false;
@@ -1105,12 +1106,9 @@ export function createFluidLoop(deps) {
     const playing = !!(frameMotion && frameMotion.playing);
     const painting = !!(frameMotion && frameMotion.painting) || heldPaint.size > 0 || pendingPaintMoves.size > 0;
     const movingTouch = !playing && !painting && !!(frameMotion && frameMotion.movingTouch);
-    const px60 = lastFramePx / Math.max(0.5, stepSec * 60);
-    const zoomRate = prevZoom !== null ? Math.abs(Math.log(curZoom / Math.max(1e-6, prevZoom))) / Math.max(1e-3, stepSec) : 0;
-    const velAlpha = Math.max(0, Math.min(1, (px60 - 1.5) / 8.5));
-    const zoomAlpha = Math.max(0, Math.min(1, (zoomRate - 0.35) / 1.8));
-    const touchFloor = movingTouch && px60 >= 2.5 ? Math.min(0.45, 0.20 + (px60 - 2.5) * 0.04) : 0;
-    const targetAlpha = Math.max(velAlpha, zoomAlpha, touchFloor);
+    motionIn.lastFramePx = lastFramePx; motionIn.stepSec = stepSec; motionIn.prevZoom = prevZoom; motionIn.curZoom = curZoom; motionIn.movingTouch = movingTouch;
+    motionTarget(devLoop, motionIn, motionOut);
+    const px60 = motionOut.px60, targetAlpha = motionOut.targetAlpha;
     const dtMs = Math.max(0, Math.min(100, stepSec * 1000));
     if (targetAlpha >= motionEnv) {
       motionEnv = targetAlpha;
