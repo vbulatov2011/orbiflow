@@ -12,7 +12,7 @@ import {
   onClock as defaultOnClock,
 } from './ahead.js';
 import { createFrameEndClock as defaultCreateFrameEndClock, defaultMaxClockHz } from './vsync.js';
-import { perf as defaultPerf } from './perf.js';
+import { perf as defaultPerf, readRealNow } from './perf.js';
 import { defineFlag, flag } from './flags.js';
 import { pictureEvery } from './vendor/motion/motion-60hz.js';
 
@@ -167,16 +167,6 @@ export function attachFastStepUpPacer(pacer, { maxClockHz } = {}) {
 
   Object.defineProperty(pacer, FAST_PACER_MARK, { value: true, enumerable: false });
   return pacer;
-}
-
-function readRealNow() {
-  if (typeof globalThis !== 'undefined' && typeof globalThis.__perfRealNow === 'function') {
-    return globalThis.__perfRealNow();
-  }
-  if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
-    return performance.now();
-  }
-  return Date.now();
 }
 
 function reportErr(err) {

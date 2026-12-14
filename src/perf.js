@@ -3,13 +3,15 @@
 
 export const DEFAULT_RING = 600;
 
-function readRealNow() {
+/** The real clock: the stepped tools' __perfRealNow when it is set, else performance.now(), else Date.now(). */
+export function readRealNow() {
   if (typeof globalThis !== 'undefined' && typeof globalThis.__perfRealNow === 'function') return globalThis.__perfRealNow();
   if (typeof performance !== 'undefined' && typeof performance.now === 'function') return performance.now();
   return Date.now();
 }
 
-function readLocationPart(part) {
+/** location.search or location.hash (`part`), or '' where there is none. */
+export function readLocationPart(part) {
   try {
     if (typeof location !== 'undefined' && location && typeof location[part] === 'string') return location[part];
   } catch { /* plain Node or restricted context */ }
