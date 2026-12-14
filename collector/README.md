@@ -89,14 +89,20 @@ page, and nothing a machine drove.
 browser that does not say it is driven, or where its address (`skiplog=`) or its storage names an endpoint
 (`src/skip-log-capture.js`). A driven browser is kept from the collector where it is launched. `tools/lib/playwright.mjs`
 is the one door (`loadPlaywright()`): Chromium comes out of it with `--host-resolver-rules` giving
-`fn-telemetry.mathornament.workers.dev` and a version's name (`*-fn-telemetry…`) no address, which holds for a beacon as
-a page closes, a worker and a service worker; WebKit and Firefox with a route on every context. A launch may name
-`collector: 'answered'` (every request to the collector answered inside the browser with an empty OK), and otherwise
-it is refused; a browser launched elsewhere (`connectOverCDP`), a proxy and Playwright's `_android` and `_electron` are
-refused. The WebKit view (`tools/lib/webkit.mjs`) lets a page reach the hosts it is given and nothing else, and refuses
-this one. `test/collector-guard.test.js` sweeps `tools/`, `test/` and `collector/test/` and fails on a file that
-launches a browser, attaches to one or drives a device around those doors unless it is named there with its reason, and
-holds the doors in a real Chromium (and Playwright's WebKit) against a stand-in collector.
+`fn-telemetry.mathornament.workers.dev` and a version's name (`*-fn-telemetry…`) no address, each also with its final
+dot, which holds for a beacon as a page closes, a worker and a service worker; WebKit and Firefox with a route on every
+context. A launch may name `collector: 'answered'` (every request to the collector answered inside the browser with an
+empty OK), and otherwise it is refused; a browser launched elsewhere (`connectOverCDP`), a proxy, `--host-rules`, an
+`EXCLUDE` among a launch's own rules and Playwright's `_android` and `_electron` are refused. A tool's own route on what
+the door hands out may read a request to the collector, answer it or refuse it, but not send it on: its `continue()` is
+the launch's way and its `route.fetch()` is refused; a browser's `browserType()` is the guarded type. What a tool asks
+from Node itself (Playwright's request API, like `curl`) is not a driven browser's and is not held there. The WebKit view
+(`tools/lib/webkit.mjs`) lets a page reach every address that begins with a host it is given and nothing else, and is
+given no host that names the collector or that the collector's name begins with. `test/collector-guard.test.js` sweeps
+`tools/`, `test/` and `collector/test/` (a file's comments taken out a line at a time) and fails on a file that
+launches a browser, attaches to one or drives a device around those doors (adb as a program, a call or a command in a
+script or a string; a Chrome started by hand) unless it is named there with its reason, and holds the doors in a real
+Chromium (and Playwright's WebKit) against a stand-in collector.
 
 **Who drives a browser or a device, and can an episode of the run reach the collector** (swept Sun 13 Dec 2026):
 
@@ -127,6 +133,7 @@ holds the doors in a real Chromium (and Playwright's WebKit) against a stand-in 
 | `tools/perf/swipe-corpus.mjs --live` | `/api/swipes/corpus` | the swipe corpus |
 | `tools/perf/preflight.mjs --telemetry-budget` | `/api/usage` | one row |
 | the morning's sync of the night's job (`tools/jerk-daily/lib/store.mjs`) | `/api/usage`, then `/api/export` page by page from its cursor (`/api/health` if `/api/usage` does not answer) | a day: one to four pages, at most about 8,000 rows |
+| the morning page's fix queue (`tools/jerk-daily/lib/score.mjs`, `ON_MINI`): its prompts send an agent to run `node tools/repro-episode.mjs <id>` on the mini | `/api/episodes/<id>`, through `repro-episode` | one episode for each prompt an agent follows |
 | by hand (`AGENTS.md`) | `/agent.md`, `/agent.json`, `/api/summary` | the week: 200,000 rows and more when made afresh |
 
 ## Keys
