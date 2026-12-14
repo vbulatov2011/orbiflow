@@ -210,8 +210,9 @@ function main() {
     }
     if (!baseline || typeof baseline.files !== 'object' || !baseline.files || Array.isArray(baseline.files)) stop(`${baselinePath} has no "files"`);
     if (opt.tighten) {
-      const before = compare(c, baseline), next = tighten(baseline, c), nextText = baselineText(next);
-      const took = before.allowed.all - sumsOf(next).all, files = Object.keys(baseline.files).filter((f) => JSON.stringify(before.rows.find((r) => r.file === f).allowed) !== JSON.stringify(next.files[f] || { print: 0, device: 0, chart: 0 })).length;
+      const before = compare(c, baseline), next = tighten(baseline, c), nextText = baselineText(next), zero = { print: 0, device: 0, chart: 0 };
+      // (a line that a hand wrote as null, 0 or "" allows nothing, and the file may have no row: it allows none of any kind)
+      const took = before.allowed.all - sumsOf(next).all, files = Object.keys(baseline.files).filter((f) => JSON.stringify((before.rows.find((r) => r.file === f) || {}).allowed || zero) !== JSON.stringify(next.files[f] || zero)).length;
       // (a kind in which a file is over is left as it is: what its other files hold fewer may be what moved)
       const held = [...new Set(before.over.map((o) => o.kind))].filter((kind) => before.under.some((u) => u.kind === kind));
       if (nextText !== text) fs.writeFileSync(baselineFile, nextText);

@@ -532,10 +532,11 @@ test('the command on a small tree: the first baseline, the table, a place added,
   const line = (text) => text.split('\n').find((l) => l.includes('"src/a.js"')).replace(/,$/, '');
   assert.equal(line(s.baseline()), line(first));
   assert.deepEqual(JSON.parse(s.baseline()).recorded, JSON.parse(first).recorded);
-  // a baseline written by hand, with a file named twice, is written again and raised nowhere
-  fs.writeFileSync(path.join(s.dir, 'test', 'by-case-baseline.json'), '{"about":"","recorded":{},"files":{"src/a.js":{"print":0,"device":9,"chart":0},\n"src/a.js":{"device":7}}}');
+  // a baseline written by hand, with a file named twice and a line of none written as null, is written again and
+  // raised nowhere; the file with no place loses its line and is not counted among the files a place was taken out of
+  fs.writeFileSync(path.join(s.dir, 'test', 'by-case-baseline.json'), '{"about":"","recorded":{},"files":{"src/a.js":{"print":0,"device":9,"chart":0},\n"src/a.js":{"device":7},"src/none.js":null}}');
   const byHand = s.tool('--tighten');
-  assert.ok(byHand.status === 0 && /5 places taken out/.test(byHand.stdout), byHand.stdout);
+  assert.ok(byHand.status === 0 && /: 5 places taken out in 1 file; it allows 2 now$/m.test(byHand.stdout), byHand.stdout + byHand.stderr);
   assert.deepEqual(JSON.parse(s.baseline()).files, { 'src/a.js': { print: 0, device: 2, chart: 0 } });
   assert.equal(baselineText(JSON.parse(s.baseline())), s.baseline());
 
