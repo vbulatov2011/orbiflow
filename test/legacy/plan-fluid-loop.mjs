@@ -54,3 +54,12 @@ export function specksOn({ isJetsOn, JET_TUNE, deps }) {
   //>>>
   return on;
 }
+
+/** No sparks from the jets at the lowest level (feedJets): the line stores its answer in the Jets' tuning. */
+export function sparkOff({ deps }) {
+  const JET_TUNE = {};
+  //<<< src/fluid-loop.js:830
+      JET_TUNE.sparkOff = deps.getTier && deps.getTier() >= 2 ? 1 : 0;   // (none at the lowest level of quality: there every pass counts)
+  //>>>
+  return JET_TUNE.sparkOff;
+}

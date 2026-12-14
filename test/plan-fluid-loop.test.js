@@ -33,5 +33,6 @@ proveLevers(test, {
     engineRetuning: (dev, s) => ({ ...freeOf(dev, s), deps: { getPrintKind: () => s.printKind }, fluidDomain: PIECE, ...tunings(s, PIECE) }),
     engineTuning: (dev, s) => ({ ...freeOf(dev, s), next: PIECE, ...tunings(s, PIECE) }),
     specksOn: (dev, s) => ({ ...freeOf(dev, s), isJetsOn: () => s.jetsOn, deps: levelAsked(s) }),
+    sparkOff: (dev, s) => ({ ...freeOf(dev, s), deps: levelAsked(s) }),
   },
 });

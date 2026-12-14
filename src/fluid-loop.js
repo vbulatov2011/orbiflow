@@ -23,7 +23,7 @@ import { request as defaultRequest, later as defaultLater, cancelLater as defaul
 import { speedAfter, swipeGain } from './swipe-force.js';
 import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
 import { deviceView } from './device-profile.js';
-import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn } from './plan-fluid-loop.js';
+import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff } from './plan-fluid-loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -827,6 +827,7 @@ export function createFluidLoop(deps) {
     return { look, at, pic, seat, off, kind: d ? d.kind : null, grid: d && d.kind === 'H' ? { walls: (d.walls || []).length, c: d.domCenter || [0, 0], h: d.domHalf || [d.rBox || 0.96, d.rBox || 0.96] } : null };
   }
 
+  const sparkOffIn = { hasTier: false, tier: undefined };
   function feedJets(dt) {
     // (the Ripples: the loop's clock goes on, and that is all. Nothing is laid in the fluid.)
     if (isWaves()) { if (isJetsOn()) { jetClock += dt; if (!wavesHeld) stepWaves(jetSet, dt); } return; }
@@ -841,7 +842,8 @@ export function createFluidLoop(deps) {
       const onLight = !!(deps.isDark && !deps.isDark());
       JET_TUNE.hot = onLight ? 0 : JET_HOT;            // (white ink would be the colour of a light ground)
       JET_TUNE.sparkDay = onLight ? 1 : 0;             // (and so would a white spark: there it is its jet's colour, deep)
-      JET_TUNE.sparkOff = deps.getTier && deps.getTier() >= 2 ? 1 : 0;   // (none at the lowest level of quality: there every pass counts)
+      sparkOffIn.hasTier = !!deps.getTier; sparkOffIn.tier = deps.getTier ? deps.getTier() : undefined;
+      JET_TUNE.sparkOff = sparkOff(devLoop, sparkOffIn);
       for (const pk of jetPackets(jetSet, jetClock, dt)) fluidGL.queueSplat(pk);
     } finally {
       perf.endSpan(spanJetsFeed, NOOP_GPU);

@@ -64,6 +64,15 @@ export function specksOn(dev, s) {
   return on;
 }
 
+/**
+ * No sparks from the jets at the lowest level (feedJets): 1 there, else 0. The loop stores the answer in
+ * JET_TUNE.sparkOff, which jets.js reads, where the line stored it.
+ */
+export function sparkOff(dev, s) {
+  const { hasTier, tier } = s;
+      return hasTier && tier >= 2 ? 1 : 0;   // (none at the lowest level of quality: there every pass counts)
+}
+
 export const LEVERS = Object.freeze({
   engineRetuning: {
     from: 'src/fluid-loop.js:392',
@@ -105,5 +114,13 @@ export const LEVERS = Object.freeze({
     reads: ['jetsOn', 'JET_TUNE', 'JET_TUNE.specks', 'hasTier', 'tier'],
     edges: { jetsOn: [false, true], JET_TUNE: [{ specks: -1 }, { specks: 0 }, { specks: 1 }, { specks: 5 }], hasTier: [false, true], tier: [0, 1, 2, 3] },
     odd: '',
+  },
+  sparkOff: {
+    from: 'src/fluid-loop.js:830',
+    dev: 'none',
+    when: 'frame',
+    reads: ['hasTier', 'tier'],
+    edges: { hasTier: [false, true], tier: [0, 1, 2, 3] },
+    odd: 'the lowest level is asked by the same test three times in the loop, each in its own words: here, for the specks (740, specksOn), and for the pencil\'s sparks (1265, brushSparksOff); and this answer reaches the jets by a field of a module record (jets.js TUNE) written every step',
   },
 });
