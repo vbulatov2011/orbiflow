@@ -8,7 +8,11 @@ import { proveLevers } from '../tools/lib/plan-proof.mjs';
 
 // The spoilings of the plan that change nothing (node tools/plan-mutate.mjs src/plan-fluid.js), each by its id, with
 // the reason a reader can check.
-export const CHANGES_NOTHING = {};
+export const CHANGES_NOTHING = {
+  // isWideEuclidPlane: where a cell has no two sides, eMax is the fallback, which only 2.5 is set against.
+  'isWideEuclidPlane: 0 -> 1 #3': 'a cell without e1 and e2 has eMax 0, or 1 when spoiled: both under 2.5, so the picture\'s size alone decides either way',
+  'isWideEuclidPlane: 0 -> (-1) #3': 'a cell without e1 and e2 has eMax 0, or -1 when spoiled: both under 2.5, so the picture\'s size alone decides either way',
+};
 
 proveLevers(test, {
   plan,

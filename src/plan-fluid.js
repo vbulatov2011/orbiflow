@@ -57,6 +57,19 @@ export function classBeforeGl(dev, s) {
   return gpuClass;
 }
 
+/**
+ * Whether a wallpaper's cell (its longer side 2.5 units or more) or the picture (900 device px or more on its shorter
+ * side) is wide enough to want the finer grids. The old arrow's body: `domain` was its parameter, the picture's size
+ * the engine's. simRes and dyeRes call it as the old lines called the arrow, with (dev, s) in its argument's place.
+ */
+export function isWideEuclidPlane(dev, s) {
+  const { domain, lastCanvasW, lastCanvasH } = s;
+    const eMax = domain.e1 && domain.e2
+      ? Math.max(Math.hypot(domain.e1[0], domain.e1[1]), Math.hypot(domain.e2[0], domain.e2[1]))
+      : 0;
+    return eMax >= 2.5 || Math.min(lastCanvasW, lastCanvasH) >= 900;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -81,6 +94,23 @@ export const LEVERS = Object.freeze({
     // (createFluidGL's `opts = {}`: the record, or null where a caller hands null; a class named, '' and a name no
     // rule knows)
     edges: { opts: [null, {}, { gpuClass: undefined }, { gpuClass: '' }, { gpuClass: 'mobile_low' }, { gpuClass: 'desktop_high' }, { gpuClass: 'a name no rule knows' }] },
+    odd: '',
+  },
+  isWideEuclidPlane: {
+    from: 'src/fluid-gl.js:818-823',
+    dev: 'none',
+    when: 'view',
+    reads: ['domain', 'domain.e1', 'domain.e2', 'lastCanvasW', 'lastCanvasH'],
+    // (a cell whose longer side is 2.5 by each of its four numbers, one under it, one over it, one whose two numbers
+    // make it; a cell with one side, or none, given; the picture's sides about 900, one long and one short)
+    edges: {
+      domain: [
+        { e1: [2.5, 0], e2: [0, 1] }, { e1: [0, 2.5], e2: [1, 0] }, { e1: [1, 0], e2: [2.5, 0] }, { e1: [1, 0], e2: [0, 2.5] },
+        { e1: [2.4, 0], e2: [0, 1] }, { e1: [2.6, 0], e2: [0, 1] }, { e1: [1.5, 2], e2: [0, 1] }, { e1: [2.5, 0] }, {},
+      ],
+      lastCanvasW: [899, 900, 901, 2000],
+      lastCanvasH: [899, 900, 901, 2000],
+    },
     odd: '',
   },
 });

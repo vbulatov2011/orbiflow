@@ -30,3 +30,16 @@ export function classBeforeGl({ opts, isTouch }) {
   //>>>
   return gpuClass;
 }
+
+/** Whether a wallpaper's cell, or the picture, is wide enough to want the finer grids. */
+export function isWideEuclidPlane({ domain, lastCanvasW, lastCanvasH }) {
+  //<<< src/fluid-gl.js:818-823
+  const isWideEuclidPlane = (domain) => {
+    const eMax = domain.e1 && domain.e2
+      ? Math.max(Math.hypot(domain.e1[0], domain.e1[1]), Math.hypot(domain.e2[0], domain.e2[1]))
+      : 0;
+    return eMax >= 2.5 || Math.min(lastCanvasW, lastCanvasH) >= 900;
+  };
+  //>>>
+  return isWideEuclidPlane(domain);
+}

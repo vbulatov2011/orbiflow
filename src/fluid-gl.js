@@ -825,11 +825,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     return true;
   }
 
+  // (src/plan-fluid.js, `isWideEuclidPlane`; the record it is handed is kept, so that a call makes nothing)
+  const wideS = { domain: null, lastCanvasW: 0, lastCanvasH: 0 };
   const isWideEuclidPlane = (domain) => {
-    const eMax = domain.e1 && domain.e2
-      ? Math.max(Math.hypot(domain.e1[0], domain.e1[1]), Math.hypot(domain.e2[0], domain.e2[1]))
-      : 0;
-    return eMax >= 2.5 || Math.min(lastCanvasW, lastCanvasH) >= 900;
+    wideS.domain = domain; wideS.lastCanvasW = lastCanvasW; wideS.lastCanvasH = lastCanvasH;
+    return fluidPlan.isWideEuclidPlane(devView, wideS);
   };
 
   function seedCanvasDimsFromOverlay() {
