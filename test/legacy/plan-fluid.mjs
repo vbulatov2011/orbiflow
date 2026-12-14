@@ -225,6 +225,24 @@ export function gpuHotWatched({ glGpuClass, isPhone }) {
   return true;
 }
 
+/** Whether the card counts as hot, by its time and its queue's (updateGpuHot): a latch, its last state handed in. */
+export function gpuHotNext({ ms, qMs, gpuHot: lastHot, gpuHotCoolFrames: lastCoolFrames }) {
+  let gpuHot = lastHot, gpuHotCoolFrames = lastCoolFrames;
+  //<<< src/fluid-gl.js:1363-1372
+    if (ms > 13.0 || qMs > 14.5) {
+      gpuHot = true;
+      gpuHotCoolFrames = 0;
+    } else if (gpuHot && ms > 0 && ms < 10.5 && qMs < 10.0) {
+      gpuHotCoolFrames++;
+      if (gpuHotCoolFrames >= 30) {
+        gpuHot = false;
+        gpuHotCoolFrames = 0;
+      }
+    }
+  //>>>
+  return { gpuHot, gpuHotCoolFrames };
+}
+
 /**
  * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
  * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each

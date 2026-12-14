@@ -375,6 +375,30 @@ export function gpuHotWatched(dev, s) {
   return true;
 }
 
+/**
+ * Whether the card counts as hot (which halves the cusps' cadence and lets the step's surrogate in): hot at once over
+ * 13.0 ms of its own time or 14.5 ms of its queue's; cool again after 30 frames in a row under 10.5 and 10.0. A latch:
+ * its last state comes in s (gpuHot, gpuHotCoolFrames) with the monitor's two times the engine read (ms, qMs), and the
+ * engine stores the new state, both fields, where it stored them. Reads no view.
+ */
+export function gpuHotNext(dev, s, out) {
+  const { ms, qMs } = s;
+  let { gpuHot, gpuHotCoolFrames } = s;
+    if (ms > 13.0 || qMs > 14.5) {
+      gpuHot = true;
+      gpuHotCoolFrames = 0;
+    } else if (gpuHot && ms > 0 && ms < 10.5 && qMs < 10.0) {
+      gpuHotCoolFrames++;
+      if (gpuHotCoolFrames >= 30) {
+        gpuHot = false;
+        gpuHotCoolFrames = 0;
+      }
+    }
+  out.gpuHot = gpuHot;
+  out.gpuHotCoolFrames = gpuHotCoolFrames;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -611,6 +635,20 @@ export const LEVERS = Object.freeze({
     when: 'frame',
     reads: [],
     edges: {},
+    odd: '',
+  },
+  gpuHotNext: {
+    from: 'src/fluid-gl.js:1363-1372',
+    dev: 'none',
+    when: 'frame',
+    reads: ['ms', 'qMs', 'gpuHot', 'gpuHotCoolFrames'],
+    // (no time, a small one, and each number at, under and over; the cool count where the next frame reaches 30)
+    edges: {
+      ms: [0, 1, 10.4, 10.5, 10.6, 12.9, 13.0, 13.1],
+      qMs: [0, 9.9, 10.0, 10.1, 14.4, 14.5, 14.6],
+      gpuHot: [false, true],
+      gpuHotCoolFrames: [0, 28, 29, 30],
+    },
     odd: '',
   },
 });

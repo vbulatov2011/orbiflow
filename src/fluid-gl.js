@@ -1324,6 +1324,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   // (whether the card's heat is watched: src/plan-fluid.js, `gpuHotWatched`, of the GL context's class; it reads nothing
   // of the record it is handed)
   const noFacts = Object.freeze({});
+  const hotS = { ms: 0, qMs: 0, gpuHot: false, gpuHotCoolFrames: 0 }, hotOut = { gpuHot: false, gpuHotCoolFrames: 0 };
   function updateGpuHot() {
     if (!fluidPlan.gpuHotWatched(ctx.devGl, noFacts)) {
       gpuHot = false;
@@ -1333,16 +1334,12 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     const gm = gpuMonitor.snapshot(false);
     const ms = gm ? (gm.gpuMs || 0) : 0;
     const qMs = gm ? (gm.gpuQueueMs || 0) : 0;
-    if (ms > 13.0 || qMs > 14.5) {
-      gpuHot = true;
-      gpuHotCoolFrames = 0;
-    } else if (gpuHot && ms > 0 && ms < 10.5 && qMs < 10.0) {
-      gpuHotCoolFrames++;
-      if (gpuHotCoolFrames >= 30) {
-        gpuHot = false;
-        gpuHotCoolFrames = 0;
-      }
-    }
+    // (the latch: src/plan-fluid.js, `gpuHotNext`, handed its last state and the two times; the engine stores the new
+    // state here, as the old lines did; the two records are kept)
+    hotS.ms = ms; hotS.qMs = qMs; hotS.gpuHot = gpuHot; hotS.gpuHotCoolFrames = gpuHotCoolFrames;
+    fluidPlan.gpuHotNext(devView, hotS, hotOut);
+    gpuHot = hotOut.gpuHot;
+    gpuHotCoolFrames = hotOut.gpuHotCoolFrames;
     return gpuHot;
   }
 
