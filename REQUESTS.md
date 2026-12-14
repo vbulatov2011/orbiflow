@@ -10602,6 +10602,46 @@ drag
 `o` · clocks · proj, 55 skips and 0 pops in 267 frames, 49.9 fps@60Hz(d2), i95=25.2/iWorst=50ms, workMax=31.6ms,
 hoMax=8.7ms, slowFrames=188, anomalies=1(severe-ghosting). [His view](<https://yaroslavvb.github.io/orbiflow/#k=o&e=1.41421_0&chart=proj&print=clocks&marks=0&v=-35.4850699_-3.248194_0&eye=0.21_0.466_1_0.157&play=1>). Replay: `node tools/repro-episode.mjs 15224`
 
+## Mon 14 Dec 2026, 08:03, spoken — [n-1214-080328](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-080328)
+
+> Oh, scratch that. That was projective disk. this is feedback for Orbi Flow
+
+**Telemetry**, 07:59 to 08:07 (19 episodes):
+
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `e6b2162` (Orbiflow), on GitHub Pages: `o` ·
+  clocks · riemann, zoom 1 to 6.68, picture 843x843 and 886x1973; 3 episodes, 104 skips, 5 pops, ghost 0.64, 55.4
+  fps@120Hz(d2), i95=25/iWorst=208.3ms, workMax=232.5ms, hoMax=216.1ms, slowFrames=276,
+  anomalies=8(cold-start-hitch,severe-ghosting,tab-return); drag, zoom-pinch
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `e6b2162` (Orbiflow), on GitHub Pages: `o` ·
+  clocks · proj, zoom 1, picture 843x843; 3 episodes, 212 skips, 0 pops, ghost 1.2, 47.4 fps@60Hz(d2),
+  i95=25.2/iWorst=50ms, workMax=31.6ms, hoMax=20.3ms, slowFrames=722, anomalies=2(severe-ghosting); views-note,
+  play, drag
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `e6b2162` (Orbiflow), on GitHub Pages: `o` ·
+  clocks · plane, zoom 1, picture 843x843; 1 episode, 1 skip, 0 pops, 60 fps@60Hz, i95=16.8/iWorst=24.8ms,
+  workMax=19.5ms, hoMax=8.8ms, slowFrames=10; play
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `e6b2162` (Orbiflow), on GitHub Pages: `o` ·
+  weave · plane, zoom 1, picture 843x843; 1 episode, 2 skips, 0 pops, 60 fps@120Hz(d2), i95=16.8/iWorst=33.4ms,
+  workMax=19.7ms, hoMax=9.7ms, gpuQ=3.4ms, slowFrames=2; print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `e6b2162` (Orbiflow), on GitHub Pages: `o` ·
+  chain · plane, zoom 1, picture 843x843; 1 episode, 6 skips, 0 pops, 60 fps@120Hz(d2), i95=16.8/iWorst=33.4ms,
+  workMax=30.2ms, hoMax=28.1ms, gpuQ=23.9ms, slowFrames=6; print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `e6b2162` (Orbiflow), on GitHub Pages: `632` ·
+  chain · plane, zoom 1, picture 843x843; 1 episode, 3 skips, 2 pops, ghost 0.43, 59 fps@120Hz(d2),
+  i95=16.8/iWorst=41.7ms, workMax=34.7ms, hoMax=9.7ms, gpuQ=12.1ms, slowFrames=3, anomalies=1(moderate-ghosting);
+  drag
+- and 5 more views
+- nearest to the note: episode 15224 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 08:03:12,
+  `o` · clocks · proj, 55 skips and 0 pops in 267 frames, 49.9 fps@60Hz(d2), i95=25.2/iWorst=50ms, workMax=31.6ms,
+  hoMax=8.7ms, slowFrames=188, anomalies=1(severe-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=o&e=1.41421_0&chart=proj&print=clocks&marks=0&v=-35.4850699_-3.248194_0&eye=0.21_0.466_1_0.157&play=1
+  . Replay: `node tools/repro-episode.mjs 15224`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797264208000&padSec=240&compact=1&limit=200`
+
+**Class.** An explicit chart correction in the very next clip must retarget the earlier replay. Preserve both transcripts, the original time and the named device, and avoid crossing an intervening clip. Even when a Riemann episode is closer, the 08:03 note and its 08:03:28 correction now lead to the projective disk, episode 15224 (55 skips in 267 frames). Both charts had data. The recorded drag replayed in Chromium. I also verified counting on the physical Pixel 10 Pro XL in the Riemann view. The Android comparison did not run in the corrected chart. The Pixel was in use again and I left it alone. This addresses attribution, not the speed of either view.
+
+**Waiting for his look.** [Pixel 10 Pro XL, projective disk and Clocks](https://yaroslavvb.github.io/orbiflow/#k=o&e=1.41421_0&chart=proj&print=clocks&marks=0&v=-35.4850699_-3.248194_0&eye=0.21_0.466_1_0.157&play=1)
+
 ## Mon 14 Dec 2026, 09:04, spoken — [n-1214-090416](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-090416)
 
 > Feedback for Orbiflow. The telemetry page says number of skipped followed by page in parentheses; I'm not sure
@@ -10808,11 +10848,11 @@ With a long hyperbolic walk, normalizing a distant matrix can amplify rounding e
   1918x1928; 1 episode, 0 skips, 0 pops, 60Hz, workMax=44.79ms, hoMax=0.6ms, onsetSkips=1,
   anomalies=1(cold-start-hitch); view
 - and 5 more views
-- nearest to the note: episode 15947 on macOS 26 · Chrome 158 · M5 Max, ended 13:15:37, `o**` · chain · disc, 2
-  skips and 0 pops in 127 frames, 58.7 fps (min1s 58.9)@60Hz, i95=17.3/iWorst=33.37ms, workMax=16.74ms,
-  hoMax=16.34ms, slowFrames=5, anomalies=1(drs-thrash). His view:
-  https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_-0.226_4&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&g=bcd-x-984000r00900i00r00zvxi00r00.daA-0-zzzi00r008vy000r008vyi00r00_a000b000c000d000&tab=surface
-  . Replay: `node tools/repro-episode.mjs 15947`
+- nearest to the note: episode 15946 on macOS 26 · Chrome 158 · M5 Max, ended 13:15:32, `o**` · chain · disc, 0
+  skips and 3 pops in 47 frames, 60 fps (min1s 60)@60Hz, i95=17.1/iWorst=17.6ms, workMax=22.31ms, hoMax=1.2ms,
+  slowFrames=4, onsetSkips=1. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&s=aA&tab=surface
+  . Replay: `node tools/repro-episode.mjs 15946`
 - the record:
   `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797282937000&padSec=240&compact=1&limit=200`
 
@@ -10852,7 +10892,7 @@ With a long hyperbolic walk, normalizing a distant matrix can amplify rounding e
   https://yaroslavvb.github.io/orbiflow/#k=432&print=chain&marks=0&v=0.599012_0.0165432_0.3628138_0.7136365&eye=-0.288_0.341_1_0.108&dec=1
   . Replay: `node tools/repro-episode.mjs 15950`
 - the record:
-  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797283044000&padSec=240&compact=1&limit=200&_fresh=1`
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797283044000&padSec=240&compact=1&limit=200`
 
 **Class.** A label jumps to another copy while the same projected feature remains nearby. Check stable labels and changed copies under continuous motion with intentional view changes excluded. In 15950 and 15953, changes to the ink do not tell us whether the names moved.
 

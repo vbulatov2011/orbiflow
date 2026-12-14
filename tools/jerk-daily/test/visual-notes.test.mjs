@@ -241,7 +241,7 @@ test('cut edges, feature names and moving surfaces require their own evidence', 
   const other = ep(11, { pops: 5, popEvents: [{kind: 'thickness-pop'}], anomalies: [{ kind: 'border-stray-ink' }] });
   for (const text of [words, label, spin]) assert.equal(joinAt(text, [other]).caught, 'no', text);
   const cut = ep(12, { ts: ts - 8000, primaryAction: 'cut', anomalies: [{ kind: 'cut-band-jagged' }] });
-  const target = joinAt(words, [cut, ep(13, {primaryAction: 'slide'})]);
+  const target = joinAt(words, [cut, ep(13, {primaryAction: 'slide', actions: ['slide', 'cut']})]);
   assert.equal(target.episodeId, cut.id);
   assert.equal(target.caught, 'yes');
   assert.equal(joinAt(label, [ep(14, { anomalies: [{kind: 'feature-label-jump'}] })]).caught, 'yes');
@@ -251,4 +251,25 @@ test('cut edges, feature names and moving surfaces require their own evidence', 
   assert.match(partial.why, /aliasing risk/);
   assert.equal(joinAt('The letters are jagged.', [cut]).caught, 'no');
   assert.equal(joinAt('There is moiré on a flat pattern.', [risk]).caught, 'no');
+});
+
+// Distinct charts in one window, only the superseded chart, no correction,
+// a stale correction, and another request between the two clips.
+test('a chart correction picks the corrected replay and keeps both original notes', () => {
+  const first = spoken('The Riemann sphere is very slow.');
+  const correction = spoken('Scratch that. That was projective disk.', 16_000);
+  const other = spoken('Move the menu.', 8000);
+  const old = ep(41, {sig:'o', chart:'riemann', urlHash:'k=o&chart=riemann'});
+  const proj = ep(42, {sig:'o', chart:'proj', urlHash:'k=o&chart=proj', ts: ts - 5000});
+  const list = [old, proj];
+  const [matched, retained] = joinNotes([first, correction], list, cfg);
+  assert.equal(matched.episodeId, 42);
+  assert.deepEqual(matched.evidenceEpisodes, [42]);
+  assert.equal(matched.text, first.text);
+  assert.equal(retained.text, correction.text);
+  assert.equal(joinNotes([correction, first], list, cfg)[0].episodeId, 42);
+  assert.equal(joinNotes([first, correction], [old], cfg)[0].caught, 'no-telemetry');
+  for (const group of [[first], [first, other, correction], [first, {...correction,ts:ts+181000}]]) {
+    assert.equal(joinNotes(group, list, cfg)[0].episodeId, 41);
+  }
 });

@@ -272,6 +272,14 @@ async function main() {
     const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' });
     // Intercept outbound telemetry posts so local/CI replays never pollute the collector store.
     await ctx.route('**/api/ingest*', (route) => route.fulfill({ status: 204, body: '' }));
+    // The replay bar loads its metadata even with auto-play disabled.
+    // Serve the same sanitized episode as the replay, including offline fixtures.
+    // There is no reason to spend another collector read or race the run with
+    // a late network failure.
+    const episodePath = '/api/episodes/' + encodeURIComponent(epIdLabel);
+    await ctx.route(url => url.pathname === episodePath, route => route.fulfill({
+      status: 200, headers: { 'access-control-allow-origin': '*' }, json: { episode: ep },
+    }));
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));

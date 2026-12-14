@@ -1408,7 +1408,9 @@ function rank(e, t, c) {
   // Overlap admits an episode to the window. Rank by the end, as the note reader does.
   // Otherwise a long episode opening just before he spoke beats the one that just ended.
   let d = Math.abs(e.ts - t) + (active(e) ? 0 : 10 * MIN);
-  if (matchesAction(e, c)) d -= 30_000;
+  // A gesture can also appear as incidental context (a cut followed by
+  // a slider change). Prefer the same gesture as the primary action.
+  if (matchesAction(e, c)) d -= matchesAction(e, c, true) ? 30_000 : 15_000;
   return d;
 }
 function byRank(t, c) {
@@ -1617,10 +1619,28 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
   };
   const out = [];
   const confirmed = new Map();
+  // Keep both transcriptions, in time order. An explicit correction
+  // immediately after a note can replace its chart for the replay.
+  // Do not cross an intervening clip, even one for another project.
+  const corrections = new Map();
+  const ordered = (notes || []).filter(n => Number.isFinite(n?.ts)).sort((a, b) => a.ts - b.ts);
+  for (let i = 1; i < ordered.length; i++) {
+    const n = ordered[i], prev = ordered[i - 1];
+    if (n.ts - prev.ts > BACK_LINK_MS || n.ts <= prev.ts) continue;
+    if (!/\b(?:scratch that|correction|I meant|meant to say)\b/i.test(n.text) || !opensForPage(n.text)) continue;
+    const replacement = classify(n.text);
+    if (replacement.category === 'other' && replacement.viewParts.chart) corrections.set(prev, replacement);
+  }
   for (const n of selectPageNotes(notes, eps, config)) {
     const c = classify(n.text);
     const [a, b] = noteWindow(n, config);
     const problem = c.category === 'jerk' || c.category === 'visual';
+    const correction = problem && c.viewParts.chart && corrections.get(n);
+    if (correction) {
+      const chart = correction.viewParts.chart;
+      c.viewParts.chart = chart === 'proj' && sphericalTriple(c.viewParts.sig) ? 'projdisc' : chart;
+      c.viewHint = joinView(c.viewParts);
+    }
     const base = {
       id: n.id, ts: n.ts, pt: n.pt || pacific(n.ts, config), text: n.text, category: c.category, symptoms: c.symptoms,
       hints: { device: c.deviceHint, view: c.viewHint, act: c.actHint },
@@ -1664,6 +1684,13 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // only his devices speak for him: the page is public, and a stranger's episode says nothing of what he saw
     const browser = browserHint(n.text);
     let pool = notePool(joined, c, browser, config, confirmed, n.ts);
+    if (correction) {
+      pool = pool.filter(e => viewMatch(e, { chart: c.viewParts.chart }));
+      if (!pool.length) {
+        out.push(withBlock(unseen(`no recording in the corrected chart ${c.viewParts.chart}`)));
+        continue;
+      }
+    }
     if (c.symptoms.includes('faceting')) {
       // Choosing a nearby Pattern tab on the same surface would report
       // the sharpness of the wrong image, even on a different device.
