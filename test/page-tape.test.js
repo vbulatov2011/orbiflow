@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { RUNS, recordTree, firstDifference, countKinds, bagLiteralOf, closingBracket, createShow, linesRun } from '../tools/lib/page-tape.mjs';
+import { RUNS, FSTATE_FIELDS, recordTree, firstDifference, countKinds, bagLiteralOf, pageRecordOf, closingBracket, createShow, linesRun } from '../tools/lib/page-tape.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOL = path.join(REPO, 'tools', 'page-tape.mjs');
@@ -45,6 +45,28 @@ async function tapeOf(root, runs) {
   return res;
 }
 
+// The 21 fields of the loop's fstate, as the meters read them (src/page-loop.js, `const fstate = {…}`): written here,
+// not taken from the tool, so that a tool that leaves one off its fstate line fails.
+const FSTATE_21 = ['animating', 'consumedInputSeq', 'didMove', 'drewNonFluid2', 'drewPattern2', 'drewSurface3', 'fastCollar',
+  'fluidRunning', 'fluidShutNow', 'hadPhase', 'hadSlide', 'hasConsumedInputSeq', 'inLodStill', 'keepMoving', 'motion', 'moved0',
+  'notifiedSurface3', 'preScene', 'restSnap', 'zoomChanged', 'zoomLogDelta'];
+
+/** The top-level keys of a `{k:v,…}` text (values may hold brackets and strings). */
+function topKeys(text) {
+  const keys = [];
+  let depth = 0, at = 1, inStr = false;
+  for (let i = 1; i < text.length - 1; i++) {
+    const c = text[i];
+    if (inStr) { if (c === '\\') i++; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === '{' || c === '[' || c === '(') depth++;
+    else if (c === '}' || c === ']' || c === ')') depth--;
+    else if (c === ',' && depth === 0) { keys.push(text.slice(at, i).split(':')[0]); at = i + 1; }
+  }
+  if (text.length > 2) keys.push(text.slice(at, text.length - 1).split(':')[0]);
+  return keys;
+}
+
 // The spoilings of the spec, and one more of the bag, each as an edit of one place in src/.
 const SPOILINGS = {
   'two reads swapped': [['page-loop.js',
@@ -60,7 +82,14 @@ const SPOILINGS = {
   'a key of the bag wired to another field': [['page.js',
     'getPendingSlide: () => pendingSlide, getGlide: () => glide,',
     'getPendingSlide: () => pendingSlide, getGlide: () => pendingSlide,']],
+  // (outside a frame: the governor's rest timer, 680 ms after the last frame that moved, which read-loop edits. It goes
+  //  off with Play on and no step in `globe` and `fluid`, where the short cut leaves the pane unasked)
+  'a || short cut lost in a timer (the governor\'s rest)': [['page-loop.js',
+    'if (!getModel() || getPhases().length > 0 || !!getGlide() || !!playCtrl.getPlay() || disc.moving() || disc.holding()) return;',
+    'if ([!getModel(), getPhases().length > 0, !!getGlide(), !!playCtrl.getPlay(), disc.moving(), disc.holding()].some(Boolean)) return;']],
 };
+/** The run each spoiling is taped in (`plane` where none is named). */
+const RUN_OF = { 'a || short cut lost in a timer (the governor\'s rest)': 'globe' };
 
 test('the bag createPageLoop is handed is found in page.js, past strings, templates, comments and regular expressions', () => {
   const page = fs.readFileSync(path.join(REPO, 'src', 'page.js'), 'utf8');
@@ -73,6 +102,11 @@ test('the bag createPageLoop is handed is found in page.js, past strings, templa
   const src = 'f({ a: "}", b: `${ {x: 1}.x }}`, /* } */ c: /[}]\\}/g, // }\n d: (x) => x / 2 })';
   assert.equal(closingBracket(src, 2), src.length - 2);
   assert.equal(bagLiteralOf('import { createPageLoop } from "./x.js";\nfunction createPageLoop(d) {}\n'), null);
+  // and the record page.js makes (lane F's façade, lane S's store), past comments and members of other objects
+  assert.equal(pageRecordOf(page), null, 'page.js makes no record yet');
+  assert.deepEqual(pageRecordOf('// page = createPageState({ x })\n * page = createPageState(1)\nx.page = createPageState(2);\nconst page = createPageState({ get g() { return g; }, set g(v) { g = v; } });\n'),
+    { name: 'page', args: '{ get g() { return g; }, set g(v) { g = v; } }' });
+  assert.deepEqual(pageRecordOf('let rec;\nrec = createPageState();\n'), { name: 'rec', args: '' });
 });
 
 test('values: exact numbers (-0 kept), objects by identity, a nested long value by its digest', () => {
@@ -107,6 +141,8 @@ test('a tree taped twice is one tape, byte for byte, in every run; and every kin
   const all = first.flatMap((r) => r.lines);
   const has = (re, what) => assert.ok(all.some((l) => re.test(l)), what);
   has(/^get glide → /, 'a read through a key');
+  has(/^get \w+ → @\d+[A-Za-z]*[{[]/, 'a value read: an object with its content, the first time');
+  has(/^paneBridge\.on → (true|false)$/, 'a value read off a part');
   has(/^set dirty2 ← false$/, 'a write through a key');
   has(/^set probe ← null$/, 'a write through a key that takes no value (clearProbe)');
   has(/^page\.activeSphereChart\(\) → /, 'a key that asks a function of the page (getSphereChart)');
@@ -130,17 +166,41 @@ test('a tree taped twice is one tape, byte for byte, in every run; and every kin
   has(/^fstate \{animating:/, 'the frame\'s state');
   has(/^set now3 ← /, 'a layout\'s phase');
   has(/^times\.paint ← \d/, 'the frame\'s times');
+  has(/^── timer #\d+ at [\d.]+$/, 'the governor\'s rest timer going off');
+  // fstate's line holds the 21 fields the meters read, each by name, every time (lane G's proof rests on them)
+  assert.deepEqual([...FSTATE_FIELDS].sort(), FSTATE_21, 'the tool\'s list of fstate\'s fields');
+  const fstateLines = all.filter((l) => l.startsWith('fstate {'));
+  assert.ok(fstateLines.length > 1000, `${fstateLines.length} fstate lines`);
+  for (const l of fstateLines) assert.deepEqual(topKeys(l.slice('fstate '.length)), FSTATE_21, l.slice(0, 200));
+  // the governor's rest timer goes off with Play on, where its short cut leaves the pane unasked
+  const timerQuestions = (run) => {
+    const out = [];
+    const ls = first.find((r) => r.id === run).lines;
+    for (let i = 0; i < ls.length; i++) if (/^── timer #\d+ at /.test(ls[i]) && /^get m → @\d+$/.test(ls[i + 1] || '')) out.push(ls.slice(i + 1, i + 7).join(' | '));
+    return out;
+  };
+  assert.ok(timerQuestions('globe').some((q) => /play\.getPlay\(\) → @\d+\{kind:"go"\} \| (?!disc\.)/.test(q)), 'the rest timer goes off with Play on');
 });
 
 for (const [name, edits] of Object.entries(SPOILINGS)) {
   test(`a spoiled copy is named at its first line: ${name}`, async () => {
-    const clean = (await tapeOf(REPO, ['plane']))[0];
+    const run = RUN_OF[name] || 'plane';
+    const clean = (await tapeOf(REPO, [run]))[0];
     const dir = treeWith(edits);
     try {
-      const spoiled = (await tapeOf(dir, ['plane']))[0];
+      const spoiled = (await tapeOf(dir, [run]))[0];
       const i = firstDifference(clean.lines, spoiled.lines);
       assert.ok(i >= 0, 'the tapes differ');
       const a = clean.lines[i], b = spoiled.lines[i];
+      if (RUN_OF[name]) {
+        // the timer's questions, asked alike up to Play; then the short cut's: the pane asked where it was not
+        assert.match(clean.lines[i - 1], /^play\.getPlay\(\) → @\d+\{kind:"go"\}$/);
+        assert.equal(spoiled.lines[i - 1], clean.lines[i - 1]);
+        assert.match(b, /^disc\.moving\(\) → (true|false)$/);
+        assert.doesNotMatch(a, /^disc\./);
+        assert.match(spoiled.places[i], /^src\/page-loop\.js:\d+$/);
+        return;
+      }
       if (name === 'two reads swapped') {
         assert.match(a, /^get dirty2 → /); assert.match(b, /^get dirty3 → /);
         assert.equal(frameOf(clean.lines, i), '── frame 0 at 1016.6666666666666');
@@ -174,67 +234,127 @@ test('what changes nothing is one tape: the gate\'s plan kept in a record of the
   } finally { gone(dir); }
 });
 
-test('a read through the record is the same line as a read through a key: page.hand.glide is getGlide(); a field its record lacks is seen', async () => {
-  const runs = RUNS.map((r) => r.id);
-  const clean = await tapeOf(REPO, runs);
-  const src = fs.readFileSync(path.join(REPO, 'src', 'page-loop.js'), 'utf8');
-  const calls = src.split('getGlide()').length - 1;
-  assert.ok(calls >= 4, `getGlide() is called ${calls} times`);
-  const moved = (extra = []) => {
-    const dir = treeWith([
-      ['page-loop.js', '  const {\n    stage2,', '  const {\n    page,\n    stage2,'],
-      ['page.js', 'pageLoop = createPageLoop({\n  stage2,', 'pageLoop = createPageLoop({\n  page, stage2,'],
-      ...extra,
-    ]);
-    const f = path.join(dir, 'src', 'page-loop.js');
-    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').split('getGlide()').join('page.hand.glide'));
-    return dir;
-  };
-  // the record any record and field (no page-state.js), and a tree's own page-state.js with its PAGE
-  const pageState = `export const PAGE = Object.freeze({ glide: Object.freeze({ rec: 'hand', from: 'src/page.js', init: null }) });
+// The record as lane F makes it (spec-state, section 1 and section 3, F step 2) and as lane S leaves it: a page-state.js
+// with its PAGE rows and createPageState(src?) (with src each field is src's accessor, a row without one throws; else
+// its init), page.js making `page` by a façade of accessors over its `let`s or by the store, the bag handing it, and the
+// loop's getGlide() and setDirty2(v) moved onto it as read-loop moves them.
+const PAGE_STATE = (rows) => `export const PAGE = Object.freeze({
+${rows.map(([f, rec]) => `  ${f}: Object.freeze({ rec: '${rec}', from: 'src/page.js', init: null }),`).join('\n')}
+});
 export function createPageState(src) {
   const recs = {};
   for (const [f, row] of Object.entries(PAGE)) {
     const r = recs[row.rec] || (recs[row.rec] = {});
-    if (src) Object.defineProperty(r, f, { get: () => src[f], set: (v) => { src[f] = v; }, enumerable: true });
-    else r[f] = row.init;
+    if (src) {
+      const d = Object.getOwnPropertyDescriptor(src, f);
+      if (!d || !d.get || !d.set) throw new Error('createPageState: no accessor for ' + f);
+      Object.defineProperty(r, f, { get: () => src[f], set: (v) => { src[f] = v; }, enumerable: true });
+    } else r[f] = row.init;
   }
   for (const r of Object.values(recs)) Object.seal(r);
   return Object.freeze(recs);
 }
 `;
-  // (every run through the recording record; through a PAGE table, the runs that read glide in the gate, in a timer,
-  //  in draw2 and in the fluid's stage)
-  for (const [what, extra, some] of [['the recording record', [], runs], ['the tree\'s own PAGE table', [['page-state.js', null, pageState]], ['plane', 'fluid', 'surface']]]) {
-    const dir = moved(extra);
-    try {
-      const got = await tapeOf(dir, some);
-      for (let j = 0; j < some.length; j++) assert.equal(firstDifference(clean[runs.indexOf(some[j])].lines, got[j].lines), -1, `${what}: run ${some[j]} differs`);
-    } finally { gone(dir); }
+const ROWS = [['glide', 'hand'], ['pendingSlide', 'hand'], ['dirty2', 'pane'], ['dirty3', 'pane']];
+/**
+ * A copy whose page.js makes `page` (`facade`: by accessors, each over the `let` of its name unless `wire` names
+ * another, `'get glide'` or `'set dirty2'`; `store`: createPageState() with no façade; `none`: page.js makes none) and
+ * hands it to the loop, whose getGlide() reads page.hand.glide and setDirty2(v) writes page.pane.dirty2; then each of
+ * `after` (an edit of page-loop.js made where its text stands once). `rows`: page-state.js's PAGE rows; `skip`: rows
+ * the façade has no accessor for.
+ */
+function recordCopy({ make = 'facade', wire = {}, rows = ROWS, skip = [], after = [] } = {}) {
+  const acc = rows.filter(([f]) => !skip.includes(f)).map(([f]) => `get ${f}() { return ${wire['get ' + f] || f}; }, set ${f}(v) { ${wire['set ' + f] || f} = v; }`).join(', ');
+  const decl = make === 'facade' ? `const page = createPageState({ ${acc} });\n` : make === 'store' ? 'const page = createPageState();\n' : '';
+  const dir = treeWith([
+    ...(make === 'none' ? [] : [['page.js', "import { createPageLoop } from './page-loop.js';", "import { createPageLoop } from './page-loop.js';\nimport { createPageState } from './page-state.js';"]]),
+    ['page.js', 'pageLoop = createPageLoop({\n  stage2,', `${decl}pageLoop = createPageLoop({\n  page, stage2,`],
+    ['page-state.js', null, PAGE_STATE(rows)],
+    ['page-loop.js', '  const {\n    stage2,', '  const {\n    page,\n    stage2,'],
+  ]);
+  const f = path.join(dir, 'src', 'page-loop.js');
+  let s = fs.readFileSync(f, 'utf8');
+  for (const [from, to] of [['getGlide()', 'page.hand.glide'], ['setDirty2(false)', '(page.pane.dirty2 = false)'], ['setDirty2(true)', '(page.pane.dirty2 = true)']]) {
+    assert.ok(s.includes(from), `page-loop.js calls ${from}`);
+    s = s.split(from).join(to);
   }
-  // and a move that reads another field is seen at its line
-  let dir = moved();
+  for (const [from, to] of after) {
+    assert.equal(s.split(from).length - 1, 1, `page-loop.js: the text to change stands once: ${from}`);
+    s = s.replace(from, () => to);
+  }
+  fs.writeFileSync(f, s);
+  return dir;
+}
+// (the loop's write of dirty2 where the pattern is drawn at rest; and its first read of glide, in the gate)
+const WRITE_AT_REST = ["    } else if ((getDirty2() || fstate.restSnap) && shown2()) {\n      (page.pane.dirty2 = false);", "    } else if ((getDirty2() || fstate.restSnap) && shown2()) {\n      (page.pane.dirty3 = false);"];
+const GATE_READ = ['const patAnim = getPhases().length > 0 || !!page.hand.glide ||', 'const patAnim = getPhases().length > 0 || !!page.hand.pendingSlide ||'];
+
+test('the record as page.js makes it: a façade rightly wired is one tape in every run, reads and writes through it alike', async () => {
+  const runs = RUNS.map((r) => r.id);
+  const clean = await tapeOf(REPO, runs);
+  const dir = recordCopy();
   try {
-    const f = path.join(dir, 'src', 'page-loop.js');
-    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('!!page.hand.glide', '!!page.hand.pendingSlide'));
-    const got = (await tapeOf(dir, ['plane']))[0];
-    const i = firstDifference(clean[0].lines, got.lines);
+    const got = await tapeOf(dir, runs);
+    for (let j = 0; j < runs.length; j++) assert.equal(firstDifference(clean[j].lines, got[j].lines), -1, `run ${runs[j]} differs`);
+    // (and the record's reads and writes were on the tape, made through page-state.js's accessors)
+    const k = got.findIndex((r) => r.id === 'plane');
+    const i = got[k].lines.indexOf('set dirty2 ← false');
     assert.ok(i >= 0);
-    assert.match(clean[0].lines[i], /^get glide → /);
-    assert.match(got.lines[i], /^get pendingSlide → /);
+    assert.match(got[k].places[i], /^src\/page-state\.js:\d+ ← src\/page-loop\.js:\d+$/);
   } finally { gone(dir); }
+});
+
+test('the record as page.js makes it: a field read or written through another key, a field its record lacks, the store, and a record page.js does not make', async () => {
+  const clean = (await tapeOf(REPO, ['plane']))[0];
+  /** The first difference of a copy's `plane` against the clean tree's: [the clean line, the copy's line, its place]. */
+  const firstOf = async (dir) => {
+    try {
+      const got = (await tapeOf(dir, ['plane']))[0];
+      const i = firstDifference(clean.lines, got.lines);
+      assert.ok(i >= 0, 'the tapes differ');
+      return [clean.lines[i], got.lines[i], got.places[i], got.meta.unknown];
+    } finally { gone(dir); }
+  };
+  // the façade's getter of glide wired to the pendingSlide `let`: named at its first read (M1 of the review)
+  let [a, b, at] = await firstOf(recordCopy({ wire: { 'get glide': 'pendingSlide' } }));
+  assert.match(a, /^get glide → /); assert.match(b, /^get pendingSlide → /);
+  assert.match(at, /^src\/page-state\.js:\d+ ← src\/page-loop\.js:\d+$/);
+  // the façade's setter of dirty2 wired to dirty3: named at its first write
+  [a, b] = await firstOf(recordCopy({ wire: { 'set dirty2': 'dirty3' } }));
+  assert.equal(a, 'set dirty2 ← false'); assert.equal(b, 'set dirty3 ← false');
+  // the loop writes another field through the record, or reads one
+  [a, b] = await firstOf(recordCopy({ after: [WRITE_AT_REST] }));
+  assert.equal(a, 'set dirty2 ← false'); assert.equal(b, 'set dirty3 ← false');
+  [a, b] = await firstOf(recordCopy({ after: [GATE_READ] }));
+  assert.match(a, /^get glide → /); assert.match(b, /^get pendingSlide → /);
   // a field read through a record its PAGE row does not name (spec-state, section 6, risk 2): the loop throws in the
   // gate, loop.js reports it, and the tape says so where the read stood
-  dir = moved([['page-state.js', null, pageState]]);
+  [a, b] = await firstOf(recordCopy({ after: [[GATE_READ[0], GATE_READ[0].replace('page.hand.glide', 'page.view.glide')]] }));
+  assert.match(a, /^get glide → /);
+  assert.match(b, /^✗ (threw|reported) Cannot read properties of undefined \(reading 'glide'\)$/);
+  // a façade with no accessor for a row of PAGE: the tree's createPageState throws as page.js makes the record, and the
+  // run ends there, a tape like any other (not one that could not be made)
+  [a, b] = await firstOf(recordCopy({ rows: [...ROWS, ['phaseAt', 'figure']], skip: ['phaseAt'] }));
+  assert.match(a, /^perf\.registerStage\(/);
+  assert.equal(b, '✗ threw createPageState: no accessor for phaseAt');
+  // the store (lane S on): reads and writes through the record are the same lines; one write to another field is named
+  const runs = ['plane', 'fluid', 'surface'];
+  const cleanS = await tapeOf(REPO, runs);
+  let dir = recordCopy({ make: 'store' });
   try {
-    const f = path.join(dir, 'src', 'page-loop.js');
-    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('!!page.hand.glide', '!!page.view.glide'));
-    const got = (await tapeOf(dir, ['plane']))[0];
-    const i = firstDifference(clean[0].lines, got.lines);
-    assert.ok(i >= 0);
-    assert.match(clean[0].lines[i], /^get glide → /);
-    assert.match(got.lines[i], /^✗ (threw|reported) Cannot read properties of undefined \(reading 'glide'\)$/);
+    const got = await tapeOf(dir, runs);
+    for (let j = 0; j < runs.length; j++) assert.equal(firstDifference(cleanS[j].lines, got[j].lines), -1, `the store: run ${runs[j]} differs`);
   } finally { gone(dir); }
+  [a, b] = await firstOf(recordCopy({ make: 'store', after: [WRITE_AT_REST] }));
+  assert.equal(a, 'set dirty2 ← false'); assert.equal(b, 'set dirty3 ← false');
+  // the store with glide's row in another record: the loop's read of page.hand.glide finds nothing, and says nothing
+  [a, b] = await firstOf(recordCopy({ make: 'store', rows: [['glide', 'view'], ...ROWS.slice(1)] }));
+  assert.match(a, /^get glide → /); assert.doesNotMatch(b, /^get glide/);
+  // the bag hands a `page` that page.js does not make: no record is made up for it (in the page it is no name at all)
+  let unknown;
+  [a, b, at, unknown] = await firstOf(recordCopy({ make: 'none' }));
+  assert.equal(b, 'get page → undefined');
+  assert.deepEqual(unknown, ['page']);
 });
 
 test('the command: --record and --compare name a spoiled copy\'s first line (exit 1), --twice and --against a commit (exit 0)', () => {

@@ -14,10 +14,15 @@
 // field m, `setDirty2: (v) => { dirty2 = v; }` writes the field dirty2, `clearProbe: () => { probe = null; }` writes
 // probe, and `getSphereChart: () => activeSphereChart()` asks the page's function. Only the language's globals and a
 // few of the browser's go past that scope (JS_GLOBALS); every other free name is page.js's. A read through a key and a
-// read through the record are one line. Where the tree has src/page-state.js (lane F on), `page` is made from its
-// PAGE table (spec-state, section 1): a record for each row's `rec`, each field an accessor that writes down, each
-// record sealed, the whole frozen; with createPageState and no PAGE, that function over such accessors; with neither
-// (a trial of a move), a record that takes any record and any field.
+// read through the record are one line. THE RECORD is made as page.js makes it, from page.js's own text: its
+// `<name> = createPageState(<args>)` (spec-state, sections 1 and 3, F step 2). With a façade there (lane F on:
+// `createPageState({ get glide() { return glide; }, set glide(v) { glide = v; }, … })`) that call is evaluated as it
+// stands, over the same scope as the bag, by the tree's own createPageState: so a read or a write through the record
+// is written down once, by the page.js name its accessor reaches, and an accessor wired to another `let` is seen at its
+// first read. With no argument (lane S on: the record holds the state itself) the tree's createPageState is asked for
+// its store, and the record is one of the same records and fields, each an accessor over the world here that writes
+// down, sealed and frozen as the store's are. Where page.js makes no record, none is made here: a `page` the bag hands
+// without one is a name page.js does not have.
 //
 // WHAT STANDS IN, and writes down what it is asked and what it answers: the parts the bag hands over (disc, fluid,
 // playCtrl, stage, pane, paneBridge, sceneCtrl, pageFidelity with its meter and governor, the motion pacer, stage2);
@@ -230,6 +235,23 @@ export function closingBracket(src, open) {
   throw new Error('page-tape: no closing bracket');
 }
 
+/**
+ * Where a page.js text makes its record of state (spec-state, section 3, F step 2): its first `<name> =
+ * createPageState(<args>)` outside a comment, as { name, args } (args: the text between the call's brackets, '' for
+ * none), or null where it makes none.
+ */
+export function pageRecordOf(pageJs) {
+  const re = /(?<![.\w$])([A-Za-z_$][\w$]*)\s*=\s*createPageState\s*\(/g;
+  let m;
+  while ((m = re.exec(pageJs))) {
+    const before = pageJs.slice(pageJs.lastIndexOf('\n', m.index) + 1, m.index);
+    if (/\/\/|\/\*/.test(before) || /^\s*\*/.test(before)) continue;      // (in a comment)
+    const open = m.index + m[0].length - 1;
+    return { name: m[1], args: pageJs.slice(open + 1, closingBracket(pageJs, open)) };
+  }
+  return null;
+}
+
 /** The object literal createPageLoop is called with in a page.js text, as text (null: no such call). */
 export function bagLiteralOf(pageJs) {
   const re = /\bcreatePageLoop\s*\(\s*\{/g;
@@ -400,50 +422,17 @@ export async function recordRun({ root, run: runId, where: keepWhere = true, cov
     // ---- the world: page.js's state as the run begins, and the hand
     const S = makeStage(run, { model, figure, motion: motionMod, psu, tree, vnowOf: () => vnow, line, hush, show });
     const W = S.W;
-    const reads = (f) => { const v = W[f]; line(() => `get ${f} → ${peek(v)}`); return v; };
-    const writes = (f, v) => { line(() => `set ${f} ← ${show(v)}`); W[f] = v; };
+    // (a name of page.js's that the world here has no field for, read or written on the tape, is named in the tape's
+    //  meta: there the tape reads `undefined` where the page has a value)
+    const unknown = new Set();
+    const known = (f) => { if (!quiet && !Object.prototype.hasOwnProperty.call(W, f)) unknown.add(f); };
+    const reads = (f) => { known(f); const v = W[f]; line(() => `get ${f} → ${peek(v)}`); return v; };
+    const writes = (f, v) => { known(f); line(() => `set ${f} ← ${show(v)}`); W[f] = v; };
     // `times` is written into by the loop: its members' writes are on the tape
     const timesRec = (obj) => new Proxy(obj, {
       set(t, k, v) { if (typeof k === 'string') line(() => `times.${k} ← ${show(v)}`); t[k] = v; return true; },
     });
     W.times = timesRec(W.times || {});
-
-    // ---- the record (lane F on). With the tree's PAGE table (spec-state, section 1: a row a field, its record in
-    // `rec`), the records are made here from its rows, each field an accessor that writes down, each record sealed
-    // and the whole frozen, as createPageState makes them: so a field read through a record PAGE does not give it is
-    // `undefined` and untold, as in the page, and the tape does not hang on how createPageState takes its façade.
-    // With createPageState and no PAGE, that function over such accessors; with neither, a record that takes any
-    // record and any field (for a trial of a move before page-state.js exists).
-    let pageRecord;
-    const PAGE_ROWS = pageStateMod && pageStateMod.PAGE && typeof pageStateMod.PAGE === 'object' ? pageStateMod.PAGE : null;
-    if (PAGE_ROWS) {
-      const recs = {};
-      for (const [f, row] of Object.entries(PAGE_ROWS)) {
-        const r = recs[row && row.rec] || (recs[row && row.rec] = {});
-        Object.defineProperty(r, f, { get: () => reads(f), set: (v) => writes(f, v), enumerable: true });
-      }
-      for (const [name, r] of Object.entries(recs)) { Object.seal(r); names.set(r, `page.${name}`); }
-      pageRecord = Object.freeze(recs);
-    } else if (pageStateMod && typeof pageStateMod.createPageState === 'function') {
-      const src = {};
-      for (const f of Object.keys(W)) Object.defineProperty(src, f, { get: () => reads(f), set: (v) => writes(f, v), enumerable: true });
-      pageRecord = pageStateMod.createPageState(src);
-      for (const [name, r] of Object.entries(pageRecord)) if (r && typeof r === 'object') names.set(r, `page.${name}`);
-    } else {
-      const recs = new Map();
-      pageRecord = new Proxy({}, {
-        get(_, rec) {
-          if (typeof rec !== 'string') return undefined;
-          if (!recs.has(rec)) {
-            const r = new Proxy({}, { get: (__, f) => (typeof f === 'string' ? reads(f) : undefined), set: (__, f, v) => { writes(f, v); return true; } });
-            names.set(r, `page.${rec}`);
-            recs.set(rec, r);
-          }
-          return recs.get(rec);
-        },
-      });
-    }
-    names.set(pageRecord, 'page');
 
     // ---- the parts and the page's functions of this run
     const parts = S.parts(part);
@@ -516,8 +505,6 @@ export async function recordRun({ root, run: runId, where: keepWhere = true, cov
     for (const [k, v] of Object.entries(parts)) table.set(k, v);
     for (const [k, v] of Object.entries(fns)) table.set(k, v);
     for (const [k, v] of Object.entries(consts)) table.set(k, v);
-    table.set('page', pageRecord);
-    const unknown = new Set();
     // (in page.js a free name of the bag is first one of page.js's own: a let, a const, a function, an import. Here
     // it is the table's or the world's, and only the language's own globals and the few of the browser's a closure
     // may use go past the scope: any other name is page.js's, read as state, and named in the tape's meta if the
@@ -531,13 +518,56 @@ export async function recordRun({ root, run: runId, where: keepWhere = true, cov
       get(_, k) {
         if (typeof k !== 'string') return undefined;
         if (table.has(k)) return table.get(k);
-        if (!Object.prototype.hasOwnProperty.call(W, k)) unknown.add(k);
         return reads(k);
       },
-      set(_, k, v) { if (!Object.prototype.hasOwnProperty.call(W, k)) unknown.add(k); writes(k, v); return true; },
+      set(_, k, v) { writes(k, v); return true; },
     });
     // eslint-disable-next-line no-new-func
     const makeBag = new Function('scope', `with (scope) { return (${bagText}); }`);
+
+    // ---- the record, as page.js makes it (spec-state, section 1: `createPageState(src?)`; section 3, F step 2: the
+    // façade). Made before the bag, as page.js makes it before the bags that take it, and hushed, as page.js makes it
+    // before the loop: only what is read or written through it afterwards is on the tape.
+    const pageDecl = pageRecordOf(pageJs);
+    const makeRecord = () => {
+      if (!pageDecl) return;
+      const cps = pageStateMod && pageStateMod.createPageState;
+      if (typeof cps !== 'function') throw new Error(`page-tape: page.js makes ${pageDecl.name} by createPageState, and src/page-state.js exports none`);
+      let rec;
+      if (pageDecl.args.trim()) {
+        // the façade: page.js's own call, as it stands, over page.js's names; the tree's createPageState makes the
+        // records over its accessors, which read and write page.js's `let`s and so are written down by their names
+        table.set('createPageState', cps);
+        try {
+          // eslint-disable-next-line no-new-func
+          rec = new Function('scope', `with (scope) { return createPageState(${pageDecl.args}); }`)(scope);
+        } finally { table.delete('createPageState'); }
+      } else {
+        // the store: the tree's records, each field an accessor over the world here, which stands for page.js's state
+        const store = cps();
+        if (!store || typeof store !== 'object') throw new Error(`page-tape: createPageState() gave ${typeof store}, not a record`);
+        rec = {};
+        for (const [r, of] of Object.entries(store)) {
+          if (!of || typeof of !== 'object') { rec[r] = of; continue; }
+          const o = {}, frozen = Object.isFrozen(of);
+          for (const f of Object.keys(of)) {
+            Object.defineProperty(o, f, {
+              get: () => reads(f),
+              set: (v) => { if (frozen) throw new TypeError(`Cannot assign to read only property '${f}' of object '#<Object>'`); writes(f, v); },
+              enumerable: true,
+            });
+          }
+          if (frozen || Object.isSealed(of)) Object.seal(o); else if (!Object.isExtensible(of)) Object.preventExtensions(o);
+          rec[r] = o;
+        }
+        if (Object.isFrozen(store)) Object.freeze(rec); else if (Object.isSealed(store)) Object.seal(rec); else if (!Object.isExtensible(store)) Object.preventExtensions(rec);
+      }
+      if (rec && typeof rec === 'object') {
+        names.set(rec, pageDecl.name);
+        for (const [r, o] of Object.entries(rec)) if (o && typeof o === 'object' && !names.has(o)) names.set(o, `${pageDecl.name}.${r}`);
+      }
+      table.set(pageDecl.name, rec);
+    };
 
     // ---- made: the bag and the loop. An error from here on ends the run with a line of its own (a tree that throws
     // is a tape that differs, not a tape that could not be made)
@@ -546,6 +576,7 @@ export async function recordRun({ root, run: runId, where: keepWhere = true, cov
     line('── made');
     let api = null;
     try {
+      hush(makeRecord);
       const bag = makeBag(scope);
       api = pageLoopMod.createPageLoop(bag);
     } catch (e) {
@@ -948,15 +979,15 @@ const PLANE_SIG = 'k=222x&p=01b.b2a&c=2.4_0_1_x0/3.6_0_0&v=1_2.1498458748_1.3607
 export const RUNS = [
   {
     id: 'plane',
-    says: 'the hyperbolic 222x, chainmail on the disc, the pattern alone, the pane off, drawn in 2D, the tiler on the model; a heavy drag, a long coast (the DRS tiers up and down), a still at the end',
+    says: 'the hyperbolic 222x, chainmail on the disc, the pattern alone, the pane off, drawn in 2D, the tiler on the model; a heavy drag, a long coast (the DRS tiers up and down), a still; then a finger held still',
     page: { print: 'chain', chart: 'disc', tiler: true },
-    script: (S) => { rest(S); drag(S, 0.03, { draw: 13, scene: 9, fluid: 7 }, 40); coast(S, 24); play(S); slider(S); zoom(S); S.still(); },
+    script: (S) => { rest(S); drag(S, 0.03, { draw: 13, scene: 9, fluid: 7 }, 40); coast(S, 24); play(S); slider(S); zoom(S); S.still(); hold(S); },
   },
   {
     id: 'gl',
-    says: 'the hyperbolic 222x, commas on the Klein chart drawn in GL with no folding painter: the last sharp picture moved while the hand moves, a touch device',
+    says: 'the hyperbolic 222x, commas on the Klein chart drawn in GL with no folding painter: the last sharp picture moved while the hand moves, a touch device; a finger held still',
     page: { print: 'commas', chart: 'klein', gl: true, folding: false, reproject: true, mobile: true, gpuClass: 'tablet_high' },
-    script: (S) => { rest(S); drag(S); coast(S); zoom(S); play(S); slider(S); },
+    script: (S) => { rest(S); drag(S); coast(S); zoom(S); play(S); slider(S); hold(S); },
   },
   {
     id: 'folding',
@@ -999,10 +1030,10 @@ export const RUNS = [
   },
   {
     id: 'globe',
-    says: 'the sphere *532, commas on the stereographic chart, in 2D',
+    says: 'the sphere *532, commas on the stereographic chart, in 2D; Play held with no step',
     sig: 'k=*532',
     page: { print: 'commas', chart: 'stereo' },
-    script: (S) => { rest(S); drag(S); coast(S); play(S); slider(S); zoom(S); },
+    script: (S) => { rest(S); drag(S); coast(S); play(S); slider(S); zoom(S); playHeld(S); },
   },
   {
     id: 'peirce',
@@ -1034,9 +1065,9 @@ export const RUNS = [
   },
   {
     id: 'fluid',
-    says: 'the hyperbolic 222x, the fluid print, bare (no marks, nothing chosen), the fluid running while the picture moves; a still with the pattern to be drawn',
+    says: 'the hyperbolic 222x, the fluid print, bare (no marks, nothing chosen), the fluid running while the picture moves; a still with the pattern to be drawn; a finger held still, and Play held with no step',
     page: { print: 'fluid', chart: 'disc', fluid: true },
-    script: (S) => { rest(S); drag(S); coast(S); play(S); zoom(S); S.still({ dirty: true }); slider(S); },
+    script: (S) => { rest(S); drag(S); coast(S); play(S); zoom(S); S.still({ dirty: true }); slider(S); hold(S); playHeld(S); },
   },
   {
     id: 'fluid-flat',
@@ -1068,9 +1099,9 @@ export const RUNS = [
   },
   {
     id: 'surface',
-    says: 'the hyperbolic 222x, both panes: a cut\'s layout moving, two features chosen and the surface turned by hand at 120 Hz, then the pattern\'s motions',
+    says: 'the hyperbolic 222x, both panes: a cut\'s layout moving, two features chosen and the surface turned by hand at 120 Hz, then the pattern\'s motions; a finger held still',
     page: { print: 'chain', chart: 'disc', shown3: true },
-    script: (S) => { rest(S); cut(S); choose(S, 2); turn(S); choose(S, 0); drag(S); coast(S); play(S); slider(S); zoom(S); },
+    script: (S) => { rest(S); cut(S); choose(S, 2); turn(S); choose(S, 0); drag(S); coast(S); play(S); slider(S); zoom(S); hold(S); },
   },
   {
     id: 'bad',
@@ -1118,6 +1149,33 @@ function play(S) {
   S.H.play = { kind: 'go' }; S.H.blur = true;
   S.request();
   S.frames(6, () => { S.H.playStep = () => S.move(0.015); });
+  S.frames(1, () => { S.H.playStep = () => { S.H.play = null; }; });
+  S.H.blur = false;
+  S.wait(900);
+}
+
+// (two motions that hold a state the governor's rest timer can fire in, 680 ms after the last frame that moved: a
+//  finger held still, and Play on with no step. In the others every answer of its question is false when it fires)
+function hold(S) {
+  drag(S, 0.02, { draw: 3, scene: 2, fluid: 4 }, 8);
+  S.say('the finger stops and is held still for a second: the pane says it is held for 80 ms after its last move (pattern-gestures.js, HOLD_MS), then only that a hand is on it; then it lifts where it stood, with no coast');
+  S.hz(60);
+  S.H.moving = false; S.H.blur = false;
+  S.wait(80);
+  S.H.holding = false;
+  S.wait(920);
+  S.H.hasHand = false; S.H.seq++;
+  S.W.activeTouchPtrs.delete(1); S.W.lastGestureTouch = false;
+  S.request();
+  S.wait(300);
+}
+
+function playHeld(S) {
+  S.say('Play, whose next steps do not come for three quarters of a second: six frames of the picture going, 750 ms of Play on with no step, then it stops');
+  S.H.play = { kind: 'go' }; S.H.blur = true;
+  S.request();
+  S.frames(6, () => { S.H.playStep = () => S.move(0.015); });
+  S.wait(750);              // (the governor's rest timer goes off 680 ms after the last frame that moved)
   S.frames(1, () => { S.H.playStep = () => { S.H.play = null; }; });
   S.H.blur = false;
   S.wait(900);
