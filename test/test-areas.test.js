@@ -131,6 +131,7 @@ test("the sections' reach on a small tree: what each one's code in node imports,
     'src/x.js': "import { y } from './y.js';\nexport const x = y;\n",
     'src/y.js': 'export const y = 1;\n',
     'src/z.js': 'export const z = 2;\n',
+    'src/w.js': 'export const w = 3;\n',
     'tools/lib/lib.mjs': 'export const idOf = (n) => `sec:${n[0]}`;\n',
     'tools/list.mjs': 'export const precoded = [];\n',
     'tools/run-me.mjs': 'console.log(1);\n',
@@ -154,14 +155,15 @@ test("the sections' reach on a small tree: what each one's code in node imports,
       "section('d: reads a file', async () => fs.readFileSync(path.join(here, '..', 'data', 'd.json'), 'utf8'));",
       "section('e: lists a folder', async () => fs.readdirSync(path.join(here, '..', 'cards')));",
       "section('f: runs a tool', async () => execFileSync(process.execPath, [path.join(here, 'run-me.mjs')]));",
+      "section('g: imports by bare names', async () => { const imp = (f) => import(path.join(here, '..', 'src', f)); return Promise.all(['w'].map((f) => imp(f + '.js'))); });",
       SECTIONS_END,
       'console.log(SECTIONS.length);',
     ].join('\n') + '\n',
   });
   const g = graphOf(dir), text = fs.readFileSync(path.join(dir, 'tools', 'check.mjs'), 'utf8'), outline = outlineOfCheck(text);
-  const listed = ['a: imports a tool', 'b: a helper between sections', 'c: a helper of the head', 'd: reads a file', 'e: lists a folder', 'f: runs a tool'].map((name) => ({ id: `sec:${name[0]}`, name }));
+  const listed = ['a: imports a tool', 'b: a helper between sections', 'c: a helper of the head', 'd: reads a file', 'e: lists a folder', 'f: runs a tool', 'g: imports by bare names'].map((name) => ({ id: `sec:${name[0]}`, name }));
   const ids = idsOfOutline(outline, listed), reach = sectionReachOf(text, g, outline);
-  assert.ok(ids, 'the six sections found in order');
+  assert.ok(ids, 'the seven sections found in order');
   const statementOf = (id) => [...ids].find(([, l]) => l.includes(id))[0];
   const who = (file) => [...sectionsReaching(reach, file)].flatMap((i) => ids.get(i)).sort();
   const why = (file, id) => sectionWhy(reach, statementOf(id), file);
@@ -178,7 +180,9 @@ test("the sections' reach on a small tree: what each one's code in node imports,
   assert.equal(why('cards/two.json', 'sec:e'), 'lists cards/');
   assert.deepEqual(who('tools/run-me.mjs'), ['sec:f']);
   assert.equal(why('tools/run-me.mjs', 'sec:f'), 'runs tools/run-me.mjs');
-  assert.deepEqual(who('tools/lib/lib.mjs'), ['sec:a', 'sec:b', 'sec:c', 'sec:d', 'sec:e', 'sec:f'], 'every section stands on section(), made from idOf');
+  assert.deepEqual(who('src/w.js'), ['sec:g'], "a bare name given its ending where the section imports by a path it puts together");
+  assert.equal(why('src/w.js', 'sec:g'), 'imports src/w.js');
+  assert.deepEqual(who('tools/lib/lib.mjs'), ['sec:a', 'sec:b', 'sec:c', 'sec:d', 'sec:e', 'sec:f', 'sec:g'], 'every section stands on section(), made from idOf');
   assert.equal(why('tools/lib/lib.mjs', 'sec:d'), 'uses section (tools/check.mjs:9), which uses idOf (tools/check.mjs:4), which imports tools/lib/lib.mjs');
   assert.deepEqual(who('src/a-file-no-section-names.js'), []);
 });

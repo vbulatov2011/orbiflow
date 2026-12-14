@@ -18,9 +18,9 @@
 //
 // It errs on the side of more: a string that only looks like a path, or a file a spawning test reads rather than
 // runs, selects a unit file that did not need it. What it cannot see: a path made at run time from pieces no string
-// holds whole other than by a loader (`['clocks', 'model'].map((f) => imp(f + '.js'))`, in two sections of
-// tools/check.mjs), and a process started by a command line in a string; the folder scanners that always run
-// (tools/test-areas.json, "always") and the gate stand behind it.
+// holds whole, other than by a loader, or by a bare name and an ending in one section of tools/check.mjs
+// (`['clocks', 'model'].map((f) => imp(f + '.js'))`: factsOf's `names`); and a process started by a command line in a
+// string. The folder scanners that always run (tools/test-areas.json, "always") and the gate stand behind it.
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -207,8 +207,11 @@ const PAGE_IMPORT = /(?:\bimport\s+(?:[^'"();]*?\s+from\s+)?|\bimport\s*\(\s*|\b
 /**
  * What one file holds of the graph: { imports, runs, reads, scans }. Imports keep a path that is not there (a module
  * taken away still selects the unit files that import it); a named file or folder counts only when it is there.
+ * `{ names: true }` for a text as short as one statement (a section of tools/check.mjs): where it imports by a path
+ * put together and holds an ending ('.js', `${f}.js`), each bare name it holds, with that ending, beside a folder it
+ * names, is imported too (['clocks', 'model'].map((f) => imp(f + '.js'))). A whole file holds too many words for it.
  */
-export function factsOf(text, rel, tree) {
+export function factsOf(text, rel, tree, { names = false } = {}) {
   const dir = posix.dirname(rel) === '.' ? '' : posix.dirname(rel);
   const imports = new Set();
   const importOf = (spec) => {
@@ -328,6 +331,13 @@ export function factsOf(text, rel, tree) {
         if (!arg || arg[0] !== arg[1] || toks[arg[0]].t !== 'str') continue;
         for (const q of where(`${tp.parts[0]}${toks[arg[0]].v}${tp.parts[1]}`, bases)) if (q !== rel && tree.files.has(q) && CODE.test(q)) imports.add(q);
       }
+    }
+  }
+  if (names && computed) {
+    const ends = [...new Set(strings.filter((s) => /^\.[cm]?js$/.test(s)))];
+    for (const s of ends.length ? new Set(strings) : []) {
+      if (!/^[A-Za-z_][\w-]*$/.test(s)) continue;
+      for (const e of ends) for (const q of where(s + e, bases)) if (q !== rel && tree.files.has(q)) imports.add(q);
     }
   }
   const runs = new Set(), reads = new Set();
@@ -778,7 +788,7 @@ export function sectionReachOf(text, graph, outline = outlineOfCheck(text)) {
   if (!outline) return null;
   const lines = text.split('\n'), facts = new Map();
   const factsAt = (j) => {
-    if (!facts.has(j)) { const st = outline.statements[j]; facts.set(j, factsOf(lines.slice(st.from - 1, st.to).join('\n'), 'tools/check.mjs', graph.tree)); }
+    if (!facts.has(j)) { const st = outline.statements[j]; facts.set(j, factsOf(lines.slice(st.from - 1, st.to).join('\n'), 'tools/check.mjs', graph.tree, { names: true })); }
     return facts.get(j);
   };
   const of = new Map(), files = new Map(), dirs = new Map();
