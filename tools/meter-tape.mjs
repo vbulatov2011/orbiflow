@@ -80,6 +80,16 @@
 // frames' own `late`) is played again. No browser of this tool reaches the telemetry collector: they are launched
 // through tools/lib/playwright.mjs with the collector refused, and the page is on 127.0.0.1.
 //
+// THE TAPES OF RECORD of a commit (spec-meters.md, lane T, item 4): golden frames' sample in each of the five classes,
+// with the plants, each cell recorded twice (the two must be one file), in a folder the integrator names, one folder a
+// class: for c in desktop tablet phone phone-mid phone-low:
+//   node tools/meter-tape.mjs --record <folder>/<commit>/$c --rev <commit> --class $c --sample --twice --jobs 3
+// A lane of the meters is held to the tapes of its BASE: replayed through the lane's tree (--replay <folder>/<BASE>
+// --src .), the same, tape by tape; replayed as WebKit through it and through BASE (--webkit --against <BASE>), one log;
+// and where the lane's tree is recorded too, --compare <folder>/<BASE>/<class> <its own>: call for call. A tape is the
+// machine's and the browser's as well as the page's (golden frames' head): compare tapes made on one machine with one
+// browser, and replay where the tape's math was kept against the same V8 (the replay says when it was not).
+//
 // What a tape is not: his devices. It is Chromium on the stepped clock, at a class's size, with a card that says the
 // class's name (golden frames' head); WebKit's timing is replayed from it (--webkit), not recorded.
 import fs from 'node:fs';
