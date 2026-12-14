@@ -499,10 +499,12 @@ function bindHypChildDisplay(ctx, u, hypOn = false, nTaps = 0, mAlphaR = 0, acti
   }
 }
 
+const childColdDeferS = { ready: false, zooming: false, activeMovingTouch: false, activePlayOrPaint: false, shut: false, renderCount: 0 };
 function shouldDeferColdChild(ctx, existing, activePlayOrPaint, shut, zooming, activeMovingTouch) {
   const ready = !!(existing && (existing.isReady() || (ctx.hasParallelCompile && existing.pollReady())));
-  const { isPhone, isTouch, renderCount } = ctx;
-  return !ready && (zooming || activeMovingTouch || (!activePlayOrPaint && (shut || ((isPhone || isTouch) && (renderCount < 6 || (isPhone && (renderCount & 1) === 1))))));
+  const s = childColdDeferS;
+  s.ready = ready; s.zooming = zooming; s.activeMovingTouch = activeMovingTouch; s.activePlayOrPaint = activePlayOrPaint; s.shut = shut; s.renderCount = ctx.renderCount;
+  return plan.childColdDefer(ctx.dev, s);
 }
 
 function startParallelBgChild(ctx, existing, ensureFn) {

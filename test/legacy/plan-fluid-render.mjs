@@ -17,3 +17,10 @@ export function bloomFast({ ctx, frame, childActive }) {
     || (frame.gpuClassNow === 'tablet_high' && (childActive || frame.shut || frame.mAlphaR > 0.20 || (frame.mAlphaR > 0.35 && frame.wPx * frame.hPx > 2.0e6)));
   //>>>
 }
+
+/** A cold fine window put off (shouldDeferColdChild): the engine's two flags and its frame count. */
+export function childColdDefer({ ready, zooming, activeMovingTouch, activePlayOrPaint, shut, isPhone, isTouch, renderCount }) {
+  //<<< src/fluid-gl-render.js:500
+  return !ready && (zooming || activeMovingTouch || (!activePlayOrPaint && (shut || ((isPhone || isTouch) && (renderCount < 6 || (isPhone && (renderCount & 1) === 1))))));
+  //>>>
+}

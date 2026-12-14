@@ -28,6 +28,16 @@ export function bloomFast(dev, s) {
     || (gpuClassNow === 'tablet_high' && (childActive || shut || mAlphaR > 0.20 || (mAlphaR > 0.35 && wPx * hPx > 2.0e6)));
 }
 
+/**
+ * Whether a fine window whose programs are not built yet is put off this frame (shouldDeferColdChild): on touch for
+ * the first six frames, on a phone on every odd frame as well. `ready` is what the engine found of the window first.
+ */
+export function childColdDefer(dev, s) {
+  const { isPhone, isTouch } = dev;
+  const { ready, zooming, activeMovingTouch, activePlayOrPaint, shut, renderCount } = s;
+  return !ready && (zooming || activeMovingTouch || (!activePlayOrPaint && (shut || ((isPhone || isTouch) && (renderCount < 6 || (isPhone && (renderCount & 1) === 1))))));
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -43,5 +53,20 @@ export const LEVERS = Object.freeze({
       hPx: [1000],
     },
     odd: 'the last clause, mAlphaR > 0.35 && wPx * hPx > 2.0e6, is never what decides: where mAlphaR > 0.35 holds, mAlphaR > 0.20 before it has already held. And the tablet here is the class tablet_high alone; elsewhere in the file a tablet is told by touch too (sphereParentUnderChild, flowShortPasses)',
+  },
+  childColdDefer: {
+    from: 'src/fluid-gl-render.js:500',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['ready', 'zooming', 'activeMovingTouch', 'activePlayOrPaint', 'shut', 'renderCount'],
+    edges: {
+      ready: [false, true],
+      zooming: [false, true],
+      activeMovingTouch: [false, true],
+      activePlayOrPaint: [false, true],
+      shut: [false, true],
+      renderCount: [0, 1, 4, 5, 6, 7, 8, 9],
+    },
+    odd: '',
   },
 });
