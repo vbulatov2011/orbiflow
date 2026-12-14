@@ -523,16 +523,23 @@ export function createChainGL(overlayCanvas) {
     return u;
   }
 
-  function runChartBlurPass(srcTex, dstFbo, dstW, dstH, opts) {
-    const { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, dpr = poolDpr, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false, phase = 0.5 } = opts;
-    const u = beginBlurPass(flowChartP, srcTex, dstFbo, dstW, dstH, { G, gW, gH, srcFlipY, srcLinear, dstLinear, scissor1x1, phase });
+  // What the chart's and the fast disc's blur passes set alike after beginBlurPass, in the order they set it: the rim,
+  // the device pixels, the chart (the chart pass's program alone has uChart: chartId is null for the fast disc's),
+  // the picture's rectangle and the source's.
+  function setDiscBlurUniforms(u, chartId, G, gH, dstFbo, dpr, srcRect) {
     if (u.uApplyRim !== undefined && u.uApplyRim !== null) gl.uniform1f(u.uApplyRim, dstFbo === null ? 1.0 : 0.0);
     if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, dpr);
-    gl.uniform1i(u.uChart, G.chartId);
+    if (chartId !== null) gl.uniform1i(u.uChart, chartId);
     gl.uniform4f(u.uRect, G.cx, gH - G.cy, G.Rpx, 0);
     if (u.uSrcRect !== undefined && u.uSrcRect !== null) {
       gl.uniform4f(u.uSrcRect, srcRect ? srcRect[0] : 0, srcRect ? srcRect[1] : 0, srcRect ? srcRect[2] : 0, srcRect ? srcRect[3] : 0);
     }
+  }
+
+  function runChartBlurPass(srcTex, dstFbo, dstW, dstH, opts) {
+    const { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, dpr = poolDpr, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false, phase = 0.5 } = opts;
+    const u = beginBlurPass(flowChartP, srcTex, dstFbo, dstW, dstH, { G, gW, gH, srcFlipY, srcLinear, dstLinear, scissor1x1, phase });
+    setDiscBlurUniforms(u, G.chartId, G, gH, dstFbo, dpr, srcRect);
     gl.uniform4f(u.uUhp, gH - G.y0, G.S, G.cosA, G.sinA);
     if (!motion && reprojPsu) {
       gl.uniform4f(u.uLabGen, 0, 0, 0, 0);
@@ -565,12 +572,7 @@ export function createChainGL(overlayCanvas) {
   function runFastDiscBlurPass(srcTex, dstFbo, dstW, dstH, opts) {
     const { G, gW, gH, motion, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, dpr = poolDpr, jit = false, reprojPsu = null, srcRect = null, scissor1x1 = false, phase = 0.5 } = opts;
     const u = beginBlurPass(flowDiscFastP, srcTex, dstFbo, dstW, dstH, { G, gW, gH, srcFlipY, srcLinear, dstLinear, scissor1x1, phase });
-    if (u.uApplyRim !== undefined && u.uApplyRim !== null) gl.uniform1f(u.uApplyRim, dstFbo === null ? 1.0 : 0.0);
-    if (u.uDpr !== undefined && u.uDpr !== null) gl.uniform1f(u.uDpr, dpr);
-    gl.uniform4f(u.uRect, G.cx, gH - G.cy, G.Rpx, 0);
-    if (u.uSrcRect !== undefined && u.uSrcRect !== null) {
-      gl.uniform4f(u.uSrcRect, srcRect ? srcRect[0] : 0, srcRect ? srcRect[1] : 0, srcRect ? srcRect[2] : 0, srcRect ? srcRect[3] : 0);
-    }
+    setDiscBlurUniforms(u, null, G, gH, dstFbo, dpr, srcRect);
     if (!motion && reprojPsu) {
       gl.uniform4f(u.uLabGen, 0, 0, 0, 0);
       gl.uniform2f(u.uLabSpan, 0, 0);
@@ -673,32 +675,16 @@ export function createChainGL(overlayCanvas) {
     };
   }
 
-  function applyChartBlur({ G, gW, gH, dstW, dstH, dpr = poolDpr, motion, travelPx = 0, reprojPsu = null, srcRect = null }) {
-    const s = activeChartSlot || chartSlots[0];
-    if (!flowChartP || !s || !s.sharpTex || !s.tmpTex || !motion || !(motion.open > 0)) return false;
-    const plan = blurPlanFor(motion, travelPx, Math.min(gW, gH));
-    const linTex = !s.sharpSrgb ? linearizeTex(s.sharpTex, s.w, s.h) : null;
-    const srcTex = linTex || s.sharpTex, srcLinear = linTex || s.sharpSrgb ? 1 : 0;
-    const res = runPlannedBlur(
-      runChartBlurPass, srcTex, null, dstW, dstH,
-      { fbo: s.tmpFbo, tex: s.tmpTex, w: s.w, h: s.h, srgb: s.tmpSrgb },
-      { G, gW, gH, motion, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: 0, dpr, reprojPsu, srcRect },
-      plan,
-    );
-    gl.bindVertexArray(null);
-    gl.bindTexture(gl.TEXTURE_2D, null);
-    return res;
-  }
-
-  function applyFastBlur({ isEuclid, G, gW, gH, scalePx, dstW, dstH, dpr = poolDpr, motion, travelPx = 0, reprojPsu = null, srcRect = null }) {
-    if (!isEuclid && G.chartId !== 0) return applyChartBlur({ G, gW, gH, dstW, dstH, dpr, motion, travelPx, reprojPsu, srcRect });
+  // The planned blur (runPlannedBlur) of the sharp picture in the active slot onto the screen, by the pass runPass:
+  // the chart's, the fast disc's or the plane's. The picture is made linear first when it is not.
+  function applyPlannedBlur(runPass, { G, gW, gH, scalePx, dstW, dstH, dpr = poolDpr, motion, travelPx = 0, reprojPsu = null, srcRect = null }) {
     const s = activeChartSlot || chartSlots[0];
     if (!s || !s.sharpTex || !s.tmpTex || !motion || !(motion.open > 0)) return false;
     const plan = blurPlanFor(motion, travelPx, Math.min(gW, gH));
     const linTex = !s.sharpSrgb ? linearizeTex(s.sharpTex, s.w, s.h) : null;
     const srcTex = linTex || s.sharpTex, srcLinear = linTex || s.sharpSrgb ? 1 : 0;
     const res = runPlannedBlur(
-      isEuclid ? runFastPlaneBlurPass : runFastDiscBlurPass, srcTex, null, dstW, dstH,
+      runPass, srcTex, null, dstW, dstH,
       { fbo: s.tmpFbo, tex: s.tmpTex, w: s.w, h: s.h, srgb: s.tmpSrgb },
       { G, gW, gH, scalePx, motion, srcFlipY: chartSrcFlipped ? 1 : 0, srcLinear, dstLinear: 0, dpr, reprojPsu, srcRect },
       plan,
@@ -706,6 +692,15 @@ export function createChainGL(overlayCanvas) {
     gl.bindVertexArray(null);
     gl.bindTexture(gl.TEXTURE_2D, null);
     return res;
+  }
+
+  function applyChartBlur(a) {
+    return flowChartP ? applyPlannedBlur(runChartBlurPass, a) : false;
+  }
+
+  function applyFastBlur(a) {
+    if (!a.isEuclid && a.G.chartId !== 0) return applyChartBlur(a);
+    return applyPlannedBlur(a.isEuclid ? runFastPlaneBlurPass : runFastDiscBlurPass, a);
   }
 
   function setChartUniforms(u, G, isEuclid = false) {
