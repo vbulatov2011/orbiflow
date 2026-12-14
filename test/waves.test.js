@@ -636,7 +636,7 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
 
   // Blur shaders must mask by base.a, preserve alpha, and compute UHP with uhp.y (not uUhp.y)
   assert.equal((gl.match(/if \(base\.a <= 0\.002\) discard;/g) || []).length, 3, 'all 3 blur shaders discard transparent background pixels');
-  assert.equal((gl.match(/o = vec4\(\(acc \/ max\(1\.0, wSum\)\) \* base\.a, base\.a\);/g) || []).length, 3, 'all 3 blur shaders preserve disc/globe alpha');
+  assert.equal((gl.match(/o = vec4\(acc \* base\.a, base\.a\);/g) || []).length, 3, 'all 3 blur shaders preserve disc/globe alpha');
   assert.doesNotMatch(gl, /2\.0 \* uUhp\.y/, 'UHP blur shader uses uhp.y instead of uUhp.y');
   assert.ok(gl.includes('shutTmpFbo') && gl.includes('linToSrgb(accLin / wSum)'), 'waves-gl uses 2-pass linear-light tent shutter blur');
   assert.ok(WAVE_TUNE.level.S <= 0.11, `spherical ripple wavelength is fine (${WAVE_TUNE.level.S})`);

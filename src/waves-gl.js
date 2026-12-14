@@ -418,7 +418,6 @@ uniform float uOpen;
 uniform int uTaps;
 uniform float uTurn;
 uniform float uJitter;
-uniform float uDpr;
 uniform vec2 uSize;
 uniform vec2 uInvPxScale;
 uniform vec2 uCenter;
@@ -490,8 +489,7 @@ void main() {
     ${SAMPLE_SHUT_ACC_GLSL}
   }
   vec3 acc = wSum > 0.0 ? linToSrgb(accLin / wSum) : baseCol;
-  wSum = 1.0;
-  o = vec4((acc / max(1.0, wSum)) * base.a, base.a);
+  o = vec4(acc * base.a, base.a);
 }`;
 
 const BLUR_E = BLUR_HEAD + `
@@ -571,8 +569,7 @@ void main() {
     ${SAMPLE_SHUT_ACC_GLSL}
   }
   vec3 acc = wSum > 0.0 ? linToSrgb(accLin / wSum) : baseCol;
-  wSum = 1.0;
-  o = vec4((acc / max(1.0, wSum)) * base.a, base.a);
+  o = vec4(acc * base.a, base.a);
 }`;
 
 const BLUR_S = BLUR_HEAD + `
@@ -669,8 +666,7 @@ void main() {
     acc -= (srgbToLin(acc) - linear) / slope;
   }
   if (wSum <= 0.0) acc = baseCol;
-  wSum = 1.0;
-  o = vec4((acc / max(1.0, wSum)) * base.a, base.a);
+  o = vec4(acc * base.a, base.a);
 }`;
 
 // h = 1 - dot(source, point). A source at depth z reaches a dot of
@@ -1060,7 +1056,6 @@ export function createWavesGL(overlayCanvas) {
         gl.useProgram(bp.prog);
         gl.uniform1i(bu.uShutTex, 0);
         gl.uniform1f(bu.uTurn, shutTurn);
-        gl.uniform1f(bu.uDpr, drawDpr);
         gl.uniform2f(bu.uSize, W, H);
         gl.uniform2f(bu.uInvPxScale, W / drawW, H / drawH);
         if (K === 'H') {
@@ -1149,7 +1144,6 @@ export function createWavesGL(overlayCanvas) {
         const runBlurDraw = (srcTex, dstFbo, dstW, dstH, passOpen, passTaps, passJitter) => {
           gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
           gl.viewport(0, 0, dstW, dstH);
-          gl.uniform1f(bu.uDpr, dstW / W);
           gl.uniform2f(bu.uInvPxScale, W / dstW, H / dstH);
           gl.clearColor(0, 0, 0, 0);
           gl.clear(gl.COLOR_BUFFER_BIT);
