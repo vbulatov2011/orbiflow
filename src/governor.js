@@ -4,7 +4,7 @@
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { setKnob, setKnobs, knobDefs } from './knobs.js';
 import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, deviceView } from './device-profile.js';
-import { tierPreset, levelLevers, reasons, baseIters } from './plan-governor.js';
+import { tierPreset, levelLevers, reasons, baseIters, learnedTier } from './plan-governor.js';
 
 // What device this is, and the class of its graphics card, are said in device-profile.js since Sun 13 Dec 2026: the
 // detection and the classification that stood here, word for word. They keep the names this module gave them.
@@ -192,10 +192,15 @@ export function createGovernor(opts = {}) {
     prevBy = by; lastSampleAt = ts;
   }
 
+  // (what learnedTier is handed: a record kept here and filled before each call)
+  const learnedTierIn = { tier: 0, gpuInfo: null };
+
   function recordWorkloadTier() {
     if (!curWorkloadKey) return;
     const prevLearned = hardWorkloads.get(curWorkloadKey) || 0;
-    const nextLearned = Math.min(tier, Math.min(1, gpuInfo.maxTier));
+    learnedTierIn.tier = tier;
+    learnedTierIn.gpuInfo = gpuInfo;
+    const nextLearned = learnedTier(devView, learnedTierIn);
     if (nextLearned > prevLearned) hardWorkloads.set(curWorkloadKey, nextLearned);
   }
 

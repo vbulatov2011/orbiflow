@@ -94,6 +94,17 @@ export function baseIters(dev, s) {
     return isPhone ? 10 : 14;
 }
 
+/**
+ * How deep the memory of a hard view goes: the level the governor stands at when it records the view, but never past
+ * level 1, nor past the class's ceiling. (The governor keeps the deeper of this and what it held for the view, and
+ * starts the view's next motion there.)
+ */
+export function learnedTier(dev, s) {
+  const { tier, gpuInfo } = s;
+    const nextLearned = Math.min(tier, Math.min(1, gpuInfo.maxTier));
+  return nextLearned;
+}
+
 export const LEVERS = Object.freeze({
   levelLevers: {
     from: 'src/governor.js:137-168',
@@ -121,5 +132,16 @@ export const LEVERS = Object.freeze({
     reads: [],
     edges: {},
     odd: 'one rule written in three places: here, in tierPreset\'s head (line 137 at df5c945, the lever levelLevers), and in the fluid\'s own start, whose knob\'s definition is what this governor reads first on the page (src/fluid-loop.js)',
+  },
+  learnedTier: {
+    from: 'src/governor.js:295',
+    dev: 'none',
+    when: 'event',
+    reads: ['tier', 'gpuInfo', 'gpuInfo.maxTier'],
+    edges: {
+      tier: [0, 1, 2, 3],
+      gpuInfo: [{ maxTier: 0 }, { maxTier: 1 }, { maxTier: 2 }],
+    },
+    odd: '',
   },
 });

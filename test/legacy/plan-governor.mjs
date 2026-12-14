@@ -73,3 +73,11 @@ export function baseIters({ isPhone }) {
     return isPhone ? 10 : 14;
   //>>>
 }
+
+/** How deep the memory of a hard view goes: the line of recordWorkloadTier between the read of the memory and its write. */
+export function learnedTier({ tier, gpuInfo }) {
+  //<<< src/governor.js:295
+    const nextLearned = Math.min(tier, Math.min(1, gpuInfo.maxTier));
+  //>>>
+  return nextLearned;
+}
