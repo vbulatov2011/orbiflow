@@ -2016,7 +2016,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderFrame.zooming = zooming;
         renderFrame.playing = !!args.playing;
         renderFrame.painting = !!args.painting;
-        renderFrame.movingTouch = !!(isTouch && args.movingTouch);
+        renderS.args = args;
+        renderFrame.movingTouch = fluidPlan.frameMovingTouch(devView, renderS);
         renderFrame.resized2D = resized2D; renderFrame.kindNow = kindNow;
         renderFrame.useFastShutter = useFastShutter; renderFrame.tapCap = tapCap;
         renderFrame.shut = shut; renderFrame.nTaps = nTaps; renderFrame.shutOpen = shutOpen; renderFrame.shutStep = shutStep;

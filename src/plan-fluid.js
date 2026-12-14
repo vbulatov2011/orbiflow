@@ -615,6 +615,18 @@ export function movingLeastNext(dev, s) {
   return leastShutScale;
 }
 
+/**
+ * The moving-touch bit the frame's record hands the branch renderers: the caller's word, on a touch device only (a
+ * second copy of movingTouchNext's rule, without its Play and brush exception). The old line stored it in the record:
+ * the engine still does, with this value. It reads the touch flag alone: it is handed devView.
+ */
+export function frameMovingTouch(dev, s) {
+  const { isTouch } = dev;
+  const { args } = s;
+        const movingTouch = !!(isTouch && args.movingTouch);
+  return movingTouch;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -1018,5 +1030,13 @@ export const LEVERS = Object.freeze({
       leastShutScale: [1.0, 0.985, 0.975, 0.9, 0.75, 0.68, 0.5],
     },
     odd: 'each ramp\'s floor sits where the ramp ends, so its inner Math.min(1, …) decides nothing; `back <= 0.02` and `back < 0.02` never differ for two sizes between 0.5 and 1',
+  },
+  frameMovingTouch: {
+    from: 'src/fluid-gl.js:2031',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['args', 'args.movingTouch'],
+    edges: { args: [{}, { movingTouch: true }, { movingTouch: false }, { movingTouch: 1 }, { movingTouch: 0 }] },
+    odd: 'a second copy of movingTouchNext\'s rule, without its exception under Play and the brush: the record handed to the branch renderers can say a finger moves the picture where the engine\'s own state says it does not',
   },
 });

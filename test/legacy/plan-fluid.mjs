@@ -374,6 +374,15 @@ export function movingLeastNext({ currentDomain, shut, wideTabletUhpShut, active
   return leastShutScale;
 }
 
+/** The moving-touch bit the frame's record hands the branch renderers (render): the touch flag and the caller's word. */
+export function frameMovingTouch({ isTouch, args }) {
+  const renderFrame = {};
+  //<<< src/fluid-gl.js:2031
+        renderFrame.movingTouch = !!(isTouch && args.movingTouch);
+  //>>>
+  return renderFrame.movingTouch;
+}
+
 /**
  * The picture's pixel budget by class and level: src/fluid-gl-programs.js's resolveMaxRenderArea, its body (the
  * parameter has the function's own default). POWERVR_D_RE, that module's constant at its line 35, comes in as the
