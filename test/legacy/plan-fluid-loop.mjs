@@ -148,3 +148,13 @@ export function motionAlphaNext({ targetAlpha, stepSec, flag, motionEnv, motionP
   //>>>
   return { motionEnv, motionPeak, motionRestMs, motionAlpha };
 }
+
+/** Four starter splats when a print comes up (enterFluidMode): whether the line lays them. */
+export function enterBurst({ dom, kind }) {
+  let burst = false;
+  const seedFluidBurst = () => { burst = true; };
+  //<<< src/fluid-loop.js:1232
+    if (dom && kind === 'fluid') seedFluidBurst(4);
+  //>>>
+  return burst;
+}

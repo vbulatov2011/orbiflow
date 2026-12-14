@@ -187,6 +187,16 @@ export function motionAlphaNext(dev, s, out) {
   return out;
 }
 
+/**
+ * Whether four starter splats are laid when a print comes up (enterFluidMode): in the Fluid print, where a piece is
+ * up (dom). The loop lays them, seedFluidBurst(4), where the line laid them.
+ */
+export function enterBurst(dev, s) {
+  const { dom, kind } = s;
+    if (dom && kind === 'fluid') return true;
+  return false;
+}
+
 export const LEVERS = Object.freeze({
   engineRetuning: {
     from: 'src/fluid-loop.js:392',
@@ -313,5 +323,13 @@ export const LEVERS = Object.freeze({
       motionRestMs: [0, 100, 219, 220, 221],
     },
     odd: 'the floor of u, Math.max(0, …), changes nothing: the line before it has just held motionRestMs to MOTION_SETTLE_MS, so u is never under 0',
+  },
+  enterBurst: {
+    from: 'src/fluid-loop.js:1232',
+    dev: 'none',
+    when: 'event',
+    reads: ['dom', 'kind'],
+    edges: { dom: [null, { kind: 'H' }], kind: ['fluid', 'jets', 'waves'] },
+    odd: 'with pieceBurst (499) the Fluid print\'s first ink has two sources when it comes up: the engine\'s own burst on the new piece, and these four splats',
   },
 });

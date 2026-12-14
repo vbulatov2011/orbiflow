@@ -23,7 +23,7 @@ import { request as defaultRequest, later as defaultLater, cancelLater as defaul
 import { speedAfter, swipeGain } from './swipe-force.js';
 import { PICK, canPick, pickBegin, pickRead, pickDrop, inkFor, isDim, sparkTint } from './paint-pick.js';
 import { deviceView } from './device-profile.js';
-import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext, belowBlur, shutterTaps, motionTarget, motionAlphaNext } from './plan-fluid-loop.js';
+import { engineRetuning, engineTuning, pieceBurst, jetsSlice, specksOn, sparkOff, shutterMostNext, belowBlur, shutterTaps, motionTarget, motionAlphaNext, enterBurst } from './plan-fluid-loop.js';
 
 defineFlag('fluid.deferSliderDomain', true, { desc: 'Pace fluid domain and jets rebuilds during continuous slider drag, snapping immediately at rest' });
 defineFlag('fluid.sliderDomainSlack', true, { desc: 'Run deferred slider domain, jets, and fold-LUT rebuilds in 2 post-frame slack slices via loop.later() after handover' });
@@ -1212,6 +1212,7 @@ export function createFluidLoop(deps) {
     fluidNeedsRender = true;
   }
 
+  const enterIn = { dom: null, kind: '' };
   function enterFluidMode(kind, resetState = false, time = null) {
     if (deps.onPaneOff) deps.onPaneOff();
     const disc = resetState && kind === 'fluid' && deps.getDisc ? deps.getDisc() : null;
@@ -1222,7 +1223,8 @@ export function createFluidLoop(deps) {
     const dom = ensureFluidDomain(false);
     if (isPrintPaused() && jetSet?.waves) jetSet.t = (time ?? 0.75) % jetSet.loop;
     showEngine(!!dom);
-    if (dom && kind === 'fluid') seedFluidBurst(4);
+    enterIn.dom = dom; enterIn.kind = kind;
+    if (enterBurst(devLoop, enterIn)) seedFluidBurst(4);
     syncFluidUI();
   }
 
