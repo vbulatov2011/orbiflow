@@ -1,0 +1,63 @@
+import {
+  section, errors, ok, waitFrames, openBare, open, state, entryOf, checkedPrint, snap, diff, inked,
+} from '../harness.mjs';
+
+section('the print is chosen from a list: weave, addresses, phone', async () => {
+  const { ctx: lc, page: L } = await open({ viewport: { width: 1280, height: 900 } }, 'k=2345', true);
+  {
+    const BLUE = '#0072B2', ORANGE = '#D55E00', PURPLE = '#882E72', GRAY = '#56646f', AMBER = '#E69F00';
+    const go = async (h) => { await L.evaluate((h) => { location.hash = h; }, h); await L.waitForFunction(() => window.orbiflow.state().print === 'weave' && !window.orbiflow.state().moving && !!window.orbiflow.weave()); await waitFrames(L, 2); return L.evaluate(() => window.orbiflow.weave()); };
+    let w = await go('k=3333&p=01a.a23&c=2.63392_0_1&print=weave');
+    const shown = w ? w.classes.filter((c) => c.half > 0) : [], cols = new Set(shown.map((c) => c.color)), cutBand = shown.find((c) => c.cut !== undefined);
+    ok(w && !w.loose && shown.length >= 3 && [BLUE, ORANGE, PURPLE].every((c) => cols.has(c)) && cols.size === 3 && cutBand && cutBand.color === BLUE, 'the weave of 3333: bands in three colours, one for each way of parting the four cone points two and two, and the band of the cut that parts P, Q from R, S is blue', `(${shown.length} classes: ${[...cols].join(' ')})`);
+    await snap(L, 'w0');
+    await L.evaluate(() => window.orbiflow.choose({ c: window.orbiflow.state().cuts[0].id })); await waitFrames(L, 2);
+    await snap(L, 'w1');
+    const litDiff = await diff(L, 'w0', 'w1');
+    await L.evaluate(() => window.orbiflow.choose(null)); await waitFrames(L, 2);
+    await snap(L, 'w2');
+    ok(litDiff > 0.004 && (await diff(L, 'w0', 'w2')) === 0, 'a cut that is chosen has its band lit, and unchosen the picture is as it was', `(${(litDiff * 100).toFixed(2)} % of the pane differs while it is chosen)`);
+    const sweep = (row, from, to, n) => L.evaluate(([row, from, to, n]) => {
+      const el = document.querySelectorAll('.card')[0].querySelectorAll('input[type=range]')[row], out = [];
+      const put = (v) => { el.value = String(v); el.dispatchEvent(new Event('input', { bubbles: true })); return window.orbiflow.shot().data; };
+      const far = (a, b) => { let c = 0; for (let j = 0; j < a.length; j += 4) if (Math.abs(a[j] - b[j]) + Math.abs(a[j + 1] - b[j + 1]) + Math.abs(a[j + 2] - b[j + 2]) > 40) c++; return c / (a.length / 4); };
+      let prev = put(from).slice(), stale = 0;
+      for (let i = 1; i <= n; i++) { const d = put(from + ((to - from) * i) / n); out.push(far(prev, d)); prev = d.slice(); stale = Math.max(stale, window.orbiflow.weave().stale); }
+      const still = far(prev, put(to));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return { out, still, stale };
+    }, [row, from, to, n]);
+    const spikeOf = (r) => { let s = 0; for (let i = 1; i + 1 < r.out.length; i++) s = Math.max(s, r.out[i] / (Math.max(r.out[i - 1], r.out[i + 1]) + 0.002)); return s; };
+    const medOf = (r) => r.out.slice().sort((a, b) => a - b)[r.out.length >> 1];
+    await go('k=2345&p=01a.a23&c=2.4_0_1&print=weave');
+    const tw = await sweep(1, -0.5, 0.5, 125), ln = await sweep(0, 0.8, 6, 130);
+    ok(tw.still === 0 && medOf(tw) > 0.002 && spikeOf(tw) < 1.8 && tw.stale < 1, 'the weave under a Twist, from one end of the slider to the other in 125 steps: every step moves it a little and none far more than the steps beside it; no band is searched for late', `(a step changes ${(100 * medOf(tw)).toFixed(2)} % of the pane; the sharpest step is ${spikeOf(tw).toFixed(2)} times its neighbours)`);
+    ok(ln.still === 0 && medOf(ln) > 0.002 && spikeOf(ln) < 1.8 && ln.stale < 1, 'and under a Length, from 0.8 to 6 in 130 steps', `(a step changes ${(100 * medOf(ln)).toFixed(2)} % of the pane; the sharpest step is ${spikeOf(ln).toFixed(2)} times its neighbours)`);
+    w = await go('k=o33&print=weave');
+    const hs = w ? w.classes.filter((c) => c.half > 0) : [], waist = hs.find((c) => c.cut !== undefined && c.color === GRAY);
+    ok(w && hs.some((c) => c.color === AMBER) && waist, 'the weave of o33: the bands that run through the handle are amber, and the handle\'s waist is gray', `(${hs.map((c) => c.color).join(' ')})`);
+    w = await go('k=237&print=weave');
+    ok(w && w.loose && w.classes.some((c) => c.half > 0) && (await inked(L, 'c2')) > 6, 'the weave of 237, which has no simple closed geodesic: its shortest closed geodesics are drawn instead', w ? `(${w.classes.filter((c) => c.half > 0).length} with a width)` : '');
+    w = await go('k=2222&print=weave');
+    const fl = w ? w.classes.filter((c) => c.half > 0) : [], fcols = new Set(fl.map((c) => c.color));
+    ok(w && w.kind === 'E' && [BLUE, ORANGE, PURPLE].every((c) => fcols.has(c)) && fcols.size === 3 && (await inked(L, 'c2')) > 6 && !errors.length, 'the weave of the flat 2222: bands in the same three colours, and no error', `(${fl.length} classes: ${[...fcols].join(' ')}${errors.length ? '; ' + errors[0] : ''})`);
+  }
+  await lc.close();
+  {
+    let bad = '';
+    for (const [hash, want] of [['k=2345&print=weave', 'weave'], ['k=2345&print=ripples', 'ripples'], ['k=2345&print=pebbles', 'pebbles'], ['k=2345&print=rings', 'rings'], ['k=3333&print=commas&cuts=1', 'commas'], ['k=3333&print=chain', 'chain'], ['k=3333&cuts=1', 'jets'], ['k=3333&print=zebra', 'jets']]) {
+      const { ctx: ac, page: A } = await openBare({ viewport: { width: 1000, height: 800 } }, hash, false);
+      await A.waitForFunction((want) => window.orbiflow.state().print === want, want, { timeout: 15000 }).catch(() => null);
+      const s = await state(A);
+      if (!(s.print === want && (await checkedPrint(A)) === entryOf(want) && !/cuts=/.test(s.address) && new RegExp('(^|&)print=' + want + '(&|$)').test(s.address))) bad += ` ${hash}: ${s.print}, ${s.address}`;
+      await ac.close();
+    }
+    ok(!bad, 'a page opened on an address that names a print is in that print; older addresses (print=commas, cuts=1) open as they did, with no lines for the cuts; an address that names no print, or one the page does not know, opens in the page\'s own print, the Jets; and the address the page writes names its print', bad);
+  }
+  {
+    const { ctx: pc, page: Ph } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=2345&print=ripples', true);
+    const b = await Ph.locator('#print-pick').boundingBox(), wide = await Ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+    ok(b && b.height >= 38 && b.x >= 0 && b.x + b.width <= 390 && wide && (await state(Ph)).print === 'ripples', 'at a phone\'s width the print button fits in the bar, 38 px high or more, and the page does not scroll sideways', b ? `(${Math.round(b.width)} by ${Math.round(b.height)} px)` : '');
+    await pc.close();
+  }
+}, 20, { solo: true });
