@@ -25,8 +25,6 @@ import {
   litBandsOf,
   packDomainWalls,
   computeEuclidBakeMetrics,
-  computeHypSampleAndJacobian,
-  computeEuclidSampleAndJacobian,
   canRenderDomainGL,
   createDomainGLPass,
   FAR_TEXELS,
@@ -36,6 +34,7 @@ import {
   bandLaw,
   BAND_MOST,
 } from '../src/domain-gl.js';
+import { computeHypSampleAndJacobian, computeEuclidSampleAndJacobian } from './support/domain-gl-reference.js';
 
 function relDiff2(a, b) {
   const num = Math.hypot(a[0] - b[0], a[1] - b[1]);
