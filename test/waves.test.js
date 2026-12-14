@@ -575,6 +575,28 @@ function ripplesInTheLoop() {
     o.restore();
     resetFlags();
   }
+  // ... and on a surface the fluid has no piece of (23: no geometry it knows), neither; the next piece puts the
+  // programme's engine up again, the other not: it is shown as the piece is made, before the piece's set is (ensureDomain)
+  for (const [now, what] of [['waves', 'the Ripples'], ['jets', 'the Jets']]) {
+    const g = ripplesLoop('3333', () => now), shown = () => ({ fluid: g.loop.gl.isActive(), ripples: g.loop.apiSlice().waves().gl.active });
+    try {
+      resetFlags();
+      g.loop.applyOnLoad();
+      g.state.m = makeModel(parseSignature('23'));
+      g.loop.ensureDomain(true);
+      let s = shown();
+      assert.ok(!g.loop.getDomain() && !s.fluid && !s.ripples, `${what} on 23: no piece, and neither engine is up (${JSON.stringify(s)})`);
+      g.state.m = makeModel(parseSignature('237'));
+      g.loop.ensureDomain(true);
+      for (let i = 0; i < 3; i++) g.loop.stepAndRender(1 / 60);
+      s = shown();
+      assert.ok(g.loop.getDomain() && s.fluid === (now === 'jets') && s.ripples === (now === 'waves'), `${what}, 237 after 23: its engine is up again, the other not (${JSON.stringify(s)})`);
+    } finally {
+      engineBack();
+      g.restore();
+      resetFlags();
+    }
+  }
 }
 
 test('the page lists Ripples, the fluid\'s loop runs it as a programme with a renderer of its own, and an address names it', () => {
