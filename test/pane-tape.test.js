@@ -11,6 +11,12 @@
 // own); canUseChainGL's calls on the tape; and the command run as a lane runs it, whose exit code is the proof the
 // painters' lanes give (a spoiled copy through --disc ends 1, the tree's own disc.js 0). Each of these was seen to
 // fail on a copy of the tool blinded in the way it guards against (the review's TS1 to TS5).
+// Since the second look of Mon 14 Dec 2026 (R2-M2), for five more ways of blinding the tool (TS8 to TS12): a value
+// seen only in a try's arguments (the globe's phone rule) and one only in a pool's digest (the print under the pattern
+// painted after it); page.js's block without what it writes on `o` for the Clocks, seen only at their sync line; the
+// command's --disc of a value drawn and nothing else, and its --base, the painters' lanes' proof, against HEAD's own
+// src/ with one value drawn otherwise, each ending 1 at a 2D digest line. And a tree named through a link (macOS's
+// /tmp and /var) played through the hooks, as the tree is: it was not, and that --base test found it.
 //
 // CHANGES_NOTHING: the spoilings of D.draw (node tools/pane-tape.mjs --spoil) that leave the tape as it is, each with
 // the reason it changes nothing the page does, or why no cell can tell it. The command reads this list from this
@@ -22,8 +28,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { Worker } from 'node:worker_threads';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 import { feed, createHasher, digestOf, textOf, label, countCanUse, CAN_USE_DEF } from '../tools/lib/pane-tape.mjs';
 import { paneScript, probeSteps, RUNS, QUICK, PANES } from '../tools/lib/pane-cells.mjs';
@@ -39,6 +46,19 @@ function spoilText(text, from, to, times = 1) {
   assert.equal(text.split(from).length - 1, times, `the text to spoil is not where it was (${times} times): ${from}`);
   return text.split(from).join(to);
 }
+/**
+ * The same by a pattern (`to` as String.replace takes it): for a text inside D.draw's worlds, which the painters'
+ * lane P1 moves into functions of their own two spaces in (step 1) and whose thirteen lets it makes one record,
+ * `drew` (step 4: lastPatScale is drew.patScale): the patterns take any indentation and either name, so that those
+ * steps leave the spoilings where they find them. Asserts the pattern is there `times` times.
+ */
+function spoilAt(text, re, to, times = 1) {
+  const all = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+  assert.equal((text.match(all) || []).length, times, `the text to spoil is not where it was (${times} times): ${re}`);
+  return text.replace(all, to);
+}
+/** The thirteen lets' names, as they are and as P1 step 4 names them in `drew`. */
+const LET = (name) => `(?:last${name[0].toUpperCase()}${name.slice(1)}|drew\\.${name})`;
 
 // (the text of D.draw the list is of: the first sixteen hex digits of its SHA-256, tools/pane-tape.mjs textDigest)
 export const CHANGES_NOTHING_FOR = '6d1c044766cf61a9';
@@ -162,7 +182,7 @@ export const CHANGES_NOTHING = {
   "D.draw: || -> ?? #35": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #34": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #33": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
-  "D.draw: || -> && #42": "the projected painter reads the mark units only through unitOf (euclid-draw.js), and a flat surface's units are MARK_UNIT (marks.js markUnits; so for every flat surface of the tape: *632, 2222, the friezes, 4*2, the rosettes), its copies standing far enough apart: the units or none give the same marks; a flat surface whose copies stood closer would tell them apart",
+  "D.draw: || -> && #42": "the projected painter reads the mark units only through unitOf (euclid-draw.js), and a flat surface's units are MARK_UNIT (marks.js markUnits; so for every flat surface of the tape: *632, 2222, the friezes, 4*2, the rosettes; and every flat surface at its own shape, 28 computed by the second look), its copies standing far enough apart: the units or none give the same marks. NOT TOLD: a flat surface stretched by a slider until its copies stand within 0.64 units would tell them apart; no cell plays one",
   "D.draw: || -> ?? #32": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #31": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> && #40": "the page hands no mirrorInk to a flat chart's draw: the painter is handed nothing either way (undefined or null) and asks only whether there is one",
@@ -250,6 +270,10 @@ export const CHANGES_NOTHING = {
   "D.draw: 'undefined' -> 'undefined~' #2": "the window and the screen are there in every page: typeof never answers undefined, nor its spoiled word",
 };
 
+// (a deep comparison of tapes or scripts is asked through isDeepStrictEqual, with a message of its own: assert's own
+// message for a failure would set two scripts of a thousand steps side by side, which took the process past the
+// memory it had and it was killed (SIGKILL) when the probes were dropped, the review's TS7, on Mon 14 Dec 2026)
+
 // ---------------------------------------------------------------------------------------------------- the recorder
 
 /** One recording in a thread of its own (the recorder's worker body): { ok, lines, throws, seen, error }. */
@@ -319,7 +343,7 @@ test('the recorder: its own script played twice in two threads is one tape, and 
   const two = await play({ root: ROOT, script: RECORDER_SCRIPT });
   assert.ok(one.ok, one.error);
   assert.equal(one.throws, 0, 'a step threw on the unspoiled tree');
-  assert.deepEqual(two.lines, one.lines);
+  assert.ok(isDeepStrictEqual(two.lines, one.lines), `two recordings of the recorder's script differ: ${JSON.stringify(firstDifference(one.lines, two.lines, 2))}`);
   const has = (re) => one.lines.some((l) => re.test(l));
   for (const re of [/^try folding #/, /^try strands-gl #/, /^try 2d-blur #/, /^try sphere-gl #/, /^try reproj #/, /^-> drew$/, /^-> no/, /^make folding pass$/,
     /^vis 0$/, /^vis 1$/, /^anchor drop$/, /^clear c2 /, /^clear pool\d /, /^image pool\d -> c2 /, /^under paint ctx:pool0$/, /^now$/, /^read path /, /^read marks #/]) assert.ok(has(re), `no line ${re}`);
@@ -345,7 +369,10 @@ test('the recorder sees each setVisible of D.draw turned round, on its own scrip
 
 // A script of the test's own for the values a painter draws: the hyperbolic plane's rim laid in the light theme and
 // then in the dark (the pane keeps it: disc.js, the plane's kept rim), then the chain print drawn in 2D, every GL
-// painter refusing, whose strands the 2D painter lays into paths (disc-paint-2d.js, the collar's buckets).
+// painter refusing, whose strands the 2D painter lays into paths (disc-paint-2d.js, the collar's buckets). Since the
+// second look of Mon 14 Dec 2026 (R2-M2) also: the globe drawn in GL (the sphere painter's try and its arguments), and
+// the chain under the Fluid with a print of its own under it, the hand moving (the plane's 2D shutter: the print under
+// it and the pattern painted into the pool, every GL painter refusing).
 export const DRAWN_SCRIPT = Object.freeze({
   seed: 9,
   pane: { W: 900, H: 700, dpr: 2, screen: [1440, 900], inner: [1440, 860], coarse: false },
@@ -355,6 +382,10 @@ export const DRAWN_SCRIPT = Object.freeze({
     step('draw', { sig: '3333', chart: 'disc', print: 'chain', marks: true }, OK),
     step('draw', { sig: '3333', chart: 'disc', print: 'chain', marks: true, dark: true }, OK),
     step('draw', { sig: '3333', chart: 'disc', print: 'chain', marks: true }, NO),
+    step('load', { sig: '532', chart: 'globe' }, OK, 300),
+    step('draw', { sig: '532', chart: 'globe', canon: true, marks: false }, OK),
+    step('load', { sig: '3333', chart: 'disc' }, OK, 300),
+    step('draw', { sig: '3333', chart: 'disc', print: 'chain', marks: true, fluid: true, under: 'paint', motion: 'big' }, NO),
   ],
 });
 
@@ -369,8 +400,8 @@ test('a value a painter draws is on the tape: an argument of a call, a property 
   assert.match(wider.seen.line, /^2d c2 /);
   assert.match(at(wider), /^# 2 /, 'seen where the rim is laid');
   // (a property's value: the rim's ink in the dark theme one shade off; H50, disc.js:1000)
-  const ink = "            baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();";
-  const shade = await play({ root: ROOT, script: DRAWN_SCRIPT, against: clean.lines, discText: spoilText(DISC, ink, ink.replace("'#5d6b68'", "'#5d6b69'")) });
+  const ink = /(else baseCtx\.arc\(cx, cy, Rpx, 0, TAU\);\n[ \t]*baseCtx\.lineWidth = 1\.2; baseCtx\.strokeStyle = dark \? )'#5d6b68'/;
+  const shade = await play({ root: ROOT, script: DRAWN_SCRIPT, against: clean.lines, discText: spoilAt(DISC, ink, "$1'#5d6b69'") });
   assert.ok(shade.seen, 'the dark rim one shade off: the tape did not see it');
   assert.match(shade.seen.line, /^2d c2 /);
   assert.match(at(shade), /^# 3 /, 'seen where the rim is laid in the dark');
@@ -379,6 +410,20 @@ test('a value a painter draws is on the tape: an argument of a call, a property 
   assert.ok(aside.seen, 'a point of a path half a pixel aside: the tape did not see it');
   assert.match(aside.seen.line, /^2d c2 /);
   assert.match(at(aside), /^# 4 /, 'seen where the chain is drawn in 2D');
+  // (an argument of a try, and nothing else: the globe's phone rule turned round, which the sphere painter's stand-in
+  // does not read: seen only by the try's line, `try sphere-gl #<its arguments>`; the review's H22 is of this kind)
+  const phone = await play({ root: ROOT, script: DRAWN_SCRIPT, against: clean.lines, discText: spoilText(DISC, 'motion: o.motion || null, isPhone: isPhoneS,', 'motion: o.motion || null, isPhone: !isPhoneS,') });
+  assert.ok(phone.seen, 'the globe\'s phone rule turned round: the tape did not see it');
+  assert.match(phone.seen.line, /^try sphere-gl #/);
+  assert.match(at(phone), /^# 6 /, 'seen where the globe is drawn in GL');
+  // (what is painted into a pool, and nothing else: the print under the pattern painted after it, into the plane's
+  // 2D shutter, the review's H02; seen only by the pool's digest line, `2d pool<n> <calls> #<digest>`)
+  const under = new RegExp(`\\n[ \\t]*if \\(underPaint\\) underPaint\\(ctx\\);(\\n[ \\t]*\\}\\n[ \\t]*${LET('patScale')} = patScale;)`);
+  const swapped = spoilAt(spoilAt(DISC, under, '$1'), /(\n([ \t]*)const funnelArt = painter2D\.paintPattern\(ctx, p2d\);)/, '$1\n$2if (wants2DBlur && underPaint) underPaint(ctx);');
+  const late = await play({ root: ROOT, script: DRAWN_SCRIPT, against: clean.lines, discText: swapped });
+  assert.ok(late.seen, 'the print under the pattern painted after it: the tape did not see it');
+  assert.match(late.seen.line, /^2d pool\d /);
+  assert.match(at(late), /^# 8 /, 'seen where the chain is drawn under the Fluid');
 });
 
 test('canUseChainGL is asked where it stands: each call on the tape, one more call seen, a tree without it named', async () => {
@@ -398,18 +443,38 @@ test('canUseChainGL is asked where it stands: each call on the tape, one more ca
   assert.ok(r.seen && renamed.seen && renamed.seen.at === 0, 'a tree without canUseChainGL does not part from one with it at the first line');
 });
 
+test('a tree named through a link is played as the tree is: the same tape, and a text handed for its disc.js played', async () => {
+  // (Node loads a module by its file's real path; until Mon 14 Dec 2026 the hooks knew the tree by the path they were
+  // given, so that a tree named through a link, as /tmp and /var are on macOS, was played with no hook: one tape for a
+  // spoiled copy and the tree. Found by this file's --base test, whose tree was taken out under the system's /tmp)
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-tape-link-'));
+  try {
+    const link = path.join(dir, 'tree');
+    fs.symlinkSync(ROOT, link, 'dir');
+    const clean = await play({ root: ROOT, script: RECORDER_SCRIPT });
+    const through = await play({ root: link, script: RECORDER_SCRIPT });
+    assert.ok(through.ok, through.error);
+    assert.ok(isDeepStrictEqual(through.lines, clean.lines), `the tree through a link is another tape: ${JSON.stringify(firstDifference(clean.lines, through.lines, 2))}`);
+    const more = spoilText(DISC, '    const effMotion = withZoomStep(', '    canUseChainGL(o.collar); const effMotion = withZoomStep(');
+    const r = await play({ root: link, script: RECORDER_SCRIPT, discText: more, against: clean.lines });
+    assert.ok(r.seen, 'a spoiled copy handed for the disc.js of a tree named through a link: the tape did not see it');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------------------------------------------- the script
 
 test('the script: the same steps for a seed, on every tree; the runs and the panes; the probes after the tour', () => {
   const a = paneScript(QUICK[0]), b = paneScript(QUICK[0]);
-  assert.deepEqual(a, b);
+  assert.ok(isDeepStrictEqual(a, b), 'the script of one seed made twice is not the same');
   // (the tour is the run's count of steps, made by the seed; the probes come after it, the same for a pane whatever the seed)
   assert.equal(a.probesAt, QUICK[0].steps);
-  assert.deepEqual(a.steps.slice(a.probesAt), probeSteps(PANES[QUICK[0].pane]));
+  assert.ok(isDeepStrictEqual(a.steps.slice(a.probesAt), probeSteps(PANES[QUICK[0].pane])), `the steps after the tour (${a.steps.length - a.probesAt}) are not the probes of the pane (${probeSteps(PANES[QUICK[0].pane]).length})`);
   assert.ok(a.steps.length - a.probesAt > 100, `${a.steps.length - a.probesAt} probes`);
   const other = paneScript({ ...QUICK[0], seed: QUICK[0].seed + 1 });
-  assert.notDeepEqual(other.steps.slice(0, other.probesAt), a.steps.slice(0, a.probesAt));
-  assert.deepEqual(other.steps.slice(other.probesAt), a.steps.slice(a.probesAt));
+  assert.ok(!isDeepStrictEqual(other.steps.slice(0, other.probesAt), a.steps.slice(0, a.probesAt)), 'another seed made the same tour');
+  assert.ok(isDeepStrictEqual(other.steps.slice(other.probesAt), a.steps.slice(a.probesAt)), 'the probes are not the same for two seeds of one pane');
   for (const r of [...RUNS, ...QUICK]) assert.ok(PANES[r.pane], r.id);
   assert.equal(new Set([...RUNS, ...QUICK].map((r) => r.id)).size, RUNS.length + QUICK.length);
   // (every kind of step, the surfaces the spec names, and the screen both ways, in the whole script)
@@ -429,7 +494,7 @@ test('two recordings of the quick runs are one tape, each run in a thread of its
     const [one, two] = await Promise.all([play({ root: ROOT, run }), play({ root: ROOT, run })]);
     assert.ok(one.ok, `${run.id}: ${one.error}`);
     assert.equal(one.throws, 0, `${run.id}: a step threw`);
-    assert.deepEqual(two.lines, one.lines, run.id);
+    assert.ok(isDeepStrictEqual(two.lines, one.lines), `${run.id}: two recordings differ: ${JSON.stringify(firstDifference(one.lines, two.lines, 2))}`);
   }
 });
 
@@ -448,6 +513,38 @@ test('the Clocks\' block is cut from this tree\'s page.js, and D.draw is found w
   assert.ok(s.length > 500);
   assert.ok(s.every((x) => x.from >= span.from && x.to <= span.to && /^D\.draw: .+ #\d+$/.test(x.id)));
   assert.equal(new Set(s.map((x) => x.id)).size, s.length, 'ids are unique');
+});
+
+// A script of the test's own for page.js's block around the pane (spec-painters.md, risk 6: "the Clocks' calls
+// reordered, or `o` no longer written"): the Clocks on, under the Fluid, the globe drawn in GL with its marks, and the
+// flat plane with the hand moving. What the block writes on `o` that the pane does not read is told by the Clocks'
+// sync line alone (`clocks sync under=… mesh=… overlay=…`), since draw2's second draw spreads it (page-loop.js).
+const CLOCKS_ON = { ...OK, clocks: { on: true, mesh: true, shuttered: 0, exposed: false, steps: 0, passes: 2, layout: true, scrolls: false } };
+export const CLOCKS_SCRIPT = Object.freeze({
+  seed: 11,
+  pane: { W: 900, H: 700, dpr: 2, screen: [1440, 900], inner: [1440, 860], coarse: false },
+  steps: [
+    step('load', { sig: '532', chart: 'globe' }, CLOCKS_ON, 300),
+    step('draw', { sig: '532', chart: 'globe', canon: true, marks: true, fluid: true }, CLOCKS_ON),
+    step('load', { sig: '*632', chart: 'plane' }, CLOCKS_ON, 300),
+    step('draw', { sig: '*632', chart: 'plane', print: 'none', marks: true, fluid: true, motion: 'big' }, CLOCKS_ON),
+  ],
+});
+
+test('what page.js\'s block writes on o for the Clocks is on their sync line: the block without the sphere\'s overlay, or the mesh, is seen there', async () => {
+  const block = clocksBlockOf(ROOT);
+  const clean = await play({ root: ROOT, script: CLOCKS_SCRIPT, clocksBlock: block });
+  assert.ok(clean.ok, clean.error);
+  assert.equal(clean.throws, 0, 'a step threw on the unspoiled tree');
+  assert.ok(clean.lines.includes('clocks sync under=under mesh=clocks.paintMesh overlay=canvas:c2'), 'the globe\'s sync line, with what the block wrote on o');
+  for (const [what, from] of [
+    ['the sphere\'s overlay', "    if (o?.kind === 'S' && o.underPaint && (o.marks || o.names?.some(Boolean))) o.sphereOverlay = $('c2');\n"],
+    ['the mesh', '      o.underMesh = clocksView.paintMesh;\n'],
+  ]) {
+    const r = await play({ root: ROOT, script: CLOCKS_SCRIPT, clocksBlock: spoilText(block, from, ''), against: clean.lines });
+    assert.ok(r.seen, `the block without ${what}: the tape did not see it`);
+    assert.match(r.seen.line, /^clocks sync /, `the block without ${what}: seen at another line than the Clocks' sync`);
+  }
 });
 
 test('CHANGES_NOTHING is of this text of D.draw, and names only spoilings the command makes of it, each with a reason', (t) => {
@@ -495,11 +592,12 @@ test('what the spec asks to be written down is on the tape: the tries, the quest
 
 /**
  * The tapes of this tree with src/disc.js served as `discText`, each run against its clean tape until one differs:
- * the quick runs, then (if none of them saw it) the whole runs. Gives where it was seen ([] where nothing differed).
+ * the quick runs, then (if none of them saw it) the whole runs; or `only` these. Gives where it was seen ([] where
+ * nothing differed).
  */
-async function playAgainst(discText, { quickOnly = false } = {}) {
+async function playAgainst(discText, { quickOnly = false, only = null } = {}) {
   const clocksBlock = clocksBlockOf(ROOT);
-  for (const runs of quickOnly ? [quick] : [quick, whole]) {
+  for (const runs of only ? [only] : quickOnly ? [quick] : [quick, whole]) {
     const c = await cleanTapes(runs);
     const res = await playAll(runs.map((run, i) => ({ root: ROOT, run, clocksBlock, discText, against: c.runs[i].lines, limitMs: 180000 })), { jobs: 4 });
     const seen = res.map((r, i) => (r.seen ? `${runs[i].id}:${r.seen.at + 1} ${r.seen.line}` : r.ok ? null : `${runs[i].id}: ${r.hung ? 'hung' : 'failed ' + String(r.error).split('\n')[0]}`)).filter(Boolean);
@@ -596,6 +694,30 @@ test('D.draw cut into its four worlds (ps2_cut.mjs) is the same tape; each of ps
 });
 
 
+// Writes dropped, which plan-mutate's kinds (a value changed, never a statement dropped) do not make, so that --spoil
+// cannot tell whether the probes made for them still see them: the second look's J27, J29, J54 (R2-M1), J49 (R2-S1)
+// and J37 (R2-S2), each lived through the eight runs until its probe group came (tools/lib/pane-cells.mjs probeSteps).
+// By pattern (spoilAt), so that P1's moving and renaming of these lines leaves them found.
+const DROPPED = [
+  ['the sphere drawn in GL keeps the 2D pool\'s scale of the frame before', new RegExp(`(\\n[ \\t]*${LET('renderPath')} = 'sphere-gl';)\\n[ \\t]*${LET('patScale')} = 1\\.0;`), '$1'],
+  ['the bad orbifold keeps the 2D pool\'s scale of the frame before', new RegExp(`\\n[ \\t]*${LET('patScale')} = 1\\.0;(\\n[ \\t]*resetBaseCtx\\(\\);\\n[ \\t]*ctx = baseCtx;\\n[ \\t]*spherePainter\\.paintBad\\()`), '$1'],
+  ['the sphere drawn in 2D keeps the 2D pool\'s scale of the frame before', new RegExp(`\\n[ \\t]*${LET('patScale')} = 1\\.0;(\\n[ \\t]*// The globe \\(or projective/Lambert disc\\) turns under a fixed rim\\.)`), '$1'],
+  ['reprojectGL refused keeps the zoom\'s step it took (its undo dropped)', /if \(!ok\) \{ \[prevDrawZoom, prevDrawKind, prevDrawChart, prevDrawModel, prevDrawAt\] = was; return false; \}/, 'if (!ok) { return false; }'],
+  ['the Kagome weave refused by the strands\' painter when weave.gl is off', /(const glKagome = !glChain && hasAnyWeave && !!o\.woven && !hasAnyCollar && !hasAnyCommas);/, "$1 && !!flag('weave.gl');"],
+  // (and the same class, the round-2 fixer's: the bad orbifold's path, and its folding result, the second look's J30,
+  // which the tour told only by chance in one run of eight)
+  ['the bad orbifold keeps the path of the frame before', new RegExp(`(\\n[ \\t]*if \\(chainGL\\) chainGL\\.setVisible\\(false\\);)\\n[ \\t]*${LET('renderPath')} = '2d';(\\n[ \\t]*c2RimKey = '';)`), '$1$2'],
+  ['the bad orbifold keeps the folding pass\'s result of the frame before', new RegExp(`(\\n[ \\t]*tags\\.list = \\[\\]; tags\\.fresh = false; tags\\.picked = true; tags\\.force = false;)\\n[ \\t]*${LET('domainOpts')} = null; ${LET('domainInfo')} = null;(\\n[ \\t]*if \\(chainGL\\) chainGL\\.setVisible\\(false\\);)`), '$1$2'],
+];
+
+test('a write dropped that only another surface, another zoom or a flag tells is seen by the probes: the pool\'s scale, the bad orbifold\'s path and folding result, reprojectGL\'s undo, the Kagome weave\'s flag', async () => {
+  // (desk-q alone: the probes are the same in every run, and nogl-q, with no WebGL2, has no GL path to tell from 2D;
+  // the spoilings at once, a thread each)
+  await cleanTapes(runsOf('desk-q'));
+  const seen = await Promise.all(DROPPED.map(([, re, to]) => playAgainst(spoilAt(DISC, re, to), { only: runsOf('desk-q') })));
+  DROPPED.forEach(([what], i) => assert.ok(seen[i].length > 0, `${what}: the tape did not see it`));
+});
+
 /** The command run as a lane runs it: its exit code and what it printed. */
 function command(args) {
   return new Promise((resolve) => {
@@ -607,7 +729,7 @@ function command(args) {
   });
 }
 
-test('the command, as a lane runs it: --disc of a spoiled copy ends 1 at the first difference; of the tree\'s own disc.js, 0', async () => {
+test('the command, as a lane runs it: --disc of a spoiled copy ends 1 at the first difference, of the tree\'s own disc.js 0; --base against another tree ends 1; --twice of a tree that does not repeat itself ends 1; --compare of two records of them ends 1', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-tape-test-'));
   try {
     // (the theme dropped from the plane's kept-rim key and from reprojectGL's alike: the review's H35, seen only by the probes)
@@ -620,6 +742,45 @@ test('the command, as a lane runs it: --disc of a spoiled copy ends 1 at the fir
     const good = await command(['--disc', path.join(ROOT, 'src', 'disc.js'), '--runs', 'desk-q', '--jobs', '2']);
     assert.equal(good.code, 0, good.out);
     assert.match(good.out, /1 runs \(\d+ lines on src\/disc\.js\): 1 the same, 0 differ/);
+    // (a value drawn and nothing else, through the command: the plane's kept rim one pixel wider, the review's H51,
+    // seen only at a 2D digest line, which the command's first difference must not pass over)
+    const wider = path.join(dir, 'disc-wider.js');
+    fs.writeFileSync(wider, spoilText(DISC, '} else baseCtx.arc(cx, cy, Rpx, 0, TAU);', '} else baseCtx.arc(cx, cy, Rpx + 1, 0, TAU);'));
+    const drawn = await command(['--disc', wider, '--runs', 'desk-q', '--jobs', '2']);
+    assert.equal(drawn.code, 1, drawn.out);
+    assert.match(drawn.out, /≠ 2d c2 \d+ #[0-9a-f]{16}/, 'the first difference is a 2D digest line');
+    // (--base, the painters' lanes' proof: the commit this tree stands on against another tree of src/, here that
+    // commit's own src/ taken out as the command takes a base, with the rim one pixel wider (--root): the two sides
+    // must be the two trees, and part at that line)
+    const other = path.join(dir, 'tree');
+    fs.mkdirSync(other);
+    execFileSync('tar', ['-x', '-C', other], { input: execFileSync('git', ['-C', ROOT, 'archive', '--format=tar', 'HEAD', 'src', 'package.json'], { maxBuffer: 1 << 30 }) });
+    const headDisc = fs.readFileSync(path.join(other, 'src', 'disc.js'), 'utf8');
+    fs.writeFileSync(path.join(other, 'src', 'disc.js'), spoilText(headDisc, '} else baseCtx.arc(cx, cy, Rpx, 0, TAU);', '} else baseCtx.arc(cx, cy, Rpx + 1, 0, TAU);'));
+    const base = await command(['--base', 'HEAD', '--root', other, '--runs', 'desk-q', '--jobs', '2']);
+    assert.equal(base.code, 1, base.out);
+    assert.match(base.out, /1 runs \(\d+ lines on HEAD\): 0 the same, 1 differ/);
+    assert.match(base.out, /≠ 2d c2 \d+ #[0-9a-f]{16}/);
+    // (--twice, the proof that two recordings of one tree are one tape: of a tree whose rim is drawn by a clock that
+    // runs on (process.hrtime, which no stand-in holds), the two recordings must differ)
+    fs.writeFileSync(path.join(other, 'src', 'disc.js'), spoilText(headDisc, '} else baseCtx.arc(cx, cy, Rpx, 0, TAU);', '} else baseCtx.arc(cx, cy, Rpx + Number(process.hrtime.bigint() % 1000003n) / 1e9, 0, TAU);'));
+    const twice = await command(['--twice', '--root', other, '--runs', 'desk-q', '--jobs', '2']);
+    assert.equal(twice.code, 1, twice.out);
+    assert.match(twice.out, /THE TWO RECORDINGS DIFFER/);
+    // (--record and --compare, records kept on the disk: HEAD's tree, taken out as a base is, and the other tree with
+    // the rim one pixel wider part at that line; a record set against itself is the same)
+    fs.writeFileSync(path.join(other, 'src', 'disc.js'), spoilText(headDisc, '} else baseCtx.arc(cx, cy, Rpx, 0, TAU);', '} else baseCtx.arc(cx, cy, Rpx + 1, 0, TAU);'));
+    const recA = path.join(dir, 'rec-head'), recB = path.join(dir, 'rec-wider');
+    const ra = await command(['--record', recA, '--base', 'HEAD', '--runs', 'desk-q', '--jobs', '2']);
+    const rb = await command(['--record', recB, '--root', other, '--runs', 'desk-q', '--jobs', '2']);
+    assert.equal(ra.code, 0, ra.out);
+    assert.equal(rb.code, 0, rb.out);
+    const cmp = await command(['--compare', recA, recB]);
+    assert.equal(cmp.code, 1, cmp.out);
+    assert.match(cmp.out, /1 runs \(\d+ lines on .*rec-head\): 0 the same, 1 differ/);
+    assert.match(cmp.out, /≠ 2d c2 \d+ #[0-9a-f]{16}/);
+    const self = await command(['--compare', recA, recA]);
+    assert.equal(self.code, 0, self.out);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

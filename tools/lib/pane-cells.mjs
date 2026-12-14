@@ -29,8 +29,12 @@
 // 2D); cones alone, cuts alone or a marked feature alone chosen, with the marks on and off, where GL drew all else
 // (the plane's kept rim, a folded flat chart's, the Clocks' mesh); names on the hyperbolic plane at zooms other than
 // 1; the rosette's ring of one cone; the commas' blur onset on the flat plane; the Ripples with a level gap on a
-// folded flat chart. Being after the tour, they leave every line before them as it was: a tape of the probes is the
-// tape without them and more lines after it.
+// folded flat chart. Since the second look of Mon 14 Dec 2026, three groups more after those: a reader after another
+// surface (a 2D shutter at a reduced pool, or the plane drawn by the folding pass, then at once the sphere in GL or in
+// 2D, or the bad orbifold, whose every path writes the pool's scale, and the bad orbifold's its path and the folding
+// result, the same way); the last picture moved to another zoom, refused or drawn, then the frame at that zoom
+// (reprojectGL's undo); the Kagome and plain weaves with weave.gl off. Being after the tour, they leave every line
+// before them as it was: a tape of the probes is the tape without them and more lines after it.
 
 export const PANES = Object.freeze({
   desk: Object.freeze({ W: 900, H: 700, dpr: 2, screen: [1440, 900], inner: [1440, 860], coarse: false }),
@@ -495,5 +499,57 @@ export function probeSteps(P) {
     load(sig, chart);
     for (const levelGap of [0.3, 0]) draw(sig, chart, { print: 'ripples', levelGap }, NONE_DREW, `the Ripples, a level gap of ${levelGap}`);
   }
+
+  // (since the second look of Mon 14 Dec 2026, R2-M1, R2-S1, R2-S2: three groups more, after all the others)
+  // ---- what a reader answers after a frame of another surface that left it otherwise. The sphere's and the bad
+  // orbifold's every path writes the same answer for some readers (disc.js: the 2D pool's scale 1, lastPatScale; the
+  // bad orbifold's path '2d'; the folding pass's result none, lastDomainInfo, which blurInfo() and chainGL() answer
+  // from), so within those surfaces a write dropped is never told: only their first frame after a frame that left
+  // another answer tells it. So, on the hyperbolic plane: a 2D shutter at a reduced pool (lod 0.7, the hand moving;
+  // the strands' painter and the folding pass refusing; the 2D blur refused, then drawn: the path '2d', then
+  // '2d-blur'), and the plane drawn by the folding pass (its result kept); each then at once another surface, in each
+  // of its worlds: the sphere drawn in GL (the globe, and a disc's chart with its rim), the sphere drawn in 2D (the
+  // globe, and a projected chart), the bad orbifold. (lodInfo().patScale is what draw2's meters read: page-loop.js
+  // protoStats, page-fidelity.js.)
+  const BLUR_2D = { ...NONE_DREW, blur: DREW_ALL.blur };
+  for (const [before, a, how] of [
+    [{ print: 'chain', motion: 'big', lod: 0.7 }, NONE_DREW, 'a 2D shutter at a reduced pool, its blur refused'],
+    [{ print: 'chain', motion: 'big', lod: 0.7 }, BLUR_2D, 'a 2D shutter at a reduced pool, its blur drawn'],
+    [{ print: 'chain' }, DREW_ALL, 'the plane drawn by the folding pass'],
+  ]) {
+    for (const [sig, chart, patch, b, what] of [
+      ['532', 'globe', { marks: false }, DREW_ALL, 'the sphere in GL'],
+      ['532', 'projdisc', { marks: false }, DREW_ALL, 'the sphere in GL'],
+      ['532', 'globe', {}, NONE_DREW, 'the sphere in 2D'],
+      ['532', 'stereo', {}, NONE_DREW, 'the sphere in 2D'],
+      ['23', 'disc', {}, DREW_ALL, 'the bad orbifold'],
+    ]) {
+      load('3333', 'disc');
+      draw('3333', 'disc', before, a, `a reader after another surface: ${how}`);
+      load(sig, chart);
+      draw(sig, chart, patch, b, `a reader after another surface: ${what} at once, after ${how}`);
+    }
+  }
+
+  // ---- the last picture moved to another zoom (draw2's reproject at a zoom of its own: plan-pattern.js
+  // planReproject), refused, then the frame drawn at that zoom: reprojectGL gives back the zoom's step it took
+  // (disc.js, its undo), and the frame takes the step itself; and the move drawn, the step spent in it, and the frame
+  // after it at that zoom
+  for (const [how, refused] of [['refused', true], ['drawn', false]]) {
+    load('3333', 'disc');
+    draw('3333', 'disc', { print: 'chain' }, STRANDS_DREW, `the last picture moved to another zoom, ${how}: the first frame, the names picked`);
+    draw('3333', 'disc', { print: 'chain' }, STRANDS_DREW, `the last picture moved to another zoom, ${how}: the rim laid`);
+    put({ op: 'reproject', v: { sig: '3333', chart: 'disc', dark: false, motion: 'none', zoom: 1.05, psu: true }, a: refused ? { ...STRANDS_DREW, reproj: { draw: false, blur: false } } : STRANDS_DREW, label: `the last picture moved to another zoom, ${how}: reproject 3333 disc to zoom 1.05` });
+    draw('3333', 'disc', { print: 'chain', zoom: 1.05, rest: false, motion: 'tiny' }, STRANDS_DREW, `the last picture moved to another zoom, ${how}: the frame at zoom 1.05`);
+  }
+
+  // ---- the Kagome weave with weave.gl off (a flag the page's address sets): the plain weave obeys the flag and is
+  // drawn in 2D, the Kagome weave does not and is handed to the strands' painter (disc.js, glKagome)
+  put({ op: 'flags', f: { 'commas.gl': true, 'weave.gl': false, 'commas.glRest': true }, a: DREW_ALL, dt: 0, label: 'the weave not in GL (weave.gl off)' });
+  for (const [sig, chart] of [['3333', 'disc'], ['*632', 'plane']]) {
+    load(sig, chart);
+    for (const weave of ['kagome', 'plain']) draw(sig, chart, { weave, motion: 'big' }, STRANDS_DREW, `the ${weave === 'kagome' ? 'Kagome' : 'plain'} weave, weave.gl off`);
+  }
+  put({ op: 'flags', f: { 'commas.gl': true, 'weave.gl': true, 'commas.glRest': true }, a: DREW_ALL, dt: 0, label: 'the flags as they stand' });
   return out;
 }

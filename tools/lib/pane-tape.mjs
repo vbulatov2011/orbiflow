@@ -13,6 +13,10 @@
 //   comes; the page's (page-scene.js buildSceneForCurrent) adds rims made from its edges, and its rows, cusps and
 //   corners as cones with a `port`. So what D.draw does with those (seam f's sample of a feature by its rim, its
 //   branch for a copy with a port) is not on any tape: test/pane-tape.test.js lists those spoilings as NOT TOLD.
+//   A second: draw2 hands the pane a crown's corners after the features (page-loop.js drawOptsBase: colors, orders,
+//   names and the commas each have an entry more for every corner of m.st.corners, so `n` is larger on the page for
+//   2*23 and the crowns); the options here have the features alone (optionsOf). Both are for P1 step 2's twin to
+//   make as the page makes them (the second look of Mon 14 Dec 2026, its notes).
 //   Standing in:
 //   - #c2 and the three pools (and any canvas a painter makes): 2D contexts that write every call and every property
 //     set into a running digest, one digest line a canvas between two events. A clear (clearRect) and a canvas laid
@@ -652,7 +656,12 @@ function scriptedPass(n, { tape, A }) {
  * test's spoiled painters); `against`: a tape's lines, to stop at the first that differs.
  * Gives { lines, throws, steps } or throws Seen.
  */
-export async function recordRun({ root, run = null, script: given = null, clocksBlock = '', discText = null, srcTexts = null, against = null, full = false }) {
+export async function recordRun({ root: rootGiven, run = null, script: given = null, clocksBlock = '', discText = null, srcTexts = null, against = null, full = false }) {
+  // (the tree by its real path: Node loads a module by the real path of its file, and the hooks know the tree's files
+  // by their addresses. A tree named through a link (macOS's /tmp and /var are links) was loaded with no hook at all:
+  // disc.js as it is on the disk, whatever text was handed for it, no folding pass of the script's, canUseChainGL not
+  // counted: `--disc <a spoiled copy> --root <a link>` gave one tape. Until Mon 14 Dec 2026)
+  const root = fs.realpathSync(rootGiven);
   const script = given || (await import('./pane-cells.mjs')).paneScript(run);
   const env = { ...script.pane, screen: script.pane.screen.slice(), inner: script.pane.inner.slice(), now: 1000, seed: given ? (given.seed || 1) : run.seed };
   env.names = ['c2', 'pool0', 'pool1', 'pool2', 'gl'];
@@ -676,6 +685,9 @@ export async function recordRun({ root, run = null, script: given = null, clocks
     src('euclidean.js'), src('euclid-chart.js'), src('chart.js'), src('commas.js'), src('vendor/motion/motion-60hz.js'), src('marks.js'), src('hyp.js'),
   ]);
   if (typeof patternMod.setSceneDefer === 'function') patternMod.setSceneDefer((fn) => setTimeout(fn, 0));
+  // (src/disc.js must have been loaded through the hooks: else no tape of this tree is the tool's, and a text handed for
+  // disc.js was never played. Nothing is recorded then: the run could not be played)
+  if (canUseCounted === null) throw new Error(`src/disc.js of ${root} was not loaded through the tape's hooks: nothing it records would be this tool's tape`);
   // (whether canUseChainGL's calls are on this tape: a tree where it is not found parts from one where it is, here)
   tape.ev(canUseCounted ? 'canUseChainGL counted' : 'canUseChainGL NOT FOUND in src/disc.js: its calls are not on this tape');
 
