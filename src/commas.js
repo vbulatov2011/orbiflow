@@ -576,5 +576,3 @@ export function retie(before, after, theta) {
   }
   return out;
 }
-
-export { apply, isMotif, reachOf };

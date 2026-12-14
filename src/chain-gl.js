@@ -28,7 +28,7 @@ import {
 } from './chain-gl-layers.js';
 
 export {
-  FLOW_CHART_SHADER, resolveBlurPlan, exposureSpan, rampedMotion, rgbaOverGroundToLin,
+  FLOW_CHART_SHADER, resolveBlurPlan, rgbaOverGroundToLin,
   DRS_TIERS, BLUR_MAX_SIDE, PX_PER_CSS_MIN,
   blurCapOf, tier0BlurCapOf, tierScaleOf,
 };
