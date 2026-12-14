@@ -183,19 +183,27 @@
 //    src/fluid-gl.js's render, the devNow made beside gpuClassNow; at its head, the devHead made on the line after the
 //    detector's; in a factory, the view of what it holds there), and an `s` and an `out` the engine keeps: records
 //    made once beside renderFrame and renderOut (or stepStateScratch), filled before each call, so that a frame
-//    allocates nothing. Then, on the M5: the whole unit suite; and the frames. For each of
-//    the four classes (desktop, tablet, phone, phone-low), with the page built from your tree:
-//        node tools/build.mjs
-//        node tools/golden-frames.mjs --record tmp/golden/<lane>/<class> --class <class>
-//        node tools/golden-frames.mjs --record tmp/golden/<lane>/<class> --class <class> --cells <the 24 below>
-//        node tools/golden-frames.mjs --compare <step 0's records>/<class> tmp/golden/<lane>/<class>
-//    The first record is the sample (36 cells) and empties the folder; the second adds the lanes' extra cells to it:
-//    on each of the sample's six surfaces (3333, 632, star532, 22i, 5dot, 23i) the four cells
+//    allocates nothing. Then the whole unit suite, and the frames: your tree against the commit your branch began at,
+//    by its name (your task names it, or `git merge-base HEAD main`; never `main` itself, which on another machine may
+//    be days old), in each of the five classes, desktop, tablet, phone, phone-mid and phone-low:
+//        node tools/golden-frames.mjs --against <that commit> --class <class> --full --out tmp/golden/<lane>-<class>
+//        node tools/golden-frames.mjs --against <that commit> --class <class> --out tmp/golden/<lane>-<class>-extra \
+//          --cells <the 24 below>
+//    each with --jobs <n>: as many browsers as the machine takes (8 where it has the cores, 2 where it is shared and
+//    busy; the tool's head says how long a class takes). Each builds both pages itself, plays the same cells on both,
+//    and ends 1 where they differ. --full is every print each surface offers, in the chart it opens in and the next,
+//    under each motion of the sample (382 cells and 25,488 frames at step 0). The second line plays the lanes' extra
+//    cells, which no set holds: on each of the six surfaces (3333, 632, star532, 22i, 5dot, 23i) the four cells
 //    <surface>-any-jets-dragfast, <surface>-any-jets-zoom8, <surface>-any-jets-play16 and <surface>-any-fluid-drag,
-//    joined by commas. The compare must say "The same" of 60 cells and 4242 frames, at its tolerance of 0 and with
-//    the facts counted. Where step 0's records are, your task says. Last: node tools/by-case.mjs --why <file> for each
-//    engine file, and node tools/plan-space.mjs --lever <name> to read what you moved. The commit's Checks: line
-//    carries each count: levers, cells, the seed where cells were drawn, spoilings made, failed and listed, frames.
+//    joined by commas (24 cells, 1800 frames). Each run must end "The same." (no frame differs, every frame has the
+//    same pixels, no fact differs: its tolerance of 0, the facts counted). Give each run a folder of its own (--out):
+//    without one, every class writes over the one before. Never compare with a record kept from before the evening of
+//    Sun 13 Dec 2026, when the tool began to draw the page's 2D canvases in software (step 0's own records among them):
+//    records of the two drawings are not made alike, so play both sides each time. A lane that changes how a 2D canvas
+//    is made runs the same with --card-2d as well. Last: node tools/by-case.mjs --why <file> for each engine file, and
+//    node tools/plan-space.mjs --lever <name> to read what you moved. The commit's Checks: line carries each count:
+//    levers, cells, the seed where cells were drawn, spoilings made, failed, listed and not parsed, and each class's
+//    cells and frames.
 //
 // WHAT THIS PROOF DOES NOT SEE. Whether the engine fills `s` with what the old lines read, at the moment they read
 // it, and uses the value as they did: that is the frames', the tape's and the engine's own unit tests'. Whether what
