@@ -286,6 +286,23 @@ export function hypChildHalfCadence(dev, s) {
   return hypSkipHotStep;
 }
 
+/**
+ * The hyperbolic zoom window's pressure turns, in a frame it steps: 3 when hot, with 12 walls or more, or on touch
+ * with cusps or in the Klein chart; else 4 with cusps and 5 without; never more than the zoom windows' own
+ * (childIters2D). And whether the surface has 12 walls or more (highWallH), which the window's advection asks too.
+ */
+export function hypChildIters(dev, s, out) {
+  const { isPhone } = dev;
+  const { wallCount2D, gpuHot, tabletTouch, cuspCount, childIters2D } = s, ctx = s;
+        const highWallH = wallCount2D >= 12;
+        const hypIters = (gpuHot || highWallH || ((isPhone || tabletTouch) && (cuspCount >= 1 || ctx.lastRenderChart === 'klein')))
+          ? Math.min(childIters2D, 3)
+          : Math.min(childIters2D, cuspCount >= 1 ? 4 : 5);
+  out.highWallH = highWallH;
+  out.hypIters = hypIters;
+  return out;
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -483,5 +500,20 @@ export const LEVERS = Object.freeze({
       stepCount: [0, 1, 2, 3],
     },
     odd: '',
+  },
+  hypChildIters: {
+    from: 'src/fluid-gl-step.js:1110-1113',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['wallCount2D', 'gpuHot', 'tabletTouch', 'cuspCount', 'lastRenderChart', 'childIters2D'],
+    edges: {
+      wallCount2D: [0, 11, 12, 13],
+      gpuHot: [false, true],
+      tabletTouch: [false, true],
+      cuspCount: [0, 1, 2],
+      lastRenderChart: ['klein', 'uhp', 'disc'],
+      childIters2D: [1, 2, 3, 4, 5, 6, 8],
+    },
+    odd: 'the reader: the test of 1111 says heavyHypChild of 827 again in other words; (isPhone || tabletTouch) is isTouch on the devices the detector makes; and childIters2D\'s 6 and 8 never reach this window, which is cut to 5 or less here',
   },
 });

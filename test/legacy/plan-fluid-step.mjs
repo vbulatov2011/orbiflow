@@ -227,3 +227,14 @@ export function hypChildHalfCadence({ gpuHot, playOrPaint, mAlpha, ctx, hypMustS
   //>>>
   return hypSkipHotStep;
 }
+
+/** The hyperbolic zoom window's pressure turns, in a frame it steps; and whether the surface has 12 walls or more. */
+export function hypChildIters({ wallCount2D, gpuHot, isPhone, tabletTouch, cuspCount, ctx, childIters2D }) {
+  //<<< src/fluid-gl-step.js:1110-1113
+        const highWallH = wallCount2D >= 12;
+        const hypIters = (gpuHot || highWallH || ((isPhone || tabletTouch) && (cuspCount >= 1 || ctx.lastRenderChart === 'klein')))
+          ? Math.min(childIters2D, 3)
+          : Math.min(childIters2D, cuspCount >= 1 ? 4 : 5);
+  //>>>
+  return { highWallH, hypIters };
+}

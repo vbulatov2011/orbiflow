@@ -65,5 +65,6 @@ proveLevers(test, {
     parentStep: (dev, s) => ({ ...freeOf(dev, s), ctx: { ...s, readKnob: readKnobOf(s) } }),
     sparksOn: (dev, s) => ({ ...freeOf(dev, s), sparks: { isOk: () => s.sparksOk } }),
     hypChildHalfCadence: (dev, s) => ({ ...freeOf(dev, s), ctx: s }),
+    hypChildIters: (dev, s) => ({ ...freeOf(dev, s), ctx: s }),
   },
 });

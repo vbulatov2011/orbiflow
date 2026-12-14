@@ -798,6 +798,8 @@ const cuspStepOut = { multiCuspIters: 0, cuspAdvect: undefined };
 const hypChildHalfCadenceS = {
   gpuHot: false, playOrPaint: false, mAlpha: 0, hypMustStep: false, swipeSurrogateActive: false, lastShut: null, stepCount: 0,
 };
+const hypChildItersS = { wallCount2D: 0, gpuHot: false, tabletTouch: false, cuspCount: 0, lastRenderChart: undefined, childIters2D: 0 };
+const hypChildItersOut = { highWallH: false, hypIters: 0 };
 
 function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (!ctx.ensure2DResources()) return false;
@@ -1152,10 +1154,13 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
       } else if (hypZoomGL.isActive() && !cuspFullCov) {
         const hypStepDt = ctx.skippedHypChildDt > 0 ? Math.min(1 / 20, effDt2D + ctx.skippedHypChildDt) : effDt2D;
         ctx.skippedHypChildDt = 0;
-        const highWallH = wallCount2D >= 12;
-        const hypIters = (gpuHot || highWallH || ((isPhone || tabletTouch) && (cuspCount >= 1 || ctx.lastRenderChart === 'klein')))
-          ? Math.min(childIters2D, 3)
-          : Math.min(childIters2D, cuspCount >= 1 ? 4 : 5);
+        hypChildItersS.wallCount2D = wallCount2D;
+        hypChildItersS.gpuHot = gpuHot;
+        hypChildItersS.tabletTouch = tabletTouch;
+        hypChildItersS.cuspCount = cuspCount;
+        hypChildItersS.lastRenderChart = ctx.lastRenderChart;
+        hypChildItersS.childIters2D = childIters2D;
+        const { highWallH, hypIters } = plan.hypChildIters(ctx.dev, hypChildItersS, hypChildItersOut);
         stepTwoDChild(
           ctx, hypZoomGL, hypStepDt,
           (dyeOnly || highMotion || highWallH || tierNow >= 1 || (isTouch && (ctx.multiscale || !!ctx.lastShut || mAlpha > 0.10)) || (ctx.multiscale && hypZoomGL.dyeRes >= 1536)) ? 'semilag' : childDyeAdvect,
