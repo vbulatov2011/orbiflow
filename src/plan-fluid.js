@@ -21,6 +21,8 @@
 // the answer of a call that is no plain fact (`flag('perf.governor')`, `readKnob(…)`) come in `s` too, under a name
 // of their own. In a frame `s` and `out` are records the engine keeps, so that the move allocates nothing.
 
+import { POWERVR_D_RE } from './device-profile.js';
+
 export const BASE = 'df5c945';
 
 /**
@@ -427,6 +429,31 @@ export function keepSharp(dev, s) {
   return useBilinear;
 }
 
+// ---- moved whole from src/fluid-gl-programs.js, which exports it from here (its text and its parameters as they were)
+
+/** Maximum offscreen/display render pixel budget per GPU class and governor tier. */
+export function resolveMaxRenderArea(gpuClass, tier, opts = null) {
+  const renderer = opts && typeof opts.renderer === 'string' ? opts.renderer : '';
+  if (POWERVR_D_RE.test(renderer)) return 0.60e6;
+  if (gpuClass === 'desktop_high') return tier === 0 ? 12.0e6 : 1.0e6;
+  if (gpuClass === 'tablet_high') return tier >= 2 ? 1.65e6 : 3.25e6;
+  if (gpuClass === 'desktop_igpu') return tier === 0 ? 1.65e6 : 1.0e6;
+  if (gpuClass === 'mobile_mid') return 1.45e6;
+  return tier === 0 ? 1.45e6 : 0.60e6;
+}
+
+/**
+ * The lever beside resolveMaxRenderArea: the picture's budget in device pixels by the class, the level and the GL
+ * renderer (a PowerVR D-Series card has 0.60 Mpx whatever its class and level). The render calls it with the frame's
+ * view, where it called the function with the frame's class (src/fluid-gl.js:1846 at df5c945), and with the same
+ * record of options, made at each call as before.
+ */
+export function maxRenderArea(dev, s) {
+  const gpuClass = dev.gpuClass;
+  const { tier, renderer } = s;
+  return resolveMaxRenderArea(gpuClass, tier, { renderer });
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -699,5 +726,18 @@ export const LEVERS = Object.freeze({
       rawFilterKnob: ['catmull', 'bilinear', undefined],
     },
     odd: 'the sharp filter\'s name is chosen and never asked: only \'bilinear\' is (useBilinear), so the arm that keeps it sharp gives 0 by not being bilinear',
+  },
+  maxRenderArea: {
+    from: 'src/fluid-gl-programs.js:39-45',
+    dev: 'devNow',
+    when: 'frame',
+    reads: ['tier', 'renderer'],
+    // (no renderer, the D-Series card, another card, a renderer that is no string, and one that is no string and names
+    // the D-Series when it is made one)
+    edges: {
+      tier: [0, 1, 2, 3],
+      renderer: ['', 'ANGLE (Imagination Technologies Vulkan 1.4.317 (PowerVR D-Series DXT-48-1536))', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)', 42, { toString() { return 'PowerVR D-Series'; } }],
+    },
+    odd: 'the last line gives mobile_low and every class it does not name (one misspelt or added later) the same budget',
   },
 });

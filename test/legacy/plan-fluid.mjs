@@ -262,6 +262,23 @@ export function keepSharp({ flag, gpuClassNow, filterForced, args, rawFilterKnob
 }
 
 /**
+ * The picture's pixel budget by class and level: src/fluid-gl-programs.js's resolveMaxRenderArea, its body (the
+ * parameter has the function's own default). POWERVR_D_RE, that module's constant at its line 35, comes in as the
+ * cell's (the test's `free`): a constant cannot stand in a function.
+ */
+export function maxRenderArea({ gpuClass, tier, opts = null, POWERVR_D_RE }) {
+  //<<< src/fluid-gl-programs.js:39-45
+  const renderer = opts && typeof opts.renderer === 'string' ? opts.renderer : '';
+  if (POWERVR_D_RE.test(renderer)) return 0.60e6;
+  if (gpuClass === 'desktop_high') return tier === 0 ? 12.0e6 : 1.0e6;
+  if (gpuClass === 'tablet_high') return tier >= 2 ? 1.65e6 : 3.25e6;
+  if (gpuClass === 'desktop_igpu') return tier === 0 ? 1.65e6 : 1.0e6;
+  if (gpuClass === 'mobile_mid') return 1.45e6;
+  return tier === 0 ? 1.45e6 : 0.60e6;
+  //>>>
+}
+
+/**
  * The flow grid the engine wants (createFluidGL's wantAdaptiveSimRes, after its knob and its filter): the engine's
  * class and flags. The old lines call wantAdaptiveSimResCfg, fullGrids and isWideEuclidPlane: the cell hands each
  * its own old lines above (the test's `free`).

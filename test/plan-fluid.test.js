@@ -31,6 +31,8 @@ export const CHANGES_NOTHING = {
   'hypZoomChild: 2560 -> 2561 #1': 'it differs only at a limit of 2560, where the arm that keeps the limit gives 2560 and the other gives 2560 too',
   // keepSharp: of the filter only 'bilinear' is asked.
   'keepSharp: \'catmull\' -> \'catmull~\' #1': 'the filter is only asked whether it is \'bilinear\': \'catmull\' and \'catmull~\' both give 0 (the lever\'s odd)',
+  // resolveMaxRenderArea (moved whole; its lever is maxRenderArea)
+  'resolveMaxRenderArea: \'\' -> \'~\' #1': 'the renderer that stands in for one that is no string is only tested against the D-Series\' name: \'\' and \'~\' both fail it',
 };
 
 proveLevers(test, {
@@ -48,6 +50,9 @@ proveLevers(test, {
     lowExtras: (dev, s) => ({ ...freeOf(dev, s), flag: (name) => (name === 'perf.governor' ? s.perfGovernor : undefined) }),
     lowSparks: (dev, s) => ({ ...freeOf(dev, s), flag: (name) => (name === 'perf.governor' ? s.perfGovernor : undefined) }),
     keepSharp: (dev, s) => ({ ...freeOf(dev, s), flag: (name) => (name === 'perf.governor' ? s.perfGovernor : undefined) }),
+    // The function's three parameters, its options as the lever beside it hands them; POWERVR_D_RE as
+    // src/fluid-gl-programs.js had it at df5c945, line 35 (test/device-profile.test.js holds it to that line too).
+    maxRenderArea: (dev, s) => ({ gpuClass: dev.gpuClass, tier: s.tier, opts: { renderer: s.renderer }, POWERVR_D_RE: /PowerVR D-Series/i }),
     sphereLowTier: (dev, s) => ({
       ...freeOf(dev, s),
       readKnob: (name) => (name === 'fluid.stepRate' ? s.stepRateKnob : (name === 'fluid.displayFilter' ? s.displayFilterKnob : undefined)),

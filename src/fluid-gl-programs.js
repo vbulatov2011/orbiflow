@@ -27,16 +27,10 @@ export {
   deleteDoubleFbo,
 } from './gl-utils.js';
 
-/** Maximum offscreen/display render pixel budget per GPU class and governor tier. */
-export function resolveMaxRenderArea(gpuClass, tier, opts = null) {
-  const renderer = opts && typeof opts.renderer === 'string' ? opts.renderer : '';
-  if (POWERVR_D_RE.test(renderer)) return 0.60e6;
-  if (gpuClass === 'desktop_high') return tier === 0 ? 12.0e6 : 1.0e6;
-  if (gpuClass === 'tablet_high') return tier >= 2 ? 1.65e6 : 3.25e6;
-  if (gpuClass === 'desktop_igpu') return tier === 0 ? 1.65e6 : 1.0e6;
-  if (gpuClass === 'mobile_mid') return 1.45e6;
-  return tier === 0 ? 1.45e6 : 0.60e6;
-}
+// The maximum offscreen/display render pixel budget per class of card and governor tier: moved whole, with its text and
+// its parameters, into src/plan-fluid.js (Sun 13 Dec 2026, the levers' wave), where the decisions by device and level
+// stand together. This module exports it from there as before.
+export { resolveMaxRenderArea } from './plan-fluid.js';
 
 export function applyMat3H(M, p) {
   return [

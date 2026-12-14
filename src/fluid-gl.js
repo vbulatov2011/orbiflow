@@ -56,7 +56,7 @@ import {
   sparkLifePart, speckLifePart, createSparkSystem,
 } from './fluid-sparks-gl.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
-import { detectDevice, resolveMaxRenderArea, toColMajor3, DEFAULT_E_SYMS, buildFallbackBurst, POWERVR_D_RE } from './fluid-gl-programs.js';
+import { detectDevice, toColMajor3, DEFAULT_E_SYMS, buildFallbackBurst, POWERVR_D_RE } from './fluid-gl-programs.js';
 import { createCuspState, readCuspCadence as readCuspCadenceRaw } from './fluid-gl-cusps.js';
 import { createHoldGL, HOLD_PROGRAMS, HOLD_RATE as HOLD_RATE_DEFAULT, HOLD_RATE_S } from './fluid-hold-gl.js';
 import {
@@ -1483,7 +1483,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   };
   // (what the render's levers of src/plan-fluid.js read, filled before each call with what the old lines read at that
   // moment: kept, so that a frame makes nothing)
-  const renderS = { perfGovernor: undefined, filterForced: false, args: null, rawFilterKnob: undefined };
+  const renderS = { perfGovernor: undefined, filterForced: false, args: null, rawFilterKnob: undefined, tier: 0, renderer: '' };
   const renderOut = {
     fidelityPpt: 1.0,
     fidelityCenterPpt: 1.0,
@@ -1827,7 +1827,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           : (knobsGetter ? knobsGetter('fluid.drsScaleOverride') : undefined);
         const activeDrs = Number.isFinite(kDrs) && kDrs > 0 ? kDrs : drsScale;
         const rendererArg = args.renderer || glRenderer;
-        const maxArea = resolveMaxRenderArea(gpuClassNow, tierR, { renderer: rendererArg });
+        // (the picture's budget: src/plan-fluid.js, `maxRenderArea`, beside the function this line called)
+        renderS.tier = tierR; renderS.renderer = rendererArg;
+        const maxArea = fluidPlan.maxRenderArea(devNow, renderS);
 
         const rawArea = W * H * dpr * dpr;
         const areaScale = rawArea > maxArea ? Math.sqrt(maxArea / rawArea) : 1.0;
