@@ -16,6 +16,8 @@ import { tcLocate, tcMoves } from '../src/tc-kernel.js';
 import { apply3 } from '../src/tc-group.js';
 import { tcInk, tcRecolour } from '../src/jets.js';
 import { createStrokeRound, strokePeriod, ECHO_STEP } from '../src/stroke-round.js';
+import { createFluidLoop } from '../src/fluid-loop.js';
+import { resetFlags } from '../src/flags.js';
 
 tcSetRetryMs(0);
 const onH = (p) => [p[0], p[1], Math.hypot(1, p[0], p[1])];
@@ -142,16 +144,102 @@ test('no copy where there is no law to keep; a splat with no record of its place
   tcClear();
 });
 
-test('the loop lays them by the Jets\' clock: the engine is wired', async () => {
-  const fs = await import('node:fs'), path = await import('node:path'), url = await import('node:url');
-  const src = fs.readFileSync(path.join(path.dirname(url.fileURLToPath(import.meta.url)), '..', 'src', 'fluid-loop.js'), 'utf8');
-  assert.ok(src.includes('echoBrushSplats(splats, stroke);') && src.includes('strokeEchoes(fluidDomain, splats)'), 'a stroke\'s splats are planned as they are laid');
-  assert.ok(src.includes('strokeRound.add(splats, plan, jetClock, strokePeriod(tc), stroke,') && src.includes('strokeRound.feed(jetClock, (s) => fluidGL.queueSplat(s), dt)'), 'and fall due by the Jets\' own clock, which the period is counted on');
+/**
+ * The Jets' loop on a page that draws nothing, with a card that cannot read its picture back (a stroke takes the
+ * wheel's colour at once), on `sig` under the assignment `text`, the pencil down. `laid` is every splat the fluid is
+ * handed, with the Jets' clock as it was handed.
+ */
+function echoLoop(sig, text) {
+  let id = 1;
+  const names = new Map(), known = {
+    getExtension: () => ({}), getParameter: () => 16384, getError: () => 0, isContextLost: () => false,
+    getShaderParameter: () => true, getShaderInfoLog: () => '', getProgramInfoLog: () => '', getUniformBlockIndex: () => 0,
+    shaderSource: (sh, src) => { sh.uniforms = [...src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[[^\]]+\])?\s*;/g)].map((x) => x[1]); },
+    attachShader: (p, sh) => { p.uniforms = [...new Set([...(p.uniforms || []), ...(sh.uniforms || [])])]; },
+    getProgramParameter: (p, what) => (what === gl.ACTIVE_UNIFORMS ? (p.uniforms || []).length : true),
+    getActiveUniform: (p, i) => ({ name: p.uniforms[i] }), getUniformLocation: (p, name) => ({ name }),
+    checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
+    fenceSync: undefined, clientWaitSync: undefined, getBufferSubData: undefined,
+  };
+  const gl = new Proxy(known, {
+    get(t, k) {
+      if (k in t || typeof k !== 'string') return t[k];
+      if (/^[A-Z][A-Z0-9_]*$/.test(k)) { if (!names.has(k)) names.set(k, 0x4000 + names.size); return names.get(k); }
+      return k.startsWith('create') ? () => ({ id: id++ }) : () => {};
+    },
+  });
+  const canvas = () => ({ style: {}, width: 0, height: 0, setAttribute() {}, getAttribute() {}, addEventListener() {}, getContext: (kind) => (kind === 'webgl2' ? gl : null) });
+  const before = globalThis.document;
+  globalThis.document = { createElement: () => canvas() };
+  const m = makeModel(sig);
+  tcClear(); tcSet({ ...tcParse(text), sig: tcSigOf(m) });
+  const loop = createFluidLoop({
+    canvas: { parentElement: { insertBefore() {} }, setAttribute() {} }, getModel: () => m, getPrintKind: () => 'jets', getChartKind: () => 'disc',
+    getUhpAngle: () => 0, isDark: () => true, isShown2: () => true, isDecomposing: () => false, request: () => {},
+    getDisc: () => ({ rect: () => ({ width: 800, height: 600 }), stop: () => {}, paintView: () => ({ W: 800, H: 600, targetPx: 20, originScale: 200, scaleE: 240 }), toPoint: () => null }),
+  });
+  const laid = [], f = loop.gl, queueSplat = f.queueSplat;
+  f.queueSplat = (s) => { laid.push({ s, clock: loop.jetsState().clock }); return queueSplat.call(f, s); };
+  loop.applyOnLoad();
+  loop.setMode('draw');
+  const stroke = (pid, from, to) => { laid.length = 0; loop.onPaintStart(from, pid); loop.onPaintMove(from, to, pid); loop.onPaintEnd(pid, false, to); return laid.map((x) => x.s); };
+  return { m, loop, laid, stroke, restore() { tcClear(); if (before === undefined) delete globalThis.document; else globalThis.document = before; } };
+}
+
+test('the loop lays them by the Jets\' clock: the engine is wired', () => {
   assert.ok(ECHO_STEP <= 16, 'a bounded ordinary step at 60 Hz');
-  assert.ok(/feedBrushEchoes\(dt\);\s*jetClock \+= dt;/.test(src), 'fed at every step of that clock');
-  assert.equal(src.split('strokeRound.clear();').length - 1, 2, 'dropped when the piece they were laid out in goes, and when its clock begins again');
-  assert.ok(src.includes('strokeRound.hand(slot - Math.max(0, SPARK_EMITTERS - BRUSH_SLOTS), laid, jetClock);'), 'the hand\'s own sparks are known to what picks a copy\'s emitter');
-  assert.ok(!/delete echo\.spark/.test(src), 'a copy keeps the sparks of its stroke');
+  resetFlags();
+  const j = echoLoop('3*3', 't2.1.0'), { loop, laid } = j;
+  const from = { z: [0, 0], p: [0, 0, 1] }, to = { z: [0.3, 0.1], p: [0.3, 0.1, 1] }, DT = 0.07;
+  try {
+    loop.jetsStep(1, 0.37);                                   // (the clock off any step's boundary)
+    // a stroke's splats are planned as they are laid, on the loop's own piece, by its own assignment
+    const hand = j.stroke(2, from, to), t0 = loop.jetsState().clock, d = loop.getDomain(), T = strokePeriod(d.tc);
+    const plan = strokeEchoes(d, hand), soonest = Math.min(T, ...plan.map((e) => e.wait));
+    let st = loop.stats().echoes;
+    assert.ok(hand.length >= 2 && plan.length > 0 && T === TC_PERIOD, `a stroke of ${hand.length} splats, ${plan.length} copies to lay`);
+    assert.equal(st.waiting, plan.length + hand.length, 'a stroke\'s splats are planned as they are laid: its copies wait, and it itself a period on');
+    assert.equal(st.going, plan.length + hand.length, 'and all of them come round');
+    assert.equal(st.cycle, T, 'by the period');
+    assert.ok(Math.abs(st.next - soonest) < 1e-9, `the soonest falls due ${soonest} s on by the Jets' clock (${st.next})`);
+    // and fall due by the Jets' own clock: fed at every step of it, with the clock as the step begins
+    const due = t0 + soonest;
+    let first = null;
+    for (let k = 0; k < 200 && !first; k++) {
+      const start = loop.jetsState().clock, was = loop.stats().echoes.laid;
+      laid.length = 0;
+      loop.jetsStep(1, DT);
+      const n = loop.stats().echoes.laid - was;
+      if (n > 0) first = { start, n, copies: laid.slice(0, n).map((x) => x.s), clocks: laid.slice(0, n).map((x) => x.clock) };
+    }
+    assert.ok(first, 'the copies are laid');
+    assert.ok(first.start >= due - 1e-9 && first.start < due - 1e-9 + DT, `in the first step that begins when they are due (${first.start} for ${due})`);
+    assert.ok(first.clocks.every((c) => Math.abs(c - first.start) < 1e-9), 'handed to the fluid then, by the clock as the step begins');
+    assert.equal(first.n, plan.filter((e) => Math.abs(e.wait - soonest) < 1e-9).length, 'all of those due then, at once');
+    // a copy keeps the sparks of its stroke, and throws them from the emitter the hand's own stroke threw them from
+    const sparked = hand.filter((s) => s.sparks > 0), copiesSparked = first.copies.filter((s) => s.sparks > 0);
+    assert.ok(sparked.length >= 1 && copiesSparked.length === plan.filter((e) => Math.abs(e.wait - soonest) < 1e-9 && e.s.sparks > 0).length && copiesSparked.length >= 1, `its copies keep the sparks (${copiesSparked.length} of ${sparked.length})`);
+    assert.ok(copiesSparked.every((s) => s.sparks === sparked[0].sparks && s.sparkFrom === sparked[0].sparkFrom), `from the hand's own emitter (${copiesSparked.map((s) => s.sparkFrom)} against ${sparked[0].sparkFrom})`);
+    assert.ok(loop.stats().echoes.waiting > 0, 'the rest wait');
+    // dropped when the piece they were laid out in goes
+    tcSet({ ...tcParse('t3.0.1'), sig: tcSigOf(j.m) });
+    const pieceWas = loop.getDomainKey();
+    loop.ensureDomain(true);
+    st = loop.stats().echoes;
+    assert.ok(loop.getDomainKey() !== pieceWas && st.waiting === 0 && st.going === 0 && st.cycle === 0, `another piece: none waits (${JSON.stringify(st)})`);
+    // and when its clock begins again
+    const again = j.stroke(3, from, to);
+    assert.ok(again.length > 0 && loop.stats().echoes.waiting > 0, 'a stroke on the new piece waits');
+    assert.ok(loop.jetsState().clock > 1, 'the clock has gone on');
+    loop.resetOnLoad();
+    st = loop.stats().echoes;
+    assert.ok(st.waiting === 0 && st.going === 0 && st.cycle === 0, `the clock begins again: none waits (${JSON.stringify(st)})`);
+    loop.applyOnLoad();
+    assert.equal(loop.jetsState().clock, 0, 'and it did begin again');
+  } finally {
+    j.restore();
+    resetFlags();
+  }
 });
 
 // His notes of Fri 11 Dec 2026, 23:07 ("the thing repeats exactly once ... periodic animation? Like, how it continues
