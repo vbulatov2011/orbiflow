@@ -43,3 +43,17 @@ export function isWideEuclidPlane({ domain, lastCanvasW, lastCanvasH }) {
   //>>>
   return isWideEuclidPlane(domain);
 }
+
+/**
+ * The display filter the grids are sized for: the engine's class and its GL context's. The old lines call `flag`
+ * and `readKnob`: the cell answers them (the test's `free`).
+ */
+export function gridDisplayFilter({ flag, readKnob, stepRate, gpuClass, glGpuClass }) {
+  //<<< src/fluid-gl.js:846-849
+  const adaptiveGridDisplayFilter = (stepRate) =>
+    (flag('perf.governor') === true && stepRate !== 2 && gpuClass !== 'mobile_low' && glGpuClass !== 'mobile_low')
+      ? 'catmull'
+      : readKnob('fluid.displayFilter');
+  //>>>
+  return adaptiveGridDisplayFilter(stepRate);
+}

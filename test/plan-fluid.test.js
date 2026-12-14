@@ -4,7 +4,7 @@
 import test from 'node:test';
 import * as plan from '../src/plan-fluid.js';
 import * as legacy from './legacy/plan-fluid.mjs';
-import { proveLevers } from '../tools/lib/plan-proof.mjs';
+import { proveLevers, freeOf } from '../tools/lib/plan-proof.mjs';
 
 // The spoilings of the plan that change nothing (node tools/plan-mutate.mjs src/plan-fluid.js), each by its id, with
 // the reason a reader can check.
@@ -19,5 +19,12 @@ proveLevers(test, {
   legacy,
   planFile: new URL('../src/plan-fluid.js', import.meta.url),
   legacyFile: new URL('./legacy/plan-fluid.mjs', import.meta.url),
-  free: {},
+  free: {
+    // The old lines ask the flag and the knob by their names: the cell answers as the engine's readers did.
+    gridDisplayFilter: (dev, s) => ({
+      ...freeOf(dev, s),
+      flag: (name) => (name === 'perf.governor' ? s.perfGovernor : undefined),
+      readKnob: (name) => (name === 'fluid.displayFilter' ? s.displayFilterKnob : undefined),
+    }),
+  },
 });

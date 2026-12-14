@@ -853,10 +853,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     }
   }
 
-  const adaptiveGridDisplayFilter = (stepRate) =>
-    (flag('perf.governor') === true && stepRate !== 2 && gpuClass !== 'mobile_low' && glGpuClass !== 'mobile_low')
-      ? 'catmull'
-      : readKnob('fluid.displayFilter');
+  // (src/plan-fluid.js, `gridDisplayFilter`: handed the flag's and the knob's values, and the view of the GL context's
+  // class beside the engine's; the knob is read at every call, as reading it does nothing; the record is kept)
+  const filterS = { perfGovernor: undefined, stepRate: undefined, displayFilterKnob: undefined, devGl: null };
+  const adaptiveGridDisplayFilter = (stepRate) => {
+    filterS.perfGovernor = flag('perf.governor'); filterS.stepRate = stepRate;
+    filterS.displayFilterKnob = readKnob('fluid.displayFilter'); filterS.devGl = ctx.devGl;
+    return fluidPlan.gridDisplayFilter(devView, filterS);
+  };
 
   // The grids are the same at the full tier and at the one a drag takes ("I don't want to have these sharp transitions
   // between qualities while I'm looking at the picture", 7 Dec 2026, 14:31; "when the quality setting drops … this

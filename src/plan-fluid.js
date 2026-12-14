@@ -70,6 +70,20 @@ export function isWideEuclidPlane(dev, s) {
     return eMax >= 2.5 || Math.min(lastCanvasW, lastCanvasH) >= 900;
 }
 
+/**
+ * The display filter the grids are sized for: the sharp one under the governor at the full step rate, unless the
+ * engine's class or its GL context's is mobile_low; else the knob's. The old lines asked `flag('perf.governor')` and
+ * `readKnob('fluid.displayFilter')`: each is a name of s here, and the knob, which the old lines read in one arm only,
+ * is read at every call (reading it does nothing). `stepRate` was the old arrow's parameter.
+ */
+export function gridDisplayFilter(dev, s) {
+  const gpuClass = dev.gpuClass, glGpuClass = s.devGl.gpuClass;
+  const { perfGovernor, stepRate, displayFilterKnob } = s;
+  return (perfGovernor === true && stepRate !== 2 && gpuClass !== 'mobile_low' && glGpuClass !== 'mobile_low')
+      ? 'catmull'
+      : displayFilterKnob;
+}
+
 export const LEVERS = Object.freeze({
   base: {
     from: 'src/fluid-gl.js:89,91,93-96',
@@ -111,6 +125,14 @@ export const LEVERS = Object.freeze({
       lastCanvasW: [899, 900, 901, 2000],
       lastCanvasH: [899, 900, 901, 2000],
     },
+    odd: '',
+  },
+  gridDisplayFilter: {
+    from: 'src/fluid-gl.js:846-849',
+    dev: 'dev',
+    when: 'view',
+    reads: ['perfGovernor', 'stepRate', 'displayFilterKnob', 'devGl', 'devGl.gpuClass'],
+    edges: { perfGovernor: [true, false, 1, undefined], stepRate: [1, 2, 3], displayFilterKnob: ['catmull', 'bilinear', undefined] },
     odd: '',
   },
 });
