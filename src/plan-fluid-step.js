@@ -317,6 +317,19 @@ export function hypChildAdvect(dev, s) {
   );
 }
 
+/**
+ * The flat zoom window's advection, in a frame it steps: the cheaper one with the dye alone, in fast motion, on any
+ * touch device or below full quality; else the zoom windows' own (childDyeAdvect). The line is one argument of the
+ * window's step.
+ */
+export function flatChildAdvect(dev, s) {
+  const { isTouch } = dev;
+  const { dyeOnly, highMotion, tierNow, childDyeAdvect } = s;
+  return argument(
+          (dyeOnly || highMotion || isTouch || tierNow >= 1) ? 'semilag' : childDyeAdvect,
+  );
+}
+
 export const LEVERS = Object.freeze({
   sphereStep: {
     from: 'src/fluid-gl-step.js:593,614-623',
@@ -547,5 +560,18 @@ export const LEVERS = Object.freeze({
       dyeRes: [1535, 1536, 1537],
     },
     odd: 'the reader: it overrides an advection that the knob or the call forced, which 847 took care to honour; multiscale is on by default, so on touch the answer is the cheaper one whatever else holds',
+  },
+  flatChildAdvect: {
+    from: 'src/fluid-gl-step.js:1134',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['dyeOnly', 'highMotion', 'tierNow', 'childDyeAdvect'],
+    edges: {
+      dyeOnly: [false, true],
+      highMotion: [false, true],
+      tierNow: [0, 1, 2, 3],
+      childDyeAdvect: ['maccormack', 'semilag'],
+    },
+    odd: 'the reader: it overrides a forced advection too; and on any touch device it gives the cheaper one whatever else holds, so the device arm of forceChildSemilag (847) decides nothing for this window',
   },
 });

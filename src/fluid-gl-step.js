@@ -804,6 +804,7 @@ const hypChildAdvectS = {
   dyeOnly: false, highMotion: false, highWallH: false, tierNow: 0, mAlpha: 0, childDyeAdvect: undefined, multiscale: false,
   lastShut: null, dyeRes: 0,
 };
+const flatChildAdvectS = { dyeOnly: false, highMotion: false, tierNow: 0, childDyeAdvect: undefined };
 
 function stepTwoDFrame(ctx, dt, stepOpts, state) {
   if (!ctx.ensure2DResources()) return false;
@@ -811,7 +812,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
 
   const gl = ctx.gl;
   const currentDomain = ctx.currentDomain;
-  const { isPhone, isTouch, splatQueue, pendingTransitions, perfHooks, cuspState, sparks } = ctx;
+  const { splatQueue, pendingTransitions, perfHooks, cuspState, sparks } = ctx;
   const { playOrPaint, surrogateOn, mAlpha, tierNow, forceStep, dyeOnly } = state;
   // (the step's view of the device: its GL context's, under the class the call names where it names one)
   const devNow = withClass(ctx.devGl, stepOpts && stepOpts.gpuClass);
@@ -898,7 +899,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const hasActiveCusps = hasCuspsOnDomain && !cuspBypassed;
   const sliderActive = !!(stepOpts && stepOpts.sliderActive);
   const cuspPacing = hasActiveCusps
-    ? buildCuspPacingState(cuspState, effDt2D, cuspCount, cuspCadence, highMotion, holdChildPde && isPhone, !!ctx.lastViewH, sliderActive, isTouch)
+    ? buildCuspPacingState(cuspState, effDt2D, cuspCount, cuspCadence, highMotion, holdChildPde && ctx.dev.isPhone, !!ctx.lastViewH, sliderActive, ctx.dev.isTouch)
     : null;
   const anyCuspZoomedNow = hasActiveCusps ? anyCuspZoomedState(cuspState, cuspCount) : false;
   const cuspVisibleNow = hasActiveCusps ? (cuspState.warmupFrames <= 2 || anyCuspVisibleState(cuspState, cuspCount)) : false;
@@ -1192,9 +1193,13 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
         }, pendingTransitions);
       }
       if (zoomGL.isActive()) {
+        flatChildAdvectS.dyeOnly = dyeOnly;
+        flatChildAdvectS.highMotion = highMotion;
+        flatChildAdvectS.tierNow = tierNow;
+        flatChildAdvectS.childDyeAdvect = childDyeAdvect;
         stepTwoDChild(
           ctx, zoomGL, effDt2D,
-          (dyeOnly || highMotion || isTouch || tierNow >= 1) ? 'semilag' : childDyeAdvect,
+          plan.flatChildAdvect(ctx.dev, flatChildAdvectS),
           childIters2D, false, true,
         );
       }

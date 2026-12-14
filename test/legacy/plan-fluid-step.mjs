@@ -248,3 +248,13 @@ export function hypChildAdvect({ dyeOnly, highMotion, highWallH, tierNow, isTouc
   ][0];
   return advect;
 }
+
+/** The flat zoom window's advection: an argument line of its step, as the one item of a list. */
+export function flatChildAdvect({ dyeOnly, highMotion, isTouch, tierNow, childDyeAdvect }) {
+  const advect = [
+  //<<< src/fluid-gl-step.js:1134
+          (dyeOnly || highMotion || isTouch || tierNow >= 1) ? 'semilag' : childDyeAdvect,
+  //>>>
+  ][0];
+  return advect;
+}
