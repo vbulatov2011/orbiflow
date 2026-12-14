@@ -148,9 +148,12 @@ export function newPlaces(now, then) {
  * Which of the places that are new to a file stand on a line that left another file: a move, told by the line's words.
  * `fresh` is the new places of one file and kind; `left` is [{ file, places }], what each other file lost of that
  * kind. A place of `left` that answers for one here is taken out of it, so that a line which left once answers once
- * (for the next file asked, too). Returns { moved, from }: how many, and the files they left, by their names.
+ * (for the next file asked, too). `also` is the same files' losses as other commits saw them (entries of the same
+ * shape, one to a file and commit): the line that answered is taken out of each entry of its file there too, once, so
+ * that it answers once whatever commits brought its copies. Returns { moved, from }: how many, and the files they
+ * left, by their names.
  */
-export function movedOf(fresh, left) {
+export function movedOf(fresh, left, also = []) {
   const from = new Set();
   let moved = 0;
   for (const p of fresh || []) {
@@ -158,6 +161,10 @@ export function movedOf(fresh, left) {
       const i = l.places.findIndex((q) => words(q) === words(p));
       if (i < 0) continue;
       l.places.splice(i, 1); from.add(l.file); moved += 1;
+      for (const a of also || []) {
+        const j = a.file === l.file ? a.places.findIndex((q) => words(q) === words(p)) : -1;
+        if (j >= 0) a.places.splice(j, 1);
+      }
       break;
     }
   }

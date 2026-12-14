@@ -188,6 +188,13 @@ test('a place that is new to its file on a line that left another file has moved
   const twins = [{ file: 'src/one.js', places: placesOf('t(isPhone);\n').device }, { file: 'src/two.js', places: placesOf('t(isPhone);\n').device }];
   assert.deepEqual([movedOf(placesOf('t(isPhone);\n').device, twins), twins.map((l) => l.places.length)], [{ moved: 1, from: ['src/one.js'] }, [0, 1]]);
   assert.deepEqual([movedOf([], left()), movedOf(placesOf('a(isPhone);').device, []), movedOf(null, null)], [{ moved: 0, from: [] }, { moved: 0, from: [] }, { moved: 0, from: [] }]);
+  // what the same file lost as other commits saw it: the line that answered is taken out of each of those once, and
+  // out of no other file's, so that a line which left once answers once whatever commits brought its copies
+  const seen = (text) => ({ file: 'src/old.js', places: placesOf(text).device });
+  const [now, earlier, later, other] = [seen('t(isPhone);\n'), seen('t(isPhone);\nt(isPhone);\nu(isPhone);\n'), seen('t(isPhone);\n'), { file: 'src/two.js', places: placesOf('t(isPhone);\n').device }];
+  assert.deepEqual(movedOf(placesOf('t(isPhone);').device, [now], [earlier, later, other]), { moved: 1, from: ['src/old.js'] });
+  assert.deepEqual([now, earlier, later, other].map((l) => l.places.map((p) => p.text)), [[], ['t(isPhone);', 'u(isPhone);'], [], ['t(isPhone);']]);
+  assert.deepEqual(movedOf(placesOf('t(isPhone);').device, [later]), { moved: 0, from: [] }, 'and it answers there no more');
 
   // a file renamed: its two places stand in a file the baseline does not name, and the file it names is gone
   const renamed = compare(census({ 'src/new.js': 'x(isPhone);\ny(isPhone);\n' }), { files: { 'src/old.js': { print: 0, device: 2, chart: 0 } } });
@@ -665,7 +672,7 @@ test('the command where places only moved: a file renamed and a file split are t
   }
 });
 
-test('the guards of a deal, which adds nothing: --all does not deal a sum that would rise, a line copied has not moved, nor has one that left a file which holds no fewer', (t) => {
+test('the guards of a deal, which adds nothing: --all does not deal a sum that would rise, a line copied has not moved, nor has one that left a file which holds no fewer, and a line that left once answers once, whatever commits brought its copies', (t) => {
   // (--deal is the one command that raises a file's line. Each of these three it must refuse; a later change to the
   //  tool that lets one through raises the count unseen, for the sums the test holds are the first count's, with room)
   if (spawnSync('git', ['--version']).status !== 0) { t.skip('no git on this machine'); return; }
@@ -694,6 +701,42 @@ test('the guards of a deal, which adds nothing: --all does not deal a sum that w
   const c = s.json('--deal');
   assert.deepEqual([c.status, over(c), c.under.map((u) => [u.file, u.kind]), s.baseline()], [1, [['src/c.js', 'device', 1, 0, 0, []]], [['src/d.js', 'device']], was], `a line that left a file which holds no fewer was taken as moved: ${c.dealt}`);
   assert.match(c.dealt, /NOT dealt again\. Of the 1 place that stands over, 1 was not found on a line that left another file/);
+
+  // A line that left once answers once, whatever commits brought its copies (a lane commits as it goes, and its
+  // commits are taken one by one). On trees of their own, each from a start in which x.js holds L and M
+  const L = 'const { isPhone } = ctx;', M = 'export const m = isPhone ? 1 : 2;';
+  const from = (x) => { const r = scratch(t); r.put('src/x.js', x); r.git('init', '-q', '-b', 'main'); assert.equal(r.tool('--init').status, 0); r.git('add', '-A'); r.git('commit', '-q', '-m', 'the start'); return r; };
+  const commit = (r, m) => { r.git('add', '-A'); r.git('commit', '-q', '-m', m); };
+  // (d) y.js takes a copy of L (K1), z.js another (K2), and x.js goes, L and M with it (K3): one copy moved and the
+  //     other is new, so a plain deal is refused. The room M left is no room for a copy
+  const d = from(`${L}\n${M}\n`), dWas = d.baseline();
+  d.put('src/y.js', `${L}\nexport const yy = 1;\n`); commit(d, 'K1: y.js takes a copy of L');
+  d.put('src/z.js', `${L}\nexport const zz = 2;\n`); commit(d, 'K2: z.js takes a copy of L');
+  d.git('rm', '-q', 'src/x.js'); d.git('commit', '-q', '-m', 'K3: x.js goes');
+  const dj = d.json('--deal');
+  assert.deepEqual([dj.status, dj.over.map((o) => o.moved).sort(), d.baseline()], [1, [0, 1], dWas], `a line that left once answered for copies taken in two commits: ${dj.dealt}`);
+  assert.match(dj.dealt, /NOT dealt again\. Of the 2 places that stand over, 1 was not found on a line that left another file/);
+  // (e) the same in one change, not committed: the same verdict
+  const e = from(`${L}\n${M}\n`), eWas = e.baseline();
+  e.put('src/y.js', `${L}\nexport const yy = 1;\n`); e.put('src/z.js', `${L}\nexport const zz = 2;\n`); e.rm('src/x.js');
+  const ej = e.json('--deal');
+  assert.deepEqual([ej.status, ej.over.map((o) => [o.file, o.moved]), e.baseline()], [1, [['src/y.js', 1], ['src/z.js', 0]], eWas], `a line that left once answered twice in one change: ${ej.dealt}`);
+  // (f) but x.js held L twice and gave one copy to y.js (K1) and the other to z.js (K2): both moved, and a plain deal
+  //     deals them. The file whose copy came last asks first, so y.js, asked after it, still finds the copy it took
+  const f = from(`${L}\n${L}\n${M}\n`);
+  f.put('src/x.js', `${L}\n${M}\n`); f.put('src/y.js', `${L}\n`); commit(f, 'K1: one copy of L moves to y.js');
+  f.put('src/x.js', `${M}\n`); f.put('src/z.js', `${L}\n`); commit(f, 'K2: the other moves to z.js');
+  const fj = f.json('--deal'), row = (device) => ({ print: 0, device, chart: 0 });
+  assert.equal(fj.status, 0, `a file that gave the two copies of a line to two files, in two commits, did not deal: ${fj.dealt}`);
+  assert.match(fj.dealt, /it allows 7 now, and allowed 7\. Of the 2 places that stood over, 2 stood on lines that left another file\.$/);
+  assert.deepEqual(JSON.parse(f.baseline()).files, { 'src/a.js': row(2), 'src/b.js': { print: 1, device: 0, chart: 1 }, 'src/x.js': row(1), 'src/y.js': row(1), 'src/z.js': row(1) });
+  //     The same in one change, with a line that asks two kinds: each copy moved, in each kind (a pool is one commit's
+  //     and one kind's, and what answers is taken out of it once)
+  const two = "const far = isPhone && chart === 'uhp';", f1 = from(`${two}\n${two}\n${M}\n`);
+  f1.put('src/x.js', `${M}\n`); f1.put('src/y.js', `${two}\n`); f1.put('src/z.js', `${two}\n`);
+  const f1j = f1.json('--deal');
+  assert.equal(f1j.status, 0, `a line held twice and given to two files in one change did not deal: ${f1j.dealt}`);
+  assert.match(f1j.dealt, /it allows 9 now, and allowed 9\. Of the 4 places that stood over, 4 stood on lines that left another file\.$/);
 });
 
 test('the command after a merge of two branches that both tightened: nothing is judged by a baseline with both sides in it, and --tighten puts them together', (t) => {

@@ -29,7 +29,8 @@
 // every line of that kind is listed. A line that is new to its file and left another file in the same change has
 // only moved: it is counted as MOVED and not as NEW, and the file it left is named. A line is told by its whole words,
 // and the file it left is one that holds fewer than the baseline allows, or is gone, and no longer holds the line: a
-// line copied has not moved, nor has one that left a file which took a new place in the same change.
+// line copied has not moved, nor has one that left a file which took a new place in the same change. A line that left
+// once answers once, whatever commits brought its copies: two files that took a copy each answer for one move.
 //
 // The baseline has one keeper (where several work at once, the one who lands their work), and a lane's change never
 // includes the file: a lane whose ratchet says MOVED (or OR MOVED?, where git could not be asked) says in its report
@@ -150,21 +151,36 @@ function newLines(o) {
   return { lines: byLine(fresh), told: 'git', since: after ? { commit: after.commit, subject: after.subject } : null, fresh, before: after ? `${after.sha}^` : 'HEAD' };
 }
 
+const depths = new Map();
+/** How many commits a commit stands on, itself counted: of two commits on one line of history, the later has more. */
+function depthOf(commit) {
+  if (!depths.has(commit)) { const n = Number((git(['rev-list', '--count', commit]) || '').trim()); depths.set(commit, Number.isInteger(n) ? n : 0); }
+  return depths.get(commit);
+}
+
 /**
  * Which of the new lines only moved. For every file and kind that is over, and whose new lines git could tell: how
  * many of them stand on a line that another file of the tree lost in the same change, by the line's words. The other
  * file is one that holds fewer places of the kind than the baseline allows it, or is gone; what it lost is what it
  * held at the commit before the new lines came (the last commit, when they are not committed yet) and holds no more.
- * Sets `moved` and `from` on the entry. A line that left one commit earlier than it arrived is not found, nor is one
- * that was reworded on its way: both read as new.
+ * Sets `moved` and `from` on the entry. A line that left once answers once, whatever commits brought its copies: two
+ * files that took a copy each, in two commits, of a line that left once are one move and one copy. A line that left
+ * one commit earlier than it arrived is not found, nor is one that was reworded on its way: both read as new.
  */
 function moves(v, c) {
-  const lost = new Map();   // (what the files of a kind lost since a commit: asked once, and a line answers once)
-  for (const o of v.over) {
-    if (!o.fresh) continue;
+  const lost = new Map();   // (what the files of a kind lost since a commit: asked once)
+  const asked = v.over.filter((o) => o.fresh).map((o) => {
     const key = `${o.before} ${o.kind}`;
     if (!lost.has(key)) lost.set(key, v.under.filter((u) => u.kind === o.kind).map((u) => ({ file: u.file, places: newPlaces(placesAt(o.before, u.file)[o.kind], c.files[u.file] ? c.files[u.file][o.kind] : []) })));
-    Object.assign(o, movedOf(o.fresh, lost.get(key).filter((l) => l.file !== o.file)));
+    return { o, left: lost.get(key) };
+  });
+  // (what answers out of one commit's pool is taken out of the kind's other pools too, so that a line answers once in
+  //  all of them. The file whose lines came last asks first: it may take only what left after them, and a file whose
+  //  lines came earlier then finds what left between the two. Files whose lines came in one commit ask by their names)
+  if (new Set(asked.map((a) => a.o.before)).size > 1) asked.sort((x, y) => depthOf(y.o.before) - depthOf(x.o.before));
+  for (const { o, left } of asked) {
+    const also = [...new Set(asked.filter((a) => a.o.kind === o.kind && a.left !== left).map((a) => a.left))].flat();
+    Object.assign(o, movedOf(o.fresh, left.filter((l) => l.file !== o.file), also));
   }
 }
 
