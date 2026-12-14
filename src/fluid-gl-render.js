@@ -574,7 +574,14 @@ function warmIdleChild(ctx, existing, ensureFn, canWarm, allowShut, zooming, act
   }
 }
 
-function stepChildLifecycle(ctx, viewKey, existing, ensureFn, wantActive, flagOn, lowTier, tierR, activePlayOrPaint, shut, zooming, activeMovingTouch, needChild = true, allowShutIdle = !shut || activePlayOrPaint, idleStagger = ctx.isPhone || ctx.isTouch || ctx.hasParallelCompile) {
+const idleStaggeredBuildS = { hasParallelCompile: false };
+/** stepChildLifecycle's idleStagger where a caller gives none (its default, asked then and only then). */
+function idleStaggerOf(ctx) {
+  idleStaggeredBuildS.hasParallelCompile = ctx.hasParallelCompile;
+  return plan.idleStaggeredBuild(ctx.dev, idleStaggeredBuildS);
+}
+
+function stepChildLifecycle(ctx, viewKey, existing, ensureFn, wantActive, flagOn, lowTier, tierR, activePlayOrPaint, shut, zooming, activeMovingTouch, needChild = true, allowShutIdle = !shut || activePlayOrPaint, idleStagger = idleStaggerOf(ctx)) {
   if (wantActive) {
     if (shouldDeferColdChild(ctx, existing, activePlayOrPaint, shut, zooming, activeMovingTouch)) {
       if (needChild) startParallelBgChild(ctx, existing, ensureFn);

@@ -73,3 +73,16 @@ export function idleWarmPoll({ hasParallelCompile, isPhone, isTouch, z, polled }
   //>>>
   return polled();
 }
+
+/**
+ * The default of stepChildLifecycle's idleStagger: the old line is the function's head, which the lines after the
+ * block close; the function is called with `ctx` alone, so every later parameter takes its default.
+ */
+export function idleStaggeredBuild({ ctx }) {
+  //<<< src/fluid-gl-render.js:557
+function stepChildLifecycle(ctx, viewKey, existing, ensureFn, wantActive, flagOn, lowTier, tierR, activePlayOrPaint, shut, zooming, activeMovingTouch, needChild = true, allowShutIdle = !shut || activePlayOrPaint, idleStagger = ctx.isPhone || ctx.isTouch || ctx.hasParallelCompile) {
+  //>>>
+    return idleStagger;
+  }
+  return stepChildLifecycle(ctx);
+}

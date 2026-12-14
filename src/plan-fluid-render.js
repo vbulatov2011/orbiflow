@@ -90,6 +90,17 @@ export function idleWarmPoll(dev, s) {
   return hasParallelCompile && !isPhone && !isTouch;
 }
 
+/**
+ * Whether a window made while idle has its programs built a few at a time: the default of stepChildLifecycle's
+ * `idleStagger`, which the sphere and the hyperbolic plane take (the flat branch gives true). The rule of
+ * childStaggeredBuild, written again; the engine asks it only where a caller gives no idleStagger, as the default was.
+ */
+export function idleStaggeredBuild(dev, s) {
+  const { isPhone, isTouch } = dev;
+  const { hasParallelCompile } = s;
+  return isPhone || isTouch || hasParallelCompile;
+}
+
 export const LEVERS = Object.freeze({
   bloomFast: {
     from: 'src/fluid-gl-render.js:438-439',
@@ -166,5 +177,13 @@ export const LEVERS = Object.freeze({
     reads: ['hasParallelCompile'],
     edges: { hasParallelCompile: [false, true] },
     odd: 'childWarmPoll\'s rule, written again',
+  },
+  idleStaggeredBuild: {
+    from: 'src/fluid-gl-render.js:557',
+    dev: 'dev',
+    when: 'frame',
+    reads: ['hasParallelCompile'],
+    edges: { hasParallelCompile: [false, true] },
+    odd: 'childStaggeredBuild\'s rule, written again as a default; the flat branch passes true in its place whatever the device (BASE 981)',
   },
 });
