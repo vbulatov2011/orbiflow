@@ -18,7 +18,6 @@ import * as N from '../lib/night.mjs';
 import * as P from '../lab/parse.mjs';
 import * as M5R from '../lab/m5-run.mjs';
 import { pick } from '../../lib/devices.mjs';
-import { fakeClock } from '../../../test/_clock.js';
 const MAC_HOME = ['', 'Users', 'someone'].join('/');   // a Mac's home folder, made up (written in parts, so the brief's grep for a private path finds none)
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -658,11 +657,8 @@ function fakePlaywright({ telemetry = () => ({ endpoint: '', canPause: true }), 
   return { log, importPlaywright: async () => ({ chromium: { launchPersistentContext: async (dir, opts) => { log.launched = { dir, opts }; return ctx; } } }) };
 }
 // m5-run's folder as the Intel leaves it (<home>/…/<date>/m5 with cells.json), its options and its deps, all faked. The
-// clock is the run's own: a hold moves it on (with watchMs, the timers' too, so that the watcher gets its turns: they
-// are a clock of the test's own then, test/_clock.js, moved 2 ms a hold, and nothing waits on the wall clock).
+// clock is the run's own: a hold moves it on (with watchMs, the real one too, so that the watcher gets its turns).
 function m5Rig(t, { pw, over = () => ({}), watchMs = null, expectModel = null } = {}) {
-  const timers = watchMs ? fakeClock().install(['timers']) : null;
-  if (timers) t.after(() => timers.uninstall());
   const home = scratch(t);
   const dir = join(home, DAY, 'm5');
   mkdirSync(dir, { recursive: true });
@@ -679,7 +675,7 @@ function m5Rig(t, { pw, over = () => ({}), watchMs = null, expectModel = null } 
     serve: async () => ({ address: () => ({ port: 8765 }), close: () => { served.closed++; }, closeAllConnections: () => {} }),
     importPlaywright: pw.importPlaywright, playwrightVersion: () => '1.57.0', platform: 'darwin', pid: 4300, ppid: 4299, home, removeDir: (d) => removed.push(d),
     now: () => clock,
-    sleep: watchMs ? async (ms) => { clock += ms; await timers.run(2); } : async (ms) => { clock += ms; },
+    sleep: watchMs ? async (ms) => { clock += ms; await new Promise((r) => setTimeout(r, 2)); } : async (ms) => { clock += ms; },
   };
   return { o, deps, dir, profileDir, removed, served };
 }
@@ -1350,9 +1346,6 @@ test("the phone's copy of the page names no telemetry collector; one that still 
 });
 
 test('a STOP file touched while a device runs: the runner is told to stop over ssh, by its own folder (safety review, nit 3)', async (t) => {
-  // (the watch on the STOP file is a timer: here the test's own clock, test/_clock.js, which its waits move on)
-  const timers = fakeClock().install(['timers']);
-  t.after(() => timers.uninstall());
   for (const target of ['m5', 'pixel9']) {
     const config = cfg(t, { lab: { ...BASE.lab, stopPollMs: 15 } });
     writeAttended(config, target);
@@ -1369,7 +1362,7 @@ test('a STOP file touched while a device runs: the runner is told to stop over s
       if (cmd === 'scp') return OK;
       if (cmd === 'ssh' && last.includes(`/${script}`)) {
         writeFileSync(join(config.dataDir, 'STOP'), '');   // he touches STOP while it runs
-        for (let i = 0; i < 100 && !killed; i++) await timers.run(5);
+        for (let i = 0; i < 100 && !killed; i++) await new Promise((r) => setTimeout(r, 5));
         const out = target === 'm5' ? { schema: 'jerk-daily/m5-run/v2', ok: false, opened: true, stopped: 'stopped: the run was told to stop', stoppedBy: null, cells: [], errors: [] }
           : { ...ANDROID_OUT, ok: false, stopped: 'stopped: the run was told to stop', stoppedBy: null };
         return { code: 0, stdout: `${JSON.stringify(out)}\n`, stderr: '' };
@@ -1384,7 +1377,7 @@ test('a STOP file touched while a device runs: the runner is told to stop over s
   }
   // no STOP file: no pkill
   const w = D.watchStop({ config: cfg(t, { lab: { stopPollMs: 5 } }), spawnImpl: () => assert.fail('no call'), host: 'h', folder: 'm5-x', script: 'm5-run.mjs' });
-  await timers.run(30);
+  await new Promise((r) => setTimeout(r, 30));
   w.end();
   assert.equal(w.sent, false);
 });
