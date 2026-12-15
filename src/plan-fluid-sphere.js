@@ -63,14 +63,23 @@ export function base(dev, s, out) {
   return out;
 }
 
+// pressureBase's row: the pressure iterations a step takes where its caller names none, a phone's and any other's,
+// each on a large touch screen and elsewhere (the engine's fact isHighResTouch picks one of the two): a phone takes 12
+// either way; any other device 10 on such a screen and 14 elsewhere.
+const PRESSURE_BASE_ROW = Object.freeze([
+  Object.freeze(['phone', Object.freeze({ highResTouch: 12, other: 12 })]),
+  Object.freeze(['any', Object.freeze({ highResTouch: 10, other: 14 })]),
+]);
+
 /**
- * The pressure iterations a step takes where its caller names none. `isHighResTouch` is the engine's own answer to
- * "a touch screen of more than two million pixels", which reads the window (BASE's lines 110-115, left in the engine).
+ * The pressure iterations a step takes where its caller names none (PRESSURE_BASE_ROW). `isHighResTouch` is the
+ * engine's own answer to "a touch screen of more than two million pixels", which reads the window (BASE's lines 110-115,
+ * left in the engine): a fact of `s`, which picks between the row's two counts as it picked between 10 and 14.
  */
 export function pressureBase(dev, s) {
-  const { isPhone } = dev;
   const { isHighResTouch } = s;
-  const PRESSURE_ITERS = isPhone ? 12 : (isHighResTouch ? 10 : 14);
+  const iters = rowOf(dev, PRESSURE_BASE_ROW);
+  const PRESSURE_ITERS = isHighResTouch ? iters.highResTouch : iters.other;
   return PRESSURE_ITERS;
 }
 
