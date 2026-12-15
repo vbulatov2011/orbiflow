@@ -4693,6 +4693,253 @@ away from it.
 
 **Design request.** Reserved for a designer. The brief covers choosing a color and tools and drawing on the pattern on iPad, phone and MacBook.
 
+### Sat 12 Dec 2026, 21:20, typed in a session: take the Draw layer on, with things that move and a Solve
+
+> After this is done, look at the requsts which require significant design and implement them. For instance, there
+> was a request to add a draw layer, which requires significant design, so take that request on. I want to add a new
+> draw layer and draw on the Orbiflow directly. I'm kind of inspired by the design of the IOrnament app by Jürgen
+> [Jürgen Richter-Gebert](https://www.google.com/search?kgmid=%2Fg%2F120sd7n7&q=iornament+jurgen+j%C3%BCrgen+richter-gebert),
+> so reuse those controls if possible. On the draw app, in addition to drawing, implement an
+> animation functionality. For instance, I should be able to deploy some common animating elements, like spinning
+> wheels, or also maybe cannons which shoot balls in some directions. Think of some interesting animating elements
+> and a way to visualize them. This draw layer should have similar time and color controls as the jet layer. This
+> may require integrating with the solver so that, if there's a time offset, some math may need to be done to
+> respect the time offset. Check out these results. https://spacesheep.dev/@yaroslavvb/clockwork-orbits For the
+> animation, I think the
+> solver should only kick in once I start adding animation constraints. Without constraints, the animation can just
+> continue symmetrically without looping, but once I start adding constraints, looping kicks in, and I may need an
+> interface for solving. Maybe it animates approximately, but there is an extra button called "Solve," which does
+> the Newton steps and solves for the orbit. Until then, it just shows something approximate.
+
+This takes the request out of "reserved for a designer": he asked this session to design it and build it.
+
+**Class.** A print he makes himself. Whatever he puts on the picture is part of the surface: it stands in every
+copy of the surface's piece, on every chart, and under Time + Color each copy shows it in the colour and at the
+time the assignment gives that copy, as the Jets and the Clocks do. That holds for a stroke, and for a thing that
+moves by itself.
+
+**Built.** Draw is the last print of the list, on every surface the page has (`src/draw-model.js`, `draw-geom.js`,
+`draw-motion.js`, `draw-view.js`, `draw-ui.js`).
+
+- **The bar, as a drawing app has it** (iOrnament's row of tools, colours and the pen's size): the hand that moves the
+  picture, the pen, the eraser; then three things that move by themselves, a wheel, a cannon and a pulse; undo, redo
+  and clear; the inks; how wide and how opaque. Icons and numbers, no sentence. One finger draws and two move the
+  picture; a pencil and a mouse draw. On the laptop and the iPad the bar lies on the picture's lower left corner; on a
+  phone it is two rows under the page's keys, with the sizes, and where the window is short the inks, behind a key.
+- **The inks are the colours of Time + Color.** The first eight are the assignment's colours: a copy of another kind
+  shows the line in the colour the assignment carries it to, as the Jets do. White, gold, black and a colour of his
+  own are the same in every copy.
+- **The things that move.** A wheel is stood by a press at its middle and a drag to its rim; a cannon by a press and a
+  drag along its aim, and it shoots balls that fly straight over the surface, through every wall and back from every
+  mirror; a pulse sends rings. A pen's line can carry beads that run along it. A press on a thing with its own tool
+  chooses it, and the bar's counts (a line's beads; a wheel's spokes and turns; a cannon's balls; a pulse's rings) are
+  then that thing's.
+- **Time.** Each moving thing is a plain function of the time, so a copy whose value stands a part of the period later
+  shows the thing as the home copy had it that much earlier: the law of the Jets and the Clocks.
+  - With no offset in time the picture runs on and does not loop: a wheel turns at the speed it was given, a ball
+    flies its way and fades. The bar says `free`.
+  - With an offset in time (Time + Color) the picture has to come round in one period, and the bar says `loop 6 s`
+    and how far it is from closing: `gap 1.26` is how far a ball's end is from a copy of its cannon, place and aim
+    together, in the surface's own lengths. Until he asks, nothing is solved and what does not fit shows as it is,
+    approximately.
+  - **Solve** stands in the bar while something is open. A wheel gets the nearest speed that brings every spoke onto a
+    spoke when the period comes round. A cannon's place, its aim and the length of its ball's way are moved by damped
+    Newton steps, shown one after another, until the ball comes in at a copy of the cannon, along that copy's aim, at
+    the moment that copy fires, its own offset in time counted. From then on each ball arrives as the next one
+    leaves. On a pattern round one centre no way closes, and no Solve is offered.
+- **Kept.** A drawing is kept as it was drawn, not folded: it stays the same line when a slider gives the surface
+  another shape or Time + Color another assignment. The browser keeps one drawing for each surface, and the tool, the
+  ink and the sizes; a page loaded again has them.
+- **Every chart, and motion.** The drawing is carried through the pane's own chart point by point, as the Clocks'
+  scrolls are: thirteen charts, the spheres' and Riemann's among them. While the picture moves it goes through the
+  pane's shutter, and a thing that moves by itself is drawn as the frame saw it: a ball as the stretch it flew, a fast
+  spoke as the wedge it swept.
+- **Many strokes.** A line is kept as a part for each piece it crosses, and was laid into each copy point by point:
+  on `∗237` six short lines were 88 000 lines a frame. The picture round one piece is now made once (a tile for each
+  value of Time + Color) and laid into every copy by the graphics chip (`src/draw-tile.js`, `draw-tile-gl.js`); the few
+  copies larger than a tile is fine, or cut by a limb, are painted as before and joined along their rims.
+- **Ink that lets the ground through** is laid as one outline that is filled once (`src/draw-outline.js`). A line
+  mixed at 0.50 was up to 0.89 strong towards the edge of `∗237`'s half-plane; it is 0.50 there and in the disc now,
+  from the painter and from the tiles alike.
+- **With the scissors on** (found on `∗2222`, which opens that way, as fourteen of the catalogue's surfaces do): the bar
+  and the hand were off there. They are on; Cut stands above the bar; a tap on a mark chooses the mark, as it does
+  under the Jets, and draws nothing.
+- **The ghost meter** charged a view that an address had set, with nothing moving, to the first frame of the next
+  Play. It does not now (`camAcc.atRest`, `test/meter-rest.test.js`): the meter first, as principle 10 asks; Draw's
+  sweep had found it.
+
+**Measured** on the mini, in headless Chrome at the iPad's size (Sun 13 Dec 2026; no device of his): a drawing of six
+lines, a wheel and a cannon on `∗237`, 1400 copies.
+
+| | a frame before | a frame now | frames over 25 ms, of 90 |
+|---|---|---|---|
+| the disc, at rest | 9.7 ms | 2.7 ms | 0, then 0 |
+| the disc, Play | 55.3 ms | 3.9 ms | 84, then 1 |
+| the half-plane, Play | 47.6 ms | 6.7 ms | 85, then 42 |
+| `∗632`, the projective chart, Play | 44.2 ms | 4.4 ms | 89, then 0 |
+
+Fast Play (×16) with the drawing each surface opens with, read by the ghosts' measure of
+`tools/perf/motion-naturalness.mjs` (what an eye at rest sees of detail too fast for the frame rate, in just
+noticeable differences; the same machine and size), beside the Clocks on the same view and beside what that picture
+would read under other shutters:
+
+| | | the page | no shutter | a box of one frame | a tent of two |
+|---|---|---|---|---|---|
+| `532`, the globe | Draw | 5.5 | 226.8 | 16.5 | 3.7 |
+| | the Clocks | 2.4 | 106.8 | 9.9 | 2.0 |
+| `237`, the disc | Draw | 1.9 | 170.6 | 11.0 | 1.7 |
+| | the Clocks | 4.0 | 190.2 | 18.0 | 3.6 |
+| `442`, the plane | Draw | 7.3 | 101.7 | 8.6 | 1.3 |
+| | the Clocks | 4.1 | 48.2 | 4.6 | 0.8 |
+
+Draw's frames go through the shutter the Clocks' go through, and read as theirs do: near the best shutter tried on
+the disc and on the globe, and near a box of one frame on the plane of `442`. There ×16 is 15 px a frame, and under
+24 px a frame the page keeps most of the even step, for an eye that follows (the two sizes of `src/exposure.js`, in
+the entry of Sat 12 Dec, 17:19; `msoft=0` in the address gives the whole soft end at every pace). The meter counts a
+frame from 8 of these.
+
+Swept with `tools/draw-sweep.mjs` (at rest, a line, a wheel, a cannon, Solve, a time offset, Play, an address,
+a reload): 65 charts of 21 surfaces with a mouse at the laptop's size, and the same 65 with a finger at the iPad's
+size and at the Pixel 10's, without Play and the time offset: none failed. Stills (`tools/contact-sheet.mjs`): 90 in
+Chromium, five views at his nine screens in both themes, and 8 in this Mac's WebKit at the iPad's size; nothing runs
+off the side and nothing is logged. `tools/webkit-sweep.mjs --only draw`: 31 pictures of ten surfaces in every chart,
+all drawn, nothing thrown. That WebKit is the Mac's, not the iPad's chip.
+
+All of the above is the print as it stood on Sunday morning, 13 Dec. What changed after that follows; what is not
+built and not tried stands at the end of the entry, as of the day it went out.
+
+### Sun 13 Dec 2026: the moving frame goes to the graphics chip; paused at 12:47 at his word
+
+- **A moving frame of the drawing is laid by the graphics chip**, with no canvas between: straight into the pane's
+  shutter, and on a sphere into the print's own (`src/draw-prims-gl.js`, `meshFrame` in `src/draw-view.js`, `layOnto`
+  in `src/draw-tile-gl.js`). The wheels, balls, rings and beads are lists of numbers the chip draws from, as the
+  lines' tiles are. The canvas still takes the frame where the chip cannot, and whenever the pane holds the picture
+  still.
+- **Fewer stretches a frame**, by either painter: in the half-plane of `∗237` with six lines, a wheel and a cannon
+  the copies that are cut out took 62,000 stretches a frame and take 10,000.
+- **On his Pixel 9** (through the Intel, `tools/sync-android.mjs --do play` on `∗237` with the drawing it opens
+  with): 58 pictures a second and 23 of 477 late by Android's own record, where the build before the chip had 39 and
+  251 of 322.
+- **Behind the canvas in one place:** the half-plane in desktop Chrome, at the iPad's size on the mini: 6.1 to 6.4 ms
+  of script a frame and 3 of 89 frames late by the chip, 4.8 to 5.2 ms and none by the canvas.
+
+> I have another major session starting refactoring so pause this work, with notes in the orbiflow hub giving
+> instructions how to resume (specify that it should resume with Fable)
+
+Paused at that word (typed, 12:47). The branch was pushed as it stood, nothing of Draw went to `main`, and the hub's
+Log had the note for whoever resumed.
+
+### Mon 14 Dec 2026, 09:55, typed in a session: resumed, and released
+
+> Continue this work (draw and ghosting meter), make sure to use the Orbiflow page to coordinate within other sessions.
+
+How it was coordinated with the refactor is in the entry of that time, below.
+
+- **Laid on the page as the refactor left it.** The two things Draw decides by its chart are in a plan module of
+  their own (`src/plan-draw.js`), as the refactor asks of every such decision, so the count of places that decide by
+  case did not grow. Its browser checks are files of their own (`tools/check/draw/`), and `tools/test-areas.json` has
+  an area for it.
+- **Under a pencil** (his word: *"It should support both, iPad, the, phone, and the MacBook"*). The hand that holds a
+  pencil lies on the glass, and until now a touch that came down while the pencil drew took the line from it. Now one
+  pointer makes one mark at a time; a touch that lands while a pencil is down, or within 350 ms of its lifting, is
+  the hand that holds it and makes no mark; a touch that was making a mark when the pencil came down gives it up; and
+  every place the pointer reports between two frames is a place of the line, so a fast line keeps its corners
+  (`src/draw-ui.js`). Where no pencil is, a finger does what it did.
+- **Two readers went through it**, one through the page's own files and one through Draw's, and what they found is
+  mended. A cannon that Solve had closed stood open after a reload: its limits have one owner now, and no cannon has
+  more than 36 balls in the air, where a slow one had hundreds. A press whose release never came held the hand. A
+  save the browser refused said nothing: the bar says `not kept`, with the reason. A stored drawing with a place that
+  is no number drew nothing, or threw. The tiles were not made again after the graphics chip had lost them. The
+  eraser searched every point of every line at every move: 70 ms for 200 lines, now about 1.
+- **Draw's own motion is frames to the meters** (principle 10). Wheels and balls move with no hand on the page, in a
+  loop of the view's own. It was written from the Clocks' loop, which told no meter of its frames: a minute of either
+  print at rest was no frame to the top line and none to the telemetry. The telemetry's own session mended the
+  Clocks' that morning (`504503a`). Draw's loop asks the page's clock the same way now, and each picture in which
+  something moves is one of the pattern's frames. A drawing in which nothing moves is drawn once and is no frame.
+- **The ghost meter's fault at rest** (the last point of "Built", above) is a commit of its own, because it changes
+  the meter under every print.
+
+**Checked on the page that goes out** (Chromium on the mini, and on the M5 for the two whole suites; no device of his):
+
+- **Its own checks.** Draw's nine unit files, 74 of 74. Its six sections of the browser check, 45 of 45 in the whole
+  run: the bar at each of his screens 8, the scissors 11, the tiles 7, the moving picture laid by the chip 8, under a
+  pencil 7, what is kept 4. "A print that moves by itself is frames to the meter", 2 of 2, and on a build from before
+  the loop asked the page's clock none of its 90 frames is counted. The whole unit suite and the whole browser check
+  are in the entry of Mon 14 Dec, 09:55, "The gate".
+- **The sweep at his screens** (`tools/draw-sweep.mjs`: 65 charts of 21 surfaces, and in each a line, a wheel, a
+  cannon, Solve, the chip's frame beside the canvas's, a time offset, Play, an address and a reload). At the laptop's
+  size with a mouse: none failed. At the iPad's with a touch: none. At the iPad's with a pencil and the hand that
+  holds it, without Play and the time offset: none. At the Pixel 10's size with a touch, and at the Pixel 9's without
+  Play and the time offset: 64 of 65 each, and the same chart both times. On `∗442` in the gnomonic view, 1,400 copies
+  in a picture 842 and 852 px across, the chip's frame stood 2.51 of 255 from the canvas's in the mean, against a
+  limit of 2.5 that had been read off the iPad and the laptop, where this chart reads 1.3 to 1.4. Side by side the two
+  frames are one picture: a fifth of the pixels differ at all, and they lie in outlines one pixel wide along the
+  edges; 1.8 % differ by more than 32; ink covers 62.2 % of the one and 62.6 % of the other. The limit was the fault,
+  and goes by the picture's shorter side now (2.5 at the iPad's 1,788 px, in proportion under it, to twice). With it,
+  the four surfaces whose charts read highest again at both phones' sizes: 12 charts each, none failed. And with the
+  twelve commits that reached `main` at 14:17 that afternoon under it, the whole sweep again at three sizes, 65 charts
+  each: the laptop's with a mouse, the Pixel 10's with a touch, the iPad's with a pencil (without Play and the time
+  offset). None failed.
+- **In this Mac's own WebKit**, at the iPad's size: 31 pictures of Draw on ten surfaces, all drawn, nothing thrown.
+- **Stills** at his screens (`tools/contact-sheet.mjs`): seven views (Draw on `∗237`, on `∗2222`, on `∗632` with a
+  time offset and on `532`; the Clocks on `∗2222`; the Jets on `∗×` in Riemann's sphere and on `3333`) at his five
+  screens and in Spacesheep's four frames, in both themes: 126 stills, none running off the side, and 8 more in this
+  Mac's own WebKit at the iPad's size. Eight were opened and looked at: the bar stands under the picture on the phones
+  and over its lower left corner elsewhere, the palette opens inside the window, and nothing is cut. Those were of the
+  build before the twelve commits that reached `main` at 14:17 that afternoon; with the twelve under it, the same
+  sheet again once its browser check had ended: 126 stills, none running off the side, and seven opened and looked at
+  (Draw on the two phones, the iPad, the laptop and in Spacesheep's frame on the laptop; the Clocks on the iPad; the
+  Jets in Riemann's sphere on the iPad): the same, with nothing cut. Neither the sweep nor the sheet ran again on the
+  seven commits that reached `main` at 15:22, which change what an episode records and no picture; Draw's six browser
+  sections did, in the whole run on the tree that landed. The list of prints has a ninth row with Draw: opened at the
+  two phones' sizes, the laptop's and the iPad's, it holds its nine rows inside the window, on the phones as a grid of
+  three by three.
+- **Golden frames**, in the one class that had run when he said a feature is not asked for them (the entry of Mon 14
+  Dec, 14:10). At the laptop's size every frame of the 382 cells the page had before Draw has the same pixels with it
+  as without, 25,488 frames; the 50 other cells are Draw's own.
+
+**His to decide.** What an animation constraint is. Built: an offset in time is the constraint (it is what makes the
+picture loop), and Solve closes each cannon's ball onto a copy of that cannon. Not built, and waiting for his word:
+a constraint he sets between two things, such as a ball that must arrive at another cannon or at a wheel
+(`DESIGN_PRINCIPLES.md`, "His to decide"). And one thing more, under a pencil: whether only the pencil should draw
+once a pencil has been seen, which would end the two gaps named below.
+
+**Not built.**
+
+- **A drawing of many moving things costs more than a frame's time while the picture stands.** The chip takes a frame
+  in which the pane moves the picture; at rest the canvas still paints wheels, balls and rings copy by copy. With 13
+  lines, 4 wheels, 3 cannons and a pulse on `∗237` (1400 copies, 18,000 balls), at the iPad's size on the mini under
+  a heavy load: 56 ms a frame at rest and 30 in Play in the disc, 50 and 39 in the half-plane (`QUEUE.md`, item 27).
+- The half-plane in desktop Chrome, where the chip is a little behind the canvas (above).
+- Draw's chip does not say what the graphics card had waiting, as the Clocks' and the Ripples' cards do since that
+  morning: a Draw episode's `gpuQueueMs` is empty.
+- On Riemann's sphere of a flat pattern Draw stops at 1400 copies and leaves a bare patch round the far point, where
+  the Clocks and the Scrolls go right up to it since Sat 12 Dec (`QUEUE.md`, item 28).
+- A drawing is not in the address: a link opens the surface with the drawing that browser has for it. And the
+  browser's store keeps a drawing for every surface he has drawn on and never drops one.
+- From a tile, a line in a chart that squeezes (Klein's, the projective one) is squeezed with it; painted line by
+  line it kept its width. Peirce's square and the charts that wind stay with the painter, so many lines cost there.
+- The eraser takes whole things, not a part of a line. The pencil's pressure is not read.
+- **The hand that holds a pencil, in two places.** After the pencil lifts, a hand that lies on the glass and touches
+  it at a second place moves the picture, as two fingers do. And a touch of that hand later than 350 ms after the
+  lift draws. The rule also lives in Draw alone: the Jets' ink has none (`QUEUE.md`, item 29).
+- A fast ball, one that flies 5 to 9 of the surface's own lengths in a period, is not always closed by Solve.
+- A phone on its side: the bar stands in the column, 302 px tall, and the column scrolls.
+- With the scissors on, nothing can be stood exactly on a mark, because the tap is the mark's.
+
+**Not tried.** His iPad, his Pixel 10 and his laptop: no frame count from any of them, and from the Pixel 9 only
+Sunday's Play. Safari, and WebKit on the iPad's own chip. The Pencil itself: the checks' pencil is the one Chromium
+makes. A real finger. A print moving by itself while the Surface draws beside it: by the code the page may then count
+such a print's frames and not the times between them, the Clocks' too (`QUEUE.md`, item 23).
+
+**Waiting for his look** on the iPad, the phone and the MacBook:
+[`∗237`, Draw](https://yaroslavvb.github.io/orbiflow/#k=*237&print=draw) (draw a dozen lines with a finger, and on
+the iPad with the Pencil while the hand rests on the glass; then Play);
+[`∗632` with half a period on a mirror](https://yaroslavvb.github.io/orbiflow/#k=*632&print=draw&tc=t2.0.1) (the bar
+says `loop 6 s · gap`: press Solve);
+[`∗2222`, which opens with the scissors on](https://yaroslavvb.github.io/orbiflow/#k=*2222&print=draw).
+
+
 ## Sat 12 Dec 2026, typed, two requests on the Hub
 
 > Take two of the available requests under https://spacesheep.dev/@yaroslavvb/orbiflow-hub#requests , claim it and, if necessary and start working on it.
@@ -9394,6 +9641,145 @@ change of any frame is the first thing r3 has to show.
 
 **Waiting for his look** on iPad Chrome: [`∗532`, Clocks, Globe, Play, Marks on](https://yaroslavvb.github.io/orbiflow/#k=*532&print=clocks&v=0.0010762_-0.948915_-0.1691789_0.2663413&eye=0.911_-0.206_1_0.686&play=1).
 
+## Sun 13 Dec 2026, 08:16, spoken at the phone · n-1213-081618 · The Jets leave ghosts under a finger
+
+> Feedback for [Orbiflow.|OrbitFlow:|Orbi Flow,] I just loaded it on my phone and I can see ghosting, and it's also
+> reported in the telemetry
+
+**Telemetry**, 08:12 to 08:20 (18 episodes):
+
+- his words name the phone: its views come first
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `98330b1` (Orbiflow), on GitHub Pages: `3333` ·
+  jets · disc, zoom 1, picture 775x775; 14 episodes, 199 skips, 4 pops, ghost 0.54, blurry; print-menu, ambient,
+  drag, tc, tab-return
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `98330b1` (Orbiflow), on GitHub Pages: `3333` ·
+  chain · disc, zoom 1, picture 843x843; 2 episodes, 1 skip, 0 pops; print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `98330b1` (Orbiflow), on GitHub Pages: `3333` ·
+  scrolls · disc, zoom 1, picture 843x843 and 775x775; 2 episodes, 26 skips, 5 pops, ghost 0.45; drag, tc
+- nearest to the note: episode 13981 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 08:16:19,
+  `3333` · jets · disc, 9 skips and 2 pops in 602 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-2.2595508004_0.2787987828_-2.7422180392
+  . Replay: `node tools/repro-episode.mjs 13981`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797178338000&bucketTo=1797178818000&compact=1&limit=200`
+
+**The class.** A moving picture of the fluid: the Jets and the Fluid, on every chart of the three geometries, at the sizes
+of his phone, his iPad and his laptop, dark and light, from a slow drag to a fling.
+
+**Reproduced.** The page was right. His phone had sent 14 strokes over the Jets of `3333`, each graded 0.52 to 0.54, and the
+page counts a ghost from 0.40. The frames themselves, drawn at his phone's size and read by the model of the eye
+(`src/ghost-model.js`, where the count begins at 8), leave 7.5 at 14 CSS px a frame, 9.5 at 30 and 13.4 at 50.
+
+**Why.** A moving frame shows what goes by while its shutter is open. The fluid's shutter opened and shut at once, so each jet
+became a band with two hard ends, and the eye takes the ends for a second jet. The other prints have had a soft end in fast
+strokes since 12 Dec. The fluid's shutters had been left out (`QUEUE.md`, item 17).
+
+**Built.**
+
+- **A soft end in all of the fluid's shutters**, by the one rule of `src/exposure.js`. A slow drag is exposed over one step of
+  the picture, as before. From about 6 px a frame on his phone (12 on the iPad, about 15 on the laptop) the exposure grows
+  longer and fades in and out, up to two steps from about 12 px on (24 on the iPad, about 30 on the laptop).
+- **The smear is a mean of light everywhere.** On the globe, Riemann's sphere, the projective disc and the log-polar strip a
+  phone averaged the ink instead, and in the light theme every screen did. A moving picture came out darker than what went by:
+  the globe at 50 px a frame by 13 levels of 255, now by less than one.
+- **Two faults at rest, found on the way.** On the sphere in the stereographic view, and zoomed in on any of its charts, twelve
+  copies of a jet were lit and the others dim, because the fine window laid over the picture drew each jet at twelve places only.
+  And in a zoomed view the ground stood 11 to 14 % darker at rest than in a drag, and jumped when the hand came down. The window
+  now brings each of its places home to the cell first, and soaks up ink as the picture under it does: the ground is within 10 %.
+
+**What is left**, by the frames (dark, his phone's size; 8 is where the count begins):
+
+| Chart | CSS px a frame | before | now |
+|---|---|---|---|
+| Disc, `3333` | 14, 30, 50, 90 | 7.5, 9.5, 13.4, 12.2 | 1.4, 3.0, 5.6, 5.8 |
+| Klein's disc | 14, 50 | 2.4, 4.1 | 0.7, 1.3 |
+| Half-plane | 14, 50 | 4.3, 13.8 | 0.8, 6.9 |
+| Plane, `2222` | 14, 50 | 7.4, 12.6 | 1.6, 1.6 |
+| Frieze, `22∞` | 14, 50 | 12.8, 21.5 | 1.8, 2.4 |
+| Riemann's sphere, `2222` | 14, 50 | 12.3, 17.2 | 1.8, 3.5 |
+
+In the fastest strokes some is left, because two steps are the longest exposure the rule allows.
+
+**What it costs.** Milliseconds of a moving frame on the Pixel 9, at 14 and 50 px a frame, before → now: the disc 4.8 and 5.1 →
+5.3 and 5.7, the half-plane 5.9 and 7.4 → 6.9 and 7.0, the plane 5.3 and 5.7 → 5.5 and 5.6, the globe 3.7 and 3.2 → 3.7 and 3.8,
+**Riemann's sphere 7.5 and 10.7 → 10.2 and 12.9**, the projective disc at 14 and 40 px 10.2 and 12.0 → 11.2 and 13.4. A picture has
+16.7. In quick strokes of adb's finger on it (about 16 px a frame, eight seconds, four rounds by turns), Android's
+own record has as many late pictures on the disc as before, 10 and 10, and **more on Riemann's sphere: 10 before, 18 now**.
+
+**Checked.** Without a screen, every plan of the fluid's shutters at his three sizes (`test/fluid-soft-end.test.js`). In Chromium
+on the mini, a new section of the browser check (now `tools/check/fluid/a-moving-picture-of-the-jets-is-the-mean-as-light-of-the.mjs`),
+at the sizes of the Pixel 10, the iPad and the laptop: the exposure is as long as
+the rule asks on every chart; a moving picture is within 1.8 % of white of the mean of 72 sharp ones; each copy of a jet on the
+sphere has 95 to 110 % of the light of the middle one, where it was 38 to 119 %; four strokes over his view, 8 to 40 px a frame,
+count no ghost and no pop. The section passed six times in a row. In the run before those, one row found its sharp pictures bare; it
+did not come back in thirteen fresh browsers, and why it happened is not known. The bench names such a row now. In the mini's own
+WebKit, at the iPad's size, the disc, the globe and the plane are within 2.3 levels of 255 of the true mean.
+
+The whole unit suite on the branch: 2777 of 2780 pass, one is skipped, and two failed that are `main`'s own since `b20385d`
+(`test/served-build.test.js`); they pass with the branch's last commit. **The whole browser check and the contact sheet have not
+run on it.**
+
+**Not tried.** His Pixel 10, where he saw it; the iPads; Safari itself.
+
+**Found, not built** (`QUEUE.md`, item 17).
+
+- The Surface's own shutter is still an even one. On his phone that morning the turning Surface of `2222222222222` was counted
+  at 1.08 in every episode.
+- Riemann's sphere and the projective disc fold each of their 28 moments at every pixel, which is why they are dear on a phone.
+  The globe's way, in two passes, would give them more moments for a third of the time.
+- On a phone the other prints on the globe stop at 56 moments, so their soft end is cut short from about 38 px a frame on.
+- The glow over the jets weakens in motion. Another session has that mend in hand (his note of Sat 12 Dec, 19:49).
+
+**Paused, Sun 13 Dec, 12:26.** He ended that session, because another one was refactoring the page. The change stood on
+the branch `claude/phone-notes`, laid on `main` at `9757236`, and every figure above was measured there.
+
+### Mon 14 Dec 2026: laid on the refactored page, read through, and released
+
+His typed word, 09:55 (the entry of that time, below): *"Continue this work (draw and ghosting meter)"*.
+
+- **Laid on `main` as the refactor left it.** What each device gets is decided in the plan's modules now
+  (`src/plan-fluid-render.js`, `src/plan-fluid-sphere.js`), and the engines carry the answers on: the soft end is laid
+  over the plan's moments. The browser section is a file of its own in `tools/check/fluid/`.
+- **Read through by a second reader**, who found the port faithful and three things to change. Two levers that
+  nobody asks any more went: whether a moving frame is added up as light, which it always is now. On a card without
+  half floats the one pass adds up light too, where it had averaged the ink, a fifth too dark. And three tests more:
+  the few moments a phone and a finger take, a card with no half floats, and the light on each device and ground.
+- **His two notes from the iPad that morning** (the entry of Mon 14 Dec, 09:34 and 09:36): the Jets of `∗∞∞∞` ghost
+  in a scroll, and `∗×` on Riemann's sphere scrolls slowly. The first is this entry's fault on another surface. The
+  second is the cost named above, on the iPad, and one thing was built for it: on a phone and a tablet the one-pass
+  charts keep the number of moments they had before the soft end, from half a step of soft end on. So on a phone
+  the frames of Riemann's sphere and the projective disc have again as many moments in fast strokes as before the
+  soft end, and the milliseconds of "What it costs" should come back with them; the Pixel 9 has not been measured
+  again.
+
+His view of that morning on the page that goes out, at the Pixel 10's size (Chromium on the mini, a stepped clock, the
+page's own meter, which counts a ghost from 0.40): at 8, 14, 24 and 40 px a frame, 0, 10, 12 and 10 of 16 to 19 moving
+frames were counted before (the worst 0.23, 0.42, 0.49, 0.53), and none is now (0.10, 0.17, 0.30, 0.38).
+
+The row for Riemann's sphere in "What is left" was read with the whole exposure's moments. With the fewer ones a phone
+takes now the page's model of the eye puts at most 0.07 more on the score, where a ghost is counted from 0.40; the
+frames have not been read again.
+
+**Checked on the page that goes out.** The four unit files of the soft end, the ghost's model and its names and the
+meter at rest: 35 of 35. Its section of the browser check, 12 of 12 in the whole run. The whole unit suite and the
+whole browser check are in the entry of Mon 14 Dec, 09:55, "The gate".
+
+Golden frames ran in one class of five, the laptop's, before his word that a feature is not asked for them (the entry
+of Mon 14 Dec, 14:10). Of its 382 cells, 32 differ from `main`'s and each of them is a cell of the Jets; the other 350
+have the same pixels in every frame. Twenty-seven of the 32 are in motion (a drag, a zoom, Play, the slider), which is
+the change. Five stand still: `3333` and `23∞` in the half-plane, `∗532` on the globe and in the stereographic view,
+`22∞` in the ring. Those are the faults at rest that the first commit mended on the way (the fine window lights every
+copy of a jet, where it lit twelve; the ground of a zoomed view). The globe's was traced to that commit by a build of
+each of the four: after a load the jets' first dots differ at their rims, 0.12 of 255 in the mean. The other four
+were not traced one by one.
+
+**Not tried.** His Pixel 10, where he saw it; the iPads; Safari itself. Milliseconds on any device since Sunday's on
+the Pixel 9.
+
+**Waiting for his look**, on the Pixel 10: a slow drag and a fast one over
+[the view he spoke of](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-2.2595508004_0.2787987828_-2.7422180392).
+The ghosts in the top line should stay at 0.
+
 ## Sun 13 Dec 2026, 08:45, spoken · n-1213-084542 · A bad orbifold shows nothing under the field
 
 > Feedback for [overflow|Orbis|Orbitflow] right now when I enter two, there is an extra, menu that pops up below
@@ -9754,6 +10140,84 @@ iPad's sizes; the 2D painter that stands in where WebGL is not there (written la
 
 **Not live, so nothing waits for his look yet.** When it lands: `#k=237&chart=klein&print=glass`, and the same with
 `steps`, `collars`, `spine`; `#k=oo&chart=klein&print=bricks` and `print=web`.
+
+## Sun 13 Dec 2026, 10:11, spoken at the laptop · n-1213-101140 · The ghost count goes up while the picture looks smooth
+
+> Feedback to [OrbiFlow.|OrbitFlow:|Orgiflow,] I'm looking at 237 in the cut view so that the pebbles view isn't a
+> small window, and it looks super smooth. even though the ghosting thing is going up, it's actually looking very
+> nice in my view
+
+**Telemetry**, 10:07 to 10:15 (41 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `0bb4a9c` (Orbiflow), on GitHub Pages: `*237` · pebbles · disc, zoom 1,
+  picture 3456x1918 and 2736x1918; 5 episodes, 11 skips, 38 pops, ghost 1.04; wheel, drag
+- macOS 26 · Chrome 158 · M5 Max, build `0bb4a9c` (Orbiflow), on GitHub Pages: `oo` · pebbles · disc, zoom 1,
+  picture 668x648 and 3456x1918; 3 episodes, 2 skips, 1 pop; decompose, centre, drag
+- macOS 26 · Chrome 158 · M5 Max, build `0bb4a9c` (Orbiflow), on GitHub Pages: `oo` · chain · disc, zoom 1, picture
+  3456x1918; 4 episodes, 1 skip, 14 pops, ghost 0.5; print-menu, catalog, surface-turn, drag
+- macOS 26 · Chrome 158 · M5 Max, build `0bb4a9c` (Orbiflow), on GitHub Pages: `•` · pebbles · plane, zoom 1,
+  picture 3456x1918; 1 episode, 2 skips, 10 pops; cut
+- macOS 26 · Chrome 158 · M5 Max, build `0bb4a9c` (Orbiflow), on GitHub Pages: `*532` · jets · globe, zoom 1,
+  picture 3456x1918; 1 episode, 1 skip, 0 pops, blurry; catalog
+- macOS 26 · Chrome 158 · M5 Max, build `0bb4a9c` (Orbiflow), on GitHub Pages: `*532` · pebbles · globe, zoom 1,
+  picture 3456x1918; 2 episodes, 0 skips, 0 pops; print-menu
+- and 14 more views
+- nearest to the note: episode 14308 on macOS 26 · Chrome 158 · M5 Max, ended 10:11:42, `*237` · pebbles · disc, 0
+  skips and 6 pops in 451 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*237&p=k0-k1-k2&c=&print=pebbles&marks=0&v=0_1.954901857_0.1856997437_1.187090303&eye=-0.102_0.26_1_0.017&tab=surface&dec=1
+  . Replay: `node tools/repro-episode.mjs 14308`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797185260000&bucketTo=1797185740000&compact=1&limit=200`
+
+**The class.** A ghost the page counts and nobody sees. Two lists: what stands sharp over a moving picture (the corners' names, the
+generators' marks), over the fluid and over the other prints; and every plan of the fluid's shutters, on his phone's, iPad's and
+laptop's sizes, from 3 to 120 CSS px a frame.
+
+**Reproduced.** His view, replayed at the laptop's size: 13 ghosts in 13 moving frames of a slow stroke and 19 in 19 of a fast one,
+each graded 0.90, where the page counts from 0.40.
+
+**Why.** Two reasons, one for each list.
+
+- With Decompose on the corners carry names (k0, k1, k2), which stay sharp in a drag so that they can be read. One name in sight was
+  enough for the page to grade the whole picture as if nothing in it were smeared. That rule was made for the generators' marks,
+  after his note of Wed 9 Dec, 11:11 (*"The generators are exhibiting significant ghosting, but it's not reported"*).
+- The shutter lays a row of moments along the way of the picture. The page took the gaps between them for visible as soon as they
+  passed a pixel. So the Jets on Riemann's sphere and the projective disc were counted at 229 of 235 speeds, where their frames
+  leave 2 to 4 of the 8 an eye needs.
+
+**Built.**
+
+- A name is no longer counted. A mark left sharp over a moving picture still is.
+- The page asks the model of the eye whether the gaps can be seen. Moments closer than 1.4 CSS px are one smear; wider apart, their
+  copies are counted as strongly as eleven readings of the Jets' own frames say (`src/ghost-model.js`).
+
+**Checked.** The same two strokes over his view count no ghost now, the worst frame 0.16. Of 235 speeds
+from 3 to 120 px a frame, none is counted at the iPad's and the laptop's sizes with any plan of the fluid's shutters. On a phone none is
+on the disc, the plane and the globe, and on Riemann's sphere and the projective disc only those from 76 px up, where the moments stand
+over 5 px apart and the frames do show them. Over the Jets and the Pebbles alike, names change nothing of the grade and marks left
+sharp are counted (`test/ghost-names.test.js`, which fails on the code before). **By Sunday the whole browser check had not run on it.**
+
+**Not tried.** His laptop's own screen.
+
+**Not built.** The prints whose shutter has no soft end yet (the Ripples, Unfold, the Surface) keep the older guess for their gaps,
+which can still count too much (`QUEUE.md`, item 18).
+
+**Paused with the mend of the ghosts** (the note of 08:16), on the branch `claude/phone-notes`.
+
+### Mon 14 Dec 2026: released with the Jets' soft end
+
+Laid on `main` as the refactor left it, after the mend of the ghosts (the entry of 08:16, "Mon 14 Dec"); its code went
+on as it was. His iPad's view of that morning shows what the old guess cost: over the Jets of `∗×` on Riemann's sphere
+a stroke of 9 px a frame, too slow for a soft end and drawn with the same seven moments a frame before and now, was
+counted in 11 of 14 moving frames and is counted in none (the entry of Mon 14 Dec, 09:34 and 09:36).
+
+**Checked on the page that goes out.** The unit files of the ghost's model and its names, with the soft end's and the
+meter's at rest: 35 of 35. The whole unit suite and the whole browser check are in the entry of Mon 14 Dec, 09:55,
+"The gate". **Not tried:** any device of his.
+
+**Waiting for his look**, on the laptop: a drag or a scroll over
+[the view he spoke of](https://yaroslavvb.github.io/orbiflow/#k=*237&p=k0-k1-k2&c=&print=pebbles&marks=0&v=0_1.954901857_0.1856997437_1.187090303&eye=-0.102_0.26_1_0.017&tab=surface&dec=1).
+The ghosts in the top line should stay at 0.
 
 ## Sun 13 Dec 2026, typed · What to refactor and what to reuse
 
@@ -10311,6 +10775,142 @@ passed 47, with one WebKit check skipped. The full gate for this unchanged `src/
 **Waiting for his look.** [GitHub Pages](https://yaroslavvb.github.io/orbiflow/historical-surfaces/) ·
 [Spacesheep](https://spacesheep.dev/@yaroslavvb/historical-surfaces). No device specified.
 
+## Mon 14 Dec 2026, 09:34 and 09:36, spoken at the iPad · n-1214-093453, n-1214-093653 · The Jets ghost on `∗∞∞∞`, and `∗×` on Riemann's sphere scrolls slowly
+
+> Back for Orbi Flow. I'm scrolling at the star infinity, infinity, infinity, and seeing a lot of, ghosting
+
+**Telemetry**, 09:30 to 09:38 (48 episodes):
+
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*∞∞∞` · jets · disc, zoom 1, picture
+  2237x1453; 11 episodes, 36 skips, 5 pops, ghost 0.55, blurry; drag, marks, tc, ambient, print-menu
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `22∞` · jets · plane, zoom 1, picture
+  2752x1788 and 2237x1453; 2 episodes, 5 skips, 0 pops, soft; catalog
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*×` · jets · plane, zoom 1, picture
+  2237x1453 and 2752x1788; 5 episodes, 9 skips, 4 pops, ghost 1.01; tab, unfold, tab-return, unfold-scrub
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*×` · jets · riemann, zoom 1 to 1.51,
+  picture 2237x1453 and 2752x1788; 10 episodes, 143 skips, 8 pops, ghost 1.2, blurry; drag, surface-turn, tc,
+  views-note
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*∞∞∞` · clocks · disc, zoom 1, picture
+  2752x1788; 4 episodes, 1 skip, 0 pops; tc, marks, view
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*∞∞∞` · scrolls · disc, zoom 1, picture
+  2752x1788; 2 episodes, 0 skips, 0 pops; print-menu, tc
+- and 6 more views
+- nearest to the note: episode 15375 on iPad · Chrome 159 · GPU, ended 09:34:57, `*∞∞∞` · jets · disc, 3 skips and 2
+  pops in 888 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*iii&p=k0-k1-k2&c=&print=jets&v=0_3.0967218387_1.1501287204_-0.2085237874&eye=-0.128_-0.029_0.91_0.835
+  . Replay: `node tools/repro-episode.mjs 15375`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797269453000&bucketTo=1797269933000&compact=1&limit=200`
+
+Two minutes later:
+
+> Feedback for OrbiFlow: The scrolling, yeah, the scrolling is quite slow. I'm looking at, Star X on my iPad, and
+> there's scrolling and ghosting
+
+**Telemetry**, 09:32 to 09:40 (46 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*×` · jets · riemann, zoom 1 to 1.51,
+  picture 2237x1453 and 2752x1788; 10 episodes, 143 skips, 8 pops, ghost 1.2, blurry; drag, surface-turn, tc,
+  views-note
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*7` · jets · disc, zoom 1, picture
+  2237x1453; 1 episode, 3 skips, 0 pops, soft; drag
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `4*3` · jets · disc, zoom 1, picture
+  2237x1453; 2 episodes, 7 skips, 0 pops; play, ambient
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*×` · jets · plane, zoom 1, picture
+  2237x1453 and 2752x1788; 5 episodes, 9 skips, 4 pops, ghost 1.01; tab, unfold, tab-return, unfold-scrub
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `22∞` · jets · plane, zoom 1, picture
+  2752x1788 and 2237x1453; 2 episodes, 5 skips, 0 pops, soft; catalog
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `∞*∞` · jets · disc, zoom 1 to 1.34, picture
+  2237x1453 and 2752x1788; 10 episodes, 19 skips, 2 pops, ghost 0.55, soft; drag, tc, centre, surface-turn, info
+- and 5 more views
+- nearest to the note: episode 15388 on iPad · Chrome 159 · GPU, ended 09:36:52, `*×` · jets · riemann, 20 skips and
+  2 pops in 1522 frames. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*x&e=2&chart=riemann&print=jets&tc=c2.1.0_t2.1.0&v=-2.7009853_-4.0635364_0&ball=-0.4630974_0.745521_0.3902657_0.2782661&z=1.506&eye=1.82_-0.106_0.91_-0.145
+  . Replay: `node tools/repro-episode.mjs 15388`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797269573000&bucketTo=1797270053000&compact=1&limit=200`
+
+**The build first.** Both were spoken at build `b55130d`, which had neither the Jets' soft end nor the ghost count's mend:
+those were built on Sunday (the entries of Sun 13 Dec, 08:16 and 10:11) and paused for the refactor before they went out.
+The board files both notes under the first of them, n-1213-081618. They are the same fault on the page he had, seen on
+two more surfaces, and the second names a thing that entry had only measured on a phone: the pace.
+
+**The class.** That entry's: a moving picture of the fluid, on every chart of the three geometries, at his three sizes.
+His two views are a chart drawn in two passes (the disc) and one drawn in a single pass (Riemann's sphere of a flat
+pattern), both on the iPad.
+
+**Reproduced**, on the page as he had it and on the page that goes out with this entry: his two views at the iPad's
+size, in strokes at an even pace (Chromium on the mini, a stepped clock, the page's own meter, which counts a ghost
+from 0.40).
+
+| His view | CSS px a frame | moving frames counted: before | now | the worst frame: before → now |
+|---|---|---|---|---|
+| `∗∞∞∞`, the disc (09:34) | 14 | 0 of 17 | 0 of 17 | 0.30 → 0.23 |
+| | 30 | 12 of 20 | 0 of 20 | 0.52 → 0.29 |
+| | 50 | 14 of 21 | 1 of 21 | 0.55 → 0.41 |
+| | 80 | 16 of 21 | 2 of 21 | 0.55 → 0.45 |
+| `∗×`, Riemann's sphere (09:36) | 9 | 11 of 14 | 0 of 14 | 0.55 → 0.32 |
+| | 13.5 | 13 of 16 | 0 of 16 | 0.57 → 0.35 |
+| | 16 | 14 of 16 | 0 of 16 | 0.56 → 0.35 |
+| | 20 | 14 of 17 | 0 of 17 | 0.59 → 0.35 |
+| | 36 | 16 of 19 | 0 of 19 | 0.57 → 0.35 |
+| | 60 | 17 of 20 | 0 of 20 | 0.52 → 0.31 |
+| | 100 | 17 of 20 | 1 of 20 | 0.55 → 0.42 |
+
+His iPad had graded the first view 0.55 and the second 1.2. No pop was counted in either, but for one at 50 px a frame
+on `∗∞∞∞` (of the kind the page names `child-init`), before and now alike.
+
+**Why**, three things:
+
+- **The ghosts.** The fluid's shutter opened and shut at once, so a fast jet was a band with two hard ends (the entry of
+  Sun 13 Dec, 08:16). With the soft end the fast strokes of both views are counted in no frame, or in one or two of
+  twenty at the fastest paces, where two steps, the longest exposure the rule allows, still leave some.
+- **The count, on Riemann's sphere.** A stroke of 9 px a frame is too slow for a soft end, and on the dark ground a
+  tablet draws it now as it did, with the same seven moments a frame. It was counted in 11 of 14 frames and is counted
+  in none: the page had taken the gaps between the moments of a one-pass chart for visible as soon as they passed a
+  pixel (the entry of Sun 13 Dec, 10:11). How much of the 1.2 his iPad reported was that, the record cannot say.
+- **The pace.** Riemann's sphere of a flat pattern is drawn in one pass, and every moment of the exposure is folded
+  into the piece at every pixel of the picture. His iPad drew that view at 50 pictures a second, with up to 72 moments
+  a frame (episode 15388).
+
+**Built for the pace: the soft end costs these views nothing more.** As the soft end was first laid, its moments were
+counted over the whole exposure, 1.35 px apart, and the exposure is up to twice as long: his view had 24 or 25, 54 and
+72 moments a frame at 20, 36 and 60 px a frame, where it had had 15, 27 and 45. The ghosts went, and the view he had just
+called slow would have cost up to twice as much. Now a phone and a tablet count a one-pass chart's moments by the
+frame's own way once the soft end is half a step or more: as many as before the soft end, spread over the whole
+exposure, up to twice as far apart (`chartShutterTaps` in `src/plan-fluid-render.js` for the projected charts of flat
+patterns, `peirceTaps` in `src/plan-fluid-sphere.js` for Peirce's chart). A shorter soft end keeps the whole count,
+and so does a desktop.
+
+| CSS px a frame | 9 | 13.5 | 16 | 20 | 36 | 60 | 100 |
+|---|---|---|---|---|---|---|---|
+| moments a frame, before | 7 | 10 | 12 | 15 | 27 | 45 | 72 |
+| moments a frame, now | 7 | 11 | 16 | 15 | 27 | 45 | 72 |
+
+Half a step is where the fewer moments stop showing, by the page's model of the eye swept over every half pixel of
+pace from 4 to 130 px a frame at picture spans of 421, 744, 864 and 1,376 px: from half a step of soft end on they add
+0.07 to the score at most (at the phone's span; 0.04 at the others), under it up to 0.25 (0.39 at 13 px a frame at a
+span of 744, where a ghost is counted from 0.40). The first table's "now" was read with the fewer moments.
+
+**Not mended: the pace itself.** This keeps the soft end from making his view slower. It does not make it faster than
+it was that morning. The mend is a shutter of several passes for the one-pass charts, as the globe has, which is not
+built (`QUEUE.md`, item 17).
+
+**Checked.** The plans of both levers against their twins on every cell (`test/plan-fluid-render.test.js`,
+`test/plan-fluid-sphere.test.js`: 646,272 cells of `peirceTaps`), with two tests more of a phone, a tablet and a
+desktop on both sides of half a step (`test/fluid-soft-end.test.js`); every spoiling of the two levers fails a test
+(`tools/plan-mutate.mjs`: 746 and 459, none lived); the strokes of the table.
+
+**Not tried.** His iPad: no frame count from it since the note, and no milliseconds from any device. Safari.
+
+**Waiting for his look**, on the iPad in Chrome: a scroll over
+[his view of `∗∞∞∞`](https://yaroslavvb.github.io/orbiflow/#k=*iii&p=k0-k1-k2&c=&print=jets&v=0_3.0967218387_1.1501287204_-0.2085237874&eye=-0.128_-0.029_0.91_0.835)
+and over
+[his view of `∗×` on Riemann's sphere](https://yaroslavvb.github.io/orbiflow/#k=*x&e=2&chart=riemann&print=jets&tc=c2.1.0_t2.1.0&v=-2.7009853_-4.0635364_0&ball=-0.4630974_0.745521_0.3902657_0.2782661&z=1.506&eye=1.82_-0.106_0.91_-0.145).
+The ghosts in the top line should stay at 0 in both. The second should scroll no slower than it did; it is not yet
+faster.
+
 ## Mon 14 Dec 2026, 09:54 Pacific, typed in a session — Telemetry findability, Pixel & iPad slowness capture, and The State of Jerk
 
 > Look at my telemetry and performance requests, and update "the state of jerk". Most importantly, make sure that the telemetry properly reflects problems I've observed -- make sure you can find the telemetry every time I complain about something being slow, and make sure the telemetry properly captures it. Introduce fixes into the telemetry if necessary. I'm particularly interested in the Pixel devices and iPads. After that, update "the state of jerk"
@@ -10570,6 +11170,9 @@ info, surface-turn, drag, centre
 - nearest to the note: episode 15388 on iPad · Chrome 159 · GPU, ended 09:36:52, `*×` · jets · riemann, 20 skips and
 2 pops in 1522 frames, 50.5 fps@60Hz, i95=24.28/iWorst=40.3ms, workMax=41.36ms, hoMax=8.76ms, gpuQ=39.9ms,
 slowFrames=39, anomalies=1(moderate-ghosting). [His view](<https://yaroslavvb.github.io/orbiflow/#k=*x&e=2&chart=riemann&print=jets&tc=c2.1.0_t2.1.0&v=-2.7009853_-4.0635364_0&ball=-0.4630974_0.745521_0.3902657_0.2782661&z=1.506&eye=1.82_-0.106_0.91_-0.145>). Replay: `node tools/repro-episode.mjs 15388`
+
+**Answered** for the pace in the entry of Mon 14 Dec 2026, 09:34 and 09:36, above ("The Jets ghost on `∗∞∞∞`, and `∗×` on
+Riemann's sphere scrolls slowly"): the Jets' one pass on a phone and a tablet, with the view that waits for his look.
 
 ## Mon 14 Dec 2026, 08:03, spoken — [n-1214-080312](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-080312)
 
@@ -11137,6 +11740,160 @@ With a long hyperbolic walk, normalizing a distant matrix can amplify rounding e
 **Class and principles 0 and 10.** A request for spatial contrast between neighbouring items had been counted as partly detected because the rim changed brightness in time. The daily report now treats this as a feature request. Checked adjacent and neighbouring shapes, both spellings of colour, and a separate change in brightness. Pebbles colouring remains open.
 
 **Waiting for his look** on the M5 at [33, Pebbles on the globe](https://yaroslavvb.github.io/orbiflow/#k=33&print=pebbles&chart=globe).
+
+## Mon 14 Dec 2026, 09:55, typed in a session · Draw and the ghost meter go on, beside the refactor
+
+> Continue this work (draw and ghosting meter), make sure to use the Orbiflow page to coordinate within other sessions.
+
+**The class.** Work that was paused for the refactor and has to land on a page that other sessions are changing. Two
+features, each with its own request and its own entry: Draw, a new print, and the Jets' soft end with the ghost count's
+two false alarms. Neither is a refactor: both change what the page shows.
+
+**Where each is recorded.**
+
+- Draw: the entry of Sat 12 Dec, 19:51 (n-1212-195137), "Mon 14 Dec".
+- The Jets' soft end: the entry of Sun 13 Dec, 08:16 (n-1213-081618), "Mon 14 Dec", and his two notes from the iPad of
+  that morning, the entry of Mon 14 Dec, 09:34 and 09:36.
+- The ghost count: the entry of Sun 13 Dec, 10:11 (n-1213-101140), "Mon 14 Dec".
+
+**How it was coordinated.**
+
+- **On the hub**, the three claims in its Discussion, each with a line of where it stood while the work waited for its
+  turn, and the Log's entries when it was out.
+- **On the refactor's coordination board** (`docs/reports/refactor/README.md`): two lanes named as features, with the
+  files each holds. No file was edited on `main`. The lander was asked how a change of frames is to be proven for a
+  feature, and answered: golden frames in the five classes against `main` (Draw: no cell the two have in common may
+  differ; the Jets: only the fluid's moving cells, each named with its reason), the whole unit suite, the whole browser
+  check, and the tape of what the graphics chip is asked. At about 14:10, with one class of the five recorded, he said
+  golden frames are for a refactor and not asked of a feature (the entry of that minute), and the rest was stopped.
+  The landing was taken in the slot the lander gave, after its own lane, under the board's lock, and given back.
+- **`main` moved five times under the work**: two landings of the refactor; between them five commits of the
+  telemetry's session at 12:19, which nobody on the board had known of; at about 14:17, under the landing's lock,
+  twelve commits of sessions that do not use the board (`d73dbd9`: new meters of the picture with their detectors, and
+  edits in 21 files of `src/`, the Clocks' view and the discs' painters among them); and at 15:22, as the gate on
+  those ended, seven more of one of those sessions (`74888ea`: the device's load beside the skips in each episode, in
+  `src/skip-log.js` and a new `src/load-context.js`, with its reading in the collector and the daily page). The stack
+  was laid again on each. The telemetry's had changed the Clocks' loop, and Draw's loop, written from it, had to
+  follow (Draw's entry, "Draw's own motion is frames to the meters"). The twelve applied without a conflict in the
+  code, and the whole gate ran again on the tree with them, because none of the twelve had run the whole browser
+  check. A notice of the landing went into the hub's Discussion then (topic #120), the place `AGENTS.md` sends every
+  session before it takes a request. The seven came twenty-five minutes after it, and four minutes later their session
+  wrote there that its next push waits for this landing. They touch no file of the series but this record and the list
+  of the tests' areas, and the patch laid on them is the one that had been gated, byte for byte, apart from those two
+  files. The gate ran a third time on that tree all the same: a build is stamped from a whole run of its own source.
+  The first laying on the seven was wrong, and was caught before the push: the last commit, the records, had been made
+  as the difference of two trees, which on a `main` that had moved took the seven commits back out (`LESSONS.md`,
+  section 6).
+
+**The gate**, on the code that landed. Nothing of it ran on a device of his. It ran whole three times: on the stack as
+it stood on `main` at 13:25; on the stack with the twelve commits of 14:17 under it; and on the stack with the seven
+of 15:22 under it too, which is the tree that landed.
+
+- **The whole unit suite.** On the tree that landed, on the mini in three minutes: 3,372 tests, 3,369 pass, none fail,
+  3 skipped (Playwright's WebKit and the private file of the nightly runs are not on this machine; one proof an
+  earlier commit took over). The two runs before it were on the M5. Before the twelve: 3,295 tests, 3,291 pass, 1
+  skipped, and 3 fail there by the machine alone and pass on the mini (the entry of 13:12, "Found on the way"). With
+  the twelve: 3,349 tests, 3,342 pass, 2 skipped, 5 fail: the same three, and two by that machine's load in that hour,
+  each of which passes alone on the mini (`test/page-tape.test.js`, 14 of 14: an old tree could not be unpacked, its
+  pipe closed; `collector/test/worker.test.js`, 40 of 40: a limit of 10 ms of the Worker's own time read 36 ms).
+- **The whole browser check**, through the ratchet. On the tree that landed, on the M5 with six workers in 19 minutes:
+  2,773 checks in 229 sections, and 14 more that this machine does not judge; 27 failing, each named in
+  `test/check-baseline.json`. One more failed in the whole run and passed when the ratchet ran its section again
+  alone, which it does by itself and does not count: the looks the meter has as WebKit beside those it has as
+  Chromium. Draw's six sections, 45 of 45. It ran twice there: the first run's verdict was no new failure too, and the
+  end of its print was lost over ssh (`LESSONS.md`, section 6). With the twelve under it and not yet the seven, on the
+  mini with four workers in 40 minutes: 2,771 checks in 229 sections, and 16 more that this machine does not judge; 30
+  failing, each named in `test/check-baseline.json`. Two more failed in the whole run and passed when the ratchet ran
+  their sections again alone, which it does by itself and does not count: a swipe under a finger in the catalogue, and
+  the Clocks under a two-finger zoom, whose zoom reached 4.6 of its 5.9 in the whole run, on a machine at a load of 20
+  to 50. Draw's six sections, 45 of 45. Before the twelve, on the M5 with six workers in 24 minutes: 2,783 checks in
+  229 sections, 33 failing, each named in `test/check-baseline.json`. One of the 33 was not on the list when the run
+  ended: "the stroke shows the ink it was drawn in", in the section of his notes of Wed 9 Dec on a subgroup of `∗238`.
+  Run alone six times by turns on a build of `main`'s own code and on a build of the landing's, that section failed in
+  5 of 6 on `main`'s and in 4 of 6 on the landing's (this check in 2 and in none; its sibling, "its images across the
+  mirrors", in 3 and in 2). It is `main`'s own, by turns, and both are named as flaky now with those runs as the
+  reason. Two more checks of that section failed in the runs alone and in no whole run; they are not named, and the
+  lander has them on the board.
+- **Draw's sweep at his screens, the pictures in WebKit and the stills**: Draw's entry (Sat 12 Dec, 19:51), "Checked
+  on the page that goes out": the last of them are of the tree with the twelve under it, and none of the tree with the
+  seven. His three views on the page that goes out: the Jets' entry (Sun 13 Dec, 08:16) and the entry of 09:34 and
+  09:36.
+- **Golden frames and the tape** were stopped at his word with one class of five recorded (the entry of 14:10); what
+  that class said is in Draw's entry and in the Jets'.
+
+**Not tried.** Both iPads, both Pixels, the laptop's own screen, Safari. Milliseconds on any device since Sunday's
+on the Pixel 9.
+
+## Mon 14 Dec 2026, about 13:12, typed in a session · The M5 may run tests when the mini is overloaded
+
+> Feel free to use the M5 for testing when Mini is overloaded.
+
+and two minutes later:
+
+> ssh m5 should reach it.
+
+**The class.** Where batch work may run. The rule until then: none on his laptop, idle or not (his rule of Sun 1 Nov
+2026, after tests left there had filled its memory; `AGENTS.md`, the verification commands), and a guard on his
+machines refuses it. This word opens the laptop for one kind of work, tests, in one case, the mini overloaded.
+
+**Read as** (the session's reading, his to correct): tests only, which are the unit suite, the browser checks, golden
+frames and the tape; not a build that goes out, not a loop of timings, not other batch work; only while the mini is
+overloaded; under a limit of memory and of time, at a low priority, two or three heavy jobs at once, because it is
+the machine he works on. A time read there is the laptop's and says nothing of the mini's.
+
+**What it was for.** From 12:45 to 13:10 the mini stood at a load of 40 to 55 with two gates on it, the refactor's and
+this session's: a whole unit suite waited ten minutes for its turn, and four checks of the refactor's gate had failed
+by the load alone that noon.
+
+**Done.**
+
+- This session's gate went to the M5 at 13:20, in a worktree of its own there, through the refactor's two wrappers (a
+  run under a limit of memory and of time, at a low priority, in a queue of five heavy jobs): the whole unit suite in
+  93 s, where the mini had taken 303 s an hour before.
+- `AGENTS.md`: the line "No batch work on his laptop, idle or not" has the exception with his words, and its changelog
+  the entry.
+- The refactor's second session had the like from him at 13:19, for the M5 and for his lab's machines (by its note on
+  the board), and wrote it into the board's rules for every lane.
+
+**Found on the way.** Three unit tests fail on the M5 and pass on the mini, by the machine and not the tree: one of
+`test/meter-tape.test.js` (`--compare`'s note on the Math books names two keys there and three on the mini; the M5's
+Node is 26.6, the mini's 26.13) and two of `tools/jerk-daily/test/mini.test.mjs` (the M5 has no `timeout` command).
+A whole unit run there is read with those three known.
+
+**Not tried.** Whether the browser check's timing sections read on the M5 as they do on the mini; a run while he
+works on it.
+
+## Mon 14 Dec 2026, about 14:10, typed in a session · Golden frames are for a refactor, and not asked of a feature
+
+> The golden frames were overkill, the point of golden frames is to simply refactor during regular feature development. It just slows things down.
+
+He typed it to the session that was landing Draw and the Jets' soft end, while it recorded golden frames of three
+trees in five device classes: the proof the refactor's lander had asked of a feature (the entry of 09:55, "How it was
+coordinated").
+
+**The class.** How a change is proved before it lands, by what it is meant to do. A change meant to leave every frame
+as it was (a refactor, a move, a take-out) is proved by frames that stay the same. A feature changes frames on
+purpose: frames that differ prove nothing about it. His sentence reads two ways (golden frames are there so that a
+refactor can go on beside feature work; or, they are for refactoring, and in feature work they only slow things
+down), and both ask the same of a feature's landing.
+
+**Done.**
+
+- The session stopped its golden-frame runs on the M5 and on the mini. With them it stopped the tape of what the
+  graphics chip is asked, 408 of its 3,381 cells in, as the same kind of proof: that is the session's reading, not
+  his word. The five classes of three trees were about two and three quarter hours of the two machines, and 65
+  minutes of it had run.
+- The lander was told on the refactor's board, whose rule for a feature is the lander's to change.
+- `AGENTS.md`, "Working without him", has "Golden frames prove a refactor, not a feature" with his words, and its
+  changelog the entry.
+- The landing went on what had run: the whole unit suite, the whole browser check, Draw's sweep at his screens and
+  the stills (the entry of 09:55, "The gate").
+
+**What the one finished class said**, kept because it was paid for: at the laptop's size Draw changes no frame of the
+382 cells the page had before it, and the Jets' soft end changes 32 of them, each a cell of the Jets (Draw's entry and
+the Jets', "Checked on the page that goes out").
+
+**Not tried.** The other four classes (the tablet's and the three of a phone), for either change.
 
 ## Mon 14 Dec 2026, 15:03, spoken — [n-1214-150326](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-150326)
 

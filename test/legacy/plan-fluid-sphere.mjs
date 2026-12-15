@@ -126,25 +126,6 @@ export function dyeFaceRes({ curLowTier, isPhone, isTouch, glGpuClass, tier, G, 
   return wantDyeRes;
 }
 
-/**
- * Whether a moving frame's moments are averaged in linear light. The line hands the value to gl.uniform1f, where the
- * program has the uniform: here it has, and the stand-in keeps what the call is handed.
- */
-export function linearLight({ isPhone, dark }) {
-  const u = { uLinearLight: 'the uniform' };
-  let handed;
-  const gl = { uniform1f: (where, value) => { handed = value; } };
-  //<<< src/fluid-sphere-gl.js:1524-1529
-        // A moving frame's moments are averaged in linear light, each coloured first, on the dark ground: there the
-        // averaged dye kept 77 to 85 % of the light at Play x16 and this keeps 99 to 104 % (the pixel measure of Sat
-        // 12 Dec 2026). On the light ground the averaged dye already keeps it (0.996 to 1.009), and the same measure
-        // read the linear average no better there (the Jets 1.36 -> 1.67, the plain fluid 0.60 -> 0.61), so it stays
-        // as it was. Not on a phone yet either: a colouring for every moment of every pixel, unmeasured on one.
-        if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, (isPhone || !dark) ? 0.0 : 1.0);
-  //>>>
-  return handed;
-}
-
 /** The moments of the moving sphere's two-pass shutter in this frame (the helper is the first block, as git has it). */
 export function shutterMoments({ canTentChart, travelPx, isPhone, tier }) {
   //<<< src/fluid-sphere-gl.js:78-89
@@ -192,13 +173,20 @@ export function directMoments({ plan, sLen, globe, travelPx, directTaps }) {
 }
 
 /** The moments of the one-pass shutter, and whether they are jittered, when Peirce's chart slides. */
-export function peirceTaps({ Gs, peirceTravelPx, isPhone, nTaps, dispTaps, dispNoJit }) {
+export function peirceTaps({ Gs, peirceTravelPx, isPhone, isTouch, nTaps, dispTaps, dispNoJit, peirceStepPx }) {
   //<<< src/fluid-sphere-gl.js:1631-1634
         if (Gs.chartId === 2 && peirceTravelPx > 0.35) {
           const cap = isPhone ? 24 : 64;
           dispTaps = Math.max(nTaps, Math.min(cap, Math.ceil(peirceTravelPx / 1.35)));
           dispNoJit = (peirceTravelPx / dispTaps) <= 1.8;
   //>>>
+    // (not of BASE: a touch screen's count, Mon 14 Dec 2026, in its own words here: on a phone and a tablet, from half
+    //  a step of soft end on, the moments are as many as the slide's own way asks, `peirceStepPx`, over the whole
+    //  exposure, `peirceTravelPx`)
+    if ((isPhone || isTouch) && peirceTravelPx >= 1.5 * peirceStepPx) {
+      dispTaps = Math.max(nTaps, Math.min(isPhone ? 24 : 64, Math.ceil(peirceStepPx / 1.35)));
+      dispNoJit = (peirceTravelPx / dispTaps) <= 1.8;
+    }
   }
   return { dispTaps, dispNoJit };
 }

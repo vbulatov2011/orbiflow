@@ -23,7 +23,7 @@ export const SPHERE_ZOOM_FLAG = defineFlag('fluid.sphereZoom', true, {
 });
 
 export const SPHERE_ZOOM_TAU_S = 0.26;
-export const MAX_SPHERE_ZOOM_GROUP = 128;
+export const MAX_SPHERE_ZOOM_GROUP = 512;      // (as many as the whole sphere's own solver takes)
 const FOLD_LUT_RES = 128;
 const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -82,6 +82,8 @@ vec2 pullBackSphereVel(mat3 Bnow, mat3 Bprev, vec2 wNow, vec2 wPrev, vec2 vPrev)
 
 const SAMPLE_CRISP_S_GLSL = buildSampleCrispGLSL({ fnName: 'sampleDyeCrispS', fixedCrisp: '0.45' });
 
+// For each place of the sphere, the element that brings it home to the base cell: where that is (xy), which element it is
+// (its number + 1, with the sign of its determinant) and how far the place is from the next cell.
 const SPHERE_ZOOM_BAKE_FOLD_FS = GLSL_HDR + `
 uniform sampler2D uGroupTex;
 uniform int uGroupCount;
@@ -100,7 +102,7 @@ void main() {
   float secondD = -1e9;
   vec3 bestP = p;
   float bestDet = 1.0;
-  for (int i = 0; i < 128; i++) {
+  for (int i = 0; i < ${MAX_SPHERE_ZOOM_GROUP}; i++) {
     if (i >= uGroupCount) break;
     vec4 r0 = texelFetch(uGroupTex, ivec2(i, 0), 0);
     vec4 r1 = texelFetch(uGroupTex, ivec2(i, 1), 0);
@@ -111,7 +113,7 @@ void main() {
       secondD = bestD;
       bestD = dp;
       bestP = gp;
-      bestDet = r0.w;
+      bestDet = r0.w * float(i + 1);
     } else if (dp > secondD) {
       secondD = dp;
     }
@@ -338,6 +340,29 @@ export const SPHERE_ZOOM_SHADERS = Object.freeze({
   SPHERE_ZOOM_COMPOSITE_FS,
 });
 
+// A place of the window, brought home. A packet carries the copies of its spot about the base cell, twelve at most, and the
+// window may show any part of the sphere: at rest in the stereographic view it shows nearly all of it. The whole sphere's
+// solver brings each place home before it reads its ink. This one laid the spots where the packet had them and nowhere else,
+// so that of the sixty copies of 532 the twelve had the jets' light and the others only what the two layers share, a dim
+// picture of it, until a drag took the window off (seen Sun 13 Dec 2026, in stills of the stereographic view at his phone's
+// size). The element comes from a table of 128 by 128 places: at a wall it may be the neighbour's, and the place then comes
+// home to just outside the cell, where the twelve copies reach too.
+const SPHERE_HOME_GLSL = `
+uniform sampler2D uFoldOctTex;
+uniform sampler2D uGroupTex;
+uniform int uUseFold;
+vec3 sphereHome(vec3 p, out vec3 r0, out vec3 r1, out vec3 r2) {
+  r0 = vec3(1.0, 0.0, 0.0); r1 = vec3(0.0, 1.0, 0.0); r2 = vec3(0.0, 0.0, 1.0);
+  if (uUseFold == 0) return p;
+  int k = int(abs(textureLod(uFoldOctTex, octEncode(p), 0.0).z) + 0.5) - 1;
+  if (k < 0) return p;
+  r0 = texelFetch(uGroupTex, ivec2(k, 0), 0).xyz;
+  r1 = texelFetch(uGroupTex, ivec2(k, 1), 0).xyz;
+  r2 = texelFetch(uGroupTex, ivec2(k, 2), 0).xyz;
+  return vec3(dot(r0, p), dot(r1, p), dot(r2, p));
+}
+`;
+
 const SPHERE_ZOOM_SPLAT_VEL_FS = GLSL_HDR + `
 uniform sampler2D uTarget;
 uniform int uRes;
@@ -347,7 +372,7 @@ uniform int uSplatCount;
 uniform vec4 uSplatPR[24];
 uniform vec3 uSplatV3[24];
 out vec4 o;
-` + SPHERE_COMMON_GLSL + `
+` + OCT_ENCODE_DECODE_GLSL + SPHERE_COMMON_GLSL + SPHERE_HOME_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = (vec2(ij) + 0.5) / float(uRes);
@@ -356,19 +381,18 @@ void main() {
   vec3 e1w = normalize(uBNow * sE1Vec(w));
   vec3 e2w = normalize(uBNow * sE2Vec(w));
   vec2 vel = texelFetch(uTarget, ij, 0).xy;
+  vec3 r0, r1, r2, home = sphereHome(pWorld, r0, r1, r2), push = vec3(0.0);
   float minR = 1.15 * (2.0 * uHalfR / float(uRes)) * lamSW(w);
   for (int i = 0; i < 24; i++) {
     if (i >= uSplatCount) break;
     vec4 pr = uSplatPR[i];
     float rEff = max(pr.w, minR);
-    vec3 d = pWorld - pr.xyz;
+    vec3 d = home - pr.xyz;
     float arg = dot(d, d) / max(1e-6, rEff * rEff);
-    if (arg < 14.0) {
-      float wt = exp(-arg);
-      vec3 vk = uSplatV3[i];
-      vel += wt * vec2(dot(vk, e1w), dot(vk, e2w));
-    }
+    if (arg < 14.0) push += exp(-arg) * uSplatV3[i];
   }
+  push = r0 * push.x + r1 * push.y + r2 * push.z;      // (the push at home, carried back to where the place stands)
+  vel += vec2(dot(push, e1w), dot(push, e2w));
 ` + clampVelGLSL('vel') + `
   o = vec4(vel, 0.0, 1.0);
 }`;
@@ -384,18 +408,18 @@ uniform vec4 uSplatPR[24];
 uniform vec4 uPktColor[8];
 uniform vec2 uPktRange[8];
 out vec4 o;
-` + SPHERE_COMMON_GLSL + ZOOM_SPLAT_INK_GLSL + `
+` + OCT_ENCODE_DECODE_GLSL + SPHERE_COMMON_GLSL + SPHERE_HOME_GLSL + ZOOM_SPLAT_INK_GLSL + `
 void main() {
   ivec2 ij = ivec2(gl_FragCoord.xy);
   vec2 uv = (vec2(ij) + 0.5) / float(uRes), w = uvToW(uv, uHalfR);
-  vec3 pWorld = normalize(uBNow * stereoToS2(w));
+  vec3 r0, r1, r2, home = sphereHome(normalize(uBNow * stereoToS2(w)), r0, r1, r2);
   vec4 cur = texelFetch(uTarget, ij, 0);
   float minR = 0.85 * (2.0 * uHalfR / float(uRes)) * lamSW(w);
 ` + buildZoomSplatPktLoopGLSL({
   maxPkt: 8,
   maxCopy: 24,
   copies: 'uSplatPR',
-  argExpr: 'dot(pWorld - uSplatPR[i].xyz, pWorld - uSplatPR[i].xyz) / r2',
+  argExpr: 'dot(home - uSplatPR[i].xyz, home - uSplatPR[i].xyz) / r2',
   boostScale: '0.35',
   boostCap: '0.14',
 }) + `
@@ -615,6 +639,13 @@ export function createFluidSphereZoomGL(
       rt.setPassState();
       const { vel, dye } = rt.getFbos();
       const bNowCol = toColMajor3(curB, mat3Scratch);
+      const bindHome = (u) => {
+        gl.uniform1i(u.uFoldOctTex, foldOctFbo.attach(1));
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D, groupTex);
+        gl.uniform1i(u.uGroupTex, 2);
+        gl.uniform1i(u.uUseFold, curGroupCount > 1 ? 1 : 0);
+      };
       let didAny = false;
       let copyCount = 0;
       let pktCount = 0;
@@ -628,6 +659,7 @@ export function createFluidSphereZoomGL(
           gl.uniform1i(splatVelP.u.uRes, SIM_RES);
           gl.uniform1f(splatVelP.u.uHalfR, curHalfR);
           gl.uniformMatrix3fv(splatVelP.u.uBNow, false, bNowCol);
+          bindHome(splatVelP.u);
           gl.uniform1i(splatVelP.u.uSplatCount, copyCount);
           gl.uniform4fv(splatVelP.u.uSplatPR, splatPRBuf);
           gl.uniform3fv(splatVelP.u.uSplatV3, splatV3Buf);
@@ -640,6 +672,7 @@ export function createFluidSphereZoomGL(
         gl.uniform1i(splatDyeP.u.uRes, DYE_RES);
         gl.uniform1f(splatDyeP.u.uHalfR, curHalfR);
         gl.uniformMatrix3fv(splatDyeP.u.uBNow, false, bNowCol);
+        bindHome(splatDyeP.u);
         gl.uniform1i(splatDyeP.u.uCopyCount, copyCount);
         gl.uniform1i(splatDyeP.u.uPktCount, pktCount);
         gl.uniform4fv(splatDyeP.u.uSplatPR, splatPRBuf);
@@ -807,7 +840,7 @@ export function createFluidSphereZoomGL(
         curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU), vt,
         velLock: Math.min(0.85, (1.8 + 12.0 * lockFrac) * dt),
         dyeLock: Math.min(0.78, (anchorRate + 12.0 * lockFrac) * dt),
-        anchorRate,
+        anchorRate, seepRate: st.seepRate, seepCap: st.seepCap,
         simTime,
         dyeAdvect,
         multiscale,

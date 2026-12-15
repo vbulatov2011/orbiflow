@@ -376,6 +376,8 @@ export function createFluidLoop(deps) {
           ? (fluidMode === 'draw'
             ? 'The pattern, fluid simulation. Drag to paint symmetric fluid on the surface. With the scissors on, tap a feature to choose it.'
             : 'The pattern, fluid simulation. Drag to slide it. With the scissors on, tap a feature to choose it.')
+          : printKind === 'draw'
+          ? 'The pattern, your drawing: what is drawn in one copy of the surface stands in every copy. With a tool of the Draw bar, drag to draw, to rub out, or to stand a wheel, a cannon or a pulse; with its hand, drag to slide the picture. Two fingers always slide it.'
           : 'The pattern. Drag to slide it. With the scissors on, tap a collar or a belt to choose that feature.',
       );
     }
@@ -991,7 +993,7 @@ export function createFluidLoop(deps) {
         fluidWas.shut = true;
         // (the held blur fades by the same part each beat: 0.85 of its exposure, then 0.60. Read from `open` alone
         //  the second beat, 1.2, was longer than the first, 0.85, and longer than the step it fades from.)
-        return { before: lastShutHold.before, open: holdOpen, taps: lastShutHold.taps, exposed: lastShutHold.exposed * decay };
+        return { before: lastShutHold.before, open: holdOpen, taps: lastShutHold.taps, exposed: lastShutHold.exposed * decay, shutter: shutterCfg };
       }
       lastShutHold = null;
       return null;
@@ -1005,7 +1007,8 @@ export function createFluidLoop(deps) {
     } else {
       lastShutHold = null;
     }
-    return { before, open, taps, exposed };
+    // (`shutter`: the motion setting, in frames, by which a fast frame's exposure gets its soft end: exposure.js)
+    return { before, open, taps, exposed, shutter: shutterCfg };
   }
 
   function buildRenderOpts(W, H, dpr, picToDom, zoomVal, m, disc, extra = null) {

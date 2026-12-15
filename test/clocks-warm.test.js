@@ -418,6 +418,8 @@ test('clocks-shutter-gl weighs every moment of every chart by the exposure\'s sh
   // the page tells its meter the exposure's length and the moments in one step of it
   const page = readFileSync(new URL('../src/page.js', import.meta.url), 'utf8');
   assert.ok(page.includes('effectiveTaps: Math.max(1, Math.floor(taps / steps)), blurPasses: clocksView.shutterPasses(), blurSteps: steps'));
+  // (Draw, whose shutter is of the same make, goes round the pane in a block of its own and tells the meter the same of its own passes)
+  assert.ok(page.includes('effectiveTaps: Math.max(1, Math.floor(taps / steps)), blurPasses: drawView.shutterPasses(), blurSteps: steps'));
 });
 
 test('a soft exposure on the globe is collected from up to twelve short ones, as many moments as were asked or more', () => {

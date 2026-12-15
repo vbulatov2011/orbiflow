@@ -49,6 +49,8 @@ import { tcGroup } from './tc-kernel.js';
 import { createTcDialog } from './tc-ui.js';
 import { createTcOverlay } from './tc-over.js';
 import { createClocksView } from './clocks-view.js';
+import { createDrawView } from './draw-view.js';
+import { createDrawUi } from './draw-ui.js';
 import { marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { PLAY, createPlayController } from './play-controller.js';
@@ -172,7 +174,7 @@ const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName ==
 const unslide = () => { if (slid !== null) { slid = null; sayAnew(); } };
 
 const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
-const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'waves', 'clocks'];
+const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'waves', 'clocks', 'draw'];
 // (The Geodesics print, travellers along straight lines from every feature on the Jets' engine, came on Wed 9 Dec
 // 2026 and left the page on Fri 11 Dec: his note of 12:09, "I can get rid of the geodesics. Geodesics looks kind of
 // weird", then his word that afternoon, "remove geodesics". An address that still names it opens the surface's own
@@ -190,6 +192,14 @@ const isWavesPrint = (kind) => kind === 'waves';
  * its marks. It takes an assignment of "Time + Color", as the Jets do, and has it exactly.
  */
 const isClocksPrint = (kind) => kind === 'clocks';
+/**
+ * The Draw print (`draw-view.js`, `draw-ui.js`; his note of Sat 12 Dec 2026, 19:51, and his typed ask of 21:20): what
+ * he draws on the picture, in every copy of the surface's piece, with things that move by themselves (a wheel, a
+ * cannon, a pulse). On a canvas of its own under the marks, as the Clocks are (motifs.js, usesScrollLayout), and it
+ * takes an assignment of "Time + Color" as they do: a copy shows a thing in the colour the assignment carries its
+ * colour to, as the home copy had it that copy's part of the period earlier.
+ */
+const isDrawPrint = (kind) => kind === 'draw';
 const jetsLike = (kind) => kind === 'jets' || isWavesPrint(kind);
 const enginePrint = (kind) => (isWavesPrint(kind) ? 'jets' : kind);
 // Figures fitted to individual features. Scrolls now uses the Clocks layout.
@@ -212,7 +222,7 @@ const rosetteFlows = (model) => isRosette(model) && rosetteStreams(model.st.rose
 const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'jets' : FIGURE_PRINT) : isFrieze(model) ? FIGURE_PRINT : 'chain');
 // (the Clocks stand on a rosette that has the fluid's piece, a scroll in each of its wedges: tc-kernel.js, tcGroup.
 // One of more than twelve symmetries has no such piece, and the Clocks would be a choice that draws nothing.)
-const noPrintOn = (model, kind) => isRosette(model) && kind !== 'scrolls' &&
+const noPrintOn = (model, kind) => isRosette(model) && kind !== 'scrolls' && !isDrawPrint(kind) &&
   !figured(kind) && (!(kind === 'fluid' || jetsLike(kind) || isClocksPrint(kind)) || !rosetteFlows(model));
 const HOME_PRINT = 'jets';
 let printWant = HOME_PRINT;
@@ -391,10 +401,16 @@ disc = createDisc($('c2'), {
     return res;
   },
   isWheelZoomKey: () => zKeyHeld,
-  isPainting: () => fluid.isPainting(),
-  onPaintStart: (at, pointerId, localXY, t) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordAction('paint'); fluid.onPaintStart(at, pointerId, localXY, t); },
-  onPaintMove: (fromPt, toPt, pointerId, localXY, t) => fluid.onPaintMove(fromPt, toPt, pointerId, localXY, t),
-  onPaintEnd: (pointerId, wasTap, pt, unit, screenXY) => fluid.onPaintEnd(pointerId, wasTap, pt, unit, screenXY),
+  // (a drag paints the Fluid and the Jets, and draws where Draw is the print: draw-ui.js)
+  isPainting: () => painting(),
+  onPaintStart: (at, pointerId, localXY, t, ev) => {
+    const sl = pageFidelity.getSkipLog();
+    if (isDrawPrint(print.kind)) { if (sl) sl.recordAction('draw'); drawUi.onPaintStart(at, pointerId, localXY, t, ev); return; }
+    if (sl) sl.recordAction('paint');
+    fluid.onPaintStart(at, pointerId, localXY, t);
+  },
+  onPaintMove: (fromPt, toPt, pointerId, localXY, t, ev) => (isDrawPrint(print.kind) ? drawUi.onPaintMove(fromPt, toPt, pointerId, localXY, t, ev) : fluid.onPaintMove(fromPt, toPt, pointerId, localXY, t)),
+  onPaintEnd: (pointerId, wasTap, pt, unit, screenXY, ev) => (isDrawPrint(print.kind) ? drawUi.onPaintEnd(pointerId, wasTap, pt, unit, screenXY, ev) : fluid.onPaintEnd(pointerId, wasTap, pt, unit, screenXY)),
 });
 
 const chainGl = stage2 ? stage2.querySelector('canvas.chain-gl')?.getContext('webgl2') : null;
@@ -458,6 +474,7 @@ const pageFidelity = createPageFidelity({
   getPrint: () => print,
   getDisc: () => disc,
   getFluid: () => fluid,
+  isDrawPainting: () => isDrawPrint(print.kind) && drawUi.isPainting(),
   getChainGl: () => chainGl,
   getClocksView: () => clocksView,
   getMotionPacer: () => motionPacer,
@@ -765,6 +782,9 @@ function rowKeys() {
 }
 
 let cuffSet = false;
+// (Draw's bar is told when the scissors go on or off: the page is laid out anew, and the bar has another place. Set
+// once the bar exists)
+let drawSync = null;
 function setDecompose(on, quiet = false) {
   ensureGeoFresh();
   on = !workEl || !!on;
@@ -791,6 +811,7 @@ function setDecompose(on, quiet = false) {
   if (shown2() && paneBridge.stale) { paneBridge.stale = false; paneBuild(false, true); }
   stage.setCuff(on, still || !cuffSet);
   redrawAll();
+  if (drawSync) drawSync();
   if (!quiet) { address(); if (on) chromeUI.reveal($('bench')); }
 }
 
@@ -1370,8 +1391,8 @@ const playCtrl = createPlayController({
   getPaneState: () => ({ paneOn: paneBridge.on, paneB: paneBridge.B, setPaneB: (v) => { paneBridge.B = v; } }),
   getSlideUntil: () => slideUntil, getGone: () => gone, resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; clocksCamAnew(); }, resetHome: () => { home = ORIGIN.slice(); },
   getSkipLog: () => pageFidelity.getSkipLog(), getGoBtn: () => $('go2'),
-  isAnimatedPrint: () => isClocksPrint(print.kind) || (fluidy() && fluid.hasDomain() && fluid.isActive()),
-  onPrintPause: (on, time) => clocksView.pause(on, time),
+  isAnimatedPrint: () => isClocksPrint(print.kind) || isDrawPrint(print.kind) || (fluidy() && fluid.hasDomain() && fluid.isActive()),
+  onPrintPause: (on, time) => { clocksView.pause(on, time); drawView.pause(on, time); },
   orderAt, playable, moveStep, movePattern, turnPattern, fenceFlat, settleAll, panePush, refreshPreview,
   fluidMarkDirty: () => fluid.markDirty(), markDirty2: () => { dirty2 = true; }, request, address,
   clearGlide: () => { glide = null; }, unslide, finishMoves: () => finishMoves(), looseWeave: () => sceneCtrl.looseWeave(),
@@ -1732,7 +1753,7 @@ function fullAddress() {
     unfPos: unfView && unfView.isOpen() ? unfView.pos() : null,
     playPath: playCtrl.getPath(), isPlayingGo: playCtrl.isOn(),
     printPaused: playCtrl.isPrintPaused(),
-    printTime: print.kind === 'clocks' ? clocksView.pausedAt() : fluid.getWaveTime(),
+    printTime: print.kind === 'clocks' ? clocksView.pausedAt() : isDrawPrint(print.kind) ? drawView.pausedAt() : fluid.getWaveTime(),
   });
 }
 const framed = (() => { try { return window.parent !== window; } catch { return true; } })();
@@ -1805,7 +1826,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   pageLoop.invalidateBareFluidRimKey(); scStale = true; scOnlyLines = false; tagsSeeded = false;
   pageLoop.invalidateMarkUnits();
   fluid.resetOnLoad(); sceneCtrl.resetKagome(); closePrintMenu(false);
-  if (look) playCtrl.setPrintPaused(look.printPaused, look.print === 'clocks' ? look.printTime : null);
+  if (look) playCtrl.setPrintPaused(look.printPaused, look.print === 'clocks' || look.print === 'draw' ? look.printTime : null);
   if (look) playCtrl.setPath(look.path || null, true); else if (!m || sigText(m) !== sigText(model)) playCtrl.setPath(null, true);
   m = model;
   if (look && m.kind === 'H' && look.chart) chartKind = look.chart;
@@ -1996,8 +2017,45 @@ clocksView = createClocksView({
   cameraTravel: () => clocksCam.M,
   cameraMark: () => { const out = { M: clocksCam.M, serial: clocksCam.serial }; clocksCam.M = [1, 0, 0, 0, 1, 0, 0, 0, 1]; return out; },
 });
+// (the Draw print, draw-view.js and draw-ui.js: the canvas, and the hand and the bar. The view asks the hand for the
+// drawing at each frame, and the hand asks the view for the piece: each is handed the other through these closures.)
+const drawStore = (() => { try { const s = window.localStorage; s.getItem('orbiflow.draw.tool'); return s; } catch { return null; } })();
+const drawView = createDrawView({
+  isShown: shown2, pictureDue, requestFrame, cancelFrame,
+  paneAnimating: () => disc.moving() || !!glide || !!playCtrl.getPlay(),
+  // (its wheels and balls move while the pattern stands: those frames are the pattern's to the meters, as the Clocks')
+  onFrame: (t) => {
+    pageFidelity.recordFrame('pattern', t);
+    pageFidelity.getSkipLog()?.noteFrameRendered?.(null, { pane: 'pattern', drawPerfT: performance.now() });
+  },
+  onIdle: () => pageFidelity.endStreak('pattern'),
+  canvas: $('drawing'), getModel: () => m, getBase: scrollBase, getPlan: clocksPlan, getDisc: () => disc,
+  rawToPiece: picToPieceRaw, foldedToPiece: scrollToPiece,
+  dark: isDark,
+  redraw: () => { dirty2 = true; request('draw'); },
+  getItems: (fr) => drawUi.itemsFor(fr), getPicked: () => drawUi.picked(), onSet: () => drawUi.onSet(),
+});
+// (a drag draws while Draw is the print and the pattern is what a drag is on. With the scissors on it draws still,
+// as a drag paints the Jets there, and a tap on one of the cut view's marks is the cut view's: a surface with
+// something to cut opens with the scissors on, and Draw chosen there showed no bar and drew nothing)
+const drawHandOn = () => isDrawPrint(print.kind) && drawView.isOn() && shown2();
+const drawUi = createDrawUi({
+  bar: $('draw-bar'), stage: stage2, view: drawView, store: drawStore, dark: isDark,
+  isOn: drawHandOn,
+  cutTap: (p, unit) => { if (!decomposing) return false; const hit = hitAt(p, unit); if (!hit) return false; choose(promote(hit)); return true; },
+  // (where a pointer's event is on the picture: a pencil reports several places between two frames)
+  placeOf: (e) => { const r = disc.rect(), x = e.clientX - r.left, y = e.clientY - r.top; return { at: disc.toPoint(x, y), xy: [x, y] }; },
+  redraw: () => { dirty2 = true; request('draw'); },
+  onAct: (what) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordAction('draw-' + what); },
+});
+drawSync = () => drawUi.sync();
+const painting = () => (isDrawPrint(print.kind) ? drawUi.isPainting() : fluid.isPainting());
+let drawWasOn = null;
 function clocksSync() {
-  clocksView.setOn(usesScrollLayout(print.kind) && !!m && m.kind !== 'B', print.kind === 'scrolls');
+  const laid = usesScrollLayout(print.kind) && !!m && m.kind !== 'B', draws = laid && isDrawPrint(print.kind);
+  clocksView.setOn(laid && !draws, print.kind === 'scrolls');
+  drawView.setOn(draws);
+  if (draws !== drawWasOn) { drawWasOn = draws; drawUi.sync(); }
 }
 // (whenever the pane has drawn its marks the commas are drawn again in that very frame: marks and commas are one picture)
 // (and while the picture moves the pane takes the scrolls onto its own canvas, through its shutter: disc.js, underPaint)
@@ -2027,6 +2085,31 @@ function clocksSync() {
     return { ...b, blurActive: true, blurTaps: taps, effectiveTaps: Math.max(1, Math.floor(taps / steps)), blurPasses: clocksView.shutterPasses(), blurSteps: steps, marksInTex: marked, drewCones: marked };
   };
   disc.renderPath = () => (clocksView.shuttered() ? '2d-blur' : way.call(disc));
+}
+// (Draw goes round the pane as the Clocks do, in a block of its own laid round theirs: what he drew goes through the
+// pane's shutter as the scrolls do, laid by the chip where it can be, draw-prims-gl.js. The Clocks are off while Draw
+// is on, so their block hands this one's `o` on as it is, and gives the sphere its overlay for either. Their block
+// stays theirs alone: the pane's tape, tools/pane-tape.mjs, plays that text by itself.)
+{
+  const laidDraw = disc.draw, underDrawn = (g) => drawView.paintInto(g);
+  disc.draw = (o) => {
+    if (o && drawView.isOn()) {
+      o.underPaint = underDrawn;
+      o.underMesh = drawView.paintMesh;
+    }
+    const r = laidDraw.call(disc, o);
+    drawView.sync(o);
+    return r;
+  };
+  // (on the sphere Draw has a shutter of its own too, and says so through the pane as the Clocks do)
+  const info = disc.blurInfo, way = disc.renderPath;
+  disc.blurInfo = () => {
+    const b = info.call(disc), taps = drawView.shuttered();
+    if (!taps) return b;
+    const marked = drawView.exposedMarks(), steps = drawView.shutterSteps() || 1;
+    return { ...b, blurActive: true, blurTaps: taps, effectiveTaps: Math.max(1, Math.floor(taps / steps)), blurPasses: drawView.shutterPasses(), blurSteps: steps, marksInTex: marked, drewCones: marked };
+  };
+  disc.renderPath = () => (drawView.shuttered() ? '2d-blur' : way.call(disc));
 }
 // (a change of the assignment is a new piece of surface for the fluid, which the loop takes up at its next frame, and
 // a new address; the key in the list of prints says what is on)
@@ -2104,6 +2187,7 @@ function theme() {
   stage.setTheme(dark ? { front: [0.42, 0.74, 0.7], back: [0.88, 0.78, 0.52], ink: [0.93, 0.93, 0.95], hi: [1.0, 0.84, 0.25], cut: [0.235, 0.722, 0.671] } : { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16], hi: [1.0, 0.77, 0.0], cut: [0.03, 0.36, 0.33] });
   if (zipView) zipView.theme();
   if (unfView) unfView.theme();
+  drawView.touch(); drawUi.sync();
   fluid.markDirty(); dirty2 = dirty3 = true; request();
 }
 
@@ -2134,7 +2218,7 @@ const inputUI = installPageInputListeners({
   activeTouchPtrs, activeAllPtrs, setLastInputAt: (v) => { lastInputAt = v; },
   setLastGestureTouch: (v) => { lastGestureTouch = v; }, setLastWheelAt: (v) => { lastWheelAt = v; },
   setZKeyHeld: (v) => { zKeyHeld = v; }, setDirty2: (v) => { dirty2 = v; }, setDirty3: (v) => { dirty3 = v; },
-  request, isTypingTarget,
+  request, isTypingTarget, isPainting: () => painting(),
 });
 
 const coiCtrl = createIos120HzController({
@@ -2213,7 +2297,9 @@ installPageApi({
   getLayout: () => L, ensureScene, evalKagomeStatus, unfoldKey, unfoldWhy, aim, aims, aimLook, playable, goOn, goLine,
   choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme, setMarks, setPrint, stepView, cutNow, joinNow, showCut,
   zipUp, unfoldUp, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, setDirty2: (v) => { dirty2 = v; },
-  request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps, tcDialog, tcOverlay, clocksView,
+  request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps, tcDialog, tcOverlay, clocksView, drawView, drawUi,
+  // (for the checks: the mark a tap at this place of the pattern would choose with the scissors on)
+  hitKey: (p, unit) => { const h = hitAt(p, unit); return h ? keyOf(promote(h)) : null; },
   // (the Ripples' colours, and the address says so where every feature has its own)
   setWaveInks: (mode) => { const got = fluid.setWaveInks(mode); if (m) address(); return got; },
 });

@@ -310,7 +310,7 @@ export function attachPatternGestures(
         const lastAt = D.toPoint(x, y);
         pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, touch: ev.pointerType === 'touch', pen: ev.pointerType === 'pen', x0: ev.clientX, y0: ev.clientY, painting: true, moved: 0, lastAt });
         painted.strokes++;
-        onPaintStart(lastAt, ev.pointerId, [x, y], ev.timeStamp);
+        onPaintStart(lastAt, ev.pointerId, [x, y], ev.timeStamp, ev);
         return;
       }
     }
@@ -363,7 +363,7 @@ export function attachPatternGestures(
       if (p.pen) p.moved = Math.max(p.moved, off); else p.moved += Math.abs(ddx) + Math.abs(ddy);
       p.x = ev.clientX; p.y = ev.clientY;
       const [x, y] = local(ev), at = D.toPoint(x, y);
-      if (p.lastAt && at) { painted.moves++; onPaintMove(p.lastAt, at, ev.pointerId, [x, y], ev.timeStamp); }
+      if (p.lastAt && at) { painted.moves++; onPaintMove(p.lastAt, at, ev.pointerId, [x, y], ev.timeStamp, ev); }
       p.lastAt = at;
       return;
     }
@@ -510,7 +510,7 @@ export function attachPatternGestures(
     if (p.painting) {
       const [x, y] = local(ev), at = D.toPoint(x, y), tap = p.moved <= 5 && ev.type === 'pointerup';
       if (tap && at) painted.taps++;
-      onPaintEnd(ev.pointerId, tap, at, at ? 1 / scaleAt(at.p) : 0, [x, y]);
+      onPaintEnd(ev.pointerId, tap, at, at ? 1 / scaleAt(at.p) : 0, [x, y], ev);
       return;
     }
     const carry = pend;

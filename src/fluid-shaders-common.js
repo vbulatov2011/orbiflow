@@ -52,6 +52,18 @@ float tapPhase() {
   return fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uTurn, vec2(0.06711056, 0.00583715))));
 }`;
 
+/**
+ * What a moment weighs in a shutter of one pass: `part` is where it stands in the whole exposure, 0 at this frame's
+ * pose and 1 at its far end, and uSoft the exposure's soft end in steps (exposure.js). Alike where uSoft is 0.
+ */
+export const SOFT_LIGHT_GLSL = `
+uniform float uSoft;
+float softLight(float part) {
+  if (uSoft <= 0.0) return 1.0;
+  float x = part * (1.0 + uSoft);
+  return clamp(min(x, 1.0 + uSoft - x) / uSoft, 0.0, 1.0);
+}`;
+
 export function clampVelGLSL(v = 'vel') {
   return `  float sp = length(${v});
   if (!(sp >= 0.0)) ${v} = vec2(0.0);

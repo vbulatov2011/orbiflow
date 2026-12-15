@@ -151,6 +151,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     splatVBuf: new Float32Array(MAX_SPLAT_COPIES * 2),
     mat3Scratch: new Float32Array(9),
     flowTapsBuf: new Float32Array(FLOW_MAX_TAPS * 4),
+    flowLightBuf: new Float32Array(FLOW_MAX_TAPS),
+    // How far the picture went over the step of the frame drawn last, CSS px, and when that was drawn: the soft end of
+    // the next frame's exposure reaches no further back than that (exposure.js). 0 for a frame drawn sharp.
+    stepNowPx: 0,
+    stepNowAt: -Infinity,
     lastStepDt: 1 / 60,
     dyeOnly: false,
     inradiusCosh: 1.0,
@@ -1182,7 +1187,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         emptyVao, staggered, perf: perfHooks,
         ...(extraOpts || null),
       });
-      if (z && typeof z.setTuning === 'function') z.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity, multiscale });
+      if (z && typeof z.setTuning === 'function') z.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, multiscale });
       curVpW = 0; curVpH = 0;
       return z;
     } catch {
@@ -1467,7 +1472,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     chart: 'disc', uhpAngle: 0, zoom: 1, G: null, Ge: null, euclidChartId: 0, subtypeE: null,
     picToDom: null, dark: false, before: null, useBilinear: 0, tierR: 0, activeDrs: 1,
     zooming: false, resized2D: false, kindNow: 'H', useFastShutter: true, tapCap: 8,
-    shut: false, nTaps: 0, shutOpen: 0, shutStep: 0, turnVal: 0, mAlphaR: 0, fastTouchShut: false, shutFilter: 0,
+    shut: false, nTaps: 0, shutOpen: 0, shutStep: 0, shutFrames: 0, stepBeforePx: 0, turnVal: 0, mAlphaR: 0, fastTouchShut: false, shutFilter: 0,
     bloomLevels: 3, cuspCadenceR: 'auto', baseShutScale: 1.0,
   };
   // (what the render's levers of src/plan-fluid.js read, filled before each call with what the old lines read at that
@@ -1802,8 +1807,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     render(args) {
       if (!ready || lost || !active || !currentDomain || !args) return false;
       // (a frame drawn again, after a resize or a context that came back, is drawn sharp: its shutter is not kept)
-      lastRenderArgs = args.before ? { ...args, before: null, open: 0, taps: 0, exposed: 0 } : args;
-      const { W, H, dpr = 1, chart = 'disc', uhpAngle = 0, picToDom = null, dark = false, before = null, open = 0, taps = 0, exposed = 0 } = args;
+      lastRenderArgs = args.before ? { ...args, before: null, open: 0, taps: 0, exposed: 0, shutter: 0 } : args;
+      const { W, H, dpr = 1, chart = 'disc', uhpAngle = 0, picToDom = null, dark = false, before = null, open = 0, taps = 0, exposed = 0, shutter = 0 } = args;
       if (!(W > 0) || !(H > 0)) return false;
 
       if (perfHooks) perfHooks.startSpan(spanRender);
@@ -1916,6 +1921,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         // the shutter stands open, in steps of that way (two under the default), `taps` how many exposures are taken,
         // and `exposed` the part of the way back to `before` the frame is exposed over: the step itself, or less (the
         // loop says it, fluid-loop.js fluidShutter). A caller that names no `exposed` has it read from `open`.
+        // `shutter` is the motion setting in frames, by which a fast frame's exposure gets its soft end (exposure.js,
+        // softEndOf in fluid-gl-render.js): a caller that names none gets the even step.
         const kindNow = currentDomain.kind;
         const useFastShutter = !!flag('fluid.fastShutter');
         const kShutterTaps = knobsGetter ? knobsGetter('fluid.shutterTaps') : undefined;
@@ -1941,6 +1948,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           renderS.wPx = wPx; renderS.hPx = hPx; renderS.zoom = zoom; renderS.travelPx = travelPx; renderS.nTaps = nTaps;
           nTaps = fluidPlan.sphereTaps(devView, renderS);
         }
+        // (the step of the frame drawn before: none after rest, which is a frame drawn sharp, or no frame for as long as
+        //  the pane's own shutter takes for rest, chain-gl.js stepBefore)
+        const drawnAt = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
+        renderFrame.stepBeforePx = drawnAt - ctx.stepNowAt <= 6.5 * 1000 / 60 ? ctx.stepNowPx : 0;
+        renderFrame.shutFrames = shut && shutter > 0 ? shutter : 0;
+        ctx.stepNowPx = 0;
+        ctx.stepNowAt = drawnAt;
         const turnVal = shut ? (shutTurn = (shutTurn + 1) % 64) : 0;
         renderCount++;
         rendersSinceDomain++;

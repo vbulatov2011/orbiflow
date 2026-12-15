@@ -170,22 +170,6 @@ export function dyeFaceRes(dev, s) {
   return wantDyeRes;
 }
 
-/**
- * Whether a moving frame's moments are averaged in linear light: the value of the display programs' uLinearLight.
- * BASE's line 1529 is `if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, <this>);`: the test for the uniform
- * and the call stay in the engine, which hands the call this lever's value. `dark` is render's option.
- */
-export function linearLight(dev, s) {
-  const { isPhone } = dev;
-  const { dark } = s;
-        // A moving frame's moments are averaged in linear light, each coloured first, on the dark ground: there the
-        // averaged dye kept 77 to 85 % of the light at Play x16 and this keeps 99 to 104 % (the pixel measure of Sat
-        // 12 Dec 2026). On the light ground the averaged dye already keeps it (0.996 to 1.009), and the same measure
-        // read the linear average no better there (the Jets 1.36 -> 1.67, the plain fluid 0.60 -> 0.61), so it stays
-        // as it was. Not on a phone yet either: a colouring for every moment of every pixel, unmeasured on one.
-  return (isPhone || !dark) ? 0.0 : 1.0;
-}
-
 // (BASE's lines 78-89 of src/fluid-sphere-gl.js, moved whole: the engine's render is the "render, below" they speak of)
 // The two passes of the moving sphere's shutter: n2 = n1 + 1 moments over the step, each filled with n1 (render,
 // below), so `effective` = n1 * n2 moments stand evenly along it: 30 to 90, 30 or 56 on a phone or a lower tier.
@@ -242,15 +226,21 @@ export function directMoments(dev, s) {
  * The moments of the one-pass shutter, and whether they are jittered, when Peirce's chart slides: more moments for a
  * longer slide, at most 24 on a phone and 64 elsewhere, and no jitter where they stand 1.8 px apart or closer.
  * `dispTaps` and `dispNoJit` are their values before (the direct turn's, else the caller's taps), `Gs` the chart's
- * geometry, `peirceTravelPx` how far the frame carries a point, `nTaps` the caller's taps. Fills and returns `out`.
+ * geometry, `peirceTravelPx` how far the exposure carries a point (since Sun 13 Dec 2026 the frame's travel and its
+ * soft end, where it was the frame's travel alone), `nTaps` the caller's taps. `peirceStepPx` is the frame's travel
+ * alone: once the soft end is half a step or more, a phone and a tablet count their moments by it and spread
+ * them over the whole exposure, as the flat engine's one pass does (chartShutterTaps of plan-fluid-render.js, Mon 14
+ * Dec 2026, with the reason). Fills and returns `out`.
  */
 export function peirceTaps(dev, s, out) {
-  const { isPhone } = dev;
-  const { Gs, peirceTravelPx, nTaps } = s;
+  const { isPhone, isTouch } = dev;
+  const { Gs, peirceTravelPx, nTaps, peirceStepPx } = s;
   let { dispTaps, dispNoJit } = s;
         if (Gs.chartId === 2 && peirceTravelPx > 0.35) {
           const cap = isPhone ? 24 : 64;
           dispTaps = Math.max(nTaps, Math.min(cap, Math.ceil(peirceTravelPx / 1.35)));
+    // (not of BASE: a touch screen's count)
+    if ((isPhone || isTouch) && peirceTravelPx >= 1.5 * peirceStepPx) dispTaps = Math.max(nTaps, Math.min(cap, Math.ceil(peirceStepPx / 1.35)));
           dispNoJit = (peirceTravelPx / dispTaps) <= 1.8;
   }
   out.dispTaps = dispTaps;
@@ -389,14 +379,6 @@ export const LEVERS = Object.freeze({
     },
     odd: 'hiDesk and hiTablet are defined again here with other terms than in setDomain (simFaceRes: hiDesk without the level, hiTabSim without the level and with G >= 60 on the other side): two predicates of one name (the inventory, F1491, F1493). When the level, the chart or the width crosses a border, the frame that draws makes new cubes, bakes the fold tables again and resamples the dye (setDyeRes): a change of quality and its cost inside one moving frame, told to no meter (F1494)',
   },
-  linearLight: {
-    from: 'src/fluid-sphere-gl.js:1524-1529',
-    dev: 'dev',
-    when: 'frame',
-    reads: ['dark'],
-    edges: { dark: [false, true] },
-    odd: 'the phone is left out because it was not measured there, its comment says (the inventory, F1529)',
-  },
   shutterMoments: {
     from: 'src/fluid-sphere-gl.js:78-89,1561',
     dev: 'dev',
@@ -435,13 +417,14 @@ export const LEVERS = Object.freeze({
     from: 'src/fluid-sphere-gl.js:1631-1634',
     dev: 'dev',
     when: 'frame',
-    reads: ['Gs', 'Gs.chartId', 'peirceTravelPx', 'nTaps', 'dispTaps', 'dispNoJit'],
+    reads: ['Gs', 'Gs.chartId', 'peirceTravelPx', 'nTaps', 'dispTaps', 'dispNoJit', 'peirceStepPx'],
     edges: {
       Gs: [{ chartId: 0 }, { chartId: 2 }, { chartId: 4 }],
       peirceTravelPx: [0.34, 0.35, 0.36, 1.34, 1.35, 1.36, 2.7, 2.71, 3.6, 10, 32.4, 33, 43, 43.2, 44.4, 86.4, 87, 100, 115, 115.2, 118.4, 200],
       nTaps: [0, 1, 2, 3, 8, 23, 24, 25, 63, 64, 65, 100],
       dispTaps: [5],
       dispNoJit: [false, true],
+      peirceStepPx: [0.2, 1.35, 1.8, 1.81, 6.66, 6.67, 16.2, 28.8, 28.9, 32.4, 50, 66.6, 66.7, 86.4, 133.3, 133.4, 250],
     },
     odd: '',
   },

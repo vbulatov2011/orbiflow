@@ -48,11 +48,12 @@ section('the rosettes', async () => {
     return R.evaluate(() => { const s = window.orbiflow.state(); return { sig: s.sig, kind: s.kind, print: s.print, address: s.address, prints: [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => b.dataset.print).join(), field: document.getElementById('custom-in').value, sub: (document.getElementById('sub3') || {}).textContent || '' }; });
   };
   {
-    // [typed, the surface, its address, its print, its prints] (the Clocks stand on a rosette that has the Jets since Fri 11 Dec 2026: a scroll in each wedge)
+    // [typed, the surface, its address, its print, its prints] (the Clocks stand on a rosette that has the Jets since Fri 11 Dec 2026: a scroll in each wedge;
+    // Draw stands on every rosette since Sun 13 Dec 2026: it needs no fluid, only the wedge)
     const rows = [
-      ['5.', '5•', 'k=5.', 'jets', 'jets,scrolls,drops,waves,clocks'], ['*5.', '*5•', 'k=*5.', 'jets', 'jets,scrolls,drops,waves,clocks'], ['.', '•', 'k=.', 'jets', 'jets,scrolls,drops,waves,clocks'], ['*.', '*•', 'k=*.', 'jets', 'jets,scrolls,drops,waves,clocks'],
-      ['(12).', '(12)•', 'k=.12.', 'jets', 'jets,scrolls,drops,waves,clocks'], ['7•', '7•', 'k=7.', 'jets', 'jets,scrolls,drops,waves,clocks'], ['s3.', '*3•', 'k=*3.', 'jets', 'jets,scrolls,drops,waves,clocks'], ['*6.', '*6•', 'k=*6.', 'jets', 'jets,scrolls,drops,waves,clocks'],
-      ['*7.', '*7•', 'k=*7.', 'scrolls', 'scrolls,drops'], ['(14).', '(14)•', 'k=.14.', 'scrolls', 'scrolls,drops'], ['2.', '2•', 'k=2.', 'jets', 'jets,scrolls,drops,waves,clocks'],
+      ['5.', '5•', 'k=5.', 'jets', 'jets,scrolls,drops,waves,clocks,draw'], ['*5.', '*5•', 'k=*5.', 'jets', 'jets,scrolls,drops,waves,clocks,draw'], ['.', '•', 'k=.', 'jets', 'jets,scrolls,drops,waves,clocks,draw'], ['*.', '*•', 'k=*.', 'jets', 'jets,scrolls,drops,waves,clocks,draw'],
+      ['(12).', '(12)•', 'k=.12.', 'jets', 'jets,scrolls,drops,waves,clocks,draw'], ['7•', '7•', 'k=7.', 'jets', 'jets,scrolls,drops,waves,clocks,draw'], ['s3.', '*3•', 'k=*3.', 'jets', 'jets,scrolls,drops,waves,clocks,draw'], ['*6.', '*6•', 'k=*6.', 'jets', 'jets,scrolls,drops,waves,clocks,draw'],
+      ['*7.', '*7•', 'k=*7.', 'scrolls', 'scrolls,drops,draw'], ['(14).', '(14)•', 'k=.14.', 'scrolls', 'scrolls,drops,draw'], ['2.', '2•', 'k=2.', 'jets', 'jets,scrolls,drops,waves,clocks,draw'],
     ];
     const wrong = [], fields = [];
     for (const [text, sig, address, print, prints] of rows) {
@@ -62,7 +63,7 @@ section('the rosettes', async () => {
       if (!(g.sig === sig && g.kind === 'E' && g.address === address + '&print=' + print + (print === 'scrolls' ? '&marks=0' : '') && g.print === print && g.prints === prints && g.sub === 'Rosette: rigid')) wrong.push(`${text}: ${JSON.stringify(g)}`);
     }
     ok(wrong.length === 0, 'a signature that ends in a dot is a rosette: 5. *5. . *. (12). 7• s3. *6. open as 5• ∗5• • ∗• (12)• 7• ∗3• ∗6•, each flat and rigid, with the Jets, and a short address names it and its print (k=5.&print=jets, k=.12.&print=jets)', wrong.length ? `(${wrong.join('; ')})` : `(the field reads ${fields.slice(0, 5).join(' ')})`);
-    ok(!wrong.some((t) => /^(\*7\.|\(14\)\.|2\.):/.test(t)), 'a rosette of more than twelve symmetries (∗7•, (14)•) has no fluid: it opens in Scrolls, the first of the two prints of figures its list holds (and it has no Clocks either, which stand on the fluid\'s piece), bare as the key stood in the Jets before it (marks=0 in its address); and the next rosette typed (2•) has the Jets again');
+    ok(!wrong.some((t) => /^(\*7\.|\(14\)\.|2\.):/.test(t)), 'a rosette of more than twelve symmetries (∗7•, (14)•) has no fluid: it opens in Scrolls, the first of the two prints of figures its list holds (it has no Clocks either, which stand on the fluid\'s piece; under the two stands Draw, since Sun 13 Dec 2026, which needs none), bare as the key stood in the Jets before it (marks=0 in its address); and the next rosette typed (2•) has the Jets again');
   }
 
   // -- its prints, and no others (the Jets, two prints of figures and the Ripples)
@@ -78,8 +79,8 @@ section('the rosettes', async () => {
     const f = await state(R);
     await R.evaluate(() => window.orbiflow.setPrint('jets')); await jetsUp(R);
     const j = await state(R);
-    ok(listed === 'jets chain:no scrolls drops weave:no pebbles:no waves clocks' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
-      'a rosette has the Jets, the prints of figures (Scrolls and the Commas in its list; the Pinwheels and the old commas by name) and the Fluid: its list holds the Jets, those two prints of figures and, since Wed 9 Dec 2026, the Ripples, and, since Fri 11 Dec 2026, the Clocks, a scroll in each of its wedges; and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for; the Geodesics left the page on Fri 11 Dec), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
+    ok(listed === 'jets chain:no scrolls drops weave:no pebbles:no waves clocks draw' && afterWeave === 'jets' && c.print === 'commas' && c.address === 'k=5.&print=commas&marks=0' && cInk > 4 && f.print === 'fluid' && f.address === 'k=5.&print=fluid&marks=0' && j.print === 'jets' && j.address === 'k=5.&print=jets',
+      'a rosette has the Jets, the prints of figures (Scrolls and the Commas in its list; the Pinwheels and the old commas by name) and the Fluid: its list holds the Jets, those two prints of figures and, since Wed 9 Dec 2026, the Ripples, and, since Fri 11 Dec 2026, the Clocks, a scroll in each of its wedges, and, since Sun 13 Dec 2026, Draw; and no others (the Fluid left every list on Sat 5 Dec 2026, and is shown where it is asked for; the Geodesics left the page on Fri 11 Dec), a print it has not (the Weave) leaves it as it is, and its address names the print it is in (and says marks=0 in the commas and the Fluid, which come up bare after the Jets)', `(${listed}; the Weave asked for: ${afterWeave}; ${c.address}; ${f.address}; ${j.address})`);
   }
 
   // -- the hand: the point is tied to the middle of the picture by a leash (2.304, the same at every zoom), and a

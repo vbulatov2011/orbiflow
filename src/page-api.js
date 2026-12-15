@@ -28,7 +28,7 @@ export function installPageApi(deps) {
     isShown3, activeChart, figured, styleOf, figureTheta, marksOn, fullAddress, ensureGeoFresh,
     ensureLayoutFresh, getLayout, ensureScene, evalKagomeStatus, unfoldKey, unfoldWhy, aim, aims, aimLook,
     playable, goOn, goLine, choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme,
-    setMarks, setPrint, stepView, cutNow, joinNow, showCut, zipUp, unfoldUp, setToyAsked,
+    setMarks, setPrint, stepView, cutNow, joinNow, showCut, zipUp, unfoldUp, setToyAsked, hitKey,
     toyDue, setToy, setDirty2, request, coiCtrl, getTimes,
   } = deps;
 
@@ -129,6 +129,37 @@ export function installPageApi(deps) {
       if (!deps.clocksView) return { on: false };
       if (t !== undefined) deps.clocksView.seek(t);
       return deps.clocksView.state();
+    },
+    // (the Draw print, draw-view.js and draw-ui.js. `draw()` says what is drawn and what the bar says; `draw(t)`
+    // stands its moving things at the time t, in seconds, and `draw(null)` lets them run again. `drawDo(what, arg)`
+    // does what the bar's keys do: 'tool', 'ink', 'set' (the sizes and counts), 'undo', 'redo', 'clear', 'solve'
+    // (a promise of what was closed); 'items' and 'folded' give the drawing as it is kept and as the piece has it.)
+    draw: (t) => {
+      if (!deps.drawView || !deps.drawUi) return { on: false };
+      if (t !== undefined) deps.drawView.seek(t);
+      return { ...deps.drawView.state(), ui: deps.drawUi.state() };
+    },
+    drawDo: (what, arg) => {
+      const ui = deps.drawUi;
+      if (!ui) return null;
+      if (what === 'tool') { ui.setTool(String(arg)); return ui.state(); }
+      if (what === 'ink') { ui.setInk(String(arg)); return ui.state(); }
+      if (what === 'set') { ui.set(arg || {}); return ui.state(); }
+      if (what === 'undo') { ui.undo(); return ui.state(); }
+      if (what === 'redo') { ui.redo(); return ui.state(); }
+      if (what === 'clear') { ui.clear(); return ui.state(); }
+      if (what === 'solve') return ui.solve(arg || {});
+      if (what === 'items') return JSON.parse(JSON.stringify(ui.items()));
+      if (what === 'folded') return JSON.parse(JSON.stringify(ui.folded().map((f) => ({ ...f, of: undefined }))));
+      if (what === 'save') { ui.saveNow(); return true; }
+      // ('tiles': which way the strokes are laid, 'auto', or 'on' and 'off' for a check; 'lose' takes the chip's
+      // pictures away as a browser does and gives them back: draw-view.js, setTiles)
+      if (what === 'tiles') return deps.drawView ? deps.drawView.setTiles(String(arg)) : 'off';
+      // ('mesh': whether a moving frame is laid by the chip, 'auto', or 'off' for a check: draw-view.js, setMesh)
+      if (what === 'mesh') return deps.drawView ? deps.drawView.setMesh(String(arg)) : 'off';
+      // ('beside': this moment's frame laid by the canvas and by the chip, and how far apart the two are: draw-view.js, beside)
+      if (what === 'beside') return deps.drawView ? deps.drawView.beside(arg || {}) : null;
+      return null;
     },
     // (the card itself: `tcCard('time')`, `tcCard('color')` open it at that tab, `tcCard(false)` closes it)
     tcCard: (tab) => {
@@ -408,6 +439,8 @@ export function installPageApi(deps) {
       const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null;
       return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null;
     },
+    /** The key of the mark a tap at this place of the pattern's canvas (CSS px) would choose with the scissors on, or null. */
+    hit: (x, y) => { const at = disc.toPoint(x, y); return at && at.p && hitKey ? hitKey(at.p, disc.unitAt(at.p)) : null; },
     goOn: (on, until, speed) => goOn(on, until, speed),
     path: { get: () => playCtrl.getPath(), set: (p) => playCtrl.setPath(p), can: () => playCtrl.pathCan(), ticks: () => playCtrl.pathTicks(), open: () => pathPop.open(), close: () => pathPop.close(), state: () => pathPop.state(), link: () => shareLink() },
     goLine: () => {

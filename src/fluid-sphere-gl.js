@@ -6,11 +6,13 @@ import { readGlRenderer, classifyGpu } from './governor.js';
 import { deviceView, withClass } from './device-profile.js';
 import {
   base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence, stepIters, dyeAdvection, velSyncSkip,
-  dyeFaceRes, linearLight, shutterMoments, shutterMapSide, directMoments, peirceTaps,
+  dyeFaceRes, shutterMoments, shutterMapSide, directMoments, peirceTaps,
 } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
 import { det3, toColMajor3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
+import { softEnd, exposureWeights } from './exposure.js';
+import { TAP_PITCH_PX } from './chain-gl-geom.js';
 import { createSphereHoldGL } from './fluid-hold-gl.js';
 import { setPassStateGl } from './fluid-shaders-common.js';
 import {
@@ -79,6 +81,24 @@ function expSO3(ux, uy, uz, ang) {
 }
 
 // (The moments of the two passes of the moving sphere's shutter, and how they are counted: the plan's shutterMoments.)
+// With a soft end of `soft` steps behind the step (exposure.js) they stand along both, the last pass weighs them by the
+// exposure's shape, and its count is even (exposureWeights). Where the longer way needs more of them to stand no
+// further than TAP_PITCH_PX apart, the first pass takes more, which paints the smaller picture; then the last; and
+// beyond the 14 a pass that the shaders take (a step of 132 CSS px) the soft end is cut to what they carry. `effective`
+// is the moments in one step, which is what the meter is told. `even` is the plan's shutterMoments for the frame (never
+// null here): its n1 is the even step's, by device and level, and with no soft end the moments are its own.
+export const SPHERE_FLUID_MAX_TAPS = 14;
+export function softSphereTentPlan(even, travelPx, soft = 0) {
+  let n1 = even.n1;
+  let e = soft > 0 ? Math.min(1, soft) : 0;
+  if (!(e > 0)) return { n1, n2: n1 + 1, effective: n1 * (n1 + 1), soft: 0 };
+  let n2 = n1 + 1 + ((n1 + 1) & 1);
+  const need = travelPx * (1 + e) / TAP_PITCH_PX;
+  if (n1 * n2 < need) n1 = Math.min(SPHERE_FLUID_MAX_TAPS, Math.ceil(need / n2));
+  while (n1 * n2 < need && n2 < SPHERE_FLUID_MAX_TAPS) n2 += 2;
+  if (n1 * n2 < need) e = Math.max(0, n1 * n2 * TAP_PITCH_PX / travelPx - 1);
+  return { n1, n2, effective: Math.max(1, Math.floor(n1 * n2 / (1 + e) + 1e-9)), soft: e };
+}
 
 // A point that began on the visible hemisphere can reach at most
 // z = -sin(angle) during a turn of less than a quarter revolution.
@@ -123,6 +143,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   const mat3Scratch = new Float32Array(9);
   const mat3Tmp = new Float32Array(9);
   const mat3View = new Float32Array(9);   // (render()'s view matrix, kept through a frame: see Vcol there)
+  const tapLightBuf = new Float32Array(SPHERE_FLUID_MAX_TAPS);
   const transposeToCol3 = (M) => {
     mat3Tmp[0] = M[0]; mat3Tmp[1] = M[3]; mat3Tmp[2] = M[6];
     mat3Tmp[3] = M[1]; mat3Tmp[4] = M[4]; mat3Tmp[5] = M[7];
@@ -1189,7 +1210,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   };
   const renderFacts = {
     curLowTier: false, tier: 0, G: 1, Gs: null, wPx: 0, BASE_DYE_RES: 0, dark: false, canTentChart: false, travelPx: 0,
-    plan: null, sLen: 0, globe: false, directTaps: 0, peirceTravelPx: 0, nTaps: 0, dispTaps: 0, dispNoJit: false,
+    plan: null, sLen: 0, globe: false, directTaps: 0, peirceTravelPx: 0, peirceStepPx: 0, nTaps: 0, dispTaps: 0, dispNoJit: false,
   };
   const peirceOut = { dispTaps: 0, dispNoJit: false };
 
@@ -1484,11 +1505,13 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       return true;
     },
 
-    render({ wPx, hPx, W, H, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, exposed = 0, turn = 0, filter = 0, simTime = 0, targetFbo = null, tier = 0 } = {}) {
+    render({ wPx, hPx, W, H, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, exposed = 0, shutter = 0, stepBeforePx = 0, turn = 0, filter = 0, simTime = 0, targetFbo = null, tier = 0 } = {}) {
       if (!currentDomain) return false;
       // The part of the way back to `before` the frame is exposed over: the step itself, or less; never beyond it.
       // `exposed` is the caller's word for it (fluid-loop.js, fluidShutter); without one it is read from `open`, how
       // long the shutter stands open in steps, as it always was: the first half of two steps, or `open` itself.
+      // Behind it a fast frame has a soft end (exposure.js), by `shutter`, the motion setting in frames, and
+      // `stepBeforePx`, the step of the frame drawn before; a caller that names no setting gets the even step.
       const tentT = Math.min(1, exposed > 0 ? exposed : (open > 1.25 ? 0.5 * open : open));
       const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
       const G = Array.isArray(currentDomain.group) ? currentDomain.group.length : 1;
@@ -1515,7 +1538,17 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       //  10:27: "I have a circular thing in the middle and the thing outside ... a sharp transition".)
       const Vcol = toColMajor3(Vt, mat3View);
 
-      const bindSphereDisplayBase = (u, prog) => {
+      // A moving frame's moments are averaged in linear light, each coloured first. On the dark ground the averaged dye
+      // kept 77 to 85 % of the light at Play x16 and this keeps 99 to 104 % (the pixel measure of Sat 12 Dec 2026). On
+      // the light ground too since Sun 13 Dec: against the mean of 72 sharp pictures of the Jets, weighed by the
+      // exposure, the averaged dye stood 2.0 to 5.2 % of white away and this 0.6 to 1.7 (tools/lib/jets-bench.js, the
+      // globe at 14 and 50 px a frame, the stereographic and Peirce's charts at 14). A phone has it too since that day:
+      // the two passes colour a moment in the small sheet. That sheet holds light then, and the dark ground's is 0.003
+      // of the whole, which eight bits cannot hold: where the card has no half floats the two passes average the dye,
+      // as they did. The one pass (a short turn of the globe, Peirce's chart sliding, and where the sheet cannot be
+      // made) keeps no sheet and sums in the shader's own numbers: it has the light on every card.
+      const sheetLight = !!rgba16f;
+      const bindSphereDisplayBase = (u, prog, light) => {
         gl.useProgram(prog);
         gl.uniform1i(u.uMeshMode, Gs.chartId === 0 ? 1 : 0);
         gl.uniform1f(u.uMeshR, meshR);
@@ -1528,9 +1561,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         gl.uniform2f(u.uInvPxScale, W / wPx, H / hPx);
         gl.uniformMatrix3fv(u.uPicToDom, false, Vcol);
         gl.uniform1f(u.uDark, dark ? 1.0 : 0.0);
-        // (whether a moving frame's moments are averaged in linear light, and why: the plan's linearLight)
-        renderFacts.dark = dark;
-        if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, linearLight(dev, renderFacts));
+        if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, light ? 1.0 : 0.0);
       };
       const prepMainOut = () => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
@@ -1544,6 +1575,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       let travelPx = 0;
       let peirceTravelPx = 0;
       let peircePanDelta = 0;
+      let stepPx = 0, softWant = 0;
       if (nTaps > 1 && open > 0 && before && before.view) {
         const B = before.view;
         const Rrel = mul3(V, [B[0], B[3], B[6], B[1], B[4], B[7], B[2], B[5], B[8]]);
@@ -1562,22 +1594,29 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           peirceTravelPx = travelPx + peircePanDelta;
         }
         const canTentChart = Gs.chartId === 0 || Gs.chartId === 1 || Gs.chartId === 3 || Gs.chartId === 4 || (Gs.chartId === 2 && peircePanDelta < 0.25);
+        // (the step by the scale in the middle of the view, as the other prints' shutter on the sphere measures it)
+        stepPx = th * (Gs.originScale || spScale) * tentT + peircePanDelta;
+        softWant = shutter > 0 ? softEnd(stepPx, shutter, stepBeforePx, Math.min(W, H)) : 0;
         renderFacts.canTentChart = canTentChart;
         renderFacts.travelPx = travelPx;
         renderFacts.tier = tier;
-        const plan = shutterMoments(dev, renderFacts);
+        // (the plan's even moments, carried over the soft end: softSphereTentPlan, above)
+        const evenPlan = shutterMoments(dev, renderFacts);
+        const plan = evenPlan ? softSphereTentPlan(evenPlan, travelPx, softWant) : null;
         const globe = Gs.chartId === 0;
-        const rMax = globe ? globeSheetRadius(th * tentT)
+        const reachT = tentT * (1 + (plan ? plan.soft : 0));
+        const rMax = globe ? globeSheetRadius(th * reachT)
           : Gs.chartId === 3 ? 1.35 : (Gs.chartId === 2 || Gs.chartId === 4 ? 2.5 : 2.0);
         const tmpSide = shutterMapSide(dev);
         // (a short turn of the globe, exposed directly: the plan's directMoments. It gives 0 where its test fails and 4
-        //  or more where it holds, and directTaps is 0 before it, so the `if` below is that test)
+        //  or more where it holds, and directTaps is 0 before it, so the `if` below is that test. On a small picture
+        //  the soft end begins under that: then the two passes have it, and the plan is not asked)
         renderFacts.plan = plan;
         renderFacts.sLen = sLen;
         renderFacts.globe = globe;
         renderFacts.travelPx = travelPx;
         renderFacts.directTaps = directTaps;
-        directTaps = directMoments(dev, renderFacts);
+        if (!(plan && plan.soft > 0)) directTaps = directMoments(dev, renderFacts);
         if (directTaps) {
           const dt = th * tentT / directTaps;
           const x = sx / sLen, y = sy / sLen, z = sz / sLen;
@@ -1585,12 +1624,13 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           directStep = mul3(mul3(Vt, expSO3(x, y, z, dt)), V);
         } else if (plan && sLen > 1e-6 && ensureTentResources(tmpSide)) {
           const ux = sx / sLen, uy = sy / sLen, uz = sz / sLen;
-          // One step's way, evenly (tentT, in steps: 1 is the whole way back to `before`). Pass 2 lays n2 moments over
-          // [0, tentT] looking back, at the middles of n2 equal parts; pass 1 fills one such part (span1, centred on
-          // its moment) with n1. The n1 * n2 moments then stand tentT / (n1 * n2) apart over exactly [0, tentT]:
-          // nothing ahead of this view, nothing before the last one. (Both passes over the whole of tentT, the first
-          // centred, made a tent over [-0.5, 1.5] of the step with its ends in clusters: bands across a fast turn.)
-          const span1 = tentT / plan.n2;
+          // One step's way, evenly (tentT, in steps: 1 is the whole way back to `before`), and its soft end. Pass 2 lays
+          // n2 moments over [0, reachT] looking back, at the middles of n2 equal parts, and weighs them by the
+          // exposure's shape; pass 1 fills one such part (span1, centred on its moment) with n1. The n1 * n2 moments
+          // then stand at equal distances over exactly [0, reachT]: nothing ahead of this view, and nothing before the
+          // last one but the soft end. (Both passes over the whole of tentT, the first centred, made a tent over
+          // [-0.5, 1.5] of the step with its ends in clusters: bands across a fast turn.)
+          const span1 = reachT / plan.n2;
           const dt1 = span1 / plan.n1;
           const startCan1 = mul3(Vt, expSO3(ux, uy, uz, (-0.5 * span1 + 0.5 * dt1) * th));
           const stepCan1 = mul3(mul3(Vt, expSO3(ux, uy, uz, dt1 * th)), V);
@@ -1606,12 +1646,14 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           gl.uniform2f(tentPass1P.u.uDstInv, 1 / tmpSide, 1 / tmpSide);
           if (tentPass1P.u.uRmax) gl.uniform1f(tentPass1P.u.uRmax, rMax);
           gl.uniform1i(tentPass1P.u.uGlobe, globe ? 1 : 0);
+          if (tentPass1P.u.uDark != null) gl.uniform1f(tentPass1P.u.uDark, dark ? 1.0 : 0.0);
+          if (tentPass1P.u.uLinearLight != null) gl.uniform1f(tentPass1P.u.uLinearLight, sheetLight ? 1.0 : 0.0);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
           countPass();
 
-          const dt2 = tentT / plan.n2;
+          const dt2 = reachT / plan.n2;
           prepMainOut();
-          bindSphereDisplayBase(tentPass2P.u, tentPass2P.prog);
+          bindSphereDisplayBase(tentPass2P.u, tentPass2P.prog, sheetLight);
           gl.uniform1i(tentPass2P.u.uTmp, tentTmpFbo.attach(0));
           gl.uniform1i(tentPass2P.u.uDyeCube, dyeCube.read.attach(1));
           if (tentPass2P.u.uPeirceLut != null) {
@@ -1625,6 +1667,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           gl.uniformMatrix3fv(tentPass2P.u.uStepRot, false, toColMajor3(expSO3(ux, uy, uz, dt2 * th), mat3Scratch));
           gl.uniform1i(tentPass2P.u.uTaps, plan.n2);
           if (tentPass2P.u.uInvSpan) gl.uniform1f(tentPass2P.u.uInvSpan, 0.5 / rMax);
+          if (tentPass2P.u.uShaped != null) gl.uniform1f(tentPass2P.u.uShaped, plan.soft > 0 ? 1.0 : 0.0);
+          if (plan.soft > 0 && tentPass2P.u.uTapW != null) gl.uniform1fv(tentPass2P.u.uTapW, exposureWeights(plan.n2, plan.soft, plan.n2, tapLightBuf));
           gl.drawArrays(gl.TRIANGLES, 0, Gs.chartId === 0 ? 30 : 3);
           countPass();
           gl.bindVertexArray(null);
@@ -1632,15 +1676,19 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
           gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, null);
           lastFbo = null;
-          lastBlurStats = { n1: plan.n1, n2: plan.n2, total: plan.n1 + plan.n2, effective: plan.effective, passes: 2, jitter: false, tentTravel: travelPx };
+          lastBlurStats = { n1: plan.n1, n2: plan.n2, total: plan.n1 + plan.n2, effective: plan.effective, passes: 2, jitter: false, tentTravel: travelPx, stepPx, steps: 1 + plan.soft };
           return true;
         }
       }
       let dispTaps = directTaps || nTaps;
-      let dispNoJit = directTaps > 0;
+      let dispNoJit = directTaps > 0, dispSoft = 0;
       if (nTaps > 1 && open > 0 && before) {
+        // (the soft end where Peirce's chart slides; the plan's taps are handed the way over the whole exposure where
+        //  they were handed the slide's, and the slide's beside it: a phone and a tablet count their moments by that)
+        dispSoft = Gs.chartId === 2 && peirceTravelPx > 0.35 ? softWant : 0;
         renderFacts.Gs = Gs;
-        renderFacts.peirceTravelPx = peirceTravelPx;
+        renderFacts.peirceTravelPx = peirceTravelPx * (1 + dispSoft);
+        renderFacts.peirceStepPx = peirceTravelPx;
         renderFacts.nTaps = nTaps;
         renderFacts.dispTaps = dispTaps;
         renderFacts.dispNoJit = dispNoJit;
@@ -1648,12 +1696,12 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         dispTaps = peirceOut.dispTaps;
         dispNoJit = peirceOut.dispNoJit;
         const fbTravel = Gs.chartId === 2 ? peirceTravelPx : travelPx;
-        lastBlurStats = { n1: dispTaps, n2: 0, total: dispTaps, effective: dispTaps, passes: 1, jitter: !dispNoJit, ...(fbTravel > 0 ? { tentTravel: fbTravel } : null) };
+        lastBlurStats = { n1: dispTaps, n2: 0, total: dispTaps, effective: Math.floor(dispTaps / (1 + dispSoft) + 1e-9), passes: 1, jitter: !dispNoJit, stepPx, steps: 1 + dispSoft, ...(fbTravel > 0 ? { tentTravel: fbTravel } : null) };
       }
 
       prepMainOut();
       setPassState();
-      bindSphereDisplayBase(displayP.u, displayP.prog);
+      bindSphereDisplayBase(displayP.u, displayP.prog, true);
       gl.uniform1i(displayP.u.uDyeCube, dyeCube.read.attach(0));
       if (displayP.u.uPeirceLut != null) {
         gl.activeTexture(gl.TEXTURE1);
@@ -1665,6 +1713,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       gl.uniform1i(displayP.u.uTaps, dispTaps);
       // (the one pass reads its exposure from uOpen by the rule above: handed the part itself, it keeps it)
       gl.uniform1f(displayP.u.uOpen, open > 0 ? tentT : 0);
+      if (displayP.u.uSoft != null) gl.uniform1f(displayP.u.uSoft, dispSoft);
       gl.uniform1f(displayP.u.uTurn, turn);
       if (displayP.u.uNoJit != null) gl.uniform1f(displayP.u.uNoJit, dispNoJit ? 1.0 : 0.0);
       if (displayP.u.uDyeFaceRes != null) gl.uniform1f(displayP.u.uDyeFaceRes, DYE_RES);

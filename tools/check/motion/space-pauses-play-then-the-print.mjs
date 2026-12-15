@@ -7,7 +7,7 @@ import { section, ok, waitFrames, openBare, state } from '../harness.mjs';
 section('Space pauses Play, then the print', async () => {
   const read = (pg) => pg.evaluate(() => {
     const f = window.orbiflow, s = f.state(), addr = new URLSearchParams(s.address);
-    const t = s.print === 'clocks' ? f.clocks().t : s.print === 'waves' ? f.waves().t
+    const t = s.print === 'clocks' ? f.clocks().t : s.print === 'waves' ? f.waves().t : s.print === 'draw' ? f.draw().t
       : s.print === 'jets' ? f.jets()?.clock : s.print === 'fluid' ? f.fluid().stepCount : null;
     const key = document.getElementById('go2').getAttribute('aria-pressed');
     return {
@@ -31,7 +31,7 @@ section('Space pauses Play, then the print', async () => {
     const paused = await read(pg);
     await pg.keyboard.press('Space');
     ok(paused.frozen && paused.print === print && Math.abs(paused.t - t) < 1e-6 && await watch(pg, true),
-      `${print === 'clocks' ? 'Clocks' : 'Ripples'} reopen at the held instant and another Space leaves them paused`, `(${t} → ${paused.t} s)`);
+      `${print === 'clocks' ? 'Clocks' : print === 'draw' ? 'Draw\'s wheels' : 'Ripples'} reopen at the held instant and another Space leaves them paused`, `(${t} → ${paused.t} s)`);
   };
   const go = (pg) => pg.waitForFunction(() => window.orbiflow.play()?.done > 0, null, { timeout: 10000 });
   const ipad = contextOf(pickDevices('ipad-chrome')[0]);
@@ -58,6 +58,26 @@ section('Space pauses Play, then the print', async () => {
     ok(a.playing && !a.frozen && a.t !== b.t, 'Play restarts both the turn and the Ripples');
     await page.tap('#go2');
     ok(await watch(page, false), 'the Pause button stops just the turn');
+    await ctx.close();
+  }
+  { // Draw's wheels and balls run as the Clocks do (since Sun 13 Dec 2026): Space holds them, and the address opens them where they were held.
+    const { page, ctx } = await openBare(ipad, 'k=*632&print=draw');
+    await page.waitForFunction(() => window.orbiflow.draw().t > 0);
+    await page.keyboard.press('Space');
+    ok(await watch(page, true), 'iPad, ∗632 at rest under Draw, Space stops its wheels and its balls');
+    await reopen(page);
+    // What the page says of the frame on the screen outlives a frame nobody sees. 300 ms into a rest the chip's part
+    // is made ready behind the picture (draw-view.js, warmAtRest), by laying the frame once onto a sheet of its own:
+    // until Mon 14 Dec 2026 that began a new record, so of a held drawing the page then said that nothing was drawn
+    // and that it had no time, and this section's own reads met that by chance (the whole run of that morning, on
+    // the laptop's loop below). So: wait for the warm-up itself, and read after it.
+    const before = await page.evaluate(() => { const d = window.orbiflow.draw(); return { t: d.t, drawn: d.drawn, prims: d.prims }; });
+    const warmed = await page.waitForFunction(() => window.orbiflow.draw().mesh.warmed, null, { timeout: 8000 }).then(() => true, () => false);
+    await waitFrames(page, 3);
+    const after = await page.evaluate(() => { const d = window.orbiflow.draw(); return { t: d.t, drawn: d.drawn, prims: d.prims }; });
+    ok(warmed && Number.isFinite(after.t) && after.t === before.t && after.drawn > 0 && after.drawn === before.drawn && after.prims === before.prims,
+      'what the page says of the held drawing is still so once the chip has been made ready behind it',
+      `(${warmed ? 'made ready' : 'the chip was never made ready'}; time ${before.t} → ${after.t} s, copies drawn ${before.drawn} → ${after.drawn}, pieces ${before.prims} → ${after.prims})`);
     await ctx.close();
   }
   const laptop = contextOf(pickDevices('laptop')[0]);

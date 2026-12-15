@@ -1,0 +1,48 @@
+// plan-draw.js — the plan of a frame of the Draw print: what it decides by the chart it stands in.
+//
+// A plan module, as src/plan-pattern.js is (test/plan-rules.test.js holds every src/plan-*.js to purity): it imports
+// nothing, and touches no canvas, no GL, no DOM and no clock. src/draw-view.js gathers what the pane knows, asks, and
+// carries the answer out; it holds no condition that asks which chart it is in. His words, Sun 13 Dec 2026: "The 706
+// places to decide how to draw frame is too much. It needs to be centralized." Draw came to main after that count was
+// taken, and adds no place to it.
+//
+// The answers are the Clocks' own (src/clocks-view.js decides the same two things for its scrolls), because Draw walks
+// the pattern's copies as the Clocks walk them and hands its moving frame to the same two shutters.
+
+/**
+ * What a walk of the pattern's copies turns on beyond the pane's view: the name of the one field of the pane that
+ * moves the picture of this chart without moving the view (the half-plane's angle, the turn of Riemann's sphere of a
+ * flat pattern, the strip's place along its band), or '' where the view says all there is. The walk is kept between
+ * frames and made anew when that field changes.
+ *   f.kind         'H' | 'E' | 'S', the geometry
+ *   f.chart        the hyperbolic chart (the pane's `chart`)
+ *   f.euclidChart  the flat chart (the pane's `euclidChart`)
+ */
+export function planDrawWalk(f) {
+  if (f.kind === 'H') return f.chart === 'uhp' ? 'uhpAngle' : '';
+  if (f.kind === 'E') return f.euclidChart === 'riemann' ? 'riemannView' : f.euclidChart === 'logpolar' ? 'lpPanY' : '';
+  return '';
+}
+
+/**
+ * How the sphere's own shutter (src/clocks-shutter-gl.js) exposes a chart of the sphere under a turn.
+ *   slides  a turn slides the picture as a whole (Peirce's square): the exposure is along that slide, not round an axis
+ *   mode    the shutter's own number for the chart: 0 the globe, 1 the stereographic plane, 2 Peirce's square, 3 the
+ *           projective disc, 4 the equal-area disc
+ *   span    which length of the picture a turn of one radian travels: 'R' the ball's radius, 'halfR' half of it, 'S'
+ *           the chart's scale
+ *   globe   the chart is the ball itself (the shutter is rehearsed for it apart)
+ */
+export function planDrawSphereShutter(chart) {
+  if (chart === 'peirce') return PEIRCE;
+  if (chart === 'globe') return GLOBE;
+  if (chart === 'projdisc') return PROJDISC;
+  if (chart === 'lambert') return LAMBERT;
+  return STEREO;
+}
+
+const PEIRCE = Object.freeze({ slides: true, mode: 2, span: 'S', globe: false });
+const GLOBE = Object.freeze({ slides: false, mode: 0, span: 'R', globe: true });
+const PROJDISC = Object.freeze({ slides: false, mode: 3, span: 'halfR', globe: false });
+const LAMBERT = Object.freeze({ slides: false, mode: 4, span: 'halfR', globe: false });
+const STEREO = Object.freeze({ slides: false, mode: 1, span: 'S', globe: false });

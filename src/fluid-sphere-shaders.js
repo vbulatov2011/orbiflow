@@ -3,7 +3,7 @@
 
 import { PEIRCE_GLSL, PEIRCE_LUT_GLSL } from './sphere-chart.js';
 import { QUAD_VS, SRGB_GLSL } from './gl-utils.js';
-import { GLSL_HDR, TAP_PHASE_GLSL, buildCatmull5TapGLSL, buildSeep8TapGLSL, blendInkIntoCurGLSL } from './fluid-shaders-common.js';
+import { GLSL_HDR, TAP_PHASE_GLSL, SOFT_LIGHT_GLSL, buildCatmull5TapGLSL, buildSeep8TapGLSL, blendInkIntoCurGLSL } from './fluid-shaders-common.js';
 
 export const MAX_SPHERE_SPLAT_COPIES = 12;
 export const MAX_SPHERE_SPLAT_BATCH = 8;
@@ -724,8 +724,10 @@ const SPHERE_LAMBERT_SETUP_GLSL = `
     pScreen = vec3(2.0 * sqrt(max(0.0, 1.0 - r2)) * uvDisk, 1.0 - 2.0 * r2);
     globeShade = 1.0;`;
 
+// the ground of the page, unshaded
+const SPHERE_GROUND_GLSL = '(uDark > 0.5 ? vec3(0.035, 0.055, 0.062) : vec3(0.953, 0.980, 0.973))';
 const SPHERE_TENT_SCREEN_SETUP_GLSL = `  vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
-  vec3 ground = uDark > 0.5 ? vec3(0.035, 0.055, 0.062) : vec3(0.953, 0.980, 0.973);
+  vec3 ground = ` + SPHERE_GROUND_GLSL + `;
   float rimCov = 1.0, rimSoft = 1.0, specMask = 1.0, globeShade = 1.0;`;
 
 const SPHERE_CHART_SCREEN_GLSL = `  if (uSphereChart == 0) {
@@ -773,6 +775,7 @@ out vec4 o;
 ${PEIRCE_GLSL}
 ${PEIRCE_LUT_GLSL}
 ${TAP_PHASE_GLSL}
+${SOFT_LIGHT_GLSL}
 ${cubeDirGLSL('cubeFaceDir')}
 void dominantCubeFaceUv(vec3 p, out int face, out vec2 uv) {
   vec3 ap = abs(p);
@@ -817,7 +820,7 @@ void main() {
 ${SPHERE_TENT_SCREEN_SETUP_GLSL}
   int taps = uOpen > 0.0 ? min(uTaps, 64) : 0;
   float ph = taps > 1 ? (uNoJit > 0.5 ? 0.5 : tapPhase()) : 0.0;
-  float tentT = uOpen > 1.25 ? 0.5 * uOpen : uOpen;
+  float tentT = (uOpen > 1.25 ? 0.5 * uOpen : uOpen) * (1.0 + uSoft);
   vec4 dye = vec4(0.0);
   vec3 light = vec3(0.0);
   bool lit = taps > 1 && uLinearLight > 0.5;
@@ -852,17 +855,18 @@ ${SPHERE_TENT_SCREEN_SETUP_GLSL}
       float sTh = length(dVec), th = atan(sTh, cTh), wSum = 0.0, invT = 1.0 / float(taps);
       vec3 tanDir = sTh > 1e-5 ? (dVec / sTh) : vec3(0.0);
       vec3 groundS = ground * globeShade;
-      // (the even average along the step: u from 0, this frame's view, to 1, the view before; one moment in each
-      //  of the taps' equal parts, placed in its part by the pixel's own phase. It was a tent over [-0.5, 1.5].)
+      // (the average along the step: u from 0, this frame's view, to 1, the view before, or the far end of the soft
+      //  end beyond it; one moment in each of the taps' equal parts, placed in its part by the pixel's own phase. It
+      //  was a tent over [-0.5, 1.5].)
       for (int j = 0; j < 64; j++) {
         if (j >= taps) break;
-        float u = (float(j) + ph) * invT;
+        float u = (float(j) + ph) * invT, wJ = softLight(u);
         float ang = th * (u * tentT);
         vec3 dir = sTh > 1e-5 ? normalize(cos(ang) * pWorld + sin(ang) * tanDir) : pWorld;
         vec4 d = textureLod(uDyeCube, dir, 0.0);
-        dye += d;
-        if (lit) light += sphereInkLight(d, groundS);
-        wSum += 1.0;
+        dye += wJ * d;
+        if (lit) light += wJ * sphereInkLight(d, groundS);
+        wSum += wJ;
       }
       dye /= max(1e-5, wSum);
       light /= max(1e-5, wSum);
@@ -875,12 +879,12 @@ ${SPHERE_TENT_SCREEN_SETUP_GLSL}
       float wSum = 0.0, invT = 1.0 / float(taps);
       for (int j = 0; j < 64; j++) {
         if (j >= taps) break;
-        float f = (float(j) + ph) * invT * tentT;
+        float u = (float(j) + ph) * invT, wJ = softLight(u), f = u * tentT;
         vec3 pSc = peirceToS2Fast(baseZ - mix(uPeircePan, uPeircePanPrev, f), uPeirceLut, uUsePeirceLut);
         vec4 d = textureLod(uDyeCube, normalize(mix(uPicToDom * pSc, uPicToDomPrev * pSc, f)), 0.0);
-        dye += d;
-        if (lit) light += sphereInkLight(d, ground);
-        wSum += 1.0;
+        dye += wJ * d;
+        if (lit) light += wJ * sphereInkLight(d, ground);
+        wSum += wJ;
       }
       dye /= max(1e-5, wSum);
       light /= max(1e-5, wSum);
@@ -918,7 +922,18 @@ export const SPHERE_FLUID_SHADERS = Object.freeze({
 
 // The moving sphere's shutter, in two passes (fluid-sphere-gl.js, render): the second lays n2 moments evenly over the
 // step, looking back from this frame's view to the one before; the first fills one such part of the step with n1,
-// into a stereographic sheet of the screen's sphere. Together n1 * n2 moments at equal distances over the step.
+// into a stereographic sheet of the screen's sphere. Together n1 * n2 moments at equal distances over the step, and
+// over its soft end beyond it where a frame is fast (exposure.js): then uShaped is on and the second pass weighs its
+// moments by the exposure's shape (uTapW, of mean 1).
+// With uLinearLight the sheet holds light and not ink: each of the n1 * n2 moments is coloured, over the plain ground,
+// where it is read from the sphere, and from there on only light is added up; the globe's shading of the ground and the
+// shine come last, once a pixel. Until Sun 13 Dec 2026 the sheet held ink and the second pass coloured each of its
+// moments at every pixel of the screen: that averaged the light of n2 parts of the step and not of the moments in them,
+// and cost a phone too much to have at all, so that there a globe turned at 50 px a frame lost 11 of 255.
+const SPHERE_MOMENT_GLSL = `vec4 momentOf(vec4 d) {
+  if (uLinearLight < 0.5) return d;
+  return vec4(sphereInkLight(d, ${SPHERE_GROUND_GLSL}), clamp(d.a, 0.0, 1.0));
+}`;
 export const TENT_PASS1_FS = GLSL_HDR + `
 uniform samplerCube uDyeCube;
 uniform mat3 uStartCan;
@@ -927,7 +942,11 @@ uniform int uTaps;
 uniform vec2 uDstInv;
 uniform float uRmax;
 uniform int uGlobe;
+uniform float uDark;
+uniform float uLinearLight;
 out vec4 o;
+${SPHERE_SHADE_GLSL}
+${SPHERE_MOMENT_GLSL}
 void main() {
   vec2 uv = gl_FragCoord.xy * uDstInv;
   float rMax = uRmax > 0.01 ? uRmax : 2.0;
@@ -946,7 +965,7 @@ void main() {
   vec4 acc = vec4(0.0);
   for (int j = 0; j < 14; j++) {
     if (j >= uTaps) break;
-    acc += textureLod(uDyeCube, q, 0.0);
+    acc += momentOf(textureLod(uDyeCube, q, 0.0));
     q = uStepCan * q;
   }
   o = acc / float(max(1, uTaps));
@@ -960,19 +979,20 @@ uniform vec2 uPeircePan;
 uniform mat3 uStartRot;
 uniform mat3 uStepRot;
 uniform float uInvSpan;
+uniform float uTapW[14];
+uniform float uShaped;
 out vec4 o;
 ${PEIRCE_GLSL}
 ${PEIRCE_LUT_GLSL}
 ${SPHERE_SHADE_GLSL}
+${SPHERE_MOMENT_GLSL}
 void main() {
 ${SPHERE_TENT_SCREEN_SETUP_GLSL}
   vec3 pScreen;
 ${SPHERE_CHART_SCREEN_GLSL}
   vec3 pj = uStartRot * pScreen;
   vec4 acc = vec4(0.0);
-  vec3 light = vec3(0.0);
   vec3 groundS = ground * globeShade;
-  bool lit = uLinearLight > 0.5;
   float invSpan = uInvSpan > 0.001 ? uInvSpan : 0.25;
   for (int j = 0; j < 14; j++) {
     if (j >= uTaps) break;
@@ -986,19 +1006,23 @@ ${SPHERE_CHART_SCREEN_GLSL}
       vec2 uvTmp = 0.5 + pj.xy * (uSphereChart == 0 ? inversesqrt(den) : 1.0 / den) * invSpan;
       d = (uvTmp.x >= 0.002 && uvTmp.x <= 0.998 && uvTmp.y >= 0.002 && uvTmp.y <= 0.998)
         ? textureLod(uTmp, uvTmp, 0.0)
-        : textureLod(uDyeCube, uPicToDom * pj, 0.0);
+        : momentOf(textureLod(uDyeCube, uPicToDom * pj, 0.0));
     } else {
-      d = textureLod(uDyeCube, uPicToDom * pj, 0.0);
+      d = momentOf(textureLod(uDyeCube, uPicToDom * pj, 0.0));
     }
-    acc += d;
-    // (each of this pass's moments is coloured and its light added: the dye is averaged only within one moment's
-    //  own part of the step, the first pass's sheet)
-    if (lit) light += sphereInkLight(d, groundS);
+    acc += (uShaped > 0.5 ? uTapW[j] : 1.0) * d;
     pj = uStepRot * pj;
   }
-  float invN = 1.0 / float(max(1, uTaps));
-  vec4 dye = clamp(acc * invN, vec4(0.0), vec4(1.0));
-  vec3 base = lit ? linToSrgb(light * invN) : sphereInkBase(dye, groundS);
+  vec4 dye = clamp(acc / float(max(1, uTaps)), vec4(0.0), vec4(1.0));
+  vec3 base;
+  if (uLinearLight > 0.5) {
+    // (the light stood on the plain ground; where the ink lets it through, the globe's shade of it goes in here. Then the
+    //  ink by itself, which the shine is read from.)
+    base = linToSrgb(dye.rgb) + (groundS - ground) * (1.0 - dye.a);
+    vec3 ink = clamp((base - groundS * (1.0 - dye.a)) / max(1e-4, dye.a), 0.0, 1.0);
+    ink = uDark > 0.5 ? ink / (1.0 + 0.18 * smoothstep(0.15, 0.75, dot(ink, vec3(0.299, 0.587, 0.114)))) : pow(ink / 0.90, vec3(1.0 / 1.18));
+    dye.rgb = min(ink, vec3(1.0)) * dye.a;
+  } else base = sphereInkBase(dye, groundS);
   o = shadeSphereInkOver(dye, base, ground, globeShade, specMask, rimSoft, rimCov);
 }`;
 
