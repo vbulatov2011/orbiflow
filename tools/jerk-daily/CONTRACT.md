@@ -820,6 +820,15 @@ Summary: `{date, generatedAt, episodes, builds, devices: {<devKey>: DeviceSummar
   of those skips set aside by the score at exit (`excludedAtExit`). Sampled events
   cannot precisely date the remaining skips. Keep these episodes outside the
   visible lists. This group supplies no verdict or evidence of a matching return.
+  The optional `visualAlerts.inspection` holds `{listed, groups}` for direct input
+  outside those three populations. One row links each episode with its combined
+  warnings. A visible, awake, unframed window without focus must have drawn
+  frames for a picture warning. With zero frames, that window or an attended
+  exit can supply only a measured tab shift, jagged cut or clipped viewport
+  with a positive offset on a matching pane. A detector name alone cannot
+  establish a layout measurement. Timing alone never qualifies. An attended
+  copy in the three populations above takes precedence over a duplicate id.
+  These links do not enter the counts above, scores, returns or verdicts.
   Each episode counts once in the first matching category, in order of explicit detector
   alert (including uneven movement), measured warning, browser timing evidence. A group
   links every matching episode, including overlaps. A timing group has `timing: true`.

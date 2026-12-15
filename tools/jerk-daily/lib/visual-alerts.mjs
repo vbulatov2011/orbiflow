@@ -7,6 +7,7 @@ import { fringeReading, handleAlert, matchingPops, tabReading, visibleReading, V
 import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
+import { readTcTabs, describeTcTabs } from './tc-tabs.mjs';
 import { groundReading } from './jets-background.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe } from './fringe.mjs';
 import { GROUND_LIMIT, readGround } from './jet-ground.mjs';
@@ -279,10 +280,56 @@ function summarize(episodes, config, atExit = false) {
   return { checked, flagged, measuredOnly, timingOnly, omitted, groups: list };
 }
 
+// A layout check can finish without a single animation frame. At that
+// boundary require its own positive measurement. A detector name alone
+// cannot establish what changed before the page closed.
+function layoutWarnings(e) {
+  const warnings = new Map();
+  const tabs = readTcTabs(e.tcTabs);
+  if (tabs?.jumps) warnings.set('tc-tab-jump', describeTcTabs(tabs));
+  const bands = readCutBands(e.cutBands);
+  if (bands?.jagged && allowsPane(e, 'surface')) warnings.set('cut-band-jagged', describeCutBands(bands));
+  const clips = e.viewportClips?.filter(c => ['surface', 'pattern'].includes(c?.pane) &&
+    allowsPane(e, c.pane) && Number.isFinite(c.offsetPx) && c.offsetPx > 0);
+  if (clips?.length) warnings.set('viewport-clip', 'Clipped view · ' + clipDetails(clips));
+  return warnings;
+}
+
+// Keep these links outside every attended tally. One row per episode
+// preserves overlapping warnings without counting a timing gap as one.
+function inspectionList(candidates, seen, config) {
+  const groups = new Map();
+  let listed = 0;
+  for (const e of candidates) {
+    if (seen.has(e.id)) continue;
+    const exit = e.reason === 'hidden' || e.reason === 'pagehide';
+    const reason = exit ? 'Layout at exit without drawn frames' : 'Input without window focus';
+    const { kinds, readings, details } = signals(e);
+    let warnings, alert;
+    if (e.frames === 0) {
+      const measured = layoutWarnings(e);
+      alert = [...measured.keys()].some(k => kinds.has(k));
+      warnings = [...measured.values()];
+    } else {
+      alert = kinds.size > 0;
+      warnings = [...kinds].map(k => [alerts.get(k), details.get(k)].filter(Boolean).join(' · '));
+      for (const r of readings) warnings.push([r.label, r.detail].filter(Boolean).join(' · '));
+    }
+    if (!warnings.length) continue;
+    seen.add(e.id);
+    listed++;
+    const label = reason + (alert ? ' · Detector alerts' : ' · Measurements');
+    if (!groups.has(label)) groups.set(label, { label, alert, rows: [] });
+    groups.get(label).rows.push({ ...replay(e, config), detail: warnings.join(' · ') });
+  }
+  for (const group of groups.values()) group.rows.sort((a, b) => b.ts - a.ts || b.id - a.id);
+  return listed ? { listed, groups: [...groups.values()] } : null;
+}
+
 export function visualAlerts(date, episodes, config) {
   const { fromMs, toMs } = dayBounds(date, config);
   const page = splitOf(config) === 'page' ? primaryPage(config).key : null;
-  const seen = new Set(), zero = [], withCounters = [], atExit = [];
+  const seen = new Set(), zero = [], withCounters = [], atExit = [], candidates = [];
   for (const e of episodes) {
     if (!Number.isSafeInteger(e?.id) || e.id < 1 || seen.has(e.id) || !Number.isSafeInteger(e.ts) ||
         e.ts < fromMs || e.ts >= toMs || countedSkips(e, config).whole ||
@@ -292,15 +339,23 @@ export function visualAlerts(date, episodes, config) {
     // alone. This does not make a hidden episode a visible measurement.
     const exit = e.reason === 'hidden' || e.reason === 'pagehide';
     if (exit) {
-      if (!e.attended || e.hand !== true || !count(e.frames) || !e.frames) continue;
-    } else if (!visibleReading(e)) continue;
+      if (!e.attended || e.hand !== true || !count(e.frames)) continue;
+      if (!e.frames) { candidates.push(e); continue; }
+    } else if (!visibleReading(e)) {
+      if (e.attended === false && e.focused === false && !e.framed && e.hidden === false && e.sleep === false &&
+          e.hand === true && count(e.frames)) candidates.push(e);
+      continue;
+    }
     seen.add(e.id);
     // Compare the raw counters before any tail exclusions. The original
     // zero-counter series stays comparable with earlier days.
     if (exit) atExit.push(e);
     else (e.skips || e.pops ? withCounters : zero).push(e);
   }
+  // An attended copy of a repeated id always takes precedence.
+  const inspection = inspectionList(candidates, seen, config);
   return { date, ...summarize(zero, config),
     ...(withCounters.length && { withCounters: summarize(withCounters, config) }),
-    ...(atExit.length && { atExit: summarize(atExit, config, true) }) };
+    ...(atExit.length && { atExit: summarize(atExit, config, true) }),
+    ...(inspection && { inspection }) };
 }

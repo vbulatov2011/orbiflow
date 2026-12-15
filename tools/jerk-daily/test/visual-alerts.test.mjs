@@ -67,6 +67,63 @@ test('a tab switch can end a real gesture, but its samples stay separate from vi
   assert.doesNotMatch(html, /undefined|With skips or pops/);
 });
 
+// Inspect visible input outside focus and direct-input exits with no drawn
+// frames. Neither changes any of the three attended populations.
+test('unfocused gestures link overlapping warnings once, without promoting browser timing or idle windows', () => {
+  const gesture = { attended: false, focused: false, framed: false, hidden: false, sleep: false,
+    act: 'wheel', hand: true, devKey: 'pixel10', sig: '*632', zoom: 3.706, visiblePanes: 'pattern',
+    anom: ['sampled-scene-fringe', 'private@example.invalid', 'wheel-cadence-jerk'], ghost: 0.6,
+    loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious' } };
+  const attended = [{ id: 40 }, { id: 41, skips: 1 }, { id: 42, hand: true, reason: 'hidden' }];
+  const { inspection, ...counts } = report([gesture, { ...gesture, id: 1 }, { ...gesture, id: 40 },
+    { ...gesture, act: 'turn', anom: [], ghost: 0, pops: 1, fid: 'soft' }, ...attended,
+    ...[{ hand: false }, { hand: undefined }, { hidden: true }, { hidden: undefined },
+      { sleep: true }, { sleep: undefined }, { framed: true }, { focused: null }, { reason: 'idle-sleep' },
+      { reason: 'pagehide' }, { frames: 0 }, { frames: 1.5 }, { host: 'local' }, { producer: 'agent' },
+      { producer: 'lab' }, { ts: toMs }, { pageKey: 'cut' }, { pops: null },
+      { ghost: 0, anom: ['shown-freeze'], anomaliesOmitted: 2 }].map(c => ({ ...gesture, ...c }))]);
+  assert.deepEqual(counts, report(attended));
+  assert.equal(inspection.listed, 2);
+  const rows = inspection.groups.flatMap(g => g.rows);
+  assert.deepEqual(rows.map(r => r.id), [1, 4]);
+  assert.match(rows[0].detail, /Repeated bright detail.*Uneven wheel movement.*peak score 0.6/);
+  assert.match(rows[1].detail, /Reduced sharpness/);
+  assert.doesNotMatch(JSON.stringify(inspection), /private@example|shown-freeze/);
+  const summary = JSON.parse(readFileSync(new URL('../fixtures/summary-sample.json', import.meta.url)));
+  summary.visualAlerts = { ...report([gesture]), date: summary.date };
+  const html = renderPage({ summary, config }).split(' id="visual-alerts"')[1].split('</section>')[0];
+  assert.match(html, /For inspection only/);
+  assert.match(html, /Input without window focus/);
+  assert.match(html, /option value="pixel10"/);
+  assert.match(html, /data-id="1" data-dev="pixel10" data-cpu="pressure"/);
+  assert.equal((html.match(/episode=1\b/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /private@example|undefined/);
+});
+
+test('inspection with no drawn frame requires positive layout measurements in the correct pane', () => {
+  const exit = { frames: 0, hand: true, act: 'tc-tab', reason: 'hidden', hidden: true,
+    anom: ['sampled-scene-pulse', 'tc-tab-jump', 'cut-band-jagged', 'viewport-clip'] };
+  const tcTabs = { checked: 2, jumps: 1, maxPx: 13 };
+  const cutBands = { checked: 2, jagged: 1, handleEnds: 1, jaggedEnds: 1, maxPx: 7 };
+  const clip = { pane: 'pattern', edge: 'bottom', direction: 'overflow', offsetPx: 12 };
+  const { inspection, ...counts } = report([{ ...exit, tcTabs }, { ...exit, reason: 'pagehide',
+    hidden: false, visiblePanes: 'surface', cutBands, viewportClips: [clip], anom: [] },
+    { ...exit, reason: 'idle', focused: false, attended: false, hidden: false, sleep: false, viewportClips: [clip] },
+    ...[{}, { tcTabs: { ...tcTabs, jumps: 0 } }, { cutBands: { ...cutBands, checked: 0 } },
+      { cutBands, visiblePanes: 'pattern' }, { viewportClips: [clip], visiblePanes: 'mixed' },
+      { viewportClips: [{ ...clip, offsetPx: 0 }] }, { viewportClips: [{ ...clip, offsetPx: Infinity }] },
+      { tcTabs, hand: false }, { tcTabs, attended: false }, { tcTabs, reason: 'idle' },
+      { tcTabs, sleep: true }, { tcTabs, producer: 'lab' }].map(c => ({ ...exit, ...c }))]);
+  assert.deepEqual(counts, report([]));
+  assert.equal(inspection.listed, 3);
+  const rows = inspection.groups.flatMap(g => g.rows).sort((a, b) => a.id - b.id);
+  assert.match(rows[0].detail, /1 of 2 switches.*13 CSS px/);
+  assert.match(rows[1].detail, /jagged overlap.*7 CSS px/);
+  assert.doesNotMatch(rows[1].detail, /Clipped view/);
+  assert.match(rows[2].detail, /Clipped view.*bottom overflow 12 CSS px/);
+  assert.doesNotMatch(JSON.stringify(inspection), /Brightness pulse/);
+});
+
 test('measurements without matching alerts retain their own units, validated samples and settled zero-frame reads', () => {
   const cutBands = { checked: 3, jagged: 2, handleEnds: 1, jaggedEnds: 1, maxPx: 4 };
   const crops = { surfaceAliasQueued: 4, surfaceAliasChecks: 3, surfaceAliasRisks: 1 };

@@ -620,7 +620,7 @@ function visualAlertsSection(summary, config) {
   const a = summary.visualAlerts;
   if (!a || a.date !== summary.date) return '';
   const devices = new Set();
-  for (const totals of [a, a.withCounters, a.atExit]) {
+  for (const totals of [a, a.withCounters, a.atExit, a.inspection]) {
     for (const group of totals?.groups ?? []) for (const row of group.rows) devices.add(row.device);
   }
   const filters = '<div id="visual-filters" hidden><label>Device<select id="visual-device">' +
@@ -639,16 +639,14 @@ function visualAlertsSection(summary, config) {
     (devices.size ? filters : '') +
     category('Zero skips and pops', a, 'with both counters at zero') +
     category('With skips or pops', a.withCounters, 'with skips or pops') +
-    category('Page hidden or closed', a.atExit, 'ending on hide or navigation'));
+    category('Page hidden or closed', a.atExit, 'ending on hide or navigation') +
+    (a.inspection ? '<details class="visual-scope"><summary><strong>For inspection only</strong>' +
+      `<span aria-live="polite">${plural(a.inspection.listed, 'episode')}</span></summary>` +
+      '<p class="meta">The window received input without focus, or the page closed or hid before a frame was drawn. These warnings stay outside the totals and verdicts above.</p>' +
+      visualBreakdown(a.inspection, summary, config) + '</details>' : ''));
 }
 
 function visualBreakdown(a, summary, config, which) {
-  if (!a.checked) return '<p class="empty">No attended episodes with both counters at zero.</p>';
-  const lead = `<p class="lede">Of ${plural(a.checked, 'attended episode')} ${which}, ` +
-    `<strong>${fmtInt(a.flagged)} had a visual alert</strong> and ${fmtInt(a.measuredOnly)} more had a warning in the measurements. ` +
-    (a.timingOnly ? `Browser timing alone identified ${plural(a.timingOnly, 'additional episode')} for review. ` : '') +
-    'An episode can appear under several checks.</p>';
-  const gaps = a.omitted ? `<p class="meta">Alert history was shortened in ${plural(a.omitted, 'episode')}.</p>` : '';
   const groups = (match, heading) => {
     const list = a.groups.filter(match);
     if (!list.length) return '';
@@ -666,6 +664,13 @@ function visualBreakdown(a, summary, config, which) {
         `<ul>${rows.join('')}</ul></details>`;
     }).join('') + '</div>';
   };
+  if (a === summary.visualAlerts.inspection) return groups(() => true, 'Warnings to inspect');
+  if (!a.checked) return '<p class="empty">No attended episodes with both counters at zero.</p>';
+  const lead = `<p class="lede">Of ${plural(a.checked, 'attended episode')} ${which}, ` +
+    `<strong>${fmtInt(a.flagged)} had a visual alert</strong> and ${fmtInt(a.measuredOnly)} more had a warning in the measurements. ` +
+    (a.timingOnly ? `Browser timing alone identified ${plural(a.timingOnly, 'additional episode')} for review. ` : '') +
+    'An episode can appear under several checks.</p>';
+  const gaps = a.omitted ? `<p class="meta">Alert history was shortened in ${plural(a.omitted, 'episode')}.</p>` : '';
   return '<div class="visual-totals">' + lead + gaps + '</div>' + groups(g => g.alert, 'Detector alerts') +
     groups(g => !g.alert && !g.timing, 'Measurements without a matching alert') +
     groups(g => g.timing, 'Browser timing to review') +
