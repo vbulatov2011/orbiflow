@@ -6,6 +6,7 @@
 // `sleepImpl`, so the tests run offline and instantly.
 import { surfaceAliasCounts } from './surface-alias.mjs';
 import { figureCounts } from './figure-checks.mjs';
+import { imageAlertSamples } from './image-alerts.mjs';
 import { viewportClips } from './viewport-clips.mjs';
 import { skipMeterReading } from './skip-meter.mjs';
 import { readPlayBoundary } from './play-boundary.mjs';
@@ -590,6 +591,8 @@ function detectorFields(raw, dur) {
   if (!Array.isArray(raw.anomalies) && Array.isArray(raw.anom) && raw.anom.includes('surface-faceting') &&
       Number.isFinite(raw.facetPeakPx) && raw.facetPeakPx >= 2) out.facetPeakPx = raw.facetPeakPx;
   if (Object.keys(motionModes).length) out.motionModes = motionModes;
+  const samples = imageAlertSamples(raw);
+  if (samples) out.imageAlertSamples = samples;
   const clips = viewportClips(raw);
   if (clips.length) out.viewportClips = clips;
   const ghost = raw.fidelity ?? raw;

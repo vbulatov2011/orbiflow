@@ -1,0 +1,72 @@
+// The bar describes the picture at flush. Only a retained detector event
+// tells us what the spatial probe measured when the warning fired.
+const percent = n => Math.round(n * 1000) / 10 + '%';
+const probes = new Map([
+  ['center-pixelated', {
+    fields: { centerSharpness: 1, edgeSharpness: 1, centerBlurRatio: 67 },
+    describe: m => `sharpness ${m.centerSharpness} at centre, ${m.edgeSharpness} at edge · ratio ${m.centerBlurRatio}` +
+      (m.imgSharpness != null ? ` · overall sharpness ${m.imgSharpness}` : ''),
+  }],
+  ['uhp-top-blur', {
+    fields: { topSharpness: 1, botSharpness: 1, topBlurRatio: 67 },
+    describe: m => `sharpness ${m.topSharpness} at top, ${m.botSharpness} at bottom · ratio ${m.topBlurRatio}`,
+  }],
+  ['blank-screen', {
+    fields: { blackFrac: 1, flatFrac: 1, lumaStd: 1 },
+    describe: m => `${percent(m.blackFrac)} black, ${percent(m.flatFrac)} flat · luma SD ${m.lumaStd}`,
+  }],
+  ['content-vanished', {
+    fields: { prevLumaStd: 1, lumaStd: 1, blackFrac: 1 },
+    describe: m => `contrast (luma SD) ${m.prevLumaStd} → ${m.lumaStd} · ${percent(m.blackFrac)} black`,
+  }],
+  ['partial-blank', {
+    fields: { topBlackFrac: 1, botBlackFrac: 1 },
+    describe: m => `${percent(m.topBlackFrac)} black at top, ${percent(m.botBlackFrac)} at bottom`,
+  }],
+  ['white-swath', {
+    fields: { whiteFrac: 1, flatFrac: 1 },
+    describe: m => `${percent(m.whiteFrac)} white, ${percent(m.flatFrac)} flat`,
+  }],
+]);
+
+// The sharpness ratios use a denominator of at least 0.015. Keep
+// the reported ratio, since the two sharpness values are rounded.
+function sample(kind, event) {
+  const probe = probes.get(kind);
+  if (!probe || !event) return;
+  const out = {};
+  for (const [key, max] of Object.entries(probe.fields)) {
+    const n = event[key];
+    if (!Number.isFinite(n) || n < 0 || n > max) return;
+    out[key] = n;
+  }
+  // A globally soft image can trigger the centre warning even if the
+  // centre is sharper than the edge. Earlier samples may lack this field.
+  if (kind === 'center-pixelated' && Number.isFinite(event.imgSharpness) &&
+      event.imgSharpness >= 0 && event.imgSharpness <= 67) out.imgSharpness = event.imgSharpness;
+  return out;
+}
+
+// One complete observation per kind. Never combine measurements from
+// different draws, use episode averages or copy arbitrary event fields.
+export function imageAlertSamples(raw) {
+  const out = {};
+  const add = (kind, event) => {
+    if (!probes.has(kind) || Object.hasOwn(out, kind)) return;
+    const value = sample(kind, event);
+    if (value) out[kind] = value;
+  };
+  if (Array.isArray(raw.anomalies)) {
+    for (const event of raw.anomalies) add(event?.kind, event);
+  } else if (raw.imageAlertSamples && Array.isArray(raw.anom)) {
+    for (const kind of raw.anom) add(kind, raw.imageAlertSamples[kind]);
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+export function describeImageAlert(kind, samples) {
+  const probe = probes.get(kind);
+  if (!probe) return '';
+  const m = sample(kind, samples?.[kind]);
+  return m ? 'Alert sample · ' + probe.describe(m) : 'Alert sample unavailable';
+}

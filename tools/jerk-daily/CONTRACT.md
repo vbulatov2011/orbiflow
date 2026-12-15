@@ -812,6 +812,17 @@ Play at ×4 in headless Chrome, read on the page's own meters (DESIGN-v3 §6c, �
 Summary: `{date, generatedAt, episodes, builds, devices: {<devKey>: DeviceSummary}, views, notes, blindSpots, regressions, fixQueue, excluded, pages, labs, labPrev, recheck, live, main, cells, requests, play4x, leak, telemetry, run}` (v3 adds `pages`, `requests`, `play4x` and `leak`).
 - `builds`: `{live, tested, resolved, staleHours, stale: {<devKey>: share}, offMain, staleNotes, staleRef: 'newest'|'main'}`.
 - `notes`: `{count, byCategory, caught, missed, detector, items: Note[]}`.
+- Optional `imageAlertSamples` in a slim episode keeps the first complete retained
+  measurement for each of six image alerts. Centre and upper half-plane blur keep
+  both sharpness readings and their recorded ratio. Centre warnings also keep overall
+  sharpness when available. Blank pictures keep the black
+  and flat fractions and luma standard deviation. Contrast loss keeps the previous
+  and current luma standard deviations and black fraction. Partial blanks keep the
+  top and bottom black fractions. White strips keep the white and flat fractions.
+  Each sample comes from one event. An incomplete event, an episode-wide value or
+  a final grade cannot fill a missing field. A named warning without a complete
+  sample is labelled as such. A pop alone has no sample. Details annotate warnings
+  only and never determine counts, severity or a verdict.
 - `visualAlerts` holds `{date, checked, flagged, measuredOnly, timingOnly, omitted, groups}`.
   Use visible, attended episodes on the headline page with zero recorded skips and pops.
   When present, `visualAlerts.withCounters` has the same counts and groups for those with

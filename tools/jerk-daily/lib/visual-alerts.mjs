@@ -7,6 +7,7 @@ import { fringeReading, handleAlert, matchingPops, tabReading, visibleReading, V
 import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
+import { describeImageAlert } from './image-alerts.mjs';
 import { readTcTabs, describeTcTabs } from './tc-tabs.mjs';
 import { panFields, panReading } from './pan-drift.mjs';
 import { groundReading } from './jets-background.mjs';
@@ -111,6 +112,10 @@ function signals(e) {
   const detailOf = (key, text) => {
     if (kinds.has(key) && text) details.set(key, [details.get(key), text].filter(Boolean).join(' · '));
   };
+  // A matching pop alone has no spatial probe event to inspect.
+  for (const kind of kinds) {
+    if (e.anom?.includes(kind)) detailOf(kind, describeImageAlert(kind, e.imageAlertSamples));
+  }
   if (kinds.has('viewport-clip')) detailOf('viewport-clip', clipDetails(e.viewportClips?.filter(c => allowsPane(e, c.pane))));
   if (rimHit(e)) detailOf('disc-rim-gap', describeRim(e));
   else kinds.delete('disc-rim-gap');

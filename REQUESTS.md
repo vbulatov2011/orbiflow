@@ -19404,3 +19404,27 @@ on rerun. No thresholds changed. No full gate, physical Pixel 9 or 10, M1 or M4 
 device run was attempted. Changes to daily code require renewed approval for overnight device runs.
 
 **Waiting for his look** in [the daily visual review](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
+
+### Tue 15 Dec 2026 · Hub #179 · What the image probe saw at the warning
+
+> The goal is to make sure the telemetry includes all the information necessary to fix things.
+
+The daily reader was retaining the alert name and dropping the measurements that triggered it.
+A final grade can describe a later image. The daily review now shows the first complete retained
+sample per detector, with the grade and CPU pressure kept separate. A missing reading is labelled
+as unavailable. The same field definitions validate both incoming events and saved days.
+
+- Principle 0. Swept centre and upper half-plane blur, blank images, partial blanks, contrast loss
+  and white strips through full and compact collector projections, two saves and all four review groups.
+- Principle 7. The private archive comparison kept all links, warning groups, counters and verdicts.
+- Principle 9. Chromium on the mini at the Pixel 10 frame and laptop widths showed the measured
+  and unavailable states without horizontal overflow. The pressure filter kept both rows.
+- Principle 10. An event supplies its own numbers. No mixing of adjacent frames, episode averages
+  or final grades. Blank samples show the flat and black fractions separately.
+- Principle 11. This explains the detector reading. It does not establish what appeared on screen.
+
+The mini passed 209 focused tests. No full gate, Safari, physical Pixel or iPad or overnight device
+run was tried. This daily tool change needs renewed approval for overnight runs on devices.
+No application or collector change was needed.
+
+**Waiting for his look** in [the private visual review](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
