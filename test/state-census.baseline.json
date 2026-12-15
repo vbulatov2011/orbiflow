@@ -684,7 +684,7 @@
   },
   "createPrintMenuUI": {
    "file": "page-ui-input.js",
-   "handed": 36,
+   "handed": 38,
    "getters": 1,
    "setters": 5,
    "keys": [
@@ -706,7 +706,9 @@
     "getPlayCtrl",
     "getPrint",
     "getSkipLog",
+    "getTcKeyOff",
     "hostFoot",
+    "isTimeColorOpen",
     "isWoven",
     "marksDefault",
     "marksOn",
@@ -753,7 +755,7 @@
   },
   "createTcDialog": {
    "file": "tc-ui.js",
-   "handed": 8,
+   "handed": 10,
    "getters": 1,
    "setters": 0,
    "keys": [
@@ -762,6 +764,8 @@
     "getModel",
     "key",
     "noFluid",
+    "onClose",
+    "onOpen",
     "overlay",
     "pop",
     "still"
@@ -1535,7 +1539,7 @@
  },
  "unseen": [],
  "totals": {
-  "handed": 787,
+  "handed": 791,
   "getters": 122,
   "setters": 36
  }
