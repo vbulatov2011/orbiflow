@@ -29,7 +29,7 @@ import { setUhpViewport, setUhpCollarForTiles } from './pattern.js';
 import { uhpCollarInfo } from './disc-uhp-collar.js';
 import { createDrew, blurInfoOf, lodStateOf } from './pane-report.js';
 import { createPainters } from './pane-painters.js';
-import { ROWS, ask, planPane, planFlat, planOverlay } from './plan-pane.js';
+import { ROWS, ask, planPane, planFlat, planPlane, planStrands, planShutter, planOverlay } from './plan-pane.js';
 import { flag } from './flags.js';
 import { createFeatureLabelTracker } from './feature-label-jump.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
@@ -533,17 +533,35 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     kind: '', euclidChart: '', isFluid: false, sphereCanonScene: false, chainReady: false, rendersSphere: false,
     over: false, hasAnyWeaveE: false, hasAnyCollarE: false, useDomainGL: undefined, underPaint: false, underMesh: false,
     motion: null, marksOff: false, chosen: false, preview: false, hasNames: false,
+    hasAnyWeave: false, hasAnyCommas: false, commasGl: false, hasAnyCollar: false, tags: 0, hasRingOrder: false,
+    showRungs: false, hasSelOverlay: false, funnels: false, motionOpen: false, woven: undefined, weaveGl: false,
+    commasGlRest: false, effMotion: null, chartScale: 0, exposeGenerators: undefined, usedGL: false,
+  };
+  /** What the plane's GL drew and what #c2 would lay over it, for its rim's choice (src/plan-pane.js planOverlay). */
+  const planeDrew = {
+    usedGL: false, glDrewCones: false, glDrewLines: false, glDrewSegs: false, glDrewIdeal: false, glInfo: null,
+    marksOff: false, conesShown: null, linesShown: null, glidesShown: null, segsShown: null, idealShown: null,
+    captureSharp: undefined, kind: '', over: false, showRungs: false, preview: null, rest: true, names: null, tags: 0,
+    tagsFresh: false, tagsForce: false, hasRingOrder: false, hasSelOverlay: false,
   };
   /**
    * The questions the pane's plan asks (src/plan-pane.js), each answered of the frame in hand where the old lines asked
    * it: whether chain-gl can draw the collar's strands (canUseChainGL walks it); the folding pass made, the first time it
-   * is asked for; whether it can be asked and render; the ring's outer radius.
+   * is asked for; whether it can be asked and render, or render and is ready (the row's caps); the ring's outer radius;
+   * whether the collar is outlines alone; how far the frame's motion, with its zoom's step or as the page handed it,
+   * carries a point (px on a flat plane, the chart's unit on the hyperbolic one).
    */
   const questions = {
     collarGL: () => canUseChainGL(f.o.collar),
     'folding.pass': () => { ensureDomainGLPass(); },
     'folding.asks': () => !!(domainGLPass && domainGLPass.canRender && domainGLPass.render),
     ringOuter: () => ringOuterPx(f.Ge, f.viewE?.[5]),
+    'folding.ready': () => P.get('folding').caps(),
+    outlineOnly: () => isOutlineOnlyCollar(f.o.collar),
+    effTravelE: () => eMaxTravelPx(f.effMotion.X, f.effMotion.open, W, H, cx, cy, D.scaleE),
+    effTravelPsu: () => psuMaxTravel(f.effMotion.X, f.effMotion.open),
+    travelE: () => eMaxTravelPx(f.o.motion.X, f.o.motion.open, W, H, cx, cy, D.scaleE),
+    travelPsu: () => psuMaxTravel(f.o.motion.X, f.o.motion.open),
   };
   /** The pane's painters, one row each (src/pane-painters.js; their rows are added at the end of createDisc). */
   const P = createPainters();
@@ -945,13 +963,81 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   }
 
   /**
-   * D.draw's world of the hyperbolic plane ('H') and of the flat plane ('E' in the plane). Its lines as they stood in
-   * D.draw.
+   * D.draw's world of the hyperbolic plane ('H') and of the flat plane ('E' in the plane): what its rows share and the
+   * facts its plan reads; its GL rows as the plan has them (src/plan-pane.js planPlane): the folding pass, else what
+   * chain-gl draws of it (planStrands), or a print's own mesh through chain-gl's shutter; what the GL drew, for the
+   * pieces after it (in `f`); the half-plane's collar; then #c2, its rim alone (planeRimOnly) or the 2D layer
+   * (drawPlane2D).
    */
   function drawPlane(o, f) {
-    const { isUhp, over, sc, n, byF, RIB } = f;
-    tryPlaneGL(o, f);
-    const { usedGL } = f;
+    const { G, lod, drsTier, chart, uhpAngle, isUhp, dark, ground, ink, edge, marksOff, effMotion } = f;
+    const { underPaint, over, sc, n, selC, selK, byF, chosen, conesShown, linesShown, segsShown, glidesShown } = f;
+    const { idealShown, RIB } = f;
+    let usedGL = false;
+    let glWeave = false;
+    let glCommas = false;
+    // (chain-gl.js draws hyperbolic and Euclidean ribbon-only prints: chainmail rims, Rings, open funnels,
+    // mirror/crosscap/arc/glide lines, crown segments, and ideal dots; plus plain Weave, Kagome, Commas,
+    // Ripples, and Pebbles during motion when enabled so Safari/WebKit avoids synchronous 2D->GL uploads.)
+    const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
+    const showRungs = !marksOff && !(o.weave && o.weave.length) && !(o.commas && o.commas.polys && o.commas.polys.some(Boolean)) && (!o.print || o.print === 'chain') && !!(o.kind === 'H' && !over && sc.rungs && sc.rungs.length);
+    const hasAnyWeave = !!(o.weave && o.weave.length);
+    const hasAnyCommas = !!(o.commas && o.commas.polys && o.commas.polys.some(Boolean));
+    const hasAnyCollar = !!(o.collar && o.collar.length);
+    // In H, names are painted by paintOverlay *after* the shutter on
+    // either path. They need no full-size canvas upload of the bands.
+    // Keep the composite path for ink in the shutter or a missing target.
+    const hasRingOrder = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
+    const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
+    view.over = over; view.useDomainGL = o.useDomainGL; view.hasAnyWeave = hasAnyWeave; view.hasAnyCommas = hasAnyCommas;
+    view.commasGl = !!flag('commas.gl'); view.hasAnyCollar = hasAnyCollar; view.marksOff = marksOff; view.chosen = chosen;
+    view.hasNames = !!o.names?.some(Boolean); view.tags = tags.list.length; view.hasRingOrder = hasRingOrder;
+    view.showRungs = showRungs; view.hasSelOverlay = hasSelOverlay; view.underPaint = !!underPaint;
+    view.underMesh = !!o.underMesh; view.funnels = !!funnels; view.preview = !!o.preview; view.motionOpen = o.motion?.open > 0;
+    const plan = ask(planPlane(view), questions);
+    if (plan.glRows) {
+      const commonGLOpts = {
+        W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark, ribbon: RIB,
+        byF, rims: sc.rims, colors: o.colors, selC, selK, n,
+        motion: effMotion, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
+        funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown,
+        orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
+        gap: o.gap || 0.5, levelGap: o.levelGap || 0,
+        chart, uhpAngle, lod, drsTier, sceneR: o.sceneR || 0, magnify: o.kind === 'E' && D.euclidSubtype === 'wallpaper',
+        captureSharp: !!o.captureSharp,
+      };
+      f.commonGLOpts = commonGLOpts;
+      if (plan.folding) {
+        usedGL = P.get('folding').draw(o, f);
+        if (usedGL) glCommas = hasAnyCommas;
+      } else {
+        forgetDomain();
+      }
+      if (!usedGL) {
+        view.woven = o.woven; view.weaveGl = !!flag('weave.gl'); view.commasGlRest = !!flag('commas.glRest');
+        view.effMotion = effMotion; view.chartScale = isUhp ? G.S : Rpx;
+        const strands = ask(planStrands(view), questions);
+        glWeave = strands.glWeave;
+        glCommas = strands.glCommas;
+        if (strands.strands) {
+          f.glChain = strands.glChain; f.glWeave = glWeave; f.glKagome = strands.glKagome; f.glCommas = glCommas;
+          usedGL = P.get('strands-gl').draw(o, f);
+        }
+      }
+    } else {
+      forgetDomain();
+    }
+    if (plan.mesh) {
+      usedGL = P.get('mesh').draw(o, f);
+    }
+    const glInfo = usedGL ? (drew.domainInfo || (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : null)) : null;
+    const glDrewCones = !!(glInfo && glInfo.drewCones);
+    const glDrewLines = !!(glInfo && (glInfo.drewLines || glInfo.drewOverlay));
+    const glDrewSegs = !!(glInfo && (glInfo.drewSegs || glInfo.drewOverlay));
+    const glDrewIdeal = !!(glInfo && (glInfo.drewIdeal || glInfo.drewOverlay));
+    f.usedGL = usedGL; f.glWeave = glWeave; f.glCommas = glCommas; f.funnels = funnels; f.showRungs = showRungs;
+    f.hasRingOrder = hasRingOrder; f.glInfo = glInfo; f.glDrewCones = glDrewCones; f.glDrewLines = glDrewLines;
+    f.glDrewSegs = glDrewSegs; f.glDrewIdeal = glDrewIdeal;
 
     if (o.kind === 'H' && isUhp && !over && sc && sc.tiles) {
       const info = uhpCollarInfo(o, sc, byF, n, RIB, usedGL, uhpCollarInfoCache);
@@ -963,93 +1049,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   }
 
   /**
-   * The plane's GL tries (drawPlane): the rows 'folding' and 'strands-gl' (chain-gl's strands and weaves), and 'mesh'
-   * (a print that paints its own mesh, through chain-gl's shutter); then what the GL drew. Its lines as they stood in
-   * D.draw; its answers ride in `f` (usedGL, glWeave, glCommas, funnels, showRungs, hasRingOrder, glInfo and what it
-   * drew), for the pieces after it.
-   */
-  function tryPlaneGL(o, f) {
-    const { G, lod, drsTier, chart, uhpAngle, isUhp, dark, ground, ink, edge, isFluid, marksOff, effMotion } = f;
-    const { underPaint, over, sc, n, selC, selK, byF, chosen, conesShown, linesShown, segsShown, glidesShown } = f;
-    const { idealShown, RIB } = f;
-    let usedGL = false;
-    let glWeave = false;
-    let glCommas = false;
-    // (chain-gl.js draws hyperbolic and Euclidean ribbon-only prints: chainmail rims, Rings, open funnels,
-    // mirror/crosscap/arc/glide lines, crown segments, and ideal dots; plus plain Weave, Kagome, Commas,
-    // Ripples, and Pebbles during motion when enabled so Safari/WebKit avoids synchronous 2D->GL uploads.)
-    const funnels = o.kind === 'H' && !over && sc.funnels && sc.funnels.length ? sc.funnels : null;
-    const showRungs = !marksOff && !(o.weave && o.weave.length) && !(o.commas && o.commas.polys && o.commas.polys.some(Boolean)) && (!o.print || o.print === 'chain') && !!(o.kind === 'H' && !over && sc.rungs && sc.rungs.length);
-    if (!isFluid && chainGL && chainGL.isReady() && (o.kind === 'H' || o.kind === 'E') && !over) {
-      const commonGLOpts = {
-        W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark, ribbon: RIB,
-        byF, rims: sc.rims, colors: o.colors, selC, selK, n,
-        motion: effMotion, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
-        funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown,
-        orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
-        gap: o.gap || 0.5, levelGap: o.levelGap || 0,
-        chart, uhpAngle, lod, drsTier, sceneR: o.sceneR || 0, magnify: o.kind === 'E' && D.euclidSubtype === 'wallpaper',
-        captureSharp: !!o.captureSharp,
-      };
-      const hasAnyWeave = !!(o.weave && o.weave.length);
-      const hasAnyCommas = !!(o.commas && o.commas.polys && o.commas.polys.some(Boolean));
-      const hasAnyCollar = !!(o.collar && o.collar.length);
-      f.commonGLOpts = commonGLOpts;
-      ensureDomainGLPass();
-      if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {
-        usedGL = P.get('folding').draw(o, f);
-        if (usedGL) glCommas = hasAnyCommas;
-      } else {
-        forgetDomain();
-      }
-      if (!usedGL) {
-        const glChain = !hasAnyWeave && canUseChainGL(o.collar);
-        const outlineOnly = isOutlineOnlyCollar(o.collar);
-        const glPlainWeave = !glChain && hasAnyWeave && !o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('weave.gl');
-        const glKagome = !glChain && hasAnyWeave && !!o.woven && !hasAnyCollar && !hasAnyCommas;
-        glWeave = glPlainWeave || glKagome;
-        const commasAtRest = !!flag('commas.glRest');
-        const willMotionBlurCommas = !commasAtRest && !!(effMotion && effMotion.open > 0) && (
-          (effMotion.zoomTravelPx || 0) >= 1.5 || (o.kind === 'E'
-            ? eMaxTravelPx(effMotion.X, effMotion.open, W, H, cx, cy, D.scaleE) >= 1.5
-            : psuMaxTravel(effMotion.X, effMotion.open) * (isUhp ? G.S : Rpx) >= 1.5)
-        );
-        glCommas = !hasAnyWeave && (!glChain || outlineOnly) && hasAnyCommas && (!hasAnyCollar || outlineOnly) && !!flag('commas.gl') && (commasAtRest || willMotionBlurCommas);
-        if (glChain || glWeave || glCommas) {
-          f.glChain = glChain; f.glWeave = glWeave; f.glKagome = glKagome; f.glCommas = glCommas;
-          usedGL = P.get('strands-gl').draw(o, f);
-        }
-      }
-    } else {
-      forgetDomain();
-    }
-    // In H, names are painted by paintOverlay *after* the shutter on
-    // either path. They need no full-size canvas upload of the bands.
-    // Keep the composite path for ink in the shutter or a missing target.
-    const hasRingOrder = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
-    const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
-    // In H/E, marks (cones, lines, segs, glides, ideal) render directly into the shutter's
-    // target after paintMesh so WebKit avoids 2D canvas rasterization and synchronous gl.texSubImage2D.
-    // Names, rings, rungs, funnels, and selection highlights remain on #c2 / 2D fallback.
-    const canMeshMarks = marksOff
-      ? (!chosen && (o.kind === 'H' || (!o.names?.some(Boolean) && !tags.list.length)))
-      : (!hasRingOrder && !showRungs && !hasSelOverlay && (o.kind === 'H' || o.kind === 'E'));
-    if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && o.motion?.open > 0 && chainGL?.isReady()) {
-      usedGL = P.get('mesh').draw(o, f);
-    }
-    const glInfo = usedGL ? (drew.domainInfo || (chainGL && chainGL.blurInfo ? chainGL.blurInfo() : null)) : null;
-    const glDrewCones = !!(glInfo && glInfo.drewCones);
-    const glDrewLines = !!(glInfo && (glInfo.drewLines || glInfo.drewOverlay));
-    const glDrewSegs = !!(glInfo && (glInfo.drewSegs || glInfo.drewOverlay));
-    const glDrewIdeal = !!(glInfo && (glInfo.drewIdeal || glInfo.drewOverlay));
-    f.usedGL = usedGL; f.glWeave = glWeave; f.glCommas = glCommas; f.funnels = funnels; f.showRungs = showRungs;
-    f.hasRingOrder = hasRingOrder; f.glInfo = glInfo; f.glDrewCones = glDrewCones; f.glDrewLines = glDrewLines;
-    f.glDrewSegs = glDrewSegs; f.glDrewIdeal = glDrewIdeal;
-  }
-
-  /**
-   * The row 'folding' in the plane: the folding pass draws the plane's picture. tryPlaneGL's lines as they stood; true
-   * where it drew, and its answer forgotten where it did not.
+   * The row 'folding' in the plane: the folding pass draws the plane's picture. The lines of D.draw's GL try for this
+   * world as they stood; true where it drew, and its answer forgotten where it did not.
    */
   function foldingPlane(o, f) {
     const { commonGLOpts } = f;
@@ -1071,7 +1072,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
   /**
    * The row 'strands-gl': chain-gl draws the plane's chainmail, rings and lines (glChain), its plain weave or Kagome
-   * (glWeave, glKagome), or its commas (glCommas). tryPlaneGL's lines as they stood; true where it drew.
+   * (glWeave, glKagome), or its commas (glCommas), as planStrands says. D.draw's lines as they stood; true where it drew.
    */
   function rowStrands(o, f) {
     const { commonGLOpts, glChain, glWeave, glKagome, glCommas } = f;
@@ -1088,7 +1089,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
   /**
    * The row 'mesh' in the plane: a print that paints its own mesh (the Clocks) through chain-gl's shutter, the marks in
-   * it where they can be. tryPlaneGL's lines as they stood; true where the shutter took it.
+   * it where they can be. D.draw's lines as they stood; true where the shutter took it.
    */
   function meshPlane(o, f) {
     const { lod, chart, uhpAngle, dark, ground, ink, edge, marksOff, n, selC, selK, byF, conesShown, linesShown } = f;
@@ -1107,7 +1108,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
   /**
    * The plane's #c2 where the GL drew it all (drawPlane): the marks' count left for later, and the rim kept with no
-   * overlay to lay. Its lines as they stood in D.draw; it answers true where D.draw returned.
+   * overlay to lay, where the plan says so. Its lines as they stood in D.draw; it answers true where D.draw returned.
    */
   function planeRimOnly(o, f) {
     const { G, chart, uhpAngle, isUhp, isDisc, dark, marksOff, over, selC, selK, conesShown, linesShown } = f;
@@ -1137,44 +1138,34 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       drew.pendingMarkStats = null;
     }
 
-    // #c2 overlay fast path: when WebGL2 already drew ribbons + cones and there are no dynamic 2D overlays,
-    // keep the static outer rim cached on #c2 without clearRect or 2D Skia rasterization.
-    // (with the marks off there are no cone points for WebGL2 to draw: the same path while it blurs)
-    if (usedGL && (glDrewCones || (marksOff && !conesShown.length && !!glInfo && (!!glInfo.blurActive || !!o.captureSharp)))) {
-      let hasLineArt = false;
-      if (!glDrewLines && o.kind === 'H' && !over && linesShown) {
-        for (let i = 0; i < linesShown.length; i++) if (linesShown[i].mirror || linesShown[i].cross || linesShown[i].arc) { hasLineArt = true; break; }
-      }
-      if (!glDrewLines && o.kind === 'E' && !over) {
-        if (glidesShown && glidesShown.length) hasLineArt = true;
-        else if (linesShown) {
-          for (let i = 0; i < linesShown.length; i++) if (linesShown[i].mirror || linesShown[i].cross || linesShown[i].open) { hasLineArt = true; break; }
+    // #c2's rim alone, kept from the frame before where its key is the same, where the GL drew it all and nothing of
+    // #c2 is to be laid over it (src/plan-pane.js planOverlay)
+    const rest = o.rest === undefined ? true : !!o.rest;
+    const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
+    planeDrew.usedGL = usedGL; planeDrew.glDrewCones = glDrewCones; planeDrew.glDrewLines = glDrewLines;
+    planeDrew.glDrewSegs = glDrewSegs; planeDrew.glDrewIdeal = glDrewIdeal; planeDrew.glInfo = glInfo;
+    planeDrew.marksOff = marksOff; planeDrew.conesShown = conesShown; planeDrew.linesShown = linesShown;
+    planeDrew.glidesShown = glidesShown; planeDrew.segsShown = segsShown; planeDrew.idealShown = idealShown;
+    planeDrew.captureSharp = o.captureSharp; planeDrew.kind = o.kind; planeDrew.over = over; planeDrew.showRungs = showRungs;
+    planeDrew.preview = o.preview; planeDrew.rest = rest; planeDrew.names = o.names; planeDrew.tags = tags.list.length;
+    planeDrew.tagsFresh = tags.fresh; planeDrew.tagsForce = tags.force; planeDrew.hasRingOrder = hasRingOrder;
+    planeDrew.hasSelOverlay = hasSelOverlay;
+    if (planOverlay('plane', planeDrew) === 'rim') {
+      const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);
+      if (c2RimKey !== rimKey) {
+        resetBaseCtx();
+        if (o.kind === 'H' && !over) {
+          // (strokeRim's stroke, disc-paint-2d.js, written out: test/pane-tape.test.js spoils these two lines' text)
+          baseCtx.beginPath();
+          if (isUhp) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); } else baseCtx.arc(cx, cy, Rpx, 0, TAU);
+          baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();
         }
+        c2RimKey = rimKey;
       }
-      const hasRungs = showRungs;
-      const hasSegs = !glDrewSegs && !over && !!(segsShown && segsShown.length);
-      const hasPreview = !!(o.preview && o.preview.a);
-      const hasIdeal = !glDrewIdeal && !!(o.kind === 'H' && idealShown && idealShown.length);
-      const rest = o.rest === undefined ? true : !!o.rest;
-      const hasNames = !!(o.names && (tags.list.length > 0 || tags.fresh || tags.force || (rest && o.names.some(Boolean))));
-      const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
-      if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder && !hasSelOverlay) {
-        const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);
-        if (c2RimKey !== rimKey) {
-          resetBaseCtx();
-          if (o.kind === 'H' && !over) {
-            // (strokeRim's stroke, disc-paint-2d.js, written out: test/pane-tape.test.js spoils these two lines' text)
-            baseCtx.beginPath();
-            if (isUhp) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); } else baseCtx.arc(cx, cy, Rpx, 0, TAU);
-            baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();
-          }
-          c2RimKey = rimKey;
-        }
-        if (rest) { tags.fresh = false; tags.force = false; tags.picked = true; }
-        drew.patScale = 1.0;
-        drew.usedRimOnly = true;
-        return true;
-      }
+      if (rest) { tags.fresh = false; tags.force = false; tags.picked = true; }
+      drew.patScale = 1.0;
+      drew.usedRimOnly = true;
+      return true;
     }
     return false;
   }
@@ -1194,13 +1185,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ctx = baseCtx;
 
     const chartScale = isUhp ? G.S : Rpx;
-    // Fluid has its own shutter below this transparent canvas. Only
-    // expose its separate 2D marks when that shutter is in use.
-    const wants2DBlur = (!isFluid || !!underPaint || o.exposeGenerators) && !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
-      o.kind === 'E'
-        ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 1.5
-        : psuMaxTravel(o.motion.X, o.motion.open) * chartScale >= 1.5
-    );
+    // the picture through chain-gl's 2D shutter, or on #c2 (src/plan-pane.js planShutter)
+    view.exposeGenerators = o.exposeGenerators; view.usedGL = usedGL; view.motion = o.motion; view.chartScale = chartScale;
+    const { wants2DBlur } = ask(planShutter(view), questions);
     if (!usedGL && !wants2DBlur) {
       P.get('2d').draw(o, f);
     }

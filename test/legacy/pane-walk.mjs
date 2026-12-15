@@ -16,6 +16,10 @@ export const CUTS = Object.freeze({
   flatFoldingOld: { from: 'src/disc.js:798-800,848-849' },
   flatRingOld: { from: 'src/disc.js:738,740-741,750,771,778-779' },
   flatKeepsOld: { from: 'src/disc.js:830,840' },
+  planeGLOld: { from: 'src/disc.js:888,899-903,908-909,918-934,943-947' },
+  planeMeshOld: { from: 'src/disc.js:951-952,956-959,969' },
+  planeKeepsOld: { from: 'src/disc.js:1015-1033,1049-1050' },
+  planeShutterOld: { from: 'src/disc.js:1067,1070-1074' },
 });
 
 /**
@@ -136,4 +140,132 @@ export function flatKeepsOld({ glCones, glLines, glSegs, hasNames, hasPreview, h
             }
   //>>>
   return keeps;
+}
+
+/**
+ * The plane's GL tries (tryPlaneGL): the folding pass where its condition held, made first; where it did not draw,
+ * what chain-gl was then to draw of the plane, and its strands tried where any. The pass is the cell's (`makePass`);
+ * each try answers as the cell says (`foldingDraws`, `strandsDraws`); what the strands' try was handed is written down.
+ */
+export function planeGLOld({ isFluid, chainGL, o, over, flag, canUseChainGL, makePass, isOutlineOnlyCollar, effMotion, eMaxTravelPx, psuMaxTravel, W, H, cx, cy, D, isUhp, G, Rpx, forgetDomain, foldingDraws, strandsDraws }) {
+  const tries = [];
+  let usedGL = false, glWeave = false, glCommas = false, strandsArgs = null;
+  let domainGLPass = null;
+  const ensureDomainGLPass = () => { domainGLPass = makePass(); };
+  //<<< src/disc.js:888
+    if (!isFluid && chainGL && chainGL.isReady() && (o.kind === 'H' || o.kind === 'E') && !over) {
+  //>>>
+  //<<< src/disc.js:899-903
+      const hasAnyWeave = !!(o.weave && o.weave.length);
+      const hasAnyCommas = !!(o.commas && o.commas.polys && o.commas.polys.some(Boolean));
+      const hasAnyCollar = !!(o.collar && o.collar.length);
+      ensureDomainGLPass();
+      if (o.useDomainGL !== false && !hasAnyWeave && (!hasAnyCommas || !!flag('commas.gl')) && (!hasAnyCollar || canUseChainGL(o.collar)) && domainGLPass && domainGLPass.render && (!domainGLPass.isReady || domainGLPass.isReady())) {
+  //>>>
+        tries.push('folding');
+        if (foldingDraws()) {
+  //<<< src/disc.js:908-909
+          usedGL = true;
+          glCommas = hasAnyCommas;
+  //>>>
+        } else {
+          forgetDomain();
+        }
+  //<<< src/disc.js:918-934
+      } else {
+        forgetDomain();
+      }
+      if (!usedGL) {
+        const glChain = !hasAnyWeave && canUseChainGL(o.collar);
+        const outlineOnly = isOutlineOnlyCollar(o.collar);
+        const glPlainWeave = !glChain && hasAnyWeave && !o.woven && !hasAnyCollar && !hasAnyCommas && !!flag('weave.gl');
+        const glKagome = !glChain && hasAnyWeave && !!o.woven && !hasAnyCollar && !hasAnyCommas;
+        glWeave = glPlainWeave || glKagome;
+        const commasAtRest = !!flag('commas.glRest');
+        const willMotionBlurCommas = !commasAtRest && !!(effMotion && effMotion.open > 0) && (
+          (effMotion.zoomTravelPx || 0) >= 1.5 || (o.kind === 'E'
+            ? eMaxTravelPx(effMotion.X, effMotion.open, W, H, cx, cy, D.scaleE) >= 1.5
+            : psuMaxTravel(effMotion.X, effMotion.open) * (isUhp ? G.S : Rpx) >= 1.5)
+        );
+        glCommas = !hasAnyWeave && (!glChain || outlineOnly) && hasAnyCommas && (!hasAnyCollar || outlineOnly) && !!flag('commas.gl') && (commasAtRest || willMotionBlurCommas);
+        if (glChain || glWeave || glCommas) {
+  //>>>
+          tries.push('strands-gl');
+          strandsArgs = { glChain, glWeave, glKagome, glCommas };
+          usedGL = strandsDraws();
+  //<<< src/disc.js:943-947
+        }
+      }
+    } else {
+      forgetDomain();
+    }
+  //>>>
+  return { tries, usedGL, glWeave, glCommas, strandsArgs };
+}
+
+/** Whether the plane's print that paints its own mesh was tried through chain-gl's shutter (tryPlaneGL). */
+export function planeMeshOld({ o, conesShown, selC, selK, marksOff, chosen, tags, showRungs, underPaint, over, funnels, chainGL, isRingOrder }) {
+  let mesh = false;
+  //<<< src/disc.js:951-952
+    const hasRingOrder = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
+    const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
+  //>>>
+  //<<< src/disc.js:956-959
+    const canMeshMarks = marksOff
+      ? (!chosen && (o.kind === 'H' || (!o.names?.some(Boolean) && !tags.list.length)))
+      : (!hasRingOrder && !showRungs && !hasSelOverlay && (o.kind === 'H' || o.kind === 'E'));
+    if (underPaint && o.underMesh && canMeshMarks && !over && !funnels && !o.preview && o.motion?.open > 0 && chainGL?.isReady()) {
+  //>>>
+      mesh = true;
+  //<<< src/disc.js:969
+    }
+  //>>>
+  return mesh;
+}
+
+/** What #c2 kept over the plane the GL drew (planeRimOnly): its rim alone where the old conditions held, else the 2D layer. */
+export function planeKeepsOld({ usedGL, glDrewCones, marksOff, conesShown, glInfo, o, glDrewLines, over, linesShown, glidesShown, showRungs, glDrewSegs, segsShown, glDrewIdeal, idealShown, tags, selC, selK, hasRingOrder }) {
+  let keeps = 'full';
+  //<<< src/disc.js:1015-1033
+    if (usedGL && (glDrewCones || (marksOff && !conesShown.length && !!glInfo && (!!glInfo.blurActive || !!o.captureSharp)))) {
+      let hasLineArt = false;
+      if (!glDrewLines && o.kind === 'H' && !over && linesShown) {
+        for (let i = 0; i < linesShown.length; i++) if (linesShown[i].mirror || linesShown[i].cross || linesShown[i].arc) { hasLineArt = true; break; }
+      }
+      if (!glDrewLines && o.kind === 'E' && !over) {
+        if (glidesShown && glidesShown.length) hasLineArt = true;
+        else if (linesShown) {
+          for (let i = 0; i < linesShown.length; i++) if (linesShown[i].mirror || linesShown[i].cross || linesShown[i].open) { hasLineArt = true; break; }
+        }
+      }
+      const hasRungs = showRungs;
+      const hasSegs = !glDrewSegs && !over && !!(segsShown && segsShown.length);
+      const hasPreview = !!(o.preview && o.preview.a);
+      const hasIdeal = !glDrewIdeal && !!(o.kind === 'H' && idealShown && idealShown.length);
+      const rest = o.rest === undefined ? true : !!o.rest;
+      const hasNames = !!(o.names && (tags.list.length > 0 || tags.fresh || tags.force || (rest && o.names.some(Boolean))));
+      const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
+      if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !hasRingOrder && !hasSelOverlay) {
+  //>>>
+        keeps = 'rim';
+  //<<< src/disc.js:1049-1050
+      }
+    }
+  //>>>
+  return keeps;
+}
+
+/** Whether the plane's picture went through chain-gl's 2D shutter where no GL row drew it (drawPlane2D). */
+export function planeShutterOld({ isUhp, G, Rpx, isFluid, underPaint, o, usedGL, over, chainGL, eMaxTravelPx, psuMaxTravel, W, H, cx, cy, D }) {
+  //<<< src/disc.js:1067
+    const chartScale = isUhp ? G.S : Rpx;
+  //>>>
+  //<<< src/disc.js:1070-1074
+    const wants2DBlur = (!isFluid || !!underPaint || o.exposeGenerators) && !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
+      o.kind === 'E'
+        ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 1.5
+        : psuMaxTravel(o.motion.X, o.motion.open) * chartScale >= 1.5
+    );
+  //>>>
+  return wants2DBlur;
 }

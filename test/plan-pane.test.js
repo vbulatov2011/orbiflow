@@ -10,7 +10,7 @@
 // tape's proof (tools/pane-tape.mjs --base), not this file's.
 //
 // CHANGES_NOTHING: the spoilings of src/plan-pane.js (node tools/plan-mutate.mjs src/plan-pane.js) that this file
-// passes on, each with the reason it changes nothing. None so far.
+// passes on, each with the reason it changes nothing.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,10 +18,16 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import * as plan from '../src/plan-pane.js';
+const plan_ = plan;
 import * as legacy from './legacy/pane-walk.mjs';
-import { cutFaults, repoOf, sameValue, show } from '../tools/lib/plan-proof.mjs';
+import { cutFaults, repoOf, sameValue, show, seeded } from '../tools/lib/plan-proof.mjs';
+import { isRingOrder } from '../src/marks.js';
 
-export const CHANGES_NOTHING = {};
+export const CHANGES_NOTHING = {
+  'planStrands: || -> ?? #2': "the default stands for a frame with no zoom's step: withZoomStep sets zoomTravelPx only at 1.5 px and more (src/disc.js:482 at BASE), so it is undefined or at the onset, and `??` and `||` differ only at a zoomTravelPx of 0, under the 1.5 px onset either way",
+  'planStrands: 0 -> (-1) #2': "the default stands for a frame with no zoom's step: -1, like 0, is under the 1.5 px onset (withZoomStep sets zoomTravelPx only at 1.5 px and more, src/disc.js:482 at BASE)",
+  'planStrands: 0 -> 1 #2': "the default stands for a frame with no zoom's step: 1, like 0, is under the 1.5 px onset (withZoomStep sets zoomTravelPx only at 1.5 px and more, src/disc.js:482 at BASE)",
+};
 
 const LEGACY_FILE = fileURLToPath(new URL('./legacy/pane-walk.mjs', import.meta.url));
 
@@ -223,4 +229,199 @@ test('planFlat reads the facts it is said to read, and no others; it writes none
   }
   assert.deepEqual([...read].sort(), ['chainReady', 'chosen', 'euclidChart', 'hasAnyCollarE', 'hasAnyWeaveE', 'hasNames', 'isFluid', 'marksOff', 'motion', 'over', 'preview', 'underMesh', 'underPaint', 'useDomainGL']);
   assert.deepEqual([...plan.planFlat.asks], ['collarGL', 'folding.pass', 'folding.asks', 'ringOuter']);
+});
+
+// ---------------------------------------------------------------------------------------------- the plane
+
+// (a seeded walk over a stage's inputs, every cell drawn from the lists below: the whole product is too large)
+const PLANE_CELLS = Number(process.env.PLAN_PANE_CELLS) || 120000;
+const pick = (rnd, list) => list[Math.floor(rnd() * list.length)];
+const passOf = (p) => !!(p && p.render && (!p.isReady || p.isReady()));
+const PASSES = [null, {}, { render() {} }, { render() {}, isReady: () => false }, { render() {}, isReady: () => true }];
+const EFF = [null, { open: 0, X: {} }, { open: 1 / 30, X: {} }, { open: 1 / 30, X: {}, zoomTravelPx: 0 }, { open: 1 / 30, X: {}, zoomTravelPx: 1.49 },
+  { open: 1 / 30, X: {}, zoomTravelPx: 1.5 }, { open: 1 / 30, X: {}, zoomTravelPx: 3 }];
+const COMMAS = [null, { polys: [] }, { polys: [null] }, { polys: [[1]] }];
+
+/** A cell of the plane's GL: the frame's options and facts, and what each question and try answers. */
+function planeCell(rnd) {
+  const isUhp = rnd() < 0.5;
+  return {
+    kind: pick(rnd, ['H', 'H', 'E', 'E', 'S', 'X']), isFluid: rnd() < 0.2, over: rnd() < 0.15,
+    chainGL: pick(rnd, [null, { isReady: () => false }, { isReady: () => true }, { isReady: () => true }]),
+    o: {
+      weave: pick(rnd, [null, [], [{}]]), woven: pick(rnd, [undefined, false, true]), commas: pick(rnd, COMMAS),
+      collar: pick(rnd, [null, [], COLLAR]), useDomainGL: pick(rnd, [undefined, true, false]),
+    },
+    flags: { 'commas.gl': rnd() < 0.7, 'weave.gl': rnd() < 0.7, 'commas.glRest': rnd() < 0.5 },
+    collarGL: rnd() < 0.6, pass: pick(rnd, PASSES), outline: rnd() < 0.5, effMotion: pick(rnd, EFF),
+    travelE: pick(rnd, [1.49, 1.5, 3]), travelPsu: pick(rnd, [0.0149, 0.015, 0.03, 0.0299, 0.03]), isUhp,
+    foldingDraws: rnd() < 0.6, strandsDraws: rnd() < 0.6,
+  };
+}
+/** The plane's facts, as drawPlane makes them (src/disc.js); G.S 100 and Rpx 50 px a unit, so the chart's scale tells the charts apart. */
+function planeViewOf(c) {
+  const o = c.o;
+  return {
+    kind: c.kind, isFluid: c.isFluid, chainReady: !!(c.chainGL && c.chainGL.isReady()), over: c.over, useDomainGL: o.useDomainGL,
+    hasAnyWeave: !!(o.weave && o.weave.length), hasAnyCommas: !!(o.commas && o.commas.polys && o.commas.polys.some(Boolean)),
+    commasGl: !!c.flags['commas.gl'], hasAnyCollar: !!(o.collar && o.collar.length),
+    marksOff: false, chosen: false, hasNames: false, tags: 0, hasRingOrder: false, showRungs: false, hasSelOverlay: false,
+    underPaint: false, underMesh: false, funnels: false, preview: false, motionOpen: false,
+    woven: o.woven, weaveGl: !!c.flags['weave.gl'], commasGlRest: !!c.flags['commas.glRest'], effMotion: c.effMotion,
+    chartScale: c.isUhp ? 100 : 50,
+  };
+}
+
+test('the plane\'s GL rows in turn: planPlane and planStrands against the old GL tries, over a seeded walk of their facts, the collar\'s answers, the pass, the travel and the tries, the questions in order', () => {
+  const rnd = seeded(20261215);
+  const seen = new Set(), args = new Set();
+  for (let i = 0; i < PLANE_CELLS; i++) {
+    const c = planeCell(rnd);
+    const ev = [];
+    const old = legacy.planeGLOld({
+      isFluid: c.isFluid, chainGL: c.chainGL, o: { kind: c.kind, ...c.o }, over: c.over, flag: (k) => c.flags[k],
+      canUseChainGL: () => { ev.push('collarGL'); return c.collarGL; }, makePass: () => { ev.push('folding.pass'); return c.pass; },
+      isOutlineOnlyCollar: () => { ev.push('outlineOnly'); return c.outline; }, effMotion: c.effMotion,
+      eMaxTravelPx: () => { ev.push('effTravelE'); return c.travelE; }, psuMaxTravel: () => { ev.push('effTravelPsu'); return c.travelPsu; },
+      W: 900, H: 700, cx: 450, cy: 350, D: { scaleE: 1 }, isUhp: c.isUhp, G: { S: 100 }, Rpx: 50, forgetDomain: () => {},
+      foldingDraws: () => { ev.push('try folding'); return c.foldingDraws; }, strandsDraws: () => { ev.push('try strands-gl'); return c.strandsDraws; },
+    });
+    // the plan, and the walk drawPlane makes of it (src/disc.js)
+    const v = planeViewOf(c), heard = [];
+    const answers = { 'folding.pass': undefined, collarGL: c.collarGL, 'folding.ready': passOf(c.pass), outlineOnly: c.outline, effTravelE: c.travelE, effTravelPsu: c.travelPsu };
+    const hear = (q) => { if (q !== 'folding.ready') heard.push(q); };
+    const plan = plan_.settle(plan_.planPlane(v), answers, hear);
+    let usedGL = false, glWeave = false, glCommas = false, strandsArgs = null;
+    const tries = [];
+    if (plan.glRows) {
+      if (plan.folding) { tries.push('folding'); heard.push('try folding'); usedGL = c.foldingDraws; if (usedGL) glCommas = v.hasAnyCommas; }
+      if (!usedGL) {
+        const s = plan_.settle(plan_.planStrands(v), answers, hear);
+        glWeave = s.glWeave;
+        glCommas = s.glCommas;
+        if (s.strands) { tries.push('strands-gl'); heard.push('try strands-gl'); strandsArgs = { glChain: s.glChain, glWeave, glKagome: s.glKagome, glCommas }; usedGL = c.strandsDraws; }
+      }
+    }
+    const got = { tries, usedGL, glWeave, glCommas, strandsArgs };
+    assert.ok(sameValue(got, old), `${show(c)}:\n  plan ${show(got)}\n  old  ${show(old)}`);
+    // (and the plan's own words: the folding pass is planned only where the old lines tried it)
+    assert.equal(plan.folding, old.tries.includes('folding'), `${show(c)}: folding`);
+    assert.deepEqual(heard, ev, `${show(c)}: the questions and the tries in order`);
+    seen.add(tries.join('>') + ' ' + usedGL);
+    if (strandsArgs) args.add(['glChain', 'glWeave', 'glKagome', 'glCommas'].filter((k) => strandsArgs[k]).join('+'));
+  }
+  assert.deepEqual([...seen].sort(), [' false', 'folding false', 'folding true', 'folding>strands-gl false', 'folding>strands-gl true', 'strands-gl false', 'strands-gl true']);
+  for (const k of ['glChain', 'glWeave+glKagome', 'glCommas', 'glWeave', 'glChain+glCommas']) assert.ok(args.has(k), `the strands handed ${k}`);
+});
+
+test('the plane\'s mesh: planPlane against the old condition, over a seeded walk of the marks, the names, the choice, the print under the pane, the motion and chain-gl', () => {
+  const rnd = seeded(20261216);
+  const seen = new Set();
+  for (let i = 0; i < PLANE_CELLS; i++) {
+    const c = {
+      kind: pick(rnd, ['H', 'E', 'S']), marksOff: rnd() < 0.5, chosen: rnd() < 0.3, names: pick(rnd, [null, [], [null], ['P₂']]),
+      tags: pick(rnd, [0, 0, 2]), orders: pick(rnd, [null, [3], [12], [3, 12]]), cones: pick(rnd, [0, 1]), showRungs: rnd() < 0.3,
+      selC: pick(rnd, [0, 0, 1]), selK: pick(rnd, [0, 0, 1]), mark: pick(rnd, [null, new Set(), new Set([0])]),
+      underPaint: rnd() < 0.7, underMesh: rnd() < 0.7, over: rnd() < 0.15, funnels: pick(rnd, [null, [{}]]), preview: pick(rnd, [null, null, {}]),
+      motion: pick(rnd, [null, undefined, { open: 0 }, { open: 1 / 30 }]), chainGL: pick(rnd, [null, { isReady: () => false }, { isReady: () => true }]),
+    };
+    const o = { kind: c.kind, names: c.names, orders: c.orders, mark: c.mark, underMesh: c.underMesh ? () => true : null, preview: c.preview, motion: c.motion };
+    const conesShown = Array.from({ length: c.cones }, () => ({})), selC = new Set(c.selC ? [0] : []), selK = new Set(c.selK ? [0] : []);
+    const old = legacy.planeMeshOld({
+      o, conesShown, selC, selK, marksOff: c.marksOff, chosen: c.chosen, tags: { list: Array.from({ length: c.tags }) }, showRungs: c.showRungs,
+      underPaint: c.underPaint ? () => {} : null, over: c.over, funnels: c.funnels, chainGL: c.chainGL, isRingOrder,
+    });
+    // (the facts as drawPlane makes them: hasRingOrder and hasSelOverlay are its lines, moved there word for word)
+    const v = {
+      kind: c.kind, isFluid: true, chainReady: !!(c.chainGL && c.chainGL.isReady()), over: c.over, marksOff: c.marksOff, chosen: c.chosen,
+      hasNames: !!o.names?.some(Boolean), tags: c.tags, hasRingOrder: !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0,
+      showRungs: c.showRungs, hasSelOverlay: selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0), underPaint: c.underPaint,
+      underMesh: !!o.underMesh, funnels: !!c.funnels, preview: !!o.preview, motionOpen: o.motion?.open > 0,
+    };
+    const plan = plan_.settle(plan_.planPlane(v), {});
+    assert.equal(plan.mesh, !!old, show(c));
+    assert.equal(plan.glRows, false, 'a fluid\'s frame: no GL of chain-gl\'s own');
+    seen.add(plan.mesh);
+  }
+  assert.deepEqual([...seen].sort(), [false, true]);
+});
+
+test('what #c2 keeps over the plane the GL drew: planOverlay against the old conditions, over a seeded walk of what it drew and what #c2 would lay over it', () => {
+  const rnd = seeded(20261217);
+  const LINES = [null, [], [{}], [{ mirror: true }], [{ cross: true }], [{ arc: true }], [{ open: true }], [{}, { arc: true }]];
+  const seen = new Set();
+  for (let i = 0; i < PLANE_CELLS; i++) {
+    const c = {
+      usedGL: rnd() < 0.8, glDrewCones: rnd() < 0.5, glDrewLines: rnd() < 0.5, glDrewSegs: rnd() < 0.5, glDrewIdeal: rnd() < 0.5,
+      marksOff: rnd() < 0.5, cones: pick(rnd, [0, 0, 1]), glInfo: pick(rnd, [null, {}, { blurActive: true }, { blurActive: false }]),
+      captureSharp: pick(rnd, [undefined, false, true]), kind: pick(rnd, ['H', 'E']), over: rnd() < 0.2,
+      linesShown: pick(rnd, LINES), glidesShown: pick(rnd, [null, [], [{}]]), showRungs: rnd() < 0.2, segsShown: pick(rnd, [null, [], [{}]]),
+      preview: pick(rnd, [null, {}, { a: 1 }]), idealShown: pick(rnd, [null, [], [{}]]), rest: pick(rnd, [undefined, true, false]),
+      names: pick(rnd, [null, [], [null], ['P₂']]), tags: pick(rnd, [0, 0, 0, 1]), tagsFresh: rnd() < 0.15, tagsForce: rnd() < 0.15,
+      selC: pick(rnd, [0, 0, 0, 1]), selK: pick(rnd, [0, 0, 0, 1]), mark: pick(rnd, [null, null, new Set(), new Set([0])]), hasRingOrder: rnd() < 0.2,
+    };
+    const o = { kind: c.kind, captureSharp: c.captureSharp, preview: c.preview, rest: c.rest, names: c.names, mark: c.mark };
+    const conesShown = Array.from({ length: c.cones }, () => ({})), selC = new Set(c.selC ? [0] : []), selK = new Set(c.selK ? [0] : []);
+    const tags = { list: Array.from({ length: c.tags }), fresh: c.tagsFresh, force: c.tagsForce };
+    const old = legacy.planeKeepsOld({
+      usedGL: c.usedGL, glDrewCones: c.glDrewCones, marksOff: c.marksOff, conesShown, glInfo: c.glInfo, o, glDrewLines: c.glDrewLines, over: c.over,
+      linesShown: c.linesShown, glidesShown: c.glidesShown, showRungs: c.showRungs, glDrewSegs: c.glDrewSegs, segsShown: c.segsShown,
+      glDrewIdeal: c.glDrewIdeal, idealShown: c.idealShown, tags, selC, selK, hasRingOrder: c.hasRingOrder,
+    });
+    // (the record as planeRimOnly fills it: rest and hasSelOverlay are its lines, moved there word for word)
+    const d = {
+      usedGL: c.usedGL, glDrewCones: c.glDrewCones, glDrewLines: c.glDrewLines, glDrewSegs: c.glDrewSegs, glDrewIdeal: c.glDrewIdeal, glInfo: c.glInfo,
+      marksOff: c.marksOff, conesShown, linesShown: c.linesShown, glidesShown: c.glidesShown, segsShown: c.segsShown, idealShown: c.idealShown,
+      captureSharp: o.captureSharp, kind: o.kind, over: c.over, showRungs: c.showRungs, preview: o.preview, rest: o.rest === undefined ? true : !!o.rest,
+      names: o.names, tags: tags.list.length, tagsFresh: tags.fresh, tagsForce: tags.force, hasRingOrder: c.hasRingOrder,
+      hasSelOverlay: selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0),
+    };
+    assert.equal(plan_.planOverlay('plane', d), old, show(c));
+    seen.add(old);
+  }
+  assert.deepEqual([...seen].sort(), ['full', 'rim']);
+});
+
+test('the plane\'s 2D shutter: planShutter against the old condition, over the fluid, the print under the pane, the generators, the GL, the motion, chain-gl and the travel', () => {
+  const cells = grid({ isFluid: [false, true], underPaint: [false, true], exposeGenerators: [undefined, false, true], usedGL: [false, true],
+    over: [false, true], motion: [null, { open: 0, X: {} }, { open: 1 / 30, X: {} }], chainGL: [null, { isReady: () => false }, { isReady: () => true }],
+    kind: ['E', 'H'], travelE: [1.49, 1.5, 3], travelPsu: [0.0149, 0.015, 0.03], isUhp: [false, true] });
+  const seen = new Set();
+  for (const c of cells) {
+    const asked = [];
+    const o = { kind: c.kind, exposeGenerators: c.exposeGenerators, motion: c.motion };
+    const old = legacy.planeShutterOld({
+      isUhp: c.isUhp, G: { S: 100 }, Rpx: 50, isFluid: c.isFluid, underPaint: c.underPaint ? () => {} : null, o, usedGL: c.usedGL, over: c.over,
+      chainGL: c.chainGL, eMaxTravelPx: () => { asked.push('travelE'); return c.travelE; }, psuMaxTravel: () => { asked.push('travelPsu'); return c.travelPsu; },
+      W: 900, H: 700, cx: 450, cy: 350, D: { scaleE: 1 },
+    });
+    const v = { isFluid: c.isFluid, underPaint: c.underPaint, exposeGenerators: o.exposeGenerators, usedGL: c.usedGL, over: c.over, motion: o.motion,
+      chainReady: !!(c.chainGL && c.chainGL.isReady()), kind: c.kind, chartScale: c.isUhp ? 100 : 50 };
+    const heard = [];
+    const p = plan_.settle(plan_.planShutter(v), { travelE: c.travelE, travelPsu: c.travelPsu }, (q) => heard.push(q));
+    assert.ok(Object.is(p.wants2DBlur, old), `${show(c)}: ${show(p.wants2DBlur)} against ${show(old)}`);
+    assert.deepEqual(heard, asked, `${show(c)}: the travel asked where the old lines read it`);
+    seen.add(String(old));
+  }
+  assert.deepEqual([...seen].sort(), ['false', 'true', 'undefined']);
+});
+
+test('planPlane, planStrands and planShutter read the facts they are said to read, and no others; they write none', () => {
+  const read = new Set();
+  const watch = (v) => new Proxy(v, { get(t, k) { read.add(k); return t[k]; }, set() { throw new Error('the plan wrote a fact'); } });
+  const rnd = seeded(7);
+  for (let i = 0; i < 4000; i++) {
+    const c = planeCell(rnd);
+    const v = { ...planeViewOf(c), marksOff: rnd() < 0.5, underPaint: rnd() < 0.5, underMesh: true, motionOpen: true, motion: { open: 1 / 30, X: {} }, exposeGenerators: true, usedGL: rnd() < 0.5 };
+    const answers = { 'folding.pass': undefined, collarGL: c.collarGL, 'folding.ready': passOf(c.pass), outlineOnly: c.outline, effTravelE: 3, effTravelPsu: 0.03, travelE: 3, travelPsu: 0.03 };
+    plan_.settle(plan_.planPlane(watch(v)), answers);
+    plan_.settle(plan_.planStrands(watch(v)), answers);
+    plan_.settle(plan_.planShutter(watch(v)), answers);
+  }
+  assert.deepEqual([...read].sort(), ['chainReady', 'chartScale', 'chosen', 'commasGl', 'commasGlRest', 'effMotion', 'exposeGenerators', 'funnels', 'hasAnyCollar',
+    'hasAnyCommas', 'hasAnyWeave', 'hasNames', 'hasRingOrder', 'hasSelOverlay', 'isFluid', 'kind', 'marksOff', 'motion', 'motionOpen', 'over', 'preview',
+    'showRungs', 'tags', 'underMesh', 'underPaint', 'useDomainGL', 'usedGL', 'weaveGl', 'woven']);
+  assert.deepEqual([...plan_.planPlane.asks], ['folding.pass', 'collarGL', 'folding.ready']);
+  assert.deepEqual([...plan_.planStrands.asks], ['collarGL', 'outlineOnly', 'effTravelE', 'effTravelPsu']);
+  assert.deepEqual([...plan_.planShutter.asks], ['travelE', 'travelPsu']);
 });

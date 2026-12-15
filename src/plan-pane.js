@@ -100,15 +100,121 @@ export function* planFlat(v) {
 planFlat.asks = done(['collarGL', 'folding.pass', 'folding.asks', 'ringOuter']);
 
 /**
+ * The plane, hyperbolic or flat: its GL rows, once D.draw has shown its scene. A step.
+ *   glRows    chain-gl's painters may draw it: chain-gl is ready, no fluid's canvas is under the pane, nothing is over it
+ *   folding   the folding pass draws it (the row 'folding'); where it does not, planStrands says what chain-gl draws
+ *   mesh      a print that paints its own mesh draws it through chain-gl's shutter, the marks in it where they can be
+ *             (the row 'mesh')
+ * The rest of the plane's choices come after these rows have drawn: planStrands, planOverlay, planShutter.
+ * Facts (v): isFluid, chainReady, kind, over, useDomainGL (as the page hands it), hasAnyWeave, hasAnyCommas, commasGl
+ * (the flag 'commas.gl'), hasAnyCollar; marksOff, chosen, hasNames, tags (how many names' tags are shown),
+ * hasRingOrder, showRungs, hasSelOverlay, underPaint (a print under the pane), underMesh (it paints its own mesh),
+ * funnels (open funnels shown), preview, motionOpen (the hand's motion has an exposure). Questions: folding.pass (the
+ * pane makes its folding pass, the first time it is asked), collarGL, folding.ready (the pass can render and is ready).
+ */
+export function* planPlane(v) {
+  const glRows = !!(!v.isFluid && v.chainReady && (v.kind === 'H' || v.kind === 'E') && !v.over);
+  let folding = false;
+  if (glRows) {
+    // (src/disc.js:888, :902-903 at BASE)
+    yield 'folding.pass';
+    folding = !!(v.useDomainGL !== false && !v.hasAnyWeave && (!v.hasAnyCommas || v.commasGl) && (!v.hasAnyCollar || (yield 'collarGL')) && (yield 'folding.ready'));
+  }
+  // In H/E, marks (cones, lines, segs, glides, ideal) render directly into the shutter's
+  // target after paintMesh so WebKit avoids 2D canvas rasterization and synchronous gl.texSubImage2D.
+  // Names, rings, rungs, funnels, and selection highlights remain on #c2 / 2D fallback. (:956-959)
+  const canMeshMarks = v.marksOff
+    ? (!v.chosen && (v.kind === 'H' || (!v.hasNames && !v.tags)))
+    : (!v.hasRingOrder && !v.showRungs && !v.hasSelOverlay && (v.kind === 'H' || v.kind === 'E'));
+  const mesh = !!(v.underPaint && v.underMesh && canMeshMarks && !v.over && !v.funnels && !v.preview && v.motionOpen && v.chainReady);
+  return done({ glRows, folding, mesh });
+}
+planPlane.asks = done(['folding.pass', 'collarGL', 'folding.ready']);
+
+/**
+ * What chain-gl draws of the plane where the folding pass did not (src/disc.js:922-934 at BASE): its chainmail, rings
+ * and lines (glChain), its plain weave or Kagome (glWeave, glKagome), its commas (glCommas); `strands` where any of them
+ * (the row 'strands-gl'). A step.
+ * Facts (v): hasAnyWeave, hasAnyCollar, hasAnyCommas, woven (as the page hands it), weaveGl, commasGl, commasGlRest
+ * (the flags 'weave.gl', 'commas.gl', 'commas.glRest'), effMotion (the frame's motion, with its zoom's step), kind,
+ * chartScale (px to the chart's unit). Questions: collarGL; outlineOnly (the collar is outlines alone); effTravelE (the
+ * motion's travel on a flat plane, px), effTravelPsu (on the hyperbolic plane, in the chart's unit).
+ */
+export function* planStrands(v) {
+  const glChain = !v.hasAnyWeave && (yield 'collarGL');
+  const outlineOnly = yield 'outlineOnly';
+  const glPlainWeave = !glChain && v.hasAnyWeave && !v.woven && !v.hasAnyCollar && !v.hasAnyCommas && v.weaveGl;
+  const glKagome = !glChain && v.hasAnyWeave && !!v.woven && !v.hasAnyCollar && !v.hasAnyCommas;
+  const glWeave = glPlainWeave || glKagome;
+  const commasAtRest = v.commasGlRest;
+  const willMotionBlurCommas = !commasAtRest && !!(v.effMotion && v.effMotion.open > 0) && (
+    (v.effMotion.zoomTravelPx || 0) >= 1.5 || (v.kind === 'E'
+      ? (yield 'effTravelE') >= 1.5
+      : (yield 'effTravelPsu') * v.chartScale >= 1.5)
+  );
+  const glCommas = !v.hasAnyWeave && (!glChain || outlineOnly) && v.hasAnyCommas && (!v.hasAnyCollar || outlineOnly) && v.commasGl && (commasAtRest || willMotionBlurCommas);
+  return done({ glChain, glWeave, glKagome, glCommas, strands: !!(glChain || glWeave || glCommas) });
+}
+planStrands.asks = done(['collarGL', 'outlineOnly', 'effTravelE', 'effTravelPsu']);
+
+/**
+ * Whether the plane's picture, where no GL row drew it, is painted on the pool for chain-gl's 2D shutter (the row
+ * '2d-blur'; the row 'pool' shows it as it is where the shutter could not take it), or on #c2 (the row '2d')
+ * (src/disc.js:1068-1074 at BASE). A step.
+ * Facts (v): isFluid, underPaint, exposeGenerators (as the page hands it), usedGL (a GL row drew), over, motion (the
+ * page's), chainReady, kind, chartScale. Questions: travelE (the motion's travel on a flat plane, px), travelPsu (on the
+ * hyperbolic plane, in the chart's unit).
+ */
+export function* planShutter(v) {
+  // Fluid has its own shutter below this transparent canvas. Only
+  // expose its separate 2D marks when that shutter is in use.
+  const wants2DBlur = (!v.isFluid || !!v.underPaint || v.exposeGenerators) && !v.usedGL && !v.over && !!(v.motion && v.motion.open > 0 && v.chainReady) && (
+    v.kind === 'E'
+      ? (yield 'travelE') >= 1.5
+      : (yield 'travelPsu') * v.chartScale >= 1.5
+  );
+  return done({ wants2DBlur });
+}
+planShutter.asks = done(['travelE', 'travelPsu']);
+
+/**
  * What #c2 keeps over the picture a GL row drew: 'rim', its rim alone (kept from the frame before where its key is the
  * same), or 'full', the marks, names and the rest laid over the picture.
  * The sphere (d): skipMarksDraw (the marks are off, or in chain-gl's shutter with the picture), hasNamesS (a name is
  * shown) (src/disc.js:664 at BASE).
  * A flat chart the folding pass drew (d): glCones, glLines, glSegs (what it drew of the marks), hasNames, hasPreview,
  * hasRing (a ring's order among the marks), hasSelOverlay (a choice to lay over), marksOff, chosen (:830).
+ * The plane a GL row drew (d): usedGL, glDrewCones, glDrewLines, glDrewSegs, glDrewIdeal, glInfo (its engine's answer),
+ * marksOff, conesShown, linesShown, glidesShown, segsShown, idealShown (the scene's lists shown), captureSharp, kind,
+ * over, showRungs, preview, rest (the hand is at rest), names, tags, tagsFresh, tagsForce (the names' tags: how many,
+ * fresh, forced), hasRingOrder, hasSelOverlay (:1015-1033).
  */
 export function planOverlay(world, d) {
   if (world === 'sphere') return d.skipMarksDraw && !d.hasNamesS ? 'rim' : 'full';
   if (world === 'projected') return d.glCones && d.glLines && d.glSegs && !d.hasNames && !d.hasPreview && !d.hasRing && !d.hasSelOverlay && !(d.marksOff && d.chosen) ? 'rim' : 'full';
+  if (world === 'plane') {
+    // #c2 overlay fast path: when WebGL2 already drew ribbons + cones and there are no dynamic 2D overlays,
+    // keep the static outer rim cached on #c2 without clearRect or 2D Skia rasterization.
+    // (with the marks off there are no cone points for WebGL2 to draw: the same path while it blurs)
+    if (d.usedGL && (d.glDrewCones || (d.marksOff && !d.conesShown.length && !!d.glInfo && (!!d.glInfo.blurActive || !!d.captureSharp)))) {
+      let hasLineArt = false;
+      if (!d.glDrewLines && d.kind === 'H' && !d.over && d.linesShown) {
+        for (let i = 0; i < d.linesShown.length; i++) if (d.linesShown[i].mirror || d.linesShown[i].cross || d.linesShown[i].arc) { hasLineArt = true; break; }
+      }
+      if (!d.glDrewLines && d.kind === 'E' && !d.over) {
+        if (d.glidesShown && d.glidesShown.length) hasLineArt = true;
+        else if (d.linesShown) {
+          for (let i = 0; i < d.linesShown.length; i++) if (d.linesShown[i].mirror || d.linesShown[i].cross || d.linesShown[i].open) { hasLineArt = true; break; }
+        }
+      }
+      const hasRungs = d.showRungs;
+      const hasSegs = !d.glDrewSegs && !d.over && !!(d.segsShown && d.segsShown.length);
+      const hasPreview = !!(d.preview && d.preview.a);
+      const hasIdeal = !d.glDrewIdeal && !!(d.kind === 'H' && d.idealShown && d.idealShown.length);
+      const hasNames = !!(d.names && (d.tags > 0 || d.tagsFresh || d.tagsForce || (d.rest && d.names.some(Boolean))));
+      if (!hasLineArt && !hasRungs && !hasSegs && !hasPreview && !hasIdeal && !hasNames && !d.hasRingOrder && !d.hasSelOverlay) return 'rim';
+    }
+    return 'full';
+  }
   throw new Error(`plan-pane: no overlay is planned for the world ${world}`);
 }
