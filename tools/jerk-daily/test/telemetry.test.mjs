@@ -914,6 +914,7 @@ test('aggregate: views by attended frames on his devices, each needing minFrames
   assert.deepEqual(Object.keys(v.perDevice), ['m5']);
   assert.deepEqual(v.perDevice.m5, {
     episodes: 2, frames: 1612, skips: 4, per1k: 2.48, pops: 1, popsPer1k: 0.62, url: 'k=3333&p=01a.a23&c=2.5_0_0&print=jets&z=1.05',
+    skipRule: 1, runSeries: { runs: 4, frames: 1612, omitted: 0, per1k: 2.48 },
     basis: 'handover', unattended: { episodes: 4, frames: 6536, skips: 0, per1k: 0 },
   });
   assert.equal(agg.views[2].perDevice.pixel10.basis, 'shown');

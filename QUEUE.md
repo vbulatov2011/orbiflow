@@ -371,16 +371,6 @@ home Length and not from 2.4, and from nine corners on take the cuts from `arcSi
 **Done when** the test "a polygon's cuts" of `test/open-end.test.js` holds for every polygon (it leaves the finite ones
 out at `if (!open) return`).
 
-### 21. The daily page says where the count of skips changed
-
-From the first build that has `src/skip-account.js`, an episode's `skips` is the pictures left out; before it, runs of
-late frames. On his iPad the same motion reads 2.5 to 4 times higher. And `tailSkipsOf`
-(`tools/jerk-daily/lib/telemetry.mjs`), which sets apart the skips of the second in which he puts the tab away, counts
-entries: it has to add their `n`.
-
-**Done when** jerk-daily marks that build, reads `skipRuns` for the old series and adds `n` in the tail. Its device code
-needs his approval again for it.
-
 ### 22. Time + Color where the piece is too large for the fluid's one grid
 
 Most settings refused on surfaces with a cusp or a funnel are refused for this: thirds on most of `fff`, fifths on most
@@ -597,6 +587,11 @@ that lie on it marked.
   2026 was a flick of the picture or a generator's click.
 
 ## Done
+
+- **The daily page says where the count of skips changed** (item 21, 14 Dec). From `8d8a255` one run of
+  late frames can cost several pictures. On his iPad the same motion could read 2.5 to 4 times higher.
+  The trend table gives the parallel run rate from `skipRuns`, comparisons keep the units separate and
+  `tailSkipsOf` adds each closing event's `n`. The lab still requires his approval of changed device code.
 
 - **A build says when it was made, and an old tab says that it is old** (item 3, 12 Dec): `tools/build.mjs` names a build
   by the tree it came from, `abc1234@dirty` (something it reads is in no commit) and `@behind` (origin/main has commits

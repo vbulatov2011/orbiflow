@@ -14,7 +14,7 @@ import {
   fmtRate, fmtInt, fmtPct, fmtHours, shortDate, longDate, displayView, pageAddress, noteState, noteClock, unseen,
   labTotals, labCost, labDevKey, labMode, settings, rate, targetWords, fmtMs, lagOf, lagWords, leftRunningWords, BASIS_WORDS, withUse,
   recheckCounts, recheckNotLive, recheckUnseeable, whenText, isDetectorNote, costChange, costChanges,
-  isRequest, labNeeds, ghostBand, ghostTargetOf, requestFor, requestUrl,
+  isRequest, labNeeds, ghostBand, ghostTargetOf, requestFor, requestUrl, sameSkipRule,
 } from './score.mjs';
 import { withPace, rateOf, FAST } from './lab/cells.mjs';
 
@@ -181,6 +181,16 @@ export function trendDirection(d) {
   if (Math.abs(delta) < Math.max(0.1, 0.1 * tr.median7)) return 'steady';
   return delta > 0 ? 'worse' : 'better';
 }
+function skipUnits(d) {
+  if (d.source !== 'live' || d.skipRule == null) return '';
+  if (d.skipRule === 'mixed') return 'Both counting rules were in use. Compare the run rates in the trend table.';
+  if (d.skipRule === 1) return 'Counts runs of late frames.';
+  if (d.skipRule !== 2) return 'Counting rule unknown.';
+  const r = d.runSeries;
+  return 'Counts missed pictures.' + (r?.per1k == null ? '' :
+    ` The old count gives ${fmtRate(r.per1k)} runs per 1000 frames${r.omitted ? ` over ${fmtInt(r.frames)} comparable frames` : ''}.`);
+}
+
 function trendText(d, summary = null) {
   const tr = d?.trend ?? {};
   const dir = trendDirection(d);
@@ -417,7 +427,7 @@ function tile(o, summary, history, config) {
     ? `${fmtInt(q.blurryEpisodes)} blurry · ${fmtInt(q.softEpisodes)} soft out of ${plural(q.gradedEpisodes, 'graded episode')} during use`
     : 'No sharpness grades during use');
   const slowFact = slownessFact(d);
-  const facts = [trendText(d, summary), esc(frames),
+  const facts = [esc(skipUnits(d)), trendText(d, summary), esc(frames),
     d.source === 'live' && pressureFacts(live?.load, summary.loadChecks?.some(r => r.devKey === key)),
     live?.panDrift && esc(panSummary(live.panDrift)),
     slowFact && esc(slowFact), quality && esc(quality), ow && esc(ow), labState(d, summary, key),
@@ -1021,7 +1031,7 @@ function pointsFor(key, summary, history, dates) {
   return dates.map((date) => {
     if (date === summary.date) {
       const d = summary.devices?.[key];
-      return d ? { per1k: Number.isFinite(d.per1k) ? d.per1k : null, frames: d.frames ?? 0, verdict: d.verdict, source: d.source, scope: d.scope } : null;
+      return d ? { per1k: Number.isFinite(d.per1k) ? d.per1k : null, frames: d.frames ?? 0, verdict: d.verdict, source: d.source, scope: d.scope, skipRule: d.skipRule, runSeries: d.runSeries } : null;
     }
     const day = byDate.get(date);
     const x = day?.devices?.[key];
@@ -1029,7 +1039,8 @@ function pointsFor(key, summary, history, dates) {
     const source = x.source ?? (x.basis === 'lab' || x.basis === 'live' ? x.basis : null);
     const oldWindow = x.scope === 'attended' && day.attendedWindowMs !== summary.attendedWindowMs
       ? (day.attendedWindowMs ?? 300000) / 1000 : null;
-    return { per1k: Number.isFinite(x.per1k) ? x.per1k : null, frames: x.frames ?? 0, verdict: x.verdict ?? 'gray', source, oldWindow, scope: x.scope ?? (source === 'live' ? 'all' : null) };
+    const oldRule = source !== 'lab' && !sameSkipRule(x.skipRule, summary.devices?.[key]?.skipRule);
+    return { per1k: Number.isFinite(x.per1k) ? x.per1k : null, frames: x.frames ?? 0, verdict: x.verdict ?? 'gray', source, oldWindow, oldRule, skipRule: x.skipRule, runSeries: x.runSeries, scope: x.scope ?? (source === 'live' ? 'all' : null) };
   });
 }
 
@@ -1075,7 +1086,7 @@ function trendSection(summary, history, config) {
   const devs = deviceOrder(summary, config);
   const dates = Array.from({ length: DAYS }, (_, i) => addDays(summary.date, i - (DAYS - 1)));
   const rows = devs.map((o) => {
-    const pts = pointsFor(o.key, summary, history, dates).map((p) => p?.oldWindow ? null : p);
+    const pts = pointsFor(o.key, summary, history, dates).map((p) => p?.oldWindow || p?.oldRule ? null : p);
     const d = o.d;
     return `<div class="trow" data-ss-id="trend-${safeId(o.key)}">
 <div class="tname"><b>${esc(o.short)}</b><span>target ${esc(o.target.greenPer1k)} · red above ${esc(o.target.redPer1k)}</span></div>
@@ -1088,10 +1099,15 @@ ${spark(pts, dates, o.target, o.short)}
       const p = pointsFor(o.key, summary, history, [date])[0];
       if (!Number.isFinite(p?.per1k)) return '<td class="c-none">no data</td>';
       const tag = p.oldWindow ? ` <span class="few">${esc(p.oldWindow)} s window</span>` : p.source === 'lab' ? ' <span class="few">lab</span>' : p.scope === 'all' ? ' <span class="few">every episode</span>' : '';
-      return `<td class="c-${p.verdict ?? 'gray'}">${icon(p.verdict ?? 'gray', 11)}${fmtRate(p.per1k)}${tag}</td>`;
+      const unit = p.skipRule === 1 ? 'runs' : p.skipRule === 2 ? 'pictures' : p.skipRule === 'mixed' ? 'mixed' : 'unit unknown';
+      const runs = p.runSeries;
+      const old = unit !== 'runs' && runs?.per1k != null ? ` · ${fmtRate(runs.per1k)} runs${runs.omitted ? ` over ${fmtInt(runs.frames)} frames` : ''}` : '';
+      const label = p.source === 'lab' ? '' : ` <span class="few">${unit}${old}</span>`;
+      return `<td class="c-${p.verdict ?? 'gray'}">${icon(p.verdict ?? 'gray', 11)}${fmtRate(p.per1k)}${label}${tag}</td>`;
     }).join('')}</tr>`).join('')
   }</tbody></table></div></details>`;
   return `<p class="lede">Skips per 1000 frames each day for the last ${DAYS} days, while you used the device; the dashed line is the device's target and the dot is today, marked as on the tiles. The table labels days that counted every episode. Earlier interaction windows appear only in the table. The 7-day median also leaves out days with less than a minute of drawing during use. Hover a day for its numbers, or open the table.</p>
+<p class="lede">On 13 December 2026, build <code>8d8a255</code> changed the count from runs of late frames to missed pictures. One run can cost several pictures. The graph and median use matching counting rules. The table also gives runs per 1000 frames where recorded. That rate leaves out episodes where hiding the tab made the number of visible runs uncertain.</p>
 <div class="trend">${rows}</div>${table}`;
 }
 

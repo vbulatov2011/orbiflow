@@ -126,6 +126,14 @@ frames, skips, counted, pops, popKinds, by, hz, drawHz, skipBy, causes, hoMax, d
 anom, reason, focused, url, vp, hidden, sleep, tailSkips, sess, framed, playing}`, plus `attended` and `hand` once
 annotated.
 - `counted` is the skips that count.
+- `skipRule` is 1 for runs of late frames, 2 for pictures missed (introduced in `8d8a255`), 0 for
+  older slim files of uncertain origin. `skipRuns` preserves the parallel run count, with null for a
+  missing reading. In the final second of a closing tab, each listed event contributes its `n`
+  or one for a legacy event. Unlisted events cannot be attributed to that second.
+- Device and view history keep the attended `skipRule` (also `mixed` across versions) and `runSeries`
+  with runs, frames, rate per 1000 and omitted frames. The run series excludes a picture-counted episode
+  with a known hiding tail because the events cannot identify its hidden runs. Trends and regression
+  flags compare like units only. An unstamped historical rate has no assumed conversion.
 - `url` is the page's state hash only, as the telemetry has it.
 - `sess` is a hash of the session id, never the raw id.
 - Optional `panDrift` copies v1 `diagnostics.panDrift` or its compact equivalent. `samples` counts measured

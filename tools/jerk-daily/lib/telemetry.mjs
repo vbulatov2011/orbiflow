@@ -477,7 +477,10 @@ function tailSkipsOf(r, reason, hidden, dur) {
   let n = 0;
   for (const ev of Array.isArray(r.skipEvents) ? r.skipEvents : []) {
     const t = finiteOrNull(ev?.tRelMs);
-    if (t !== null && dur - t <= HIDING_TAIL_MS) n++;
+    if (t === null || t < 0 || t > dur || dur - t > HIDING_TAIL_MS) continue;
+    // A row used to mean one run. Now it can carry several charged pictures.
+    // Neither fractional lost time nor the screen's refresh count is that charge.
+    n += ev.n == null ? 1 : int(ev.n);
   }
   return n;
 }
@@ -624,6 +627,11 @@ export function slim(raw, config) {
   const ui = r.ui && typeof r.ui === 'object' ? r.ui : (diag.ui && typeof diag.ui === 'object' ? diag.ui : null);
   const ts = finiteOrNull(r.ts);
   const dur = finiteOrNull(r.durationMs ?? r.dur);
+  const runs = finiteOrNull(r.skipRuns ?? diag.skipRuns);
+  // Compact exports retain the parallel count but omit diagnostics.skipRule.
+  // Old slim files filled missing skipRuns with 0, so their unit is unknowable.
+  const rule = int(r.skipRule ?? diag.skipRule) || ('lostPics' in r ? 0
+    : runs !== null || r.stood || diag.stood || (r.lostPictures ?? diag.lostPictures) != null ? 2 : 1);
   const frames = int(r.frames);
   const reason = str(r.reason);
   const hidden = !!(ui?.hidden ?? r.hidden);
@@ -711,7 +719,8 @@ export function slim(raw, config) {
     shownLate,
     switchMs: round(r.viewSwitchMs ?? r.switchMs ?? diag.viewSwitchMs, 1),
     lostRef: int(r.lostRefreshes ?? r.lostRef ?? diag.lostRefreshes),
-    skipRuns: int(r.skipRuns ?? diag.skipRuns),
+    skipRule: rule,
+    skipRuns: runs === null || runs < 0 ? null : int(runs),
     lostPics: Math.max(0, round(r.lostPictures ?? r.lostPics ?? diag.lostPictures) ?? 0),
     stallCount: int(r.stallCount ?? diag.stallCount),
     maxStallMs,
@@ -740,7 +749,7 @@ export function slim(raw, config) {
     focused: typeof ui?.focused === 'boolean' ? ui.focused : (typeof r.focused === 'boolean' ? r.focused : null),
     hidden,
     sleep: !!(ui?.idleSleep ?? r.sleep) || reason === 'idle-sleep',
-    tailSkips: Number.isFinite(Number(r.tailSkips)) ? int(r.tailSkips) : tailSkipsOf(r, reason, hidden, dur),
+    tailSkips: finiteOrNull(r.tailSkips) !== null ? int(r.tailSkips) : tailSkipsOf(r, reason, hidden, dur),
     sess: r.sess !== undefined ? str(r.sess) : sessionKeyOf(r.sessionId ?? r.session),
     framed: !!(ui?.framed ?? r.framed),
     playing: !!r.playing,
@@ -856,6 +865,24 @@ function allocate(parts, total) {
 
 const addTo = (map, key, n = 1) => { map[key] = (map[key] || 0) + n; };
 const per1k = (n, frames) => (frames > 0 ? Math.round((100000 * n) / frames) / 100 : null);
+
+// Keep the older series on the same attended sample and timing basis as the
+// device or view. A picture charge does not say how many runs ended in the
+// hiding tail. In that case remove the episode from both sides of this rate.
+function countRuns(bucket, ep, frames, counted) {
+  const rule = ep.skipRule;
+  const s = bucket.runSeries ??= { rule, runs: 0, frames: 0, omitted: 0 };
+  if (s.rule !== rule) s.rule = 'mixed';
+  const runs = rule === 1 ? counted : rule === 2 && !ep.tailSkips ? ep.skipRuns : null;
+  if (!Number.isFinite(runs)) { s.omitted += frames; return; }
+  s.runs += runs;
+  s.frames += frames;
+}
+
+function runFields(bucket) {
+  const s = bucket.runSeries;
+  return s ? { skipRule: s.rule, runSeries: { runs: s.runs, frames: s.frames, omitted: s.omitted, per1k: per1k(s.runs, s.frames) } } : {};
+}
 const WORST_VIEWS = 5;
 
 function mostCommonDay(eps, config) {
@@ -1233,6 +1260,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
       const part = b.split[attendedPart(ep)];
       part.episodes++; part.frames += frames; part.skips += counted;
       addSlowness(b.slow, ep, config);
+      countRuns(b, ep, frames, counted);
       countLoad(b, ep, frames, counted, pops);
       // Projection error is independent of skip basis and view popularity.
       countPan(d, ep, view);
@@ -1264,6 +1292,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
     pd.episodes++; pd.frames += frames; pd.skips += counted; pd.pops += pops;
     if (att && pd.slow) {
       addSlowness(pd.slow, ep, config);
+      countRuns(pd, ep, frames, counted);
       countLoad(pd, ep, frames, counted, pops);
       countPan(pd, ep, view);
       b.views.set(view, pd); // worstViews and the grid use the very same attended sample
@@ -1308,6 +1337,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
       episodes: d.episodes, frames: d.frames, skips: d.skips,
       per1k: attended.per1k, allPer1k: per1k(d.skips, d.frames),
       basis, attended, unattended, attendedSplit, attendedQuality: B.quality, otherBasis,
+      ...runFields(B),
       ...loadFields(B, per1k),
       ...(d.panDrift ? { panDrift: d.panDrift } : {}),
       ...(slowness ? { slowness } : {}),
@@ -1335,7 +1365,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
       const pd = va.get(`${k}\u0000${basis}\u0000att`);
       if (!pd) continue;
       const cell = { episodes: pd.episodes, frames: pd.frames, skips: pd.skips, per1k: per1k(pd.skips, pd.frames),
-        pops: pd.pops, popsPer1k: per1k(pd.pops, pd.frames), url: pd.best?.url || '', basis, ...loadFields(pd, per1k) };
+        pops: pd.pops, popsPer1k: per1k(pd.pops, pd.frames), url: pd.best?.url || '', basis, ...runFields(pd), ...loadFields(pd, per1k) };
       if (pd.panDrift) cell.panDrift = pd.panDrift;
       const cs = slownessOut(pd.slow);
       if (cs) cell.slowness = cs;

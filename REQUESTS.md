@@ -13722,3 +13722,28 @@ be done after refactoring should be put away, should be paused."* Both (1) and (
 the refactor holds their files (the fluid family, `page.js`; the Hub's Discussion, #125). (3) he set for later
 himself: *"can do this in the future"*. So nothing on the page changed, and nothing waits for his look yet. The
 work was announced in the Hub's Discussion, #143.
+
+## Mon 14 Dec 2026, typed · Hub #178 · QUEUE 21, comparable daily skip counts
+
+His words, “I may have a bad bug report. I'm reporting something slow because the computer is overloaded,
+so this would create a false positive, so I want to avoid that.” The class includes other false alarms
+that change the measured rate without a change to the pictures he saw.
+
+The private daily page now marks the switch in build `8d8a255` from runs of late frames to missed pictures.
+It keeps the earlier rate beside the current one using `skipRuns`. Both device and view comparisons require
+the same counting rule. Mixed or unstamped history stays in the table. The rate in runs excludes episodes
+whose hiding tail has no count in runs. The score itself subtracts the charged pictures in each logged
+event during the final second before the tab closed or became hidden. Events past the log limit remain
+unattributed. The generated fixes also keep the Hub and focused test instructions intact through privacy masking.
+
+On the mini, rescoring the same 3,756 stored episodes through 22:39 moved 206 skips in 42 episodes into the
+hidden bucket (144 to 350). Attended skips per thousand frames went from 16.71 to 16.21 on the M5, 12.55
+to 12.52 on iPad, 50.42 to 50.21 on Pixel 10 and stayed at 26.67 on Pixel 9. The verdicts did not change.
+The collector and the page's own counters were untouched. No lab approval changed.
+
+- Principle 0. Checked legacy, compact and full rows, both timing sources, and device and view histories.
+- Principle 1. Inspected the private trend section at Pixel 10 width in Chromium on the mini. No overflow.
+- Principle 10. Checked zero, absent and weighted events and reconciled the day's total against its exclusions.
+- Principle 11. No new physical device run. A rescore cannot establish whether every missed picture was visible.
+
+**Waiting for his look** at the [daily trend table](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#trend).

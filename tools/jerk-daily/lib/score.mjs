@@ -612,6 +612,7 @@ function scoreDevice(dev, { agg, notes, lab, prior, config, resolved, S, scopeTo
     source,
     basis,
     scope: source === 'live' ? scope : null,
+    ...(source === 'live' ? skipHistory(live) : {}),
     attended,
     unattended,
     otherWindow: live?.otherWindow && typeof live.otherWindow === 'object' ? live.otherWindow : null,
@@ -623,7 +624,7 @@ function scoreDevice(dev, { agg, notes, lab, prior, config, resolved, S, scopeTo
     offMain: offMainOf(builds, S),
     labMode: mode,
     labCost: cost,
-    trend: trendOf(dev.key, per1k, { source, scope: source === 'live' ? scope : scopeToday, basis },
+    trend: trendOf(dev.key, per1k, { source, scope: source === 'live' ? scope : scopeToday, basis, skipRule: live?.skipRule },
       rateHistory(prior, source, agg?.attendedWindowMs), dayFloor(S)),
   };
 }
@@ -633,10 +634,15 @@ function scoreDevice(dev, { agg, notes, lab, prior, config, resolved, S, scopeTo
 const sourceOf = (x) => x?.source ?? (x?.basis === 'lab' ? 'lab' : x?.basis === 'live' ? 'live' : Number.isFinite(x?.per1k) ? 'live' : null);
 const scopeOf = (x) => x?.scope ?? 'all';
 const countBasisOf = (x) => (x?.basis === 'live' || x?.basis === 'lab' ? null : basisKey(x?.basis));
+// A day spanning two counting rules has no single unit. An older history
+// without a stamp can still be read alongside its own unstamped summary.
+export const sameSkipRule = (a, b) => a === b && (a === 1 || a === 2 || a === undefined);
+const skipHistory = x => x?.skipRule == null ? {} : { skipRule: x.skipRule, runSeries: x.runSeries };
 function comparable(x, want, minFrames = 1) {
   if (!x || !Number.isFinite(x.per1k) || !((x.frames ?? 0) >= minFrames)) return false;
   if (sourceOf(x) !== want.source) return false;
   if (want.source === 'live' && scopeOf(x) !== (want.scope ?? 'all')) return false;
+  if (want.source === 'live' && !sameSkipRule(x.skipRule, want.skipRule)) return false;
   const b = countBasisOf(x);
   return !(want.basis && b && b !== want.basis);
 }
@@ -657,7 +663,7 @@ const dayFloor = (S) => Math.max(Number(S.minFrames) || 1, Number(S.trendMinFram
 // attended, a count at hand-over against the same; a live day with fewer than minFrames frames (dayFloor) is left out.
 // A lab day counts whatever it measured.
 function trendOf(devKey, per1k, want, prior, minFrames = 1) {
-  const w = { source: want.source ?? 'live', scope: want.scope, basis: want.basis };
+  const w = { ...want, source: want.source ?? 'live' };
   const min = w.source === 'live' ? Math.max(1, Number(minFrames) || 1) : 1;
   const xs = prior.map((d) => d.devices?.[devKey]).filter((x) => comparable(x, w, min)).map((x) => x.per1k);
   const m = median(xs);
@@ -706,7 +712,7 @@ function findRegressions({ devices, views, prior, attendedWindowMs, config, S })
   for (const dev of config.devices ?? []) {
     const d = devices[dev.key];
     if (!d || d.per1k == null || d.frames < S.minFrames) continue;
-    const want = { source: d.source, scope: d.scope, basis: d.basis };
+    const want = { source: d.source, scope: d.scope, basis: d.basis, skipRule: d.skipRule };
     const xs = (d.source === 'lab' ? prior : livePrior).map((h) => h.devices?.[dev.key]).filter((x) => comparable(x, want, d.source === 'live' ? dayFloor(S) : S.minFrames)).map((x) => x.per1k);
     if (xs.length < S.regressionDays) continue;
     const from = round2(median(xs));
@@ -722,7 +728,7 @@ function findRegressions({ devices, views, prior, attendedWindowMs, config, S })
       const c = v.perDevice?.[dev.key];
       if (!c || !Number.isFinite(c.per1k) || (c.frames ?? 0) < S.minFrames) continue;
       const xs = livePrior.filter((h) => (h.scope ?? 'all') === scope).map((h) => h.views?.[v.view]?.[dev.key])
-        .filter((x) => x && Number.isFinite(x.per1k) && (x.frames ?? 0) >= S.minFrames)
+        .filter((x) => x && sameSkipRule(x.skipRule, c.skipRule) && Number.isFinite(x.per1k) && (x.frames ?? 0) >= S.minFrames)
         .map((x) => x.per1k);
       if (xs.length < S.regressionDaysView) continue;
       const from = round2(median(xs));
@@ -1695,7 +1701,7 @@ function promptFor(it, rank, summary, config) {
   const ep = notes.find(n => n.episodeId != null)?.episodeId ??
     (it.episodes.length ? it.episodes[Math.floor((it.episodes.length - 1) / 2)] : null);
   const replay = `${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${ep ?? '<id of one of those episodes>'} replays that episode headless on the mini (its default; never on the laptop, and never headed)`;
-  const gate = `Run focused unit checks. For src/ changes, check affected sections before pushing with node ${toolPath(dir, 'ratchet.mjs')} --filter '<section name>' on the mini. Reuse matching results. Coordinate one shared npm run gate across several changes at the integration checkpoint in Hub Discussion. Commit with a Checks: line recording counts, devices and gaps and an Answers: line naming his note or its REQUESTS.md entry.`;
+  const gate = `Run focused unit checks. For src/ changes, check affected sections before pushing with node ${toolPath(dir, 'ratchet.mjs')} --filter '<section name>' on the mini. Reuse matching results. Coordinate one shared npm run gate across several changes at the integration checkpoint in Hub Discussion. Commit with a Checks: line listing counts, devices and gaps and an Answers: line naming his note or its REQUESTS.md entry.`;
   const telemetryEnds = `Performance work begins and ends in the telemetry (AGENTS.md): once your build is live and he has used it, set its skips and pops per 1000 frames beside those of the build he spoke on, on the same device and view, and write both numbers in the REQUESTS.md entry.`;
   if (it.kind === 'load-check') {
     steps.push('Check the same device, browser, build, view and action with nominal or fair CPU pressure observed. A missing pressure reading is unknown. ' + replay + ' for diagnosis only.');
@@ -1857,13 +1863,13 @@ function historyEntry(summary) {
   const devices = {};
   for (const [k, d] of Object.entries(summary.devices ?? {})) {
     const per1k = Number.isFinite(d.per1k) ? d.per1k : null;
-    devices[k] = { per1k, frames: d.frames ?? 0, verdict: d.verdict, source: d.source ?? null, basis: d.basis ?? null, scope: d.scope ?? null };
+    devices[k] = { per1k, frames: d.frames ?? 0, verdict: d.verdict, source: d.source ?? null, basis: d.basis ?? null, scope: d.scope ?? null, ...skipHistory(d) };
   }
   const views = {};
   for (const v of summary.views ?? []) {
     const row = {};
     for (const [k, c] of Object.entries(v.perDevice ?? {})) {
-      if (summary.devices?.[k] && c && (c.frames ?? 0) > 0 && Number.isFinite(c.per1k)) row[k] = { per1k: c.per1k, frames: c.frames };
+      if (summary.devices?.[k] && c && (c.frames ?? 0) > 0 && Number.isFinite(c.per1k)) row[k] = { per1k: c.per1k, frames: c.frames, ...skipHistory(c) };
     }
     if (Object.keys(row).length) views[v.view] = row;
   }
