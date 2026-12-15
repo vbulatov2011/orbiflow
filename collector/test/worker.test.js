@@ -6086,6 +6086,79 @@ test('detector queries select exact episodes in list, summaries, agent briefs an
   assert.equal((await read('/api/episodes?anomalyKind=visual-stall&device=screen&onlySkips=1')).total, 1);
 });
 
+test('visible panes survive full, compact and export reads independently of the selected tab and drawing', async () => {
+  const { now, env, sqlite, worker } = makeTestEnv();
+  const read = async path => (await callApi(worker, env, path)).json();
+  const states = ['pattern', 'surface', 'both', 'mixed', 'covered', 'unknown'];
+  const inputs = [...states, undefined, 'untrusted-pane', null, ['surface']];
+  const episodes = inputs.map((visiblePanes, i) => ({
+    ts: now - (i + 1) * 1000, deviceId: 'pane-test', app: 'orbiflow', sig: '442', chart: 'plane',
+    print: 'scrolls', skips: 0, frames: 60, mode: 'full', reason: 'tab', decomposing: visiblePanes === 'both',
+    diagnostics: { visiblePanes, ui: { mainTab: 'surface', full: true },
+      ...(i === 0 && { prevView: { visiblePanes: 'surface', surfaceView: 'roman' } }),
+      ...(i === 2 && { surfaceView: 'figure' }) },
+  }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  assert.equal(ids.length, inputs.length);
+  const stored = sqlite.prepare('SELECT diagnostics_json FROM episodes WHERE id = ?');
+  assert.equal(JSON.parse(stored.get(ids[7]).diagnostics_json).visiblePanes, 'unknown');
+  // Exercise the SQL projection without another diagnostic key, and
+  // validate older data even when it bypassed the current writer.
+  const update = sqlite.prepare('UPDATE episodes SET diagnostics_json = ? WHERE id = ?');
+  update.run('{"visiblePanes":"mixed"}', ids[3]);
+  update.run('{"visiblePanes":"untrusted-pane"}', ids[7]);
+  update.run('{"visiblePanes":null}', ids[8]);
+  const expected = [...states, undefined, 'unknown', 'unknown', 'unknown'];
+  for (const path of ['/api/episodes', '/api/episodes?compact=1', '/api/export?format=json']) {
+    const { episodes: rows } = await read(path);
+    assert.deepEqual(rows.map(e => e.visiblePanes), expected, path);
+    assert.equal(rows[0].ui.mainTab, 'surface');
+    assert.equal(rows[2].surfaceView, 'figure');
+    assert.equal(rows[2].decomposing, true);
+    if (!path.includes('compact')) {
+      assert.deepEqual(rows.map(e => e.diagnostics.visiblePanes), expected);
+      assert.equal(rows[0].diagnostics.prevView.visiblePanes, 'surface');
+    }
+  }
+  const md = await (await callApi(worker, env, '/api/episodes/' + ids[0] + '?format=md')).text();
+  assert.match(md, /\*\*Visible panes\*\* · pattern/);
+});
+
+test('episode viewport and DPR survive a later resize of the same device, with fallback for missing readings', async () => {
+  const { now, env, worker } = makeTestEnv();
+  const read = async path => (await callApi(worker, env, path)).json();
+  const before = { vp: '443x721', dpr: 2.44 }, after = { vp: '1376x894', dpr: 2 };
+  const episodes = [before, { dpr: 1 }, { vp: before.vp }, after].map((device, i) => ({
+    device, ts: now - (4 - i) * 1000, app: 'orbiflow', deviceId: 'resize-test', sig: '3333',
+    print: 'jets', chart: 'disc', skips: 0, frames: 80, diagnostics: { visiblePanes: 'pattern' },
+    ...(i === 0 && { anomalies: [{ kind: 'partial-blank', topBlackFrac: 0.85 }] }),
+  }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  assert.equal(ids.length, episodes.length);
+  const size = ({ vp, dpr }) => ({ vp, dpr });
+  const expected = episodes.map(e => ({ ...after, ...e.device }));
+  for (const path of ['/api/episodes', '/api/episodes?compact=1', '/api/export?format=json']) {
+    const { episodes: rows } = await read(path);
+    const ordered = ids.map(id => rows.find(e => e.id === id));
+    assert.deepEqual(ordered.map(size), expected, path);
+    if (!path.includes('compact')) assert.deepEqual(ordered.map(e => size(e.device)), expected);
+  }
+  const detail = await read('/api/episodes/' + ids[0]);
+  assert.deepEqual(size(detail.device), before);
+  const agent = await read('/agent.json?app=orbiflow');
+  assert.deepEqual(size(agent.devices[0]), after);
+  assert.deepEqual(size(agent.recentAnomalyEpisodes[0].device), before);
+  assert.equal(agent.recentAnomalyEpisodes[0].view.visiblePanes, 'pattern');
+  const csv = await (await callApi(worker, env, '/api/export?format=csv')).text();
+  assert.match(csv, /,visiblePanes,surfaceView,vp,dpr,/);
+  assert.ok(csv.includes(`,pattern,,${before.vp},${before.dpr},`));
+  assert.match(await (await callApi(worker, env, '/agent.md?app=orbiflow')).text(), /panes=pattern/);
+});
+
 test('a pop without a skip remains in both briefs among newer anomalies, with its own drawing', async () => {
   const { now, env } = makeTestEnv();
   const worker = createWorkerHandler({ now: () => now });

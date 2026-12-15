@@ -7,6 +7,43 @@ const labels = {
 };
 export const drawingId = id => typeof id === 'string' && Object.hasOwn(labels, id) ? id : '';
 
+// An absent snapshot is a legacy recording. Only those recordings may
+// fall back to the old tab, viewport and detector-specific heuristics.
+export function allowsPane(e, pane) {
+  return e.visiblePanes === undefined || e.visiblePanes === 'both' || e.visiblePanes === pane;
+}
+
+export function paneUncertainty(e) {
+  if (e.visiblePanes === 'mixed') return 'Visible panes changed during the recording';
+  if (e.visiblePanes === 'unknown') return 'The recording could not identify the visible panes';
+  return '';
+}
+
+// Apply the same requirement when choosing the original and a return.
+export function allowsObservation(e, symptoms) {
+  if (e.visiblePanes === undefined) return true;
+  if (!allowsPane(e, 'pattern') && symptoms.some(k =>
+    ['figure-loss', 'disc-rim-gap', 'jets-background', 'jets-fringe'].includes(k))) return false;
+  if (!allowsPane(e, 'surface') && symptoms.some(k =>
+    ['cut-band', 'faceting', 'surface-alias'].includes(k))) return false;
+  return true;
+}
+
+// A single warning may arrive as an anomaly, a pop or a retained
+// detector sample. Apply the same ownership rule to all three.
+const patternSignals = new Set(['local-figure-pop', 'clocks-copies', 'scrolls-copies',
+  'disc-rim-gap', 'sampled-scene-fringe', 'sampled-scene-raised-ground']);
+const surfaceSignals = new Set(['surface-faceting', 'cut-band-jagged', 'surface-alias-risk']);
+export function allowsSignal(e, kind) {
+  if (e.visiblePanes === undefined) return true;
+  if (patternSignals.has(kind)) return allowsPane(e, 'pattern');
+  if (surfaceSignals.has(kind)) return allowsPane(e, 'surface');
+  if (kind === 'viewport-clip')
+    return e.viewportClips?.length ? e.viewportClips.some(c => allowsPane(e, c.pane))
+      : allowsPane(e, 'pattern') || allowsPane(e, 'surface');
+  return true;
+}
+
 export function param(hash, name) {
   const h = String(hash || '').split('#').pop();
   const m = new RegExp('(?:^|&)' + name + '=([^&]*)').exec(h);
@@ -28,6 +65,7 @@ function cutShowsSurface(e, hash) {
 }
 
 export function surfaceOnly(e) {
+  if (e.visiblePanes !== undefined) return e.visiblePanes === 'surface';
   if (!surfaceOf(e)) return false;
   if (!e.decomposing) return true;
   const w = Number(String(e.vp || '').split(/[x×]/)[0]);
@@ -37,14 +75,15 @@ export function surfaceOnly(e) {
 export function surfaceOf(e) {
   if (!e) return '';
   if (e.surfaceMixed) return 'mixed';
+  if (!allowsPane(e, 'surface')) return '';
   if (e.mode === 'unfold' || e.mode === 'zip') return 'figure';
   const hash = e.url || e.link;
-  if (e.decomposing) return cutShowsSurface(e, hash) ? 'figure' : '';
-  if (e.mode === 'pattern') return '';
+  if (e.decomposing) return (e.visiblePanes || cutShowsSurface(e, hash)) ? 'figure' : '';
+  if (!e.visiblePanes && e.mode === 'pattern') return '';
   const explicit = drawingId(e.surfaceView);
   if (explicit) return explicit;
   if (param(hash, 'dec') === '1' || param(hash, 'unf') !== null || param(hash, 'zip') !== null) return 'figure';
-  if (e.mode !== 'surface' && param(hash, 'tab') !== 'surface' && !/^surface-(?:turn|drag)$/.test(e.act)) return '';
+  if (!e.visiblePanes && e.mode !== 'surface' && param(hash, 'tab') !== 'surface' && !/^surface-(?:turn|drag)$/.test(e.act)) return '';
   return drawingId(param(hash, 'sv')) || 'figure';
 }
 
@@ -62,15 +101,22 @@ export function sameSurface(a, b) {
   return key !== 'mixed' && key === surfaceGroup(b);
 }
 
-export const patternPane = e => !e.surfaceMixed && !surfaceOnly(e) &&
-  (!e.mode || e.mode === 'pattern' || (e.mode === 'full' && e.fullPattern === true));
+export function patternPane(e) {
+  if (e.surfaceMixed) return false;
+  if (e.visiblePanes !== undefined) return allowsPane(e, 'pattern');
+  return !surfaceOnly(e) && (!e.mode || e.mode === 'pattern' || (e.mode === 'full' && e.fullPattern === true));
+}
 
 // Fullscreen changes the mode without necessarily changing the drawing.
 // Only relax the mode for the detector whose pane has been identified.
 export function sameMeasuredPane(a, b, symptoms = [], { allowMissingMode = false } = {}) {
+  if (!allowsObservation(a, symptoms) || !allowsObservation(b, symptoms)) return false;
+  // Opening the second pane in Cut does not replace its Pattern.
+  if (symptoms.includes('figure-loss') || symptoms.includes('disc-rim-gap')) {
+    const known = a.visiblePanes !== undefined || b.visiblePanes !== undefined;
+    return patternPane(a) && patternPane(b) && (known ? !!a.decomposing === !!b.decomposing : sameSurface(a, b));
+  }
   if (!sameSurface(a, b)) return false;
-  if (symptoms.includes('figure-loss') || symptoms.includes('disc-rim-gap'))
-    return patternPane(a) && patternPane(b);
   if (a.mode === b.mode || (allowMissingMode && !b.mode)) return true;
   const group = surfaceGroup(b);
   return (group === 'cut' && symptoms.includes('cut-band')) ||

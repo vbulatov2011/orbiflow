@@ -72,7 +72,7 @@ test('the eight local samples stay under 2 KiB even with large unneeded fields',
 
 const loadContext = { v: 1, cpuStatus: 'observed', cpuPeak: 'serious', cpuLast: 'nominal', logicalCores: 8, lagSamples: 6, lagLate: 0 };
 const diagnostics = {
-  loadContext, topbarGrade: 'soft', skipBreakdown: { unknown: 1 }, surfaceView: 'figure',
+  loadContext, topbarGrade: 'soft', skipBreakdown: { unknown: 1 }, visiblePanes: 'both', surfaceView: 'figure',
   skipMeter: { mode: 'on', account: 1, writes: 0, canvas: 0, pendingMs: 38 },
   playBoundary: { atMs: 18, before: null, total: 1 },
   zoomRange: { start: 1, min: 1, max: 16, end: 16 },

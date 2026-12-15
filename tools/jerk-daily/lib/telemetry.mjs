@@ -26,6 +26,7 @@ import { jetsBackground } from './jets-background.mjs';
 import { slimGeneratorMarks } from './generator-marks.mjs';
 import { panFields, countPan } from './pan-drift.mjs';
 import { drawingId, param, surfaceOf } from './surface-view.mjs';
+import { sanitizeVisiblePanes } from './visible-panes.mjs';
 import { rimDetail, rimPrint } from './disc-rim.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -437,7 +438,8 @@ function recordedView(r, ui, ep) {
   // On Jets the mode is a tool (pan, draw). The UI at flush can
   // already describe the tab entered after the recorded gesture.
   const act = r.primaryAction ?? r.act;
-  const pane = ['pattern', 'surface'].includes(r.mode) ? r.mode :
+  const pane = ['pattern', 'surface'].includes(ep.visiblePanes) ? ep.visiblePanes :
+    ['pattern', 'surface'].includes(r.mode) ? r.mode :
     !r.decomposing && (explicit || /^surface-(?:turn|drag)$/.test(act)) ? 'surface' :
       r.reason === 'tab' && start ? param(start, 'tab') || 'pattern' : ui?.mainTab;
   const sig = encSig(r.sig), print = str(r.print);
@@ -458,14 +460,14 @@ function recordedView(r, ui, ep) {
   const sameDrawing = explicit && (param(start, 'sv') || 'figure') === explicit &&
     (param(end, 'sv') || 'figure') === explicit;
   let url = a > b || (a === b && boundary && !sameDrawing) ? start : end;
-  const state = { url, mode: pane || r.mode, act, decomposing: r.decomposing, surfaceView: explicit,
+  const state = { url, mode: pane || r.mode, act, decomposing: r.decomposing, surfaceView: explicit, visiblePanes: ep.visiblePanes,
     vp: ep.vp, acts: ep.acts, anom: ep.anom, viewportClips: ep.viewportClips, cutBands: ep.cutBands };
   if (['unfold', 'zip'].includes(r.mode)) state.mode = r.mode;
   const drawing = surfaceOf(state);
   // Fullscreen replaces the pane name in mode. Carry the confirmed
   // Pattern identity through archive re-reads without treating a hidden
   // Surface tab, missing UI or an ambiguous tab boundary as a figure check.
-  if (!drawing && r.mode === 'full' && rimPrint(print) &&
+  if (ep.visiblePanes === undefined && !drawing && r.mode === 'full' && rimPrint(print) &&
       !r.decomposing && param(url, 'tab') !== 'surface' &&
       ((pane === 'pattern' && (r.reason !== 'tab' || start)) ||
         (!pane && !r.urlHash && !r.startUrlHash && r.fullPattern === true))) {
@@ -540,6 +542,9 @@ const modes = new Set(['play', 'wheel', 'drag', 'turn', 'zoom', 'coast', 'slide'
 function detectorFields(raw, dur) {
   const motionModes = {};
   const out = {};
+  const panes = sanitizeVisiblePanes(Object.hasOwn(raw.diagnostics ?? {}, 'visiblePanes')
+    ? raw.diagnostics.visiblePanes : raw.visiblePanes);
+  if (panes !== undefined) out.visiblePanes = panes;
   for (const key of ['patternViewportFits', 'surfaceViewportFits']) {
     const n = raw.diagnostics?.[key] ?? raw[key];
     if (Number.isSafeInteger(n) && n >= 0) out[key] = n;

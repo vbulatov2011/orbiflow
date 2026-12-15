@@ -1171,7 +1171,8 @@ export function episodesToCsv(episodes) {
     ...FRINGE_FIELDS.map(k => 'jetMotion.fringe.' + k),
     ...GROUND_FIELDS.map(k => 'jetMotion.ground.' + k),
     ...GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k),
-    'ghostMovingFrames', 'ghostShutterFrames', 'imageSamples', 'imageSource', 'producer', 'clientIp', 'clientLocation',
+    'ghostMovingFrames', 'ghostShutterFrames', 'imageSamples', 'imageSource',
+    'visiblePanes', 'surfaceView', 'vp', 'dpr', 'producer', 'clientIp', 'clientLocation',
   ];
   const lines = [headers.join(',')];
   for (const ep of episodes) {
@@ -1249,6 +1250,7 @@ export function episodesToCsv(episodes) {
       ...GENERATOR_MARK_FIELDS.map(k => (ep.generatorMarks ?? ep.fidelity?.generatorMarks)?.[k] ?? ''),
       ep.ghostMovingFrames ?? '', ep.ghostShutterFrames ?? '',
       ep.imageSamples ?? '', ep.imageSource ?? '',
+      ep.visiblePanes || '', ep.surfaceView || '', /^\d+[x×]\d+$/.test(ep.vp) ? ep.vp : '', ep.dpr ?? '',
       ep.producer || '',
       ep.clientIp || '',
       ep.clientLocation || '',
@@ -1349,6 +1351,7 @@ function formatAgentEpisode(ep, baseUrl) {
     },
     view: {
       sig: ep.sig,
+      ...(ep.visiblePanes ? { visiblePanes: ep.visiblePanes } : {}),
       ...(ep.surfaceView ? { surfaceView: ep.surfaceView } : {}),
       kind: ep.kind,
       print: ep.print,
@@ -1615,6 +1618,7 @@ export function buildAgentReport({
         transportTrim: 'A trace or size limit shortened this recording. Counts are preserved. Trace and event details may be incomplete.',
         anomalies: 'Retained samples with kind, severity, time from episode start (tRelMs) and detector measurements when available. Multiple detectors can flag the same moment.',
         popCauses: 'Counts of retained pop samples by kind. One event can produce both a pop and an anomaly. A counter can exceed the retained samples.',
+        visiblePanes: 'Panes seen during this episode (pattern, surface, both, mixed, covered or unknown). Older episodes may omit this field.',
         surfaceView: 'Drawing visible in the Surface pane, including the figure during Cut, Zip and Unfold. An absent field leaves the drawing unknown.',
         anomalyKinds: 'Counts by kind from retained anomaly records alone. Missing measurements do not establish that a check ran and passed.',
         anomalyEpisodes: 'Episodes with a reported anomaly or a window-scoped blank probe. A single blank probe does not establish a blank-screen event.',
@@ -1940,6 +1944,7 @@ function appendVisualMeasurements(lines, episodes = []) {
   for (const { ep } of rows.slice(0, 10)) {
     const { metrics: m, diagnostics: d, view, repro } = ep.metrics ? ep : formatAgentEpisode(ep, '');
     const parts = [];
+    if (view.visiblePanes) parts.push(`panes=${view.visiblePanes}`);
     const bands = readCutBands(d.cutBands);
     if (bands?.jagged) parts.push(describeCutBands(bands));
     if (readTcTabs(d.tcTabs)?.jumps) parts.push(describeTcTabs(d.tcTabs));
@@ -1973,6 +1978,7 @@ function appendObservations(lines, episodes, pops) {
     const details = [`${m.skips} skip${m.skips === 1 ? '' : 's'}/${m.frames}f`,
       `${m.pops} pop${m.pops === 1 ? '' : 's'}`, `${m.anomalyCount} anomaly record${m.anomalyCount === 1 ? '' : 's'}`];
     if (ep.view.surfaceView) details.push(`drawing=${ep.view.surfaceView}`);
+    if (ep.view.visiblePanes) details.push(`panes=${ep.view.visiblePanes}`);
     const d = ep.diagnostics;
     if (d?.copyChecks != null) details.push(`${d.copyChecks} copy comparisons (${d.unalignedChecks} unaligned)`);
     if (d?.layoutChecks != null) details.push(`${d.layoutChecks} layout pairs, ${d.figureChecks} figure checks`);

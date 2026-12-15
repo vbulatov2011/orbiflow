@@ -52,9 +52,14 @@ test('a fixed picture fits the window above the footer, and each visible stage a
 function fixture(split = false) {
   const { width, height } = DEVICES.find(d => d.id === 'laptop').viewport;
   const timers = new Map(), listeners = new Set();
-  let id = 0, sliding = false, reads = 0;
+  let id = 0, sliding = false, reads = 0, intersect;
   const listen = { addEventListener: (_, cb) => listeners.add(cb), removeEventListener: (_, cb) => listeners.delete(cb) };
   const win = {
+    IntersectionObserver: class {
+      constructor(cb) { intersect = cb; }
+      observe() {}
+      disconnect() {}
+    },
     ...listen, visualViewport: { ...listen, scale: 1, height },
     getComputedStyle: el => ({ visibility: 'visible', display: 'block', position: 'fixed', getPropertyValue: () => '', ...el.css }),
     setTimeout: fn => { timers.set(++id, fn); return id; },
@@ -69,13 +74,39 @@ function fixture(split = false) {
   const surface = box('c3'), stage3 = box('stage3'), small = box('slot-small');
   stage3.querySelectorAll = () => [surface]; small.querySelectorAll = () => [stage3, surface];
   small.querySelector = () => stage3;
+  const work = { dataset: { main: 'pattern' } }, famous = { open: false };
   const doc = { ...listen, defaultView: win,
-    getElementById: key => ({ 'slot-main': slot, 'slot-small': split && small, win: { hasAttribute: () => sliding } })[key] };
+    getElementById: key => ({ work, famous, 'slot-main': slot, 'slot-small': split && small, win: { hasAttribute: () => sliding } })[key] };
   const rootEl = { ownerDocument: doc, clientWidth: width, clientHeight: height, classList: { contains: () => false } };
   const events = [], fits = [], watcher = watchViewportFidelity({ rootEl, report: e => events.push(e), onFit: pane => fits.push(pane) });
   const tick = () => { const due = [...timers.values()]; timers.clear(); for (const fn of due) fn(); };
-  return { tick, timers, events, fits, watcher, ink, surface, stage, stage3, small, doc, win, listeners, slide: yes => { sliding = yes; }, reads: () => reads };
+  return { tick, timers, events, fits, watcher, ink, surface, stage, stage3, small, doc, win, listeners, slide: yes => { sliding = yes; }, reads: () => reads,
+    rootEl, intersect, slot, work, famous };
 }
+
+test('draws read logical panes and cached intersections without forcing layout', () => {
+  const { watcher, rootEl, intersect, slot, small, work, famous, reads, tick, fits } = fixture(true);
+  const both = () => watcher.visiblePanes(true, true);
+  assert.equal(both(), 'both');
+  intersect([{ target: small, isIntersecting: false }]);
+  assert.equal(both(), 'pattern');
+  work.dataset.main = 'surface';
+  assert.equal(both(), 'surface');
+  intersect([{ target: small, isIntersecting: true }, { target: slot, isIntersecting: false }]);
+  assert.equal(both(), 'pattern');
+  assert.equal(watcher.visiblePanes(false, true), 'covered');
+  intersect([{ target: slot, isIntersecting: true }]);
+  famous.open = true;
+  assert.equal(both(), 'covered');
+  famous.open = false;
+  work.dataset.main = 'pattern';
+  rootEl.classList.contains = name => name === 'full';
+  assert.equal(both(), 'pattern');
+  assert.equal(reads(), 0);
+  tick();
+  assert.deepEqual(fits, ['pattern']);
+  watcher.destroy();
+});
 
 test('a partly scrolled slot is neither a fit nor a fault until it is fully in view', () => {
   const { tick, events, fits, watcher, surface, stage3, small } = fixture(true);

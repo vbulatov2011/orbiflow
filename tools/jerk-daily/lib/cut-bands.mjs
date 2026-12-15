@@ -24,6 +24,7 @@ export function matchesCutSelection(e, wanted, finalSelection) {
 export function describeCutBands(b) {
   return `Inner joins with jagged overlap · ${b.jagged}/${b.checked} checked` +
     (b.handleEnds ? ` · handle ends ${b.jaggedEnds}/${b.handleEnds}` : ' · no handle ends checked') +
+    (b.handleEnds === 1 ? ' · only one end sampled' : '') +
     ` · peak ${b.maxPx} CSS px` +
     (b.selection === null ? ' · selection unknown' : b.selection ? ' · sampled s=' + b.selection : '');
 }

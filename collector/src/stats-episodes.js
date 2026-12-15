@@ -13,6 +13,7 @@ import { tailSkipsOf } from '../../tools/jerk-daily/lib/hidden-tail.mjs';
 import { dragEvidence } from '../../tools/jerk-daily/lib/drag.mjs';
 import { wheelEvidence } from '../../tools/jerk-daily/lib/wheel.mjs';
 import { frameClockOf } from '../../tools/jerk-daily/lib/frame-clock.mjs';
+import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.mjs';
 import { describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
   IMAGE_FIELDS, imageCoverage,
@@ -311,8 +312,8 @@ export function computeRowMaxDelayMs(row) {
   ));
 }
 
-// One spare D1 column. Pass candidate events as text so malformed
-// legacy JSON cannot fail the query. No raw array leaves this slot.
+// Stay within D1's column limit. Pass candidate events as text so malformed
+// legacy JSON cannot fail the query. Extract the episode's device fields once.
 export const COMPACT_EPISODE_SELECT = `
   json_array(
     CASE WHEN instr(trace_json, '"drag"') OR instr(trace_json, '"wheel"') OR instr(trace_json, '"zoom"')
@@ -321,7 +322,8 @@ export const COMPACT_EPISODE_SELECT = `
       (duration_ms > 0 AND (reason IN ('hidden', 'pagehide') OR instr(diagnostics_json, '"hidden"')))
       OR instr(skip_events_json, '"clockTiming"') OR instr(skip_events_json, '"clock"'))
       THEN skip_events_json END,
-    CASE WHEN instr(pop_events_json, '"viewport-clip"') THEN pop_events_json END
+    CASE WHEN instr(pop_events_json, '"viewport-clip"') THEN pop_events_json END,
+    json_extract(CASE WHEN json_valid(device_json) THEN device_json END, '$.vp', '$.dpr', '$.ip', '$.loc')
   ) AS compact_evidence_json,
   id, ts, received_at, episode_start_ts, duration_ms, session_id, device_id, device_name,
   host, origin, app, build_id, mark_face, pacer_div, draw_hz,
@@ -370,7 +372,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"copyChecks"%' OR diagnostics_json LIKE '%"layoutChecks"%'
          OR diagnostics_json LIKE '%"skipMeter"%' OR diagnostics_json LIKE '%"zoomRange"%'
          OR diagnostics_json LIKE '%"playBoundary"%' OR diagnostics_json LIKE '%"cutBands"%'
-         OR diagnostics_json LIKE '%"tcTabs"%'
+         OR diagnostics_json LIKE '%"tcTabs"%' OR diagnostics_json LIKE '%"visiblePanes"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -415,12 +417,14 @@ export const COMPACT_EPISODE_SELECT = `
            '$.zoomRange',
            '$.playBoundary',
            '$.cutBands',
-           '$.tcTabs'
+           '$.tcTabs',
+           '$.visiblePanes'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.inputToHandoffMs') IS NOT NULL OR json_type(diagnostics_json, '$.firstDraw.inputToHandoffMs') IS NOT NULL THEN 4 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.inputToShownMs') IS NOT NULL OR json_type(diagnostics_json, '$.firstDraw.inputToShownMs') IS NOT NULL THEN 8 ELSE 0 END)
+         + (CASE WHEN json_type(diagnostics_json, '$.visiblePanes') IS NOT NULL THEN 16 ELSE 0 END)
        ) ELSE NULL END AS compact_diag_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND (diagnostics_json LIKE '%"metricVersion"%' OR diagnostics_json LIKE '%"telemetryVersion"%') AND json_valid(diagnostics_json)
        THEN CAST(COALESCE(json_extract(diagnostics_json, '$.metricVersion'), json_extract(diagnostics_json, '$.telemetryVersion')) AS INTEGER) ELSE 1 END AS metric_version,
@@ -428,11 +432,7 @@ export const COMPACT_EPISODE_SELECT = `
        THEN COALESCE(json_extract(diagnostics_json, '$.blankFramesMode'), '') ELSE '' END AS blank_frames_mode,
   ghost_max, ghost_grade, ghost_step_px, ghost_copies, mprt_blur_px, scroll_vel_px, shutter_covered_pct,
   img_sharpness, center_sharpness, edge_sharpness, center_blur_ratio, luma_mean, luma_std, flat_frac, white_frac, black_frac, seam_score, blank_frames,
-  view_switch_ms, anomaly_count,
-  CASE WHEN LENGTH(COALESCE(device_json, '')) > 2 AND device_json LIKE '%"ip"%' AND json_valid(device_json)
-       THEN COALESCE(json_extract(device_json, '$.ip'), '') ELSE '' END AS client_ip,
-  CASE WHEN LENGTH(COALESCE(device_json, '')) > 2 AND device_json LIKE '%"loc"%' AND json_valid(device_json)
-       THEN COALESCE(json_extract(device_json, '$.loc'), '') ELSE '' END AS client_loc
+  view_switch_ms, anomaly_count
 `;
 
 // GPU work can cross the frame budget while the submission clock stays
@@ -454,7 +454,9 @@ function annotateGpuEstimates(ep, breakdown) {
 
 export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = null } = {}) {
   const devRow = deviceMap && row.device_id ? deviceMap.get(row.device_id) : null;
-  const parsedDev = compact ? {} : safeJsonParse(row.device_json, {});
+  const evidence = compact ? safeJsonParse(row.compact_evidence_json, null) : null;
+  const [vpAtDraw, dprAtDraw, ip, loc] = evidence?.[3] ?? [];
+  const parsedDev = compact ? { vp: vpAtDraw, dpr: dprAtDraw, ip, loc } : safeJsonParse(row.device_json, {});
   const deviceLabel = (
     (devRow && (devRow.alias || devRow.auto_name)) ||
     row.device_name ||
@@ -465,8 +467,10 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   const os = (devRow && devRow.os) || parsedDev.os || 'Unknown';
   const browser = (devRow && devRow.browser) || parsedDev.browser || 'Unknown';
   const gpu = (devRow && devRow.gpu) || parsedDev.gpu || '';
-  const vp = (devRow && devRow.vp) || parsedDev.vp || '';
-  const dpr = Number((devRow && devRow.dpr) ?? parsedDev.dpr ?? 1) || 1;
+  // A resize or another tab updates the shared device row. It must not
+  // change the viewport of an earlier episode on that device.
+  const vp = parsedDev.vp || devRow?.vp || '';
+  const dpr = Number(parsedDev.dpr) || Number(devRow?.dpr) || 1;
   const deviceClass = (devRow && devRow.device_class) || parsedDev.deviceClass || 'desktop';
   const clientIp = row.client_ip || parsedDev.ip || '';
   const clientLocation = row.client_loc || parsedDev.loc || lookupApproxLocation(geoMap, clientIp) || '';
@@ -657,7 +661,6 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   }
 
   if (compact) {
-    const evidence = safeJsonParse(row.compact_evidence_json, null);
     if (evidence?.[0]) {
       const trace = safeJsonParse(evidence[0], []);
       if (Array.isArray(trace)) Object.assign(base, dragEvidence({ trace }), wheelEvidence({ trace }));
@@ -729,6 +732,8 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (cutBands) base.cutBands = cutBands;
         const tcTabs = readTcTabs(d[39]);
         if (tcTabs) base.tcTabs = tcTabs;
+        // json_extract maps both absent and explicitly null values to null.
+        if (flags & 16) base.visiblePanes = sanitizeVisiblePanes(d[40]);
         if (['jets', 'fluid'].includes(base.print) && Number.isFinite(zr?.min) &&
             Number.isFinite(zr?.max) && zr.min !== zr.max) base.jetsZoomChanged = true;
       }
@@ -750,6 +755,12 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     const drawing = sanitizeSurfaceView(parsedDiag.surfaceView);
     if (drawing) base.surfaceView = drawing;
     else delete parsedDiag.surfaceView;
+  }
+  if ('visiblePanes' in parsedDiag) {
+    base.visiblePanes = parsedDiag.visiblePanes = sanitizeVisiblePanes(parsedDiag.visiblePanes);
+  }
+  if (parsedDiag.prevView?.visiblePanes !== undefined) {
+    parsedDiag.prevView.visiblePanes = sanitizeVisiblePanes(parsedDiag.prevView.visiblePanes);
   }
   // Validate the same groups on full reads as in the compact projection.
   if ('tcTabs' in parsedDiag) {
@@ -1111,6 +1122,7 @@ export function formatEpisodeMarkdown(ep) {
     `- **Producer** · ${ep.producer || 'unmarked'}`,
     ...(ep.diagnostics?.patternViewportFits != null || ep.diagnostics?.surfaceViewportFits != null
       ? [`- **Confirmed viewport fits** · Pattern ${ep.diagnostics.patternViewportFits ?? 'unknown'} · Surface ${ep.diagnostics.surfaceViewportFits ?? 'unknown'}. Each observation covers visible CSS boxes at that instant. Positive edge offsets mean overflow and negative offsets mean gaps.`] : []),
+    ...(ep.visiblePanes ? [`- **Visible panes** · ${ep.visiblePanes}`] : []),
     ...(ep.surfaceView ? [`- **Surface drawing** · ${ep.surfaceView}`] : []),
     ...(ep.diagnostics?.surfaceAliasQueued != null
       ? [`- **Upper outline** · ${describeAliasCrops(ep.diagnostics)}. A read covers one projected path during a turn.`] : []),

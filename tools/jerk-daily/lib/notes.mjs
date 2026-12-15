@@ -27,7 +27,8 @@ import { addDays, dayBounds, expandHome, pacific, zonedMs } from './day.mjs';
 import * as telemetry from './telemetry.mjs';
 import { primaryPage } from './pages.mjs';
 import { panHint, panCheck, matchesPan, strongestPanAlert } from './pan-drift.mjs';
-import { param, patternPane, sameMeasuredPane, sameSurface, surfaceGroup, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
+import { allowsObservation, allowsPane, allowsSignal, paneUncertainty, param, patternPane, sameMeasuredPane,
+  sameSurface, surfaceGroup, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
 import { describeRim, rimHit, rimPrint, rimView } from './disc-rim.mjs';
 import { dyeExtras, jetRates } from './jet-motion.mjs';
 import { generatorReading } from './generator-marks.mjs';
@@ -1496,7 +1497,7 @@ export function figureComparisons(e) {
 
 // The idle timer also flushes real gestures four seconds after input stops.
 export function jetReadingVisible(e) {
-  return active(e) && visibleReading(e) && e.host !== 'local' && !/^idle(?:-|$)/.test(e.act) &&
+  return active(e) && visibleReading(e) && allowsPane(e, 'pattern') && e.host !== 'local' && !/^idle(?:-|$)/.test(e.act) &&
     (e.reason !== 'idle' || telemetry.hasHand(e));
 }
 
@@ -1517,7 +1518,7 @@ export function fringeScale(e) {
 export function fringeReading(e) {
   // The caller selects visible samples. The separate page-exit list can
   // retain a warning from a gesture that ended as the page hid.
-  if (e.print !== 'jets' || !(e.frames > 0) || e.surfaceMixed || surfaceOnly(e)) return;
+  if (e.print !== 'jets' || !(e.frames > 0) || e.surfaceMixed || !allowsPane(e, 'pattern') || surfaceOnly(e)) return;
   const fringe = readFringe(e.jetMotion?.fringe);
   const alert = anomKinds(e).includes('sampled-scene-fringe');
   if (!fringe && !alert) return;
@@ -1574,13 +1575,14 @@ function jetReadings(best, onView, c, ts) {
 }
 
 export function matchingClips(e, hint) {
-  if (!visibleReading(e)) return 0;
+  if (!visibleReading(e) || !allowsSignal(e, 'viewport-clip')) return 0;
   if (!(e.popKinds?.['viewport-clip'] || anomKinds(e).includes('viewport-clip'))) return 0;
   // A kind-only legacy warning can answer a general report. It cannot
   // establish which pane or edge was affected, especially in split view.
   if (!e.viewportClips?.length)
     return hint.edges.length || hint.pane ? 0 : e.popKinds?.['viewport-clip'] || 1;
   return e.viewportClips.filter(c => {
+    if (!allowsPane(e, c.pane)) return false;
     if (hint.pane && hint.pane !== c.pane) return false;
     if (hint.overflow && c.direction === 'gap') return false;
     if (!hint.edges.length) return true;
@@ -1605,13 +1607,14 @@ function clipReading(e, hint) {
 const geometry = { faceting: 'surface-faceting', cutBand: 'cut-band-jagged' };
 function surfaceView(e, key) {
   if (key === 'faceting') return surfaceOf(e) === 'figure' && e.mode !== 'zip';
+  if (e.visiblePanes !== undefined) return surfaceGroup(e) === 'cut';
   return e.mode === 'surface' || (e.surfaceView && !e.decomposing && !['pattern', 'unfold', 'zip'].includes(e.mode)) ||
     (key === 'cutBand' && (!e.mode || e.cutBands?.checked > 0)) || (e.decomposing && anomKinds(e).includes(geometry[key]));
 }
 function settledAlert(e, key) {
   if (key === 'clip') return matchingClips(e, { edges: [] });
   if (!visibleReading(e)) return false;
-  if (key === 'cutBand' && e.cutBands?.jagged > 0) return true;
+  if (key === 'cutBand' && e.cutBands?.jagged > 0) return surfaceView(e, key);
   if (key === 'blank') return firings(e, VISUAL_FAMILIES.blank) > 0;
   return geometry[key] && surfaceView(e, key) && anomKinds(e).includes(geometry[key]);
 }
@@ -1619,7 +1622,7 @@ function settledFor(e, c, key) {
   if (active(e) || !visibleReading(e)) return false;
   if (key === 'clip') return matchingClips(e, c.clip);
   if (key === 'blank') return (e.blankFrames > 0 || settledAlert(e, key)) && (!c.actHint || matchesAction(e, c));
-  if (!settledAlert(e, key) && !(key === 'cutBand' && e.cutBands?.checked > 0)) return false;
+  if (!settledAlert(e, key) && !(key === 'cutBand' && e.cutBands?.checked > 0 && surfaceView(e, key))) return false;
   // Cut and Unfold may name the view itself. An explicit motion still
   // needs its own matching gesture, never an unrelated control.
   return !c.actHint || matchesAction(e, c) ||
@@ -1640,16 +1643,16 @@ function anomalyHits(e, fam) {
   const kinds = anomKinds(e);
   // A second hit can be inside the alert cooldown, or the history trimmed.
   // Keep the existing unit of one firing per episode for this family.
-  if (fam === VISUAL_FAMILIES.surfaceAlias && e.surfaceAliasRisks > 0) return ['surface-alias-risk'];
-  if (fam === VISUAL_FAMILIES.cutBand && e.cutBands?.jagged > 0) return ['cut-band-jagged'];
-  return fam.anom.filter(k => kinds.includes(k) && !(fam.pops.includes(k) && e.popKinds?.[k] > 0)
+  if (fam === VISUAL_FAMILIES.surfaceAlias && e.surfaceAliasRisks > 0 && allowsPane(e, 'surface')) return ['surface-alias-risk'];
+  if (fam === VISUAL_FAMILIES.cutBand && e.cutBands?.jagged > 0 && allowsPane(e, 'surface')) return ['cut-band-jagged'];
+  return fam.anom.filter(k => kinds.includes(k) && allowsSignal(e, k) && !(fam.pops.includes(k) && e.popKinds?.[k] > 0)
     && (k !== 'disc-rim-gap' || rimHit(e)));
 }
 function firings(e, fam) {
   if (fam.fire) return fam.fire(e);
   let n = 0;
   const pk = e.popKinds || {};
-  for (const k of fam.pops) n += Number(pk[k]) || 0;
+  for (const k of fam.pops) if (pk[k] && allowsSignal(e, k)) n += Number(pk[k]) || 0;
   n += anomalyHits(e, fam).length;
   if (fam.rate) n += rateFirings(e);
   return Math.round(n * 10) / 10;
@@ -1662,7 +1665,10 @@ export function firedText(eps, fam) {
   let grade = 0, ghostFrames = 0, ghostOf = 0, ghostEps = 0, episodeCounts = false;
   for (const e of eps) {
     if (fam.fire) { grade += fam.fire(e); continue; }
-    for (const k of fam.pops) { const v = Number(e.popKinds?.[k]) || 0; if (v) pops.set(k, (pops.get(k) || 0) + v); }
+    for (const k of fam.pops) {
+      const v = Number(e.popKinds?.[k]) || 0;
+      if (v && allowsSignal(e, k)) pops.set(k, (pops.get(k) || 0) + v);
+    }
     const hit = anomalyHits(e, fam);
     for (const k of hit) anoms.set(k, (anoms.get(k) || 0) + 1);
     if (fam.rate && rateFirings(e) > 0) {
@@ -1730,7 +1736,7 @@ export function visualBaselines(slimEpisodes = [], config) {
       for (const [k, fam] of Object.entries(FAMILIES_WITH_GRADE)) {
         if (!active(r) && !settledAlert(r, k)) continue;
         if (k === 'ghost' && !drawing.some(e => (e.ghostSamples !== 0 && !e.ghostLostDetail) || anomalyHits(e, fam).length)) continue;
-        if (k === 'surfaceAlias' && !drawing.some(e => e.surfaceAliasChecks > 0 || anomalyHits(e, fam).length)) continue;
+        if (k === 'surfaceAlias' && !drawing.some(e => allowsPane(e, 'surface') && (e.surfaceAliasChecks > 0 || anomalyHits(e, fam).length))) continue;
         if (k === 'figure' && !drawing.some(e => firings(e, fam) ||
           (figureReading(e) && figureCompared(e)))) continue;
         const eligible = k === 'clip' || geometry[k] ? drawing.filter(e => settledAlert(e, k)) : drawing;
@@ -1880,7 +1886,7 @@ function compareVisual(key, pool, ctx) {
     // Old rows can have a generic Cut alert on Surface or with no
     // pane recorded, before the selection and mesh sample were kept.
     const group = surfaceGroup(e);
-    const legacy = !handle && !cut && !e.cutBands && ((!e.mode && !group) || group === 'figure');
+    const legacy = e.visiblePanes === undefined && !handle && !cut && !e.cutBands && ((!e.mode && !group) || group === 'figure');
     return visibleReading(e) && (legacy || group === 'cut') &&
       (!handle || e.cutBands?.jaggedEnds > 0) && matchesCutSelection(e, cut, param(e.url, 's'));
   });
@@ -1930,7 +1936,7 @@ function compareVisual(key, pool, ctx) {
   }
   if (key === 'clip' && !n) {
     const pane = ctx.clip?.pane;
-    const fits = ['pattern', 'surface'].filter(p => !pane || p === pane).map(p => {
+    const fits = ['pattern', 'surface'].filter(p => (!pane || p === pane) && allowsPane(ctx.best, p)).map(p => {
       const count = ctx.best?.[p + 'ViewportFits'];
       return Number.isSafeInteger(count) && count > 0 ? `${p} ${count}` : null;
     }).filter(Boolean);
@@ -1940,7 +1946,7 @@ function compareVisual(key, pool, ctx) {
   }
   if (key === 'cutBand') {
     const e = n ? matching.find(row => firings(row, fam)) : ctx.best;
-    if (e?.cutBands && visibleReading(e) && !e.surfaceMixed && matchesCutSelection(e, cut, param(e.url, 's')))
+    if (e?.cutBands && visibleReading(e) && !e.surfaceMixed && allowsPane(e, 'surface') && matchesCutSelection(e, cut, param(e.url, 's')))
       text += `. Episode ${e.id} · ${describeCutBands(e.cutBands)}. This samples the settled mesh only.`;
     else if (!n) text += '. No measured inner join in the selected episode.';
   }
@@ -2776,6 +2782,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // can be saved behind Pattern. Neither is evidence it was visible.
     const views = joined.filter(e => {
       if (!problem) return true;
+      if (!allowsObservation(e, c.symptoms)) return false;
+      if (c.clip?.pane && !allowsPane(e, c.clip.pane)) return false;
       const drawing = surfaceOf(e);
       if (c.surfaceView) return drawing === c.surfaceView;
       if (c.viewParts.chart === '3D') return !!drawing;
@@ -2786,7 +2794,9 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const browser = browserHint(n.text);
     let pool = direct ? views : notePool(views, c, browser, config, confirmed, n.ts);
     if (problem && !pool.length && views.length !== joined.length) {
-      out.push(withBlock(unseen('no recording of ' + (surfaceLabel(c) || c.viewHint || 'the named view') + ' in the visible pane')));
+      const reason = paneUncertainty(joined[0]);
+      const detail = reason && joined.every(e => paneUncertainty(e) === reason) ? '. ' + reason : '';
+      out.push(withBlock(unseen('no recording of ' + (surfaceLabel(c) || c.viewHint || 'the named view') + ' in the visible pane' + detail)));
       continue;
     }
     if (correction) {
@@ -3003,7 +3013,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...(devKey === 'ipad' && (active(best) || (tabSwitch && visibleReading(best) && matchesAction(best, c))) &&
         ['M1', 'M4'].includes(best.devModel) &&
         matchesNamedView(best, c.viewParts, c.deviceSure) && { devModel: best.devModel }),
-      ...((surfaceOf(best) || best.fullPattern) && best.mode && { mode: best.mode }),
+      ...((surfaceOf(best) || best.fullPattern || best.visiblePanes) && best.mode && { mode: best.mode }),
+      ...(best.visiblePanes && { visiblePanes: best.visiblePanes }),
       ...(best.fullPattern && { fullPattern: true }),
       ...(best.decomposing && { decomposing: true }),
       ...(best.surfaceMixed ? { surfaceMixed: true } : surfaceOf(best) && { surfaceView: surfaceOf(best) }),

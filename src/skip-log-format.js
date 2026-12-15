@@ -319,6 +319,12 @@ export function shortGpuLabel(gpu) {
   return clean.replace(/^Apple\s+/i, '').slice(0, 36);
 }
 
+export function deviceViewport(win = typeof window !== 'undefined' ? window : null) {
+  const w = Math.round(win?.innerWidth || 0), h = Math.round(win?.innerHeight || 0);
+  const dpr = Number.isFinite(win?.devicePixelRatio) ? +win.devicePixelRatio.toFixed(2) : 1;
+  return { vp: `${w}x${h}`, dpr };
+}
+
 export function collectDeviceInfo(deps = {}, uaHints = null) {
   const nav = deps.navigator !== undefined ? deps.navigator : (typeof navigator !== 'undefined' ? navigator : null);
   const win = typeof window !== 'undefined' ? window : null;
@@ -326,7 +332,6 @@ export function collectDeviceInfo(deps = {}, uaHints = null) {
   const ua = typeof nav?.userAgent === 'string' ? nav.userAgent : '';
   const touch = !!(win && typeof win.matchMedia === 'function' && win.matchMedia('(pointer: coarse)').matches);
   const w = win ? Math.round(win.innerWidth || 0) : 0, h = win ? Math.round(win.innerHeight || 0) : 0;
-  const dpr = win && Number.isFinite(win.devicePixelRatio) ? +win.devicePixelRatio.toFixed(2) : 1;
   const minSide = scr ? Math.min(scr.width || 0, scr.height || 0) : Math.min(w, h);
   const parsed = parseUserAgentInfo(ua, nav, uaHints);
   let formFactor = parsed.formFactor;
@@ -340,7 +345,7 @@ export function collectDeviceInfo(deps = {}, uaHints = null) {
   return {
     deviceClass, gpuClass: deviceClass, formFactor, os: parsed.os, browser: parsed.browser, model,
     autoName: [model || parsed.os, parsed.browser, gpuShort].filter(Boolean).join(' · ').slice(0, 96),
-    ua: ua.slice(0, 220), dpr, vp: `${w}x${h}`, touch, gpu: gpuStr, gpuRenderer: gpuStr, gpuLabel: gpuShort,
+    ua: ua.slice(0, 220), ...deviceViewport(win), touch, gpu: gpuStr, gpuRenderer: gpuStr, gpuLabel: gpuShort,
   };
 }
 

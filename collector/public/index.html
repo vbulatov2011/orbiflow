@@ -4818,7 +4818,13 @@
       if (ep.decomposing) openSheets.push('Decompose');
       if (ep.toy) openSheets.push('Toy');
 
+      const paneText = value => ({
+        pattern: 'Pattern visible', surface: 'Surface visible', both: 'Both panes visible',
+        mixed: 'Panes changed during recording', covered: 'Picture covered', unknown: 'Pane visibility unknown',
+      })[value] || '';
+      const panes = paneText(ep.visiblePanes || diag.visiblePanes);
       const uiTabTheme = [
+        panes,
         ep.surfaceView ? `drawing=${ep.surfaceView}` : '',
         diag.surfaceAliasQueued == null ? '' : !diag.surfaceAliasQueued ? 'upper outline · no crops queued'
           : `upper outline · ${diag.surfaceAliasChecks}/${diag.surfaceAliasQueued} crops read` +
@@ -4827,7 +4833,7 @@
         diag.layoutChecks != null ? `layout pairs=${diag.layoutChecks}, figure checks=${diag.figureChecks}` : '',
         diag.patternViewportFits != null || diag.surfaceViewportFits != null
           ? `confirmed viewport fits · Pattern ${diag.patternViewportFits ?? '?'} · Surface ${diag.surfaceViewportFits ?? '?'}` : '',
-        uiCtx?.mainTab ? `tab=${uiCtx.mainTab}` : (ep.mode ? `mode=${ep.mode}` : ''),
+        uiCtx?.mainTab ? `tab=${uiCtx.mainTab}${panes ? ' when saved' : ''}` : (ep.mode ? `mode=${ep.mode}` : ''),
         uiCtx?.theme ? uiCtx.theme : '',
         uiCtx?.framed ? 'iframe' : '',
         uiCtx?.marksOn !== undefined ? `marks=${uiCtx.marksOn ? 'on' : 'off'}` : '',
@@ -4844,7 +4850,7 @@
         ep.reason ? `reason=${ep.reason}` : '',
       ].filter(Boolean).join(' · ') || '—';
       const prevViewStr = prevView
-        ? [prevView.sig, prevView.print, prevView.chart, prevView.mainTab, prevView.surfaceView, prevView.zoom !== undefined && prevView.zoom !== 1 ? `z=${prevView.zoom}` : '', prevView.reason ? `via ${prevView.reason}` : ''].filter(Boolean).join(' · ')
+        ? [prevView.sig, prevView.print, prevView.chart, paneText(prevView.visiblePanes) || prevView.mainTab, prevView.surfaceView, prevView.zoom !== undefined && prevView.zoom !== 1 ? `z=${prevView.zoom}` : '', prevView.reason ? `via ${prevView.reason}` : ''].filter(Boolean).join(' · ')
         : '—';
       // A final zoom alone cannot distinguish a steady view from a round trip.
       const finalZoom = Number.isFinite(ep.zoom) ? ` · final ${ep.zoom.toFixed(2)}×` : '';

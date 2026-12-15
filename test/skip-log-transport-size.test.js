@@ -98,7 +98,7 @@ const coverage = {
   jetMotion: JSON.parse(readFileSync(dailyFile('fixtures/jet-motion.json'), 'utf8')),
   zoomRange: { start: 1, min: 1, max: 2, end: 2 }, ui: { focused: false },
   loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious', longTaskSupported: true, longTaskTotalMs: 320 },
-  surfaceView: 'figure', patternViewportFits: 8, surfaceViewportFits: 4,
+  visiblePanes: 'both', surfaceView: 'figure', patternViewportFits: 8, surfaceViewportFits: 4,
   surfaceAliasQueued: 5, surfaceAliasChecks: 3, surfaceAliasRisks: 2,
   copyChecks: 10, unalignedChecks: 0, layoutChecks: 3, figureChecks: 1,
 };
@@ -145,7 +145,7 @@ test('timing and visual coverage survive both metadata fallbacks for upload and 
           spacing: { intervals: 1, within1s: 1, maxMs: 800 },
           samples: [167, 967].map(tRelMs => ({ kind: 'held', tRelMs, dtMs: 25, dueMs: 16.67 })) } },
       [bulky]: { padding: 'x'.repeat(reason === 'request' ? 68000 : 35000) } };
-    Object.assign(ep, { print: bulky === 'extra' ? 'jets' : 'scrolls', zoom: 2, jetsLook: 'glow',
+    Object.assign(ep, { print: bulky === 'extra' ? 'jets' : 'scrolls', decomposing: true, zoom: 2, jetsLook: 'glow',
       startUrlHash: '#k=3333&z=1', url: '#k=3333&z=2', playing: true, actions: ['play'], ghostSamples: 2, ghostFrames: 1,
       generatorMarks: { samples: 2, drawn: 1, empty: 1, sharp: 1, exposed: 0, ghostFrames: 1 } });
     ep.device = { ...ep.device, vp: '900x600', dpr: 2 };
@@ -171,7 +171,7 @@ test('timing and visual coverage survive both metadata fallbacks for upload and 
       for (const [k, v] of Object.entries(image)) assert.equal(out[k], v, k);
       for (const [k, v] of Object.entries(ep.diagnostics)) assert.deepEqual(out.diagnostics[k], v, k);
       for (const k of ['skips', 'by', 'drawHz', 'skipRule', 'skipRuns', 'lostPictures', 'fpsMotion', 'stood',
-        'zoom', 'jetsLook', 'playing', 'actions', 'generatorMarks', 'startUrlHash', 'url'])
+        'zoom', 'jetsLook', 'decomposing', 'playing', 'actions', 'generatorMarks', 'startUrlHash', 'url'])
         assert.deepEqual(out[k], ep[k]);
       const result = normalizeIngestPayload(raw);
       assert.ok(result.ok, result.error);

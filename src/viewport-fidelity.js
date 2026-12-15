@@ -47,6 +47,7 @@ function readLayout(root, doc, win, slots) {
   };
   const observations = [];
   for (const slot of slots) {
+    if (slot.id === 'slot-small' && root.classList.contains('full')) continue;
     const stage = slot.querySelector(':scope > .stage');
     if (!visible(slot) || !visible(stage)) continue;
     const box = slot.getBoundingClientRect();
@@ -111,7 +112,30 @@ export function watchViewportFidelity({ rootEl, report, onFit }) {
   }
 
   const sizes = win.ResizeObserver && new win.ResizeObserver(check);
-  const edges = win.IntersectionObserver && new win.IntersectionObserver(check, { threshold: [0, 0.99, 1] });
+  // Track scrolling without reading a rectangle on every frame. The small
+  // slot can scroll away independently of the sticky main picture.
+  const outside = new Set();
+  const edges = win.IntersectionObserver && new win.IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!slots.includes(entry.target)) continue;
+      if (entry.isIntersecting) outside.delete(entry.target.id);
+      else outside.add(entry.target.id);
+    }
+    check();
+  }, { threshold: [0, 0.99, 1] });
+  const work = doc.getElementById('work'), catalog = doc.getElementById('famous');
+  function visiblePanes(shown2, shown3) {
+    // A modal sheet covers or dims the pictures. Its pixels are missing
+    // from canvas readbacks even on a screen wide enough to see past it.
+    if (doc.hidden || catalog?.open) return 'covered';
+    const main = work?.dataset.main;
+    if (main !== 'pattern' && main !== 'surface') return 'unknown';
+    const big = !outside.has('slot-main');
+    const small = !rootEl.classList.contains('full') && !outside.has('slot-small');
+    const pattern = shown2 && (main === 'pattern' ? big : small);
+    const surface = shown3 && (main === 'surface' ? big : small);
+    return pattern && surface ? 'both' : pattern ? 'pattern' : surface ? 'surface' : 'covered';
+  }
   const changes = win.MutationObserver && new win.MutationObserver(records => {
     let changed = false;
     for (const r of records) {
@@ -137,7 +161,7 @@ export function watchViewportFidelity({ rootEl, report, onFit }) {
   win.visualViewport?.addEventListener('resize', check);
   doc.addEventListener('visibilitychange', check);
   check();
-  return { check, beginReplay() {
+  return { check, visiblePanes, beginReplay() {
     pending.clear(); reported.clear(); check();
   }, destroy() {
     stopped = true;

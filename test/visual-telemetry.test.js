@@ -278,6 +278,64 @@ test('Cut, Zip and Unfold keep the chosen tile in the address but put the figure
   }
 });
 
+test('outgoing pane and viewport survive incoming controls, a cached device and a delayed address', () => {
+  const previous = globalThis.window;
+  const resize = device => {
+    const { viewport: { width, height }, dpr } = pick(device)[0];
+    globalThis.window = { innerWidth: width, innerHeight: height, devicePixelRatio: dpr };
+    return [width + 'x' + height, dpr];
+  };
+  const view = { print: 'scrolls', mode: 'full', decomposing: true, url: '#k=oooo&print=scrolls' };
+  let pane = 'pattern';
+  const first = resize('ipad-chrome');
+  const { logger, tracker, tick } = visit(view, { getVisiblePanes: () => pane,
+    getUiState: () => ({ mainTab: pane, full: true }) });
+  try {
+    logger.recordMarker(); // populate the device cache
+    // The hidden renderer may be the one that submits this frame.
+    logger.noteFrameRendered(null, { pane: 'surface' });
+    tracker.injectPop({ t: tick(), kind: 'local-figure-pop' });
+    const next = resize('pixel-10');
+    pane = 'surface';
+    view.surfaceView = 'figure';
+    logger.onMotionEnd();
+    logger.onViewChange('tab');
+    const outgoing = logger.list().at(-1);
+    assert.equal(outgoing.diagnostics.ui.mainTab, 'surface');
+    assert.equal(outgoing.diagnostics.visiblePanes, 'pattern');
+    const incoming = logger.recordMarker();
+    for (const compact of [false, true]) {
+      const a = throughCollector(outgoing, compact), b = throughCollector(incoming, compact);
+      assert.deepEqual([a.visiblePanes, a.vp, a.dpr], ['pattern', ...first]);
+      assert.deepEqual([b.visiblePanes, b.vp, b.dpr], ['surface', ...next]);
+      if (!compact) assert.equal(b.diagnostics.prevView.visiblePanes, 'pattern');
+    }
+  } finally {
+    logger.close();
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  }
+});
+
+test('a changed pane stays mixed until the window closes, including a switch back and a quiet rebase', () => {
+  let panes = 'both';
+  const { logger, tick } = visit({ print: 'scrolls' }, { getVisiblePanes: () => panes });
+  try {
+    const draw = value => { panes = value; logger.noteFrameRendered(null, { pane: 'pattern' }); };
+    draw('both'); draw('pattern'); draw('both');
+    assert.equal(logger.flush('periodic'), null);
+    assert.equal(logger.flush('marker').diagnostics.visiblePanes, 'mixed');
+    for (const value of ['both', 'pattern', 'surface', 'covered', 'unknown', 'invalid']) {
+      draw(value);
+      assert.equal(logger.flush('marker').diagnostics.visiblePanes, value === 'invalid' ? 'unknown' : value);
+    }
+    draw('surface');
+    tick(61000);
+    draw('pattern');
+    assert.equal(logger.flush('marker').diagnostics.visiblePanes, 'pattern');
+  } finally { logger.close(); }
+});
+
 test('a delayed tab address belongs to its own view and eye movement does not split it', () => {
   const addr = '#k=x&sv=roman', view = { url: addr, mode: 'pattern' };
   const v = visit(view);

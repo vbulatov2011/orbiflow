@@ -14,7 +14,7 @@ import { dragSubmission } from './telemetry.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
 import { describeClock, frameClockOf, lateStarts } from './frame-clock.mjs';
 import { describeAliasCrops } from './surface-alias.mjs';
-import { param, surfaceOf, surfaceGroup } from './surface-view.mjs';
+import { allowsPane, param, surfaceOf, surfaceGroup } from './surface-view.mjs';
 import { describeCutBands, matchesCutSelection } from './cut-bands.mjs';
 import { generatorReading } from './generator-marks.mjs';
 import { hasLongDrawGap } from './interaction.mjs';
@@ -245,6 +245,7 @@ function* probesFor(n, original, gesture) {
     // stand on its own. Sampled fits still require the reported action.
     settled: true, independent: true,
     read(e) {
+      if (!allowsPane(e, hint.pane)) return;
       if (e.viewportClips?.some(c => c.pane === hint.pane && (!hint.edges.length || c.edge ||
           hint.edges.some(edge => Number.isFinite(c[edge + 'Px']))) &&
           matchingClips({ ...e, viewportClips: [c] }, hint))) return { detail: 'clipping reported for this pane', signal: true };

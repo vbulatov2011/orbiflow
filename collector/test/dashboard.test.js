@@ -196,7 +196,7 @@ function makeMockStore() {
         { tRelMs: 2800, kind: 'quality-switch', score: 0.11, thresh: 0.12, dL: 0.03, dHF: 0.05, dFine: 0.08, speedPx: 9.0, ppt: 1.95, reason: 'below-threshold' },
       ],
       diagnostics: {
-        patternViewportFits: 3, surfaceViewportFits: 0,
+        visiblePanes: 'both', patternViewportFits: 3, surfaceViewportFits: 0,
         skipMeter: { account: 7, canvas: 5, mode: 'on', writes: 2, maxWaitMs: 142.4, pendingMs: 61, carriedWaitMs: 151 },
         playBoundary: { atMs: 640, before: 6, total: 7 },
         cutBands: { checked: 3, jagged: 1, handleEnds: 2, jaggedEnds: 1, maxPx: 0.37, selection: '01' },
@@ -231,7 +231,7 @@ function makeMockStore() {
           focused: false,
           idleSleep: true,
         },
-        prevView: { sig: 'ff', print: 'domain', chart: 'uhp', mainTab: 'pattern', zoom: 1.5, reason: 'sig' },
+        prevView: { sig: 'ff', print: 'domain', chart: 'uhp', mainTab: 'pattern', visiblePanes: 'mixed', zoom: 1.5, reason: 'sig' },
         zoomRange: { start: 1.0, min: 1.0, max: 2.4, end: 2.1 },
         play: { kind: 'go', v: 0.14, dirDeg: -42.5, kept: 3, anew: 1, avoiding: true, laps: 2, ledTurn: 0.42 },
         lastPaint: { strokes: 2, radius: 22.5, seen: '#0080ff', ink: '#ff0080' },
@@ -1169,7 +1169,7 @@ async function run() {
           surfaceAliasRisks: d?.surfaceAliasRisks, firstInteractionMs: d?.firstInteractionMs,
           copyChecks: d?.copyChecks, unalignedChecks: d?.unalignedChecks,
           layoutChecks: d?.layoutChecks, figureChecks: d?.figureChecks,
-          patternViewportFits: d?.patternViewportFits, surfaceViewportFits: d?.surfaceViewportFits,
+          visiblePanes: d?.visiblePanes, patternViewportFits: d?.patternViewportFits, surfaceViewportFits: d?.surfaceViewportFits,
           longTasks: d?.longTaskCount, maxLongTaskMs: d?.maxLongTaskMs }))
         : list;
       res.end(JSON.stringify({ total: list.length, limit: 100, offset: 0, episodes }));
@@ -1470,6 +1470,8 @@ async function run() {
     assert.ok(vcText.includes('light'), 'Voice-note context must display theme');
     assert.ok(vcText.includes('Catalog (wallpapers)'), 'Voice-note context must display open catalog bag');
     assert.ok(vcText.includes('ff · domain · uhp'), 'Voice-note context must display prevView');
+    assert.match(vcText, /Both panes visible.*tab=pattern when saved/s);
+    assert.match(vcText, /ff · domain · uhp · Panes changed during recording/);
     assert.ok(vcText.includes('1.00 → [1.00..2.40] → 2.10'), 'Voice-note context must display zoomRange');
     assert.ok(vcText.includes('dir=-42.5°'), 'Voice-note context must display play.dirDeg');
     assert.ok(vcText.includes('64.2 ms'), 'Voice-note context must display firstInteractionMs');
@@ -1792,7 +1794,7 @@ async function run() {
     await openCompact(101);
     const compactContext = await page.textContent('#inspector-voice-context');
     for (const reading of ['upper outline · 2/4 crops read · 1 with aliasing risk', 'copy comparisons=0 (0 unaligned)',
-      'layout pairs=9, figure checks=173', 'confirmed viewport fits · Pattern 3 · Surface 0',
+      'Both panes visible', 'layout pairs=9, figure checks=173', 'confirmed viewport fits · Pattern 3 · Surface 0',
       'Zoom changed · final 1.40×', '64.2 ms', 'Pending 61 ms', '6 before', '1/3 sampled joins']) {
       assert.ok(compactContext.includes(reading), reading);
     }

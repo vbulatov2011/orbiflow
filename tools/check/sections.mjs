@@ -256,5 +256,6 @@ export const FILES = [
   'fluid/zoomed-jets-fringes.mjs',
   'ui/surface-views-key-only-where-choices-exist.mjs',
   'ui/highlighted-generator-replaces-its-mark.mjs',
+  'ui/visible-panes.mjs',
 ];
 for (const f of FILES) await import(new URL(f, import.meta.url).href);

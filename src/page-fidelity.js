@@ -288,7 +288,10 @@ export function createPageFidelity(deps) {
     // Highlight joins are measurable in cut views where the outer handle
     // silhouette is deliberately unavailable.
     const bands = stage?.cutBandInfo?.();
-    if (bands) fidelity.observeCutBands({ ...bands, selection: deps.getCutSelection?.(stage.deco?.selected) ?? null });
+    if (bands) {
+      skipLog?.noteVisiblePanes();
+      fidelity.observeCutBands({ ...bands, selection: deps.getCutSelection?.(stage.deco?.selected) ?? null });
+    }
     const sample = stage?.handleStats?.();
     if (!sample) return;
     handleSample = { stage, model: getModel(), sample };
@@ -1051,6 +1054,7 @@ export function createPageFidelity(deps) {
     }
     skipLog = createSkipLogger({
       panDrift, jetMotion,
+      getVisiblePanes: () => viewportWatch?.visiblePanes?.(isShown2(), isShown3()) ?? 'unknown',
       app, defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT, search, hash,
       getSync: () => syncStats(), getSyncCursor: () => syncMon.cursor(),
       getSyncWindowMax: (since, opts) => syncMon.windowMax(since, opts),
@@ -1159,12 +1163,12 @@ export function createPageFidelity(deps) {
       surfaceEl: c3El, ...(extraSurfaceEls.length ? { surfaceEls: extraSurfaceEls } : {}), getSurfaceRect: getStage()?.ok ? () => getStage().rect() : null,
       cardsEl, isPainting: () => paintMode(),
     });
-    skipLog.onViewChange('init');
     // A clipped pane can stay still for the rest of the visit. Observe layout
     // independently of the draw loop. The meter's onPop/onAnomaly hooks also
     // wake the logger for an episode without any further rendered frames.
     viewportWatch = watchViewportFidelity({ rootEl, report: info => fidelity.noteViewportFault(info),
-      onFit: pane => fidelity.noteViewportFit(pane) });
+      onFit: pane => { skipLog.noteVisiblePanes(); fidelity.noteViewportFit(pane); } });
+    skipLog.onViewChange('init');
     rootEl?.ownerDocument?.defaultView?.addEventListener('pagehide', event => {
       if (!event.persisted) viewportWatch.destroy();
     });

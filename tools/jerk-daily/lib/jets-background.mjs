@@ -2,7 +2,7 @@
 // skipped blank detection. Older reports default missing scalars to zero.
 // The fraction is a weighted dark-area estimate, never a count of exact
 // black RGB pixels. Only the final snapshot is available here.
-import { param } from './surface-view.mjs';
+import { allowsPane, param } from './surface-view.mjs';
 import { GROUND_LIMIT, describeGround, readGround } from './jet-ground.mjs';
 
 export function jetsBackground(raw, coverage) {
@@ -25,8 +25,8 @@ export function jetsBackground(raw, coverage) {
 }
 
 function stableSettings(e) {
-  return !!e && !e.surfaceView && !e.surfaceMixed && !e.decomposing &&
-    !['surface', 'unfold', 'zip'].includes(e.mode) &&
+  return !!e && !e.surfaceMixed && !e.decomposing && (e.visiblePanes !== undefined
+    ? allowsPane(e, 'pattern') : !e.surfaceView && !['surface', 'unfold', 'zip'].includes(e.mode)) &&
     ![e.act, ...(e.acts ?? [])].some(a => ['theme', 'print-menu', 'tc', 'visc'].includes(a));
 }
 

@@ -785,7 +785,7 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     return { sig: e?.sig || p.sig, print: e?.print || p.print, chart: e?.chart || p.chart,
       devKey: n.devKey, devModel: ipadModel(n) || (n.episodeId != null && isAttended(e) && e.frames !== 0 ? ipadModel(e) : null),
       mode: e?.mode || n.mode || p.mode || null, browser: n.browser || browserOf(e), url: e?.url || n.url || null,
-      fullPattern: e ? e.fullPattern : n.fullPattern, symptoms: n.symptoms,
+      fullPattern: e ? e.fullPattern : n.fullPattern, visiblePanes: e ? e.visiblePanes : n.visiblePanes, symptoms: n.symptoms,
       surfaceView: e?.surfaceView || n.surfaceView, surfaceMixed: e?.surfaceMixed || n.surfaceMixed,
       decomposing: e?.decomposing || n.decomposing };
   };
@@ -879,6 +879,7 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
       devKey: dev, view, sig: v.sig, print: v.print, chart: v.chart || null, browser: v.browser || null,
       ...(v.devModel && { devModel: v.devModel }),
       ...(v.mode && { mode: v.mode }), ...(v.decomposing && { decomposing: true }),
+      ...(v.visiblePanes && { visiblePanes: v.visiblePanes }),
       ...(v.surfaceMixed ? { surfaceMixed: true } : drawing && { surfaceView: drawing }),
       fixCommit: fix.sha.slice(0, 8), fixSha: fix.sha, fixTs: fix.ts, fixSubject: fix.subject,
       fixCommits: fixList.map((l) => ({ commit: l.sha.slice(0, 8), ts: l.ts, subject: l.subject, how: l.how })),

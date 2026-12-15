@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { throughCollector } from '../../../test/support/visual-report.js';
 import { loadConfig } from '../lib/day.mjs';
-import { classify, joinNotes } from '../lib/notes.mjs';
+import { classify, figureSample, firedText, joinNotes, matchingClips, VISUAL_FAMILIES } from '../lib/notes.mjs';
 import { reportCoverage } from '../lib/report-coverage.mjs';
 import { gestureOf, returnMeasurement } from '../lib/return-reading.mjs';
 import { slim } from '../lib/telemetry.mjs';
+import { patternPane, sameMeasuredPane, surfaceGroup } from '../lib/surface-view.mjs';
 import { visualAlerts } from '../lib/visual-alerts.mjs';
 
 const cfg = loadConfig(undefined, null), date = '2026-12-14';
@@ -108,5 +109,117 @@ test('a hidden figure alert cannot answer a complaint on another pane', () => {
     assert.equal(join([hidden, seen], 'On my laptop ' + text).episodeId, 31);
     assert.equal(join([hidden], text).caught, 'no');
     assert.equal(join([seen], text).caught, 'partly');
+  }
+});
+
+// Sweep both projections and saved days, independent of viewport size,
+// selected tool and last tab. A missing field alone means legacy.
+const panes = ['pattern', 'surface', 'both', 'mixed', 'covered', 'unknown'];
+test('an outgoing snapshot survives archive reads and outranks the tab at flush', () => {
+  for (const visiblePanes of [...panes, undefined, null, 'private value']) {
+    for (const compact of [true, false]) {
+      const wire = { ...base, mode: 'pan', print: 'jets', reason: 'tab', startUrlHash: 'k=*642&print=jets',
+        urlHash: 'k=*642&print=jets&tab=surface', diagnostics: { visiblePanes, ui: { mainTab: 'pattern' } } };
+      const e = slim(throughCollector(wire, compact), cfg);
+      assert.equal(e.visiblePanes, visiblePanes === undefined || panes.includes(visiblePanes) ? visiblePanes : 'unknown');
+      assert.equal(e.mode, 'pan');
+      if (visiblePanes === 'pattern') assert.equal(e.url, wire.startUrlHash);
+      if (visiblePanes === 'surface') assert.equal(e.url, wire.urlHash);
+      const saved = slim(e, cfg);
+      assert.equal(saved.visiblePanes, e.visiblePanes);
+      assert.equal(saved.surfaceView, e.surfaceView);
+    }
+  }
+  for (const visiblePanes of [null, {}, 3, 'private value']) {
+    const e = ep(32, { ...full, visiblePanes: 'pattern', diagnostics: { visiblePanes } });
+    assert.equal(e.visiblePanes, 'unknown');
+    assert.equal(patternPane(e), false);
+    assert.equal(e.fullPattern, undefined);
+  }
+});
+
+test('only a visible Pattern can report Scrolls and Clocks changes or a moving rim gap', () => {
+  for (const print of ['scrolls', 'clocks']) for (const visiblePanes of panes) {
+    const shown = ['pattern', 'both'].includes(visiblePanes);
+    const sample = ep(33, { print, mode: 'surface', decomposing: true, vp: '915x412', sig: 'oooo',
+      urlHash: 'k=oooo&print=' + print + '&tab=surface&dec=1', pops: 1, popEvents: [{ kind: print + '-copies' }],
+      diagnostics: { visiblePanes, surfaceView: 'figure', copyChecks: 3, unalignedChecks: 1 },
+      anomalies: [{ ...event, source: print }, { kind: 'local-figure-pop' }] });
+    const n = join([sample], 'The ' + print + ' keep appearing and disappearing.');
+    assert.equal(n.episodeId, shown ? sample.id : undefined, n.why);
+    assert.equal(!!figureSample(sample)?.compared, shown);
+    assert.equal(!!firedText([sample], VISUAL_FAMILIES.figure), shown);
+    assert.equal(sameMeasuredPane(sample, { ...sample, visiblePanes: 'pattern', mode: 'full' }, ['figure-loss']), shown);
+    const summary = alert(sample).withCounters;
+    assert.equal(summary.flagged, Number(shown));
+    assert.equal(summary.groups.some(g => g.label === 'Gap at the rim'), shown);
+    assert.equal(summary.groups.some(g => g.label === 'Figure appeared or disappeared'), shown);
+    assert.equal(summary.groups.some(g => g.label === 'Pane visibility unconfirmed'), ['mixed', 'unknown'].includes(visiblePanes));
+    if (visiblePanes === 'mixed' || visiblePanes === 'unknown') {
+      assert.match(summary.groups[0].rows[0].detail, /For inspection only .*Figure appeared or disappeared/);
+      assert.match(n.why, /Visible panes changed|could not identify the visible panes/);
+    }
+    if (shown) {
+      assert.equal(n.visiblePanes, visiblePanes);
+      const [row] = reportCoverage(date, [n], [sample], { rows: [] }, cfg).rows;
+      assert.ok(row.checks.some(c => c.detail?.includes('2/3 copy comparisons aligned')), row.reason);
+    }
+  }
+});
+
+test('Cut checks need visible Surface even after motion stops and the last mesh survives', () => {
+  const text = 'When I highlight the handle, the yellow band marking the cut is jagged on the inside edge.';
+  const cutBands = { checked: 2, jagged: 1, handleEnds: 2, jaggedEnds: 1, maxPx: 0.37, selection: 'aA' };
+  for (const visiblePanes of panes) for (const frames of [0, 60]) {
+    const shown = ['surface', 'both'].includes(visiblePanes);
+    const e = ep(34, { mode: frames ? 'pattern' : 'full', frames, decomposing: true, primaryAction: 'cut',
+      sig: 'o**', print: 'chain', urlHash: 'k=o**&print=chain&s=aA&tab=surface',
+      diagnostics: { visiblePanes, surfaceView: 'figure', cutBands,
+        surfaceAliasQueued: 2, surfaceAliasChecks: 2, surfaceAliasRisks: 1 },
+      anomalies: frames ? [{ kind: 'cut-band-jagged' }, { kind: 'surface-faceting' }] : [] });
+    assert.equal(surfaceGroup(e) === 'cut', shown);
+    const n = join([e], text);
+    assert.equal(n.episodeId, shown ? e.id : undefined, n.why);
+    const m = returnMeasurement({ category: 'visual', text, symptoms: ['cut-band'] }, e, [e], null);
+    assert.equal(m.episodeId, shown ? e.id : null);
+    const tally = alert(e);
+    assert.equal(tally.groups.some(g => g.label === 'Jagged cut'), shown);
+    assert.equal(tally.groups.some(g => g.label === 'Surface aliasing risk'), shown);
+    assert.equal(tally.groups.some(g => g.label === 'Faceted handle'), shown && frames > 0);
+    if (shown) assert.match(m.detail, /handle ends 1\/2.*sampled s=aA/);
+  }
+});
+
+test('Jets samples survive a missing anomaly list and cannot clear or accuse a hidden pane', () => {
+  const jetMotion = {
+    fringe: { patches: 18, ridges: 2, peak: 14 },
+    ground: { bursts: 4, raised: 3, moving: 2, raisedMoving: 2, peak: 27 },
+  };
+  for (const visiblePanes of panes) {
+    const row = { ...ep(37, { print: 'jets', mode: 'pan', jetsLook: 'glow', anomalies: [] }), visiblePanes, jetMotion };
+    const { groups, flagged } = alert(row);
+    const shown = ['pattern', 'both'].includes(visiblePanes);
+    assert.equal(flagged, Number(shown));
+    if (shown) assert.equal(groups.filter(g => g.alert).length, 2);
+    else if (['mixed', 'unknown'].includes(visiblePanes)) {
+      assert.equal(groups.length, 1);
+      assert.match(groups[0].rows[0].detail, /For inspection only.*bright detail.*Brighter ground/);
+    } else assert.equal(groups.length, 0);
+  }
+});
+
+test('viewport fits and faults respect the named pane while tab timing stays independent', () => {
+  for (const visiblePanes of panes) for (const pane of ['pattern', 'surface']) {
+    const shown = visiblePanes === 'both' || visiblePanes === pane;
+    const event = { kind: 'viewport-clip', pane, edge: 'bottom', bottomPx: 8 };
+    const e = ep(35, { anomalies: [event, { kind: 'tc-tab-jump' }],
+      diagnostics: { visiblePanes, patternViewportFits: 3, surfaceViewportFits: 2 } });
+    assert.equal(matchingClips(e, { pane, edges: ['bottom'] }), Number(shown));
+    const text = 'On the ' + pane + ' view the bottom part is cut off.';
+    const n = { category: 'visual', text, symptoms: ['clipped'] };
+    const fit = returnMeasurement(n, e, [{ ...e, viewportClips: [], anom: [] }], null);
+    assert.equal(fit.episodeId, shown ? e.id : null);
+    assert.equal(alert(e).groups.some(g => g.label === 'Clipped view'), shown);
+    assert.ok(alert(e).groups.some(g => g.label === 'Time + Color tab shift'));
   }
 });

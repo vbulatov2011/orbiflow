@@ -8,8 +8,11 @@ import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
 import { groundReading } from './jets-background.mjs';
+import { FRINGE_PATCH_LIMIT, readFringe } from './fringe.mjs';
+import { GROUND_LIMIT, readGround } from './jet-ground.mjs';
 import { describeRim, rimHit } from './disc-rim.mjs';
 import { surfaceAliasCounts, describeAliasCrops } from './surface-alias.mjs';
+import { allowsPane, allowsSignal, paneUncertainty } from './surface-view.mjs';
 import { slimPresentation, timingEvidence } from './presentation.mjs';
 import { describeClock, frameClockOf, lateStarts } from './frame-clock.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
@@ -84,10 +87,17 @@ function signals(e) {
   const kinds = new Set((e.anom ?? []).filter(k => alerts.has(k)));
   const readings = [], details = new Map();
   popEvidence(e, kinds, details);
+  // Mixed visits can contain genuine warnings. Keep the episode for
+  // inspection without crediting the warning to the pane at flush.
+  const uncertain = new Set();
+  for (const key of kinds) if (!allowsSignal(e, key)) {
+    kinds.delete(key);
+    uncertain.add(alerts.get(key));
+  }
   const detailOf = (key, text) => {
     if (kinds.has(key) && text) details.set(key, [details.get(key), text].filter(Boolean).join(' · '));
   };
-  if (kinds.has('viewport-clip')) detailOf('viewport-clip', clipDetails(e.viewportClips));
+  if (kinds.has('viewport-clip')) detailOf('viewport-clip', clipDetails(e.viewportClips?.filter(c => allowsPane(e, c.pane))));
   if (rimHit(e)) detailOf('disc-rim-gap', describeRim(e));
   else kinds.delete('disc-rim-gap');
   if (kinds.has('surface-faceting')) detailOf('surface-faceting', handleAlert(e));
@@ -122,9 +132,28 @@ function signals(e) {
   } else kinds.delete('sampled-scene-raised-ground');
   // A settled outline can be measured even on a zero-frame flush.
   const bands = readCutBands(e.cutBands);
-  if (bands?.jagged) add('Jagged cut', describeCutBands(bands), 'cut-band-jagged');
   const crops = surfaceAliasCounts(e);
-  if (crops.surfaceAliasRisks) add('Surface aliasing risk', describeAliasCrops(crops), 'surface-alias-risk');
+  if (allowsPane(e, 'surface')) {
+    if (bands?.jagged) add('Jagged cut', describeCutBands(bands), 'cut-band-jagged');
+    if (crops.surfaceAliasRisks) add('Surface aliasing risk', describeAliasCrops(crops), 'surface-alias-risk');
+  } else {
+    if (bands?.jagged) uncertain.add(alerts.get('cut-band-jagged'));
+    if (crops.surfaceAliasRisks) uncertain.add(alerts.get('surface-alias-risk'));
+  }
+  // A sampled threshold crossing can outlive the bounded anomaly list.
+  // Keep it visible as an unassigned reading, never as a confirmed hit.
+  const ambiguity = paneUncertainty(e);
+  if (ambiguity && e.print === 'jets' && e.frames > 0) {
+    if (readFringe(e.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT)
+      uncertain.add(alerts.get('sampled-scene-fringe'));
+    if (e.chart === 'disc' && e.jetsLook === 'glow' && e.jetsBackground?.theme !== 'light' &&
+        readGround(e.jetMotion?.ground)?.raised >= GROUND_LIMIT)
+      uncertain.add(alerts.get('sampled-scene-raised-ground'));
+  }
+  if (uncertain.size && ambiguity) readings.push({
+    label: 'Pane visibility unconfirmed',
+    detail: ambiguity + '. For inspection only · ' + [...uncertain].join(' · '),
+  });
   if (e.blankFramesMode === 'window-delta' && Number.isSafeInteger(e.blankFrames) && e.blankFrames > 0 &&
       Number.isSafeInteger(e.blankProbes) && e.blankProbes >= e.blankFrames)
     add('Blank image probes', e.blankFrames + ' of ' + e.blankProbes + ' probes', 'blank-screen', 'content-vanished', 'partial-blank', 'white-swath');

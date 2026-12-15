@@ -178,8 +178,15 @@ annotated.
   timing grid nor the sample offsets supply a missing maximum.
 - `viewportClips` takes the union of both event lists, matching identical
   observations one for one. Pane and signed edge readings are necessary
-  to verify a complaint naming that pane and that direction. In fullscreen,
-  `fullPattern` keeps the confirmed Pattern pane for Clocks and Scrolls.
+  to verify a complaint naming that pane and that direction.
+- Optional `visiblePanes` identifies the outgoing picture independently of
+  the selected tab, tool and device size. `pattern`, `surface` and `both`
+  permit readings for the corresponding panes. `mixed`, `covered` and
+  `unknown` cannot confirm a pane-specific observation. Malformed values
+  become `unknown`. Only older recordings without this field use the
+  previous inference rules, including `fullPattern` for fullscreen.
+  Mixed and unknown recordings retain pane warnings for inspection under
+  “Pane visibility unconfirmed” without adding a confirmed alert.
 - Optional `wheelTiming` summarizes at most 128 retained trace steps in at most four
   groups, one per `target` (pattern or surface) and `route` (pan or zoom).
   Full traces and compact answers use the same reader in `lib/wheel.mjs`. Each

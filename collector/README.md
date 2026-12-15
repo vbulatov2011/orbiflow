@@ -166,6 +166,14 @@ sample and its age before interpreting a rise in skips. Input parity describes
 the recording, independent of host load. Overlapping contacts replayed one
 after another and Cut highlights recovered from an address are partial.
 
+`diagnostics.visiblePanes` records what was visible during the episode.
+Full and compact reads expose it as `visiblePanes`. Values are `pattern`,
+`surface`, `both`, `mixed`, `covered` or `unknown`. The last three cannot
+confirm which pane showed a fault. A missing value marks an older recording.
+Use this reading before trying to infer visibility from the selected tab,
+the address or the screen width. The episode's own viewport (`vp`) and pixel
+ratio (`dpr`) take precedence over the device's most recent measurements.
+
 `surfaceView` names the visible drawing. Cut, Zip and Unfold put the figure in front
 while the address can still store a different `sv` selection. A `surface-view`
 boundary belongs to the drawing that just ended. Older episodes can contain

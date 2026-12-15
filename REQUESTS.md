@@ -19135,3 +19135,52 @@ list describes the measured brightness and leaves the diagnosis open.
 
 **Waiting for his look** on [GitHub Pages](https://yaroslavvb.github.io/orbiflow/) and [Spacesheep](https://spacesheep.dev/@yaroslavvb/orbiflow) (opened bare with no hash).
 
+## Tue 15 Dec 2026 · Hub #179 · Which pane showed the warning
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+The Dec 14 queue includes the disappearing Scrolls on the M4 iPad
+(n-1214-091733 and n-1214-091808), the clipped picture on the laptop
+(n-1214-100751) and the jagged handle (n-1214-131537). Their words, builds
+and recordings are in the original entries above. The same ambiguity
+affects the two Dec 15 Jets screenshots and the Clocks and Draw rim checks.
+
+A tab switch can put the incoming controls in the outgoing record. A later
+window resize could also change the size shown for an older visit.
+The logger now records which panes were visible at draws and measurements.
+The inspector shows this separately from the tab selected when saved.
+The collector prefers the viewport and pixel ratio in each episode,
+falling back to the device record when the reading is missing.
+
+The tracker checks the pane before matching a warning to a report or a
+return visit. An interval that changed panes, even if it switched back,
+keeps the affected warnings for inspection without confirming a defect.
+A covered canvas cannot answer a complaint about a visible pane.
+The 4,047 archived Dec 14 rows had no such snapshot. A local comparison
+of the saved data found no changes to their daily readings or alert lists.
+The missing measurements from the original visits remain unknown.
+
+- 0. Swept Pattern, Surface, both, changed, covered, unknown and missing
+  values across full, compact and saved records, including trimmed retries.
+- 1. Checked the pane-specific evidence for Scrolls, Clocks, Cut, viewport
+  edges and Jets. Existing drawing and selection checks still apply.
+- 2. Exercised tab switches in Chromium with touch input and a motion
+  ending after incoming controls appeared in a logger test.
+- 4. Tested the Pixel 10, iPad Chrome and laptop sizes on the mini.
+  The inspector fit the Pixel 9 width. Reviewed the mobile context and
+  two desktop Cut captures. These were Chromium profiles.
+- 7. Left the renderers, addresses and gesture boundaries unchanged.
+- 8. Reused intersection callbacks. The pane check read no layout boxes
+  in the scrolling test. No timing comparison on the busy host.
+- 10. The archived handle link yielded one measurable inner join on the
+  selected handle and the comparison link yielded two. Both counts
+  agreed with the renderer. The report calls out a single sampled end.
+- 11. No M5 evaluation, real iPad, Pixel, Safari or nightly device run.
+  Changed daily code needs renewed approval before scheduled device runs.
+  No automated episode reached the collector.
+
+**Waiting for his look** on the M4 iPad in
+[Scrolls](<https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8243916748_0.7416255448_-2.9318342775&eye=3.113_0.282_0.91_1.063>)
+and on the laptop in
+[Cut](<https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&s=aA&tab=surface>).
+

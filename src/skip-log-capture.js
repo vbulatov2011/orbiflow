@@ -83,7 +83,7 @@ function trimEpisode(json, limit, reason) {
     if (size(JSON.stringify(out)) > limit * 0.75) {
       out = { diagnostics: { transportTrim: trim } };
       for (const k of ['episodeId', 'sealId', 'producer', 'sessionId', 'deviceId', 'app', 'host', 'buildId',
-        'sig', 'kind', 'print', 'chart', 'mode', 'reason', 'metricVersion', 'primaryAction', 'zoom', 'jetsLook', 'playing',
+        'sig', 'kind', 'print', 'chart', 'mode', 'decomposing', 'reason', 'metricVersion', 'primaryAction', 'zoom', 'jetsLook', 'playing',
         'ts', 'episodeStartTs', 'durationMs', 'frames', 'skips', 'totalSkips', 'pops', 'totalPops',
         'blankFramesMode', 'blankFrames', 'blankProbes', 'popReadbacks', 'droppedComparisons',
         'by', 'drawHz', 'stood', 'skipRule', 'skipRuns', 'lostPictures', 'fpsMotion',
@@ -91,7 +91,7 @@ function trimEpisode(json, limit, reason) {
         'ghostMovingFrames', 'ghostShutterFrames', 'ghostMax', 'ghostGrade', 'fidGrade', 'fidWorstGrade',
         'dyeFootprintCssPx', 'peakDyeFootprintCssPx']) out[k] = raw[k];
       if (raw.anomalies?.length) out.anomalyCount ??= raw.anomalies.length;
-      for (const k of ['surfaceView', 'patternViewportFits', 'surfaceViewportFits',
+      for (const k of ['visiblePanes', 'surfaceView', 'patternViewportFits', 'surfaceViewportFits',
         'surfaceAliasQueued', 'surfaceAliasChecks', 'surfaceAliasRisks', 'copyChecks',
         'unalignedChecks', 'layoutChecks', 'figureChecks', 'longTasks', 'maxLongTaskMs']) out.diagnostics[k] = d[k];
       // One oversized legacy field must not discard the other meters. Only

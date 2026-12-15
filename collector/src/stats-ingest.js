@@ -6,6 +6,7 @@ import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
 import { skipMeterReading } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { readPlayBoundary } from '../../tools/jerk-daily/lib/play-boundary.mjs';
 import { readTcTabs } from '../../tools/jerk-daily/lib/tc-tabs.mjs';
+import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.mjs';
 import { readCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { eventSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
@@ -1454,6 +1455,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     if (pv.chart) out.chart = sanitizeStr(pv.chart, 64);
     if (pv.mode) out.mode = sanitizeStr(pv.mode, 32);
     if (sanitizeSurfaceView(pv.surfaceView)) out.surfaceView = pv.surfaceView;
+    if (pv.visiblePanes !== undefined) out.visiblePanes = sanitizeVisiblePanes(pv.visiblePanes);
     if (pv.mainTab) out.mainTab = sanitizeStr(pv.mainTab, 16);
     if (pv.zoom !== undefined && Number.isFinite(Number(pv.zoom))) out.zoom = round2(clampNum(pv.zoom, 0.001, 10000, 1));
     if (pv.reason) out.reason = sanitizeStr(pv.reason, 24);
@@ -1668,6 +1670,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(raw.producer === 'human' || diagRaw.producer === 'human' ? { producer: 'human' } : {}),
     ...figureCounts(diagRaw),
     ...(sanitizeSurfaceView(diagRaw.surfaceView) ? { surfaceView: diagRaw.surfaceView } : {}),
+    ...(diagRaw.visiblePanes !== undefined && { visiblePanes: sanitizeVisiblePanes(diagRaw.visiblePanes) }),
     ...(transportTrim ? { transportTrim } : {}),
     ...(panDrift ? { panDrift } : {}),
     ...(jetMotion ? { jetMotion } : {}),
@@ -1828,7 +1831,8 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(gpu ? { gpuRenderer: gpu } : {}),
     ...(gpuLabel ? { gpuLabel } : {}),
     vp,
-    dpr: dpr || 1,
+    // Keep an omitted reading distinct from a measured 1× display.
+    ...(dpr > 0 && { dpr }),
     touch,
     ...(model ? { model } : {}),
     ...(ua ? { ua } : {}),

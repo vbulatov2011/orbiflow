@@ -6,7 +6,7 @@ import {
   MAX_ACTIONS_PER_EPISODE, MAX_TRACE_STEPS, MAX_SWIPES_PER_EPISODE, MAX_TIER_EVENTS, GRADE_RANK,
   safeStorageGet, safeStorageSet, readParam, normalizeEndpoint, classifyHost, randomToken,
   episodeProducer, eligibleForCollector,
-  round1, round2, round3, round1OrNull, round2OrNull, shortGpuLabel, collectDeviceInfo, normalizeViewSnapshot,
+  round1, round2, round3, round1OrNull, round2OrNull, shortGpuLabel, collectDeviceInfo, deviceViewport, normalizeViewSnapshot,
   formatUiEventStep, formatTopStages, resolvePrimaryAction, relMsFromEventTime, formatSwipeEntry, formatTierEventEntry,
   createSlowNotesCollector, formatSkipEventsBatch, formatSkipAccount, formatPopAndNearMissBatch, gpuTimerMs,
   formatAnomaliesBatch, resolutionWindow, formatFidelityAndDiagnostics, summarizeSkipReports, limitWheelPaths,
@@ -16,6 +16,7 @@ import { limitTouchPaths } from '../collector/src/touch-path.js';
 import { createLoadContext } from './load-context.js';
 import { usesClockCopies } from './motifs.js';
 import { TC_TAB_LIMIT_PX } from '../tools/jerk-daily/lib/tc-tabs.mjs';
+import { sanitizeVisiblePanes } from '../tools/jerk-daily/lib/visible-panes.mjs';
 
 export {
   DEFAULT_TELEMETRY_ENDPOINT, DEFAULT_DASHBOARD_URL, SKIP_LOG_STORAGE_KEY, SKIP_LOG_OUTBOX_KEY, SKIP_LOG_ENDPOINT_KEY,
@@ -150,6 +151,26 @@ export function createSkipLogger(deps = {}) {
   // A final motion callback can already see the incoming controls. Keep
   // the identity at the last boundary independent of these live samples.
   let boundView = null, pendingAddress = false;
+  // One detector window can span several layouts without a change of
+  // address. Use the first measurement's viewport. A later change of panes
+  // makes attribution ambiguous even if we switch back before the upload.
+  const readPanes = typeof deps.getVisiblePanes === 'function'
+    ? () => sanitizeVisiblePanes(tryCall(deps.getVisiblePanes, 'unknown')) : () => undefined;
+  let startPanes, startViewport, measuredPanes, measuredViewport;
+  function resetPaneWindow() {
+    startPanes = readPanes();
+    startViewport = deviceViewport();
+    measuredPanes = measuredViewport = undefined;
+  }
+  function noteVisiblePanes() {
+    if (measuredPanes === 'mixed') return;
+    const panes = readPanes();
+    if (panes === undefined) return;
+    if (!measuredViewport) {
+      measuredPanes = panes;
+      measuredViewport = deviceViewport();
+    } else if (panes !== measuredPanes) measuredPanes = 'mixed';
+  }
   let visitLoggedForView = false, hasUiEventInEpisode = false, hasPlayControl = false, prevViewSnapshot = null;
   let episodeZoomStart = null, episodeZoomMin = null, episodeZoomMax = null, episodeZoomEnd = null, paintStartStrokes = 0;
   let sameViewAnomOnlyBursts = 0, sameViewGhostOnlyBursts = 0, consecutiveSmoothPeriodic = 0;
@@ -432,7 +453,7 @@ export function createSkipLogger(deps = {}) {
   function compactPrevView(view, ui, reason) {
     if (!view) return null;
     const out = {};
-    for (const k of ['sig', 'print', 'chart', 'mode', 'surfaceView']) if (view[k]) out[k] = view[k];
+    for (const k of ['sig', 'print', 'chart', 'mode', 'surfaceView', 'visiblePanes']) if (view[k]) out[k] = view[k];
     if (ui?.mainTab) out.mainTab = ui.mainTab;
     if (Number.isFinite(view.zoom)) out.zoom = round2(view.zoom);
     if (reason) out.reason = String(reason).slice(0, 24);
@@ -573,6 +594,7 @@ export function createSkipLogger(deps = {}) {
       episodeStartPerfMs = perfNow();
       loadContext.reset(episodeStartPerfMs);
       // Quiet frames before this new start cannot supply the next image.
+      resetPaneWindow();
       deps.resetImageWindow?.();
       deps.resetSkipMeterWindow?.();
       deps.panDrift?.reset();
@@ -1166,6 +1188,7 @@ export function createSkipLogger(deps = {}) {
   }
 
   function resetEpisodeWindow(nextHash = '', keepPending = false) {
+    resetPaneWindow();
     gestureCapture.splitPointers();
     pointerObservations = traceDropped = 0;
     firstPlayMs = null;
@@ -1663,6 +1686,9 @@ export function createSkipLogger(deps = {}) {
     if (jets) diagnostics.jetMotion = jets;
     // ui is the live UI at flush. The measurements belong to the view
     // being left, which can differ from that UI on a tab or guest change.
+    const visiblePanes = measuredPanes ?? (viewOverride ? startPanes : readPanes());
+    const viewport = measuredViewport ?? (viewOverride ? startViewport : deviceViewport());
+    if (visiblePanes !== undefined) diagnostics.visiblePanes = visiblePanes;
     if (view.surfaceView) diagnostics.surfaceView = view.surfaceView;
     if (fid?.cutBands) diagnostics.cutBands = fid.cutBands;
     if (skipMeter) diagnostics.skipMeter = skipMeter;
@@ -1775,7 +1801,7 @@ export function createSkipLogger(deps = {}) {
       intervalP99Ms: intP99, intervalWorstMs: intWorst,
       shownLatencyMs: round2(st.latencyMs ?? st.browser?.latencyMs ?? 0), maxShownLateMs: round2(maxShownLateMs),
       primaryAction, actions: actionsOut, causes, causeCounts: causes, slowNotes, topStages: formatTopStages(tryCall(deps.getPerfStages)),
-      skipEvents, trace: traceOut, swipes: swipesOut, device: getDevice(),
+      skipEvents, trace: traceOut, swipes: swipesOut, device: { ...getDevice(), ...viewport },
     });
     const sealedJson = JSON.stringify(entry);
     sealedJsonByEntry.set(entry, sealedJson);
@@ -1885,11 +1911,13 @@ export function createSkipLogger(deps = {}) {
 
   function onPopsChanged() {
     currentView = snapshotView(); noteActivity(); sampleGpuMetrics();
+    noteVisiblePanes();
     updateEpisodeFidelityExtremes(snapshotFidelity());
     scheduleFlush(); armPeriodic();
   }
   function onAnomalyChanged() {
     currentView = snapshotView(); noteActivity(); sampleGpuMetrics();
+    noteVisiblePanes();
     scheduleBurstFlush(sameViewAnomOnlyBursts); armPeriodic();
   }
   function recordTierChange(ev = {}) {
@@ -2081,6 +2109,7 @@ export function createSkipLogger(deps = {}) {
     if (changed) {
       gestureCapture.resetCameraStart();
       const leavingView = differentView(before, currentView) ? { ...before } : { ...currentView };
+      leavingView.visiblePanes = measuredPanes ?? startPanes;
       if (previous) leavingView.url = previous;
       const leavingUi = currentUiState || snapshotUiState();
       pendingAddress = reason === 'tab' || (reason === 'surface-view' && !previous && next.url === leavingView.url);
@@ -2335,6 +2364,7 @@ export function createSkipLogger(deps = {}) {
   function noteFrameRendered(gmOrMeta = null, metaArg = null) {
     const tWall = now();
     if (tWall - episodeStartMs > 60_000) maybeResetIdleEpisodeStart(tWall);
+    noteVisiblePanes();
     const { gm, meta } = parseFrameStageArgs(gmOrMeta, metaArg);
     const pane = meta?.pane ? String(meta.pane) : '';
     const consumedInputSeq = meta?.consumedInputSeq;
@@ -2381,7 +2411,7 @@ export function createSkipLogger(deps = {}) {
   return {
     recordAction, recordEvent, recordPlayControl, recordPlayMotion, noteNoopClick, recordZoom, recordViscosity, onSkipsChanged, onSkipMeterSubmitted, onPopsChanged, onAnomalyChanged,
     recordGhosting, recordTierChange, recordViewSwitchMs, recordMarker, noteGrade, onMotionEnd, onViewChange, onAddressChange, onSyncReset,
-    refreshDevice, tick, sampleGpuMetrics, noteFrameRendered, noteFrameHanded, noteFrameShown,
+    refreshDevice, tick, sampleGpuMetrics, noteVisiblePanes, noteFrameRendered, noteFrameHanded, noteFrameShown,
     getInputSeq: () => inputSeq, getPaneDrawSerial, retryEpisode, flush, clear,
     setEndpoint: transport.setEndpoint, getEndpoint: transport.getEndpoint,
     hasExplicitEndpointParam: transport.hasExplicitEndpointParam, getTransportState: transport.getTransportState,

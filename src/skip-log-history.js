@@ -11,6 +11,7 @@ import { skipMeterReading } from '../tools/jerk-daily/lib/skip-meter.mjs';
 import { readPlayBoundary } from '../tools/jerk-daily/lib/play-boundary.mjs';
 import { slimJetMotion } from '../tools/jerk-daily/lib/jet-motion.mjs';
 import { sanitizeGeneratorMarks } from './generator-marks.js';
+import { sanitizeVisiblePanes } from '../tools/jerk-daily/lib/visible-panes.mjs';
 
 // Keep in step with the named picture alerts in the daily report. The
 // anomaly stream also includes slow startup, no-op clicks and GL errors.
@@ -77,6 +78,7 @@ export function historyReadings(r) {
   keep('panDrift', panReading(d.panDrift));
   keep('generatorMarks', sanitizeGeneratorMarks(r.generatorMarks, r));
   if (typeof d.surfaceView === 'string' && /^[a-z][a-z0-9-]{0,23}$/.test(d.surfaceView)) out.surfaceView = d.surfaceView;
+  if (d.visiblePanes !== undefined) out.visiblePanes = sanitizeVisiblePanes(d.visiblePanes);
   if (d.zoomRange) {
     const { start, min, max, end } = d.zoomRange;
     if ([start, min, max, end].every(n => within(n, 1e6)) && min <= Math.min(start, end) && max >= Math.max(start, end))
