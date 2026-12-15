@@ -558,7 +558,7 @@ export function createFluidHypZoomGL(
   let multiscale = true;
   let stillFrames = 0, deepRest1024 = false, anchorDirty = true, anchorTick = 0;
   // (what the window's levers in syncWindow are handed, made once: hypZoomBase's answers, kept, and the frame's facts,
-  // filled before each call; and the record of the deep rest's two answers)
+  // filled before each call; and the record of the deep rest's two answers. maxDyeRes stays 0: no caller caps the grid)
   const syncS = {
     ...hypBase, dyeOnly: false, highWall: false, forceFadeOut: false, zoom: 1, cameraStill: false,
     sameDomain: false, sameFamily: false, stillFrames: 0, deepRest1024: false, maxDyeRes: 0, isUhp: false,
@@ -777,7 +777,7 @@ export function createFluidHypZoomGL(
     syncWindow(domain, {
       M = I3, C = I3, Cinv = null, wantHalfR = 0.5, zoom = 1, parentPpt = 0,
       parentVelTex, parentDyeTex, parentDyeRes = 512, simTime = 0, dt = 1 / 60, forceFadeOut = false,
-      dyeOnly = false, maxDyeRes = 0, enterPpt = ENTER_PPT, exitPpt = EXIT_PPT, minDwellS = MIN_DWELL_S, exitCooldownS = 0,
+      dyeOnly = false, enterPpt = ENTER_PPT, exitPpt = EXIT_PPT, minDwellS = MIN_DWELL_S, exitCooldownS = 0,
       isUhp = false,
     } = {}) {
       if (!flag('fluid.hypZoom') || !domain || domain.kind !== 'H' || !rt.pollReady()) {
@@ -846,7 +846,7 @@ export function createFluidHypZoomGL(
       deepRest1024 = syncOut.deepRest1024;
 
       // (the ink grid the window wants, capped: hypZoomDyeRes of src/plan-fluid-parts.js)
-      syncS.deepRest1024 = deepRest1024; syncS.maxDyeRes = maxDyeRes; syncS.isUhp = isUhp; syncS.DYE_RES = DYE_RES;
+      syncS.deepRest1024 = deepRest1024; syncS.isUhp = isUhp; syncS.DYE_RES = DYE_RES;
       const targetDyeRes = hypZoomDyeRes(dev, syncS);
       const dyeResChanged = targetDyeRes !== DYE_RES && rt.resizeDye(targetDyeRes);
       if (dyeResChanged) DYE_RES = rt.getDyeRes();
