@@ -788,11 +788,13 @@ export function createPageFidelity(deps) {
     frameResChanged = dimensionsChanged || !!gpuMFrame?.fboAllocThisFrame;
     lastResKey = resKeyNow;
 
-    const trackJets = isFluidNow && print.kind === 'jets' && fstate.fluidRunning &&
-      !fluid.isWaves?.() && !playCtrl.isPrintPaused?.() && skipLog && !skipLog.isPaused();
+    // A running dye solver supplies the scene in both Jets and Fluid.
+    // Waves shares the loop but has no advected dye.
+    const isWavesNow = isFluidNow && !!fluid.isWaves?.();
+    const trackJets = isFluidNow && !isWavesNow && fstate.fluidRunning &&
+      !playCtrl.isPrintPaused?.() && skipLog && !skipLog.isPaused();
     if (!trackJets) jetMotion.interrupt();
     if (isFluidNow) {
-      const isWavesNow = !!(fluid.isWaves && fluid.isWaves());
       if (!isWavesNow) ensureFidelityGlAttached(fluid);
       if (gpuMFrame) noteGpuMetrics(gpuMFrame, t);
       const fm = !isWavesNow ? fluid.getFidelityMetrics() : null;

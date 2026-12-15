@@ -1595,7 +1595,7 @@ export function createSkipLogger(deps = {}) {
     const drift = deps.panDrift?.snapshot();
     if (drift) diagnostics.panDrift = drift;
     const jets = deps.jetMotion?.snapshot();
-    if (jets && view.print === 'jets') diagnostics.jetMotion = jets;
+    if (jets) diagnostics.jetMotion = jets;
     // ui is the live UI at flush. The measurements belong to the view
     // being left, which can differ from that UI on a tab or guest change.
     if (view.surfaceView) diagnostics.surfaceView = view.surfaceView;
