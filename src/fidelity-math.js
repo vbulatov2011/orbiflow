@@ -1,5 +1,6 @@
 // fidelity-math.js — Pure GLSL shader sources, CPU pixel/ghosting analysis, and camera motion math.
 
+import { SCENE_FRINGE_GLSL } from './scene-fringe.js';
 import { chartGeom, projectInto, unproject } from './chart.js';
 import { sphereChartGeom, isSphereDiscChart, wrapPeirceDelta } from './sphere-chart.js';
 import { euclidChartGeom } from './euclid-chart.js';
@@ -142,6 +143,7 @@ precision highp int;
 uniform sampler2D uCurr;
 uniform vec4 uDyeScale;
 out vec4 o;
+${SCENE_FRINGE_GLSL}
 void main() {
   // The first four rows are always ordinary spatial statistics. A
   // separate viewport packs four luminance samples per RGBA texel, from
@@ -152,7 +154,8 @@ void main() {
     if (uDyeScale.x < 0.0) {
       int k = (int(gl_FragCoord.y) - int(uDyeScale.y)) * 4 + int(gl_FragCoord.x);
       vec2 grid = (vec2(k % 16, k / 16) - 7.5) / 16.0;
-      o = vec4(textureLod(uCurr, 0.5 + grid * uDyeScale.zw, 0.0).rgb, 1.0);
+      float ridge = uDyeScale.x < -1.0 ? fringeTile(k, int(-uDyeScale.x)) : 0.0;
+      o = vec4(textureLod(uCurr, 0.5 + grid * uDyeScale.zw, 0.0).rgb, ridge);
       return;
     }
     int y = int(gl_FragCoord.y) - 4, patchId = y / 16;

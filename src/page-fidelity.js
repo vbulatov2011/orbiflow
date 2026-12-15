@@ -861,7 +861,7 @@ export function createPageFidelity(deps) {
         const sample = jets.frame(t, solver, fixed, box?.width, box?.height,
           !!fm?.childActive && fm.childBlend > 0, fluid.getStepClock?.());
         if (sample && fidelity.sampleDye(sceneTex, fm.wPx, fm.hPx, sample)) scheduleFidelityReadback();
-        const picture = jets.picture(t, fixed, sceneTex && fm.wPx, sceneTex && fm.hPx);
+        const picture = jets.picture(t, fixed, sceneTex && fm.wPx, sceneTex && fm.hPx, patZoom >= 1.25);
         if (picture && fidelity.sampleDye(sceneTex, fm.wPx, fm.hPx, picture)) scheduleFidelityReadback();
         if (tcDye && fm?.wPx > 0 && fm?.hPx > 0) {
           const moving = !!(fstate.didMove || slidingNow || fidZoomingNow || disc.moving() || wheelActiveNow || stepPxCombined >= 0.01);

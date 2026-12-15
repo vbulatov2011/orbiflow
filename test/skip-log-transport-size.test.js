@@ -309,6 +309,7 @@ test('the exact 64 KiB boundary includes every byte of the batch envelope', () =
 
 test('oversized reports keep probe coverage, edges and motion modes before repeated details', () => {
   const ep = entry('crowded');
+  ep.diagnostics = { ...ep.diagnostics, tcTabs: { checked: 3, jumps: 2, maxPx: 23.5 } };
   ep.generatorMarks = { samples: 2, drawn: 1, empty: 1, sharp: 1, exposed: 0, ghostFrames: 1 };
   Object.assign(ep, { blankFramesMode: 'window-delta', blankFrames: 1, blankProbes: 2, droppedComparisons: 3,
     ghostLostDetail: true, ghostSamples: 2, ghostFrames: 1, popReadbacks: 8, device: { gpu: 'x'.repeat(55000) } });
@@ -322,6 +323,7 @@ test('oversized reports keep probe coverage, edges and motion modes before repea
   t.flushSendQueue();
   const [saved] = sent;
   assert.ok(saved.diagnostics.transportTrim.anomaliesDropped > 0);
+  assert.deepEqual(saved.diagnostics.tcTabs, ep.diagnostics.tcTabs);
   for (const key of ['blankFramesMode', 'blankFrames', 'blankProbes', 'droppedComparisons', 'ghostLostDetail',
     'ghostFrames', 'ghostSamples', 'popReadbacks', 'anomalyCount']) assert.equal(saved[key], ep[key], key);
   assert.deepEqual(saved.generatorMarks, ep.generatorMarks);

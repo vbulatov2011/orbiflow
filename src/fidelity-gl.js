@@ -440,7 +440,7 @@ export function createFidelityGL({
       g.uniform4fv(tcInk.points, tcPoints);
     } else if (sequence) {
       const side = Math.min(wPx, hPx) * 0.9;
-      g.uniform4f(dyeScale, -1, y, side / wPx, side / hPx);
+      g.uniform4f(dyeScale, -1 - (request.tile ?? 0), y, side / wPx, side / hPx);
     } else {
       const { w, h, pitch } = request, spacing = Math.min(w, h) * 0.18;
       g.uniform4f(dyeScale, pitch / w, pitch / h, spacing / w, spacing / h);

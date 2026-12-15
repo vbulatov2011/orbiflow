@@ -3,7 +3,7 @@
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
   artifactAlert, classify, figureComparisons, figureCompared, figureReading, firedText, handleAlert, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
-  barGrade, matchingPops, missingEvidence, recordedTurn, sameBlurScale, sameDyeSettings, visibleReading, VISUAL_FAMILIES,
+  barGrade, fringeReading, matchingPops, missingEvidence, recordedTurn, sameBlurScale, sameDyeSettings, tabReading, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
 import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
 import { panReading } from './pan-drift.mjs';
@@ -26,6 +26,7 @@ export const HANDLE_CHECK = 'handle outline measurement';
 // drag can suggest rotation only when the original has no recorded turn.
 export function gestureOf(n, original) {
   const actHint = n.hints.act;
+  if (actHint === 'tc-tab') return { action: 'Time + Color switch', settled: true, matches: e => matchesAction(e, { actHint }) };
   const { panSource } = classify(n.text);
   // The speed control (play-rate) can change while the camera is still.
   if (actHint === 'play') return { action: 'play', matches: e => e.act === 'play' || (!e.act && e.playing === true) };
@@ -109,6 +110,24 @@ function sameTiming(a, b) {
 
 function* probesFor(n, original, gesture) {
   const has = s => n.symptoms?.includes(s);
+  if (has('tc-tab-jump')) {
+    yield { label: 'Time + Color tab position', settled: true, read: tabReading };
+    return;
+  }
+  if (has('jets-fringe')) {
+    yield {
+      label: 'Jets bright ridges before bloom',
+      read(e) {
+        if (!original || n.episodeId !== original.id || original.print !== 'jets' || !jetReadingVisible(e)) return;
+        // The zoom can itself be the gesture. Match its end scale and
+        // retain the warning that samples may span more than one scale.
+        if (e !== original && (!(original.zoom > 0) || e.zoom !== original.zoom ||
+            e.jetsLook !== original.jetsLook || param(e.url, 'tc') !== param(original.url, 'tc'))) return;
+        return fringeReading(e);
+      },
+    };
+    return;
+  }
   if (has('jets-background')) yield {
     label: 'Jets background brightness',
     read(e) {

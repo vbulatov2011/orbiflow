@@ -3,7 +3,7 @@
 import { dayBounds } from './day.mjs';
 import { pageOfEpisode, primaryPage, splitOf } from './pages.mjs';
 import { countedSkips } from './telemetry.mjs';
-import { handleAlert, matchingPops, visibleReading, VISUAL_FAMILIES } from './notes.mjs';
+import { fringeReading, handleAlert, matchingPops, tabReading, visibleReading, VISUAL_FAMILIES } from './notes.mjs';
 import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
@@ -18,10 +18,12 @@ const alerts = new Map(Object.entries({
   'zoom-cadence-jerk': 'Uneven zoom movement', 'motion-cadence-jerk': 'Uneven movement',
   'blank-screen': 'Blank picture', 'content-vanished': 'Loss of contrast',
   'partial-blank': 'Partly blank picture', 'white-swath': 'White strip',
+  'sampled-scene-fringe': 'Repeated bright detail before bloom',
   'sampled-scene-pulse': 'Brightness pulse in sampled images',
   'sampled-scene-repeat': 'Repeated image samples', 'visual-stall': 'Picture held still',
   'center-seam': 'Seam in the picture', 'border-stray-ink': 'Stray ink at the edge',
   'edge-color-band': 'Band of colour at the edge', 'disc-rim-gap': 'Gap at the rim',
+  'tc-tab-jump': 'Time + Color tab shift',
   'viewport-clip': 'Clipped view', 'comma-screen-fill': 'Screen filled by a comma',
   'pan-drift': 'Drift during a pan', 'play-dir-flip': 'Play reversed direction',
   'feature-label-jump': 'Label jump', 'local-figure-pop': 'Figure appeared or disappeared',
@@ -94,6 +96,18 @@ function signals(e) {
     if (key) detailOf(key, detail);
     else readings.push({ label, detail });
   };
+  // A layout check can survive sampling of the anomaly list and
+  // need not draw a picture. Count both paths as one warning.
+  const tabs = tabReading(e);
+  if (tabs?.signal) {
+    kinds.add('tc-tab-jump');
+    detailOf('tc-tab-jump', tabs.detail);
+  }
+  const fringe = fringeReading(e);
+  if (fringe?.signal) {
+    kinds.add('sampled-scene-fringe');
+    detailOf('sampled-scene-fringe', fringe.detail);
+  } else kinds.delete('sampled-scene-fringe');
   // A settled outline can be measured even on a zero-frame flush.
   const bands = readCutBands(e.cutBands);
   if (bands?.jagged) add('Jagged cut', describeCutBands(bands), 'cut-band-jagged');

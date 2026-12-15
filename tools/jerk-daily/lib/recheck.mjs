@@ -616,10 +616,10 @@ function ipadModel(e) {
 
 // The first visit stays in the record. For checking the gesture prefer
 // an observed lower-pressure sample. Unknown load never counts as lower.
-function gestureFollowUp({ action, matches }, visits) {
+function gestureFollowUp({ action, matches, settled }, visits) {
   let match;
   for (const e of visits) {
-    if (e.id == null || !(e.frames > 0) || !visibleReading(e) || !matches(e)) continue;
+    if (e.id == null || !(e.frames > 0 || (settled && e.frames === 0)) || !visibleReading(e) || !matches(e)) continue;
     match ??= e;
     if (loadGroup(e.loadContext) === 'lower') { match = e; break; }
   }

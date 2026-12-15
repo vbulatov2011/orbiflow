@@ -2,6 +2,7 @@
 // completed frame are all different from dye travelling across the view.
 // Two looks at the same sixteen patches, separated by about 100 ms, use
 // one coordinate system (CSS pixels). No pixel data leaves the page.
+import { FRINGE_CONTRAST, FRINGE_PATCH_LIMIT } from '../tools/jerk-daily/lib/fringe.mjs';
 export const PATCH_COUNT = 16, SIDE = 16, LOOK_BYTES = PATCH_COUNT * SIDE * SIDE;
 // A burst spans two whole cycles when the picture advances only on
 // every fourth draw. Nine 16 by 16 RGB samples share one async read.
@@ -146,7 +147,7 @@ export function dyeShift(a, b, pitch) {
 export function createJetMotion({ emit, tc } = {}) {
   let window = null, last = null, first = null, due = 0, fixedSince = null;
   let lastW, lastH, lastSolver, lastChild;
-  let burst = null, nextBurst = 0;
+  let burst = null, nextBurst = 0, tile = 0;
   const reported = new Set();
   function interrupt() {
     burst = first = last = fixedSince = null;
@@ -222,7 +223,7 @@ export function createJetMotion({ emit, tc } = {}) {
   }
   // Unlike the dye measurement this also observes a moving camera. A
   // missed draw, resize, context loss or reset invalidates the sequence.
-  function picture(t, fixed, w, h) {
+  function picture(t, fixed, w, h, magnified = false) {
     const m = window;
     if (!m || t !== last || !(Math.min(w, h) >= 96)) { burst = null; return null; }
     if (burst && (burst.w !== w || burst.h !== h || burst.frame + 1 !== m.frames ||
@@ -234,10 +235,25 @@ export function createJetMotion({ emit, tc } = {}) {
     }
     const b = burst, index = b.frames.length;
     b.t = t; b.frame = m.frames;
-    b.frames.push({ t, fixed: !!fixed });
+    const inspect = magnified && Math.min(w, h) >= 320;
+    b.frames.push({ t, fixed: !!fixed, inspect });
     if (index + 1 === PICTURE_COUNT) burst = null;
-    return { index, sequence: b, receive(pixels) {
-      if (window !== m || index + 1 !== PICTURE_COUNT) return;
+    tile = tile % 4096 + 1;
+    return { index, tile: inspect ? tile : 0, sequence: b, receive(pixels) {
+      if (window !== m || index + 1 !== PICTURE_COUNT || pixels.length < PICTURE_COUNT * PICTURE_BYTES) return;
+      if (b.frames.every(f => f.inspect)) {
+        const fringe = m.fringe ??= { patches: 0, ridges: 0, peak: 0 };
+        for (let i = 3; i < PICTURE_COUNT * PICTURE_BYTES; i += 4) {
+          fringe.peak = Math.max(fringe.peak, pixels[i]);
+          fringe.patches++;
+          if (pixels[i] >= FRINGE_CONTRAST) fringe.ridges++;
+        }
+        const kind = 'sampled-scene-fringe';
+        if (fringe.ridges >= FRINGE_PATCH_LIMIT && !reported.has(kind)) {
+          reported.add(kind);
+          emit?.(kind, { t, score: fringe.peak, thresh: FRINGE_CONTRAST, severity: 'low', source: 'scene' });
+        }
+      }
       const event = comparePictures(m, b.frames, pixels);
       if (event && !reported.has(event.kind)) {
         const { kind, ...detail } = event;
@@ -249,6 +265,7 @@ export function createJetMotion({ emit, tc } = {}) {
   function snapshot() {
     if (!window) return null;
     const m = { ...window };
+    if (m.fringe) m.fringe = { ...m.fringe };
     if (m.pairs) m.travelPct = Math.round(m.travelPct * 1e6) / 1e6;
     const ink = tc?.snapshot();
     if (ink) m.tcInk = ink;

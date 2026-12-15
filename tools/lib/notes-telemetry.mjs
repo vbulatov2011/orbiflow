@@ -10,6 +10,8 @@
 
 import { episodeLoad, loadGroup, slimLoad } from '../jerk-daily/lib/load-context.mjs';
 import { tailSkipsOf } from '../jerk-daily/lib/hidden-tail.mjs';
+import { readTcTabs, describeTcTabs } from '../jerk-daily/lib/tc-tabs.mjs';
+import { describeFringe } from '../jerk-daily/lib/fringe.mjs';
 import { dragEvidence, dragSubmission } from '../jerk-daily/lib/drag.mjs';
 import { generatorReading } from '../jerk-daily/lib/generator-marks.mjs';
 import { describeTc, slimJetMotion } from '../jerk-daily/lib/jet-motion.mjs';
@@ -518,7 +520,10 @@ export function noteEvidence(e) {
   const hidden = e.ui?.hidden ?? e.diagnostics?.ui?.hidden ?? e.hidden;
   const tail = e.tailSkips ?? tailSkipsOf(e, e.reason, hidden, e.durationMs ?? e.dur);
   const tailSkips = Number.isSafeInteger(tail) && tail > 0 ? Math.min(tail, e.skips) : 0;
-  return { ...dragEvidence(e), ...(loadContext && { loadContext }), ...(tailSkips > 0 && { tailSkips }) };
+  const tcTabs = readTcTabs(e.diagnostics?.tcTabs ?? e.tcTabs);
+  const jetMotion = slimJetMotion(e.diagnostics?.jetMotion ?? e.jetMotion);
+  return { ...dragEvidence(e), ...(loadContext && { loadContext }), ...(tcTabs && { tcTabs }),
+    ...(jetMotion && { jetMotion }), ...(tailSkips > 0 && { tailSkips }) };
 }
 
 /**
@@ -566,6 +571,7 @@ export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PA
   if (n) {
     // Never combine a neighbour's input with the chosen replay's camera timing.
     const evidence = noteEvidence(n);
+    if (evidence.tcTabs) lines.push(fold(`- Episode ${n.id} · ${describeTcTabs(evidence.tcTabs)}`, width));
     const pressure = loadGroup(evidence.loadContext) === 'pressure' ? '. System load may have contributed.' : '';
     lines.push(fold(`- Episode ${n.id} · ${episodeLoad(evidence.loadContext)}${pressure}`, width));
     if (evidence.tailSkips) {
@@ -583,7 +589,9 @@ export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PA
     }
     const marks = generatorReading(n);
     if (marks) lines.push(fold('- ' + marks, width));
-    const ink = slimJetMotion(n.diagnostics?.jetMotion ?? n.jetMotion)?.tcInk;
+    const fringe = describeFringe(evidence.jetMotion?.fringe);
+    if (fringe) lines.push(fold(`- Episode ${n.id} · ${fringe}. Sampled detail alone cannot identify its cause.`, width));
+    const ink = evidence.jetMotion?.tcInk;
     if (ink) lines.push(fold(`- Episode ${n.id} · ${describeTc(ink)}`, width));
     const nearPerf = formatSlownessMetrics({
       fpsMin: Number(n.fps) > 0 ? Number(n.fps) : Infinity,

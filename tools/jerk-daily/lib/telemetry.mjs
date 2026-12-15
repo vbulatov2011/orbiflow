@@ -12,6 +12,7 @@ import { tailSkipsOf } from './hidden-tail.mjs';
 export { HIDING_TAIL_MS } from './hidden-tail.mjs';
 import { dragEvidence } from './drag.mjs';
 export { dragSubmission } from './drag.mjs';
+import { readTcTabs } from './tc-tabs.mjs';
 import { readCutBands } from './cut-bands.mjs';
 import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, hasLongDrawGap, isUserEpisode, newQuality, producerOf, sessionKey } from './interaction.mjs';
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, isUserEpisode, sessionKey, watched } from './interaction.mjs';
@@ -535,6 +536,8 @@ function detectorFields(raw, dur) {
   if (meter) out.skipMeter = meter;
   const cutBands = readCutBands(raw.diagnostics?.cutBands ?? raw.cutBands);
   if (cutBands) out.cutBands = cutBands;
+  const tabs = readTcTabs(raw.diagnostics?.tcTabs ?? raw.tcTabs);
+  if (tabs) out.tcTabs = tabs;
   if (raw.print === 'clocks' || raw.print === 'scrolls') Object.assign(out, figureCounts(raw.diagnostics ?? raw));
   function addMode(kind, mode) {
     if (modeKinds.has(kind) && modes.has(mode)) (motionModes[kind] ??= []).push(mode);

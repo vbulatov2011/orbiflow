@@ -5181,6 +5181,44 @@ test('Jets motion keeps adjacent scene samples separate from solver, dye and dis
   assert.equal(issue.diagnostics.jetMotion.pictureDeltaRuns, 1);
 });
 
+test('Jets motion preserves bright ridge samples, including measured zeros and missing events', async () => {
+  const { worker, env, now, sqlite } = makeTestEnv();
+  const base = { v: 1, solver: 'flat', frames: 120, wallMs: 2000, clockFrames: 60, clockMs: 1000, simMs: 250, steps: 128,
+    childFrames: 0, childClockMs: 0, childSimMs: 0, childSteps: 0,
+    fixedFrames: 22, pairs: 3, unmatchedPairs: 2, observedMs: 250, travelPx: 5, patches: 36 };
+  const measured = { patches: 9, ridges: 0, peak: 4 };
+  const one = { patches: 9, ridges: 1, peak: 8 };
+  const warning = { patches: 18, ridges: 2, peak: 25 };
+  const alert = { tRelMs: 500, kind: 'sampled-scene-fringe', severity: 'low', source: 'scene', score: 25, thresh: 8 };
+  const episodes = [measured, one, { ...warning, pixels: [1, 2] }, warning, { ...warning, peak: 7 }, undefined, undefined]
+    .map((fringe, i) => ({ app: 'orbiflow', deviceId: 'jets-test', ts: now - 1000 * (i + 1), print: 'jets', sig: '442',
+      chart: 'plane', frames: 120, skips: 0, pops: 0, diagnostics: { jetMotion: { ...base, fringe } },
+      ...(i === 2 && { anomalies: [alert] }) }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) })).json();
+  const read = async path => (await callApi(worker, env, path)).json();
+  const text = async path => (await callApi(worker, env, path)).text();
+  // Bypass ingestion to verify historical diagnostics in the SQL filter.
+  sqlite.prepare('UPDATE episodes SET diagnostics_json=? WHERE id=?').run(
+    JSON.stringify({ jetMotion: { ...base, fringe: { ...warning, patches: 10 } } }), ids[6]);
+  const expected = [measured, one, warning, warning, undefined, undefined, undefined];
+  for (const compact of [0, 1]) {
+    const { episodes: rows } = await read('/api/episodes?compact=' + compact);
+    assert.deepEqual(rows.map(e => (compact ? e : e.diagnostics).jetMotion.fringe), expected);
+    assert.ok(rows.every(e => e.jetMotion.patches === 36 && !e.skips && !e.pops));
+    assert.deepEqual((await read('/api/episodes?onlyIssues=1&compact=' + compact)).episodes.map(e => e.id), ids.slice(2, 4));
+  }
+  assert.deepEqual((await read('/api/episodes?anomalyKind=sampled-scene-fringe')).episodes.map(e => e.id), [ids[2]]);
+  const agent = await read('/agent.json');
+  assert.deepEqual(agent.recentVisualEpisodes.map(e => e.id), [ids[3]]);
+  assert.deepEqual(agent.recentAnomalyEpisodes[0].diagnostics.jetMotion.fringe, warning);
+  assert.deepEqual(agent.recentAnomalyEpisodes[0].anomalies, [alert]);
+  assert.equal(agent.kpis.anomalyKinds['sampled-scene-fringe'], 1);
+  assert.match(await text('/api/export?format=csv'), /jetMotion\.fringe\.patches,jetMotion\.fringe\.ridges,jetMotion\.fringe\.peak/);
+  for (const route of ['/agent.md', '/api/export?format=md', '/api/episodes/' + ids[2] + '?format=md']) {
+    assert.match(await text(route), /Bright two-pixel ridges before bloom · 2\/18 patches · peak contrast 25\/255/);
+  }
+});
+
 test('pan-drift distinguishes measured, excluded and unknown coverage on compact, detail and report reads', async () => {
   const now = 1796700000000;
   const { worker, env } = makeTestEnv(now);
@@ -6114,6 +6152,63 @@ test('visual measurements survive alert cooldown in Issues, recent replays and b
   const brief = await (await callApi(worker, env, '/agent.md?app=orbiflow&recent=1')).text();
   assert.match(brief.split('## Visual measurements')[1]?.split('\n## ')[0] || '', /2\/3 checked/);
   assert.doesNotMatch(await (await callApi(worker, env, '/agent.md?print=jets')).text(), /## Visual measurements/);
+});
+
+test('Time + Color tab jumps survive missing events without creating skips, pops or extra detector hits', async () => {
+  const { worker, env, sqlite, now } = makeTestEnv();
+  const read = async path => (await callApi(worker, env, path)).json();
+  const clean = { checked: 1, jumps: 0, maxPx: 1 };
+  const shifted = { checked: 2, jumps: 1, maxPx: 33 };
+  const alert = { kind: 'tc-tab-jump', tRelMs: 10, severity: 'medium', source: 'tc-tabs', offsetPx: -33, score: 33, thresh: 1 };
+  const transportTrim = { v: 1, reason: 'outbox', originalBytes: 78124, traceDropped: 2,
+    swipesDropped: 0, anomaliesDropped: 1, popsDropped: 0, skipsDropped: 0 };
+  const episodes = [
+    // DOM-only measurements must survive a short exit, even without a trace.
+    { reason: 'hidden', diagnostics: { tcTabs: { ...clean, extra: 'drop' } } },
+    { reason: 'pagehide', diagnostics: { tcTabs: shifted } },
+    { primaryAction: 'tc-tab', actions: ['tc-tab'], diagnostics: { tcTabs: shifted }, anomalies: [alert],
+      trace: [{ op: 'tc-tab', t: 10, from: 'color', to: 'time' }] },
+    { anomalyCount: 1, diagnostics: { tcTabs: shifted, transportTrim } },
+    { diagnostics: { tcTabs: { ...clean, checked: 0 } } },
+    { diagnostics: { tcTabs: { ...clean, maxPx: 2 } } },
+    { diagnostics: { tcTabs: { ...shifted, jumps: 3 } } },
+    {}, {},
+  ].map((fields, i) => ({ deviceId: 'tabs-test', app: 'orbiflow', sig: '332', chart: 'disc', print: 'jets',
+    frames: 0, skips: 0, pops: 0, durationMs: 50, ...fields, ts: now - 1000 * (i + 1) }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) })).json();
+  assert.equal(ids.length, episodes.length);
+  // Historical, inconsistent diagnostics must not pass the SQL issue filter.
+  const update = sqlite.prepare('UPDATE episodes SET diagnostics_json=? WHERE id=?');
+  update.run(JSON.stringify({ tcTabs: { ...shifted, jumps: '1' } }), ids[7]);
+  update.run(JSON.stringify({ tcTabs: { ...shifted, maxPx: 1 } }), ids[8]);
+  for (const compact of [0, 1]) {
+    const { episodes: rows } = await read('/api/episodes?compact=' + compact);
+    assert.deepEqual(rows.map(row => (compact ? row : row.diagnostics).tcTabs),
+      [clean, shifted, shifted, shifted, ...Array(5).fill(undefined)]);
+    assert.ok(rows.every(row => !row.skips && !row.pops));
+    assert.deepEqual(rows[2].anomalies, [alert]);
+    assert.equal(rows[3].anomalyCount, 1);
+    assert.deepEqual(rows[3].anomalies, []);
+    const issues = await read('/api/episodes?onlyIssues=1&compact=' + compact);
+    assert.deepEqual(issues.episodes.map(row => row.id), ids.slice(1, 4));
+  }
+  for (const q of ['anomalyKind=tc-tab-jump', 'action=tc-tab']) {
+    const { episodes: rows } = await read('/api/episodes?' + q);
+    assert.deepEqual(rows.map(row => row.id), [ids[2]]);
+    assert.equal(rows[0].trace[0].from, 'color');
+    assert.equal(rows[0].trace[0].to, 'time');
+  }
+  const agent = await read('/agent.json?app=orbiflow');
+  assert.deepEqual(agent.recentVisualEpisodes.map(ep => ep.id), [ids[1]]);
+  assert.deepEqual(agent.recentVisualEpisodes[0].diagnostics.tcTabs, shifted);
+  const detail = await (await callApi(worker, env, '/api/episodes/' + ids[0] + '?format=md')).text();
+  assert.match(detail, /Time \+ Color tabs · 0 of 1 switch shifted vertically over 1 CSS px · max 1 CSS px/);
+  for (const path of ['/agent.md?app=orbiflow', '/api/export?format=md&app=orbiflow']) {
+    const md = await (await callApi(worker, env, path)).text();
+    assert.match(md, /tc-tab-jump.*offsetPx=-33/);
+    assert.match(md, /1 of 2 switches shifted vertically over 1 CSS px · max 33 CSS px.*0 samples retained/);
+    assert.match(md.split('## Visual measurements')[1] || '', /Time \+ Color tabs · 1 of 2 switches/);
+  }
 });
 
 test('cut joins keep measured zeros and handle coverage together in detail, compact and agent reads', async () => {

@@ -77,6 +77,7 @@ const diagnostics = {
   playBoundary: { atMs: 18, before: null, total: 1 },
   zoomRange: { start: 1, min: 1, max: 16, end: 16 },
   cutBands: { checked: 3, handleEnds: 2, jagged: 1, jaggedEnds: 1, maxPx: 3.1 },
+  tcTabs: { checked: 2, jumps: 1, maxPx: 15.5 },
   surfaceAliasQueued: 2, surfaceAliasChecks: 1, surfaceAliasRisks: 1,
   copyChecks: 4, unalignedChecks: 2, layoutChecks: 2, figureChecks: 3,
   patternViewportFits: 0, surfaceViewportFits: 1, longTasks: 2, maxLongTaskMs: 189,
@@ -118,12 +119,16 @@ test('visual-only views appear before and after storage without adding a skip or
   const cases = [
     { pops: 1 }, ...visual.anomalies.map(a => ({ anomalies: [a] })),
     { diagnostics: { cutBands: diagnostics.cutBands } },
+    { diagnostics: { tcTabs: diagnostics.tcTabs } },
+    { anomalies: [{ kind: 'tc-tab-jump', source: 'tc-tabs', offsetPx: -15.5 }] },
     { diagnostics: { surfaceAliasQueued: 2, surfaceAliasChecks: 1, surfaceAliasRisks: 1 } },
     { blankFramesMode: 'window-delta', blankFrames: 1, blankProbes: 1 },
     { frames: 1, ghostMax: 0.4 }, { frames: 1, fidWorstGrade: 'soft' }, { frames: 1, fidGrade: 'blurry' },
     { frames: 3, ghostSamples: 3, ghostFrames: 0, generatorMarks: marks },
   ].map((e, i) => ({ ...e, sig: 'case' + i, skips: 0 }));
   const clean = [{}, { frames: 1, ghostMax: 0.39 }, { frames: 0, ghostMax: 1, fidGrade: 'soft' },
+    { diagnostics: { tcTabs: { checked: 1, jumps: 0, maxPx: 1 } } },
+    { diagnostics: { tcTabs: { checked: 1, jumps: 1, maxPx: 0 } } },
     { anomalyCount: 3, anomalies: [{ kind: 'cold-start-hitch' }, { kind: 'noop-click' }, { kind: 'shown-gap' }] },
     { blankFrames: 1, blankProbes: 2 }, { diagnostics: { loadContext } }, { intervalWorstMs: 600 },
     { diagnostics: { cutBands: { jagged: 1 }, surfaceAliasRisks: 1 } }];

@@ -22,6 +22,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     childFrames: 30, childClockMs: 400, childSimMs: 200, childSteps: 30,
     fixedFrames: 22, pairs: 3, unmatchedPairs: 2, observedMs: 250, travelPx: 5, patches: 36 };
   const quiet = { ...base, skips: 0, skipRuns: 0, lostPictures: 0, pops: 0, anomalyCount: 0 };
+  const tabSwitches = { checked: 2, jumps: 1, maxPx: 33 };
   const surface = {
     cutBands: { jagged: 2, checked: 5, jaggedEnds: 1, handleEnds: 2, maxPx: 0.7 },
     surfaceAliasQueued: 4, surfaceAliasChecks: 3, surfaceAliasRisks: 1,
@@ -63,6 +64,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     // instantaneous comparisons, and legacy episodes with no observations.
     { ...jets, id: 213, sig: '442', chart: 'plane', producer: 'human', diagnostics: { jetMotion: { ...motion, solver: 'flat',
       minShortPx: 400, maxShortPx: 800, travelPct: 1, dyeReads: 10, dyeRequests: 12,
+      fringe: { patches: 18, ridges: 4, peak: 25 },
       tcInk: { samples: 4, pairs: 20, error: 6.4, peak: 10.5, moving: 12, moveError: 8, stillError: 4,
         delayed: 12, delayError: 7, maxLag: 1.5 },
       picturePairs: 60, pictureHeld: 12, pictureMaxRun: 4, pictureUnclear: 7, pictureMs: 1000,
@@ -70,12 +72,14 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...jets, id: 214, jetMotion: { ...motion, clockMs: 0, simMs: 0, childClockMs: 0,
       childSimMs: 0, observedMs: 0, travelPx: 0, pairs: 0, patches: 0 } },
     { ...jets, id: 215, sig: '442', chart: 'plane', jetMotion: { ...motion, solver: 'flat', simMs: 0, travelPx: 0,
+      fringe: { patches: 9, ridges: 0, peak: 4 },
       tcInk: { samples: 1, pairs: 8, error: 0, peak: 0, moving: 0, stillError: 0, delayed: 0 },
       picturePairs: 3, pictureHeld: 3, pictureMaxRun: 3, pictureUnclear: 0, pictureMs: 50,
       pictureFixedPairs: 0, pictureFixedHeld: 0, pictureFixedMs: 0 } },
-    { ...jets, id: 216, skips: 0, anomalyCount: 1,
-      anomalies: [{ tRelMs: 500, kind: 'sampled-scene-pulse', severity: 'low', score: 8, thresh: 4 }],
-      jetMotion: { ...motion,
+    { ...jets, id: 216, skips: 0, anomalyCount: 2,
+      anomalies: [{ tRelMs: 500, kind: 'sampled-scene-pulse', severity: 'low', score: 8, thresh: 4 },
+        { tRelMs: 500, kind: 'sampled-scene-fringe', severity: 'low', source: 'scene', score: 25, thresh: 8 }],
+      jetMotion: { ...motion, fringe: { patches: 18, ridges: 4, peak: 25 },
         picturePairs: 16, pictureHeld: 0, pictureMaxRun: 0, pictureUnclear: 0, pictureMs: 266.667,
         pictureFixedPairs: 16, pictureFixedHeld: 0, pictureFixedMs: 266.667,
         pictureDeltaRuns: 2, pictureDeltaMedian: 0.25, pictureDeltaPeak: 2 } },
@@ -103,6 +107,10 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...quiet, id: 227, fidelity: { imageSamples: 1, imgSharpness: 0, centerBlurRatio: 1, lumaMean: 0, lumaStd: 0 } },
     { ...quiet, id: 228, imageSamples: 3, lumaMean: 0.25, imgSharpness: 0.45,
       blankFramesMode: 'window-delta', blankFrames: 0, blankProbes: 0 },
+    { ...quiet, id: 229, primaryAction: 'tc-tab', frames: 0, tcTabs: { checked: 1, jumps: 0, maxPx: 1 } },
+    { ...quiet, id: 230, primaryAction: 'tc-tab', frames: 0, tcTabs: tabSwitches, anomalyCount: 1,
+      anomalies: [{ tRelMs: 10, kind: 'tc-tab-jump', severity: 'medium', source: 'tc-tabs', offsetPx: -33, score: 33, thresh: 1 }] },
+    { ...quiet, id: 231, primaryAction: 'tc-tab', frames: 0, tcTabs: tabSwitches, anomalyCount: 1, anomalies: [] },
     { ...base, id: 217, skips: 0, verySlowFrames: 1, intervalWorstMs: 42, longDrawGap: true,
       anomalyCount: 1, anomalies: [{ tRelMs: 500, kind: 'draw-gap', severity: 'low',
         durationMs: 42, score: 42, thresh: 33.333, source: 'pane' }] },
@@ -116,6 +124,10 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     if (pathname === '/api/episodes') return route.fulfill({ json: { episodes, total: episodes.length } });
     if (pathname === '/api/episodes/202') return route.fulfill({ status: 200, contentType: 'application/json', body: '{' });
     const ep = episodes.find(x => pathname === '/api/episodes/' + x.id);
+    if (ep?.tcTabs) {
+      const { tcTabs, ...fields } = ep;
+      return route.fulfill({ json: { ...fields, diagnostics: { tcTabs } } });
+    }
     if (ep?.id === 221) return route.fulfill({ json: { ...quiet, id: 221, frames: 0, mode: 'surface', diagnostics: surface } });
     return ep ? route.fulfill({ json: ep }) : route.continue();
   };
@@ -141,6 +153,16 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     assert.equal(await row(219).locator('.badge-webkit').count(), 0);
     assert.equal(await row(17894).locator('.badge-webkit').count(), 0);
     assert.deepEqual(await row(220).locator('.badge-webkit').allTextContents(), ['WebKit · 1 late start']);
+    assert.equal(await page.textContent('#filter-anomaly option[value="tc-tab-jump"]'), 'Time + Color tab jump');
+    for (const id of [229, 230]) assert.equal(await row(id).locator('.sample-badge').count(), 0);
+    assert.match(await row(230).textContent(), /0 skips[\s\S]*1 Time \+ Color tab jump/);
+    assert.deepEqual(await row(231).locator('.sample-badge').allTextContents(), ['Time + Color tab shifts · 1/2']);
+    await open(229);
+    assert.match(await page.textContent('#inspector-tc-tabs'), /0 of 1 switch shifted vertically over 1 CSS px/);
+    await close();
+    await open(231);
+    assert.deepEqual(await page.locator('#inspector-body .sample-badge').allTextContents(), ['Time + Color tab shifts · 1/2']);
+    await close();
     const risks = ['Jagged cut joins · 2/5', 'Surface aliasing risk · 1/3 crops'];
     assert.deepEqual(await row(221).locator('.sample-badge').allTextContents(), risks);
     assert.match(await row(222).textContent(), /0 skips[\s\S]*1 blank reading in 8 probes/);
@@ -184,12 +206,17 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await open(18824);
     assert.match(await jetPanel.textContent(), /Unmeasured in this episode/);
     await close();
+    assert.deepEqual(await row(213).locator('.sample-badge').allTextContents(), ['Bright two-pixel ridges · 4/18 tiles']);
+    assert.equal(await row(216).locator('.sample-badge').count(), 0);
+    assert.match(await row(216).textContent(), /1 Bright two-pixel ridges/);
     await open(214);
+    assert.equal(await jetPanel.locator('#inspector-fringe').count(), 0);
     assert.equal(await ink.count(), 0);
     assert.equal((await jetPanel.textContent()).match(/Unmeasured/g)?.length, 3);
     assert.match(await jetPanel.textContent(), /Rendered scene unmeasured/);
     await close();
     await open(215);
+    assert.match(await jetPanel.textContent(), /0\/9 patches · peak contrast 4\/255/);
     assert.match(await ink.textContent(), /mean error 0 · peak sample mean 0[\s\S]*Still view · 0 \(8 pairs\)/);
     assert.doesNotMatch(await ink.textContent(), /Moving view|Delayed subset|max lag/);
     assert.match(await jetPanel.textContent(), /Simulation · 0 simulated s\/s/);
@@ -200,6 +227,8 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await close();
     assert.match(await row(216).textContent(), /Uneven scene updates/);
     await open(216);
+    const fringe = page.locator('#inspector-body .trace-item', { hasText: 'sampled-scene-fringe' });
+    assert.match(await fringe.textContent(), /Visibility and cause are unknown.*peak contrast 25\/255 · threshold 8\/255/s);
     await checkFits(jetPanel);
     assert.match(await jetPanel.textContent(), /0\.25 median, 2 peak RGB levels per draw\s+2 qualifying runs/);
     assert.match(await page.textContent('#inspector-body'), /at least four times the median/);
@@ -212,6 +241,15 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await close();
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      await open(230);
+      const tabs = page.locator('#inspector-tc-tabs');
+      assert.match(await tabs.textContent(), /1 of 2 switches shifted vertically over 1 CSS px\s*Max 33 CSS px/);
+      assert.equal(await page.locator('#inspector-body .sample-badge').count(), 0);
+      const jump = page.locator('#inspector-body .trace-item', { hasText: 'tc-tab-jump' });
+      assert.match(await jump.textContent(), /Time \+ Color tab jump.*offset -33 CSS px/s);
+      await checkFits(tabs);
+      await tabs.screenshot({ path: path.join(screenshotDir, 'tc-tabs-' + profile.id + '.png') });
+      await close();
       await open(221);
       const image = page.locator('#inspector-body .drawer-section', { has: page.locator('#inspector-blank') });
       await checkFits(image);
@@ -263,6 +301,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       assert.match(await page.textContent('#inspector-subtitle'), /Producer · human/);
       await checkFits(jetPanel);
       const summary = await jetPanel.textContent();
+      assert.match(summary, /Bright two-pixel ridges before bloom · 4\/18 patches · peak contrast 25\/255/);
       const tc = await ink.textContent();
       assert.match(tc, /mean error 6\.4 · peak sample mean 10\.5/);
       assert.match(tc, /Approximate absolute RGB difference.*0–255/);

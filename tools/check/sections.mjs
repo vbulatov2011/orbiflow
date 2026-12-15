@@ -174,6 +174,7 @@ export const FILES = [
   'fluid/under-time-color-a-stroke-of-the-pencil-is-laid-again-in.mjs',
   'fluid/under-an-offset-in-time-a-stroke-of-the-pencil-comes-round.mjs',
   'ui/pencil-and-mouse-hover-in-time-color.mjs',
+  'ui/time-color-tab-telemetry.mjs',
   'ui/the-key-of-time-color-stands-in-the-bar-at-the-left-of-the.mjs',
   'ui/a-stopped-picture-takes-an-offset-at-once-and-stands-still.mjs',
   'ui/a-generator-under-the-pointer-is-lit-with-every-copy-of-it.mjs',
@@ -252,5 +253,6 @@ export const FILES = [
   'motion/clocks-keep-animating-while-zooming.mjs',
   'motion/play-starting-pace-in-screen-pixels.mjs',
   'motion/play-on-riemann-sphere-spins-about-sphere-axis.mjs',
+  'fluid/zoomed-jets-fringes.mjs',
 ];
 for (const f of FILES) await import(new URL(f, import.meta.url).href);

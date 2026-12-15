@@ -187,7 +187,7 @@ export function tcKeyOff(m, base, { still = false, a = tcGet() } = {}) {
  *   overlay    tc-over.js's overlay: show(M), hide()
  *   noFluid()  the print that is up has no fluid (the Clocks, the Scrolls)
  *   still()    it stands still (the Scrolls): the card has the colours alone, and no tab for time
- *   onOpen(), onClose(), onChange()
+ *   onOpen(), onClose(), onChange(), onTabSwitch({ from, to, offsetPx })
  */
 export function createTcDialog(deps) {
   const pop = deps.pop;
@@ -553,6 +553,20 @@ export function createTcDialog(deps) {
     return Array.isArray(src[gen]) && src[gen].length === n ? src[gen].slice() : permId(n);
   };
 
+  // Only measure an actual switch in a visible card. It replaces the
+  // buttons, so compare each one with its own replacement. Ignore the
+  // deliberate reset of the card's scroll position.
+  function tabPositions() {
+    if (!deps.onTabSwitch || !open || moving || pop.hidden || document.hidden) return null;
+    const tops = [];
+    for (const which of ['color', 'time']) {
+      const rect = pop.querySelector('#tc-tab-' + which)?.getBoundingClientRect?.();
+      if (!rect || !rect.width || !rect.height || !Number.isFinite(rect.top)) return null;
+      tops.push(rect.top + pop.scrollTop);
+    }
+    return tops;
+  }
+
   pop.addEventListener('click', (ev) => {
     const t = ev.target instanceof Element ? ev.target.closest('[data-act]') : null;
     // (a gray count: there is nothing to set there. The press is not dead: the card's line says why for a moment,
@@ -580,7 +594,21 @@ export function createTcDialog(deps) {
     }
     const actName = t.dataset.act, val = Number(t.dataset.val), gen = Number(t.dataset.gen);
     if (actName === 'close') { close(true); return; }
-    if (actName === 'tab') { tab = t.dataset.tab === 'color' ? 'color' : 'time'; pop.scrollTop = 0; render(true); const el = pop.querySelector('#tc-tab-' + tab); if (el) el.focus({ preventScroll: true }); return; }
+    if (actName === 'tab') {
+      const from = tab, to = t.dataset.tab === 'color' ? 'color' : 'time';
+      const before = from !== to && tabPositions();
+      tab = to;
+      pop.scrollTop = 0;
+      render(true);
+      const el = pop.querySelector('#tc-tab-' + tab);
+      if (el) el.focus({ preventScroll: true });
+      const after = before && tab === to && tabPositions();
+      if (after) {
+        const [a, b] = after.map((y, i) => y - before[i]);
+        deps.onTabSwitch({ from, to, offsetPx: Math.abs(a) >= Math.abs(b) ? a : b });
+      }
+      return;
+    }
     if (actName === 'set') setSet(val);
     else if (actName === 'n' || actName === 'm') setCount(actName, val);
     else if (actName === 'col' || actName === 'time') setOffset(actName, gen, val);

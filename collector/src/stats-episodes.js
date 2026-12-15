@@ -4,6 +4,8 @@ import { surfaceAliasCounts, describeAliasCrops } from '../../tools/jerk-daily/l
 import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
 import { skipMeterReading, describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { readPlayBoundary } from '../../tools/jerk-daily/lib/play-boundary.mjs';
+import { FRINGE_PATCH_LIMIT, FRINGE_CONTRAST } from '../../tools/jerk-daily/lib/fringe.mjs';
+import { readTcTabs, describeTcTabs, TC_TAB_LIMIT_PX } from '../../tools/jerk-daily/lib/tc-tabs.mjs';
 import { readCutBands, describeCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { tailSkipsOf } from '../../tools/jerk-daily/lib/hidden-tail.mjs';
 import { dragEvidence } from '../../tools/jerk-daily/lib/drag.mjs';
@@ -152,11 +154,38 @@ function emptyGeneratorSql(p) {
     ELSE 0 END)`;
 }
 
+// A jump can outlive its event in the bounded history. Match readTcTabs
+// for positive results, including rows that predate ingestion checks.
+function tabJumpSql(p) {
+  const doc = p + 'diagnostics_json';
+  const value = key => `json_extract(${doc}, '$.tcTabs.${key}')`;
+  return `(CASE WHEN instr(${doc}, '"tcTabs"') AND json_valid(${doc}) THEN
+    json_type(${doc}, '$.tcTabs.checked') = 'integer' AND ${value('checked')} BETWEEN 1 AND 100000
+    AND json_type(${doc}, '$.tcTabs.jumps') = 'integer' AND ${value('jumps')} BETWEEN 1 AND ${value('checked')}
+    AND json_type(${doc}, '$.tcTabs.maxPx') IN ('integer','real')
+    AND ${value('maxPx')} > ${TC_TAB_LIMIT_PX} AND ${value('maxPx')} <= 100000
+    ELSE 0 END)`;
+}
+
+// Match positive readFringe evidence if the anomaly history filled up.
+// Detector filters and event totals still count only retained events.
+function fringeSql(p) {
+  const doc = p + 'diagnostics_json';
+  const keys = ['patches', 'ridges', 'peak'];
+  const [patches, ridges, peak] = keys.map(k => `json_extract(${doc}, '$.jetMotion.fringe.${k}')`);
+  return `(CASE WHEN instr(${doc}, '"fringe"') AND json_valid(${doc}) THEN
+    json_extract(${doc}, '$.jetMotion.v') = 1
+    AND ${keys.map(k => `json_type(${doc}, '$.jetMotion.fringe.${k}') = 'integer'`).join(' AND ')}
+    AND ${patches} BETWEEN 9 AND 1000000 AND ${patches} % 9 = 0
+    AND ${ridges} BETWEEN ${FRINGE_PATCH_LIMIT} AND ${patches} AND ${peak} BETWEEN ${FRINGE_CONTRAST} AND 255
+    ELSE 0 END)`;
+}
+
 // Preserve the diagnostic measurements ahead of routine grade flags in
 // the brief. Zero is the sole negative result, including missing fields.
 export function visualPrioritySql(alias = '') {
   const p = alias ? alias + '.' : '';
-  return `(CASE WHEN ${surfaceRiskSql(alias)} OR ${emptyGeneratorSql(p)} THEN 2
+  return `(CASE WHEN ${surfaceRiskSql(alias)} OR ${tabJumpSql(p)} OR ${fringeSql(p)} OR ${emptyGeneratorSql(p)} THEN 2
     WHEN ${softGradeSql(alias)} OR ${p}ghost_max >= 0.40 THEN 1 ELSE 0 END)`;
 }
 
@@ -320,6 +349,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"copyChecks"%' OR diagnostics_json LIKE '%"layoutChecks"%'
          OR diagnostics_json LIKE '%"skipMeter"%' OR diagnostics_json LIKE '%"zoomRange"%'
          OR diagnostics_json LIKE '%"playBoundary"%' OR diagnostics_json LIKE '%"cutBands"%'
+         OR diagnostics_json LIKE '%"tcTabs"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -363,7 +393,8 @@ export const COMPACT_EPISODE_SELECT = `
            '$.skipMeter',
            '$.zoomRange',
            '$.playBoundary',
-           '$.cutBands'
+           '$.cutBands',
+           '$.tcTabs'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -665,6 +696,8 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (playBoundary) base.playBoundary = playBoundary;
         const cutBands = readCutBands(d[38]);
         if (cutBands) base.cutBands = cutBands;
+        const tcTabs = readTcTabs(d[39]);
+        if (tcTabs) base.tcTabs = tcTabs;
         if (['jets', 'fluid'].includes(base.print) && Number.isFinite(zr?.min) &&
             Number.isFinite(zr?.max) && zr.min !== zr.max) base.jetsZoomChanged = true;
       }
@@ -688,6 +721,11 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     else delete parsedDiag.surfaceView;
   }
   // Validate the same groups on full reads as in the compact projection.
+  if ('tcTabs' in parsedDiag) {
+    const tabs = readTcTabs(parsedDiag.tcTabs);
+    if (tabs) parsedDiag.tcTabs = tabs;
+    else delete parsedDiag.tcTabs;
+  }
   if ('cutBands' in parsedDiag) {
     const bands = readCutBands(parsedDiag.cutBands);
     if (bands) parsedDiag.cutBands = bands;
@@ -1016,6 +1054,7 @@ export function formatEpisodeMarkdown(ep) {
     `- **View:** sig=\`${ep.sig || '-'}\`, kind=\`${ep.kind || '-'}\`, print=\`${ep.print || '-'}\`, chart=\`${ep.chart || '-'}\`, mode=\`${ep.mode || '-'}\`, jetsLook=\`${ep.jetsLook || '-'}\`, zoom=${ep.zoom}, tier=${tierLabel}, toy=${ep.toy ? 1 : 0}, decomposing=${ep.decomposing ? 1 : 0}, playing=${ep.playing ? 1 : 0}`,
     ...(ep.markFace ? [`- **Calculated top bar** · \`${ep.markFace}\``] : []),
     ...(ep.diagnostics?.skipMeter ? [`- **Counter at flush** · ${describeSkipMeter(ep.diagnostics.skipMeter)}. Counts accumulate since reset. Canvas timing ends at text submission. Display timing is separate.`] : []),
+    ...(ep.diagnostics?.tcTabs ? [`- ${describeTcTabs(ep.diagnostics.tcTabs)}`] : []),
     ...(ep.diagnostics?.cutBands ? [`- **Cut bands** · ${describeCutBands(ep.diagnostics.cutBands)}. Settled mesh sample only.`] : []),
     ...(ep.diagnostics?.playBoundary?.before != null ? [`- **Skip reports** · ${ep.diagnostics.playBoundary.before} before the first Play start at +${ep.diagnostics.playBoundary.atMs} ms · ${ep.skips - ep.diagnostics.playBoundary.before} at or after. Timing alone cannot establish a cause.`] : []),
     ...(ep.trace || []).filter(s => s.op === 'pointer-motion').map(s =>

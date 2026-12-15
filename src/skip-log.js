@@ -15,6 +15,7 @@ import { createTelemetryTransport, createGestureCaptureController } from './skip
 import { limitTouchPaths } from '../collector/src/touch-path.js';
 import { createLoadContext } from './load-context.js';
 import { usesClockCopies } from './motifs.js';
+import { TC_TAB_LIMIT_PX } from '../tools/jerk-daily/lib/tc-tabs.mjs';
 
 export {
   DEFAULT_TELEMETRY_ENDPOINT, DEFAULT_DASHBOARD_URL, SKIP_LOG_STORAGE_KEY, SKIP_LOG_OUTBOX_KEY, SKIP_LOG_ENDPOINT_KEY,
@@ -463,6 +464,7 @@ export function createSkipLogger(deps = {}) {
   const maxPointerObservations = 16;
   let pointerObservations = 0, traceDropped = 0;
   let firstPlayMs = null;
+  let tcTabs = null;
   function pushTrace(step) {
     if (!step) return;
     if (step.op === 'pointer-motion') {
@@ -1167,6 +1169,7 @@ export function createSkipLogger(deps = {}) {
     gestureCapture.splitPointers();
     pointerObservations = traceDropped = 0;
     firstPlayMs = null;
+    tcTabs = null;
     deps.resetFidelityWindow?.();
     deps.resetSkipMeterWindow?.({ keepPending });
     deps.resetPresentation?.();
@@ -1674,6 +1677,7 @@ export function createSkipLogger(deps = {}) {
         if (Number.isSafeInteger(fid?.[key])) diagnostics[key] = fid[key];
       }
     }
+    if (tcTabs) diagnostics.tcTabs = { ...tcTabs };
     for (const key of ['patternViewportFits', 'surfaceViewportFits']) {
       if (Number.isSafeInteger(fid?.[key])) diagnostics[key] = fid[key];
     }
@@ -1975,6 +1979,23 @@ export function createSkipLogger(deps = {}) {
     if (op === 'play' && detail?.to === 'on') noteInteractionStart('play');
     consecutiveSmoothPeriodic = 0; hasUiEventInEpisode = true;
     const step = formatUiEventStep(op, detail, tNow, episodeStartMs);
+    // The tabs are DOM controls. A jump can occur without a single
+    // canvas draw. Preserve measured coverage even if the trace is full.
+    if (op === 'tc-tab' && Number.isFinite(detail?.offsetPx) && Math.abs(detail.offsetPx) <= 100000 &&
+        ((step.from === 'time' && step.to === 'color') || (step.from === 'color' && step.to === 'time'))) {
+      const offsetPx = round2(detail.offsetPx), px = Math.abs(offsetPx);
+      tcTabs ??= { checked: 0, jumps: 0, maxPx: 0 };
+      tcTabs.checked++;
+      tcTabs.maxPx = Math.max(tcTabs.maxPx, px);
+      if (px > TC_TAB_LIMIT_PX) {
+        tcTabs.jumps++;
+        if (episodeExtraAnomalies.length < 16) episodeExtraAnomalies.push({
+          t: tNow, tRel: step.t, kind: 'tc-tab-jump', severity: 'medium',
+          source: 'tc-tabs', offsetPx, score: px, thresh: TC_TAB_LIMIT_PX,
+        });
+        scheduleFlush();
+      }
+    }
     if (op === 'play' && detail?.to === 'on') {
       firstPlayMs ??= step.t; // also when the trace has no slots left
       gestureCapture.startCamera(op, detail.startedAt, step);

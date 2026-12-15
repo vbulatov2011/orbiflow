@@ -18,6 +18,7 @@
 // groups" = frieze groups, "star" = ∗, "infinity" = ∞), and one note often mixes a complaint, a wish and a question.
 import { describeAliasCrops } from './surface-alias.mjs';
 import { describeCutBands, matchesCutSelection } from './cut-bands.mjs';
+import { TC_TAB_LIMIT_PX, readTcTabs, describeTcTabs } from './tc-tabs.mjs';
 import { describeSkipMeter } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { slimPresentation } from './presentation.mjs';
@@ -29,6 +30,7 @@ import { panHint, panCheck, matchesPan, strongestPanAlert } from './pan-drift.mj
 import { param, sameSurface, surfaceGroup, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
 import { dyeExtras, jetRates } from './jet-motion.mjs';
 import { generatorReading } from './generator-marks.mjs';
+import { FRINGE_PATCH_LIMIT, readFringe, describeFringe } from './fringe.mjs';
 import { backgroundReading } from './jets-background.mjs';
 
 // A sibling part that may not be written yet (lib/baselines.mjs, lib/builds.mjs): its module, or null while its file is
@@ -385,11 +387,30 @@ export function selectPageNotes(notes = [], episodes = [], config) {
 // note that says both "jerky" and "button" is a jerk note. Jerk and visual words preceded by a negation within three
 // words ("no skips", "not one skip", "isn't blurry") do not count, unless the rule is itself negative.
 const R = (cat, tag, w, re, opt = {}) => ({ cat, tag, w, re, ...opt });
+// "Any permutation" can be the row that moves the controls. Look for
+// a position complaint in the same sentence as the two tab names.
+const TC_PAIR = /\b(?:time(?: tab)?\s*(?:\+|and|plus|to|&)\s*colou?r|colou?r(?: tab)?\s*(?:\+|and|plus|to|&)\s*time)\b/i;
+const TC_SHIFT = /\b(?:tabs?|dialogs?|sheet|pop-?up|card)(?: (?:it|they|is|are|keeps?|still|actually|really))* (?:jump(?:s|ed|ing)?|shift(?:s|ed|ing)?|mov(?:es?|ed|ing) (?:up|down|vertically)|chang(?:es?|ing) height)\b(?! (?:to|left|right|horizontally|sideways)\b)/i;
+const TC_ALIGN = /\btabs? (?:should )?(?:stay|remain) (?:at )?(?:the )?same (?:height|vertical position)\b/i;
+function tabShiftAt(text) {
+  if (!TC_PAIR.test(text)) return -1;
+  for (const { 0: phrase, index } of text.matchAll(/[^.!?]+/g)) {
+    if (!TC_PAIR.test(phrase)) continue;
+    const movement = phrase.search(TC_SHIFT);
+    if (movement >= 0 && !negated(phrase, movement)) return index + movement;
+    const align = phrase.search(TC_ALIGN);
+    if (align >= 0 && (/\b(?:i want|please|should|make sure|keep)\b/i.test(phrase) ||
+        /^\s*switch between\b/i.test(phrase))) return index + align;
+  }
+  return -1;
+}
+
 // A problem with the solver must concern copies at different phases or
 // colours. A request to display a discrepancy meter alone is a feature.
 const TC_CONTEXT = /\btime(?:\s*(?:\+|and)\s*colou?r|[- ](?:delay|offset|shift)s?)\b|(?:\bplus\s+|\+\s*)?(?:\b1\s*\/\s*2|½|\b(?:one |a )?half)[- ](?:time|(?:a |the )?period)\b/i;
 const SEAM_WORDS = /\bnoisy (?:edges?|lines?|pixels?|picture|image|rendering)\b|\b(?:render\w*|picture|image|pixels?|edges?)\b[^.]{0,60}?\bnoisy\b|\bdirt(?:y|iness)\b|\bstray\b|\bweird (?:stripes|circles|dots|lines)\b|\bbreaks? in (?:the )?(?:rendering|diagram|pattern)\b|\bobvious breaks?\b|\bseams?\b|\bblack holes?\b|\bsome dots\b/i;
 const RULES = [
+  R('visual', 'jets-fringe', 3, /\b(?:fringing|(?:bright|white) fringes?)\b/gi),
   R('visual', 'jets-background', 3, /\b(?:never|doesn't|don't|won't|does not|do not|will not) (?:quite |really |ever )?(?:turn|go|become|get) (?:exactly |fully |completely |truly |pure )*black\b|\b(?:background|ground) (?:isn't|is not|never is) (?:quite |really |exactly |fully |completely |truly |pure )*black\b/gi),
   // jerk: the motion is not smooth, what the skip counter is for
   R('jerk', 'skips', 3, /\bskip(?:s|ping|ped|py)?\b/gi),
@@ -617,6 +638,7 @@ function scoreText(raw) {
   const score = { jerk: 0, visual: 0, math: 0, ui: 0, feature: 0 };
   const tags = new Map(); // tag -> {cat, w, at}
   for (const rule of RULES) {
+    if (rule.tag === 'jets-fringe' && (!/\bjets?\b/i.test(text) || firstOf(PRINT_RULES, text) !== 'jets')) continue;
     if (rule.tag === 'jets-background' && !/\b(?:jets?|fluid)\b/i.test(text)) continue;
     if (rule.tag === 'tc-discrepancy' && !TC_CONTEXT.test(text)) continue;
     rule.re.lastIndex = 0;
@@ -625,6 +647,7 @@ function scoreText(raw) {
       if (m[0] === '') { rule.re.lastIndex++; continue; }
       const neg = !rule.noNeg && (rule.cat === 'jerk' || rule.cat === 'visual') && negated(text, m.index);
       if (neg) continue;
+      if (tag === 'jets-fringe' && /\b(?:avoid|prevent|reduce|test for|check for|look for) (?:any )?$/i.test(text.slice(0, m.index))) continue;
       if (tag === 'generator-visibility' &&
           /\b(?:can|could|should|please (?:make|have)|i want|i would like|i made|make|let) (?:the )?$/i.test(text.slice(0, m.index))) continue;
       // "Click to jump directly to that pace" describes the intended action.
@@ -677,6 +700,8 @@ function scoreText(raw) {
     if (!had) tags.set(tag, { cat: rule.cat, w: rule.w, at });
     else { had.w = Math.max(had.w, rule.w); had.at = Math.min(had.at, at); }
   }
+  const tabs = tabShiftAt(text);
+  if (tabs >= 0) tags.set('tc-tab-jump', { cat: 'visual', w: 3, at: tabs });
   // In a speed complaint, "mouse" describes the input. It should not combine
   // with "swipe" to turn a slowdown into a request for a new control.
   if (tags.has('pointer') && (tags.has('slow') || tags.has('sluggish'))) tags.get('pointer').w = 0;
@@ -958,7 +983,8 @@ export function classify(text) {
   let category = topCategory(score);
   const extra = [];
   const discrepancy = tags.has('tc-discrepancy');
-  const simulation = !discrepancy && slowSimulation(t);
+  const fringe = tags.has('jets-fringe');
+  const simulation = !fringe && !discrepancy && slowSimulation(t);
   if (simulation) {
     extra.push(['simulation-speed', t.search(/\b(?:slow|slowly|slowness)\b/i)]);
     // The general "too slowly" speed tag alone used to move a report
@@ -994,8 +1020,9 @@ export function classify(text) {
   // the meter counting skips he says he does not see: about the meter, not about jerk he saw
   if (falseAlarm && category === 'jerk' && !['stutter', 'jitter', 'choppy', 'sluggish', 'jerk'].some((k) => tags.has(k))) category = 'other';
 
-  // A request to also display the error must keep the observed fault.
-  if (discrepancy) category = 'visual';
+  // A request to change the controls or display the error must keep the observed fault.
+  const tabs = tags.has('tc-tab-jump');
+  if (discrepancy || tabs || fringe) category = 'visual';
   // a retraction ("never mind, that was the old version") or praise with no complaint left
   const complaint = (sc) => Math.max(sc.jerk, sc.visual, sc.math, sc.ui);
   RETRACT.lastIndex = 0;
@@ -1026,8 +1053,12 @@ export function classify(text) {
     .sort((a, b) => a[1] - b[1]).map(([tag]) => tag).filter((x, i, a) => a.indexOf(x) === i);
   const dev = deviceHintsOf(t);
   const { viewParts, comparison } = qualityView(t, tags);
+  // A linked Jets view can name the exact scale. Ignore digits from
+  // unrelated links and leave ordinary note parsing alone.
+  const address = fringe && t.match(/#k=[^\s)\]]+/)?.[0]?.replace(/[.,]+$/, '');
+  const fringeZoom = address && param(address, 'print') === 'jets' && Number(param(address, 'z'));
   const surfaceView = drawingHint(t, viewParts);
-  const panSource = panHint(t, tags.get('drift')?.at);
+  const panSource = tabs ? null : panHint(t, tags.get('drift')?.at);
   const clip = tags.has('clipped') && clipHint(t, viewParts);
   const handles = tags.has('faceting') && /\b(one|two|three|four|five|six|seven|eight|nine|\d+)[- ]handle(?:s|d)?\b/i.exec(t);
   const handleCount = handles && Number(({ one: '1', ...NUMWORD })[handles[1].toLowerCase()] ?? handles[1]);
@@ -1064,9 +1095,10 @@ export function classify(text) {
     deviceHints: dev.keys, deviceSure: dev.sure, viewParts, meterMissedClaim: missed,
     ...(missed && request && { countAsMeter: request.meter }),
     ...(comparison && { qualityComparison: true }),
+    ...(Number.isFinite(fringeZoom) && fringeZoom > 0 && { fringeZoom }),
     ...(overcount && { overcount }),
     ...(surfaceView && { surfaceView }),
-    actHint,
+    actHint: tabs ? 'tc-tab' : actHint,
     ...(ringPlay && { ringPlay }),
     ...(panSource && { panSource }),
     ...(clip && { clip }),
@@ -1423,6 +1455,15 @@ export function visibleReading(e) {
     (e.focused !== false || e.framed);
 }
 
+// Only the measured switch or its own warning can establish a vertical
+// displacement. Other events in a mixed episode concern the picture.
+export function tabReading(e) {
+  const tabs = readTcTabs(e.tcTabs);
+  const warning = e.anom?.includes('tc-tab-jump');
+  if (warning && !tabs?.jumps) return { detail: 'Time + Color tabs shifted vertically over ' + TC_TAB_LIMIT_PX + ' CSS px', signal: true };
+  if (tabs) return { detail: describeTcTabs(tabs), signal: tabs.jumps > 0 };
+}
+
 export function figureReading(e) {
   return active(e) && visibleReading(e) && !e.surfaceMixed && (!e.mode || e.mode === 'pattern') &&
     (e.print === 'clocks' || e.print === 'scrolls');
@@ -1457,6 +1498,22 @@ export function jetReadingVisible(e) {
     (e.reason !== 'idle' || telemetry.hasHand(e));
 }
 
+// This sample sees scene detail before bloom. A bright ridge can be
+// intentional. Preserve positive coverage and a retained alert separately.
+export function fringeReading(e) {
+  // The caller selects visible samples. The separate page-exit list can
+  // retain a warning from a gesture that ended as the page hid.
+  if (e.print !== 'jets' || !(e.frames > 0) || e.surfaceMixed || surfaceOnly(e)) return;
+  const fringe = readFringe(e.jetMotion?.fringe);
+  const alert = anomKinds(e).includes('sampled-scene-fringe');
+  if (!fringe && !alert) return;
+  const scale = e.zoom > 0 ? ' · final zoom ×' + e.zoom : '';
+  const changing = e.jetsZoomChanged ? ' · scale varied during this recording' : '';
+  const detail = fringe ? describeFringe(fringe) : 'Bright ridge warning before bloom · patch counts unavailable';
+  return { detail: detail + scale + changing + '. Visibility and cause are unverified',
+    signal: alert || fringe?.ridges >= FRINGE_PATCH_LIMIT };
+}
+
 // An earlier sharpness reading or a later visit can only describe the
 // selected scale if both recordings stayed there and used the same look.
 export function sameBlurScale(original, sample) {
@@ -1480,7 +1537,8 @@ function jetReadings(best, onView, c, ts) {
   if (!jetReadingVisible(best)) return {};
   const motion = best.jetMotion;
   const out = motion ? { jetMotion: motion } : {};
-  const flags = anomKinds(best).filter(k => k === 'sampled-scene-repeat' || k === 'sampled-scene-pulse');
+  const flags = anomKinds(best).filter(k => k === 'sampled-scene-repeat' || k === 'sampled-scene-pulse' ||
+    (k === 'sampled-scene-fringe' && best.print === 'jets'));
   if (flags.length) out.sceneAlerts = [...new Set(flags)];
   if (!c.symptoms.includes('simulation-speed') || !best.sess || !best.build || !best.sig || !best.chart ||
       !['jets', 'fluid'].includes(best.print) || !telemetry.browserOf(best) ||
@@ -2064,6 +2122,15 @@ function judge(c, ctx) {
   const ctx2 = { ...ctx, qualityComparison: c.qualityComparison, bar: barAtNote(ctx.readings.blur ?? pool, ctx.t),
     parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint, clip: c.clip };
 
+  if (sym.has('jets-fringe')) {
+    const e = ctx.best;
+    const reading = jetReadingVisible(e) && distance(e, ctx.t, config) <= 30000 &&
+      (!c.actHint || matchesAction(e, c)) && (!c.fringeZoom || e.zoom === c.fringeZoom) && fringeReading(e);
+    const detail = reading ? 'Episode ' + e.id + ' · ' + reading.detail + '.'
+      : 'No matching pre-bloom ridge measurement for this Jets view. Fringing is unmeasured.';
+    return { caught: reading?.signal && !c.meterMissedClaim ? 'partly' : 'no',
+      why: (c.meterMissedClaim ? 'He says the meter missed the fringing. ' : '') + detail };
+  }
   if (sym.has('jets-background')) {
     const e = ctx.best;
     const reading = jetReadingVisible(e) && (!c.actHint || matchesAction(e, c)) &&
@@ -2078,6 +2145,15 @@ function judge(c, ctx) {
     // commands is legitimate when every generator faces away.
     return { caught: 'no', why: (evidence || 'No generator draw samples for this gesture.') +
       ' Check which marks faced the camera and compare with the visible image. Empty draws and ghost alerts cannot establish disappearance.' };
+  }
+  if (sym.has('tc-tab-jump')) {
+    const e = ctx.best;
+    const reading = visibleReading(e) && !e.surfaceMixed && distance(e, ctx.t, config) <= 30000 &&
+      !telemetry.countedSkips(e, config).whole && tabReading(e);
+    const detail = reading ? 'Episode ' + e.id + ' · ' + reading.detail + '.'
+      : 'No matching Time + Color tab position measurement. Frame skips and picture pops cannot establish a tab shift.';
+    return { caught: reading?.signal && !c.meterMissedClaim ? 'yes' : 'no',
+      why: (c.meterMissedClaim ? 'He says the meter missed the shift. ' : '') + detail };
   }
   if (sym.has('tc-discrepancy')) {
     const e = ctx.best;
@@ -2238,6 +2314,8 @@ export function recordedTurn(e, primary = false) {
 }
 
 export function matchesAction(e, c, primary = false) {
+  if (c.actHint === 'tc-tab') return e.act === 'tc-tab' ||
+    (!primary && (e.acts?.includes('tc-tab') || !!tabReading(e)));
   if (c.panSource) return matchesPan(e, c.panSource, primary);
   if (!c.actHint) return false;
   if (c.ringPlay && c.actHint === 'play') return e.act === 'play' || (!e.act && e.playing === true);
@@ -2558,7 +2636,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
   }
   for (const n of selectPageNotes(notes, eps, config)) {
     const c = classify(n.text);
-    c.settled = visualFamiliesOf(c.symptoms, false).fams.filter(k =>
+    const tabSwitch = c.actHint === 'tc-tab';
+    c.settled = tabSwitch ? [] : visualFamiliesOf(c.symptoms, false).fams.filter(k =>
       geometry[k] || (k === 'clip' && c.clip) || (k === 'blank' && c.symptoms.includes('blank')));
     const [a, b] = noteWindow(n, config);
     // Offline agreement checks also need a replay for expressly clean
@@ -2668,6 +2747,30 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       out.push(withBlock(unseen(`no telemetry from your devices${browser ? ' in ' + browser : ''} ${window}${others}`)));
       continue;
     }
+    if (c.symptoms.includes('jets-fringe')) {
+      pool = pool.filter(e => e.print === 'jets' && jetReadingVisible(e) && !surfaceOnly(e) &&
+        !telemetry.countedSkips(e, config).whole && matchesNamedView(e, c.viewParts, c.deviceSure) &&
+        (!c.fringeZoom || e.zoom === c.fringeZoom));
+      if (!pool.length) {
+        const scale = c.fringeZoom ? ' at zoom ×' + c.fringeZoom : '';
+        out.push(withBlock(unseen('no visible recording of the named Jets view' + scale)));
+        continue;
+      }
+    }
+    // Tab switches can leave the picture entirely still. Prefer a visible
+    // switch, including a zero-frame flush, to a nearby drawing. On older
+    // builds retain the visit for inspection without claiming a switch.
+    if (tabSwitch) {
+      pool = pool.filter(e => visibleReading(e) && !e.surfaceMixed && !telemetry.countedSkips(e, config).whole &&
+        (!c.deviceHints.length || c.deviceHints.includes(e.devKey)) && (!model || e.devModel === model) &&
+        matchesNamedView(e, c.viewParts, c.deviceSure));
+      if (!pool.length) {
+        out.push(withBlock(unseen('no visible recording on the named device and view for this Time + Color switch')));
+        continue;
+      }
+      const switches = pool.filter(e => distance(e, n.ts, config) <= 30000 && matchesAction(e, c));
+      if (switches.length) pool = [switches.sort((a, b) => Math.abs(a.ts - n.ts) - Math.abs(b.ts - n.ts))[0]];
+    }
     const byDev = new Map();
     for (const e of pool) {
       const k = devIdentity(e);
@@ -2730,7 +2833,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     }) : [];
     // When the words allow several gestures, a warning in another one
     // cannot answer for this one. The closest gesture is context only.
-    let evidence = tentative || pointer ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
+    let evidence = tentative || pointer || tabSwitch || c.symptoms.includes('jets-fringe') ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     const readings = {};
     if (c.settled.length) {
       // Delayed observations belong to this same page session only.
@@ -2748,7 +2851,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       const peak = strongestPanAlert(evidence.filter(active), c.panSource);
       if (peak?.episodeId != null) best = evidence.find(e => e.id === peak.episodeId);
     }
-    if (c.symptoms.some(s => SYMPTOM_FAMILY[s] === 'blur')) {
+    if (!tabSwitch && c.symptoms.some(s => SYMPTOM_FAMILY[s] === 'blur')) {
       // A direct comparison refers to one visit. Otherwise keep nearby
       // readings only at that scale in that tab. Other symptoms can
       // still use the wider window, including an earlier pop or ghost.
@@ -2796,7 +2899,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ? { caught: 'no-telemetry', why: `${lateWhy}; so far: ${verdict0.why}`, afterReach: true } : verdict0;
     out.push(withBlock({
       ...base, devKey, view: viewOf(best) || c.viewHint,
-      ...(devKey === 'ipad' && active(best) && ['M1', 'M4'].includes(best.devModel) &&
+      ...(devKey === 'ipad' && (active(best) || (tabSwitch && visibleReading(best) && matchesAction(best, c))) &&
+        ['M1', 'M4'].includes(best.devModel) &&
         matchesNamedView(best, c.viewParts, c.deviceSure) && { devModel: best.devModel }),
       ...(surfaceOf(best) && best.mode && { mode: best.mode }),
       ...(best.decomposing && { decomposing: true }),
@@ -2810,7 +2914,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...(verdict0.otherJerk && { otherJerk: verdict0.otherJerk }),
       ...(verdict0.popEvidence?.length && { popEvidence: verdict0.popEvidence }),
       ...(verdict.timingLead && { timingLead: true }),
-      ...(problem && jetReadings(best, onView, c, n.ts)),
+      ...(problem && !tabSwitch && jetReadings(best, onView, c, n.ts)),
       caught: verdict.caught, why: best.inferred ? `Mac inferred from the active Safari session and his words. ${verdict.why}` : verdict.why,
       ...(verdict.afterReach ? { afterReach: true } : {}), ...flags,
     }));

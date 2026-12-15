@@ -2,6 +2,8 @@
 // uploadable episodes. Read both a fresh report and a previous flat summary.
 import { sanitizeLoadContext } from '../collector/src/load-context.js';
 import { readCutBands } from '../tools/jerk-daily/lib/cut-bands.mjs';
+import { readTcTabs } from '../tools/jerk-daily/lib/tc-tabs.mjs';
+import { FRINGE_PATCH_LIMIT, readFringe } from '../tools/jerk-daily/lib/fringe.mjs';
 import { surfaceAliasCounts } from '../tools/jerk-daily/lib/surface-alias.mjs';
 import { figureCounts } from '../tools/jerk-daily/lib/figure-checks.mjs';
 import { skipMeterReading } from '../tools/jerk-daily/lib/skip-meter.mjs';
@@ -13,9 +15,9 @@ import { sanitizeGeneratorMarks } from './generator-marks.js';
 // anomaly stream also includes slow startup, no-op clicks and GL errors.
 const pictureAlerts = new Set([
   'drag-cadence-jerk', 'wheel-cadence-jerk', 'zoom-cadence-jerk', 'motion-cadence-jerk',
-  'blank-screen', 'content-vanished', 'partial-blank', 'white-swath', 'sampled-scene-pulse',
+  'blank-screen', 'content-vanished', 'partial-blank', 'white-swath', 'sampled-scene-pulse', 'sampled-scene-fringe',
   'sampled-scene-repeat', 'visual-stall', 'center-seam', 'border-stray-ink', 'edge-color-band',
-  'disc-rim-gap', 'viewport-clip', 'comma-screen-fill', 'pan-drift', 'play-dir-flip', 'feature-label-jump',
+  'disc-rim-gap', 'viewport-clip', 'comma-screen-fill', 'pan-drift', 'play-dir-flip', 'feature-label-jump', 'tc-tab-jump',
   'local-figure-pop', 'cut-band-jagged', 'surface-faceting', 'surface-alias-risk', 'drs-flicker', 'drs-thrash',
   'zoom-quality-pop', 'severe-ghosting', 'moderate-ghosting', 'generator-ghosting', 'center-pixelated', 'uhp-top-blur',
 ]);
@@ -42,9 +44,10 @@ export function presentationCounts(r) {
 export function hasVisualWarning(r) {
   if (r.pops > 0 || (Array.isArray(r.anomalies) && r.anomalies.some(isPictureAlert))) return true;
   const d = r.diagnostics ?? r;
-  if (readCutBands(d.cutBands)?.jagged || surfaceAliasCounts(d).surfaceAliasRisks ||
+  if (readTcTabs(d.tcTabs)?.jumps || readCutBands(d.cutBands)?.jagged || surfaceAliasCounts(d).surfaceAliasRisks ||
       (blankWindow(r) && r.blankFrames)) return true;
   if (!(r.frames > 0)) return false;
+  if (readFringe(d.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT) return true;
   return (validGhostScore(r.ghostMax) && r.ghostMax >= 0.4)
     || [r.fidGrade, r.fidWorstGrade].some(g => g === 'soft' || g === 'blurry')
     || !!sanitizeGeneratorMarks(r.generatorMarks, r)?.empty;
@@ -67,6 +70,7 @@ export function historyReadings(r) {
   keep('skipMeter', skipMeterReading(d.skipMeter));
   keep('playBoundary', readPlayBoundary(d.playBoundary, r.durationMs, r.skips));
   keep('cutBands', readCutBands(d.cutBands));
+  keep('tcTabs', readTcTabs(d.tcTabs));
   keep('jetMotion', slimJetMotion(d.jetMotion));
   keep('panDrift', panReading(d.panDrift));
   keep('generatorMarks', sanitizeGeneratorMarks(r.generatorMarks, r));

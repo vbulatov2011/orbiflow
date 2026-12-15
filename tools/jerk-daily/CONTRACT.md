@@ -1198,3 +1198,17 @@ For a proposed detector, run `node tools/verdicts.mjs --compare FILE --meter gho
 The check requires both clean and faulty cases and a prediction for every linked, known
 comparison. It fails on any increase in misses or false alarms. Passing does not establish
 that a threshold is calibrated. Old aggregate scores alone cannot replay a frame-level test.
+
+### Tab position and zoomed Jets detail
+
+Optional `tcTabs` keeps the count of actual Time + Color switches, those
+moving by more than 1 CSS pixel vertically and the largest shift. A switch
+can be measured without a new canvas frame. The warning is `tc-tab-jump`.
+Screened-out hidden switches supply no proof of visible movement.
+
+Optional `jetMotion.fringe` keeps only the number of sampled pre-bloom
+tiles, how many show repeated bright texel pairs on the fragment grid,
+and their peak contrast. See the collector README for the measurement.
+A `sampled-scene-fringe` alert or two qualifying tiles warrant inspection.
+A change of zoom makes the scale of an individual sample uncertain.
+Neither a zero nor a missing reading establishes a clean frame.

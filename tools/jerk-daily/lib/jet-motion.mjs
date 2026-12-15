@@ -1,5 +1,7 @@
 // Keep this allowlist within the daily tool's device approval boundary.
 // Tests compare it with collector/src/jet-motion.js, which is outside that boundary.
+import { readFringe, describeFringe } from './fringe.mjs';
+
 const counts = ['frames', 'clockFrames', 'steps', 'childFrames', 'childSteps',
   'fixedFrames', 'pairs', 'unmatchedPairs', 'patches'];
 const totals = ['wallMs', 'clockMs', 'simMs', 'childClockMs', 'childSimMs', 'observedMs', 'travelPx'];
@@ -108,8 +110,9 @@ export function slimJetMotion(m) {
   for (const k of totals) if (!Number.isFinite(m[k]) || m[k] < 0 || m[k] > 1000000000) return null;
   if (m.clockFrames > m.frames || m.childFrames > m.frames || m.fixedFrames > m.frames ||
       m.clockMs > m.wallMs || m.childClockMs > m.wallMs || m.pairs + m.unmatchedPairs > m.fixedFrames) return null;
+  const fringe = readFringe(m.fringe);
   return { ...Object.fromEntries(['v', 'solver', ...counts, ...totals].map(k => [k, m[k]])),
-    ...dyeExtras(m), ...pictureSamples(m), ...tcSummary(m) };
+    ...dyeExtras(m), ...pictureSamples(m), ...tcSummary(m), ...(fringe && { fringe }) };
 }
 
 function rate(amount, elapsed, samples) {
@@ -155,6 +158,8 @@ export function jetMotionEvidence(m) {
   const parts = [`Jets · ${m.solver} · ${m.frames} active frames over ${m.wallMs} ms`,
     'solver ' + solver(parent, m.clockFrames, m.clockMs, m.steps)];
   if (m.tcInk) parts.push(describeTc(m.tcInk));
+  const fringe = describeFringe(m.fringe);
+  if (fringe) parts.push(fringe);
   if (m.childFrames) parts.push('zoom solver ' + solver(zoom, m.childFrames, m.childClockMs, m.childSteps));
   parts.push('fixed-camera dye ' + (dye == null ? 'unmeasured' : dye + ' CSS px/s') +
     ` (${m.fixedFrames} fixed frames, ${m.pairs} pairs over ${m.observedMs} ms, ${m.unmatchedPairs} unmatched, ${m.patches} patches)` + dyeDetails(m));
@@ -164,7 +169,7 @@ export function jetMotionEvidence(m) {
     return observed == null ? 'unmeasured' : `${observed} changes/s (${held}/${pairs} held over ${coverage})`;
   };
   const picture = pictureSamples(m);
-  if (!picture) parts.push('rendered scene unmeasured');
+  if (!picture) parts.push(fringe ? 'adjacent scene comparisons unmeasured' : 'rendered scene unmeasured');
   else {
     const { picturePairs, pictureHeld, pictureMs, pictureMaxRun, pictureUnclear,
       pictureFixedPairs, pictureFixedHeld, pictureFixedMs } = picture;

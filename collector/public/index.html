@@ -2146,6 +2146,8 @@
     ]);
     const VISUAL_LABELS = new Map([
       ...FEATURED_LABELS,
+      ['tc-tab-jump', 'Time + Color tab jump'],
+      ['sampled-scene-fringe', 'Bright two-pixel ridges'],
       ['edge-color-band', 'Edge color reversal'],
       ['drag-cadence-jerk', 'Drag jerk'],
       ['wheel-cadence-jerk', 'Wheel jerk'],
@@ -2186,7 +2188,7 @@
 
     // Keep observed options when narrowing or switching views. The two
     // histories can share a kind but retain different events.
-    const detectorKinds = new Set([...FEATURED_LABELS.keys(), ...CADENCE_JERK_KINDS]);
+    const detectorKinds = new Set([...FEATURED_LABELS.keys(), ...CADENCE_JERK_KINDS, 'tc-tab-jump', 'sampled-scene-fringe']);
     const popKinds = new Set(POP_LABELS.keys());
 
     function popBadges(causes = {}) {
@@ -2206,7 +2208,7 @@
       if (k === 'cold-start-hitch' || k === 'view-switch-stall' || k === 'visual-stall') return 'badge-hitch';
       if (k === 'tab-return-reload' || k === 'tab-return') return 'badge-reload';
       if (k === 'play-dir-flip' || k === 'pan-drift') return 'badge-nav';
-      if (k === 'surface-alias-risk' || k === 'surface-faceting' || k === 'cut-band-jagged') return 'badge-warn';
+      if (k === 'sampled-scene-fringe' || k === 'surface-alias-risk' || k === 'surface-faceting' || k === 'cut-band-jagged') return 'badge-warn';
       if (k === 'generator-ghosting' || k === 'moderate-ghosting' || k === 'severe-ghosting') return 'badge-ghost';
       if (VISUAL_LABELS.has(k)) return 'badge-render-bug';
       return 'badge-anom';
@@ -2240,6 +2242,18 @@
         (measured ? ` in ${fmtNum(probes)} probe${probes === 1 ? '' : 's'}` : '') };
     }
 
+    // Mirror readTcTabs for both compact rows and full inspector records.
+    function tcTabReading(ep) {
+      const tabs = ep.diagnostics?.tcTabs ?? ep.tcTabs;
+      if (!tabs) return null;
+      const { checked, jumps, maxPx } = tabs;
+      if (!Number.isSafeInteger(checked) || checked < 1 || checked > 100000 ||
+          !Number.isSafeInteger(jumps) || jumps < 0 || jumps > checked ||
+          !Number.isFinite(maxPx) || maxPx < 0 || maxPx > 100000 ||
+          (jumps > 0) !== (maxPx > 1)) return null;
+      return tabs;
+    }
+
     // These per-window measurements can survive alert cooldown or a full
     // event history. Never add them to the event counts or detector filters.
     function sampleBadges(ep, includeBlank = true) {
@@ -2251,6 +2265,14 @@
       const alerted = kind => Array.isArray(ep.anomalies) && ep.anomalies.some(a => a?.kind === kind);
       const positive = n => Number.isSafeInteger(n) && n > 0;
       const badges = [];
+      const tabs = tcTabReading(ep);
+      if (tabs?.jumps && !alerted('tc-tab-jump')) {
+        badges.push(`Time + Color tab shifts · ${fmtNum(tabs.jumps)}/${fmtNum(tabs.checked)}`);
+      }
+      const fringe = fringeReading(d.jetMotion ?? ep.jetMotion);
+      if (fringe?.ridges >= 2 && !alerted('sampled-scene-fringe')) {
+        badges.push(`Bright two-pixel ridges · ${fmtNum(fringe.ridges)}/${fmtNum(fringe.patches)} tiles`);
+      }
       if (positive(bands?.jagged) && positive(bands.checked) && bands.jagged <= bands.checked &&
           !alerted('cut-band-jagged')) {
         badges.push(`Jagged cut joins · ${fmtNum(bands.jagged)}/${fmtNum(bands.checked)}`);
@@ -3584,6 +3606,15 @@
       </div>`;
     }
 
+    function fringeReading(m) {
+      if (m?.v !== 1 || !m.fringe) return null;
+      const { patches, ridges, peak } = m.fringe;
+      if (![patches, ridges, peak].every(Number.isSafeInteger) ||
+          patches < 9 || patches > 1e6 || patches % 9 || ridges < 0 || ridges > patches ||
+          peak < 0 || peak > 255 || (ridges && peak < 8)) return null;
+      return m.fringe;
+    }
+
     function renderJetMotion(ep) {
       const m = ep.diagnostics?.jetMotion || ep.jetMotion;
       if (m?.v !== 1) return ['jets', 'fluid'].includes(ep.print)
@@ -3599,6 +3630,7 @@
       const scene = (label, pairs, held, ms) => `
         <div><strong>${label}</strong> · ${rate((pairs - held) * 1000, ms, pairs, 'changes/s')}
           ${pairs > 0 ? `<div class="muted">${esc(held)}/${esc(pairs)} held over ${esc(ms)} ms</div>` : ''}</div>`;
+      const fringe = fringeReading(m);
       const pictures = m.picturePairs == null ? '<div>Rendered scene unmeasured.</div>' : `
         ${scene('Sampled scene before bloom', m.picturePairs, m.pictureHeld, m.pictureMs)}
         <div>${m.picturePairs ? `Longest hold · ${esc(m.pictureMaxRun)} interval${m.pictureMaxRun === 1 ? '' : 's'} · ` : ''}
@@ -3623,6 +3655,8 @@
           ${reads ? `<div class="muted">${m.dyeReads}/${m.dyeRequests} dye reads returned by capture</div>` : ''}
           <div class="muted">${esc(m.fixedFrames)} fixed frames · ${esc(m.pairs)} pairs over ${esc(m.observedMs)} ms · ${esc(m.unmatchedPairs)} unmatched · ${esc(m.patches)} patches</div></div>
         ${pictures}
+        ${fringe ? `<div id="inspector-fringe"><strong>Bright two-pixel ridges before bloom</strong> · ${fringe.ridges}/${fringe.patches} patches · peak contrast ${fringe.peak}/255
+          <div class="muted">Each patch covers 16×16 scene pixels. Visibility and cause are unknown.</div></div>` : ''}
       </section>`;
     }
 
@@ -4400,14 +4434,17 @@
           const kind = an.kind || (pop && popAnomalyKind(pop));
           const label = VISUAL_LABELS.get(kind);
           const parts = [];
+          if (kind === 'tc-tab-jump') parts.push('The dialog moved vertically by more than 1 CSS px');
           if (kind === 'visual-stall') parts.push('The camera stopped while frame callbacks continued');
           if (kind === 'draw-gap') parts.push('Draw interval exceeded two target periods');
+          if (kind === 'sampled-scene-fringe') parts.push('At least two tiles before bloom showed repeated bright detail. Visibility and cause are unknown.');
           if (kind === 'sampled-scene-repeat') parts.push('At least four of eight intervals repeated the sampled RGB values');
           if (kind === 'sampled-scene-pulse') parts.push('Fixed-camera change peaked at one RGB level or more and at least four times the median');
           if (pop && pop.kind !== kind) parts.push(`pop=${pop.kind}`);
           for (const [ak, av] of Object.entries({ ...pop, ...an })) {
             if (['tRelMs', 'ts', 't', 'seq', 'kind', 'severity'].includes(ak)) continue;
             if (av === null || av === undefined || av === '' || av === false) continue;
+            if (kind === 'tc-tab-jump' && ((ak === 'score' && av === Math.abs(an.offsetPx)) || (ak === 'thresh' && av === 1))) continue;
             if (kind === 'edge-color-band' && ['flipCssPx', 'excessCssPx', 'flipShare', 'travelCssPx'].includes(ak) &&
                 (!Number.isFinite(av) || av < 0 || (ak === 'flipShare' && av > 1))) continue;
             if (pop && av === 0 && ['dL', 'dHF', 'dFine', 'speedPx'].includes(ak)) continue;
@@ -4420,6 +4457,8 @@
             else if (ak === 'tentTravel') parts.push(`exposed travel ${av} CSS px`);
             else if (ak === 'prevTravel') parts.push(`prior travel ${av} CSS px`);
             else if (ak === 'leakScore') parts.push(`exposure risk ${av}`);
+            else if (kind === 'sampled-scene-fringe' && ak === 'score') parts.push(`peak contrast ${av}/255`);
+            else if (kind === 'sampled-scene-fringe' && ak === 'thresh') parts.push(`threshold ${av}/255`);
             else if (kind === 'draw-gap' && ak === 'durationMs') parts.push(`interval ${av} ms`);
             else if (kind === 'draw-gap' && ak === 'thresh') parts.push(`threshold ${av} ms`);
             else if (kind === 'draw-gap' && ak === 'score' && an.durationMs === av) continue;
@@ -4718,6 +4757,7 @@
       const surfCtx = diag.surface && typeof diag.surface === 'object' ? diag.surface : null;
       const meter = diag.skipMeter ?? ep.skipMeter;
       const boundary = diag.playBoundary ?? ep.playBoundary;
+      const tabs = tcTabReading(ep);
       const bands = diag.cutBands ?? ep.cutBands;
       const joins = bands?.checked > 0 ? [
         `${bands.jagged}/${bands.checked} sampled joins`,
@@ -4846,6 +4886,7 @@
             <div class="metric-mini"><div class="m-k">UI &amp; Theme</div><div class="m-v mono" style="font-size:12px;">${esc(uiTabTheme)}</div></div>
             ${counter.length ? `<div class="metric-mini" id="inspector-counter"><div class="m-k">Skip counter at flush</div><div class="m-v mono" style="font-size:12px;">${counter.map(s => esc(s)).join('<br>')}</div><div class="m-k">Timing ends at canvas submission</div></div>` : ''}
             ${timing ? `<div class="metric-mini" id="inspector-play-skips"><div class="m-k">First Play start · +${boundary.atMs} ms</div><div class="m-v mono" style="font-size:12px;">${timing.map(s => esc(s)).join('<br>')}</div><div class="m-k">Episode skips</div></div>` : ''}
+            ${tabs ? `<div class="metric-mini" id="inspector-tc-tabs"><div class="m-k">Time + Color tabs</div><div class="m-v mono" style="font-size:12px;">${tabs.jumps} of ${tabs.checked} ${tabs.checked === 1 ? 'switch' : 'switches'} shifted vertically over 1 CSS px<br>Max ${tabs.maxPx} CSS px</div></div>` : ''}
             ${joins ? `<div class="metric-mini" id="inspector-cut-bands"><div class="m-k">Jagged inner joins</div><div class="m-v mono" style="font-size:12px;">${joins.map(s => esc(s)).join('<br>')}</div><div class="m-k">One settled mesh sample</div></div>` : ''}
             <div class="metric-mini"><div class="m-k">Render / Visc / Reason</div><div class="m-v mono" style="font-size:12px;">${esc(uiRenderMeta)}</div></div>
             <div class="metric-mini"><div class="m-k">Open Sheets / Modes</div><div class="m-v mono" style="font-size:12px;">${esc(openSheets.length ? openSheets.join(', ') : 'none')}</div></div>

@@ -29,7 +29,8 @@ export const acknowledgedDelay = note => /\b(?:oh )?now (?:it's|it is|they're) (
 export function judgements(note) {
   const text = meterText(note);
   const c = classify(text);
-  if (c.symptoms.some(k => ['asks-for-a-test', 'retracted', 'meter-ui'].includes(k))) return [];
+  // A pop or jump of the controls is a layout reading, outside these picture meters.
+  if (c.symptoms.some(k => ['asks-for-a-test', 'retracted', 'meter-ui', 'tc-tab-jump'].includes(k))) return [];
   const out = [];
   for (const [meter, { words, tags }] of Object.entries(METERS)) {
     if (c.countAsMeter === meter && ['jerk', 'visual'].includes(c.category)) {

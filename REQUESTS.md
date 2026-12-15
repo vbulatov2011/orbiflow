@@ -18723,3 +18723,49 @@ recoverable. Recheck its view when a new visit supplies both measurements.
 
 **Waiting for his look** in [the private queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes)
 and on [iPad M4, 642 Jets](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593).
+
+## Tue 15 Dec 2026 · Hub #179 and #234 · Two visual reports beyond the frame counters
+
+> when I zoomed into the linked view, I'm seeing fringing, maybe the solver needs to be updated to avoid this kind of artifact
+
+**Typed with a screenshot at 11:39:58 Pacific.** The [exact Jets view](https://yaroslavvb.github.io/orbiflow/?debug=1&coi=1#k=*632&print=jets&tc=g1_p6.103254.345012&v=-34.2981895_-31.8187734_0&z=3.706)
+matches episode 20058 on build `7eada3d`, ending four seconds after the
+capture. Reopen with `node tools/repro-episode.mjs 20058`. The plane
+used a 2046 × 1432 canvas, 448 velocity grid, 1024 dye grid and Catmull
+sampling. The episode ending one second before the screenshot had a
+different zoom. The exact view flagged pixelation and ghosting but could
+not identify the paired bright edges.
+
+**Class.** Bright edges that step along a curve in two-pixel groups.
+Comparing each pair against its flanks and the opposite pixel phase found
+8 qualifying tiles among 3,401 inspected in the supplied image's central
+region, avoiding the controls. In a local reproduction advanced 420 steps,
+an exhaustive two-axis screen scan found 10 among 28,755, falling to zero
+on the same frame with just the specular term off. This scan uses the
+finished image. The client samples 16 × 16 tiles before bloom, one axis per
+picture, only on zoomed Jets with the scene texture available. No pixels
+are sent. Two tiles warrant investigation and cannot establish a cause.
+
+**Also linked to n-1214-203659**, the phone note of Mon 14 Dec 20:36
+above. The layout change had shipped. Mentioning Any permutation caused
+the reader to classify the tabs jumping as math. The new check covers
+both directions and measures the same buttons across a switch. It
+cannot retrieve the layout from a visit made before the meter existed.
+
+- 0, 1. Both themes and axes, both tab directions, old and missing data,
+  compact and full SQL, local history, transport, daily reader and returns.
+- 2, 6. Real taps in Chromium on the mini at Pixel 10 and iPad Chrome
+  sizes. A repeated selection and a 1 px shift did not raise a jump.
+  Injected 16 px shifts did, in both directions.
+- 4, 7. CSS distances exclude intentional card scrolling. A zero-frame
+  switch can still move. Neither alert adds skips or pops.
+- 8. Reused the nine-frame async buffer and the selected episode. No new
+  page readbacks, raw image fields, database columns or collector calls.
+- 9. The queue and dashboard label the measurements and leave unsampled
+  views unknown. Checked the dashboard at Pixel 9 and laptop widths.
+- 10. Before the display fix, translating a smooth ramp by one pixel
+  changed the aligned dark and light highlights by 28 and 16 levels out
+  of 255. The underlying dye was identical. A 128-level test ridge was
+  measured on both axes with all 256 motion samples unchanged.
+- 11. No fresh hardware runs or M5 evaluation. Changed daily code requires
+  fresh approval for scheduled hardware runs. See the follow-up below.

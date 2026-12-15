@@ -23,6 +23,30 @@ function burst(m, { start = 0, stride = 1, skip = -1, change = -1, solver = 'sph
   return () => { if (last?.index === PICTURE_COUNT - 1) last.receive(bytes); };
 }
 
+test('a zoomed burst uses alpha for ridge evidence without changing motion or retaining tiles', () => {
+  for (const zoom of ['steady', 'crossed', 'ordinary']) {
+    const events = [], m = createJetMotion({ emit: (kind, detail) => events.push({ kind, ...detail }) });
+    for (let j = 0; j < 2; j++) {
+      const bytes = new Uint8Array(PICTURE_COUNT * PICTURE_BYTES);
+      for (let i = 0; i < PICTURE_COUNT; i++) {
+        const t = j * 1100 + i * 16;
+        m.frame(t, 'flat', true, 800, 600, true);
+        const enabled = zoom === 'steady' || (zoom === 'crossed' && i !== 1);
+        const pic = m.picture(t, true, 800, 600, enabled);
+        assert.equal(pic.tile > 0, enabled);
+        bytes[i * PICTURE_BYTES + 5] = 80 + i;
+        if (!i) bytes[3] = j ? 22 : 16;
+        if (i === PICTURE_COUNT - 1) pic.receive(bytes);
+      }
+    }
+    const s = m.snapshot();
+    assert.equal(s.picturePairs, 16);
+    assert.equal(s.pictureHeld, 0);
+    assert.deepEqual(s.fringe, zoom === 'steady' ? { patches: 4608, ridges: 2, peak: 22 } : undefined);
+    assert.deepEqual(events.map(e => [e.kind, e.score]), zoom === 'steady' ? [['sampled-scene-fringe', 22]] : []);
+  }
+});
+
 test('adjacent scene samples distinguish 60, 30 and 15 changes/s, a still picture and a blank one', () => {
   for (const solver of ['sphere', 'flat', 'hyperbolic']) {
     for (const [stride, held, streak, hz] of [[1, 0, 0, 60], [2, 4, 1, 30], [4, 6, 3, 15], [99, 8, 8, 0]]) {

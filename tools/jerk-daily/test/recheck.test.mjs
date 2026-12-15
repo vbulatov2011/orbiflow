@@ -732,6 +732,27 @@ test('a Play complaint can have separate counter, camera and browser readings un
   assert.deepEqual(dye.map(m => m.label), ['fixed-camera Jets motion']);
 });
 
+test('a later Time + Color switch has its own layout reading, including with zero frames', async () => {
+  const w = world(), n = { ...w.notes.A, episodeId: 'epA', category: 'visual', hints: { act: 'tc-tab' },
+    text: 'The Time and Color tabs jump up and down.', symptoms: ['jumps', 'tc-tab-jump'], caught: 'no' };
+  const origin = { ...w.episodes.find(e => e.id === 'epA'), browser: 'Chrome', chart: 'disc', attended: true, act: 'play' };
+  const draw = { ...origin, id: 2, ts: T(THU, 12, 1), build: short('f1'), frames: 90, anom: ['visual-stall'] };
+  const still = { ...draw, id: 3, ts: T(THU, 12, 2), act: 'tc-tab', anom: [], frames: 0 };
+  const check = async extra => (await run({ notes: [n], episodes: [origin, draw, { ...still, ...extra }] })).items[0];
+  const missing = await check({});
+  assert.equal(missing.followUp.episodeId, 3);
+  assert.equal(missing.measurement.episodeId, null);
+  for (const jumps of [0, 1]) {
+    const tcTabs = { checked: 2, jumps, maxPx: 22 * jumps };
+    const hit = await check({ tcTabs });
+    assert.equal(hit.measurement.episodeId, 3);
+    assert.ok(hit.measurement.detail.includes(jumps + ' of 2 switches'));
+    assert.equal(hit.measurement.also, undefined);
+    assert.equal((await check({ tcTabs, hidden: true })).measurement.episodeId, null);
+  }
+  assert.equal(n.caught, 'no');
+});
+
 test('a settled clip confirms only the reported pane and edge, never the accompanying motion', async () => {
   const w = world(), n = { ...w.notes.A, episodeId: 'epA', hints: { act: 'scroll' },
     text: 'Scrolling is slow and the bottom of the pattern is cut off.', symptoms: ['slow', 'clipped'] };

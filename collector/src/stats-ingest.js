@@ -5,6 +5,7 @@ import { surfaceAliasCounts } from '../../tools/jerk-daily/lib/surface-alias.mjs
 import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
 import { skipMeterReading } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { readPlayBoundary } from '../../tools/jerk-daily/lib/play-boundary.mjs';
+import { readTcTabs } from '../../tools/jerk-daily/lib/tc-tabs.mjs';
 import { readCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { eventSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
@@ -1653,8 +1654,10 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const skipMeter = skipMeterReading(diagRaw.skipMeter);
   const playBoundary = readPlayBoundary(diagRaw.playBoundary, durationMs, skips);
   const cutBands = readCutBands(diagRaw.cutBands);
+  const tcTabs = readTcTabs(diagRaw.tcTabs);
   const cleanDiagnostics = {
     ...(cutBands && { cutBands }),
+    ...(tcTabs && { tcTabs }),
     ...(playBoundary && { playBoundary }),
     ...(skipMeter && { skipMeter }),
     ...surfaceAliasCounts(diagRaw),

@@ -232,6 +232,11 @@ test('note evidence separates system pressure, busy timers and exits on the sele
   assert.match(stale, /pressure unknown \(stale\).*3\/3 timers late/);
   assert.match(render({}), /pressure unknown \(unreported\)/);
   assert.doesNotMatch(stale + render({}), /critical|contributed|final second/);
+  const tcTabs = { checked: 2, jumps: 1, maxPx: 14.5 };
+  assert.deepEqual(noteEvidence({ diagnostics: { tcTabs: { ...tcTabs, other: 'private' } } }), { tcTabs });
+  assert.equal(render({ tcTabs }), render({ diagnostics: { tcTabs } }));
+  assert.match(render({ tcTabs }), /Time \+ Color tabs · 1 of 2 switches shifted vertically over 1 CSS px · max 14.5 CSS px/);
+  assert.doesNotMatch(render({ tcTabs: { ...tcTabs, maxPx: 0 } }), /Time \+ Color tabs/);
 });
 
 test('only the selected episode supplies pointer and first camera submission timing', () => {

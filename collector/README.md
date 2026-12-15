@@ -595,3 +595,25 @@ npm test
    whatever tree was deployed last, so a deploy from an older tree takes away what `main` had gained since (the
    links to Orbiflow, for one). `curl -s https://fn-telemetry.mathornament.workers.dev/agent.json | grep -c
    orbiflowGithubPages` says 1 while they are there.
+
+## Two kinds of visible movement
+
+A switch of the Time + Color tabs records `diagnostics.tcTabs` on a full
+episode and `tcTabs` on compact reads. Each complete switch compares both
+buttons with their own replacements, removing the card's scroll reset.
+`checked` counts pairs of layouts, `jumps` counts switches with over 1 CSS px
+of vertical movement, and `maxPx` is the largest absolute shift. A
+`tc-tab-jump` observation keeps the signed shift. No canvas frame is required.
+
+Zoomed Jets can also report `jetMotion.fringe`. A burst of nine pre-bloom
+pictures inspects 256 tiles per picture in the unused alpha lane of the
+existing RGB readback. Each tile uses 16 × 16 actual scene texels, alternating
+scan direction between pictures. A pair must rise by at least 8 luminance
+levels out of 255 above both neighbours after subtracting the difference
+within the pair. At least three lines must show such a ridge on the even
+grid, and at least twice the odd count plus two. `patches` counts tiles,
+`ridges` counts qualifying tiles, and `peak` is their maximum contrast.
+Two qualifying tiles raise one `sampled-scene-fringe` alert per episode.
+A bright detail can be intentional. The sample covers part of the scene
+before bloom, so a zero cannot clear the entire picture. A missing burst
+has no reading. Neither measurement adds frame skips or pops.

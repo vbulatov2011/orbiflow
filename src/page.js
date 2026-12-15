@@ -2035,6 +2035,7 @@ const tcDialog = createTcDialog({
   still: () => print.kind === 'scrolls',
   onOpen: () => printMenuUI.syncTimeColorKey(),
   onClose: () => printMenuUI.syncTimeColorKey(),
+  onTabSwitch: detail => pageFidelity.getSkipLog()?.recordEvent('tc-tab', detail),
 });
 // (the Clocks print, clocks-view.js: the assignment's plan on the surface's own piece. Where the Jets' fluid holds a
 // piece of this very assignment the plan is the fluid's own, so that both prints count the copies alike.)

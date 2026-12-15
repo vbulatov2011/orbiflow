@@ -74,7 +74,7 @@ function trimEpisode(json, limit, reason) {
     const d = out.diagnostics;
     // The five timing bins and twelve pair samples survive either metadata
     // budget. Otherwise a held picture with zero skips looks smooth on retry.
-    const readings = { skipMeter: d.skipMeter, playBoundary: d.playBoundary, zoomRange: d.zoomRange, loadContext: d.loadContext,
+    const readings = { tcTabs: d.tcTabs, skipMeter: d.skipMeter, playBoundary: d.playBoundary, zoomRange: d.zoomRange, loadContext: d.loadContext,
       panDrift: d.panDrift, jetMotion: d.jetMotion, skipBreakdown: d.skipBreakdown, ui: d.ui,
       play: d.play, surface: d.surface, cutBands: d.cutBands };
     out = { ...scalars(out), stood: raw.stood, generatorMarks: raw.generatorMarks,
