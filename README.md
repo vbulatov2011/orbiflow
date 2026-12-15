@@ -1,9 +1,8 @@
 # Orbiflow
 
 Explore surfaces using Conway's Orbifold notation.
-- **GitHub Pages:** https://yaroslavvb.github.io/orbiflow/
-- **Spacesheep:** https://spacesheep.dev/@yaroslavvb/orbiflow
-- **The making of Orbiflow:** https://yaroslavvb.github.io/orbiflow/making-of/ (every prompt in order, with its session and commits; [below](#the-making-of-orbiflow))
+- **GitHub Pages:** https://yaroslavvb.github.io/orbiflow/ (Spacesheep mirror: https://spacesheep.dev/@yaroslavvb/orbiflow)
+- **How it was made:** https://yaroslavvb.github.io/orbiflow/making-of/
 
 (todo: add unfolding of x)
 (todo: add Dehn twist/Fenchel-Nielsen decomposition)
