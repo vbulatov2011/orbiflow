@@ -228,6 +228,7 @@ export const FILES = [
   'draw/draw-keeps-what-was-on-the-screen-a-cannon-solve-closed-is.mjs',
   'meters/a-view-that-is-set-while-nothing-moves-is-no-travel-to-the.mjs',
   'meters/a-print-that-moves-by-itself-is-frames-to-the-meter-the.mjs',
+  'scrolls/his-note-of-mon-14-dec-2026-on-the-projective-disc.mjs',
   'ui/dark.mjs',
   'meters/fidelity-tracking-zoom-sharpness-bloom-and-peirce.mjs',
 ];

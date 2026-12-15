@@ -150,4 +150,126 @@ test('where there is no WebGL2 the old painter draws the ball, and it is not dar
     assert.ok(!s.ball && s.drawn + s.dots > 4, `zoom ${z}, the far point ${off.toFixed(3)} from the middle: ${s.drawn} scrolls and ${s.dots} dots of ${s.copies} copies`);
     view.setOn(false);
   }
+  // Projective disc fallback without WebGL2 across wallpapers and zooms
+  for (const sig of ['o', '*2222', '632']) {
+    const ms = decode(`k=${sig}`), bs = baseFluidDomain(ms);
+    for (const z of [0.35, 1, 2, 8]) {
+      const G = euclidChartGeom('proj', 443, 771, { subtype: 'wallpaper', zoom: z });
+      const disc = { euclidChart: 'proj', zoom: z, euclidGeom: () => G, rect: () => ({ width: 443, height: 771 }), toPoint: (x, y) => unprojectEuclid(G, x, y), toScreen: (p) => projectEuclid(G, p) };
+      const view = createClocksView({ canvas: { getContext: () => ctx }, getModel: () => ms, getBase: () => bs, getPlan: () => null, getDisc: () => disc });
+      view.setOn(true); view.sync();
+      const s = view.state();
+      assert.ok(!s.ball && s.drawn + s.dots >= (z >= 8 ? 1 : 4), `${sig} proj zoom ${z}: ${s.drawn} scrolls and ${s.dots} dots of ${s.copies} copies`);
+      view.setOn(false);
+    }
+  }
+});
+
+test('createBallPainter supports proj and riemann, caches cell draws when unchanged, folds large translations in Float64, and keeps pure spin drift-free', async (t) => {
+  const { euclidChartGeom } = await import('../src/euclid-chart.js');
+  const uniforms = new Map();
+  let drawCalls = 0, mipmaps = 0, texUploads = 0;
+  const fakeGl = {
+    VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, LINK_STATUS: 3, ACTIVE_UNIFORMS: 4,
+    TEXTURE_2D: 5, TEXTURE0: 100, TEXTURE4: 104,
+    LINEAR: 10, NEAREST: 11, LINEAR_MIPMAP_LINEAR: 12, CLAMP_TO_EDGE: 13, REPEAT: 14,
+    TEXTURE_MIN_FILTER: 20, TEXTURE_MAG_FILTER: 21, TEXTURE_WRAP_S: 22, TEXTURE_WRAP_T: 23,
+    RGBA: 30, RGBA8: 31, SRGB8_ALPHA8: 32, RGBA16F: 33, RGBA32F: 34, RGBA16UI: 35, RGBA_INTEGER: 36,
+    FLOAT: 40, UNSIGNED_BYTE: 41, UNSIGNED_SHORT: 42, UNPACK_ALIGNMENT: 43,
+    FRAMEBUFFER: 50, READ_FRAMEBUFFER: 51, DRAW_FRAMEBUFFER: 52, COLOR_ATTACHMENT0: 53, FRAMEBUFFER_COMPLETE: 54,
+    COLOR_BUFFER_BIT: 60, BLEND: 61, TRIANGLES: 62,
+    getExtension: () => null,
+    createProgram: () => ({ id: Math.random() }),
+    createShader: () => ({}),
+    shaderSource() {}, compileShader() {}, attachShader() {}, deleteShader() {}, linkProgram() {},
+    getProgramParameter: (_, p) => (p === 3 ? true : 22),
+    getActiveUniform: (_, i) => ({
+      name: ['uScroll', 'uPose', 'uKind', 'uGrid', 'uO', 'uA', 'uB', 'uN', 'uTotal', 'uGround', 'uTint', 'uGroundL', 'uEmptyL', 'uEmpty', 'uLineA', 'uSrgb', 'uSide', 'uCell', 'uLi', 'uMid', 'uDpr', 'uStereo', 'uReach', 'uPeriodic', 'uChart', 'uTaps', 'uLight', 'uAt', 'uRim', 'uR', 'uV', 'uT'][i] || `u${i}`,
+    }),
+    getUniformLocation: (_, name) => name,
+    createVertexArray: () => ({}), bindVertexArray() {},
+    createFramebuffer: () => ({}), bindFramebuffer() {}, framebufferTexture2D() {},
+    checkFramebufferStatus: () => 54,
+    createTexture: () => ({}), deleteTexture() {}, bindTexture() {}, activeTexture() {}, texParameteri() {}, texParameterf() {},
+    pixelStorei() {}, texStorage2D() {},
+    texImage2D() { texUploads++; },
+    generateMipmap() { mipmaps++; },
+    useProgram() {}, disable() {}, viewport() {}, blitFramebuffer() {},
+    drawArrays() { drawCalls++; },
+    isContextLost: () => false,
+    uniform1i(loc, v) { uniforms.set(loc, v); },
+    uniform1f(loc, v) { uniforms.set(loc, v); },
+    uniform2f(loc, a, b) { uniforms.set(loc, [a, b]); },
+    uniform3f(loc, a, b, c) { uniforms.set(loc, [a, b, c]); },
+    uniform4f(loc, a, b, c, d) { uniforms.set(loc, [a, b, c, d]); },
+    uniform1fv(loc, v) { uniforms.set(loc, Array.from(v)); },
+    uniform2fv(loc, v) { uniforms.set(loc, Array.from(v)); },
+    uniform3fv(loc, v) { uniforms.set(loc, Array.from(v)); },
+    uniform4fv(loc, v) { uniforms.set(loc, Array.from(v)); },
+    uniformMatrix3fv(loc, _t, v) { uniforms.set(loc, Array.from(v)); },
+  };
+  fakeGl.getProgramParameter = (_, p) => (p === 3 ? true : 32);
+  const oldDoc = globalThis.document;
+  t.after(() => { if (oldDoc === undefined) delete globalThis.document; else globalThis.document = oldDoc; });
+  const parent = { insertBefore() {} };
+  const under = { parentElement: parent, nextSibling: null };
+  globalThis.document = {
+    createElement: () => ({
+      width: 0, height: 0, hidden: true, className: '',
+      setAttribute() {}, addEventListener() {},
+      getContext: (kind) => (kind === 'webgl2' ? fakeGl : null),
+    }),
+  };
+
+  const set = lay('o', 'c2.1.0');
+  const cell = flatCell(set);
+  const kinds = [{ ink: [0.95, 0.55, 0.2], ph: 0.5 }, { ink: [0.25, 0.7, 0.95], ph: 0.5 }];
+  const Gproj = euclidChartGeom('proj', 443, 771, { subtype: 'wallpaper', zoom: 1 });
+  const Griem = euclidChartGeom('riemann', 443, 771, { subtype: 'wallpaper', zoom: 1 });
+  const P = createBallPainter(under);
+
+  // 1) Projective disc draw sets uChart=1, uStereo=projR, and folds huge translation (-50000, 12345) into 1 cell
+  const Vhuge = [1, 0, -50000.25, 0, 1, 12345.75, 0, 0, 1];
+  assert.equal(P.draw({ set, W: 443, H: 771, dpr: 2, G: Gproj, V: Vhuge, kinds, still: true, dark: true, ground: [19, 19, 23], shutter: 2, at: 0 }), true);
+  assert.equal(uniforms.get('uChart'), 1);
+  assert.equal(uniforms.get('uStereo'), Gproj.projR);
+  assert.equal(P.stats().cellDraws, 1);
+  assert.equal(mipmaps, 1);
+  const uT0 = uniforms.get('uT');
+  const cellSpan = Math.hypot(...cell.a) + Math.hypot(...cell.b) + Math.hypot(...cell.o);
+  assert.ok(Math.hypot(uT0[4], uT0[5]) <= cellSpan + 1e-6, `folded uT stays bounded: (${uT0[4]}, ${uT0[5]})`);
+
+  // 2) Second still-Scrolls frame with motion skips cell rebake + generateMipmap (SC10)
+  const drawsBefore = drawCalls, mipsBefore = mipmaps, uploadsBefore = texUploads;
+  const Vpan = [1, 0, -50000.25 + 0.15, 0, 1, 12345.75, 0, 0, 1];
+  assert.equal(P.draw({ set, W: 443, H: 771, dpr: 2, G: Gproj, V: Vpan, kinds, still: true, dark: true, ground: [19, 19, 23], shutter: 2, at: 16.7 }), true);
+  assert.equal(P.stats().cellDraws, 1, 'still Scrolls reuses cached cell texture');
+  assert.equal(mipmaps, mipsBefore, 'no redundant generateMipmap');
+  assert.equal(texUploads, uploadsBefore, 'no redundant T.kind upload');
+  assert.equal(drawCalls - drawsBefore, 1, 'only the main pass runs');
+  assert.ok(P.taps() > 0 && P.steps() >= 1, 'shutter activates on projective disc pan');
+
+  // 3) Pure spin at |V|=184 around screen center keeps uT constant across exposure (zero center drift)
+  const x0 = -10.986, y0 = -184.021;
+  P.forget();
+  P.draw({ set, W: 443, H: 771, dpr: 2, G: Gproj, V: [1, 0, x0, 0, 1, y0, 0, 0, 1], kinds, still: true, dark: true, ground: [19, 19, 23], shutter: 2, at: 100 });
+  const ang = 0.08, ca = Math.cos(ang), sa = Math.sin(ang);
+  P.draw({ set, W: 443, H: 771, dpr: 2, G: Gproj, V: [ca, -sa, ca * x0 - sa * y0, sa, ca, sa * x0 + ca * y0, 0, 0, 1], kinds, still: true, dark: true, ground: [19, 19, 23], shutter: 2, at: 116.7 });
+  const uTspin = uniforms.get('uT');
+  assert.ok(Math.hypot(uTspin[0] - uTspin[4], uTspin[1] - uTspin[5]) < 1e-4, `pure spin at |V|=184 keeps center fixed: ${uTspin.join(',')}`);
+  assert.ok(P.taps() > 0, 'pure spin engages shutter');
+
+  // 4) Switching chart from proj -> riemann does not blur across chart switch
+  assert.equal(P.draw({ set, W: 443, H: 771, dpr: 2, G: Griem, V: [1, 0, 0, 0, 1, 0, 0, 0, 1], kinds, still: true, dark: true, ground: [19, 19, 23], shutter: 2, at: 133.4 }), true);
+  assert.equal(uniforms.get('uChart'), 2);
+  assert.equal(uniforms.get('uStereo'), Griem.stereoR);
+  assert.equal(P.taps(), 0, 'chart switch draws sharp with no smear');
+  assert.equal(P.stats().cellDraws, 1, 'chart switch on same surface still reuses cell texture');
+
+  // 5) Changing clock phase or theme invalidates cell cache and rebakes once
+  const kindsMoved = [{ ink: [0.95, 0.55, 0.2], ph: 0.72 }, { ink: [0.25, 0.7, 0.95], ph: 0.22 }];
+  assert.equal(P.draw({ set, W: 443, H: 771, dpr: 2, G: Gproj, V: [1, 0, 0, 0, 1, 0, 0, 0, 1], kinds: kindsMoved, still: false, dark: true, ground: [19, 19, 23], shutter: 2, at: 150 }), true);
+  assert.equal(P.stats().cellDraws, 2, 'changing Clocks phase rebakes cell');
+  assert.equal(P.draw({ set, W: 443, H: 771, dpr: 2, G: Gproj, V: [1, 0, 0, 0, 1, 0, 0, 0, 1], kinds: kindsMoved, still: false, dark: false, ground: [255, 255, 255], shutter: 2, at: 166.7 }), true);
+  assert.equal(P.stats().cellDraws, 3, 'changing theme rebakes cell');
 });

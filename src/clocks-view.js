@@ -398,7 +398,7 @@ export function createClocksView(deps) {
   // (the shutter's last frame: its exposure's length in steps, its way in CSS px, and when it was drawn. The soft end
   // of the next frame's exposure reaches no further back than that way: exposure.js)
   let ownSteps = 1, shutTravelPx = 0, shutAt = -Infinity;
-  // (and the painter of a flat surface on Riemann's sphere, with a canvas and a shutter of its own: clocks-ball-gl.js)
+  // (and the painter of a flat surface on Riemann's sphere and the projective disc, with a canvas and a shutter of its own: clocks-ball-gl.js)
   const ball = createBallPainter(canvas);
   // (what does not change while the picture stands, kept as two pictures: the empty scrolls under the colour, their outlines over it)
   const layer = () => (typeof document !== 'undefined' ? document.createElement('canvas') : null);
@@ -1339,10 +1339,10 @@ export function createClocksView(deps) {
     ctx.clearRect(0, 0, W, H);
   }
 
-  /** One frame of a flat surface on Riemann's sphere, on the ball's own canvas. true if it was drawn there. */
+  /** One frame of a flat surface on Riemann's sphere or the projective disc, on the ball's own canvas. true if it was drawn there. */
   function drawBall(size) {
     const m = deps.getModel(), disc = deps.getDisc();
-    if (!m || m.kind !== 'E' || !disc || disc.euclidChart !== 'riemann' || typeof disc.euclidGeom !== 'function') return false;
+    if (!m || m.kind !== 'E' || !disc || (disc.euclidChart !== 'riemann' && disc.euclidChart !== 'proj') || typeof disc.euclidGeom !== 'function') return false;
     const t1 = now(), dark = deps.dark ? !!deps.dark() : true, bg = groundBehind(dark).match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/), at = bg && scene(size);
     if (!at) return false;
     const t = still ? CLOCK_PERIOD / 2 : time(), cls = kindsAt(t), tLay = now();
