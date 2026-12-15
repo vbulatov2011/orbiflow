@@ -2,7 +2,8 @@
 // in Node. tools/meter-tape.mjs is its command; its head says what the tape is for.
 //
 // A copy (installShims): the tree is taken whole into a folder of its own (`git archive`, or the files of a working
-// tree), and there each meter's file X.js becomes X.real.js beside a shim X.js that re-exports it and wraps its factory
+// tree), with the files outside src/ that its page imports (outsideFiles: collector/src/touch-path.js since c27abddf),
+// and there each meter's file X.js becomes X.real.js beside a shim X.js that re-exports it and wraps its factory
 // (meter-tape-shims/door-*.js): src/vsync.js, src/fidelity.js, src/latency.js, src/skip-log.js, and src/meters.js once
 // a tree has it. The fidelity tracker's GL pipe (src/fidelity-gl.js) becomes the outside's (out-fidelity-gl.js). The
 // logger's three files are given the page's globals through src/meter-tape-env.js by one line put before their first,
@@ -224,7 +225,11 @@ const run = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', e
 /** What a build reads of a tree (tools/build.mjs, READS) and what the copy needs to make one. */
 const PARTS = ['src', 'cards', 'data', 'tools', 'package.json'];
 
-/** A commit of `repo`, as a folder of its own at `dest` (git archive): the parts a build reads (or `only` those). Returns its full id. */
+/**
+ * A commit of `repo`, as a folder of its own at `dest` (git archive): the parts a build reads, and the files outside src/
+ * that its page imports as the commit holds them (outsideFiles, read from the commit); or `only` those parts. Returns its
+ * full id.
+ */
 export function archiveTree(rev, dest, repo = ROOT, only = null) {
   const sha = run('git', ['-C', repo, 'rev-parse', '--verify', `${rev}^{commit}`]);
   if (sha.status !== 0) throw new Error(`${rev}: not a commit of ${repo}`);
@@ -232,10 +237,21 @@ export function archiveTree(rev, dest, repo = ROOT, only = null) {
   const have = run('git', ['-C', repo, 'ls-tree', '--name-only', id]).stdout.split('\n').filter(Boolean);
   const parts = only ? only.filter((p) => have.includes(p)) : PARTS.filter((p) => have.includes(p)).concat(have.includes('package-lock.json') ? ['package-lock.json'] : []);
   fs.mkdirSync(dest, { recursive: true });
-  const tar = run('git', ['-C', repo, 'archive', '--format=tar', id, '--', ...parts], { encoding: 'buffer' });
-  if (tar.status !== 0) throw new Error(`git archive ${id}: ${String(tar.stderr).trim().split('\n')[0]}`);
-  const x = spawnSync('tar', ['-x', '-C', dest], { input: tar.stdout, maxBuffer: 1 << 28 });
-  if (x.status !== 0) throw new Error(`tar: ${String(x.stderr).trim().split('\n')[0]}`);
+  const untar = (paths) => {
+    const tar = run('git', ['-C', repo, 'archive', '--format=tar', id, '--', ...paths], { encoding: 'buffer' });
+    if (tar.status !== 0) throw new Error(`git archive ${id}: ${String(tar.stderr).trim().split('\n')[0]}`);
+    const x = spawnSync('tar', ['-x', '-C', dest], { input: tar.stdout, maxBuffer: 1 << 28 });
+    if (x.status !== 0) throw new Error(`tar: ${String(x.stderr).trim().split('\n')[0]}`);
+  };
+  untar(parts);
+  if (!only) {
+    const held = new Map(), inCommit = (rel) => {
+      if (!held.has(rel)) { const r = run('git', ['-C', repo, 'show', `${id}:${rel}`]); held.set(rel, r.status === 0 ? r.stdout : null); }
+      return held.get(rel);
+    };
+    const here = textIn(dest), more = outsideFiles(dest, (rel) => here(rel) ?? inCommit(rel)).filter((rel) => !fs.existsSync(path.join(dest, rel)) && inCommit(rel) !== null);
+    if (more.length) untar(more);
+  }
   return id;
 }
 
@@ -243,7 +259,7 @@ export function archiveTree(rev, dest, repo = ROOT, only = null) {
 export function headOf(tree) {
   const sha = run('git', ['-C', tree, 'rev-parse', '--short=7', 'HEAD']);
   if (sha.status !== 0) return 'no commit';
-  const changed = run('git', ['-C', tree, 'status', '--porcelain', '--', ...PARTS]).stdout.trim();
+  const changed = run('git', ['-C', tree, 'status', '--porcelain', '--', ...PARTS, ...outsideFiles(tree)]).stdout.trim();
   return `${sha.stdout.trim()}${changed ? ' and changes' : ''}`;
 }
 
@@ -255,6 +271,65 @@ export function copyTree(from, dest) {
     if (!fs.existsSync(src)) continue;
     fs.cpSync(src, path.join(dest, part), { recursive: true, filter: (f) => !/(^|\/)(node_modules|tmp)(\/|$)/.test(path.relative(from, f)) });
   }
+  carryOutside(from, dest);
+}
+
+// ------------------------------------------------------------------------------------------------ outside src/
+
+/** Every file of a src/ folder that may import another, as paths from it (a copy's .real.js and runtime too). */
+const sourceFiles = (srcDir) => (fs.existsSync(srcDir) ? fs.readdirSync(srcDir, { recursive: true }).map((f) => String(f).split(path.sep).join('/')).filter((f) => /\.m?js$/.test(f)).sort() : []);
+/** A reader of a tree's files by their paths from its root: the text, or null where it holds none. */
+const textIn = (dir) => (rel) => { try { return fs.readFileSync(path.join(dir, rel), 'utf8'); } catch { return null; } };
+
+/**
+ * The files outside src/ that a tree's page imports: each relative import of a file of its src/ that leads out of src/
+ * (since c27abddf collector/src/touch-path.js, which src/repro.js, skip-log.js and skip-log-capture.js take), and what
+ * those import in turn, found by their imports (importsOf) as insideFiles finds the meters' own. Paths from the tree's
+ * root at `dir`, sorted. `text(rel)` gives such a file's text, or null where there is none (a copy of src/ alone holds
+ * none): the imports of a file it cannot give are not followed. An import that leaves the tree's root is no file of the
+ * tree's, and is not named. A copy of a tree carries them (archiveTree, copyTree, carryOutside), or its page neither
+ * builds nor loads.
+ */
+export function outsideFiles(dir, text = textIn(dir)) {
+  const srcDir = path.join(dir, 'src'), ownText = textIn(srcDir), out = new Set(), todo = [];
+  const follow = (from, body) => {
+    for (const { spec } of importsOf(body)) {
+      if (!spec.startsWith('./') && !spec.startsWith('../')) continue;
+      const to = path.posix.normalize(path.posix.join(path.posix.dirname(from), spec));
+      if (to === '..' || to.startsWith('../') || to.startsWith('src/') || out.has(to)) continue;
+      out.add(to);
+      todo.push(to);
+    }
+  };
+  for (const f of sourceFiles(srcDir)) { const body = ownText(f); if (body !== null) follow(`src/${f}`, body); }
+  while (todo.length) { const rel = todo.pop(), body = text(rel); if (body !== null && body !== undefined) follow(rel, body); }
+  return [...out].sort();
+}
+
+/**
+ * The files outside src/ that the page of the tree at `from` imports (outsideFiles), those it holds, copied into the copy
+ * at `dest` where it has none. Returns them.
+ */
+export function carryOutside(from, dest) {
+  const carried = [];
+  for (const rel of outsideFiles(from)) {
+    const was = path.join(from, rel), to = path.join(dest, rel);
+    if (!fs.existsSync(was) || fs.existsSync(to)) continue;
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.copyFileSync(was, to);
+    carried.push(rel);
+  }
+  return carried;
+}
+
+/**
+ * What a tree at `dir` lacks of the files outside src/ that its page imports, where the tree this tool stands in (ROOT)
+ * holds them: a copy of src/ alone, as the tests make one. Its loads take those from ROOT (loadMeters, recordScripted),
+ * and say so; a copy this tool makes carries its tree's own and lacks none. Paths from the root, sorted.
+ */
+export function lentFor(dir) {
+  const here = textIn(dir), ours = textIn(ROOT);
+  return outsideFiles(dir, (rel) => here(rel) ?? ours(rel)).filter((rel) => !fs.existsSync(path.join(dir, rel)) && fs.existsSync(path.join(ROOT, rel)));
 }
 
 /**
@@ -463,6 +538,9 @@ function hook() {
       if (!tree || !(spec.startsWith('./') || spec.startsWith('../'))) return next(spec, ctx);
       const q = parent.includes('?') ? parent.slice(parent.indexOf('?')) : '';
       if (spec === './fidelity-gl.js' && bare(parent).endsWith('/fidelity.js')) return { url: HOOKS.gl, shortCircuit: true };
+      // (a file outside src/ that the page imports and the tree lacks, a copy of its src/ alone: this tree's, lentFor)
+      const lent = tree.lent.size ? tree.lent.get(new URL(spec, bare(parent)).href) : undefined;
+      if (lent) return { url: lent, shortCircuit: true };
       const r = next(spec, ctx);
       return treeOf(r.url) === tree ? { ...r, url: bare(r.url) + q } : r;
     },
@@ -479,15 +557,20 @@ function hook() {
 let loads = 0;
 const ROOTS = DOORS.filter((d) => !d.outside).map((d) => d.file);
 /**
- * The meters of a tree as modules made anew for this replay: { factories: { sync, fid, lat, log, meters? }, configureEnv }.
- * Every module, every time: the meters' own files keep caches of their own (src/chart.js and src/motifs.js keep some),
- * and modules kept from one tape's replay to the next gave answers the page had not (Sun 13 Dec 2026: 65 of the 195
- * tapes of record, at fid.sampleGhosting; made anew, none).
+ * The meters of a tree as modules made anew for this replay: { factories: { sync, fid, lat, log, meters? }, configureEnv,
+ * lent }. Every module, every time: the meters' own files keep caches of their own (src/chart.js and src/motifs.js keep
+ * some), and modules kept from one tape's replay to the next gave answers the page had not (Sun 13 Dec 2026: 65 of the
+ * 195 tapes of record, at fid.sampleGhosting; made anew, none). `lent`: the files outside src/ that the tree's page
+ * imports and the tree lacks (a copy of its src/ alone), loaded from the tree this tool stands in (lentFor).
  */
 export async function loadMeters(srcDir) {
   hook();
   const base = pathToFileURL(path.resolve(srcDir) + path.sep).href;
-  if (!HOOKS.trees.has(base)) HOOKS.trees.set(base, { base, inside: new Set(insideFiles(srcDir, ROOTS, ['fidelity-gl.js'])) });
+  if (!HOOKS.trees.has(base)) {
+    const root = path.dirname(fs.realpathSync(path.resolve(srcDir))), lent = lentFor(root);
+    HOOKS.trees.set(base, { base, inside: new Set(insideFiles(srcDir, ROOTS, ['fidelity-gl.js'])), lentFiles: lent,
+      lent: new Map(lent.map((rel) => [pathToFileURL(path.join(root, rel)).href, pathToFileURL(path.join(ROOT, rel)).href])) });
+  }
   const q = `?meter-tape=${++loads}`;
   const imp = (f) => import(base + f + q);
   const [V, F, L, K] = await Promise.all([imp('vsync.js'), imp('fidelity.js'), imp('latency.js'), imp('skip-log.js')]);
@@ -496,6 +579,7 @@ export async function loadMeters(srcDir) {
   return {
     factories: { sync: V.createSyncMonitor, fid: F.createFidelityTracker, lat: L.createLatencyMeter, log: K.createSkipLogger, ...(M ? { meters: M.createMeters } : {}) },
     configureEnv: env.configure,
+    lent: HOOKS.trees.get(base).lentFiles,
   };
 }
 
@@ -821,20 +905,21 @@ export class Replay {
 }
 
 /**
- * A tape replayed through a tree's meters: { first, compared, top, done, log, end }. The tree's modules are made anew
- * for it, with the replay already in place: what they compute as they are made (a constant of Math.exp) is made with the
- * browser's math too.
+ * A tape replayed through a tree's meters: { first, compared, top, done, log, end, lent }. The tree's modules are made
+ * anew for it, with the replay already in place: what they compute as they are made (a constant of Math.exp) is made with
+ * the browser's math too. `lent`: the files outside src/ the tree lacks, loaded from the tree this tool stands in
+ * (loadMeters).
  */
 export async function replay(tape, srcDir, opts = {}) {
   const r = new Replay(tape, null, opts);
   globalThis.__meterTapeReplay = r;
   try { r.meters = await loadMeters(srcDir); } catch (e) {
     if (globalThis.__meterTapeReplay === r) delete globalThis.__meterTapeReplay;
-    if (r.first) return { first: r.first, compared: 0, top: tape.top.length, done: 0, log: r.log, end: null };
+    if (r.first) return { first: r.first, compared: 0, top: tape.top.length, done: 0, log: r.log, end: null, lent: [] };
     throw e;
   }
   const out = await r.run();
-  return { ...out, end: r.end() };
+  return { ...out, end: r.end(), lent: r.meters.lent };
 }
 
 /** Two lenient replays' logs (webkit), set beside each other: the first line that differs, or null. */
@@ -1009,10 +1094,13 @@ export const tmpDir = (tag) => fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdi
  * clock the script steps: a drag under the shutter, a faster one, a step of quality, late frames and late handovers, a
  * stretch with no shutter, looks at the picture, a rest, two episodes flushed. (The steps architect's trial of Sun 13 Dec
  * 2026, design/meters-steps/tape_try.mjs, made a function.) The logger's timers run on that clock, and the browser's
- * random numbers are the script's, so two runs give one tape. Returns { head, lines, foot } (writeTape).
+ * random numbers are the script's, so two runs give one tape. Returns { head, lines, foot } (writeTape), and `lent`: the
+ * files outside src/ that its page imports and the copy lacked (a copy of src/ alone, as the tests make one), put into
+ * it from the tree this tool stands in (lentFor).
  */
 export async function recordScripted(dir, { seed = 7 } = {}) {
-  const src = path.join(dir, 'src');
+  const src = path.join(dir, 'src'), lent = lentFor(dir);
+  for (const rel of lent) { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.copyFileSync(path.join(ROOT, rel), path.join(dir, rel)); }
   let T = 20000;
   const DAY = Date.UTC(2026, 11, 13, 12), timers = new Map();
   let nextTimer = 1, rnd = seed >>> 0;
@@ -1141,7 +1229,7 @@ export async function recordScripted(dir, { seed = 7 } = {}) {
     const head = { tool: 'meter-tape', version: TAPE_VERSION, cell: 'scripted', class: 'node', device: 'none', browser: `node ${process.version}`, machine: machineOf(), day: DAY, wall: 'ms', env: st.env, plants: [], frames };
     const m = mathDiffs(st.math);
     const foot = { names: st.names, fnNames: st.fnNames, math: m.math, mathAsked: m.asked, mathEngine: m.engine, orphans: st.orphans, open: st.open, refs: st.refs, fns: st.fns };
-    return { head, lines, foot };
+    return { head, lines, foot, lent };
   } finally {
     performance.now = saved.now; Date.now = saved.dnow;
     globalThis.setTimeout = saved.st; globalThis.clearTimeout = saved.ct; globalThis.setInterval = saved.si; globalThis.clearInterval = saved.ci;

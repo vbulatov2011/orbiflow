@@ -18,7 +18,8 @@
 //                                                stepped clock in headless Chrome: <dir>/<cell>.tape.gz, a tape a cell,
 //                                                and <dir>/_tapes.json, what was recorded and how long it took
 //        --rev <commit>                          the tree to record: a commit (git archive), or by default the tree you
-//                                                stand in, as its files are (what is not committed too)
+//                                                stand in, as its files are (what is not committed too); either with
+//                                                the files outside src/ its page imports (collector/src/touch-path.js)
 //        --class desktop|tablet|phone|phone-mid|phone-low   golden frames' class (default desktop)
 //        --sample (default) | --full | --cells a,b   golden frames' cells (its head says what each is)
 //        --jobs <n>                              browsers at once (default 2)
@@ -36,7 +37,8 @@
 //                                                answer, every question and callback, every episode as the tape has it,
 //                                                or the first difference (where, what the tape had, what the replay gave)
 //        --src <tree>                            the tree whose meters are replayed (its root or its src/; default: the
-//                                                tree you stand in), or --rev <commit>
+//                                                tree you stand in), or --rev <commit>. A src/ alone, which lacks the
+//                                                files outside src/ its page imports, loads this tree's: a note says so
 //        --webkit                                the sync monitor made as WebKit's (src/rhythm.js): its answers are not
 //                                                the browser's then, and the replay goes on by a fixed rule and keeps a
 //                                                log of every answer; with --against <tree or commit> the same tapes are
@@ -261,7 +263,7 @@ function prepare() {
     const shimmed = TAPE.installShims(dir);
     const html = path.join(dir, 'tape-page.html');
     TAPE.buildCopy(dir, html);
-    return { dir, html, commit, shimmed };
+    return { dir, html, commit, shimmed, outside: TAPE.outsideFiles(dir) };
   } catch (e) { fs.rmSync(dir, { recursive: true, force: true }); throw e; }
 }
 
@@ -410,7 +412,7 @@ async function record() {
   const env = envOf(), t0 = Date.now();
   console.log(`meter-tape: a copy of ${opt.rev || 'the tree you stand in'}, shimmed and built…`);
   const copy = prepare();
-  console.log(`  ${copy.commit}: shims on ${copy.shimmed.join(', ')}; built in ${secs(Date.now() - t0)} s`);
+  console.log(`  ${copy.commit}: shims on ${copy.shimmed.join(', ')}${copy.outside.length ? `; with ${copy.outside.join(', ')} from outside src/` : ''}; built in ${secs(Date.now() - t0)} s`);
   const lab = await openLab(copy.html);
   try {
     const { hints, gpu } = await hintsOf(lab, env), machine = TAPE.machineOf(gpu);
@@ -509,6 +511,15 @@ function treeFor(spec) {
   return { src: path.join(root, 'src'), name: `the tree you stand in (${TAPE.headOf(root)})`, git: root, done() {} };
 }
 
+/**
+ * What a tree to replay lacks of the files outside src/ that its page imports (a copy of src/ alone), which its replays
+ * load from the tree this tool stands in instead (TAPE.lentFor, TAPE.loadMeters), in words: '' where it lacks none.
+ */
+function lentNote(tree) {
+  const lent = TAPE.lentFor(path.dirname(tree.src));
+  return lent.length ? `note: ${tree.name} holds no ${lent.join(', ')}, which its src/ imports from outside src/: its replays load ${lent.length === 1 ? 'that file' : 'those files'} from the tree this tool stands in (${root})` : '';
+}
+
 /** BASE's hostReach, from its src/ taken by git archive out of `repo`; null where it cannot be had. */
 function reachAt(commit, repo) {
   const dir = TAPE.tmpDir('base');
@@ -563,6 +574,7 @@ async function replayAll() {
   if (other && !opt.webkit) stop(2, '--against is for --webkit: a strict replay is held to the tape itself');
   try {
     console.log(`meter-tape: ${files.length} tape${files.length === 1 ? '' : 's'} replayed through ${tree.name}${opt.webkit ? ', as WebKit' : ''}${other ? `, and through ${other.name} beside it` : ''}`);
+    for (const t of other ? [tree, other] : [tree]) { const lent = lentNote(t); if (lent) console.log(lent); }
     // (a replay runs what the doors' makers make and never the host: a change the host runs is seen only by --record and --compare)
     const hc = hostChanges(files, tree);
     const hostNote = hc.host.length
@@ -645,6 +657,8 @@ async function spoilAll() {
   const count = (vs, r) => vs.filter((v) => v.result === r).length;
   try {
     console.log(`meter-tape --spoil: ${opt.files.join(', ')} of ${tree.name}, against ${tapes.length} tapes under ${opt.dir}`);
+    const lent = lentNote(tree);
+    if (lent) console.log(`  ${lent}`);
     // what the clean replays run, tape by tape (and that they are clean: a tape that is not proves nothing of a spoiling)
     const cov = await TAPE.coverageOf(tapes, tree.src, opt.files);
     if (cov.dirty.length) { for (const [name, f] of cov.dirty.slice(0, 5)) console.log(`DIRTY ${name}: ${f.entry}: ${f.what}`); console.error(`${cov.dirty.length} tapes do not replay clean through ${tree.name}: no spoiling can be judged against them`); return 1; }
@@ -759,6 +773,9 @@ async function runWorkers(items, src, tapes, textOf, done) {
 async function spoilWorker() {
   const job = JSON.parse(fs.readFileSync(opt.job, 'utf8')), dir = path.join(path.dirname(opt.job), 'tree'), src = path.join(dir, 'src');
   fs.cpSync(job.src, src, { recursive: true });
+  // (and the files outside src/ that its page imports, as the tree holds them: a spoiling's meters load as the clean
+  //  replays' did, and never "caught" for a module the copy lacks)
+  TAPE.carryOutside(path.dirname(job.src), dir);
   const cache = new Map(), tapeOf = (name) => {
     if (!cache.has(name)) { if (cache.size >= 12) cache.delete(cache.keys().next().value); cache.set(name, TAPE.readTape(job.tapes[name])); }
     return cache.get(name);
