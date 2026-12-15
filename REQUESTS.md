@@ -12935,3 +12935,20 @@ approval before its next run.
 **Waiting for his look.** [Scrolls on oooo](<https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8243916748_0.7416255448_-2.9318342775&eye=3.113_0.282_0.91_1.063>) on the M4 iPad in Chrome,
 [the highlighted handle](<https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&s=aA&tab=surface>) on the M5 in Chrome and
 [the tracker’s Scrolls samples](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&popKind=scrolls-copies).
+
+## Mon 14 Dec 2026, 21:41, typed — batch the full tests (Hub #153)
+
+> By the way, maybe take it easy on the testing. You don't need to check or run the full tests for everything, so maybe batch several changes together before doing the full tests. I think the testing may be slowing me down too much.
+
+**Class.** Multiple agents can repeat the same expensive checks and compete with the machine he is using.
+
+**Built.** The project instructions now call for focused checks on each change and one shared full run
+across a batch of changes. Coordinate the machine, owner, revision and results in Hub Discussion.
+Prefer a quieter time for heavy work. The two duplicate jobs for #138 were stopped on the mini.
+The previous combined run had 3,586 unit passes and four skips. The browser suite covered all 233
+sections, with 28 known failures and two failures in the same obsolete Surface test. That test now
+uses the shared key and the switch on the strip. Its five checks passed when rerun against the same
+app bundle, including all 27 combinations of device, surface and guest.
+
+**Not tried.** No further full run for the test correction or this guidance. No other agent's job
+was stopped. The change in load on his own machine was not measured in isolation.
