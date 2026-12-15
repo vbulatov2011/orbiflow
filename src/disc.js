@@ -53,6 +53,8 @@ export function patDprOf(i, dpr, W, H) {
 }
 
 const NONE = Object.freeze([]);
+/** The projective disc and Lambert's equal-area disc (sphereGeom's chartId 3 and 4): drawn by sphere-draw.js's compat projection. */
+const isCompatSphere = (Gs) => Gs.chartId === 3 || Gs.chartId === 4;
 
 export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, onTurn = () => {}, onZoom = () => {}, isWheelZoomKey = () => false, isPainting = () => false, onPaintStart = () => {}, onPaintMove = () => {}, onPaintEnd = () => {} } = {}) {
   const clampPatZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(0.35, Math.min(D.kind === 'H' ? 32.0 : 8.0, z)) : 1);
@@ -83,6 +85,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   let domainGLPass = null;
   let lastDomainOpts = null;
   let lastDomainInfo = null;
+  /** The folding pass did not draw this frame: its last options and answer are forgotten (redrawGL and blurInfo read them). */
+  const forgetDomain = () => { lastDomainOpts = null; lastDomainInfo = null; };
   const ensureDomainGLPass = () => {
     if (!domainGLPass && chainGL && chainGL.isReady()) {
       domainGLPass = createDomainGLPass(chainGL.getGL(), chainGL.getEmptyVao(), chainGL);
@@ -150,6 +154,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       edge: dark ? '#0c1211' : '#1d1d24',
     };
   };
+  /** chain-gl's targets for a picture painted on a canvas: the first pool's size, the screen's (wPx, hPx) and every pool's. */
+  const prepPools = (wPx, hPx) => chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, wPx, hPx, dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));
   const prep2DPool = (lod, drsTier) => {
     const patTier = drsTier >= 2 ? 2 : drsTier >= 1 ? 1 : (lod >= 0.65 ? 2 : lod >= 0.25 ? 1 : 0);
     const pool = patPools[patTier];
@@ -309,7 +315,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           patPools[i].canvas.height = bh;
         }
       }
-      if (chainGL && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, w, h, dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));
+      if (chainGL && chainGL.prepare2DTargets) prepPools(w, h);
       if (chainGL && chainGL.prewarmAll) chainGL.prewarmAll(w, h, dpr);
       ensureDomainGLPass();
       // (the disc is as large as on the pane of Two features, two handles, which lies under this canvas: 0.94 of the half)
@@ -353,7 +359,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (D.kind === 'H') return unproject(geom(), x, y);
     if (D.kind === 'S') {
       const Gs = sphereGeom();
-      if (Gs.chartId === 3 || Gs.chartId === 4) {
+      if (isCompatSphere(Gs)) {
         const u = (x - Gs.cx) / Gs.Rpx, v = -(y - Gs.cy) / Gs.Rpx, r2 = u * u + v * v;
         if (r2 > 1) return null;
         if (Gs.chartId === 3) {
@@ -381,7 +387,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     else if (D.kind === 'S') {
       if ((D.sphereChart === 'globe' || D.sphereChart === 'projdisc') && p[2] < 0) return null;
       const Gs = sphereGeom();
-      out = (Gs.chartId === 3 || Gs.chartId === 4) ? projectSphereCompat(Gs, p, [0, 0, 0]) : projectSphere(Gs, p);
+      out = isCompatSphere(Gs) ? projectSphereCompat(Gs, p, [0, 0, 0]) : projectSphere(Gs, p);
     }
     else if (D.kind === 'E' && D.euclidChart !== 'plane') out = projectEuclid(D.euclidGeom(), p);
     else out = [cx + p[0] * D.scaleE, cy - p[1] * D.scaleE];
@@ -393,7 +399,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (D.kind === 'H') return chartScaleAt(drawG || geom(), p);
     if (D.kind === 'S') {
       const Gs = sphereGeom();
-      return (Gs.chartId === 3 || Gs.chartId === 4) ? scaleSphereCompat(Gs, p) : sphereScaleAt(Gs, p);
+      return isCompatSphere(Gs) ? scaleSphereCompat(Gs, p) : sphereScaleAt(Gs, p);
     }
     if (D.kind === 'E' && D.euclidChart !== 'plane') return euclidScaleAt(D.euclidGeom(), p);
     return D.scaleE;
@@ -412,6 +418,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   // While the pattern moves, the tags ride; when it rests (the page says so: o.rest), they are picked anew.
   const MAX_NAME_CARRY = 60;
   const tags = { list: [], fresh: true, picked: false, force: false, at: 0, carried: 0 };
+  /** A picture with no names to put up (the sphere, the projected flat charts, a bad orbifold): none shown, none owed. */
+  const clearTags = () => { tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false; };
   // Only carry settled point labels inside the region the full walk always
   // keeps (pattern.js, UHP_CORE_R). Re-match at least once a second at 60 Hz
   // so a long pan never relies on an unbounded product of camera matrices.
@@ -548,8 +556,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
     // ---- Thurston bad orbifolds ('B'): lifted-cover holonomy obstruction diagram
     if (o.kind === 'B') {
-      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
-      lastDomainOpts = null; lastDomainInfo = null;
+      clearTags();
+      forgetDomain();
       if (chainGL) chainGL.setVisible(false);
       lastRenderPath = '2d';
       c2RimKey = '';
@@ -562,8 +570,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
     // ---- Spherical orbifolds ('S'): 3D globe (orthographic), Stereographic, or Peirce Quincuncial
     if (o.kind === 'S') {
-      lastDomainOpts = null; lastDomainInfo = null;
-      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
+      forgetDomain();
+      clearTags();
       const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
       const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
       const setSphereShown = (ref) => {
@@ -672,7 +680,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const RIB = o.ribbon || 0.075;
 
     if (o.kind === 'E' && D.euclidChart !== 'plane') {
-      tags.list = []; tags.fresh = false; tags.picked = true; tags.force = false;
+      clearTags();
       const Ge = D.euclidGeom();
       const hasAnyWeaveE = !!(o.weave && o.weave.length);
       const hasAnyCollarE = !!(o.collar && o.collar.length);
@@ -747,7 +755,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         }
       }
       if (!drewProjGL) {
-        lastDomainOpts = null; lastDomainInfo = null;
+        forgetDomain();
         lastRenderPath = '2d';
         c2RimKey = '';
         let patScale = 1.0;
@@ -819,12 +827,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
           if (chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();
           if (chainGL.setVisible) chainGL.setVisible(true);
         } else {
-          lastDomainOpts = null;
-          lastDomainInfo = null;
+          forgetDomain();
         }
       } else {
-        lastDomainOpts = null;
-        lastDomainInfo = null;
+        forgetDomain();
       }
       if (!usedGL) {
         const glChain = !hasAnyWeave && canUseChainGL(o.collar);
@@ -851,8 +857,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         }
       }
     } else {
-      lastDomainOpts = null;
-      lastDomainInfo = null;
+      forgetDomain();
     }
     // In H, names are painted by paintOverlay *after* the shutter on
     // either path. They need no full-size canvas upload of the bands.
@@ -1023,7 +1028,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       lastRenderPath = '2d';
       if (chainGL) {
         chainGL.setVisible(false);
-        if (!over && !isFluid && chainGL.prepare2DTargets) chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)), dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));
+        if (!over && !isFluid && chainGL.prepare2DTargets) prepPools(Math.max(2, Math.round(W * dpr)), Math.max(2, Math.round(H * dpr)));
       }
     }
     let patScale = 1.0;
@@ -1138,7 +1143,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // (the textures a picture painted on a canvas goes up by are of the canvases' own sizes, as ensureSize makes them.
     // Named by the screen's size, they were made anew here at every rest, and again, at the canvases' size, in the
     // first frame of the next turn: every print with a canvas of its own, the Clocks among them)
-    chainGL.prepare2DTargets(patPools[0].canvas.width, patPools[0].canvas.height, wPx, hPx, dpr, patPools.map((p) => [p.canvas.width, p.canvas.height]));
+    prepPools(wPx, hPx);
     if (chainGL.warmPixelProbe) chainGL.warmPixelProbe();
     return true;
   };
@@ -1278,7 +1283,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       geom: G,
       sphereGeom: Gs,
       euclidGeom: Ge,
-      scaleAt: (p) => (G ? chartScaleAt(G, p) : Gs ? ((Gs.chartId === 3 || Gs.chartId === 4) ? scaleSphereCompat(Gs, p) : sphereScaleAt(Gs, p)) : Ge ? euclidScaleAt(Ge, p) : D.scaleE),
+      scaleAt: (p) => (G ? chartScaleAt(G, p) : Gs ? (isCompatSphere(Gs) ? scaleSphereCompat(Gs, p) : sphereScaleAt(Gs, p)) : Ge ? euclidScaleAt(Ge, p) : D.scaleE),
       targetPx: Math.max(11, Math.min(20, 0.028 * Math.min(W, H))),
     };
   };
