@@ -6,11 +6,15 @@
 //
 // The view each lever is handed (the page's step 3, `dev`): 'devNow' is the step's own, the class the old lines called
 // gpuClassS and gpuClassNow (the engine makes it once a step, of its GL context's view and the class a call names);
-// 'dev' is the engine's view, for a run that reads the two flags alone; 'none' reads no view.
+// 'dev' is the engine's view, for a run that reads the two flags alone; 'none' reads no view. Whatever the old lines
+// called the class, a lever binds it under one name, beside the flags it reads: `const { isPhone, isTouch, gpuClass } =
+// dev;` (test/legacy/plan-fluid-step.mjs keeps the old names).
 //
 // How a line stays the old text: where it read a field of the engine's record (`ctx.gpuHot`), the preamble binds that
 // name to `s`, and the field is a plain fact of `s` under its own name. The one change a line may see is the page's:
-// a call that reads (a knob, a flag, a child's question) has a name of `s` in its place.
+// a call that reads (a knob, a flag, a child's question) has a name of `s` in its place. Since then the levers' wave 3
+// has made the text simpler only where no value of any lever moved (node tools/plan-space.mjs --diff <commit>): the
+// class's one name, above.
 
 export const BASE = 'df5c945';
 
@@ -20,9 +24,9 @@ export const BASE = 'df5c945';
  * window's step reads too) pays less there.
  */
 export function sphereStep(dev, s, out) {
-  const { isPhone, isTouch } = dev, gpuClassS = dev.gpuClass;
+  const { isPhone, isTouch, gpuClass } = dev;
   const { childCoveredS, sphereChildDeep, forceStep, kItersS, dt, stepOpts, kAdvS } = s, ctx = s;
-  const tabletTouchS = !isPhone && (gpuClassS === 'tablet_high' || isTouch);
+  const tabletTouchS = !isPhone && (gpuClass === 'tablet_high' || isTouch);
   const tabletSphereCadence = tabletTouchS && childCoveredS;
   const parentStepPeriod = tabletSphereCadence
     ? ((sphereChildDeep || ctx.gpuHot) ? 6 : 4)
@@ -94,7 +98,7 @@ export function sphereChildStagger(dev, s) {
  * device, below full quality, or on a window of 1024).
  */
 export function sphereChild(dev, s, out) {
-  const { isTouch } = dev, gpuClassS = dev.gpuClass;
+  const { isTouch, gpuClass } = dev;
   const { kItersS, tierNow, tabletTouchS, mAlpha, kAdvS } = s, ctx = s, sphereZoomGL = s;
       const childItersS = Math.min(
         Number.isFinite(kItersS) ? kItersS : 10,
@@ -102,7 +106,7 @@ export function sphereChild(dev, s, out) {
           ? 4
           : (tabletTouchS
               ? ((ctx.lastShut || mAlpha > 0.25 || ctx.gpuHot) ? 4 : 5)
-              : (gpuClassS === 'desktop_igpu' || gpuClassS === 'mobile_mid' || gpuClassS === 'mobile_low' || tierNow >= 1 ? 6 : 8)),
+              : (gpuClass === 'desktop_igpu' || gpuClass === 'mobile_mid' || gpuClass === 'mobile_low' || tierNow >= 1 ? 6 : 8)),
       );
       const childAdvectS = (isTouch || tabletTouchS || tierNow >= 1 || sphereZoomGL.dyeRes >= 1024) ? 'semilag' : kAdvS;
   out.childItersS = childItersS;
@@ -118,15 +122,15 @@ export function sphereChild(dev, s, out) {
  * lines run and the new one after, and the engine stores it where it was.
  */
 export function motionGatesNext(dev, s, out) {
-  const { isPhone } = dev, gpuClassNow = dev.gpuClass;
+  const { isPhone, gpuClass } = dev;
   const { playOrPaint, stepOpts, isZooming, gpuHot, tierNow, fluidSwipeSurrogate, surrogateOn, mAlpha } = s;
   const ctx = out;
   ctx.fastTouchDragActive = s.fastTouchDragActive;
   const isTouchOrPhone = !playOrPaint && (isPhone || !!(stepOpts && stepOpts.movingTouch));
-  const disableTier0Surrogate = gpuClassNow === 'desktop_high' && tierNow === 0 && !isTouchOrPhone && !gpuHot;
+  const disableTier0Surrogate = gpuClass === 'desktop_high' && tierNow === 0 && !isTouchOrPhone && !gpuHot;
   // Keep continuous 60 Hz drag advection on desktop_high and tablet_high (iPad) Tier 0; only engage
   // half-cadence 2D swipe surrogate on constrained mobile/iGPU devices or throttled tiers (Tier >= 1).
-  const allowHalfCadence2D = isPhone || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low' || gpuClassNow === 'desktop_igpu' || tierNow >= 1;
+  const allowHalfCadence2D = isPhone || gpuClass === 'mobile_mid' || gpuClass === 'mobile_low' || gpuClass === 'desktop_igpu' || tierNow >= 1;
   const swipeFast = !isZooming && !playOrPaint && !!(stepOpts && stepOpts.swipeFast);
   const hasPx60 = !!(stepOpts && Number.isFinite(stepOpts.px60));
   const px60 = hasPx60 ? stepOpts.px60 : 0;
@@ -158,10 +162,10 @@ const argument = (value) => value;
  * level 1 and 6 at level 2 on the three weaker classes, and else none (the window's own).
  */
 export function heldChildIters(dev, s) {
-  const gpuClassNow = dev.gpuClass;
+  const { gpuClass } = dev;
   const { tierNow } = s;
   return argument(
-        (gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low') && tierNow >= 1 ? (tierNow >= 2 ? 6 : 8) : undefined,
+        (gpuClass === 'desktop_igpu' || gpuClass === 'mobile_mid' || gpuClass === 'mobile_low') && tierNow >= 1 ? (tierNow >= 2 ? 6 : 8) : undefined,
   );
 }
 
@@ -172,7 +176,7 @@ export function heldChildIters(dev, s) {
  * window's. A cap that the call or a forced knob overrides goes through capIters; the others do not.
  */
 export function parentStep(dev, s, out) {
-  const { isPhone, isTouch } = dev, gpuClassNow = dev.gpuClass;
+  const { isPhone, isTouch, gpuClass } = dev;
   const {
     stepOpts, pressureItersKnob, playOrPaint, surrogateOn, disableTier0Surrogate, mAlpha, swipeSurrogateActive, kdIters2D,
     kdAdv2D, tierNow, currentDomain, cuspCount, gpuHot, activeZoomChild, wallCount2D, stepRateKnob, dyeAdvectKnob,
@@ -189,19 +193,19 @@ export function parentStep(dev, s, out) {
   const unforcedIters2D = !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && (!kdIters2D || !kdIters2D.isForced);
   const unforcedAdv2D = !(stepOpts && stepOpts.dyeAdvect) && (!kdAdv2D || !kdAdv2D.isForced);
   const capIters = (n) => { if (unforcedIters2D) pressureIters = Math.min(pressureIters, n); };
-  if (isPhone) capIters(tierNow >= 2 ? (gpuClassNow === 'mobile_low' ? 3 : 4) : (tierNow >= 1 ? 5 : 8));
-  if ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
+  if (isPhone) capIters(tierNow >= 2 ? (gpuClass === 'mobile_low' ? 3 : 4) : (tierNow >= 1 ? 5 : 8));
+  if ((gpuClass === 'desktop_igpu' || gpuClass === 'mobile_mid' || gpuClass === 'mobile_low')
     && tierNow >= 1 && !(stepOpts && Number.isFinite(stepOpts.pressureIters))) {
-    pressureIters = Math.min(pressureIters, tierNow >= 2 ? (gpuClassNow === 'mobile_low' ? 3 : 4) : (isPhone ? 5 : 6));
+    pressureIters = Math.min(pressureIters, tierNow >= 2 ? (gpuClass === 'mobile_low' ? 3 : 4) : (isPhone ? 5 : 6));
   }
-  const tabletWideUhpShut = !!(gpuClassNow === 'tablet_high' && !isPhone && currentDomain.kind === 'H' && ctx.lastRenderChart === 'uhp' && !!ctx.lastShut && (ctx.lastCanvasW * ctx.lastCanvasH) > 1.8e6);
-  const tabletTouch = gpuClassNow === 'tablet_high' || (!isPhone && isTouch);
-  if (gpuClassNow === 'tablet_high') {
+  const tabletWideUhpShut = !!(gpuClass === 'tablet_high' && !isPhone && currentDomain.kind === 'H' && ctx.lastRenderChart === 'uhp' && !!ctx.lastShut && (ctx.lastCanvasW * ctx.lastCanvasH) > 1.8e6);
+  const tabletTouch = gpuClass === 'tablet_high' || (!isPhone && isTouch);
+  if (gpuClass === 'tablet_high') {
     capIters(8);
     if (ctx.lastShut || mAlpha > 0.25 || (currentDomain.kind === 'E' && currentDomain.rosette)) capIters(6);
   }
-  if (gpuClassNow === 'desktop_high' && cuspCount >= 2 && (ctx.SIM_RES >= 224 || ctx.DYE_RES >= 1024)) capIters(10);
-  if (gpuClassNow === 'desktop_high' && currentDomain.kind === 'E' && currentDomain.frieze) capIters(10);
+  if (gpuClass === 'desktop_high' && cuspCount >= 2 && (ctx.SIM_RES >= 224 || ctx.DYE_RES >= 1024)) capIters(10);
+  if (gpuClass === 'desktop_high' && currentDomain.kind === 'E' && currentDomain.frieze) capIters(10);
   if (tabletWideUhpShut) capIters(6);
   if (gpuHot) capIters(6);
   if (isPhone && ctx.DYE_RES >= 384 && !!ctx.lastShut) capIters(6);
@@ -213,7 +217,7 @@ export function parentStep(dev, s, out) {
     Number.isFinite(kIters) ? kIters : 10,
     (isPhone || tabletTouch || tierNow >= 2)
       ? 4
-      : ((gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low' || tierNow >= 1) ? 6 : 8),
+      : ((gpuClass === 'desktop_igpu' || gpuClass === 'mobile_mid' || gpuClass === 'mobile_low' || tierNow >= 1) ? 6 : 8),
   );
   if (isPhone && currentDomain.kind === 'E' && currentDomain.rosette && ctx.SIM_RES > ctx.BASE_SIM_RES
     && !(stepOpts && Number.isFinite(stepOpts.pressureIters)) && stepRateKnob !== 2 && !highMotion) {
