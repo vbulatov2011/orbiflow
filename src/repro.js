@@ -2,6 +2,7 @@
 
 import { formatSkipAccount, MAX_WHEEL_SAMPLES } from './skip-log-format.js';
 import { tcParse, tcText } from './tc-store.js';
+import { sanitizeGeneratorMarks } from './generator-marks.js';
 
 export const DEFAULT_API_ORIGIN = 'https://fn-telemetry.mathornament.workers.dev';
 
@@ -22,7 +23,7 @@ const menuButton = op => MENU_BUTTONS.get(op);
 export const SUPPORTED_REPRO_OPS = Object.freeze([
   ...SURFACE_CONTROLS,
   ...VIEW_ENTRY,
-  'cut-select', 'cut', 'fullscreen', 'tc',
+  'cut-select', 'cut', 'fullscreen', 'marks', 'tc',
   'drag', 'paint', 'surface-drag', 'surface-turn', 'wheel', 'zoom', 'zoom-pinch', 'slide', 'play', ...MENU_BUTTONS.keys(), 'idle', 'rest', 'ambient',
 ]);
 
@@ -239,6 +240,19 @@ export function visualReadings(data, baseline = null) {
     delta(key, data[key] ?? data.diagnostics?.[key], baseline?.[key]);
   }
   if (baseline && data.generation !== baseline.generation) out.resetDuringRun = true;
+  // The final UI flags can already be off. Use only the recorded episode
+  // counters, or the replay's own freshly reset meter before settling.
+  const ghost = baseline ? data.ghost : (data.fidelity ?? data);
+  const start = baseline?.ghost;
+  if (ghost && (!baseline || (!out.resetDuringRun && start?.samples === 0 && start.generation === ghost.generation))) {
+    const marks = sanitizeGeneratorMarks(baseline ? ghost.generatorMarks : (data.generatorMarks ?? ghost.generatorMarks),
+      { ghostSamples: baseline ? ghost.samples : (data.ghostSamples ?? ghost.ghostSamples),
+        ghostFrames: baseline ? ghost.ghostFrames : (data.ghostFrames ?? ghost.ghostFrames) });
+    if (marks) {
+      out.generatorMarks = marks;
+      if (!baseline && (data.ghostLostDetail ?? ghost.ghostLostDetail)) out.ghostLostDetail = true;
+    }
+  }
   // Retained kinds are a sample. Never equate their number with the
   // counter, or include near misses in the pop list.
   for (const [name, events] of [['popKinds', baseline ? data.events : data.popEvents], ['anomalyKinds', data.anomalies]]) {
@@ -1051,6 +1065,15 @@ export function createReproRunner(deps = {}) {
           if (stepRes.partialReason) { partial = true; partialReason ||= stepRes.partialReason; }
         } else if (SURFACE_CONTROLS.has(op)) {
           stepRes = replaySurfaceControl(step);
+        } else if (op === 'marks') {
+          // Apply the recorded state even if this print has a different
+          // default. A diagram may refuse a change. Check the result.
+          const available = ['on', 'off'].includes(step.to) && deps.setMarks && deps.marksOn;
+          const on = step.to === 'on';
+          if (available) deps.setMarks(on);
+          stepRes = available && deps.marksOn() === on
+            ? { ok: true, target: 'pattern' }
+            : { unsupported: true, target: 'pattern', reason: 'unavailable:marks' };
         } else if (op === 'fullscreen') {
           stepRes = fullscreenReady && ['on', 'off'].includes(step.to) && applyFullscreen(step.to === 'on')
             ? { ok: true, target: 'page' }

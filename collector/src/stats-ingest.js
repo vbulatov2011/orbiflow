@@ -1,6 +1,8 @@
 // stats-ingest.js — primitive sanitizers, UA/device/host/app classification,
 // and episode/swipe ingest payload normalization.
 
+import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
+export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
 import { sanitizeJetMotion } from './jet-motion.js';
 import { episodeBreakdown, episodeCauses } from './skip-breakdown.js';
@@ -717,22 +719,6 @@ function sanitizeGhostGrade(val, ghostMax = 0) {
   if (ghostMax >= 0.15) return 'mild';
   if (ghostMax > 0) return 'none';
   return '';
-}
-
-export const GENERATOR_MARK_FIELDS = Object.freeze(['samples', 'drawn', 'empty', 'sharp', 'exposed', 'ghostFrames']);
-
-// These counts describe a subset of the same ghost window. A frame whose
-// overlay could not be checked belongs to neither drawn nor empty.
-export function sanitizeGeneratorMarks(raw, ghostWindow) {
-  if (!isPlainObject(raw) || !Number.isSafeInteger(ghostWindow?.ghostSamples) || !Number.isSafeInteger(ghostWindow?.ghostFrames)) return null;
-  const out = {};
-  for (const key of GENERATOR_MARK_FIELDS) {
-    if (!Number.isSafeInteger(raw[key]) || raw[key] < 0 || raw[key] > 10000000) return null;
-    out[key] = raw[key];
-  }
-  if (!out.samples || out.samples > ghostWindow.ghostSamples || out.drawn + out.empty > out.samples
-      || out.sharp + out.exposed > out.drawn || out.ghostFrames > out.sharp || out.ghostFrames > ghostWindow.ghostFrames) return null;
-  return out;
 }
 
 export function sanitizeTransportTrim(raw) {

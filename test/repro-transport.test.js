@@ -2,7 +2,7 @@
 // Synthetic records only. The app runner uses an in-memory clock.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createReproRunner } from '../src/repro.js';
+import { createReproRunner, visualReadings } from '../src/repro.js';
 import { listed } from '../src/surface-views.js';
 import { buildTargetUrl, formatReproReport, recordingResult, sanitizeEpisodeFixture } from '../tools/repro-episode.mjs';
 
@@ -354,6 +354,43 @@ test('a recorded entry verifies the loaded view and observes motion after the la
       assert.equal((await run({ ...entry, ...invalid })).status, 'unsupported');
     }
   }
+});
+
+test('marks replay sets each state explicitly and reports refused or malformed controls', async () => {
+  let t = 0, enabled = false;
+  const seen = [];
+  const opts = { now: () => t, requestAnimationFrame: cb => cb(t += 16),
+    setTimeout: (cb, ms) => { t += ms; cb(); }, marksOn: () => enabled,
+    setMarks: on => { enabled = on; seen.push(on); } };
+  const run = (deps, values) => createReproRunner(deps).run({ ...ep, skips: 0,
+    trace: values.map((to, i) => ({ op: 'marks', t: 10 * i, dt: 0, to })) },
+    { mount: false, settleAfterMs: 0 });
+  const result = await run(opts, ['off', 'on', 'off']);
+  assert.deepEqual(result.executedActions, ['marks', 'marks', 'marks']);
+  assert.deepEqual(seen, [false, true, false]);
+  for (const change of [{ setMarks: undefined }, { marksOn: undefined }, { setMarks() {} }]) {
+    assert.equal((await run({ ...opts, ...change }, ['on'])).missingOp, 'marks');
+  }
+  assert.equal((await run(opts, ['toggle'])).missingOp, 'marks');
+  assert.equal(seen.length, 3);
+});
+
+test('a marks toggle before flush keeps the original and replay draw windows separate', () => {
+  const marks = { samples: 12, drawn: 8, empty: 2, sharp: 6, exposed: 1, ghostFrames: 4 };
+  const record = { ui: { marksOn: false }, fidelity: { ghostFrames: 6, ghostSamples: 15, ghostLostDetail: true,
+    generatorMarks: { ...marks, extra: 'discard' } } };
+  const start = { generation: 1, ghost: { generation: 2, samples: 0 } };
+  const live = { ...marks, sharp: 0, exposed: 8, ghostFrames: 0 };
+  const end = { generation: 1, ghost: { generation: 2, samples: 13, ghostFrames: 0, generatorMarks: live } };
+  const original = visualReadings(record), replay = visualReadings(end, start);
+  assert.deepEqual(original.visual.generatorMarks, marks);
+  assert.deepEqual(replay.visual.generatorMarks, live);
+  assert.equal(visualReadings(end).visual, undefined, 'a legacy running total is not an episode');
+  assert.equal(visualReadings(end, end).visual, undefined, 'unreset replay');
+  assert.equal(visualReadings({ ...end, generation: 2 }, start).visual.generatorMarks, undefined);
+  const text = formatReproReport(1, 1, record, { status: 'done', original, replay });
+  assert.match(text, /Recorded generator marks · 12 samples \(partial\).*2 empty · 2 unverified.*6 sharp over blur.*4 at risk/);
+  assert.match(text, /Replay generator marks .*0 sharp over blur · 8 exposed · 0 at risk/);
 });
 
 test('CPU pressure is a caution about timing, independent of action parity and visual observations', async () => {

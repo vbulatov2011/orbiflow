@@ -378,6 +378,8 @@ export function installPageApi(deps) {
       };
     },
     setDecompose: (on) => setDecompose(on),
+    marksOn,
+    setMarks: (on) => setMarks(on, true),
     tc: text => tcLive() && tcSigOf(getModel()) ? tc(text).text : null,
     setMain: (tab) => setMain(tab),
     isFull, setFull,
