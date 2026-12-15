@@ -4283,7 +4283,9 @@ test('Pixel presentation evidence retains each half skip, bounded times and cove
   const md = async id => (await callApi(worker, env, '/api/episodes/' + id + '?format=md')).text();
   assert.match(await md(ids[0]), /3\/10\/198\/11\/1, 7.5 pictures lost in 11 runs/);
   assert.match(await md(ids[1]), /\+2800 ms held 25\/16.67 ms/);
-  assert.match(await (await callApi(worker, env, '/agent.md?app=orbiflow')).text(), /1 held, 0 lost in 218 timed browser pairs/);
+  const agentMd = await (await callApi(worker, env, '/agent.md?app=orbiflow')).text();
+  assert.match(agentMd, /1 held, 0 lost in 218 timed browser pairs/);
+  assert.match(agentMd, /3\/10\/198\/11\/1, 7.5 pictures lost in 11 runs/);
 });
 
 test('Zero-skip slowness triggers each independently match onlyIssues, recentSlowEpisodes, and SQL/JS summary parity', async () => {
