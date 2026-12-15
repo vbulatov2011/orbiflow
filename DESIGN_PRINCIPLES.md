@@ -925,6 +925,12 @@ stands and say so.
   motion took 3.4 s. The flag `zip.unfold` puts the zipper's own back. On the other surfaces Zip it up ends on a ball
   and Unfold on the Surface's figure, so an unfolding can be reused there only if Zip it up ends on the Surface's
   figure too. Whether it should, he has not said. (`REQUESTS.md`, the entry of Sun 13 Dec, 09:06 & 12:28.)
+- **The red line where a sheet passes through itself.** 14 Dec 10:14: *"mark it with a red line so I can see a red
+  line indicating where the self-intersection is happening."* Built for every unfolding whose sheet does (×, 2×, 3×,
+  22×, ××) and for the zip of × that plays its unfolding. His to say: whether the seam Zip it up rests on, gray like
+  every finished cross-cap there, should be red too; whether the two folds' own lines, dashed ink until now, are
+  right in plain red; whether a handle's feet, where the drawn sheet goes into the ball, should carry the line; and
+  its width, 5.2 px. (`REQUESTS.md`, the entry of Mon 14 Dec, 10:14.)
 
 Settled by a later note, and kept here because the earlier one is still in the record:
 

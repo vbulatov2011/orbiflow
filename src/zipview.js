@@ -24,6 +24,7 @@ import { watchModifiers, wheelIsPinch, wheelModHeld } from './wheel-route.js';
 import { pageShutter } from './api.js';
 import { defineFlag, flag } from './flags.js';
 import { crossFilm, isCrossDisc } from './zip-unfold.js';
+import { crossShown } from './unfold.js';
 
 // One press of the key plays every step that is left, one after another, with a moment's rest after each; a press on
 // the way stops it where it is, and the next press goes on from there. His note of Mon 14 Dec 2026, 15:12, on the two
@@ -864,7 +865,9 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
      */
     state: () => ({ open, pos: at(), part, held, steps: N(), pre: T, phase: !all ? '' : pos < T ? 'pieces' : 'patch', pieces: pcs ? pcs.N + (pcs.middle ? 1 : 0) : 0, apart: pcs && pos < T ? pcs.parts.filter((p) => p.step >= pos).length : 0, pieceWords: pcs ? pcs.words.slice() : [], lie: pcs && lie && pos < T ? { j: lie.j.slice(), v: lie.v } : null, names: els.labels ? [...els.labels.children].filter((x) => x.style.display !== 'none').map((x) => x.textContent).filter(Boolean) : [],
       shapes: pcs && stage && lie && pos < T && !busy ? [...pcs.parts.map((p) => lay.placed(p.i, lie.v, lie.j[p.step])), ...(pcs.middle ? [lay.middle(lie.v)] : [])].map((pts) => pts.map((q) => { const s = stage.R.project([q[0], q[1], 0]); return [Math.round(s[0]), Math.round(s[1])]; })) : [],
-      busy: !!busy, auto, resting: !!restTimer, through: through(), next: els.next.dataset.state || '', plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], motions: all ? all.steps.map((_, e) => (filmOf(e) ? 'unfold' : 'zip')) : [], counts: all ? all.counts : [], looks: all && pos >= T ? all.hist[pos - T].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), zoom: stage && stage.R.getView ? stage.R.getView().zoom : 1, cap: els.cap.textContent,
+      busy: !!busy, auto, resting: !!restTimer, through: through(), next: els.next.dataset.state || '', plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], motions: all ? all.steps.map((_, e) => (filmOf(e) ? 'unfold' : 'zip')) : [],
+      // (the red line where the sheet on the stage passes through itself, as Unfold's state has it: read only when asked for)
+      get cross() { return crossShown(stage && stage.scene ? stage.scene.lines() : []); }, counts: all ? all.counts : [], looks: all && pos >= T ? all.hist[pos - T].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), zoom: stage && stage.R.getView ? stage.R.getView().zoom : 1, cap: els.cap.textContent,
       count: els.count ? els.count.textContent : '', rail: els.range ? { max: Number(els.range.max), value: Number(els.range.value), text: els.range.getAttribute('aria-valuetext') || '' } : null,
       ticks: els.ticks ? [...els.ticks.children].map((i) => i.style.background) : [], nextDot: els.nextDot && !els.nextDot.hidden ? els.nextDot.style.background : '',
       closing: els.root.dataset.closing === '1', spinning: spin.active(), q: stage && stage.R.getView ? stage.R.getView().q : null,

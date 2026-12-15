@@ -50,6 +50,30 @@ const PRINT_FRONT_RGB = PRINT_FRONT.map(hexToRgb), PRINT_BACK_RGB = PRINT_BACK.m
 export const DAY_LOOK = Object.freeze({ ink: Object.freeze(hexToRgb('#1a1a1f')) });
 
 export const PAGE_MIRROR = Object.freeze([0.85, 0.23, 0.2]);
+/**
+ * The line a sheet passes through itself along. His note of Mon 14 Dec 2026, 10:14: "mark it with a red line so I can
+ * see a red line indicating where the self-intersection is happening." The red is the one the page's figure draws a
+ * cross-cap's seam in (PAGE_MIRROR, as gl3-mesh.js's emitCrosscap has it), the line plain and seen through the sheet
+ * in front of it. It is wider than the tile's edge, because the edge lies along it wherever the edge is sewn there
+ * (22×'s seam, ×'s on the figure): at 3 px on the edge's 4.5 it read as ink with a red core, purple from afar.
+ * unfold-cross.js draws the same line where a fold does not know its own.
+ */
+export const CROSS_LINE = Object.freeze({ width: UNFOLD_WIDTHS.edge + 0.7, xray: 0.8 });
+/** What a view shows of it, for the checks: of the lines handed to the renderer, the ones that are this line (they carry `cross`). */
+export function crossShown(lines) {
+  let n = 0, length = 0, alpha = 1;
+  const at = [];
+  for (const l of lines || []) {
+    if (!l.cross) continue;
+    const p = l.points, m = p.length / 3;
+    n++;
+    if ((l.alpha ?? 1) < alpha) alpha = l.alpha ?? 1;
+    for (let i = 1; i < m; i++) length += Math.hypot(p[3 * i] - p[3 * i - 3], p[3 * i + 1] - p[3 * i - 2], p[3 * i + 2] - p[3 * i - 1]);
+    // (its two ends and its middle)
+    for (const i of [0, (m - 1) >> 1, m - 1]) at.push([p[3 * i], p[3 * i + 1], p[3 * i + 2]]);
+  }
+  return { lines: n, length, alpha: n ? alpha : 0, at };
+}
 export const PAGE_SEAMS = Object.freeze(['#CC79A7', '#332288', '#994F00', '#56B4E9', '#BB5566', '#5D3A9B', '#117733', '#6699CC'].map((h) => Object.freeze(hexToRgb(h))));
 export const PRINT_TONE = 0.87;
 const mix3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
@@ -243,6 +267,7 @@ function toPolylines(v) {
  */
 export function mapUnfold(scene, t) {
   scene.axisSeen = scene.twoTone = 1;                                        // (past the first leg the sheet is itself: mapLead)
+  scene.axisIs = axisIsCrossing(scene, clamp01(t));
   if (scene.hyp) return mapUnfoldHyp(scene, t);
   t = clamp01(t);
   const F = scene.fold.at(t), out = [0, 0, 0];
@@ -280,6 +305,18 @@ export function mapUnfold(scene, t) {
   return scene;
 }
 
+/**
+ * How far the fold's own line is, at t, a line the sheet passes through itself along: 1 it is, 0 it is not yet. The
+ * cross-cap's is one whenever the fold gives it (folds/crosscap.js: it grows out of the tip as the sheets come to
+ * meet). The bottle's are the tile's own lines, "the lines of the tile that become the curve" (folds/bottle.js): the
+ * neck comes in through the wall only as its two ends are sewn, at the very end. Measured on ××, Mon 14 Dec 2026
+ * (self-cross.js on the sheet): at t = 1 the neck's end crosses 359 triangles of the wall, at 0.99 it crosses 21, at
+ * 0.97 none. Until then unfoldLines keeps those lines as they were, ink and dashed, and takes them to red over the
+ * last hundredth, so that nothing jumps.
+ */
+const BOTTLE_SEWN = 0.01;
+export const axisIsCrossing = (scene, t) => (scene && scene.group && scene.group.fold === 'klein' ? smooth((t - (1 - BOTTLE_SEWN)) / BOTTLE_SEWN) : 1);
+
 function creaseFade(foldType, fold) {
   const T = foldType === 'crosscap' && fold && fold.times;
   if (T && Number.isFinite(T.hingeEnd) && Number.isFinite(T.halfEnd) && T.hingeEnd > 0 && T.halfEnd > 0.5 * T.hingeEnd && T.halfEnd <= 1) return [0.5 * T.hingeEnd, T.halfEnd];
@@ -307,8 +344,13 @@ export function unfoldLines(scene, k = 1, look = DAY_LOOK) {
     if (cs && cs.alpha > 0.004) for (const c of list) lines.push({ points: c.out, color: look.cut || CUT_RGB, width: WIDTHS.cut * cs.width * thin, alpha: cs.alpha, dashed: !!cs.dashed, xray: 0.45 });
   }
   pushBaseEdges(lines, scene, k, look, (e) => seamColour(look, e));
-  const da = scene.axisSeen ?? 1;
-  if (da > 0.004) for (const p of scene.axis) lines.push({ points: p, color: ink, width: WIDTHS.axis * thin, dashed: true, xray: 0.7, ...(da < 1 ? { alpha: da } : {}) });
+  // The double line: red where the sheet passes through itself along it (CROSS_LINE), and the tile's own line, ink and
+  // dashed as it always was, while it is not that yet (axisIsCrossing).
+  const da = scene.axisSeen ?? 1, is = scene.axisIs ?? 1;
+  if (da > 0.004) for (const p of scene.axis) {
+    if (is < 0.996) lines.push({ points: p, color: ink, width: WIDTHS.axis * thin, dashed: true, xray: 0.7, ...(da * (1 - is) < 1 ? { alpha: da * (1 - is) } : {}) });
+    if (is > 0.004) lines.push({ points: p, color: look.mirror || PAGE_MIRROR, width: CROSS_LINE.width * thin, xray: CROSS_LINE.xray, cross: true, ...(da * is < 1 ? { alpha: da * is } : {}) });
+  }
   return linesThrough(scene, lines);
 }
 
@@ -783,6 +825,7 @@ export function fittedTurn(from, to, c) {
 
 export function placeOnFigure(scene, fig) {
   const place = fitOnFigure(scene, fig);
+  if (place && typeof place.toFold === 'function') place.pinch = figurePinch(fig.pose, place);
   if (place && !scene.hyp?.round) place.patternTurn = patternTurn(scene, place);
   // Every plate with a cone point closes by a turn (mapLead), and not on straight chords alone, which pinch its triangles
   // flat on the way: those of 3∗ to 0.4 % of their size, 270 at a time, where by a turn the least keeps 52 %. Where the
@@ -793,6 +836,31 @@ export function placeOnFigure(scene, fig) {
     if (sheet) place.carry = fittedTurn(sheet.from, sheet.to, place.cf);
   }
   return place;
+}
+
+/**
+ * The lines the page's figure is pinched along, in the fold's frame: of every cross-cap it draws, the seam where the cap
+ * passes through itself, which the page draws as a red capsule (gl3-mesh.js, emitCrosscap: from R + H - k to R + H + k
+ * out along the end's direction). A sheet that lies on the figure passes through itself there and only touches itself
+ * doing so, which nothing can find on the sheet (self-cross.js says why): unfold-cross.js draws these lines instead.
+ * Each is a Float32Array of its two ends.
+ */
+export function figurePinch(pose, place) {
+  const out = [], q = [0, 0, 0];
+  for (const p of (pose && pose.pieces) || []) {
+    if (p.shape === 'plate' || p.shape === 'tube') continue;
+    for (const e of p.ends || []) {
+      if (e.kind !== 'cross' || !e.dir || !Number.isFinite(p.R + e.H + e.k)) continue;
+      const line = new Float32Array(6);
+      for (let i = 0; i < 2; i++) {
+        const d = p.R + e.H + (i ? e.k : -e.k);
+        place.toFold([p.c[0] + e.dir[0] * d, p.c[1] + e.dir[1] * d, p.c[2] + e.dir[2] * d], q);
+        line.set(q, 3 * i);
+      }
+      out.push(line);
+    }
+  }
+  return out;
 }
 
 function fitOnFigure(scene, fig) {

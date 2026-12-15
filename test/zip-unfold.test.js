@@ -14,6 +14,7 @@ import { regularCorners } from '../src/vendor/zipper/zipper/parts.js';
 import { slots } from '../src/vendor/zipper/zipper/view.js';
 import { THEME } from '../src/vendor/zipper/theme.js';
 import { flag, flagDefs } from '../src/flags.js';
+import { PAGE_MIRROR, CROSS_LINE } from '../src/unfold.js';
 
 const SURFACES = ['x', 'xx', 'xxx', '2x', '3x', '22x', '222x', 'ox', '*x', 'o', '*632', '3*3', '2222', '2223', 'o33', 'oo', '333*', 'o*', '**', '235', '*235', '24i'];
 const patchFor = (sig) => { const r = parseSignature(sig); return r && r.orders ? patchOf(featuresOf(makeModel(r))) : null; };
@@ -195,4 +196,39 @@ test('what it rests on is the figure with its seam in the gray of a finished cro
   assert.match(sayZip(z, true, 'fold'), /^First the patch is rounded into a bowl.*crosswise, each point to the opposite one.*a crosscap\.$/);
   assert.match(sayZip(z, true), /^First the patch is blown up into a ball with a hole.*: a crosscap\.$/, 'the zipper\'s own motion keeps its words');
   assert.equal(sayZip(patchFor('3x').zips.get('P'), true, 'fold'), sayZip(patchFor('3x').zips.get('P'), true), 'and so does every other kind of zip');
+});
+
+test('where the sheet passes through itself the film carries the red line: from the fold\'s last third through the draw, paling as the seam settles', () => {
+  // His note of Mon 14 Dec 2026, 10:14: "mark it with a red line so I can see a red line indicating where the
+  // self-intersection is happening." Unfold draws it on this sheet (unfold-cross.js); the film is that motion.
+  const row = film().row, scene = row[0].scene, S = stagingOf();
+  scene.finish();
+  const red = (k, u) => { at(row, k, u); return scene.lines().filter((l) => l.cross); };
+  const len = (p) => { let L = 0; for (let i = 3; i < p.length; i += 3) L += Math.hypot(p[i] - p[i - 3], p[i + 1] - p[i - 2], p[i + 2] - p[i - 1]); return L; };
+  for (const u of [0, 0.5, 1]) assert.equal(red(0, u).length, 0, `none at ${u} of the first leg: a disc that rounds crosses nothing`);
+  for (const u of [0, 0.3, 0.6, 0.66]) assert.equal(red(1, u).length, 0, `none at ${u} of the fold: the rim has not yet met itself`);
+  let last = 0;
+  for (const u of [0.72, 0.8, 0.9, 1]) {
+    const r = red(1, u);
+    assert.equal(r.length, 1, `one line at ${u} of the fold`);
+    const l = r[0];
+    assert.ok(l.color === PAGE_MIRROR && l.width === CROSS_LINE.width && l.xray === CROSS_LINE.xray && l.alpha === 1 && !l.dashed, 'red and plain, as Unfold draws it');
+    // (the crossing lies in the sheet's plane of symmetry: the fold's y = 0, which stands across the stage)
+    let off = 0;
+    for (let i = 0; i < l.points.length; i += 3) off = Math.max(off, Math.abs(dot([l.points[i] - S.ball.c[0], l.points[i + 1] - S.ball.c[1], l.points[i + 2] - S.ball.c[2]], S.ay)));
+    // (its end at the pinch point is the noisiest point of it: up to 0.025 of the ball aside, half a facet)
+    assert.ok(off < 0.03 * S.ball.R, `it lies where the two halves of the rim pass through each other (${(off / S.ball.R).toFixed(4)} of the ball off the plane of symmetry)`);
+    assert.ok(len(l.points) > last, `and it grows as the rim closes (${len(l.points).toFixed(3)} at ${u})`);
+    last = len(l.points);
+  }
+  assert.ok(last > 0.5 * S.ball.R, `at the fold's end it reaches across the oval (${(last / S.ball.R).toFixed(3)} of the ball)`);
+  const d0 = red(2, 0);
+  assert.ok(d0.length === 1 && d0[0].alpha === 1 && Math.abs(len(d0[0].points) - last) < 1e-6, 'the draw begins on the fold\'s last line');
+  const d6 = red(2, 0.6), d8 = red(2, 0.8);
+  assert.ok(d6.length === 1 && d6[0].alpha === 1, 'the line goes with the sheet as it is drawn onto the figure');
+  assert.ok(d8.length === 1 && d8[0].alpha > 0 && d8[0].alpha < 0.5, `and pales as the seam settles (${d8.length ? d8[0].alpha.toFixed(3) : 'none'} at 0.8)`);
+  assert.equal(red(2, 1).length, 0, 'on the last frame there is none: the sheets only touch there, along the seam the view draws gray');
+  at(row, 1, 0.9);
+  const a = scene.lines().filter((l) => l.cross), b = scene.lines().filter((l) => l.cross);
+  assert.ok(a.length === 1 && a[0].points === b[0].points, 'one moment is looked through once, however often it is drawn');
 });

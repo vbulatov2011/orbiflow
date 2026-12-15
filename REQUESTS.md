@@ -14749,8 +14749,8 @@ golden frames, WebKit, his devices (his word of Mon 14 Dec, 17:14: the heavy tes
   mirrors or handles): the zipper's own motion, the cap seen end on, as it was.
 - The other families (the Klein bottle, handles, pillows, the flat surfaces): Zip it up ends on a ball there and
   Unfold on the Surface's own figure.
-- The red line where the sheet passes through itself, which he asked for a minute before (`n-1214-101442`): the seam
-  is gray here, as a finished cross-cap is drawn.
+- The red line where the sheet passes through itself, which he asked for a minute before (`n-1214-101442`), is in
+  the next entry, built on top of this. At rest the seam is gray here, as a finished cross-cap is drawn.
 - For his 12:28 note: the rims of holes and the outlines of balls in Zip it up were not looked at.
 
 **His to decide.**
@@ -14768,3 +14768,170 @@ golden frames, WebKit, his devices (his word of Mon 14 Dec, 17:14: the heavy tes
 yet](https://yaroslavvb.github.io/orbiflow/#k=x&tab=surface&zip=0), and the key at the lower left plays it. On M4 iPad
 Chrome, where he spoke at 12:28, the same address shows the disc's outline. The zipper's own motion, to compare: [the
 same view with the flag off](https://yaroslavvb.github.io/orbiflow/#k=x&tab=surface&zip=0&opt=zip.unfold:0).
+
+## Mon 14 Dec 2026, 10:14, spoken · A red line where an unfolding sheet passes through itself, n-1214-101442
+
+Mon 14 Dec 2026, 10:14:42, spoken, on ×'s unfolding
+([n-1214-101442](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-101442)):
+
+> Feedback for OrbiFlow. When I have unfoldings, like the X unfolding, the place where the surface self-intersects,
+> mark it with an X.
+
+and seventeen seconds later:
+
+> Feedback to OrbiFlow: when I have unfolding where the surface self-intersects, don't mark it with an X; mark it
+> with a red line so I can see a red line indicating where the self-intersection is happening.
+
+**Telemetry**, 10:10 to 10:19 (31 episodes):
+
+- macOS 26 · Chrome 159 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `×` · scrolls · globe, zoom 1,
+  picture 2986x1868; 3 episodes, 6 skips, 6 pops, ghost 0.8, soft, 56.2 fps@60Hz, i95=17.5/iWorst=49.8ms,
+  workMax=26.8ms, hoMax=26.1ms, slowFrames=11, anomalies=3(tab-return,moderate-ghosting,severe-ghosting); zip-scrub,
+  tab, drag
+- macOS 26 · Chrome 159 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `∞*∞` · scrolls · disc, zoom 1,
+  picture 2986x1868; 1 episode, 0 skips, 0 pops, 60Hz, i95=16.7/iWorst=33.33ms; view
+- macOS 26 · Chrome 159 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `∞*∞` · jets · disc, zoom 1, picture
+  2986x1868; 5 episodes, 3 skips, 0 pops, blurry, 59 fps@60Hz, i95=16.73/iWorst=33.33ms, workMax=20.63ms,
+  hoMax=12.77ms, gpuQ=37.8ms, slowFrames=12; print-menu, tc, unfold, tab
+- iPad (M4) · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `∞*∞` · jets · disc, zoom 1, picture
+  2752x1788; 2 episodes, 0 skips, 0 pops, 59.4 fps@60Hz, i95=17.58/iWorst=40.3ms, workMax=18.02ms, hoMax=6.48ms,
+  gpuQ=6.02ms, slowFrames=3; unfold-scrub, view
+- macOS 26 · Chrome 159 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `∞` · scrolls · disc, zoom 1, picture
+  2986x1868; 2 episodes, 0 skips, 0 pops, 60 fps@60Hz, i95=17.5/iWorst=33.37ms, workMax=15.1ms, hoMax=2.53ms,
+  slowFrames=2; view, zip
+- macOS 26 · Chrome 159 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+  2986x1868; 3 episodes, 1 skip, 0 pops, ghost 0.55, 60 fps@60Hz, i95=17.2/iWorst=17.7ms, workMax=13.97ms,
+  hoMax=13.37ms, gpuQ=3.2ms, slowFrames=1, anomalies=1(moderate-ghosting); ambient, drag
+- and 6 more views
+- nearest to the note: episode 15572 on macOS 26 · Chrome 159 · M5 Max, ended 10:14:14, `×` · scrolls · globe, 0
+  skips and 6 pops in 72 frames, 60 fps@60Hz, i95=17/iWorst=33.33ms, workMax=14.8ms, hoMax=1.4ms, slowFrames=2,
+  anomalies=3(tab-return,moderate-ghosting,severe-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=x&print=scrolls&marks=0&v=-0.9228099_-0.2285594_0.257793_0.1724102 .
+  Replay: `node tools/repro-episode.mjs 15572`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797272070000&padSec=270&compact=1&limit=200`
+
+**Class.** He names one case, ×'s unfolding, as "like", and says the class himself: "when I have unfolding where the
+surface self-intersects". The class is every unfolding whose sheet passes through itself, and its list is the
+catalogue (`test/self-cross.test.js` goes through all of it):
+
+- **×, 2×, 3×** (the projective fold): the closed sheet's rim lies twice round an oval, and its two halves pass
+  through each other along a line across the oval. **Built**: the line is found on the sheet.
+- **22×** (the cross-cap fold): the sheet passes through itself along the cross-cap's seam. **Built**: the fold knows
+  that line.
+- **××** (the Klein bottle): closed, the neck goes through the wall along a curve. **Built** at the two ends of its
+  way from the figure, and through the fold; not between the ends (under "Not built").
+- **∗×, ∞×**: drawn as a Möbius band and as a frieze's band, which do not pass through themselves. No line.
+- **Every two-sided surface**: nothing is looked for. A finder does report something on some of them, and it is the
+  drawing and not the surface: where a handle's feet are set into the ball (`o`, `o2`, `o22`, `o33`), and slivers a
+  two-thousandth of the size deep where a seam closes (`333`, `632`, `3∗3`, `2∗22`, `22∗`).
+- **The zip of × that plays its unfolding** (Zip it up, the entry above this one). **Built.**
+
+Not in the class as he said it, and not looked at: the Surface's other drawings of a surface (Boy's surface, the
+bottle's), which are pictures that stand and not unfoldings.
+
+**Built.** Where the sheet of an unfolding passes through itself there is a red line: the red the Surface draws a
+cross-cap's seam in, plain, seen through the sheet in front of it, and 5.2 px wide. It is wider than the tile's edge
+(4.5 px) because the edge lies along it wherever the edge is sewn there: at 3 px it showed as ink with a red core.
+
+The line has three sources, and where two of them meet they agree:
+
+1. **Found on the sheet** (`src/self-cross.js`, new). Two triangles of the sheet that lie near each other and share
+   no corner are asked whether one goes through the other, and the pieces of line they answer with are joined. It
+   needs no formula for the shape, so it holds at every moment of every motion, and a sheet that does not cross
+   itself answers with nothing. A short tail that turns aside at a pinch point is left off, and the line is laid out
+   in even steps and smoothed. On ×'s sheet it keeps within 0.6% of the sheet's size of the crossing read off a sheet
+   sixteen times as fine, stops up to 1.6% short of an end, and never passes one. Used for ×, 2×, 3×.
+2. **The fold's own line** (`src/unfold.js`). 22×'s fold and the bottle's give their double line themselves. It was
+   drawn dashed, in ink. It is red and plain now while the sheet passes through itself along it. For 22× that is
+   always. The bottle's neck enters its wall only as the ends are sewn (at the fold's end the neck's end crosses 359
+   triangles of the wall, a hundredth earlier 21, three hundredths earlier none), so its line stays the tile's dashed
+   ink until the last hundredth and changes to red through it.
+3. **The figure's seam.** On the Surface's figure the sheet is pinched along a cross-cap's seam: its layers touch
+   there and do not cross, which no finder sees. While the sheet lies on the figure the line is that seam (×: the
+   rim lies on it four times). It hands over to the found line two thousandths into the first leg, where the two are
+   the same line (×: both 0.1435 of the size long, their ends within 0.0004 of it apart), or pales where the fold's
+   own line is still to come (××).
+
+Zip it up on × carries the same line (`src/zip-unfold.js`): from 0.70 of its fold, where the rim first meets itself,
+through the draw onto the figure, paling as the seam settles into the gray that view draws a finished cross-cap's
+seam in.
+
+A page says what it drew: `orbiflow.unfold.state().cross` and `orbiflow.zip.state().cross` give the lines handed to
+the renderer (how many, how long, how strong, a few of their points).
+
+- **0** — One predicate holds the class: a sheet that is not solid (`sheetIsSolid`, which the renderer already asks)
+  passes through itself. `crossIsFound` says whether its line is looked for or given by its fold. The catalogue's
+  sweep in `test/self-cross.test.js` holds that the sheets with a line are ×, 2×, 3×, 22×, ×× and no other, and that
+  each has its line when closed.
+- **1** — The lists: the catalogue's surfaces (unit: all; on the page: the five, two bands and two two-sided ones);
+  the places of the way (the first leg, the fold, the hand-over); the two views that show an unfolding (Unfold, Zip it
+  up on ×); the two themes (stills of × in both). Not looked at: sizes other than a laptop's and his iPad's, WebKit,
+  any device.
+- **3** — The line is drawn with the sheet's other lines, by the same pass: it is exposed and blurred as they are.
+  Not checked apart.
+- **4** — Its width is in screen units, like every line of the sheet.
+- **5** — No state of his, no choice.
+- **6** — No key.
+- **7** — The seam hands over to the found line with no jump (on the page its length changes by 0.5 and 0.7 in a
+  hundred across the hand-over); the bottle's line changes from ink to red through a hundredth of the fold; in Zip
+  it up the line pales with the seam. One thing does appear at a size: a found line is shown once it is two
+  triangles long, so on × it comes in 0.08 of the ball long at 0.70 of the fold, and goes out at that length.
+- **8** — The finder looks only where a cell of its grid holds two patches of the sheet or one that turns back. On
+  the sheet Zip it up folds (13,728 triangles) the lines of a frame take 2.7 ms on average and 5.1 at most (Node, on
+  the Intel, once warm). The first calls are slower, so both views run the finder a few times while the sheet still
+  rests. In Chromium on the mini a play of ×'s Unfold and of its zip lost as many frames with the line as without
+  (86 to 97 against 87 to 106 a play, a machine with no graphics chip), and had one frame of 33 ms, in the first play
+  after a load. Not measured on his devices.
+- **9** — No word added.
+- **10** — Nothing the meters read changes. The states above are for the checks.
+- **11** — He approved ×'s unfolding ("actually nice", "very nice"): the sheet moves as it did, and the line is
+  added on top. The dashed ink of the two folds' own lines is what changed without his asking in so many words: under
+  "His to decide".
+
+**Checks.** On the mini over this tree, the entry above's commit under it. On main 553d5d0: unit 3,680 of 3,686, four
+skipped and two failed, and both of those failed on main alone as well, in files this change leaves alone
+(`test/test-areas.test.js`: `src/presentation-window.js` has no area; `tools/jerk-daily/test/load-context.test.mjs`: a
+prompt's wording, mended on main since); eight of the tests are new (`test/self-cross.test.js`, seven; one more in
+`test/zip-unfold.test.js`). Through the ratchet in Chromium, 71 of the 242 sections (the Unfold area's 67, the smoke
+and three that stand beside, with the new section): 878 of 878 checks. Then rebased onto main b9245df, where a release
+of the meters' checks had come in: unit 3,686 of 3,691, four skipped and one failed (the area map's, as before), and
+ten of the sections again, 73 of 73 checks. Last, rebased over three more releases of the telemetry's, onto main
+3d25a4f (none touches a file of this change): this area's unit files and the two that read all of src/, on the Intel,
+263 of 264, the one the area map's again. The new section passed 10 of 10 on its first run. Stills looked at, in
+Chromium on the mini: × in his note's view in both themes; 3×, 22× and ×× in the light theme; nineteen moments of the
+zip of ×. The frames' cost, in Chromium on the mini: a play of ×'s Unfold and of its zip, three times each with the
+line and without, lost 86 to 97 frames against 87 to 106, and the first play after a load has one frame of 33 ms. Not
+run: the sections outside those 71 (171 of the 242), the whole ratchet, the golden frames, WebKit, his devices (his
+word of Mon 14 Dec, 17:14: the heavy testing is the once-a-day run's).
+
+**Not built.**
+
+- **The Klein bottle between the two ends of its first leg.** There the sheet is a ball with two cross-caps on its
+  way to the bottle, and it passes through itself along up to eight lines that shift. The finder gives them in pieces
+  (2 to 8 lines and 50 to 87 specks) and takes 13 to 20 ms a frame on the Intel. So that stretch has no line: the two
+  seams pale over the first 3% of the leg, and the neck's curve comes in red toward its end (`QUEUE.md`, item 32).
+- **A clean end at a pinch point.** Where a found line ends at the rim its last point can stand up to 2.5% of the
+  ball's radius aside, half a facet: on ×'s closed sheet a small hook at the top of the line. Two cures were tried
+  and taken out, each made another place worse (`src/self-cross.js`, at `even`).
+- **A line that grows from nothing.** It comes in two triangles long (principle 7, above).
+- **The feet of handles.** Not marked (the class, above).
+- **The Surface's other drawings**, which pass through themselves and are not unfoldings.
+
+**His to decide.**
+
+- In Zip it up the figure × rests on has a gray seam, as every finished cross-cap there, and the red line pales into
+  it. In Unfold the sheet on the figure has the red seam. Whether Zip it up's resting seam should be red too.
+- The two folds' own lines (22×'s seam, the bottle's curve) were dashed ink and are red and plain now where the sheet
+  passes through itself along them. The bottle's stays dashed ink while it is only the tile's line that will become
+  the curve.
+- Whether a handle's feet, where the drawn sheet goes into the ball, should carry the line.
+- Its width, 5.2 px, a little more than the tile's edge.
+
+(`DESIGN_PRINCIPLES.md`, "His to decide".)
+
+**Waiting for his look** on MacBook Chrome, where he spoke: [× in the view of his
+note](https://yaroslavvb.github.io/orbiflow/#k=x&print=scrolls&marks=0&v=-0.9228099_-0.2285594_0.257793_0.1724102&tab=surface),
+then Unfold at the lower right; [22×](https://yaroslavvb.github.io/orbiflow/#k=22x&tab=surface) and [the Klein
+bottle](https://yaroslavvb.github.io/orbiflow/#k=xx&tab=surface) likewise; and [× in Zip it
+up](https://yaroslavvb.github.io/orbiflow/#k=x&tab=surface&zip=0), where the key at the lower left plays it.

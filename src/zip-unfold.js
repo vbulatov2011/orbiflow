@@ -22,6 +22,12 @@
 // It ends on the Surface's own figure of ×, the cap up and its cleft to the eye, and the view then rests on that
 // (tidy) in place of the ball whose cross-cap faced the eye. Every moment is a function of how far the step has come
 // and of nothing else: the hand on the rail stops anywhere (zipview.js, rowOf).
+//
+// Where the sheet passes through itself it carries the red line Unfold draws on the same sheet (his note of Mon 14 Dec
+// 2026, 10:14: "mark it with a red line so I can see a red line indicating where the self-intersection is
+// happening"; self-cross.js finds it, unfold-cross.js is Unfold's): from the moment of the fold at which the rim's
+// two halves first pass through each other, through the draw, paling as the seam settles into the gray the view
+// draws a finished cross-cap's seam in. On the figure the sheets only touch, along that seam.
 
 import { Scene } from './vendor/zipper/geo/scene.js';
 import { rotate, smooth, ramp } from './vendor/zipper/geo/vec.js';
@@ -30,6 +36,8 @@ import { isDisc } from './vendor/zipper/zipper/view.js';
 import { THEME } from './vendor/zipper/theme.js';
 import { projectiveSheet, onFigure, rowsOnCap } from './unfold-projective.js';
 import { crossOf, rhoOf, bodyR } from './figure.js';
+import { createSelfCross, warmSelfCross } from './self-cross.js';
+import { PAGE_MIRROR, CROSS_LINE } from './unfold.js';
 
 const DEG = Math.PI / 180, HALF = Math.PI / 2;
 const lin = (a, x, b, y) => [a[0] * x + b[0] * y, a[1] * x + b[1] * y, a[2] * x + b[2] * y];
@@ -150,6 +158,11 @@ function shaper(R, center) {
 const closedAt = (st) => (st.leg === 0 ? 0 : st.leg === 1 ? smooth(st.u) : 1);
 /** How far the seam has settled into the finished figure's: only at the end of the last leg. */
 const settledAt = (st) => (st.leg === 2 ? ramp(smooth(st.u), 0.7, 1) : 0);
+/**
+ * The finder is run this many times while the disc rounds, where nothing crosses, one a frame and by turns on the
+ * sheet and on a small one that does cross (self-cross.js, warmSelfCross): it is quick by the time the fold needs it.
+ */
+const CROSS_WARM = 8;
 
 /**
  * The sheet as a scene of the zipper's stage, at the moment `st` says (read at every draw).
@@ -173,6 +186,18 @@ function sheetScene(st, { id, sense, color, R, center, sh = shaper(R, center) })
     if (st.leg < 2) return wordLines(sc, ring, cols, edges(), { size, hot: () => id, arrows: () => smooth((0.92 - closedAt(st)) / 0.3) });
     const k = settledAt(st), c0 = color(), c1 = THEME.soft, col = [c0[0] + (c1[0] - c0[0]) * k, c0[1] + (c1[1] - c0[1]) * k, c0[2] + (c1[2] - c0[2]) * k];
     return [0, 1].map((e) => ({ points: arcPoints(sc, ring, cols, e / 2, (e + 1) / 2), color: col, width: 2.6 + 2.2 * (1 - k), alpha: 1 - 0.55 * k, xray: 0.4 }));
+  });
+  // Where the sheet passes through itself: the red line, found on the sheet as it stands (the header). One moment is
+  // looked through once, however often it is drawn.
+  const cross = { X: null, warm: 0, leg: -1, u: NaN, at: NaN, lines: [] };
+  scene.addLines((sc) => {
+    const a = 1 - settledAt(st);
+    if (!(a > 0.004) || !sc.positions) return null;
+    const X = cross.X || (cross.X = createSelfCross(mesh.tri, mesh.n)), pos = sc.positions.subarray(3 * base, 3 * (base + mesh.n));
+    if (st.leg === 0) { if (cross.warm < CROSS_WARM) { if (cross.warm & 1) warmSelfCross(); else X.at(pos); cross.warm++; } return null; }
+    const at = pos[3 * (rim0 - base)] + 3 * pos[3 * (rim0 - base) + 1] + 7 * pos[3 * (rim0 - base) + 2];
+    if (!(cross.leg === st.leg && cross.u === st.u && cross.at === at)) { cross.lines = X.at(pos); cross.leg = st.leg; cross.u = st.u; cross.at = at; }
+    return cross.lines.map((points) => ({ points, color: PAGE_MIRROR, width: CROSS_LINE.width, alpha: a, xray: CROSS_LINE.xray, cross: true }));
   });
   // (the patch's two corners, which are one point of the surface: they meet at the top of the seam)
   scene.addMarkers((sc) => {

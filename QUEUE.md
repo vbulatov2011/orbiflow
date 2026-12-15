@@ -564,6 +564,25 @@ fold.
 **Done when** every zip that Unfold shows made from the same patch is played by the unfolding's motion. The surfaces
 where Zip it up ends on a ball and Unfold on another figure wait on his word, below.
 
+### 32. The red line: the Klein bottle's first leg, and a clean end at a pinch
+
+His words, Mon 14 Dec 2026, 10:14: "mark it with a red line so I can see a red line indicating where the
+self-intersection is happening." Built for every unfolding whose sheet passes through itself (`REQUESTS.md`, "A red
+line where an unfolding sheet passes through itself"): `src/self-cross.js` finds the line on the sheet,
+`src/unfold-cross.js` and `src/unfold.js` draw it. Left:
+
+- **×× between the two ends of its first leg.** The sheet is a ball with two cross-caps on its way to the bottle and
+  passes through itself along up to eight lines that shift. The finder answers with 2 to 8 lines and 50 to 87 specks
+  there, at 13 to 20 ms a frame on the Intel, so nothing is drawn. It needs either the lines from the lead's own
+  shape (as 22×'s fold knows its seam) or a finder that follows a line from frame to frame.
+- **The end of a found line at a pinch point** stands up to 2.5% of the ball's radius aside (half a facet). Two cures
+  were tried and taken out (`src/self-cross.js`, at `even`). A finer sheet near the pinch would cure it at its root.
+- **A found line comes in two triangles long**, because a shorter crossing cannot be told from the specks a pinch
+  point makes. It could grow from a point if the place where it will begin were known beforehand (×: the top of the
+  oval).
+
+**Done when** the bottle has its line all the way, and a found line begins at a point and ends on the rim.
+
 ## Waits on his word
 
 - **Targets** (the report's decision 1). His latest words set zero skips and pops except in the Jets, on the

@@ -11,8 +11,9 @@ import { defineFlag, flag } from './flags.js';
 import { pageShutter } from './api.js';
 import {
   buildUnfold, mapUnfold, mapLead, unfoldLines, unfoldPoints, paperOf, pageLook, mapTiling, tilingLines, layoutOf, stateWithLead,
-  placeOnFigure, sheetIsSolid, leadLook, leadSecondsOf, frameFor, frameOverPattern, eyeFor, wordsAt, lineScale, stopOf, nextTarget, segmentSeconds, AT_STOP,
+  placeOnFigure, sheetIsSolid, crossShown, leadLook, leadSecondsOf, frameFor, frameOverPattern, eyeFor, wordsAt, lineScale, stopOf, nextTarget, segmentSeconds, AT_STOP,
 } from './unfold.js';
+import { crossLines } from './unfold-cross.js';
 import { smooth } from './unfold-handle.js';
 
 const GATHER = 3.2, KALEIDO_GATHER = 1.5, REPLAY_GATHER = 7;
@@ -88,6 +89,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   let frameT = 0, inFrame = false, wasPlaying = false, points = [], padFull = 0, feats = [], closing = false, endFade = null;
   const markEls = [];
   let marksSmeared = 0;                    // how many marks the latest frame drew as a smear (for the checks)
+  let crossNow = null;                     // the red line the latest frame drew where the sheet passes through itself (unfold.js, crossShown; for the checks)
   // The hand on the Surface under this view (every pointer is the Surface's own): while one is down, or a wheel has
   // just turned there, the camera's steps are a motion, which the renderer exposes; a step this view knows to be a
   // jump (its own key for the first view) is drawn sharp. What nobody's hand moves is left to the renderer's own
@@ -226,6 +228,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         setPaper(0, look, 1);
         if (loaded !== T) { R.setSurface({ positions: T.pos, indices: T.tri, uv: T.uv, fade: T.fade || null, round: T.round || null }); loaded = T; } else R.updatePositions(T.pos);
         R.setLines(tilingLines(scene, state.tile, k, look));
+        crossNow = null;
         pos = T.pos; n = T.pos.length / 3; own = T.frame;
       } else {
         if (state.w < 1) mapLead(scene, place, state.w); else mapUnfold(scene, state.t);
@@ -244,6 +247,9 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
           const la = smooth((state.w - 0.35) / 0.65);
           for (const l of lines) l.alpha = (l.alpha === undefined ? 1 : l.alpha) * la;
         }
+        // (where the sheet passes through itself, a red line: unfold-cross.js)
+        for (const l of crossLines(scene, { place, lead: state.w < 1, shape: ll.shape, at: state.w < 1 ? state.w - 2 : state.t, k, look })) lines.push(l);
+        crossNow = crossShown(lines);
         R.setLines(lines);
         pos = scene.pos; n = scene.n; own = scene.frame;
       }
@@ -624,6 +630,8 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         words: els.cap ? els.cap.textContent : '', drawn: !!(R && R.ok !== false), still: still(), dark: !!isDark(), help: !!(help && help.isOpen()), closing,
         // (solid: the sheet lets nothing show through it; stats.solid: the renderer drew it so, the nearest sheet alone, and sorted nothing; marksOf: the marks the surface has, seen or behind the sheet)
         solid: sheetIsSolid(scene), marksOf: points.length,
+        // (the red line where the sheet passes through itself, as the last draw handed it to the renderer: how many lines, how long together in The Folding's units, the palest of them, and a few of its points for probe())
+        cross: crossNow || { lines: 0, length: 0, alpha: 0, at: [] },
         view: R ? R.getView() : null, stats: R && R.stats ? { triangles: R.stats.triangles, vertices: R.stats.vertices, frames: R.stats.frames, printUploads: R.stats.printUploads, solid: !!R.stats.solid, sortMs: R.stats.sortMs || 0, moments: R.stats.moments || 0, cpuMs: R.stats.cpuMs || 0 } : null,
         // (blur: the shutter's word on the frame shown: render3d.js, R.blurInfo; marksSmeared: the marks that frame drew over their ways)
         blur: R && typeof R.blurInfo === 'function' ? R.blurInfo() : null, marksSmeared,
