@@ -163,8 +163,15 @@ function createTrackingGL() {
 }
 
 function createMockCanvasEnv(gl) {
-  const overlayCanvas = fakeCanvas();
-  const createdCanvas = fakeCanvas({ gl });
+  const overlayCanvas = fakeCanvas({ without: ['width', 'height', 'style', 'getContext', 'addEventListener', 'remove'] });
+  const createdCanvas = fakeCanvas({
+    gl,
+    className: '',
+    attrs: {},
+    setAttribute(k, v) { this.attrs[k] = v; },
+    getAttribute(k) { return this.attrs[k]; },
+    without: ['parentElement', 'remove'],
+  });
   gl.canvas = createdCanvas;
   return { overlayCanvas, createdCanvas };
 }
