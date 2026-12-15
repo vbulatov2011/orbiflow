@@ -418,6 +418,9 @@ export function pickFeature(x, y, { pose, cam, rectW, rectH, fov = 0.5, tubeLine
   return best ? best.end : null;
 }
 
+/** The stage's view at home (its first view, S.resetView, the 0 and Home keys): round-plate.js's eye, at zoom 1. */
+export const EYE0 = { az: HOME_EYE.az, el: HOME_EYE.el, zoom: 1 };
+
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer = null, loop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false, sideKeysShift = () => false } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
   const stage3GpuClass = gl ? classifyGpu(readGlRenderer(gl), detectGovernorDevice(typeof window !== 'undefined' ? window : undefined, gl)).gpuClass : 'desktop_high';
@@ -428,7 +431,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // S.view tells it in the numbers the page's address holds: the eye's azimuth and elevation, the zoom, and how far
   // the picture is turned about the line of sight (`roll`, counter-clockwise; 0 for every view the page could show
   // before). It is read whole and set whole: S.view = { az, el, zoom, roll }.
-  const EYE0 = { az: HOME_EYE.az, el: HOME_EYE.el, zoom: 1 }, clampZoom = (x) => Math.max(0.45, Math.min(3.5, x));
+  const clampZoom = (x) => Math.max(0.45, Math.min(3.5, x));
   const turner = createTurner(viewOf(EYE0.az, EYE0.el));
   // (viewSet: the view was set from outside, not turned by a hand: the next frame is drawn sharp, with no smear from where the eye was)
   // (setting it draws nothing, as before: the page asks for the frame when the rest of what it shows is ready)
