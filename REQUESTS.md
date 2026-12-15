@@ -18614,3 +18614,22 @@ to Home and both test ports were released.
 
 **Waiting for his look** in [the private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts)
 and on [Pixel 10, 442 Scrolls](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1).
+
+## Tue 15 Dec 2026, typed in a session: a picture when the link is pasted
+
+> Add a nice HTML embed summary for https://yaroslavvb.github.io/orbiflow . So that when I paste the link, it gives nice illustration embed
+
+The class: the page's link preview, wherever a link is pasted. The page had a
+title and a description for it, and no picture.
+
+Built: `docs/link-card.jpg`, 1200×630, the `*642` Jets taken from the page
+itself beside its name, with the Open Graph and large-card tags in
+`src/page.template.html`. `node tools/link-card.mjs` makes it again.
+`test/link-card.test.js` holds the file, its size and its address together.
+
+Not tried: the preview inside each chat app. Apps keep the old preview of an
+address for a while, so a link pasted before this may stay bare until then. A
+shared view (`#k=…`) shows the same picture: the part after `#` never reaches
+the server.
+
+**Waiting for his look**: paste https://yaroslavvb.github.io/orbiflow/ in a chat.
