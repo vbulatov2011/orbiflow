@@ -1954,7 +1954,9 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     c.settled = visualFamiliesOf(c.symptoms, false).fams.filter(k =>
       geometry[k] || (k === 'clip' && c.clip) || (k === 'blank' && c.symptoms.includes('blank')));
     const [a, b] = noteWindow(n, config);
-    const problem = c.category === 'jerk' || c.category === 'visual';
+    // Offline agreement checks also need a replay for expressly clean
+    // pictures. Their labels must not change the daily complaint count.
+    const problem = c.category === 'jerk' || c.category === 'visual' || !!opts.selectEvidence?.(n);
     const correction = problem && c.viewParts.chart && corrections.get(n);
     if (correction) {
       const chart = correction.viewParts.chart;

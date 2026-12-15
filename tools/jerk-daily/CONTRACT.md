@@ -845,3 +845,29 @@ Two reviews (safety, correctness) of stage two; what changed:
   (`SYNC_SLACK_MIN`): with a device run only on a store synced within 15 min, the run on the hour must sync, where a
   strict 60 min fell to every 90 min.
 - **Private config, new optional keys**: `m5.model`, `hostSplit.study` `{url, label}`, `approvals.pixel9OwnProfile`.
+
+## Meter comparisons on the daily page
+
+The score step writes `summary.verdicts`. The page at `#verdicts` groups it by meter and
+print. Its rows are one (note id, meter) each. The two booleans are the reported visual
+fault (`expected`) and whether the meter caught it (`observed`, null for unknown). A
+reported undercount is a miss even if the episode has a nonzero count. The source is
+`explicit` for a statement about the meter, `telemetry` for a matched reading and
+`unmeasured` otherwise. The selected episode must be attended and overlap the 30 seconds
+on either side of the note, with matching device, build, known browser, view and requested
+action. Missing ghost coverage stays unknown. No general estimate of accuracy follows from
+this sample of reports. Only a specific clean observation can yield a false alarm.
+
+`node tools/verdicts.mjs --from 2026-12-02 --to 2026-12-14 --out FILE` rebuilds a
+reference from the local daily archive. Add `--read-notes` to use the configured note
+reader for missing dates. The checked-in `data/verdicts.json` omits prose, addresses
+and session keys. It starts with 13 days of notes, with no archived telemetry for
+2–5 Dec. The daily score starts from this reference, takes the most recent earlier
+summary when available and replaces the day being scored. A gap remains visible.
+
+For a proposed detector, run `node tools/verdicts.mjs --compare FILE --meter ghosts`
+(or `skips`, `pops`, `blur`). FILE is a JSON array of objects with `id`, `meter`,
+`build`, `episodeId` and a boolean `predicted`. Unlinked reports are counted separately.
+The check requires both clean and faulty cases and a prediction for every linked, known
+comparison. It fails on any increase in misses or false alarms. Passing does not establish
+that a threshold is calibrated. Old aggregate scores alone cannot replay a frame-level test.

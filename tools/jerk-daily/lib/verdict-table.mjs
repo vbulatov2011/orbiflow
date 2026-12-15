@@ -1,0 +1,76 @@
+// The daily page supplies the section and its heading. Only the comparison
+// fields below go into the tables, never the text of the notes.
+import { fmtInt, longDate, shortDate } from './score.mjs';
+
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const meters = new Map([['ghosts', 'Ghosts'], ['skips', 'Skips'], ['pops', 'Pops'], ['blur', 'Blur']]);
+const meterName = meter => meters.get(meter) || esc(meter);
+const outcomes = [
+  ['hits', 'Hits', 'green'], ['misses', 'Misses', 'red'], ['falseAlarms', 'False alarms', 'amber'],
+  ['correctQuiet', 'Both quiet', 'green'], ['unknown', 'Unknown', 'few'],
+];
+const results = new Map([
+  ['hit', 'Hit'], ['miss', 'Miss'], ['false-alarm', 'False alarm'], ['quiet', 'Both quiet'],
+]);
+const dates = days => days.map(d => esc(shortDate(d))).join(', ');
+const plural = (n, word) => `${fmtInt(n)} ${word}${n === 1 ? '' : 's'}`;
+
+function counts(group) {
+  return outcomes.map(([key, , color]) =>
+    `<td class="c-${group[key] ? color : 'few'}">${fmtInt(group[key])}</td>`).join('');
+}
+
+function observation(row, unrecorded) {
+  const source = row.basis === 'explicit' ? 'Your note' : row.basis === 'telemetry' ? 'Matched episode'
+    : unrecorded.has(row.date) ? 'Unrecorded' : 'Unmeasured';
+  const reading = row.observed === true ? 'Flagged' : row.observed !== false ? 'Unknown' :
+    row.basis === 'explicit' && row.expected ? 'Missed in whole or part' : 'Quiet';
+  const raw = row.readings?.[row.meter];
+  const units = row.meter === 'ghosts' ? 'ghost frames' : row.meter === 'blur' ? '' : row.meter;
+  const value = raw == null ? '' : `<br>Episode · ${esc(raw)} ${esc(units)}`;
+  const verdict = row.expected === true ? 'Seen' : row.expected === false ? 'Absent' : 'Unknown';
+  const build = row.build ? `Build <code>${esc(row.build)}</code>` : 'Build unknown';
+  const episode = row.episodeId != null ? `<br>Episode #${esc(row.episodeId)}` : '';
+  return `<tr>
+<th scope="row">${esc(shortDate(row.date))}<br><code>${esc(row.id)}</code></th>
+<td>${esc(row.device)}<br>${esc(row.view)}<br><span class="meta">${build}${episode}</span></td>
+<td>${meterName(row.meter)}<br>${verdict}</td>
+<td>${reading}<br><span class="meta">${source}${value}</span></td>
+<td><strong>${results.get(row.outcome) || 'Unknown'}</strong></td>
+</tr>`;
+}
+
+export function verdictTable(summary) {
+  if (!summary) return '<p class="empty">No meter comparisons available.</p>';
+  const { from, to, count, days, missingDays = [], missingTelemetryDays = [], groups = [], rows = [] } = summary;
+  const coverage = [
+    `${esc(longDate(from))} to ${esc(longDate(to))} · ${plural(days, 'day')} covered · ${plural(count, 'observation')}.`,
+    missingDays.length && `Notes missing for ${dates(missingDays)}.`,
+    missingTelemetryDays.length && `No archived telemetry for ${dates(missingTelemetryDays)}.`,
+  ].filter(Boolean).join(' ');
+  const period = `<p class="lede">${coverage}</p>`;
+  if (!groups.length) return `${period}<p class="empty">No observations to compare in this period.</p>`;
+
+  // An unavailable reading is neither a miss nor evidence of a quiet meter.
+  const totals = Object.fromEntries(outcomes.map(([key]) => [key, groups.reduce((sum, g) => sum + g[key], 0)]));
+  const agreed = totals.hits + totals.correctQuiet;
+  const known = agreed + totals.misses + totals.falseAlarms;
+  const headline = known
+    ? `Notes and meters agreed in ${fmtInt(agreed)} of ${plural(known, 'comparison')}.`
+    : 'No meter readings available for comparison.';
+  const unrecorded = new Set(missingTelemetryDays);
+  const latest = rows.slice().sort((a, b) => b.date.localeCompare(a.date));
+  const details = rows.length ? `<details class="more"><summary>Show ${plural(rows.length, 'observation')} and the evidence for each</summary>
+<div class="scroll" tabindex="0" role="region" aria-label="Individual observations"><table class="grid" aria-label="Notes and meter readings" style="min-width:40em;overflow-wrap:normal">
+<thead><tr><th scope="col">Note</th><th scope="col">Device and view</th><th scope="col">You saw</th><th scope="col">Meter</th><th scope="col">Result</th></tr></thead>
+<tbody>${latest.map(row => observation(row, unrecorded)).join('\n')}</tbody></table></div></details>` : '';
+  return `<p class="headline">${headline}</p>
+${period}
+<div class="scroll" tabindex="0" role="region" aria-label="By meter and print"><table class="grid" aria-label="Agreement by meter and print">
+<thead><tr><th scope="col">Meter and print</th>${outcomes.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
+<tbody>${groups.map(g => `<tr><th scope="row">${meterName(g.meter)}<br><span class="meta" style="overflow-wrap:anywhere">${esc(g.print)}</span></th>${counts(g)}</tr>`).join('\n')}</tbody>
+<tfoot><tr><th scope="row">Total</th>${counts(totals)}</tr></tfoot></table></div>
+<p class="note-why">These comparisons use an automatic reading of your notes. Your description of the meter takes priority, including undercounts. Otherwise the table uses the matched episode. A count there may come from a different moment in the gesture. False alarms require a report of a clean picture. Unknown readings stay out of the agreement count. These notes mostly describe faults, so the counts cannot estimate overall accuracy. The report leaves ghost and pop thresholds unchanged.</p>
+${details}`;
+}

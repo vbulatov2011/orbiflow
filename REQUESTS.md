@@ -13191,3 +13191,69 @@ handle counts, device asides, unrelated subjects, alias warnings, sharp rasters 
 a hand turn flushed when the tab hid. The smoother mesh itself is still open.
 
 **Waiting for his look.** [Original view on Pixel 10 in Chrome](https://yaroslavvb.github.io/orbiflow/#k=oo&p=aAc.cbB&c=2_0_1_o0/2_0_2_o1/3.6_0_0&print=clocks&marks=0&eye=-0.046_0.144_1_0.004&tab=surface) and [daily evidence](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily).
+
+## Mon 14 Dec 2026, typed · Hub #159 · Measuring where the meters disagree
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+**Class.** Compare a visible fault or a clean picture with the meter for that fault.
+A nonzero whole-episode count can still hide an undercount during Play. This is the table
+from [r13](docs/reports/skips-ghosts-refactors/report.md#r13), request `p-2aaa7589-1213-1046-r13`.
+
+**Built.** The [daily comparisons](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)
+cover 2–14 Dec. Across the first 219 observations, 93 hits and one correctly quiet reading
+agree. There are 59 misses, three possible false alarms and 63 unknowns. His account of
+the meter takes priority over a nearby count. The remaining comparisons use the selected
+episode when its evidence fits. The labels are automatic and the notes mostly report faults.
+These counts cannot estimate general accuracy. New days append as the daily report runs.
+
+**Checks.** Principle 0 swept skips, ghosts, pops and blur including quiet and unknown readings.
+Principle 1 checked summary and detail at Pixel 10 and laptop frame widths in Chromium.
+Principle 10 pinned the counted ghosts at 08:16, the undercount below and the clean picture
+with a rising ghost count at 10:11 on 13 Dec. Principle 11 keeps the build and replay for
+his review. No new physical iPad test. No change to the ghost or pop thresholds. There is
+only one clean ghost observation and no clean pop observation, and the old episodes lack
+the per-frame evidence to rescore every candidate limit. Calibration stays open.
+
+## Sun 13 Dec 2026, 09:10, spoken · n-1213-091017 · iPad Play undercounts
+
+> Feedback for Orbiflow. The, scrolls for green are actually quite, quite jerky around the center. I have two
+> lattes, one- And, yeah, there's a lot of skipping. But, if I press play, the skip counter is not updated, and when
+> I stop it, it shows one skip, but I've actually encountering many skips. So the telemetry, the telemetry needs to
+> be updated to count skips in real time on iPad. And, currently it's undercounting the skips. Like I pressed play,
+> I'm having several skips per second on the projective sphere, and when I stop, it just incremented the skips once.
+> Actually, sometimes it doesn't increment, so the telemetry, the telemetry is broken here. Yeah, we-
+
+**Telemetry**, 09:06 to 09:14 (27 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `98330b1` (Orbiflow), on GitHub Pages: `*2222` · scrolls · riemann, zoom 1.47 to
+  2.88, picture 2752x1788; 14 episodes, 28 skips, 72 pops, ghost 0.66, soft, 55 fps@120Hz(d2),
+  i95=20.38/iWorst=58.94ms, workMax=7.8ms, hoMax=29.32ms, gpuQ=37.2ms, slowFrames=20,
+  anomalies=11(cold-start-hitch,moderate-ghosting,view-switch-stall); turn, drag, play, tc
+- iPad · Chrome 159 · GPU, build `98330b1` (Orbiflow), on GitHub Pages: `*2222` · scrolls · plane, zoom 1, picture
+  2752x1788; 2 episodes, 1 skip, 1 pop, ghost 0.94, 59.4 fps@120Hz(d2), i95=20.48/iWorst=34.5ms, workMax=34.9ms,
+  hoMax=23.38ms, gpuQ=37.2ms, slowFrames=7, anomalies=1(severe-ghosting); surface-turn, drag
+- iPad · Chrome 159 · GPU, build `98330b1` (Orbiflow), on GitHub Pages: `3` · scrolls · uhp, zoom 1, picture
+  2752x1788; 1 episode, 7 skips, 0 pops, ghost 0.99, 56.7 fps@120Hz(d2), i95=20.8/iWorst=41.88ms, workMax=5.26ms,
+  hoMax=27.8ms, slowFrames=1, anomalies=3(cold-start-hitch,moderate-ghosting,severe-ghosting); catalog
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `×` · clocks · projdisc, zoom 1,
+  picture 3456x1918; 10 episodes, 10 skips, 8 pops, ghost 1.15, 56.3 fps@120Hz(d2), i95=17.5/iWorst=50ms,
+  workMax=41.2ms, hoMax=40ms, slowFrames=19, anomalies=8(cold-start-hitch,moderate-ghosting,severe-ghosting);
+  surface-turn, zip-scrub, zip, print-menu, drag
+- nearest to the note: episode 14115 on iPad · Chrome 159 · GPU, ended 09:10:17, `*2222` · scrolls · riemann, 6
+  skips and 10 pops in 611 frames, 60 fps@120Hz(d2), i95=18.52/iWorst=58.7ms, workMax=5.26ms, hoMax=6.52ms,
+  slowFrames=1, anomalies=2(center-pixelated,moderate-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*2222&e=1.41421&chart=riemann&print=scrolls&marks=0&v=-6.5500415_-3.9080849_0&ball=0.9364598_0.2814883_-0.1734041_0.1172108&z=2.877&eye=-0.036_0.079_1_-3.066&dec=0
+  . Replay: `node tools/repro-episode.mjs 14115`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797181817000&padSec=240&compact=1&limit=200`
+
+**Class and evidence.** His words name the projective sphere and the iPad. The nearest
+episode is on the Riemann chart. It totals six skips, so a test for any skip alone would
+credit the meter even though he saw many more and a counter that updated only on stopping.
+The daily table records a miss by his account. This test covers the reporting error. The
+live counter and the motion still need an iPad check.
+
+**Waiting for his look.** [The iPad episode](https://fn-telemetry.mathornament.workers.dev/api/episodes/14115?format=md)
+and the [daily comparison](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts).

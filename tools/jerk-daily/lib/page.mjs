@@ -5,6 +5,7 @@
 // has a shape).
 import { episodeLoad, loadBreakdown, deviceLoadDetails } from './load-context.mjs';
 import { timingEvidence } from './presentation.mjs';
+import { verdictTable } from './verdict-table.mjs';
 import { panSummary } from './pan-drift.mjs';
 import { homedir } from 'node:os';
 import { addDays, pacific, TITLE } from './day.mjs';
@@ -1380,6 +1381,7 @@ ${section('devices', 'Devices', `${pressure}<div class="tiles">${devs.map((o) =>
 ${section('play4x', 'Play at 4x', play4xSection(summary, config))}
 ${section('recheck', 'Waiting for your look', recheckSection(summary, config))}
 ${section('noticed', 'What you noticed', notesSection(summary, config))}
+${summary.verdicts ? section('verdicts', 'How the meters matched your notes', verdictTable(summary.verdicts)) : ''}
 ${section('fixes', 'Fix queue', fixSection(summary, config))}
 ${section('builds', 'Builds and copies', buildsSection(summary, config))}
 ${section('main', "Main's health", mainSection(summary, config))}

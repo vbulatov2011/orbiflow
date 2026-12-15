@@ -839,6 +839,20 @@ async function runDay(env, { date, steps, mode }) {
         builds, head, live, recheck, cells, inUse, night, ghosts, requests, leak, reach: storeReaches(config),
       });
       if (!Array.isArray(summary.fixQueue) && typeof S.fixQueue === 'function') summary.fixQueue = S.fixQueue(summary, config);
+      const V = await part('verdicts');
+      const baseline = fixtures ? null : readJson(join(HERE, '../../data/verdicts.json'));
+      // A missed daily run should leave a gap, not erase all later history.
+      const daysDir = join(dataRoot, 'days');
+      let previous;
+      for (const d of readdirSync(daysDir).sort().reverse()) {
+        if (!/^\d{4}-\d\d-\d\d$/.test(d) || d >= date || (baseline && d < baseline.to)) continue;
+        previous = readJson(join(daysDir, d, 'summary.json'))?.verdicts;
+        if (previous) break;
+      }
+      const episodes = ctx.window ? between(fromMs - NOTE_PAD_MS, toMs + NOTE_PAD_MS)
+        : readJsonl(join(dayDir, 'telemetry.jsonl'));
+      summary.verdicts = V.updateVerdicts({ date, baseline, previous,
+        notes: failed('notes') ? null : notes, episodes, config });
       summary.telemetry = telemetryWords();
       summary.run = run;
       ctx.summary = summary;

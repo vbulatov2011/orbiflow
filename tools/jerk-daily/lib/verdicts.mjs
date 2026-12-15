@@ -1,0 +1,167 @@
+// One visible judgement per note and named meter. No text, links, session
+// keys, network details or device ids cross into the shareable table.
+import { addDays } from './day.mjs';
+import { classify, faceGhostCount, joinNotes, matchesAction, withGhosts } from './notes.mjs';
+
+const METERS = {
+  skips: { words: /\b(?:skip(?:s|ped|ping)?|jerk(?:s|y|iness)?|stutter\w*|jitter\w*)\b/i,
+    tags: ['skips', 'jerk', 'stutter', 'jitter'] },
+  ghosts: { words: /\b(?:ghost\w*|after-?images?|double images?)\b/i, tags: ['ghosting'] },
+  pops: { words: /\bpop(?:s|ping|ped)?\b/i, tags: ['pops'] },
+  blur: { words: /\b(?:blur(?:s|red|ry|ring|riness)?|soft|pixelat\w*|sharp|crisp)\b/i,
+    tags: ['blurry', 'pixelated'] },
+};
+const press = /\b(?:I (?:see|saw|notice|can see|have)|I'm (?:seeing|getting|having)|there (?:is|are)|it (?:is|looks)|it's)\b/i;
+const clean = /\b(?:no|without|nothing resembling|not (?:seeing|getting)|(?:do not|don't|can't|cannot|didn't|couldn't) (?:see|notice)) (?:any |much |visible |the |a |more |noticeable )*$/i;
+const meterOnly = /\b(?:says?|saying|show(?:s|ing)?|reads?|reports?|reporting|detects?|counts?|counting|recorded|register(?:ed|ing))\b[^.!?]{0,62}$/i;
+const missed = /\b(?:undercount\w*|(?:counter|meter|telemetry) (?:is |was )?(?:not|never|isn't|doesn't|didn't) (?:updat\w*|increment\w*|count\w*|show\w*))\b/i;
+const agrees = /\b(?:also (?:reported|registered|shown|counted|recorded) in (?:the )?(?:telemetry|meter)|(?:counter|meter|telemetry) (?:also )?(?:agrees|shows it|caught it|counts it))\b/i;
+
+// A reported counter is not itself evidence of a visible defect. "Smooth"
+// alone says nothing about ghosts. It can contradict an explicit ghost count.
+export function judgements(note) {
+  const text = String(note.text || '').replace(/[’‘]/g, "'").replace(/,/g, ' ').replace(/\s+/g, ' ');
+  const c = classify(text);
+  if (c.symptoms.some(k => ['asks-for-a-test', 'retracted', 'meter-ui'].includes(k))) return [];
+  const out = [];
+  for (const [meter, { words, tags }] of Object.entries(METERS)) {
+    let saw = false, quiet = false, flagged = false, clear = false;
+    for (const m of text.matchAll(new RegExp(words.source, 'gi'))) {
+      const before = text.slice(0, m.index).split(/[.!?]|\b(?:but|though|yet|however|whereas|and (?=I\b|the (?:picture|cent(?:er|re)|screen|pattern)\b))\b/i).at(-1);
+      const after = text.slice(m.index + m[0].length);
+      const sharp = meter === 'blur' && /^(?:sharp|crisp)$/i.test(m[0]);
+      if (sharp && /^ (?:jumps?|transitions?|corners?|edges?|steps?|turns?|temporal)\b/i.test(after)) continue;
+      const rising = /^ (?:thing |counter |count |number )?(?:is |keeps? )?(?:going up|increment\w*|increas\w*)\b/i.test(after);
+      if (rising || meterOnly.test(before) || /^ (?:registering|registered|counted)\b/i.test(after)) {
+        if (sharp || /\b(?:zero|no|0) $/i.test(before)) clear = true;
+        else flagged = true;
+        if (rising && /\b(?:even though|although|but|yet|despite|while)\b/i.test(text) &&
+            /\b(?:looks?|looking|feels?|it's|is) (?:super |really |very |quite |perfectly )*(?:smooth|nice|fine|good|clean)\b/i.test(text)) quiet = true;
+        continue;
+      }
+      if (/^ (?:count|counter|indicator|meter|metric|detector|button)\b/i.test(after) ||
+          /\b(?:should|could|would|can you|please|I want|why does|to avoid|prevent|reduce|whether|if|expect)\b/i.test(before) && !press.test(before)) continue;
+      if (sharp && !/\bnot (?:very |quite )?$/i.test(before)) {
+        if (/\b(?:looks?|is|it's|appears) (?:very |quite |really |perfectly )*$/i.test(before)) quiet = true;
+      } else if (clean.test(before) || /^(?: is| are| was| were)? (?:gone|not visible|nowhere to be seen)\b/i.test(after)) quiet = true;
+      else if (tags.some(tag => c.symptoms.includes(tag)) && ['jerk', 'visual'].includes(c.category)) saw = true;
+    }
+    if (flagged && c.symptoms.includes('meter-false-alarm')) quiet = true;
+    if (meter === 'blur' && quiet && /\b(?:whereas|compared to|unlike)\b[^.!?]*\b(?:blurry|fuzzy|soft)\b/i.test(text)) continue;
+    if (!saw && !quiet) continue;
+    if (saw && quiet && meter !== 'blur') continue; // conflicting visible reports
+    out.push({ meter, expected: saw, explicit: clear === flagged ? null : flagged });
+  }
+  // An unqualified statement about the meter cannot decide several
+  // independent symptoms. Never mark the other counters wrong by analogy.
+  if (out.length === 1 && out[0].expected) {
+    // The line can show a positive count and still miss most of a burst.
+    // A delayed update explicitly acknowledged in the note stays partial.
+    if (/\b(?:oh )?now (?:it's|it is|they're) (?:reflected|registered|counted|reported)\b/i.test(text)) return [];
+    if (c.meterMissedClaim || missed.test(text)) out[0].explicit = false;
+    else if (c.symptoms.includes('meter-agrees') || agrees.test(text)) out[0].explicit = true;
+  }
+  return out;
+}
+
+const count = x => Number.isSafeInteger(x) && x >= 0 ? x : null;
+function readings(n, e) {
+  if (!e || !e.attended || !(e.frames > 0) || e.sleep || e.surfaceMixed || n.surfaceMixed ||
+      (n.devKey !== e.devKey && !n.inferred) || n.build !== e.build ||
+      ['sig', 'print', 'chart'].some(k => n.viewParts?.[k] && n.viewParts[k] !== e[k]) ||
+      (n.browser && e.browser && n.browser !== e.browser) || n.afterReach ||
+      e.ts < n.ts - 30000 || e.ts - (e.dur || 0) > n.ts + 30000) return null;
+  const c = classify(n.text);
+  if (c.actHint && !matchesAction(e, c)) return null;
+  return {
+    frames: count(e.frames), skips: count(e.counted ?? e.skips), pops: count(e.pops),
+    ghosts: e.ghostLostDetail || !(e.ghostSamples > 0 || e.legacyDelta) ? null : count(e.ghostFrames),
+    blur: ['soft', 'blurry', 'sharp'].includes(e.fidGrade) ? e.fidGrade : null,
+  };
+}
+const viewField = s => typeof s === 'string' && /^[a-z0-9.FO×∗∞*•|_-]{1,48}$/i.test(s) ? s : null;
+export function dayVerdicts(date, notes, episodes, config) {
+  // A legacy tally may have accumulated before the archive begins.
+  // Only a difference between consecutive readings can identify a count.
+  const index = new Map(), previous = new Map();
+  for (const e of withGhosts(episodes).slice().sort((a, b) => a.ts - b.ts)) {
+    const prior = e.sess && previous.get(e.sess);
+    const tally = faceGhostCount(e);
+    const legacyDelta = prior && prior.tally != null && tally != null && prior.tally <= tally &&
+      prior.build === e.build && prior.devKey === e.devKey && tally - prior.tally <= e.frames &&
+      e.ghostSamples == null && e.ghostFrames === tally - prior.tally;
+    if (e.sess) previous.set(e.sess, { tally, build: e.build, devKey: e.devKey });
+    index.set(e.id, legacyDelta ? { ...e, legacyDelta: true } : e);
+  }
+  const rows = new Map();
+  for (const n of notes) {
+    if (!/^n-\d{4}-\d{6}(?:-\d+)?$/.test(n.id)) continue;
+    const labels = judgements(n);
+    if (!labels.length) continue;
+    const e = index.get(n.episodeId);
+    const measured = readings(n, e);
+    const parts = n.viewParts ?? {};
+    const print = viewField(parts.print) || 'unknown';
+    const view = [parts.sig, parts.print, parts.chart].map(viewField).filter(Boolean).join(' · ') || 'unknown';
+    const device = config.devices.find(d => d.key === n.devKey)?.short ?? 'unknown';
+    const build = /^[0-9a-f]{7,40}$/.test(n.build) ? n.build : null;
+    for (const { meter, expected, explicit } of labels) {
+      const value = measured?.[meter];
+      const read = value == null ? null : meter === 'blur' ? value !== 'sharp' : value > 0;
+      const observed = explicit ?? read;
+      const basis = explicit != null ? 'explicit' : read == null ? 'unmeasured' : 'telemetry';
+      const outcome = observed == null ? 'unknown' : expected ? observed ? 'hit' : 'miss' : observed ? 'false-alarm' : 'quiet';
+      rows.set(n.id + '/' + meter, { id: n.id, date, device, view, print, build, meter, expected, observed,
+        outcome, basis, episodeId: count(n.episodeId), readings: measured });
+    }
+  }
+  return [...rows.values()];
+}
+
+const outcomeKeys = { hit: 'hits', miss: 'misses', 'false-alarm': 'falseAlarms', quiet: 'correctQuiet', unknown: 'unknown' };
+export function verdictSummary(from, to, daily) {
+  const rows = [], groups = new Map(), missingDays = [], missingTelemetryDays = [];
+  let days = 0;
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const day = daily.get(d);
+    if (!day) { missingDays.push(d); continue; }
+    days++;
+    if (!day.telemetry) missingTelemetryDays.push(d);
+    for (const row of day.rows) {
+      rows.push(row);
+      const key = row.meter + '/' + row.print;
+      if (!groups.has(key)) groups.set(key, { meter: row.meter, print: row.print,
+        hits: 0, misses: 0, falseAlarms: 0, correctQuiet: 0, unknown: 0 });
+      groups.get(key)[outcomeKeys[row.outcome]]++;
+    }
+  }
+  return { from, to, days, missingDays, missingTelemetryDays, count: rows.length,
+    groups: [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v), rows };
+}
+
+export function observations(date, raw, eps, config) {
+  // Quiet observations usually have no replay in the complaint queue.
+  // Use its selection rules here without changing that queue.
+  const notes = joinNotes(raw, eps, config, { selectEvidence: n => judgements(n).length > 0 });
+  return dayVerdicts(date, notes, eps, config);
+}
+
+// The published baseline freezes the historical readings. Append subsequent
+// days from private summaries. Re-scoring today replaces it even within a day.
+export function updateVerdicts({ date, baseline, previous, notes, episodes, config }) {
+  const daily = new Map();
+  let from = date;
+  for (const saved of [baseline, previous]) {
+    if (!saved || saved.from > date || !Array.isArray(saved.rows)) continue;
+    if (saved.from < from) from = saved.from;
+    for (let d = saved.from; d < date && d <= saved.to; d = addDays(d, 1)) {
+      if (!saved.missingDays.includes(d)) daily.set(d, { rows: [], telemetry: !saved.missingTelemetryDays.includes(d) });
+    }
+    for (const row of saved.rows) {
+      if (row.date >= saved.from && row.date <= saved.to && !saved.missingDays.includes(row.date))
+        daily.get(row.date)?.rows.push(row);
+    }
+  }
+  if (notes) daily.set(date, { telemetry: episodes.length > 0, rows: observations(date, notes, episodes, config) });
+  return verdictSummary(from, date, daily);
+}
