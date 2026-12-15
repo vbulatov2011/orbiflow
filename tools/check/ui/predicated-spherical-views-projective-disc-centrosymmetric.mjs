@@ -5,7 +5,7 @@ section('predicated spherical views: Projective disc (centrosymmetric) and Equal
   const errP0 = errors.length;
   const CENTRO_SIGS = ['x', '3x', '2*', '*222', '2*3', '3*2', '*432', '*532'];
   const NONCENTRO_SIGS = ['1', '*', '22', '33', '*33', '2x', '*223', '2*2', '332', '*332', '432', '532'];
-  const ALL_8_PRINTS = ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'];
+  const ALL_PRINTS = ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks', 'draw'];
 
   const glErrOf = (pg) => pg.evaluate(() => {
     let err = 0;
@@ -63,6 +63,10 @@ section('predicated spherical views: Projective disc (centrosymmetric) and Equal
       await waitFrames(pg, 2);
     } else if (pr === 'clocks') {
       await pg.waitForFunction(() => { const c = window.orbiflow.clocks(); return c.on && (c.drawn + c.dots) > 0; }, null, { timeout: 8000 }).catch(() => null);
+      await waitFrames(pg, 4);
+    } else if (pr === 'draw') {
+      // (the drawing a surface comes with: a wheel, a cannon and a line, in every copy)
+      await pg.waitForFunction(() => { const d = window.orbiflow.draw(); return d.on && d.drawn > 0; }, null, { timeout: 8000 }).catch(() => null);
       await waitFrames(pg, 4);
     } else {
       await waitFrames(pg, 2);
@@ -189,23 +193,23 @@ section('predicated spherical views: Projective disc (centrosymmetric) and Equal
     await ctx.close();
   }
 
-  // 4. All 8 prints + Drag + Play & motion blur on x (projdisc) and 532 (lambert)
+  // 4. All 9 prints + Drag + Play & motion blur on x (projdisc) and 532 (lambert)
   for (const [sig, chartName] of [['x', 'projdisc'], ['532', 'lambert']]) {
     const { ctx, page: V } = await openBare({ viewport: { width: 1280, height: 900 } }, `k=${sig}&chart=${chartName}&print=jets`);
     await rest(V);
 
     const printBad = [];
-    for (const pr of ALL_8_PRINTS) {
+    for (const pr of ALL_PRINTS) {
       await waitPrintReady(V, pr);
       const dm = await discMetrics(V);
       const ge = await glErrOf(V);
       const st = await state(V);
-      const minColors = pr === 'clocks' ? 2 : 6;
+      const minColors = pr === 'clocks' || pr === 'draw' ? 2 : 6;
       if (st.chart !== chartName || !(dm.discColors >= minColors) || !(dm.discNonBg > 20) || !(dm.cornerColors <= 2) || ge !== 0) {
         printBad.push(`${pr}(chart=${st.chart},disc=${dm.discColors},nonBg=${dm.discNonBg},corners=${dm.cornerColors},gl=${ge})`);
       }
     }
-    ok(printBad.length === 0, `${sig} (${chartName}) renders all 8 prints with non-empty disc ink, clean corners outside the disc, and zero WebGL errors`, printBad.join('; '));
+    ok(printBad.length === 0, `${sig} (${chartName}) renders all 9 prints with non-empty disc ink, clean corners outside the disc, and zero WebGL errors`, printBad.join('; '));
 
     // Drag inside disc in chainmail
     await waitPrintReady(V, 'chain');

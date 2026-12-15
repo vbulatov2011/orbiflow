@@ -94,6 +94,6 @@ section('six cone points: taps on the surface, a cut of a cut', async () => {
     await page.evaluate(() => window.orbiflow.choose(null)); await waitFrames(page, 2);
   }
   // (the cuts are no longer drawn as lines: his ask of Wed 2 Dec 2026, "remove the cuts checkbox")
-  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 8, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of eight: the Jets, then Voronoi, Scrolls, Commas, Weave, Pebbles, since Wed 9 Dec 2026 the Ripples, and since Fri 11 Dec the Clocks; the Geodesics came with the Ripples and left on Fri 11 Dec, "I can get rid of the geodesics"; the Kagome weave is under "Weave", the prints of figures stand where the commas stood, since Sun 6 Dec 2026, and the Pinwheels left the menu that afternoon)');
+  ok(!(await page.$('#belts')) && !(await page.$('#chain')) && (await page.locator('#print-menu .print-opt').count()) === 9, 'there is no "cuts" box and no "chainmail" box: the print is chosen from a menu (of nine: the Jets, then Voronoi, Scrolls, Commas, Weave, Pebbles, since Wed 9 Dec 2026 the Ripples, since Fri 11 Dec the Clocks, and since Sun 13 Dec Draw; the Geodesics came with the Ripples and left on Fri 11 Dec, "I can get rid of the geodesics"; the Kagome weave is under "Weave", the prints of figures stand where the commas stood, since Sun 6 Dec 2026, and the Pinwheels left the menu that afternoon)');
   await ctx.close();
 }, 19);

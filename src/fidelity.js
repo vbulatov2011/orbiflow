@@ -359,7 +359,7 @@ export function createFidelityTracker({
     const dtMs = nowT - prevApp.t, srcName = String(opts?.source || source || ''), isFluid = srcName.startsWith('fluid');
     // (a print that moves by itself while the picture stands, and is not looked at then: the Clocks' scrolls fill and
     // empty, so a look taken seconds ago shows other scrolls full. Like a fluid's, such a look is no measure of a pop.)
-    const selfMoving = isFluid || srcName === 'clocks';
+    const selfMoving = isFluid || srcName === 'clocks' || srcName === 'draw';
     if (!(dtMs > 0) || (selfMoving && dtMs > 250)) { prevApp2 = null; prevApp = curApp; return; }
 
     const prevRenderPath = String(prevApp.renderPath || '');
@@ -405,7 +405,7 @@ export function createFidelityTracker({
     // colour at the rim went by a tenth to a sixth from one look to the next, as scrolls came round the limb and
     // drained, and the meter counted twelve pops in six seconds of a picture that did nothing at once; the Scrolls
     // and the Commas, which do not change, gave none.)
-    const drifts = (isFluid && !hasFluidHint) || srcName === 'clocks' || srcName === 'waves';
+    const drifts = (isFluid && !hasFluidHint) || srcName === 'clocks' || srcName === 'waves' || srcName === 'draw';
     const consider = (kind, score, thresh, sign, d1, dPrev) => {
       const ratio = thresh > 0 ? score / thresh : 0;
       if (drifts && kind !== 'blank-pop' && kind !== 'partial-blank-pop') {

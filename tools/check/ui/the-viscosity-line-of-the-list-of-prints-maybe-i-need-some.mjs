@@ -30,7 +30,8 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
       ground: menu ? getComputedStyle(menu).backgroundColor : null,
       focus: ae ? (ae.id || (ae.dataset && ae.dataset.print) || ae.tagName) : null,
       // (a row of the list that lies over the picture: the second while the list was seven rows or fewer; with the
-      // eight of Wed 9 Dec 2026 the list on a phone reaches up over the field's row, and its second row lies over a key there)
+      // eight of Wed 9 Dec 2026 the list on a phone reaches up over the field's row, and its second row lies over a key there;
+      // nine since Draw came, Sun 13 Dec 2026)
       pick, atRow: rows.length > 1 ? at(rows[pick].x + rows[pick].w / 2, rows[pick].y + rows[pick].h / 2) : null,
       atPen: pen && pen.seen ? at(pen.x + pen.w / 2, pen.y + pen.h / 2) : null, atPenFoot: pen && pen.seen ? at(pen.x + pen.w / 2, pen.b - 1.5) : null, atPenSide: pen && pen.seen ? at(pen.r - 1.5, pen.y + pen.h / 2) : null };
   });
@@ -51,15 +52,15 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
   const inPlace = async (pg) => { await pg.waitForTimeout(260); let was = -1; for (let i = 0; i < 40; i++) { const y = await pg.evaluate(() => window.scrollY + document.getElementById('print-menu').getBoundingClientRect().height); if (y === was) break; was = y; await pg.waitForTimeout(80); } await waitFrames(pg, 3); };
   await P.tap('#print-pick'); await inPlace(P);
   const a = await look(P);
-  ok(a.open && !a.tuning && a.rows.length === 8 && seenRows(a) === 8 && a.line.seen && a.label.trim() === 'Viscosity' && a.out === '0.75' && a.visc === 0.75 && a.line.y >= a.rows[7].b - 0.5 && a.line.b <= a.menu.b + 0.5
+  ok(a.open && !a.tuning && a.rows.length === 9 && seenRows(a) === 9 && a.line.seen && a.label.trim() === 'Viscosity' && a.out === '0.75' && a.visc === 0.75 && a.line.y >= a.rows[8].b - 0.5 && a.line.b <= a.menu.b + 0.5
       && a.line.h >= 43.5 && a.range.h >= 43.5 && a.over === 0 && a.menu.y >= a.slot.b && a.atRow === 'list' && a.atPen === 'pencil',
-    'on a phone (390 by 844) the list of prints of the Jets has its eight prints and under them the Viscosity line, at 0.75 (the viscosity the Jets open with since Fri 11 Dec 2026; a drop stands for the word, which is there for a reader of the screen), the line and its slider as high as a finger needs (44 px); and the list stands under the picture and its bar, over none of it, the pencil in reach',
+    'on a phone (390 by 844) the list of prints of the Jets has its nine prints and under them the Viscosity line, at 0.75 (the viscosity the Jets open with since Fri 11 Dec 2026; a drop stands for the word, which is there for a reader of the screen), the line and its slider as high as a finger needs (44 px); and the list stands under the picture and its bar, over none of it, the pencil in reach',
     `(${names(a)}; "${a.label}" ${a.out}; the line ${R(a.line.w)} by ${R(a.line.h)} px, its slider ${R(a.range.w)} by ${R(a.range.h)}; the list ${R(a.menu.w)} by ${R(a.menu.h)} px over ${pc(a.over)} in a hundred of the picture)`);
 
   const touch = await finger(P), fx = a.range.x + a.range.w / 2, fy = a.range.y + a.range.h / 2;
   await touch('touchStart', [{ x: fx, y: fy, id: 1 }]); await waitFrames(P, 3);
   const b = await look(P);
-  ok(b.open && !b.tuning && seenRows(b) === 8 && b.line.seen && unmoved(a.line, b.line) && unmoved(a.range, b.range) && unmoved(a.slot, b.slot) && b.over === 0 && b.visc === 0.5 && b.print === 'jets',
+  ok(b.open && !b.tuning && seenRows(b) === 9 && b.line.seen && unmoved(a.line, b.line) && unmoved(a.range, b.range) && unmoved(a.slot, b.slot) && b.over === 0 && b.visc === 0.5 && b.print === 'jets',
     'a finger down on the slider, not yet moved: the list hides none of the picture, so it stays whole, and nothing moves',
     `(prints in sight ${seenRows(b)}; the line at ${R(b.line.x)}, ${R(b.line.y)}, as before: ${unmoved(a.line, b.line)}; over ${pc(b.over)} in a hundred of the picture; viscosity ${b.visc})`);
 
@@ -67,7 +68,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
   const c0 = await look(P);
   await touch('touchEnd', []); await waitFrames(P, 3);
   const c = await look(P);
-  ok(!c0.tuning && c0.visc > 0.7 && c0.visc < 0.95 && c0.out === c0.visc.toFixed(2) && !c.tuning && c.visc === c0.visc && c.out === c0.out && said(c, c.visc) && unmoved(a.line, c.line) && seenRows(c) === 8 && c.print === 'jets',
+  ok(!c0.tuning && c0.visc > 0.7 && c0.visc < 0.95 && c0.out === c0.visc.toFixed(2) && !c.tuning && c.visc === c0.visc && c.out === c0.out && said(c, c.visc) && unmoved(a.line, c.line) && seenRows(c) === 9 && c.print === 'jets',
     'the finger moved three tenths of the slider\'s length to the right: the Jets have between 0.7 and 0.95 and the line says so while the finger is down; lifted, the same, the address says it too, and the list is whole, where it stood',
     `(under the finger: ${c0.visc}, "${c0.out}"; lifted: ${c.visc}, "${c.out}", alone ${c.tuning}; ${c.address})`);
 
@@ -76,7 +77,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
   const d = await look(P);
   await P.tap('#print-pick'); await inPlace(P);
   const e = await look(P);
-  ok(!d.open && !d.tuning && d.print === 'jets' && d.visc === c.visc && e.open && !e.tuning && seenRows(e) === 8 && e.out === c.out && unmoved(a.line, e.line),
+  ok(!d.open && !d.tuning && d.print === 'jets' && d.visc === c.visc && e.open && !e.tuning && seenRows(e) === 9 && e.out === c.out && unmoved(a.line, e.line),
     'a finger on the picture closes the list and chooses no print; opened again it is whole, where it stood, the slider where it was left',
     `(after the press: open ${d.open}, print ${d.print}; opened again: ${seenRows(e)} prints in sight, "${e.out}")`);
   await P.tap('#print-pick'); await inPlace(P);
@@ -97,7 +98,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     const w = await look(D);
     await D.mouse.up(); await waitFrames(D, 2);
     const x = await look(D);
-    ok(u.open && !u.tuning && seenRows(u) === 8 && u.over > 0.02 && v.tuning && v.visc === 0.5 && seenRows(v) === 0 && unmoved(u.line, v.line)
+    ok(u.open && !u.tuning && seenRows(u) === 9 && u.over > 0.02 && v.tuning && v.visc === 0.5 && seenRows(v) === 0 && unmoved(u.line, v.line)
         && w.visc > 0.7 && w.visc < 0.95 && w.out === w.visc.toFixed(2) && unmoved(u.line, w.line) && x.tuning && x.visc === w.visc && said(x, x.visc) && u.atPen === 'pencil' && x.atPen === 'pencil',
       'on a desk (1280 by 800), where the list lies over the picture under the keys, the mouse pressed on the slider clears the list before the slider has moved; dragged three tenths of its length to the right it says what the Jets have, between 0.7 and 0.95; let go, the line is alone still; the pencil, at the picture\'s foot, is in reach all the while',
       `(the list over ${pc(u.over)} in a hundred of the picture; at the press: alone ${v.tuning}, viscosity ${v.visc}; dragged: ${w.visc}, "${w.out}"; let go: ${x.visc}, alone ${x.tuning}; at the pencil's place: ${u.atPen}, then ${x.atPen}; ${x.address})`);
@@ -113,9 +114,9 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     // bar since, beside the list's own key)
     const k1 = await note('ArrowDown'), k2 = await note('End'), k3 = await note('ArrowDown'), k4 = await note('ArrowRight'), k5 = await note('ArrowUp'), k6 = await note('Home'), k7 = await note('ArrowUp'), k8 = await note('ArrowDown');
     const want = Math.round(100 * Math.min(1, x.visc + 0.05)) / 100;
-    ok(k1.open && k1.focus === 'jets' && k2.focus === 'clocks' && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 8
+    ok(k1.open && k1.focus === 'jets' && k2.focus === 'draw' && k3.focus === 'visc-range' && !k3.tuning && seenRows(k3) === 9
         && k4.focus === 'visc-range' && k4.tuning && Math.abs(k4.visc - want) < 1e-9 && seenRows(k4) === 0
-        && k5.focus === 'clocks' && !k5.tuning && seenRows(k5) === 8 && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
+        && k5.focus === 'draw' && !k5.tuning && seenRows(k5) === 9 && k6.focus === 'jets' && k7.focus === 'visc-range' && k8.focus === 'jets' && k8.open,
       'from the keyboard: the arrow down on the key opens the list on the print in use; End is the last print and one arrow down from it the Viscosity slider, the list whole; an arrow to the right moves the slider a step and the line is alone; an arrow up is the last print again, the list whole; from the first print an arrow up is the slider, and an arrow down from the slider the first print',
       `(${seen.join('; ')})`);
     await key(D, 'Escape');
@@ -129,7 +130,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     await D.mouse.move(h0.range.x + h0.range.w / 2, h0.range.y + h0.range.h / 2); await D.mouse.down(); await waitFrames(D, 2);
     await D.mouse.move(h0.range.x + 0.25 * h0.range.w, h0.range.y + h0.range.h / 2, { steps: 4 }); await D.mouse.up(); await waitFrames(D, 2);
     const h1 = await look(D), hs1 = await short(D);
-    ok(h0.open && hs.tall > hs.room + 1 && h0.focus === 'visc-range' && hs.inSight && !h1.tuning && seenRows(h1) === 8 && !clear(h1.ground) && hs1.top === hs.top && h1.visc < h0.visc && h1.out === h1.visc.toFixed(2),
+    ok(h0.open && hs.tall > hs.room + 1 && h0.focus === 'visc-range' && hs.inSight && !h1.tuning && seenRows(h1) === 9 && !clear(h1.ground) && hs1.top === hs.top && h1.visc < h0.visc && h1.out === h1.visc.toFixed(2),
       'in a window too short for the list (1280 by 330) the list scrolls, and the arrows bring the slider into sight; pressed and dragged there, the slider moves and the list stays as it is, where it was scrolled to: its rows could not be left where they are',
       `(the list ${hs.tall} px tall in ${hs.room}, scrolled ${R(hs.top)}; the slider in sight: ${hs.inSight}; after the drag: alone ${h1.tuning}, ${seenRows(h1)} prints not hidden, scrolled ${R(hs1.top)}; viscosity ${h0.visc} then ${h1.visc})`);
     await key(D, 'Escape');
@@ -143,7 +144,7 @@ section('his note of Mon 7 Dec 2026, 21:24: the Viscosity line of the list of pr
     const n1 = await look(D);
     await key(D, 'ArrowDown');
     const n2 = await look(D);
-    ok(pr === 'chain' && n1.open && !n1.line.seen && n1.focus === 'clocks' && n2.focus === 'jets' && !n2.tuning,
+    ok(pr === 'chain' && n1.open && !n1.line.seen && n1.focus === 'draw' && n2.focus === 'jets' && !n2.tuning,
       'in the Voronoi print the list has no Viscosity line, and an arrow down from its last print is its first',
       `(print ${pr}; the line in sight: ${n1.line.seen}; End: ${n1.focus}; then the arrow down: ${n2.focus})`);
     await c2.close();

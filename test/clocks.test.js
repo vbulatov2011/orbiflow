@@ -368,10 +368,10 @@ test('with no assignment every copy is the one kind: one colour, one time', () =
 test('the page is wired for the print: its entry in the list, its canvas under the marks, the assignment it takes', () => {
   const html = read('src/page.template.html'), page = read('src/page.js'), css = read('src/page.css'), ui = read('src/page-ui-input.js'), api = read('src/page-api.js');
   assert.match(html, /data-print="clocks"[^>]*>.*<span class="print-name">Clocks<\/span>/, 'an entry in the list of prints');
-  assert.ok(html.indexOf('data-print="clocks"') > html.indexOf('data-print="waves"') && html.indexOf('data-print="clocks"') < html.indexOf('id="print-visc"'), 'at the foot of the list');
+  assert.ok(html.indexOf('data-print="clocks"') > html.indexOf('data-print="waves"') && html.indexOf('data-print="clocks"') < html.indexOf('data-print="draw"') && html.indexOf('data-print="draw"') < html.indexOf('id="print-visc"'), 'after the Ripples; under it only Draw, which came on Sun 13 Dec 2026');
   assert.match(html, /<canvas id="clocks" class="clocks" aria-hidden="true" hidden><\/canvas>/);
   assert.match(css, /\.clocks \{ z-index: 1; pointer-events: none; \}/, 'under the marks (which are at 2), and it takes no touch');
-  assert.ok(page.includes("'jets', 'waves', 'clocks'];"), 'a print of the page');
+  assert.ok(page.includes("'jets', 'waves', 'clocks', 'draw'];"), 'a print of the page');
   assert.ok(takesTc('clocks') && page.includes('tcSetLiveTest(() => takesTc(print.kind));'), 'an assignment is live for it');
   assert.ok(page.includes('if (d && d.tc && d.tc.base === base && d.tc.uid === uid) return { tc: d.tc };'), 'where the Jets\' fluid holds this assignment, the Clocks count the copies by it');
   // (whose canvas holds the picture is the plan's to say: src/plan-pattern.js, planCanvas. The fluid is not even asked

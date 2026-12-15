@@ -9,8 +9,9 @@ const TAU = 2 * Math.PI;
 /** The prints of this family, in the list's order; the first is the one that stands where the commas stood. */
 export const MOTIFS = ['scrolls', 'pinwheels', 'drops'];
 export const isMotif = (kind) => MOTIFS.includes(kind);
-// A scroll in each copy of the surface's piece. Only Clocks animates the fill.
-export const usesScrollLayout = (kind) => kind === 'scrolls' || kind === 'clocks';
+// A canvas of the print's own under the pattern's marks, laid in every copy of the surface's piece: a scroll in each
+// (the Scrolls; the Clocks, which alone animate the fill), or what he drew (Draw: draw-view.js).
+export const usesScrollLayout = (kind) => kind === 'scrolls' || kind === 'clocks' || kind === 'draw';
 /** The prints that an assignment of "Time + Color" is live for (the Scrolls stand still, and take its colours alone). */
 export const takesTc = (kind) => kind === 'jets' || usesScrollLayout(kind);
 
