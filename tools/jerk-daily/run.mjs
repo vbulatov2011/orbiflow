@@ -857,6 +857,12 @@ async function runDay(env, { date, steps, mode }) {
       }
       const episodes = ctx.window ? between(fromMs - NOTE_PAD_MS, toMs + NOTE_PAD_MS)
         : readJsonl(join(dayDir, 'telemetry.jsonl'));
+      // The note window includes neighbouring dates. Only the current
+      // day contributes to visual warnings, even when no notes arrived.
+      if (!failed('telemetry') && (ctx.window || existsSync(join(dayDir, 'telemetry.jsonl')))) {
+        const A = await part('visual-alerts');
+        summary.visualAlerts = A.visualAlerts(date, episodes, config);
+      }
       summary.verdicts = V.updateVerdicts({ date, baseline, previous,
         notes: failed('notes') ? null : notes, episodes, config });
       if (!failed('notes') && summary.notes?.items) {

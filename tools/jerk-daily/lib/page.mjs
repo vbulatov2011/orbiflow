@@ -590,6 +590,35 @@ ${nearbyNote(n, config)}
 </li>`;
 }
 
+function visualAlertsSection(summary, config) {
+  const a = summary.visualAlerts;
+  if (!a || a.date !== summary.date) return '';
+  const title = 'Visual warnings with zero skips and pops';
+  if (!a.checked) return section('visual-alerts', title,
+    '<p class="empty">No attended recordings with both counters at zero.</p>');
+  const lead = `<p class="lede">Of ${plural(a.checked, 'attended recording')} with both counters at zero, ` +
+    `<strong>${fmtInt(a.flagged)} had a visual alert</strong> and ${fmtInt(a.measuredOnly)} more had a warning in the measurements. ` +
+    'Each recording counts once here and can appear under several checks. Open a recording to inspect the evidence.</p>';
+  const gaps = a.omitted ? `<p class="meta">Alert history was shortened in ${plural(a.omitted, 'recording')}.</p>` : '';
+  const groups = (alert, heading) => {
+    const list = a.groups.filter(g => g.alert === alert);
+    if (!list.length) return '';
+    return `<h3>${heading}</h3>` + list.map(g => {
+      const rows = g.rows.map(e => {
+        const fields = [when(e.ts, summary, config), devShort(summary, config, e.device), displayView(e.view),
+          e.detail];
+        return `<li>${episodeLink(e.id, e.ts, e.build, config)} · ${fields.filter(Boolean).map(esc).join(' · ')}` +
+          ` · <span>CPU pressure ${esc(e.pressure || 'unknown')}</span></li>`;
+      });
+      return `<details class="visual-group"><summary>${esc(g.label)} · ${plural(g.rows.length, 'recording')}</summary>` +
+        `<ul>${rows.join('')}</ul></details>`;
+    }).join('');
+  };
+  return section('visual-alerts', title, lead + gaps + groups(true, 'Detector alerts') +
+    groups(false, 'Measurements without a matching alert') +
+    (a.groups.length ? '<p class="meta">These checks identify recordings to review. They cannot confirm what appeared on screen or what caused it.</p>' : ''));
+}
+
 function coverageSection(summary, config) {
   const c = summary.reportCoverage;
   if (!c?.total || c.date !== summary.date) return '';
@@ -1330,6 +1359,12 @@ p.set{margin:4px 0 0}
 .sweep-case summary{cursor:pointer;font-size:14px;min-height:44px;line-height:1.5;padding:11px 4px}
 .sweep-case details div{padding:1px 4px 5px 20px;font-variant-numeric:tabular-nums}
 .sweep-case details div:last-child{padding-bottom:12px}
+.visual-group{border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.visual-group summary{font-size:14px;min-height:44px;line-height:1.5;padding:11px 4px}
+.visual-group ul{max-height:24rem;overflow:auto;padding:0 4px 0 20px;margin:0 0 8px}
+.visual-group li{font-size:13px;padding:4px 0}
+.visual-group li span{display:inline-block}
+.visual-group a{display:inline-block;min-height:44px;padding:12px 0}
 .leak.bad{background:var(--bad-wash);border:1px solid var(--border);border-radius:8px;padding:8px 10px}
 .notes,.fixes{list-style:none;margin:0;padding:0}
 .note,.fix,.recheck{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:0 0 8px}
@@ -1502,6 +1537,7 @@ export function renderPage({ summary: rawSummary, history: rawHistory = null, co
 ${stops ? `<p class="sub store-stops">${icon('amber', 12)} ${esc(stops)}</p>\n` : ''}<p class="headline">${esc(headline(summary))}</p>
 ${alert}</header>
 ${section('devices', 'Devices', `${pressure}<div class="tiles">${devs.map((o) => tile(o, summary, history, config)).join('\n')}</div>`)}
+${visualAlertsSection(summary, config)}
 ${section('play4x', 'Play at 4x', play4xSection(summary, config))}
 ${section('recheck', 'Waiting for your look', recheckSection(summary, config))}
 ${section('noticed', 'What you noticed', notesSection(summary, config))}

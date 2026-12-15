@@ -336,6 +336,15 @@ The headline at the top is the day in one line, for example
     private). The score stays the rate over both hosts. The two hosts often ran different builds the same day, so the
     tile also says whether they ran the same build, and compares that build alone when one build drew 600 attended
     frames on each.
+- **Visual warnings with zero skips and pops.** On the headline page, a short or ambient
+  recording can have a visual alert even when both recorded counters are zero. The list
+  uses attended, visible recordings from the day, excluding automation, local builds and
+  sleep. A skip later excluded from the rate still counts as a recorded skip here.
+  Each recording counts once in the headline and has an inspector link under each matching
+  check. The second list keeps measurements with no corresponding alert, including a blank
+  probe, a peak ghosting score of at least 0.4, a soft or blurry grade, missing generator
+  marks, or a surface or cut warning. They are reasons to look, independent of notes and
+  grades. A sample cannot establish what was on the display between readings.
 - **Play at 4x**, last night's lab.
   - Its rows are the cells: the views his notes named first, with the note's time; then his most used; then the
     rotation's prints × charts. Two notes on one cell (two views of the same class, print, chart and pace) keep a

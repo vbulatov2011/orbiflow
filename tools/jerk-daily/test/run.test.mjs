@@ -695,3 +695,23 @@ test('main reads no private config when its dependencies are injected, unless de
   const none = loadConfig(join(ROOT, 'config.json'), null);
   assert.deepEqual(none.private, {}, 'loadConfig with no private file');
 });
+
+test('standalone visual alerts survive scoring without notes and distinguish a missing archive', async t => {
+  const data = join(scratch(t), 'data'), d = join(data, 'days', DATE);
+  mkdirSync(d, { recursive: true });
+  const scoreDay = async () => {
+    const out = [];
+    const result = await main(['--steps', 'score', '--data', data, '--date', DATE], noMachine(out));
+    assert.equal(result.code, 0, out.join('\n'));
+    return result.summary;
+  };
+  const before = await scoreDay();
+  assert.equal(before.visualAlerts, undefined);
+  writeFileSync(join(d, 'telemetry.jsonl'), JSON.stringify({ id: 83, ts: zonedMs(DATE, 12, 0, config.day.tz),
+    devKey: 'ipad', app: 'orbiflow', pageKey: 'orbiflow', host: 'github-pages', attended: true, frames: 120,
+    skips: 0, pops: 0, anom: ['sampled-scene-pulse'] }) + '\n');
+  const after = await scoreDay();
+  assert.equal(after.visualAlerts.flagged, 1);
+  assert.deepEqual(after.fixQueue, before.fixQueue);
+  assert.deepEqual(after.devices, before.devices);
+});

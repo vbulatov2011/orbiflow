@@ -18075,3 +18075,33 @@ The old readings cannot establish whether the device was overloaded.
   before use by the device job.
 
 **Waiting for his look** — [the private queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes).
+
+## Tue 15 Dec 2026 · Hub #222 · Visual warnings without a note or a counted failure
+
+His typed goal, “fix all the telemetry issues so that the visual problems
+are always reported in the telemetry tracker.” An attended picture can
+trigger an image alert when the recording has zero skips and zero pops.
+The daily page now lists those alerts and separate measurements with no
+matching alert, even when there is no note. Each recording links to the
+inspector. A brightness pulse in samples merits inspection. It cannot
+prove what the user saw or why the brightness changed.
+
+- 0. Covered the visual alert families, ambient and brief recordings,
+  different timing bases, settled surface readings, duplicates, dates,
+  hidden and unattended pages, automation and missing archives.
+- 1. One recording may appear under several warnings. The total counts
+  it once. A warning with a matching measurement keeps the reading.
+- 6. Opened the list and checked every synthetic inspector link at the
+  three widths. Summaries and links measured at least 44 CSS px high.
+- 7. The daily grades and queue are independent of this list.
+- 8. Reused the saved day. Sixteen focused checks on the mini included the
+  synthetic daily pipeline and privacy refusals. No additional full gate.
+- 9. Inspected an expanded example at Pixel 10 width in Chromium and
+  checked overflow at both Pixel widths and laptop width.
+- 10. Checked the saved day and a separate later sample. Event labels,
+  blank probes, risk scores and reduced sharpness stay distinct. A
+  recording with a hidden tail skip cannot enter as a zero.
+- 11. No physical Pixels, iPads, Safari or M5 evaluation. No device job
+  or approval change. Updated nightly device code needs renewed approval.
+
+**Waiting for his look** — [the private visual warnings](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
