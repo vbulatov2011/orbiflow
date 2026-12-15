@@ -304,6 +304,20 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
     episode with an additional kind of warning. Repeats alone need no extra link.
 
 ## lib/notes.mjs
+- `typedReports(markdown, date, config)` reads only [marked reports](README.md#typed-reports)
+  from the same snapshot of `origin/main:REQUESTS.md` used for links.
+  The daily window starts at 03:00 Pacific. The report carries
+  `source: 'typed'`, `reportKind` and `pin: {id, build} | null` through
+  rescoring. The clip count and spoken corrections are independent.
+  A pin requires one verified recording of the named view and action on
+  an owner device within 30 seconds. A visible gesture in a window without
+  focus within five seconds may retain an `inspection` link only. Its
+  measurements never enter attended rates, pressure or agreement.
+  A pin missing from the archive has no fallback. Numeric report suffixes
+  and same-second voice suffixes b through z survive coverage and verdicts.
+- A Jets fringe report can name a three-decimal zoom in its address. The
+  reader checks the address against the two-decimal episode field before
+  comparing the more precise scale in the selected and subsequent visits.
 - A pointer motion complaint matches attended movement on the named view and browser. A mouse alone
   cannot distinguish turning, dragging and scrolling. An explicit drag or wheel narrows the action.
   The movement flag does not identify the physical pointer. A reported meter miss stays a miss even

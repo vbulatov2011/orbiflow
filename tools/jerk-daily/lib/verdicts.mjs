@@ -7,6 +7,10 @@ import { readPlayBoundary } from './play-boundary.mjs';
 import { gestureOf } from './return-reading.mjs';
 import { HIDING_TAIL_MS } from './telemetry.mjs';
 
+// readNotes keeps the first clip in a second unsuffixed and uses b through
+// z for subsequent clips. Older numeric suffixes also identify distinct reports.
+export const isNoteId = id => typeof id === 'string' && /^n-\d{4}-\d{6}(?:[b-z]|-\d+)?$/.test(id);
+
 const METERS = {
   skips: { words: /\b(?:skip(?:s|ped|ping)?|jerk(?:s|y|iness)?|stutter\w*|jitter\w*)\b/i,
     tags: ['skips', 'jerk', 'stutter', 'jitter'] },
@@ -145,7 +149,7 @@ export function dayVerdicts(date, notes, episodes, config) {
   }
   const rows = new Map();
   for (const n of notes) {
-    if (!/^n-\d{4}-\d{6}(?:-\d+)?$/.test(n.id)) continue;
+    if (!isNoteId(n.id)) continue;
     const labels = judgements(n);
     if (!labels.length) continue;
     const e = index.get(n.episodeId);

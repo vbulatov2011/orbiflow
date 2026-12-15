@@ -1349,6 +1349,7 @@ function noteDevice(config, key, n) {
 function noteUrl(n, summary) {
   if (n?.surfaceMixed) return null;
   if (n?.url) return n.url;
+  if (n?.source === 'typed') return null;
   const r = (summary.recheck ?? []).find((x) => x?.noteId === n?.id && x.link && sameSurface(x, n));
   if (r) return r.link;
   const cell = viewCell(summary, n?.view, n?.devKey);
@@ -1716,10 +1717,11 @@ export function requestFor(note, index, config) {
   const pt = typeof note?.pt === 'string' && note.pt.length >= 16 ? note.pt : Number.isFinite(note?.ts) && config?.day ? pacific(note.ts, config) : null;
   if (!Array.isArray(index)) return null;
   // An explicit claim ID wins even when the time was rounded or entered on a different day.
-  const identified = /^n-\d{4}-\d{6}[a-z]?$/.test(note?.id);
-  const ids = e => e.heading?.match(/\bn-\d{4}-\d{6}[a-z]?\b/g) ?? [];
+  const identified = /^n-\d{4}-\d{6}(?:[a-z]|-\d+)?$/.test(note?.id);
+  const ids = e => e.heading?.match(/\bn-\d{4}-\d{6}(?:[a-z]|-\d+)?\b/g) ?? [];
   const exact = identified && index.find(e => ids(e).includes(note.id));
   if (exact) return exact;
+  if (note?.source === 'typed') return null;
   if (!pt) return null;
   const date = pt.slice(0, 10), m = minuteOf(pt.slice(11, 16));
   const hits = index.filter((e) => e.date === date && e.hm && (!identified || !ids(e).length) && (e.rangeTo ? m >= minuteOf(e.hm) - 1 && m <= minuteOf(e.rangeTo) + 1 : Math.abs(minuteOf(e.hm) - m) <= 1));
@@ -1783,6 +1785,7 @@ function promptFor(it, rank, summary, config) {
   const index = Array.isArray(summary.requests) ? summary.requests : null;
   const primary = dyeNotes[0] ?? simulationNotes[0] ?? generatorNotes[0] ?? notes[0];
   const linked = missed && primary && linkedChange(primary, summary);
+  const source = primary?.source === 'typed' ? 'written report' : 'voice note';
   const what = fringeOnly ? `Verify the reported Jets fringing in ${view} on the ${label}. ${linked || ''}`.trim() :
     tabsOnly ? `Verify the Time + Color tab shift in ${view} on the ${label}. ${linked || ''}`.trim() :
     discrepancy ? `Verify the Time + Color dye discrepancy in ${view} on the ${label}. ${linked || ''}`.trim() :
@@ -1790,8 +1793,8 @@ function promptFor(it, rank, summary, config) {
     linked ? `Verify the reported ${cat} on the ${label} in ${view}. ${linked}` :
     it.kind === 'load-check' ? `Repeat ${view} on the ${label} under lower CPU pressure before calling this a regression.`
     : detector
-    ? `Make the instrument see a ${cat} on ${name} that a voice note says the meter missed: the ${label}, view ${view}. This is a detector item: the page's own count did not show what he saw.`
-    : missed ? `Fix a ${cat} on ${name} that a voice note reported and the instruments missed: the ${label}, view ${view}.`
+    ? `Make the instrument see a ${cat} on ${name} that a ${source} says the meter missed: the ${label}, view ${view}. This is a detector item: the page's own count did not show what he saw.`
+    : missed ? `Fix a ${cat} on ${name} that a ${source} reported and the instruments missed: the ${label}, view ${view}.`
       : it.kind === 'timing' ? `Check the reported ${cat} in ${view} on the ${label}. Compare the recorded motion and timing with an independent screen recording. The skip count alone cannot settle this.`
       : it.kind === 'red-view' ? `Make the view ${view} smooth on the ${label}: it is the worst view of a device that is red today.`
         : it.kind === 'regression' ? `Find and undo what made the view ${view} worse on the ${label}.`
@@ -1811,11 +1814,14 @@ function promptFor(it, rank, summary, config) {
     const match = originalRow(summary, n.id)?.reason ? 'Selected episode for review' : 'Matching episode';
     if (n.episodeId != null) L.push(`  ${n.possibleTurn ? 'Possible Surface turn' : match}${n.browser ? ' in ' + n.browser : ''} — ${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${n.episodeId}`);
     const near = n.nearbyEpisode;
+    if (n.source === 'typed' && n.inspection?.id && !n.episodeId)
+      L.push(`  Unfocused window. Inspect episode ${n.inspection.id} for context only. It cannot establish an attended measurement.`);
     if (near && !n.afterReach && n.episodeId == null && Number.isSafeInteger(near.id) && near.id > 0)
       L.push(`  Nearby only · ${near.sig} · ${near.print} · ${near.chart} · ${near.reason}. Verify the view before using its counts. ${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${near.id}`);
     const e = index ? requestFor(n, index, config) : null;
     const url = requestUrl(app, e);
     if (e) L.push(`  Its entry in REQUESTS.md: "## ${e.heading}"${url ? ` ${url}` : ''}. Add what you build, and what you did not try, to that entry.`);
+    else if (n.source === 'typed') L.push(`  Find the existing written report ${n.id} in REQUESTS.md before editing its entry.`);
     else L.push(`  It is not in REQUESTS.md${index ? '' : ' as far as this queue could read'}: record it there with its telemetry block first (AGENTS.md: record each ask of his, and link every note with its telemetry before you act on it), under "## <day>, ${atOf(n, config)?.slice(11) ?? 'HH:MM'}, spoken: <a few of his words>".`);
     if (n.telemetry) {
       L.push(`  Its telemetry block, made from this dashboard's own store (the block tools/notes-telemetry.mjs prints, without reading the collector):`);

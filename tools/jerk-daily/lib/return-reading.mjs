@@ -3,7 +3,7 @@
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
   artifactAlert, classify, figureComparisons, figureCompared, figureReading, firedText, handleAlert, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
-  barGrade, fringeReading, matchingPops, missingEvidence, recordedTurn, sameBlurScale, sameDyeSettings, tabReading, visibleReading, VISUAL_FAMILIES,
+  barGrade, fringeReading, fringeScale, matchingPops, missingEvidence, recordedTurn, sameBlurScale, sameDyeSettings, tabReading, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
 import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
 import { panReading } from './pan-drift.mjs';
@@ -121,7 +121,7 @@ function* probesFor(n, original, gesture) {
         if (!original || n.episodeId !== original.id || original.print !== 'jets' || !jetReadingVisible(e)) return;
         // The zoom can itself be the gesture. Match its end scale and
         // retain the warning that samples may span more than one scale.
-        if (e !== original && (!(original.zoom > 0) || e.zoom !== original.zoom ||
+        if (e !== original && (!fringeScale(original) || fringeScale(e) !== fringeScale(original) ||
             e.jetsLook !== original.jetsLook || param(e.url, 'tc') !== param(original.url, 'tc'))) return;
         return fringeReading(e);
       },

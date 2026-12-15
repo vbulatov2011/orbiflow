@@ -9,7 +9,7 @@ import { jetNoteEvidence } from './jet-motion.mjs';
 import { verdictTable } from './verdict-table.mjs';
 import { panSummary } from './pan-drift.mjs';
 import { homedir } from 'node:os';
-import { addDays, pacific, TITLE } from './day.mjs';
+import { addDays, dayBounds, pacific, TITLE } from './day.mjs';
 import { pagesOf, primaryPage } from './pages.mjs';
 import {
   fmtRate, fmtInt, fmtPct, fmtHours, shortDate, longDate, displayView, pageAddress, noteState, noteClock, unseen,
@@ -558,11 +558,31 @@ function popReadings(n, config) {
   }).join('');
 }
 
+// Keep the original quote in the archive. Long view hashes make a short
+// report hard to read on a phone. Link only to a configured Orbiflow host.
+function reportQuote(n, config) {
+  if (n.source !== 'typed') return esc(n.text);
+  const text = maskText(n.text, config);
+  const m = /https:\/\/[^\s<>"]+#k=[^\s<>"\]]+/i.exec(text);
+  if (!m) return esc(text);
+  const raw = m[0].replace(/[.,)]+$/, '');
+  let u;
+  try { u = new URL(raw); } catch { return esc(text); }
+  const page = primaryPage(config);
+  if (![page.pageUrl, page.spaceUrl].includes(u.origin + u.pathname) || u.username || u.password) return esc(text);
+  const zoom = Number(new URLSearchParams(u.hash.slice(1)).get('z'));
+  const label = Number.isFinite(zoom) && zoom > 0 ? 'this view at ×' + zoom : 'this view';
+  return esc(text.slice(0, m.index)) +
+    `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` +
+    esc(text.slice(m.index + raw.length));
+}
+
 function noteItem(n, summary, config) {
   const st = STATE[noteState(n)] ?? STATE.unknown;
   const lag = n.build ? withUse(lagFor(n.build, summary), n.useLag) : null;
   const lw = lag ? lagWords(lag) : null;
   const meta = [
+    n.source === 'typed' ? 'Typed report' : null,
     CATEGORY_WORD[n.category] ?? n.category ?? 'other',
     tabletLabel(n) ?? devLabel(summary, config, n.devKey),
     n.view ? displayView(n.view) : 'view unknown',
@@ -573,6 +593,8 @@ function noteItem(n, summary, config) {
   ].filter(Boolean);
   const meter = isDetectorNote(n) ? `<span class="chip">${icon('gray', 14)}you said the meter missed it</span>` : '';
   const selected = episodeLink(n.episodeId, n.episodeTs ?? n.ts, n.build, config);
+  const inspect = n.source === 'typed' && n.inspection && !selected &&
+    episodeLink(n.inspection.id, n.inspection.ts, n.inspection.build, config);
   const pressure = replayLoad(n);
   // its entry in the page's REQUESTS.md (orbiflow's AGENTS.md: every note of his is recorded there), when it was read
   const entry = Array.isArray(summary.requests) ? requestFor(n, summary.requests, config) : null;
@@ -581,11 +603,11 @@ function noteItem(n, summary, config) {
     : Array.isArray(summary.requests) && summary.requests.length ? ' · not in REQUESTS.md yet' : '';
   return `<li class="note" data-ss-id="note-${safeId(n.id)}">
 <div class="note-head" id="report-${safeId(n.id)}"><span class="time">${esc(noteClock(n, config) || '–')}</span><span class="chip st-${st.v}">${icon(st.v, 14)}${st.word}</span>${meter}</div>
-<blockquote>${esc(n.text)}</blockquote>
+<blockquote>${reportQuote(n, config)}</blockquote>
 <div class="meta">${meta.map(esc).join(' · ')}${selected ? ' · ' + selected : ''}${pressure ? ' · ' + esc(pressure) : ''}${rec}</div>
 ${popReadings(n, config)}
 ${n.why ? `<p class="note-why"><b>${st.why}:</b> ${esc(n.why)}</p>` : ''}
-${otherGesture(n, config)}
+${inspect ? `<p class="note-why">For inspection only · ${inspect}. Excluded from attended scores.</p>` : ''}${otherGesture(n, config)}
 ${nearbyNote(n, config)}
 </li>`;
 }
@@ -814,6 +836,31 @@ ${originals ? '<h4>Original measurements</h4>' + originals : ''}<ul class="evide
 <div class="fix-actions"><button type="button" class="copy" data-copy="prompt-${f.rank}">Copy prompt</button><span class="copy-status" role="status" aria-live="polite"></span></div>
 <details><summary>Show the prompt</summary><pre class="prompt" id="prompt-${f.rank}">${esc(f.prompt)}</pre></details>
 </li>`;
+}
+
+// An update before the next daily run can show a newly reported issue
+// without recomputing yesterday's rates from part of a day. Only the
+// report and its validated inspector link are shown, never a raw episode.
+function recentSection(rows, summary, config) {
+  if (!rows?.length) return '';
+  const { toMs } = dayBounds(summary.date, config);
+  const seen = new Set(summary.notes?.items?.map(n => n.id));
+  const items = [];
+  for (const n of rows) {
+    if (n.source !== 'typed' || !Number.isSafeInteger(n.ts) || n.ts < toMs ||
+        !/^n-\d{4}-\d{6}-\d+$/.test(n.id) || seen.has(n.id)) continue;
+    seen.add(n.id);
+    const pointer = n.inspection ?? { id: n.episodeId, ts: n.episodeTs, build: n.build };
+    const link = n.pin && n.pin.id === pointer.id && n.pin.build === pointer.build &&
+      episodeLink(pointer.id, pointer.ts, pointer.build, config);
+    const status = !link ? 'No verified recording yet' : n.inspection
+      ? 'Unfocused window · for inspection only' : 'Linked recording · awaiting the daily check';
+    items.push(`<li class="note" id="report-${safeId(n.id)}"><div class="note-head"><span class="time">${esc(pacific(n.ts, config))} Pacific</span><span class="chip">Typed report</span></div>
+<blockquote>${reportQuote(n, config)}</blockquote>
+<div class="meta">${link ? link + ' · ' : ''}${status}</div></li>`);
+  }
+  return items.length ? '<h3>Reports since the daily cutoff</h3><ul class="notes">' + items.join('') +
+    '</ul><h3>Ranked fixes for ' + esc(shortDate(summary.date)) + '</h3>' : '';
 }
 
 function fixSection(summary, config) {
@@ -1416,7 +1463,7 @@ p.set{margin:4px 0 0}
 .chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;font-weight:600;padding:1px 8px 1px 4px;border-radius:8px;background:var(--chip)}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .meta .chip{margin-right:6px}
-blockquote{margin:6px 0;font-size:15px}
+blockquote{margin:6px 0;font-size:15px;overflow-wrap:anywhere}
 blockquote::before{content:"“"}blockquote::after{content:"”"}
 .meta{font-size:12.5px}
 .note-why{font-size:13px;margin:6px 0 0}
@@ -1580,7 +1627,7 @@ export function headline(summary) {
   return maskText(parts.join(' · ').replace(/\s+/g, ' ').trim());
 }
 
-export function renderPage({ summary: rawSummary, history: rawHistory = null, config = {} }) {
+export function renderPage({ summary: rawSummary, history: rawHistory = null, config = {}, recentReports = [] }) {
   const summary = maskRefused(rawSummary, config);
   const history = rawHistory ? maskRefused(rawHistory, config) : rawHistory;
   const devs = deviceOrder(summary, config);
@@ -1634,7 +1681,7 @@ ${section('play4x', 'Play at 4x', play4xSection(summary, config))}
 ${section('recheck', 'Waiting for your look', recheckSection(summary, config))}
 ${section('noticed', 'What you noticed', notesSection(summary, config))}
 ${summary.verdicts ? section('verdicts', 'How the meters matched your notes', coverageSection(summary, config) + verdictTable(summary.verdicts)) : ''}
-${section('fixes', 'Fix queue', fixSection(summary, config))}
+${section('fixes', 'Fix queue', recentSection(recentReports, summary, config) + fixSection(summary, config))}
 ${section('builds', 'Builds and copies', buildsSection(summary, config))}
 ${section('main', "Main's health", mainSection(summary, config))}
 ${section('cells', 'Cells', cellsSection(summary, config))}

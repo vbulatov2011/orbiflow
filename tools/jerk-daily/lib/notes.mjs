@@ -1498,6 +1498,18 @@ export function jetReadingVisible(e) {
     (e.reason !== 'idle' || telemetry.hasHand(e));
 }
 
+// skip-log-format stores two decimals. The replay address keeps a third.
+// Keep adjacent scales in the same rounded bucket distinct. If the fields
+// conflict, neither one can establish an exact match.
+export function fringeScale(e) {
+  if (!(Number.isFinite(e?.zoom) && e.zoom > 0)) return null;
+  const z = param(e.url, 'z');
+  if (z == null) return e.zoom;
+  const exact = Number(z);
+  if (!(Number.isFinite(exact) && exact > 0)) return null;
+  return exact === e.zoom || +exact.toFixed(2) === e.zoom ? exact : null;
+}
+
 // This sample sees scene detail before bloom. A bright ridge can be
 // intentional. Preserve positive coverage and a retained alert separately.
 export function fringeReading(e) {
@@ -1507,7 +1519,8 @@ export function fringeReading(e) {
   const fringe = readFringe(e.jetMotion?.fringe);
   const alert = anomKinds(e).includes('sampled-scene-fringe');
   if (!fringe && !alert) return;
-  const scale = e.zoom > 0 ? ' · final zoom ×' + e.zoom : '';
+  const zoom = fringeScale(e);
+  const scale = zoom ? ' · final zoom ×' + zoom : '';
   const changing = e.jetsZoomChanged ? ' · scale varied during this recording' : '';
   const detail = fringe ? describeFringe(fringe) : 'Bright ridge warning before bloom · patch counts unavailable';
   return { detail: detail + scale + changing + '. Visibility and cause are unverified',
@@ -2125,7 +2138,7 @@ function judge(c, ctx) {
   if (sym.has('jets-fringe')) {
     const e = ctx.best;
     const reading = jetReadingVisible(e) && distance(e, ctx.t, config) <= 30000 &&
-      (!c.actHint || matchesAction(e, c)) && (!c.fringeZoom || e.zoom === c.fringeZoom) && fringeReading(e);
+      (!c.actHint || matchesAction(e, c)) && (!c.fringeZoom || fringeScale(e) === c.fringeZoom) && fringeReading(e);
     const detail = reading ? 'Episode ' + e.id + ' · ' + reading.detail + '.'
       : 'No matching pre-bloom ridge measurement for this Jets view. Fringing is unmeasured.';
     return { caught: reading?.signal && !c.meterMissedClaim ? 'partly' : 'no',
@@ -2626,7 +2639,11 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
   // immediately after a note can replace its chart for the replay.
   // Do not cross an intervening clip, even one for another project.
   const corrections = new Map();
-  const ordered = (notes || []).filter(n => Number.isFinite(n?.ts)).sort((a, b) => a.ts - b.ts);
+  // Typed reports have their own provenance. They cannot import a preceding
+  // clip, interrupt a spoken correction, or establish the owner of a session.
+  const typed = (notes || []).filter(n => n?.source === 'typed' && Number.isFinite(n.ts));
+  const spoken = (notes || []).filter(n => n?.source !== 'typed');
+  const ordered = spoken.filter(n => Number.isFinite(n?.ts)).sort((a, b) => a.ts - b.ts);
   for (let i = 1; i < ordered.length; i++) {
     const n = ordered[i], prev = ordered[i - 1];
     if (n.ts - prev.ts > BACK_LINK_MS || n.ts <= prev.ts) continue;
@@ -2634,8 +2651,10 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const replacement = classify(n.text);
     if (replacement.category === 'other' && replacement.viewParts.chart) corrections.set(prev, replacement);
   }
-  for (const n of selectPageNotes(notes, eps, config)) {
+  for (const n of [...selectPageNotes(spoken, eps, config), ...typed]) {
     const c = classify(n.text);
+    const direct = n.source === 'typed';
+    if (direct && ['jerk', 'visual'].includes(n.reportKind)) c.category = n.reportKind;
     const tabSwitch = c.actHint === 'tc-tab';
     c.settled = tabSwitch ? [] : visualFamiliesOf(c.symptoms, false).fams.filter(k =>
       geometry[k] || (k === 'clip' && c.clip) || (k === 'blank' && c.symptoms.includes('blank')));
@@ -2652,6 +2671,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const model = problem && c.deviceHint === 'ipad' && namedTablet(n.text);
     const base = {
       id: n.id, ts: n.ts, pt: n.pt || pacific(n.ts, config), text: n.text, category: c.category, symptoms: c.symptoms,
+      ...(direct && { source: 'typed', reportKind: c.category, pin: n.pin ?? null }),
       ...(model && { devModel: model }),
       hints: { device: c.deviceHint, view: c.viewHint, act: c.actHint },
       ...(c.surfaceView && { surfaceView: c.surfaceView }),
@@ -2671,7 +2691,9 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     }
     // the REQUESTS.md block, for the fix queue (jerk and visual notes)
     const withBlock = (o) => {
-      const block = problem && opts.block !== false ? telemetryBlock(n, eps, config, o.episodeId ?? null) : null;
+      const rows = direct ? eps.filter(e => e.id === o.episodeId && o.episodeId != null) : eps;
+      const block = problem && opts.block !== false && (!direct || rows.length)
+        ? telemetryBlock(n, rows, config, o.episodeId ?? null) : null;
       return block ? { ...o, telemetry: block } : o;
     };
     // the store stops before the note's window ends: what it lacks may still come (review F2)
@@ -2691,7 +2713,38 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
         ...flags,
       };
     };
-    const joined = eps.filter((e) => overlaps(e, a, b, config));
+    let joined = eps.filter((e) => overlaps(e, a, b, config));
+    if (direct) {
+      const pin = n.pin;
+      const matches = pin && Number.isSafeInteger(pin.id) && pin.id > 0 ? eps.filter(e => e.id === pin.id) : [];
+      const e = matches.length === 1 && matches[0];
+      if (!e || !/^[a-f0-9]{7,40}$/.test(pin.build) || e.build !== pin.build || e.app !== 'orbiflow' ||
+          (e.pageKey && e.pageKey !== 'orbiflow') ||
+          !isHis(e, config) || e.host === 'local' || e.surfaceMixed || telemetry.countedSkips(e, config).whole ||
+          distance(e, n.ts, config) > 30000 || !matchesNamedView(e, c.viewParts, c.deviceSure) ||
+          (c.deviceHints.length && !c.deviceHints.includes(e.devKey)) || (model && model !== e.devModel) ||
+          (browserHint(n.text) && browserHint(n.text) !== telemetry.browserOf(e)) ||
+          (c.surfaceView && surfaceOf(e) !== c.surfaceView) || (c.fringeZoom && fringeScale(e) !== c.fringeZoom) ||
+          (c.actHint && !matchesAction(e, c))) {
+        out.push(unseen(pin ? 'The cited episode could not be verified for this report' : 'No episode cited for this report'));
+        continue;
+      }
+      if (!visibleReading(e)) {
+        const missing = unseen('No attended measurement for this report');
+        // A screenshot can come from a visible window without focus. The
+        // exact hand gesture is useful for inspection only. Do not attach
+        // its readings to agreement, pressure or later comparisons.
+        if (e.focused === false && e.hidden === false && e.sleep === false && e.hand && e.frames > 0 &&
+            !['hidden', 'idle-sleep', 'pagehide'].includes(e.reason) && c.actHint && matchesAction(e, c, true) &&
+            distance(e, n.ts, config) <= 5000) {
+          missing.inspection = { id: e.id, ts: e.ts, build: e.build };
+          missing.why += '. The matching gesture was in an unfocused window. Inspect it separately.';
+        }
+        out.push(missing);
+        continue;
+      }
+      joined = [e];
+    }
     // A chart can be saved behind the Surface tab, just as a drawing
     // can be saved behind Pattern. Neither is evidence it was visible.
     const views = joined.filter(e => {
@@ -2704,7 +2757,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     });
     // only his devices speak for him: the page is public, and a stranger's episode says nothing of what he saw
     const browser = browserHint(n.text);
-    let pool = notePool(views, c, browser, config, confirmed, n.ts);
+    let pool = direct ? views : notePool(views, c, browser, config, confirmed, n.ts);
     if (problem && !pool.length && views.length !== joined.length) {
       out.push(withBlock(unseen('no recording of ' + (surfaceLabel(c) || c.viewHint || 'the named view') + ' in the visible pane')));
       continue;
@@ -2750,7 +2803,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     if (c.symptoms.includes('jets-fringe')) {
       pool = pool.filter(e => e.print === 'jets' && jetReadingVisible(e) && !surfaceOnly(e) &&
         !telemetry.countedSkips(e, config).whole && matchesNamedView(e, c.viewParts, c.deviceSure) &&
-        (!c.fringeZoom || e.zoom === c.fringeZoom));
+        (!c.fringeZoom || fringeScale(e) === c.fringeZoom));
       if (!pool.length) {
         const scale = c.fringeZoom ? ' at zoom ×' + c.fringeZoom : '';
         out.push(withBlock(unseen('no visible recording of the named Jets view' + scale)));

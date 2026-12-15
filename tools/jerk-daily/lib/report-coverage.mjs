@@ -2,7 +2,7 @@
 // none at all. The unit of coverage is the report, never the meter row.
 import { classify, handleAlert, visibleReading } from './notes.mjs';
 import { isDetectorNote, isRequest } from './score.mjs';
-import { acknowledgedDelay, observationGap } from './verdicts.mjs';
+import { acknowledgedDelay, isNoteId, observationGap } from './verdicts.mjs';
 import { browserOf, countedSkips, dragSubmission } from './telemetry.mjs';
 import { sameSurface, surfaceOf } from './surface-view.mjs';
 import { loadGroup } from './load-context.mjs';
@@ -10,6 +10,7 @@ import { gestureOf, HANDLE_CHECK, returnMeasurement } from './return-reading.mjs
 
 function exclusion(n, e, config) {
   if (n.afterReach) return 'The archive ends before this note';
+  if (n.source === 'typed' && n.inspection && !e) return 'Unfocused window. See the report for the inspection link';
   if (!e || n.caught === 'no-telemetry' || !Number.isSafeInteger(e.id) || e.id <= 0)
     return n.nearbyEpisode ? 'Only a nearby visit' : 'No matching episode';
   if (!Number.isSafeInteger(n.ts) || !Number.isSafeInteger(e.ts) || (n.episodeTs != null && n.episodeTs !== e.ts))
@@ -120,7 +121,7 @@ export function reportCoverage(date, notes, episodes, verdicts, config, queue = 
   const seen = new Set(), rows = [];
   let represented = 0;
   for (const n of notes) {
-    if (!/^n-\d{4}-\d{6}(?:-\d+)?$/.test(n.id) || seen.has(n.id) ||
+    if (!isNoteId(n.id) || seen.has(n.id) ||
         !['jerk', 'visual'].includes(n.category) || isRequest(n) ||
         n.symptoms?.some(k => ['asks-for-a-test', 'retracted'].includes(k))) continue;
     seen.add(n.id);

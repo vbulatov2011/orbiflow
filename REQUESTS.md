@@ -18724,8 +18724,9 @@ recoverable. Recheck its view when a new visit supplies both measurements.
 **Waiting for his look** in [the private queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes)
 and on [iPad M4, 642 Jets](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593).
 
-## Tue 15 Dec 2026 · Hub #179 and #234 · Two visual reports beyond the frame counters
+## Tue 15 Dec 2026 · n-1215-113958-1 · Hub #179 and #234 · Two visual reports beyond the frame counters
 
+<!-- orbiflow-report visual 2026-12-15T11:39:58-08:00 20058 7eada3d -->
 > when I zoomed into https://yaroslavvb.github.io/orbiflow/?debug=1&coi=1#k=*632&print=jets&tc=g1_p6.103254.345012&v=-34.2981895_-31.8187734_0&z=3.706, I'm seeing fringing, maybe the solver needs to be updated to avoid this kind of artifact
 
 **Typed with a screenshot at 11:39:58 Pacific.** The [exact Jets view](https://yaroslavvb.github.io/orbiflow/?debug=1&coi=1#k=*632&print=jets&tc=g1_p6.103254.345012&v=-34.2981895_-31.8187734_0&z=3.706)
@@ -18803,3 +18804,27 @@ pixels. There is no solver change in the release.
 
 **Waiting for his look** on the reporting laptop at
 [the same zoom, Jets on *632](https://yaroslavvb.github.io/orbiflow/?debug=1&coi=1#k=*632&print=jets&tc=g1_p6.103254.345012&v=-34.2981895_-31.8187734_0&z=3.706).
+
+**Tracker follow-up, Hub #179.** His goal was to “fix all the telemetry
+issues so that the visual problems are always reported in the telemetry
+tracker.” This screenshot arrived in writing. The daily job read voice
+clips only. Its exact scale check also compared the recorded 3.71 against
+the address's 3.706. Episode 20058 covered the capture but reported a
+visible window without focus. The report now links the gesture for
+inspection only. No load or visual verdict follows from this recording.
+
+- 0, 1. Marked typed visual and motion reports and same-second voice clips
+  keep distinct identities through the daily job, saved joins and verdicts.
+- 4. Compared linked zoom values with their stored precision. Two different
+  camera scales rounding to the same number remained distinct in tests.
+- 7. The current-day entry leaves the previous day's stored totals intact.
+- 8. Read one short collector interval. The daily import uses the existing
+  local store. No additional client work or scheduled collector requests.
+- 9. Inspected the private report in Chromium on the mini at Pixel 10 and
+  laptop widths, both themes across the two sizes.
+- 10. With no cited visit, a wrong build, a different gesture or an
+  unverified device, the tests found no substitute measurement.
+- 11. No new hardware runs, M5 evaluations, Safari or full suite. The
+  modified daily tool needs fresh approval for scheduled device runs.
+
+**Waiting for his look** at the [typed report in the private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-113958-1).

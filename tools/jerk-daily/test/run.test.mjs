@@ -506,6 +506,30 @@ const noMachine = lines => ({
   gitSpawnImpl: offlineGit(),
 });
 
+test('typed reports enter the daily page without a voice clip or a nearby replay', async t => {
+  const temp = scratch(t), data = join(temp, 'data'), fixtures = join(temp, 'fixtures');
+  mkdirSync(fixtures);
+  for (const file of ['raw-telemetry.json', 'raw-notes.json']) writeFileSync(join(fixtures, file), '[]');
+  const id = 'n-1209-112233-1';
+  writeFileSync(join(fixtures, 'REQUESTS.md'), [
+    '## Wed 9 Dec 2026 · ' + id + ' · typed',
+    '<!-- orbiflow-report visual 2026-12-09T11:22:33-08:00 -->',
+    '> The Jets look blurry to me.',
+  ].join('\n'));
+  const out = [];
+  const result = await main(['--date', DATE, '--steps', 'notes,score,page', '--fixtures', fixtures,
+    '--data', data, '--dry-run'], noMachine(out));
+  assert.equal(result.code, 0, out.join('\n'));
+  const saved = JSON.parse(readFileSync(join(data, 'days', DATE, 'notes.json')));
+  assert.equal(saved.clips, 0);
+  assert.deepEqual(saved.notes.map(n => [n.id, n.source, n.episodes]), [[id, 'typed', []]]);
+  assert.equal(result.summary.reportCoverage.total, 1);
+  const page = readFileSync(join(data, 'out', 'index.html'), 'utf8');
+  assert.ok(page.includes('id="report-' + id + '"'));
+  assert.match(page, /Typed report/);
+  assert.match(page, /its entry in REQUESTS\.md/);
+});
+
 test('the daily lab step runs nothing on a machine: the night after the day, else his day\'s on-demand run, else the night\'s words', async t => {
   const data = join(scratch(t), 'data');
   const key = nightAfter(data);

@@ -52,6 +52,36 @@ app `cut`, from the old page.
 The apps counted are always the union of the pages' `apps`. Every link the page and the fix queue write is built from
 the page's own `pageUrl` and `spaceUrl`, never from an episode's own address. So an Orbiflow episode links to Orbiflow.
 
+## Typed reports
+
+When recording a visual or motion problem he typed, use its existing
+entry in `REQUESTS.md`. Keep the quote on one line. The following example
+shows the format with an invented recording.
+
+```md
+## Tue 15 Dec 2026 · n-1215-113958-1 · Bright edges
+
+<!-- orbiflow-report visual 2026-12-15T11:39:58-08:00 3 abcdef1 -->
+> I see bright fringes when I zoom into Jets.
+```
+
+Use `visual` for a picture or control and `jerk` for motion. Use the
+observation time in Pacific time with its UTC offset. The ID is
+`n-MMDD-HHMMSS-1`. Increase the final number for another typed report in
+the same second. Voice clip IDs remain separate. For an unknown
+recording, end the marker just after the time, omitting both the episode
+number and the build. Never infer a match from an adjacent visit.
+
+The daily reader takes only these marked quotes from the main branch.
+Keep the feedback suitable for the public repository. Leave out private
+context, device identifiers and attachment paths. Use no marker for a
+feature request or a duplicate of a spoken report.
+
+An interim private update can pass the next day's joined typed notes to
+`renderPage` as `recentReports`. This adds an inspection list above the
+queue. The completed day's scores, history and stored notes stay intact.
+The ordinary daily run picks up the same entries when their day closes.
+
 ## What runs when
 
 Three launchd jobs on the Intel start everything (see "The schedule" below). All times are Pacific. The Intel only

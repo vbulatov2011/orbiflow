@@ -673,22 +673,28 @@ async function runDay(env, { date, steps, mode }) {
       const raw = fixtures
         ? readFixtureNotes(fixtures, date, config)
         : await N.readNotes({ date, config, spawnImpl: deps.notesSpawnImpl });
+      const { typedReports } = await part('typed-reports');
+      const requests = await requestsText();
+      const typed = typedReports(requests, date, config);
+      if (requests == null && !fixtures && !env.noGit) typed.warnings.push('Could not read REQUESTS.md for typed reports');
       const builds = input('builds', () => ctx.builds, 'builds.json', j => j.resolved);
       const baselines = ran('telemetry') ? (ok('telemetry') ? ctx.baselines : null) : readJson(join(dayDir, 'baselines.json'))?.baselines ?? null;
       const notes = await N.joinNotesFull({
-        notes: raw, episodes: between(fromMs - NOTE_PAD_MS, toMs + NOTE_PAD_MS),
+        notes: raw.concat(typed.notes), episodes: between(fromMs - NOTE_PAD_MS, toMs + NOTE_PAD_MS),
         history: between(fromMs - (BASELINE_DAYS - 1) * DAY_MS, toMs), config, spawnImpl: env.gitSpawn,
         builds: builds ?? (env.noGit ? {} : undefined), baselines: baselines ?? undefined, fetch: false,
         // where the store stops: a note after it is not judged yet, never "no telemetry" (review F2)
         reach: storeReaches(config),
       });
-      const warnings = [...(raw.warnings ?? []), ...(notes.warnings ?? [])].map(home);
+      const warnings = [...(raw.warnings ?? []), ...typed.warnings, ...(notes.warnings ?? [])].map(home);
       // Only the notes about the page are kept: his other notes of the day stay out of the data root.
       writeAtomic(join(dayDir, 'notes.json'), json({ date, clips: raw.length, notes, warnings }));
       ctx.notes = notes;
       // A ui, math or feature note is 'no' by design (no instrument looks for those): only jerk and visual count here.
       const missed = notes.filter(n => (n.category === 'jerk' || n.category === 'visual') && n.caught === 'no').length;
-      return `${raw.length} clips, ${notes.length} about the page, ${missed} jerk or visual complaints the instruments missed`;
+      const added = typed.notes.length ? `, ${typed.notes.length} typed` : '';
+      return `${raw.length} clips${added}, ${notes.length} about the page, ${missed} jerk or visual complaints the instruments missed` +
+        (typed.warnings.length ? ' · ' + typed.warnings.join(' · ') : '');
     },
 
     async live() {
@@ -946,7 +952,16 @@ async function runDay(env, { date, steps, mode }) {
     if (leak.ok == null) return 'no lab copy ran: nothing could leak';
     return leak.ok ? `leak check: 0 of ${leak.checked} episodes from lab copies` : `leak check: ${leak.leaks.length} episodes from lab copies reached the collector`;
   }
+  // Use the same snapshot for report selection and links to their entries.
   async function requestsText() {
+    if (!ctx.requests) ctx.requests = readRequests();
+    return ctx.requests;
+  }
+  async function readRequests() {
+    if (fixtures) {
+      const file = join(fixtures, 'REQUESTS.md');
+      return existsSync(file) ? readFileSync(file, 'utf8') : null;
+    }
     if (env.noGit) return null;
     const B = await part('builds');
     const r = await B.git(env.gitSpawn, B.repoOf(config), ['show', `${B.MAIN_REF}:REQUESTS.md`]);

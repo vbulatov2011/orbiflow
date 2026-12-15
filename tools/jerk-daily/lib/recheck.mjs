@@ -85,7 +85,7 @@ const RE = {
   wdTime: new RegExp(`\\b${WD},?\\s+(?:at\\s+)?(?=${TIME})`, 'gi'),
   time: new RegExp(TIME, 'g'),
   anchor: /\b(?:voice\s+)?(?:notes?|entr(?:y|ies))\b/gi,
-  noteId: /\bn-(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})?([a-z])?\b/g,
+  noteId: /\bn-(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})?([a-z]|-\d+)?\b/g,
   // a note the message leaves open (editorial words only: "not tried" still ships a fix, and "while Unfold is open"
   // is the page's own state)
   open: /\b(?:left (?:open|(?:to|for) (?:the|another|a|his) (?:session|agent|owner|next))|(?:recorded|listed|kept|marked) as open|open, next|not (?:yet )?(?:built|done|answered|started)|not in this commit|nothing (?:was |is |has been )?(?:built|done|changed)(?: for it)?)\b/i,
@@ -430,6 +430,12 @@ export function linkFixes({ notes, commits, config }) {
   const byId = new Map();
   for (const n of notes) {
     if (!Number.isFinite(n?.ts)) continue;
+    if (n.source === 'typed') {
+      // A screenshot timestamp isn't a voice clip time. Only an explicit
+      // report ID may credit a commit, even if he spoke that same minute.
+      byId.set(n.id, n);
+      continue;
+    }
     const w = noteWall(n, config);
     if (!byMinute.has(w.minute)) byMinute.set(w.minute, []);
     byMinute.get(w.minute).push(n);
@@ -461,6 +467,7 @@ export function linkFixes({ notes, commits, config }) {
         target = credited;
       }
       if (c.id && byId.has(c.id)) { add(byId.get(c.id), target, c.how); continue; }
+      if (c.id && /-\d{6}-\d+$/.test(c.id)) continue;
       if (c.hm) {
         const dates = [c.date];
         if (Number(c.hm.slice(0, 2)) < startHour) dates.push(addDaysYmd(c.date, 1));

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { comparePredictions } from '../../verdicts.mjs';
-import { classify, joinNotes } from '../lib/notes.mjs';
+import { classify, joinNotes, readNotes } from '../lib/notes.mjs';
 import { cleanWithReading, dayVerdicts, judgements, observations, pressureCounts, updateVerdicts, verdictSummary } from '../lib/verdicts.mjs';
 import { verdictTable } from '../lib/verdict-table.mjs';
 import { loadConfig } from '../lib/day.mjs';
@@ -47,6 +47,20 @@ const n = { id: 'n-1213-112233', ts: 100000, text: 'I see ghosting.', devKey: 'm
   viewParts: { sig: 'oo', print: 'clocks', chart: 'disc' }, build: 'abcdef1', browser: 'Chrome' };
 const e = { ...n.viewParts, id: 2, ts: n.ts, build: n.build, attended: true, devKey: 'm5', frames: 123, ghostFrames: 2,
   ghostSamples: 6, browser: 'Chrome', skips: 4, pops: 0, fidGrade: 'sharp' };
+
+test('one judgement per clip in the same second, with numeric IDs retained and malformed IDs excluded', async () => {
+  const stdout = Array.from({ length: 26 }, (_, i) => JSON.stringify({
+    ts: date + 'T11:22:33', stem: 'clip-' + i, text: 'Feedback for Orbiflow. I see ghosting.',
+  })).join('\n');
+  const clips = await readNotes({ date, config, spawnImpl: () => ({ status: 0, stdout, stderr: '' }) });
+  const expected = ['', ...'bcdefghijklmnopqrstuvwxyz'].map(s => n.id + s);
+  assert.deepEqual(clips.map(c => c.id), expected);
+  const rows = observations(date, clips, [], config);
+  assert.deepEqual(rows.map(r => r.id), expected);
+  assert.ok(rows.every(r => r.meter === 'ghosts' && r.outcome === 'unknown'));
+  const extra = [n.id + '-12', n.id + 'bb', n.id + 'B', n.id + '-2b', [n.id], null];
+  assert.deepEqual(dayVerdicts(date, extra.map(id => ({ ...n, id })), [e], config).map(r => r.id), [extra[0]]);
+});
 
 // Cover continuous Play, incidental controls and mixed gestures with an
 // exact, missing or incomplete split, for both sightings and clean pictures.

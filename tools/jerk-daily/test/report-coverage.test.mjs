@@ -19,6 +19,15 @@ const n = { id: 'n-1214-143224', ts, devKey: 'ipad', devModel: 'M4', browser: 'C
 const coverage = (notes, episodes = [e], rows = []) => reportCoverage(date, notes, episodes, { rows }, config);
 const row = (change = {}, note = {}) => coverage([{ ...n, ...note }], [{ ...e, ...change }]).rows[0];
 
+test('coverage keeps distinct same-second and numeric IDs even without a meter row', () => {
+  const ids = ['', 'b', 'c', 'z', '-12'].map(s => n.id + s);
+  const invalid = [n.id + 'bb', n.id + 'B', n.id + '-2b', n.id + ' ', [n.id + 'd'], null];
+  const notes = [...ids, ids[1], ...invalid].map(id => ({ ...n, id }));
+  const c = coverage(notes, [], [{ date, id: ids[1], outcome: 'miss', basis: 'explicit' }]);
+  assert.deepEqual([c.total, c.represented, c.unscored], [5, 1, 4]);
+  assert.deepEqual(c.rows.map(r => r.id), ids.filter(id => id !== ids[1]));
+});
+
 test('one report per ID across dates, multiple meters, unknowns and separate reports of missed events', () => {
   const second = { ...n, id: 'n-1214-143225', category: 'visual', symptoms: ['ghosting'] };
   const third = { ...n, id: 'n-1214-143226' };
