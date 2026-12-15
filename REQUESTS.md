@@ -11848,6 +11848,19 @@ With a long hyperbolic walk, normalizing a distant matrix can amplify rounding e
 
 **An actual MacBook comparison.** On e59a3cd [episode 17052 on 3333 Drops](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&buildId=e59a3cd&around=1797292467805&padSec=8) recorded 3 skips in 140 frames. All three were work overruns. Maximum frame work was 26.9 ms, CPU pressure peaked at fair and ended nominal, and the longest timer delay was 2 ms. Investigate the individual frames even though no task lasted 50 ms. [Episode 17073 on ∗642 Drops](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&buildId=e59a3cd&around=1797292545021&padSec=8) peaked at serious and recorded zero skips in 1,305 frames, with two pops. Different gestures and views make this an illustration of the two signals, not an estimate of the cost of CPU load.
 
+**GPU estimates, Hub #172.** In [episode 18881](https://fn-telemetry.mathornament.workers.dev/api/episodes/18881?format=md)
+on e887fc9, M5 Chrome reported 51 skips in 303 frames of ∗248 Jets in the upper half-plane
+during Play. All 303 intervals on the submission grid were two 120 Hz steps. All 51 skips
+were GPU estimates. The CPU peak was nominal, the longest timer delay was 3.2 ms and no
+long task was recorded. Neither that grid nor the GPU time tells us what reached the display.
+The tracker identifies the estimate without reducing the count.
+
+Principle 0 checked missing, mixed and conflicting causes, a missing timing grid, browser
+presentations and different CPU states. Principle 1 checked the episode list and inspector
+in Chromium at laptop and Pixel 9 sizes. Principle 10 checked the same classification in the
+compact list, full detail, JSON brief and Markdown. Principle 11 leaves the original episode
+available for comparison. No physical display timing or performance improvement was verified.
+
 **Build comparison.** On M4 iPad Chrome at 1376 × 894, ∗2233 Jets on the disc at 1× with the same recorded action (`tc`), build 06002d6 had 9 skips and 0 pops in 735 frames across two attended episodes (12.2 skips per thousand). Build e59a3cd had 14 skips and 0 pops in 1,385 frames across four (10.1 per thousand). The samples are small and pressure unknown. This cannot establish a speedup.
 
 **Waiting for his look** at [Device & load in the tracker](https://fn-telemetry.mathornament.workers.dev/) and [the daily comparison](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily). Safari or a restricted frame can lack a pressure reading. The device lab requires his renewed approval for changed device code.

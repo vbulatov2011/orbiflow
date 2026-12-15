@@ -13,6 +13,8 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
   }));
   const browser = { pairs: 220, ms: 3667, held: 4, lost: 1, maxHeldMs: 25, gaps: 2, missing: 3, pending: 1, samples: times };
   const timed = { ...base, hz: 120, pacerDiv: 2, stood: { hz: 120, by: [1, 2, 213, 4, 0], ms: 3667, presentation: browser } };
+  const gpu = { ...base, by: 'handover', skips: 51, skipRuns: 0, lostPictures: 0,
+    skipBreakdown: { gpuBackpressure: 51 }, gpuAttributedOnly: true };
   const episodes = [
     { ...base, id: 17894, stood: grid },
     { ...timed, id: 201 },
@@ -25,6 +27,8 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...timed, id: 206, skips: 0, skipRuns: 0, lostPictures: 0,
       stood: { hz: 120, by: [0, 0, 220, 0, 0], ms: 3667,
         presentation: { pairs: 220, ms: 3667, held: 0, lost: 0, gaps: 0, missing: 0, samples: [] } } },
+    { ...gpu, id: 207, stood: { hz: 60, by: [0, 224, 0, 0, 0], ms: 3733 } },
+    { ...gpu, id: 208 },
   ];
   const match = /\/api\/episodes(?:\?|\/\d+)/;
   const handler = route => {
@@ -41,9 +45,10 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await row(id).click();
     await page.waitForSelector('#inspector-backdrop.open #inspector-load');
   };
-  const checkFits = async () => {
-    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
-    assert.doesNotMatch(await panel.textContent(), /NaN|undefined|Infinity/);
+  const estimate = page.locator('#inspector-gpu-estimate');
+  const checkFits = async (section = panel) => {
+    assert.ok(await section.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
+    assert.doesNotMatch(await section.textContent(), /NaN|undefined|Infinity/);
   };
   await page.route(match, handler);
   try {
@@ -52,10 +57,21 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     assert.match(await row(17894).textContent(), /12 at ≈25 ms\+/);
     assert.equal(await row(17894).locator('.cadence-track').count(), 0);
     assert.match(await row(201).textContent(), /4 held · 1 lost/);
+    assert.doesNotMatch(await row(17894).textContent(), /GPU estimate/);
+    for (const id of [207, 208]) assert.match(await row(id).textContent(), /51\s+GPU estimate/);
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
       await row(201).locator('.cadence-key').screenshot({ path: path.join(screenshotDir, 'cadence-key-' + profile.id + '.png') });
+      await open(207);
+      assert.match(await page.textContent('#inspector-badge'), /51 skips/);
+      assert.match(await estimate.textContent(), /All skips were attributed to GPU work.*Browser presentation times are unavailable.*visible skips are unconfirmed/);
+      assert.deepEqual(await panel.locator('.cadence-bins b').allTextContents(), ['0', '224', '0', '0', '0']);
+      await checkFits(estimate);
+      await estimate.screenshot({ path: path.join(screenshotDir, 'cadence-gpu-' + profile.id + '.png') });
+      await close();
+
       await open(17894);
+      assert.equal(await estimate.count(), 0);
       assert.match(await panel.textContent(), /223 pictures over 3\.69 s/);
       assert.match(await panel.textContent(), /Event spacing is unknown/);
       assert.match(await panel.textContent(), /8 skips · 7\.5 picture periods lost · 11 late runs/);
@@ -79,6 +95,10 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       await panel.screenshot({ path: path.join(screenshotDir, 'cadence-pairs-' + profile.id + '.png') });
       await close();
     }
+    await open(208);
+    assert.equal(await panel.count(), 0);
+    assert.equal(await estimate.count(), 1);
+    await close();
     await open(202);
     assert.match(await page.textContent('#inspector-body'), /Full trace unavailable/);
     assert.match(await panel.textContent(), /First 12 of 14 events/);

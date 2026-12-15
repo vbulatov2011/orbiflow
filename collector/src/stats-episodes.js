@@ -263,6 +263,18 @@ export const COMPACT_EPISODE_SELECT = `
        THEN COALESCE(json_extract(device_json, '$.loc'), '') ELSE '' END AS client_loc
 `;
 
+// GPU work can cross the frame budget while the submission clock stays
+// regular. Backpressure alone also includes some real late presentations.
+// Require both counts to agree, with no independent presentation evidence.
+function onlyGpuAttribution(ep, breakdown) {
+  const n = ep.skips;
+  if (!(n > 0) || ep.by !== 'handover' || ep.stood?.presentation || ep.inputToShownMs != null ||
+      ep.shownLatencyMs > 0 || ep.maxShownLateMs > 0) return false;
+  const all = (counts, key) => counts?.[key] === n &&
+    Object.keys(counts).every(k => k === key || counts[k] === 0);
+  return all(ep.causes, 'gpu') && all(breakdown, 'gpuBackpressure');
+}
+
 export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = null } = {}) {
   const devRow = deviceMap && row.device_id ? deviceMap.get(row.device_id) : null;
   const parsedDev = compact ? {} : safeJsonParse(row.device_json, {});
@@ -476,6 +488,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (drawing) base.surfaceView = drawing;
       }
     }
+    if (onlyGpuAttribution(base, base.skipBreakdown)) base.gpuAttributedOnly = true;
     return base;
   }
 
@@ -531,6 +544,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     fidelity: parsedFidelity,
     diagnostics: parsedDiag,
     skipBreakdown: parsedDiag.skipBreakdown || null,
+    ...(onlyGpuAttribution(base, parsedDiag.skipBreakdown) ? { gpuAttributedOnly: true } : {}),
     ...(parsedDiag.causeCounts ? { causeCounts: parsedDiag.causeCounts } : {}),
     ...(parsedDiag.lostRefreshes !== undefined ? { lostRefreshes: parsedDiag.lostRefreshes } : {}),
     ...('firstInteractionMs' in parsedDiag ? { firstInteractionMs: parsedDiag.firstInteractionMs } : {}),
@@ -697,6 +711,7 @@ export function observationDetails(an) {
 }
 
 export function presentationSummary(ep) {
+  if (ep.gpuAttributedOnly) return 'GPU estimate, visible skips unconfirmed without browser presentation times';
   const w = ep.stood?.presentation;
   if (w) {
     const gaps = w.missing ? `, ${w.missing} missing across ${w.gaps} gaps` : '';

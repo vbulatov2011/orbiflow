@@ -1290,7 +1290,7 @@ export function buildExportMarkdown(summary, episodes, filters = {}) {
     lines.push('', '## Worst Episodes', '');
     for (const ep of worstEps) {
       lines.push(
-        `- **#${ep.id}** (${new Date(ep.ts).toISOString()}): \`${ep.sig}\` · ${ep.print} · ${ep.chart} · ${ep.deviceLabel}${cpuPressureCode(ep.loadContext) === 2 ? ' · high CPU pressure' : ''} — **${ep.skips} skips** / ${ep.frames} frames, maxDelay=${ep.maxDelayMs} ms → \`${reproCliFor(ep.page || pageOf(ep), ep.id)}\``
+        `- **#${ep.id}** (${new Date(ep.ts).toISOString()}): \`${ep.sig}\` · ${ep.print} · ${ep.chart} · ${ep.deviceLabel}${cpuPressureCode(ep.loadContext) === 2 ? ' · high CPU pressure' : ''}${ep.gpuAttributedOnly ? ' · ' + presentationSummary(ep) : ''} — **${ep.skips} skips** / ${ep.frames} frames, maxDelay=${ep.maxDelayMs} ms → \`${reproCliFor(ep.page || pageOf(ep), ep.id)}\``
       );
     }
   }
@@ -1419,6 +1419,7 @@ function formatAgentEpisode(ep, baseUrl) {
       ...('inputToShownMs' in ep ? { inputToShownMs: ep.inputToShownMs } : {}),
     },
     ...(ep.stood ? { stood: ep.stood } : {}),
+    ...(ep.gpuAttributedOnly ? { gpuAttributedOnly: true } : {}),
     primaryAction: ep.primaryAction,
     actions: ep.actions || [],
     causes: ep.causes || {},
@@ -1602,6 +1603,7 @@ export function buildAgentReport({
         'pan-drift': 'Measured projection error after the requested camera step. driftPx gives magnitude, dxPx and dyPx give signed CSS-pixel components.',
         cadence: 'drag-cadence-jerk, wheel-cadence-jerk, motion-cadence-jerk and zoom-cadence-jerk flag uneven motion samples. They do not count missed display refreshes.',
         panDrift: 'Camera projection error of the gesture anchor after filtering, in CSS pixels. Samples include measured wheel and drag steps. Excluded steps are counted separately from frame skips.',
+        gpuAttributedOnly: 'The skip count comes entirely from GPU work. Browser presentation times are unavailable. Visible skips remain unconfirmed. Absence of this flag alone says nothing about visibility.',
         by: 'Measurement mode: "shown" (Android Element Timing / SurfaceFlinger), "handover" (desktop draw-ahead handover timing), or "clock" (frame-clock interval).',
         handoverMaxMs: 'Worst ms elapsed from rAF timestamp until post-commit handover on draw-ahead desktops (> ~5.3 ms at 60 Hz misses vsync).',
         frameWorkMaxMs: 'Worst main-thread JS+WebGL frame work duration in ms.',
