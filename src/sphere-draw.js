@@ -12,6 +12,7 @@ import { sphereMarkAxes, rotatedAxes, appendSphereMark } from './sphere-marks.js
 import { sphereDashBucket, sphereDashSpec, traceSphereProjectedDashes, sliceLiftedPeirceDashes, stampPeirceDashes } from './sphere-dashes.js';
 import { mixHex, drawNamePill, recordMarkStat, EDGE_MIN, strokeRim } from './disc-paint-2d.js';
 import { apply3, norm3 } from './gl-math.js';
+import { filterMarksForOmit } from './gen-omit.js';
 
 // (no file of src/ takes xform3 from here since Mon 14 Dec 2026: euclid-draw.js calls gl-math.js's apply3. Only
 // test/gl-math.test.js still imports the name, to hold that it is apply3; this line goes with that import)
@@ -688,10 +689,13 @@ function drawStereo(ctx, G, o, helpers, labelTracker) {
   }
 
   // 4. Spherical mirror arcs & antipodal glides
+  const markScS = o.markScene || ((!marksOff && scS && o.omitGen && o.omitGen.omit)
+    ? { ...scS, ...filterMarksForOmit(o.omitGen.omit, o.omitGen.fromMat, { cones: scS.cones, segs: scS.segs, glides: scS.glides, mirrors: scS.mirrors }) }
+    : scS);
   let stroked = false;
   const mInkS = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.82)' : 'rgba(70,84,104,0.78)'));
-  if (!marksOff && scS) {
-    const mCircles = (scS.mirrors && scS.mirrors.length) ? scS.mirrors : scS.segs;
+  if (!marksOff && markScS) {
+    const mCircles = (markScS.mirrors && markScS.mirrors.length) ? markScS.mirrors : markScS.segs;
     if (mCircles && mCircles.length) {
       const mp = new Path2D();
       if (traceSphereProjectedDashes(mp, mCircles, G, zCut, sphereDashSpec(G.RpxBase, 'mirror'), projectSphereCompat)) {
@@ -699,9 +703,9 @@ function drawStereo(ctx, G, o, helpers, labelTracker) {
         ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
       }
     }
-    if (scS.glides && scS.glides.length) {
+    if (markScS.glides && markScS.glides.length) {
       const gp = new Path2D();
-      if (traceSphereProjectedDashes(gp, scS.glides, G, zCut, sphereDashSpec(G.RpxBase, 'glide'), projectSphereCompat)) {
+      if (traceSphereProjectedDashes(gp, markScS.glides, G, zCut, sphereDashSpec(G.RpxBase, 'glide'), projectSphereCompat)) {
         stroked = true;
         ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25;
         ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
@@ -714,7 +718,7 @@ function drawStereo(ctx, G, o, helpers, labelTracker) {
   const ordsS = o.orders || null, ringBadgesS = [];
   ctx.beginPath();
   let hasDotsS = false;
-  for (const c of (!marksOff && scS && scS.cones) || []) {
+  for (const c of (!marksOff && markScS && markScS.cones) || []) {
     if (!c.p || c.p[2] < zCut) continue;
     projectSphereCompat(G, c.p, _projTmp);
     const px = _projTmp[0], py = _projTmp[1], k = _projTmp[2];
@@ -879,20 +883,23 @@ function buildPeirceCache(o, viewS, isFluid, marksOff, rpxBase = 200) {
   }
 
   // 4. Mirrors & Glides
+  const markScS = (!marksOff && scS && (o.markScene || (o.omitGen && o.omitGen.omit)))
+    ? (o.markScene || { ...scS, ...filterMarksForOmit(o.omitGen.omit, o.omitGen.fromMat, { cones: scS.cones, segs: scS.segs, glides: scS.glides, mirrors: scS.mirrors }) })
+    : scS;
   const mirrors = [], glides = [];
-  if (!marksOff && scS) {
+  if (!marksOff && markScS) {
     const mSpec = sphereDashSpec(rpxBase, 'mirror');
     const gSpec = sphereDashSpec(rpxBase, 'glide');
-    if (scS.mirrors && scS.mirrors.length) {
-      for (const mObj of scS.mirrors) {
+    if (markScS.mirrors && markScS.mirrors.length) {
+      for (const mObj of markScS.mirrors) {
         if (mObj && mObj.pts && mObj.pts.length >= 2) {
           const l = peirceLiftCurve(mObj.pts, true, false);
           const d = l && sliceLiftedPeirceDashes(l, mObj, mSpec);
           if (d) mirrors.push(d);
         }
       }
-    } else if (scS.segs && scS.segs.length) {
-      for (const seg of scS.segs) {
+    } else if (markScS.segs && markScS.segs.length) {
+      for (const seg of markScS.segs) {
         if (Array.isArray(seg) && seg.length >= 2) {
           const l = peirceLiftCurve(refineS2(seg, null, false, 0.992), false, false);
           const d = l && sliceLiftedPeirceDashes(l, { pts: seg }, mSpec);
@@ -900,8 +907,8 @@ function buildPeirceCache(o, viewS, isFluid, marksOff, rpxBase = 200) {
         }
       }
     }
-    if (scS.glides && scS.glides.length) {
-      for (const g of scS.glides) {
+    if (markScS.glides && markScS.glides.length) {
+      for (const g of markScS.glides) {
         const pts = g && g.pts ? g.pts : g;
         if (Array.isArray(pts) && pts.length >= 2) {
           const l = peirceLiftCurve(pts, true, false);
@@ -915,6 +922,7 @@ function buildPeirceCache(o, viewS, isFluid, marksOff, rpxBase = 200) {
   // 5. Cones & Corner Marks
   const dummyG = { chartId: 2 };
   const cones = [];
+  const keepConeSet = !marksOff && markScS && markScS !== scS ? new Set(markScS.cones || []) : null;
   if (scS && scS.cones) {
     for (const c of scS.cones) {
       if (!c.p) continue;
@@ -922,7 +930,7 @@ function buildPeirceCache(o, viewS, isFluid, marksOff, rpxBase = 200) {
       const kScale = peirceConformalScale(c.p);
       const onBranch = (c.p[1] * c.p[1] + c.p[2] * c.p[2]) * (c.p[0] * c.p[0] + c.p[2] * c.p[2]) < 1e-4;
       const ang = !marksOff ? markAngleSphere(dummyG, c.T, c.p) : 0;
-      cones.push({ f: c.f, order: c.order || 0, corner: !!c.corner, u: Z[0], v: Z[1], kScale, ang, onBranch });
+      cones.push({ f: c.f, order: c.order || 0, corner: !!c.corner, u: Z[0], v: Z[1], kScale, ang, onBranch, omitMark: keepConeSet ? !keepConeSet.has(c) : false });
     }
   }
 
@@ -930,7 +938,8 @@ function buildPeirceCache(o, viewS, isFluid, marksOff, rpxBase = 200) {
 }
 
 function peirceViewKey(o, viewS, isFluid, marksOff, rBucket = 0) {
-  let vk = `${o.scene && o.scene.key}|${isFluid ? 1 : 0}|${marksOff ? 1 : 0}|${rBucket}|${o.woven ? 1 : 0}|${o.sphereCommas ? o.sphereCommas.count : 0}|${o.sphereWeave ? o.sphereWeave.count : 0}`;
+  const omitKey = !marksOff && o.omitGen && o.omitGen.omit ? o.omitGen.omit.key : '';
+  let vk = `${o.scene && o.scene.key}|${isFluid ? 1 : 0}|${marksOff ? 1 : 0}|${omitKey}|${rBucket}|${o.woven ? 1 : 0}|${o.sphereCommas ? o.sphereCommas.count : 0}|${o.sphereWeave ? o.sphereWeave.count : 0}`;
   for (let i = 0; i < 9; i++) vk += '|' + Math.round(viewS[i] * 1e7);
   return vk;
 }
@@ -1111,7 +1120,7 @@ function drawPeirce(ctx, G, o, helpers, cache, labelTracker) {
       const tile = coneTiles[ti], mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE, s = tile.even ? 1 : -1;
       for (let ci = 0; ci < C.cones.length; ci++) {
         const c = C.cones[ci];
-        if (c.onBranch && !tile.even) continue;
+        if (c.omitMark || (c.onBranch && !tile.even)) continue;
         const px = tG.cx + S * (mu + s * c.u + tG.ox), py = tG.cy - S * (nv + s * c.v + tG.oy);
         if (px < -pad || px > tG.W + pad || py < -pad || py > tG.H + pad) continue;
         const ord = ordsS ? ordsS[c.f] : c.order;

@@ -18928,3 +18928,63 @@ the view to check, with no measurement attributed to the screenshot.
 
 **Waiting for his look** on [GitHub Pages (`33×`)](https://yaroslavvb.github.io/orbiflow/#k=33x) and [Spacesheep (`33×`)](https://spacesheep.dev/@yaroslavvb/orbiflow#k=33x).
 
+
+## Sun 13 Dec 2026, 11:01 · `n-1213-110152` · A highlighted generator replaces its mark instead of drawing over it
+
+> I'm looking at two, three infinity and, when I'm highlighting the generators under the color view, it should really... it should replace, right now it overlaps with the existing generator and, both of them are drawn. So when it-- when I'm highlighting generators in yellow, since I'm using crystallographic symbols there, it should, omit the drawing of the original generator which is turned on by the generator's view G. So it should replace the generator while drawing. I don't want to draw both of them in the same position.
+
+The class: omitting the highlighted generator's conjugacy class from base
+G-layer marks (`marks=1`) whenever Time + Color highlights a generator on
+`#tc-over`, across generator types (`turn`, `roto`, `mirror`, `glide`),
+geometries (`H`, `E`, `S`), charts, and renderers (2D, `domain-gl`,
+`sphere-gl`, `chain-gl`, `2d-blur`), while keeping unhighlighted generators,
+`slide`/`limit` generators, Cut selections (`selC`/`selK`/`lit`), boundary
+cusps, collars, and feature name pills intact.
+
+Built: [`src/gen-omit.js`](src/gen-omit.js) (`createGenOmit`,
+`filterMarksForOmit`) integrated via [`src/tc-over.js`](src/tc-over.js)
+(`omitFilter`, `onChange`), [`src/page.js`](src/page.js),
+[`src/page-loop.js`](src/page-loop.js), [`src/disc.js`](src/disc.js),
+[`src/domain-gl.js`](src/domain-gl.js),
+[`src/disc-paint-sphere.js`](src/disc-paint-sphere.js),
+[`src/sphere-draw.js`](src/sphere-draw.js), and
+[`src/sphere-gl.js`](src/sphere-gl.js) (including `omitGen.key` in
+`anchorKey`, `warmKeyS`, `buildDomainBakeKey`, `peirceViewKey`,
+`buildBakeKey`, `ensureMarksZoomVbo`, and zoom-patch invalidation). Verified in
+[`test/gen-omit.test.js`](test/gen-omit.test.js) and
+[`tools/check/ui/highlighted-generator-replaces-its-mark.mjs`](tools/check/ui/highlighted-generator-replaces-its-mark.mjs).
+
+Not tried: live iPad, Pixel, or Safari/WebKit runs, other device widths
+beyond `laptop`, or the full 253-section gate (deferred to integration).
+
+- 0. Swept `turn`, `roto`, `mirror`, `glide`, and `slide`/`limit` across `H`,
+  `E`, `S` and all precoded fluid cards in `test/gen-omit.test.js` (8/8 pass)
+  plus headless Chromium across `23i` Jets, `*23i` UHP, `222x` disc, `2222`
+  plane Clocks, `*442` projective Clocks, `22x` ring Clocks, `225` globe
+  Clocks, and `332` Lambert Clocks (17/17 pass).
+- 1. Only the highlighted generator's conjugacy class is omitted; other
+  generators, cusps, collars, and feature name pills stay visible.
+- 2. `tcOverlay` `onChange` marks both `dirty2` and `fluid.setOverlayDirty(true)`
+  so fluid and 2D/GL panes update immediately on hover, pin, and clear.
+- 3. GL atlas, cubemap, zoom-patch, and Peirce caches key on
+  `omitGen.omit.key`, keeping motion blur and zoomed marks synchronized.
+- 4. Inspected screenshots and ran browser checks at `laptop` (1280×800) in
+  headless Chromium on the mini; phone and tablet layouts not checked here.
+- 5. `page-loop.js` attaches `omitGen` only when active, preserving exact
+  unhighlighted behavior (`test/plan-pattern.test.js` 15/15, `test/page-tape.test.js`,
+  `test/pane-tape.test.js` pass).
+- 6. Hover, click-to-pin, switching rows, and unpinning cleanly toggle base
+  marks without leftover omissions or console errors.
+- 7. Omitting the full conjugacy class keeps pan/zoom transitions continuous
+  without `crowd`-threshold pops.
+- 8. Browser checks run through `loadPlaywright()`; no collector traffic and
+  no golden frames recorded.
+- 9. Base marks for non-highlighted generators stay unchanged (`23i` keeps
+  2-fold lenses under 3-fold hover; `*23i` keeps the other two mirror classes).
+- 10. Existing skip/pop telemetry meters untouched.
+- 11. Built and verified locally on `mini`; device look open.
+
+**Waiting for his look** on
+[23∞ Jets](https://yaroslavvb.github.io/orbiflow/#k=23i&print=jets&marks=1) and
+[∗23∞ Jets](https://yaroslavvb.github.io/orbiflow/#k=*23i&print=jets&marks=1)
+(his Sun 13 Dec note at 11:01).

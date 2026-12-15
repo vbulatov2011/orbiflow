@@ -190,6 +190,7 @@ export function createPageLoop(deps) {
     getLastGestureTouch,
     getFlagsSnap,
     getKnobsSnap,
+    getOmitGen,
     ensureGeoFresh,
     ensureLayoutFresh,
     ensureCommas,
@@ -770,6 +771,7 @@ export function createPageLoop(deps) {
         wv.W = null; wv.picked = null; wv.pile = null;
       }
       const restS = ask(planSphereRest({ glide, pendingSlide, restAfter: NAME_REST }), { moving, holding, play, sinceMoved: () => performance.now() - movedAt }).rest;
+      const omitGenS = marksS && typeof getOmitGen === 'function' ? getOmitGen() : null;
       const sphereDrawOpts = {
         kind: 'S', sphereChart, peircePan: m.st.peircePan, scene: skipViewScene ? null : sc, sphereCanonScene: sphereCanonCache.canonScene,
         sphereView: m.st.view, sphereCommas, sphereWeave,
@@ -782,6 +784,7 @@ export function createPageLoop(deps) {
         names: feats.map((x) => (!spherePlan.named ? null : x.name)),
         dark: isDark(), motion, rest: restS,
         fluid: fluidOn, marks: marksOn(), zoom: patZoom,
+        ...(omitGenS ? { omitGen: omitGenS } : null),
         onGeneratorDraw: (fluidyPrint || scrollLayout) && marksOn() ? onGeneratorDraw : null,
       };
       perf.startSpan(spanDiscDraw);
@@ -797,7 +800,8 @@ export function createPageLoop(deps) {
         const box2S = disc.rect();
         const dprS = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
         // (the zoom by halves: the marks of a zoomed globe are cut anew at each, sphere-gl.js)
-        const warmKeyS = `${encKey}|${print.kind}|${sphereChart}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}|${Math.round(box2S.width)}|${Math.round(box2S.height)}|${dprS}|${Math.round(patZoom * 2)}`;
+        const omitKeyS = omitGenS && omitGenS.omit ? '|' + omitGenS.omit.key : '';
+        const warmKeyS = `${encKey}|${print.kind}|${sphereChart}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}${omitKeyS}|${Math.round(box2S.width)}|${Math.round(box2S.height)}|${dprS}|${Math.round(patZoom * 2)}`;
         if (draw2.warmedKey !== warmKeyS) {
           draw2.warmedKey = warmKeyS;
           setTimeout(() => {
@@ -824,7 +828,10 @@ export function createPageLoop(deps) {
     const box2 = disc.rect();
     const dpr2 = Math.min(2, window.devicePixelRatio || 1);
     const chartNow = activeChart();
-    const anchorKey = `${encKey}|${print.kind}|${chartNow}|${isDark() ? 1 : 0}|${marksOn() ? 1 : 0}|${Math.round(box2.width)}|${Math.round(box2.height)}|${dpr2}`;
+    const marksAnchor = marksOn();
+    const omitGen = marksAnchor && typeof getOmitGen === 'function' ? getOmitGen() : null;
+    const omitKey = omitGen && omitGen.omit ? '|' + omitGen.omit.key : '';
+    const anchorKey = `${encKey}|${print.kind}|${chartNow}|${isDark() ? 1 : 0}|${marksAnchor ? 1 : 0}${omitKey}|${Math.round(box2.width)}|${Math.round(box2.height)}|${dpr2}`;
     // What the view is, in plain values: every stage of the two planes reads it (plan-pattern.js, planPainter).
     const view = {
       kind: m.kind, st: m.st, euclid: m.euclid, encKey,
@@ -1005,6 +1012,7 @@ export function createPageLoop(deps) {
       motion: drawPlan.keepTent ? { ...motion, keepTent: true } : motion,
       lod: drawPlan.lod,
       drsTier: drawPlan.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,
+      ...(omitGen ? { omitGen } : null),
       onGeneratorDraw: fluidyPrint && marksOn() ? onGeneratorDraw : null,
       // Only a moving print whose own camera shutter ran needs a second,
       // transparent pass for the marks on top.

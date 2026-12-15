@@ -8,6 +8,7 @@ import { sphereMarkAxes, appendSphereMark, globeMarkRadius } from './sphere-mark
 import { sphereDashSpec, traceSphereGlobeDashes } from './sphere-dashes.js';
 import { roundOutline, mixHex, drawNamePill, recordMarkStat, EDGE_MIN, strokeRim } from './disc-paint-2d.js';
 import { apply3, mul3 } from './gl-math.js';
+import { filterMarksForOmit } from './gen-omit.js';
 
 const TAU = 2 * Math.PI;
 const rpxBaseOf = (W, H, Rpx, zoom) => (
@@ -255,7 +256,8 @@ export function createSpherePainter(labelTracker) {
    * Paint native-DPR 2D overlays (dashed mirrors, glides, cone marks, and feature name pills)
    * on top of the WebGL2 spherical canvas.
    */
-  function paintSphereGLOverlay(ctx, { o, refSc, useViewOnRef, viewS, nS, sphereChart, G, W, H, cx, cy, Rpx, dark, ground, edge, ink, skipMarksDraw, hasNamesS, commaStats, markStats }) {
+  function paintSphereGLOverlay(ctx, { o, refSc, marksRefSc, useViewOnRef, viewS, nS, sphereChart, G, W, H, cx, cy, Rpx, dark, ground, edge, ink, skipMarksDraw, hasNamesS, commaStats, markStats }) {
+    const mRef = marksRefSc || refSc;
     if (!skipMarksDraw) {
       if (sphereChart === 'globe') {
         ctx.save();
@@ -264,28 +266,29 @@ export function createSpherePainter(labelTracker) {
         const rpxBase = rpxBaseOf(W, H, Rpx, o.zoom);
         const mView = useViewOnRef ? viewS : null;
         const mInkS = o.mirrorInk || mirrorInk(dark, false);
-        const mCircles = (refSc.mirrors && refSc.mirrors.length) ? refSc.mirrors : refSc.segs;
+        const mCircles = (mRef.mirrors && mRef.mirrors.length) ? mRef.mirrors : mRef.segs;
         if (mCircles && mCircles.length) {
           const mp = new Path2D();
           if (traceSphereGlobeDashes(mp, mCircles, mView, cx, cy, Rpx, sphereDashSpec(rpxBase, 'mirror'))) {
             ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
           }
         }
-        if (refSc.glides && refSc.glides.length) {
+        if (mRef.glides && mRef.glides.length) {
           const gp = new Path2D();
-          if (traceSphereGlobeDashes(gp, refSc.glides, mView, cx, cy, Rpx, sphereDashSpec(rpxBase, 'glide'))) {
+          if (traceSphereGlobeDashes(gp, mRef.glides, mView, cx, cy, Rpx, sphereDashSpec(rpxBase, 'glide'))) {
             ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = 1.25; ctx.strokeStyle = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)'; ctx.stroke(gp); ctx.restore();
           }
         }
-        if (refSc.cones && refSc.cones.length) {
+        if (mRef.cones && mRef.cones.length) {
           const ringBadgesS = [];
           ctx.beginPath();
-          const hasDotsS = globeMarks(refSc, useViewOnRef ? viewS : null, o.orders, cx, cy, Rpx, null, ctx, ringBadgesS);
+          const hasDotsS = globeMarks(mRef, useViewOnRef ? viewS : null, o.orders, cx, cy, Rpx, null, ctx, ringBadgesS);
           paintSphereMarksFlush(ctx, { hasDots: hasDotsS, ringBadges: ringBadgesS, ink, ground, alpha: MARK_FADE });
         }
         ctx.restore();
       } else {
         let projSc = refSc;
+        let projMarksSc = mRef;
         if (useViewOnRef) {
           const rotCircle = (c) => {
             if (!c) return c;
@@ -298,16 +301,18 @@ export function createSpherePainter(labelTracker) {
               pts: c.pts ? c.pts.map((pt) => apply3(viewS, pt)) : c.pts,
             };
           };
-          projSc = {
-            ...refSc,
+          const rotScene = (scObj) => ({
+            ...scObj,
             view: viewS,
-            cones: (refSc.cones || []).map((c) => ({ ...c, p: apply3(viewS, c.p), T: c.T ? mul3(viewS, c.T) : null })),
-            segs: (refSc.segs || []).map((seg) => (Array.isArray(seg) ? seg.map((pt) => apply3(viewS, pt)) : seg)),
-            mirrors: refSc.mirrors ? refSc.mirrors.map(rotCircle) : undefined,
-            glides: (refSc.glides || []).map(rotCircle),
-          };
+            cones: (scObj.cones || []).map((c) => ({ ...c, p: apply3(viewS, c.p), T: c.T ? mul3(viewS, c.T) : null })),
+            segs: (scObj.segs || []).map((seg) => (Array.isArray(seg) ? seg.map((pt) => apply3(viewS, pt)) : seg)),
+            mirrors: scObj.mirrors ? scObj.mirrors.map(rotCircle) : undefined,
+            glides: (scObj.glides || []).map(rotCircle),
+          });
+          projSc = rotScene(refSc);
+          projMarksSc = mRef === refSc ? projSc : rotScene(mRef);
         }
-        drawSphereProjected(ctx, G, { ...o, scene: projSc, sphereView: viewS, fluid: true, fluidOverlaySkip: false }, { ground, edge, ink, dark, isFluid: true, marksOff: false, roundOutline, commaStats, markStats });
+        drawSphereProjected(ctx, G, { ...o, scene: projSc, markScene: projMarksSc, omitGen: null, sphereView: viewS, fluid: true, fluidOverlaySkip: false }, { ground, edge, ink, dark, isFluid: true, marksOff: false, roundOutline, commaStats, markStats });
         return;
       }
     }
@@ -617,7 +622,10 @@ export function createSpherePainter(labelTracker) {
     // 4. Spherical mirror arcs & antipodal glides
     const rpxBase = rpxBaseOf(W, H, Rpx, o.zoom);
     const mInkS = o.mirrorInk || mirrorInk(dark, isFluid);
-    const mCircles = (!marksOff && scS) ? ((scS.mirrors && scS.mirrors.length) ? scS.mirrors : scS.segs) : null;
+    const markScS = (!marksOff && scS && o.omitGen && o.omitGen.omit)
+      ? { ...scS, ...filterMarksForOmit(o.omitGen.omit, o.omitGen.fromMat, { cones: scS.cones, segs: scS.segs, glides: scS.glides, mirrors: scS.mirrors }) }
+      : scS;
+    const mCircles = (!marksOff && markScS) ? ((markScS.mirrors && markScS.mirrors.length) ? markScS.mirrors : markScS.segs) : null;
     let stroked = false;
     if (mCircles && mCircles.length) {
       const mp = new Path2D();
@@ -626,9 +634,9 @@ export function createSpherePainter(labelTracker) {
         ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
       }
     }
-    if (!marksOff && scS && scS.glides && scS.glides.length) {
+    if (!marksOff && markScS && markScS.glides && markScS.glides.length) {
       const gp = new Path2D();
-      if (traceSphereGlobeDashes(gp, scS.glides, null, cx, cy, Rpx, sphereDashSpec(rpxBase, 'glide'))) {
+      if (traceSphereGlobeDashes(gp, markScS.glides, null, cx, cy, Rpx, sphereDashSpec(rpxBase, 'glide'))) {
         stroked = true;
         ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25;
         ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
@@ -639,7 +647,7 @@ export function createSpherePainter(labelTracker) {
     // 5. Spherical cone & corner marks (front hemisphere)
     const ringBadgesS = [];
     ctx.beginPath();
-    const hasDotsS = !marksOff && globeMarks(scS, null, o.orders, cx, cy, Rpx, markStats, ctx, ringBadgesS);
+    const hasDotsS = !marksOff && globeMarks(markScS, null, o.orders, cx, cy, Rpx, markStats, ctx, ringBadgesS);
     paintSphereMarksFlush(ctx, { hasDots: hasDotsS, ringBadges: ringBadgesS, ink, ground, alpha: isFluid ? 0.78 : MARK_FADE, colors: isFluid ? o.colors : null });
     o.onGeneratorDraw?.(stroked || hasDotsS || ringBadgesS.length > 0);
 

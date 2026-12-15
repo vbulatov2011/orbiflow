@@ -1541,6 +1541,7 @@ pageLoop = createPageLoop({
   getDrawing: () => surfaceViews.drawing(),
   getCutInkCached: () => cutInkCached, getActiveTouchPtrs: () => activeTouchPtrs, getLastGestureTouch: () => lastGestureTouch,
   getFlagsSnap: () => flagsSnap, getKnobsSnap: () => knobsSnap,
+  getOmitGen: () => (tcOverlay && tcOverlay.omitFilter ? tcOverlay.omitFilter() : null),
   ensureGeoFresh, ensureLayoutFresh, ensureCommas, figureTheta, viewOf,
   activeChart, activeEuclidChart, isFrieze, isRosette, isDark, shown2, shown3,
   isDecomposing: () => decomposing, fluidy, strandy, woven, figured, styleOf, marksOn, cutNo, carvedSide,
@@ -2042,6 +2043,7 @@ const tcOverlay = createTcOverlay({
   // (under the Clocks and the Scrolls, which have no fluid, a generator is drawn on the surface's own piece)
   canvas: $('tc-over'), getModel: () => m, getDomain: () => tcFluidDomain() || (usesScrollLayout(print.kind) ? tcCardBase() : null), getDisc: () => disc, picToDom: picToDomMatrix,
   getGroup: () => { const b = tcCardBase(); return b ? tcGroup(b) : null; },
+  onChange: () => { dirty2 = true; if (fluid && fluidy()) fluid.setOverlayDirty(true); request('tc-over'); },
 });
 const tcDialog = createTcDialog({
   pop: $('tc-pop'), key: $('print-tc'), back: $('print-tc'), getModel: () => m, getBase: tcCardBase, overlay: tcOverlay,

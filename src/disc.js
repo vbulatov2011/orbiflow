@@ -33,6 +33,7 @@ import { createFeatureLabelTracker } from './feature-label-jump.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
 import { createDiscPaint2D, computeMarkStatsFromArgs, BAND_MIN, strokeRim } from './disc-paint-2d.js';
 import { isOutlineOnlyCollar } from './prints.js';
+import { filterMarksForOmit } from './gen-omit.js';
 
 const TAU = 2 * Math.PI;
 
@@ -126,6 +127,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     names: o.names || null,
     cutInk: o.cutInk || null,
     st: o.st || (o.model && o.model.st) || null,
+    omitGen: o.omitGen || null,
     canonicalRenderOpts: o.canonicalRenderOpts || null,
   });
   const resetBaseCtx = () => {
@@ -585,15 +587,24 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     for (const c of sc.cones) byF[c.f].push(c);
     // (what of the scene is drawn as marks: all of it; or, with the marks off, what the scissors have chosen)
     const lit = o.mark || null, chosen = marksOff && (selC.size > 0 || selK.size > 0 || !!(lit && lit.size));
-    const conesShown = !marksOff ? sc.cones : chosen ? sc.cones.filter((c) => selC.has(c.f) || !!(lit && lit.has(c.f))) : NONE;
+    let conesShown = !marksOff ? sc.cones : chosen ? sc.cones.filter((c) => selC.has(c.f) || !!(lit && lit.has(c.f))) : NONE;
     // (with the marks off no line of the group is drawn, a dashed one no more than a mirror's: his notes of Sat 5 Dec
     // 2026, of 2*32 and of the friezes in the Jets, "marks like this are only drawn when I turn on the generator
     // visualization setting". Until then the arcs of a surface and the open edges of a frieze stayed, dashed.)
     // (the open edges of a frieze are no longer drawn as lines at all: his note of Mon 7 Dec 2026, 17:02, "I don't
     // understand what this dashed line means. Does it need to be there? It's not a generator". They stay in this
     // list for the tint beyond the band, which goes with the marks.)
-    const linesShown = !marksOff || !sc.lines ? sc.lines || null : sc.lines.filter((l) => selK.has(l.c));
-    const segsShown = marksOff ? null : sc.segs || null, glidesShown = marksOff ? null : sc.glides || null;
+    let linesShown = !marksOff || !sc.lines ? sc.lines || null : sc.lines.filter((l) => selK.has(l.c));
+    let segsShown = marksOff ? null : sc.segs || null, glidesShown = marksOff ? null : sc.glides || null;
+    if (!marksOff && o.omitGen && o.omitGen.omit) {
+      const filtered = filterMarksForOmit(o.omitGen.omit, o.omitGen.fromMat, {
+        cones: conesShown, lines: linesShown, segs: segsShown, glides: glidesShown, selC, selK, lit,
+      });
+      conesShown = filtered.cones;
+      linesShown = filtered.lines;
+      segsShown = filtered.segs;
+      glidesShown = filtered.glides;
+    }
     const idealShown = !marksOff ? sc.ideal || null : chosen && sc.ideal ? sc.ideal.filter((c) => selC.has(c.f)) : null;
     drew.shownRef = { off: marksOff, cones: conesShown, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown };
     const RIB = o.ribbon || 0.075;
@@ -630,6 +641,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     clearTags();
     const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
     const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
+    const omitS = !marksOff && o.omitGen && o.omitGen.omit ? o.omitGen : null;
+    const sphereMarksSc = (scObj, fromMat) => (!scObj || !omitS
+      ? scObj
+      : { ...scObj, ...filterMarksForOmit(omitS.omit, fromMat, { cones: scObj.cones, segs: scObj.segs, glides: scObj.glides, mirrors: scObj.mirrors }) });
     const setSphereShown = (ref) => {
       drew.shownRef = { off: marksOff, cones: marksOff ? null : ref && ref.cones, lines: null, segs: marksOff ? null : ref && ref.segs, glides: marksOff ? null : ref && ref.glides, ideal: null };
       drew.pendingMarkStats = null;
@@ -652,9 +667,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         drew.patScale = 1.0;
         const refSc = scS && scS.cones && scS.cones.length ? scS : o.sphereCanonScene;
         const useViewOnRef = refSc === o.sphereCanonScene;
-        setSphereShown(refSc);
+        const marksRefSc = sphereMarksSc(refSc, useViewOnRef ? null : (omitS ? omitS.fromMat : null));
+        setSphereShown(marksRefSc);
         const Gs = D.sphereChart === 'globe' ? null : sphereGeom();
-        spherePainter.computeSphereGLMarkStats({ o, refSc, useViewOnRef, viewS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, marksOff, markStats: drew.markStats });
+        spherePainter.computeSphereGLMarkStats({ o, refSc: marksRefSc, useViewOnRef, viewS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, marksOff, markStats: drew.markStats });
         if (o.sphereCommas && o.sphereCommas.polys) { drew.commaStats.round = o.sphereCommas.polys.length; drew.commaStats.plain = 0; }
         const hasNamesS = !!(o.names && o.names.some(Boolean));
         const sphereInfo = chainGL.blurInfo ? chainGL.blurInfo() : null;
@@ -674,7 +690,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         c2RimKey = '';
         resetBaseCtx();
         ctx = baseCtx;
-        spherePainter.paintSphereGLOverlay(ctx, { o, refSc, useViewOnRef, viewS, nS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, dark, ground, edge, ink, skipMarksDraw, hasNamesS, commaStats: drew.commaStats, markStats: drew.markStats });
+        spherePainter.paintSphereGLOverlay(ctx, { o, refSc, marksRefSc, useViewOnRef, viewS, nS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, dark, ground, edge, ink, skipMarksDraw, hasNamesS, commaStats: drew.commaStats, markStats: drew.markStats });
         return;
       }
     }
@@ -682,23 +698,24 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (chainGL) chainGL.setVisible(false);
     drew.renderPath = '2d';
     drew.patScale = 1.0;
+    const scSMarks = sphereMarksSc(scS, omitS ? omitS.fromMat : null);
     // The globe (or projective/Lambert disc) turns under a fixed rim. When the print has its own canvas
     // and no marks or names are visible, the rim (or empty overlay) is cached across frames.
     const isDiscRimChart = D.sphereChart === 'globe' || D.sphereChart === 'projdisc' || D.sphereChart === 'lambert';
     const rimKey = isDiscRimChart && isFluid && !o.fluidOverlaySkip && marksOff && !o.names?.some(Boolean)
       ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';
-    if (rimKey && c2RimKey === rimKey) { setSphereShown(scS); return; }
+    if (rimKey && c2RimKey === rimKey) { setSphereShown(scSMarks); return; }
     c2RimKey = '';
     resetBaseCtx();
     ctx = baseCtx;
     if (D.sphereChart !== 'globe') {
-      setSphereShown(scS);
+      setSphereShown(scSMarks);
       spherePainter.paintSphereProjected(ctx, sphereGeom(), o, { ground, edge, ink, dark, isFluid, marksOff, commaStats: drew.commaStats, markStats: drew.markStats });
       c2RimKey = rimKey;
       return;
     }
     if (isFluid && o.fluidOverlaySkip) return;
-    setSphereShown(scS);
+    setSphereShown(scSMarks);
     spherePainter.paintSphereGlobe(ctx, { o, scS, viewS, nS, W, H, cx, cy, Rpx, collarWmax, dark, ground, edge, ink, isFluid, marksOff, commaStats: drew.commaStats, markStats: drew.markStats });
     c2RimKey = rimKey;
     return;

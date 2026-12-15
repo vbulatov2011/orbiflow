@@ -22,6 +22,7 @@ import { earClip2D, exposureSpan, TAP_PITCH_PX } from './chain-gl-geom.js';
 import { softEnd, exposureWeights } from './exposure.js';
 import { sphereDashSpec, buildCircleDashArcs } from './sphere-dashes.js';
 import { sampleArcS2 } from './sphere-draw.js';
+import { filterMarksForOmit } from './gen-omit.js';
 
 const TAU = 2 * Math.PI;
 const EDGE_MIN = 0.85;
@@ -1550,6 +1551,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
   let zoomVao = null;
   let zoomValid = false;
   let zoomPatternKey = '';
+  let zoomOmitKey = '';
   let zoomMarksOn = false;
   let zoomMarksBucket = 0;
   let zoomTanHalf = 1.0;
@@ -1838,7 +1840,8 @@ export function createSphereCubemapPass(gl, emptyVao) {
   function ensureMarksZoomVbo(o, canonScene, rRefMarks, rDashRef, dark, ink, ground) {
     const mInkCol = o.mirrorInk || mirrorInk(dark, false);
     const gInkCol = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)';
-    const mKey = `${canonScene ? canonScene.key : ''}|${Math.round(rRefMarks)}|${Math.round(rDashRef)}|${dark ? 1 : 0}|${mInkCol}|${ink}|${ground}|${Array.isArray(o.orders) ? o.orders.join(',') : ''}`;
+    const omitKey = (o.marks !== false && o.omitGen && o.omitGen.omit) ? o.omitGen.omit.key : '';
+    const mKey = `${canonScene ? canonScene.key : ''}|${omitKey}|${Math.round(rRefMarks)}|${Math.round(rDashRef)}|${dark ? 1 : 0}|${mInkCol}|${ink}|${ground}|${Array.isArray(o.orders) ? o.orders.join(',') : ''}`;
     if (marksZoomKey === mKey && marksZoomVbo) return;
     if (marksZoomVbo && typeof gl.deleteBuffer === 'function') {
       gl.deleteBuffer(marksZoomVbo);
@@ -1847,6 +1850,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
     marksZoomVerts = 0;
     marksZoomKey = mKey;
     if (!canonScene) return;
+    const markScene = (o.omitGen && o.omitGen.omit)
+      ? filterMarksForOmit(o.omitGen.omit, null, { cones: canonScene.cones, segs: canonScene.segs, glides: canonScene.glides, mirrors: canonScene.mirrors })
+      : canonScene;
     const arr = [];
     const pxToHalf = (wPx) => Math.max(0.00015, (0.5 * wPx) / rRefMarks);
     const dashHalf = pxToHalf(1.35);
@@ -1854,19 +1860,19 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const gCol4 = parseColorLin4(gInkCol, 1);
     const inkCol4 = parseColorLin4(ink, MARK_FADE);
     const groundCol4 = parseColorLin4(ground, 1);
-    if (canonScene.mirrors && canonScene.mirrors.length) {
+    if (markScene.mirrors && markScene.mirrors.length) {
       const mSpec = sphereDashSpec(rDashRef, 'mirror');
-      for (let i = 0; i < canonScene.mirrors.length; i++) {
-        const arcs = buildCircleDashArcs(canonScene.mirrors[i], mSpec);
+      for (let i = 0; i < markScene.mirrors.length; i++) {
+        const arcs = buildCircleDashArcs(markScene.mirrors[i], mSpec);
         for (let j = 0; j < arcs.length; j++) {
           const rb = buildBaseRibbon(arcs[j], false);
           if (rb) emitLoadedRibbonTris(arr, loadRibbonWorld(rb, null), false, dashHalf, mCol4, false);
         }
       }
-    } else if (canonScene.segs && canonScene.segs.length) {
+    } else if (markScene.segs && markScene.segs.length) {
       const dashA = 6 / rRefMarks, gapA = 4 / rRefMarks;
-      for (let i = 0; i < canonScene.segs.length; i++) {
-        const seg = canonScene.segs[i];
+      for (let i = 0; i < markScene.segs.length; i++) {
+        const seg = markScene.segs[i];
         if (!Array.isArray(seg) || seg.length < 2) continue;
         const parts = buildDashedRibbons(seg, dashA, gapA, false);
         for (let j = 0; j < parts.length; j++) {
@@ -1874,21 +1880,21 @@ export function createSphereCubemapPass(gl, emptyVao) {
         }
       }
     }
-    if (canonScene.glides && canonScene.glides.length) {
+    if (markScene.glides && markScene.glides.length) {
       const gSpec = sphereDashSpec(rDashRef, 'glide');
-      for (let i = 0; i < canonScene.glides.length; i++) {
-        const arcs = buildCircleDashArcs(canonScene.glides[i], gSpec);
+      for (let i = 0; i < markScene.glides.length; i++) {
+        const arcs = buildCircleDashArcs(markScene.glides[i], gSpec);
         for (let j = 0; j < arcs.length; j++) {
           const rb = buildBaseRibbon(arcs[j], false);
           if (rb) emitLoadedRibbonTris(arr, loadRibbonWorld(rb, null), false, dashHalf, gCol4, false);
         }
       }
     }
-    if (canonScene.cones && canonScene.cones.length) {
+    if (markScene.cones && markScene.cones.length) {
       const markAngRad = Math.max(3.0, Math.min(7.5, markRadius(rRefMarks * 0.72, MARK_UNIT))) / rRefMarks;
       const ordsS = o.orders || null;
-      for (let i = 0; i < canonScene.cones.length; i++) {
-        const c = canonScene.cones[i];
+      for (let i = 0; i < markScene.cones.length; i++) {
+        const c = markScene.cones[i];
         if (!c || !c.p) continue;
         const ord = ordsS ? ordsS[c.f] : (c.order || 0);
         emitConeMarkTris(arr, c, ord, markAngRad, inkCol4, groundCol4);
@@ -1907,6 +1913,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     zoomCenterF = centerF;
     zoomTanHalf = tanHalf;
     zoomPatternKey = patternKey;
+    zoomOmitKey = (wantMarks && o && o.omitGen && o.omitGen.omit) ? o.omitGen.omit.key : '';
     zoomMarksOn = wantMarks;
     zoomMarksBucket = zMarkBucket;
 
@@ -2265,38 +2272,41 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const dashHalf = pxToHalfAng(1.35);
     const markAngRad = Math.max(3.0, Math.min(7.5, markRadius(rRef * 0.72, MARK_UNIT))) / rRef;
     if (marksInTex && !marksOff && canonScene) {
-      if (canonScene.mirrors && canonScene.mirrors.length) {
+      const markScene = (o.omitGen && o.omitGen.omit)
+        ? filterMarksForOmit(o.omitGen.omit, null, { cones: canonScene.cones, segs: canonScene.segs, glides: canonScene.glides, mirrors: canonScene.mirrors })
+        : canonScene;
+      if (markScene.mirrors && markScene.mirrors.length) {
         const mSpec = sphereDashSpec(rRef, 'mirror');
-        for (let i = 0; i < canonScene.mirrors.length; i++) {
-          const arcs = buildCircleDashArcs(canonScene.mirrors[i], mSpec);
+        for (let i = 0; i < markScene.mirrors.length; i++) {
+          const arcs = buildCircleDashArcs(markScene.mirrors[i], mSpec);
           for (let j = 0; j < arcs.length; j++) {
             const rb = buildBaseRibbon(arcs[j], false);
             if (rb) mirrorRibbonsPre.push(rb);
           }
         }
-      } else if (canonScene.segs && canonScene.segs.length) {
+      } else if (markScene.segs && markScene.segs.length) {
         const dashA = 6 / rRef, gapA = 4 / rRef;
-        for (let i = 0; i < canonScene.segs.length; i++) {
-          const seg = canonScene.segs[i];
+        for (let i = 0; i < markScene.segs.length; i++) {
+          const seg = markScene.segs[i];
           if (!Array.isArray(seg) || seg.length < 2) continue;
           const parts = buildDashedRibbons(seg, dashA, gapA, false);
           for (let j = 0; j < parts.length; j++) mirrorRibbonsPre.push(parts[j]);
         }
       }
-      if (canonScene.glides && canonScene.glides.length) {
+      if (markScene.glides && markScene.glides.length) {
         const gSpec = sphereDashSpec(rRef, 'glide');
-        for (let i = 0; i < canonScene.glides.length; i++) {
-          const arcs = buildCircleDashArcs(canonScene.glides[i], gSpec);
+        for (let i = 0; i < markScene.glides.length; i++) {
+          const arcs = buildCircleDashArcs(markScene.glides[i], gSpec);
           for (let j = 0; j < arcs.length; j++) {
             const rb = buildBaseRibbon(arcs[j], false);
             if (rb) glideRibbonsPre.push(rb);
           }
         }
       }
-      if (canonScene.cones && canonScene.cones.length) {
+      if (markScene.cones && markScene.cones.length) {
         const ordsS = o.orders || null;
-        for (let i = 0; i < canonScene.cones.length; i++) {
-          const c = canonScene.cones[i];
+        for (let i = 0; i < markScene.cones.length; i++) {
+          const c = markScene.cones[i];
           if (!c || !c.p) continue;
           const ord = ordsS ? ordsS[c.f] : (c.order || 0);
           coneMarksPre.push({ c, ord });
@@ -2610,7 +2620,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     }).join('|') : '';
     const weaveKey = o.sphereWeave ? `w${o.sphereWeave.bands ? o.sphereWeave.bands.length : 0}:${o.woven ? 1 : 0}` : '';
     const commaKey = o.sphereCommas ? `c${o.sphereCommas.count || 0}:${o.sphereCommas.size ? o.sphereCommas.size.toFixed(4) : ''}:${o.sphereCommas.key || ''}` : '';
-    const marksKey = marksInTex ? `m1:${o.mirrorInk || ''}:${Array.isArray(o.orders) ? o.orders.join(',') : ''}` : 'm0';
+    const marksKey = marksInTex ? `m1:${o.mirrorInk || ''}:${Array.isArray(o.orders) ? o.orders.join(',') : ''}:${o.omitGen && o.omitGen.omit ? o.omitGen.omit.key : ''}` : 'm0';
     return [
       canonScene ? canonScene.key : '',
       faceSize,
@@ -2797,11 +2807,13 @@ export function createSphereCubemapPass(gl, emptyVao) {
       const maxTanForSharp = Math.max(tanCorner * 1.06, (0.94 * wantZoomSize) / Math.max(1, pxDiam));
       const targetTan = Math.min(1.20, Math.max(0.025, Math.min(maxTanForSharp, tanCorner * 1.28)));
       const wantZoomMarks = marksInTex && o.marks !== false;
+      const wantOmitKey = (wantZoomMarks && o.omitGen && o.omitGen.omit) ? o.omitGen.omit.key : '';
       const angShift = zoomValid ? Math.acos(Math.max(-1, Math.min(1, dot3(Fnow, zoomCenterF)))) : Math.PI;
       const edgeReach = Math.tan(Math.min(1.42, Math.atan(tanCorner) + angShift));
       const needsRebake = !zoomValid
         || zoomSize !== Math.max(512, Math.min(Math.min(2560, maxTexSize), Math.round(wantZoomSize)))
         || zoomPatternKey !== m0Key
+        || zoomOmitKey !== wantOmitKey
         || zoomMarksOn !== wantZoomMarks
         || (wantZoomMarks && zoomMarksBucket !== zMarkBucket)
         || zoomTanHalf < tanCorner * 1.02
@@ -3037,6 +3049,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     cubeCache.clear();
     zoomValid = false;
     zoomPatternKey = '';
+    zoomOmitKey = '';
   }
 
   function dispose() {

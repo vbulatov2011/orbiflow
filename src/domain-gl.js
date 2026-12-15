@@ -22,6 +22,7 @@ import {
   compileProgramWithUniforms, createGlBuffer, createTex2D, probeFormat,
 } from './gl-utils.js';
 import { cornerSlots, hexOfRgb } from './color-sym.js';
+import { filterMarksForOmit } from './gen-omit.js';
 
 export const DOMAIN_MAX_WALLS = MAX_FLUID_WALLS;
 export const DOMAIN_CACHE_SLOTS = 8;
@@ -741,7 +742,8 @@ export function buildDomainBakeKey(opts, domain, bakeSize, bakeZoom = 1.0) {
   const markSet = opts.mark && opts.mark.size ? Array.from(opts.mark).sort((a, b) => a - b).join(',') : '';
   const markUnits = Array.isArray(opts.markUnit) ? opts.markUnit.map((v) => Number(v).toFixed(3)).join(',') : '';
   const litBands = litBandsOf(opts), litTag = litBands ? '|lit=' + Array.from(litBands).sort((a, b) => a - b).join(',') : '';
-  const theme = `${opts.dark ? 1 : 0}|${opts.ground || ''}|${opts.edge || ''}|${opts.ink || ''}|${opts.mirrorInk || ''}|${opts.marks === false ? 0 : 1}`;
+  const omitTag = (opts.marks !== false && opts.omitGen && opts.omitGen.omit) ? '|og=' + opts.omitGen.omit.key : '';
+  const theme = `${opts.dark ? 1 : 0}|${opts.ground || ''}|${opts.edge || ''}|${opts.ink || ''}|${opts.mirrorInk || ''}|${opts.marks === false ? 0 : 1}${omitTag}`;
   const pat = patternFingerprint(opts);
   const canonTag = opts.canonicalKey ? '|' + opts.canonicalKey : '';
   const rTag = ((opts.kind || 'H') === 'H' && opts && Number.isFinite(opts.Rpx) && opts.Rpx > 0)
@@ -853,10 +855,13 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
       selC: new Set(),
       selK: new Set(),
       litBands: litBandsOf(opts),
-      cones: opts.marks === false ? [] : raw.cones,
-      lines: opts.marks === false ? [] : raw.lines,
-      segs: opts.marks === false ? [] : raw.segs,
-      glides: opts.marks === false ? [] : raw.glides,
+      ...(() => {
+        if (opts.marks === false) return { cones: [], lines: [], segs: [], glides: [] };
+        if (opts.omitGen && opts.omitGen.omit) {
+          return filterMarksForOmit(opts.omitGen.omit, null, { cones: raw.cones, lines: raw.lines, segs: raw.segs, glides: raw.glides });
+        }
+        return { cones: raw.cones, lines: raw.lines, segs: raw.segs, glides: raw.glides };
+      })(),
       ideal: [],
       rims: raw.rims || [],
       funnels: [],
@@ -957,9 +962,17 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
 
   const marksOff = opts.marks === false;
   const lit = opts.mark || null;
-  const conesShown = !marksOff ? conesOut : (lit && lit.size ? conesOut.filter((c) => lit.has(c.f)) : []);
-  const linesShown = !marksOff ? (raw.lines || []) : [];
-  const segsShown = !marksOff ? (raw.segs || []) : [];
+  let conesShown = !marksOff ? conesOut : (lit && lit.size ? conesOut.filter((c) => lit.has(c.f)) : []);
+  let linesShown = !marksOff ? (raw.lines || []) : [];
+  let segsShown = !marksOff ? (raw.segs || []) : [];
+  if (!marksOff && opts.omitGen && opts.omitGen.omit) {
+    const filtered = filterMarksForOmit(opts.omitGen.omit, domain.midInv || null, {
+      cones: conesShown, lines: linesShown, segs: segsShown, lit,
+    });
+    conesShown = filtered.cones;
+    linesShown = filtered.lines;
+    segsShown = filtered.segs;
+  }
   const idealShown = !marksOff ? idealOut : (lit && lit.size ? idealOut.filter((c) => lit.has(c.f)) : []);
 
   const targetRpx = resolveHypTargetRpx(opts, domain);

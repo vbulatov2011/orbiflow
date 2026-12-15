@@ -14,6 +14,7 @@
 
 import { mdot as mink } from './hyp.js';
 import { apply3, mul3, invIso, describeIso, cellOutline, dot3, cross3, unit3, onH } from './tc-group.js';
+import { createGenOmit } from './gen-omit.js';
 import { markShape, marked, turnTails } from './marks.js';
 import { pictureDue } from './loop.js';
 import { walkPlaces } from './clocks.js';
@@ -171,9 +172,9 @@ export function tcGenShapes(kind, p0, faces, M) {
  */
 export function createTcOverlay(deps) {
   const canvas = deps.canvas;
-  if (!canvas || typeof canvas.getContext !== 'function') return { show() {}, hide() {}, isOn: () => false, carry: () => null, state: () => ({ on: false }) };
+  if (!canvas || typeof canvas.getContext !== 'function') return { show() {}, hide() {}, isOn: () => false, carry: () => null, omitFilter: () => null, state: () => ({ on: false }) };
   const ctx = canvas.getContext('2d');
-  let shown = null, raf = 0, last = null, t0 = 0, drawnKey = '';
+  let shown = null, raf = 0, last = null, t0 = 0, drawnKey = '', omitCache = null;
   const MOST = 900;                      // (how many copies of the piece are walked to, at the most)
 
   /** The symmetry (one that costs nothing) that brings the surface's own piece nearest the middle of the view. */
@@ -415,6 +416,7 @@ export function createTcOverlay(deps) {
     drawnKey = '';
     t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     canvas.hidden = false;
+    deps.onChange?.();
     if (!raf) raf = requestAnimationFrame(tick);
   }
   function hide() {
@@ -425,9 +427,32 @@ export function createTcOverlay(deps) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     canvas.hidden = true;
     last = null;
+    deps.onChange?.();
+  }
+
+  /**
+   * Filter descriptor for omitting the currently highlighted generator (and its group copies) from base G-layer marks.
+   */
+  function omitFilter() {
+    if (!shown) return null;
+    const m = deps.getModel(), d = deps.getDomain(), grp = deps.getGroup();
+    if (!m || !d || !grp || d.kind !== grp.kind || m.kind !== grp.kind) return null;
+    const kind = grp.kind;
+    if (!omitCache || omitCache.grp !== grp || omitCache.M !== shown.M) {
+      omitCache = { grp, M: shown.M, omit: createGenOmit(kind, grp, shown.M) };
+    }
+    const omit = omitCache.omit;
+    if (!omit) return null;
+    const P = deps.picToDom(m, d);
+    if (!P) return null;
+    let fromMat = null;
+    if (kind === 'H') fromMat = d.mid ? mul3(d.midInv, P.M) : P.M;
+    else if (kind === 'E') fromMat = invIso('E', m.st.view);
+    else fromMat = invIso('S', P.view);
+    return { key: omit.key, omit, fromMat };
   }
   return {
-    show, hide, isOn: () => !!shown, carry,
+    show, hide, isOn: () => !!shown, carry, omitFilter,
     /**
      * For the checks: whether a generator is drawn, of what kind, and where its piece's point and that point's copy
      * stand on the canvas; `long`: how many px of its own line are in the picture; `copies`: how many of its copies are

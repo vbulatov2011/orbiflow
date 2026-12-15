@@ -117,6 +117,7 @@
     "src/fluid-zoom-gl.js": "fluid",
     "src/frame-clock.js": "motion",
     "src/frame-state.js": "motion",
+    "src/gen-omit.js": "model",
     "src/generator-marks.js": "meters",
     "src/geo-worker-client.js": "sphere3d",
     "src/geo-worker-data.js": "sphere3d",
