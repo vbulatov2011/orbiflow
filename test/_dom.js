@@ -43,11 +43,11 @@ export function swapGlobals(values = {}) {
 }
 
 /**
- * A canvas as the fullest copy had it: getContext gives `gl` for 'webgl2' and `ctx2d` for '2d' (a function makes one at
- * each ask), any other kind null; `width` and `height` as given (0 unless given); a style to write to; a parent whose
- * insertBefore puts nothing anywhere; attributes and listeners taken and dropped; remove() doing nothing. `without`: the
- * members a test's own copy did not have, each one of these; `own`: what its copy had besides, or had its own way, laid
- * over the rest.
+ * A canvas as the fullest copy had it: getContext gives `gl` for 'webgl2', what `ctx2d()` makes at each ask for '2d'
+ * (null when no ctx2d is given), and null for any other kind; `width` and `height` as given (0 unless given); a style to
+ * write to; a parent whose insertBefore puts nothing anywhere; attributes and listeners taken and dropped; remove()
+ * doing nothing. `without`: the members a test's own copy did not have, each one of these; `own`: what its copy had
+ * besides, or had its own way, laid over the rest.
  */
 export function fakeCanvas({ gl = null, ctx2d = null, width = 0, height = 0, without = [], ...own } = {}) {
   const canvas = {
@@ -55,7 +55,7 @@ export function fakeCanvas({ gl = null, ctx2d = null, width = 0, height = 0, wit
     height,
     style: {},
     parentElement: { insertBefore() {} },
-    getContext: (kind) => (kind === 'webgl2' ? gl : kind === '2d' ? (typeof ctx2d === 'function' ? ctx2d() : ctx2d) : null),
+    getContext: (kind) => (kind === 'webgl2' ? gl : kind === '2d' && ctx2d ? ctx2d() : null),
     setAttribute() {},
     addEventListener() {},
     remove() {},
