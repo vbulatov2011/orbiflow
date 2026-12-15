@@ -241,6 +241,15 @@ test('replay checks each selected end and never invents a cut from an old button
   assert.equal((await run([select('1', '0')])).status, 'unsupported');
 });
 
+test('late WebKit starts stay on the recording when replayed without a WebKit clock', async () => {
+  const record = { ...ep, skips: 0, diagnostics: { webkitBegunLate: 2 } };
+  const res = await replay(record);
+  assert.equal(res.original.webkitBegunLate, 2);
+  assert.equal(res.replay.webkitBegunLate, undefined);
+  assert.match(formatReproReport(1, 1, record, { original: { skips: 0 } }), /Late WebKit starts · recorded 2 · replay unknown/);
+  assert.doesNotMatch(formatReproReport(1, 1, ep, { original: {} }), /Late WebKit/);
+});
+
 test('motion observations cover the trace only and close even after a failed snapshot', async () => {
   let t = 0, paused = false, fail = false;
   const calls = [];

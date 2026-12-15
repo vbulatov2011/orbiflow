@@ -253,9 +253,11 @@ function extractOriginalStats(ep) {
   if (!ep || typeof ep !== 'object') return null;
   const recordedDurationMs = resolveRecordedDurationMs(ep);
   const playSpec = resolvePlaySpec(ep, null);
+  const starts = ep.webkitBegunLate ?? ep.diagnostics?.webkitBegunLate;
   return {
     skips: Number(ep.skips) || 0, frames: Number(ep.frames) || 0, fps: Number(ep.fps) || 0, hz: Number(ep.hz) || 0,
     ...(Number.isFinite(ep.fpsMotion) && { fpsMotion: ep.fpsMotion }),
+    ...(Number.isSafeInteger(starts) && starts >= 0 && { webkitBegunLate: starts }),
     ...visualReadings(ep),
     ...(recordedDurationMs !== null ? { durationMs: recordedDurationMs } : {}),
     ...(ep.buildId ? { buildId: String(ep.buildId) } : {}),
@@ -1356,6 +1358,7 @@ export function createReproRunner(deps = {}) {
           ...visual,
           ...motion,
           ...account,
+          ...(st.webkitBegunLate > 0 && { webkitBegunLate: st.webkitBegunLate }),
           ...(Number.isFinite(lat?.n) && { drawIntervals: lat.n }),
           ...(gap && { drawGap: { source: gap.stream, durationMs: round2(gap.dt), thresh: round2(2 * gap.targetBeatMs) } }),
           // (skipRuns: runs of late frames, what an episode of a build before Sat 12 Dec 2026 has as its skips)

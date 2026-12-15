@@ -287,6 +287,7 @@ function formatSlotBase(raw) {
     anomalyEpisodes: Number(raw.anomalyEpisodes || 0),
     slowEpisodes: Number(raw.slowEpisodes || 0),
     longDrawGapEpisodes: Number(raw.longDrawGapEpisodes || 0),
+    webkitBegunLate: raw.webkitBegunLate ?? null,
     skips,
     pops,
     tierChanges: Number(raw.tierChanges || 0),
@@ -567,6 +568,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(CASE WHEN anomaly_count = 0 AND blank_frames > 0 AND NOT ${djIsDeltaBlank} THEN 1 ELSE 0 END) AS ambig_blank_ep,
       SUM(CASE WHEN ${djIsSlow} THEN 1 ELSE 0 END) AS slow_ep,
       SUM(long_gap) AS gap_ep,
+      SUM(CASE WHEN json_type(dj, '$[7]') IN ('integer', 'real') THEN json_extract(dj, '$[7]') END) AS webkit_late,
       SUM(CASE WHEN hz BETWEEN 50 AND 70 THEN 1 ELSE 0 END) AS hz_60_ep,
       SUM(CASE WHEN hz BETWEEN 110 AND 130 THEN 1 ELSE 0 END) AS hz_120_ep,
       SUM(CASE WHEN hz > 0 AND NOT (hz BETWEEN 50 AND 70) AND NOT (hz BETWEEN 110 AND 130) THEN 1 ELSE 0 END) AS hz_other_ep,
@@ -717,6 +719,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       SUM(CASE WHEN COALESCE(e.anomaly_count, 0) > 0 OR (COALESCE(e.blank_frames, 0) > 0 AND ${E_IS_DELTA_BLANK}) THEN 1 ELSE 0 END) AS anomalyEpisodes,
       SUM(CASE WHEN ${E_IS_SLOW} THEN 1 ELSE 0 END) AS slowEpisodes,
       SUM(CASE WHEN ${longDrawGapSql('e')} THEN 1 ELSE 0 END) AS longDrawGapEpisodes,
+      SUM(CASE WHEN json_valid(e.diagnostics_json) THEN
+        CASE WHEN json_type(e.diagnostics_json, '$.webkitBegunLate') IN ('integer', 'real')
+          THEN json_extract(e.diagnostics_json, '$.webkitBegunLate') END END) AS webkitBegunLate,
       SUM(COALESCE(e.skips, 0)) AS skips,
       SUM(COALESCE(e.pops, 0)) AS pops,
       SUM(COALESCE(e.tier_changes, 0)) AS tierChanges,
@@ -795,7 +800,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   const makeSlotAcc = () => ({
     episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, poppedEpisodes: 0,
     tierChangedEpisodes: 0, softEpisodes: 0, blurryEpisodes: 0, ghostedEpisodes: 0,
-    severeGhostEpisodes: 0, anomalyEpisodes: 0, slowEpisodes: 0, longDrawGapEpisodes: 0,
+    severeGhostEpisodes: 0, anomalyEpisodes: 0, slowEpisodes: 0, longDrawGapEpisodes: 0, webkitBegunLate: null,
     skips: 0, pops: 0, tierChanges: 0, popReadbacks: 0,
     totalAnomalies: 0, totalBlankFrames: 0, frames: 0,
     fpsSum: 0, fpsCount: 0,
@@ -821,6 +826,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     dst.anomalyEpisodes += Number(r.anom_ep || 0);
     dst.slowEpisodes += Number(r.slow_ep || 0);
     dst.longDrawGapEpisodes += Number(r.gap_ep || 0);
+    if (r.webkit_late != null) dst.webkitBegunLate = (dst.webkitBegunLate ?? 0) + Number(r.webkit_late);
     dst.skips += Number(r.skips || 0);
     dst.pops += Number(r.pops || 0);
     dst.tierChanges += Number(r.tier_changes || 0);
@@ -1605,7 +1611,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   const emptyDeviceSlot = {
     episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, poppedEpisodes: 0,
     tierChangedEpisodes: 0, softEpisodes: 0, blurryEpisodes: 0, ghostedEpisodes: 0,
-    severeGhostEpisodes: 0, anomalyEpisodes: 0, slowEpisodes: 0, longDrawGapEpisodes: 0, skips: 0, pops: 0, tierChanges: 0,
+    severeGhostEpisodes: 0, anomalyEpisodes: 0, slowEpisodes: 0, longDrawGapEpisodes: 0, webkitBegunLate: null, skips: 0, pops: 0, tierChanges: 0,
     popReadbacks: 0, totalAnomalies: 0, totalBlankFrames: 0, frames: 0,
     skipRatePer1kFrames: 0, popRatePer1kFrames: 0, avgFps: 0, avgHz: 0, avgDrawHz: 0, maxPacerDiv: 0,
     maxHandoverMs: 0, maxWorkMs: 0, maxIntervalMs: 0, maxShownLateMs: 0, maxDelayMs: 0,
@@ -1722,6 +1728,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       anomalyEpisodes: kpiAcc.anomalyEpisodes,
       slowEpisodes: kpiAcc.slowEpisodes,
       longDrawGapEpisodes: kpiAcc.longDrawGapEpisodes,
+      webkitBegunLate: kpiAcc.webkitBegunLate,
       directAnomalyEpisodes,
       ambiguousBlankAnomalyEpisodes,
       totalSkips,

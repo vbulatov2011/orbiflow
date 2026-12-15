@@ -14634,6 +14634,66 @@ Nightly device runs need renewed approval for the daily library changes.
 **Waiting for his look** on the M4 iPad in [Chrome while scrolling](https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&v=-0.7178879_-0.1140731_0.6475595_0.2286722&eye=-0.445_-0.078_0.683_0.215),
 [Chrome while spinning](https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&v=-0.0600274_0.6366264_-0.0333466_0.7681091&z=1.261&eye=-0.445_-0.078_0.683_0.215&rate=16) and [Safari](https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&v=0.1498782_0.9097328_-0.1258369_0.3661801&z=1.261&eye=-0.445_-0.078_0.683_0.215&rate=16).
 
+## Sat 12 Dec 2026, 19:49, spoken · n-1212-194902 · Hub #206 · Late starts during Safari Play
+
+> I'm looking at Voronoi visualization in Safari on my MacBook, and I'm seeing a lot of skips, but it's not currently being reflected. Okay, the skips just disappeared.
+
+**Telemetry**, 19:45 to 19:53 (34 episodes):
+
+- macOS 10.15 · Safari 26.6 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `*532` · chain · globe, zoom 0.92,
+  picture 1596x1596; 10 episodes, 13 skips, 0 pops, 58.2 fps@60Hz, i95=18/iWorst=48ms, workMax=11ms, hoMax=10ms,
+  gpuQ=53ms, slowFrames=8, anomalies=1(cold-start-hitch); print-menu, play, drag
+- macOS 10.15 · Safari 26.6 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `*532` · scrolls · globe, zoom 0.92,
+  picture 1596x1596; 6 episodes, 71 skips, 30 pops, ghost 0.9, 26.9 fps@105Hz(d1), i95=58/iWorst=242ms,
+  workMax=242ms, hoMax=4ms, gpuQ=67ms, slowFrames=274,
+  anomalies=19(cold-start-hitch,severe-ghosting,wheel-cadence-jerk); print-menu, drag, wheel
+- macOS 10.15 · Safari 26.6 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `*532` · clocks · globe, zoom 0.92,
+  picture 1596x1596; 10 episodes, 4 skips, 2 pops, ghost 0.9, 59 fps@60Hz, i95=18/iWorst=242ms, workMax=30ms,
+  hoMax=13ms, slowFrames=35, anomalies=8(moderate-ghosting,severe-ghosting,wheel-cadence-jerk); print-menu, tab,
+  unfold, surface-turn, unfold-step
+- macOS 10.15 · Safari 26.6 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `*532` · jets · globe, zoom 0.92,
+  picture 1596x1596; 7 episodes, 13 skips, 0 pops, ghost 1.2, 59.9 fps@60Hz, i95=18/iWorst=21ms, workMax=13ms,
+  hoMax=11ms, gpuQ=33ms, slowFrames=13, anomalies=2(moderate-ghosting); print-menu, paint
+- iPad (M4) · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `**××` · clocks · disc, zoom 1, picture
+  796x656; 1 episode, 0 skips, 0 pops, 120Hz(d2), i95=19.52/iWorst=37ms, workMax=1.4ms, hoMax=1.8ms; idle-sleep
+  (nobody at it)
+- nearest to the note: episode 13628 on macOS 10.15 · Safari 26.6 · GPU, ended 19:49:09, `*532` · chain · globe, 2
+  skips and 0 pops in 1807 frames, 60 fps@60Hz, i95=17/iWorst=18ms, workMax=3ms, hoMax=3ms, gpuQ=53ms. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*532&print=chain&marks=0&v=-0.3083469_0.8248756_0.0883686_0.4655034&z=0.92&rate=8&play=1
+  . Replay: `node tools/repro-episode.mjs 13628`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797133742000&padSec=240&compact=1&limit=200`
+
+**His view.** Voronoi is stored as `chain`. In #13628 (30.139 seconds on `c0b1dc2`) the frame
+clock read 26 and 27 ms at offsets 18.138 and 24.388 seconds during Play. The draw interval
+peak was 18 ms. The two clocks observe different things. A 53 ms maximum queue wait
+with no accompanying in-flight sample cannot establish how many pictures the external
+display held. There was no presentation history or late-start count on that build.
+Reviewed the old `wf/safari` work. Its WebKit clock placement exists on main. Its painter
+and benchmark experiments do not supply the missing observations.
+
+**The class.** Any print can have a short burst of delayed WebKit starts while the
+skip counter stays still. On a controlled 60 Hz clock, use his two frame intervals,
+then let the next frame start on schedule. This models a possible recovery. The original
+does not say that the next frame arrived at that time.
+
+**Tue 15 Dec.** Both delayed starts registered in the monitor. The logger could lose
+an isolated late start when leaving a short view, waking from idle or waiting for a periodic
+report. A manual flush already retained it. Keep the evidence with its view, add it to the
+meter explanation, dashboard, summaries and replay output. A late start may overlap a skip.
+The request to decide how to charge it (mr-01) remains open. No change to that rule or
+the visible counter. No reconstruction of historical late-start counts.
+
+- Principle 0. Tested the 26 and 27 ms steps, a clean recovery, Chromium timing and four episode boundaries.
+- Principle 1. Checked full and compact episodes, grouped and device-filtered SQL versus JS totals, text and JSON reports, and the dashboard at Pixel 9 and laptop widths.
+- Principle 7. Verified one visit retained a single late start with zero skips and the next visit did not inherit it.
+- Principle 8. Reused the running counter and the summary's existing compact diagnostic array. No additional GPU probe or collector request.
+- Principle 9. The line keeps its existing size. The explanation and the tracker name late starts separately.
+- Principle 10. In the controlled test both delays were observable. The logger retained evidence across the three previously failing paths. 138 focused app tests and 8 Worker tests passed.
+- Principle 11. Mini Chromium at two viewport sizes and a simulated WebKit clock. No physical Safari or external-screen evaluation.
+
+**Waiting for his look** in [Safari on the MacBook with its external display](https://yaroslavvb.github.io/orbiflow/#k=*532&print=chain&marks=0&v=-0.3083469_0.8248756_0.0883686_0.4655034&z=0.92&rate=8&play=1).
+
 ## Thu 3 Dec 2026, 22:23, spoken · n-1203-222338 · Hub #204 · One rate and skip count
 
 > Make sure I'm getting 59 frames per second often. I want this measurement to reflect the amount of skips. So for instance, if there's no skips at 60 frames per second, it should show at 60 frames per second

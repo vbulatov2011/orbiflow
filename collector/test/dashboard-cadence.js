@@ -65,6 +65,10 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
         pictureDeltaRuns: 2, pictureDeltaMedian: 0.25, pictureDeltaPeak: 2 } },
     { ...base, id: 14950, sig: '*432', print: 'clocks', skips: 0, hz: 120, pacerDiv: 2,
       frames: 648, slowFrames: 2, intervalWorstMs: 42, longDrawGap: true },
+    { ...base, id: 218, sig: '*532', print: 'chain', chart: 'globe', by: 'handover',
+      skips: 0, lostPictures: 0, skipRuns: 0, webkitBegunLate: 2, diagnostics: { webkitBegunLate: 2 } },
+    { ...base, id: 219, webkitBegunLate: 0 },
+    { ...base, id: 220, diagnostics: { webkitBegunLate: 1 } },
     { ...base, id: 217, skips: 0, verySlowFrames: 1, intervalWorstMs: 42, longDrawGap: true,
       anomalyCount: 1, anomalies: [{ tRelMs: 500, kind: 'draw-gap', severity: 'low',
         durationMs: 42, score: 42, thresh: 33.333, source: 'pane' }] },
@@ -96,6 +100,12 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
   try {
     await page.click('#refresh-now-btn');
     await row(17894).waitFor();
+    assert.match(await page.textContent('#kpi-delay-sub'), /WebKit · 2 late starts/);
+    assert.deepEqual(await row(218).locator('.badge-webkit').allTextContents(), ['WebKit · 2 late starts']);
+    assert.match(await row(218).textContent(), /0 skips/);
+    assert.equal(await row(219).locator('.badge-webkit').count(), 0);
+    assert.equal(await row(17894).locator('.badge-webkit').count(), 0);
+    assert.deepEqual(await row(220).locator('.badge-webkit').allTextContents(), ['WebKit · 1 late start']);
     assert.match(await row(17894).textContent(), /12 at ≈25 ms\+/);
     assert.equal(await row(17894).locator('.cadence-track').count(), 0);
     assert.match(await row(201).textContent(), /4 held · 1 lost/);
@@ -138,6 +148,11 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await close();
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      await open(218);
+      await checkFits();
+      assert.match(await panel.textContent(), /WebKit · 2 late starts[\s\S]*cannot confirm a missed presentation/);
+      await panel.screenshot({ path: path.join(screenshotDir, 'late-start-' + profile.id + '.png') });
+      await close();
       await open(217);
       assert.match(await panel.textContent(), /Long draw gap · 1 measured/);
       assert.match(await page.textContent('#inspector-body'), /interval 42 ms · threshold 33\.333 ms · source=pane/);

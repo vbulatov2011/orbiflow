@@ -858,6 +858,7 @@ function makeMockStore() {
       window: qs.get('window') || '7d',
       kpis: {
         interaction: interactionFromEpisodes(list),
+        webkitBegunLate: list.some(e => e.id === 101) ? 2 : null,
         cpuPressure: {
           observedEpisodes: list.filter(e => e.id === 101).length, unknownEpisodes: list.filter(e => e.id !== 101).length,
           confoundedEpisodes: list.filter(e => e.id === 101).length, confoundedSkips: list.find(e => e.id === 101)?.skips || 0,

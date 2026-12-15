@@ -1169,7 +1169,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     by: trusted() ? 'shown' : serial - lastHanded <= 90 ? 'handover' : 'clock',
   });
   const cursor = () => ({
-    generation, serial, eventSeq, frames: n, skips: acc.skips(), slow, lostRefreshes,
+    generation, serial, eventSeq, frames: n, skips: acc.skips(), slow, lostRefreshes, webkitBegunLate,
     totalDraws, lastStream, lastHanded, lastShown,
     handoverWorst: answerWorst,
     streamDraws: { ...streamDraws },
@@ -1360,6 +1360,9 @@ export function syncTitle(st, { ahead = true } = {}) {
   if (pageTimingOnly(st)) {
     out.push('This display can miss a frame after the page hands it over.');
     if (st.screenSkips > 0) out.push('Earlier screen misses are still included.');
+  }
+  if (st.webkitBegunLate > 0) {
+    out.push(`${plural(st.webkitBegunLate, 'late WebKit start')} detected. A late start alone cannot confirm a missed picture.`);
   }
   if (!st.frames && !st.skips) out.push(`Sync: nothing has moved yet. Drawn at ${rate}.`);
   else if (!st.skips) out.push(`Sync: ${plural(st.frames, 'frame')} at ${rate}, none skipped${pageTimingOnly(st) ? ' by the page’s count' : ''}.`);

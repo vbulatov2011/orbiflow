@@ -516,6 +516,13 @@ export function createSkipLogger(deps = {}) {
       tryCall(() => deps.getEpisodeLatency({ reset: false, countsOnly: true }))?.verySlowFrames > 0;
   }
 
+  // A short burst can finish before even ten frames have arrived.
+  // Keep the side count with its original view even at zero skips.
+  function hasLateStart(st) {
+    const reset = Number.isFinite(st?.generation) && lastReportedSyncGen !== null && st.generation !== lastReportedSyncGen;
+    return st?.webkitBegunLate > (reset ? 0 : lastReportedWebkitBegunLate);
+  }
+
   function maybeResetIdleEpisodeStart(tNow = now(), { allowDropSubThresholdFrames = false } = {}) {
     const cur = readSyncCursor();
     const st = cur || tryCall(deps.getSync);
@@ -527,7 +534,7 @@ export function createSkipLogger(deps = {}) {
     const curPops = fid ? (Number(fid.pops) || 0) : lastReportedPops;
     const deltaPo = curPops >= lastReportedPops ? (curPops - lastReportedPops) : curPops;
     const hasRealTrace = episodeTrace.some((step) => !entryTraceSteps.has(step));
-    const hasRealPendingData = deltaSk > 0 || deltaPo > 0 || recentActions.length > 0 || hasRealTrace
+    const hasRealPendingData = deltaSk > 0 || deltaPo > 0 || hasLateStart(st) || recentActions.length > 0 || hasRealTrace
       || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0
       || episodeExtraAnomalies.length > 0 || hasUiEventInEpisode || episodeJsErrors > 0 || episodeLongTasks > 0;
     const canDropStrayFrames = allowDropSubThresholdFrames && deltaF > 0 && deltaF < 10;
@@ -1099,6 +1106,7 @@ export function createSkipLogger(deps = {}) {
       lastReportedSkips = Number(st.skips) || 0;
       lastReportedFrames = Number(st.frames) || 0;
       lastReportedLostRefreshes = Number(st.lostRefreshes) || 0;
+      lastReportedWebkitBegunLate = Number(st.webkitBegunLate) || 0;
       lastReportedCounts = formatSkipAccount(st).counts;
       lastReportedCauseCounts = st.causeCounts && typeof st.causeCounts === 'object' ? { ...st.causeCounts } : {};
       if (Number.isFinite(st.eventSeq)) lastReportedSyncEventSeq = st.eventSeq;
@@ -1187,7 +1195,7 @@ export function createSkipLogger(deps = {}) {
         const gFb = readGhostFallbackWindow(fid);
         if (gFb && gFb.samples > 0 && (Number(gFb.maxScore) || 0) >= 0.40) hasGhosting = true;
       }
-      if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting || hasDrawGap(deltaFrames)) {
+      if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting || hasLateStart(st) || hasDrawGap(deltaFrames)) {
         consecutiveSmoothPeriodic = 0; flush('periodic');
       } else if (deltaFrames >= 60) {
         const uiSnap = snapshotUiState();
@@ -1327,7 +1335,7 @@ export function createSkipLogger(deps = {}) {
     const hasNewAnom = hasPendingAnomaly(fid);
     const presentation = deps.getPresentation?.(episodeStartPerfMs);
     const hasAnyIssueOrSwipeBase = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom
-      || episodeSwipes.length > 0 || hasGhosting || measuredMovement(openMotions)
+      || episodeSwipes.length > 0 || hasGhosting || hasLateStart(st) || measuredMovement(openMotions)
       || presentation?.held > 0 || presentation?.lost > 0 || presentation?.gaps > 0;
     const allowStaticVisit = reason === 'visit' || hasUiEventInEpisode || episodeJsErrors > 0 || ((reason === 'hidden' || reason === 'pagehide') && !visitLoggedForView && Math.max(0, tNow - episodeStartMs) >= 1200);
     let hasShortSlowSignal = episodeViewSwitchMs >= 150 || episodeLongTasks > 0;
@@ -1989,7 +1997,7 @@ export function createSkipLogger(deps = {}) {
       const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0 || currentView.playing || hasUiEventInEpisode;
       // A short drag can change the picture before the usual visit threshold.
       const moved = openSwipe || episodeSwipes.length || measuredMovement(gestureCapture.openPointerMotions());
-      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingAnomaly(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace) || hasDrawGap(deltaFrames)) {
+      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingAnomaly(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace) || hasLateStart(st) || hasDrawGap(deltaFrames)) {
         flush(reason, { ...leavingView, tier: next.tier ?? leavingView.tier });
       } else {
         clearTimers(); syncCursors(st, fid);

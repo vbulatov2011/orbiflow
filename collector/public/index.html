@@ -777,6 +777,12 @@
       border-color: rgba(251, 146, 60, 0.45);
       color: #fb923c;
     }
+    .badge-webkit {
+      display: flex;
+      width: fit-content;
+      margin-top: 3px;
+    }
+    td.num .badge-webkit { margin-left: auto; }
     .badge-flicker {
       background: rgba(250, 204, 21, 0.16);
       border-color: rgba(250, 204, 21, 0.45);
@@ -2831,6 +2837,7 @@
       $('kpi-delay').className = `kpi-val num ${sevClass(delaySev)}`;
       $('kpi-delay-sub').innerHTML = `HO <b class="num">${wHO.toFixed(1)}</b> · Work <b class="num">${wWork.toFixed(1)}</b> · Int <b class="num">${wInt.toFixed(1)}</b> · Shown <b class="num">${wShown.toFixed(1)}</b>`;
       if (k.longDrawGapEpisodes > 0) $('kpi-delay-sub').append(` · ${fmtNum(k.longDrawGapEpisodes)} with long draw gaps`);
+      if (k.webkitBegunLate > 0) $('kpi-delay-sub').insertAdjacentHTML('beforeend', webkitLateBadge(k));
 
       const hz60Eps = num(k.hz60Episodes);
       const hz120Eps = num(k.hz120Episodes);
@@ -3138,6 +3145,8 @@
         if (g.longDrawGapEpisodes > 0 && !g.anomalyKinds?.['draw-gap']) qualParts.push(`<span class="badge badge-cadence">${fmtNum(g.longDrawGapEpisodes)} with long draw gaps</span>`);
         if (num(g.totalAnomalies) > 0) qualParts.push(`<span class="badge badge-anom">${fmtNum(g.totalAnomalies)} anom</span>`);
         if (num(g.maxGhostScore) >= 0.40) qualParts.push(`<span class="badge badge-ghost">ghost ${num(g.maxGhostScore).toFixed(2)}</span>`);
+        const lateStarts = webkitLateBadge(g);
+        if (lateStarts) qualParts.push(lateStarts);
         const gP95 = num(g.gpuMsP95);
         const gQueue = num(g.gpuQueueMsMax);
         const gFbo = num(g.fboPassesMax);
@@ -3336,11 +3345,27 @@
       return `<div class="cadence-key" title="Timing grid · three or more steps per picture. Event spacing unknown.">${fmtNum(label)} at ≈${+(3000 / grid.hz).toFixed(1)} ms+</div>`;
     }
 
+    // Compact and full episodes can expose the same count in two places.
+    function webkitLateLabel(row) {
+      const n = row.webkitBegunLate ?? row.diagnostics?.webkitBegunLate;
+      return Number.isSafeInteger(n) && n > 0 ? `WebKit · ${fmtNum(n)} late start${n === 1 ? '' : 's'}` : '';
+    }
+
+    function webkitLateBadge(row) {
+      const label = webkitLateLabel(row);
+      return label ? `<span class="badge badge-cadence badge-webkit" title="A late frame start alone cannot confirm a display skip.">${label}</span>` : '';
+    }
+
     function renderCadence(ep) {
-      const c = cadenceOf(ep) || (ep.longDrawGap ? {} : null);
+      const lateStarts = webkitLateLabel(ep);
+      const c = cadenceOf(ep) || (ep.longDrawGap || lateStarts ? {} : null);
       if (!c) return '';
       const { timing: p, bins, grid, times } = c;
       const parts = [];
+      if (lateStarts) {
+        parts.push(`<div><strong>${lateStarts}</strong></div>
+          <div>Late frame starts can overlap counted skips. A late start alone cannot confirm a missed presentation.</div>`);
+      }
       if (ep.longDrawGap) {
         const basis = ep.verySlowFrames > 0 ? `${fmtNum(ep.verySlowFrames)} measured` : `inferred from ${fmtNum(ep.slowFrames)} slow frames`;
         const worst = ep.intervalWorstMs > 0 ? ` · longest interval ${esc(ep.intervalWorstMs)} ms` : '';
@@ -3381,7 +3406,7 @@
           <div class="cadence-bins">${bars.join('')}</div>
           <div>Rounded to a ${grid.hz} Hz timing grid.${!p ? ' Event spacing is unknown.' : ''}</div>`);
       }
-      const counts = [`${fmtNum(ep.skips)} skips`];
+      const counts = [Number.isFinite(ep.skips) ? `${fmtNum(ep.skips)} skips` : 'Skip count unavailable'];
       if (Number.isFinite(ep.lostPictures)) counts.push(`${fmtNum(ep.lostPictures)} picture periods lost`);
       if (Number.isFinite(ep.skipRuns)) counts.push(`${fmtNum(ep.skipRuns)} late runs`);
       return `<section id="inspector-cadence" class="drawer-section">
@@ -3565,6 +3590,7 @@
                 ${num(ep.anomalyCount) > 0 ? ` <span class="badge badge-anom">${fmtNum(ep.anomalyCount)} anom</span>` : ''}
                 ${visualBadges(anomalyKinds)}
                 ${ep.longDrawGap && !anomalyKinds['draw-gap'] ? '<span class="badge badge-cadence">Long draw gap</span>' : ''}
+                ${webkitLateBadge(ep)}
               </div>
               <div class="mono" style="font-size:11px; color:var(--muted);">${wPpt ? wPpt.toFixed(2) + 'ppt' : '—'}${dye ? ' · dye ' + dye : ''}${drs !== 1 ? ' · drs ' + drs.toFixed(2) : ''}${ep.buildId ? ' · ' + esc(ep.buildId) : ''}</div>
             </td>
@@ -3822,7 +3848,7 @@
           const sev = sevFromSkipsAndDelay(skips, maxD);
           return `
             <tr>
-              <td><strong>${esc(keyFn(r))}</strong></td>
+              <td><strong>${esc(keyFn(r))}</strong>${webkitLateBadge(r)}</td>
               <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)}</span></td>
               <td class="num">${fmtNum(eps)}</td>
               <td class="num">${num(r.skipRatePer1kFrames).toFixed(2)}/1k</td>
@@ -3870,6 +3896,7 @@
             <td>
               <div style="font-weight:700;">${esc(label)}</div>
               <div class="mono" style="font-size:11px; color:var(--muted);">${esc(id)}</div>
+              ${webkitLateBadge(d)}
             </td>
             <td>${ipLocHtml}</td>
             <td>${esc(d.os || '?')} · ${esc(d.browser || '?')}</td>
@@ -3883,7 +3910,7 @@
 
       const buildRows = byBuildId.length ? byBuildId.map((b) => `
         <tr>
-          <td><span class="code-tag">${esc(b.buildId || 'untagged')}</span></td>
+          <td><span class="code-tag">${esc(b.buildId || 'untagged')}</span>${webkitLateBadge(b)}</td>
           <td class="num">${fmtNum(b.episodes)}</td>
           <td class="num"><span class="badge ${badgeClass(sevFromSkipsAndDelay(b.skips, b.maxDelayMs))}">${fmtNum(b.skips)}</span> (${num(b.skipRatePer1kFrames).toFixed(2)}/1k)</td>
           <td class="num">${num(b.pops) > 0 ? `<span class="badge badge-pop">${fmtNum(b.pops)}</span>` : '0'} (${num(b.popRatePer1kFrames).toFixed(2)}/1k)</td>

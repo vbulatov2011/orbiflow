@@ -4708,6 +4708,38 @@ test('Zero-skip slowness triggers each independently match onlyIssues, recentSlo
   assert.deepEqual(agent.recentSlowEpisodes.map((e) => e.id).sort((a, b) => a - b), expectedSlowIds);
 });
 
+test('Late WebKit starts survive summary filters without changing the skip count', async () => {
+  const { worker, env, sqlite, now } = makeTestEnv();
+  const base = { deviceId: 'safari-clock', app: 'orbiflow', sig: '*532', print: 'chain', chart: 'globe',
+    hz: 60, frames: 59, primaryAction: 'play', fps: 60, skips: 0 };
+  const episodes = [
+    { diagnostics: { webkitBegunLate: 2 }, webkitBegunLate: 2 },
+    { webkitBegunLate: 1, skips: 1 },
+    { sig: '532', webkitBegunLate: 0 },
+    { sig: '222', deviceId: 'legacy-clock' },
+  ].map((patch, i) => ({ ...base, ...patch, ts: now - 1000 * (i + 1) }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  const get = async path => (await callApi(worker, env, path)).json();
+  const summary = await get('/api/summary');
+  const ref = buildSummary({ window: '7d', windowStartTs: now - 7 * 86400000, windowEndTs: now,
+    episodeRows: sqlite.prepare('SELECT * FROM episodes').all(), deviceRows: sqlite.prepare('SELECT * FROM devices').all() });
+  assert.equal(summary.kpis.webkitBegunLate, 3);
+  assert.equal(summary.kpis.totalSkips, 1);
+  assert.equal(summary.kpis.slowEpisodes, 2);
+  for (const k of ['kpis', 'byCombo', 'devices']) assert.deepEqual(summary[k], ref[k], k);
+  assert.equal((await get('/api/summary?sig=532')).kpis.webkitBegunLate, 0);
+  assert.equal((await get('/api/summary?sig=222')).kpis.webkitBegunLate, null);
+  const scoped = await get('/api/summary?device=safari-clock');
+  assert.equal(scoped.devices.find(d => d.deviceId === 'safari-clock').webkitBegunLate, 3);
+  assert.equal(scoped.byCombo.find(c => c.sig === '*532').webkitBegunLate, 3);
+  const issues = (await get('/api/episodes?onlyIssues=1&compact=1')).episodes;
+  assert.deepEqual(issues.map(e => [e.id, e.skips, e.webkitBegunLate]), [[ids[0], 0, 2], [ids[1], 1, 1]]);
+  assert.equal((await get('/agent.json')).kpis.webkitBegunLate, 3);
+  assert.match(await (await callApi(worker, env, '/agent.md')).text(), /Late WebKit starts.*3 reported/);
+});
+
 test('Long draw gaps use the draw clock, preserve zero skips and agree across SQL and JS reports', async () => {
   const { worker, env, sqlite, now } = makeTestEnv();
   const base = { deviceId: 'gap-test', app: 'orbiflow', sig: '*432', print: 'clocks', chart: 'globe',

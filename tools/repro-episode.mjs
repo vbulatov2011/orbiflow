@@ -182,6 +182,8 @@ export function recordingResult(ep, result) {
   const events = Array.isArray(ep?.anomalies) ? ep.anomalies : [];
   const recorded = motionEvidence(sanitizeJetMotion(ep?.diagnostics?.jetMotion) ?? sanitizeJetMotion(ep?.jetMotion),
     events.map(e => e?.kind), events.filter(e => e?.kind === 'draw-gap'));
+  const starts = ep?.webkitBegunLate ?? ep?.diagnostics?.webkitBegunLate;
+  if (Number.isSafeInteger(starts) && starts >= 0) recorded.webkitBegunLate = starts;
   if (Object.keys(recorded).length || hasMotionFields(out?.original)) {
     const { jetMotion, sceneAlerts, drawGap, ...other } = out?.original ?? {};
     out = { ...out, original: { ...other, ...recorded } };
@@ -247,6 +249,9 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
   lines.push(`Replay:   ${r.skips ?? 0} skips${Number.isFinite(r.skipRuns) ? ` (${r.skipRuns} by the count of the builds before Sat 12 Dec 2026)` : ''} in ${repFrames} frames${repDur != null ? ` (${repDur} ms)` : ''} | ${r.fps > 0 ? r.fps : 'unknown'} fps @ ${r.hz > 0 ? r.hz : 'unknown'} Hz | handover ${r.handoverUsualMs ?? 0}/${r.handoverMaxMs ?? 0} ms | work ${r.frameWorkMaxMs ?? 0} ms | int p95/worst ${r.intervalP95Ms ?? 0}/${r.intervalWorstMs ?? 0} ms`);
   if (Number.isFinite(o.fpsMotion ?? ep?.fpsMotion) || Number.isFinite(r.fpsMotion)) {
     lines.push(`Motion rate from picture holds · recorded ${motionRate(o.fpsMotion ?? ep?.fpsMotion)} · replay ${motionRate(r.fpsMotion)}. The frame rates above measure draw intervals.`);
+  }
+  if (o.webkitBegunLate > 0 || r.webkitBegunLate > 0) {
+    lines.push(`Late WebKit starts · recorded ${o.webkitBegunLate ?? 'unknown'} · replay ${r.webkitBegunLate ?? 'unknown'}. A late start alone cannot confirm a missed picture.`);
   }
   if (o.jetMotion || r.jetMotion || o.sceneAlerts || r.sceneAlerts || ['jets', 'fluid'].includes(ep?.print ?? o.print)) {
     for (const [label, data] of [['Recorded', o], ['Replay', r]]) {

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createLatencyMeter } from '../src/latency.js';
-import { createSyncMonitor } from '../src/vsync.js';
+import { createSyncMonitor, syncTitle } from '../src/vsync.js';
 import { createSkipLogger, SKIP_LOG_OUTBOX_KEY, SKIP_LOG_DEVICE_ID_KEY } from '../src/skip-log.js';
 import { collectDeviceInfo } from '../src/skip-log-format.js';
 import { createGpuFenceTracker } from '../src/gpu-monitor.js';
@@ -11,6 +11,61 @@ import { createPageMeter } from '../src/page-meter.js';
 import { createPageFidelity } from '../src/page-fidelity.js';
 
 const T60 = 1000 / 60;
+
+// The two clock readings retained in Safari #13628. The original has
+// no presentation feedback, so model recovery on the next refresh.
+test('Safari Play on Voronoi keeps a 26/27 ms clock burst separate from the skip charge', () => {
+  for (const late of [true, false]) {
+    const mon = createSyncMonitor({ late });
+    let t = 1000, before;
+    for (let i = 0; i < 60; i++) {
+      t = i === 36 ? t + 26 : i === 48 ? t + 27 : Math.round(1000 + i * T60);
+      if (i > 0) mon.handed(t, 1);
+      mon.frame('pattern', t, 60, 1);
+      if (i === 30) before = mon.windowMax(-1);
+    }
+    const after = mon.windowMax(before);
+    assert.equal(after.webkitBegunLate, late ? 2 : 0);
+    assert.equal(mon.stats().webkitBegunLate, after.webkitBegunLate);
+    assert.equal(mon.windowMax(after).webkitBegunLate, 0);
+    if (late) assert.match(syncTitle(mon.stats()), /2 late WebKit starts/);
+    else assert.doesNotMatch(syncTitle(mon.stats()), /late WebKit/);
+  }
+});
+
+for (const end of ['switch', 'wake', 'periodic', 'manual']) {
+  test('short WebKit late starts stay with the original episode on ' + end, async () => {
+    const mon = createSyncMonitor({ late: true });
+    let t = 1000, sig = '*532';
+    const sent = [];
+    const logger = createSkipLogger({
+      storage: makeMemoryStorage(), now: () => 100000 + t, perfNow: () => t,
+      attachLifecycle: end === 'periodic', maxEpisodeMs: 20, smoothPeriodicMs: 60000,
+      visitDwellMs: 0, flushDelayMs: 0, idleFlushDelayMs: 0,
+      search: '?skiplog=https://collector.test/log', send: (_, body) => sent.push(JSON.parse(body)),
+      getSync: mon.stats, getSyncCursor: mon.cursor, getSyncWindowMax: mon.windowMax,
+      getView: () => ({ sig, kind: 'S', print: 'chain', chart: 'globe', playing: end === 'periodic' }),
+    });
+    try {
+      logger.onViewChange('init');
+      for (let i = 0; i < 8; i++) {
+        t = 1000 + i * T60 + (i === 6 ? 6 : 0);
+        if (i) mon.handed(t, 1);
+        mon.frame('pattern', t, 60, 1);
+      }
+      assert.equal(mon.stats().webkitBegunLate, 1);
+      if (end === 'switch') { sig = '532'; logger.onViewChange('orbifold'); }
+      else if (end === 'periodic') await new Promise(resolve => setTimeout(resolve, 50));
+      else {
+        if (end === 'wake') { t += 62000; logger.recordEvent('idle-wake'); }
+        logger.flush('manual');
+      }
+      assert.deepEqual(sent.map(ep => [ep.sig, ep.frames, ep.skips, ep.diagnostics.webkitBegunLate]),
+        [['*532', 7, 0, 1]]); // Eight clock ticks enclose seven intervals.
+      assert.equal(logger.flush('marker').diagnostics.webkitBegunLate, 0);
+    } finally { logger.close(); }
+  });
+}
 
 // *432 Clocks, episodes 14943 and 14950. The stream clock has an
 // interval even when the browser has supplied no presentation evidence.

@@ -53,6 +53,7 @@ function createAggSlot(base) {
     anomalyEpisodes: 0,
     slowEpisodes: 0,
     longDrawGapEpisodes: 0,
+    webkitBegunLate: null,
     skips: 0,
     pops: 0,
     tierChanges: 0,
@@ -114,6 +115,7 @@ function accumulateSlot(slot, row, ep) {
   const isSlow = isSlowOrStalledEpisode(ep);
   if (isSlow) slot.slowEpisodes += 1;
   if (ep.longDrawGap) slot.longDrawGapEpisodes += 1;
+  if (Number.isFinite(ep.webkitBegunLate)) slot.webkitBegunLate = (slot.webkitBegunLate ?? 0) + ep.webkitBegunLate;
   slot.skips += Number(row.skips || 0);
   slot.pops += ep.pops || 0;
   slot.tierChanges += ep.tierChanges || 0;
@@ -228,6 +230,7 @@ function finalizeSlot(slot, includeDetails = false) {
     anomalyEpisodes: slot.anomalyEpisodes,
     slowEpisodes: slot.slowEpisodes,
     longDrawGapEpisodes: slot.longDrawGapEpisodes,
+    webkitBegunLate: slot.webkitBegunLate,
     skips: slot.skips,
     pops: slot.pops,
     tierChanges: slot.tierChanges,
@@ -469,6 +472,7 @@ export function buildSummary({
   let anomalyEpisodes = 0;
   let slowEpisodes = 0;
   let longDrawGapEpisodes = 0;
+  let webkitBegunLate = null;
   let directAnomalyEpisodes = 0;
   let ambiguousBlankAnomalyEpisodes = 0;
   let totalSkips = 0;
@@ -541,6 +545,7 @@ export function buildSummary({
     if (acVal > 0 || (deltaBlank && bfVal > 0)) anomalyEpisodes += 1;
     if (isSlowOrStalledEpisode(ep)) slowEpisodes += 1;
     if (ep.longDrawGap) longDrawGapEpisodes += 1;
+    if (Number.isFinite(ep.webkitBegunLate)) webkitBegunLate = (webkitBegunLate ?? 0) + ep.webkitBegunLate;
     if (acVal > 0) directAnomalyEpisodes += 1;
     if (acVal === 0 && bfVal > 0 && !deltaBlank) ambiguousBlankAnomalyEpisodes += 1;
     totalSkips += ep.skips;
@@ -851,6 +856,7 @@ export function buildSummary({
       anomalyEpisodes: 0,
       slowEpisodes: 0,
       longDrawGapEpisodes: 0,
+      webkitBegunLate: null,
       skips: 0,
       pops: 0,
       tierChanges: 0,
@@ -1017,6 +1023,7 @@ export function buildSummary({
       anomalyEpisodes,
       slowEpisodes,
       longDrawGapEpisodes,
+      webkitBegunLate,
       directAnomalyEpisodes,
       ambiguousBlankAnomalyEpisodes,
       totalSkips,
@@ -1553,7 +1560,7 @@ export function buildAgentReport({
         min1sFps: 'Minimum 1-second frame rate observed during active motion.',
         maxStallMs: 'Longest single frame or interaction stall duration in milliseconds.',
         onsetSkips: 'Skips occurring during gesture/motion onset.',
-        webkitBegunLate: 'Count of WebKit frames that began late relative to the display cadence.',
+        webkitBegunLate: 'Reported late WebKit frame starts. They can overlap skips and cannot confirm missed presentations.',
         gpuMetricsTimerSupported: 'Boolean indicating whether GPU disjoint timer queries are supported; gpuMsP50/P95/Max are null when unsupported.',
         shutterCoveredPct: 'Percentage of fast scrolling frames (>=3 px/step) covered by directional motion blur shutter.',
         imgSharpness: 'Empirical fine-gradient to macro-edge sharpness ratio measured from rendered pixels.',
@@ -1644,6 +1651,7 @@ export function buildAgentReport({
       anomalyEpisodes: k.anomalyEpisodes || 0,
       slowEpisodes: k.slowEpisodes || 0,
       longDrawGapEpisodes: k.longDrawGapEpisodes || 0,
+      webkitBegunLate: k.webkitBegunLate ?? null,
       directAnomalyEpisodes: k.directAnomalyEpisodes || 0,
       ambiguousBlankAnomalyEpisodes: k.ambiguousBlankAnomalyEpisodes || 0,
       skippedPct: k.skippedPct || 0,
@@ -1770,6 +1778,7 @@ export function buildAgentReport({
         totalBlankFrames: c.totalBlankFrames || 0,
         slowEpisodes: c.slowEpisodes || 0,
         longDrawGapEpisodes: c.longDrawGapEpisodes || 0,
+        webkitBegunLate: c.webkitBegunLate ?? null,
         frames: c.frames,
         skipRatePer1kFrames: c.skipRatePer1kFrames,
         avgFps: c.avgFps,
@@ -1898,6 +1907,9 @@ export function buildAgentMarkdown(report) {
     `- **Worst Delays:** handover ${k.worstHandoverMs} ms · work ${k.worstFrameWorkMs} ms · interval ${k.worstIntervalMs} ms · shownLate ${k.worstShownLateMs} ms`,
   ];
 
+  if (k.webkitBegunLate > 0) {
+    lines.push(`- **Late WebKit starts** · ${k.webkitBegunLate} reported. These can overlap skips. A late start alone cannot confirm a missed presentation.`);
+  }
   if (report.devices?.length) {
     lines.push('', '## Devices', '', '| Device | Class | Ops | Skips | Rate/1k | Worst Delay |', '|---|---|---:|---:|---:|---:|');
     for (const d of report.devices) {
