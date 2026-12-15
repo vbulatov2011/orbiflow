@@ -1,0 +1,187 @@
+import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
+import { section, errors, ok, openBare, rest } from '../harness.mjs';
+
+// ---- n-1214-131207: fast-spinning 3D surfaces show no sawtooth alias teeth or flank bands ----
+// Before per-moment arc-hull gather in blur3.js/gl3.js, a single straight-chord hull from t=0 to t=1
+// missed the outward-curved arc of spinning cone tips and let later moments overwrite earlier flanks
+// in wayFbo's depth buffer, triggering surfaceAliasRisk (5–6 teeth, 16–30 CSS px period) on 3333.
+section('his note of Mon 14 Dec 2026, 13:12 (n-1214-131207): spinning a 3D surface fast shows a smooth arc with no sawtooth teeth or stepped flank bands', async () => {
+  const err0 = errors.length;
+  const ready3 = (P) => P.waitForFunction(() => !!(window.orbiflow?.stage?.pose && window.orbiflow?.stage?.blurInfo), null, { timeout: 15000 });
+  const HASH_3333 = 'k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=0_2.7682030894_0.6110204499_-2.37970828&eye=2.532_0.748_1_-2.614&tab=surface';
+
+  // 1. Exact reported 3333 view across speeds (0.25..1.00 rad), axes (az, el, diag), dark & light themes,
+  //    plus 32-frame ground-truth accuracy check at dAz = 0.65.
+  const themeHits = [];
+  let truth = null;
+  for (const scheme of ['dark', 'light']) {
+    const dark = scheme === 'dark';
+    const { ctx, page: P } = await openBare(contextOf(pickDevices('laptop')[0], { colorScheme: scheme }), HASH_3333);
+    await ready3(P);
+    await rest(P);
+    const res = await P.evaluate(async ([isDark, wantTruth]) => {
+      const S = window.orbiflow.stage;
+      const v0 = { ...S.view };
+      let tick = performance.now() + 1000;
+      const hits = [];
+      let probed = 0;
+      for (const dAz of [0.25, 0.45, 0.65, 0.85, 1.00]) {
+        for (const [axis, v1] of [
+          ['az', { ...v0, az: v0.az + dAz }],
+          ['el', { ...v0, el: v0.el + dAz * 0.7 }],
+          ['diag', { ...v0, az: v0.az + dAz * 0.7, el: v0.el + dAz * 0.5 }],
+        ]) {
+          S.expose(v1, v0);
+          tick += 500;
+          const got = await new Promise((resolve) => {
+            let risk = null;
+            const started = S.probeAlias(tick, (r) => { risk = r; }, isDark);
+            if (!started) { resolve({ started: false, risk: null }); return; }
+            setTimeout(() => resolve({ started: true, risk }), 140);
+          });
+          if (got.started) probed++;
+          if (got.risk) hits.push({ dAz, axis, ...got.risk });
+        }
+      }
+      let tr = null;
+      if (wantTruth) {
+        const A = v0, B = { ...v0, az: v0.az + 0.65 };
+        const c = S.canvas, o = document.createElement('canvas');
+        o.width = c.width; o.height = c.height;
+        const g = o.getContext('2d', { willReadFrequently: true });
+        const bg = isDark ? '#131317' : '#ffffff';
+        const grab = () => { g.fillStyle = bg; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0); return g.getImageData(0, 0, o.width, o.height).data; };
+        S.expose(B); const sharp = grab().slice();
+        S.expose(B, A); const smear = grab().slice();
+        const N = 32, acc = new Float32Array(sharp.length);
+        for (let k = 0; k < N; k++) { S.expose(S.viewBetween(A, B, (k + 0.5) / N)); const d = grab(); for (let i = 0; i < d.length; i++) acc[i] += d[i]; }
+        let eS = 0, eB = 0, n = 0;
+        for (let i = 0; i < acc.length; i += 4) {
+          let dS = 0, dB = 0;
+          for (let j = 0; j < 3; j++) { const t = acc[i + j] / N; dS += Math.abs(sharp[i + j] - t); dB += Math.abs(smear[i + j] - t); }
+          if (dS > 6 || dB > 6) { n++; eS += dS / 3; eB += dB / 3; }
+        }
+        tr = { smearErr: eB / Math.max(1, n), sharpErr: eS / Math.max(1, n), n };
+      }
+      S.expose(v0);
+      return { probed, hits, tr };
+    }, [dark, dark]);
+    if (dark) truth = res.tr;
+    themeHits.push({ scheme, probed: res.probed, hits: res.hits });
+    await ctx.close();
+  }
+  ok(
+    themeHits.every((t) => t.probed >= 12 && t.hits.length === 0),
+    '3333 fast spins (0.25–1.00 rad across az, el, and diagonal, dark and light) report zero surface-alias teeth',
+    `(${themeHits.map((t) => `${t.scheme}: ${t.probed} probed, ${t.hits.length} hits`).join('; ')})`,
+  );
+  ok(
+    truth && truth.n > 50000 && truth.smearErr < 3.5 && truth.smearErr < truth.sharpErr / 8,
+    '3333 fast spin (0.65 rad) matches 32-frame ground truth across tips and flanks',
+    truth ? `(mean error ${truth.smearErr.toFixed(2)} of 255 vs sharp ${truth.sharpErr.toFixed(2)}, ${truth.n} px)` : '(no truth)',
+  );
+
+  // 2. Principle 0 sweep across distinct 3D surface families (cone bowls, handles, mirrors, open funnels, spherical, Euclidean)
+  //    Tilt the view (el=0.65, roll=1.2) so the upper outline swings across the screen during fast spins (not pinned on the Y-axis).
+  const FAMILIES = [
+    ['234567', 'k=234567&p=01a.a2b.b3c.c45&c=3.53323_-0.258_1/4.73155_0_0/4.29601_0_0&eye=0.4_0.65_1_1.2&tab=surface'],
+    ['o**', 'k=o**&eye=0.4_0.65_1_1.2&tab=surface'],
+    ['222i', 'k=222i&p=01a.a23&c=1.76275_0_0&eye=0.4_0.65_1_1.2&tab=surface'],
+    ['*iii', 'k=*iii&eye=0.4_0.65_1_1.2&tab=surface'],
+    ['2222', 'k=2222&eye=0.4_0.65_1_1.2&tab=surface'],
+    ['532', 'k=532&eye=0.4_0.65_1_1.2&tab=surface'],
+  ];
+  const famResults = [];
+  {
+    const { ctx, page: P } = await openBare(contextOf(pickDevices('laptop')[0]), FAMILIES[0][1]);
+    for (const [sig, hash] of FAMILIES) {
+      await P.evaluate((h) => { location.hash = h; }, hash);
+      await P.waitForTimeout(250);
+      await ready3(P);
+      await rest(P);
+      const r = await P.evaluate(async () => {
+        const S = window.orbiflow.stage;
+        const v0 = { ...S.view };
+        let tick = Math.max(window.__aliasTick || 0, performance.now()) + 1000;
+        const hits = [];
+        let probed = 0, maxMoments = 0, maxTaps = 0;
+        for (const d of [0.45, 0.65, 0.85]) {
+          S.expose({ ...v0, az: v0.az + d, el: v0.el + d * 0.35 }, v0);
+          const bi = S.blurInfo();
+          if (bi.moments > maxMoments) maxMoments = bi.moments;
+          if (bi.taps > maxTaps) maxTaps = bi.taps;
+          tick += 500;
+          const got = await new Promise((resolve) => {
+            let risk = null;
+            const started = S.probeAlias(tick, (x) => { risk = x; }, true);
+            if (!started) { resolve({ started: false, risk: null }); return; }
+            setTimeout(() => resolve({ started: true, risk }), 140);
+          });
+          if (got.started) probed++;
+          if (got.risk) hits.push({ d, ...got.risk });
+        }
+        window.__aliasTick = tick;
+        S.expose(v0);
+        return { probed, hits, maxMoments, maxTaps };
+      });
+      famResults.push({ sig, ...r });
+    }
+    await ctx.close();
+  }
+  ok(
+    famResults.every((r) => r.maxMoments >= 6 && r.hits.length === 0) && famResults.filter((r) => r.probed > 0).length >= 5,
+    'fast spins across hyperbolic bowls, handles, open funnels, plates, spherical and Euclidean surfaces show zero alias teeth',
+    `(${famResults.map((r) => `${r.sig}: K=${r.maxMoments} taps=${r.maxTaps} probed=${r.probed} hits=${r.hits.length}`).join('; ')})`,
+  );
+
+  // 3. Canonical device sweep (ipad-chrome and pixel-10) + real pointer fast fling anomaly check on 3333
+  const devResults = [];
+  for (const devId of ['ipad-chrome', 'pixel-10']) {
+    const { ctx, page: P } = await openBare(contextOf(pickDevices(devId)[0]), HASH_3333);
+    await ready3(P);
+    await rest(P);
+    const r = await P.evaluate(async () => {
+      const S = window.orbiflow.stage;
+      const v0 = { ...S.view };
+      S.expose({ ...v0, az: v0.az + 0.65 }, v0);
+      const bi = S.blurInfo();
+      const got = await new Promise((resolve) => {
+        let risk = null;
+        const started = S.probeAlias(performance.now() + 1000, (x) => { risk = x; }, true);
+        if (!started) { resolve({ started: false, risk: null }); return; }
+        setTimeout(() => resolve({ started: true, risk }), 150);
+      });
+      S.expose(v0);
+      // Real pointer fast drag + fling on #c3
+      const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect();
+      const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
+      window.orbiflow.fidelity?.reset?.();
+      const ev = (type, x, ts) => {
+        const e = new PointerEvent(type, { pointerId: 91, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: cy });
+        Object.defineProperty(e, 'timeStamp', { value: ts });
+        c3.dispatchEvent(e);
+      };
+      const t0 = performance.now();
+      ev('pointerdown', cx - 180, t0);
+      let sawSmear = false;
+      for (let i = 1; i <= 10; i++) {
+        ev('pointermove', cx - 180 + i * 36, t0 + i * 16);
+        await new Promise((res) => requestAnimationFrame(res));
+        if (S.blurInfo().blurActive && S.blurInfo().moments >= 4) sawSmear = true;
+      }
+      ev('pointerup', cx + 180, t0 + 165);
+      await new Promise((res) => setTimeout(res, 250));
+      const anoms = (window.orbiflow.fidelity?.get?.()?.anomalies || []).filter((a) => a.kind === 'surface-alias-risk');
+      return { moments: bi.moments, taps: bi.taps, ...got, sawSmear, flingAliasAnoms: anoms.length };
+    });
+    devResults.push({ devId, ...r });
+    await ctx.close();
+  }
+  ok(
+    devResults.every((r) => r.moments >= 6 && r.risk === null && r.sawSmear && r.flingAliasAnoms === 0),
+    'at iPad and Pixel 10 sizes, both fast exposures and real pointer flings smear cleanly with zero surface-alias-risk anomalies',
+    `(${devResults.map((r) => `${r.devId}: K=${r.moments} taps=${r.taps} probed=${r.started} risk=${r.risk ? 'HIT' : 'null'} flingSmear=${r.sawSmear} anoms=${r.flingAliasAnoms}`).join('; ')})`,
+  );
+
+  ok(errors.length === err0, 'no page error through the fast-spin surface sweep', errors.slice(err0).join('; '));
+}, 18);

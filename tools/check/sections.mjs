@@ -210,6 +210,7 @@ export const FILES = [
   'quality/the-qualitys-step-in-the-middle-of-a-drag-is-not-seen-nor.mjs',
   'ui/no-press-is-lost-principle-6-where-what-it-shuts-stands-in.mjs',
   'sphere3d/on-the-shape-an-open-end-is-one-piece-with-the-figure-it.mjs',
+  'sphere3d/fast-spin-surface-has-no-alias-teeth.mjs',
   'ui/on-every-kind-of-surface-at-each-of-his-screens-the-selector.mjs',
   'motion/a-frame-that-webkit-began-late-costs-no-picture-and-every.mjs',
   'meters/the-meter-looks-at-a-picture-that-moves-and-the-page-never.mjs',

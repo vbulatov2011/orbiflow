@@ -20,7 +20,7 @@ import { marked, markPath } from './marks.js';
 import { handleSilhouetteError } from './handle-faceting.js';
 import { cutBandStats } from './cut-band-jagged.js';
 import { createTurner, viewOf, azElRollOf, axesOf, qmul, qconj, qpow, qunit, flingVelocity, SPIN_TAU, SPIN_MIN, SPIN_MAX, SPIN_END, SPIN_TURN, SPIN_CATCH } from './turn.js';
-import { createBlur3, createGuard, MOST } from './blur3.js';
+import { createBlur3, createGuard, MOST, momentHullParts, hullSegmentCount, gatherTapCount } from './blur3.js';
 import { createSurfaceAliasProbe, upperTrack } from './surface-alias.js';
 import { perf as defaultPerf } from './perf.js';
 import { defineFlag, flag, onFlagsChange } from './flags.js';
@@ -784,7 +784,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     eye: new Float32Array(3), r: new Float32Array(3), u: new Float32Array(3), e: new Float32Array(3), f: new Float32Array(3), tg: new Float32Array(3),
     q: null, dist: 0,
   });
-  const _camCur = mkCamSlot(), _camStart = mkCamSlot(), _camMoment = mkCamSlot();
+  const _camCur = mkCamSlot(), _camStart = mkCamSlot(), _camMoment = mkCamSlot(), _camSeg0 = mkCamSlot(), _camSeg1 = mkCamSlot();
   const _scratchV = new Float32Array(16), _scratchLight = new Float32Array(3);
   const _scratchQ = [0, 0, 0, 1], _scratchTg = [0, 0, 0];
   const _lastA = { q: null, dist: 0, tg: new Float32Array(3), t: 0, shape: 0, w: 0, h: 0 };
@@ -1495,7 +1495,52 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // Save the cameras actually painted. Interpolation scratch is reused
   // during the exposure, so replaying it later can give a different path.
   const exposureVP = Array.from({ length: MOST }, () => new Float32Array(16));
+  function drawHullScene(usePosePrev, u) {
+    drawHullSpheres(hullMesh, cachedBallDraws, prevBalls, true, usePosePrev, u);
+    if (pi > 0) { gl.uniform4f(u.uBall, 0, 0, 0, 0); gl.bindVertexArray(pvao); gl.drawElements(gl.TRIANGLES, pi, gl.UNSIGNED_INT, 0); }
+    drawHullSpheres(beadMesh, cachedBeads, prevBeads, false, usePosePrev, u);
+  }
   function expose(start, K, taps, small, usePosePrev = false) {
+    if (small && K >= 2 && !usePosePrev && blur.perMoment) {
+      // Per-moment arc-hull gather in linear RGBA16F: each moment k smears ONLY its own picture along its own
+      // local 1/K velocity (no cross-time depth overwriting on turning flanks, no chord sagitta gaps at tips).
+      const sq = start.q, cq = cam.q;
+      const dotQ = sq && cq ? Math.min(1, Math.abs(sq[0] * cq[0] + sq[1] * cq[1] + sq[2] * cq[2] + sq[3] * cq[3])) : 1;
+      const parts = momentHullParts(K, 2 * Math.acos(dotQ));
+      const u = blur.prog.u;
+      if (perfHooks) perfHooks.startSpan(spanDraw);
+      try {
+        let segA = start;
+        for (let k = 0; k < K; k++) {
+          const moment = eyeBetween(start, cam, (k + 0.5) / K, cam.P, _camMoment);
+          const segB = k === K - 1 ? cam : eyeBetween(start, cam, (k + 1) / K, cam.P, (k & 1) ? _camSeg1 : _camSeg0);
+          if (K >= 4) exposureVP[k].set(moment.VP);
+          paint(moment, true, k === 0);
+          blur.resolve();
+          if (parts === 2) {
+            blur.hullSmall(moment, segA.VP, true, 2);
+            drawHullScene(false, u);
+            blur.hullSmall(segB, moment.VP, false, 2);
+            drawHullScene(false, u);
+          } else {
+            blur.hullSmall(segB, segA.VP, true, 1);
+            drawHullScene(false, u);
+          }
+          gl.bindVertexArray(null);
+          blur.gatherMoment(taps, k);
+          segA = segB;
+        }
+      } finally {
+        if (perfHooks) perfHooks.endSpan(spanDraw, gl3Finish);
+      }
+      if (perfHooks) perfHooks.startSpan(spanBlur);
+      try {
+        blur.present(K);
+      } finally {
+        if (perfHooks) perfHooks.endSpan(spanBlur, gl3Finish);
+      }
+      return;
+    }
     if (perfHooks) perfHooks.startSpan(spanDraw);
     try {
       for (let k = 0; k < K; k++) {
@@ -1509,13 +1554,29 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     }
     if (perfHooks) perfHooks.startSpan(spanBlur);
     try {
-      blur.hull(cam, start.VP, usePosePrev);
+      const sq = start.q, cq = cam.q;
+      const dotQ = sq && cq ? Math.min(1, Math.abs(sq[0] * cq[0] + sq[1] * cq[1] + sq[2] * cq[2] + sq[3] * cq[3])) : 1;
+      const segs = hullSegmentCount(K, 2 * Math.acos(dotQ), usePosePrev);
       const u = blur.prog.u;
-      drawHullSpheres(hullMesh, cachedBallDraws, prevBalls, true, usePosePrev, u);
-      if (pi > 0) { gl.uniform4f(u.uBall, 0, 0, 0, 0); gl.bindVertexArray(pvao); gl.drawElements(gl.TRIANGLES, pi, gl.UNSIGNED_INT, 0); }
-      drawHullSpheres(beadMesh, cachedBeads, prevBeads, false, usePosePrev, u);
-      gl.bindVertexArray(null);
-      blur.gather(taps, K, small);
+      if (segs <= 1) {
+        blur.hull(cam, start.VP, usePosePrev, true, 1);
+        drawHullScene(usePosePrev, u);
+        gl.bindVertexArray(null);
+        blur.gather(taps, K, small, K);
+      } else {
+        // Segmented arc hull: cover the curved path of each 1/segs step and encode the exact 1/K local tangent
+        // displacement so fast-spinning tips stay inside wayFbo with no chord sagitta gap or detached end slivers.
+        const stepScale = segs / K;
+        let prev = start;
+        for (let m = 0; m < segs; m++) {
+          const next = m === segs - 1 ? cam : eyeBetween(start, cam, (m + 1) / segs, cam.P, (m & 1) ? _camSeg1 : _camSeg0);
+          blur.hull(next, prev.VP, false, m === 0, stepScale);
+          drawHullScene(false, u);
+          prev = next;
+        }
+        gl.bindVertexArray(null);
+        blur.gather(taps, K, small, 1);
+      }
     } finally {
       if (perfHooks) perfHooks.endSpan(spanBlur, gl3Finish);
     }
@@ -1705,6 +1766,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       const step = STEP * Math.max(1, w / Math.max(1, rectW));
       K = !usePosePrev && blur.many ? Math.max(1, Math.min(guard.most, Math.ceil(far / step))) : 1;
       small = coarse = !usePosePrev && blur.small && (K >= 2 || !guard.fine || (coarse && far >= 0.6 * step));
+      taps = gatherTapCount(taps, far, K, small, blur.mw, w);
     } else coarse = false;
     gpuFence.poll();
     if (warming) {

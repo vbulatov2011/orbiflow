@@ -15554,3 +15554,34 @@ press Play. The Drops are smeared along the way they move, with no copies, and t
 - **11** — Verified live via `npm run gate:webkit -- --build` (`14/14` pass), 3-section Chromium ratchet (`14/14` pass, `valid: true`), `130/130` unit tests, and inspected full-window BEFORE/AFTER macOS WebKit stills; **not tried** in interactive visible Safari GUI on his laptop.
 
 **Waiting for his look** in Safari on his M5 laptop, [∗532 Scrolls](https://yaroslavvb.github.io/orbiflow/#k=*532&print=scrolls&marks=0&v=-0.1662525_-0.8014687_0.552114_0.1586761&z=0.92&eye=2.855_-0.429_1_-2.475&rate=8) (both `marks=0` and `marks=1`).
+
+## Mon 14 Dec 2026, 13:12, follow-up — [n-1214-131207](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-131207) (Hub #193)
+
+> Feedback for UrbiFlow when I'm quickly spinning the 333 sheep; there's artifacts, strange artifact, or moire at
+> the very top of the bowl.
+
+**Telemetry & repro.** Original note and telemetry (episode 15930, M5 Max Chrome, `3333`, `eye=2.532_0.748_1_-2.614`, build `9e24c1c`) stand at the 13:12 entry above; `#113` (`8e5b6fd`) added the `surface-alias-risk` meter (`src/surface-alias.js`). Reproducing his exact `3333` Surface view in headless Chromium (`laptop` `1705x1082 @ 2x`, dark) on `9661272` confirmed the exact fault:
+- `dAz = 0.45`: `surfaceAliasRisk = { aliasTeeth: 6, aliasPeriodPx: 16.48, aliasContrast: 9 }` (`K=6, taps=12, travel=430.5`)
+- `dAz = 0.65`: `surfaceAliasRisk = { aliasTeeth: 6, aliasPeriodPx: 23.28, aliasContrast: 10 }` (`K=6, taps=12, travel=596.7`)
+- `dAz = 0.85`: `surfaceAliasRisk = { aliasTeeth: 5, aliasPeriodPx: 30.25, aliasContrast: 8 }` (`K=6, taps=12, travel=738.7`)
+- Visual inspection of BEFORE still (`dAz=0.65`) showed 6 razor-sharp sawtooth teeth along the curved top/right/bottom cone tips AND 5–6 vertical stepped flank bands on the bottom-left cone flank.
+
+**Class.** Fast rotational shutter aliasing on every 3D Surface figure (hyperbolic cone bowls, handles, mirrors, open fading ends, spherical, and Euclidean surfaces) across spin speeds (`0.25–1.00 rad`), axes (`az`, `el`, `diag`), themes (dark & light), and devices (`laptop`, `ipad-chrome`, `pixel-10`).
+
+**Root cause & built (`agy/perf-visuals-w4`).**
+1. **Why the teeth and flank bands appeared.** `src/blur3.js` + `src/gl3.js` previously accumulated `K <= 6` raw discrete moments into `sum`, rendered ONE straight-chord hull from `t = 0` to `t = 1` into `wayFbo`, and ran a single post-gather capped at `16` taps (`taps = 12`). On a fast curved rotation: (a) the middle moments bow outward past the straight chord (e.g. `47 px` sagitta at `dAz = 0.65`), leaving spinning tips outside `wayFbo` (`d = 0`) so raw discrete teeth showed unblurred; (b) sharing one `wayFbo` depth buffer across the whole exposure let a closer later moment's slower front face overwrite an earlier moment's faster silhouette velocity on turning flanks, creating vertical staircase bands; and (c) `12` taps undersampled fast `1/K` steps (`23–35` `sum` texels).
+2. **Per-moment arc-hull gather in linear RGBA16F (`src/blur3.js`, `src/gl3.js`).** Allocated `waySmallFbo` at `(B.mw, B.mh)` alongside `sumFbo`, raised `GATHER_FS` cap to `MAX_TAPS = 32` with adaptive `gatherTapCount(...)`, added `momentHullParts(K, angleRad)` (splitting a moment's hull into two half-steps `[k/K, (k+0.5)/K]` and `[(k+0.5)/K, (k+1)/K]` with `uStepScale = 2` whenever `angleRad / K > 0.05`, reducing chord sagitta `< 0.25` texels even at `1.0 rad`), gathered each moment `k`'s `little` texture along its own `waySmall` into linear `sumFbo` (`gl.ONE, gl.ONE` additive blending, zero cross-time depth overwriting), and presented `sum / K` onto the full canvas in one 1-tap `PRESENT_FS` pass (cutting full-res gather texture fetches by `3.5–4x` while keeping `MOST = 6`, `createGuard`, `K = 1` full-res sharp slow turns, `usePosePrev` morph blur, and fading-end brightness intact).
+3. **BEFORE → AFTER measurements:**
+   - `3333` `laptop` dark (`dAz = 0.25, 0.45, 0.65, 0.85, 1.00` × `az/el/diag`): `5–6` alias teeth (`16.5–30.3 CSS px`) → **`0` alias teeth (`null`)** on all 15/15 exposures; `32`-frame ground-truth error at `dAz = 0.65`: **`2.23 / 255`** vs sharp `35.55 / 255` (`16x` closer; `338,854` pixels compared); `surface-visualizer-rotation-and-blur` `234567` error `2.03 / 255` vs `23.90 / 255`.
+   - Live macOS WebKit (`openWebKit`, `ipad-chrome` `2752x1788`): `3333` `dAz = 0.45, 0.65, 0.85` all `risk: null` (`K=6, taps=22..32`); 40 continuous fast-spin frames ran in `653 ms` (**`16.32 ms/frame` = `60 fps`**).
+
+- **0** — Swept `3333` across `0.25–1.00 rad` × `az/el/diag` × dark/light, 6 additional 3D surface families (`234567`, `o**`, `222i`, `*iii`, `2222`, `532`), real pointer flings, and canonical `laptop`/`ipad-chrome`/`pixel-10` profiles (`tools/check/sphere3d/fast-spin-surface-has-no-alias-teeth.mjs`), plus unit tests in `test/surface-alias-shutter.test.js`.
+- **1** — Preserved `MOST = 6`, `createGuard`, `B.end(k, K)`, `K = 1` fine slow-turn sharpness, `usePosePrev` pose-morph hull, `#labels3` mark smearing, and fading-end brightness (`>= 99%` on `∗∞∞∞` and open-end surfaces).
+- **3** — Visually inspected full-window BEFORE (`before-3333-surface-moire.png`), AFTER (`after-3333-surface-moire.png`), and 48-frame ground truth (`truth-3333.png`) on `3333` at `dAz = 0.65`: all 6 sawtooth teeth on top/right/bottom cone tips and all vertical staircase bands on the bottom-left flank are gone and match the 48-frame reference.
+- **4** — Verified at canonical `tools/lib/devices.mjs` profiles (`laptop`, `ipad-chrome`, `pixel-10`) in Chromium and `ipad-chrome` in macOS WebKit.
+- **7** — Strict scope: only `src/blur3.js`, `src/gl3.js`, `test/surface-alias-shutter.test.js`, `tools/check/sphere3d/fast-spin-surface-has-no-alias-teeth.mjs`, `tools/check/sections.mjs`, and `REQUESTS.md`; `test/by-case.test.js` (`306 <= 310`, 0 new hits) and `test/collector-guard.test.js` (`8/8`) pass.
+- **8** — Per-moment gather runs at `800x508` (`406K` px) followed by a 1-tap `PRESENT_FS` pass at full resolution instead of 12–32 taps at `3410x2164` (`7.38M` px), keeping zero per-frame allocations (2 pre-allocated `_camSeg0`/`_camSeg1` slots) and `60 fps` (`16.32 ms/f`) in macOS WebKit at iPad size.
+- **10** — Verified directly against the `#113` `surface-alias-risk` meter (`S.probeAlias` and live `fidelity` anomalies during real pointer flings): `5–6` teeth BEFORE → `0` AFTER.
+- **11** — Checked via `37/37` unit tests, `26/26` Chromium ratchet checks across 4 `sphere3d` sections (`valid: true`), live macOS WebKit (`ipad-chrome`), and BEFORE/AFTER visual inspection; **not tried** on physical M5 Chrome GUI, M4 iPad, or Pixel 10.
+
+**Waiting for his look** on his M5 laptop Chrome, [3333 Surface](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=0_2.7682030894_0.6110204499_-2.37970828&eye=2.532_0.748_1_-2.614&tab=surface).

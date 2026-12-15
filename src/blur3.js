@@ -6,16 +6,37 @@ import { GLSL_HEAD, QUAD_VS, SRGB_GLSL as GL_SRGB_GLSL } from './gl-utils.js';
 
 const DMAX = 1024;      // max encoded motion displacement (16-bit signed: 1/32 px resolution)
 export const MOST = 6;  // max moments per exposure
+export const MAX_TAPS = 32; // max gather taps per exposure
 const SMALL = 800;      // longest side of offscreen multi-moment FBOs, px
 
+/** How many half-steps cover one K-th moment's hull without chord sagitta leaving its silhouette outside waySmall. */
+export function momentHullParts(K, angleRad) {
+  return K > 0 && angleRad / K > 0.05 ? 2 : 1;
+}
+
+/** How many local hull segments cover a K-moment camera turn without chord sagitta leaving tips outside wayFbo. */
+export function hullSegmentCount(K, angleRad, usePosePrev = false) {
+  if (usePosePrev || !(K > 1)) return 1;
+  if (!(angleRad > 0.05)) return K;
+  return Math.max(K, Math.min(2 * K, Math.ceil(angleRad / 0.05)));
+}
+
+/** Gather taps needed to sample one K-th segment of `sum` without aliasing between adjacent moments. */
+export function gatherTapCount(baseTaps, travelPx, K, small, srcW, dstW) {
+  const base = Math.max(4, Math.min(MAX_TAPS, baseTaps | 0));
+  if (!small || !(K >= 2) || !(travelPx > 0) || !(dstW > 0)) return base;
+  const segTexels = (travelPx / K) * (Math.max(1, srcW) / dstW);
+  return Math.max(base, Math.min(MAX_TAPS, Math.ceil(segTexels * 1.25)));
+}
+
 const HULL_VS = `${GLSL_HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=4) in vec3 aPrevPos;
-uniform mat4 uVP; uniform mat4 uVPs; uniform vec4 uBall; uniform vec4 uPrevBall; uniform int uUsePrev; uniform vec3 uRight; uniform vec3 uUp; uniform vec2 uHalf;
+uniform mat4 uVP; uniform mat4 uVPs; uniform vec4 uBall; uniform vec4 uPrevBall; uniform int uUsePrev; uniform vec3 uRight; uniform vec3 uUp; uniform vec2 uHalf; uniform float uStepScale;
 out vec2 vD;
 void main() {
   vec3 n = uBall.w > 0.0 ? aPos : aNrm, world = uBall.w > 0.0 ? uBall.xyz + uBall.w * aPos : aPos;
   vec3 prevWorld = uUsePrev == 0 ? world : (uBall.w > 0.0 ? uPrevBall.xyz + uPrevBall.w * aPos : aPrevPos);
   vec4 a = uVP * vec4(world, 1.0), b = uVPs * vec4(prevWorld, 1.0);
-  vD = (a.xy / a.w - b.xy / b.w) * uHalf;
+  vD = (a.xy / a.w - b.xy / b.w) * uHalf * uStepScale;
   // Trailing surface side stretches back to prevWorld so the gather covers swept ground
   gl_Position = dot(vec2(dot(n, uRight), dot(n, uUp)), vD) < 0.0 ? b : a;
 }`;
@@ -38,8 +59,11 @@ vec4 encodePremul(vec4 lin) {
 const ADD_FS = `${GLSL_HEAD}uniform highp sampler2D uSrc; out vec4 o;
 ${SRGB_GLSL}
 void main() { o = toLinPremul(texelFetch(uSrc, ivec2(gl_FragCoord.xy), 0)); }`;
+const PRESENT_FS = `${GLSL_HEAD}uniform highp sampler2D uSrc; uniform vec2 uInv; uniform float uScale; out vec4 o;
+${SRGB_GLSL}
+void main() { o = encodePremul(texture(uSrc, gl_FragCoord.xy * uInv) * uScale); }`;
 const GATHER_FS = `${GLSL_HEAD}uniform highp sampler2D uSrc; uniform highp sampler2D uWay;
-uniform vec2 uInv; uniform vec2 uSmall; uniform vec2 uSpan; uniform int uTaps; uniform float uScale; uniform int uLinear;
+uniform vec2 uInv; uniform vec2 uSmall; uniform vec2 uSpan; uniform int uTaps; uniform float uScale; uniform int uLinear; uniform int uEncode;
 out vec4 o;
 ${SRGB_GLSL}
 vec2 wayAt(ivec2 p) {
@@ -59,18 +83,24 @@ void main() {
     if (l > best) { best = l; d = di; }
   }
   if (best < 0.0025) {
-    vec4 t = texture(uSrc, px * uInv) * uScale;
-    o = uLinear == 1 ? encodePremul(t) : t;
+    vec4 t = texture(uSrc, px * uInv);
+    if (uEncode == 1) {
+      vec4 s = t * uScale;
+      o = uLinear == 1 ? encodePremul(s) : s;
+    } else {
+      o = (uLinear == 1 ? t : toLinPremul(t)) * uScale;
+    }
     return;
   }
   vec4 acc = vec4(0.0);
   float n = float(uTaps);
-  for (int i = 0; i < 16; i++) {
+  for (int i = 0; i < ${MAX_TAPS}; i++) {
     if (i >= uTaps) break;
     vec4 t = texture(uSrc, (px + mix(uSpan.x, uSpan.y, (float(i) + 0.5) / n) * d) * uInv);
     acc += uLinear == 1 ? t : toLinPremul(t);
   }
-  o = encodePremul(acc * (uScale / n));
+  vec4 lin = acc * (uScale / n);
+  o = uEncode == 1 ? encodePremul(lin) : lin;
 }`;
 
 /**
@@ -186,18 +216,19 @@ export function createGuard(watch = 60, late = 5, calm = 300) {
  */
 export function createBlur3(gl, compile, opts = {}) {
   const perfHooks = opts && opts.perf ? opts.perf : null;
-  const B = { ok: false, small: false, many: false, prog: null, w: 0, h: 0, mw: 0, mh: 0 };
-  let gather = null, adder = null;
-  try { B.prog = compile(HULL_VS, HULL_FS); gather = compile(FULL_VS, GATHER_FS); adder = compile(FULL_VS, ADD_FS); } catch (e) { B.error = String(e.message || e); B.size = B.take = B.begin = B.end = B.hull = B.gather = () => {}; return B; }
+  const B = { ok: false, small: false, many: false, perMoment: false, prog: null, w: 0, h: 0, mw: 0, mh: 0 };
+  let gather = null, adder = null, present = null;
+  try { B.prog = compile(HULL_VS, HULL_FS); gather = compile(FULL_VS, GATHER_FS); adder = compile(FULL_VS, ADD_FS); present = compile(FULL_VS, PRESENT_FS); } catch (e) { B.error = String(e.message || e); B.size = B.take = B.begin = B.end = B.resolve = B.hull = B.hullSmall = B.gatherMoment = B.present = B.gather = () => {}; return B; }
   gl.useProgram(adder.p); gl.uniform1i(adder.u.uSrc, 0);
+  gl.useProgram(present.p); gl.uniform1i(present.u.uSrc, 0);
   gl.useProgram(gather.p); gl.uniform1i(gather.u.uSrc, 0); gl.uniform1i(gather.u.uWay, 1);
   gl.useProgram(null);
   const fine = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
   const samples = Math.max(0, Math.min(4, gl.getParameter(gl.MAX_SAMPLES) | 0));
   const tri = gl.createVertexArray();
   let textures = [], buffers = [], frames = [], cw0 = 0, ch0 = 0, sw = 0, sh = 0;
-  let shot = null, way = null, wayFbo = null, msFbo = null, little = null, littleFbo = null, sum = null, sumFbo = null;
-  let wayCapOk = null, msCapOk = null, littleCapOk = null, sumCapOk = null;
+  let shot = null, way = null, wayFbo = null, waySmall = null, waySmallFbo = null, msFbo = null, little = null, littleFbo = null, sum = null, sumFbo = null;
+  let wayCapOk = null, waySmallCapOk = null, msCapOk = null, littleCapOk = null, sumCapOk = null;
   const tex = (w, h, filter, format = gl.RGBA8) => {
     const t = gl.createTexture(); textures.push(t);
     gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h);
@@ -238,12 +269,17 @@ export function createBlur3(gl, compile, opts = {}) {
     msFbo = B.ok ? frame(B.mw, B.mh, null, true, samples, msCapOk, (ok) => { msCapOk = ok; }) : null;
     littleFbo = msFbo ? frame(B.mw, B.mh, little, false, 0, littleCapOk, (ok) => { littleCapOk = ok; }) : null;
     B.small = !!littleFbo;
-    sum = sumFbo = null;
+    sum = sumFbo = waySmall = waySmallFbo = null;
     if (fine && B.small) {
       sum = tex(B.mw, B.mh, gl.LINEAR, gl.RGBA16F);
       sumFbo = frame(B.mw, B.mh, sum, false, 0, sumCapOk, (ok) => { sumCapOk = ok; });
+      if (sumFbo) {
+        waySmall = tex(B.mw, B.mh, gl.NEAREST);
+        waySmallFbo = frame(B.mw, B.mh, waySmall, true, 0, waySmallCapOk, (ok) => { waySmallCapOk = ok; });
+      }
     }
     B.many = !!sumFbo;
+    B.perMoment = !!(sumFbo && waySmallFbo);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.bindRenderbuffer(gl.RENDERBUFFER, null); gl.bindTexture(gl.TEXTURE_2D, null);
   };
   B.take = () => {
@@ -253,10 +289,13 @@ export function createBlur3(gl, compile, opts = {}) {
     gl.bindTexture(gl.TEXTURE_2D, null);
   };
   B.begin = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, msFbo); gl.viewport(0, 0, B.mw, B.mh); };
-  B.end = (k, K) => {
-    // (the samples of each pixel made one)
+  B.resolve = () => {
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, msFbo); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, littleFbo);
     gl.blitFramebuffer(0, 0, B.mw, B.mh, 0, 0, B.mw, B.mh, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  };
+  B.end = (k, K) => {
+    // (the samples of each pixel made one)
+    B.resolve();
     if (K >= 2) {
       // (added to the sum: the first laid down as it is, the rest on top; B.begin already set viewport to B.mw x B.mh)
       gl.bindFramebuffer(gl.FRAMEBUFFER, sumFbo);
@@ -272,31 +311,71 @@ export function createBlur3(gl, compile, opts = {}) {
       gl.bindTexture(gl.TEXTURE_2D, null);
     }
   };
-  B.hull = (cam, VPs, usePrev = false) => {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, wayFbo);
-    gl.viewport(0, 0, sw, sh);
-    // (nothing drawn: no way gone. 32768 in each pair of bytes)
-    gl.clearColor(128 / 255, 0, 128 / 255, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+  const hullInto = (fbo, w, h, halfX, halfY, cam, VPs, usePrev, clear, stepScale) => {
     const u = B.prog.u;
-    gl.useProgram(B.prog.p);
+    if (clear) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.viewport(0, 0, w, h);
+      // (nothing drawn: no way gone. 32768 in each pair of bytes)
+      gl.clearColor(128 / 255, 0, 128 / 255, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+      gl.useProgram(B.prog.p);
+      gl.uniform2f(u.uHalf, halfX, halfY);
+      if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
+    }
     gl.uniformMatrix4fv(u.uVP, false, cam.VP); gl.uniformMatrix4fv(u.uVPs, false, VPs);
     gl.uniform1i(u.uUsePrev, usePrev ? 1 : 0);
     gl.uniform4f(u.uPrevBall, 0, 0, 0, 0);
-    gl.uniform3fv(u.uRight, cam.r); gl.uniform3fv(u.uUp, cam.u); gl.uniform2f(u.uHalf, B.w / 2, B.h / 2);
-    if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
+    gl.uniform3fv(u.uRight, cam.r); gl.uniform3fv(u.uUp, cam.u);
+    if (u.uStepScale) gl.uniform1f(u.uStepScale, stepScale);
   };
-  B.gather = (taps, K, small) => {
-    const n = Math.max(4, Math.min(16, taps | 0)), u = gather.u;
+  B.hull = (cam, VPs, usePrev = false, clear = true, stepScale = 1) => hullInto(wayFbo, sw, sh, B.w / 2, B.h / 2, cam, VPs, usePrev, clear, stepScale);
+  B.hullSmall = (cam, VPs, clear = true, stepScale = 1) => hullInto(waySmallFbo, B.mw, B.mh, B.mw / 2, B.mh / 2, cam, VPs, false, clear, stepScale);
+  B.gatherMoment = (taps, k) => {
+    const n = Math.max(4, Math.min(MAX_TAPS, taps | 0)), u = gather.u;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sumFbo);
+    gl.viewport(0, 0, B.mw, B.mh);
+    gl.disable(gl.DEPTH_TEST);
+    if (k > 0) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); } else gl.disable(gl.BLEND);
+    gl.useProgram(gather.p); gl.bindVertexArray(tri);
+    gl.uniform1i(u.uTaps, n);
+    gl.uniform2f(u.uInv, 1 / B.mw, 1 / B.mh); gl.uniform2f(u.uSmall, 1, 1);
+    gl.uniform2f(u.uSpan, -0.5, 0.5); gl.uniform1f(u.uScale, 1);
+    gl.uniform1i(u.uLinear, 0); gl.uniform1i(u.uEncode, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, waySmall);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, little);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
+    gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
+  };
+  B.present = (K) => {
+    const u = present.u;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, B.w, B.h);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    gl.useProgram(present.p); gl.bindVertexArray(tri);
+    gl.uniform2f(u.uInv, 1 / B.w, 1 / B.h); gl.uniform1f(u.uScale, 1 / K);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sum);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('blurPasses', 1);
+    gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.enable(gl.DEPTH_TEST);
+  };
+  B.gather = (taps, K, small, spanDiv = K) => {
+    const n = Math.max(4, Math.min(MAX_TAPS, taps | 0)), u = gather.u;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, B.w, B.h);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     gl.useProgram(gather.p); gl.bindVertexArray(tri);
     gl.uniform1i(u.uTaps, n);
     gl.uniform2f(u.uInv, 1 / B.w, 1 / B.h); gl.uniform2f(u.uSmall, sw / B.w, sh / B.h);
-    // (each of the K moments stands in the middle of its own K-th of the exposure: half a gap to either side)
-    gl.uniform2f(u.uSpan, -0.5 / K, 0.5 / K); gl.uniform1f(u.uScale, 1 / K);
-    gl.uniform1i(u.uLinear, small && K >= 2 ? 1 : 0);
+    // (each of the K moments stands in the middle of its own K-th of the exposure: half a gap to either side;
+    // when segmented hulls already encode one K-th step per segment, spanDiv is 1)
+    gl.uniform2f(u.uSpan, -0.5 / spanDiv, 0.5 / spanDiv); gl.uniform1f(u.uScale, 1 / K);
+    gl.uniform1i(u.uLinear, small && K >= 2 ? 1 : 0); gl.uniform1i(u.uEncode, 1);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, way);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, !small ? shot : K < 2 ? little : sum);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
