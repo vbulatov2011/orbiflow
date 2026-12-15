@@ -5,7 +5,7 @@ import { QUAD_VS } from './gl-utils.js';
 import {
   GLSL_HDR, WALL_UBO_GLSL, HYP_MINKOWSKI_GLSL, clampVelGLSL, blendInkIntoCurGLSL,
   buildCatmull5TapGLSL, buildSeep8TapGLSL, worstWallGLSL, overWallXYGLSL,
-  E_SYM_MATS_GLSL, E_SYM_UNIFORMS_GLSL,
+  E_SYM_MATS_GLSL,
 } from './fluid-shaders-common.js';
 export { QUAD_VS, WALL_UBO_GLSL };
 
@@ -60,8 +60,7 @@ int foldCode(vec4 f) {
 
 const WORST_WALL_GLSL = worstWallGLSL('worstWallSim') + overWallXYGLSL('overWallSim');
 
-function euclidVoronoiGLSL(refExpr, clampY = false) {
-  const yOp = clampY ? 'uvk.y = clamp(uvk.y, 0.001, 0.999);' : 'uvk.y = fract(uvk.y);';
+function euclidVoronoiGLSL(refExpr) {
   return `
     vec2 bestUv = uv;
     float bestD2 = 1e9;
@@ -80,7 +79,7 @@ function euclidVoronoiGLSL(refExpr, clampY = false) {
       vec2 dc = duv.x * uE1 + duv.y * uE2;
       float d2 = dot(dc, dc);
       if (d2 < bestD2) { bestD2 = d2; bestUv = uvk; bestK = k; }
-    }${clampY ? ` // ${yOp}` : ''}`;
+    }`;
 }
 
 const FOLD_SIM_PREAMBLE_GLSL = `

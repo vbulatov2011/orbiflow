@@ -1912,7 +1912,6 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const activeMovingTouch = ctx.activeMovingTouch;
   const DYE_RES = ctx.DYE_RES;
   const simTime = ctx.simTime;
-  const maxDH = Math.max(ctx.domHx, ctx.domHy);
 
   const activePlayOrPaintH = !!(frame.playing || frame.painting);
   let hypPlan = computeHypChildPlan(chart, { W, H, uhpAngle, zoom, G });

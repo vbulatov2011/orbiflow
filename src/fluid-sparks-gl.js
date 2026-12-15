@@ -533,7 +533,6 @@ export function createSparkSystem(deps) {
     readSpecks,
     shownDye: (dyeRead) => (sparkShow && sparkLit && litFbo ? litFbo : dyeRead),
     isOk: () => sparkOk,
-    isLit: () => sparkLit,
     getStats: (currentDomain) => ({
       sparks: { on: sparkOk, alive: count(), born: sparkBorn, lit: sparkLit },
       specks: { on: sparkOk && speckN > 0 && !(currentDomain && currentDomain.kind === 'S'), n: speckWant },

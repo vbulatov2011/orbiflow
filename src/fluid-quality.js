@@ -161,7 +161,6 @@ export function computeSphereChildPlan(chart, { W = 800, H = 600, zoom = 1, peir
     Lscr = peirceToS2(-g.ox, -g.oy);
     const eps = 1e-3;
     const px = peirceToS2(-g.ox + eps, -g.oy);
-    const py = peirceToS2(-g.ox, -g.oy + eps);
     const d1 = [px[0] - Lscr[0], px[1] - Lscr[1], px[2] - Lscr[2]];
     const d1p = [d1[0] - dot3(d1, Lscr) * Lscr[0], d1[1] - dot3(d1, Lscr) * Lscr[1], d1[2] - dot3(d1, Lscr) * Lscr[2]];
     e1Scr = norm3(d1p);

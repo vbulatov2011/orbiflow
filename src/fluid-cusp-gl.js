@@ -685,9 +685,6 @@ export function createFluidCuspGL(gl, { dev: devGiven = null, isPhone = false, g
 
   return {
     count: () => activeCount,
-    simSize: () => [SIM_W, SIM_H],
-    dyeSize: () => [DYE_W, DYE_H],
-    sRange: () => [CUSP_S_MIN, CUSP_S_MAX],
     pressureIters: PRESSURE_ITERS,
     lastWrittenFbo: () => lastFbo,
     setPerf(p) { perfHooks = p || null; },

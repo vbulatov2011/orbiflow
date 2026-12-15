@@ -617,7 +617,6 @@ export function createFluidSphereZoomGL(
     pressureIters: PRESSURE_ITERS,
     isSplatReady: () => !!(splatVelP && splatDyeP),
     isSuppressed: () => suppressedByMotion,
-    shutFade: () => sphereShutFade,
     isShutFaded: () => sphereShutFade <= 0.01,
     setTuning(t = null) {
       baseMethods.setTuning(t);

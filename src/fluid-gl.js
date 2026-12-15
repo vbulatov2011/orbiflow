@@ -32,7 +32,6 @@ import {
   createFbo as createFboGl,
   createDoubleFbo as createDoubleFboGl,
   deleteFbo as deleteFboGl,
-  deleteDoubleFbo as deleteDoubleFboGl,
   stageProgramSpec as stageProgramSpecGl,
   finalizeStagedProgram as finalizeStagedProgramGl,
   cleanupStagedPrograms as cleanupStagedProgramsGl,
@@ -55,7 +54,6 @@ import {
   SPARK_N, SPECK_N, SPARK_EMITTERS, SPARK_LOOK, SPECK_LOOK, ROSETTE_INK_OUT,
   sparkLifePart, speckLifePart, createSparkSystem,
 } from './fluid-sparks-gl.js';
-import { resolveViscosityTuning } from './fluid-quality.js';
 import { detectDevice, toColMajor3, DEFAULT_E_SYMS, buildFallbackBurst, POWERVR_D_RE } from './fluid-gl-programs.js';
 import { createCuspState, readCuspCadence as readCuspCadenceRaw } from './fluid-gl-cusps.js';
 import { createHoldGL, HOLD_PROGRAMS, HOLD_RATE as HOLD_RATE_DEFAULT, HOLD_RATE_S } from './fluid-hold-gl.js';
@@ -309,7 +307,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       setSpecks: () => ({ ...SPECK_LOOK, tint: [...SPECK_LOOK.tint] }),
       readSpecks: () => [],
       setPerf: () => {},
-      setKnobGetter: () => {},
       finishGl: () => {},
       queueSplat: () => {},
       burst: () => {},
@@ -366,8 +363,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     setDomainModeUniforms: (u, skip) => setDomainModeUniforms(u, skip),
     blit: (targetFbo, w, h) => blit(targetFbo, w, h),
     setViewportCache: (w, h) => { curVpW = w; curVpH = h; },
-    createFbo: (...a) => createFbo(...a),
-    createDoubleFbo: (...a) => createDoubleFbo(...a),
     ensureRemapP: () => ensureRemapP(),
     domainBox: (d) => domainBox(d),
     getMaxFoldSteps: () => MAX_FOLD_STEPS,
@@ -1504,7 +1499,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get ready() { return ready; }, get lost() { return lost; }, get active() { return active; },
     get perfHooks() { return perfHooks; },
     get spanSplat() { return spanSplat; }, get spanPressure() { return spanPressure; },
-    get spanAdvect() { return spanAdvect; }, get spanRender() { return spanRender; },
+    get spanAdvect() { return spanAdvect; },
     get hasParallelCompile() { return hasParallelCompile; }, get glGpuClass() { return glGpuClass; },
     // THE SEAM (step 0 of the levers' wave): the device as views of src/device-profile.js, beside the names the engine
     // has. `dev` is under the class the engine goes by (`viewedAs`, above); `devGl` under the class of its GL context;
@@ -1535,9 +1530,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get foldSimFbo() { return foldSimFbo; }, get foldDyeFbo() { return foldDyeFbo; },
     get shutSharpFbo() { return shutSharpFbo; }, get shutTmpFbo() { return shutTmpFbo; }, get shutTmpSrgb() { return shutTmpSrgb; },
     get displayUvFmt() { return displayUvFmt; }, get displayUvCuspFmt() { return displayUvCuspFmt; },
-    get sphereGL() { return sphereGL; }, get cuspGL() { return cuspGL; }, veil,
+    get cuspGL() { return cuspGL; }, veil,
     get zoomGL() { return zoomGL; }, get hypZoomGL() { return hypZoomGL; }, get sphereZoomGL() { return sphereZoomGL; },
-    get remapP() { return remapP; }, get bakeFoldP() { return bakeFoldP; },
+    get bakeFoldP() { return bakeFoldP; },
     get batchSplatVelP() { return batchSplatVelP; }, get batchSplatDyeP() { return ensureBatchSplatDyeP(); },
     get ink() { return ensureInkGL(); }, ensureInkP,
     get syncVelP() { return syncVelP; }, get curlP() { return curlP; }, get vorticityP() { return vorticityP; },
@@ -1588,7 +1583,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     isReady: () => ready && !lost,
     isActive: () => active && ready && !lost,
     setPerf: bindPerf,
-    setKnobGetter(fn) { knobsGetter = typeof fn === 'function' ? fn : null; },
     setPaintShine(pts) { paintShinePts = Array.isArray(pts) ? pts : []; },
     finishGl: finishFluidGl,
 

@@ -481,7 +481,6 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
   const formatName = rgba16f ? (r16f ? 'R16F/RGBA16F' : 'RGBA16F') : 'RGBA8';
 
-  const SIM_KEYS = ['bakeFoldP', 'splatVelP', 'syncVelP', 'curlP', 'vorticityP', 'divP', 'pressureP', 'gradSubP', 'advectVelP'];
   const SIM_SPECS = [
     [BAKE_FOLD_SPEC, BAKE_FOLD_FS], [SPLAT_VEL_SPEC, SPLAT_VEL_FS], [SYNC_VEL_SPEC, SYNC_VEL_FS],
     [CURL_SPEC, CURL_FS], [VORTICITY_SPEC, VORTICITY_FS], [DIVERGENCE_SPEC, DIVERGENCE_FS],
