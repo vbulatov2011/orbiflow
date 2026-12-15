@@ -343,8 +343,13 @@ The headline at the top is the day in one line, for example
   Each recording counts once in the headline and has an inspector link under each matching
   check. The second list keeps measurements with no corresponding alert, including a blank
   probe, a peak ghosting score of at least 0.4, a soft or blurry grade, missing generator
-  marks, or a surface or cut warning. They are reasons to look, independent of notes and
-  grades. A sample cannot establish what was on the display between readings.
+  marks, or a surface or cut warning. Uneven movement during a drag, wheel gesture,
+  zoom or animation appears under detector alerts even when the draw clock is regular.
+  The last list separates browser timing from picture warnings. It shows held or
+  co-presented pairs, long gaps in presentation timestamps and unusual rounded
+  intervals from the older timing grid. The grid cannot date an event. Late timers,
+  pressure alone and missing timestamps do not qualify. A sample cannot establish
+  what was on the display between readings.
 - **Play at 4x**, last night's lab.
   - Its rows are the cells: the views his notes named first, with the note's time; then his most used; then the
     rotation's prints × charts. Two notes on one cell (two views of the same class, print, chart and pace) keep a

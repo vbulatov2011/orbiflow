@@ -7,11 +7,14 @@ import { visibleReading } from './notes.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
 import { surfaceAliasCounts, describeAliasCrops } from './surface-alias.mjs';
+import { eventSpacing, timingEvidence } from './presentation.mjs';
 import { slimGeneratorMarks } from './generator-marks.mjs';
 
 // Only retained detector names. A timer gap by itself says nothing about
 // what the viewer saw. Never carry arbitrary anomaly text into this list.
 const alerts = new Map(Object.entries({
+  'drag-cadence-jerk': 'Uneven drag movement', 'wheel-cadence-jerk': 'Uneven wheel movement',
+  'zoom-cadence-jerk': 'Uneven zoom movement', 'motion-cadence-jerk': 'Uneven movement',
   'blank-screen': 'Blank picture', 'content-vanished': 'Loss of contrast',
   'partial-blank': 'Partly blank picture', 'white-swath': 'White strip',
   'sampled-scene-pulse': 'Brightness pulse in sampled images',
@@ -32,6 +35,11 @@ const alerts = new Map(Object.entries({
 function signals(e) {
   const kinds = new Set((e.anom ?? []).filter(k => alerts.has(k)));
   const readings = [], details = new Map();
+  const motion = e.motionModes?.['motion-cadence-jerk'];
+  if (kinds.has('motion-cadence-jerk') && Array.isArray(motion)) {
+    const modes = motion.filter(m => ['play', 'coast', 'turn', 'slide', 'drag', 'zoom', 'wheel'].includes(m));
+    if (modes.length) details.set('motion-cadence-jerk', [...new Set(modes)].join(', '));
+  }
   const add = (label, detail, ...related) => {
     const key = related.find(k => kinds.has(k));
     if (key) details.set(key, detail);
@@ -57,6 +65,27 @@ function signals(e) {
   return { kinds, readings, details };
 }
 
+// Browser presentation timestamps are supporting evidence. They cannot
+// establish a visual defect, a cause or a number of missed refreshes.
+const count = n => Number.isSafeInteger(n) && n >= 0;
+function browserTiming(e) {
+  const rows = [], p = e.presentation;
+  if (p && count(p.pairs) && count(p.held) && count(p.lost) && p.held + p.lost > 0 && p.held + p.lost <= p.pairs) {
+    const { pairs, held, lost } = p;
+    const spacing = eventSpacing(p.spacing, held + lost);
+    rows.push(['Held or co-presented pairs', timingEvidence({ pairs, held, lost, spacing })]);
+  } else if (e.by === 'shown' && e.drawHz === 60 && Array.isArray(p?.bins) &&
+      p.bins.length === 5 && p.bins.every(count) && (p.bins[0] || p.bins[3] || p.bins[4])) {
+    rows.push(['Rounded intervals of 0 ms or at least 25 ms', timingEvidence({ bins: p.bins }).replace(/\.$/, '')]);
+  }
+  if (e.anom?.includes('shown-freeze')) {
+    const context = e.anom.includes('tab-return') ? 'tab return in the same episode'
+      : e.anom.includes('cold-start-hitch') ? 'startup in the same episode' : 'cause unknown';
+    rows.push(['Long gap between presentation timestamps', context]);
+  }
+  return rows;
+}
+
 function replay(e, config) {
   const view = [e.sig, e.print, e.chart].filter(s => typeof s === 'string' && /^[a-z0-9.FO×∗∞*•|_-]{1,48}$/i.test(s)).join(' · ');
   const device = config.devices.find(d => d.key === e.devKey)?.key ?? 'other';
@@ -68,7 +97,7 @@ export function visualAlerts(date, episodes, config) {
   const { fromMs, toMs } = dayBounds(date, config);
   const page = splitOf(config) === 'page' ? primaryPage(config).key : null;
   const seen = new Set(), groups = new Map();
-  let checked = 0, omitted = 0, flagged = 0, measuredOnly = 0;
+  let checked = 0, omitted = 0, flagged = 0, measuredOnly = 0, timingOnly = 0;
   for (const e of episodes) {
     if (!Number.isSafeInteger(e?.id) || e.id < 1 || seen.has(e.id) || !Number.isSafeInteger(e.ts) ||
         e.ts < fromMs || e.ts >= toMs || countedSkips(e, config).whole || !visibleReading(e) ||
@@ -80,19 +109,22 @@ export function visualAlerts(date, episodes, config) {
     checked++;
     if (e.anomaliesOmitted > 0) omitted++;
     const { kinds, readings, details } = signals(e);
-    if (!kinds.size && !readings.length) continue;
+    const timing = browserTiming(e);
+    if (!kinds.size && !readings.length && !timing.length) continue;
     const row = replay(e, config);
-    const put = (key, label, detail) => {
-      if (!groups.has(key)) groups.set(key, { label, alert: alerts.has(key), rows: [] });
+    const put = (key, label, detail, isTiming = false) => {
+      if (!groups.has(key)) groups.set(key, { label, alert: alerts.has(key), ...(isTiming && { timing: true }), rows: [] });
       groups.get(key).rows.push(detail ? { ...row, detail } : row);
     };
     if (kinds.size) flagged++;
-    else measuredOnly++;
+    else if (readings.length) measuredOnly++;
+    else timingOnly++;
+    for (const [label, detail] of timing) put(label, label, detail, true);
     for (const k of kinds) put(k, alerts.get(k), details.get(k));
     for (const r of readings) put(r.label, r.label, r.detail);
   }
   const list = [...groups.values()].sort((a, b) => Number(b.alert) - Number(a.alert) ||
     a.rows.length - b.rows.length || a.label.localeCompare(b.label));
   for (const group of list) group.rows.sort((a, b) => b.ts - a.ts || b.id - a.id);
-  return { date, checked, flagged, measuredOnly, omitted, groups: list };
+  return { date, checked, flagged, measuredOnly, timingOnly, omitted, groups: list };
 }

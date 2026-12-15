@@ -681,6 +681,14 @@ Play at ×4 in headless Chrome, read on the page's own meters (DESIGN-v3 §6c, �
 Summary: `{date, generatedAt, episodes, builds, devices: {<devKey>: DeviceSummary}, views, notes, blindSpots, regressions, fixQueue, excluded, pages, labs, labPrev, recheck, live, main, cells, requests, play4x, leak, telemetry, run}` (v3 adds `pages`, `requests`, `play4x` and `leak`).
 - `builds`: `{live, tested, resolved, staleHours, stale: {<devKey>: share}, offMain, staleNotes, staleRef: 'newest'|'main'}`.
 - `notes`: `{count, byCategory, caught, missed, detector, items: Note[]}`.
+- `visualAlerts` holds `{date, checked, flagged, measuredOnly, timingOnly, omitted, groups}`.
+  Use visible, attended episodes on the headline page with zero recorded skips and pops.
+  Each episode counts once in the first matching category, in order of explicit detector
+  alert (including uneven movement), measured warning, browser timing evidence. A group
+  links every matching episode, including overlaps. A timing group has `timing: true`.
+  Earlier files without `timingOnly` keep their original counts. An explicit presentation
+  freeze can coexist with startup or a tab return. Neither rounded bins nor missing
+  samples can establish how many refreshes were missed.
 - `loadChecks` holds rises where high-pressure episodes contributed skips and neither the measured
   lower-pressure sample nor all episodes remaining after removing known high pressure meet the frame
   and rise thresholds. Unknown readings stay unknown. Those entries leave `regressions`. A `load-check`

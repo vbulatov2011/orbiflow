@@ -2,42 +2,16 @@
 // None of these entries leaves this process.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFidelityTracker } from '../src/fidelity.js';
 import { compactReportForStorage } from '../src/skip-log-format.js';
 import { createSkipLogger } from '../src/skip-log.js';
 import { createSkipMeterAudit } from '../src/skip-meter-audit.js';
-import { createSyncMonitor } from '../src/vsync.js';
-import { normalizeIngestPayload } from '../collector/src/stats-ingest.js';
-import { rowToEpisode } from '../collector/src/stats-episodes.js';
+import { returnMeasurement } from '../tools/jerk-daily/lib/return-reading.mjs';
+import { dailyReport, reportDetector, throughCollector, visit } from './support/visual-report.js';
+import { viewportFault } from '../src/viewport-fidelity.js';
+import { matchingClips } from '../tools/jerk-daily/lib/notes.mjs';
+import { pick } from '../tools/lib/devices.mjs';
 import { listed } from '../src/surface-views.js';
-
-function visit(view = {}, extra = {}) {
-  let now = 1000, chart = 'disc';
-  const sent = [], sync = createSyncMonitor({ targetHz: 60 });
-  const tracker = createFidelityTracker({ nowFn: () => now,
-    onPop: () => logger.onPopsChanged(), onAnomaly: () => logger.onAnomalyChanged() });
-  const logger = createSkipLogger({
-    now: () => 1797272834000 + now, perfNow: () => now,
-    search: '?skiplog=https://collector.test/ingest', attachLifecycle: false,
-    batchDelayMs: 0, idleFlushDelayMs: 0, flushDelayMs: 1000,
-    getFidelity: () => tracker.get({ episode: true }), getSync: () => sync.stats(),
-    resetFidelityWindow: () => tracker.resetReportWindow(),
-    resetImageWindow: tracker.resetImageWindow,
-    getView: () => ({ sig: '2*32', kind: 'H', print: 'jets', chart, zoom: 1, tier: 0, url: '#k=2*32', ...view }),
-    getAddressHash: () => view.url || '',
-    send: (_endpoint, body) => sent.push(JSON.parse(body)),
-    ...extra,
-  });
-  logger.onViewChange('init');
-  return { tracker, logger, sent, sync, tick: (ms = 1000 / 60) => now += ms,
-    change: () => { chart = 'uhp'; logger.onViewChange('chart'); } };
-}
-
-function throughCollector(episode, compact = false) {
-  const result = normalizeIngestPayload(JSON.stringify(episode));
-  assert.ok(result.ok, result.error);
-  return rowToEpisode(result.items[0].episode, null, { compact });
-}
+import { createJetMotion, PICTURE_BYTES, PICTURE_COUNT } from '../src/jet-motion.js';
 
 test('an earlier counter update seals once with zero to nine new draws, including before a view change', () => {
   for (const frames of [0, 1, 9, 10]) for (const switchView of [false, true]) {
@@ -759,5 +733,103 @@ test('an idle restart retires a quiet image but keeps pending visual evidence', 
       assert.equal(record.imageSamples, alert ? 1 : 0);
       assert.equal(record.anomalyCount, alert ? 1 : 0);
     } finally { logger.close(); }
+  }
+});
+
+// No note, whole skip or second detector should be needed for a warning.
+function checkWarning({ full, compact, alerts }, label) {
+  for (const row of [full, compact]) assert.deepEqual([alerts.checked, row.skips, row.pops], [1, 0, 0]);
+  assert.deepEqual(alerts.groups.map(g => [g.label, g.rows.map(r => r.id)]), label ? [[label, [42]]] : []);
+}
+
+test('ranked Jets and Scrolls drags with perfect frame timing still report uneven steps without a note', () => {
+  for (const view of [{ sig: '642', print: 'jets', chart: 'disc' }, { sig: '442', print: 'scrolls', chart: 'plane' }]) {
+    for (const uneven of [false, true]) {
+      const result = reportDetector(view, ({ tracker, tick }) => {
+        for (let i = 0; i < 20; i++) {
+          const stepPx = uneven ? (i % 2) * 24 : 12;
+          tracker.sampleDragCadence({ t: tick(), holding: true, moving: stepPx > 0, stepPx, dtMs: 1000 / 60 });
+        }
+        assert.equal(tracker.get().anomalies.some(a => a.kind === 'drag-cadence-jerk'), uneven);
+      }, { frames: 20 });
+      checkWarning(result, uneven ? 'Uneven drag movement' : null);
+    }
+  }
+});
+
+test('one brightness pulse on a fixed Jets camera reaches the daily report independently of frame rate', () => {
+  for (const pulse of [false, true]) {
+    let emit;
+    const jetMotion = createJetMotion({ emit: (k, d) => emit(k, d) });
+    const result = reportDetector({ sig: 'x', chart: 'projdisc', print: 'jets', kind: 'S' }, ({ tracker, tick }) => {
+      emit = tracker.recordAnomaly;
+      const pixels = new Uint8Array(PICTURE_BYTES * PICTURE_COUNT);
+      for (let i = 0; i < PICTURE_COUNT; i++) {
+        const t = tick(), base = i * PICTURE_BYTES;
+        jetMotion.frame(t, 'sphere', true, 800, 600, true);
+        const req = jetMotion.picture(t, true, 800, 600);
+        for (let k = 0; k < PICTURE_BYTES; k += 4)
+          pixels.fill((k % 8 ? 100 : 20) + i + (pulse && i >= 6 ? 9 : 0), base + k, base + k + 3);
+        if (i + 1 === PICTURE_COUNT) req.receive(pixels);
+      }
+      assert.equal(tracker.get().anomalies.some(a => a.kind === 'sampled-scene-pulse'), pulse);
+    }, { frames: PICTURE_COUNT, action: 'zoom', jetMotion });
+    checkWarning(result, pulse ? 'Brightness pulse in sampled images' : null);
+  }
+});
+
+test('a moved half-plane reports the clipped edge on the correct pane, once across both histories', () => {
+  const [{ viewport: { width, height } }] = pick('laptop');
+  const box = { width, height, top: 0, left: 0, right: width, bottom: height };
+  for (const dy of [0, 2, 42, -42]) {
+    const { full, compact } = reportDetector({ sig: 'i*i', print: 'jets', chart: 'uhp', mode: 'pattern',
+      url: '#k=i*i&chart=uhp&print=jets' }, ({ tracker, tick }) => {
+      const detail = viewportFault({ pane: 'pattern', viewportW: width, viewportH: height, slot: box,
+        stage: box, canvases: [{ ...box, top: dy, bottom: height + dy }], fixed: true });
+      if (detail) tracker.noteViewportFault({ ...detail, t: tick() });
+      else tracker.noteViewportFit('pattern');
+    });
+    for (const row of [full, compact]) {
+      const hits = (pane, edge) => matchingClips(row, { pane, edges: [edge], overflow: true });
+      assert.equal(hits('pattern', 'bottom'), +(dy > 4));
+      assert.equal(hits('pattern', 'top'), +(dy < -4));
+      assert.equal(hits('surface', 'bottom'), 0);
+      if (Math.abs(dy) > 4) {
+        assert.equal(row.viewportClips.length, 1);
+        assert.equal(row.viewportClips[0].offsetPx, Math.abs(dy));
+      } else assert.equal(row.patternViewportFits, 1);
+    }
+  }
+});
+
+test('Jets counter follow-ups keep submitted and pending counts separate on the disc and stereo chart', () => {
+  const note = { category: 'jerk', symptoms: ['skips'], meterMissedClaim: true };
+  for (const view of [{ sig: '2*32', chart: 'disc', kind: 'H' }, { sig: '332', chart: 'stereo', kind: 'S' }]) {
+    for (const pending of [false, true]) {
+      const audit = createSkipMeterAudit(() => 'on');
+      const st = { frames: 0, skips: 0, events: [] };
+      const v = visit({ ...view, print: 'jets', url: '#k=' + view.sig + '&chart=' + view.chart + '&print=jets' }, {
+        hostname: 'yaroslavvb.github.io', getSync: () => st, resetSkipMeterWindow: audit.resetWindow,
+        getSkipMeter: () => audit.snapshot(st.skips, 287),
+      });
+      try {
+        v.logger.recordAction('drag');
+        audit.submitted(0, 90);
+        audit.changed(0, ++st.skips, 200);
+        if (!pending) audit.submitted(1, 210);
+        v.tick(287);
+        st.frames = 17;
+        v.logger.flush('marker');
+        const { full, compact } = dailyReport(v.sent[0]);
+        for (const row of [full, compact]) {
+          const reading = returnMeasurement(note, {}, [row]);
+          assert.equal(row.skips, 1);
+          assert.equal(row.chart, view.chart);
+          assert.equal(reading.episodeId, 42);
+          assert.match(reading.detail, pending ? /canvas 0 · pending 87 ms/ : /canvas 1 · 1 counter update/);
+          assert.match(reading.detail, /does not establish display time/);
+        }
+      } finally { v.logger.close(); }
+    }
   }
 });

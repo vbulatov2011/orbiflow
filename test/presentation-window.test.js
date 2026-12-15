@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { dailyReport, visit } from './support/visual-report.js';
 import { createSyncMonitor } from '../src/vsync.js';
 import { createSkipLogger } from '../src/skip-log.js';
 import { compactReportForStorage, summarizeSkipReports } from '../src/skip-log-format.js';
@@ -224,4 +225,30 @@ test('do not infer losses from rest, untrusted clocks, 120 Hz touch bursts, or a
   c.draw(0, 120, true, 1);
   const native = c.mon.getPresentation();
   assert.deepEqual([native.pairs, native.held, native.lost, native.samples[0].dueMs], [13, 0, 1, 8.33]);
+});
+
+test('browser pairs on 442 Scrolls reach daily timing separately from skips and missing timestamps', () => {
+  for (const kind of ['held', 'lost', 'gaps', 'smooth']) {
+    const { mon, draw, time } = run();
+    const start = mon.stats().frames;
+    const v = visit({ sig: '442', kind: 'E', print: 'scrolls', chart: 'plane' }, {
+      hostname: 'yaroslavvb.github.io', perfNow: time, now: () => 1797272834000 + time(),
+      getSync: () => ({ ...mon.stats(), frames: mon.stats().frames - start, skips: 0 }),
+      getPresentation: mon.getPresentation, resetPresentation: mon.resetPresentation,
+    });
+    try {
+      v.logger.recordAction('drag');
+      draw(kind === 'held' ? 3 : kind === 'lost' ? 0 : 2, 60, kind !== 'gaps');
+      draw();
+      v.logger.flush('marker');
+      const { full, compact, alerts } = dailyReport(v.sent[0]);
+      const expected = +(kind === 'held' || kind === 'lost');
+      for (const row of [full, compact]) {
+        assert.equal(row.skips, 0);
+        if (kind !== 'smooth') assert.equal(row.presentation[kind], 1);
+      }
+      assert.deepEqual([alerts.checked, alerts.flagged, alerts.timingOnly], [1, 0, expected]);
+      if (expected) assert.deepEqual(alerts.groups[0].rows.map(e => e.id), [42]);
+    } finally { v.logger.close(); }
+  }
 });

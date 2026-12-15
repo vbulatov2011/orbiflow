@@ -10,46 +10,89 @@ import { decode, shift, settle } from '../src/model.js';
 import { CHARTS, chartGeom, project, unproject } from '../src/chart.js';
 import { inv, rot, tx, mul } from '../src/hyp.js';
 import { pick } from '../tools/lib/devices.mjs';
+import { figureSample } from '../tools/jerk-daily/lib/notes.mjs';
+import { reportDetector } from './support/visual-report.js';
 
 const fourHandles = 'k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8243916748_0.7416255448_-2.9318342775';
 
+function movingLayout(viewport, chart, { pop, copyCheck, layoutCheck, tick }) {
+  // At the recorded position the top of the half-plane and most of
+  // Klein's disc can be empty. Use a central figure for these controls.
+  const m = decode(chart === 'disc' ? fourHandles : 'k=3333&p=01a.a23&c=2.63392_0_0'), base = baseFluidDomain(m);
+  const { width, height } = viewport, g = chartGeom(chart, width, height);
+  const disc = { chart, hypGeom: () => g, rect: () => viewport, toScreen: p => project(g, p), toPoint: (x, y) => unproject(g, x, y) };
+  const ctx = { setTransform() {}, clearRect() {}, beginPath() {}, fill() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {} };
+  let travel = rot(0), slip = rot(0), walks = 0;
+  const view = createClocksView({
+    canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null,
+    getDisc: () => disc, foldedToPiece: () => mul(picToDomMatrix(m, base).M, inv(slip)),
+    cameraTravel: () => travel,
+    cameraMark: () => { walks++; const M = travel; travel = rot(0); return { M, serial: 1 }; },
+    pop, copyCheck, layoutCheck, requestFrame: () => 1, cancelFrame() {},
+  });
+  view.setOn(true, chart === 'disc');
+  view.sync();
+  const step = tx(0.004);
+  function move(slipped = false) {
+    tick?.();
+    if (slipped) slip = tx(0.075);
+    shift(m, step); settle(m); travel = mul(step, travel); view.sync();
+  }
+  return { view, move, get walks() { return walks; } };
+}
+
 test('the Scrolls layout sees a jump during a small step before the next walk, without a pixel readback', () => {
   for (const { id, viewport } of pick('ipad-chrome,pixel-10')) for (const chart of CHARTS) {
-    // At the recorded position the top of the half-plane and most of
-    // Klein's disc can be empty. Use a central figure for these controls.
-    const m = decode(chart === 'disc' ? fourHandles : 'k=3333&p=01a.a23&c=2.63392_0_0'), base = baseFluidDomain(m);
-    const { width, height } = viewport, g = chartGeom(chart, width, height);
-    const disc = { chart, hypGeom: () => g, rect: () => viewport, toScreen: p => project(g, p), toPoint: (x, y) => unproject(g, x, y) };
-    const ctx = { setTransform() {}, clearRect() {}, beginPath() {}, fill() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {} };
     const events = [], label = id + ' ' + chart;
-    let travel = rot(0), slip = rot(0), walks = 0;
-    const view = createClocksView({
-      canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null,
-      getDisc: () => disc, foldedToPiece: () => mul(picToDomMatrix(m, base).M, inv(slip)),
-      cameraTravel: () => travel,
-      cameraMark: () => { walks++; const M = travel; travel = rot(0); return { M, serial: 1 }; },
-      pop: d => events.push(d), requestFrame: () => 1, cancelFrame() {},
-    });
-    view.setOn(true, chart === 'disc');
-    view.sync();
+    const layout = movingLayout(viewport, chart, { pop: d => events.push(d) });
+    const { view, move } = layout;
     if (chart !== 'disc') {
       view.seek(0); view.seek(1.5); view.seek(2);
       assert.equal(events.length, 0, 'changing Clocks fill is not a change of layout');
-    }
-    const step = tx(0.004);
-    function move() {
-      shift(m, step); settle(m); travel = mul(step, travel); view.sync();
     }
     for (let i = 0; i < 6; i++) move();
     assert.ok(view.state(0).drawn, label);
     assert.equal(events.length, 0, label);
     // Same camera step, but a slipped registration of the picture in its tile.
-    const before = walks;
-    slip = tx(0.075);
-    move();
+    const before = layout.walks;
+    move(true);
     assert.equal(events[0]?.kind, 'local-figure-pop', label);
     assert.ok(events[0].px > 10 && events[0].copies > 0, label);
-    if (chart === 'disc') assert.equal(walks, before, label);
+    if (chart === 'disc') assert.equal(layout.walks, before, label);
+  }
+});
+
+test('the daily figure reading distinguishes a slipped Scrolls layout from the same quiet drag', () => {
+  const { viewport } = pick('ipad-chrome')[0];
+  const view = { sig: 'oooo', print: 'scrolls', chart: 'disc', mode: 'pattern', url: '#' + fourHandles };
+  for (const slipped of [false, true]) {
+    const { full, compact, entry } = reportDetector(view, ({ tracker, tick }) => {
+      const layout = movingLayout(viewport, view.chart, {
+        tick,
+        copyCheck: aligned => tracker.noteCopyCheck(aligned),
+        layoutCheck: checked => tracker.noteLayoutCheck(checked),
+        pop(d) {
+          if (d.kind === 'local-figure-pop') tracker.noteLocalFigurePop({ ...d, source: view.print });
+          else tracker.noteTransition('scrolls-copies', {
+            abrupt: true, score: Math.min(1, 0.25 + (d.px || 0) / 40), source: view.print,
+            copies: d.copies, px: d.px, lost: d.lost, gained: d.gained,
+          });
+        },
+      });
+      for (let i = 0; i < 6; i++) layout.move();
+      layout.move(slipped);
+    }, { frames: 7 });
+    const count = slipped ? 1 : 0;
+    assert.equal(entry.pops, count);
+    if (slipped) assert.ok(entry.popEvents[0].px > 10 && entry.popEvents[0].copies > 0);
+    for (const e of [full, compact]) {
+      assert.ok(e.layoutChecks > 0 && e.figureChecks > 0);
+      assert.equal(e.skips, 0);
+      assert.equal(e.anom.includes('local-figure-pop'), slipped);
+      assert.equal(e.popKinds['local-figure-pop'] ?? 0, count);
+      // Both histories record the blink. The verdict should count it once.
+      assert.deepEqual(figureSample(e), { alerts: count, compared: true, incomplete: false });
+    }
   }
 });
 

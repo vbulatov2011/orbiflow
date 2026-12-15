@@ -73,3 +73,52 @@ test('inspector links and pressure use only the selected recording, without copy
   assert.match(part, /CPU pressure unknown/);
   assert.match(part, /CPU pressure serious/);
 });
+
+test('uneven motion stays visible with no whole skip and is distinct from a slow timer', () => {
+  const kinds = ['drag-cadence-jerk', 'wheel-cadence-jerk', 'zoom-cadence-jerk', 'motion-cadence-jerk'];
+  const tally = report([
+    ...kinds.map(k => ({ anom: [k, k] })),
+    { anom: ['drag-cadence-jerk', 'moderate-ghosting'] },
+    { anom: ['motion-cadence-jerk'], motionModes: { 'motion-cadence-jerk': ['coast', 'play', 'coast', 'private'] } },
+    { anom: ['freeze-stall', 'cold-start-hitch', 'shown-gap', 'noop-click'] },
+    { anom: [], loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'critical' } },
+  ]);
+  assert.equal(tally.flagged, 6);
+  assert.equal(tally.measuredOnly, 0);
+  assert.equal(tally.groups.length, 5);
+  assert.equal(tally.groups.flatMap(g => g.rows).length, 7);
+  assert.equal(tally.groups.flatMap(g => g.rows).find(r => r.id === 6).detail, 'coast, play');
+  assert.ok(!JSON.stringify(tally).includes('private'));
+});
+
+test('separate presentation evidence counts each episode once without promoting a timing gap to a picture fault', () => {
+  const timed = { pairs: 60, held: 2, lost: 0, spacing: { intervals: 1, within1s: 1, maxMs: 800 } };
+  const old = { by: 'shown', drawHz: 60, presentation: { bins: [0, 5, 77, 1, 0] } };
+  const tally = report([
+    { anom: [], presentation: timed }, { anom: [], ...old },
+    { anom: ['shown-freeze', 'tab-return'] },
+    { anom: ['drag-cadence-jerk'], presentation: timed },
+    { anom: [], presentation: timed, ghost: 0.7 },
+    { anom: ['shown-freeze'], presentation: { pairs: 3, held: 0, lost: 1 } },
+  ]);
+  assert.deepEqual([tally.checked, tally.flagged, tally.measuredOnly, tally.timingOnly], [6, 1, 1, 4]);
+  const details = id => tally.groups.filter(g => g.timing).flatMap(g => g.rows.filter(r => r.id === id).map(r => r.detail));
+  assert.match(details(1)[0], /2 held.*60 timed pairs.*800 ms/);
+  assert.match(details(2)[0], /1 at 25 ms.*rounded.*spacing unknown/);
+  assert.match(details(3)[0], /tab return/);
+  assert.equal(details(6).length, 2);
+  assert.ok(details(6).some(x => /1 lost/.test(x)));
+  const summary = JSON.parse(readFileSync(new URL('../fixtures/summary-sample.json', import.meta.url)));
+  summary.visualAlerts = { ...tally, date: summary.date };
+  const html = renderPage({ summary, config }).split(' id="visual-alerts"')[1].split('</section>')[0];
+  assert.match(html, /1 had a visual alert.*1 more had a warning.*4 additional episodes/);
+  assert.match(html, /Browser timing to review/);
+  assert.equal((html.match(/episode=6\b/g) ?? []).length, 2);
+  const invalid = report([
+    { ...old, by: 'clock' }, { ...old, drawHz: 120 }, { ...old, presentation: { bins: [0, 2, 12, 0, 0] } },
+    { ...old, presentation: { bins: [0, -1, 12, 1, 0] } }, { presentation: { pairs: 2, held: 2, lost: 1 } },
+    { presentation: { pairs: 0, held: 0, lost: 0, gaps: 1, pending: 1, missing: 3 } },
+    { presentation: { pairs: 21, held: '1', lost: 0 } }, { presentation: timed, hidden: true },
+  ].map(c => ({ ...c, anom: [] })));
+  assert.deepEqual(invalid.groups, []);
+});

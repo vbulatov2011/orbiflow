@@ -598,10 +598,11 @@ function visualAlertsSection(summary, config) {
     '<p class="empty">No attended episodes with both counters at zero.</p>');
   const lead = `<p class="lede">Of ${plural(a.checked, 'attended episode')} with both counters at zero, ` +
     `<strong>${fmtInt(a.flagged)} had a visual alert</strong> and ${fmtInt(a.measuredOnly)} more had a warning in the measurements. ` +
+    (a.timingOnly ? `Browser timing alone identified ${plural(a.timingOnly, 'additional episode')} for review. ` : '') +
     'Each episode counts once here and can appear under several checks. Open an episode to inspect the evidence.</p>';
   const gaps = a.omitted ? `<p class="meta">Alert history was shortened in ${plural(a.omitted, 'episode')}.</p>` : '';
-  const groups = (alert, heading) => {
-    const list = a.groups.filter(g => g.alert === alert);
+  const groups = (match, heading) => {
+    const list = a.groups.filter(match);
     if (!list.length) return '';
     return `<h3>${heading}</h3>` + list.map(g => {
       const rows = g.rows.map(e => {
@@ -614,8 +615,9 @@ function visualAlertsSection(summary, config) {
         `<ul>${rows.join('')}</ul></details>`;
     }).join('');
   };
-  return section('visual-alerts', title, lead + gaps + groups(true, 'Detector alerts') +
-    groups(false, 'Measurements without a matching alert') +
+  return section('visual-alerts', title, lead + gaps + groups(g => g.alert, 'Detector alerts') +
+    groups(g => !g.alert && !g.timing, 'Measurements without a matching alert') +
+    groups(g => g.timing, 'Browser timing to review') +
     (a.groups.length ? '<p class="meta">These checks identify episodes to review. They cannot confirm what appeared on screen or what caused it.</p>' : ''));
 }
 

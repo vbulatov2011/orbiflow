@@ -18159,3 +18159,50 @@ but the local view summary could leave out all the pairs from a short visit.
   run, Safari or full gate. The physical cause remains open.
 
 **Waiting for his look** at [442 Scrolls at ×16 on Pixel 10 Chrome](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1).
+
+## Tue 15 Dec 2026 · Hub #179 and #222 · Uneven motion when both counters read zero
+
+> I'm in 642 on the iPad, and when I'm moving it with my mouse, it's— it's obviously slow on
+> my Chrome, but it's not showing up in the telemetry. so this part should be improved.
+
+**Class.** Uneven movement at a regular draw rate. See the original 14:32 note
+n-1214-143224 and its telemetry above (episode 16440 on `06002d6`). A drag
+warning could reach the tracker and count against a note, then disappear from
+the daily list without that note. The visual warning list now includes uneven
+drag, wheel, zoom and other motion. Browser timing has a separate list.
+A long gap at tab return and an old rounded interval are weak evidence of
+what the eye saw. Neither changes the skips, pops or verdict.
+
+**Saved day.** Reused the 4,047 episodes of Mon 14 Dec. Of 661 eligible
+episodes with zero skips and pops, the same 116 had detector alerts and 65
+more had measured warnings. Episodes 16877 and 16878 gain the missing drag
+label alongside ghosting. Two more have timing evidence alone. Episode 17820
+has one interval rounded to 25 ms. Episode 17915 has a presentation gap and
+a tab return. These are separate from the Pixel 10 replay at 20:47.
+
+**Checks.** The controlled inputs use the eight ranked cases as a guide.
+They exercise the detector, logger, collector schema, full and compact reads,
+and the private report in memory. The old compact test passed a full row
+straight to the decoder, bypassing the SQL that selects diagnostic fields.
+The new controls use Node's SQLite support, as the Worker tests do.
+
+- 0. Checked pending and submitted counts on 2∗32 and 332 Jets, stationary,
+  moving and unreadable dye on ×, uneven drags on 642 Jets and 442 Scrolls,
+  a slipped oooo figure, both edges of a displaced half-plane, and two jagged
+  handle ends among four joins on o∗∗. Paired each fault with a quiet control.
+- 1. Compared both collector representations and the daily readings. The original
+  episode links, note text and telemetry for all eleven ranked notes are above.
+- 7. Each day counts an episode once, including a drag with a ghost warning.
+  Confirmed the other report data and existing warning groups stayed unchanged.
+- 8. No new capture, D1 queries, full gate or scheduled job. Reused saved evidence.
+- 9. Opened the three new groups and checked links and overflow at framed Pixel 10,
+  iPad Chrome and laptop sizes in Chromium on the mini. Inspected the phone still.
+- 10. The missing drag label failed before the fix. The mini passed 153 checks.
+  Its private configuration check belongs on the Intel. The preview passed the
+  publish scan. A change to daily code requires renewed approval for overnight
+  hardware runs. No such run started.
+- 11. No physical device or Safari run. All eight matched returns remain open.
+  These controlled examples cannot establish what happened on the original screens.
+
+**Waiting for his look** — [daily warnings](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts)
+and the 642 Jets drag in Chrome on his M4 iPad.

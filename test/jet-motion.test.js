@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createJetMotion, dyeShift, LOOK_BYTES, SIDE, PATCH_COUNT, PICTURE_BYTES, PICTURE_COUNT } from '../src/jet-motion.js';
+import { reportDetector } from './support/visual-report.js';
+import { returnMeasurement } from '../tools/jerk-daily/lib/return-reading.mjs';
 import { sanitizeJetMotion } from '../collector/src/jet-motion.js';
 
 function burst(m, { start = 0, stride = 1, skip = -1, change = -1, solver = 'sphere', moving = 0 } = {}) {
@@ -287,4 +289,33 @@ test('rapid interruptions and episode boundaries cannot increase readback freque
     if (request) looks++;
   }
   assert.ok(looks > 0 && looks <= 6);
+});
+
+test('the projected Jets return distinguishes stationary dye, measured travel and unreadable texture', () => {
+  const view = { sig: 'x', kind: 'S', chart: 'projdisc', print: 'jets', jetsLook: 'glow', zoom: 1,
+    url: '#k=x&chart=projdisc&print=jets&visc=1&tc=c2.1_t2.1' };
+  const note = { category: 'visual', symptoms: ['simulation-speed'], text: 'The fluid looks slow.' };
+  for (const shift of [0, 1, null]) {
+    const jetMotion = createJetMotion();
+    const { full, compact } = reportDetector(view, ({ tick }) => {
+      const frame = ms => jetMotion.frame(tick(ms), 'sphere', true, 800, 480, true,
+        { ms, steps: 1, childMs: ms / 2, childSteps: 1 });
+      frame(0);
+      frame(40).receive(samples());
+      frame(100).receive(shift == null ? new Uint8Array(LOOK_BYTES) : samples(shift));
+    }, { frames: 3, jetMotion, action: 'zoom' });
+    for (const row of [full, compact]) {
+      const reading = returnMeasurement(note, view, [row]);
+      assert.equal(row.skips, 0);
+      if (shift == null) {
+        assert.equal(row.jetMotion.unmatchedPairs, 1);
+        assert.equal(reading.episodeId, null);
+      } else {
+        assert.equal(reading.episodeId, 42);
+        assert.match(reading.detail, /sphere · 1 simulated s\/s · zoom solver 0.5 simulated s\/s/);
+        assert.ok(reading.detail.includes('dye ' + (shift * 30) + ' CSS px/s over 100 ms'));
+      }
+      assert.equal(returnMeasurement(note, { ...view, zoom: 2 }, [row]).episodeId, null);
+    }
+  }
 });
