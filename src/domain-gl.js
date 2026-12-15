@@ -1991,7 +1991,6 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     isCoarse,
     warm,
     render,
-    invalidateCache: () => { cache.clear(); domainMemo.clear(); wallDomain = null; },
     cacheStats: () => cache.stats(),
     getMetrics: () => ({ totalCompiles, totalFboAllocs, wallUploads }),
     destroy() {

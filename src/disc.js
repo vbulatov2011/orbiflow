@@ -84,11 +84,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   let prevDrawAt = 0;
   const chainGL = createChainGL(canvas);
   let domainGLPass = null;
-  let customDomainGL = false;
   let lastDomainOpts = null;
   let lastDomainInfo = null;
   const ensureDomainGLPass = () => {
-    if (!domainGLPass && !customDomainGL && chainGL && chainGL.isReady()) {
+    if (!domainGLPass && chainGL && chainGL.isReady()) {
       domainGLPass = createDomainGLPass(chainGL.getGL(), chainGL.getEmptyVao(), chainGL);
     }
     return domainGLPass;
@@ -1091,11 +1090,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     },
     { onTap, onPan, onPanEnd, onReset, onMotion, onTurn, onZoom, isWheelZoomKey, isPainting, onPaintStart, onPaintMove, onPaintEnd },
   );
-  D.setDomainGLPass = (pass) => {
-    customDomainGL = !!pass;
-    domainGLPass = pass || null;
-    if (!domainGLPass) { lastDomainOpts = null; lastDomainInfo = null; }
-  };
   D.canUseDomainGL = (opts) => {
     ensureDomainGLPass();
     return !!(domainGLPass && domainGLPass.canRender && domainGLPass.canRender(opts));
@@ -1167,12 +1161,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     });
   };
   D.resetGpuMonitor = () => { if (chainGL && typeof chainGL.resetGpuMonitor === 'function') chainGL.resetGpuMonitor(); };
-  D.invalidateDomainGL = () => {
-    if (domainGLPass && domainGLPass.invalidateCache) domainGLPass.invalidateCache();
-  };
   D.domainGLStats = () => (domainGLPass && domainGLPass.cacheStats ? domainGLPass.cacheStats() : null);
   D.getChainGL = () => chainGL;
-  D.renderDomainGL = (opts) => (domainGLPass && domainGLPass.render ? domainGLPass.render(opts) : { rendered: false, reason: 'unset' });
   D.redrawGL = () => {
     lastLod = 0; lastDrsTier = 0; lastCoarseCollar = false;
     if (domainGLPass && lastDomainOpts && domainGLPass.render) {
@@ -1296,6 +1286,5 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       targetPx: Math.max(11, Math.min(20, 0.028 * Math.min(W, H))),
     };
   };
-  D.apply = apply;
   return D;
 }
