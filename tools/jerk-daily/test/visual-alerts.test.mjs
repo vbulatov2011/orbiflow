@@ -25,7 +25,7 @@ test('a zero-skip ambient alert survives without a note, independent of view siz
   assert.deepEqual(tally.groups.map(g => g.rows.map(r => r.id)), [[3], [3, 1]]);
   for (const kind of [...VISUAL_FAMILIES.any.anom, 'sampled-scene-repeat', 'sampled-scene-pulse',
     'visual-stall', 'pan-drift', 'comma-screen-fill', 'edge-color-band', 'play-dir-flip'])
-    assert.equal(report([{ anom: [kind] }]).flagged, 1, kind);
+    assert.equal(report([{ anom: [kind], ...(kind === 'disc-rim-gap' && { sig: '*642', print: 'scrolls', chart: 'disc' }) }]).flagged, 1, kind);
 });
 
 test('only eligible recordings from this day with both raw counters at zero qualify', () => {

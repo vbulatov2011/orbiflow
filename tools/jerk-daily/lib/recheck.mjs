@@ -21,7 +21,7 @@ import { deviceHintsOf, fringeScale, jetReadingVisible, joinNotes, matchesNamedV
 import { gestureOf, returnMeasurement, sameFringeSettings } from './return-reading.mjs';
 import { appCounted, primaryPage } from './pages.mjs';
 import { annotateAttended, browserOf, deviceModelOf, hasHand, isUserEpisode, watched } from './telemetry.mjs';
-import { param, sameSurface, surfaceOf } from './surface-view.mjs';
+import { param, sameMeasuredPane, sameSurface, surfaceOf } from './surface-view.mjs';
 
 export const KEEP_DAYS = 14;
 export const CITE_SLACK_MIN = 1;
@@ -785,13 +785,14 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     return { sig: e?.sig || p.sig, print: e?.print || p.print, chart: e?.chart || p.chart,
       devKey: n.devKey, devModel: ipadModel(n) || (n.episodeId != null && isAttended(e) && e.frames !== 0 ? ipadModel(e) : null),
       mode: e?.mode || n.mode || p.mode || null, browser: n.browser || browserOf(e), url: e?.url || n.url || null,
+      fullPattern: e ? e.fullPattern : n.fullPattern, symptoms: n.symptoms,
       surfaceView: e?.surfaceView || n.surfaceView, surfaceMixed: e?.surfaceMixed || n.surfaceMixed,
       decomposing: e?.decomposing || n.decomposing };
   };
   const sameView = (a, b) => Boolean(a.sig && b.sig) && sigKey(a.sig) === sigKey(b.sig)
     && (!b.devModel || ipadModel(a) === b.devModel)
     && (!b.print || printKey(a.print) === printKey(b.print)) && (!b.chart || a.chart === b.chart)
-    && (!b.mode || a.mode === b.mode) && (!b.browser || browserOf(a) === b.browser) && sameSurface(a, b);
+    && (!b.browser || browserOf(a) === b.browser) && sameMeasuredPane(a, b, b.symptoms, { allowMissingMode: true });
   const pageUrl = primaryPage(config).pageUrl ?? '';
   const label = (k, model) => k === 'ipad' ? (model ? model + ' iPad' : 'iPad')
     : (config?.devices ?? []).find((d) => d.key === k)?.short ?? k ?? 'an unknown device';

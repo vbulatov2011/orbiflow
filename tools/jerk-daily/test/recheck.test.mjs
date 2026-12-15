@@ -498,6 +498,31 @@ test('recheckQueue: a nearby original outside the named view cannot be verified 
   assert.equal((await check({ sig: '3333', print: 'jets' }))[0].status, 're-seen');
 });
 
+test('a confirmed fullscreen Pattern is the same drawing for figure and rim checks', async () => {
+  const w = world();
+  for (const [symptom, text] of [
+    ['disc-rim-gap', 'On Scrolls a strip opens around the edge of the disc while rotating.'],
+    ['figure-loss', 'The Scrolls appear and disappear while rotating.'],
+  ]) {
+    const n = { ...w.notes.A, episodeId: 'epA', category: 'visual', symptoms: [symptom], hints: { act: 'rotate' },
+      text, view: '3333 · scrolls' };
+    const e = { ...w.episodes.find(e => e.id === 'epA'), browser: 'Chrome', chart: 'disc', attended: true, frames: 60,
+      print: 'scrolls', mode: 'pattern', act: 'turn', url: 'k=3333&print=scrolls' };
+    const full = { mode: 'full', fullPattern: true };
+    const later = { ...e, id: 24, ts: T(THU, 12, 19), build: short('f1'), anom: ['disc-rim-gap'],
+      rimGap: { source: 'scrolls', gapPx: 3 }, figureChecks: 4 };
+    const check = async (original, seen) => (await run({ notes: [n], episodes: [original, seen] })).items[0];
+    for (const [first, next] of [[e, { ...later, ...full }], [{ ...e, ...full }, later]]) {
+      const item = await check(first, next);
+      assert.equal(item.measurement.episodeId, 24);
+      if (symptom === 'disc-rim-gap') assert.match(item.measurement.detail, /moving gap 3 CSS px/);
+    }
+    for (const patch of [{ fullPattern: false }, { mode: 'surface' }, { surfaceMixed: true },
+      { print: 'clocks' }, { chart: 'klein' }, { browser: 'Safari' }])
+      assert.equal((await check(e, { ...later, ...full, ...patch })).status, 'waiting');
+  }
+});
+
 test('a settled cut check must see the named handle in the selected cut, even after the last draw', async () => {
   const w = world();
   const n = { ...w.notes.A, episodeId: 'epA', category: 'visual', symptoms: ['cut-band'], hints: { act: 'cut' },
@@ -519,6 +544,10 @@ test('a settled cut check must see the named handle in the selected cut, even af
   const quiet = await check(row);
   assert.equal(quiet.followUp.episodeId, null);
   assert.equal(quiet.measurement.episodeId, 24);
+  for (const mode of ['pattern', 'full']) {
+    const split = await check({ ...row, mode, vp: '1440x900', surfaceView: 'figure' });
+    assert.equal(split.measurement.episodeId, 24);
+  }
   assert.match(quiet.measurement.detail, /handle ends 0\/2/);
   const warning = await check(row, { ...row, id: 25, ts: row.ts + 1500,
     cutBands: { ...cutBands, jagged: 1, jaggedEnds: 1, maxPx: 0.37 } });
