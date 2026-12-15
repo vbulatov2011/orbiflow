@@ -4,7 +4,12 @@
   --ink: #1a1a1f; --muted: #52514a; --faint: #8a8a93; --hairline: #e5e5ea; --card: #f7f7f8; --ground: #ffffff;
   --accent: #0f766e; --accent-soft: rgba(15,118,110,0.14); --warn: #c2500a; --hi: #ffc400; --on-accent: #ffffff;
   --tc1: #1878c4; --tc2: #cf5d0c; --tc3: #1b8f4e;   /* (the colours of a colouring, for a drawing in the bar: jets.js, tcInk, darker on white) */
-  --pad: 14px; --tap: 44px; --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --pad: 14px; --tap: 44px; --touch-foot: 0px; --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+/* Wide touch screens (iPad Chrome & Safari): lift bottom-of-stage controls clear of the home indicator & browser bottom edge
+   even when WKWebView reports env(safe-area-inset-bottom) as 0px or when maximized (his note of Mon 14 Dec 2026, 09:55). */
+@media (min-width: 700px) and (pointer: coarse) {
+  :root { --touch-foot: 28px; }
 }
 :root[data-theme="dark"] {
   --ink: #ececf0; --muted: #b4b4bd; --faint: #7c7c87; --hairline: #2f2f37; --card: #1e1e24; --ground: #131317;
@@ -251,7 +256,7 @@ html.no-topline .fps-row { display: none; }
 .feat-bar .pane-sub { flex: 1 1 12em; padding-left: 10px; white-space: normal; }
 .slot { position: relative; min-width: 0; }
 .slot > .stage { position: absolute; left: 0; top: 0; width: 100%; height: 100%; aspect-ratio: auto; max-height: none; }
-.slot-main { width: 100%; aspect-ratio: 1 / 1; max-height: clamp(320px, 64vh, 640px); }
+.slot-main { width: 100%; aspect-ratio: 1 / 1; max-height: clamp(320px, 64vh, 640px); isolation: isolate; }
 .slot-main > .stage > canvas { border-radius: 7px 7px 0 0; }
 .side { min-width: 0; display: flex; flex-direction: column; }
 .slot-small { position: absolute; left: -200vw; top: 0; width: 340px; height: 320px; visibility: hidden; pointer-events: none; }
@@ -586,8 +591,10 @@ html.full .slot-main .full-exit { display: inline-grid; position: absolute; righ
 @supports (background: color-mix(in srgb, red 50%, blue)) { html.full .slot-main .full-exit { background: color-mix(in srgb, var(--ground) 74%, transparent); } }
 html.full[data-full-seen="1"] .slot-main .full-exit, html.full .slot-main .full-exit:focus-visible { opacity: 1; pointer-events: auto; }
 html.full .win { position: static; }
-/* (Draw's bar stays with the picture when the picture is alone: without it a mouse could not move what it draws on) */
-html.full .draw-bar { position: fixed; left: max(8px, env(safe-area-inset-left, 0px)); bottom: calc(8px + max(var(--host-foot, 0px), env(safe-area-inset-bottom, 0px))); z-index: 91; width: min(412px, calc(100vw - 16px)); margin: 0; border: 1px solid var(--hairline); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
+/* (Draw's bar & guest strips stay clear of the bottom edge on touch tablets when the picture is maximized) */
+html.full .slot-main > .stage > .guest > .jbar { bottom: calc(8px + max(0px, max(env(safe-area-inset-bottom, 0px), var(--touch-foot, 0px)) - var(--host-foot, 0px))); }
+html.full .slot-main > .stage > .guest > .jpop { bottom: calc(50px + max(0px, max(env(safe-area-inset-bottom, 0px), var(--touch-foot, 0px)) - var(--host-foot, 0px))); }
+html.full .draw-bar { position: fixed; left: max(8px, env(safe-area-inset-left, 0px)); bottom: calc(8px + max(var(--host-foot, 0px), env(safe-area-inset-bottom, 0px), var(--touch-foot, 0px))); z-index: 91; width: min(412px, calc(100vw - 16px)); margin: 0; border: 1px solid var(--hairline); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 @media (pointer: coarse) { html.full .draw-bar { width: min(486px, calc(100vw - 16px)); } }
 html.full .fps-row { z-index: 92; opacity: 0; transition: opacity 0.3s; }
 html.full[data-full-seen="1"] .fps-row { opacity: 1; }
@@ -1154,15 +1161,13 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .tc-name { justify-self: start; min-width: 22px; padding: 2px 6px; border-radius: 6px; background: var(--hi); color: #1a1a1f; font-weight: 700; font-size: 13px; text-align: center; font-style: italic; white-space: nowrap; }
 .tc-what { min-width: 0; color: var(--ink); font-size: 13px; }
 .tc-gen .tc-chips { justify-content: flex-end; max-width: 168px; }
-.tc-gen-perm { grid-template-columns: minmax(26px, auto) minmax(0, 1fr) auto; row-gap: 4px; padding-bottom: 8px; }
-.tc-cyc { width: 104px; min-height: 30px; box-sizing: border-box; padding: 0 8px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; }
-.tc-cyc.bad { box-shadow: inset 0 0 0 1.5px var(--warn); }
-.tc-wires { grid-column: 1 / -1; justify-self: end; max-width: 100%; height: auto; overflow: visible; touch-action: none; }
-.tc-wire { stroke-width: 3; stroke-linecap: round; opacity: 0.95; pointer-events: none; }
-.tc-wires.dragging .tc-wire:not(.tc-rubber) { opacity: 0.35; }
-.tc-dot { stroke: rgba(0,0,0,0.35); stroke-width: 1; cursor: pointer; }
-.tc-dot.armed { stroke: var(--ink); stroke-width: 2.5; }
-.tc-dot:focus-visible { outline: none; stroke: var(--accent); stroke-width: 2.5; }
+.tc-gen-perm { grid-template-columns: minmax(26px, auto) minmax(0, 1fr); row-gap: 4px; padding-bottom: 5px; }
+.tc-perm-strip { grid-column: 1 / -1; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; scrollbar-width: thin; padding: 2px 1px 4px; }
+.tc-pchip { flex: none; gap: 2px; padding: 0 7px; white-space: nowrap; }
+.tc-pcyc { display: inline-flex; align-items: center; gap: 3px; }
+.tc-ppar { color: var(--muted); font-size: 13px; font-weight: 500; line-height: 1; }
+.tc-pdot { flex: none; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,0.28); }
+.tc-pid { font-style: italic; font-weight: 600; font-size: 13.5px; line-height: 1; }
 .tc-any { display: flex; align-items: center; gap: 8px; min-height: 36px; margin: 6px 0 0; color: var(--ink); font-size: 13.5px; cursor: pointer; }
 .tc-any input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .tc-any input:disabled + span { color: var(--faint); }
@@ -1172,7 +1177,7 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .tc-key { flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; cursor: pointer; }
 .tc-key:disabled { opacity: 0.45; cursor: default; }
 .tc-pop :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (pointer: coarse) { .tc-chip { min-width: 34px; min-height: 40px; font-size: 15px; } .tc-row > .tc-chips .tc-chip:not(.tc-setchip) { min-width: 31px; padding: 0 4px; } .tc-lab { width: 62px; } .tc-tab { min-height: 40px; } .tc-foot { min-height: 40px; } .tc-key { min-height: 40px; } .tc-shut { width: 40px; height: 40px; } .tc-gen { min-height: 46px; } .tc-cyc { min-height: 38px; font-size: 16px; } .tc-any { min-height: 44px; } .tc-any input { width: 20px; height: 20px; } }
+@media (pointer: coarse) { .tc-chip { min-width: 34px; min-height: 40px; font-size: 15px; } .tc-row > .tc-chips .tc-chip:not(.tc-setchip) { min-width: 31px; padding: 0 4px; } .tc-lab { width: 62px; } .tc-tab { min-height: 40px; } .tc-foot { min-height: 40px; } .tc-key { min-height: 40px; } .tc-shut { width: 40px; height: 40px; } .tc-gen { min-height: 46px; } .tc-pchip { padding: 0 9px; } .tc-pdot { width: 11px; height: 11px; } .tc-any { min-height: 44px; } .tc-any input { width: 20px; height: 20px; } }
 
 /* A wide window: the picture is all of it, and the title, the field and the keys stand over its top right corner on a
    card. His notes of Fri 11 Dec 2026, from the iPad, 16:38: "redesign the layout on, horizontal surfaces like iPad to
@@ -1194,12 +1199,16 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
      stays at the page's end, out of sight until it is scrolled to, and does not lie across the picture under the card) */
   html.bleed:not(.toy) body { display: grid; grid-template: minmax(100vh, auto) / minmax(0, 1fr); align-items: start; }
   @supports (height: 100dvh) { html.bleed:not(.toy) body { grid-template-rows: minmax(100dvh, auto); } }
-  html.bleed:not(.toy) main.app { --side-w: var(--col); --edge: max(8px, env(safe-area-inset-right, 0px)); --crest: max(8px, env(safe-area-inset-top, 0px)); --lift: max(0px, env(safe-area-inset-bottom, 0px) - var(--host-foot, 0px)); position: relative; display: block; width: var(--side-w); max-width: none; margin: 0 0 0 auto; padding: calc(var(--crest) + 5px) calc(var(--edge) + 8px) 8px 8px; }
+  html.bleed:not(.toy) main.app { --side-w: var(--col); --edge: max(8px, env(safe-area-inset-right, 0px)); --crest: max(8px, env(safe-area-inset-top, 0px)); --lift: max(0px, max(env(safe-area-inset-bottom, 0px), var(--touch-foot, 0px)) - var(--host-foot, 0px)); position: relative; display: block; width: var(--side-w); max-width: none; margin: 0 0 0 auto; padding: calc(var(--crest) + 5px) calc(var(--edge) + 8px) 8px 8px; }
   html.bleed:not(.toy) .app > .work, html.bleed:not(.toy) .app > .work > .win { display: block; }
   html.bleed:not(.toy) .app > .work > .win { position: static; width: auto; justify-self: auto; border: 0; border-radius: 0; background: none; }
   html.bleed:not(.toy) .app:has(> .work[data-dec="0"]) > .top, html.bleed:not(.toy) .app:has(> .work[data-dec="0"]) > .ctrl-bar, html.bleed:not(.toy):not(.zip-open):not(.unf-open) .app:has(> .work[data-dec="0"]) > .fps-row { width: auto; margin-left: 0; margin-right: 0; }
-  html.bleed:not(.toy) .app > .top, html.bleed:not(.toy) .app > .ctrl-bar, html.bleed:not(.toy) .app .work > .win > .bench, html.bleed:not(.toy) .app .work > .side { position: relative; z-index: 3; }
-  html.bleed:not(.toy) .app:has(> .work[data-dec="0"])::after { content: ''; position: absolute; inset: var(--crest) var(--edge) 0 0; z-index: 2; border-radius: 14px; background: var(--ground); opacity: 0.88; box-shadow: 0 0 0 1px var(--hairline), 0 8px 28px rgba(0,0,0,0.16); }
+  /* (Keep every control pane piece cleanly above the fixed picture canvas on iPad WebKit, with a fast solid opaque backing:
+     his notes of Sun 13 Dec 2026, 09:16 & 09:20, "control plane is always on top of the scrolls ... maybe don't use opacity
+     for the sake of efficiency. And, the orbi flow little control pane maybe should just render as a blank thing") */
+  html.bleed:not(.toy) .app > .top, html.bleed:not(.toy) .app .work > .win > .bench, html.bleed:not(.toy) .app .work > .side { position: relative; z-index: 11; }
+  html.bleed:not(.toy) .app > .ctrl-bar { position: relative; z-index: 13; }
+  html.bleed:not(.toy) .app:has(> .work[data-dec="0"])::after { content: ''; position: absolute; inset: var(--crest) var(--edge) 0 0; z-index: 10; border-radius: 14px; background: var(--ground); box-shadow: 0 0 0 1px var(--hairline), 0 8px 28px rgba(0,0,0,0.16); transform: translateZ(0); }
   html.bleed:not(.toy) .app:has(> .work[data-dec="1"]) { padding-bottom: calc(12px + max(var(--host-foot, 0px), env(safe-area-inset-bottom, 0px))); }
   /* (the line of figures has the card for its ground, and goes where the card goes. Its own ground, which hides a page
      that scrolls under it, lay on the card as a strip of another shade wherever the picture showed through) */
@@ -1207,7 +1216,7 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
   html.bleed:not(.toy):not(.full) .app:has(> .work[data-dec="0"]) > .fps-row .fps-meter, html.bleed:not(.toy):not(.full) .app:has(> .work[data-dec="0"]) > .fps-row .fps-hide { background: none; }
 
   /* the picture */
-  html.bleed:not(.toy):not(.full) .app .slot-main { position: fixed; left: 0; top: 0; right: 0; bottom: var(--host-foot, 0px); z-index: 0; width: auto; height: auto; max-height: none; aspect-ratio: auto; border: 0; border-radius: 0; overflow: hidden; background: var(--ground); }
+  html.bleed:not(.toy):not(.full) .app .slot-main { position: fixed; left: 0; top: 0; right: 0; bottom: var(--host-foot, 0px); z-index: 0; isolation: isolate; width: auto; height: auto; max-height: none; aspect-ratio: auto; border: 0; border-radius: 0; overflow: hidden; background: var(--ground); }
   html.bleed:not(.toy):not(.full) .app .work[data-dec="1"] .slot-main { right: var(--side-w); box-shadow: 1px 0 0 var(--hairline); }
   html.bleed:not(.toy) .app .slot-main > .stage > canvas, html.bleed:not(.toy) .app .slot-main > .stage > .guest canvas { border-radius: 0; }
   /* (what stands on the picture: clear of the card at the top, and of a tablet's own bar at the foot) */
@@ -1221,12 +1230,12 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
   html.bleed:not(.toy) .app .slot-main > .stage > #cut, html.bleed:not(.toy) .app .slot-main > .stage > .hint { bottom: calc(10px + var(--lift) + var(--draw-lift, 0px)); }
   html.bleed:not(.toy) .app .slot-main > .stage > .guest > .jpop { bottom: calc(50px + var(--lift)); }
   /* (Draw's bar: on the picture's lower left corner, as opaque as the card; --draw-w is wider under a finger) */
-  html.bleed:not(.toy) .app .draw-bar { position: fixed; left: max(8px, env(safe-area-inset-left, 0px)); bottom: calc(8px + var(--host-foot, 0px) + var(--lift)); z-index: 3; width: min(var(--draw-w, 412px), calc(100vw - var(--side-w) - 32px)); margin: 0; border: 1px solid var(--hairline); border-radius: 12px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
+  html.bleed:not(.toy) .app .draw-bar { position: fixed; left: max(8px, env(safe-area-inset-left, 0px)); bottom: calc(8px + var(--host-foot, 0px) + var(--lift)); z-index: 11; width: min(var(--draw-w, 412px), calc(100vw - var(--side-w) - 32px)); margin: 0; border: 1px solid var(--hairline); border-radius: 12px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
   @supports (background: color-mix(in srgb, red 50%, blue)) { html.bleed:not(.toy) .app .draw-bar { background: color-mix(in srgb, var(--ground) 88%, transparent); } }
 
   /* the keys, and the lists under them: over the picture, and with the scissors on beside the column, never over it */
   html.bleed:not(.toy) .app > .ctrl-bar { margin-bottom: 8px; }
-  html.bleed:not(.toy) .app .win-foot { border: 0; border-radius: 0; background: none; margin: 0; }
+  html.bleed:not(.toy) .app .win-foot { position: relative; z-index: 12; border: 0; border-radius: 0; background: none; margin: 0; }
   html.bleed:not(.toy) .app .win-bar { padding: 0; border-top: 0; gap: 6px clamp(3px, 100% - 241px, 6px); }
   html.bleed:not(.toy) .app .win-bar .tabs { display: flex; flex: none; width: clamp(74px, 100% - 212px, 94px); }
   html.bleed:not(.toy) .app .win-bar .tab { flex: 1 1 44px; min-width: 34px; padding: 0 4px; }
@@ -1255,6 +1264,6 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
   html.bleed:not(.toy) .app .work[data-dec="1"] .pane-sub { min-height: 21px; }
   /* (the (i)'s card: in the middle of what the column leaves, where that is wide enough for it, and over no key) */
   html.bleed:not(.toy) .about { padding-right: max(env(safe-area-inset-right, 0px), min(var(--col), 100vw - 980px)); }
-  html.bleed:not(.toy) .about-sheet { max-height: min(800px, calc(100% - 128px)); }   /* (clear of the strip of Unfold and of Zip at the picture's foot) */
+  html.bleed:not(.toy) .about-sheet { max-height: min(800px, calc(100% - 128px - 2 * var(--touch-foot, 0px))); }   /* (clear of the strip of Unfold and of Zip at the picture's foot, including the iPad lift) */
   html.bleed:not(.toy).full .app > .fps-row { position: fixed; left: max(var(--pad), env(safe-area-inset-left, 0px)); top: env(safe-area-inset-top, 0px); width: min(300px, 60vw); }
 }

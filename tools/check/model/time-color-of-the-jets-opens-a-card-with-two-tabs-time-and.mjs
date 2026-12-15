@@ -32,7 +32,7 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
       line: box(document.getElementById('print-visc')), pop: box(pop), role: pop ? pop.getAttribute('role') : '', label: pop ? pop.getAttribute('aria-label') : '',
       tabs: [...document.querySelectorAll('#tc-pop [role="tab"]')].map((b) => ({ t: b.textContent.trim(), on: b.getAttribute('aria-selected') === 'true', ...box(b) })),
       chips: [...document.querySelectorAll('#tc-pop .tc-gen .tc-chip')].map((b) => ({ ...box(b), off: b.disabled })),
-      wires: document.querySelectorAll('#tc-pop svg.tc-wires').length, note: (document.getElementById('tc-note') || {}).textContent || '',
+      strips: document.querySelectorAll('#tc-pop .tc-perm-strip').length, note: (document.getElementById('tc-note') || {}).textContent || '',
       focus: ae ? (ae.id || (ae.dataset && (ae.dataset.print || ae.dataset.act)) || ae.tagName) : null, vw: window.innerWidth, vh: window.innerHeight,
       stage: box(document.getElementById('stage2')),
     };
@@ -121,16 +121,15 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
   await press(D, '[data-act="n"][data-val="3"]', 6);
   await press(D, '#tc-generic', 6);
   const g = await look(D);
-  await D.fill('[data-act="cyc"][data-gen="0"]', '(1 2)'); await D.keyboard.press('Enter'); await waitFrames(D, 8);
+  const bVals = await D.evaluate(() => [...document.querySelectorAll('.tc-perm-strip[data-gen="1"] .tc-pchip')].map((x) => ({ val: x.dataset.val, text: x.textContent.trim() })));
+  await press(D, '.tc-perm-strip[data-gen="0"] [data-act="perm"][data-val="1.0.2"]', 8);
   await D.waitForFunction(() => /^p3\./.test(window.orbiflow.tc().text), null, { timeout: 6000 }).catch(() => null);
   const g2 = await look(D);
-  await D.fill('[data-act="cyc"][data-gen="1"]', '(1 2 3)'); await D.keyboard.press('Enter'); await waitFrames(D, 8);
-  const g3 = await look(D);
-  ok(g.card.generic && g.wires === 3 && g.card.n === 3 && !g2.card.draft && /^c follows, to fit the group/.test(g2.note)
+  ok(g.card.generic && g.strips === 3 && g.card.n === 3 && !g2.card.draft && /^c follows, to fit the group/.test(g2.note)
       && g2.text === 'p3.102.012.102_t2.1.0.1' && g2.index === 2 && !g2.problem && g2.card.gens.map((x) => x.perm).join(' ') === '(1 2) e (1 2)'
-      && g3.text === g2.text && !g3.card.draft && /No coloring of this surface has b = \(1 2 3\)/.test(g3.note) && g3.card.gens.map((x) => x.perm).join(' ') === '(1 2) e (1 2)',
-    'with "Any permutation" ticked each generator has a wiring of the colours and a field for cycles; (1 2) typed for a alone does not fit the group, so c follows with the same swap, the card says so, and the coloring is on the picture at once (two copies: a and c swap the colours and cost half a period, both at once); a turn of the three colours typed for the mirror b is no coloring whatever the others do, and is not taken',
-    `(wirings ${g.wires}; after a: "${g2.note}", ${g2.text}, index ${g2.index}, permutations ${g2.card.gens.map((x) => x.perm).join(' ')}; after b: "${g3.note}", ${g3.text})`);
+      && bVals.length === 4 && !bVals.some((x) => x.val === '1.2.0') && bVals.every((x) => !/\d/.test(x.text)),
+    'with "Any permutation" ticked each generator has a compact horizontal strip of valid permutations written in coloured cycles with no numbers (Mon 14 Dec, 15:11 & 20:56); clicking (1 2) for a makes c follow with the same swap onto the picture at once, and impossible 3-cycles are excluded from mirror b upfront',
+    `(strips ${g.strips}; b chips ${bVals.length}; after a: "${g2.note}", ${g2.text}, index ${g2.index}, permutations ${g2.card.gens.map((x) => x.perm).join(' ')})`);
 
   // -- Clear puts one half down; Escape closes the card
   await press(D, '[data-act="none"]', 8);

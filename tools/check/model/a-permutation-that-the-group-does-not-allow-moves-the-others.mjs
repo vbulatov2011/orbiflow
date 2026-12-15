@@ -12,35 +12,31 @@ section('his notes of Fri 11 Dec 2026, 21:55 to 23:02, from the iPad: a permutat
     return new Function('d', 'W', 'H', src)(g.getImageData(0, 0, W, H).data, W, H);
   }, [buf.toString('base64'), fn]));
 
-  // ---- 21:55: his own case, 22× with three colours and "Any permutation". The glide turned through the three
-  // colours is no coloring by itself: the half turn follows, by one swap, and the set is on the picture at once.
-  // The half turn turned through the three colours is no coloring whatever the glide does: it is not taken, the
-  // card says so, and the press is told as one that changed nothing. On ∗632 a mirror that swaps two colours is
-  // followed by the mirror that has to swap the same two.
+  // ---- 21:55 + Mon 14 Dec 15:11 & 20:56: his own case, 22× with three colours and "Any permutation".
+  // Each generator now shows a compact horizontal strip of valid permutations as coloured cycle chips (no numbers).
+  // The glide turned through the three colours is no coloring by itself: clicking its (1 2 3) colour-cycle chip moves
+  // the half turn along, by one swap, and the set is on the picture at once. The half turn cannot take a 3-cycle
+  // whatever the glide does, so (1 2 3) is excluded from its valid strip upfront. On ∗632 clicking (2 3) on a mirror
+  // moves the mirror that has to swap the same two.
   {
     const { ctx: xc, page: P } = await open(desk, 'k=22x&print=clocks', true, true);
     await settled(P);
-    await P.evaluate(() => { window.__noops = []; window.addEventListener('orbiflow:ui-noop', (e) => window.__noops.push(e.detail.control + ':' + e.detail.reason)); });
     const card = () => P.evaluate(() => ({ ...window.orbiflow.tcCard(), text: window.orbiflow.tc().text, index: window.orbiflow.tc().index }));
     const perms = (c) => (c.gens || []).map((x) => x.perm).join(' ');
-    const type = async (gen, text) => { const q = `[data-act="cyc"][data-gen="${gen}"]`; await P.fill(q, text); await P.press(q, 'Enter'); await waitFrames(P, 8); };
+    const stripVals = (gen) => P.evaluate((g) => [...document.querySelectorAll(`.tc-perm-strip[data-gen="${g}"] .tc-pchip`)].map((b) => ({ val: b.dataset.val, text: b.textContent.trim(), dots: b.querySelectorAll('.tc-pdot').length, on: b.getAttribute('aria-checked') === 'true' })), gen);
     await P.evaluate(() => window.orbiflow.tcCard('color')); await waitFrames(P, 6);
     await P.click('[data-act="n"][data-val="3"]'); await waitFrames(P, 6);
     await P.check('#tc-generic'); await waitFrames(P, 8);
-    const c0 = await card();
-    await type(1, '(1 2 3)');
+    const c0 = await card(), s0 = await stripVals(0), s1 = await stripVals(1);
+    await P.click('.tc-perm-strip[data-gen="1"] [data-act="perm"][data-val="1.2.0"]'); await waitFrames(P, 8);
     await P.waitForFunction(() => /^p3\./.test(window.orbiflow.tc().text), null, { timeout: 6000 }).catch(() => null);
     const c1 = await card();
-    await type(0, '(1 2 3)');
-    const c2 = await card(), noops = await P.evaluate(() => window.__noops.slice());
-    await P.waitForTimeout(2900); await waitFrames(P, 3);
-    const c3 = await card();
     ok(c0.generic && c0.n === 3 && perms(c0) === 'e e' && c0.gens.length === 2
-        && perms(c1) === '(1 2) (1 2 3)' && !c1.draft && /^a follows, to fit the group/.test(c1.note) && /^p3\./.test(c1.text)
-        && perms(c2) === perms(c1) && c2.text === c1.text && !c2.draft && /No coloring of this surface has a = \(1 2 3\)/.test(c2.note) && noops.join() === 'tc-perm:impossible'
-        && !/No coloring/.test(c3.note) && perms(c3) === perms(c1),
-      '22× with three colours, any permutation: the glide turned through the three colours takes the half turn along, by one swap, and the coloring is on the picture at once with nothing left waiting in the card; the half turn turned through the three colours is not taken, the card says for a moment that no coloring has it, and the press is told once as one that changed nothing',
-      `(${perms(c0)}; b typed: ${perms(c1)}, "${c1.note}", on the picture ${c1.text}; a typed: ${perms(c2)}, "${c2.note}", told ${noops.join() || 'nothing'}; after the moment "${c3.note}")`);
+        && s0.length === 4 && !s0.some((x) => x.val === '1.2.0') && s1.length === 6 && s1.some((x) => x.val === '1.2.0')
+        && [...s0, ...s1].every((x) => !/\d/.test(x.text) && (x.val === '0.1.2' ? x.text === 'e' : x.dots >= 2))
+        && perms(c1) === '(1 2) (1 2 3)' && !c1.draft && /^a follows, to fit the group/.test(c1.note) && /^p3\./.test(c1.text),
+      '22× with three colours, any permutation: each generator shows a compact colour-cycle strip of valid permutations with no numbers; the half turn excludes impossible 3-cycles upfront (4 valid), the glide offers all 6, and clicking (1 2 3) on the glide moves the half turn along by one swap onto the picture at once',
+      `(${perms(c0)}; a strip ${s0.length}, b strip ${s1.length}; after b=(1 2 3): ${perms(c1)}, "${c1.note}", on the picture ${c1.text})`);
     await xc.close();
     const { ctx: xd, page: D } = await open(desk, 'k=*632&print=clocks', true, true);
     await settled(D);
@@ -48,15 +44,14 @@ section('his notes of Fri 11 Dec 2026, 21:55 to 23:02, from the iPad: a permutat
     await D.evaluate(() => window.orbiflow.tcCard('color')); await waitFrames(D, 6);
     await D.click('[data-act="n"][data-val="3"]'); await waitFrames(D, 6);
     await D.check('#tc-generic'); await waitFrames(D, 8);
-    // (by the wiring: the second colour of a's upper row to the third of its lower row)
-    await D.click('.tc-wires[data-gen="0"] [data-top="1"]'); await waitFrames(D, 4);
-    await D.click('.tc-wires[data-gen="0"] [data-bot="2"]'); await waitFrames(D, 8);
+    // (by the compact colour-cycle strip: clicking (2 3) on mirror a)
+    await D.click('.tc-perm-strip[data-gen="0"] [data-act="perm"][data-val="0.2.1"]'); await waitFrames(D, 8);
     const d1 = await cardD();
     // (the card's line says who followed for a moment, and then clears cleanly — no Index footer line since Mon 14 Dec, 21:11)
     await D.waitForFunction(() => (document.getElementById('tc-note') || {}).textContent === '', null, { timeout: 8000 }).catch(() => null);
     const d2 = await cardD();
     ok(perms(d1) === '(2 3) e (2 3)' && !d1.draft && /^c follows, to fit the group/.test(d1.note) && d1.text === 'p3.021.012.021' && d2.index === 2 && d2.note === '',
-      '∗632 with three colours: a mirror wired to swap two colours is followed by the mirror that has to swap the same two, the simplest coloring that fits (two kinds of copy, where a swap of two others would make six)', `(${perms(d1)}, "${d1.note}", ${d1.text}; then "${d2.note}", index ${d2.index})`);
+      '∗632 with three colours: clicking the (2 3) colour-cycle chip on mirror a moves mirror c to the same swap, the simplest coloring that fits (two kinds of copy, where a swap of two others would make six)', `(${perms(d1)}, "${d1.note}", ${d1.text}; then "${d2.note}", index ${d2.index})`);
     await xd.close();
   }
 

@@ -117,28 +117,23 @@ section('his notes of Fri 11 Dec 2026, 20:22 to 22:06, from the iPad and the Pix
     const c4 = await card();
     ok(c0.open && c1.open && c1.tab === 'time' && !c2.open && c3.open && !c3b.open && c3c.open && !c4.open, 'a press outside the card of Time + Color shuts it, as its cross and Escape do; a press inside it does not, and its own key opens it and, pressed again, shuts it', `(open ${c0.open}; after a press on its Time tab ${c1.open}; after a press on the picture ${c2.open}; by its key ${c3.open}, again ${c3b.open}, again ${c3c.open}; after Escape ${c4.open})`);
 
-    // (a wire begun below: three colours, any permutation; the lower colour is pressed first and stands armed, then the upper one goes to it)
+    // (compact colour-cycle strip in Any permutation — superseded the two-row wire picker on Mon 14 Dec, 15:11 & 20:56)
     await P.evaluate(() => window.orbiflow.tcCard('color')); await waitFrames(P, 6);
-    await P.click('[data-act="n"][data-val="3"]'); await waitFrames(P, 6);
+    await P.click('[data-act="n"][data-val="4"]'); await waitFrames(P, 6);
     await P.check('#tc-generic'); await waitFrames(P, 8);
     const w0 = await card();
-    const dot = (row, i) => `.tc-wires[data-gen="0"] [data-${row}="${i}"]`;
-    await P.click(dot('bot', 2)); await waitFrames(P, 4);
-    const armedBot = await P.evaluate((q) => { const e = document.querySelector(q); return !!e && e.classList.contains('armed'); }, dot('bot', 2));
-    const w1 = await card();
-    await P.click(dot('top', 0)); await waitFrames(P, 6);
+    const strip = await P.evaluate(() => {
+      const s = document.querySelector('.tc-perm-strip[data-gen="0"]');
+      const chips = [...s.querySelectorAll('.tc-pchip')];
+      return { count: chips.length, scrolls: s.scrollWidth > s.clientWidth, overflowX: getComputedStyle(s).overflowX, noDigits: chips.every((c) => !/\d/.test(c.textContent)) };
+    });
+    await P.click('.tc-perm-strip[data-gen="0"] [data-act="perm"][data-val="2.1.0.3"]'); await waitFrames(P, 6);
     const w2 = await card();
-    // (and the way it was: the upper colour first)
-    await P.click(dot('top', 1)); await waitFrames(P, 4);
-    const armedTop = await P.evaluate((q) => { const e = document.querySelector(q); return !!e && e.classList.contains('armed'); }, dot('top', 1));
-    await P.click(dot('bot', 1)); await waitFrames(P, 6);
+    await P.click('.tc-perm-strip[data-gen="0"] [data-act="perm"][data-val="0.1.2.3"]'); await waitFrames(P, 6);
     const w3 = await card();
-    // (a second press on the armed colour lets it go)
-    await P.click(dot('bot', 0)); await waitFrames(P, 3); await P.click(dot('bot', 0)); await waitFrames(P, 3);
-    const w4 = await card();
     const perm = (c) => (c.gens && c.gens[0] ? c.gens[0].perm : '?');
-    ok(w0.generic && w0.n === 3 && perm(w0) === 'e' && armedBot && w1.armed && w1.armed.j === 2 && w1.armed.i === undefined && perm(w1) === 'e' && perm(w2) === '(1 3)' && !w2.armed && armedTop && perm(w3) === '(1 3)' && w4.armed === null,
-      'in "Any permutation" a wire is begun at either row: a colour of the lower row pressed first stands armed and changes nothing, and the colour of the upper row pressed next goes to it; the upper one first works as it did; a second press on an armed colour lets it go', `(${perm(w0)}; the lower 3 armed: ${armedBot}, ${JSON.stringify(w1.armed)}, still ${perm(w1)}; then the upper 1: ${perm(w2)}; the upper 2 armed ${armedTop}, to the lower 2: ${perm(w3)}; armed at the end ${JSON.stringify(w4.armed)})`);
+    ok(w0.generic && w0.n === 4 && perm(w0) === 'e' && strip.count === 10 && strip.scrolls && strip.overflowX === 'auto' && strip.noDigits && perm(w2) === '(1 3)' && perm(w3) === 'e',
+      'in "Any permutation" each generator shows a compact horizontally scrollable strip of valid colour-cycle chips with no digits, and clicking a chip applies that permutation immediately', `(${perm(w0)}; strip ${JSON.stringify(strip)}; clicked (1 3): ${perm(w2)}; back to e: ${perm(w3)})`);
     await xc.close();
   }
   {

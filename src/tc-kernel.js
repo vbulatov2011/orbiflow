@@ -13,7 +13,7 @@
 
 import {
   I3, mul3, apply3, invIso, flipsIso, moveOf, fixOf, gapOf, cayleyBall, wordOf, mapBall, relationLattice, latticeAdd, dirichletFaces,
-  standardGens, smallerSets, rankBound, describeIso, imageOf, valKey, valMul, valInv, valIsId, permId, wordText, reduceWord,
+  standardGens, smallerSets, rankBound, describeIso, imageOf, valKey, valMul, valInv, valIsId, permId, permShift, permCycles, offsetsWith, wordText, reduceWord, gcd,
 } from './tc-group.js';
 import { tcGet, tcImages, tcIsPlain, tcText, tcSetInfo, tcLive, tcUid, tcRewrite, tcEffective, TC_PERIOD } from './tc-store.js';
 
@@ -319,10 +319,11 @@ function permLevels(p, most) {
  * opts: { most: the permutations listed for one generator, tries: the sets weighed, checks: the sets checked in
  * full, ms: the time it may take }.
  */
-export function tcMend(base, set, images, m, gen, { most = 720, tries = 60000, checks = 240, ms = 120 } = {}) {
+export function tcMend(base, set, images, m, gen, { most = 720, tries = 60000, checks = 240, ms = 120, check = null } = {}) {
   const grp = tcGroup(base), gens = tcGens(base, set), k = images.length;
   if (!grp || !gens || k !== gens.length || !(gen >= 0 && gen < k)) return { ok: false, sure: false };
-  const first = tcCheck(base, set, images, m);
+  const verify = check || tcChecker(base, set);
+  const first = verify(images, m);
   if (first.ok) return { ok: true, perms: images.map((v) => v.p.slice()), moved: 0, changed: [] };
   const n = images[0].p.length, mats = grp.std.map((g) => g.M), small = set ? smallOf(base, grp)[set - 1] : null;
   const orders = orderWords(grp.kind, mats), id = { p: permId(n), t: 0 };
@@ -358,7 +359,7 @@ export function tcMend(base, set, images, m, gen, { most = 720, tries = 60000, c
       if (++tried > tries || (tried % 256 === 0 && now() - t0 > ms)) { cut = true; return; }
       if (!quick(vals)) return;
       if (++checked > checks) { cut = true; return; }
-      if (!tcCheck(base, set, vals, m).ok) return;
+      if (!verify(vals, m).ok) return;
       const img = imageOf(vals, m, 4 * TC_MAX_INDEX);
       fits.push({ perms: vals.map((v) => v.p.slice()), kinds: img ? img.list.length : Infinity });
       return;
@@ -386,6 +387,114 @@ export function tcMend(base, set, images, m, gen, { most = 720, tries = 60000, c
     }
   }
   return { ok: false, sure: whole && !cut };
+}
+
+/** Cycle lengths (>= 2, sorted descending) of a permutation, plus its order and parity (1 = odd, 0 = even). */
+function permShape(p) {
+  const n = p.length, seen = new Array(n).fill(false), lens = [];
+  let order = 1, parity = 0, moved = 0;
+  for (let i = 0; i < n; i++) {
+    if (seen[i] || p[i] === i) continue;
+    let len = 0;
+    for (let j = i; !seen[j]; j = p[j]) { seen[j] = true; len++; }
+    lens.push(len);
+    order = (order / gcd(order, len)) * len;
+    parity ^= (len - 1) & 1;
+    moved += len;
+  }
+  lens.sort((a, b) => b - a);
+  return { key: lens.join(',') || 'id', lens, order, parity, moved };
+}
+
+/**
+ * Valid color permutations of `n` colors for generator `gen` of `base` (in generator set `set`).
+ * Because conjugating any homomorphism φ: G → S_n by any σ ∈ S_n produces another homomorphism sending g_gen
+ * to σ φ(g_gen) σ⁻¹, validity depends ONLY on a permutation's cycle type (at most 2..22 partitions for n = 2..8).
+ * Returns an ordered array of permutations (simplest first: identity, transpositions, double transpositions, 3-cycles, ...),
+ * capped at `cap` (default 40), always including valid cyclic shifts.
+ * His notes of Mon 14 Dec 2026, 15:11 & 20:56: "In the 'Any Permutation,' I need a compact selector which gives me
+ * a list of valid permutations ... when I click any permutation, I should get a choice between valid permutations."
+ */
+export function tcValidPerms(base, set, n, gen, { cap = 40, ms = 60 } = {}) {
+  const grp = tcGroup(base), gens = tcGens(base, set);
+  const id = permId(n);
+  if (!grp || !gens || !(gen >= 0 && gen < gens.length) || !(n >= 2)) return [id];
+  const mKey = `${set || 0}|${n}|${gen}|${cap}`;
+  if (!grp.validPerms) grp.validPerms = new Map();
+  if (grp.validPerms.has(mKey)) return grp.validPerms.get(mKey).map((p) => p.slice());
+
+  const k = gens.length, g = gens[gen], w = g.what;
+  const gOrd = w.type === 'mirror' ? 2 : ((w.type === 'turn' || w.type === 'roto') && w.order > 0 ? w.order : 0);
+  const rows = tcRows(base, set), zero = new Array(k).fill(0);
+  const canOdd = !!offsetsWith(rows, zero, 2, gen, 1);
+  const check = tcChecker(base, set);
+  const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now()), t0 = now();
+
+  // Enumerate candidate permutations ordered by transposition distance from identity, then simplest cycle shape.
+  const { levels } = permLevels(id, n <= 5 ? 120 : 320);
+  const seen = new Set(), cands = [];
+  const pushCand = (p, dist) => {
+    const pk = p.join('.');
+    if (seen.has(pk)) return;
+    seen.add(pk);
+    const sh = permShape(p);
+    if (gOrd && gOrd % sh.order !== 0) return;
+    if (sh.parity && !canOdd) return;
+    cands.push({ p, dist, sh, cyc: permCycles(p) });
+  };
+  levels.forEach((lv, d) => { for (const p of lv) pushCand(p, d); });
+  // Ensure every cyclic shift of n colors is considered even when n >= 6 and BFS capped before (1 2 ... n).
+  for (let d = 1; d < n; d++) {
+    const p = permShift(n, d), sh = permShape(p);
+    pushCand(p, sh.moved - sh.lens.length);
+  }
+  cands.sort((a, b) => a.dist - b.dist || (a.sh.lens[0] || 0) - (b.sh.lens[0] || 0) || a.sh.moved - b.sh.moved || (a.cyc < b.cyc ? -1 : a.cyc > b.cyc ? 1 : 0));
+
+  // Decide validity once per cycle type (conjugacy class).
+  const typeOk = new Map([['id', true]]);
+  const isTypeValid = (cand) => {
+    const tk = cand.sh.key;
+    if (typeOk.has(tk)) return typeOk.get(tk);
+    // Abelian witness: if G -> Z/r sends gen -> 1, sending j -> p^(d[j]) is an exact homomorphism into <p>.
+    if (offsetsWith(rows, zero, cand.sh.order, gen, 1)) {
+      typeOk.set(tk, true);
+      return true;
+    }
+    const left = ms - (now() - t0);
+    if (left <= 1) { typeOk.set(tk, false); return false; }
+    const imgs = Array.from({ length: k }, (_, i) => ({ p: i === gen ? cand.p : id, t: 0 }));
+    const fix = tcMend(base, set, imgs, 1, gen, {
+      most: n <= 4 ? 24 : 120,
+      tries: 20000,
+      checks: 80,
+      ms: Math.min(24, left),
+      check,
+    });
+    typeOk.set(tk, !!fix.ok);
+    return !!fix.ok;
+  };
+
+  const out = [], outKeys = new Set();
+  for (const cand of cands) {
+    if (out.length >= cap) break;
+    if (isTypeValid(cand)) {
+      out.push(cand.p);
+      outKeys.add(cand.p.join('.'));
+    }
+  }
+  // Always keep valid cyclic shifts reachable even when capped on large n.
+  if (out.length >= cap) {
+    for (let d = 1; d < n; d++) {
+      const p = permShift(n, d), pk = p.join('.');
+      if (outKeys.has(pk)) continue;
+      const sh = permShape(p);
+      if (gOrd && gOrd % sh.order !== 0) continue;
+      if (sh.parity && !canOdd) continue;
+      if (isTypeValid({ p, sh })) { out.push(p); outKeys.add(pk); }
+    }
+  }
+  grp.validPerms.set(mKey, out);
+  return out.map((p) => p.slice());
 }
 
 /** The surface a domain belongs to, as the assignment names it (fluid-domain.js gives the text). */

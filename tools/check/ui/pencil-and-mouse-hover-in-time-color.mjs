@@ -27,7 +27,7 @@ section('his note of Sat 12 Dec 2026, 18:15: Pencil and mouse hover in Time + Co
       });
     };
     const name = '.tc-gen[data-gen="0"] .tc-name';
-    for (const [mode, control] of [['Time', '.tc-chip'], ['Color', '.tc-chip'], ['permutation', '.tc-wires']]) {
+    for (const [mode, control] of [['Time', '.tc-chip'], ['Color', '.tc-chip'], ['permutation', '.tc-pchip']]) {
       if (mode === 'Time') await press('#tc-tab-time');
       if (mode === 'Color') await press('#tc-tab-color');
       if (mode === 'permutation') await press('#tc-generic');
@@ -55,13 +55,14 @@ section('his note of Sat 12 Dec 2026, 18:15: Pencil and mouse hover in Time + Co
       ok(tapped === 0 && over.row === 1 && over.ink && after === 1 && !gone.on,
         'a finger tap expires without clearing a newer Pencil hover', JSON.stringify({ tapped, over, after, gone }));
     } else {
-      // The tab stop after the cycle field is the first wire of the same generator.
-      await P.locator('.tc-gen[data-gen="0"] .tc-cyc').press('Tab');
+      // Focusing the active permutation chip via Tab shows the generator over the picture.
+      await P.locator('.tc-gen[data-gen="0"] .tc-pchip[aria-checked="true"]').focus();
+      await P.keyboard.press('Tab');
       await waitFrames(P, 2);
       const key = await P.evaluate(() => window.orbiflow.tc());
       await P.keyboard.press('Escape');
       const closed = await P.evaluate(() => window.orbiflow.tc());
-      ok(key.card.hover === 0 && key.over.type === 'turn' && !closed.card.open && !closed.over.on,
+      ok(key.card.hover === 1 && key.over.type === 'glide' && !closed.card.open && !closed.over.on,
         'after hovering, keyboard focus shows the generator and Escape clears it');
     }
     await ctx.close();

@@ -15854,3 +15854,61 @@ across stop / `NAME_REST` handoffs back to the autonomous tick loop at 60/120/24
 - Principle 11: Verified via `test/play-path.test.js`, `test/ui-wave4.test.js`, `test/wheel-slide.test.js`, Chromium ratchet (`the-play-key-held`, `plays-pace-goes-up-to-sixteen-times`, `an-unfoldings-sheet`, `take-another-pass`), live macOS WebKit (`ipad-chrome`), and BEFORE/AFTER full-window screenshots on `laptop`. Physical devices not tried.
 
 **Waiting for his look** on his laptop / iPad in [`*3•` Jets](https://yaroslavvb.github.io/orbiflow/#k=*3.&print=jets&v=-0.7782631_-4.4580608_0.6125655&eye=0.069_-0.269_1_0.032&play=1).
+
+## Mon 14 Dec 2026, 15:11 & 20:56 — Any permutation: compact horizontal list of valid permutations in colour cycles (`n-1214-151148`, `n-1214-205654`)
+
+> "In the 'Any Permutation,' I need a compact selector which gives me a list of valid permutations and, so similar to cyclic permutations, I can select one and it enforces requirements on others, so I need the same for the regular permutations. maybe use a single color strip to indicate which permutation it is."
+> "when I click any permutation, I should get a choice between valid permutations. Maybe if it doesn't fit, I can scroll through them horizontally. Uh, maybe use the cycle notation, but instead of numbers, use colors."
+
+- **Telemetry:** Episode `16772` (`iPad Chrome 159`, build `06002d6`, `∗238` Jets on the disc, `4` skips, `0` pops in `672` frames; `node tools/repro-episode.mjs 16772`).
+- **Class:** Non-cyclic ("Any permutation") generator permutation selector across all surfaces, generator sets, colour counts `n = 2..8`, themes, and devices (desktop, iPad, phone).
+
+**What was built:**
+- Added pure, memoized `tcValidPerms(base, set, n, gen, opts)` in `src/tc-kernel.js` (and reused a shared `tcChecker` Cayley ball inside `tcMend`). Exploiting conjugacy invariance of homomorphisms `G → S_n` (validity depends only on cycle type — at most 2–22 partitions for `n = 2..8`), it filters by generator order, checks `Z/2` parity, accepts abelian witnesses in `< 0.05 ms` via `offsetsWith`, and verifies non-abelian classes (such as `22×` glide 3-cycles and `532` `A_5` on 5 colours) via bounded `tcMend`, returning valid permutations ordered simplest-first (capped cleanly for large `n` while always preserving valid cyclic shifts).
+- Exported `permCycleGroups(p)` and replaced the bulky two-row SVG wire diagram + numbered text field in `src/tc-ui.js` and `src/page.css` with a compact, horizontally scrollable `.tc-perm-strip` (`flex-wrap: nowrap; overflow-x: auto; touch-action: pan-x;`) per generator. Each `.tc-pchip` shows cycle notation using coloured dots (`inkCss(n, c)`) inside parentheses with zero digits (`e` for identity; `aria-label` / `title` keep textual cycle notation for accessibility). Selecting a permutation invokes `setPerm` → `tcMend` to enforce requirements on the other generators, preserves strip `scrollLeft` across re-renders, and scrolls mended generators' newly selected chip into view.
+
+**Principles checked:**
+- Principle 0: Swept `tcValidPerms` against exact brute-force homomorphism truth for `n = 2, 3` across 11 surface/set pairs (`*238` sets 0/1, `22x`, `*632` sets 0/1, `333`, `532`, `*532` set 1, `o`, `2223`, `23i`), `n = 4` on 6 two-generator surfaces/sets, non-abelian `532` `n = 5` (25 five-cycles, 21 three-cycles), and `n = 6..8` cap/shift coverage; checked Chromium + live WebKit on `ipad-chrome` (dark & light) and `pixel-10` bottom sheet.
+- Principle 6: Invalid permutations are excluded upfront (like cyclic offsets); clicking any valid chip moves other generators automatically when needed and announces who followed; keyboard arrow navigation & horizontal `scrollLeft` preservation both work cleanly.
+- Principle 7: Card height on `∗238` `n = 4` dropped from `~660 px` to `547 px` on iPad (`355 px` on Pixel 10); zero digits in visual chips; zero overflow on the card itself.
+- Principle 8: `tcValidPerms` computes `< 1.7 ms` cold even on `∗238` `n = 8` and `532` `n = 5`, `< 0.1 ms` memoized.
+- Principle 11: Verified via `test/ui-wave5.test.js`, `test/tc-ui.test.js`, `test/tc-mend.test.js`, `test/tc-open.test.js`, Chromium ratchet (`a-permutation-that-the-group-does-not-allow`, `Time + Color of the Jets`, `an-unfoldings-sheet-is-solid`, `Pencil and mouse hover in Time + Color`), live Playwright WebKit (`ipad-chrome`), and full-window BEFORE/AFTER screenshots on `ipad-chrome`. Physical M4 iPad not tried.
+
+**Waiting for his look** on his M4 iPad in [`∗238` Jets](https://yaroslavvb.github.io/orbiflow/#k=*238&p=k0-k1-k2&c=&print=jets&eye=-0.413_0.215_1_-0.136).
+
+## Mon 14 Dec 2026, 09:55 — Lift bottom Unfold/Zip controls higher on iPad Chrome (`n-1214-095558`)
+
+> "Feedback to Orbiflow on my Chrome iPad, the bottom layer, there's other controls there. So, currently, it gets cut off at the bottom when it maximized. So look at the telemetry to verify which page I'm on and adjust it so that the controls are not being cut off. They need to be placed higher on the iPad."
+
+- **Telemetry:** Episode `15477` (`iPad Chrome 159`, build `b55130d`, `×` Surface tab with `unf=0.482`).
+- **Class:** All bottom-of-stage controls (`.jbar`, `.btn-unf`, `.jpop`, `.draw-toggle`, `#cut`, `.hint`, `.draw-bar`) on wide touch screens (iPad Chrome & Safari) in both normal wide bleed mode and fullscreen (`html.full`) maximized mode, plus `.about-sheet` clearance above them.
+
+**What was built:**
+- Added `--touch-foot: 0px` on `:root` and `@media (min-width: 700px) and (pointer: coarse) { :root { --touch-foot: 28px; } }` in `src/page.css`, wiring it into bleed's `--lift: max(0px, max(env(safe-area-inset-bottom, 0px), var(--touch-foot, 0px)) - var(--host-foot, 0px))` and into `html.full` rules for `.jbar`, `.jpop`, and `.draw-bar`.
+- On iPad Chrome (`pointer: coarse`), `.jbar` and `.btn-unf` now sit `36 px` (`+28 px` higher than before) above the bottom edge in both normal wide mode and `html.full` fullscreen (staying `8 px` above Spacesheep's `--host-foot` band without double-lifting, and keeping `8 px` on fine-pointer laptops). Updated `html.bleed:not(.toy) .about-sheet` `max-height` by `- 2 * var(--touch-foot, 0px)` so `(i)` stays strictly clear of the lifted Unfold/Zip bar on `ipad-chrome` and `ipad-frame`.
+
+**Principles checked:**
+- Principle 0 & 4: Swept `ipad-chrome` (`1376×894`, normal + `html.full`, dark & light), `ipad-frame` (`1376×836`), `laptop` (`1705×1082`), and `pixel-10` across Unfold, Zip it up, Draw, Scissors (`#cut`), and `(i)` sheet.
+- Principle 7: `.jbar` and `.btn-unf` stay pixel-aligned at `36 px` from bottom on iPad (`8 px` on laptop), `.jpop` clears `.jbar` by `6 px`, `.about-sheet` clears `.jbar` on both `ipad-chrome` and `ipad-frame`, and `test/layout-bleed.test.js` passes all bleed-block invariants.
+- Principle 11: Verified via `test/ui-wave5.test.js`, `test/layout-bleed.test.js`, `test/guest-kinds.test.js`, `test/views-note.test.js`, Chromium ratchet (`on-a-wide-window` pages + frame, `a-touch-screen-on-its-side`, `Zip it up in the Surface's box`), live Playwright WebKit (`ipad-chrome`: `36 px`), and full-window BEFORE/AFTER screenshots on `ipad-chrome`. Physical M4 iPad Chrome not tried.
+
+**Waiting for his look** on his M4 iPad Chrome in [`×` Unfold](https://yaroslavvb.github.io/orbiflow/#k=x&print=jets&v=-0.6525095_-0.1006716_-0.0952053_0.7450051&eye=0.22_1.334_0.45_-2.112&tab=surface&unf=0.482).
+
+## Sun 13 Dec 2026, 09:16 & 09:20 — Keep Orbiflow control pane strictly above the picture with solid opaque backing (`n-1213-091651`)
+
+> "the whole control just disappeared. So I turned on generators, clicked away, and now I can see the, the field, but the control, oh, the control plane is now somehow below, beneath the rendered scrolls. So I need to make sure that the control, the OrbiFlow control plane is always on top of the scrolls, so it always should be available, visible"
+> "I wonder if it has to do with this opacity rendering. So, yeah, maybe don't use opacity for the sake of efficiency. And, the orbi flow little control pane maybe should just render as a blank thing to make sure things are fast"
+
+- **Telemetry:** Episodes `14129`–`14133` (`iPad Chrome 159`, build `98330b1`, `∗2222` Scrolls plane, `26` skips, `6` pops in `271` frames; `node tools/repro-episode.mjs 14131`).
+- **Class:** Stacking-context isolation and GPU layer ordering between `.slot-main` (WebGL/2D canvases `#p2`, `#c2`, `#clocks`, `#drawing`, `#tc-over`, `.guest`) and the top-right Orbiflow control pane across all prints, panes, themes, and wide devices.
+
+**What was built:**
+- Isolated `.slot-main` (`isolation: isolate;`, locked at `z-index: 0` in non-fullscreen bleed) in `src/page.css` so no internal canvas layer (`#clocks` `z:1`, `.guest` `z:2`, `#tc-over` `z:3`) can escape above the control pane on WebKit or Chromium.
+- Removed `opacity: 0.88` from `html.bleed:not(.toy) .app:has(> .work[data-dec="0"])::after` so the control card renders as a fast, solid opaque `var(--ground)` backing (zero per-frame alpha compositing over live 120 Hz canvases), elevated it to `z-index: 10; transform: translateZ(0);` to force a dedicated opaque GPU compositing layer above fixed `.slot-main` on iPad WebKit, and explicitly stacked `.top`/`.bench`/`.side` (`z:11`), `.draw-bar` (`z:11`), `.win-foot` (`z:12`), and `.ctrl-bar` (`z:13`) cleanly above it while staying below floating popovers (`#path-pop` `40`, `#tc-pop` `45`, `.sig-pad` `60`, dialogs `80`, `html.full .slot-main` `90`).
+
+**Principles checked:**
+- Principle 0 & 4: Swept `ipad-chrome`, `ipad-frame`, `laptop`, `laptop-frame`, `laptop-frame-wide` across Pattern (Jets, Scrolls), Surface, Unfold, Zip it up, Scissors (0/1/3 cuts), and fullscreen in dark & light themes, including the exact `∗2222` Scrolls → Time+Color → generator hover (`#tc-over`) → tap picture sequence.
+- Principle 7 & 8: Zero scroll bleed-through on the control card, zero alpha-blending compositing overhead (`opacity: 1`, no `backdrop-filter`), every control key hit-tests strictly above `#slot-main` (`0` controls under canvas), and `on-a-wide-window` passes all 9 assertions on both hosts.
+- Principle 11: Verified via `test/ui-wave5.test.js`, `test/layout-bleed.test.js`, Chromium ratchet (`on-a-wide-window` pages + frame, `a-touch-screen-on-its-side`), live Playwright WebKit (`ipad-chrome` `∗2222` Scrolls), and full-window BEFORE/AFTER screenshots on `ipad-chrome`. Physical M4 iPad WebKit not tried.
+
+**Waiting for his look** on his M4 iPad in [`∗2222` Scrolls](https://yaroslavvb.github.io/orbiflow/#k=*2222&e=1.41421&print=scrolls&v=-15.4867943_-12.9403642_0.1475162&z=0.35&eye=-0.036_0.079_1_-3.066&dec=0).

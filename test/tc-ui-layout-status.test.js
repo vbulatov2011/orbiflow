@@ -147,7 +147,7 @@ test('n-1214-144244: page.css sets touch-action: manipulation globally via zero-
     '.jscrub {',
     '.path-dial {',
     '.tc-grip {',
-    '.tc-wires {',
+    '.tc-perm-strip {',
     '.famous-tile {',
   ]) {
     const idx = css.indexOf(needle);

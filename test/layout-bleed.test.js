@@ -49,13 +49,16 @@ test('the block reaches his laptop, his iPad and Spacesheep\'s frame on either, 
   assert.ok(said.length >= 5, said.join('; '));
 });
 
-test('the card is the controls\' ground while nothing is cut: it lets the picture through as the (i) sheet does, without a blur', () => {
+test('the card is a fast solid opaque backing cleanly stacked above the isolated picture canvas, without blur', () => {
   const b = block();
   const card = /html\.bleed:not\(\.toy\) \.app:has\(> \.work\[data-dec="0"\]\)::after \{([^}]*)\}/.exec(b);
   assert.ok(card, 'the card is there with the scissors off alone: with them on the column is full of what is pressed');
   assert.ok(/background: var\(--ground\)/.test(card[1]), 'the ground\'s colour');
-  const opacity = Number(/opacity: ([\d.]+)/.exec(card[1])[1]), sheet = Number(/--a-top-g: rgba\(\d+,\d+,\d+,([\d.]+)\)/.exec(CSS)[1]);
-  assert.ok(Math.abs(opacity - sheet) <= 0.03, `the card is ${opacity} opaque, the (i)'s sheet ${sheet}`);
+  // His notes of Sun 13 Dec 2026, 09:16 & 09:20: drop opacity on the control pane and keep it strictly above the picture
+  assert.equal(/opacity:\s*0\./.test(card[1]), false, 'no translucency on the control pane card');
+  assert.ok(/z-index:\s*10\b/.test(card[1]), 'card backing promoted cleanly above the fixed picture slot');
+  assert.ok(/transform:\s*translateZ\(0\)/.test(card[1]), 'card backing promotes its own compositing layer above WebGL canvases');
+  assert.match(b, /html\.bleed:not\(\.toy\):not\(\.full\) \.app \.slot-main \{[^}]*z-index:\s*0;[^}]*isolation:\s*isolate;/, 'fixed picture slot isolates internal canvases at z-index 0');
   assert.equal(/backdrop-filter/.test(b), false, 'a blur over a picture that moves is worked out anew at every frame');
   assert.equal(/pointer-events: none/.test(card[1]), false, 'a press on the card is the card\'s, and does not draw on the picture under it');
 });

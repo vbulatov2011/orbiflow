@@ -15,7 +15,7 @@
 // that does not fit the relations is kept in the card and not put on the picture until it does.
 
 import { tcGet, tcSet, tcClear, tcListen, tcImages, tcIsPlain, tcInfo, tcFresh } from './tc-store.js';
-import { tcGroup, tcGenSets, tcRows, tcCheck, tcMend, valueOfWord } from './tc-kernel.js';
+import { tcGroup, tcGenSets, tcRows, tcCheck, tcMend, tcValidPerms, valueOfWord } from './tc-kernel.js';
 import { offsetsWith, offsetsOpen, offsetsFit, countOpen, permId, permShift, permCycles, wordText, gcd } from './tc-group.js';
 import { tcSigOf } from './fluid-domain.js';
 import { sigText } from './model.js';
@@ -97,6 +97,18 @@ export function plainHalf(tab, at) {
   if (at.empty.includes(at.n)) return say(`No coloring of this surface in ${at.n} colors.`);
   if (at.generic && at.n >= at.turn) return say('');
   return say(at.here ? '' : nothing);
+}
+
+/** Disjoint non-trivial cycles of permutation `p`, as 0-based color index arrays (empty for identity). */
+export function permCycleGroups(p) {
+  const seen = new Array(p.length).fill(false), out = [];
+  for (let i = 0; i < p.length; i++) {
+    if (seen[i] || p[i] === i) continue;
+    const cyc = [];
+    for (let j = i; !seen[j]; j = p[j]) { seen[j] = true; cyc.push(j); }
+    out.push(cyc);
+  }
+  return out;
 }
 
 /** A permutation typed in cycles, colours counted from 1: "(1 2)(3 4 5)", "(12)(345)", "e" or nothing. Null if it is not one of n colours. */
@@ -181,7 +193,7 @@ export function createTcDialog(deps) {
   const pop = deps.pop;
   const none = { open() {}, close() {}, toggle() {}, isOpen: () => false, sync() {}, state: () => ({ open: false }) };
   if (!pop) return none;
-  let open = false, tab = 'color', draft = null, armed = null, hover = -1, pinned = -1, lastKey = '', watch = 0, keptPerms = null, drag = null, moving = null;
+  let open = false, tab = 'color', draft = null, hover = -1, pinned = -1, lastKey = '', watch = 0, keptPerms = null, moving = null, mendedGens = [];
   let pressing = false, owed = false, soon = [];   // (a pointer is down in the card; a look that waits for it to be let go; looks to come)
   let sheetKey = '', sheetSurfKey = '';            // (bottom-sheet height lock on narrow screens so Color/Time tabs never jump vertically)
   let view = null;      // what the card shows now: { sig, base, grp, sets, gens, rows, a, k, off (why nothing can be set, or ''), and openingOf's }
@@ -254,18 +266,24 @@ export function createTcDialog(deps) {
     window.dispatchEvent(new CustomEvent('orbiflow:ui-noop', { detail: { control, sig, reason } }));
   }
 
-  function wiresHtml(gen, p, n, name) {
-    const dx = n > 6 ? 30 : 34, x = (i) => 13 + dx * i, W = 26 + dx * (n - 1);
-    let s = `<svg class="tc-wires" data-gen="${gen}" viewBox="0 0 ${W} 58" width="${W}" height="58" role="group" aria-label="The permutation of ${esc(name)}: each color of the upper row goes to the color under the end of its line">`;
-    for (let i = 0; i < n; i++) s += `<line class="tc-wire" x1="${x(i)}" y1="19" x2="${x(p[i])}" y2="39" stroke="${inkCss(n, i)}"/>`;
-    for (let i = 0; i < n; i++) {
-      const on = armed && armed.gen === gen && armed.i === i;
-      s += `<circle class="tc-dot tc-top${on ? ' armed' : ''}" cx="${x(i)}" cy="11" r="9" fill="${inkCss(n, i)}" data-top="${i}" tabindex="0" role="button" aria-label="Color ${i + 1} goes to color ${p[i] + 1}. Arrow keys move it; a digit sends it there."/>`;
-    }
-    // (a color of the lower row may be pressed first too, and then the one above that is to go to it: his note of
-    //  Fri 11 Dec 2026, 21:55, "I should be able to click either the top permutation or the bottom")
-    for (let j = 0; j < n; j++) s += `<circle class="tc-dot tc-bot${armed && armed.gen === gen && armed.j === j ? ' armed' : ''}" cx="${x(j)}" cy="47" r="9" fill="${inkCss(n, j)}" data-bot="${j}"/>`;
-    return s + '</svg>';
+  /**
+   * Compact horizontal strip of valid permutations for one generator: cycles written in colours instead of numbers
+   * (his notes of Mon 14 Dec 2026, 15:11 & 20:56: "a compact selector which gives me a list of valid permutations ...
+   * scroll through them horizontally ... use the cycle notation, but instead of numbers, use colors").
+   */
+  function permStripHtml(gen, curP, valid, n, name, dis) {
+    const curKey = curP.join('.');
+    const list = valid.length ? (valid.some((q) => q.join('.') === curKey) ? valid : [valid[0], curP, ...valid.slice(1)]) : [curP];
+    const off = dis || list.length < 2;
+    const has = list.some((q) => q.join('.') === curKey);
+    const chips = list.map((q, qi) => {
+      const valKey = q.join('.'), on = valKey === curKey, cycText = permCycles(q), cycs = permCycleGroups(q);
+      const inner = cycs.length
+        ? cycs.map((cyc) => `<span class="tc-pcyc"><span class="tc-ppar" aria-hidden="true">(</span>${cyc.map((c) => `<i class="tc-pdot" style="background:${inkCss(n, c)}"></i>`).join('')}<span class="tc-ppar" aria-hidden="true">)</span></span>`).join('')
+        : '<span class="tc-pid" aria-hidden="true">e</span>';
+      return `<button type="button" class="tc-chip tc-pchip" role="radio" aria-checked="${on}" tabindex="${on || (!has && !qi) ? 0 : -1}" data-act="perm" data-gen="${gen}" data-val="${valKey}"${off ? ' disabled' : ''} title="${esc(name + ': ' + cycText)}" aria-label="${esc(name + ': ' + cycText)}">${inner}</button>`;
+    }).join('');
+    return `<div class="tc-perm-strip" role="radiogroup" data-gen="${gen}" aria-label="The permutation of ${esc(name)}">${chips}</div>`;
   }
 
   /** Build the body HTML for one tab ('color' or 'time') so render() and sheet-height measurement stay identical. */
@@ -301,7 +319,8 @@ export function createTcDialog(deps) {
         h += `<div class="${cls}" data-gen="${i}">${head}<span class="tc-chips" role="radiogroup" aria-label="The color offset of ${esc(name)}">${chipsHtml('col', i, openVals, cur, (x) => (x ? '+' + x : '0'), (x) => (x ? `${name}: every color ${x} on` : `${name}: every color stays`), dis || openVals.length < 2, (x) => inkCss(n, x))}</span></div>`;
       } else {
         const p = shownPerms && Array.isArray(shownPerms[i]) && shownPerms[i].length === n ? shownPerms[i] : permId(n);
-        h += `<div class="${cls} tc-gen-perm" data-gen="${i}">${head}<input class="tc-cyc" type="text" data-act="cyc" data-gen="${i}" value="${esc(permCycles(p))}" spellcheck="false" autocomplete="off" autocapitalize="none" aria-label="The permutation of ${esc(name)}, in cycles"${dis ? ' disabled' : ''}>${wiresHtml(i, p, n, name)}</div>`;
+        const valid = !dis ? tcValidPerms(v.base, v.set, n, i) : [permId(n)];
+        h += `<div class="${cls} tc-gen-perm" data-gen="${i}">${head}${permStripHtml(i, p, valid, n, name, dis)}</div>`;
       }
     });
     if (!bare) h += `</div>`;
@@ -357,10 +376,7 @@ export function createTcDialog(deps) {
     // (the card is written anew whole: not under a finger that is down in it, which would lose its press, nor under a
     // permutation that is being typed. What a press or a key asks for is written at once; a look that only follows
     // the fluid waits)
-    if (!force) {
-      const ae = document.activeElement;
-      if (pressing || (ae instanceof Element && pop.contains(ae) && ae.matches('.tc-cyc'))) { owed = true; return; }
-    }
+    if (!force && pressing) { owed = true; return; }
     owed = false;
     const noTime = still();
     if (noTime) tab = 'color';
@@ -368,10 +384,12 @@ export function createTcDialog(deps) {
     const v = view, a = v.a, info = tcInfo(), n = v.n, m = v.m;
     const shownPerms = draft && draft.sig === v.sig && draft.set === (v.set || 0) && draft.n === n ? draft.perms : (a.generic ? a.perms : null);
     if (draft && shownPerms !== draft.perms) draft = null;
-    const key = JSON.stringify([v.sig, tab, noTime, a, n, m, draft, v.off, !!v.wait, v.set, v.sets.map((s) => s.map((g) => g.what.type + (g.what.order || '') + wordText(g.word)).join(',')), info.sig === v.sig ? [info.problem, info.index] : 0, armed, pinned, whyNot]);
+    const key = JSON.stringify([v.sig, tab, noTime, a, n, m, draft, v.off, !!v.wait, v.set, v.sets.map((s) => s.map((g) => g.what.type + (g.what.order || '') + wordText(g.word)).join(',')), info.sig === v.sig ? [info.problem, info.index] : 0, pinned, whyNot]);
     if (!force && key === lastKey) return;
     lastKey = key;
-    const act = document.activeElement, keep = act && pop.contains(act) ? { act: act.dataset.act, gen: act.dataset.gen, val: act.dataset.val, top: act.dataset.top, id: act.id, sel: act.selectionStart } : null;
+    const act = document.activeElement, keep = act && pop.contains(act) ? { act: act.dataset.act, gen: act.dataset.gen, val: act.dataset.val, id: act.id } : null;
+    const stripScroll = new Map();
+    for (const s of pop.querySelectorAll('.tc-perm-strip[data-gen]')) stripScroll.set(s.dataset.gen, s.scrollLeft);
     const dis = !!v.off || !!v.wait;
     // (a count that gives no generator an offset to take has nothing to set, and its chip is gray: his note of Fri 11
     //  Dec 2026, 11:36, "if a period has no possible settings, gray it out". Found once for a surface and a set of
@@ -404,12 +422,22 @@ export function createTcDialog(deps) {
     h += `<div class="tc-foot"><p class="tc-note${tone ? ' ' + tone : ''}" id="tc-note" role="status">${esc(note)}</p>`
       + (bare ? '' : `<button type="button" class="tc-key" data-act="none"${plainHere && !waits ? ' disabled' : ''} title="${tab === 'time' ? 'No offsets in time' : 'No coloring'}">Clear</button>`) + `</div>`;
     pop.innerHTML = h;
+    for (const s of pop.querySelectorAll('.tc-perm-strip[data-gen]')) {
+      const saved = stripScroll.get(s.dataset.gen);
+      if (saved) s.scrollLeft = saved;
+    }
+    if (mendedGens.length) {
+      const moved = mendedGens.slice();
+      mendedGens = [];
+      for (const gi of moved) {
+        const picked = pop.querySelector(`.tc-perm-strip[data-gen="${gi}"] .tc-pchip[aria-checked="true"]`);
+        if (picked && typeof picked.scrollIntoView === 'function') { try { picked.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch { /* ignore */ } }
+      }
+    }
     lockSheetHeight(v, pCtx);
     if (keep) {
       let el = null;
       if (keep.id) el = pop.querySelector('#' + keep.id);
-      else if (keep.top !== undefined) el = pop.querySelector(`.tc-wires[data-gen="${keep.gen}"] [data-top="${keep.top}"]`);
-      else if (keep.act === 'cyc') el = pop.querySelector(`[data-act="cyc"][data-gen="${keep.gen}"]`);
       else if (keep.act) el = pop.querySelector(`[data-act="${keep.act}"]${keep.gen !== undefined ? `[data-gen="${keep.gen}"]` : ''}[aria-checked="true"]`) || pop.querySelector(`[data-act="${keep.act}"]${keep.gen !== undefined ? `[data-gen="${keep.gen}"]` : ''}`);
       // (a key that was just pressed may now be off: the keyboard stays in the card, at the tab)
       if (!el || el.disabled) el = pop.querySelector('#tc-tab-' + tab);
@@ -435,7 +463,7 @@ export function createTcDialog(deps) {
   };
   function setCount(which, val) {
     const v = view, a = v.a;
-    draft = null; armed = null;
+    draft = null; mendedGens = [];
     if (which === 'n') put({ n: val, col: a.generic ? new Array(v.k).fill(0) : carried(v, a.col, a.n, val), generic: a.generic, perms: [] });
     else put({ m: val, time: carried(v, a.time, a.m, val) });
   }
@@ -449,7 +477,7 @@ export function createTcDialog(deps) {
   /** One half of the assignment put down: the offsets in time, or the colouring. */
   function clearHalf(which) {
     const v = view;
-    draft = null; armed = null; keptPerms = null;
+    draft = null; mendedGens = []; keptPerms = null;
     if (!v || v.off) { tcClear(); if (deps.onChange) deps.onChange(); return; }
     if (which === 'time') put({ time: new Array(v.k).fill(0) });
     else put({ col: new Array(v.k).fill(0), generic: v.a.generic, perms: [] });
@@ -458,7 +486,7 @@ export function createTcDialog(deps) {
   function setSet(s) {
     const v = view, a = v.a;
     if (s === v.set || !v.sets[s]) return;
-    draft = null; armed = null; hover = -1; pinned = -1;
+    draft = null; mendedGens = []; hover = -1; pinned = -1;
     const kNew = v.sets[s].length, zero = { set: s, col: new Array(kNew).fill(0), time: new Array(kNew).fill(0), perms: [] };
     if (tcIsPlain(a)) { put(zero); return; }
     const ck = tcCheck(v.base, v.set, tcImages(a, v.k), a.m);
@@ -468,7 +496,7 @@ export function createTcDialog(deps) {
   }
   function setGeneric(on) {
     const v = view, a = v.a;
-    draft = null; armed = null;
+    draft = null; mendedGens = [];
     const n = v.n, col = a.n === n ? pad(a.col, v.k) : new Array(v.k).fill(0);
     if (on) {
       const perms = keptPerms && keptPerms.sig === v.sig && keptPerms.set === v.set && keptPerms.n === n ? keptPerms.perms : col.map((d) => permShift(n, d));
@@ -510,11 +538,11 @@ export function createTcDialog(deps) {
     const fix = tcMend(v.base, v.set, tcImages(next, v.k), next.m, gen), name = (i) => nameOf(v.gens[i], v.set);
     if (fix.ok) {
       draft = null;
+      mendedGens = fix.changed.slice();
       const who = fix.changed.map(name);
       sayFor(`${who.length > 1 ? who.slice(0, -1).join(', ') + ' and ' + who[who.length - 1] + ' follow' : who[0] + ' follows'}, to fit the group`);
       put({ n, generic: true, perms: fix.perms });
     } else if (fix.sure) {
-      // (told once: Enter in a field of cycles is followed by the field's own change when the keyboard leaves it)
       const no = `No coloring of this surface has ${name(gen)} = ${permCycles(p)}`, again = whyNot === no;
       sayFor(no);
       if (!again) tellNoop('tc-perm', 'impossible');
@@ -524,26 +552,9 @@ export function createTcDialog(deps) {
     const a = view.a, n = view.n, src = draft ? draft.perms : (a.perms || []);
     return Array.isArray(src[gen]) && src[gen].length === n ? src[gen].slice() : permId(n);
   };
-  /** The colour i goes to j; the colour that went to j takes what i had. */
-  function route(gen, i, j) {
-    const p = permOf(gen), n = p.length;
-    j = ((j % n) + n) % n;
-    if (p[i] === j) return;
-    const i2 = p.indexOf(j), old = p[i];
-    p[i] = j; p[i2] = old;
-    setPerm(gen, p);
-  }
 
   pop.addEventListener('click', (ev) => {
     const t = ev.target instanceof Element ? ev.target.closest('[data-act]') : null;
-    if (ev.target instanceof Element && ev.target.closest('[data-bot]')) {
-      const bot = ev.target.closest('[data-bot]'), gen = Number(bot.closest('.tc-wires').dataset.gen), j = Number(bot.dataset.bot);
-      if (view && view.off) return;
-      if (armed && armed.gen === gen && armed.i !== undefined) { const i = armed.i; armed = null; route(gen, i, j); }
-      else armed = armed && armed.gen === gen && armed.j === j ? null : { gen, j };
-      render(true);
-      return;
-    }
     // (a gray count: there is nothing to set there. The press is not dead: the card's line says why for a moment,
     // as the gray scissors do, and the press goes into the record of those that changed nothing)
     if (t && !t.disabled && t.dataset.none === '1' && t.getAttribute('aria-disabled') === 'true') {
@@ -558,7 +569,7 @@ export function createTcDialog(deps) {
     if (!t || t.disabled) {
       // (a press on the name toggles the pin, temporary for a finger or Pencil)
       const row = ev.target instanceof Element ? ev.target.closest('.tc-gen') : null;
-      if (row && !ev.target.closest('.tc-chips, .tc-wires, input')) {
+      if (row && !ev.target.closest('.tc-chips, .tc-perm-strip, input')) {
         const i = Number(row.dataset.gen);
         pinned = pinned === i ? -1 : i;
         clearTimeout(pinTimer);
@@ -569,13 +580,16 @@ export function createTcDialog(deps) {
     }
     const actName = t.dataset.act, val = Number(t.dataset.val), gen = Number(t.dataset.gen);
     if (actName === 'close') { close(true); return; }
-    if (actName === 'tab') { tab = t.dataset.tab === 'color' ? 'color' : 'time'; armed = null; pop.scrollTop = 0; render(true); const el = pop.querySelector('#tc-tab-' + tab); if (el) el.focus({ preventScroll: true }); return; }
+    if (actName === 'tab') { tab = t.dataset.tab === 'color' ? 'color' : 'time'; pop.scrollTop = 0; render(true); const el = pop.querySelector('#tc-tab-' + tab); if (el) el.focus({ preventScroll: true }); return; }
     if (actName === 'set') setSet(val);
     else if (actName === 'n' || actName === 'm') setCount(actName, val);
     else if (actName === 'col' || actName === 'time') setOffset(actName, gen, val);
+    else if (actName === 'perm') {
+      const p = String(t.dataset.val || '').split('.').map(Number);
+      if (view && p.length === view.n && p.every((x) => Number.isInteger(x) && x >= 0 && x < view.n)) setPerm(gen, p);
+    }
     else if (actName === 'none') clearHalf(tab);
-    // (a press on the box of "Any permutation" or in a field of cycles is theirs: the box is ticked and the field
-    // takes the keyboard after this, and the card must not be written anew under them)
+    // (a press on the box of "Any permutation" is its own: the box is ticked after this, and the card must not be written anew under it)
     else return;
     render(true);
   });
@@ -583,16 +597,11 @@ export function createTcDialog(deps) {
     const t = ev.target;
     if (!(t instanceof Element)) return;
     if (t.dataset.act === 'generic') { setGeneric(!!t.checked); render(true); }
-    else if (t.dataset.act === 'cyc') {
-      const gen = Number(t.dataset.gen), p = parseCycles(t.value, view.n);
-      if (p) setPerm(gen, p); else { t.classList.add('bad'); t.setAttribute('aria-invalid', 'true'); }
-      if (p) render(true);
-    }
   });
   pop.addEventListener('keydown', (ev) => {
     const t = ev.target;
     if (!(t instanceof Element)) return;
-    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); if (armed) { armed = null; render(true); } else close(true); return; }
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(true); return; }
     // (a row of chips is one stop of the Tab key: the arrows go along it and choose)
     if (t.classList.contains('tc-chip') || t.classList.contains('tc-tab')) {
       const d = ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' ? -1 : 0;
@@ -603,29 +612,17 @@ export function createTcDialog(deps) {
       const to = items[(i + d + items.length) % items.length];
       to.click();
       const again = t.classList.contains('tc-tab') ? pop.querySelector('#' + to.id) : pop.querySelector(`[data-act="${to.dataset.act}"]${to.dataset.gen !== undefined ? `[data-gen="${to.dataset.gen}"]` : ''}[data-val="${to.dataset.val}"]`);
-      if (again) again.focus({ preventScroll: true });
+      if (again) {
+        again.focus({ preventScroll: true });
+        if (again.classList.contains('tc-pchip') && typeof again.scrollIntoView === 'function') { try { again.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch { /* ignore */ } }
+      }
       return;
     }
-    if (t.dataset.top !== undefined) {
-      const svg = t.closest('.tc-wires'), gen = Number(svg.dataset.gen), i = Number(t.dataset.top), p = permOf(gen);
-      const d = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
-      if (d) { ev.preventDefault(); ev.stopPropagation(); route(gen, i, p[i] + d); render(true); }
-      else if (/^[1-9]$/.test(ev.key) && Number(ev.key) <= p.length) { ev.preventDefault(); ev.stopPropagation(); route(gen, i, Number(ev.key) - 1); render(true); }
-      else if (ev.key === 'Enter' || ev.key === ' ') {
-        ev.preventDefault();
-        if (armed && armed.gen === gen && armed.j !== undefined) { const j = armed.j; armed = null; route(gen, i, j); }
-        else armed = armed && armed.gen === gen && armed.i === i ? null : { gen, i };
-        render(true);
-      }
-    }
-    if (t.dataset.act === 'cyc' && ev.key === 'Enter') { ev.preventDefault(); t.dispatchEvent(new Event('change', { bubbles: true })); }
   });
-  // a line of the wiring is drawn out from a colour of the upper row and let go over one of the lower
   // (a pointer down in the card: the card is not written anew until it is let go, and then at once if a look waited)
   pop.addEventListener('pointerdown', () => { pressing = true; }, true);
   const letGo = () => { if (!pressing) return; pressing = false; if (owed) setTimeout(() => render(), 0); };
   if (typeof window !== 'undefined') { window.addEventListener('pointerup', letGo, true); window.addEventListener('pointercancel', letGo, true); }
-  pop.addEventListener('focusout', (ev) => { if (owed && ev.target instanceof Element && ev.target.matches('.tc-cyc')) setTimeout(() => render(), 0); });
   // (until a hand moves it the card stands under the bar of keys, and over none of them: it stood 84 px from the top
   //  whatever was there, which was that bar wherever the bar is at the top. A narrow screen has it as a sheet at its
   //  foot, by its styles.)
@@ -650,50 +647,20 @@ export function createTcDialog(deps) {
   };
   pop.addEventListener('pointerdown', (ev) => {
     const grip = ev.target instanceof Element ? ev.target.closest('.tc-grip') : null;
-    if (grip) {
-      const b = pop.getBoundingClientRect();
-      moving = { dx: ev.clientX - b.left, dy: ev.clientY - b.top };
-      try { pop.setPointerCapture(ev.pointerId); } catch { /* no capture: the move is read while over the card */ }
-      pop.classList.add('moving');
-      ev.preventDefault();
-      return;
-    }
-    const top = ev.target instanceof Element ? ev.target.closest('[data-top]') : null;
-    if (!top || (view && view.off)) return;
-    const svg = top.closest('.tc-wires');
-    drag = { gen: Number(svg.dataset.gen), i: Number(top.dataset.top), x0: ev.clientX, y0: ev.clientY, moved: false, svg, line: null };
-    try { svg.setPointerCapture(ev.pointerId); } catch { /* no capture: the move is read while over the wiring */ }
+    if (!grip) return;
+    const b = pop.getBoundingClientRect();
+    moving = { dx: ev.clientX - b.left, dy: ev.clientY - b.top };
+    try { pop.setPointerCapture(ev.pointerId); } catch { /* no capture: the move is read while over the card */ }
+    pop.classList.add('moving');
     ev.preventDefault();
   });
-  const svgPoint = (svg, ev) => { const b = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal; return [((ev.clientX - b.left) / b.width) * vb.width, ((ev.clientY - b.top) / b.height) * vb.height]; };
   pop.addEventListener('pointermove', (ev) => {
-    if (moving) { place(ev.clientX - moving.dx, ev.clientY - moving.dy); return; }
-    if (!drag) return;
-    if (!drag.moved && Math.hypot(ev.clientX - drag.x0, ev.clientY - drag.y0) < 4) return;
-    drag.moved = true;
-    const [x, y] = svgPoint(drag.svg, ev), top = drag.svg.querySelector(`[data-top="${drag.i}"]`);
-    if (!drag.line) { drag.line = document.createElementNS('http://www.w3.org/2000/svg', 'line'); drag.line.setAttribute('class', 'tc-wire tc-rubber'); drag.line.setAttribute('stroke', top.getAttribute('fill')); drag.svg.insertBefore(drag.line, drag.svg.firstChild); drag.svg.classList.add('dragging'); }
-    drag.line.setAttribute('x1', top.getAttribute('cx')); drag.line.setAttribute('y1', '16');
-    drag.line.setAttribute('x2', x.toFixed(1)); drag.line.setAttribute('y2', Math.max(0, Math.min(48, y)).toFixed(1));
+    if (moving) place(ev.clientX - moving.dx, ev.clientY - moving.dy);
   });
-  const dragEnd = (ev) => {
-    if (moving) { moving = null; pop.classList.remove('moving'); return; }
-    if (!drag) return;
-    const d = drag;
-    drag = null;
-    if (!d.moved) {
-      // (a color of the lower row is waiting: this one goes to it)
-      if (armed && armed.gen === d.gen && armed.j !== undefined) { const j = armed.j; armed = null; route(d.gen, d.i, j); }
-      else armed = armed && armed.gen === d.gen && armed.i === d.i ? null : { gen: d.gen, i: d.i };
-      render(true);
-      return;
-    }
-    const [x, y] = svgPoint(d.svg, ev);
-    let best = -1, bd = Infinity;
-    for (const b of d.svg.querySelectorAll('[data-bot]')) { const dx = Math.abs(Number(b.getAttribute('cx')) - x); if (dx < bd) { bd = dx; best = Number(b.dataset.bot); } }
-    armed = null;
-    if (ev.type === 'pointerup' && y > 20 && best >= 0) route(d.gen, d.i, best);
-    render(true);
+  const dragEnd = () => {
+    if (!moving) return;
+    moving = null;
+    pop.classList.remove('moving');
   };
   pop.addEventListener('pointerup', dragEnd);
   pop.addEventListener('pointercancel', dragEnd);
@@ -738,7 +705,7 @@ export function createTcDialog(deps) {
   pop.addEventListener('click', (ev) => {
     if (!open || !finger(lastInput)) return;
     const i = rowOf(ev.target);
-    if (i < 0 || !ev.target.closest('.tc-chips, .tc-wires, input')) return;
+    if (i < 0 || !ev.target.closest('.tc-chips, .tc-perm-strip, input')) return;
     preview(i, 'tap');
     clearTimeout(lineTimer);
     lineTimer = setTimeout(() => { if (hoverBy === 'tap') preview(-1, ''); }, LINE_MS);
@@ -790,7 +757,7 @@ export function createTcDialog(deps) {
     pop.style.minHeight = ''; sheetKey = ''; sheetSurfKey = ''; lastPanelCtx = null;
     if (typeof document !== 'undefined') document.removeEventListener('pointerdown', outside, true);
     clearTimeout(lineTimer); clearTimeout(pinTimer);
-    hoverBy = ''; hover = -1; pinned = -1; armed = null; drag = null; moving = null; pressing = false; owed = false;
+    hoverBy = ''; hover = -1; pinned = -1; moving = null; mendedGens = []; pressing = false; owed = false;
     whyNot = ''; clearTimeout(whyTimer);
     for (const t of soon) clearTimeout(t);
     soon = [];
@@ -814,7 +781,7 @@ export function createTcDialog(deps) {
       return {
         open: true, tab, sig: view.sig, set: view.set || 0, sets: view.sets.map(setLabel), off: view.off || '', n: view.n, m: view.m, generic: !!a.generic,
         gens: view.gens.map((g, i) => ({ name: nameOf(g, view.set), what: genLabel(g.what), col: a.n === view.n ? (a.col[i] || 0) % a.n : 0, time: a.m === view.m ? (a.time[i] || 0) % a.m : 0, perm: a.generic ? permCycles(permOf(i)) : null })),
-        draft: draft ? draft.bad : '', note: (pop.querySelector('#tc-note') || {}).textContent || '', hover, pinned, armed,
+        draft: draft ? draft.bad : '', note: (pop.querySelector('#tc-note') || {}).textContent || '', hover, pinned, armed: null,
       };
     },
   };
