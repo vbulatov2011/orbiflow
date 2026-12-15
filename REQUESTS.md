@@ -12140,3 +12140,23 @@ the Jets', "Checked on the page that goes out").
 **Principle 11.** Replayed 16440 with the new tool. Its 420 ms approximation is now explicitly synthetic and partial. The original path and pointer remain unknown. Device jobs need renewed approval. The physical iPad was not retested.
 
 **Waiting for his look** on [642 Jets in M4 iPad Chrome](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593).
+
+## Sun 13 Dec 2026, 08:53 & 14:04, spoken — [n-1213-085353](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-085353) & [n-1213-140420](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-140420)
+
+> `3333` Scrolls jerk as he moves around the page on the iPad (08:53); `∗432` Clocks on the globe jitter significantly on the iPad (14:04).
+
+**Class (Principle 0).** CPU frame-script cost and redundant vertex uploads across Clocks and Scrolls on all hyperbolic, Euclidean, and spherical charts (`src/clocks-mesh-gl.js`, `src/clocks.js`, `src/clocks-view.js`), implementing the non-overlapping script/mesh items SC4, SC5, SC6, SC7, and SC12 from `docs/reports/fixes-that-wait/scrolls-clocks-script.md` (SC1, SC2, SC9, SC11 touch `disc.js`/`page-loop.js` and wait on refactor lane `#125`).
+
+**Built:**
+- **SC5 (`src/clocks-mesh-gl.js`):** Precompute each globe scroll's `(last + 1) × (cols + 1)` $S^2$ lattice once per `build()` into pooled `Float64Array` buffers with module-level index wrapping (zero per-call closures, sharing interior seams across adjacent columns and both `empty`/`fill` stages). Bit-for-bit identical output (`0` color diffs, `0` max float diff over `2,068,836` bytes on partial globe Clocks), `2.30×` faster mesh building (`6.48 → 2.82 ms` for 35 scrolls in Node).
+- **SC7 (`src/clocks-mesh-gl.js`, `src/clocks-view.js`):** Skip covered empty-scroll band geometry whenever opaque full fill (`body === 1`) covers `[0, last]` (`skipCoveredEmpty: true` in `drawClockMesh`, and skipping `s === laid` in 2D `empties()` for still Scrolls). Cuts full globe Scrolls mesh build by `3.69×` (`6.80 → 1.84 ms`) and vertex bytes by `43%` (`2,285.6 → 1,308.7 KB`).
+- **SC6 (`src/clocks-mesh-gl.js`):** Extend instanced `drawDots` to pack all Time + Color classes into one instanced draw when total dots `>= CLOCK_DOT_BATCH` instead of falling back to 18 CPU vertices per dot.
+- **SC4 & SC12 (`src/clocks.js`, `src/clocks-view.js`):** Retain `neighbourhood` walk cache across `E` and `S` in addition to `H` (`2.0×–3.2×` faster flat walks on `333`, `*442`, `2222`, `632` with exact copy parity), and raise the walk cache cap from `6 × most` to generational pruning at `18 × most` so steady hyperbolic Play avoids periodic cold-walk wipes.
+
+**Checks by principle:**
+- **0 & 1:** `test/clocks-mesh-gl.test.js` + `test/clocks.test.js` (40/40 pass, adding SC4/SC6/SC7/SC12 unit tests); 6 targeted browser ratchet sections (`Scrolls use the Clocks layout and stay full`, `the Clocks print`, `on the Clocks (11:43`, `Scrolls take the colours of Time + Color`, `the picture a hand leaves is the picture it had`, `n-1214-080328`): **42/42 checks passed**, 0 errors. Full test suite not run (deferred to daily run).
+- **7 (continuity):** Bit-for-bit float parity on partial globe Clocks mesh; rest-vs-motion browser section passed with 0 regressions.
+- **8 (speed):** Live Chromium Play benchmark at iPad Chrome size (`1376×894`, `50287a1` vs branch): `∗432` Clocks globe ×8 `msMed 0.8 → 0.6 ms`; `∗532` Scrolls globe ×8 `msP95 1.4 → 1.0 ms` (`drawMed 0.8 → 0.5 ms`); `3333` Scrolls disc ×8 `msP95 4.7 → 2.6 ms` (`-45%`, `walkP95 3.9 → 1.9 ms`); `3333` Scrolls disc `tc=t3.1.0.0` ×8 `msP95 4.8 → 3.1 ms` (`drawMed 0.4 → 0.2 ms`); `3333` Scrolls uhp ×16 `msMax 3.4 → 3.0 ms`.
+- **11 (not tried):** Physical iPad (M4/M1), Pixel 10, and Safari not measured yet; SC1/SC2/SC9/SC11 remain for after `#125`.
+
+**Waiting for his look.** [M4 iPad Chrome, 3333 Scrolls](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=scrolls&marks=0&v=0_-0.5465493667_0.4636142105_1.6006459855) and [M4 iPad Chrome, ∗432 Clocks on the globe](https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0).

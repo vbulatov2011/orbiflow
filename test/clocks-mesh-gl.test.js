@@ -233,3 +233,69 @@ test('multi-run items and Peirce branch cells emit only active stretches and spa
   assert.ok(tris.some(t => t.rgba === 0x336699ff));
   assert.ok(tris.some(t => t.rgba === 0xffffff6b));
 });
+
+test('SC7 skipCoveredEmpty omits occluded empty bands on opaque full scrolls while keeping partial and fading scrolls', () => {
+  const mesh = createClockMesh(), lod = 2, m = SCROLLS[lod];
+  const pts = Float32Array.from(m.poly.flatMap(([x, y]) => [100 + 20 * x, 100 - 20 * y]));
+  const pts3 = new Float32Array(3 * m.n);
+  for (let i = 0; i < m.n; ++i) {
+    const x = m.poly[i][0] * 0.25, y = m.poly[i][1] * 0.25, z = Math.sqrt(1 - x * x - y * y);
+    pts3[3 * i] = x; pts3[3 * i + 1] = y; pts3[3 * i + 2] = z;
+  }
+  const fullScene = layout([
+    { lod, px: 20, pts },
+    { lod, px: 120, pts3, limb: { cx: 200, cy: 200, R: 120 } },
+  ]);
+  const fullCls = [paint(0.5)], partialCls = [paint(0.25)];
+  const optsBase = { emptyFirst: true, emptyColor: 0xff222222 };
+  const optsSkip = { emptyFirst: true, emptyColor: 0xff222222, skipCoveredEmpty: true };
+
+  const baseFull = mesh.build(fullScene, fullCls, true, -1, optsBase).slice();
+  const skipFull = mesh.build(fullScene, fullCls, true, -1, optsSkip).slice();
+  assert.ok(skipFull.byteLength < baseFull.byteLength * 0.7, `skipCoveredEmpty cuts full-scroll mesh (${skipFull.byteLength} vs ${baseFull.byteLength})`);
+  const skipTris = triangles(vertices(skipFull));
+  assert.equal(skipTris.filter(t => t.rgba === 0x222222ff).length, 0, 'no redundant empty triangles on opaque full scrolls');
+  assert.ok(skipTris.filter(t => t.rgba === 0x336699ff).length > 0, 'full fill triangles stay intact');
+
+  // Partial Clocks phase still keeps empty band underneath
+  const skipPartial = mesh.build(fullScene, partialCls, true, -1, optsSkip).slice();
+  assert.equal(skipPartial.byteLength, mesh.build(fullScene, partialCls, true, -1, optsBase).byteLength, 'partial phase keeps empty band');
+
+  // Sub-CLOCK_WHOLE fading scroll (body < 1) still keeps empty band even at full phase
+  const fadeScene = layout([{ lod, px: 4.5, pts }]);
+  const fadeSkip = mesh.build(fadeScene, fullCls, true, -1, optsSkip).slice();
+  assert.equal(fadeSkip.byteLength, mesh.build(fadeScene, fullCls, true, -1, optsBase).byteLength, 'fading scroll keeps empty band');
+});
+
+test('SC6 drawClockMesh instances multi-class dots in one draw when total dots reach CLOCK_DOT_BATCH', async () => {
+  const { drawClockMesh, CLOCK_DOT_BATCH } = await import('../src/clocks-mesh-gl.js');
+  let instancedCalls = [], uploadedBytes = 0;
+  const fakeGl = {
+    VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, LINK_STATUS: 3,
+    ARRAY_BUFFER: 4, STATIC_DRAW: 5, STREAM_DRAW: 6,
+    FLOAT: 7, UNSIGNED_BYTE: 8, RENDERBUFFER: 9, RGBA8: 10,
+    FRAMEBUFFER: 11, COLOR_ATTACHMENT0: 12, FRAMEBUFFER_COMPLETE: 13,
+    SCISSOR_TEST: 14, COLOR_BUFFER_BIT: 15, BLEND: 16,
+    SRC_ALPHA: 17, ONE_MINUS_SRC_ALPHA: 18, ONE: 19,
+    TRIANGLE_STRIP: 20, DRAW_FRAMEBUFFER: 21, READ_FRAMEBUFFER: 22, NEAREST: 23,
+    canvas: { addEventListener() {} },
+    createProgram: () => ({}), createShader: () => ({}), shaderSource() {}, compileShader() {},
+    attachShader() {}, deleteShader() {}, linkProgram() {}, getProgramParameter: () => true,
+    getUniformLocation: () => 1, createVertexArray: () => ({}), createBuffer: () => ({}),
+    bindVertexArray() {}, bindBuffer() {}, enableVertexAttribArray() {}, vertexAttribPointer() {},
+    vertexAttribDivisor() {}, createRenderbuffer: () => ({}), createFramebuffer: () => ({}),
+    bindRenderbuffer() {}, renderbufferStorageMultisample() {}, bindFramebuffer() {},
+    framebufferRenderbuffer() {}, checkFramebufferStatus: () => 13, viewport() {}, disable() {},
+    clearColor() {}, clear() {}, useProgram() {}, uniform2f() {}, enable() {}, blendFuncSeparate() {},
+    blitFramebuffer() {}, invalidateFramebuffer() {},
+    bufferData(_t, data) { if (data?.byteLength) uploadedBytes += data.byteLength; },
+    drawArraysInstanced(_m, _f, verts, count) { instancedCalls.push({ verts, count }); },
+  };
+  const perClass = Math.ceil(CLOCK_DOT_BATCH / 2);
+  const mkDots = (off) => Array.from({ length: perClass * 4 }, (_, i) => (i % 4 === 2 ? 1.5 : i % 4 === 3 ? 1 : off + i));
+  const scene = { items: [[], [], []], flats: [[], [], []], slid: [[], [], []], dotList: [mkDots(0), mkDots(100), mkDots(200)] };
+  const classes = [paint(0.5, [1, 0, 0]), paint(0.5, [0, 1, 0]), paint(0.5, [0, 0, 1])];
+  assert.equal(drawClockMesh(fakeGl, {}, 400, 400, false, { W: 200, H: 200, dark: true }, scene, classes, [19, 19, 23]), true);
+  assert.equal(instancedCalls.length, 1, 'all 3 dot classes rendered in one instanced draw');
+  assert.equal(instancedCalls[0].count, 3 * perClass, 'instanced draw covers all classes');
+});

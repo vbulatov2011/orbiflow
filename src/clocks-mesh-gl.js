@@ -63,7 +63,10 @@ function makeRenderer(gl) {
   // Give each dot a pose and ink instead of rebuilding its 18 vertices
   // and two joins. The same shader and multisampling draw the same disk.
   let dotVao, dotBuffer, rows, colours;
-  function drawDots(dots, { ink, part }) {
+  function drawDots(dotList, classes) {
+    let total = 0;
+    for (let v = 0; v < classes.length; ++v) total += dotList[v] ? dotList[v].length : 0;
+    if (!total) return;
     if (!dotVao) {
       dotVao = gl.createVertexArray();
       gl.bindVertexArray(dotVao);
@@ -84,18 +87,25 @@ function makeRenderer(gl) {
       gl.bindVertexArray(dotVao);
       gl.bindBuffer(gl.ARRAY_BUFFER, dotBuffer);
     }
-    const count = dots.length / 4, size = 7 * count;
+    const count = total / 4, size = 7 * count;
     if (!rows || size > rows.length) {
       rows = new Float32Array(Math.max(size, rows ? 2 * rows.length : 4096));
       colours = new Uint32Array(rows.buffer);
     }
-    const r = Math.round(255 * ink[0]), g = Math.round(255 * ink[1]), b = Math.round(255 * ink[2]);
-    for (let i = 0, j = 0; i < dots.length; i += 4, j += 7) {
-      // rows[j+1] and rows[j+3] stay zero (a scale and translation).
-      rows[j] = rows[j+4] = dots[i+2];
-      rows[j+2] = dots[i];
-      rows[j+5] = dots[i+1];
-      colours[j+6] = pack(r, g, b, (0.25 + 0.75 * part) * dots[i+3]);
+    let j = 0;
+    for (let v = 0; v < classes.length; ++v) {
+      const dots = dotList[v];
+      if (!dots || !dots.length) continue;
+      const { ink, part } = classes[v];
+      const r = Math.round(255 * ink[0]), g = Math.round(255 * ink[1]), b = Math.round(255 * ink[2]);
+      const baseA = 0.25 + 0.75 * part;
+      for (let i = 0; i < dots.length; i += 4, j += 7) {
+        // rows[j+1] and rows[j+3] stay zero (a scale and translation).
+        rows[j] = rows[j + 4] = dots[i + 2];
+        rows[j + 2] = dots[i];
+        rows[j + 5] = dots[i + 1];
+        colours[j + 6] = pack(r, g, b, baseA * dots[i + 3]);
+      }
     }
     gl.bufferData(gl.ARRAY_BUFFER, colours.subarray(0, size), gl.STREAM_DRAW);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 2 * disk.length, count);
@@ -139,10 +149,12 @@ function makeRenderer(gl) {
       Math.round(bg[2] * (1 - a) + tb * a),
       1
     );
-    // Splitting off the last batch preserves the paint order. With several
-    // phases, or too few dots to justify a draw, keep one combined strip.
-    const separateDots = !repeat && classes.length === 1 && layout.dotList[0].length >= 4 * CLOCK_DOT_BATCH;
-    const opts = { emptyFirst: true, emptyColor, separateDots };
+    // Instance all dot classes in one draw whenever total dots exceed the batch threshold (SC6),
+    // and skip empty-band geometry completely covered by opaque full Scrolls (SC7).
+    let totalDots = 0;
+    if (!repeat) for (let v = 0; v < classes.length; ++v) totalDots += layout.dotList[v] ? layout.dotList[v].length : 0;
+    const separateDots = !repeat && totalDots >= 4 * CLOCK_DOT_BATCH;
+    const opts = { emptyFirst: true, emptyColor, separateDots, skipCoveredEmpty: true };
     for (let i = 0; i < count; ++i) {
       if (repeat && !layout.instances[i].length) continue;
       const bytes = mesh.build(layout, classes, pr.dark, repeat ? i : -1, opts);
@@ -154,7 +166,7 @@ function makeRenderer(gl) {
       gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STREAM_DRAW);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, bytes.byteLength / 12, poses.length / 6);
     }
-    if (separateDots || warmDots) drawDots(layout.dotList[0], classes[0]);
+    if (separateDots || warmDots) drawDots(layout.dotList, classes);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, dst);
@@ -284,22 +296,65 @@ export function createClockMesh() {
     vertex(bx + nx, by + ny, c);
     vertex(bx - nx, by - ny, c);
   }
+  function wrapIdx(i, n) {
+    const r = i % n;
+    return r < 0 ? r + n : r;
+  }
   function normVec(o, x, y, z) {
     const l = Math.sqrt(x * x + y * y + z * z) || 1;
     o[0] = x / l; o[1] = y / l; o[2] = z / l;
   }
-  function ptSphere(p3, n, tip, last, k, u, o) {
-    const at = (i) => ((i % n) + n) % n;
+  // Reusable per-scroll S^2 lattice buffers (SC5): each integer rung × column sample on a globe
+  // scroll is computed once per build() and shared across adjacent columns and both empty/fill stages.
+  const globeGrids = [], globeMeta = [];
+  let rowFracA = new Float64Array(24), rowFracB = new Float64Array(24);
+  function ensureGlobeGrid(idx, need) {
+    let g = globeGrids[idx];
+    if (!g || g.length < need) g = globeGrids[idx] = new Float64Array(Math.max(need, g ? g.length * 2 : 512));
+    return g;
+  }
+  function fillSphereRow(p3, n, tip, last, k, cols, out, off) {
     const j = Math.floor(k), t = k - j;
+    let lx, ly, lz, rx, ry, rz;
     if (j >= last) {
-      const a = at(tip + last), b = at(tip - last);
-      normVec(o, (1 - u) * p3[3 * a] + u * p3[3 * b], (1 - u) * p3[3 * a + 1] + u * p3[3 * b + 1], (1 - u) * p3[3 * a + 2] + u * p3[3 * b + 2]);
-      return;
+      const a = 3 * wrapIdx(tip + last, n), b = 3 * wrapIdx(tip - last, n);
+      lx = p3[a]; ly = p3[a + 1]; lz = p3[a + 2];
+      rx = p3[b]; ry = p3[b + 1]; rz = p3[b + 2];
+    } else if (t === 0) {
+      const a = 3 * wrapIdx(tip + j, n), b = 3 * wrapIdx(tip - j, n);
+      const ll = Math.sqrt(p3[a] * p3[a] + p3[a + 1] * p3[a + 1] + p3[a + 2] * p3[a + 2]) || 1;
+      const rl = Math.sqrt(p3[b] * p3[b] + p3[b + 1] * p3[b + 1] + p3[b + 2] * p3[b + 2]) || 1;
+      lx = p3[a] / ll; ly = p3[a + 1] / ll; lz = p3[a + 2] / ll;
+      rx = p3[b] / rl; ry = p3[b + 1] / rl; rz = p3[b + 2] / rl;
+    } else {
+      const a = 3 * wrapIdx(tip + j, n), ua = 3 * wrapIdx(tip + j + 1, n);
+      const b = 3 * wrapIdx(tip - j, n), vb = 3 * wrapIdx(tip - j - 1, n);
+      const sx = p3[a] + t * (p3[ua] - p3[a]), sy = p3[a + 1] + t * (p3[ua + 1] - p3[a + 1]), sz = p3[a + 2] + t * (p3[ua + 2] - p3[a + 2]);
+      const ll = Math.sqrt(sx * sx + sy * sy + sz * sz) || 1;
+      lx = sx / ll; ly = sy / ll; lz = sz / ll;
+      const tx = p3[b] + t * (p3[vb] - p3[b]), ty = p3[b + 1] + t * (p3[vb + 1] - p3[b + 1]), tz = p3[b + 2] + t * (p3[vb + 2] - p3[b + 2]);
+      const rl = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1;
+      rx = tx / rl; ry = ty / rl; rz = tz / rl;
     }
-    const a = at(tip + j), ua = at(tip + j + 1), b = at(tip - j), vb = at(tip - j - 1);
-    normVec(sL, p3[3 * a] + t * (p3[3 * ua] - p3[3 * a]), p3[3 * a + 1] + t * (p3[3 * ua + 1] - p3[3 * a + 1]), p3[3 * a + 2] + t * (p3[3 * ua + 2] - p3[3 * a + 2]));
-    normVec(sR, p3[3 * b] + t * (p3[3 * vb] - p3[3 * b]), p3[3 * b + 1] + t * (p3[3 * vb + 1] - p3[3 * b + 1]), p3[3 * b + 2] + t * (p3[3 * vb + 2] - p3[3 * b + 2]));
-    normVec(o, (1 - u) * sL[0] + u * sR[0], (1 - u) * sL[1] + u * sR[1], (1 - u) * sL[2] + u * sR[2]);
+    const invCols = 1 / cols;
+    for (let col = 0; col <= cols; ++col) {
+      const u = col * invCols, q = off + 3 * col;
+      if (col === 0 && j < last) {
+        out[q] = lx; out[q + 1] = ly; out[q + 2] = lz;
+      } else if (col === cols && j < last) {
+        out[q] = rx; out[q + 1] = ry; out[q + 2] = rz;
+      } else {
+        const vx = (1 - u) * lx + u * rx, vy = (1 - u) * ly + u * ry, vz = (1 - u) * lz + u * rz;
+        const l = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
+        out[q] = vx / l; out[q + 1] = vy / l; out[q + 2] = vz / l;
+      }
+    }
+  }
+  function buildSphereGrid(idx, p3, M, cols) {
+    const n = M.n, tip = M.tip, last = M.rl.length - 1, stride = 3 * (cols + 1);
+    const grid = ensureGlobeGrid(idx, (last + 1) * stride);
+    for (let j = 0; j <= last; ++j) fillSphereRow(p3, n, tip, last, j, cols, grid, j * stride);
+    return grid;
   }
   function emitClippedTri(P0, P1, P2, c, cx, cy, R) {
     clipTri[0] = P0; clipTri[1] = P1; clipTri[2] = P2;
@@ -331,18 +386,27 @@ export function createClockMesh() {
       if (lo < hi) vertex(cx + R * clipB[lo][0], cy - R * clipB[lo][1], c);
     }
   }
-  function band3D(p3, M, lo, hi, c, limb, cols) {
+  function band3D(grid, p3, M, lo, hi, c, limb, cols) {
     if (!(hi > lo)) return;
     const n = M.n, tip = M.tip, last = M.rl.length - 1, cx = limb.cx, cy = limb.cy, R = limb.R;
+    const stride = 3 * (cols + 1);
+    if (rowFracA.length < stride) { rowFracA = new Float64Array(stride); rowFracB = new Float64Array(stride); }
+    const loInt = Math.abs(lo - Math.round(lo)) < 1e-12 ? Math.round(lo) : -1;
+    const hiInt = Math.abs(hi - Math.round(hi)) < 1e-12 ? Math.round(hi) : -1;
+    if (loInt < 0) fillSphereRow(p3, n, tip, last, lo, cols, rowFracA, 0);
+    if (hiInt < 0) fillSphereRow(p3, n, tip, last, hi, cols, rowFracB, 0);
     for (let col = 0; col < cols; ++col) {
-      const u0 = col / cols, u1 = (col + 1) / cols;
+      const c0 = 3 * col, c1 = c0 + 3;
       let k0 = lo, stripOpen = false;
-      ptSphere(p3, n, tip, last, k0, u0, sA);
-      ptSphere(p3, n, tip, last, k0, u1, sB);
+      const src0 = loInt >= 0 ? grid : rowFracA, off0 = loInt >= 0 ? loInt * stride : 0;
+      sA[0] = src0[off0 + c0]; sA[1] = src0[off0 + c0 + 1]; sA[2] = src0[off0 + c0 + 2];
+      sB[0] = src0[off0 + c1]; sB[1] = src0[off0 + c1 + 1]; sB[2] = src0[off0 + c1 + 2];
       while (k0 < hi - 1e-9) {
         const k1 = Math.min(Math.floor(k0 + 1e-9) + 1, hi);
-        ptSphere(p3, n, tip, last, k1, u1, sC);
-        ptSphere(p3, n, tip, last, k1, u0, sD);
+        const isHi = k1 === hi && hiInt < 0;
+        const src1 = isHi ? rowFracB : grid, off1 = isHi ? 0 : Math.round(k1) * stride;
+        sC[0] = src1[off1 + c1]; sC[1] = src1[off1 + c1 + 1]; sC[2] = src1[off1 + c1 + 2];
+        sD[0] = src1[off1 + c0]; sD[1] = src1[off1 + c0 + 1]; sD[2] = src1[off1 + c0 + 2];
         if (sA[2] < 0 && sB[2] < 0 && sC[2] < 0 && sD[2] < 0) {
           stripOpen = false;
         } else if (sA[2] >= 0 && sB[2] >= 0 && sC[2] >= 0 && sD[2] >= 0) {
@@ -460,28 +524,33 @@ export function createClockMesh() {
     used = 0;
     const pass = opts?.pass || 'all';
     const emptyFirst = !!opts?.emptyFirst;
+    const skipCoveredEmpty = !!opts?.skipCoveredEmpty;
     const stages = emptyFirst ? ['empty', 'rest'] : [pass];
     const tint = (a) => dark ? pack(255, 255, 255, a) : pack(20, 30, 45, a);
     const emptyA = dark ? 0.10 : 0.09, lineA = dark ? 0.42 : 0.50, line0 = tint(lineA), ground = opts?.emptyColor;
     // (the empty scroll's tint: laid over what is there, or, where the ground is given, that tint on the ground, whole)
     const emptyOf = (k) => (ground === undefined ? tint(emptyA * k) : k < 1 ? ((ground & 0xffffff) | (Math.round(255 * k) << 24)) >>> 0 : ground);
     const empty0 = emptyOf(1);
+    globeMeta.length = 0;
     for (const stage of stages) {
       const doEmpty = stage !== 'rest', doRest = stage !== 'empty';
+      let gIdx = 0;
       for (let v = 0; v < cls.length; ++v) {
         if (phase >= 0 && phase !== v) continue;
         const { part, span, ink } = cls[v];
         const r = Math.round(255 * ink[0]), g = Math.round(255 * ink[1]), b = Math.round(255 * ink[2]);
         const fill0 = pack(r, g, b, 1);
         for (const list of [layout.items[v], layout.flats[v], layout.slid[v]]) for (const it of list) {
-          const M = SCROLLS[it.lod], range = span[it.lod];
+          const M = SCROLLS[it.lod], range = span[it.lod], last = M.rl.length - 1;
           // (how much of the scroll there is at its size, and of its outline: clocks.js. A globe's outline is whole at any size)
           const body = it.px === undefined ? 1 : clockBody(it.px), drawn = it.px === undefined ? 1 : it.limb ? body : clockEdge(it.px);
           const empty = body < 1 ? emptyOf(body) : empty0, fill = body < 1 ? pack(r, g, b, body) : fill0;
           const line = drawn < 1 ? tint(lineA * drawn) : line0, half = 0.375 + 0.125 * drawn;
+          // SC7: when opaque fill covers the full ladder [0, last], the empty band underneath is wholly occluded.
+          const needEmpty = doEmpty && !(skipCoveredEmpty && body === 1 && range && range[0] <= 0 && range[1] >= last);
           if (it.cells) {
             const cs = it.cells;
-            if (doEmpty) {
+            if (needEmpty) {
               for (let q = 0; q < cs.length; q += 12) {
                 if (!(cs[q + 9] > cs[q + 8])) continue;
                 begin(cs[q], cs[q + 1], empty); vertex(cs[q + 2], cs[q + 3], empty);
@@ -511,9 +580,13 @@ export function createClockMesh() {
           }
           if (it.pts3 && it.limb) {
             const cols = it.cols || (it.px > 160 ? 6 : it.px > 96 ? 4 : it.px > 24 ? 2 : 1);
-            const last = M.rl.length - 1;
-            if (doEmpty) band3D(it.pts3, M, 0, last, empty, it.limb, cols);
-            if (doRest && range) band3D(it.pts3, M, range[0], range[1], fill, it.limb, cols);
+            const idx = gIdx++;
+            let grid = globeMeta[idx];
+            if (!grid && (needEmpty || (doRest && range))) {
+              grid = globeMeta[idx] = buildSphereGrid(idx, it.pts3, M, cols);
+            }
+            if (needEmpty) band3D(grid, it.pts3, M, 0, last, empty, it.limb, cols);
+            if (doRest && range) band3D(grid, it.pts3, M, range[0], range[1], fill, it.limb, cols);
             if (doRest && drawn > 0) edge3D(it.pts3, M.n, half, line, it.limb, it.px || 0);
             continue;
           }
@@ -526,15 +599,15 @@ export function createClockMesh() {
             }
           }
           const runs = it.runs;
-          if (runs && (runs.length !== 2 || runs[0] !== 0 || runs[1] !== M.rl.length - 1)) {
-            if (doEmpty) for (let r0 = 0; r0 < runs.length; r0 += 2) band(pts, M.n, M.tip, runs[r0], runs[r0 + 1], empty, it.back);
+          if (runs && (runs.length !== 2 || runs[0] !== 0 || runs[1] !== last)) {
+            if (needEmpty) for (let r0 = 0; r0 < runs.length; r0 += 2) band(pts, M.n, M.tip, runs[r0], runs[r0 + 1], empty, it.back);
             if (doRest && range) for (let r0 = 0; r0 < runs.length; r0 += 2) {
               const lo = Math.max(range[0], runs[r0]), hi = Math.min(range[1], runs[r0 + 1]);
               if (hi > lo) band(pts, M.n, M.tip, lo, hi, fill, it.back);
             }
-            if (doRest && drawn > 0) edgeRuns(pts, M.n, M.tip, M.rl.length - 1, runs, it.back, half, line);
+            if (doRest && drawn > 0) edgeRuns(pts, M.n, M.tip, last, runs, it.back, half, line);
           } else {
-            if (doEmpty) band(pts, M.n, M.tip, 0, M.rl.length - 1, empty, it.back);
+            if (needEmpty) band(pts, M.n, M.tip, 0, last, empty, it.back);
             if (doRest && range) band(pts, M.n, M.tip, range[0], range[1], fill, it.back);
             if (doRest && drawn > 0) edge(pts, M.n, it.back, half, line);
           }

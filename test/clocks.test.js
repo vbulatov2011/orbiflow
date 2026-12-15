@@ -974,3 +974,31 @@ test('a scroll is drawn while any part of it may stand in the picture, in every 
     if (chart !== 'ring') assert.ok(short > 20, `${chart}: ${short} of ${looked} places lay beyond the size at the middle`);
   }
 });
+
+test('SC4 & SC12: clockCopies keeps the neighbourhood across flat and spherical surfaces and prunes stale entries without wiping active tiles', () => {
+  for (const sig of ['333', '*442', '2222', '*432', '*532']) {
+    const { set } = lay(sig);
+    const keep = set.kind === 'S' ? () => 1 : (_M, p) => (Math.hypot(p[0], p[1]) < 10 ? 1 / (1 + Math.hypot(p[0], p[1])) : 0);
+    const fresh = clockCopies(set, keep, null, 2400, null);
+    const cache = { set: null, seen: new Map() };
+    const first = clockCopies(set, keep, null, 2400, cache);
+    const second = clockCopies(set, keep, null, 2400, cache);
+    assert.equal(second.length, fresh.length, `${sig}: cached walk matches fresh count`);
+    for (let i = 0; i < fresh.length; i++) {
+      assert.ok(Math.hypot(fresh[i].p[0] - second[i].p[0], fresh[i].p[1] - second[i].p[1], fresh[i].p[2] - second[i].p[2]) < 1e-9, `${sig}: copy ${i} matches`);
+    }
+    assert.equal(first.length, fresh.length);
+  }
+  // Generational prune (SC12): when cache exceeds 18 * most, entries from the previous walk survive while older ones drop
+  const { set } = lay('333');
+  const cache = { set: null, seen: new Map() };
+  const most = 40;
+  let seed = null;
+  for (let step = 0; step < 30; step++) {
+    const cx = step * 3;
+    const list = clockCopies(set, (_M, p) => (Math.hypot(p[0] - cx, p[1]) < 8 ? 1 / (1 + Math.hypot(p[0] - cx, p[1])) : 0), seed, most, cache);
+    assert.ok(list.length > 0, `step ${step} finds copies`);
+    seed = list.reduce((a, b) => (b.p[0] > a.p[0] ? b : a), list[0]);
+  }
+  assert.ok(cache.seen.size > 0 && cache.seen.size <= 18 * most + 200, `generational cache stays bounded (${cache.seen.size})`);
+});

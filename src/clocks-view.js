@@ -563,7 +563,7 @@ export function createClocksView(deps) {
           if (!i) ref = p;
           seeds.push({ M: loc.g, vi: loc.vi });
         });
-        const was = walked, list = clockCopies(set, wanted, seeds, MOST, kind === 'H' ? neighbourhood : null);
+        const was = walked, list = clockCopies(set, wanted, seeds, MOST, neighbourhood);
         const cam = kind === 'H' && deps.cameraMark ? deps.cameraMark() : null;
         // (on the plane as it lies every copy is one size, and a size to go by would leave out all of them at once: in a
         // picture under 370 px the finest wallpapers had no scroll at all at the least zoom. The walk stops at the farthest there)
@@ -1142,8 +1142,9 @@ export function createClocksView(deps) {
       }
     };
     // (laid.pole: a scroll that lies over a globe's far point, drawn inside out; see layLimb)
+    // SC7: when still (Scrolls), full-size scrolls (s === laid, body === 1) are wholly covered by the opaque fill below.
     const empties = (h) => {
-      for (const s of [laid, ...laid.sizes]) {
+      for (const s of still ? laid.sizes : [laid, ...laid.sizes]) {
         if (!s) continue;
         h.fillStyle = tint(emptyA * (s === laid ? 1 : s.body));
         if (s.both) h.fill(s.both);

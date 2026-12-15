@@ -542,12 +542,35 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
   // Mix the cell coordinates into a small integer key. Hash collisions use the same full coordinate test
   // as two points in one cell. Most cells contain one entry, so avoid a separate array per entry.
   const keyOf = (ix, iy, iz) => Math.imul(ix, 73856093) ^ Math.imul(iy, 19349663) ^ Math.imul(iz, 83492791);
-  // Walk the same group in a new camera. Retain the neighbourhood of
-  // each visited tile, never a screen rank or visibility decision. Limit
-  // the table to a few views and release it on a change of surface.
-  if (cache && (cache.set !== set || cache.seen.size > 6 * most)) {
-    cache.set = set;
-    cache.seen = new Map();
+  // Walk the same group in a new camera. Retain the neighbourhood of each visited tile across H, E, and S,
+  // never a screen rank or visibility decision. Keep a generous generational cap (SC12) so steady Play never
+  // triggers periodic cold-walk wipes, pruning only entries older than the previous walk when over budget.
+  let gen = 0;
+  if (cache) {
+    if (cache.set !== set) {
+      cache.set = set;
+      cache.seen = new Map();
+      cache.gen = 0;
+    } else if (cache.seen.size > 18 * most) {
+      const keepGen = (cache.gen || 0) - 1;
+      const nextSeen = new Map();
+      for (const [k, head] of cache.seen) {
+        let nh = null, nt = null;
+        for (let s = head; s; ) {
+          const nxt = s.next;
+          if (s.gen >= keepGen) {
+            s.next = null;
+            s.links = null;
+            if (nt) nt.next = s; else nh = s;
+            nt = s;
+          }
+          s = nxt;
+        }
+        if (nh) nextSeen.set(k, nh);
+      }
+      cache.seen = nextSeen;
+    }
+    gen = cache.gen = (cache.gen || 0) + 1;
   }
   const seen = cache ? cache.seen : new Map();
   const visit = {}, taken = new Set();
@@ -567,7 +590,7 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
     }
     if (add) {
       const key = keyOf(ix, iy, iz);
-      added = { p: [x, y, z], next: null, visit: null, links: null, raw: null, pose: null };
+      added = { p: [x, y, z], next: null, visit: null, gen, links: null, raw: null, pose: null };
       let tail = seen.get(key);
       if (tail) { while (tail.next) tail = tail.next; tail.next = added; }
       else seen.set(key, added);
@@ -608,7 +631,7 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
   for (const first of Array.isArray(seed) && seed.length ? seed : [Array.isArray(seed) || !seed ? { M: I3.slice(), vi: 0 } : seed]) {
     const p1 = fix(apply3(first.M, set.q)), e = look(p1[0], p1[1], p1[2], true) || added;
     if (e.visit === visit) continue;
-    e.visit = visit;
+    e.visit = visit; e.gen = gen;
     const r1 = rankOf(keep(first.M, p1));
     push({ M: first.M, vi: first.vi, p: p1, e, rank: r1 > 0 ? r1 : Infinity, seq: seq++, left: !(r1 > 0) });
   }
@@ -628,7 +651,7 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
         if (links) links[w] = e;
       }
       if (e.visit === visit) continue;
-      e.visit = visit;
+      e.visit = visit; e.gen = gen;
       const M = e.raw || (e.raw = mul3(C, walls[w].g));
       asked++;
       const r = rankOf(keep(M, e.p));
