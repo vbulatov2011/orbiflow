@@ -16,6 +16,7 @@ function harness(frame) {
   function step(m, disc, from, to, move, { source = 'wheel', dt = 16, accepted = true, exclude = false } = {}) {
     t += dt;
     const sample = meter.begin(m, disc, source);
+    if (disc.chart === 'uhp') sample.halfPlane = true;
     if (exclude) sample.excluded = true;
     move();
     meter.finish(sample, m, disc, from, to, accepted);

@@ -6,15 +6,15 @@ import { unproject } from './chart.js';
 import { transpose3 } from './gl-math.js';
 import { liftToS2 } from './sphere.js';
 
-function hyperbolicPoint(g, p) {
-  if (g.chart === 'uhp') return unproject(g, g.cx + p[0] * g.S, g.y0 - p[1] * g.S)?.p;
+function hyperbolicPoint(g, p, halfPlane) {
+  if (halfPlane) return unproject(g, g.cx + p[0] * g.S, g.y0 - p[1] * g.S)?.p;
   return fromDisc(p[0], p[1]);
 }
 
 function hyperbolicMove(step, geo, disc, from, to) {
   const g = disc.hypGeom();
   if (geo !== step.geo || disc.chart !== step.chart || g.chart !== step.chart) return null;
-  const a = hyperbolicPoint(g, from), b = hyperbolicPoint(g, to);
+  const a = hyperbolicPoint(g, from, step.halfPlane), b = hyperbolicPoint(g, to, step.halfPlane);
   // Too near the ideal boundary, cancellation could itself look like drift.
   if (!a || !b || !(a[2] >= 1 && b[2] >= 1 && a[2] < 256 && b[2] < 256)) return null;
   // The renderer reads M. The tile cache's camera can advance even if

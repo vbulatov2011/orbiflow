@@ -1076,6 +1076,7 @@ function movePattern(from, to, batch = false, anew = false, sample = null) {
     return;
   }
   if (chartKind === 'uhp') {
+    if (sample) sample.halfPlane = true;
     const target = railUhp(from, to);
     const step = uhpBorelMotion(uhpAngle, from, target);
     if (step) {
