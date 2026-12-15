@@ -17,6 +17,10 @@
 //     reads the two flags alone); `ctx.devGl`, under the class of its GL context, as `s.devGl` or as `dev` where the
 //     old lines read `glGpuClass`;
 //   - in render, `devNow`, the view under the frame's own class, made once beside `gpuClassNow`.
+// Whichever view a lever is handed, it binds what it reads of it under one set of names: `const { isPhone, isTouch,
+// gpuClass } = dev;`, or the part of it that it reads. So the old lines' `glGpuClass` and `gpuClassNow` are `gpuClass`
+// here (the levers' wave 3). The three levers that read two views (gridDisplayFilter, lowExtras, lowSparks) bind the
+// second, `s.devGl`'s class, as `glGpuClass`: the one other name left.
 // What the old lines read of the engine comes in `s`, under the names the old lines had; a flag's or a knob's value and
 // the answer of a call that is no plain fact (`flag('perf.governor')`, `readKnob(…)`) come in `s` too, under a name
 // of their own. In a frame `s` and `out` are records the engine keeps, so that the move allocates nothing.
@@ -97,7 +101,7 @@ export function gridDisplayFilter(dev, s) {
  * rested, and it was made anew each time, with the flow's past that an assignment with a cost reads.
  */
 export function fullGrids(dev, s) {
-  const gpuClass = dev.gpuClass;
+  const { gpuClass } = dev;
   const { tier } = s;
   return tier <= (gpuClass === 'desktop_high' ? 0 : 1);
 }
@@ -206,7 +210,7 @@ export function dyeGrid(dev, s) {
  * `isWideEuclidPlane(domain)` is `isWideEuclidPlane(dev, s)`, s.domain being that domain.
  */
 export function simRes(dev, s) {
-  const { isPhone, isTouch } = dev, gpuClass = dev.gpuClass;
+  const { isPhone, isTouch, gpuClass } = dev;
   const { domain, chart, BASE_SIM_RES, domHx, domHy, displayFilter, stepRate } = s;
   const wantAdaptiveSimResCfg = wantAdaptiveSimRes;
     const baseSim = wantAdaptiveSimResCfg(domain, chart, { baseSimRes: BASE_SIM_RES, isPhone, domHx, domHy, displayFilter, stepRate });
@@ -237,7 +241,7 @@ export function simRes(dev, s) {
  * `isWideEuclidPlane(dev, s)`), and `isPowerVrD()`, the GL renderer's test, whose answer is s.powerVrD.
  */
 export function dyeRes(dev, s) {
-  const { isPhone, isTouch } = dev, gpuClass = dev.gpuClass;
+  const { isPhone, isTouch, gpuClass } = dev;
   const { domain, chart, zoom, tier, dyeOnlyNow, DYE_RES_FLAT, DYE_RES, domHx, domHy, displayFilter, stepRate, lastCanvasW, lastCanvasH, powerVrD } = s;
   const wantAdaptiveDyeResCfg = wantAdaptiveDyeRes;
     const base = wantAdaptiveDyeResCfg(domain, chart, zoom, {
@@ -307,9 +311,9 @@ export function lowSparks(dev, s) {
  * none elsewhere, so that the window's engine takes its own default. Of the GL context's class: `dev` is ctx.devGl.
  */
 export function zoomChildDyeRes(dev, s) {
-  const { isPhone, isTouch } = dev, glGpuClass = dev.gpuClass;
+  const { isPhone, isTouch, gpuClass } = dev;
   const { desktopRes } = s;
-    const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch) ? desktopRes : undefined;
+    const childDyeRes = (gpuClass === 'desktop_high' && !isPhone && !isTouch) ? desktopRes : undefined;
   return childDyeRes;
 }
 
@@ -320,13 +324,13 @@ export function zoomChildDyeRes(dev, s) {
  * call's last argument, a record made at each call as before; out.extraOpts is that record.
  */
 export function hypZoomChild(dev, s, out) {
-  const { isPhone, isTouch } = dev, glGpuClass = dev.gpuClass;
+  const { isPhone, isTouch, gpuClass } = dev;
   const { glMaxTextureSize } = s;
     const wantDeskHypRes = (glMaxTextureSize >= 256 && glMaxTextureSize < 2560) ? glMaxTextureSize : 2560;
-    const tabletHigh = !isPhone && (glGpuClass === 'tablet_high' || isTouch);
+    const tabletHigh = !isPhone && (gpuClass === 'tablet_high' || isTouch);
   out.wantDeskHypRes = wantDeskHypRes;
   out.extraOpts =
-      tabletHigh ? { tabletHigh: true, gpuClass: glGpuClass, simRes: 144 } : { gpuClass: glGpuClass };
+      tabletHigh ? { tabletHigh: true, gpuClass, simRes: 144 } : { gpuClass };
   return out;
 }
 
@@ -337,9 +341,9 @@ export function hypZoomChild(dev, s, out) {
  * that makes it, a line with an effect, which stays there.
  */
 export function sphereZoomChild(dev, s, out) {
-  const { isPhone, isTouch } = dev, glGpuClass = dev.gpuClass;
-    const tabletHigh = !isPhone && (glGpuClass === 'tablet_high' || isTouch);
-    const childDyeRes = (glGpuClass === 'desktop_high' && !isPhone && !isTouch)
+  const { isPhone, isTouch, gpuClass } = dev;
+    const tabletHigh = !isPhone && (gpuClass === 'tablet_high' || isTouch);
+    const childDyeRes = (gpuClass === 'desktop_high' && !isPhone && !isTouch)
       ? 1280
       : (tabletHigh ? 768 : undefined);
   out.tabletHigh = tabletHigh;
@@ -370,8 +374,8 @@ export function movingTouchNext(dev, s) {
  * and asks the monitor for its numbers only where this is true, as before.
  */
 export function gpuHotWatched(dev, s) {
-  const { isPhone } = dev, glGpuClass = dev.gpuClass;
-    if ((glGpuClass !== 'desktop_high' && glGpuClass !== 'tablet_high') || isPhone) {
+  const { isPhone, gpuClass } = dev;
+    if ((gpuClass !== 'desktop_high' && gpuClass !== 'tablet_high') || isPhone) {
       return false;
     }
   return true;
@@ -466,9 +470,9 @@ export function sphereLowTier(dev, s) {
  * `flag('perf.governor')` first, as the engine still does: its value is s.perfGovernor.
  */
 export function keepSharp(dev, s) {
-  const gpuClassNow = dev.gpuClass;
+  const { gpuClass } = dev;
   const { perfGovernor, filterForced, args, rawFilterKnob } = s;
-        const keepSharpStatic = perfGovernor === true && gpuClassNow !== 'mobile_low' && !filterForced;
+        const keepSharpStatic = perfGovernor === true && gpuClass !== 'mobile_low' && !filterForced;
         const kFilter = args.displayFilter || (keepSharpStatic ? 'catmull' : rawFilterKnob);
         const useBilinear = kFilter === 'bilinear' ? 1 : 0;
   return useBilinear;
@@ -494,7 +498,7 @@ export function resolveMaxRenderArea(gpuClass, tier, opts = null) {
  * record of options, made at each call as before.
  */
 export function maxRenderArea(dev, s) {
-  const gpuClass = dev.gpuClass;
+  const { gpuClass } = dev;
   const { tier, renderer } = s;
   return resolveMaxRenderArea(gpuClass, tier, { renderer });
 }
@@ -571,13 +575,13 @@ export function sphereTaps(dev, s) {
  * Several values: out.wideTabletUhpShut and out.shutFilter, both at every call.
  */
 export function shutterFilter(dev, s, out) {
-  const { isPhone, isTouch } = dev, gpuClassNow = dev.gpuClass;
+  const { isPhone, isTouch, gpuClass } = dev;
   const { tierR, activeMovingTouch, mAlphaR, nTaps, shutOpen, wPx, hPx, kindNow, shut, useFastShutter, currentDomain, chart, useBilinear } = s;
         const tierBilinearShut = tierR >= 1 && (activeMovingTouch || mAlphaR >= 0.35 || nTaps >= 6 || shutOpen > 1.35);
         const deskBilinearShut = nTaps >= 6 && (wPx * hPx > 1.35e6 || kindNow === 'S') && (mAlphaR >= 0.25 || kindNow === 'S');
-        const tabletUhpShut = !!(shut && useFastShutter && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 1.2e6);
+        const tabletUhpShut = !!(shut && useFastShutter && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClass === 'tablet_high') && wPx * hPx > 1.2e6);
         const wideDeskUhpShut = !!(shut && useFastShutter && currentDomain.kind === 'H' && chart === 'uhp' && wPx * hPx > 3.2e6);
-        const wideTabletUhpShut = !!(shut && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClassNow === 'tablet_high') && wPx * hPx > 2.2e6);
+        const wideTabletUhpShut = !!(shut && currentDomain.kind === 'H' && chart === 'uhp' && !isPhone && (isTouch || gpuClass === 'tablet_high') && wPx * hPx > 2.2e6);
         const shutFilter = (useBilinear || wideTabletUhpShut || tabletUhpShut || wideDeskUhpShut || (shut && useFastShutter && (tierBilinearShut || deskBilinearShut || (isPhone && (activeMovingTouch || mAlphaR >= 0.40))))) ? 1 : 0;
   out.wideTabletUhpShut = wideTabletUhpShut;
   out.shutFilter = shutFilter;
@@ -593,13 +597,13 @@ export function shutterFilter(dev, s, out) {
  * nothing); `ctx.lastCuspCadence` is s.lastCuspCadence.
  */
 export function bloomHeavy(dev, s, out) {
-  const { isPhone, isTouch } = dev, gpuClassNow = dev.gpuClass;
+  const { isPhone, isTouch, gpuClass } = dev;
   const { cuspGL, cuspCount, lastCuspCadence, currentDomain, tierR, wPx, hPx } = s;
-        const tabletHeavyR = (gpuClassNow === 'tablet_high' || (!isPhone && isTouch))
+        const tabletHeavyR = (gpuClass === 'tablet_high' || (!isPhone && isTouch))
           && ((cuspGL && cuspCount > 0 && lastCuspCadence !== 'off')
             || currentDomain.kind === 'S'
             || tierR >= 1);
-        const deskHeavyR = gpuClassNow === 'desktop_high'
+        const deskHeavyR = gpuClass === 'desktop_high'
           && (wPx * hPx > 1.85e6
             || (currentDomain.frieze && wPx * hPx > 1.2e6)
             || currentDomain.kind === 'S'
@@ -616,17 +620,17 @@ export function bloomHeavy(dev, s, out) {
  * desktop_high whose frame is not heavy; 2 everywhere else. Of the frame's view, as the fixture of the tools has it.
  */
 export function bloomLevels(dev, s) {
-  const { isPhone } = dev, gpuClassNow = dev.gpuClass;
+  const { isPhone, gpuClass } = dev;
   const { tierR, wPx, hPx, powerVrDR, tabletHeavyR, deskHeavyR } = s;
         // (the light about a jet is a part of its look: 6 Mpx left the laptop's whole window, 7.4 since his notes of
         // Fri 11 Dec 2026, 16:38 and 18:24, without it, and with the scissors on it came back)
-        let bloomLevels = ((tierR >= 2 && gpuClassNow === 'mobile_low') || wPx * hPx > (gpuClassNow === 'desktop_high' ? 12.0e6 : 6.0e6))
+        let bloomLevels = ((tierR >= 2 && gpuClass === 'mobile_low') || wPx * hPx > (gpuClass === 'desktop_high' ? 12.0e6 : 6.0e6))
           ? 0
           : (powerVrDR
             ? 1
-            : ((isPhone || gpuClassNow === 'mobile_low' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'desktop_igpu' || tabletHeavyR || deskHeavyR)
+            : ((isPhone || gpuClass === 'mobile_low' || gpuClass === 'mobile_mid' || gpuClass === 'desktop_igpu' || tabletHeavyR || deskHeavyR)
               ? 2
-              : (gpuClassNow === 'desktop_high' && !deskHeavyR ? 3 : 2)));
+              : (gpuClass === 'desktop_high' && !deskHeavyR ? 3 : 2)));
   return bloomLevels;
 }
 
@@ -642,7 +646,7 @@ export function bloomLevels(dev, s) {
  * alone. Under a hand that lifts while the picture goes on, the part grows back a little at a time.
  */
 export function movingLeastNext(dev, s) {
-  const { isPhone } = dev, gpuClassNow = dev.gpuClass;
+  const { isPhone, gpuClass } = dev;
   const { currentDomain, shut, wideTabletUhpShut, activeMovingTouch, mAlphaR, tierR, wPx, hPx } = s;
   let { leastShutScale } = s;
         const hyp = currentDomain.kind === 'H';
@@ -652,7 +656,7 @@ export function movingLeastNext(dev, s) {
           if (wideTabletUhpShut) least = 0.68;
           else if (activeMovingTouch) {
             if (isPhone) least = mAlphaR <= 0.15 ? 1.0 : Math.max(0.67, 1.0 - 0.33 * Math.min(1, (mAlphaR - 0.15) / 0.55));
-            else if (tierR >= 1 && gpuClassNow !== 'tablet_high') least = 0.75;
+            else if (tierR >= 1 && gpuClass !== 'tablet_high') least = 0.75;
           } else if (wPx * hPx > 1.35e6 && mAlphaR > 0.20) least = Math.max(0.78, 1.0 - 0.22 * Math.min(1, (mAlphaR - 0.20) / 0.35));
           const back = least - leastShutScale;
           leastShutScale = back <= 0.02 ? least : leastShutScale + 0.35 * back;
