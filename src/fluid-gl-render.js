@@ -36,6 +36,7 @@ import {
   anyCuspZoomed,
   anyCuspVisible,
 } from './fluid-gl-cusps.js';
+import { stepShutFade } from './fluid-zoom-core.js';
 // (the decisions by device and level of these passes: each lever is the run of lines that stood where it is called,
 //  word for word, and its facts are gathered into a record of its own below, filled before each call)
 import * as plan from './plan-fluid-render.js';
@@ -790,14 +791,7 @@ function bindHypChildDisplay(ctx, u, hypOn = false, nTaps = 0, mAlphaR = 0, acti
     const mDenom = activePlay ? 0.22 : 0.40;
     const mOver = mAlphaR > mThresh ? Math.max(0, (mAlphaR - mThresh) / mDenom) : 0;
     const targetShutFade = Math.max(0, 1 - Math.min(1, Math.max(tapOver, mOver)));
-    if (!Number.isFinite(ctx.hypShutFade)) {
-      ctx.hypShutFade = targetShutFade;
-    } else if (targetShutFade >= 0.999 && ctx.hypShutFade >= 0.90) {
-      ctx.hypShutFade = 1.0;
-    } else {
-      const kFade = targetShutFade > ctx.hypShutFade ? 0.60 : 0.25;
-      ctx.hypShutFade += (targetShutFade - ctx.hypShutFade) * kFade;
-    }
+    ctx.hypShutFade = stepShutFade(ctx.hypShutFade, targetShutFade);
     const bw = hypZoomGL.blendWeight() * ctx.hypShutFade;
     ctx.lastHypEffBlend = bw;
     if (u.uHypChildDye != null) gl.uniform1i(u.uHypChildDye, hypZoomGL.dyeTex().attach(6));

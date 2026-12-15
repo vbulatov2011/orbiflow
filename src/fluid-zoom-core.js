@@ -66,6 +66,18 @@ function detailWeightNow(detailTimer, detailTau = 0.45) {
   return quintic01(detailTimer / detailTau);
 }
 
+/**
+ * A zoom child's shutter fade one frame on (the hyperbolic child's in fluid-gl-render.js bindHypChildDisplay, the
+ * sphere child's in its composite): the target where the fade is not yet a number; whole where the target is whole and
+ * the fade nearly so; else 0.60 of the way up or 0.25 of the way down, per frame and not per second.
+ */
+export function stepShutFade(cur, target) {
+  if (!Number.isFinite(cur)) return target;
+  if (target >= 0.999 && cur >= 0.90) return 1.0;
+  const kFade = target > cur ? 0.60 : 0.25;
+  return cur + (target - cur) * kFade;
+}
+
 export function lockFactorNow(detailTimer, detailTau = 0.45) {
   const dw = detailWeightNow(detailTimer, detailTau);
   if (dw >= 0.25) return 0;

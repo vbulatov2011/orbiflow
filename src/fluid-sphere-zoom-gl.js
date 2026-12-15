@@ -15,7 +15,7 @@ import {
   bindZoomShiftExtras, prepareZoomStep, packSplatPktMeta,
   finishZoomReproject, buildZoomSplatPktLoopGLSL, advanceEnterRamp, runZoomPdeStep,
   evaluateSyncGate, buildDyeAnchorBlock, ZOOM_SPLAT_INK_GLSL,
-  lockFactorNow, smoothCurlScale, snapHalfSpan,
+  lockFactorNow, smoothCurlScale, snapHalfSpan, stepShutFade,
 } from './fluid-zoom-core.js';
 
 defineFlag('fluid.sphereZoom', true, {
@@ -884,16 +884,8 @@ export function createFluidSphereZoomGL(
       } else if (open > 1.35) {
         targetShutFade = Math.max(0, 1 - Math.min(1, (open - 1.35) / 0.45));
       }
-      if (!activePlay && (nTaps >= 8 || motionAlpha >= 0.85)) {
-        sphereShutFade = targetShutFade;
-      } else if (!Number.isFinite(sphereShutFade)) {
-        sphereShutFade = targetShutFade;
-      } else if (targetShutFade >= 0.999 && sphereShutFade >= 0.90) {
-        sphereShutFade = 1.0;
-      } else {
-        const kFade = targetShutFade > sphereShutFade ? 0.60 : 0.25;
-        sphereShutFade += (targetShutFade - sphereShutFade) * kFade;
-      }
+      if (!activePlay && (nTaps >= 8 || motionAlpha >= 0.85)) sphereShutFade = targetShutFade;
+      else sphereShutFade = stepShutFade(sphereShutFade, targetShutFade);
       const effWeight = st.blendAlpha * sphereShutFade;
       if (effWeight <= 0.002) {
         lastEffBlend = 0;
