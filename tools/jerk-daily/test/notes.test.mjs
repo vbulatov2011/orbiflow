@@ -108,6 +108,31 @@ test('slow simulation and fast camera motion are separate from a wheel or frame 
   }
 });
 
+test('a fast wheel keeps the replay while a nearby fixed camera supplies separate dye evidence', () => {
+  const m = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-motion.json'), 'utf8'));
+  const text = 'Feedback for Orbiflow. The Jets move too slowly. Scrolling is fast.';
+  const focus = { sig: '×', chart: 'projdisc', zoom: 1, sess: 'tab', dur: 2000 };
+  const wheel = ep('m5', T(11, 59, 48), { ...focus, id: 11, act: 'wheel', reason: 'idle', anom: ['sampled-scene-repeat'],
+    jetMotion: { ...m, pairs: 0, travelPx: 0, observedMs: 0, patches: 0 } });
+  const still = ep('m5', T(11, 59, 59), { ...focus, id: 12, act: 'ambient', anom: ['sampled-scene-pulse'], jetMotion: m });
+  const joined = (...rows) => join1(text, [wheel, ...rows], T(12, 0), config, { block: false });
+  const n = joined(still, { ...still, id: 13, ts: T(11, 59, 56) });
+  assert.deepEqual([n.episodeId, n.evidenceEpisodes, n.caught], [11, [11], 'no']);
+  assert.deepEqual(n.sceneAlerts, ['sampled-scene-repeat']);
+  assert.deepEqual(n.jetMotion, wheel.jetMotion);
+  assert.deepEqual(n.nearbyDye, { episodeId: 12, pairs: 4, observedMs: 200, travelPx: 2.5, patches: 12 });
+  for (const patch of [{ sess: '' }, { sess: 'elsewhere' }, { browser: 'Safari' }, { devId: 'other' },
+    { sig: '532' }, { zoom: 2 }, { build: 'old' }, { ts: T(11, 59, 28) }, { ts: T(12, 0, 22) },
+    { producer: 'agent' }, { producer: 'lab' }, { sleep: true }, { hidden: true }, { attended: false },
+    { reason: 'idle' }, { focused: false }, { frames: 0 }, { jetMotion: { ...m, solver: 'mixed' } }]) {
+    assert.equal(joined({ ...still, ...patch }).nearbyDye, undefined, JSON.stringify(patch));
+  }
+  const stopped = joined({ ...still, jetMotion: { ...m, travelPx: 0 } });
+  assert.equal(stopped.nearbyDye.travelPx, 0);
+  assert.equal(join1(text, [{ ...wheel, jetMotion: m }, still]).nearbyDye, undefined);
+  assert.equal(join1('Feedback for Orbiflow. Scrolling on Jets is jerky.', [wheel, still]).nearbyDye, undefined);
+});
+
 test('simulation speed needs a reference even when solver and dye are both measured', () => {
   const m = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-motion.json'), 'utf8'));
   const text = 'Feedback for Orbiflow. The fluid moves too slowly. The meter missed it.';

@@ -63,6 +63,20 @@ export function hasJetMeasurements(m) {
   return parent != null && (!m.childFrames || zoom != null) && dye != null;
 }
 
+// The primary replay can include a real alert even when a sample summary
+// was trimmed. Never infer an alert from aggregate or rounded values.
+export function jetNoteEvidence(n) {
+  const parts = [];
+  if (n?.jetMotion) parts.push(`Episode ${n.episodeId}. ${jetMotionEvidence(n.jetMotion)}`);
+  if (n?.sceneAlerts?.length) parts.push(`Episode ${n.episodeId} recorded ${n.sceneAlerts.join(' and ')}. Visibility and cause are unknown.`);
+  const m = n?.nearbyDye;
+  if (m) {
+    const dye = rate(m.travelPx * 1000, m.observedMs, m.pairs);
+    if (dye != null) parts.push(`Nearby episode ${m.episodeId} in the same tab · fixed-camera dye ${dye} CSS px/s (${m.pairs} pairs over ${m.observedMs} ms, ${m.patches} patches). Settings may differ.`);
+  }
+  return parts;
+}
+
 export function jetMotionEvidence(m) {
   if (!m) return '';
   const { parent, zoom, dye } = jetRates(m);

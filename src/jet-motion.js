@@ -6,6 +6,7 @@ export const PATCH_COUNT = 16, SIDE = 16, LOOK_BYTES = PATCH_COUNT * SIDE * SIDE
 // A burst spans two whole cycles when the picture advances only on
 // every fourth draw. Nine 16 by 16 RGB samples share one async read.
 export const PICTURE_COUNT = 9, PICTURE_BYTES = 16 * 16 * 4;
+const isPulse = (peak, typical) => peak >= 1 && peak >= 4 * typical;
 
 function comparePictures(m, frames, pixels) {
   if (pixels.length < PICTURE_COUNT * PICTURE_BYTES) return;
@@ -64,11 +65,14 @@ function comparePictures(m, frames, pixels) {
   if (!held && m.pictureFixedPairs - fixed === pairs && longestMs <= shortest * 1.25) {
     const typical = median(changes), peak = changes[pairs - 1];
     m.pictureDeltaRuns = (m.pictureDeltaRuns || 0) + 1;
-    if (m.pictureDeltaRuns === 1 || peak - typical > m.pictureDeltaPeak - m.pictureDeltaMedian) {
+    // Keep the burst that emitted the episode's first alert. A bigger
+    // absolute change during steady motion can have a smaller ratio.
+    if (m.pictureDeltaRuns === 1 || (!isPulse(m.pictureDeltaPeak, m.pictureDeltaMedian) &&
+        (isPulse(peak, typical) || peak - typical > m.pictureDeltaPeak - m.pictureDeltaMedian))) {
       m.pictureDeltaMedian = typical;
       m.pictureDeltaPeak = peak;
     }
-    if (peak >= 1 && peak >= 4 * typical) {
+    if (isPulse(peak, typical)) {
       return { kind: 'sampled-scene-pulse', t: frames[pairs].t, score: +(peak / typical).toFixed(2), thresh: 4 };
     }
   }

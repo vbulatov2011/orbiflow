@@ -119,6 +119,30 @@ test('a large sixth change among even draws is distinct from a camera move, a lo
   }
 });
 
+test('the summary keeps the burst behind the first pulse alert, regardless of larger absolute changes', () => {
+  for (const first of [true, false]) {
+    const events = [];
+    const m = createJetMotion({ emit: (kind, detail) => events.push([kind, detail.score]) });
+    const runs = first ? [[1, 4], [5, 10], [1, 8]] : [[5, 10], [1, 4], [1, 8]];
+    for (const [run, [step, peak]] of runs.entries()) {
+      const pixels = new Uint8Array(PICTURE_COUNT * PICTURE_BYTES);
+      for (let i = 0; i < PICTURE_COUNT; i++) {
+        const t = run * 1100 + i * 16;
+        m.frame(t, 'sphere', true, 800, 600, true);
+        const request = m.picture(t, true, 800, 600);
+        const v = i * step + (i >= 6 ? peak - step : 0);
+        for (let j = i * PICTURE_BYTES; j < (i + 1) * PICTURE_BYTES; j += 4) {
+          pixels.fill(v + (j % 8 ? 100 : 20), j, j + 3);
+        }
+        if (i === PICTURE_COUNT - 1) request.receive(pixels);
+      }
+    }
+    const r = m.snapshot();
+    assert.deepEqual(events, [['sampled-scene-pulse', 4]]);
+    assert.deepEqual([r.pictureDeltaRuns, r.pictureDeltaMedian, r.pictureDeltaPeak], [3, 1, 4]);
+  }
+});
+
 // A known translation of a two-dimensional luminance field. No motion
 // vectors from the renderer or solver enter the measurement.
 function samples(dx = 0, dy = 0, brightness = 0, count = PATCH_COUNT) {

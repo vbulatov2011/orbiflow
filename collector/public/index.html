@@ -3415,7 +3415,7 @@
           ${esc(m.pictureUnclear)} unclear</div>
         ${scene('Fixed-camera subset', m.pictureFixedPairs, m.pictureFixedHeld, m.pictureFixedMs)}
         ${m.pictureDeltaRuns ? `<div><strong>Fixed-camera change</strong> · ${esc(m.pictureDeltaMedian)} median, ${esc(m.pictureDeltaPeak)} peak RGB levels per draw
-          <div class="muted">${esc(m.pictureDeltaRuns)} qualifying run${m.pictureDeltaRuns === 1 ? '' : 's'} · Showing the run with the largest gap between peak and median. Visibility and cause are unknown.</div></div>` : ''}
+          <div class="muted">${esc(m.pictureDeltaRuns)} qualifying run${m.pictureDeltaRuns === 1 ? '' : 's'} · First pulse if detected, otherwise the largest gap between peak and median. Visibility and cause are unknown.</div></div>` : ''}
         <div class="muted">Held samples match exactly in RGB. Display FPS and freezes require separate evidence.</div>`;
       return `<section id="inspector-jet-motion" class="drawer-section">
         <h4>Jets motion · ${esc(m.solver)}</h4>

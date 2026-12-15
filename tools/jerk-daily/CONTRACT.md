@@ -176,10 +176,11 @@ annotated.
   Within these samples, `pictureDeltaRuns` counts runs of eight changing fixed-camera pairs where
   the longest interval is at most 1.25 times the shortest. Each draw's change is the mean absolute
   difference across sampled 8-bit RGB channels. `pictureDeltaMedian` and `pictureDeltaPeak` are
-  from the run with the largest peak minus median, in RGB levels per draw. Both are positive,
-  at most 255 and rounded to four decimal places. The three fields are optional together. The
-  page can report `sampled-scene-pulse` once per episode when a peak reaches one level and four
-  times its median. The daily report never infers a pulse or a verdict from rounded summaries.
+  from the first run that triggers `sampled-scene-pulse`, when the peak reaches one RGB level
+  and four times its median. When no pulse occurs, they are from the run with the largest
+  peak minus median. Both values are positive, at most 255 and rounded to four decimal places.
+  The three fields are optional together. A pulse can be reported once per episode.
+  The daily report never infers a pulse or a verdict from rounded summaries.
 - Optional `loadContext` holds the collector's v1 fields from `diagnostics.loadContext` or a compact row's
   `loadContext`. The matching episode supplies the same fields to a complaint. Only an observed `cpuPeak`
   of serious or critical shows high system CPU pressure, even if the last sample was lower. The page can
@@ -256,6 +257,14 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
 
 Note: `{id, ts, pt, text, category, symptoms, hints, devKey, view, viewParts, url, build, buildLag, episodes: [ids],
 caught: 'yes'|'partly'|'no'|'no-telemetry', why, meterMissedClaim, detectorBug}`.
+
+**Motion in Jets and Fluid.** A note's `sceneAlerts` lists only explicit `sampled-scene-repeat`
+and `sampled-scene-pulse` observations from its selected visible, attended episode. When a simulation
+speed complaint has no fixed-camera dye reading there, `nearbyDye` can give one other episode's
+id, pairs, observed milliseconds, travel in CSS pixels and patch count. Its end must fall within
+30 seconds of both the note and replay end, in the same visible attended tab, device, browser,
+build, view and recorded zoom. The closest qualifying episode to the note supplies context only.
+The original replay, clocks, alerts, verdict and need for a reference stay independent.
 
 **Directional drift during a pan.** Scrolling requires a wheel alert, dragging requires a drag alert,
 and a generic pan can match either. A secondary gesture in a mixed recording qualifies when its own

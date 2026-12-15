@@ -428,6 +428,29 @@ test('Jets picture evidence reaches jerk, choppiness and simulation notes withou
   }
 });
 
+test('scene alerts and nearby dye stay with their own episode in the daily page and prompt', () => {
+  const { motion } = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-picture.json'), 'utf8'));
+  const ts = Date.parse('2026-12-10T20:00:00Z');
+  const row = { ts, app: 'orbiflow', host: 'github-pages', deviceLabel: 'macOS 26 · Chrome 158 · M5 Max',
+    buildId: 'test123', sessionId: 'tab', sig: '3333', print: 'jets', chart: 'disc', frames: motion.frames, skips: 0 };
+  const input = [{ id: 'n-test', ts, text: 'Feedback for Orbiflow. The Jets move too slowly. Scrolling is fast.' }];
+  for (const flag of ['sampled-scene-repeat', 'sampled-scene-pulse']) {
+    const episodes = [
+      slim({ ...row, id: 11, ts: ts - 8000, primaryAction: 'wheel', anomalies: [{ kind: flag }] }, config),
+      slim({ ...row, id: 12, primaryAction: 'ambient', jetMotion: motion }, config),
+    ];
+    const agg = aggregate(episodes, config);
+    const notes = joinNotes(input, episodes, config, { baselines: {}, block: false });
+    const summary = score({ date: '2026-12-10', agg, notes, labs: [], history: null, config, now: NOW });
+    for (const evidence of [text(sectionOf(renderPage({ summary, config }), 'noticed')), summary.fixQueue[0].prompt]) {
+      has(evidence, [`Episode 11 recorded ${flag}`, 'Nearby episode 12 in the same tab',
+        'fixed-camera dye 12.5 CSS px/s (3 pairs over 300 ms, 12 patches)'], flag);
+      assert.doesNotMatch(evidence, /solver 0\.75 simulated/);
+    }
+    assert.match(summary.fixQueue[0].prompt, /repro-episode.mjs 11/);
+  }
+});
+
 test('what you noticed: each note with its time, his words, device, view, build and its lag behind main, caught or missed with why', () => {
   const s = sectionOf(html, 'noticed');
   const notes = [...s.matchAll(/<li class="note" data-ss-id="note-([\w-]+)">([\s\S]*?)<\/li>/g)];

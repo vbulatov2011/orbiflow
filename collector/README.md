@@ -176,8 +176,9 @@ as `jetMotion` on compact rows. The print can be slow even at a steady 60 Hz.
 - `pictureDeltaRuns` counts fixed-camera bursts with eight changing pairs
   and a longest interval at most 1.25× the shortest. For each draw the
   page averages absolute changes in 8-bit RGB channels. `pictureDeltaMedian`
-  and `pictureDeltaPeak` describe the burst with the largest peak minus
-  median, in RGB levels per draw. A peak of at least one level and at least
+  and `pictureDeltaPeak` describe the first burst to trigger a pulse, or
+  the burst with the largest peak minus median if none triggered, in RGB
+  levels per draw. A peak of at least one level and at least
   four times its median triggers one low-severity `sampled-scene-pulse`
   per episode. Uneven updates leave visibility and cause unresolved.
 

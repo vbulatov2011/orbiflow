@@ -1308,6 +1308,39 @@ function visibleReading(e) {
     (e.focused !== false || e.framed);
 }
 
+// The idle timer also flushes real gestures four seconds after input stops.
+function jetReadingVisible(e) {
+  return active(e) && visibleReading(e) && e.host !== 'local' && !/^idle(?:-|$)/.test(e.act) &&
+    (e.reason !== 'idle' || telemetry.hasHand(e));
+}
+
+// Keep the selected gesture as the replay. "Scrolling is fast" can pick a wheel
+// episode with no fixed-camera pair. Only supply a separate nearby observation
+// from that tab, without borrowing its clocks, alerts or verdict.
+function jetReadings(best, onView, c, ts) {
+  if (!jetReadingVisible(best)) return {};
+  const motion = best.jetMotion;
+  const out = motion ? { jetMotion: motion } : {};
+  const flags = anomKinds(best).filter(k => k === 'sampled-scene-repeat' || k === 'sampled-scene-pulse');
+  if (flags.length) out.sceneAlerts = [...new Set(flags)];
+  if (!c.symptoms.includes('simulation-speed') || !best.sess || !best.build || !best.sig || !best.chart ||
+      !['jets', 'fluid'].includes(best.print) || !telemetry.browserOf(best) ||
+      motion?.solver === 'mixed' || (motion && jetRates(motion).dye != null)) return out;
+  const nearby = onView.filter(e => {
+    const m = e.jetMotion;
+    return e.id != null && e.id !== best.id && jetReadingVisible(e) && e.sess === best.sess &&
+      e.devId === best.devId && e.app === best.app && e.host === best.host && e.zoom === best.zoom &&
+      Math.abs(e.ts - ts) <= 30_000 && Math.abs(e.ts - best.ts) <= 30_000 &&
+      m?.fixedFrames > 0 && m.solver !== 'mixed' && (!motion || m.solver === motion.solver) &&
+      m.patches >= 3 * m.pairs && jetRates(m).dye != null;
+  }).sort((a, b) => Math.abs(a.ts - ts) - Math.abs(b.ts - ts))[0];
+  if (nearby) {
+    const { pairs, observedMs, travelPx, patches } = nearby.jetMotion;
+    out.nearbyDye = { episodeId: nearby.id, pairs, observedMs, travelPx, patches };
+  }
+  return out;
+}
+
 function matchingClips(e, hint) {
   if (!visibleReading(e)) return 0;
   if (!(e.popKinds?.['viewport-clip'] || anomKinds(e).includes('viewport-clip'))) return 0;
@@ -1673,7 +1706,7 @@ function judge(c, ctx) {
       const load = e.loadContext;
       if (load?.cpuStatus === 'observed' && load.cpuPeak) why.push('Peak CPU pressure was ' + load.cpuPeak + '.');
     }
-    const motion = active(e) && e.jetMotion;
+    const motion = jetReadingVisible(e) && e.jetMotion;
     if (!motion) {
       why.push('Frame and input timing cannot establish how fast the fluid moved. The recording lacks simulated time and dye displacement.');
     } else {
@@ -2231,7 +2264,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...(problem && best.inferred === true ? { inferred: true } : {}),
       ...(problem && best.loadContext ? { loadContext: best.loadContext } : {}),
       ...(problem && best.presentation ? { presentation: best.presentation } : {}),
-      ...(problem && active(best) && best.jetMotion ? { jetMotion: best.jetMotion } : {}),
+      ...(problem && jetReadings(best, onView, c, n.ts)),
       caught: verdict.caught, why: best.inferred ? `Mac inferred from the active Safari session and his words. ${verdict.why}` : verdict.why,
       ...(verdict.afterReach ? { afterReach: true } : {}), ...flags,
     }));

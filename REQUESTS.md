@@ -13833,6 +13833,14 @@ that window was unmatched. No automated run reached the collector.
   for 4*2 still reports the known baseline pop. No new failures in the two focused sections.
 - Principle 11 keeps the original view open. M5 Chrome, Safari and the iPads were not tried.
 
+**Tue 15 Dec, matching motion evidence, Hub #173 and #196.** The wheel episode may have no
+fixed-camera dye sample. Keep the gesture for replay. Where available, the daily note now gives
+the separate episode and measured travel from a nearby, attended visit to the same view in the
+same tab. Only the original recording supplies the alerts. A later burst with larger absolute
+changes cannot replace the measurements that triggered a pulse. Checked principles 0 and 10
+with mixed sequences, same-tab and unrelated controls, and principle 1 in the report and prompt.
+These clues do not establish speed or cause.
+
 **Waiting for his look.** [× Jets in M5 Chrome](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=jets&visc=1&tc=c2.1_t2.1&v=0.2487456_0.5199442_0.8109169_0.1009821&eye=-0.057_-0.037_1_2.498)
 and [episode 18824](https://fn-telemetry.mathornament.workers.dev/api/episodes/18824?format=md).
 
