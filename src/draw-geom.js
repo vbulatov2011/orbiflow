@@ -324,3 +324,22 @@ export function midPoint(kind, a, b) {
   const l = Math.sqrt(n2);
   return [m[0] / l, m[1] / l, m[2] / l];
 }
+
+/**
+ * The symmetry of the whole surface that slides it along the straight line from p to q and takes p to q: a shift of
+ * the flat plane, a turn of the sphere about the pole of that line, the hyperbolic plane's slide along it. What a
+ * hand that holds a point of the surface does to all of it. The identity where q is p (or, on the sphere, opposite).
+ */
+export function slide(kind, p, q) {
+  if (kind === 'E') return [1, 0, q[0] - p[0], 0, 1, q[1] - p[1], 0, 0, 1];
+  const w = toward(kind, p, q);
+  if (!w.d) return I3.slice();
+  const d = w.d, n = left(kind, p, d), p1 = step(kind, p, d, w.s), d1 = heading(kind, p, d, w.s);
+  // (p, d, n is a frame of the surface's own space, and so is p1, d1, n: the slide carries the one to the other. A
+  // vector's part along each is its product with it, by the surface's own product: on the hyperboloid the last
+  // coordinate counts with a minus, and a point's product with itself is −1)
+  const h = kind === 'H', sp = h ? [-p[0], -p[1], p[2]] : p, sd = h ? [d[0], d[1], -d[2]] : d, sn = h ? [n[0], n[1], -n[2]] : n;
+  const M = new Array(9);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) M[3 * i + j] = p1[i] * sp[j] + d1[i] * sd[j] + n[i] * sn[j];
+  return M;
+}

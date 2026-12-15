@@ -9,7 +9,10 @@ import { here, section, errors, ok, waitFrames, openBare, state, rest } from '..
 // "It should support both, iPad, the, phone, and the MacBook ... the drawing should just work." The lists: his nine
 // screens on the first of those surfaces, with the hand each has and every tool the bar holds; and every one of the
 // surfaces at the two layouts that differ most, the laptop's (the bar on the picture's corner) and a phone's (the bar
-// a row of the window).
+// a row of the window). Since Mon 14 Dec 2026 a tap on a thing of the tool in hand is the thing's, a mark under it or
+// not (his note of 16:26 that day: a placed wheel chosen and dragged): on ∗2222's opening view a mark of the cut view
+// is within a tap's reach of about a quarter of the picture, and of up to a sixth of a thing. So the tap on a mark is
+// made off the things of the tool in hand, and a tap on a thing that lies on a mark is a check of its own.
 section('Draw with the scissors on (his note of Sat 12 Dec 2026, 19:51: "the drawing should just work"; a surface with a cut of its own opens in the cut view): at each of his screens the bar is under the hand, it covers neither Cut nor a key of the page, a line by the device\'s hand is kept, and a tap on a mark chooses the mark and draws nothing', async () => {
   const err0 = errors.length;
   const MODEL = await import(path.join(here, '..', 'src', 'model.js')), { decByDefault } = await import(path.join(here, '..', 'src', 'page-address.js'));
@@ -26,24 +29,44 @@ section('Draw with the scissors on (his note of Sat 12 Dec 2026, 19:51: "the dra
     const keys = shown ? [...bar.querySelectorAll('button, input')].filter(up).map((e) => ({ name: name(e), ...box(e), hit: top(e), in: inWin(box(e)), button: e.tagName === 'BUTTON' })) : [];
     const own = [...document.querySelectorAll('.win button, .win input, .win select, .win [role="tab"]')].filter((e) => !bar.contains(e) && up(e)).map((e) => ({ name: name(e), ...box(e), hit: top(e), in: inWin(box(e)), under: shown && over(box(e), bb) }));
     const cut = document.getElementById('cut'), ui = d.ui || {};
-    return { address: s.address, print: s.print, dec: !!s.dec, sel: (s.sel || []).join(), shown, bar: bb, keys, own, cut: cut && up(cut) ? { ...box(cut), hit: top(cut), in: inWin(box(cut)), under: shown && over(box(cut), bb) } : null, stage: box(document.getElementById('stage2')), c2: box(document.getElementById('c2')), docH: document.documentElement.scrollHeight, docW: document.documentElement.scrollWidth, winH: innerHeight, winW: innerWidth, uiOn: !!ui.on, tool: ui.tool, items: ui.items || 0, strokes: ui.strokes || 0, canRedo: !!ui.canRedo, on: !!d.on, drawn: d.drawn || 0 };
+    return { address: s.address, print: s.print, dec: !!s.dec, sel: (s.sel || []).join(), shown, bar: bb, keys, own, cut: cut && up(cut) ? { ...box(cut), hit: top(cut), in: inWin(box(cut)), under: shown && over(box(cut), bb) } : null, stage: box(document.getElementById('stage2')), c2: box(document.getElementById('c2')), docH: document.documentElement.scrollHeight, docW: document.documentElement.scrollWidth, winH: innerHeight, winW: innerWidth, uiOn: !!ui.on, tool: ui.tool, items: ui.items || 0, strokes: ui.strokes || 0, canRedo: !!ui.canRedo, picked: ui.picked == null ? null : String(ui.picked), on: !!d.on, drawn: d.drawn || 0 };
   });
   // (a place of the picture where a tap chooses a mark of the cut view, by the page's own hit test: one the hand
   // reaches the picture at, with the same mark for 6 px round it, the nearest to the picture's middle; and at how many
   // places of the picture there is a mark at all: a surface of crosscaps alone has none on its pattern)
-  const markAt = (pg) => pg.evaluate(() => {
+  // (with `free`, a place off the things of the tool in hand, by Draw's own hit test, for 6 px round it too)
+  const markAt = (pg, free = false) => pg.evaluate((free) => {
     const r = document.getElementById('c2').getBoundingClientRect(), hit = window.orbiflow.hit;
+    const thing = (x, y) => window.orbiflow.drawDo('hit', [r.left + x, r.top + y]).length > 0;
     let best = null, seen = 0;
     for (let y = 24; y < r.height - 24; y += 6) for (let x = 24; x < r.width - 24; x += 6) {
       const key = hit(x, y);
       if (key) seen++;
       if (!key || hit(x - 6, y) !== key || hit(x + 6, y) !== key || hit(x, y - 6) !== key || hit(x, y + 6) !== key) continue;
+      if (free && (thing(x, y) || thing(x - 6, y) || thing(x + 6, y) || thing(x, y - 6) || thing(x, y + 6))) continue;
       const e = document.elementFromPoint(r.left + x, r.top + y);
       if (!e || e.closest('button, input, select, label, #draw-bar, .hint')) continue;
       const off = Math.hypot(x - r.width / 2, y - r.height / 2);
       if (!best || off < best.off) best = { off, key, x: r.left + x, y: r.top + y };
     }
     return { seen, at: best };
+  }, free);
+  // (a place where a thing of the tool in hand lies on a mark of the cut view: the same mark and the same thing for
+  // 6 px round it, the nearest to the picture's middle; or null)
+  const onMark = (pg) => pg.evaluate(() => {
+    const r = document.getElementById('c2').getBoundingClientRect(), hit = window.orbiflow.hit;
+    const thing = (x, y) => { const ids = window.orbiflow.drawDo('hit', [r.left + x, r.top + y]); return ids.length ? String(ids[0]) : null; };
+    let best = null;
+    for (let y = 24; y < r.height - 24; y += 6) for (let x = 24; x < r.width - 24; x += 6) {
+      const key = hit(x, y), id = key && thing(x, y);
+      if (!id || hit(x - 6, y) !== key || hit(x + 6, y) !== key || hit(x, y - 6) !== key || hit(x, y + 6) !== key) continue;
+      if (thing(x - 6, y) !== id || thing(x + 6, y) !== id || thing(x, y - 6) !== id || thing(x, y + 6) !== id) continue;
+      const e = document.elementFromPoint(r.left + x, r.top + y);
+      if (!e || e.closest('button, input, select, label, #draw-bar, .hint')) continue;
+      const off = Math.hypot(x - r.width / 2, y - r.height / 2);
+      if (!best || off < best.off) best = { off, key, id, x: r.left + x, y: r.top + y };
+    }
+    return best;
   });
   const named = (list) => { const m = new Map(), n = {}; for (const k of list) { n[k.name] = (n[k.name] || 0) + 1; m.set(`${k.name}#${n[k.name]}`, k); } return m; };
   const handOf = (ctx, P, device, bad) => {
@@ -76,8 +99,8 @@ section('Draw with the scissors on (his note of Sat 12 Dec 2026, 19:51: "the dra
   ok(sigs.includes(first) && sigs.length >= 10, 'the catalogue has surfaces that open with the scissors on, the flat ∗2222 among them', `(${sigs.length}: ${sigs.join(' ')})`);
 
   // ---- his nine screens, on the first of them ----
-  const bad = [], covered = [], small = [], moved = [], lines = [], taps = [], toggles = [], said = [];
-  let screens = 0, tapped = 0;
+  const bad = [], covered = [], small = [], moved = [], lines = [], taps = [], overs = [], covers = [], toggles = [], said = [];
+  let screens = 0, tapped = 0, over = 0;
   for (const device of pickDevices('all')) {
     const { ctx, page: P } = await openBare(contextOf(device), `k=${encodeURIComponent(first)}&print=clocks`);
     await rest(P);
@@ -108,12 +131,16 @@ section('Draw with the scissors on (his note of Sat 12 Dec 2026, 19:51: "the dra
     if (g.docW > g.winW || g.docH > Math.max(under.docH, g.winH) + 1) moved.push(`${device.id}: the page is ${g.docW} by ${g.docH} in a window of ${g.winW} by ${g.winH} (under the Clocks ${under.docW} by ${under.docH})`);
     if (Math.abs(g.stage.w - under.stage.w) > 0.6 || g.stage.h < under.stage.h - g.bar.h - 1 || g.stage.h < Math.min(under.stage.h, 200)) moved.push(`${device.id}: the picture is ${Math.round(g.stage.w)} by ${Math.round(g.stage.h)}; under the Clocks ${Math.round(under.stage.w)} by ${Math.round(under.stage.h)}; the bar is ${Math.round(g.bar.h)} tall`);
     said.push(`${device.id} ${Math.round(g.stage.w)}×${Math.round(g.stage.h)}${g.stage.h < under.stage.h - 0.6 ? ` (${Math.round(under.stage.h)} under the Clocks)` : ''}`);
-    // A tap on a mark, with each tool of the bar: the mark is chosen, a second tap lets it go, and nothing is drawn.
+    // A tap on a mark, with each tool of the bar, off the things of that tool: the mark is chosen, a second tap lets
+    // it go, and nothing is drawn. And a tap on a thing of the tool in hand that lies on a mark: the thing is chosen,
+    // a second tap lets it go, and the mark is not chosen.
     const tools = await P.evaluate(() => [...document.querySelectorAll('#draw-bar [data-tool]')].map((b) => b.dataset.tool));
-    const { at } = await markAt(P);
-    if (!at) taps.push(`${device.id}: no mark of the cut view is under the hand on the picture`);
-    else for (const tool of tools) {
+    for (const tool of tools) {
       if (!(await hand.press(`#draw-bar [data-tool="${tool}"]`, tool))) continue;
+      const { at } = await markAt(P, true);
+      // (where the things of the tool in hand lie over every mark of the picture, as the opening wheel's copies do on a
+      // phone's small picture, a tap on a mark is a tap on a thing, which the next check asks; no mark at all is a fault)
+      if (!at) { if ((await markAt(P)).at) covers.push(`${device.id} with the ${tool}`); else taps.push(`${device.id} with the ${tool}: no mark of the cut view is under the hand on the picture`); continue; }
       const a = await look(P);
       await hand.tap(at.x, at.y);
       const b = await look(P);
@@ -122,6 +149,18 @@ section('Draw with the scissors on (his note of Sat 12 Dec 2026, 19:51: "the dra
       tapped++;
       if (!(a.tool === tool && a.sel === '' && b.sel === at.key && c.sel === '' && b.items === a.items && c.items === a.items && b.strokes === a.strokes && c.strokes === a.strokes && c.canRedo === a.canRedo && c.dec)) {
         taps.push(`${device.id} with the ${tool} (${a.tool}), a tap at ${Math.round(at.x)}, ${Math.round(at.y)} on ${at.key}: chosen "${a.sel}", then "${b.sel}", then "${c.sel}"; things ${a.items}, ${b.items}, ${c.items}; lines ${a.strokes}, ${b.strokes}, ${c.strokes}`);
+      }
+      const on = ['wheel', 'cannon', 'pulse'].includes(tool) ? await onMark(P) : null;
+      if (on) {
+        const a2 = await look(P);
+        await hand.tap(on.x, on.y);
+        const b2 = await look(P);
+        await hand.tap(on.x, on.y);
+        const c2 = await look(P);
+        over++;
+        if (!(a2.picked === null && a2.sel === '' && b2.picked === on.id && b2.sel === '' && c2.picked === null && c2.sel === '' && b2.items === a2.items && c2.items === a2.items && b2.strokes === a2.strokes && c2.strokes === a2.strokes && c2.canRedo === a2.canRedo && c2.dec)) {
+          overs.push(`${device.id} with the ${tool}, a tap at ${Math.round(on.x)}, ${Math.round(on.y)} on thing ${on.id} over ${on.key}: Draw's chosen ${a2.picked}, then ${b2.picked}, then ${c2.picked}; the cut view's "${a2.sel}", then "${b2.sel}", then "${c2.sel}"; things ${a2.items}, ${b2.items}, ${c2.items}; lines ${a2.strokes}, ${b2.strokes}, ${c2.strokes}`);
+        }
       }
     }
     // A line by this device's hand, across the middle of the picture; Undo takes it back.
@@ -156,8 +195,10 @@ section('Draw with the scissors on (his note of Sat 12 Dec 2026, 19:51: "the dra
   ok(covered.length === 0, 'the bar covers nothing of the cut view: Cut, and every key of the page that is in the window and under the hand under the Clocks, is so under Draw, clear of the bar', covered.slice(0, 6).join('; '));
   ok(moved.length === 0, 'the page is no wider than its window and no taller than under the Clocks; the picture is as wide, gives the bar no more than the bar\'s height, and is never under 200 px tall',
     moved.length ? moved.slice(0, 6).join('; ') : `(the picture under Draw: ${said.join('; ')})`);
-  ok(taps.length === 0 && tapped >= 45, 'a tap on a mark of the cut view chooses the mark with whichever tool is up, a second tap lets it go, and neither draws, stands or rubs out anything',
-    taps.length ? taps.slice(0, 6).join('; ') : `(${tapped} tools tapped at ${screens} screens)`);
+  ok(taps.length === 0 && tapped >= 45, 'a tap on a mark of the cut view, off the things of the tool in hand, chooses the mark with whichever tool is up, a second tap lets it go, and neither draws, stands or rubs out anything',
+    taps.length ? taps.slice(0, 6).join('; ') : `(${tapped} tools tapped at ${screens} screens${covers.length ? `; the things of the tool lie over every mark at ${covers.join(', ')}` : ''})`);
+  ok(overs.length === 0 && over >= 6, 'a tap on a thing of the tool in hand that lies on a mark of the cut view is the thing\'s: it chooses the thing, a second tap lets it go, and neither chooses the mark nor draws, stands or rubs out anything',
+    overs.length ? overs.slice(0, 6).join('; ') : `(${over} taps on a thing over a mark, at ${screens} screens)`);
   ok(lines.length === 0, 'a line drawn across the picture by the device\'s own hand is one line more, in every copy, and chooses nothing; Undo takes it back and Redo brings it again', lines.slice(0, 6).join('; '));
   ok(toggles.length === 0, 'the scissors put down by the hand, and taken up again, leave the bar under the hand each time, with the drawing as it was, and Cut clear of the bar', toggles.slice(0, 6).join('; '));
 

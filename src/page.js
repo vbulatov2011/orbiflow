@@ -2088,7 +2088,7 @@ const drawView = createDrawView({
   rawToPiece: picToPieceRaw, foldedToPiece: scrollToPiece,
   dark: isDark,
   redraw: () => { dirty2 = true; request('draw'); },
-  getItems: (fr) => drawUi.itemsFor(fr), getPicked: () => drawUi.picked(), onSet: () => drawUi.onSet(),
+  getItems: (fr) => drawUi.itemsFor(fr), getPicked: () => drawUi.picked(), getPickedCopy: () => drawUi.pickedCopy(), onSet: () => drawUi.onSet(),
 });
 // (a drag draws while Draw is the print and the pattern is what a drag is on. With the scissors on it draws still,
 // as a drag paints the Jets there, and a tap on one of the cut view's marks is the cut view's: a surface with

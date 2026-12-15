@@ -18,6 +18,15 @@
 //                makes no line, cuts the pencil's line no shorter and leaves the picture where it was: "palm"
 //                with the line's points beside those of the pencil alone
 //   a wheel, a cannon   each stood by a press and a drag
+//   in the hand  (his note of Mon 14 Dec 2026, 16:26: "editing for the wheels, like selecting a wheel. I should be
+//                able to … move it around") the wheel, a pulse and the cannon, each while it is the chosen thing:
+//                a press on its middle is said to carry it and a press on its end to size it; carried by its middle
+//                it is the same thing at another place, still chosen, with nothing more in the drawing, and its
+//                middle is under the hand's last place; its end drawn out makes it larger and leaves its middle
+//                where it was; each is one step of undo, which puts it back to the last digit; and a stroke begun
+//                beside its two places stands another of the kind and carries nothing (one copy shows the two
+//                places, however many the pattern has): "hand" with the things so taken. The pulse is stood for
+//                this and taken away again
 //   Solve        the cannon's ball comes in at a copy of the cannon: the gap is closed, in how many steps; on a
 //                pattern round one centre, where no way closes, no Solve is offered and nothing is called open
 //   the chip     a moving frame of this drawing (a line, a wheel, and the cannon, which is the chosen thing: its
@@ -137,6 +146,67 @@ try {
       return { on: !!d.on, copies: d.copies || 0, drawn: d.drawn || 0, ms: d.ms || 0, problem: d.problem || '', why: d.why || '', loop: !!d.loop, N: d.N || 1, shutter: d.shutter || '', items: u.items || 0, strokes: u.strokes || 0, wheels: u.wheels || 0, cannons: u.cannons || 0, gap: u.gap || 0, open: u.open || 0, closed: u.closed || 0, seams: u.seams || 0, never: u.never || 0, chip: u.chip || '', solve: !!u.solveShown, ink, hidden: !!(cv && cv.hidden) };
     });
     const act = (what, arg) => page.evaluate(([w, a]) => window.orbiflow.drawDo(w, a), [what, arg]);
+    // The chosen thing in the hand: `mid` and `end` are where the stroke that made it began and ended. Carried by
+    // its middle, sized by its end, and each undone; the drawing is left as it was found. What failed goes to `want`.
+    const inHand = async (tool, mid, end, u, want) => {
+      const one = async () => (await act('items')).find((x) => x.type === tool);
+      const chosen = () => page.evaluate(() => (window.orbiflow.draw().ui || {}).picked || null);
+      const same = (a, b, tol = 1e-9) => !!a && !!b && a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= tol);
+      const along = (t) => [mid[0] + t * (end[0] - mid[0]), mid[1] + t * (end[1] - mid[1])];
+      const was = await one(), n0 = (await act('items')).length;
+      if (!was) { want(false, `in the hand: no ${tool} stands`); return false; }
+      want((await chosen()) === was.id, `in the hand: the ${tool} just stood is not the chosen thing`);
+      const gm = await act('grip', mid);
+      want(gm === 'move', `in the hand: a press on the ${tool}'s middle takes it by "${gm}"`);
+      // (its end is where the hand let go, or nearer or farther along that heading where the size met its limit)
+      let endAt = (await act('grip', end)) === 'size' ? end : null;
+      for (let t = 0.3; !endAt && t <= 4; t += 0.05) if ((await act('grip', along(t))) === 'size') endAt = along(t + 0.05);
+      want(!!endAt, `in the hand: no place along the ${tool}'s heading takes it by its end`);
+      // carried by its middle (farther than a finger's tap, on a phone's picture too)
+      const cu = Math.max(u, 60), mid2 = [mid[0] + 0.45 * cu, mid[1] + 0.4 * cu];
+      await drag(line(mid, mid2, 8));
+      const went = await one(), far = went ? Math.hypot(...went.at.map((v, i) => v - was.at[i])) : 0;
+      want(went && went.id === was.id && far > 1e-6 && (await act('items')).length === n0 && (await chosen()) === was.id,
+        `in the hand: the ${tool} carried by its middle ${went ? `moved by ${far.toExponential(1)}, ${(await act('items')).length} things where there were ${n0}, chosen ${(await chosen()) === was.id}` : 'is gone'}`);
+      const gm2 = await act('grip', mid2);
+      want(gm2 === 'move', `in the hand: after the carry a press where the hand let go takes the ${tool} by "${gm2}"`);
+      await act('undo'); await frames(2);
+      const back = await one();
+      want(back && same(back.at, was.at, 0) && same(back.aim, was.aim, 0) && (await chosen()) === was.id, `in the hand: undo does not put the carried ${tool} back, or lets it go`);
+      // sized by its end: drawn out by half again
+      if (endAt) {
+        // (by half its length, and by 26 px at the least: a finger's drag of under 10 px is a tap, which lets the thing go)
+        const span = Math.hypot(endAt[0] - mid[0], endAt[1] - mid[1]) || 1, out = Math.max(0.5 * span, 26) / span;
+        const end2 = [endAt[0] + out * (endAt[0] - mid[0]), endAt[1] + out * (endAt[1] - mid[1])];
+        const key = tool === 'wheel' ? 'r' : 'speed';
+        await drag(line(endAt, end2, 8));
+        const big = await one();
+        want(big && big.id === was.id && big[key] > 1.15 * was[key] && same(big.at, was.at) && (await act('items')).length === n0,
+          `in the hand: the ${tool}'s end drawn out by half: ${key} ${was[key].toPrecision(4)} to ${big ? big[key].toPrecision(4) : 'nothing'}${big && !same(big.at, was.at) ? ', and its middle moved' : ''}`);
+        const ge2 = await act('grip', end2);
+        want(ge2 === 'size', `in the hand: after the sizing a press where the hand let go takes the ${tool} by "${ge2}"`);
+        await act('undo'); await frames(2);
+        const back2 = await one();
+        want(back2 && back2[key] === was[key] && same(back2.aim, was.aim, 0), `in the hand: undo does not give the ${tool} its size back`);
+      }
+      // a stroke begun beside its two places, just behind its middle, stands another of the kind and carries nothing:
+      // one copy shows the two places, however many copies the pattern has. (Stood, and taken away again)
+      {
+        const span = Math.hypot(end[0] - mid[0], end[1] - mid[1]) || 1, back = [(mid[0] - end[0]) / span, (mid[1] - end[1]) / span];
+        const C = [mid[0] + 38 * back[0], mid[1] + 38 * back[1]], C2 = [C[0] - 30 * back[1], C[1] + 30 * back[0]];
+        const kin = async () => (await act('items')).filter((x) => x.type === tool).length;
+        const k0 = await kin(), g = await act('grip', C);
+        await drag(line(C, C2, 6));
+        const k1 = await kin(), stays = await one();
+        want(g === '' && k1 === k0 + 1 && stays && same(stays.at, was.at, 0), `in the hand: a stroke begun beside the ${tool}'s two places (a press there takes it by "${g}") left ${k1} of the kind where ${k0 + 1} were due${stays && same(stays.at, was.at, 0) ? '' : ', and the first one moved'}`);
+        if (k1 > k0) { await act('undo'); await frames(2); }
+        // (undo takes the new one away and lets every thing go: a tap on the first one's middle chooses it again, for
+        // the rest of the sweep, which asks for it chosen)
+        if ((await chosen()) !== was.id) await drag([mid, mid]);
+        want((await chosen()) === was.id, `in the hand: a tap on the ${tool}'s middle does not choose it again`);
+      }
+      return true;
+    };
 
     await open(`k=${encodeURIComponent(sig)}&print=draw&marks=0`);
     // (the charts: the page's own View list, which it writes when the list is opened)
@@ -186,8 +256,17 @@ try {
       want(s.strokes === 1, `a stroke: ${s.strokes} lines kept`); want(s.ink > 0 || s.hidden, `a stroke: no ink on the canvas (${s.ink})`);
       await act('tool', 'wheel'); await act('ink', 'c0');
       await drag(line([cx - 1.3 * u, cy - 1.2 * u], [cx - 0.8 * u, cy - 1.2 * u], 8));
+      let handSay = (await inHand('wheel', [cx - 1.3 * u, cy - 1.2 * u], [cx - 0.8 * u, cy - 1.2 * u], u, want)) ? 'w' : '';
+      // (a pulse, stood for the hand and taken away again: the drawing the rest of the sweep meets is the one it met)
+      await act('tool', 'pulse'); await act('ink', 'c3');
+      const things0 = (await act('items')).length;
+      await drag(line([cx - 0.3 * u, cy - 1.25 * u], [cx + 0.1 * u, cy - 1.1 * u], 8));
+      if (await inHand('pulse', [cx - 0.3 * u, cy - 1.25 * u], [cx + 0.1 * u, cy - 1.1 * u], u, want)) handSay += 'p';
+      await act('undo'); await frames(2);
+      want((await act('items')).length === things0, `in the hand: the pulse stood for it is not taken away again (${(await act('items')).length} things where there were ${things0})`);
       await act('tool', 'cannon'); await act('ink', 'c2');
       await drag(line([cx + 0.7 * u, cy - 1.3 * u], [cx + 1.2 * u, cy - 0.9 * u], 8));
+      if (await inHand('cannon', [cx + 0.7 * u, cy - 1.3 * u], [cx + 1.2 * u, cy - 0.9 * u], u, want)) handSay += 'c';
       s = await st();
       want(s.wheels === 1, `a wheel: ${s.wheels}`); want(s.cannons === 1, `a cannon: ${s.cannons}`);
       const gap0 = s.gap, never = s.never;
@@ -269,7 +348,7 @@ try {
       }
       want(!logs.length, `logged: ${[...new Set(logs)].slice(0, 2).join(' | ')}`);
       if (bad.length) { failed++; fails.push(`${sig} ${chart}`); }
-      console.log(`${sig.padEnd(8)} ${chart.padEnd(9)} ${bad.length ? 'FAIL' : 'ok  '}${head.dec ? ' scissors' : ''} copies ${String(rest0.copies).padStart(4)} ${rest0.ms.toFixed(1).padStart(5)} ms  gap ${gap0.toFixed(2)} → ${freeSolve}  ${chipSay}${palmSay}  ${loopSay}  ${playSay}${bad.length ? `\n           ✗ ${bad.join('\n           ✗ ')}` : ''}`);
+      console.log(`${sig.padEnd(8)} ${chart.padEnd(9)} ${bad.length ? 'FAIL' : 'ok  '}${head.dec ? ' scissors' : ''} copies ${String(rest0.copies).padStart(4)} ${rest0.ms.toFixed(1).padStart(5)} ms  gap ${gap0.toFixed(2)} → ${freeSolve}  ${chipSay}${palmSay}  hand ${handSay || '—'}  ${loopSay}  ${playSay}${bad.length ? `\n           ✗ ${bad.join('\n           ✗ ')}` : ''}`);
     }
     await ctx.close();
   }

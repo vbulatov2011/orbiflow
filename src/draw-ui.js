@@ -31,10 +31,10 @@
 // spoke when the period comes round; a cannon is moved, by damped Newton steps that are shown one after another,
 // until its ball comes in at a copy of the cannon, along that copy's aim, as that copy fires (draw-motion.js).
 
-import { toward, beginLine, extendLine } from './draw-geom.js';
+import { toward, beginLine, extendLine, slide } from './draw-geom.js';
 import {
   undo, redo, canUndo, canRedo, clearDrawing, thinLine, makeStroke, makeElement, addItem, replaceItem, replaceItems,
-  removeItems, foldItem, foldedItems, unfolded, hitItems, packDrawing, unpackDrawing, starterDrawing,
+  removeItems, foldItem, foldedItems, unfolded, hitItems, packDrawing, unpackDrawing, starterDrawing, copyNear, gripOn, sameCopy, movedItem, sizedItem,
 } from './draw-model.js';
 import { DRAW_PERIOD, CANNON, solveCannon, closeWheel, gapsOf, restand, closesSomewhere } from './draw-motion.js';
 import { inkCss } from './draw-view.js';
@@ -50,6 +50,9 @@ const HIT_PX = 18;                  // how near a press must be to a thing to me
 const LEAST_MOVE_PX = 0.75;         // a pen's point nearer than this to the last one is not kept
 const THIN_PX = 0.35;               // a finished stroke keeps the points that stand farther than this from its line
 const TAP_PX = 4;                   // a press that moved less than this is a tap
+const TOUCH_TAP_PX = 10;            // and a finger's that moved less than this: a finger does not stand still on glass
+export const GRIP_PX = 22;          // how near a press must be to a chosen thing's middle or end to take it by that, on the screen
+const SIZE_LEAST_PX = 8;            // the nearest its middle that a thing's end can be put
 const PALM_MS = 350;                // a finger that lands this soon after a pencil lifted is the hand that held it
 const TAKEN_MS = 350, TAKEN_PX = 12;   // a line younger or shorter than this, when a second finger comes down, was the start of two fingers
 const WHEEL_TAP_PX = 56, CANNON_TAP_PX = 260, PULSE_TAP_PX = 90;   // what a tap stands, by the screen
@@ -91,9 +94,9 @@ export function createDrawUi(deps) {
   const doc = deps.doc || (typeof document !== 'undefined' ? document : null), bar = deps.bar, view = deps.view;
   const win = deps.win || (doc && doc.defaultView) || null;
   const none = {
-    isPainting: () => false, onPaintStart() {}, onPaintMove() {}, onPaintEnd() {}, sync() {}, itemsFor: () => ({ items: [], rev: '' }), picked: () => null,
+    isPainting: () => false, onPaintStart() {}, onPaintMove() {}, onPaintEnd() {}, sync() {}, itemsFor: () => ({ items: [], rev: '' }), picked: () => null, pickedCopy: () => null,
     onSet() {}, state: () => ({ on: false }), setTool() {}, setInk() {}, set() {}, solve: () => Promise.resolve(null), undo() {}, redo() {}, clear() {},
-    items: () => [], folded: () => [], saveNow() {},
+    items: () => [], folded: () => [], saveNow() {}, gripAt: () => '', hitAt: () => [], copyAt: () => null,
   };
   if (!doc || !bar || !view) return none;
   const store = deps.store || null;
@@ -112,10 +115,16 @@ export function createDrawUi(deps) {
   const keepChosen = () => { try { if (store) store.setItem(DRAW_TOOL_STORE, JSON.stringify(chosen)); } catch { /* a full store */ } };
 
   let pickedId = null;                  // the id of the thing the counts in the bar belong to
+  // (and the copy of it that shows the two places a hand takes it by: the pattern's symmetry that carries the thing
+  // as the drawing keeps it to that copy. null: the copy he made. The copy the hand last touched: where he stood the
+  // thing, where he tapped it, where he left it)
+  let pickedM = null;
+  const pick = (id, M = null) => { pickedId = id || null; pickedM = pickedId ? M : null; };
   const drawings = new Map();           // the surface's name → its drawing
   let cur = null, curSig = '', curKind = '', curSet = null, curLocate = null;
   let stroke = null;                    // the line under the pen: { id (the pointer's), line, px, style, scale }
-  let stand = null;                     // the thing being stood: { id, type, P, scale, at, hit, item, moved }
+  let stand = null;                     // the thing being stood: { id, type, P, scale, at, hit, item, moved }; or
+                                        // the chosen thing in the hand: the same with { grip, of } (see onPaintStart)
   let solving = null;                   // a Solve that is being shown
   let penId = null, penUpAt = -Infinity;   // the pencil that is down, and when the last one lifted
   let saveTimer = 0, liveRev = 0, barDue = false;
@@ -148,7 +157,9 @@ export function createDrawUi(deps) {
   /** The drawing of the surface that is up, read or made where there is none yet. `fr`: the view's word of the piece. */
   function adopt(fr) {
     if (cur && fr.sig === curSig && fr.kind === curKind) {
-      if (fr.set !== curSet) { curSet = fr.set; curLocate = fr.locate; barSoon(); }
+      // (a new piece of the same surface: a slider has given it another shape, or the assignment changed. The copy that
+      // showed the chosen thing's two places was one of the old piece's: the copy he made shows them now)
+      if (fr.set !== curSet) { curSet = fr.set; curLocate = fr.locate; pickedM = null; barSoon(); }
       return;
     }
     if (cur) saveNow();
@@ -163,7 +174,7 @@ export function createDrawUi(deps) {
     }
     dr.kind = curKind;
     drawings.set(curSig, dr);
-    cur = dr; pickedId = null; stroke = null; stand = null;
+    cur = dr; pick(null); stroke = null; stand = null;
     barSoon();
   }
   /** The view asks, each frame: the things of this piece's drawing, folded, and a word that changes when they do. */
@@ -437,7 +448,7 @@ export function createDrawUi(deps) {
     if (pop) setPop('');
     chosen.tool = t; keepChosen();
     const it = pickedItem();
-    if (it && it.type !== typeOfTool(t)) pickedId = null;
+    if (it && it.type !== typeOfTool(t)) pick(null);
     syncBar();
     view.touch();
     if (deps.redraw) deps.redraw();
@@ -459,10 +470,10 @@ export function createDrawUi(deps) {
     syncBar();
     if (deps.onAct) deps.onAct(what);
   }
-  const afterHistory = () => { if (pickedId && !cur.items.some((x) => x.id === pickedId)) pickedId = null; };
+  const afterHistory = () => { if (pickedId && !cur.items.some((x) => x.id === pickedId)) pick(null); };
   const doUndo = () => { if (cur && !solving && undo(cur)) { mine(); afterHistory(); changed('undo'); } };
   const doRedo = () => { if (cur && !solving && redo(cur)) { mine(); afterHistory(); changed('redo'); } };
-  const doClear = () => { if (cur && !solving && clearDrawing(cur)) { mine(); pickedId = null; changed('clear'); } };
+  const doClear = () => { if (cur && !solving && clearDrawing(cur)) { mine(); pick(null); changed('clear'); } };
   undoKey.addEventListener('click', doUndo);
   redoKey.addEventListener('click', doRedo);
   clearKey.addEventListener('click', doClear);
@@ -487,7 +498,7 @@ export function createDrawUi(deps) {
     if (!item) return;
     mine();
     addItem(cur, item);
-    pickedId = item.id;
+    pick(item.id);
     changed('stroke');
   }
 
@@ -496,13 +507,15 @@ export function createDrawUi(deps) {
     if (!cur) return 0;
     const ids = hitItems(folded(), fr.set, fr.locate, u.P, Math.max(6, 0.5 * chosen.sizePx + 5) / u.scale);
     if (!ids.length) return 0;
-    mine(); removeItems(cur, ids); if (ids.includes(pickedId)) pickedId = null; changed('erase');
+    mine(); removeItems(cur, ids); if (ids.includes(pickedId)) pick(null); changed('erase');
     return 1;
   }
 
+  /** How far a press of this hand may move and still be a tap. */
+  const slopOf = (hand) => (hand === 'touch' ? TOUCH_TAP_PX : TAP_PX);
   /** The thing that is being stood, as the hand has it now: from the press at s.P to the point P1. */
   function standing(fr, s, P1) {
-    const kind = fr.kind, way = toward(kind, s.P, P1), far = way.d ? way.s : 0, tap = !(far * s.scale > TAP_PX);
+    const kind = fr.kind, way = toward(kind, s.P, P1), far = way.d ? way.s : 0, tap = !(far * s.scale > slopOf(s.hand));
     const w = chosen.sizePx / s.scale, base = { ink: chosen.ink, a: chosen.alpha }, D = tap ? null : way.d;
     if (s.type === 'wheel') {
       const r = tap ? WHEEL_TAP_PX / s.scale : far;
@@ -519,7 +532,32 @@ export function createDrawUi(deps) {
     const f = foldItem(item, fr.set, fr.locate);
     view.setLive({ items: [f], ways: type === 'cannon' ? [f] : [], rev: ++liveRev });
   };
+  /** The chosen thing as the hand has it now, in place of the one that stands (which is not drawn meanwhile). */
+  const showHeld = (fr, item) => {
+    const f = foldItem(item, fr.set, fr.locate);
+    view.setLive({ items: [f], ways: item.type === 'cannon' ? [f] : [], hide: new Set([item.id]), rev: ++liveRev });
+  };
 
+  /**
+   * What a press at `u` takes the chosen thing `own` by, or null: by the one copy that shows its two places, where
+   * the picture shows that copy (the view's frame says). Every other place of the picture is free: a stroke begun
+   * there stands a new thing, as it did, however many copies the pattern has.
+   */
+  const gripOf = (fr, own, u) => {
+    // (where the press and each place stand on the screen, as the picture shows them)
+    const at = fr.screenAt(u.P);
+    if (!at) return null;
+    return gripOn(fr.kind, own, pickedM, u.P, (X) => { const s = fr.screenAt(X); return s ? Math.hypot(s[0] - at[0], s[1] - at[1]) / GRIP_PX : Infinity; });
+  };
+  // (two symmetries show one copy where they put its middle within a tenth of the piece's room of each other)
+  const sameTol = (set) => (set && set.room > 0 ? 0.1 * set.room : 1e-6);
+  // (the thing of the tool in hand that a press at u is on, the last made first, and the copy of it whose middle is
+  // nearest the press: { hit, near: { M, at } }; or null where the press is on none)
+  const tapOn = (fr, u, tool) => {
+    const ids = hitItems(folded(), fr.set, fr.locate, u.P, HIT_PX / u.scale);
+    const hit = ids.map((id) => cur.items.find((x) => x.id === id)).find((x) => x && x.type === tool);
+    return hit ? { hit, near: copyNear(fr.set, fr.locate, hit.at, u.P, Infinity) } : null;
+  };
   const handOf = (ev) => (ev && ev.pointerType === 'pen' ? 'pen' : ev && ev.pointerType === 'touch' ? 'touch' : 'mouse');
   /**
    * The hand is gone without a word: the window was left or put away, and a press whose release goes elsewhere never
@@ -552,16 +590,27 @@ export function createDrawUi(deps) {
     if (tool === 'eraser') { stroke = null; stand = { id: pointerId, hand, type: 'eraser', took: 0 }; stand.took += erase(fr, u); return; }
     if (tool === 'pen') {
       stroke = { id: pointerId, hand, line: beginLine(fr.set, fr.locate, u.P), px: [xy[0], xy[1]], style: styleNow(u.scale), scale: u.scale, far: 0, t0: clock() };
-      pickedId = null;
+      pick(null);
       view.setLive({ parts: stroke.line.parts, style: stroke.style, rev: ++liveRev });
       return;
     }
     if (tool === 'wheel' || tool === 'cannon' || tool === 'pulse') {
-      // (a press on a thing of this kind chooses it; anywhere else it stands a new one)
-      const ids = hitItems(folded(), fr.set, fr.locate, u.P, HIT_PX / u.scale);
-      const hit = ids.map((id) => cur.items.find((x) => x.id === id)).find((x) => x && x.type === tool);
+      // (the thing that is chosen is in the hand where the press is on its middle or on its end, the two places the
+      // picture marks on one copy of it: the middle carries it, the end gives it its size and its heading again. His
+      // note, Mon 14 Dec 2026, 16:26: "I need to have editing for the wheels, like selecting a wheel. I should be
+      // able to … move it around." A tap anywhere else on a thing of this kind chooses it, with the two places on
+      // the copy under the tap; on the copy that has them it lets the thing go. A stroke begun anywhere but on the
+      // two places stands a new thing, as it did. So a wheel can still be stood inside a wheel)
+      const own = pickedItem(), grip = own && own.type === tool ? gripOf(fr, own, u) : null;
+      if (grip) { stand = { id: pointerId, hand, type: tool, P: u.P, scale: u.scale, at: [xy[0], xy[1]], hit: own.id, item: null, moved: 0, grip, of: own }; return; }
+      const on = tapOn(fr, u, tool), hit = on && on.hit;
       stand = { id: pointerId, hand, type: tool, P: u.P, scale: u.scale, at: [xy[0], xy[1]], hit: hit ? hit.id : null, item: null, moved: 0 };
-      if (!hit) { stand.item = standing(fr, stand, u.P); if (stand.item) showStanding(fr, stand.item, tool); }
+      if (hit) {
+        // (what a tap here will do: `same`, it is on the copy that has the two places; `copy`, the copy under it)
+        const near = on.near;
+        stand.same = hit.id === pickedId && !!near && sameCopy(fr.kind, hit, near.M, pickedM, sameTol(fr.set));
+        stand.copy = near ? near.M : null;
+      } else { stand.item = standing(fr, stand, u.P); if (stand.item) showStanding(fr, stand.item, tool); }
     }
   }
   /** One more place of the line under the pen; true where the line grew by it. */
@@ -594,7 +643,16 @@ export function createDrawUi(deps) {
     if (!stand || stand.id !== pointerId) return;
     if (stand.type === 'eraser') { stand.took += erase(fr, u); return; }
     stand.moved = Math.max(stand.moved, Math.hypot(xy[0] - stand.at[0], xy[1] - stand.at[1]));
-    if (stand.hit && stand.moved <= TAP_PX) return;
+    if (stand.hit && stand.moved <= slopOf(stand.hand)) return;
+    if (stand.grip) {
+      // (by where the hand is now, from where it took hold: the hand brought back puts the thing back. A place the
+      // numbers do not carry leaves it where it last was)
+      const g = stand.grip, next = g.what === 'move'
+        ? movedItem(fr.kind, stand.of, g.M, slide(fr.kind, stand.P, u.P))
+        : sizedItem(fr.kind, stand.of, g.M, u.P, SIZE_LEAST_PX / stand.scale);
+      if (next) { stand.item = next; showHeld(fr, next); }
+      return;
+    }
     stand.hit = null;
     stand.item = standing(fr, stand, u.P);
     if (stand.item) showStanding(fr, stand.item, stand.type);
@@ -610,8 +668,12 @@ export function createDrawUi(deps) {
     // (a pointer that made no mark, the hand that holds the pencil or one that came down during a mark, ends none)
     if (!(stroke && stroke.id === pointerId) && !(stand && stand.id === pointerId)) return;
     // (with the scissors on, a tap on one of the cut view's marks chooses that mark, as it does under the Jets: the
-    // press was no mark of his, and goes the way of a touch that a second finger took)
-    const cut = !!(wasTap && at && at.p && (stroke || stand) && deps.cutTap && deps.cutTap(at.p, unit));
+    // press was no mark of his, and goes the way of a touch that a second finger took. But a tap on a thing of the
+    // tool in hand, or on the chosen thing's two places, is the thing's (Mon 14 Dec 2026): on ∗2222's opening view a
+    // mark is within reach of about a quarter of the picture and of up to a sixth of a thing, and a thing there was
+    // chosen by one tap and not by the next. With another tool in hand the same tap chooses the mark)
+    const onThing = !!(stand && stand.id === pointerId && (stand.hit || stand.grip));
+    const cut = !onThing && !!(wasTap && at && at.p && (stroke || stand) && deps.cutTap && deps.cutTap(at.p, unit));
     const taken = cut || (at == null && xy == null && wasTap === false);
     if (stroke && stroke.id === pointerId) { endStroke(!(taken && (clock() - stroke.t0 < TAKEN_MS || stroke.far < TAKEN_PX))); return; }
     if (!stand || stand.id !== pointerId) return;
@@ -623,11 +685,22 @@ export function createDrawUi(deps) {
       return;
     }
     if (!cur || taken) { if (deps.redraw) deps.redraw(); return; }
-    if (s.hit) { pickedId = s.hit; syncBar(); view.touch(); if (deps.redraw) deps.redraw(); return; }
+    if (s.grip && s.item) {
+      // (the chosen thing where the hand left it: one step of undo. What Solve had found for it is to find again)
+      mine();
+      replaceItem(cur, s.of.id, s.item);
+      changed(s.grip.what);
+      return;
+    }
+    // (a press that did not move: on a thing of this kind it chooses that thing, with its two places on the copy
+    // under the press; on the copy of the chosen one that has them it lets the thing go, so that the ring and the two
+    // places leave the picture. No press on a thing does nothing)
+    if (s.grip) { if (s.moved <= slopOf(s.hand)) pick(null); syncBar(); view.touch(); if (deps.redraw) deps.redraw(); return; }
+    if (s.hit) { if (s.hit === pickedId && s.same) pick(null); else pick(s.hit, s.copy); syncBar(); view.touch(); if (deps.redraw) deps.redraw(); return; }
     if (!s.item) return;
     mine();
     addItem(cur, s.item);
-    pickedId = s.item.id;
+    pick(s.item.id);
     changed(s.type);
   }
 
@@ -716,6 +789,8 @@ export function createDrawUi(deps) {
     itemsFor,
     /** The thing the bar's counts belong to, for the view to ring (a moving thing, while its own tool is up). */
     picked: () => (isOn() && pickedId && chosen.tool !== 'hand' && chosen.tool !== 'eraser' && chosen.tool !== 'pen' ? pickedId : null),
+    /** And the copy of it that shows the two places a hand takes it by: the pattern's symmetry to that copy, or null for the copy he made. */
+    pickedCopy: () => pickedM,
     /** The print, the surface, the assignment or the theme has changed. */
     sync: () => {
       const on = isOn();
@@ -742,6 +817,27 @@ export function createDrawUi(deps) {
         chip: chip.textContent, solveShown: !solveKey.hidden, fit: bar.dataset.fit || '', pop,
         notKept: cur ? cur.notKept || '' : '', notKeptShown: !lost.hidden && !rowState.hidden,
       };
+    },
+    /** For a check: what a press at this place of the window would take the chosen thing by, 'move', 'size' or ''. */
+    gripAt: (clientX, clientY) => {
+      const fr = frame(), pl = fr && deps.placeOf ? deps.placeOf({ clientX, clientY }) : null, u = pl ? under(fr, pl.at) : null, own = pickedItem();
+      const g = u && own && own.type === chosen.tool ? gripOf(fr, own, u) : null;
+      return g ? g.what : '';
+    },
+    /** For a check: the things of the tool in hand that a press at this place of the window would be on (a tap there chooses the first), their ids. */
+    hitAt: (clientX, clientY) => {
+      const fr = frame(), pl = fr && deps.placeOf ? deps.placeOf({ clientX, clientY }) : null, u = pl ? under(fr, pl.at) : null;
+      if (!u || !cur) return [];
+      return hitItems(folded(), fr.set, fr.locate, u.P, HIT_PX / u.scale).filter((id) => { const x = cur.items.find((y) => y.id === id); return !!x && x.type === chosen.tool; });
+    },
+    /**
+     * For a check: where a tap at this place of the window would put the two places, the middle of that copy as a place
+     * of the window, [x, y]; null where the press is on no thing of the tool in hand, or the picture does not show it.
+     */
+    copyAt: (clientX, clientY) => {
+      const fr = frame(), pl = fr && deps.placeOf ? deps.placeOf({ clientX, clientY }) : null, u = pl ? under(fr, pl.at) : null;
+      const on = u && cur ? tapOn(fr, u, chosen.tool) : null, s = on && on.near ? fr.screenAt(on.near.at) : null;
+      return s ? [clientX - pl.xy[0] + s[0], clientY - pl.xy[1] + s[1]] : null;
     },
     /** For a check: the drawing's things as they are kept, and as the piece has them. */
     items: () => (cur ? cur.items : []),

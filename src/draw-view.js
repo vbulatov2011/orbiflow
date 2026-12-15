@@ -39,7 +39,7 @@ import { softEnd } from './exposure.js';
 import { fixPoint, dist, step, turned, midPoint, alongFlight } from './draw-geom.js';
 import { DRAW_PERIOD, copyTime, wheelTurn, cannonWay, ballsAt, ringsAt, strokeWay, beadsAt, alongStroke } from './draw-motion.js';
 import { planDrawWalk, planDrawSphereShutter } from './plan-draw.js';
-import { reachFrom, reachOf, startPlace } from './draw-model.js';
+import { reachFrom, reachOf, startPlace, endOf, endFar } from './draw-model.js';
 import { pieceRim, reachOfPoints, tileChart, tileWalls, tileNeighbours, tileTemplates, createTileList, layTile } from './draw-tile.js';
 import { createTileGl } from './draw-tile-gl.js';
 import { createOutline } from './draw-outline.js';
@@ -54,6 +54,10 @@ const WALK_PAD = 90;
 const TAU = 2 * Math.PI;
 const WAY_PX = 1.25;                    // how wide a cannon's way is drawn, and the ring round the thing that is chosen
 const WAY_DASH = 3, WAY_GAP = 5;        // its dashes, px: so long drawn, so long left out
+// The two places a hand takes the chosen thing by (draw-model.js, gripOn), px: its middle is a dot, its end a small
+// ring, each on a rim of the ground's own shade so that it shows on any ink. One copy of the thing shows them: the
+// one the hand last touched (draw-ui.js, pickedCopy).
+export const GRIP_DOT_PX = 5.5, GRIP_END_PX = 7, GRIP_LINE_PX = 1.8, GRIP_RIM_PX = 1.4;
 /**
  * What of a moving thing is drawn, by how large the thing itself is in a copy (px): a wheel under WHEEL_LEAST_PX in
  * radius is not drawn, under WHEEL_SPOT_PX it is a spot, under WHEEL_SPOKES_PX its rim and the bob that goes round;
@@ -219,10 +223,14 @@ export function createDrawView(deps) {
     if (!C) { last.problem = 'no chart'; return null; }
     const got = deps.getItems ? deps.getItems(lite(gr)) : null, items = got ? got.items : [], rev = got ? got.rev : -1;
     // (how far the drawing reaches from the place a copy is known by: a copy is as large as that, on the screen)
-    const rk = rev + '|' + (live ? live.rev || 0 : 0);
+    const pickedId = deps.getPicked ? deps.getPicked() : null;
+    const rk = rev + '|' + (live ? live.rev || 0 : 0) + '|' + (pickedId || '');
     if (rk !== reachKey || reach === 0) {
       reachKey = rk;
       let far = Math.max(reachFrom(items, kind, set.q), set.room || 0, 1e-6);
+      // (the chosen thing's end is drawn too, and a cannon's stands farther out than the cannon is large)
+      const chosen = pickedId ? (live && live.items ? live.items.find((it) => it.id === pickedId) : null) || items.find((it) => it.id === pickedId) : null;
+      if (chosen && chosen.type !== 'stroke' && chosen.q) far = Math.max(far, dist(kind, set.q, chosen.q) + endFar(chosen));
       if (live && live.parts) for (const p of live.parts) for (let i = 0; i + 2 < p.pts.length; i += 3) far = Math.max(far, dist(kind, set.q, [p.pts[i], p.pts[i + 1], p.pts[i + 2]]) + (live.style ? live.style.w : 0));
       if (live && live.items) far = Math.max(far, reachFrom(live.items, kind, set.q));
       // (a copy's size is asked for as the walk goes, and the walk is kept: it is made anew when the reach grows,
@@ -844,6 +852,29 @@ export function createDrawView(deps) {
       flush(g);
       if (g) g.restore();
       dashOn = 0; dashOff = 0;
+    }
+    // -- the two places a hand takes the chosen thing by: its middle, a dot, and its end, a small ring (where the hand
+    //    let go when the thing was made). On ONE copy of it, the one the hand last touched: on every copy they lay
+    //    all over a pattern of many copies and left no place to stand a second thing, and where the copies crowd
+    //    there was no telling one copy's places from the next one's
+    if ((g || sink) && picked && picked.h) {
+      const mark = pr.dark ? '#ffffff' : '#000000', rim = pr.dark ? '#000000' : '#ffffff', end = endOf(kind, picked);
+      const by = deps.getPickedCopy ? deps.getPickedCopy() : null, PM = mul3(pr.T, by ? mul3(by, picked.h) : picked.h);
+      // (how large a length of the surface is at a place of that copy, px: the chart's own word, asked where the
+      // mark goes. 0 where the chart does not show the place: the far side of a globe, past the rim of a disc)
+      const sizeAt = (x) => { nRun = 0; return place(PM, x) && S[0] > 0 ? S[0] : 0; };
+      const spot = (x, r, col, alpha) => { nRun = 0; place(PM, x); everywhere(pr, (ax, bx, ay, by2, far, ss) => { emitDot(col, r, alpha, ax, bx, ay, by2, far, ss); }); };
+      const km = sizeAt(picked.q), ke = km > 0 ? sizeAt(end) : 0;
+      if (km > 0) {
+        const loop = ke > 0 ? circle(kind, end, picked.dir, GRIP_END_PX / ke, 14) : null;
+        // (the rims first and the marks over them: where the two stand close, neither's rim darkens the other's mark)
+        spot(picked.q, (GRIP_DOT_PX + GRIP_RIM_PX) / km, rim, 0.55);
+        if (loop) line(PM, 1e9, loop, 0, rim, 0.55, 1, true, 1, GRIP_LINE_PX + 2 * GRIP_RIM_PX);
+        flush(g);
+        spot(picked.q, GRIP_DOT_PX / km, mark, 0.95);
+        if (loop) line(PM, 1e9, loop, 0, mark, 0.95, 1, true, 1, GRIP_LINE_PX);
+        flush(g);
+      }
     }
     let drawn = 0;
     for (const c of cs) if (c.px >= LEAST_PX && !c.off) drawn++;
@@ -1555,7 +1586,9 @@ export function createDrawView(deps) {
     /**
      * For the hand: the piece and its frames as they are now, { kind, set, locate, sig (the surface's name, whatever
      * its shape), base, tc, loop, toPiece(p) (a point of the picture as a point of the piece's frame), scaleAt(p)
-     * (pixels to a length of the surface at a point of the picture) }, or null.
+     * (pixels to a length of the surface at a point of the picture), screenAt(X) (where the picture shows the point X
+     * of the piece's frame, [x, y] in its pixels, or null where the chart does not show it: a press takes the chosen
+     * thing by a place that stands within GRIP_PX of it there) }, or null.
      */
     frame: () => {
       const gr = ground();
@@ -1565,6 +1598,7 @@ export function createDrawView(deps) {
         ...lite(gr),
         toPiece: (p) => fixPoint(kind, apply3(gr.F.toPieceM, kind === 'H' ? onH(p) : p)),
         scaleAt: (p) => (Cc && Cc.put(I, kind === 'H' ? onH(p) : p, o) ? o[2] : 0),
+        screenAt: (X) => (Cc && Cc.put(gr.F.toPicM, X, o) === 1 ? [o[0], o[1]] : null),
       };
     },
     /** Which way the strokes are laid: 'auto' (from tiles where the drawing is heavy), or 'on' and 'off' for a check. */

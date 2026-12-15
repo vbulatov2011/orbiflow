@@ -133,7 +133,9 @@ export function installPageApi(deps) {
     // (the Draw print, draw-view.js and draw-ui.js. `draw()` says what is drawn and what the bar says; `draw(t)`
     // stands its moving things at the time t, in seconds, and `draw(null)` lets them run again. `drawDo(what, arg)`
     // does what the bar's keys do: 'tool', 'ink', 'set' (the sizes and counts), 'undo', 'redo', 'clear', 'solve'
-    // (a promise of what was closed); 'items' and 'folded' give the drawing as it is kept and as the piece has it.)
+    // (a promise of what was closed); 'items' and 'folded' give the drawing as it is kept and as the piece has it;
+    // 'grip' says what a press at a place of the window would take the chosen thing by, 'hit' which things it would
+    // be on, and 'copy' where the copy stands that a tap there would put the two places on.)
     draw: (t) => {
       if (!deps.drawView || !deps.drawUi) return { on: false };
       if (t !== undefined) deps.drawView.seek(t);
@@ -152,6 +154,12 @@ export function installPageApi(deps) {
       if (what === 'items') return JSON.parse(JSON.stringify(ui.items()));
       if (what === 'folded') return JSON.parse(JSON.stringify(ui.folded().map((f) => ({ ...f, of: undefined }))));
       if (what === 'save') { ui.saveNow(); return true; }
+      // ('grip': what a press at [clientX, clientY] would take the chosen thing by: 'move', 'size' or '')
+      if (what === 'grip') return ui.gripAt(Number(arg && arg[0]), Number(arg && arg[1]));
+      // ('hit': the ids of the things of the tool in hand that a press at [clientX, clientY] would be on: what a tap there chooses)
+      if (what === 'hit') return ui.hitAt(Number(arg && arg[0]), Number(arg && arg[1]));
+      // ('copy': the middle of the copy, as a place of the window, that a tap at [clientX, clientY] would put the two places on)
+      if (what === 'copy') return ui.copyAt(Number(arg && arg[0]), Number(arg && arg[1]));
       // ('tiles': which way the strokes are laid, 'auto', or 'on' and 'off' for a check; 'lose' takes the chip's
       // pictures away as a browser does and gives them back: draw-view.js, setTiles)
       if (what === 'tiles') return deps.drawView ? deps.drawView.setTiles(String(arg)) : 'off';

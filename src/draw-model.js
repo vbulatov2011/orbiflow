@@ -27,7 +27,7 @@
 // assignment carries it to; or '#rrggbb', which every copy shows alike.
 // Pure: no DOM, no WebGL.
 
-import { apply3 } from './tc-group.js';
+import { apply3, mul3, invIso } from './tc-group.js';
 import { fixPoint, fixDir, someDir, dist, step, turned, toward, foldLine, runLength, distToStretch, carried } from './draw-geom.js';
 import { roomAt } from './clocks.js';
 import { closedOf, CANNON, cannonLifeMost, PULSE, pulseLifeMost } from './draw-motion.js';
@@ -172,6 +172,7 @@ export function removeItems(dr, ids) {
 }
 
 // ---- folded for the piece as it is -------------------------------------------------------------------------------
+const I3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const folds = new WeakMap();             // a thing → { set, folded }: a thing is never changed, only replaced
 /**
  * The thing as the piece `set` has it: a stroke with its `parts` ([{ h, hv, pts }], draw-geom.js, foldLine); a
@@ -236,6 +237,9 @@ function ballOf(kind, part) {
   return part.ball;
 }
 
+/** How far a moving thing's body reaches from its middle, for a press that reaches `rad`: a wheel anywhere within its rim; a cannon at its barrel; a pulse at its middle. */
+const bodyFar = (it, rad) => (it.type === 'wheel' ? it.r : it.type === 'cannon' ? 3.4 * it.r : 0.5 * rad);
+
 /**
  * The folded things that stand within `rad` of the point P (anywhere on the surface): their ids, the last made first.
  * A stroke's part is asked where it lies before each of its points is (ballOf): the eraser asks at every move of the
@@ -264,13 +268,126 @@ export function hitItems(items, set, locate, P, rad) {
         if (hit) break;
       }
     } else {
-      // (a wheel anywhere within its rim; a cannon at its barrel; a pulse at its middle)
-      const lim = rad + (it.type === 'wheel' ? it.r : it.type === 'cannon' ? 3.4 * it.r : 0.5 * rad);
+      const lim = rad + bodyFar(it, rad);
       for (const x of looks) if (dist(kind, x, it.q) <= lim) { hit = true; break; }
     }
     if (hit) out.push(it.id);
   }
   return out;
+}
+
+// ---- a thing that stands, taken in the hand ----------------------------------------------------------------------
+// His note, Mon 14 Dec 2026, 16:26: "in the draw panel … I need to have editing for the wheels, like selecting a
+// wheel. I should be able to … move it around." A thing that stands (a wheel, a cannon, a pulse) was made by one
+// stroke of the hand, from its middle to where the hand let go, and those two places are what a hand takes it by
+// afterwards: the middle carries it, the end gives it its size and its heading again.
+
+/**
+ * How far from its middle a thing's END stands, along its heading: where the hand let go when it was made. A
+ * wheel's rim; a quarter of a cannon ball's way in a period (the making stroke is a quarter of it); a pulse's
+ * widest ring.
+ */
+export function endFar(it) {
+  if (it.type === 'wheel') return it.r;
+  if (it.type === 'cannon') return it.speed / 4;
+  if (it.type === 'pulse') return it.speed * it.life;
+  return 0;
+}
+/** That end as a point: of a thing as the drawing keeps it (from `at`, along `aim`), or of a folded one (`q`, `dir`). */
+export function endOf(kind, it) {
+  const p = it.q || it.at, d = it.q ? it.dir : it.aim;
+  return fixPoint(kind, step(kind, p, d, endFar(it)));
+}
+
+/**
+ * The symmetry M of the pattern that puts the point X (anywhere on the surface) nearest the point P, where a copy
+ * of X stands within `lim` of P: { M, at (that copy, M·X), far }, or null. The copies asked are the one in the
+ * piece P lies in and the ones in the pieces next door, as hitItems asks them.
+ */
+export function copyNear(set, locate, X, P, lim) {
+  const kind = set.kind, x = fixPoint(kind, X), p = fixPoint(kind, P), lx = locate(x), lp = locate(p);
+  const xq = fixPoint(kind, apply3(lx.f, x)), pq = fixPoint(kind, apply3(lp.f, p));
+  let best = null;
+  const ask = (back) => {
+    const c = back ? fixPoint(kind, apply3(back, xq)) : xq, far = dist(kind, c, pq);
+    if (far <= lim && (!best || far < best.far)) best = { far, back };
+  };
+  ask(null);
+  // (a wall's symmetry w takes the piece to the one next door: the copy of X that P's piece sees there is w⁻¹·xq)
+  for (const wl of set.walls) ask(invIso(kind, Array.from(wl.g)));
+  if (!best) return null;
+  const f = Array.from(lx.f), M = mul3(Array.from(lp.g), best.back ? mul3(best.back, f) : f);
+  return { M, at: fixPoint(kind, apply3(M, x)), far: best.far };
+}
+
+/**
+ * What a press at the point P takes a thing by, on the ONE copy of it that the pattern's symmetry M shows (null: the
+ * copy he made, where the drawing keeps it): its end, where that stands within reach of P and nearer than its middle
+ * ('size'); its middle, where that is within reach ('move'). { what, M, mid (that copy's middle, M·at) }; null where
+ * the press is on neither, or the thing is none that stands.
+ *
+ * `reach`: a length of the surface; or how far the press is from a point, in parts of the reach (Infinity where the
+ * picture does not show the point). The page asks the screen: a reach of so many pixels is no one length of the
+ * surface, and at the rim of a disc or a plane's horizon a pixel is a long way. Measured at the press alone, a press at
+ * the rim took the chosen thing from 560 px away (Mon 14 Dec 2026).
+ *
+ * One copy and no more. For some hours of Mon 14 Dec 2026 every copy was asked: on a pattern of many copies the
+ * places that took the chosen thing then lay all over the picture, and a stroke meant to stand a second thing carried
+ * the first instead (the pencil's check stood one wheel where three were asked); on a phone, where the copies crowd,
+ * no copy had the room to show the two and the thing could not be taken at all.
+ */
+export function gripOn(kind, it, M, P, reach) {
+  if (!it || (it.type !== 'wheel' && it.type !== 'cannon' && it.type !== 'pulse')) return null;
+  const by = M || I3, p = fixPoint(kind, P);
+  const mid = fixPoint(kind, apply3(by, it.at)), end = fixPoint(kind, apply3(by, endOf(kind, it)));
+  // (how far the press is from each, in parts of the reach: the nearer takes it)
+  const apart = typeof reach === 'function' ? reach : (X) => (reach > 0 ? dist(kind, X, p) / reach : Infinity);
+  const fm = apart(mid), fe = apart(end);
+  if (fe <= 1 && fe < fm) return { what: 'size', M: by, mid };
+  return fm <= 1 ? { what: 'move', M: by, mid } : null;
+}
+/**
+ * Whether the pattern's symmetries A and B (null: the copy he made) show the same copy of the thing: its middle in the
+ * same place, to within `tol`. A tap on a thing goes to the copy whose middle is nearest the tap (copyNear): where
+ * that is the copy that shows the two places, the tap lets the thing go; where it is another, the two go to that one.
+ */
+export function sameCopy(kind, it, A, B, tol) {
+  if (!it || !it.at) return false;
+  return dist(kind, fixPoint(kind, apply3(A || I3, it.at)), fixPoint(kind, apply3(B || I3, it.at))) <= tol;
+}
+
+/**
+ * The thing carried by the hand: the copy of it that the symmetry M shows goes where the surface's symmetry T takes
+ * it (draw-geom.js, slide: from where the hand took hold to where the hand is), and every other copy goes with it
+ * as the pattern has it. So the thing as the drawing keeps it moves by M⁻¹·T·M, and no copy changes its colour or
+ * its time: the copy in the hand is the one it was. Null where the numbers do not carry the place.
+ */
+export function movedItem(kind, it, M, T) {
+  const by = mul3(invIso(kind, M), mul3(T, M));
+  const at = fixPoint(kind, apply3(by, it.at));
+  if (!at.every(Number.isFinite) || !carried(kind, at)) return null;
+  const aim = fixDir(kind, at, apply3(by, it.aim)) || someDir(kind, at);
+  return { ...it, at, aim };
+}
+
+/**
+ * The thing with its end where the hand has put it: P is the hand's place, by the copy the symmetry M shows. The
+ * middle stays; the length from it to P is the thing's size again (a wheel's radius, a quarter of a ball's way, a
+ * pulse's widest ring) and the way there its heading. `least`: the shortest such length (a hand on the middle
+ * itself gives that, and the heading it had).
+ */
+export function sizedItem(kind, it, M, P, least = 0) {
+  const c = fixPoint(kind, apply3(M, it.at)), way = toward(kind, c, fixPoint(kind, P));
+  const far = Math.max(way.s, least);
+  if (!(far > 0) || !Number.isFinite(far)) return null;
+  const back = invIso(kind, M);
+  const aim = way.d && way.s > 0.25 * least ? fixDir(kind, it.at, apply3(back, way.d)) || it.aim : it.aim;
+  const next = { ...it, aim };
+  if (it.type === 'wheel') { next.r = far; next.w = Math.min(it.w, 0.4 * far); }
+  else if (it.type === 'cannon') next.speed = 4 * far;
+  else if (it.type === 'pulse') next.speed = far / (it.life > 0 ? it.life : 1);
+  else return null;
+  return kept(next);
 }
 
 /** How far the folded things reach from the point c of the piece, at most (so that the walk over the copies knows how large a copy is). */
