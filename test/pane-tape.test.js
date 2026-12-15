@@ -1017,7 +1017,8 @@ test('the command plays every whole run at its whole length when it is given nei
   const said = Object.fromEntries([...list.out.matchAll(/^([\w-]+): seed \d+, the (\w+) pane .*?, (\d+) steps: /gm)].map((m) => [m[1], { pane: m[2], steps: Number(m[3]) }]));
   assert.deepEqual(Object.keys(said), Object.keys(WHOLE_TOURS), list.out);
   for (const [id, tour] of Object.entries(WHOLE_TOURS)) assert.equal(said[id].steps, tour + probeSteps(PANES[said[id].pane]).length, `${id}: ${said[id].steps} steps, where its tour is ${tour} with its pane's probes after it`);
-  assert.deepEqual(Object.values(said).map((s) => s.steps), [1836, 1536, 1536, 1536, 1036]);
+  // Three generator probes per chart (load, highlighted, restored), over three charts.
+  assert.deepEqual(Object.values(said).map((s) => s.steps), [1845, 1545, 1545, 1545, 1045]);
   // (and what is played, not only what is listed: the lane's review of Mon 14 Dec 2026, S6. A player that stopped after
   // 1000 steps of any run, its R5S2-b, passed every test of this file while a lane's proof of the five whole runs lost
   // 2,480 of their 7,480 steps. The five, played as the command plays them with no --runs: about 7 s on the mini)
