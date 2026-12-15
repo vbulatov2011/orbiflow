@@ -4,7 +4,8 @@
 // context has is part of what it does: the engines ask `typeof gl.getExtension`, `typeof gl.checkFramebufferStatus`,
 // `typeof gl.getUniformBlockIndex` and the like, and take another path when a member is missing. So the copies are
 // kept member for member: createMockGl makes the whole context, and a file names the members its own copy did not have
-// (`without`) and what its copy did its own way (`ext`, `completion`, `uniforms`, `shaders`).
+// (`without`) and what its copy did its own way (`ext`, `completion`, `uniforms`, `shaders`; and `own`, a function of
+// the context and its events that gives the members a file's copy had of its own, laid over the rest).
 //
 //   const { gl, events, finishCompile } = createMockGl({ shaders: [ZOOM_SHADERS, FLUID_SHADERS], uniforms: 'program' });
 //   const env = mountCanvas(gl);   // document.createElement('canvas') hands out a canvas whose webgl2 context is gl
@@ -12,9 +13,10 @@
 //   env.restore();                 // puts document back
 //
 // What it records (events): programs linked; draws, all and by the tag of their fragment shader (its key in one of
-// `shaders`, else 'unknown'); uniforms by tag (`uniforms: 'program'`: what the program held at each draw; `'tag'`:
-// uniform1i and uniform1f as they are set); programs, framebuffers, textures and vertex arrays deleted; texture
-// uploads (texSubImageCalls; texSubImages too, made at the first); uniform blocks bound; the unit of uDisplayUv.
+// `shaders`, else 'unknown'; with `shaders: null` a program has no tag at all); uniforms by tag (`uniforms:
+// 'program'`: what the program held at each draw; `'tag'`: uniform1i and uniform1f as they are set); programs,
+// framebuffers, textures and vertex arrays deleted; texture uploads (texSubImageCalls; texSubImages too, made at the
+// first); uniform blocks bound; the unit of uDisplayUv.
 //
 // A compile never fails and a link never fails. KHR_parallel_shader_compile: `ext: 'parallel'` offers it when
 // `parallel` is set (else no extension at all), and `completion: true` answers COMPLETION_STATUS_KHR with the
@@ -42,7 +44,7 @@ export const GL_ENUMS = Object.freeze({
 export const uniformNamesOf = (src) => [...src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)].map((m) => m[1]);
 
 export function createMockGl({
-  shaders = [], ext = 'empty', parallel = false, completion = false, uniforms = null, without = [],
+  shaders = [], ext = 'empty', parallel = false, completion = false, uniforms = null, without = [], own = null,
 } = {}) {
   let nextId = 1;
   let compileDone = !parallel;
@@ -89,7 +91,7 @@ export function createMockGl({
     getExtension: ext === 'parallel'
       ? (name) => (parallel && name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: KHR_COMPLETION } : null)
       : () => ({}),
-    createProgram: () => ({ id: nextId++, uniforms: [], tag: '' }),
+    createProgram: shaders ? () => ({ id: nextId++, uniforms: [], tag: '' }) : () => ({ id: nextId++, uniforms: [] }),
     deleteProgram: () => { events.deletedPrograms++; },
     createShader: (type) => ({ id: nextId++, type, src: '' }),
     deleteShader: () => {},
@@ -99,7 +101,7 @@ export function createMockGl({
     getShaderInfoLog: () => '',
     attachShader: (p, s) => {
       if (s.uniforms) p.uniforms.push(...s.uniforms);
-      if (s.type === GL_ENUMS.FRAGMENT_SHADER) p.tag = tagShader(s.src);
+      if (shaders && s.type === GL_ENUMS.FRAGMENT_SHADER) p.tag = tagShader(s.src);
     },
     linkProgram: (p) => {
       events.programsCompiled++;
@@ -169,6 +171,7 @@ export function createMockGl({
     if (!(name in gl)) throw new Error(`_gl-mock: no member ${name} to leave out`);
     delete gl[name];
   }
+  if (own) Object.assign(gl, own(gl, events));
   return { gl, events, finishCompile() { compileDone = true; } };
 }
 

@@ -29,6 +29,7 @@ import { buildJets, jetPackets, setJetLook, jetLook } from '../src/jets.js';
 import { makeModel, parseSignature, cutsOf, setLen, setTw, refresh, shift, settle } from '../src/model.js';
 import { mul, tx, rot, apply } from '../src/hyp.js';
 import { tcSet, tcClear, tcParse } from '../src/tc-store.js';
+import { createMockGl } from './_gl-mock.js';
 
 function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
@@ -221,153 +222,34 @@ test('graceful no-op fallback in Node when DOM/WebGL2 is absent', () => {
 });
 
 function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
-  const events = {
-    getContextCalls: 0,
-    contextAttrs: null,
-    programsCompiled: 0,
-    uniformBlockBindings: 0,
-    uboUploads: 0,
-    drawArraysCalls: 0,
-    wrapModes: [],
-  };
-
-  function makeGl() {
-    let nextId = 1;
-    let currentProgram = null;
-    const uniformNames = new Map();
-    const gl = {
-      VERTEX_SHADER: 0x8b31,
-      FRAGMENT_SHADER: 0x8b30,
-      COMPILE_STATUS: 0x8b81,
-      LINK_STATUS: 0x8b82,
-      ACTIVE_UNIFORMS: 0x8b86,
-      TEXTURE_2D: 0x0de1,
-      TEXTURE_CUBE_MAP: 0x8513,
-      TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515,
-      TEXTURE0: 0x84c0,
-      TEXTURE_MIN_FILTER: 0x2801,
-      TEXTURE_MAG_FILTER: 0x2800,
-      TEXTURE_WRAP_S: 0x2802,
-      TEXTURE_WRAP_T: 0x2803,
-      TEXTURE_WRAP_R: 0x8072,
-      LINEAR: 0x2601,
-      NEAREST: 0x2600,
-      CLAMP_TO_EDGE: 0x812f,
-      REPEAT: 0x2901,
-      FRAMEBUFFER: 0x8d40,
-      COLOR_ATTACHMENT0: 0x8ce0,
-      FRAMEBUFFER_COMPLETE: 0x8cd5,
-      FRAMEBUFFER_UNSUPPORTED: 0x8cdd,
-      RGBA16F: 0x881a,
-      RG16F: 0x822f,
-      R16F: 0x822d,
-      RGBA32F: 0x8814,
-      RG32F: 0x8230,
-      RGBA8: 0x8058,
-      RGBA: 0x1908,
-      RG: 0x8227,
-      RED: 0x1903,
-      HALF_FLOAT: 0x140b,
-      FLOAT: 0x1406,
-      UNSIGNED_BYTE: 0x1401,
-      UNIFORM_BUFFER: 0x8a11,
-      DYNAMIC_DRAW: 0x88e8,
-      COLOR_BUFFER_BIT: 0x4000,
-      SCISSOR_TEST: 0x0c11,
-      BLEND: 0x0be2,
-      DEPTH_TEST: 0x0b71,
-      CULL_FACE: 0x0b44,
-      TRIANGLES: 0x0004,
-      INVALID_INDEX: 0xffffffff,
-
-      _lastTexInternalFormat: 0,
-      getExtension: () => ({}),
-      createProgram: () => ({ id: nextId++, uniforms: [] }),
-      deleteProgram: () => {},
-      createShader: (type) => ({ id: nextId++, type, src: '' }),
-      deleteShader: () => {},
-      shaderSource: (s, src) => { s.src = src; },
-      compileShader: (s) => {
-        // Extract declared uniform names for getActiveUniform
-        const matches = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)];
-        s.uniforms = matches.map((m) => m[1]);
-      },
-      getShaderParameter: () => true,
-      getShaderInfoLog: () => '',
-      attachShader: (p, s) => {
-        if (s.uniforms) p.uniforms.push(...s.uniforms);
-      },
-      linkProgram: (p) => {
-        events.programsCompiled++;
-        p.uniforms = [...new Set(p.uniforms)];
-        uniformNames.set(p, p.uniforms);
-      },
-      getProgramParameter: (p, pname) => {
-        if (pname === gl.LINK_STATUS) return true;
-        if (pname === gl.ACTIVE_UNIFORMS) return (uniformNames.get(p) || []).length;
-        return 0;
-      },
-      getProgramInfoLog: () => '',
-      getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
-      getUniformLocation: (p, name) => ({ p, name }),
-      getUniformBlockIndex: () => 0,
-      uniformBlockBinding: () => { events.uniformBlockBindings++; },
-      useProgram: (p) => { currentProgram = p; },
-      createVertexArray: () => ({ id: nextId++ }),
-      bindVertexArray: () => {},
-      createBuffer: () => ({ id: nextId++ }),
-      bindBuffer: () => {},
-      bufferData: () => {},
-      bufferSubData: () => { events.uboUploads++; },
-      bindBufferBase: () => {},
-      createTexture: () => ({ id: nextId++ }),
-      deleteTexture: () => {},
-      bindTexture: () => {},
-      activeTexture: () => {},
-      texParameteri: (_target, pname, param) => {
-        if (pname === gl.TEXTURE_WRAP_S) events.wrapModes.push(param);
-      },
-      texImage2D: (_target, _lvl, internalFormat) => {
-        gl._lastTexInternalFormat = internalFormat;
-      },
-      createFramebuffer: () => ({ id: nextId++ }),
-      deleteFramebuffer: () => {},
-      bindFramebuffer: () => {},
-      framebufferTexture2D: () => {},
-      checkFramebufferStatus: () => {
-        const fmt = gl._lastTexInternalFormat;
-        if (!fboFloatComplete && (fmt === gl.RGBA16F || fmt === gl.RG16F || fmt === gl.R16F || fmt === gl.RGBA32F)) {
-          return gl.FRAMEBUFFER_UNSUPPORTED;
-        }
-        return gl.FRAMEBUFFER_COMPLETE;
-      },
-      viewport: () => {},
-      clearColor: () => {},
-      clear: () => {},
-      enable: () => {},
-      blendFunc: () => {},
-      blendColor: () => {},
-      texSubImage2D: () => { events.texSubImages = (events.texSubImages || 0) + 1; },
-      POINTS: 0x0000,
-      ZERO: 0,
-      ONE: 1,
-      CONSTANT_COLOR: 0x8001,
-      disable: () => {},
-      drawArrays: () => { events.drawArraysCalls++; },
-      uniform1i: () => {},
-      uniform1iv: () => {},
-      uniform1f: () => {},
-      uniform1fv: () => {},
-      uniform2f: () => {},
-      uniform3f: () => {},
-      uniform4f: () => {},
-      uniform2fv: () => {},
-      uniform3fv: () => {},
-      uniform4fv: () => {},
-      uniformMatrix3fv: () => {},
-    };
-    return gl;
-  }
+  // This file's copy: programs untagged; a float target incomplete when fboFloatComplete is false; uniform blocks bound,
+  // uniform buffers uploaded and the wrap modes set are counted.
+  const { gl, events } = createMockGl({
+    shaders: null,
+    without: ['ONE_MINUS_SRC_ALPHA', 'deleteVertexArray', 'uniform2i'],
+    own: (gl, events) => {
+      Object.assign(events, { getContextCalls: 0, contextAttrs: null, uniformBlockBindings: 0, uboUploads: 0, wrapModes: [] });
+      return {
+        FRAMEBUFFER_UNSUPPORTED: 0x8cdd,
+        _lastTexInternalFormat: 0,
+        uniformBlockBinding: () => { events.uniformBlockBindings++; },
+        bufferSubData: () => { events.uboUploads++; },
+        texParameteri: (_target, pname, param) => {
+          if (pname === gl.TEXTURE_WRAP_S) events.wrapModes.push(param);
+        },
+        texImage2D: (_target, _lvl, internalFormat) => {
+          gl._lastTexInternalFormat = internalFormat;
+        },
+        checkFramebufferStatus: () => {
+          const fmt = gl._lastTexInternalFormat;
+          if (!fboFloatComplete && (fmt === gl.RGBA16F || fmt === gl.RG16F || fmt === gl.R16F || fmt === gl.RGBA32F)) {
+            return gl.FRAMEBUFFER_UNSUPPORTED;
+          }
+          return gl.FRAMEBUFFER_COMPLETE;
+        },
+      };
+    },
+  });
 
   const children = [];
   const parent = {
@@ -380,7 +262,6 @@ function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
   const overlayCanvas = { parentElement: parent, setAttribute() {} };
   children.push(overlayCanvas);
 
-  const gl = makeGl();
   const listeners = new Map();
   const createdCanvas = {
     className: '',
