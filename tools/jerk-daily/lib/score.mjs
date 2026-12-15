@@ -9,7 +9,7 @@ import { posix } from 'node:path';
 import { isUserEpisode } from './interaction.mjs';
 import { timingEvidence } from './presentation.mjs';
 import { hasJetMeasurements, jetNoteEvidence } from './jet-motion.mjs';
-import { episodeLoad, loadBreakdown, returnLoad } from './load-context.mjs';
+import { episodeLoad, loadBreakdown, loadGroup, replayLoad, returnLoad } from './load-context.mjs';
 import { sameSurface, surfaceGroup, surfaceLabel } from './surface-view.mjs';
 import { dirtyBuild } from './builds.mjs';
 import { addDays, dayBounds, dayOf, pacific, TITLE } from './day.mjs';
@@ -1836,6 +1836,10 @@ function promptFor(it, rank, summary, config) {
     steps.push(`Find the cause and fix it in ${codeAt}. Build with npm run build. ${gate}`);
     steps.push(`Verify on that device class (${label}): this view with ${targetWords(t)} and no new pops${notes.length ? ', and what the note describes gone' : ''}; give the numbers before and after.${missed ? ' The instruments missed it: add or tune a detector that would have caught it, and show it catching the replayed episode.' : ''} ${telemetryEnds}`);
   }
+  if (it.kind !== 'load-check' && notes.some(n =>
+    n.category === 'jerk' && replayLoad(n) && loadGroup(n.loadContext) !== 'lower')) {
+    steps.push('Before attributing slowness to a build, compare the same action, view, browser, device and build at nominal or fair CPU pressure if available. Missing readings cannot rule out overload. High pressure can include the page itself.');
+  }
   const cites = [...notes.map((n) => `Note ${n.id}, ${noteWhen(n, config)}, ${noteDevice(config, n.devKey).short}: "${clip(n.text, 200)}" ${pageAddress(config, noteUrl(n, summary)) ?? addr ?? ''}`.trim()),
     ...earlier.map((r) => `Note ${r.noteId}, ${whenText(r.noteTs, config) ?? ''}: "${clip(r.text, 200)}" ${pageAddress(config, r.link) ?? addr ?? ''}`.trim())];
   steps.push(cites.length
@@ -1942,7 +1946,8 @@ export function fixQueue(summary, config) {
         it.evidence.push(`Note ${id} uses episode ${n.episodeId}. ${other.supports ? 'Related scrolling' : 'Other activity excluded from this verdict'} · Episode ${other.id} · ${other.motion} · ${other.why}. ${episodeLoad(other.loadContext)}.`);
       if (n?.presentation) it.evidence.push(`Episode ${n.episodeId}. ${timingEvidence(n.presentation)}`);
       it.evidence.push(...jetNoteEvidence(n));
-      if (n?.loadContext || other) it.evidence.push(`Episode ${n.episodeId}. ${episodeLoad(n.loadContext)}`);
+      const reading = replayLoad(n);
+      if (reading) it.evidence.push(`Note ${id} · Episode ${n.episodeId}. ${reading}`);
     }
     for (const e of [buildsLine(d, d?.label ?? it.devKey), offMainLine(d, d?.label ?? it.devKey)]) if (e && !it.evidence.includes(e)) it.evidence.push(e);
   }

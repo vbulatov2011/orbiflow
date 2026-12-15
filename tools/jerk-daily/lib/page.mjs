@@ -3,7 +3,7 @@
 // itself), light and dark, readable at 390 px. Every section has data-ss-id; radii are 8 px or less; no card has a
 // stripe on one side; colour never says anything alone (each verdict is also a word or a number, and each mark also
 // has a shape).
-import { episodeLoad, loadBreakdown, deviceLoadDetails } from './load-context.mjs';
+import { episodeLoad, loadBreakdown, deviceLoadDetails, replayLoad } from './load-context.mjs';
 import { timingEvidence } from './presentation.mjs';
 import { jetNoteEvidence } from './jet-motion.mjs';
 import { verdictTable } from './verdict-table.mjs';
@@ -568,12 +568,12 @@ function noteItem(n, summary, config) {
     n.view ? displayView(n.view) : 'view unknown',
     n.build ? `build ${n.build}${lw ? `, ${lw}${lag.stale === true ? ' (stale)' : ''}` : ''}` : 'build unknown',
     n.episodes?.length ? plural(n.episodes.length, 'episode') + ' in the time window' : null,
-    (n.loadContext || n.otherJerk) && episodeLoad(n.loadContext),
     timingEvidence(n.presentation),
     ...jetNoteEvidence(n),
   ].filter(Boolean);
   const meter = isDetectorNote(n) ? `<span class="chip">${icon('gray', 14)}you said the meter missed it</span>` : '';
   const selected = episodeLink(n.episodeId, n.episodeTs ?? n.ts, n.build, config);
+  const pressure = replayLoad(n);
   // its entry in the page's REQUESTS.md (orbiflow's AGENTS.md: every note of his is recorded there), when it was read
   const entry = Array.isArray(summary.requests) ? requestFor(n, summary.requests, config) : null;
   const url = entry ? requestUrl(primaryPage(config), entry) : null;
@@ -582,7 +582,7 @@ function noteItem(n, summary, config) {
   return `<li class="note" data-ss-id="note-${safeId(n.id)}">
 <div class="note-head" id="report-${safeId(n.id)}"><span class="time">${esc(noteClock(n, config) || '–')}</span><span class="chip st-${st.v}">${icon(st.v, 14)}${st.word}</span>${meter}</div>
 <blockquote>${esc(n.text)}</blockquote>
-<div class="meta">${meta.map(esc).join(' · ')}${selected ? ' · ' + selected : ''}${rec}</div>
+<div class="meta">${meta.map(esc).join(' · ')}${selected ? ' · ' + selected : ''}${pressure ? ' · ' + esc(pressure) : ''}${rec}</div>
 ${popReadings(n, config)}
 ${n.why ? `<p class="note-why"><b>${st.why}:</b> ${esc(n.why)}</p>` : ''}
 ${otherGesture(n, config)}

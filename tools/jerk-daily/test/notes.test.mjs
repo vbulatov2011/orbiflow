@@ -144,13 +144,17 @@ test('Time + Color solver reports need visual evidence even with skips and a lar
 test('slow simulation and fast camera motion are separate from a wheel or frame anomaly', () => {
   const text = "Feedback for Orbiflow. The Jets look weird on the projective plane. I think the jets should be normalized to the area on screen under default view. They're very slow, and the slowness doesn't seem to be reflected in the telemetry. Uh, the skip— the scrolling is fast.";
   const row = ep('m5', T(12, 0), { id: 18824, sig: '×', chart: 'projdisc', act: 'wheel', acts: ['wheel'],
-    frames: 342, skips: 5, counted: 5, anom: ['wheel-cadence-jerk'], loadContext: { cpuStatus: 'observed', cpuPeak: 'nominal' } });
+    frames: 342, skips: 5, counted: 5, anom: ['wheel-cadence-jerk'], loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'nominal' } });
   const n = join1(text, [row]);
   assert.ok(n.symptoms.includes('simulation-speed'));
   assert.ok(!n.symptoms.includes('skips'));
   assert.deepEqual([n.category, n.detectorBug, n.caught, n.episodeId], ['jerk', true, 'no', 18824]);
   assert.match(n.why, /18824 recorded 5 skips in 342 frames.*nominal.*simulated time and dye displacement/);
   assert.doesNotMatch(n.why, /wheel-cadence-jerk/);
+  for (const loadContext of [{ cpuStatus: 'observed', cpuPeak: 'critical' },
+    { v: 1, cpuStatus: 'observed', cpuPeak: 'invalid' }, { v: 1, cpuStatus: 'blocked', cpuPeak: 'critical' }]) {
+    assert.doesNotMatch(join1(text, [{ ...row, loadContext }]).why, /Peak CPU pressure/);
+  }
   for (const report of ['The fluid moves too slowly.', 'My dye is moving very slowly.', 'The simulation itself is slow.']) {
     assert.ok(classify(report).symptoms.includes('simulation-speed'), report);
   }

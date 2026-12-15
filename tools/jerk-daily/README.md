@@ -371,6 +371,11 @@ The headline at the top is the day in one line, for example
   includes a sentence whose subject is the meter, such as "the ghost count didn't show it". Complaints marked `no` go
   to the top of the fix queue. A request for a test or a tool is neither caught nor missed: it is listed as a request.
 - **Fix queue.** Ranked: missed complaints first, then each red device's worst view, regressions, and amber devices.
+  Each complaint with a selected recording shows its own note ID, episode ID and CPU pressure in the queue
+  and the copied prompt. Older recordings can have no load data. An unsupported browser, a blocked reading
+  and an unreported value are all unknown. A quiet tab or another recording cannot establish machine load.
+  For slow motion under high or unknown pressure, compare the same action at measured nominal or fair pressure
+  when possible. Keep the original observation and its grade.
   Each item has its evidence and a prompt to paste into an agent session. The prompt gives:
   - the note it answers, with his words and its time, and its `REQUESTS.md` entry (or the instruction to write one,
     with its telemetry block, first);

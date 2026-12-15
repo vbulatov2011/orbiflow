@@ -19,6 +19,7 @@
 import { describeAliasCrops } from './surface-alias.mjs';
 import { describeCutBands } from './cut-bands.mjs';
 import { describeSkipMeter } from './skip-meter.mjs';
+import { loadGroup } from './load-context.mjs';
 import { slimPresentation } from './presentation.mjs';
 import { spawnSync } from 'node:child_process';
 import { addDays, dayBounds, expandHome, pacific, zonedMs } from './day.mjs';
@@ -2037,7 +2038,7 @@ function judge(c, ctx) {
     if (e && active(e)) {
       why.push('Episode ' + e.id + ' recorded ' + plural(countedOf(e), 'skip') + ' in ' + plural(framesOf(e), 'frame') + '.');
       const load = e.loadContext;
-      if (load?.cpuStatus === 'observed' && load.cpuPeak) why.push('Peak CPU pressure was ' + load.cpuPeak + '.');
+      if (loadGroup(load) !== 'unknown') why.push('Peak CPU pressure was ' + load.cpuPeak + '.');
     }
     const motion = jetReadingVisible(e) && e.jetMotion;
     if (!motion) {

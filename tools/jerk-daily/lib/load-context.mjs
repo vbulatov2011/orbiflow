@@ -102,7 +102,17 @@ export function returnLoad(row, episodeId, fallback) {
   return { group, peak: c.cpuPeak, detail: detail.join(' · ') };
 }
 
-export function episodeLoad(c) {
+// Name the selected recording even if it predates load collection. A
+// neighbouring gesture, a whole-view average or a later return cannot
+// stand in for this episode. With no selection there is nothing to label.
+export function replayLoad(n) {
+  if (!Number.isSafeInteger(n?.episodeId) || n.episodeId <= 0 || n.afterReach ||
+      n.caught === 'no-telemetry' || !['jerk', 'visual'].includes(n.category)) return '';
+  return episodeLoad(n.loadContext);
+}
+
+export function episodeLoad(context) {
+  const c = slimLoad(context);
   const state = loadGroup(c) === 'unknown' ? 'unknown (' + pressureDetail(c) + ')' : pressureDetail(c);
   return ['System CPU pressure ' + state, ...deviceLoadDetails(c)].join(' · ');
 }

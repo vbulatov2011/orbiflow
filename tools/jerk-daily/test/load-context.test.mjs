@@ -6,9 +6,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { aggregate, slim, isZeroSkipSlow } from '../lib/telemetry.mjs';
 import { joinNotes } from '../lib/notes.mjs';
-import { score, rollHistory } from '../lib/score.mjs';
+import { score, rollHistory, fixQueueMarkdown } from '../lib/score.mjs';
 import { renderPage } from '../lib/page.mjs';
-import { episodeLoad, loadGroup, returnLoad } from '../lib/load-context.mjs';
+import { episodeLoad, loadGroup, replayLoad, returnLoad } from '../lib/load-context.mjs';
 import { DEVICES } from '../../lib/devices.mjs';
 
 const config = JSON.parse(readFileSync(new URL('../config.json', import.meta.url)));
@@ -257,4 +257,42 @@ test('the daily queue separates observed holds from billed skips and missing dat
   const matched = joinNotes([{ id: 'n-test', text, ts }], [old], config);
   assert.deepEqual(matched[0].presentation, { bins: [3, 10, 198, 11, 1] });
   assert.match(daily([old], { notes: matched }).fixQueue[0].prompt, /11 at 25 ms, 1 at 33 ms or longer.*Event spacing unknown/);
+});
+
+test('merged jerk and visual complaints keep each recording’s CPU reading in the queue, notes and handoff', () => {
+  const visits = [episode(7, null, { skips: 0 }), episode(8, high)];
+  const notes = [
+    joinNotes([{ id: 'n-old', text: 'Feedback for Orbiflow. My drag was jerky and the meter missed it.', ts }], [visits[0]], config)[0],
+    joinNotes([{ id: 'n-new', text: 'Feedback for Orbiflow. My picture is blurry and the meter missed it.', ts }], [visits[1]], config)[0],
+  ];
+  assert.deepEqual(notes.map(n => [n.category, n.episodeId]), [['jerk', 7], ['visual', 8]]);
+  const s = daily(visits, { notes }), q = s.fixQueue.find(x => x.noteIds.includes('n-old'));
+  assert.ok(q.noteIds.includes('n-new'));
+  const old = 'Note n-old · Episode 7. System CPU pressure unknown (unreported)';
+  const current = 'Note n-new · Episode 8. System CPU pressure peak critical';
+  for (const copy of [q.evidence.join('\n'), q.prompt, fixQueueMarkdown(s)]) {
+    assert.ok(copy.includes(old));
+    assert.ok(copy.includes(current));
+    assert.doesNotMatch(copy, /Episode 7\. System CPU pressure peak/);
+  }
+  assert.match(q.prompt, /Missing readings cannot rule out overload/);
+  const html = renderPage({ summary: s, config });
+  const note = id => html.split('data-ss-id="note-' + id + '"')[1].split('</li>')[0];
+  assert.match(note('n-old'), /Episode 7(?:<\/a>)? · System CPU pressure unknown \(unreported\)/);
+  assert.doesNotMatch(note('n-old'), /peak critical/);
+  assert.match(note('n-new'), /Episode 8(?:<\/a>)? · System CPU pressure peak critical/);
+});
+
+test('only a selected problem recording supplies replay load, including unknown and malformed measurements', () => {
+  const selected = { category: 'jerk', episodeId: 7, loadContext: high, otherJerk: { id: 8, loadContext: low } };
+  for (const change of [{ episodeId: undefined }, { episodeId: 0 }, { episodeId: '7' }, { afterReach: true },
+    { caught: 'no-telemetry' }, { category: 'request' }]) assert.equal(replayLoad({ ...selected, ...change }), '');
+  for (const status of ['stale', 'blocked', 'pending', 'unsupported', 'error']) {
+    const label = replayLoad({ ...selected, loadContext: { ...high, cpuStatus: status } });
+    assert.ok(label.startsWith('System CPU pressure unknown (' + status + ')'));
+    assert.doesNotMatch(label, /critical|peak fair/);
+  }
+  for (const ctx of [null, { ...high, v: 2 }, { ...high, cpuStatus: 'unsafe' }])
+    assert.equal(replayLoad({ ...selected, loadContext: ctx }), 'System CPU pressure unknown (unreported)');
+  assert.match(replayLoad({ ...selected, loadContext: { ...high, cpuPeak: 'invalid' } }), /unknown \(missing peak\)/);
 });

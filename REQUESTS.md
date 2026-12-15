@@ -18025,3 +18025,31 @@ Its old score and threshold both read 0.01. The margin cannot be recovered.
   approval was changed and no device job ran.
 
 **Waiting for his look** — [the private daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#play4x).
+
+## Tue 15 Dec 2026 · Hub #225 · Load on the recording behind each complaint
+
+His typed concern, “I'm reporting something slow because the computer is
+overloaded, so this would create a false positive, so I want to avoid that.”
+
+The Mon 14 Dec queue grouped eleven notes into eight items. Checked each
+selected recording against the day's saved telemetry. Nine had no load
+field, one browser lacked support and one recording measured nominal CPU
+pressure. Six queue items had said nothing about load. The report now
+labels those gaps and ties each reading to the note and recording. A
+comparison at measured nominal or fair pressure can help with a slowdown.
+The old readings cannot establish whether the device was overloaded.
+
+- 0. Swept selected and absent recordings, merged notes, missing, invalid,
+  stale, pending, blocked, unsupported and observed readings.
+- 1. Checked note cards, ranked evidence, copied prompts and Markdown.
+- 7. Kept replay selection, ranking, raw measurements and verdicts intact.
+- 8. Used archived data and 32 focused tests on the mini. No full gate.
+- 9. Inspected the note card at Pixel 10 width. Measured the queue at
+  both Pixel widths and laptop width in Chromium on the mini.
+- 10. An adjacent critical reading cannot fill a missing measurement.
+  The Jets speed explanation requires a known, observed CPU peak.
+- 11. No physical Pixels, iPads, Safari or M5 evaluation. No device job
+  or change to nightly approval. Updated daily code needs renewed approval
+  before use by the device job.
+
+**Waiting for his look** — [the private queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes).
