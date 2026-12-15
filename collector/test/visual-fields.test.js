@@ -1,0 +1,197 @@
+// Cover loss and restoration, rim and foreground colour, a reversal,
+// near misses, clipping and blur in a single region, all with zero skips.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { createWorkerHandler } from '../src/worker.js';
+
+const now = 1797123697912;
+function api(t, cacheTtlMs = 0, onDb = null) {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
+  onDb?.(db);
+  // Use the worker's sequential D1 path and its real SQL.
+  function prepare(sql, args = []) {
+    const stmt = db.prepare(sql);
+    return {
+      bind: (...values) => prepare(sql, values.map(v => v ?? null)),
+      first: async () => stmt.get(...args),
+      all: async () => ({ results: stmt.all(...args) }),
+      async run() {
+        const result = stmt.run(...args);
+        return { success: true, meta: { changes: result.changes, last_row_id: result.lastInsertRowid } };
+      },
+    };
+  }
+  const worker = createWorkerHandler({ now: () => now, cacheTtlMs });
+  return async (path, body) => {
+    const request = new Request('https://collector.test/api/' + path, body ? {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body),
+    } : {});
+    const response = await worker.fetch(request, { DB: { prepare } });
+    const data = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(data));
+    return data;
+  };
+}
+
+const episode = { app: 'orbiflow', ts: now - 10, deviceId: 'test', sig: '3333', print: 'jets',
+  chart: 'uhp', frames: 90, skips: 0, primaryAction: 'wheel', durationMs: 1500 };
+function check(record, expected) {
+  for (const [key, value] of Object.entries(expected)) assert.equal(record[key], value, key);
+}
+
+test('a legacy array containing non-events cannot hide a real copy change', async t => {
+  let db;
+  const request = api(t, 0, database => { db = database; });
+  await request('ingest', { ...episode, pops: 1, popEvents: [{ kind: 'scrolls-copies' }] });
+  db.prepare('UPDATE episodes SET pop_events_json = ?').run('["stale",null,{"kind":"scrolls-copies"}]');
+  const summary = await request('summary?app=orbiflow');
+  assert.deepEqual(summary.kpis.popCauses, { 'scrolls-copies': 1 });
+  assert.deepEqual(summary.byCombo[0].popCauses, { 'scrolls-copies': 1 });
+});
+
+test('POST to detail and JSON export preserves signed pop evidence and distinct near misses', async t => {
+  const request = api(t);
+  const loss = {
+    kind: 'flicker-pop', tRelMs: 21, channel: 'rim-intensity-pop', direction: 'drop', flicker: true,
+    renderPathFrom: 'domain-gl', renderPathTo: '2d-blur', score: 0.143, thresh: 0.14,
+    dL: -0.123, dHF: -0.032, dFine: -0.001, dFg: -0.097, dSat: -0.066, dInk: -0.022,
+    dOpp: 0.002, blkColorDelta: 0.116, dRimL: -0.222, dRimC: -0.122, dRimSat: 0.127, dOuterRimC: -0.049,
+  };
+  const cadence = { kind: 'cadence-jerk-pop', mode: 'play', tRelMs: 518, cv: 0.918, zeroFrac: 0 };
+  const label = { kind: 'feature-label-jump', tRelMs: 914, score: 180, thresh: 130, px: 180 };
+  const near = { kind: 'zoom-blur-pop', tRelMs: 35, dL: 0.026, dFine: -0.008, d2Fine: -0.011,
+    score: 0.119, thresh: 0.12, reason: 'below-threshold', suppressed: false };
+  const { ids } = await request('ingest', { ...episode, pops: 3, popEvents: [loss, cadence, label], nearMissPops: [near] });
+  assert.equal(ids.length, 1);
+  const detail = await request('episodes/' + ids[0]);
+  const exported = await request('export?format=json&onlyPops=1');
+  assert.equal(exported.episodes.length, 1);
+  for (const ep of [detail, exported.episodes[0]]) {
+    check(ep, { skips: 0, pops: 3, maxPopScore: 180, anomalyCount: 0 });
+    assert.equal(ep.popEvents.length, 3);
+    for (const [i, event] of [loss, cadence, label].entries()) check(ep.popEvents[i], event);
+    check(ep.nearMissPops[0], near);
+  }
+});
+
+test('regional measurements and cadence causes survive compact, detail and export', async t => {
+  const request = api(t);
+  const events = [
+    { kind: 'partial-blank', topBlackFrac: 0.995, botBlackFrac: 0, lumaStd: 0.049 },
+    { kind: 'uhp-top-blur', topSharpness: 0.0212, botSharpness: 0.0782, topBlurRatio: 0.271 },
+    { kind: 'center-pixelated', imgSharpness: 0.238, centerSharpness: 0.0237, edgeSharpness: 0.0712, worstPpt: 3.21 },
+    { kind: 'zoom-quality-pop', fromPath: 'domain-gl', toPath: '2d', atlasPpt: 0.421 },
+    { kind: 'motion-cadence-jerk', mode: 'coast', headingJump: true, freezeJump: false, impulseJump: false },
+    { kind: 'wheel-cadence-jerk', impulseJump: true, sawtooth: false },
+    { kind: 'feature-label-jump', score: 191.43, thresh: 109.4 },
+  ];
+  const { ids } = await request('ingest', { ...episode, anomalies: events, pops: 0 });
+  const list = await request('episodes?compact=1&anomalyKind=partial-blank');
+  const exported = await request('export?format=json&onlyAnomalies=1');
+  const detail = await request('episodes/' + ids[0]);
+  for (const ep of [detail, list.episodes[0], exported.episodes[0]]) {
+    check(ep, { skips: 0, pops: 0, anomalyCount: events.length });
+    for (const [i, event] of events.entries()) check(ep.anomalies[i], event);
+  }
+});
+
+test('additional evidence is bounded, typed and limited to named fields', async t => {
+  const request = api(t);
+  const { ids } = await request('ingest', { ...episode, pops: 1,
+    popEvents: [{ kind: 'chroma-pop', dHF: -80, dRimC: 99, zeroFrac: -4, flicker: 'true',
+      dInk: [1], dSat: '0.6', renderPathFrom: 'https://wrong.invalid', renderPathTo: 'x'.repeat(25), extra: 2 }],
+    anomalies: [{ kind: 'partial-blank', topBlackFrac: 2, botBlackFrac: -12, topSharpness: null,
+      fromPath: 'a b', headingJump: 'no', extra: 'ignored' }],
+  });
+  const { popEvents: [pop], anomalies: [an] } = await request('episodes/' + ids[0]);
+  check(pop, { dHF: -10, dRimC: 10, zeroFrac: 0 });
+  check(an, { topBlackFrac: 1, botBlackFrac: 0 });
+  for (const key of ['dInk', 'dSat', 'flicker', 'renderPathFrom', 'renderPathTo', 'extra']) assert.ok(!(key in pop), key);
+  for (const key of ['topSharpness', 'headingJump', 'fromPath', 'extra']) assert.ok(!(key in an), key);
+});
+
+// Sweep pop-only, shared histories, repeated and unsampled events,
+// near misses and future names through list, dashboard and bulk reads.
+test('popKind selects episodes once by exact retained pop evidence, independently of anomalyKind', async t => {
+  const request = api(t, 15000);
+  const scroll = 'scrolls-copies';
+  const clock = 'clocks-copies';
+  const future = 'x'.repeat(48);
+  const swipe = { op: 'drag', target: 'pattern', t: 5, dt: 90, ptr: 'touch',
+    x0: 0.1, y0: 0.25, x1: 0.6, y1: 0.7, dist: 0.7 };
+  const episodes = [
+    { pops: 9, popEvents: [{ kind: scroll }, { kind: scroll }, { kind: 'chroma-pop' }] },
+    { skips: 1, pops: 2, popEvents: [{ kind: clock }, { kind: future }], anomalies: [{ kind: 'viewport-clip' }] },
+    { pops: 1, popEvents: [{ kind: scroll + '-extra' }], anomalies: [{ kind: scroll }] },
+    { nearMissPops: [{ kind: scroll }] },
+    { pops: 5 },
+  ].map((fields, i) => ({ ...episode, ts: now - 10000 - i, swipes: [swipe], ...fields }));
+  const { ids } = await request('ingest', { episodes });
+  assert.equal(ids.length, episodes.length);
+  for (const [kind, i, counts] of [[scroll, 0, { [scroll]: 2, 'chroma-pop': 1 }],
+    [clock, 1, { [clock]: 1, [future]: 1 }], [future, 1, { [clock]: 1, [future]: 1 }]]) {
+    const q = '?app=orbiflow&popKind=' + kind;
+    const list = await request('episodes' + q + '&compact=1');
+    assert.equal(list.total, 1, kind);
+    const [ep] = list.episodes;
+    check(ep, { id: ids[i], skips: episodes[i].skips, pops: episodes[i].pops, anomalyCount: i });
+    assert.deepEqual(ep.popCauses, counts);
+    assert.ok(!ep.popEvents?.length, 'compact view carries counts only');
+    const summary = await request('summary' + q);
+    assert.equal(summary.kpis.totalEpisodes, 1);
+    assert.equal(summary.kpis.totalPops, episodes[i].pops);
+    assert.deepEqual(summary.kpis.popCauses, counts);
+    assert.deepEqual(summary.byCombo[0].popCauses, counts);
+    const swipes = await request('swipes' + q + '&includeCorpus=1');
+    assert.deepEqual(swipes.swipes.map(s => s.episodeId), [ids[i]]);
+    const agent = await request('agent' + q);
+    assert.equal(agent.filters.popKind, kind);
+    assert.deepEqual(agent.kpis.popCauses, counts);
+    const out = await request('export' + q + '&format=json');
+    assert.equal(out.filters.popKind, kind);
+    assert.deepEqual(out.episodes.map(e => e.id), [ids[i]]);
+    assert.equal(out.episodes[0].popEvents.length, episodes[i].popEvents.length);
+  }
+  for (const condition of [scroll.toUpperCase(), 'scrolls', 'copies', future + 'z', scroll + '&onlySkips=1',
+    scroll + '&anomalyKind=' + scroll, scroll + '%27%20OR%201=1--']) {
+    assert.equal((await request('episodes?popKind=' + condition)).total, 0, condition);
+  }
+  assert.equal((await request('episodes?popKind=' + clock + '&anomalyKind=viewport-clip')).total, 1);
+  assert.equal((await request('episodes?anomalyKind=' + scroll)).episodes[0].id, ids[2]);
+  for (const [first, second, i] of [[clock, scroll, 1], [scroll, clock, 0]]) {
+    const result = await request(`episodes?popKind=${first}&popKind=${second}`);
+    assert.deepEqual(result.episodes.map(e => e.id), [ids[i]], 'first parameter determines cache key');
+  }
+});
+
+test('empty samples cannot manufacture pops or crowd out a measured legacy event', async t => {
+  const request = api(t);
+  const junk = [null, '', 1, [], {}, { kind: '   ' }, { kind: false }, { kind: {} }, { t: 5, tier: 2 },
+    { score: true }, { score: [] }, { score: null }, { score: ' ' }, { score: 'NaN' }, { dFine: {} }];
+  const measured = [{ dL: -0.18 }, { score: '0.123' }, { dRimC: 0.042 }, { kind: 'named-pop' }];
+  const { ids } = await request('ingest', { episodes: [
+    { ...episode, popEvents: junk, nearMissPops: junk },
+    { ...episode, ts: now - 20, popEvents: [...Array(32).fill({}), ...measured] },
+    { ...episode, ts: now - 30, pops: 5, popEvents: junk, nearMissPops: [{ dHF: -0.025 }] },
+  ] });
+  const empty = await request('episodes/' + ids[0]);
+  check(empty, { pops: 0, totalPops: 0 });
+  assert.deepEqual(empty.popEvents, []);
+  assert.deepEqual(empty.nearMissPops, []);
+  const legacy = await request('episodes/' + ids[1]);
+  check(legacy, { pops: 4, totalPops: 4 });
+  assert.deepEqual(legacy.popEvents.map(e => e.kind), ['visual-jump', 'visual-jump', 'visual-jump', 'named-pop']);
+  assert.equal(legacy.popEvents[0].dL, -0.18);
+  assert.equal(legacy.popEvents[1].score, 0.123);
+  assert.equal(legacy.popEvents[2].dRimC, 0.042);
+  const counterOnly = await request('episodes/' + ids[2]);
+  assert.equal(counterOnly.pops, 5);
+  assert.deepEqual(counterOnly.popEvents, []);
+  assert.equal(counterOnly.nearMissPops[0].dHF, -0.025);
+  const filtered = await request('episodes?popKind=visual-jump');
+  assert.deepEqual(filtered.episodes.map(e => e.id), [ids[1]]);
+});

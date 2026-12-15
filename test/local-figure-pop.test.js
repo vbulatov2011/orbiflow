@@ -77,7 +77,7 @@ test('the fidelity meter counts a layout blink and a confirmed viewport fault, p
 
 test('one visible body going missing or coming back counts, a reordering, small copy, pane edge or intentional change does not', () => {
   const { viewport: { width, height } } = pick('ipad-chrome')[0];
-  const audit = createFigureAudit(), set = { r: 1 };
+  const checked = [], audit = createFigureAudit(n => checked.push(n)), set = { r: 1 };
   const projection = { put(T, p, out) { out[0] = p[0] + T[2]; out[1] = p[1]; out[2] = p[2]; return 1; } };
   const a = { p: [120, 150, 25] }, b = { p: [352, 90, 60] }, small = { p: [85, 370, 9] }, edge = { p: [2, 600, 14] };
   function frame(list, dx = 0, stand = 'plane', reported = false) {
@@ -100,4 +100,6 @@ test('one visible body going missing or coming back counts, a reordering, small 
   assert.equal(frame([b], 5, 'proj', true), null, 'a walk already counted this change');
   audit.reset();
   assert.equal(frame([], 5, 'proj'), null);
+  assert.equal(frame([small], 5, 'proj'), null);
+  assert.deepEqual(checked, [4, 3, 3, 0]);
 });

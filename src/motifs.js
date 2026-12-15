@@ -11,7 +11,8 @@ export const MOTIFS = ['scrolls', 'pinwheels', 'drops'];
 export const isMotif = (kind) => MOTIFS.includes(kind);
 // A canvas of the print's own under the pattern's marks, laid in every copy of the surface's piece: a scroll in each
 // (the Scrolls; the Clocks, which alone animate the fill), or what he drew (Draw: draw-view.js).
-export const usesScrollLayout = (kind) => kind === 'scrolls' || kind === 'clocks' || kind === 'draw';
+export const usesClockCopies = (kind) => kind === 'scrolls' || kind === 'clocks';
+export const usesScrollLayout = (kind) => usesClockCopies(kind) || kind === 'draw';
 /** The prints that an assignment of "Time + Color" is live for (the Scrolls stand still, and take its colours alone). */
 export const takesTc = (kind) => kind === 'jets' || usesScrollLayout(kind);
 

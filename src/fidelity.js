@@ -78,11 +78,17 @@ export function createFidelityTracker({
   const events = [], nearMisses = [], anomalies = [], lastAnomalyAt = new Map();
   let reportedPop = 0, reportedAnomaly = 0, reportWorstPpt = null;
   let reportedDrops = 0;
+  let copyChecks = 0, unalignedChecks = 0, reportedCopies = 0, reportedUnaligned = 0;
+  let layoutChecks = 0, figureChecks = 0, reportedLayouts = 0, reportedFigures = 0;
 
   function resetReportWindow() {
     reportedPop = popSeq;
     reportedAnomaly = anomalySeq;
     reportedDrops = glPipe.getDroppedComparisons();
+    reportedCopies = copyChecks;
+    reportedUnaligned = unalignedChecks;
+    reportedLayouts = layoutChecks;
+    reportedFigures = figureChecks;
     reportWorstPpt = null;
   }
 
@@ -111,7 +117,7 @@ export function createFidelityTracker({
   const cadSteps = new Float32Array(CADENCE_WIN), kinSteps = new Float32Array(CADENCE_WIN);
   let cadHead = 0, cadCount = 0, cadStreak = 0, cadStillMs = 0, cadLastT = -Infinity, cadJerks = 0, cadWorstCv = 0, cadWorstZeroFrac = 0;
   let kinHead = 0, kinCount = 0, kinStreak = 0, kinStillMs = 0, kinLastT = -Infinity, kinMovedAt = -Infinity;
-  let kinDx = 0, kinDy = 0;
+  let kinDx = 0, kinDy = 0, kinTurn = 0, playRun = 0, playHold = null;
   let kinMode = '', kinEma = 0, kinWarmFrames = 0, kinZeroRun = 0, prevKinStep = 0, kinPendingImpulse = null;
   let canvasGeneration = 0;
   let suppressUntil = -Infinity, suppressEpoch = 0, keepBlankWatchActive = false, pendingHint = '', pendingHintFrames = 0;
@@ -861,7 +867,7 @@ export function createFidelityTracker({
 
   function resetDragCadenceWindow() { cadHead = 0; cadCount = 0; cadStreak = 0; cadStillMs = 0; cadLastT = -Infinity; }
   function resetKinCadenceWindow() {
-    kinDx = kinDy = 0;
+    kinDx = kinDy = kinTurn = playRun = 0; playHold = null;
     kinHead = 0; kinCount = 0; kinStreak = 0; kinStillMs = 0; kinLastT = -Infinity; kinMovedAt = -Infinity;
     kinMode = ''; kinEma = 0; kinWarmFrames = 0; kinZeroRun = 0; prevKinStep = 0; kinPendingImpulse = null;
   }
@@ -876,7 +882,21 @@ export function createFidelityTracker({
     prevKinStep = step;
   }
 
-  function sampleDragCadence({ holding = false, moving = false, wheeling = false, wheelKind = '', playing = false, coasting = false, sliding = false, zooming = false, drew = true, stepPx = 0, dxPx = 0, dyPx = 0, dtMs = 16.67, t } = {}) {
+  // Only inspect history on the first stationary beat. Keep the baseline
+  // through the short catch-up detector's reset, even if one beat had no draw.
+  function beginPlayHold() {
+    if (kinWarmFrames < 8 || kinEma < 0.7 || kinMovedAt < suppressUntil) return null;
+    let earlier = 0, moves = 0;
+    for (let i = 1; i <= kinCount && i <= playRun; i++) {
+      const prior = kinSteps[(kinHead + CADENCE_WIN - i) % CADENCE_WIN];
+      if (prior < 0.01) { earlier++; continue; }
+      if (Math.abs(prior - kinEma) > 0.2 * kinEma) return null;
+      if (++moves === 4) return { speed: kinEma, earlier, draws: 0 };
+    }
+    return null;
+  }
+
+  function sampleDragCadence({ holding = false, moving = false, wheeling = false, wheelKind = '', playing = false, coasting = false, sliding = false, zooming = false, drew = true, stepPx = 0, dxPx = 0, dyPx = 0, turnPx = 0, dtMs = 16.67, t } = {}) {
     const nowT = Number.isFinite(t) ? t : nowFn(), step = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0, dt = Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 16.67;
 
     if (!holding) {
@@ -887,28 +907,39 @@ export function createFidelityTracker({
       const nextMode = (zooming || zoomHeld) ? (discreteMouseWheel ? '' : 'zoom') : (wheeling ? 'wheel' : (playing ? 'play' : (coasting ? 'coast' : (sliding ? 'slide' : ''))));
       if (!nextMode) { resetKinCadenceWindow(); return IDLE_CADENCE; }
       if (nextMode !== kinMode || (kinLastT > -1e8 && nowT - kinLastT > CADENCE_PAUSE_MS) || dt > CADENCE_PAUSE_MS) { resetKinCadenceWindow(); kinMode = nextMode; }
+      // Play can hold the camera still while Jets keeps drawing. A shorter
+      // pause needs corroboration: at least three stationary beats amongst
+      // steady steps, then travel resumes on time at the same speed and
+      // heading. This says nothing about refreshes lost by the display.
+      const steadyPlay = kinMode === 'play' && !sliding && !coasting;
+      if (!steadyPlay || nowT < suppressUntil || (step >= 0.01 && step < CADENCE_ZERO_PX)) {
+        playRun = 0; playHold = null;
+      } else {
+        if (!kinZeroRun && step < CADENCE_ZERO_PX) playHold = beginPlayHold();
+        if (playHold && nowT - kinMovedAt <= CADENCE_PAUSE_MS) {
+          const held = step < CADENCE_ZERO_PX;
+          const beats = kinZeroRun + (held ? 1 : 0);
+          const resumed = !held && drew && beats + playHold.earlier >= 3 &&
+            Math.abs(nowT - kinMovedAt - (beats + 1) * dt) <= 0.3 * dt &&
+            Math.abs(step - playHold.speed) <= 0.2 * playHold.speed &&
+            kinDx * dxPx + kinDy * dyPx >= 0.9 * Math.hypot(kinDx, kinDy) * Math.hypot(dxPx, dyPx) &&
+            kinTurn * turnPx >= 0;
+          if ((held && drew && ++playHold.draws === 4) || resumed) {
+            recordAnomaly('visual-stall', {
+              t: nowT, mode: kinMode, severity: 'high', heldFrames: beats,
+              durationMs: Math.round((held ? nowT : kinLastT) - kinMovedAt), meanStepPx: +playHold.speed.toFixed(2),
+              ...(resumed ? { source: beats < 3 ? 'repeated' : 'resumed', streak: beats + playHold.earlier } : {}),
+            });
+            playHold = null;
+          }
+        }
+        if (step >= CADENCE_ZERO_PX) playHold = null;
+        playRun++;
+      }
       kinLastT = nowT;
       if (step < CADENCE_ZERO_PX) {
         if (kinCount === 0 && !moving) return IDLE_CADENCE;
         kinStillMs += dt;
-        // Play with live fluid can deliver a fresh drawing on every beat
-        // while the camera freezes. On the fourth stationary step the
-        // short catch-up detector forgets its history. Capture the hold
-        // here, even if the camera never catches up. No inference about
-        // what the compositor presented, or how many refreshes were lost.
-        if (kinMode === 'play' && drew && !sliding && !coasting && kinZeroRun === 3 &&
-            kinWarmFrames >= 8 && kinEma >= 0.7 && kinMovedAt >= suppressUntil &&
-            nowT - kinMovedAt <= CADENCE_PAUSE_MS) {
-          let steady = true;
-          for (let i = 1; i <= 4; i++) {
-            const prior = kinSteps[(kinHead + CADENCE_WIN - kinZeroRun - i) % CADENCE_WIN];
-            if (Math.abs(prior - kinEma) > 0.2 * kinEma) steady = false;
-          }
-          if (steady) recordAnomaly('visual-stall', {
-            t: nowT, mode: kinMode, severity: 'high', heldFrames: kinZeroRun + 1,
-            durationMs: Math.round(nowT - kinMovedAt), meanStepPx: +kinEma.toFixed(2),
-          });
-        }
         if (kinStillMs > CADENCE_PAUSE_MS) { resetKinCadenceWindow(); return IDLE_CADENCE; }
       } else kinStillMs = 0;
 
@@ -917,7 +948,6 @@ export function createFidelityTracker({
       // a single step that covers the missing travel at the preceding speed.
       let stall = null;
       if (step >= CADENCE_ZERO_PX) {
-        const steadyPlay = kinMode === 'play' && !sliding && !coasting;
         if (kinZeroRun >= 1 && kinZeroRun <= 3 && kinWarmFrames >= 8 && kinEma >= (steadyPlay ? 0.7 : 2.5) &&
             !discreteMouseWheel && kinMode !== 'slide' && nowT >= suppressUntil) {
           const expected = kinEma * (kinZeroRun + 1);
@@ -966,7 +996,8 @@ export function createFidelityTracker({
           const popKind = kinMode === 'zoom' ? 'cadence-jerk-pop' : 'wheel-jerk-pop';
           recordAnomaly(anomKind, { t: nowT, mode: kinMode, cv: +kCv.toFixed(3), zeroFrac: +kZeroFrac.toFixed(3), maxStepPx: +kMax.toFixed(2), meanStepPx: +kMean.toFixed(2), stepPx: +logStep.toFixed(2), emaPx: +logEma.toFixed(2), streak: kinStreak, impulseJump: wheelImp, sawtooth: sawtoothStutter });
           if (nowT - lastPopAt >= REFRACTORY_MS) {
-            recordPop({ t: nowT, kind: popKind, mode: kinMode, score: clampVal((wheelFreeze || wheelImp) ? logStep / Math.max(1, logEma) : kCv, 0.5, 3.0), thresh: wheelImp ? 2.4 : (wheelFreeze ? 2.2 : (sawtoothStutter && !zeroWheelStutter ? 0.65 : 0.80)), speedPx: Math.max(logStep, kMax), cv: kCv, zeroFrac: kZeroFrac, ppt });
+            recordPop({ t: nowT, kind: popKind, mode: kinMode, score: clampVal((wheelFreeze || wheelImp) ? logStep / Math.max(1, logEma) : kCv, 0.5, 3.0), thresh: wheelImp ? 2.4 : (wheelFreeze ? 2.2 : (sawtoothStutter && !zeroWheelStutter ? 0.65 : 0.80)), speedPx: Math.max(logStep, kMax), cv: kCv, zeroFrac: kZeroFrac, ppt,
+              freezeJump: wheelFreeze, impulseJump: wheelImp, sawtooth: sawtoothStutter, prevStepPx: prevStepForLog, emaPx: logEma });
           }
         }
         return { active: true, jerk: wheelJerk, stall, cv: kCv, zeroFrac: kZeroFrac, meanStepPx: kMean, maxStepPx: kMax, streak: kinStreak };
@@ -981,10 +1012,11 @@ export function createFidelityTracker({
       // Keep the threshold above subpixel settling, and require a reversal
       // or the matching catch-up after a brief hold.
       const minTravel = 0.7;
-      const headingJump = warm && !kinZeroRun && kinDx * dxPx + kinDy * dyPx < 0 &&
+      const headingJump = warm && !kinZeroRun && ((kinDx * dxPx + kinDy * dyPx < 0 &&
         Math.hypot(kinDx, kinDy) >= minTravel && Math.hypot(dxPx, dyPx) >= minTravel &&
-        Math.hypot(kinDx - dxPx, kinDy - dyPx) >= 2 * minTravel;
-      kinDx = dxPx; kinDy = dyPx;
+        Math.hypot(kinDx - dxPx, kinDy - dyPx) >= 2 * minTravel) ||
+        (kinTurn * turnPx < 0 && Math.min(Math.abs(kinTurn), Math.abs(turnPx)) >= minTravel));
+      if (step >= CADENCE_ZERO_PX) { kinDx = dxPx; kinDy = dyPx; kinTurn = turnPx; }
       const shortCatch = warm && kinZeroRun >= 1 && kinZeroRun <= 3 && kinEma >= minTravel &&
         step >= 2 * minTravel && Math.abs(step / (kinZeroRun + 1) - kinEma) <= 0.2 * kinEma;
       const freezeJump = shortCatch || (kinWarmFrames >= 8 && kinEma >= 2.5 && kinZeroRun >= 1 && kinZeroRun <= 3 && step >= Math.max(8, 2.2 * kinEma));
@@ -994,7 +1026,9 @@ export function createFidelityTracker({
       updateKinEma(step, motionJerk, false);
       if (motionJerk && nowT >= suppressUntil) {
         recordAnomaly('motion-cadence-jerk', { t: nowT, mode: kinMode, freezeJump, impulseJump, headingJump, stepPx: +step.toFixed(2), prevStepPx: +prevStepForLog.toFixed(2), emaPx: +kinEma.toFixed(2), cv: +kCv.toFixed(3), zeroFrac: +kZeroFrac.toFixed(3), maxStepPx: +kMax.toFixed(2) });
-        if (nowT - lastPopAt >= REFRACTORY_MS) recordPop({ t: nowT, kind: 'cadence-jerk-pop', score: clampVal(step / Math.max(1, kinEma), 1.0, 4.0), thresh: freezeJump ? 2.2 : 2.8, speedPx: step, mode: kinMode, cv: kCv, zeroFrac: kZeroFrac, ppt });
+        if (nowT - lastPopAt >= REFRACTORY_MS) recordPop({ t: nowT, kind: 'cadence-jerk-pop', score: clampVal(step / Math.max(1, kinEma), 1.0, 4.0), thresh: freezeJump ? 2.2 : 2.8,
+          speedPx: step, mode: kinMode, cv: kCv, zeroFrac: kZeroFrac, ppt,
+          freezeJump, impulseJump, headingJump, prevStepPx: prevStepForLog, emaPx: kinEma });
       }
       return { active: true, jerk: motionJerk, stall, cv: kCv, zeroFrac: kZeroFrac, meanStepPx: kMean, maxStepPx: kMax, streak: kinStreak };
     }
@@ -1064,7 +1098,7 @@ export function createFidelityTracker({
     if (detail && detail.abrupt === true) {
       const score = Number.isFinite(detail.score) ? detail.score : 0.5;
       if (t >= suppressUntil) recordPop({ t, kind: kStr || 'transition', abrupt: true, score, ...detail });
-      else pushNearMiss({ t, kind: kStr || 'transition', score, thresh: 0, dL: 0, dHF: 0, dFine: 0, speedPx: 0, ppt, suppressed: true, reason: 'suppress-window' });
+      else pushNearMiss({ ...detail, t, kind: kStr || 'transition', score, thresh: 0, dL: 0, dHF: 0, dFine: 0, speedPx: 0, ppt, suppressed: true, reason: 'suppress-window' });
       return;
     }
     if (pendingHint && QUALITY_HINT_RE.test(pendingHint) && !QUALITY_HINT_RE.test(kStr) && pendingHintFrames > 0) return;
@@ -1156,6 +1190,10 @@ export function createFidelityTracker({
       lastScore, maxScore, maxDL, maxDHF, maxDFine,
       events: events.slice(), nearMisses: nearMisses.slice(), anomalies: anomalies.slice(),
       anomalyCount, blankFrames, blankProbes,
+      copyChecks: copyChecks - (options?.episode ? reportedCopies : 0),
+      unalignedChecks: unalignedChecks - (options?.episode ? reportedUnaligned : 0),
+      layoutChecks: layoutChecks - (options?.episode ? reportedLayouts : 0),
+      figureChecks: figureChecks - (options?.episode ? reportedFigures : 0),
       droppedComparisons: glPipe.getDroppedComparisons() - (options?.episode ? reportedDrops : 0),
       ghost: {
         generation: ghostGeneration, serial: ghostSerial, samples: ghostSerial,
@@ -1181,6 +1219,8 @@ export function createFidelityTracker({
       noteLocalFigurePop: detail => noteVisualFault('local-figure-pop', detail),
       noteLabelJump: detail => noteVisualFault('feature-label-jump', detail),
       noteViewportFault: detail => noteVisualFault('viewport-clip', detail),
+      noteCopyCheck(aligned) { copyChecks++; if (!aligned) unalignedChecks++; },
+      noteLayoutCheck(checked) { layoutChecks++; figureChecks += checked; },
       noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, resetReportWindow, dispose: () => glPipe.detachGL(), get,
     };
 }

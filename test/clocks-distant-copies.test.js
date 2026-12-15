@@ -24,11 +24,13 @@ function checkWalk(hash, { chart = 'disc', zoom = 1, device = 'ipad-chrome', ang
   const ctx = { setTransform() {}, clearRect() {}, beginPath() {}, fill() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {} };
   let travel = rot(0), walks = 0, checked = 0;
   const events = [];
+  let comparisons = 0;
   const view = createClocksView({
     canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null,
     getDisc: () => disc, foldedToPiece: scrollToPiece, cameraTravel: () => travel,
     cameraMark: () => { walks++; const M = travel; travel = rot(0); return { M, serial: 1 }; },
     pop: event => events.push(event),
+    copyCheck: aligned => { assert.ok(aligned, hash); comparisons++; },
   });
   const step = mul(mul(rot(angle), tx(distance / zoom)), rot(-angle));
   view.setOn(true, true);
@@ -53,6 +55,7 @@ function checkWalk(hash, { chart = 'disc', zoom = 1, device = 'ipad-chrome', ang
   }
   assert.ok(walks > 1, hash + ' did not cross a walk boundary');
   // At 32× a valid view between two scrolls may show only the ground.
+  if (walks > 1) assert.ok(comparisons > 0, hash);
   if (zoom === 1) assert.ok(view.state(0).copies > 0, hash);
 }
 

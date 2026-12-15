@@ -7,6 +7,7 @@
 // they answer. Pure functions: the clock comes in as `now`, nothing is read or written.
 import { posix } from 'node:path';
 import { episodeLoad, loadBreakdown } from './load-context.mjs';
+import { sameSurface, surfaceGroup, surfaceLabel } from './surface-view.mjs';
 import { dirtyBuild } from './builds.mjs';
 import { addDays, dayBounds, dayOf, pacific, TITLE } from './day.mjs';
 import { addressOn, pageByKey, pagesOf, primaryPage, splitOf as pageSplitOf } from './pages.mjs';
@@ -1324,9 +1325,12 @@ function noteDevice(config, key) {
 
 // Where a note's view opens: its own address (the re-check queue has the note episode's), else the day's view table.
 function noteUrl(n, summary) {
+  if (n?.surfaceMixed) return null;
   if (n?.url) return n.url;
-  const r = (summary.recheck ?? []).find((x) => x?.noteId === n?.id && x.link);
-  return r?.link ?? viewCell(summary, n?.view, n?.devKey)?.url ?? null;
+  const r = (summary.recheck ?? []).find((x) => x?.noteId === n?.id && x.link && sameSurface(x, n));
+  if (r) return r.link;
+  const cell = viewCell(summary, n?.view, n?.devKey);
+  return cell?.url && sameSurface(cell, n) ? cell.url : null;
 }
 
 function noteCandidate(n, summary, config, kind) {
@@ -1336,7 +1340,7 @@ function noteCandidate(n, summary, config, kind) {
   const ev = [noteLine(n, summary, config), noteWhyLine(n)].filter(Boolean);
   const episodes = n.evidenceEpisodes ?? n.episodes ?? [];
   if (episodes.length) ev.push(`Telemetry episodes around the note${n.browser ? ' in ' + n.browser : ''}: ${idList(episodes)}.`);
-  const vl = viewLine(summary, n.devKey, n.view, label);
+  const vl = !surfaceGroup(n) && viewLine(summary, n.devKey, n.view, label);
   if (vl) ev.push(vl);
   const where = n.view ? ` in ${displayView(n.view)}` : '';
   return {
@@ -1417,9 +1421,11 @@ function earlierFor(it, summary) {
   if (!it.view || !Array.isArray(summary.recheck)) return [];
   const want = sigPrintOf(it.view);
   const chart = it.view.split(' · ')[2];
-  const browser = noteById(summary, it.noteIds[0])?.browser;
+  const source = noteById(summary, it.noteIds[0]) ?? it;
+  const browser = source.browser;
   return summary.recheck.filter((r) => {
     if (!r || r.devKey !== it.devKey || it.noteIds.includes(r.noteId) || (r.category && !PROBLEM.has(r.category))) return false;
+    if (!sameSurface(source, r)) return false;
     const priorChart = r.chart || r.view?.split(' · ')[2];
     if ((chart && priorChart && chart !== priorChart) || (browser && r.browser && browser !== r.browser)) return false;
     return (r.sig && r.print ? sigPrintOf(`${r.sig} · ${r.print}`) : sigPrintOf(r.view)) === want;
@@ -1609,6 +1615,7 @@ function promptFor(it, rank, summary, config) {
   L.push('Where to work');
   L.push(`- In a worktree of your own of ${repoName} (LESSONS.md: several agent sessions push to main within the hour; never in a checkout another session works in). Read AGENTS.md and DESIGN_PRINCIPLES.md before you change anything.`, '');
   L.push('The original complaint');
+  if (surfaceLabel(notes[0])) L.push('Surface drawing — ' + surfaceLabel(notes[0]) + '.');
   for (const n of notes) {
     const b = noteBuildWords(n, summary);
     const na = pageAddress(config, noteUrl(n, summary)) ?? addr;
@@ -1689,9 +1696,13 @@ export function fixQueue(summary, config) {
   const order = new Map(devs.map((d, i) => [d.key, i]));
   const ord = (k) => order.get(k) ?? 99;
   const items = [], byKey = new Map();
+  // The daily rate still groups by signature, print and chart. The note
+  // IDs, addresses and follow-ups must identify the actual drawing.
+  const source = c => c.noteIds.length ? noteById(summary, c.noteIds[0]) ?? c : c;
   const add = (c) => {
     if (!c) return;
-    const key = `${c.devKey ?? '?'}|${c.view ?? ''}`;
+    const drawing = surfaceGroup(source(c));
+    const key = `${c.devKey ?? '?'}|${c.view ?? ''}|${drawing === 'mixed' ? 'mixed:' + c.noteIds[0] : drawing}`;
     const have = byKey.get(key);
     if (!have) { const it = { ...c, also: [] }; byKey.set(key, it); items.push(it); return; }
     for (const e of c.evidence) if (!have.evidence.includes(e)) have.evidence.push(e);
@@ -1729,7 +1740,7 @@ export function fixQueue(summary, config) {
   // instruments made of it, and its episodes (something to replay) join the item.
   for (const it of items) {
     if (!it.view) continue;
-    const same = all.filter((n) => n.devKey === it.devKey && n.view === it.view
+    const same = all.filter((n) => n.devKey === it.devKey && n.view === it.view && sameSurface(source(it), n)
       && PROBLEM.has(n.category) && n.caught !== 'no-telemetry' && !it.noteIds.includes(n.id));
     for (const n of same) {
       it.noteIds.push(n.id);
@@ -1762,7 +1773,7 @@ export function fixQueue(summary, config) {
   }
   return items.slice(0, S.fixQueueMax).map((it, i) => ({
     rank: i + 1,
-    title: it.title,
+    title: it.title + (surfaceLabel(source(it)) ? ' · ' + surfaceLabel(source(it)) : ''),
     devKey: it.devKey,
     view: it.view,
     evidence: it.evidence,

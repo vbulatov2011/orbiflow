@@ -45,12 +45,44 @@ decision of the same day (*"The API should keep addresses and locations"*).
 
 ## Find a detector event
 
-Choose **Detector** on the dashboard or append `anomalyKind=viewport-clip` to an episode,
-summary, export or agent query. Matching is exact. Each episode appears once, with all
-its other events intact. The count for a kind covers retained samples. Total events
-can exceed the number of samples. The agent brief gives up to ten recent examples
-even when they have zero skips. `pan-drift` measures camera error. `surface-alias-risk`
-is a warning about sampling. Neither proves what a viewer saw.
+Choose **Detector** on the dashboard. Episode, summary, export and agent queries accept
+`popKind=scrolls-copies` and `anomalyKind=viewport-clip`. Each matches an exact kind
+in its own retained samples. Supplying both selects episodes with both kinds.
+Each matching episode appears once and keeps its other events. Near misses are
+excluded from pop searches. To include pops that have lost every sample, use
+`onlyPops=1` without a kind filter.
+
+Both Markdown briefs give up to ten recent episodes per category, even with zero
+skips. The same incident can appear in both categories. Total events can exceed
+retained counts in `popCauses` or `anomalyKinds`. Look for `transportTrim` and
+`droppedComparisons` when judging missing evidence. `pan-drift` measures camera
+error. `surface-alias-risk` is a warning about sampling.
+
+For Clocks and Scrolls, `copies` counts visible copies that changed in either
+direction. `gained` and `lost` give the split and `px` is the largest radius in
+CSS pixels. Earlier reports may lack the split. In the episode diagnostics,
+`copyChecks` counts attempted comparisons and `unalignedChecks` counts the
+subset that could not establish a match. Those comparisons cannot rule out
+a jump and do not add to the pop count. The visible layout can change even when
+the set of copies is reused. `layoutChecks` counts comparable layout pairs.
+`figureChecks` counts eligible centre checks in both directions after edge,
+size and speed exclusions. These can be zero. Missing fields mean unknown.
+
+The replay command flags high load on the recorded device or on the machine
+running the replay separately in `runs[].timingCautions`. Check the pressure
+sample and its age before interpreting a rise in skips. Input parity describes
+the recording, independent of host load. Overlapping contacts replayed one
+after another and Cut highlights recovered from an address are partial.
+
+`surfaceView` names the visible drawing. Cut, Zip and Unfold put the figure in front
+while the address can still store a different `sv` selection. A `surface-view`
+boundary belongs to the drawing that just ended. Older episodes can contain
+multiple drawings. A missing value leaves the drawing unknown.
+
+In a pop sample the sign of a brightness, sharpness or colour difference matters.
+The peak over the episode is a magnitude. `headingJump` marks a reversal and
+`freezeJump` a catch-up. A `visual-stall` describes the camera during steady Play.
+It does not establish how many frames reached the display.
 
 A sealed episode is retried under its device, timestamp and exact seal ID.
 Distinct seals are kept even when alerts match. Only legacy idle bursts with the same

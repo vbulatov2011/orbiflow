@@ -2,7 +2,7 @@
 
 import { cpuPressureCode } from './load-context.js';
 import { interactionFromEpisodes } from './interaction.js';
-import { isAmbiguousAppValue, round1, round2, round3 } from './stats-ingest.js';
+import { isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3 } from './stats-ingest.js';
 import { lookupApproxLocation } from './stats-geo.js';
 import {
   GH_BASE_CUT,
@@ -15,6 +15,7 @@ import {
   buildReproSteps,
   buildReproUrls,
   isDeltaBlankEpisode,
+  detectorTag, observationDetails,
   isSlowOrStalledEpisode,
   resolveEpisodeMetricVersion,
   rowToEpisode,
@@ -520,7 +521,7 @@ export function buildSummary({
   let maxGhostStepPx = 0;
   let worstPpt = null;
   let worstCenterBlurRatio = null;
-  const anomalyKinds = {};
+  const anomalyKinds = {}, popCauses = {};
   let totalFrames = 0;
   let worstHandoverMs = 0;
   let worstFrameWorkMs = 0;
@@ -590,6 +591,9 @@ export function buildSummary({
     metricVersionMap.set(mvKey, (metricVersionMap.get(mvKey) || 0) + 1);
     for (const an of ep.anomalies || []) {
       if (an && an.kind) anomalyKinds[an.kind] = (anomalyKinds[an.kind] || 0) + 1;
+    }
+    for (const pv of ep.popEvents || []) {
+      if (pv?.kind) popCauses[pv.kind] = (Number(popCauses[pv.kind]) || 0) + 1;
     }
     if (ep.print === 'fluid' || ep.print === 'jets') {
       fluidEpisodes += 1;
@@ -1062,7 +1066,7 @@ export function buildSummary({
       maxGhostStepPx,
       worstPpt,
       worstCenterBlurRatio,
-      anomalyKinds,
+      anomalyKinds, popCauses,
       skipBreakdown: finalSkipBreakdown,
       totalFrames,
       skipRatePer1kFrames: totalFrames > 0 ? round2((totalSkips * 1000) / totalFrames) : 0,
@@ -1250,7 +1254,10 @@ export function buildExportMarkdown(summary, episodes, filters = {}) {
     '',
     `- **Window:** \`${summary.window}\`${filters.device ? `, device=\`${filters.device}\`` : ''}${filters.host && filters.host !== 'all' ? `, host=\`${filters.host}\`` : ''}`,
     ...pressureBrief(k.cpuPressure),
-    `- **Operations:** ${k.totalEpisodes} total (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth)`,
+    `- **Operations:** ${k.totalEpisodes} total (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} with zero recorded skips)`,
+    `- **Visual observations** · ${k.totalPops || 0} pops, ${k.totalAnomalies || 0} anomaly records. Counts can overlap.`,
+    ...(kindCounts(k.popCauses) ? [`- **Retained pop samples** · ${kindCounts(k.popCauses)}`] : []),
+    ...(kindCounts(k.anomalyKinds) ? [`- **Retained anomaly samples** · ${kindCounts(k.anomalyKinds)}`] : []),
     `- **Skips / Frames:** ${k.totalSkips} skips across ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips / 1k frames**)`,
     `- **Worst Delays:** handover ${k.worstHandoverMs} ms · work ${k.worstFrameWorkMs} ms · interval ${k.worstIntervalMs} ms · shown late ${k.worstShownLateMs} ms`,
     `- **Active:** ${k.activeDevices} device(s), ${k.activeSessions} session(s)`,
@@ -1270,6 +1277,11 @@ export function buildExportMarkdown(summary, episodes, filters = {}) {
       );
     }
   }
+
+  const recent = test => episodes.filter(test).sort((a, b) => b.ts - a.ts || b.id - a.id)
+    .slice(0, 10).map(ep => formatAgentEpisode(ep, ''));
+  appendObservations(lines, recent(ep => ep.anomalyCount || (ep.blankFrames && isDeltaBlankEpisode(ep))), false);
+  appendObservations(lines, recent(ep => ep.pops), true);
 
   const worstEps = [...episodes]
     .sort((a, b) => b.skips - a.skips || b.maxDelayMs - a.maxDelayMs || b.ts - a.ts)
@@ -1314,6 +1326,7 @@ function formatAgentEpisode(ep, baseUrl) {
     },
     view: {
       sig: ep.sig,
+      ...(ep.surfaceView ? { surfaceView: ep.surfaceView } : {}),
       kind: ep.kind,
       print: ep.print,
       chart: ep.chart,
@@ -1416,7 +1429,8 @@ function formatAgentEpisode(ep, baseUrl) {
     slowNotes: (ep.slowNotes || []).slice(0, 6),
     topStages: (ep.topStages || []).slice(0, 8),
     skipEvents: (ep.skipEvents || []).slice(0, 12),
-    popEvents: (ep.popEvents || []).slice(0, 16),
+    // A popKind match can be the last retained sample.
+    popEvents: Array.isArray(ep.popEvents) ? ep.popEvents.slice(0, MAX_POP_EVENTS) : [],
     nearMissPops: (ep.nearMissPops || []).slice(0, 8),
     tierEvents: (ep.tierEvents || []).slice(0, 24),
     anomalies: (ep.anomalies || []).slice(0, 24),
@@ -1448,6 +1462,7 @@ export function buildAgentReport({
   worstPoppedEpisodes = [],
   worstGhostEpisodes = [],
   recentAnomalyEpisodes = [],
+  recentPoppedEpisodes = [],
   recentIssueEpisodes = [],
   recentSlowEpisodes = [],
   swipesReport = null,
@@ -1535,6 +1550,7 @@ export function buildAgentReport({
         onlyBlurry: '0 | 1',
         onlyGhosting: '0 | 1',
         onlyAnomalies: '0 | 1',
+        popKind: 'Exact retained pop kind, e.g. scrolls-copies. Combines with anomalyKind by intersection. Near misses are excluded.',
         anomalyKind: 'Exact recorded kind, e.g. visual-stall. Selects episodes and retains other kinds that occurred alongside it.',
         onlyIssues: '0 | 1',
         sort: 'ts | skips | pops | popscore | tierchanges | ghost | anomalies | delay',
@@ -1545,7 +1561,7 @@ export function buildAgentReport({
       metricDefinitions: {
         skips: 'Missed or held frames detected by the sync monitor. A zero cannot rule out camera stalls, display-side losses or changes in the picture.',
         pops: 'Discontinuities flagged by pixel, layout or motion checks. The same event can also appear in anomalies. Keep the two counts separate.',
-        maxPopScore: 'Peak recorded pop score. Compare a sample with its own thresh and kind. Layout distances in CSS pixels and pixel differences have different units.',
+        maxPopScore: 'Peak score including near misses. Only the pops counter establishes how many pops were reported. Compare a sample with its own thresh and kind. Layout distances in CSS pixels and pixel differences have different units.',
         tierChanges: 'Count of quality/tier, render-res, dye-res, child-zoom, or DRS transitions recorded during the episode.',
         fidPpt: 'Physical screen pixels per fluid/atlas texel. Grades also account for hysteresis, sampled blur and motion exposure.',
         simPpt: 'Physical screen pixels per coarse velocity/advection texel.',
@@ -1569,13 +1585,15 @@ export function buildAgentReport({
         anomalyCount: 'Reported detector records per episode, including warnings. Counts can exceed the retained detail samples.',
         transportTrim: 'A size limit shortened this recording. Counts are preserved. Trace and event details may be incomplete.',
         anomalies: 'Retained samples with kind, severity, time from episode start (tRelMs) and detector measurements when available. Multiple detectors can flag the same moment.',
+        popCauses: 'Counts of retained pop samples by kind. One event can produce both a pop and an anomaly. A counter can exceed the retained samples.',
+        surfaceView: 'Drawing visible in the Surface pane, including the figure during Cut, Zip and Unfold. An absent field leaves the drawing unknown.',
         anomalyKinds: 'Counts by kind from retained anomaly records alone. Missing measurements do not establish that a check ran and passed.',
         anomalyEpisodes: 'Episodes with a reported anomaly or a window-scoped blank probe. A single blank probe does not establish a blank-screen event.',
         'visual-stall': 'The Play camera stopped moving while frame callbacks continued. heldFrames and durationMs measure that hold.',
         'viewport-clip': 'A canvas or pane edge is displaced by offsetPx CSS pixels relative to its expected bounds.',
         'local-figure-pop': 'A projected layout lost or gained an interior figure between draws. px records its measured extent.',
-        'clocks-copies': 'Consecutive walks disagree on which visible Clocks copies are present. copies counts unmatched figures.',
-        'scrolls-copies': 'Consecutive walks disagree on which visible Scrolls copies are present. copies counts unmatched figures.',
+        'clocks-copies': 'Consecutive walks disagree on which visible Clocks copies are present. copies counts unmatched figures, gained and lost separate directions, and px gives the largest radius in CSS pixels. Unaligned comparisons are excluded.',
+        'scrolls-copies': 'Consecutive walks disagree on which visible Scrolls copies are present. copies counts unmatched figures, gained and lost separate directions, and px gives the largest radius in CSS pixels. Unaligned comparisons are excluded.',
         'feature-label-jump': 'A Cut label moved farther than a nearby eligible continuation. px records displacement in CSS pixels.',
         'surface-faceting': 'Projected handle silhouette error in CSS pixels (handleErrorPx) at the recorded subdivision count (handleSegments).',
         'surface-alias-risk': 'Repeated teeth sampled along a moving outline. aliasTeeth, aliasPeriodPx and aliasContrast indicate aliasing risk only. They cannot establish what a viewer saw.',
@@ -1614,6 +1632,7 @@ export function buildAgentReport({
       onlyGhosting: !!filters.onlyGhosting,
       onlyAnomalies: !!filters.onlyAnomalies,
       anomalyKind: filters.anomalyKind || '',
+      popKind: filters.popKind || '',
       onlyIssues: !!filters.onlyIssues,
       top: topN,
       recent: recentN,
@@ -1655,6 +1674,7 @@ export function buildAgentReport({
       worstPpt: k.worstPpt ?? null,
       worstCenterBlurRatio: k.worstCenterBlurRatio ?? null,
       anomalyKinds: k.anomalyKinds || {},
+      popCauses: k.popCauses || {},
       skipBreakdown: k.skipBreakdown || summary.skipBreakdown || finalizeSkipBreakdown(emptySkipBreakdown()),
       totalFrames: k.totalFrames || 0,
       skipRatePer1kFrames: k.skipRatePer1kFrames || 0,
@@ -1803,6 +1823,7 @@ export function buildAgentReport({
     worstPoppedEpisodes: worstPoppedEpisodes.slice(0, topN).map(fmtEp),
     worstGhostEpisodes: worstGhostEpisodes.slice(0, topN).map(fmtEp),
     recentAnomalyEpisodes: recentAnomalyEpisodes.slice(0, recentN).map(fmtEp),
+    recentPoppedEpisodes: recentPoppedEpisodes.slice(0, recentN).map(fmtEp),
     recentIssueEpisodes: recentIssueEpisodes.slice(0, recentN).map(fmtEp),
     recentSlowEpisodes: recentSlowEpisodes.slice(0, recentN).map(fmtEp),
     ...(swipesReport ? { swipesSummary: swipesReport } : {}),
@@ -1810,33 +1831,41 @@ export function buildAgentReport({
   };
 }
 
-// Only measured fields go into the brief. Never dump whole episode,
-// diagnostics or event objects into shared text.
-const EVIDENCE_NUMBERS = new Set([
-  'offsetPx', 'viewportW', 'viewportH', 'paneW', 'paneH', 'px', 'x', 'y', 'copies', 'lost', 'gained',
-  'heldFrames', 'durationMs', 'meanStepPx', 'dtMs', 'missedFrames', 'dP', 'prevStepPx', 'emaPx',
-  'handleErrorPx', 'handleSegments', 'aliasTeeth', 'aliasPeriodPx', 'aliasContrast',
-  'gapPx', 'restGapPx', 'arcFraction', 'drsScale', 'samples', 'dxPx', 'dyPx', 'driftPx',
-  'bandsChecked', 'bandsJagged', 'bandErrorPx', 'cv', 'zeroFrac', 'stepPx', 'maxStepPx', 'streak',
-  'ppt', 'simPpt', 'ghostMax', 'velPxPerSec', 'drawHz', 'centerBlurRatio', 'centerSharpness',
-  'edgeSharpness', 'lumaMean', 'lumaStd', 'prevLumaStd', 'blackFrac', 'whiteFrac', 'flatFrac',
-  'seamScore', 'ms', 'tierChanges', 'code', 'borderFgFrac', 'maxSpanFrac', 'tabReturnMs', 'workMs',
-  'clockMs', 'handedMs', 'snapCount', 'prevDirDeg', 'nextDirDeg', 'deltaDeg', 'windowMs',
-]);
-const EVIDENCE_TAGS = new Set(['source', 'mode', 'pane', 'edge', 'channel', 'direction', 'reportedGrade', 'kinMode']);
-const detectorTag = value => typeof value === 'string' && /^[a-z][a-z0-9_-]{0,47}$/i.test(value) ? value : '';
 const kindCounts = kinds => Object.entries(kinds || {})
   .map(([kind, count]) => `${detectorTag(kind) || 'other'}:${count}`).join(', ');
 
-function anomalyBrief(an) {
+function observationBrief(an) {
   const kind = detectorTag(an.kind) || 'other';
   const parts = [Number.isFinite(an.tRelMs) ? `+${an.tRelMs}ms` : '', kind, detectorTag(an.severity)];
-  for (const [key, value] of Object.entries(an)) {
-    if ((EVIDENCE_NUMBERS.has(key) && Number.isFinite(value)) || (EVIDENCE_TAGS.has(key) && detectorTag(value))) {
-      parts.push(`${key}=${value}`);
-    }
-  }
+  parts.push(observationDetails(an));
   return parts.filter(Boolean).join(' ');
+}
+
+// Separate caps keep a quiet visual fault visible in a busy window.
+// Only include the measured samples, never suppressed near misses.
+function appendObservations(lines, episodes, pops) {
+  if (!episodes?.length) return;
+  lines.push('', pops ? '## Recent Pop Episodes' : '## Recent Anomaly Episodes', '',
+    pops ? 'Samples can overlap anomaly records. Zero recorded skips does not rule out a visible jump.'
+      : 'Each time is relative to episode start. A pop and an anomaly can describe the same event. Ghosting and surface-alias-risk indicate possible artifacts. A lone blank probe cannot confirm a blank screen.', '');
+  for (const ep of episodes.slice(0, 10)) {
+    const m = ep.metrics;
+    const observations = (pops ? ep.popEvents : ep.anomalies).filter(ev => ev?.kind);
+    const details = [`${m.skips} skip${m.skips === 1 ? '' : 's'}/${m.frames}f`,
+      `${m.pops} pop${m.pops === 1 ? '' : 's'}`, `${m.anomalyCount} anomaly record${m.anomalyCount === 1 ? '' : 's'}`];
+    if (ep.view.surfaceView) details.push(`drawing=${ep.view.surfaceView}`);
+    const d = ep.diagnostics;
+    if (d?.copyChecks != null) details.push(`${d.copyChecks} copy comparisons (${d.unalignedChecks} unaligned)`);
+    if (d?.layoutChecks != null) details.push(`${d.layoutChecks} layout pairs, ${d.figureChecks} figure checks`);
+    if (observations.length < (pops ? m.pops : m.anomalyCount)) details.push(`${observations.length} samples retained`);
+    if (ep.diagnostics?.transportTrim) details.push('partial recording');
+    if (m.blankFrames > 0 && isDeltaBlankEpisode(ep)) details.push(`blankFrames=${m.blankFrames}`);
+    if (m.blankProbes != null) details.push(`${m.blankProbes} blank probes`);
+    if (m.droppedComparisons) details.push(`${m.droppedComparisons} comparisons dropped`);
+    if (cpuPressureCode(ep.diagnostics?.loadContext) === 2) details.push('high CPU pressure');
+    lines.push(`- **#${ep.id}** (${ep.tsIso}) · \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.primaryAction || '-'} · ${ep.device.label} · ${details.join(', ')} → \`${ep.repro.cli}\``);
+    for (const ev of observations) lines.push(`  - \`${observationBrief(ev)}\``);
+  }
 }
 
 /** Render a token-efficient Markdown brief from a `buildAgentReport()` object. */
@@ -1854,12 +1883,14 @@ export function buildAgentMarkdown(report) {
     `- **Machine JSON:** ${report.service.endpoints.agentJson}`,
     `- **Dashboard:** ${report.service.dashboardUrl}`,
     `- **Generated:** \`${report.generatedAt}\` | **Window:** \`${f.window || '7d'}\`${f.app && f.app !== 'all' ? ` | **app:** \`${f.app}\`` : ''}${f.host && f.host !== 'all' ? ` | **host:** \`${f.host}\`` : ''}${f.buildId ? ` | **buildId:** \`${f.buildId}\`` : ''}${f.metricVersion ? ` | **metricVersion:** \`${f.metricVersion}\`` : ''}${f.hz ? ` | **hz:** \`${f.hz}\`` : ''}${f.deviceMatch ? ` | **deviceMatch:** \`${f.deviceMatch}\`` : ''}${f.device ? ` | **device:** \`${f.device}\`` : ''}${f.sig ? ` | **sig:** \`${f.sig}\`` : ''}${f.print ? ` | **print:** \`${f.print}\`` : ''}`,
+    ...(f.popKind ? [`- **popKind** \`${detectorTag(f.popKind) || 'other'}\` · Episodes with this retained pop include their other measurements.`] : []),
     ...(f.anomalyKind ? [`- **anomalyKind** \`${detectorTag(f.anomalyKind) || 'other'}\` · Matching episodes include their other detector records.`] : []),
     ...(near ? [`- **During use** (input in this selection or under ${near.windowMs / 1000} s after it in the same session) · ${near.skips} skips / ${near.frames} frames (${near.skipRatePer1kFrames ?? '—'} skips/1k) · ${near.blurryEpisodes} blurry and ${near.softEpisodes} soft out of ${near.gradedEpisodes} graded episodes`] : []),
     ...pressureBrief(k.cpuPressure),
     `- **Totals:** ${k.totalEpisodes} ops (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} with zero recorded skips${k.slowEpisodes > 0 ? `, ${k.slowEpisodes} slow/stalled` : ''}; ${k.hz60Episodes || 0}@60Hz / ${k.hz120Episodes || 0}@120Hz${k.hzOtherEpisodes ? ` / ${k.hzOtherEpisodes}@other` : ''}), **${k.totalSkips} skips** / ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips/1k**)`,
     ...(report.skipBreakdown ? [`- **Skip Breakdown:** ${Object.entries(report.skipBreakdown).filter(([, v]) => v > 0).map(([bk, bv]) => `${bk}=${bv}`).join(', ') || 'none'}`] : []),
     `- **Pops & Quality:** **${k.totalPops || 0} pops** (${k.poppedEpisodes || 0} ops, maxScore=${k.maxPopScore || 0}), ${k.totalTierChanges || 0} tier shifts (${k.tierChangedEpisodes || 0} ops), ${k.softEpisodes || 0} soft / ${k.blurryEpisodes || 0} blurry ops`,
+    ...(kindCounts(k.popCauses) ? [`- **Retained pop samples** · ${kindCounts(k.popCauses)}`] : []),
     `- **Ghosting & Anomalies** · Modelled ghosting risk maxGhost=${k.maxGhostScore || 0} (step=${k.maxGhostStepPx || 0}px, ${k.ghostedEpisodes || 0} at risk / ${k.severeGhostEpisodes || 0} severe ops), **${k.totalAnomalies || 0} anomaly records** (${k.anomalyEpisodes || 0} episodes with records or window-scoped blank probes, ${k.totalBlankFrames || 0} delta blank probes${anomKindStr ? ` · retained counts ${anomKindStr}` : ''})${(k.legacyBlankFrameRows > 0 || k.ambiguousBlankAnomalyEpisodes > 0) ? ` · _legacy v1 blank_frames: ${k.legacyBlankFrameRows || 0} ops (raw sum ${k.legacyBlankFramesRawSum || 0}, ${k.ambiguousBlankAnomalyEpisodes || 0} blank-only ambiguous; excluded from delta totals)_` : ''}`,
     `- **Worst Delays:** handover ${k.worstHandoverMs} ms · work ${k.worstFrameWorkMs} ms · interval ${k.worstIntervalMs} ms · shownLate ${k.worstShownLateMs} ms`,
   ];
@@ -1897,21 +1928,8 @@ export function buildAgentMarkdown(report) {
     }
   }
 
-  if (report.recentAnomalyEpisodes?.length) {
-    lines.push('', '## Recent Anomaly Episodes', '',
-      'Each time is relative to episode start. A pop and an anomaly can describe the same event. Ghosting and surface-alias-risk indicate possible artifacts. A lone blank probe cannot confirm a blank screen.', '');
-    for (const ep of report.recentAnomalyEpisodes.slice(0, 10)) {
-      const m = ep.metrics;
-      const observations = ep.anomalies.filter(an => an?.kind);
-      const details = [`${m.skips} skips/${m.frames}f`, `${m.pops} pops`, `${m.anomalyCount} anomaly records`];
-      if (observations.length < m.anomalyCount) details.push(`${observations.length} samples retained`);
-      if (ep.diagnostics?.transportTrim) details.push('partial recording');
-      if (m.blankFrames > 0 && isDeltaBlankEpisode(ep)) details.push(`blankFrames=${m.blankFrames}`);
-      if (cpuPressureCode(ep.diagnostics?.loadContext) === 2) details.push('high CPU pressure');
-      lines.push(`- **#${ep.id}** (${ep.tsIso}) · \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.primaryAction || '-'} · ${ep.device.label} · ${details.join(', ')} → \`${ep.repro.cli}\``);
-      for (const an of observations) lines.push(`  - \`${anomalyBrief(an)}\``);
-    }
-  }
+  appendObservations(lines, report.recentAnomalyEpisodes, false);
+  appendObservations(lines, report.recentPoppedEpisodes, true);
 
   if (report.recentSkippedEpisodes?.length) {
     lines.push('', '## Recent Skipped Episodes', '');

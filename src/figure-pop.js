@@ -27,8 +27,9 @@ function matches(b, x, y) {
 
 /** Capture the copies that reached the drawing lists. No work for a
  * still layout, no readback and no allocation per copy during motion. */
-export function createFigureAudit() {
+export function createFigureAudit(onCompare) {
   let prev = buffer(), cur = buffer(), most = 0, atX, atY;
+  let checked = 0;
   const out = [0, 0, 0, 0], step = new Float64Array(9), map = new Float64Array(9);
   function add(index, x, y, px) {
     if (px < REACH * 0.75) return;
@@ -53,7 +54,9 @@ export function createFigureAudit() {
       if (u < MARGIN || u > W - MARGIN || v < MARGIN || v > H - MARGIN) continue;
       // Small motions only. At speed the shutter can legitimately
       // carry a whole figure out of its old footprint in one frame.
-      if (Math.abs(x - u) > r || Math.abs(y - v) > r || matches(to, u, v)) continue;
+      if (Math.abs(x - u) > r || Math.abs(y - v) > r) continue;
+      checked++;
+      if (matches(to, u, v)) continue;
       n++;
       if (r > most) { most = r; atX = x; atY = y; }
     }
@@ -61,7 +64,7 @@ export function createFigureAudit() {
   }
   function finish(walk, T, C, W, H, travel, afterMark, reported) {
     let lost = 0, gained = 0;
-    most = 0;
+    most = checked = 0;
     cur.walk = walk; cur.T = T; cur.travel = afterMark;
     const old = prev.walk;
     if (!reported && old && old.set === walk.set && old.stand === walk.stand && old.serial === walk.serial) {
@@ -71,6 +74,9 @@ export function createFigureAudit() {
       if (travel) mulInto(step, travel, invInto(map, prev.travel));
       lost = missing(prev, cur, travel ? mulInto(map, step, prev.T) : T, C, W, H);
       gained = missing(cur, prev, travel ? mulInto(map, invInto(step, step), T) : prev.T, C, W, H);
+      // Both directions count. This can be zero even with two layouts
+      // when every centre was small, near the edge or moving too fast.
+      onCompare?.(checked);
     }
     const spare = prev; prev = cur; cur = spare; cur.count = 0; cur.heads.fill(-1);
     if (!most) return null;

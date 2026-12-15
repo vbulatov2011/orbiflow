@@ -19,6 +19,7 @@ import { ancestry, buildIdOf, dirtyBuild, fetchMain, git, MAIN_REF, repoDirOf, r
 import { NOTE_NAME_WORDS } from './notes.mjs';
 import { appCounted, primaryPage } from './pages.mjs';
 import { annotateAttended, browserOf, hasHand, watched } from './telemetry.mjs';
+import { sameSurface, surfaceOf } from './surface-view.mjs';
 
 export const KEEP_DAYS = 14;
 export const CITE_SLACK_MIN = 1;
@@ -580,7 +581,7 @@ function safeAddress(url) {
 export function noteEpisode(n, byId) {
   if (n?.episodeId != null) return byId.get(n.episodeId) ?? null;
   const ids = Array.isArray(n?.episodes) ? n.episodes : [];
-  const eps = ids.map((id) => byId.get(id)).filter(Boolean);
+  const eps = ids.map((id) => byId.get(id)).filter(e => e && (!surfaceOf(n) || sameSurface(e, n)));
   if (!eps.length) return null;
   const v = String(n.view ?? '').replace(/∗/g, '*');
   const score = (e) => (String(e.view ?? '').replace(/∗/g, '*') === v ? 2 : 0) + (n.build && e.build === n.build ? 1 : 0);
@@ -700,11 +701,13 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     const e = noteEpisode(n, byId);
     const p = n.viewParts ?? viewParts(n.view, prints);
     return { sig: e?.sig || p.sig, print: e?.print || p.print, chart: e?.chart || p.chart,
-      mode: e?.mode || p.mode || null, browser: n.browser || browserOf(e), url: e?.url || n.url || null };
+      mode: e?.mode || n.mode || p.mode || null, browser: n.browser || browserOf(e), url: e?.url || n.url || null,
+      surfaceView: e?.surfaceView || n.surfaceView, surfaceMixed: e?.surfaceMixed || n.surfaceMixed,
+      decomposing: e?.decomposing || n.decomposing };
   };
   const sameView = (a, b) => Boolean(a.sig && b.sig) && sigKey(a.sig) === sigKey(b.sig)
     && (!b.print || printKey(a.print) === printKey(b.print)) && (!b.chart || a.chart === b.chart)
-    && (!b.mode || a.mode === b.mode) && (!b.browser || browserOf(a) === b.browser);
+    && (!b.mode || a.mode === b.mode) && (!b.browser || browserOf(a) === b.browser) && sameSurface(a, b);
   const pageUrl = primaryPage(config).pageUrl ?? '';
   const label = (k) => (config?.devices ?? []).find((d) => d.key === k)?.short ?? k ?? 'an unknown device';
   const hhmm = (ms) => pacific(ms, config).slice(5);
@@ -739,7 +742,9 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     }) ?? null;
     const status = reopener ? 'reopened' : seen ? 're-seen' : 'waiting';
     const view = [v.sig, v.print, v.chart].filter(Boolean).join(' · ');
-    const address = v.url ? safeAddress(v.url) : `k=${encSig(v.sig)}${v.print ? `&print=${encodeURIComponent(v.print)}` : ''}${v.chart ? `&chart=${encodeURIComponent(v.chart)}` : ''}`;
+    const drawing = surfaceOf(v);
+    const tab = drawing ? '&tab=surface' + (drawing !== 'figure' ? '&sv=' + drawing : '') : '';
+    const address = v.url ? safeAddress(v.url) : `k=${encSig(v.sig)}${v.print ? `&print=${encodeURIComponent(v.print)}` : ''}${v.chart ? `&chart=${encodeURIComponent(v.chart)}` : ''}${tab}`;
     // a live fix in a view no episode names: it waits for his look, and no episode can end the wait
     const seeable = !(status === 'waiting' && live && !shownSigs.has(sigKey(v.sig)));
     let why;
@@ -751,12 +756,14 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     items.push({
       noteId: n.id, noteTs: n.ts, notePt: n.pt || pacific(n.ts, config), text: n.text ?? '', category: n.category ?? null,
       devKey: dev, view, sig: v.sig, print: v.print, chart: v.chart || null, browser: v.browser || null,
+      ...(v.mode && { mode: v.mode }), ...(v.decomposing && { decomposing: true }),
+      ...(v.surfaceMixed ? { surfaceMixed: true } : drawing && { surfaceView: drawing }),
       fixCommit: fix.sha.slice(0, 8), fixSha: fix.sha, fixTs: fix.ts, fixSubject: fix.subject,
       fixCommits: fixList.map((l) => ({ commit: l.sha.slice(0, 8), ts: l.ts, subject: l.subject, how: l.how })),
       liveTs: live ? live.ts : null, liveDev: live ? live.devKey : null,
       status, seeable, reSeenTs: seen ? seen.ts : null, reSeenBuild: seen ? seen.build : null,
       reopenedBy: reopener ? { noteId: reopener.id, ts: reopener.ts, pt: reopener.pt || pacific(reopener.ts, config), words: reopenWords } : null,
-      link: `${pageUrl}#${address}`, why,
+      link: v.surfaceMixed ? null : `${pageUrl}#${address}`, why,
     });
     stats[status]++;
     if (status === 'waiting' && !live) stats['not-live']++;

@@ -463,7 +463,7 @@ export function computeCameraFidelityMotion({
   const safeW = W > 0 ? W : 1, safeH = H > 0 ? H : 1, safeDt = dtSec > 1e-6 ? dtSec : 1 / 60;
   const safeZoom = zoom > 0 ? zoom : 1, safePrevZoom = prevZoom > 0 ? prevZoom : safeZoom;
   const zoomRatio = safeZoom / safePrevZoom, effRpx = Rpx > 0 ? Rpx : 0.47 * Math.min(safeW, safeH) * safeZoom;
-  let dx = 0, dy = 0, rotRad = 0, flowPx = 0, warpScale = 1;
+  let dx = 0, dy = 0, rotRad = 0, flowPx = 0, warpScale = 1, turnPx = 0;
 
   if (kind === 'H') {
     if (frameAccH && (Math.abs(frameAccH[1]) + Math.abs(frameAccH[2]) + Math.abs(frameAccH[3]) > 1e-12)) {
@@ -498,6 +498,12 @@ export function computeCameraFidelityMotion({
         const step = so3StepCenter(riemannView, prevRiemannView);
         dx = step.px * Ge.Rpx; dy = -step.py * Ge.Rpx; rotRad = step.rotRad;
         flowPx = Math.max(Math.hypot(dx, dy), step.ang * Ge.Rpx);
+        // In Play a rosette can turn *under* a stationary Riemann
+        // sphere. Measure its signed equatorial arc for cadence only.
+        // The camera's warp and the centre of the sphere stay fixed.
+        if (euclidSubtype === 'rosette' && frameAccE && flowPx < 0.01) {
+          turnPx = Math.atan2(frameAccE[1], frameAccE[0]) * Ge.Rpx;
+        }
       }
     } else if (chart === 'logpolar') {
       dx = -(frameAccE ? Math.atan2(frameAccE[1] || 0, frameAccE[0] || 1) : 0) * Ge.lpScale;
@@ -543,8 +549,12 @@ export function computeCameraFidelityMotion({
   const isCircular = (kind === 'H' && (chart === 'disc' || chart === 'klein'))
     || (kind === 'S' && isSphereDiscChart(chart))
     || (kind === 'E' && (chart === 'riemann' || chart === 'proj'));
+  // A centred spin has no heading at the centre. Retain the sign of
+  // travel along the rim. Do not infer a spin from a mixed pan.
+  if (!turnPx && rotRad && dx * dx + dy * dy < 1e-4) turnPx = Math.sign(rotRad) * flowPx;
   return {
     shiftUv: [Number.isFinite(dx) ? dx / safeW : 0, Number.isFinite(dy) ? -dy / safeH : 0],
+    turnPx: Number.isFinite(turnPx) ? turnPx : 0,
     rotRad: Number.isFinite(rotRad) ? rotRad : 0,
     discMask: isCircular ? [effRpx / safeW, effRpx / safeH, (kind === 'S' || chart === 'riemann') ? 0.5 : 1.0] : [0, 0, 0],
     zoomRatio, warpZoom,

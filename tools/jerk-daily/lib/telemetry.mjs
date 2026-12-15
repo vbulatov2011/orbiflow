@@ -8,6 +8,7 @@ import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, ne
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, sessionKey, watched } from './interaction.mjs';
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
 import { panFields, countPan } from './pan-drift.mjs';
+import { drawingId, param, surfaceOf } from './surface-view.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { dayBounds, dayOf, pacific, expandHome } from './day.mjs';
@@ -409,27 +410,63 @@ function kindsOf(list) {
 // The page's address that reopens the episode's own view. A flush on a view change carries the view being left in
 // sig/print/chart, its address at the start (startUrlHash) and the new view's in urlHash: of 325 'print' flushes in the
 // export, 320 had the episode's print in startUrlHash and 28 in urlHash. So: the hash whose k= and print= agree with
-// the episode's view, urlHash on a tie (it has the zoom and pan the episode ended with).
+// the episode's view. Break ties by chart, pane and drawing before using
+// the terminal camera. A surface-view flush belongs to the old drawing.
 const encSig = (s) => String(s || '').replace(/∞/g, 'i').replace(/×/g, 'x').replace(/•/g, '.').replace(/\|/g, '_');
-function hashParam(hash, name) {
-  const m = new RegExp(`(?:^|&)${name}=([^&]*)`).exec(hash);
-  if (!m) return null;
-  try { return decodeURIComponent(m[1]); } catch { return m[1]; }
-}
-function addressOf(r) {
-  const cands = [r.urlHash, r.url, r.startUrlHash].map((h) => str(h).replace(/^#/, '')).filter(Boolean);
-  if (!cands.length) return '';
+function recordedView(r, ui, ep) {
+  if (r.surfaceMixed === true) return { url: '', surfaceMixed: true };
+  const start = str(r.startUrlHash).replace(/^#/, '');
+  const end = str(r.urlHash || r.url).replace(/^#/, '');
+  const boundary = r.reason === 'surface-view';
+  const explicit = drawingId(r.diagnostics?.surfaceView ?? r.surfaceView);
+  // On Jets the mode is a tool (pan, draw). The UI at flush can
+  // already describe the tab entered after the recorded gesture.
+  const act = r.primaryAction ?? r.act;
+  const pane = ['pattern', 'surface'].includes(r.mode) ? r.mode :
+    !r.decomposing && (explicit || /^surface-(?:turn|drag)$/.test(act)) ? 'surface' :
+      r.reason === 'tab' && start ? param(start, 'tab') || 'pattern' : ui?.mainTab;
   const sig = encSig(r.sig), print = str(r.print);
   const score = (h) => {
+    if (!h) return -Infinity;
     let s = 0;
-    const k = hashParam(h, 'k'), p = hashParam(h, 'print');
-    if (sig && k !== null) s += k === sig ? 2 : -2;
-    if (print && p !== null) s += p === print ? 1 : -1;
+    const k = param(h, 'k'), p = param(h, 'print'), chart = param(h, 'chart') || param(h, 'ch');
+    if (sig && k !== null) s += k === sig ? 16 : -16;
+    if (print && p !== null) s += p === print ? 8 : -8;
+    if (r.chart && chart) s += chart === r.chart ? 4 : -4;
+    if (pane) s += (param(h, 'tab') || 'pattern') === pane ? 2 : -2;
+    if (explicit && !r.decomposing) s += (param(h, 'sv') || 'figure') === explicit ? 1 : -1;
     return s;
   };
-  let best = cands[0], bestScore = score(best);
-  for (const h of cands.slice(1)) { const s = score(h); if (s > bestScore) { best = h; bestScore = s; } }
-  return best;
+  const a = score(start), b = score(end);
+  // New clients seal the outgoing address including the last eye=.
+  // At an older or ambiguous boundary keep the starting drawing.
+  const sameDrawing = explicit && (param(start, 'sv') || 'figure') === explicit &&
+    (param(end, 'sv') || 'figure') === explicit;
+  let url = a > b || (a === b && boundary && !sameDrawing) ? start : end;
+  const state = { url, mode: pane || r.mode, act, decomposing: r.decomposing, surfaceView: explicit,
+    vp: ep.vp, acts: ep.acts, anom: ep.anom, viewportClips: ep.viewportClips };
+  if (['unfold', 'zip'].includes(r.mode)) state.mode = r.mode;
+  const drawing = surfaceOf(state);
+  if (!drawing) return { url };
+  const actions = r.actions ?? r.acts;
+  const switched = (Array.isArray(actions) && actions.includes('surface-view')) ||
+    (Array.isArray(r.trace) && r.trace.some(s => s?.op === 'surface-view'));
+  if (!explicit && !boundary && !r.decomposing &&
+      (switched || (start && end && a === b && surfaceOf({ ...state, url: start }) !== surfaceOf({ ...state, url: end })))) {
+    return { url: '', surfaceMixed: true };
+  }
+  // A deferred address update may leave both hashes one tile behind.
+  const forced = r.decomposing || ['unfold', 'zip'].includes(r.mode) || /(?:^|&)(?:dec=1(?:&|$)|zip=|unf=)/.test(url);
+  // Re-reading a stored slim row must not turn a legacy inference into
+  // a new client's explicit instruction to repair its address.
+  if (url && (r.urlHash || r.startUrlHash || r.diagnostics?.surfaceView) && explicit && drawing === explicit && !forced
+      && (param(url, 'tab') !== 'surface' || (param(url, 'sv') || 'figure') !== drawing)) {
+    const parts = url.split('&').filter(kv => !/^(?:sv|tab)=/.test(kv));
+    parts.push('tab=surface');
+    if (drawing !== 'figure') parts.push('sv=' + drawing);
+    url = parts.join('&');
+  }
+  return { url, surfaceView: drawing };
 }
 
 // Skips the page listed (its first 12 skip events) in the last HIDING_TAIL_MS of an episode that ended with the page
@@ -596,10 +633,12 @@ export function slim(raw, config) {
   const gpuP95 = timerSupported === false ? null : gpuP95Raw;
   const devKey = deviceKey(r, config);
   const popKinds = {};
-  if (Array.isArray(r.popEvents)) {
+  if (Array.isArray(r.popEvents) && r.popEvents.length) {
     for (const k of kindsOf(r.popEvents)) popKinds[k] = (popKinds[k] || 0) + 1;
-  } else if (r.popKinds && typeof r.popKinds === 'object') {
-    for (const [k, v] of Object.entries(positiveMap(r.popKinds))) popKinds[k] = v;
+  } else {
+    // Compact collector responses carry retained counts, full ones the
+    // events themselves. Count the same sample only once.
+    for (const [k, v] of Object.entries(positiveMap(r.popKinds ?? r.popCauses))) popKinds[k] = v;
   }
   const ep = {
     id: r.id ?? null,
@@ -688,7 +727,6 @@ export function slim(raw, config) {
       : (Array.isArray(r.anom) ? [...new Set(r.anom.map(String).filter(Boolean))].sort() : []),
     reason,
     focused: typeof ui?.focused === 'boolean' ? ui.focused : (typeof r.focused === 'boolean' ? r.focused : null),
-    url: addressOf(r),
     hidden,
     sleep: !!(ui?.idleSleep ?? r.sleep) || reason === 'idle-sleep',
     tailSkips: Number.isFinite(Number(r.tailSkips)) ? int(r.tailSkips) : tailSkipsOf(r, reason, hidden, dur),
@@ -696,6 +734,7 @@ export function slim(raw, config) {
     framed: !!(ui?.framed ?? r.framed),
     playing: !!r.playing,
   };
+  Object.assign(ep, recordedView(r, ui, ep));
   ep.view = viewKey(ep);
   ep.counted = countedSkips(ep, config).counted;
   return ep;

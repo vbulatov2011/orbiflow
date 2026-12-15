@@ -14,6 +14,9 @@ export async function checkDetectorFilters({ page, requests, phone, laptop, scre
 
   for (const kind of ['clocks-copies', 'scrolls-copies']) {
     assert.equal(await page.locator(`#filter-anomaly option[value="${kind}"]`).count(), 0);
+    const option = page.locator(`#filter-anomaly option[value="pop:${kind}"]`);
+    assert.match(await option.textContent(), /copy change/);
+    assert.match(await page.textContent(`#kpi-pops-sub [data-pop-kind="${kind}"]`), /copy change/);
   }
   await page.click('[data-tab="hotspots"]');
   const from = requests.length;
@@ -61,4 +64,52 @@ export async function checkDetectorFilters({ page, requests, phone, laptop, scre
   await page.click('#reset-filters-btn');
   await waitOps(4);
   assert.equal(await page.inputValue('#filter-anomaly'), '');
+
+  // Pop samples are independently searchable, even for a shared kind.
+  await page.click('[data-tab="hotspots"]');
+  assert.match(await page.textContent('#tab-panel-hotspots'), /1 Scrolls copy change/);
+  const beforePop = requests.length;
+  await page.click('#kpi-pops-sub [data-pop-kind="scrolls-copies"]');
+  await waitOps(1);
+  assert.equal(await page.inputValue('#filter-anomaly'), 'pop:scrolls-copies');
+  assert.equal(new URL(page.url()).searchParams.get('popKind'), 'scrolls-copies');
+  assert.match(await page.textContent('#active-chips'), /Scrolls copy change/);
+  assert.match(await page.textContent('#kpi-pops-sub'), /All pops in 1 episode\b/);
+  assert.equal(await page.textContent('#kpi-pops'), '8', 'Preserve other pops in a matching episode');
+  assert.match(await page.textContent('#tab-panel-operations tr[data-inspect-id="101"]'), /1 Scrolls copy change/);
+  const popUrls = requests.slice(beforePop).filter(r => r.path.startsWith('/api/'));
+  assert.deepEqual(popUrls.map(r => r.path).sort(), ['/api/episodes', '/api/summary', '/api/swipes']);
+  for (const r of popUrls) {
+    const query = new URLSearchParams(r.query);
+    assert.equal(query.get('popKind'), 'scrolls-copies');
+    assert.ok(!query.has('anomalyKind'));
+  }
+
+  await page.reload({ waitUntil: 'networkidle' });
+  assert.equal(await page.inputValue('#filter-anomaly'), 'pop:scrolls-copies');
+  await Promise.all([
+    page.waitForResponse(r => new URL(r.url()).pathname === '/api/export' && new URL(r.url()).searchParams.get('popKind') === 'scrolls-copies'),
+    page.click('#copy-brief-btn'),
+  ]);
+  for (const profile of [phone, laptop]) {
+    await page.setViewportSize(profile.viewport);
+    const counts = page.locator('.kpi-card').filter({ has: page.locator('#kpi-pops') });
+    for (const panel of [counts, page.locator('.filter-panel')]) {
+      assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth),
+        `Pop detectors fit ${profile.id}`);
+    }
+    await counts.screenshot({ path: path.join(screenshotDir, `dashboard-pops-${profile.id}.png`) });
+  }
+  await page.selectOption('#filter-anomaly', 'pop:wheel-jerk-pop');
+  await waitOps(0);
+  assert.equal(await page.inputValue('#filter-anomaly'), 'pop:wheel-jerk-pop');
+  await page.selectOption('#filter-anomaly', 'viewport-clip');
+  await waitOps(1);
+  assert.equal(new URL(page.url()).searchParams.get('popKind'), null);
+  await page.selectOption('#filter-anomaly', 'pop:viewport-clip');
+  await page.waitForSelector('[data-clear-chip="popKind"]');
+  assert.equal(new URL(page.url()).searchParams.get('anomalyKind'), null);
+  await page.click('[data-clear-chip="popKind"]');
+  await waitOps(4);
+  assert.equal(new URL(page.url()).searchParams.get('popKind'), null);
 }

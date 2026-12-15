@@ -324,6 +324,12 @@ test('deviceKey: the first matching device wins, an alias does not hide the auto
   assert.equal(deviceKey({ deviceLabel: 'anything' }, {}), 'other', 'no devices configured');
 });
 
+test('compact retained pop counts survive slimming without duplicating full events', () => {
+  const raw = { ...rawById(900102), pops: 4, popEvents: [], popCauses: { 'scrolls-copies': 2 } };
+  assert.deepEqual(slim(raw, config).popKinds, raw.popCauses);
+  assert.deepEqual(slim({ ...raw, popEvents: [{ kind: 'flicker-pop' }] }, config).popKinds, { 'flicker-pop': 1 });
+});
+
 test('viewKey joins sig, print and chart, leaving out what is missing', () => {
   assert.equal(viewKey({ sig: '23∞', print: 'chain', chart: 'disc' }), '23∞ · chain · disc');
   assert.equal(viewKey({ sig: '23∞', chart: 'disc' }), '23∞ · disc');
@@ -384,6 +390,82 @@ test('slim: old cause texts are put in the page\'s words; worst sharpness; unkno
   assert.equal(normalizeCauseKey('the picture came late'), 'shown-held');
   assert.equal(normalizeCauseKey('handed over 9.1 ms after the frame\'s time'), 'handover');
   assert.equal(normalizeCauseKey('something new'), 'something new');
+});
+
+// One signature, different drawings or panes. A camera-only change
+// should preserve the final view. A boundary belongs to the old view.
+test('slim identifies the visible Surface drawing and chooses its address at boundaries', () => {
+  const base = { sig: '×', print: 'jets', mode: 'surface', chart: 'globe' };
+  const boy = 'k=x&print=jets&tab=surface&sv=boy', roman = boy.replace('boy', 'roman');
+  const read = opts => slim({ ...base, ...opts }, config);
+  const turn = read({ startUrlHash: boy + '&eye=0_0_1', urlHash: boy + '&eye=1_0_2' });
+  assert.equal(turn.surfaceView, 'boy');
+  assert.equal(turn.url, boy + '&eye=1_0_2');
+  const leaving = read({ reason: 'surface-view', startUrlHash: boy, urlHash: roman });
+  assert.equal(leaving.surfaceView, 'boy');
+  assert.equal(leaving.url, boy);
+  assert.equal(slim(leaving, config).surfaceView, 'boy');
+  const last = read({ reason: 'surface-view', startUrlHash: boy, urlHash: boy + '&eye=1_0_2',
+    diagnostics: { surfaceView: 'boy' } });
+  assert.equal(last.url, boy + '&eye=1_0_2');
+  assert.equal(read({ reason: 'surface-view', startUrlHash: boy, urlHash: roman,
+    diagnostics: { surfaceView: 'boy' } }).url, boy);
+  // A stale address can still point at Pattern and its stored choice.
+  for (const stale of ['k=x&print=jets&sv=boy', 'k=x&print=jets&tab=pattern&sv=roman']) {
+    const fixed = read({ urlHash: stale + '&eye=1_0_2', diagnostics: { surfaceView: 'roman' } });
+    assert.equal(fixed.url, 'k=x&print=jets&eye=1_0_2&tab=surface&sv=roman');
+    assert.equal(slim(fixed, config).url, fixed.url);
+  }
+  const next = read({ startUrlHash: boy, urlHash: roman, diagnostics: { surfaceView: 'roman' } });
+  assert.equal(next.surfaceView, 'roman');
+  assert.equal(next.url, roman);
+  const figure = read({ urlHash: roman, diagnostics: { surfaceView: 'figure' } });
+  assert.equal(figure.surfaceView, 'figure');
+  assert.doesNotMatch(figure.url, /sv=/);
+  assert.equal(read({ urlHash: boy, diagnostics: { surfaceView: 'private value' } }).surfaceView, 'boy');
+  const legacy = read({ urlHash: 'k=x&print=jets' });
+  assert.equal(slim(legacy, config).url, legacy.url);
+  for (const state of [{ mode: 'zip' }, { mode: 'unfold' }, { decomposing: true }, { mode: 'pattern', decomposing: true }]) {
+    assert.equal(read({ ...state, urlHash: roman }).surfaceView, 'figure');
+  }
+  assert.equal(read({ mode: 'pattern', urlHash: 'k=x&print=jets&sv=roman' }).surfaceView, undefined);
+  const split = read({ mode: 'pattern', decomposing: true, urlHash: roman, diagnostics: { surfaceView: 'figure' } });
+  assert.equal(split.surfaceView, 'figure');
+  assert.equal(split.url, roman, 'Cut leaves the stored choice intact');
+  for (const saved of ['dec=1', 'zip=0', 'unf=0.6']) {
+    const urlHash = roman + '&' + saved;
+    assert.equal(read({ urlHash, diagnostics: { surfaceView: 'figure' } }).url, urlHash);
+  }
+  const cut = { mode: 'pattern', decomposing: true, urlHash: 'k=x&print=jets&sv=roman&dec=1', vp: '443x771' };
+  assert.equal(read(cut).surfaceView, undefined, 'a phone can show Cut in Pattern alone');
+  assert.equal(slim(read(cut), config).surfaceView, undefined);
+  for (const evidence of [{ vp: '1376x894' }, { actions: ['surface-turn'] },
+    { anomalies: [{ kind: 'cut-band-jagged' }] }, { diagnostics: { surfaceView: 'figure' } }]) {
+    assert.equal(read({ ...cut, ...evidence }).surfaceView, 'figure');
+  }
+  for (const opts of [{ primaryAction: 'surface-turn' }, { diagnostics: { surfaceView: 'boy' } }, { reason: 'tab' }]) {
+    const jets = read({ mode: 'pan', ui: { mainTab: 'pattern' }, startUrlHash: boy, urlHash: 'k=x&print=jets&sv=boy', ...opts });
+    assert.equal(jets.surfaceView, 'boy');
+    assert.equal(jets.url, boy);
+  }
+  const back = read({ mode: 'pan', reason: 'tab', ui: { mainTab: 'surface' }, startUrlHash: 'k=x&print=jets&sv=boy', urlHash: boy });
+  assert.equal(back.surfaceView, undefined);
+  assert.equal(back.url, 'k=x&print=jets&sv=boy');
+  const mixed = read({ startUrlHash: boy, urlHash: roman });
+  assert.equal(mixed.surfaceMixed, true);
+  assert.equal(mixed.url, '');
+  assert.equal(slim(mixed, config).surfaceMixed, true);
+  assert.equal(read({ startUrlHash: boy, urlHash: boy, trace: [{ op: 'surface-view', to: 'roman' }] }).surfaceMixed, true);
+  assert.equal(read({ urlHash: roman, actions: ['surface-views', 'surface-turn'] }).surfaceView, 'roman');
+});
+
+test('slim preserves the outgoing chart or pane over an incoming hash for the same print', () => {
+  const disc = 'k=3333&print=jets', uhp = disc + '&chart=uhp', surface = disc + '&tab=surface';
+  const read = opts => slim({ sig: '3333', print: 'jets', mode: 'pattern', chart: 'disc', ...opts }, config);
+  assert.equal(read({ startUrlHash: disc, urlHash: uhp }).url, disc);
+  assert.equal(read({ startUrlHash: uhp, urlHash: disc, chart: 'uhp' }).url, uhp);
+  assert.equal(read({ startUrlHash: disc, urlHash: surface }).url, disc);
+  assert.equal(read({ startUrlHash: surface, urlHash: disc, mode: 'surface' }).url, surface);
 });
 
 test('slim counts the skips of the last second before the page was hidden or closed', () => {

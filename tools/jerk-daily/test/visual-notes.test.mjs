@@ -272,6 +272,62 @@ test('a spoken spherical triple can match a reordered recording in the named cha
   assert.equal(classify('Projective disc on the torus.').viewParts.chart, 'proj');
 });
 
+// The same signature, camera gesture and active window can span several
+// drawings. A different camera alone is still a turn of the same one.
+test('named drawings and their evidence stay together through nearby camera turns', () => {
+  const base = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  const drawing = (id, sv, opts = {}) => ep(id, { mode: 'surface', sig: '×', chart: 'globe', primaryAction: 'surface-turn',
+    urlHash: 'k=x&print=jets&tab=surface&eye=' + id + '_0_1' + (sv ? '&sv=' + sv : ''), ...opts });
+  const first = drawing(1, 'boy', { ts: ts - 4000 });
+  const also = drawing(2, 'boy', { ts: ts - 15000 });
+  const other = drawing(3, 'roman', { anomalies: [{ kind: 'blank-screen' }] });
+  const figure = drawing(4, '', { anomalies: [{ kind: 'blank-screen' }] });
+  const report = (words, rows) => join(words, rows, { visualBaselines: base });
+  const words = 'There is a black screen while rotating Boy’s surface.';
+  const safe = report(words, [other, first, also, figure]);
+  assert.equal(safe.episodeId, 1);
+  assert.equal(safe.surfaceView, 'boy');
+  assert.equal(safe.caught, 'no');
+  assert.equal(report(words, [other, figure]).caught, 'no-telemetry');
+  const close = report('There is a black screen while rotating the surface view.', [first, { ...other, ts: ts - 20000 }]);
+  assert.equal(close.episodeId, 1);
+  assert.equal(close.caught, 'no');
+  assert.equal(report('There is a black screen on the Roman surface.', [first, other]).caught, 'yes');
+  const moved = report('The picture pops while rotating Boy’s surface.', [first, { ...also, popKinds: { 'thickness-pop': 1 } }, other]);
+  assert.deepEqual(moved.evidenceEpisodes.sort(), [1, 2]);
+  assert.equal(moved.caught, 'yes');
+  assert.equal(report('There is a black screen on the globe.', [other]).caught, 'no-telemetry');
+  const saved = drawing(5, 'boy', { mode: 'pattern', primaryAction: 'turn', urlHash: 'k=x&sv=boy&print=jets' });
+  assert.equal(report(words, [saved]).caught, 'no-telemetry');
+  const mixed = drawing(6, 'roman', { startUrlHash: first.url, anomalies: [{ kind: 'blank-screen' }] });
+  assert.equal(report(words, [mixed]).caught, 'no-telemetry');
+  const ambiguous = report('There is a black screen in the Surface view.', [mixed]);
+  assert.equal(ambiguous.caught, 'partly');
+  assert.equal(ambiguous.surfaceMixed, true);
+  assert.equal(ambiguous.url, null);
+  assert.equal(classify('The Klein bottle drawing looks blurry.').surfaceView, 'bottle');
+  assert.equal(classify('The Klein bottle drawing looks blurry.').viewParts.chart, null);
+  assert.equal(classify('The Klein disc looks blurry.').viewParts.chart, 'klein');
+  assert.equal(classify('The flat plane on the Klein bottle looks blurry.').surfaceView, undefined);
+  assert.equal(classify('The torus looks blurry.').surfaceView, undefined);
+});
+
+// A compressed viewport can show just one pane even while Cut is open.
+test('Cut keeps a hidden pane from answering for a visible one on phones', () => {
+  const base = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  const cut = (mode, opts = {}) => ep(1, { mode, decomposing: true, vp: '443x771', anomalies: [{ kind: 'blank-screen' }],
+    urlHash: 'k=2*32&print=jets&dec=1' + (mode === 'surface' ? '&tab=surface' : ''), ...opts });
+  const report = (name, row) => join('There is a black screen in the ' + name + '.', [row], { visualBaselines: base });
+  const surface = 'Surface view', disc = 'Poincaré disc';
+  assert.equal(report(surface, cut('pattern')).caught, 'no-telemetry');
+  assert.equal(report(disc, cut('surface')).caught, 'no-telemetry');
+  assert.equal(report(disc, cut('pattern')).caught, 'yes');
+  assert.equal(report(surface, cut('surface')).caught, 'yes');
+  for (const opts of [{ vp: '1376x894' }, { diagnostics: { surfaceView: 'figure' } }, { primaryAction: 'surface-turn' }]) {
+    assert.equal(report(surface, cut('pattern', opts)).caught, 'yes');
+  }
+});
+
 test('a blocky handle is surface geometry, independent of the raster sharpness of the pattern', () => {
   const handle = 'In the unfolding view, the shape for OX, the handle is quite blocky.';
   const surface = ep(3, { sig: 'o×', mode: 'surface', primaryAction: 'surface-turn', ts: ts - 7000,
@@ -341,6 +397,8 @@ test('a garbled repeated star requires the actual cut, never an unrelated signat
   assert.equal(joined.hints.view, 'o∗');
   assert.equal(joined.episodeId, 52);
   assert.equal(joined.viewParts.sig, 'o**');
+  assert.equal(join(words, [{ ...cut, act: 'cut-select', acts: ['cut-select', 'cut'] }]).episodeId, 52);
+  assert.equal(join(words, [{ ...cut, act: 'cut-select', acts: ['cut-select'] }]).episodeId, undefined);
   for (const rows of [[{ ...cut, sig: 'o*3' }], [{ ...cut, act: 'slide' }], [cut, { ...cut, id: 53, sig: 'o*2' }]]) {
     assert.equal(join(words, rows).episodeId, undefined);
   }

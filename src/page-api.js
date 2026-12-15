@@ -5,7 +5,7 @@ import { perf, playTrace, createDomTraceDrivers } from './perf.js';
 import { defineFlag, flag, setFlags, resetFlags, getFlags, flagDefs } from './flags.js';
 import { defineKnob, knob, setKnob, setKnobs, forceKnobs, clearForcedKnobs, getKnobs, knobDefs } from './knobs.js';
 import { registerApi, extendApi, attachApi } from './api.js';
-import { cutsOf, piecesOf, sigOf, sigText } from './model.js';
+import { cutsOf, piecesOf, sigOf, sigText, endTokens } from './model.js';
 import { bandOf } from './weave.js';
 import { partOf, crossOf } from './weaving.js';
 import { figureDiscs, discsMeeting } from './commas.js';
@@ -352,6 +352,7 @@ export function installPageApi(deps) {
     search: INITIAL_SEARCH,
     hash: INITIAL_HASH,
     resetMetrics: () => meter.resetReproMetrics(),
+    getFidelity: meter.fidelityApi().get,
     getSync: () => syncStats(),
     getLatency: () => latencyMeter.stats(),
     getPerfSummary: (n) => perf.summary(n),
@@ -367,12 +368,33 @@ export function installPageApi(deps) {
     },
     setDecompose: (on) => setDecompose(on),
     setMain: (tab) => setMain(tab),
+    getMainTab,
+    isShown2, isShown3: deps.isShown3,
+    surfaceViews: deps.surfaceViews,
+    cutSelection: () => getSel().map(endTokens(getModel()).of).join(''),
+    chooseEnd: token => {
+      if (token === 'clear') { choose(null); return true; }
+      const end = endTokens(getModel()).end(token);
+      if (!end) return false;
+      choose(end);
+      return true;
+    },
+    applyCut: () => {
+      if ($('cut').disabled || getZipView()?.isOpen() || getUnfView()?.isOpen()) return false;
+      cutNow();
+      return getSel().length === 0;
+    },
+    guests: {
+      zip: { open: () => zipUp(), close: () => getZipView()?.close(), isOpen: () => !!getZipView()?.isOpen() },
+      unfold: { open: () => unfoldUp(), close: () => getUnfView()?.close(), isOpen: () => !!getUnfView()?.isOpen() },
+    },
     setPrint: (kind) => setPrint(kind, true),
     setChart: (kind) => setChart(kind),
     setJetsLook: (name) => fluid.setJetsLook(name),
     setPlay: (on) => goOn(!!on),
     getPatternEl: () => $('c2'),
-    getSurfaceEl: () => $('c3'),
+    // Zip receives gestures on its own canvas. Unfold listens on c3.
+    getSurfaceEl: () => getZipView()?.isOpen() ? $('zipc') : $('c3'),
     getCardsEl: () => $('cards'),
     getPlayBtn: () => $('go2'),
   });

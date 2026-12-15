@@ -18,6 +18,13 @@ fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 const WRITE_KEY = 'dashboard-test-write-key-7d';
 const keysSeen = [];
 
+function popCausesOf(list, counts = {}) {
+  for (const ep of list) {
+    for (const { kind } of (ep.popEvents || [])) counts[kind] = (counts[kind] || 0) + 1;
+  }
+  return counts;
+}
+
 function makeMockStore() {
   const now = Date.now();
   const h = 3600 * 1000;
@@ -179,7 +186,7 @@ function makeMockStore() {
         { tRelMs: 3200, kind: 'cadence-jerk-pop', mode: 'zoom', score: 2.7 },
         { tRelMs: 3260, kind: 'feature-label-jump', score: 215, thresh: 64 },
         { tRelMs: 3395, kind: 'clocks-copies', copies: 1, score: 0.3 },
-        { tRelMs: 3400, kind: 'scrolls-copies', copies: 4, score: 0.5 },
+        { tRelMs: 3400, kind: 'scrolls-copies', copies: 4, gained: 3, lost: 1, px: 10.5, score: 0.5 },
         // The anomaly ring lost this entry. Do not conflate it with the earlier clip.
         { tRelMs: 4500, kind: 'viewport-clip', source: 'canvas', pane: 'surface', edge: 'top', offsetPx: 24 },
       ],
@@ -187,6 +194,7 @@ function makeMockStore() {
         { tRelMs: 2800, kind: 'quality-switch', score: 0.11, thresh: 0.12, dL: 0.03, dHF: 0.05, dFine: 0.08, speedPx: 9.0, ppt: 1.95, reason: 'below-threshold' },
       ],
       diagnostics: {
+        copyChecks: 0, unalignedChecks: 0, layoutChecks: 9, figureChecks: 173,
         panDrift: { v: 1, samples: 12, wheelSamples: 8, skipped: 3, flagged: 1,
           maxErrorPx: 5, maxDxPx: -3, maxDyPx: 4 },
         longTaskCount: 1,
@@ -567,6 +575,7 @@ function makeMockStore() {
     const onlyBlurry = qs.get('onlyBlurry') === '1';
     const onlyGhosting = qs.get('onlyGhosting') === '1';
     const anomalyKind = qs.get('anomalyKind');
+    const popKind = qs.get('popKind');
     const onlyAnomalies = qs.get('onlyAnomalies') === '1';
     const onlyIssues = qs.get('onlyIssues') === '1';
     const bucketFrom = qs.get('bucketFrom') ? Number(qs.get('bucketFrom')) : null;
@@ -602,6 +611,7 @@ function makeMockStore() {
       if (onlyBlurry && !['soft', 'blurry'].includes(ep.fidWorstGrade || ep.fidGrade || '')) return false;
       if (onlyGhosting && !((ep.ghostMax || 0) >= 0.40)) return false;
       if (anomalyKind && !ep.anomalies?.some(an => an.kind === anomalyKind)) return false;
+      if (popKind && !ep.popEvents?.some(pop => pop.kind === popKind)) return false;
       if (onlyAnomalies && !((ep.anomalyCount || 0) > 0 || (ep.blankFrames || 0) > 0)) return false;
       if (onlyIssues && !(ep.skips > 0 || (ep.pops || 0) > 0 || (ep.tierChanges || 0) > 0 || ['soft', 'blurry'].includes(ep.fidWorstGrade || ep.fidGrade || '') || (ep.ghostMax || 0) >= 0.40 || (ep.anomalyCount || 0) > 0 || (ep.blankFrames || 0) > 0)) return false;
       if (bucketFrom !== null && ep.ts < bucketFrom) return false;
@@ -750,6 +760,7 @@ function makeMockStore() {
       if (ep.skips > 0) cg.skippedEpisodes++; else cg.smoothEpisodes++;
       cg.skips += ep.skips;
       cg.pops += ep.pops || 0;
+      cg.popCauses = popCausesOf([ep], cg.popCauses);
       cg.tierChanges += ep.tierChanges || 0;
       cg.maxPopScore = Math.max(cg.maxPopScore, ep.maxPopScore || 0);
       if (ep.fidWorstPpt) cg.worstPpt = Math.max(cg.worstPpt || 0, ep.fidWorstPpt);
@@ -872,6 +883,7 @@ function makeMockStore() {
         maxGhostScore,
         maxGhostStepPx,
         anomalyKinds,
+        popCauses: popCausesOf(list),
         skipBreakdown,
         worstPpt,
         totalFrames,
@@ -1071,7 +1083,8 @@ async function run() {
       else list.sort((a, b) => b.ts - a.ts);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       const episodes = u.searchParams.get('compact') === '1'
-        ? list.map(({ diagnostics: d, ...ep }) => ({ ...ep, ui: d?.ui, loadContext: d?.loadContext, panDrift: d?.panDrift,
+        ? list.map(({ diagnostics: d, popEvents, ...ep }) => ({ ...ep, ui: d?.ui, loadContext: d?.loadContext, panDrift: d?.panDrift,
+          popCauses: popCausesOf([{ popEvents }]), transportTrim: d?.transportTrim,
           longTasks: d?.longTaskCount, maxLongTaskMs: d?.maxLongTaskMs }))
         : list;
       res.end(JSON.stringify({ total: list.length, limit: 100, offset: 0, episodes }));
@@ -1364,8 +1377,10 @@ async function run() {
 
     const rows = await page.locator('#inspector-body .trace-item').allTextContents();
     assert.equal(rows.filter(r => r.includes('VISUAL POP + ANOMALY')).length, 4);
-    assert.ok(rows.some(r => r.includes('VISUAL POP (clocks-copies)') && r.includes('Clocks · 1 missing copy')));
-    assert.ok(rows.some(r => r.includes('VISUAL POP (scrolls-copies)') && r.includes('Scrolls · 4 missing copies')));
+    assert.ok(rows.some(r => r.includes('VISUAL POP (clocks-copies)') && r.includes('Clocks · 1 changed copy') && !r.includes('appeared')));
+    assert.ok((await page.locator('body').innerText()).includes('copy comparisons=0 (0 unaligned)'));
+    assert.ok((await page.locator('body').innerText()).includes('layout pairs=9, figure checks=173'));
+    assert.ok(rows.some(r => r.includes('VISUAL POP (scrolls-copies)') && r.includes('Scrolls · 4 changed copies · 3 appeared, 1 disappeared · largest 10.5 CSS px')));
     for (const [kind, fields] of [
       ['feature-label-jump', ['215 px', 'channel=label', 'copies=2']],
       ['cut-band-jagged', ['2 of 4 bands jagged', 'band error 2.8 CSS px']],
@@ -1583,6 +1598,7 @@ async function run() {
     await page.click('#tab-panel-operations tr[data-inspect-id="101"]');
     await page.waitForSelector('#inspector-backdrop.open #inspector-load');
     assert.match(await page.textContent('#inspector-body'), /Full trace unavailable/);
+    assert.match(await page.textContent('#inspector-body'), /Clocks copy change/);
     assert.equal(await page.textContent('#inspector-load'), loadText);
     assert.equal(await page.textContent('#inspector-pan'), panText);
     assert.match(await page.textContent('#inspector-body'), /motion gap 3.25 CSS px.*at rest 0.5 CSS px/);

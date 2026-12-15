@@ -7,6 +7,7 @@ export const MAX_BODY_BYTES = 64 * 1024;
 export const DEFAULT_LIMIT = 100;
 export const MAX_LIMIT = 500;
 export const EXPORT_MAX_LIMIT = 1000;
+export const MAX_POP_EVENTS = 32;
 
 export const WINDOW_MS = {
   '1h': 60 * 60 * 1000,
@@ -20,6 +21,10 @@ export function sanitizeStr(val, maxLen = 128) {
   if (val === null || val === undefined) return '';
   if (typeof val === 'object') return '';
   return String(val).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, maxLen);
+}
+
+export function sanitizeSurfaceView(id) {
+  return typeof id === 'string' && /^[a-z][a-z0-9-]{0,23}$/.test(id) ? id : '';
 }
 
 export function sanitizeHash(val, maxLen = 1024) {
@@ -556,9 +561,8 @@ function sanitizeTrace(raw) {
   return out;
 }
 
-// Keep measurements attached to both the pop and the anomaly. Only the
-// latter is available on compact episode reads. Do not forward arbitrary
-// properties supplied by a client.
+// Keep measurements on both histories. The companion record can be
+// sampled out in a burst. Keep rendering paths as short tags, never URLs.
 function visualEvidence(event) {
   const clean = {};
   for (const name of ['mode', 'source', 'pane', 'edge', 'channel', 'direction']) {
@@ -568,53 +572,62 @@ function visualEvidence(event) {
     'heldFrames', 'durationMs', 'meanStepPx', 'dtMs', 'missedFrames', 'dP', 'prevStepPx', 'emaPx']) {
     if (Number.isFinite(event[name])) clean[name] = round3(clampNum(event[name], -1000000, 10000000, 0));
   }
+  for (const name of ['renderPathFrom', 'renderPathTo', 'fromPath', 'toPath']) {
+    if (typeof event[name] === 'string' && /^[a-z0-9_-]{1,24}$/i.test(event[name])) clean[name] = event[name];
+  }
+  for (const name of ['flicker', 'headingJump', 'freezeJump', 'impulseJump', 'sawtooth']) {
+    if (typeof event[name] === 'boolean') clean[name] = event[name];
+  }
   return clean;
 }
 
-function sanitizePopEvents(raw) {
-  if (!Array.isArray(raw)) return [];
-  const out = [];
-  for (let i = 0; i < raw.length && out.length < 32; i++) {
-    const ev = raw[i];
-    if (!isPlainObject(ev)) continue;
-    out.push({
-      tRelMs: clampInt(ev.tRelMs ?? ev.t ?? 0, 0, 86400000, 0),
-      ...(ev.ts !== undefined ? { ts: clampInt(ev.ts, 0, 9999999999999, 0) } : {}),
-      kind: sanitizeStr(ev.kind || 'visual-jump', 48) || 'visual-jump',
-      score: round2(clampNum(ev.score ?? 0, 0, 100, 0)),
-      thresh: round2(clampNum(ev.thresh ?? 0, 0, 100, 0)),
-      dL: round2(clampNum(ev.dL ?? 0, 0, 10, 0)),
-      dHF: round2(clampNum(ev.dHF ?? 0, 0, 10, 0)),
-      dFine: round2(clampNum(ev.dFine ?? 0, 0, 10, 0)),
-      speedPx: round1(clampNum(ev.speedPx ?? 0, 0, 100000, 0)),
-      ...(ev.ppt !== null && ev.ppt !== undefined ? { ppt: round2(clampNum(ev.ppt, 0, 1000, 0)) } : {}),
-      ...(ev.tier !== undefined ? { tier: clampInt(ev.tier, -10, 100, 0) } : {}),
-      ...(ev.abrupt ? { abrupt: true } : {}),
-      ...visualEvidence(ev),
-    });
-  }
-  return out;
+const POP_COLOR_FIELDS = ['dFg', 'dSat', 'dRimL', 'dRimSat', 'dRimC', 'dInk', 'dOpp', 'blkColorDelta', 'dOuterRimC', 'd2Fine'];
+
+// Some older samples have a measurement but no detector name. Only an
+// actual reading can promote an unnamed record to a counted visual jump.
+function hasPopMeasurement(ev) {
+  return ['score', 'dL', 'dHF', 'dFine'].some(k => Number.isFinite(clampNum(ev[k], -10, 100000, NaN)))
+    || POP_COLOR_FIELDS.some(k => Number.isFinite(ev[k]))
+    || ['px', 'copies', 'lost', 'gained', 'offsetPx', 'cv', 'zeroFrac'].some(k => Number.isFinite(ev[k]));
 }
 
-function sanitizeNearMissPops(raw) {
+// The comparison shader reports magnitudes. The appearance detector
+// reports signed changes, including a loss of foreground or rim contrast.
+function sanitizePopEvents(raw, near = false) {
   if (!Array.isArray(raw)) return [];
   const out = [];
-  for (let i = 0; i < raw.length && out.length < 16; i++) {
-    const ev = raw[i];
+  const cap = near ? 16 : MAX_POP_EVENTS;
+  for (const ev of raw) {
+    if (out.length >= cap) break;
     if (!isPlainObject(ev)) continue;
-    out.push({
+    const kind = typeof ev.kind === 'string' ? sanitizeStr(ev.kind, 48) : '';
+    if (!kind && !hasPopMeasurement(ev)) continue;
+    const clean = {
       tRelMs: clampInt(ev.tRelMs ?? ev.t ?? 0, 0, 86400000, 0),
       ...(ev.ts !== undefined ? { ts: clampInt(ev.ts, 0, 9999999999999, 0) } : {}),
-      kind: sanitizeStr(ev.kind || 'visual-jump', 48) || 'visual-jump',
-      score: round2(clampNum(ev.score ?? 0, 0, 100, 0)),
-      thresh: round2(clampNum(ev.thresh ?? 0, 0, 100, 0)),
-      dL: round2(clampNum(ev.dL ?? 0, 0, 10, 0)),
-      dHF: round2(clampNum(ev.dHF ?? 0, 0, 10, 0)),
-      dFine: round2(clampNum(ev.dFine ?? 0, 0, 10, 0)),
-      speedPx: round1(clampNum(ev.speedPx ?? 0, 0, 100000, 0)),
-      suppressed: !!ev.suppressed,
-      reason: sanitizeStr(ev.reason || '', 32),
-    });
+      kind: kind || 'visual-jump',
+      score: round3(clampNum(ev.score, 0, 100000)),
+      thresh: round3(clampNum(ev.thresh, 0, 100000)),
+      dL: round3(clampNum(ev.dL, -10, 10)),
+      dHF: round3(clampNum(ev.dHF, -10, 10)),
+      dFine: round3(clampNum(ev.dFine, -10, 10)),
+      speedPx: round1(clampNum(ev.speedPx, 0, 100000)),
+      ...(ev.ppt !== null && ev.ppt !== undefined ? { ppt: round2(clampNum(ev.ppt, 0, 1000)) } : {}),
+      ...visualEvidence(ev),
+    };
+    for (const field of POP_COLOR_FIELDS) {
+      if (Number.isFinite(ev[field])) clean[field] = round3(clampNum(ev[field], -10, 10));
+    }
+    if (Number.isFinite(ev.cv)) clean.cv = round3(clampNum(ev.cv, 0, 100));
+    if (Number.isFinite(ev.zeroFrac)) clean.zeroFrac = round3(clampNum(ev.zeroFrac, 0, 1));
+    if (near) {
+      clean.suppressed = !!ev.suppressed;
+      clean.reason = sanitizeStr(ev.reason || '', 32);
+    } else {
+      if (ev.tier !== undefined) clean.tier = clampInt(ev.tier, -10, 100);
+      if (ev.abrupt) clean.abrupt = true;
+    }
+    out.push(clean);
   }
   return out;
 }
@@ -702,6 +715,17 @@ function sanitizeAnomalies(raw, cap = 24) {
       severity,
       ...visualEvidence(an),
     };
+    // Preserve the triggering sample, which may differ from the final
+    // picture of an episode. The page reports sharpness to four places.
+    for (const name of ['topBlackFrac', 'botBlackFrac']) {
+      if (Number.isFinite(an[name])) clean[name] = round3(clampNum(an[name], 0, 1));
+    }
+    for (const name of ['topSharpness', 'botSharpness', 'centerSharpness', 'edgeSharpness', 'imgSharpness', 'topBlurRatio']) {
+      if (Number.isFinite(an[name])) clean[name] = Math.round(clampNum(an[name], 0, 1000) * 10000) / 10000;
+    }
+    for (const name of ['worstPpt', 'atlasPpt', 'score', 'thresh']) {
+      if (Number.isFinite(an[name])) clean[name] = round3(clampNum(an[name], 0, 100000));
+    }
     if (kind === 'disc-rim-gap') {
       for (const name of ['gapPx', 'restGapPx']) {
         if (Number.isFinite(an[name])) clean[name] = round3(clampNum(an[name], 0, 100000));
@@ -712,7 +736,7 @@ function sanitizeAnomalies(raw, cap = 24) {
     }
     const numFields = [
       'ppt', 'simPpt', 'ghostMax', 'stepPx', 'copies', 'velPxPerSec', 'drawHz',
-      'centerBlurRatio', 'centerSharpness', 'edgeSharpness', 'lumaMean', 'lumaStd',
+      'centerBlurRatio', 'lumaMean', 'lumaStd',
       'prevLumaStd', 'blackFrac', 'whiteFrac', 'flatFrac', 'seamScore', 'ms',
       'tierChanges', 'durationMs', 'code',
       'cv', 'zeroFrac', 'maxStepPx', 'meanStepPx', 'streak',
@@ -941,11 +965,11 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   );
 
   const fidRaw = isPlainObject(raw.fidelity) ? raw.fidelity : {};
-  const pops = clampInt(raw.pops ?? 0, 0, 1000000, 0);
-  const totalPops = clampInt(raw.totalPops ?? raw.total_pops ?? pops, 0, 100000000, pops);
-  const popReadbacks = clampInt(raw.popReadbacks ?? raw.pop_readbacks ?? fidRaw.readbacks ?? 0, 0, 100000000, 0);
   const popEvents = sanitizePopEvents(raw.popEvents ?? raw.pop_events);
-  const nearMissPops = sanitizeNearMissPops(raw.nearMissPops ?? raw.near_miss_pops ?? fidRaw.nearMissPops);
+  const pops = Math.max(popEvents.length, clampInt(raw.pops ?? 0, 0, 1000000, 0));
+  const totalPops = clampInt(raw.totalPops ?? raw.total_pops ?? pops, pops, 100000000, pops);
+  const popReadbacks = clampInt(raw.popReadbacks ?? raw.pop_readbacks ?? fidRaw.readbacks ?? 0, 0, 100000000, 0);
+  const nearMissPops = sanitizePopEvents(raw.nearMissPops ?? raw.near_miss_pops ?? fidRaw.nearMissPops, true);
   const tierEvents = sanitizeTierEvents(raw.tierEvents ?? raw.tier_events);
   const tierVal = clampInt(raw.tier ?? 0, -10, 100, 0);
   let tierMin = clampInt(raw.tierMin ?? raw.tier_min ?? tierVal, -10, 100, tierVal);
@@ -966,7 +990,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...popEvents.map((p) => p.score || 0),
     ...nearMissPops.map((n) => n.score || 0)
   );
-  const maxPopScore = Math.round(clampNum(maxPopScoreRaw, 0, 100, 0) * 1000) / 1000;
+  const maxPopScore = round3(clampNum(maxPopScoreRaw, 0, 100000));
   const fidGrade = sanitizeGrade(raw.fidGrade ?? raw.fid_grade ?? fidRaw.grade, '');
   const fidWorstGrade = sanitizeGrade(raw.fidWorstGrade ?? raw.fid_worst_grade ?? fidRaw.worstGrade ?? fidGrade, fidGrade);
   const rawPpt = raw.fidPpt ?? raw.fid_ppt ?? fidRaw.ppt;
@@ -1231,6 +1255,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     if (pv.print) out.print = sanitizeStr(pv.print, 64);
     if (pv.chart) out.chart = sanitizeStr(pv.chart, 64);
     if (pv.mode) out.mode = sanitizeStr(pv.mode, 32);
+    if (sanitizeSurfaceView(pv.surfaceView)) out.surfaceView = pv.surfaceView;
     if (pv.mainTab) out.mainTab = sanitizeStr(pv.mainTab, 16);
     if (pv.zoom !== undefined && Number.isFinite(Number(pv.zoom))) out.zoom = round2(clampNum(pv.zoom, 0.001, 10000, 1));
     if (pv.reason) out.reason = sanitizeStr(pv.reason, 24);
@@ -1424,7 +1449,16 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const panDrift = sanitizePanDrift(diagRaw.panDrift);
   const transportTrim = sanitizeTransportTrim(diagRaw.transportTrim);
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
+  const copyChecks = clampInt(diagRaw.copyChecks, 0, 1000000, 0);
   const cleanDiagnostics = {
+    ...(Number.isInteger(diagRaw.copyChecks) && diagRaw.copyChecks >= 0 ? {
+      copyChecks, unalignedChecks: clampInt(diagRaw.unalignedChecks, 0, copyChecks, 0),
+      ...(Number.isInteger(diagRaw.layoutChecks) && Number.isInteger(diagRaw.figureChecks) ? {
+        layoutChecks: clampInt(diagRaw.layoutChecks, 0, 1000000, 0),
+        figureChecks: clampInt(diagRaw.figureChecks, 0, 1000000000, 0),
+      } : {}),
+    } : {}),
+    ...(sanitizeSurfaceView(diagRaw.surfaceView) ? { surfaceView: diagRaw.surfaceView } : {}),
     ...(transportTrim ? { transportTrim } : {}),
     ...(panDrift ? { panDrift } : {}),
     ...(loadContext ? { loadContext } : {}),

@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createReproRunner } from '../src/repro.js';
-import { formatReproReport, recordingResult, sanitizeEpisodeFixture } from '../tools/repro-episode.mjs';
+import { listed } from '../src/surface-views.js';
+import { buildTargetUrl, formatReproReport, recordingResult, sanitizeEpisodeFixture } from '../tools/repro-episode.mjs';
 
 const trim = { v: 1, reason: 'request', originalBytes: 79000, traceDropped: 1, swipesDropped: 2,
   anomaliesDropped: 3, popsDropped: 4, skipsDropped: 5 };
@@ -16,6 +17,186 @@ const replay = (episode, options = {}) => {
     setTimeout: (cb, ms) => { now += ms; cb(); },
   }).run(episode, { mount: false, settleAfterMs: 0, ...options });
 };
+
+test('replay restores the pane, drawing and guest states without rewinding an open guest', async () => {
+  let now = 0, tab = 'pattern', drawing = 'figure', decomposing = false;
+  const guest = () => {
+    let at = 0.63;
+    return { isOpen: () => at != null, open: () => { at = 0; }, close: () => { at = null; }, pos: () => at };
+  };
+  const guests = { zip: guest(), unfold: guest() };
+  const ids = listed().map(d => d.id).concat('figure');
+  const runner = createReproRunner({
+    now: () => now, requestAnimationFrame: cb => cb(now += 16),
+    setTimeout: (cb, ms) => { now += ms; cb(); },
+    getView: () => ({ decomposing }), setDecompose: on => { decomposing = on; },
+    getMainTab: () => tab, setMain: name => { tab = name; }, guests,
+    surfaceViews: { front: () => drawing, set: id => ids.includes(id) && (drawing = id) },
+  });
+  const run = (op, to) => runner.run({ ...ep, trace: [{ op, to, t: 0, dt: 0 }] }, { mount: false, settleAfterMs: 0 });
+  for (const op of ['zip', 'unfold']) {
+    assert.equal((await run(op, 'open')).parity, 'full');
+    assert.equal(guests[op].pos(), 0.63);
+    assert.equal((await run(op, 'close')).parity, 'full');
+    assert.equal(guests[op].pos(), null);
+    assert.equal((await run(op, 'open')).parity, 'full');
+    assert.equal(guests[op].pos(), 0);
+    await run(op, 'close');
+  }
+  assert.equal((await run('surface-view', ids[0])).status, 'unsupported');
+  assert.equal((await run('tab', 'surface')).parity, 'full');
+  for (const id of ids) {
+    assert.deepEqual((await run('surface-view', id)).executedActions, ['surface-view']);
+    assert.equal(drawing, id);
+  }
+  for (const to of ['on', 'off']) {
+    assert.equal((await run('decompose', to)).parity, 'full');
+    assert.equal(decomposing, to === 'on');
+  }
+  for (const op of ['zip', 'unfold', 'surface-view', 'decompose', 'tab']) {
+    assert.equal((await run(op, 'bad')).status, 'unsupported');
+    assert.equal((await replay({ ...ep, trace: [{ op, to: 'open' }] })).status, 'unsupported');
+  }
+});
+
+test('the entry drawing wins over a stale address but the eye and hidden choice survive', () => {
+  const at = (overrides = {}) => new URLSearchParams(buildTargetUrl('https://example.test/', {
+    startUrlHash: '#k=x&eye=1_2_3&sv=boy', diagnostics: { surfaceView: 'roman' }, ...overrides,
+  }).split('#')[1]);
+  assert.deepEqual([...at().getAll('sv')], ['roman']);
+  assert.equal(at().get('eye'), '1_2_3');
+  assert.equal(at().get('tab'), 'surface');
+  assert.equal(at({ diagnostics: { surfaceView: 'figure' } }).has('sv'), false);
+  for (const state of [{ mode: 'zip' }, { mode: 'unfold' }, { decomposing: true },
+    { diagnostics: {} }, { diagnostics: { surfaceView: 'roman&k=bad' } }]) {
+    assert.equal(at(state).get('sv'), 'boy');
+    assert.equal(at(state).get('tab'), null);
+  }
+});
+
+test('a drawing choice followed by menu dismissal and a drag uses the visible Surface', async () => {
+  let now = 0, drawing = 'boy', shown = true, open = false, toggles = 0, starts = 0;
+  const runner = createReproRunner({
+    now: () => now, requestAnimationFrame: cb => cb(now += 16),
+    setTimeout: (cb, ms) => { now += ms; cb(); }, getMainTab: () => 'pattern', isShown3: () => shown,
+    surfaceViews: { front: () => drawing, set: id => (drawing = id) },
+    document: { getElementById: id => id === 'sv-key' && {
+      getAttribute: () => String(open), click() { open = !open; toggles++; },
+    } },
+    getSurfaceEl: () => ({ dispatchEvent(e) { if (e.type === 'pointerdown') starts++; } }),
+  });
+  const drag = { op: 'surface-drag', t: 20, dt: 60 };
+  const go = trace => runner.run({ ...ep, diagnostics: { surfaceView: 'roman' }, trace }, { mount: false, settleAfterMs: 0 });
+  const choose = { op: 'surface-view', t: 0, dt: 0, to: 'roman' };
+  assert.equal((await go([drag])).status, 'unsupported');
+  assert.equal((await go([choose, { op: 'surface-views', to: 'close', t: 10, dt: 0 }, drag])).parity, 'full');
+  assert.deepEqual([drawing, toggles, open, starts], ['roman', 2, false, 1]);
+  shown = false;
+  for (const op of ['surface-drag', 'surface-turn', 'wheel', 'zoom-pinch']) {
+    assert.equal((await go([{ ...drag, op, target: 'surface' }])).status, 'unsupported');
+  }
+  assert.equal(starts, 1);
+});
+
+test('replay checks each selected end and never invents a cut from an old button press', async () => {
+  let now = 0, ends = '', cuts = 0;
+  const runner = createReproRunner({
+    now: () => now, requestAnimationFrame: cb => cb(now += 16),
+    setTimeout: (cb, ms) => { now += ms; cb(); }, getView: () => ({ decomposing: true }),
+    cutSelection: () => ends,
+    chooseEnd: token => {
+      if (token === 'clear') ends = '';
+      else if (['a', 'A', '0', '1'].includes(token)) ends = ends.includes(token) ? ends.replace(token, '') : (ends + token).slice(-2);
+      else return false;
+      return true;
+    },
+    applyCut() { cuts++; ends = ''; return true; },
+  });
+  const press = { op: 'cut', label: 'cut' };
+  const select = (cutId, to) => ({ op: 'cut-select', cutId, to: 's=' + to });
+  const apply = { op: 'cut', label: 'apply', cutId: '01' };
+  const startUrlHash = 'k=o**&p=aAd.dbc&c=2_0_1&dec=1';
+  const run = (trace, urlHash = startUrlHash + '&s=aA') => runner.run({ ...ep, startUrlHash, urlHash,
+    trace: trace.map((step, i) => ({ ...step, t: i * 10, dt: 0 })) }, { mount: false, settleAfterMs: 0 });
+  assert.equal((await run([press])).parity, 'partial');
+  assert.deepEqual([ends, cuts], ['aA', 0]);
+  assert.equal((await run([press], 'k=o**&p=other&s=aA')).status, 'unsupported');
+  assert.equal((await run([apply])).status, 'unsupported');
+  const exact = await run([select('a', 'A'), select('clear', ''), select('0', '0'), select('1', '01'), apply]);
+  assert.equal(exact.parity, 'full');
+  assert.deepEqual([ends, cuts], ['', 1]);
+  assert.equal((await run([select('x', 'x')])).status, 'unsupported');
+  assert.equal((await run([select('1', '0')])).status, 'unsupported');
+});
+
+test('zero-skip replay reports visual observations separately from unmeasured or trimmed evidence', async () => {
+  let t = 0, n = 0;
+  const runner = createReproRunner({
+    now: () => t, requestAnimationFrame: cb => cb(t += 16),
+    setTimeout: (cb, ms) => { t += ms; cb(); },
+    getFidelity: () => (n++ % 2 === 0
+      ? { generation: n, readbacks: 18, droppedComparisons: 9, copyChecks: 8, unalignedChecks: 3 }
+      : { generation: n === 2 ? 1 : 4, readbacks: 24, droppedComparisons: 11, blankProbes: 1,
+        copyChecks: 25, unalignedChecks: 5, pops: 3, events: [{ kind: 'flicker-pop' }, { kind: 'flicker-pop' }], anomalyCount: 0, anomalies: [] }),
+  });
+  const record = { ...ep, skips: 0, pops: 42, popEvents: [{ kind: 'scrolls-copies' }],
+    nearMissPops: [{ kind: 'ignored' }], fidelity: { blankProbes: 0 } };
+  const go = () => runner.run(record, { mount: false, settleAfterMs: 0 });
+  const first = await go();
+  assert.deepEqual(first.original.visual, { pops: 42, popKinds: ['scrolls-copies'], blankProbes: 0 });
+  assert.deepEqual(first.replay.visual, { pops: 3, popKinds: ['flicker-pop'], anomalyCount: 0, blankProbes: 1,
+    popReadbacks: 6, droppedComparisons: 2, copyChecks: 17, unalignedChecks: 2 });
+  assert.equal((await go()).replay.visual.resetDuringRun, true);
+  const text = formatReproReport(1, 1, record, first);
+  assert.match(text, /Recorded visual checks .*42 pops.*scrolls-copies/);
+  assert.ok(text.includes('17 copy comparisons (2 unaligned)'));
+  assert.match(text, /Replay visual checks .*3 pops.*2 comparisons dropped.*flicker-pop/);
+  assert.doesNotMatch(text, /ignored/);
+  const older = formatReproReport(1, 1, record, { status: 'done', replay: { skips: 0 } });
+  assert.match(older, /Replay visual checks · unavailable/);
+});
+
+test('a recorded entry verifies the loaded view and observes motion after the last input', async () => {
+  const view = { sig: 'oooo', print: 'scrolls', chart: 'disc' };
+  for (const [op, to] of [['print', view.print], ['chart', view.chart], ['orbifold', view.sig]]) {
+    let now = 0;
+    const runner = createReproRunner({
+      now: () => now, requestAnimationFrame: cb => cb(now += 16),
+      setTimeout: (cb, ms) => { now += ms; cb(); }, getView: () => view,
+      getFidelity: () => ({ pops: now >= 2000 ? 1 : 0 }),
+    });
+    const entry = { op, to, t: 0, dt: 0 };
+    const run = (step, maxDurationMs) => runner.run({ ...ep, durationMs: 2001, trace: [step,
+      { op: 'idle', t: 501, dt: 86 }] }, { mount: false, settleAfterMs: 600, maxDurationMs });
+    const full = await run(entry);
+    assert.equal(full.replayedDurationMs, 2001);
+    assert.equal(full.parity, 'full');
+    assert.equal(full.replay.visual.pops, 1);
+    now = 0;
+    const capped = await run(entry, 1500);
+    assert.equal(capped.replayedDurationMs, 1500);
+    assert.equal(capped.parity, 'partial');
+    assert.equal(capped.replay.visual.pops, 0, 'settling after the run cannot add visual observations');
+    assert.equal((await run({ ...entry, t: 1 })).parity, 'full');
+    for (const invalid of [{ to: 'other' }, { chart: 'other' }, { t: 300 }]) {
+      assert.equal((await run({ ...entry, ...invalid })).status, 'unsupported');
+    }
+  }
+});
+
+test('CPU pressure is a caution about timing, independent of action parity and visual observations', async () => {
+  const clean = { status: 'done', parity: 'full', replay: { visual: { pops: 8 } } };
+  const pressure = { diagnostics: { loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious' } } };
+  const busy = { ...clean, hostLoad: { highCpu: true } };
+  assert.equal(recordingResult({}, clean).timingCautions, undefined);
+  assert.deepEqual(recordingResult(pressure, clean).timingCautions, ['recorded-cpu-pressure']);
+  assert.deepEqual(recordingResult({}, busy).timingCautions, ['replay-host-busy']);
+  const both = recordingResult(pressure, busy);
+  assert.deepEqual(both.timingCautions, ['recorded-cpu-pressure', 'replay-host-busy']);
+  assert.equal(both.replay.visual.pops, 8);
+  assert.equal(both.parity, 'full');
+  assert.match(formatReproReport(1, 1, pressure, clean), /Timing uncertain.*recorded-cpu-pressure/);
+});
 
 test('finishing all remaining actions cannot make a trimmed recording complete', async () => {
   const original = await replay(ep);

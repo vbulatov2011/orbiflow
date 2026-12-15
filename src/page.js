@@ -866,8 +866,14 @@ const zipOpenBtn = $('zip-open'), unfOpenBtn = $('unf-open');
 const surfaceViews = createSurfaceViews({
   key: $('sv-key'), board: $('sv-board'), stage, getModel: () => m, isDark,
   figureOnly: () => decomposing || !!guestFrame || !!guestFigure || !!(zipView && zipView.isOpen()) || !!(unfView && unfView.isOpen()),
-  redraw: () => { markViewSwitch(); dirty3 = true; request(); }, changed: () => { if (m && !addrQuiet) address(); },
-  swapped: () => fidelity.suppress(450),
+  redraw: () => { markViewSwitch(); dirty3 = true; request(); },
+  changed: () => { if (m && !addrQuiet) address(); },
+  swapped: () => {
+    // The scissors and the guest views can also change the drawing.
+    pageFidelity.getSkipLog()?.onViewChange('surface-view');
+    fidelity.resetMetrics();
+    fidelity.suppress(450);
+  },
   record: (op, detail) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordEvent(op, detail); },
   closeOthers: () => { closePrintMenu(false); closeViewsNote(false); },
 });
@@ -1529,6 +1535,13 @@ function choose(item) {
   else if (sel.some((e) => same(e, item))) sel = sel.filter((e) => !same(e, item));
   else { sel.push(item); if (sel.length > 2) sel.shift(); }
   refreshPreview(); say(); syncCards(); address();
+  // End tokens follow the address alphabet. A tap on the same end
+  // deselects it. Keep the resulting pair too, to check replay.
+  const sl = pageFidelity.getSkipLog();
+  if (sl) {
+    const tok = endTokens(m);
+    sl.recordEvent('cut-select', { cutId: item ? tok.of(item) : 'clear', to: 's=' + sel.map(tok.of).join('') });
+  }
   fluid.setOverlayDirty(true); dirty2 = dirty3 = true; request();
 }
 
@@ -1739,9 +1752,11 @@ function cutNow() {
   if (sel.length !== 2) return;
   finishMoves(); slid = null; aim.loose = true;
   const [x, y] = sel, before = { kind: m.kind, st: m.st, geo: m.geo }, oldPicToDom = fluid.captureOldPicToDom();
+  const selectedEnds = sel.map(endTokens(m).of).join('');
   const oldBase = usesScrollLayout(print.kind) || print.scrollFrame ? scrollBase() : null;
   let r;
   try { r = doCut(m, x, y); } catch (e) { say(String(e.message || e).replace(/^carve: /, ''), 'warn'); return; }
+  pageFidelity.getSkipLog()?.recordEvent('cut', { label: 'apply', cutId: selectedEnds });
   if (oldBase) print.scrollFrame = scrollFrameAfter(before, oldBase, m, tcBase());
   try { print.theta = retie(before, m, print.theta); } catch { /* keep the angles */ }
   if (fluidy()) fluid.ensureDomain(true, oldPicToDom);
@@ -1793,8 +1808,11 @@ function address() {
   let a;
   try { a = fullAddress(); } catch { return; }
   if (a === addrLast) return;
+  const previous = addrLast;
   addrLast = a;
   try { history.replaceState(null, '', '#' + a); } catch { /* ignore */ }
+  // Zip can cover the Surface without another draw of the canvas.
+  if (previous && !addrQuiet) pageFidelity.getSkipLog()?.onAddressChange('#' + previous);
   if (framed) { try { window.parent.postMessage({ type: 'ss-hash', hash: '#' + a.replace(/[^A-Za-z0-9_.=&/-]/g, (ch) => '%' + ch.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')) }, '*'); } catch { /* ignore */ } }
 }
 function touch() { if (!addrTimer) addrTimer = setTimeout(address, 350); }
@@ -2035,9 +2053,14 @@ clocksView = createClocksView({
   rawToPiece: picToPieceRaw, foldedToPiece: scrollToPiece,
   dark: isDark,
   // (a copy that came or went at once is a pop, and the page's meter counts it; the larger the copy, the worse)
+  copyCheck: aligned => fidelity?.noteCopyCheck(aligned),
+  layoutCheck: checked => fidelity?.noteLayoutCheck(checked),
   pop: (d) => {
     if (d.kind === 'local-figure-pop') fidelity?.noteLocalFigurePop({ ...d, source: print.kind });
-    else fidelity?.noteTransition(print.kind + '-copies', { abrupt: true, score: Math.min(1, 0.25 + (d.px || 0) / 40), copies: d.copies, source: print.kind });
+    else fidelity?.noteTransition(print.kind + '-copies', {
+      abrupt: true, score: Math.min(1, 0.25 + (d.px || 0) / 40), source: print.kind,
+      copies: d.copies, px: d.px, lost: d.lost, gained: d.gained,
+    });
   },
   redraw: () => { dirty2 = true; request(print.kind); },
   // (the hyperbolic picture's motion since this was last asked, and how often the picture has been stood anew)
@@ -2292,6 +2315,7 @@ pageFidelity.initTelemetry({
   handAt: () => (activeAllPtrs.size > 0 ? performance.now() : lastInputAt),
   getCatalogOpenSnap: () => (catalogUI.famous && catalogUI.famous.isOpen() && typeof catalogUI.famous.summary === 'function' ? catalogUI.famous.summary() : null),
   getUiFlags: () => ({
+    surfaceView: shown3() ? surfaceViews.front() : '',
     mainTab, framedElsewhere: FRAMED_ELSEWHERE, marksOn: marksOn(), full: chromeUI.isFull(),
     visc: getViscosity(), multiscale: getMultiscale(), printMenuOpen: printMenuUI.isPrintMenuOpen(),
     printTuning: printMenuUI.isPrintTuning(), viewsNoteOpen: !!($('views-note') && !$('views-note').hidden),
@@ -2318,7 +2342,7 @@ installPageApi({
   getPenTaps: inputUI.penTaps, getPenHover, getAbout: () => about, getZipView: () => zipView, getUnfView: () => unfView,
   getModel: () => m, getFeats: () => feats, getPrint: () => print, getSel: () => sel, getCollar: () => collar,
   getHome: () => home, getGone: () => gone, getTrip: () => trip, getPhases: () => phases, getGlide: () => glide,
-  getPatZoom: () => patZoom, getUhpAngle: () => uhpAngle, getMainTab: () => mainTab, getOpenCut: () => openCut,
+  getPatZoom: () => patZoom, getUhpAngle: () => uhpAngle, getMainTab: () => mainTab, getOpenCut: () => openCut, surfaceViews,
   getToy: () => toy, getDecomposing: () => decomposing, isDark, isShown2: shown2, isShown3: shown3,
   activeChart, figured, styleOf, figureTheta, marksOn, fullAddress, ensureGeoFresh, ensureLayoutFresh,
   getLayout: () => L, ensureScene, evalKagomeStatus, unfoldKey, unfoldWhy, aim, aims, aimLook, playable, goOn, goLine,

@@ -12,6 +12,7 @@ import {
 } from './skip-log-format.js';
 import { createTelemetryTransport, createGestureCaptureController } from './skip-log-capture.js';
 import { createLoadContext } from './load-context.js';
+import { usesClockCopies } from './motifs.js';
 
 export {
   DEFAULT_TELEMETRY_ENDPOINT, DEFAULT_DASHBOARD_URL, SKIP_LOG_STORAGE_KEY, SKIP_LOG_OUTBOX_KEY, SKIP_LOG_ENDPOINT_KEY,
@@ -139,6 +140,9 @@ export function createSkipLogger(deps = {}) {
   let foregroundSince = isHidden() || paused ? Infinity : episodeStartPerfMs;
   let hiddenHere = null;
   let currentView = null, currentUiState = null, flushTimer = null, idleTimer = null, visitTimer = null, periodicTimer = null;
+  // A final motion callback can already see the incoming controls. Keep
+  // the identity at the last boundary independent of these live samples.
+  let boundView = null, pendingAddress = false;
   let visitLoggedForView = false, hasUiEventInEpisode = false, hasPlayControl = false, prevViewSnapshot = null;
   let episodeZoomStart = null, episodeZoomMin = null, episodeZoomMax = null, episodeZoomEnd = null, paintStartStrokes = 0;
   let sameViewAnomOnlyBursts = 0, sameViewGhostOnlyBursts = 0, consecutiveSmoothPeriodic = 0;
@@ -420,7 +424,7 @@ export function createSkipLogger(deps = {}) {
   function compactPrevView(view, ui, reason) {
     if (!view) return null;
     const out = {};
-    for (const k of ['sig', 'print', 'chart', 'mode']) if (view[k]) out[k] = view[k];
+    for (const k of ['sig', 'print', 'chart', 'mode', 'surfaceView']) if (view[k]) out[k] = view[k];
     if (ui?.mainTab) out.mainTab = ui.mainTab;
     if (Number.isFinite(view.zoom)) out.zoom = round2(view.zoom);
     if (reason) out.reason = String(reason).slice(0, 24);
@@ -1330,7 +1334,7 @@ export function createSkipLogger(deps = {}) {
       return null;
     }
 
-    const viewSwitched = !!(viewOverride && (viewOverride.sig !== liveView.sig || viewOverride.print !== liveView.print || viewOverride.chart !== liveView.chart || viewOverride.mode !== liveView.mode));
+    const viewSwitched = !!(viewOverride && differentView(viewOverride, liveView));
     const zeroFramesEarly = hasExplicitFrames && deltaFrames === 0;
     const gmFlush = viewSwitched ? null : sampleGpuMetrics();
     const fpFlush = viewSwitched ? null : snapshotFramePhase();
@@ -1585,6 +1589,12 @@ export function createSkipLogger(deps = {}) {
     });
     const drift = deps.panDrift?.snapshot();
     if (drift) diagnostics.panDrift = drift;
+    // ui is the live UI at flush. The measurements belong to the view
+    // being left, which can differ from that UI on a tab or guest change.
+    if (view.surfaceView) diagnostics.surfaceView = view.surfaceView;
+    if (Number.isInteger(fid?.copyChecks) && usesClockCopies(view.print)) {
+      for (const key of ['copyChecks', 'unalignedChecks', 'layoutChecks', 'figureChecks']) diagnostics[key] = fid[key];
+    }
     diagnostics.loadContext = {
       ...loadContext.snapshot(), longTaskSupported,
       ...(longTaskSupported ? { longTaskTotalMs: round1(longTaskTotalMs) } : {}),
@@ -1599,7 +1609,8 @@ export function createSkipLogger(deps = {}) {
     });
     const actionsOut = actions.length > 0 ? actions : (primaryAction ? [primaryAction] : []);
     if (hasPlayControl) actionsOut.push('play-control');
-    const startHash = episodeStartHash || view.url || safeGetAddressHash(), currentHash = safeGetAddressHash() || view.url || startHash;
+    const startHash = episodeStartHash || view.url || safeGetAddressHash();
+    const currentHash = viewSwitched && reason === 'surface-view' ? view.url || startHash : safeGetAddressHash() || view.url || startHash;
 
     // Advance ALL cursors ONCE on local handoff BEFORE sealing & handing off to transport.
     const syncToSerial = hasWindowMax ? wm.serial : lastReportedSyncSerial;
@@ -1907,12 +1918,37 @@ export function createSkipLogger(deps = {}) {
     scheduleIdleFlush();
   }
 
-  function onViewChange(reason = 'view') {
+  function differentView(a, b) {
+    return a.sig !== b.sig || a.print !== b.print || a.chart !== b.chart || a.mode !== b.mode
+      || a.jetsLook !== b.jetsLook || a.surfaceView !== b.surfaceView
+      || (a.surfaceView && a.decomposing !== b.decomposing);
+  }
+  function onAddressChange(previous) {
+    if (!boundView) return;
     const next = snapshotView();
-    const changed = currentView && (reason === 'tab' || currentView.sig !== next.sig || currentView.print !== next.print || currentView.chart !== next.chart || currentView.mode !== next.mode || currentView.jetsLook !== next.jetsLook);
+    // Model, print and chart changes have their own callbacks. Eye and
+    // slider updates within a drawing must not split an ongoing gesture.
+    if (boundView.sig !== next.sig || boundView.print !== next.print || boundView.chart !== next.chart) return;
+    const guest = v => v.mode === 'zip' || v.mode === 'unfold';
+    if (boundView.surfaceView !== next.surfaceView ||
+        (next.surfaceView && next.decomposing !== boundView.decomposing) ||
+        (boundView.mode !== next.mode && (guest(boundView) || guest(next)))) {
+      onViewChange('surface-view', next, previous);
+    } else if (pendingAddress) {
+      // A tab change can precede history.replaceState in the same task.
+      episodeStartHash = safeGetAddressHash() || next.url || episodeStartHash;
+      pendingAddress = false;
+    }
+  }
+  function onViewChange(reason = 'view', next = snapshotView(), previous = '') {
+    const before = boundView || currentView;
+    const changed = before && (reason === 'tab' || differentView(before, next));
     if (changed) {
       gestureCapture.resetCameraStart();
-      const leavingView = currentView, leavingUi = currentUiState || snapshotUiState();
+      const leavingView = differentView(before, currentView) ? { ...before } : { ...currentView };
+      if (previous) leavingView.url = previous;
+      const leavingUi = currentUiState || snapshotUiState();
+      pendingAddress = reason === 'tab' || (reason === 'surface-view' && !previous && next.url === leavingView.url);
       sameViewAnomOnlyBursts = sameViewGhostOnlyBursts = consecutiveSmoothPeriodic = 0;
       const elapsed = Math.max(0, now() - episodeStartMs), st = tryCall(deps.getSync), fid = snapshotFidelity();
       const gwPeek = typeof deps.getGhostWindowMax === 'function' ? readGhostWindow(true) : readGhostFallbackWindow(fid);
@@ -1926,7 +1962,7 @@ export function createSkipLogger(deps = {}) {
       // A short drag can change the picture before the usual visit threshold.
       const moved = openSwipe || episodeSwipes.length || measuredMovement(gestureCapture.openPointerMotions());
       if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingAnomaly(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace)) {
-        flush(reason, { ...currentView, tier: next.tier ?? currentView.tier });
+        flush(reason, { ...leavingView, tier: next.tier ?? leavingView.tier });
       } else { clearTimers(); syncCursors(st, fid); }
       prevViewSnapshot = compactPrevView(leavingView, leavingUi, reason);
       visitLoggedForView = false;
@@ -1935,7 +1971,7 @@ export function createSkipLogger(deps = {}) {
       viewSwitchedSinceInit = true;
       resetEpisodeWindow(safeGetAddressHash() || next.url || '');
       if (reason !== 'init' && reason !== 'tab') {
-        const tSw = now();
+        const tSw = episodeStartMs;
         let entryStep = null;
         if (leavingView.sig !== next.sig) {
           entryStep = formatUiEventStep('orbifold', { from: leavingView.sig, to: next.sig, ...(next.chart ? { chart: next.chart } : {}), ...(next.print ? { print: next.print } : {}) }, tSw, episodeStartMs);
@@ -1952,7 +1988,7 @@ export function createSkipLogger(deps = {}) {
       if (pendingBootTabReturnStep) { pushTrace(pendingBootTabReturnStep); hasUiEventInEpisode = true; pendingBootTabReturnStep = null; }
       scheduleVisitBreadcrumb();
     }
-    currentView = next; currentUiState = snapshotUiState();
+    boundView = currentView = next; currentUiState = snapshotUiState();
     prevTracked = readTrackedSnapshot(next);
     noteZoomSample(readCurrentZoom(next.zoom));
     if (episodeTierMin === null && Number.isFinite(next.tier)) episodeTierMin = episodeTierMax = next.tier;
@@ -2185,7 +2221,7 @@ export function createSkipLogger(deps = {}) {
 
   return {
     recordAction, recordEvent, recordPlayControl, recordPlayMotion, noteNoopClick, recordZoom, recordViscosity, onSkipsChanged, onPopsChanged, onAnomalyChanged,
-    recordGhosting, recordTierChange, recordViewSwitchMs, recordMarker, noteGrade, onMotionEnd, onViewChange, onSyncReset,
+    recordGhosting, recordTierChange, recordViewSwitchMs, recordMarker, noteGrade, onMotionEnd, onViewChange, onAddressChange, onSyncReset,
     refreshDevice, tick, sampleGpuMetrics, noteFrameRendered, noteFrameHanded, noteFrameShown,
     getInputSeq: () => inputSeq, getPaneDrawSerial, retryEpisode, flush, clear,
     setEndpoint: transport.setEndpoint, getEndpoint: transport.getEndpoint,

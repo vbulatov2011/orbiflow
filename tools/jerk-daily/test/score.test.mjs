@@ -629,6 +629,26 @@ test('detector items on the laptop and the iPad name their outside counter, or s
   assert.match(ipad.prompt, /The M4 iPad Pro has no counter outside the page that a session may run from this prompt: say so in your reply/);
 });
 
+test('distinct Surface drawings get separate fix items, addresses, and earlier complaints', () => {
+  const view = '× · jets · globe';
+  const n = (id, sv, opts = {}) => note({ id, category: 'visual', caught: 'no', devKey: 'm5', view, mode: 'surface',
+    surfaceView: sv, url: sv ? 'k=x&print=jets&tab=surface&sv=' + sv : null, ...opts });
+  const items = [n('roman', 'roman'), n('boy', 'boy'), n('again', 'boy', { caught: 'yes' }),
+    n('unknown', null, { surfaceMixed: true })];
+  const old = { noteId: 'old', devKey: 'm5', view, mode: 'surface', surfaceView: 'boy' };
+  const rows = fixQueue({ date: '2026-12-10', devices: {}, notes: { items }, recheck: [old],
+    views: [{ view, perDevice: { m5: { url: 'k=x&tab=surface&sv=roman' } } }] }, config);
+  assert.equal(rows.length, 3);
+  const byId = id => rows.find(r => r.noteIds.includes(id));
+  assert.match(byId('boy').title, /Boy’s surface/);
+  assert.match(byId('roman').title, /Roman surface/);
+  assert.deepEqual(byId('boy').noteIds, ['boy', 'again']);
+  assert.deepEqual(byId('roman').earlierNoteIds, []);
+  assert.deepEqual(byId('boy').earlierNoteIds, ['old']);
+  assert.equal(byId('unknown').url, null);
+  assert.deepEqual(byId('unknown').noteIds, ['unknown']);
+});
+
 test('an earlier note about the same device and view (the re-check queue) is named as the original complaint', () => {
   const wv = { view: 'B · pebbles · disc', frames: 8000, skips: 120, per1k: 15, url: 'k=B' };
   const rc = { noteId: 'n-old', noteTs: Date.parse('2026-12-08T18:15:00Z'), text: 'the pebbles flash white', devKey: 'ipad', view: 'B · pebbles', sig: 'B', print: 'pebbles',

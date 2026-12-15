@@ -4713,6 +4713,86 @@ test('detector queries select exact episodes in list, summaries, agent briefs an
   assert.equal((await read('/api/episodes?anomalyKind=visual-stall&device=screen&onlySkips=1')).total, 1);
 });
 
+test('a pop without a skip remains in both briefs among newer anomalies, with its own drawing', async () => {
+  const { now, env } = makeTestEnv();
+  const worker = createWorkerHandler({ now: () => now });
+  const base = { deviceId: 'screen', app: 'orbiflow', sig: 'x', chart: 'projdisc', print: 'clocks',
+    frames: 80, primaryAction: 'surface-turn', mode: 'surface', skips: 0 };
+  const episodes = [{ ...base, ts: now - 20000, diagnostics: { surfaceView: 'boy' },
+    popEvents: [{ kind: 'flicker-pop', dL: -0.043, dInk: -0.055, flicker: true }],
+    nearMissPops: [{ kind: 'near-miss-only' }] },
+    ...Array.from({ length: 12 }, (_, i) => ({ ...base, ts: now - 10 - i,
+      anomalies: [{ kind: 'partial-blank', topBlackFrac: 0.85 }], diagnostics: { surfaceView: 'bad?<text>' } }))];
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  const read = async path => (await callApi(worker, env, path)).json();
+  const agent = await read('/agent.json?app=orbiflow');
+  assert.equal(agent.kpis.totalPops, 1, 'a sample is evidence even without a transmitted counter');
+  assert.deepEqual(agent.kpis.popCauses, { 'flicker-pop': 1 });
+  assert.deepEqual(agent.recentPoppedEpisodes.map(e => e.id), [ids[0]]);
+  assert.equal(agent.recentPoppedEpisodes[0].view.surfaceView, 'boy');
+  const compact = await read('/api/episodes?compact=1&app=orbiflow');
+  assert.equal(compact.episodes.find(e => e.id === ids[0]).surfaceView, 'boy');
+  assert.equal(compact.episodes.find(e => e.id === ids[1]).surfaceView, undefined);
+  for (const path of ['/agent.md?app=orbiflow', '/api/export?format=md&app=orbiflow']) {
+    const md = await (await callApi(worker, env, path)).text();
+    assert.match(md, /## Recent Pop Episodes/);
+    assert.ok(md.includes('**#' + ids[0] + '**'));
+    assert.match(md, /0 skips\/80f, 1 pop, 0 anomaly records, drawing=boy/);
+    assert.match(md, /dInk=-0\.055/);
+    assert.match(md, /topBlackFrac=0\.85/);
+    assert.doesNotMatch(md, /near-miss-only|bad\?</);
+  }
+});
+
+test('the last retained pop and coverage survive exact filtering in agent and export briefs', async () => {
+  const { now, env } = makeTestEnv();
+  const worker = createWorkerHandler({ now: () => now });
+  const query = '?popKind=clocks-copies';
+  const gain = { kind: 'clocks-copies', source: 'clocks', copies: 1, gained: 1, lost: 0, px: 24.5, tRelMs: 900 };
+  const episode = {
+    deviceId: 'screen', app: 'orbiflow', sig: '3333', chart: 'disc', print: 'clocks',
+    ts: now - 100, frames: 80, skips: 0, pops: 33, primaryAction: 'wheel',
+    blankFrames: 1, blankFramesMode: 'window-delta', blankProbes: 7, droppedComparisons: 3,
+    diagnostics: { copyChecks: 5, unalignedChecks: 2 },
+    popEvents: [
+      ...Array.from({ length: 31 }, (_, i) => ({ kind: 'chroma-pop', tRelMs: i * 20 })),
+      gain, { kind: 'past-cap' },
+    ],
+  };
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify(episode),
+  })).json();
+  assert.equal(ids.length, 1);
+  const agent = await (await callApi(worker, env, '/agent.json' + query)).json();
+  assert.deepEqual(agent.kpis.popCauses, { 'chroma-pop': 31, 'clocks-copies': 1 });
+  const [recent] = agent.recentPoppedEpisodes;
+  assert.equal(recent.id, ids[0]);
+  assert.equal(recent.metrics.pops, 33);
+  assert.equal(recent.metrics.blankProbes, 7);
+  assert.equal(recent.metrics.droppedComparisons, 3);
+  assert.equal(recent.diagnostics.copyChecks, 5);
+  assert.equal(recent.diagnostics.unalignedChecks, 2);
+  assert.equal(recent.popEvents.length, 32);
+  const single = await (await callApi(worker, env, '/api/episodes/' + ids[0] + '?format=md')).text();
+  const copy = single.split('\n').find(line => line.includes('clocks-copies') && line.includes('gained=1'));
+  assert.ok(copy && copy.includes('lost=0') && copy.includes('px=24.5'));
+  for (const [key, value] of Object.entries(gain)) assert.equal(recent.popEvents.at(-1)[key], value, key);
+  for (const path of ['/agent.md' + query, '/api/export' + query + '&format=md']) {
+    const brief = await (await callApi(worker, env, path)).text();
+    const pops = brief.split('## Recent Pop Episodes')[1]?.split('\n## ')[0];
+    assert.ok(pops, path);
+    assert.match(pops, /32 samples retained/);
+    assert.ok(pops.includes('5 copy comparisons (2 unaligned)'));
+    assert.match(pops, /blankFrames=1, 7 blank probes, 3 comparisons dropped/);
+    const line = pops.split('\n').find(s => s.includes('+900ms clocks-copies'));
+    assert.ok(line, path);
+    for (const field of ['gained=1', 'lost=0', 'px=24.5']) assert.ok(line.includes(field), field);
+    assert.doesNotMatch(brief, /past-cap/);
+  }
+});
+
 test('limited recordings keep original totals and mark partial evidence without inventing swipe rows', async () => {
   const { worker, env, now } = makeTestEnv();
   const marker = { v: 1, reason: 'outbox', originalBytes: 78124, traceDropped: 2, swipesDropped: 4,

@@ -7,8 +7,9 @@ import { createSkipLogger } from '../src/skip-log.js';
 import { createSyncMonitor } from '../src/vsync.js';
 import { normalizeIngestPayload } from '../collector/src/stats-ingest.js';
 import { rowToEpisode } from '../collector/src/stats-episodes.js';
+import { listed } from '../src/surface-views.js';
 
-function visit() {
+function visit(view = {}) {
   let now = 1000, chart = 'disc';
   const sent = [], sync = createSyncMonitor({ targetHz: 60 });
   const tracker = createFidelityTracker({ nowFn: () => now,
@@ -19,7 +20,8 @@ function visit() {
     batchDelayMs: 0, idleFlushDelayMs: 0, flushDelayMs: 1000,
     getFidelity: () => tracker.get({ episode: true }), getSync: () => sync.stats(),
     resetFidelityWindow: () => tracker.resetReportWindow(),
-    getView: () => ({ sig: '2*32', kind: 'H', print: 'jets', chart, zoom: 1, tier: 0, url: '#k=2*32' }),
+    getView: () => ({ sig: '2*32', kind: 'H', print: 'jets', chart, zoom: 1, tier: 0, url: '#k=2*32', ...view }),
+    getAddressHash: () => view.url || '',
     send: (_endpoint, body) => sent.push(JSON.parse(body)),
   });
   logger.onViewChange('init');
@@ -32,6 +34,131 @@ function throughCollector(episode, compact = false) {
   assert.ok(result.ok, result.error);
   return rowToEpisode(result.items[0].episode, null, { compact });
 }
+
+test('the two selected ends survive ingest even when their address is a leading-zero pair', () => {
+  const { logger, tick } = visit({ decomposing: true });
+  for (const [cutId, to] of [['0', 's=0'], ['1', 's=01'], ['clear', 's=']]) {
+    tick(); logger.recordEvent('cut-select', { cutId, to });
+  }
+  const ep = throughCollector(logger.flush('cut-select'));
+  assert.deepEqual(ep.trace.map(t => [t.op, t.cutId, t.to]), [
+    ['cut-select', '0', 's=0'], ['cut-select', '1', 's=01'], ['cut-select', 'clear', 's='],
+  ]);
+});
+
+test('copy changes keep size and direction, and failed alignment is a coverage gap only', () => {
+  for (const print of ['scrolls', 'clocks']) {
+    const { logger, tracker, tick } = visit({ print });
+    const change = { abrupt: true, source: print, copies: 3, gained: 0, lost: 3, px: 12.625 };
+    tracker.noteCopyCheck(false);
+    tracker.noteCopyCheck(true);
+    tracker.noteTransition(print + '-copies', { ...change, t: tick() });
+    tracker.suppress(60);
+    tracker.noteTransition(print + '-copies', { ...change, gained: 3, lost: 0, t: tick() });
+    const ep = throughCollector(logger.flush('copies'));
+    assert.deepEqual([ep.pops, ep.diagnostics.copyChecks, ep.diagnostics.unalignedChecks], [1, 2, 1]);
+    const fields = p => [p.kind, p.px, p.copies, p.gained, p.lost];
+    assert.deepEqual(fields(ep.popEvents[0]), [print + '-copies', 12.625, 3, 0, 3]);
+    assert.deepEqual(fields(ep.nearMissPops[0]), [print + '-copies', 12.625, 3, 3, 0]);
+    tracker.recordAnomaly('shown-freeze', { t: tick(2000) });
+    const fresh = throughCollector(logger.flush('later'));
+    assert.equal(fresh.pops, 0);
+    assert.equal(fresh.diagnostics.copyChecks, 0);
+    tracker.noteLayoutCheck(0);
+    tracker.noteLayoutCheck(21);
+    tracker.recordAnomaly('shown-freeze', { t: tick(2000) });
+    const d = throughCollector(logger.flush('cached')).diagnostics;
+    assert.deepEqual([d.copyChecks, d.unalignedChecks, d.layoutChecks, d.figureChecks], [0, 0, 2, 21]);
+  }
+});
+
+test('a switch seals the old drawing, including its signed measurements and replay address', () => {
+  for (const { id } of listed()) {
+    const view = { surfaceView: id, mode: 'surface', url: '#k=x&tab=surface&sv=' + id };
+    const v = visit(view);
+    try {
+      const fields = { dL: -0.4, dHF: -0.188, dFine: -0.128, dInk: -0.2, dOpp: -0.1,
+        blkColorDelta: 0.225, dOuterRimC: -0.354, d2Fine: -0.007 };
+      v.tracker.noteTransition('rim-intensity-pop', { abrupt: true, t: v.tick(), ...fields });
+      view.surfaceView = 'figure';
+      view.url = '#k=x&tab=surface';
+      v.logger.onViewChange('surface-view');
+      v.logger.recordEvent('surface-view', { to: 'figure' });
+      v.logger.onViewChange('surface-view'); // the first draw acknowledges the same switch
+      v.tracker.recordAnomaly('surface-faceting', { t: v.tick(), handleErrorPx: 3 });
+      const second = throughCollector(v.logger.flush('manual'));
+      const entries = v.logger.api().list();
+      assert.equal(entries.length, 2);
+      const sealed = entries.find(e => e.reason === 'surface-view');
+      assert.deepEqual([sealed.maxPopDL, sealed.maxPopDHF, sealed.maxPopDFine], [0.4, 0.188, 0.128]);
+      const first = throughCollector(sealed);
+      assert.equal(first.surfaceView, id);
+      assert.equal(first.startUrlHash, 'k=x&tab=surface&sv=' + id);
+      assert.equal(first.urlHash, first.startUrlHash);
+      assert.equal(first.pops, 1);
+      for (const [k, value] of Object.entries(fields)) assert.equal(first.popEvents[0][k], value, k);
+      assert.equal(second.surfaceView, 'figure');
+      assert.equal(second.diagnostics.prevView.surfaceView, id);
+      assert.equal(second.startUrlHash, 'k=x&tab=surface');
+      assert.deepEqual(second.trace.filter(e => e.op === 'surface-view').map(e => e.to), ['figure']);
+      assert.equal(second.pops, 0);
+      assert.equal(second.anomalies[0].kind, 'surface-faceting');
+    } finally { v.logger.close(); }
+  }
+});
+
+test('Cut, Zip and Unfold keep the chosen tile in the address but put the figure in front', () => {
+  // A guest may cover the canvas completely. Leaving Cut can deliver
+  // onMotionEnd with the new UI before the next draw (M1 Safari).
+  const home = '#k=x&tab=surface&sv=roman';
+  for (const guest of ['dec=1', 'zip=0', 'unf=0']) {
+    const stage = guest.startsWith('zip') ? 'zip' : guest.startsWith('unf') ? 'unfold' : 'surface';
+    const view = { surfaceView: 'roman', mode: 'surface', url: home };
+    const v = visit(view);
+    try {
+      for (const enter of [true, false]) {
+        const previous = view.url;
+        v.tracker.injectPop({ t: v.tick(), kind: 'rim-intensity-pop', dInk: -0.075 });
+        Object.assign(view, { url: enter ? home + '&' + guest : home, surfaceView: enter ? 'figure' : 'roman',
+          mode: enter ? stage : 'surface', decomposing: enter && guest === 'dec=1' });
+        v.logger.onMotionEnd();
+        v.logger.onAddressChange(previous);
+        const prior = throughCollector(v.logger.list().at(-1));
+        assert.equal(prior.surfaceView, enter ? 'roman' : 'figure');
+        assert.equal(prior.startUrlHash, previous.slice(1));
+        assert.equal(prior.urlHash, previous.slice(1));
+        assert.equal(prior.popEvents[0].dInk, -0.075);
+        const after = throughCollector(v.logger.recordMarker());
+        assert.equal(after.surfaceView, view.surfaceView);
+        assert.equal(after.startUrlHash, view.url.slice(1));
+        assert.equal(after.mode, view.mode);
+        assert.equal(after.pops, 0);
+      }
+    } finally { v.logger.close(); }
+  }
+});
+
+test('a delayed tab address belongs to its own view and eye movement does not split it', () => {
+  const addr = '#k=x&sv=roman', view = { url: addr, mode: 'pattern' };
+  const v = visit(view);
+  try {
+    v.tracker.injectPop({ t: v.tick() });
+    view.surfaceView = 'roman';
+    view.mode = 'surface';
+    v.logger.onViewChange('tab');
+    view.url += '&tab=surface';
+    v.logger.onAddressChange(addr);
+    const start = view.url;
+    v.tracker.injectPop({ t: v.tick() });
+    view.url += '&eye=0.20_0.30';
+    v.logger.onAddressChange(start);
+    const ep = v.logger.recordMarker();
+    assert.equal(v.logger.list().length, 2);
+    assert.equal(ep.startUrlHash, start);
+    assert.equal(ep.url, view.url);
+    assert.equal(ep.pops, 1);
+  } finally { v.logger.close(); }
+});
 
 test('the first fault survives more than one ring of a different kind, even across multiple seals', () => {
   const { tracker, logger, tick } = visit();
@@ -209,6 +336,23 @@ function play(steps, {hz = 60, div = 1, ...opts} = {}) {
   v.logger.close();
   return throughCollector(entry);
 }
+
+test('a reversal leaves its cause on both histories even if the companion is sampled out', () => {
+  for (const spin of [true, false]) {
+    const v = visit();
+    try {
+      for (const step of [...Array(16).fill(2), -2]) {
+        v.tracker.sampleDragCadence({ t: v.tick(), playing: true, moving: true,
+          stepPx: Math.abs(step), ...(spin ? { turnPx: step } : { dxPx: step }) });
+      }
+      const ep = throughCollector(v.logger.flush('manual'));
+      for (const history of [ep.popEvents, ep.anomalies]) {
+        assert.equal(history[0].headingJump, true);
+        assert.equal(history[0].prevStepPx, 2);
+      }
+    } finally { v.logger.close(); }
+  }
+});
 
 test('steady Play at small steps counts recovered steps on 60 Hz and divided 120 Hz, even while Jets draws', () => {
   for (const [hz, div] of [[60,1], [120,2]]) for (const step of [1.35, 2, 3, 6]) for (const held of [1,2,3]) {

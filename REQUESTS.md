@@ -12624,3 +12624,73 @@ one's detector is cooling down. An unrelated nearby episode must not verify the 
 
 **Waiting for his look.** [The tracker](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow) and the
 [private daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily) for M5, iPad and Pixel.
+
+## Mon 14 Dec 2026, typed follow-up — drawing identity, copy changes and replay evidence (Hub #138)
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+> The goal is to make sure the telemetry includes all the information necessary to fix things.
+> For instance, maybe the load of the computer and some extra device information are useful.
+
+**Class.** A jump can happen on a timely frame. A recording may also cross a drawing change, lack
+the selection that caused the fault, or be replayed under much heavier load. A missing measurement
+cannot establish that the picture was good. The original words, device, build, addresses and matching
+telemetry are above, especially n-1214-091733, n-1214-091808 and n-1214-131537.
+
+- **0.** Checked the class across Clocks and Scrolls, the Surface drawing catalog, Cut, both guests,
+  pointer input and Play. The full daily queue supplied eight groups of older reports.
+- **1.** Exact pop filters follow the same episodes through summaries, groups, swipes, the inspector,
+  compact listings and exports. The Markdown briefs give pop and anomaly samples separate space
+  even on days dominated by skips. Checked signed deltas, sample caps and malformed legacy rows.
+- **2.** The replay sends a Zip turn to its canvas and an Unfold turn to the underlying Surface.
+  A 17-step Chromium run at Pixel 10 size checked the targets and a change in Zip orientation.
+  Simultaneous contacts replayed in sequence count as partial.
+- **4.** Unmatched copies retain the largest radius in CSS px and both directions of change. If too
+  many disagree, the report counts that comparison as unaligned. It cannot establish a pop.
+- **5.** The visible drawing belongs to the episode. Cut or an open guest can temporarily show the
+  figure over a saved choice. Checked 48 transitions at laptop and Pixel 10 sizes and 11 on an M1
+  iPad in Safari with controlled markers. A phone showing Pattern alone cannot verify a Surface fix.
+- **6.** Checked drawing selection, menu dismissal, invalid choices, and a real Cut of both
+  `3333` and `o**` in local Chromium. Each new trace carried two end selections and a successful cut.
+  The old 15946 only restores the final highlight. It says partial and detected `cut-band-jagged`.
+- **7.** A matching entry step leaves the starting view in place. A mismatch cannot pass as a replay.
+  Each CLI repetition starts from its own address, keeps the eye and observes motion after release.
+- **8.** Copy counts reuse the existing walk. No extra draw or GPU readback. The agent brief fetches
+  recent examples by ID. Concurrent work made the mini unsuitable for measuring speed.
+- **9.** Inspected detector filters at a narrow phone width and on desktop. The labels cover copies
+  appearing as well as disappearing. Briefs and replay output separate sample counts from totals.
+- **10.** Play needs sustained still draws or a corroborating recovery before the tracker calls a
+  stationary camera a stall. A heading reversal can be rotational. Neither creates a display skip.
+  The CLI preserves visual evidence and flags recorded CPU pressure separately from replay-host
+  saturation. Neither establishes the cause. With no pressure reading the load remains unknown.
+- **11.** Rechecked on the M4 iPad in Chrome at the recorded 1376 × 894, DPR 2. These were offline
+  replays with the candidate build. They did not enter the collector.
+
+| Scrolls on oooo | Actions | Original frames / skips / pops, b55130d | Candidate frames / skips / pops | Copy checks / unaligned |
+| --- | ---: | ---: | ---: | ---: |
+| 15292 | 2 | 87 / 0 / 3 | 101 / 1 / 0 | 10 / 0 |
+| 15294 | 7 | 236 / 1 / 0 | 232 / 4 / 0 | 7 / 0 |
+| 15297 | 10 | 155 / 0 / 1 | 159 / 3 / 0 | 0 / 0 |
+
+The ten-drag case prompted another check. Consecutive layouts can differ while the same set of
+copies is reused. The added counters in 15297 showed 165 comparable layout pairs and 1,730 eligible
+centre checks in both directions, zero new walk comparisons, 27 readbacks and zero dropped
+comparisons. That run had 158 frames, four skips and no pops. No run reproduced the original jumps.
+
+On the mini, 14 distinct recordings from the queue and missed notes ran to completion. Eleven
+completed all recorded steps without a known input gap. Three needed qualifications. The selection timing is missing from 15946,
+the overlapping contacts in 15903 were replayed in sequence and 16440 needed a synthetic drag.
+Ten runs flagged high host CPU use. For example, 15616 rose from seven skips on the original
+device to 251 in replay. That comparison cannot establish a regression. Among the replays, 15903 reported
+surface faceting, 15950 reported a jumping label and 16712 reported a moving disc rim gap.
+Earlier builds cannot acquire those detections retroactively. The 13 historical misses at the start
+of this pass stay visible. Chromium and device checks were local. No automated samples were uploaded.
+
+**Limits.** These measurements cannot recover a missing frame, detect every compositor fault, or
+settle the older reports. No visual fault was closed by a quiet replay. The physical Pixel 10 was
+unavailable at preflight. No scheduled device run was started. The daily device code needs renewed
+approval before its next run.
+
+**Waiting for his look.** [Scrolls on oooo](<https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8243916748_0.7416255448_-2.9318342775&eye=3.113_0.282_0.91_1.063>) on the M4 iPad in Chrome,
+[the highlighted handle](<https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&s=aA&tab=surface>) on the M5 in Chrome and
+[the tracker’s Scrolls samples](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&popKind=scrolls-copies).

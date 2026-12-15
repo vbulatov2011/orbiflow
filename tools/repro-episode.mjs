@@ -9,9 +9,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 import { formatHostLoad, startHostLoad } from './lib/host-load.mjs';
-import { sanitizeLoadContext } from '../collector/src/load-context.js';
-import { sanitizeTransportTrim } from '../collector/src/stats-ingest.js';
-import { replayParity } from '../src/repro.js';
+import { cpuPressureCode, sanitizeLoadContext } from '../collector/src/load-context.js';
+import { sanitizeSurfaceView, sanitizeTransportTrim } from '../collector/src/stats-ingest.js';
+import { replayParity, visualReadings } from '../src/repro.js';
+import { usesClockCopies } from '../src/motifs.js';
 import { serveFolder } from './lib/serve.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -85,13 +86,23 @@ export function parseArgs(argv) {
 export function buildTargetUrl(baseUrl, ep, episodeId, api, { reproAuto = true } = {}) {
   const cleanBase = String(baseUrl || '').split('#')[0];
   let hash = String(ep?.startUrlHash || ep?.urlHash || ep?.url || '').replace(/^#/, '');
-  const keptParts = hash
+  let keptParts = hash
     .split('&')
     .filter((p) => p && !/^repro=/i.test(p) && !/^api=/i.test(p) && !/^reproAuto=/i.test(p));
   if (keptParts.length === 0) {
     if (ep?.sig) keptParts.push(`k=${encodeURIComponent(ep.sig)}`);
     if (ep?.print) keptParts.push(`print=${encodeURIComponent(ep.print)}`);
     if (ep?.chart) keptParts.push(`chart=${encodeURIComponent(ep.chart)}`);
+  }
+  // Deferred address writes can leave the previous tile in both hashes.
+  // Preserve the camera and the stored choice hidden behind Cut or a guest.
+  const drawing = sanitizeSurfaceView(ep?.diagnostics?.surfaceView || ep?.surfaceView);
+  const forced = ep?.decomposing || ['zip', 'unfold'].includes(ep?.mode)
+    || keptParts.some(p => /^(?:dec=1$|zip=|unf=)/.test(p));
+  if (drawing && !forced) {
+    keptParts = keptParts.filter(p => !/^(?:sv|tab)=/.test(p));
+    keptParts.push('tab=surface');
+    if (drawing !== 'figure') keptParts.push('sv=' + drawing);
   }
   const hasRate = keptParts.some((p) => /^rate=/i.test(p));
   const epRate = ep?.rate ?? ep?.playRate ?? ep?.diagnostics?.play?.rate ?? ep?.diagnostics?.ui?.rate;
@@ -144,7 +155,13 @@ function recordedLoadLine(load) {
 // Older bundles may say "full" even when only a subset was recorded.
 export function recordingResult(ep, result) {
   const trim = sanitizeTransportTrim(ep?.diagnostics?.transportTrim) ?? sanitizeTransportTrim(ep?.transportTrim);
-  return trim ? { ...result, ...replayParity(result, trim), transportTrim: trim } : result;
+  const out = trim ? { ...result, ...replayParity(result, trim), transportTrim: trim } : result;
+  // Completing every input does not establish that the two timing samples
+  // were comparable. Keep the two machines distinct, including in JSON.
+  const timingCautions = [];
+  if (cpuPressureCode(ep?.diagnostics?.loadContext) === 2) timingCautions.push('recorded-cpu-pressure');
+  if (result?.hostLoad?.highCpu === true) timingCautions.push('replay-host-busy');
+  return timingCautions.length ? { ...out, timingCautions } : out;
 }
 
 export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId = null } = {}) {
@@ -187,7 +204,26 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
   const repFrames = res?.replayedFrames ?? r.frames ?? 0;
   lines.push(`Original: ${o.skips ?? 0} skips in ${origFrames} frames${origDur != null ? ` (${origDur} ms)` : ''} | ${o.fps ?? 0} fps @ ${o.hz ?? 0} Hz | handover ${o.handoverUsualMs ?? 0}/${o.handoverMaxMs ?? 0} ms | work ${o.frameWorkMaxMs ?? 0} ms | shownLate ${o.maxShownLateMs ?? 0} ms`);
   lines.push(`Replay:   ${r.skips ?? 0} skips${Number.isFinite(r.skipRuns) ? ` (${r.skipRuns} by the count of the builds before Sat 12 Dec 2026)` : ''} in ${repFrames} frames${repDur != null ? ` (${repDur} ms)` : ''} | ${r.fps ?? 0} fps @ ${r.hz ?? 0} Hz | handover ${r.handoverUsualMs ?? 0}/${r.handoverMaxMs ?? 0} ms | work ${r.frameWorkMaxMs ?? 0} ms | int p95/worst ${r.intervalP95Ms ?? 0}/${r.intervalWorstMs ?? 0} ms`);
+  const originalVisual = o.visual || visualReadings(ep).visual;
+  if (originalVisual || r.visual) {
+    for (const [label, data] of [['Recorded', originalVisual], ['Replay', r.visual]]) {
+      const fields = [];
+      for (const [k, name] of [['pops', 'pops'], ['anomalyCount', 'anomaly records'], ['blankProbes', 'blank probes'],
+        ['popReadbacks', 'readbacks'], ['droppedComparisons', 'comparisons dropped']]) {
+        if (Number.isSafeInteger(data?.[k])) fields.push(`${data[k]} ${name}`);
+      }
+      if (data?.copyChecks || (data?.copyChecks === 0 && usesClockCopies(ep?.print))) {
+        fields.push(`${data.copyChecks} copy comparisons (${data.unalignedChecks ?? '?'} unaligned)`);
+        if (data.layoutChecks != null) fields.push(`${data.layoutChecks} layout pairs, ${data.figureChecks} figure checks`);
+      }
+      if (data?.popKinds?.length) fields.push('pop samples ' + data.popKinds.join(', '));
+      if (data?.anomalyKinds?.length) fields.push('anomaly samples ' + data.anomalyKinds.join(', '));
+      if (data?.resetDuringRun) fields.push('partial counts after meter reset');
+      lines.push(`${label} visual checks · ${fields.join(' · ') || 'unavailable'}`);
+    }
+  }
   if (res?.hostLoad) lines.push(`Replay host · ${formatHostLoad(res.hostLoad)}`);
+  if (res?.timingCautions?.length) lines.push(`Timing uncertain · ${res.timingCautions.join(', ')}. Repeat under lower load before attributing a slowdown. Retain visual evidence.`);
   if (res?.status === 'unsupported') {
     lines.push(`UNSUPPORTED: missingOp=${res.missingOp || '?'} (${(res.unsupportedOps || []).join(', ')}) — evidence gap, does NOT pass`);
   }
@@ -292,13 +328,12 @@ async function main() {
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 
-    await page.goto(targetUrl, { waitUntil: 'load' });
     const timeoutMs = computeReplayTimeoutMs(ep, opts.maxDurationMs);
-    await page.waitForFunction(
-      () => !!(window.orbiflow && window.orbiflow.repro && typeof window.orbiflow.repro.run === 'function'),
-      null,
-      { timeout: 20000 },
-    );
+    const loadRecording = async () => {
+      await page.goto(targetUrl, { waitUntil: 'load' });
+      await page.waitForFunction(() => typeof window.orbiflow?.repro?.run === 'function', null, { timeout: 20000 });
+    };
+    await loadRecording();
 
     const replayBuildId = await page.evaluate(() => (
       window.__ORBIFLOW_BUILD__
@@ -310,6 +345,11 @@ async function main() {
     const runOpts = opts.maxDurationMs ? { maxDurationMs: opts.maxDurationMs } : {};
 
     for (let i = 1; i <= opts.runs; i++) {
+      // A hash-only navigation would keep the last turn, guest or Cut state.
+      if (i > 1) {
+        await page.goto('about:blank');
+        await loadRecording();
+      }
       let deadline;
       const finishLoad = startHostLoad({ headless: !opts.headed });
       const res = await Promise.race([

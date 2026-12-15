@@ -1231,6 +1231,7 @@ async function handleExport(url, db, now, resolveGeoMap = null) {
       hz: filters.hz || null,
       onlySkips: filters.onlySkips,
       anomalyKind: filters.anomalyKind || null,
+      popKind: filters.popKind || null,
       bucketFrom: filters.bucketFrom,
       bucketTo: filters.bucketTo,
       session: filters.session || null,
@@ -1279,9 +1280,9 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
     if (devIps.length > 0) geoMap = await resolveGeoMap(devIps, now);
   }
 
-  const recentAnomalyIds = wantMd ? [] : null;
+  const recentAnomalyIds = wantMd ? [] : null, recentPopIds = wantMd ? [] : null;
   const summary = await querySummaryFromDb(db, filters, {
-    recentAnomalyIds,
+    recentAnomalyIds, recentPopIds,
     comboLimit: topN,
     includeTimeline: false,
     includeSessions: false,
@@ -1291,7 +1292,7 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
     geoMap,
   });
   const [topEpisodes, swipeData] = await Promise.all([
-    queryAgentTopEpisodesFromDb(db, filters, { topN, recentN, markdownOnly: wantMd, recentAnomalyIds }),
+    queryAgentTopEpisodesFromDb(db, filters, { topN, recentN, markdownOnly: wantMd, recentAnomalyIds, recentPopIds }),
     querySwipesFromDb(db, swipeFilters, {
       includePage: false,
       includeRecent: !wantMd,
@@ -1322,6 +1323,7 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
     worstPoppedEpisodes: topEpisodes.worstPoppedRows.map(hydrate),
     worstGhostEpisodes: topEpisodes.worstGhostRows.map(hydrate),
     recentAnomalyEpisodes: topEpisodes.recentAnomalyRows.map(hydrate),
+    recentPoppedEpisodes: topEpisodes.recentPoppedRows.map(hydrate),
     recentIssueEpisodes: topEpisodes.recentIssueRows.map(hydrate),
     recentSlowEpisodes: (topEpisodes.recentSlowRows || []).map(hydrate),
     swipesReport: swipeData?.report || null,
@@ -1471,6 +1473,9 @@ function canonicalSearch(url) {
   let explicitMetricVersion = '';
   for (const [k, v] of url.searchParams.entries()) {
     if (k === '_fresh' || k === '_live') continue;
+    // The SQL predicate reads only the first value. Sorting two duplicate
+    // detector keys must not make opposite selections share a snapshot.
+    if ((k === 'anomalyKind' || k === 'popKind') && v !== url.searchParams.get(k)) continue;
     if (k === 'metricVersion' || k === 'telemetryVersion') {
       explicitMetricVersion = parseMetricVersionFilter(v) || sanitizeStr(v, 24).toLowerCase();
       continue;
@@ -1831,7 +1836,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     const nowTs = typeof nowFn === 'function' ? nowFn() : Date.now();
     const prevHit = memCache.get(key);
     const cacheKey = (!isLive && allowEdgeCache && typeof caches !== 'undefined' && caches?.default)
-      ? new Request(`${url.origin}${url.pathname}${canonicalSearch(url)}`, { method: 'GET' })
+      ? new Request(`${url.origin}/_cache/v8${url.pathname}${canonicalSearch(url)}`, { method: 'GET' })
       : null;
     const useD1Snap = effectiveTtlMs > 0 && isPersistableSnapshotKey(url, allowD1Snapshot);
 
@@ -2209,7 +2214,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey('v7:summary', url, '7d'),
+            buildFilterCacheKey('v8:summary', url, '7d'),
             () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t), resolveGeoMap),
             { minRecomputeMs: summaryMinRecomputeMs, heavy: true }
           ));
@@ -2221,7 +2226,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey(`v7:${path}`, url, path === '/reports' ? 'all' : '7d'),
+            buildFilterCacheKey(`v8:${path}`, url, path === '/reports' ? 'all' : '7d'),
             () => handleEpisodesList(url, db, now, path === '/reports', resolveGeoMap)
           ));
         }
@@ -2232,7 +2237,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey('v7:swipes', url, '7d'),
+            buildFilterCacheKey('v8:swipes', url, '7d'),
             () => handleSwipes(url, db, now),
             { minRecomputeMs: summaryMinRecomputeMs, heavy: true }
           ));
@@ -2244,7 +2249,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey('v7:corpus', url, '30d'),
+            buildFilterCacheKey('v8:corpus', url, '30d'),
             () => handleSwipeCorpus(url, db, now),
             { minRecomputeMs: summaryMinRecomputeMs, heavy: true }
           ));
@@ -2257,7 +2262,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            `v7:ep:${idPart}:${normQs}`,
+            `v8:ep:${idPart}:${normQs}`,
             () => handleEpisodeById(idPart, url, db, now, resolveGeoMap),
             { allowD1Snapshot: false }
           ));
@@ -2274,7 +2279,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey(`v7:agentj:${url.host}`, url, '7d'),
+            buildFilterCacheKey(`v8:agentj:${url.host}`, url, '7d'),
             () => handleAgentReport(url, db, now, false, agentHdrs, resolveGeoMap),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentMinRecomputeMs, heavy: true }
           ));
@@ -2287,7 +2292,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey(`v7:agentm:${url.host}`, url, '7d'),
+            buildFilterCacheKey(`v8:agentm:${url.host}`, url, '7d'),
             () => handleAgentReport(url, db, now, true, agentHdrs, resolveGeoMap),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentMinRecomputeMs, heavy: true }
           ));

@@ -14,6 +14,7 @@ import {
   round3,
   safeJsonParse,
   sanitizeHash,
+  sanitizeSurfaceView,
   sanitizePanDrift,
   sanitizeTransportTrim,
   sanitizeStr,
@@ -186,6 +187,14 @@ export const COMPACT_EPISODE_SELECT = `
   interval_p50_ms, interval_p95_ms, interval_p99_ms, interval_worst_ms,
   shown_latency_ms, max_shown_late_ms, primary_action,
   actions_json, causes_json, anomalies_json,
+  CASE WHEN LENGTH(pop_events_json) > 2 AND json_valid(pop_events_json)
+    THEN (SELECT json_group_object(sample_kind, n) FROM (
+      SELECT CASE WHEN ev.type = 'object' THEN json_extract(ev.value, '$.kind') END AS sample_kind,
+             COUNT(*) AS n
+      FROM json_each(pop_events_json) AS ev
+      GROUP BY 1
+    ) WHERE typeof(sample_kind) = 'text' AND length(sample_kind) BETWEEN 1 AND 48)
+    ELSE NULL END AS pop_causes_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json)
        THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%"ui"%' AND json_valid(diagnostics_json)
@@ -202,6 +211,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"inputToHandoffMs"%' OR diagnostics_json LIKE '%"inputToShownMs"%'
          OR diagnostics_json LIKE '%"skipBreakdown"%' OR diagnostics_json LIKE '%"loadContext"%'
          OR diagnostics_json LIKE '%"panDrift"%' OR diagnostics_json LIKE '%"transportTrim"%'
+         OR diagnostics_json LIKE '%"surfaceView"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -228,7 +238,8 @@ export const COMPACT_EPISODE_SELECT = `
            '$.skipBreakdown',
            '$.loadContext',
            '$.panDrift',
-           '$.transportTrim'
+           '$.transportTrim',
+           '$.surfaceView'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -421,6 +432,8 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   };
 
   if (compact) {
+    // Counts of retained pop records, separate from the full pop counter.
+    if (row.pop_causes_json) base.popCauses = safeJsonParse(row.pop_causes_json, {});
     if (row.compact_diag_json) {
       const packed = safeJsonParse(row.compact_diag_json, null);
       if (Array.isArray(packed) && Array.isArray(packed[0])) {
@@ -455,11 +468,18 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (pan) base.panDrift = pan;
         const trim = sanitizeTransportTrim(d[21]);
         if (trim) base.transportTrim = trim;
+        const drawing = sanitizeSurfaceView(d[22]);
+        if (drawing) base.surfaceView = drawing;
       }
     }
     return base;
   }
 
+  if ('surfaceView' in parsedDiag) {
+    const drawing = sanitizeSurfaceView(parsedDiag.surfaceView);
+    if (drawing) base.surfaceView = drawing;
+    else delete parsedDiag.surfaceView;
+  }
   if ('transportTrim' in parsedDiag) {
     const trim = sanitizeTransportTrim(parsedDiag.transportTrim);
     if (trim) base.transportTrim = parsedDiag.transportTrim = trim;
@@ -640,6 +660,38 @@ export function buildReproSteps(ep) {
   return steps;
 }
 
+// Only measured fields go into the brief. Never dump whole episode,
+// diagnostics or event objects into shared text.
+const EVIDENCE_NUMBERS = new Set([
+  'offsetPx', 'viewportW', 'viewportH', 'paneW', 'paneH', 'px', 'x', 'y', 'copies', 'lost', 'gained',
+  'heldFrames', 'durationMs', 'meanStepPx', 'dtMs', 'missedFrames', 'dP', 'prevStepPx', 'emaPx',
+  'handleErrorPx', 'handleSegments', 'aliasTeeth', 'aliasPeriodPx', 'aliasContrast',
+  'gapPx', 'restGapPx', 'arcFraction', 'drsScale', 'samples', 'dxPx', 'dyPx', 'driftPx',
+  'bandsChecked', 'bandsJagged', 'bandErrorPx', 'cv', 'zeroFrac', 'stepPx', 'maxStepPx', 'streak',
+  'ppt', 'simPpt', 'ghostMax', 'velPxPerSec', 'drawHz', 'centerBlurRatio', 'centerSharpness',
+  'edgeSharpness', 'lumaMean', 'lumaStd', 'prevLumaStd', 'blackFrac', 'whiteFrac', 'flatFrac',
+  'seamScore', 'ms', 'tierChanges', 'code', 'borderFgFrac', 'maxSpanFrac', 'tabReturnMs', 'workMs',
+  'topBlackFrac', 'botBlackFrac', 'topSharpness', 'botSharpness', 'topBlurRatio',
+  'worstPpt', 'atlasPpt', 'score', 'thresh', 'speedPx',
+  'dL', 'dHF', 'dFine', 'dFg', 'dSat', 'dRimL', 'dRimSat', 'dRimC', 'dOuterRimC', 'd2Fine',
+  'dInk', 'dOpp', 'blkColorDelta',
+  'clockMs', 'handedMs', 'snapCount', 'prevDirDeg', 'nextDirDeg', 'deltaDeg', 'windowMs',
+]);
+const EVIDENCE_FLAGS = new Set(['flicker', 'headingJump', 'freezeJump', 'impulseJump', 'sawtooth']);
+const EVIDENCE_TAGS = new Set(['source', 'mode', 'pane', 'edge', 'channel', 'direction', 'reportedGrade', 'kinMode', 'renderPathFrom', 'renderPathTo', 'fromPath', 'toPath']);
+export const detectorTag = value => typeof value === 'string' && /^[a-z][a-z0-9_-]{0,47}$/i.test(value) ? value : '';
+
+export function observationDetails(an) {
+  const parts = [];
+  for (const [key, value] of Object.entries(an)) {
+    if (EVIDENCE_FLAGS.has(key) && value === true) parts.push(key);
+    if ((EVIDENCE_NUMBERS.has(key) && Number.isFinite(value)) || (EVIDENCE_TAGS.has(key) && typeof value === 'string' && /^[a-z0-9_-]{1,48}$/i.test(value))) {
+      parts.push(`${key}=${value}`);
+    }
+  }
+  return parts.join(' ');
+}
+
 export function formatEpisodeMarkdown(ep) {
   const iso = new Date(ep.ts).toISOString();
   const startIso = ep.episodeStartTs ? new Date(ep.episodeStartTs).toISOString() : '';
@@ -680,6 +732,9 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.diagnostics?.firstDraw ? [`- **First Draw Latency:** ${Object.entries(ep.diagnostics.firstDraw).map(([k, v]) => `${k}=${v === null ? 'null' : v}`).join(', ')}`] : []),
     ...(ep.diagnostics?.lostRefreshes !== undefined ? [`- **Lost Refreshes:** ${ep.diagnostics.lostRefreshes}`] : []),
     ...(ep.diagnostics?.tabReturnMs !== undefined ? [`- **Tab Return:** ${ep.diagnostics.tabReturnMs} ms`] : []),
+    ...(ep.surfaceView ? [`- **Surface drawing** · ${ep.surfaceView}`] : []),
+    ...(ep.diagnostics?.copyChecks != null ? [`- **Copy comparisons** · ${ep.diagnostics.copyChecks} attempted, ${ep.diagnostics.unalignedChecks} unaligned`] : []),
+    ...(ep.diagnostics?.layoutChecks != null ? [`- **Layout pairs** · ${ep.diagnostics.layoutChecks} compared, ${ep.diagnostics.figureChecks} figure checks`] : []),
     ...(ep.diagnostics?.surface ? [`- **Surface 3D Mesh:** ${Object.entries(ep.diagnostics.surface).map(([k, v]) => `${k}=${v}`).join(', ')}`] : []),
     ...(ep.diagnostics?.jsErrorMsgs?.length ? [`- **JS Errors:** ${ep.diagnostics.jsErrorMsgs.map((m) => `\`${m}\``).join('; ')}`] : []),
     `- **Actions:** primary=\`${ep.primaryAction || '-'}\`, all=[${(ep.actions || []).join(', ')}]`,
@@ -728,15 +783,15 @@ export function formatEpisodeMarkdown(ep) {
   ];
 
   if (ep.popEvents && ep.popEvents.length) {
-    lines.push('', '## Pop Events', '', '| +ms | Kind | Score | Thresh | dL / dHF / dFine | Speed | ppt |', '|---:|---|---:|---:|---|---:|---:|');
+    lines.push('', '## Pop Events', '', '| +ms | Kind | Score | Thresh | dL / dHF / dFine | Speed | ppt | Measurements |', '|---:|---|---:|---:|---|---:|---:|---|');
     for (const p of ep.popEvents) {
-      lines.push(`| +${p.tRelMs} | \`${p.kind}\` | ${p.score} | ${p.thresh} | ${p.dL} / ${p.dHF} / ${p.dFine} | ${p.speedPx} px | ${p.ppt ?? '-'} |`);
+      lines.push(`| +${p.tRelMs} | \`${p.kind}\` | ${p.score} | ${p.thresh} | ${p.dL} / ${p.dHF} / ${p.dFine} | ${p.speedPx} px | ${p.ppt ?? '-'} | ${observationDetails(p) || '-'} |`);
     }
   }
   if (ep.nearMissPops && ep.nearMissPops.length) {
-    lines.push('', '## Near-Miss / Suppressed Pops', '', '| +ms | Kind | Score | Thresh | Reason | dL / dHF / dFine |', '|---:|---|---:|---:|---|---|');
+    lines.push('', '## Near-Miss / Suppressed Pops', '', '| +ms | Kind | Score | Thresh | Reason | dL / dHF / dFine | Measurements |', '|---:|---|---:|---:|---|---|---|');
     for (const n of ep.nearMissPops) {
-      lines.push(`| +${n.tRelMs} | \`${n.kind}\` | ${n.score} | ${n.thresh} | \`${n.reason || (n.suppressed ? 'suppressed' : 'below')}\` | ${n.dL} / ${n.dHF} / ${n.dFine} |`);
+      lines.push(`| +${n.tRelMs} | \`${n.kind}\` | ${n.score} | ${n.thresh} | \`${n.reason || (n.suppressed ? 'suppressed' : 'below')}\` | ${n.dL} / ${n.dHF} / ${n.dFine} | ${observationDetails(n) || '-'} |`);
     }
   }
 
@@ -860,13 +915,15 @@ export function buildEpisodePredicate(parsed, { alias = '', omitApp = false, for
   if (parsed.onlyBlurry) pushAll(`(${p}fid_worst_grade IN ('soft', 'blurry') OR ${p}fid_grade IN ('soft', 'blurry'))`);
   if (parsed.onlyGhosting) pushAll(`COALESCE(${p}ghost_max, 0) >= 0.40`);
   if (parsed.onlyAnomalies) pushAll(`(COALESCE(${p}anomaly_count, 0) > 0 OR (COALESCE(${p}blank_frames, 0) > 0 AND ${deltaBlankExpr}))`);
-  if (parsed.anomalyKind) {
-    // Select whole episodes. A repeated event counts once for this filter,
-    // and other events in the same episode remain available for inspection.
-    pushAll(`(length(${p}anomalies_json) > 2 AND EXISTS (
-      SELECT 1 FROM json_each(CASE WHEN json_valid(${p}anomalies_json) THEN ${p}anomalies_json ELSE '[]' END) AS ev
+  // Select whole episodes, once even with repeated events. A supplied
+  // pair of filters must match both histories, never a near miss or tag.
+  for (const [kind, column] of [[parsed.anomalyKind, 'anomalies_json'], [parsed.popKind, 'pop_events_json']]) {
+    if (!kind) continue;
+    const events = p + column;
+    pushAll(`(length(${events}) > 2 AND EXISTS (
+      SELECT 1 FROM json_each(CASE WHEN json_valid(${events}) THEN ${events} ELSE '[]' END) AS ev
       WHERE CASE WHEN ev.type = 'object' THEN json_extract(ev.value, '$.kind') END = ?
-    ))`, parsed.anomalyKind);
+    ))`, kind);
   }
   if (parsed.onlyIssues) {
     pushAll(`(${p}skips > 0 OR COALESCE(${p}pops, 0) > 0 OR COALESCE(${p}tier_changes, 0) > 0 OR ${p}fid_worst_grade IN ('soft', 'blurry') OR COALESCE(${p}ghost_max, 0) >= 0.40 OR COALESCE(${p}anomaly_count, 0) > 0 OR (COALESCE(${p}blank_frames, 0) > 0 AND ${deltaBlankExpr}) OR ${episodeSlowOrStalledSql(alias)})`);
@@ -974,6 +1031,7 @@ export function parseQueryFilters(searchParams, options = {}) {
   // Ingest caps kinds at 48. Keep one extra character so a longer query
   // cannot silently match a 48-character prefix.
   const anomalyKind = sanitizeStr(searchParams.get('anomalyKind'), 49);
+  const popKind = sanitizeStr(searchParams.get('popKind'), 49);
   const onlyAnomaliesRaw = searchParams.get('onlyAnomalies');
   const onlyAnomalies = onlyAnomaliesRaw === '1' || onlyAnomaliesRaw === 'true';
   const onlyIssuesRaw = searchParams.get('onlyIssues');
@@ -1053,6 +1111,7 @@ export function parseQueryFilters(searchParams, options = {}) {
     onlyGhosting,
     onlyAnomalies,
     anomalyKind,
+    popKind,
     onlyIssues,
     bucketFrom,
     bucketTo,

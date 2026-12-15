@@ -215,6 +215,7 @@ export function parseSwipeFilters(searchParams, options = {}) {
     onlyGhosting: epFilters.onlyGhosting,
     onlyAnomalies: epFilters.onlyAnomalies,
     anomalyKind: epFilters.anomalyKind || null,
+    popKind: epFilters.popKind || null,
     onlyIssues: epFilters.onlyIssues,
     sort: sortParam,
     sortSql,

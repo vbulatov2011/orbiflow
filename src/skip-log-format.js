@@ -323,6 +323,7 @@ export function normalizeViewSnapshot(rawView) {
   const v = rawView || {};
   return {
     sig: typeof v.sig === 'string' ? v.sig : '', kind: v.kind || '', print: v.print || '', chart: v.chart || '',
+    surfaceView: typeof v.surfaceView === 'string' ? v.surfaceView : '',
     mode: v.mode || '', jetsLook: v.jetsLook || '', zoom: Number.isFinite(v.zoom) ? +v.zoom.toFixed(2) : 1,
     tier: Number.isFinite(v.tier) ? v.tier : 0, toy: !!v.toy, decomposing: !!v.decomposing, playing: !!v.playing,
     url: typeof v.url === 'string' ? v.url.slice(0, 480) : '',
@@ -754,6 +755,7 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
 }
 
 const POP_DIAG_NUM_FIELDS = ['dFg', 'dSat', 'dRimL', 'dRimSat', 'dRimC', 'cv', 'zeroFrac',
+  'dInk', 'dOpp', 'blkColorDelta', 'dOuterRimC', 'd2Fine', 'prevStepPx', 'emaPx',
   'offsetPx', 'viewportW', 'viewportH', 'paneW', 'paneH', 'px', 'copies', 'lost', 'gained', 'x', 'y'];
 
 function pickPopDiagnostics(ev) {
@@ -763,6 +765,7 @@ function pickPopDiagnostics(ev) {
     if (ev[k] != null && ev[k] !== '') out[k] = String(ev[k]).slice(0, 24);
   }
   if (ev.flicker !== undefined) out.flicker = !!ev.flicker;
+  for (const k of ['headingJump', 'freezeJump', 'impulseJump', 'sawtooth']) if (ev[k] === true) out[k] = true;
   return out;
 }
 
@@ -792,9 +795,10 @@ export function formatPopAndNearMissBatch(newPopEventsRaw, newNearMissRaw, viewT
       const tRelMs = relMsFromEventTime(ev.t, episodeStartMs, episodeStartPerfMs);
       const sc = Number(ev.score) || 0, dl = Number(ev.dL) || 0, dhf = Number(ev.dHF) || 0, dfine = Number(ev.dFine) || 0;
       if (sc > maxPopScore) maxPopScore = sc;
-      if (dl > maxPopDL) maxPopDL = dl;
-      if (dhf > maxPopDHF) maxPopDHF = dhf;
-      if (dfine > maxPopDFine) maxPopDFine = dfine;
+      // Peaks are magnitudes, like the meter. Samples retain the sign.
+      maxPopDL = Math.max(maxPopDL, Math.abs(dl));
+      maxPopDHF = Math.max(maxPopDHF, Math.abs(dhf));
+      maxPopDFine = Math.max(maxPopDFine, Math.abs(dfine));
       const base = {
         tRelMs, ts: Math.round(episodeStartMs + tRelMs), kind: String(ev.kind || 'visual-jump').slice(0, 48),
         score: round3(sc), thresh: round3(Number(ev.thresh) || 0), dL: round3(dl), dHF: round3(dhf), dFine: round3(dfine),

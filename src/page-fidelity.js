@@ -739,7 +739,8 @@ export function createPageFidelity(deps) {
     prevNonFluidZooming = !isFluidNow && zoomActiveGlobal;
     if (zoomActiveGlobal) lastFidZoomAt = t;
     const fidZoomingNow = !!(zoomActiveGlobal || (t - lastFidZoomAt) < 160);
-    const stepPxCombined = camMotion ? Math.max(Number(camMotion.flowPx) || 0, Number(camMotion.zoomPx) || 0) : 0;
+    const turnPx = camMotion?.turnPx || 0;
+    const stepPxCombined = camMotion ? Math.max(Number(camMotion.flowPx) || 0, Number(camMotion.zoomPx) || 0, Math.abs(turnPx)) : 0;
     if (shown2Now && (fstate.didMove || fstate.zoomChanged)) {
       // Play can turn a rosette under a fixed Riemann sphere. The view's
       // rotation alone then has zero travel, but the Euclidean step turned.
@@ -756,7 +757,7 @@ export function createPageFidelity(deps) {
         wheeling: wheelActiveNow, wheelKind: wheelKindNow,
         playing: playCtrl.getPlay()?.kind === 'go', coasting: !!(disc.moving() && !holdingNow),
         sliding: slidingNow, zooming: zoomActiveGlobal,
-        stepPx: stepPxCombined,
+        stepPx: stepPxCombined, turnPx,
         dxPx: (camMotion?.shiftUv?.[0] || 0) * (box?.width || 0),
         dyPx: (camMotion?.shiftUv?.[1] || 0) * (box?.height || 0),
         dtMs: (ctx.dtSec || 1 / 60) * 1000, t,
@@ -1018,6 +1019,7 @@ export function createPageFidelity(deps) {
           mode: ui.unfoldOpen ? 'unfold' : ui.zipOpen ? 'zip' : ui.full ? 'full' : (fluidy() ? fl.getMode() : ui.mainTab),
           jetsLook: print.kind === 'jets' ? (fl.getJetsLook() || '') : '', zoom: getPatZoom(),
           tier: governor ? governor.tier : 0, toy: !!ui.toy, decomposing: !!ui.decomposing,
+          surfaceView: ui.surfaceView,
           playing: pc.getPlay()?.kind === 'go', url: typeof location !== 'undefined' ? (location.hash || '') : '',
         };
       },

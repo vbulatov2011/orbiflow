@@ -422,6 +422,20 @@ test('recheckQueue: the same print on a different pane cannot verify the reporte
   }
 });
 
+test('recheckQueue: returning to the same Surface drawing counts at another angle, another drawing does not', async () => {
+  const w = world(), note = { ...w.notes.A, episodeId: 'epA' };
+  const origin = { ...w.episodes.find(e => e.id === 'epA'), sig: '×', mode: 'surface',
+    url: 'k=x&print=jets&tab=surface&sv=roman&eye=0_0_1' };
+  const later = { ...origin, id: 'later', build: short('f1'), ts: T(THU, 12, 0) };
+  const check = async alt => (await run({ notes: [note], episodes: [origin, { ...later, ...alt }] })).items[0];
+  for (const alt of [{ surfaceView: 'boy' }, { url: 'k=x&tab=surface' }, { decomposing: true },
+    { mode: 'pattern' }, { surfaceMixed: true }]) assert.equal((await check(alt)).status, 'waiting');
+  const returned = await check({ url: 'k=x&tab=surface&sv=roman&eye=1_0_1' });
+  assert.equal(returned.status, 're-seen');
+  assert.equal(returned.surfaceView, 'roman');
+  assert.match(returned.link, /sv=roman/);
+});
+
 test('recheckQueue: a dirty build, other browser, different chart and public visitor cannot verify a reported fix', async () => {
   const w = world(), note = w.notes.A;
   const origin = w.episodes.find(e => e.id === 'epA');

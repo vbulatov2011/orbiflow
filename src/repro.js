@@ -13,9 +13,16 @@ const IDLE_OPS = new Set(['idle', 'rest', 'ambient', 'view', 'load']);
 // The controller records these observations after the action. Their dt describes
 // motion already seen, not a second input or a wait on the replay clock.
 const PLAY_OBSERVATIONS = new Set(['play-motion', 'play-dir-flip']);
-const menuButton = op => op === 'views-note' ? 'views-key' : op === 'print-menu' ? 'print-pick' : null;
+const SURFACE_CONTROLS = new Set(['tab', 'surface-view', 'decompose', 'zip', 'unfold']);
+const POINTER_OPS = new Set(['drag', 'paint', 'surface-drag', 'surface-turn']);
+const VIEW_ENTRY = new Set(['orbifold', 'print', 'chart']);
+const MENU_BUTTONS = new Map([['views-note', 'views-key'], ['print-menu', 'print-pick'], ['surface-views', 'sv-key']]);
+const menuButton = op => MENU_BUTTONS.get(op);
 export const SUPPORTED_REPRO_OPS = Object.freeze([
-  'drag', 'paint', 'surface-drag', 'surface-turn', 'wheel', 'zoom', 'zoom-pinch', 'slide', 'play', 'views-note', 'print-menu', 'idle', 'rest', 'ambient',
+  ...SURFACE_CONTROLS,
+  ...VIEW_ENTRY,
+  'cut-select', 'cut',
+  'drag', 'paint', 'surface-drag', 'surface-turn', 'wheel', 'zoom', 'zoom-pinch', 'slide', 'play', ...MENU_BUTTONS.keys(), 'idle', 'rest', 'ambient',
 ]);
 
 function defaultDtForOp(op) {
@@ -213,12 +220,41 @@ function summarizeStages(perfSum) {
   return out.slice(0, 6);
 }
 
+// Replays never post to the collector. Read the meter directly at the
+// two ends. Readbacks and dropped comparisons are lifetime counters,
+// while the page resets the event histories and blank probes per run.
+export function visualReadings(data, baseline = null) {
+  if (!data) return {};
+  const out = {};
+  const delta = (key, now, before = 0) => {
+    if (Number.isSafeInteger(now) && Number.isSafeInteger(before) && now >= before && before >= 0) out[key] = now - before;
+  };
+  delta('pops', data.pops);
+  delta('anomalyCount', data.anomalyCount);
+  delta('blankProbes', data.blankProbes ?? data.fidelity?.blankProbes);
+  delta('popReadbacks', data.popReadbacks ?? data.readbacks, baseline?.readbacks);
+  delta('droppedComparisons', data.droppedComparisons ?? data.fidelity?.droppedComparisons, baseline?.droppedComparisons);
+  for (const key of ['copyChecks', 'unalignedChecks', 'layoutChecks', 'figureChecks']) {
+    delta(key, data[key] ?? data.diagnostics?.[key], baseline?.[key]);
+  }
+  if (baseline && data.generation !== baseline.generation) out.resetDuringRun = true;
+  // Retained kinds are a sample. Never equate their number with the
+  // counter, or include near misses in the pop list.
+  for (const [name, events] of [['popKinds', baseline ? data.events : data.popEvents], ['anomalyKinds', data.anomalies]]) {
+    if (!Array.isArray(events)) continue;
+    const kinds = events.map(e => e?.kind).filter(k => typeof k === 'string' && /^[a-z][a-z0-9_-]{0,47}$/i.test(k));
+    if (kinds.length) out[name] = [...new Set(kinds)].slice(0, 32);
+  }
+  return Object.keys(out).length ? { visual: out } : {};
+}
+
 function extractOriginalStats(ep) {
   if (!ep || typeof ep !== 'object') return null;
   const recordedDurationMs = resolveRecordedDurationMs(ep);
   const playSpec = resolvePlaySpec(ep, null);
   return {
     skips: Number(ep.skips) || 0, frames: Number(ep.frames) || 0, fps: Number(ep.fps) || 0, hz: Number(ep.hz) || 0,
+    ...visualReadings(ep),
     ...(recordedDurationMs !== null ? { durationMs: recordedDurationMs } : {}),
     ...(ep.buildId ? { buildId: String(ep.buildId) } : {}),
     ...(ep.sig ? { sig: String(ep.sig) } : {}),
@@ -326,13 +362,19 @@ export function createReproRunner(deps = {}) {
     return { left: r.left, top: r.top, w: Math.max(1, r.width || 400), h: Math.max(1, r.height || 400) };
   };
 
+  // Cut can show both panes, even with Pattern selected.
+  const surfaceVisible = () => deps.isShown3?.() ?? (deps.getMainTab?.() !== 'pattern');
   function resolveTargetEl(target = 'pattern') {
     const raw = String(target || 'pattern').trim();
     const low = raw.toLowerCase();
     if (low === 'surface' || low === '#c3' || low === '#stage3') {
+      const drawing = currentEpisode?.diagnostics?.surfaceView || currentEpisode?.surfaceView;
+      if (!surfaceVisible()) return { target: 'surface', reason: 'hidden:surface' };
+      if (drawing && deps.surfaceViews?.front() !== drawing) return { target: 'surface', reason: 'view mismatch:surface-view' };
       return { target: 'surface', el: deps.getSurfaceEl?.() || null };
     }
     if (low === 'pattern' || low === '#c2' || low === '#stage2') {
+      if (deps.isShown2?.() === false) return { target: 'pattern', reason: 'hidden:pattern' };
       return { target: 'pattern', el: deps.getPatternEl?.() || null };
     }
     if (doc && typeof doc.querySelector === 'function' && /^[#.\[]/.test(raw)) {
@@ -456,7 +498,8 @@ export function createReproRunner(deps = {}) {
 
   async function replayPointer(step, nextSchedStart = null) {
     const defaultTarget = (step.op === 'surface-drag' || step.op === 'surface-turn') ? 'surface' : 'pattern';
-    const { target, el } = resolveTargetEl(step.target || defaultTarget);
+    const { target, el, reason } = resolveTargetEl(step.target || defaultTarget);
+    if (reason) return { unsupported: true, reason, op: step.op, target };
     if (!el || typeof el.dispatchEvent !== 'function') {
       return { ok: false, unsupported: true, reason: `missing-target:${target}`, op: step.op, target };
     }
@@ -498,7 +541,8 @@ export function createReproRunner(deps = {}) {
   }
 
   async function replayWheel(step, limitMs = Infinity) {
-    const { target, el } = resolveTargetEl(step.target || 'pattern');
+    const { target, el, reason } = resolveTargetEl(step.target || 'pattern');
+    if (reason) return { unsupported: true, reason, op: step.op, target };
     if (!el || typeof el.dispatchEvent !== 'function') {
       return { ok: false, unsupported: true, reason: `missing-target:${target}`, op: step.op, target };
     }
@@ -566,7 +610,8 @@ export function createReproRunner(deps = {}) {
   }
 
   async function replayZoomPinch(step) {
-    const { target, el } = resolveTargetEl(step.target || 'pattern');
+    const { target, el, reason } = resolveTargetEl(step.target || 'pattern');
+    if (reason) return { unsupported: true, reason, op: step.op, target };
     if (!el || typeof el.dispatchEvent !== 'function') {
       return { ok: false, unsupported: true, reason: `missing-target:${target}`, op: 'zoom-pinch', target };
     }
@@ -794,6 +839,60 @@ export function createReproRunner(deps = {}) {
     };
   }
 
+  // A boundary episode may start with its control already selected in
+  // the address. Reopening a guest would lose the recorded position.
+  function replaySurfaceControl({ op, to }) {
+    const target = op === 'tab' && to === 'pattern' ? 'pattern' : 'surface';
+    const unsupported = { unsupported: true, reason: 'unavailable:' + op, target };
+    const ok = { ok: true, target };
+    if (op === 'tab') {
+      if (!deps.getMainTab || !['surface', 'pattern'].includes(to)) return unsupported;
+      if (deps.getMainTab() !== to) deps.setMain?.(to);
+      return deps.getMainTab() === to ? ok : unsupported;
+    }
+    if (op === 'surface-view') {
+      const views = deps.surfaceViews;
+      if (!views || typeof to !== 'string' || !to || !surfaceVisible()) return unsupported;
+      if (views.front() !== to && !views.set(to)) return unsupported;
+      return views.front() === to ? ok : unsupported;
+    }
+    if (op === 'decompose') {
+      if (!['on', 'off'].includes(to)) return unsupported;
+      const on = to === 'on';
+      if (deps.getView?.()?.decomposing !== on) deps.setDecompose?.(on);
+      return deps.getView?.()?.decomposing === on ? ok : unsupported;
+    }
+    const guest = deps.guests?.[op];
+    if (!guest || !['open', 'close'].includes(to)) return unsupported;
+    const open = to === 'open';
+    if (guest.isOpen() !== open) guest[to]();
+    return guest.isOpen() === open ? ok : unsupported;
+  }
+
+  function replayCut(step, ep, trace) {
+    const target = 'surface';
+    const unsupported = { unsupported: true, target, reason: 'cut selection unavailable' };
+    if (!deps.cutSelection || !deps.chooseEnd || !deps.getView?.()?.decomposing) return unsupported;
+    if (step.op === 'cut-select') {
+      if (!/^(?:[a-zA-Z0-9]|clear)$/.test(step.cutId || '') || !deps.chooseEnd(step.cutId)) return unsupported;
+      return 's=' + deps.cutSelection() === step.to ? { ok: true, target } : unsupported;
+    }
+    if (step.label === 'apply') {
+      if (!/^[a-zA-Z0-9]{2}$/.test(step.cutId || '') || deps.cutSelection() !== step.cutId) return unsupported;
+      return deps.applyCut?.() ? { ok: true, target } : unsupported;
+    }
+    // Old reports like 15946 recorded the button but no selection taps.
+    // Recover only an unambiguous final highlight on an unchanged model.
+    const start = ep.startUrlHash, end = ep.urlHash || ep.url;
+    if (step.label !== 'cut' || trace.length !== 1 || !start || !end || !readRawParam('k', start)
+        || ['k', 'p', 'c'].some(key => readRawParam(key, start) !== readRawParam(key, end))) return unsupported;
+    const selection = readRawParam('s', end);
+    if (!/^[a-zA-Z0-9]{1,2}$/.test(selection || '') || !deps.chooseEnd('clear')) return unsupported;
+    for (const token of selection) if (!deps.chooseEnd(token)) return unsupported;
+    return deps.cutSelection() === selection
+      ? { ok: true, target, partialReason: 'restored final Cut highlight, selection taps unavailable' } : unsupported;
+  }
+
   async function executeTrace(ep, opts = {}) {
     // A contact spanning reports has no matching down/up pair here. Retain
     // the other steps' indexes and timing, even when observations overlap.
@@ -889,7 +988,7 @@ export function createReproRunner(deps = {}) {
         if (latenessMs > maxLatenessMs) maxLatenessMs = latenessMs;
 
         let stepRes;
-        if (op === 'drag' || op === 'paint' || op === 'surface-drag' || op === 'surface-turn') {
+        if (POINTER_OPS.has(op)) {
           stepRes = await replayPointer(step, nextSchedStart);
         } else if (op === 'wheel' || op === 'zoom') {
           const limitMs = (explicitCapMs ?? Infinity) - stepT;
@@ -905,6 +1004,21 @@ export function createReproRunner(deps = {}) {
           stepRes = await replayZoomPinch(step);
         } else if (op === 'slide') {
           stepRes = await replaySlide(step);
+        } else if (VIEW_ENTRY.has(op)) {
+          // The logger puts the entry at t=0 and the address already
+          // opens there. Re-applying the print would reset the motion.
+          const key = op === 'orbifold' ? 'sig' : op;
+          const view = deps.getView?.();
+          // Older reports stamped the first step after reading the GPU and UI.
+          const entry = stepT === 0 || (i === 0 && stepT <= 16);
+          const matches = view && entry && step.to && view[key] === step.to
+            && (!step.chart || view.chart === step.chart) && (!step.print || view.print === step.print);
+          stepRes = matches ? { ok: true } : { unsupported: true, reason: 'view mismatch:' + op };
+        } else if (op === 'cut-select' || op === 'cut') {
+          stepRes = replayCut(step, ep, trace);
+          if (stepRes.partialReason) { partial = true; partialReason ||= stepRes.partialReason; }
+        } else if (SURFACE_CONTROLS.has(op)) {
+          stepRes = replaySurfaceControl(step);
         } else if (menuButton(op)) {
           stepRes = replayMenu(op, step.to);
         } else if (edge) {
@@ -965,7 +1079,10 @@ export function createReproRunner(deps = {}) {
         }
       }
 
-      if (hasPlayEdge && !aborted) {
+      // An early release can leave most of a gesture's motion ahead.
+      // Observe the recorded tail, including coast and any late probes.
+      const hasTail = executedActions.length && !unsupportedOps.length && Number(ep.durationMs) > 0;
+      if ((hasPlayEdge || hasTail) && !aborted) {
         if (recordedDurationMs === null || (explicitCapMs !== null && explicitCapMs < recordedDurationMs)) {
           partial = true;
           partialReason ||= recordedDurationMs === null ? 'missing Play duration' : `capped at ${explicitCapMs} ms`;
@@ -984,6 +1101,10 @@ export function createReproRunner(deps = {}) {
       if (incompletePointer) {
         partial = true;
         partialReason = ['incomplete pointer motion omitted', partialReason].filter(Boolean).join(', ');
+      }
+      if (overlaps.some(pair => POINTER_OPS.has(pair.op) && POINTER_OPS.has(pair.prevOp))) {
+        partial = true;
+        partialReason = ['overlapping pointers replayed in sequence', partialReason].filter(Boolean).join(', ');
       }
       return {
         expectedActions,
@@ -1135,9 +1256,11 @@ export function createReproRunner(deps = {}) {
       }
       status = 'running'; updateBar();
       deps.resetMetrics?.();
+      const baseline = deps.getFidelity?.();
       await nextRaf(); await nextRaf();
       panMeter = deps.beginPanReplay?.();
       const traceOutcome = await executeTrace(ep, opts);
+      const visual = visualReadings(deps.getFidelity?.(), baseline);
       if (!aborted && traceOutcome.unsupportedOps.length === 0) {
         await sleep(Number.isFinite(opts.settleAfterMs) ? opts.settleAfterMs : 600);
       }
@@ -1180,6 +1303,7 @@ export function createReproRunner(deps = {}) {
         ts: Date.now(),
         original: extractOriginalStats(ep),
         replay: {
+          ...visual,
           ...(panDrift ? { panDrift } : {}),
           // (skipRuns: runs of late frames, what an episode of a build before Sat 12 Dec 2026 has as its skips)
           skips: Number(st.skips) || 0, ...(Number.isFinite(st.skipRuns) ? { skipRuns: st.skipRuns } : {}), frames: replayedFrames, fps, hz: Math.round(Number(st.clockHz || st.displayHz || 0)), by: st.by || '',

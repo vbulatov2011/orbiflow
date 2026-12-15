@@ -714,9 +714,9 @@
       outline: 2px solid var(--ink);
       outline-offset: 2px;
     }
-    #kpi-anomalies-sub details { width: 100%; }
-    #kpi-anomalies-sub summary { cursor: pointer; line-height: 24px; }
-    #kpi-anomalies-sub details .kind-link { margin-right: 6px; max-width: 100%; }
+    :is(#kpi-pops-sub, #kpi-anomalies-sub) details { width: 100%; }
+    :is(#kpi-pops-sub, #kpi-anomalies-sub) summary { cursor: pointer; line-height: 24px; }
+    :is(#kpi-pops-sub, #kpi-anomalies-sub) details .kind-link { margin-right: 6px; max-width: 100%; }
 
     /* Severity Colors */
     .sev-ok { color: var(--ok); }
@@ -1863,6 +1863,7 @@
       print: '',
       action: '',
       anomalyKind: '',
+      popKind: '',
       buildId: '',
       metricVersion: '',
       hz: '',
@@ -2068,9 +2069,26 @@
       ['zoom-cadence-jerk', 'Zoom jerk'],
     ]);
 
-    // Preserve observed options when narrowing by a different detector
-    // or switching views. Pop-only events have their own inspector labels.
+    const POP_LABELS = new Map([
+      ['scrolls-copies', 'Scrolls copy change'], ['clocks-copies', 'Clocks copy change'],
+      ['wheel-jerk-pop', 'Wheel jump'], ['cadence-jerk-pop', 'Cadence jump'],
+    ]);
+    const popLabel = kind => POP_LABELS.get(kind) || VISUAL_LABELS.get(kind) || kind;
+
+    // Keep observed options when narrowing or switching views. The two
+    // histories can share a kind but retain different events.
     const detectorKinds = new Set([...VISUAL_LABELS.keys(), ...CADENCE_JERK_KINDS]);
+    const popKinds = new Set(POP_LABELS.keys());
+
+    function popBadges(causes = {}) {
+      const entries = Object.entries(causes);
+      if (!entries.length) return '';
+      // Lead with the filter and copy changes that have no anomaly counterpart.
+      const priority = kind => kind === state.popKind ? 2 : kind.endsWith('-copies') ? 1 : 0;
+      entries.sort(([a, na], [b, nb]) => priority(b) - priority(a) || nb - na);
+      const labels = entries.map(([kind, n]) => `${fmtNum(n)} ${esc(popLabel(kind))}`);
+      return `<div style="font-size:11px;white-space:normal;overflow-wrap:anywhere" title="Retained pop samples · ${labels.join(' · ')}">${labels.slice(0, 2).join(' · ')}${labels.length > 2 ? ` +${labels.length - 2} more` : ''}</div>`;
+    }
 
     function anomalyBadgeClass(kind) {
       const k = String(kind || '');
@@ -2240,6 +2258,7 @@
       if (state.print) p.set('print', state.print);
       if (state.action) p.set('action', state.action);
       if (state.anomalyKind) p.set('anomalyKind', state.anomalyKind);
+      if (state.popKind) p.set('popKind', state.popKind);
       if (state.buildId) p.set('buildId', state.buildId);
       if (state.metricVersion) p.set('metricVersion', state.metricVersion);
       if (state.hz) p.set('hz', state.hz);
@@ -2545,8 +2564,13 @@
       // selection available even when no episode matches the other filters.
       for (const kind of Object.keys(s.kpis?.anomalyKinds || {})) detectorKinds.add(kind);
       if (state.anomalyKind) detectorKinds.add(state.anomalyKind);
-      $('filter-anomaly').innerHTML = '<option value="">All detectors</option>' +
-        [...detectorKinds].map(kind => `<option value="${esc(kind)}" title="${esc(kind)}"${kind === state.anomalyKind ? ' selected' : ''}>${esc(VISUAL_LABELS.get(kind) || kind)}</option>`).join('');
+      for (const kind of Object.keys(s.kpis?.popCauses || {})) popKinds.add(kind);
+      if (state.popKind) popKinds.add(state.popKind);
+      $('filter-anomaly').innerHTML = '<option value="">All detectors</option><optgroup label="Anomalies">' +
+        [...detectorKinds].map(kind => `<option value="${esc(kind)}" title="${esc(kind)}"${!state.popKind && kind === state.anomalyKind ? ' selected' : ''}>${esc(VISUAL_LABELS.get(kind) || kind)}</option>`).join('') +
+        '</optgroup><optgroup label="Pops">' +
+        [...popKinds].map(kind => `<option value="pop:${esc(kind)}" data-pop="${esc(kind)}" title="${esc(kind)}"${kind === state.popKind ? ' selected' : ''}>Pop · ${esc(popLabel(kind))}</option>`).join('') +
+        '</optgroup>';
 
       const buildSel = $('filter-build');
       if (buildSel) {
@@ -2652,6 +2676,12 @@
           <button type="button" data-clear-chip="anomalyKind" aria-label="Clear detector">✕</button>
         </span>`);
       }
+      if (state.popKind) {
+        chips.push(`<span class="chip">
+          Pop · ${esc(popLabel(state.popKind))}
+          <button type="button" data-clear-chip="popKind" aria-label="Clear pop detector">✕</button>
+        </span>`);
+      }
       if (state.scope && state.scope !== 'all') {
         chips.push(`
           <span class="chip">
@@ -2661,6 +2691,24 @@
         `);
       }
       $('active-chips').innerHTML = chips.join('');
+    }
+
+    function detectorLinks(counts, total, pop) {
+      const labels = pop ? POP_LABELS : VISUAL_LABELS;
+      const selected = pop ? state.popKind : state.anomalyKind;
+      const kinds = Object.entries(counts || {}).sort((a, b) => b[1] - a[1]);
+      const featured = [], more = [];
+      for (const [kind, count] of kinds) {
+        const label = esc(pop ? popLabel(kind) : labels.get(kind) || kind);
+        const group = featured.length < 2 || labels.has(kind) || kind === selected ? featured : more;
+        group.push(`<button type="button" class="kind-link" data-${pop ? 'pop' : 'anomaly'}-kind="${esc(kind)}" title="Show episodes with ${esc(kind)}" aria-label="Show episodes with ${label}, ${fmtNum(count)} ${pop ? 'pop ' : ''}sample${count === 1 ? '' : 's'}">${fmtNum(count)} ${label}</button>`);
+      }
+      const extra = more.length
+        ? `<details><summary>${more.length} more detector${more.length === 1 ? '' : 's'}</summary> ${more.join(' ')}</details>`
+        : '';
+      const retained = kinds.reduce((sum, [, count]) => sum + num(count), 0);
+      const samples = counts && retained < total ? ` · ${fmtNum(retained)} sample${retained === 1 ? '' : 's'} by detector` : '';
+      return { samples, links: `${featured.join(' ')} ${extra}` };
     }
 
     function renderKpis() {
@@ -2718,7 +2766,9 @@
 
       $('kpi-pops').textContent = fmtNum(totalPops);
       $('kpi-pops').className = `kpi-val num ${totalPops > 0 ? 'sev-pop' : sevClass(popSev)}`;
-      $('kpi-pops-sub').innerHTML = `${fmtNum(poppedEps)} ops · maxScore <b class="num">${maxPopScore.toFixed(2)}</b> · <b class="num">${fmtNum(totalReadbacks)}</b> rb`;
+      const popLinks = detectorLinks(k.popCauses, totalPops, true);
+      const popCoverage = `${state.popKind ? 'All pops in ' : ''}${fmtNum(poppedEps)} episode${poppedEps === 1 ? '' : 's'}`;
+      $('kpi-pops-sub').innerHTML = `<span>${popCoverage}${popLinks.samples} · maxScore <b class="num">${maxPopScore.toFixed(2)}</b> · <b class="num">${fmtNum(totalReadbacks)}</b> rb</span> ${popLinks.links} `;
 
       $('kpi-quality').textContent = `${fmtNum(totalTierChanges)} shifts`;
       $('kpi-quality').className = `kpi-val num ${sevClass(qualSev)}`;
@@ -2763,19 +2813,8 @@
       const blankFr = num(k.totalBlankFrames);
       const legacyBlankRows = num(k.legacyBlankFrameRows);
       const ambigBlankOps = num(k.ambiguousBlankAnomalyEpisodes);
-      const featured = [], more = [];
-      const kinds = Object.entries(k.anomalyKinds || {}).sort((a, b) => b[1] - a[1]);
-      for (const [kind, count] of kinds) {
-        const label = esc(VISUAL_LABELS.get(kind) || kind);
-        const group = featured.length < 2 || VISUAL_LABELS.has(kind) || kind === state.anomalyKind ? featured : more;
-        group.push(`<button type="button" class="kind-link" data-anomaly-kind="${esc(kind)}" title="Show episodes with ${esc(kind)}" aria-label="Show episodes with ${label}, ${fmtNum(count)} sample${count === 1 ? '' : 's'}">${fmtNum(count)} ${label}</button>`);
-      }
-      const extra = more.length
-        ? `<details><summary>${more.length} more detector${more.length === 1 ? '' : 's'}</summary> ${more.join(' ')}</details>`
-        : '';
+      const anomLinks = detectorLinks(k.anomalyKinds, totalAnom, false);
       const coverage = `${state.anomalyKind ? 'All events in ' : ''}${fmtNum(anomOps)} episode${anomOps === 1 ? '' : 's'}`;
-      const retained = kinds.reduce((sum, [, count]) => sum + num(count), 0);
-      const samples = retained < totalAnom ? ` · ${fmtNum(retained)} sample${retained === 1 ? '' : 's'} by detector` : '';
       const blanks = blankFr ? ` · ${fmtNum(blankFr)} blank probe${blankFr === 1 ? '' : 's'}` : '';
       if (totalPops && totalAnom) $('kpi-pops-sub').append('Pops can also appear under anomalies.');
       const anomSev = blankFr > 0 ? 'crit' : totalAnom > 0 ? 'warn' : 'ok';
@@ -2784,7 +2823,7 @@
       const legacyBlankNote = (legacyBlankRows > 0 || ambigBlankOps > 0)
         ? ` · <span title="Legacy v1 cumulative blank_frames rows excluded from delta totals">${fmtNum(legacyBlankRows)} v1 blank</span>`
         : '';
-      $('kpi-anomalies-sub').innerHTML = `<span>${coverage}${samples}${blanks}</span> ${featured.join(' ')} ${extra}${legacyBlankNote}`;
+      $('kpi-anomalies-sub').innerHTML = `<span>${coverage}${anomLinks.samples}${blanks}</span> ${anomLinks.links}${legacyBlankNote}`;
 
       const sw = state.swipesRes || {};
       const swTotal = num(sw.matchedSwipes ?? sw.totalSwipes ?? sw.total);
@@ -3060,7 +3099,7 @@
             <td>${esc(g.primaryAction || '—')}</td>
             <td>${esc(devLabel)}</td>
             <td class="num"><span class="badge ${badgeClass(sev)}">${fmtNum(skips)}</span></td>
-            <td class="num">${popsCell}</td>
+            <td class="num">${popsCell}${popBadges(g.popCauses)}</td>
             <td class="num">${qualParts.length ? qualParts.join(' ') : '<span style="color:var(--muted);">—</span>'}</td>
             <td class="num">${rate.toFixed(2)}/1k</td>
             <td class="num">${fmtNum(eps)}</td>
@@ -3284,6 +3323,7 @@
             <td class="num">
               ${pops > 0 ? `<span class="badge badge-pop">${fmtNum(pops)}</span>` : '<span style="color:var(--muted);">0</span>'}
               ${maxPop > 0 ? `<div class="mono" style="font-size:11px; color:var(--muted);">${maxPop.toFixed(2)}</div>` : ''}
+              ${popBadges(ep.popCauses)}
             </td>
             <td>
               <div class="mono" style="font-size:11.5px;">
@@ -3827,6 +3867,32 @@
         return `<div class="trace-time-col mono"><span>+${Math.round(t)}ms</span>${abs ? `<span style="font-size:10.5px; color:var(--muted);">${esc(abs)}</span>` : ''}</div>`;
       };
 
+      function popDetails(pv) {
+        const parts = [`score=${num(pv.score).toFixed(3)}${pv.thresh ? '/' + num(pv.thresh).toFixed(3) : ''}`];
+        if (pv.mode) parts.push(pv.mode);
+        if (pv.channel && pv.channel !== pv.kind) parts.push(pv.channel);
+        if (pv.direction) parts.push(pv.direction);
+        if (pv.headingJump) parts.push('reversal');
+        if (pv.freezeJump) parts.push('catch-up');
+        if (pv.impulseJump) parts.push('speed jump');
+        if (pv.sawtooth) parts.push('alternating steps');
+        if (pv.flicker && pv.kind !== 'flicker-pop') parts.push('flicker');
+        if (pv.renderPathFrom || pv.renderPathTo) {
+          parts.push(pv.renderPathFrom === pv.renderPathTo ? pv.renderPathFrom
+            : `${pv.renderPathFrom || '?'} → ${pv.renderPathTo || '?'}`);
+        }
+        for (const field of ['dL', 'dHF', 'dFine', 'dFg', 'dSat', 'dRimL', 'dRimSat', 'dRimC',
+          'dInk', 'dOpp', 'blkColorDelta', 'dOuterRimC', 'd2Fine', 'cv', 'zeroFrac', 'prevStepPx', 'emaPx']) {
+          if (Number.isFinite(pv[field]) && (pv[field] !== 0 || field === 'zeroFrac')) {
+            parts.push(`${field}=${pv[field].toFixed(3)}`);
+          }
+        }
+        if (pv.speedPx) parts.push(`v=${num(pv.speedPx).toFixed(1)}px`);
+        if (pv.ppt) parts.push(`ppt=${num(pv.ppt).toFixed(2)}`);
+        if (pv.reason) parts.push(pv.reason);
+        return parts.join(' · ');
+      }
+
       const timelineHtml = merged.length ? merged.map((entry) => {
         if (entry.type === 'skip') {
           const ev = entry.item;
@@ -3868,7 +3934,7 @@
           if (pop && pop.kind !== kind) parts.push(`pop=${pop.kind}`);
           for (const [ak, av] of Object.entries({ ...pop, ...an })) {
             if (['tRelMs', 'ts', 't', 'seq', 'kind', 'severity'].includes(ak)) continue;
-            if (av === null || av === undefined || av === '') continue;
+            if (av === null || av === undefined || av === '' || av === false) continue;
             if (pop && av === 0 && ['dL', 'dHF', 'dFine', 'speedPx'].includes(ak)) continue;
             if (ak === 'offsetPx') parts.push(`offset ${av} CSS px`);
             else if (kind === 'pan-drift' && ak === 'driftPx') parts.push(`anchor error ${av} CSS px`);
@@ -3880,6 +3946,10 @@
             else if (kind === 'disc-rim-gap' && ak === 'arcFraction') parts.push(`${Math.round(av * 1000) / 10}% of sampled rim`);
             else if (kind === 'disc-rim-gap' && ak === 'samples') parts.push(`${av} samples`);
             else if (kind === 'disc-rim-gap' && ak === 'drsScale') parts.push(`render scale ${av}×`);
+            else if (ak === 'topBlackFrac' || ak === 'botBlackFrac') parts.push(`${ak === 'topBlackFrac' ? 'top' : 'bottom'} ${Math.round(av * 1000) / 10}% black`);
+            else if (ak === 'topSharpness' || ak === 'botSharpness') parts.push(`${ak === 'topSharpness' ? 'top' : 'bottom'} sharpness ${av}`);
+            else if (ak === 'topBlurRatio') parts.push(`top/bottom ratio ${av}`);
+            else if (av === true) parts.push(ak);
             else if (ak === 'aliasTeeth') parts.push(`${av} repeated teeth`);
             else if (ak === 'aliasPeriodPx') parts.push(`period ${av} CSS px`);
             else if (ak === 'handleErrorPx') parts.push(`handle error ${av} CSS px`);
@@ -3890,7 +3960,7 @@
             else if (ak === 'durationMs') parts.push(`${av} ms`);
             else if (ak === 'heldFrames') parts.push(`${av} held frames`);
             else if (ak === 'px') parts.push(`${av} px`);
-            else parts.push(`${ak}=${typeof av === 'number' ? Number(av.toFixed(3)) : av}`);
+            else parts.push(`${ak}=${typeof av === 'number' ? Number(av.toFixed(4)) : av}`);
           }
           const high = an.severity === 'high';
           const tag = popOnly ? 'VISUAL POP' : pop ? 'VISUAL POP + ANOMALY' : 'ANOMALY';
@@ -3909,19 +3979,14 @@
           const isNear = entry.type === 'near';
           const label = isNear ? `NEAR-MISS POP (${esc(pv.kind || 'visual-jump')})` : `VISUAL POP (${esc(pv.kind || 'visual-jump')})`;
           const copyPrint = pv.kind === 'clocks-copies' ? 'Clocks' : pv.kind === 'scrolls-copies' ? 'Scrolls' : '';
-          const detail = copyPrint && !isNear ? [
+          const detail = copyPrint ? [
             copyPrint,
-            pv.copies ? `${pv.copies} missing cop${pv.copies === 1 ? 'y' : 'ies'}` : 'Missing copy',
+            pv.copies ? `${pv.copies} changed cop${pv.copies === 1 ? 'y' : 'ies'}` : 'Copy change',
+            pv.gained != null && pv.lost != null ? `${pv.gained} appeared, ${pv.lost} disappeared` : '',
+            pv.px ? `largest ${pv.px} CSS px` : '',
+            isNear ? pv.reason : '',
             `score=${num(pv.score).toFixed(3)}`,
-          ].join(' · ') : [
-            `score=${num(pv.score).toFixed(3)}${pv.thresh ? '/' + num(pv.thresh).toFixed(2) : ''}`,
-            `dL=${num(pv.dL).toFixed(3)}`,
-            `dHF=${num(pv.dHF).toFixed(3)}`,
-            `dFine=${num(pv.dFine).toFixed(3)}`,
-            pv.speedPx ? `v=${num(pv.speedPx).toFixed(1)}px` : '',
-            pv.ppt ? `ppt=${num(pv.ppt).toFixed(2)}` : '',
-            pv.reason ? pv.reason : '',
-          ].filter(Boolean).join(' · ');
+          ].filter(Boolean).join(' · ') : popDetails(pv);
           return `
             <div class="trace-item ${isNear ? 'is-near' : 'is-pop'}">
               ${wallClockCell(entry.t).replace('trace-time-col mono', 'trace-time-col mono sev-pop')}
@@ -4043,9 +4108,8 @@
             <div class="trace-item is-near">
               <div class="trace-time-col mono sev-pop"><span>+${Math.round(t)}ms</span>${abs ? `<span style="font-size:10.5px; color:var(--muted);">${esc(abs)}</span>` : ''}</div>
               <div class="mono" style="font-size:12px;">
-                <strong>${esc(nm.kind || 'visual-jump')}</strong> · score <b>${num(nm.score).toFixed(3)}</b> / thresh ${num(nm.thresh).toFixed(2)} ·
-                dL=${num(nm.dL).toFixed(3)} · dHF=${num(nm.dHF).toFixed(3)} · dFine=${num(nm.dFine).toFixed(3)} ·
-                ${nm.speedPx ? `v=${num(nm.speedPx).toFixed(1)}px · ` : ''}${esc(nm.reason || (nm.suppressed ? 'suppressed' : 'below-threshold'))}
+                <strong>${esc(nm.kind || 'visual-jump')}</strong> · ${esc(popDetails(nm))}
+                ${nm.reason ? '' : nm.suppressed ? ' · suppressed' : ' · below-threshold'}
               </div>
             </div>
           `;
@@ -4095,7 +4159,9 @@
           const cls = anomalyBadgeClass(an.kind);
           return `<span class="badge ${cls}" title="+${Math.round(num(an.tRelMs ?? an.t))}ms">${esc(an.kind || 'anomaly')}${an.severity ? ` (${esc(an.severity)})` : ''}</span>`;
         }).join(' ')
-        : '<span style="color:var(--muted); font-size:12px;">No anomaly events reported</span>';
+        : num(ep.anomalyCount) > 0
+          ? `<span class="warning">Anomalies reported (${fmtNum(ep.anomalyCount)}) without retained samples.</span>`
+          : '<span style="color:var(--muted); font-size:12px;">No anomaly events reported</span>';
       const diag = ep.diagnostics || {};
       const epGpu = ep.gpuMetrics || diag.gpuMetrics || null;
       const epSb = ep.skipBreakdown || diag.skipBreakdown || null;
@@ -4135,6 +4201,9 @@
       if (ep.toy) openSheets.push('Toy');
 
       const uiTabTheme = [
+        ep.surfaceView ? `drawing=${ep.surfaceView}` : '',
+        diag.copyChecks != null ? `copy comparisons=${diag.copyChecks} (${diag.unalignedChecks} unaligned)` : '',
+        diag.layoutChecks != null ? `layout pairs=${diag.layoutChecks}, figure checks=${diag.figureChecks}` : '',
         uiCtx?.mainTab ? `tab=${uiCtx.mainTab}` : (ep.mode ? `mode=${ep.mode}` : ''),
         uiCtx?.theme ? uiCtx.theme : '',
         uiCtx?.framed ? 'iframe' : '',
@@ -4152,7 +4221,7 @@
         ep.reason ? `reason=${ep.reason}` : '',
       ].filter(Boolean).join(' · ') || '—';
       const prevViewStr = prevView
-        ? [prevView.sig, prevView.print, prevView.chart, prevView.mainTab, prevView.zoom !== undefined && prevView.zoom !== 1 ? `z=${prevView.zoom}` : '', prevView.reason ? `via ${prevView.reason}` : ''].filter(Boolean).join(' · ')
+        ? [prevView.sig, prevView.print, prevView.chart, prevView.mainTab, prevView.surfaceView, prevView.zoom !== undefined && prevView.zoom !== 1 ? `z=${prevView.zoom}` : '', prevView.reason ? `via ${prevView.reason}` : ''].filter(Boolean).join(' · ')
         : '—';
       const zoomRangeStr = zoomRange
         ? `${num(zoomRange.start).toFixed(2)} → [${num(zoomRange.min).toFixed(2)}..${num(zoomRange.max).toFixed(2)}] → ${num(zoomRange.end).toFixed(2)}`
@@ -4191,7 +4260,7 @@
       $('inspector-body').innerHTML = `
         <div class="drawer-section">
           <h4>One-Click Reproduction</h4>
-          ${diag.transportTrim ? `<p class="warning">Partial recording. Some details were omitted to fit the size limit. Replay may differ. The episode totals are unchanged.</p>` : ''}
+          ${diag.transportTrim || ep.transportTrim ? `<p class="warning">Partial recording. Some details were omitted to fit the size limit. Replay may differ. The episode totals are unchanged.</p>` : ''}
           <div class="repro-cta-row">
             <a id="repro-gh-link" class="btn btn-accent" href="${esc(githubPages)}" target="_blank" rel="noopener">▶ Replay on GitHub Pages</a>
             <a id="repro-ss-link" class="btn" href="${esc(spacesheep)}" target="_blank" rel="noopener">▶ Replay on Spacesheep</a>
@@ -4203,7 +4272,7 @@
           </div>
         </div>
 
-        ${compact ? '<div class="sev-warn">Full trace unavailable. Showing the episode summary.</div>' : ''}
+        ${compact ? `<div class="sev-warn">Full trace unavailable. Showing the episode summary.</div>${popBadges(ep.popCauses)}` : ''}
         ${renderLoad(ep)}
         ${renderPan(ep)}
         <div id="inspector-voice-context" class="drawer-section">
@@ -4501,20 +4570,36 @@
         refreshAll();
       });
 
-      $('filter-anomaly').addEventListener('change', (e) => {
-        state.anomalyKind = e.target.value;
+      function syncDetectorUrl() {
+        const url = new URL(location.href);
+        for (const key of ['anomalyKind', 'popKind']) {
+          if (state[key]) url.searchParams.set(key, state[key]);
+          else url.searchParams.delete(key);
+        }
+        try { history.replaceState(history.state, '', url); } catch {} // embedded browsers may disallow this
+      }
+
+      function selectDetector(anomaly, pop) {
+        state.anomalyKind = anomaly || '';
+        state.popKind = pop || '';
+        syncDetectorUrl();
         state.offset = 0;
         refreshAll();
+      }
+
+      $('filter-anomaly').addEventListener('change', (e) => {
+        const pop = e.target.selectedOptions[0]?.dataset.pop;
+        selectDetector(pop ? '' : e.target.value, pop);
       });
 
-      $('kpi-anomalies-sub').addEventListener('click', (e) => {
-        const link = e.target.closest('[data-anomaly-kind]');
-        if (!link) return;
-        state.anomalyKind = link.dataset.anomalyKind;
-        state.tab = 'operations';
-        state.offset = 0;
-        refreshAll();
-      });
+      for (const id of ['kpi-anomalies-sub', 'kpi-pops-sub']) {
+        $(id).addEventListener('click', (e) => {
+          const link = e.target.closest('[data-anomaly-kind], [data-pop-kind]');
+          if (!link) return;
+          state.tab = 'operations';
+          selectDetector(link.dataset.anomalyKind, link.dataset.popKind);
+        });
+      }
 
       const buildFilterEl = $('filter-build');
       if (buildFilterEl) {
@@ -4592,6 +4677,8 @@
         state.print = '';
         state.action = '';
         state.anomalyKind = '';
+        state.popKind = '';
+        syncDetectorUrl();
         state.buildId = '';
         state.metricVersion = '';
         state.hz = '';
@@ -4627,8 +4714,9 @@
         } else if (what === 'sig') {
           state.sig = '';
           $('filter-sig').value = '';
-        } else if (what === 'anomalyKind') {
-          state.anomalyKind = '';
+        } else if (what === 'anomalyKind' || what === 'popKind') {
+          state[what] = '';
+          syncDetectorUrl();
         } else if (what === 'buildId') {
           state.buildId = '';
         } else if (what === 'metricVersion') {
@@ -4799,6 +4887,7 @@
       const qHost = (qsBoot.get('host') || '').trim().toLowerCase();
       if (qHost) state.host = qHost;
       state.anomalyKind = (qsBoot.get('anomalyKind') || '').trim().slice(0, 49);
+      state.popKind = (qsBoot.get('popKind') || '').trim().slice(0, 49);
       const qBuild = (qsBoot.get('buildId') || '').trim();
       if (qBuild) state.buildId = qBuild;
       const qDev = (qsBoot.get('device') || '').trim();

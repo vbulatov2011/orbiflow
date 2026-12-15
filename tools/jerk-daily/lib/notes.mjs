@@ -21,6 +21,7 @@ import { addDays, dayBounds, expandHome, pacific, zonedMs } from './day.mjs';
 import * as telemetry from './telemetry.mjs';
 import { primaryPage } from './pages.mjs';
 import { panHint, panCheck, matchesPan, strongestPanAlert } from './pan-drift.mjs';
+import { sameSurface, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
 
 // A sibling part that may not be written yet (lib/baselines.mjs, lib/builds.mjs): its module, or null while its file is
 // not there. Any other failure, a missing import inside it included, is thrown.
@@ -729,7 +730,7 @@ const PRINT_RULES = [
 ];
 // chart ids as the telemetry has them; '3D' is the surface view (the telemetry's mode 'surface')
 const CHART_RULES = [
-  ['klein', /\bklein\b|\bclient (?:disc|disk|view|visuali[sz]\w*|model)\b/i],
+  ['klein', /\bklein\b(?![- ]bottle\b)|\bclient (?:disc|disk|view|visuali[sz]\w*|model)\b/i],
   ['uhp', /\bhalf[- ]?plane\b|\bhalf blade\b/i],
   ['stereo', /\bstereographic\b/i],
   ['lambert', /\blambert\b|\bequal[- ]area dis[ck]\b/i],
@@ -756,6 +757,20 @@ export function viewHintParts(text) {
   const sig = sigHint(text), chart = firstOf(CHART_RULES, text);
   // Projective disc has a different telemetry key on the sphere.
   return { sig, print: firstOf(PRINT_RULES, text), chart: chart === 'proj' && sphericalTriple(sig) ? 'projdisc' : chart };
+}
+
+// "Torus" and "Klein bottle" can name the topology of an ordinary
+// Pattern. Only use those names as drawings in an explicit Surface context.
+function drawingHint(text, parts) {
+  if (parts.chart && parts.chart !== '3D') return '';
+  const explicit = parts.chart === '3D' || /\b(?:drawing|representation|3d|surface pane)\b/i.test(text);
+  const names = [
+    ['boy', /\bboy(?:'s|s)? surface\b/i], ['roman', /\broman surface\b/i],
+    ['strange', /\bthe strange surface\b/i], ['eight', /\bfigure[- ]eight hole\b/i],
+    ...(explicit ? [['bottle', /\bklein[- ]bottle\b/i], ['torus', /\btorus\b/i],
+      ['figure', /\b(?:original|default|normal) figure\b/i]] : []),
+  ].filter(([, re]) => re.test(text));
+  return names.length === 1 ? names[0][0] : '';
 }
 
 function joinView(p) {
@@ -870,6 +885,7 @@ export function classify(text) {
     .sort((a, b) => a[1] - b[1]).map(([tag]) => tag).filter((x, i, a) => a.indexOf(x) === i);
   const dev = deviceHintsOf(t);
   const viewParts = viewHintParts(t);
+  const surfaceView = drawingHint(t, viewParts);
   const panSource = panHint(t, tags.get('drift')?.at);
   const clip = tags.has('clipped') && clipHint(t, viewParts);
   let actHint = panSource ? 'scroll' : firstOf(ACT_RULES, t) ?? (symptoms.includes('cut-band') ? 'cut' : null);
@@ -883,6 +899,7 @@ export function classify(text) {
   return {
     category, symptoms, deviceHint: dev.keys[0] ?? null, viewHint: joinView(viewParts),
     deviceHints: dev.keys, deviceSure: dev.sure, viewParts, meterMissedClaim: missed,
+    ...(surfaceView && { surfaceView }),
     actHint,
     ...(panSource && { panSource }),
     ...(clip && { clip }),
@@ -1250,7 +1267,8 @@ function clipReading(e, hint) {
 // Surface mesh can be visible beside the active Pattern tab.
 const geometry = { faceting: 'surface-faceting', cutBand: 'cut-band-jagged' };
 function surfaceView(e, key) {
-  return e.mode === 'surface' || (key === 'faceting' && e.mode === 'unfold') ||
+  return e.mode === 'surface' || (e.surfaceView && !e.decomposing && !['pattern', 'unfold', 'zip'].includes(e.mode)) ||
+    (key === 'faceting' && e.mode === 'unfold') ||
     (key === 'cutBand' && !e.mode) || (e.decomposing && anomKinds(e).includes(geometry[key]));
 }
 function settledAlert(e, key) {
@@ -1724,7 +1742,7 @@ function viewMatch(e, parts) {
   let n = 0;
   if (parts.sig && sigKey(parts.sig) === sigKey(e.sig)) n++;
   if (parts.print && parts.print === e.print) n++;
-  if (parts.chart && (parts.chart === e.chart || (parts.chart === '3D' && e.mode === 'surface'))) n++;
+  if (parts.chart && (parts.chart === e.chart || (parts.chart === '3D' && surfaceOf(e)))) n++;
   return n;
 }
 
@@ -1898,6 +1916,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const base = {
       id: n.id, ts: n.ts, pt: n.pt || pacific(n.ts, config), text: n.text, category: c.category, symptoms: c.symptoms,
       hints: { device: c.deviceHint, view: c.viewHint, act: c.actHint },
+      ...(c.surfaceView && { surfaceView: c.surfaceView }),
     };
     const flags = { meterMissedClaim: c.meterMissedClaim, detectorBug: c.meterMissedClaim && problem };
     // a request for a test to be built (his 16:12 note of Fri 11 Dec 2026 is one): what it names is what to look for,
@@ -1935,9 +1954,23 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       };
     };
     const joined = eps.filter((e) => overlaps(e, a, b, config));
+    // A chart can be saved behind the Surface tab, just as a drawing
+    // can be saved behind Pattern. Neither is evidence it was visible.
+    const views = joined.filter(e => {
+      if (!problem) return true;
+      const drawing = surfaceOf(e);
+      if (c.surfaceView) return drawing === c.surfaceView;
+      if (c.viewParts.chart === '3D') return !!drawing;
+      if (c.viewParts.chart && surfaceOnly(e) && !c.settled.some(k => geometry[k])) return false;
+      return true;
+    });
     // only his devices speak for him: the page is public, and a stranger's episode says nothing of what he saw
     const browser = browserHint(n.text);
-    let pool = notePool(joined, c, browser, config, confirmed, n.ts);
+    let pool = notePool(views, c, browser, config, confirmed, n.ts);
+    if (problem && !pool.length && views.length !== joined.length) {
+      out.push(withBlock(unseen('no recording of ' + (surfaceLabel(c) || c.viewHint || 'the named view') + ' in the visible pane')));
+      continue;
+    }
     if (correction) {
       pool = pool.filter(e => viewMatch(e, { chart: c.viewParts.chart }));
       if (!pool.length) {
@@ -1954,7 +1987,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       const heard = sigKey(c.viewParts.sig);
       if (c.settled.includes('cutBand') && heard.endsWith('*') && /\bstar[- ]style\b/i.test(n.text)
           && !pool.some(e => sigKey(e.sig) === heard && surfaceView(e, 'cutBand'))) {
-        const cuts = pool.filter(e => active(e) && e.act === 'cut' && surfaceView(e, 'cutBand') &&
+        const cuts = pool.filter(e => active(e) && (e.act === 'cut' || (e.act === 'cut-select' && e.acts?.includes('cut'))) && surfaceView(e, 'cutBand') &&
           (!c.deviceHints.length || c.deviceHints.includes(e.devKey)));
         if (cuts.length === 1 && sigKey(cuts[0].sig) === heard + '*') c.viewParts.sig = cuts[0].sig;
       }
@@ -1999,9 +2032,9 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const engine = telemetry.browserOf(best);
     // Keep the whole device window for context. Which detections can answer a complaint,
     // which build it names and which episode to replay must all refer to the same picture.
-    const onView = problem ? devEps.filter(e => e.sig === best.sig && e.print === best.print &&
-      e.chart === best.chart && e.build === best.build &&
-      telemetry.browserOf(e) === engine && e.mode === best.mode && e.pageKey === best.pageKey) : devEps;
+    const onView = problem ? devEps.filter(e => e === best || (e.sig === best.sig && e.print === best.print &&
+      e.chart === best.chart && e.build === best.build && sameSurface(e, best) &&
+      telemetry.browserOf(e) === engine && e.mode === best.mode && e.pageKey === best.pageKey)) : devEps;
     // A secondary action can be a single control hit while he did something
     // else. Use the primary action when the chosen recording confirms it.
     // The disc gap itself is sampled only in motion. A short matching
@@ -2039,6 +2072,10 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const devKey = dev.startsWith('other:') ? 'other' : dev;
     const judged = pointer && primary && ['drag', 'wheel'].includes(best.act) ? { ...c, actHint: best.act } : c;
     const verdict0 = judge(judged, { ...ctx0, devEps: evidence, readings, dev, devKey, name, t: n.ts, tentative: !!tentative });
+    if (best.surfaceMixed) {
+      if (verdict0.caught === 'yes') verdict0.caught = 'partly';
+      verdict0.why = 'Multiple Surface drawings in this recording. The measurements cannot identify which one. ' + verdict0.why;
+    }
     if ((pointer || c.actHint === 'drag') && best.act === 'drag') {
       verdict0.why += best.dragInputs?.length
         ? '. The browser labelled this drag ' + best.dragInputs.join(' or ') + '.'
@@ -2055,6 +2092,9 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ? { caught: 'no-telemetry', why: `${lateWhy}; so far: ${verdict0.why}`, afterReach: true } : verdict0;
     out.push(withBlock({
       ...base, devKey, view: viewOf(best) || c.viewHint,
+      ...(surfaceOf(best) && best.mode && { mode: best.mode }),
+      ...(best.decomposing && { decomposing: true }),
+      ...(best.surfaceMixed ? { surfaceMixed: true } : surfaceOf(best) && { surfaceView: surfaceOf(best) }),
       viewParts: { sig: best.sig || null, print: best.print || null, chart: best.chart || null }, url: best.url || null,
       build: best.build || null, buildLag: buildLagOf(best.build, opts.builds), episodes: devEps.map((e) => e.id),
       ...(problem ? { episodeId: best.id, evidenceEpisodes: [...new Set([...evidence, ...Object.values(readings).flat()].map(e => e.id))], browser: engine || null } : {}),

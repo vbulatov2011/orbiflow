@@ -437,7 +437,7 @@ export function createClocksView(deps) {
   const spare = new Map(), take = (len) => { const b = spare.get(len); return b && b.length ? b.pop() : new Float32Array(len); };
   let stamps = 0, pops = 0, popLast = null, lost = 0;         // (lost: audits that could not lay two walks over one another)
   const neighbourhood = {};
-  const figures = deps.pop && createFigureAudit();
+  const figures = deps.pop && createFigureAudit(deps.layoutCheck);
   let rehearsing = false;
   let walked = null;                                     // (the last walk: its picture's size and chart, and where its middle was, as a point of the piece's frame)
   let lifts = null;                                      // (Peirce's square: each copy's outline in the square's own plane, kept while the sphere is not turned)
@@ -686,18 +686,23 @@ export function createClocksView(deps) {
             looked++;
             if (!hasMatch(was.list, carried(there, c.p))) { gone++; most = Math.max(most, px); }
           }
+          const gained = gone;
           // (and those of the last walk that would be seen now: where each stands in this walk's frame)
           for (const c of was.list) {
             const p = carried(here, c.p);
             const st = C.put(T, p, w3), px = set.r * w3[2];
             if (st === 1 && px >= AUDIT_PX && px > least && w3[0] > 0 && w3[0] < W && w3[1] > 0 && w3[1] < H && !hasMatch(list, p)) { gone++; most = Math.max(most, px); }
           }
-          // (most of the picture's copies unaccounted for: the two walks could not be laid over one another, and
-          // nothing is said of them. A copy or a few that came or went is what the audit is for.)
-          if (gone && gone <= Math.max(6, 0.3 * looked)) {
-            pops += gone; popLast = { copies: gone, px: +most.toFixed(1), at: now() };
-            if (deps.pop) deps.pop({ kind: 'clocks-copies', copies: gone, px: most });
-          } else if (gone) lost++;
+          // Many unmatched copies suggest a failed alignment. Count that gap in
+          // coverage separately, without claiming every copy on screen jumped.
+          const aligned = gone <= Math.max(6, 0.3 * looked);
+          if (!rehearsing) deps.copyCheck?.(aligned);
+          if (!aligned) lost++;
+          else if (gone) {
+            const change = { copies: gone, gained, lost: gone - gained, px: +most.toFixed(1) };
+            pops += gone; popLast = { ...change, at: now() };
+            if (!rehearsing) deps.pop?.({ kind: 'clocks-copies', ...change, px: most });
+          }
         }
       }
       // Keep the walk in its own frame. Use the single scratch matrix for each copy below instead of

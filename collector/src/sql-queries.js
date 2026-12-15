@@ -1184,15 +1184,15 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       ];
       if (hasAnyPops) {
         branches.push(`SELECT 'pop' AS kind, m.ckey, json_extract(j.value, '$.kind') AS k, COUNT(*) AS v1, 0 AS v2, 0 AS cnt
-          FROM matched m, json_each(m.pop_events_json) j
-          WHERE LENGTH(COALESCE(m.pop_events_json, '')) > 2 AND json_valid(m.pop_events_json)
+          FROM matched m, json_each(CASE WHEN json_valid(m.pop_events_json) THEN m.pop_events_json END) j
+          WHERE j.type = 'object'
             AND json_extract(j.value, '$.kind') IS NOT NULL
           GROUP BY m.ckey, k`);
       }
       if (hasAnyAnoms) {
         branches.push(`SELECT 'anom' AS kind, m.ckey, json_extract(j.value, '$.kind') AS k, COUNT(*) AS v1, 0 AS v2, 0 AS cnt
-          FROM matched m, json_each(m.anomalies_json) j
-          WHERE LENGTH(COALESCE(m.anomalies_json, '')) > 2 AND json_valid(m.anomalies_json)
+          FROM matched m, json_each(CASE WHEN json_valid(m.anomalies_json) THEN m.anomalies_json END) j
+          WHERE j.type = 'object'
             AND json_extract(j.value, '$.kind') IS NOT NULL
           GROUP BY m.ckey, k`);
       }
@@ -1214,43 +1214,49 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     return out;
   };
 
-  // Global anomalyKinds: ONLY runs when totalAnomalies > 0 || anomalyEpisodes > 0
-  const fetchAnomKinds = async () => {
-    if (kpiAcc.totalAnomalies <= 0 && kpiAcc.anomalyEpisodes <= 0) return {};
-    const hasKinds = "LENGTH(COALESCE(e.anomalies_json, '')) > 2 AND json_valid(e.anomalies_json)";
-    const withRecent = Array.isArray(options.recentAnomalyIds);
-    // Markdown needs its own ten most recent examples, even if none had
-    // skips. Reuse the filtered kind scan. Limit before expanding events
-    // so one noisy episode cannot crowd out the other examples.
-    const isAnomaly = `(e.anomaly_count > 0 OR (e.blank_frames > 0 AND ${E_IS_DELTA_BLANK}))`;
-    const sql = withRecent ? `
-      WITH measured AS MATERIALIZED (
-        SELECT e.id, e.ts, e.anomalies_json, ${isAnomaly} AS flagged
-        FROM episodes e
-        ${andWhere(whereSql, `(LENGTH(e.anomalies_json) > 2 OR e.anomaly_count > 0 OR e.blank_frames > 0)`)}
-      )
-      SELECT json_extract(j.value, '$.kind') AS kind, COUNT(*) AS cnt, NULL AS id
-      FROM measured e, json_each(e.anomalies_json) j
-      WHERE ${hasKinds} AND json_extract(j.value, '$.kind') IS NOT NULL
-      GROUP BY 1
+  // Sampled pop events and anomaly records overlap, but neither set
+  // contains the other. Count both in one pass through the selected window.
+  // Keep the Markdown IDs separate so ten skipped or stalled episodes
+  // cannot crowd out the only colour jump. Limit before expanding events.
+  const fetchDetectorCounts = async () => {
+    const out = { anomalyKinds: {}, popCauses: {} };
+    if (!kpiAcc.poppedEpisodes && !kpiAcc.totalAnomalies && !kpiAcc.anomalyEpisodes) return out;
+    const recent = (type, flag, ids) => Array.isArray(ids) ? `
       UNION ALL
-      SELECT NULL, NULL, id FROM (
-        SELECT id FROM measured WHERE flagged ORDER BY ts DESC, id DESC LIMIT 10
+      SELECT '${type}', NULL, NULL, id FROM (
+        SELECT id FROM measured WHERE ${flag} ORDER BY ts DESC, id DESC LIMIT 10
+      )` : '';
+    const counts = (type, field) => `
+      SELECT '${type}' AS category, json_extract(j.value, '$.kind') AS kind, COUNT(*) AS cnt, NULL AS id
+      FROM measured m, json_each(CASE WHEN json_valid(m.${field}) THEN m.${field} ELSE '[]' END) j
+      WHERE j.type = 'object' AND json_extract(j.value, '$.kind') IS NOT NULL
+      GROUP BY 2`;
+    // Use a CASE guard for malformed historical diagnostics. Boolean
+    // expressions in a SELECT projection need not short-circuit in SQLite.
+    const flagged = Array.isArray(options.recentAnomalyIds) ? `CASE
+      WHEN e.anomaly_count > 0 THEN 1
+      WHEN e.blank_frames > 0 AND ${E_IS_DELTA_BLANK} THEN 1 ELSE 0 END` : '0';
+    const sql = `
+      WITH measured AS MATERIALIZED (
+        SELECT e.id, e.ts, e.anomalies_json, e.pop_events_json, e.pops, ${flagged} AS flagged
+        FROM episodes e
+        ${andWhere(whereSql, '(e.pops > 0 OR LENGTH(e.anomalies_json) > 2 OR e.anomaly_count > 0 OR e.blank_frames > 0)')}
       )
-    ` : `
-      SELECT json_extract(j.value, '$.kind') AS kind, COUNT(*) AS cnt
-      FROM episodes e, json_each(e.anomalies_json) j
-      ${andWhere(whereSql, hasKinds)}
-        AND json_extract(j.value, '$.kind') IS NOT NULL
-      GROUP BY 1
+      ${counts('anomalyKinds', 'anomalies_json')}
+      UNION ALL
+      ${counts('popCauses', 'pop_events_json')}
+      ${recent('anomalyKinds', 'flagged', options.recentAnomalyIds)}
+      ${recent('popCauses', 'pops > 0', options.recentPopIds)}
     `;
     const res = await db.prepare(sql).bind(...whereParams).all();
-    const map = {};
     for (const r of res?.results || []) {
-      if (r.kind) map[r.kind] = Number(r.cnt || 0);
-      else if (withRecent && r.id != null) options.recentAnomalyIds.push(Number(r.id));
+      if (r.kind) out[r.category][r.kind] = Number(r.cnt || 0);
+      else if (r.id != null) {
+        const ids = r.category === 'popCauses' ? options.recentPopIds : options.recentAnomalyIds;
+        ids.push(Number(r.id));
+      }
     }
-    return map;
+    return out;
   };
 
   const totalEpisodes = kpiAcc.episodes;
@@ -1344,9 +1350,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     return merged;
   };
 
-  const [comboDetRows, anomalyKinds, sessionStepRows, timelineRows] = await Promise.all([
+  const [comboDetRows, { anomalyKinds, popCauses }, sessionStepRows, timelineRows] = await Promise.all([
     fetchComboDetails(),
-    fetchAnomKinds(),
+    fetchDetectorCounts(),
     fetchSessionSteps(),
     includeTimeline
       ? (() => {
@@ -1727,7 +1733,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       maxGhostStepPx: round2(kpiAcc.maxGhostStepPx),
       worstPpt: kpiAcc.worstPpt !== null ? round2(kpiAcc.worstPpt) : null,
       worstCenterBlurRatio: kpiAcc.worstCenterBlurRatio !== null ? round3(kpiAcc.worstCenterBlurRatio) : null,
-      anomalyKinds,
+      anomalyKinds, popCauses,
       skipBreakdown,
       totalFrames,
       skipRatePer1kFrames: totalFrames > 0 ? round2((totalSkips * 1000) / totalFrames) : 0,
@@ -2491,7 +2497,7 @@ export async function queryLegacyByViewFromDb(db, filters) {
 
 // ---------- Agent Report Top-Episode Selection SQL Pushdown ----------
 
-export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, recentN = 10, markdownOnly = false, recentAnomalyIds = null } = {}) {
+export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, recentN = 10, markdownOnly = false, recentAnomalyIds = null, recentPopIds = null } = {}) {
   const whereSql = filters.whereSql || '';
   const whereParams = filters.whereParams || [];
 
@@ -2504,9 +2510,10 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
       origin, app, build_id, sig, print, chart,
       primary_action, frames, skips, pops, fps, hz, draw_hz, pacer_div, slow_frames,
       frame_work_max_ms, handover_max_ms, interval_worst_ms, max_shown_late_ms,
-      top_stages_json, diagnostics_json, anomaly_count, anomalies_json, blank_frames`;
+      top_stages_json, diagnostics_json, anomaly_count, anomalies_json, blank_frames, pop_events_json,
+      fidelity_json`;
     const lim = Math.min(recentN, 10);
-    const ids = recentAnomalyIds || [];
+    const ids = recentAnomalyIds || [], popIds = recentPopIds || [];
     const recentSql = `
       SELECT 'skipped' AS bucket, * FROM (
         SELECT ${columns} FROM episodes
@@ -2514,6 +2521,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
         ORDER BY ts DESC, id DESC LIMIT ?
       )
       ${ids.length ? `UNION ALL SELECT 'anomaly', ${columns} FROM episodes WHERE id IN (${ids.map(() => '?').join(',')})` : ''}
+      ${popIds.length ? `UNION ALL SELECT 'pop', ${columns} FROM episodes WHERE id IN (${popIds.map(() => '?').join(',')})` : ''}
       ORDER BY ts DESC, id DESC
     `;
     const recentSlowSql = `
@@ -2523,13 +2531,14 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
       LIMIT ?
     `;
     const [res, slowRes] = await Promise.all([
-      db.prepare(recentSql).bind(...whereParams, lim, ...ids).all(),
+      db.prepare(recentSql).bind(...whereParams, lim, ...ids, ...popIds).all(),
       db.prepare(recentSlowSql).bind(...whereParams, lim).all(),
     ]);
     return {
       worstRows: [],
       recentSkippedRows: (res?.results || []).filter(row => row.bucket === 'skipped'),
       worstPoppedRows: [],
+      recentPoppedRows: (res?.results || []).filter(row => row.bucket === 'pop').slice(0, lim),
       worstGhostRows: [],
       recentAnomalyRows: (res?.results || []).filter(row => row.bucket === 'anomaly').slice(0, lim),
       recentIssueRows: [],
@@ -2577,6 +2586,12 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
       ORDER BY ghost_max DESC, ghost_step_px DESC, ts DESC, id DESC LIMIT ?
     )
     UNION ALL
+    SELECT 'recentPopped' AS bucket, id, ord FROM (
+      SELECT id, ROW_NUMBER() OVER (ORDER BY ts DESC, id DESC) AS ord
+      FROM base WHERE pops > 0
+      ORDER BY ts DESC, id DESC LIMIT ?
+    )
+    UNION ALL
     SELECT 'recentAnomaly' AS bucket, id, ord FROM (
       SELECT id, ROW_NUMBER() OVER (ORDER BY ts DESC, id DESC) AS ord
       FROM base WHERE COALESCE(anomaly_count, 0) > 0 OR (COALESCE(blank_frames, 0) > 0 AND is_delta_blank = 1)
@@ -2601,7 +2616,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
 
   const [p1, p2] = await Promise.all([
     db.prepare(idsPart1Sql).bind(...whereParams, topN, recentN, topN).all(),
-    db.prepare(idsPart2Sql).bind(...whereParams, topN, recentN, recentN, recentN).all(),
+    db.prepare(idsPart2Sql).bind(...whereParams, topN, recentN, recentN, recentN, recentN).all(),
   ]);
 
   const buckets = {
@@ -2609,7 +2624,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
     recentSkipped: [],
     worstPopped: [],
     worstGhost: [],
-    recentAnomaly: [],
+    recentAnomaly: [], recentPopped: [],
     recentIssue: [],
     recentSlow: [],
   };
@@ -2644,6 +2659,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
     worstPoppedRows: resolveList(buckets.worstPopped),
     worstGhostRows: resolveList(buckets.worstGhost),
     recentAnomalyRows: resolveList(buckets.recentAnomaly),
+    recentPoppedRows: resolveList(buckets.recentPopped),
     recentIssueRows: resolveList(buckets.recentIssue),
     recentSlowRows: resolveList(buckets.recentSlow),
   };

@@ -201,6 +201,8 @@ test('R1.2: monotonic timeline ends two 200 ms gestures at t=0 and t=500 at 700 
     assert.equal(res.status, 'done');
     assert.equal(res.timeline.overlaps.length, 1);
     assert.equal(res.timeline.overlaps[0].overlapMs, 80);
+    assert.equal(res.parity, 'partial');
+    assert.match(res.partialReason, /overlapping pointers/);
     assert.ok(res.timeline.maxLatenessMs >= 79 && res.timeline.maxLatenessMs <= 82, `expected ~80 ms lateness, got ${res.timeline.maxLatenessMs}`);
   }
 

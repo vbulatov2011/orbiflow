@@ -226,7 +226,8 @@ test('the chooser: what is in front, a choice kept for its surface, the figure w
   assert.equal(took(), '', 'the figure, as before: nothing is said');
   // a tile: the drawing is in front at the next picture, the address is written, and the page hears of the swap once
   assert.equal(sv.set('boy'), true);
-  assert.equal(took(), 'redraw surface-view:boy changed');
+  assert.equal(took(), 'redraw changed surface-view:boy');
+  assert.equal(sv.front(), 'boy');
   let d = sv.drawing();
   assert.deepEqual([d.pose.model, d.pose.pieces[0].shape, d.anew], ['boy', 'model', true]);
   assert.equal(took(), 'swapped');
@@ -241,6 +242,7 @@ test('the chooser: what is in front, a choice kept for its surface, the figure w
   // while the figure is worked on (the scissors, Unfold, Zip it up) it is in front; the choice stays, and comes back
   only = true;
   assert.deepEqual([sv.drawing(), sv.now(), took()], [{ pose: null, anew: true }, 'boy', 'swapped']);
+  assert.equal(sv.front(), 'figure');
   assert.deepEqual([sv.drawing().anew, took()], [false, '']);
   only = false;
   d = sv.drawing();
@@ -267,7 +269,7 @@ test('the chooser: what is in front, a choice kept for its surface, the figure w
   took();
   assert.equal(sv.set('roman'), true);
   assert.equal(sv.set('figure'), true);
-  assert.deepEqual([sv.now(), took()], ['', 'redraw surface-view:roman changed redraw surface-view:figure changed']);
+  assert.deepEqual([sv.now(), sv.front(), took()], ['', 'figure', 'redraw changed surface-view:roman redraw changed surface-view:figure']);
   // a surface with features on it has the figure alone
   m = makeModel(parseSignature('*632'));
   sv.load('boy');

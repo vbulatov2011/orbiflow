@@ -79,7 +79,7 @@ export function createSurfaceViews(deps) {
   const { key, board, stage, getModel, figureOnly, isDark, redraw, changed, swapped = () => {}, record = () => {}, closeOthers = () => {} } = deps;
   const chosen = new Map();                 // the drawing chosen for each surface (its key: surface-views.js); none: the figure
   const poses = new Map(), pics = new Map();
-  let open = false, shown = '', keyFor = '', boardFor = '', work = 0;
+  let open = false, shown = '', selected = '', keyFor = '', boardFor = '', work = 0;
 
   const sigNow = () => { const m = getModel(); return m ? sigOf(m) : null; };
   const list = () => drawingsOf(sigNow());
@@ -189,9 +189,12 @@ export function createSurfaceViews(deps) {
     const k = surfaceKey();
     if ((chosen.get(k) || '') === id) return true;
     if (id) chosen.set(k, id); else chosen.delete(k);
+    selected = id;
     syncKey(); syncBoard();
     redraw();
-    if (!quiet) { record('surface-view', { to: id || 'figure' }); changed(); }
+    // Seal the old drawing and update the address before recording the
+    // gesture that introduces the new one.
+    if (!quiet) { changed(); record('surface-view', { to: id || 'figure' }); }
     return true;
   }
 
@@ -201,6 +204,7 @@ export function createSurfaceViews(deps) {
       const k = surfaceKey();
       if (sv && list().some((d) => d.id === sv)) chosen.set(k, sv); else chosen.delete(k);
     }
+    selected = now();
     keyFor = '';
     syncKey();
     if (open && !list().length) close(false); else syncBoard();
@@ -268,5 +272,8 @@ export function createSurfaceViews(deps) {
     },
   });
 
-  return { now, set, load, drawing, close, isOpen: () => open, sync: () => { keyFor = ''; boardFor = ''; syncKey(); syncBoard(); } };
+  // Only set and load change the selection. Avoid reading the signature
+  // on every telemetry sample. Cut and the guests keep the choice in sv=.
+  const front = () => (figureOnly() ? '' : selected) || 'figure';
+  return { now, front, set, load, drawing, close, isOpen: () => open, sync: () => { keyFor = ''; boardFor = ''; syncKey(); syncBoard(); } };
 }
