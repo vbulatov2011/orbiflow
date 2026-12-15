@@ -71,7 +71,7 @@ function makeGestureRig(opts = {}) {
       onPanEnd: () => { panEnds++; events.push({ type: 'panEnd' }); },
       onTurn: (p, angle) => { turns.push({ p, angle }); events.push({ type: 'turn', p, angle }); },
       // (opts.zoomTakes: the page says of the n-th zoom whether the picture took it; false where it is as large as it gets)
-      onZoom: (factor, x, y) => { zooms.push({ factor, x, y }); events.push({ type: 'zoom', factor, x, y }); return opts.zoomTakes ? opts.zoomTakes(zooms.length) : undefined; },
+      onZoom: (factor, x, y) => { zooms.push({ factor, x, y }); events.push({ type: 'zoom', factor, x, y }); return opts.zoomTakes ? opts.zoomTakes(zooms.length, factor, x, y) : undefined; },
       onMotion: () => { motions++; },
       isWheelZoomKey: () => !!opts.wheelZoomKey,
       isPainting: () => !!opts.painting,
@@ -2264,5 +2264,102 @@ test('n-1214-152434: pen and finger keep the exact grabbed point under them as t
     assert.equal(D.isAutonomous(), true, '240 Hz Apple Pencil late lift flings on Pattern just like Surface');
     for (let i = 0; i < 60 && D.moving(); i++) { now += 16; D.step(now, 16); }
     assert.ok(pans.length > before + 5);
+  }
+});
+
+test('clamped zoom clears zooming and suppresses wall-bound inertia so Clocks/Draw never freeze (n-1212-195919)', (t) => {
+  let now = 2000;
+  t.mock.method(performance, 'now', () => now);
+
+  // 1. Safari pinch hitting zoom ceiling (z=8): stepZoom clears D.moving() immediately and gestureend launches no dead zoom run
+  {
+    let zoom = 8;
+    const minZ = 0.35, maxZ = 8;
+    const rig = makeGestureRig({
+      kind: 'S',
+      zoomTakes: (_n, factor) => {
+        const next = Math.max(minZ, Math.min(maxZ, zoom * factor));
+        if (Math.abs(next - zoom) < 1e-9) return false;
+        zoom = next;
+        return true;
+      },
+    });
+    const { D, turns } = rig;
+    const sendG = (type, rotation, scale) => D.gesture({
+      type, rotation, scale, clientX: 220, clientY: 200, timeStamp: now, preventDefault() {},
+    });
+
+    sendG('gesturestart', 0, 1);
+    let sc = 1;
+    for (let i = 1; i <= 6; i++) {
+      now += 16;
+      sc *= 1.05;
+      sendG('gesturechange', 0, sc);
+      assert.equal(D.step(now, 16), false, `clamped step ${i} must return false instead of spinning smoother`);
+      assert.equal(D.moving(), false, `clamped step ${i} must clear D.moving() immediately`);
+    }
+    now += 16;
+    sendG('gestureend', 0, sc);
+    assert.equal(D.moving(), false, 'gestureend after wall-bound pinch launches no dead zoom inertia');
+    assert.ok(rig.panEnds >= 1);
+
+    // Reversing direction (pinch OUT from z=8) immediately clears zoomWall and zooms cleanly with inertia
+    now += 30;
+    sendG('gesturestart', 0, 1);
+    sc = 1;
+    for (let i = 1; i <= 10; i++) {
+      now += 16;
+      sc *= 0.96;
+      sendG('gesturechange', 0, sc);
+      D.step(now, 16);
+    }
+    assert.ok(zoom < 7.5, `pinch out from z=8 works immediately (zoom=${zoom})`);
+    now += 16;
+    sendG('gestureend', 0, sc);
+    assert.equal(D.moving(), true, 'pinch out release still coasts with zoom inertia');
+    const zAtEnd = zoom;
+    for (let i = 0; i < 60 && D.moving(); i++) { now += 16; D.step(now, 16); }
+    assert.ok(zoom < zAtEnd * 0.8, `pinch out coasted further (${zAtEnd} -> ${zoom})`);
+
+    // Simultaneous twist + wall-bound pinch at z=8 still launches twist inertia while suppressing wall-bound zoom
+    zoom = 8;
+    turns.length = 0;
+    now += 40;
+    sendG('gesturestart', 0, 1);
+    sc = 1;
+    let rot = 0;
+    for (let i = 1; i <= 10; i++) {
+      now += 16;
+      sc *= 1.04;
+      rot += 3.5;
+      sendG('gesturechange', rot, sc);
+      D.step(now, 16);
+    }
+    now += 16;
+    sendG('gestureend', rot, sc);
+    assert.equal(D.moving(), true, 'simultaneous twist still coasts when zoom is clamped at ceiling');
+    const turnsAtUp = turns.length;
+    for (let i = 0; i < 60 && D.moving(); i++) { now += 16; D.step(now, 16); }
+    assert.ok(turns.length > turnsAtUp + 5, 'twist inertia kept turning cleanly');
+  }
+
+  // 2. Wheel pinch (ctrl+wheel) hitting floor (z=0.35): clears smoother immediately instead of draining 500+ ms
+  {
+    let zoom = 0.35;
+    const { D } = makeGestureRig({
+      kind: 'S',
+      zoomTakes: (_n, factor) => {
+        const next = Math.max(0.35, Math.min(8, zoom * factor));
+        if (Math.abs(next - zoom) < 1e-9) return false;
+        zoom = next;
+        return true;
+      },
+    });
+    for (let i = 0; i < 5; i++) {
+      now += 16;
+      D.wheel({ deltaX: 0, deltaY: 20, deltaMode: 0, ctrlKey: true, clientX: 200, clientY: 200, timeStamp: now, preventDefault() {} });
+      assert.equal(D.step(now, 16), false, 'clamped wheel zoom clears immediately');
+      assert.equal(D.moving(), false, 'clamped wheel zoom leaves D.moving() false');
+    }
   }
 });

@@ -233,6 +233,7 @@ export function createPageLoop(deps) {
   let bareFluidRimKey = '';
   let lastFrameReproj = false;
   let lastFrameBlurred = false;
+  let animatedScrollFallback = false;
   // A paused view stays fixed. For Voronoi, shorten the last actual
   // exposure over a few draws instead of sharpening every line at once.
   let playExposure = null;
@@ -1256,6 +1257,7 @@ export function createPageLoop(deps) {
       fstate.hasConsumedInputSeq = false;
       fstate.fluidRunning = fluidRunning;
       fstate.animating = patAnim;
+      animatedScrollFallback = false;
       return { run: true, pace: p, keepGoing: false, resetCadence: true };
     },
     afterFrame(ctx) {
@@ -1272,7 +1274,7 @@ export function createPageLoop(deps) {
       }
 
       const fluidActiveNow = fluid.isRunning();
-      const activeDraw = fstate.didMove || fstate.zoomChanged || (shown2() && (fstate.hadSlide || fstate.hadPhase)) || (shown2() && (fstate.restSnap || lodGov.justRestored)) || fstate.fluidRunning;
+      const activeDraw = fstate.didMove || fstate.zoomChanged || animatedScrollFallback || (shown2() && (fstate.hadSlide || fstate.hadPhase)) || (shown2() && (fstate.restSnap || lodGov.justRestored)) || fstate.fluidRunning;
       const fidRes = afterFrameFidelity(ctx, {
         blurNow,
         activeDraw,
@@ -1522,6 +1524,13 @@ export function createPageLoop(deps) {
       setDirty2(false);
       draw2(getMoves() === fstate.moved0 ? fstate.preScene : null, fstate.motion);
       fstate.drewPattern2 = true;
+    } else if (fstate.animating && shown2() && getModel()?.kind !== 'B' && usesScrollLayout(getPrint()?.kind) && !isMotif(getPrint()?.kind)) {
+      // Animated scroll-layout prints yield their own tick while paneAnimating() is true.
+      // When a gesture hits a wall (zoom limit, cusp fence, frieze lockY) so dirty2 stays false,
+      // sync them through draw2 on this frame so their animation never pauses (n-1212-195919).
+      draw2(null, null);
+      fstate.drewPattern2 = true;
+      animatedScrollFallback = true;
     }
   }, { order: 50, perfSpan: false });
 

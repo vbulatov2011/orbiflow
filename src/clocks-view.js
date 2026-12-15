@@ -1656,7 +1656,7 @@ export function createClocksView(deps) {
   // own turn then draws nothing more. One drawing a frame, whichever of the two comes first in it. And while the
   // pane has the scrolls in its own picture, blurred by the shutter, nothing is drawn here: the pane draws a sharp
   // picture when the motion ends, and the scrolls come back with it. Should it not, they come back by themselves.)
-  let synced = false, lastDrawAt = -Infinity, idleAnimating = false;      // (when the scrolls were drawn last: shown, below)
+  let syncedAt = -Infinity, lastDrawAt = -Infinity, idleAnimating = false;      // (when the scrolls were drawn last: shown, below)
   const BAKED_MOST = 220;
   const reqTick = (fn) => (typeof deps.requestFrame === 'function' ? deps.requestFrame(fn) : requestAnimationFrame(fn));
   const cancelTick = (id) => (typeof deps.cancelFrame === 'function' ? deps.cancelFrame(id) : cancelAnimationFrame(id));
@@ -1664,7 +1664,10 @@ export function createClocksView(deps) {
   const tick = (t) => {
     raf = 0;
     if (!on) { endIdleAnim(); return; }
-    if (synced) { synced = false; idleAnimating = false; }
+    // Only skip this tick when sync() already drew in the *same* animation frame (not a prior frame
+    // where loop ran after tick in ahead.js's flush, which otherwise drops a frame when zooming/motion stops: n-1212-195919).
+    const frameT = clock(), hasTimeline = typeof document !== 'undefined' && document.timeline && typeof document.timeline.currentTime === 'number';
+    if (hasTimeline ? frameT === syncedAt : Math.abs(frameT - syncedAt) < 4) { syncedAt = -Infinity; idleAnimating = false; }
     else if (baked > 0) {
       // (the pane has not drawn for a while: it is asked for its sharp picture, and the scrolls come back with it, in
       // sync(). They are not drawn here over the pane's blurred picture of them. Only if it does not come at all.)
@@ -1697,6 +1700,7 @@ export function createClocksView(deps) {
     baked = 0; bakedNow = false; own = false;
     shutter.hide(); ball.hide();
     if (on) {
+      syncedAt = -Infinity;
       lastDrawAt = -Infinity;
       copiesPose = laidPose = null;
       if (!still) {
@@ -1713,7 +1717,7 @@ export function createClocksView(deps) {
     sync: (o) => {
       if (!on) return;
       cancelWarm();
-      synced = true;
+      syncedAt = clock();
       // A static print needs only the sharp-frame recovery after a shutter.
       if (still && !raf && (bakedNow || o?.motion)) raf = reqTick(tick);
       if (baked > 0 && bakedNow) { bakedNow = false; return; }              // (they are in the pane's own picture)

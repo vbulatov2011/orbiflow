@@ -1079,3 +1079,63 @@ test('disc rim merge computes exact closed hyperbolic coverage, complementary ra
     assert.ok(cMulti >= 15, `dark=${dark} multi-color contrast ${cMulti} >= 15`);
   }
 });
+
+test('Clocks tick does not drop a frame after sync() stops or on NAME_REST while still deduplicating same-frame sync (n-1212-195919)', async (t) => {
+  const { createClocksView } = await import('../src/clocks-view.js');
+  const timeline = { currentTime: 1000 };
+  let tick, clears = 0, moving = false;
+  const ctx = { save() {}, restore() {}, setTransform() {}, beginPath() {}, fill() {}, moveTo() {}, lineTo() {},
+    closePath() {}, arc() {}, bezierCurveTo() {}, stroke() {}, drawImage() {}, clearRect() { clears++; } };
+  const layer = () => ({ getContext: () => ({ ...ctx, clearRect() {} }) });
+  for (const [key, value] of Object.entries({
+    document: { timeline, createElement: layer }, requestAnimationFrame: (fn) => { tick = fn; return 1; },
+  })) {
+    const old = globalThis[key];
+    t.after(() => { if (old === undefined) delete globalThis[key]; else globalThis[key] = old; });
+    globalThis[key] = value;
+  }
+  const { m, base } = lay('2222', '');
+  const disc = {
+    euclidChart: 'plane', rect: () => ({ width: 800, height: 600 }), unitAt: () => 0.01,
+    toScreen: (p) => [400 + 100 * p[0], 300 - 100 * p[1]], toPoint: () => null,
+  };
+  const view = createClocksView({
+    canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null,
+    getDisc: () => disc, isShown: () => true, paneAnimating: () => moving,
+  });
+  view.setOn(true);
+
+  for (const hz of [60, 120, 240]) {
+    const step = 1000 / hz;
+    // 1. Zooming ends on frame N where tick ran BEFORE loop's sync() (ahead.js flush order):
+    //    frame N+1 must draw immediately with zero dropped frame.
+    moving = true;
+    timeline.currentTime += step;
+    tick(timeline.currentTime);
+    const beforeSync = clears;
+    view.sync();
+    assert.equal(clears, beforeSync + 1, `${hz} Hz: sync draws final zoom frame`);
+    moving = false;
+    timeline.currentTime += step;
+    const beforeStopNext = clears;
+    tick(timeline.currentTime);
+    assert.equal(clears, beforeStopNext + 1, `${hz} Hz: first frame after zoom stops must NOT be dropped`);
+
+    // 2. NAME_REST redraw at rest (tick ran first, then restTimer ran sync() in the same frame):
+    //    the very next frame must NOT be dropped.
+    timeline.currentTime += step;
+    tick(timeline.currentTime);
+    view.sync();
+    timeline.currentTime += step;
+    const beforePostRest = clears;
+    tick(timeline.currentTime);
+    assert.equal(clears, beforePostRest + 1, `${hz} Hz: frame after NAME_REST redraw must NOT be dropped`);
+
+    // 3. Same-frame dedup: when sync() runs BEFORE tick() in the same frame, tick() still draws nothing extra.
+    timeline.currentTime += step;
+    const beforeSame = clears;
+    view.sync();
+    tick(timeline.currentTime);
+    assert.equal(clears, beforeSame + 1, `${hz} Hz: sync() before tick() in same frame draws exactly once`);
+  }
+});

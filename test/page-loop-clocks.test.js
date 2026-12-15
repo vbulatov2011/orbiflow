@@ -85,3 +85,80 @@ for (const kind of ['clocks', 'scrolls']) test(`moving ${kind} skips the second 
     assert.equal(stale, false, name);
   }
 });
+
+test('clamped animating frame keeps Clocks and Draw synced without drawing static Scrolls or Chain (n-1212-195919)', (t) => {
+  const noop = () => {}, no = () => false, nil = () => null, zero = () => 0, empty = () => [];
+  const { viewport, dpr } = pick('laptop')[0];
+  globalThis.window = { devicePixelRatio: dpr };
+  t.after(() => { delete globalThis.window; });
+  t.mock.method(globalThis, 'setTimeout', zero);
+  t.mock.method(loop, 'request', noop);
+
+  const stages = new Map();
+  let hooks = null;
+  t.mock.method(loop, 'configure', (h) => { hooks = h; });
+  t.mock.method(loop, 'registerStage', (name, fn) => { stages.set(name, fn); });
+
+  const sphere = decode('k=532');
+  let printKind = 'clocks', discDraws = 0, recordedActive = [];
+  const page = createPageLoop({
+    disc: {
+      rect: () => viewport, setChart: noop, setPeircePan: noop, moving: () => true,
+      holding: no, fading: no, canCarryNames: no, chainGL: no, isAutonomous: no, hasHand: no,
+      blurInfo: () => ({ blurActive: false }), step: () => false, draw: () => { discDraws++; },
+    },
+    stage: { loopState: () => ({ wantTick: false }) },
+    motionPacer: { step: () => ({ draw: true, stepSec: 1 / 60, openSec: 0, frameT: 1 / 60 }) },
+    sceneCtrl: { wv: {}, buildSceneForCurrent: () => ({ raw: { cones: [], lines: [] }, frames: [] }) },
+    spans: {},
+    pageFidelity: {
+      meter: { noteFrameLag: noop, fillEndSkipInfo: noop },
+      governor: { noteMotion: noop, snapshot: () => ({ tier: 0, gpuClass: 'desktop_high', mode: 'locked' }) },
+      afterFrameFidelity: (_ctx, { activeDraw }) => { recordedActive.push(activeDraw); return { lastActiveAt: 0, idleTicks: 0 }; },
+      getLastActiveAt: zero, getIdleTicks: zero, endStreak: noop,
+    },
+    fluid: { setOverlayDirty: noop, isRunning: no, isActive: no, hasDomain: no, getNeedsRender: no },
+    paneBridge: { on: false },
+    playCtrl: { getPlay: no, hasWarmLine: () => true },
+    finishChainGl: noop,
+    getModel: () => sphere, getFeats: empty, getFeatAt: nil,
+    getPrint: () => ({ kind: printKind, size: [1], cornerSize: [] }),
+    getSel: empty, getActive: nil, carvedSide: empty, isFeat: no,
+    getPv: nil, getProbe: nil, clearProbe: noop, shown2: () => true, shown3: no,
+    getMoves: zero, getMovedAt: () => -1000, getSlideUntil: zero,
+    getPendingSlide: nil, getGlide: nil, getPhases: empty, getChartKind: () => 'disc', activeChart: () => 'globe',
+    activeEuclidChart: () => 'plane', getSphereChart: () => 'globe', getUhpAngle: zero, getRiemannView: nil, getLpPanY: zero,
+    getPatZoom: () => 8, marksOn: no, isDecomposing: no, isDark: () => true, isFrieze: no, isRosette: no,
+    fluidy: no, strandy: no, woven: no, figured: no, getCollar: empty, setCollarFast: noop,
+    ensureGeoFresh: noop, figureTheta: empty, getCutInkCached: nil, getSharpAnchor: nil, setSharpAnchor: noop,
+    getTimes: () => ({}), setTagsSeeded: noop, getDirty2: no, setDirty2: noop, getDirty3: no, setDirty3: noop,
+    getSc: () => ({ cones: [], lines: [] }), setSc: noop, setScStale: noop, getTagsSeeded: no,
+    getFlagsSnap: () => ({}), getKnobsSnap: () => ({}),
+    flushSlide: nil, stepGlide: no, stepPlay: no, setInTick: noop,
+  });
+
+  const runClampedFrame = (kind) => {
+    printKind = kind;
+    discDraws = 0;
+    recordedActive = [];
+    const plan = hooks.beforeFrame({ t: 1000, dtMs: 16.67, dtSec: 1 / 60 });
+    assert.equal(plan.run, true);
+    stages.get('input.step')({ t: 1000, dtMs: 16.67, pace: plan.pace });
+    stages.get('pattern.render')({ t: 1000, dtMs: 16.67, pace: plan.pace });
+    hooks.afterFrame({ t: 1000, dtMs: 16.67, dtSec: 1 / 60, pace: plan.pace });
+    return { discDraws, activeDraw: recordedActive[0], drewPattern2: page.fstate.drewPattern2 };
+  };
+
+  for (const kind of ['clocks', 'draw']) {
+    const r = runClampedFrame(kind);
+    assert.equal(r.discDraws, 1, `${kind}: clamped animating frame still syncs animation`);
+    assert.equal(r.drewPattern2, true, `${kind}: marks drewPattern2`);
+    assert.equal(r.activeDraw, true, `${kind}: keeps pattern frame meter continuous`);
+  }
+  for (const kind of ['scrolls', 'chain']) {
+    const r = runClampedFrame(kind);
+    assert.equal(r.discDraws, 0, `${kind}: static/non-animated print does not waste a draw on clamped frame`);
+    assert.equal(r.drewPattern2, false, `${kind}: drewPattern2 stays false`);
+    assert.equal(r.activeDraw, false, `${kind}: activeDraw stays false`);
+  }
+});

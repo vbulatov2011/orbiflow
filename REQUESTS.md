@@ -15613,3 +15613,61 @@ press Play. The Drops are smeared along the way they move, with no copies, and t
 - **11** — Checked via `35/35` isolated unit tests, `28/28` Chromium ratchet checks across 5 `sphere3d` sections (`valid: true`), live macOS WebKit (`laptop`), and BEFORE/AFTER visual inspection; **not tried** on physical M5 Chrome GUI, M4 iPad, or Pixel 10.
 
 **Waiting for his look** on his M5 laptop Chrome, [o∗∗ cut handle](https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_-0.226_4&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&s=aA&tab=surface).
+
+## Sat 12 Dec 2026, 19:59, spoken (`n-1212-195919`): Keep the Clocks animating while zooming in Safari, with no drop when zooming stops
+
+> "when I zoom in on clocks, the animation pauses"
+
+- **Telemetry.** macOS Safari 26.6 on M5 MacBook Pro, build `c0b1dc2`, `532` Clocks on the globe, episodes `13689`–`13691`
+  (episode `13690`: `startUrlHash` `z=6.034`, `zoom-pinch` `6.03 → 8` over `1015 ms`, `0` skips, `3` pops including
+  `zoom-blur-pop` at `speedPx=0`, `dL=0.23`). Reproduced pre-`#176` in headless macOS WebKit (`tools/lib/webkit.mjs`,
+  `laptop` 1705×1082 @ 2x) and Chromium (`laptop`): pinching at `z=8` froze Clocks for `500 ms` (WebKit) / `583 ms`
+  (Chromium) with `0` updates, wheel-pinching at `z=8` froze `3036 ms` (WebKit, `+4.50 s` jump) / `800 ms` (Chromium),
+  `532` Draw froze (`1/30` updates), `552` Disc at `z=32` froze `583–626 ms`, `2222` Plane at `z=8` froze `583 ms`,
+  crossing `z=6.034 → 8` froze `183 ms` then stuttered at 30 fps on `restTimer`, and stopping zoom or drag at `z=1.5`
+  dropped frames immediately after `sync()` and again 180 ms later on `NAME_REST` (`frames 33→34`, `35→36`, `39→40`).
+  View: https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&v=-0.1989782_0.1111058_-0.0143335_0.9735799&z=8&eye=0.274_0.287_1_0.229 .
+  Replay: `node tools/repro-episode.mjs 13690`.
+
+**The class.** Animated scroll-layout prints (Clocks and Draw) staying continuously animated through every zoom and
+gesture across all geometries (`S`, `H`, `E`) and pointers (Safari `gesturechange` pinch, wheel `ctrlKey`/key zoom,
+two-finger touch pinch, drag), at zoom ceilings (`z=8`, `32`, `3.2`), zoom floors (`z=0.35`), mid-range transitions, and
+across stop / `NAME_REST` handoffs back to the autonomous tick loop at 60/120/240 Hz.
+
+**Built.**
+
+- `src/pattern-gestures.js`: `stepZoom` now checks `onZoom(Math.exp(step), ax, ay) !== false` (matching `stepRun`); when
+  zoom is clamped at a ceiling or floor and remaining queued zoom pushes into the same wall (`step * rest >= 0`), it
+  clears `zRem`/`zLead`/`zm0..zm2` and `zooming = false` immediately instead of holding `D.moving()` / `paneAnimating()`
+  true over hundreds of milliseconds of no-op frames, and records `zoomWall` (cleared on any accepted zoom, sign reversal,
+  `gesturestart`, or `D.stop()`) so `gestureend` and two-finger touch lift skip launching dead `run.z` into the same wall
+  while preserving simultaneous twist inertia.
+- `src/page-loop.js`: in `pattern.render`, when `fstate.animating` is true (so `clocksView.tick`/`drawView.tick` yielded
+  to `paneAnimating()`) yet `dirty2` and `restSnap` are false (e.g. continuous pinch/wheel into a zoom wall, cusp fence,
+  or frieze `lockY`), calls `draw2(null, null)` for animated scroll-layout prints (`usesScrollLayout(kind) && !isMotif(kind)`,
+  zero new `by-case` hits and exact `FSTATE_21` keys preserved) and marks local `animatedScrollFallback` into `activeDraw`
+  so both animation and pattern frame-rate metering stay continuous without wasting draws on static Scrolls or Chain.
+- `src/clocks-view.js` (L1593, L1601, L1634, L1650): replaced boolean `synced` with `syncedAt = clock()` (existing
+  `document.timeline.currentTime` at L459, falling back to `< 4 ms` when no timeline exists). When `loop` runs after
+  `clocksView.tick` in `ahead.js`'s flush, `sync()` no longer poisons the *next* animation frame after zooming/dragging
+  stops or after `NAME_REST = 180 ms`, while keeping exact same-frame deduplication when `sync()` runs before `tick()`.
+  - **Follow-up outside scope:** `src/draw-view.js` L1458 carries the twin boolean `synced` stop-frame drop (left
+    untouched while `#135` owns `src/draw-*.js`); Draw's complete zoom-wall freeze is already eliminated by the
+    `pattern-gestures.js` + `page-loop.js` fixes above.
+- Added pure-Node unit tests in `test/pattern-gestures.test.js`, `test/page-loop-clocks.test.js`, and `test/clocks.test.js`,
+  plus browser check section `tools/check/motion/clocks-keep-animating-while-zooming.mjs` (registered in
+  `tools/check/sections.mjs`).
+
+- **0** — Swept Safari pinch, wheel pinch, two-finger touch pinch, and mouse drag; ceilings (`z=8`, `32`), floor (`z=0.35`), mid-range crossing, hold + stop + `NAME_REST`, simultaneous twist + clamped pinch, direction reversal, 60/120/240 Hz, `S`/`H`/`E` geometries, and Clocks/Draw vs static Scrolls/Chain.
+- **2** — One animation-handoff contract across Safari gesture events, wheel zoom, touch pinch, and drag.
+- **4** — Pre-`#176` reproduction and new browser check use canonical `laptop` (`1705×1082`, dpr 2) from `tools/lib/devices.mjs`.
+- **7** — Preserved exact same-frame `sync()`/`tick()` dedup, `FSTATE_21` tape compatibility (`test/page-tape.test.js`), `test/by-case.test.js` (0 new hits in `page-loop.js`/`pattern-gestures.js`/`clocks-view.js`), static Scrolls/Chain non-draw, and simultaneous twist inertia.
+- **11** — Verified in Node unit tests, live M5 Chromium ratchet, and live macOS WebKit (`tools/lib/webkit.mjs`).
+
+**Checks.** Isolated tests on `agy/gestures-3` (rebased onto `3d25a4f`):
+- Unit + guards + tape + by-case: `node --test test/collector-guard.test.js test/pattern-gestures.test.js test/page-loop-clocks.test.js test/clocks*.test.js test/page-tape.test.js test/by-case.test.js` — 186/186 pass, 0 fail (`collector-guard` 8/8, `by-case` 306 <= 310 with 0 new hits, `page-tape` golden tape / `FSTATE_21` intact).
+- Browser (Chromium ratchet, `nice -n 10 --jobs 2`): `n-1212-195919` + `n-1214-141808` — 23/23 pass across 2 sections (`valid: true`, 0 errors): `532` Clocks `z=8` Safari pinch `24/24` (`durStalls=0`, `postStalls=0`, `maxFreeze=0 ms`), `z=6.034 → 8` crossing `32/32` (`0/0`), `z=1.5` pinch/hold/stop/`NAME_REST` (`0/0`), `z=8` wheel pinch `24/24` (`0/0`), `z=0.35` floor `24/24` (`0/0`), `552` Disc `z=32` & `2222` Plane `z=8` (`0/0`), `532` drag+hold+release (`0/0`), `532` Draw `z=8` `24/24` (`durStalls=0`), and all 14 `n-1214-141808` checks green.
+- macOS WebKit (`tools/lib/webkit.mjs`, `laptop` 1705×1082 @ 2x, Safari 26.6 UA, `127.0.0.1` only): `532_z8_safari` `12/12` (`0/0` stalls vs `500 ms` freeze before), `532_z6_to_8_safari` `14/14` (`0/0`), `532_z1.5_hold_stop` `12/12` (`0/0`), `532_z8_wheel` `12/12` (`0/0` vs `3036 ms` freeze before), `532_z0.35_floor` `12/12` (`0/0`), `552_disc_z32` `12/12` (`0/0` vs `626 ms` freeze before), `2222_plane_z8` `12/12` (`0/0`), `532_draw_z8` `12/12` (`durStalls=0`; `postStalls=1` from out-of-scope `src/draw-view.js:1458`), 0 JS errors.
+- **Not tried:** physical M5 MacBook Pro Safari trackpad hardware; `src/draw-view.js:1458` stop-frame follow-up; full test suite / `npm run gate` (isolated checks only).
+
+**Waiting for his look** on M5 MacBook Pro Safari: [532 Clocks on the globe at z=8 (his view)](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&v=-0.1989782_0.1111058_-0.0143335_0.9735799&z=8&eye=0.274_0.287_1_0.229).

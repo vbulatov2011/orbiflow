@@ -248,5 +248,6 @@ export const FILES = [
   'motion/play-keeps-a-trackpad-swipes-direction.mjs',
   'motion/two-fingers-keep-spinning-in-surface-view.mjs',
   'motion/pen-and-finger-keep-the-point-under-them.mjs',
+  'motion/clocks-keep-animating-while-zooming.mjs',
 ];
 for (const f of FILES) await import(new URL(f, import.meta.url).href);

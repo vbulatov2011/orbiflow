@@ -541,8 +541,13 @@ export function attachPatternGestures(
         // (a turn, a zoom, or both: one run, `turn`, with the speed of each; a speed of 0 is a part it has not)
         else if (pair.spin || pair.zoom) {
           const sp = pair.spin || { w: 0, cx: 0, cy: 0, r: 0, reach: 0 }, zm = pair.zoom || { z: 0, zx: 0, zy: 0, zr: 0, zreach: 0 };
-          run = { vx: 0, vy: 0, prev: 0, direct: true, turn: true, w: sp.w, cx: sp.cx, cy: sp.cy, r: sp.r, reach: sp.reach, z: zm.z, zx: zm.zx, zy: zm.zy, zr: zm.zr, zreach: zm.zreach };
-          onMotion();
+          const zmZ = zm.z && zoomWall && zm.z * zoomWall > 0 ? 0 : zm.z;
+          if (sp.w || zmZ) {
+            run = { vx: 0, vy: 0, prev: 0, direct: true, turn: true, w: sp.w, cx: sp.cx, cy: sp.cy, r: sp.r, reach: sp.reach, z: zmZ, zx: zm.zx, zy: zm.zy, zr: zm.zr, zreach: zm.zreach };
+            onMotion();
+          } else {
+            onPanEnd();
+          }
         }
       } else if (fling(true, stampOf(ev), null, !!p.pen)) {
         resetSoftDrag();
@@ -592,7 +597,7 @@ export function attachPatternGestures(
   const MOUSE_PAN_TAU = 52, MOUSE_PAN_EPS = 1e-5;
   const WHEEL_STEPPED_MIN_MS = 22, WHEEL_STEPPED_GAP_MS = 250;
   let acc = [0, 0], lastWheel = -1e9, rem = [0, 0], lead = [0, 0], wPrev = 0, wm0x = 0, wm1x = 0, wm2x = 0, wm0y = 0, wm1y = 0, wm2y = 0, frameMs = 8.3333, frameN = 0, wheeling = false, wheelKind = 'H', wheelChart = 'disc';
-  let zRem = 0, zLead = 0, zm0 = 0, zm1 = 0, zm2 = 0, zPrev = 0, zooming = false, zAnchor = null;
+  let zRem = 0, zLead = 0, zm0 = 0, zm1 = 0, zm2 = 0, zPrev = 0, zooming = false, zAnchor = null, zoomWall = 0;
   const clearPan = () => {
     rem = [0, 0]; lead = [0, 0];
     wm0x = wm1x = wm2x = wm0y = wm1y = wm2y = 0;
@@ -1049,6 +1054,7 @@ export function attachPatternGestures(
           })
         : null;
       let w = gv ? gv.w : 0, z = gv ? gv.z : 0;
+      if (z && zoomWall && z * zoomWall > 0) z = 0;
       let cx = gest.hasPos ? gest.x : getCx(), cy = gest.hasPos ? gest.y : getCy();
       if (w && !D.toPoint(cx, cy)) { cx = getCx(); cy = getCy(); if (!D.toPoint(cx, cy)) w = 0; }
       let zx = gest.hasPos ? gest.ax : getCx(), zy = D.lockY ? getCy() : (gest.hasPos ? gest.ay : getCy());
@@ -1080,6 +1086,7 @@ export function attachPatternGestures(
         const endDirect = !!(run && run.direct) && !wheeling;
         if (run) { run = null; if (endDirect) onPanEnd(); }
         gReset();
+        zoomWall = 0;
         const atPt = D.toPoint(x, y);
         gest.x = x; gest.y = y; gest.ax = atPt ? x : getCx(); gest.ay = D.lockY ? getCy() : (atPt ? y : getCy()); gest.hasPos = true;
       } else {
@@ -1276,7 +1283,7 @@ export function attachPatternGestures(
     if (D.kind !== 'B' && (dx || dy)) { wayEnds(); slideBy(dx, dy); }
     const r = getRect();
     const mx = (now[0][0] + now[1][0]) / 2 - r.left, my = D.lockY ? getCy() : (now[0][1] + now[1][1]) / 2 - r.top;
-    if (dLogZ) { wayEnds(); onZoom(Math.exp(dLogZ), mx, my); }
+    if (dLogZ) { wayEnds(); const took = onZoom(Math.exp(dLogZ), mx, my) !== false; zoomWall = took ? 0 : (dLogZ > 0 ? 1 : -1); }
     if (D.kind !== 'B' && !D.lockY && turn) {
       const at = D.toPoint(mx, my);
       if (at) onTurn(at.p, turn);
@@ -1377,7 +1384,21 @@ export function attachPatternGestures(
     if (step) {
       const ax = zAnchor ? zAnchor[0] : getCx();
       const ay = D.lockY ? getCy() : (zAnchor ? zAnchor[1] : getCy());
-      onZoom(Math.exp(step), ax, ay);
+      const took = onZoom(Math.exp(step), ax, ay) !== false;
+      if (took) {
+        zoomWall = 0;
+      } else {
+        zoomWall = step > 0 ? 1 : -1;
+        // At a zoom ceiling or floor (e.g. z=8 on sphere/plane, z=32 on H, z=0.35 min), drop any remaining
+        // queued zoom pushing into the same wall so zooming does not hold D.moving()/paneAnimating() true
+        // across frames that draw nothing and freeze Clocks/Draw animation (n-1212-195919).
+        const rest = zRem + zLead + zm0 + zm1 + zm2;
+        if (step * rest >= 0) {
+          zRem = zLead = zm0 = zm1 = zm2 = 0;
+          zooming = false; zPrev = 0; zAnchor = null; onPanEnd();
+          return false;
+        }
+      }
     }
     if (!more) { zooming = false; zPrev = 0; zAnchor = null; onPanEnd(); }
     return more;
@@ -1462,7 +1483,7 @@ export function attachPatternGestures(
     return g || w || z || tw || gs || hd || sp || !!pend || softCarry.left > 0 || softPos.active || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; resetHardDrag(); last = null; run = null; twinGo = null; wheeling = false; resetWheelCadence(); clearPan(); acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); clearSwipeTrack(); if (twin) twin.dirty = false; gReset(); gest.turn = 0; gest.made = false; gest.over = false; wayEnds(); };
+  D.stop = () => { pend = null; resetHardDrag(); last = null; run = null; twinGo = null; wheeling = false; resetWheelCadence(); clearPan(); acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; zoomWall = 0; resetSoftDrag(); clearSwipeTrack(); if (twin) twin.dirty = false; gReset(); gest.turn = 0; gest.made = false; gest.over = false; wayEnds(); };
   /** For the checks: are two fingers holding the picture? */
   D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });
