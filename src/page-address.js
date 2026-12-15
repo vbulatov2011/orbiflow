@@ -99,6 +99,7 @@ export function fullAddress(state) {
     aboutToken,
     toyAsked,
     toy,
+    guestKind,
     zipPos,
     unfPos,
     playPath,
@@ -144,6 +145,7 @@ export function fullAddress(state) {
   if (d) parts.push(d);
   if (aboutToken) parts.push('info=' + aboutToken);
   if (toyAsked && toy) parts.push('toy=1');                                // (the page on one screen, where an address asked for it)
+  if (guestKind === 'zip') parts.push('gk=zip');                           // (of the Surface's two guests he chose Zip it up last: said only where it is not Unfold, page-guest-kinds.js)
   if (zipPos !== null && zipPos !== undefined) parts.push('zip=' + zipPos);    // (Zip it up is open, with so many steps done: 2.4, and the third has come so far)
   if (unfPos !== null && unfPos !== undefined) parts.push('unf=' + r3(unfPos));  // (Unfold is open: 0 the surface, 1 the pattern, the tile between)
   parts.push(...pathTokens(playPath));                                      // (Play's path, where it is not the page's own: play-path.js)
@@ -186,6 +188,7 @@ export function lookOf(hash, model, opts) {
     dec: q.has('dec') ? q.get('dec') !== '0' : decByDefault(model, !!q.get('s')),
     info: q.has('info') && q.get('info') !== '0' && q.get('info') !== '',
     infoAt: q.get('info') && q.get('info') !== '1' ? q.get('info') : null,
+    gk: q.get('gk') === 'zip' ? 'zip' : null,
     zip: q.has('zip') && /^\d+(\.\d+)?$/.test(q.get('zip')) ? Number(q.get('zip')) : null,
     unf: q.has('unf') && q.get('unf') !== '' && Number.isFinite(Number(q.get('unf'))) ? lim(Number(q.get('unf')), 0, 1) : null,
     go: q.get('play') === '1',

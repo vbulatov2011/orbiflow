@@ -1,5 +1,5 @@
 import { section, errors, ok, waitFrames, baseFor, open, rest } from '../harness.mjs';
-import { gvCorner } from '../helpers/gv-corner.mjs';
+import { gvCorner, gvNoUnfold } from '../helpers/gv-corner.mjs';
 
 section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes from its own figure to its pattern with no jump, and a surface that cannot be unfolded has a gray key', async () => {
   let { ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=o&tab=surface', true, true);
@@ -167,9 +167,9 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
     const q = await gvCorner(P);
     // (his note of Fri 11 Dec 2026, 20:38, on •: "clicking the folding button says no symmetry to unfold. In such cases, you can just hide the folding button": a surface that can never be unfolded has no key; one whose unfolding is not made yet has it gray)
     const why = await P.evaluate(() => window.orbiflow.state().unfoldWhy), gone = /^(No symmetry to unfold|All funnel: no tile to unfold|No pattern to unfold into)$/.test(why);
-    if (!why || gone !== WANT_GONE.has(sig) || (gone ? q.unf !== null : !q.unf || q.none !== '1' || q.off !== 'true' || q.why !== why) || q.key !== null || !q.shut || (await us()).open) none.push(`${sig} ("${why}", the key ${q.unf ? 'there' : 'gone'})`);
+    if (!why || gone !== WANT_GONE.has(sig) || !gvNoUnfold(q, why, gone) || q.key !== null || !q.shut || (await us()).open) none.push(`${sig} ("${why}", the key ${q.unf ? (q.kind === 'zip' ? 'the zipper' : 'there') : 'gone'})`);
   } }
-  ok(none.length === 0, 'the bare sphere and a surface that is all funnel can never be unfolded: no key there; a hyperbolic surface with a handle beside a cusp, a mirror or a funnel has no unfolding yet: its key is gray and says so; an address cannot open the view on any of them', `(${none.length ? 'wrong: ' + none.join(' ') : '1 and ff no key; o∞, o∗ and o with a funnel a gray one'})`);
+  ok(none.length === 0, 'the bare sphere and a surface that is all funnel can never be unfolded: no Unfold there, on the key or as a switch; a hyperbolic surface with a handle beside a cusp, a mirror or a funnel has no unfolding yet: Unfold is gray there and says so (the last key of the zipper\'s strip, where the one key brings Zip it up); an address cannot open the view on any of them', `(${none.length ? 'wrong: ' + none.join(' ') : '1 and ff no Unfold; o∞, o∗ and o with a funnel a gray one'})`);
   // an address read while a view is open: nothing of the page's own goes into the bar until all of it is read (the
   // browser takes each write as it comes: a reload between two of them opens whatever the first one said)
   await P.goto(baseFor() + '#k=' + encodeURIComponent('*2222') + '&tab=surface&unf=1'); await P.reload();

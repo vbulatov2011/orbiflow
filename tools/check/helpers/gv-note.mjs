@@ -1,6 +1,7 @@
 
 
-/** A question mark's note ('unf' or 'zip'), as it stands. */
+/** A question mark's note, as it stands. (Unfold's alone has one since his note of Mon 14 Dec 2026, 15:12: "the
+ *  question mark in the zip surface can be removed".) */
 export const gvNote = (pg, v) => pg.evaluate((v) => {
   const el = (id) => document.getElementById(id), key = el(v + '-help'), p = el(v + '-pop'), b = p.getBoundingClientRect(), s = el('stage3').getBoundingClientRect(), n = el(v + '-nav').getBoundingClientRect();
   const shown = [...p.querySelectorAll('p')].filter((x) => !x.hidden && getComputedStyle(x).display !== 'none');

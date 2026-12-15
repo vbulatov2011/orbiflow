@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { here, section, errors, ok, waitFrames, baseFor, open, rest } from '../harness.mjs';
-import { gvCorner } from '../helpers/gv-corner.mjs';
+import { gvCorner, gvNoUnfold } from '../helpers/gv-corner.mjs';
 
 section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to the missing categories"): every rosette and every frieze of the catalogue goes from its own figure, which the sheet stands on exactly, to its tile and its copies; a surface with several mirrors unfolds too', async () => {
   let { ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=5.&tab=surface', true, true);
@@ -345,40 +345,45 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
 
   // -- a surface with no unfolding. One that can never have one has no key (his note of Fri 11 Dec 2026, 20:38, on •: "clicking the folding button says no symmetry to unfold. In such cases, you can just hide the folding button"):
   // the bare plane and the bare sphere, a surface that is all funnel, a bad orbifold. One whose unfolding is not made
-  // yet has the key, gray, and a press of the hand says so over the key, opens nothing and is told to the telemetry
-  // once (principle 6). An address opens the view on neither.
+  // yet has Unfold all the same, gray, and a press of the hand says so over it, opens nothing and is told to the
+  // telemetry once (principle 6). Since his note of Mon 14 Dec 2026, 10:00, one key carries Unfold and Zip it up: where
+  // there is something to zip that key brings Zip it up, and the gray Unfold is the switch at the end of the zipper's
+  // strip; where there is not, the key itself. An address opens the view on neither.
   const gray = [], graySaid = [];
   for (const [sig, why] of [['.', 'No symmetry to unfold'], ['1', 'No symmetry to unfold'], ['ff', 'All funnel: no tile to unfold'], ['22f', 'All funnel: no tile to unfold'], ['23', 'No pattern to unfold into'], ['oi', 'No unfolding yet'], ['of', 'No unfolding yet']]) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P), st = await P.evaluate(() => ({ why: window.orbiflow.state().unfoldWhy, title: document.getElementById('unf-open').title, hidden: document.getElementById('unf-open').hidden }));
     const never = why !== 'No unfolding yet';
-    graySaid.push(`${sig}: "${st.why}", ${q.unf ? 'a gray key' : 'no key'}`);
+    graySaid.push(`${sig}: "${st.why}", ${!q.unf ? 'no key' : q.kind === 'zip' ? (never ? 'the zipper alone' : 'the zipper, and Unfold gray on its strip') : 'a gray key'}`);
     if (never) {
-      if (!(q.unf === null && st.hidden && st.why === why && q.key === null && q.shut && !(await us()).open)) gray.push(`${sig}: the key ${q.unf ? 'is there' : 'is gone'}, "${st.why}", key ${q.key}`);
+      if (!(gvNoUnfold(q, why, true) && st.why === why && q.key === null && q.shut && !(await us()).open)) gray.push(`${sig}: the key ${q.unf ? (q.kind === 'zip' ? 'is the zipper' : 'is there') : 'is gone'}, "${st.why}", key ${q.key}`);
       continue;
     }
-    const dim = await P.evaluate(() => Number(getComputedStyle(document.querySelector('#unf-open svg')).opacity));
+    // (where there is something to zip, the one key brings Zip it up and the gray Unfold is the last key of its strip)
+    const viaZip = q.kind === 'zip', gk = viaZip ? 'zip-kind' : 'unf-open';
+    if (viaZip) { await P.click('#unf-open'); await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }, null, { timeout: 20000 }).catch(() => null); await waitFrames(P, 2); }
+    const sw = await P.evaluate((id) => { const b = document.getElementById(id), r = b.getBoundingClientRect(), h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2), svg = [...b.querySelectorAll('svg')].find((s) => getComputedStyle(s).display !== 'none'); return { hit: r.width > 0 && !!h && (h === b || b.contains(h)), none: b.dataset.none || '', off: b.getAttribute('aria-disabled') || '', why: b.dataset.why || '', title: b.title, name: b.getAttribute('aria-label') || '', dim: svg ? Number(getComputedStyle(svg).opacity) : 1 }; }, gk);
     // (a press of the hand: the pointer down, its lift and the click, as the telemetry hears them)
-    const kb = await P.evaluate(() => {
+    const kb = await P.evaluate((id) => {
       window.__grayGot = [];
       window.__grayOn = (ev) => window.__grayGot.push(ev.detail.control + ':' + ev.detail.reason);
       window.addEventListener('orbiflow:ui-noop', window.__grayOn);
-      const r = document.getElementById('unf-open').getBoundingClientRect();
+      const r = document.getElementById(id).getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    });
+    }, gk);
     await P.mouse.click(kb.x, kb.y);
     await P.waitForTimeout(80);
-    const noops = await P.evaluate(() => {
+    const noops = await P.evaluate((id) => {
       window.removeEventListener('orbiflow:ui-noop', window.__grayOn);
       const got = window.__grayGot.slice();
-      const n = document.getElementById('key-note'), b = n ? n.getBoundingClientRect() : null, s = document.getElementById('stage3').getBoundingClientRect(), k = document.getElementById('unf-open').getBoundingClientRect();
-      return { got, note: n ? n.textContent : '', on: n ? n.dataset.on : '', inBox: !!b && b.left >= s.left - 1 && b.right <= s.right + 1 && b.top >= s.top - 1, over: !!b && b.bottom <= k.top + 1, open: window.orbiflow.unfold.state().open };
-    });
-    if (!(q.unf && q.unf.hit && q.none === '1' && q.off === 'true' && q.why === why && st.why === why && st.title === why && /^Unfold: /.test(q.name) && dim < 0.5 && q.key === null && q.shut && !(await us()).open && noops.note === why && noops.on === '1' && noops.inBox && noops.over && !noops.open && noops.got.length === 1 && noops.got[0] === 'unf-open:unavailable'))
-      gray.push(`${sig}: key ${q.key}, none ${q.none}, off ${q.off}, "${q.why}" / "${st.why}" / "${st.title}", dim ${dim}, note "${noops.note}" on ${noops.on} in the box ${noops.inBox} over the key ${noops.over}, events ${noops.got.join(' ')}`);
+      const n = document.getElementById('key-note'), b = n ? n.getBoundingClientRect() : null, s = document.getElementById('stage3').getBoundingClientRect(), k = document.getElementById(id).getBoundingClientRect();
+      return { got, note: n ? n.textContent : '', on: n ? n.dataset.on : '', inBox: !!b && b.left >= s.left - 1 && b.right <= s.right + 1 && b.top >= s.top - 1, over: !!b && b.bottom <= k.top + 1, open: window.orbiflow.unfold.state().open, zip: window.orbiflow.zip.state().open };
+    }, gk);
+    if (!(gvNoUnfold(q, why, false) && sw.hit && sw.none === '1' && sw.off === 'true' && sw.why === why && st.why === why && sw.title === why && /^Unfold: /.test(sw.name) && sw.dim < 0.5 && q.key === null && q.shut && !(await us()).open && noops.note === why && noops.on === '1' && noops.inBox && noops.over && !noops.open && noops.zip === viaZip && noops.got.length === 1 && noops.got[0] === gk + ':unavailable'))
+      gray.push(`${sig}: key ${q.key}, the key shows ${q.kind}, #${gk}: none ${sw.none}, off ${sw.off}, "${sw.why}" / "${st.why}" / "${sw.title}", "${sw.name}", dim ${sw.dim}, note "${noops.note}" on ${noops.on} in the box ${noops.inBox} over the key ${noops.over}, the zipper ${noops.zip ? 'open' : 'shut'}, events ${noops.got.join(' ')}`);
   }
-  ok(gray.length === 0, 'a surface that can never be unfolded has no key: the bare plane and the bare sphere (no symmetry to unfold), a surface that is all funnel (no tile), a bad orbifold (no pattern); one whose unfolding is not made yet has the key, gray, and it says so, to a reader of the screen too: a press of the hand shows the words over the key, opens nothing, and is told to the telemetry once; an address cannot open the view on any of them', gray.length ? gray.join('; ') : `(${graySaid.join('; ')})`);
+  ok(gray.length === 0, 'a surface that can never be unfolded has no Unfold, on the key or as a switch: the bare plane and the bare sphere (no symmetry to unfold), a surface that is all funnel (no tile), a bad orbifold (no pattern); one whose unfolding is not made yet has Unfold all the same, gray, and it says so, to a reader of the screen too (where there is something to zip the one key brings Zip it up, and the gray Unfold is the last key of the zipper\'s strip): a press of the hand shows the words over it, opens nothing, and is told to the telemetry once; an address cannot open the view on any of them', gray.length ? gray.join('; ') : `(${graySaid.join('; ')})`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 30);

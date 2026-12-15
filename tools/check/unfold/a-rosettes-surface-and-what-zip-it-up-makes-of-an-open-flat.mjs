@@ -12,24 +12,25 @@ import { section, errors, ok, waitFrames, open, rest } from '../harness.mjs';
 // An audit of every surface of the book found three more of the kind on hyperbolic surfaces (test/zipword.test.js).
 section('his note of Sat 5 Dec 2026, 22:54: a rosette\'s Surface, and what Zip it up makes of an open flat surface', async () => {
   const err0 = errors.length;
-  const { ctx, page: P } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=5.&tab=surface&dec=0', true, true);
+  const { ctx, page: P } = await open({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=5.&tab=surface&dec=0&gk=zip', true, true);
   await rest(P);
   const zs = (pg = P) => pg.evaluate(() => window.orbiflow.zip.state());
   const landed = async (pg = P) => { await pg.waitForFunction(() => !window.orbiflow.zip.state().busy, null, { timeout: 30000 }); await waitFrames(pg, 2); };
   const opened = async (pg = P) => { await pg.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }, null, { timeout: 30000 }); await waitFrames(pg, 2); };
   const go = async (sig, shown, more = '&dec=0') => {
-    await P.evaluate((h) => { location.hash = h; }, `k=${sig}&tab=surface${more}`);
+    // (one key carries Unfold and Zip it up since his note of Mon 14 Dec 2026, 10:00: here Zip it up is the view chosen, gk=zip)
+    await P.evaluate((h) => { location.hash = h; }, `k=${sig}&tab=surface&gk=zip${more}`);
     await P.waitForFunction((shown) => window.orbiflow.state().sig === shown && !window.orbiflow.state().moving, shown, { timeout: 20000 }).catch(() => null);
     await rest(P);
   };
-  const btn = (pg = P) => pg.evaluate(() => { const z = document.getElementById('zip-open'), r = z.getBoundingClientRect(); return { shown: !z.hidden && getComputedStyle(z).display !== 'none' && r.width > 20 && r.height > 20, steps: window.orbiflow.state().zipSteps, sig: window.orbiflow.state().sig }; });
+  const btn = (pg = P) => pg.evaluate(() => { const z = document.getElementById('unf-open'), r = z.getBoundingClientRect(); return { shown: !z.hidden && z.dataset.kind === 'zip' && getComputedStyle(z).display !== 'none' && r.width > 20 && r.height > 20, steps: window.orbiflow.state().zipSteps, sig: window.orbiflow.state().sig }; });
   // (the surface in sight, from its Zip button to the last zip: the view as it opens, and as it ends)
   const run = async () => {
-    await P.click('#zip-open'); await opened();
+    await P.click('#unf-open'); await opened();
     const a = await zs();
     for (let k = 0; k < a.steps; k++) { await P.click('#zip-next'); await landed(); }
     const b = await zs();
-    await P.click('#zip-open'); await P.waitForFunction(() => !window.orbiflow.zip.state().open); await waitFrames(P, 2);
+    await P.click('#unf-open'); await P.waitForFunction(() => !window.orbiflow.zip.state().open); await waitFrames(P, 2);
     return { a, b };
   };
   const ends = (b, o, star, x) => b.done && b.pos === b.steps && !b.tooBig && b.counts.length === 1 && b.counts[0].o === o && b.counts[0].star === star && b.counts[0].x + b.counts[0].X === x;
@@ -67,7 +68,7 @@ section('his note of Sat 5 Dec 2026, 22:54: a rosette\'s Surface, and what Zip i
     await go(sig, shown, '&dec=0&zip=0'); await opened();
     const z = await zs();
     if (!(z.open && z.word === word && z.steps === 0 && z.cap === cap && ends(z, 0, 1, 0))) said.push(`${shown}: ${z.word}, ${z.steps} steps, "${z.cap}"`);
-    await P.click('#zip-open'); await P.waitForFunction(() => !window.orbiflow.zip.state().open); await waitFrames(P, 2);
+    await P.click('#unf-open'); await P.waitForFunction(() => !window.orbiflow.zip.state().open); await waitFrames(P, 2);
   }
   ok(said.length === 0, 'an address that names the view on such a surface opens it all the same: one disc, a mirror along its rim and open where the mirror runs out (∗5•, ∗∞∞), or the plane itself (•)', said.join('; '));
 
@@ -150,11 +151,11 @@ section('his note of Sat 5 Dec 2026, 22:54: a rosette\'s Surface, and what Zip i
 
   // -- a phone
   {
-    const { ctx: xc, page: Q } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, colorScheme: 'dark' }, 'k=5.&tab=surface&dec=0', true, true);
+    const { ctx: xc, page: Q } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, colorScheme: 'dark' }, 'k=5.&tab=surface&dec=0&gk=zip', true, true);
     await rest(Q);
     const q = await btn(Q);
     let z = null, z1 = null;
-    if (q.shown) { await Q.tap('#zip-open'); await opened(Q); z = await zs(Q); await Q.tap('#zip-next'); await landed(Q); z1 = await zs(Q); }
+    if (q.shown) { await Q.tap('#unf-open'); await opened(Q); z = await zs(Q); await Q.tap('#zip-next'); await landed(Q); z1 = await zs(Q); }
     ok(q.shown && z && z.word === 'P P- e!' && z.steps === 1 && z1 && z1.done && z1.counts[0].star === 1 && z1.counts[0].o === 0, 'on a phone the same: the Zip button on 5•, one patch, one tap on Zip and it is the cone', z ? `(${z.word}; ${z.steps} step; done ${z1 && z1.done})` : `(button shown ${q.shown})`);
     await xc.close();
   }

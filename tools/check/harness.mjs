@@ -210,8 +210,10 @@ export const openBare = (ctxOpts, hash, plain = true, o = {}) => open(ctxOpts, h
 // (Unfold, as these sections were written for it: it stops at its tile, and the key is pressed once more for the
 // pattern. Since Fri 11 Dec 2026 one press goes all the way, with a rest at the tile (his note of Thu 10 Dec, 17:29);
 // the flag that turns that off rides in the address's query, which the page keeps when it rewrites its hash, and a
-// section that wants the page as it ships asks for it with { shipped: true }.)
-export const STEPWISE = 'opt=unfold.through:0';
+// section that wants the page as it ships asks for it with { shipped: true }. Zip it up's key likewise: it zipped one
+// step a press when these sections were written, and since Mon 14 Dec 2026 one press plays all the steps that are
+// left, with a rest after each (his notes of that day, 10:00 and 15:12); `zip.through:0` keeps it to a step.)
+export const STEPWISE = 'opt=unfold.through:0,zip.through:0';
 export const baseFor = (o = {}) => (o && o.shipped ? base : base + (base.includes('?') ? '&' : '?') + STEPWISE);
 export async function open(ctxOpts, hash = '', asIs = false, plain = false, bare = false, o = {}) {
   if (!bare) hash = stripAsThen(namedAsThen(hash, asIs));

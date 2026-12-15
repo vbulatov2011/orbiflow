@@ -6,12 +6,19 @@ section('the survey of the live page, Sat 12 Dec 2026, 8: the few words a gray k
   const err0 = errors.length, { look, pressWith, px, addLine, up } = standHelpers();
   const bad = [], said = [];
   for (const device of pickDevices('all')) {
-    for (const [sig, key, words] of [['23i', '#dec', /adjustable|parameters|rigid/i], ['oi', '#unf-open', /unfold/i]]) {
+    // (since his notes of Mon 14 Dec 2026 Unfold and Zip it up have one key, which brings Zip it up on a surface with
+    //  no unfolding yet: the gray Unfold there is the switch at the end of Zip it up's strip, reached through that key)
+    for (const [sig, key, words, first] of [['23i', '#dec', /adjustable|parameters|rigid/i, ''], ['oi', '#zip-kind', /unfold/i, '#unf-open']]) {
       const { ctx: xc, page: P } = await openBare({ ...contextOf(device), colorScheme: 'dark' }, `k=${sig}&print=jets`);
       if (device.host === 'frame') await addLine(P);
       const press = pressWith(P, device.touch);
       await press('#tab-surface'); await rest(P);
-      for (let i = 0; i < 60 && !(await up(P, key)); i++) await P.waitForTimeout(100);   // (Unfold's key comes once the surface is made)
+      if (first) {
+        for (let i = 0; i < 60 && !(await up(P, first)); i++) await P.waitForTimeout(100);   // (the key comes once the surface is made)
+        await press(first);
+        await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn; }, null, { timeout: 25000 }).catch(() => null);
+      }
+      for (let i = 0; i < 60 && !(await up(P, key)); i++) await P.waitForTimeout(100);
       const k = await P.evaluate((q) => { const e = document.querySelector(q), r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, gray: e.dataset.none === '1' }; }, key);
       await press(key, { force: true }); await P.waitForTimeout(320);
       const g = await look(P), f = g.floats.find((x) => x.name === 'key-note' || /key-note/.test(x.name)), text = await P.evaluate(() => { const n = document.getElementById('key-note'); return n ? n.textContent : ''; });

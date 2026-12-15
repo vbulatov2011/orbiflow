@@ -1,6 +1,7 @@
 import {
   base, section, errors, ok, waitFrames, aboutRest, open, state, scissors, rest, pick, discAt, spikeAt, inked,
 } from '../harness.mjs';
+import { gvPressZip } from '../helpers/gv-press.mjs';
 import { toyHelpers } from '../helpers/toy-helpers.mjs';
 
 section('the toy: phone controls, cuts, and device state', async () => {
@@ -98,7 +99,7 @@ section('the toy: phone controls, cuts, and device state', async () => {
   await P.tap('#tab-surface'); await rest(P);
   st = await state(P);
   let s1 = await lie(P);
-  ok(st.main === 'surface' && /tab=surface/.test(st.address) && /[&]toy=1$/.test(st.address) && still(s1) && s1.out.length === 0 && !s1.seen.includes('zip-open') && sameBox(d3.slot, s1.slot), 'Surface: the figure stands where the pattern stood; still one screen. With the scissors on there is no Zip it up on it', `(${st.address.replace(/^.*[&]c=[^&]*/, '…')})`);
+  ok(st.main === 'surface' && /tab=surface/.test(st.address) && /[&]toy=1$/.test(st.address) && still(s1) && s1.out.length === 0 && !s1.seen.includes('unf-open') && sameBox(d3.slot, s1.slot), 'Surface: the figure stands where the pattern stood; still one screen. With the scissors on there is no key of Unfold and Zip it up on it', `(${st.address.replace(/^.*[&]c=[^&]*/, '…')})`);
   {
     // (the check waits for what it looks at: two frames after the tap were not always enough on a machine that runs
     // ten browsers at once, where this check failed in 2 whole runs of 19 on Sat 5 Dec 2026. What it says when it
@@ -115,17 +116,17 @@ section('the toy: phone controls, cuts, and device state', async () => {
   // available in the original surface browser")
   await P.tap('#dec'); await rest(P);
   s1 = await lie(P);
-  ok(!(await state(P)).dec && s1.seen.includes('zip-open') && still(s1) && s1.out.length === 0, 'the scissors let go: Zip it up is on the figure again; still one screen');
-  await P.tap('#zip-open'); await P.waitForFunction(() => window.orbiflow.zip.state().open && window.orbiflow.zip.state().drawn); await waitFrames(P, 2);
+  ok(!(await state(P)).dec && s1.seen.includes('unf-open') && still(s1) && s1.out.length === 0, 'the scissors let go: the key of Unfold and Zip it up is on the figure again; still one screen');
+  await gvPressZip(P, 'tap'); await P.waitForFunction(() => window.orbiflow.zip.state().open && window.orbiflow.zip.state().drawn); await waitFrames(P, 2);
   // (since his notes of Sun 6 Dec 2026 the view plays in the Surface's box, here as on the full page: nothing covers the toy)
   g = await P.evaluate(() => {
-    const z = window.orbiflow.zip.state(), b = (id) => document.getElementById(id).getBoundingClientRect(), r = b('zipview'), box = b('stage3'), nav = b('zip-nav'), key = b('zip-open');
+    const z = window.orbiflow.zip.state(), b = (id) => document.getElementById(id).getBoundingClientRect(), r = b('zipview'), box = b('stage3'), nav = b('zip-nav'), key = b('unf-open');
     return { open: z.open, inBox: Math.abs(r.left - box.left) < 1.5 && Math.abs(r.top - box.top) < 1.5 && Math.abs(r.right - box.right) < 1.5 && Math.abs(r.bottom - box.bottom) < 1.5,
-      strip: nav.width > 200 && nav.left >= key.right && nav.right <= box.right + 0.5 && nav.bottom <= box.bottom + 0.5 && nav.top >= box.top, pressed: document.getElementById('zip-open').getAttribute('aria-pressed'), address: window.orbiflow.state().address };
+      strip: nav.width > 200 && nav.left >= box.left - 0.5 && nav.right <= key.left + 1 && key.right <= box.right + 0.5 && nav.bottom <= box.bottom + 0.5 && nav.top >= box.top, pressed: document.getElementById('unf-open').getAttribute('aria-pressed'), address: window.orbiflow.state().address };
   });
   s1 = await lie(P);
-  ok(g.open && g.inBox && g.strip && g.pressed === 'true' && /[&]toy=1/.test(g.address) && /[&]zip=0/.test(g.address) && still(s1) && s1.out.length === 0, 'Zip it up opens in the toy\'s Surface box as in the full page\'s, its strip in the box beside the zipper; still one screen', `(${g.address.replace(/^.*[&]c=[^&]*/, '…')})`);
-  await P.tap('#zip-open'); await P.waitForFunction(() => !window.orbiflow.zip.state().open); await waitFrames(P, 2);
+  ok(g.open && g.inBox && g.strip && g.pressed === 'true' && /[&]toy=1/.test(g.address) && /[&]zip=0/.test(g.address) && still(s1) && s1.out.length === 0, 'Zip it up opens in the toy\'s Surface box as in the full page\'s, its strip in the box, left of the key that shows the zipper; still one screen', `(${g.address.replace(/^.*[&]c=[^&]*/, '…')})`);
+  await P.tap('#unf-open'); await P.waitForFunction(() => !window.orbiflow.zip.state().open); await waitFrames(P, 2);
   s1 = await lie(P);
   ok(!(await P.evaluate(() => window.orbiflow.zip.state().open)) && (await state(P)).toy && still(s1) && s1.out.length === 0, 'and shut by the zipper, the toy is as it was');
   await P.tap('#dec'); await rest(P);

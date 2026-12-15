@@ -995,9 +995,10 @@ ${probeBootstrap};
     }
 
     if (g.kind === 'zip') {
-      const openBtn = document.getElementById('zip-open');
-      if (!openBtn) throw new Error('Missing #zip-open');
-      openBtn.click();
+      // (one key carries Unfold and Zip it up since Mon 14 Dec 2026, and the zipper's strip has no key back: the
+      //  page's own calls open the view and step it)
+      if (!window.orbiflow || !window.orbiflow.zip) throw new Error('Missing orbiflow.zip');
+      window.orbiflow.zip.open(0);
       if (!window.orbiflow || !window.orbiflow.zip || !window.orbiflow.zip.state().open) {
         throw new Error('Failed to open Zip view');
       }
@@ -1012,15 +1013,13 @@ ${probeBootstrap};
           if (z.busy) { settledTicks = 0; requestAnimationFrame(step); return; }
           if (phase === 'fwd') {
             if (fwdDone < fwdTarget) {
-              const b = document.getElementById('zip-next');
-              if (b && !b.disabled) { b.click(); fwdDone++; requestAnimationFrame(step); return; }
+              if (z.pos < z.steps) { window.orbiflow.zip.go(1); fwdDone++; requestAnimationFrame(step); return; }
             }
             phase = 'back';
           }
           if (phase === 'back') {
             if (backDone < backTarget) {
-              const b = document.getElementById('zip-back');
-              if (b && !b.disabled) { b.click(); backDone++; requestAnimationFrame(step); return; }
+              if (z.pos > 0) { window.orbiflow.zip.go(-1); backDone++; requestAnimationFrame(step); return; }
             }
           }
           if (++settledTicks >= 2) { resolve(); return; }

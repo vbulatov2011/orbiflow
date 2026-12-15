@@ -35,7 +35,7 @@ import { stepSphere, panPeirce } from './sphere.js';
 import { describe, legendOf } from './describe.js';
 import { createAbout } from './about.js';
 import { CARDS, sigOfCard } from './cards.js';
-import { patchOf, linkOf } from './zipword.js';
+import { patchOf } from './zipword.js';
 import { createZipView, stepCountOf } from './zipview.js';
 import { createUnfoldView } from './unfoldview.js';
 import { gatherOf } from './unfold-gather.js';
@@ -64,6 +64,7 @@ import { createPageFidelity } from './page-fidelity.js';
 import { createPageLoop } from './page-loop.js';
 import { createViewportChrome, installSigFieldAndPad, createCatalogAndBook, installPathPop, createPrintMenuUI, installPenHover, installPageInputListeners } from './page-ui-input.js';
 import { createSurfaceViews } from './page-surface-views.js';
+import { createGuestKinds } from './page-guest-kinds.js';
 import { installPageApi } from './page-api.js';
 
 const $ = (id) => document.getElementById(id);
@@ -861,7 +862,19 @@ function setToy(on, { quiet = false } = {}) {
 }
 
 let zipSteps = 1;
-const zipOpenBtn = $('zip-open'), unfOpenBtn = $('unf-open');
+// (the Surface's one key for its two guests, Unfold and Zip it up, and the key on each strip that goes to the other:
+// page-guest-kinds.js. Which guest he chose last is its state; what a surface has is asked here)
+const unfOpenBtn = $('unf-open');
+const guestKinds = createGuestKinds({
+  key: unfOpenBtn, swaps: { unf: $('unf-kind'), zip: $('zip-kind') },
+  can: (k) => !!m && !!workEl && (k === 'zip' ? zipSteps > 0 : !!unfoldKey()),
+  why: (k) => { if (k !== 'unf') return ''; const w = unfoldWhy(); return UNFOLD_NEVER.has(w) ? '' : w; },
+  isOpen: () => (zipView && zipView.isOpen() ? 'zip' : unfView && unfView.isOpen() ? 'unf' : ''),
+  open: (k) => (k === 'zip' ? zipUp(0) : unfoldUp(null)),
+  close: () => { if (zipView && zipView.isOpen()) zipView.close(); if (unfView && unfView.isOpen()) unfView.close(); },
+  record: (op, detail) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordEvent(op, detail); },
+  changed: () => { if (m && !addrQuiet) address(); },
+});
 // (other drawings of the same surface: the key at the upper left of the Surface and its board, page-surface-views.js.
 // The figure is what the scissors, Unfold and Zip it up work on: while any of them is up, it is in front)
 const surfaceViews = createSurfaceViews({
@@ -872,18 +885,18 @@ const surfaceViews = createSurfaceViews({
   record: (op, detail) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordEvent(op, detail); },
   closeOthers: () => { closePrintMenu(false); closeViewsNote(false); },
 });
-function syncZipKey() { if (zipOpenBtn) zipOpenBtn.hidden = zipSteps === 0 && !(zipView && zipView.isOpen()); }
 function zipUp(at = 0, quiet = false) {
   const root = $('zipview');
-  if (!root || !m || !workEl) return;
+  if (!root || !m || !workEl) return false;
   closePrintMenu(false); closeViewsNote(false);
   if (unfView && unfView.isOpen()) hushed(() => unfView.close({ focus: false, now: true }));
   guestStage(quiet);
-  if (!zipView) zipView = createZipView({ root, host: stage3El, bar: decBtn ? decBtn.parentElement : null, stageEl: $('zip-stage'), canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), nav: $('zip-nav'), back: $('zip-back'), next: $('zip-next'), backDot: $('zip-back-dot'), nextDot: $('zip-next-dot'), scrub: $('zip-scrub'), range: $('zip-range'), ticks: $('zip-ticks'), count: $('zip-count'), help: $('zip-help'), pop: $('zip-pop'), more: $('zip-more'), key: zipOpenBtn, under: [$('c3'), $('labels3')] }, { isDark, onChange: () => { syncZipKey(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
+  if (!zipView) zipView = createZipView({ root, host: stage3El, bar: decBtn ? decBtn.parentElement : null, stageEl: $('zip-stage'), canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), nav: $('zip-nav'), next: $('zip-next'), nextDot: $('zip-next-dot'), scrub: $('zip-scrub'), range: $('zip-range'), ticks: $('zip-ticks'), count: $('zip-count'), key: unfOpenBtn, under: [$('c3'), $('labels3')] }, { isDark, onChange: () => { guestKinds.sync(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
   const patch = patchOf(feats);
-  zipView.open(patch, { name: describe(sigOf(m)).name, at, link: linkOf(patch), from: zipOpenBtn });
+  zipView.open(patch, { name: describe(sigOf(m)).name, at, from: unfOpenBtn });
   const skipLog = pageFidelity.getSkipLog();
   if (skipLog) skipLog.recordEvent('zip', { to: 'open' });
+  return zipView.isOpen();
 }
 function unfoldKey() {
   if (!m) return null;
@@ -901,10 +914,11 @@ function unfoldKey() {
  *   no tile               a surface that is all funnel (ff, 22f): what is left of it without its funnels has no area
  *   no tiling             a bad orbifold: no pattern has it for its surface
  *   not made yet          the rest
- * The first three can never have one, and the key is not there (UNFOLD_NEVER): his note of Fri 11 Dec 2026, 20:38,
+ * The first three can never have one, and no key is there for it (UNFOLD_NEVER): his note of Fri 11 Dec 2026, 20:38,
  * on •, where the key was gray and said "No symmetry to unfold" at a press: "In such cases, you can just hide the
- * folding button." Where an unfolding is only not made yet the key is gray, and a press says so (principle 6: no
- * dead press).
+ * folding button." Where an unfolding is only not made yet a key for it is gray, and a press says so (principle 6:
+ * no dead press): the Surface's key where the surface has nothing to zip either, else the key to Unfold on Zip's
+ * strip (page-guest-kinds.js, guestKeys).
  */
 function unfoldWhy() {
   if (!m || unfoldKey()) return '';
@@ -925,17 +939,6 @@ function unfoldWhy() {
 }
 /** The words of unfoldWhy for a surface that can never be unfolded: there the key is hidden. */
 const UNFOLD_NEVER = new Set(['No symmetry to unfold', 'All funnel: no tile to unfold', 'No pattern to unfold into']);
-const UNF_SAYS = unfOpenBtn ? { title: unfOpenBtn.title, label: unfOpenBtn.getAttribute('aria-label') || '' } : null;
-function syncUnfKey() {
-  if (!unfOpenBtn) return;
-  const why = unfoldWhy(), none = why ? '1' : '0', gone = !m || UNFOLD_NEVER.has(why);
-  if (unfOpenBtn.hidden !== gone) unfOpenBtn.hidden = gone;
-  if (unfOpenBtn.dataset.none === none && (unfOpenBtn.dataset.why || '') === why) return;
-  unfOpenBtn.dataset.none = none; unfOpenBtn.dataset.why = why;
-  unfOpenBtn.setAttribute('aria-disabled', String(!!why));
-  unfOpenBtn.title = why || UNF_SAYS.title;
-  unfOpenBtn.setAttribute('aria-label', why ? 'Unfold: ' + why[0].toLowerCase() + why.slice(1) : UNF_SAYS.label);
-}
 function unfoldUp(at = null, quiet = false) {
   const root = $('unfview'), key = unfoldKey();
   if (!root || !key || !workEl) return false;
@@ -967,7 +970,7 @@ function unfoldUp(at = null, quiet = false) {
         zoomBy: (k) => { if (stage.zoomBy) stage.zoomBy(k); },
         resetView: () => stage.resetView(),
       },
-      onChange: () => { if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface'),
+      onChange: () => { guestKinds.sync(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface'),
     });
     guestEye = () => unfView.eye();
   }
@@ -1776,6 +1779,7 @@ function fullAddress() {
     jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), tc: tcAddressText(m), waveInks: fluid.getWaveInks(),
     patZoom, riemannView, lpPanY, stageView: stage.view, eye0: EYE0, sv: surfaceViews.now(), sel, mainTab, defaultTabOf,
     decomposing, aboutToken: about ? about.token() : '', toyAsked, toy,
+    guestKind: guestKinds.kind(),
     zipPos: zipView && zipView.isOpen() ? zipView.pos() : null,
     unfPos: unfView && unfView.isOpen() ? unfView.pos() : null,
     playPath: playCtrl.getPath(), isPlayingGo: playCtrl.isOn(),
@@ -1892,8 +1896,8 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   sub3Html = null; statusHtml = null; statusTone = ''; statusAuto = ''; cutBtnFlash = false; openCut = null;
   feats = featuresOf(m); featAt = new Map(feats.map((x) => [x.key, x])); print.corner = [];
   try { zipSteps = stepCountOf(patchOf(feats)); } catch { zipSteps = 1; }
-  syncZipKey();
-  syncUnfKey();
+  // (which guest he chose last: an address says it; without one it stays as it is, from surface to surface)
+  if (look) guestKinds.load(look.gk); else guestKinds.sync();
   surfaceViews.load(look ? look.sv : null);
   {
     const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp'), cornery = feats.filter((x) => x.kind === 'corner' || x.kind === 'ideal-corner');
@@ -2230,7 +2234,7 @@ function fitMain() {
 }
 
 const inputUI = installPageInputListeners({
-  $, stage2, p2El, slotMain, decBtn, infoBtn, zipOpenBtn, unfOpenBtn, wideMq, shortSideMq,
+  $, stage2, p2El, slotMain, decBtn, infoBtn, unfOpenBtn, guestKinds, wideMq, shortSideMq,
   getModel: () => m, getDisc: () => disc, getStage: () => stage, getFluid: () => fluid,
   getPaneBridge: () => paneBridge, getPlayCtrl: () => playCtrl, getGovernor: () => governor,
   getZipView: () => zipView, getUnfView: () => unfView, getAbout: () => about, getFamous: () => catalogUI.famous,
@@ -2325,7 +2329,7 @@ installPageApi({
   getLayout: () => L, ensureScene, evalKagomeStatus, unfoldKey, unfoldWhy, aim, aims, aimLook, playable, goOn, goLine,
   choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme, setMarks, setPrint, stepView, cutNow, joinNow, showCut,
   zipUp, unfoldUp, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, setDirty2: (v) => { dirty2 = v; },
-  request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps, tcDialog, tcOverlay, clocksView, drawView, drawUi,
+  request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps, getGuest: () => guestKinds.state(), tcDialog, tcOverlay, clocksView, drawView, drawUi,
   // (for the checks: the mark a tap at this place of the pattern would choose with the scissors on)
   hitKey: (p, unit) => { const h = hitAt(p, unit); return h ? keyOf(promote(h)) : null; },
   // (the Ripples' colours, and the address says so where every feature has its own)

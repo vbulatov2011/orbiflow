@@ -8,7 +8,7 @@ export function toyHelpers() {
     const shown = (el) => { if (!el) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const b = el.getBoundingClientRect(); return b.width > 0 && b.height > 0; };
     const r = (el) => { const b = el.getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
     const seen = [], out = [];
-    for (const id of ['dec', 'chart-btn', 'tab-pattern', 'tab-surface', 'info-btn', 'print-pick', 'slot-main', 'feats', 'sub3', 'status', 'startover', 'cards', 'cut', 'reset2', 'reset3', 'zip-open']) {
+    for (const id of ['dec', 'chart-btn', 'tab-pattern', 'tab-surface', 'info-btn', 'print-pick', 'slot-main', 'feats', 'sub3', 'status', 'startover', 'cards', 'cut', 'reset2', 'reset3', 'unf-open']) {
       const el = document.getElementById(id);
       if (!shown(el)) continue;
       seen.push(id);

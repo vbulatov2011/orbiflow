@@ -15,7 +15,7 @@ export const CATEGORIES = [
 
 // Two back-and-forth diagonal flings (~200 ms stroke + ~1150 ms coast each = ~2.7 s active motion).
 // Coordinates are normalized [x, y] fractions inside the target stage canvas, safely clear of
-// corner controls (.chart-bar, #reset2, #reset3, #cut, #zip-open) on both desktop and mobile.
+// corner controls (.chart-bar, #reset2, #reset3, #cut, #unf-open) on both desktop and mobile.
 const DISC_FLINGS = [
   { from: [0.34, 0.58], to: [0.68, 0.34], steps: 16, stepMs: 12, coastMs: 1180 },
   { from: [0.66, 0.36], to: [0.32, 0.62], steps: 16, stepMs: 12, coastMs: 1180 },

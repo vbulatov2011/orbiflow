@@ -12692,3 +12692,176 @@ one's detector is cooling down. An unrelated nearby episode must not verify the 
 
 **Waiting for his look.** [The tracker](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow) and the
 [private daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily) for M5, iPad and Pixel.
+
+## Mon 14 Dec 2026, 10:00 & 15:12, spoken · One key for Unfold and Zip it up, n-1214-100004
+
+Mon 14 Dec 2026, 10:00, spoken. This is the half of the note about the Surface's two keys. Its other half, where a
+round picture stands under the controls, belongs to `n-1213-090329` and is not built here:
+
+> Feedback to OrbiFlow: in the surface unfolding phase, currently I have two indicators, the zip view and the
+> unfolding view. I think it should be merged into a single icon so I can toggle. I can, like, click and I will have
+> a selector of, one will give Conway's zip proof and another one will give an option unfolding, and when I select
+> it I should be able to, to unfold it, to do the control. […]
+
+**Telemetry**, 09:56 to 10:05 (60 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `b55130d` (Orbiflow), on GitHub Pages: `×` · jets · globe, zoom 1, picture
+  2958x1780 and 1201x1201; 20 episodes, 18 skips, 1 pop, ghost 0.52, blurry, 57.1 fps@60Hz, i95=17.7/iWorst=49.08ms,
+  workMax=51.88ms, hoMax=16.03ms, gpuQ=36ms, slowFrames=42,
+  anomalies=24(wheel-cadence-jerk,moderate-ghosting,center-pixelated); ambient, drag, tab, surface-turn, zip
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `×` · jets · globe, zoom 1, picture
+  2958x1780; 4 episodes, 4 skips, 0 pops, blurry, 60 fps@60Hz, i95=17.6/iWorst=33.5ms, workMax=72.7ms, hoMax=33.1ms,
+  gpuQ=18.8ms, slowFrames=5, anomalies=4(center-pixelated,tab-return-reload,cold-start-hitch); tab,
+  tab-return-reload
+- macOS 26 · Chrome 158 · M5 Max, build `b55130d` (Orbiflow), on GitHub Pages: `777` · scrolls · disc, zoom 1,
+  picture 2512x1584; 3 episodes, 0 skips, 0 pops, 59.9 fps@60Hz, i95=17.4/iWorst=33.4ms, workMax=19.89ms,
+  hoMax=3.62ms, slowFrames=7; idle-sleep, unfold-scrub, view
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `33×` · jets · disc, zoom 1, picture
+  668x601; 4 episodes, 17 skips, 10 pops, 60 fps@60Hz, i95=17.2/iWorst=33.33ms, workMax=42.58ms, hoMax=14.54ms,
+  gpuQ=7.4ms, slowFrames=18, anomalies=3(noop-click,cold-start-hitch); print-menu, slide
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `33×` · scrolls · disc, zoom 1,
+  picture 668x601; 3 episodes, 9 skips, 19 pops, ghost 1.2, 58 fps@60Hz, i95=17.5/iWorst=50.03ms, workMax=23.1ms,
+  hoMax=15.57ms, slowFrames=49, anomalies=2(generator-ghosting,severe-ghosting); print-menu, slide
+- macOS 26 · Chrome 158 · M5 Max, build `b55130d` (Orbiflow), on GitHub Pages: `7` · scrolls · disc, zoom 1, picture
+  2512x1584; 1 episode, 0 skips, 0 pops, 55.5 fps@60Hz, i95=17.4/iWorst=33.4ms, workMax=13.46ms, hoMax=2.14ms,
+  slowFrames=6; zip
+- and 10 more views
+- nearest to the note: episode 15499 on macOS 26 · Chrome 158 · M5 Max, ended 10:00:10, `×` · jets · globe, 0 skips
+  and 0 pops in 101 frames, 58.1 fps@60Hz, i95=17.1/iWorst=33.37ms, workMax=20.74ms, hoMax=8.6ms, slowFrames=12. His
+  view:
+  https://yaroslavvb.github.io/orbiflow/#k=x&print=jets&v=-0.7180602_-0.2360374_-0.1584958_0.6352597&eye=-0.163_0.05_1_0.021&tab=surface
+  . Replay: `node tools/repro-episode.mjs 15499`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797271230000&padSec=270&compact=1&limit=200`
+
+Mon 14 Dec 2026, 15:12, spoken:
+
+> Feedback to OrbiFlow: the question mark in the zip surface can be removed. Instead, I'm going to have a selector
+> in the unfold, which can select between the zip proof and the unfolding, and it will reuse the play bar. Also, I
+> don't need the reverse play button, just the forward.
+
+**Telemetry**, 15:08 to 15:17 (55 episodes):
+
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*238` · jets · disc, zoom 1, picture
+  2237x1453; 5 episodes, 10 skips, 1 pop, 59.6 fps (min1s 58.5)@60Hz, i95=17.64/iWorst=32.58ms, workMax=22.52ms,
+  hoMax=9.56ms, gpuQ=8.3ms, slowFrames=38, webkitLate=22, anomalies=1(moderate-ghosting); drag, ambient, tc, catalog
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `237` · jets · disc, zoom 1, picture
+  2237x1453 and 2752x1788; 7 episodes, 12 skips, 0 pops, ghost 0.9, 56.9 fps (min1s 52.5)@60Hz,
+  i95=18.02/iWorst=64.38ms, workMax=30.64ms, hoMax=11.02ms, gpuQ=3.26ms, slowFrames=21, onsetSkips=3, webkitLate=14,
+  anomalies=3(tab-return,moderate-ghosting,severe-ghosting); tab-return, ambient, tab, zip, surface-turn
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*642` · jets · disc, zoom 1, picture
+  2237x1453; 19 episodes, 33 skips, 0 pops, ghost 0.54, 59.5 fps (min1s 58)@60Hz, i95=17.78/iWorst=42.66ms,
+  workMax=24.86ms, hoMax=15.1ms, gpuQ=15.38ms, slowFrames=81, onsetSkips=2, webkitLate=76,
+  anomalies=8(moderate-ghosting,tab-return); catalog, drag, play, ambient, tc
+- iPad (M4) · Chrome 159 · GPU, build `9e24c1c` (Orbiflow), on GitHub Pages: `o` · jets · plane, zoom 1, picture
+  300x150; 1 episode, 0 skips, 0 pops, 60Hz; surface-turn
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*532` · jets · globe, zoom 1 to 4.98,
+  picture 2237x1453 and 2752x1788; 20 episodes, 81 skips, 2 pops, ghost 1.2, blurry, 58.7 fps (min1s 46.5)@60Hz,
+  i95=17.76/iWorst=184.48ms, workMax=184.82ms, hoMax=8.08ms, gpuQ=182.64ms, slowFrames=171, onsetSkips=3,
+  webkitLate=64, anomalies=11(moderate-ghosting,play-dir-flip,severe-ghosting); play, play-rate, drag, ambient, tc
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `333` · jets · plane, zoom 0.35,
+  picture 2237x1453; 2 episodes, 0 skips, 0 pops, 59.9 fps (min1s 59.1)@60Hz, i95=17.52/iWorst=30.44ms,
+  workMax=31.08ms, hoMax=7.84ms, gpuQ=3.58ms, slowFrames=5, onsetSkips=3, webkitLate=1, anomalies=1(tab-return);
+  tab-return, paint
+- and 1 more view
+- nearest to the note: episode 16775 on iPad (M4) · Chrome 159 · GPU, ended 15:12:34, `*238` · jets · disc, 0 skips
+  and 0 pops in 1979 frames, 60 fps (min1s 59.1)@60Hz, i95=16.76/iWorst=30.3ms, workMax=7.84ms, hoMax=5.18ms,
+  gpuQ=3.74ms, slowFrames=12, webkitLate=2. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*238&p=k0-k1-k2&c=&print=jets&eye=-0.413_0.215_1_-0.136 . Replay: `node
+  tools/repro-episode.mjs 16775`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797289950000&padSec=270&compact=1&limit=200`
+
+**Class.** He names one case: the two keys at the Surface's lower corners. The class is every place where the Surface
+offers its two guests, on every kind of surface it offers them on. The places are the key on the Surface, each guest's
+strip, the keyboard, the address, `orbiflow.state()`, the telemetry and the checks, and all of them have to read one
+answer to "which guest, and can it be had here". The surfaces are one with both guests (`o33`), one with nothing to
+zip (`∗237`), one whose unfolding is not made yet (`o×`, `o∗`, `o∞`), and a bad orbifold, which can be zipped and
+never unfolded (`3`). Of his words "it will reuse the play bar" the class is the strip: the same keys at the same
+places under both guests, so that the hand that plays one plays the other.
+
+**Built.** One key at the Surface's lower right, where Unfold's stood. The key of Zip it up at the lower left is gone.
+The key shows the guest that is up, lit, and a press shuts it. With none up it shows the guest a press brings:
+Unfold's sheet, or the zipper. Each guest's strip ends with one more key, the switch: the zipper on Unfold's strip,
+the sheet on Zip it up's. A press there puts the other guest in this one's place, and the switch back stands at the
+same spot, with the keyboard on it. So each picture is on the page once: the guest that is up on the key, the other
+beside it on the strip.
+
+The guest he chose last is kept. No surface, print or chart resets it, a press on a switch alone changes it, and the
+address says it where it is not Unfold (`gk=zip`). On a surface that has not the guest he chose, the key brings the
+other one, and his choice stays for the next surface. Brought by the key or by a switch, Unfold plays by itself, as it
+did, and Zip it up stands at its pieces.
+
+Zip it up's strip is now the key that plays forward, the rail and the switch. Its key back, its question mark and the
+note that the question mark opened are gone, as he asked. One press of the key plays every step that is left, with a
+rest of 0.45 s after each, as Unfold's key goes through the tile to the pattern. A press on the way stops it where it
+is, and with all of it zipped the key is "Zip again", from the pieces. The keyboard's arrows still step one at a time,
+both ways, and the rail still goes anywhere. The flag `zip.through`, on, gives one step a press when off
+(`opt=zip.through:0`); the checks of the single steps open the page with it off.
+
+A surface whose unfolding is not made yet had a gray key for Unfold and a second key for Zip it up. With one key, that
+key brings Zip it up there, and the gray Unfold is the switch on Zip it up's strip: a press on it says "No unfolding
+yet" beside it and changes nothing.
+
+- **0** — One predicate holds the class, `guestKeys` in `src/page-guest-kinds.js`: what the key shows, and whether
+  each switch is there, gray or absent, and why. The keys' look, their press, `orbiflow.state().guest` and the checks
+  read it. `test/guest-kinds.test.js`, eleven tests, goes through the kinds of surface, and holds that the page has no
+  second key, no key back and no note of Zip it up.
+- **1** — Looked at in Chromium on the mini, as stills: both strips at his iPad's size and at the Pixel 10's in the
+  light theme, on `2222`; Zip it up's at a laptop's size in the dark theme, on `o`; the key at his iPad's size on
+  `∗237`, `3`, `o×`, `o∞`, `o∗`, `×∞` and `22∞`. Not looked at: WebKit, any device.
+- **2** — A mouse, a finger's taps at the Pixel 10's size, and the keyboard: Space and Enter play or pause from
+  anywhere in the view but a key, the arrows step, Home and End go to the ends, Escape shuts the guest and puts the
+  keyboard back on the key.
+- **4** — The key and both switches are 36 px in CSS px, and a switch stands at the same place on both strips.
+- **5** — One piece of state: owner `src/page-guest-kinds.js`, default Unfold, key `gk`, changed by a press on a
+  switch and by an address alone. The address was read back after each change.
+- **6** — The key and each switch are in one of three states. It acts. Or it is gray, and a press says "No unfolding
+  yet" beside it and is one dead press to the telemetry, with the reason `unavailable`. Or it is absent, where the
+  other guest can never be: `∗237` has nothing to zip, and a bad orbifold nothing to unfold. At the end of a zip the
+  key is "Zip again" and no gray key.
+- **7** — One thing changed that he did not ask in so many words: a press of Zip it up's key plays all that is left,
+  where it played one step. It is under "His to decide", with the flag that puts it back.
+- **9** — A switch is a picture, with a name for a reader of the screen ("Zip it up instead", "Unfold instead"). His
+  word that he does not use a control took three off the strip: the key back, the question mark, its note. With the
+  note went its link, "In any order: Classification of Surfaces"; nothing on the page leads there now.
+- **10** — An episode keeps `guest-kind`, the guest a switch went to, beside `unfold`, `zip` and `zip-step`, and a
+  press on a gray key or switch is told with its reason. `orbiflow.state().guest` says his choice, what is up, what
+  this surface can have and the state of each key.
+- **11** — Zip it up's keys were built for his note of Sun 6 Dec, 15:39, and passed his look; his words of today
+  replace them. The sections that held the old keys keep their names and ask the same questions of the new ones: the
+  step back is asked of the keyboard's arrow, and the gray Unfold of the switch.
+
+**Checks.** on the mini over this tree on main aa7e4bf, after the rebase onto the refactor's twelfth landing: unit
+3,554 of 3,558, four skipped and none failed; through the ratchet in Chromium, the 27 sections this change touches or
+stands beside, of the 233: 390 of 390 checks. Before the rebase, on main dc390ce, the same 27 sections were run for
+the first time and five of their checks failed, all five this change's. Three were one fault of the page: a step that
+the key had just begun gave its words up at once to the words of the picture before it (mended in the view's `panel`).
+Two were a press of the check's own on the gray switch, made through a door that waits for a key to be on (it presses
+at the switch's place now, as a hand does). The new section of the one key passed every time. Stills looked at, of the
+key and both strips: his iPad's size in the light theme, a laptop in the dark one, a Pixel 10. Not run: the other 206
+sections and the whole ratchet, the golden frames, WebKit, his devices (his word of Mon 14 Dec, 17:14: the heavy
+testing is the once-a-day run's).
+
+**Not built.**
+
+- The other half of his 10:00 note: where a round picture stands under the controls (`n-1213-090329`).
+- A place for the link to Classification of Surfaces, which the note had.
+- A letter of the keyboard for the switch. Tab reaches it.
+
+**His to decide.**
+
+- One press of Zip it up's key plays every step that is left. His words were that the selector "will reuse the play
+  bar" and that he needs "just the forward". Whether forward is one step a press, as it was, or the whole zip, as
+  Unfold's key goes, he did not say. The flag `zip.through` puts one step a press back.
+- Unfold's question mark stays. He asked for the one "in the zip surface" to go.
+- On a surface with no unfolding yet the key shows the zipper, and the gray Unfold is one press away, on Zip it up's
+  strip. Before, the gray Unfold stood on the Surface itself.
+- Where the link to Classification of Surfaces should live now.
+
+(`DESIGN_PRINCIPLES.md`, "His to decide".)
+
+**Waiting for his look** on MacBook Chrome, where he spoke at 10:00, and on M4 iPad Chrome, where he spoke at 15:12:
+[× on the Surface](https://yaroslavvb.github.io/orbiflow/#k=x&print=jets&tab=surface), with the one key at the lower
+right and, once it is pressed, the zipper at the end of the strip. And [o33 with Zip it up as the
+choice](https://yaroslavvb.github.io/orbiflow/#k=o33&tab=surface&gk=zip).

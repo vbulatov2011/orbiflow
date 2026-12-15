@@ -1,4 +1,5 @@
 import { section, ok, waitFrames, open, state, rest } from '../harness.mjs';
+import { gvPressZip } from '../helpers/gv-press.mjs';
 
 // ---- the title's row. His note of Thu 3 Dec 2026 put the keys of that row at its right end; that evening the
 // scissors and the "?" left it; and his notes of Fri 4 Dec 2026, 20:13, took the last two away: "I don't need the
@@ -69,7 +70,7 @@ section("the title's row", async () => {
   {
     const { ctx: zc, page: Z } = await open({ viewport: { width: 1280, height: 800 } }, 'k=o33&tab=surface', true, true);
     await rest(Z);
-    await Z.click('#zip-open'); await Z.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(Z, 2);
+    await gvPressZip(Z); await Z.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(Z, 2);
     const z = await Z.evaluate(() => { const l = document.getElementById('fps-meter').getBoundingClientRect(); return { left: l.left, right: l.right, vw: window.innerWidth }; });
     ok(z.left >= 0 && z.right <= z.vw, 'with Zip it up open over the page the line stays inside the window', `(from ${Math.round(z.left)} to ${Math.round(z.right)} px of ${z.vw})`);
     await zc.close();

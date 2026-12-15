@@ -483,8 +483,8 @@ black first view of `o` (7 Dec 09:39, principle 4).
 **How to hold it.**
 
 - Today: the address is written in one function, `fullAddress` in `src/page-address.js`: the surface (`k`, with
-  `p` and `c`, or `e`), then `chart print marks jets visc tc inks a v z eye sv g s tab dec info toy zip unf`, Play's
-  path (`rate`, `dir`) and `play`. `tools/check.mjs` round-trips many of them, a section a note.
+  `p` and `c`, or `e`), then `chart print marks jets visc tc inks a v z eye sv g s tab dec info toy gk zip unf`,
+  Play's path (`rate`, `dir`) and `play`. `tools/check.mjs` round-trips many of them, a section a note.
 - Since 12 Dec Play waits while the pattern is out of sight and goes on when it is back (`held`, `seen`,
   `sightChanged` in `src/play-controller.js`). Its key stays pressed and the address keeps `play=1`. What stops it:
   its key, Space, the round arrow over the pattern, a cut's target, the scissors. A new pane or sheet that hides the
@@ -526,7 +526,12 @@ not asked of the model. (A few are new asks: a switch for the marks, 4 Dec 14:45
   never be unfolded (no symmetry, all funnel, a bad orbifold) it is absent (`unfoldWhy` and `UNFOLD_NEVER` in
   `src/page.js`, one predicate for the key, its press and `orbiflow.state().unfoldWhy`; 11 Dec, with his ask for
   the missing unfoldings, when the key was gray on all of them, and his note of 20:38 that evening on `•`: *"In
-  such cases, you can just hide the folding button"*). A slider of a cut whose line is at the rim of the pattern
+  such cases, you can just hide the folding button"*). Since 14 Dec Unfold and Zip it up have one key on the Surface
+  and a switch at the end of each one's strip, and one predicate says what each of the three is: it acts, it is gray
+  with a reason, or it is absent (`guestKeys` in `src/page-guest-kinds.js`, read by the keys, their press and
+  `orbiflow.state().guest`). On a surface whose unfolding is not made yet and that can be zipped, the key brings
+  Zip it up, and the gray Unfold is the switch on Zip it up's strip (his notes of 14 Dec, 10:00 and 15:12). A slider
+  of a cut whose line is at the rim of the pattern
   shows nothing there: the target on that cut's card is lit and flashes, and nothing is said (`hint` and
   `syncFar` in `src/page.js`; until 11 Dec the pattern slid to the cut by itself, and for that night a sentence
   said where the cut was: see "Settled by a later note").
@@ -904,6 +909,14 @@ stands and say so.
   the scissors on (a cut was made on each from the start): there the key shows only once the scissors are put away.
   Should it stay under the scissors, and a drawing's tile put them away? (`REQUESTS.md`, the entry of Mon 14 Dec,
   18:36.)
+- **The one key of Unfold and Zip it up.** 14 Dec 10:00: *"it should be merged into a single icon so I can toggle."*
+  15:12: *"it will reuse the play bar … I don't need the reverse play button, just the forward."* What was built goes
+  past his words in three places. One press of Zip it up's key plays every step that is left, as Unfold's key goes
+  through the tile to the pattern; the flag `zip.through` puts one step a press back. Unfold's question mark stays: he
+  named the one "in the zip surface". And on a surface with no unfolding yet the key shows the zipper, with the gray
+  Unfold one press away on Zip it up's strip, where it stood on the Surface before. Also open: where the link to
+  Classification of Surfaces, which Zip it up's note had, should live. (`REQUESTS.md`, the entry of Mon 14 Dec, 10:00
+  & 15:12.)
 
 Settled by a later note, and kept here because the earlier one is still in the record:
 

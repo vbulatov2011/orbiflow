@@ -24,7 +24,7 @@ export function standHelpers() {
     };
     addEventListener('scroll', measure, { passive: true }); addEventListener('resize', measure); measure(); setTimeout(measure, 600);
   });
-  const FLOATS = ['#print-menu', '#views-note', '#tc-pop', '#path-pop', '#key-note', '#custom-pop', '#unf-pop', '#zip-pop', '#about .about-sheet', '#famous .famous-sheet'];
+  const FLOATS = ['#print-menu', '#views-note', '#tc-pop', '#path-pop', '#key-note', '#custom-pop', '#unf-pop', '#about .about-sheet', '#famous .famous-sheet'];
   /** What is in sight and where it stands: the picture, the keys that are to hold still, everything that floats with the
    *  keys it lies on, and the keys whose middle something else lies on. A sheet over the whole page (the catalogue, the
    *  ⓘ's card) makes the page behind it deaf: what it lies on is asked all the same, whether its keys can be pressed is not. */
@@ -87,8 +87,9 @@ export function standHelpers() {
     ['the pattern', null],
     ['the Surface', (pg, press) => press('#tab-surface')],
     ['Unfold', async (pg, press) => { await press('#unf-open'); await guest(pg, 'unfview', true); }],
-    ['Zip it up', async (pg, press) => { await press('#unf-open'); await guest(pg, 'unfview', false); await press('#zip-open'); await guest(pg, 'zipview', true); }],
-    ['the scissors, no cut', async (pg, press) => { await press('#zip-open'); await guest(pg, 'zipview', false); await press('#dec'); }],
+    // (one key carries both views since his note of Mon 14 Dec 2026, 10:00: from Unfold, the switch at the end of its strip brings Zip it up, and the key shuts it)
+    ['Zip it up', async (pg, press) => { await press('#unf-kind'); await guest(pg, 'unfview', false); await guest(pg, 'zipview', true); }],
+    ['the scissors, no cut', async (pg, press) => { await press('#unf-open'); await guest(pg, 'zipview', false); await press('#dec'); }],
     ['one cut', async (pg, press) => { for (const i of [0, 1]) { await pg.locator('#feats button').nth(i)[(await pg.evaluate(() => matchMedia('(pointer: coarse)').matches)) ? 'tap' : 'click'](); await waitFrames(pg, 3); } await press('#cut'); await pg.waitForFunction(() => window.orbiflow.state().cuts.length === 1); }],
   ];
   // (three cuts, as a link has them)

@@ -541,9 +541,10 @@ async function runGesture(adapter, scenario, inputMode) {
 
   if (g.kind === 'zip') {
     const ok = await adapter.evalJs((cfg) => {
-      const openBtn = document.getElementById('zip-open');
-      if (!openBtn) return { ok: false, err: 'Missing #zip-open' };
-      openBtn.click();
+      // (one key carries Unfold and Zip it up since Mon 14 Dec 2026, and the zipper's strip has no key back: the
+      //  page's own calls open the view and step it)
+      if (!window.orbiflow || !window.orbiflow.zip) return { ok: false, err: 'Missing orbiflow.zip' };
+      window.orbiflow.zip.open(0);
       if (!window.orbiflow || !window.orbiflow.zip || !window.orbiflow.zip.state().open) {
         return { ok: false, err: 'Failed to open Zip view' };
       }
@@ -570,9 +571,8 @@ async function runGesture(adapter, scenario, inputMode) {
           // Trigger next step immediately after zip settles (no IPC polling gap).
           if (phase === 'fwd') {
             if (fwdDone < fwdTarget) {
-              const b = document.getElementById('zip-next');
-              if (b && !b.disabled) {
-                b.click();
+              if (z.pos < z.steps) {
+                window.orbiflow.zip.go(1);
                 fwdDone++;
                 requestAnimationFrame(step);
                 return;
@@ -582,9 +582,8 @@ async function runGesture(adapter, scenario, inputMode) {
           }
           if (phase === 'back') {
             if (backDone < backTarget) {
-              const b = document.getElementById('zip-back');
-              if (b && !b.disabled) {
-                b.click();
+              if (z.pos > 0) {
+                window.orbiflow.zip.go(-1);
                 backDone++;
                 requestAnimationFrame(step);
                 return;
