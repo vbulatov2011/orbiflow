@@ -268,7 +268,7 @@ async function playCell(browser, base, cell, env, stillsAt = []) {
       viewport: [up.vw, up.vh], dpr: up.dpr, touch: !!env.device.touch, card: view.card, cardOwn: view.cardOwn, browser: browser.version(), on: `${os.platform()} ${os.arch()}`,
       clock: env.not.length ? `not owned: ${env.not.join(', ')}` : 'owned', raster2d: env.raster2d, at: new Date().toISOString(),
     };
-    delete view.said;
+    // (the view keeps the hand's words, `said`, which open the notes too: the compare reads them in the view, VIEW_SAID)
     const record = GOLD.recordOf({ cell, meta, view, played, notes, errors: errors.slice(), took: +secs(Date.now() - t0) });
     record.problems = problems;
     return { record, stills };
@@ -334,14 +334,18 @@ async function recordInto(lab, dir, cells, env, { clear = false, say = console.l
 
 /**
  * What the page said of itself after a cell (G.view) that is not the same in two records: its state, its class, its
- * levels, what it said. Not the machine's counts (the workers asked, a late worker, the browser's frame not given in
- * time), nor the card's names, which the records' heads compare. A record made without a view is not judged by it.
+ * levels, and the words the hand's acts drew from it (`said`: Play did not start here, no slider here, the slider's
+ * start and step, no cut). Not the machine's counts (the workers asked, a late worker, the browser's frame not given in
+ * time), nor the card's names, which the records' heads compare. A record made without a view is not judged by it; nor
+ * by the hand's words, a record whose view does not keep them (the tool before Mon 14 Dec 2026 kept them in the notes
+ * alone, which no compare reads).
  */
 const VIEW_SAID = ['sig', 'kind', 'chart', 'print', 'zoom', 'main', 'dec', 'dark', 'pane', 'quality', 'fluid', 'moving', 'address', 'gpuClass', 'tier', 'floor', 'most', 'said'];
 const viewApart = (va, vb) => {
   if (!va || !vb) return [];
   const said = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
-  return VIEW_SAID.filter((k) => said(va[k]) !== said(vb[k])).map((k) => `${k} ${said(va[k])}, then ${said(vb[k])}`);
+  const kept = (k) => k !== 'said' || ('said' in va && 'said' in vb);
+  return VIEW_SAID.filter((k) => kept(k) && said(va[k]) !== said(vb[k])).map((k) => `${k} ${said(va[k])}, then ${said(vb[k])}`);
 };
 
 /** What a folder's page said it offers (its _plan.json, written with the records of a sample or the full set), or null. */

@@ -861,6 +861,27 @@ test('the command compares two folders: the table in the order the cells were as
   assert.match(unsaid.last, /NOT THE SAME: 632-plane-jets-rest$/);
   assert.match(command('--compare', VA, viewed('view-tier', { ...V, tier: 1 })).out, /^DIFF\s+632-plane-jets-rest\s.*the page said of itself tier 0, then 1/m);
   assert.equal(command('--compare', A, viewed('view-after-only', V)).code, 0);
+  // the words the hand's acts drew from the page are part of it (the lane's review, S1: the tool had taken them out of
+  // the view before the record, so no compare read them): Play that no longer starts is not the same page; a view that
+  // does not keep them, as every record of the tool before Mon 14 Dec 2026, is not judged by them
+  const noPlay = command('--compare', VA, viewed('view-said', { ...V, said: ['Play did not start here'] }));
+  assert.equal(noPlay.code, 1);
+  assert.match(noPlay.out, /^DIFF\s+632-plane-jets-rest\s.*the page said of itself said \[\], then \["Play did not start here"\]/m);
+  const { said: _said, ...older } = V;
+  assert.equal(command('--compare', viewed('view-older', older), viewed('view-newer', { ...V, said: ['no slider here'] })).code, 0);
+  // every key it holds the page to, and none of the machine's counts or the card's names (the review's S1: a test of
+  // three keys let any other be dropped): each changed at once, and each named, the before and the after
+  const SAID = ['sig', 'kind', 'chart', 'print', 'zoom', 'main', 'dec', 'dark', 'pane', 'quality', 'fluid', 'moving', 'address', 'gpuClass', 'tier', 'floor', 'most', 'said'];
+  const MACHINE = ['workers', 'late', 'noFrame', 'card', 'cardOwn'];
+  const W = { sig: '633', kind: 'H', chart: 'disc', print: 'chain', zoom: 2, main: 1, dec: 1, dark: true, pane: true, quality: 'q2', fluid: true, moving: true, address: '#k=633', gpuClass: 'tablet_high', tier: 1, floor: 1, most: 1, said: ['no slider here'], workers: 9, late: 2, noFrame: 3, card: 'another', cardOwn: 'another' };
+  assert.deepEqual(Object.keys(W).sort(), [...SAID, ...MACHINE].sort());
+  const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
+  const told = (k) => `${k} ${shown(V[k])}, then ${shown(W[k])}`;
+  const all = command('--compare', VA, viewed('view-all', W));
+  const row = all.out.split('\n').find((l) => /^DIFF\s+632-plane-jets-rest\s/.test(l)) || '';
+  assert.equal(all.code, 1);
+  for (const k of SAID) assert.ok(row.includes(told(k)), `the view's ${k} is compared: ${row}`);
+  for (const k of MACHINE) assert.ok(!row.includes(told(k)), `the view's ${k} is the machine's, not compared: ${row}`);
 
   // what cannot run: 2, with the reason
   for (const [args, why] of [
