@@ -9,11 +9,13 @@ import {
   computeHypChildPlan,
   computeSphereChildPlan,
   computeViewportPptGrid,
+  sphereDyeCoverage,
   computeBrushNormalization,
   resolveViscosityTuning,
   movingScale,
 } from '../src/fluid-quality.js';
-import { SPHERE_CHARTS, unprojectSphere } from '../src/sphere-chart.js';
+import { SPHERE_CHARTS, sphereChartGeom, unprojectSphere } from '../src/sphere-chart.js';
+import { createFidelityTracker, fidelityTitle } from '../src/fidelity.js';
 import { quatToMat3 } from '../src/sphere.js';
 import { apply3, mul3, transpose3 } from '../src/gl-math.js';
 
@@ -24,6 +26,88 @@ const rotations = [
   [-0.1150629, -0.8998239, 0.270005, 0.3227611], // 532
   [0.2487456, 0.5199442, 0.8109169, 0.1009821], // ×
 ].map(quatToMat3);
+
+test('iPad Jets 16795–6: a fully composited coarse patch stays visible to the bar and report', () => {
+  const view = quatToMat3([0.0187918, 0.1542007, 0.0148396, 0.9877494]);
+  const opts = { W: 1376, H: 894, zoom: 1.216, dpr: 2237 / 1376, view, dyeRes: 1024, dyeFaceRes: 512 };
+  const { B } = computeSphereChildPlan('globe', opts);
+  const tracker = createFidelityTracker();
+  const measure = (blendWeight, dyeRes = 768) => computeViewportPptGrid({ kind: 'S' }, 'globe', {
+    ...opts, sphereChild: { B, halfR: 2 ** (-1 / 3), dyeRes, active: true, blendWeight },
+  });
+  const grid = measure(1);
+  assert.equal(grid.worstPpt.toFixed(2), '1.62', 'existing render budget is independent');
+  assert.equal(grid.dyeFootprintCssPx.toFixed(2), '2.11', 'whole 768 texture spans 1.587 stereographic units');
+  assert.ok(measure(0).dyeFootprintCssPx < measure(0.5).dyeFootprintCssPx);
+  assert.ok(measure(0.5).dyeFootprintCssPx < grid.dyeFootprintCssPx);
+  assert.ok(measure(1, 2048).dyeFootprintCssPx < measure(0).dyeFootprintCssPx);
+  const second = quatToMat3([-0.0786326, 0.2552974, -0.0025502, 0.9636564]);
+  for (const [id, pose] of [[16795, view], [16796, second]]) {
+    const current = computeViewportPptGrid({ kind: 'S' }, 'globe', {
+      ...opts, view: pose,
+      sphereChild: { B: transpose3(pose), halfR: 2 ** (-1 / 3), active: true, dyeRes: 768, blendWeight: 1 },
+    });
+    tracker.sampleMetrics({ source: 'fluid-s', ppt: current.worstPpt, ...current });
+    assert.equal(tracker.get().grade, 'blurry', String(id));
+    assert.match(fidelityTitle(tracker.get()), /2\.11 CSS px/);
+    assert.equal(tracker.get({ episode: true }).peakDyeFootprintCssPx, current.dyeFootprintCssPx);
+    tracker.resetReportWindow();
+  }
+  tracker.sampleMetrics({ source: 'fluid-h', ppt: 0.92 });
+  const disc = tracker.get({ episode: true });
+  assert.equal(disc.grade, 'sharp', '16797 · disc');
+  assert.equal(disc.dyeFootprintCssPx, undefined);
+  assert.equal(disc.peakDyeFootprintCssPx, undefined);
+});
+
+test('cube faces, the visible zoom patch and the feathered border use the displayed scale across sphere charts', () => {
+  assert.equal(sphereDyeCoverage(0.5, 1), 0);
+  assert.equal(sphereDyeCoverage(0.3, 0.7), 0.7);
+  assert.ok(Math.abs(sphereDyeCoverage(0.5 - 0.004 - 0.085 / 2, 0.6) - 0.3) < 1e-10);
+  const opts = { W: 1705, H: 1082, zoom: 1, dyeRes: 1536, dyeFaceRes: 768 };
+  for (const chart of SPHERE_CHARTS) {
+    const measure = extra => computeViewportPptGrid({ kind: 'S' }, chart, { ...opts, ...extra });
+    const one = measure({ dpr: 1 }), two = measure({ dpr: 2 });
+    assert.ok(one.dyeFootprintCssPx > 0, chart);
+    assert.equal(two.dyeFootprintCssPx, one.dyeFootprintCssPx, 'CSS spacing is independent of render scale');
+    for (const view of rotations) assert.ok(Number.isFinite(measure({ view }).dyeFootprintCssPx), chart);
+  }
+  const { Rpx } = sphereChartGeom('globe', opts.W, opts.H);
+  const centre = computeViewportPptGrid({ kind: 'S' }, 'globe', opts);
+  assert.equal(centre.dyeFootprintCssPx, 2 * Rpx / 768);
+  const tracker = createFidelityTracker();
+  tracker.sampleMetrics({ source: 'fluid-s', ppt: 1.32, ...centre });
+  assert.equal(tracker.get().grade, 'sharp', 'wide laptop globe');
+});
+
+// Independent of the closed-form projection. Differentiate the cube UV
+// lookup in screen pixels, keeping all four neighbours on the same face.
+test('rotated cube spacing matches the measured screen-to-texture Jacobian', () => {
+  for (const chart of SPHERE_CHARTS) for (const view of rotations) {
+    const W = 1376, H = 894, zoom = 1.216, dyeFaceRes = 512;
+    const g = sphereChartGeom(chart, W, H, null, zoom);
+    const grid = computeViewportPptGrid({ kind: 'S' }, chart, { W, H, zoom, view, dyeFaceRes });
+    const world = (x, y) => apply3(transpose3(view), unprojectSphere(g, x, y).p);
+    const step = ({ sx, sy }) => {
+      const magnitude = world(sx, sy).map(Math.abs);
+      const axis = magnitude.indexOf(Math.max(...magnitude));
+      const uv = (x, y) => {
+        const v = world(x, y);
+        return v.filter((_, i) => i !== axis).map(c => c * dyeFaceRes / (2 * v[axis]));
+      };
+      const eps = 0.001;
+      const diff = (left, right) => right.map((v, i) => (v - left[i]) / (2 * eps));
+      const [a, c] = diff(uv(sx - eps, sy), uv(sx + eps, sy));
+      const [b, d] = diff(uv(sx, sy - eps), uv(sx, sy + eps));
+      return 2 / Math.abs(Math.hypot(a + d, c - b) - Math.hypot(a - d, c + b));
+    };
+    const values = grid.samples.map(step).sort((a,b) => a - b);
+    const k = 0.95 * (values.length - 1), f = k % 1;
+    const p95 = (1 - f) * values[Math.floor(k)] + f * values[Math.ceil(k)];
+    const expected = Math.max(step({ sx: g.cx, sy: g.cy }), p95);
+    assert.ok(Math.abs(grid.dyeFootprintCssPx - expected) < 0.001, chart + ' ' + grid.dyeFootprintCssPx + ' vs ' + expected);
+  }
+});
 
 test('rotated sphere zoom looks at the displayed centre and carries both tangent directions with it', () => {
   for (const chart of SPHERE_CHARTS) {

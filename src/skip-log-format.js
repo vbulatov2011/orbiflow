@@ -978,6 +978,8 @@ export function formatFidelityAndDiagnostics({
   const simPptVal = fid && Number.isFinite(fid.simPpt) && fid.simPpt > 0 ? round2(fid.simPpt) : fidPpt;
 
   const shared = {
+    ...(fid?.dyeFootprintCssPx > 0 && { dyeFootprintCssPx: round3(fid.dyeFootprintCssPx) }),
+    ...(fid?.peakDyeFootprintCssPx > 0 && { peakDyeFootprintCssPx: round3(fid.peakDyeFootprintCssPx) }),
     simRes: fid && Number.isFinite(fid.simRes) ? Math.round(fid.simRes) : 0,
     dyeRes: fid && Number.isFinite(fid.dyeRes) ? Math.round(fid.dyeRes) : 0,
     drsScale: fid && Number.isFinite(fid.drsScale) ? round2(fid.drsScale) : 1,

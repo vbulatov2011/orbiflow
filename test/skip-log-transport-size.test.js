@@ -135,6 +135,7 @@ test('a full swipe and tier window in a shared outbox keeps the detector reading
 test('timing and visual coverage survive both metadata fallbacks for upload and outbox replay', async () => {
   for (const reason of ['request', 'outbox']) for (const bulky of ['extra', 'device']) {
     const ep = { ...entry('timed'), skips: 0, pops: 0, anomalies: [], popEvents: [], anomalyCount: 0,
+      fidGrade: 'soft', fidWorstGrade: 'blurry', dyeFootprintCssPx: 1.6, peakDyeFootprintCssPx: 2.112,
       by: 'shown', drawHz: 60, skipRule: 2, skipRuns: 1, lostPictures: 0.5, fpsMotion: 59.6,
       stood: { hz: 120, by: [0, 0, 94, 2, 0], ms: 1617,
         presentation: { pairs: 96, ms: 1617, held: 2, lost: 0, gaps: 0, missing: 0, pending: 0, maxHeldMs: 25,
@@ -173,6 +174,10 @@ test('timing and visual coverage survive both metadata fallbacks for upload and 
       const full = rowToEpisode(result.items[0].episode, null, { compact: false });
       const daily = slim(full, config);
       assert.deepEqual(full.fidelity.generatorMarks, ep.generatorMarks);
+      assert.equal(full.fidGrade, 'soft');
+      assert.equal(full.fidWorstGrade, 'blurry');
+      assert.equal(full.fidelity.dyeFootprintCssPx, 1.6);
+      assert.equal(full.fidelity.peakDyeFootprintCssPx, 2.112);
       for (const key of ['skipMeter', 'cutBands', 'jetMotion', 'patternViewportFits', 'surfaceViewportFits',
         'surfaceAliasQueued', 'surfaceAliasChecks', 'surfaceAliasRisks']) assert.deepEqual(daily[key], coverage[key], key);
       assert.equal(daily.loadContext.cpuPeak, 'serious');

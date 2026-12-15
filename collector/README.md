@@ -113,6 +113,16 @@ while the address can still store a different `sv` selection. A `surface-view`
 boundary belongs to the drawing that just ended. Older episodes can contain
 multiple drawings. A missing value leaves the drawing unknown.
 
+Sphere Jets report the spacing of the displayed dye separately from the nominal
+render grid. In a full episode, `fidelity.dyeFootprintCssPx` is the latest estimate
+and `peakDyeFootprintCssPx` is the largest estimate sampled in this episode.
+Both use CSS pixels per texel. Each estimate takes the larger of the centre and
+the visible grid's 95th percentile, accounting for the cube face, projection and
+the opacity of any overlaid zoom texture. The bar uses the worse of the existing
+grade and this estimate. Above 1.45 CSS px it flags softness and above 1.95 blur,
+with 0.05 CSS px of hysteresis on recovery. These are sampling estimates. Motion
+and image contrast can also soften an image. Missing values mean unmeasured.
+
 In a pop sample the sign of a brightness, sharpness or colour difference matters.
 The peak over the episode is a magnitude. `headingJump` marks a reversal and
 `freezeJump` a catch-up. A `visual-stall` describes the camera during steady Play.

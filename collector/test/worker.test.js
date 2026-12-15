@@ -1249,7 +1249,8 @@ test('v3 ghosting, spatial quality, visual anomalies roundtrip, filters, sorts, 
       fidWorstGrade: 'sharp',
       fidPpt: 1.15,
       fidWorstPpt: 1.28,
-      fidelity: { grade: 'sharp', worstGrade: 'sharp', ppt: 1.15, worstPpt: 1.28, simPpt: 3.45 },
+      fidelity: { grade: 'sharp', worstGrade: 'sharp', ppt: 1.15, worstPpt: 1.28, simPpt: 3.45,
+        dyeFootprintCssPx: 1.28, peakDyeFootprintCssPx: 1.39 },
       ghostMax: 0.94,
       ghostGrade: 'severe',
       ghostStepPx: 13.5,
@@ -1313,6 +1314,8 @@ test('v3 ghosting, spatial quality, visual anomalies roundtrip, filters, sorts, 
   assert.equal(ep.scrollVelPx, 810);
   assert.equal(ep.shutterCoveredPct, 12);
   assert.equal(ep.simPpt, 3.45);
+  assert.equal(ep.fidelity.dyeFootprintCssPx, 1.28);
+  assert.equal(ep.fidelity.peakDyeFootprintCssPx, 1.39);
   assert.equal(ep.centerBlurRatio, 0.28);
   assert.equal(ep.seamScore, 0.19);
   assert.equal(ep.viewSwitchMs, 175);

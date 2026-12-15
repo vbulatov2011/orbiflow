@@ -1003,6 +1003,7 @@ export function renderSphericalBranch(ctx, frame) {
   const activePlayOrPaint = !!(frame.playing || frame.painting);
   const pptGridOptsS = {
     W, H, zoom, dpr: curDpr, dyeRes: 2 * (sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES),
+    dyeFaceRes: sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES,
     peircePan: picToDom && picToDom.peircePan, view: picToDom && picToDom.view,
   };
   const parentGridS = computeViewportPptGrid(currentDomain, chart, pptGridOptsS);
@@ -1131,9 +1132,12 @@ export function renderSphericalBranch(ctx, frame) {
     : 0;
   const sChildActive = !!(sphereChildOn && sphereComposited && sphereZoomGL && sphereZoomGL.isActive() && isChildActiveNow(prevRenderInfo.childActive, sChildBlendRaw));
   const lastViewS = ctx.lastViewS;
+  // The cube can change size during this draw. Reuse the parent measurement
+  // at its new scale without changing the plan that selected the zoom patch.
+  const faceRes = sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES;
   const fidelityGridS = sChildActive
     ? computeViewportPptGrid(currentDomain, chart, {
-        ...pptGridOptsS,
+        ...pptGridOptsS, dyeFaceRes: faceRes,
         sphereChild: {
           active: true,
           B: (typeof sphereZoomGL.basis === 'function' ? sphereZoomGL.basis() : null) || (lastViewS ? lastViewS.B : spPlan.B),
@@ -1146,7 +1150,7 @@ export function renderSphericalBranch(ctx, frame) {
   const sFilterName = useBilinear ? 'bilinear' : 'catmull';
   const sEffBloom = bloomActive ? bloomLevels : 0;
   const sChildBlend = sChildActive ? sChildBlendRaw : 0;
-  const sDyeRes = 2 * (sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES);
+  const sDyeRes = 2 * faceRes;
   const sSimRes = 2 * (sg.simFaceRes || ctx.SPHERE_SIM_FACE_RES);
   recordRenderTransitionsAndMetrics(
     ctx,
@@ -1163,6 +1167,9 @@ export function renderSphericalBranch(ctx, frame) {
     fidelityGridS.worstPpt,
     'fluid-s'
   );
+  ctx.lastFidelityMetrics.dyeFootprintCssPx = sChildActive
+    ? fidelityGridS.dyeFootprintCssPx
+    : parentGridS.dyeFootprintCssPx * pptGridOptsS.dyeFaceRes / faceRes;
   ctx.setVp(wPx, hPx);
   ctx.setLastWritten(null, false);
   return ok;

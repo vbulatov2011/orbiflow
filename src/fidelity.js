@@ -112,6 +112,7 @@ export function createFidelityTracker({
   let generation = 0, pops = 0, popSeq = 0, nearSeq = 0, anomalySeq = 0, lastPopAt = -Infinity;
   const events = [], nearMisses = [], anomalies = [], lastAnomalyAt = new Map();
   let reportedPop = 0, reportedAnomaly = 0, reportWorstPpt = null;
+  let dyeFootprintCssPx = null, peakDyeFootprintCssPx = null;
   let reportedDrops = 0;
   let copyChecks = 0, unalignedChecks = 0, reportedCopies = 0, reportedUnaligned = 0;
   let layoutChecks = 0, figureChecks = 0, reportedLayouts = 0, reportedFigures = 0;
@@ -165,6 +166,7 @@ export function createFidelityTracker({
     reportedPatternFits = patternFits;
     reportedSurfaceFits = surfaceFits;
     reportWorstPpt = null;
+    peakDyeFootprintCssPx = null;
   }
 
   let grade = 'sharp', empiricalBlurGrade = null, ppt = null, pptEma = null, worstPpt = null, curWorstPpt = null, simPpt = null;
@@ -330,9 +332,14 @@ export function createFidelityTracker({
   // per texel (tools/globe-detail.mjs). Keep the grid grade independent:
   // motion can soften the picture without changing its sampling density.
   let exposurePx = 0, motionSoft = false;
+  // An additional bound on displayed detail, in CSS pixels at any backing
+  // scale. At 1.22× the iPad showed 2.11 per texel against 1.62 nominal
+  // canvas pixels. A full-width laptop globe at rest showed 1.32 CSS px.
+  let dyeGrade = 'sharp';
   const effectiveGrade = () => {
-    if (GRADE_RANK[empiricalBlurGrade] > GRADE_RANK[grade]) return empiricalBlurGrade;
-    return motionSoft && grade === 'sharp' ? 'soft' : grade;
+    const measured = GRADE_RANK[dyeGrade] > GRADE_RANK[grade] ? dyeGrade : grade;
+    if (GRADE_RANK[empiricalBlurGrade] > GRADE_RANK[measured]) return empiricalBlurGrade;
+    return motionSoft && measured === 'sharp' ? 'soft' : measured;
   };
 
   function evaluateVisualAnomalies(st, nowT, opts = {}, meta = null) {
@@ -770,12 +777,21 @@ export function createFidelityTracker({
     source: src = '', simRes: sRes = 0, dyeRes: dRes = 0, drsScale: dScale = 1, canvasW: cW = 0, canvasH: cH = 0,
     displayFilter: dFilter = '', bloomLevels: bLevels = 0, childActive: cActive = false, childSpan: cSpan = 0,
     childBlend: cBlend = 0, filamentSharpness: filSharp = null,
+    dyeFootprintCssPx: footprint = null,
   } = {}, exposedStep = 0) {
     exposurePx = Number.isFinite(exposedStep) ? Math.max(0, exposedStep) : 0;
     motionSoft = exposurePx >= (motionSoft ? 2 : 2.5);
     const nextSrc = String(src || '');
     if (nextSrc !== source) { prevApp = null; prevApp2 = null; lastAppPop = null; }
     source = nextSrc;
+    dyeFootprintCssPx = source === 'fluid-s' && Number.isFinite(footprint) && footprint > 0 ? footprint : null;
+    if (dyeFootprintCssPx !== null) {
+      peakDyeFootprintCssPx = Math.max(peakDyeFootprintCssPx ?? 0, footprint);
+      // Use the audit's two bands for this projection estimate. A small
+      // dead band on recovery keeps a turn near a boundary from flickering.
+      dyeGrade = footprint > (dyeGrade === 'blurry' ? 1.90 : 1.95) ? 'blurry'
+        : footprint > (dyeGrade === 'sharp' ? 1.45 : 1.40) ? 'soft' : 'sharp';
+    } else dyeGrade = 'sharp';
     simRes = Number.isFinite(sRes) ? sRes : 0; dyeRes = Number.isFinite(dRes) ? dRes : 0;
     drsScale = Number.isFinite(dScale) && dScale > 0 ? dScale : 1;
     canvasW = Number.isFinite(cW) && cW > 0 ? Math.round(cW) : 0;
@@ -1324,6 +1340,8 @@ export function createFidelityTracker({
     blankStreak = whiteSwathStreak = seamStreak = 0;
     reportWorstPpt = null;
     ppt = pptEma = worstPpt = curWorstPpt = simPpt = empiricalBlurGrade = null;
+    dyeFootprintCssPx = peakDyeFootprintCssPx = null;
+    dyeGrade = 'sharp';
     grade = 'sharp'; hadValidPpt = hadValidFrame = false;
     exposurePx = 0; motionSoft = false;
     centerBlurStreak = partialBlankStreak = uhpTopBlurStreak = prevValidLumaStd = fineHistCount = 0;
@@ -1338,6 +1356,8 @@ export function createFidelityTracker({
       generation, ghostGeneration, ghostSerial,
       pops, grade: effectiveGrade(), ppt, pptEma,
       worstPpt: options?.episode ? reportWorstPpt ?? curWorstPpt : worstPpt, simPpt, exposurePx, motionSoft,
+      ...(dyeFootprintCssPx !== null && { dyeFootprintCssPx }),
+      ...(options?.episode && peakDyeFootprintCssPx !== null && { peakDyeFootprintCssPx }),
       canvasUpscale, simRes, dyeRes, drsScale, canvasW, canvasH, displayFilter, bloomLevels,
       childActive, childSpan, childBlend, filamentSharpness, source, readbacks,
       lastScore, maxScore, maxDL, maxDHF, maxDFine,
@@ -1430,6 +1450,7 @@ export function fidelityTitle(st) {
     sharpPart += ` (${st.ppt.toFixed(2)} px/texel${Number.isFinite(st.worstPpt) && st.worstPpt > st.ppt + 0.05 ? `, worst ${st.worstPpt.toFixed(2)}` : ''})`;
   } else if (st.source) sharpPart += ` (${st.source})`;
 
+  if (st.dyeFootprintCssPx > 0) sharpPart += `, projected dye ${st.dyeFootprintCssPx.toFixed(2)} CSS px/texel`;
   if (st.motionSoft) sharpPart += `, softened by motion over ${st.exposurePx.toFixed(1)} CSS px`;
   const parts = [`Fidelity: ${popPart}`, sharpPart];
   const childStr = st.childActive ? (Number.isFinite(st.childSpan) && st.childSpan > 0 ? `child (span ${st.childSpan.toFixed(2)})` : 'child') : '';

@@ -2139,6 +2139,7 @@ test('universal multi-scale: UHP 1x, phone 3333 4x, sphere *532 4x, euclid-3view
     f.setDomain(d532, { preserve: false, burst: false });
     f.render({ W: 1280, H: 800, dpr: 1, chart: 'globe', picToDom: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, zoom: 4 });
     assert.equal(f.stats().sphereZoomActive, true, '*532 globe 4x activates sphereZoomGL');
+    assert.ok(f.getFidelityMetrics().dyeFootprintCssPx > 0, 'the sphere draw reports projected dye spacing');
     f.queueSplat({ kind: 'S', splats: [{ p: [0, 0, 1], v: [1, 0, 0] }], color: [0.3, 0.9, 0.8], radius: 0.04, isBrush: true, alphaGain: 1.3 });
     assert.equal(f.step(1 / 60), true);
 

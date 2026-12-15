@@ -289,6 +289,36 @@ function sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypCh
   return parentPpt;
 }
 
+// Largest screen step made by a texel on one face. The face spans [-1,1].
+// Normalizing its direction contributes |p[i]|. The chart stretches the
+// radial and tangential directions equally except on the globe and Lambert.
+function cubeStepCss(g, inverse, p, world, faceRes, scale) {
+  const ax = Math.abs(world[0]), ay = Math.abs(world[1]), az = Math.abs(world[2]);
+  const i = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
+  const a = world[i], z = p[2];
+  const step = 2 * Math.abs(a) * scale / faceRes;
+  if (g.chartId !== 0 && g.chartId !== 4) return step;
+  // The two eigenvalues of the projected face's squared Jacobian
+  // follow from its trace and determinant. Work in units of chart scale.
+  const h = inverse[3 * i + 2] - z * a;
+  let trace = a * a + z * z + h * h, det = a * a * z * z;
+  if (g.chartId === 4) {
+    const k2 = (1 + z) / 2;
+    if (k2 >= 1 - 1e-12) return step;
+    const radial2 = h * h / (1 - z * z);
+    trace = k2 * (1 - radial2) + (a * a + radial2) / k2;
+    det = a * a;
+  }
+  return step * Math.sqrt((trace + Math.sqrt(Math.max(0, trace * trace - 4 * det))) / 2);
+}
+
+// Same edge fade as the sphere zoom compositor. A coarse child can cover
+// a finer cube. Taking the minimum of the two hides that case.
+export function sphereDyeCoverage(uvRadius, blend) {
+  const t = Math.max(0, Math.min(1, (0.5 - uvRadius - 0.004) / 0.085));
+  return t * t * t * (t * (6 * t - 15) + 10) * Math.max(0, Math.min(1, blend));
+}
+
 /**
  * Sample pixels-per-texel (PPT, in CSS px per fluid texel, or physical px if `opts.dpr` is provided)
  * across the visible viewport for any H (`disc`, `uhp`, `klein`), S (`globe`, `stereo`, `peirce`),
@@ -297,6 +327,8 @@ function sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypCh
  * Accepts optional active child patch descriptors (`opts.hypChild`, `opts.euclidChild`, `opts.sphereChild`)
  * so `worstPpt` reflects effective composite sharpness (`min(parentPpt, childPpt)` inside active child patch).
  * Returns `{ centerPpt, worstPpt, samples }` where `worstPpt = max(centerPpt, p95(samples))`.
+ * Supply the actual dyeFaceRes to also measure the displayed sphere dye in CSS
+ * pixels. Keep it independent of the nominal grid used to allocate zoom windows.
  */
 export function computeViewportPptGrid(domain, chart, opts = {}) {
   const W = Number.isFinite(opts.W) && opts.W > 0 ? opts.W : 600;
@@ -314,11 +346,15 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
     const scChild = opts.sphereChild && opts.sphereChild.active && opts.sphereChild.halfR > 0 && opts.sphereChild.dyeRes > 0
       ? opts.sphereChild
       : null;
-    const inverse = scChild ? screenToWorld(opts.view) : null;
+    const spacing = opts.dyeFaceRes > 0 ? [] : null;
+    const inverse = scChild || spacing ? screenToWorld(opts.view) : null;
     const evalSpherePt = (pScr) => {
-      const parentPpt = texRad * sphereScaleAt(Gs, pScr) * dpr;
-      if (!scChild || !scChild.B) return parentPpt;
+      const scale = sphereScaleAt(Gs, pScr);
+      const parentPpt = texRad * scale * dpr;
+      if (!inverse) return parentPpt;
       const pWorld = apply3(inverse, pScr);
+      if (spacing) spacing.push(cubeStepCss(Gs, inverse, pScr, pWorld, opts.dyeFaceRes, scale));
+      if (!scChild?.B) return parentPpt;
       const B = scChild.B;
       // B^T * pWorld
       const qx = B[0] * pWorld[0] + B[3] * pWorld[1] + B[6] * pWorld[2];
@@ -328,10 +364,18 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
       const inv = 1 / (1 + qz);
       const wx = qx * inv;
       const wy = qy * inv;
-      if (Math.abs(wx) <= scChild.halfR * 0.96 && Math.abs(wy) <= scChild.halfR * 0.96) {
+      const extent = Math.max(Math.abs(wx), Math.abs(wy));
+      if (extent < scChild.halfR) {
         const lamS = 2 / (1 + wx * wx + wy * wy);
         const texRadChild = ((2 * scChild.halfR) / scChild.dyeRes) * lamS;
-        const childPpt = texRadChild * sphereScaleAt(Gs, pScr) * dpr;
+        if (spacing) {
+          const weight = sphereDyeCoverage(extent / (2 * scChild.halfR), scChild.blendWeight ?? 1);
+          const childStep = texRadChild * scale * (Gs.chartId === 4 ? Math.sqrt(2 / (1 + pScr[2])) : 1);
+          const last = spacing.length - 1;
+          spacing[last] += (childStep - spacing[last]) * weight;
+        }
+        if (extent > scChild.halfR * 0.96) return parentPpt;
+        const childPpt = texRadChild * scale * dpr;
         return blendWithChildPpt(parentPpt, childPpt, scChild.blendWeight ?? 1);
       }
       return parentPpt;
@@ -339,6 +383,7 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
 
     const centerPScr = Gs.chartId === 2 ? peirceToS2(-Gs.ox, -Gs.oy) : [0, 0, 1];
     const centerPpt = Math.max(texRad * 10 * dpr, evalSpherePt(centerPScr));
+    const centerSpacing = spacing?.pop();
     for (let iy = 0; iy < gridN; iy++) {
       for (let ix = 0; ix < gridN; ix++) {
         let sx, sy, p;
@@ -369,7 +414,9 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
         samples.push({ sx, sy, ppt: evalSpherePt(p) });
       }
     }
-    return { centerPpt, worstPpt: Math.max(centerPpt, computePercentile95(samples.map((s) => s.ppt))), samples };
+    const grid = { centerPpt, worstPpt: Math.max(centerPpt, computePercentile95(samples.map((s) => s.ppt))), samples };
+    if (spacing) grid.dyeFootprintCssPx = Math.max(centerSpacing, computePercentile95(spacing));
+    return grid;
   }
 
   if (kind === 'E') {

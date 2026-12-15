@@ -960,6 +960,8 @@ export function formatEpisodeMarkdown(ep) {
     '## Fidelity, Pops & Quality',
     ...(ep.fidelity?.droppedComparisons ? [`- **Incomplete GPU coverage.** ${ep.fidelity.droppedComparisons} comparisons were lost.`] : []),
     ...(ep.fidelity?.blankProbes > 0 ? [`- Blank readings in ${ep.blankFrames} of ${ep.fidelity.blankProbes} probes.`] : []),
+    ...(ep.fidelity?.dyeFootprintCssPx || ep.fidelity?.peakDyeFootprintCssPx
+      ? [`- Sphere dye spacing in CSS px/texel, last ${ep.fidelity.dyeFootprintCssPx ?? 'unknown'}, peak ${ep.fidelity.peakDyeFootprintCssPx ?? 'unknown'}.`] : []),
     ...(trim?.reason === 'capture' ? [`- **Partial recording.** The recorder reached its trace limit. Omitted trace steps: ${trim.traceDropped}.`]
       : trim ? [`- **Partial recording.** The ${trim.reason} size limit shortened a ${trim.originalBytes} byte report. Omitted ${trim.traceDropped} trace steps, ${trim.swipesDropped} swipes, ${trim.anomaliesDropped} alerts, ${trim.popsDropped} pops and ${trim.skipsDropped} skips from the detail. Totals are preserved.`] : []),
     '',

@@ -12545,6 +12545,37 @@ the Jets', "Checked on the page that goes out").
 
 **Waiting for his look** on [642 Jets in M4 iPad Chrome](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593).
 
+## Tue 15 Dec 2026 · sampling of Jets on the globe, n-1205-153852 (Hub #219)
+
+Sat 5 Dec, 15:38, “I'm looking at star 532, and the resolution of jets is quite low relative to the
+wallpaper groups. They're looking super blurry, so maybe I need a more fine-grained simulator here”.
+Mon 14 Dec at 15:14:47, n-1214-151447, “642 diffusion looks quite sharp, whereas if I do STAR 532
+it looks quite fuzzy”. This change addresses the missed measurement on the sphere.
+
+**Telemetry.** M4 iPad Chrome, build `06002d6`. At 1.216×, 16795 ended sharp (worst soft) and 16796
+sharp. Each recorded 1.62 canvas pixels per texel, 2237×1453 in a 1376×894 CSS pane, 512 per cube
+face and a fully blended 768-wide zoom texture. At 3.67–4.98×, 16789–91 already read blurry.
+The switch in 16797 ended sharp on ∗642 disc at 0.92. Its replay begins on ∗532.
+Replay with `node tools/repro-episode.mjs 16795`, then 16796 and 16797 for the turn and switch.
+
+- 0. Checked five spherical charts at three rotations against independent numerical derivatives.
+- 1. Current and peak projected dye spacing reach the inspector through upload, retry and the collector.
+  Previous observations keep their original grades.
+- 4. One face spans two units. The old estimate used twice the face resolution and credited the
+  finer layer even when covered. The new estimate follows the projected face and the actual zoom fade.
+- 7. No image, solver, memory or resolution change. The analytic sweep matched main on all 1892 cases,
+  including the 682 already graded blurry in CSS pixels.
+- 8. Reused the existing sample points without an extra GPU read. No device timing claim.
+- 9. Inspected the projected spacing in the dashboard at Pixel 9 and laptop widths on the mini.
+- 10. On the two saved poses the estimate is 2.11 CSS pixels per texel, blurry. The disc control stays
+  sharp. Checked the replay of 16795 and the zoom range in Chromium at his sizes. The grade is a
+  sampling estimate and cannot measure lost detail in the simulation itself.
+- 11. Actual sharpening, including 63∞ with six colours, stays open. No physical iPad, M5 evaluation,
+  phone, Safari or full gate in this pass.
+
+**Waiting for his look** at the meter on [∗532](https://yaroslavvb.github.io/orbiflow/#k=*532&print=jets&tc=t2.1.1.1&v=0.0187918_0.1542007_0.0148396_0.9877494&z=1.216)
+beside [∗642](https://yaroslavvb.github.io/orbiflow/#k=*642&print=jets) in M4 iPad Chrome.
+
 ## Tue 15 Dec 2026 · evidence of a checked cut join, n-1214-131537 (Hub #218)
 
 His note and episode 15946 are above under Mon 14 Dec 13:15. “There are 4 bands, and 2 of them are jagged

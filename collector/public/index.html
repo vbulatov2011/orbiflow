@@ -4544,6 +4544,8 @@
       const cGrade = ep.fidGrade || ep.fidelity?.grade || '—';
       const fidPpt = ep.fidPpt ?? ep.fidelity?.ppt;
       const fidWPpt = ep.fidWorstPpt ?? ep.fidelity?.worstPpt ?? fidPpt;
+      const dyeNow = ep.fidelity?.dyeFootprintCssPx, dyePeak = ep.fidelity?.peakDyeFootprintCssPx;
+      const dyeStep = value => Number.isFinite(value) && value > 0 ? value.toFixed(2) : '—';
       const simPpt = ep.simPpt ?? ep.fidelity?.simPpt ?? null;
       const gScore = num(ep.ghostMax ?? ep.fidelity?.ghostMax);
       const gGrade = ep.ghostGrade || ep.fidelity?.ghostGrade || (gScore >= 0.70 ? 'severe' : gScore >= 0.40 ? 'moderate' : gScore >= 0.15 ? 'mild' : 'none');
@@ -4743,6 +4745,7 @@
             <div class="metric-mini"><div class="m-k">Tier (min→max) / Shifts</div><div class="m-v num">T${num(ep.tierMin ?? ep.tier)}→T${num(ep.tierMax ?? ep.tier)} / ${fmtNum(tierChanges)}</div></div>
             <div class="metric-mini"><div class="m-k">Sharpness (cur / worst)</div><div class="m-v num"><span class="${gradeCssClass(cGrade)}">${esc(cGrade)}</span> / <span class="${gradeCssClass(wGrade)}">${esc(wGrade)}</span></div></div>
             <div class="metric-mini"><div class="m-k">PPT (cur / worst / sim)</div><div class="m-v num">${fidPpt !== null && fidPpt !== undefined ? num(fidPpt).toFixed(2) : '—'} / ${fidWPpt !== null && fidWPpt !== undefined ? num(fidWPpt).toFixed(2) : '—'} / ${simPpt !== null && simPpt !== undefined ? num(simPpt).toFixed(2) : '—'}</div></div>
+            ${dyeNow > 0 || dyePeak > 0 ? `<div class="metric-mini"><div class="m-k">Sphere dye · CSS px/texel (last / peak)</div><div class="m-v num">${dyeStep(dyeNow)} / ${dyeStep(dyePeak)}</div></div>` : ''}
             <div class="metric-mini"><div class="m-k">Sim / Dye / DRS</div><div class="m-v num">${num(ep.simRes)} / ${num(ep.dyeRes)} / ${num(ep.drsScale, 1).toFixed(2)}</div></div>
             <div class="metric-mini"><div class="m-k">Canvas / Filter / Bloom / Child</div><div class="m-v num" style="font-size:12px;">${esc(ep.canvasPx || ep.fidelity?.canvasPx || '—')} · ${esc(ep.displayFilter || ep.fidelity?.displayFilter || '—')} · B${num(ep.bloomLevels ?? ep.fidelity?.bloomLevels)} · ${ep.childActive ? 'child' : 'no-child'}</div></div>
           </div>

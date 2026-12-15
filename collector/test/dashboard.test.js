@@ -120,6 +120,7 @@ function makeMockStore() {
       popReadbacks: 24,
       maxPopScore: 52,
       simPpt: 3.4,
+      fidelity: { dyeFootprintCssPx: 1.32, peakDyeFootprintCssPx: 2.112 },
       ghostMax: 0.78,
       ghostGrade: 'severe',
       ghostStepPx: 12.4,
@@ -1343,6 +1344,7 @@ async function run() {
     // 4. Open Episode Inspector for episode #101 (*432 jets globe on Pixel 9 Pro XL)
     await page.click('[data-inspect-id="101"]');
     await page.waitForSelector('#inspector-backdrop.open #repro-gh-link');
+    assert.match(await page.textContent('#inspector-backdrop'), /Sphere dye · CSS px\/texel \(last \/ peak\)\s*1\.32 \/ 2\.11/);
 
     const ghHref = await page.getAttribute('#repro-gh-link', 'href');
     const ssHref = await page.getAttribute('#repro-ss-link', 'href');
@@ -1476,6 +1478,9 @@ async function run() {
       const counter = page.locator('#inspector-counter');
       const boundary = page.locator('#inspector-play-skips');
       const joins = page.locator('#inspector-cut-bands');
+      const spacing = page.locator('#inspector-body .metric-mini', { hasText: 'Sphere dye' });
+      assert.ok(await spacing.evaluate(el => el.scrollWidth <= el.clientWidth), `Sphere dye fits ${profile.id}`);
+      await spacing.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-dye-${profile.id}.png`) });
       assert.ok(await joins.evaluate(el => el.scrollWidth <= el.clientWidth), `Cut band readings fit ${profile.id}`);
       await joins.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-cut-bands-${profile.id}.png`) });
       assert.ok(await boundary.evaluate(el => el.scrollWidth <= el.clientWidth), `Play skip timing fits ${profile.id}`);

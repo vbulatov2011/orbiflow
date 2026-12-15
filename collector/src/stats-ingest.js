@@ -1324,6 +1324,10 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     viewSwitchMs,
     anomalyCount,
   };
+  for (const field of ['dyeFootprintCssPx', 'peakDyeFootprintCssPx']) {
+    const spacing = raw[field] ?? fidRaw[field];
+    if (Number.isFinite(spacing) && spacing > 0 && spacing <= 32768) cleanFidelity[field] = spacing;
+  }
   const diagRaw = isPlainObject(raw.diagnostics) ? raw.diagnostics : {};
   const sbRaw = isPlainObject(diagRaw.skipBreakdown)
     ? diagRaw.skipBreakdown

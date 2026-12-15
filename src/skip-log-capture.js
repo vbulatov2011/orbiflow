@@ -88,7 +88,8 @@ function trimEpisode(json, limit, reason) {
         'blankFramesMode', 'blankFrames', 'blankProbes', 'popReadbacks', 'droppedComparisons',
         'by', 'drawHz', 'stood', 'skipRule', 'skipRuns', 'lostPictures', 'fpsMotion',
         'anomalyCount', 'tierChanges', 'ghostFrames', 'ghostSamples', 'ghostLostDetail', 'generatorMarks',
-        'ghostMovingFrames', 'ghostShutterFrames', 'ghostMax', 'ghostGrade', 'fidWorstGrade']) out[k] = raw[k];
+        'ghostMovingFrames', 'ghostShutterFrames', 'ghostMax', 'ghostGrade', 'fidGrade', 'fidWorstGrade',
+        'dyeFootprintCssPx', 'peakDyeFootprintCssPx']) out[k] = raw[k];
       if (raw.anomalies?.length) out.anomalyCount ??= raw.anomalies.length;
       for (const k of ['surfaceView', 'patternViewportFits', 'surfaceViewportFits',
         'surfaceAliasQueued', 'surfaceAliasChecks', 'surfaceAliasRisks', 'copyChecks',
