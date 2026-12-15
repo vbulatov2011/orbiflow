@@ -2,7 +2,9 @@
 // episode constraints independently of whether a visit fired any alert.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { reportCoverage } from '../lib/report-coverage.mjs';
+import { fixQueue, fixQueueMarkdown, queueReadings } from '../lib/score.mjs';
 import { loadConfig } from '../lib/day.mjs';
 
 const config = loadConfig(undefined, null);
@@ -57,6 +59,52 @@ test('mouse input, Play boundary and fixed-camera motion each need their own evi
   assert.doesNotMatch(JSON.stringify([missing, play, fluid]), /private-|My mouse|example\.com|fluid is/);
 });
 
+test('an explicit meter miss still needs the matched original measurements in every queue output', () => {
+  const original = { ...n, view: '642 · jets · disc' };
+  const other = { ...original, id: 'n-1214-143225', episodeId: 2 };
+  const items = [original, other];
+  const s = { date, devices: {}, notes: { items }, verdicts: { rows: items.map(({ id, episodeId }) =>
+    ({ id, date, episodeId, meter: 'skips', outcome: 'miss', basis: 'explicit' })) } };
+  const queue = fixQueue(s, config);
+  const measured = { ...e, dragInputs: ['mouse'], dragSubmitMs: { mouse: 190 }, dragDispatchMs: { mouse: 30 } };
+  const unrelated = { ...measured, id: 2, devModel: 'M1' };
+  s.reportCoverage = reportCoverage(date, items, [measured, unrelated], s.verdicts, config, queue);
+  const c = s.reportCoverage;
+  assert.deepEqual([c.total, c.represented, c.unscored, c.rows.length, c.queueOnly.length], [2, 2, 0, 0, 2]);
+  s.fixQueue = fixQueue(s, config);
+  const f = s.fixQueue[0];
+  assert.deepEqual(f.noteIds, queue[0].noteIds);
+  const [accepted, rejected] = queueReadings(s, f);
+  assert.equal(accepted.episodeId, 1);
+  assert.match(accepted.lines.join(' '), /30 ms to dispatch, 160 ms after dispatch/);
+  assert.equal(rejected.episodeId, undefined);
+  assert.match(rejected.lines.join(' '), /Device mismatch/);
+  assert.doesNotMatch(rejected.lines.join(' '), /190 ms|30 ms/);
+  for (const text of [f.prompt, fixQueueMarkdown(s)]) {
+    assert.match(text, /Original measurements for n-1214-143224 · Episode 1/);
+    assert.match(text, /skips · miss \(reported\)/);
+    assert.match(text, /No reading for mouse drag timing/);
+    assert.match(text, /Device mismatch/);
+    assert.match(text, /Repeat the reported pointer movement/);
+  }
+  assert.deepEqual(queueReadings({ ...s, date: '2026-12-15' }, f), []);
+});
+
+test('stationary Jets on the named view can measure the fluid without confirming a scroll', () => {
+  const jetMotion = JSON.parse(readFileSync(new URL('../fixtures/jet-motion.json', import.meta.url)));
+  const complaint = { text: 'The Jets are very slow. The scrolling is fast.',
+    hints: { act: 'scroll' }, symptoms: ['simulation-speed', 'slow', 'missed-by-meter'] };
+  const still = { jetMotion, zoom: 1, act: 'ambient' };
+  const measured = row(still, complaint);
+  assert.match(measured.reason, /Gesture unconfirmed/);
+  assert.match(measured.checks[0].detail, /dye 12.5 CSS px/);
+  assert.equal(measured.episodeId, undefined);
+  assert.equal(measured.cpuPeak, undefined);
+  for (const patch of [{ jetsZoomChanged: true }, { acts: ['visc'] }, { frames: 0 }, { hidden: true },
+    { reason: 'idle' }, { build: 'abcdef0' }, { devModel: 'M1' }, { jetMotion: { ...jetMotion, fixedFrames: 0 } }])
+    assert.equal(row({ ...still, ...patch }, complaint).checks[0].detail, null);
+});
+
 test('a mouse submission without movement is separate from any measured mouse drag', () => {
   const detail = (r, label) => r.checks.find(m => m.label === label)?.detail;
   const receipt = r => detail(r, 'mouse response without movement');
@@ -64,7 +112,7 @@ test('a mouse submission without movement is separate from any measured mouse dr
     const response = { dragResponseOnlyMs: { mouse: ms, touch: 150 } };
     const r = row(response);
     assert.equal(detail(r, 'mouse drag timing'), null);
-    assert.ok(receipt(r).includes('submitted ' + ms + ' ms'));
+    assert.ok(receipt(r).includes(ms + ' ms to submission (timing origin unknown)'));
     assert.match(receipt(r), /No new movement.*display time unknown/);
     assert.doesNotMatch(JSON.stringify(r), /touch|150 ms/);
     const both = row({ ...response, dragInputs: ['mouse'], dragSubmitMs: { mouse: 42 } });
@@ -136,6 +184,17 @@ test('missing or mismatched evidence cannot carry another episode or its pressur
   assert.equal(row({}, { episodeId: null, nearbyEpisode: e }).reason, 'Only a nearby visit');
   assert.equal(row({ act: 'play' }, { text: 'It is slow when I drag the picture' }).reason, 'Gesture mismatch');
   assert.equal(row({ focused: false, framed: true }).episodeId, 1);
+});
+
+test('an active exit can be inspected but cannot supply missing counter timing', () => {
+  const exit = { hand: true, hidden: true, reason: 'hidden', tailSkips: 1, focused: false };
+  const r = row(exit, { text: 'I see jerkiness. The meter missed it.', symptoms: ['jerk', 'missed-by-meter'] });
+  assert.deepEqual(r.exit, { id: 1, ts, excluded: 1 });
+  assert.equal(r.episodeId, undefined);
+  assert.equal(r.cpuPeak, undefined);
+  assert.ok(r.checks.some(x => x.label === 'visible skip counter' && !x.detail));
+  for (const patch of [{ devModel: 'M1' }, { hand: false }, { frames: 0 }, { reason: 'idle' }, { build: 'deadbee' }])
+    assert.equal(row({ ...exit, ...patch }).exit, undefined);
 });
 
 test('a hidden flush preserves only an earlier attended handle alarm, never a measured return', () => {

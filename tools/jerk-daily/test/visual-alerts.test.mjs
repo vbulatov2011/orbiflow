@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createSkipMeterAudit } from '../../../src/skip-meter-audit.js';
 import { dayBounds, loadConfig } from '../lib/day.mjs';
 import { renderPage } from '../lib/page.mjs';
 import { VISUAL_FAMILIES } from '../lib/notes.mjs';
@@ -244,4 +245,38 @@ test('counter handoffs and pending updates remain timing evidence, distinct from
   }
   assert.match(tally.groups[0].rows[0].detail, /310 ms.*started earlier/);
   assert.match(tally.withCounters.groups[0].rows[0].detail, /At least 25 ms/);
+});
+
+test('completed counter waits survive a caught-up canvas, separately from pending and carried updates', () => {
+  const audit = createSkipMeterAudit(() => 'on');
+  audit.changed(0, 1, 100);
+  audit.submitted(1, 350);
+  const done = audit.snapshot(1, 400);
+  assert.equal(done.canvas, done.account);
+  audit.changed(1, 2, 420);
+  audit.resetWindow({ keepPending: true });
+  audit.submitted(2, 830);
+  audit.changed(2, 3, 860);
+  audit.submitted(3, 1160);
+  audit.changed(3, 4, 1200);
+  const mixed = audit.snapshot(4, 1215);
+  const sample = skipMeter => ({ anom: [], skips: 1, skipMeter });
+  const a = report([sample(done), sample(mixed), { ...sample(done), anom: ['blank-screen'] },
+    sample({ ...done, maxWaitMs: 249.9 }), sample({ ...done, writes: 0 }),
+    sample({ ...done, maxWaitMs: Infinity }), sample({ ...done, maxWaitMs: 'private@example.invalid' }),
+    { ...sample({ ...done, mode: 'hidden' }), reason: 'hidden', hand: true, hidden: true }]);
+  const completed = part => part.groups.find(g => g.label === 'Completed skip counter waits of at least 250 ms');
+  const c = completed(a.withCounters);
+  assert.ok(c.timing && !c.alert);
+  assert.deepEqual([a.withCounters.flagged, a.withCounters.measuredOnly, a.withCounters.timingOnly], [1, 0, 2]);
+  assert.deepEqual(c.rows.map(e => e.id), [3, 2, 1]);
+  assert.match(c.rows[2].detail, /250 ms.*canvas submission.*display time unknown/);
+  assert.match(c.rows[1].detail, /300 ms/);
+  assert.doesNotMatch(c.rows[1].detail, /410 ms|15 ms/);
+  const other = a.withCounters.groups.filter(g => g.timing && g !== c).flatMap(g => g.rows.map(e => e.detail));
+  assert.equal(other.length, 2);
+  assert.match(other.join(' '), /410 ms/);
+  assert.match(other.join(' '), /15 ms/);
+  assert.equal(completed(a.atExit).rows[0].id, 8);
+  assert.doesNotMatch(JSON.stringify(a), /private@example/);
 });

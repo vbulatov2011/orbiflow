@@ -8,6 +8,7 @@
 import { posix } from 'node:path';
 import { isUserEpisode } from './interaction.mjs';
 import { timingEvidence } from './presentation.mjs';
+import { dragSubmission } from './telemetry.mjs';
 import { hasJetMeasurements, jetNoteEvidence } from './jet-motion.mjs';
 import { episodeLoad, loadBreakdown, loadGroup, replayLoad, returnLoad } from './load-context.mjs';
 import { sameSurface, surfaceGroup, surfaceLabel } from './surface-view.mjs';
@@ -1381,8 +1382,8 @@ export function returnPressure(r) {
 
 function describeReading(m, pressure) {
   const s = m.responseOnly;
-  const separate = s ? ` In episode ${s.episodeId} on ${s.build} (${pressure(s)}), Orbiflow submitted a changed frame` +
-    ` ${s.ms} ms after ${s.input} input. The trace shows no new movement on that contact. The gesture and display time are unknown.` : '';
+  const separate = s ? ` In episode ${s.episodeId} on ${s.build} (${pressure(s)}), ${s.input} response · ` +
+    `${dragSubmission(s.ms, s.dispatchMs)}. The trace shows no new movement on that contact. The gesture and display time are unknown.` : '';
   if (m.episodeId == null) return `No matching return measurement for ${m.label} yet.${separate}`;
   const w = m.longestWait;
   const peak = w ? ` Longest observed interval in episode ${w.episodeId} on ${w.build} (${pressure(w)}) · ${w.detail}.` : '';
@@ -1407,7 +1408,7 @@ export function returnReading(r, separator = ' ') {
 // citing that exact note and an attended return are separate evidence.
 // Recheck tracks the first linked commit, not necessarily the latest one.
 function linkedChange(n, summary) {
-  const r = summary.recheck?.find(r => r?.noteId === n.id && r.devKey === n.devKey &&
+  const r = summary.recheck?.find(r => r?.noteId === n.id && r.devKey === n.devKey && tabletModel(n) === tabletModel(r) &&
     r.fixCommit && sameSurface(r, n) && (!r.browser || !n.browser || r.browser === n.browser) &&
     (!r.view || !n.view || r.view.replaceAll('∗', '*') === n.view.replaceAll('∗', '*')));
   if (!r) return null;
@@ -1435,6 +1436,49 @@ function linkedChange(n, summary) {
   return lead + 'A build containing it has run. No matching return on this device and view yet.';
 }
 
+// Use only the selected episode's symptom probes. An agreement row can
+// describe a different meter, and a different visit cannot fill a gap.
+function originalRow(summary, id) {
+  const c = summary.reportCoverage;
+  if (!c || c.date !== summary.date) return null;
+  return c.rows.find(r => r.id === id) ?? c.queueOnly?.find(r => r.id === id);
+}
+
+export function queueReadings(summary, item) {
+  const result = [];
+  for (const id of item.noteIds ?? []) {
+    const n = noteById(summary, id), row = originalRow(summary, id);
+    if (!n || !row || (row.episodeId != null && row.episodeId !== n.episodeId) ||
+        (row.exit && row.exit.id !== n.episodeId)) continue;
+    const saved = row.checks.filter(m => m.detail).map(m => m.label + ' · ' + m.detail);
+    const absent = row.checks.filter(m => !m.detail).map(m => m.label);
+    const missing = absent.length ? 'No reading for ' + absent.join(', ') : !saved.length ? 'No specific measurement for this report' : '';
+    const decisions = (summary.verdicts?.rows ?? []).filter(v => v.date === summary.date && v.id === id && v.outcome &&
+      (v.basis === 'explicit' || v.episodeId == null || (row.episodeId != null && v.episodeId === row.episodeId)))
+      .map(v => v.meter + ' · ' + v.outcome.replace('-', ' ') + (v.basis === 'explicit' ? ' (reported)' : ''));
+    const excluded = row.exit?.excluded;
+    const context = excluded ? `${excluded} ${excluded === 1 ? 'skip' : 'skips'} excluded at exit` : '';
+    result.push({ id, episodeId: row.episodeId, episodeTs: row.episodeTs, exit: row.exit, build: n.build,
+      missing, lines: [row.reason, context, ...decisions, ...saved].filter(Boolean) });
+  }
+  return result;
+}
+
+function measurementLines(summary, item) {
+  return queueReadings(summary, item).flatMap(r => [
+    `- Original measurements for ${r.id}` + (r.episodeId ? ' · Episode ' + r.episodeId :
+      r.exit ? ' · Exit episode ' + r.exit.id + ' for context only' : ''),
+    ...[r.missing, ...r.lines].filter(Boolean).map(line => '  - ' + line),
+  ]);
+}
+
+function measuredMotion(n, summary) {
+  // The summary of the solver alone cannot rule out a zoom or viscosity
+  // change. Prefer the selected probe when working from the day's archive.
+  const row = originalRow(summary, n.id);
+  return row ? row.checks.some(m => m.label === 'fixed-camera Jets motion' && m.detail) : hasJetMeasurements(n.jetMotion);
+}
+
 function noteCandidate(n, summary, config, kind) {
   const { short, label } = noteDevice(config, n.devKey, n);
   const at = noteClock(n, config);
@@ -1454,7 +1498,7 @@ function noteCandidate(n, summary, config, kind) {
     url: noteUrl(n, summary),
     title: discrepancy ? `${short} · verify Time + Color dye discrepancy${where} (${at || 'time unknown'})`
       : kind === 'timing' ? `${short} · check irregular frame timing${where} (${at || 'time unknown'})`
-      : simulation ? `${short} · ${hasJetMeasurements(n.jetMotion) ? 'compare' : 'measure'} fluid motion${where} (${at || 'time unknown'})`
+      : simulation ? `${short} · ${measuredMotion(n, summary) ? 'compare' : 'measure'} fluid motion${where} (${at || 'time unknown'})`
       : linked ? `${short} · verify the ${what} reported at ${at || 'an unknown time'}${where}` : kind === 'detector'
       ? `${short}: make the instrument see the ${what} you noticed at ${at || 'an unknown time'}${where}; you said the meter missed it`
       : `${short}: the ${what} you noticed at ${at || 'an unknown time'}${where}, missed by the instruments`,
@@ -1715,7 +1759,14 @@ function promptFor(it, rank, summary, config) {
   const discrepancy = dyeNotes.length > 0;
   const simulationNotes = notes.filter(n => n.symptoms?.includes('simulation-speed'));
   const simulation = simulationNotes.length > 0;
-  const measured = simulation && simulationNotes.every(n => hasJetMeasurements(n.jetMotion));
+  const figures = notes.filter(n => n.symptoms?.includes('figure-loss'));
+  const cut = notes.filter(n => n.symptoms?.includes('cut-band'));
+  const clipped = notes.filter(n => n.symptoms?.includes('clipped'));
+  const response = notes.filter(n => n.symptoms?.includes('slow') && n.symptoms.includes('pointer'));
+  const specific = new Set([...simulationNotes, ...dyeNotes, ...generatorNotes, ...figures, ...cut, ...clipped, ...response]);
+  const timing = notes.filter(n => n.symptoms?.includes('skips') || (!specific.has(n) &&
+    (n.category === 'jerk' || (n.hints?.act === 'play' && n.symptoms?.includes('jumps')))));
+  const measured = simulation && simulationNotes.every(n => measuredMotion(n, summary));
   const missed = detector || kinds.includes('missed-note');
   const cat = notes[0]?.category === 'visual' ? 'visual fault' : 'jerk';
   const sig = it.view ? String(it.view).split(' · ')[0] : null;
@@ -1747,7 +1798,8 @@ function promptFor(it, rank, summary, config) {
     const b = noteBuildWords(n, summary);
     const na = pageAddress(config, noteUrl(n, summary)) ?? addr;
     L.push(`- His note of ${noteWhen(n, config) || 'an unknown time'}, on the ${noteDevice(config, n.devKey, n).label}${b ? `, ${b}` : ''}: "${n.text ?? ''}" (note ${n.id}). His view: ${na ?? 'none recorded'}`);
-    if (n.episodeId != null) L.push(`  ${n.possibleTurn ? 'Possible Surface turn' : 'Matching episode'}${n.browser ? ' in ' + n.browser : ''} — ${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${n.episodeId}`);
+    const match = originalRow(summary, n.id)?.reason ? 'Selected episode for review' : 'Matching episode';
+    if (n.episodeId != null) L.push(`  ${n.possibleTurn ? 'Possible Surface turn' : match}${n.browser ? ' in ' + n.browser : ''} — ${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${n.episodeId}`);
     const near = n.nearbyEpisode;
     if (near && !n.afterReach && n.episodeId == null && Number.isSafeInteger(near.id) && near.id > 0)
       L.push(`  Nearby only · ${near.sig} · ${near.print} · ${near.chart} · ${near.reason}. Verify the view before using its counts. ${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${near.id}`);
@@ -1770,6 +1822,7 @@ function promptFor(it, rank, summary, config) {
   L.push(addr ? `- His view, which opens that exact view: ${addr}` : `- His view: none recorded; open ${app.pageUrl ?? 'the page'} and set the view by hand, or replay an episode (below).`);
   L.push(`- Code: ${codeAt} (built to ${app.builtPage ?? 'its docs page'}).`, '');
   L.push('Evidence');
+  L.push(...measurementLines(summary, it));
   for (const e of it.evidence) L.push(`- ${e}`);
   L.push('', 'What to do');
   const steps = [];
@@ -1778,7 +1831,7 @@ function promptFor(it, rank, summary, config) {
   if (notes.length) {
     const n = notes[0];
     const at = atOf(n, config);
-    steps.push(`Check it is still there. Read the build ${n.telemetry ? 'in the block' : 'he spoke on'} before the complaint (${n.build ? `${n.build}: ` : ''}compare it with git log since; a later commit may have fixed it).${at ? ` For the collector's own record of those minutes, run node ${toolPath(dir, 'notes-telemetry.mjs')} --at "${at}" once (the collector limits its reads in a day: never loop on it).` : ''}${offWords}`);
+    steps.push(`Check it is still there. Read the build ${n.telemetry ? 'in the block' : 'he spoke on'} before the complaint (${n.build ? `${n.build}: ` : ''}compare it with git log since; a later commit may have fixed it).${at ? ` For the collector's own record of those minutes, run node ${toolPath(dir, 'notes-telemetry.mjs')} --at "${at}" once. Reuse the result to avoid concurrent reads.` : ''}${offWords}`);
   } else {
     steps.push(`Find the episodes: the day's telemetry is in ${dayFile} (one episode per line); take the lines with devKey "${it.devKey}" and view "${view}", most counted skips first, and compare their build with git log since.${offWords}`);
   }
@@ -1804,8 +1857,18 @@ function promptFor(it, rank, summary, config) {
     steps.forEach((s, i) => L.push(`${i + 1}. ${s}`));
     return L.join('\n');
   }
-  if (linked) {
+  if (linked || notes.some(n => linkedChange(n, summary))) {
     steps.push('Inspect the linked commit and subsequent changes before editing. Compare the original recording with an attended run of the same gesture, browser, device and view on a build containing the change. A later visit alone cannot verify a detector. If it already covers the case, record the evidence and any remaining uncertainty.');
+  }
+  if (figures.length) steps.push('Track individual figures across the gesture. Compare aligned copies and local figure checks with the same region in successive frames. Colour and sharpness changes alone cannot show a disappearing figure. ' + matchingReplay(figures) + '.');
+  if (cut.length) steps.push('Inspect the highlighted band after the cut settles. Compare samples of its joins and handle ends with the selected cut at the reported zoom. ' + matchingReplay(cut) + '.');
+  if (clipped.length) steps.push('Inspect the reported pane and edge at the original viewport size. Compare its visible bounds with the measured overflow or gap. ' + matchingReplay(clipped) + '.');
+  if (response.length) steps.push('Repeat the reported pointer movement using the same input type. Separate dispatch delay, submission of the changed frame and presentation on screen. A response with no new movement cannot time a new drag. ' + matchingReplay(response) + '.');
+  if (specific.size && timing.length) {
+    steps.push('Verify the motion report separately. Match each late picture to the relevant gesture and compare with an independent record. ' + matchingReplay(timing) + '.');
+  }
+  if (timing.some(n => originalRow(summary, n.id)?.checks.some(m => m.label === 'visible skip counter'))) {
+    steps.push('Compare the skip total with the visible counter through the gesture. Check whether the bar was hidden and whether its next update was pending or completed. A frame submission cannot confirm when the counter reached the screen.');
   }
   if (generatorNotes.length) {
     steps.push('Compare visible generator marks before, during and after the gesture. ' + matchingReplay(generatorNotes) + '.');
@@ -1828,6 +1891,9 @@ function promptFor(it, rank, summary, config) {
     steps.push('Record the visual evidence and the delayed dye comparisons before and after any fix. ' + gate);
   } else if (generatorNotes.length) {
     steps.push('Record the visible marks alongside the draw counts. Check the intended behavior in DESIGN_PRINCIPLES.md before changing the rendering. ' + gate);
+  } else if (specific.size) {
+    steps.push('Compare the reported symptom with the matching measurement before and after the fix. Keep missing samples unverified. ' + gate);
+    steps.push(telemetryEnds);
   } else if (detector) {
     steps.push(`Count it from outside the page on that device, the way he saw it: ${outsideCounterLine(dev, d, dir, hash)} To compare with what the page counted: ${replay}.`);
     steps.push(`If the miss persists, trace the sync mark in src/vsync.js, the skip log in src/skip-log.js and the fidelity grades in src/fidelity.js and src/page-fidelity.js. Correct the detector in ${codeAt}. Never make a meter less sensitive anywhere to do it. Build with npm run build. ${gate}`);
@@ -1915,7 +1981,8 @@ export function fixQueue(summary, config) {
       && PROBLEM.has(n.category) && n.caught !== 'no-telemetry' && !it.noteIds.includes(n.id));
     for (const n of same) {
       it.noteIds.push(n.id);
-      for (const e of [noteLine(n, summary, config), noteWhyLine(n)]) if (e && !it.evidence.includes(e)) it.evidence.push(e);
+      for (const e of [noteLine(n, summary, config), linkedChange(n, summary), noteWhyLine(n)])
+        if (e && !it.evidence.includes(e)) it.evidence.push(e);
       for (const id of n.evidenceEpisodes ?? n.episodes ?? []) if (!it.episodes.includes(id)) it.episodes.push(id);
       it.build = it.build ?? n.build ?? null;
     }
@@ -1978,6 +2045,7 @@ export function fixQueueMarkdown(summary) {
   if (!summary.fixQueue?.length) L.push('Nothing to fix today.');
   for (const f of summary.fixQueue ?? []) {
     L.push(`## ${f.rank}. ${f.title}`, '');
+    L.push(...measurementLines(summary, f));
     for (const e of f.evidence) L.push(`- ${e}`);
     L.push('', '```text', f.prompt, '```', '');
   }

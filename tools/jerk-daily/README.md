@@ -354,7 +354,10 @@ The headline at the top is the day in one line, for example
   marks, or a surface or cut warning. Uneven movement during a drag, wheel gesture,
   zoom or animation appears under detector alerts even when the draw clock is regular.
   A separate timing section shows pending skip counter updates, updates completed in
-  a later episode, held or co-presented pairs, long gaps in presentation timestamps and unusual rounded
+  a later episode and waits of at least 250 ms completed within one episode.
+  A late canvas update can still finish with the correct total. The time it reached
+  the screen remains unknown. Other groups show held or co-presented pairs,
+  long gaps in presentation timestamps and unusual rounded
   intervals from the older timing grid. The grid cannot date an event. Late timers,
   pressure alone and missing timestamps do not qualify. A sample cannot establish
   what was on the display between readings.
@@ -393,6 +396,13 @@ The headline at the top is the day in one line, for example
   includes a sentence whose subject is the meter, such as "the ghost count didn't show it". Complaints marked `no` go
   to the top of the fix queue. A request for a test or a tool is neither caught nor missed: it is listed as a request.
 - **Fix queue.** Ranked: missed complaints first, then each red device's worst view, regressions, and amber devices.
+  Read **Original measurements** for each note in a group. The listed readings,
+  missing samples and meter judgements travel with the copied prompt and the
+  daily Markdown. Follow the note time or episode number back to the source.
+  An exit link is for inspection only. A tab switch can affect the last samples.
+  For slow pointer motion, compare the dispatch delay and the time from dispatch
+  to frame submission only when both came from the same trace entry. A missing
+  timestamp leaves the start uncertain.
   Each complaint with a selected recording shows its own note ID, episode ID and CPU pressure in the queue
   and the copied prompt. Older recordings can have no load data. An unsupported browser, a blocked reading
   and an unreported value are all unknown. A quiet tab or another recording cannot establish machine load.

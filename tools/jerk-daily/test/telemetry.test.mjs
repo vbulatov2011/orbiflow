@@ -11,7 +11,7 @@ import {
   fetchDay, fetchJson, exportUrl, nextUpper, pageSizeOf, exportHeaders, slim, deviceKey, deviceModelOf, viewKey, countedSkips, aggregate,
   summarizeExcluded, perDayFile, toJsonl, fromJsonl, normalizeCauseKey, HIDING_TAIL_MS, EXCLUDED_WHY, EXPORT_MAX_LIMIT,
   annotateAttended, basisOf, watched, hasHand, isHandAct, NOT_HAND, ATTENDED_WINDOW_MS, sessionKey, sessionKeyOf,
-  otherWindowStats, attendedPart, hostClass, HOSTS, drawingMs, LONG_SPAN_MS, isZeroSkipSlow,
+  otherWindowStats, attendedPart, hostClass, HOSTS, drawingMs, LONG_SPAN_MS, isZeroSkipSlow, dragSubmission,
 } from '../lib/telemetry.mjs';
 import { sanitizeJetMotion } from '../../../collector/src/jet-motion.js';
 import { hasJetMeasurements, jetMotionEvidence } from '../lib/jet-motion.mjs';
@@ -170,6 +170,36 @@ test('retain only browser input types attached to moving drags', () => {
   assert.equal(slim({ trace: [{ ...partial, events: 0, actualMs: 55 }] }, config).dragInputs, undefined);
   assert.equal(slim({ trace: [{ ...partial, kind: 'paint' }] }, config).dragInputs, undefined);
 });
+test('drag dispatch and submission use the same contact for each pointer and movement class', () => {
+  for (const ptr of ['mouse', 'touch', 'pen']) {
+    const full = { op: 'drag', ptr, actualMs: 32, ms: 29 };
+    const partial = { op: 'pointer-motion', kind: 'drag', target: 'pattern', ptr, events: 1, actualMs: 42, ms: 9 };
+    const receipt = { ...partial, events: 0, actualMs: 48, ms: 13 };
+    const trace = [full, partial, receipt, { ...receipt, actualMs: 45, ms: 44 },
+      { ...partial, target: 'surface', actualMs: 90 }, { ...full, cancelled: true, actualMs: 91 }];
+    for (const steps of [trace, trace.slice().reverse()]) {
+      const first = slim({ trace: steps }, config);
+      for (const e of [first, slim(first, config)]) {
+        assert.deepEqual(e.dragSubmitMs, { [ptr]: 42 });
+        assert.deepEqual(e.dragDispatchMs, { [ptr]: 9 });
+        assert.deepEqual(e.dragResponseOnlyMs, { [ptr]: 48 });
+        assert.deepEqual(e.dragResponseOnlyDispatchMs, { [ptr]: 13 });
+      }
+    }
+    for (const ms of [undefined, null, -1, 43, '9', NaN]) {
+      const e = slim({ trace: [full, { ...partial, ms }] }, config);
+      assert.equal(e.dragDispatchMs, undefined);
+      assert.match(dragSubmission(e.dragSubmitMs[ptr], ms), /42 ms.*timing origin unknown/);
+    }
+    const zero = slim({ trace: [{ ...full, ms: 0 }] }, config);
+    assert.deepEqual(zero.dragDispatchMs, { [ptr]: 0 });
+    assert.equal(slim(zero, config).dragDispatchMs[ptr], 0);
+    assert.equal(slim({ trace: [{ ...full, actualMs: undefined }] }, config).dragDispatchMs, undefined);
+  }
+  assert.match(dragSubmission(42, 0), /0 ms recorded to dispatch.*unknown on older builds/);
+  assert.match(dragSubmission(42.1, 9.2), /9.2 ms to dispatch, 32.9 ms after dispatch/);
+});
+
 test('a camera response without a move survives a second slim pass without identifying another drag', () => {
   const step = { op: 'pointer-motion', kind: 'drag', target: 'pattern', events: 0, ptr: 'mouse', actualMs: 55 };
   for (const ptr of ['mouse', 'pen', 'touch']) {

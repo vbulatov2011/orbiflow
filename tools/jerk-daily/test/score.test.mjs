@@ -663,6 +663,8 @@ test('a shared Jets view does not substitute a jerk episode for delayed dye or s
   const slow = prompt.find(x => x.includes('Restore the view and viscosity'));
   assert.deepEqual(dye.match(/repro-episode.mjs \d+/g), ['repro-episode.mjs 53']);
   assert.deepEqual(slow.match(/repro-episode.mjs \d+/g), ['repro-episode.mjs 52']);
+  const timing = prompt.find(x => x.includes('Verify the motion report separately'));
+  assert.deepEqual(timing.match(/repro-episode.mjs \d+/g), ['repro-episode.mjs 51']);
   assert.match(merged(null).find(x => x.includes('Restore the Time + Color')), /Find a matching episode first/);
 });
 
@@ -678,6 +680,18 @@ test('different iPads have separate note evidence and follow-ups in the same vie
     assert.match(row.prompt, new RegExp(model + ' iPad Pro'));
     assert.doesNotMatch(row.prompt, new RegExp((i ? 'M1' : 'M4') + ' iPad Pro'));
   }
+});
+
+test('merged notes keep their own iPad follow-up and figure-loss instructions', () => {
+  const a = note({ id: 'first', category: 'visual', devKey: 'ipad', devModel: 'M4', caught: 'no',
+    symptoms: ['figure-loss', 'missed-by-meter'], episodeId: 10 });
+  const b = { ...a, id: 'second', episodeId: 20, symptoms: ['figure-loss'], caught: 'yes', build: 'bcd2345' };
+  const recheck = ['M1', 'M4'].map((devModel, i) => ({ noteId: b.id, devKey: 'ipad', devModel,
+    view: b.view, status: 'waiting', liveTs: null, fixCommit: i ? 'abc3456' : 'def4567' }));
+  const q = fixQueue({ date: '2026-12-10', devices: {}, notes: { items: [a, b] }, recheck }, config)[0];
+  assert.match(q.prompt, /First change linked to second on main · abc3456/);
+  assert.doesNotMatch(q.prompt, /def4567|trace the sync mark/);
+  assert.match(q.prompt, /Track individual figures.*repro-episode.mjs 10.*repro-episode.mjs 20/);
 });
 
 test('slow simulation prompts ask for a stationary camera and fluid measurements', () => {

@@ -2773,8 +2773,14 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
         ? '. The browser labelled this drag ' + best.dragInputs.join(' or ') + '.'
         : best.dragResponseOnlyMs ? '. This trace identifies no new drag.'
           : '. This episode records a drag without a trace identifying the pointer.';
+      if (c.symptoms.includes('slow')) for (const input of best.dragInputs ?? []) {
+        const ms = best.dragSubmitMs?.[input];
+        if (ms != null) verdict0.why += ` Longest ${input} drag response · ` +
+          telemetry.dragSubmission(ms, best.dragDispatchMs?.[input]) + '. Display time unknown.';
+      }
       for (const [input, ms] of Object.entries(best.dragResponseOnlyMs ?? {})) {
-        verdict0.why += ` Orbiflow submitted a changed frame ${ms} ms after ${input} input.` +
+        verdict0.why += ` A changed frame followed ${input} input · ` +
+          telemetry.dragSubmission(ms, best.dragResponseOnlyDispatchMs?.[input]) + '.' +
           ' That contact recorded no new movement. The gesture and display time are unknown.';
       }
     }

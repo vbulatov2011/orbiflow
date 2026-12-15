@@ -3,7 +3,7 @@
 import { classify, handleAlert, visibleReading } from './notes.mjs';
 import { isDetectorNote, isRequest } from './score.mjs';
 import { acknowledgedDelay, observationGap } from './verdicts.mjs';
-import { browserOf, countedSkips } from './telemetry.mjs';
+import { browserOf, countedSkips, dragSubmission } from './telemetry.mjs';
 import { sameSurface, surfaceOf } from './surface-view.mjs';
 import { loadGroup } from './load-context.mjs';
 import { gestureOf, HANDLE_CHECK, returnMeasurement } from './return-reading.mjs';
@@ -63,12 +63,24 @@ function evidence(n, e, config) {
     const s = m.responseOnly;
     if (visit && s?.episodeId === visit.id) checks.push({
       label: s.input + ' response without movement',
-      detail: `changed frame submitted ${s.ms} ms after input. No new movement on that contact. Gesture and display time unknown`,
+      detail: `${dragSubmission(s.ms, s.dispatchMs)}. No new movement on that contact. Gesture and display time unknown`,
     });
   }
   // Some settled layout checks can report a positive sample without
   // drawing a frame. An empty flush alone provides no usable context.
   if (!visit) {
+    // A comparison with fast scrolling can select the stationary Jets
+    // episode. Its fixed-camera dye reading is independent of scrolling.
+    // Keep the same probe and settings checks as an ordinary return.
+    if (mismatch === 'Gesture mismatch' && n.symptoms?.includes('simulation-speed') &&
+        ['jets', 'fluid'].includes(e.print) && visibleReading(e)) {
+      const dye = returnMeasurement({ ...n, symptoms: ['simulation-speed'] }, e, [e], null);
+      const check = checks.find(x => x.label === dye?.label);
+      if (check && dye.episodeId === e.id && dye.detail) {
+        check.detail = dye.detail;
+        return { reason: 'Fixed-camera measurement only. Gesture unconfirmed', checks };
+      }
+    }
     if (mismatch === 'Gesture mismatch' && settledEvidence(n, e, checks))
       return { reason: 'Settled measurement only. Gesture unconfirmed', checks };
     // checkHandles never runs on a hidden page. A tab can flush its
@@ -83,6 +95,14 @@ function evidence(n, e, config) {
         return { reason: 'Visit ended hidden', checks };
       }
     }
+    // An exit can retain a timing grid or a warning from before the
+    // switch. Offer its inspector separately. It supplies no positive
+    // probe, accepted visit or pressure reading here.
+    if (!mismatch && e.hand === true && Number.isSafeInteger(e.frames) && e.frames > 0 &&
+        ['hidden', 'pagehide'].includes(e.reason)) {
+      return { reason: 'Active visit ended on hide or navigation. Final samples may include the switch',
+        exit: { id: e.id, ts: e.ts, excluded: countedSkips(e, config).apart.hiding ?? 0 }, checks };
+    }
     return { reason, checks };
   }
   if (!(visit.frames > 0) && !checks.some(m => m.detail)) return { reason: 'No frames or settled measurement', checks };
@@ -90,8 +110,10 @@ function evidence(n, e, config) {
   return { episodeId: visit.id, episodeTs: visit.ts, cpuPeak, checks };
 }
 
-export function reportCoverage(date, notes, episodes, verdicts, config) {
+export function reportCoverage(date, notes, episodes, verdicts, config, queue = []) {
   const index = new Map(episodes.map(e => [e.id, e]));
+  const wanted = new Set(queue.flatMap(f => f.noteIds ?? []));
+  const queueOnly = [];
   const today = verdicts.rows.filter(r => r.date === date);
   const scored = new Set(today.map(r => r.id));
   const explicit = new Set(today.filter(r => r.basis === 'explicit' && r.outcome === 'miss').map(r => r.id));
@@ -109,8 +131,13 @@ export function reportCoverage(date, notes, episodes, verdicts, config) {
     const reported = isDetectorNote(n) && !explicit.has(n.id) &&
       !n.symptoms?.some(k => ['meter-ui', 'meter-false-alarm'].includes(k)) &&
       !acknowledgedDelay(n);
-    if (covered && !reported) continue;
-    rows.push({ id: n.id, covered, reported, ...evidence(n, index.get(n.episodeId), config) });
+    // An explicit meter judgement can already be in the agreement table
+    // while the original episode lacks the measurement needed to debug it.
+    // Retain those checks for the queue without changing coverage totals.
+    const extra = covered && !reported;
+    if (extra && !wanted.has(n.id)) continue;
+    (extra ? queueOnly : rows).push({ id: n.id, covered, reported, ...evidence(n, index.get(n.episodeId), config) });
   }
-  return { date, total: seen.size, represented, unscored: seen.size - represented, rows };
+  return { date, total: seen.size, represented, unscored: seen.size - represented, rows,
+    ...(queueOnly.length && { queueOnly }) };
 }

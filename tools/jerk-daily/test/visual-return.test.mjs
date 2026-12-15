@@ -10,6 +10,46 @@ const row = (data, i) => ({ ...original, build: 'abc1234', frames: 120, id: i + 
 const check = (symptoms, visits, gesture, source = original) =>
   returnMeasurement({ category: 'visual', symptoms }, source, visits.map(row), gesture);
 
+test('a mouse complaint distinguishes dispatch, changed-frame submission and no new movement', () => {
+  const n = { category: 'jerk', hints: { act: 'pointer' }, text: 'The mouse is slow', symptoms: ['slow', 'missed-by-meter'] };
+  const origin = { act: 'drag' };
+  const read = (...visits) => returnMeasurement(n, origin, visits.map(row), gestureOf(n, origin));
+  const receipt = { act: 'drag', dragResponseOnlyMs: { mouse: 90 }, dragResponseOnlyDispatchMs: { mouse: 13 } };
+  const drag = { act: 'drag', dragInputs: ['mouse'], dragSubmitMs: { mouse: 42 }, dragDispatchMs: { mouse: 9 } };
+  const measured = read(receipt, drag);
+  assert.equal(measured.episodeId, 2);
+  assert.match(measured.detail, /42 ms.*9 ms to dispatch, 33 ms after dispatch.*Display time unknown/);
+  assert.equal(measured.responseOnly.dispatchMs, 13);
+  assert.equal(measured.responseOnly.episodeId, 1);
+  assert.equal(read(receipt).episodeId, null);
+  assert.equal(read(receipt, { ...receipt, dragResponseOnlyMs: { mouse: 95 },
+    dragResponseOnlyDispatchMs: undefined }).responseOnly.dispatchMs, undefined);
+  assert.ok(!measured.also.some(m => m.label.includes('counter')));
+});
+
+test('a reported missed jerk checks the skip counter even without the word skip', () => {
+  const visit = { act: 'drag', skipMeter: { mode: 'on', writes: 1, maxWaitMs: 39, account: 8, canvas: 8 } };
+  for (const symptom of ['jerk', 'stutter', 'jitter', 'choppy', 'hitch', 'pause']) {
+    for (const miss of ['missed-by-meter', 'meter-missed-some']) {
+      const m = check([symptom, miss], [visit]);
+      assert.equal(m.label, 'visible skip counter');
+      assert.match(m.detail, /canvas 8.*completed wait 39 ms.*does not establish display time/);
+    }
+  }
+  for (const mode of ['off', 'hidden', 'fullscreen', 'unavailable', 'on']) {
+    const state = { ...visit, skipMeter: { mode, account: 8, writes: 1, maxWaitMs: 35 } };
+    const m = check(['jerk', 'missed-by-meter'], [state]);
+    assert.equal(m.episodeId, null);
+    const context = m.also.find(a => a.label === 'skip counter state at flush');
+    assert.equal(context.episodeId, 1);
+    assert.match(context.detail, /completed wait 35 ms.*Display time unknown/);
+  }
+  for (const symptoms of [['jerk'], ['slow', 'missed-by-meter'], ['simulation-speed', 'jerk', 'missed-by-meter']]) {
+    const m = check(symptoms, [visit]);
+    assert.ok(![m, ...(m.also ?? [])].some(a => a.label.includes('counter')));
+  }
+});
+
 test('drift readings keep the named input, sample count and matching alert through mixed gestures', () => {
   const wheel = { source: 'wheel', driftPx: 5, dxPx: -3, dyPx: 4 };
   const panDrift = { samples: 14, wheelSamples: 6, flagged: 1, maxErrorPx: 99 };

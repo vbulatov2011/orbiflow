@@ -264,7 +264,12 @@ test('pointing while the picture is slow is performance feedback, including an e
   assert.match(r.why, /without a trace identifying the pointer/);
   assert.match(join1(words, [pen], t).why, /labelled this drag pen/);
   const response = join1(words, [{ ...actual, dragResponseOnlyMs: { mouse: 90 } }], t);
-  assert.match(response.why, /no new drag.*submitted a changed frame 90 ms after mouse input.*display time .*unknown/);
+  assert.match(response.why, /no new drag.*mouse input.*90 ms to submission.*timing origin unknown.*display time .*unknown/);
+  const split = join1(words, [{ ...actual, dragInputs: ['mouse'], dragSubmitMs: { mouse: 90 },
+    dragDispatchMs: { mouse: 14 }, dragResponseOnlyMs: { mouse: 51 }, dragResponseOnlyDispatchMs: { mouse: 1 } }], t);
+  assert.match(split.why, /mouse drag response.*14 ms to dispatch, 76 ms after dispatch/);
+  assert.match(split.why, /mouse input.*1 ms to dispatch, 50 ms after dispatch.*no new movement/);
+  assert.equal(split.caught, r.caught);
   assert.doesNotMatch(response.why, /labelled this drag mouse/);
   assert.equal(response.caught, r.caught);
   const missing = join1(words, wrong, t);

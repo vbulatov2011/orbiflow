@@ -115,12 +115,20 @@ function signals(e) {
   return { kinds, readings, details };
 }
 
-// Browser presentation timestamps are supporting evidence. They cannot
-// establish a visual defect, a cause or a number of missed refreshes.
+// Use the overdue repaint boundary in src/page-meter.js. The audit times
+// changes through canvas submission in performance.now() milliseconds.
+// Timing alone cannot establish a visual defect or its cause.
+const METER_MAX_AGE_MS = 250;
 const count = n => Number.isSafeInteger(n) && n >= 0;
 function browserTiming(e) {
   const rows = [], p = e.presentation;
   const meter = skipMeterReading(e.skipMeter);
+  // Only writes started and completed in this episode contribute to
+  // maxWaitMs. The canvas may have caught up or the bar closed by flush.
+  if (meter?.writes > 0 && meter.maxWaitMs >= METER_MAX_AGE_MS) rows.push([
+    `Completed skip counter waits of at least ${METER_MAX_AGE_MS} ms`,
+    `Longest wait in this episode · ${meter.maxWaitMs} ms to canvas submission · display time unknown`,
+  ]);
   if (meter?.pendingMs > 0) rows.push(['Pending skip counter update',
     'At least ' + meter.pendingMs + ' ms' + (meter.pendingFromEarlier ? ' since an earlier episode' : '')]);
   if (meter?.carriedWaitMs > 0) rows.push(['Skip counter submitted in a later episode',

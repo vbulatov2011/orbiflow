@@ -63,6 +63,26 @@ const sectionOf = (h, id) => {
 };
 const css = (h) => h.match(/<style>([\s\S]*?)<\/style>/)[1];
 
+test('the fix queue links each original reading and labels diagnostic exits separately', () => {
+  const s = structuredClone(sample);
+  const [a, b] = s.notes.items;
+  a.episodeId = 42;
+  b.episodeId = 84;
+  s.fixQueue = [{ ...s.fixQueue[0], noteIds: [a.id, b.id] }];
+  s.reportCoverage = { date: s.date, rows: [], queueOnly: [
+    { id: a.id, episodeId: 42, episodeTs: 1797000000000, checks: [{ label: 'mouse drag timing' }] },
+    { id: b.id, reason: 'Review <exit> only', exit: { id: 84, ts: 1797000000010, excluded: 1 },
+      checks: [{ label: 'visible skip counter' }] },
+  ] };
+  const body = () => sectionOf(renderPage({ summary: s, history: sampleHistory, config }), 'fixes');
+  const before = body();
+  assert.match(before, /Original measurements[\s\S]*episode=42[\s\S]*No reading for mouse drag timing/);
+  assert.match(before, /Exit only[\s\S]*episode=84[\s\S]*Review &lt;exit&gt; only[\s\S]*1 skip excluded at exit/);
+  assert.doesNotMatch(before, /<exit>/);
+  s.reportCoverage.date = '2000-01-01';
+  assert.doesNotMatch(body(), /Original measurements/);
+});
+
 test('coverage links the original notes and accepted visits even with no meter groups', () => {
   const s = structuredClone(sample);
   const [a, b] = s.notes.items;
@@ -361,7 +381,7 @@ test('a response with no pointer movement is visible separately even without a m
     const html = renderPage({ summary: { ...sample, recheck: [r] }, history: sampleHistory, config });
     const body = sectionOf(html, 'recheck');
     assert.match(body, episodeId ? /submission 25 ms/ : /No matching return measurement for mouse drag timing yet/);
-    assert.match(body, /episode 91 on 321abcd .*high CPU pressure.*submitted a changed frame 90 ms after mouse input.*no new movement/i);
+    assert.match(body, /episode 91 on 321abcd .*high CPU pressure.*mouse response.*90 ms to submission .*timing origin unknown.*no new movement/i);
     assert.doesNotMatch(body, /drag timing in episode 91/);
   }
 });

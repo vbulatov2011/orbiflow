@@ -15,7 +15,7 @@ import {
   fmtRate, fmtInt, fmtPct, fmtHours, shortDate, longDate, displayView, pageAddress, noteState, noteClock, unseen,
   labTotals, labCost, labDevKey, labMode, settings, rate, targetWords, fmtMs, lagOf, lagWords, leftRunningWords, BASIS_WORDS, withUse,
   recheckCounts, recheckNotLive, recheckUnseeable, whenText, isDetectorNote, costChange, costChanges, tabletLabel, returnPressure, returnReading,
-  isRequest, labNeeds, ghostBand, ghostTargetOf, requestFor, requestUrl, sameSkipRule, popSourceText,
+  isRequest, labNeeds, ghostBand, ghostTargetOf, requestFor, requestUrl, sameSkipRule, popSourceText, queueReadings,
 } from './score.mjs';
 import { withPace, rateOf, FAST } from './lab/cells.mjs';
 
@@ -797,10 +797,20 @@ function fixItem(f, summary, config) {
     earlier.length ? `and your earlier ${earlier.length > 1 ? 'notes' : 'note'} of ${esc(listWords(earlier.map((r) => whenText(r.noteTs, config) ?? 'an earlier day')))}` : null].filter(Boolean).join(' ');
   const kind = f.kind === 'load-check' ? '<span class="chip">repeat at lower load</span>'
     : f.kind === 'detector' ? `<span class="chip">${icon('gray', 14)}detector: make the instrument see it</span>` : '';
+  const originals = queueReadings(summary, f).map(r => {
+    const n = notes.find(n => n.id === r.id);
+    const link = r.exit ? 'Exit only · ' + episodeLink(r.exit.id, r.exit.ts, r.build, config)
+      : episodeLink(r.episodeId, r.episodeTs, r.build, config);
+    const heading = `<a href="#report-${safeId(r.id)}">Note at ${esc(noteClock(n, config) || r.id)}</a>`;
+    const details = r.lines.map(line => `<li>${esc(line)}</li>`).join('');
+    return `<div class="fix-readings">${heading}${link ? ' · ' + link : ''}` +
+      (r.missing ? `<div><b>${esc(r.missing)}</b></div>` : '') +
+      (details ? `<ul class="evidence">${details}</ul>` : '') + '</div>';
+  }).join('');
   return `<li class="fix" data-ss-id="fix-${f.rank}">
 <div class="fix-head"><span class="rank" aria-label="rank ${f.rank}">${f.rank}</span><b>${esc(f.title)}</b></div>
 <div class="meta">${kind}${esc(tabletLabel(f) ?? devLabel(summary, config, f.devKey))} · ${esc(f.view ? displayView(f.view) : 'view unknown')}${addr ? ` · <a href="${esc(addr)}" target="_blank" rel="noopener">open this view</a>` : ''}${answers ? ` · ${answers}` : ''}</div>
-<ul class="evidence">${(f.evidence ?? []).map((e) => `<li>${esc(e)}</li>`).join('')}</ul>
+${originals ? '<h4>Original measurements</h4>' + originals : ''}<ul class="evidence">${(f.evidence ?? []).map((e) => `<li>${esc(e)}</li>`).join('')}</ul>
 <div class="fix-actions"><button type="button" class="copy" data-copy="prompt-${f.rank}">Copy prompt</button><span class="copy-status" role="status" aria-live="polite"></span></div>
 <details><summary>Show the prompt</summary><pre class="prompt" id="prompt-${f.rank}">${esc(f.prompt)}</pre></details>
 </li>`;
@@ -1432,6 +1442,10 @@ td a:hover,td a:focus-visible{text-decoration:underline}
 .up{font-weight:700;margin-left:1px}
 .few{display:block;font-size:10px}
 .fix-head{display:flex;gap:8px;align-items:flex-start}
+.fix h4{font-size:15px;margin:12px 0 0}
+.fix-readings{border-bottom:1px solid var(--border);font-size:14px;padding:0 0 6px;overflow-wrap:anywhere}
+.fix-readings a{display:inline-block;min-height:44px;padding:11px 0}
+.fix-readings .evidence{margin-bottom:2px}
 .rank{flex:none;display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:6px;background:var(--chip);font-weight:700;font-size:13px}
 .evidence{margin:8px 0;padding-left:20px;font-size:13px}
 .evidence li{margin:2px 0}

@@ -181,11 +181,16 @@ annotated.
 - Optional `dragInputs` lists the browser's pointer types (mouse, touch, pen) for drag traces
   that moved or changed the camera. A partial pointer observation contributes only when it reports
   movement within that episode. The list contains no coordinates or identifiers.
-- Optional `dragResponseOnlyMs` keeps the longest delay per pointer type from input to
+- Optional `dragResponseOnlyMs` keeps the longest measured delay per pointer type until
   submission of the first changed pattern frame when a pointer observation has a time but
   zero moves. A recording boundary or a stationary second contact can produce one. This is
   separate from `dragInputs` and `dragSubmitMs`, even when the same pointer type also moved.
   No contact identifiers or coordinates are retained. Display time remains unknown.
+- `dragDispatchMs` and `dragResponseOnlyDispatchMs` optionally carry the wait to
+  dispatch for the same trace row as the corresponding longest submission time.
+  Keep a delay only if it is finite, nonnegative and no greater than that time.
+  Subtract only paired measurements. Missing event timestamps can move the
+  start to dispatch. Older builds sometimes supplied zero in this case.
 - Optional `jetsBackground` retains the last spatial sample's `lumaMean`,
   `lumaStd`, `blackFrac` and the theme at flush on Jets or Fluid. Require
   current-window probes and a populated snapshot. The collector fills unused
@@ -511,10 +516,10 @@ can therefore be at most `partly` caught.
     a signal has high or unknown pressure, a lower-pressure sample without that signal can appear
     in `measurement.comparison`. Each carries its own episode, build, pressure and detail. Neither
     changes `caught`, the original replay or the user's verdict. `dragSubmitMs` keeps the longest
-    measured input-to-first-changed-frame submission by input type, without coordinates or IDs.
+    measured wait for submission of the first changed frame by input type, without coordinates or IDs.
   - For a slow drag with an identified input type, optional `measurement.responseOnly` records
     the longest response with no new movement on that contact across eligible returns. Its
-    `episodeId`, `build`, `input`, `ms` and `load` refer to the receiving window. It cannot
+    `episodeId`, `build`, `input`, `ms`, optional `dispatchMs` and `load` refer to the receiving window. It cannot
     supply a matching gesture or fill in a missing `measurement.episodeId`.
   - Sharpness comparisons require the same recorded zoom and Jets appearance with no reported
     zoom change. They keep the grade at flush separate from the peak spacing. Ghost counts
@@ -679,6 +684,12 @@ Play at ×4 in headless Chrome, read on the page's own meters (DESIGN-v3 §6c, �
   For the original complaint, include its first linked change on main and the status of a
   matching return. Keep the original detector verdict and replay. Coordinate through Orbiflow
   Hub Discussion, with focused checks for individual changes and a shared full run per batch.
+  After ranking, check each queued note against the original visit even if the note
+  already has a meter verdict. Store additional rows in `reportCoverage.queueOnly`
+  and leave the coverage counts alone. The page, copied prompts and Markdown use
+  `queueReadings` for the same day and note IDs. Each merged note keeps its own
+  follow-up, including the iPad model. Keep figure, viewport, Cut, camera response,
+  solver and timing comparisons independent.
   A measured hold or loss in a matching, attended zero-skip replay can give partial evidence
   when stronger findings are absent. Keep that replay as a `timing` item even if a different
   view scored worse. A direct report that the meter missed the problem stays a detector item.
@@ -708,7 +719,8 @@ Summary: `{date, generatedAt, episodes, builds, devices: {<devKey>: DeviceSummar
   Each episode counts once in the first matching category, in order of explicit detector
   alert (including uneven movement), measured warning, browser timing evidence. A group
   links every matching episode, including overlaps. A timing group has `timing: true`.
-  Pending or carried skip updates supply timing evidence only. An episode's pressure
+  Pending or carried skip updates and completed same-window waits of at least
+  250 ms (the meter repaint limit) supply timing evidence only. An episode's pressure
   reading never extends back to a previous episode. Earlier files without `timingOnly`
   or `withCounters` keep their original counts. An explicit presentation
   freeze can coexist with startup or a tab return. Neither rounded bins nor missing
@@ -1119,6 +1131,12 @@ without movement has its own label and cannot time a new drag. A drawn frame or 
 measurement is required. A drag with no input type cannot establish mouse
 response time. A sample by itself supplies no additional verdict. This section
 does not enter the historical comparison file or the agreement score.
+
+When only the gesture differs, a visible fixed-camera Jets sample can supply
+its own measurement if the zoom and viscosity were stable. This does not verify
+scrolling. A directly operated visit that ends on hide or navigation can supply
+an `exit` link and the excluded count for context. It does not supply a visible
+observation, a CPU reading for comparison or a matching return.
 
 The score step writes `summary.verdicts`. The page at `#verdicts` groups it by meter and
 print. Its rows are one (note id, meter) each. The two booleans are the reported visual

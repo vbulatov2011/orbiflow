@@ -9,7 +9,8 @@ import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-moti
 import { panReading } from './pan-drift.mjs';
 import { backgroundReading, sameBackground } from './jets-background.mjs';
 import { loadGroup } from './load-context.mjs';
-import { describeSkipMeter } from './skip-meter.mjs';
+import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
+import { dragSubmission } from './telemetry.mjs';
 import { describeAliasCrops } from './surface-alias.mjs';
 import { param, surfaceOf, surfaceGroup } from './surface-view.mjs';
 import { describeCutBands, matchesCutSelection } from './cut-bands.mjs';
@@ -229,7 +230,10 @@ function* probesFor(n, original, gesture) {
       yield visualProbe(key, original, gesture);
   }
   const play = gesture?.action === 'play' && (jerk || playJump);
-  const counter = (has('skips') || play) && (n.meterMissedClaim || has('missed-by-meter'));
+  // A report of missed jerks may never use the word "skip". Slowness
+  // alone (for example, a slow mouse response) does not name this meter.
+  const counter = (play || ['skips', 'jerk', 'stutter', 'jitter', 'choppy', 'hitch', 'pause'].some(has)) &&
+    (n.meterMissedClaim || has('missed-by-meter') || has('meter-missed-some'));
   if (counter) yield {
     label: 'visible skip counter',
     wait: e => Math.max(e.skipMeter.maxWaitMs ?? 0, e.skipMeter.pendingMs ?? 0),
@@ -239,6 +243,17 @@ function* probesFor(n, original, gesture) {
       if (m?.mode === 'on' && (m.canvas != null || m.pendingMs != null))
         return { detail: describeSkipMeter({ ...m, carriedWaitMs: undefined }) + '. Canvas submission does not establish display time',
           signal: m.pendingMs > 0 || (m.canvas != null && m.canvas < m.account) };
+    },
+  };
+  if (counter) yield {
+    // An earlier update may have completed before the bar was hidden.
+    // Keep the bar state separate from a reading of the visible canvas.
+    label: 'skip counter state at flush', optional: true,
+    wait: e => e.skipMeter.maxWaitMs,
+    read(e) {
+      const m = skipMeterReading(e.skipMeter);
+      if (!m || (m.mode === 'on' && (!m.writes || m.canvas != null || m.pendingMs != null))) return;
+      return { detail: describeSkipMeter({ ...m, carriedWaitMs: undefined }) + '. Display time unknown' };
     },
   };
   if (counter) yield {
@@ -281,7 +296,8 @@ function* probesFor(n, original, gesture) {
     wait: e => e.dragSubmitMs[input],
     read(e) {
       const ms = e.dragSubmitMs?.[input];
-      if (Number.isFinite(ms)) return { detail: `longest wait to submit the first changed picture ${ms} ms` };
+      if (Number.isFinite(ms) && ms >= 0 && ms <= 600000)
+        return { detail: 'longest response · ' + dragSubmission(ms, e.dragDispatchMs?.[input]) + '. Display time unknown' };
     },
   };
   if (!jerk && !playJump) return;
@@ -346,6 +362,8 @@ function selectReading(probe, returns, gesture) {
     const ms = probe.input ? e.dragResponseOnlyMs?.[probe.input] : null;
     if (Number.isFinite(ms) && ms >= 0 && ms <= 600000 && (!responseOnly || ms > responseOnly.ms)) {
       responseOnly = { episodeId: e.id, build: e.build, load: loadGroup(e.loadContext), input: probe.input, ms };
+      const dispatch = e.dragResponseOnlyDispatchMs?.[probe.input];
+      if (Number.isFinite(dispatch) && dispatch >= 0 && dispatch <= ms) responseOnly.dispatchMs = dispatch;
     }
     if (gesture && !probe.independent && !gesture.matches(e)) continue;
     const reading = probe.read(e);

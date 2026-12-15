@@ -18633,3 +18633,57 @@ shared view (`#k=…`) shows the same picture: the part after `#` never reaches
 the server.
 
 **Waiting for his look**: paste https://yaroslavvb.github.io/orbiflow/ in a chat.
+
+## Tue 15 Dec 2026 · Hub #179 · What the original visit actually measured
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+The queue was assembled before the daily report compared each complaint
+with the probes in the selected episode. A note with an explicit meter
+verdict could skip that comparison altogether. Now a missing reading is
+named in the queue, the copied prompt and the daily Markdown.
+
+See each note's telemetry above. The Dec 14 queue in its original order
+still has eight items. Each has at least one missing measurement.
+
+| Report and original episode | What the archive could not answer |
+| --- | --- |
+| n-1214-103203 (15647), n-1214-102714 (15616), n-1214-102640 (15612) | Which pictures the browser displayed, and when the counter updated during Play |
+| n-1214-125927 (15851) | When the counter updated and the pictures appeared |
+| n-1214-222628 (18824) | Dye speed with the camera fixed |
+| n-1214-143224 (16440) | Mouse drag response and browser presentation time |
+| n-1214-204726 (17894) | Counter timing and exact spacing between events. The rounded grid survived at exit |
+| n-1214-091733 (15294), n-1214-091808 (15297) | Whether aligned copies lost figures in these two episodes |
+| n-1214-100751 (15552) | The bounds of the reported pane |
+| n-1214-131537 (15946) | The shape of the highlighted handle ends |
+
+- 0. Swept explicit verdicts, unscored reports, combined symptoms, stale
+  reports, changed settings, hidden exits and mismatched iPad models.
+  The mini passed 339 focused checks across nine files.
+- 1. All 11 notes retain their own episode and follow-up. Six already
+  had a verdict and needed an additional measurement check in the queue.
+- 2. Kept each mouse, touch and pen dispatch delay with the same trace
+  entry as the longest submission delay. A stationary response stays
+  separate. Older zero dispatch times can mean the start was unknown.
+- 4. The report fit the framed Pixel 10, iPad Chrome and laptop widths in
+  Chromium on the mini. Inspected phone and tablet samples.
+- 6. Checked both links per note at each size. Followed the Pixel note,
+  opened its prompt and checked all the measurement sections.
+- 7. The original rankings, 49 reports, 26 represented reports, device
+  scores, meter verdicts and history stayed unchanged.
+- 8. Reused 4,047 saved episodes without collector traffic or new page
+  probes. Removed the obsolete daily allowance wording from prompts.
+- 9. A missing reading names the relevant check. A hidden exit link is
+  labelled separately and never confirms a visible sample.
+- 10. A completed counter update can still have taken at least 250 ms.
+  List such waits under timing. A canvas submission cannot prove display.
+  Fixed-camera readings require stable settings even during a report
+  about fast scrolling.
+- 11. No new hardware, Safari, M5 evaluation or full gate. Changed daily
+  code needs renewed approval for nightly device runs. A measurement
+  missing from an older build cannot be reconstructed from a later one.
+
+**Waiting for his look** in [the private queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes)
+and on [iPad M4, 642 Jets](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593),
+[Pixel 10, 442 Scrolls](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1) and
+[M5, projective Jets](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=jets&visc=1&tc=c2.1_t2.1&v=0.2487456_0.5199442_0.8109169_0.1009821&eye=-0.057_-0.037_1_2.498).

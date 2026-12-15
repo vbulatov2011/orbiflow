@@ -867,7 +867,10 @@ async function runDay(env, { date, steps, mode }) {
         notes: failed('notes') ? null : notes, episodes, config });
       if (!failed('notes') && summary.notes?.items) {
         const C = await part('report-coverage');
-        summary.reportCoverage = C.reportCoverage(date, summary.notes.items, episodes, summary.verdicts, config);
+        summary.reportCoverage = C.reportCoverage(date, summary.notes.items, episodes, summary.verdicts, config, summary.fixQueue);
+        // Ranking is independent of measurements. Once the selected notes
+        // have readings, include them in the saved prompts and Markdown.
+        if (summary.fixQueue?.length) summary.fixQueue = S.fixQueue(summary, config);
       }
       summary.telemetry = telemetryWords();
       summary.run = run;
