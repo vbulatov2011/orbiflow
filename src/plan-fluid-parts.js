@@ -161,17 +161,22 @@ export function hypAnchorCadence(dev, s) {
   return false;
 }
 
+// flatZoomBase's row: the flat zoom window's velocity grid and its most pressure iterations, a phone's and any other
+// device's (its ink grid is the caller's, else 1024 on every device).
+const FLAT_ZOOM_BASE_ROW = Object.freeze([
+  Object.freeze(['phone', Object.freeze({ SIM_RES: 128, PRESSURE_ITERS: 6 })]),
+  Object.freeze(['any', Object.freeze({ SIM_RES: 256, PRESSURE_ITERS: 8 })]),
+]);
+
 /**
  * The flat zoom window's sizes, made once with the window (createFluidZoomGL): its velocity grid, its ink grid (the
- * caller's where it gives one), the ratio of the two, and its most pressure iterations.
+ * caller's where it gives one), the ratio of the two, and its most pressure iterations (FLAT_ZOOM_BASE_ROW).
  */
 export function flatZoomBase(dev, s, out) {
-  const { isPhone } = dev;
   const { dyeRes } = s;
-  const SIM_RES = isPhone ? 128 : 256;
+  const { SIM_RES, PRESSURE_ITERS } = rowOf(dev, FLAT_ZOOM_BASE_ROW);
   const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : 1024;
   const DYE_PER_SIM = DYE_RES / SIM_RES;
-  const PRESSURE_ITERS = isPhone ? 6 : 8;
   out.SIM_RES = SIM_RES;
   out.DYE_RES = DYE_RES;
   out.DYE_PER_SIM = DYE_PER_SIM;
