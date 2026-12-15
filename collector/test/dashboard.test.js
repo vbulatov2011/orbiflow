@@ -214,6 +214,8 @@ function makeMockStore() {
         pacerDiv: 2,
         drawHz: 60,
         firstInteractionMs: 64.2,
+        firstDraw: { inputToHandoffMs: 70, inputToShownMs: null },
+        inputToHandoffMs: 88.2, inputToShownMs: 137,
         tabReturnMs: 185.0,
         govMode: 'auto',
         govGpuClass: 'mid',
@@ -1167,6 +1169,7 @@ async function run() {
           skipMeter: d?.skipMeter, playBoundary: d?.playBoundary, cutBands: d?.cutBands,
           surfaceAliasQueued: d?.surfaceAliasQueued, surfaceAliasChecks: d?.surfaceAliasChecks,
           surfaceAliasRisks: d?.surfaceAliasRisks, firstInteractionMs: d?.firstInteractionMs,
+          firstDraw: d?.firstDraw, inputToHandoffMs: d?.inputToHandoffMs, inputToShownMs: d?.inputToShownMs,
           copyChecks: d?.copyChecks, unalignedChecks: d?.unalignedChecks,
           layoutChecks: d?.layoutChecks, figureChecks: d?.figureChecks,
           visiblePanes: d?.visiblePanes, patternViewportFits: d?.patternViewportFits, surfaceViewportFits: d?.surfaceViewportFits,
@@ -1475,6 +1478,8 @@ async function run() {
     assert.ok(vcText.includes('1.00 → [1.00..2.40] → 2.10'), 'Voice-note context must display zoomRange');
     assert.ok(vcText.includes('dir=-42.5°'), 'Voice-note context must display play.dirDeg');
     assert.ok(vcText.includes('64.2 ms'), 'Voice-note context must display firstInteractionMs');
+    assert.match(vcText, /Handoff · first 70 ms · longest recorded 88.2 ms/);
+    assert.match(vcText, /Browser presentation · first unknown · longest recorded 137 ms/);
     assert.ok(vcText.includes('185.0 ms'), 'Voice-note context must display tabReturnMs');
     assert.ok(vcText.includes('zeroTris=2') && vcText.includes('cuffGap=0.064'), 'Voice-note context must display diagnostics.surface');
     assert.ok(vcText.includes('#ff0080'), 'Voice-note context must display lastPaint ink');
@@ -1795,10 +1800,13 @@ async function run() {
     const compactContext = await page.textContent('#inspector-voice-context');
     for (const reading of ['upper outline · 2/4 crops read · 1 with aliasing risk', 'copy comparisons=0 (0 unaligned)',
       'Both panes visible', 'layout pairs=9, figure checks=173', 'confirmed viewport fits · Pattern 3 · Surface 0',
-      'Zoom changed · final 1.40×', '64.2 ms', 'Pending 61 ms', '6 before', '1/3 sampled joins']) {
+      'Zoom changed · final 1.40×', '64.2 ms', 'Pending 61 ms', '6 before', '1/3 sampled joins',
+      'Handoff · first 70 ms · longest recorded 88.2 ms',
+      'Browser presentation · first unknown · longest recorded 137 ms']) {
       assert.ok(compactContext.includes(reading), reading);
     }
     await captureCompact('#inspector-voice-context', 'dashboard-compact-mobile.png');
+    await captureCompact('#inspector-input-delays', 'input-delays-mobile.png');
     assert.match(await page.textContent('#inspector-body'), /Clocks copy change/);
     assert.equal(await page.textContent('#inspector-load'), loadText);
     assert.equal(await page.textContent('#inspector-pan'), panText);

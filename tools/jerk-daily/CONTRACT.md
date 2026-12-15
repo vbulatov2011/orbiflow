@@ -194,6 +194,9 @@ annotated.
   `start` pairs peak Pattern camera submission time with its recorded dispatch
   wait. `dispatch` preserves a longer initial wait in a different batch.
   `draw` and `last` keep the longest first and last handler-to-draw times.
+  If a different batch has the longest handoff or browser presentation
+  delay, `handoff` and `shown` each keep that delay, its own batch index
+  and that batch's first draw time. The two batches can differ.
   `gap` keeps the largest callback interval and, when available, the event
   spacing and later dispatch delay for that interval. `later` preserves a
   larger measured delay at another batch's longest interval. Missing clocks
@@ -201,6 +204,14 @@ annotated.
   A measured wait of at least 50 ms warrants a browser timing entry. Spacing
   alone never qualifies. A return visit must match pane and route, including
   in a recording whose primary action is a drag.
+- `inputToHandoffMs` and `inputToShownMs` keep the longest recorded waits
+  across the episode. The same fields under `firstDraw` describe the
+  first interaction. Older records may have only that first observation.
+  Explicit null means unknown. Each stage can peak on a different gesture.
+  Review waits of at least 50 ms even when the picture counters are zero.
+  Pattern drag submissions use that threshold too, with separate entries
+  for responses to earlier movement. These timings do not establish the
+  time a picture appeared on screen or change visual alert counts.
 - Optional `panDrift` copies v1 `diagnostics.panDrift` or its compact equivalent. `samples` counts measured
   camera steps, `wheelSamples` counts the wheel subset, `skipped` counts excluded steps and `flagged` counts
   alerts. At the peak `maxErrorPx`, `maxDxPx` and `maxDyPx` are measured minus requested screen coordinates,

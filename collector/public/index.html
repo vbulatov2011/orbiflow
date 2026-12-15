@@ -4804,6 +4804,14 @@
       ].filter(Boolean) : [];
       const firstIntMs = diag.firstInteractionMs !== undefined && diag.firstInteractionMs !== null && Number.isFinite(Number(diag.firstInteractionMs))
         ? Number(diag.firstInteractionMs) : null;
+      const inputDelays = [];
+      for (const [key, label] of [['inputToHandoffMs', 'Handoff'], ['inputToShownMs', 'Browser presentation']]) {
+        const first = diag.firstDraw?.[key];
+        const peak = Object.hasOwn(diag, key) ? diag[key] : ep[key];
+        const valid = ms => Number.isFinite(ms) && ms >= 0 && ms <= 86400000;
+        if (valid(first) || valid(peak)) inputDelays.push(label + ' · first ' +
+          (valid(first) ? first + ' ms' : 'unknown') + ' · longest recorded ' + (valid(peak) ? peak + ' ms' : 'unknown'));
+      }
       const tabRetMs = diag.tabReturnMs !== undefined && diag.tabReturnMs !== null && Number.isFinite(Number(diag.tabReturnMs))
         ? Number(diag.tabReturnMs) : null;
       const jsErrMsgs = Array.isArray(diag.jsErrorMsgs) ? diag.jsErrorMsgs : [];
@@ -4925,7 +4933,10 @@
             <div class="metric-mini"><div class="m-k">Zoom Range</div><div class="m-v mono" style="font-size:12px;">${esc(zoomRangeStr)}</div></div>
             <div class="metric-mini"><div class="m-k">Play Trajectory</div><div class="m-v mono" style="font-size:12px;">${esc(playCtxStr)}</div></div>
             ${paintCtx ? `<div class="metric-mini"><div class="m-k">Last Paint</div><div class="m-v mono" style="font-size:12px;">${paintCtxHtml}</div></div>` : ''}
-            ${firstIntMs !== null ? `<div class="metric-mini"><div class="m-k">First Interaction</div><div class="m-v mono ${firstIntMs >= 45 ? 'sev-warn' : ''}" style="font-size:12px;">${firstIntMs.toFixed(1)} ms</div></div>` : ''}
+            ${firstIntMs !== null ? `<div class="metric-mini"><div class="m-k">First interaction to draw</div><div class="m-v mono ${firstIntMs >= 45 ? 'sev-warn' : ''}" style="font-size:12px;">${firstIntMs.toFixed(1)} ms</div></div>` : ''}
+            ${inputDelays.length ? `<div class="metric-mini" id="inspector-input-delays"><div class="m-k">Input delays</div>
+              <div class="m-v mono" style="font-size:12px;">${inputDelays.map(esc).join('<br>')}</div>
+              <div class="m-k">Peaks can come from different inputs. Actual display time is unknown.</div></div>` : ''}
             ${tabRetMs !== null ? `<div class="metric-mini"><div class="m-k">Tab Return</div><div class="m-v mono ${tabRetMs >= 150 ? 'sev-warn' : ''}" style="font-size:12px;">${tabRetMs.toFixed(1)} ms</div></div>` : ''}
             ${surfCtxStr ? `<div class="metric-mini"><div class="m-k">Surface 3D Mesh</div><div class="m-v mono ${surfHasIssue ? 'sev-crit' : ''}" style="font-size:12px;">${esc(surfCtxStr)}</div></div>` : ''}
           </div>

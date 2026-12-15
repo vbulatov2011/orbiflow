@@ -80,6 +80,74 @@ test('the longest measured waits remain paired even on a shorter interval or fas
   assert.match(describeWheel(r), /later dispatch wait 53 ms/);
 });
 
+// Sweep both routes and panes, peaks in separate or shared batches, the
+// old firstFrameMs clock, missing clocks and corrupt compact summaries.
+test('a faster draw can have the longest handoff or presentation wait', () => {
+  const trace = ['pattern', 'surface'].flatMap(target => ['pan', 'zoom'].flatMap(routed => {
+    const op = routed === 'zoom' ? 'zoom' : 'wheel';
+    const batch = { op, target, routed, events: 1 };
+    return [
+      { ...batch, firstEventDrawMs: 6, inputToHandoffMs: 10, inputToShownMs: 120 },
+      { ...batch, firstEventDrawMs: 12, inputToHandoffMs: 13, inputToShownMs: 19 },
+      { ...batch, firstEventDrawMs: 8, inputToHandoffMs: 72, inputToShownMs: 90 },
+    ];
+  }));
+  const compact = wheelEvidence({ trace });
+  assert.equal(compact.wheelTiming.length, 4);
+  for (const r of compact.wheelTiming) {
+    assert.deepEqual(r.draw, { batch: 2, firstEventDrawMs: 12, inputToHandoffMs: 13, inputToShownMs: 19 });
+    assert.deepEqual(r.handoff, { batch: 3, firstEventDrawMs: 8, inputToHandoffMs: 72 });
+    assert.deepEqual(r.shown, { batch: 1, firstEventDrawMs: 6, inputToShownMs: 120 });
+    assert.equal(wheelWait(r), 120);
+    const text = describeWheel(r);
+    assert.match(text, /handoff 72 ms, first handler to draw 8 ms \(batch 3\)/);
+    assert.match(text, /presentation timestamp 120 ms, first handler to draw 6 ms \(batch 1\)/);
+  }
+  for (const row of [{ trace }, compact, slim({ trace }, config), slim(slim(compact, config), config)]) {
+    assert.equal(JSON.stringify(wheelEvidence(row)), JSON.stringify(compact));
+    assert.deepEqual(noteEvidence(row).wheelTiming, compact.wheelTiming);
+  }
+  const summary = visualAlerts(date, [{ ...e, ...compact }], config);
+  assert.equal(summary.flagged, 0);
+  assert.equal(summary.timingOnly, 1);
+  assert.equal(summary.groups.filter(g => g.label.includes('wheel')).length, 4);
+});
+
+test('a shared peak is described once, including in archived single-draw summaries', () => {
+  const slow = { op: 'wheel', routed: 'pan', events: 1, firstFrameMs: 7, inputToHandoffMs: 50, inputToShownMs: 75 };
+  const [legacy] = measure(slow);
+  assert.equal(legacy.handoff, undefined);
+  assert.equal(legacy.shown, undefined);
+  assert.equal(wheelWait(legacy), 75);
+  assert.equal(wheelWait(measure({ ...slow, inputToShownMs: null })[0]), 50);
+  assert.equal(wheelWait(measure({ ...slow, inputToHandoffMs: null })[0]), 75);
+  const [r] = measure(slow, { ...slow, firstFrameMs: 12, inputToHandoffMs: null, inputToShownMs: null });
+  assert.equal(wheelWait(r), 75);
+  assert.equal(r.events, 2);
+  assert.equal(r.batches, 2);
+  const text = describeWheel(r);
+  assert.match(text, /handoff 50 ms, .*timestamp 75 ms, first handler to draw 7 ms \(batch 1\)/);
+  assert.equal(text.match(/batch 1/g).length, 1);
+  assert.deepEqual(wheelEvidence({ wheelTiming: [r] }).wheelTiming, [r]);
+});
+
+test('a stage wait requires its own valid draw and batch', () => {
+  const fast = { op: 'wheel', routed: 'zoom', events: 1, firstEventDrawMs: 10 };
+  const [base] = measure(fast, fast);
+  for (const invalid of [9, -1, 600001, NaN, Infinity, '100', null]) {
+    const [r] = measure(fast, { ...fast, inputToHandoffMs: invalid, inputToShownMs: invalid });
+    assert.deepEqual(r, base);
+  }
+  assert.deepEqual(measure({ ...fast, firstEventDrawMs: null, firstFrameMs: 3, inputToShownMs: 78 }), []);
+  for (const patch of [{ batch: 0 }, { batch: 3 }, { batch: 1 }, { firstEventDrawMs: 11 }, { firstEventDrawMs: null }]) {
+    const shown = { batch: 2, firstEventDrawMs: 5, inputToShownMs: 77, ...patch };
+    assert.deepEqual(wheelEvidence({ wheelTiming: [{ ...base, shown }] }).wheelTiming, [base]);
+  }
+  const handoff = { batch: 2, firstEventDrawMs: 5, inputToHandoffMs: 66 };
+  const shown = { batch: 2, firstEventDrawMs: 6, inputToShownMs: 77 };
+  assert.deepEqual(wheelEvidence({ wheelTiming: [{ ...base, handoff, shown }] }).wheelTiming, [base]);
+});
+
 test('missing, cancelled, impossible, duplicated and private fields cannot turn into timing evidence', () => {
   for (const patch of [{ cancelled: true }, { events: 0 }, { events: 1.5 }, { target: 'menu' },
     { op: 'drag' }, { op: 'zoom' }, { routed: 'private' }]) assert.deepEqual(measure({ ...step, ...patch }), []);

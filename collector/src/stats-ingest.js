@@ -1592,20 +1592,29 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   };
   const cleanCursorRange = sanitizeCursorRange(raw.cursorRange ?? diagRaw.cursorRange);
   const fdSrc = isPlainObject(diagRaw.firstDraw) ? diagRaw.firstDraw : (isPlainObject(raw.firstDraw) ? raw.firstDraw : (isPlainObject(diagRaw.latency) ? diagRaw.latency : (isPlainObject(raw.latency) ? raw.latency : {})));
-  const cleanFirstDraw = {};
-  const addNullableLatency = (destKey, ...sources) => {
+  // A later swipe can take longer than the first interaction, or supply
+  // a timestamp the first interaction never received. Keep both clocks.
+  const cleanFirstDraw = {}, episodeLatency = {};
+  const addNullableLatency = (out, destKey, ...sources) => {
     for (const [obj, key] of sources) {
       if (obj && isPlainObject(obj) && (key in obj)) {
-        cleanFirstDraw[destKey] = parseNullableMs(obj[key], 86400000);
+        out[destKey] = parseNullableMs(obj[key], 86400000);
         return;
       }
     }
   };
-  addNullableLatency('inputToDrawMs', [fdSrc, 'inputToDrawMs'], [fdSrc, 'firstDrawMs'], [diagRaw, 'inputToDrawMs'], [diagRaw, 'firstDrawMs'], [raw, 'inputToDrawMs'], [raw, 'firstDrawMs']);
-  addNullableLatency('inputToHandoffMs', [fdSrc, 'inputToHandoffMs'], [fdSrc, 'inputToHandoverMs'], [diagRaw, 'inputToHandoffMs'], [diagRaw, 'inputToHandoverMs'], [raw, 'inputToHandoffMs'], [raw, 'inputToHandoverMs']);
-  addNullableLatency('inputToShownMs', [fdSrc, 'inputToShownMs'], [diagRaw, 'inputToShownMs'], [raw, 'inputToShownMs']);
-  addNullableLatency('firstEventLatencyMs', [fdSrc, 'firstEventLatencyMs'], [fdSrc, 'firstEventDrawMs'], [diagRaw, 'firstEventLatencyMs'], [diagRaw, 'firstEventDrawMs'], [raw, 'firstEventLatencyMs'], [raw, 'firstEventDrawMs']);
-  addNullableLatency('lastEventLatencyMs', [fdSrc, 'lastEventLatencyMs'], [fdSrc, 'lastEventDrawMs'], [fdSrc, 'firstDrawLastEventMs'], [diagRaw, 'lastEventLatencyMs'], [diagRaw, 'lastEventDrawMs'], [raw, 'lastEventLatencyMs'], [raw, 'lastEventDrawMs']);
+  addNullableLatency(cleanFirstDraw, 'inputToDrawMs', [fdSrc, 'inputToDrawMs'], [fdSrc, 'firstDrawMs'], [diagRaw, 'inputToDrawMs'], [diagRaw, 'firstDrawMs'], [raw, 'inputToDrawMs'], [raw, 'firstDrawMs']);
+  addNullableLatency(cleanFirstDraw, 'inputToHandoffMs', [fdSrc, 'inputToHandoffMs'], [fdSrc, 'inputToHandoverMs'],
+    [diagRaw, 'firstInteractionToHandoffMs'], [raw, 'firstInteractionToHandoffMs']);
+  addNullableLatency(cleanFirstDraw, 'inputToShownMs', [fdSrc, 'inputToShownMs'],
+    [diagRaw, 'firstInteractionToShownMs'], [raw, 'firstInteractionToShownMs']);
+  addNullableLatency(cleanFirstDraw, 'firstEventLatencyMs', [fdSrc, 'firstEventLatencyMs'], [fdSrc, 'firstEventDrawMs'], [diagRaw, 'firstEventLatencyMs'], [diagRaw, 'firstEventDrawMs'], [raw, 'firstEventLatencyMs'], [raw, 'firstEventDrawMs']);
+  addNullableLatency(cleanFirstDraw, 'lastEventLatencyMs', [fdSrc, 'lastEventLatencyMs'], [fdSrc, 'lastEventDrawMs'], [fdSrc, 'firstDrawLastEventMs'], [diagRaw, 'lastEventLatencyMs'], [diagRaw, 'lastEventDrawMs'], [raw, 'lastEventLatencyMs'], [raw, 'lastEventDrawMs']);
+  // Historical clients sometimes supplied only firstDraw. Fall back per
+  // field on absence alone. Explicit null still means unmeasured.
+  addNullableLatency(episodeLatency, 'inputToHandoffMs', [diagRaw, 'inputToHandoffMs'], [diagRaw, 'inputToHandoverMs'],
+    [raw, 'inputToHandoffMs'], [raw, 'inputToHandoverMs'], [cleanFirstDraw, 'inputToHandoffMs']);
+  addNullableLatency(episodeLatency, 'inputToShownMs', [diagRaw, 'inputToShownMs'], [raw, 'inputToShownMs'], [cleanFirstDraw, 'inputToShownMs']);
   const firstDrawReason = sanitizeStr(
     fdSrc.reason ?? fdSrc.missingReason ?? diagRaw.firstInteractionMissingReason ?? raw.firstInteractionMissingReason ?? diagRaw.firstDrawReason ?? diagRaw.firstInteractionReason ?? raw.firstDrawReason ?? raw.firstInteractionReason ?? '',
     64
@@ -1696,8 +1705,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(cleanCursorRange ? { cursorRange: cleanCursorRange } : {}),
     ...(hasFirstIntKey ? { firstInteractionMs } : {}),
     ...(hasFirstDraw ? { firstDraw: cleanFirstDraw } : {}),
-    ...('inputToHandoffMs' in cleanFirstDraw ? { inputToHandoffMs: cleanFirstDraw.inputToHandoffMs } : {}),
-    ...('inputToShownMs' in cleanFirstDraw ? { inputToShownMs: cleanFirstDraw.inputToShownMs } : {}),
+    ...episodeLatency,
     ...(hasMin1sFpsKey ? { min1sFps } : {}),
     ...(verySlowFrames !== null ? { verySlowFrames } : {}),
     ...(stallCount !== null ? { stallCount } : {}),

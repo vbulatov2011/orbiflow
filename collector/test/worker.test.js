@@ -4660,6 +4660,8 @@ test('GPU attribution needs two complete counts and no presentation evidence on 
     { causes: { gpu: 50, clock: 1 }, skipBreakdown: { gpuBackpressure: 50 } },
     { causes: { gpu: 50 }, skipBreakdown: { gpuBackpressure: 50, cpuJs: 1 } },
     { shownLatencyMs: 8 }, { maxShownLateMs: 7 }, { inputToShownMs: 10 },
+    { diagnostics: { inputToShownMs: null, firstDraw: { inputToShownMs: 0 } } },
+    { diagnostics: { inputToShownMs: 12, firstDraw: { inputToShownMs: null } } },
     { stood: { ...base.stood, presentation: { pairs: 300, ms: 5025, held: 1, lost: 0 } } },
     { skips: 0, causes: { gpu: 0 }, skipBreakdown: { gpuBackpressure: 0 } },
   ];
@@ -6084,6 +6086,59 @@ test('detector queries select exact episodes in list, summaries, agent briefs an
     assert.equal((await read('/api/episodes?anomalyKind=' + condition)).total, 0, condition);
   }
   assert.equal((await read('/api/episodes?anomalyKind=visual-stall&device=screen&onlySkips=1')).total, 1);
+});
+
+test('episode input peaks survive separately from first draw on full, compact, export and agent reads', async () => {
+  const { now, env, sqlite, worker } = makeTestEnv();
+  const read = async path => (await callApi(worker, env, path)).json();
+  const text = async path => (await callApi(worker, env, path)).text();
+  const inputs = [
+    { diagnostics: { inputToHandoffMs: 88, inputToShownMs: 137,
+      firstDraw: { inputToHandoffMs: 7, inputToShownMs: null } } },
+    { diagnostics: { inputToHandoffMs: null, inputToShownMs: 0,
+      firstDraw: { inputToHandoffMs: 6, inputToShownMs: 0 } } },
+    { inputToHandoverMs: 19, inputToShownMs: 26 },
+    { firstDraw: { inputToHandoverMs: 0, inputToShownMs: 10 } },
+    { diagnostics: { inputToHandoffMs: 30, firstInteractionToHandoffMs: 4, firstInteractionToShownMs: 8 } },
+    { diagnostics: { inputToShownMs: -1, firstDraw: { inputToShownMs: 5 } } },
+    {},
+    {},
+  ];
+  const episodes = inputs.map((input, i) => ({
+    ts: now - (i + 1) * 1000, app: 'orbiflow', deviceId: 'input-test', sig: '3333',
+    chart: 'disc', print: 'jets', skips: 0, frames: 80, ...input,
+    ...(i === 0 && { anomalies: [{ kind: 'partial-blank', topBlackFrac: 0.85 }] }),
+  }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  assert.equal(ids.length, inputs.length);
+  // Legacy stored row without a top-level field bypasses ingest.
+  sqlite.prepare('UPDATE episodes SET diagnostics_json = ? WHERE id = ?')
+    .run('{"firstDraw":{"inputToShownMs":32}}', ids[6]);
+  const timings = e => [e.inputToHandoffMs, e.inputToShownMs, e.firstDraw?.inputToHandoffMs, e.firstDraw?.inputToShownMs];
+  const expected = [
+    [88, 137, 7, null], [null, 0, 6, 0], [19, 26, undefined, undefined], [0, 10, 0, 10],
+    [30, 8, 4, 8], [undefined, null, undefined, 5], [undefined, 32, undefined, 32],
+    [undefined, undefined, undefined, undefined],
+  ];
+  for (const path of ['/api/episodes', '/api/episodes?compact=1', '/api/export?format=json']) {
+    const { episodes: rows } = await read(path);
+    const ordered = ids.map(id => rows.find(e => e.id === id));
+    assert.deepEqual(ordered.map(timings), expected, path);
+    assert.equal(ordered[2].firstDraw, undefined, path);
+  }
+  const detail = await read('/api/episodes/' + ids[0]);
+  assert.deepEqual(timings(detail.diagnostics), expected[0]);
+  const agent = (await read('/agent.json?app=orbiflow')).recentAnomalyEpisodes[0];
+  assert.deepEqual(timings({ ...agent.metrics, firstDraw: agent.firstDraw }), expected[0]);
+  const csv = await text('/api/export?format=csv');
+  assert.match(csv, /,inputToHandoffMs,inputToShownMs,firstDraw\.inputToHandoffMs,firstDraw\.inputToShownMs,/);
+  assert.match(csv, /,88,137,7,,/);
+  assert.match(csv, /,,0,6,0,/);
+  for (const path of ['/api/episodes/' + ids[0] + '?format=md', '/agent.md?app=orbiflow', '/api/export?format=md']) {
+    assert.match(await text(path), /input to handoff 88 ms, input to shown 137 ms/, path);
+  }
 });
 
 test('visible panes survive full, compact and export reads independently of the selected tab and drawing', async () => {

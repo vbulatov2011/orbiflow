@@ -174,6 +174,16 @@ Use this reading before trying to infer visibility from the selected tab,
 the address or the screen width. The episode's own viewport (`vp`) and pixel
 ratio (`dpr`) take precedence over the device's most recent measurements.
 
+`diagnostics.inputToHandoffMs` and `diagnostics.inputToShownMs` report
+the longest recorded input waits for handoff and browser presentation.
+Each can come from a different input. The same keys in `diagnostics.firstDraw`
+belong to the first interaction. Full and compact responses expose the
+two episode fields and the first pair under `firstDraw`. When an older
+client omitted a peak, the first observation can be the only available
+reading. An explicit null stays unknown. Records collected before this
+change can have the first observation in both places. These clocks alone
+cannot tell when a picture reached the physical display.
+
 `surfaceView` names the visible drawing. Cut, Zip and Unfold put the figure in front
 while the address can still store a different `sv` selection. A `surface-view`
 boundary belongs to the drawing that just ended. Older episodes can contain

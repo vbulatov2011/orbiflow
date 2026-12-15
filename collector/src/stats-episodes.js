@@ -422,9 +422,11 @@ export const COMPACT_EPISODE_SELECT = `
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
-         + (CASE WHEN json_type(diagnostics_json, '$.inputToHandoffMs') IS NOT NULL OR json_type(diagnostics_json, '$.firstDraw.inputToHandoffMs') IS NOT NULL THEN 4 ELSE 0 END)
-         + (CASE WHEN json_type(diagnostics_json, '$.inputToShownMs') IS NOT NULL OR json_type(diagnostics_json, '$.firstDraw.inputToShownMs') IS NOT NULL THEN 8 ELSE 0 END)
+         + (CASE WHEN json_type(diagnostics_json, '$.inputToHandoffMs') IS NOT NULL THEN 4 ELSE 0 END)
+         + (CASE WHEN json_type(diagnostics_json, '$.inputToShownMs') IS NOT NULL THEN 8 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.visiblePanes') IS NOT NULL THEN 16 ELSE 0 END)
+         + (CASE WHEN json_type(diagnostics_json, '$.firstDraw.inputToHandoffMs') IS NOT NULL THEN 32 ELSE 0 END)
+         + (CASE WHEN json_type(diagnostics_json, '$.firstDraw.inputToShownMs') IS NOT NULL THEN 64 ELSE 0 END)
        ) ELSE NULL END AS compact_diag_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND (diagnostics_json LIKE '%"metricVersion"%' OR diagnostics_json LIKE '%"telemetryVersion"%') AND json_valid(diagnostics_json)
        THEN CAST(COALESCE(json_extract(diagnostics_json, '$.metricVersion'), json_extract(diagnostics_json, '$.telemetryVersion')) AS INTEGER) ELSE 1 END AS metric_version,
@@ -441,7 +443,8 @@ export const COMPACT_EPISODE_SELECT = `
 function annotateGpuEstimates(ep, breakdown) {
   const gpu = ep.causes?.gpu;
   if (!(gpu > 0) || ep.causes.unknown || breakdown?.gpuBackpressure !== gpu || breakdown.unknown || ep.by !== 'handover' ||
-      ep.stood?.presentation || ep.inputToShownMs != null || ep.shownLatencyMs > 0 || ep.maxShownLateMs > 0 ||
+      ep.stood?.presentation || ep.inputToShownMs != null || Number.isFinite(ep.firstDraw?.inputToShownMs) ||
+      ep.shownLatencyMs > 0 || ep.maxShownLateMs > 0 ||
       ep.causes['shown-held'] || ep.causes['shown-lost'] || ep.causes.screen || breakdown.displayExternal) return;
   for (const counts of [ep.causes, breakdown]) {
     const values = Object.values(counts);
@@ -697,14 +700,15 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (typeof d[11] === 'number') base.longTasks = d[11];
         if (typeof d[12] === 'number') base.maxLongTaskMs = d[12];
         if (flags & 2) base.firstInteractionMs = typeof d[13] === 'number' ? d[13] : null;
-        if (flags & 4) {
-          const ho = typeof d[14] === 'number' ? d[14] : (typeof d[15] === 'number' ? d[15] : null);
-          base.inputToHandoffMs = ho;
-        }
-        if (flags & 8) {
-          const sh = typeof d[16] === 'number' ? d[16] : (typeof d[17] === 'number' ? d[17] : null);
-          base.inputToShownMs = sh;
-        }
+        // json_extract returns SQL NULL for both an absent key and JSON
+        // null. Match the full read's fallback only for an absent peak.
+        if (flags & (32 | 64)) base.firstDraw = {};
+        if (flags & 32) base.firstDraw.inputToHandoffMs = Number.isFinite(d[15]) ? d[15] : null;
+        if (flags & 64) base.firstDraw.inputToShownMs = Number.isFinite(d[17]) ? d[17] : null;
+        if (flags & 4) base.inputToHandoffMs = Number.isFinite(d[14]) ? d[14] : null;
+        else if (flags & 32) base.inputToHandoffMs = base.firstDraw.inputToHandoffMs;
+        if (flags & 8) base.inputToShownMs = Number.isFinite(d[16]) ? d[16] : null;
+        else if (flags & 64) base.inputToShownMs = base.firstDraw.inputToShownMs;
         if (d[18] && typeof d[18] === 'object' && !Array.isArray(d[18])) base.skipBreakdown = d[18];
         const load = sanitizeLoadContext(d[19]);
         if (load) base.loadContext = load;
@@ -808,6 +812,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   if (typeof parsedDiag.maxLongTaskMs === 'number' && Number.isFinite(parsedDiag.maxLongTaskMs)) base.maxLongTaskMs = parsedDiag.maxLongTaskMs;
   if ('firstInteractionMs' in parsedDiag) base.firstInteractionMs = typeof parsedDiag.firstInteractionMs === 'number' && Number.isFinite(parsedDiag.firstInteractionMs) ? parsedDiag.firstInteractionMs : null;
   const firstDrawObj = parsedDiag.firstDraw && typeof parsedDiag.firstDraw === 'object' ? parsedDiag.firstDraw : null;
+  if (firstDrawObj) base.firstDraw = firstDrawObj;
   if (('inputToHandoffMs' in parsedDiag) || (firstDrawObj && ('inputToHandoffMs' in firstDrawObj))) {
     const v = ('inputToHandoffMs' in parsedDiag) ? parsedDiag.inputToHandoffMs : firstDrawObj.inputToHandoffMs;
     base.inputToHandoffMs = typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -834,7 +839,6 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     ...(parsedDiag.causeCounts ? { causeCounts: parsedDiag.causeCounts } : {}),
     ...(parsedDiag.lostRefreshes !== undefined ? { lostRefreshes: parsedDiag.lostRefreshes } : {}),
     ...('firstInteractionMs' in parsedDiag ? { firstInteractionMs: parsedDiag.firstInteractionMs } : {}),
-    ...(parsedDiag.firstDraw ? { firstDraw: parsedDiag.firstDraw } : {}),
     slowNotes: safeJsonParse(row.slow_notes_json, []),
     topStages: safeJsonParse(row.top_stages_json, []),
     skipEvents: safeJsonParse(row.skip_events_json, []),
@@ -1069,8 +1073,16 @@ export function shutterSummary(ep) {
   return Number.isFinite(shutterCoveredPct) && shutterCoveredPct < 100 ? `${shutterCoveredPct}% (reported)` : 'unknown';
 }
 
+export function inputTimingSummary({ inputToHandoffMs, inputToShownMs }) {
+  return [
+    Number.isFinite(inputToHandoffMs) && `input to handoff ${inputToHandoffMs} ms`,
+    Number.isFinite(inputToShownMs) && `input to shown ${inputToShownMs} ms`,
+  ].filter(Boolean).join(', ');
+}
+
 export function formatEpisodeMarkdown(ep) {
   const timing = presentationSummary(ep);
+  const inputTiming = inputTimingSummary(ep);
   const samples = ep.stood?.presentation?.samples || [];
   const iso = new Date(ep.ts).toISOString();
   const startIso = ep.episodeStartTs ? new Date(ep.episodeStartTs).toISOString() : '';
@@ -1117,6 +1129,7 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.metricVersion && ep.metricVersion >= 2 ? [`- **Metric Version:** v${ep.metricVersion} (\`${ep.blankFramesMode || 'window-delta'}\`)`] : []),
     ...(ep.diagnostics && 'firstInteractionMs' in ep.diagnostics ? [`- **First Interaction:** ${ep.diagnostics.firstInteractionMs === null ? 'null (not observed)' : `${ep.diagnostics.firstInteractionMs} ms`}`] : []),
     ...(ep.diagnostics?.firstDraw ? [`- **First Draw Latency:** ${Object.entries(ep.diagnostics.firstDraw).map(([k, v]) => `${k}=${v === null ? 'null' : v}`).join(', ')}`] : []),
+    ...(inputTiming ? [`- **Episode input timing** · ${inputTiming}. Older records may cover only the first interaction.`] : []),
     ...(ep.diagnostics?.lostRefreshes !== undefined ? [`- **Lost Refreshes:** ${ep.diagnostics.lostRefreshes}`] : []),
     ...(ep.diagnostics?.tabReturnMs !== undefined ? [`- **Tab Return:** ${ep.diagnostics.tabReturnMs} ms`] : []),
     `- **Producer** · ${ep.producer || 'unmarked'}`,

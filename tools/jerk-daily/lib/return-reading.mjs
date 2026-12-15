@@ -11,6 +11,7 @@ import { backgroundReading, groundReading, sameBackground } from './jets-backgro
 import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
 import { dragSubmission } from './telemetry.mjs';
+import { inputStages, inputWait, inputDetail } from './input-latency.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
 import { describeClock, frameClockOf, lateStarts } from './frame-clock.mjs';
 import { describeAliasCrops } from './surface-alias.mjs';
@@ -375,12 +376,12 @@ function* probesFor(n, original, gesture) {
     },
   };
   const input = gesture?.input;
-  if (input && has('slow')) yield {
-    label: input + ' drag timing', input,
+  if (input && (has('slow') || jerk)) yield {
+    label: input + ' drag timing', input, optional: !has('slow'),
     wait: e => e.dragSubmitMs[input],
     read(e) {
       const ms = e.dragSubmitMs?.[input];
-      if (Number.isFinite(ms) && ms >= 0 && ms <= 600000)
+      if (allowsPane(e, 'pattern') && Number.isFinite(ms) && ms >= 0 && ms <= 600000)
         return { detail: 'longest response · ' + dragSubmission(ms, e.dragDispatchMs?.[input]) + '. Display time unknown' };
     },
   };
@@ -410,6 +411,16 @@ function* probesFor(n, original, gesture) {
         detail: timingEvidence(p, { forReturn: true }),
         signal: p.held > 0 || p.lost > 0,
       };
+    },
+  };
+  // Keep the two peaks independent. A slow handoff and a late browser
+  // timestamp need not describe the same input, or even the same visit.
+  for (const [key, stage] of inputStages) yield {
+    label: 'input to ' + stage, wholeVisit: true, optional: true,
+    wait: e => inputWait(e, key),
+    read(e) {
+      const detail = inputDetail(e, key, stage);
+      if (detail) return { detail: detail + '. Whole recording, gesture and display time unknown' };
     },
   };
   // A recording without a complete pair cannot fill the reading above
@@ -467,7 +478,7 @@ function selectReading(probe, returns, gesture) {
     if (e.id == null || !visibleReading(e) || (!(e.frames > 0) && !(probe.settled && e.frames === 0)) || e.surfaceMixed) continue;
     // A submission may outlive its input. Keep its own episode and CPU
     // pressure without attributing it to a gesture in another window.
-    const ms = probe.input ? e.dragResponseOnlyMs?.[probe.input] : null;
+    const ms = probe.input && allowsPane(e, 'pattern') ? e.dragResponseOnlyMs?.[probe.input] : null;
     if (Number.isFinite(ms) && ms >= 0 && ms <= 600000 && (!responseOnly || ms > responseOnly.ms)) {
       responseOnly = { episodeId: e.id, build: e.build, load: loadGroup(e.loadContext), input: probe.input, ms };
       const dispatch = e.dragResponseOnlyDispatchMs?.[probe.input];

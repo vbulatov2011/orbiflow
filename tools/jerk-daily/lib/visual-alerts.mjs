@@ -16,6 +16,8 @@ import { allowsPane, allowsSignal, paneUncertainty } from './surface-view.mjs';
 import { slimPresentation, timingEvidence } from './presentation.mjs';
 import { describeClock, frameClockOf, lateStarts } from './frame-clock.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
+import { dragEvidence, dragSubmission } from './drag.mjs';
+import { inputStages, inputWait, inputDetail, INPUT_REVIEW_MS } from './input-latency.mjs';
 import { slimGeneratorMarks } from './generator-marks.mjs';
 
 // Only retained detector names. A timer gap by itself says nothing about
@@ -185,8 +187,28 @@ function browserTiming(e) {
   // Three nominal 60 Hz frame periods warrant a look. A gap between
   // events alone says nothing about a delayed response to either one.
   for (const wheel of wheelEvidence(e).wheelTiming ?? []) {
-    if (wheelWait(wheel) >= 50)
-      rows.push([wheelLabel(wheel) + ' waits of at least 50 ms', describeWheel(wheel)]);
+    if (wheelWait(wheel) >= INPUT_REVIEW_MS)
+      rows.push([wheelLabel(wheel) + ' waits of at least ' + INPUT_REVIEW_MS + ' ms', describeWheel(wheel)]);
+  }
+  const stages = inputStages.filter(([key]) => inputWait(e, key) >= INPUT_REVIEW_MS)
+    .map(([key, label]) => inputDetail(e, key, label));
+  if (stages.length) rows.push(['Input waits of at least ' + INPUT_REVIEW_MS + ' ms',
+    stages.join('. ') + '. Whole recording. Stage peaks can come from different inputs. Display time unknown']);
+  // A released finger can get a response after the report is sealed.
+  // Never credit it to a new drag in the receiving window.
+  const drag = dragEvidence(e);
+  for (const moving of [true, false]) {
+    const times = moving ? drag.dragSubmitMs : drag.dragResponseOnlyMs;
+    const delays = moving ? drag.dragDispatchMs : drag.dragResponseOnlyDispatchMs;
+    const parts = [];
+    for (const [input, ms] of Object.entries(times ?? {})) {
+      if (ms >= INPUT_REVIEW_MS) parts.push(input + ' · ' + dragSubmission(ms, delays?.[input]));
+    }
+    if (!parts.length) continue;
+    const scope = moving ? 'Pattern drag' : 'Pattern response without a new move';
+    rows.push([scope + ' waits of at least ' + INPUT_REVIEW_MS + ' ms',
+      parts.join('. ') + (moving ? '' : '. Input may have started earlier') +
+      (allowsPane(e, 'pattern') ? '' : '. Pattern visibility unconfirmed') + '. Display time unknown']);
   }
   const meter = skipMeterReading(e.skipMeter);
   // Only writes started and completed in this episode contribute to

@@ -41,11 +41,12 @@ function draw(s, batch) {
 
 const last = (s, batch) => validMs(s.lastEventDrawMs) ? { batch, lastEventDrawMs: s.lastEventDrawMs } : undefined;
 
-// The longest callback interval, dispatch wait, submission and first or
-// last draw can all come from different batches. Never add their maxima.
+// A fast first draw can still be handed off or presented much later.
+// Keep each clock paired with that batch's draw. Never add their maxima.
 const metrics = {
   start: [start, 'actualMs'], dispatch: [start, 'ms'], gap: [gap, 'maxGapMs'], later: [gap, 'gapDispatchMs'],
-  draw: [draw, 'firstEventDrawMs'], last: [last, 'lastEventDrawMs'],
+  draw: [draw, 'firstEventDrawMs'], handoff: [draw, 'inputToHandoffMs'], shown: [draw, 'inputToShownMs'],
+  last: [last, 'lastEventDrawMs'],
 };
 
 function add(row, step, compact) {
@@ -96,6 +97,21 @@ export function wheelEvidence(e) {
         row.dispatch?.ms <= row.start.ms) delete row.dispatch;
     if (!row.gap || row.later?.batch === row.gap.batch || row.later?.maxGapMs > row.gap.maxGapMs ||
         row.later?.gapDispatchMs <= row.gap.gapDispatchMs) delete row.later;
+    for (const key of ['handoff', 'shown']) {
+      const peak = row[key], field = metrics[key][1];
+      if (!peak) continue;
+      // The longest draw already carries its own later clocks. A compact
+      // row can supply an extra peak only from another, no slower draw.
+      if (!row.draw || peak.batch === row.draw.batch || peak.firstEventDrawMs > row.draw.firstEventDrawMs ||
+          peak[field] <= row.draw[field]) delete row[key];
+      else row[key] = { batch: peak.batch, firstEventDrawMs: peak.firstEventDrawMs, [field]: peak[field] };
+    }
+    if (row.handoff && row.shown && row.handoff.batch === row.shown.batch &&
+        row.handoff.firstEventDrawMs !== row.shown.firstEventDrawMs) {
+      // Conflicting descriptions of a single batch cannot be paired.
+      delete row.handoff;
+      delete row.shown;
+    }
   }
   // Emit a stable field order even if the first batch had no camera
   // response and later batches supplied measurements. Archive reruns
@@ -114,11 +130,13 @@ export function wheelLabel(r) {
 export function wheelWait(r) {
   // Callback spacing alone can reflect ordinary pauses in the input.
   return Math.max(0, r.start?.ms || 0, r.dispatch?.ms || 0, r.gap?.gapDispatchMs || 0,
-    r.later?.gapDispatchMs || 0, r.start?.actualMs || 0, r.draw?.firstEventDrawMs || 0, r.last?.lastEventDrawMs || 0);
+    r.later?.gapDispatchMs || 0, r.start?.actualMs || 0, r.draw?.firstEventDrawMs || 0, r.last?.lastEventDrawMs || 0,
+    r.draw?.inputToHandoffMs || 0, r.draw?.inputToShownMs || 0,
+    r.handoff?.inputToHandoffMs || 0, r.shown?.inputToShownMs || 0);
 }
 
 export function describeWheel(r) {
-  const { start: s, dispatch: w, gap: g, later, draw: d, last: l } = r;
+  const { start: s, dispatch: w, gap: g, later, draw: d, handoff, shown, last: l } = r;
   const parts = [r.batches + (r.batches === 1 ? ' batch' : ' batches') + ' · ' +
     r.events + (r.events === 1 ? ' event' : ' events')];
   const at = x => r.batches > 1 ? ' (batch ' + x.batch + ')' : '';
@@ -133,6 +151,12 @@ export function describeWheel(r) {
     (d.firstDrawLastEventMs != null ? ', latest handler before that draw ' + d.firstDrawLastEventMs + ' ms earlier' : '') +
     (d.inputToHandoffMs != null ? ', handoff ' + d.inputToHandoffMs + ' ms' : '') +
     (d.inputToShownMs != null ? ', browser presentation timestamp ' + d.inputToShownMs + ' ms' : ''));
+  const pairedDraw = x => ', first handler to draw ' + x.firstEventDrawMs + ' ms' + at(x);
+  const shared = handoff && shown && handoff.batch === shown.batch;
+  const shownWait = shown && 'longest wait for a browser presentation timestamp ' + shown.inputToShownMs + ' ms';
+  if (handoff) parts.push('longest wait for handoff ' + handoff.inputToHandoffMs + ' ms' +
+    (shared ? ', ' + shownWait : '') + pairedDraw(handoff));
+  if (shown && !shared) parts.push(shownWait + pairedDraw(shown));
   if (l) parts.push('last handler to draw up to ' + l.lastEventDrawMs + ' ms' + at(l));
   if (g) parts.push('longest callback gap ' + g.maxGapMs + ' ms' + at(g) +
     (g.gapAtMs != null ? ', ending ' + g.gapAtMs + ' ms into the batch' : '') +

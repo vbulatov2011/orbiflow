@@ -24,7 +24,7 @@ import {
   buildReproUrls,
   isDeltaBlankEpisode,
   detectorTag, observationDetails, generatorMarkSummary, shutterSummary,
-  isSlowOrStalledEpisode, presentationSummary,
+  isSlowOrStalledEpisode, presentationSummary, inputTimingSummary,
   resolveEpisodeMetricVersion,
   rowToEpisode,
 } from './stats-episodes.js';
@@ -1172,6 +1172,7 @@ export function episodesToCsv(episodes) {
     ...GROUND_FIELDS.map(k => 'jetMotion.ground.' + k),
     ...GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k),
     'ghostMovingFrames', 'ghostShutterFrames', 'imageSamples', 'imageSource',
+    'inputToHandoffMs', 'inputToShownMs', 'firstDraw.inputToHandoffMs', 'firstDraw.inputToShownMs',
     'visiblePanes', 'surfaceView', 'vp', 'dpr', 'producer', 'clientIp', 'clientLocation',
   ];
   const lines = [headers.join(',')];
@@ -1250,6 +1251,9 @@ export function episodesToCsv(episodes) {
       ...GENERATOR_MARK_FIELDS.map(k => (ep.generatorMarks ?? ep.fidelity?.generatorMarks)?.[k] ?? ''),
       ep.ghostMovingFrames ?? '', ep.ghostShutterFrames ?? '',
       ep.imageSamples ?? '', ep.imageSource ?? '',
+      ep.inputToHandoffMs ?? '', ep.inputToShownMs ?? '',
+      Number.isFinite(ep.firstDraw?.inputToHandoffMs) ? ep.firstDraw.inputToHandoffMs : '',
+      Number.isFinite(ep.firstDraw?.inputToShownMs) ? ep.firstDraw.inputToShownMs : '',
       ep.visiblePanes || '', ep.surfaceView || '', /^\d+[x×]\d+$/.test(ep.vp) ? ep.vp : '', ep.dpr ?? '',
       ep.producer || '',
       ep.clientIp || '',
@@ -1613,6 +1617,8 @@ export function buildAgentReport({
         centerBlurRatio: 'Center-to-outer fine-sharpness ratio (<0.52 indicates pixelated center relative to corners).',
         blankFrames: 'Window-scoped sampled blank probes (metricVersion >= 2 / window-delta only in totals; legacy v1 cumulative blank_frames rows are kept untouched and reported separately in legacyBlankFrameRows / legacyBlankFramesRawSum).',
         metricVersion: 'Telemetry counter schema version (1 = legacy unversioned; >= 2 = reset-safe window-scoped deltas, conserved primary cause counts, and nullable first-draw latency).',
+        inputToHandoffMs: 'Longest reported input to browser handoff in ms. Older records may cover only the first interaction. firstDraw records the first interaction separately.',
+        inputToShownMs: 'Longest reported input to browser presentation in ms. Older records may cover only the first interaction. The two maxima can come from different gestures.',
         viewSwitchMs: 'Elapsed ms from view/print switch to first rendered frame (>=150ms flags view-switch-stall).',
         anomalyCount: 'Reported detector records per episode, including warnings. Counts can exceed the retained detail samples.',
         transportTrim: 'A trace or size limit shortened this recording. Counts are preserved. Trace and event details may be incomplete.',
@@ -1910,6 +1916,14 @@ function appendMotionEvidence(lines, episodes) {
     }
   }
   append('Jets motion', ep => ep.diagnostics?.jetMotion || ep.jetMotion, jetMotionSummary);
+  append('Input timing', ep => {
+    const m = ep.metrics || ep;
+    return [m, ep.firstDraw].some(t => Number.isFinite(t?.inputToHandoffMs) || Number.isFinite(t?.inputToShownMs)) ? ep : null;
+  }, ep => {
+    const episode = inputTimingSummary(ep.metrics || ep);
+    const first = ep.firstDraw && inputTimingSummary(ep.firstDraw);
+    return [episode && 'episode ' + episode, first && 'first interaction ' + first].filter(Boolean).join(' · ');
+  });
   append('Generator marks', ep => ep.metrics?.generatorMarks ?? ep.generatorMarks ?? ep.fidelity?.generatorMarks, generatorMarkSummary);
   append('Shutter coverage', ep => {
     const m = ep.metrics || ep;

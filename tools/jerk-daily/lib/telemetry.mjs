@@ -12,6 +12,7 @@ import { readPlayBoundary } from './play-boundary.mjs';
 import { tailSkipsOf } from './hidden-tail.mjs';
 export { HIDING_TAIL_MS } from './hidden-tail.mjs';
 import { dragEvidence } from './drag.mjs';
+import { inputLatency } from './input-latency.mjs';
 import { wheelEvidence } from './wheel.mjs';
 import { frameClockOf } from './frame-clock.mjs';
 export { dragSubmission } from './drag.mjs';
@@ -723,6 +724,7 @@ export function slim(raw, config) {
     ...(['glow', 'fill'].includes(r.jetsLook) ? { jetsLook: r.jetsLook } : {}),
     ...panFields(r),
     ...detectorFields(r, dur),
+    ...inputLatency(r),
     ...dragEvidence(r),
     ...wheelEvidence(r),
     ...(frameClock && { frameClock }),

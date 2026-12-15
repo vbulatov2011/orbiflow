@@ -19184,3 +19184,43 @@ The missing measurements from the original visits remain unknown.
 and on the laptop in
 [Cut](<https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&s=aA&tab=surface>).
 
+## Tue 15 Dec 2026 · Hub #179 · Measuring later input delays
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+Daily queue 1, 2, 4 and 5. The Dec 14 notes and replay blocks are
+n-1214-102640, n-1214-102714, n-1214-103203, n-1214-125927,
+n-1214-143224 and n-1214-204726. A quick first response could hide a
+slow later one. The collector kept the first input's handoff and browser
+presentation values in both slots. The daily list also missed delayed
+drag responses unless a note asked about the drag.
+
+- 0. Followed each clock through the logger, collector, full and compact
+  reads, saved rows, review list and return measurements. Exercised
+  mouse, touch and pen, wheel pan and zoom and mixed interactions.
+- 1. Checked both wheel targets, normal and zero counters and page exits.
+  Separate waits retain their own batch and stage.
+- 2. Kept a response without a new move separate from a new drag.
+- 4. Checked desktop and mobile widths in Chromium on the mini. Read the
+  mobile inspector card showing the first wait and the longest recorded.
+- 7. No app or gesture changes. Earlier server records cannot recover
+  peaks the collector discarded.
+- 8. Reused the stored diagnostics and the saved day's recordings.
+  Kept the CPU pressure filter. No performance claim on a loaded host.
+- 10. A synthetic sequence started at 7 ms to handoff and 19 ms to
+  browser presentation. Later waits peaked at 88 and 137 ms on different
+  inputs. Only the browser timing list uses the 50 ms review threshold.
+  Reprocessing 4,047 saved episodes found timing evidence for 299 more
+  episodes across these groups. Six previously lacked any review entry.
+  Detector alerts and picture measurements stayed identical.
+- 11. No M5 evaluation, Safari, physical iPad, Pixel or nightly device run.
+  Daily library changes need renewed approval before scheduled device runs.
+  Remaining browser work includes wheel responses across a view change,
+  pane attribution of delayed callbacks and shortened upload retries.
+
+**Waiting for his look** on the M4 iPad in
+[642 Jets](<https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593>),
+on Pixel 10 in
+[442 Scrolls](<https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1>)
+and in the [private timing list](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
+
