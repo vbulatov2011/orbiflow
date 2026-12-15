@@ -24,24 +24,47 @@
 // What the old lines read of the engine comes in `s`, under the names the old lines had; a flag's or a knob's value and
 // the answer of a call that is no plain fact (`flag('perf.governor')`, `readKnob(…)`) come in `s` too, under a name
 // of their own. In a frame `s` and `out` are records the engine keeps, so that the move allocates nothing.
+//
+// THE ROWS (the levers' wave 3). What the device alone decides is a row: a list of [group, value] pairs, made once at
+// load and frozen, in which the first group that holds the device gives the value, and 'any', which holds every device,
+// ends the list. This module's rows use the group 'phone', the view's phone flag. A fact of `s` is never a group: where
+// a rule reads one, it stands around the row's value as it was written. rowOf reads a row and makes nothing.
 
 import { POWERVR_D_RE } from './device-profile.js';
 
 export const BASE = 'df5c945';
 
+/** Whether a group of this module's rows holds the device: 'phone', the phone's flag. */
+function holds(dev, group) {
+  return group === 'phone' && dev.isPhone;
+}
+
+/** The value a row gives the device: that of its first pair whose group holds the device ('any' holds every one). */
+function rowOf(dev, row) {
+  for (let i = 0; ; i++) {
+    const group = row[i][0];   // (past the row's end row[i] is undefined, and this throws: every row ends in 'any')
+    if (group === 'any' || holds(dev, group)) return row[i][1];
+  }
+}
+
+// base's row: the engine's sizes at its making by the device, a phone's and any other's: the flow grid, the ink grid,
+// the solver's turns and the fold's reflections.
+const BASE_ROW = Object.freeze([
+  Object.freeze(['phone', Object.freeze({ BASE_SIM_RES: 128, DYE_RES_FLAT: 256, PRESSURE_ITERS: 10, MAX_FOLD_STEPS: 28 })]),
+  Object.freeze(['any', Object.freeze({ BASE_SIM_RES: 160, DYE_RES_FLAT: 512, PRESSURE_ITERS: 14, MAX_FOLD_STEPS: 40 })]),
+]);
+
 /**
  * The engine's sizes at its making: the grids, the sphere's faces as reported before its engine exists, the solver's
- * turns and the fold's reflections. By the phone flag alone (createFluidGL's head, before any class is held).
+ * turns and the fold's reflections. By the phone flag alone (createFluidGL's head, before any class is held): BASE_ROW,
+ * and the sphere's two sides, which are facts of `s` (lane D's constants) that the flag picks between as before.
  */
 export function base(dev, s, out) {
   const { isPhone } = dev;
   const { SPHERE_SIM_RES_PHONE, SPHERE_SIM_RES_DESKTOP, SPHERE_DYE_RES_PHONE, SPHERE_DYE_RES_DESKTOP } = s;
-  const BASE_SIM_RES = isPhone ? 128 : 160;
-  const DYE_RES_FLAT = isPhone ? 256 : 512;
+  const { BASE_SIM_RES, DYE_RES_FLAT, PRESSURE_ITERS, MAX_FOLD_STEPS } = rowOf(dev, BASE_ROW);
   const SPHERE_SIM_FACE_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
   const SPHERE_DYE_FACE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
-  const PRESSURE_ITERS = isPhone ? 10 : 14;
-  const MAX_FOLD_STEPS = isPhone ? 28 : 40;
   out.BASE_SIM_RES = BASE_SIM_RES;
   out.DYE_RES_FLAT = DYE_RES_FLAT;
   out.SPHERE_SIM_FACE_RES = SPHERE_SIM_FACE_RES;
