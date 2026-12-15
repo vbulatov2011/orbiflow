@@ -82,6 +82,16 @@ An interim private update can pass the next day's joined typed notes to
 queue. The completed day's scores, history and stored notes stay intact.
 The ordinary daily run picks up the same entries when their day closes.
 
+If a typed report received its ID after the fix shipped, credit the
+original change on a line of its own in the follow-up commit message.
+Use `Answers: n-MMDD-HHMMSS-1 fixed in <sha>` with the report's actual
+ID and the original full commit hash. For an interim page, the matching
+`recheckQueue` item can be supplied as `recheck` on a recent report.
+The link credits the change even while there is no later measurement.
+An unfocused screenshot of zoomed Jets may identify a view to revisit.
+Only a focused return at the same camera, zoom, appearance and color
+settings on the same device and browser qualifies for that check.
+
 ## What runs when
 
 Three launchd jobs on the Intel start everything (see "The schedule" below). All times are Pacific. The Intel only
@@ -420,7 +430,8 @@ The headline at the top is the day in one line, for example
     close it. These fold apart, in gray.
 
   A fix whose commit leaves the note open ("not built", "left to the session that …") is not a fix of it. The headline
-  counts only live fixes that an episode can re-see; "not live yet" ones are shown apart.
+  counts only fixes seen on a device that an episode can re-see. A build
+  with no recorded use has its own group. It may already be deployed.
 - **What you noticed.** The day's notes about the page, with his words, the device, the view, the build, and how far
   behind the newest live build it was at that moment. Each says whether the instruments **caught** it (`yes`,
   `partly`, `no`), or had **no telemetry** at that moment:

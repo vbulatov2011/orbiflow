@@ -8,7 +8,8 @@ import { joinNotes, fringeScale } from '../lib/notes.mjs';
 import { observations } from '../lib/verdicts.mjs';
 import { reportCoverage } from '../lib/report-coverage.mjs';
 import { requestFor, requestsIndex } from '../lib/score.mjs';
-import { linkFixes } from '../lib/recheck.mjs';
+import { linkFixes, recheckQueue } from '../lib/recheck.mjs';
+import { spawnFromHistory } from '../lib/builds.mjs';
 import { readFileSync } from 'node:fs';
 import { renderPage } from '../lib/page.mjs';
 import { returnMeasurement } from '../lib/return-reading.mjs';
@@ -112,6 +113,71 @@ test('typed and spoken reports that share a second retain separate links and fix
   assert.equal(fringeScale(e), 3.706);
 });
 
+test('a later attribution credits the unique earlier display change without borrowing a voice clip', () => {
+  const spoken = { id: id.slice(0, -2), ts, text: 'Feedback for Orbiflow. I see skips.' };
+  const fixed = { sha: 'a'.repeat(40), ts: ts + 10000, body: 'Display change' };
+  const trailer = 'Answers: ' + id + ' fixed in ';
+  const link = (credit, commits = [fixed]) => linkFixes({ notes: [spoken, note], config,
+    commits: [...commits, { sha: 'b'.repeat(40), ts: ts + 20000, body: 'Link ' + id +
+      '\n\nChecks: abcdef1\n\n' + trailer + credit }] });
+  for (const sha of [fixed.sha, fixed.sha.slice(0, 7)]) {
+    assert.deepEqual([...link(sha).keys()], [id]);
+    assert.deepEqual(link(sha).get(id).map(c => c.sha), [fixed.sha]);
+  }
+  for (const bad of ['aaaaaa', 'ccccccc', 'bbbbbbb', 'aaaaaaa\n' + trailer + 'ccccccc'])
+    assert.equal(link(bad).size, 0);
+  assert.equal(link('aaaaaaa', [fixed, { ...fixed, sha: 'aaaaaaab'.padEnd(40, '0') }]).size, 0);
+  for (const time of [ts - 1000, ts + 21000])
+    assert.equal(link('aaaaaaa', [{ ...fixed, ts: time }]).size, 0);
+});
+
+test('an unfocused screenshot supplies only a recheck target, never measurements or pressure', async () => {
+  const base = e.build.padEnd(40, '0'), fix = 'c'.repeat(40), later = 'd'.repeat(40);
+  const commits = [
+    { sha: base, ct: ts / 1000 - 30, subject: 'Initial' },
+    { sha: fix, parents: [base], ct: ts / 1000 + 20, subject: 'Lighting change' },
+    { sha: later, parents: [fix], ct: ts / 1000 + 60, subject: 'Report',
+      body: 'Report\n\nAnswers: ' + id + ' fixed in ' + fix },
+  ];
+  const camera = url + '&v=-34_2_0';
+  const initial = { ...e, url: camera, focused: false, attended: false, jetsLook: 'glow',
+    loadContext: { cpuPeak: 'critical' } };
+  const row = join([initial], { ...note, text: words.replace(url, camera) });
+  const saved = JSON.stringify(row);
+  const next = { ...e, url: camera, jetsLook: 'glow', build: fix.slice(0, 7), id: 11, ts: ts + 30000 };
+  const run = (episodes, notes = [row]) => recheckQueue({ config, notes, episodes, now: ts + 70000, fetch: false,
+    spawnImpl: spawnFromHistory({ commits, main: later }) });
+  const misses = [{ focused: false }, { attended: false }, { act: 'play' }, { hidden: true }, { frames: 0 },
+    { browser: 'Safari' }, { devKey: 'pixel9' }, { chart: 'disc' }, { jetsLook: 'fill' }, { build: e.build },
+    ...['t1', '706', '-34'].map(s => ({ url: camera.replace(s, s === '706' ? '707' : '9') }))];
+  const visits = [initial, ...misses.map((patch, i) => ({ ...next, id: 100 + i, ...patch }))];
+  const [waiting] = await run(visits);
+  assert.equal(waiting.fixSha, fix);
+  assert.equal(waiting.status, 'waiting');
+  assert.equal(waiting.source, 'typed');
+  assert.match(waiting.why, /unfocused/);
+  assert.equal(waiting.link.endsWith(camera), true);
+  assert.ok(!waiting.measurement && !waiting.reSeenLoad && !waiting.returnLoads);
+  const [seen] = await run([...visits, next]);
+  assert.equal(seen.reSeenEpisodeId, 11);
+  assert.equal(seen.followUp.episodeId, 11);
+  assert.equal(seen.measurement.episodeId, 11);
+  assert.doesNotMatch(JSON.stringify(seen), /critical/);
+  const repeated = { ...row, id: id + '0', devKey: next.devKey, ts: next.ts + 500,
+    episodeId: next.id, build: next.build, inspection: undefined };
+  assert.equal((await run([initial, next], [row, repeated]))[0].status, 'reopened');
+  const otherTopic = { ...repeated, text: 'Jets have a new blank spot on #' + camera, symptoms: ['blank'] };
+  assert.equal((await run([initial, next], [row, otherTopic]))[0].status, 're-seen');
+  assert.equal((await run([initial, { ...next, zoom: 4 }], [row, repeated]))[0].status, 'waiting');
+  const [unmeasured] = await run([initial, { ...next, anom: [] }]);
+  assert.equal(unmeasured.measurement.episodeId, null);
+  for (const rows of [[next], [initial, initial, next], [{ ...initial, ts: ts + 3901 }, next],
+    [{ ...initial, url: camera.replace('t1', 't2') }, next], [{ ...initial, focused: true }, next]]) {
+    assert.equal((await run(rows)).length, 0);
+  }
+  assert.equal(JSON.stringify(row), saved);
+});
+
 test('same rounded zoom does not conflate two exact scales on a later return', () => {
   const row = join([e]), next = { ...e, id: 7 };
   const read = x => returnMeasurement(row, e, [x], null);
@@ -135,6 +201,12 @@ test('a private preview leaves earlier totals untouched and disappears when the 
   assert.equal(embedded(html), embedded(prior));
   assert.equal(html.match(/report-n-1215-113958-1/g).length, 1);
   assert.match(html, /Unfocused window · for inspection only/);
+  const fix = { source: 'typed', noteId: id, fixSha: 'a'.repeat(40), fixTs: ts + 100, fixSubject: 'Dye <lighting>' };
+  const withFix = patch => preview([{ ...row, recheck: { ...fix, ...patch } }]);
+  assert.match(withFix({}), /commit\/a{40}".*Dye &lt;lighting&gt;/);
+  assert.equal(embedded(withFix({})), embedded(prior));
+  for (const patch of [{ noteId: id + '0' }, { fixSha: 'not-a-hash' }, { fixTs: ts - 1 }])
+    assert.doesNotMatch(withFix(patch), /Linked change/);
   assert.match(html, /&lt;script&gt;bad/);
   assert.doesNotMatch(html, /<script>bad/);
   summary.date = date;

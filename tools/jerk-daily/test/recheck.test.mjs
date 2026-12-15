@@ -371,7 +371,7 @@ test('recheckQueue: waiting, reopened and re-seen, in that order, each with its 
   const e = by[N.E.id];
   assert.deepEqual([e.status, e.liveTs, e.liveDev], ['waiting', null, null]);
   assert.equal(e.fixCommit, H('f4').slice(0, 8));
-  assert.match(e.why, /not live yet/);
+  assert.match(e.why, /No recorded visit/);
 
   const c = by[N.C.id];
   assert.equal(c.status, 'reopened');

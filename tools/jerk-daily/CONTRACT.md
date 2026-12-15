@@ -504,7 +504,18 @@ can therefore be at most `partly` caught.
     says "not built", "left to …") stays open in the whole message, even where a later line names its time again.
   - `seeable` is false for a live fix still waiting whose view no episode of the window names, on any device: only his
     look can close it. `stats.unseeable` counts them; the headline's count leaves them out.
-  - `liveTs` is the first episode, on any device, whose build holds the fix; null means not live yet.
+  - `liveTs` is the first episode, on any device, whose build holds the fix. Null means
+    no recorded use, which cannot settle whether the engineering change is deployed.
+  - A typed report may cite an earlier change using the dedicated
+    [commit trailer](README.md#typed-reports). It must resolve uniquely in the
+    window between report and attribution. A typed citation has no voice-time fallback.
+  - For an unfocused Jets zoom report with a verified inspection link,
+    revalidate the single episode and any named settings. Only its device,
+    browser, view and settings can identify a return. Require a different
+    focused episode on a build holding the fix, with frames, matching zoom
+    action, camera, scale, appearance and Time + Color selection. The
+    original supplies no pressure, timing, visual signal or score. A
+    return can lack a ridge sample. A shared address alone cannot reopen it.
   - `reSeenEpisodeId`, `reSeenAction` and `reSeenBuild` describe the first attended return.
     It can predate the browser meter when the earliest citation changed the report. For a named
     gesture, `followUp` separately identifies a visible matching action with drawn frames.

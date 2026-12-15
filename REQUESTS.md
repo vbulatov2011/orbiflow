@@ -18860,3 +18860,28 @@ and return checks now use the same per-pane measurements.
   pass. The daily tool change needs fresh approval for nightly device runs.
 
 **Waiting for his look** in M5 Safari on [2∗32 Jets](<https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=2.4_0.25_1_a0&print=jets&tc=g1_c2.0.1&v=0_0.5371458199_0.1239224205_1.560077113&z=1.039&dec=0>) and in the [private queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes).
+
+## Tue 15 Dec 2026 · Hub #179 · n-1215-113958-1 · Rechecking the screenshot
+
+His words and telemetry are in the 11:39:58 screenshot entry above.
+The typed ID came after the [lighting change](https://github.com/yaroslavvb/orbiflow/commit/f1ea1755291ad3331c8f5badd97e9b6ef40d9fcb).
+The report now credits that commit. The unfocused window identifies
+the view to check, with no measurement attributed to the screenshot.
+
+- 0. Tested missing, ambiguous, conflicting and out-of-order commit
+  references and a separate spoken note in the same second.
+- 2. A focused zoom on a matching build can supply a fresh reading.
+  Play and unrelated gestures cannot.
+- 4. Compared the zoom in the saved address down to a thousandth and
+  checked the camera and color settings.
+- 7. The original report still has no attended evidence. Missing use
+  of a particular build says nothing about deployment.
+- 8. Used the existing archive and Git history. No extra calls by the app.
+- 9. Inspected both rows at Pixel 10 and laptop widths in guarded
+  Chromium on the mini. The previous day's embedded scores stayed intact.
+- 10. A link or return alone cannot confirm the effect of the fix.
+  Tested separate cases with and without a new ridge reading.
+- 11. No full suite, M5 evaluation, hardware, iPad, Pixel or Safari run.
+  Daily tool changes need fresh approval for nightly device runs.
+
+**Waiting for his look** on the M5 in [the same Jets view](<https://yaroslavvb.github.io/orbiflow/?debug=1&coi=1#k=*632&print=jets&tc=g1_p6.103254.345012&v=-34.2981895_-31.8187734_0&z=3.706>) with the [report and change](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-113958-1).

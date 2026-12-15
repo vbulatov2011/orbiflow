@@ -17,11 +17,11 @@
 import { pacific } from './day.mjs';
 import { ancestry, buildIdOf, dirtyBuild, fetchMain, git, MAIN_REF, repoDirOf, repoOf, resolveIds } from './builds.mjs';
 import { loadGroup, slimLoad } from './load-context.mjs';
-import { deviceHintsOf, matchesNamedView, NOTE_NAME_WORDS, visibleReading } from './notes.mjs';
-import { gestureOf, returnMeasurement } from './return-reading.mjs';
+import { deviceHintsOf, fringeScale, jetReadingVisible, joinNotes, matchesNamedView, NOTE_NAME_WORDS, visibleReading } from './notes.mjs';
+import { gestureOf, returnMeasurement, sameFringeSettings } from './return-reading.mjs';
 import { appCounted, primaryPage } from './pages.mjs';
 import { annotateAttended, browserOf, deviceModelOf, hasHand, isUserEpisode, watched } from './telemetry.mjs';
-import { sameSurface, surfaceOf } from './surface-view.mjs';
+import { param, sameSurface, surfaceOf } from './surface-view.mjs';
 
 export const KEEP_DAYS = 14;
 export const CITE_SLACK_MIN = 1;
@@ -251,12 +251,22 @@ export function citationsOf(body, { commitTs, config }) {
     out.push(c);
   };
   const text = String(body ?? '').replace(/\r/g, '');
+  // The display fix can precede the ID assigned to a typed report.
+  // A dedicated trailer can point back to it. Scan before deduplicating
+  // mentions, so a reference in the subject cannot claim the fix.
+  const credits = new Map();
+  for (const [, id, sha] of text.matchAll(/^Answers:[ \t]+(n-\d{4}-\d{6}-[1-9]\d*)[ \t]+fixed in[ \t]+([^\n]*)$/gm)) {
+    const value = sha.trim().replace(/\.$/, '');
+    credits.set(id, credits.has(id) && credits.get(id) !== value ? '' : value);
+  }
   // note ids, anywhere
   for (const m of scan(RE.noteId, text)) {
     const mo = +m[1], d = +m[2];
     const y = yearFor(mo, d, ctx);
     if (!validYmd(y, mo, d)) continue;
-    push({ date: ymd(y, mo, d), hm: `${m[3]}:${m[4]}`, id: m[0], quote: null, how: 'id', credit: null });
+    const credit = credits.get(m[0]);
+    if (credit != null && !/^[0-9a-f]{7,40}$/.test(credit)) continue;
+    push({ date: ymd(y, mo, d), hm: `${m[3]}:${m[4]}`, id: m[0], quote: null, how: 'id', credit: credit ?? null });
   }
   const paragraphs = text.split(/\n\s*\n/).filter((p) => p.trim() && !/^\s*Co-Authored-By:/im.test(p.trim().split('\n')[0]));
   const anyAnchor = paragraphs.some((p) => sentencesOf(p).some((s) => [...scan(RE.anchor, maskQuotes(s).text)].length > 0));
@@ -462,9 +472,11 @@ export function linkFixes({ notes, commits, config }) {
     for (const c of cites) {
       let target = commit;
       if (c.credit) {
-        const credited = commits.find((x) => x.sha.startsWith(c.credit.toLowerCase()));
-        if (!credited) continue;          // the fix is a commit outside the window: not this one
-        target = credited;
+        const credited = commits.filter(x => x.sha.startsWith(c.credit.toLowerCase()));
+        if (credited.length !== 1) continue;
+        if (c.id && (credited[0].ts > commit.ts || credited[0].sha === commit.sha ||
+            credited[0].ts < byId.get(c.id)?.ts)) continue;
+        target = credited[0];
       }
       if (c.id && byId.has(c.id)) { add(byId.get(c.id), target, c.how); continue; }
       if (c.id && /-\d{6}-\d+$/.test(c.id)) continue;
@@ -621,6 +633,26 @@ function ipadModel(e) {
   return model === 'M1' || model === 'M4' ? model : null;
 }
 
+// An unfocused screenshot can identify a place to look again, never a
+// baseline. Revalidate the unique pin against the archive and retain only
+// view identity, without the original measurements, load or counters.
+function inspectionTarget(n, episodes, config) {
+  if (n.source !== 'typed' || !n.inspection || n.episodeId != null ||
+      n.hints?.act !== 'zoom' || !n.symptoms?.includes('jets-fringe')) return;
+  const matches = episodes.filter(e => e.id === n.inspection.id);
+  if (matches.length !== 1) return;
+  const [e] = matches;
+  const checked = joinNotes([n], matches, config, { block: false })[0]?.inspection;
+  if (!checked || checked.ts !== n.inspection.ts || checked.build !== n.inspection.build ||
+      !liveEpisode(e, config) || !browserOf(e) || !e.chart || !e.sig || !e.jetsLook ||
+      e.print !== 'jets' || !fringeScale(e) || (e.devKey === 'ipad' && !ipadModel(e))) return;
+  const hash = n.text.match(/#k=[^\s)\]]+/)?.[0]?.replace(/[.,]+$/, '');
+  if (!hash || ['k', 'print', 'v', 'tc', 'p', 'c'].some(key =>
+      param(hash, key) != null && param(hash, key) !== param(e.url, key))) return;
+  const { id, sig, print, chart, mode, url, jetsLook, zoom, devKey } = e;
+  return { id, sig, print, chart, mode, url, jetsLook, zoom, devKey, devModel: ipadModel(e), browser: browserOf(e) };
+}
+
 // The first visit stays in the record. For checking the gesture prefer
 // an observed lower-pressure sample. Unknown load never counts as lower.
 function gestureFollowUp({ action, matches, settled }, visits) {
@@ -766,11 +798,16 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
   const hhmm = (ms) => pacific(ms, config).slice(5);
 
   const items = [];
-  for (const n of fixed) {
-    const original = noteEpisode(n, byId);
+  for (const recorded of fixed) {
+    const target = inspectionTarget(recorded, all, config);
+    // Only this local lookup uses the target. The scored report keeps its
+    // inspection link and no selected episode.
+    const n = target ? { ...recorded, devKey: target.devKey, devModel: target.devModel,
+      episodeId: target.id, browser: target.browser } : recorded;
+    const original = target ?? noteEpisode(n, byId);
     const v = viewOfNote(n, original);
     const dev = devKeys.has(n.devKey) ? n.devKey : null;
-    if (!dev || !v.sig) {
+    if (!dev || !v.sig || (n.inspection && !target)) {
       unplaceable.notes++;
       if (!dev) unplaceable.noDevice++;
       else unplaceable.noView++;
@@ -781,7 +818,11 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     const fix = fixList[0];
     const live = eps.find((e) => holds(e.build, fix.sha)) ?? null;
     // re-seen: the note's device, attended, the note's view, a build holding the fix
-    const returned = e => e.ts > n.ts && isAttended(e) && sameView(e, v) && holds(e.build, fix.sha);
+    const zoom = target && gestureOf(n, target);
+    const sameZoom = e => e && e.id !== target.id && e.frames > 0 && e.focused === true && jetReadingVisible(e) &&
+      zoom.matches(e) && sameFringeSettings(target, e) && param(target.url, 'v') === param(e.url, 'v');
+    const returned = e => e.ts > n.ts && isAttended(e) && sameView(e, v) && holds(e.build, fix.sha) &&
+      (!target || sameZoom(e));
     const visits = epsByDev.get(dev) ?? [];
     const problem = ['visual', 'jerk'].includes(n.category);
     const returns = problem ? visits.filter(returned) : [visits.find(returned)];
@@ -798,13 +839,16 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
       measurement = returnMeasurement(n, original, identified ? returns : [], gesture);
     }
     // reopened: a later complaint on the same device and view, about the same thing, once the fix had reached him
-    const topic = topicWords(n.text);
+    const topicText = note => note.source === 'typed'
+      ? (note.text ?? '').replace(/(?:https?:\/\/|#k=)\S+/gi, '') : note.text;
+    const topic = topicWords(topicText(n));
     let reopenWords = [];
     const reopener = kept.find((m) => {
       if (m.ts <= n.ts || m.id === n.id || m.devKey !== dev || m.category !== n.category || !REASK_CATEGORIES.has(m.category)) return false;
       if (!sameView(viewOfNote(m), v)) return false;
       if (m.build && buildIdOf(m.build) ? !holds(m.build, fix.sha) : !(live && m.ts >= live.ts)) return false;
-      const shared = sharedTopic(topic, m.text);
+      if (target && (!m.symptoms?.includes('jets-fringe') || !returns.some(e => e.id === m.episodeId))) return false;
+      const shared = sharedTopic(topic, topicText(m));
       if (shared.length < TOPIC_MIN) return false;
       reopenWords = shared;
       return true;
@@ -820,15 +864,17 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     let why;
     if (status === 'reopened') why = `his note of ${hhmm(reopener.ts)} on the ${device} asks again about ${view} (${reopenWords.join(', ')}), after the fix reached him`;
     else if (status === 're-seen') why = `opened again on the ${device} at ${hhmm(seen.ts)} in ${view}, on ${seen.build}, which holds the fix`;
-    else if (!live) why = 'the fix is not live yet: no episode on any device ran a build that holds it';
+    else if (!live) why = 'No recorded visit used a build with this change';
     else if (!seeable) why = `live since ${hhmm(live.ts)}; cannot be re-seen: no episode of the last ${days} days, on any device, names the view ${v.sig} (the page names its views otherwise), so only your look can close it`;
     else why = `live since ${hhmm(live.ts)} (first on the ${label(live.devKey, ipadModel(live))}); no attended episode in ${view} on the ${device} on a build that holds it`;
     if (followUp) why += followUp.episodeId == null
       ? `. No matching ${followUp.action} action recorded on a build with the change.`
       : `. Recorded ${followUp.action} in episode ${followUp.episodeId} on ${followUp.build}. Detector accuracy still needs verification.`;
+    if (target) why += (why.endsWith('.') ? '' : '.') + ' Original window unfocused. Only later, focused visits supply measurements.';
     const loads = returnLoads(returns, followUp, measurement);
     items.push({
       noteId: n.id, noteTs: n.ts, notePt: n.pt || pacific(n.ts, config), text: n.text ?? '', category: n.category ?? null,
+      ...(n.source === 'typed' && { source: 'typed' }),
       devKey: dev, view, sig: v.sig, print: v.print, chart: v.chart || null, browser: v.browser || null,
       ...(v.devModel && { devModel: v.devModel }),
       ...(v.mode && { mode: v.mode }), ...(v.decomposing && { decomposing: true }),

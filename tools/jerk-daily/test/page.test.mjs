@@ -294,12 +294,14 @@ test('with the in-use table: a stale build is behind the newest build live when 
   assert.ok(text(sectionOf(h, 'noticed')).includes('how far it was behind the newest build live when you used it'));
 });
 
-test('the fixes waiting for your look count only live ones; those not live yet have a chip of their own', () => {
+test('a missing visit cannot establish whether a fix is deployed', () => {
   const s = clone(sample);
-  s.recheck = [...s.recheck, { ...s.recheck.find((r) => r.status === 'waiting'), noteId: 'n-not-live', liveTs: null }];
+  s.recheck = [...s.recheck, { ...s.recheck.find((r) => r.status === 'waiting'), noteId: 'n-not-live', liveTs: null,
+    why: 'the fix is not live yet: no episode on any device ran a build that holds it' }];
   assert.match(headline(s), /· 5 fixes wait for your look ·/);
   const sec = sectionOf(renderPage({ summary: s, history: sampleHistory, config }), 'recheck');
-  has(text(sec), ['5 waiting', '1 not live yet', 'notes from the last 14 days', 'The gesture and result can still be unknown'], 'the chips');
+  has(text(sec), ['5 waiting', '1 without a recorded visit', 'notes from the last 14 days', 'The gesture and result can still be unknown'], 'the chips');
+  assert.doesNotMatch(text(sec), /not live yet/);
 });
 
 test('the live tile gives graded episodes as the denominator and distinguishes unreported sharpness', () => {

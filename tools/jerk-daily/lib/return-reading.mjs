@@ -109,6 +109,12 @@ function sameTiming(a, b) {
     (!a.jetMotion || a.jetMotion.solver === b.jetMotion?.solver);
 }
 
+export function sameFringeSettings(original, e) {
+  const zoom = fringeScale(original);
+  return !!zoom && fringeScale(e) === zoom && e.jetsLook === original.jetsLook &&
+    param(e.url, 'tc') === param(original.url, 'tc');
+}
+
 function* probesFor(n, original, gesture) {
   const has = s => n.symptoms?.includes(s);
   if (has('tc-tab-jump')) {
@@ -122,8 +128,7 @@ function* probesFor(n, original, gesture) {
         if (!original || n.episodeId !== original.id || original.print !== 'jets' || !jetReadingVisible(e)) return;
         // The zoom can itself be the gesture. Match its end scale and
         // retain the warning that samples may span more than one scale.
-        if (e !== original && (!fringeScale(original) || fringeScale(e) !== fringeScale(original) ||
-            e.jetsLook !== original.jetsLook || param(e.url, 'tc') !== param(original.url, 'tc'))) return;
+        if (e !== original && !sameFringeSettings(original, e)) return;
         return fringeReading(e);
       },
     };

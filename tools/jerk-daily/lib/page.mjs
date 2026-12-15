@@ -458,16 +458,20 @@ function recheckItem(r, summary, config) {
   const live = whenText(r.liveTs, config);
   const seenAt = whenText(r.reSeenTs, config);
   const reopenAt = whenText(r.reopenedBy?.pt ?? r.reopenedBy?.ts, config);
-  const status = r.why ? displayView(r.why)
+  // Older summaries called a build with no recorded visit undeployed.
+  const status = r.why ? displayView(r.why).replace(
+    'the fix is not live yet: no episode on any device ran a build that holds it',
+    'No recorded visit used a build with this change')
     : r.status === 're-seen' ? `opened again${seenAt ? ` ${seenAt}` : ''}, with no later note`
       : r.status === 'reopened' ? `a later note${reopenAt ? ` (${reopenAt})` : ''} named the view again`
-        : r.status === 'waiting' ? `${live ? `live since ${live}; ` : 'not live yet; '}not opened again in that view on that device since` : null;
+        : r.status === 'waiting' ? live ? `First recorded use ${live}. No return on this device in this view yet`
+          : 'No recorded visit used a build with this change' : null;
   const addr = pageAddress(config, r.link);
   const dev = tabletLabel(r) ?? devShort(summary, config, r.devKey);
   const pressure = returnPressure(r);
   return `<li class="recheck" data-ss-id="recheck-${safeId(r.noteId)}">
 <div class="note-head"><span class="chip st-${st.v}">${icon(st.v, 14)}${esc(st.word)}</span><span class="time">${esc(whenText(r.notePt ?? r.noteTs, config) ?? '–')}</span><span class="meta">${esc(dev)} · ${esc(view)}</span></div>
-<blockquote>${esc(r.text)}</blockquote>
+<blockquote>${reportQuote(r, config)}</blockquote>
 <div class="meta">${fix}${status ? ` · ${esc(status)}` : ''}${pressure ? '<br>' + esc(pressure) : ''}</div>
 ${r.measurement ? `<p class="return-reading">${esc(returnReading(r, '\n')).replaceAll('\n', '<br>')}</p>` : ''}
 ${addr ? `<div class="meta"><a href="${esc(addr)}" target="_blank" rel="noopener">open this view${r.devKey && r.devKey !== 'other' ? ` (on the ${esc(dev)}, to re-check it there)` : ''}</a></div>` : ''}
@@ -484,7 +488,7 @@ function recheckSection(summary, config) {
   const unseeable = recheckUnseeable(list);
   const chips = [['waiting', 'waiting'], ['reopened', 'reopened'], ['re-seen', 'revisited']]
     .map(([s, w]) => `<span class="chip st-${RECHECK_STATE[s].v}">${icon(RECHECK_STATE[s].v, 14)}${fmtInt(c[s])} ${w}</span>`).join('')
-    + (notLive ? `<span class="chip st-gray">${icon('gray', 14)}${fmtInt(notLive)} not live yet</span>` : '')
+    + (notLive ? `<span class="chip st-gray">${icon('gray', 14)}${fmtInt(notLive)} without a recorded visit</span>` : '')
     + (unseeable ? `<span class="chip st-gray">${icon('gray', 14)}${fmtInt(unseeable)} cannot be re-seen</span>` : '');
   return `<p class="lede">These changes address notes from the last 14 days. Waiting means the change is live and the tracker has yet to see a return on the same device and view. Revisited means the tracker saw the view again. The gesture and result can still be unknown. A similar later complaint reopens the issue. A build counts as live once one of your devices has used it. If no episode identifies the view, only you can verify the change.</p>
 <div class="chips" data-ss-id="recheck-counts">${chips}</div>
@@ -507,7 +511,7 @@ function recheckLists(list, summary, config) {
   const open = [...reopened, ...waiting.slice(0, RECHECK_OPEN)];
   return [open.length ? ol(open) : '<p class="empty">No live fix waits for your look.</p>',
     fold(waiting.slice(RECHECK_OPEN), `${plural(waiting.length - RECHECK_OPEN, 'older fix', 'older fixes')} waiting`),
-    fold(notLive, `${plural(notLive.length, 'fix', 'fixes')} not live yet`),
+    fold(notLive, `${plural(notLive.length, 'fix', 'fixes')} without a recorded visit`),
     fold(unseeable, `${plural(unseeable.length, 'fix', 'fixes')} no episode can re-see (the view's name is not one the page reports)`),
     fold(seen, `${plural(seen.length, 'view', 'views')} revisited`)].filter(Boolean).join('\n');
 }
@@ -855,9 +859,15 @@ function recentSection(rows, summary, config) {
       episodeLink(pointer.id, pointer.ts, pointer.build, config);
     const status = !link ? 'No verified recording yet' : n.inspection
       ? 'Unfocused window · for inspection only' : 'Linked recording · awaiting the daily check';
+    const fix = n.recheck;
+    const change = link && fix?.noteId === n.id && fix.source === 'typed' &&
+      fix.fixTs >= n.ts && /^[a-f0-9]{40}$/.test(fix.fixSha)
+      ? '<div class="meta">Linked change <a href="https://github.com/yaroslavvb/orbiflow/commit/' +
+        fix.fixSha + '" target="_blank" rel="noopener noreferrer">' + fix.fixSha.slice(0, 8) + '</a> · ' +
+        esc(maskText(fix.fixSubject, config)) + '</div>' : '';
     items.push(`<li class="note" id="report-${safeId(n.id)}"><div class="note-head"><span class="time">${esc(pacific(n.ts, config))} Pacific</span><span class="chip">Typed report</span></div>
 <blockquote>${reportQuote(n, config)}</blockquote>
-<div class="meta">${link ? link + ' · ' : ''}${status}</div></li>`);
+<div class="meta">${link ? link + ' · ' : ''}${status}</div>${change}</li>`);
   }
   return items.length ? '<h3>Reports since the daily cutoff</h3><ul class="notes">' + items.join('') +
     '</ul><h3>Ranked fixes for ' + esc(shortDate(summary.date)) + '</h3>' : '';
