@@ -336,7 +336,7 @@ export function caughtJerk(episodesInWindow, devKey, baselines, options = {}) {
 }
 
 function gradeJerk(episodesInWindow, devKey, baselines, {
-  slow = false, config = null, viewParts = null, noteTs = null, symptoms = null, actHint = null,
+  slow = false, config = null, viewParts = null, noteTs = null, symptoms = null, actHint = null, replay = null,
 } = {}) {
   const eps = (Array.isArray(episodesInWindow) ? episodesInWindow : []).filter((e) => e && typeof e === 'object');
   const frames = eps.reduce((s, e) => s + int(e.frames), 0);
@@ -392,7 +392,11 @@ function gradeJerk(episodesInWindow, devKey, baselines, {
   // Prefer direct motion/stall anomalies first; for non-startup notes, prefer standout skips over incidental lifecycle hitches.
   const primaryAnoms = (startupNote || !over.length) ? anomalies : motionAnomalies;
   if (primaryAnoms.length) {
-    const e = orderedScope.find(x => relevantAnomOf(x).some(k => primaryAnoms.includes(k)));
+    // When the replay already has the nearest alert, use the context
+    // slot for a distinct warning. A repeat alone adds no information.
+    const nearest = orderedScope.find(x => relevantAnomOf(x).some(k => primaryAnoms.includes(k)));
+    const extra = nearest === replay ? primaryAnoms.filter(k => !relevantAnomOf(replay).includes(k)) : [];
+    const e = extra.length ? orderedScope.find(x => relevantAnomOf(x).some(k => extra.includes(k))) : nearest;
     const own = relevantAnomOf(e);
     const kinds = primaryAnoms.filter(k => own.includes(k));
     const more = kinds.length > 1 ? ` (and ${kinds.slice(1).join(', ')})` : '';

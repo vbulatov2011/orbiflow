@@ -154,6 +154,14 @@ test('an anomaly explanation names only detections on its source episode', () =>
     assert.match(r.why, /visual-stall.*zoom-cadence-jerk/);
     assert.doesNotMatch(r.why, /wheel-cadence-jerk/);
     assert.ok(r.anomalies.includes('wheel-cadence-jerk'));
+    const repeat = mk({ id: 29, min: 1, anom: ['zoom-cadence-jerk'] });
+    const selected = caughtJerk([...rows, repeat], 'm5', {}, { noteTs: near.ts, replay: near });
+    assert.equal(selected.sourceId, near.id);
+    assert.equal(selected.why, r.why);
+    assert.equal(selected.otherJerk.id, far.id);
+    assert.match(selected.otherJerk.why, /wheel-cadence-jerk/);
+    assert.doesNotMatch(selected.otherJerk.why, /zoom-cadence-jerk/);
+    assert.equal(caughtJerk([near, repeat], 'm5', {}, { noteTs: near.ts, replay: near }).otherJerk, undefined);
   }
 });
 

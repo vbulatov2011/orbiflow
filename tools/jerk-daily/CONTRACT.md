@@ -284,6 +284,8 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
     still cover the window. With a selected replay in the input, the result
     describes that episode. A different episode that led the window gets its
     own `otherJerk` entry with ID, time, build, motion, finding and optional load.
+    When the replay itself has the nearest alert, this slot can show the closest
+    episode with an additional kind of warning. Repeats alone need no extra link.
 
 ## lib/notes.mjs
 - A pointer motion complaint matches attended movement on the named view and browser. A mouse alone

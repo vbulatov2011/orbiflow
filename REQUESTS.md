@@ -17684,3 +17684,61 @@ late. Those samples cannot rule out overload or prove what was displayed.
 
 **Waiting for his look** at [the private report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#noticed)
 and [442 Scrolls on Pixel 10 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1>).
+
+## Mon 14 Dec 2026, 21:37, spoken · n-1214-213749 · 442 Clocks on the sphere (Hub #154)
+
+> Okay, back to OrbiFlow. I'm looking at, um, Riemann sphere on my computer and I just see something skipping.
+
+**Telemetry**, 21:33 to 21:41 (67 episodes):
+
+- macOS 26 · Chrome 159 · M5 Max, build `637b75e` (Orbiflow), on GitHub Pages: `442` · clocks · riemann, zoom 0.73
+  to 1.65, picture 3572x2948; 22 episodes, 59 skips, 111 pops, ghost 0.55, 55.5 fps (min1s 13.6)@60Hz,
+  i95=17.6/iWorst=383.34ms, workMax=370.34ms, hoMax=16.67ms, gpuQ=88.1ms, slowFrames=53, onsetSkips=6,
+  maxStall=383.3ms, anomalies=13(cold-start-hitch,view-switch-stall,wheel-cadence-jerk); wheel, drag, play,
+  play-dir, tab-return
+- macOS 26 · Chrome 159 · M5 Max, build `637b75e` (Orbiflow), on GitHub Pages: `442` · clocks · plane, zoom 0.35 to
+  0.63, picture 3572x2948; 6 episodes, 25 skips, 1 pop, ghost 1.2, soft, 59.2 fps (min1s 56)@60Hz,
+  i95=17.6/iWorst=33.6ms, workMax=27ms, hoMax=26ms, gpuQ=15.4ms, slowFrames=29, onsetSkips=2,
+  anomalies=2(severe-ghosting,zoom-cadence-jerk); zoom-pinch, tc
+- macOS 26 · Chrome 159 · M5 Max, build `637b75e` (Orbiflow), on GitHub Pages: `4422` · clocks · disc, zoom 1,
+  picture 3572x2948 and 668x656; 7 episodes, 45 skips, 3 pops, 53.5 fps (min1s 44.5)@60Hz,
+  i95=33.33/iWorst=116.67ms, workMax=36.83ms, hoMax=16.2ms, gpuQ=30.2ms, slowFrames=165, onsetSkips=5,
+  anomalies=4(noop-click,cold-start-hitch,cut-band-jagged); noop-click, decompose, cut, slide, tab
+- macOS 26 · Chrome 159 · M5 Max, build `637b75e` (Orbiflow), on GitHub Pages: `442` · jets · plane, zoom 1, picture
+  3572x2948; 3 episodes, 4 skips, 0 pops, 59.3 fps (min1s 58)@60Hz, i95=17.6/iWorst=33.33ms, workMax=27.1ms,
+  hoMax=26.5ms, gpuQ=19.5ms, slowFrames=2, onsetSkips=2, anomalies=1(cold-start-hitch); views-note, print-menu
+- macOS 26 · Chrome 159 · M5 Max, build `637b75e` (Orbiflow), on GitHub Pages: `442` · jets · riemann, zoom 1,
+  picture 3572x2948; 1 episode, 24 skips, 2 pops, ghost 0.44, blurry, 56.5 fps (min1s 38.9)@60Hz,
+  i95=17.5/iWorst=200ms, workMax=35.2ms, hoMax=34.3ms, gpuQ=249.5ms, slowFrames=7,
+  anomalies=3(center-pixelated,moderate-ghosting,wheel-cadence-jerk); wheel
+- macOS 26 · Chrome 159 · M5 Max, build `637b75e` (Orbiflow), on GitHub Pages: `24∞` · jets · disc, zoom 1, picture
+  3572x2948; 5 episodes, 24 skips, 0 pops, ghost 0.9, 56 fps (min1s 44.5)@60Hz, i95=42.5/iWorst=100ms,
+  workMax=30.8ms, hoMax=36.8ms, gpuQ=148.2ms, slowFrames=15, onsetSkips=5,
+  anomalies=4(cold-start-hitch,severe-ghosting,moderate-ghosting); unfold, unfold-scrub, unfold-step, tab
+- and 6 more views
+- nearest to the note: episode 18315 on macOS 26 · Chrome 159 · M5 Max, ended 21:37:47, `442` · clocks · riemann, 3
+  skips and 11 pops in 293 frames, 59.2 fps (min1s 58)@60Hz, i95=17.6/iWorst=33.4ms, workMax=7.67ms, hoMax=8ms,
+  gpuQ=38.3ms, slowFrames=4, onsetSkips=1, anomalies=2(moderate-ghosting,wheel-cadence-jerk). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=442&chart=riemann&print=clocks&marks=0&tc=c4.1.1_t4.1.1&v=2.3576165_-0.2764798_0&ball=0.9569193_-0.0915665_-0.1968286_0.1928198&z=0.732&eye=-0.13_-0.165_1_0.054
+  . Replay: `node tools/repro-episode.mjs 18315`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797313069000&padSec=240&compact=1&limit=200`
+
+**Class.** Several warnings in the same view can come from different gestures.
+The selected wheel episode 18315 had a wheel cadence alert. Episode 18312,
+47 seconds before the note, had both wheel and zoom alerts and 10 skips in
+436 frames. Both reported critical peak CPU pressure. That observation cannot
+identify the cause. The report keeps the second alert with its own link and
+pressure reading, without assigning it to the replay.
+
+- 0. Checked reordered episodes, a nearer repeated warning and a separate kind of alert.
+- 1. The note and queue use the same evidence fields.
+- 7. The replay and the measured events keep their own timestamps.
+- 8. Reused the saved day, with no extra collector traffic.
+- 9. Reused the other-activity label checked at phone, tablet and laptop widths.
+- 10. Checked that both kinds remain visible under their respective episodes.
+- 11. No live device run or claim that the skips have gone. Compare a later
+  visit under lower observed CPU pressure. Updated nightly device code needs approval.
+
+**Waiting for his look** at [442 Clocks on M5 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=442&chart=riemann&print=clocks&marks=0&tc=c4.1.1_t4.1.1&v=2.3576165_-0.2764798_0&ball=0.9569193_-0.0915665_-0.1968286_0.1928198&z=0.732&eye=-0.13_-0.165_1_0.054>)
+and [the daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#noticed).
