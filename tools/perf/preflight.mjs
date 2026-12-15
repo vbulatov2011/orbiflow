@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { parseAdbDevices, parseAndroidLockState } from './bench-android.mjs';
 import { parseDevicectlDevices, parseDevicectlLockState } from './bench-ios.mjs';
 import { resolveChromeBin } from '../lib/playwright.mjs';
+import { readAllowance } from '../jerk-daily/lib/read-allowance.mjs';
 import { maskIdentifier, scrubObject, scrubText } from './privacy.mjs';
 import { extractBuildInfo } from './soj-schema.mjs';
 
@@ -447,12 +448,10 @@ export async function probeTelemetryBudget({ api = DEFAULT_TELEMETRY_API, fetchF
   try {
     const res = await fetchFn(`${String(api).replace(/\/+$/, '')}/api/usage`, ctl ? { signal: ctl.signal } : undefined);
     if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
-    const j = await res.json();
+    const { readShare, ...budget } = readAllowance(await res.json());
     return {
-      ok: true,
-      rowsRead: j.rowsRead ?? j.reads ?? null,
-      limit: j.limit ?? j.dailyLimit ?? 5000000,
-      pct: j.pct ?? (j.rowsRead && j.limit ? Math.round((1000 * j.rowsRead) / j.limit) / 10 : null),
+      ok: true, ...budget,
+      pct: readShare === null ? null : Number((100 * readShare).toPrecision(4)),
     };
   } catch (err) {
     return { ok: false, error: String(err?.message || err).slice(0, 120) };
@@ -503,7 +502,18 @@ export function formatPreflightText(report) {
   }
   if (report.telemetryBudget) {
     const tb = report.telemetryBudget;
-    lines.push(`  telemetry  ${tb.ok ? `${tb.pct ?? '?'}% daily budget (${tb.rowsRead ?? '?'}/${tb.limit ?? '?'})` : `error: ${tb.error}`}`);
+    const reads = n => n.toLocaleString('en-US');
+    const parts = [];
+    if (tb.plan) parts.push(tb.plan);
+    if (tb.pct == null) parts.push('read usage unknown');
+    else {
+      const label = tb.period === 'monthly' ? 'monthly allowance' : 'daily target';
+      const counts = tb.rowsRead != null && tb.limit ? ` (${reads(tb.rowsRead)} of ${reads(tb.limit)} reads)` : '';
+      parts.push(`${tb.pct}% of ${label}${counts}`);
+    }
+    if (tb.monthlyLimit && (tb.period !== 'monthly' || tb.rowsRead == null))
+      parts.push(`${reads(tb.monthlyLimit)} reads per month`);
+    lines.push(`  telemetry  ${tb.ok ? parts.join(' · ') : `error: ${tb.error}`}`);
   }
   return lines.join('\n');
 }

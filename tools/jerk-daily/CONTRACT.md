@@ -77,13 +77,15 @@ part reads a page through this module, never `config.app.pageUrl`, `config.app.r
 A local, append-only store of the worker's raw export rows, so that a run reads its day and the days before it from
 disk, not from the worker, whose daily read budget other sessions share.
 - `syncStore({config, fetchImpl, now, sinceMs?, log?}) -> {fetched, pages, skipped: null|string, readShare, cursorTs}`.
-  - It first reads the budget: `/api/usage` (one row, cached 30 s), else `/api/health`.
+  - It first reads `/api/usage` (one row, cached 30 s), then `/api/health` only as a fallback.
+    The sync and preflight share `lib/read-allowance.mjs`. Prefer today's reads against the daily target,
+    then monthly reads against the monthly allowance, then a reported percentage. Never mix periods.
   - Above `config.telemetry.maxReadShare` (0.9) it asks for at most `config.telemetry.pagesPastShare` pages (8; 0:
     none). When more are left it stops there, answers `skipped: 'read budget at N%'` with the `pages` and rows it took,
     and leaves the cursor as the last complete pass left it.
-  - When neither endpoint answers, the budget is unknown and counts as spent: it fetches nothing and answers
-    `skipped: 'read budget unknown (…)'`.
-  - It pages newest first, with no offset, from the newest stored row less `overlapMin` (15). It goes back to
+  - When neither endpoint gives a reading, use the same page cap and wait 250 ms between pages by default.
+    If the pass stops short, report `skipped: 'read budget unknown (…)'` and preserve the cursor.
+  - It pages newest first, with no offset, from the newest stored row less `overlapMin` (90). It goes back to
     `sinceMs` when the store does not reach that far.
 - `readRange({config, fromMs, toMs, map?}) -> rows` (each id once; `map` slims as it reads).
 - `seedStore({config, file}) -> {added, skipped, cursorTs}` (JSONL of raw rows, or the export's JSON).

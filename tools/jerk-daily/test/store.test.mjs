@@ -216,6 +216,15 @@ test('readBudget: /api/usage first (daily and paid monthly), /api/health fallbac
       plan: 'paid', limits: { rowsReadMonthly: 25000000000 }, month: { rowsRead: 2500000000 },
     } }).fetchImpl, sleepImpl: noWait });
     assert.deepEqual([paidMonthlyOnly.plan, paidMonthlyOnly.period, paidMonthlyOnly.readShare], ['paid', 'monthly', 0.1]);
+    for (const unmatched of [
+      { today: { rowsRead: 123 }, limitsMonthly: { rowsRead: 25_000_000_000 } },
+      { month: { rowsRead: 2_500_000_000 }, limits: { rowsReadDaily: 833_333_333 } },
+      { today: { rowsRead: -1 }, limits: { rowsReadDaily: 833_333_333 } },
+    ]) {
+      const fallback = fakeWorker(() => [], { usage: { plan: 'paid', ...unmatched }, health: usageOf(0.5) });
+      const b = await readBudget({ config, fetchImpl: fallback.fetchImpl, sleepImpl: noWait });
+      assert.deepEqual([b.readShare, b.source], [0.5, 'health']);
+    }
 
     const w = fakeWorker(() => [], { usageStatus: 404, health: usageOf(0.5) });
     const health = await readBudget({ config, fetchImpl: w.fetchImpl, sleepImpl: noWait });

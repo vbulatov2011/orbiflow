@@ -317,14 +317,15 @@ const pct = share => `${Math.round(share * 1000) / 10}%`;
 // ------------------------------------------------------------------------------------------------ fixtures
 // A fetchImpl that answers the telemetry export from DIR/raw-telemetry.json (the export's own envelope, or a bare array
 // of rows): rows with bucketFrom <= ts < bucketTo, newest first, by limit (and offset, for older callers), like the
-// worker. /api/usage answers a budget barely touched (an unknown budget stops a sync); /api/health answers 404.
+// worker. /api/usage answers a paid daily target and monthly allowance. /api/health answers 404.
 export function fixtureFetch(dir) {
   const body = JSON.parse(readFileSync(join(dir, 'raw-telemetry.json'), 'utf8'));
   const rows = Array.isArray(body) ? body : (body.episodes ?? []);
   return async function fetchFixture(url) {
     const u = new URL(String(url));
     if (u.pathname.endsWith('/api/usage')) {
-      return new Response(JSON.stringify({ today: { rowsRead: 0 }, limits: { rowsReadDaily: 5_000_000 } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      return Response.json({ plan: 'paid', today: { rowsRead: 0 },
+        limits: { rowsReadDaily: 833_333_333 }, limitsMonthly: { rowsRead: 25_000_000_000 } });
     }
     if (!u.pathname.endsWith('/api/export')) {
       return new Response(JSON.stringify({ error: 'not found' }), { status: 404, headers: { 'content-type': 'application/json' } });
@@ -465,10 +466,12 @@ async function syncOnce(env, { sinceMs, say }) {
     };
     writeSyncState(dataRoot, { ...state, lastAttemptAt: at, lastOkAt: res.skipped ? state.lastOkAt ?? null : at, lastError: null, last: record });
     if (res.skipped) {
-      const why = res.readShare === null ? `${res.skipped}: nothing fetched (an unknown budget counts as spent)`
-        : `${res.skipped}, over the limit of ${pct(Number(config.telemetry?.maxReadShare) || Store.DEFAULT_MAX_READ_SHARE)}: ${
-          res.pages ? `stopped after ${res.pages} ${res.pages === 1 ? 'page' : 'pages'} (${res.fetched} new rows), with more to fetch` : 'nothing fetched'}`;
-      return { status: 'skipped', detail: why, record };
+      const reason = res.readShare === null ? res.skipped
+        : `${res.skipped}, over the limit of ${pct(Number(config.telemetry?.maxReadShare ?? Store.DEFAULT_MAX_READ_SHARE))}`;
+      const progress = res.pages
+        ? `stopped after ${res.pages} ${res.pages === 1 ? 'page' : 'pages'} (${res.fetched} new rows), with more to fetch`
+        : 'nothing fetched';
+      return { status: 'skipped', detail: `${reason}: ${progress}`, record };
     }
     return { status: 'ok', detail: `${res.fetched} new rows in ${res.pages} ${res.pages === 1 ? 'page' : 'pages'}; ${read}`, record };
   } catch (e) {

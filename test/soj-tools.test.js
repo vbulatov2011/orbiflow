@@ -33,6 +33,8 @@ import {
   parseDevicectlDisplayActive,
   parseDisplayRefreshRates,
   probeAndroidTarget,
+  formatPreflightText,
+  runPreflight,
 } from '../tools/perf/preflight.mjs';
 import {
   extractPrevEditionSummary,
@@ -266,6 +268,36 @@ test('soj-schema.mjs extracts buildId and normalizes all runner formats into scr
   assert.match(digest, /0\/1/);
   assert.match(digest, /offline/);
   assert.ok(digest.length < 1500, 'digest should stay compact');
+});
+
+test('preflight.mjs uses the paid target and never divides counts from different periods', async () => {
+  const probe = async data => {
+    const report = await runPreflight({ targets: [], telemetryBudget: true, fetchFn: async url => {
+      assert.ok(url.endsWith('/api/usage'));
+      return Response.json(data);
+    } });
+    return [report.telemetryBudget, formatPreflightText(report)];
+  };
+  const paid = { plan: 'paid', limitsMonthly: { rowsRead: 25_000_000_000 },
+    limits: { rowsReadDaily: 833_333_333 }, today: { rowsRead: 2_500_000 }, pct: { rowsRead: 0.3 } };
+  const [current, text] = await probe(paid);
+  assert.deepEqual(current, { ok: true, plan: 'paid', rowsRead: 2_500_000, limit: 833_333_333,
+    monthlyLimit: 25_000_000_000, period: 'daily', pct: 0.3 });
+  assert.match(text, /paid · 0\.3% of daily target \(2,500,000 of 833,333,333 reads\) · 25,000,000,000 reads per month/);
+  const [, monthly] = await probe({ ...paid, today: null, month: { rowsRead: 2_500_000_000 } });
+  assert.match(monthly, /paid · 10% of monthly allowance/);
+  assert.doesNotMatch(monthly, /daily/);
+  assert.equal((await probe({ ...paid, today: { rowsRead: 0 } }))[0].pct, 0);
+  assert.equal((await probe({ reads: 15, dailyLimit: 10 }))[0].pct, 150);
+  assert.equal((await probe({ pct: { rowsRead: 0 } }))[0].pct, 0);
+  for (const data of [{}, { plan: 'paid', today: paid.today, limitsMonthly: paid.limitsMonthly },
+    { month: { rowsRead: 2500 }, limits: paid.limits }, { rowsRead: false, limit: 500 }]) {
+    const [unknown, line] = await probe(data);
+    assert.equal(unknown.pct, null);
+    assert.equal(unknown.limit, null);
+    assert.match(line, /read usage unknown/);
+    assert.doesNotMatch(line, /\[object Object\]|\b5000000\b/);
+  }
 });
 
 test('preflight.mjs classifies display Hz, all Android states, and iPad transport/display states with full masking', () => {

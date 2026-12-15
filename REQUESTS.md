@@ -15226,6 +15226,29 @@ allowance and keeps database capacity separate. Worker `3d9f83cb` serves it.
 
 **Waiting for his look** at [the dashboard](https://fn-telemetry.mathornament.workers.dev/) and [the Hub’s live status](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#status-live).
 
+### Tue 15 Dec 2026, follow-up on r15 · device readiness and daily sync
+
+> The correct plan is the paid plan.
+
+**Class.** Clients reading the collector's allowance. The device readiness tool
+looked for top-level numbers and substituted five million on the live response.
+The daily sync could divide a day's reads by a month's allowance or vice versa
+if some fields were absent. A partial pass could also say it saved nothing.
+
+**Built.** Both now use the same reader. It prefers a complete daily count and
+target, then monthly counts and allowance, then an explicit percentage.
+Missing evidence stays unknown. The existing cap on pages and pause still
+apply. The report gives actual progress on an interrupted pass. The allowance,
+sync cadence and device scheduling are unchanged.
+
+- 0. Checked the current and older response formats, zero usage, above-target reads, missing and mismatched periods.
+- 1. Used one live usage response for both clients. Both read paid, 833,333,333 as the daily target and 25 billion per month.
+- 9. The text distinguishes a planning target from the monthly allowance. Checked the partial pass with two pages saved.
+- 10. Checked the sync on synthetic rows, including a complete dry run. No live export, device eval or full gate.
+- 11. The next scheduled sync remains to be seen. Daily tool changes need renewed approval for overnight hardware runs.
+
+**Waiting for his look** at the [live allowance](https://fn-telemetry.mathornament.workers.dev/api/usage) and the next daily sync.
+
 ## Sun 13 Dec 2026, 09:06 & 12:28, and Mon 14 Dec, 10:15, spoken · × is zipped by the unfolding's own motion, n-1213-090649 & n-1213-122829
 
 Sun 13 Dec 2026, 09:06, spoken, on ×, the projective plane ([n-1213-090649](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-090649)):

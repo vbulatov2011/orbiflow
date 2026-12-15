@@ -17,6 +17,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { addDays, dayOf, expandHome, pacific } from './day.mjs';
+import { readAllowance } from './read-allowance.mjs';
 import { compareIds, defaultSleep, exportHeaders, exportUrl, fetchJson, nextUpper, pageSizeOf } from './telemetry.mjs';
 
 // Defaults for what config.telemetry may set.
@@ -224,12 +225,8 @@ function advance(cursor, top) {
 // The read budget
 
 /**
- * How much of the worker's daily D1 read budget is spent: {readShare (0..1, or null when unknown), rowsRead, limit,
- * dayUtc, resetsAtUtc, source: 'usage'|'health'|null, error}. Asks /api/usage first: it answers the worker's own
- * counters (readCfUsage in the collector's src/worker.js, in animated-groups-fable) from one row, cached 30 s.
- * /api/health carries the same object as `cfUsage`, but counts the episodes, swipes and devices tables to answer (some
- * 20,000 rows read when its 5-minute cache is cold), so it is only the fallback. The budget is a UTC day: on Fri 11 Dec
- * 2026 at 13:48 his time it read 3,356,477 of 5,000,000 (67.13 %), resetting at 16:00 his time.
+ * Share of the daily planning target or monthly allowance. It can exceed 1.
+ * /api/usage reads one row. The /api/health fallback also counts several tables.
  */
 export async function readBudget({ config, fetchImpl = globalThis.fetch, sleepImpl = defaultSleep, timeoutMs = 30000, retries = 1 } = {}) {
   const base = String(config?.telemetry?.base || '').replace(/\/+$/, '');
@@ -239,40 +236,17 @@ export async function readBudget({ config, fetchImpl = globalThis.fetch, sleepIm
     try {
       const body = await fetchJson(`${base}${path}`, { fetchImpl, headers, retries, backoffMs: 1000, sleepImpl, timeoutMs });
       const u = pick(body);
-      const share = shareOf(u);
-      if (share === null) { errors.push(`${path} had no read counters`); continue; }
-      const { rowsRead, limit, period } = readCountersOf(u);
+      const budget = readAllowance(u);
+      if (budget.readShare === null) { errors.push(`${path} had no read counters`); continue; }
       return {
-        readShare: share, rowsRead, limit, period, plan: u?.plan ?? null,
+        ...budget,
         dayUtc: u?.dayUtc ?? null, resetsAtUtc: u?.resetsAtUtc ?? null, source, error: null,
       };
     } catch (err) {
       errors.push(`${path}: ${err?.message || err}`);
     }
   }
-  return { readShare: null, rowsRead: null, limit: null, period: null, plan: null, dayUtc: null, resetsAtUtc: null, source: null, error: errors.join('; ') };
-}
-
-const num = (v) => (isNum(v) ? Number(v) : null);
-
-function readCountersOf(u) {
-  if (!u || typeof u !== 'object') return { rowsRead: null, limit: null, period: null };
-  const dRead = num(u.today?.rowsRead), dLimit = num(u.limits?.rowsReadDaily);
-  const mRead = num(u.month?.rowsRead ?? u.thisMonth?.rowsRead ?? u.monthly?.rowsRead);
-  const mLimit = num(u.limits?.rowsReadMonthly ?? u.limitsMonthly?.rowsRead);
-  // Prefer monthly counters when the worker explicitly reports paid monthly usage and monthly counters are present,
-  // or when daily counters are absent; otherwise use daily counters (which paid-plan /api/usage keeps backward-compatible).
-  if (dRead !== null && dLimit) return { rowsRead: dRead, limit: dLimit, period: 'daily' };
-  if (mRead !== null && mLimit) return { rowsRead: mRead, limit: mLimit, period: 'monthly' };
-  return { rowsRead: dRead ?? mRead, limit: dLimit ?? mLimit, period: mLimit && !dLimit ? 'monthly' : dLimit ? 'daily' : null };
-}
-
-function shareOf(u) {
-  if (!u || typeof u !== 'object') return null;
-  const { rowsRead, limit } = readCountersOf(u);
-  if (rowsRead !== null && limit) return rowsRead / limit;
-  const pct = num(u.pct?.rowsRead ?? u.pct?.rowsReadMonthly);
-  return pct !== null ? pct / 100 : null;
+  return { ...readAllowance(null), dayUtc: null, resetsAtUtc: null, source: null, error: errors.join('; ') };
 }
 
 const pctText = (share) => `${Math.round(share * 1000) / 10}%`;
@@ -312,9 +286,7 @@ const configured = (v, dflt) => (isNum(v) ? Number(v) : dflt);
  *    most config.telemetry.pagesPastShare pages (DEFAULT_PAGES_PAST_SHARE) in all: enough for days of his use, and
  *    under half a percent of the budget. When that is not enough it stops, says so in `skipped` ('read budget at
  *    93.4%'; `pages` says how many it took), and leaves the cursor where it was, as a sync that failed does. When
- *    neither endpoint answers, the budget counts as spent: nothing is fetched (readShare null, `skipped` 'read budget
- *    unknown (…)', budget.error says why). Other sessions share the budget, and a worker that cannot say how much is
- *    left may well have none.
+ *    neither endpoint gives matching counters, use the same page bound and pause between pages.
  *  - Then every row from the cursor's newest row less config.telemetry.overlapMin (DEFAULT_OVERLAP_MIN) on, paged down
  *    from the newest by bucketTo, `bucketFrom` that start. An empty store starts at `sinceMs`, else
  *    config.telemetry.backfillDays (DEFAULT_BACKFILL_DAYS) before `now`.
@@ -323,7 +295,7 @@ const configured = (v, dflt) => (isNum(v) ? Number(v) : dflt);
  * a pass is complete, so a sync that fails half way loses nothing: the next one asks again from the old cursor.
  * Cost: one /api/usage read, then about two rows read for each row a page brings (its index entry and itself), plus
  * the worker's devices table (49 rows) per export call: a day of his use (1,000–3,400 rows) is one to four pages, at
- * most 8,000 of the 5,000,000 rows of a day.
+ * most about 8,000 row reads.
  */
 export async function syncStore({
   config, fetchImpl = globalThis.fetch, now = Date.now, sinceMs = null, log = null, sleepImpl = defaultSleep,

@@ -327,7 +327,7 @@ test('the whole chain, dry run on the synthetic day', async t => {
     for (const step of ['store', 'telemetry', 'builds', 'notes', 'live', 'recheck', 'cells', 'lab', 'score', 'page', 'publish']) {
       assert.match(log, new RegExp(`${DATE} ${step} (ok|FAILED|skipped)`), step);
     }
-    assert.match(log, /store: read budget at 0% \(usage\)/, 'the fixture worker answers its budget: the sync goes on');
+    assert.match(log, /store: read budget at 0% \(paid, usage\)/, 'the fixture worker answers its budget: the sync goes on');
     assert.match(log, /builds skipped: a fixture run without git-history\.json reads no git/);
     assert.deepEqual(readdirSync(home), [], 'nothing written under HOME');
     assert.deepEqual(readdirSync(tmp).sort(), ['data', 'home']);
@@ -628,11 +628,11 @@ test('the store step when the read budget is spent: a day that fits is fetched; 
   const spent = async (url, init) => (new URL(String(url)).pathname.endsWith('/api/usage')
     ? new Response(JSON.stringify({ today: { rowsRead: 8_680_000 }, limits: { rowsReadDaily: 5_000_000 } }), { status: 200, headers: { 'content-type': 'application/json' } })
     : worker(url, init));
-  const run = async telemetry => {
+  const run = async (telemetry, fetchImpl = spent) => {
     const dir = scratch(t), data = join(dir, 'data'), lines = [];
     const own = JSON.parse(readFileSync(join(ROOT, 'config.json'), 'utf8'));
     writeFileSync(join(dir, 'config.json'), JSON.stringify({ ...own, telemetry: { ...own.telemetry, ...telemetry } }));
-    const r = await main(['--steps', 'store', '--config', join(dir, 'config.json'), '--data', data, '--date', DATE], { ...noMachine(lines), fetchImpl: spent });
+    const r = await main(['--steps', 'store', '--config', join(dir, 'config.json'), '--data', data, '--date', DATE], { ...noMachine(lines), fetchImpl });
     return { r, log: lines.join('\n') };
   };
   const fits = await run({});
@@ -644,6 +644,12 @@ test('the store step when the read budget is spent: a day that fits is fetched; 
   assert.match(cut.r.run.steps.store.error, /read budget at 173\.6%, over the limit of 90%: stopped after 2 pages \(\d+ new rows\), with more to fetch/);
   const none = await run({ pagesPastShare: 0 });
   assert.match(none.r.run.steps.store.error, /read budget at 173\.6%, over the limit of 90%: nothing fetched/);
+  const mixed = await run({ pageSize: 20, pagesPastShare: 2, unknownBudgetDelayMs: 0 }, (url, init) =>
+    new URL(String(url)).pathname.endsWith('/api/usage')
+      ? Response.json({ plan: 'paid', today: { rowsRead: 123 }, limitsMonthly: { rowsRead: 25_000_000_000 } })
+      : worker(url, init));
+  assert.match(mixed.r.run.steps.store.error, /read budget unknown.*stopped after 2 pages \([1-9]\d* new rows\), with more to fetch/);
+  assert.doesNotMatch(mixed.r.run.steps.store.error, /nothing fetched/);
 });
 
 test('a re-run whose data step fails keeps the day\'s earlier summary, fix queue and history entry', t => {
