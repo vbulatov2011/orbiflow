@@ -9,7 +9,7 @@ import {
   round1, round2, round3, round1OrNull, round2OrNull, shortGpuLabel, collectDeviceInfo, normalizeViewSnapshot,
   formatUiEventStep, formatTopStages, resolvePrimaryAction, relMsFromEventTime, formatSwipeEntry, formatTierEventEntry,
   createSlowNotesCollector, formatSkipEventsBatch, formatSkipAccount, formatPopAndNearMissBatch, gpuTimerMs,
-  formatAnomaliesBatch, formatFidelityAndDiagnostics, summarizeSkipReports, limitWheelPaths,
+  formatAnomaliesBatch, resolutionWindow, formatFidelityAndDiagnostics, summarizeSkipReports, limitWheelPaths,
 } from './skip-log-format.js';
 import { createTelemetryTransport, createGestureCaptureController } from './skip-log-capture.js';
 import { createLoadContext } from './load-context.js';
@@ -154,6 +154,7 @@ export function createSkipLogger(deps = {}) {
   let cachedDevice = null, uaHints = null, openSwipe = null, episodeTierMin = null, episodeTierMax = null;
   let episodeWorstGrade = 'sharp', episodeWorstPpt = null;
   let episodeViewSwitchMs = 0, episodeLongTasks = 0, episodeMaxLongTaskMs = 0, episodeJsErrors = 0, episodeNoopClicks = 0, eventSeq = 0;
+  let resolution = resolutionWindow();
   const recentActions = [], episodeTrace = [], episodeSwipes = [], episodeTierEvents = [], episodeJsErrorMsgs = [], episodeExtraAnomalies = [], cleanupFns = [];
   const entryTraceSteps = new WeakSet();
 
@@ -960,7 +961,7 @@ export function createSkipLogger(deps = {}) {
     const frames = syncReset ? Math.max(0, framesNow) : Math.max(0, framesNow - sw.startFrames);
     const skips = syncReset ? Math.max(0, skipsNow) : Math.max(0, skipsNow - sw.startSkips);
     const pops = Math.max(0, (fid ? (Number(fid.pops) || 0) : sw.startPops) - sw.startPops);
-    const tierChanges = Math.max(0, episodeTierEvents.length - sw.startTierEventsIdx);
+    const tierChanges = Math.max(0, resolution.count - sw.startTierEventsIdx);
     if (!st && skips > 0) st = tryCall(deps.getSync);
     let handedMaxMs = sw.handedMaxMs;
     for (const ev of (Array.isArray(st?.events) ? st.events : [])) {
@@ -1146,6 +1147,7 @@ export function createSkipLogger(deps = {}) {
     deps.panDrift?.reset();
     deps.jetMotion?.reset();
     longTaskTotalMs = 0;
+    resolution = resolutionWindow();
     episodeTrace.length = episodeSwipes.length = recentActions.length = episodeTierEvents.length = episodeJsErrorMsgs.length = episodeExtraAnomalies.length = epPendingSkipEvents.length = epPendingSlowFrames.length = 0;
     openSwipe = null;
     const vNow = snapshotView();
@@ -1562,12 +1564,11 @@ export function createSkipLogger(deps = {}) {
         mergedAnomsRaw.push(cleanExtra);
       }
     }
-    const anomaliesOut = formatAnomaliesBatch(mergedAnomsRaw, tierEventsOut, durationMsNow, tNow, episodeStartMs, episodeStartPerfMs);
-    // Counters include records beyond either sample cap. Add only new
-    // extras from this logger, including a generated tier-thrash alert.
-    const synthetic = Math.max(0, anomaliesOut.length - mergedAnomsRaw.length);
+    if (resolution.burst && !mergedAnomsRaw.some(a => a.kind === 'drs-thrash')) mergedAnomsRaw.push(resolution.burst);
+    const anomaliesOut = formatAnomaliesBatch(mergedAnomsRaw, episodeStartMs, episodeStartPerfMs);
+    // Counters include records beyond either sample cap.
     const anomalyTotal = Math.max(totalAnomalies - lastReportedAnomalies, fidAnomsSlice.length)
-      + mergedAnomsRaw.length - fidAnomsSlice.length + synthetic;
+      + mergedAnomsRaw.length - fidAnomsSlice.length;
 
     samplePendingLatencies();
     const firstIntMissingOut = (episodeFirstInteractionMs === null && firstInteractionStartPerf > 0)
@@ -1703,7 +1704,7 @@ export function createSkipLogger(deps = {}) {
       ...(buildTs ? { buildTs } : {}), ...(buildMark ? { buildMark } : {}),
       markFace,
       pacerDiv: fdFields.pacerDiv, drawHz: fdFields.drawHz, reason, sig: view.sig, kind: view.kind, print: view.print, chart: view.chart,
-      mode: view.mode, jetsLook: view.jetsLook, zoom: view.zoom, tier: tierVal, tierMin, tierMax, tierChanges: tierEventsOut.length,
+      mode: view.mode, jetsLook: view.jetsLook, zoom: view.zoom, tier: tierVal, tierMin, tierMax, tierChanges: resolution.count,
       tierEvents: tierEventsOut, toy: view.toy, decomposing: view.decomposing, playing: view.playing,
       startUrlHash: startHash, url: currentHash, frames: deltaFrames, skips: deltaSkips, totalSkips, lostRefreshes,
       pops: deltaPops, totalPops, popReadbacks: deltaReadbacks, maxPopScore, maxPopDL, maxPopDHF, maxPopDFine, popEvents, nearMissPops,
@@ -1842,6 +1843,7 @@ export function createSkipLogger(deps = {}) {
       episodeTierMin = episodeTierMin === null ? tVal : Math.min(episodeTierMin, tVal);
       episodeTierMax = episodeTierMax === null ? tVal : Math.max(episodeTierMax, tVal);
     }
+    resolution.record(ev, tNow);
     if (episodeTierEvents.length < MAX_TIER_EVENTS) episodeTierEvents.push(formatTierEventEntry(ev, fid, toT, fromT, tNow, episodeStartMs));
     scheduleFlush(); armPeriodic();
   }
@@ -2057,7 +2059,7 @@ export function createSkipLogger(deps = {}) {
     noteActivity, noteInteractionStart, noteZoomSample, recordAction, recordEvent, noteNoopClick, pushTrace,
     getEventSeq: () => eventSeq, getJsErrorCount: () => episodeJsErrors, getAddressHash: () => safeGetAddressHash(),
     pushSwipe: (item) => { episodeSwipes.push(item); }, getSwipeCount: () => episodeSwipes.length,
-    getTierEventCount: () => episodeTierEvents.length, samplePendingLatencies, sampleSwipeRuntime, finalizeOpenSwipe,
+    getTierEventCount: () => resolution.count, samplePendingLatencies, sampleSwipeRuntime, finalizeOpenSwipe,
     setOpenSwipe: (sw) => { openSwipe = sw; }, onMotionEnd,
   });
   if (deps.attachLifecycle !== false) gestureCapture.bindWindowNoop();

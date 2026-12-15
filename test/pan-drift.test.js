@@ -86,7 +86,7 @@ test('a busy episode retains both pan sources, with separate cooldowns', () => {
   }
   assert.equal(alerts.length, 2);
   const busy = Array.from({ length: 22 }, (_, i) => ({ kind: 'blank-screen', t: i }));
-  const samples = formatAnomaliesBatch([...busy, ...alerts], [], 160, 160, 0, 0);
+  const samples = formatAnomaliesBatch([...busy, ...alerts], 0, 0);
   assert.equal(samples.length, 16);
   assert.deepEqual(samples.filter(a => a.kind === 'pan-drift').map(a => a.source), ['drag', 'wheel']);
 });

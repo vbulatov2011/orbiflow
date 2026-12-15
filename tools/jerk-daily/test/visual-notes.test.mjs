@@ -25,6 +25,46 @@ const join = (text, list, opts) => joinNotes([spoken(text)], list, cfg, opts)[0]
 const queue = (items, recheck = []) => fixQueue({ notes: { items }, devices: {}, date: '2026-12-14', recheck }, cfg);
 const safari = (id, opts) => ep(id, { deviceLabel: mac, vp: '800x600', sess: 's-test', ...opts });
 
+test('Draw on a spinning frieze ring needs Play on the named print and chart', () => {
+  const words = "I'm looking at 2-2, infinity, and the ring is spinning under the draw layer, and there are notable jumps—skips.";
+  const view = { sig: '22∞', print: 'draw', chart: 'ring' };
+  const play = { ...view, primaryAction: 'play', playing: true, urlHash: 'k=22i&chart=ring&print=draw&play=1&rate=16' };
+  const hit = ep(18930, { ...play, ts: ts - 15_000 });
+  const others = [
+    ep(1, { ...play, chart: 'plane', skips: 22 }),
+    ep(2, { ...play, print: 'rings', skips: 22 }),
+    ep(3, { ...view, primaryAction: 'turn', skips: 22 }),
+    ep(4, { ...view, primaryAction: 'paint', skips: 22 }),
+    ep(5, { ...play, primaryAction: 'play-rate', skips: 22 }),
+  ];
+  const n = join(words, [...others, hit]);
+  assert.equal(n.category, 'jerk');
+  assert.deepEqual(n.namedViewParts, view);
+  assert.equal(n.hints.act, 'play');
+  assert.equal(n.episodeId, hit.id);
+  assert.deepEqual(n.evidenceEpisodes, [hit.id]);
+  assert.equal(join(words, others).caught, 'no-telemetry');
+  assert.equal(join('I spin the ring on 22∞ under the Draw layer and it skips.', [hit, ...others]).episodeId, 3);
+});
+
+test('the ring chart, Rings print, Draw print and hand gestures have separate cues', () => {
+  for (const sig of ['∞∞', '∞×', '∞∗', '∗∞∞', '22∞', '2∗∞', '∗22∞']) {
+    const n = classify(sig + ' in the Draw print. The ring is rotating and skips.');
+    assert.equal(n.viewParts.chart, 'ring', sig);
+    assert.equal(n.viewParts.print, 'draw', sig);
+    assert.equal(n.actHint, 'play', sig);
+  }
+  assert.deepEqual(classify('The Rings print skips on the flat strip.').viewParts,
+    { sig: null, print: 'rings', chart: 'plane' });
+  assert.equal(classify('The ring is spinning on 3333.').viewParts.chart, null);
+  assert.equal(classify('I draw a ring on the disc.').viewParts.print, null);
+  assert.equal(classify('I draw a ring on the disc.').actHint, 'draw');
+  assert.equal(classify('Drawing on the Draw layer stutters.').actHint, 'draw');
+  assert.equal(classify('The Draw layer flickers.').actHint, null);
+  assert.equal(classify('On 22∞ I spin the ring in the Draw view.').actHint, 'rotate');
+  assert.equal(classify('I drag the picture as the ring is turning on 22∞.').actHint, 'scroll');
+});
+
 test('clunky motion and quality changes use different evidence across gestures', () => {
   for (const noun of ['Scrolling', 'Rotation', 'Zooming', 'Dragging', 'Pinching', 'Play']) {
     assert.equal(classify(noun + ' on Safari is really clunky.').category, 'jerk', noun);

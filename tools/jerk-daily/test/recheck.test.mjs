@@ -216,6 +216,7 @@ test('linkFixes: by id, by his words on the date, earliest commit first', () => 
 // ------------------------------------------------------------------------------------------------ views, attended
 test('viewParts, noteEpisode and isAttended', () => {
   assert.deepEqual(viewParts('3333 · jets · disc'), { sig: '3333', print: 'jets', chart: 'disc' });
+  assert.deepEqual(viewParts('22∞ · draw · ring'), { sig: '22∞', print: 'draw', chart: 'ring' });
   assert.deepEqual(viewParts('∗632 · kagome'), { sig: '∗632', print: 'kagome', chart: null });
   assert.deepEqual(viewParts('o2'), { sig: 'o2', print: null, chart: null });
   assert.deepEqual(viewParts(null), { sig: null, print: null, chart: null });
@@ -431,6 +432,22 @@ test('recheckQueue: a visit and a matching gesture can be different episodes', a
   assert.equal(result.reSeenEpisodeId, 10);
   assert.deepEqual(result.followUp, { action: 'wheel', episodeId: 11, build: next.build });
   assert.match(result.why, /wheel in episode 11/);
+});
+
+test('recheckQueue: a spinning Draw ring needs another recording of Play on that ring', async () => {
+  const w = world(), view = '22∞ · draw · ring';
+  const note = { ...w.notes.A, view, episodeId: 'epA', hints: { act: 'play' },
+    text: 'On 22∞ the ring is spinning under the Draw layer and skips.' };
+  const origin = ep('m5', T(THU, 10, 19), short('base0'), view,
+    { id: 'epA', chart: 'ring', act: 'play', playing: true, attended: true });
+  const next = { ...origin, id: 30, ts: T(THU, 12, 0), build: short('f1') };
+  const others = [{ ...next, id: 31, chart: 'plane' }, { ...next, id: 32, print: 'rings' },
+    { ...next, id: 33, act: 'turn', playing: false }, { ...next, id: 34, act: 'drag', acts: ['play'] },
+    { ...next, id: 35, act: 'play-rate' }];
+  const check = async (...rows) => (await run({ notes: [note], episodes: [origin, ...others, ...rows] })).items[0];
+  assert.equal((await check()).followUp.episodeId, null);
+  assert.equal((await run({ notes: [note], episodes: others })).items[0].followUp.episodeId, null);
+  assert.deepEqual((await check(next)).followUp, { action: 'play', episodeId: 30, build: next.build });
 });
 
 test('recheckQueue: the same iPad model must return, including for a repeat complaint', async () => {

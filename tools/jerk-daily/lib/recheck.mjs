@@ -499,7 +499,7 @@ export function linkFixes({ notes, commits, config }) {
 // ------------------------------------------------------------------------------------------------ views, episodes
 const sigKey = (s) => String(s ?? '').replace(/∗/g, '*').trim().toLowerCase();
 const printKey = (s) => String(s ?? '').trim().toLowerCase();
-const PRINT_WORDS = new Set(['jets', 'chain', 'scrolls', 'geodesics', 'clocks', 'waves', 'pebbles', 'drops', 'kagome', 'weave', 'pinwheels', 'commas', 'rings', 'fluid']);
+const PRINT_WORDS = new Set(['jets', 'chain', 'scrolls', 'geodesics', 'clocks', 'waves', 'pebbles', 'drops', 'kagome', 'weave', 'pinwheels', 'commas', 'rings', 'draw', 'fluid']);
 const CHART_WORDS = new Set(['disc', 'plane', 'uhp', 'globe', 'klein', 'stereo', 'peirce', 'riemann', 'ring', 'logpolar', 'proj', '3d', 'surface', 'strip', 'band', 'tube']);
 
 /** {sig, print, chart} from a view string "<sig> · <print> · <chart>" whose missing parts were left out. */
@@ -617,7 +617,7 @@ function ipadModel(e) {
 // drag can suggest rotation only when the original has no recorded turn.
 function gestureOf(n, original) {
   const actHint = n.hints.act;
-  const panSource = classify(n.text).panSource;
+  const { panSource, ringPlay } = classify(n.text);
   if (original && ((actHint === 'rotate' && recordedTurn(original)) ||
       (actHint === 'pointer' && recordedTurn(original, true)))) {
     const primary = recordedTurn(original, true);
@@ -626,8 +626,10 @@ function gestureOf(n, original) {
   const specific = ['pointer', 'scroll'].includes(actHint) && ['drag', 'wheel'].includes(original?.act);
   const mouse = /\b(?:mouse|track ?pad)\b/i.test(n.text);
   const action = panSource || (specific ? original.act : actHint === 'pointer' && mouse ? 'drag' : actHint);
-  const c = { actHint: action, panSource };
-  const primary = !panSource && original && matchesAction(original, c, true);
+  const c = { actHint: action, panSource, ringPlay };
+  // A spinning ring needs recorded Play even after the original has
+  // left the window. A drag with Play in the background cannot verify it.
+  const primary = (ringPlay && action === 'play') || (!panSource && original && matchesAction(original, c, true));
   // A named mouse takes precedence even when the original predates pointer
   // traces. A drag with no recorded input cannot confirm a mouse gesture.
   const input = action === 'drag' && (mouse ? 'mouse'

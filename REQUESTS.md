@@ -16570,3 +16570,62 @@ on affected fast swipes. The difference remains an estimate of ink error.
 
 **Waiting for his look** on Pixel 10 Chrome,
 [444 Jets with the debug bar](https://yaroslavvb.github.io/orbiflow/?debug=1#k=444&p=012&c=&print=jets&tc=c4.1.2_t2.0.1&v=0_0.5307394313_0.6583644119_-0.1392823963&eye=-2.331_-0.115_1_0.376).
+
+## Mon 14 Dec 2026, 22:36, spoken · n-1214-223634 · Hub #192
+
+> [Feedback|Getting] [∅|back] for [OrbiFlow:|Orbi] [∅|Flow,] I'm looking at 2-2, infinity, and the ring is spinning
+> under the draw layer, and there are notable [jumps—skips.|jumps,] [∅|skips.]
+
+**Telemetry**, 22:32 to 22:40 (63 episodes):
+
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `22∞` · draw · ring, zoom 1, picture
+  3572x2948; 3 episodes, 5 skips, 1 pop, soft, 58.4 fps (min1s 55.9)@60Hz, i95=17.6/iWorst=50ms, workMax=6.9ms,
+  hoMax=9.97ms, gpuQ=17.4ms, slowFrames=7, onsetSkips=1; play-rate, play
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `22∞` · draw · plane, zoom 1, picture
+  3572x2948; 12 episodes, 45 skips, 2 pops, ghost 0.46, 57.9 fps (min1s 54)@60Hz, i95=17.5/iWorst=50ms,
+  workMax=37.7ms, hoMax=36.9ms, gpuQ=16.5ms, slowFrames=56, onsetSkips=10,
+  anomalies=3(moderate-ghosting,wheel-cadence-jerk,cold-start-hitch); views-note, play-rate, wheel, draw-solve, tc
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `*22∞` · draw · ring, zoom 1, picture
+  3572x2948; 8 episodes, 12 skips, 6 pops, ghost 0.52, soft, 58.5 fps (min1s 54)@60Hz, i95=17.63/iWorst=50ms,
+  workMax=13.8ms, hoMax=13ms, gpuQ=16.7ms, slowFrames=22, onsetSkips=7,
+  anomalies=14(moderate-ghosting,wheel-cadence-jerk,drs-flicker); print-menu, wheel, play, play-rate
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `248` · draw · uhp, zoom 1, picture
+  3572x2948; 3 episodes, 12 skips, 0 pops, 58.7 fps (min1s 51)@60Hz, i95=17.3/iWorst=33.8ms, workMax=19.17ms,
+  hoMax=11.87ms, slowFrames=15; play-rate, draw-solve, paint
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `248` · jets · uhp, zoom 1, picture
+  3572x2948; 21 episodes, 538 skips, 3 pops, ghost 0.49, blurry, 59.4 fps (min1s 58)@60Hz, i95=17.6/iWorst=33.33ms,
+  workMax=16.2ms, hoMax=15.6ms, gpuQ=16.6ms, slowFrames=15,
+  anomalies=69(uhp-top-blur,wheel-cadence-jerk,moderate-ghosting); print-menu, ambient, play, play-rate, wheel
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `*22∞` · jets · ring, zoom 1, picture
+  3572x2948; 5 episodes, 3 skips, 0 pops, blurry, 59.5 fps (min1s 58)@60Hz, i95=17.4/iWorst=33.33ms, workMax=17.6ms,
+  hoMax=16.7ms, gpuQ=25.5ms, slowFrames=3, anomalies=3(center-pixelated); play-rate, paint, tc, ambient
+- and 4 more views
+- nearest to the note: episode 18930 on macOS 26 · Chrome 159 · M5 Max, ended 22:36:28, `22∞` · draw · ring, 2 skips
+  and 1 pop in 115 frames, 58.4 fps (min1s 55.9)@60Hz, i95=17.6/iWorst=34.2ms, workMax=5.97ms, hoMax=1ms,
+  gpuQ=17.4ms, slowFrames=3, onsetSkips=1. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=22i&chart=ring&print=draw&marks=0&tc=t2.1.1&v=-6.6747822_0_0&eye=-0.057_-0.037_1_2.498&rate=16&play=1
+  . Replay: `node tools/repro-episode.mjs 18930`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797316594000&padSec=240&compact=1&limit=200`
+
+
+**Class.** A moving ring under a Draw layer can lose detail at the first
+frame of Play. Ring is the chart and Draw is the print. A turn by hand, an
+adjustment of the Play rate and a nearby plane view are separate observations.
+
+**Meter first.** Episode 18930 recorded 17.4 skips and 8.7 pops per thousand
+frames. The resolution dropped from 1 to 0.55. A pop followed 132 ms later.
+The browser reported fair CPU pressure with no late timer samples or long
+tasks. This shows neither system overload nor a unique cause for the pop.
+On the mini, Chromium and native WebKit both reproduced the scale change
+on abff4ec. The headless replay of all three actions saw no pop. Its
+timing cannot stand in for the M5.
+
+The daily reader now recognizes the named chart and print and looks for
+Play in the original and subsequent visits. A single scale change remains
+visible. The separate repeated-change warning requires four alternating scale
+changes within six seconds on one source. It uses the time of the fourth
+change even in a longer episode. Equal-scale quality updates and governor
+hints still count as events. The counter keeps working after 24 detail slots
+fill. The daily code change needs renewed device approval before a nightly
+hardware run.

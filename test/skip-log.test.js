@@ -704,6 +704,66 @@ test('skip-log: captures pops, nearMissPops, tierEvents, per-episode windowMax, 
   logger.close();
 });
 
+const tierStart = 1796700000000;
+function tierEpisode(events, times = events.map((_, i) => 100 * (i + 1)), end = times.at(-1) + 100) {
+  let elapsed = 0;
+  const logger = createSkipLogger({
+    storage: makeMemoryStorage(), now: () => tierStart + elapsed, perfNow: () => elapsed,
+    search: '?skiplog=https://collector.test/ingest', flushDelayMs: 0, idleFlushDelayMs: 0, attachLifecycle: false,
+    getSync: () => ({ frames: Math.round(elapsed * 0.06), skips: 0, fps: 60, clockHz: 60, by: 'handover' }),
+    getView: () => ({ sig: '22∞', kind: 'E', print: 'draw', chart: 'ring', playing: true, url: '#k=22i&print=draw&chart=ring&rate=16' }),
+    getFidelity: () => ({ drsScale: 1, pops: 0 }), send: () => {},
+  });
+  logger.onViewChange('init');
+  events.forEach((ev, i) => { elapsed = times[i]; logger.recordTierChange(ev); });
+  elapsed = end;
+  const ep = logger.flush('burst');
+  logger.close();
+  assert.equal(ep.tierChanges, events.length);
+  assert.equal(ep.tierEvents.length, Math.min(24, events.length));
+  return ep;
+}
+const scaleStep = (fromDrs, toDrs) => ({ kind: 'lod-switch', fromDrs, toDrs });
+const thrashes = ep => ep.anomalies.filter(a => a.kind === 'drs-thrash');
+
+test('skip-log: unchanged ring Draw scale, unmeasured tiers and one-way adjustment retain raw events without a DRS warning', () => {
+  const flat = tierEpisode(Array(5).fill(scaleStep(1, 1)));
+  assert.deepEqual(thrashes(flat), []);
+  assert.ok(flat.tierEvents.every(e => e.detail === 'drs 1->1'));
+  const down = scaleStep(1, 0.8), up = scaleStep(0.8, 1);
+  for (const events of [
+    [down, up, down, scaleStep(0.8, 0.8)],
+    [down, up, down, scaleStep(undefined, 1)],
+    [down, up, down, scaleStep(0, 1)],
+    [down, up, down, scaleStep('0.8', 1)],
+    [{ kind: 'tier', toTier: 1 }, { kind: 'tier', toTier: 0 }, { kind: 'quality-switch' }, { kind: 'child-init' }],
+    [down, scaleStep(0.8, 0.7), scaleStep(0.7, 0.6), scaleStep(0.6, 0.5)],
+    [down, up, down, scaleStep(0.8, 0.6)],
+  ]) assert.deepEqual(thrashes(tierEpisode(events)), []);
+});
+
+test('skip-log: four alternating changes in six seconds use the actual burst time inside a longer episode', () => {
+  const down = scaleStep(1, 0.8), up = scaleStep(0.8, 1);
+  assert.deepEqual(thrashes(tierEpisode([down, up, down, up], [100, 200, 300, 6101])), []);
+  const ep = tierEpisode([down, up, down, scaleStep(0.8, 0.8), up, down],
+    [100, 8100, 8700, 9100, 12800, 14100], 25000);
+  assert.deepEqual(thrashes(ep), [{ kind: 'drs-thrash', severity: 'medium', tierChanges: 4,
+    tRelMs: 14100, ts: tierStart + 14100, t: tierStart + 14100, durationMs: 6000 }]);
+  const late = tierEpisode([...Array(30).fill(scaleStep(1, 1)), down, up, down, up, down, up]);
+  assert.equal(thrashes(late).length, 1);
+  assert.equal(thrashes(late)[0].tRelMs, 3400);
+  assert.equal(late.tierChanges, 36);
+  assert.deepEqual(Object.keys(ep.tierEvents[0]), ['tRelMs', 'ts', 'kind', 'fromTier', 'toTier', 'reason', 'mode',
+    'detail', 'dyeRes', 'drsScale', 'canvasPx', 'childActive']);
+});
+
+test('skip-log: fluid render size oscillation is independent of dye resolution and non-fluid scale', () => {
+  const down = { kind: 'render-res', areaRatio: 0.64 }, up = { kind: 'render-res', areaRatio: 1.56 };
+  assert.equal(thrashes(tierEpisode([down, up, down, up])).length, 1);
+  assert.deepEqual(thrashes(tierEpisode([down, up, scaleStep(1, 0.8), scaleStep(0.8, 1)])), []);
+  assert.deepEqual(thrashes(tierEpisode([down, up, down, { kind: 'dye-res', fromRes: 512, toRes: 1024 }])), []);
+});
+
 test('skip-log: captures ghostWindowMax without leak, spatial stats, simPpt, drs-thrash, viewSwitchMs, and anomaly flush', () => {
   const storage = makeMemoryStorage();
   const sent = [];

@@ -755,8 +755,13 @@ export function sigHint(text) {
   return null;
 }
 
+// A print name can sound like a gesture. Remove just the name when
+// looking for the action so "drawing on the Draw layer" keeps its verb.
+const DRAW_PRINT = /\bdraw (?:layer|print|pattern|view|mode|visuali[sz]ation)\b/i;
+const RING_SPIN = /\bring (?:is|was|keeps) (?:still |automatically )?(?:spinning|turning|rotating)\b/i;
 // print ids as the telemetry has them ('chain' is the Voronoi chainmail; 'waves' is Ripples)
 const PRINT_RULES = [
+  ['draw', DRAW_PRINT],
   ['jets', /\bjets?\b|\bjet's\b|\bjuts\b/i],
   ['chain', /\bvoronoi\b|\bchain ?mail\b|\bchain\b/i],
   ['weave', /\bweaves?\b/i],
@@ -779,7 +784,7 @@ const CHART_RULES = [
   ['lambert', /\blambert\b|\bequal[- ]area dis[ck]\b/i],
   ['peirce', /\bpeirce\b|\bpierce\b|\bquincuncial\b/i],
   ['riemann', /\briemann\b/i],
-  ['ring', /\bconformal ring\b|\bring view\b/i],
+  ['ring', /\bconformal ring\b|\bring (?:view|chart)\b/i],
   ['logpolar', /\blog[- ]?polar\b/i],
   ['proj', /\bprojective\b/i],
   ['globe', /\b3d globe\b|\bglobe\b/i],
@@ -797,7 +802,12 @@ function firstOf(rules, text) {
 }
 
 export function viewHintParts(text) {
-  const sig = sigHint(text), chart = firstOf(CHART_RULES, text);
+  const sig = sigHint(text);
+  let chart = firstOf(CHART_RULES, text);
+  // Only a frieze has the ring chart. A ring in another picture can
+  // be a mark, and the plural "Rings" names a print.
+  if (!chart && (/\bthe ring\b/i.test(text) || RING_SPIN.test(text)) &&
+      (sig ? SIGNATURE?.friezeOf(sig) : /\bfrieze\b/i.test(text) || RING_SPIN.test(text))) chart = 'ring';
   // Projective disc has a different telemetry key on the sphere.
   return { sig, print: firstOf(PRINT_RULES, text), chart: chart === 'proj' && sphericalTriple(sig) ? 'projdisc' : chart };
 }
@@ -968,8 +978,15 @@ export function classify(text) {
   const clip = tags.has('clipped') && clipHint(t, viewParts);
   const handles = tags.has('faceting') && /\b(one|two|three|four|five|six|seven|eight|nine|\d+)[- ]handle(?:s|d)?\b/i.exec(t);
   const handleCount = handles && Number(({ one: '1', ...NUMWORD })[handles[1].toLowerCase()] ?? handles[1]);
-  const actionText = tags.has('generator-visibility') ? t.replace(/\bturn(?:s|ed)? off\b/gi, '') : t;
+  let actionText = tags.has('generator-visibility') ? t.replace(/\bturn(?:s|ed)? off\b/gi, '') : t;
+  if (viewParts.print === 'draw') actionText = actionText.replace(new RegExp(DRAW_PRINT, 'gi'), '');
+  // "The ring is spinning" describes the motion he sees. Prefer any
+  // gesture he names, otherwise look for a recording of Play.
+  const ringSpin = viewParts.chart === 'ring' && RING_SPIN.test(t) && !/\b(?:manually|by hand|with (?:my |a )?finger)\b/i.test(t);
+  if (ringSpin) actionText = actionText.replace(RING_SPIN, '');
   let actHint = panSource ? 'scroll' : firstOf(ACT_RULES, actionText) ?? (symptoms.includes('cut-band') ? 'cut' : null);
+  const ringPlay = ringSpin && !actHint;
+  if (ringPlay) actHint = 'play';
   // Moving the picture with a mouse does not tell us which gesture it was.
   // Require a recording of actual movement on the named view. An episode
   // carrying a drag flag alone cannot establish physical pointer type.
@@ -983,6 +1000,7 @@ export function classify(text) {
     ...(overcount && { overcount }),
     ...(surfaceView && { surfaceView }),
     actHint,
+    ...(ringPlay && { ringPlay }),
     ...(panSource && { panSource }),
     ...(clip && { clip }),
     ...(handleCount && { handleCount }),
@@ -1855,6 +1873,7 @@ export function recordedTurn(e, primary = false) {
 export function matchesAction(e, c, primary = false) {
   if (c.panSource) return matchesPan(e, c.panSource, primary);
   if (!c.actHint) return false;
+  if (c.ringPlay && c.actHint === 'play') return e.act === 'play' || (!e.act && e.playing === true);
   const acts = primary ? e.act : [e.act, ...(e.acts || [])].join(' ');
   return ACT_MATCH[c.actHint]?.test(acts) || (c.actHint === 'play' && e.playing && (!primary || !e.act));
 }
@@ -1941,6 +1960,11 @@ export function matchesNamedView(e, parts, deviceSure) {
 function namedViewEpisodes(episodes, c) {
   const { sig, print } = c.viewParts;
   const pointer = ['pointer', 'drag', 'wheel'].includes(c.actHint);
+  // A hand can turn the same ring while Play is off. Do not use the
+  // hand's skips when the only clue to the motion is a spinning ring.
+  if (c.ringPlay && c.viewParts.chart === 'ring') {
+    episodes = episodes.filter(e => active(e) && matchesAction(e, c, true));
+  }
   if (c.settled.length) {
     const required = Object.values(c.viewParts).filter(Boolean).length;
     episodes = episodes.filter(e => viewMatch(e, c.viewParts) === required &&
