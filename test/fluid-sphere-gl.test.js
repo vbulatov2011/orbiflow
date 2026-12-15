@@ -693,7 +693,14 @@ test('a globe that stands or goes slowly takes every step of its flow at tier 1 
   solver.setDomain(buildFluidDomain(makeModel(parseSignature('332'))), { preserve: false });
   const steps = (opts) => {
     let n = 0;
-    for (let i = 0; i < 8; i++) { stats.drawsByProgram.clear(); solver.step({ dt: 1 / 60, ...opts }); if (stats.drawsByProgram.size) n++; }
+    const stepClock = { ms: 0, steps: 0 };
+    for (let i = 0; i < 8; i++) {
+      stats.drawsByProgram.clear();
+      solver.step({ dt: 1 / 60, ...opts, stepClock });
+      if (stats.drawsByProgram.size) n++;
+    }
+    assert.equal(stepClock.steps, n, 'held calls do not count as dye steps');
+    assert.ok(Math.abs(stepClock.ms - (n === 8 ? 8 : 7) * 1000 / 60) < 1e-6, 'only elapsed time applied by the solver');
     solver.step({ dt: 1 / 60, tier: 0, gpuClass: 'desktop_high' });             // (and the count of the halved cadence begins again)
     return n;
   };

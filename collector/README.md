@@ -149,6 +149,12 @@ as `jetMotion` on compact rows. The print can be slow even at a steady 60 Hz.
 - `frames` and `wallMs` cover the active print. `clockMs` and `childClockMs`
   count only intervals with an observed parent or zoom solver clock. Divide
   each simulated time by its own observed time. An absent clock has no rate.
+  `steps` and `childSteps` count advances of the respective dye fields,
+  including one advance for a predictor and its correction together.
+  `simMs` and `childSimMs` use the time sent to advection after cadence
+  holds and catch-up limits. A held interval contributes observed time
+  but no advance. The zoom total is confined to draws with a contributing
+  zoom layer. The clocks do not show which pixels changed.
 - The page compares 16 patches from the scene texture about 100 ms apart
   while the camera is still. At least three patches must match. `travelPx`
   sums median distances. Multiply by 1000 and divide by `observedMs` for

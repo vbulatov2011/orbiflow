@@ -1259,6 +1259,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
     step({
       dt = 1 / 60,
+      stepClock = null,
       splats = null,
       velFade = 0.985,
       dyeFade = 0.9975,
@@ -1482,6 +1483,12 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         finishUnfusedDye();
       }
 
+      // A cadence hold above also returns true. Count only the pass
+      // that used effDt, including its capped catch-up on resumption.
+      if (stepClock && effDt > 0) {
+        stepClock.ms += effDt * 1000;
+        stepClock.steps++;
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
       gl.bindTexture(gl.TEXTURE_2D, null);

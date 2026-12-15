@@ -596,8 +596,10 @@ test('handles E wallpapers, E friezes, S spherical LUTs, and H elementary/half-f
         : strokeSplats(m, dom, { p: [0.05, 0.02, 1] }, { p: [0.2, 0.14, 1] }, [0.2, 0.8, 0.9], { scale: 200 });
       for (const pkt of st) f.queueSplat(pkt);
 
-      const okStep = f.step(1 / 60);
+      const stepClock = { ms: 0, steps: 0, childMs: 0, childSteps: 0 };
+      const okStep = f.step(1 / 60, { stepClock });
       assert.equal(okStep, true, `${sig}: step failed`);
+      assert.deepEqual(stepClock, { ms: 1000 / 60, steps: 1, childMs: 0, childSteps: 0 }, sig);
       const p2d = picToDomMatrix(m, dom);
       const okRender = f.render({ W: 800, H: 600, dpr: 1, chart: 'disc', picToDom: p2d, dark: false });
       assert.equal(okRender, true, `${sig}: render failed`);
@@ -3175,6 +3177,49 @@ test('phone Klein upgrades dyeRes to 512 (*642 ppt<=1.1), E touch keeps shutScal
   }
 });
 
+test('solver clocks include held draws and capped catch-up, excluding paused seeds and redraws', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    forceKnobs({ 'fluid.stepRate': 2 });
+    for (const [sig, chart] of [['x', 'projdisc'], ['442', 'plane'], ['3333', 'disc']]) {
+      const model = makeModel(parseSignature(sig));
+      let paused = true;
+      const disc = {
+        zoom: 1, Rpx: () => 423, scaleE: 200,
+        rect: () => ({ width: 1440, height: 900 }), stop: () => {},
+        paintView: () => ({ W: 1440, H: 900, targetPx: 20, originScale: 200 }),
+      };
+      const loop = createFluidLoop({
+        canvas: env.overlayCanvas, getModel: () => model, getPrintKind: () => 'jets',
+        getChartKind: () => chart, getUhpAngle: () => 0, isDark: () => true, isPrintPaused: () => paused,
+        isShown2: () => true, isDecomposing: () => true, getDisc: () => disc,
+        getMotionShutter: () => 1, request() {},
+      });
+      loop.applyOnLoad();
+      const draw = dt => {
+        assert.equal(loop.stepAndRender(dt, { openSec: dt, stepSec: dt }), true, sig);
+        const c = loop.getStepClock();
+        return c && [c.steps, Math.round(c.ms)];
+      };
+      assert.equal(draw(.016), null, sig);
+      paused = false;
+      assert.deepEqual(draw(.016), [1, 16], sig);
+      assert.deepEqual(draw(.016), [0, 0], sig);
+      assert.deepEqual(draw(.016), [1, 32], sig);
+      assert.deepEqual(draw(.04), [0, 0], sig);
+      assert.deepEqual(draw(.04), [1, 50], sig);
+      loop.stepForShot(disc.rect(), 1);
+      assert.equal(loop.getStepClock(), null, sig);
+      paused = true;
+      assert.equal(draw(.016), null, sig);
+    }
+  } finally {
+    clearForcedKnobs();
+    resetFlags();
+    env.restore();
+  }
+});
+
 test('geodesics dyeOnly fast path skips velocity/pressure PDE passes and uses 512 dyeRes on phone', () => {
   const env = createMockWebGL2Env({ fboFloatComplete: true });
   const prevWin = globalThis.window;
@@ -4450,9 +4495,13 @@ test('Round 2 Jets core: PowerVR D-Series area/features, 60 Hz sphere zoom play,
     }
     assert.equal(fSph.stats().sphereZoomActive, true, '2s2 zoomed activates sphereZoomGL');
     const draws0 = env.events.drawArraysCalls;
+    const stepClock = { ms: 0, steps: 0, childMs: 0, childSteps: 0 };
     for (let i = 0; i < 6; i++) {
-      fSph.step(1 / 60, { playing: true, tier: 0, gpuClass: 'desktop_high' });
+      fSph.step(1 / 60, { playing: true, tier: 0, gpuClass: 'desktop_high', stepClock });
     }
+    assert.equal(stepClock.childSteps, 6);
+    assert.equal(Math.round(stepClock.childMs), 100);
+    assert.ok(stepClock.steps > 0 && stepClock.steps < stepClock.childSteps);
     const perPlayStep = (env.events.drawArraysCalls - draws0) / 6;
     assert.ok(perPlayStep >= 18, `sphere zoom Play steps both parent & child at 60 Hz (got ${perPlayStep} draws/step)`);
 

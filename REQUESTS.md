@@ -13841,6 +13841,40 @@ changes cannot replace the measurements that triggered a pulse. Checked principl
 with mixed sequences, same-tab and unrelated controls, and principle 1 in the report and prompt.
 These clues do not establish speed or cause.
 
+**Tue 15 Dec, simulation time, Hub #173.** The main field and its zoom patch now report the time
+passed to the dye update, each against its own observed wall time. The outer step counter alone
+can advance on a held render. A held draw now contributes zero, a corrected pass counts once
+and a catch-up uses its capped duration. Paused seeds and snapshots do not contribute. No
+simulation parameter or step schedule changed.
+
+With the original viscosity, Time + Color and camera rotation, local Chromium on the mini
+recorded the following short fixed-camera samples of × Jets. Each row combines two windows.
+Dye speed is the sampled displacement divided by matched time, in CSS px/s. The last column
+reports skips separately. The sizes are the browser profiles, not measurements on those devices.
+
+| Chart and profile | Zoom | Main s/s | Zoom s/s | Dye px/s | Matched ms | Skips / frames |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Projective disc, laptop | 1 | 1.000 | — | 40.55 | 299.9 | 57 / 246 |
+| Projective disc, laptop | 2 | 0.992 | 0.984 | 61.55 | 300.1 | 61 / 247 |
+| Globe, laptop | 1 | 0.996 | 0.996 | 59.73 | 300 | 64 / 246 |
+| Projective disc, Pixel 10 | 1 | 0.976 | — | 12.90 | 100 | 64 / 246 |
+| Projective disc, iPad | 1 | 1.000 | — | unmeasured | 0 | 64 / 246 |
+
+These brief measurements distinguish the simulation clock from travel across the picture.
+They do not establish a preferred speed or the cause of his complaint. In a longer run at iPad size,
+seven pairs covering 699.9 ms gave 19.65 CSS px/s. The earlier wheel replay is separate. On the zoomed 222 globe a later window had 31 parent and 95 zoom advances
+over about 2.1 seconds, yet 12 of 16 scene comparisons matched exactly. At 532 the parent
+advanced 1,400 ms in 2,083 ms while the zoom patch advanced 2,067 ms. The pulse was visible
+in the RGB readings. Neither pattern alone establishes what the display showed.
+
+- Principle 0. Mock WebGL covered the three geometries, paused starts, stills, held draws and capped catch-up.
+- Principle 1. The collector and daily adapters preserved 12 local windows across six views.
+- Principle 4. Compared the same print in two charts, two zoom levels and three viewport sizes.
+- Principle 7. The tests compare actual GL work with counted steps. No pacing or camera change.
+- Principle 8. Reused one record per renderer. No added readback for clocks. Physical device cost unmeasured.
+- Principle 10. A missing dye match has no speed. A stationary patch needs a match to establish zero.
+- Principle 11. No M5, iPad, Pixel or Safari run of this clock change. A matching human visit is needed for the build comparison.
+
 **Waiting for his look.** [× Jets in M5 Chrome](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=jets&visc=1&tc=c2.1_t2.1&v=0.2487456_0.5199442_0.8109169_0.1009821&eye=-0.057_-0.037_1_2.498)
 and [episode 18824](https://fn-telemetry.mathornament.workers.dev/api/episodes/18824?format=md).
 

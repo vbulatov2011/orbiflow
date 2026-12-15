@@ -664,6 +664,7 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
     try {
       ok = sg.step({
         dt: parentSphereDt,
+        stepClock: stepOpts?.stepClock,
         splats: parentSplats,
         velFade: ctx.velFade,
         dyeFade: ctx.dyeFade,
@@ -745,13 +746,14 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
       const { childItersS, childAdvectS } = plan.sphereChild(devS, sphereChildS, sphereChildOut);
       const childStepDt = ctx.skippedSphereChildDt > 0 ? Math.min(1 / 20, dt + ctx.skippedSphereChildDt) : dt;
       ctx.skippedSphereChildDt = 0;
-      sphereZoomGL.step({
+      const advanced = sphereZoomGL.step({
         dt: childStepDt, simTime: ctx.simTime, velFade: ctx.velFade, dyeFade: ctx.dyeFade,
         curlStrength: ctx.curlStrength, viscosity: ctx.viscosity,
         parentDyeTex: sParentTex, parentVelTex: sParentVelTex, parentSimRes: sg.simFaceRes,
         parentStepped: !!(runParentSphereStep && ok),
         dyeAdvect: childAdvectS, pressureIters: childItersS, dyeOnly: state.dyeOnly,
       });
+      if (advanced && !state.dyeOnly) recordZoomStep(stepOpts?.stepClock, childStepDt);
       ctx.setVp(0, 0);
     }
   }
@@ -760,13 +762,20 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
   return ok;
 }
 
-function stepTwoDChild(ctx, child, dt, dyeAdvect, pressureIters, dyeOnly, trackLastWritten) {
-  child.step({
+function recordZoomStep(clock, dt) {
+  if (!clock || !(dt > 0)) return;
+  clock.childMs += dt * 1000;
+  clock.childSteps++;
+}
+
+function stepTwoDChild(ctx, child, dt, dyeAdvect, pressureIters, dyeOnly, trackLastWritten, clock) {
+  const advanced = child.step({
     dt, simTime: ctx.simTime, velFade: ctx.velFade, dyeFade: ctx.dyeFade,
     curlStrength: ctx.curlStrength, viscosity: ctx.viscosity,
     parentVelTex: ctx.velFbo.read, parentDyeTex: ctx.dyeFbo.read, parentDyeRes: ctx.DYE_RES,
     dyeAdvect, pressureIters, dyeOnly,
   });
+  if (advanced && !dyeOnly) recordZoomStep(clock, dt);
   ctx.setVp(0, 0);
   if (trackLastWritten) ctx.setLastWritten(child.lastWrittenFbo() || ctx.dyeFbo.read.fbo, ctx.simIsFloat);
 }
@@ -844,7 +853,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
       stepTwoDChild(
         ctx, childZoom, Math.min(1 / 20, dt + ctx.surrogate2DAccumDt), 'semilag',
         plan.heldChildIters(devNow, heldChildItersS),
-        dyeOnly, false
+        dyeOnly, false, stepOpts?.stepClock
       );
     }
     ctx.decayEnergy(dt);
@@ -1101,6 +1110,11 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
 
     if (!useFuse) runSyncDye(ctx);
 
+    // The predictor and corrector together advance the dye once.
+    if (stepOpts?.stepClock && dyeAdvectDt > 0) {
+      stepOpts.stepClock.ms += dyeAdvectDt * 1000;
+      stepOpts.stepClock.steps++;
+    }
     if (tierNow < 2) sparks.step(effDt2D);
     else sparks.leave(effDt2D);
 
@@ -1179,7 +1193,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
           ctx, hypZoomGL, hypStepDt,
           plan.hypChildAdvect(ctx.dev, hypChildAdvectS),
           hypIters,
-          dyeOnly, true,
+          dyeOnly, true, stepOpts?.stepClock,
         );
       }
     }
@@ -1200,7 +1214,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
         stepTwoDChild(
           ctx, zoomGL, effDt2D,
           plan.flatChildAdvect(ctx.dev, flatChildAdvectS),
-          childIters2D, false, true,
+          childIters2D, false, true, stepOpts?.stepClock,
         );
       }
     }

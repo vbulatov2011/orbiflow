@@ -1020,6 +1020,10 @@ export function createFluidLoop(deps) {
   }
 
   const SEED_STEPS = 24, SEED_RATE = 20;
+  // One mutable reading per renderer. A displayed frame can have no
+  // advection at all, or only its zoom patch can have advanced.
+  const stepClock = { ms: 0, steps: 0, childMs: 0, childSteps: 0 };
+  let renderedClock = null;
   function runFluidStep(dt, stepOpts) {
     // A paused print can still be dragged, zoomed, redrawn or captured.
     // Seed an empty field once. A new brush stroke can lay down ink, but
@@ -1037,7 +1041,7 @@ export function createFluidLoop(deps) {
     for (let i = 0; i < (seed ? SEED_STEPS : 1); i++) {
       if (!paused || needsSeed) feedJets(dt);
       fluidGL.setHoldClock(jetClock);                  // ("Time + Color": the period is counted on the jets' clock)
-      fluidGL.step(dt, stepOpts);
+      if (!fluidGL.step(dt, stepOpts)) renderedClock = null;
     }
     needsSeed = brushPending = false;
   }
@@ -1052,6 +1056,7 @@ export function createFluidLoop(deps) {
   const envIn = { targetAlpha: 0, stepSec: 0, motionSurrogate: true, motionEnv: 0, motionPeak: 0, motionRestMs: 0 }, envOut = { motionEnv: 0, motionPeak: 0, motionRestMs: 0, motionAlpha: 0 };
   /** Advance one frame of Fluid/Jets simulation & render to the WebGL2 fluid canvas. */
   function stepAndRender(stepSec, pace = null, frameMotion = null) {
+    renderedClock = null;
     lastRenderedShut = false;
     if (!isFluidPrint() || !fluidDomain || !engineLive()) return false;
     if (!deps.isShown2()) return false;
@@ -1115,7 +1120,12 @@ export function createFluidLoop(deps) {
     const swipeFast = !zooming && !playing && !painting && !!(frameMotion && (frameMotion.movingTouch || frameMotion.swiping));
 
     const sliderActive = !!(deferredDomainPending || stagedRebuild || (stepFrame - lastDomainKeyChangeFrame) <= 8);
+    // Reset before the outer cadence gate. A held draw is a measured
+    // zero. A paused seed, a shot or a failed step is not a reading.
+    stepClock.ms = stepClock.steps = stepClock.childMs = stepClock.childSteps = 0;
+    if (!isPrintPaused()) renderedClock = stepClock;
     const stepOpts = {
+      stepClock: renderedClock,
       movingTouch,
       playing,
       painting,
@@ -1151,6 +1161,7 @@ export function createFluidLoop(deps) {
 
   /** Step & redraw for `shot()` snapshot capture. */
   function stepForShot(box, dpr) {
+    renderedClock = null;
     if (!isFluidPrint() || !engineLive()) return;
     ensureFluidDomain(true, null, { force: true });
     if (isWaves()) {
@@ -1172,6 +1183,7 @@ export function createFluidLoop(deps) {
   }
 
   function resetFluidState({ resetRebuildFrames = false, resetStepClock = false } = {}) {
+    renderedClock = null;
     forgetPicks();
     paintHue.clear();
     pendingPaintMoves.clear();
@@ -1695,6 +1707,7 @@ export function createFluidLoop(deps) {
     resetOnLoad, applyOnLoad, applyOnPrintChange, syncUI: syncFluidUI, onPaintStart, onPaintMove, onPaintEnd,
     stats: engineStats, state: fluidState,
     getFidelityMetrics: () => glCall('getFidelityMetrics'),
+    getStepClock: () => renderedClock,
     getGpuMetrics: () => glCall('getGpuMetrics'),
     resetGpuMonitor: () => glCall('resetGpuMonitor', undefined),
     getSceneTex: () => glCall('getSceneTex'),
