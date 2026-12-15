@@ -5,7 +5,8 @@
 import { MAX_FLUID_WALLS } from './domain-capacity.js';
 import { ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, invInto, det, toDisc, toOrigin, tidy, tidyInto, horo, ty } from './hyp.js';
 import { geometry, TileSet, areaOf, inCollar, keyOf, cusped, tx, star238cWallSwapsFromMats, applyColorSwap } from './tree.js';
-import { Seen, acquireSeen, releaseSeen, norm3, foldPoint } from './fluid-domain-splats.js';
+import { Seen, acquireSeen, releaseSeen, foldPoint } from './fluid-domain-splats.js';
+import { norm3 } from './gl-math.js';
 import { scrollIsometry } from './scroll-frame.js';
 import { SYM_INKS, inkBasis } from './color-sym.js';
 import { tcPlan, tcApplies, tcLocate, tcHoldMoved } from './tc-kernel.js';

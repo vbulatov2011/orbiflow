@@ -25,7 +25,6 @@ import { FLOW_MAX_TAPS } from './chain-gl-shaders.js';
 import { resolveBlurPlan, TAP_PITCH_PX } from './chain-gl-geom.js';
 import { softEnd, exposureWeights } from './exposure.js';
 import {
-  applyMat3H,
   toColMajor3,
   invO21Mul,
   fillFlowTapMatsH,
@@ -37,6 +36,7 @@ import {
   anyCuspVisible,
 } from './fluid-gl-cusps.js';
 import { stepShutFade } from './fluid-zoom-core.js';
+import { apply3 } from './gl-math.js';
 // (the decisions by device and level of these passes: each lever is the run of lines that stood where it is called,
 //  word for word, and its facts are gathered into a record of its own below, filled before each call)
 import * as plan from './plan-fluid-render.js';
@@ -1943,7 +1943,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
       if (!unp) continue;
       const vPt = (G.y0 - py) / Math.max(10, G.S);
       if (vPt < 0.25 * vCenter) continue;
-      const qL = applyMat3H(Cinv, unp.p);
+      const qL = apply3(Cinv, unp.p);
       qL[2] = Math.hypot(1, qL[0], qL[1]);
       const zL = hypToDisc(qL);
       const m = Math.max(Math.abs(zL[0]), Math.abs(zL[1]));

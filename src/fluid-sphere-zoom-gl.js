@@ -4,7 +4,7 @@
 import { defineFlag, flag } from './flags.js';
 import { SHADE_FLUID_GLSL, SAMPLE_CLAMPED_GLSL } from './fluid-shaders-display.js';
 import { sphereChartGeom, PEIRCE_GLSL } from './sphere-chart.js';
-import { toColMajor3, det3 } from './gl-math.js';
+import { toColMajor3, det3, transpose3 } from './gl-math.js';
 import { ONE_SCALE } from './fluid-quality.js';
 import { deviceView } from './device-profile.js';
 import { zoomBase } from './plan-fluid-sphere.js';
@@ -443,10 +443,6 @@ export function s2ToStereo(q) {
 }
 
 export const snapSphereSpan = (wantHalfR, prevHalfR = 0) => snapHalfSpan(wantHalfR, prevHalfR, 3, 1.12, 0.4);
-
-function transpose3(M) {
-  return [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]];
-}
 
 /**
  * Create the lazily-allocated conformal stereographic tangent-plane nested spherical zoom solver.

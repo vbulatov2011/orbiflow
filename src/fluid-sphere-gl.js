@@ -9,7 +9,7 @@ import {
   dyeFaceRes, shutterMoments, shutterMapSide, directMoments, peirceTaps,
 } from './plan-fluid-sphere.js';
 import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
-import { det3, toColMajor3 } from './gl-math.js';
+import { det3, toColMajor3, mul3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
 import { softEnd, exposureWeights } from './exposure.js';
 import { TAP_PITCH_PX } from './chain-gl-geom.js';
@@ -57,14 +57,6 @@ export function cubeDirJS(face, u, v) {
   else { x = -sx; y = -sy; z = -1; }
   const l = Math.hypot(x, y, z) || 1;
   return [x / l, y / l, z / l];
-}
-
-function mul3(A, B) {
-  return [
-    A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
-    A[3] * B[0] + A[4] * B[3] + A[5] * B[6], A[3] * B[1] + A[4] * B[4] + A[5] * B[7], A[3] * B[2] + A[4] * B[5] + A[5] * B[8],
-    A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
-  ];
 }
 
 function expSO3(ux, uy, uz, ang) {

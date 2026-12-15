@@ -13,14 +13,6 @@ export { detectDevice, POWERVR_D_RE };
 // stand together. This module exports it from there as before.
 export { resolveMaxRenderArea } from './plan-fluid.js';
 
-export function applyMat3H(M, p) {
-  return [
-    M[0] * p[0] + M[1] * p[1] + M[2] * p[2],
-    M[3] * p[0] + M[4] * p[1] + M[5] * p[2],
-    M[6] * p[0] + M[7] * p[1] + M[8] * p[2],
-  ];
-}
-
 export const DEFAULT_E_SYMS = [
   { M: [1, 0, 0, 1], t: [0, 0], A: [1, 0, 0, 1], det: 1 },
   { M: [-1, 0, 0, -1], t: [0, 0], A: [-1, 0, 0, -1], det: 1 },

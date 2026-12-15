@@ -12,6 +12,7 @@ import {
 } from './euclid-chart.js';
 import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc } from './hyp.js';
 import { TAP_PITCH_PX } from './chain-gl-geom.js';
+import { apply3, dot3, norm3 } from './gl-math.js';
 
 // The half-width threshold in Poincare disc units above which a hyperbolic domain counts as wide: moved whole into
 // src/plan-fluid.js with the ink grid's rule that reads it (below); this module exports it from there as before.
@@ -68,22 +69,6 @@ export function softFlowPlan({ n1, n2 }, reachPx, few = false) {
   return { n0: Math.min(20, Math.ceil(fill / mid)), n1: mid, n2: last };
 }
 
-function applyMat3(M, p) {
-  const x = M[0] * p[0] + M[1] * p[1] + M[2] * p[2];
-  const y = M[3] * p[0] + M[4] * p[1] + M[5] * p[2];
-  const z = M[6] * p[0] + M[7] * p[1] + M[8] * p[2];
-  return [x, y, z];
-}
-
-function dot3(a, b) {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-function norm3(v) {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / l, v[1] / l, v[2] / l];
-}
-
 function computePercentile95(values) {
   if (!Array.isArray(values) || values.length === 0) return 0;
   const sorted = values.filter(Number.isFinite).slice().sort((a, b) => a - b);
@@ -132,7 +117,7 @@ export function computeHypChildPlan(chart, { W = 800, H = 600, uhpAngle = 0, zoo
       // Only let lower probes expand box down to the mid-upper region at 1x
       const vPt = (g.y0 - probes[i][1]) / Math.max(10, g.S);
       if (vPt < 0.48 * vCenter && vBot < 0.25) continue;
-      const qL = applyMat3(Cinv, unp.p);
+      const qL = apply3(Cinv, unp.p);
       qL[2] = Math.hypot(1, qL[0], qL[1]);
       const zL = hypToDisc(qL);
       const m = Math.max(Math.abs(zL[0]), Math.abs(zL[1]));
@@ -174,9 +159,9 @@ export function computeSphereChildPlan(chart, { W = 800, H = 600, zoom = 1, peir
     e1Scr = [1, 0, 0];
     e2Scr = [0, 1, 0];
   }
-  const e1 = norm3(applyMat3(V, e1Scr));
-  const e2 = norm3(applyMat3(V, e2Scr));
-  const L = norm3(applyMat3(V, Lscr));
+  const e1 = norm3(apply3(V, e1Scr));
+  const e2 = norm3(apply3(V, e2Scr));
+  const L = norm3(apply3(V, Lscr));
   // Columns of B are [e1, e2, L]
   const B = [
     e1[0], e2[0], L[0],
@@ -288,7 +273,7 @@ function sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypCh
   const parentPpt = texHypParent * screenPxPerHyp;
 
   if (hypChild && hypChild.active && hypChild.halfR > 0 && hypChild.dyeRes > 0) {
-    const qChild = hypChild.invC ? applyMat3(hypChild.invC, qPic) : qPic;
+    const qChild = hypChild.invC ? apply3(hypChild.invC, qPic) : qPic;
     const qz = Math.hypot(1, qChild[0], qChild[1]);
     const inv = 1 / (1 + Math.max(1, qz));
     const zcx = qChild[0] * inv;
@@ -332,7 +317,7 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
     const evalSpherePt = (pScr) => {
       const parentPpt = texRad * sphereScaleAt(Gs, pScr) * dpr;
       if (!scChild || !scChild.B) return parentPpt;
-      const pWorld = applyMat3(V, pScr);
+      const pWorld = apply3(V, pScr);
       const B = scChild.B;
       // B^T * pWorld
       const qx = B[0] * pWorld[0] + B[3] * pWorld[1] + B[6] * pWorld[2];

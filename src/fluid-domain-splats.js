@@ -10,6 +10,7 @@ import { scaleAt as chartScaleAt } from './chart.js';
 import { computeBrushNormalization } from './fluid-quality.js';
 import { euclidScaleAt, EUCLID_RING_COPIES } from './euclid-chart.js';
 import { tcViewInto, tcMoves, tcLocate } from './tc-kernel.js';
+import { dot3, norm3, det3, transpose3, apply3, mul3 } from './gl-math.js';
 
 export const MAX_SPLAT_COPIES = 12;
 
@@ -20,17 +21,7 @@ const invE = (M) => {
   return [a, c, -(a * tx0 + c * ty0), b, d, -(b * tx0 + d * ty0), 0, 0, 1];
 };
 
-const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const norm3 = (v) => {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / l, v[1] / l, v[2] / l];
-};
 const sdist = (a, b) => 2 * Math.asin(Math.min(1, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) / 2));
-const det3 = (M) =>
-  M[0] * (M[4] * M[8] - M[5] * M[7]) -
-  M[1] * (M[3] * M[8] - M[5] * M[6]) +
-  M[2] * (M[3] * M[7] - M[4] * M[6]);
-const transpose3 = (M) => [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]];
 const wrap01 = (x) => {
   const r = x - Math.floor(x);
   return r >= 1 || r < 0 ? 0 : r;
@@ -209,14 +200,6 @@ export function acquireSeen(tolHyp = 1e-3, cap = 512) {
 }
 export function releaseSeen(s) {
   if (_seenPool.length < 8) _seenPool.push(s);
-}
-
-function apply3(M, p) {
-  return [
-    M[0] * p[0] + M[1] * p[1] + M[2] * p[2],
-    M[3] * p[0] + M[4] * p[1] + M[5] * p[2],
-    M[6] * p[0] + M[7] * p[1] + M[8] * p[2],
-  ];
 }
 
 function clampSpeed3(v, maxSpd = MAX_SPEED) {
@@ -436,14 +419,6 @@ function psuToSO21Local(g) {
   ];
 }
 
-function mul3Local(A, B) {
-  return [
-    A[0] * B[0] + A[1] * B[3] + A[2] * B[6], A[0] * B[1] + A[1] * B[4] + A[2] * B[7], A[0] * B[2] + A[1] * B[5] + A[2] * B[8],
-    A[3] * B[0] + A[4] * B[3] + A[5] * B[6], A[3] * B[1] + A[4] * B[4] + A[5] * B[7], A[3] * B[2] + A[4] * B[5] + A[5] * B[8],
-    A[6] * B[0] + A[7] * B[3] + A[8] * B[6], A[6] * B[1] + A[7] * B[4] + A[8] * B[7], A[6] * B[2] + A[7] * B[5] + A[8] * B[8],
-  ];
-}
-
 function maxDiff9(A, B) {
   let m = 0;
   for (let i = 0; i < 9; i++) {
@@ -495,7 +470,7 @@ export function picToDomBeforeExact(now, was, exactStepMat, domain = null) {
     else if (raw.length === 9) D = raw;
     if (!D) return picToDomBefore(now, was, domain);
     for (let i = 0; i < 9; i++) if (!Number.isFinite(D[i])) return null;
-    const B = mul3Local(now.Vi, D);
+    const B = mul3(now.Vi, D);
     for (let i = 0; i < 9; i++) if (!Number.isFinite(B[i])) return null;
     const travel = travelE(now.Vi, B, Infinity);
     return travel < 0 ? null : { kind: 'E', Vi: B, travel };
@@ -509,7 +484,7 @@ export function picToDomBeforeExact(now, was, exactStepMat, domain = null) {
       if (exactStepMat.length === 9) {
         if (was && was.view) {
           if (maxDiff9(exactStepMat, was.view) < 1e-4) viewBefore = exactStepMat;
-          else if (maxDiff9(mul3Local(exactStepMat, was.view), now.view) < 1e-4) viewBefore = mul3Local(transpose3(exactStepMat), now.view);
+          else if (maxDiff9(mul3(exactStepMat, was.view), now.view) < 1e-4) viewBefore = mul3(transpose3(exactStepMat), now.view);
           else viewBefore = exactStepMat;
         } else {
           viewBefore = exactStepMat;
@@ -520,7 +495,7 @@ export function picToDomBeforeExact(now, was, exactStepMat, domain = null) {
         viewBefore = exactStepMat.prevView || exactStepMat.view;
       } else if (exactStepMat.deltaS || exactStepMat.R) {
         const R = exactStepMat.deltaS || exactStepMat.R;
-        if (R.length === 9) viewBefore = mul3Local(transpose3(R), now.view);
+        if (R.length === 9) viewBefore = mul3(transpose3(R), now.view);
       } else if (was && was.view) {
         viewBefore = was.view;
       }
