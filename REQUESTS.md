@@ -14524,3 +14524,247 @@ allowance and keeps database capacity separate. Worker `3d9f83cb` serves it.
 - Principle 11. The next scheduled sync has yet to run.
 
 **Waiting for his look** at [the dashboard](https://fn-telemetry.mathornament.workers.dev/) and [the Hub’s live status](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#status-live).
+
+## Sun 13 Dec 2026, 09:06 & 12:28, and Mon 14 Dec, 10:15, spoken · × is zipped by the unfolding's own motion, n-1213-090649 & n-1213-122829
+
+Sun 13 Dec 2026, 09:06, spoken, on ×, the projective plane ([n-1213-090649](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-090649)):
+
+> Feedback to OrbiFlow: Check out the unfolding and zip animations for X, the projective plane. the unfolding, the
+> unfolding animation is actually nice. It's showing, it's showing how things get... It shows how the cross cap,
+> gets twisted to get alternative, twist. And I think maybe in the zip proof, a similar kind of animation is needed.
+
+**Telemetry**, 09:02 to 09:11 (33 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `×` · clocks · projdisc, zoom 1,
+  picture 3456x1918; 14 episodes, 29 skips, 17 pops, ghost 1.15, 56.3 fps@120Hz(d2), i95=17.6/iWorst=50ms,
+  workMax=57.6ms, hoMax=40.1ms, slowFrames=39, anomalies=25(moderate-ghosting,severe-ghosting,cold-start-hitch);
+  drag, print-menu, tab, surface-turn, zip
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `×` · clocks · globe, zoom 1, picture
+  3456x1918; 4 episodes, 8 skips, 68 pops, ghost 1.2, soft, 59 fps@120Hz(d2), i95=17.6/iWorst=41.7ms,
+  workMax=31.4ms, hoMax=35ms, gpuQ=14.1ms, slowFrames=9,
+  anomalies=40(center-pixelated,wheel-cadence-jerk,moderate-ghosting); views-note, wheel, drag
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `3333` · clocks · uhp, zoom 1,
+  picture 3456x1918; 1 episode, 9 skips, 15 pops, ghost 0.51, soft, 59 fps@120Hz(d2), i95=17.6/iWorst=33.4ms,
+  workMax=34.4ms, hoMax=33.3ms, gpuQ=14.1ms, slowFrames=38,
+  anomalies=11(center-pixelated,uhp-top-blur,moderate-ghosting); drag
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `3333` · clocks · disc, zoom 0.96 to
+  1, picture 3456x1918; 3 episodes, 1 skip, 32 pops, ghost 1.2, soft, 60 fps@120Hz(d2), i95=17.6/iWorst=25ms,
+  workMax=21.3ms, hoMax=19.1ms, gpuQ=8.4ms, slowFrames=46,
+  anomalies=7(zoom-cadence-jerk,severe-ghosting,drs-flicker); zoom-pinch, drag
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+  3456x1918; 2 episodes, 3 skips, 0 pops, 60 fps@120Hz(d2), i95=17.6/iWorst=17.7ms, workMax=6.1ms, hoMax=2.7ms,
+  gpuQ=97ms, slowFrames=1; print-menu, ambient
+- iPad (M4) · Chrome 159 · GPU, build `98330b1` (Orbiflow), on GitHub Pages: `*2222` · scrolls · plane, zoom 1,
+  picture 2752x1788; 2 episodes, 1 skip, 1 pop, ghost 0.94, 59.4 fps@120Hz(d2), i95=20.48/iWorst=34.5ms,
+  workMax=34.9ms, hoMax=23.38ms, gpuQ=37.2ms, slowFrames=7, anomalies=1(severe-ghosting); drag, surface-turn
+- and 2 more views
+- nearest to the note: episode 14102 on macOS 26 · Chrome 158 · M5 Max, ended 09:06:19, `×` · clocks · projdisc, 8
+  skips and 0 pops in 270 frames, 56.3 fps@120Hz(d2), i95=17.5/iWorst=50ms, workMax=41.2ms, hoMax=40ms,
+  slowFrames=12, anomalies=7(moderate-ghosting,severe-ghosting,cold-start-hitch). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=clocks&marks=0&v=0.6242288_0.4864944_0.3774399_0.4808333&eye=0.302_0.888_1.262_0.349&tab=surface&unf=0
+  . Replay: `node tools/repro-episode.mjs 14102`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797181590000&padSec=270&compact=1&limit=200`
+
+Mon 14 Dec 2026, 10:15, spoken, the same row's second note:
+
+> Feedback for OrbiFlow. try to reuse unfoldings between unfolding and the zip proof as much as possible. So, for
+> instance, for X, the projective plane, there's a very nice unfolding where it shows how the cross cup is created.
+> And the zip proof uses a different motion, so I want to reuse the unfolding motion; it looks nicer.
+
+**Telemetry**, 10:11 to 10:20 (31 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `×` · scrolls · globe, zoom 1,
+  picture 2986x1868; 3 episodes, 6 skips, 6 pops, ghost 0.8, soft, 56.2 fps@60Hz, i95=17.5/iWorst=49.8ms,
+  workMax=26.8ms, hoMax=26.1ms, slowFrames=11, anomalies=3(tab-return,moderate-ghosting,severe-ghosting); zip-scrub,
+  tab, drag
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `∞` · scrolls · disc, zoom 1, picture
+  2986x1868; 2 episodes, 0 skips, 0 pops, 60 fps@60Hz, i95=17.5/iWorst=33.37ms, workMax=15.1ms, hoMax=2.53ms,
+  slowFrames=2; view, zip
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `*|*|*` · scrolls · disc, zoom 1,
+  picture 2986x1868; 6 episodes, 5 skips, 4 pops, ghost 0.9, soft, 58.1 fps@60Hz, i95=17.5/iWorst=50ms,
+  workMax=26.5ms, hoMax=25ms, gpuQ=8.3ms, slowFrames=16, anomalies=5(wheel-cadence-jerk,drs-flicker,drs-thrash);
+  view, surface-turn, tc, drag, unfold
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `*` · scrolls · globe, zoom 1,
+  picture 2986x1868; 2 episodes, 0 skips, 0 pops, 60 fps@60Hz, i95=16.9/iWorst=50ms, workMax=20.59ms, hoMax=4.1ms,
+  slowFrames=8; cut
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `∞*∞` · scrolls · disc, zoom 1,
+  picture 2986x1868; 1 episode, 0 skips, 0 pops, 60Hz, i95=16.7/iWorst=33.33ms; view
+- macOS 26 · Chrome 158 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `∞*∞` · jets · disc, zoom 1, picture
+  2986x1868; 5 episodes, 3 skips, 0 pops, blurry, 59 fps@60Hz, i95=16.73/iWorst=33.33ms, workMax=20.63ms,
+  hoMax=12.77ms, gpuQ=37.8ms, slowFrames=12; print-menu, tc, unfold, tab
+- and 6 more views
+- nearest to the note: episode 15574 on macOS 26 · Chrome 158 · M5 Max, ended 10:15:59, `×` · scrolls · globe, 6
+  skips and 0 pops in 552 frames, 56.2 fps@60Hz, i95=17.5/iWorst=49.8ms, workMax=26.8ms, hoMax=26.1ms, slowFrames=8.
+  His view:
+  https://yaroslavvb.github.io/orbiflow/#k=x&print=scrolls&marks=0&v=-0.9228099_-0.2285594_0.257793_0.1724102&eye=-0.057_0.873_1_0.607&tab=surface&zip=0.917
+  . Replay: `node tools/repro-episode.mjs 15574`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797272130000&padSec=270&compact=1&limit=200`
+
+Sun 13 Dec 2026, 12:28, spoken, on the same view with nothing zipped yet ([n-1213-122829](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-122829)):
+
+> Feedback for OrbiFlow. The unzip view of X, the lines, the lines are quite angular, so I should use curve instead
+> of, piecewise, lines. It's kind of ugly.
+
+**Telemetry**, 12:24 to 12:33 (71 episodes):
+
+- iPad (M4) · Chrome 159 · GPU, build `b4da6ea` (Orbiflow), on GitHub Pages: `×` · scrolls · projdisc, zoom 1,
+  picture 2752x1788; 7 episodes, 11 skips, 2 pops, ghost 0.99, 55.9 fps@120Hz(d2), i95=19.62/iWorst=51.68ms,
+  workMax=53.24ms, hoMax=12.46ms, gpuQ=32.3ms, slowFrames=16, anomalies=12(moderate-ghosting,severe-ghosting); drag,
+  zip, surface-turn, unfold, tab
+- iPad (M4) · Chrome 159 · GPU, build `b4da6ea` (Orbiflow), on GitHub Pages: `fff` · scrolls · uhp, zoom 1, picture
+  2752x1788; 6 episodes, 11 skips, 9 pops, ghost 1, 31.4 fps@120Hz(d2), i95=19.26/iWorst=921.12ms, workMax=20.9ms,
+  hoMax=6.9ms, slowFrames=9, anomalies=4(moderate-ghosting,severe-ghosting); print-menu, unfold, unfold-scrub,
+  surface-turn, catalog
+- iPad (M4) · Chrome 159 · GPU, build `b4da6ea` (Orbiflow), on GitHub Pages: `237` · scrolls · uhp, zoom 1, picture
+  2752x1788; 20 episodes, 1043 skips, 0 pops, 52.9 fps@120Hz(d2), i95=23.78/iWorst=32.58ms, workMax=21.42ms,
+  hoMax=21.02ms, gpuQ=32.3ms, slowFrames=257; play
+- iPad (M4) · Chrome 159 · GPU, build `b4da6ea` (Orbiflow), on GitHub Pages: `fff` · jets · uhp, zoom 1, picture
+  2237x1453; 1 episode, 2 skips, 0 pops, blurry, 59 fps@120Hz(d2), i95=16.96/iWorst=921.12ms, workMax=6.04ms,
+  hoMax=10.62ms, gpuQ=53.78ms, slowFrames=1; tc
+- iPad (M4) · Chrome 159 · GPU, build `b4da6ea` (Orbiflow), on GitHub Pages: `fff` · jets · disc, zoom 1, picture
+  2237x1453; 2 episodes, 5 skips, 0 pops, blurry, 58.8 fps@120Hz(d2), i95=17.02/iWorst=421.58ms, workMax=424.18ms,
+  hoMax=3.44ms, gpuQ=420.84ms, slowFrames=1, anomalies=2(view-switch-stall,cold-start-hitch); print-menu
+- iPad (M4) · Chrome 159 · GPU, build `b4da6ea` (Orbiflow), on GitHub Pages: `fff` · clocks · disc, zoom 1, picture
+  2237x1453; 2 episodes, 0 skips, 0 pops, 120Hz(d2), i95=17/iWorst=421.58ms, workMax=3.32ms, hoMax=1.04ms;
+  print-menu, tc
+- and 15 more views
+- nearest to the note: episode 14757 on iPad (M4) · Chrome 159 · GPU, ended 12:28:38, `×` · scrolls · projdisc, 0
+  skips and 0 pops in 80 frames, 55.9 fps@120Hz(d2), i95=18.76/iWorst=51.42ms, workMax=16.08ms, hoMax=1.94ms,
+  slowFrames=11, anomalies=3(moderate-ghosting,severe-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=scrolls&marks=0&v=0.7403307_-0.51267_-0.402034_0.165676&eye=1.446_1.073_0.683_1.073&tab=surface&zip=0
+  . Replay: `node tools/repro-episode.mjs 14757`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797193710000&padSec=270&compact=1&limit=200`
+
+**Class.** He names one case, ×, as "for instance", and says the class himself: "reuse unfoldings between unfolding
+and the zip proof as much as possible". The class is every zip that Unfold shows made by another motion, so its list
+is Zip it up's kinds of zip, on every kind of surface, against Unfold's families:
+
+- **×**: the patch is one flat disc of two edges, the zip closes it crosswise, and Unfold's projective fold makes the
+  same cross-cap from the same disc. The whole unfolding can be reused, end to end. **Built.**
+- **n×** (`2×`, `3×`, …): the cross-cap is the second zip, on a patch that the first zip has already made a cone.
+  Unfold's fold of n× starts from a wedge of the disc, so reusing it needs a way from the zipper's cone to that
+  wedge. Not built.
+- **The last cross of `××`, `×××` and of every surface with a cross-cap beside other features**: Zip it up closes it
+  on a ball that already carries what was zipped before, and Unfold draws another figure for those surfaces (the Klein
+  bottle of `××`, a handle, a pillow). The two views do not show the same thing made, so there is no unfolding to
+  reuse until Zip it up ends on the Surface's own figure for them too. Not built, and his to decide.
+- **Cone points, cusps, handles, joins of pieces**: Unfold has no motion that makes one of these by itself; it folds
+  the whole surface at once. Nothing to reuse.
+
+So this is narrowed on purpose to ×, the one zip where both views make the same thing from the same patch.
+
+Of his 12:28 note the class is every round outline that Zip it up draws with straight sides. The flat disc of a patch
+with one or two edges is the one he saw, and it is on ×, on the teardrops (`2`, `3`, …) and on `∞`. Looked at and
+mended there. Not looked at: the rims of holes on a ball and a ball's own outline, which are drawn with 30 or 40 sides
+a turn and were not in his note.
+
+**Built.** On ×, Zip it up's one zip is played on the unfolding's own sheet by the unfolding's own fold
+(`src/unfold-projective.js`: the same function at every moment, run from the open tile to the closed figure, where
+Unfold runs it from the figure to the tile). `src/zip-unfold.js` stages it for the zipper's picture, in three legs:
+
+1. **Round**, 1.6 s. The flat disc, as the view rests on it with its two edges bold and their arrows, bulges toward
+   the eye into half a ball: the unfolding's tile, the half globe whose opposite rim points are one point of ×. Then
+   the half ball tips back until one looks into it, a bowl. Two dots mark the patch's two corners, which are one
+   point of the surface. It is half a ball before it is seen edge on, so it never shows as a line.
+2. **Fold**, 3.0 s. The unfolding's fold: the bowl's rim closes, each point of it coming to the opposite one, until
+   it lies twice round an oval at the top of a neck. The arrows go as the rim closes, and the two dots meet.
+3. **Seam**, 1.0 s. The oval shuts into the seam, the sheet settles onto the Surface's own figure of ×, and the seam
+   pales from the pair's colour to the gray of a finished cross-cap. The dots go.
+
+After a rest of 0.45 s it stands on the Surface's own figure of ×, the cap up and its cleft to the eye, as the Surface
+shows it. The zipper's own motion ended on a ball with the cap turned to the eye, seen end on.
+
+The rail has every moment of it (the legs end at 0.286 and 0.821 of the rail), the keyboard's arrows play it forward
+and back, and the key plays it through. What the view says for a reader of the screen says this motion: "First the
+patch is rounded into a bowl, its edges round the rim. Two edges with matching arrows are zipped crosswise, each point
+to the opposite one: the rim closes twice round an oval, and the oval shuts into the seam of a crosscap."
+
+The flag `zip.unfold`, on, gives the zipper's own motion and words when off (`opt=zip.unfold:0`). Every other surface
+is zipped as it was.
+
+The unfolding's sheet is now made for two stages. `projectiveSheet(n, rows, cols)` gives the sheet and its fold to
+whoever plays it elsewhere, and `rowsOnCap` lays the sheet's rows evenly on the figure's cap. Unfold's own sheet has
+48 even rows, and only seven and a half of them land on the cap, bunched at the seam: on the zipper's stage, which
+draws flat facets, the cap's outline had about seven long sides a lobe. With 32 rows on the cap the longest side is
+under a sixteenth of the ball's radius. Unfold's own sheet is the same as before, row for row.
+
+For his 12:28 note, the round disc of a patch with one or two edges is drawn with 120 sides, where it had 24. On his
+iPad a side of the 24 bent away from the circle by two and a half CSS px; one of the 120 by a tenth of one.
+
+- **0** — One predicate holds the class that is built, `isCrossDisc` in `src/zip-unfold.js`: a cross zip on a patch
+  that is one flat disc of two edges. `test/zip-unfold.test.js` goes through 22 surfaces and more than 40 zips and
+  finds ×'s alone.
+- **1** — The lists: Zip it up's kinds of zip on each kind of surface (above); the rail's places (eleven of them
+  read on the page, nineteen looked at as stills); the two themes and three sizes (stills, under Checks); the round
+  discs (×, `3`, `∞`). Not looked at: WebKit, any device.
+- **2** — The key, the rail under a pencil and a finger, two fingers on a trackpad and the keyboard's arrows drive
+  the film through the code that drove the zipper's motion; the sections that hold them on × pass over the film.
+- **3** — The film changes the sheet's shape, and a step of a zip is drawn sharp, as before. A turn of the picture
+  by hand through it is exposed as before. Not checked apart.
+- **4** — The camera's frame goes from the flat patch's to the ball's over the first leg, as it did under the
+  zipper's own motion, and the figure rests in the ball's frame. Not compared: the figure's size here with its size
+  on the Surface.
+- **5** — No new state of his. The flag is not a choice the page offers.
+- **6** — No key added, none made gray.
+- **7** — Nothing jumps where the film starts or lands: on the page the first moment differs from the resting patch
+  in 0.007 of a hundred of the picture (the rim's soft edge, looked at four times enlarged: the same), and the last
+  moment from the resting figure in none; the three legs join with no jump (unit). Two things changed that he did
+  not ask in so many words, the last picture and the play's length: under "His to decide".
+- **8** — The sheet has 6,985 points and 13,728 triangles. Its arithmetic takes 0.04 to 0.08 ms a frame (Node, on
+  the Intel). In Chromium on the mini, with no graphics chip and the host busy, a play of the film lost as many
+  frames a second as a play of the zipper's own motion (15 and 16). Not measured on his devices.
+- **9** — No word added to the page. The words for a reader of the screen say what this motion does.
+- **10** — A play of the film is a `zip` episode, as before. `orbiflow.zip.state().motions` says which motion each
+  zip has (`unfold` or `zip`); an episode does not.
+- **11** — He approved ×'s unfolding twice ("actually nice", "very nice"). Its own way through the code is as it
+  was: `projectiveSheet(1)` has the same 48 rows, and the sections that hold the unfoldings of the sphere pass. The
+  zipper's own cross-cap stays for every other surface, and for × behind the flag.
+
+**Checks.** On the mini, with the next entry's commit on top. On main 553d5d0: unit 3,680 of 3,686, four skipped and
+two failed, and both of those failed on main alone as well, in files this change leaves alone
+(`test/test-areas.test.js`: `src/presentation-window.js` has no area; `tools/jerk-daily/test/load-context.test.mjs`: a
+prompt's wording, mended on main since); nine of the tests are this change's (`test/zip-unfold.test.js`). Through the
+ratchet in Chromium, 71 of the 242 sections (the Unfold area's 67, the smoke and three that stand beside, with the new
+section): 878 of 878 checks. Then rebased onto main b9245df, where a release of the meters' checks had come in: unit
+3,686 of 3,691, four skipped and one failed (the area map's, as before), and ten of the sections again, 73 of 73
+checks. Last, rebased over three more releases of the telemetry's, onto main 3d25a4f (none touches a file of this
+change): this area's unit files and the two that read all of src/, on the Intel, 263 of 264, the one the area map's
+again. Before both, alone on main 1518f47: unit 3,563 of 3,567, four skipped and none failed, and the new section with
+the ten that open Zip it up or the unfoldings of the sphere, 163 of 163 checks. The new section failed two of its
+eight checks the first time, both the check's own: it asked for a kind named `cross` where the page says `crosscap`,
+and it compared stills that held the strip's key, which is another key once all is zipped. It reads the picture above
+the strip now (`stillsApart` takes the share of the height to read). Stills looked at, in Chromium on the mini:
+nineteen moments of the film at his iPad's size in the light theme, six at night, six at a Pixel 10's size; the
+resting disc and the first moment of the zip on `3` and `∞`; the film's first and last moments against the resting
+pictures at a laptop's full size. Not run: the sections outside those 71 (171 of the 242), the whole ratchet, the
+golden frames, WebKit, his devices (his word of Mon 14 Dec, 17:14: the heavy testing is the once-a-day run's).
+
+**Not built.**
+
+- n×: the cross-cap of `2×`, `3×`, … by the unfolding's fold (`QUEUE.md`, item 31).
+- A cross-cap that is closed on a ball that already carries something (`××`, `×××`, a cross-cap beside cone points,
+  mirrors or handles): the zipper's own motion, the cap seen end on, as it was.
+- The other families (the Klein bottle, handles, pillows, the flat surfaces): Zip it up ends on a ball there and
+  Unfold on the Surface's own figure.
+- The red line where the sheet passes through itself, which he asked for a minute before (`n-1214-101442`): the seam
+  is gray here, as a finished cross-cap is drawn.
+- For his 12:28 note: the rims of holes and the outlines of balls in Zip it up were not looked at.
+
+**His to decide.**
+
+- How far "as much as possible" goes. On × the two views make the same thing from the same disc. Elsewhere Zip it up
+  ends on a ball with its caps and handles, and Unfold on the Surface's own figure, so an unfolding can be reused
+  there only if Zip it up ends on the Surface's figure too.
+- ×'s last picture in Zip it up is the Surface's own figure now, the cap up. Every other finished cross-cap of Zip it
+  up still faces the eye on its ball.
+- The film plays 6.1 s, where the zipper's own motion took 3.4 s. In Unfold the fold alone has 5 s; here it has 3.
+
+(`DESIGN_PRINCIPLES.md`, "His to decide".)
+
+**Waiting for his look** on MacBook Chrome, where he spoke at 09:06 and 10:15: [× in Zip it up, nothing zipped
+yet](https://yaroslavvb.github.io/orbiflow/#k=x&tab=surface&zip=0), and the key at the lower left plays it. On M4 iPad
+Chrome, where he spoke at 12:28, the same address shows the disc's outline. The zipper's own motion, to compare: [the
+same view with the flag off](https://yaroslavvb.github.io/orbiflow/#k=x&tab=surface&zip=0&opt=zip.unfold:0).

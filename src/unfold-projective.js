@@ -20,12 +20,16 @@ function point(n, r, a) {
   return [s * Math.cos(a / n), s * Math.sin(a / n), Math.cos(r * HALF)];
 }
 
+// rows: how many, evenly from the pole to the rim; or the rows' own r, rising to 1 (rowsOnCap, for a stage
+// that rests on the figure's cross-cap).
 function meshOf(n, rows, cols) {
+  const r = typeof rows === 'number' ? Float64Array.from({ length: rows }, (_, i) => (i + 1) / rows) : Float64Array.from(rows);
+  rows = r.length;
   const count = 1 + rows * (cols + 1), X = new Float64Array(3 * count), uv = new Float32Array(2 * count);
   const tri = new Uint32Array(3 * cols * (2 * rows - 1));
   X[2] = 1;
   for (let i = 1, v = 1, k = 0; i <= rows; i++) for (let j = 0; j <= cols; j++, v++) {
-    const p = point(n, i / rows, PI * (2 * j / cols - 1));
+    const p = point(n, r[i - 1], PI * (2 * j / cols - 1));
     X.set(p, 3 * v);
     uv[2 * v] = p[0] / (1 + p[2]); uv[2 * v + 1] = p[1] / (1 + p[2]);
     if (!j) continue;
@@ -33,7 +37,7 @@ function meshOf(n, rows, cols) {
     tri[k++] = i === 1 ? 0 : b - 1; tri[k++] = v - 1; tri[k++] = v;
     if (i > 1) { tri[k++] = b - 1; tri[k++] = v; tri[k++] = b; }
   }
-  return { X, uv, tri, rows, cols, n: count, piece: new Int32Array(count) };
+  return { X, uv, tri, rows, cols, r, n: count, piece: new Int32Array(count) };
 }
 
 function linesOf(n) {
@@ -56,7 +60,7 @@ function linesOf(n) {
 // leg draws it out of the figure's pinched seam. Only then separate opposite
 // points. The meridian stays shut until the hemisphere has opened.
 function foldOf(n, mesh) {
-  const { rows, cols } = mesh;
+  const { rows, cols, r: rowR } = mesh;
   const ca = new Float64Array(cols + 1), sa = new Float64Array(cols + 1);
   const arc = new Float64Array(cols + 1), deep = new Float64Array(cols + 1);
   for (let j = 0; j <= cols; j++) {
@@ -119,7 +123,7 @@ function foldOf(n, mesh) {
         ca[j] = Math.cos(a); sa[j] = Math.sin(a);
       }
       for (let i = 1, k = 3; i <= rows; i++) {
-        const r = i / rows, d = Math.sin(span * r), z = Math.cos(span * r), h = cleft(r);
+        const r = rowR[i - 1], d = Math.sin(span * r), z = Math.cos(span * r), h = cleft(r);
         for (let j = 0; j <= cols; j++, k += 3) put(d * ca[j], d * sa[j] + 0.23 * h * arc[j], z + h * (0.24 * deep[j] - 0.17), pos, k);
       }
       return pos;
@@ -144,18 +148,39 @@ export function projectiveWorld(def) {
   };
 }
 
-// Fit the sheet to the *posed* ball. The cap and spike use the very profiles
-// the Surface draws. All vertices, seams and the cone travel together.
-export function placeProjective(scene, pose, feats, { home, makeXform }) {
-  const ball = pose.pieces.length === 1 && pose.pieces[0], ends = ball?.ends;
-  const cap = ends?.find((e) => e.kind === 'cross'), spikes = ends?.filter((e) => e.kind === 'spike');
-  if (!cap || spikes.length !== scene.cones.length) return null;
-  const n = scene.hyp.W.def.cross, atCap = crosscapPoint(ball, cap), reach = ballReach({ R: ball.R, ends: spikes });
+/**
+ * The sheet of n× and its fold, for whoever plays the same motion on another stage (zip-unfold.js: Zip it up plays
+ * the unfolding of × backwards). rows: a count, or the rows' own r (rowsOnCap). tilt: how far the fold tips the
+ * sheet over on its way, radians.
+ */
+export function projectiveSheet(n = 1, rows = 48, cols = 96) {
+  const mesh = meshOf(n, rows, cols);
+  return { mesh, fold: foldOf(n, mesh), tilt: -tiltOf(n) };
+}
+
+/**
+ * Rows for a sheet that comes to rest on the figure (onFigure): `body` even rows from the pole to the foot of the
+ * cross-cap, then `cap` rows that lie evenly on the cap as the Surface's own mesh has them (emitCrosscap: even in
+ * its t). Even rows of the tile bunch at the cap's seam and leave its lobes with a few long sides.
+ * thB: the cap's half angle on the ball.
+ */
+export function rowsOnCap(thB, body = 40, cap = 32) {
+  const foot = 1 - thB / PI, r = [];
+  for (let i = 1; i <= body; i++) r.push((foot * i) / body);
+  for (let k = 1; k <= cap; k++) r.push(1 - (thB / PI) * Math.pow(1 - k / cap, CROSSCAP_ANGLE_POWER));
+  r[r.length - 1] = 1;
+  return r;
+}
+
+/**
+ * Where a point of the tile lies on the figure: a ball with its cross-cap at `cap` and a spike at each cone. The cap
+ * and the spikes use the very profiles the Surface draws. -> { axis, across, front, at(x, y, z, out) }: the frame the
+ * sheet stands in on the ball, and the place of the tile's point (x, y, z), in the figure's own space.
+ */
+export function onFigure(n, ball, cap, spikes = []) {
+  const atCap = crosscapPoint(ball, cap), reach = ballReach({ R: ball.R, ends: spikes });
   const axis = cap.dir.map((x) => -x), across = safeNorm(cross(axis, cap.front), [1, 0, 0]), front = cross(across, axis);
-  const c = Math.cos(tiltOf(n)), s = Math.sin(tiltOf(n)), ax = front.map((x, i) => c * x - s * axis[i]), az = axis.map((x, i) => c * x + s * front[i]);
-  const cf = [0, 0, -1], cw = home.c, sc = home.r * 0.79, sim = makeXform(sc, ax, across, cf, cw, az);
-  const D = [0, 0, 0], Q = [0, 0, 0];
-  function start(x, y, z) {
+  function at(x, y, z, D = [0, 0, 0]) {
     const a = n * Math.atan2(y, x), b = PI - 2 * Math.acos(z);
     if (b <= cap.thB) atCap(Math.pow(Math.max(0, b) / cap.thB, 1 / CROSSCAP_ANGLE_POWER), -a, D);
     else {
@@ -164,8 +189,22 @@ export function placeProjective(scene, pose, feats, { home, makeXform }) {
       const h = reach(D);
       for (let i = 0; i < 3; i++) D[i] = ball.c[i] + h * D[i];
     }
-    return sim.toFold(D, Q);
+    return D;
   }
+  return { axis, across, front, at };
+}
+
+// Fit the sheet to the *posed* ball. The cap and spike use the very profiles
+// the Surface draws. All vertices, seams and the cone travel together.
+export function placeProjective(scene, pose, feats, { home, makeXform }) {
+  const ball = pose.pieces.length === 1 && pose.pieces[0], ends = ball?.ends;
+  const cap = ends?.find((e) => e.kind === 'cross'), spikes = ends?.filter((e) => e.kind === 'spike');
+  if (!cap || spikes.length !== scene.cones.length) return null;
+  const n = scene.hyp.W.def.cross, fig = onFigure(n, ball, cap, spikes), { axis, across, front } = fig;
+  const c = Math.cos(tiltOf(n)), s = Math.sin(tiltOf(n)), ax = front.map((x, i) => c * x - s * axis[i]), az = axis.map((x, i) => c * x + s * front[i]);
+  const cf = [0, 0, -1], cw = home.c, sc = home.r * 0.79, sim = makeXform(sc, ax, across, cf, cw, az);
+  const D = [0, 0, 0], Q = [0, 0, 0];
+  const start = (x, y, z) => sim.toFold(fig.at(x, y, z, D), Q);
   const pair = (arr, X) => {
     const from = new Float32Array(arr.length);
     for (let i = 0; i < arr.length; i += 3) from.set(start(X[i], X[i + 1], X[i + 2]), i);

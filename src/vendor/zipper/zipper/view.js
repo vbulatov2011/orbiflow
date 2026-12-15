@@ -200,7 +200,8 @@ export function fillEmpty(scene, L, taken) { for (let s = 0; s < 12; s++) if (!t
 /** A flat polygon for a disc, its word round it. */
 export function drawPoly(scene, comp, slot, { colorOf, hot = () => null, picks = null, ci = 0 } = {}) {
   const rim = comp.rims[0], m = rim.length, { pts, per } = regularCorners(m, slot.R);
-  const poly = addCornerPoly(scene, { site: flatSite(slot.center), corners: () => pts, K: per === 1 ? Math.max(4, Math.round(120 / m)) : 5 });
+  // (about 120 samples round it, whatever its corners: a round disc has that many corners already)
+  const poly = addCornerPoly(scene, { site: flatSite(slot.center), corners: () => pts, K: per === 1 ? Math.max(4, Math.round(120 / m)) : Math.max(1, Math.round(120 / pts.length)) });
   drawWord(scene, rim, poly.ring, poly.n, { colorOf, hot, picks, ci, size: 0.11 * slot.R });
   return poly;
 }

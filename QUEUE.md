@@ -545,6 +545,25 @@ is not.
 **Done when** every surface of the catalogue that has a drawing of its own in the books offers it, with the features
 that lie on it marked.
 
+### 31. Zip it up plays the unfolding's motion wherever the two views make the same thing
+
+His words, Mon 14 Dec 2026, 10:15: "try to reuse unfoldings between unfolding and the zip proof as much as possible."
+Built for × (`REQUESTS.md`, "× is zipped by the unfolding's own motion"): `src/zip-unfold.js` plays the unfolding's
+fold on the unfolding's sheet where `isCrossDisc` says the zip is a cross on one flat disc of two edges. Next, in the
+same family:
+
+- **n×** (`2×`, `3×`, …). Its cross-cap is the second zip, on a patch the first zip has made a cone, and Unfold's
+  fold of n× (`projectiveSheet(n)`) starts from a wedge of the disc. It needs the way from the zipper's cone to that
+  wedge, a first leg as `rounded` is for ×, and its own line in the predicate.
+
+To add one: a predicate for the zip beside `isCrossDisc`, a film beside `crossFilm` whose first frame is the picture
+the view rests on before the zip and whose last is the Surface's own figure, and `filmOf` in `src/zipview.js` hands
+it out. `test/zip-unfold.test.js` holds that the legs join with no jump and that the middle one is the unfolding's own
+fold.
+
+**Done when** every zip that Unfold shows made from the same patch is played by the unfolding's motion. The surfaces
+where Zip it up ends on a ball and Unfold on another figure wait on his word, below.
+
 ## Waits on his word
 
 - **Targets** (the report's decision 1). His latest words set zero skips and pops except in the Jets, on the
@@ -577,6 +596,9 @@ that lie on it marked.
 - **The drawings' key under the scissors** (`DESIGN_PRINCIPLES.md`, "His to decide"): `××` and `∗∗×` open with the
   scissors on, and the key of the other drawings stands aside there, so the Klein bottle is found only once the
   scissors are put away.
+- **What Zip it up ends on** (`DESIGN_PRINCIPLES.md`, "His to decide"): on × it now ends on the Surface's own figure,
+  by the unfolding's motion. Elsewhere it ends on a ball with its caps and handles, and Unfold starts from another
+  figure, so item 31 can go on to those surfaces only if Zip it up ends on the Surface's figure there too.
 - **What an animation constraint is in Draw** (`DESIGN_PRINCIPLES.md`, "His to decide"): built with an offset in time
   as the constraint, and Solve closing each cannon on a copy of itself; a constraint between two things waits for his
   word.

@@ -23,6 +23,7 @@ import { stampOf } from './release.js';
 import { watchModifiers, wheelIsPinch, wheelModHeld } from './wheel-route.js';
 import { pageShutter } from './api.js';
 import { defineFlag, flag } from './flags.js';
+import { crossFilm, isCrossDisc } from './zip-unfold.js';
 
 // One press of the key plays every step that is left, one after another, with a moment's rest after each; a press on
 // the way stops it where it is, and the next press goes on from there. His note of Mon 14 Dec 2026, 15:12, on the two
@@ -31,6 +32,11 @@ import { defineFlag, flag } from './flags.js';
 // Dec, 17:29: "Make it so that it's just a single press ... it should happen autonomously". With the flag off the key
 // plays one step a press, as it did (`opt=zip.through:0`).
 defineFlag('zip.through', true, { desc: 'One press of Zip it up\'s key plays every step that is left, with a rest after each; off: one step a press' });
+// A zip that Unfold shows made another way is played as Unfold plays it, on the unfolding's own sheet (zip-unfold.js):
+// the crosscap of ×. His note of Mon 14 Dec 2026, 10:15: "for X, the projective plane, there's a very nice unfolding
+// where it shows how the cross cup is created. And the zip proof uses a different motion, so I want to reuse the
+// unfolding motion; it looks nicer". With the flag off it is the zipper's own motion, as it was (`opt=zip.unfold:0`).
+defineFlag('zip.unfold', true, { desc: 'Zip it up plays the unfolding\'s own motion where Unfold shows the same thing made (the crosscap of ×); off: the zipper\'s own' });
 /** The rest after a step, before the next begins by itself, ms. A zip's own motion ends in a rest (moves.js); the pieces' coming together does not. */
 export const STEP_REST_MS = 450;
 
@@ -164,6 +170,17 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   const place = (x) => { const q = Math.max(0, Math.min(N(), Number(x) || 0)), k = Math.floor(q + 1e-6); pos = k; part = q - k > 1e-6 ? q - k : 0; };
   const colorOf = (id) => { const z = patch && patch.zips.get(id); return z ? z.rgb : [0.4, 0.4, 0.45]; };
   const nextId = () => (all && pos >= T && pos - T < all.steps.length ? all.steps[pos - T].id : null);
+  /**
+   * The unfolding's own motion for the patch's zip e, where Unfold shows the same thing made (zip-unfold.js), with
+   * the picture it ends on; null: the zipper's own (moves.js).
+   */
+  const films = new WeakMap();
+  function filmOf(e) {
+    const s = all && e >= 0 ? all.steps[e] : null;
+    if (!s || !flag('zip.unfold')) return null;
+    if (!films.has(s)) films.set(s, isCrossDisc(s) ? crossFilm({ id: s.id, sense: s.before.comps[0].rims[0][0].s, color: () => colorOf(s.id), flat: FLAT, ball: slots(1).frame.radius }) : null);
+    return films.get(s);
+  }
   // (the frame of one flat patch of radius 1: view.js's slot for one piece, and the 0.8 it has for flat pictures)
   const FLAT = slots(1).frame.radius * 0.8;
 
@@ -417,6 +434,16 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     }
     shown = null;
     if (pos < T) { showPieces(reframe); return; }
+    // (a patch whose last zip was an unfolding's motion rests on what that ends on: the Surface's own figure)
+    const own = pos > T && pos - T === all.steps.length ? filmOf(pos - T - 1) : null;
+    if (own) {
+      const rest = own.tidy();
+      picks = [];
+      stage.extraMarkers = null;
+      stage.setScene(rest.scene, rest.frame, reframe);
+      panel();
+      return;
+    }
     const { state, looks } = all.hist[pos - T];
     const built = buildScene(state, looks, { colorOf, hot: nextId, n: state.comps.length > 2 ? 30 : 40 });
     picks = built.picks;
@@ -439,7 +466,9 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     els.ticks.innerHTML = html;
   }
   /** What step k does, said as it begins (or while a hand holds it on its way), to be read while it runs. */
-  const sayStep = (k) => (k < T ? sayJoin(pcs, k) : sayZip(patch.zips.get(all.steps[k - T].id), k === T));
+  const sayStep = (k) => (k < T ? sayJoin(pcs, k) : sayZip(patch.zips.get(all.steps[k - T].id), k === T, howOf(k - T)));
+  /** How zip e is shown, for the words: 'fold' as Unfold shows it, '' as the zipper does. */
+  const howOf = (e) => (filmOf(e) ? 'fold' : '');
   /** The thumb, where the zipping is: at the hand while one slides it, and evenly along while a step plays. */
   function rail() {
     if (!els.range) return;
@@ -476,7 +505,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       if (mid || (busy && busy.dir > 0)) say = sayStep(pos);
       else if (pos < T) say = pos === 0 ? sayPieces(pcs) : sayJoin(pcs, pos - 1);
       else if (e === 0) say = T ? sayJoin(pcs, T - 1) + ' ' + sayStart(patch, true) : sayStart(patch);
-      else say = sayZip(zb, e === 1);
+      else say = sayZip(zb, e === 1, howOf(e - 1));
       if (pos >= n && n) say += ' ' + (all.done ? sayDone(patch, name) : all.tooBig ? 'What is left makes more holes and handles than this ball has room for.' : '');
       if (stage && !stage.R.ok) say = 'This device does not draw it. ' + say;
       els.cap.textContent = say;
@@ -501,7 +530,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     if (!open || !all || !stage || !stage.R.ok || stage.R.reducedMotion) return;
     const idx = pos < T ? 0 : pos - T;
     const s = idx >= 0 && idx < all.steps.length ? all.steps[idx] : null;
-    if (!s || capturedPhases.has(s)) return;
+    if (!s || capturedPhases.has(s) || filmOf(idx)) return;         // (an unfolding's motion is not the zipper's to work out)
     const snapAll = all;
     preCapTimer = setTimeout(() => {
       preCapTimer = 0;
@@ -518,6 +547,9 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
    */
   let rows = new Map(), shown = null, lie = null;
   function rowOf(k) {
+    // (a zip that plays an unfolding's motion has that film's own row, asked for each time: the flag may change live)
+    const film = k >= T ? filmOf(k - T) : null;
+    if (film) return film.row;
     if (!rows.has(k)) rows.set(k, k < T ? joinRow(k) : zipRow(k - T));
     return rows.get(k);
   }
@@ -832,7 +864,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
      */
     state: () => ({ open, pos: at(), part, held, steps: N(), pre: T, phase: !all ? '' : pos < T ? 'pieces' : 'patch', pieces: pcs ? pcs.N + (pcs.middle ? 1 : 0) : 0, apart: pcs && pos < T ? pcs.parts.filter((p) => p.step >= pos).length : 0, pieceWords: pcs ? pcs.words.slice() : [], lie: pcs && lie && pos < T ? { j: lie.j.slice(), v: lie.v } : null, names: els.labels ? [...els.labels.children].filter((x) => x.style.display !== 'none').map((x) => x.textContent).filter(Boolean) : [],
       shapes: pcs && stage && lie && pos < T && !busy ? [...pcs.parts.map((p) => lay.placed(p.i, lie.v, lie.j[p.step])), ...(pcs.middle ? [lay.middle(lie.v)] : [])].map((pts) => pts.map((q) => { const s = stage.R.project([q[0], q[1], 0]); return [Math.round(s[0]), Math.round(s[1])]; })) : [],
-      busy: !!busy, auto, resting: !!restTimer, through: through(), next: els.next.dataset.state || '', plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], counts: all ? all.counts : [], looks: all && pos >= T ? all.hist[pos - T].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), zoom: stage && stage.R.getView ? stage.R.getView().zoom : 1, cap: els.cap.textContent,
+      busy: !!busy, auto, resting: !!restTimer, through: through(), next: els.next.dataset.state || '', plays, done: !!(all && all.done && pos >= N()), tooBig: !!(all && all.tooBig), word: patch ? patch.words[0] : '', order: patch ? patch.order.slice() : [], kinds: all ? all.steps.map((s) => s.info.kind) : [], motions: all ? all.steps.map((_, e) => (filmOf(e) ? 'unfold' : 'zip')) : [], counts: all ? all.counts : [], looks: all && pos >= T ? all.hist[pos - T].looks.map((l) => l.kind) : [], picks: picks.length, drawn: !!(stage && stage.R.ok), zoom: stage && stage.R.getView ? stage.R.getView().zoom : 1, cap: els.cap.textContent,
       count: els.count ? els.count.textContent : '', rail: els.range ? { max: Number(els.range.max), value: Number(els.range.value), text: els.range.getAttribute('aria-valuetext') || '' } : null,
       ticks: els.ticks ? [...els.ticks.children].map((i) => i.style.background) : [], nextDot: els.nextDot && !els.nextDot.hidden ? els.nextDot.style.background : '',
       closing: els.root.dataset.closing === '1', spinning: spin.active(), q: stage && stage.R.getView ? stage.R.getView().q : null,

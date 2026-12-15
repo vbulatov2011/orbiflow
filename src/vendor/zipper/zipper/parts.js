@@ -15,10 +15,18 @@ import { cross, norm, rotate, smooth } from '../geo/vec.js';
 const TAU = 2 * Math.PI;
 const mod = (a, n) => ((a % n) + n) % n;
 
+/**
+ * How many short sides the round disc of a patch with one or two edges is drawn with. There were 24, and one saw
+ * them: his note of Sun 13 Dec 2026, 12:28, on ×: "the lines are quite angular, so I should use curve instead of
+ * piecewise lines". On his iPad a side of the 24 bent away from the circle by two and a half CSS px; one of the 120
+ * by a tenth of one.
+ */
+export const ROUND_SIDES = 120;
+
 /** Corners of the flat picture of a word of m edges: a regular m-gon, edge 0 on top, listed clockwise. */
 export function regularCorners(m, R) {
   if (m >= 3) return { pts: Array.from({ length: m }, (_, i) => { const a = Math.PI / 2 + Math.PI / m - (TAU * i) / m; return [R * Math.cos(a), R * Math.sin(a)]; }), per: 1 };
-  const C = 24, per = C / m;     // one or two edges: a round disc
+  const C = ROUND_SIDES, per = C / m;     // one or two edges: a round disc
   return { pts: Array.from({ length: C }, (_, i) => { const a = Math.PI / 2 + Math.PI / Math.max(m, 1) - (TAU * i) / C; return [0.8 * R * Math.cos(a), 0.8 * R * Math.sin(a)]; }), per };
 }
 

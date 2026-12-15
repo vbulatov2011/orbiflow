@@ -917,6 +917,14 @@ stands and say so.
   Unfold one press away on Zip it up's strip, where it stood on the Surface before. Also open: where the link to
   Classification of Surfaces, which Zip it up's note had, should live. (`REQUESTS.md`, the entry of Mon 14 Dec, 10:00
   & 15:12.)
+- **How far Zip it up plays an unfolding's motion.** 13 Dec 09:06, on ×: *"the unfolding animation is actually nice …
+  maybe in the zip proof, a similar kind of animation is needed."* 14 Dec 10:15: *"try to reuse unfoldings between
+  unfolding and the zip proof as much as possible."* Built for × alone, where both views make the same cross-cap from
+  the same disc: the zip is the unfolding's own fold, and it rests on the Surface's own figure, the cap up, where
+  every other finished cross-cap of Zip it up still faces the eye on its ball. It plays 6.1 s, where the zipper's own
+  motion took 3.4 s. The flag `zip.unfold` puts the zipper's own back. On the other surfaces Zip it up ends on a ball
+  and Unfold on the Surface's figure, so an unfolding can be reused there only if Zip it up ends on the Surface's
+  figure too. Whether it should, he has not said. (`REQUESTS.md`, the entry of Sun 13 Dec, 09:06 & 12:28.)
 
 Settled by a later note, and kept here because the earlier one is still in the record:
 

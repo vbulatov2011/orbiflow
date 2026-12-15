@@ -162,6 +162,7 @@ export const FILES = [
   'model/at-star-238c-every-jet-is-whole-in-one-of-three-inks-a-copy.mjs',
   'unfold/one-press-of-unfold-goes-through-the-tile-to-the-pattern-the.mjs',
   'unfold/one-key-on-the-surface-for-unfold-and-zip-it-up-a-switch-on.mjs',
+  'unfold/zip-it-up-makes-the-crosscap-of-the-projective-plane-with-the.mjs',
   'fluid/under-play-the-spheres-jets-are-one-picture-in-the.mjs',
   'ui/a-count-of-the-card-with-nothing-to-set-is-gray-a-frieze.mjs',
   'ui/the-geodesics-are-in-no-list-of-prints-on-a-desk-a-tablet-or.mjs',
