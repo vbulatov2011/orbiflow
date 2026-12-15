@@ -11,7 +11,7 @@ import { fixedEuclidFigures, commasSphere, CORNER_SIZE, usesRimsFor } from './co
 import { pose, capOf, retarget, mix } from './figure.js';
 import { PEIRCE_TILE, PEIRCE_PERIOD, isSphereDiscChart } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
-import { I3, apply } from './hyp.js';
+import { I3 } from './hyp.js';
 import { keyOf, areaOfState } from './tree.js';
 import { genLog, genIsZero, psuMaxTravel, buildPlaneLattice, eI, eMul, eLog, eIsId } from './vendor/motion/motion-60hz.js';
 import { psuI, psuMul, psuInv } from './vendor/psu.js';
