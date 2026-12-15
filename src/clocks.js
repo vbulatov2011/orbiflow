@@ -146,6 +146,129 @@ const FINEST = scrollOf(144, 15);
 export const SCROLL = scrollOf(72, 9, FINEST);
 export const SCROLLS = Object.freeze([FINEST, SCROLL, scrollOf(36, 7, FINEST), scrollOf(18, 5, FINEST), scrollOf(12, 3, FINEST)]);
 
+// Area of the scroll polygon in its unit-reach frame (~1.0626 of a unit circle's pi).
+const SCROLL_UNIT_AREA = (() => {
+  const poly = SCROLL.poly;
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length];
+    a += p[0] * q[1] - p[1] * q[0];
+  }
+  return Math.abs(a) / 2;
+})();
+
+const RIM_RAYS = 64;
+const RIM_RAMP_STEPS = 6;
+const toLin = (x) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4));
+const toSrgb = (x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(Math.max(0, x), 1 / 2.4) - 0.055);
+
+/**
+ * Fraction of a compact hyperbolic piece covered by its scroll of reach `r`. Zero on open pieces (funnels, flat,
+ * spherical) or when any ray from `q` escapes to infinity. Used to match the merged rim band's optical density to the
+ * tiling's own scrolls.
+ */
+export function clockRimCover(kind, p0, q, walls, r, fr = frameAt(kind, q)) {
+  if (kind !== 'H' || !p0 || !q || !walls || !walls.length || !(r > 0)) return 0;
+  const [a, b] = fr;
+  let pieceArea = 0;
+  for (let k = 0; k < RIM_RAYS; k++) {
+    const th = (2 * Math.PI * k) / RIM_RAYS, c = Math.cos(th), sn = Math.sin(th);
+    const u0 = c * a[0] + sn * b[0], u1 = c * a[1] + sn * b[1], u2 = c * a[2] + sn * b[2];
+    let t = Infinity;
+    for (const wl of walls) {
+      const w = wl.w, nx = p0[0] - w[0], ny = p0[1] - w[1], nz = p0[2] - w[2];
+      const pn = q[0] * nx + q[1] * ny - q[2] * nz, un = u0 * nx + u1 * ny - u2 * nz;
+      if (un < 0 && pn < -un) {
+        const at = Math.atanh(pn / -un);
+        if (at < t) t = at;
+      }
+    }
+    if (!Number.isFinite(t)) return 0;
+    pieceArea += Math.cosh(Math.min(t, 12)) - 1;
+  }
+  pieceArea *= (2 * Math.PI) / RIM_RAYS;
+  if (!(pieceArea > 1e-9)) return 0;
+  const scrollArea = 2 * SCROLL_UNIT_AREA * (Math.cosh(r) - 1);
+  return Math.max(0, Math.min(0.65, scrollArea / pieceArea));
+}
+
+/**
+ * Radial merge profile for a closed hyperbolic disc or Klein chart where discrete scrolls and dots fade out before the
+ * boundary circle. The weight w(r) = 1 - shown(px(r)) is the exact complement of the discrete copy's body + dot fade,
+ * ramping smoothly from 0 at rStart (where dots begin to fade) to 1 at rFull (where dots end) and holding 1 cleanly
+ * to Rpx so the rim's dust merges into a smooth circle with no jagged edge and no dark strip during motion.
+ */
+export function clockRimRing(rim, reach, leastPx, dotFull, W = 0, H = 0) {
+  if (!rim || !(rim.Rpx > 2) || !(reach > 0) || !(leastPx > 0) || !(dotFull > leastPx)) return null;
+  const { cx, cy, Rpx, klein } = rim;
+  const scale = reach * Rpx;
+  const radiusAt = (px) => {
+    const u = klein ? Math.pow(px / scale, 4 / 3) : (2 * px) / scale;
+    return u >= 1 ? 0 : Rpx * Math.sqrt(Math.max(0, 1 - u));
+  };
+  const pxAt = (r) => {
+    const rho = Math.min(1, r / Rpx), u = Math.max(0, 1 - rho * rho);
+    return klein ? scale * Math.pow(u, 0.75) : 0.5 * scale * u;
+  };
+  const wAtPx = (px) => {
+    const body = clockBody(px);
+    const fade = Math.max(0, Math.min(1, (px - leastPx) / (dotFull - leastPx)));
+    return (1 - body) * (1 - fade);
+  };
+  const pxStart = Math.min(dotFull, CLOCK_WHOLE);
+  const rStart = radiusAt(pxStart);
+  const rFull = Math.max(rStart, radiusAt(leastPx));
+  if (W > 0 && H > 0) {
+    const farCorner = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
+    if (farCorner < rStart - 2) return null;
+  }
+  const w0 = rStart > 0 ? 0 : wAtPx(pxAt(0));
+  const stops = [];
+  if (rFull > rStart + 0.25) {
+    for (let i = 0; i <= RIM_RAMP_STEPS; i++) {
+      const f = i / RIM_RAMP_STEPS;
+      const r = rStart + f * (rFull - rStart);
+      const w = i === 0 ? w0 : i === RIM_RAMP_STEPS ? 1 : wAtPx(pxAt(r));
+      stops.push({ r, w });
+    }
+  } else if (rStart === 0 && rFull === 0) {
+    stops.push({ r: 0, w: w0 }, { r: Rpx, w: 1 });
+  } else {
+    stops.push({ r: rStart, w: w0 }, { r: Math.min(Rpx, Math.max(rStart + 0.25, rFull)), w: 1 });
+  }
+  if (Rpx > stops[stops.length - 1].r + 1e-4) stops.push({ r: Rpx, w: 1 });
+  return { cx, cy, Rpx, klein: !!klein, rStart, rFull, stops };
+}
+
+/**
+ * Target sRGB [r, g, b] (0..255) for the merged hyperbolic rim continuum at full merge weight w = 1: optical
+ * linear-light average of the classes' active scrolls/dots and empty outlines over the stage ground.
+ */
+export function clockRimColor(cls, dark, bg, cover) {
+  if (!cls || !cls.length) return null;
+  const g = bg && bg.length >= 3 ? bg : (dark ? [19, 19, 23] : [255, 255, 255]);
+  const bg0 = g[0] / 255, bg1 = g[1] / 255, bg2 = g[2] / 255;
+  const t0 = dark ? 1 : 20 / 255, t1 = dark ? 1 : 30 / 255, t2 = dark ? 1 : 45 / 255;
+  const emptyTint = dark ? 0.28 : 0.36;
+  let lr = 0, lg = 0, lb = 0;
+  for (let v = 0; v < cls.length; v++) {
+    const { ink, part } = cls[v];
+    const wInk = 0.25 + 0.75 * part;
+    const wTint = emptyTint * (1 - part);
+    const wBg = Math.max(0, 1 - wInk - wTint);
+    lr += toLin(wInk * ink[0] + wTint * t0 + wBg * bg0);
+    lg += toLin(wInk * ink[1] + wTint * t1 + wBg * bg1);
+    lb += toLin(wInk * ink[2] + wTint * t2 + wBg * bg2);
+  }
+  lr /= cls.length; lg /= cls.length; lb /= cls.length;
+  const f = Math.max(0.16, Math.min(0.45, cover || 0));
+  return [
+    Math.round(255 * Math.max(0, Math.min(1, toSrgb(toLin(bg0) * (1 - f) + lr * f)))),
+    Math.round(255 * Math.max(0, Math.min(1, toSrgb(toLin(bg1) * (1 - f) + lg * f)))),
+    Math.round(255 * Math.max(0, Math.min(1, toSrgb(toLin(bg2) * (1 - f) + lb * f)))),
+  ];
+}
+
 /** The stretch of the band that is full at the part `ph` of the period (0 to 1), as shares of its length: [from, to]. */
 export function fillSpan(ph) {
   const q = frac(ph);
@@ -503,9 +626,10 @@ export function buildClocks(grp, tc = null, flat = null, open = false) {
   // shows has to go on through a copy whose scroll is that far outside it, since the next one's may be inside)
   let span = 0;
   for (const wl of walls) span = Math.max(span, clockDist(kind, q, fix(apply3(wl.g, q))));
+  const cover = kind === 'H' && !open ? clockRimCover(kind, p0, q, walls, r, fr) : 0;
   return {
     kind, p0, walls, N, vals, mul: mulTab, n: on ? tc.n : 1, m: on ? tc.m : 1, period: CLOCK_PERIOD, on,
-    q, r, room, fr, turn, bodies: SCROLLS.map((M) => lay(M.poly)), nodes: lay(CLOCK_NODES), lay, tc: on ? tc : plain,
+    q, r, room, cover, fr, turn, bodies: SCROLLS.map((M) => lay(M.poly)), nodes: lay(CLOCK_NODES), lay, tc: on ? tc : plain,
     scale: grp.scale || 1, span,
   };
 }

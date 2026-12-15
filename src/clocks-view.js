@@ -28,7 +28,7 @@ import { projectInto } from './chart.js';
 import { projectSphereInto, s2ToPeirce, peirceVisibleTiles, PEIRCE_TILE, PEIRCE_K } from './sphere-chart.js';
 import { projectSphereCompat, drawSphereDiscRim } from './sphere-draw.js';
 import { projectEuclidInto } from './euclid-chart.js';
-import { buildClocks, clockCopies, walkPlaces, clockPhase, clockColour, fillRungs, fillShare, SCROLLS, CLOCK_NODES, CLOCK_PERIOD, CLOCK_DOT, CLOCK_WHOLE, CLOCK_EDGED, clockBody, clockEdge } from './clocks.js';
+import { buildClocks, clockCopies, walkPlaces, clockPhase, clockColour, fillRungs, fillShare, SCROLLS, CLOCK_NODES, CLOCK_PERIOD, CLOCK_DOT, CLOCK_WHOLE, CLOCK_EDGED, clockBody, clockEdge, clockRimRing, clockRimColor } from './clocks.js';
 import { drawClockMesh, warmClockMesh, CLOCK_DOT_BATCH } from './clocks-mesh-gl.js';
 import { createClocksShutter } from './clocks-shutter-gl.js';
 import { createBallPainter } from './clocks-ball-gl.js';
@@ -97,7 +97,7 @@ export function carrier(disc, kind) {
   const t = [0, 0, 0];
   const at = (P, x) => { t[0] = P[0] * x[0] + P[1] * x[1] + P[2] * x[2]; t[1] = P[3] * x[0] + P[4] * x[1] + P[5] * x[2]; t[2] = P[6] * x[0] + P[7] * x[1] + P[8] * x[2]; };
   const space = (P, x, o) => { at(P, x); o[0] = t[0]; o[1] = t[1]; o[2] = t[2]; };
-  const base = { put: null, space, pieces: false, limb: null, peirce: null, period: 0, reach: (P, x, r, k) => r * k };
+  const base = { put: null, space, pieces: false, limb: null, rim: null, peirce: null, period: 0, reach: (P, x, r, k) => r * k };
   // (a point behind a limb: the point of the limb it is hidden behind)
   const hide = (out, cx, cy, R, x, y) => { const r = Math.sqrt(x * x + y * y); if (r > 1e-6) { out[0] = cx + (R * x) / r; out[1] = cy - (R * y) / r; } else { out[0] = cx + R; out[1] = cy; } return 2; };
   if (kind === 'H' && typeof disc.hypGeom === 'function') {
@@ -142,7 +142,7 @@ export function carrier(disc, kind) {
         return ox > -1e7 && ox < 1e7 && oy > -1e7 && oy < 1e7 ? 1 : 0;
       };
     }
-    return { ...base, uhp: G.chartId === 1, reach, put };
+    return { ...base, uhp: G.chartId === 1, rim: G.chartId !== 1 ? { cx: G.cx, cy: G.cy, Rpx: G.Rpx, klein: G.chartId === 2 } : null, reach, put };
   }
   if (kind === 'S' && typeof disc.sphereGeom === 'function') {
     const G = disc.sphereGeom(), chart = disc.sphereChart;
@@ -399,6 +399,32 @@ function flatAll(g, pts, n) {
   g.lineTo(pts[0], pts[1]);
 }
 
+/** Smooth circular rim merge band for closed hyperbolic disc/Klein views (matching clocks-mesh-gl.js). */
+function paintRimRing2D(g, ring, rgb) {
+  const { cx, cy, Rpx, rStart, stops } = ring;
+  if (!(Rpx > 0) || !stops || !stops.length) return;
+  g.save();
+  g.beginPath();
+  g.arc(cx, cy, Rpx, 0, TAU);
+  if (rStart > 0.5) {
+    g.moveTo(cx + rStart, cy);
+    g.arc(cx, cy, rStart, 0, TAU, true);
+  }
+  const span = Rpx - rStart;
+  if (span > 1e-3 && typeof g.createRadialGradient === 'function') {
+    const grad = g.createRadialGradient(cx, cy, rStart, cx, cy, Rpx);
+    for (const s of stops) {
+      const t = Math.max(0, Math.min(1, (s.r - rStart) / span));
+      grad.addColorStop(t, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${s.w})`);
+    }
+    g.fillStyle = grad;
+  } else {
+    g.fillStyle = `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
+  }
+  g.fill();
+  g.restore();
+}
+
 /**
  * deps: { canvas, getModel(), getBase() (the surface's own piece), getPlan(model, base) → { tc } | null (the
  * assignment's plan on it), getDisc(), rawToPiece(model, base) (hyperbolic: the picture into the piece's frame,
@@ -504,7 +530,8 @@ export function createClocksView(deps) {
     }
     if (!set) { last.problem = 'no room'; return null; }
     const F = frames(m, base, tc);
-    return F ? { m, disc, F } : null;
+    const closed = m.kind === 'H' && !base.hasFunnel && !(base.allCusps && base.allCusps.length > 0) && !(m.st && (m.st.cusps > 0 || m.st.halfCusps > 0));
+    return F ? { m, disc, F, closed } : null;
   }
 
   /**
@@ -737,6 +764,8 @@ export function createClocksView(deps) {
         instances: mesh && C.rigid ? Array.from({ length: N0 }, () => []) : null,
         mesh, dotList: mesh ? Array.from({ length: N0 }, () => []) : null,
         dots: Array.from({ length: N0 }, () => []), drawn: 0, dotted: 0, fitted: 0, parts: 0,
+        rimRing: at.closed && C.rim && set.cover > 0 ? clockRimRing(C.rim, set.r, leastPx, dotFull, W, H) : null,
+        rimCover: set.cover || 0,
         frames: 0, stamp: ++stamps, leastPx,
       };
       const f = fScratch, o4 = o4Scratch, q3 = q3Scratch, zb = zbScratch, canon = canonPaths(), co = coScratch;
@@ -1260,6 +1289,10 @@ export function createClocksView(deps) {
       g.beginPath();
       g.arc(pr.discClip.cx, pr.discClip.cy, pr.discClip.R, 0, TAU);
       g.clip();
+    }
+    if (laid.rimRing && typeof g.arc === 'function') {
+      const rgb = clockRimColor(cls, dark, groundRgb(dark), laid.rimCover);
+      if (rgb) paintRimRing2D(g, laid.rimRing, rgb);
     }
     if (kept) g.drawImage(under, 0, 0, W, H); else empties(g);
     for (let v = 0; v < N; v++) {

@@ -24,6 +24,7 @@ import { apply3, mul3, invIso } from '../src/tc-group.js';
 import {
   SCROLL, SCROLLS, fillSpan, fillShare, fillRungs, fillPoly, outlineAt, inScroll, alongScroll, buildClocks, clockCopies, clockPhase, clockColour, clockAt, clockDist,
   frameAt, outFrom, seenFrom, roomAt, roomiest, wallDist, pieceRays, openAngle, ROOM_RAYS, ROOM_OPEN, CLOCK_PERIOD, CLOCK_FILL, CLOCK_SPHERE_MOST, CLOCK_HYP_MOST,
+  CLOCK_DOT, CLOCK_WHOLE, clockBody, clockRimCover, clockRimRing, clockRimColor,
 } from '../src/clocks.js';
 import { createClockMesh } from '../src/clocks-mesh-gl.js';
 import { attachFastStepUpPacer } from '../src/loop.js';
@@ -1026,5 +1027,55 @@ test('extreme zoom keeps visible scrolls drawn across disc, uhp and klein while 
     const s = view.state();
     assert.ok(s.drawn >= 1, `${chart} z=${z}: visible scroll must stay drawn (copies=${s.copies}, drawn=${s.drawn})`);
     assert.ok(s.copies <= 64, `${chart} z=${z}: extreme-zoom walk stays bounded (copies=${s.copies})`);
+  }
+});
+
+test('disc rim merge computes exact closed hyperbolic coverage, complementary radial ramp, and phase-continuous colors (n-1214-150326)', () => {
+  // 1) Closed hyperbolic orbifolds get positive scroll area coverage; flat, spherical and open-funnel pieces get 0.
+  for (const [sig, minCov, maxCov] of [['*642', 0.14, 0.25], ['*732', 0.16, 0.28], ['3333', 0.20, 0.32], ['oo', 0.06, 0.14]]) {
+    const { set } = lay(sig);
+    assert.ok(set.cover >= minCov && set.cover <= maxCov, `${sig}: expected cover in [${minCov}, ${maxCov}], got ${set.cover.toFixed(4)}`);
+  }
+  for (const sig of ['2222', '*432', '*|*|*']) {
+    const { set } = lay(sig);
+    assert.equal(set.cover, 0, `${sig}: non-closed or non-hyperbolic surface has cover 0`);
+  }
+
+  // 2) clockRimRing builds the exact complementary radial ramp on both Poincare disc and Klein disc.
+  for (const klein of [false, true]) {
+    const ring = clockRimRing({ cx: 688, cy: 447, Rpx: 420.18, klein }, 0.2175, 1.253, 2.757, 1376, 894);
+    assert.ok(ring && ring.stops.length >= 3, `klein=${klein}: ring built`);
+    assert.equal(ring.stops[0].w, 0, `klein=${klein}: ramp starts at w=0`);
+    assert.equal(ring.stops[ring.stops.length - 1].r, 420.18, `klein=${klein}: reaches exact Rpx`);
+    assert.equal(ring.stops[ring.stops.length - 1].w, 1, `klein=${klein}: full weight at Rpx`);
+    for (let i = 1; i < ring.stops.length; i++) {
+      assert.ok(ring.stops[i].r >= ring.stops[i - 1].r, `klein=${klein}: radii non-decreasing`);
+      assert.ok(ring.stops[i].w >= ring.stops[i - 1].w - 1e-12, `klein=${klein}: weights monotonic`);
+    }
+    // Off-screen cull when zoomed deep into the interior
+    assert.equal(clockRimRing({ cx: 688, cy: 447, Rpx: 8000, klein }, 0.2175, 1.253, 2.757, 1376, 894), null, `klein=${klein}: culled when off-screen`);
+    // Zoomed far out so entire disc is below leastPx: no transparent center pinhole (w0 === 1)
+    const tiny = clockRimRing({ cx: 100, cy: 100, Rpx: 4, klein }, 0.2175, 1.253, 2.757, 200, 200);
+    assert.ok(tiny && tiny.stops[0].r === 0 && tiny.stops[0].w === 1, `klein=${klein}: tiny disc fills center cleanly without pinhole`);
+    // Intermediate zoom where center itself sits in the ramp (leastPx < px(0) < dotFull): smooth non-zero center weight, no pinhole
+    const midR = klein ? 8 : 16;
+    const mid = clockRimRing({ cx: 100, cy: 100, Rpx: midR, klein }, 0.2175, 1.253, 2.757, 200, 200);
+    assert.ok(mid && mid.stops[0].r === 0 && mid.stops[0].w > 0 && mid.stops[0].w < 1, `klein=${klein}: intermediate disc blends center smoothly without pinhole`);
+  }
+
+  // 3) clockRimColor stays visibly above the 14-unit rim-gap floor across dark & light themes, all phases, and multi-color assignments.
+  const inkBlue = [40 / 255, 175 / 255, 251 / 255];
+  const inkOrange = [253 / 255, 130 / 255, 35 / 255];
+  for (const [dark, bg] of [[true, [19, 19, 23]], [false, [255, 255, 255]]]) {
+    for (const part of [0, 0.25, 0.5, 1]) {
+      for (const cover of [0.09, 0.19, 0.25]) {
+        const rgb = clockRimColor([{ ink: inkBlue, part }], dark, bg, cover);
+        const contrast = Math.max(Math.abs(rgb[0] - bg[0]), Math.abs(rgb[1] - bg[1]), Math.abs(rgb[2] - bg[2]));
+        assert.ok(contrast >= 15, `dark=${dark} part=${part} cover=${cover}: contrast ${contrast} >= 15 (${rgb})`);
+      }
+    }
+    const multi = clockRimColor([{ ink: inkBlue, part: 1 }, { ink: inkOrange, part: 0.5 }], dark, bg, 0.19);
+    const cMulti = Math.max(Math.abs(multi[0] - bg[0]), Math.abs(multi[1] - bg[1]), Math.abs(multi[2] - bg[2]));
+    assert.ok(cMulti >= 15, `dark=${dark} multi-color contrast ${cMulti} >= 15`);
   }
 });

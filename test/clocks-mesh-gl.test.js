@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SCROLLS, fillPoly, fillRungs, fillShare, clockBody, clockEdge, CLOCK_DOT, CLOCK_WHOLE, CLOCK_EDGE, CLOCK_EDGED } from '../src/clocks.js';
+import { SCROLLS, fillPoly, fillRungs, fillShare, clockBody, clockEdge, clockRimRing, CLOCK_DOT, CLOCK_WHOLE, CLOCK_EDGE, CLOCK_EDGED } from '../src/clocks.js';
 import { createClockMesh } from '../src/clocks-mesh-gl.js';
 
 const paint = (phase, ink = [0.2, 0.4, 0.6]) => ({
@@ -358,4 +358,29 @@ test('strong zoom subdivides mesh bands, fractional fronts, and outlines along C
   }
   const runTris = triangles(vertices(mesh.build(layout([{ lod, px: 4000, pts, runs: [0, 30, 60, m.rl.length - 1] }]), [paint(0.5)], true)));
   assert.ok(runTris.some((t) => t.rgba === 0x336699ff) && runTris.some((t) => t.rgba === 0xffffff6b), 'multi-run smooth fill and edges build cleanly');
+});
+
+test('rimRing emits concentric merged rim strips once in empty stage up to Rpx + rimPad (n-1214-150326)', () => {
+  const mesh = createClockMesh();
+  const ring = clockRimRing({ cx: 200, cy: 200, Rpx: 150, klein: false }, 0.2175, 1.25, 2.75, 400, 400);
+  const scene = { ...layout([], []), rimRing: ring, rimCover: 0.19 };
+  const cls = [paint(0.5)];
+  const vAll = vertices(mesh.build(scene, cls, true, -1, { rimBg: [19, 19, 23], rimPad: 1.0 }));
+  const vTwo = vertices(mesh.build(scene, cls, true, -1, { emptyFirst: true, rimBg: [19, 19, 23], rimPad: 1.0 }));
+  const vRest = vertices(mesh.build(scene, cls, true, -1, { pass: 'rest', rimBg: [19, 19, 23], rimPad: 1.0 }));
+  assert.ok(vAll.length > 500, `rimRing builds concentric strip vertices (${vAll.length})`);
+  assert.equal(vTwo.length, vAll.length, 'emptyFirst two-pass emits rimRing exactly once (no double draw)');
+  assert.equal(vRest.length, 0, 'rest-only pass does not emit rimRing');
+  let minR = Infinity, maxR = 0, hasOpaqueOuter = false, hasZeroInner = false;
+  for (const p of vAll) {
+    const r = Math.hypot(p.x - 200, p.y - 200);
+    if (r < minR) minR = r;
+    if (r > maxR) maxR = r;
+    const a = p.rgba & 0xff;
+    if (r >= 150.5 && a === 255) hasOpaqueOuter = true;
+    if (Math.abs(r - ring.rStart) < 0.1 && a === 0) hasZeroInner = true;
+  }
+  near(minR, ring.rStart, 0.05);
+  near(maxR, 151.0, 0.05);
+  assert.ok(hasOpaqueOuter && hasZeroInner, 'rimRing transitions from alpha 0 at rStart to alpha 255 at Rpx + rimPad');
 });

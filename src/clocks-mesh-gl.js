@@ -1,7 +1,7 @@
 // Draw the same projected ladders as clocks-view straight into the shutter's
 // source. Uploading a whole 2D canvas forces WebKit to finish all its paths
 // synchronously. Here only positions and colours cross that boundary.
-import { SCROLLS, clockBody, clockEdge } from './clocks.js';
+import { SCROLLS, clockBody, clockEdge, clockRimColor } from './clocks.js';
 
 const contexts = new WeakMap();
 // A separate draw repays its submission cost in a dense rim. At 256 dots
@@ -154,7 +154,7 @@ function makeRenderer(gl) {
     let totalDots = 0;
     if (!repeat) for (let v = 0; v < classes.length; ++v) totalDots += layout.dotList[v] ? layout.dotList[v].length : 0;
     const separateDots = !repeat && totalDots >= 4 * CLOCK_DOT_BATCH;
-    const opts = { emptyFirst: true, emptyColor, separateDots, skipCoveredEmpty: true, viewW: repeat ? 0 : pr.W, viewH: repeat ? 0 : pr.H };
+    const opts = { emptyFirst: true, emptyColor, separateDots, skipCoveredEmpty: true, viewW: repeat ? 0 : pr.W, viewH: repeat ? 0 : pr.H, rimBg: bg, rimPad: 1.0 };
     for (let i = 0; i < count; ++i) {
       if (repeat && !layout.instances[i].length) continue;
       const bytes = mesh.build(layout, classes, pr.dark, repeat ? i : -1, opts);
@@ -641,6 +641,34 @@ export function createClockMesh() {
       }
     }
   }
+  let rimSegs = 0, rimCos = null, rimSin = null;
+  function emitRimRing(ring, rgb, pad) {
+    const { cx, cy, Rpx, stops } = ring;
+    if (!(Rpx > 0) || !stops || stops.length < 2) return;
+    const segs = Math.max(96, Math.min(360, Math.ceil(Math.PI * Math.sqrt(Math.max(16, Rpx) / 0.1))));
+    if (segs !== rimSegs) {
+      rimSegs = segs;
+      rimCos = new Float32Array(segs + 1);
+      rimSin = new Float32Array(segs + 1);
+      for (let i = 0; i <= segs; ++i) {
+        const a = (2 * Math.PI * i) / segs;
+        rimCos[i] = Math.cos(a);
+        rimSin[i] = Math.sin(a);
+      }
+    }
+    const r = rgb[0], g = rgb[1], b = rgb[2], lastStop = stops.length - 1;
+    for (let s = 0; s < lastStop; ++s) {
+      const r0 = stops[s].r;
+      const r1 = s + 1 === lastStop ? stops[s + 1].r + pad : stops[s + 1].r;
+      if (!(r1 > r0 + 1e-4)) continue;
+      const c0 = pack(r, g, b, stops[s].w), c1 = pack(r, g, b, stops[s + 1].w);
+      for (let i = 0; i <= segs; ++i) {
+        const cs = rimCos[i], sn = rimSin[i];
+        (i ? vertex : begin)(cx + r0 * cs, cy + r0 * sn, c0);
+        vertex(cx + r1 * cs, cy + r1 * sn, c1);
+      }
+    }
+  }
   const own = new Float32Array(2 * SCROLLS[0].n);
   const build = (layout, cls, dark, phase = -1, opts = null) => {
     used = 0;
@@ -657,6 +685,10 @@ export function createClockMesh() {
     globeMeta.length = 0;
     for (const stage of stages) {
       const doEmpty = stage !== 'rest', doRest = stage !== 'empty';
+      if (doEmpty && phase < 0 && layout.rimRing && cls.length) {
+        const rgb = clockRimColor(cls, dark, opts?.rimBg || null, layout.rimCover);
+        if (rgb) emitRimRing(layout.rimRing, rgb, opts?.rimPad || 0);
+      }
       let gIdx = 0;
       for (let v = 0; v < cls.length; ++v) {
         if (phase >= 0 && phase !== v) continue;
