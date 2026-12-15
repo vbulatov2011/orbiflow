@@ -526,6 +526,28 @@ that entry's check asks of the scrolls, and no copy comes or goes while the sphe
 - **Draw's chip does not say what the graphics card had waiting** (the Clocks' and the Ripples' cards do since Mon
   14 Dec 2026, `504503a`): a Draw episode's `gpuQueueMs` is empty.
 
+### 30. More drawings of a surface
+
+His words, Sun 13 Dec 2026, 08:44: "the design request on the upper left is to have, additional surface views and then
+keep filling them out." The key and its board are there since Mon 14 Dec (`REQUESTS.md`, "Other drawings of the same
+surface"), with six drawings on five surfaces: `×` (Boy's surface, the Roman surface), `××` (the Klein bottle), `o`,
+`o∗∗` and `∗∗×` (the two strange surfaces of *The Symmetries of Things*, pp. 104 and 106). To fill out:
+
+- **Marks on a drawing** for what lies on the surface: a cone point, a corner on a rim, an open end. A drawing is
+  offered on the bare surface alone until then, so `2×`, `o2` and `∗∗2` have the figure only.
+- **More drawings**: the cross-cap for `×`; the figure-8 immersion of the Klein bottle and its picture as two Möbius
+  bands for `××`; a pretzel for `oo` and the three-holed one for `ooo`; Dyck's surface for `×××`; a pair of
+  trousers for the sphere with three mirrors.
+- **A picture of the page's own figure on its tile** as the stage draws it: the tile shows a sign of it (a ball with
+  a mark for each handle, cross-cap and mirror).
+
+To add one: its charts in `src/surface-shapes.js`, a line in `src/surface-views.js`, a name.
+`test/surface-views.test.js` counts its handles, cross-caps and rims on its mesh, and refuses it under a surface it
+is not.
+
+**Done when** every surface of the catalogue that has a drawing of its own in the books offers it, with the features
+that lie on it marked.
+
 ## Waits on his word
 
 - **Targets** (the report's decision 1). His latest words set zero skips and pops except in the Jets, on the
@@ -555,6 +577,9 @@ that entry's check asks of the scrolls, and no copy comes or goes while the sphe
 - **The words his notes left open** (decision 5; `DESIGN_PRINCIPLES.md`, "His to decide"): the mouse wheel,
   zoom or turn; Play across a change of surface; whether a soft picture may show at all on a simple print; what
   a print over its frame budget does.
+- **The drawings' key under the scissors** (`DESIGN_PRINCIPLES.md`, "His to decide"): `××` and `∗∗×` open with the
+  scissors on, and the key of the other drawings stands aside there, so the Klein bottle is found only once the
+  scissors are put away.
 - **What an animation constraint is in Draw** (`DESIGN_PRINCIPLES.md`, "His to decide"): built with an offset in time
   as the constraint, and Solve closing each cannon on a copy of itself; a constraint between two things waits for his
   word.

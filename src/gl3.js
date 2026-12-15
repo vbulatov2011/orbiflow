@@ -28,6 +28,7 @@ import { defineKnob, knob, onKnobsChange } from './knobs.js';
 import { HOME_EYE } from './round-plate.js';
 import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitCrown, emitCornerBeads, emitPlate, emitTube, buildExtendedMesh, shadeOf, BELL_IN, CORNER_BEAD, BEAD_SEEN } from './gl3-mesh.js';
 import { cornerFeats, cornerSpots, funnelSpots } from './rim.js';
+import { emitModel } from './gl3-model.js';
 import { hiddenBehind } from './vendor/zipper/render3d.js';
 import { stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
@@ -1219,6 +1220,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     for (const p of S.pose.pieces) {
       if (p.shape === 'plate') { emitPlate(G, p, deco, th, cachedBeads); continue; }
       if (p.shape === 'tube') { emitTube(G, p, deco, th, cachedBeads); continue; }
+      if (p.shape === 'model') { emitModel(G, p, deco, th, cachedBeads); continue; }   // (another drawing of the whole surface: gl3-model.js)
       let bd = ballDrawPool[bdIdx];
       if (!bd) {
         bd = { c: null, R: 0, n: 0, dirCos: new Float32Array(4 * MAXE), rings: new Float32Array(4 * MAXE), lp: null };

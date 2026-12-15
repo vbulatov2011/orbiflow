@@ -1,0 +1,57 @@
+// gl3-model.js: another drawing of the whole surface on the stage (surface-shapes.js), as one piece of a pose:
+// { shape: 'model', model: 'boy' }. The stage lays it into its own mesh (gl3.js, rebuildMesh) as it does a plate or a
+// tube, and so it is turned, lit and smeared as the figure is, with the figure's inks.
+//
+// What the colours say, as on the figure:
+//   - a closed drawing shows its outside, in the colour of the figure's outside. (All that an eye outside a closed
+//     drawing can see of it faces out, also where it passes through itself.) Where it passes through itself runs a red
+//     line, as along the seam of the figure's cross-cap, with a bead where a line ends: at a pinch, or where three
+//     sheets meet.
+//   - a sheet with two sides and a rim shows the figure's two colours, its outside and its inside.
+//   - a sheet with one side has no two colours to keep apart, and is drawn in one: as the figure's own Möbius band.
+//   - a rim is a red rail, as a mirror's is on the figure.
+
+import { SHAPES } from './surface-shapes.js';
+import { meshOf, rimsOf, seamsOf } from './surface-mesh.js';
+import { extrudeCurve, mirrorCol, RAIL } from './gl3-mesh.js';
+
+/** How thick the line is where a drawing passes through itself, and how large the bead at its end. */
+export const SEAM = 0.021, SEAM_BEAD = 0.034;
+/** The room the stage leaves round a drawing: its frame is this much wider than the drawing reaches. */
+export const ROOM = 1.1;
+
+const _p = [0, 0, 0], _n = [0, 0, 0];
+
+/** The piece of a pose that is this drawing, and the pose of it alone. */
+export function modelPose(id) {
+  const shape = SHAPES[id];
+  if (!shape) return null;
+  const mesh = meshOf(shape), piece = { id: 0, shape: 'model', model: id, c: [0, 0, 0], R: 0, ends: [] };
+  return { pieces: [piece], byId: { 0: piece }, centre: mesh.centre, radius: mesh.radius * ROOM, tubes: [], model: id };
+}
+
+/** Lay the drawing into the stage's mesh. */
+export function emitModel(G, p, deco, th, beads) {
+  const shape = SHAPES[p.model];
+  if (!shape) return;
+  const mesh = meshOf(shape), { pos, nrm, tri } = mesh, n = pos.length / 3;
+  // (kind 3: its own colour, lit from whichever side it is seen; kind 1 with t = 1: the figure's outside and inside)
+  const two = shape.sides === 2 && !shape.closed, col = two ? [0, 0, 0, 0] : [th.front[0], th.front[1], th.front[2], 1], kind = two ? 1 : 3, t = two ? 1 : 0;
+  G.room(n, tri.length);
+  const b0 = G.pn();
+  for (let i = 0, o = 0; i < n; i++, o += 3) {
+    _p[0] = pos[o]; _p[1] = pos[o + 1]; _p[2] = pos[o + 2];
+    _n[0] = nrm[o]; _n[1] = nrm[o + 1]; _n[2] = nrm[o + 2];
+    G.put(_p, _n, col, t, kind);
+  }
+  for (let k = 0; k < tri.length; k += 3) G.tri(b0 + tri[k], b0 + tri[k + 1], b0 + tri[k + 2]);
+  const red = mirrorCol(th);
+  for (const rim of rimsOf(mesh)) extrudeCurve(G, rim.points, true, RAIL, red, 8);
+  const ends = [];
+  for (const line of seamsOf(shape)) {
+    extrudeCurve(G, line.points, line.closed, SEAM, red, 8);
+    if (line.closed) continue;
+    for (const q of [line.points[0], line.points[line.points.length - 1]]) if (!ends.some((e) => Math.hypot(e[0] - q[0], e[1] - q[1], e[2] - q[2]) < 1e-3)) ends.push(q);
+  }
+  for (const q of ends) beads.push({ c: q, r: SEAM_BEAD, col: red });
+}

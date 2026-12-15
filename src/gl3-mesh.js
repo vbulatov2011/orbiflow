@@ -71,7 +71,7 @@ const bellCol = (deco, th, key, a = BELL_IN) => { const who = deco.port ? deco.p
 const cuffCol = (deco, th, ...keys) => (deco.selected && keys.some((k) => deco.selected.has(k)) ? th.hi : th.ink);
 const CUFF = 0.03;
 /** How thick a mirror is drawn (a red rail along the edge of the sheet), and how large the bead at its corner. */
-const RAIL = 0.028;
+export const RAIL = 0.028;
 export const CORNER_BEAD = 0.048;
 /** A corner is seen while a part of its bead is: to so far from the bead's middle (gl3.js, what hides a mark). */
 export const BEAD_SEEN = 0.75 * CORNER_BEAD;
@@ -200,7 +200,7 @@ export function sectorTable(n) {
 for (const n of [8, 16, 20, 24, 28, 32, 40, 48]) sectorTable(n);
 
 /** Extrude a sleek circular-section 3D tube of radius `r` along polyline `rawPts` (`closed`: loop). */
-function extrudeCurve(G, rawPts, closed, r, col, sides = 8, left = null) {
+export function extrudeCurve(G, rawPts, closed, r, col, sides = 8, left = null) {
   // (r: one thickness, or one for every point of rawPts: a mirror thins along an open end. left: how much of it is
   // left to see at each point: it fades there)
   const pts = [], rs = Array.isArray(r) ? [] : null, ls = left ? [] : null;

@@ -1,0 +1,358 @@
+// surface-mesh.js: a drawing of a surface (surface-shapes.js) as a mesh, and what is counted on it (pure: no page, no GL).
+//
+//   meshOf(shape)     -> { pos, nrm, tri, chartOf, signs, grids, weld, centre, radius, place }
+//       pos, nrm      Float32Array(3n): the points and their normals, in the stage's axes (z up, as here), turned so that the
+//                     stage's home eye sees the drawing from where it is best seen, its middle at the origin and all of
+//                     it within MODEL_R of there. A two-sided drawing with rims is wound so that its front (the
+//                     figure's outside) is where the normal points; any other is lit from whichever side it is seen,
+//                     and its normals' signs say nothing.
+//       tri           Uint32Array(3m); chartOf: the chart of each triangle; signs: which way round each chart is drawn
+//       grids         the charts as rows of points: [first point, rows, columns, closed, closed]
+//       weld          for each point, the least of the points that are the same point of the SURFACE (a pole's row,
+//                     a cross-cap's rim, two charts' common side). Points of a drawing that merely lie in the same
+//                     place, where the surface passes through itself, stay apart.
+//       place(p)      a point of the drawing's own axes (surface-shapes.js), where the mesh has it
+//   kindOf(mesh)      -> { chi, rims, orientable, handles, cross }: which surface it is, counted on the welded mesh
+//   rimsOf(mesh)      -> [{ closed: true, points }]: its rims, as lines along the mesh's own edge
+//   crossingsOf(mesh) -> [{ closed, points }]: where it passes through itself, as lines along the mesh's own crossing
+//   seamsOf(shape)    -> the same lines as the stage draws them: the drawing's own where it knows them exactly
+
+import { HOME_EYE } from './round-plate.js';
+import { viewOf, axesOf } from './turn.js';
+
+/** The stage's eye at home: its right, its up and the way to it, in the stage's own axes (z up: turn.js). */
+export const homeEye = () => { const a = axesOf(viewOf(HOME_EYE.az, HOME_EYE.el)); return { r: a.r, up: a.u, e: a.e }; };
+
+/** How large a drawing stands: every one of them fills the ball of this radius about the origin (the figure's ball is 1). */
+export const MODEL_R = 1.3;
+const WELD = 1e-6;
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+
+/**
+ * The turn that shows the stage's home eye what an eye at { az, el } (degrees, the drawing's own axes: z up) sees:
+ * that eye's right, up and line of sight go to the stage's.
+ */
+function turnOf(eye) {
+  const az = ((eye ? eye.az : 0) * Math.PI) / 180, el = ((eye ? eye.el : 0) * Math.PI) / 180;
+  const r = [Math.cos(az), Math.sin(az), 0], e = [Math.cos(el) * Math.sin(az), -Math.cos(el) * Math.cos(az), Math.sin(el)], up = cross(e, r), H = homeEye();
+  return (p) => { const x = dot(r, p), y = dot(up, p), z = dot(e, p); return [H.r[0] * x + H.up[0] * y + H.e[0] * z, H.r[1] * x + H.up[1] * y + H.e[1] * z, H.r[2] * x + H.up[2] * y + H.e[2] * z]; };
+}
+
+const cache = new Map();
+
+/** The mesh of a drawing. It is made once and kept: nothing in it depends on the page. */
+export function meshOf(shape) {
+  if (cache.has(shape.id)) return cache.get(shape.id);
+  const charts = shape.charts(), pos = [], nrm = [], tri = [], chartOf = [], grids = [], border = [];
+  const parent = [];
+  const find = (i) => { while (parent[i] !== i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; };
+  const union = (i, j) => { i = find(i); j = find(j); if (i !== j) parent[Math.max(i, j)] = Math.min(i, j); };
+  charts.forEach((c, ci) => {
+    const [u0, u1] = c.u, [v0, v1] = c.v, [nu, nv] = c.n, loopU = !!c.wrapU;
+    if ((c.across1 || c.turnU) && (c.across1 ? nu : nv) % 2) throw new Error(`surface-mesh: chart ${c.name} of ${shape.id} needs an even count`);
+    const cols = loopU ? nu : nu + 1, rows = c.wrapV ? nv : nv + 1, base = pos.length / 3;
+    const uAt = (i) => u0 + ((u1 - u0) * i) / nu, vAt = (j) => v0 + ((v1 - v0) * j) / nv, hu = (0.25 * (u1 - u0)) / nu, hv = (0.25 * (v1 - v0)) / nv;
+    const normalAt = (u, v) => {
+      const n = cross(sub(c.f(u + hu, v), c.f(u - hu, v)), sub(c.f(u, v + hv), c.f(u, v - hv))), l = len(n);
+      return l > 1e-14 ? [n[0] / l, n[1] / l, n[2] / l] : null;
+    };
+    for (let j = 0; j < rows; j++) {
+      const pole = c.pole0 && j === 0;
+      let poleN = null;
+      if (pole) {
+        // (a pole has one normal: that of the points round it)
+        const s = [0, 0, 0];
+        for (let i = 0; i < nu; i++) { const n = normalAt(uAt(i), v0 + 2 * hv); if (n) { s[0] += n[0]; s[1] += n[1]; s[2] += n[2]; } }
+        const l = len(s) || 1;
+        poleN = [s[0] / l, s[1] / l, s[2] / l];
+      }
+      for (let i = 0; i < cols; i++) {
+        const u = uAt(i), v = vAt(j), p = c.f(u, v), n = poleN || normalAt(u, v) || normalAt(u, v + (j === 0 ? hv : -hv)) || [0, 0, 1];
+        parent.push(pos.length / 3);
+        pos.push(p[0], p[1], p[2]); nrm.push(n[0], n[1], n[2]);
+      }
+    }
+    const id = (i, j) => {
+      if (c.wrapV) j = ((j % nv) + nv) % nv;
+      if (i === nu && c.wrapU) i = 0;
+      return base + j * cols + i;
+    };
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+      const a = id(i, j), b = id(i + 1, j), e = id(i, j + 1), d = id(i + 1, j + 1);
+      if (!(c.pole0 && j === 0)) { tri.push(a, b, e); chartOf.push(ci); }
+      tri.push(b, d, e); chartOf.push(ci);
+    }
+    grids.push([base, rows, cols, !!c.wrapV, !!c.wrapU]);
+    if (c.pole0) for (let i = 1; i < cols; i++) union(base, base + i);
+    if (c.across1) for (let i = 0; i < nu / 2; i++) union(id(i, nv), id(i + nu / 2, nv));
+    // (a tube that closes turned over: each point of its last column is a point of its first. They are one point of
+    // the surface and two of the mesh: the sheet arrives there with its other side out, and a normal shared by both
+    // columns would be turned over half way along the last row of triangles: a line of no light)
+    if (c.turnU) for (let j = 0; j < nv; j++) union(id(nu, j), id(0, nv / 2 - j));
+    if (!shape.closed) {
+      if (!c.wrapV) for (let i = 0; i < cols; i++) border.push(base + i, base + nv * cols + i);
+      if (!loopU && !c.turnU) for (let j = 0; j < rows; j++) border.push(base + j * cols, base + j * cols + nu);
+    }
+  });
+  // two charts' common side: its points are in the same place (a drawing with rims passes through itself nowhere)
+  if (border.length) {
+    const cells = new Map(), key = (x, y, z) => `${x},${y},${z}`;
+    for (const v of border) {
+      const x = pos[3 * v], y = pos[3 * v + 1], z = pos[3 * v + 2], qx = Math.round(x / (8 * WELD)), qy = Math.round(y / (8 * WELD)), qz = Math.round(z / (8 * WELD));
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+        for (const w of cells.get(key(qx + dx, qy + dy, qz + dz)) || []) if (Math.abs(pos[3 * w] - x) < WELD && Math.abs(pos[3 * w + 1] - y) < WELD && Math.abs(pos[3 * w + 2] - z) < WELD) union(v, w);
+      }
+      const k = key(qx, qy, qz);
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(v);
+    }
+  }
+  const n = pos.length / 3, weld = new Int32Array(n);
+  for (let i = 0; i < n; i++) weld[i] = find(i);
+  const mesh = { id: shape.id, closed: !!shape.closed, pos: new Float32Array(pos), nrm: new Float32Array(nrm), tri: new Uint32Array(tri), chartOf: new Int32Array(chartOf), signs: new Int8Array(charts.length).fill(1), grids, weld };
+  if (!shape.closed) wind(mesh, shape.front || 1);
+  // (the ball it is framed by, in its own axes; then into the stage's: the side it is best seen from to the stage's
+  // home eye, its middle to the origin, and as large as every other drawing)
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < n; i++) for (let k = 0; k < 3; k++) { const x = mesh.pos[3 * i + k]; if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
+  const mid = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+  let far = 0;
+  for (let i = 0; i < n; i++) far = Math.max(far, Math.hypot(mesh.pos[3 * i] - mid[0], mesh.pos[3 * i + 1] - mid[1], mesh.pos[3 * i + 2] - mid[2]));
+  const turn = turnOf(shape.eye), size = MODEL_R / (far || 1);
+  mesh.place = (p) => turn([(p[0] - mid[0]) * size, (p[1] - mid[1]) * size, (p[2] - mid[2]) * size]);
+  for (let i = 0; i < n; i++) {
+    const p = mesh.place([mesh.pos[3 * i], mesh.pos[3 * i + 1], mesh.pos[3 * i + 2]]), q = turn([mesh.nrm[3 * i], mesh.nrm[3 * i + 1], mesh.nrm[3 * i + 2]]);
+    mesh.pos[3 * i] = p[0]; mesh.pos[3 * i + 1] = p[1]; mesh.pos[3 * i + 2] = p[2];
+    mesh.nrm[3 * i] = q[0]; mesh.nrm[3 * i + 1] = q[1]; mesh.nrm[3 * i + 2] = q[2];
+  }
+  mesh.centre = [0, 0, 0];
+  mesh.radius = MODEL_R;
+  cache.set(shape.id, mesh);
+  return mesh;
+}
+
+/** Every edge of the welded mesh: Map 'a,b' (a < b, welded points) -> [{ t: triangle, way: +1 from a to b, -1 back }]. */
+function edgesOf(mesh) {
+  const { tri, weld } = mesh, edges = new Map(), live = [];
+  for (let t = 0; t < tri.length / 3; t++) {
+    const a = weld[tri[3 * t]], b = weld[tri[3 * t + 1]], c = weld[tri[3 * t + 2]];
+    if (a === b || b === c || a === c) continue;                            // (a sliver at a pole)
+    live.push(t);
+    for (const [p, q] of [[a, b], [b, c], [c, a]]) {
+      const k = p < q ? `${p},${q}` : `${q},${p}`;
+      if (!edges.has(k)) edges.set(k, []);
+      edges.get(k).push({ t, way: p < q ? 1 : -1 });
+    }
+  }
+  return { edges, live };
+}
+
+/**
+ * Which way round each chart is drawn: turned to agree with chart 0 (front: +1 its own way) wherever that can be done,
+ * one common side at a time. What cannot agree is a seam, where the front of one chart meets the back of the next: a
+ * two-sided drawing has none. Triangles and normals of a chart that is turned are turned here.
+ */
+function wind(mesh, front) {
+  const { edges } = edgesOf(mesh), { chartOf, signs, tri, nrm } = mesh, links = [];
+  for (const uses of edges.values()) {
+    if (uses.length !== 2) continue;
+    const p = chartOf[uses[0].t], q = chartOf[uses[1].t];
+    if (p !== q) links.push({ p, q, rel: uses[0].way !== uses[1].way ? 1 : -1 });
+  }
+  const seen = new Uint8Array(signs.length), queue = [0];
+  signs[0] = front; seen[0] = 1;
+  while (queue.length) {
+    const p = queue.shift();
+    for (const l of links) {
+      if (l.p !== p && l.q !== p) continue;
+      const q = l.p === p ? l.q : l.p;
+      if (!seen[q]) { seen[q] = 1; signs[q] = signs[p] * l.rel; queue.push(q); }
+    }
+  }
+  const turned = new Uint8Array(nrm.length / 3);
+  for (let t = 0; t < tri.length / 3; t++) {
+    if (signs[chartOf[t]] > 0) continue;
+    const b = tri[3 * t + 1]; tri[3 * t + 1] = tri[3 * t + 2]; tri[3 * t + 2] = b;
+    for (let k = 0; k < 3; k++) { const v = tri[3 * t + k]; if (!turned[v]) { turned[v] = 1; nrm[3 * v] *= -1; nrm[3 * v + 1] *= -1; nrm[3 * v + 2] *= -1; } }
+  }
+}
+
+/**
+ * Which surface the drawing is, counted on its welded mesh: Euler's number, the rims, and whether it has two sides.
+ * From those: handles (two-sided) or cross-caps (one-sided). Throws where the mesh is no surface (an edge with three
+ * faces, a rim that branches).
+ */
+export function kindOf(mesh) {
+  const { edges, live } = edgesOf(mesh), { tri, weld } = mesh, points = new Set();
+  for (const t of live) for (let k = 0; k < 3; k++) points.add(weld[tri[3 * t + k]]);
+  const rimAt = new Map();
+  for (const [k, uses] of edges) {
+    if (uses.length > 2) throw new Error(`surface-mesh: ${mesh.id}: the edge ${k} has ${uses.length} faces`);
+    if (uses.length === 1) for (const v of k.split(',')) rimAt.set(v, (rimAt.get(v) || 0) + 1);
+  }
+  for (const [v, deg] of rimAt) if (deg !== 2) throw new Error(`surface-mesh: ${mesh.id}: its rim branches at ${v}`);
+  const rims = rimsOf(mesh).length, chi = points.size - edges.size + live.length;
+  // two sides: every triangle can be given a way round so that each edge is run both ways
+  const way = new Map([[live[0], 1]]), queue = [live[0]], next = new Map();
+  for (const uses of edges.values()) if (uses.length === 2) for (const [x, y] of [[uses[0], uses[1]], [uses[1], uses[0]]]) { if (!next.has(x.t)) next.set(x.t, []); next.get(x.t).push({ t: y.t, rel: x.way !== y.way ? 1 : -1 }); }
+  let orientable = true;
+  while (queue.length) {
+    const t = queue.shift();
+    for (const { t: s, rel } of next.get(t) || []) {
+      if (!way.has(s)) { way.set(s, way.get(t) * rel); queue.push(s); } else if (way.get(s) !== way.get(t) * rel) orientable = false;
+    }
+  }
+  if (way.size !== live.length) throw new Error(`surface-mesh: ${mesh.id} is in more than one piece`);
+  const rest = 2 - chi - rims;
+  return { chi, rims, orientable, handles: orientable ? rest / 2 : 0, cross: orientable ? 0 : rest };
+}
+
+/** Chains of segments (pairs of point numbers) as lines: closed ones, and open ones that end where lines meet or stop. */
+function chains(pairs, at) {
+  const near = new Map();
+  pairs.forEach(([a, b], k) => { for (const v of [a, b]) { if (!near.has(v)) near.set(v, []); near.get(v).push(k); } });
+  const used = new Uint8Array(pairs.length), lines = [];
+  const walk = (from, k) => {
+    const line = [from];
+    let v = from;
+    for (;;) {
+      used[k] = 1;
+      v = pairs[k][0] === v ? pairs[k][1] : pairs[k][0];
+      line.push(v);
+      const on = near.get(v).filter((e) => !used[e]);
+      if (near.get(v).length !== 2 || !on.length) break;
+      k = on[0];
+    }
+    return line;
+  };
+  for (const [v, list] of near) if (list.length !== 2) for (const k of list) if (!used[k]) lines.push({ closed: false, points: walk(v, k) });
+  pairs.forEach((pair, k) => { if (!used[k]) { const line = walk(pair[0], k); line.pop(); lines.push({ closed: true, points: line }); } });
+  return lines.map((l) => ({ closed: l.closed, points: l.points.map(at) }));
+}
+
+/** The rims: closed lines along the mesh's edge. */
+export function rimsOf(mesh) {
+  if (mesh.rims) return mesh.rims;
+  const { edges } = edgesOf(mesh), pairs = [];
+  for (const [k, uses] of edges) if (uses.length === 1) pairs.push(k.split(',').map(Number));
+  mesh.rims = chains(pairs, (v) => [mesh.pos[3 * v], mesh.pos[3 * v + 1], mesh.pos[3 * v + 2]]);
+  return mesh.rims;
+}
+
+/** Where two triangles cross: the two ends of the segment they share, or null. (Möller's intervals on the line of the two planes.) */
+function crossOf(P, a, b) {
+  const A = [0, 1, 2].map((k) => [P[3 * a[k]], P[3 * a[k] + 1], P[3 * a[k] + 2]]), B = [0, 1, 2].map((k) => [P[3 * b[k]], P[3 * b[k] + 1], P[3 * b[k] + 2]]);
+  const nA = cross(sub(A[1], A[0]), sub(A[2], A[0])), nB = cross(sub(B[1], B[0]), sub(B[2], B[0]));
+  const dB = B.map((p) => dot(nA, sub(p, A[0]))), dA = A.map((p) => dot(nB, sub(p, B[0])));
+  const side = (d) => (d[0] > 0 && d[1] > 0 && d[2] > 0) || (d[0] < 0 && d[1] < 0 && d[2] < 0);
+  if (side(dA) || side(dB)) return null;
+  const D = cross(nA, nB), dd = dot(D, D);
+  if (dd < 1e-24) return null;                                              // (in one plane: no line)
+  const span = (T, d) => {
+    const out = [];
+    for (let k = 0; k < 3; k++) {
+      const p = T[k], q = T[(k + 1) % 3], dp = d[k], dq = d[(k + 1) % 3];
+      if ((dp > 0) !== (dq > 0)) { const s = dp / (dp - dq); out.push([p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s, p[2] + (q[2] - p[2]) * s]); }
+    }
+    return out.length === 2 ? out : null;
+  };
+  const sa = span(A, dA), sb = span(B, dB);
+  if (!sa || !sb) return null;
+  const t = (p) => dot(D, p), ta = sa.map(t).sort((x, y) => x - y), tb = sb.map(t).sort((x, y) => x - y), lo = Math.max(ta[0], tb[0]), hi = Math.min(ta[1], tb[1]);
+  if (!(hi - lo > 1e-9 * Math.sqrt(dd))) return null;
+  const o = sa[0], to = t(o), at = (x) => [o[0] + (D[0] * (x - to)) / dd, o[1] + (D[1] * (x - to)) / dd, o[2] + (D[2] * (x - to)) / dd];
+  return [at(lo), at(hi)];
+}
+
+/**
+ * Where the drawing passes through itself: every pair of its triangles that cross and are not neighbours on the
+ * surface, their segments joined into lines. A line ends where three sheets meet, or where the crossing ends in a pinch.
+ */
+export function crossingsOf(mesh) {
+  if (mesh.crossings) return mesh.crossings;
+  const { pos: P, tri, weld } = mesh, m = tri.length / 3, N = 28;
+  const lo = [0, 1, 2].map((k) => mesh.centre[k] - mesh.radius - 1e-6), size = (2 * mesh.radius + 2e-6) / N, cellOf = (x, k) => Math.max(0, Math.min(N - 1, Math.floor((x - lo[k]) / size)));
+  const cells = new Map(), box = new Float64Array(6 * m);
+  for (let t = 0; t < m; t++) {
+    for (let k = 0; k < 3; k++) {
+      const x = P[3 * tri[3 * t] + k], y = P[3 * tri[3 * t + 1] + k], z = P[3 * tri[3 * t + 2] + k];
+      box[6 * t + k] = Math.min(x, y, z); box[6 * t + 3 + k] = Math.max(x, y, z);
+    }
+    const c0 = [0, 1, 2].map((k) => cellOf(box[6 * t + k], k)), c1 = [0, 1, 2].map((k) => cellOf(box[6 * t + 3 + k], k));
+    for (let x = c0[0]; x <= c1[0]; x++) for (let y = c0[1]; y <= c1[1]; y++) for (let z = c0[2]; z <= c1[2]; z++) {
+      const k = (x * N + y) * N + z;
+      if (!cells.has(k)) cells.set(k, []);
+      cells.get(k).push(t);
+    }
+  }
+  const done = new Set(), ends = [], pairs = [], where = new Map();
+  // (a point of the crossing, numbered: the ends of neighbouring segments are the same point, on a triangle's edge)
+  const numberOf = (p) => {
+    const q = p.map((x) => Math.round(x / (8 * WELD)));
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      for (const w of where.get(`${q[0] + dx},${q[1] + dy},${q[2] + dz}`) || []) if (Math.abs(ends[w][0] - p[0]) < WELD && Math.abs(ends[w][1] - p[1]) < WELD && Math.abs(ends[w][2] - p[2]) < WELD) return w;
+    }
+    const k = `${q[0]},${q[1]},${q[2]}`;
+    if (!where.has(k)) where.set(k, []);
+    where.get(k).push(ends.length);
+    ends.push(p);
+    return ends.length - 1;
+  };
+  const w = new Int32Array(3 * m);
+  for (let i = 0; i < 3 * m; i++) w[i] = weld[tri[i]];
+  for (const list of cells.values()) {
+    for (let x = 0; x < list.length; x++) for (let y = x + 1; y < list.length; y++) {
+      const s = list[x], t = list[y], s6 = 6 * s, t6 = 6 * t, s3 = 3 * s, t3 = 3 * t;
+      if (box[s6] > box[t6 + 3] || box[t6] > box[s6 + 3] || box[s6 + 1] > box[t6 + 4] || box[t6 + 1] > box[s6 + 4] || box[s6 + 2] > box[t6 + 5] || box[t6 + 2] > box[s6 + 5]) continue;
+      // (neighbours on the surface share a point of it)
+      const a0 = w[s3], a1 = w[s3 + 1], a2 = w[s3 + 2], b0 = w[t3], b1 = w[t3 + 1], b2 = w[t3 + 2];
+      if (a0 === b0 || a0 === b1 || a0 === b2 || a1 === b0 || a1 === b1 || a1 === b2 || a2 === b0 || a2 === b1 || a2 === b2) continue;
+      const key = s * m + t;
+      if (done.has(key)) continue;
+      done.add(key);
+      const seg = crossOf(P, [tri[s3], tri[s3 + 1], tri[s3 + 2]], [tri[t3], tri[t3 + 1], tri[t3 + 2]]);
+      if (!seg) continue;
+      const i = numberOf(seg[0]), j = numberOf(seg[1]);
+      if (i !== j) pairs.push([i, j]);
+    }
+  }
+  mesh.crossings = chains(pairs, (v) => ends[v]);
+  return mesh.crossings;
+}
+
+/**
+ * A crossing as a line to draw. Two flat triangles cross along a straight piece, so the mesh's crossing bends a little
+ * at every edge of either sheet, and some of its pieces are very short: a rail laid along it shows each of them. Points
+ * nearer than `step` to the one before are left out, and the rest are eased towards their neighbours (the ends of an
+ * open line stay).
+ */
+function eased(line, step = 0.012, times = 3) {
+  const src = line.points, pts = [src[0]], d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (let i = 1; i < src.length; i++) if (d(src[i], pts[pts.length - 1]) >= step || (!line.closed && i === src.length - 1)) pts.push(src[i]);
+  if (!line.closed && pts.length > 2 && d(pts[pts.length - 1], pts[pts.length - 2]) < step / 2) pts.splice(pts.length - 2, 1);
+  if (line.closed && pts.length > 3 && d(pts[pts.length - 1], pts[0]) < step / 2) pts.pop();
+  let cur = pts;
+  const n = cur.length;
+  for (let t = 0; t < times && n > 2; t++) {
+    cur = cur.map((p, i) => {
+      if (!line.closed && (i === 0 || i === n - 1)) return p;
+      const a = cur[(i + n - 1) % n], b = cur[(i + 1) % n];
+      return [(a[0] + 2 * p[0] + b[0]) / 4, (a[1] + 2 * p[1] + b[1]) / 4, (a[2] + 2 * p[2] + b[2]) / 4];
+    });
+  }
+  return { closed: line.closed, points: cur };
+}
+
+/**
+ * The lines the stage draws where a closed drawing passes through itself: the drawing's own, where it knows them
+ * exactly (`seams`, in its own axes), or the mesh's crossing, eased.
+ */
+export function seamsOf(shape) {
+  const mesh = meshOf(shape);
+  if (!shape.closed) return [];
+  if (!mesh.seams) mesh.seams = shape.seams ? shape.seams().map((l) => ({ closed: !!l.closed, points: l.points.map(mesh.place) })) : crossingsOf(mesh).map((l) => eased(l));
+  return mesh.seams;
+}

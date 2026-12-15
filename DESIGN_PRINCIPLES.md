@@ -483,7 +483,7 @@ black first view of `o` (7 Dec 09:39, principle 4).
 **How to hold it.**
 
 - Today: the address is written in one function, `fullAddress` in `src/page-address.js`: the surface (`k`, with
-  `p` and `c`, or `e`), then `chart print marks jets visc tc inks a v z eye g s tab dec info toy zip unf`, Play's
+  `p` and `c`, or `e`), then `chart print marks jets visc tc inks a v z eye sv g s tab dec info toy zip unf`, Play's
   path (`rate`, `dir`) and `play`. `tools/check.mjs` round-trips many of them, a section a note.
 - Since 12 Dec Play waits while the pattern is out of sight and goes on when it is back (`held`, `seen`,
   `sightChanged` in `src/play-controller.js`). Its key stays pressed and the address keeps `play=1`. What stops it:
@@ -898,6 +898,12 @@ stands and say so.
   Klein disc is a chart the page has. In hand on a branch and not on the page: each opens by its address in every
   chart of a hyperbolic surface, and none has a key in the list. Which of the six go on the list, and whether they
   should stand in the Klein disc alone, he has not said. (`REQUESTS.md`, the entry of Sun 13 Dec, 09:28 and 10:25.)
+- **The drawings' key under the scissors.** 12 Dec 21:33: *"a button on the upper left … when I click it, it pops up
+  the catalog of other ways of visualizing that surface."* The figure is what the scissors cut, so while they are on
+  the figure is in front and the key stands aside, as the keys of Zip it up and Unfold do. `××` and `∗∗×` open with
+  the scissors on (a cut was made on each from the start): there the key shows only once the scissors are put away.
+  Should it stay under the scissors, and a drawing's tile put them away? (`REQUESTS.md`, the entry of Mon 14 Dec,
+  18:36.)
 
 Settled by a later note, and kept here because the earlier one is still in the record:
 

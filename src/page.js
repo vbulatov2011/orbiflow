@@ -62,6 +62,7 @@ import { createPaneBridge } from './page-pane.js';
 import { createPageFidelity } from './page-fidelity.js';
 import { createPageLoop } from './page-loop.js';
 import { createViewportChrome, installSigFieldAndPad, createCatalogAndBook, installPathPop, createPrintMenuUI, installPenHover, installPageInputListeners } from './page-ui-input.js';
+import { createSurfaceViews } from './page-surface-views.js';
 import { installPageApi } from './page-api.js';
 
 const $ = (id) => document.getElementById(id);
@@ -860,6 +861,16 @@ function setToy(on, { quiet = false } = {}) {
 
 let zipSteps = 1;
 const zipOpenBtn = $('zip-open'), unfOpenBtn = $('unf-open');
+// (other drawings of the same surface: the key at the upper left of the Surface and its board, page-surface-views.js.
+// The figure is what the scissors, Unfold and Zip it up work on: while any of them is up, it is in front)
+const surfaceViews = createSurfaceViews({
+  key: $('sv-key'), board: $('sv-board'), stage, getModel: () => m, isDark,
+  figureOnly: () => decomposing || !!guestFrame || !!guestFigure || !!(zipView && zipView.isOpen()) || !!(unfView && unfView.isOpen()),
+  redraw: () => { markViewSwitch(); dirty3 = true; request(); }, changed: () => { if (m && !addrQuiet) address(); },
+  swapped: () => fidelity.suppress(450),
+  record: (op, detail) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordEvent(op, detail); },
+  closeOthers: () => { closePrintMenu(false); closeViewsNote(false); },
+});
 function syncZipKey() { if (zipOpenBtn) zipOpenBtn.hidden = zipSteps === 0 && !(zipView && zipView.isOpen()); }
 function zipUp(at = 0, quiet = false) {
   const root = $('zipview');
@@ -1499,6 +1510,7 @@ pageLoop = createPageLoop({
   getDirty2: () => dirty2, setDirty2: (v) => { dirty2 = v; }, getDirty3: () => dirty3, setDirty3: (v) => { dirty3 = v; },
   getTwisting: () => twisting, setEyeAt: (v) => { eyeAt = v; },
   getGuestFrame: () => guestFrame, getGuestFigure: () => guestFigure, isGuestOpaque3: () => guestOpaque3, getCuffSet: () => cuffSet, setCuffSet: (v) => { cuffSet = v; },
+  getDrawing: () => surfaceViews.drawing(),
   getCutInkCached: () => cutInkCached, getActiveTouchPtrs: () => activeTouchPtrs, getLastGestureTouch: () => lastGestureTouch,
   getFlagsSnap: () => flagsSnap, getKnobsSnap: () => knobsSnap,
   ensureGeoFresh, ensureLayoutFresh, ensureCommas, figureTheta, viewOf,
@@ -1761,7 +1773,7 @@ function fullAddress() {
     m, viewOf, fresh, L, chartKind, sphereChart: activeSphereChart(), activeEuclidChart: activeEuclidChart(), opensIn,
     print, marksOn: marksOn(), marksDefault: marksDefault(),
     jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), tc: tcAddressText(m), waveInks: fluid.getWaveInks(),
-    patZoom, riemannView, lpPanY, stageView: stage.view, eye0: EYE0, sel, mainTab, defaultTabOf,
+    patZoom, riemannView, lpPanY, stageView: stage.view, eye0: EYE0, sv: surfaceViews.now(), sel, mainTab, defaultTabOf,
     decomposing, aboutToken: about ? about.token() : '', toyAsked, toy,
     zipPos: zipView && zipView.isOpen() ? zipView.pos() : null,
     unfPos: unfView && unfView.isOpen() ? unfView.pos() : null,
@@ -1881,6 +1893,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   try { zipSteps = stepCountOf(patchOf(feats)); } catch { zipSteps = 1; }
   syncZipKey();
   syncUnfKey();
+  surfaceViews.load(look ? look.sv : null);
   {
     const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp'), cornery = feats.filter((x) => x.kind === 'corner' || x.kind === 'ideal-corner');
     wv.pointAt = new Map(pointy.map((x, j) => [x.i, j])); wv.cornerAt = new Map(cornery.map((x, j) => [x.corner, pointy.length + j]));

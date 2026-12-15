@@ -12370,6 +12370,177 @@ problems. Settled clip alerts can answer layout notes after the last frame. They
 **Waiting for his look.** [Detector events](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&anomalyKind=viewport-clip)
 on the M5 and [the daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily) for his devices.
 
+## Mon 14 Dec 2026, 18:36, follow-up · Other drawings of the same surface, n-1212-192227
+
+His three notes on it. The first has its entry above (Sat 12 Dec, 19:22; no episode near it):
+
+> Feedback for Orbiflow. This is a significant design request, but in the surface view, maybe I should have a, a
+> choice which gives a choice where I click other visualizations, and it gives other visualizations of surfaces
+
+Sat 12 Dec 2026, 21:33, spoken:
+
+> Feedback for Orbiflow. I think I should have [ano--|an|∅] a button called... I think this is a major design
+> request, but, maybe I need... […] I want to have a button in the surface view which links to other surfaces,
+> which links, if it's a famous surface, tries to reproduce, tries to give me a [Hoëldt|choice|cheau with] among
+> other known representations. So for instance, the strange surface, that twice [Hoëldt|hold Taurus.|hold] torus,
+> it should give me a surface visualization from Conway's book. I think I also used it in my classification of
+> orbifolds thing. And for the X orbifold, the projective plane, it should use the Guys [Boy's] surface there. So
+> yeah, basically, I want to give a, a link, maybe a button on the upper left, which, gives a link to other
+> surfaces, and when I click it, it pops up the catalog of other ways of visualizing that surface.
+
+**Telemetry**, 21:29 to 21:38 (66 episodes):
+
+- iPad (M4) · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · clocks · projdisc, zoom 1,
+  picture 1872x1728; 17 episodes, 152 skips, 7 pops, ghost 1.02, 52.4 fps@120Hz(d2), i95=23.9/iWorst=133.28ms,
+  workMax=32.08ms, hoMax=16.36ms, slowFrames=421, anomalies=8(center-pixelated,noop-click,severe-ghosting); drag,
+  tab, zip, surface-turn, tc
+- iPad (M4) · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · jets · projdisc, zoom 1, picture
+  1872x1728; 17 episodes, 34 skips, 0 pops, 59 fps@120Hz(d2), i95=22.2/iWorst=98.44ms, workMax=106.76ms,
+  hoMax=10.24ms, gpuQ=32.72ms, slowFrames=19, anomalies=1(cold-start-hitch); print-menu, play, paint
+- iPad (M4) · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · drops · projdisc, zoom 1, picture
+  1872x1728; 3 episodes, 7 skips, 0 pops, 57.6 fps@120Hz(d2), i95=20.88/iWorst=94.04ms, workMax=102.92ms,
+  hoMax=3.68ms, gpuQ=30.32ms, slowFrames=3, anomalies=1(cold-start-hitch); print-menu
+- iPad (M4) · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · waves · projdisc, zoom 1, picture
+  1544x1425; 2 episodes, 2 skips, 0 pops, 59.5 fps@120Hz(d2), i95=19.5/iWorst=194.6ms, workMax=252.36ms,
+  hoMax=8.74ms, slowFrames=3, anomalies=2(view-switch-stall,cold-start-hitch); print-menu, play
+- iPad (M4) · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · weave · projdisc, zoom 1, picture
+  1872x1728; 4 episodes, 3 skips, 0 pops, 59 fps@120Hz(d2), i95=17.46/iWorst=98.44ms, workMax=106.3ms,
+  hoMax=11.86ms, gpuQ=30.32ms, slowFrames=4, anomalies=1(cold-start-hitch); print-menu, play
+- iPad (M4) · Chrome 159 · GPU, build `dd3e3d2` (Orbiflow), on GitHub Pages: `×` · scrolls · projdisc, zoom 1,
+  picture 1872x1728; 2 episodes, 2 skips, 1 pop, 57.2 fps@120Hz(d2), i95=20.3/iWorst=26.18ms, workMax=9.54ms,
+  hoMax=5.34ms, slowFrames=2; print-menu
+- and 7 more views
+- nearest to the note: episode 13808 on iPad (M4) · Chrome 159 · GPU, ended 21:33:27, `×` · clocks · projdisc, 0
+  skips and 1 pop in 17 frames, 58.5 fps@120Hz(d2), i95=20.86/iWorst=32.14ms, workMax=1.46ms, hoMax=4.16ms. His
+  view:
+  https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=clocks&marks=0&tc=c2.1&v=0.3952887_0.1306576_-0.6470027_0.638798&tab=surface
+  . Replay: `node tools/repro-episode.mjs 13808`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797140010000&padSec=270&compact=1&limit=200`
+
+Sun 13 Dec 2026, 08:44, spoken:
+
+> Feedback for [Orbislog|OrbitLab|or before] going through and clear requests. I was saying that, I want on the
+> surface tab, I want to have alternative views of the surface. So for instance, there's the strange surface from
+> Symmetries of Things book, and there's the [Boris|boiled|boys] surface for X the projective plane. So the design
+> request on the upper left is to have, additional surface views and then keep filling them out.
+
+**Telemetry**, 08:40 to 08:49 (19 episodes):
+
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `2` · jets · disc, zoom 1, picture
+  3456x1918; 10 episodes, 13 skips, 0 pops, ghost 0.97, soft, 57.6 fps@120Hz(d2), i95=17.6/iWorst=50ms,
+  workMax=50.5ms, hoMax=16.73ms, gpuQ=67.7ms, slowFrames=23,
+  anomalies=6(tab-return,severe-ghosting,cold-start-hitch); tab-return, zip, surface-turn, ambient, tab
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+  3456x1918; 2 episodes, 4 skips, 0 pops, ghost 0.55, soft, 58.5 fps@120Hz(d2), i95=17.5/iWorst=50.08ms,
+  workMax=49.08ms, hoMax=43.5ms, gpuQ=2.5ms, slowFrames=2, anomalies=2(moderate-ghosting,cold-start-hitch); drag,
+  print-menu
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `2222222222222` · jets · disc, zoom
+  1, picture 3456x1918; 3 episodes, 2 skips, 0 pops, soft, 59.9 fps@120Hz(d2), i95=17.6/iWorst=40.83ms,
+  workMax=17.2ms, hoMax=6.47ms, gpuQ=3ms, slowFrames=16, anomalies=1(tab-return); print-menu, tab-return
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `2222222222222` · chain · disc, zoom
+  1, picture 3456x1918; 1 episode, 0 skips, 0 pops, 120Hz(d2), i95=17.6/iWorst=33.33ms, workMax=0.9ms, hoMax=0.5ms;
+  view
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `222` · chain · globe, zoom 1,
+  picture 3456x1918; 1 episode, 0 skips, 0 pops, 120Hz(d2), i95=17.6/iWorst=33.33ms, workMax=0.9ms, hoMax=0.5ms;
+  print-menu
+- macOS 26 · Chrome 158 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `2` · scrolls · disc, zoom 1, picture
+  3456x1918; 1 episode, 0 skips, 1 pop, 120Hz(d2), i95=17.6/iWorst=33.33ms, workMax=0.9ms, hoMax=0.5ms; view
+- and 1 more view
+- nearest to the note: episode 14031 on macOS 26 · Chrome 158 · M5 Max, ended 08:46:36, `2` · jets · disc, 4 skips
+  and 0 pops in 58 frames, 57.6 fps@120Hz(d2), i95=17.57/iWorst=50ms, workMax=15.37ms, hoMax=14.07ms, slowFrames=4,
+  anomalies=1(severe-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=2&print=jets&marks=0&eye=-0.244_0.169_1_0.154 . Replay: `node
+  tools/repro-episode.mjs 14031`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797180270000&padSec=270&compact=1&limit=200`
+
+**Class.** He names two cases: the strange surface of *The Symmetries of Things* for the torus with two holes
+(`o∗∗`), and Boy's surface for `×`. The class is every surface that has a drawing of its own in the books, and all
+that the Surface does with its figure done with a drawing too: the hand that turns it, Reset view, the address, both
+themes, his three screens, the scissors, Unfold and Zip it up, the meters. And a list that is to be filled out by
+others needs a guard: a drawing can look right and be the wrong surface (a band with a full twist is an annulus, and
+no picture says so at a glance), so which surface a drawing is has to be counted, never typed in.
+
+**Built.** A key at the upper left of the Surface. It is there only where the surface has another drawing, and it
+shows a small picture of the drawing in front. A press opens a board under it: a tile for the page's own figure and
+one for each drawing, each a picture and a name. A tile puts its drawing in front at once, and the board stays, so
+that two can be compared. The tile of the drawing in front, a tap anywhere else or Escape puts the board away.
+
+Six drawings: Boy's surface and the Roman surface for `×`; the Klein bottle for `××`; a torus for `o`; "the
+following strange surface" (p. 104) for `o∗∗`; "this strange-looking surface" (p. 106), a figure-eight hole, for
+`∗∗×`. A closed drawing has the colour of the figure's outside, and a red line where it passes through itself, as the
+figure's cross-cap has along its seam: Boy's surface its one closed curve through the triple point, the Klein bottle
+its ring, the Roman surface its three straight lines with a bead at each of the six pinch points. A sheet with two
+sides and rims has the figure's two colours, and a red rail along each rim, as a mirror has. The drawings of pp.
+104 to 106 are the ones his page Classification of Surfaces draws, from the same numbers.
+
+A drawing is a piece of the stage's own mesh (`src/gl3-model.js`), so it is turned, lit and smeared as the figure
+is. The choice is kept for its surface while the page is open, and the address says it (`sv=boy`). The figure is what
+the scissors cut, what Unfold opens and what Zip it up makes: while one of them is up the figure is in front and
+the key stands aside, as the keys of Zip it up and Unfold do under the scissors; the drawing comes back after.
+To add a drawing: its charts in `src/surface-shapes.js`, a line in `src/surface-views.js`, a name.
+
+- **0** — The list is held as a class. `test/surface-views.test.js` counts each drawing's rims, Euler number and
+  sides on its welded mesh and holds it to the surface it is listed under; a drawing of the wrong surface cannot be
+  listed. It also holds that none is offered where a cone point, a corner or an open end lies on the surface (nothing
+  marks them on a drawing yet), and none for `∗`, `∗∗` and `∗×`, whose figure already is a dome, a cylinder and a
+  Möbius band.
+- **1** — Each of the six was looked at on the stage in Chromium at three sizes, his iPad's, a laptop's and the
+  Pixel 10's, in the light theme, and each at the iPad's size in the dark theme; the board at the same three sizes
+  in the light theme and at the iPad's in the dark one. Not looked at: the dark theme at the other two sizes, and
+  any real device.
+- **2** — The figure's hand is the drawing's: a drag turns it and it coasts, Reset view comes back to the side it is
+  best seen from. The board takes a tap outside, Escape, the arrows, Home and End. Tried with a mouse and the
+  keyboard in Chromium. No finger on a device.
+- **4** — Every drawing fills the same ball, 1.3 of the figure's, with the same room round it, and opens from its
+  best side. The key is 36 px and a tile 88 px wide and 44 px tall at least, in CSS px.
+- **5** — One piece of state: owner `src/page-surface-views.js`, default the figure, key `sv`, changed by a tile,
+  by an address and by `orbiflow.surfaceViews.set` alone. The scissors, Unfold and Zip it up put the figure in front
+  and leave the choice. A turn of a drawing is the stage's own `eye`, kept across a swap. The address was read back
+  after each.
+- **6** — The key is absent where a press would do nothing: on a surface with no other drawing, and while the
+  figure is worked on. No tile is dead: the one in front closes the board.
+- **7** — A swap is framed at once, never eased from one shape to the other, and the meter of pops is told it was
+  asked for. Before that it counted two pops for two swaps made a second after the page opened; now 0 over swaps by a
+  tile, the API, the scissors, Zip it up, Unfold and an address, each 2.5 s after opening.
+- **8** — A drawing is one mesh of 2,400 to 24,400 triangles, made once and kept. Where a closed one passes through
+  itself is worked out once, about 0.1 s for Boy's surface on an Intel laptop, in idle slices after the board opens,
+  so that a press is answered at once; a page that opens at `sv=` pays it in its first picture. Not timed on a device
+  of his.
+- **9** — The key is a picture. A tile is a picture and a name of one to three words. There is no sentence.
+- **10** — `orbiflow.surfaceViews.state()` says what is in front and whether the key can be pressed. An episode
+  keeps `surface-views` (the board opened or closed) and `surface-view` (which drawing), and a swap is timed as a
+  change of view. Replay does not press the key, as it does not press Zip it up: an episode's address carries `sv`.
+- **11** — New work; nothing he approved was changed. With the figure in front the Surface is drawn as before, and
+  the page loop's tape differs by the one question it now asks each picture.
+
+**Checks.** The whole unit suite on the mini, over this change on the main of 19:41 (`9ed4be2`): 3,491 tests, 3,486
+passed, three skipped, two failed, and neither is this change's: a timing bound in the collector's test, which fails
+on a loaded machine and passes alone, and the count of places that ask which chart it is, which `src/clocks-view.js`
+has stood one over since `6f7b714` (Hub #134 carries its mend). An earlier run had found two faults of this change
+(the new files had no line in the map of test areas, and the loop's tape did not know the new part); both are mended.
+The nine tests of this change pass. Stills and flows in Chromium at three sizes; after the last rebase, the seven
+flows that put a drawing in front late, each at 0 pops. Not run: the browser sections of `npm run t`, which a change
+of `src/page.js` brings all of, at his word that day that the in-depth run is once a day's; WebKit; golden frames;
+any device of his.
+
+**Not built.**
+
+- Marks for cone points, corners and open ends on a drawing. Until then `2×` or `o2` has the figure alone.
+- More drawings: his word is to "keep filling them out" (`QUEUE.md`, item 30).
+- A letter of the keyboard for the board. Tab reaches the key.
+- On a phone the open board covers the top third of the stage.
+
+**His to decide.** `××` and `∗∗×` open with the scissors on, because a cut was made on each from the start, and the
+key stands aside under the scissors. So the Klein bottle is found only after the scissors are put away. Should the
+key stay under the scissors, and a drawing's tile put them away? (`DESIGN_PRINCIPLES.md`, "His to decide".)
+
+**Waiting for his look** on M4 iPad Chrome, where he spoke on Sat 12 Dec:
+[× as Boy's surface](https://yaroslavvb.github.io/orbiflow/#k=x&tab=surface&sv=boy), and on MacBook Chrome, where he
+spoke on Sun 13 Dec: [o∗∗ as the strange surface](https://yaroslavvb.github.io/orbiflow/#k=o**&tab=surface&sv=strange).
+The Klein bottle: [××](https://yaroslavvb.github.io/orbiflow/#k=xx&tab=surface&sv=bottle&dec=0).
+
 ## Mon 14 Dec 2026, typed follow-up — preserve short and delayed evidence in the browser (Hub #134)
 
 > The goal is to make sure the telemetry includes all the information necessary to fix things.

@@ -91,6 +91,7 @@ export function fullAddress(state) {
     lpPanY,
     stageView,
     eye0,
+    sv,
     sel,
     mainTab,
     defaultTabOf,
@@ -134,6 +135,7 @@ export function fullAddress(state) {
   // line of sight, which it could not be before 3 Dec 2026: gl3.js, S.view)
   const rolled = e && Math.abs(e.roll || 0) > 5e-4;
   if (e && (rolled || Math.abs(e.az - eye0.az) > 5e-4 || Math.abs(e.el - eye0.el) > 5e-4 || Math.abs(e.zoom - eye0.zoom) > 5e-4)) parts.push('eye=' + (rolled ? [e.az, e.el, e.zoom, e.roll] : [e.az, e.el, e.zoom]).map(r3).join('_'));
+  if (sv) parts.push('sv=' + sv);                                          // (another drawing of the surface is in front, by its name: surface-views.js)
   const g = layoutToken(L, tok.of);
   if (g && g !== f.g) parts.push('g=' + g);
   if (sel.length) parts.push('s=' + sel.map(tok.of).join(''));
@@ -176,6 +178,7 @@ export function lookOf(hash, model, opts) {
     scrollFrame: model.kind === 'H' || (model.kind === 'E' && !model.euclid) ? readScrollFrame(q.get('sf')) : null,
     theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
     eye: (eye.length === 3 || eye.length === 4) && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -Math.PI / 2, Math.PI / 2), zoom: lim(eye[2], 0.45, 3.5), roll: eye.length === 4 ? eye[3] : 0 } : { ...eye0 },
+    sv: /^[a-z][a-z0-9-]{0,23}$/.test(q.get('sv') || '') ? q.get('sv') : '',
     g: q.get('g') || '',
     s: q.get('s') || '',
     tabNamed: q.has('tab'),
