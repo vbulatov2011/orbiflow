@@ -82,18 +82,20 @@ section('one account: at 59 frames a second there is one skip in that second, at
     await ctx.close();
   }
 
-  // Unfold rests at its tile for 0.9 s of its own, and Zip it up after each press: nothing is due then, and it is no skip
-  // (until Sat 12 Dec 2026 Unfold's rest was one skip "the frame clock came 922.5 ms after the frame before")
+  // Unfold rests at its tile for 0.9 s of its own, and Zip it up after each of its steps: nothing is due then, and it is
+  // no skip (until Sat 12 Dec 2026 Unfold's rest was one skip "the frame clock came 922.5 ms after the frame before").
+  // Since his notes of Mon 14 Dec 2026, 10:00 and 15:12, one key carries both views, and the zipper's key plays all
+  // its steps from one press, with a rest after each: the page here is the page as it ships, so one press is given.
   for (const [name, hash, first, again, times, ms] of [
     ['Unfold', 'k=ooo&print=jets&tab=surface', () => document.getElementById('unf-open').click(), () => { const v = window.orbiflow.unfold; v.to(0.46); v.play(); }, 1, 4500],
-    ['Zip it up', 'k=33o&tab=surface', () => document.getElementById('zip-open').click(), () => document.getElementById('zip-next').click(), 2, 2800],
+    ['Zip it up', 'k=33o&tab=surface&gk=zip', () => document.getElementById('unf-open').click(), () => document.getElementById('zip-next').click(), 1, 5600],
   ]) {
     const { ctx, page, go } = await onOwnScreen(laptop, hash, { hz: 60, shipped: true });
     await page.evaluate(first);
     const all = [await go({ ms: 600 })];
     for (let k = 0; k < times; k++) { await page.evaluate(again); all.push(await go({ ms })); }
     const n = all.reduce((a, s) => a + s.pictures, 0), skips = all.reduce((a, s) => a + s.skips, 0), last = all[all.length - 1], where = await page.evaluate(() => ({ unfold: window.orbiflow.unfold.state().j, zip: window.orbiflow.zip.state().pos }));
-    ok((name === 'Unfold' ? where.unfold > 0.55 : where.zip === times) && n > 60 && skips === 0 && last.fps === 60 && all.every((s) => !s.errs.length), `${name} goes on its way with no picture lost, its own rests too: 60 frames a second and no skip`, `(${n} pictures in ${(0.6 + times * ms / 1000).toFixed(1)} s, ${last.fps} fps, ${skips} skips; it stands at ${name === 'Unfold' ? Number(where.unfold).toFixed(2) : where.zip})`);
+    ok((name === 'Unfold' ? where.unfold > 0.55 : where.zip >= 2) && n > 60 && skips === 0 && last.fps === 60 && all.every((s) => !s.errs.length), `${name} goes on its way with no picture lost, its own rests too: 60 frames a second and no skip`, `(${n} pictures in ${(0.6 + times * ms / 1000).toFixed(1)} s, ${last.fps} fps, ${skips} skips; it stands at ${name === 'Unfold' ? Number(where.unfold).toFixed(2) : where.zip})`);
     await ctx.close();
   }
 

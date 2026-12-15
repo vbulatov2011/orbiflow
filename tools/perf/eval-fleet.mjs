@@ -549,7 +549,7 @@ async function performChromeAction(page, cdp, sc) {
     }, a);
     await sleep(150);
   } else if (a.kind === 'zip') {
-    await page.evaluate(() => { const b = document.getElementById('zip-open'); if (b) b.click(); });
+    await page.evaluate(() => { if (window.orbiflow.zip) window.orbiflow.zip.open(0); });
     await sleep(300);
     for (let i = 0; i < (a.steps || 4); i++) {
       await page.evaluate(() => window.orbiflow.zip && window.orbiflow.zip.go(1));
@@ -767,7 +767,7 @@ async function performSafariAction(safari, sc) {
     }, a);
     await sleep(150);
   } else if (a.kind === 'zip') {
-    await safari.evalSync(() => { const b = document.getElementById('zip-open'); if (b) b.click(); });
+    await safari.evalSync(() => { if (window.orbiflow.zip) window.orbiflow.zip.open(0); });
     await sleep(250);
     for (let i = 0; i < (a.steps || 4); i++) {
       await safari.evalSync(() => window.orbiflow.zip && window.orbiflow.zip.go(1));

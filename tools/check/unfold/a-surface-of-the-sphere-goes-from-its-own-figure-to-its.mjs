@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { here, section, errors, ok, waitFrames, baseFor, open, rest } from '../harness.mjs';
-import { gvCorner } from '../helpers/gv-corner.mjs';
+import { gvCorner, gvNoUnfold } from '../helpers/gv-corner.mjs';
 
 section('his words of Thu 10 Dec 2026 ("Try to implement unfolding functionality for some other shapes in the catalog"): a surface of the sphere goes from its own figure to its pattern on a globe with no jump: a ball with spikes, a kaleidoscope\'s piece of the sphere, a plate with a cone point', async () => {
   let { ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=532&tab=surface', true, true);
@@ -163,7 +163,7 @@ section('his words of Thu 10 Dec 2026 ("Try to implement unfolding functionality
   await P.goto(baseFor() + '#k=1&tab=surface&unf=0.5'); await P.reload();
   await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
   const q = await gvCorner(P), why = await P.evaluate(() => window.orbiflow.state().unfoldWhy);
-  ok(why === 'No symmetry to unfold' && q.unf === null && q.key === null && q.shut && !(await us()).open, 'the bare sphere has no key and an address cannot open its unfolding', why);
+  ok(why === 'No symmetry to unfold' && gvNoUnfold(q, why, true) && q.key === null && q.shut && !(await us()).open, 'the bare sphere has no Unfold, on the key or as a switch, and an address cannot open its unfolding', `${why} (the key: ${q.unf ? q.kind : 'none'})`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 22);

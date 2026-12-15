@@ -1128,8 +1128,8 @@ export function installPageInputListeners(deps) {
     slotMain,
     decBtn,
     infoBtn,
-    zipOpenBtn,
     unfOpenBtn,
+    guestKinds,
     wideMq,
     shortSideMq,
     getModel,
@@ -1324,7 +1324,7 @@ export function installPageInputListeners(deps) {
 
   // Detect clicks/taps on disabled action controls (browsers suppress native 'click' on <button disabled>)
   if (typeof document !== 'undefined') {
-    const ACTION_BTN_SEL = '#cut, #unf-open, #zip-open, #go2, #dec, #views-key, #unf-fold, #unf-next, #zip-back, #zip-next';
+    const ACTION_BTN_SEL = '#cut, #unf-open, #unf-kind, #zip-kind, #go2, #dec, #views-key, #unf-fold, #unf-next, #zip-next';
     let disabledDown = null;
     document.addEventListener('pointerdown', (ev) => {
       disabledDown = null;
@@ -1359,22 +1359,14 @@ export function installPageInputListeners(deps) {
   // (the round arrow puts back what is in front: the pattern to the middle, the figure to the view it opens with)
   $('reset3').addEventListener('click', resetFigure);
   $('reset2').addEventListener('click', () => { if (figureAlone()) resetFigure(); else centre(); });
-  if (zipOpenBtn) zipOpenBtn.addEventListener('click', () => {
-    const z = getZipView();
-    if (z && z.isOpen()) { z.close(); return; }
-    zipUp(0);
-    const zAfter = getZipView();
-    if (!zAfter || !zAfter.isOpen()) emitNoop('zip-open', 'unavailable');
-  });
-  if (unfOpenBtn) unfOpenBtn.addEventListener('click', () => {
-    const u = getUnfView();
-    if (u && u.isOpen()) { u.close(); return; }
-    // (a surface with no unfolding, page.js unfoldWhy(): the key is gray, and a press says why and opens nothing)
-    if (unfOpenBtn.dataset.none === '1') { keyNote(unfOpenBtn, unfOpenBtn.dataset.why || 'No unfolding'); emitNoop('unf-open', 'unavailable'); return; }
-    const ok = unfoldUp(null);
-    const uAfter = getUnfView();
-    if (ok === false || !uAfter || !uAfter.isOpen()) emitNoop('unf-open', 'unavailable');
-  });
+  // (the Surface's one key for Unfold and Zip it up, and the key on each one's strip that goes to the other:
+  //  page-guest-kinds.js. A key that is gray says why at a press, in a few words beside it, and opens nothing)
+  const guestPress = (el, res) => { if (res.why) keyNote(el, res.why); if (!res.ok) emitNoop(el.id, 'unavailable'); };
+  if (unfOpenBtn && guestKinds) unfOpenBtn.addEventListener('click', () => guestPress(unfOpenBtn, guestKinds.press()));
+  for (const from of ['unf', 'zip']) {
+    const el = $(from + '-kind');
+    if (el && guestKinds) el.addEventListener('click', (ev) => { ev.stopPropagation(); guestPress(el, guestKinds.swap(from)); });
+  }
   if (decBtn) decBtn.addEventListener('click', () => {
     const u = getUnfView(), z = getZipView();
     if ((u && u.isOpen()) || (z && z.isOpen())) { emitNoop('dec', 'guest-open'); return; }

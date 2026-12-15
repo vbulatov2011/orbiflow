@@ -1,5 +1,5 @@
 import { section, errors, ok, waitFrames, baseFor, open } from '../harness.mjs';
-import { gvCorner } from '../helpers/gv-corner.mjs';
+import { gvCorner, gvNoUnfold } from '../helpers/gv-corner.mjs';
 
 section('his words of Fri 11 Dec 2026 ("add the Unfolding animation to surfaces with infinities like 23i"): a surface with a cusp, or with a mirror\'s corner at infinity, goes from its own figure to its pattern, its needle to the rim of the disc', async () => {
   let { ctx: xc, page: P } = await open({ viewport: { width: 900, height: 700 } }, 'k=23i&tab=surface', true, true);
@@ -120,10 +120,10 @@ section('his words of Fri 11 Dec 2026 ("add the Unfolding animation to surfaces 
     const q = await gvCorner(P);
     // (his note of Fri 11 Dec 2026, 20:38, on •: "clicking the folding button says no symmetry to unfold. In such cases, you can just hide the folding button": a surface that can never be unfolded has no key; one whose unfolding is not made yet has it gray)
     const why = await P.evaluate(() => window.orbiflow.state().unfoldWhy), gone = /^(No symmetry to unfold|All funnel: no tile to unfold|No pattern to unfold into)$/.test(why);
-    if (!why || gone !== WANT_GONE.has(sig) || (gone ? q.unf !== null : !q.unf || q.none !== '1' || q.off !== 'true' || q.why !== why) || q.key !== null || !q.shut || (await us()).open) none.push(`${sig} ("${why}", the key ${q.unf ? 'there' : 'gone'})`);
+    if (!why || gone !== WANT_GONE.has(sig) || !gvNoUnfold(q, why, gone) || q.key !== null || !q.shut || (await us()).open) none.push(`${sig} ("${why}", the key ${q.unf ? (q.kind === 'zip' ? 'the zipper' : 'there') : 'gone'})`);
   } }
   ok(plain.far !== '1' && plain.note.length === 2 && !plain.note.some((t) => /∞|infinity/.test(t)) && none.length === 0,
-    'the note of 237 is its own, two lines and no word of infinity; and a handle beside the cusp (o∞, o∞∞) has no unfolding yet: its key is gray and says so', `(237: far ${plain.far}, ${plain.note.length} paragraphs; not so: ${none.join(' ') || 'none'})`);
+    'the note of 237 is its own, two lines and no word of infinity; and a handle beside the cusp (o∞, o∞∞) has no unfolding yet: Unfold is gray there and says so (the last key of the zipper\'s strip, where the one key brings Zip it up)', `(237: far ${plain.far}, ${plain.note.length} paragraphs; not so: ${none.join(' ') || 'none'})`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 18);

@@ -14,7 +14,13 @@ section('his notes on Play, of Fri 4 Dec 2026, 18:04 ("that control should be st
   const onTab = async (P, tab) => P.waitForFunction((t) => window.orbiflow.state().main === t, tab, { timeout: 6000 }).catch(() => null);
   const surface = async (P, press) => { await press('#tab-surface'); await onTab(P, 'surface'); };
   const pattern = async (P, press) => { await press('#tab-pattern'); await onTab(P, 'pattern'); };
-  const guest = (id, view) => async (P, press) => { await surface(P, press); await press(id); await P.waitForFunction((v) => window.orbiflow[v].state().open, view, { timeout: 8000 }).catch(() => null); };
+  // (one key carries Unfold and Zip it up since his note of Mon 14 Dec 2026, 10:00: it brings the view chosen last,
+  //  and the switch at the end of that view's strip the other)
+  const guest = (view) => async (P, press) => {
+    await surface(P, press); await press('#unf-open');
+    const up = await P.waitForFunction(() => (window.orbiflow.unfold.state().open ? 'unfold' : window.orbiflow.zip.state().open ? 'zip' : ''), null, { timeout: 8000 }).then((h) => h.jsonValue(), () => '');
+    if (up && up !== view) { await press(up === 'zip' ? '#zip-kind' : '#unf-kind'); await P.waitForFunction((v) => window.orbiflow[v].state().open, view, { timeout: 8000 }).catch(() => null); }
+  };
   // (the window: a tab behind another one has no frames, and its page is told that it is hidden. The page is given
   //  both by a stand-in, since nothing can send a headless browser's one tab behind another.)
   const standIn = () => {
@@ -41,8 +47,8 @@ section('his notes on Play, of Fri 4 Dec 2026, 18:04 ("that control should be st
   const phone = (d) => d.viewport.width < 600;
   const WAYS = [
     ['the Surface', surface, pattern, 'waits'],
-    ['Unfold', guest('#unf-open', 'unfold'), pattern, 'waits'],
-    ['Zip it up', guest('#zip-open', 'zip'), pattern, 'waits'],
+    ['Unfold', guest('unfold'), pattern, 'waits'],
+    ['Zip it up', guest('zip'), pattern, 'waits'],
     ['the whole screen over the Surface, and back', async (P, press, device) => { await surface(P, press); await press('#full-btn'); await P.waitForTimeout(200); await wayOut(P, device); }, pattern, 'waits'],
     ['another print chosen meanwhile', async (P, press) => { await surface(P, press); await P.evaluate(() => window.orbiflow.setPrint('drops')); }, pattern, 'waits'],
     ['the book of the famous orbifolds', async (P, press) => { await press('#famous-key'); await P.waitForFunction(() => { const d = document.getElementById('famous'); return d.open && !d.firstElementChild.getAnimations().length; }, null, { timeout: 8000 }).catch(() => null); await waitFrames(P, 3); }, async (P, press) => { await press('#famous-down'); await P.waitForFunction(() => !document.getElementById('famous').open, null, { timeout: 6000 }).catch(() => null); }, (d) => (phone(d) ? 'waits' : 'goes')],

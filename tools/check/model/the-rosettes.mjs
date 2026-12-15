@@ -178,7 +178,7 @@ section('the rosettes', async () => {
       const g = await R.evaluate(() => { const P = window.orbiflow.stage.pose, t = P.pieces[0].tube || {}, c = document.getElementById('c3'), r = c.getBoundingClientRect(); return { pieces: P.pieces.length, variant: t.variant, style: t.style, sinA: t.sinA, cones: (t.cones || []).length, w: r.width, h: r.height }; });
       await R.evaluate(() => window.orbiflow.setDecompose(true)); await waitFrames(R, 4);
       g.cuts = await R.evaluate(() => /No cuts: a rosette is rigid\./.test(document.body.textContent));
-      g.zip = await R.locator('#zip-open').isVisible();
+      g.zip = await R.locator('#unf-open').isVisible();
       await R.evaluate(() => window.orbiflow.setDecompose(false)); await waitFrames(R, 2);
       await mainTab(R, 'pattern');
       return g;
@@ -186,7 +186,7 @@ section('the rosettes', async () => {
     const a = await figureOf('5.', '5•'), b = await figureOf('*5.', '*5•'), c = await figureOf('.', '•'), d = await figureOf('*.', '*•');
     ok([a, b, c, d].every((g) => g.pieces === 1 && g.variant === 'rosette' && g.w > 100 && g.h > 100) && a.style === 'cone' && Math.abs(a.sinA - 0.2) < 1e-9 && a.cones === 1 && b.style === 'wedge' && c.style === 'plane' && d.style === 'half',
       'the Surface of a rosette: 5• is a cone (its half-angle the one whose sine is 1/5), ∗5• a wedge between two mirrors, • the plane, ∗• a half-plane', `(${[a, b, c, d].map((g) => g.style).join(', ')}; sin a = ${a.sinA})`);
-    ok([a, b, c, d].every((g) => g.cuts && !g.zip), 'a rosette has nothing to cut ("No cuts: a rosette is rigid.") and nothing to zip up: the zip\'s key is not shown');
+    ok([a, b, c, d].every((g) => g.cuts && !g.zip), 'a rosette has nothing to cut ("No cuts: a rosette is rigid.") and nothing to zip up: the key that carries Zip it up is not shown');
   }
   await ctx.close();
 

@@ -1,6 +1,7 @@
 import { section, errors, ok, waitFrames, open, mainTab, rest, pick, layOf } from '../harness.mjs';
 import { gvInBox } from '../helpers/gv-in-box.mjs';
 import { gvLay } from '../helpers/gv-lay.mjs';
+import { gvPressZip } from '../helpers/gv-press.mjs';
 import { GV_PHONE } from '../helpers/gv-phone.mjs';
 import { gvStrip } from '../helpers/gv-strip.mjs';
 
@@ -23,7 +24,7 @@ section('Zip it up in the Surface\'s box: addresses, night, the viewer\'s band, 
     const c = document.getElementById('zipc');
     let e = c, ground = null;
     while (e && !ground) { const b = read(getComputedStyle(e).backgroundColor); if (b.rgb.length === 3 && b.a > 0.5) ground = b.rgb; e = e.parentElement; }
-    return { ground: ground || [255, 255, 255], own: read(getComputedStyle(document.getElementById('zipview')).backgroundColor).a, ink: read(getComputedStyle(document.getElementById('zip-help')).color).rgb, w: c.width };
+    return { ground: ground || [255, 255, 255], own: read(getComputedStyle(document.getElementById('zipview')).backgroundColor).a, ink: read(getComputedStyle(document.getElementById('zip-kind')).color).rgb, w: c.width };
   });
   ok(g.ground.every((v) => v < 80) && g.own === 0 && g.ink.every((v) => v > 150) && g.w > 100, 'by night the view is dark too: it has no ground of its own (the Surface\'s box shows through), and the keys of the strip are the page\'s night keys', `(the ground behind the patch ${g.ground.join(' ')}; a key's ink ${g.ink.join(' ')})`);
   await P.evaluate(() => { location.hash = 'k=333*&tab=surface&zip=1'; }); await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.pos === 1 && z.drawn && !z.busy; }); await waitFrames(P, 2);
@@ -38,12 +39,12 @@ section('Zip it up in the Surface\'s box: addresses, night, the viewer\'s band, 
   ok(z.pos === 1 && z.phase === 'patch' && z.looks.join() === 'poly' && z.picks === 8 && /^The two pieces are zipped together: one seam, and it is gone\. Now it is one patch, a polygon with eight edges/.test(z.cap), 'one press zips the two together, and it is the one patch of oo', `(${z.word})`);
   await xc.close();
   for (const tall of [900, 700]) {
-    ({ ctx: xc, page: P } = await open({ ...phone, viewport: { width: 448, height: tall } }, 'k=o33&tab=surface', true, true));
+    ({ ctx: xc, page: P } = await open({ ...phone, viewport: { width: 448, height: tall } }, 'k=o33&tab=surface&gk=zip', true, true));
     await rest(P);
     await P.evaluate(() => { const d = document.createElement('div'); d.setAttribute('data-ss-chrome', '1'); d.setAttribute('data-ss-colophon', ''); d.style.cssText = 'position:sticky;bottom:0;z-index:2147483000;pointer-events:none;height:50px;line-height:50px;text-align:center;font-size:13px'; d.textContent = 'Made by asking an agent'; document.body.appendChild(d); });
-    await P.tap('#zip-open'); await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+    await P.tap('#unf-open'); await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
     z = await zs();
-    g = await P.evaluate(() => { const r = (el) => el.getBoundingClientRect(), band = r(document.querySelector('[data-ss-colophon]')), ids = ['zip-back', 'zip-next', 'zip-help']; return { band: [band.top, band.bottom].map(Math.round), low: Math.round(Math.max(...ids.map((id) => r(document.getElementById(id)).bottom))), stage: Math.round(r(document.getElementById('zip-stage')).height), ih: innerHeight, foot: getComputedStyle(document.documentElement).getPropertyValue('--host-foot').trim() }; });
+    g = await P.evaluate(() => { const r = (el) => el.getBoundingClientRect(), band = r(document.querySelector('[data-ss-colophon]')), ids = ['zip-next', 'zip-kind', 'unf-open']; return { band: [band.top, band.bottom].map(Math.round), low: Math.round(Math.max(...ids.map((id) => r(document.getElementById(id)).bottom))), stage: Math.round(r(document.getElementById('zip-stage')).height), ih: innerHeight, foot: getComputedStyle(document.documentElement).getPropertyValue('--host-foot').trim() }; });
     ok(z.open && z.drawn && g.band[0] < g.ih && g.low <= g.band[0] + 1 && g.stage > 200, `the strip is clear of the band Spacesheep's viewer lays over the foot of a framed page: the view is in the Surface's box, above it (a screen ${tall} px tall)`, `(the row ends at ${g.low}, the band begins at ${g.band[0]}; the picture is ${g.stage} px tall; --host-foot ${g.foot})`);
     await xc.close();
   }
@@ -63,9 +64,9 @@ section('Zip it up in the Surface\'s box: addresses, night, the viewer\'s band, 
   ok(row.length === 20 && bad.length === 0, 'every one of the twenty surfaces that were the row of presets has its patch, and zipped up pair by pair it is that surface', bad.join('; '));
   ok(many >= 15 && badLay.length === 0, 'and every one of them with two features or more opens on its pieces: none overlaps another, all are in the picture', `(${many} of the ${row.length} open on pieces, put together in ${[...kinds].sort().join(' or ')} presses${badLay.length ? '; ' + badLay.join('; ') : ''})`);
   await mainTab(P, 'surface'); await rest(P);
-  await P.click('#zip-open'); await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
+  await gvPressZip(P); await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
   g = await gvLay(P, 'zip');
-  ok(gvInBox(g) && gvStrip(g) && g.root.h > 400 && Math.abs(g.root.w - 1280) < 1 && g.hits.field && g.hits.tab && g.hits.reset && g.pressed.zip === 'true', 'on a wide screen it is in the Surface\'s box too, which is the whole window there (his notes of Fri 11 Dec 2026, 16:38 and 18:24), with the same strip at its foot, and the keys on the card over it are pressed as before', `(the box ${Math.round(g.root.w)} by ${Math.round(g.root.h)} px of a screen 1280 wide)`);
+  ok(gvInBox(g) && gvStrip(g) && g.root.h > 400 && Math.abs(g.root.w - 1280) < 1 && g.hits.field && g.hits.tab && g.hits.reset && g.pressed === 'true' && g.keyKind === 'zip', 'on a wide screen it is in the Surface\'s box too, which is the whole window there (his notes of Fri 11 Dec 2026, 16:38 and 18:24), with the same strip at its foot, and the keys on the card over it are pressed as before', `(the box ${Math.round(g.root.w)} by ${Math.round(g.root.h)} px of a screen 1280 wide)`);
   await xc.close();
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 }, 22);

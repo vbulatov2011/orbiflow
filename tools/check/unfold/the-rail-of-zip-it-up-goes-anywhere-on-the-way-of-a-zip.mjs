@@ -57,10 +57,10 @@ section('his note of Sat 12 Dec 2026, 21:35, in the cut view of × ("the scroll 
     await pen.up(r.l + r.w * thumb, r.y); await waitFrames(P, 2);
     await P.click('#zip-next'); await lands(P); await waitFrames(P, 2);
     const c = await zs(P);
-    await P.click('#zip-back'); await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.busy && z.pos < 0.8; }, null, { timeout: 15000 }).catch(() => null);
+    await P.keyboard.press('ArrowLeft'); await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.busy && z.pos < 0.8; }, null, { timeout: 15000 }).catch(() => null);
     await P.click('#zip-next'); await lands(P); await waitFrames(P, 2);
     const d = await zs(P);
-    ok(a.held && !a.busy && a.pos > 0.2 && a.pos < 1 && Math.abs(b.pos - a.pos) < 0.03 && c.pos === 1 && d.pos === 1, 'the pencil put on the thumb while a zip plays stops it there; Zip goes on from there to the end; and Back, pressed and then Zip again on the way, turns round where it is', `(caught at ${a.pos.toFixed(2)}, half a second on ${b.pos.toFixed(2)}; then ${c.pos}; turned round: ${d.pos})`);
+    ok(a.held && !a.busy && a.pos > 0.2 && a.pos < 1 && Math.abs(b.pos - a.pos) < 0.03 && c.pos === 1 && d.pos === 1, 'the pencil put on the thumb while a zip plays stops it there; Zip goes on from there to the end; and a keyboard\'s left arrow, and then Zip again on the way, turns round where it is (the strip has no key back since his note of Mon 14 Dec 2026, 15:12)', `(caught at ${a.pos.toFixed(2)}, half a second on ${b.pos.toFixed(2)}; then ${c.pos}; turned round: ${d.pos})`);
     // (the keyboard: the rail's own arrows go a whole step, Home and End to the ends)
     await P.focus('#zip-range'); await P.keyboard.press('Home'); await lands(P); await waitFrames(P, 2);
     const h = await zs(P);

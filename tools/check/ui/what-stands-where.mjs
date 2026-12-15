@@ -12,24 +12,24 @@ section('his notes of the evening of Thu 3 Dec 2026: what stands where', async (
     await rest(P);
     const b0 = await bar(P), p0 = await seen(P, '#print-pick');
     await P.tap('#tab-surface'); await rest(P);
-    const b1 = await bar(P), p1 = await seen(P, '#print-pick'), z1 = await seen(P, '#zip-open');
+    const b1 = await bar(P), p1 = await seen(P, '#print-pick'), z1 = await seen(P, '#unf-open');
     ok(p0 && b0 === 'tabs print-pick views-key info-btn' && !p1 && b1 === 'tabs dec info-btn', 'a phone: the list of prints is in the bar while the pattern is the picture, and gone from it while the Surface is; the scissors are in it while the Surface is the picture, and gone from it while the pattern is', `(${b0} / ${b1})`);
     await P.tap('#dec'); await rest(P);
-    const z2 = await seen(P, '#zip-open'), d2 = (await state(P)).dec;
+    const z2 = await seen(P, '#unf-open'), d2 = (await state(P)).dec;
     await P.tap('#dec'); await rest(P);
-    const z3 = await seen(P, '#zip-open');
-    ok(z1 && d2 && !z2 && z3, 'a phone: Zip it up stands on the Surface while the scissors are off; with the scissors on it is gone, and it is back when they are let go');
+    const z3 = await seen(P, '#unf-open');
+    ok(z1 && d2 && !z2 && z3, 'a phone: the key of Unfold and Zip it up stands on the Surface while the scissors are off; with the scissors on it is gone, and it is back when they are let go');
     await P.tap('#tab-pattern'); await rest(P);
-    ok((await seen(P, '#print-pick')) && (await bar(P)) === b0 && !(await seen(P, '#zip-open')), 'a phone: back on the pattern the list of prints is in the bar again');
+    ok((await seen(P, '#print-pick')) && (await bar(P)) === b0 && !(await seen(P, '#unf-open')), 'a phone: back on the pattern the list of prints is in the bar again');
     await xc.close();
   }
   { // (a desk: with the scissors on both pictures are on the screen, the pattern beside the Surface)
     const { ctx: dc, page: D } = await open({ viewport: { width: 1280, height: 900 } }, 'k=o33&tab=surface', true, true);
     await rest(D);
-    const p0 = await seen(D, '#print-pick'), z0 = await seen(D, '#zip-open'), small0 = await D.evaluate(() => getComputedStyle(document.querySelector('.slot-small')).visibility);
+    const p0 = await seen(D, '#print-pick'), z0 = await seen(D, '#unf-open'), small0 = await D.evaluate(() => getComputedStyle(document.querySelector('.slot-small')).visibility);
     await D.click('#dec'); await rest(D);
-    const p1 = await seen(D, '#print-pick'), z1 = await seen(D, '#zip-open'), small1 = await D.evaluate(() => getComputedStyle(document.querySelector('.slot-small')).visibility);
-    ok(!p0 && z0 && small0 === 'hidden' && p1 && !z1 && small1 === 'visible', 'a window 1280 px wide with the Surface as the picture: no list of prints, and Zip it up on the figure. With the scissors on the pattern is on the screen beside it, so its list of prints is in the bar, and Zip it up is gone');
+    const p1 = await seen(D, '#print-pick'), z1 = await seen(D, '#unf-open'), small1 = await D.evaluate(() => getComputedStyle(document.querySelector('.slot-small')).visibility);
+    ok(!p0 && z0 && small0 === 'hidden' && p1 && !z1 && small1 === 'visible', 'a window 1280 px wide with the Surface as the picture: no list of prints, and the key of Unfold and Zip it up on the figure. With the scissors on the pattern is on the screen beside it, so its list of prints is in the bar, and that key is gone');
     await dc.close();
   }
   { const { ctx: ic, page: I } = await open({ viewport: { width: 1280, height: 900 } }, 'k=237&info=1', true, true);

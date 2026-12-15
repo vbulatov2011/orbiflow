@@ -123,17 +123,20 @@ section('his notes of Fri 4 Dec 2026: what a surface opens with', async () => {
     const { ctx, page: Z } = await open(desk, 'k=3333&tab=surface', true, true);
     await rest(Z);
     let s = await state(Z);
-    const on0 = [s.zipSteps > 0, await shown(Z, '#zip-open')];
+    // (one key carries Unfold and Zip it up since his note of Mon 14 Dec 2026, 10:00: Zip it up stands on a surface
+    //  where that key is on the figure and the page's predicate says the zipper can be had from it)
+    const zipOn = async (pg) => (await shown(pg, '#unf-open')) && (await pg.evaluate(() => { const g = window.orbiflow.state().guest; return !g.key.hidden && g.can.zip; }));
+    const on0 = [s.zipSteps > 0, await zipOn(Z)];
     await pick(Z, '*237'); await rest(Z);
     s = await state(Z);
-    const off = [s.sig, s.zipSteps, await shown(Z, '#zip-open'), await c3Painted(Z)];
+    const off = [s.sig, s.zipSteps, await zipOn(Z), await c3Painted(Z)];
     await pick(Z, '237'); await rest(Z);
     s = await state(Z);
-    ok(on0.join() === 'true,true' && off.join() === '*237,0,false,true' && s.zipSteps > 0 && (await shown(Z, '#zip-open')), 'Zip it up stands on the surface of 3333 and of 237; on the kaleidoscope ∗237, whose patch is its one tile with nothing to zip, there is no such button', `(steps: 3333 some, ∗237 ${off[1]}, 237 ${s.zipSteps})`);
+    ok(on0.join() === 'true,true' && off.join() === '*237,0,false,true' && s.zipSteps > 0 && (await zipOn(Z)), 'Zip it up stands on the surface of 3333 and of 237; on the kaleidoscope ∗237, whose patch is its one tile with nothing to zip, the key carries no Zip it up', `(steps: 3333 some, ∗237 ${off[1]}, 237 ${s.zipSteps})`);
     const bad = [];
     for (const [sig, want] of [['*532', 0], ['*632', 0], ['*2222', 0], ['*23∞', 0], ['*', 1], ['3*2', 1], ['oo', 1], ['22∞', 1]]) {
       await pick(Z, sig); await rest(Z);
-      const z = await state(Z), up = await shown(Z, '#zip-open');
+      const z = await state(Z), up = await zipOn(Z);
       if ((z.zipSteps > 0) !== (want > 0) || up !== (want > 0)) bad.push(`${sig}: ${z.zipSteps} steps, the button ${up ? 'shown' : 'not shown'}`);
     }
     ok(bad.length === 0, 'and so for the other kaleidoscopes, on the sphere and the plane too (∗532, ∗632, ∗2222, ∗23∞); a surface with a step keeps its button (∗, 3∗2, oo, 22∞)', bad.join('; '));

@@ -1232,7 +1232,7 @@ export function createGestureCaptureController({
       const classifyEvalControl = (btn, rawLabel) => {
         const id = String(btn.id || '');
         if (id === 'unf-fold' || id === 'unf-next') return { op: 'unfold-step', detail: { id, label: btn.dataset?.state || rawLabel } };
-        if (id === 'zip-back' || id === 'zip-next') return { op: 'zip-step', detail: { id, dir: id === 'zip-back' ? -1 : 1 } };
+        if (id === 'zip-next') return { op: 'zip-step', detail: { id, dir: 1, label: btn.dataset?.state || rawLabel } };
         if (id === 'cut') return { op: 'cut', detail: { id, label: rawLabel } };
         if (id === 'reset2' || id === 'reset3' || id === 'startover') return { op: 'reset', detail: { id, label: rawLabel } };
         if (id === 'print-tc' || btn.closest?.('#tc-pop')) return { op: 'tc', detail: { ...(id ? { id } : {}), label: rawLabel } };
