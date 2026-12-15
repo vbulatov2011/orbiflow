@@ -16493,7 +16493,36 @@ Safari check here. The daily library changes require renewed device approval.
 warm-up and 4.8 seconds of extra recovery, the delayed sample mean at 10.25–12.8
 simulation seconds was 9.73 with the flicks and 7.12 omitting the flicks. During
 the next window the two readings were 7.12 and 6.69. These are controlled runs,
-not readings from the original phone. Improving the solver remains separate.
+not readings from the original phone. The meter shipped first in db247b7.
+
+**Solver, 15 Dec.** During a fast swipe, the 2D solver could combine two
+ticks into one while the clock for the incoming ink kept advancing. This
+changes the flow saved for delayed copies. A grid with a time shift now
+keeps both updates, retaining the other motion quality limits. The ordinary
+and color-only paths can still combine ticks, as can the separate sphere
+solver. Friezes and rosettes have no active history correction.
+
+The candidate replayed all four actions. Over the same post-turn interval
+the delayed mean was 7.15 with the flicks, 7.20 in its control. In two more
+pairs the original measured 9.65 and 9.65 and the full-rate variant 7.13
+and 7.17. The 95th percentile draw interval was 16.7–16.8 ms, while the
+estimated skip count ranged from 256 to 274. The mini cannot establish
+the speed or appearance on the phone. The tradeoff is more simulation work
+on affected fast swipes. The difference remains an estimate of ink error.
+
+**Design checks for #207–209.**
+
+- 0. Tested delayed and undelayed generators on flat and hyperbolic grids.
+- 1. Six overlay cases, four sphere controls and nine solver cases. No new sphere comparison.
+- 2. Replayed the recorded gestures and all three generator switches.
+- 3. Measured the spread of the marks during motion and their return at rest.
+- 4. Inspected both themes across the five screen profiles. No change to initial zoom.
+- 5. Checked that turning the marks off leaves no overlay.
+- 7. The meter observes the existing simulation grid without moving the camera.
+- 8. Paired runs timed the meter. Physical device cost remains unknown.
+- 9. Inspected the short TC reading at phone width and the explanation in the tracker.
+- 10. The tracker shows the moving and still samples separately. A reading has no automatic verdict.
+- 11. Waiting for a look at the original devices. No verdict inferred from replay.
 
 **Waiting for his look** on Pixel 10 Chrome,
 [444 Jets with the debug bar](https://yaroslavvb.github.io/orbiflow/?debug=1#k=444&p=012&c=&print=jets&tc=c4.1.2_t2.0.1&v=0_0.5307394313_0.6583644119_-0.1392823963&eye=-2.331_-0.115_1_0.376).

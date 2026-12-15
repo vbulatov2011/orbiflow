@@ -318,10 +318,25 @@ test('the engine is wired for the hand: a flat piece, a hyperbolic one and a sph
       assert.ok(Math.abs(step[at].u.uRate - (1 - Math.exp(-st.rate * Math.min(0.1, vort.u.uDt)))) < 1e-12, `${sig} ${text}: the hand pulls by the time this step advances (${step[at].u.uRate})`);
       assert.ok(Math.abs(st.clock - 4.6) < 1e-12, `${sig} ${text}: on the clock it is told`);
       if (d.kind === 'H') assert.ok(st.tables >= 1, `${sig} ${text}: the generators' tables are baked`);
-      // (a step that carries the time of one left out, under a fast drag: the hand is given that time too)
-      const late = halfCadence(f, 4.6);
-      assert.ok(late, `${sig} ${text}: a step carried the time of one left out`);
-      assert.ok(Math.abs(late.pull.u.uRate - (1 - Math.exp(-f.holdStats().rate * Math.min(0.1, late.dt)))) < 1e-12, `${sig} ${text}: the hand pulls by that step's time, ${late.dt}`);
+      // Delayed copies must retain every intermediate pull during the
+      // gesture. The sum of two ticks does not describe the same history.
+      for (let i = 1; i <= 6; i++) {
+        rec.draws.length = 0;
+        f.setHoldClock(4.6 + 0.1 * i);
+        f.step(1 / 60, { motionAlpha: 0.6, tier: 1, movingTouch: true });
+        const tick = rec.draws.find(isPull);
+        assert.equal(rec.draws.find(is(VORTICITY_FS))?.u.uDt, 1 / 60, `${sig} ${text}: swipe step ${i}`);
+        assert.ok(tick && Math.abs(tick.u.uRate - (1 - Math.exp(-st.rate / 60))) < 1e-12,
+          `${sig} ${text}: swipe pull ${i}`);
+      }
+      // The same generators with a colour swap but no delay can still
+      // combine steps. The pull must use the full time carried forward.
+      const colour = text.replace(/^t/, 'c'), plain = engine(piece(sig, colour));
+      run(plain, 45);
+      const late = halfCadence(plain, 4.6);
+      assert.ok(late, `${sig} ${colour}: a step carried the time of one left out`);
+      assert.ok(Math.abs(late.pull.u.uRate - (1 - Math.exp(-plain.holdStats().rate * Math.min(0.1, late.dt)))) < 1e-12,
+        `${sig} ${colour}: the hand pulls by that step's time, ${late.dt}`);
     }
     // (the tables: baked once for the piece, with its walls; a step without the piece would bake none and pull nothing)
     for (const [sig, text] of [['*2223', 't2.1.0.1.0'], ['*23i', 't2.1.0.0']]) {

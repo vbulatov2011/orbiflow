@@ -836,7 +836,14 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   motionGatesS.isZooming = isZooming;
   motionGatesS.gpuHot = gpuHot;
   motionGatesS.tierNow = tierNow;
-  motionGatesS.fluidSwipeSurrogate = flag('fluid.swipeSurrogate');
+  // A delayed generator compares this field to the one on the other
+  // side of the turn. Combining two Jets ticks advances the right total
+  // time but changes advection and the history sampled by the solver.
+  // Keep the ordinary motion quality caps, and skip only the half-rate
+  // shortcut on grids that actually have a nonzero time shift.
+  const delayed = !currentDomain.frieze && !currentDomain.rosette &&
+    currentDomain.tc?.hold?.list?.some(g => g.parts > 0);
+  motionGatesS.fluidSwipeSurrogate = !delayed && flag('fluid.swipeSurrogate');
   motionGatesS.surrogateOn = surrogateOn;
   motionGatesS.mAlpha = mAlpha;
   motionGatesS.fastTouchDragActive = ctx.fastTouchDragActive;

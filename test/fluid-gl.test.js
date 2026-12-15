@@ -2380,6 +2380,38 @@ test('Tier 2 displayFilter:bilinear under perf.governor keeps zoomGL and DYE_RES
   }
 });
 
+test('Time + Color keeps each 2D solver tick through a fast swipe only for delayed copies', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    setFlags({ 'fluid.swipeSurrogate': true, 'fluid.motionSurrogate': true });
+    for (const [sig, law, delayed] of [
+      ['444', 'c4.1.2_t2.0.1', true], ['444', 'c4.1.2', false], ['444', '', false],
+      ['333', 't3.1.2', true], ['*632', 'c2.0.1.0_t2.1.0.1', true], ['*632', 'c2.0.1.0', false],
+      ['o', 't2.1.0', true], ['o', '', false], ['*22i', 't2.1.0', false],
+    ]) {
+      tcClear();
+      const m = makeModel(parseSignature(sig)), name = sig + '/' + law;
+      if (law) tcSet({ ...tcParse(law), sig: tcSigOf(m) });
+      const dom = buildFluidDomain(m);
+      assert.equal(!!dom.tc, !!law, name);
+      const f = createFluidGL(env.overlayCanvas);
+      f.setVisible(true);
+      f.setDomain(dom, { preserve: false, burst: false });
+      const tick = [];
+      for (let i = 0; i < 6; i++) {
+        const stepClock = { ms: 0, steps: 0, childMs: 0, childSteps: 0 };
+        f.setHoldClock((i + 1) / 60);
+        f.step(1 / 60, { tier: 1, motionAlpha: 0.85, swipeFast: true, px60: 24, gpuClass: 'mobile_mid', stepClock });
+        assert.equal(f.stats().swipeSurrogateActive, !delayed, name);
+        tick.push(stepClock.steps);
+        if (delayed) assert.ok(Math.abs(stepClock.ms - 1000 / 60) < 1e-6, name);
+      }
+      assert.deepEqual(tick, delayed ? [1, 1, 1, 1, 1, 1] : [1, 0, 1, 0, 1, 0], name);
+    }
+  } finally { tcClear(); resetFlags(); env.restore(); }
+});
+
 test('fluid.swipeSurrogate halves 2D PDE work during fast swipes, preserves splats, and restores at rest', () => {
   const env = createMockWebGL2Env({ fboFloatComplete: true });
   try {
