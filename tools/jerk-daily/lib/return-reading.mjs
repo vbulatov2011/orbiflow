@@ -12,6 +12,7 @@ import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
 import { dragSubmission } from './telemetry.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
+import { describeClock, frameClockOf, lateStarts } from './frame-clock.mjs';
 import { describeAliasCrops } from './surface-alias.mjs';
 import { param, surfaceOf, surfaceGroup } from './surface-view.mjs';
 import { describeCutBands, matchesCutSelection } from './cut-bands.mjs';
@@ -36,9 +37,33 @@ export function gestureOf(n, original) {
     const primary = recordedTurn(original, true);
     return { action: 'turn', matches: e => recordedTurn(e, primary) };
   }
+  // The first action is the most recent tag, not necessarily the movement
+  // he reported. Jets' pan mode is a tool setting, never an input event.
+  const hasDrag = e => e?.act === 'drag' || e?.acts?.includes('drag');
+  const wheels = e => e && wheelEvidence(e).wheelTiming;
+  const routes = !panSource && ['scroll', 'wheel', 'zoom'].includes(actHint) ? wheels(original) : null;
+  const namedWheel = actHint === 'wheel' || (actHint === 'scroll' && /\bwheel\b/i.test(n.text));
+  const namedDrag = actHint === 'scroll' && routes && !namedWheel && /\bdrag(?:ging|ged|s)?\b/i.test(n.text);
+  const relevant = routes?.filter(w => namedWheel || w.route === (actHint === 'zoom' ? 'zoom' : 'pan'));
+  const sameRoute = w => relevant?.some(p => p.target === w.target && p.route === w.route);
+  if (actHint !== 'zoom' && relevant?.length && !namedDrag) {
+    // Generic scrolling can cover both movements. A wheel measurement
+    // identifies the route and pane even when another action came last.
+    const mixed = hasDrag(original) && !namedWheel;
+    return {
+      action: mixed ? 'scroll' : 'wheel',
+      matches(e) {
+        if (mixed && hasDrag(e) && (!e.dragResponseOnlyMs || e.dragInputs?.length)) return true;
+        const next = wheels(e);
+        return next ? next.some(sameRoute) : matchesAction(e, { actHint: 'wheel' }, !mixed && original.act === 'wheel');
+      },
+    };
+  }
   const specific = ['pointer', 'scroll'].includes(actHint) && ['drag', 'wheel'].includes(original?.act);
   const mouse = /\b(?:mouse|track ?pad)\b/i.test(n.text);
-  const action = panSource || (specific ? original.act : actHint === 'pointer' && mouse ? 'drag' : actHint);
+  const mouseMoved = actHint === 'pointer' && mouse && hasDrag(original) && original.dragInputs?.includes('mouse');
+  const action = panSource || (namedDrag || mouseMoved ? 'drag'
+    : specific ? original.act : actHint === 'pointer' && mouse ? 'drag' : actHint);
   const c = { actHint: action, panSource };
   const primary = !panSource && original && matchesAction(original, c, true);
   // A named mouse takes precedence even when the original predates pointer
@@ -48,8 +73,17 @@ export function gestureOf(n, original) {
   return {
     input,
     action: input ? input + ' drag' : action,
-    matches: e => matchesAction(e, c, primary) && (!input || e.dragInputs?.includes(input)) &&
-      !(action === 'drag' && e.dragResponseOnlyMs && !e.dragInputs?.length),
+    matches(e) {
+      if (input && !panSource) return !!(hasDrag(e) && e.dragInputs?.includes(input));
+      if (actHint === 'zoom' && (e.act === 'wheel' || e.acts?.includes('wheel'))) {
+        const next = wheels(e);
+        if (next) return next.some(w => w.route === 'zoom' && (!relevant?.length || sameRoute(w))) ||
+          [e.act, ...(e.acts ?? [])].some(a => /zoom|pinch/.test(a));
+      }
+      if (actHint === 'scroll' && !panSource && !hasDrag(e) && wheels(e)?.every(w => w.route !== 'pan')) return false;
+      return matchesAction(e, c, primary) && (!input || e.dragInputs?.includes(input)) &&
+        !(action === 'drag' && e.dragResponseOnlyMs && !e.dragInputs?.length);
+    },
   };
 }
 
@@ -232,7 +266,8 @@ function* probesFor(n, original, gesture) {
   // Match that route and pane on their own. A drag, touch pinch or Play
   // cannot provide this observation on a return visit.
   const action = n.hints?.act;
-  if (original && jerk && (!action || ['scroll', 'wheel', 'zoom'].includes(action) ||
+  if (original && jerk && !(action === 'scroll' && (gesture?.action === 'drag' || gesture?.input)) &&
+      (!action || ['scroll', 'wheel', 'zoom'].includes(action) ||
       (action === 'pointer' && gesture?.action === 'wheel'))) {
     for (const w of wheelEvidence(original).wheelTiming ?? []) {
       if ((action === 'zoom' && w.route !== 'zoom') || (action === 'scroll' && w.route !== 'pan')) continue;
@@ -345,22 +380,46 @@ function* probesFor(n, original, gesture) {
     },
   };
   if (!jerk && !playJump) return;
+  // These are totals for the whole visit. Neither establishes which
+  // action was late or whether a late picture reached the display.
   yield {
-    label: 'paired browser timestamps',
+    label: 'frame clock runs', wholeVisit: true, optional: true, wait: e => frameClockOf(e)?.peak.clockMs,
     read(e) {
-      const p = e.presentation;
+      const clock = frameClockOf(e);
+      if (clock) return { detail: describeClock(clock) };
+    },
+  };
+  yield {
+    label: 'WebKit start timing', wholeVisit: true, optional: true,
+    read(e) {
+      const detail = lateStarts(e);
+      if (detail) return { detail };
+    },
+  };
+  yield {
+    label: 'paired browser timestamps', wholeVisit: true,
+    wait: e => slimPresentation(e)?.maxHeldMs,
+    read(e) {
+      const p = slimPresentation(e);
       if (p?.pairs > 0) return {
-        detail: `${p.held} held, ${p.lost} co-presented over ${p.pairs} timed pairs` +
-          (p.spacing ? ` · ${p.spacing.within1s}/${p.spacing.intervals} intervals within 1 s` : ' · event spacing unknown') +
-          (p.gaps ? ` · ${p.missing} missing reports in ${p.gaps} gaps` : '') + (p.pending ? ` · ${p.pending} pending` : ''),
+        detail: timingEvidence(p, { forReturn: true }),
         signal: p.held > 0 || p.lost > 0,
       };
+    },
+  };
+  // A recording without a complete pair cannot fill the reading above
+  // or stand in for a comparison on a quieter visit.
+  yield {
+    label: 'browser timestamp coverage', optional: true,
+    read(e) {
+      const p = slimPresentation(e);
+      if (!p?.pairs && (p?.gaps || p?.pending)) return { detail: timingEvidence(p) };
     },
   };
   // Keep older grids and the page's drawing intervals as context only.
   // Neither can fill a missing pair or identify the time of a jump.
   yield {
-    label: 'rounded browser intervals', optional: true,
+    label: 'rounded browser intervals', wholeVisit: true, optional: true,
     read(e) {
       const p = slimPresentation(e);
       if (!p?.bins) return;
@@ -369,7 +428,7 @@ function* probesFor(n, original, gesture) {
     },
   };
   yield {
-    label: 'page draw intervals', optional: true,
+    label: 'page draw intervals', wholeVisit: true, optional: true,
     wait: e => e.intMax,
     read(e) {
       if (has('cold-start') || e.anom?.some(k => LIFECYCLE_JERK_ANOMALIES.has(k))) return;
@@ -413,7 +472,9 @@ function selectReading(probe, returns, gesture) {
     const reading = probe.read(e);
     if (!reading) continue;
     const load = loadGroup(e.loadContext);
-    const row = { episodeId: e.id, build: e.build, detail: reading.detail, load };
+    const mixed = probe.wholeVisit && e.acts?.some(a => a && a !== e.act);
+    const detail = mixed ? 'Whole recording, multiple actions · ' + reading.detail : reading.detail;
+    const row = { episodeId: e.id, build: e.build, detail, load };
     // Keep the ordinary comparison and the longest observed wait for
     // this specific measurement. Duration alone never creates a warning.
     const wait = probe.wait?.(e);

@@ -6,12 +6,14 @@
 // `sleepImpl`, so the tests run offline and instantly.
 import { surfaceAliasCounts } from './surface-alias.mjs';
 import { figureCounts } from './figure-checks.mjs';
+import { viewportClips } from './viewport-clips.mjs';
 import { skipMeterReading } from './skip-meter.mjs';
 import { readPlayBoundary } from './play-boundary.mjs';
 import { tailSkipsOf } from './hidden-tail.mjs';
 export { HIDING_TAIL_MS } from './hidden-tail.mjs';
 import { dragEvidence } from './drag.mjs';
 import { wheelEvidence } from './wheel.mjs';
+import { frameClockOf } from './frame-clock.mjs';
 export { dragSubmission } from './drag.mjs';
 import { readTcTabs } from './tc-tabs.mjs';
 import { readCutBands } from './cut-bands.mjs';
@@ -459,6 +461,15 @@ function recordedView(r, ui, ep) {
     vp: ep.vp, acts: ep.acts, anom: ep.anom, viewportClips: ep.viewportClips, cutBands: ep.cutBands };
   if (['unfold', 'zip'].includes(r.mode)) state.mode = r.mode;
   const drawing = surfaceOf(state);
+  // Fullscreen replaces the pane name in mode. Carry the confirmed
+  // Pattern identity through archive re-reads without treating a hidden
+  // Surface tab, missing UI or an ambiguous tab boundary as a figure check.
+  if (!drawing && r.mode === 'full' && ['clocks', 'scrolls'].includes(print) &&
+      !r.decomposing && param(url, 'tab') !== 'surface' &&
+      ((pane === 'pattern' && (r.reason !== 'tab' || start)) ||
+        (!pane && !r.urlHash && !r.startUrlHash && r.fullPattern === true))) {
+    return { url, fullPattern: true };
+  }
   if (!drawing) return { url };
   const actions = r.actions ?? r.acts;
   const switched = (Array.isArray(actions) && actions.includes('surface-view')) ||
@@ -526,7 +537,7 @@ const modeKinds = new Set(['visual-stall', 'motion-cadence-jerk', 'cadence-jerk-
   'wheel-cadence-jerk', 'drag-cadence-jerk', 'zoom-cadence-jerk', 'wheel-jerk-pop']);
 const modes = new Set(['play', 'wheel', 'drag', 'turn', 'zoom', 'coast', 'slide']);
 function detectorFields(raw, dur) {
-  const motionModes = {}, viewportClips = [];
+  const motionModes = {};
   const out = {};
   for (const key of ['patternViewportFits', 'surfaceViewportFits']) {
     const n = raw.diagnostics?.[key] ?? raw[key];
@@ -549,22 +560,7 @@ function detectorFields(raw, dur) {
         durationMs > (out.playHold?.durationMs ?? 0) && durationMs <= dur)
       out.playHold = { heldFrames, durationMs };
   }
-  function addClip(event) {
-    const clip = {};
-    if (['pattern', 'surface'].includes(event?.pane)) clip.pane = event.pane;
-    if (['left', 'right', 'top', 'bottom'].includes(event?.edge)) clip.edge = event.edge;
-    if (['canvas', 'stage', 'viewport'].includes(event?.source)) clip.source = event.source;
-    if (['overflow', 'gap'].includes(event?.direction)) clip.direction = event.direction;
-    for (const key of ['topPx', 'bottomPx', 'leftPx', 'rightPx']) {
-      if (Number.isFinite(event?.[key])) clip[key] = event[key];
-    }
-    if (Number.isFinite(event?.offsetPx) && event.offsetPx >= 0) clip.offsetPx = event.offsetPx;
-    if (clip.pane || clip.edge || clip.offsetPx != null) viewportClips.push(clip);
-  }
   if (Array.isArray(raw.anomalies) || Array.isArray(raw.popEvents)) {
-    // A layout fault is sent on both channels. Prefer the pop history
-    // (the source of the count) and retain unmatched anomaly readings.
-    const reported = new Set();
     for (const list of [raw.popEvents, raw.anomalies]) if (Array.isArray(list)) {
       for (const event of list) {
         // The handle may turn past its worst angle before the final
@@ -574,27 +570,20 @@ function detectorFields(raw, dur) {
           out.facetPeakPx = Math.max(out.facetPeakPx ?? 0, event.handleErrorPx);
         }
         if (list === raw.anomalies && event?.kind === 'visual-stall' && event.mode === 'play') addHold(event);
-        if (event?.kind !== 'viewport-clip') {
-          addMode(event?.kind, event?.mode ?? event?.kinMode);
-          continue;
-        }
-        const key = [event.pane, event.source, event.edge, event.direction, event.offsetPx, event.tRelMs].join('/');
-        if (list === raw.popEvents) reported.add(key);
-        else if (reported.has(key)) continue;
-        addClip(event);
+        addMode(event?.kind, event?.mode ?? event?.kinMode);
       }
     }
   } else {
     for (const [kind, values] of Object.entries(raw.motionModes || {})) {
       if (Array.isArray(values)) for (const mode of values) addMode(kind, mode);
     }
-    if (Array.isArray(raw.viewportClips)) raw.viewportClips.forEach(addClip);
     if (Array.isArray(raw.anom) && raw.anom.includes('visual-stall') && motionModes['visual-stall']?.includes('play')) addHold(raw.playHold);
   }
   if (!Array.isArray(raw.anomalies) && Array.isArray(raw.anom) && raw.anom.includes('surface-faceting') &&
       Number.isFinite(raw.facetPeakPx) && raw.facetPeakPx >= 2) out.facetPeakPx = raw.facetPeakPx;
   if (Object.keys(motionModes).length) out.motionModes = motionModes;
-  if (viewportClips.length) out.viewportClips = viewportClips;
+  const clips = viewportClips(raw);
+  if (clips.length) out.viewportClips = clips;
   const ghost = raw.fidelity ?? raw;
   for (const k of ['ghostFrames', 'ghostSamples']) {
     if (Number.isSafeInteger(ghost[k]) && ghost[k] >= 0) out[k] = ghost[k];
@@ -665,6 +654,7 @@ export function slim(raw, config) {
   const producer = producerOf(r);
   const diag = r.diagnostics && typeof r.diagnostics === 'object' ? r.diagnostics : {};
   const presentation = slimPresentation(r);
+  const frameClock = frameClockOf(r);
   const jetMotion = slimJetMotion(diag.jetMotion) ?? slimJetMotion(r.jetMotion);
   const zr = diag.zoomRange;
   const jetsZoomChanged = r.jetsZoomChanged === true ||
@@ -729,6 +719,7 @@ export function slim(raw, config) {
     ...detectorFields(r, dur),
     ...dragEvidence(r),
     ...wheelEvidence(r),
+    ...(frameClock && { frameClock }),
     vp: viewportOf(r),
     dpr: dprOf(r),
     gpu: gpuTextOf(r),

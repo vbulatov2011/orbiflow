@@ -1465,7 +1465,8 @@ export function tabReading(e) {
 }
 
 export function figureReading(e) {
-  return active(e) && visibleReading(e) && !e.surfaceMixed && (!e.mode || e.mode === 'pattern') &&
+  return active(e) && visibleReading(e) && !e.surfaceMixed && !surfaceOnly(e) &&
+    (!e.mode || e.mode === 'pattern' || (e.mode === 'full' && e.fullPattern === true)) &&
     (e.print === 'clocks' || e.print === 'scrolls');
 }
 
@@ -1574,16 +1575,18 @@ function jetReadings(best, onView, c, ts) {
 export function matchingClips(e, hint) {
   if (!visibleReading(e)) return 0;
   if (!(e.popKinds?.['viewport-clip'] || anomKinds(e).includes('viewport-clip'))) return 0;
-  if (!e.viewportClips?.length && hint.pane && ['pattern', 'surface'].includes(e.mode) && e.mode !== hint.pane) return 0;
-  if (!e.viewportClips?.length) return e.popKinds?.['viewport-clip'] || 1; // legacy, kind only
+  // A kind-only legacy warning can answer a general report. It cannot
+  // establish which pane or edge was affected, especially in split view.
+  if (!e.viewportClips?.length)
+    return hint.edges.length || hint.pane ? 0 : e.popKinds?.['viewport-clip'] || 1;
   return e.viewportClips.filter(c => {
-    if (hint.pane && c.pane && hint.pane !== c.pane) return false;
+    if (hint.pane && hint.pane !== c.pane) return false;
     if (hint.overflow && c.direction === 'gap') return false;
     if (!hint.edges.length) return true;
     return hint.edges.some(edge => {
       const px = c[edge + 'Px'];
       if (Number.isFinite(px)) return hint.overflow ? px > 0 : px !== 0;
-      return !c.edge || edge === c.edge;
+      return edge === c.edge;
     });
   }).length;
 }
@@ -2925,7 +2928,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       if (verdict0.caught === 'yes') verdict0.caught = 'partly';
       verdict0.why = 'Multiple Surface drawings in this recording. The measurements cannot identify which one. ' + verdict0.why;
     }
-    if ((pointer || c.actHint === 'drag') && best.act === 'drag') {
+    const secondaryDrag = best.acts?.includes('drag') && best.dragInputs?.length;
+    if ((pointer || c.actHint === 'drag') && (best.act === 'drag' || secondaryDrag)) {
       verdict0.why += best.dragInputs?.length
         ? '. The browser labelled this drag ' + best.dragInputs.join(' or ') + '.'
         : best.dragResponseOnlyMs ? '. This trace identifies no new drag.'

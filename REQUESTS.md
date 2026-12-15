@@ -18988,3 +18988,45 @@ beyond `laptop`, or the full 253-section gate (deferred to integration).
 [23∞ Jets](https://yaroslavvb.github.io/orbiflow/#k=23i&print=jets&marks=1) and
 [∗23∞ Jets](https://yaroslavvb.github.io/orbiflow/#k=*23i&print=jets&marks=1)
 (his Sun 13 Dec note at 11:01).
+
+## Tue 15 Dec 2026 · Hub #179, #213 and #214 · Recovering timing and pane evidence
+
+His reports and telemetry are recorded above. The Dec 14 queue includes
+the 10:26, 10:27 and 10:32 Safari reports, the 12:59 counter, the 14:32 iPad
+mouse report, the 20:47 Pixel scroll, the 09:17 and 09:18 vanishing Scrolls
+and the 10:07 cropped picture. The last input tag can hide the gesture
+he reported. A skipped frame, a late start and a gap in the browser's
+record can overlap.
+
+**Class.** Desktop and touch gestures sharing a recording, browsers with
+and without display timestamps, and clipping or missing figures in either
+pane. In the Safari scroll (15612) the clock retained two runs accounting
+for four of the five skips. The longest was 53 ms. The iPad recording
+(16440) retained a 29.34 ms clock gap and one late WebKit start. Neither
+recording establishes when the display changed. For ∗642 (16491), twelve
+runs covered thirteen skips. Its 21 late starts cannot be added to them.
+
+- 0. Tested pan and zoom in both panes, all four edges, fullscreen Scrolls
+  and Clocks, and the two independently capped event lists.
+- 1. The same measurements survived real SQLite full and compact reads
+  and the daily archive. A generic clip cannot identify a particular edge.
+- 2. Tested both orders of wheel and drag, mouse, pen, touch and no
+  movement. A secondary mouse drag still needs its own input evidence.
+- 4. Kept signed CSS offsets, callback times and the longest browser hold
+  separate from rounded intervals and from durations measured by the page.
+- 7. Rebuilt 4,047 archived visits with the same verdicts, scores and eight
+  priorities. Added clock evidence to 1,246 visits and hold maxima to 107.
+  The new timing groups changed no visual alert counts.
+- 8. Reused stored evidence. No new work on the client or new database
+  columns. The archive and notes were checked without writing lab visits.
+- 9. Inspected the queue entry in guarded Chromium on the mini at laptop
+  and Pixel 10 widths. Mixed actions share one recording's timing.
+- 10. Verified zero-skip WebKit starts, unpaired browser reports and a
+  previously trimmed clipping alert. Kept missing measurements explicit.
+  Five queue prompts gained diagnostic context.
+- 11. No matching return for any of the 11 queued notes among 1,344
+  Dec 15 recordings through the midday sample. No M5 evaluation, physical
+  iPad or Pixel, Safari run or full suite. The daily tool changes need
+  renewed approval for scheduled device runs.
+
+**Waiting for his look** in the [private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes) on the M5, M4 iPad and Pixel 10 at the linked views.

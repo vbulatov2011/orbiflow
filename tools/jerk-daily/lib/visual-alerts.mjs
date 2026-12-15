@@ -8,7 +8,8 @@ import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
 import { surfaceAliasCounts, describeAliasCrops } from './surface-alias.mjs';
-import { eventSpacing, timingEvidence } from './presentation.mjs';
+import { slimPresentation, timingEvidence } from './presentation.mjs';
+import { describeClock, frameClockOf, lateStarts } from './frame-clock.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
 import { slimGeneratorMarks } from './generator-marks.mjs';
 
@@ -137,6 +138,11 @@ const METER_MAX_AGE_MS = 250;
 const count = n => Number.isSafeInteger(n) && n >= 0;
 function browserTiming(e) {
   const rows = [], p = e.presentation;
+  const starts = lateStarts(e), clock = frameClockOf(e);
+  if (starts) rows.push(['Late WebKit starts', starts]);
+  // Historical clock-only skips are already in the counter list. Show
+  // new paired draw evidence here and keep all runs with named reports.
+  if (clock?.timed) rows.push(['Frame clock with draw timing', describeClock(clock)]);
   // Three nominal 60 Hz frame periods warrant a look. A gap between
   // events alone says nothing about a delayed response to either one.
   for (const wheel of wheelEvidence(e).wheelTiming ?? []) {
@@ -155,9 +161,7 @@ function browserTiming(e) {
   if (meter?.carriedWaitMs > 0) rows.push(['Skip counter submitted in a later episode',
     meter.carriedWaitMs + ' ms total · started earlier · CPU pressure applies only to this episode']);
   if (p && count(p.pairs) && count(p.held) && count(p.lost) && p.held + p.lost > 0 && p.held + p.lost <= p.pairs) {
-    const { pairs, held, lost } = p;
-    const spacing = eventSpacing(p.spacing, held + lost);
-    rows.push(['Held or co-presented pairs', timingEvidence({ pairs, held, lost, spacing })]);
+    rows.push(['Held or co-presented pairs', timingEvidence(slimPresentation(e))]);
   } else if (e.by === 'shown' && e.drawHz === 60 && Array.isArray(p?.bins) &&
       p.bins.length === 5 && p.bins.every(count) && (p.bins[0] || p.bins[3] || p.bins[4])) {
     rows.push(['Rounded intervals of 0 ms or at least 25 ms', timingEvidence({ bins: p.bins }).replace(/\.$/, '')]);

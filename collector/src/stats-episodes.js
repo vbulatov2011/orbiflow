@@ -2,6 +2,7 @@
 
 import { surfaceAliasCounts, describeAliasCrops } from '../../tools/jerk-daily/lib/surface-alias.mjs';
 import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
+import { viewportClips } from '../../tools/jerk-daily/lib/viewport-clips.mjs';
 import { skipMeterReading, describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { readPlayBoundary } from '../../tools/jerk-daily/lib/play-boundary.mjs';
 import { FRINGE_PATCH_LIMIT, FRINGE_CONTRAST } from '../../tools/jerk-daily/lib/fringe.mjs';
@@ -10,6 +11,7 @@ import { readCutBands, describeCutBands } from '../../tools/jerk-daily/lib/cut-b
 import { tailSkipsOf } from '../../tools/jerk-daily/lib/hidden-tail.mjs';
 import { dragEvidence } from '../../tools/jerk-daily/lib/drag.mjs';
 import { wheelEvidence } from '../../tools/jerk-daily/lib/wheel.mjs';
+import { frameClockOf } from '../../tools/jerk-daily/lib/frame-clock.mjs';
 import { describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
   IMAGE_FIELDS, imageCoverage,
@@ -294,15 +296,17 @@ export function computeRowMaxDelayMs(row) {
   ));
 }
 
-// One spare D1 column. Pass candidate traces and exit events as text so
-// malformed legacy JSON cannot fail the query. Neither array leaves the Worker.
+// One spare D1 column. Pass candidate events as text so malformed
+// legacy JSON cannot fail the query. No raw array leaves this slot.
 export const COMPACT_EPISODE_SELECT = `
   json_array(
     CASE WHEN instr(trace_json, '"drag"') OR instr(trace_json, '"wheel"') OR instr(trace_json, '"zoom"')
       THEN trace_json END,
-    CASE WHEN skips > 0 AND duration_ms > 0 AND
-      (reason IN ('hidden', 'pagehide') OR instr(diagnostics_json, '"hidden"'))
-      THEN skip_events_json END
+    CASE WHEN skips > 0 AND (
+      (duration_ms > 0 AND (reason IN ('hidden', 'pagehide') OR instr(diagnostics_json, '"hidden"')))
+      OR instr(skip_events_json, '"clockTiming"') OR instr(skip_events_json, '"clock"'))
+      THEN skip_events_json END,
+    CASE WHEN instr(pop_events_json, '"viewport-clip"') THEN pop_events_json END
   ) AS compact_evidence_json,
   id, ts, received_at, episode_start_ts, duration_ms, session_id, device_id, device_name,
   host, origin, app, build_id, mark_face, pacer_div, draw_hz,
@@ -644,8 +648,15 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
       if (Array.isArray(trace)) Object.assign(base, dragEvidence({ trace }), wheelEvidence({ trace }));
     }
     if (evidence?.[1]) {
-      const tail = tailSkipsOf({ skipEvents: safeJsonParse(evidence[1], []) }, base.reason, uiState?.hidden, durationMs);
+      const skipEvents = safeJsonParse(evidence[1], []);
+      const frameClock = frameClockOf({ skipEvents, skips: base.skips });
+      if (frameClock) base.frameClock = frameClock;
+      const tail = tailSkipsOf({ skipEvents }, base.reason, uiState?.hidden, durationMs);
       if (tail) base.tailSkips = tail;
+    }
+    if (evidence?.[2]) {
+      const clips = viewportClips({ popEvents: safeJsonParse(evidence[2], []), anomalies: base.anomalies });
+      if (clips.length) base.viewportClips = clips;
     }
     // Counts of retained pop records, separate from the full pop counter.
     if (row.pop_causes_json) base.popCauses = safeJsonParse(row.pop_causes_json, {});

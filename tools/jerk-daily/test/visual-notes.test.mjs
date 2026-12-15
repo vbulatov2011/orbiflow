@@ -381,7 +381,7 @@ test('figure loss and clipping require the corresponding detector, unrelated pop
   for (const [text, yes, no] of [
     ['The scrolls keep appearing and disappearing.', pop('local-figure-pop'), pop('chroma-pop')],
     ['The scrolls are jumping as I drag.', pop('local-figure-pop'), pop('thickness-pop')],
-    ['The bottom part is cut off.', anomaly('viewport-clip'), anomaly('border-stray-ink')],
+    ['The bottom part is cut off.', { anomalies: [{ kind: 'viewport-clip', pane: 'pattern', edge: 'bottom' }] }, anomaly('border-stray-ink')],
     ['The picture no longer fits in my window.', anomaly('viewport-clip'), pop('uhp-bottom-pop')],
     ['There is a black screen.', pop('partial-blank-pop'), pop('local-figure-pop')],
   ]) {

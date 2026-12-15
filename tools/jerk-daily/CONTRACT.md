@@ -166,6 +166,20 @@ annotated.
   flags compare like units only. An unstamped historical rate has no assumed conversion.
 - `url` is the page's state hash only, as the telemetry has it.
 - `sess` is a hash of the session id, never the raw id.
+- Optional `frameClock` summarizes up to 32 stored events. `runs` counts
+  measured clock gaps and `timed` the subset with paired draw details.
+  `skips` sums the weights only when all are known. `peak.clockMs` and
+  optional `peak.clockTiming` describe a single retained run. The callback
+  offset is from the preceding draw. A missing callback label cannot
+  establish that no callback ran. Neither WebKit late starts nor these
+  samples add skips. Missing paired timestamps remain missing.
+- `presentation.maxHeldMs` requires a measured positive held count, valid
+  pair totals and a duration over 1 ms and at most 1000 ms. Neither the
+  timing grid nor the sample offsets supply a missing maximum.
+- `viewportClips` takes the union of both event lists, matching identical
+  observations one for one. Pane and signed edge readings are necessary
+  to verify a complaint naming that pane and that direction. In fullscreen,
+  `fullPattern` keeps the confirmed Pattern pane for Clocks and Scrolls.
 - Optional `wheelTiming` summarizes at most 128 retained trace steps in at most four
   groups, one per `target` (pattern or surface) and `route` (pan or zoom).
   Full traces and compact answers use the same reader in `lib/wheel.mjs`. Each

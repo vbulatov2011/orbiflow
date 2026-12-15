@@ -400,6 +400,22 @@ these summaries and the selected recording's load context together. Only a
 measured serious or critical CPU peak raises the load warning. A stall alone
 cannot say how busy the system was or which application was responsible.
 
+## Frame clock and clipping evidence
+
+Compact reads also retain two bounded measurements from the existing
+event lists. They use the same query as the drag and exit summaries.
+
+- `frameClock` gives the number of retained frame clock runs and how
+  many have draw timing. A run can cover multiple skips. The sum is
+  present only when all retained runs have weights. The peak keeps
+  the longest counted gap with that run's own draw interval, target,
+  refresh divisor and observed callback, when known. A cadence gap
+  without clock evidence does not qualify. No event array is returned.
+- `viewportClips` combines clipping measurements from the pop and
+  anomaly lists. It keeps pane, edge, source, direction and measured
+  CSS offsets. A sample in both lists counts once. No position in
+  either list establishes which edge was affected.
+
 ## Wheel and trackpad timing
 
 Wheel and zoom traces separate a gap between callbacks from the delay

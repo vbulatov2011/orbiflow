@@ -408,6 +408,12 @@ The headline at the top is the day in one line, for example
   intervals from the older timing grid. The grid cannot date an event. Late timers,
   pressure alone and missing timestamps do not qualify. A sample cannot establish
   what was on the display between readings.
+  A late WebKit start can overlap a counted skip. Never add them.
+  The frame clock lists retained runs, the longest counted gap and any
+  corresponding draw and callback timing. During a recording with several
+  actions these clocks cover the whole recording. The longest browser
+  hold comes from the browser's measured maximum. A missing timestamp
+  is a gap in coverage and cannot establish a hold.
 - **Play at 4x**, last night's lab.
   - Its rows are the cells: the views his notes named first, with the note's time; then his most used; then the
     rotation's prints × charts. Two notes on one cell (two views of the same class, print, chart and pace) keep a

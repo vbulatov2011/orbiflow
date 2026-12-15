@@ -14,6 +14,7 @@ import { readTcTabs, describeTcTabs } from '../jerk-daily/lib/tc-tabs.mjs';
 import { describeFringe } from '../jerk-daily/lib/fringe.mjs';
 import { dragEvidence, dragSubmission } from '../jerk-daily/lib/drag.mjs';
 import { wheelEvidence, wheelLabel, describeWheel } from '../jerk-daily/lib/wheel.mjs';
+import { describeClock, frameClockOf, lateStarts } from '../jerk-daily/lib/frame-clock.mjs';
 import { generatorReading } from '../jerk-daily/lib/generator-marks.mjs';
 import { describeTc, slimJetMotion } from '../jerk-daily/lib/jet-motion.mjs';
 
@@ -522,8 +523,10 @@ export function noteEvidence(e) {
   const tail = e.tailSkips ?? tailSkipsOf(e, e.reason, hidden, e.durationMs ?? e.dur);
   const tailSkips = Number.isSafeInteger(tail) && tail > 0 ? Math.min(tail, e.skips) : 0;
   const tcTabs = readTcTabs(e.diagnostics?.tcTabs ?? e.tcTabs);
+  const frameClock = frameClockOf(e);
   const jetMotion = slimJetMotion(e.diagnostics?.jetMotion ?? e.jetMotion);
   return { ...dragEvidence(e), ...wheelEvidence(e), ...(loadContext && { loadContext }), ...(tcTabs && { tcTabs }),
+    ...(frameClock && { frameClock }),
     ...(jetMotion && { jetMotion }), ...(tailSkips > 0 && { tailSkips }) };
 }
 
@@ -579,6 +582,9 @@ export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PA
       lines.push(fold(`- Episode ${n.id} · ${evidence.tailSkips} of ${n.skips} skips in the final second before hiding or closing. ` +
         'The daily score sets these aside as possible tab-switch effects.', width));
     }
+    if (evidence.frameClock)
+      lines.push(fold(`- Episode ${n.id} · Frame clock · ${describeClock(evidence.frameClock)}.`, width));
+    if (lateStarts(n)) lines.push(fold(`- Episode ${n.id} · ${lateStarts(n)}.`, width));
     for (const row of evidence.wheelTiming ?? [])
       lines.push(fold(`- Episode ${n.id} · ${wheelLabel(row)} · ${describeWheel(row)}.`, width));
     for (const input of evidence.dragInputs ?? []) {

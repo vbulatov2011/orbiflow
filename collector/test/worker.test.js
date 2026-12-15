@@ -6077,6 +6077,49 @@ test('a pop without a skip remains in both briefs among newer anomalies, with it
   }
 });
 
+test('compact SQLite viewport evidence survives independent trimming of pop and anomaly samples', async () => {
+  const { sqlite, worker, env, now } = makeTestEnv();
+  const bottom = { kind: 'viewport-clip', tRelMs: 150, pane: 'pattern', edge: 'bottom', direction: 'overflow',
+    source: 'stage', offsetPx: 52, bottomPx: 52, topPx: -52, rightPx: 6 };
+  const top = { kind: 'viewport-clip', tRelMs: 150, pane: 'surface', edge: 'top', direction: 'overflow',
+    source: 'canvas', offsetPx: 44, topPx: 44, bottomPx: -44 };
+  const samples = [
+    [[{ ...bottom, x: 12, y: 21, channel: 'pop-only-field' }, { kind: 'local-figure-pop' }], [], 1],
+    [[bottom, top], [bottom], 2],
+    [[bottom], [bottom, top, { ...bottom, tRelMs: 300 }], 3],
+    [[], [top], 1],
+    [[{ kind: 'viewport-clip' }], [], 0],
+    [[{ kind: 'local-figure-pop' }], [], 0],
+    [[], [], 0],
+  ];
+  const episodes = samples.map(([popEvents, anomalies], i) => ({
+    app: 'orbiflow', deviceId: 'test-viewport', sealId: 'clip-' + i, host: 'github-pages',
+    sig: 'i*i', chart: 'uhp', print: 'jets', frames: 0, skips: 0, pops: popEvents.length,
+    ts: now - 10000 + i * 1000, durationMs: 600, popEvents, anomalies,
+  }));
+  const ingest = await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) });
+  const { ids } = await ingest.json();
+  assert.equal(ids.length, samples.length);
+  sqlite.prepare('UPDATE episodes SET pop_events_json = ? WHERE id = ?').run('[{"kind":"viewport-clip"', ids.at(-1));
+  const list = await callApi(worker, env, '/api/episodes?compact=1');
+  assert.equal(list.status, 200);
+  const compact = new Map((await list.json()).episodes.map(e => [e.id, e]));
+  for (const [i, id] of ids.entries()) {
+    const row = compact.get(id);
+    const full = await (await callApi(worker, env, '/api/episodes/' + id)).json();
+    const clips = slim(row, {}).viewportClips;
+    assert.equal(clips?.length ?? 0, samples[i][2], 'count ' + i);
+    assert.deepEqual(clips, slim(full, {}).viewportClips, 'full ' + i);
+    assert.equal(row.popEvents, undefined);
+    assert.doesNotMatch(JSON.stringify(row), /pop-only-field|pop_events_json|compact_evidence_json/);
+    if (!i) {
+      assert.deepEqual(row.viewportClips, [{ pane: 'pattern', edge: 'bottom', source: 'stage', direction: 'overflow',
+        offsetPx: 52, bottomPx: 52, topPx: -52, rightPx: 6 }]);
+      assert.deepEqual(row.popCauses, { 'viewport-clip': 1, 'local-figure-pop': 1 });
+    }
+  }
+});
+
 test('pane fits and signed CSS offsets survive HTTP ingest, narrow queries and agent reports', async () => {
   const now = 1797000000000, { worker, env } = makeTestEnv(now);
   const shifted = { tRelMs: 200, kind: 'viewport-clip', pane: 'pattern', source: 'canvas',
