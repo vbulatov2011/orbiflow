@@ -79,7 +79,7 @@ test('replay measurements never stand in for missing original pan or wheel histo
   const e = { trace: [{ op: 'wheel', events: 3 }] };
   const r = { replay: { panDrift: { samples: 5, maxErrorPx: 0 } } };
   assert.match(formatReproReport(1, 1, e, r), /recorded unknown · replay 0 CSS px peak in 5 steps/);
-  assert.match(formatReproReport(1, 1, e, r), /cannot recover their direction changes/);
+  assert.match(formatReproReport(1, 1, e, r), /Wheel path unavailable in 1 batch\. Replaying totals cannot recover the direction changes/);
   e.diagnostics = { panDrift: { samples: 4, maxErrorPx: 3.75 } };
   assert.match(formatReproReport(1, 1, e, r), /recorded 3.75 CSS px peak in 4 steps · replay 0/);
 });
@@ -112,6 +112,17 @@ test('CLI and JSON keep the Jets scene, solver and draw gaps separate for each m
   assert.match(report, /Replay Jets motion .*1 simulated s\/s.*dye 0 CSS px\/s.*scene alerts sampled-scene-pulse/);
   assert.match(report, /Longest draw gap · recorded pattern 68 ms .*33\.33 ms.*replay surface 38 ms .*17 ms/);
   assert.deepEqual(sanitizeEpisodeFixture(ep).diagnostics.jetMotion, motion);
+});
+
+test('a replay keeps the original timing evidence separate, including the legacy Pixel grid', () => {
+  const run = { replay: { skips: 8, fpsMotion: 45 }, original: { skips: 0 } };
+  const ep = { by: 'shown', drawHz: 60, stood: { hz: 120, ms: 3692, by: [3, 10, 198, 11, 1] } };
+  assert.match(formatReproReport(1, 1, ep, run), /Recorded on device · Browser timing grid · 11 at 25 ms, 1 at 33 ms or longer.*Event spacing unknown/);
+  ep.stood.presentation = { pairs: 120, held: 2, lost: 0, spacing: { intervals: 1, within1s: 1, maxMs: 800 } };
+  const measured = recordingResult(ep, run);
+  assert.deepEqual(measured.original.presentation.spacing, ep.stood.presentation.spacing);
+  assert.equal(measured.replay.presentation, undefined);
+  assert.match(formatReproReport(1, 1, ep, run), /Recorded on device · Browser timing · 2 held, 0 lost.*longest 800 ms/);
 });
 
 test('legacy bundles and missing motion never turn retained samples or replay results into recorded alerts', () => {

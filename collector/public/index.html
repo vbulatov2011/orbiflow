@@ -3434,11 +3434,18 @@
       if (p?.pending > 0) parts.push(`<div>${fmtNum(p.pending)} report${p.pending === 1 ? '' : 's'} still pending at capture.</div>`);
       if (p && p.held + p.lost) {
         const total = p.held + p.lost;
+        const s = p.spacing;
+        if (Number.isSafeInteger(s?.intervals) && s.intervals > 0 && s.intervals < total &&
+            Number.isSafeInteger(s.within1s) && s.within1s >= 0 && s.within1s <= s.intervals &&
+            Number.isFinite(s.maxMs) && s.maxMs >= 0 && s.maxMs <= 86400000 &&
+            (s.maxMs <= 1000) === (s.within1s === s.intervals)) {
+          parts.push(`<div>During continuous timing, ${fmtNum(s.within1s)}/${fmtNum(s.intervals)} intervals between events were 1 s or less. Longest interval ${s.maxMs} ms.</div>`);
+        }
         const track = cadenceTrack(times, ep.durationMs);
         const caption = times.length < total ? `First ${times.length} of ${fmtNum(total)} events` : `${times.length} timed event${times.length === 1 ? '' : 's'}`;
         parts.push(times.length ? `<div>
           ${track ? `${track}<div class="cadence-axis"><span>0 s</span><span>${Math.ceil(ep.durationMs / 12000)} s grid</span><span>${(ep.durationMs / 1000).toFixed(2)} s</span></div>` : ''}
-          <details><summary>${caption} · elapsed / due</summary>
+          <details><summary>${caption} · draw offset · elapsed / due</summary>
             ${times.map(s => `<div class="cadence-axis mono"><span>+${s.tRelMs} ms · ${s.kind === 'held' ? 'held' : 'lost'}</span><span>${s.dtMs} / ${s.dueMs} ms</span></div>`).join('')}
           </details></div>` : '<div>No individual event times retained.</div>');
       }

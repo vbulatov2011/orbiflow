@@ -102,7 +102,10 @@ disk, not from the worker, whose daily read budget other sessions share.
   (first device in `config.devices` whose `match.dev` regex matches the label and, if `match.vpAny` is set, one of the
   viewport's two numbers is in the list).
   - When available, `presentation` keeps measured pair counts, held and lost pairs, gaps, missing and pending
-    timestamps, and up to 12 event offsets in milliseconds. Older records with the 120-step timing grid and a
+    timestamps, and up to 12 draw offsets in milliseconds. Optional `spacing` keeps the count of intervals
+    between consecutive held or lost pairs under continuous browser timing, how many lasted at most a
+    second and the longest in milliseconds. Draw offsets cannot reconstruct it.
+    Older records with the 120-step timing grid and a
     60 fps target can give five rounded duration bins instead. These have no event order. `lostPics` may be
     fractional. No hold is added to skip totals. A timed hold or loss can flag a zero-skip episode.
 - `viewKey(ep) -> string`: `"<sig> · <print> · <chart>"`, missing parts left out (`"23∞ · chain · disc"`).
@@ -521,6 +524,9 @@ Play at ×4 in headless Chrome, read on the page's own meters (DESIGN-v3 §6c, �
   For the original complaint, include its first linked change on main and the status of a
   matching return. Keep the original detector verdict and replay. Coordinate through Orbiflow
   Hub Discussion, with focused checks for individual changes and a shared full run per batch.
+  A measured hold or loss in a matching, attended zero-skip replay can give partial evidence
+  when stronger findings are absent. Keep that replay as a `timing` item even if a different
+  view scored worse. A direct report that the meter missed the problem stays a detector item.
 - `rollHistory(history, summary) -> history` (keep 60 days). The aggregate, summary and history day carry
   `attendedWindowMs`. Live trends and regressions compare days with the same window. Unstamped attended
   days used five minutes. Older results remain in the daily table.

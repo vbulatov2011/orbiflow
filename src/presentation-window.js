@@ -4,6 +4,7 @@
 const round = (x) => Math.round(x * 100) / 100;
 const fresh = () => ({
   pairs: 0, ms: 0, held: 0, lost: 0, gaps: 0, missing: 0, pending: 0, maxHeldMs: 0, samples: [],
+  lastEvent: 0, intervals: 0, within1s: 0, maxInterval: 0,
 });
 
 // Element Timing comes in batches and may arrive out of order. Read in draw
@@ -16,18 +17,19 @@ export function createPresentationWindow({ tRaf, tPres, due, breakMs }) {
 
   function observe(w, s) {
     const i = s % size, prev = (s - 1) % size;
-    if (!tolerance[i]) { w.pending = 0; return; }
-    if (!(tPres[i] > 0)) { w.pending++; return; }
+    if (tolerance[i] && !(tPres[i] > 0)) { w.pending++; w.lastEvent = 0; return; }
+    // A rest closes a hole as surely as a new timestamp. While still in
+    // the ring a delayed report can fill it on the next non-consuming read.
     if (w.pending) {
       w.gaps++;
       w.missing += w.pending;
       w.pending = 0;
     }
-    if (!(tPres[prev] > 0)) return;
+    if (!tolerance[i] || !(tPres[prev] > 0)) { w.lastEvent = 0; return; }
     const dt = tPres[i] - tPres[prev], want = due[i];
     // Freezes have a separate alarm. Never time a pair across a hole,
     // reversed timestamps or an idle stretch.
-    if (dt < 0 || dt > breakMs || !(want > 0) || (dt <= 1 && early[i])) return;
+    if (dt < 0 || dt > breakMs || !(want > 0) || (dt <= 1 && early[i])) { w.lastEvent = 0; return; }
     w.pairs++;
     w.ms += dt;
     if (dt <= 1) w.lost++;
@@ -35,6 +37,15 @@ export function createPresentationWindow({ tRaf, tPres, due, breakMs }) {
       w.held++;
       if (dt > w.maxHeldMs) w.maxHeldMs = dt;
     } else return;
+    // Use the browser endpoints, not the draw stamps below. Count every
+    // interval in continuous coverage, including events after the sample cap.
+    if (w.lastEvent) {
+      const elapsed = round(tPres[i] - w.lastEvent);
+      w.intervals++;
+      if (elapsed <= 1000) w.within1s++;
+      if (elapsed > w.maxInterval) w.maxInterval = elapsed;
+    }
+    w.lastEvent = tPres[i];
     if (w.samples.length < 12) {
       w.samples.push({ at: tRaf[i], kind: dt <= 1 ? 'lost' : 'held', dtMs: round(dt), dueMs: round(want) });
     }
@@ -62,7 +73,9 @@ export function createPresentationWindow({ tRaf, tPres, due, breakMs }) {
       w.samples = w.samples.map(({ at, ...sample }) => ({
         tRelMs: Math.max(0, Math.round(at - startMs)), ...sample,
       }));
-      return w;
+      const { lastEvent, intervals, within1s, maxInterval, ...report } = w;
+      if (intervals) report.spacing = { intervals, within1s, maxMs: maxInterval };
+      return report;
     },
   };
 }

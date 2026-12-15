@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { aggregate, slim } from '../lib/telemetry.mjs';
+import { aggregate, slim, isZeroSkipSlow } from '../lib/telemetry.mjs';
 import { joinNotes } from '../lib/notes.mjs';
 import { score, rollHistory } from '../lib/score.mjs';
 import { renderPage } from '../lib/page.mjs';
@@ -180,14 +180,40 @@ test('high pressure cannot clear a visual complaint, reroute a detector or chang
   assert.match(q.prompt, /Make the instrument see a visual fault on Orbiflow that a voice note says the meter missed/);
 });
 
+test('a zero-skip hold is partial evidence on the selected replay and survives a worse view', () => {
+  const text = 'Feedback for Orbiflow. Play is jerky on my laptop.';
+  const timing = { pairs: 557, held: 3, lost: 0, gaps: 0, missing: 0, pending: 4,
+    spacing: { intervals: 2, within1s: 1, maxMs: 2583, extra: 'omit' } };
+  const raw = { frames: 561, skips: 0, diagnostics: { stood: { presentation: timing } } };
+  assert.equal(isZeroSkipSlow(raw), true);
+  const e = episode(7, high, { ...raw, primaryAction: 'play', pops: 0, by: 'shown',
+    diagnostics: { ...raw.diagnostics, loadContext: high } });
+  const notes = joinNotes([{ id: 'n-test', text, ts }], [e], config);
+  assert.equal(notes[0].caught, 'partly', notes[0].why);
+  assert.match(notes[0].why, /Episode 7 recorded 3 held and 0 co-presented pairs with 0 counted skips/);
+  assert.doesNotMatch(notes[0].why, /no jerk anomaly/);
+  assert.deepEqual(slim(e, config).presentation.spacing, { intervals: 2, within1s: 1, maxMs: 2583 });
+  const s = daily([e, episode(8, low, { sig: '442', print: 'scrolls', chart: 'plane', skips: 300, by: 'shown' })], { notes });
+  const q = s.fixQueue.find(i => i.noteIds.includes('n-test'));
+  assert.equal(q.kind, 'timing');
+  assert.match(q.prompt, /repro-episode\.mjs 7\b/);
+  assert.match(q.prompt, /1\/2 intervals between events within 1 s during continuous timing, longest 2583 ms/);
+  assert.match(renderPage({ summary: s, config }), /longest 2583 ms/);
+  for (const spacing of [{ intervals: 3, within1s: 0, maxMs: 2000 }, { intervals: 1, within1s: 1, maxMs: 1001 },
+    { intervals: 2, within1s: -1, maxMs: 0 }, { intervals: 2, within1s: 1, maxMs: '1001' }])
+    assert.equal(slim({ ...e, presentation: { ...timing, spacing } }, config).presentation.spacing, undefined);
+});
+
 test('the daily queue separates observed holds from billed skips and missing data, even under load', () => {
   const timing = { pairs: 557, held: 3, lost: 0, missing: 0, gaps: 0, pending: 4,
     samples: [5102, 6019, 8602].map(tRelMs => ({ tRelMs, kind: 'held', dtMs: 24, extra: 'omit' })) };
-  const ep = episode(7, high, { skips: 0, pops: 0, skipRuns: 0, lostPictures: 0.5, by: 'shown', drawHz: 60,
+  const ep = episode(7, high, { skips: 0, pops: 0, primaryAction: 'play', skipRuns: 0, lostPictures: 0.5, by: 'shown', drawHz: 60,
     stood: { by: [0, 0, 554, 3, 0], ms: 9284, hz: 120, presentation: timing } });
   const text = 'Feedback for Orbiflow. Play is jerky on my laptop and the meter missed it.';
   const notes = joinNotes([{ id: 'n-test', text, ts }], [ep], config);
   assert.equal(ep.lostPics, 0.5);
+  assert.equal(notes[0].caught, 'no');
+  assert.match(notes[0].why, /he says the meter.*Episode 7 recorded 3 held/);
   assert.deepEqual(slim(ep, config).presentation, ep.presentation);
   assert.deepEqual(notes[0].presentation.times, [5102, 6019, 8602]);
   assert.ok(!JSON.stringify(notes[0].presentation).includes('omit'));

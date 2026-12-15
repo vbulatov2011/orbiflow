@@ -403,6 +403,13 @@ and the first 12 events with draw time relative to episode start, measured separ
 outstanding when the episode closed. No pair across a gap contributes a hold. Long freezes retain
 their separate anomaly. An old `stood.by` histogram has no time order.
 
+When two or more events have continuous browser timing between them, `spacing.intervals`
+counts the intervals between successive holds or losses. `within1s` counts those lasting
+at most 1,000 ms and `maxMs` gives the longest. These use presentation timestamps across
+the full window, even beyond the first 12 examples. A rest, missing time, reversal or
+freeze ends the run. No claim is made about time before the first event or after the
+last one. A missing streak closed by rest is a gap, even with no further eligible pair.
+
 Two short holds can use one skip. Never add the timing counts to skip totals. Episode 17894, for
 instance, has 7.5 picture periods lost, 8 skips and 11 late runs. On a new episode the timing plot
 also shows where the holds fell. An episode with a measured hold or co-presented pair reaches the

@@ -522,6 +522,15 @@ export function createSkipLogger(deps = {}) {
       tryCall(() => deps.getEpisodeLatency({ reset: false, countsOnly: true }))?.verySlowFrames > 0;
   }
 
+  // A held or co-presented pair may cost no whole skip. Peeking leaves
+  // the window open for late timestamps until flush seals the report.
+  function hasPresentationIssue(p) {
+    return p?.held > 0 || p?.lost > 0 || p?.gaps > 0;
+  }
+  function pendingPresentationIssue() {
+    return hasPresentationIssue(deps.getPresentation?.(episodeStartPerfMs));
+  }
+
   // A short burst can finish before even ten frames have arrived.
   // Keep the side count with its original view even at zero skips.
   function hasLateStart(st) {
@@ -544,7 +553,7 @@ export function createSkipLogger(deps = {}) {
       || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0
       || episodeExtraAnomalies.length > 0 || hasUiEventInEpisode || episodeJsErrors > 0 || episodeLongTasks > 0;
     const canDropStrayFrames = allowDropSubThresholdFrames && deltaF > 0 && deltaF < 10;
-    if (!hasRealPendingData && (deltaF === 0 || canDropStrayFrames) && !hasDrawGap(deltaF)) {
+    if (!hasRealPendingData && (deltaF === 0 || canDropStrayFrames) && !hasDrawGap(deltaF) && !pendingPresentationIssue()) {
       if (canDropStrayFrames) {
         lastReportedFrames = curFrames;
         if (cur && Number.isFinite(cur.serial)) lastReportedSyncSerial = cur.serial;
@@ -1204,7 +1213,7 @@ export function createSkipLogger(deps = {}) {
         const gFb = readGhostFallbackWindow(fid);
         if (gFb && gFb.samples > 0 && (Number(gFb.maxScore) || 0) >= 0.40) hasGhosting = true;
       }
-      if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting || hasLateStart(st) || hasDrawGap(deltaFrames)) {
+      if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue()) {
         consecutiveSmoothPeriodic = 0; flush('periodic');
       } else if (deltaFrames >= 60) {
         const uiSnap = snapshotUiState();
@@ -1345,7 +1354,7 @@ export function createSkipLogger(deps = {}) {
     const presentation = deps.getPresentation?.(episodeStartPerfMs);
     const hasAnyIssueOrSwipeBase = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom
       || episodeSwipes.length > 0 || hasGhosting || hasLateStart(st) || measuredMovement(openMotions)
-      || presentation?.held > 0 || presentation?.lost > 0 || presentation?.gaps > 0;
+      || hasPresentationIssue(presentation);
     const allowStaticVisit = reason === 'visit' || hasUiEventInEpisode || episodeJsErrors > 0 || ((reason === 'hidden' || reason === 'pagehide') && !visitLoggedForView && Math.max(0, tNow - episodeStartMs) >= 1200);
     let hasShortSlowSignal = episodeViewSwitchMs >= 150 || episodeLongTasks > 0;
     const needsShortSlowPeek = !hasAnyIssueOrSwipeBase && !hasShortSlowSignal && reason !== 'marker' && !allowStaticVisit && (deltaFrames === 0 || (deltaFrames < 10 && !hasActionsOrTrace));
@@ -2021,7 +2030,7 @@ export function createSkipLogger(deps = {}) {
       const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0 || currentView.playing || hasUiEventInEpisode;
       // A short drag can change the picture before the usual visit threshold.
       const moved = openSwipe || episodeSwipes.length || measuredMovement(gestureCapture.openPointerMotions());
-      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingAnomaly(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace) || hasLateStart(st) || hasDrawGap(deltaFrames)) {
+      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingAnomaly(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace) || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue()) {
         flush(reason, { ...leavingView, tier: next.tier ?? leavingView.tier });
       } else {
         clearTimers(); syncCursors(st, fid);

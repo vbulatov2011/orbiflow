@@ -41,6 +41,7 @@ for (const [before, after] of [[60, 60], [120, 120], [60, 120], [120, 60]]) {
       assert.equal(a.lostPictures, 1);
       assert.deepEqual(window, {
         pairs: 72, ms: 1200, held: 2, lost: 0, gaps: 0, pending: 0, missing: 0, maxHeldMs: 25,
+        spacing: { intervals: 1, within1s: 1, maxMs: 800 },
         samples: [167, 967].map(tRelMs => ({ tRelMs, kind: 'held', dtMs: 25, dueMs: 16.67 })),
       });
       assert.deepEqual(sent.at(-1).stood.presentation, window);
@@ -85,6 +86,102 @@ test('held and co-presented pairs survive ring eviction, samples capped, worst d
   assert.deepEqual([w.pairs, w.held, w.lost, w.samples.length, w.maxHeldMs], [72, 36, 1, 12, 33.33]);
   assert.equal(w.samples[0].dtMs, 25);
   assert.equal(w.samples[11].dtMs, 25);
+  assert.deepEqual(w.spacing, { intervals: 36, within1s: 36, maxMs: 33.33 });
+  for (let i = 0; i < 70; i++) draw();
+  draw(3);
+  assert.deepEqual(mon.getPresentation().spacing, { intervals: 37, within1s: 36, maxMs: 1191.67 });
+});
+
+test('a rest closes missing reports without inventing a hold, and a late report can still fill the hole', () => {
+  const { mon, draw, shown } = run();
+  draw(3);
+  const s = mon.cursor().serial + 1;
+  draw(2, 60, false);
+  const stamp = shown();
+  assert.equal(mon.getPresentation().pending, 1);
+  mon.rest();
+  draw();
+  const gap = mon.getPresentation();
+  assert.deepEqual([gap.held, gap.pending, gap.gaps, gap.missing], [1, 0, 1, 1]);
+  mon.presented(s, stamp);
+  for (let i = 0; i < 10; i++) draw();
+  draw(3);
+  const w = mon.getPresentation();
+  assert.deepEqual([w.held, w.gaps, w.missing, w.spacing], [2, 0, 0, undefined]);
+});
+
+test('spacing uses browser times through full coverage only, split on a hole, reversal or freeze', () => {
+  for (const steps of [null, -1, 130]) {
+    const { mon, draw } = run();
+    draw(3);
+    for (let i = 0; i < 58; i++) draw();
+    draw(4); // exactly 1000 ms on the presentation clock
+    draw(steps ?? 2, 60, steps != null);
+    draw();
+    draw(3);
+    draw(0);
+    const w = mon.getPresentation();
+    assert.deepEqual(w.spacing, { intervals: 2, within1s: 2, maxMs: 1000 });
+    assert.deepEqual(mon.getPresentation(), w);
+  }
+});
+
+test('a short zero-skip view keeps holds, losses and closed gaps with the outgoing print', () => {
+  for (const kind of ['held', 'lost', 'gaps', 'pending', 'smooth']) {
+    const sent = [], { mon, draw, time } = run();
+    const view = { sig: '442', print: 'scrolls', chart: 'plane', url: '#k=442&print=scrolls' };
+    const start = mon.stats().frames;
+    const log = createSkipLogger({
+      now: () => 100000 + time(), perfNow: time, flushDelayMs: 0, attachLifecycle: false,
+      getSync: () => ({ ...mon.stats(), frames: mon.stats().frames - start, skips: 0 }), getPresentation: mon.getPresentation,
+      resetPresentation: mon.resetPresentation, getView: () => view,
+      search: '?skiplog=https://collector.test/ingest', send: (_, body) => sent.push(JSON.parse(body)),
+    });
+    try {
+      log.onViewChange('init');
+      draw(kind === 'held' ? 3 : kind === 'lost' ? 0 : 2, 60, !['gaps', 'pending'].includes(kind));
+      if (kind === 'gaps') draw();
+      log.onViewChange('print', { ...view, print: 'jets', url: '#k=442&print=jets' });
+      if (kind === 'smooth' || kind === 'pending') assert.equal(sent.length, 0, kind);
+      else {
+        assert.equal(sent.length, 1, kind);
+        assert.equal(sent[0].print, 'scrolls');
+        assert.equal(sent[0].frames, kind === 'gaps' ? 2 : 1);
+        assert.equal(sent[0].skips, 0);
+        assert.equal(sent[0].stood.presentation[kind], 1);
+      }
+      assert.equal(mon.getPresentation(), null);
+    } finally { log.close(); }
+  }
+});
+
+test('idle wake keeps the original hold time and Play reports it before the smooth heartbeat', async () => {
+  for (const periodic of [true, false]) {
+    const { mon, draw, time } = run();
+    let idle = 0;
+    const start = mon.stats().frames;
+    const sent = [], log = createSkipLogger({
+      now: () => 100000 + time() + idle, perfNow: () => time() + idle,
+      flushDelayMs: 0, maxEpisodeMs: 10, smoothPeriodicMs: 60000, visitDwellMs: 0,
+      getSync: () => ({ ...mon.stats(), frames: mon.stats().frames - start, skips: 0 }), getPresentation: mon.getPresentation,
+      resetPresentation: mon.resetPresentation,
+      getView: () => ({ sig: '442', print: 'scrolls', chart: 'plane', playing: periodic, url: '#k=442&print=scrolls' }),
+      search: '?skiplog=https://collector.test/ingest', send: (_, body) => sent.push(JSON.parse(body)),
+    });
+    try {
+      log.onViewChange('init');
+      draw(3);
+      if (periodic) await new Promise(resolve => setTimeout(resolve, 40));
+      else {
+        idle = 61000;
+        log.recordEvent('idle-wake');
+        log.flush('manual');
+      }
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].reason, periodic ? 'periodic' : 'manual');
+      assert.equal(sent[0].stood.presentation.samples[0].tRelMs, 17);
+    } finally { log.close(); }
+  }
 });
 
 test('do not infer losses from rest, untrusted clocks, 120 Hz touch bursts, or a native 120 Hz stream', () => {

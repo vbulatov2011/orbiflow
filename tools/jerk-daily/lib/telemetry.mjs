@@ -969,7 +969,7 @@ export function isZeroSkipSlow(ep, config = null) {
   const wbLate = int(ep.webkitBegunLate);
   const onset = int(ep.onsetSkips);
   const runs = int(ep.skipRuns);
-  const timing = ep.presentation ?? ep.stood?.presentation;
+  const timing = slimPresentation(ep);
   if (f && (timing?.held > 0 || timing?.lost > 0)) return true;
   if (maxStall !== null && maxStall >= 250) return true;
   if (int(ep.stallCount) > 0) return true;

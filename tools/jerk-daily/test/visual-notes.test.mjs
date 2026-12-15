@@ -25,6 +25,26 @@ const join = (text, list, opts) => joinNotes([spoken(text)], list, cfg, opts)[0]
 const queue = (items, recheck = []) => fixQueue({ notes: { items }, devices: {}, date: '2026-12-14', recheck }, cfg);
 const safari = (id, opts) => ep(id, { deviceLabel: mac, vp: '800x600', sess: 's-test', ...opts });
 
+test('held or co-presented pairs cannot be borrowed from another gesture, hidden view or missing timing', () => {
+  const text = 'Play on Jets is jerky on my laptop.';
+  const clean = ep(10, { primaryAction: 'play', skips: 0, by: 'shown' });
+  const hit = { ...clean, id: 11, presentation: { pairs: 55, held: 0, lost: 1 } };
+  const n = join(text, [hit]);
+  assert.equal(n.caught, 'partly', n.why);
+  assert.match(n.why, /Episode 11 recorded 0 held and 1 co-presented/);
+  const other = join(text, [clean, { ...hit, ts: ts - 3000 }]);
+  assert.equal(other.episodeId, 10);
+  assert.equal(other.caught, 'no');
+  for (const patch of [{ hidden: true }, { attended: false }, { focused: false }, { reason: 'pagehide' },
+    { ts: ts - 31000 }, { sleep: true }, { host: 'local' }, { act: 'drag' }, { print: 'scrolls' },
+    { surfaceMixed: true }, { presentation: { pairs: 0, lost: 1, pending: 4 } },
+    { presentation: { pairs: 30, pending: 2, missing: 2, gaps: 1 } }, { presentation: { bins: [2, 0, 14, 1, 1] } }]) {
+    const rejected = join(text, [{ ...hit, ...patch }]);
+    assert.ok(!rejected.presentationLead, JSON.stringify(patch));
+    assert.doesNotMatch(rejected.why, /co-presented/);
+  }
+});
+
 test('Draw on a spinning frieze ring needs Play on the named print and chart', () => {
   const words = "I'm looking at 2-2, infinity, and the ring is spinning under the draw layer, and there are notable jumps—skips.";
   const view = { sig: '22∞', print: 'draw', chart: 'ring' };

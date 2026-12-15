@@ -11,7 +11,8 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
   const times = [250, 1250, 1970, 2250, 3250].map((tRelMs, i) => ({
     tRelMs, kind: i === 2 ? 'lost' : 'held', dtMs: i === 2 ? 0 : 25, dueMs: 16.67,
   }));
-  const browser = { pairs: 220, ms: 3667, held: 4, lost: 1, maxHeldMs: 25, gaps: 2, missing: 3, pending: 1, samples: times };
+  const browser = { pairs: 220, ms: 3667, held: 4, lost: 1, maxHeldMs: 25, gaps: 2, missing: 3, pending: 1, samples: times,
+    spacing: { intervals: 3, within1s: 2, maxMs: 1008.33 } };
   const timed = { ...base, hz: 120, pacerDiv: 2, stood: { hz: 120, by: [1, 2, 213, 4, 0], ms: 3667, presentation: browser } };
   const gpu = { ...base, by: 'handover', skips: 51, skipRuns: 0, lostPictures: 0,
     skipBreakdown: { gpuBackpressure: 51 }, gpuAttributedOnly: true };
@@ -259,6 +260,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       assert.match(text, /220 adjacent pairs · 3\.67 s measured · longest hold 25 ms/);
       assert.match(text, /Excluded 2 timing gaps · 3 missing reports/);
       assert.match(text, /1 report still pending at capture/);
+      assert.match(text, /2\/3 intervals between events were 1 s or less\. Longest interval 1008\.33 ms/);
       assert.equal(await panel.locator('.cadence-track .lost').count(), 1);
       assert.deepEqual(await panel.locator('.cadence-track .held').evaluateAll(els => els.map(el => parseFloat(el.style.left))),
         [6.25, 31.25, 56.25, 81.25], 'Samples positioned within the entire episode');

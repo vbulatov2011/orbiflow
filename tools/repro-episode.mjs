@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 import { formatHostLoad, startHostLoad } from './lib/host-load.mjs';
+import { slimPresentation, timingEvidence } from './jerk-daily/lib/presentation.mjs';
 import { cpuPressureCode, sanitizeLoadContext } from '../collector/src/load-context.js';
 import { jetMotionSummary, sanitizeJetMotion } from '../collector/src/jet-motion.js';
 import { sanitizeSurfaceView, sanitizeTransportTrim } from '../collector/src/stats-ingest.js';
@@ -190,6 +191,8 @@ export function recordingResult(ep, result) {
   const recorded = motionEvidence(sanitizeJetMotion(ep?.diagnostics?.jetMotion) ?? sanitizeJetMotion(ep?.jetMotion),
     events.map(e => e?.kind), events.filter(e => e?.kind === 'draw-gap'));
   const starts = ep?.webkitBegunLate ?? ep?.diagnostics?.webkitBegunLate;
+  const timing = ep && slimPresentation(ep);
+  if (timing) recorded.presentation = timing;
   if (Number.isSafeInteger(starts) && starts >= 0) recorded.webkitBegunLate = starts;
   const visual = visualReadings(ep).visual;
   if (hasGhostReadings(visual)) recorded.visual = { ...out?.original?.visual, ...visual };
@@ -283,6 +286,7 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
   if (Number.isFinite(o.fpsMotion ?? ep?.fpsMotion) || Number.isFinite(r.fpsMotion)) {
     lines.push(`Motion rate from picture holds · recorded ${motionRate(o.fpsMotion ?? ep?.fpsMotion)} · replay ${motionRate(r.fpsMotion)}. The frame rates above measure draw intervals.`);
   }
+  if (o.presentation) lines.push(`Recorded on device · ${timingEvidence(o.presentation)}`);
   if (o.webkitBegunLate > 0 || r.webkitBegunLate > 0) {
     lines.push(`Late WebKit starts · recorded ${o.webkitBegunLate ?? 'unknown'} · replay ${r.webkitBegunLate ?? 'unknown'}. A late start alone cannot confirm a missed picture.`);
   }

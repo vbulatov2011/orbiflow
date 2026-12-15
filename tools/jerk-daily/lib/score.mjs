@@ -1408,6 +1408,7 @@ function noteCandidate(n, summary, config, kind) {
     ...(tabletModel(n) && { devModel: n.devModel }),
     url: noteUrl(n, summary),
     title: discrepancy ? `${short} · verify Time + Color dye discrepancy${where} (${at || 'time unknown'})`
+      : kind === 'timing' ? `${short} · check irregular frame timing${where} (${at || 'time unknown'})`
       : simulation ? `${short} · ${hasJetMeasurements(n.jetMotion) ? 'compare' : 'measure'} fluid motion${where} (${at || 'time unknown'})`
       : linked ? `${short} · verify the ${what} reported at ${at || 'an unknown time'}${where}` : kind === 'detector'
       ? `${short}: make the instrument see the ${what} you noticed at ${at || 'an unknown time'}${where}; you said the meter missed it`
@@ -1681,6 +1682,7 @@ function promptFor(it, rank, summary, config) {
     : detector
     ? `Make the instrument see a ${cat} on ${name} that a voice note says the meter missed: the ${label}, view ${view}. This is a detector item: the page's own count did not show what he saw.`
     : missed ? `Fix a ${cat} on ${name} that a voice note reported and the instruments missed: the ${label}, view ${view}.`
+      : it.kind === 'timing' ? `Check the reported ${cat} in ${view} on the ${label}. Compare the browser timings with an independent recording. The skip count alone cannot settle this.`
       : it.kind === 'red-view' ? `Make the view ${view} smooth on the ${label}: it is the worst view of a device that is red today.`
         : it.kind === 'regression' ? `Find and undo what made the view ${view} worse on the ${label}.`
           : `Bring the view ${view} on the ${label} to its target.`;
@@ -1825,6 +1827,10 @@ export function fixQueue(summary, config) {
   const all = (summary.notes?.items ?? []).filter((n) => !(n.afterReach === true && !n.devKey));
   for (const n of all.filter(isDetectorNote).sort(byNote)) add(noteCandidate(n, summary, config, 'detector'));
   for (const n of all.filter((x) => isMissed(x) && !isDetectorNote(x)).sort(byNote)) add(noteCandidate(n, summary, config, 'missed-note'));
+  // A partial timing match still needs its own replay when another view
+  // on this device is worse. Keep the queue's existing device/view merge.
+  for (const n of all.filter(x => x.presentationLead && x.caught === 'partly' && !isDetectorNote(x)).sort(byNote))
+    add(noteCandidate(n, summary, config, 'timing'));
   for (const d of devs) if (summary.devices?.[d.key]?.verdict === 'red') add(viewCandidate(d, 'red-view', summary, config, S));
   const regs = (summary.regressions ?? []).slice()
     .sort((a, b) => (b.to - b.from) - (a.to - a.from) || ord(a.devKey) - ord(b.devKey));

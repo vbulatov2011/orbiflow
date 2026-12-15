@@ -18,6 +18,7 @@
 // groups" = frieze groups, "star" = ∗, "infinity" = ∞), and one note often mixes a complaint, a wish and a question.
 import { describeAliasCrops } from './surface-alias.mjs';
 import { describeSkipMeter } from './skip-meter.mjs';
+import { slimPresentation } from './presentation.mjs';
 import { spawnSync } from 'node:child_process';
 import { addDays, dayBounds, expandHome, pacific, zonedMs } from './day.mjs';
 import * as telemetry from './telemetry.mjs';
@@ -1741,13 +1742,28 @@ function rareGhostGrade(pool, ctx) {
 const SLOW_SYMPTOMS = new Set(['slow', 'low-fps', 'sluggish', 'hitch', 'pause']);
 
 // The jerk family against the note, by caughtJerk (lib/baselines.mjs, or ruleCaughtJerk).
-function jerkCheck(pool, ctx) {
+function jerkCheck(pool, ctx, c) {
   const syms = Array.isArray(ctx.symptoms) ? ctx.symptoms : [];
   const slow = syms.some((s) => SLOW_SYMPTOMS.has(s));
   const r = ctx.caughtJerk(pool, ctx.devKey, ctx.baselines, {
     slow, config: ctx.config, viewParts: ctx.parts, noteTs: ctx.t, symptoms: syms, actHint: ctx.actHint ?? null,
   }) || {};
   const caught = ['yes', 'partly', 'no'].includes(r.caught) ? r.caught : 'no';
+  // Only the selected replay can supply this lead. The minutes around a
+  // note also contain unrelated gestures and sometimes unattended windows.
+  const e = ctx.best;
+  if ((caught === 'no' || r.rule === 'draw-gap') && e?.id != null && pool.includes(e) &&
+      active(e) && visibleReading(e) && !e.surfaceMixed && !ctx.tentative &&
+      !syms.includes('cold-start') && !anomKinds(e).some(k => BASELINES?.LIFECYCLE_JERK_ANOMALIES?.has(k)) &&
+      distance(e, ctx.t, ctx.config) <= 30_000 && (!c.actHint || matchesAction(e, c, true)) &&
+      viewMatch(e, c.viewParts) === Object.values(c.viewParts).filter(Boolean).length &&
+      !countedOf(e) && !e.skips && !telemetry.countedSkips(e, ctx.config).whole) {
+    const p = slimPresentation(e);
+    if (p?.held || p?.lost) return {
+      caught: 'partly', presentationLead: true,
+      text: `Episode ${e.id} recorded ${p.held} held and ${p.lost} co-presented pairs with 0 counted skips. Browser timing alone cannot confirm the jerk he saw.`,
+    };
+  }
   return { caught, text: String(r.why || '').trim() || (caught === 'no' ? 'no skip that stood out' : 'skips') };
 }
 
@@ -1846,7 +1862,7 @@ function judge(c, ctx) {
   if (c.category === 'jerk' || c.category === 'visual') {
     const checks = [];
     const jerk = c.category === 'jerk' || c.symptoms.some((s) => STRONG_JERK.has(s));
-    if (jerk) checks.push(jerkCheck(pool, ctx2));
+    if (jerk) checks.push(jerkCheck(pool, ctx2, c));
     const { fams, blind } = visualFamiliesOf(c.symptoms, c.category === 'visual');
     for (const f of fams) {
       const sample = ctx.readings[f] ?? pool;
@@ -1885,7 +1901,8 @@ function judge(c, ctx) {
       return { caught: 'no', why: seen.length ? `${said}; around it: ${unattended}${seen.join('; ')}` : `${said}, and the telemetry agrees: ${unattended}${texts.join('; ')}; ${tail}` };
     }
     if (checks.length && checks.every((x) => x.caught === 'yes')) return { caught: 'yes', why: `${unattended}${texts.join('; ')}` };
-    if (checks.some((x) => x.caught !== 'no')) return { caught: 'partly', why: `${unattended}${texts.join('; ')}` };
+    if (checks.some((x) => x.caught !== 'no')) return { caught: 'partly', why: `${unattended}${texts.join('; ')}`,
+      ...(checks.some(x => x.presentationLead) && { presentationLead: true }) };
     return { caught: 'no', why: `${unattended}${texts.length ? texts.join('; ') : 'nothing in the telemetry looks for this'}; ${tail}` };
   }
   // ui / math / feature / other: no instrument looks for them, unless an anomaly matches (a dead click for a control
@@ -2436,6 +2453,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...(problem && best.inferred === true ? { inferred: true } : {}),
       ...(problem && best.loadContext ? { loadContext: best.loadContext } : {}),
       ...(problem && best.presentation ? { presentation: best.presentation } : {}),
+      ...(verdict.presentationLead && { presentationLead: true }),
       ...(problem && jetReadings(best, onView, c, n.ts)),
       caught: verdict.caught, why: best.inferred ? `Mac inferred from the active Safari session and his words. ${verdict.why}` : verdict.why,
       ...(verdict.afterReach ? { afterReach: true } : {}), ...flags,

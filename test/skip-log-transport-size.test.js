@@ -84,6 +84,39 @@ test('escaped outbox overflow retains smaller reports and exact in-memory retry,
   boot.close();
 });
 
+test('zero-skip timing evidence survives both metadata fallbacks for upload and outbox replay', async () => {
+  for (const reason of ['request', 'outbox']) for (const bulky of ['extra', 'device']) {
+    const ep = { ...entry('timed'), skips: 0, pops: 0, anomalies: [], popEvents: [], anomalyCount: 0,
+      by: 'shown', drawHz: 60, skipRule: 2, skipRuns: 1, lostPictures: 0.5, fpsMotion: 59.6,
+      stood: { hz: 120, by: [0, 0, 94, 2, 0], ms: 1617,
+        presentation: { pairs: 96, ms: 1617, held: 2, lost: 0, gaps: 0, missing: 0, pending: 0, maxHeldMs: 25,
+          spacing: { intervals: 1, within1s: 1, maxMs: 800 },
+          samples: [167, 967].map(tRelMs => ({ kind: 'held', tRelMs, dtMs: 25, dueMs: 16.67 })) } },
+      [bulky]: { padding: 'x'.repeat(reason === 'request' ? 68000 : 35000) } };
+    const items = new Map(), bodies = [];
+    const storage = { getItem: k => items.get(k), setItem: (k, v) => items.set(k, v), removeItem: k => items.delete(k) };
+    const transport = setup({ storage, fetchFn: async (_, { body }) => { bodies.push(body); return { ok: false, status: 503 }; } });
+    transport.sendToCollector(ep);
+    await settle();
+    assert.ok(bytes(bodies[0]) <= 65536);
+    const persisted = storage.getItem(SKIP_LOG_OUTBOX_KEY);
+    assert.ok(bytes(persisted) <= 32768);
+    transport.close();
+    storage.setItem(SKIP_LOG_OUTBOX_KEY, persisted);
+    const boot = setup({ storage, fetchFn: async (_, { body }) => { bodies.push(body); return { ok: true, status: 200 }; } });
+    boot.retryNow();
+    await settle();
+    boot.close();
+    for (const raw of bodies.slice(reason === 'request' ? 0 : 1)) {
+      const payload = JSON.parse(raw), out = payload.episodes?.[0] ?? payload;
+      assert.equal(out.diagnostics.transportTrim.reason, reason);
+      for (const k of ['skips', 'by', 'drawHz', 'skipRule', 'skipRuns', 'lostPictures', 'fpsMotion', 'stood'])
+        assert.deepEqual(out[k], ep[k]);
+    }
+    assert.equal(bodies.length, 2);
+  }
+});
+
 test('UTF-8 byte limit applies to a lone report, and keeps totals and distinct detector evidence', async () => {
   const bodies = [];
   const transport = setup({ fetchFn: async (_, { body }) => {

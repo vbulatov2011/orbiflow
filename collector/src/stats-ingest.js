@@ -4,6 +4,7 @@
 import { surfaceAliasCounts } from '../../tools/jerk-daily/lib/surface-alias.mjs';
 import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
 import { skipMeterReading } from '../../tools/jerk-daily/lib/skip-meter.mjs';
+import { eventSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
@@ -457,6 +458,7 @@ function sanitizePresentation(p) {
   const pairs = clampInt(p.pairs, 0, 10000000);
   const held = clampInt(p.held, 0, pairs);
   const lost = clampInt(p.lost, 0, pairs - held);
+  const spacing = eventSpacing(p.spacing, held + lost);
   const missing = clampInt(p.missing, 0, 10000000);
   const gaps = clampInt(p.gaps, 0, missing);
   const pending = clampInt(p.pending, 0, 10000000);
@@ -477,6 +479,7 @@ function sanitizePresentation(p) {
   return {
     pairs, ms: pairs ? round2(clampNum(p.ms, 0, 86400000)) : 0,
     held, lost, gaps, missing, pending,
+    ...(spacing && { spacing }),
     maxHeldMs: held ? round2(clampNum(p.maxHeldMs, 0, 1000)) : 0, samples,
   };
 }

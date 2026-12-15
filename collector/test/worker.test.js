@@ -4652,7 +4652,8 @@ test('Pixel presentation evidence retains each half skip, bounded times and cove
     primaryAction: 'play', actions: ['play'], skips: 0, skipRuns: 1, lostPictures: 0.5,
   };
   const samples = Array.from({ length: 14 }, (_, i) => ({ tRelMs: 50 + i * 250, kind: 'held', dtMs: 25, dueMs: 16.67 }));
-  const presentation = { pairs: 218, ms: 3632, held: 14, lost: 1, gaps: 1, missing: 2, pending: 3, maxHeldMs: 25, samples };
+  const presentation = { pairs: 218, ms: 3632, held: 14, lost: 1, gaps: 1, missing: 2, pending: 3, maxHeldMs: 25, samples,
+    spacing: { intervals: 13, within1s: 12, maxMs: 1100 } };
   const grid = { hz: 120, by: [3, 10, 198, 11, 1], ms: 3692 };
   const ing = await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes: [
     { ...base, ts: now - 4000, skips: 8, lostPictures: 7.5, skipRuns: 11, stood: grid },
@@ -4670,6 +4671,7 @@ test('Pixel presentation evidence retains each half skip, bounded times and cove
   assert.deepEqual((await read('/api/episodes/' + ids[1])).stood.presentation, expected);
   assert.deepEqual(compact.find(e => e.id === ids[1]).stood.presentation, expected);
   assert.deepEqual(compact.find(e => e.id === ids[2]).stood.presentation.samples, [samples[0]]);
+  assert.equal(compact.find(e => e.id === ids[2]).stood.presentation.spacing, undefined);
   const empty = compact.find(e => e.id === ids[3]);
   assert.equal(empty.fpsMotion, undefined);
   assert.deepEqual([empty.stood.presentation.held, empty.stood.presentation.lost], [0, 0]);
@@ -4679,6 +4681,7 @@ test('Pixel presentation evidence retains each half skip, bounded times and cove
   const md = async id => (await callApi(worker, env, '/api/episodes/' + id + '?format=md')).text();
   assert.match(await md(ids[0]), /3\/10\/198\/11\/1, 7.5 pictures lost in 11 runs/);
   assert.match(await md(ids[1]), /\+2800 ms held 25\/16.67 ms/);
+  assert.match(await md(ids[1]), /12\/13 intervals between events within 1 s during continuous timing, longest 1100 ms/);
   const agentMd = await (await callApi(worker, env, '/agent.md?app=orbiflow')).text();
   assert.match(agentMd, /1 held, 0 lost in 218 timed browser pairs/);
   assert.match(agentMd, /3\/10\/198\/11\/1, 7.5 pictures lost in 11 runs/);

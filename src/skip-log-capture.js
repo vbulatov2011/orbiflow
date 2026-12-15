@@ -63,7 +63,9 @@ function trimEpisode(json, limit, reason) {
     const scalars = obj => Object.fromEntries(Object.entries(obj).filter(([, v]) =>
       typeof v === 'string' ? v.length <= 1024 : v == null || typeof v !== 'object'));
     const d = out.diagnostics;
-    out = { ...scalars(out), actions: out.actions, causes: out.causes, device: out.device,
+    // The five timing bins and twelve pair samples survive either metadata
+    // budget. Otherwise a held picture with zero skips looks smooth on retry.
+    out = { ...scalars(out), stood: raw.stood, actions: out.actions, causes: out.causes, device: out.device,
       diagnostics: { ...scalars(d), skipBreakdown: d.skipBreakdown, loadContext: d.loadContext,
         panDrift: d.panDrift, jetMotion: d.jetMotion, ui: d.ui, transportTrim: trim } };
     if (size(JSON.stringify(out)) > limit * 0.75) {
@@ -72,6 +74,7 @@ function trimEpisode(json, limit, reason) {
         'sig', 'kind', 'print', 'chart', 'mode', 'reason', 'metricVersion', 'primaryAction',
         'ts', 'episodeStartTs', 'durationMs', 'frames', 'skips', 'totalSkips', 'pops', 'totalPops',
         'blankFramesMode', 'blankFrames', 'blankProbes', 'popReadbacks', 'droppedComparisons',
+        'by', 'drawHz', 'stood', 'skipRule', 'skipRuns', 'lostPictures', 'fpsMotion',
         'anomalyCount', 'tierChanges', 'ghostFrames', 'ghostSamples', 'ghostLostDetail', 'generatorMarks']) out[k] = raw[k];
       if (raw.anomalies?.length) out.anomalyCount ??= raw.anomalies.length;
     }

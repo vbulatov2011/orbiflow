@@ -17128,3 +17128,46 @@ approval before overnight device runs.
 - 11. No physical device, Safari or full gate. No claim that the original delay was measured.
 
 **Waiting for his look** at [332 Jets in stereographic view on M5 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=332&chart=stereo&print=jets&v=0.4518356_0.2962523_-0.7122352_0.4481075>).
+
+## Tue 15 Dec 2026, follow-up to Mon 14 Dec 20:47 — n-1214-204726, keeping zero-skip holds (Hub #154)
+
+> Yeah, there were significant jerks, at least once every second, and I think they might not be caught by the
+> telemetry on my phone.
+
+See the original note and its 20:43–20:51 telemetry block above. Episode 17894 on
+Pixel 10 Chrome, build `bb85d91`, recorded 8 skips and 1 pop in 224 frames
+(35.71 and 4.46 per thousand). The 120-step histogram contains 11 durations
+rounded to 25 ms and one at 33 ms or longer. The replay now says explicitly
+that their spacing is unknown. The recording cannot establish system load.
+
+**Class.** A browser can time two holds while charging a single skip. A brief
+view change, idle wake, periodic backoff, crowded upload or outbox retry could
+hide the observation. A break before the next timestamp could erase a missing
+report. The daily verdict could describe the same episode as free of jerk
+evidence, even with a hold in its detail.
+
+**Built.** Keep timing through those paths. Count intervals between successive
+held or co-presented pairs using browser timestamps throughout each continuous
+stretch. Report how many took at most one second and the longest. Never bridge
+a gap, rest, freeze or reversal. The first twelve draw offsets remain examples.
+They cannot date presentation or establish a rate during unobserved time.
+
+A matched zero-skip episode with timed holds or losses can now give partial
+evidence and remain in the daily queue even if another view scored worse.
+An explicit report that the meter missed the problem still stands. Daily tool
+changes require renewed approval before overnight hardware runs.
+
+- 0. Covered short and long views, both timing rates and changes between them,
+  delayed reports, rests and the two transport budgets.
+- 1. Checked full, compact, Markdown, replay and daily readings, including old bins.
+- 5. Replayed the two drags and fullscreen exit in 3,833 ms of a recorded 3,832 ms
+  on the mini. Only the app layout changed. Native fullscreen remains unverified.
+- 7. A new view starts a new interval series. Playback and controls are unchanged.
+- 8. Four numeric fields per timing window and no extra per-frame log or poll.
+- 9. Inspected the tracker at Pixel 9 and laptop widths in Chromium.
+- 10. Held, co-presented, missing and pending remain separate. No skip added.
+  Tested stale, unfocused, hidden, unrelated and missing readings as controls.
+- 11. No new physical Pixel, iPad, Safari or full gate run. A later matching
+  recording is needed for live rates and an independent check of visible jerk.
+
+**Waiting for his look** at [442 Scrolls at ×16 on Pixel 10 Chrome](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1).

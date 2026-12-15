@@ -3,6 +3,7 @@
 import { surfaceAliasCounts, describeAliasCrops } from '../../tools/jerk-daily/lib/surface-alias.mjs';
 import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
 import { skipMeterReading, describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
+import { describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
   DEFAULT_LIMIT,
   MAX_LIMIT,
@@ -858,7 +859,8 @@ export function presentationSummary(ep) {
     const gaps = w.missing ? `, ${w.missing} missing across ${w.gaps} gaps` : '';
     const pending = w.pending ? `, ${w.pending} pending` : '';
     const worst = w.held ? `, longest hold ${w.maxHeldMs} ms` : '';
-    return `${w.held} held, ${w.lost} lost in ${w.pairs} timed browser pairs (${w.ms} ms)${worst}${gaps}${pending}`;
+    const spacing = w.spacing ? ', ' + describeSpacing(w.spacing) : '';
+    return `${w.held} held, ${w.lost} lost in ${w.pairs} timed browser pairs (${w.ms} ms)${worst}${gaps}${pending}${spacing}`;
   }
   // Historical records have a duration histogram but no ordered pair samples.
   const m = ep.metrics || ep;
@@ -961,7 +963,7 @@ export function formatEpisodeMarkdown(ep) {
     `- **Frame Work:** usual ${ep.frameWorkUsualMs} ms, max **${ep.frameWorkMaxMs} ms**`,
     `- **Frame Intervals:** p50=${ep.intervalP50Ms} ms, p95=${ep.intervalP95Ms} ms, p99=${ep.intervalP99Ms} ms, worst=**${ep.intervalWorstMs} ms**`,
     ...(timing ? [`- **Presentation** · ${timing}`] : []),
-    ...(samples.length ? [`- **First ${samples.length} changes** · time from start, elapsed / due · ${samples.map(s => `+${s.tRelMs} ms ${s.kind} ${s.dtMs}/${s.dueMs} ms`).join(' · ')}`] : []),
+    ...(samples.length ? [`- **First ${samples.length} changes** · draw offset, elapsed / due · ${samples.map(s => `+${s.tRelMs} ms ${s.kind} ${s.dtMs}/${s.dueMs} ms`).join(' · ')}`] : []),
     `- **Android Shown Latency:** usual ${ep.shownLatencyMs} ms, max late **${ep.maxShownLateMs} ms**`,
     `- **Causes:** ${Object.keys(ep.causes || {}).length ? Object.entries(ep.causes).map(([k, v]) => `\`${k}\`: ${v}`).join(', ') : 'none'}`,
     ...(() => {
