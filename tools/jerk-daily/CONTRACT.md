@@ -230,6 +230,17 @@ annotated.
   rounded estimate. It cannot count exact black pixels, identify unpainted
   background, describe the full interval or confirm a solver defect. A later
   comparison requires matching look, theme, settings and stable zoom.
+- Optional `jetMotion.ground` describes the interior of dark Glow Jets
+  on a hyperbolic disc. Each of nine pictures supplies 120 luminance
+  samples before bloom. A raised burst requires eight pictures with
+  15th-percentile luma at least 22/255 and three points at least 30
+  levels brighter and at least 110/255. `peak` is the maximum percentile
+  across pictures. `bursts` and `raised` include both moving and still
+  samples. `moving` and `raisedMoving` count the subset with camera
+  movement or wheel input. Two raised bursts trigger an advisory.
+  Dense colored ink can pass this test too. A retained burst is evidence
+  even when the last spatial snapshot is missing. No eligible burst means
+  unknown coverage. Neither the coordinates nor the RGB samples are sent.
 - Optional `jetMotion` retains v1 totals from `diagnostics.jetMotion` or the compact row.
   `wallMs` covers active Jets frames. Parent and zoom solver rates use their own observed
   intervals (`simMs / clockMs` and `childSimMs / childClockMs`). Fixed-camera dye speed uses

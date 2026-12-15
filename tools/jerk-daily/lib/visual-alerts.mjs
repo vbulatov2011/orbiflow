@@ -23,7 +23,7 @@ const alerts = new Map(Object.entries({
   'blank-screen': 'Blank picture', 'content-vanished': 'Loss of contrast',
   'partial-blank': 'Partly blank picture', 'white-swath': 'White strip',
   'sampled-scene-fringe': 'Repeated bright detail before bloom',
-  'sampled-scene-raised-ground': 'Low contrast in dark Glow Jets',
+  'sampled-scene-raised-ground': 'Brighter ground in dark Glow Jets',
   'sampled-scene-pulse': 'Brightness pulse in sampled images',
   'sampled-scene-repeat': 'Repeated image samples', 'visual-stall': 'Picture held still',
   'center-seam': 'Seam in the picture', 'border-stray-ink': 'Stray ink at the edge',

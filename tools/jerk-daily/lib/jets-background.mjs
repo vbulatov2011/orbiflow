@@ -24,17 +24,15 @@ export function jetsBackground(raw, coverage) {
   return { ...scene, imageSamples, ...(['canvas', 'gpu'].includes(imageSource) && { imageSource }) };
 }
 
-function stableScene(e) {
-  return !!e?.jetsBackground && !e.surfaceView && !e.surfaceMixed && !e.decomposing &&
+function stableSettings(e) {
+  return !!e && !e.surfaceView && !e.surfaceMixed && !e.decomposing &&
     !['surface', 'unfold', 'zip'].includes(e.mode) &&
     ![e.act, ...(e.acts ?? [])].some(a => ['theme', 'print-menu', 'tc', 'visc'].includes(a));
 }
 
 export function groundReading(e) {
-  if (e?.print !== 'jets' || e.chart !== 'disc' || e.jetsLook !== 'glow' || e.frames <= 0 ||
-      e.jetsBackground?.theme === 'light' || e.surfaceView || e.surfaceMixed || e.decomposing ||
-      ['surface', 'unfold', 'zip'].includes(e.mode) ||
-      [e.act, ...(e.acts ?? [])].some(a => ['theme', 'print-menu', 'tc', 'visc'].includes(a))) return;
+  if (e?.print !== 'jets' || e.chart !== 'disc' || e.jetsLook !== 'glow' || !(e.frames > 0) ||
+      e.jetsBackground?.theme === 'light' || !stableSettings(e)) return;
   const g = readGround(e.jetMotion?.ground);
   const alert = e.anom?.includes('sampled-scene-raised-ground');
   if (g) return { detail: describeGround(g), signal: g.raised >= GROUND_LIMIT };
@@ -44,7 +42,7 @@ export function groundReading(e) {
 export function backgroundReading(e) {
   const ground = groundReading(e);
   if (ground) return ground.detail;
-  if (!stableScene(e)) return;
+  if (!stableSettings(e) || !e.jetsBackground) return;
   const s = e.jetsBackground;
   let sample = 'last scene sample';
   if (s.imageSamples) {
@@ -57,8 +55,16 @@ export function backgroundReading(e) {
     'separate dye from the background or establish a solver fault';
 }
 
+// A complete dark-only burst can survive without the last spatial sample.
+// An absent burst and an absent snapshot establish no theme at all.
+function measuredTheme(e) {
+  if (!stableSettings(e)) return;
+  return e.jetsBackground?.theme ?? (groundReading(e) && 'dark');
+}
+
 export function sameBackground(a, b) {
-  return stableScene(a) && stableScene(b) && a.jetsBackground.theme === b.jetsBackground.theme &&
+  const theme = measuredTheme(a);
+  return !!theme && theme === measuredTheme(b) && a.chart === b.chart &&
     a.print === b.print && a.jetsLook && a.jetsLook === b.jetsLook &&
     a.zoom > 0 && a.zoom === b.zoom && !a.jetsZoomChanged && !b.jetsZoomChanged &&
     a.url && b.url && ['tc', 'visc', 'p', 'c'].every(k => param(a.url, k) === param(b.url, k));

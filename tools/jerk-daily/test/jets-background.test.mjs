@@ -43,9 +43,16 @@ test('a pinned quick turn identifies its wheel episode and retains pre-bloom con
   assert.equal(joined.hints.act, 'wheel');
   assert.equal(joined.caught, 'partly');
   assert.match(joined.why, /3\/4 bursts.*2\/2 with camera motion.*1\/2 without camera motion/);
-  assert.equal(visualAlerts('2026-12-14', [e], config).flagged, 1);
+  const alerts = visualAlerts('2026-12-14', [e], config);
+  assert.equal(alerts.flagged, 1);
+  assert.match(alerts.groups[0].label, /Brighter ground/);
+  assert.match(alerts.groups[0].rows[0].detail, /Dense dye/);
   const later = { ...e, id: raw.id + 1 };
   assert.match(returnMeasurement(original, scene(visit), [later], null).detail, /peak 15th-percentile luma 27/);
+  const burstOnly = { ...later, jetsBackground: undefined };
+  assert.equal(returnMeasurement(original, scene(visit), [burstOnly], null).episodeId, later.id);
+  for (const patch of [{ chart: 'plane' }, { jetMotion: undefined }, { acts: ['tc'] }])
+    assert.equal(returnMeasurement(original, scene(visit), [{ ...burstOnly, ...patch }], null).episodeId, null);
   for (const patch of [{ jetsLook: 'fill' }, { chart: 'klein' }, { print: 'fluid' }, { mode: 'surface' },
     { jetsBackground: { ...e.jetsBackground, theme: 'light' } }, { acts: ['theme'] }])
     assert.equal(groundReading({ ...e, ...patch }), undefined);

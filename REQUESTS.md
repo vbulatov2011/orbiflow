@@ -19107,6 +19107,14 @@ show through between the streams in day mode.
   profiles. No physical handset, Safari, M5 evaluation or full gate.
   Scheduled device runs require renewed approval for the daily changes.
 
+**After release.** The matching Spacesheep address on build `7620e07`
+had a load event with zero frames. No matching gesture yet to compare
+with the original 1 skip and 1 pop in 322 frames. Across six other
+measured disc visits the collector received 58 bursts. A dense
+two-color ∗642 view could also trigger the warning. At the iPad Chrome
+size the dark gaps between bright streams remained visible, so the daily
+list describes the measured brightness and leaves the diagnosis open.
+
 **Waiting for his look** in [the original Spacesheep view](<https://spacesheep.dev/@yaroslavvb/orbiflow#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-1.0500363749_1.2537067821_1.402609975>) on M5 Chrome and the [private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-125122-1).
 
 ## Tue 15 Dec 2026 · Default landing view: `∗642` Jets with `tc=c2.0.0.1` (session `b192d7ef`)
