@@ -15,6 +15,7 @@ import { FLUID_SHADERS, createFluidGL } from '../src/fluid-gl.js';
 import { DOMAIN_E_FS, canRenderDomainGL, createDomainGLPass } from '../src/domain-gl.js';
 import { buildFluidDomain, picToDomMatrix, viewSplatRadius, strokeSplats, FLAT_PEN, flatTileInradius } from '../src/fluid-domain.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
+import { fakeCanvas, swapGlobals } from './_dom.js';
 
 function createTrackingGL() {
   let nextId = 1;
@@ -162,27 +163,8 @@ function createTrackingGL() {
 }
 
 function createMockCanvasEnv(gl) {
-  const children = [];
-  const parent = {
-    insertBefore(newEl, refEl) {
-      const idx = children.indexOf(refEl);
-      if (idx >= 0) children.splice(idx, 0, newEl);
-      else children.push(newEl);
-    },
-  };
-  const overlayCanvas = { parentElement: parent, setAttribute() {} };
-  children.push(overlayCanvas);
-  const createdCanvas = {
-    className: '',
-    width: 0,
-    height: 0,
-    style: {},
-    attrs: {},
-    setAttribute(k, v) { this.attrs[k] = v; },
-    getAttribute(k) { return this.attrs[k]; },
-    addEventListener: () => {},
-    getContext: (kind) => (kind === 'webgl2' ? gl : null),
-  };
+  const overlayCanvas = fakeCanvas();
+  const createdCanvas = fakeCanvas({ gl });
   gl.canvas = createdCanvas;
   return { overlayCanvas, createdCanvas };
 }
@@ -325,8 +307,7 @@ test('createFluidGL binds Euclidean chart uniforms across all 5 charts', () => {
   resetFlags();
   const gl = createTrackingGL();
   const { overlayCanvas, createdCanvas } = createMockCanvasEnv(gl);
-  const origDoc = globalThis.document;
-  globalThis.document = { createElement: () => createdCanvas };
+  const swap = swapGlobals({ document: { createElement: () => createdCanvas } });
   try {
     const fluid = createFluidGL(overlayCanvas, { fast: true });
     fluid.setVisible(true);
@@ -373,7 +354,7 @@ test('createFluidGL binds Euclidean chart uniforms across all 5 charts', () => {
       }
     }
   } finally {
-    globalThis.document = origDoc;
+    swap.restore();
     resetFlags();
   }
 });
@@ -382,8 +363,7 @@ test('createFluidLoop tracks riemannView and lpPanY in fluidShutter for camera-o
   resetFlags();
   const gl = createTrackingGL();
   const { overlayCanvas, createdCanvas } = createMockCanvasEnv(gl);
-  const origDoc = globalThis.document;
-  globalThis.document = { createElement: () => createdCanvas };
+  const swap = swapGlobals({ document: { createElement: () => createdCanvas } });
   try {
     let m = makeModel(parseSignature('2222'));
     let curChart = 'riemann';
@@ -434,7 +414,7 @@ test('createFluidLoop tracks riemannView and lpPanY in fluidShutter for camera-o
     loop.stepAndRender(1 / 60, pace);
     assert.equal(loop.wasShut(), true, 'Log-polar camera-only pan engages shutter');
   } finally {
-    globalThis.document = origDoc;
+    swap.restore();
     resetFlags();
   }
 });
