@@ -16,7 +16,8 @@ import { CELL_PRINTS } from './prints.js';
 import { sizesFor, cornerSizes, placesFor, polysFor, figuresFor, cornerFigure, retie, kaleidoPolys, CORNER_SIZE } from './commas.js';
 import { MOTIFS, isMotif, usesScrollLayout, takesTc } from './motifs.js';
 import { build, planCut, planJoin, retarget, layoutToken, layoutFrom, pose } from './figure.js';
-import { createStage3, hex3 } from './gl3.js';
+import { createStage3 } from './gl3.js';
+import { parseHexRgb } from './gl-math.js';
 import { createDisc } from './disc.js';
 import { createFluidLoop } from './fluid-loop.js';
 import { CHARTS, chartOf, uhpBorelMotion, toUhp, chartGeom, chartZoomMin } from './chart.js';
@@ -95,7 +96,7 @@ const FULL = 'https://yaroslavvb.github.io/orbiflow/';
 const same = (a, b) => keyOf(a) === keyOf(b);
 /** An end as the engine names it, from anything that carries one (a tap's hit, a piece's end). */
 const endOf = (e) => (e.f !== undefined ? { f: e.f } : e.k !== undefined ? { k: e.k } : e.s !== undefined ? { c: e.c, s: e.s } : { c: e.c });
-const RGB = COLORS.map(hex3);
+const RGB = COLORS.map(parseHexRgb);
 const THEME_KEY = 'fn_theme_v1', rootEl = document.documentElement;
 const FRAMED_ELSEWHERE = (() => { try { if (window.parent === window) return false; void window.parent.location.href; return false; } catch { return true; } })();
 const urlTheme = (() => {

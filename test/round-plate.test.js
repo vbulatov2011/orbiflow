@@ -10,7 +10,8 @@ import { spherePolygon, layRound, roundPoint, homeAxes, HOME_EYE, LUNE_DIP, DOME
 import { piecesSphere, SPHERE_FAMILIES } from '../src/sphere.js';
 import { makeModel, parseSignature, piecesOf, cutsOf } from '../src/model.js';
 import { build, pose } from '../src/figure.js';
-import { buildExtendedMesh, EYE0 } from '../src/gl3.js';
+import { EYE0 } from '../src/gl3.js';
+import { buildExtendedMesh } from '../src/gl3-mesh.js';
 import { nameOf } from '../src/describe.js';
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
