@@ -7,6 +7,12 @@ Updated Tue 15 Dec for Hub #172. Per-skip `fboAlloc` records measured allocation
 Only work observed at a skip contributes to its attribution. Episode totals and a snapshot at the end
 cannot supply missing details of an earlier frame.
 
+Updated Tue 15 Dec for Hub #215 from `dc09f62`. Shutter coverage stays unknown
+without a measurement (`7fe552a`). A clock gap before the draw cannot be
+explained by a shader compiled during that draw (`2c8e1f0`). Wheel traces
+retain event spacing, dispatch spacing and the time of the gap (`c9e8c49`).
+The host scripts, counts and ordering are unchanged.
+
 | File | What it holds |
 |---|---|
 | `page.sent.jsonl` | every body sent by a host wired as `src/page-fidelity.js` wires the logger, one a line, as sent: 17 bodies, the 16 episodes and the third again (as a retry sends it) |
