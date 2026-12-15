@@ -2,6 +2,7 @@
 // Zero per-frame allocations in `sample()` (500 ms throttled sampling, preallocated 6-bucket ring).
 
 import { defineFlag, flag, onFlagsChange } from './flags.js';
+import { readLocationPart } from './perf.js';
 import { setKnob, setKnobs, knobDefs } from './knobs.js';
 import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, deviceView } from './device-profile.js';
 import {
@@ -48,13 +49,6 @@ export const GOVERNOR_CONSTANTS = Object.freeze({
 const NO_FACTS = Object.freeze({});
 
 const defaultNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
-
-function readLocationPart(part) {
-  try {
-    if (typeof location !== 'undefined' && location && typeof location[part] === 'string') return location[part];
-  } catch { /* plain Node or restricted context */ }
-  return '';
-}
 
 /** Parse `?tier=auto|0|1|2` from `search` and `hash` (hash overrides search, matching flags.js/knobs.js). */
 export function parseTierConfig(search = readLocationPart('search'), hash = readLocationPart('hash')) {
