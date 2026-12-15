@@ -13,6 +13,7 @@ import { scene } from './pattern.js';
 import { framesOf } from './commas.js';
 import { MAX_FLUID_WALLS, buildFluidDomain, domainShapeKey, picToDomMatrix } from './fluid-domain.js';
 import { psuMaxTravel, eMaxTravelPx } from './vendor/motion/motion-60hz.js';
+import { isDiscChart, chartTravelPx } from './e-chart-motion.js';
 import { blurOnsetRamp, mixRgb, parseCssColor, rampedMotion, rgbaOverGroundToLin, uhpMaxTravelPx } from './chain-gl-geom.js';
 import { mirrorInk4 } from './marks.js';
 import { rgbToLin, safeHexRgb, toColMajor3 } from './gl-math.js';
@@ -1719,13 +1720,24 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     }
 
     const motion = opts.motion || null;
+    // (the projective chart and Riemann's sphere: the plane's step carried through the chart, and the sphere's turn,
+    // e-chart-motion.js. Until Mon 14 Dec 2026 the plane chart alone had a shutter here: n-1214-204840)
+    const echart = domain.kind === 'E' && isDiscChart(Ge.chartId)
+      ? {
+          id: Ge.chartId, cx: Ge.cx, cy: Ge.cy, Rpx: Ge.Rpx, scaleE,
+          param: Ge.chartId === 1 ? Ge.projR : Ge.stereoR,
+          riemannView: Ge.riemannView || defaultRiemannView(subE || 'wallpaper'),
+        }
+      : null;
     let travel = 0;
     let useBlur = false;
     if (motion && motion.open > 0 && (!motion.gate || motion.gate <= 0) && chainGL && typeof chainGL.applyBlurToFbo === 'function') {
       const zoomT = Number.isFinite(motion.zoomTravelPx) && motion.zoomTravelPx > 0 ? motion.zoomTravelPx : 0;
       if (domain.kind === 'E') {
-        if (Ge.chartId === 0) {
-          const t0 = eMaxTravelPx(motion.X, motion.open, W, H, Ge.cx, Ge.cy, scaleE);
+        const t0 = Ge.chartId === 0 ? eMaxTravelPx(motion.X, motion.open, W, H, Ge.cx, Ge.cy, scaleE)
+          : echart ? chartTravelPx(echart.id, motion.X, motion.omega, motion.open, { W, H, cx: echart.cx, cy: echart.cy, Rpx: echart.Rpx, param: echart.param, R: echart.riemannView })
+            : -1;
+        if (t0 >= 0) {
           travel = zoomT > 0 ? Math.hypot(t0, zoomT) : t0;
           useBlur = travel >= 0.75;
         }
@@ -1844,6 +1856,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         scaleE,
         zoom: G.zoom,
         motion: blurMotion,
+        echart,
         srcFlipY: 0,
         srcLinear: sharpSlot.sharpSrgb ? 1 : 0,
         srcW: sharpSlot.w,

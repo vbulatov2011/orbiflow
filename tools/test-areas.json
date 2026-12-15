@@ -70,6 +70,7 @@
     "src/draw-tile.js": "draw",
     "src/draw-ui.js": "draw",
     "src/draw-view.js": "draw",
+    "src/e-chart-motion.js": "pane",
     "src/emblem.js": "ripples",
     "src/euclid-chart.js": "model",
     "src/euclid-draw.js": "pane",

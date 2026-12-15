@@ -1125,3 +1125,98 @@ void main() {
   }
   o = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));
 }`;
+
+// The flat pattern's shutter on the projective chart and on Riemann's sphere: e-chart-motion.js's map, in GLSL. Each
+// moment's sample goes from the pixel through the chart to the plane, by the plane's step (uEGen), and back; on
+// Riemann's sphere the sphere's turn (uOmega: its axis and rate) comes first. The moments stand at tau0 + (j + phase) dt
+// (uSpan.xy), or at a pixel's own part of a part along when jittered, as in the plane's pass; a zoom over the step
+// (uSpan.zw) widens the disc about its centre. A sample that falls off the screen, or behind the sphere, goes by the
+// pattern's lattice (plane units) to the copy nearest the plane point at the screen's centre (uLatMode.yz). If that copy
+// is off the screen too, a sample still on the sphere's front and inside the disc is taken at the screen's edge, as the
+// plane's pass takes it; one behind the sphere or past the disc is left out. (Until Tue 15 Dec 2026 the first kind was
+// left out as well. Zoomed in past a lattice cell, near the edge that the motion comes from, both passes then lost the
+// moments past the edge, and the second no longer filled between the first's: an outline stood in copies a first-pass
+// pitch apart, a comb, at his view of 442 on Riemann's sphere at zoom 5 and x16.) The disc's own edge keeps the sharp
+// picture's coverage: the moments are averaged as colours of what they cover and laid back with the pixel's own (uDpr:
+// device px of the target to a CSS px).
+export const FLOW_ECHART_FS = `${FLOW_COMMON_HEAD}uniform vec4 uRect;
+uniform vec4 uEGen;
+uniform vec4 uOmega;
+uniform vec4 uSpan;
+uniform mat3 uRiemannT;
+uniform vec4 uLatE;
+uniform vec4 uLatInv;
+uniform vec4 uLatMode;
+uniform float uTapPhase;
+uniform float uDpr;
+out vec4 o;
+${SRGB_LINEAR_GLSL}
+// 2: on the screen; 1: on the sphere's front and inside the disc, off the screen; 0: behind the sphere or past the disc
+float eScreenAt(vec2 w, bool riem, float zs, out vec2 u2) {
+  vec2 a = w / uEGen.w;
+  vec3 p2;
+  if (riem) {
+    float a2 = dot(a, a), inv = 1.0 / (1.0 + a2);
+    p2 = transpose(uRiemannT) * vec3(2.0 * a * inv, (1.0 - a2) * inv);
+    if (p2.z <= 0.0) { u2 = vec2(0.0); return 0.0; }
+  } else {
+    p2 = normalize(vec3(a, 1.0));
+  }
+  u2 = p2.xy * zs;
+  if (dot(u2, u2) >= 1.0) return 0.0;
+  vec2 pos = uRect.xy + u2 * uRect.z;
+  return pos.x >= 0.0 && pos.x <= uCssSize.x && pos.y >= 0.0 && pos.y <= uCssSize.y ? 2.0 : 1.0;
+}
+vec2 eWrap(vec2 w) {
+  vec2 d = uLatMode.yz - w;
+  if (uLatMode.x > 1.5) {
+    vec2 ij = floor(vec2(uLatInv.x * d.x + uLatInv.y * d.y, uLatInv.z * d.x + uLatInv.w * d.y) + 0.5);
+    return w + ij.x * uLatE.xy + ij.y * uLatE.zw;
+  }
+  float i = floor(dot(d, uLatE.xy) / max(1e-12, dot(uLatE.xy, uLatE.xy)) + 0.5);
+  return w + i * uLatE.xy;
+}
+void main() {
+  vec2 uv0 = gl_FragCoord.xy * uDstInv, cssPos = uv0 * uCssSize, invCss = 1.0 / uCssSize;
+  vec2 u = (cssPos - uRect.xy) / uRect.z;
+  float r2 = dot(u, u);
+  if (r2 >= 1.0) { o = encodeOut(sampleLin(uv0)); return; }
+  bool riem = uRect.w > 1.5;
+  vec3 p = vec3(u, sqrt(max(0.0, 1.0 - r2)));
+  float ph = uJit.x > 0.5 ? fract(52.9829189 * fract(dot(gl_FragCoord.xy + 5.588238 * uJit.y, vec2(0.06711056, 0.00583715)))) : uTapPhase;
+  vec4 acc = vec4(0.0);
+  for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
+    if (j >= uTaps) break;
+    float fj = float(j) + ph, tau = uSpan.x + fj * uSpan.y;
+    vec3 p1 = p;
+    if (riem && uOmega.w > 0.0) {
+      float ang = uOmega.w * tau, c = cos(ang), s = sin(ang);
+      p1 = p * c + cross(uOmega.xyz, p) * s + uOmega.xyz * (dot(uOmega.xyz, p) * (1.0 - c));
+    }
+    vec2 w;
+    if (riem) {
+      vec3 q = uRiemannT * p1;
+      float d = 1.0 + q.z;
+      if (d < 1e-6) continue;
+      w = uEGen.w * q.xy / d;
+    } else {
+      w = uEGen.w * p1.xy / max(1e-6, p1.z);
+    }
+    float th = uEGen.x * tau, c2 = cos(th), s2 = sin(th);
+    float A = abs(th) > 1e-4 ? s2 / th : 1.0 - (th * th) / 6.0;
+    float B = abs(th) > 1e-4 ? (1.0 - c2) / th : 0.5 * th;
+    w = vec2(c2 * w.x - s2 * w.y, s2 * w.x + c2 * w.y) + tau * vec2(uEGen.y * A - uEGen.z * B, uEGen.y * B + uEGen.z * A);
+    float zs = exp(uSpan.z + fj * uSpan.w);
+    vec2 u2;
+    float at = eScreenAt(w, riem, zs, u2);
+    if (at < 1.5 && uLatMode.x > 0.5) {
+      vec2 u3;
+      if (eScreenAt(eWrap(w), riem, zs, u3) > 1.5) { at = 2.0; u2 = u3; }
+    }
+    if (at < 0.5) continue;
+    acc += sampleLin(clamp((uRect.xy + u2 * uRect.z) * invCss, vec2(0.0), vec2(1.0)));
+  }
+  if (acc.a <= 1e-5) { o = encodeOut(sampleLin(uv0)); return; }
+  float cov = clamp(0.5 - (sqrt(r2) - 1.0) * uRect.z * uDpr, 0.0, 1.0);
+  o = encodeOut(vec4(acc.rgb / acc.a * cov, cov));
+}`;

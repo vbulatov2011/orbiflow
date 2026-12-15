@@ -1180,10 +1180,14 @@ export function createPageLoop(deps) {
       return { kind: 'H', X, open: p.openSec, step: p.stepSec, shutter: cfg.shutter, frameT: p.frameT, gate: cfg.gate, taps: p.taps, tent: true };
     }
     if (m.kind === 'E') {
-      if (eIsId(fr.E) || (Math.abs(fr.E[1]) < 1e-9 && Math.hypot(fr.E[2], fr.E[3]) < 1e-9)) return null;
+      // (on Riemann's sphere Play's slide and the hand turn the sphere's view and leave the plane where it was: that
+      // turn is the frame's motion there, e-chart-motion.js; until Mon 14 Dec 2026 such a frame had none, n-1214-204840)
+      const omega = activeEuclidChart() === 'riemann' && fr.prevRiemannView ? sphereDeltaOmega(fr.prevRiemannView, getRiemannView(), p.stepSec) : null;
+      const still = eIsId(fr.E) || (Math.abs(fr.E[1]) < 1e-9 && Math.hypot(fr.E[2], fr.E[3]) < 1e-9);
+      if (still && !omega) return null;
       const fm = m.euclid ? modelOfEuclid(m.st) : modelOf(m.st);
       if (!fm || (!fm.v1 && !fm.rosette)) return null;
-      const X = eLog(fr.E, p.stepSec);
+      const X = still ? { k: 0, br: 0, bi: 0 } : eLog(fr.E, p.stepSec);
       if (activeEuclidChart() === 'ring') {
         const Ge = disc.euclidGeom ? disc.euclidGeom() : null;
         const rk = Ge && Ge.ringKappa > 0 ? Ge.ringKappa : 0;
@@ -1194,7 +1198,7 @@ export function createPageLoop(deps) {
       const v1 = fm.v1 ? [scE * (V[0] * fm.v1[0] + V[1] * fm.v1[1]), scE * (V[3] * fm.v1[0] + V[4] * fm.v1[1])] : null;
       const v2 = (fm.v1 && fm.v2) ? [scE * (V[0] * fm.v2[0] + V[1] * fm.v2[1]), scE * (V[3] * fm.v2[0] + V[4] * fm.v2[1])] : null;
       const lattice = (fm.rosette || !v1) ? null : buildPlaneLattice(v1, v2);
-      return { kind: 'E', X, open: p.openSec, step: p.stepSec, shutter: cfg.shutter, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice, tent: true };
+      return { kind: 'E', X, omega, open: p.openSec, step: p.stepSec, shutter: cfg.shutter, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice, tent: true };
     }
     return null;
   }

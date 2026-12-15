@@ -241,14 +241,17 @@ test('canRenderDomainGL accepts wallpapers in plane, proj, riemann (including 22
   }
 });
 
-test('createDomainGLPass renders wallpapers on proj and riemann, sets uRiemannT as R^T, and skips affine blur', () => {
+// (until Mon 14 Dec 2026 the domain painter had no shutter on these two charts, and this test held that; since then
+// the frame's motion is carried through the chart, e-chart-motion.js, n-1214-204840)
+test('createDomainGLPass renders wallpapers on proj and riemann, sets uRiemannT as R^T, and blurs through the chart', () => {
   resetFlags();
   const gl = createTrackingGL();
   let blurCalls = 0;
+  const handed = [];
   const chainGL = {
     isReady: () => true,
     renderToFbo: () => true,
-    applyBlurToFbo: () => { blurCalls++; return { blurred: true }; },
+    applyBlurToFbo: (tex, fbo, w, h, o) => { blurCalls++; handed.push(o); return { blurred: true }; },
     setVisible: () => {},
   };
   const pass = createDomainGLPass(gl, { id: 99 }, chainGL);
@@ -269,11 +272,14 @@ test('createDomainGLPass renders wallpapers on proj and riemann, sets uRiemannT 
   });
   assert.equal(resProj.rendered, true);
   assert.equal(resProj.chart, 'proj');
-  assert.equal(resProj.blurActive, false);
-  assert.equal(blurCalls, 0);
+  assert.equal(resProj.blurActive, true);
+  assert.equal(blurCalls, 1);
   assert.deepEqual(gl._lastUniform('uEuclidChart'), [1]);
   const GeProj = euclidChartGeom('proj', 800, 800, { subtype: 'wallpaper', scaleE: 140 });
   assert.ok(Math.abs(gl._lastUniform('uEuclidParam')[0] - GeProj.projR) < 1e-5);
+  assert.equal(handed[0].echart.id, 1);
+  assert.ok(Math.abs(handed[0].echart.param - GeProj.projR) < 1e-9);
+  assert.equal(handed[0].echart.Rpx, GeProj.Rpx);
 
   gl._resetLog();
   const resRiem = pass.render({
@@ -289,9 +295,19 @@ test('createDomainGLPass renders wallpapers on proj and riemann, sets uRiemannT 
   });
   assert.equal(resRiem.rendered, true);
   assert.equal(resRiem.chart, 'riemann');
-  assert.equal(resRiem.blurActive, false);
-  assert.equal(blurCalls, 0);
+  assert.equal(resRiem.blurActive, true);
+  assert.equal(blurCalls, 2);
   assert.deepEqual(gl._lastUniform('uEuclidChart'), [2]);
+  assert.equal(handed[1].echart.id, 2);
+  // (the painter's own view, which the chart keeps as a rotation: the same as rv to rounding)
+  handed[1].echart.riemannView.forEach((v, i) => assert.ok(Math.abs(v - rv[i]) < 1e-12, `riemannView[${i}]`));
+
+  // a turn of the sphere alone (Play's slide on Riemann's sphere moves no plane point) is a frame's motion too
+  const turnOnly = { open: 1 / 60, step: 1 / 60, gate: 0, X: { k: 0, br: 0, bi: 0 }, omega: { wx: 0, wy: 3, wz: 0, radPerSec: 3 } };
+  const resTurn = pass.render({ kind: 'E', model: m, W: 800, H: 800, dpr: 2, chart: 'riemann', riemannView: rv, scaleE: 140, motion: turnOnly });
+  assert.equal(resTurn.blurActive, true);
+  assert.equal(blurCalls, 3);
+  assert.equal(handed[2].motion.omega.radPerSec, 3);
 
   // Verify column-major uRiemannT applied to pScreen = [0, 0, 1] gives q = R^T * [0, 0, 1] = [R[6], R[7], R[8]]
   const mat = gl._lastUniform('uRiemannT');

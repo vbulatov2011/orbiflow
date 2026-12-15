@@ -16,8 +16,9 @@ import {
   CONE_VS, CONE_FS, FUNNEL_VS, FUNNEL_FS, FUNNEL_CUFF_FS,
   LINE_VS, LINE_FS, FLAT_VS, FLAT_FS, WEAVE_VS, WEAVE_FS,
   COMMA_VS, COMMA_FS, KAGOME_POLY_VS, KAGOME_POLY_FS,
-  FLOW_CHART_VS, FLOW_MAX_TAPS, FLOW_CHART_FS, FLOW_DISC_FAST_FS, FLOW_PLANE_FAST_FS,
+  FLOW_CHART_VS, FLOW_MAX_TAPS, FLOW_CHART_FS, FLOW_DISC_FAST_FS, FLOW_PLANE_FAST_FS, FLOW_ECHART_FS,
 } from './chain-gl-shaders.js';
+import { isDiscChart, chartTravelPx, chartPlanePoint } from './e-chart-motion.js';
 import {
   resolveBlurPlan, exposureSpan, rampedMotion, psuMul4, genExp4, uhpMob4, uhpMaxTravelPx, fillPlaneTapMats,
   decimateClosedPoly, ID3, buildCommaMeshData, buildHypFillMeshData, isCollapsedPoly, buildStripData,
@@ -275,6 +276,8 @@ export function createChainGL(overlayCanvas) {
   let weaveStripVbo, weaveInstVbo, weaveVao, kagomeVbo, kagomeVao;
   let flowBlur = null, spherePass = null, lastSphereArgs = null;
   const chartSlots = [], meshSlots = [], chartUploadSlots = [], sharpDrsSlots = [];
+  let flowEChartP = null;   // (made when a frame first asks for it: ensureEChartProg; false where the device refused it)
+  const echartMat = new Float32Array(9);
   let meshCopy = null, externalTmpSlot = null, srgbLinSlot = null, activeChartSlot = null, chartSrcFlipped = false, sharpAnchorSlot = null, sharpAnchorMeta = null;
   let lastPreparedW = 0, lastPreparedH = 0, lastPreparedDpr = 0;
   let lastBlurActive = false, lastBlurTaps = 0, lastBlurEffectiveTaps = 0, lastBlurPasses = 0, lastBlurJitter = false;
@@ -630,6 +633,56 @@ export function createChainGL(overlayCanvas) {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  // The flat pattern's shutter on the projective chart and on Riemann's sphere (e-chart-motion.js; FLOW_ECHART_FS).
+  // Made when a frame first asks for it, apart from the batch of initResources, so that a device that refuses it loses
+  // this shutter alone: those frames are then drawn sharp, as all of them were before.
+  function ensureEChartProg() {
+    if (flowEChartP === false) return false;
+    if (!flowEChartP) {
+      try {
+        [flowEChartP] = compileProgramBatch(gl, [[FLOW_CHART_VS, FLOW_ECHART_FS]]);
+      } catch {
+        flowEChartP = false;
+      }
+    }
+    return flowEChartP;
+  }
+
+  // `echart`: { id (1 projective, 2 Riemann), cx, cy, Rpx (CSS px, y down), param (projR or stereoR), riemannView,
+  // scaleE }, from domain-gl.js; the motion's sphere turn is `motion.omega` (page-loop.js, buildFrameMotion), its
+  // lattice in CSS px of the plane chart's scale (scaleE), which this pass takes back to plane units.
+  function runEChartBlurPass(srcTex, dstFbo, dstW, dstH, opts) {
+    const { G, gW, gH, motion, echart, tau0, tau1, taps, srcFlipY, srcLinear = 0, dstLinear = 0, jit = false, scissor1x1 = false, phase = 0.5 } = opts;
+    const u = beginBlurPass(flowEChartP, srcTex, dstFbo, dstW, dstH, { G, gW, gH, srcFlipY, srcLinear, dstLinear, scissor1x1, phase });
+    const X = motion.X || {}, om = echart.id === 2 ? motion.omega : null;
+    const rate = om && om.radPerSec > 0 ? om.radPerSec : 0;
+    const R = echart.riemannView || ID3;
+    gl.uniform4f(u.uRect, echart.cx, gH - echart.cy, echart.Rpx, echart.id);
+    gl.uniform4f(u.uEGen, 2 * (X.k || 0), X.br || 0, X.bi || 0, echart.param);
+    gl.uniform4f(u.uOmega, rate ? om.wx / rate : 0, rate ? om.wy / rate : 0, rate ? om.wz / rate : 1, rate);
+    const z0 = opts.z0 || 0, z1 = opts.z1 || 0;
+    gl.uniform4f(u.uSpan, tau0, (tau1 - tau0) / taps, z0, (z1 - z0) / taps);
+    echartMat.set(R);   // (row-major R read as column-major: the shader's matrix is R^T, q = uRiemannT * p, as domain-gl.js's)
+    gl.uniformMatrix3fv(u.uRiemannT, false, echartMat);
+    const lat = motion.lattice, k = 1 / (echart.scaleE > 0 ? echart.scaleE : 1);
+    const uc = [(0.5 * gW - echart.cx) / echart.Rpx, -(0.5 * gH - echart.cy) / echart.Rpx], r2 = uc[0] * uc[0] + uc[1] * uc[1];
+    const wc = r2 < 1 ? chartPlanePoint(echart.id, [uc[0], uc[1], Math.sqrt(1 - r2)], echart.param, R) : null;
+    const mode = lat && lat.mode > 0 && wc ? lat.mode : 0;
+    if (mode > 0) {
+      gl.uniform4f(u.uLatE, lat.e1[0] * k, lat.e1[1] * k, lat.e2 ? lat.e2[0] * k : 0, lat.e2 ? lat.e2[1] * k : 0);
+      gl.uniform4f(u.uLatInv, lat.inv ? lat.inv[0] / k : 0, lat.inv ? lat.inv[1] / k : 0, lat.inv ? lat.inv[2] / k : 0, lat.inv ? lat.inv[3] / k : 0);
+    } else {
+      gl.uniform4f(u.uLatE, 0, 0, 0, 0);
+      gl.uniform4f(u.uLatInv, 0, 0, 0, 0);
+    }
+    gl.uniform4f(u.uLatMode, mode, wc ? wc[0] : 0, wc ? wc[1] : 0, 0);
+    gl.uniform1i(u.uTaps, taps);
+    if (jit) jitTurn = (jitTurn + 1) & 63;
+    gl.uniform2f(u.uJit, jit ? 1 : 0, jit ? jitTurn : 0);
+    gl.uniform1f(u.uDpr, dstW / Math.max(1, gW));
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
   const isTouchDevice = (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
     || (typeof navigator !== 'undefined' && (navigator.maxTouchPoints | 0) > 0 && typeof window !== 'undefined' && !window.matchMedia?.('(pointer: fine)').matches);
 
@@ -820,6 +873,7 @@ export function createChainGL(overlayCanvas) {
     if (spherePass) { try { spherePass.dispose(); } catch {} spherePass = null; }
     lastSphereArgs = null;
     meshCopy = null;
+    flowEChartP = null;
     chartSlots.length = meshSlots.length = chartUploadSlots.length = sharpDrsSlots.length = 0;
     activeChartSlot = null; chartSrcFlipped = false; clearAnchor();
     lastPreparedW = lastPreparedH = 0;
@@ -1402,12 +1456,15 @@ export function createChainGL(overlayCanvas) {
     const W = Number.isFinite(opts.W) && opts.W > 0 ? opts.W : dstW / dpr;
     const H = Number.isFinite(opts.H) && opts.H > 0 ? opts.H : dstH / dpr;
     const kind = opts.kind || 'H', isEuclid = kind === 'E', scaleE = opts.scaleE ?? 1;
+    const ech = isEuclid && opts.echart && isDiscChart(opts.echart.id) ? opts.echart : null;
     const G = chartGeomAt(opts.chart || 'disc', W, H, opts.uhpAngle || 0, opts.cx, opts.cy, opts.Rpx, opts.zoom ?? 1);
     const useChartBlur = !isEuclid && G.chartId !== 0;
-    if (useChartBlur ? !flowChartP : !(flowDiscFastP && flowPlaneFastP)) return false;
+    if (ech ? !ensureEChartProg() : useChartBlur ? !flowChartP : !(flowDiscFastP && flowPlaneFastP)) return false;
 
     const motion = opts.motion, scalePx = isEuclid ? scaleE : (G.chartId === 1 ? G.S : G.Rpx);
-    const rawTravel = Number.isFinite(opts.travelPx) ? opts.travelPx : computeMotionTravel(kind, G, W, H, scalePx, motion);
+    const rawTravel = Number.isFinite(opts.travelPx) ? opts.travelPx
+      : ech ? chartTravelPx(ech.id, motion.X, motion.omega, motion.open, { W, H, cx: ech.cx, cy: ech.cy, Rpx: ech.Rpx, param: ech.param, R: ech.riemannView })
+        : computeMotionTravel(kind, G, W, H, scalePx, motion);
     if (rawTravel < (Number.isFinite(opts.travelPx) ? 0.01 : 1.5)) { noteRest(); return false; }
     const travel = !isEuclid && G.chartId === 1 ? Math.max(rawTravel, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawTravel;
 
@@ -1427,10 +1484,10 @@ export function createChainGL(overlayCanvas) {
         : ensureExternalTmp(opts.tmpW || dstW, opts.tmpH || dstH))
       : null;
     const res = runPlannedBlur(
-      useChartBlur ? runChartBlurPass : (isEuclid ? runFastPlaneBlurPass : runFastDiscBlurPass),
+      ech ? runEChartBlurPass : useChartBlur ? runChartBlurPass : (isEuclid ? runFastPlaneBlurPass : runFastDiscBlurPass),
       passSrcTex, dstFbo || null, dstW, dstH, tmp,
       {
-        G, gW: W, gH: H, scalePx, motion,
+        G, gW: W, gH: H, scalePx, motion, echart: ech,
         srcFlipY: opts.srcFlipY ? 1 : 0,
         srcLinear: passSrcLinear,
         dstLinear: opts.dstLinear ? 1 : 0,
