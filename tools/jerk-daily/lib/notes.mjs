@@ -27,7 +27,8 @@ import { addDays, dayBounds, expandHome, pacific, zonedMs } from './day.mjs';
 import * as telemetry from './telemetry.mjs';
 import { primaryPage } from './pages.mjs';
 import { panHint, panCheck, matchesPan, strongestPanAlert } from './pan-drift.mjs';
-import { param, sameSurface, surfaceGroup, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
+import { param, patternPane, sameMeasuredPane, sameSurface, surfaceGroup, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
+import { describeRim, rimHit, rimPrint, rimView } from './disc-rim.mjs';
 import { dyeExtras, jetRates } from './jet-motion.mjs';
 import { generatorReading } from './generator-marks.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe, describeFringe } from './fringe.mjs';
@@ -825,7 +826,7 @@ const PRINT_RULES = [
   ['geodesics', /\bgeodesics?\b/i],
   ['clocks', /\bclocks?\b/i],
   ['commas', /\bcommas?\b/i],
-  ['scrolls', /\bscrolls (?:view|pattern|print|visuali[sz]ation)\b|\b(?:the|under|in) scrolls\b/i],
+  ['scrolls', /\bscrolls (?:view|pattern|print|visuali[sz]ation)\b|\b(?:the|under|in|on|using|with|\d{2,}) scrolls\b/i],
   ['pinwheels', /\bpinwheels?\b/i],
   ['rings', /\brings (?:view|pattern|print)\b|\bthe rings\b/i],
   ['fluid', /\bfluid (?:view|print|visuali[sz]ation)\b/i],
@@ -1068,6 +1069,7 @@ export function classify(text) {
   // elsewhere in the report, including an actual turn.
   if (tags.has('jets-background')) actionText = actionText.replace(/\bturn (?=(?:exactly |fully |completely |truly |pure )*black\b)/gi, '');
   if (viewParts.print === 'draw') actionText = actionText.replace(new RegExp(DRAW_PRINT, 'gi'), '');
+  if (viewParts.print === 'scrolls') actionText = actionText.replace(/\bscrolls\b/gi, '');
   // "The ring is spinning" describes the motion he sees. Prefer any
   // gesture he names, otherwise look for a recording of Play.
   const ringSpin = viewParts.chart === 'ring' && RING_SPIN.test(t) && !/\b(?:manually|by hand|with (?:my |a )?finger)\b/i.test(t);
@@ -1078,7 +1080,7 @@ export function classify(text) {
   // A named drag or wheel identifies the gesture even when the complaint
   // is about a pop. Plain scrolling and comparisons can include both.
   if (!panSource && (!actHint || actHint === 'scroll') &&
-      (tags.has('pops') || tags.has('jumps') || tags.has('figure-loss') || tags.has('jets-background'))) {
+      (tags.has('pops') || tags.has('jumps') || tags.has('figure-loss') || tags.has('jets-background') || tags.has('disc-rim-gap'))) {
     const drag = /\bdrag(?:ging|ged|s)?\b/i.test(actionText);
     const wheel = /\bwheel\b/i.test(actionText);
     if (drag !== wheel) actHint = drag ? 'drag' : 'wheel';
@@ -1465,8 +1467,7 @@ export function tabReading(e) {
 }
 
 export function figureReading(e) {
-  return active(e) && visibleReading(e) && !e.surfaceMixed && !surfaceOnly(e) &&
-    (!e.mode || e.mode === 'pattern' || (e.mode === 'full' && e.fullPattern === true)) &&
+  return active(e) && visibleReading(e) && patternPane(e) &&
     (e.print === 'clocks' || e.print === 'scrolls');
 }
 
@@ -1603,8 +1604,8 @@ function clipReading(e, hint) {
 // Surface mesh can be visible beside the active Pattern tab.
 const geometry = { faceting: 'surface-faceting', cutBand: 'cut-band-jagged' };
 function surfaceView(e, key) {
+  if (key === 'faceting') return surfaceOf(e) === 'figure' && e.mode !== 'zip';
   return e.mode === 'surface' || (e.surfaceView && !e.decomposing && !['pattern', 'unfold', 'zip'].includes(e.mode)) ||
-    (key === 'faceting' && e.mode === 'unfold') ||
     (key === 'cutBand' && (!e.mode || e.cutBands?.checked > 0)) || (e.decomposing && anomKinds(e).includes(geometry[key]));
 }
 function settledAlert(e, key) {
@@ -1634,11 +1635,6 @@ export function handleAlert(e) {
     ? `Handle outline short by ${e.facetPeakPx} CSS px` : 'Handle outline alert, size unavailable';
 }
 
-// The moving rim probe belongs to the shared Clocks and Scrolls renderer.
-// A stored episode may include other actions such as opening the print menu.
-const rimView = e => e.chart === 'disc' && (!e.mode || e.mode === 'pattern');
-const rimProbe = e => rimView(e) && (e.print === 'clocks' || e.print === 'scrolls');
-
 // Some transitions arrive as both an event and an anomaly. Count and describe each only once.
 function anomalyHits(e, fam) {
   const kinds = anomKinds(e);
@@ -1647,7 +1643,7 @@ function anomalyHits(e, fam) {
   if (fam === VISUAL_FAMILIES.surfaceAlias && e.surfaceAliasRisks > 0) return ['surface-alias-risk'];
   if (fam === VISUAL_FAMILIES.cutBand && e.cutBands?.jagged > 0) return ['cut-band-jagged'];
   return fam.anom.filter(k => kinds.includes(k) && !(fam.pops.includes(k) && e.popKinds?.[k] > 0)
-    && (k !== 'disc-rim-gap' || rimProbe(e)));
+    && (k !== 'disc-rim-gap' || rimHit(e)));
 }
 function firings(e, fam) {
   if (fam.fire) return fam.fire(e);
@@ -1680,7 +1676,15 @@ export function firedText(eps, fam) {
     ...(ghostEps ? [[1e9, `${episodeCounts ? 'episode ghost counts' : "the top line's ghost count"}: ${fmtFrames(ghostFrames)} ghost ${ghostFrames === 1 ? 'frame' : 'frames'} in ${fmtFrames(ghostOf)} frames of ${plural(ghostEps, 'episode')}`]] : []),
     ...(grade ? [[grade, `the grade soft or blurry in ${plural(grade, 'episode')}`]] : []),
   ].sort((x, y) => y[0] - x[0]).map((x) => x[1]);
+  if (anoms.has('disc-rim-gap')) {
+    const detail = describeRim(peakRim(eps));
+    if (detail) parts.push(detail);
+  }
   return parts.length > 4 ? `${parts.slice(0, 3).join(', ')} and ${parts.length - 3} other kinds` : parts.join(', ');
+}
+
+function peakRim(eps) {
+  return eps.filter(rimHit).sort((a, b) => (b.rimGap?.gapPx ?? -1) - (a.rimGap?.gapPx ?? -1))[0];
 }
 
 // A window holds too few others to say what is usual below this many.
@@ -1846,6 +1850,7 @@ function popEvidence(key, pool, ctx) {
 // did not fire.
 function visualCheck(key, pool, ctx) {
   const { config } = ctx;
+  if (key === 'figure') pool = pool.filter(figureReading);
   if (key === 'pops' || key === 'figure' || key === 'any') {
     pool = pool.map(e => matchingPops(e, ctx.actHint, ctx.parts));
   }
@@ -1866,9 +1871,19 @@ function compareVisual(key, pool, ctx) {
   // The same cut can highlight handle ends and other joins. As in the
   // return check, only a measured handle end can confirm a named handle.
   const handle = key === 'cutBand' && ctx.cutHandle;
-  const cut = handle && param(ctx.best?.url, 's');
-  const matching = handle ? pool.filter(e => visibleReading(e) && surfaceGroup(e) === 'cut' &&
-    e.cutBands?.jaggedEnds > 0 && matchesCutSelection(e, cut, param(e.url, 's'))) : pool;
+  const cut = key === 'cutBand' && param(ctx.best?.url, 's');
+  let matching = pool;
+  if (key === 'faceting') matching = pool.filter(handleAlert);
+  if (key === 'surfaceAlias') matching = pool.filter(e =>
+    e === ctx.best && visibleReading(e) && recordedTurn(e) && surfaceOf(e) === 'figure');
+  if (key === 'cutBand') matching = pool.filter(e => {
+    // Old rows can have a generic Cut alert on Surface or with no
+    // pane recorded, before the selection and mesh sample were kept.
+    const group = surfaceGroup(e);
+    const legacy = !handle && !cut && !e.cutBands && ((!e.mode && !group) || group === 'figure');
+    return visibleReading(e) && (legacy || group === 'cut') &&
+      (!handle || e.cutBands?.jaggedEnds > 0) && matchesCutSelection(e, cut, param(e.url, 's'));
+  });
   const n = round1(sumOf(matching, (e) => firings(e, fam)));
   const sharpness = key === 'blur' || key === 'grade';
   if (sharpness && !pool.length) return { caught: 'no', text: 'No visible, attended frame for this sharpness reading' };
@@ -1924,15 +1939,15 @@ function compareVisual(key, pool, ctx) {
       : '. No confirmed viewport fit for that pane in the selected episode.';
   }
   if (key === 'cutBand') {
-    const e = handle && n && !matching.includes(ctx.best) ? matching[0] : ctx.best;
-    if (e?.cutBands && visibleReading(e) && !e.surfaceMixed)
+    const e = n ? matching.find(row => firings(row, fam)) : ctx.best;
+    if (e?.cutBands && visibleReading(e) && !e.surfaceMixed && matchesCutSelection(e, cut, param(e.url, 's')))
       text += `. Episode ${e.id} · ${describeCutBands(e.cutBands)}. This samples the settled mesh only.`;
     else if (!n) text += '. No measured inner join in the selected episode.';
   }
   if (key === 'faceting' && n > 0) {
     // An attended turn may have been flushed by hiding the page after
     // the alert. Zero-frame reports still require a visible settled check.
-    const peak = pool.filter(e => e.facetPeakPx >= 2 && handleAlert(e))
+    const peak = matching.filter(e => e.facetPeakPx >= 2)
       .sort((a, b) => b.facetPeakPx - a.facetPeakPx)[0];
     if (peak) text += `. ${handleAlert(peak)} in episode ${peak.id}.`;
   }
@@ -2334,6 +2349,8 @@ export function matchesAction(e, c, primary = false) {
     (!primary && (e.acts?.includes('tc-tab') || !!tabReading(e)));
   if (c.panSource) return matchesPan(e, c.panSource, primary);
   if (!c.actHint) return false;
+  if (c.actHint === 'play' && c.symptoms?.includes('disc-rim-gap'))
+    return e.act === 'play' || (!primary && e.acts?.includes('play'));
   if (c.ringPlay && c.actHint === 'play') return e.act === 'play' || (!e.act && e.playing === true);
   const acts = primary ? e.act : [e.act, ...(e.acts || [])].join(' ');
   return ACT_MATCH[c.actHint]?.test(acts) || (c.actHint === 'play' && e.playing && (!primary || !e.act));
@@ -2470,9 +2487,10 @@ function namedViewEpisodes(episodes, c) {
   if (c.symptoms.includes('disc-rim-gap')) {
     // Motion can occupy only part of a menu or multi-gesture episode.
     // The gap anomaly itself was measured while the picture moved.
-    return episodes.filter(e => rimView(e)
+    return episodes.filter(e => active(e) && visibleReading(e) && rimView(e)
       && (!sig || sigKey(e.sig) === sigKey(sig)) && (!print || e.print === print)
-      && (e.playing || anomKinds(e).includes('disc-rim-gap') ||
+      && (!c.actHint || matchesAction(e, c))
+      && (e.playing || rimHit(e) ||
         [e.act, ...(e.acts || [])].some(a => /^(?:turn|drag|wheel|coast|fling|pinch|zoom|zoom-pinch|play)$/.test(a))));
   }
   if (!namedSphere(c.viewParts, c.deviceSure)) return episodes;
@@ -2827,6 +2845,20 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       const switches = pool.filter(e => distance(e, n.ts, config) <= 30000 && matchesAction(e, c));
       if (switches.length) pool = [switches.sort((a, b) => Math.abs(a.ts - n.ts) - Math.abs(b.ts - n.ts))[0]];
     }
+    const rimGap = c.symptoms.includes('disc-rim-gap');
+    const patternCheck = rimGap || c.symptoms.includes('figure-loss');
+    const preferred = rows => {
+      if (!patternCheck) return rows;
+      const measured = rows.filter(e => rimGap ? rimPrint(e.print) : figureReading(e));
+      return measured.length ? measured : rows;
+    };
+    if (!c.deviceHints.length && patternCheck) {
+      // Pick across devices only after establishing the visible pane.
+      // For an explicitly named device, leave its other recordings in
+      // the window so that a missing measurement can be explained.
+      const possible = namedViewEpisodes(pool, c);
+      if (possible.length) pool = preferred(possible);
+    }
     const byDev = new Map();
     for (const e of pool) {
       const k = devIdentity(e);
@@ -2843,7 +2875,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const devEps = byDev.get(dev);
     if (problem && c.viewHint) base.namedViewParts = { ...c.viewParts, sig: teleSig(c.viewParts.sig) };
     const candidates = namedViewEpisodes(devEps, c).filter(e => !model || e.devModel === model);
-    const named = candidates.filter(e => !problem || !c.viewHint || matchesNamedView(e, c.viewParts, c.deviceSure));
+    const named = preferred(candidates.filter(e => !problem || !c.viewHint || matchesNamedView(e, c.viewParts, c.deviceSure)));
     if (!named.length) {
       const device = model ? 'the ' + model + ' iPad' : devName(dev, devEps[0], config);
       const recorded = devEps.some(e => active(e) && visibleReading(e) && (!model || e.devModel === model) &&
@@ -2870,15 +2902,15 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const engine = telemetry.browserOf(best);
     // Keep the whole device window for context. Which detections can answer a complaint,
     // which build it names and which episode to replay must all refer to the same picture.
-    const onView = problem ? devEps.filter(e => e === best || (e.sig === best.sig && e.print === best.print &&
+    const windowRows = rimGap ? named : devEps;
+    const onView = problem ? windowRows.filter(e => e === best || (e.sig === best.sig && e.print === best.print &&
       (best.devKey !== 'ipad' || e.devModel === best.devModel) &&
-      e.chart === best.chart && e.build === best.build && sameSurface(e, best) &&
-      telemetry.browserOf(e) === engine && e.mode === best.mode && e.pageKey === best.pageKey)) : devEps;
+      e.chart === best.chart && e.build === best.build && sameMeasuredPane(e, best, c.symptoms) &&
+      telemetry.browserOf(e) === engine && e.pageKey === best.pageKey)) : devEps;
     // A secondary action can be a single control hit while he did something
     // else. Use the primary action when the chosen recording confirms it.
     // The disc gap itself is sampled only in motion. A short matching
     // gesture still counts when a menu led that particular episode.
-    const rimGap = c.symptoms.includes('disc-rim-gap');
     // A measured wheel step can also occur in a mixed recording.
     const primary = matchesAction(best, c, true) && !rimGap && !c.panSource;
     const exactTurn = c.actHint === 'rotate' && recordedTurn(best);
@@ -2891,6 +2923,12 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // cannot answer for this one. The closest gesture is context only.
     let evidence = tentative || pointer || tabSwitch || c.symptoms.includes('jets-fringe') ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     const readings = {};
+    if (rimGap) {
+      // Keep the replay, coverage and verdict on the same nearby visit.
+      evidence = evidence.filter(e => e === best || (best.sess && e.sess === best.sess &&
+        e.ts >= n.ts - 30000 && e.ts - (e.dur || 0) <= n.ts + 30000));
+      best = peakRim(evidence) ?? best;
+    }
     if (c.settled.length) {
       // Delayed observations belong to this same page session only.
       const sameSession = e => e === best || (best.sess && e.sess === best.sess && e.decomposing === best.decomposing);
@@ -2959,7 +2997,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...(devKey === 'ipad' && (active(best) || (tabSwitch && visibleReading(best) && matchesAction(best, c))) &&
         ['M1', 'M4'].includes(best.devModel) &&
         matchesNamedView(best, c.viewParts, c.deviceSure) && { devModel: best.devModel }),
-      ...(surfaceOf(best) && best.mode && { mode: best.mode }),
+      ...((surfaceOf(best) || best.fullPattern) && best.mode && { mode: best.mode }),
+      ...(best.fullPattern && { fullPattern: true }),
       ...(best.decomposing && { decomposing: true }),
       ...(best.surfaceMixed ? { surfaceMixed: true } : surfaceOf(best) && { surfaceView: surfaceOf(best) }),
       viewParts: { sig: best.sig || null, print: best.print || null, chart: best.chart || null }, url: best.url || null,

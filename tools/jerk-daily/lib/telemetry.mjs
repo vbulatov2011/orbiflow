@@ -26,6 +26,7 @@ import { jetsBackground } from './jets-background.mjs';
 import { slimGeneratorMarks } from './generator-marks.mjs';
 import { panFields, countPan } from './pan-drift.mjs';
 import { drawingId, param, surfaceOf } from './surface-view.mjs';
+import { rimDetail, rimPrint } from './disc-rim.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { dayBounds, dayOf, pacific, expandHome } from './day.mjs';
@@ -464,7 +465,7 @@ function recordedView(r, ui, ep) {
   // Fullscreen replaces the pane name in mode. Carry the confirmed
   // Pattern identity through archive re-reads without treating a hidden
   // Surface tab, missing UI or an ambiguous tab boundary as a figure check.
-  if (!drawing && r.mode === 'full' && ['clocks', 'scrolls'].includes(print) &&
+  if (!drawing && r.mode === 'full' && rimPrint(print) &&
       !r.decomposing && param(url, 'tab') !== 'surface' &&
       ((pane === 'pattern' && (r.reason !== 'tab' || start)) ||
         (!pane && !r.urlHash && !r.startUrlHash && r.fullPattern === true))) {
@@ -802,6 +803,8 @@ export function slim(raw, config) {
     playing: !!r.playing,
   };
   Object.assign(ep, recordedView(r, ui, ep));
+  const rim = rimDetail(r, ep.print);
+  if (rim) ep.rimGap = rim;
   ep.view = viewKey(ep);
   ep.counted = countedSkips(ep, config).counted;
   return ep;

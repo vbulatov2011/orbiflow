@@ -12629,6 +12629,26 @@ the Jets', "Checked on the page that goes out").
 
 **Waiting for his look** on M4 iPad Chrome, [∗642 Clocks](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=clocks&v=0_-1.6257470437_0.4013664723_2.8979935651&eye=0.048_0.164_1_0.052).
 
+**Tue 15 Dec follow-up, Hub #179.** The daily tracker could lose a
+measured rim gap when Pattern went fullscreen or borrow a warning
+after switching prints. Keep the largest matched gap with its own
+resting width, affected fraction, sample count and scale. A missing
+width stays unknown. The replay and coverage now point to that same
+visit. A different drawing or Cut selection cannot supply a handle
+warning. The original jagged outline still needs its own evidence.
+
+- 0. Checked ordinary and confirmed fullscreen Pattern, split panes,
+  Clocks, Scrolls and Draw, supported gestures and print switches.
+- 1. Checked the two database projections and the saved archive.
+- 7. Blocked mixed drawings and unrelated selections. Older episodes
+  can still lack the pane that was visible when the check ran.
+- 8. No new reads or drawing work in the app.
+- 10. Verified a retained positive, a missing measurement, same-session
+  gesture matching and a return across modes. 299 focused checks passed.
+- 11. No physical devices or Safari. Scheduled device runs require new approval.
+
+**Waiting for his look** in the [private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes) for the M4 iPad view above.
+
 ## Mon 14 Dec 2026, 16:19, typed · Coordinate all Orbiflow work in Hub Discussion
 
 > For the future, make sure all the work is using the discussion tab of Orbiflow Hub to coordinate work across multiple agents. https://spacesheep.dev/@yaroslavvb/orbiflow-hub

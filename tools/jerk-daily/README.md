@@ -393,6 +393,10 @@ The headline at the top is the day in one line, for example
   probe, a peak ghosting score of at least 0.4, a soft or blurry grade, missing generator
   marks, or a surface or cut warning. Uneven movement during a drag, wheel gesture,
   zoom or animation appears under detector alerts even when the draw clock is regular.
+  For a moving gap at the disc rim, compare the gap in CSS pixels with the resting
+  reference from that same warning. The percentage describes the sampled arcs near the
+  top and bottom. The rest of the circumference and a jagged outline remain unchecked.
+  Fullscreen can supply a reading when the recording identifies the visible Pattern pane.
   A separate timing section shows pending skip counter updates, updates completed in
   a later episode and waits of at least 250 ms completed within one episode.
   Wheel and trackpad waits of at least 50 ms (three frame periods at 60 Hz)

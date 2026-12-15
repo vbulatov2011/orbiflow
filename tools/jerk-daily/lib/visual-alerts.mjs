@@ -7,6 +7,7 @@ import { fringeReading, handleAlert, matchingPops, tabReading, visibleReading, V
 import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
+import { describeRim, rimHit } from './disc-rim.mjs';
 import { surfaceAliasCounts, describeAliasCrops } from './surface-alias.mjs';
 import { slimPresentation, timingEvidence } from './presentation.mjs';
 import { describeClock, frameClockOf, lateStarts } from './frame-clock.mjs';
@@ -85,6 +86,8 @@ function signals(e) {
     if (kinds.has(key) && text) details.set(key, [details.get(key), text].filter(Boolean).join(' · '));
   };
   if (kinds.has('viewport-clip')) detailOf('viewport-clip', clipDetails(e.viewportClips));
+  if (rimHit(e)) detailOf('disc-rim-gap', describeRim(e));
+  else kinds.delete('disc-rim-gap');
   if (kinds.has('surface-faceting')) detailOf('surface-faceting', handleAlert(e));
   if (kinds.has('visual-stall') && Number.isFinite(e.playHold?.durationMs) && e.playHold.durationMs > 0)
     detailOf('visual-stall', 'Play held for ' + e.playHold.durationMs + ' ms');

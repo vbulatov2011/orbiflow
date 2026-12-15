@@ -575,6 +575,8 @@ test('a blocky shape stays geometric across a device aside (n-1214-212149)', () 
   assert.match(match.why, /3\.74 CSS px in episode 18240/);
   assert.doesNotMatch(match.why, /blur detector/);
   assert.equal(join(note, [other, wrongTab]).episodeId, undefined);
+  for (const patch of [{ surfaceView: 'roman' }, { surfaceView: 'boy' }, { surfaceMixed: true }])
+    assert.equal(join(note, [{ ...phone, ...patch }]).episodeId, undefined);
   assert.equal(join(note, [{ ...phone, frames: 0 }]).episodeId, undefined);
   assert.equal(join(note, [{ ...phone, sig: 'oo2' }]).episodeId, phone.id);
   assert.equal(join(note, [{ ...phone, anom: ['center-pixelated'] }]).caught, 'no');
@@ -748,6 +750,16 @@ test('a named Cut handle requires a jagged handle end on the selected cut', () =
   assert.equal(result.episodeId, 20);
   assert.equal(result.caught, 'yes');
   assert.match(result.why, /Episode 21 .*handle ends 2\/2/);
+  for (const mode of ['pattern', 'full']) {
+    const split = { ...late, mode, surfaceView: 'figure', vp: '1440x900' };
+    assert.equal(check(named, gesture, split).caught, 'yes');
+    assert.match(check(generic, gesture, split).why, /Episode 21 .*handle ends 2\/2/);
+    for (const selection of ['bB', null]) {
+      const wrong = check(generic, gesture, { ...split, cutBands: { ...handle, selection } });
+      assert.equal(wrong.caught, 'no');
+      assert.doesNotMatch(wrong.why, /handle ends 2\/2/);
+    }
+  }
   assert.equal(check(named, gesture, { ...late, url: 'k=o**&print=chain&s=bB&tab=surface' }).caught, 'no');
   for (const selection of ['bB', null])
     assert.equal(check(named, gesture, { ...late, cutBands: { ...handle, selection } }).caught, 'no');
@@ -775,6 +787,7 @@ test('upper-outline coverage belongs to the selected turn and requires a complet
   assert.equal(join(words, [hit]).caught, 'partly');
   for (const patch of [{ surfaceMixed: true }, { act: 'drag', acts: [] }, { surfaceView: 'roman' }, { hidden: true }]) {
     assert.doesNotMatch(join(words, [{ ...read, ...patch }]).why, /3\/4 crops read/);
+    assert.ok(['no', 'no-telemetry'].includes(join(words, [{ ...hit, ...patch }]).caught));
   }
   const levels = list => visualBaselines(list, cfg)[read.devKey].families.surfaceAlias;
   assert.equal(levels([legacy, noRead]).n, 0);
@@ -956,7 +969,7 @@ test('a moving disc strip and a jagged outline require separate evidence', () =>
 
 test('only motion on the matching disc can answer a rim gap complaint', () => {
   const event = { kind: 'disc-rim-gap', source: 'clocks' };
-  const hit = (id, extra = {}) => ep(id, { sig: '*642', print: 'clocks', mode: 'pattern', anomalies: [event], ...extra });
+  const hit = (id, extra = {}) => ep(id, { sig: '*642', print: 'clocks', mode: 'pattern', sessionId: 'same-visit', anomalies: [event], ...extra });
   const base = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
   for (const [primaryAction, words] of [['turn', 'turning'], ['drag', 'dragging'], ['wheel', 'scrolling'], ['play', 'playing']]) {
     const text = 'On star 642 Clocks I see a dark band on the inside edge of the disc while ' + words + '.';
@@ -977,7 +990,9 @@ test('only motion on the matching disc can answer a rim gap complaint', () => {
       { visualBaselines: base }).caught, 'no');
   }
   const text = 'A strip opens around the edge of the Poincaré disc while rotating.';
-  const seen = hit(9, { primaryAction: 'print-menu', print: 'scrolls' });
+  const seen = hit(9, { primaryAction: 'print-menu', actions: ['turn', 'print-menu'], print: 'scrolls', anomalies: [{ ...event, source: 'scrolls' }] });
+  assert.equal(join(text, [{ ...seen, acts: [] }], { visualBaselines: base }).caught, 'no-telemetry');
+  assert.notEqual(join(text, [hit(11, { print: 'scrolls' })], { visualBaselines: base }).caught, 'yes');
   assert.equal(join(text, [seen], { visualBaselines: base }).caught, 'yes');
   assert.equal(join(text, [hit(1, { print: 'jets' })], { visualBaselines: base }).caught, 'no');
 });

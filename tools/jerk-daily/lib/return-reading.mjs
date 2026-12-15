@@ -29,12 +29,16 @@ export const HANDLE_CHECK = 'handle outline measurement';
 export function gestureOf(n, original) {
   const actHint = n.hints.act;
   if (actHint === 'tc-tab') return { action: 'Time + Color switch', settled: true, matches: e => matchesAction(e, { actHint }) };
-  const { panSource } = classify(n.text);
+  const { panSource, symptoms } = classify(n.text);
+  // A rim warning can be recorded during a short gesture even when
+  // another action leads the window. Keep any pointer or route constraints.
+  const rim = symptoms.includes('disc-rim-gap');
+  if (rim && actHint === 'play') return { action: 'play', matches: e => matchesAction(e, { actHint, symptoms }) };
   // The speed control (play-rate) can change while the camera is still.
   if (actHint === 'play') return { action: 'play', matches: e => e.act === 'play' || (!e.act && e.playing === true) };
   if (original && ((actHint === 'rotate' && recordedTurn(original)) ||
       (actHint === 'pointer' && recordedTurn(original, true)))) {
-    const primary = recordedTurn(original, true);
+    const primary = !rim && recordedTurn(original, true);
     return { action: 'turn', matches: e => recordedTurn(e, primary) };
   }
   // The first action is the most recent tag, not necessarily the movement
@@ -55,7 +59,7 @@ export function gestureOf(n, original) {
       matches(e) {
         if (mixed && hasDrag(e) && (!e.dragResponseOnlyMs || e.dragInputs?.length)) return true;
         const next = wheels(e);
-        return next ? next.some(sameRoute) : matchesAction(e, { actHint: 'wheel' }, !mixed && original.act === 'wheel');
+        return next ? next.some(sameRoute) : matchesAction(e, { actHint: 'wheel' }, !rim && !mixed && original.act === 'wheel');
       },
     };
   }
@@ -65,7 +69,7 @@ export function gestureOf(n, original) {
   const action = panSource || (namedDrag || mouseMoved ? 'drag'
     : specific ? original.act : actHint === 'pointer' && mouse ? 'drag' : actHint);
   const c = { actHint: action, panSource };
-  const primary = !panSource && original && matchesAction(original, c, true);
+  const primary = !rim && !panSource && original && matchesAction(original, c, true);
   // A named mouse takes precedence even when the original predates pointer
   // traces. A drag with no recorded input cannot confirm a mouse gesture.
   const input = action === 'drag' && (mouse ? 'mouse'

@@ -61,6 +61,21 @@ export function sameSurface(a, b) {
   const key = surfaceGroup(a);
   return key !== 'mixed' && key === surfaceGroup(b);
 }
+
+export const patternPane = e => !e.surfaceMixed && !surfaceOnly(e) &&
+  (!e.mode || e.mode === 'pattern' || (e.mode === 'full' && e.fullPattern === true));
+
+// Fullscreen changes the mode without necessarily changing the drawing.
+// Only relax the mode for the detector whose pane has been identified.
+export function sameMeasuredPane(a, b, symptoms = [], { allowMissingMode = false } = {}) {
+  if (!sameSurface(a, b)) return false;
+  if (symptoms.includes('figure-loss') || symptoms.includes('disc-rim-gap'))
+    return patternPane(a) && patternPane(b);
+  if (a.mode === b.mode || (allowMissingMode && !b.mode)) return true;
+  const group = surfaceGroup(b);
+  return (group === 'cut' && symptoms.includes('cut-band')) ||
+    (['figure', 'cut'].includes(group) && (symptoms.includes('faceting') || symptoms.includes('surface-alias')));
+}
 export function surfaceLabel(e) {
   const key = surfaceGroup(e);
   return labels[key] || ({ cut: 'Cut', unfold: 'Unfold', zip: 'Zip', mixed: 'Multiple Surface drawings' })[key] || '';

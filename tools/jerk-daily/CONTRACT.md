@@ -460,10 +460,20 @@ scale. A nearby seam cannot answer for the selected gesture. An explicit seam re
 own detector, and a note saying the meter missed the artifact remains a miss.
 
 **Disc edge during motion.** A strip or gap along the inside of the Poincaré disc during motion matches
-the `disc-rim-gap` anomaly for Clocks and Scrolls in the recorded Pattern view. A brief movement may share
-an episode with other actions. A change in rim brightness, a seam, a skip or a generic pop cannot establish
+the `disc-rim-gap` anomaly for Clocks, Scrolls and Draw in the recorded Pattern view. A brief movement may
+share an episode with other actions. Keep a named gesture even when a menu was primary. Play requires
+the Play action itself. An explicit source must match the print. For figures and moving rim gaps,
+accept a fullscreen return only when the Pattern pane was identified. Keep the largest matched
+gap, its resting reference, sampled fraction, sample count and render scale together. The selected
+alert can replace a nearby gesture for replay only within 30 seconds on the same page session,
+device, build, browser and view. A change in rim brightness, a seam, a skip or a generic pop cannot establish
 a gap. Jagged edges and gaps at rest remain unmeasured. A note about both a moving gap and a jagged outline
 can therefore be at most `partly` caught.
+
+**Surface geometry.** A settled Cut sample can arrive after a pane change if the same Cut remains
+visible. Its sampled selection must agree with the reported cut even for a generic join complaint.
+A handle complaint requires a measured handle end. Handle faceting belongs to the Surface figure.
+An upper-outline risk belongs to the selected visible turn on that figure.
 
 **v3: ghosts** (DESIGN-v3 §7). The ghost family is v2's, with no new kind; what changes is what counts as a firing.
 - A sampled fluid overlay can also supply `generatorMarks`. Among motion samples with generators enabled, the
