@@ -12,7 +12,7 @@
   "src/fluid-domain-splats.js":       { "print":   0, "device":   0, "chart":   2 },
   "src/fluid-gl-cusps.js":            { "print":   0, "device":   2, "chart":   0 },
   "src/fluid-gl-step.js":             { "print":   0, "device":   5, "chart":   0 },
-  "src/fluid-gl.js":                  { "print":   0, "device":  18, "chart":   0 },
+  "src/fluid-gl.js":                  { "print":   0, "device":  16, "chart":   0 },
   "src/fluid-hyp-zoom-gl.js":         { "print":   0, "device":   4, "chart":   0 },
   "src/fluid-loop.js":                { "print":   5, "device":   5, "chart":   4 },
   "src/fluid-quality.js":             { "print":   0, "device":   0, "chart":   3 },

@@ -131,8 +131,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     });
   }
   const ctx = {
-    isPhone,
-    isTouch,
     BASE_SIM_RES,
     PRESSURE_ITERS,
     MAX_FOLD_STEPS,
@@ -186,10 +184,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   let multiscale = TUNING.multiscale;
   let seepRate = TUNING.seep, seepCap = TUNING.seepCap, seepReach = TUNING.seepReach;
   let drsScale = 1.0;
-  // (for the seam, further down: `ctx.dev` is the device as a view under the name that is set here. The name is set in
-  // two places, on the next line and where a GL context is read, and each makes the view with it.)
+  // Keep the engine's class and its device view together, both at startup and after GL initialization.
   let devView = null;
-  const viewedAs = (name) => { devView = deviceView(ctx, name); return name; };
+  const viewedAs = (name) => { devView = deviceView(devHead, name); return name; };
   let gpuClass = viewedAs(fluidPlan.classBeforeGl(devHead, { opts }));
   let lastRenderTier = 0;
   let emaFrameMs = 16.67;
@@ -1473,13 +1470,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     get perfHooks() { return perfHooks; },
     get spanSplat() { return spanSplat; }, get spanPressure() { return spanPressure; },
     get spanAdvect() { return spanAdvect; },
-    get hasParallelCompile() { return hasParallelCompile; }, get glGpuClass() { return glGpuClass; },
-    // THE SEAM (step 0 of the levers' wave): the device as views of src/device-profile.js, beside the names the engine
-    // has. `dev` is under the class the engine goes by (`viewedAs`, above); `devGl` under the class of its GL context;
-    // and the frame record has `devNow`, under the class of that frame (render, below). Each is the one frozen object
-    // of its two flags and its name, so nothing is made in a frame. Nothing reads them yet: a plan function
-    // (src/plan-*.js) is handed one as its `dev` when a lane moves a run of decision lines there.
-    get dev() { return devView; }, get devGl() { return deviceView(ctx, glGpuClass); },
+    get hasParallelCompile() { return hasParallelCompile; },
+    // A caller can override the engine's class (dev) or one frame's class (renderFrame.devNow).
+    // The GL context (devGl) and sphere solver always share the class read from the card.
+    // deviceView caches all three views by the same detector flags and their respective classes.
+    get dev() { return devView; }, get devGl() { return deviceView(devHead, glGpuClass); },
     get currentDomain() { return currentDomain; }, get domainSeq() { return domainSeq; },
     get renderCount() { return renderCount; }, get rendersSinceDomain() { return rendersSinceDomain; },
     get activeMovingTouch() { return activeMovingTouch; }, get gpuHot() { return gpuHot; },
@@ -1980,9 +1975,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderFrame.before = before;
         renderFrame.useBilinear = useBilinear;
         renderFrame.tierR = tierR;
-        // (the seam: the frame's view, and the old field, its class, which no module of the page reads any more and
-        // test/plan-rules.test.js still does; set in the order they were)
-        renderFrame.gpuClassNow = devNow.gpuClass; renderFrame.devNow = devNow;
+        renderFrame.devNow = devNow;
         renderFrame.activeDrs = activeDrs;
         renderFrame.zooming = zooming;
         renderFrame.playing = !!args.playing;
