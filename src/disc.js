@@ -517,6 +517,16 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return out;
   }
 
+  /**
+   * The frame's record: D.draw's own names that its four worlds read (drawBad, drawSphere, drawProjected, drawPlane,
+   * below them), kept by the disc and filled by each draw, so that a draw hands them on without making an object.
+   */
+  const f = {
+    G: null, lod: 0, drsTier: 0, fastLod: false, chart: '', uhpAngle: 0, isUhp: false, isKlein: false, isDisc: false,
+    dark: false, ground: '', ink: '', edge: '', isFluid: false, marksOff: false, effMotion: null, underPaint: null,
+    over: false, sc: null, n: 0, selC: null, selK: null, byF: null, chosen: false, conesShown: null, linesShown: null,
+    segsShown: null, glidesShown: null, idealShown: null, RIB: 0,
+  };
   D.draw = (o) => {
     lastUsedRimOnly = false;
     lastUnblurredMarks = false;
@@ -553,100 +563,15 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const activeChartKey = o.kind === 'S' ? D.sphereChart : o.kind === 'E' ? D.euclidChart : chart;
     const zoomShuts = !isFluid && !o.over && !o.captureSharp && (o.kind === 'H' || (o.kind === 'E' && D.euclidChart === 'plane'));
     const effMotion = withZoomStep(o.motion || null, zoomShuts, o.kind, activeChartKey, o.model || null);
+    f.G = G; f.lod = lod; f.drsTier = drsTier; f.fastLod = fastLod; f.chart = chart; f.uhpAngle = uhpAngle;
+    f.isUhp = isUhp; f.isKlein = isKlein; f.isDisc = isDisc; f.dark = dark; f.ground = ground; f.ink = ink;
+    f.edge = edge; f.isFluid = isFluid; f.marksOff = marksOff; f.effMotion = effMotion;
 
     // ---- Thurston bad orbifolds ('B'): lifted-cover holonomy obstruction diagram
-    if (o.kind === 'B') {
-      clearTags();
-      forgetDomain();
-      if (chainGL) chainGL.setVisible(false);
-      lastRenderPath = '2d';
-      c2RimKey = '';
-      lastPatScale = 1.0;
-      resetBaseCtx();
-      ctx = baseCtx;
-      spherePainter.paintBad(ctx, { o, W, H, cx, cy, Rpx, dark, ground, ink });
-      return;
-    }
+    if (o.kind === 'B') return drawBad(o, f);
 
     // ---- Spherical orbifolds ('S'): 3D globe (orthographic), Stereographic, or Peirce Quincuncial
-    if (o.kind === 'S') {
-      forgetDomain();
-      clearTags();
-      const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
-      const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
-      const setSphereShown = (ref) => {
-        shownRef = { off: marksOff, cones: marksOff ? null : ref && ref.cones, lines: null, segs: marksOff ? null : ref && ref.segs, glides: marksOff ? null : ref && ref.glides, ideal: null };
-        pendingMarkStats = null;
-        markStats = { n: {}, big: {}, dots: 0 };
-      };
-
-      if (!isFluid && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {
-        const isPhoneS = typeof window !== 'undefined' && (
-          (typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500) ||
-          (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500)
-        );
-        const drewSphereGL = chainGL.renderSphere({
-          o: { ...o, ground, edge, ink, mirrorInk: o.mirrorInk || mirrorInk(dark, false) },
-          canonScene: o.sphereCanonScene, viewS, W, H, dpr, cx, cy, Rpx, RpxBase,
-          sphereChart: D.sphereChart, peircePan: o.peircePan || D.peircePan, zoom: o.zoom || D.zoom,
-          motion: o.motion || null, isPhone: isPhoneS,
-        });
-        if (drewSphereGL) {
-          lastRenderPath = 'sphere-gl';
-          lastPatScale = 1.0;
-          const refSc = scS && scS.cones && scS.cones.length ? scS : o.sphereCanonScene;
-          const useViewOnRef = refSc === o.sphereCanonScene;
-          setSphereShown(refSc);
-          const Gs = D.sphereChart === 'globe' ? null : sphereGeom();
-          spherePainter.computeSphereGLMarkStats({ o, refSc, useViewOnRef, viewS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, marksOff, markStats });
-          if (o.sphereCommas && o.sphereCommas.polys) { commaStats.round = o.sphereCommas.polys.length; commaStats.plain = 0; }
-          const hasNamesS = !!(o.names && o.names.some(Boolean));
-          const sphereInfo = chainGL.blurInfo ? chainGL.blurInfo() : null;
-          const sphereBlurActive = !!(sphereInfo && sphereInfo.blurActive && sphereInfo.marksInTex !== false);
-          const skipMarksDraw = marksOff || sphereBlurActive;
-          lastUnblurredMarks = !!(!skipMarksDraw && sphereInfo && sphereInfo.blurActive);
-          if (skipMarksDraw && !hasNamesS) {
-            const needRim = D.sphereChart === 'projdisc' || D.sphereChart === 'lambert';
-            const sRimKey = needRim ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : `SGL|${W}|${H}|${dpr}`;
-            if (c2RimKey !== sRimKey) {
-              resetBaseCtx();
-              if (needRim) spherePainter.drawSphereDiscRim(baseCtx, cx, cy, Rpx, dark, D.sphereChart === 'projdisc');
-              c2RimKey = sRimKey;
-            }
-            return;
-          }
-          c2RimKey = '';
-          resetBaseCtx();
-          ctx = baseCtx;
-          spherePainter.paintSphereGLOverlay(ctx, { o, refSc, useViewOnRef, viewS, nS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, dark, ground, edge, ink, skipMarksDraw, hasNamesS, commaStats, markStats });
-          return;
-        }
-      }
-
-      if (chainGL) chainGL.setVisible(false);
-      lastRenderPath = '2d';
-      lastPatScale = 1.0;
-      // The globe (or projective/Lambert disc) turns under a fixed rim. When the print has its own canvas
-      // and no marks or names are visible, the rim (or empty overlay) is cached across frames.
-      const isDiscRimChart = D.sphereChart === 'globe' || D.sphereChart === 'projdisc' || D.sphereChart === 'lambert';
-      const rimKey = isDiscRimChart && isFluid && !o.fluidOverlaySkip && marksOff && !o.names?.some(Boolean)
-        ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';
-      if (rimKey && c2RimKey === rimKey) { setSphereShown(scS); return; }
-      c2RimKey = '';
-      resetBaseCtx();
-      ctx = baseCtx;
-      if (D.sphereChart !== 'globe') {
-        setSphereShown(scS);
-        spherePainter.paintSphereProjected(ctx, sphereGeom(), o, { ground, edge, ink, dark, isFluid, marksOff, commaStats, markStats });
-        c2RimKey = rimKey;
-        return;
-      }
-      if (isFluid && o.fluidOverlaySkip) return;
-      setSphereShown(scS);
-      spherePainter.paintSphereGlobe(ctx, { o, scS, viewS, nS, W, H, cx, cy, Rpx, collarWmax, dark, ground, edge, ink, isFluid, marksOff, commaStats, markStats });
-      c2RimKey = rimKey;
-      return;
-    }
+    if (o.kind === 'S') return drawSphere(o, f);
 
     // o.underPaint(ctx): a print that has a canvas of its own under this one, and no fluid (the Clocks,
     // clocks-view.js). While the picture moves it is asked to draw itself onto the pattern's canvas here, so that it
@@ -678,116 +603,232 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const idealShown = !marksOff ? sc.ideal || null : chosen && sc.ideal ? sc.ideal.filter((c) => selC.has(c.f)) : null;
     shownRef = { off: marksOff, cones: conesShown, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown };
     const RIB = o.ribbon || 0.075;
+    f.underPaint = underPaint; f.over = over; f.sc = sc; f.n = n; f.selC = selC; f.selK = selK; f.byF = byF;
+    f.chosen = chosen; f.conesShown = conesShown; f.linesShown = linesShown; f.segsShown = segsShown;
+    f.glidesShown = glidesShown; f.idealShown = idealShown; f.RIB = RIB;
 
-    if (o.kind === 'E' && D.euclidChart !== 'plane') {
-      clearTags();
-      const Ge = D.euclidGeom();
-      const hasAnyWeaveE = !!(o.weave && o.weave.length);
-      const hasAnyCollarE = !!(o.collar && o.collar.length);
-      const viewE = o.view || (o.model && o.model.st && o.model.st.view) || (sc && sc.view) || null;
-      const euclidBaseOpts = {
-        W, H, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, dark, ground, edge, ink,
-        mirrorInk: o.mirrorInk || null, ribbon: RIB,
-        euclidGeom: Ge, euclidChart: D.euclidChart, euclidSubtype: D.euclidSubtype,
-        view: viewE, scene: sc, byF, n, colors: o.colors, orders: o.orders || null,
-        markUnit: o.markUnit || null, selC, selK, mark: o.mark || null, marksOff,
-        conesShown, linesShown, segsShown, glidesShown,
-        collar: o.collar || NONE, commas: o.commas || null, weave: o.weave || null, woven: !!o.woven,
-        names: o.names || null, over,
-        preview: o.preview || null, cutInk: o.cutInk || null,
-        levelGap: o.levelGap || 0, lod,
-        markStats, commaStats,
-      };
-      let drewProjGL = false;
-      if (!isFluid && !over && !hasAnyWeaveE && (!hasAnyCollarE || canUseChainGL(o.collar)) && o.useDomainGL !== false) {
-        ensureDomainGLPass();
-        if (domainGLPass && domainGLPass.canRender && domainGLPass.render) {
-          const domProbe = buildDomOpts(o, {
-            W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', ground, edge, dark, ribbon: RIB,
-            byF, rims: sc.rims, colors: o.colors, selC, selK, n,
-            motion: o.motion || null, cones: conesShown, mark: null, ink, mirrorInk: o.mirrorInk || null,
-            funnels: null, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: null,
-            orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
-            gap: o.gap || 0.5, levelGap: o.levelGap || 0,
-            chart: D.euclidChart, euclidChart: D.euclidChart, euclidSubtype: D.euclidSubtype,
-            riemannView: D.riemannView, lpPanY: D.lpPanY, cellScale: D.cellScale,
-            uhpAngle: 0, lod, drsTier, sceneR: o.sceneR || 0, captureSharp: !!o.captureSharp,
-          });
-          if (domainGLPass.canRender(domProbe)) {
-            syncChainGLSize();
-            const domRes = domainGLPass.render(domProbe);
-            if (domRes && domRes.rendered) {
-              drewProjGL = true;
-              lastRenderPath = 'domain-gl';
-              lastDomainOpts = domProbe;
-              lastDomainInfo = domRes;
-              if (chainGL && chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();
-              if (chainGL && chainGL.setVisible) chainGL.setVisible(true);
-              const glCones = !!domRes.drewCones;
-              const glLines = !!(domRes.drewLines || domRes.drewOverlay);
-              const glSegs = !!(domRes.drewSegs || domRes.drewOverlay);
-              const hasNames = !!(o.names && o.names.some(Boolean));
-              const hasPreview = !!(o.preview && o.preview.a);
-              const hasRing = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
-              const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
-              const needRim = D.euclidChart === 'proj' || D.euclidChart === 'riemann';
-              if (glCones && glLines && glSegs && !hasNames && !hasPreview && !hasRing && !hasSelOverlay && !(marksOff && chosen)) {
-                const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${dark}|${D.zoom.toFixed(4)}`;
-                if (c2RimKey !== rimKey) {
-                  resetBaseCtx();
-                  if (needRim) strokeRim(baseCtx, cx, cy, Rpx, 1.3, dark);
-                  c2RimKey = rimKey;
-                }
-                if (o.commas && o.commas.polys) { commaStats.round = o.commas.polys.reduce((s, p) => s + (p ? p.length : 0), 0); commaStats.plain = 0; }
-                lastPatScale = 1.0; lastUsedRimOnly = false;
-                return;
-              }
-              c2RimKey = ''; lastPatScale = 1.0;
-              resetBaseCtx();
-              ctx = baseCtx;
-              drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid: false, overlayOnly: true, glDrewCones: glCones && !hasSelOverlay, glDrewLines: glLines, glDrewSegs: glSegs });
-              return;
-            }
-          }
-        }
-      }
-      if (!drewProjGL) {
-        forgetDomain();
-        lastRenderPath = '2d';
-        c2RimKey = '';
-        let patScale = 1.0;
-        // (underPaint: a print on a canvas of its own under this one, the Clocks, goes through the ring's blur with the marks)
-        const ringCanBlur = !!(D.euclidChart === 'ring' && (!isFluid || underPaint) && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());
-        // The arc through which the strip actually turns, including a whole turn whose chord would vanish.
-        const ringTravel = ringCanBlur ? Math.abs(2 * o.motion.X.k) * o.motion.open * ringOuterPx(Ge, viewE?.[5]) : 0;
-        if (ringTravel >= 1.5) {
-          patScale = underPaint ? prep2DPool(0, 0) : prep2DPool(lod, drsTier);
-          if (underPaint) underPaint(pat2dCtx);
-          drawEuclidProjected(pat2dCtx, { ...euclidBaseOpts, isFluid: !!underPaint, overlayOnly: false });
-          if (chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, travelPx: ringTravel, patScale })) {
-            resetBaseCtx();
-            if (chainGL.setVisible) chainGL.setVisible(true);
-            lastRenderPath = '2d-blur'; lastPatScale = patScale;
-            return;
-          }
-          if (underPaint) {
-            // (no blur after all: the picture that was made for it, the print in it, as it is)
-            if (chainGL) chainGL.setVisible(false);
-            lastPatScale = 1.0;
-            resetBaseCtx();
-            baseCtx.drawImage(pat2d, 0, 0, W, H);
-            return;
-          }
-        }
-        if (chainGL) chainGL.setVisible(false);
+    if (o.kind === 'E' && D.euclidChart !== 'plane') return drawProjected(o, f);
+    return drawPlane(o, f);
+  };
+
+  /** D.draw's world of a bad orbifold ('B'). Its lines as they stood in D.draw. */
+  function drawBad(o, f) {
+    const { dark, ground, ink } = f;
+    clearTags();
+    forgetDomain();
+    if (chainGL) chainGL.setVisible(false);
+    lastRenderPath = '2d';
+    c2RimKey = '';
+    lastPatScale = 1.0;
+    resetBaseCtx();
+    ctx = baseCtx;
+    spherePainter.paintBad(ctx, { o, W, H, cx, cy, Rpx, dark, ground, ink });
+    return;
+  }
+
+  /**
+   * D.draw's world of a spherical orbifold ('S'): the globe, the stereographic and Peirce's charts, the projective
+   * and equal-area discs. Its lines as they stood in D.draw.
+   */
+  function drawSphere(o, f) {
+    const { dark, ground, ink, edge, isFluid, marksOff } = f;
+    forgetDomain();
+    clearTags();
+    const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const nS = o.colors.length && o.names ? o.names.length : o.collar.length;
+    const setSphereShown = (ref) => {
+      shownRef = { off: marksOff, cones: marksOff ? null : ref && ref.cones, lines: null, segs: marksOff ? null : ref && ref.segs, glides: marksOff ? null : ref && ref.glides, ideal: null };
+      pendingMarkStats = null;
+      markStats = { n: {}, big: {}, dots: 0 };
+    };
+
+    if (!isFluid && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {
+      const isPhoneS = typeof window !== 'undefined' && (
+        (typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500) ||
+        (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500)
+      );
+      const drewSphereGL = chainGL.renderSphere({
+        o: { ...o, ground, edge, ink, mirrorInk: o.mirrorInk || mirrorInk(dark, false) },
+        canonScene: o.sphereCanonScene, viewS, W, H, dpr, cx, cy, Rpx, RpxBase,
+        sphereChart: D.sphereChart, peircePan: o.peircePan || D.peircePan, zoom: o.zoom || D.zoom,
+        motion: o.motion || null, isPhone: isPhoneS,
+      });
+      if (drewSphereGL) {
+        lastRenderPath = 'sphere-gl';
         lastPatScale = 1.0;
+        const refSc = scS && scS.cones && scS.cones.length ? scS : o.sphereCanonScene;
+        const useViewOnRef = refSc === o.sphereCanonScene;
+        setSphereShown(refSc);
+        const Gs = D.sphereChart === 'globe' ? null : sphereGeom();
+        spherePainter.computeSphereGLMarkStats({ o, refSc, useViewOnRef, viewS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, marksOff, markStats });
+        if (o.sphereCommas && o.sphereCommas.polys) { commaStats.round = o.sphereCommas.polys.length; commaStats.plain = 0; }
+        const hasNamesS = !!(o.names && o.names.some(Boolean));
+        const sphereInfo = chainGL.blurInfo ? chainGL.blurInfo() : null;
+        const sphereBlurActive = !!(sphereInfo && sphereInfo.blurActive && sphereInfo.marksInTex !== false);
+        const skipMarksDraw = marksOff || sphereBlurActive;
+        lastUnblurredMarks = !!(!skipMarksDraw && sphereInfo && sphereInfo.blurActive);
+        if (skipMarksDraw && !hasNamesS) {
+          const needRim = D.sphereChart === 'projdisc' || D.sphereChart === 'lambert';
+          const sRimKey = needRim ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : `SGL|${W}|${H}|${dpr}`;
+          if (c2RimKey !== sRimKey) {
+            resetBaseCtx();
+            if (needRim) spherePainter.drawSphereDiscRim(baseCtx, cx, cy, Rpx, dark, D.sphereChart === 'projdisc');
+            c2RimKey = sRimKey;
+          }
+          return;
+        }
+        c2RimKey = '';
         resetBaseCtx();
         ctx = baseCtx;
-        drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid, overlayOnly: false });
+        spherePainter.paintSphereGLOverlay(ctx, { o, refSc, useViewOnRef, viewS, nS, sphereChart: D.sphereChart, G: Gs, W, H, cx, cy, Rpx, dark, ground, edge, ink, skipMarksDraw, hasNamesS, commaStats, markStats });
         return;
       }
     }
 
+    if (chainGL) chainGL.setVisible(false);
+    lastRenderPath = '2d';
+    lastPatScale = 1.0;
+    // The globe (or projective/Lambert disc) turns under a fixed rim. When the print has its own canvas
+    // and no marks or names are visible, the rim (or empty overlay) is cached across frames.
+    const isDiscRimChart = D.sphereChart === 'globe' || D.sphereChart === 'projdisc' || D.sphereChart === 'lambert';
+    const rimKey = isDiscRimChart && isFluid && !o.fluidOverlaySkip && marksOff && !o.names?.some(Boolean)
+      ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';
+    if (rimKey && c2RimKey === rimKey) { setSphereShown(scS); return; }
+    c2RimKey = '';
+    resetBaseCtx();
+    ctx = baseCtx;
+    if (D.sphereChart !== 'globe') {
+      setSphereShown(scS);
+      spherePainter.paintSphereProjected(ctx, sphereGeom(), o, { ground, edge, ink, dark, isFluid, marksOff, commaStats, markStats });
+      c2RimKey = rimKey;
+      return;
+    }
+    if (isFluid && o.fluidOverlaySkip) return;
+    setSphereShown(scS);
+    spherePainter.paintSphereGlobe(ctx, { o, scS, viewS, nS, W, H, cx, cy, Rpx, collarWmax, dark, ground, edge, ink, isFluid, marksOff, commaStats, markStats });
+    c2RimKey = rimKey;
+    return;
+  }
+
+  /** D.draw's world of a flat surface in a chart other than the plane ('E'). Its lines as they stood in D.draw. */
+  function drawProjected(o, f) {
+    const { lod, drsTier, dark, ground, ink, edge, isFluid, marksOff } = f;
+    const { underPaint, over, sc, n, selC, selK, byF, chosen, conesShown, linesShown, segsShown, glidesShown, RIB } = f;
+    clearTags();
+    const Ge = D.euclidGeom();
+    const hasAnyWeaveE = !!(o.weave && o.weave.length);
+    const hasAnyCollarE = !!(o.collar && o.collar.length);
+    const viewE = o.view || (o.model && o.model.st && o.model.st.view) || (sc && sc.view) || null;
+    const euclidBaseOpts = {
+      W, H, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, dark, ground, edge, ink,
+      mirrorInk: o.mirrorInk || null, ribbon: RIB,
+      euclidGeom: Ge, euclidChart: D.euclidChart, euclidSubtype: D.euclidSubtype,
+      view: viewE, scene: sc, byF, n, colors: o.colors, orders: o.orders || null,
+      markUnit: o.markUnit || null, selC, selK, mark: o.mark || null, marksOff,
+      conesShown, linesShown, segsShown, glidesShown,
+      collar: o.collar || NONE, commas: o.commas || null, weave: o.weave || null, woven: !!o.woven,
+      names: o.names || null, over,
+      preview: o.preview || null, cutInk: o.cutInk || null,
+      levelGap: o.levelGap || 0, lod,
+      markStats, commaStats,
+    };
+    let drewProjGL = false;
+    if (!isFluid && !over && !hasAnyWeaveE && (!hasAnyCollarE || canUseChainGL(o.collar)) && o.useDomainGL !== false) {
+      ensureDomainGLPass();
+      if (domainGLPass && domainGLPass.canRender && domainGLPass.render) {
+        const domProbe = buildDomOpts(o, {
+          W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', ground, edge, dark, ribbon: RIB,
+          byF, rims: sc.rims, colors: o.colors, selC, selK, n,
+          motion: o.motion || null, cones: conesShown, mark: null, ink, mirrorInk: o.mirrorInk || null,
+          funnels: null, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: null,
+          orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
+          gap: o.gap || 0.5, levelGap: o.levelGap || 0,
+          chart: D.euclidChart, euclidChart: D.euclidChart, euclidSubtype: D.euclidSubtype,
+          riemannView: D.riemannView, lpPanY: D.lpPanY, cellScale: D.cellScale,
+          uhpAngle: 0, lod, drsTier, sceneR: o.sceneR || 0, captureSharp: !!o.captureSharp,
+        });
+        if (domainGLPass.canRender(domProbe)) {
+          syncChainGLSize();
+          const domRes = domainGLPass.render(domProbe);
+          if (domRes && domRes.rendered) {
+            drewProjGL = true;
+            lastRenderPath = 'domain-gl';
+            lastDomainOpts = domProbe;
+            lastDomainInfo = domRes;
+            if (chainGL && chainGL.invalidateSharpAnchor) chainGL.invalidateSharpAnchor();
+            if (chainGL && chainGL.setVisible) chainGL.setVisible(true);
+            const glCones = !!domRes.drewCones;
+            const glLines = !!(domRes.drewLines || domRes.drewOverlay);
+            const glSegs = !!(domRes.drewSegs || domRes.drewOverlay);
+            const hasNames = !!(o.names && o.names.some(Boolean));
+            const hasPreview = !!(o.preview && o.preview.a);
+            const hasRing = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
+            const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
+            const needRim = D.euclidChart === 'proj' || D.euclidChart === 'riemann';
+            if (glCones && glLines && glSegs && !hasNames && !hasPreview && !hasRing && !hasSelOverlay && !(marksOff && chosen)) {
+              const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${dark}|${D.zoom.toFixed(4)}`;
+              if (c2RimKey !== rimKey) {
+                resetBaseCtx();
+                if (needRim) strokeRim(baseCtx, cx, cy, Rpx, 1.3, dark);
+                c2RimKey = rimKey;
+              }
+              if (o.commas && o.commas.polys) { commaStats.round = o.commas.polys.reduce((s, p) => s + (p ? p.length : 0), 0); commaStats.plain = 0; }
+              lastPatScale = 1.0; lastUsedRimOnly = false;
+              return;
+            }
+            c2RimKey = ''; lastPatScale = 1.0;
+            resetBaseCtx();
+            ctx = baseCtx;
+            drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid: false, overlayOnly: true, glDrewCones: glCones && !hasSelOverlay, glDrewLines: glLines, glDrewSegs: glSegs });
+            return;
+          }
+        }
+      }
+    }
+    if (!drewProjGL) {
+      forgetDomain();
+      lastRenderPath = '2d';
+      c2RimKey = '';
+      let patScale = 1.0;
+      // (underPaint: a print on a canvas of its own under this one, the Clocks, goes through the ring's blur with the marks)
+      const ringCanBlur = !!(D.euclidChart === 'ring' && (!isFluid || underPaint) && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());
+      // The arc through which the strip actually turns, including a whole turn whose chord would vanish.
+      const ringTravel = ringCanBlur ? Math.abs(2 * o.motion.X.k) * o.motion.open * ringOuterPx(Ge, viewE?.[5]) : 0;
+      if (ringTravel >= 1.5) {
+        patScale = underPaint ? prep2DPool(0, 0) : prep2DPool(lod, drsTier);
+        if (underPaint) underPaint(pat2dCtx);
+        drawEuclidProjected(pat2dCtx, { ...euclidBaseOpts, isFluid: !!underPaint, overlayOnly: false });
+        if (chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, travelPx: ringTravel, patScale })) {
+          resetBaseCtx();
+          if (chainGL.setVisible) chainGL.setVisible(true);
+          lastRenderPath = '2d-blur'; lastPatScale = patScale;
+          return;
+        }
+        if (underPaint) {
+          // (no blur after all: the picture that was made for it, the print in it, as it is)
+          if (chainGL) chainGL.setVisible(false);
+          lastPatScale = 1.0;
+          resetBaseCtx();
+          baseCtx.drawImage(pat2d, 0, 0, W, H);
+          return;
+        }
+      }
+      if (chainGL) chainGL.setVisible(false);
+      lastPatScale = 1.0;
+      resetBaseCtx();
+      ctx = baseCtx;
+      drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid, overlayOnly: false });
+      return;
+    }
+  }
+
+  /**
+   * D.draw's world of the hyperbolic plane ('H') and of the flat plane ('E' in the plane). Its lines as they stood in
+   * D.draw.
+   */
+  function drawPlane(o, f) {
+    const { G, lod, drsTier, fastLod, chart, uhpAngle, isUhp, isKlein, isDisc, dark, ground, ink, edge, isFluid, marksOff, effMotion } = f;
+    const { underPaint, over, sc, n, selC, selK, byF, chosen, conesShown, linesShown, segsShown, glidesShown, idealShown, RIB } = f;
     let usedGL = false;
     let glWeave = false;
     let glCommas = false;
@@ -1070,7 +1111,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     }
     painter2D.paintOverlay(ctx, p2d, funnelArt);
-  };
+  }
 
   attachPatternGestures(
     canvas,
