@@ -22,7 +22,7 @@ import {
 } from './fluid-quality.js';
 import { so21StepToPSU, genLog, psuMaxTravel, eLog, eMaxTravelPx, buildPlaneLattice } from './vendor/motion/motion-60hz.js';
 import { FLOW_MAX_TAPS } from './chain-gl-shaders.js';
-import { resolveBlurPlan, TAP_PITCH_PX } from './chain-gl-geom.js';
+import { resolveBlurPlan, TAP_PITCH_PX, fillPlaneTapMats } from './chain-gl-geom.js';
 import { softEnd, exposureWeights } from './exposure.js';
 import {
   toColMajor3,
@@ -79,6 +79,7 @@ const CUSP_DYE_UNIFORMS = ['uCuspDye0', 'uCuspDye1', 'uCuspDye2', 'uCuspDye3'];
 
 // Pre-allocated scratch containers reused across render() frames (zero hot-path allocations).
 const invO21Scratch = new Float64Array(9);
+const planeJitStep = new Float64Array(4);   // (the plane pass's uJitStep, as fillPlaneTapMats leaves it)
 const _euclidProjScratch = [0, 0, 0];
 const _euclidProbes = [
   [0, 0],
@@ -1532,8 +1533,6 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const fu = fp.u;
       const flowTapsBuf = ctx.flowTapsBuf;
       const latMode = latticeE ? (latticeE.mode || 0) : 0;
-      const kx = flowXE.k || 0, br = flowXE.br || 0, bi = flowXE.bi || 0;
-      const pureTrans = Math.abs(kx) < 1e-6;
       const runPlanePass = (srcTexObj, dstFboObj, tau0, tau1, taps, srcLin, dstLin, jitterOn = false, softNow = 0) => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, dstFboObj);
         gl.useProgram(fp.prog);
@@ -1554,32 +1553,11 @@ export function renderEuclideanBranch(ctx, frame, out) {
         }
         gl.uniform1i(fu.uTaps, taps);
         gl.uniform2f(fu.uJit, jitterOn ? 1 : 0, jitterOn ? turnVal : 0);
+        // (the moments' maps, by the plane shutter's one rule, chain-gl-geom.js: no zoom here; the middle of each
+        //  moment's share unless the pixel's phase places it)
+        const pureTrans = fillPlaneTapMats(flowTapsBuf, planeJitStep, flowXE, tau0, tau1, taps, jitterOn ? 0.0 : 0.5, scaleE);
         gl.uniform1i(fu.uPureTrans, pureTrans ? 1 : 0);
-        const dt = (tau1 - tau0) / taps;
-        const jOff = jitterOn ? 0.0 : 0.5;
-        if (pureTrans) {
-          gl.uniform4f(fu.uJitStep, dt * br * scaleE, dt * bi * scaleE, 0, 0);
-          for (let j = 0; j < taps; j++) {
-            const tau = tau0 + (j + jOff) * dt;
-            const o4 = j * 4;
-            flowTapsBuf[o4] = 1; flowTapsBuf[o4 + 1] = 0;
-            flowTapsBuf[o4 + 2] = tau * br * scaleE;
-            flowTapsBuf[o4 + 3] = tau * bi * scaleE;
-          }
-        } else {
-          gl.uniform4f(fu.uJitStep, 2 * kx * dt, br, bi, dt);
-          for (let j = 0; j < taps; j++) {
-            const tau = tau0 + (j + jOff) * dt;
-            const th = 2 * kx * tau;
-            const cc = Math.cos(th), ss = Math.sin(th);
-            const A = Math.abs(th) > 1e-4 ? ss / th : 1 - (th * th) / 6;
-            const B = Math.abs(th) > 1e-4 ? (1 - cc) / th : 0.5 * th;
-            const o4 = j * 4;
-            flowTapsBuf[o4] = cc; flowTapsBuf[o4 + 1] = ss;
-            flowTapsBuf[o4 + 2] = tau * (br * A - bi * B);
-            flowTapsBuf[o4 + 3] = tau * (br * B + bi * A);
-          }
-        }
+        gl.uniform4f(fu.uJitStep, planeJitStep[0], planeJitStep[1], planeJitStep[2], planeJitStep[3]);
         gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
         bindTapLight(ctx, fu, taps, softNow);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
