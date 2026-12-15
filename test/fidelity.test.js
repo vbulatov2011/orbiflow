@@ -3310,6 +3310,7 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
     gl.getParameter = (p) => (p === 0x9246 ? 'Apple GPU' : (p === 0x0D33 ? 16384 : origGetParam(p)));
 
     let fluidMode = true;
+    let bloomLevels = 2, sceneReads = 0;
     let pendingTransitions = [];
     let curSphereView = [1, 0, 0, 0, 1, 0, 0, 0, 1];
     let lodStateNow = { reduced: false, scale: 1.0, ppt: 1.0, source: 'full', renderPath: 'sphere-gl' };
@@ -3350,8 +3351,8 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
         isPainting: () => false,
         isRunning: () => true,
         getGlContext: () => ({ gl, emptyVao: { id: 1 } }),
-        getSceneTex: () => ({ id: 42 }),
-        getFidelityMetrics: () => ({ ppt: 0.88, worstPpt: 0.88, simPpt: 4.1, wPx: 1024, hPx: 768, displayFilter: 'catmull', source: 'fluid-s' }),
+        getSceneTex: () => { sceneReads++; return { id: 42 }; },
+        getFidelityMetrics: () => ({ ppt: 0.88, worstPpt: 0.88, simPpt: 4.1, wPx: 1024, hPx: 768, bloomLevels, displayFilter: 'catmull', source: 'fluid-s' }),
         getGpuMetrics: () => ({ source: 'fluid-gl', gpuMs: 0, fboPasses: 27, drawCalls: 30, timerSupported: false, renderW: 1024, renderH: 768 }),
         consumeTransitions: () => pendingTransitions.splice(0, pendingTransitions.length),
         stats: () => ({ flowTaps: { effective: 16, passes: 2, jitter: false } }),
@@ -3436,6 +3437,18 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
       { blurNow: false, activeDraw: true, camAcc, cameraSnap: { sphereView: [1, 0, 0, 0, 1, 0, 0, 0, 1] } },
     );
     assert.ok(flushes >= 1, 'quality transition on tablet_high must flush PBO immediately');
+
+    // A direct-to-screen frame can leave the previous texture attached.
+    // The previous scene must not enter the next batch as a repeated frame.
+    assert.ok(sceneReads > 0);
+    const beforeDirect = sceneReads;
+    bloomLevels = 0;
+    tFrame += 16.67;
+    pf.afterFrameFidelity(
+      { t: tFrame, dtSec: 1 / 60, pace: { hz: 60, div: 1 } },
+      { blurNow: false, activeDraw: true, camAcc, cameraSnap: { sphereView: curSphereView } },
+    );
+    assert.equal(sceneReads, beforeDirect, 'a frame without bloom has no fresh scene texture');
 
     // Non-fluid view populates both fidPpt and simPpt from disc.lodState() and notes lod-switch transition
     fluidMode = false;
