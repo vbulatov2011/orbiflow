@@ -22,35 +22,93 @@ function nonnegative(card, key, previous) {
     ? Math.round(Number(card[key])) : previous;
 }
 
+// These rows are constructed once, never on the frame path. The initial
+// values are also the reset values at every episode boundary.
+const field = (read, initial = 0) => Object.freeze({ read, initial });
 export const FIELDS = Object.freeze({
-  fboPasses: peak,
-  drawCalls: peak,
-  simRes: positiveSize,
-  dyeRes: positiveSize,
-  childActive: (card, key, previous) => Boolean(card[key]) || previous,
-  childRes: nonnegative,
-  cuspCount: nonnegative,
-  bloomLevels: nonnegative,
-  shutTaps: (card, key, previous) => Math.max(previous, nonnegative(card, key, previous)),
-  renderW: positiveSize,
-  renderH: positiveSize,
+  fboPasses: field(peak),
+  drawCalls: field(peak),
+  simRes: field(positiveSize),
+  dyeRes: field(positiveSize),
+  childActive: field((card, key, previous) => Boolean(card[key]) || previous, false),
+  childRes: field(nonnegative),
+  cuspCount: field(nonnegative),
+  bloomLevels: field(nonnegative),
+  shutTaps: field((card, key, previous) => Math.max(previous, nonnegative(card, key, previous))),
+  renderW: field(positiveSize),
+  renderH: field(positiveSize),
 });
 const keys = Object.keys(FIELDS);
 
 function resetCard(values = {}) {
-  for (const key of keys) values[key] = key === 'childActive' ? false : 0;
+  for (const key of keys) values[key] = FIELDS[key].initial;
   return values;
 }
 
 function sampleCard(values, card) {
-  for (const key of keys) values[key] = FIELDS[key](card, key, values[key]);
+  for (const key of keys) values[key] = FIELDS[key].read(card, key, values[key]);
+}
+
+// The monitor reports cumulative counts. A smaller value begins a new
+// series, and a missing value must not move the cursor.
+function increment(cursor, key, raw) {
+  const next = Number(raw);
+  if (!Number.isFinite(next)) return 0;
+  const previous = next < cursor[key] ? 0 : cursor[key];
+  cursor[key] = Math.max(0, next);
+  return Math.max(0, next - previous);
+}
+
+// A painter may expose a cumulative total, a per-frame increment, or
+// both. Carry only its last total into the next episode. A device reset
+// can start a new series even without a source or view switch.
+function workCounter(hitKey, totalKey, fallbackKey) {
+  const previous = new Map();
+  let start = null, last = null, completed = 0, hits = 0;
+
+  function sample(card, source, switched) {
+    const hit = card[hitKey] ? (typeof card[hitKey] === 'number' ? card[hitKey] : 1) : 0;
+    if (hit > 0) hits += hit;
+    const raw = card[totalKey] !== undefined ? card[totalKey] : card[fallbackKey];
+    if (!Number.isFinite(Number(raw))) return;
+    const total = Math.max(0, Math.round(Number(raw)));
+    if (start === null) {
+      const prior = previous.get(source);
+      if (prior !== undefined) start = total >= prior ? prior : Math.max(0, total - hit);
+      else start = switched ? 0 : Math.max(0, total - hit);
+    } else if (total < start) {
+      start = Math.max(0, total - hit);
+    }
+    last = total;
+  }
+
+  function finishSource(source) {
+    if (last === null) return;
+    completed += Math.max(0, last - start);
+    previous.set(source, last);
+    start = last = null;
+  }
+
+  // Preserve the logger's fallback across source changes. Hits cover
+  // the entire episode when the final source has no cumulative reading.
+  function value() {
+    return completed + (last === null ? hits : Math.max(0, last - start));
+  }
+
+  function reset(source) {
+    finishSource(source);
+    completed = hits = 0;
+  }
+
+  return { sample, finishSource, value, reset };
 }
 
 // Timer samples can arrive after an episode ends. Cursors and cumulative
 // device counters persist per source, while the episode's readings reset.
 // Reuse the two buffers across resets. Only the populated prefix is read.
 export function createGpuEpisode() {
-  const prevTotalsBySource = new Map();
+  const programs = workCounter('compiledThisFrame', 'totalCompiles', 'compiles');
+  const targets = workCounter('fboAllocThisFrame', 'totalFboAllocs', 'fboAllocs');
   const gpuCursorBySource = new Map();
   const gpuSamples = new Float64Array(GPU_SAMPLE_CAP), gpuScratch = new Float64Array(GPU_SAMPLE_CAP);
   let gpuCount = 0, gpuHead = 0, gpuTotalSamples = 0, gpuMax = null, gpuP95Hint = null;
@@ -59,28 +117,6 @@ export function createGpuEpisode() {
   let lifetimeGpuMsMax = null, lifetimeGpuQueueMsMax = null;
   const card = resetCard();
   let hasGpuSample = false, timerSupported = false;
-  let startTotalCompiles = null, startTotalFboAllocs = null, lastTotalCompiles = null, lastTotalFboAllocs = null;
-  let compileHits = 0, fboAllocHits = 0, compilesAcc = 0, fboAllocsAcc = 0;
-
-  function commitCurrentSourceTotals() {
-    if (!gpuSourceKey) return;
-    const prev = prevTotalsBySource.get(gpuSourceKey) || {};
-    let nextComp = prev.compiles, nextAlloc = prev.fboAllocs;
-    if (lastTotalCompiles !== null) {
-      if (startTotalCompiles !== null) compilesAcc += Math.max(0, lastTotalCompiles - startTotalCompiles);
-      nextComp = lastTotalCompiles;
-    }
-    if (lastTotalFboAllocs !== null) {
-      if (startTotalFboAllocs !== null) fboAllocsAcc += Math.max(0, lastTotalFboAllocs - startTotalFboAllocs);
-      nextAlloc = lastTotalFboAllocs;
-    }
-    if (nextComp !== undefined || nextAlloc !== undefined) {
-      prevTotalsBySource.set(gpuSourceKey, {
-        ...(nextComp !== undefined ? { compiles: nextComp } : {}),
-        ...(nextAlloc !== undefined ? { fboAllocs: nextAlloc } : {}),
-      });
-    }
-  }
 
   function getOrCreateGpuCursor(srcKey) {
     let cur = gpuCursorBySource.get(srcKey);
@@ -104,12 +140,108 @@ export function createGpuEpisode() {
     if (gpuMax === null || ms > gpuMax) gpuMax = ms;
   }
 
+  // Both sample sequence and fence sequence can restart on context loss.
+  function sampleMonitor(gm, cur) {
+    const gGen = Number.isFinite(gm.gpuGeneration) ? gm.gpuGeneration : 0;
+    const fGen = Number.isFinite(gm.gpuFenceGen) ? gm.gpuFenceGen : (Number.isFinite(gm.gpuFenceGeneration) ? gm.gpuFenceGeneration : gGen);
+    if (cur.generation !== null && cur.generation !== gGen) {
+      cur.lastSampleSeq = 0; cur.startFrameSeq = 0; cur.lastFrameSeq = 0;
+      cur.lastMissing = 0; cur.lastDisjoint = 0; cur.lastTimedOut = 0;
+    }
+    cur.generation = gGen;
+    if (cur.fenceGen !== null && cur.fenceGen !== fGen) {
+      cur.lastFencePollSeq = -1; cur.lastFenceSeq = 0;
+    }
+    cur.fenceGen = fGen;
+    const prevFrameSeq = cur.lastFrameSeq;
+    if (Number.isFinite(gm.gpuFrameSeq) && gm.gpuFrameSeq > cur.lastFrameSeq) cur.lastFrameSeq = gm.gpuFrameSeq;
+
+    const lifeGMax = Number(gm.gpuMsMax);
+    if (Number.isFinite(lifeGMax) && lifeGMax > 0) lifetimeGpuMsMax = lifetimeGpuMsMax === null ? lifeGMax : Math.max(lifetimeGpuMsMax, lifeGMax);
+    const lifeQMax = Number(gm.lifetimeGpuQueueMsMax ?? gm.gpuQueueMsMax);
+    if (Number.isFinite(lifeQMax) && lifeQMax > 0) lifetimeGpuQueueMsMax = lifetimeGpuQueueMsMax === null ? lifeQMax : Math.max(lifetimeGpuQueueMsMax, lifeQMax);
+
+    if (typeof gm._readSamplesSince === 'function') {
+      const fresh = gm._readSamplesSince(cur.lastSampleSeq, cur.generation);
+      if (Array.isArray(fresh)) {
+        for (const s of fresh) {
+          if (!s) continue;
+          if (Number.isFinite(s.seq) && s.seq > cur.lastSampleSeq) cur.lastSampleSeq = s.seq;
+          const fromPriorWindow = Number.isFinite(s.sourceFrame) && s.sourceFrame > 0 && cur.startFrameSeq > 0 && s.sourceFrame <= cur.startFrameSeq;
+          const fromOtherSource = Boolean(s.source && gm.source && String(s.source) !== String(gm.source));
+          if (fromPriorWindow || fromOtherSource) gpuLateResults += 1;
+          else recordGpuTimerSample(Number(s.ms));
+        }
+      }
+    } else if (Number.isFinite(gm.gpuSampleSeq) && gm.gpuSampleSeq > cur.lastSampleSeq) {
+      cur.lastSampleSeq = gm.gpuSampleSeq;
+      const srcFrame = Number(gm.gpuSampleFrame ?? gm.gpuLastResultFrame);
+      const fromPriorWindow = Number.isFinite(srcFrame) && srcFrame > 0 && cur.startFrameSeq > 0 && srcFrame <= cur.startFrameSeq;
+      if (fromPriorWindow || (gm.gpuSampleSource && gm.source && gm.gpuSampleSource !== gm.source)) gpuLateResults += 1;
+      else recordGpuTimerSample(gpuTimerMs(gm));
+    }
+
+    gpuMissingResults += increment(cur, 'lastMissing', gm.gpuMissingResults);
+    gpuDisjointCount += increment(cur, 'lastDisjoint', gm.gpuDisjointCount);
+    gpuTimedOutResults += increment(cur, 'lastTimedOut', gm.gpuTimedOutResults);
+
+    const hasSeqCounters = Number.isFinite(gm.gpuFencePollSeq) || Number.isFinite(gm.gpuFenceSeq) || Number.isFinite(gm.gpuFrameSeq);
+    const pollAdvanced = Number.isFinite(gm.gpuFencePollSeq) && gm.gpuFencePollSeq > cur.lastFencePollSeq;
+    const fenceAdvanced = Number.isFinite(gm.gpuFenceSeq) && gm.gpuFenceSeq > cur.lastFenceSeq;
+    const frameAdvanced = Number.isFinite(gm.gpuFrameSeq) && gm.gpuFrameSeq > prevFrameSeq;
+    if (pollAdvanced || fenceAdvanced || frameAdvanced || (!hasSeqCounters && gpuQueueSamples === 0)) {
+      if (Number.isFinite(gm.gpuFencePollSeq)) cur.lastFencePollSeq = gm.gpuFencePollSeq;
+      if (Number.isFinite(gm.gpuFenceSeq)) cur.lastFenceSeq = gm.gpuFenceSeq;
+      if (gm.gpuQueueMs !== undefined && gm.gpuQueueMs !== null) {
+        const qMs = Number(gm.gpuQueueMs);
+        if (Number.isFinite(qMs) && qMs >= 0) {
+          gpuQueueSamples += 1;
+          if (gpuQueueMsMax === null || qMs > gpuQueueMsMax) gpuQueueMsMax = qMs;
+        }
+      }
+      const inFl = Number(gm.gpuInFlight);
+      if (Number.isFinite(inFl) && inFl > gpuInFlightMax) gpuInFlightMax = inFl;
+    }
+  }
+
+  // Older painters expose only the latest values. A peak left over
+  // from a previous episode is not another observation.
+  function sampleSnapshot(gm, cur) {
+    recordGpuTimerSample(gpuTimerMs(gm));
+    const gMax = Number(gm.gpuMsMax);
+    if (Number.isFinite(gMax) && gMax > 0) {
+      lifetimeGpuMsMax = lifetimeGpuMsMax === null ? gMax : Math.max(lifetimeGpuMsMax, gMax);
+      if (gMax > cur.lastLifetimeGpuMsMax) {
+        cur.lastLifetimeGpuMsMax = gMax;
+        if (gpuMax === null || gMax > gpuMax) gpuMax = gMax;
+      }
+    }
+    const gP95 = Number(gm.gpuMsP95);
+    if (Number.isFinite(gP95) && gP95 > 0 && (gpuP95Hint === null || gP95 > gpuP95Hint)) gpuP95Hint = gP95;
+    const qMs = Number(gm.gpuQueueMs);
+    if (gm.gpuQueueMs !== undefined && gm.gpuQueueMs !== null && Number.isFinite(qMs) && qMs >= 0) {
+      gpuQueueSamples += 1;
+      if (gpuQueueMsMax === null || qMs > gpuQueueMsMax) gpuQueueMsMax = qMs;
+    }
+    const qMax = Number(gm.gpuQueueMsMax);
+    if (Number.isFinite(qMax) && qMax > 0) {
+      lifetimeGpuQueueMsMax = lifetimeGpuQueueMsMax === null ? qMax : Math.max(lifetimeGpuQueueMsMax, qMax);
+      if (qMax > cur.lastLifetimeQueueMsMax) {
+        cur.lastLifetimeQueueMsMax = qMax;
+        gpuQueueSamples += 1;
+        if (gpuQueueMsMax === null || qMax > gpuQueueMsMax) gpuQueueMsMax = qMax;
+      }
+    }
+    const inFl = Number(gm.gpuInFlight);
+    if (Number.isFinite(inFl) && inFl > gpuInFlightMax) gpuInFlightMax = inFl;
+  }
+
   function sample(gm, viewSwitchedSinceInit = false) {
     if (!gm || typeof gm !== 'object') return null;
     const srcKey = gm.source ? String(gm.source).slice(0, 24) : '_default';
     if (hasGpuSample && gpuSourceKey && srcKey !== gpuSourceKey) {
-      commitCurrentSourceTotals();
-      startTotalCompiles = lastTotalCompiles = startTotalFboAllocs = lastTotalFboAllocs = null;
+      programs.finishSource(gpuSourceKey);
+      targets.finishSource(gpuSourceKey);
     }
     gpuSourceKey = srcKey;
     hasGpuSample = true;
@@ -122,144 +254,12 @@ export function createGpuEpisode() {
     if (gm.timerSupported !== undefined) timerSupported = Boolean(timerSupported || gm.timerSupported);
     else if ((Number(gm.gpuMs) || 0) > 0 || (Number(gm.gpuMsMax) || 0) > 0 || (Number(gm.gpuSampleSeq) || 0) > 0) timerSupported = true;
 
-    if (isMonitored) {
-      const gGen = Number.isFinite(gm.gpuGeneration) ? gm.gpuGeneration : 0;
-      const fGen = Number.isFinite(gm.gpuFenceGen) ? gm.gpuFenceGen : (Number.isFinite(gm.gpuFenceGeneration) ? gm.gpuFenceGeneration : gGen);
-      if (cur.generation !== null && cur.generation !== gGen) {
-        cur.lastSampleSeq = 0; cur.startFrameSeq = 0; cur.lastFrameSeq = 0;
-        cur.lastMissing = 0; cur.lastDisjoint = 0; cur.lastTimedOut = 0;
-      }
-      cur.generation = gGen;
-      if (cur.fenceGen !== null && cur.fenceGen !== fGen) {
-        cur.lastFencePollSeq = -1; cur.lastFenceSeq = 0;
-      }
-      cur.fenceGen = fGen;
-      const prevFrameSeq = cur.lastFrameSeq;
-      if (Number.isFinite(gm.gpuFrameSeq) && gm.gpuFrameSeq > cur.lastFrameSeq) cur.lastFrameSeq = gm.gpuFrameSeq;
-
-      const lifeGMax = Number(gm.gpuMsMax);
-      if (Number.isFinite(lifeGMax) && lifeGMax > 0) lifetimeGpuMsMax = lifetimeGpuMsMax === null ? lifeGMax : Math.max(lifetimeGpuMsMax, lifeGMax);
-      const lifeQMax = Number(gm.lifetimeGpuQueueMsMax ?? gm.gpuQueueMsMax);
-      if (Number.isFinite(lifeQMax) && lifeQMax > 0) lifetimeGpuQueueMsMax = lifetimeGpuQueueMsMax === null ? lifeQMax : Math.max(lifetimeGpuQueueMsMax, lifeQMax);
-
-      if (typeof gm._readSamplesSince === 'function') {
-        const fresh = gm._readSamplesSince(cur.lastSampleSeq, cur.generation);
-        if (Array.isArray(fresh)) {
-          for (const s of fresh) {
-            if (!s) continue;
-            if (Number.isFinite(s.seq) && s.seq > cur.lastSampleSeq) cur.lastSampleSeq = s.seq;
-            const fromPriorWindow = Number.isFinite(s.sourceFrame) && s.sourceFrame > 0 && cur.startFrameSeq > 0 && s.sourceFrame <= cur.startFrameSeq;
-            const fromOtherSource = Boolean(s.source && gm.source && String(s.source) !== String(gm.source));
-            if (fromPriorWindow || fromOtherSource) gpuLateResults += 1;
-            else recordGpuTimerSample(Number(s.ms));
-          }
-        }
-      } else if (Number.isFinite(gm.gpuSampleSeq) && gm.gpuSampleSeq > cur.lastSampleSeq) {
-        cur.lastSampleSeq = gm.gpuSampleSeq;
-        const srcFrame = Number(gm.gpuSampleFrame ?? gm.gpuLastResultFrame);
-        const fromPriorWindow = Number.isFinite(srcFrame) && srcFrame > 0 && cur.startFrameSeq > 0 && srcFrame <= cur.startFrameSeq;
-        if (fromPriorWindow || (gm.gpuSampleSource && gm.source && gm.gpuSampleSource !== gm.source)) gpuLateResults += 1;
-        else recordGpuTimerSample(gpuTimerMs(gm));
-      }
-
-      const rawMiss = Number(gm.gpuMissingResults);
-      if (Number.isFinite(rawMiss)) {
-        if (rawMiss < cur.lastMissing) cur.lastMissing = 0;
-        if (rawMiss > cur.lastMissing) { gpuMissingResults += (rawMiss - cur.lastMissing); cur.lastMissing = rawMiss; }
-      }
-      const rawDisj = Number(gm.gpuDisjointCount);
-      if (Number.isFinite(rawDisj)) {
-        if (rawDisj < cur.lastDisjoint) cur.lastDisjoint = 0;
-        if (rawDisj > cur.lastDisjoint) { gpuDisjointCount += (rawDisj - cur.lastDisjoint); cur.lastDisjoint = rawDisj; }
-      }
-      const rawTout = Number(gm.gpuTimedOutResults);
-      if (Number.isFinite(rawTout)) {
-        if (rawTout < cur.lastTimedOut) cur.lastTimedOut = 0;
-        if (rawTout > cur.lastTimedOut) { gpuTimedOutResults += (rawTout - cur.lastTimedOut); cur.lastTimedOut = rawTout; }
-      }
-
-      const hasSeqCounters = Number.isFinite(gm.gpuFencePollSeq) || Number.isFinite(gm.gpuFenceSeq) || Number.isFinite(gm.gpuFrameSeq);
-      const pollAdvanced = Number.isFinite(gm.gpuFencePollSeq) && gm.gpuFencePollSeq > cur.lastFencePollSeq;
-      const fenceAdvanced = Number.isFinite(gm.gpuFenceSeq) && gm.gpuFenceSeq > cur.lastFenceSeq;
-      const frameAdvanced = Number.isFinite(gm.gpuFrameSeq) && gm.gpuFrameSeq > prevFrameSeq;
-      if (pollAdvanced || fenceAdvanced || frameAdvanced || (!hasSeqCounters && gpuQueueSamples === 0)) {
-        if (Number.isFinite(gm.gpuFencePollSeq)) cur.lastFencePollSeq = gm.gpuFencePollSeq;
-        if (Number.isFinite(gm.gpuFenceSeq)) cur.lastFenceSeq = gm.gpuFenceSeq;
-        if (gm.gpuQueueMs !== undefined && gm.gpuQueueMs !== null) {
-          const qMs = Number(gm.gpuQueueMs);
-          if (Number.isFinite(qMs) && qMs >= 0) {
-            gpuQueueSamples += 1;
-            if (gpuQueueMsMax === null || qMs > gpuQueueMsMax) gpuQueueMsMax = qMs;
-          }
-        }
-        const inFl = Number(gm.gpuInFlight);
-        if (Number.isFinite(inFl) && inFl > gpuInFlightMax) gpuInFlightMax = inFl;
-      }
-    } else {
-      recordGpuTimerSample(gpuTimerMs(gm));
-      const gMax = Number(gm.gpuMsMax);
-      if (Number.isFinite(gMax) && gMax > 0) {
-        lifetimeGpuMsMax = lifetimeGpuMsMax === null ? gMax : Math.max(lifetimeGpuMsMax, gMax);
-        if (gMax > cur.lastLifetimeGpuMsMax) {
-          cur.lastLifetimeGpuMsMax = gMax;
-          if (gpuMax === null || gMax > gpuMax) gpuMax = gMax;
-        }
-      }
-      const gP95 = Number(gm.gpuMsP95);
-      if (Number.isFinite(gP95) && gP95 > 0 && (gpuP95Hint === null || gP95 > gpuP95Hint)) gpuP95Hint = gP95;
-      const qMs = Number(gm.gpuQueueMs);
-      if (gm.gpuQueueMs !== undefined && gm.gpuQueueMs !== null && Number.isFinite(qMs) && qMs >= 0) {
-        gpuQueueSamples += 1;
-        if (gpuQueueMsMax === null || qMs > gpuQueueMsMax) gpuQueueMsMax = qMs;
-      }
-      const qMax = Number(gm.gpuQueueMsMax);
-      if (Number.isFinite(qMax) && qMax > 0) {
-        lifetimeGpuQueueMsMax = lifetimeGpuQueueMsMax === null ? qMax : Math.max(lifetimeGpuQueueMsMax, qMax);
-        if (qMax > cur.lastLifetimeQueueMsMax) {
-          cur.lastLifetimeQueueMsMax = qMax;
-          gpuQueueSamples += 1;
-          if (gpuQueueMsMax === null || qMax > gpuQueueMsMax) gpuQueueMsMax = qMax;
-        }
-      }
-      const inFl = Number(gm.gpuInFlight);
-      if (Number.isFinite(inFl) && inFl > gpuInFlightMax) gpuInFlightMax = inFl;
-    }
+    if (isMonitored) sampleMonitor(gm, cur);
+    else sampleSnapshot(gm, cur);
 
     sampleCard(card, gm);
-
-    const prevTotals = prevTotalsBySource.get(srcKey);
-    const compHit = gm.compiledThisFrame ? (typeof gm.compiledThisFrame === 'number' ? gm.compiledThisFrame : 1) : 0;
-    if (compHit > 0) compileHits += compHit;
-    const rawTotalCompiles = gm.totalCompiles !== undefined ? gm.totalCompiles : gm.compiles;
-    if (Number.isFinite(Number(rawTotalCompiles))) {
-      const tc = Math.max(0, Math.round(Number(rawTotalCompiles)));
-      if (startTotalCompiles === null) {
-        if (prevTotals && Number.isFinite(prevTotals.compiles)) {
-          startTotalCompiles = tc >= prevTotals.compiles ? prevTotals.compiles : Math.max(0, tc - compHit);
-        } else {
-          startTotalCompiles = viewSwitchedSinceInit ? 0 : Math.max(0, tc - compHit);
-        }
-      } else if (tc < startTotalCompiles) {
-        startTotalCompiles = Math.max(0, tc - compHit);
-      }
-      lastTotalCompiles = tc;
-    }
-    const allocHit = gm.fboAllocThisFrame ? (typeof gm.fboAllocThisFrame === 'number' ? gm.fboAllocThisFrame : 1) : 0;
-    if (allocHit > 0) fboAllocHits += allocHit;
-    const rawTotalFboAllocs = gm.totalFboAllocs !== undefined ? gm.totalFboAllocs : gm.fboAllocs;
-    if (Number.isFinite(Number(rawTotalFboAllocs))) {
-      const ta = Math.max(0, Math.round(Number(rawTotalFboAllocs)));
-      if (startTotalFboAllocs === null) {
-        if (prevTotals && Number.isFinite(prevTotals.fboAllocs)) {
-          startTotalFboAllocs = ta >= prevTotals.fboAllocs ? prevTotals.fboAllocs : Math.max(0, ta - allocHit);
-        } else {
-          startTotalFboAllocs = viewSwitchedSinceInit ? 0 : Math.max(0, ta - allocHit);
-        }
-      } else if (ta < startTotalFboAllocs) {
-        startTotalFboAllocs = Math.max(0, ta - allocHit);
-      }
-      lastTotalFboAllocs = ta;
-    }
+    programs.sample(gm, srcKey, viewSwitchedSinceInit);
+    targets.sample(gm, srcKey, viewSwitchedSinceInit);
     return gm;
   }
 
@@ -278,21 +278,21 @@ export function createGpuEpisode() {
     }
     const fboPasses = Math.round(card.fboPasses);
     const drawCalls = Math.round(card.drawCalls);
-    const compiles = compilesAcc + ((lastTotalCompiles !== null && startTotalCompiles !== null) ? Math.max(0, lastTotalCompiles - startTotalCompiles) : compileHits);
-    const fboAllocs = fboAllocsAcc + ((lastTotalFboAllocs !== null && startTotalFboAllocs !== null) ? Math.max(0, lastTotalFboAllocs - startTotalFboAllocs) : fboAllocHits);
+    const compiles = programs.value();
+    const fboAllocs = targets.value();
     const hasQueueWindow = !zeroFrames && (gpuQueueSamples > 0 || gpuInFlightMax > 0);
     return {
       ...(gpuSource ? { source: gpuSource } : {}),
-      timerSupported: timerSupported,
+      timerSupported,
       gpuTimerSamples: gpuTotalSamples,
       gpuMsP50: round2OrNull(p50), gpuMsP95: round2OrNull(p95), gpuMsMax: round2OrNull(gpuMax),
       ...(hasQueueWindow ? { gpuQueueMsMax: gpuQueueMsMax !== null ? round2(gpuQueueMsMax) : 0, gpuInFlightMax: Math.round(gpuInFlightMax) } : {}),
       ...(lifetimeGpuMsMax !== null ? { lifetimeGpuMsMax: round2(lifetimeGpuMsMax) } : {}),
       ...(lifetimeGpuQueueMsMax !== null ? { lifetimeGpuQueueMsMax: round2(lifetimeGpuQueueMsMax) } : {}),
-      ...(gpuLateResults > 0 ? { gpuLateResults: gpuLateResults } : {}),
-      ...(gpuMissingResults > 0 ? { gpuMissingResults: gpuMissingResults } : {}),
-      ...(gpuDisjointCount > 0 ? { gpuDisjointCount: gpuDisjointCount } : {}),
-      ...(gpuTimedOutResults > 0 ? { gpuTimedOutResults: gpuTimedOutResults } : {}),
+      ...(gpuLateResults > 0 ? { gpuLateResults } : {}),
+      ...(gpuMissingResults > 0 ? { gpuMissingResults } : {}),
+      ...(gpuDisjointCount > 0 ? { gpuDisjointCount } : {}),
+      ...(gpuTimedOutResults > 0 ? { gpuTimedOutResults } : {}),
       fboPasses, drawCalls,
       fboPassesMax: fboPasses, drawCallsMax: drawCalls,
       simRes: card.simRes, dyeRes: card.dyeRes, childActive: card.childActive, childRes: card.childRes,
@@ -324,7 +324,8 @@ export function createGpuEpisode() {
   }
 
   function reset() {
-    commitCurrentSourceTotals();
+    programs.reset(gpuSourceKey);
+    targets.reset(gpuSourceKey);
     advanceGpuEpisodeBoundary();
     gpuCount = gpuHead = gpuTotalSamples = gpuQueueSamples = gpuInFlightMax = 0;
     gpuMax = gpuP95Hint = gpuQueueMsMax = null;
@@ -333,8 +334,6 @@ export function createGpuEpisode() {
     gpuSource = ''; gpuSourceKey = '';
     resetCard(card);
     hasGpuSample = timerSupported = false;
-    startTotalCompiles = lastTotalCompiles = startTotalFboAllocs = lastTotalFboAllocs = null;
-    compileHits = fboAllocHits = compilesAcc = fboAllocsAcc = 0;
   }
 
   return { sample, summary, range, reset };
