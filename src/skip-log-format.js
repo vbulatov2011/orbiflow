@@ -423,6 +423,12 @@ export function formatUiEventStep(op, detail, tNow, episodeStartMs) {
       if (detail[k] != null && detail[k] !== '') step[k] = String(detail[k]).slice(0, 64);
     }
     for (const k of ['from', 'to']) {
+      // Time + Color uses the empty string for a deliberate clear. A cut
+      // permutation can itself be valid, so never record just its prefix.
+      if (op === 'tc') {
+        if (typeof detail[k] === 'string' && detail[k].length < 48) step[k] = detail[k];
+        continue;
+      }
       if (detail[k] != null && detail[k] !== '') step[k] = typeof detail[k] === 'number' ? round3(detail[k]) : String(detail[k]).slice(0, 48);
     }
     for (const k of ['dir', 'v', 'ms', 'brushPx', 'x', 'y', 'firstFrameMs', 'events', 'maxGapMs', 'frames', 'actualMs', 'half1MaxDtMs', 'half2MaxDtMs', 'half2Frames', 'blurChanges', 'dirDeg', 'prevDirDeg', 'nextDirDeg', 'deltaDeg', 'tabReturnMs']) {

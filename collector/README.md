@@ -126,6 +126,24 @@ limit. The original counters remain valid but a replay may be partial. Full JSON
 the episode's `fidelity.ghostFrames`, `ghostSamples` and any `ghostLostDetail` flag.
 Zero samples or lost detail cannot establish a clean interval.
 
+## Motion inside Jets
+
+In the episode inspector, **Jets motion** separates camera input, solver time
+and movement in the picture. Version 1 of `diagnostics.jetMotion` also appears
+as `jetMotion` on compact rows. The print can be slow even at a steady 60 Hz.
+
+- `frames` and `wallMs` cover the active print. `clockMs` and `childClockMs`
+  count only intervals with an observed parent or zoom solver clock. Divide
+  each simulated time by its own observed time. An absent clock has no rate.
+- The page compares 16 patches from the scene texture about 100 ms apart
+  while the camera is still. At least three patches must match. `travelPx`
+  sums median distances. Multiply by 1000 and divide by `observedMs` for
+  CSS pixels per second. The samples themselves stay on the device.
+- Check the coverage. Flat regions, ambiguous matches and travel beyond the
+  search range can leave too few usable patches. `unmatchedPairs` counts
+  those comparisons. Only a matched pair can show a measured standstill.
+  Compare similar views, viscosity and zoom before judging the speed.
+
 ## During use
 
 The dashboard and the agent brief lead with `kpis.interaction`. The existing totals and tables keep every

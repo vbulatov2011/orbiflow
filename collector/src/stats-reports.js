@@ -1,6 +1,7 @@
 // stats-reports.js — summary aggregation, CSV/Markdown exports, and AI agent reports.
 
 import { cpuPressureCode } from './load-context.js';
+import { JET_MOTION_FIELDS, jetMotionSummary } from './jet-motion.js';
 import { interactionFromEpisodes } from './interaction.js';
 import { isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3 } from './stats-ingest.js';
 import { lookupApproxLocation } from './stats-geo.js';
@@ -1162,7 +1163,8 @@ export function episodesToCsv(episodes) {
     'dyeRes', 'drsScale', 'childActive', 'fps', 'hz', 'drawHz', 'pacerDiv',
     'handoverUsualMs', 'handoverMaxMs', 'frameWorkUsualMs', 'frameWorkMaxMs',
     'intervalP95Ms', 'intervalWorstMs', 'shownLatencyMs', 'maxShownLateMs', 'startUrlHash',
-    'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount', ...loadKeys, 'clientIp', 'clientLocation',
+    'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount', ...loadKeys,
+    ...JET_MOTION_FIELDS.map(k => 'jetMotion.' + k), 'clientIp', 'clientLocation',
   ];
   const lines = [headers.join(',')];
   for (const ep of episodes) {
@@ -1233,6 +1235,7 @@ export function episodesToCsv(episodes) {
       ep.viewSwitchMs ?? 0,
       ep.anomalyCount ?? 0,
       ...loadKeys.map(key => ep.loadContext?.[key] ?? ''),
+      ...JET_MOTION_FIELDS.map(k => ep.jetMotion?.[k] ?? ''),
       ep.clientIp || '',
       ep.clientLocation || '',
     ].map(csvCell).join(','));
@@ -1282,6 +1285,7 @@ export function buildExportMarkdown(summary, episodes, filters = {}) {
     .slice(0, 10).map(ep => formatAgentEpisode(ep, ''));
   appendObservations(lines, recent(ep => ep.anomalyCount || (ep.blankFrames && isDeltaBlankEpisode(ep))), false);
   appendObservations(lines, recent(ep => ep.pops), true);
+  appendJetMotion(lines, episodes);
 
   const worstEps = [...episodes]
     .sort((a, b) => b.skips - a.skips || b.maxDelayMs - a.maxDelayMs || b.ts - a.ts)
@@ -1604,6 +1608,7 @@ export function buildAgentReport({
         'pan-drift': 'Measured projection error after the requested camera step. driftPx gives magnitude, dxPx and dyPx give signed CSS-pixel components.',
         cadence: 'drag-cadence-jerk, wheel-cadence-jerk, motion-cadence-jerk and zoom-cadence-jerk flag uneven motion samples. They do not count missed display refreshes.',
         panDrift: 'Camera projection error of the gesture anchor after filtering, in CSS pixels. Samples include measured wheel and drag steps. Excluded steps are counted separately from frame skips.',
+        jetMotion: 'In diagnostics, simulated seconds per observed second are simMs / clockMs. The zoom solver has its own clock. Fixed-camera dye speed in CSS pixels per second is 1000 × travelPx / observedMs across matched pairs only. Missing coverage gives no rate.',
         gpuEstimatedSkips: 'Skips attributed to GPU work in both counts when there are no browser presentation times. This is part of the total. The viewer may see fewer skips.',
         gpuAttributedOnly: 'Every counted skip was attributed to GPU work. Absence of this flag alone says nothing about visibility.',
         by: 'Measurement mode: "shown" (Android Element Timing / SurfaceFlinger), "handover" (desktop draw-ahead handover timing), or "clock" (frame-clock interval).',
@@ -1845,6 +1850,19 @@ function observationBrief(an) {
   return parts.filter(Boolean).join(' ');
 }
 
+// A single report may appear in several lists. Never infer a Jets fault
+// from its frame cadence or silently substitute the duration of the visit.
+function appendJetMotion(lines, episodes) {
+  const unique = new Map();
+  for (const ep of episodes) if (ep.diagnostics?.jetMotion || ep.jetMotion) unique.set(ep.id, ep);
+  if (!unique.size) return;
+  lines.push('', '## Jets motion', '');
+  for (const ep of [...unique.values()].sort((a, b) => b.ts - a.ts).slice(0, 10)) {
+    const view = ep.view || ep;
+    lines.push(`- **#${ep.id}** · ${view.sig} · ${view.chart} · ${jetMotionSummary(ep.diagnostics?.jetMotion || ep.jetMotion)}`);
+  }
+}
+
 // Separate caps keep a quiet visual fault visible in a busy window.
 // Only include the measured samples, never suppressed near misses.
 function appendObservations(lines, episodes, pops) {
@@ -1934,6 +1952,9 @@ export function buildAgentMarkdown(report) {
 
   appendObservations(lines, report.recentAnomalyEpisodes, false);
   appendObservations(lines, report.recentPoppedEpisodes, true);
+  appendJetMotion(lines, [report.recentAnomalyEpisodes, report.recentPoppedEpisodes,
+    report.recentSkippedEpisodes, report.recentSlowEpisodes, report.recentIssueEpisodes,
+    report.worstEpisodes, report.worstPoppedEpisodes, report.worstGhostEpisodes].flat().filter(Boolean));
 
   if (report.recentSkippedEpisodes?.length) {
     lines.push('', '## Recent Skipped Episodes', '');

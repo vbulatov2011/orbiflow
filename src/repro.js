@@ -1,6 +1,7 @@
 // repro.js — dormant-until-requested episode replay runner & .repro-bar pill for Orbiflow.
 
 import { MAX_WHEEL_SAMPLES } from './skip-log-format.js';
+import { tcParse, tcText } from './tc-store.js';
 
 export const DEFAULT_API_ORIGIN = 'https://fn-telemetry.mathornament.workers.dev';
 
@@ -21,7 +22,7 @@ const menuButton = op => MENU_BUTTONS.get(op);
 export const SUPPORTED_REPRO_OPS = Object.freeze([
   ...SURFACE_CONTROLS,
   ...VIEW_ENTRY,
-  'cut-select', 'cut', 'fullscreen',
+  'cut-select', 'cut', 'fullscreen', 'tc',
   'drag', 'paint', 'surface-drag', 'surface-turn', 'wheel', 'zoom', 'zoom-pinch', 'slide', 'play', ...MENU_BUTTONS.keys(), 'idle', 'rest', 'ambient',
 ]);
 
@@ -877,6 +878,24 @@ export function createReproRunner(deps = {}) {
     return guest.isOpen() === open ? ok : unsupported;
   }
 
+  // The logger uses tc for both card presses and changes of assignment.
+  // The console setter clears on a failed parse. Only pass it a complete
+  // address value or an explicit clear. Older traces cut fields at 48.
+  function replayTc({ from = '', to, id, label }) {
+    const unsupported = { unsupported: true, target: 'pattern', reason: 'unavailable:tc' };
+    const valid = text => {
+      if (text === '') return true;
+      if (typeof text !== 'string' || text.length >= 48) return false;
+      const assignment = tcParse(text);
+      return assignment && tcText(assignment) === text;
+    };
+    if (id || label || from === to || !valid(from) || !valid(to)) return unsupported;
+    const current = deps.tc?.();
+    // Setting even the same assignment starts the fluid over.
+    if (current !== to && (current !== from || deps.tc(to) !== to)) return unsupported;
+    return { ok: true, target: 'pattern' };
+  }
+
   function replayCut(step, ep, trace) {
     const target = 'surface';
     const unsupported = { unsupported: true, target, reason: 'cut selection unavailable' };
@@ -1012,6 +1031,8 @@ export function createReproRunner(deps = {}) {
           stepRes = await replayZoomPinch(step);
         } else if (op === 'slide') {
           stepRes = await replaySlide(step);
+        } else if (op === 'tc') {
+          stepRes = replayTc(step);
         } else if (VIEW_ENTRY.has(op)) {
           // The logger puts the entry at t=0 and the address already
           // opens there. Re-applying the print would reset the motion.

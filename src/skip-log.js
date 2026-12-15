@@ -532,6 +532,7 @@ export function createSkipLogger(deps = {}) {
       episodeStartPerfMs = perfNow();
       loadContext.reset(episodeStartPerfMs);
       deps.panDrift?.reset();
+      deps.jetMotion?.reset();
       longTaskTotalMs = 0;
       for (const step of episodeTrace) if (step && entryTraceSteps.has(step)) step.t = 0;
     }
@@ -1125,6 +1126,7 @@ export function createSkipLogger(deps = {}) {
     episodeStartMs = now(); episodeStartPerfMs = perfNow(); episodeStartHash = nextHash || safeGetAddressHash();
     loadContext.reset(episodeStartPerfMs);
     deps.panDrift?.reset();
+    deps.jetMotion?.reset();
     longTaskTotalMs = 0;
     episodeTrace.length = episodeSwipes.length = recentActions.length = episodeTierEvents.length = episodeJsErrorMsgs.length = episodeExtraAnomalies.length = epPendingSkipEvents.length = epPendingSlowFrames.length = 0;
     openSwipe = null;
@@ -1592,6 +1594,8 @@ export function createSkipLogger(deps = {}) {
     });
     const drift = deps.panDrift?.snapshot();
     if (drift) diagnostics.panDrift = drift;
+    const jets = deps.jetMotion?.snapshot();
+    if (jets && view.print === 'jets') diagnostics.jetMotion = jets;
     // ui is the live UI at flush. The measurements belong to the view
     // being left, which can differ from that UI on a tab or guest change.
     if (view.surfaceView) diagnostics.surfaceView = view.surfaceView;

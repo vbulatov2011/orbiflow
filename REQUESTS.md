@@ -13714,6 +13714,28 @@ missing measurement against the selected episode. Principle 11 keeps its browser
 build and recording for another look. No device run or simulation change. The new
 measurement and the request to normalize speed by visible area remain open.
 
+**Tue 15 Dec, first measurement, Hub #173.** Jets now samples the scene while the camera
+is still. The inspector, compact reads, exports and daily note keep the displacement and
+how much time it covers. The samples stay local. The clock fields have zero coverage until
+the solver can report actual steps after the fluid refactor. No speed verdict or change
+to the simulation. A fresh recording on his original device is still needed.
+
+The saved recording now replays the Time + Color assignment and both wheel gestures.
+On the mini that replay recorded 88 skips and 3 pops in 383 frames. It cannot stand in
+for the original laptop. On a locally served build, Pixel 10 Chrome measured 2.632 CSS
+pixels over 199.9 ms in two matched pairs, with eight usable patches. Another pair in
+that window was unmatched. No automated run reached the collector.
+
+- Principle 0 checked sphere, flat and hyperbolic solvers and excluded moving cameras.
+- Principle 1 checked the inspector, compact and detailed records, exports and daily evidence.
+- Principle 4 checked 15 known WebGL translations at three pixel densities within 0.041 CSS px.
+- Principle 7 checked that incomplete assignments cannot silently clear the setting.
+- Principle 8 checked the two asynchronous read slots and their limit across episode resets.
+- Principle 9 checked inspector labels in Chromium at his laptop and Pixel 9 widths.
+- Principle 10 separated still, moving, unmeasurable and missing samples. The zoom check
+  for 4*2 still reports the known baseline pop. No new failures in the two focused sections.
+- Principle 11 keeps the original view open. M5 Chrome, Safari and the iPads were not tried.
+
 **Waiting for his look.** [× Jets in M5 Chrome](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=jets&visc=1&tc=c2.1_t2.1&v=0.2487456_0.5199442_0.8109169_0.1009821&eye=-0.057_-0.037_1_2.498)
 and [episode 18824](https://fn-telemetry.mathornament.workers.dev/api/episodes/18824?format=md).
 

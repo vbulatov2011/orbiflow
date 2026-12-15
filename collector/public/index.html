@@ -1253,11 +1253,11 @@
       color: var(--muted);
     }
 
-    #inspector-load, #inspector-pan, #inspector-cadence, #inspector-gpu-estimate {
+    #inspector-load, #inspector-pan, #inspector-cadence, #inspector-gpu-estimate, #inspector-jet-motion {
       font-size: 12px;
       overflow-wrap: anywhere;
     }
-    .cadence-key {
+    .cadence-key, #inspector-jet-motion .muted {
       font-size: 11px;
       color: var(--ink-2);
       margin-top: 4px;
@@ -3380,6 +3380,28 @@
       return Number.isFinite(x) ? (x > 0 ? '+' : '') + x : '?';
     }
 
+    function renderJetMotion(ep) {
+      const m = ep.diagnostics?.jetMotion || ep.jetMotion;
+      if (m?.v !== 1) return ['jets', 'fluid'].includes(ep.print)
+        ? '<section id="inspector-jet-motion" class="drawer-section"><h4>Jets motion</h4>Unmeasured in this episode.</section>' : '';
+      const rate = (amount, elapsed, samples, units) => {
+        if (!(samples > 0 && elapsed > 0 && Number.isFinite(amount) && amount >= 0)) return 'Unmeasured';
+        const value = amount / elapsed;
+        return Number.isFinite(value) ? Number(value.toPrecision(4)) + ' ' + units : 'Unmeasured';
+      };
+      const solver = (label, frames, ms, sim, steps) => `
+        <div><strong>${label}</strong> · ${rate(sim, ms, frames, 'simulated s/s')}
+          <div class="muted">${esc(frames)} frames · ${esc(ms)} ms observed · ${esc(steps)} steps</div></div>`;
+      return `<section id="inspector-jet-motion" class="drawer-section">
+        <h4>Jets motion · ${esc(m.solver)}</h4>
+        <div>${esc(m.frames)} active frames over ${esc(m.wallMs)} ms</div>
+        ${solver('Simulation', m.clockFrames, m.clockMs, m.simMs, m.steps)}
+        ${m.childFrames > 0 ? solver('Zoom solver', m.childFrames, m.childClockMs, m.childSimMs, m.childSteps) : ''}
+        <div><strong>Fixed-camera dye</strong> · ${rate(m.travelPx, m.observedMs / 1000, m.pairs, 'CSS px/s')}
+          <div class="muted">${esc(m.fixedFrames)} fixed frames · ${esc(m.pairs)} pairs over ${esc(m.observedMs)} ms · ${esc(m.unmatchedPairs)} unmatched · ${esc(m.patches)} patches</div></div>
+      </section>`;
+    }
+
     function renderPan(ep) {
       const pan = ep.diagnostics?.panDrift || ep.panDrift;
       if (pan?.v !== 1) return `<section id="inspector-pan" class="drawer-section">
@@ -4461,6 +4483,7 @@
         ${compact ? `<div class="sev-warn">Full trace unavailable. Showing the episode summary.</div>${popBadges(ep.popCauses)}` : ''}
         ${renderCadence(ep)}
         ${renderLoad(ep)}
+        ${renderJetMotion(ep)}
         ${renderPan(ep)}
         <div id="inspector-voice-context" class="drawer-section">
           <h4>Exact Screen Context (Voice-Note Triage)</h4>

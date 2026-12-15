@@ -3,7 +3,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTelemetryTransport } from '../src/skip-log-capture.js';
-import { SKIP_LOG_OUTBOX_KEY } from '../src/skip-log-format.js';
+import { SKIP_LOG_OUTBOX_KEY, formatUiEventStep } from '../src/skip-log-format.js';
+
+test('tc preserves a deliberate clear and never saves a partial assignment', () => {
+  const step = detail => formatUiEventStep('tc', detail, 100, 0);
+  assert.equal(step({ from: 't2.1', to: '' }).to, '');
+  assert.equal(step({ from: '', to: 'c2.1_t2.1' }).from, '');
+  assert.equal(step({ to: 'c2.1'.repeat(12) }).to, undefined);
+  assert.equal(step({ reason: 'open' }).to, undefined);
+});
 
 const bytes = str => Buffer.byteLength(str, 'utf8');
 const settle = () => new Promise(resolve => setImmediate(resolve));
@@ -83,6 +91,7 @@ test('UTF-8 byte limit applies to a lone report, and keeps totals and distinct d
     return { ok: bodies.length > 1, status: bodies.length === 1 ? 500 : 200 };
   } });
   const ep = entry('huge');
+  ep.diagnostics.jetMotion = { v: 1, pairs: 1, travelPx: 0, observedMs: 100 };
   ep.trace = Array.from({ length: 48 }, (_, i) => ({ op: 'mark', t: i, note: '🐏'.repeat(400) }));
   ep.skipEvents = Array.from({ length: 9 }, (_, i) => ({ t: i, kind: 'cpuJs' }));
   const full = JSON.stringify(ep);
@@ -91,6 +100,7 @@ test('UTF-8 byte limit applies to a lone report, and keeps totals and distinct d
   await settle();
   assert.ok(bytes(bodies[0]) <= 65536);
   const out = JSON.parse(bodies[0]);
+  assert.deepEqual(out.diagnostics.jetMotion, ep.diagnostics.jetMotion);
   for (const k of ['sealId', 'frames', 'skips', 'pops', 'anomalyCount', 'anomalies', 'popEvents']) assert.deepEqual(out[k], ep[k]);
   const trim = out.diagnostics.transportTrim;
   assert.equal(trim.reason, 'request');

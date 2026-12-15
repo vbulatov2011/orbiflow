@@ -7,6 +7,7 @@
 // they answer. Pure functions: the clock comes in as `now`, nothing is read or written.
 import { posix } from 'node:path';
 import { timingEvidence } from './presentation.mjs';
+import { hasJetMeasurements, jetMotionEvidence } from './jet-motion.mjs';
 import { episodeLoad, loadBreakdown } from './load-context.mjs';
 import { sameSurface, surfaceGroup, surfaceLabel } from './surface-view.mjs';
 import { dirtyBuild } from './builds.mjs';
@@ -1384,7 +1385,7 @@ function noteCandidate(n, summary, config, kind) {
   return {
     kind, devKey: n.devKey ?? null, view: n.view ?? null,
     url: noteUrl(n, summary),
-    title: simulation ? `${short} · measure fluid motion${where} (${at || 'time unknown'})`
+    title: simulation ? `${short} · ${hasJetMeasurements(n.jetMotion) ? 'compare' : 'measure'} fluid motion${where} (${at || 'time unknown'})`
       : linked ? `${short} · verify the ${what} reported at ${at || 'an unknown time'}${where}` : kind === 'detector'
       ? `${short}: make the instrument see the ${what} you noticed at ${at || 'an unknown time'}${where}; you said the meter missed it`
       : `${short}: the ${what} you noticed at ${at || 'an unknown time'}${where}, missed by the instruments`,
@@ -1635,7 +1636,9 @@ function promptFor(it, rank, summary, config) {
   const earlier = it.earlier ?? [];
   const kinds = [it.kind, ...it.also];
   const detector = kinds.includes('detector');
-  const simulation = notes.some(n => n.symptoms?.includes('simulation-speed'));
+  const simulationNotes = notes.filter(n => n.symptoms?.includes('simulation-speed'));
+  const simulation = simulationNotes.length > 0;
+  const measured = simulation && simulationNotes.every(n => hasJetMeasurements(n.jetMotion));
   const missed = detector || kinds.includes('missed-note');
   const cat = notes[0]?.category === 'visual' ? 'visual fault' : 'jerk';
   const sig = it.view ? String(it.view).split(' · ')[0] : null;
@@ -1643,7 +1646,7 @@ function promptFor(it, rank, summary, config) {
   const act = androidAct(notes[0]);
   const index = Array.isArray(summary.requests) ? summary.requests : null;
   const linked = missed && notes[0] && linkedChange(notes[0], summary);
-  const what = simulation ? `Measure the motion of the fluid in ${view} on the ${label}. ${linked || ''}`.trim() :
+  const what = simulation ? `${measured ? 'Compare' : 'Measure'} the motion of the fluid in ${view} on the ${label}. ${linked || ''}`.trim() :
     linked ? `Verify the reported ${cat} on the ${label} in ${view}. ${linked}` :
     it.kind === 'load-check' ? `Repeat ${view} on the ${label} under lower CPU pressure before calling this a regression.`
     : detector
@@ -1714,7 +1717,10 @@ function promptFor(it, rank, summary, config) {
   }
   if (simulation) {
     steps.push('Restore the view and viscosity. Hold the camera still, then repeat the gesture. ' + replay + '.');
-    steps.push('Record simulated time advanced per wall second and measure dye displacement in CSS pixels per second with the camera fixed. Compare the same print and settings across charts, zoom levels and display sizes.');
+    steps.push(measured
+      ? 'Compare the recorded solver and fixed-camera dye rates against a reference run. Check how much time each reading covers. Compare one solver at a time and keep zoom solver readings separate.'
+      : 'Record simulated time advanced per wall second and measure dye displacement in CSS pixels per second with the camera fixed. Keep gaps unmeasured and report the zoom solver separately.');
+    steps.push('Compare the same print and settings across charts, zoom levels and display sizes.');
     steps.push('Report frame skips and input timing separately. Neither establishes the speed of the fluid. Verify the measurement against the images before changing the simulation. ' + gate);
     steps.push(telemetryEnds);
   } else if (detector) {
@@ -1820,6 +1826,7 @@ export function fixQueue(summary, config) {
     for (const id of it.noteIds) {
       const n = noteById(summary, id);
       if (n?.presentation) it.evidence.push(`Episode ${n.episodeId}. ${timingEvidence(n.presentation)}`);
+      if (n?.jetMotion) it.evidence.push(`Episode ${n.episodeId}. ${jetMotionEvidence(n.jetMotion)}`);
       if (n?.loadContext) it.evidence.push(`Episode ${n.episodeId}. ${episodeLoad(n.loadContext)}`);
     }
     for (const e of [buildsLine(d, d?.label ?? it.devKey), offMainLine(d, d?.label ?? it.devKey)]) if (e && !it.evidence.includes(e)) it.evidence.push(e);

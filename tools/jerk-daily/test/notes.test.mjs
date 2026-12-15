@@ -76,6 +76,22 @@ test('slow simulation and fast camera motion are separate from a wheel or frame 
   }
 });
 
+test('simulation speed needs a reference even when solver and dye are both measured', () => {
+  const m = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-motion.json'), 'utf8'));
+  const text = 'Feedback for Orbiflow. The fluid moves too slowly. The meter missed it.';
+  const joined = jetMotion => join1(text, [ep('m5', T(12, 0), { id: 11, jetMotion })]);
+  const n = joined(m);
+  assert.equal(n.caught, 'no');
+  assert.equal(n.episodeId, 11);
+  assert.deepEqual(n.jetMotion, m);
+  assert.match(n.why, /reference run/);
+  assert.doesNotMatch(n.why, /unmeasured|recording lacks/);
+  assert.match(joined({ ...m, pairs: 0 }).why, /dye speed was unmeasured/);
+  assert.match(joined({ ...m, clockMs: 0 }).why, /solver speed was unmeasured/);
+  assert.match(joined({ ...m, childClockMs: 0 }).why, /zoom solver speed was unmeasured/);
+  assert.match(joined({ ...m, solver: 'mixed' }).why, /one solver at a time/);
+});
+
 test('an explicit overcount needs the same symptom at two different reported rates', () => {
   const words = "Feedback to Orbiflow. I'm looking at 248, zooming in, and I'm seeing occasional skips. The counter is seeing a lot of skips, but actually I'm only seeing a skip every couple of seconds.";
   const e = ep('m5', T(12, 0), { id: 18901, sig: '248', chart: 'uhp', act: 'wheel', acts: ['wheel'],

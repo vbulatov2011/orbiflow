@@ -4637,6 +4637,67 @@ test('disc-rim-gap preserves the Clocks rim measurement on compact and detail re
   }
 });
 
+test('Jets motion keeps solver, zoom and matched dye time separate across compact, detail and export reads', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const base = { app: 'orbiflow', deviceId: 'jets-browser', sessionId: 'jets', sig: 'x', print: 'jets',
+    kind: 'S', chart: 'projdisc', frames: 342, durationMs: 5600, primaryAction: 'wheel' };
+  const partial = { v: 1, solver: 'sphere', frames: 120, wallMs: 2000,
+    clockFrames: 60, clockMs: 1000, simMs: 250, steps: 128,
+    childFrames: 30, childClockMs: 400, childSimMs: 200, childSteps: 30,
+    fixedFrames: 22, pairs: 3, unmatchedPairs: 2, observedMs: 250, travelPx: 5, patches: 36 };
+  const zero = { ...partial, solver: 'flat', simMs: 0, steps: 0, travelPx: 0,
+    childFrames: 0, childClockMs: 0, childSimMs: 0, childSteps: 0 };
+  const missing = { ...zero, solver: 'hyperbolic', clockFrames: 0, clockMs: 0,
+    pairs: 0, observedMs: 0, patches: 0, unmatchedPairs: 4 };
+  const mixed = { ...partial, solver: 'mixed', childClockMs: 0, childSimMs: 0, travelPx: 1 };
+  const reports = [partial, zero, missing, mixed, undefined, { ...partial, v: 2 },
+    { ...partial, solver: 'other' }, { ...partial, clockMs: 2200 }, { ...partial, steps: -1 },
+    { ...partial, fixedFrames: 3 }, { ...partial, travelPx: null }, { ...partial, simMs: '0' },
+    { ...partial, pairs: 1.5 }, { ...partial, observedMs: undefined }];
+  const reply = await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes: reports.map((m, i) => ({
+      ...base, ts: now - 1000 * (i + 1), skips: i === 0 ? 5 : 0,
+      trace: [{ op: 'tc', from: 'c2.1_t2.1', to: '' }, { op: 'tc', to: 't2.1'.repeat(15) }],
+      diagnostics: { jetMotion: m && { ...m, extra: 'discard' } },
+    })) }),
+  });
+  assert.equal(reply.status, 200);
+  const { ids } = await reply.json();
+  assert.equal(ids.length, reports.length);
+  const read = async path => (await callApi(worker, env, path)).json();
+  const text = async path => (await callApi(worker, env, path)).text();
+  const compact = (await read('/api/episodes?compact=1')).episodes;
+  const exported = (await read('/api/export')).episodes;
+  for (const [i, id] of ids.entries()) {
+    const expected = i < 4 ? reports[i] : undefined;
+    const detail = await read('/api/episodes/' + id);
+    assert.deepEqual(detail.diagnostics.jetMotion, expected);
+    assert.equal(detail.trace[0].from, 'c2.1_t2.1');
+    assert.equal(detail.trace[0].to, '');
+    assert.equal(detail.trace[1].to, undefined);
+    for (const ep of [detail, compact.find(e => e.id === id), exported.find(e => e.id === id)]) {
+      assert.deepEqual(ep.jetMotion, expected);
+      assert.equal(ep.skips, i === 0 ? 5 : 0);
+      assert.equal(ep.anomalyCount, 0);
+    }
+  }
+  const markdown = i => text('/api/episodes/' + ids[i] + '?format=md');
+  assert.match(await markdown(0), /0\.25 simulated s\/s .*zoom solver 0\.5 simulated s\/s .*fixed-camera dye 20 CSS px\/s .*3 pairs over 250 ms, 2 unmatched/);
+  assert.match(await markdown(1), /0 simulated s\/s .*fixed-camera dye 0 CSS px\/s/);
+  assert.match(await markdown(2), /unmeasured .*fixed-camera dye unmeasured/);
+  assert.match(await markdown(3), /zoom solver unmeasured/);
+  assert.doesNotMatch(await markdown(4), /Jets motion/);
+  const csv = await text('/api/export?format=csv');
+  assert.match(csv, /jetMotion\.clockMs/);
+  assert.match(csv, /,1,sphere,120,60,128,/);
+  assert.deepEqual((await read('/agent.json')).recentSkippedEpisodes[0].diagnostics.jetMotion, partial);
+  for (const path of ['/agent.md', '/api/export?format=md']) {
+    const report = await text(path);
+    assert.match(report, /## Jets motion/);
+    assert.equal(report.match(/fixed-camera dye 20 CSS px\/s/g)?.length, 1);
+  }
+});
+
 test('pan-drift distinguishes measured, excluded and unknown coverage on compact, detail and report reads', async () => {
   const now = 1796700000000;
   const { worker, env } = makeTestEnv(now);

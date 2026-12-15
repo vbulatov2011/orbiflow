@@ -13,6 +13,7 @@ import {
   annotateAttended, basisOf, watched, hasHand, isHandAct, NOT_HAND, ATTENDED_WINDOW_MS, sessionKey, sessionKeyOf,
   otherWindowStats, attendedPart, hostClass, HOSTS, drawingMs, LONG_SPAN_MS, isZeroSkipSlow,
 } from '../lib/telemetry.mjs';
+import { sanitizeJetMotion } from '../../../collector/src/jet-motion.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -24,6 +25,27 @@ const fixture = JSON.parse(readFileSync(join(ROOT, 'fixtures', 'telemetry-sample
 const DATE = '2026-12-10';
 const rawById = (id) => fixture.episodes.find((e) => e.id === id);
 const slims = () => fixture.episodes.map((e) => slim(e, config)).sort((a, b) => a.ts - b.ts);
+
+test('Jets v1 survives export, compact and stored rows with only the collector fields', () => {
+  const m = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-motion.json'), 'utf8'));
+  for (const solver of ['sphere', 'flat', 'hyperbolic', 'mixed']) {
+    const jetMotion = { ...m, solver, extra: 'discard' };
+    const clean = sanitizeJetMotion(jetMotion);
+    assert.deepEqual(clean, { ...m, solver });
+    const stored = slim({ diagnostics: { jetMotion } }, config);
+    assert.deepEqual(stored.jetMotion, clean);
+    assert.deepEqual(slim({ jetMotion }, config).jetMotion, clean);
+    assert.deepEqual(slim(stored, config).jetMotion, clean);
+  }
+  for (const invalid of [{ v: 2 }, { solver: 'unknown' }, { clockFrames: 61 }, { clockMs: 1001 },
+    { childFrames: 61 }, { childClockMs: 1001 }, { fixedFrames: 61 }, { unmatchedPairs: 37 },
+    { patches: 0.5 }, { travelPx: -1 }, { observedMs: Infinity }, { steps: 100000001 },
+    { simMs: 1000000001 }, ...Object.keys(m).map(k => ({ [k]: undefined }))]) {
+    const jetMotion = { ...m, ...invalid };
+    assert.equal(sanitizeJetMotion(jetMotion), null);
+    assert.equal(slim({ jetMotion }, config).jetMotion, undefined);
+  }
+});
 
 test('retain only browser input types attached to moving drags', () => {
   const trace = [

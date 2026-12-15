@@ -1,0 +1,6 @@
+{
+  "v": 1, "solver": "sphere", "frames": 60, "wallMs": 1000,
+  "clockFrames": 24, "clockMs": 400, "simMs": 300, "steps": 36,
+  "childFrames": 15, "childClockMs": 250, "childSimMs": 125, "childSteps": 15,
+  "fixedFrames": 40, "pairs": 4, "unmatchedPairs": 2, "observedMs": 200, "travelPx": 2.5, "patches": 12
+}

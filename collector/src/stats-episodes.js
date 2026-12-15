@@ -20,6 +20,7 @@ import {
   sanitizeStr,
 } from './stats-ingest.js';
 import { sanitizeLoadContext, cpuPressureCode } from './load-context.js';
+import { sanitizeJetMotion, jetMotionSummary } from './jet-motion.js';
 import { lookupApproxLocation } from './stats-geo.js';
 
 export const GH_BASE_CUT = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html';
@@ -218,7 +219,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"inputToHandoffMs"%' OR diagnostics_json LIKE '%"inputToShownMs"%'
          OR diagnostics_json LIKE '%"skipBreakdown"%' OR diagnostics_json LIKE '%"loadContext"%'
          OR diagnostics_json LIKE '%"panDrift"%' OR diagnostics_json LIKE '%"transportTrim"%'
-         OR diagnostics_json LIKE '%"surfaceView"%'
+         OR diagnostics_json LIKE '%"surfaceView"%' OR diagnostics_json LIKE '%"jetMotion"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -246,7 +247,8 @@ export const COMPACT_EPISODE_SELECT = `
            '$.loadContext',
            '$.panDrift',
            '$.transportTrim',
-           '$.surfaceView'
+           '$.surfaceView',
+           '$.jetMotion'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -504,12 +506,19 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (trim) base.transportTrim = trim;
         const drawing = sanitizeSurfaceView(d[22]);
         if (drawing) base.surfaceView = drawing;
+        const jetMotion = sanitizeJetMotion(d[23]);
+        if (jetMotion) base.jetMotion = jetMotion;
       }
     }
     annotateGpuEstimates(base, base.skipBreakdown);
     return base;
   }
 
+  if ('jetMotion' in parsedDiag) {
+    const jetMotion = sanitizeJetMotion(parsedDiag.jetMotion);
+    if (jetMotion) base.jetMotion = parsedDiag.jetMotion = jetMotion;
+    else delete parsedDiag.jetMotion;
+  }
   if ('surfaceView' in parsedDiag) {
     const drawing = sanitizeSurfaceView(parsedDiag.surfaceView);
     if (drawing) base.surfaceView = drawing;
@@ -753,6 +762,7 @@ export function formatEpisodeMarkdown(ep) {
   const startIso = ep.episodeStartTs ? new Date(ep.episodeStartTs).toISOString() : '';
   const load = ep.diagnostics?.loadContext || ep.loadContext;
   const pan = ep.diagnostics?.panDrift || ep.panDrift;
+  const jetMotion = ep.diagnostics?.jetMotion || ep.jetMotion;
   const trim = ep.diagnostics?.transportTrim || ep.transportTrim;
   const tierLabel = ep.tierMin !== ep.tierMax ? `T${ep.tierMin}->T${ep.tierMax} (end ${ep.tier})` : `${ep.tier}`;
   const lines = [
@@ -774,6 +784,7 @@ export function formatEpisodeMarkdown(ep) {
       `- **Partial pointer motion** (no replay) · t+${s.t} ms · ${s.ptr || 'unknown pointer'} ${s.kind} on ${s.target} · ${s.events} move${s.events === 1 ? '' : 's'} over ${s.dt} ms` +
       (s.ms != null ? ` · first move to dispatch ${s.ms} ms` : '') +
       (s.actualMs != null ? ` · first move to camera submission ${s.actualMs} ms` : '')),
+    ...(jetMotion ? [`- **Jets motion** · ${jetMotionSummary(jetMotion)}`] : []),
     ...(pan ? [`- **Pan anchor after filtering** · ${pan.samples} measured steps (${pan.wheelSamples ?? '?'} wheel), ${pan.skipped ?? '?'} excluded, ${pan.flagged ?? '?'} alerts. ` +
       (pan.samples && Number.isFinite(pan.maxErrorPx)
         ? `Peak projection error ${pan.maxErrorPx} CSS px (Δx ${pan.maxDxPx ?? '?'}, Δy ${pan.maxDyPx ?? '?'}).`

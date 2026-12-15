@@ -159,6 +159,7 @@ function createMockWebGL2({ maxBlend = false } = {}) {
       }
     },
     uniform3f: () => {},
+    uniform4f: () => {},
     createTexture: () => { stats.texturesCreated++; return { id: nextId++ }; },
     deleteTexture: () => { stats.texturesDeleted++; },
     bindTexture: (_t, tex) => { boundTex2D.set(activeTex, tex); },
@@ -838,6 +839,32 @@ function delayedReadbacks() {
   frame(0);
   return { gl, pipe, samples, frame };
 }
+
+test('Jets reads at most two asynchronous looks and drops stale and detached results', () => {
+  const gl = createMockWebGL2(), got = [];
+  let epoch = 1;
+  const pipe = createFidelityGL({ useSpatialStats: true, getEpoch: () => epoch });
+  assert.ok(pipe.attachGL(gl, {}));
+  const look = i => pipe.sampleDye({}, 640, 960, {
+    w: 320, h: 480, pitch: 2, receive: bytes => got.push([i, bytes.length]),
+  });
+  gl.setSyncStatus(gl.TIMEOUT_EXPIRED);
+  assert.ok(look(1));
+  epoch++;
+  assert.ok(look(2));
+  assert.equal(look(3), false);
+  assert.equal(gl.stats.readPixelsCalls.length, 2);
+  pipe.pollReadback(200);
+  assert.equal(gl.stats.getBufferSubDataCalls, 0);
+  gl.setSyncStatus(gl.CONDITION_SATISFIED);
+  pipe.pollReadback(240);
+  assert.deepEqual(got, [[2, 4096]]);
+  assert.ok(look(4));
+  pipe.detachGL();
+  assert.equal(pipe.hasPendingReadback(), false);
+  assert.equal(gl.stats.buffersCreated, gl.stats.buffersDeleted);
+  assert.equal(gl.stats.syncsCreated, gl.stats.syncsDeleted);
+});
 
 test('the oldest fence controls delivery, with each spatial reading next to its own comparison', () => {
   const { gl, pipe, samples, frame } = delayedReadbacks();

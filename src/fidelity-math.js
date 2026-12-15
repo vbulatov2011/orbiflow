@@ -119,8 +119,24 @@ export const STATS_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uCurr;
+uniform vec4 uDyeScale;
 out vec4 o;
 void main() {
+  // The first four rows are always ordinary spatial statistics. A
+  // separate viewport packs four luminance samples per RGBA texel, from
+  // the fluid scene before labels, controls and overlays.
+  if (gl_FragCoord.y >= 4.0) {
+    int y = int(gl_FragCoord.y) - 4, patchId = y / 16;
+    vec2 center = 0.5 + (vec2(patchId % 4, patchId / 4) - 1.5) * uDyeScale.zw;
+    vec4 luma;
+    for (int i = 0; i < 4; i++) {
+      vec2 local = vec2(int(gl_FragCoord.x) * 4 + i, y % 16) - 7.5;
+      vec3 c = textureLod(uCurr, center + local * uDyeScale.xy, 0.0).rgb;
+      luma[i] = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    }
+    o = luma;
+    return;
+  }
   ivec2 base = ivec2(floor(gl_FragCoord.xy)) * 16;
   float sumL = 0.0, sumE = 0.0, sumF = 0.0, flatSum = 0.0;
   for (int iy = 0; iy < 16; iy++) {

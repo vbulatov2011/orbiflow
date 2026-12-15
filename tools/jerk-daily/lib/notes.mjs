@@ -22,6 +22,7 @@ import * as telemetry from './telemetry.mjs';
 import { primaryPage } from './pages.mjs';
 import { panHint, panCheck, matchesPan, strongestPanAlert } from './pan-drift.mjs';
 import { sameSurface, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
+import { jetRates } from './jet-motion.mjs';
 
 // A sibling part that may not be written yet (lib/baselines.mjs, lib/builds.mjs): its module, or null while its file is
 // not there. Any other failure, a missing import inside it included, is thrown.
@@ -1670,7 +1671,19 @@ function judge(c, ctx) {
       const load = e.loadContext;
       if (load?.cpuStatus === 'observed' && load.cpuPeak) why.push('Peak CPU pressure was ' + load.cpuPeak + '.');
     }
-    why.push('Frame and input timing cannot establish how fast the fluid moved. The recording lacks simulated time and dye displacement.');
+    const motion = active(e) && e.jetMotion;
+    if (!motion) {
+      why.push('Frame and input timing cannot establish how fast the fluid moved. The recording lacks simulated time and dye displacement.');
+    } else {
+      const { parent, zoom, dye } = jetRates(motion);
+      if (parent == null) why.push('The solver speed was unmeasured.');
+      if (motion.childFrames && zoom == null) why.push('The zoom solver speed was unmeasured.');
+      if (dye == null) why.push('The dye speed was unmeasured with the camera fixed.');
+      if (motion.solver === 'mixed') why.push('Repeat with one solver at a time.');
+      if (parent != null || zoom != null || dye != null) {
+        why.push('Judging the reported speed requires a reference run with the same settings.');
+      }
+    }
     return { caught: 'no', why: why.join(' ') };
   }
   if (c.overcount && !c.meterMissedClaim) {
@@ -1934,6 +1947,7 @@ export function collectorShape(e, config) {
     ...(Number.isFinite(e.workMax) ? { frameWorkMaxMs: e.workMax } : {}),
     ...(Number.isFinite(e.hoMax) ? { handoverMaxMs: e.hoMax } : {}),
     ...(Object.keys(gpuMetrics).length ? { gpuMetrics } : {}),
+    ...(e.jetMotion ? { jetMotion: e.jetMotion } : {}),
     ...(Number.isFinite(e.slowF) && e.slowF > 0 ? { slowFrames: e.slowF } : {}),
     ...(Number.isFinite(e.verySlowF) && e.verySlowF > 0 ? { verySlowFrames: e.verySlowF } : {}),
     ...(Number.isFinite(e.stallCount) && e.stallCount > 0 ? { stallCount: e.stallCount } : {}),
@@ -2214,6 +2228,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...(problem && best.inferred === true ? { inferred: true } : {}),
       ...(problem && best.loadContext ? { loadContext: best.loadContext } : {}),
       ...(problem && best.presentation ? { presentation: best.presentation } : {}),
+      ...(problem && active(best) && best.jetMotion ? { jetMotion: best.jetMotion } : {}),
       caught: verdict.caught, why: best.inferred ? `Mac inferred from the active Safari session and his words. ${verdict.why}` : verdict.why,
       ...(verdict.afterReach ? { afterReach: true } : {}), ...flags,
     }));

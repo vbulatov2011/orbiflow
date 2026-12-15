@@ -15,6 +15,11 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
   const timed = { ...base, hz: 120, pacerDiv: 2, stood: { hz: 120, by: [1, 2, 213, 4, 0], ms: 3667, presentation: browser } };
   const gpu = { ...base, by: 'handover', skips: 51, skipRuns: 0, lostPictures: 0,
     skipBreakdown: { gpuBackpressure: 51 }, gpuAttributedOnly: true };
+  const jets = { ...base, sig: 'x', chart: 'projdisc', print: 'jets', primaryAction: 'wheel', frames: 342, skips: 5 };
+  const motion = { v: 1, solver: 'sphere', frames: 120, wallMs: 2000,
+    clockFrames: 60, clockMs: 1000, simMs: 250, steps: 128,
+    childFrames: 30, childClockMs: 400, childSimMs: 200, childSteps: 30,
+    fixedFrames: 22, pairs: 3, unmatchedPairs: 2, observedMs: 250, travelPx: 5, patches: 36 };
   const episodes = [
     { ...base, id: 17894, stood: grid },
     { ...timed, id: 201 },
@@ -43,6 +48,11 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...base, id: 210, ghostFrames: 0, ghostSamples: 0 },
     { ...base, id: 211, ghostFrames: 3, ghostSamples: 10, ghostLostDetail: true, ghostMax: 0.75, pops: 1 },
     { ...base, id: 212, ghostFrames: 2 },
+    { ...jets, id: 18824 }, // The original report had only wheel and frame timing.
+    { ...jets, id: 213, diagnostics: { jetMotion: motion } },
+    { ...jets, id: 214, jetMotion: { ...motion, clockMs: 0, simMs: 0, childClockMs: 0,
+      childSimMs: 0, observedMs: 0, travelPx: 0, pairs: 0, patches: 0 } },
+    { ...jets, id: 215, jetMotion: { ...motion, simMs: 0, travelPx: 0 } },
     { ...base, id: 18901, sig: '248', print: 'jets', chart: 'uhp', primaryAction: 'wheel', by: 'handover',
       durationMs: 4100, frames: 246, skips: 18, skipRuns: 1, lostPictures: 1, gpuEstimatedSkips: 17,
       stood: { hz: 120, by: [1, 0, 244, 0, 1], ms: 4100 } },
@@ -84,8 +94,28 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     assert.equal(await risk(207).textContent(), '—');
     assert.match(await risk(211).textContent(), /3 \/ 10Partial · peak 0\.75/);
     assert.equal(await risk(211).evaluate(el => el.previousElementSibling.textContent.trim()), '1');
+    const jetPanel = page.locator('#inspector-jet-motion');
+    await open(18824);
+    assert.match(await jetPanel.textContent(), /Unmeasured in this episode/);
+    await close();
+    await open(214);
+    assert.equal((await jetPanel.textContent()).match(/Unmeasured/g)?.length, 3);
+    await close();
+    await open(215);
+    assert.match(await jetPanel.textContent(), /Simulation · 0 simulated s\/s/);
+    assert.match(await jetPanel.textContent(), /Fixed-camera dye · 0 CSS px\/s/);
+    await close();
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      await open(213);
+      await checkFits(jetPanel);
+      const summary = await jetPanel.textContent();
+      assert.match(summary, /Simulation · 0\.25 simulated s\/s/);
+      assert.match(summary, /Zoom solver · 0\.5 simulated s\/s/);
+      assert.match(summary, /Fixed-camera dye · 20 CSS px\/s/);
+      assert.match(summary, /3 pairs over 250 ms · 2 unmatched/);
+      await jetPanel.screenshot({ path: path.join(screenshotDir, 'jet-motion-' + profile.id + '.png') });
+      await close();
       await risk(211).screenshot({ path: path.join(screenshotDir, 'ghost-risk-' + profile.id + '.png') });
       await open(211);
       const inspector = page.locator('#inspector-ghost-risk');

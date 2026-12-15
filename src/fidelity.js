@@ -1253,6 +1253,7 @@ export function createFidelityTracker({
 
     return {
       sampleMetrics, attachGL: (gl, emptyVao) => glPipe.attachGL(gl, emptyVao), sampleFrame, sampleGhosting,
+      sampleDye: glPipe.sampleDye,
       ghostWindowMax, sampleDragCadence, sampleCanvasPixels, pollReadback,
       canvasGeneration: () => canvasGeneration,
       generation: () => generation, ghostGeneration: () => ghostGeneration, ghostSerial: () => ghostSerial,

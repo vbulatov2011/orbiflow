@@ -8,6 +8,7 @@ import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, ne
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, sessionKey, watched } from './interaction.mjs';
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
 import { slimPresentation } from './presentation.mjs';
+import { slimJetMotion } from './jet-motion.mjs';
 import { panFields, countPan } from './pan-drift.mjs';
 import { drawingId, param, surfaceOf } from './surface-view.mjs';
 import { createHash } from 'node:crypto';
@@ -621,6 +622,7 @@ export function slim(raw, config) {
   const r = raw || {};
   const diag = r.diagnostics && typeof r.diagnostics === 'object' ? r.diagnostics : {};
   const presentation = slimPresentation(r);
+  const jetMotion = slimJetMotion(diag.jetMotion) ?? slimJetMotion(r.jetMotion);
   const loadContext = slimLoad(diag.loadContext) ?? slimLoad(r.loadContext);
   const gpuM = (r.gpuMetrics && typeof r.gpuMetrics === 'object' ? r.gpuMetrics : null)
     || (diag.gpuMetrics && typeof diag.gpuMetrics === 'object' ? diag.gpuMetrics : null) || {};
@@ -670,6 +672,7 @@ export function slim(raw, config) {
     browser: browserOf(r),
     ...(loadContext ? { loadContext } : {}),
     ...(presentation ? { presentation } : {}),
+    ...(jetMotion ? { jetMotion } : {}),
     ...panFields(r),
     ...detectorFields(r),
     ...dragInputs(r),

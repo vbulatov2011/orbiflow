@@ -63,9 +63,9 @@ function trimEpisode(json, limit, reason) {
     const d = out.diagnostics;
     out = { ...scalars(out), actions: out.actions, causes: out.causes, device: out.device,
       diagnostics: { ...scalars(d), skipBreakdown: d.skipBreakdown, loadContext: d.loadContext,
-        panDrift: d.panDrift, ui: d.ui, transportTrim: trim } };
+        panDrift: d.panDrift, jetMotion: d.jetMotion, ui: d.ui, transportTrim: trim } };
     if (size(JSON.stringify(out)) > limit * 0.75) {
-      out = { diagnostics: { transportTrim: trim, surfaceView: d.surfaceView } };
+      out = { diagnostics: { transportTrim: trim, surfaceView: d.surfaceView, jetMotion: d.jetMotion } };
       for (const k of ['episodeId', 'sealId', 'sessionId', 'deviceId', 'app', 'host', 'buildId',
         'sig', 'kind', 'print', 'chart', 'mode', 'reason', 'metricVersion', 'primaryAction',
         'ts', 'episodeStartTs', 'durationMs', 'frames', 'skips', 'totalSkips', 'pops', 'totalPops',

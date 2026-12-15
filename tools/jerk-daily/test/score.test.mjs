@@ -634,6 +634,30 @@ test('slow simulation prompts ask for a stationary camera and fluid measurements
   assert.doesNotMatch(it.prompt, /trace the sync mark/);
 });
 
+test('simulation evidence uses each observed interval and preserves measured zeros', () => {
+  const m = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-motion.json'), 'utf8'));
+  const item = patch => {
+    const n = note({ symptoms: ['simulation-speed', 'missed-by-meter'], caught: 'no', episodeId: 11,
+      jetMotion: { ...m, ...patch } });
+    return run({ devices: { m5: live(0) }, notes: [n] }).fixQueue[0];
+  };
+  const measured = item({});
+  assert.match(measured.title, /compare fluid motion/);
+  assert.match(measured.prompt, /reference run/);
+  assert.match(measured.prompt, /Episode 11\. Jets · sphere · 60 active frames over 1000 ms/);
+  assert.match(measured.prompt, /solver 0\.75 simulated s\/s \(24 frames, 400 ms, 36 steps\)/);
+  assert.match(measured.prompt, /zoom solver 0\.5 simulated s\/s/);
+  assert.match(measured.prompt, /fixed-camera dye 12\.5 CSS px\/s .*4 pairs over 200 ms, 2 unmatched/);
+  const stopped = item({ simMs: 0, childSimMs: 0, travelPx: 0 });
+  assert.match(stopped.title, /compare fluid motion/);
+  assert.match(stopped.prompt, /solver 0 simulated s\/s.*zoom solver 0 simulated s\/s.*dye 0 CSS px\/s/);
+  for (const gap of [{ clockMs: 0, childClockMs: 0, observedMs: 0 }, { clockFrames: 0, childClockMs: 0, pairs: 0 }]) {
+    const missing = item(gap);
+    assert.match(missing.title, /measure fluid motion/);
+    assert.match(missing.prompt, /solver unmeasured.*zoom solver unmeasured.*dye unmeasured/);
+  }
+});
+
 test('detector items on the laptop and the iPad name their outside counter, or say there is none yet', () => {
   const m5 = run({ devices: { m5: live(0) }, notes: [note({ id: 'nm', caught: 'no', symptoms: ['missed-by-meter'], view: 'A' })] }).fixQueue[0].prompt;
   assert.match(m5, /The M5 Max laptop has no counter outside the page that a session may run from this prompt: say so in your reply, and do not call the instrument fixed on the page's word alone\./);

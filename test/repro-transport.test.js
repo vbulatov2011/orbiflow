@@ -80,6 +80,56 @@ test('fullscreen controls respect native sessions, unavailable layouts and parti
   assert.deepEqual(states, []);
 });
 
+// Assignment traces include time offsets, cyclic and permuted colours, a
+// change of generator set, and a clear. Card clicks share their op name.
+test('Time + Color replay applies assignments on the trace clock without restarting a loaded assignment', async () => {
+  let now = 0, current = 't2.1';
+  const writes = [];
+  const runner = createReproRunner({
+    now: () => now, requestAnimationFrame: cb => cb(now += 16),
+    setTimeout: (cb, ms) => { now += ms; cb(); },
+    tc(text) {
+      if (text !== undefined) { writes.push([now, text]); current = text; }
+      return current;
+    },
+  });
+  const run = trace => runner.run({ ...ep, trace }, { mount: false, settleAfterMs: 0 });
+  const change = { op: 'tc', t: 10, from: 't2.1', to: 'c2.1_t2.1' };
+  const result = await run([change,
+    { op: 'tc', t: 20, from: change.to, to: 'g1_p2.10' },
+    { op: 'tc', t: 30, from: 'g1_p2.10', to: '' },
+    { op: 'tc', t: 40, to: 't2.1' }, // Older traces omitted empty from.
+  ]);
+  assert.equal(result.parity, 'full');
+  assert.deepEqual(result.executedActions, Array(4).fill('tc'));
+  const t = result.timeline.originMs;
+  assert.deepEqual(writes, [[t + 10, change.to], [t + 20, 'g1_p2.10'], [t + 30, ''], [t + 40, 't2.1']]);
+  current = change.to;
+  assert.equal((await run([change])).parity, 'full');
+  assert.equal(writes.length, 4);
+});
+
+test('Time + Color replay leaves ambiguous, malformed and unavailable assignments unsupported', async () => {
+  let now = 0;
+  const writes = [];
+  const step = { op: 'tc', t: 0, from: 't2.1', to: 'c2.1' };
+  const runner = createReproRunner({
+    now: () => now, requestAnimationFrame: cb => cb(now += 16),
+    setTimeout: (cb, ms) => { now += ms; cb(); },
+    tc(text) { if (text !== undefined) writes.push(text); return 't2.1'; },
+  });
+  const run = patch => runner.run({ ...ep, trace: [{ ...step, ...patch }] }, { mount: false, settleAfterMs: 0 });
+  for (const patch of [
+    { to: undefined }, { to: null }, { to: 0 }, { to: 'open' }, { from: 'open', to: '' },
+    { id: 'print-tc' }, { label: 'Clear' }, { to: 'p2.00' }, { to: 't2.3' }, { to: 't2.0' },
+    { from: 't3.1' }, { to: 'c2' + '.1'.repeat(23) },
+  ]) assert.equal((await run(patch)).status, 'unsupported', JSON.stringify(patch));
+  assert.deepEqual(writes, []);
+  assert.equal((await run({})).status, 'unsupported', 'the setter failed to apply the target');
+  assert.deepEqual(writes, ['c2.1']);
+  assert.equal((await replay({ ...ep, trace: [step] })).status, 'unsupported');
+});
+
 test('replay restores the pane, drawing and guest states without rewinding an open guest', async () => {
   let now = 0, tab = 'pattern', drawing = 'figure', decomposing = false;
   const guest = () => {

@@ -2,6 +2,7 @@
 // and episode/swipe ingest payload normalization.
 
 import { sanitizeLoadContext } from './load-context.js';
+import { sanitizeJetMotion } from './jet-motion.js';
 
 export const MAX_BODY_BYTES = 64 * 1024;
 export const DEFAULT_LIMIT = 100;
@@ -576,6 +577,10 @@ function sanitizeTrace(raw) {
     }
     for (const mixKey of ['from', 'to']) {
       const val = step[mixKey];
+      if (op === 'tc') {
+        if (typeof val === 'string' && val.length < 48 && /^[a-z0-9._]*$/.test(val)) clean[mixKey] = val;
+        continue;
+      }
       if (val === undefined || val === null || val === '') continue;
       if (typeof val === 'number' && Number.isFinite(val)) {
         clean[mixKey] = Math.round(clampNum(val, -100000, 100000, 0) * 10000) / 10000;
@@ -1482,6 +1487,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     : null;
 
   const panDrift = sanitizePanDrift(diagRaw.panDrift);
+  const jetMotion = sanitizeJetMotion(diagRaw.jetMotion);
   const transportTrim = sanitizeTransportTrim(diagRaw.transportTrim);
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
   const copyChecks = clampInt(diagRaw.copyChecks, 0, 1000000, 0);
@@ -1496,6 +1502,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(sanitizeSurfaceView(diagRaw.surfaceView) ? { surfaceView: diagRaw.surfaceView } : {}),
     ...(transportTrim ? { transportTrim } : {}),
     ...(panDrift ? { panDrift } : {}),
+    ...(jetMotion ? { jetMotion } : {}),
     ...(loadContext ? { loadContext } : {}),
     govMode: sanitizeStr(diagRaw.govMode || '', 24),
     govReason: sanitizeStr(diagRaw.govReason || '', 48),

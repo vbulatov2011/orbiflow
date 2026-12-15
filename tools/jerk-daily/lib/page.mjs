@@ -5,6 +5,7 @@
 // has a shape).
 import { episodeLoad, loadBreakdown, deviceLoadDetails } from './load-context.mjs';
 import { timingEvidence } from './presentation.mjs';
+import { jetMotionEvidence } from './jet-motion.mjs';
 import { verdictTable } from './verdict-table.mjs';
 import { panSummary } from './pan-drift.mjs';
 import { homedir } from 'node:os';
@@ -523,6 +524,7 @@ function noteItem(n, summary, config) {
     n.episodes?.length ? plural(n.episodes.length, 'episode') : null,
     n.loadContext && episodeLoad(n.loadContext),
     timingEvidence(n.presentation),
+    jetMotionEvidence(n.jetMotion),
   ].filter(Boolean);
   const meter = isDetectorNote(n) ? `<span class="chip">${icon('gray', 14)}you said the meter missed it</span>` : '';
   // its entry in the page's REQUESTS.md (orbiflow's AGENTS.md: every note of his is recorded there), when it was read

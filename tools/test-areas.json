@@ -126,6 +126,7 @@
     "src/handle-faceting.js": "sphere3d",
     "src/hyp.js": "model",
     "src/idle-sleep.js": "motion",
+    "src/jet-motion.js": "meters",
     "src/jets.js": "fluid",
     "src/kagome-geom.js": "pane",
     "src/kinds.js": "model",

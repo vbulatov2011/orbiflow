@@ -145,6 +145,12 @@ annotated.
 - Optional `dragInputs` lists the browser's pointer types (mouse, touch, pen) for drag traces
   that moved or changed the camera. A partial pointer observation contributes only when it reports
   movement within that episode. The list contains no coordinates or identifiers.
+- Optional `jetMotion` retains v1 totals from `diagnostics.jetMotion` or the compact row.
+  `wallMs` covers active Jets frames. Parent and zoom solver rates use their own observed
+  intervals (`simMs / clockMs` and `childSimMs / childClockMs`). Fixed-camera dye speed uses
+  `1000 * travelPx / observedMs` in CSS pixels per second over matched frame pairs only.
+  Each rate needs samples and positive elapsed time. A zero advance in such a window is measured.
+  The matching attended episode provides evidence for comparison without a speed verdict.
 - Optional `loadContext` holds the collector's v1 fields from `diagnostics.loadContext` or a compact row's
   `loadContext`. The matching episode supplies the same fields to a complaint. Only an observed `cpuPeak`
   of serious or critical shows high system CPU pressure, even if the last sample was lower. The page can

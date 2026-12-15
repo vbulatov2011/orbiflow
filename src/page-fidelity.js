@@ -15,6 +15,7 @@ import { euclidSubtype } from './euclid-chart.js';
 import { isSphereDiscChart } from './sphere-chart.js';
 import { printEdges } from './ghost-model.js';
 import { createPanDrift } from './pan-drift.js';
+import { createJetMotion } from './jet-motion.js';
 
 const shownIn = (host, sel) => { const el = host.querySelector(sel); return !!(el && !el.hidden); };
 
@@ -238,6 +239,7 @@ export function createPageFidelity(deps) {
     recordFrame: meterRecordFrame, endStreak: meterEndStreak, setTopline, syncStats, setScreenWatch, initScreenWatch, paintAfterProbe,
   } = meter;
   const panDrift = createPanDrift({ emit: (kind, evidence) => fidelity.recordAnomaly(kind, evidence) });
+  const jetMotion = createJetMotion();
   // Replays pause the logger. Measure them separately and never send
   // their camera faults to the live anomaly or episode streams.
   let replayPan = null;
@@ -782,9 +784,13 @@ export function createPageFidelity(deps) {
     prevCanvasDimsKey = canvasDimsKey;
     const gpuMFrame = activeGpuMetrics();
     const resKeyNow = `${canvasDimsKey}|${lodGov.drsTier}|${gpuMFrame ? `${gpuMFrame.renderW}x${gpuMFrame.renderH}|${gpuMFrame.simRes}|${gpuMFrame.dyeRes}|${gpuMFrame.childRes}` : ''}`;
-    frameResChanged = (lastResKey !== '' && resKeyNow !== lastResKey) || !!gpuMFrame?.fboAllocThisFrame;
+    const dimensionsChanged = lastResKey !== '' && resKeyNow !== lastResKey;
+    frameResChanged = dimensionsChanged || !!gpuMFrame?.fboAllocThisFrame;
     lastResKey = resKeyNow;
 
+    const trackJets = isFluidNow && print.kind === 'jets' && fstate.fluidRunning &&
+      !fluid.isWaves?.() && !playCtrl.isPrintPaused?.() && skipLog && !skipLog.isPaused();
+    if (!trackJets) jetMotion.interrupt();
     if (isFluidNow) {
       const isWavesNow = !!(fluid.isWaves && fluid.isWaves());
       if (!isWavesNow) ensureFidelityGlAttached(fluid);
@@ -802,6 +808,17 @@ export function createPageFidelity(deps) {
         }
       }
       const sceneTex = !isWavesNow ? fluid.getSceneTex() : null;
+      if (trackJets) {
+        const fixed = sceneTex && fm?.wPx > 0 && fm?.hPx > 0 && camMotion &&
+          !fstate.didMove && !fstate.hadPhase && !slidingNow && !fidZoomingNow && !fstate.restSnap &&
+          // A scratch FBO can be allocated every few frames with identical scene dimensions.
+          !fstate.fluidShutNow && !blurNow && !dimensionsChanged && !hadQualityTransition && !paintMode() &&
+          !holdingNow && !glide && !disc.moving() && !wheelActiveNow && stepPxCombined < 0.01;
+        const solver = m.kind === 'S' ? 'sphere' : m.kind === 'H' ? 'hyperbolic' : 'flat';
+        const sample = jetMotion.frame(t, solver, fixed, box?.width, box?.height,
+          !!fm?.childActive && fm.childBlend > 0, fluid.getStepClock?.());
+        if (sample && fidelity.sampleDye(sceneTex, fm.wPx, fm.hPx, sample)) scheduleFidelityReadback();
+      }
       if (sceneTex && fm?.wPx > 0 && fm?.hPx > 0 && camMotion) {
         const curW = box?.width > 0 ? box.width : fm.wPx, curH = box?.height > 0 ? box.height : fm.hPx;
         const zoomRatio = camMotion.zoomRatio;
@@ -978,7 +995,7 @@ export function createPageFidelity(deps) {
       }
     }
     skipLog = createSkipLogger({
-      panDrift,
+      panDrift, jetMotion,
       app, defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT, search, hash,
       getSync: () => syncStats(), getSyncCursor: () => syncMon.cursor(),
       getSyncWindowMax: (since, opts) => syncMon.windowMax(since, opts),
