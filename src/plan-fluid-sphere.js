@@ -92,14 +92,17 @@ export function caches(dev) {
   return MAX_FOLD_CACHE;
 }
 
+// The shutter's map's side, one row for the two levers that ask it (warmShutterMapSide and shutterMapSide: the old text
+// wrote the rule twice, BASE's lines 817 and 1565): 512 on a phone, 1024 on any other device.
+const SHUTTER_MAP_SIDE_ROW = Object.freeze([Object.freeze(['phone', 512]), Object.freeze(['any', 1024])]);
+
 /**
  * The side of the shutter's map that the warm step makes where none is made yet. BASE's line 817 is
  * `if (!tentTmpFbo) ensureTentFbo(isPhone ? 512 : 1024);`: the test for a map and the call that makes one stay in the
- * engine, which hands the call this lever's value. What is here is what the call was handed, as it was written.
+ * engine, which hands the call this lever's value. What is here is what the call was handed: SHUTTER_MAP_SIDE_ROW.
  */
 export function warmShutterMapSide(dev) {
-  const { isPhone } = dev;
-  return isPhone ? 512 : 1024;
+  return rowOf(dev, SHUTTER_MAP_SIDE_ROW);
 }
 
 /**
@@ -232,10 +235,9 @@ export function shutterMoments(dev, s) {
   return plan;
 }
 
-/** The side of the map the first pass of the moving sphere's shutter paints into, in a frame. */
+/** The side of the map the first pass of the moving sphere's shutter paints into, in a frame (SHUTTER_MAP_SIDE_ROW). */
 export function shutterMapSide(dev) {
-  const { isPhone } = dev;
-        const tmpSide = isPhone ? 512 : 1024;
+        const tmpSide = rowOf(dev, SHUTTER_MAP_SIDE_ROW);
   return tmpSide;
 }
 
@@ -331,7 +333,7 @@ export const LEVERS = Object.freeze({
     when: 'frame',
     reads: [],
     edges: {},
-    odd: 'one rule written twice: BASE\'s line 1565 (shutterMapSide) picks the side of the map a frame paints into by the same words, and the warm step makes the map the frame will ask for only while the two agree (the inventory, F817). They are two levers here, as they were two lines',
+    odd: 'one rule written twice: BASE\'s line 1565 (shutterMapSide) picks the side of the map a frame paints into by the same words (both levers read one row now, SHUTTER_MAP_SIDE_ROW), and the warm step makes the map the frame will ask for only while the two agree (the inventory, F817). They are two levers here, as they were two lines',
   },
   simFaceRes: {
     from: 'src/fluid-sphere-gl.js:1208-1212',
@@ -432,7 +434,7 @@ export const LEVERS = Object.freeze({
     when: 'frame',
     reads: [],
     edges: {},
-    odd: 'one rule written twice: BASE\'s line 817 (warmShutterMapSide) gives the warm step the same side by the same words, and makes the map this frame asks for only while the two agree (the inventory, F817)',
+    odd: 'one rule written twice: BASE\'s line 817 (warmShutterMapSide) gives the warm step the same side by the same words (both levers read one row now, SHUTTER_MAP_SIDE_ROW), and makes the map this frame asks for only while the two agree (the inventory, F817)',
   },
   directMoments: {
     from: 'src/fluid-sphere-gl.js:1566-1570',
