@@ -820,7 +820,7 @@
      "ep-m5-3"
     ],
     "caught": "no",
-    "why": "no episode he was there for on the M5 then, so on its 1 episode all the same: no blur detector fired in the 9 minutes around the note (one fires in 20% of 9-minute windows on the M5); the top bar read sharp at 13:29; 3600 frames over 1 episode on the M5 (*432 · jets · globe) from 13:28 to 13:29",
+    "why": "No visible, attended frame for this sharpness reading; 3600 frames over 1 episode on the M5 (*432 · jets · globe) from 13:28 to 13:29",
     "meterMissedClaim": false,
     "detectorBug": false
    },

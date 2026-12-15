@@ -103,6 +103,36 @@ test('a sharpness comparison cannot borrow blur from other zooms or visits to th
   }
 });
 
+test('ordinary blur cannot borrow a detector, worst grade or bar from another scale or visit', () => {
+  const view = { sig: '*532', chart: 'globe', zoom: 1.216, jetsLook: 'glow', sess: 'current' };
+  const selected = ep(1, { ...view, fidGrade: 'sharp', fidWorstGrade: 'sharp' });
+  const prior = ep(2, { ...view, ts: ts - 33000, anomalies: [{ kind: 'center-pixelated' }] });
+  const check = (other, best = selected, text = 'The globe looks blurry.') =>
+    join(text, [other, best], { visualBaselines: { m5: { families: { blur: { n: 100, p75: 0, share: 0.1 } } } } });
+  assert.equal(check(prior).caught, 'yes');
+  for (const changed of [{ zoom: 4.98 }, { zoom: 0 }, { jetsLook: 'fill' }, { jetsZoomChanged: true },
+    { sess: 'other' }, { sess: '' }, { hidden: true }, { focused: false }]) {
+    for (const row of [prior, { ...prior, anom: [], fid: 'soft' }]) {
+      const n = check({ ...row, ...changed });
+      assert.equal(n.episodeId, selected.id);
+      assert.equal(n.caught, 'no', n.why);
+      assert.deepEqual(n.evidenceEpisodes, [selected.id]);
+      assert.ok(n.episodes.includes(prior.id));
+    }
+  }
+  assert.equal(check(prior, { ...selected, jetsZoomChanged: true }).caught, 'no');
+  assert.equal(check(prior, { ...selected, zoom: null }).caught, 'no');
+  const nearby = { ...prior, ts: ts + 4000, anom: [], fidGrade: 'blurry' };
+  const bar = check({ ...nearby, zoom: 4.98 });
+  assert.equal(bar.episodeId, selected.id);
+  assert.equal(bar.caught, 'no', bar.why);
+  assert.equal(check(nearby).caught, 'yes');
+  const mixed = check({ ...prior, zoom: 4.98, anom: [...prior.anom, 'severe-ghosting'] }, selected,
+    'The globe is blurry and I see ghosting.');
+  assert.match(mixed.why, /severe-ghosting/);
+  assert.doesNotMatch(mixed.why, /center-pixelated/);
+});
+
 test('comparison order and repeated chart names keep the faulty side of the comparison', () => {
   for (const text of [
     'The disc is sharp but the globe looks blurry.',
@@ -232,6 +262,28 @@ test('visible, unfocused hand input gives a qualified replay only for the exact 
   }
   const focused = safari(83, {sig:'*732', ts:ts-2000, primaryAction:'wheel'});
   assert.equal(join(text,[other,exact,focused],opts).episodeId,83);
+});
+
+test('rotational symmetry is a feature of the view, and a gesture needs separate words', () => {
+  const pinch = ep(51, { sig: '336', primaryAction: 'zoom-pinch', actions: ['zoom-pinch', 'zoom', 'wheel'],
+    fidGrade: 'blurry', zoom: 2.59 });
+  const turn = ep(52, { sig: '336', primaryAction: 'turn', ts: ts - 16000, fidGrade: 'sharp', zoom: 1 });
+  for (const feature of ['6-fold rotation', 'three fold rotation', 'sixfold rotation', '12‑fold rotations',
+    'n-fold rotational symmetry', 'rotation centre', 'rotation center', 'rotation of order 6']) {
+    const text = 'On 336 the disc around the ' + feature + ' looks blurry.';
+    assert.equal(classify(text).actHint, null, text);
+    const n = { ...join(text, [pinch, turn]), id: 'n-1214-224006' };
+    assert.equal(n.episodeId, pinch.id, text);
+    const [v] = dayVerdicts('2026-12-14', [n], [pinch, turn], cfg);
+    assert.equal(v.episodeId, pinch.id);
+    assert.equal(v.outcome, 'hit');
+    assert.equal(classify('When I rotate the picture, ' + text).actHint, 'rotate');
+    assert.equal(classify('While scrolling, ' + text).actHint, 'scroll');
+  }
+  const both = 'On 336 I tried +1 color on 6-fold rotation and +2 on 3-fold rotation. The disc around the 6-fold rotation looks blurry.';
+  assert.equal(classify(both).actHint, null);
+  assert.equal(classify('The rotation looks janky on 336.').actHint, 'rotate');
+  assert.equal(classify('The disk looks blurry after turning twice.').actHint, 'rotate');
 });
 
 test('a recorded Safari turn outranks incidental drags and tab returns for rotation', () => {

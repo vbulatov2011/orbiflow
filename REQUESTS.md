@@ -18452,3 +18452,67 @@ and telemetry are above for Mon 14 Dec 10:32 (n-1214-103203), 12:59
   The original recording predates the handle measurement.
 
 **Waiting for his look** on M5 Chrome, [the highlighted handle](https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&s=aA&tab=surface).
+
+## Tue 15 Dec 2026 · #179 · A sharpness warning must belong to the reported zoom
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+**Class.** An alert from another visit or magnification can make an unmeasured
+complaint look covered. An episode with no usable ghost grade can also make a
+device look quieter. The latter changes a denominator, independent of CPU load.
+
+**Mon 14 Dec, 20:59:49 · n-1214-205949.** “I'm getting high quality but
+blurry, so things are blurry.” Pixel 10 Chrome, 444 Jets, upper half-plane
+at ×16 Play, episode 18008 on `bb85d91`, 1 skip and 0 pops in 483 frames.
+Replay with `node tools/repro-episode.mjs 18008`. Of 14 nearby recordings,
+12 still support the comparison. Two lacked focus.
+
+**Mon 14 Dec, 22:40:06 · n-1214-224006.** “The disk around the 6-fold
+rotation is quite blurry, so I'm wondering if it's an issue with my solver.”
+M5 Chrome, 336 Jets disc, episode 18952 on `e887fc9`, 4 skips and 0 pops
+in 599 frames. Replay with `node tools/repro-episode.mjs 18952`. Of 20
+recordings, 18 were at another zoom. Only the selected recording met all
+the conditions. The bar still read blurry. Neither case identifies the cause.
+
+- 0. Checked blur alerts, worst grade and bar grade across zoom, appearance,
+  session, focus, visibility and missing measurements. Kept same-view controls.
+- 1. Recomputed seven days of ghost grades over 803 combinations of device
+  and view. In 48 there was no usable grade. The frame counts did not change.
+- 4. A known matching zoom is required for another recording. The replay
+  itself still gives its own grade, including when the scale changed.
+- 7. A separate ghosting complaint keeps its own readings. The surrounding
+  recordings stay available for context. All 121 saved verdicts held.
+- 8. Used saved episodes and single-process checks. No additional page work,
+  live database reads, screen capture or full gate.
+- 9. Checked the report preview and its wording. The tooltip counts usable
+  grades. Missing data no longer means zero. No layout change.
+- 10. A controlled ×4.98 warning had counted toward a sharp ×1.216 view.
+  The test failed before the fix. No ghost or blur threshold was adjusted.
+  In all 4,047 saved episodes the computed bar text and final grade agreed.
+- 11. No physical replay, Safari or M5 evaluation. The nightly device runs
+  need renewed approval for changed daily code. The solver and the picture
+  themselves have not changed.
+
+**Waiting for his look** on [Pixel 10 Chrome, 444 Jets](https://yaroslavvb.github.io/orbiflow/#k=444&p=012&c=&chart=uhp&print=jets&tc=c4.1.2_t2.0.1&v=0_0.654638262_0.8242276266_1.7617860545&eye=-2.331_-0.115_1_0.376&rate=16&play=1)
+and [M5 Chrome, 336 Jets](https://yaroslavvb.github.io/orbiflow/#k=336&p=012&c=&print=jets&visc=1&tc=c3.1.2&v=0_-1.0878144334_1.1898803606_-1.5664733087&z=2.587&eye=-0.057_-0.037_1_2.498).
+
+## Tue 15 Dec 2026 · #179 · Rotational symmetry in a note about blur
+
+> “I tried +1 collar on 6-fold rotation and +2 on 3-fold rotation”
+
+See n-1214-224006 and its telemetry above. The daily note had the right
+episode, but the meter agreement table discarded it. It looked for a turn.
+The recording contained a pinch. A numbered rotation in the pattern tells
+us where he saw the blur, without telling us how he moved the camera.
+
+- 0. Tested digits, words, spaced and hyphenated forms, centres, orders
+  and symmetry. A separately named turn or scroll still selects that action.
+- 7. Kept all 224 observations. Only the 336 blur changed from unknown to
+  a hit. The historical rows, coverage totals and queue stayed unchanged.
+- 10. The failing test selected rotation. After the correction, episode
+  18952 supplies the blurry grade and nominal CPU pressure. That reading
+  cannot identify the cause. The mini passed 46 focused checks.
+- 11. No full gate, M5 evaluation, hardware or Safari replay. The daily code
+  needs renewed approval for overnight hardware runs.
+
+**Waiting for his look** on [M5 Chrome, 336 Jets](https://yaroslavvb.github.io/orbiflow/#k=336&p=012&c=&print=jets&visc=1&tc=c3.1.2&v=0_-1.0878144334_1.1898803606_-1.5664733087&z=2.587&eye=-0.057_-0.037_1_2.498).

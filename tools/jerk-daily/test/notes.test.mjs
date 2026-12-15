@@ -846,7 +846,8 @@ test('joinNotes: a visual note is caught when a detector of the family he names 
 
 test("joinNotes: blur is caught by the top bar's grade when he spoke, or by a blur detector firing more than usual", () => {
   const t = T(12, 10), at = T(12, 9);
-  const blur = (o, extra = []) => join1('Fenchel Nielsen, it looks blurry', [ep('m5', at, o), ...extra], t);
+  const blur = (o, extra = []) => join1('Fenchel Nielsen, it looks blurry',
+    [ep('m5', at, o), ...extra].map(e => ({ ...e, zoom: 1 })), t);
   const bar = blur({ fidGrade: 'soft', fid: 'soft' });
   assert.equal(bar.caught, 'yes');
   assert.equal(bar.why, "the top bar read soft at 12:09 (it reads soft or blurry in 25% of the M5's attended episodes)");

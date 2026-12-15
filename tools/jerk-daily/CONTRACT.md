@@ -358,9 +358,15 @@ An incomplete window gives no lead. Keep its numeric ID and display fields
 separate. Never use it for a meter verdict, return, pressure reading, URL of
 the reported view or queue ranking. The user's explicit meter claim stands.
 
+**Rotation.** A fold count, a rotation centre, a rotation of a stated order or rotational
+symmetry names a geometric feature. Look for separate gesture words in the rest of the note.
+
 **Sharpness comparisons.** When the note contrasts two different named surfaces, prints or charts,
 use the selected recording of the affected view for the grade and blur alerts. The surrounding
-device window remains available for context. Other complaints retain their own evidence.
+device window remains available for context. For an ordinary blur report, the selected visible
+recording can supply its own reading. Other recordings need the same tab, known zoom and Jets look.
+Exclude changes of zoom on either side when recorded. Treat the bar at flush, the weakest grade
+during the recording and pixelation alerts as separate readings. Other symptoms retain their own evidence.
 
 **Motion in Jets and Fluid.** A note's `sceneAlerts` lists only explicit `sampled-scene-repeat`
 and `sampled-scene-pulse` observations from its selected visible, attended episode. When a simulation
@@ -420,7 +426,9 @@ can therefore be at most `partly` caught.
 - A firing of the ghost family is that rate, plus one for each ghosting anomaly kind the episode carries.
   `visualBaselines` counts the device's ordinary windows the same way, so its 75th percentile is of the same quantity.
 - A ghost grade alone counts only for the note's nearest episode on the view he named, on a device that grades fewer
-  than 10% of its 7-day episodes moderate or worse, and gives `partly` at most.
+  than 10% of its usable grades moderate or worse over seven days, and gives `partly` at most.
+  Only known grades count toward that share and the worst grade. Exclude zero samples and lost detail.
+  Legacy grades without a sample count still qualify. No usable grade leaves both fields null.
 - `MISSED` also reads the meter as the subject ("the ghosts didn't show it", "the ghost count didn't show it").
 - A note filed as `feature` with `asks-for-a-test` is a request: neither caught nor missed.
 - `ghostSummary(slimEpisodes, config, {pageKey}) -> per device`: the ghosts column of the Devices tiles.

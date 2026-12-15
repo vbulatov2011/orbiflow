@@ -233,6 +233,30 @@ test('ghostSummary: his use, ghost frames per 1000 read frames by device and by 
   assert.equal(page.devices.m5.ghostFrames, 3);
 });
 
+test('ghostSummary and the baseline use only usable grades, including legacy grades without a sample count', () => {
+  const t = T(15, 0);
+  const missing = [
+    ep('m5', t, { ghostSamples: 0, ghostGrade: 'severe' }),
+    ep('m5', t + MIN, { ghostSamples: 24, ghostLostDetail: true, ghostGrade: 'severe' }),
+    ep('m5', t + 2 * MIN, { ghostGrade: '' }),
+    ep('m5', t + 3 * MIN, { ghostGrade: 'unknown' }),
+  ];
+  const legacy = ep('m5', t + 4 * MIN, { ghostGrade: 'moderate' });
+  const clean = ep('m5', t + 5 * MIN, { ghostSamples: 80, ghostFrames: 0, ghostGrade: 'none' });
+  for (const [rows, grade, share] of [
+    [[], null, null], [[clean], 'none', 0], [[legacy], 'moderate', 1], [[legacy, clean], 'moderate', 0.5],
+  ]) {
+    const episodes = [...missing, ...rows];
+    const summary = ghostSummary(episodes, config);
+    for (const g of [summary.devices.m5, summary.views['433 · clocks · uhp'].m5]) {
+      assert.equal(g.episodes, episodes.length);
+      assert.equal(g.grade, grade);
+      assert.equal(g.gradedShare, share);
+    }
+    assert.deepEqual(visualBaselines(episodes, config).m5.ghostGrade, { n: rows.length, share });
+  }
+});
+
 test('ghostSummary leaves out what the skip score leaves out whole: another app, a local copy, the page asleep', () => {
   const t = T(16, 0);
   const eps = [
@@ -286,7 +310,7 @@ test('one moderate episode at the device\'s usual share never reads caught; on a
   const rare = quietDay('pixel9', 'severe');
   const p9 = join1(p9text, rare, T(12, 10), [...ordinary('pixel9', 30, { ghosts: 0, grade: (i) => (i === 0 ? 'moderate' : 'none') }), ...rare]);
   assert.equal(p9.caught, 'partly', p9.why);
-  assert.match(p9.why, /the nearest episode on the view he named \(3333 · jets · disc\) graded its ghosting severe at 12:09, which the Pixel 9 does in only 6% of its episodes: weak evidence, partly at most/);
+  assert.match(p9.why, /the nearest episode on the view he named \(3333 · jets · disc\) graded its ghosting severe at 12:09, on the Pixel 9\. Only 6% of its usable grades were moderate or severe\. This is weak evidence/);
   // ... but only on the view he named
   const elsewhere = [ep('pixel9', T(12, 9), { sess: 'e', sig: '2223', print: 'pebbles', chart: 'plane', ghostGrade: 'severe', markFace: face(0) })];
   const p9b = join1(p9text, elsewhere, T(12, 10), [...ordinary('pixel9', 30, { ghosts: 0, grade: (i) => (i === 0 ? 'moderate' : 'none') }), ...elsewhere]);
