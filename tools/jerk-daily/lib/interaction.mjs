@@ -25,6 +25,21 @@ export const ATTENDED_WINDOW_MS = 60 * 1000;
 
 export const isHandAct = (act) => !NOT_HAND.has(str(act).trim());
 
+// This describes the draw clock only. A 120 Hz display may draw at 60 Hz.
+// On older rows the slow-frame count corroborates a gap over two draw
+// periods. An observed zero overrides this fallback.
+export function hasLongDrawGap(ep) {
+  if (!Number.isFinite(ep?.frames) || ep.frames <= 0) return false;
+  const d = ep.diagnostics;
+  const measured = ep.verySlowFrames ?? ep.verySlowF ?? d?.verySlowFrames;
+  if (measured != null) return Number.isFinite(measured) && measured > 0;
+  const slow = ep.slowFrames ?? ep.slowF ?? d?.slowFrames;
+  const hz = ep.drawHz ?? d?.drawHz;
+  const ms = ep.intervalWorstMs ?? ep.intMax ?? d?.intervalWorstMs;
+  return Number.isFinite(slow) && slow > 0 && Number.isFinite(hz) && hz > 0 &&
+    Number.isFinite(ms) && ms * hz > 2000;
+}
+
 // A recorded action says what moved, not who drove it. Machine marks
 // take precedence if a stored row disagrees with its diagnostics.
 export function producerOf(ep) {

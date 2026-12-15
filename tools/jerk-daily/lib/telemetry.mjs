@@ -4,7 +4,7 @@
 //
 // Nothing here touches the network except through the `fetchImpl` it is given, and nothing waits except through
 // `sleepImpl`, so the tests run offline and instantly.
-import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, isUserEpisode, newQuality, producerOf, sessionKey } from './interaction.mjs';
+import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, hasLongDrawGap, isUserEpisode, newQuality, producerOf, sessionKey } from './interaction.mjs';
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, isUserEpisode, sessionKey, watched } from './interaction.mjs';
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
 import { slimPresentation } from './presentation.mjs';
@@ -643,6 +643,7 @@ export function slim(raw, config) {
   const workMax = round(r.frameWorkMaxMs ?? r.workMax ?? diag.frameWorkMaxMs, 2);
   const intP95 = frames > 0 ? round(r.intervalP95Ms ?? r.intP95 ?? diag.intervalP95Ms, 2) : null;
   const intMax = frames > 0 ? round(r.intervalWorstMs ?? r.intMax ?? diag.intervalWorstMs, 2) : null;
+  const verySlow = r.verySlowFrames ?? r.verySlowF ?? diag.verySlowFrames;
   const shownLat = round(r.shownLatencyMs ?? r.shownLat ?? diag.shownLatencyMs, 2);
   const shownLate = round(r.maxShownLateMs ?? r.shownLate ?? diag.maxShownLateMs, 2);
   const maxStallMs = round(r.maxStallMs ?? diag.maxStallMs, 1);
@@ -705,7 +706,7 @@ export function slim(raw, config) {
     popKinds,
     by: str(r.by),
     hz: finiteOrNull(r.hz),
-    drawHz: finiteOrNull(r.drawHz),
+    drawHz: finiteOrNull(r.drawHz ?? diag.drawHz),
     pacerDiv: finiteOrNull(r.pacerDiv ?? diag.pacerDiv),
     drsScale: round(r.drsScale ?? diag.drsScale, 3),
     skipBy: positiveMap(r.skipBreakdown ?? diag.skipBreakdown ?? r.skipBy),
@@ -717,7 +718,7 @@ export function slim(raw, config) {
     fpsMotion: frames > 0 ? round(r.fpsMotion ?? diag.fpsMotion, 1) : null,
     min1sFps: frames > 0 ? round(r.min1sFps ?? diag.min1sFps, 1) : null,
     slowF: frames > 0 ? int(r.slowFrames ?? r.slowF ?? diag.slowFrames) : 0,
-    verySlowF: frames > 0 ? int(r.verySlowFrames ?? r.verySlowF ?? diag.verySlowFrames) : 0,
+    verySlowF: verySlow == null ? null : (frames > 0 ? int(verySlow) : 0),
     intP95,
     intMax,
     workMax,
@@ -939,7 +940,7 @@ export function isZeroSkipSlow(ep, config = null) {
   const fpsM = finiteOrNull(ep.fpsMotion);
   const fps = finiteOrNull(ep.fps);
   const slowF = int(ep.slowF ?? ep.slowFrames);
-  const verySlowF = int(ep.verySlowF ?? ep.verySlowFrames);
+  const verySlowF = int(ep.verySlowFrames ?? ep.verySlowF ?? ep.diagnostics?.verySlowFrames);
   const intMax = finiteOrNull(ep.intMax ?? ep.intervalWorstMs);
   const workMax = finiteOrNull(ep.workMax ?? ep.frameWorkMaxMs);
   const maxStall = finiteOrNull(ep.maxStallMs);
@@ -951,6 +952,7 @@ export function isZeroSkipSlow(ep, config = null) {
   if (f && (timing?.held > 0 || timing?.lost > 0)) return true;
   if (maxStall !== null && maxStall >= 250) return true;
   if (int(ep.stallCount) > 0) return true;
+  if ((verySlowF > 0 || f >= 30) && hasLongDrawGap(ep)) return true;
   if (f < 30) return false;
   if (wbLate > 0 || onset > 0 || runs > 0) return true;
   if ((intMax !== null && intMax >= 45) || (workMax !== null && workMax >= 40) || (gpuQ !== null && gpuQ >= 30)) return true;

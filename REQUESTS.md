@@ -14455,6 +14455,143 @@ Frieze/Ring) and Surface/Unfold (`#c3`), keeping the grabbed pattern point locke
 
 **Waiting for his look** on M4 iPad Chrome (Apple Pencil & finger): [552 Jets in the disc (his view)](https://yaroslavvb.github.io/orbiflow/#k=552&p=012&c=&print=jets&v=0_1.2977993095_0.0631538776_-0.3496183979&eye=-0.004_0.042_1_0.037).
 
+## Sun 13 Dec 2026, 14:45, spoken · n-1213-144541 · Hub #197 · Draw gaps on the Clocks globe
+
+> [And|Okay,|Welcome] back to Orbi Flow. I'm scrolling on my iPad, the Star 432 in the clocks view, and there's
+> noticeable jitteriness which is not being reported.
+
+**Telemetry**, 14:41 to 14:49 (38 episodes):
+
+- his words name the iPad: its views come first
+- iPad (M4) · Chrome 159 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `*432` · clocks · globe, zoom 0.85 to
+  6.08, picture 2752x1788; 14 episodes, 55 skips, 0 pops, ghost 1.15, soft, 55.7 fps@120Hz(d2),
+  i95=33.58/iWorst=133.38ms, workMax=21.06ms, hoMax=11.64ms, slowFrames=45,
+  anomalies=41(moderate-ghosting,severe-ghosting,drag-cadence-jerk); drag, play, turn, play-rate, tab-return-reload
+- iPad (M4) · Chrome 159 · GPU, build `765e20f` (Orbiflow), on GitHub Pages: `*432` · clocks · globe, zoom 1,
+  picture 2752x1788; 1 episode, 1 skip, 0 pops, soft, 59.6 fps@120Hz(d2), i95=17.64/iWorst=31.38ms, workMax=11.06ms,
+  hoMax=6.4ms, slowFrames=2; drag
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `*432` · clocks · globe, zoom 1.26, picture
+  2752x1892; 2 episodes, 0 skips, 0 pops, ghost 0.46, soft, 60.8 fps@60Hz, i95=17/iWorst=50ms, workMax=58ms,
+  hoMax=51ms, slowFrames=4, anomalies=3(cold-start-hitch,moderate-ghosting); drag, load
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `2*2` · clocks · lambert, zoom 1, picture
+  2752x1892; 2 episodes, 10 skips, 0 pops, ghost 1.07, soft, 58.8 fps@60Hz, i95=17/iWorst=50ms, workMax=14ms,
+  hoMax=13ms, slowFrames=12, anomalies=8(moderate-ghosting,severe-ghosting); drag
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `∞∞f` · clocks · disc, zoom 1, picture
+  2752x1892; 2 episodes, 0 skips, 0 pops, ghost 0.9, 60 fps@60Hz, i95=17/iWorst=18ms, workMax=71ms, hoMax=8ms,
+  slowFrames=14, anomalies=4(cold-start-hitch,moderate-ghosting,severe-ghosting); unfold-scrub, unfold
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `22∞` · clocks · plane, zoom 1, picture
+  2752x1892; 4 episodes, 0 skips, 0 pops, 60.4 fps@60Hz, i95=17/iWorst=18ms, workMax=15ms, hoMax=13ms, slowFrames=3;
+  tab, unfold, view, cut
+- and 4 more views
+- nearest to the note: episode 14943 on iPad (M4) · Chrome 159 · GPU, ended 14:45:47, `*432` · clocks · globe, 0
+  skips and 0 pops in 519 frames, 60 fps@120Hz(d2), i95=17.9/iWorst=50.4ms, workMax=13.02ms, hoMax=11.44ms,
+  slowFrames=2, anomalies=2(moderate-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&v=-0.7178879_-0.1140731_0.6475595_0.2286722&eye=-0.445_-0.078_0.683_0.215
+  . Replay: `node tools/repro-episode.mjs 14943`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797201941000&padSec=240&compact=1&limit=200`
+
+### Sun 13 Dec 2026, 14:47, spoken
+
+> [Feedback|Okay, feedback|Getting] to [Orbit|OrbiFlow:|Orbi] Flow. I just did a spin and I'm seeing jerkiness on my
+> iPad, but it's not reported-- it wasn't reported on the telemetry
+
+**Telemetry**, 14:43 to 14:51 (41 episodes):
+
+- his words name the iPad: its views come first
+- iPad (M4) · Chrome 159 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `*432` · clocks · globe, zoom 0.85 to
+  6.08, picture 2752x1788; 14 episodes, 55 skips, 0 pops, ghost 1.15, soft, 55.7 fps@120Hz(d2),
+  i95=33.58/iWorst=133.38ms, workMax=21.06ms, hoMax=11.64ms, slowFrames=45,
+  anomalies=41(moderate-ghosting,severe-ghosting,drag-cadence-jerk); drag, play, turn, play-rate, tab-return-reload
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `*432` · clocks · globe, zoom 1.26, picture
+  2752x1892; 2 episodes, 0 skips, 0 pops, ghost 0.46, soft, 60.8 fps@60Hz, i95=17/iWorst=50ms, workMax=58ms,
+  hoMax=51ms, slowFrames=4, anomalies=3(cold-start-hitch,moderate-ghosting); drag, load
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `2*2` · clocks · lambert, zoom 1, picture
+  2752x1892; 2 episodes, 10 skips, 0 pops, ghost 1.07, soft, 58.8 fps@60Hz, i95=17/iWorst=50ms, workMax=14ms,
+  hoMax=13ms, slowFrames=12, anomalies=8(moderate-ghosting,severe-ghosting); drag
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `∞∞f` · clocks · disc, zoom 1, picture
+  2752x1892; 2 episodes, 0 skips, 0 pops, ghost 0.9, 60 fps@60Hz, i95=17/iWorst=18ms, workMax=71ms, hoMax=8ms,
+  slowFrames=14, anomalies=4(cold-start-hitch,moderate-ghosting,severe-ghosting); unfold-scrub, unfold
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `22∞` · clocks · plane, zoom 1, picture
+  2752x1892; 4 episodes, 0 skips, 0 pops, 60.4 fps@60Hz, i95=17/iWorst=18ms, workMax=15ms, hoMax=13ms, slowFrames=3;
+  tab, unfold, view, cut
+- iPad (M4) · Chrome 159 · GPU, build `765e20f` (Orbiflow), on GitHub Pages: `*432` · clocks · globe, zoom 1,
+  picture 2752x1788; 1 episode, 1 skip, 0 pops, soft, 59.6 fps@120Hz(d2), i95=17.64/iWorst=31.38ms, workMax=11.06ms,
+  hoMax=6.4ms, slowFrames=2; drag
+- and 6 more views
+- nearest to the note: episode 14950 on iPad (M4) · Chrome 159 · GPU, ended 14:47:34, `*432` · clocks · globe, 0
+  skips and 0 pops in 648 frames, 60 fps@120Hz(d2), i95=17.56/iWorst=42ms, workMax=8.34ms, hoMax=5.56ms,
+  slowFrames=2. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&v=-0.0600274_0.6366264_-0.0333466_0.7681091&z=1.261&eye=-0.445_-0.078_0.683_0.215&rate=16
+  . Replay: `node tools/repro-episode.mjs 14950`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797202048000&padSec=240&compact=1&limit=200`
+
+### Sun 13 Dec 2026, 14:48, spoken
+
+> It's back to [Org|Orbit Law;|Orgiflo.] I just tried it on a Safari. On a Safari, it was much smoother
+
+**Telemetry**, 14:44 to 14:52 (39 episodes):
+
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `*432` · clocks · globe, zoom 1.26, picture
+  2752x1892; 2 episodes, 0 skips, 0 pops, ghost 0.46, soft, 60.8 fps@60Hz, i95=17/iWorst=50ms, workMax=58ms,
+  hoMax=51ms, slowFrames=4, anomalies=3(cold-start-hitch,moderate-ghosting); drag, load
+- iPad (M4) · Chrome 159 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `*432` · clocks · globe, zoom 0.85 to
+  6.08, picture 2752x1788; 14 episodes, 55 skips, 0 pops, ghost 1.15, soft, 55.7 fps@120Hz(d2),
+  i95=33.58/iWorst=133.38ms, workMax=21.06ms, hoMax=11.64ms, slowFrames=45,
+  anomalies=41(moderate-ghosting,severe-ghosting,drag-cadence-jerk); drag, play, turn, play-rate, tab-return-reload
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `2*2` · clocks · lambert, zoom 1, picture
+  2752x1892; 2 episodes, 10 skips, 0 pops, ghost 1.07, soft, 58.8 fps@60Hz, i95=17/iWorst=50ms, workMax=14ms,
+  hoMax=13ms, slowFrames=12, anomalies=8(moderate-ghosting,severe-ghosting); drag
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `∞∞f` · clocks · disc, zoom 1, picture
+  2752x1892; 2 episodes, 0 skips, 0 pops, ghost 0.9, 60 fps@60Hz, i95=17/iWorst=18ms, workMax=71ms, hoMax=8ms,
+  slowFrames=14, anomalies=4(cold-start-hitch,moderate-ghosting,severe-ghosting); unfold-scrub, unfold
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `22∞` · clocks · plane, zoom 1, picture
+  2752x1892; 4 episodes, 0 skips, 0 pops, 60.4 fps@60Hz, i95=17/iWorst=18ms, workMax=15ms, hoMax=13ms, slowFrames=3;
+  tab, unfold, view, cut
+- iPad · Safari 27.2 · GPU, build `dadbe22` (Orbiflow), on GitHub Pages: `*•` · clocks · plane, zoom 1, picture
+  2752x1892; 1 episode, 0 skips, 0 pops, 60Hz, i95=17/iWorst=18ms; tc
+- and 5 more views
+- nearest to the note: episode 14953 on iPad · Safari 27.2 · GPU, ended 14:48:14, `*432` · clocks · globe, 0 skips
+  and 0 pops in 573 frames, 60.8 fps@60Hz, i95=17/iWorst=50ms, workMax=58ms, hoMax=51ms, slowFrames=4,
+  anomalies=3(cold-start-hitch,moderate-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&v=0.1498782_0.9097328_-0.1258369_0.3661801&z=1.261&eye=-0.445_-0.078_0.683_0.215&rate=16
+  . Replay: `node tools/repro-episode.mjs 14953`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797202087000&padSec=240&compact=1&limit=200`
+
+**Class.** A short irregular interval can disappear when a view ends before the normal reporting
+threshold. The next view can inherit the last interval of the previous one. At 120 Hz drawing every
+second refresh, 42 ms is over two target intervals. At 60 Hz drawing every other refresh it is within
+two. Compare each interval with the draw target in effect when it ends, on its own stream.
+
+The page now keeps the longest such gap with the old view, including short visits, idle wakes and
+periodic reports. A quiet discarded view breaks the timing chain too. The line's detail and accessible
+label give the rolling count. The tracker, compact episodes and daily report retain this timing evidence
+even at zero skips. On an older record missing the count, the fallback needs a known draw rate,
+slow frames and a worst interval over twice the target. A measured zero takes priority. An old writer
+that substituted 60 Hz for a missing rate cannot always be distinguished.
+
+**Comparison and checks, Tue 15 Dec.** Chrome recorded 50.4 and 42 ms. Safari felt smoother and
+still recorded a 50 ms worst interval around startup. A draw gap alone cannot prove what reached the
+display. There is no change to the skip charge, to WebKit late starts or to the drawing schedule.
+The four recorded drags of 14950 replayed offline in Chromium on the mini in 16,049.3 ms against
+16,049 ms recorded. The replay's 971 frames and 237 skips differ from the iPad's 648 and zero.
+This checks the gesture timeline only. No conclusion about either browser's speed.
+
+- Principle 0. Swept pattern, surface and pane at 120, 60 and 30 draws per second, with both 60 and 120 Hz displays.
+- Principle 1. Checked the page, stored and compact episodes, both collector rollups, dashboard and daily classifications.
+- Principle 7. A quiet view change cannot charge its delay to the next view. Idle wake preserves a real gap.
+- Principle 8. Reused draw timestamps and a bounded ring. Flush decisions can peek at one counter. No iPad overhead measurement.
+- Principle 9. Checked the rate stays first and the explanation reaches the tooltip and accessible label.
+- Principle 10. Preserved timing as partial evidence beside the zero skip count. A smooth-feeling control also contained a long gap.
+- Principle 11. The original iPad comparison awaits a return. No physical iPad or Safari run in this change.
+
+Nightly device runs need renewed approval for the daily library changes.
+
+**Waiting for his look** on the M4 iPad in [Chrome while scrolling](https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&v=-0.7178879_-0.1140731_0.6475595_0.2286722&eye=-0.445_-0.078_0.683_0.215),
+[Chrome while spinning](https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&v=-0.0600274_0.6366264_-0.0333466_0.7681091&z=1.261&eye=-0.445_-0.078_0.683_0.215&rate=16) and [Safari](https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&v=0.1498782_0.9097328_-0.1258369_0.3661801&z=1.261&eye=-0.445_-0.078_0.683_0.215&rate=16).
+
 ## Fri 11 Dec 2026, 20:30, spoken · n-1211-203052 · Hub #196 · How often the zoomed picture changes
 
 > I just zoomed in on 532 and things are super jerky, but it's also not reflected in the, telemetry, So the telemetry needs to be fixed

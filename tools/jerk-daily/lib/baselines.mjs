@@ -9,6 +9,7 @@
 //
 // Pure functions of their arguments: no network, no clock, no files.
 import { annotateAttended, basisOf, countedSkips, deviceKey, hasHand, viewKey } from './telemetry.mjs';
+import { hasLongDrawGap } from './interaction.mjs';
 
 export const MOTIONS = ['drag', 'play', 'ambient', 'wheel', 'pinch', 'switch', 'surface', 'paint', 'slider', 'unfold', 'lifecycle'];
 
@@ -270,10 +271,10 @@ function barWords(x) {
  *    skips in >= 60 frames at a rate >= max(10, the device's p75 for that episode's motion, barFor)); with
  *    `slow: true` (he said it was slow, not jerky) also an episode of 2 s or more drawn below 50 frames a second with
  *    his hand on it or Play running.
- *  - 'partly': counted skips, none standing out (the counter ticked at about the device's usual rate).
+ *  - 'partly': counted skips, none standing out, or draw timing alone in at least 30 frames.
  *  - 'no': no counted skip and no jerk anomaly (or no episode at all).
  * It judges the episodes it is given: pass the ones he was there for (attended) when there are any.
- * Returns {caught, why, rule: 'anomaly'|'standout'|'slow'|'background'|'none'|'no-episodes', bar, episodes, frames,
+ * Returns {caught, why, rule: 'anomaly'|'standout'|'slow'|'background'|'draw-gap'|'none'|'no-episodes', bar, episodes, frames,
  * skips, per1k, standout: [ids], anomalies: [kinds]}; `why` says it in words, with the numbers.
  * On the perf lens's 48 frame-timing complaints of 6–11 Dec 2026 (scripts/perf/verdicts2.json, the same episodes
  * judged), with baselines over the 7 days ending with the note's day: yes 27 (a jerk anomaly 9, a standout episode
@@ -407,6 +408,19 @@ export function caughtJerk(episodesInWindow, devKey, baselines, {
     const top = allJudged.filter((x) => x.k > 0).sort((a, b) => (b.k - a.k) || (b.rate - a.rate))[0];
     return { ...out, caught: 'partly', rule: 'background', bar: round2(top.bar),
       why: `${plural(skips, 'skip')} in ${plural(frames, 'frame')} (${round1((1000 * skips) / frames)} per 1000), none over ${barWords(top)}` };
+  }
+  // A raw draw gap cannot establish a presentation loss. Keep this last
+  // and don't revive a lifecycle event filtered out above.
+  const gap = !startupNote && (!hasView || maxMatch > 0) && orderedScope.find(e =>
+    e.frames >= 30 && hasLongDrawGap(e) &&
+    !(Array.isArray(e.anom) && e.anom.some(k => LIFECYCLE_JERK_ANOMALIES.has(k))));
+  if (gap) {
+    const ms = gap.intervalWorstMs ?? gap.intMax ?? gap.diagnostics?.intervalWorstMs;
+    const hz = gap.drawHz ?? gap.diagnostics?.drawHz;
+    const interval = Number.isFinite(ms) && ms > 0 ? ` of ${round2(ms)} ms` : '';
+    const rate = Number.isFinite(hz) && hz > 0 ? ` at a ${round2(hz)} Hz draw target` : '';
+    return { ...out, caught: 'partly', rule: 'draw-gap',
+      why: `a draw gap${interval}${rate} in ${named(gap)}${hhmm(gap.ts, config)}. 0 counted skips. Display timing is unconfirmed.` };
   }
   return { ...out, caught: 'no', rule: 'none', why: `0 skips in ${plural(frames, 'frame')} and no jerk anomaly` };
 }

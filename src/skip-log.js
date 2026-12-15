@@ -511,6 +511,11 @@ export function createSkipLogger(deps = {}) {
     if (visitTimer && typeof visitTimer.unref === 'function') visitTimer.unref();
   }
 
+  function hasDrawGap(frames) {
+    return frames > 0 && typeof deps.getEpisodeLatency === 'function' &&
+      tryCall(() => deps.getEpisodeLatency({ reset: false, countsOnly: true }))?.verySlowFrames > 0;
+  }
+
   function maybeResetIdleEpisodeStart(tNow = now(), { allowDropSubThresholdFrames = false } = {}) {
     const cur = readSyncCursor();
     const st = cur || tryCall(deps.getSync);
@@ -526,12 +531,12 @@ export function createSkipLogger(deps = {}) {
       || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0
       || episodeExtraAnomalies.length > 0 || hasUiEventInEpisode || episodeJsErrors > 0 || episodeLongTasks > 0;
     const canDropStrayFrames = allowDropSubThresholdFrames && deltaF > 0 && deltaF < 10;
-    if (!hasRealPendingData && (deltaF === 0 || canDropStrayFrames)) {
+    if (!hasRealPendingData && (deltaF === 0 || canDropStrayFrames) && !hasDrawGap(deltaF)) {
       if (canDropStrayFrames) {
         lastReportedFrames = curFrames;
         if (cur && Number.isFinite(cur.serial)) lastReportedSyncSerial = cur.serial;
         if (cur && Number.isFinite(cur.generation)) lastReportedSyncGen = cur.generation;
-        if (typeof deps.getEpisodeLatency === 'function') tryCall(() => deps.getEpisodeLatency({ reset: true }));
+        if (typeof deps.getEpisodeLatency === 'function') tryCall(() => deps.getEpisodeLatency({ reset: true, endView: true }));
       }
       episodeStartMs = tNow;
       episodeStartPerfMs = perfNow();
@@ -1182,7 +1187,7 @@ export function createSkipLogger(deps = {}) {
         const gFb = readGhostFallbackWindow(fid);
         if (gFb && gFb.samples > 0 && (Number(gFb.maxScore) || 0) >= 0.40) hasGhosting = true;
       }
-      if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting) {
+      if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting || hasDrawGap(deltaFrames)) {
         consecutiveSmoothPeriodic = 0; flush('periodic');
       } else if (deltaFrames >= 60) {
         const uiSnap = snapshotUiState();
@@ -1334,7 +1339,8 @@ export function createSkipLogger(deps = {}) {
         : { serial: lastReportedSyncSerial, peek: true };
       const wmPeek = typeof deps.getSyncWindowMax === 'function' ? tryCall(() => deps.getSyncWindowMax(syncWmPeekArg)) : null;
       hasShortSlowSignal = Boolean(
-        (epLatPeek && ((Number(epLatPeek.maxStallMs) || 0) >= 250 || (Number(epLatPeek.worstMs) || 0) >= 80))
+        (epLatPeek && ((deltaFrames > 0 && epLatPeek.verySlowFrames > 0) ||
+          (Number(epLatPeek.maxStallMs) || 0) >= 250 || (Number(epLatPeek.worstMs) || 0) >= 80))
         || (wmPeek && ((Number(wmPeek.workMaxMs) || 0) >= 60 || (Number(wmPeek.freezeMaxMs) || 0) >= 250 || (Number(wmPeek.onsetSkips) || 0) > 0 || (Number(wmPeek.webkitBegunLate) || 0) > 0)),
       );
     }
@@ -1420,7 +1426,8 @@ export function createSkipLogger(deps = {}) {
     const deltaReadbacks = Math.max(0, totalReadbacks - lastReportedReadbacks);
     const deltaBlankFrames = Math.max(0, totalBlankFrames - lastReportedBlankFrames);
     const deltaBlankProbes = hasBlankProbes ? Math.max(0, totalBlankProbes - lastReportedBlankProbes) : null;
-    const epLat = typeof deps.getEpisodeLatency === 'function' ? tryCall(() => deps.getEpisodeLatency({ reset: true })) : null;
+    const epLat = typeof deps.getEpisodeLatency === 'function'
+      ? tryCall(() => deps.getEpisodeLatency({ reset: true, endView: !!viewOverride })) : null;
     const lat = tryCall(deps.getLatency);
     const zeroFrames = hasExplicitFrames && deltaFrames === 0;
     const durationMsNow = Math.max(0, Math.round(tNow - episodeStartMs));
@@ -1474,7 +1481,7 @@ export function createSkipLogger(deps = {}) {
         intP95 = round2OrNull(epLat.p95Ms);
         intP99 = round2OrNull(epLat.p99Ms);
         intWorst = round2OrNull(Math.max(epLat.worstMs || 0, epMaxStallMs));
-      } else if (lat && (Number(lat.n) > 0 || Number(lat.p95Ms) > 0 || Number(lat.worstMs) > 0 || Number(lat.medianMs) > 0)) {
+      } else if (!epLat && lat && (Number(lat.n) > 0 || Number(lat.p95Ms) > 0 || Number(lat.worstMs) > 0 || Number(lat.medianMs) > 0)) {
         intP50 = round2OrNull(lat.medianMs);
         intP95 = round2OrNull(lat.p95Ms);
         intP99 = round2OrNull(lat.p99Ms);
@@ -1530,6 +1537,11 @@ export function createSkipLogger(deps = {}) {
     const tierEventsOut = episodeTierEvents.slice(0, MAX_TIER_EVENTS);
     const fidAnomsSlice = fid ? sliceNewRing(fid.anomalies, anomCursor) : [];
     const mergedAnomsRaw = fidAnomsSlice.slice();
+    if (!zeroFrames && epLat?.drawGap) {
+      const { stream, t, dt, targetBeatMs } = epLat.drawGap;
+      mergedAnomsRaw.push({ kind: 'draw-gap', severity: 'low', t, source: stream,
+        durationMs: round2(dt), score: round2(dt), thresh: round2(2 * targetBeatMs) });
+    }
     for (const extra of episodeExtraAnomalies) {
       const extraRel = Number.isFinite(extra.tRel) ? extra.tRel : relMsFromEventTime(extra.t, episodeStartMs, episodeStartPerfMs);
       const dup = mergedAnomsRaw.some((a) => {
@@ -1977,9 +1989,12 @@ export function createSkipLogger(deps = {}) {
       const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0 || currentView.playing || hasUiEventInEpisode;
       // A short drag can change the picture before the usual visit threshold.
       const moved = openSwipe || episodeSwipes.length || measuredMovement(gestureCapture.openPointerMotions());
-      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingAnomaly(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace)) {
+      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingAnomaly(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace) || hasDrawGap(deltaFrames)) {
         flush(reason, { ...leavingView, tier: next.tier ?? leavingView.tier });
-      } else { clearTimers(); syncCursors(st, fid); }
+      } else {
+        clearTimers(); syncCursors(st, fid);
+        if (typeof deps.getEpisodeLatency === 'function') tryCall(() => deps.getEpisodeLatency({ reset: true, endView: true }));
+      }
       prevViewSnapshot = compactPrevView(leavingView, leavingUi, reason);
       visitLoggedForView = false;
       firstInteractionPending = true; firstInteractionStartPerf = 0; firstInteractionTargetPane = ''; firstInteractionInputSeq = 0;

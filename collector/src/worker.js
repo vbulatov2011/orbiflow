@@ -2241,7 +2241,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey('v9:summary', url, '7d'),
+            buildFilterCacheKey('v10:summary', url, '7d'),
             () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t), resolveGeoMap),
             { minRecomputeMs: summaryMinRecomputeMs, heavy: true }
           ));
@@ -2253,7 +2253,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey(`v9:${path}`, url, path === '/reports' ? 'all' : '7d'),
+            buildFilterCacheKey(`v10:${path}`, url, path === '/reports' ? 'all' : '7d'),
             () => handleEpisodesList(url, db, now, path === '/reports', resolveGeoMap)
           ));
         }
@@ -2289,7 +2289,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            `v9:ep:${idPart}:${normQs}`,
+            `v10:ep:${idPart}:${normQs}`,
             () => handleEpisodeById(idPart, url, db, now, resolveGeoMap),
             { allowD1Snapshot: false }
           ));
@@ -2306,7 +2306,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey(`v9:agentj:${url.host}`, url, '7d'),
+            buildFilterCacheKey(`v10:agentj:${url.host}`, url, '7d'),
             () => handleAgentReport(url, db, now, false, agentHdrs, resolveGeoMap),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentMinRecomputeMs, heavy: true }
           ));
@@ -2319,7 +2319,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey(`v9:agentm:${url.host}`, url, '7d'),
+            buildFilterCacheKey(`v10:agentm:${url.host}`, url, '7d'),
             () => handleAgentReport(url, db, now, true, agentHdrs, resolveGeoMap),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentMinRecomputeMs, heavy: true }
           ));

@@ -216,6 +216,32 @@ test('caughtJerk with slow: an episode of 2 s or more under 50 frames a second, 
   assert.equal(caughtJerk([mk({ act: 'drag', skips: 0, frames: 120, dur: 1500 })], 'm5', BL, { slow: true }).caught, 'no', 'under 2 s');
 });
 
+test('long draw gaps give partial timing evidence while stronger signals and startup guards take priority', () => {
+  const clocks = { ...mk({ id: 14950, devKey: 'ipad', sig: '*432', act: 'drag', frames: 648 }),
+    print: 'clocks', chart: 'globe', view: '*432 · clocks · globe', hz: 120, pacerDiv: 2, drawHz: 60, slowF: 2, intMax: 42 };
+  const opts = { config, viewParts: { sig: '*432', print: 'clocks', chart: 'globe' }, noteTs: T0, actHint: 'scroll' };
+  const judge = (patch, extra) => caughtJerk([{ ...clocks, ...patch }], 'ipad', {}, { ...opts, ...extra });
+  for (const slow of [false, true]) {
+    const result = judge({}, { slow });
+    assert.deepEqual([result.caught, result.rule, result.skips], ['partly', 'draw-gap', 0]);
+    assert.match(result.why, /42 ms at a 60 Hz draw target.*0 counted skips.*unconfirmed/);
+  }
+  for (const patch of [{ drawHz: 30 }, { drawHz: null }, { slowF: 0 }, { verySlowF: 0 },
+    { frames: 0, verySlowF: 1 }, { frames: 29, verySlowF: 1 },
+    { anom: ['cold-start-hitch'], ts: T0 - 60_000 }]) assert.equal(judge(patch).caught, 'no');
+  assert.equal(judge({ verySlowF: 1, drawHz: null, intMax: null }).rule, 'draw-gap');
+  assert.equal(judge({ id: 14943, frames: 519, intMax: 50.4 }).rule, 'slow');
+  const safari = judge({ id: 14953, frames: 573, dev: 'iPad · Safari · GPU', hz: 60, pacerDiv: 1,
+    intMax: 50, slowF: 4, anom: ['cold-start-hitch'] });
+  assert.deepEqual([safari.rule, safari.skips], ['anomaly', 0]);
+  assert.match(safari.why, /cold-start-hitch/);
+  assert.doesNotMatch(safari.why, /smooth|perceiv|visible|skips?|lost/i);
+  for (const kind of ['draw-gap', 'sampled-scene-repeat', 'sampled-scene-pulse']) {
+    assert.equal(judge({ anom: [kind], intMax: null }).caught, 'no');
+    assert.equal(judge({ anom: [kind] }).caught, 'partly');
+  }
+});
+
 test('caughtJerk detects real slowness, stalls, WebKit late-start, onset skips, boiling-frog rates, and excludes unrelated cold-start-hitch', () => {
   // min1sFps < 50 catches mid-episode drops even when trailing fps = 60 and skips = 0
   const burst = { ...mk({ devKey: 'ipad', act: 'drag', skips: 0, frames: 600, dur: 10000 }), fps: 60, min1sFps: 42.3 };

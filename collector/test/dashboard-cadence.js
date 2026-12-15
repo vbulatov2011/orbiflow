@@ -63,6 +63,11 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
         picturePairs: 16, pictureHeld: 0, pictureMaxRun: 0, pictureUnclear: 0, pictureMs: 266.667,
         pictureFixedPairs: 16, pictureFixedHeld: 0, pictureFixedMs: 266.667,
         pictureDeltaRuns: 2, pictureDeltaMedian: 0.25, pictureDeltaPeak: 2 } },
+    { ...base, id: 14950, sig: '*432', print: 'clocks', skips: 0, hz: 120, pacerDiv: 2,
+      frames: 648, slowFrames: 2, intervalWorstMs: 42, longDrawGap: true },
+    { ...base, id: 217, skips: 0, verySlowFrames: 1, intervalWorstMs: 42, longDrawGap: true,
+      anomalyCount: 1, anomalies: [{ tRelMs: 500, kind: 'draw-gap', severity: 'low',
+        durationMs: 42, score: 42, thresh: 33.333, source: 'pane' }] },
     { ...base, id: 18901, sig: '248', print: 'jets', chart: 'uhp', primaryAction: 'wheel', by: 'handover',
       durationMs: 4100, frames: 246, skips: 18, skipRuns: 1, lostPictures: 1, gpuEstimatedSkips: 17,
       stood: { hz: 120, by: [1, 0, 244, 0, 1], ms: 4100 } },
@@ -125,8 +130,20 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     assert.match(await jetPanel.textContent(), /0\.25 median, 2 peak RGB levels per draw\s+2 qualifying runs/);
     assert.match(await page.textContent('#inspector-body'), /at least four times the median/);
     await close();
+    assert.match(await row(14950).textContent(), /0 skips[\s\S]*Long draw gap/);
+    await open(14950);
+    assert.match(await panel.textContent(), /inferred from 2 slow frames · longest interval 42 ms · target 60 draws\/s/);
+    assert.match(await panel.textContent(), /cannot confirm a missed presentation/);
+    await checkFits();
+    await close();
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      await open(217);
+      assert.match(await panel.textContent(), /Long draw gap · 1 measured/);
+      assert.match(await page.textContent('#inspector-body'), /interval 42 ms · threshold 33\.333 ms · source=pane/);
+      await checkFits();
+      await panel.screenshot({ path: path.join(screenshotDir, 'draw-gap-' + profile.id + '.png') });
+      await close();
       const causes = page.locator('#skip-breakdown-panel');
       await checkFits(causes);
       assert.match(await causes.textContent(), /Unknown/);

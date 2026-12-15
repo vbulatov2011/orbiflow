@@ -24,6 +24,7 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
   const buf = new Float64Array(capacity);
   const effBuf = new Float64Array(capacity);
   const skipBuf = new Uint16Array(capacity);
+  const gapBuf = new Uint8Array(capacity);
   const scratch = new Float64Array(capacity);
   const effScratch = new Float64Array(capacity);
   const streams = { pattern: 0, surface: 0, pane: 0 };
@@ -45,6 +46,7 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
   let epMin1sFps = null;
   let epSlowFrames = 0;
   let epVerySlowFrames = 0;
+  let epGap = null;
   let epStallCount = 0;
   let epMaxStallMs = 0;
   let rngState = 0x9e3779b9;
@@ -70,12 +72,13 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
     epMin1sFps = null;
     epSlowFrames = 0;
     epVerySlowFrames = 0;
+    epGap = null;
     epStallCount = 0;
     epMaxStallMs = 0;
     for (const k of Object.keys(streamWins)) resetWin(streamWins[k]);
   }
 
-  function pushEpInterval(stream, dt, targetBeatMs) {
+  function pushEpInterval(stream, t, dt, targetBeatMs) {
     epCount += 1;
     epTotalDtMs += dt;
     if (dt > epWorstMs) epWorstMs = dt;
@@ -88,7 +91,12 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
       if (idx < EP_SAMPLE_CAP) epBuf[idx] = dt;
     }
     if (dt > targetBeatMs * 1.5) epSlowFrames += 1;
-    if (dt > targetBeatMs * 2.0) epVerySlowFrames += 1;
+    if (dt > targetBeatMs * 2.0) {
+      epVerySlowFrames += 1;
+      // The pace can change mid-window. Keep the target of this draw,
+      // independently of the skip account or any display timestamps.
+      if (!epGap || dt > epGap.dt) epGap = { stream, t, dt, targetBeatMs };
+    }
     if (dt >= STALL_MIN_MS) {
       epStallCount += 1;
       if (dt > epMaxStallMs) epMaxStallMs = dt;
@@ -154,6 +162,7 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
         buf[head] = dt;
         effBuf[head] = effMs;
         skipBuf[head] = skipSlots;
+        gapBuf[head] = dt > 2 * targetBeatMs ? 1 : 0;
         head = (head + 1) % capacity;
         if (count < capacity) count++;
         total++;
@@ -162,11 +171,11 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
         if (dt > peakMs) peakMs = dt;
         const newWorst = effMs > peakEffMs;
         if (newWorst) peakEffMs = effMs;
-        pushEpInterval(stream, dt, targetBeatMs);
+        pushEpInterval(stream, t, dt, targetBeatMs);
         return { dt, effMs, skipSlots, newWorst };
       } else if (dt > maxGapMs && dt <= FREEZE_MAX_MS) {
         // Visible-tab active freeze between 5s and 10s: keep rolling UI ring clean while recording episode stall.
-        pushEpInterval(stream, dt, targetBeatMs);
+        pushEpInterval(stream, t, dt, targetBeatMs);
       }
     }
     return { dt: 0, newWorst: false };
@@ -193,7 +202,10 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
     resetEpisode();
   }
 
-  function episodeStats({ reset: shouldReset = false } = {}) {
+  function episodeStats({ reset: shouldReset = false, endView = false, countsOnly = false } = {}) {
+    // Flush decisions need just the counter. Avoid sorting up to 2048
+    // samples on a peek, especially when an idle window is inspected.
+    if (countsOnly) return { verySlowFrames: epVerySlowFrames };
     let medianMs = null, p95Ms = null, p99Ms = null;
     const worstMs = epCount > 0 || epStallCount > 0 ? epWorstMs : null;
     if (epSampleCount > 0) {
@@ -221,10 +233,14 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
       worstMs,
       slowFrames: epSlowFrames,
       verySlowFrames: epVerySlowFrames,
+      ...(epGap ? { drawGap: epGap } : {}),
       stallCount: epStallCount,
       maxStallMs: epMaxStallMs,
     };
-    if (shouldReset) resetEpisode();
+    if (shouldReset) {
+      resetEpisode();
+      if (endView) breakStreak();
+    }
     return out;
   }
 
@@ -267,7 +283,9 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
 
     let skips = 0;
     let skippedRefreshes = 0;
+    let drawGaps = 0;
     for (let i = 0; i < count; i++) {
+      drawGaps += gapBuf[i];
       const sk = skipBuf[i];
       if (sk > 0) {
         skips++;
@@ -300,6 +318,7 @@ export function createLatencyMeter({ capacity = 300, maxGapMs = 5000, recent = 6
       skips,
       skipPct: count ? (100 * skips) / count : 0,
       skippedRefreshes,
+      drawGaps,
     };
   }
 

@@ -52,6 +52,7 @@ function createAggSlot(base) {
     severeGhostEpisodes: 0,
     anomalyEpisodes: 0,
     slowEpisodes: 0,
+    longDrawGapEpisodes: 0,
     skips: 0,
     pops: 0,
     tierChanges: 0,
@@ -112,6 +113,7 @@ function accumulateSlot(slot, row, ep) {
   if ((ep.anomalyCount || 0) > 0 || (deltaBlank && (ep.blankFrames || 0) > 0)) slot.anomalyEpisodes += 1;
   const isSlow = isSlowOrStalledEpisode(ep);
   if (isSlow) slot.slowEpisodes += 1;
+  if (ep.longDrawGap) slot.longDrawGapEpisodes += 1;
   slot.skips += Number(row.skips || 0);
   slot.pops += ep.pops || 0;
   slot.tierChanges += ep.tierChanges || 0;
@@ -225,6 +227,7 @@ function finalizeSlot(slot, includeDetails = false) {
     severeGhostEpisodes: slot.severeGhostEpisodes,
     anomalyEpisodes: slot.anomalyEpisodes,
     slowEpisodes: slot.slowEpisodes,
+    longDrawGapEpisodes: slot.longDrawGapEpisodes,
     skips: slot.skips,
     pops: slot.pops,
     tierChanges: slot.tierChanges,
@@ -465,6 +468,7 @@ export function buildSummary({
   let severeGhostEpisodes = 0;
   let anomalyEpisodes = 0;
   let slowEpisodes = 0;
+  let longDrawGapEpisodes = 0;
   let directAnomalyEpisodes = 0;
   let ambiguousBlankAnomalyEpisodes = 0;
   let totalSkips = 0;
@@ -536,6 +540,7 @@ export function buildSummary({
     const acVal = ep.anomalyCount || 0;
     if (acVal > 0 || (deltaBlank && bfVal > 0)) anomalyEpisodes += 1;
     if (isSlowOrStalledEpisode(ep)) slowEpisodes += 1;
+    if (ep.longDrawGap) longDrawGapEpisodes += 1;
     if (acVal > 0) directAnomalyEpisodes += 1;
     if (acVal === 0 && bfVal > 0 && !deltaBlank) ambiguousBlankAnomalyEpisodes += 1;
     totalSkips += ep.skips;
@@ -845,6 +850,7 @@ export function buildSummary({
       severeGhostEpisodes: 0,
       anomalyEpisodes: 0,
       slowEpisodes: 0,
+      longDrawGapEpisodes: 0,
       skips: 0,
       pops: 0,
       tierChanges: 0,
@@ -1010,6 +1016,7 @@ export function buildSummary({
       severeGhostEpisodes,
       anomalyEpisodes,
       slowEpisodes,
+      longDrawGapEpisodes,
       directAnomalyEpisodes,
       ambiguousBlankAnomalyEpisodes,
       totalSkips,
@@ -1177,7 +1184,7 @@ export function episodesToCsv(episodes) {
       ep.childActive ? 1 : 0,
       ep.fps,
       ep.hz,
-      ep.drawHz ?? 60,
+      ep.drawHz ?? '',
       ep.pacerDiv ?? 1,
       ep.handoverUsualMs,
       ep.handoverMaxMs,
@@ -1358,9 +1365,10 @@ function formatAgentEpisode(ep, baseUrl) {
       by: ep.by,
       fps: ep.fps,
       hz: ep.hz,
-      drawHz: ep.drawHz ?? 60,
+      drawHz: ep.drawHz ?? null,
       pacerDiv: ep.pacerDiv ?? 1,
       slowFrames: ep.slowFrames,
+      ...(ep.longDrawGap ? { longDrawGap: true } : {}),
       handoverUsualMs: ep.handoverUsualMs,
       handoverMaxMs: ep.handoverMaxMs,
       frameWorkUsualMs: ep.frameWorkUsualMs,
@@ -1583,7 +1591,9 @@ export function buildAgentReport({
         by: 'Measurement mode: "shown" (Android Element Timing / SurfaceFlinger), "handover" (desktop draw-ahead handover timing), or "clock" (frame-clock interval).',
         handoverMaxMs: 'Worst ms elapsed from rAF timestamp until post-commit handover on draw-ahead desktops (> ~5.3 ms at 60 Hz misses vsync).',
         frameWorkMaxMs: 'Worst main-thread JS+WebGL frame work duration in ms.',
-        intervalWorstMs: 'Longest inter-frame presentation interval in ms (~16.7 ms = 60 Hz, ~8.3 ms = 120 Hz).',
+        intervalWorstMs: 'Longest interval between draws in ms. Presentation timing is measured separately.',
+        longDrawGap: 'Positive verySlowFrames in an active window. When that count is absent, a slow frame and an interval longer than two target draw periods qualify. Older stored draw rates can default to 60 Hz. This observation does not establish a missed presentation.',
+        'draw-gap': 'Longest interval above twice the target draw period. score and thresh are milliseconds. A retained sample identifies the drawing surface.',
         maxShownLateMs: 'Worst browser-reported compositor lateness on mobile (ms beyond vsync due time).',
         topStages: 'Top slow perf.js stage durations (ms) recorded during the episode.',
         trace: 'Gesture steps relative to episode start. Coordinates are normalized [0..1]. Exclude pointer-motion from replay. It records partial movement, with optional times in ms from the first move to dispatch (ms) and camera submission (actualMs).',
@@ -1633,6 +1643,7 @@ export function buildAgentReport({
       severeGhostEpisodes: k.severeGhostEpisodes || 0,
       anomalyEpisodes: k.anomalyEpisodes || 0,
       slowEpisodes: k.slowEpisodes || 0,
+      longDrawGapEpisodes: k.longDrawGapEpisodes || 0,
       directAnomalyEpisodes: k.directAnomalyEpisodes || 0,
       ambiguousBlankAnomalyEpisodes: k.ambiguousBlankAnomalyEpisodes || 0,
       skippedPct: k.skippedPct || 0,
@@ -1758,6 +1769,7 @@ export function buildAgentReport({
         anomalyKinds: c.anomalyKinds || {},
         totalBlankFrames: c.totalBlankFrames || 0,
         slowEpisodes: c.slowEpisodes || 0,
+        longDrawGapEpisodes: c.longDrawGapEpisodes || 0,
         frames: c.frames,
         skipRatePer1kFrames: c.skipRatePer1kFrames,
         avgFps: c.avgFps,
@@ -1939,27 +1951,31 @@ export function buildAgentMarkdown(report) {
       ].filter(Boolean);
       const qMs = Number(ep.gpuMetrics?.gpuQueueMsMax || 0);
       const timing = presentationSummary(ep);
-      lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — **${m.skips} skips**/${m.frames}f, fps=${m.fps}/${m.drawHz ?? 60}@${m.hz}Hz (d${m.pacerDiv ?? 1}), maxDelay=${m.maxDelayMs}ms${timing ? `, ${timing}` : ''}${qMs > 0 ? `, q=${qMs}ms` : ''}${uiFlags.length ? ` [${uiFlags.join(',')}]` : ''}${stages ? ` [${stages}]` : ''} → \`${ep.repro.cli}\``);
+      lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — **${m.skips} skips**/${m.frames}f, fps=${m.fps}/${m.drawHz ?? '?'}@${m.hz}Hz (d${m.pacerDiv ?? 1}), maxDelay=${m.maxDelayMs}ms${timing ? `, ${timing}` : ''}${qMs > 0 ? `, q=${qMs}ms` : ''}${uiFlags.length ? ` [${uiFlags.join(',')}]` : ''}${stages ? ` [${stages}]` : ''} → \`${ep.repro.cli}\``);
     }
   }
 
   if (report.recentSlowEpisodes?.length) {
     lines.push('', '## Recent Slow / Stalled Episodes (0 skips)', '');
+    if (k.longDrawGapEpisodes > 0) {
+      lines.push(`The selection includes ${k.longDrawGapEpisodes} episodes with long draw gaps. Draw timing alone cannot confirm missed presentations. Older draw clocks may default to 60 Hz.`, '');
+    }
     for (const ep of report.recentSlowEpisodes.slice(0, 10)) {
       const m = ep.metrics;
       const qMs = Number(ep.gpuMetrics?.gpuQueueMsMax || 0);
       const flags = [
         m.min1sFps !== undefined && m.min1sFps !== null && m.min1sFps < 45 ? `min1s=${m.min1sFps}fps` : '',
-        m.intervalWorstMs >= 45 ? `iWorst=${m.intervalWorstMs}ms` : '',
+        m.longDrawGap ? `long draw gap (${m.verySlowFrames == null ? 'inferred' : 'verySlowFrames=' + m.verySlowFrames})` : '',
+        m.intervalWorstMs >= 45 || (m.longDrawGap && m.intervalWorstMs > 0) ? `iWorst=${m.intervalWorstMs}ms` : '',
         m.frameWorkMaxMs >= 40 ? `workMax=${m.frameWorkMaxMs}ms` : '',
         m.maxStallMs >= 250 ? `maxStall=${m.maxStallMs}ms` : '',
         m.onsetSkips > 0 ? `onsetSkips=${m.onsetSkips}` : '',
         m.webkitBegunLate > 0 ? `webkitLate=${m.webkitBegunLate}` : '',
         qMs >= 30 ? `q=${qMs}ms` : '',
         presentationSummary(ep),
-        m.slowFrames >= 15 ? `slowFrames=${m.slowFrames}` : '',
+        m.slowFrames >= 15 || (m.longDrawGap && m.slowFrames > 0) ? `slowFrames=${m.slowFrames}` : '',
       ].filter(Boolean);
-      lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — 0 skips/${m.frames}f, fps=${m.fps}/${m.drawHz ?? 60}@${m.hz}Hz (d${m.pacerDiv ?? 1})${flags.length ? `, ${flags.join(', ')}` : ''} → \`${ep.repro.cli}\``);
+      lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — 0 skips/${m.frames}f, fps=${m.fps}/${m.drawHz ?? '?'}@${m.hz}Hz (d${m.pacerDiv ?? 1})${flags.length ? `, ${flags.join(', ')}` : ''} → \`${ep.repro.cli}\``);
     }
   }
 

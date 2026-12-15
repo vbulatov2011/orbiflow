@@ -12,6 +12,7 @@ import {
   joinNotesFull, ruleCaughtJerk, jerkBaselines, visualBaselines, VISUAL_FAMILIES, namesPage, opensForPage, collectorShape, telemetryBlock,
 } from '../lib/notes.mjs';
 import { isForPage } from '../../lib/notes-telemetry.mjs';
+import { caughtJerk } from '../lib/baselines.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(readFileSync(join(ROOT, 'config.json'), 'utf8')); // public config only, never ~/.config
@@ -56,6 +57,23 @@ const join1 = (text, eps, ts = T(12, 0), cfg = config, opts = {}) => {
   return out[0];
 };
 const YES = () => ({ caught: 'yes', why: 'stub' });
+
+test('long draw gaps preserve the draw clock and measured zeros in an iPad Clocks note', () => {
+  const row = ep('ipad', T(12, 0), { id: 14950, sig: '*432', print: 'clocks', chart: 'globe', frames: 648,
+    act: 'drag', hz: 120, pacerDiv: 2, drawHz: 60, intMax: 42, slowF: 2, verySlowF: null, anom: ['draw-gap'] });
+  const text = 'Feedback for Orbiflow. The Clocks look jerky on my iPad.';
+  const joined = (episode, words = text) => join1(words, [episode], T(12, 0), config, { caughtJerk });
+  const n = joined(row);
+  assert.deepEqual([n.episodeId, n.caught], [14950, 'partly']);
+  assert.match(n.why, /42 ms at a 60 Hz draw target/);
+  assert.equal(joined(row, text + ' The meter missed it.').caught, 'no');
+  const zero = { ...row, verySlowF: 0 };
+  assert.equal(joined(zero).caught, 'no');
+  assert.equal(collectorShape(zero, config).verySlowFrames, 0);
+  const old = collectorShape(row, config);
+  assert.equal(old.drawHz, 60);
+  assert.equal('verySlowFrames' in old, false);
+});
 
 test('producer marks exclude machine episodes from note matches and saved replay evidence', () => {
   const text = 'Feedback for Orbiflow. My MacBook is jerky when I drag the Jets.';

@@ -131,6 +131,13 @@ annotated.
   enter a live score, even when reloading a saved day. The leak check still
   reads every stored row. Nightly lab results have their own files.
 - `counted` is the skips that count.
+- `verySlowF` keeps the measured very slow frame count, including zero. Missing readings stay
+  null. The shared `hasLongDrawGap(ep)` in `lib/interaction.mjs` needs a drawing episode and
+  a positive count. Only when the count is missing can a positive slow-frame count and a worst
+  interval over two draw periods (`intMax * drawHz > 2000`) establish a gap. Display refresh
+  alone cannot supply the draw clock. A measured gap can flag a short zero-skip recording.
+  Inferred gaps need at least 30 frames for the daily slowness count. Neither changes skips,
+  losses or the measured very slow frame total.
 - `skipRule` is 1 for runs of late frames, 2 for pictures missed (introduced in `8d8a255`), 0 for
   older slim files of uncertain origin. `skipRuns` preserves the parallel run count, with null for a
   missing reading. In the final second of a closing tab, each listed event contributes its `n`
@@ -223,7 +230,9 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
 - `motionOf(ep) -> 'drag'|'play'|'ambient'|'wheel'|'pinch'|'switch'|'surface'|'paint'|'slider'|'unfold'|'lifecycle'`.
 - `caughtJerk(episodesInWindow, devKey, baselines, {slow, config}?) -> {caught: 'yes'|'partly'|'no', why}`:
   - *yes*: a jerk anomaly, or an episode standing out over its motion's 75th percentile on that device;
-  - *partly*: counted skips at the device's usual rate;
+  - *partly*: counted skips at the device's usual rate, or a draw gap in at least 30 frames
+    without stronger evidence. This timing alone cannot establish what the display showed.
+    A `draw-gap`, `sampled-scene-repeat` or `sampled-scene-pulse` label alone proves no jerk.
   - *no*: none.
 
 ## lib/notes.mjs

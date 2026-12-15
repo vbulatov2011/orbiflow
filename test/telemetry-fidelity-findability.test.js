@@ -12,6 +12,124 @@ import { createPageFidelity } from '../src/page-fidelity.js';
 
 const T60 = 1000 / 60;
 
+// *432 Clocks, episodes 14943 and 14950. The stream clock has an
+// interval even when the browser has supplied no presentation evidence.
+function drawGapHost({ hz = 120, div = 2, periodic = false } = {}) {
+  const latency = createLatencyMeter();
+  const sent = [], sync = { frames: 0, clockHz: hz, every: div, skips: 0, events: [] };
+  let t = 1000, sig = '*432';
+  const logger = createSkipLogger({
+    storage: makeMemoryStorage(), now: () => 100000 + t, perfNow: () => t,
+    attachLifecycle: periodic, visitDwellMs: 0, flushDelayMs: 0, idleFlushDelayMs: 0,
+    maxEpisodeMs: 20, smoothPeriodicMs: 60000,
+    search: '?skiplog=https://collector.test/log', send: (_, body) => sent.push(JSON.parse(body)),
+    getSync: () => sync, getPacer: () => ({ hz, div, drawHz: hz / div }),
+    getLatency: () => latency.stats(), getEpisodeLatency: opts => latency.episodeStats(opts),
+    getView: () => ({ sig, kind: 'S', print: 'clocks', chart: 'globe', playing: periodic }),
+  });
+  logger.onViewChange('init');
+  return {
+    sent, logger, latency,
+    advance(ms) { t += ms; },
+    frame(dt, stream = 'pattern') { t += dt; sync.frames++; latency.frame(stream, t, { hz, div }); },
+    switchView() { sig = '532'; logger.onViewChange('orbifold'); },
+  };
+}
+
+test('a short draw gap stays on its own view even with a zero skip count, across streams and pacers', () => {
+  for (const [hz, div, dt] of [[120, 2, 50.4], [120, 2, 42], [60, 1, 42], [120, 1, 22], [60, 2, 78]]) {
+    for (const stream of ['pattern', 'surface', 'pane']) {
+      const { logger, sent, frame, switchView } = drawGapHost({ hz, div });
+      try {
+        frame(10, stream); frame(dt, stream);
+        switchView();
+        assert.equal(sent.length, 1);
+        const [ep] = sent;
+        assert.equal(ep.sig, '*432');
+        assert.equal(ep.skips, 0);
+        assert.equal(ep.intervalWorstMs, dt);
+        assert.equal(ep.diagnostics.verySlowFrames, 1);
+        const gap = ep.anomalies.find(a => a.kind === 'draw-gap');
+        assert.equal(gap.durationMs, dt);
+        assert.equal(gap.tRelMs, Math.round(10 + dt));
+        assert.equal(gap.source, stream);
+        assert.equal(gap.thresh, Math.round(200000 * div / hz) / 100);
+        frame(220, stream);
+        const next = logger.flush('marker');
+        assert.equal(next.intervalWorstMs, null, 'a single draw cannot inherit the old interval');
+        assert.equal(next.diagnostics.verySlowFrames, 0);
+        assert.ok(!next.anomalies.some(a => a.kind === 'draw-gap'));
+      } finally { logger.close(); }
+    }
+  }
+});
+
+test('dropping a quiet short view clears the interval baseline without treating a paced frame as late', () => {
+  const { logger, sent, frame, switchView } = drawGapHost({ hz: 60, div: 2 });
+  try {
+    frame(10); frame(42);
+    switchView();
+    assert.equal(sent.length, 0);
+    frame(200); frame(34);
+    const report = logger.flush('marker');
+    assert.equal(report.intervalWorstMs, 34);
+    assert.equal(report.diagnostics.verySlowFrames, 0);
+  } finally { logger.close(); }
+});
+
+test('one draw-gap observation retains the longest interval in a short visit, even before periodic reporting', () => {
+  const { logger, frame } = drawGapHost();
+  try {
+    frame(10); frame(42); frame(50.4); frame(42);
+    const report = logger.flush('manual');
+    assert.equal(report.diagnostics.verySlowFrames, 3);
+    assert.deepEqual(report.anomalies.filter(a => a.kind === 'draw-gap').map(a => a.durationMs), [50.4]);
+    frame(16);
+    assert.equal(logger.flush('manual'), null);
+  } finally { logger.close(); }
+});
+
+test('a long idle wake preserves a short visit with a raw draw gap and no charged skip', () => {
+  const { logger, frame, advance } = drawGapHost();
+  try {
+    frame(10); frame(42);
+    advance(62_000);
+    logger.recordEvent('idle-wake');
+    const report = logger.flush('manual');
+    assert.deepEqual([report.frames, report.skips, report.intervalWorstMs], [2, 0, 42]);
+    assert.equal(report.anomalies.find(a => a.kind === 'draw-gap')?.durationMs, 42);
+  } finally { logger.close(); }
+});
+
+test('a 42 ms gap during Play does not wait for a smooth periodic heartbeat', async () => {
+  const { logger, sent, frame } = drawGapHost({ periodic: true });
+  try {
+    frame(10); frame(42);
+    await new Promise(resolve => setTimeout(resolve, 45));
+    assert.deepEqual(sent.map(e => [e.reason, e.intervalWorstMs, e.skips]), [['periodic', 42, 0]]);
+  } finally { logger.close(); }
+});
+
+test('the line explains long draw intervals separately from skips, including an interval spanning a pace change', () => {
+  const btn = { addEventListener() {}, setAttribute(key, text) { this[key] = text; } };
+  const meter = createPageMeter({ host: 'localhost', fpsBtn: btn, rootEl: { classList: { toggle() {} } },
+    getMotionPacer: () => null, getGovernor: () => null, getSkipLog: () => null, getTimes: () => null });
+  try {
+    const l = meter.latencyMeter;
+    l.frame('pattern', 1000, { hz: 120, div: 2 });
+    l.frame('pattern', 1042, { hz: 120, div: 2 });
+    l.frame('pattern', 1084, { hz: 60, div: 2 });
+    meter.syncLatencyMeta();
+    assert.match(btn.title, /1 draw gap longer than two target intervals in the last 2 intervals/);
+    assert.equal(btn.title, btn['aria-label']);
+    assert.equal(meter.syncMon.skips(), 0);
+    for (let i = 1; i <= 300; i++) l.frame('pattern', 1084 + i * T60, { hz: 60, div: 1 });
+    meter.syncLatencyMeta();
+    assert.doesNotMatch(btn.title, /draw gap/);
+    assert.equal(l.episodeStats().verySlowFrames, 1);
+  } finally { meter.fidelity.dispose(); }
+});
+
 function makeMemoryStorage() {
   const map = new Map();
   return {

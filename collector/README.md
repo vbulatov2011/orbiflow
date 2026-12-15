@@ -126,6 +126,20 @@ limit. The original counters remain valid but a replay may be partial. Full JSON
 the episode's `fidelity.ghostFrames`, `ghostSamples` and any `ghostLostDetail` flag.
 Zero samples or lost detail cannot establish a clean interval.
 
+## Long draw gaps
+
+An episode with frames and a positive `verySlowFrames` count enters Issues
+and the slow totals. With zero skips it also enters the agent's recent
+slow list. If that count is absent, the collector requires a slow frame
+and a worst interval longer than two target draw periods. Explicit zero
+blocks this inference. Missing draw rates stay unknown on new records.
+Older records can contain a default 60 Hz. Display refresh rates never
+substitute for the draw clock.
+
+`longDrawGapEpisodes` counts qualifying episodes even if the `draw-gap`
+sample was trimmed. The detector filter finds retained samples only.
+Draw timing alone cannot establish skipped or delayed presentations.
+
 ## Motion inside Jets
 
 In the episode inspector, **Jets motion** separates camera input, solver time

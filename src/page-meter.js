@@ -1046,7 +1046,10 @@ export function createPageMeter(deps) {
     }
     // ("came late", not "skips": the note has one count of skips, the sync mark's. This one is the frame clock's part of
     // it within the last frames timed, and stays 0 for a picture handed over late in a frame that came on time.)
-    const msg = `${fmtFps(synced.fpsLine)} frames a second over the last ${synced.fpsFrames} frames of motion (pattern & surface): ${Math.round(synced.fpsFull)} less the pictures left out in that time. ${scopeNote}Of the last ${st.n} (${st.skips} of them came late): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). ${screenTxt} ${syncTxt} Click to reset.${TOPLINE_HINT}`;
+    const detail = st.drawGaps
+      ? `${st.drawGaps} draw gap${st.drawGaps === 1 ? '' : 's'} longer than two target intervals in the last ${st.n} intervals. Gaps alone cannot confirm a display skip. `
+      : '';
+    const msg = `${fmtFps(synced.fpsLine)} frames a second over the last ${synced.fpsFrames} frames of motion (pattern & surface): ${Math.round(synced.fpsFull)} less the pictures left out in that time. ${scopeNote}Of the last ${st.n} (${st.skips} of them came late): worst ${fmtFps(st.worstFps)} fps (${fmtMs(st.worstMs)}), 1% ${fmtFps(st.p99Fps)} fps (${fmtMs(st.p99Ms)}), 5% ${fmtFps(st.p95Fps)} fps (${fmtMs(st.p95Ms)}), median ${fmtFps(st.medianFps)} fps (${fmtMs(st.medianMs)}). ${detail}${screenTxt} ${syncTxt} Click to reset.${TOPLINE_HINT}`;
     fpsBtn.title = msg;
     fpsBtn.setAttribute('aria-label', msg);
   }

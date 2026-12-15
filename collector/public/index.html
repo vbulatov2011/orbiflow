@@ -2024,7 +2024,7 @@
 
     function scopeLabel(scope) {
       const m = {
-        issues: 'Issues (skips/pops/tiers/blur/ghost/anom)',
+        issues: 'Issues (skips/pops/tiers/blur/ghost/anom/slow)',
         skips: 'Only Skips',
         pops: 'Only Pops',
         tiers: 'Tier Changed',
@@ -2100,6 +2100,7 @@
     const CADENCE_JERK_KINDS = ['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk', 'zoom-cadence-jerk'];
     const VISUAL_LABELS = new Map([
       ['visual-stall', 'Play freeze'],
+      ['draw-gap', 'Long draw gap'],
       ['viewport-clip', 'Clipped view'],
       ['local-figure-pop', 'Figure pop'],
       ['surface-faceting', 'Faceted handle'],
@@ -2136,7 +2137,7 @@
 
     function anomalyBadgeClass(kind) {
       const k = String(kind || '');
-      if (CADENCE_JERK_KINDS.includes(k) || k === 'sampled-scene-repeat' || k === 'sampled-scene-pulse') return 'badge-cadence';
+      if (CADENCE_JERK_KINDS.includes(k) || k === 'draw-gap' || k === 'sampled-scene-repeat' || k === 'sampled-scene-pulse') return 'badge-cadence';
       if (k === 'drs-flicker' || k === 'drs-thrash') return 'badge-flicker';
       if (k === 'cold-start-hitch' || k === 'view-switch-stall' || k === 'visual-stall') return 'badge-hitch';
       if (k === 'tab-return-reload' || k === 'tab-return') return 'badge-reload';
@@ -2829,6 +2830,7 @@
       $('kpi-delay').textContent = worstDelay > 0 ? `${worstDelay.toFixed(1)} ms` : '0.0 ms';
       $('kpi-delay').className = `kpi-val num ${sevClass(delaySev)}`;
       $('kpi-delay-sub').innerHTML = `HO <b class="num">${wHO.toFixed(1)}</b> · Work <b class="num">${wWork.toFixed(1)}</b> · Int <b class="num">${wInt.toFixed(1)}</b> · Shown <b class="num">${wShown.toFixed(1)}</b>`;
+      if (k.longDrawGapEpisodes > 0) $('kpi-delay-sub').append(` · ${fmtNum(k.longDrawGapEpisodes)} with long draw gaps`);
 
       const hz60Eps = num(k.hz60Episodes);
       const hz120Eps = num(k.hz120Episodes);
@@ -3133,6 +3135,7 @@
         if (worstPpt) qualParts.push(`<span class="mono" style="font-size:11.5px;">${worstPpt.toFixed(2)}ppt</span>`);
         const visuals = visualBadges(g.anomalyKinds || {}, num(g.skipBreakdown?.inputCadence));
         if (visuals) qualParts.push(visuals);
+        if (g.longDrawGapEpisodes > 0 && !g.anomalyKinds?.['draw-gap']) qualParts.push(`<span class="badge badge-cadence">${fmtNum(g.longDrawGapEpisodes)} with long draw gaps</span>`);
         if (num(g.totalAnomalies) > 0) qualParts.push(`<span class="badge badge-anom">${fmtNum(g.totalAnomalies)} anom</span>`);
         if (num(g.maxGhostScore) >= 0.40) qualParts.push(`<span class="badge badge-ghost">ghost ${num(g.maxGhostScore).toFixed(2)}</span>`);
         const gP95 = num(g.gpuMsP95);
@@ -3334,10 +3337,17 @@
     }
 
     function renderCadence(ep) {
-      const c = cadenceOf(ep);
+      const c = cadenceOf(ep) || (ep.longDrawGap ? {} : null);
       if (!c) return '';
       const { timing: p, bins, grid, times } = c;
       const parts = [];
+      if (ep.longDrawGap) {
+        const basis = ep.verySlowFrames > 0 ? `${fmtNum(ep.verySlowFrames)} measured` : `inferred from ${fmtNum(ep.slowFrames)} slow frames`;
+        const worst = ep.intervalWorstMs > 0 ? ` · longest interval ${esc(ep.intervalWorstMs)} ms` : '';
+        const pace = ep.drawHz > 0 ? ` · target ${esc(ep.drawHz)} draws/s` : '';
+        parts.push(`<div><strong>Long draw gap</strong> · ${basis}${worst}${pace}</div>
+          <div>Draw timing alone cannot confirm a missed presentation.</div>`);
+      }
       if (p?.pairs) {
         const longest = p.held && Number.isFinite(p.maxHeldMs) && p.maxHeldMs > 0 ? ` · longest hold ${p.maxHeldMs} ms` : '';
         parts.push(`<div><strong>Browser presentation</strong> · ${fmtNum(p.pairs)} adjacent pairs · ${(p.ms / 1000).toFixed(2)} s measured${longest}</div>
@@ -3480,10 +3490,10 @@
           if (a?.kind) anomalyKinds[a.kind] = (anomalyKinds[a.kind] || 0) + 1;
         }
         const epHz = num(ep.hz, 60);
-        const epDrawHz = num(ep.drawHz ?? ep.diagnostics?.drawHz, 60);
+        const epDrawHz = num(ep.drawHz ?? ep.diagnostics?.drawHz);
         const epDiv = num(ep.pacerDiv ?? ep.diagnostics?.pacerDiv, 1);
-        const hzMismatch = epDrawHz > 65 || Math.abs(epHz - epDrawHz * epDiv) > 6;
-        const drawSubLabel = `draw ${Math.round(epDrawHz)} · d${Math.round(epDiv)}`;
+        const hzMismatch = epDrawHz > 0 && (epDrawHz > 65 || Math.abs(epHz - epDrawHz * epDiv) > 6);
+        const drawSubLabel = `draw ${epDrawHz > 0 ? Math.round(epDrawHz) : '?'} · d${Math.round(epDiv)}`;
         const gm = ep.gpuMetrics || ep.diagnostics?.gpuMetrics || null;
         const gmP95 = gm ? num(gm.gpuMsP95) : 0;
         const gmQueue = gm ? num(gm.gpuQueueMsMax ?? gm.gpuQueueMs) : 0;
@@ -3554,6 +3564,7 @@
                 ${wGrade ? ` <span class="${gradeCssClass(wGrade)}">${esc(wGrade)}</span>` : ''}
                 ${num(ep.anomalyCount) > 0 ? ` <span class="badge badge-anom">${fmtNum(ep.anomalyCount)} anom</span>` : ''}
                 ${visualBadges(anomalyKinds)}
+                ${ep.longDrawGap && !anomalyKinds['draw-gap'] ? '<span class="badge badge-cadence">Long draw gap</span>' : ''}
               </div>
               <div class="mono" style="font-size:11px; color:var(--muted);">${wPpt ? wPpt.toFixed(2) + 'ppt' : '—'}${dye ? ' · dye ' + dye : ''}${drs !== 1 ? ' · drs ' + drs.toFixed(2) : ''}${ep.buildId ? ' · ' + esc(ep.buildId) : ''}</div>
             </td>
@@ -4155,6 +4166,7 @@
           const label = VISUAL_LABELS.get(kind);
           const parts = [];
           if (kind === 'visual-stall') parts.push('The camera stopped while frame callbacks continued');
+          if (kind === 'draw-gap') parts.push('Draw interval exceeded two target periods');
           if (kind === 'sampled-scene-repeat') parts.push('At least four of eight intervals repeated the sampled RGB values');
           if (kind === 'sampled-scene-pulse') parts.push('Fixed-camera change peaked at one RGB level or more and at least four times the median');
           if (pop && pop.kind !== kind) parts.push(`pop=${pop.kind}`);
@@ -4163,6 +4175,9 @@
             if (av === null || av === undefined || av === '' || av === false) continue;
             if (pop && av === 0 && ['dL', 'dHF', 'dFine', 'speedPx'].includes(ak)) continue;
             if (ak === 'offsetPx') parts.push(`offset ${av} CSS px`);
+            else if (kind === 'draw-gap' && ak === 'durationMs') parts.push(`interval ${av} ms`);
+            else if (kind === 'draw-gap' && ak === 'thresh') parts.push(`threshold ${av} ms`);
+            else if (kind === 'draw-gap' && ak === 'score' && an.durationMs === av) continue;
             else if (kind === 'pan-drift' && ak === 'driftPx') parts.push(`anchor error ${av} CSS px`);
             else if (kind === 'pan-drift' && ak === 'dxPx') parts.push(`Δx ${signedPanValue(av)} CSS px`);
             else if (kind === 'pan-drift' && ak === 'dyPx') parts.push(`Δy ${signedPanValue(av)} CSS px`);

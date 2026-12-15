@@ -1455,6 +1455,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ? round1(clampNum(rawMin1sFps, 0, 1000, 0))
     : null;
   const rawVerySlowFrames = diagRaw.verySlowFrames ?? raw.verySlowFrames;
+  const rawDrawHz = raw.drawHz ?? diagRaw.drawHz ?? diagRaw.pacer?.paceHz;
   const verySlowFrames = isValidNum(rawVerySlowFrames) && Number(rawVerySlowFrames) >= 0
     ? clampInt(rawVerySlowFrames, 0, 1000000, 0)
     : null;
@@ -1504,7 +1505,8 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     govGpuClass: sanitizeStr(diagRaw.govGpuClass || '', 24),
     recentGpuSkipPct: round2(clampNum(diagRaw.recentGpuSkipPct ?? 0, 0, 100, 0)),
     pacerDiv: clampInt(raw.pacerDiv ?? diagRaw.pacerDiv ?? diagRaw.pacer?.div ?? 1, 1, 16, 1),
-    drawHz: round1(clampNum(raw.drawHz ?? diagRaw.drawHz ?? diagRaw.pacer?.paceHz ?? 60, 1, 1000, 60)),
+    // A missing draw clock cannot establish a gap of two draw intervals.
+    drawHz: isValidNum(rawDrawHz) && Number(rawDrawHz) > 0 ? round1(clampNum(rawDrawHz, 1, 1000, 60)) : null,
     longTasks: clampInt(diagRaw.longTasks ?? diagRaw.longTaskCount ?? raw.longTasks ?? 0, 0, 100000, 0),
     maxLongTaskMs: round1(clampNum(diagRaw.maxLongTaskMs ?? diagRaw.longTaskMaxMs ?? raw.maxLongTaskMs ?? 0, 0, 60000, 0)),
     jsErrors: clampInt(diagRaw.jsErrors ?? diagRaw.errorCount ?? 0, 0, 100000, 0),

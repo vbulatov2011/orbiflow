@@ -23,6 +23,7 @@ import { sanitizeLoadContext, cpuPressureCode } from './load-context.js';
 import { sanitizeJetMotion, jetMotionSummary } from './jet-motion.js';
 import { episodeBreakdown, episodeCauses } from './skip-breakdown.js';
 import { lookupApproxLocation } from './stats-geo.js';
+import { hasLongDrawGap } from '../../tools/jerk-daily/lib/interaction.mjs';
 
 export const GH_BASE_CUT = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html';
 export const GH_BASE_SIMPLE = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-simple.html';
@@ -63,6 +64,19 @@ export function episodeIsDeltaBlankSql(alias = '') {
   return `(LENGTH(COALESCE(${p}diagnostics_json, '')) > 2 AND (${p}diagnostics_json LIKE '%"metricVersion"%' OR ${p}diagnostics_json LIKE '%"telemetryVersion"%' OR ${p}diagnostics_json LIKE '%"blankFramesMode"%') AND json_valid(${p}diagnostics_json) AND (COALESCE(CAST(COALESCE(json_extract(${p}diagnostics_json, '$.metricVersion'), json_extract(${p}diagnostics_json, '$.telemetryVersion')) AS INTEGER), 1) >= 2 OR json_extract(${p}diagnostics_json, '$.blankFramesMode') IN ('delta', 'window-delta')))`;
 }
 
+// SQL equivalent of hasLongDrawGap. An explicit zero rules out the
+// interval-based fallback. The rollup already has a compact JSONB array.
+export function longDrawGapSql(alias = '', projected = false) {
+  const p = alias ? `${alias}.` : '';
+  const doc = projected ? 'dj' : `${p}diagnostics_json`;
+  const key = projected ? '$[11]' : '$.verySlowFrames';
+  const guard = projected ? '' : `${doc} LIKE '%"verySlowFrames"%' AND json_valid(${doc}) AND `;
+  return `(${p}frames > 0 AND COALESCE(
+    CASE WHEN ${guard}json_type(${doc}, '${key}') IN ('integer', 'real') THEN json_extract(${doc}, '${key}') END,
+    (${p}slow_frames > 0 AND ${p}draw_hz > 0 AND ${p}interval_worst_ms * ${p}draw_hz > 2000)
+  ) > 0)`;
+}
+
 /**
  * Shared SQL predicate for zero-skip slow/stalled/onset/WebKit-late episodes so they are surfaced
  * in `onlyIssues`, `recentIssue`, `recentSlow`, and agent reports rather than invisible when `skips === 0`.
@@ -73,7 +87,8 @@ export function episodeSlowOrStalledSql(alias = '') {
   const validDiag = `LENGTH(COALESCE(${p}diagnostics_json, '')) > 2 AND ${hasSlowDiagKey} AND json_valid(${p}diagnostics_json)`;
   return `(COALESCE(${p}interval_worst_ms, 0) >= 45 OR COALESCE(${p}frame_work_max_ms, 0) >= 40 OR COALESCE(${p}slow_frames, 0) >= 15 OR (${validDiag} AND ((COALESCE(${p}frames, 0) > 0 AND json_type(${p}diagnostics_json, '$.min1sFps') IN ('integer', 'real') AND CAST(json_extract(${p}diagnostics_json, '$.min1sFps') AS REAL) < 45) OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.maxStallMs') AS REAL), 0) >= 250 OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.webkitBegunLate') AS INTEGER), 0) > 0 OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.onsetSkips') AS INTEGER), 0) > 0 OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.gpuMetrics.gpuQueueMsMax') AS REAL), 0) >= 30
     OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.stood.presentation.held') AS INTEGER), 0) > 0
-    OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.stood.presentation.lost') AS INTEGER), 0) > 0)))`;
+    OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.stood.presentation.lost') AS INTEGER), 0) > 0))
+    OR ${longDrawGapSql(alias)})`;
 }
 
 /** JS mirror of `episodeSlowOrStalledSql` for summary parity and report filtering. */
@@ -82,6 +97,7 @@ export function isSlowOrStalledEpisode(ep) {
   if ((Number(ep.intervalWorstMs) || 0) >= 45) return true;
   if ((Number(ep.frameWorkMaxMs) || 0) >= 40) return true;
   if ((Number(ep.slowFrames) || 0) >= 15) return true;
+  if (hasLongDrawGap(ep)) return true;
   const diag = ep.diagnostics && typeof ep.diagnostics === 'object' ? ep.diagnostics : {};
   const presentation = (ep.stood || diag.stood)?.presentation;
   if (presentation?.held > 0 || presentation?.lost > 0) return true;
@@ -375,7 +391,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     blankFramesMode,
     markFace: row.mark_face || '',
     pacerDiv: Number(row.pacer_div || parsedDiag.pacerDiv || 1),
-    drawHz: Number(row.draw_hz || parsedDiag.drawHz || 60),
+    drawHz: Number(row.draw_hz) > 0 ? Number(row.draw_hz) : null,
     reason: row.reason || '',
     sig: row.sig || '',
     kind: row.kind || '',
@@ -518,6 +534,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     }
     const breakdown = episodeBreakdown(base.skipBreakdown, base.skips, base.causes?.screen);
     if (breakdown) base.skipBreakdown = breakdown;
+    if (hasLongDrawGap(base)) base.longDrawGap = true;
     annotateGpuEstimates(base, breakdown);
     return base;
   }
@@ -576,6 +593,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   if (parsedDiag.causeCounts != null) parsedDiag.causeCounts = episodeCauses(parsedDiag.causeCounts, base.skips);
   if (breakdown) parsedDiag.skipBreakdown = breakdown;
   else delete parsedDiag.skipBreakdown;
+  if (hasLongDrawGap(base)) base.longDrawGap = true;
   annotateGpuEstimates(base, breakdown);
   return {
     ...base,
@@ -707,7 +725,7 @@ export function buildReproSteps(ep) {
   if (ep.pops > 0) popDetails.push(`${ep.pops} pop(s)`);
   if (ep.tierChanges > 0) popDetails.push(`${ep.tierChanges} tier shift(s) T${ep.tierMin}->T${ep.tierMax}`);
   if (ep.fidGrade && ep.fidGrade !== 'sharp') popDetails.push(`sharpness=${ep.fidWorstGrade || ep.fidGrade}`);
-  const drawHzVal = Number(ep.drawHz || 60);
+  const drawHzVal = ep.drawHz ?? '?';
   const pacerDivVal = Number(ep.pacerDiv || 1);
   steps.push(
     `Result: ${ep.skips} skip(s) across ${ep.frames} frames (${ep.fps} fps / ${drawHzVal} drawHz @ ${ep.hz} Hz, div${pacerDivVal}; ` +
@@ -833,7 +851,8 @@ export function formatEpisodeMarkdown(ep) {
     '',
     '## Timing & Delays',
     '',
-    `- **Frames / Skips:** ${ep.frames} frames, **${ep.skips} skips** (session total ${ep.totalSkips}), ${ep.fps} fps / ${ep.drawHz || 60} drawHz @ ${ep.hz} Hz (div${ep.pacerDiv || 1}, method: \`${ep.by || '-'}\`, slowFrames=${ep.slowFrames})`,
+    `- **Frames / Skips:** ${ep.frames} frames, **${ep.skips} skips** (session total ${ep.totalSkips}), ${ep.fps} fps / ${ep.drawHz ?? '?'} drawHz @ ${ep.hz} Hz (div${ep.pacerDiv || 1}, method: \`${ep.by || '-'}\`, slowFrames=${ep.slowFrames})`,
+    ...(ep.longDrawGap ? [`- **Long draw gap** · ${ep.verySlowFrames == null ? 'inferred from draw timing' : ep.verySlowFrames + ' measured'}. Draw timing alone cannot confirm a missed presentation.`] : []),
     `- **Handover:** usual ${ep.handoverUsualMs} ms, max **${ep.handoverMaxMs} ms**`,
     `- **Frame Work:** usual ${ep.frameWorkUsualMs} ms, max **${ep.frameWorkMaxMs} ms**`,
     `- **Frame Intervals:** p50=${ep.intervalP50Ms} ms, p95=${ep.intervalP95Ms} ms, p99=${ep.intervalP99Ms} ms, worst=**${ep.intervalWorstMs} ms**`,

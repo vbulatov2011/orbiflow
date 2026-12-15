@@ -4708,6 +4708,57 @@ test('Zero-skip slowness triggers each independently match onlyIssues, recentSlo
   assert.deepEqual(agent.recentSlowEpisodes.map((e) => e.id).sort((a, b) => a - b), expectedSlowIds);
 });
 
+test('Long draw gaps use the draw clock, preserve zero skips and agree across SQL and JS reports', async () => {
+  const { worker, env, sqlite, now } = makeTestEnv();
+  const base = { deviceId: 'gap-test', app: 'orbiflow', sig: '*432', print: 'clocks', chart: 'globe',
+    hz: 120, pacerDiv: 2, drawHz: 60, frames: 648, intervalWorstMs: 42, slowFrames: 2, skips: 0 };
+  const gap = { kind: 'draw-gap', severity: 'low', source: 'surface', tRelMs: 66,
+    durationMs: 42, score: 42, thresh: 33.333 };
+  const cases = [
+    // iPad Chrome #14943 and #14950, then Safari #14953 with a separate startup observation.
+    { frames: 519, intervalWorstMs: 50.4 }, {},
+    { frames: 573, intervalWorstMs: 50, slowFrames: 4, hz: 60, pacerDiv: 1,
+      anomalies: [{ kind: 'cold-start-hitch', tRelMs: 50 }] },
+    { frames: 2, durationMs: 42, verySlowFrames: 1, anomalies: [gap] },
+    { frames: 1, drawHz: null, intervalWorstMs: 0, slowFrames: 0, diagnostics: { verySlowFrames: 1 } },
+    { skips: 1, verySlowFrames: null },
+    { intervalWorstMs: 45, verySlowFrames: 0 }, // independent trigger
+    { verySlowFrames: 0 }, { diagnostics: { verySlowFrames: 0 } },
+    { drawHz: undefined }, { drawHz: 0 }, { slowFrames: 0 }, { frames: 0, verySlowFrames: 1 },
+    { intervalWorstMs: 40, drawHz: 50 }, { intervalWorstMs: 25 }, // exactly two periods, then display-only
+  ];
+  const episodes = cases.map((patch, i) => ({ ...base, ...patch, ts: now - 1000 * (i + 1) }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  assert.equal(ids.length, cases.length);
+  const get = async path => (await callApi(worker, env, path)).json();
+  for (const compact of [0, 1]) {
+    const rows = (await get('/api/episodes?compact=' + compact)).episodes;
+    assert.deepEqual(rows.filter(ep => ep.longDrawGap).map(ep => ep.id), ids.slice(0, 6));
+    assert.equal(rows.find(ep => ep.id === ids[9]).drawHz, null);
+    assert.deepEqual(rows.find(ep => ep.id === ids[3]).anomalies, [gap]);
+  }
+  assert.deepEqual((await get('/api/episodes?onlyIssues=1')).episodes.map(ep => ep.id), ids.slice(0, 7));
+  assert.deepEqual((await get('/api/episodes?anomalyKind=draw-gap')).episodes.map(ep => ep.id), [ids[3]]);
+  const summary = await get('/api/summary');
+  const ref = buildSummary({ window: '7d', windowStartTs: now - 7 * 86400000, windowEndTs: now,
+    episodeRows: sqlite.prepare('SELECT * FROM episodes').all(), deviceRows: sqlite.prepare('SELECT * FROM devices').all() });
+  assert.equal(summary.kpis.slowEpisodes, 7);
+  assert.equal(summary.kpis.longDrawGapEpisodes, 6);
+  assert.equal(summary.kpis.totalSkips, 1);
+  for (const k of ['kpis', 'byCombo', 'devices']) assert.deepEqual(summary[k], ref[k], k);
+  assert.equal((await get('/api/summary?device=gap-test')).devices[0].longDrawGapEpisodes, 6);
+  const report = await get('/agent.json?recent=20');
+  assert.deepEqual(report.recentSlowEpisodes.map(ep => ep.id), [...ids.slice(0, 5), ids[6]]);
+  assert.deepEqual(report.recentIssueEpisodes.map(ep => ep.id), ids.slice(0, 7));
+  assert.equal(report.recentSlowEpisodes[1].metrics.longDrawGap, true);
+  assert.equal(report.recentSlowEpisodes[2].anomalies[0].kind, 'cold-start-hitch');
+  const md = await (await callApi(worker, env, '/agent.md')).text();
+  assert.match(md, /0 skips\/648f.*long draw gap \(inferred\).*iWorst=42ms.*slowFrames=2/);
+  assert.match(md, /0 skips\/2f.*long draw gap \(verySlowFrames=1\)/);
+});
+
 test('device load context follows the episode through compact, detail and bulk reads without erasing skips', async () => {
   const now = 1796700000000;
   const { worker, env } = makeTestEnv(now);

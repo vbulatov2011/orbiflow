@@ -15,6 +15,7 @@ import {
 } from '../lib/telemetry.mjs';
 import { sanitizeJetMotion } from '../../../collector/src/jet-motion.js';
 import { jetMotionEvidence } from '../lib/jet-motion.mjs';
+import { hasLongDrawGap } from '../lib/interaction.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -1073,6 +1074,40 @@ test('the fixture is synthetic', () => {
     assert.match(e.deviceId, /^dev_fixture_/);
     assert.match(e.sessionId, /^ses_fixture_/);
   }
+});
+
+test('long draw gaps use the measured count or the actual draw clock across raw, slim and saved days', () => {
+  const raw = { id: 14950, deviceLabel: 'iPad · Chrome 159 · GPU', vp: '1376x1032', host: 'github-pages', app: 'orbiflow',
+    sig: '*432', print: 'clocks', chart: 'globe', primaryAction: 'drag', frames: 648, skips: 0,
+    hz: 120, pacerDiv: 2, drawHz: 60, slowFrames: 2, intervalWorstMs: 42 };
+  for (const [patch, expected, flagged = expected] of [
+    [{}, true], [{ verySlowFrames: null }, true], [{ verySlowFrames: 0 }, false],
+    [{ diagnostics: { verySlowFrames: 0 } }, false], [{ slowFrames: 0 }, false],
+    [{ drawHz: 30 }, false], [{ drawHz: 0 }, false], [{ drawHz: Infinity }, false],
+    [{ drawHz: undefined }, false], [{ drawHz: undefined, diagnostics: { drawHz: 60 } }, true],
+    [{ drawHz: 50, intervalWorstMs: 40 }, false], [{ drawHz: 50, intervalWorstMs: 40.01 }, true],
+    [{ frames: 0, verySlowFrames: 3 }, false], [{ frames: 29 }, true, false], [{ frames: 30 }, true],
+    [{ frames: 2, verySlowFrames: 1, drawHz: undefined, intervalWorstMs: undefined }, true],
+    [{ frames: 2, diagnostics: { verySlowFrames: 1 } }, true],
+  ]) {
+    const row = { ...raw, ...patch };
+    const s = slim(row, config);
+    const saved = fromJsonl(toJsonl([s]))[0];
+    for (const e of [row, s, saved, slim(saved, config)]) {
+      assert.equal(hasLongDrawGap(e), expected, JSON.stringify(patch));
+      assert.equal(isZeroSkipSlow(e, config), flagged, JSON.stringify(patch));
+    }
+  }
+  const inferred = slim(raw, config);
+  assert.equal(inferred.verySlowF, null);
+  assert.equal(hasLongDrawGap({ ...inferred, verySlowF: 0 }), false, 'stored zeros remain authoritative');
+  assert.equal(isZeroSkipSlow({ ...inferred, counted: 1 }, config), false);
+  const direct = slim({ ...raw, id: 2, frames: 2, verySlowFrames: 1 }, config);
+  const d = aggregate([inferred, direct], config).devices.ipad;
+  assert.equal(d.slowness.zeroSkipSlowEpisodes, 2);
+  assert.equal(d.slowness.verySlowFrames, 1);
+  assert.equal(d.skips, 0);
+  assert.equal(d.slowness.lostRefreshes, 0);
 });
 
 test('slim retains all shared slowness/stall/onset/WebKit fields, guards f=0 bleed, and aggregate surfaces slowness and byModel', () => {
