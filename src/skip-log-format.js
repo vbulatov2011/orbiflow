@@ -349,7 +349,9 @@ export function normalizeViewSnapshot(rawView) {
 // Wheel paths are [ms since the first dispatch, deltaX, deltaY] in the step's
 // original deltaMode. Keep both ends. Combine near neighbours in the middle,
 // preferring to leave changes of direction intact even in long momentum tails.
-export const MAX_WHEEL_SAMPLES = 64;
+// A long swipe may use the whole episode allowance. Episode 18659 fit
+// (134 + 27 + 22) but the old per-gesture cap merged 70 dispatches.
+export const MAX_WHEEL_SAMPLES = 224;
 const wheelDelta = v => Math.round(100 * v) / 100 || 0;
 function mergeWheelPair(path) {
   let best = Infinity, at = 1;
@@ -382,7 +384,7 @@ export function addWheelSample(b, when, dx, dy) {
 export function limitWheelPaths(trace) {
   const steps = trace.filter(s => s.wheelPath);
   let count = steps.reduce((n, s) => n + s.wheelPath.length, 0);
-  while (count > 224) {
+  while (count > MAX_WHEEL_SAMPLES) {
     const longest = steps.reduce((a, b) => a.wheelPath.length >= b.wheelPath.length ? a : b);
     if (longest.wheelPath.length < 4) break;
     mergeWheelPair(longest.wheelPath);
@@ -463,7 +465,7 @@ export const formatSlideStep = (b, episodeStartMs) => ({
 function compactAnomaly(a) {
   const item = { kind: a.kind, severity: a.severity, tRelMs: a.tRelMs };
   if (a.kind?.endsWith('-ghosting')) {
-    for (const key of ['ghostMax', 'stepPx', 'blurSteps', 'blurTaps', 'blurPasses', 'tentTravel']) {
+    for (const key of ['ghostMax', 'stepPx', 'blurSteps', 'blurTaps', 'blurPasses', 'tentTravel', 'prevTravel', 'leakScore']) {
       if (Number.isFinite(a[key])) item[key] = a[key];
     }
   }

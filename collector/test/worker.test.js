@@ -5163,6 +5163,9 @@ test('pan-drift wheel and zoom paths retain ordered signed deltas and totals or 
   const limited = await send(Array(4).fill(long), now - 2000);
   assert.equal(limited.filter(t => t.wheelPath).length, 3);
   assert.equal(limited[3].wheelTruncated, true);
+  const bursts = [134, 27, 22].map(n => ({ ...full, dt: n - 1, events: n, dx: 0, dy: n,
+    wheelPath: Array.from({ length: n }, (_, i) => [i, 0, 1]) }));
+  assert.deepEqual(await send(bursts, now - 3000), bursts);
 });
 
 test('pointer-motion observations retain report timing without creating replay steps or swipes', async () => {
@@ -5390,7 +5393,7 @@ test('shutter counts require one complete window with covered <= moving <= sampl
 
 test('ghost alerts retain the flagged exposure while exact shutter counts distinguish one miss, no motion and legacy', async () => {
   const { worker, env, now } = makeTestEnv();
-  const sample = { blurSteps: 1.125, blurTaps: 84.5, blurPasses: 2, tentTravel: 102.3 };
+  const sample = { blurSteps: 1.125, blurTaps: 84.5, blurPasses: 2, tentTravel: 102.3, prevTravel: 12.79, leakScore: 0.49 };
   const off = { blurSteps: 0, blurTaps: 0, blurPasses: 0, tentTravel: 0 };
   const anomalies = [
     { kind: 'moderate-ghosting', tRelMs: 19, stepPx: 102, ...sample },

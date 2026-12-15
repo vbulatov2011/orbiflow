@@ -1577,6 +1577,8 @@ export function buildAgentReport({
         ghostShutterFrames: 'Of ghostMovingFrames, those with motion blur active. The count measures presence only. Exposure length and sample density can vary.',
         shutterCoveredPct: '100 × ghostShutterFrames / ghostMovingFrames. Unknown for zero eligible frames or an ambiguous legacy 100%.',
         blurSteps: 'Exposure length in steps on a flagged ghost sample. blurTaps gives effective samples per step, blurPasses the pass count and tentTravel the measured travel in CSS pixels when available. Zero steps, taps and passes indicate no exposure. Missing measurements are unknown.',
+        prevTravel: 'Travel in CSS pixels available to soften the shutter from the previous draw. Zero after rest.',
+        leakScore: 'Estimated ghost risk left by the exposure shape and sample spacing on this frame.',
         imgSharpness: 'Empirical fine-gradient to macro-edge sharpness ratio measured from rendered pixels.',
         centerBlurRatio: 'Center-to-outer fine-sharpness ratio (<0.52 indicates pixelated center relative to corners).',
         blankFrames: 'Window-scoped sampled blank probes (metricVersion >= 2 / window-delta only in totals; legacy v1 cumulative blank_frames rows are kept untouched and reported separately in legacyBlankFrameRows / legacyBlankFramesRawSum).',

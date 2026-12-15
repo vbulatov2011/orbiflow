@@ -763,7 +763,7 @@ const EVIDENCE_NUMBERS = new Set([
   'gapPx', 'restGapPx', 'arcFraction', 'drsScale', 'samples', 'dxPx', 'dyPx', 'driftPx',
   'bandsChecked', 'bandsJagged', 'bandErrorPx', 'cv', 'zeroFrac', 'stepPx', 'maxStepPx', 'streak',
   'ppt', 'simPpt', 'ghostMax', 'velPxPerSec', 'drawHz', 'centerBlurRatio', 'centerSharpness',
-  'blurSteps', 'blurTaps', 'blurPasses', 'tentTravel',
+  'blurSteps', 'blurTaps', 'blurPasses', 'tentTravel', 'prevTravel', 'leakScore',
   'edgeSharpness', 'lumaMean', 'lumaStd', 'prevLumaStd', 'blackFrac', 'whiteFrac', 'flatFrac',
   'seamScore', 'ms', 'tierChanges', 'code', 'borderFgFrac', 'maxSpanFrac', 'tabReturnMs', 'workMs',
   'topBlackFrac', 'botBlackFrac', 'topSharpness', 'botSharpness', 'topBlurRatio',

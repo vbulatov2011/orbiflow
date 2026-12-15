@@ -65,10 +65,12 @@ test('Jets ghosting uses the rendered exposure even if a disc overlay reports bl
     const alert = g.alerts.find(a => a.kind.endsWith('-ghosting'));
     assert.deepEqual([alert.blurSteps, alert.blurTaps, alert.blurPasses], [0, 0, 0]);
   }
-  const slow = stroke({ fluid: true, stats: { flowTaps: { effective: 4, passes: 1, steps: 0.6, tentTravel: 14.4 } } });
+  const slow = stroke({ fluid: true, stats: { flowTaps: { effective: 4, passes: 1, steps: 0.6, tentTravel: 14.4, prevTravel: 5.13 } } });
   assert.equal(slow.shutterCoveredFrames, 12);
   const alert = slow.alerts.find(a => a.kind.endsWith('-ghosting'));
   assert.deepEqual([alert.blurSteps, alert.blurTaps, alert.blurPasses, alert.tentTravel], [0.6, 4, 1, 14.4]);
+  assert.equal(alert.prevTravel, 5.13);
+  assert.ok(alert.leakScore > 0);
 });
 
 test('moving Jets distinguish sharp marks, empty draws, unverified overlays and the shutter being off', () => {

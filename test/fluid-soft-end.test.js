@@ -318,6 +318,21 @@ test('the hyperbolic charts: the passes\' moments and the last one\'s weights ma
       assert.equal(fallback.effective, Math.floor(fallback.total / 0.6));
       resetFlags();
       const slowly = chart === 'uhp' ? 0.002 : 0.012;
+      // One physical step must cover the same distance at either setting.
+      // A desktop used to halve a two-step chord, nearly zero at a half turn.
+      for (const S of [spin(Math.PI - 1e-5), spin(1e-5 - Math.PI), boost(1.1, 2)]) {
+        const label = `${device}, ${chart}, long step`;
+        rest();
+        const one = draw(S, { open: 1, shutter: 1 });
+        rest();
+        const two = draw(S);
+        assert.ok(two.passes >= 2 && two.tentTravel > 0, label);
+        assert.equal(two.tentTravel, one.tentTravel, label);
+        held(S, two, 0, label);
+        const steady = draw(S);
+        held(S, steady, softEnd(steady.tentTravel, 2, two.tentTravel, Math.min(W, H)), label);
+        assert.equal(steady.tentTravel, one.tentTravel, label);
+      }
       for (const [way, S] of [['a drag', boost(0.4, 0.3)], ['a drag the other way', boost(-0.4, 1.2)], ['a slow drag', boost(slowly, 0)], ['a fast drag', boost(1.1, 2)], ['a turn', spin(0.3)], ['a slow turn', spin(slowly)]]) {
         const label = `${device}, ${chart}, ${way}`;
         rest();

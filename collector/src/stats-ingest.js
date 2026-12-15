@@ -495,9 +495,10 @@ function sanitizeSkipAccount(raw, diagRaw = {}) {
 
 // Only keep a complete, ordered path whose deltas still account for
 // the original step. On a malformed path the old wheel summary survives.
+const WHEEL_POINTS_PER_EPISODE = 224;
 function wheelPathOf(step, clean) {
   const points = step.wheelPath;
-  if (!Array.isArray(points) || points.length < 2 || points.length > 64 || points.length > clean.events
+  if (!Array.isArray(points) || points.length < 2 || points.length > WHEEL_POINTS_PER_EPISODE || points.length > clean.events
     || clean.dt !== step.dt || clean.events !== step.events || !Number.isInteger(clean.events)
     || !Number.isFinite(step.dx) || !Number.isFinite(step.dy)
     || Math.abs(step.dx) > 100000 || Math.abs(step.dy) > 100000
@@ -522,7 +523,7 @@ function wheelPathOf(step, clean) {
 function sanitizeTrace(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
-  let pointsLeft = 224, pathsLeft = 48;
+  let pointsLeft = WHEEL_POINTS_PER_EPISODE, pathsLeft = 48;
   for (let i = 0; i < raw.length && out.length < 128; i++) {
     const step = raw[i];
     if (!isPlainObject(step)) continue;
@@ -761,7 +762,7 @@ export function sanitizeGhostShutter(ghostMovingFrames, ghostShutterFrames, ghos
   };
 }
 
-const GHOST_BLUR_LIMITS = { blurSteps: 3, blurTaps: 10000000, blurPasses: 6, tentTravel: 10000000 };
+const GHOST_BLUR_LIMITS = { blurSteps: 3, blurTaps: 10000000, blurPasses: 6, tentTravel: 10000000, prevTravel: 10000000, leakScore: 2 };
 
 function sanitizeAnomalies(raw, cap = 24) {
   if (!Array.isArray(raw)) return [];

@@ -16755,3 +16755,33 @@ The inspector shows 227 / 228 for one missed exposure, and no qualifying steps w
 The mini's single headless replay of 18659 with the corrected meter, before changing travel, found 4 of 245,
 peak 0.534, shutter active on 219 of 219 eligible steps, 3 pops and 92 estimated skips over 354 frames
 at 36.7% host CPU busy. Wheel events coalesced. This partial replay cannot clear his report.
+
+**Travel and replay.** The desktop shutter used half the distance between poses two steps apart.
+A half turn brings that second pose back to the start, so the renderer could skip the flow passes even
+though the picture crossed the disc. It now measures the exposed step on every device. The desktop
+disc regression failed on 7fe552a and passes with the change, including reverse turns and translations.
+
+A diagnostic replay reproduced the 52.44 px alert with an exposure 1.166 steps long. The previous
+step was short. On that frame the model estimated 0.491 from the exposure itself despite 325 effective
+samples per step. Alerts now retain prior travel and the risk estimated from exposure. I tried spreading
+out wheel accelerations. It delayed the hand and increased peak travel, so I removed it. No input change.
+The original wheel trace merged 134 dispatches into 64. Keeping 134 + 27 + 22 intact fits the same
+224-point budget. A synthetic round trip with those lengths preserves every time and delta.
+
+After the change the same partial replay on the mini reported 5 of 246 samples, peak 0.533, 218 of 218
+eligible steps exposed, 1 pop and 83 estimated skips in 354 frames, host 33.7% busy. Ghosting under
+sudden acceleration is still possible. Both runs differ in delivered events. Neither verifies the laptop.
+His original rates were 11.4 skips and 5.7 pops per thousand frames. The matching return is pending.
+
+- 0. Tested partial and refused shutter requests, both directions, accelerated and steady motion.
+- 1. Swept disc, Klein and half-plane on phone, tablet and desktop profiles.
+- 2. Kept input unchanged. Wheel and zoom replay preserve dispatches on both panes within the episode budget.
+- 3. Checked actual GPU sampling matrices and light weights after rest and during a turn.
+- 4. The alert's distances are in CSS px. Checked the recorded view in both themes, five Chromium sizes.
+- 7. Checked that one and two frame shutter settings measure the same step for a fixed exposure.
+- 8. Device budgets are unchanged. Extra work on a formerly misclassified fast turn remains unmeasured on hardware.
+- 9. Checked inspector text and counts at laptop and phone widths.
+- 10. Verified exact counts on a single miss, a still interval, wraparound and reset. The model estimates risk.
+- 11. Physical M5, both Pixels, both iPads and Safari untried in this pass.
+
+**Waiting for his look** on M5 Chrome, [∗238 Jets with Time and Color](https://yaroslavvb.github.io/orbiflow/#k=*238&p=k0-k1-k2&c=&print=jets&visc=1&tc=g1_c2.1.0_t4.2.0&v=0_2.9183771042_0.7114181495_-1.2905042803&eye=-0.511_0.374_1_2.406).

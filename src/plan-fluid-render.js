@@ -336,21 +336,16 @@ export function hypChildEnter(dev, s, out) {
 }
 
 /**
- * Which devices run the hyperbolic flow shutter in short passes, and over which stretch its travel is measured
- * (renderHyperbolicShutterComposite): a phone, a tablet in motion, a tablet in the half-plane. `G` is the chart's
- * geometry (chartGeom); `stepOpen` the exposed step, `shutOpen` the whole open time.
+ * Which devices run the hyperbolic flow shutter in short passes. The
+ * distance of the exposed step is independent of this device budget.
  */
 export function flowShortPasses(dev, s, out) {
   const { isPhone, isTouch } = dev, gpuClassNow = dev.gpuClass;
-  const { G, fastTouchShut, stepOpen, shutOpen } = s;
-  // On touch the two short passes can run out of samples. Measure the exposed step itself:
-  // half the chord of a double turn understates its travel, even going to zero at a half turn.
+  const { G, fastTouchShut } = s;
   const tabletUhpFlow = !isPhone && (isTouch || gpuClassNow === 'tablet_high') && G.chartId === 1;
   const shortPasses = isPhone || fastTouchShut || tabletUhpFlow;
-  const travelTime = shortPasses ? stepOpen : shutOpen;
   out.tabletUhpFlow = tabletUhpFlow;
   out.shortPasses = shortPasses;
-  out.travelTime = travelTime;
   return out;
 }
 
@@ -679,12 +674,10 @@ export const LEVERS = Object.freeze({
     from: 'src/fluid-gl-render.js:1645-1649',
     dev: 'devNow',
     when: 'frame',
-    reads: ['G', 'G.chartId', 'fastTouchShut', 'stepOpen', 'shutOpen'],
+    reads: ['G', 'G.chartId', 'fastTouchShut'],
     edges: {
       G: [{ chartId: 0 }, { chartId: 1 }, { chartId: 2 }],
       fastTouchShut: [false, true],
-      stepOpen: [0.5],
-      shutOpen: [1],
     },
     odd: 'a tablet here is touch or the class tablet_high (bloomFast: the class alone; hypChildEnterPpt: touch alone). The half-plane is G.chartId === 1 here and chart === \'uhp\' in hypChildEnterPpt, two spellings of one question in one file',
   },

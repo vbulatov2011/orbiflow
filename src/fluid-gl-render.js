@@ -2018,8 +2018,8 @@ function drawDisplayHPass(
 }
 
 // (what the hyperbolic flow shutter's levers read, filled before each call)
-const flowShortPassesS = { G: null, fastTouchShut: false, stepOpen: 0, shutOpen: 0 };
-const flowShortPassesOut = { tabletUhpFlow: false, shortPasses: false, travelTime: 0 };
+const flowShortPassesS = { G: null, fastTouchShut: false };
+const flowShortPassesOut = { tabletUhpFlow: false, shortPasses: false };
 const hypFlowLowBlurS = { tapCap: 0, tierR: 0, gpuHot: false, G: null, wPx: 0, hPx: 0, displayFilterKnob: undefined, stepRateKnob: undefined };
 const flowPassesS = { fastTouchShut: false, tabletUhpFlow: false, lowBlur: false, tentTravel: 0, FLOW_MAX_TAPS, shortPasses: false };
 const flowPassesOut = { n0: 1, n1: 0, n2: 0, passes: 2 };
@@ -2034,18 +2034,19 @@ function renderHyperbolicShutterComposite(
   const gl = ctx.gl;
   const stepOpen = frameShutStep(frame);
 
-  // (short passes, and the stretch the travel is measured over: src/plan-fluid-render.js flowShortPasses)
+  // Always measure the exposed step. Halving a double turn's chord can
+  // make a half turn look stationary and disable the flow passes entirely.
   const sShort = flowShortPassesS;
-  sShort.G = G; sShort.fastTouchShut = frame.fastTouchShut; sShort.stepOpen = stepOpen; sShort.shutOpen = shutOpen;
-  const { tabletUhpFlow, shortPasses, travelTime } = plan.flowShortPasses(frame.devNow, sShort, flowShortPassesOut);
+  sShort.G = G; sShort.fastTouchShut = frame.fastTouchShut;
+  const { tabletUhpFlow, shortPasses } = plan.flowShortPasses(frame.devNow, sShort, flowShortPassesOut);
   let flowX = null;
   let flowTravelPx = 0;
   if (shut && useFastShutter && before && before.M && M) {
     const Sstep = invO21Mul(M, before.M, invO21Scratch);
     flowX = genLog(so21StepToPSU(Sstep), 1.0);
     flowTravelPx = G.chartId === 1
-      ? uhpFlowTravelPx(G, W, H, flowX, travelTime)
-      : (G.chartId === 2 ? 2.0 : 1.0) * psuMaxTravel(flowX, travelTime) * Rpx;
+      ? uhpFlowTravelPx(G, W, H, flowX, stepOpen)
+      : (G.chartId === 2 ? 2.0 : 1.0) * psuMaxTravel(flowX, stepOpen) * Rpx;
   }
   // (the hot card and the two knobs are read at every call, in their order: each read does nothing else)
   const sBlur = hypFlowLowBlurS;
@@ -2064,7 +2065,7 @@ function renderHyperbolicShutterComposite(
   const shutW = Math.max(64, Math.min(baseW, Math.round(wPx * curShutScale)));
   const shutH = Math.max(64, Math.min(baseH, Math.round(hPx * curShutScale)));
   const canFlowBlur = !!(
-    shut && useFastShutter && flowX && flowTravelPx * shutOpen >= 0.35 * travelTime
+    shut && useFastShutter && flowX && flowTravelPx * shutOpen >= 0.35 * stepOpen
     && ctx.ensureFlowFluidHP() && ctx.ensureShutFbos(baseW, baseH)
   );
   if (canFlowBlur) {
@@ -2086,7 +2087,7 @@ function renderHyperbolicShutterComposite(
     //    sharp frame along the step, from where the picture stood a frame ago to where it stands now (tentT, in
     //    steps: 1 is the whole way back to `before`), and behind it, where the frame is fast, the soft end.
     const tentT = stepOpen;
-    const tentTravel = flowTravelPx * (tentT / Math.max(1e-6, travelTime));
+    const tentTravel = flowTravelPx;
     const sPasses = flowPassesS;
     sPasses.fastTouchShut = frame.fastTouchShut; sPasses.tabletUhpFlow = tabletUhpFlow; sPasses.lowBlur = lowBlur; sPasses.tentTravel = tentTravel; sPasses.shortPasses = shortPasses;
     const fPasses = plan.flowPasses(ctx.dev, sPasses, flowPassesOut);
@@ -2098,7 +2099,7 @@ function renderHyperbolicShutterComposite(
       // Density is per camera step. A partial exposure packs the same
       // moments into a shorter distance and leaves part of the step bare.
       n0, n1, n2, total: (n0 > 1 ? n0 : 0) + n1 + n2, effective: Math.floor(n0 * n1 * n2 / reachT + 1e-9), passes, jitter: false,
-      tentTravel, steps: reachT,
+      tentTravel, prevTravel: frame.stepBeforePx, steps: reachT,
     };
     const fp = ctx.flowFluidHP, fu = fp.u, isUhpF = G.chartId === 1, flowTapsBuf = ctx.flowTapsBuf;
     gl.useProgram(fp.prog);

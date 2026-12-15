@@ -741,7 +741,7 @@ export function createPageFidelity(deps) {
           blurTaps: isFluidNow ? fluidTaps : (bInfo ? (bInfo.effectiveTaps || bInfo.blurTaps || 0) : 0),
           blurPasses: isFluidNow ? fluidPasses : (bInfo?.blurPasses || 0),
           blurJitter: isFluidNow ? fluidJitter : !!bInfo?.blurJitter,
-          tentTravel: flow?.tentTravel,
+          tentTravel: flow?.tentTravel, prevTravel: flow?.prevTravel,
           // the exposure's length in steps, as the shutter that drew the frame says it (1: even over the step; 2: a
           // tent of two; ghost-model.js), and the picture's shorter side: what the eye has to follow a point across
           blurSteps: isFluidNow

@@ -4273,6 +4273,8 @@
             else if (ak === 'blurTaps') { if (av > 0) parts.push(`${av} samples per step`); }
             else if (ak === 'blurPasses') { if (av > 0) parts.push(`${av} shutter ${av === 1 ? 'pass' : 'passes'}`); }
             else if (ak === 'tentTravel') parts.push(`exposed travel ${av} CSS px`);
+            else if (ak === 'prevTravel') parts.push(`prior travel ${av} CSS px`);
+            else if (ak === 'leakScore') parts.push(`exposure risk ${av}`);
             else if (kind === 'draw-gap' && ak === 'durationMs') parts.push(`interval ${av} ms`);
             else if (kind === 'draw-gap' && ak === 'thresh') parts.push(`threshold ${av} ms`);
             else if (kind === 'draw-gap' && ak === 'score' && an.durationMs === av) continue;

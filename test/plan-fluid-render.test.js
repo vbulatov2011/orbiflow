@@ -66,7 +66,12 @@ function pollingWindow() {
 
 proveLevers(test, {
   plan,
-  legacy,
+  // The device budget stays identical. Travel no longer depends on the
+  // budget. fluid-soft-end proves the distance from the exposed step.
+  legacy: { ...legacy, flowShortPasses(cell) {
+    const { tabletUhpFlow, shortPasses } = legacy.flowShortPasses(cell);
+    return { tabletUhpFlow, shortPasses };
+  } },
   planFile: new URL('../src/plan-fluid-render.js', import.meta.url),
   legacyFile: new URL('./legacy/plan-fluid-render.mjs', import.meta.url),
   free: Object.fromEntries(Object.keys(plan.LEVERS).map((name) => [name, cellOf(STAND_INS[name])])),

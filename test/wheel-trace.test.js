@@ -80,11 +80,23 @@ test('batches split on units, gesture, pane or rest and omit runs of zeros and i
   assert.ok(trace.every(s => s.events === 1 && !s.wheelPath && !s.wheelTruncated));
 });
 
+test('the three bursts of 18659 fit a single episode with no combined dispatches', async () => {
+  for (const [target, zoom] of [['pattern', false], ['surface', true]]) {
+    const input = [134, 27, 22].flatMap((n, k) => Array.from({ length: n }, (_, i) =>
+      [3000 * k + Math.round(i * 1000 / 60), k ? -1 : 1, i % 2 ? -2 : 4, 0, zoom, target]));
+    const { trace } = capture(input);
+    assert.deepEqual(trace.map(s => s.wheelPath.length), [134, 27, 22]);
+    const result = await replay(trace);
+    assert.equal(result.parity, 'full');
+    assert.deepEqual(result.sent.map(s => s.slice(0, 6)), input);
+  }
+});
+
 test('coalescing holds both ends, direction changes and totals while reporting partial replay', async () => {
   const input = Array.from({ length: 500 }, (_, i) => [i * 3, i < 250 ? 4.25 : -4.25, 0.125]);
   const { trace } = capture(input);
   const [step] = trace;
-  assert.equal(step.wheelPath.length, 64);
+  assert.equal(step.wheelPath.length, 224);
   assert.equal(step.wheelTruncated, true);
   assert.equal(step.events, input.length);
   assert.deepEqual([step.dx, step.dy], [0, 62.5]);

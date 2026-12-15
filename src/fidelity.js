@@ -833,6 +833,8 @@ export function createFidelityTracker({
           ...(Number.isFinite(opts.blurTaps) ? { blurTaps: opts.blurTaps } : {}),
           ...(Number.isFinite(opts.blurPasses) ? { blurPasses: opts.blurPasses } : {}),
           ...(Number.isFinite(opts.tentTravel) ? { tentTravel: +opts.tentTravel.toFixed(2) } : {}),
+          ...(Number.isFinite(opts.prevTravel) ? { prevTravel: +opts.prevTravel.toFixed(2) } : {}),
+          ...(g.exposureSteps > 0 ? { leakScore: +g.leakScore.toFixed(3) } : {}),
         }),
         ...(isGenGhost ? { source: 'generators' } : {}),
       };
