@@ -19,8 +19,26 @@
 // A lever reads of a view the two flags and the class, and no more, under one set of names whichever view it is
 // handed: `const { isPhone, isTouch, gpuClass } = dev;`, or the part of it that it reads (the old lines' `glGpuClass`
 // and `gpuClassNow` are `gpuClass` here: the levers' wave 3).
+//
+// THE ROWS (the levers' wave 3). What the device alone decides is a row: a list of [group, value] pairs, made once at
+// load and frozen, in which the first group that holds the device gives the value, and 'any', which holds every device,
+// ends the list. This module's one group is 'phone', the view's phone flag. A fact of `s` is never a group: where a
+// rule reads one, it stands around the row's value as it was written. rowOf reads a row and makes nothing.
 
 export const BASE = 'df5c945';
+
+/** Whether a group of this module's rows holds the device: 'phone', the phone's flag. */
+function holds(dev, group) {
+  return group === 'phone' && dev.isPhone;
+}
+
+/** The value a row gives the device: that of its first pair whose group holds the device ('any' holds every one). */
+function rowOf(dev, row) {
+  for (let i = 0; ; i++) {
+    const group = row[i][0];   // (past the row's end row[i] is undefined, and this throws: every row ends in 'any')
+    if (group === 'any' || holds(dev, group)) return row[i][1];
+  }
+}
 
 // The sides of a face of the sphere fluid's two cubes before a surface asks for more (BASE's lines 37-40 of
 // src/fluid-sphere-gl.js, which gives them out under these names still).
@@ -29,12 +47,16 @@ export const SPHERE_SIM_RES_PHONE = 64;
 export const SPHERE_DYE_RES_DESKTOP = 512;
 export const SPHERE_DYE_RES_PHONE = 256;
 
-/** The sides of a face of the two cubes as the engine is made: the velocity's and the dye's. */
+// base's row: the sides of a face as the engine is made, the velocity's and the dye's, a phone's and any other's.
+const BASE_ROW = Object.freeze([
+  Object.freeze(['phone', Object.freeze({ BASE_SIM_RES: SPHERE_SIM_RES_PHONE, BASE_DYE_RES: SPHERE_DYE_RES_PHONE })]),
+  Object.freeze(['any', Object.freeze({ BASE_SIM_RES: SPHERE_SIM_RES_DESKTOP, BASE_DYE_RES: SPHERE_DYE_RES_DESKTOP })]),
+]);
+
+/** The sides of a face of the two cubes as the engine is made: the velocity's and the dye's (BASE_ROW). */
 export function base(dev, s, out) {
-  const { isPhone } = dev;
-  const BASE_SIM_RES = isPhone ? SPHERE_SIM_RES_PHONE : SPHERE_SIM_RES_DESKTOP;
+  const { BASE_SIM_RES, BASE_DYE_RES } = rowOf(dev, BASE_ROW);
   let SIM_RES = BASE_SIM_RES;
-  const BASE_DYE_RES = isPhone ? SPHERE_DYE_RES_PHONE : SPHERE_DYE_RES_DESKTOP;
   out.BASE_SIM_RES = BASE_SIM_RES;
   out.SIM_RES = SIM_RES;
   out.BASE_DYE_RES = BASE_DYE_RES;
