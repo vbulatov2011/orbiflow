@@ -102,8 +102,16 @@ test('the bag createPageLoop is handed is found in page.js, past strings, templa
   const src = 'f({ a: "}", b: `${ {x: 1}.x }}`, /* } */ c: /[}]\\}/g, // }\n d: (x) => x / 2 })';
   assert.equal(closingBracket(src, 2), src.length - 2);
   assert.equal(bagLiteralOf('import { createPageLoop } from "./x.js";\nfunction createPageLoop(d) {}\n'), null);
-  // and the record page.js makes (lane F's façade, lane S's store), past comments and members of other objects
-  assert.equal(pageRecordOf(page), null, 'page.js makes no record yet');
+  // and the record page.js makes (lane F's façade, lane S's store), past comments and members of other objects: before
+  // lane F none, and page.js names createPageState nowhere; since lane F the façade,
+  // `const page = createPageState({ get m() { return m; }, set m(v) { m = v; }, … })` (this pin goes in before the
+  // façade, so it holds the page.js of both sides: docs/reports/refactor/tests/spec-tests.md, §0, rule 1)
+  const own = pageRecordOf(page);
+  if (own === null) assert.doesNotMatch(page, /createPageState/, 'page.js makes no record, and names createPageState nowhere');
+  else {
+    assert.equal(own.name, 'page', 'page.js makes its record, page');
+    assert.match(own.args, /^\{\n {2}get m\(\) \{ return m; \}, set m\(v\) \{ m = v; \},\n/, 'by the façade: a getter and a setter over each let');
+  }
   assert.deepEqual(pageRecordOf('// page = createPageState({ x })\n * page = createPageState(1)\nx.page = createPageState(2);\nconst page = createPageState({ get g() { return g; }, set g(v) { g = v; } });\n'),
     { name: 'page', args: '{ get g() { return g; }, set g(v) { g = v; } }' });
   assert.deepEqual(pageRecordOf('let rec;\nrec = createPageState();\n'), { name: 'rec', args: '' });
@@ -256,19 +264,37 @@ export function createPageState(src) {
 }
 `;
 const ROWS = [['glide', 'hand'], ['pendingSlide', 'hand'], ['dirty2', 'pane'], ['dirty3', 'pane']];
+/** The record this tree's page.js makes (lane F's façade), or null where it makes none: pageRecordOf. */
+const OWN_RECORD = pageRecordOf(fs.readFileSync(path.join(REPO, 'src', 'page.js'), 'utf8'));
 /**
  * A copy whose page.js makes `page` (`facade`: by accessors, each over the `let` of its name unless `wire` names
  * another, `'get glide'` or `'set dirty2'`; `store`: createPageState() with no façade; `none`: page.js makes none) and
  * hands it to the loop, whose getGlide() reads page.hand.glide and setDirty2(v) writes page.pane.dirty2; then each of
  * `after` (an edit of page-loop.js made where its text stands once). `rows`: page-state.js's PAGE rows; `skip`: rows
- * the façade has no accessor for.
+ * the façade has no accessor for. Where page.js makes its record already (lane F on: the façade, and `page` in the
+ * loop's bag), the copy changes that very façade, an accessor wired to another `let` or left out, or makes it the
+ * store's call, or takes it out; a second façade below it would never be reached (pageRecordOf takes the first).
  */
 function recordCopy({ make = 'facade', wire = {}, rows = ROWS, skip = [], after = [] } = {}) {
-  const acc = rows.filter(([f]) => !skip.includes(f)).map(([f]) => `get ${f}() { return ${wire['get ' + f] || f}; }, set ${f}(v) { ${wire['set ' + f] || f} = v; }`).join(', ');
-  const decl = make === 'facade' ? `const page = createPageState({ ${acc} });\n` : make === 'store' ? 'const page = createPageState();\n' : '';
+  let pageEdits;
+  if (OWN_RECORD) {
+    const call = `createPageState(${OWN_RECORD.args})`;
+    pageEdits = make === 'store' ? [['page.js', call, 'createPageState()']]
+      : make === 'none' ? [['page.js', `const ${OWN_RECORD.name} = ${call};\n`, ''], ['page.js', "\nimport { createPageState } from './page-state.js';", '']]
+        : [...Object.entries(wire).map(([k, to]) => {
+          const [kind, f] = k.split(' ');
+          return kind === 'get' ? ['page.js', `get ${f}() { return ${f}; }`, `get ${f}() { return ${to}; }`] : ['page.js', `set ${f}(v) { ${f} = v; }`, `set ${f}(v) { ${to} = v; }`];
+        }), ...skip.map((f) => ['page.js', `  get ${f}() { return ${f}; }, set ${f}(v) { ${f} = v; },\n`, ''])];
+  } else {
+    const acc = rows.filter(([f]) => !skip.includes(f)).map(([f]) => `get ${f}() { return ${wire['get ' + f] || f}; }, set ${f}(v) { ${wire['set ' + f] || f} = v; }`).join(', ');
+    const decl = make === 'facade' ? `const page = createPageState({ ${acc} });\n` : make === 'store' ? 'const page = createPageState();\n' : '';
+    pageEdits = [
+      ...(make === 'none' ? [] : [['page.js', "import { createPageLoop } from './page-loop.js';", "import { createPageLoop } from './page-loop.js';\nimport { createPageState } from './page-state.js';"]]),
+      ['page.js', 'pageLoop = createPageLoop({\n  stage2,', `${decl}pageLoop = createPageLoop({\n  page, stage2,`],
+    ];
+  }
   const dir = treeWith([
-    ...(make === 'none' ? [] : [['page.js', "import { createPageLoop } from './page-loop.js';", "import { createPageLoop } from './page-loop.js';\nimport { createPageState } from './page-state.js';"]]),
-    ['page.js', 'pageLoop = createPageLoop({\n  stage2,', `${decl}pageLoop = createPageLoop({\n  page, stage2,`],
+    ...pageEdits,
     ['page-state.js', null, PAGE_STATE(rows)],
     ['page-loop.js', '  const {\n    stage2,', '  const {\n    page,\n    stage2,'],
   ]);
@@ -386,13 +412,13 @@ test('the command: --record and --compare name a spoiled copy\'s first line (exi
       assert.match(r.stdout, /: 1 line ✗ \(an error left the loop, or loop\.js reported one\); the first: ✗ threw createCameraAccumulatorX is not defined/);
     } finally { gone(broken); }
     // a name the bag reads that page.js's scope has no field for is said beside the verdict, in every mode
-    const unnamed = treeWith([['page.js', 'pageLoop = createPageLoop({\n  stage2,', 'pageLoop = createPageLoop({\n  page, stage2,']]);
+    const unnamed = treeWith([['page.js', 'pageLoop = createPageLoop({\n  stage2,', 'pageLoop = createPageLoop({\n  noSuchName, stage2,']]);
     try {
       r = tool(['--record', path.join(recs, 'd'), '--root', unnamed, '--runs', 'plane']);
       assert.equal(r.status, 0, r.stderr);
       r = tool(['--compare', path.join(recs, 'd'), path.join(recs, 'd'), '--quiet']);
       assert.equal(r.status, 0, r.stdout + r.stderr);
-      assert.match(r.stdout, /names page\.js's scope had no field for, read as undefined: page$/m);
+      assert.match(r.stdout, /names page\.js's scope had no field for, read as undefined: noSuchName$/m);
     } finally { gone(unnamed); }
     // two long lines that part past what is shown of them (a draw's arguments): the two around where they part
     const tent = treeWith([['page-loop.js', 'motion: drawPlan.keepTent ? { ...motion, keepTent: true } : motion,', 'motion,']]);
