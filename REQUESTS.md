@@ -10758,6 +10758,74 @@ session in the Hub's Discussion (#132); this landing does not touch it.
 
 **Nothing to look at.** No file of the page changes.
 
+**The twelfth landing, Mon 14 Dec, evening: five lanes of the take-outs' second wave, by the second session.**
+
+- **The pacer (lane pacer).**
+  - lm-10b: the loop's `onPacerReset` goes; only a dead branch used it.
+  - lm-10c: the fast step-up is the pacer's own (`createMotionPacer`), one rate state answered by its own methods.
+    `attachFastStepUpPacer` stays as the switch the loop turns on for the page's pacer, and its numbers are unchanged.
+  - The old and new pacers were compared side by side over about 44 million answers, and its review over 83 million
+    more: none differs.
+  - `AGENTS.md`'s sentence on the step-up now names its home, with a changelog entry.
+- **The page's tape keeps its reach over the pacer (lane tools-page-tape-stepup).**
+  - Its stand-in pacer carries the step-up and `wasDeferred`, as the page's now does.
+  - A new motion of the surface run reaches the loop's reschedule after a refused beat, which no run had reached
+    before.
+  - Also: the take-tree test's stand-in tar takes `-f -` for stdin, and both tapes take a relative TMPDIR.
+- **The leftovers of the loop and the governor (lane page-loop-governor-leftovers).** Eleven of twelve items:
+  - the governor's two Play guards, which no caller reaches, and the names, return keys and import that nothing reads
+    in `page-loop.js`;
+  - `isMirrorDouble`; gl3.js's home eye exported as `EYE0`; one colour parser; `wrapPeirceDelta`, `readLocationPart`,
+    `sigTextOf` and `tcFresh` from their one home.
+  - Its review found the reason that one commit (lm-01) gives for a kept test of the governor wrong. The test holds
+    because the calm recovery forgets the learned workload, not because of `suppressLearnedUntil`. The test itself is
+    stronger than before.
+- **The disc's painters (lane disc-painters).** Nine items:
+  - the Kagome cells, coats and their order are one module, `src/kagome-geom.js`, shared by the card and the 2D
+    painter;
+  - `chartGeomAt` and the rim's ink and stroke are one each;
+  - four members of the pane that nothing calls are gone, and so are a wrapper and re-exports;
+  - the tests that pinned source text are tests of behaviour.
+- **The globe (lane globe-gl).** Five items:
+  - the sphere charts' shaders compile sRGB alone;
+  - the counters nothing reads are gone;
+  - the globe's bake takes `sampleArcS2`, and its pass takes `gl-math.js`'s helpers;
+  - its 37 text assertions are tests of what `render()` hands the card.
+- **The built page is about 13 KB smaller.**
+
+**Checks for it.**
+- **Each lane:** built, then reviewed independently with spoilings of its own. No must.
+  - **Golden frames, the full set in five classes,** by the builders: every frame the same, for the pacer, the disc's
+    painters and the globe.
+  - **The Kagome stills,** with and without WebGL2: 66 of 66 the same.
+  - **The GL tape and the page's tape against each lane's base:** the same, or parting only where a lane moved a door
+    by design.
+- **At the landing, on main `dc390ce`:**
+  - **One conflict:** the imports of `test/fidelity.test.js`, where main had added one and the lane moved one; both
+    are kept.
+  - **The lander's words:**
+    - the map's row for `src/kagome-geom.js`;
+    - a note in the painters' spec (section 4) that disc-02 ran before P1, so from here the pane tape's pass steps
+      hand nothing, and its list of spoilings that change nothing waits for P1 to rebuild it with `--spoil`;
+    - the AGENTS.md sentence.
+  - **The gate:**
+    - the unit suite: 3,547 tests, none failing (4 skipped);
+    - the whole browser ratchet: 2,802 checks in 232 sections, 29 failing, each named in `test/check-baseline.json`;
+      one failed once and passed on its retry (exit 0);
+    - golden frames' sample in the five classes against `dc390ce`: 42 cells and 2,777 frames in each, every frame the
+      same;
+    - the GL tape against `dc390ce`: 3,567 cells, every one the same;
+    - the page's tape twice at the head: one tape in 20 runs, 155,712 lines;
+    - the census: 310, as allowed; the map's test 30 of 30.
+
+**By design, for later lanes.** The page's tape `--against` a commit before the pacer's lm-10c parts at line 36, where
+the old loop wrapped the stand-in. The lane's builder showed that the base with only that wrapping changed gives one
+tape with the head, in all 20 runs.
+
+**Nothing to look at.** The page must be as it was on every device.
+
+**Not tried.** His iPads, phones and Safari. The pacer's numbers were not tried on a device.
+
 ## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
 
 > evaluate Mapbox Earcut
