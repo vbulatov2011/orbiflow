@@ -67,6 +67,8 @@ test('inspector links and pressure use only the selected recording, without copy
   s.visualAlerts = { ...a, date: s.date };
   const part = page().split(' id="visual-alerts"')[1].split('</section>')[0];
   assert.ok(!part.includes(secret));
+  // Static copy is outside the publisher's masking of data from notes.
+  assert.doesNotMatch(part, /recording|transcri|diariz|\.m4a|hi-q|screenpipe|\btapes?\b(?!-out)|-flush\b|speaker_gate|recorder/i);
   assert.ok(part.includes('episode=1') && part.includes('episode=2'));
   assert.match(part, /CPU pressure unknown/);
   assert.match(part, /CPU pressure serious/);

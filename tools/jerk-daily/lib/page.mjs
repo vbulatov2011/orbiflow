@@ -595,11 +595,11 @@ function visualAlertsSection(summary, config) {
   if (!a || a.date !== summary.date) return '';
   const title = 'Visual warnings with zero skips and pops';
   if (!a.checked) return section('visual-alerts', title,
-    '<p class="empty">No attended recordings with both counters at zero.</p>');
-  const lead = `<p class="lede">Of ${plural(a.checked, 'attended recording')} with both counters at zero, ` +
+    '<p class="empty">No attended episodes with both counters at zero.</p>');
+  const lead = `<p class="lede">Of ${plural(a.checked, 'attended episode')} with both counters at zero, ` +
     `<strong>${fmtInt(a.flagged)} had a visual alert</strong> and ${fmtInt(a.measuredOnly)} more had a warning in the measurements. ` +
-    'Each recording counts once here and can appear under several checks. Open a recording to inspect the evidence.</p>';
-  const gaps = a.omitted ? `<p class="meta">Alert history was shortened in ${plural(a.omitted, 'recording')}.</p>` : '';
+    'Each episode counts once here and can appear under several checks. Open an episode to inspect the evidence.</p>';
+  const gaps = a.omitted ? `<p class="meta">Alert history was shortened in ${plural(a.omitted, 'episode')}.</p>` : '';
   const groups = (alert, heading) => {
     const list = a.groups.filter(g => g.alert === alert);
     if (!list.length) return '';
@@ -610,13 +610,13 @@ function visualAlertsSection(summary, config) {
         return `<li>${episodeLink(e.id, e.ts, e.build, config)} · ${fields.filter(Boolean).map(esc).join(' · ')}` +
           ` · <span>CPU pressure ${esc(e.pressure || 'unknown')}</span></li>`;
       });
-      return `<details class="visual-group"><summary>${esc(g.label)} · ${plural(g.rows.length, 'recording')}</summary>` +
+      return `<details class="visual-group"><summary>${esc(g.label)} · ${plural(g.rows.length, 'episode')}</summary>` +
         `<ul>${rows.join('')}</ul></details>`;
     }).join('');
   };
   return section('visual-alerts', title, lead + gaps + groups(true, 'Detector alerts') +
     groups(false, 'Measurements without a matching alert') +
-    (a.groups.length ? '<p class="meta">These checks identify recordings to review. They cannot confirm what appeared on screen or what caused it.</p>' : ''));
+    (a.groups.length ? '<p class="meta">These checks identify episodes to review. They cannot confirm what appeared on screen or what caused it.</p>' : ''));
 }
 
 function coverageSection(summary, config) {
