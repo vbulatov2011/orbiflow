@@ -473,7 +473,7 @@ function selectReading(probe, returns, gesture) {
     if (!reading) continue;
     const load = loadGroup(e.loadContext);
     const mixed = probe.wholeVisit && e.acts?.some(a => a && a !== e.act);
-    const detail = mixed ? 'Whole recording, multiple actions · ' + reading.detail : reading.detail;
+    const detail = mixed ? 'Whole episode, multiple actions · ' + reading.detail : reading.detail;
     const row = { episodeId: e.id, build: e.build, detail, load };
     // Keep the ordinary comparison and the longest observed wait for
     // this specific measurement. Duration alone never creates a warning.

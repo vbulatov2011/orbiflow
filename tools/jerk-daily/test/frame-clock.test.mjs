@@ -38,7 +38,7 @@ test('clock peaks stay with their own run from SQLite to daily notes and returns
   const detail = readings.find(x => x.label === 'frame clock runs').detail;
   assert.match(detail, /2 retained runs covering 3 counted skips.*32 ms ending at \+324 ms.*40 ms between draws.*paced.*previous work 5 ms.*start lag 0 ms/);
   assert.equal(readings.find(x => x.label === 'paired browser timestamps').episodeId, null);
-  assert.match(detail, /^Whole recording, multiple actions/);
+  assert.match(detail, /^Whole episode, multiple actions/);
   assert.ok(readings.some(x => x.detail?.endsWith(lateStarts(e))));
   assert.doesNotMatch(detail, /19 ms|21 ms/);
 });
