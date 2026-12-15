@@ -388,7 +388,7 @@ export const RECORDS = Object.freeze({
   pane: Object.freeze(['dirty2', 'dirty3', 'sc', 'scStale', 'scOnlyLines', 'scMoves', 'scKey', 'tagsSeeded', 'collar', 'collarFor', 'collarFast', 'sharpAnchor', 'cutInkCached', 'flagsSnap', 'knobsSnap']),
 });
 /** The nine parts: made objects, handed by name, never fields (a part could be read before it is made). */
-export const PARTS = Object.freeze(['disc', 'fluid', 'pageLoop', 'about', 'zipView', 'unfView', 'catalogUI', 'bookWalks', 'clocksView']);
+export const PARTS = Object.freeze(['disc', 'fluid', 'pageLoop', 'about', 'zipView', 'unfView', 'catalogUI', 'bookWalks', 'clocksView', 'sigFieldCtrl']);
 export const FIELDS = Object.freeze(Object.entries(RECORDS).flatMap(([rec, names]) => names.map((name) => Object.freeze({ name, rec }))));
 export const REC_OF = new Map(FIELDS.map((f) => [f.name, f.rec]));
 const PART_SET = new Set(PARTS);
