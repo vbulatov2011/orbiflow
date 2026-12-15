@@ -615,6 +615,7 @@ export function createPageFidelity(deps) {
       const collarChanged = prevFastCollar !== null && fastCollarNow !== prevFastCollar;
       const lodStillChanged = prevInLodStill !== null && inLodStillNow !== prevInLodStill;
       const slidingChanged = prevNonFluidSliding !== null && slidingNow !== prevNonFluidSliding && (collarChanged || reducedChanged);
+      if (sc !== prevNonFluidDrs) frameResChanged = true;
       const drsSnapJump = Math.abs(sc - prevNonFluidDrs) >= 0.15;
       const scaleOrPptJump = Math.abs(sc - prevNonFluidDrs) >= 0.08
         || (prevNonFluidPpt > 0 && Math.abs(ppt - prevNonFluidPpt) / Math.max(1, prevNonFluidPpt) >= 0.14);
@@ -806,14 +807,16 @@ export function createPageFidelity(deps) {
     }
 
     const canvasDimsKey = `${c2El ? c2El.width : 0}x${c2El ? c2El.height : 0}|${c3El ? c3El.width : 0}x${c3El ? c3El.height : 0}`;
-    if (prevCanvasDimsKey !== '' && canvasDimsKey !== prevCanvasDimsKey) {
-      fidelity.suppress(350);
-    }
+    const canvasChanged = prevCanvasDimsKey !== '' && canvasDimsKey !== prevCanvasDimsKey;
+    if (canvasChanged) fidelity.suppress(350);
     prevCanvasDimsKey = canvasDimsKey;
     const gpuMFrame = activeGpuMetrics();
-    const resKeyNow = `${canvasDimsKey}|${lodGov.drsTier}|${gpuMFrame ? `${gpuMFrame.renderW}x${gpuMFrame.renderH}|${gpuMFrame.simRes}|${gpuMFrame.dyeRes}|${gpuMFrame.childRes}` : ''}`;
-    const dimensionsChanged = lastResKey !== '' && resKeyNow !== lastResKey;
-    frameResChanged = dimensionsChanged || !!gpuMFrame?.fboAllocThisFrame;
+    // Switching to a preallocated buffer can resize the picture with no
+    // allocation. Losing an optional measurement does not establish either.
+    const resKeyNow = gpuMFrame?.renderW > 0 && gpuMFrame.renderH > 0
+      ? `${gpuMFrame.renderW}x${gpuMFrame.renderH}|${gpuMFrame.simRes}|${gpuMFrame.dyeRes}|${gpuMFrame.childRes}` : '';
+    const dimensionsChanged = canvasChanged || (lastResKey !== '' && resKeyNow !== '' && resKeyNow !== lastResKey);
+    frameResChanged = dimensionsChanged;
     lastResKey = resKeyNow;
 
     // A running dye solver supplies the scene in both Jets and Fluid.
@@ -835,7 +838,8 @@ export function createPageFidelity(deps) {
       for (const tr of fluid.consumeTransitions()) {
         if (!slidingNow || tr.abrupt || tr.kind !== 'init') fidelity.noteTransition(tr.kind, tr);
         if (QUALITY_TRANSITION_KINDS.has(tr.kind) && !(tr.kind === 'child-init' && tr.initial)) {
-          hadQualityTransition = true; frameResChanged = true;
+          hadQualityTransition = true;
+          if (tr.fromPx && tr.toPx && tr.fromPx !== tr.toPx) frameResChanged = true;
           skipLog?.recordTierChange?.(tr);
         }
       }
@@ -1127,7 +1131,7 @@ export function createPageFidelity(deps) {
         });
       },
       getFramePhase: () => {
-        const rec = perf?.ring?.(1)[0], times = getTimes(), gpuM = activeGpuMetrics();
+        const rec = perf?.ring?.(1)[0], times = getTimes();
         const fl = getFluid(), pc = getPlayCtrl(), d = getDisc(), st = getStage(), fstate = getFstate();
         let stageName = '', topMs = 0;
         if (rec?.stages) for (const [k, v] of Object.entries(rec.stages)) if (v > topMs) { topMs = v; stageName = k; }
@@ -1137,7 +1141,7 @@ export function createPageFidelity(deps) {
           : d.moving() ? 'swipe' : (getPendingSlide() || fstate.hadSlide) ? 'slide'
           : (getPhasesLen() > 0 || (isShown3() && st.loopState(performance.now()).wantTick)) ? 'surface'
           : (fluidy() && fl.isRunning?.()) ? 'fluid' : 'rest';
-        return { phase, jsMs, stage: stageName, resChanged: !!(frameResChanged || gpuM?.fboAllocThisFrame) };
+        return { phase, jsMs, stage: stageName, resChanged: frameResChanged };
       },
       getGpuRenderer: () => governor?.snapshot()?.renderer || '',
     });

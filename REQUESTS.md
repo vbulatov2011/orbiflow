@@ -16651,3 +16651,27 @@ wrapped copies. The shutter still covers the full angular step.
 - Principle 11. No physical M5, Safari, Pixel or iPad evaluation for this change.
 
 **Waiting for his look** on the M5 in Chrome, [22∞ in Draw, Play ×16](https://yaroslavvb.github.io/orbiflow/#k=22i&chart=ring&print=draw&marks=0&tc=t2.1.1&v=-6.6747822_0_0&eye=-0.057_-0.037_1_2.498&rate=16&play=1).
+
+## Tue 15 Dec 2026 — Tell a stalled frame from nearby work, Hub #172
+
+His words, “I'm reporting something slow because the computer is overloaded,
+so this would create a false positive, so I want to avoid that.”
+
+**Class.** A cause needs evidence from the affected frame. In an episode
+with multiple skips the old logger could blame the next skip for a shader
+compiled between skips, or the first one for work recorded at the end.
+A request for lower quality could read as an allocation.
+
+**Built.** Keep episode totals, the closing phase and the GPU timer's
+provenance. Attribute compilation and framebuffer allocation from frame
+or event flags only. Keep `fboAlloc` distinct from `resChanged` through
+collection. A quality request still triggers the pixel check. A captured
+size change alone cannot establish allocation. No change to the number
+of skips or historical records. Headless data cannot establish what was
+shown on his display.
+
+- Principle 0. Checked a busy intervening frame, a delayed report, a tier without a resize, an actual resize, allocation, compilation and missing information.
+- Principle 10. Compared all fields of the two sample senders' 26 request bodies and stored summaries. Only per-skip evidence and the corresponding cause counts changed. The local collector preserved true, false and absent allocation readings.
+- Principle 11. No new attended comparison on the M5. The original [episode 18881](https://fn-telemetry.mathornament.workers.dev/api/episodes/18881?format=md) remains unchanged.
+
+**Waiting for his look** at [the tracker](https://fn-telemetry.mathornament.workers.dev/) after the next M5 Chrome Play visit.

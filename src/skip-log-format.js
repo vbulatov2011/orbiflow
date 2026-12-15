@@ -690,10 +690,7 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
   const causes = {}, skipBreakdown = makeEmptyBreakdown(), skipEvents = [];
   let maxHandoverMs = 0, maxShownLateMs = 0, maxSlowFrameMs = 0, lostRefreshes = 0;
   const ctxMap = opts?.skipContextMap instanceof Map ? opts.skipContextMap : null;
-  const fallbackPhase = opts?.fallbackPhase || null, fallbackGpu = opts?.fallbackGpu || null;
-  const fallbackTier = Number.isFinite(opts?.fallbackTier) ? Math.round(opts.fallbackTier) : null;
-  const compilesInEpisode = Number.isFinite(opts?.compilesInEpisode) ? opts.compilesInEpisode : 0;
-  const fboAllocsInEpisode = Number.isFinite(opts?.fboAllocsInEpisode) ? opts.fboAllocsInEpisode : 0;
+  const fallbackGpu = opts?.fallbackGpu || null;
 
   for (let i = 0; i < newEvents.length; i++) {
     const ev = newEvents[i];
@@ -718,10 +715,12 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
     if (ev.cause) { const semi = String(ev.cause).indexOf('; '); if (semi >= 0) addSlowNote(String(ev.cause).slice(semi + 2)); }
 
     const evCtx = ctxMap ? ((typeof ev.id === 'number' && ev.id > 0 ? ctxMap.get(`id:${ev.id}`) : null) || (typeof ev.first === 'number' ? ctxMap.get(ev.first) : null) || ctxMap.get(ev) || null) : null;
-    const phaseRaw = evCtx?.phase || ev.phase || fallbackPhase?.phase || '';
+    // Only facts captured at the skip can identify the work involved.
+    // The end-of-episode phase and whole-episode totals stay on the episode.
+    const phaseRaw = ev.phase || evCtx?.phase || '';
     const phase = phaseRaw ? String(phaseRaw).slice(0, 24) : '';
-    const jsMs = firstFinite(evCtx?.jsMs, ev.jsMs, fallbackPhase?.jsMs);
-    const stageRaw = evCtx?.stage || ev.stage || fallbackPhase?.stage || '';
+    const jsMs = firstFinite(ev.jsMs, evCtx?.jsMs);
+    const stageRaw = ev.stage || evCtx?.stage || '';
     const stage = stageRaw ? String(stageRaw).slice(0, 48) : '';
     const eventMs = gpuTimerMs(ev);
     // A snapshot taken when closing the episode can be seconds later.
@@ -729,18 +728,16 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
     const gpuMs = eventMs ?? gpuTimerMs(evCtx || fallbackGpu);
     const gpuMsSource = eventMs !== undefined ? 'event' : evCtx ? 'frame' : 'snapshot';
     const queueMs = firstFinite(ev.gpuQueueMs);
-    const fboPasses = firstFinite(evCtx?.fboPasses, ev.fboPasses, fallbackGpu?.fboPasses);
-    const compiled = firstBool([evCtx, ev, fallbackGpu], ['compiled', 'compiledThisFrame']);
-    const fboAlloc = firstBool([evCtx, ev, fallbackGpu], ['fboAlloc', 'fboAllocThisFrame']);
-    const resChanged = firstBool([evCtx, ev, fallbackPhase], ['resChanged']);
-    const tier = firstFinite(evCtx?.tier, ev.tier, fallbackTier);
+    const fboPasses = firstFinite(ev.fboPasses, evCtx?.fboPasses);
+    const compiled = firstBool([ev, evCtx], ['compiled', 'compiledThisFrame']);
+    const fboAlloc = firstBool([ev, evCtx], ['fboAlloc', 'fboAllocThisFrame']);
+    const resChanged = firstBool([ev, evCtx], ['resChanged']);
+    const tier = firstFinite(ev.tier, evCtx?.tier);
 
     const kindsArr = Array.isArray(ev.kinds) ? ev.kinds : null;
     const isScreen = causeKey === 'screen' || (!!kindsArr?.includes('screen') && causeKey !== 'work-overrun' && causeKey !== 'handover' && causeKey !== 'clock' && causeKey !== 'gpu' && causeKey !== 'drag-cadence');
     const isGpu = causeKey === 'gpu' || !!kindsArr?.includes('gpu');
     const isWork = causeKey === 'work-overrun' || !!kindsArr?.includes('work') || !!kindsArr?.includes('work-overrun');
-    const isCompileJump = !evCtx && compiled !== true && compilesInEpisode > 0 && i === 0;
-    const isFboJump = !evCtx && fboAlloc !== true && fboAllocsInEpisode > 0 && i === 0;
     const slowMatch = matchesSlowFrame(ev, newSlowFrames, episodeStartMs, episodeStartPerfMs);
     const isHeldOrLate = causeKey === 'shown-held' || causeKey === 'shown-lost' || causeKey === 'handover' || causeKey === 'clock'
       || !!kindsArr?.some((k) => k === 'held' || k === 'late');
@@ -750,8 +747,8 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
     if (weight > 0) {
       if (isScreen) skipBreakdown.displayExternal += weight;
       else if (isCadence) skipBreakdown.inputCadence += weight;
-      else if (compiled === true || isCompileJump) skipBreakdown.shaderCompile += weight;
-      else if (resChanged === true || fboAlloc === true || isFboJump) skipBreakdown.fboAlloc += weight;
+      else if (compiled === true) skipBreakdown.shaderCompile += weight;
+      else if (fboAlloc === true) skipBreakdown.fboAlloc += weight;
       else if (isGpu) skipBreakdown.gpuBackpressure += weight;
       else if (isWork || (Number.isFinite(jsMs) && jsMs >= 8) || slowMatch) skipBreakdown.cpuJs += weight;
       else if (Number.isFinite(jsMs) && jsMs < 4 && isHeldOrLate && hasMeasuredGpu) skipBreakdown.gpuBackpressure += weight;
@@ -783,6 +780,7 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
       if (queueMs >= 0) formatted.gpuQueueMs = round2(queueMs);
       if (Number.isFinite(fboPasses)) formatted.fboPasses = Math.round(fboPasses);
       if (compiled !== undefined) formatted.compiled = compiled;
+      if (fboAlloc !== undefined) formatted.fboAlloc = fboAlloc;
       if (resChanged !== undefined) formatted.resChanged = resChanged;
       if (Number.isFinite(tier)) formatted.tier = Math.round(tier);
       skipEvents.push(formatted);

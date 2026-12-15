@@ -1117,6 +1117,9 @@ test('skip-log: gpuMetrics sampling, per-skip enrichment, skipBreakdown classifi
   };
   logger.onSkipsChanged();
 
+  // Work on a successful frame between two skips belongs to the episode.
+  gpuMetrics = { ...gpuMetrics, totalCompiles: 2, totalFboAllocs: 3 };
+  logger.tick();
   // Skip 2: cpuJs (jsMs >= 8)
   clock += 100;
   gpuMetrics = { ...gpuMetrics, gpuMs: 4.1 };
@@ -1132,9 +1135,9 @@ test('skip-log: gpuMetrics sampling, per-skip enrichment, skipBreakdown classifi
   };
   logger.onSkipsChanged();
 
-  // Skip 3: shaderCompile (compile count jump / compiledThisFrame)
+  // Skip 3: shaderCompile (compiledThisFrame)
   clock += 100;
-  gpuMetrics = { ...gpuMetrics, gpuMs: 6.2, compiledThisFrame: true, totalCompiles: 2 };
+  gpuMetrics = { ...gpuMetrics, gpuMs: 6.2, compiledThisFrame: true, totalCompiles: 3 };
   framePhase = { phase: 'view', jsMs: 5.0, stage: 'shader', resChanged: false };
   syncState = {
     ...syncState,
@@ -1147,9 +1150,9 @@ test('skip-log: gpuMetrics sampling, per-skip enrichment, skipBreakdown classifi
   };
   logger.onSkipsChanged();
 
-  // Skip 4: fboAlloc (resChanged)
+  // Skip 4: fboAlloc (fboAllocThisFrame)
   clock += 100;
-  gpuMetrics = { ...gpuMetrics, gpuMs: 5.0, compiledThisFrame: false, fboAllocThisFrame: true, totalFboAllocs: 3 };
+  gpuMetrics = { ...gpuMetrics, gpuMs: 5.0, compiledThisFrame: false, fboAllocThisFrame: true, totalFboAllocs: 4 };
   framePhase = { phase: 'resize', jsMs: 5.1, stage: 'alloc', resChanged: true };
   syncState = {
     ...syncState,
@@ -1197,7 +1200,10 @@ test('skip-log: gpuMetrics sampling, per-skip enrichment, skipBreakdown classifi
   assert.equal(ep.skipEvents[0].resChanged, false);
   assert.equal(ep.skipEvents[0].tier, 1);
 
+  assert.equal(ep.skipEvents[1].compiled, false);
+  assert.equal(ep.skipEvents[1].fboAlloc, false);
   assert.equal(ep.skipEvents[2].compiled, true);
+  assert.equal(ep.skipEvents[3].fboAlloc, true);
   assert.equal(ep.skipEvents[3].resChanged, true);
 
   assert.deepEqual(ep.diagnostics.skipBreakdown, {
@@ -1222,8 +1228,8 @@ test('skip-log: gpuMetrics sampling, per-skip enrichment, skipBreakdown classifi
   assert.equal(ep.gpuMetrics.cuspCount, 2);
   assert.equal(ep.gpuMetrics.bloomLevels, 3);
   assert.equal(ep.gpuMetrics.shutTaps, 6);
-  assert.equal(ep.gpuMetrics.compilesInEpisode, 1);
-  assert.equal(ep.gpuMetrics.fboAllocsInEpisode, 1);
+  assert.equal(ep.gpuMetrics.compilesInEpisode, 2);
+  assert.equal(ep.gpuMetrics.fboAllocsInEpisode, 2);
   assert.equal(ep.gpuMetrics.renderW, 1280);
   assert.equal(ep.gpuMetrics.renderH, 960);
 

@@ -2,7 +2,10 @@
 
 What the logger (`src/skip-log.js`, with `src/skip-log-format.js` and the transport of `src/skip-log-capture.js`)
 handed its transport and kept in storage, run on the stand-in clock, page and transport of
-`test/episode-entry.test.js`. Written from main at 8688030 (its `src/` is f80c90a's), Sun 13 Dec 2026.
+`test/episode-entry.test.js`. First written at 8688030 (its `src/` is f80c90a's), Sun 13 Dec 2026.
+Updated Tue 15 Dec for Hub #172. Per-skip `fboAlloc` records measured allocation separately from resize.
+Only work observed at a skip contributes to its attribution. Episode totals and a snapshot at the end
+cannot supply missing details of an earlier frame.
 
 | File | What it holds |
 |---|---|

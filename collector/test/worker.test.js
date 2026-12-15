@@ -4553,10 +4553,10 @@ test('GPU attribution needs two complete counts and no presentation evidence on 
     {}, { stood: undefined, diagnostics: { loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious' } } },
     { sig: '248', frames: 246, primaryAction: 'wheel', skips: 18, causes: { gpu: 17, handover: 1 },
       skipEvents: [
-        { gpuMs: null, gpuMsSource: 'frame', gpuQueueMs: 40.761 },
-        { gpuMs: 29.421, gpuMsSource: 'event', gpuQueueMs: 31 },
+        { gpuMs: null, gpuMsSource: 'frame', gpuQueueMs: 40.761, fboAlloc: true },
+        { gpuMs: 29.421, gpuMsSource: 'event', gpuQueueMs: 31, fboAlloc: false, resChanged: true },
         { gpuMs: 0, gpuMsSource: 'frame' }, { gpuMs: '3.41', gpuMsSource: 'snapshot' },
-        { gpuMs: 4, gpuMsSource: 'unknown', gpuQueueMs: -1 },
+        { gpuMs: 4, gpuMsSource: 'unknown', gpuQueueMs: -1, fboAlloc: 'false' },
         { gpuMs: ' ', gpuQueueMs: false }, { gpuMs: [], gpuQueueMs: {} },
       ],
       skipBreakdown: { gpuBackpressure: 17, cpuJs: 1 }, stood: { hz: 120, by: [1, 0, 244, 0, 1], ms: 4100 } },
@@ -4577,7 +4577,10 @@ test('GPU attribution needs two complete counts and no presentation evidence on 
     [undefined, undefined, 40.76], [29.42, 'event', 31], [0, 'frame', undefined], [3.41, 'snapshot', undefined],
     [4, undefined, undefined], [undefined, undefined, undefined], [undefined, undefined, undefined],
   ]);
-  checkTimings(await get('/api/episodes/' + ids[2]));
+  const detail = await get('/api/episodes/' + ids[2]);
+  checkTimings(detail);
+  assert.deepEqual(detail.skipEvents.slice(0, 5).map(e => e.fboAlloc), [true, false, undefined, undefined, undefined]);
+  assert.equal(detail.skipEvents[1].resChanged, true);
   for (const path of ['/api/episodes', '/api/episodes?compact=1']) {
     const rows = (await get(path)).episodes;
     assert.deepEqual(rows.filter(r => r.gpuAttributedOnly).map(r => r.id), ids.slice(0, 2), path);

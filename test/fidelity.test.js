@@ -3345,7 +3345,7 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
     gl.getParameter = (p) => (p === 0x9246 ? 'Apple GPU' : (p === 0x0D33 ? 16384 : origGetParam(p)));
 
     let fluidMode = true;
-    let bloomLevels = 2, sceneReads = 0;
+    let bloomLevels = 2, sceneReads = 0, drsTier = 0;
     let pendingTransitions = [];
     let curSphereView = [1, 0, 0, 0, 1, 0, 0, 0, 1];
     let lodStateNow = { reduced: false, scale: 1.0, ppt: 1.0, source: 'full', renderPath: 'sphere-gl' };
@@ -3400,7 +3400,7 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
       getPlayCtrl: () => ({ getPlay: () => ({ kind: 'go' }) }),
       getFluidInitStats: () => ({ isMobile: false, isPhone: false, pressureIters: 14 }),
       getFstate: () => fstate,
-      getLodGov: () => ({ drsTier: 0, velEma: 0.4, lod: 0, justRestored: false }),
+      getLodGov: () => ({ drsTier, velEma: 0.4, lod: 0, justRestored: false }),
       getGlide: () => null,
       getPendingSlide: () => null,
       getSlideUntil: () => 0,
@@ -3465,6 +3465,7 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
     assert.ok(pf.fidelity.get().ghost.ghostFrames > 0, '532 sphere Play with visible marks over fluid shutter must count generator ghosting');
 
     // Quality transition forces immediate unbatched readback (maxBatchFrames=1, flushPbo=true)
+    drsTier = 1;
     pendingTransitions.push({ kind: 'tier-change', fromTier: 0, toTier: 1 });
     tFrame += 16.67;
     pf.afterFrameFidelity(
@@ -3472,11 +3473,13 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
       { blurNow: false, activeDraw: true, camAcc, cameraSnap: { sphereView: [1, 0, 0, 0, 1, 0, 0, 0, 1] } },
     );
     assert.ok(flushes >= 1, 'quality transition on tablet_high must flush PBO immediately');
+    assert.equal(pf.getFrameResChanged(), false, 'a requested tier is not a measured resize');
 
     // A direct-to-screen frame can leave the previous texture attached.
     // The previous scene must not enter the next batch as a repeated frame.
     assert.ok(sceneReads > 0);
     const beforeDirect = sceneReads;
+    pendingTransitions.push({ kind: 'render-res', fromPx: '1024x768', toPx: '768x576' });
     bloomLevels = 0;
     tFrame += 16.67;
     pf.afterFrameFidelity(
@@ -3484,6 +3487,7 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
       { blurNow: false, activeDraw: true, camAcc, cameraSnap: { sphereView: curSphereView } },
     );
     assert.equal(sceneReads, beforeDirect, 'a frame without bloom has no fresh scene texture');
+    assert.equal(pf.getFrameResChanged(), true, 'a measured pixel size change survives');
 
     // Keep a measured scale jump distinct from a tier-only change.
     fluidMode = false;

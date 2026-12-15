@@ -380,6 +380,7 @@ function sanitizeSkipEvents(raw) {
       entry.fboPasses = clampInt(ev.fboPasses, 0, 100000, 0);
     }
     if (ev.compiled !== undefined) entry.compiled = !!ev.compiled;
+    if (typeof ev.fboAlloc === 'boolean') entry.fboAlloc = ev.fboAlloc;
     if (ev.resChanged !== undefined) entry.resChanged = !!ev.resChanged;
     if (ev.tier !== undefined && Number.isFinite(Number(ev.tier))) {
       entry.tier = clampInt(ev.tier, -10, 100, 0);

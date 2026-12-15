@@ -166,7 +166,7 @@ export function createSkipLogger(deps = {}) {
   let epFboPassesMax = 0, epDrawCallsMax = 0, epSimRes = 0, epDyeRes = 0, epChildActive = false, epChildRes = 0;
   let epCuspCount = 0, epBloomLevels = 0, epShutTaps = 0, epRenderW = 0, epRenderH = 0, epHasGpuSample = false, epTimerSupported = false;
   let epStartTotalCompiles = null, epStartTotalFboAllocs = null, epLastTotalCompiles = null, epLastTotalFboAllocs = null;
-  let epCompileHits = 0, epFboAllocHits = 0, epCompilesAcc = 0, epFboAllocsAcc = 0, lastCapturedTotalCompiles = null, lastCapturedTotalFboAllocs = null;
+  let epCompileHits = 0, epFboAllocHits = 0, epCompilesAcc = 0, epFboAllocsAcc = 0;
   let lastCapturedEventFirst = -1, lastCapturedEventId = 0, lastCapturedEventIdx = 0, viewSwitchedSinceInit = false;
   const prevTotalsBySource = new Map();
   const gpuCursorBySource = new Map();
@@ -1380,7 +1380,7 @@ export function createSkipLogger(deps = {}) {
       maxShownLateMs, maxSlowFrameMs, lostRefreshes: batchLostRefreshes, skipEvents,
     } = formatSkipEventsBatch(
       newEvents, newSlowFrames, by, episodeStartMs, episodeStartPerfMs, addSlowNote,
-      { skipContextMap, fallbackPhase: fpFlush, fallbackGpu: gmFlush, fallbackTier: Number.isFinite(view.tier) ? view.tier : null, compilesInEpisode: gpuMetricsSummary?.compilesInEpisode || 0, fboAllocsInEpisode: gpuMetricsSummary?.fboAllocsInEpisode || 0 },
+      { skipContextMap, fallbackGpu: gmFlush },
     );
 
     const syncWmArg = lastReportedSyncGen !== null
@@ -1778,10 +1778,6 @@ export function createSkipLogger(deps = {}) {
   function onSkipsChanged() {
     currentView = snapshotView(); noteActivity();
     const gm = sampleGpuMetrics(), fp = snapshotFramePhase();
-    const compJumped = !!(gm && Number.isFinite(Number(gm.totalCompiles)) && lastCapturedTotalCompiles !== null && Number(gm.totalCompiles) > lastCapturedTotalCompiles);
-    const allocJumped = !!(gm && Number.isFinite(Number(gm.totalFboAllocs)) && lastCapturedTotalFboAllocs !== null && Number(gm.totalFboAllocs) > lastCapturedTotalFboAllocs);
-    if (gm && Number.isFinite(Number(gm.totalCompiles))) lastCapturedTotalCompiles = Number(gm.totalCompiles);
-    if (gm && Number.isFinite(Number(gm.totalFboAllocs))) lastCapturedTotalFboAllocs = Number(gm.totalFboAllocs);
     if ((gm || fp || currentView) && typeof deps.getSync === 'function') {
       const st = tryCall(deps.getSync), events = Array.isArray(st?.events) ? st.events : [];
       if (events.length > 0 && skipContextMap.size < SKIP_CONTEXTS) {
@@ -1789,7 +1785,9 @@ export function createSkipLogger(deps = {}) {
           phase: fp?.phase ? String(fp.phase) : '', jsMs: Number.isFinite(Number(fp?.jsMs)) ? Number(fp.jsMs) : undefined,
           stage: fp?.stage ? String(fp.stage) : '', gpuMs: gpuTimerMs(gm),
           fboPasses: Number.isFinite(Number(gm?.fboPasses)) ? Number(gm.fboPasses) : undefined,
-          compiled: gm ? !!(gm.compiledThisFrame || compJumped) : undefined, fboAlloc: gm ? !!(gm.fboAllocThisFrame || allocJumped) : undefined,
+          // Work between two skips may belong to any intervening frame.
+          compiled: gm?.compiledThisFrame != null ? !!gm.compiledThisFrame : undefined,
+          fboAlloc: gm?.fboAllocThisFrame != null ? !!gm.fboAllocThisFrame : undefined,
           resChanged: fp?.resChanged !== undefined ? !!fp.resChanged : undefined,
           tier: currentView && Number.isFinite(currentView.tier) ? currentView.tier : undefined,
         };

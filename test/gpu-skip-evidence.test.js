@@ -131,6 +131,21 @@ test('the event timer wins, queue age is separate, a later sample cannot explain
   assert.equal(skipBreakdown.unknown, 1);
 });
 
+test('a resize, later work and episode totals cannot identify what stalled a frame', () => {
+  const closing = { compilesInEpisode: 3, fboAllocsInEpisode: 2, fallbackTier: 2,
+    fallbackPhase: { phase: 'play', stage: 'simulation', jsMs: 30, resChanged: true },
+    fallbackGpu: { compiledThisFrame: true, fboAllocThisFrame: true, fboPasses: 18 } };
+  const rows = [{}, { resChanged: true }, { fboAlloc: true }, { compiled: true }, { jsMs: 18 }];
+  const { skipBreakdown: b, skipEvents: events } = formatSkipEventsBatch(
+    rows.map((e, i) => ({ ...e, at: i * 100, kinds: ['held'], shownMs: 24 })),
+    [], 'shown', 0, 0, () => {}, closing);
+  assert.deepEqual([b.unknown, b.fboAlloc, b.shaderCompile, b.cpuJs], [2, 1, 1, 1]);
+  for (const key of ['tier', 'phase', 'jsMs', 'stage', 'resChanged', 'compiled', 'fboAlloc', 'fboPasses'])
+    assert.equal(events[0][key], undefined, key);
+  assert.equal(events[1].resChanged, true);
+  assert.equal(events[2].fboAlloc, true);
+});
+
 test('unsupported and unstarted GPU timers remain missing while measured zero survives', () => {
   for (const sample of [{ gpuMs: null }, { gpuMs: 0, gpuSampleSeq: 0 }, { gpuMs: 0, timerSupported: false },
     { gpuMs: 8, source: 'gl3', gpuSampleSource: 'chain-gl' }]) {
