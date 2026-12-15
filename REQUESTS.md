@@ -13854,3 +13854,125 @@ The collector and the page's own counters were untouched. No lab approval change
 **Checks.** Isolated unit suite (258/258 passed, including `test/layout-bleed.test.js` and `test/pattern-gestures.test.js`), WebKit & Chromium computed `touch-action` sweeps across Pattern, Surface, Unfold, and Zip, plus Pattern double-click `centre()` verification.
 
 **Waiting for his look** on M4 iPad Chrome: [∗642 Jets](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=t2.0.1.0&v=0_2.3784620469_0.0852741407_0.9939466523&z=0.399&eye=-0.32_-0.484_1_0.008) — double-tap the status bar, title, control bar gaps, Time + Color chips, and Surface/Unfold/Zip chrome.
+
+---
+
+## Sun 13 Dec 2026, 08:20 & 12:54, and Mon 14 Dec, 14:24, spoken — [n-1213-082025](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-082025)
+
+> *"the green dot is unnecessary. it attracts too much attention ... It should be the icon before last. So I'll have layers, views, colors, and then information"* (Sun 13 Dec, 08:20)
+> *"color and time selector should be moved to the right, next to the information card"* (Sun 13 Dec, 12:54)
+> *"the color and time icon should be next to the information icon"* (Mon 14 Dec, 14:24)
+
+**Telemetry:** episode 13997 (Pixel 10 Pro XL, build `98330b1`, `3333` scrolls/disc; Hub claims `#160`).
+
+**Class.** The Time + Color key (`#print-tc`) in `.win-bar` across all prints (those that take an assignment: Jets, Scrolls, Clocks, Draw; and those that do not), across Pattern and Surface, with and without Decompose (`#dec`), across all 9 device profiles in `tools/lib/devices.mjs` (desktop, iPad, phones, Spacesheep frames), and in both dark and light themes.
+
+**Built.**
+- `src/page.template.html`: moved `#print-tc` between `#views-key` and `#dec`/`#info-btn`, giving visible order `layers → views → colours → [scissors when decomposing] → info` on desktop, iPad, and phone.
+- `src/page.css` & `src/page-ui-input.js`: dropped `.print-tc[data-on="1"]::before` (the green dot) and `printTcEl.dataset.on` so the key looks identical whether or not an assignment is active (its `aria-label`/`title` still reports active colours/timing). Preserved `printTcEl.hidden` wiring for compatibility and added `.work[data-main="pattern"] .print-tc[hidden] { display: inline-grid !important; visibility: hidden; }` (and the wide decomposing Surface counterpart) so adjacent keys never shift horizontally when switching prints.
+- Updated `test/tc-ui.test.js`, `test/ui-bar-wave2.test.js`, `tools/check/ui/the-key-of-time-color-stands-in-the-bar-at-the-left-of-the.mjs`, `tools/check/model/time-color-of-the-jets-opens-a-card-with-two-tabs-time-and.mjs`, and `tools/check/ui/take-another-pass-over-the-app-and-apply-ui-polish-what-the.mjs`.
+
+**Principles.**
+- **0** — Swept all 9 prints across all 9 `tools/lib/devices.mjs` profiles (both themes) and macOS WebKit iPad, plus Pattern, Surface, and Decompose states.
+- **7** — Verified `0.0 px` movement of `#print-pick`, `#views-key`, and `#info-btn` across all prints, and pixel-identical `#print-tc` stills with and without two colors active.
+- **9** — Removed the distracting green dot; the pattern itself and the button's accessible name/tooltip convey active assignments.
+- **11** — Verified in Chromium (`193/193` targeted ratchet checks across 13 sections + `20/20` device×theme sweeps) and macOS WebKit (`ipad-chrome`), with before/after full-window screenshots inspected on iPad and Pixel 10; not tried on a physical iPad or Pixel 10.
+
+**Checks.** Isolated unit suite (`124/124` pass including `test/tc-ui.test.js`, `test/ui-bar-wave2.test.js`, `test/clocks.test.js`, `test/scrolls-color.test.js`), targeted ratchet (`193/193` pass across 13 sections, `valid: true`), Chromium `20/20` sweep, and macOS WebKit iPad check (`0` errors).
+
+**Waiting for his look** on iPad Chrome and Pixel 10: [3333 Scrolls with 3 colors](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=scrolls&marks=0&tc=c3.1.0.0&v=1_2.2857246162_0.9489228436_-1.5803283438).
+
+---
+
+## Sun 13 Dec 2026, 11:59, spoken — [n-1213-115904](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-115904)
+
+> *"when I enter a dot in the text box, it should become the central dot"*
+
+**Telemetry:** episode 14668 (M5 Chrome, build `b4da6ea`, `#k=4.` rosette `4•`; Hub claim `#161`).
+
+**Class.** Every rosette dot typed or pasted into `#custom-in` (`.`, `4.`, `*.`, `s5.`, `(12).`, `*(17).`, `.12.`) while keeping `.` working as a multi-digit order separator (`2.3.11`, `2.3.13`, `o.12`, `2.3.i`) both when pasted and when typed character-by-character, with caret preservation.
+
+**Built.**
+- `src/sig-pad.js`: added pure `formatTypedSig(value, caret)` converting `.` → `•` wherever it is not followed by a digit, `(`, or `∞`, and restoring `•` → `.` if the user continues typing digits/orders after it (so typing `2.3.11` shows `2•` after `2.` and resolves cleanly to `2.3.11`), while keeping `infinity`/`inf`/`i` → `∞`, `s` → `∗`, and exact caret placement.
+- `src/page-ui-input.js`: wired `typeInfinity()` in `installSigFieldAndPad` to `formatTypedSig`. URL hashes keep `#k=4.` via `sigTokenOf`.
+
+**Principles.**
+- **0** — Swept trivial, cyclic, dihedral, multi-digit, and shorthand rosettes plus pasted and character-by-character multi-digit `.` signatures.
+- **2** — One pure normalizer `formatTypedSig` shared by the input handler and unit tests; parser (`src/signature.js`) and URL token round-tripping stay untouched.
+- **11** — Verified in unit tests (`test/ui-bar-wave2.test.js`, `test/sig-pad.test.js`) and live Chromium keyboard typing (`4.`, `s5.`, `.`, `(12).`, `2.3.11`); not tried on a physical iPad/phone hardware keyboard.
+
+**Checks.** Isolated unit suite (`124/124` pass) and live Chromium keyboard typing sweep (`4•`, `∗5•`, `•`, `(12)•`, and `2.3.11` -> `23(11)`).
+
+**Waiting for his look** on M5 Chrome: [4• Jets](https://yaroslavvb.github.io/orbiflow/#k=4.&print=jets&visc=1&eye=-0.143_0.648_1_0.277) — type `.`, `4.`, `s5.`, `(12).`, and `2.3.11` in the signature box.
+
+---
+
+## Mon 14 Dec 2026, 13:19 & 13:24, spoken — [n-1214-131922](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-131922)
+
+> *"maybe give an optional place where I give the conways, $2 cost, so when I'm entering the OrbiFold notation. Maybe to the right of the text box, it should give the cost with the dollar sign. round it to nearest cent. And when somebody hovers over it, it'll say it's the conways cost."* (13:19)
+> *"if there's no space for the dollar sign, maybe it should just appear as a tooltip when I hover over the text box."* (13:24)
+
+**Telemetry:** M5 Chrome, build `9e24c1c`, typing signatures 13:18:49–13:20:12, nearest episode 15957 (`432` chain/globe; Hub claim `#162`).
+
+**Class.** Conway's cost (`costOf(sig)` / `costBig(sig)`) formatted to the nearest cent (`$x.xx`, exact BigInt half-up rounding) across all orbifold classes (spherical, bad, rosettes, friezes, wallpapers, hyperbolic triangles, cusps, funnels, half-funnels, handles, crosscaps) and all 146 catalog surfaces, shown cleanly beside `#custom-in` inside `.custom-field` when room allows without crowding the signature or covering the field's centre tap target, and gracefully tucked into `#custom-in`'s hover `title` tooltip whenever the box is narrow or the signature is long.
+
+**Built.**
+- `src/signature.js`: added `formatConwayCost(sig)` using exact `BigInt` half-up rounding `(cn * 200n + cd) / (2n * cd)`.
+- `src/page.template.html` & `src/page.css`: added `<span class="field-cost" id="sig-cost" hidden>` inside `.custom-field` right beside `#famous-key` (tabular-nums muted readout; dynamic `--cost-pad` right padding on `#custom-in` when shown; zero change to `.custom-field` outer width or `.seg` row geometry).
+- `src/page-ui-input.js` & `src/page.js`: added `sigCostFits`, `conwayCostTitle`, and `syncCost` wired into typing (`input`), `blur`, `load(...)`, catalog selection, About `Show`, `ResizeObserver`, and window resize. Always sets `#custom-in.title` to `"Conway's cost: $x.xx"` (plus exact fraction when non-integer); hides `#sig-cost` when invalid/empty or when inline room is tight (`laptop-frame`, `320px` phone, or long signatures like `ooooooo` on `180px` iPad box). Clicking `#sig-cost` focuses `#custom-in` (no dead tap).
+
+**Principles.**
+- **0** — Swept all 146 catalog surfaces + bad/rosette/half-funnel/half-cent edge cases (`*4` = `11/8` -> `$1.38`), all 9 `tools/lib/devices.mjs` profiles + `320px` narrow phone, and both dark and light themes.
+- **6** — Tapping `#sig-cost` focuses `#custom-in`, and `#sig-cost` never covers `#custom-in`'s horizontal midpoint (verified via `elementFromPoint`).
+- **7** — `.custom-field` keeps identical outer dimensions and `.seg` keys (`#go2`, `#reset2`, `#full-btn`) never shift.
+- **9** — Compact `$x.xx` readout inline; full `"Conway's cost: $x.xx (n/d)"` on hover tooltip only.
+- **11** — Verified in Chromium (`20/20` device×theme sweeps + `193/193` targeted ratchet checks) and macOS WebKit (`ipad-chrome`), with before/after screenshots inspected on iPad and Pixel 10; not tried on a physical iPad/phone.
+
+**Checks.** Isolated unit suite (`124/124` pass), targeted ratchet (`193/193` pass across 13 sections, `valid: true`), Chromium `20/20` device×theme sweep (verifying inline `$2.67` on `laptop`, `ipad-chrome`, `ipad-safari`, `ipad-frame`, `pixel-10`, `pixel-9`, `pixel-10-frame`, `laptop-frame-wide` and tooltip fallback on `laptop-frame` & `phone-320`), and macOS WebKit iPad check.
+
+**Waiting for his look** on M5 Chrome and iPad Chrome: [432 Chain](https://yaroslavvb.github.io/orbiflow/#k=432&print=chain&marks=0&v=0.4522775_0.0245883_-0.8826822_0.1253501&eye=-0.288_0.341_1_0.108&dec=1) — check `$x.xx` beside the orbifold box, hover for `"Conway's cost: ..."`, and narrow/long-signature tooltip fallback.
+
+---
+
+## Mon 14 Dec 2026, 09:03, spoken — [n-1214-090301](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-090301)
+
+> *"for the FAV icon. On the GitHub page, maybe I should use something, maybe like Poincaré disk with some pattern. Use that for the favorite icon"*
+
+**Telemetry:** not a fault (Hub claim `#163`).
+
+**Class.** Browser tab / bookmark favicon across GitHub Pages, Spacesheep, and standalone `docs/index.html` in both light and dark browser tab chrome, while preserving the single-file build guard against external `<link>` tags.
+
+**Built.**
+- `src/page.template.html`: added an inline `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,...">` rendering an exact hyperbolic `{4, 6}` Poincaré disk tiling with orthogonal geodesic arcs in Orbiflow's teal/azure/vermilion palette inside a high-contrast dark disk and teal rim (reads crisply at 16×16 and 32×32 on light `#ffffff`/`#dee1e6` and dark `#202124`/`#131317` browser tabs).
+- `tools/build.mjs`: narrowly permitted ONLY inline `data:image/svg+xml` `<link rel="icon">` tags with no non-SVG external URLs, while continuing to reject external stylesheets, external icons, or any other `<link>`.
+
+**Principles.**
+- **0** — Self-contained inline SVG works identically on GitHub Pages, Spacesheep, and local single-file builds across light and dark tab strips.
+- **11** — Visually inspected rendered favicon preview at 16×16, 32×32, and 64×64 across 4 light/dark tab backgrounds, verified Chromium rasterization (`732` opaque px, `16` color buckets) + WebKit presence + `build.mjs` rejection of external `<link>` in `test/ui-bar-wave2.test.js`; live GitHub Pages tab bar waits for release & his look.
+
+**Checks.** Isolated unit suite (`124/124` pass including `build.mjs` inline-icon accept and external-`<link>` reject fixture), Chromium raster check, and macOS WebKit check.
+
+**Waiting for his look** on GitHub Pages (browser tab icon): [Orbiflow](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets).
+
+---
+
+## Mon 14 Dec 2026, 09:14, spoken — [n-1214-091417](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-091417)
+
+> *"Also maybe make sure the freaky Macbeth surface, the seven O's, the seven handles should be included and the information card should be updated to talk about it."*
+
+**Telemetry:** Mon 14 Dec, 09:14 on iPad Chrome 159 (build `b55130d`, `#k=ooooooo&tab=surface&dec=1`; Hub claim `#164`). Spoken right after `n-1214-091312` while viewing `docs/historical-surfaces/index.html`, where `ooooooo` is titled *Fricke–Macbeath surface*.
+
+**Class.** Catalog inclusion (`data/famous-orbifolds.json`, `src/famous-data.js`, `src/famous.js` `BOARDS['surfaces-moduli']`) and `ⓘ` info card (`cards/surfaces.json`, `cards/general.json`, `src/cards-data.js`) for the genus-7 Hurwitz surface `ooooooo`.
+
+**Built.**
+- Verified `ooooooo` is already live in the catalog (`surfaces-moduli` → `handles` tray `['oo', 'ooo', 'oooo', 'ooooooo']`, `story: true`) and opens a dedicated card (`cardFor(parseSignature('ooooooo')) -> { id: 'ooooooo', own: true }`) covering Fricke (1899), Macbeath (1965), Serre (1990), its 7 handles and 504 symmetries, and relatives `237`, `ooo`, `oooo`.
+- Updated `cards/surfaces.json` card title from `Macbeath’s surface` to `Fricke–Macbeath surface` (matching `historical-surfaces` and his spoken phrasing) and `cards/general.json` (`kind-closed` kin wording to `the Fricke–Macbeath surface`), then regenerated `src/cards-data.js` via `node tools/build-cards.mjs` (passing `--check` and all `cards/BRIEF.md` rules).
+
+**Principles.**
+- **0** — Verified catalog loading, `BOARDS` placement, `cards.test.js` & `famous.test.js` invariants, and live click-through from `#famous-key` → `surfaces-moduli` → `ooooooo` → `ⓘ` info card.
+- **9** — Title stays compact (`23` chars `<= 30`) and follows all `cards/BRIEF.md` voice/lint checks.
+- **11** — Verified in Chromium (`#famous` → `ooooooo` → `#about` showing `Fricke–Macbeath surface`), `test/cards.test.js`, `test/famous.test.js`, and `test/ui-bar-wave2.test.js`, with before/after full-window iPad screenshots inspected; not tried on a physical iPad.
+
+**Checks.** `node tools/build-cards.mjs --check`, `node tools/build-famous.mjs --check`, isolated unit suite (`124/124` pass including `test/cards.test.js`, `test/famous.test.js`, `test/ui-bar-wave2.test.js`), and live Chromium catalog-to-info-card walkthrough.
+
+**Waiting for his look** on iPad Chrome: [Fricke–Macbeath surface (`ooooooo`)](https://yaroslavvb.github.io/orbiflow/#k=ooooooo&tab=surface) — open the catalog's `surfaces-moduli` handles tray and press `ⓘ` to read its updated **Fricke–Macbeath surface** card.

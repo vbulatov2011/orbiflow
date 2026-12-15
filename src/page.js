@@ -680,6 +680,7 @@ const syncDecOff = () => {
   if (decBtn.getAttribute('aria-disabled') !== off) decBtn.setAttribute('aria-disabled', off);
 };
 let about = null;
+let sigFieldCtrl = null;
 const infoUp = () => !!(about && about.isOpen());
 const both = () => !workEl || !wideMq || (wideMq.matches && decomposing && !shortSide());
 const shown2 = () => both() || mainTab === 'pattern';
@@ -1957,6 +1958,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   const field = $('custom-in');
   if (!keepField) field.value = sig.replace(/\*/g, '∗');
   field.dataset.on = '1';
+  if (sigFieldCtrl) sigFieldCtrl.syncCost(sigOf(m));
   { const pop = $('custom-pop'); pop.hidden = true; pop.textContent = ''; }
   buildCards(); $('status').innerHTML = '';
   if (about) about.refresh();
@@ -2219,7 +2221,7 @@ bookWalks = catalogUI.bookWalks;
 
 about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about-back'), close: $('about-close'), body: $('about-body') }, {
   current: aboutNow, canShow: (id) => !!sigOfCard(id),
-  onShow: (id) => { const r = sigOfCard(id); if (!r) return; load(makeModel(r), { card: id }); $('custom-in').value = CARDS[id].sig; surfaceForBad(); },
+  onShow: (id) => { const r = sigOfCard(id); if (!r) return; load(makeModel(r), { card: id }); $('custom-in').value = CARDS[id].sig; if (sigFieldCtrl) sigFieldCtrl.syncCost(r); surfaceForBad(); },
   onTry: (text) => { try { const r = parseSignature(text); if (r && r.orders) load(makeModel(r)); } catch { /* ignore */ } },
   onOpen: () => { closePrintMenu(false); closeViewsNote(false); hostFoot(); },
   onChange: () => {
@@ -2231,7 +2233,7 @@ about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about
   from: infoBtn,
 }) : null;
 
-installSigFieldAndPad({ $, getModel: () => m, load, surfaceForBad, playCtrl, hostFoot });
+sigFieldCtrl = installSigFieldAndPad({ $, getModel: () => m, load, surfaceForBad, playCtrl, hostFoot });
 const pathUI = installPathPop({ $, still, playCtrl, fullAddress, framed, FULL });
 const getPenHover = installPenHover({ $, rootEl, stage2, p2El });
 

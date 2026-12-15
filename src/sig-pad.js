@@ -61,3 +61,23 @@ export function padPress(state, id, max = PAD_MAX) {
   if (next.length > max) return same;
   return { text: next, caret: a + key.put.length, armed: false, did: true };
 }
+
+/**
+ * Normalize shorthand signs typed or pasted into the orbifold box while keeping the caret in place:
+ *   infinity / inf / i -> ∞,  s -> ∗,  and a dot '.' -> central dot '•' (his note of Sun 13 Dec 2026, 11:59),
+ * leaving '.' as a separator when followed by a digit, '(' or '∞' (e.g. 2.3.13, o.12, 2.3.∞).
+ */
+export function formatTypedSig(value, caret = null) {
+  const v = String(value ?? '');
+  const text = v
+    .replace(/infinity|inf/gi, '∞')
+    .replace(/i/gi, '∞')
+    .replace(/s/gi, '∗')
+    .replace(/\.(?![0-9(∞])/g, '•')
+    .replace(/•(?=[0-9(∞])/g, '.');
+  if (text === v) return { text: v, caret, changed: false };
+  const cut = caret === null || caret === undefined
+    ? null
+    : caret - (v.slice(0, caret).length - v.slice(0, caret).replace(/infinity|inf/gi, '∞').length);
+  return { text, caret: cut, changed: true };
+}

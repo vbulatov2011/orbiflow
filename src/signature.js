@@ -150,6 +150,19 @@ export function costOf(sig) {
   return toPair(costBig(sig));
 }
 
+/** Format Conway's cost in dollars rounded half-up to the nearest cent, plus exact fraction text. */
+export function formatConwayCost(sig) {
+  if (!sig || typeof sig !== 'object' || sig.error !== undefined) return null;
+  const [cn, cd] = costBig(sig);
+  if (cd <= 0n) return null;
+  const cents = Number((cn * 200n + cd) / (2n * cd));
+  const dollars = Math.floor(cents / 100);
+  const rem = cents % 100;
+  const text = `$${dollars}.${String(rem).padStart(2, '0')}`;
+  const exact = cd === 1n ? `$${cn}` : `${cn}/${cd}`;
+  return { text, exact, num: Number(cn), den: Number(cd), cents };
+}
+
 /** Exact orbifold Euler characteristic χ = 2 − cost in lowest terms: [num, den]. */
 export function chiOf(sig) {
   const [cn, cd] = costBig(sig);

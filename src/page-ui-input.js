@@ -5,7 +5,7 @@ import { makeModel, parseSignature, sigOf, sigText } from './model.js';
 import { PATH } from './play-path.js';
 import { createPathPop } from './path-pop.js';
 import { afterTap, barMoved, createDrawer, dismissOutside, keysInSight, noteSpot, onKey, roomOf } from './float-place.js';
-import { PAD_ROWS, padKey, padPress } from './sig-pad.js';
+import { PAD_ROWS, padKey, padPress, formatTypedSig } from './sig-pad.js';
 import { chartOf } from './chart.js';
 import { sphereChartOf } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
@@ -14,7 +14,7 @@ import { tcSummary } from './tc-ui.js';
 import { takesTc } from './motifs.js';
 import { toyOf } from './toy.js';
 import { createFamous, SWIPE } from './famous.js';
-import { sigTextOf } from './signature.js';
+import { sigTextOf, formatConwayCost } from './signature.js';
 import { runBookSlide } from './slide.js';
 import { parseToplineParam } from './page-meter.js';
 import { parseSyncConfig } from './vsync.js';
@@ -267,9 +267,100 @@ export function createViewportChrome(deps) {
   };
 }
 
+/** Whether the inline Conway cost readout fits inside .custom-field without crowding text or covering the centre tap zone. */
+export function sigCostFits({ boxW, sigW, costW, padL = 11, keyW = 40 }) {
+  if (!(boxW > 0) || !(costW > 0)) return false;
+  const rightSpan = keyW + costW + 2;
+  if (boxW / 2 <= rightSpan) return false;
+  return boxW - padL - rightSpan - 8 >= sigW;
+}
+
+/** Hover tooltip text naming Conway's cost (rounded to the nearest cent, plus exact fraction when non-integer). */
+export function conwayCostTitle(info) {
+  if (!info || !info.text) return '';
+  return info.den > 1 ? `Conway's cost: ${info.text} (${info.exact})` : `Conway's cost: ${info.text}`;
+}
+
+let syncFieldCostFn = null;
+
 export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCtrl, hostFoot }) {
   const field = $('custom-in');
-  if (!field) return;
+  if (!field) return { syncCost: () => {} };
+  const fieldWrap = field.parentElement;
+  const costEl = $('sig-cost');
+  let lastParsed = null;
+  let measureCtx = null;
+  const textWidthOf = (text, font, fallbackPx) => {
+    const s = String(text || '');
+    if (!s) return 0;
+    try {
+      if (!measureCtx && typeof document !== 'undefined') {
+        const c = document.createElement('canvas');
+        measureCtx = c.getContext && c.getContext('2d');
+      }
+      if (measureCtx) {
+        measureCtx.font = font;
+        return measureCtx.measureText(s).width;
+      }
+    } catch { /* headless fallback */ }
+    return s.length * fallbackPx;
+  };
+  let cachedBoxW = 0;
+  const readBoxW = () => {
+    if (cachedBoxW > 0) return cachedBoxW;
+    return fieldWrap ? fieldWrap.clientWidth || 0 : 0;
+  };
+  const syncCost = (parsed = lastParsed) => {
+    lastParsed = parsed && parsed.orders ? parsed : null;
+    const info = lastParsed ? formatConwayCost(lastParsed) : null;
+    if (!info) {
+      field.removeAttribute('title');
+      if (costEl) { costEl.hidden = true; costEl.textContent = ''; costEl.removeAttribute('title'); }
+      if (fieldWrap) { delete fieldWrap.dataset.cost; fieldWrap.style.removeProperty('--cost-pad'); }
+      return;
+    }
+    const tip = conwayCostTitle(info);
+    if (field.title !== tip) field.title = tip;
+    if (!costEl || !fieldWrap) return;
+    if (costEl.textContent !== info.text) costEl.textContent = info.text;
+    if (costEl.title !== tip) { costEl.title = tip; costEl.setAttribute('aria-label', tip); }
+    const boxW = readBoxW();
+    const cs = typeof getComputedStyle === 'function' ? getComputedStyle(field) : null;
+    const fontFamily = (cs && cs.fontFamily) || 'system-ui, sans-serif';
+    const fontSize = (cs && parseFloat(cs.fontSize)) || 15;
+    const padL = (cs && parseFloat(cs.paddingLeft)) || 11;
+    const sigW = textWidthOf(field.value, `${fontSize}px ${fontFamily}`, fontSize * 0.62);
+    const costW = Math.ceil(textWidthOf(info.text, `550 12px ${fontFamily}`, 7.2)) + 8;
+    const fits = sigCostFits({ boxW, sigW, costW, padL, keyW: 40 });
+    if (fits) {
+      costEl.hidden = false;
+      fieldWrap.dataset.cost = '1';
+      fieldWrap.style.setProperty('--cost-pad', `${Math.ceil(40 + costW + 4)}px`);
+    } else {
+      costEl.hidden = true;
+      delete fieldWrap.dataset.cost;
+      fieldWrap.style.removeProperty('--cost-pad');
+    }
+  };
+  syncFieldCostFn = syncCost;
+  if (costEl) {
+    costEl.addEventListener('click', () => {
+      try { field.focus({ preventScroll: true }); } catch { field.focus(); }
+    });
+  }
+  if (fieldWrap && typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver((entries) => {
+      const w = entries[0] && entries[0].contentRect ? entries[0].contentRect.width : fieldWrap.clientWidth;
+      if (Math.abs(w - cachedBoxW) > 0.5) {
+        cachedBoxW = w;
+        syncCost();
+      }
+    });
+    ro.observe(fieldWrap);
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', () => { cachedBoxW = fieldWrap ? fieldWrap.clientWidth || 0 : 0; syncCost(); }, { passive: true });
+  }
   let fresh = false;
   let typed = false;
   // The page's offer on a desk: entering the field selects its whole text, so what is typed takes its place. That
@@ -280,11 +371,10 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
   const whole = () => { offered = true; try { field.setSelectionRange(0, field.value.length); } catch { /* a field that has no caret */ } };
   const isOffer = () => offered && field.value.length > 0 && field.selectionStart === 0 && field.selectionEnd === field.value.length;
   const typeInfinity = () => {
-    const v = field.value, w = v.replace(/infinity|inf/gi, '∞').replace(/i/gi, '∞').replace(/s/gi, '∗');
-    if (w === v) return;
-    const at = field.selectionStart, cut = at === null ? null : at - (v.slice(0, at).length - v.slice(0, at).replace(/infinity|inf/gi, '∞').length);
-    field.value = w;
-    if (cut !== null) { try { field.setSelectionRange(cut, cut); } catch { /* a field that has no caret */ } }
+    const res = formatTypedSig(field.value, field.selectionStart);
+    if (!res.changed) return;
+    field.value = res.text;
+    if (res.caret !== null) { try { field.setSelectionRange(res.caret, res.caret); } catch { /* a field that has no caret */ } }
   };
 
   const pad = $('sig-pad'), coarse = typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)') : null;
@@ -371,11 +461,13 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
     const pop = $('custom-pop');
     try {
       const r = parseSignature(field.value);
-      if (r.orders) { typed = true; load(makeModel(r), { keepField: true }); return; }
+      if (r.orders) { typed = true; load(makeModel(r), { keepField: true }); syncCost(r); return; }
       field.dataset.on = '0';
+      syncCost(null);
       pop.hidden = !r.error; pop.textContent = r.error || '';
     } catch (err) {
       field.dataset.on = '0';
+      syncCost(null);
       if (pop) { pop.hidden = false; pop.textContent = err && err.message ? err.message : 'could not build this orbifold'; }
     }
   });
@@ -441,8 +533,10 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
     const m = getModel();
     if (field.value.trim() || !m) return;
     field.value = sigText(m).replace(/\*/g, '∗'); field.dataset.on = '1';
+    syncCost(sigOf(m));
     const pop = $('custom-pop'); pop.hidden = true; pop.textContent = '';
   });
+  return { syncCost };
 }
 
 export function createCatalogAndBook(deps) {
@@ -506,6 +600,7 @@ export function createCatalogAndBook(deps) {
       if (!r.orders) return;
       load(makeModel(r), { card: e.id });
       $('custom-in').value = e.sig;
+      if (syncFieldCostFn) syncFieldCostFn(r);
       surfaceForBad();
     },
   }) : null;
@@ -806,18 +901,17 @@ export function createPrintMenuUI(deps) {
     return next;
   }
   /**
-   * The key "Time + Color", in the bar to the left of the list of prints. His note of Sat 12 Dec 2026, 21:31: "right
-   * now the color and time is ... in the menu ... instead it should show up, as another button. maybe show up to the
-   * left of the layer and use a single icon." There while the print takes an assignment; a mark on it while one is on,
-   * and what it is in its name: "Time + Color: 2 colors · period ÷ 3". (The Scrolls, which stand still, have the
-   * colours alone.)
+   * The key "Time + Color", in the bar before the ⓘ. His notes of Sat 12 Dec 2026, 21:31 ("instead it should show up, as
+   * another button ... and use a single icon"), Sun 13 Dec, 08:20 and 12:54, and Mon 14 Dec, 14:24 ("layers, views,
+   * colors, and then information"; "the green dot is unnecessary. It attracts too much attention"). Hidden under a print
+   * that takes no assignment (keeping its slot in the Pattern bar via page.css so adjacent keys do not shift), and what
+   * is on is in its name: "Time + Color: 2 colors · period ÷ 3". (The Scrolls, which stand still, have the colours alone.)
    */
   function syncTimeColorKey() {
     if (!printTcEl) return;
     const kind = getPrint().kind, m = getModel(), still = kind === 'scrolls', on = tcSummary(undefined, !still), name = (still ? 'Color' : 'Time + Color') + (on ? ': ' + on : '');
     printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind);
     if (printTcEl.getAttribute('aria-label') !== name) { printTcEl.setAttribute('aria-label', name); printTcEl.title = name; }
-    if (on) printTcEl.dataset.on = '1'; else delete printTcEl.dataset.on;
   }
 
   let printMenuOpen = false;

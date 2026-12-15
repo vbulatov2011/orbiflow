@@ -10,7 +10,7 @@ section('his ask of Mon 7 Dec 2026, 20:54: "take another pass over the app and a
     const bar = (pg) => pg.evaluate(() => {
       const r = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, w: b.width }; };
       const el = document.querySelector('.win-bar'), cs = getComputedStyle(el);
-      const keys = [...el.querySelectorAll('.btn-icon')].filter((b) => getComputedStyle(b).display !== 'none');
+      const keys = [...el.querySelectorAll('.btn-icon')].filter((b) => { const s = getComputedStyle(b); return s.display !== 'none' && s.visibility !== 'hidden'; });
       const box = r(el.querySelector('.tabs'));
       return { bar: r(el), pad: parseFloat(cs.paddingRight) || 0, tabs: box, tab: [...el.querySelectorAll('.tab')].map((t) => r(t).w), tabIn: [...el.querySelectorAll('.tab')].every((t) => r(t).l >= box.l - 0.6 && r(t).r <= box.r + 0.6), keys: keys.map((b) => ({ id: b.id, ...r(b) })), over: el.scrollWidth - el.clientWidth, side: getComputedStyle(document.querySelector('main.app')).display === 'grid' || getComputedStyle(document.getElementById('slot-main')).position === 'fixed', dec: window.orbiflow.state().dec };
     });
@@ -38,11 +38,12 @@ section('his ask of Mon 7 Dec 2026, 20:54: "take another pass over the app and a
       await page.evaluate(() => window.orbiflow.setDecompose(false)); await rest(page);
       const off = await bar(page);
       ok(off.side && !off.dec && off.keys.length === 4 && fits(off) && off.tabIn && own(off) && tabsAs(off, on), `${w} by ${h}, the scissors off: the four keys are at their own size (38 px), and the tabs where they were and as wide`, `(${says(off)})`);
-      // (a print that takes no Time + Color has a key less, and the tabs stand still)
+      // (a print that takes no Time + Color has a key less, and the tabs and the other keys stand still)
       await page.evaluate(() => window.orbiflow.setPrint('chain')); await rest(page);
       await page.evaluate(() => window.orbiflow.setDecompose(true)); await rest(page);
       const bare = await bar(page);
-      ok(bare.side && bare.dec && bare.keys.length === 4 && fits(bare) && bare.tabIn && own(bare) && tabsAs(bare, on), `${w} by ${h}, under the Chains, which have no Time + Color, the scissors on: four keys at their own size, the ⓘ too, and the tabs where they were and as wide`, `(${says(bare)})`);
+      const asUnderJets = bare.keys.every((k) => { const q = on.keys.find((x) => x.id === k.id); return !!q && Math.abs(k.l - q.l) < 0.6 && Math.abs(k.w - q.w) < 0.6; });
+      ok(bare.side && bare.dec && bare.keys.length === 4 && fits(bare) && bare.tabIn && asUnderJets && tabsAs(bare, on), `${w} by ${h}, under the Chains, which have no Time + Color, the scissors on: the other four keys, the ⓘ too, stand where they stand under the Jets and as wide, and so do the tabs`, `(${says(bare)})`);
       await ctx.close();
     }
     {

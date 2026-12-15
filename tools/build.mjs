@@ -263,7 +263,12 @@ function assembleAndVerify({ templateRel, cssRels, cssRaw, js, outPath, allowExa
   if (count(lower, '<script') !== 1 || count(lower, '</script') !== 1) problems.push('page must hold exactly one <script>');
   if (count(lower, '</style') !== 1) problems.push('page must hold exactly one <style>');
   if (/<script[^>]*\ssrc\s*=/.test(lower)) problems.push('an external <script src> is loaded');
-  if (/<link\b/.test(lower)) problems.push('a <link> tag is left');
+  for (const tag of html.match(/<link\b[^>]*>/gi) || []) {
+    const okIcon = /\brel\s*=\s*["']icon["']/i.test(tag)
+      && /\bhref\s*=\s*["']data:image\/svg\+xml[,;][^"']+["']/i.test(tag)
+      && !/\b(?:https?|wss?|ftp):\/\/(?!www\.w3\.org\/2000\/svg)/i.test(tag);
+    if (!okIcon) { problems.push('a <link> tag is left'); break; }
+  }
   if (/<(?:img|iframe|video|audio|source|object|embed)\b/.test(lower)) problems.push('an external resource tag is embedded');
   if (/@import\b/i.test(css)) problems.push(`CSS (${cssRels.join(',')}) contains @import`);
   if (/url\(\s*["']?(?!data:|#)/i.test(css)) problems.push(`CSS (${cssRels.join(',')}) contains non-data url()`);

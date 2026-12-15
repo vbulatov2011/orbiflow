@@ -555,7 +555,7 @@
       ]
     },
     "ooooooo": {
-      "name": "Macbeath’s surface",
+      "name": "Fricke–Macbeath surface",
       "hook": "After Klein’s quartic, the next surface with all the symmetries Hurwitz’s limit allows: seven handles, 504 symmetries, mirrors not counted.",
       "family": "kind-closed",
       "events": [

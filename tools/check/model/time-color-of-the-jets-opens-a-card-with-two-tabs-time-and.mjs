@@ -28,7 +28,7 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
       print: s.print, address: s.address, text: t.text, index: t.index, problem: t.info.problem, jets: j ? j.jets.length : 0, hues, card: t.card, over: t.over, ink,
       open: !!menu && !menu.hidden, menu: box(menu), scrolls: !!menu && menu.scrollHeight > menu.clientHeight + 1,
       rows: [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => ({ k: b.dataset.print, ...box(b) })),
-      key: box(document.getElementById('print-tc')), pick: box(document.getElementById('print-pick')), name: document.getElementById('print-tc').getAttribute('aria-label') || '',
+      key: box(document.getElementById('print-tc')), pick: box(document.getElementById('print-pick')), views: box(document.getElementById('views-key')), info: box(document.getElementById('info-btn')), name: document.getElementById('print-tc').getAttribute('aria-label') || '',
       line: box(document.getElementById('print-visc')), pop: box(pop), role: pop ? pop.getAttribute('role') : '', label: pop ? pop.getAttribute('aria-label') : '',
       tabs: [...document.querySelectorAll('#tc-pop [role="tab"]')].map((b) => ({ t: b.textContent.trim(), on: b.getAttribute('aria-selected') === 'true', ...box(b) })),
       chips: [...document.querySelectorAll('#tc-pop .tc-gen .tc-chip')].map((b) => ({ ...box(b), off: b.disabled })),
@@ -46,9 +46,9 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
   await press(D, '#print-pick', 3);
   const a = await look(D);
   ok(a.open && a.rows.length === 9 && a.line.seen && a.line.y >= a.rows[8].b - 0.5 && a.line.b <= a.menu.b + 0.5 && !a.scrolls
-      && a.key.seen && a.name === 'Time + Color' && Math.abs(a.key.y - a.pick.y) < 0.6 && a.key.r <= a.pick.x + 0.5 && a.pick.x - a.key.r < 12,
-    'on a desk (1280 by 800) a key named Time + Color stands in the bar under the Jets, at the left of the key of the list of prints and next to it; the list has its nine prints and the Viscosity line under them, and does not scroll',
-    `("${a.name}"; the key from ${R(a.key.x)} to ${R(a.key.r)} px, the list's own from ${R(a.pick.x)}; the last print to ${R(a.rows[7].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)})`);
+      && a.key.seen && a.name === 'Time + Color' && Math.abs(a.key.y - a.pick.y) < 0.6 && a.pick.r <= a.views.x + 0.5 && a.views.r <= a.key.x + 0.5 && a.key.x - a.views.r < 12 && a.key.r <= a.info.x + 0.5 && a.info.x - a.key.r < 12,
+    'on a desk (1280 by 800) a key named Time + Color stands in the bar under the Jets, between the views\' key and the ⓘ; the list has its nine prints and the Viscosity line under them, and does not scroll',
+    `("${a.name}"; the list's key from ${R(a.pick.x)} px, the views' from ${R(a.views.x)}, this one from ${R(a.key.x)} to ${R(a.key.r)}, the ⓘ from ${R(a.info.x)}; the last print to ${R(a.rows[8].b)}, the Viscosity line from ${R(a.line.y)} to ${R(a.line.b)}, the list to ${R(a.menu.b)})`);
   await press(D, '#print-tc', 6);
   const b = await look(D);
   const gensOf = (L) => (L.card.gens || []).map((g) => g.name + ':' + g.what).join(' ');
@@ -250,7 +250,7 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
     const p2 = await look(P);
     await P.tap('.tc-gen[data-gen="1"] .tc-name'); await waitFrames(P, 6);
     const p3 = await look(P);
-    ok(!p0.open && p0.key.seen && p0.key.h >= 37.5 && p0.key.w >= 37.5 && Math.abs(p0.key.h - p0.pick.h) < 0.6 && p0.key.r <= p0.pick.x + 0.5 && p0.key.x >= 0
+    ok(!p0.open && p0.key.seen && p0.key.h >= 37.5 && p0.key.w >= 37.5 && Math.abs(p0.key.h - p0.pick.h) < 0.6 && p0.key.x >= p0.pick.r - 0.5 && p0.key.r <= p1.vw + 0.5
         && p1.card.open && p1.pop.x >= 0 && p1.pop.r <= p1.vw + 0.5 && p1.pop.b <= p1.vh + 0.5 && p1.pop.y >= p1.stage.y + 0.5 * p1.stage.h && p1.tabs.every((t) => t.h >= 39.5) && p1.chips.every((x) => x.h >= 39.5)
         && p2.text === 'c2.1.0.1' && p2.index === 2 && p2.card.pinned === 1 && p2.over.on && p2.ink > 10 && p3.card.pinned === -1 && !p3.over.on,
       'on a phone (390 by 844) the key is in the bar, as large as its other keys (38 px); the card is a sheet at the foot of the screen, under the upper half of the picture, its tabs and offsets 40 px high or more; a finger on +1 colours the picture; a finger on a generator\'s name draws it and keeps it drawn, and a second one puts it away',
