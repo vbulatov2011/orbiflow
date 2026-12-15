@@ -320,9 +320,12 @@ the launch's way and its `route.fetch()` is refused; a browser's `browserType()`
 from Node itself (Playwright's request API, like `curl`) is not a driven browser's and is not held there. The WebKit view
 (`tools/lib/webkit.mjs`) lets a page reach every address that begins with a host it is given and nothing else, and is
 given no host that names the collector or that the collector's name begins with. `test/collector-guard.test.js` sweeps
-`tools/`, `test/` and `collector/test/` (a file's comments taken out a line at a time) and fails on a file that
-launches a browser, attaches to one or drives a device around those doors (adb as a program, a call or a command in a
-script or a string; a Chrome started by hand) unless it is named there with its reason, and holds the doors in a real
+every file of `tools/`, `test/` and `collector/test/` but data, documents and pictures (TypeScript, a zsh script, a
+script with no extension, a package's scripts and a launchd job among them; a file's comments taken out a line at a
+time) and fails on a file that takes Playwright or another driver of browsers around those doors (by its package or a
+path of it, or its command line), attaches to a browser, starts one that is not driven (a Chrome by hand, `open -a`,
+AppleScript, the Simulator's Safari) or drives a device (adb by its name, its path or a command), unless it is named
+there with its reason; it reads text, so a name or a host built at run time is not seen. It holds the doors in a real
 Chromium (and Playwright's WebKit) against a stand-in collector.
 
 **Who drives a browser or a device, and can an episode of the run reach the collector** (swept Sun 13 Dec 2026):

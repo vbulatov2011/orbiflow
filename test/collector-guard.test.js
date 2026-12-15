@@ -11,8 +11,13 @@
 // (src/skip-log-capture.js), and that rests on one flag a tool can hide. So a browser is kept from the collector where it
 // is launched: tools/lib/playwright.mjs is the one door (loadPlaywright), and the WebKit view (tools/lib/webkit.mjs) has
 // its own. Held here:
-//   1. the sweep: every file of tools/, test/ and collector/test/ that launches a browser, attaches to one or drives a
-//      device comes through a door, or is named in NAMED with its reason and what is checked of it instead;
+//   1. the sweep: every file of tools/, test/ and collector/test/ but data, documents and pictures (a TypeScript or zsh
+//      file, a script with no extension, a package's scripts and a launchd job read too) that takes Playwright or another
+//      driver of browsers (by its package or a path of it, the path a variable holds, its command line), attaches to a
+//      browser, starts one that is not driven (a Chrome by hand, `open -a`, AppleScript, the Simulator's Safari) or drives
+//      a device (adb by its name, its path or a command; devicectl; Safari's driver) comes through a door, or is named in
+//      NAMED with its reason and what is checked of it instead. It reads text: a program's name built at run time, a host
+//      given at run time and a browser type reached by a path it cannot read are not seen;
 //   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways, what is refused
 //      (a switch in either spelling Chromium takes, two dashes or one), and the tools' own routes held; the WebKit view
 //      given no host through which a page could reach the collector;
@@ -48,33 +53,85 @@ const PW = DOOR.resolvePlaywrightPath();
 
 // ------------------------------------------------------------------------------------------------------- the sweep
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+// What the sweep reads: every file of the swept folders but data, documents and pictures, which run nothing. A file of a
+// kind it has not met is read as code, the side to err on (the second look's S2, Sun 13 Dec 2026: a launcher in a .ts
+// file, which Node 26 runs as it is, was not read; nor were a zsh script, a script with no extension, a package's
+// scripts or a launchd job). A template (x.plist.in) is read as what it makes.
+const NOT_CODE = /\.(?:json|jsonl|md|txt|csv|tsv|html?|css|svg|png|jpe?g|gif|webp|ico|pdf|wasm|zip|gz|tar|glsl|wgsl|frag|vert|log)$/i;
+const PACKAGE = /(?:^|\/)package\.json$/;
+const kindOf = (f) => f.replace(/\.in$/, '');
+const isRead = (f) => !NOT_CODE.test(kindOf(f)) || PACKAGE.test(f);
+const HASH = /\.(?:sh|bash|zsh|ksh|command|py|rb|pl)$/i, JS_LIKE = /\.(?:[cm]?[jt]sx?|swift)$/i;
+const SHEBANG = /^#!.*\b(?:sh|bash|zsh|ksh|dash|python[\d.]*|ruby|perl)\b/;
 // The text with its comments taken out, one line at a time: no removal runs past its own line, so the mark of a comment
 // inside a comment or a string (a glob in prose, docs/*.html; a route's '**/*'; an address, http://…) hides no line but
 // its own. Taken out: a line that is a comment (it begins with //, with /* or with the * of a block comment's inner
-// line), a block comment that opens and closes on one line, and what follows // after a space; in a shell or Python
-// script, what follows #. A line inside a block comment that begins with none of these is read as code: a sign there
-// fails the sweep, which is the side to err on. (The stripper before Sun 13 Dec 2026, 18:00 took a block comment from
-// any /* to the next */ below, and so did not read 1,343 lines of code in 8 files: the review's F1.)
-const code = (f, src = read(f)) => (/\.(?:sh|py)$/.test(f)
-  ? src.replace(/(^|\s)#.*$/gm, '$1')
-  : src.replace(/\/\*.*?\*\//g, ' ').replace(/^[ \t]*(?:\/\/|\/\*|\*(?=[\s/]|$)).*$/gm, '').replace(/(^|\s)\/\/.*$/gm, '$1'));
+// line), a block comment that opens and closes on one line, and what follows // after a space; in a script of a shell,
+// Python, Ruby or Perl (by its name, or its first line when the name does not say), what follows #. A line inside a block
+// comment that begins with none of these is read as code: a sign there fails the sweep, which is the side to err on.
+// (The stripper before Sun 13 Dec 2026, 18:00 took a block comment from any /* to the next */ below, and so did not read
+// 1,343 lines of code in 8 files: the review's F1.) A package's scripts are read as commands, and a launchd job's plist
+// for the words of its program.
+const code = (f, src = read(f)) => {
+  const k = kindOf(f);
+  if (PACKAGE.test(k)) { try { return Object.values(JSON.parse(src).scripts ?? {}).join('\n'); } catch { return src; } }
+  if (/\.plist$/i.test(k)) return src.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]*>/g, ' ');
+  if (HASH.test(k) || (!JS_LIKE.test(k) && SHEBANG.test(src))) return src.replace(/(^|\s)#.*$/gm, '$1');
+  return src.replace(/\/\*.*?\*\//g, ' ').replace(/^[ \t]*(?:\/\/|\/\*|\*(?=[\s/]|$)).*$/gm, '').replace(/(^|\s)\/\/.*$/gm, '$1');
+};
 
+// Playwright's packages, and the other drivers of browsers, by the names a file takes them by
+const PW_NAMES = String.raw`playwright(?:-core|-chromium|-webkit|-firefox)?|@playwright\/test`;
+const DRIVER_NAMES = String.raw`puppeteer(?:-core)?|@puppeteer\/browsers|selenium-webdriver|webdriverio|@wdio\/[\w-]+|chrome-remote-interface|chrome-launcher|cypress|testcafe|nightwatch`;
+const PACKAGE_NAMED = (names) => String.raw`['"\`](?:${names})(?:\/[^'"\`\s]*)?['"\`]`;          // the package, or a path of it
+const COMMAND_LINE = (names) => String.raw`\b(?:npx|bunx|pnpx)\s+(?:-[\w-]+(?:[ =]\S+)?\s+)*(?:${names})\b`;
+// what a spawn or an exec is given first: adb (ADB_BIN, adbPath, this.adb) or a Chrome (the one the door resolves,
+// Playwright's own executablePath(), a chromeBin), by the name that holds it
+const SPAWN = String.raw`\b(?:run|spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*`;
+const ADB_NAME = String.raw`(?:[\w$]+\s*\.\s*)*(?:[\w$]*_|[a-z][\w$]*(?=Adb))?(?:adb|ADB|Adb)(?:_?(?:BIN|PATH|EXE|CMD)|Bin|Path|Exe|Cmd|_bin|_path)?\b`;
+const CHROME_NAME = String.raw`(?:[\w$]+\s*\.\s*)*(?:resolveChromeBin\s*\(\s*\)|testBrowserBin\s*\(\s*\)|executablePath\s*\(\s*\)|(?:[\w$]*_|[a-z][\w$]*(?=Chrom))?(?:chrome|Chrome|CHROME|chromium|Chromium|CHROMIUM)(?:_?(?:BIN|PATH|EXE)|Bin|Path|Exe|_bin|_path)?\b)`;
+const anyOf = (...parts) => new RegExp(parts.join('|'));
 const SIGNS = {
   // a browser launched or attached through Playwright
   launch: /\b(?:chromium|webkit|firefox)\s*\.\s*(?:launch|launchPersistentContext|launchServer|connect|connectOverCDP)\s*\(|\]\s*\.\s*(?:launch|launchPersistentContext|launchServer|connectOverCDP)\s*\(|\.\s*(?:launchPersistentContext|launchServer|connectOverCDP)\s*\(|\b_(?:android|electron)\s*\.\s*\w+\s*\(/,
-  // Playwright, or another driver of browsers, taken other than through the door
-  around: /['"`](?:playwright|playwright-core|@playwright\/test|puppeteer|puppeteer-core|selenium-webdriver|webdriverio)['"`]|playwright\/index\.mjs|codex-primary-runtime|\bPLAYWRIGHT_MJS\b|\bJD_PLAYWRIGHT\b|\bresolvePlaywrightPath\b/,
-  // a device (adb as a program, a call, or a command in a script or a string: `adb -s <serial> shell am start -d <url>`
-  // opens his phone's own Chrome), a browser's debugging protocol, Safari's driver, a web view of our own, and a Chrome
-  // started by hand (the Chrome the door resolves, spawned; Chrome's one-shot switches; --headless in a spawn's
-  // arguments): such a Chrome tells the page it is not driven (navigator.webdriver is false), so at a live host it
-  // reports as a visitor
-  device: /['"`](?:adb|xcrun|devicectl|simctl|safaridriver|\/usr\/bin\/safaridriver|ios_webkit_debug_proxy)['"`]|\b(?:run|spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*(?:adb|ADB|o\.adb)\b|\badb\s*\(\s*['"`]|(?:\badb|\$\{?ADB\}?"?)(?:\s+-s\s+\S+)?\s+(?:shell|reverse|forward|install)\b|\bdevicectl\b|\bsafaridriver\b|chrome_devtools_remote|webSocketDebuggerUrl|:(?:\d+|\$\{[^}]+\})\/json\/(?:version|new|list)\b|--remote-debugging-(?:port|pipe)|\bWKWebView\b|\b(?:spawn|spawnSync|exec|execSync|execFile|execFileSync)\s*\(\s*(?:resolveChromeBin\s*\(\s*\)|testBrowserBin\s*\(\s*\)|[A-Z_]*CHROME[A-Z_]*\b)|['"`]--(?:dump-dom|print-to-pdf)\b|\b(?:spawn|spawnSync|execFile|execFileSync)\s*\([^;]{0,600}?['"`]--headless\b/,
+  // Playwright, or another driver of browsers, taken other than through the door: by its package or a path of it (the
+  // second look's S1: 'playwright/test'), by the path a variable holds, or by its command line (S3: npx playwright
+  // screenshot <url>)
+  around: anyOf(
+    PACKAGE_NAMED(`${PW_NAMES}|${DRIVER_NAMES}`),
+    String.raw`playwright\/index\.mjs|codex-primary-runtime|\bPLAYWRIGHT_MJS\b|\bJD_PLAYWRIGHT\b|\bresolvePlaywrightPath\b`,
+    COMMAND_LINE(`${PW_NAMES}|${DRIVER_NAMES}`),
+    String.raw`\b(?:pnpm|yarn)\s+(?:exec\s+|dlx\s+)?(?:${PW_NAMES})\b|\.bin\/(?:playwright|puppeteer|cypress|testcafe|nightwatch|wdio)\b|\bplaywright\s+(?:screenshot|pdf|open|codegen|test|cr|wk|ff|show-trace|run-server|launch-server)\b`,
+  ),
+  // a device, or a browser that is not driven: such a browser tells the page so (navigator.webdriver is false), and at a
+  // live host the page then reports as a visitor's
+  device: anyOf(
+    // adb: by its name, its path or the name that holds it (S5), as a call, or as a command in a script, a string or a job
+    // (`"$ADB_BIN" -s <serial> shell am start -d <url>` opens his phone's own Chrome)
+    String.raw`['"\`](?:adb|xcrun|devicectl|simctl|safaridriver|\/usr\/bin\/safaridriver|ios_webkit_debug_proxy)['"\`]`,
+    String.raw`['"\`][^'"\`\s]*\/adb(?:\.exe)?['"\`]`, String.raw`${SPAWN}${ADB_NAME}\s*[,)]`, String.raw`\badb\s*\(\s*['"\`]`,
+    String.raw`(?:\badb(?:\.exe)?['"]?|\$\{?\w*(?:ADB|adb|Adb)\w*\}?"?)(?:\s+-[a-zA-Z]+(?:\s+['"]?[^\s'"]+['"]?)?)*\s+(?:shell|exec-out|exec-in|reverse|forward|install|install-multiple)\b`,
+    // his iPad and Safari (devicectl, Safari's driver), the iOS Simulator's Safari at an address (S6), a browser told by
+    // AppleScript (S7)
+    String.raw`\bdevicectl\b|\bsafaridriver\b|\bsimctl\s+(?:openurl|launch|spawn)\b|\bopen\s+location\b|\btell\s+application\s+\\?["'](?:Google Chrome|Safari|Chromium|Firefox|Microsoft Edge|Arc|Brave Browser|Opera)`,
+    // a browser's debugging protocol, a web view of our own
+    String.raw`chrome_devtools_remote|webSocketDebuggerUrl|:(?:\d+|\$\{[^}]+\})\/json\/(?:version|new|list)\b|--remote-debugging-(?:port|pipe)|\bWKWebView\b`,
+    // a Chrome started by hand: spawned by the name that holds it, given its one-shot switches, run in a script with them
+    String.raw`${SPAWN}${CHROME_NAME}\s*[,)]|['"\`]--(?:dump-dom|print-to-pdf)\b|\b(?:spawn|spawnSync|execFile|execFileSync)\s*\([^;]{0,600}?['"\`]--headless\b`,
+    String.raw`(?:^|[\s;&|(])--(?:headless|dump-dom|print-to-pdf|screenshot)\b|(?:Google\\? Chrome(?:\\? for\\? Testing)?|\bChromium|\bgoogle-chrome(?:-stable)?|\bchromium(?:-browser)?)['"]?\s+--?[a-z]`,
+    // his own browser opened by the system: `open -a "Google Chrome" <url>` (S4), open or xdg-open at an address
+    String.raw`\bxdg-open\b|\bopen\s+(?:-[A-Za-z]+\s+)*(?:-[A-Za-z]*[ab][A-Za-z]*\s|['"]?https?:\/\/|["']?\$\{?\w*(?:url|URL|Url|addr|ADDR|Addr|page|PAGE|Page|live|LIVE|Live|host|HOST|Host)\b)|${SPAWN}['"\`](?:\/usr\/bin\/)?(?:open|xdg-open)(?:['"\`]|\s)`,
+  ),
   // the WebKit view, through its door
   view: /\bopenWebKit\s*\(/,
 };
-/** Playwright taken by a file: through the door, by an import or a require of its package, or by the path a variable holds. */
-const PLAYWRIGHT_TAKEN = /\bloadPlaywright\s*\(|\bfrom\s*['"`](?:playwright|playwright-core|@playwright\/test)['"`]|\b(?:import|require)\s*\(\s*(?:['"`](?:playwright|playwright-core|@playwright\/test)['"`]|(?:process\.env\.)?(?:PLAYWRIGHT_MJS|JD_PLAYWRIGHT)\b|resolvePlaywrightPath\s*\()/;
+/** Playwright taken by a file: through the door, by an import or a require of its package or a path of it, by the path a
+ *  variable holds, or by its command line. */
+const PLAYWRIGHT_TAKEN = anyOf(
+  String.raw`\bloadPlaywright\s*\(`, String.raw`\bfrom\s*${PACKAGE_NAMED(PW_NAMES)}`,
+  String.raw`\b(?:import|require)\s*\(\s*(?:${PACKAGE_NAMED(PW_NAMES)}|(?:process\.env\.)?(?:PLAYWRIGHT_MJS|JD_PLAYWRIGHT)\b|resolvePlaywrightPath\s*\()`,
+  COMMAND_LINE(PW_NAMES),
+);
 const LIVE = /yaroslavvb\.github\.io|spacesheep\.(?:dev|app)\b/i;
 const COLLECTOR = /fn-telemetry\.mathornament\.workers\.dev/i;
 /** Never a live host or the collector in the file's code: what a device run loads is a copy served by the lab machine. */
@@ -216,7 +273,9 @@ const HIDES_THE_FLAG = {
   'tools/telemetry-hosts.mjs': 'the page reports only when it is not driven, and this is the check that it does',
   'test/collector-guard.test.js': 'names the flag in its patterns; it hides nothing',
 };
-const HIDES = /AutomationControlled|['"`]--enable-automation['"`]|webdriver['"`]?\s*,\s*\{\s*get\s*:\s*\(\)\s*=>\s*false/;
+// the flag hidden: by Chromium's switches, by a getter or a value that says false or nothing, by taking it away, or through
+// the debugging protocol (the second look's S8: Emulation.setAutomationOverride)
+const HIDES = /AutomationControlled|['"`]--enable-automation['"`]|webdriver['"`]?\s*,\s*\{[^}]{0,80}?\b(?:false|undefined|null)\b|\bdelete\s+[\w$.()]*\.webdriver\b|setAutomationOverride/;
 // a launch's collector named as anything but the default 'refused': a word in quotes, or a name, a member or an index
 // (the review's R9: collector: COLLECTOR_MODES[1]); prose such as `reached the collector: ${n}` is not a launch's
 const ANSWERS = /\bcollector\s*:\s*(?!['"`]refused['"`])(?:['"`][\w-]+['"`]|[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*|\s*\[[^\]\n]*\])*)\s*[,})\n]/;
@@ -225,7 +284,7 @@ function sweptFiles() {
   const out = [];
   for (const d of SWEPT) {
     for (const f of fs.readdirSync(path.join(ROOT, d), { recursive: true }).map(String)) {
-      if (/(^|\/)node_modules\//.test(f) || !/\.(?:mjs|cjs|js|sh|py|swift)$/.test(f)) continue;
+      if (/(^|\/)node_modules\//.test(f) || !isRead(f)) continue;
       if (fs.statSync(path.join(ROOT, d, f)).isFile()) out.push(path.posix.join(d, f));
     }
   }
@@ -270,6 +329,59 @@ test('the sweep reads a file\'s code whole: the mark of a comment inside a comme
   assert.ok(SIGNS.around.test(c) && SIGNS.launch.test(c), 'so the sweep sees a launch around the door');
   // a shell script's comments go after a #, and its commands stay
   assert.equal(code('tools/_r1.sh', '# adb shell am start\nnode x.mjs # a note\n'), '\nnode x.mjs \n');
+});
+
+// Each way around the door, or of driving a device or a browser that is not driven, that the sweep must see, in a file of
+// its own kind: the second look's S1 to S7 (Sun 13 Dec 2026, none of them seen that day), then the rest of their class
+// (Mon 14 Dec 2026); and what it must not take for one.
+const SOMEWHERE = 'https://example.invalid/#print=jets&skiplog=on';
+const SEEN = [
+  ['around', 'tools/_a.mjs', "import { chromium as engine } from 'playwright/test';\nawait engine.launch();"],   // S1 (and S9, beside the door)
+  ['around', 'tools/_a.ts', 'const pw = await import(process.env.PLAYWRIGHT_MJS as string);\nawait pw.chromium.launch();'],   // S2
+  ['around', 'tools/_a.sh', `npx playwright screenshot "${SOMEWHERE}" /tmp/x.png`],                                  // S3
+  ['device', 'tools/_a.sh', `open -a "Google Chrome" "${SOMEWHERE}"`],                                                // S4
+  ['device', 'tools/_a.mjs', "const ADB_BIN = '/opt/homebrew/bin/adb';\nexecFileSync(ADB_BIN, ['-s', s, 'shell', 'am', 'start', '-d', url]);"],   // S5
+  ['device', 'tools/_a.mjs', "execSync('xcrun simctl openurl booted ' + url);"],                                     // S6
+  ['device', 'tools/_a.sh', `osascript -e 'tell application "Safari" to open location "${SOMEWHERE}"'`],            // S7
+  ['around', 'tools/_a.mts', "import { chromium } from 'playwright-chromium';"],
+  ['around', 'tools/_a.mjs', "import CDP from 'chrome-remote-interface';"],
+  ['around', 'tools/_a/package.json', `{ "scripts": { "live": "npx playwright open ${SOMEWHERE}" } }`],
+  ['device', 'tools/_a.zsh', '"$CHROME" --headless=new --dump-dom "$URL"'],
+  ['device', 'tools/_a', '#!/bin/bash\nadb shell am start -d "$URL"'],
+  ['device', 'tools/_a.sh', '"$ADB_BIN" -s "$SERIAL" shell am start -d "$URL"'],
+  ['device', 'tools/_a.plist.in', '<array><string>/opt/homebrew/bin/adb</string><string>shell</string><string>am</string><string>start</string></array>'],
+  ['device', 'tools/_a.mjs', "spawn('open', ['-a', 'Google Chrome', url]);"],
+  ['device', 'tools/_a.sh', 'xdg-open "$URL"'],
+  ['device', 'tools/_a.mjs', 'spawn(chromium.executablePath(), [url]);'],
+  ['device', 'tools/_a.mjs', 'spawn(chromeBin, [url]);'],
+  ['device', 'tools/_a.sh', '"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir=/tmp/x "$URL"'],
+  // (and one for each part of the signs that no shape above sees alone)
+  ['around', 'tools/_a.sh', 'npx -y cypress run --browser chrome'],
+  ['around', 'tools/_a.sh', './node_modules/.bin/playwright test'],
+  ['device', 'tools/_a.mjs', "const phone = { adb: '/opt/homebrew/bin/adb' };"],
+  ['device', 'tools/_a.mjs', "execFileSync(deps.adbBin, ['-s', s, 'shell', 'am', 'start', '-d', url]);"],
+  ['device', 'tools/_a.mjs', "spawn('adb', ['reverse', 'tcp:8771', 'tcp:8771']);"],
+  ['device', 'tools/_a.mjs', "await adb('shell', 'am', 'start', '-d', url);"],
+  ['device', 'tools/_a.mjs', "const v = await (await fetch('http://127.0.0.1:9222/json/version')).json();"],
+];
+const NOT_SEEN = [
+  ['tools/_a.mjs', "await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--headless=new'] });"],
+  ['tools/_a.mjs', "fs.openSync(f, 'r'); window.open(url); const note = 'open the page and look';\nconst m = /(\\d+) devices/.exec(adbOut), v = /(\\d+)/.exec(chromeVersion);"],
+  ['tools/_a.sh', 'open "$OUT/report.html"\nnode tools/check.mjs --filter x'],
+  ['tools/_a.sh', '# adb shell am start -d "$URL", and open -a "Google Chrome", in a comment\nnode x.mjs'],
+];
+
+test('the sweep reads every file but data and documents, each by its kind, and sees each way around the door its second look found', () => {
+  for (const f of ['tools/a.ts', 'tools/a.mts', 'tools/a.zsh', 'tools/a', 'tools/a/package.json', 'tools/a.plist.in', 'tools/a.sh.in', 'tools/a.unknown']) assert.ok(isRead(f), `read: ${f}`);
+  for (const f of ['tools/a/README.md', 'tools/a.json', 'test/fixtures/a.jsonl', 'tools/a.html', 'tools/a.png', 'tools/a.csv']) assert.ok(!isRead(f), `not read: ${f}`);
+  for (const [sign, f, text] of SEEN) assert.ok(SIGNS[sign].test(code(f, text)), `seen as ${sign}: ${f}: ${text}`);
+  for (const [f, text] of NOT_SEEN) assert.ok(!SIGNS.around.test(code(f, text)) && !SIGNS.device.test(code(f, text)), `not a way around: ${f}: ${text}`);
+  // S8: the flag hidden through the debugging protocol, or taken away; a view that says it is driven hides nothing
+  assert.match("await cdp.send('Emulation.setAutomationOverride', { enabled: false });", HIDES);
+  assert.match('delete Object.getPrototypeOf(navigator).webdriver;', HIDES);
+  assert.doesNotMatch("Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => true, configurable: true });", HIDES);
+  // the folder of the night's tests is held to every way of taking Playwright
+  for (const t of ['const pw = await loadPlaywright();', "import { chromium } from 'playwright/test';", "await import('playwright-core/lib/server')", 'npx playwright test']) assert.match(t, PLAYWRIGHT_TAKEN);
 });
 
 test('every file that launches a browser, attaches to one or drives a device comes through a door, or is named with its reason', () => {
