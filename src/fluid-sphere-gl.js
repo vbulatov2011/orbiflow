@@ -31,15 +31,13 @@ import {
   ADVECT_VEL_FS, ADVECT_DYE_FS, MACCORMACK_DYE_FS, SEEP_DYE_FS,
   DISPLAY_FS, SPHERE_FLUID_SHADERS, TENT_PASS1_FS, TENT_PASS2_FS, buildSphereMrtShader,
 } from './fluid-sphere-shaders.js';
+import './fluid-flags.js';   // last of the modules: the page's flags keep their order (src/fluid-flags.js says why)
 
 export {
   MAX_SPHERE_SPLAT_COPIES, MAX_SPHERE_GROUP,
   SPHERE_FLUID_SHADERS, buildSphereMrtShader,
 };
 
-defineFlag('fluid.sphereMrt', true, { desc: 'Render all 6 sphere cubemap faces in 1 WebGL2 MRT drawBuffers pass instead of 6 separate FBO binds' });
-defineFlag('fluid.sphereDyeMrt', 0, { type: 'number', desc: 'Override MRT width (0=auto, 1, 3, or 6) for 512x512 sphere dye passes' });
-defineFlag('fluid.fusePasses', true, { desc: 'Fuse clearP and fold-LUT symmetry sync passes into simulation shaders' });
 
 // (the sides of a face before a surface asks for more: the plan's, src/plan-fluid-sphere.js, given out here still)
 export { SPHERE_SIM_RES_DESKTOP, SPHERE_SIM_RES_PHONE, SPHERE_DYE_RES_DESKTOP, SPHERE_DYE_RES_PHONE } from './plan-fluid-sphere.js';
