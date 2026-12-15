@@ -76,7 +76,7 @@ function trimEpisode(json, limit, reason) {
     // budget. Otherwise a held picture with zero skips looks smooth on retry.
     const readings = { skipMeter: d.skipMeter, playBoundary: d.playBoundary, zoomRange: d.zoomRange, loadContext: d.loadContext,
       panDrift: d.panDrift, jetMotion: d.jetMotion, skipBreakdown: d.skipBreakdown, ui: d.ui,
-      play: d.play, surface: d.surface };
+      play: d.play, surface: d.surface, cutBands: d.cutBands };
     out = { ...scalars(out), stood: raw.stood, generatorMarks: raw.generatorMarks,
       actions: raw.actions, causes: raw.causes, device: raw.device,
       diagnostics: { ...scalars(d), ...readings, transportTrim: trim } };

@@ -135,6 +135,16 @@ The original counters remain valid but a replay may be partial. Full JSON carrie
 the episode's `fidelity.ghostFrames`, `ghostSamples` and any `ghostLostDetail` flag.
 Zero samples or lost detail cannot establish a clean interval.
 
+## Highlighted cut bands
+
+`diagnostics.cutBands` describes one settled mesh sample. Compact reads expose
+it as `cutBands`. `checked` counts visible ball-to-neck joins with three or more
+resolvable sectors. `jagged` counts joins with at least three teeth reaching
+half a device pixel. `handleEnds` and `jaggedEnds` are the handle subset.
+`maxPx` is the peak projected overlap in CSS pixels. Repeated samples never add
+to the number of bands. A missing sample tells us nothing about smoothness.
+The detector does not check the outer edge, waist, antialiasing or every pixel.
+
 ## Skip timing around Play
 
 For an episode with skips and a Play start, `diagnostics.playBoundary`

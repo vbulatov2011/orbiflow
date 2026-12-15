@@ -24,7 +24,7 @@ function sample({ sectors = 48, over = 0.006, depth = 1, az = 0, device = laptop
     const x = Math.cos(u) * Math.sin(a), y = Math.sin(u) * Math.sin(a), z = Math.cos(a);
     v.set([depth * (x * dir[2] + z * dir[0]), depth * y, depth * (z * dir[2] - x * dir[0])], 12 * (k * sectors + j));
   }
-  return cutBandStats(Array.from({ length: bands }, () => ({ base: 0, sectors, dir, cos: Math.cos(angle), c, R: 1 })),
+  return cutBandStats(Array.from({ length: bands }, (_, i) => ({ base: 0, sectors, dir, cos: Math.cos(angle), c, R: 1, port: i < 2 })),
     v, mesh, eye, project, width, height, device.dpr, () => blocked);
 }
 
@@ -32,6 +32,7 @@ test('the overlaid neck crosses the ball repeatedly at two visible joins of the 
   const stats = sample({ bands: 2 });
   assert.equal(stats.checked, 2);
   assert.equal(stats.jagged, 2);
+  assert.equal(stats.jaggedEnds, 2);
   assert.ok(stats.maxPx > 0.25 && stats.maxPx < 2);
   // Opposite facing joins as on o**. In this centered synthetic camera
   // the more oblique edge falls under half a device pixel until zoomed.
@@ -51,6 +52,14 @@ test('a constant depth order, fine subdivision, no overlap and subpixel joins ar
   }
 });
 
-test('unselected, clipped, back-facing and covered joins are absent', () => {
-  for (const opts of [{ bands: 0 }, { origin: 2 }, { az: Math.PI }, { blocked: true }]) assert.equal(sample(opts), null);
+test('visible seated handle ends and other highlighted joins have separate counts', () => {
+  for (const device of pick('laptop,ipad-chrome,pixel-10')) {
+    const stats = sample({ device, bands: 3, depth: 0.9982, over: 0.008, az: 1.1 });
+    assert.deepEqual(stats, { checked: 3, jagged: 0, handleEnds: 2, jaggedEnds: 0, maxPx: 0 });
+  }
+});
+
+test('unselected, clipped, back-facing, unresolved and covered joins are absent', () => {
+  for (const depth of [1, 0.9982]) for (const opts of [{ bands: 0 }, { origin: 2 }, { az: Math.PI },
+    { blocked: true }, { scale: 0.05 }]) assert.equal(sample({ ...opts, depth }), null);
 });

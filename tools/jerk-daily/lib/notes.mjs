@@ -17,6 +17,7 @@
 // the Intel and never copied here): dictation garbles names ("Finchel Nielsen", "client disk" = Klein disc, "freeze
 // groups" = frieze groups, "star" = ∗, "infinity" = ∞), and one note often mixes a complaint, a wish and a question.
 import { describeAliasCrops } from './surface-alias.mjs';
+import { describeCutBands } from './cut-bands.mjs';
 import { describeSkipMeter } from './skip-meter.mjs';
 import { slimPresentation } from './presentation.mjs';
 import { spawnSync } from 'node:child_process';
@@ -1431,11 +1432,12 @@ const geometry = { faceting: 'surface-faceting', cutBand: 'cut-band-jagged' };
 function surfaceView(e, key) {
   return e.mode === 'surface' || (e.surfaceView && !e.decomposing && !['pattern', 'unfold', 'zip'].includes(e.mode)) ||
     (key === 'faceting' && e.mode === 'unfold') ||
-    (key === 'cutBand' && !e.mode) || (e.decomposing && anomKinds(e).includes(geometry[key]));
+    (key === 'cutBand' && (!e.mode || e.cutBands?.checked > 0)) || (e.decomposing && anomKinds(e).includes(geometry[key]));
 }
 function settledAlert(e, key) {
   if (key === 'clip') return matchingClips(e, { edges: [] });
   if (!visibleReading(e)) return false;
+  if (key === 'cutBand' && e.cutBands?.jagged > 0) return true;
   if (key === 'blank') return firings(e, VISUAL_FAMILIES.blank) > 0;
   return geometry[key] && surfaceView(e, key) && anomKinds(e).includes(geometry[key]);
 }
@@ -1443,7 +1445,7 @@ function settledFor(e, c, key) {
   if (active(e) || !visibleReading(e)) return false;
   if (key === 'clip') return matchingClips(e, c.clip);
   if (key === 'blank') return (e.blankFrames > 0 || settledAlert(e, key)) && (!c.actHint || matchesAction(e, c));
-  if (!settledAlert(e, key)) return false;
+  if (!settledAlert(e, key) && !(key === 'cutBand' && e.cutBands?.checked > 0)) return false;
   // Cut and Unfold may name the view itself. An explicit motion still
   // needs its own matching gesture, never an unrelated control.
   return !c.actHint || matchesAction(e, c) ||
@@ -1461,6 +1463,7 @@ function anomalyHits(e, fam) {
   // A second hit can be inside the alert cooldown, or the history trimmed.
   // Keep the existing unit of one firing per episode for this family.
   if (fam === VISUAL_FAMILIES.surfaceAlias && e.surfaceAliasRisks > 0) return ['surface-alias-risk'];
+  if (fam === VISUAL_FAMILIES.cutBand && e.cutBands?.jagged > 0) return ['cut-band-jagged'];
   return fam.anom.filter(k => kinds.includes(k) && !(fam.pops.includes(k) && e.popKinds?.[k] > 0)
     && (k !== 'disc-rim-gap' || rimProbe(e)));
 }
@@ -1684,6 +1687,12 @@ function visualCheck(key, pool, ctx) {
     text += fits.length && visibleReading(ctx.best)
       ? `. Confirmed viewport fits in episode ${ctx.best.id} · ${fits.join(' · ')}. These check the CSS boxes only at those moments.`
       : '. No confirmed viewport fit for that pane in the selected episode.';
+  }
+  if (key === 'cutBand') {
+    const e = ctx.best;
+    if (e?.cutBands && visibleReading(e) && !e.surfaceMixed)
+      text += `. Episode ${e.id} · ${describeCutBands(e.cutBands)}. This samples the settled mesh only.`;
+    else if (!n) text += '. No measured inner join in the selected episode.';
   }
   if (key === 'faceting' && n > 0) {
     // An attended turn may have been flushed by hiding the page after

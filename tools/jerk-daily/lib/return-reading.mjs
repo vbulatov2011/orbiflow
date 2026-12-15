@@ -9,7 +9,8 @@ import { hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
 import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter } from './skip-meter.mjs';
 import { describeAliasCrops } from './surface-alias.mjs';
-import { param, surfaceOf } from './surface-view.mjs';
+import { param, surfaceOf, surfaceGroup } from './surface-view.mjs';
+import { describeCutBands } from './cut-bands.mjs';
 
 function probeFor(n, original, gesture) {
   const has = s => n.symptoms?.includes(s);
@@ -28,6 +29,23 @@ function probeFor(n, original, gesture) {
         ` · dye ${dye} CSS px/s over ${m.observedMs} ms` + dyeDetails(m) + '. Compare settings and a reference speed' };
     },
   };
+  if (has('cut-band')) {
+    const handle = /\bhandles?\b/i.test(n.text || '');
+    const cut = param(original?.url, 's');
+    return {
+      label: handle ? 'highlighted handle ends' : 'highlighted inner joins',
+      // This reading is taken after the mesh settles. It can arrive in
+      // the next window with no new draws or input of its own.
+      independent: true, settled: true,
+      read(e) {
+        const b = e.cutBands;
+        if (!b?.checked || surfaceGroup(e) !== 'cut' || (handle && !b.handleEnds) ||
+            (cut != null && param(e.url, 's') !== cut)) return;
+        return { detail: describeCutBands(b) + '. One settled mesh sample',
+          signal: (handle ? b.jaggedEnds : b.jagged) > 0 };
+      },
+    };
+  }
   if (has('surface-alias')) return {
     label: 'upper outline during a turn',
     read: e => recordedTurn(e) && surfaceOf(e) === 'figure' && e.surfaceAliasChecks > 0 &&
@@ -104,7 +122,7 @@ export function returnMeasurement(n, original, returns, gesture) {
   // warning, even if the warning came with high or unknown CPU pressure.
   let signal, sample, responseOnly;
   for (const e of returns) {
-    if (e.id == null || !visibleReading(e) || !(e.frames > 0) || e.surfaceMixed) continue;
+    if (e.id == null || !visibleReading(e) || (!(e.frames > 0) && !(probe.settled && e.frames === 0)) || e.surfaceMixed) continue;
     // A submission may outlive its input. Keep its own episode and CPU
     // pressure without attributing it to a gesture in another window.
     const ms = probe.input ? e.dragResponseOnlyMs?.[probe.input] : null;

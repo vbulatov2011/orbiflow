@@ -84,6 +84,26 @@ test('incomplete skip accounting cannot manufacture a split from fewer or clampe
   }
 });
 
+test('settled cut observations retain one whole sample, including warnings, then reset on seal', () => {
+  const { tracker, logger, tick } = visit({ mode: 'surface', decomposing: true });
+  const smooth = { checked: 3, handleEnds: 2, jagged: 0, jaggedEnds: 0, maxPx: 0 };
+  const teeth = { checked: 1, handleEnds: 1, jagged: 1, jaggedEnds: 1, maxPx: 0.37 };
+  try {
+    for (const samples of [[smooth], [teeth, smooth], [smooth, teeth], []]) {
+      for (const sample of samples) { tick(250); tracker.observeCutBands(sample); }
+      tick(150);
+      const ep = throughCollector(logger.flush('marker'));
+      assert.deepEqual(ep.diagnostics.cutBands, samples.includes(teeth) ? teeth : samples[0]);
+    }
+    tick(120);
+    tracker.observeCutBands(smooth);
+    const still = logger.flush('idle');
+    assert.equal(still?.frames, 0);
+    assert.deepEqual(throughCollector(still).diagnostics.cutBands, smooth);
+    assert.equal(logger.flush('idle'), null);
+  } finally { logger.close(); }
+});
+
 test('flush takes the submitted counter before starting the next measurement window', () => {
   const before = { mode: 'on', account: 12, canvas: 10, pendingMs: 57, writes: 1, maxWaitMs: 3 };
   const after = { mode: 'on', account: 12, canvas: 12, writes: 0 };

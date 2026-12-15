@@ -498,6 +498,30 @@ test('recheckQueue: a nearby original outside the named view cannot be verified 
   assert.equal((await check({ sig: '3333', print: 'jets' }))[0].status, 're-seen');
 });
 
+test('a settled cut check must see the named handle in the selected cut, even after the last draw', async () => {
+  const w = world();
+  const n = { ...w.notes.A, episodeId: 'epA', category: 'visual', symptoms: ['cut-band'], hints: { act: 'cut' },
+    text: 'Two highlighted bands on the handle are jagged on the inside edge.' };
+  const original = { ...w.episodes.find(e => e.id === 'epA'), browser: 'Chrome', chart: 'disc', attended: true,
+    mode: 'surface', act: 'cut', decomposing: true, url: 's=aA' };
+  const cutBands = { checked: 2, jagged: 0, handleEnds: 2, jaggedEnds: 0, maxPx: 0 };
+  const row = { ...original, id: 24, ts: T(THU, 12, 19), build: short('f1'), act: 'ambient', acts: [], frames: 0, cutBands };
+  const check = async (...extras) => (await run({ notes: [n], episodes: [original, ...extras] })).items[0];
+  for (const bad of [{ cutBands: null }, { cutBands: { ...cutBands, handleEnds: 0 } },
+    { url: 's=d' }, { hidden: true }, { surfaceMixed: true }, { focused: false }, { decomposing: false }]) {
+    const r = await check({ ...row, ...bad });
+    assert.equal(r.measurement?.episodeId ?? null, null);
+  }
+  const quiet = await check(row);
+  assert.equal(quiet.followUp.episodeId, null);
+  assert.equal(quiet.measurement.episodeId, 24);
+  assert.match(quiet.measurement.detail, /handle ends 0\/2/);
+  const warning = await check(row, { ...row, id: 25, ts: row.ts + 1500,
+    cutBands: { ...cutBands, jagged: 1, jaggedEnds: 1, maxPx: 0.37 } });
+  assert.equal(warning.measurement.episodeId, 25);
+  assert.match(warning.measurement.detail, /handle ends 1\/2.*0.37 CSS px/);
+});
+
 test('recheckQueue: a return to 642 on iPad Chrome needs the reported mouse drag to check timing', async () => {
   const w = world(), note = { ...w.notes.B, episodeId: 'epB', category: 'jerk', hints: { act: 'pointer' },
     view: '642 · jets', text: 'On my iPad in Chrome moving 642 with my mouse is obviously slow.' };

@@ -8,6 +8,7 @@ import { surfaceAliasCounts } from './surface-alias.mjs';
 import { figureCounts } from './figure-checks.mjs';
 import { skipMeterReading } from './skip-meter.mjs';
 import { readPlayBoundary } from './play-boundary.mjs';
+import { readCutBands } from './cut-bands.mjs';
 import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, hasLongDrawGap, isUserEpisode, newQuality, producerOf, sessionKey } from './interaction.mjs';
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, isUserEpisode, sessionKey, watched } from './interaction.mjs';
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
@@ -452,7 +453,7 @@ function recordedView(r, ui, ep) {
     (param(end, 'sv') || 'figure') === explicit;
   let url = a > b || (a === b && boundary && !sameDrawing) ? start : end;
   const state = { url, mode: pane || r.mode, act, decomposing: r.decomposing, surfaceView: explicit,
-    vp: ep.vp, acts: ep.acts, anom: ep.anom, viewportClips: ep.viewportClips };
+    vp: ep.vp, acts: ep.acts, anom: ep.anom, viewportClips: ep.viewportClips, cutBands: ep.cutBands };
   if (['unfold', 'zip'].includes(r.mode)) state.mode = r.mode;
   const drawing = surfaceOf(state);
   if (!drawing) return { url };
@@ -546,6 +547,8 @@ function detectorFields(raw, dur) {
   Object.assign(out, surfaceAliasCounts(raw.diagnostics?.surfaceAliasQueued != null ? raw.diagnostics : raw));
   const meter = skipMeterReading(raw.diagnostics?.skipMeter ?? raw.skipMeter);
   if (meter) out.skipMeter = meter;
+  const cutBands = readCutBands(raw.diagnostics?.cutBands ?? raw.cutBands);
+  if (cutBands) out.cutBands = cutBands;
   if (raw.print === 'clocks' || raw.print === 'scrolls') Object.assign(out, figureCounts(raw.diagnostics ?? raw));
   function addMode(kind, mode) {
     if (modeKinds.has(kind) && modes.has(mode)) (motionModes[kind] ??= []).push(mode);

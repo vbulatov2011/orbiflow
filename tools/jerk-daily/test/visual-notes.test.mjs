@@ -517,6 +517,23 @@ test('cut edges, feature names and moving surfaces require their own evidence', 
   const target = joinAt(words, [cut, ep(13, {primaryAction: 'slide', actions: ['slide', 'cut']})]);
   assert.equal(target.episodeId, cut.id);
   assert.equal(target.caught, 'yes');
+  const cutBands = { checked: 2, jagged: 0, handleEnds: 2, jaggedEnds: 0, maxPx: 0 };
+  for (const fields of [{ cutBands }, { diagnostics: { cutBands } }]) {
+    const quiet = ep(16, { ...fields, primaryAction: 'cut', mode: 'surface', decomposing: true });
+    assert.deepEqual(slim(quiet, cfg).cutBands, cutBands);
+    const note = joinAt(words, [quiet]);
+    assert.equal(note.caught, 'no');
+    assert.match(note.why, /handle ends 0\/2/);
+  }
+  assert.match(joinAt(words, [ep(17, { primaryAction: 'cut', mode: 'surface', decomposing: true })]).why, /No measured inner join/);
+  const hit = { ...cutBands, jagged: 1, jaggedEnds: 1, maxPx: 0.37 };
+  for (const anomalies of [[], [{ kind: 'cut-band-jagged' }]]) {
+    const settled = ep(18, { primaryAction: 'cut', mode: 'surface', decomposing: true, frames: 0,
+      diagnostics: { cutBands: hit }, anomalies });
+    const result = joinAt(words, [settled]);
+    assert.equal(result.caught, 'yes');
+    assert.match(result.why, /handle ends 1\/2/);
+  }
   assert.equal(joinAt(label, [ep(14, { anomalies: [{kind: 'feature-label-jump'}] })]).caught, 'yes');
   const risk = ep(15, { primaryAction: 'surface-turn', anomalies: [{ kind: 'surface-alias-risk' }] });
   const partial = joinAt(spin, [risk]);

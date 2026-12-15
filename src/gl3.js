@@ -1263,7 +1263,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           _col4[0] = c[0]; _col4[1] = c[1]; _col4[2] = c[2]; _col4[3] = port ? 0 : Math.min(1, e.blend * 1.4);
           // Only the first row of the highlighted neck can obscure the
           // inner edge of the yellow ring on the ball. Keep its actual mesh.
-          if (sel) cutBands.push({ base: pn, sectors: neckSect, c: p.c, R: p.R, dir: e.dir, cos: dirCos[4 * i + 3], piece: p.id });
+          if (sel) cutBands.push({ base: pn, sectors: neckSect, port, c: p.c, R: p.R, dir: e.dir, cos: dirCos[4 * i + 3], piece: p.id });
           revolve(p.c, e.dir, neckRings(p.R, e, coarseMesh), _col4, 1, neckSect, true);
           if (mirror && e.flare && e.bell) {
             // an open funnel: no pane of glass. Beyond the rim the surface flares into a bell (figure.js, BELL), in the

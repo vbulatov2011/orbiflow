@@ -168,6 +168,12 @@ annotated.
   positive right and down. The unit is CSS pixels. `panDriftEvents` keeps the largest `pan-drift` anomaly
   per source (`wheel`, `drag`) with `driftPx`, signed `dxPx`, `dyPx` and `samples` when reported.
   A missing reading stays unknown. These counts have no effect on skips or pops.
+- Optional `cutBands` retains a single settled inner-join sample from the cut drawing.
+  `jagged` of `checked` counts all sampled joins with jagged overlap. `jaggedEnds` of
+  `handleEnds` counts the handle subset. `maxPx` measures the largest projection in CSS pixels.
+  No sample means no coverage. A foreground check can finish after the last draw.
+  Return comparisons require the same selected cut when known. Handle notes require a
+  measured handle end. This reading cannot establish that the original hover was repeated.
 - Optional `dragInputs` lists the browser's pointer types (mouse, touch, pen) for drag traces
   that moved or changed the camera. A partial pointer observation contributes only when it reports
   movement within that episode. The list contains no coordinates or identifiers.

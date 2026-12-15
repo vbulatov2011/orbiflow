@@ -118,6 +118,23 @@ export function createFidelityTracker({
   let patternFits = 0, surfaceFits = 0, reportedPatternFits = 0, reportedSurfaceFits = 0;
   let aliasWindow = 0, aliasQueued = 0, aliasChecks = 0, aliasRisks = 0;
   let reportedQueued = 0, reportedChecks = 0, reportedRisks = 0;
+  // One settled sample per reporting window. Repeated draws of the same
+  // join cannot be added up as separate bands. Keep a warning over a
+  // quiet sample, then prefer coverage of the highlighted handle.
+  let cutBands = null;
+  function observeCutBands(bands) {
+    if (!bands?.checked) return;
+    const previous = cutBands;
+    for (const key of ['jaggedEnds', 'jagged', 'handleEnds', 'checked', 'maxPx']) {
+      if (previous && bands[key] === previous[key]) continue;
+      if (!previous || bands[key] > previous[key]) cutBands = bands;
+      break;
+    }
+    if (bands.jagged > 0) recordAnomaly('cut-band-jagged', {
+      source: 'surface', bandsChecked: bands.checked, bandsJagged: bands.jagged,
+      bandErrorPx: bands.maxPx, cooldownMs: 2000,
+    });
+  }
 
   // Fence completion can outlive a view or its episode. Count samples
   // before alert cooldown so a quiet alert history cannot erase a hit.
@@ -134,6 +151,7 @@ export function createFidelityTracker({
 
   function resetReportWindow() {
     aliasWindow++;
+    cutBands = null;
     reportedQueued = aliasQueued;
     reportedChecks = aliasChecks;
     reportedRisks = aliasRisks;
@@ -1325,6 +1343,7 @@ export function createFidelityTracker({
       lastScore, maxScore, maxDL, maxDHF, maxDFine,
       events: events.slice(), nearMisses: nearMisses.slice(), anomalies: anomalies.slice(),
       anomalyCount, blankFrames, blankProbes,
+      ...(cutBands && { cutBands: { ...cutBands } }),
       copyChecks: copyChecks - (options?.episode ? reportedCopies : 0),
       unalignedChecks: unalignedChecks - (options?.episode ? reportedUnaligned : 0),
       layoutChecks: layoutChecks - (options?.episode ? reportedLayouts : 0),
@@ -1360,7 +1379,7 @@ export function createFidelityTracker({
       noteLocalFigurePop: detail => noteVisualFault('local-figure-pop', detail),
       noteLabelJump: detail => noteVisualFault('feature-label-jump', detail),
       noteViewportFault: detail => noteVisualFault('viewport-clip', detail),
-      observeSurfaceAlias,
+      observeSurfaceAlias, observeCutBands,
       noteViewportFit(pane) {
         if (pane === 'pattern') patternFits++;
         if (pane === 'surface') surfaceFits++;

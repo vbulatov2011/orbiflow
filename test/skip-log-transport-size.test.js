@@ -93,6 +93,7 @@ test('escaped outbox overflow retains smaller reports and exact in-memory retry,
 const dailyFile = path => fileURLToPath(new URL('../tools/jerk-daily/' + path, import.meta.url));
 const config = loadConfig(dailyFile('config.json'), dailyFile('fixtures/no-such-private-config.json'));
 const coverage = {
+  cutBands: { checked: 2, jagged: 0, handleEnds: 2, jaggedEnds: 0, maxPx: 0 },
   skipMeter: { mode: 'on', account: 15, writes: 3, canvas: 13, pendingMs: 40, maxWaitMs: 80 },
   jetMotion: JSON.parse(readFileSync(dailyFile('fixtures/jet-motion.json'), 'utf8')),
   zoomRange: { start: 1, min: 1, max: 2, end: 2 }, ui: { focused: false },
@@ -172,7 +173,7 @@ test('timing and visual coverage survive both metadata fallbacks for upload and 
       const full = rowToEpisode(result.items[0].episode, null, { compact: false });
       const daily = slim(full, config);
       assert.deepEqual(full.fidelity.generatorMarks, ep.generatorMarks);
-      for (const key of ['skipMeter', 'jetMotion', 'patternViewportFits', 'surfaceViewportFits',
+      for (const key of ['skipMeter', 'cutBands', 'jetMotion', 'patternViewportFits', 'surfaceViewportFits',
         'surfaceAliasQueued', 'surfaceAliasChecks', 'surfaceAliasRisks']) assert.deepEqual(daily[key], coverage[key], key);
       assert.equal(daily.loadContext.cpuPeak, 'serious');
       assert.equal(daily.focused, false);

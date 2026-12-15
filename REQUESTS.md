@@ -12545,6 +12545,29 @@ the Jets', "Checked on the page that goes out").
 
 **Waiting for his look** on [642 Jets in M4 iPad Chrome](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593).
 
+## Tue 15 Dec 2026 · evidence of a checked cut join, n-1214-131537 (Hub #218)
+
+His note and episode 15946 are above under Mon 14 Dec 13:15. “There are 4 bands, and 2 of them are jagged
+on the inside edge.” This is a follow-up to the detector in #114 and the drawing change in #202.
+The new drawing seats the highlighted neck behind the ball. The old overlap detector required the two
+sector endpoints to be in front, so it returned no measurement even in the visible, smooth case.
+
+- 0. Checked recessed and crossing joins, different zooms and angles, subpixel, clipped, occluded and back-facing joins.
+- 1. A single measured sample reaches the tracker and daily reader. Separate handle-end counts exclude other highlighted
+  joins from a handle comparison. Repeated samples never inflate the band count. The original hover remains unknown.
+- 4. A sector spans at least four device pixels. Three teeth reaching half a device pixel still flag a band.
+  The reported peak uses CSS pixels.
+- 7. No drawing or camera change. The existing mesh supplies positions and radii.
+- 8. Reused the settled check without a new readback or timer. An idle flush can retain a sample after the last frame.
+- 9. Checked the inspector at Pixel 9 and laptop widths in Chromium on the mini.
+- 10. Measured both handle ends at 1× in his saved view and one visible end at 2.5× in both themes.
+  The independent pixel check at 2.5× found no bare pixels and peak tooth sizes of 0.478 and 0.476 device pixels.
+  The tracker samples inner mesh joins only. It cannot judge the outer edge or the antialiasing.
+- 11. No M5 evaluation, physical device, Safari or full gate. The next scheduled daily report picks up this change.
+  The daily code change requires renewed approval for overnight device jobs.
+
+**Waiting for his look** on [o∗∗ in M5 Chrome](https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_-0.226_4&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&s=aA&tab=surface).
+
 ## Tue 15 Dec 2026 · keep Play timing across recording limits (Hub #217)
 
 His goal, “fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.”

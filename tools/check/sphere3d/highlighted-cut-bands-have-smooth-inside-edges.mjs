@@ -27,6 +27,7 @@ section('his note of Mon 14 Dec 2026, 13:15 (n-1214-131537): highlighted cut ban
     await P.waitForTimeout(250);
     const main = await P.evaluate(() => ({
       cutBand: window.orbiflow.stage.cutBandInfo(),
+      reported: window.orbiflow.skipLog.flush('marker')?.diagnostics.cutBands,
       jagged: window.orbiflow.fidelity.get().anomalies.filter((a) => a.kind === 'cut-band-jagged').length,
       mesh: window.orbiflow.stage.meshStats(),
     }));
@@ -129,11 +130,12 @@ section('his note of Mon 14 Dec 2026, 13:15 (n-1214-131537): highlighted cut ban
   }
 
   ok(
-    themeChecks.every((t) => (t.main.cutBand?.jagged ?? 0) === 0 && t.main.jagged === 0
-      && (t.zoomed.cutBand?.jagged ?? 0) === 0 && t.zoomed.jagged === 0
+    themeChecks.every((t) => t.main.cutBand?.handleEnds === 2 && t.main.cutBand.jagged === 0 && t.main.jagged === 0
+      && t.main.reported?.handleEnds === 2 && t.main.reported.jagged === 0
+      && t.zoomed.cutBand?.handleEnds > 0 && t.zoomed.cutBand.jagged === 0 && t.zoomed.jagged === 0
       && t.main.mesh.nonFiniteVerts === 0 && t.main.mesh.glErr === 0),
     'o** cut handle highlighted (1x and 2.5x, dark and light) reports zero cut-band-jagged anomalies',
-    `(${themeChecks.map((t) => `${t.scheme}: main=${t.main.jagged}, zoom=${t.zoomed.jagged}`).join('; ')})`,
+    `(${themeChecks.map((t) => `${t.scheme}: measured ends ${t.main.cutBand?.handleEnds}, reported ${t.main.reported?.handleEnds}, zoom ${t.zoomed.cutBand?.handleEnds}`).join('; ')})`,
   );
   ok(
     themeChecks.every((t) => t.zoomed.best.nTooth >= 6 && t.zoomed.best.bare === 0
@@ -209,9 +211,9 @@ section('his note of Mon 14 Dec 2026, 13:15 (n-1214-131537): highlighted cut ban
     await ctx.close();
   }
   ok(
-    devOut.every((d) => (d.cutBand?.jagged ?? 0) === 0 && d.jagged === 0 && d.mesh.nonFiniteVerts === 0 && d.mesh.glErr === 0),
+    devOut.every((d) => d.cutBand?.handleEnds > 0 && d.cutBand.jagged === 0 && d.jagged === 0 && d.mesh.nonFiniteVerts === 0 && d.mesh.glErr === 0),
     'multi-device sweep (laptop, ipad-chrome, pixel-10) stays smooth with zero cut-band-jagged hits',
-    `(${devOut.map((d) => `${d.id}: jagged=${d.jagged}`).join('; ')})`,
+    `(${devOut.map((d) => `${d.id}: measured ends ${d.cutBand?.handleEnds}, jagged=${d.jagged}`).join('; ')})`,
   );
   ok(errors.length === err0, 'no page or console errors across the cut-band sweep', `(${errors.length - err0} new errors)`);
 }, 5);

@@ -24,7 +24,7 @@ function measure(band, vertices, mesh, eye, project, width, height, dpr, covered
   const { base, sectors, c, R, dir, cos } = band;
   const ex = (eye[0] - c[0]) / R, ey = (eye[1] - c[1]) / R, ez = (eye[2] - c[2]) / R;
   // Only front planes near the join can cut these short rays. The largest
-  // face of the settled mesh spans <0.09 radians, the overlap 0.006.
+  // face of the settled mesh spans <0.09 radians, the overlap 0.008.
   const all = ballPlanes(mesh), near = [];
   for (let i = 0; i < all.length; i += 3) {
     const x = all[i], y = all[i + 1], z = all[i + 2];
@@ -33,7 +33,7 @@ function measure(band, vertices, mesh, eye, project, width, height, dpr, covered
     if (d > 0) near.push(x, y, z, d);
   }
   if (!near.length) return null;
-  const point = (j, u, v, behind) => {
+  const point = (j, u, v) => {
     // Barycentric sample of the two triangles actually sent by revolve.
     const a = 12 * (base + j), b = 12 * (base + (j + 1) % sectors), stride = 12 * sectors;
     const f = Math.max(0, u + v - 1), p = [];
@@ -53,24 +53,30 @@ function measure(band, vertices, mesh, eye, project, width, height, dpr, covered
       if (den > 0) t = Math.min(t, h / den);
     }
     const depth = t * length;
-    if (Math.abs(depth) > 0.012 || Math.abs(depth) < 0.00002 || (depth > 0) !== behind) return null;
+    if (!Number.isFinite(depth) || Math.abs(depth) > 0.012 || Math.abs(depth) < 0.00002) return null;
     // FS_BALL discards the hole. Test the actual hit, not the patch
     // point: the displacement matters in a view along the tangent.
     const X = x + t * (ex - x), Y = y + t * (ey - y), Z = z + t * (ez - z);
     if (X * dir[0] + Y * dir[1] + Z * dir[2] >= cos * Math.hypot(X, Y, Z)) return null;
-    return covered(p, band) ? null : q;
+    return covered(p, band) ? null : { x: q.x, y: q.y, behind: depth > 0 };
   };
 
   let visible = 0, teeth = 0, peak = 0;
   for (let j = 0; j < sectors; j++) {
-    const left = point(j, 0.06, 0, false), right = point(j, 0.94, 0, false);
-    if (!left || !right) continue;
+    const left = point(j, 0.06, 0), right = point(j, 0.94, 0);
+    if (!left || !right || left.behind !== right.behind) continue;
     const dx = right.x - left.x, dy = right.y - left.y, span = Math.hypot(dx, dy);
     if (span * dpr < 4) continue;
+    // A recessed skirt cannot make the old tooth at this seam. Count
+    // coverage only if the whole sampled span clears the depth test.
+    if (left.behind) {
+      if (point(j, 0.5, 0)?.behind) visible++;
+      continue;
+    }
     visible++;
     for (const v of [0.85, 0.65, 0.45, 0.25]) {
-      const mid = point(j, 0.5, v, true);
-      if (!mid) continue;
+      const mid = point(j, 0.5, v);
+      if (!mid?.behind) continue;
       const px = Math.abs(dx * (mid.y - left.y) - dy * (mid.x - left.x)) / span;
       peak = Math.max(peak, px);
       if (px * dpr >= 0.5) teeth++;
@@ -81,13 +87,17 @@ function measure(band, vertices, mesh, eye, project, width, height, dpr, covered
 }
 
 export function cutBandStats(bands, vertices, mesh, eye, project, width, height, dpr, covered) {
-  let checked = 0, jagged = 0, maxPx = 0;
+  let checked = 0, jagged = 0, handleEnds = 0, jaggedEnds = 0, maxPx = 0;
   for (const band of bands) {
     const hit = measure(band, vertices, mesh, eye, project, width, height, dpr, covered);
     if (!hit) continue;
     checked++;
-    if (hit.teeth >= 3) jagged++;
+    if (band.port) handleEnds++;
+    if (hit.teeth >= 3) {
+      jagged++;
+      if (band.port) jaggedEnds++;
+    }
     maxPx = Math.max(maxPx, hit.peak);
   }
-  return checked ? { checked, jagged, maxPx: Math.round(100 * maxPx) / 100 } : null;
+  return checked ? { checked, jagged, handleEnds, jaggedEnds, maxPx: Math.round(100 * maxPx) / 100 } : null;
 }

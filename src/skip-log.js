@@ -552,7 +552,7 @@ export function createSkipLogger(deps = {}) {
     const hasRealTrace = episodeTrace.some((step) => !entryTraceSteps.has(step));
     const hasRealPendingData = deltaSk > 0 || deltaPo > 0 || hasLateStart(st) || recentActions.length > 0 || hasRealTrace
       || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0
-      || episodeExtraAnomalies.length > 0 || hasUiEventInEpisode || episodeJsErrors > 0 || episodeLongTasks > 0;
+      || fid?.cutBands?.checked > 0 || episodeExtraAnomalies.length > 0 || hasUiEventInEpisode || episodeJsErrors > 0 || episodeLongTasks > 0;
     const canDropStrayFrames = allowDropSubThresholdFrames && deltaF > 0 && deltaF < 10;
     if (!hasRealPendingData && (deltaF === 0 || canDropStrayFrames) && !hasDrawGap(deltaF) && !pendingPresentationIssue()) {
       if (canDropStrayFrames) {
@@ -624,7 +624,9 @@ export function createSkipLogger(deps = {}) {
   const resetRingCursor = (c) => { c.idx = 0; c.serial = -1; c.idSerial = 0; };
   // The tracker evicts the oldest entry after 24 anomalies. A full ring
   // can change while its length stays constant, even with zero new draws.
-  function hasPendingAnomaly(fid, reset = false) {
+  function hasPendingVisualEvidence(fid, reset = false) {
+    // The delayed mesh check can arrive after the last draw and input.
+    if (fid?.cutBands?.checked > 0) return true;
     if (episodeExtraAnomalies.length) return true;
     // Preserve the raw probe even when the detector has not yet seen
     // enough consecutive blanks to classify a blank screen.
@@ -1206,7 +1208,7 @@ export function createSkipLogger(deps = {}) {
       const deltaFrames = (syncGenReset || frames < lastReportedFrames) ? frames : frames - lastReportedFrames;
       const deltaSkips = (syncGenReset || skips < lastReportedSkips) ? skips : skips - lastReportedSkips;
       const deltaPops = (fidGenReset || popsNow < lastReportedPops) ? popsNow : popsNow - lastReportedPops;
-      const hasNewAnom = hasPendingAnomaly(fid, fidGenReset);
+      const hasEvidence = hasPendingVisualEvidence(fid, fidGenReset);
       let hasGhosting = false;
       if (typeof deps.getGhostWindowMax === 'function') {
         const gwPeek = readGhostWindow(true);
@@ -1215,7 +1217,7 @@ export function createSkipLogger(deps = {}) {
         const gFb = readGhostFallbackWindow(fid);
         if (gFb && gFb.samples > 0 && (Number(gFb.maxScore) || 0) >= 0.40) hasGhosting = true;
       }
-      if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue()) {
+      if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasEvidence || episodeSwipes.length > 0 || hasGhosting || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue()) {
         consecutiveSmoothPeriodic = 0; flush('periodic');
       } else if (deltaFrames >= 60) {
         const uiSnap = snapshotUiState();
@@ -1353,9 +1355,9 @@ export function createSkipLogger(deps = {}) {
     const openMotions = gestureCapture.openPointerMotions();
     for (const step of openMotions) if (!actions.includes(step.kind)) actions.push(step.kind);
     const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
-    const hasNewAnom = hasPendingAnomaly(fid);
+    const hasEvidence = hasPendingVisualEvidence(fid);
     const presentation = deps.getPresentation?.(episodeStartPerfMs);
-    const hasAnyIssueOrSwipeBase = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom
+    const hasAnyIssueOrSwipeBase = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasEvidence
       || episodeSwipes.length > 0 || hasGhosting || hasLateStart(st) || measuredMovement(openMotions)
       || hasPresentationIssue(presentation);
     const allowStaticVisit = reason === 'visit' || hasUiEventInEpisode || episodeJsErrors > 0 || ((reason === 'hidden' || reason === 'pagehide') && !visitLoggedForView && Math.max(0, tNow - episodeStartMs) >= 1200);
@@ -1646,6 +1648,7 @@ export function createSkipLogger(deps = {}) {
     // ui is the live UI at flush. The measurements belong to the view
     // being left, which can differ from that UI on a tab or guest change.
     if (view.surfaceView) diagnostics.surfaceView = view.surfaceView;
+    if (fid?.cutBands) diagnostics.cutBands = fid.cutBands;
     const skipMeter = tryCall(deps.getSkipMeter);
     if (skipMeter) diagnostics.skipMeter = skipMeter;
     if (firstPlayMs !== null && firstPlayMs <= durationMsNow && deltaSkips > 0) {
@@ -2057,7 +2060,7 @@ export function createSkipLogger(deps = {}) {
       const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0 || currentView.playing || hasUiEventInEpisode;
       // A short drag can change the picture before the usual visit threshold.
       const moved = openSwipe || episodeSwipes.length || measuredMovement(gestureCapture.openPointerMotions());
-      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingAnomaly(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace) || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue()) {
+      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingVisualEvidence(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace) || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue()) {
         flush(reason, { ...leavingView, tier: next.tier ?? leavingView.tier });
       } else {
         clearTimers(); syncCursors(st, fid);

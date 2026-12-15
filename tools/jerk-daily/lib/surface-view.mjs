@@ -18,7 +18,7 @@ export function param(hash, name) {
 // Older records have no drawing ID. A direct observation takes priority
 // over viewport dimensions, which some browsers coarsen for privacy.
 function cutShowsSurface(e, hash) {
-  if (e.mode === 'surface' || drawingId(e.surfaceView)) return true;
+  if (e.mode === 'surface' || drawingId(e.surfaceView) || e.cutBands?.checked > 0) return true;
   if ([e.act, ...(e.acts || [])].some(a => /^surface-(?:turn|drag)$/.test(a))) return true;
   if (e.anom?.some(k => ['surface-faceting', 'surface-alias-risk', 'cut-band-jagged'].includes(k)) ||
       e.viewportClips?.some(c => c.pane === 'surface')) return true;

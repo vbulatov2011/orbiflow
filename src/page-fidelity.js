@@ -287,13 +287,7 @@ export function createPageFidelity(deps) {
     const stage = getStage();
     // Highlight joins are measurable in cut views where the outer handle
     // silhouette is deliberately unavailable.
-    const bands = stage?.cutBandInfo?.();
-    if (bands?.jagged > 0) {
-      fidelity.recordAnomaly('cut-band-jagged', {
-        source: 'surface', bandsChecked: bands.checked, bandsJagged: bands.jagged,
-        bandErrorPx: bands.maxPx, cooldownMs: 2000,
-      });
-    }
+    fidelity.observeCutBands(stage?.cutBandInfo?.());
     const sample = stage?.handleStats?.();
     if (!sample) return;
     handleSample = { stage, model: getModel(), sample };

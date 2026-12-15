@@ -198,6 +198,7 @@ function makeMockStore() {
         patternViewportFits: 3, surfaceViewportFits: 0,
         skipMeter: { account: 7, canvas: 5, mode: 'on', writes: 2, maxWaitMs: 142.4, pendingMs: 61 },
         playBoundary: { atMs: 640, before: 6, total: 7 },
+        cutBands: { checked: 3, jagged: 1, handleEnds: 2, jaggedEnds: 1, maxPx: 0.37 },
         surfaceAliasQueued: 4, surfaceAliasChecks: 2, surfaceAliasRisks: 1,
         copyChecks: 0, unalignedChecks: 0, layoutChecks: 9, figureChecks: 173,
         panDrift: { v: 1, samples: 12, wheelSamples: 8, skipped: 3, flagged: 1,
@@ -1454,6 +1455,7 @@ async function run() {
     assert.match(inspector, /confirmed viewport fits · Pattern 3 · Surface 0/);
     assert.match(inspector, /Total since reset 7\s*Canvas 5\s*Pending 61 ms\s*2 updates · Longest wait 142.4 ms/);
     assert.match(inspector, /First Play start · \+640 ms\s*6 before\s*1 at or after/);
+    assert.match(inspector, /Jagged inner joins\s*1\/3 sampled joins\s*1\/2 handle ends\s*Peak 0.37 CSS px/);
     assert.match(inspector, /upper outline · 2\/4 crops read · 1 with aliasing risk/);
     const clips = rows.filter(r => r.includes('viewport-clip'));
     assert.ok(clips.some(r => r.includes('top gap 24 CSS px') && r.includes('source=canvas') && !r.includes('bottom overflow')));
@@ -1473,6 +1475,9 @@ async function run() {
       const outline = page.locator('#inspector-body .metric-mini', { hasText: 'upper outline · 2/4 crops read' });
       const counter = page.locator('#inspector-counter');
       const boundary = page.locator('#inspector-play-skips');
+      const joins = page.locator('#inspector-cut-bands');
+      assert.ok(await joins.evaluate(el => el.scrollWidth <= el.clientWidth), `Cut band readings fit ${profile.id}`);
+      await joins.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-cut-bands-${profile.id}.png`) });
       assert.ok(await boundary.evaluate(el => el.scrollWidth <= el.clientWidth), `Play skip timing fits ${profile.id}`);
       await boundary.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-play-skips-${profile.id}.png`) });
       assert.ok(await counter.evaluate(el => el.scrollWidth <= el.clientWidth), `Counter fits ${profile.id}`);
