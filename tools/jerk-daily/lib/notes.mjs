@@ -1408,6 +1408,20 @@ export function figureReading(e) {
     (e.print === 'clocks' || e.print === 'scrolls');
 }
 
+export function figureCompared(e) {
+  return e.copyChecks > e.unalignedChecks || e.figureChecks > 0;
+}
+
+// The overall pop meter includes color, quality and many other changes.
+// Retain its raw reading separately from this detector's evidence.
+export function figureSample(e) {
+  if (!figureReading(e)) return null;
+  const alerts = firings(matchingPops(e), VISUAL_FAMILIES.figure);
+  const retained = sumOf(Object.values(e.popKinds ?? {}), Number);
+  return { alerts, compared: figureCompared(e),
+    incomplete: e.popsOmitted > 0 || e.anomaliesOmitted > 0 || e.pops > retained };
+}
+
 export function figureComparisons(e) {
   const parts = [];
   if (e.copyChecks != null) parts.push(e.copyChecks
@@ -1597,7 +1611,7 @@ export function visualBaselines(slimEpisodes = [], config) {
         if (k === 'ghost' && !drawing.some(e => (e.ghostSamples !== 0 && !e.ghostLostDetail) || anomalyHits(e, fam).length)) continue;
         if (k === 'surfaceAlias' && !drawing.some(e => e.surfaceAliasChecks > 0 || anomalyHits(e, fam).length)) continue;
         if (k === 'figure' && !drawing.some(e => firings(e, fam) ||
-          (figureReading(e) && (e.figureChecks > 0 || e.copyChecks > e.unalignedChecks)))) continue;
+          (figureReading(e) && figureCompared(e)))) continue;
         const eligible = k === 'clip' || geometry[k] ? drawing.filter(e => settledAlert(e, k)) : drawing;
         const extra = still.filter(e => settledAlert(e, k));
         counts[k].push(round1(sumOf(eligible, e => firings(e, fam)) + sumOf(extra, e => firings(e, fam))));

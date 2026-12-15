@@ -17762,6 +17762,9 @@ confirmation that the counter saw the missing figure. Each pop comparison
 now identifies the replay's own evidence and links the other sources.
 The accuracy table also recognizes a request to count a visible fault under
 a named meter. It previously skipped the second note as a feature request.
+The table keeps the total and the matching figure alerts separate. Without
+an explicit verdict, a color change cannot confirm a disappearing figure.
+Zero saved figure alerts with no confirmed comparison stays unknown.
 
 - 0. Checked Clocks and Scrolls, general pop events, mixed inputs, competing
   prints and builds, duplicate alerts, missing details and unaligned walks.

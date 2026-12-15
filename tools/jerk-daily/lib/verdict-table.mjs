@@ -25,8 +25,11 @@ function observation(row, unrecorded) {
     row.observed === true ? 'Flagged' : row.observed !== false ? 'Unknown' :
     row.basis === 'explicit' && row.expected ? 'Missed in whole or part' : 'Quiet';
   const raw = row.readings?.[row.meter];
-  const units = row.meter === 'ghosts' ? 'ghost frames' : row.meter === 'blur' ? '' : row.meter;
-  const value = raw == null ? '' : `<br>Episode · ${esc(raw)} ${esc(units)}`;
+  const unit = { ghosts: 'ghost frame', skips: 'skip', pops: 'pop' }[row.meter];
+  const value = raw == null ? '' : '<br>Episode · ' + (unit ? plural(raw, unit) : esc(raw));
+  const f = row.meter === 'pops' && row.figure;
+  const figure = f ? ' · ' + plural(f.alerts, 'figure alert') + ' saved' +
+    (f.compared ? '' : ' · no confirmed comparison') + (f.incomplete ? ' · incomplete details' : '') : '';
   const verdict = row.expected === true ? 'Seen' : row.expected === false ? 'Absent' : 'Unknown';
   const build = row.build ? `Build <code>${esc(row.build)}</code>` : 'Build unknown';
   const episode = row.episodeId != null ? `<br>Episode #${esc(row.episodeId)}` : '';
@@ -36,7 +39,7 @@ function observation(row, unrecorded) {
 <th scope="row">${esc(shortDate(row.date))}<br><code>${esc(row.id)}</code></th>
 <td>${esc(row.device)}<br>${esc(row.view)}<br><span class="meta">${build}${episode}</span></td>
 <td>${meterName(row.meter)}<br>${verdict}</td>
-<td>${reading}<br><span class="meta">${source}${value}</span></td>
+<td>${reading}<br><span class="meta">${source}${value}${figure}</span></td>
 <td><strong>${results.get(row.outcome) || 'Unknown'}</strong><br><span class="meta">CPU pressure · ${esc(peak)}</span></td>
 </tr>`;
 }

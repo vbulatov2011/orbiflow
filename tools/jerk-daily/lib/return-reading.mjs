@@ -2,7 +2,7 @@
 // Look for actual readings on the eligible visits, independently of the
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
-  classify, figureComparisons, figureReading, firedText, jetReadingVisible, matchingClips, motionChecks, playEvidence,
+  classify, figureComparisons, figureCompared, figureReading, firedText, jetReadingVisible, matchingClips, motionChecks, playEvidence,
   barGrade, matchingPops, missingEvidence, recordedTurn, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
 import { hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
@@ -118,7 +118,7 @@ function* probesFor(n, original, gesture) {
     read(e) {
       if (!figureReading(e)) return;
       const alert = firedText([matchingPops(e)], VISUAL_FAMILIES.figure);
-      if (alert || e.copyChecks > e.unalignedChecks || e.figureChecks > 0)
+      if (alert || figureCompared(e))
         return { detail: [alert, figureComparisons(e)].filter(Boolean).join(' · ') +
           missingEvidence([e], VISUAL_FAMILIES.figure, 'figure'), signal: !!alert };
     },

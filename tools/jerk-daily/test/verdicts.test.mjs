@@ -65,6 +65,30 @@ test('a visible jump and a request to count it identify which meter missed it', 
     assert.deepEqual(judgements({ text }), [], text);
   }
 });
+test('the overall pop total cannot stand in for a named figure detector', () => {
+  for (const print of ['scrolls', 'clocks']) {
+    const where = { ...n.viewParts, print };
+    const complaint = 'I see pops. The ' + print + ' keep disappearing.';
+    const read = (delta, text = complaint) => dayVerdicts(date, [{ ...n, text, viewParts: where }], [
+      { ...e, print, act: 'drag', pops: 1, popKinds: { 'chroma-pop': 1 }, ...delta },
+    ], config)[0];
+    const coverage = { layoutChecks: 2, figureChecks: 13 };
+    assert.equal(read({}).outcome, 'unknown');
+    assert.equal(read({ copyChecks: 3, unalignedChecks: 3 }).outcome, 'unknown');
+    assert.equal(read({ ...coverage, popsOmitted: 1 }).outcome, 'unknown');
+    assert.equal(read({ ...coverage, anomaliesOmitted: 1 }).outcome, 'unknown');
+    assert.equal(read({ ...coverage, hidden: true }).outcome, 'unknown');
+    assert.equal(read({ ...coverage, popKinds: {} }).outcome, 'unknown');
+    const quiet = read(coverage);
+    assert.deepEqual([quiet.outcome, quiet.readings.pops, quiet.figure.alerts], ['miss', 1, 0]);
+    const hit = read({ anom: ['local-figure-pop'], popKinds: { 'local-figure-pop': 1 }, popsOmitted: 2 });
+    assert.deepEqual([hit.outcome, hit.figure.alerts, hit.figure.incomplete], ['hit', 1, true]);
+    assert.equal(read({ popKinds: { [print + '-copies']: 1 } }).outcome, 'hit');
+    assert.equal(read({ popKinds: { [print === 'scrolls' ? 'clocks-copies' : 'scrolls-copies']: 1 } }).outcome, 'unknown');
+    assert.equal(read({}, 'I see pops.').outcome, 'hit');
+  }
+});
+
 test('pressure comes only from the matched observation, independently of the visual verdict', () => {
   const loadContext = { v: 1, cpuStatus: 'observed', cpuPeak: 'critical', cpuLast: 'nominal', cpuUpdates: 0,
     lagMaxMs: 310, longTaskTotalMs: 222, privateValue: 'discard' };

@@ -86,6 +86,16 @@ test('explicit overcounts are separate disagreements even when both saw the faul
     verdictTable(summary));
 });
 
+test('show the raw count and the figure alert separately, including missing coverage', () => {
+  const rows = summary.rows.map(r => ({ ...r, readings: { [r.meter]: r.meter === 'blur' ? 'soft' : 1 },
+    ...(r.meter === 'pops' && { figure: { alerts: 0, compared: false, incomplete: true } }) }));
+  const line = words(verdictTable({ ...summary, rows }));
+  assert.match(line, /Episode · 1 pop · 0 figure alerts saved · no confirmed comparison · incomplete details/);
+  assert.match(line, /Episode · 1 ghost frame /);
+  assert.match(line, /Episode · 1 skip /);
+  assert.match(line, /Episode · soft /);
+});
+
 test('no notes, no readings and an unmeasured note are distinct', () => {
   assert.match(verdictTable(null), /No meter comparisons available/);
   assert.match(verdictTable(empty), /No observations to compare/);

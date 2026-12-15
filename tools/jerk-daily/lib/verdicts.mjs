@@ -2,7 +2,7 @@
 // keys, network details or device ids cross into the shareable table.
 import { addDays } from './day.mjs';
 import { loadGroup } from './load-context.mjs';
-import { classify, faceGhostCount, joinNotes, matchesAction, matchesNamedView, withGhosts } from './notes.mjs';
+import { classify, faceGhostCount, figureSample, joinNotes, matchesAction, matchesNamedView, withGhosts } from './notes.mjs';
 
 const METERS = {
   skips: { words: /\b(?:skip(?:s|ped|ping)?|jerk(?:s|y|iness)?|stutter\w*|jitter\w*)\b/i,
@@ -121,12 +121,20 @@ export function dayVerdicts(date, notes, episodes, config) {
     const build = measured && /^[0-9a-f]{7,40}$/.test(n.build) ? n.build : null;
     for (const { meter, expected, explicit, overcount } of labels) {
       const value = measured?.[meter];
-      const read = value == null ? null : meter === 'blur' ? value !== 'sharp' : value > 0;
+      let read = value == null ? null : meter === 'blur' ? value !== 'sharp' : value > 0;
+      let figure;
+      if (meter === 'pops' && c.symptoms.includes('figure-loss')) {
+        figure = measured && figureSample(e);
+        // One retained alert is positive evidence. Absence requires a
+        // comparison and enough detail to identify the saved pop kinds.
+        read = figure?.alerts > 0 ? true : figure?.compared && !figure.incomplete ? false : null;
+      }
       const observed = explicit ?? read;
       const basis = explicit != null ? 'explicit' : read == null ? 'unmeasured' : 'telemetry';
       const outcome = overcount ? 'overcount' : observed == null ? 'unknown' : expected ? observed ? 'hit' : 'miss' : observed ? 'false-alarm' : 'quiet';
       rows.set(n.id + '/' + meter, { id: n.id, date, device, view, print, build, meter, expected, observed,
         outcome, basis, episodeId: measured ? count(n.episodeId) : null, readings: measured,
+        ...(figure && { figure }),
         ...(cpuPeak && build && count(n.episodeId) > 0 ? { cpuPeak } : {}) });
     }
   }

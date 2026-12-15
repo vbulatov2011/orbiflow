@@ -1076,6 +1076,14 @@ should count these under pops” report a miss even if the same episode counted
 a color change. Hypothetical, resolved or negated observations and proposals
 for tests alone give no such verdict.
 
+On a pop complaint about disappearing or jumping figures, `readings.pops`
+remains the episode's total. Optional `figure` holds only the number of
+matching retained `alerts`, whether a figure or aligned copy was `compared`,
+and whether the saved details were `incomplete`. A retained alert is positive
+evidence. Without one, a measured negative needs a comparison and complete
+details. Otherwise leave the meter reading unknown. An explicit verdict
+still takes precedence. Older frozen rows need no new fields.
+
 An optional `cpuPeak` belongs to the accepted episode. It requires observed system
 pressure. The page splits known comparisons by pressure and reports how many
 observations of a clean picture have both a meter reading and nominal or fair pressure.
