@@ -420,6 +420,14 @@ for dispatch and `actualMs` runs through submission of a changed camera
 frame. Without a usable event clock, the latter starts at dispatch. None
 of these times measures presentation on the display.
 
+Compact reads return `wheelTiming` when the trace has a usable wheel or zoom
+batch. Each entry groups batches by pane (`target`) and motion (`route`).
+It retains batch and event counts and the timing of the largest callback gap
+with the event interval and dispatch wait from that same pair when known.
+Start and draw measurements can come from other batches. They cannot be
+added to that gap. The Worker and daily reader use the same extraction on
+stored traces. Compact responses leave out coordinates, deltas and paths.
+
 ## Pan drift
 
 The episode inspector shows the largest distance in CSS pixels from the requested position to the

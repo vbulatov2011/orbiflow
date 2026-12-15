@@ -11,6 +11,7 @@ import { createSkipLogger } from '../../src/skip-log.js';
 import { createFidelityTracker } from '../../src/fidelity.js';
 import { createJetMotion, PICTURE_BYTES, PICTURE_COUNT } from '../../src/jet-motion.js';
 import { aggregate, slim } from '../../tools/jerk-daily/lib/telemetry.mjs';
+import { wheelEvidence } from '../../tools/jerk-daily/lib/wheel.mjs';
 import { buildSummary, buildSwipeCorpus, buildSwipesReport } from '../src/stats.js';
 import { COMPACT_EPISODE_SELECT } from '../src/stats-episodes.js';
 import { sanitizeGeneratorMarks, sanitizeGhostShutter } from '../src/stats-ingest.js';
@@ -5556,6 +5557,61 @@ test('compact SQLite episodes retain drag timing and dispatch without traces', a
     assert.deepEqual(pick(row), cases[i][1], 'compact ' + i);
     assert.deepEqual(pick(slim(row, {})), cases[i][1], 'daily compact ' + i);
     assert.doesNotMatch(JSON.stringify(row), /"(?:trace|pointerId|ptr|x0|y0|x1|y1|touchPath)":|full-trace-only/);
+  }
+});
+
+test('compact SQLite episodes keep wheel and zoom timing without paths or coordinates', async () => {
+  const { sqlite, worker, env, now } = makeTestEnv();
+  // Exercise each selector independently, both panes, and the existing drag
+  // slot on a mixed recording. A legacy trace may be malformed JSON.
+  const pan = { op: 'wheel', kind: 'pad', routed: 'pan', t: 100, dt: 78, events: 3,
+    x: 0.1234, y: 0.5678, dx: 0, dy: 10, wheelPath: [[0, 0, 3], [18, 0, 3], [78, 0, 4]],
+    label: 'wheel-trace-only', maxGapMs: 60, gapAtMs: 78, gapEventMs: 16, gapDispatchMs: 45,
+    firstEventDrawMs: 7, lastEventDrawMs: 11, ms: 52, actualMs: 59 };
+  const zoom = { ...pan, op: 'zoom', routed: 'zoom', t: 300, target: 'surface',
+    firstEventDrawMs: 0, gapEventMs: 60, gapDispatchMs: 0 };
+  delete zoom.ms;
+  delete zoom.actualMs;
+  const drag = { op: 'drag', t: 500, dt: 40, x0: 0.2, y0: 0.3, x1: 0.4, y1: 0.5,
+    ptr: 'mouse', actualMs: 28, ms: 5 };
+  const traces = [[pan], [zoom], [pan, zoom, drag], [{ op: 'other', label: 'wheel' }], []];
+  const episodes = traces.map((trace, i) => ({
+    app: 'orbiflow', deviceId: 'test-compact-wheel', sealId: 'batch-' + i, sig: '2*32', print: 'jets',
+    chart: 'disc', kind: 'H', ts: now - 10000 + i * 1000, durationMs: 1000, frames: 60, skips: 0, trace,
+  }));
+  const ingest = await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) });
+  assert.equal(ingest.status, 200);
+  const { ids } = await ingest.json();
+  assert.equal(ids.length, traces.length);
+  sqlite.prepare('UPDATE episodes SET trace_json = ? WHERE id = ?').run('[{"op":"zoom"', ids.at(-1));
+  // The adapter enforces the D1 statement size and result column limits.
+  const list = await callApi(worker, env, '/api/episodes?compact=1');
+  assert.equal(list.status, 200);
+  const compact = new Map((await list.json()).episodes.map(e => [e.id, e]));
+  for (const [i, id] of ids.entries()) {
+    const row = compact.get(id);
+    const full = await (await callApi(worker, env, '/api/episodes/' + id)).json();
+    assert.deepEqual(row.wheelTiming, wheelEvidence(full).wheelTiming, 'full ' + i);
+    assert.deepEqual(slim(row, {}).wheelTiming, row.wheelTiming, 'daily compact ' + i);
+    assert.deepEqual(slim(full, {}).wheelTiming, row.wheelTiming, 'daily full ' + i);
+    assert.doesNotMatch(JSON.stringify(row), /"(?:trace|wheelPath|dx|dy|x|y|x0|y0|x1|y1|compact_evidence_json|trace_json)":|wheel-trace-only/);
+    if (i >= 3) {
+      assert.equal(row.wheelTiming, undefined);
+      continue;
+    }
+    assert.ok(full.trace[0].wheelPath, 'path is present on full read');
+    assert.equal(row.wheelTiming.length, i === 2 ? 2 : 1);
+    for (const step of traces[i].filter(s => s !== drag)) {
+      const sample = row.wheelTiming.find(s => s.target === (step.target ?? 'pattern') && s.route === step.routed);
+      assert.equal(sample.batches, 1);
+      assert.equal(sample.events, 3);
+      assert.equal(sample.gap.maxGapMs, 60);
+      assert.equal(sample.gap.gapEventMs, step.gapEventMs);
+      assert.equal(sample.gap.gapDispatchMs, step.gapDispatchMs);
+      assert.equal(sample.draw.firstEventDrawMs, step.firstEventDrawMs);
+      if (step === pan) assert.deepEqual([sample.start.ms, sample.start.actualMs], [52, 59]);
+    }
+    assert.deepEqual(row.dragSubmitMs, i === 2 ? { mouse: 28 } : undefined);
   }
 });
 

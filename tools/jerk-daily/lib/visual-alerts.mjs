@@ -9,6 +9,7 @@ import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
 import { surfaceAliasCounts, describeAliasCrops } from './surface-alias.mjs';
 import { eventSpacing, timingEvidence } from './presentation.mjs';
+import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
 import { slimGeneratorMarks } from './generator-marks.mjs';
 
 // Only retained detector names. A timer gap by itself says nothing about
@@ -136,6 +137,12 @@ const METER_MAX_AGE_MS = 250;
 const count = n => Number.isSafeInteger(n) && n >= 0;
 function browserTiming(e) {
   const rows = [], p = e.presentation;
+  // Three nominal 60 Hz frame periods warrant a look. A gap between
+  // events alone says nothing about a delayed response to either one.
+  for (const wheel of wheelEvidence(e).wheelTiming ?? []) {
+    if (wheelWait(wheel) >= 50)
+      rows.push([wheelLabel(wheel) + ' waits of at least 50 ms', describeWheel(wheel)]);
+  }
   const meter = skipMeterReading(e.skipMeter);
   // Only writes started and completed in this episode contribute to
   // maxWaitMs. The canvas may have caught up or the bar closed by flush.

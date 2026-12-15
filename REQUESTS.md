@@ -18828,3 +18828,35 @@ inspection only. No load or visual verdict follows from this recording.
   modified daily tool needs fresh approval for scheduled device runs.
 
 **Waiting for his look** at the [typed report in the private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-113958-1).
+
+## Tue 15 Dec 2026 · Hub #213 · n-1214-102640 · Wheel response in the daily report
+
+His words, view and telemetry are under Mon 14 Dec 10:26 above. He reported
+Safari scrolling jitter. A drag led the recording, so the daily report
+lost the wheel evidence even though episode 15612 retained all seven
+Pattern pan batches (404 events). The slowest camera submission took
+59 ms from the first nonzero input in batch seven. Safari delivered that
+input after 52 ms and the page submitted the change 7 ms later. A separate
+60 ms callback gap lacks the two event timestamps needed to explain it.
+Neither reading measures the actual screen or identifies CPU pressure.
+
+**Class.** Wheel and trackpad timing across pan, zoom and mixed gestures.
+The compact collector response, archived readings, report, queue prompts
+and return checks now use the same per-pane measurements.
+
+- 0. Tested pan and zoom in both panes and with other gestures present.
+- 1. Kept Pattern and Surface separate on the original visit and on return.
+- 2. Kept each delay with its own input batch. A drag or touch pinch
+  cannot supply a wheel measurement.
+- 4. Tested zero, unknown and impossible waits in milliseconds.
+- 7. Rebuilt 4,047 saved episodes. Wheel data appeared in 450 visits and
+  14 linked reports. All eight queue ranks and scores stayed the same.
+- 8. Reused the saved trace without extra page work or database columns.
+- 9. Inspected the queue reading and link in guarded Chromium on the mini
+  at Pixel 10 and laptop widths, one theme at each width.
+- 10. Two more visits warranted timing review. Only a measured wait of
+  at least 50 ms qualifies. No new visual failure was inferred from timing.
+- 11. No M5 evaluation, hardware, Safari, iPad, Pixel or full suite this
+  pass. The daily tool change needs fresh approval for nightly device runs.
+
+**Waiting for his look** in M5 Safari on [2∗32 Jets](<https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=2.4_0.25_1_a0&print=jets&tc=g1_c2.0.1&v=0_0.5371458199_0.1239224205_1.560077113&z=1.039&dec=0>) and in the [private queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes).

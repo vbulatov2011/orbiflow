@@ -385,6 +385,13 @@ The headline at the top is the day in one line, for example
   zoom or animation appears under detector alerts even when the draw clock is regular.
   A separate timing section shows pending skip counter updates, updates completed in
   a later episode and waits of at least 250 ms completed within one episode.
+  Wheel and trackpad waits of at least 50 ms (three frame periods at 60 Hz)
+  also appear here. Each pane lists pan and zoom separately. In a report,
+  read the time until the browser delivered the input alongside the remaining
+  time until the page submitted the camera change. Older traces may lack
+  the event timestamps needed to explain a gap between callbacks. A gap
+  alone does not count as a delay. These readings cannot tell when the
+  screen changed or whether the computer was overloaded.
   A late canvas update can still finish with the correct total. The time it reached
   the screen remains unknown. Other groups show held or co-presented pairs,
   long gaps in presentation timestamps and unusual rounded

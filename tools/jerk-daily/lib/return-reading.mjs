@@ -11,6 +11,7 @@ import { backgroundReading, sameBackground } from './jets-background.mjs';
 import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
 import { dragSubmission } from './telemetry.mjs';
+import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
 import { describeAliasCrops } from './surface-alias.mjs';
 import { param, surfaceOf, surfaceGroup } from './surface-view.mjs';
 import { describeCutBands, matchesCutSelection } from './cut-bands.mjs';
@@ -222,6 +223,25 @@ function* probesFor(n, original, gesture) {
   // A slow simulation with a fast scroll is about dye, not frame rate.
   if (has('simulation-speed')) return;
   const { jerk, playJump, fams, artifact } = motionChecks({ ...n, actHint: gesture?.action });
+  // A trace can contain wheel scrolling even when a drag led the episode.
+  // Match that route and pane on their own. A drag, touch pinch or Play
+  // cannot provide this observation on a return visit.
+  const action = n.hints?.act;
+  if (original && jerk && (!action || ['scroll', 'wheel', 'zoom'].includes(action) ||
+      (action === 'pointer' && gesture?.action === 'wheel'))) {
+    for (const w of wheelEvidence(original).wheelTiming ?? []) {
+      if ((action === 'zoom' && w.route !== 'zoom') || (action === 'scroll' && w.route !== 'pan')) continue;
+      const same = e => wheelEvidence(e).wheelTiming?.find(x => x.target === w.target && x.route === w.route);
+      yield {
+        label: wheelLabel(w) + ' timing', independent: true,
+        wait: e => wheelWait(same(e)),
+        read(e) {
+          const match = same(e);
+          if (match) return { detail: describeWheel(match) };
+        },
+      };
+    }
+  }
   if (has('generator-visibility')) yield {
     label: 'generator marks',
     read(e) {

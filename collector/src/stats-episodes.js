@@ -9,6 +9,7 @@ import { readTcTabs, describeTcTabs, TC_TAB_LIMIT_PX } from '../../tools/jerk-da
 import { readCutBands, describeCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { tailSkipsOf } from '../../tools/jerk-daily/lib/hidden-tail.mjs';
 import { dragEvidence } from '../../tools/jerk-daily/lib/drag.mjs';
+import { wheelEvidence } from '../../tools/jerk-daily/lib/wheel.mjs';
 import { describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
   IMAGE_FIELDS, imageCoverage,
@@ -297,7 +298,8 @@ export function computeRowMaxDelayMs(row) {
 // malformed legacy JSON cannot fail the query. Neither array leaves the Worker.
 export const COMPACT_EPISODE_SELECT = `
   json_array(
-    CASE WHEN instr(trace_json, '"drag"') THEN trace_json END,
+    CASE WHEN instr(trace_json, '"drag"') OR instr(trace_json, '"wheel"') OR instr(trace_json, '"zoom"')
+      THEN trace_json END,
     CASE WHEN skips > 0 AND duration_ms > 0 AND
       (reason IN ('hidden', 'pagehide') OR instr(diagnostics_json, '"hidden"'))
       THEN skip_events_json END
@@ -637,7 +639,10 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
 
   if (compact) {
     const evidence = safeJsonParse(row.compact_evidence_json, null);
-    if (evidence?.[0]) Object.assign(base, dragEvidence({ trace: safeJsonParse(evidence[0], []) }));
+    if (evidence?.[0]) {
+      const trace = safeJsonParse(evidence[0], []);
+      if (Array.isArray(trace)) Object.assign(base, dragEvidence({ trace }), wheelEvidence({ trace }));
+    }
     if (evidence?.[1]) {
       const tail = tailSkipsOf({ skipEvents: safeJsonParse(evidence[1], []) }, base.reason, uiState?.hidden, durationMs);
       if (tail) base.tailSkips = tail;

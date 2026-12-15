@@ -166,6 +166,20 @@ annotated.
   flags compare like units only. An unstamped historical rate has no assumed conversion.
 - `url` is the page's state hash only, as the telemetry has it.
 - `sess` is a hash of the session id, never the raw id.
+- Optional `wheelTiming` summarizes at most 128 retained trace steps in at most four
+  groups, one per `target` (pattern or surface) and `route` (pan or zoom).
+  Full traces and compact answers use the same reader in `lib/wheel.mjs`. Each
+  group records `events`, `batches` and one-based batch indices within that group.
+  `start` pairs peak Pattern camera submission time with its recorded dispatch
+  wait. `dispatch` preserves a longer initial wait in a different batch.
+  `draw` and `last` keep the longest first and last handler-to-draw times.
+  `gap` keeps the largest callback interval and, when available, the event
+  spacing and later dispatch delay for that interval. `later` preserves a
+  larger measured delay at another batch's longest interval. Missing clocks
+  remain unknown. Never add peaks from different batches.
+  A measured wait of at least 50 ms warrants a browser timing entry. Spacing
+  alone never qualifies. A return visit must match pane and route, including
+  in a recording whose primary action is a drag.
 - Optional `panDrift` copies v1 `diagnostics.panDrift` or its compact equivalent. `samples` counts measured
   camera steps, `wheelSamples` counts the wheel subset, `skipped` counts excluded steps and `flagged` counts
   alerts. At the peak `maxErrorPx`, `maxDxPx` and `maxDyPx` are measured minus requested screen coordinates,

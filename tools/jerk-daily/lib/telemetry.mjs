@@ -11,6 +11,7 @@ import { readPlayBoundary } from './play-boundary.mjs';
 import { tailSkipsOf } from './hidden-tail.mjs';
 export { HIDING_TAIL_MS } from './hidden-tail.mjs';
 import { dragEvidence } from './drag.mjs';
+import { wheelEvidence } from './wheel.mjs';
 export { dragSubmission } from './drag.mjs';
 import { readTcTabs } from './tc-tabs.mjs';
 import { readCutBands } from './cut-bands.mjs';
@@ -727,6 +728,7 @@ export function slim(raw, config) {
     ...panFields(r),
     ...detectorFields(r, dur),
     ...dragEvidence(r),
+    ...wheelEvidence(r),
     vp: viewportOf(r),
     dpr: dprOf(r),
     gpu: gpuTextOf(r),
