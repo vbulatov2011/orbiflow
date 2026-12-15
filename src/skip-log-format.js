@@ -1,6 +1,7 @@
 // skip-log-format.js — Pure storage, URL/host, UA/GPU, cause, swipe, and episode formatting helpers.
 
 import { inferDeviceModelHint } from './device-profile.js';
+import { hasVisualWarning, historyReadings, isPictureAlert } from './skip-log-history.js';
 import { sampleKey } from './visual-samples.js';
 import { createScaleReversalTracker } from './scale-reversals.js';
 
@@ -275,7 +276,7 @@ export function summarizeSkipReports(reports) {
       if (rJerks === 0 && (Number(rSb.inputCadence) || 0) > 0) rJerks = Number(rSb.inputCadence) || 0;
     }
     totalDragCadenceJerks += rJerks;
-    if (!(skips > 0) && !(rJerks > 0)) continue;
+    if (!(skips > 0) && !(rJerks > 0) && !hasVisualWarning(r)) continue;
     totalSkips += skips;
     const sig = r.sig || '?', print = r.print || '?', chart = r.chart || '?';
     const dev = r.device?.gpuClass || r.device?.deviceClass || r.deviceClass || 'unknown';
@@ -469,8 +470,28 @@ export const formatSlideStep = (b, episodeStartMs) => ({
   cutId: b.cutId, param: b.param, from: round3(b.from), to: round3(b.to),
 });
 
+const historyTags = {
+  pane: ['pattern', 'surface'], edge: ['top', 'bottom', 'left', 'right'],
+  source: ['viewport', 'stage', 'canvas', 'surface', 'wheel', 'drag', 'pointer', 'touch', 'play'],
+  direction: ['jump', 'drop', 'restore', 'gap', 'overflow'], channel: ['layout', 'image', 'color'],
+  mode: ['play', 'drag', 'coast', 'swipe', 'glide', 'wheel', 'zoom', 'pinch', 'pan', 'paint', 'slide', 'surface-turn'],
+};
+
+function compactSamples(events, cap) {
+  const valid = events.filter(a => typeof a?.kind === 'string' && /^[a-z0-9_-]{1,64}$/i.test(a.kind));
+  let samples = sampleKinds(valid, cap);
+  // Later timing warnings must not erase the only picture alert.
+  if (valid.length > cap && !samples.some(isPictureAlert)) {
+    const first = valid.find(isPictureAlert);
+    if (first) samples = [first, ...samples.slice(1)];
+  }
+  return samples.map(compactAnomaly);
+}
+
 function compactAnomaly(a) {
-  const item = { kind: a.kind, severity: a.severity, tRelMs: a.tRelMs };
+  const item = { kind: a.kind };
+  if (['low', 'medium', 'high', 'critical'].includes(a.severity)) item.severity = a.severity;
+  if (Number.isFinite(a.tRelMs)) item.tRelMs = a.tRelMs;
   if (a.kind?.endsWith('-ghosting')) {
     for (const key of ['ghostMax', 'stepPx', 'blurSteps', 'blurTaps', 'blurPasses', 'tentTravel', 'prevTravel', 'leakScore']) {
       if (Number.isFinite(a[key])) item[key] = a[key];
@@ -483,6 +504,13 @@ function compactAnomaly(a) {
     }
     if (item.excessCssPx > item.flipCssPx) delete item.excessCssPx;
     if (Number.isFinite(a.flipShare) && a.flipShare >= 0 && a.flipShare <= 1) item.flipShare = round3(a.flipShare);
+  } else {
+    for (const [k, values] of Object.entries(historyTags)) if (values.includes(a[k])) item[k] = a[k];
+    for (const k of HISTORY_NUMBERS) {
+      if (Number.isFinite(a[k]) && Math.abs(a[k]) <= 1e6) item[k] = round3(a[k]);
+    }
+    for (const k of ['flicker', 'headingJump', 'freezeJump', 'impulseJump', 'sawtooth'])
+      if (typeof a[k] === 'boolean') item[k] = a[k];
   }
   return item;
 }
@@ -500,7 +528,7 @@ export function compactReportForStorage(entry) {
     tierChanges: entry.tierChanges ?? 0, frames: entry.frames, skips: entry.skips, totalSkips: entry.totalSkips,
     ...(Number.isFinite(entry.lostRefreshes) ? { lostRefreshes: entry.lostRefreshes } : {}),
     pops: entry.pops ?? 0, totalPops: entry.totalPops ?? 0, maxPopScore: entry.maxPopScore ?? 0,
-    fidGrade: entry.fidGrade || 'sharp', fidWorstGrade: entry.fidWorstGrade || 'sharp', fidPpt: entry.fidPpt ?? null,
+    fidPpt: entry.fidPpt ?? null,
     by: entry.by, fps: entry.fps, hz: entry.hz, slowFrames: entry.slowFrames,
     ...(entry.stood ? { skipRule: entry.skipRule, skipRuns: entry.skipRuns, lostPictures: entry.lostPictures, fpsMotion: entry.fpsMotion, stood: entry.stood } : {}),
     handoverUsualMs: entry.handoverUsualMs, handoverMaxMs: entry.handoverMaxMs, maxHandoverMs: entry.maxHandoverMs,
@@ -510,25 +538,16 @@ export function compactReportForStorage(entry) {
     ...(entry.buildId ? { buildId: entry.buildId } : {}),
     ...(entry.buildTs ? { buildTs: entry.buildTs } : {}),
     ...(entry.buildMark ? { buildMark: entry.buildMark } : {}),
-    ...(entry.diagnostics?.topbarGrade ? { topbarGrade: entry.diagnostics.topbarGrade } : {}),
+    ...historyReadings(entry),
     ...(Number.isSafeInteger(entry.imageSamples) && {
       imageSamples: entry.imageSamples, imageSource: entry.imageSource,
       ...(entry.imageSamples > 0 && { imgSharpness: entry.imgSharpness, centerBlurRatio: entry.centerBlurRatio,
         lumaMean: entry.lumaMean, lumaStd: entry.lumaStd, blackFrac: entry.blackFrac }),
     }),
-    ...(d.cutBands && { cutBands: d.cutBands }),
-    ...(d.surfaceAliasQueued > 0 && {
-      surfaceAliasQueued: d.surfaceAliasQueued,
-      surfaceAliasChecks: d.surfaceAliasChecks,
-      surfaceAliasRisks: d.surfaceAliasRisks,
-    }),
     ...(entry.gpuMetrics ? { gpuMetrics: entry.gpuMetrics } : {}),
-    ...(entry.diagnostics?.skipBreakdown ? { skipBreakdown: entry.diagnostics.skipBreakdown } : {}),
-    ...(Array.isArray(entry.anomalies) && entry.anomalies.length ? { anomalies: sampleKinds(entry.anomalies, 8).map(compactAnomaly) } : {}),
-    ...(Number.isSafeInteger(entry.ghostMovingFrames) ? {
-      ghostFrames: entry.ghostFrames, ghostSamples: entry.ghostSamples,
-      ghostMovingFrames: entry.ghostMovingFrames, ghostShutterFrames: entry.ghostShutterFrames,
-    } : {}),
+    ...(d.skipBreakdown ? { skipBreakdown: d.skipBreakdown } : {}),
+    ...(Array.isArray(entry.anomalies) && entry.anomalies.length ? { anomalies: compactSamples(entry.anomalies, 8) } : {}),
+    ...(Array.isArray(entry.popEvents) && entry.popEvents.length ? { popEvents: compactSamples(entry.popEvents, 4) } : {}),
     device: entry.device ? { deviceClass: entry.device.deviceClass || 'unknown', ...(entry.device.gpuClass ? { gpuClass: entry.device.gpuClass } : {}) } : { deviceClass: 'unknown' },
   };
 }
@@ -856,6 +875,11 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
 const POP_DIAG_NUM_FIELDS = ['dFg', 'dSat', 'dRimL', 'dRimSat', 'dRimC', 'cv', 'zeroFrac',
   'dInk', 'dOpp', 'blkColorDelta', 'dOuterRimC', 'd2Fine', 'prevStepPx', 'emaPx',
   'offsetPx', 'topPx', 'bottomPx', 'leftPx', 'rightPx', 'viewportW', 'viewportH', 'paneW', 'paneH', 'px', 'copies', 'lost', 'gained', 'x', 'y'];
+
+const HISTORY_NUMBERS = [...POP_DIAG_NUM_FIELDS, 'score', 'thresh', 'dL', 'dHF', 'dFine', 'handleErrorPx',
+  'durationMs', 'heldFrames', 'missedFrames', 'meanStepPx', 'maxStepPx', 'streak', 'dtMs', 'dP',
+  'samples', 'driftPx', 'dxPx', 'dyPx', 'lumaMean', 'lumaStd', 'topBlackFrac', 'whiteFrac',
+  'topSharpness', 'seamScore', 'borderFgFrac'];
 
 function pickPopDiagnostics(ev) {
   const out = {};

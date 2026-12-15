@@ -116,3 +116,21 @@ test('an API replay in an ordinary tab preserves the preceding human window and 
     assert.equal(JSON.parse(cache.get(SKIP_LOG_STORAGE_KEY)).at(-1).producer, 'human');
   } finally { logger.close(); }
 });
+
+test('a restored local summary cannot race the sealed outbox on retry', () => {
+  const full = { producer: 'human', episodeId: 'saved-1', skips: 2,
+    diagnostics: { loadContext: { v: 1, cpuStatus: 'unsupported' } }, trace: [{ op: 'play' }] };
+  const summary = compactReportForStorage(full);
+  const cache = new Map([[SKIP_LOG_STORAGE_KEY, JSON.stringify([summary])],
+    [SKIP_LOG_OUTBOX_KEY, JSON.stringify([JSON.stringify(full)])]]);
+  const storage = { getItem: k => cache.get(k) ?? null, setItem: (k, v) => cache.set(k, v), removeItem: k => cache.delete(k) };
+  const { logger, sent, record } = setup({ storage, sessionStorage: storage });
+  try {
+    assert.equal(logger.list()[0].episodeId, full.episodeId);
+    assert.equal(logger.retryEpisode(full.episodeId), false);
+    assert.equal(logger.retryEpisode(logger.list()[0]), false);
+    assert.equal(logger.retryEpisode({ ...summary }), false);
+    record();
+    assert.deepEqual(sent.flatMap(e => e.episodes ?? [e]).filter(e => e.episodeId === full.episodeId), [full]);
+  } finally { logger.close(); }
+});

@@ -58,7 +58,10 @@ const GENERATORS = [
   'tools/build-play-cache.mjs',
 ];
 // What a build is made of, and what the generators write of it themselves (a change there alone is nobody's work)
-const READS = ['src', 'cards', 'data', 'tools/build.mjs', 'tools/lib/esbuild.mjs', ...GENERATORS, 'package.json', 'package-lock.json'];
+const READS = ['src', 'cards', 'data', 'tools/build.mjs', 'tools/lib/esbuild.mjs', ...GENERATORS, 'package.json', 'package-lock.json',
+  'collector/src/touch-path.js', 'collector/src/load-context.js', 'tools/jerk-daily/lib/cut-bands.mjs',
+  'tools/jerk-daily/lib/figure-checks.mjs', 'tools/jerk-daily/lib/jet-motion.mjs', 'tools/jerk-daily/lib/play-boundary.mjs',
+  'tools/jerk-daily/lib/skip-meter.mjs', 'tools/jerk-daily/lib/surface-alias.mjs'];
 const GENERATED = new Set(['src/famous-data.js', 'src/cards-data.js', 'cards/links.json', 'src/geo-worker-data.js', 'src/play-cache-data.js']);
 const MAIN = 'origin/main';
 
@@ -144,14 +147,9 @@ async function prepareIsolatedBuildRoot({ skipGen = false, quiet = false } = {})
 
   const stageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-stage-'));
   try {
-    for (const rel of ['package.json', 'src', 'data', 'cards']) {
+    for (const rel of READS) {
       const srcPath = path.join(ROOT, rel);
       if (fs.existsSync(srcPath)) fs.cpSync(srcPath, path.join(stageRoot, rel), { recursive: true });
-    }
-    fs.mkdirSync(path.join(stageRoot, 'tools', 'lib'), { recursive: true });
-    for (const rel of ['tools/lib/esbuild.mjs', ...GENERATORS]) {
-      const srcPath = path.join(ROOT, rel);
-      if (fs.existsSync(srcPath)) fs.copyFileSync(srcPath, path.join(stageRoot, rel));
     }
     const staleSet = new Set(stale);
     // build-play-cache depends on src/famous-data.js

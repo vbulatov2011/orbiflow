@@ -478,7 +478,10 @@ export function createTelemetryTransport({
 
   function persistNow(reports) {
     persistDirty = false; clearPersistTimer();
-    if (storage) safeStorageSet(storage, SKIP_LOG_STORAGE_KEY, JSON.stringify(reports.filter(eligibleForCollector).slice(-maxEntries).map(compactReportForStorage)));
+    if (!storage) return;
+    const history = reports.filter(eligibleForCollector).slice(-maxEntries).map(compactReportForStorage);
+    // A transient write failure can be retried on the next lifecycle flush.
+    persistDirty = !safeStorageSet(storage, SKIP_LOG_STORAGE_KEY, JSON.stringify(history));
   }
 
   function schedulePersist(getReports) {

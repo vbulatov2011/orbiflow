@@ -18105,3 +18105,36 @@ prove what the user saw or why the brightness changed.
   or approval change. Updated nightly device code needs renewed approval.
 
 **Waiting for his look** — [the private visual warnings](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
+
+## Tue 15 Dec 2026 · Hub #222 · Visual evidence after a reload
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+> I'm reporting something slow because the computer is overloaded, so this would create a false positive, so I want to avoid that.
+
+**Class.** A visual warning with no skip or cadence fault could disappear from
+the local view summary. A second save lost more evidence. A manual retry could
+then submit the short history entry under the full episode's ID. See the
+13:12 and 13:15 notes n-1214-131207 and n-1214-131537 above. Episode 15946
+on `9e24c1c` predates the handle measurement. Its missing detail stays unknown.
+
+- 0. Tested picture alerts and measurements alone across panes, counters, motion,
+  copies, sharpness, blank probes, ghosting, Cut, Surface and Jets.
+- 1. Checked the local list and grouped summary before storage and after two
+  reloads. Negative cases include old blank totals, missing checks and timer gaps.
+- 5. A failed write stays pending for the next lifecycle flush. Tested an
+  unavailable store and recovery. A full store can still prevent a save.
+- 7. Only a live logger's sealed episode can be retried by hand. After reload
+  the separate outbox drains automatically. Both sent fixtures match byte for byte.
+- 8. Retain up to eight anomaly and four pop samples per entry with bounded
+  fields. No new probe, network request or draw. Storage cost on phones unmeasured.
+- 9. Kept detector labels and explicit unsupported CPU status. No interface change.
+- 10. CPU pressure alone cannot add a picture warning. The mini passed 127
+  focused tests, then 18 focused checks including an extra warning-order case,
+  and seven browser checks in Chromium at simulated Pixel 10 size. Three meter
+  replays passed with the pending #221 copy fix. The scripted replay on
+  `5f60a55` alone lacks the external modules. No full gate or physical device run.
+- 11. No change to online episode format, no historical backfill and no evidence
+  here that the original picture fault is fixed. No new same-view field comparison.
+
+**Waiting for his look** — [Cut handle](https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&s=aA&tab=surface)
+on his M5 in Chrome.

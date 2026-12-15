@@ -2348,7 +2348,11 @@ export function createSkipLogger(deps = {}) {
       ? reports.find((r) => r && r.episodeId === entryOrId)
       : entryOrId;
     if (!target || typeof target !== 'object' || producer !== 'human' || !eligibleForCollector(target)) return false;
-    const json = sealedJsonByEntry.get(target) || JSON.stringify(target);
+    // Only this logger's sealed bytes are eligible for manual retry. A
+    // restored local summary has the same ID but lacks the full episode.
+    // After a reload the transport drains the durable outbox separately.
+    const json = sealedJsonByEntry.get(target);
+    if (!json) return false;
     transport.sendToCollector(target, reason, json);
     return true;
   }
