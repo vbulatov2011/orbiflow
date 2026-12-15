@@ -641,3 +641,13 @@ Two qualifying tiles raise one `sampled-scene-fringe` alert per episode.
 A bright detail can be intentional. The sample covers part of the scene
 before bloom, so a zero cannot clear the entire picture. A missing burst
 has no reading. Neither measurement adds frame skips or pops.
+
+Dark Glow Jets on the hyperbolic disc can report `jetMotion.ground`. Each
+burst samples 120 interior points in each of nine pre-bloom pictures.
+`raised` counts bursts where at least eight pictures had bright ink and a
+15th-percentile luma of at least 22/255. `peak` is the highest such
+percentile across all pictures. `moving` counts bursts with camera motion,
+`raisedMoving` the raised subset. Two raised bursts trigger one
+`sampled-scene-raised-ground` warning per episode. Dense dye can also
+raise the reading. Missing coverage stays unknown, and only counts and
+peak luma leave the browser.

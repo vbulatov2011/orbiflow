@@ -4,6 +4,7 @@ import { sanitizeLoadContext } from '../collector/src/load-context.js';
 import { readCutBands } from '../tools/jerk-daily/lib/cut-bands.mjs';
 import { readTcTabs } from '../tools/jerk-daily/lib/tc-tabs.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe } from '../tools/jerk-daily/lib/fringe.mjs';
+import { GROUND_LIMIT, readGround } from '../tools/jerk-daily/lib/jet-ground.mjs';
 import { surfaceAliasCounts } from '../tools/jerk-daily/lib/surface-alias.mjs';
 import { figureCounts } from '../tools/jerk-daily/lib/figure-checks.mjs';
 import { skipMeterReading } from '../tools/jerk-daily/lib/skip-meter.mjs';
@@ -16,7 +17,7 @@ import { sanitizeGeneratorMarks } from './generator-marks.js';
 const pictureAlerts = new Set([
   'drag-cadence-jerk', 'wheel-cadence-jerk', 'zoom-cadence-jerk', 'motion-cadence-jerk',
   'blank-screen', 'content-vanished', 'partial-blank', 'white-swath', 'sampled-scene-pulse', 'sampled-scene-fringe',
-  'sampled-scene-repeat', 'visual-stall', 'center-seam', 'border-stray-ink', 'edge-color-band',
+  'sampled-scene-repeat', 'sampled-scene-raised-ground', 'visual-stall', 'center-seam', 'border-stray-ink', 'edge-color-band',
   'disc-rim-gap', 'viewport-clip', 'comma-screen-fill', 'pan-drift', 'play-dir-flip', 'feature-label-jump', 'tc-tab-jump',
   'local-figure-pop', 'cut-band-jagged', 'surface-faceting', 'surface-alias-risk', 'drs-flicker', 'drs-thrash',
   'zoom-quality-pop', 'severe-ghosting', 'moderate-ghosting', 'generator-ghosting', 'center-pixelated', 'uhp-top-blur',
@@ -48,6 +49,7 @@ export function hasVisualWarning(r) {
       (blankWindow(r) && r.blankFrames)) return true;
   if (!(r.frames > 0)) return false;
   if (readFringe(d.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT) return true;
+  if (readGround(d.jetMotion?.ground)?.raised >= GROUND_LIMIT) return true;
   return (validGhostScore(r.ghostMax) && r.ghostMax >= 0.4)
     || [r.fidGrade, r.fidWorstGrade].some(g => g === 'soft' || g === 'blurry')
     || !!sanitizeGeneratorMarks(r.generatorMarks, r)?.empty;

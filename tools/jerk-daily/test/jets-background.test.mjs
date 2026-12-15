@@ -7,6 +7,8 @@ import { slim } from '../lib/telemetry.mjs';
 import { classify, joinNotes } from '../lib/notes.mjs';
 import { returnMeasurement } from '../lib/return-reading.mjs';
 import { reportCoverage } from '../lib/report-coverage.mjs';
+import { visualAlerts } from '../lib/visual-alerts.mjs';
+import { groundReading } from '../lib/jets-background.mjs';
 
 const config = loadConfig(undefined, null);
 const ts = Date.parse('2026-12-15T06:41:56Z');
@@ -19,6 +21,37 @@ const raw = { id: 18968, ts: ts - 2439, durationMs: 9166, frames: 542, primaryAc
   blankFramesMode: 'window-delta', blankFrames: 0, blankProbes: 76, fidelity: summary };
 const scene = (patch = {}) => ({ ...slim({ ...raw, ...patch }, config), attended: true });
 const note = e => joinNotes([{ id: 'n-1214-224156', ts, text }], [e], config)[0];
+
+test('a pinned quick turn identifies its wheel episode and retains pre-bloom contrast counts', () => {
+  const url = 'k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-1.0500363749_1.2537067821_1.402609975';
+  const words = 'I just rotated it quickly in https://spacesheep.dev/@yaroslavvb/orbiflow#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-1.0500363749_1.2537067821_1.402609975 And I get this weird-looking low contrast instead of black. Can you troubleshoot this?';
+  const n = { ts, source: 'typed', id: 'n-1214-224156-1', text: words, reportKind: 'visual', pin: { id: raw.id, build: raw.buildId } };
+  const report = e => joinNotes([n], [e], config)[0];
+  const ground = { bursts: 4, raised: 3, moving: 2, raisedMoving: 2, peak: 27 };
+  const motion = { v: 1, solver: 'hyperbolic', frames: 322, wallMs: 5350, clockFrames: 321, clockMs: 5350,
+    simMs: 5350, steps: 321, childFrames: 0, childClockMs: 0, childSimMs: 0, childSteps: 0,
+    fixedFrames: 192, pairs: 3, unmatchedPairs: 0, observedMs: 300, travelPx: 3, patches: 46 };
+  const visit = { sig: '3333', host: 'spacesheep', framed: true, focused: false, zoom: 1, urlHash: url,
+    durationMs: 5364, ts: ts + 4041, frames: 322, reason: 'idle', skips: 0, pops: 0, actions: ['wheel'] };
+  const e = scene({ ...visit, jetMotion: { ...motion, ground } });
+  assert.deepEqual(slim(e, config).jetMotion.ground, ground);
+  const original = report(scene(visit));
+  assert.equal(original.episodeId, raw.id);
+  assert.equal(original.caught, 'no');
+  assert.match(original.why, /mean luma/);
+  const joined = report(e);
+  assert.equal(joined.hints.act, 'wheel');
+  assert.equal(joined.caught, 'partly');
+  assert.match(joined.why, /3\/4 bursts.*2\/2 with camera motion.*1\/2 without camera motion/);
+  assert.equal(visualAlerts('2026-12-14', [e], config).flagged, 1);
+  const later = { ...e, id: raw.id + 1 };
+  assert.match(returnMeasurement(original, scene(visit), [later], null).detail, /peak 15th-percentile luma 27/);
+  for (const patch of [{ jetsLook: 'fill' }, { chart: 'klein' }, { print: 'fluid' }, { mode: 'surface' },
+    { jetsBackground: { ...e.jetsBackground, theme: 'light' } }, { acts: ['theme'] }])
+    assert.equal(groundReading({ ...e, ...patch }), undefined);
+  for (const patch of [{ url: url.replace('v=1', 'v=2') }, { jetsZoomChanged: true }, { wheelTiming: [{ route: 'zoom' }] }])
+    assert.equal(report({ ...e, ...patch }).episodeId, undefined);
+});
 
 test('a reported failure to turn black leaves room for a separately named gesture', () => {
   const c = classify(text);

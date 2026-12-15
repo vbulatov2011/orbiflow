@@ -3,6 +3,7 @@
 // The fraction is a weighted dark-area estimate, never a count of exact
 // black RGB pixels. Only the final snapshot is available here.
 import { param } from './surface-view.mjs';
+import { GROUND_LIMIT, describeGround, readGround } from './jet-ground.mjs';
 
 export function jetsBackground(raw, coverage) {
   if (!['jets', 'fluid'].includes(raw.print)) return;
@@ -29,7 +30,20 @@ function stableScene(e) {
     ![e.act, ...(e.acts ?? [])].some(a => ['theme', 'print-menu', 'tc', 'visc'].includes(a));
 }
 
+export function groundReading(e) {
+  if (e?.print !== 'jets' || e.chart !== 'disc' || e.jetsLook !== 'glow' || e.frames <= 0 ||
+      e.jetsBackground?.theme === 'light' || e.surfaceView || e.surfaceMixed || e.decomposing ||
+      ['surface', 'unfold', 'zip'].includes(e.mode) ||
+      [e.act, ...(e.acts ?? [])].some(a => ['theme', 'print-menu', 'tc', 'visc'].includes(a))) return;
+  const g = readGround(e.jetMotion?.ground);
+  const alert = e.anom?.includes('sampled-scene-raised-ground');
+  if (g) return { detail: describeGround(g), signal: g.raised >= GROUND_LIMIT };
+  if (alert) return { detail: 'Repeated elevated ground brightness before bloom, sample counts unavailable', signal: true };
+}
+
 export function backgroundReading(e) {
+  const ground = groundReading(e);
+  if (ground) return ground.detail;
   if (!stableScene(e)) return;
   const s = e.jetsBackground;
   let sample = 'last scene sample';

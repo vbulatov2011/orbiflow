@@ -5220,6 +5220,48 @@ test('Jets motion preserves bright ridge samples, including measured zeros and m
   }
 });
 
+// Dark Glow disc interiors, in motion and at rest, with and without
+// retained alerts. Missing or contradictory samples cannot signal a fault.
+test('Jets motion preserves ground coverage separately from the retained warning', async () => {
+  const { worker, env, now, sqlite } = makeTestEnv();
+  const motion = { v: 1, solver: 'hyperbolic', frames: 320, wallMs: 5300, clockFrames: 319, clockMs: 5300,
+    simMs: 5300, steps: 319, childFrames: 0, childClockMs: 0, childSimMs: 0, childSteps: 0,
+    fixedFrames: 192, pairs: 3, unmatchedPairs: 0, observedMs: 300, travelPx: 3, patches: 46 };
+  const measured = { bursts: 3, raised: 0, moving: 0, raisedMoving: 0, peak: 13 };
+  const single = { ...measured, raised: 1, peak: 28 };
+  const warning = { bursts: 5, raised: 3, moving: 2, raisedMoving: 1, peak: 31 };
+  const kind = 'sampled-scene-raised-ground';
+  const alert = { tRelMs: 2150, kind, severity: 'low', source: 'scene', score: 2, thresh: 2 };
+  const episodes = [measured, single, { ...warning, pixels: [1, 2] }, warning, { ...warning, peak: 20 }, undefined, undefined]
+    .map((ground, i) => ({ app: 'orbiflow', deviceId: 'jets-test', ts: now - 1000 * (i + 1), print: 'jets',
+      sig: '3333', chart: 'disc', frames: 320, skips: 0, pops: 0, diagnostics: { jetMotion: { ...motion, ground } },
+      ...(i === 2 && { anomalies: [alert] }) }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) })).json();
+  const read = async path => (await callApi(worker, env, path)).json();
+  const text = async path => (await callApi(worker, env, path)).text();
+  // A legacy row cannot have more raised still bursts than still bursts.
+  sqlite.prepare('UPDATE episodes SET diagnostics_json=? WHERE id=?').run(
+    JSON.stringify({ jetMotion: { ...motion, ground: { ...warning, moving: 4 } } }), ids[6]);
+  for (const compact of [0, 1]) {
+    const { episodes: rows } = await read('/api/episodes?compact=' + compact);
+    assert.deepEqual(rows.map(e => (compact ? e : e.diagnostics).jetMotion.ground),
+      [measured, single, warning, warning, undefined, undefined, undefined]);
+    assert.ok(rows.every(e => e.jetMotion.steps === 319 && !e.skips && !e.pops));
+    assert.deepEqual((await read('/api/episodes?onlyIssues=1&compact=' + compact)).episodes.map(e => e.id), ids.slice(2, 4));
+  }
+  assert.deepEqual((await read('/api/episodes?anomalyKind=' + kind)).episodes.map(e => e.id), [ids[2]]);
+  const agent = await read('/agent.json');
+  assert.deepEqual(agent.recentVisualEpisodes.map(e => e.id), [ids[3]]);
+  assert.deepEqual(agent.recentAnomalyEpisodes[0].anomalies, [alert]);
+  assert.equal(agent.kpis.anomalyKinds[kind], 1);
+  const csv = await text('/api/export?format=csv');
+  assert.match(csv, /jetMotion\.ground\.bursts,jetMotion\.ground\.raised,jetMotion\.ground\.moving,jetMotion\.ground\.raisedMoving,jetMotion\.ground\.peak/);
+  assert.match(csv, /,5,3,2,1,31,/);
+  for (const route of ['/agent.md', '/api/export?format=md', '/api/episodes/' + ids[2] + '?format=md']) {
+    assert.match(await text(route), /brighter ground in 3\/5 bursts before bloom \(1\/2 with camera motion, 2\/3 without camera motion\).*31\/255/);
+  }
+});
+
 test('pan-drift distinguishes measured, excluded and unknown coverage on compact, detail and report reads', async () => {
   const now = 1796700000000;
   const { worker, env } = makeTestEnv(now);

@@ -160,7 +160,7 @@ function recordedLoadLine(load) {
 // interval in the summary establishes that a detector fired.
 function motionEvidence(jetMotion, kinds, gaps) {
   const evidence = jetMotion ? { jetMotion } : {};
-  const alerts = kinds.filter(k => k === 'sampled-scene-repeat' || k === 'sampled-scene-pulse');
+  const alerts = kinds.filter(k => ['sampled-scene-repeat', 'sampled-scene-pulse', 'sampled-scene-fringe', 'sampled-scene-raised-ground'].includes(k));
   if (alerts.length) evidence.sceneAlerts = [...new Set(alerts)];
   for (const gap of gaps) {
     const { source, durationMs, thresh } = gap;

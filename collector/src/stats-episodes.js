@@ -6,6 +6,7 @@ import { viewportClips } from '../../tools/jerk-daily/lib/viewport-clips.mjs';
 import { skipMeterReading, describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { readPlayBoundary } from '../../tools/jerk-daily/lib/play-boundary.mjs';
 import { FRINGE_PATCH_LIMIT, FRINGE_CONTRAST } from '../../tools/jerk-daily/lib/fringe.mjs';
+import { GROUND_LIMIT, GROUND_LUMA } from '../../tools/jerk-daily/lib/jet-ground.mjs';
 import { readTcTabs, describeTcTabs, TC_TAB_LIMIT_PX } from '../../tools/jerk-daily/lib/tc-tabs.mjs';
 import { readCutBands, describeCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { tailSkipsOf } from '../../tools/jerk-daily/lib/hidden-tail.mjs';
@@ -36,7 +37,7 @@ import {
   sanitizeStr,
 } from './stats-ingest.js';
 import { sanitizeLoadContext, cpuPressureCode } from './load-context.js';
-import { sanitizeJetMotion, jetMotionSummary } from './jet-motion.js';
+import { GROUND_FIELDS, sanitizeJetMotion, jetMotionSummary } from './jet-motion.js';
 import { validTouchPair, validTouchPath } from './touch-path.js';
 import { episodeBreakdown, episodeCauses } from './skip-breakdown.js';
 import { lookupApproxLocation } from './stats-geo.js';
@@ -184,11 +185,25 @@ function fringeSql(p) {
     ELSE 0 END)`;
 }
 
+// Mirror readGround for old rows too. Moving and still partition both
+// the bursts and the warnings, even without a retained alert.
+function groundSql(p) {
+  const doc = p + 'diagnostics_json';
+  const [bursts, raised, moving, raisedMoving, peak] = GROUND_FIELDS.map(k => `json_extract(${doc}, '$.jetMotion.ground.${k}')`);
+  return `(CASE WHEN instr(${doc}, '"ground"') AND json_valid(${doc}) THEN
+    json_extract(${doc}, '$.jetMotion.v') = 1
+    AND ${GROUND_FIELDS.map(k => `json_type(${doc}, '$.jetMotion.ground.${k}') = 'integer'`).join(' AND ')}
+    AND ${bursts} BETWEEN 1 AND 100000 AND ${raised} BETWEEN ${GROUND_LIMIT} AND ${bursts}
+    AND ${moving} BETWEEN 0 AND ${bursts} AND ${raisedMoving} BETWEEN 0 AND min(${moving}, ${raised})
+    AND ${raised} - ${raisedMoving} <= ${bursts} - ${moving} AND ${peak} BETWEEN ${GROUND_LUMA} AND 255
+    ELSE 0 END)`;
+}
+
 // Preserve the diagnostic measurements ahead of routine grade flags in
 // the brief. Zero is the sole negative result, including missing fields.
 export function visualPrioritySql(alias = '') {
   const p = alias ? alias + '.' : '';
-  return `(CASE WHEN ${surfaceRiskSql(alias)} OR ${tabJumpSql(p)} OR ${fringeSql(p)} OR ${emptyGeneratorSql(p)} THEN 2
+  return `(CASE WHEN ${surfaceRiskSql(alias)} OR ${tabJumpSql(p)} OR ${fringeSql(p)} OR ${groundSql(p)} OR ${emptyGeneratorSql(p)} THEN 2
     WHEN ${softGradeSql(alias)} OR ${p}ghost_max >= 0.40 THEN 1 ELSE 0 END)`;
 }
 

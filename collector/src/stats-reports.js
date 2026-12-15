@@ -6,7 +6,8 @@ import { describeCutBands, readCutBands } from '../../tools/jerk-daily/lib/cut-b
 import { describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { cpuPressureCode } from './load-context.js';
 import { readFringe, describeFringe, FRINGE_PATCH_LIMIT } from '../../tools/jerk-daily/lib/fringe.mjs';
-import { JET_MOTION_FIELDS, TC_INK_FIELDS, FRINGE_FIELDS, jetMotionSummary } from './jet-motion.js';
+import { readGround, describeGround, GROUND_LIMIT } from '../../tools/jerk-daily/lib/jet-ground.mjs';
+import { JET_MOTION_FIELDS, TC_INK_FIELDS, FRINGE_FIELDS, GROUND_FIELDS, jetMotionSummary } from './jet-motion.js';
 import { interactionFromEpisodes, worstGrade } from './interaction.js';
 import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown } from './skip-breakdown.js';
 import { IMAGE_FIELDS, imageCoverage, GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3, sanitizeGeneratorMarks, sanitizeGhostShutter } from './stats-ingest.js';
@@ -1168,6 +1169,7 @@ export function episodesToCsv(episodes) {
     ...JET_MOTION_FIELDS.map(k => 'jetMotion.' + k),
     ...TC_INK_FIELDS.map(k => 'jetMotion.tcInk.' + k),
     ...FRINGE_FIELDS.map(k => 'jetMotion.fringe.' + k),
+    ...GROUND_FIELDS.map(k => 'jetMotion.ground.' + k),
     ...GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k),
     'ghostMovingFrames', 'ghostShutterFrames', 'imageSamples', 'imageSource', 'producer', 'clientIp', 'clientLocation',
   ];
@@ -1243,6 +1245,7 @@ export function episodesToCsv(episodes) {
       ...JET_MOTION_FIELDS.map(k => ep.jetMotion?.[k] ?? ''),
       ...TC_INK_FIELDS.map(k => ep.jetMotion?.tcInk?.[k] ?? ''),
       ...FRINGE_FIELDS.map(k => ep.jetMotion?.fringe?.[k] ?? ''),
+      ...GROUND_FIELDS.map(k => ep.jetMotion?.ground?.[k] ?? ''),
       ...GENERATOR_MARK_FIELDS.map(k => (ep.generatorMarks ?? ep.fidelity?.generatorMarks)?.[k] ?? ''),
       ep.ghostMovingFrames ?? '', ep.ghostShutterFrames ?? '',
       ep.imageSamples ?? '', ep.imageSource ?? '',
@@ -1635,6 +1638,8 @@ export function buildAgentReport({
         'jetMotion.pictureDeltaRuns': 'Fixed-camera runs with eight changing pairs and longest interval ≤1.25× shortest. pictureDeltaMedian and pictureDeltaPeak summarize mean absolute 8-bit RGB change per draw in the run with the largest peak minus median.',
         'jetMotion.fringe': 'The 16×16 tiles inspected before bloom (patches), tiles with repeated bright detail (ridges), and maximum luminance contrast (peak, out of 255). Missing coverage is unknown.',
         'sampled-scene-fringe': 'At least two tiles showed repeated bright detail with contrast of at least 8/255. Visibility and cause are unknown.',
+        'jetMotion.ground': 'Dark Glow Jets disc before bloom. Raised bursts have bright ink and a 15th percentile luma of at least 22/255 in at least eight of nine frames. Moving counts bursts with camera or wheel motion. Peak is the highest 15th percentile.',
+        'sampled-scene-raised-ground': 'At least two bursts show a lighter background. This can indicate low contrast or intentional dye.',
         'sampled-scene-pulse': 'A qualifying run peaked at ≥1 RGB level and ≥4× its median. One low-severity signal per episode. Visibility and cause are unknown.',
         'sampled-scene-repeat': 'At least four of eight sampled intervals held identical RGB values, with at least one change. This can occur even with regular frame timing.',
         gpuEstimatedSkips: 'Skips attributed to GPU work in both counts when there are no browser presentation times. This is part of the total. The viewer may see fewer skips.',
@@ -1914,6 +1919,7 @@ function visualPriority(ep) {
   const m = ep.metrics ?? ep;
   const d = ep.diagnostics ?? ep;
   if (readTcTabs(d.tcTabs)?.jumps > 0 || readFringe(d.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT) return 2;
+  if (readGround(d.jetMotion?.ground)?.raised >= GROUND_LIMIT) return 2;
   if (readCutBands(d.cutBands)?.jagged > 0 || surfaceAliasCounts(d).surfaceAliasRisks > 0) return 2;
   if (m.frames > 0 && sanitizeGeneratorMarks(m.generatorMarks ?? m.fidelity?.generatorMarks, m)?.empty > 0) return 2;
   return m.ghostMax >= 0.4 || [m.fidGrade, m.fidWorstGrade].some(g => g === 'soft' || g === 'blurry') ? 1 : 0;
@@ -1939,6 +1945,8 @@ function appendVisualMeasurements(lines, episodes = []) {
     if (readTcTabs(d.tcTabs)?.jumps) parts.push(describeTcTabs(d.tcTabs));
     const fringe = readFringe(d.jetMotion?.fringe);
     if (fringe?.ridges >= FRINGE_PATCH_LIMIT) parts.push(describeFringe(fringe));
+    const ground = readGround(d.jetMotion?.ground);
+    if (ground?.raised >= GROUND_LIMIT) parts.push(describeGround(ground));
     if (m.frames > 0 && m.generatorMarks?.empty > 0) {
       parts.push(`${m.generatorMarks.empty} of ${m.generatorMarks.samples} motion samples without generator draw commands`);
     }

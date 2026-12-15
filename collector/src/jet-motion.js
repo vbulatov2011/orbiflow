@@ -1,6 +1,7 @@
 // One active Jets window. Solver clocks and fixed-camera observations
 // can cover different parts of it, even if no frame was late.
 import { readFringe, describeFringe } from '../../tools/jerk-daily/lib/fringe.mjs';
+import { readGround, describeGround } from '../../tools/jerk-daily/lib/jet-ground.mjs';
 import { dyeExtras, dyeDetails } from '../../tools/jerk-daily/lib/jet-motion.mjs';
 const counts = ['frames', 'clockFrames', 'steps', 'childFrames', 'childSteps',
   'fixedFrames', 'pairs', 'unmatchedPairs', 'patches'];
@@ -11,6 +12,7 @@ const pictureCounts = ['picturePairs', 'pictureHeld', 'pictureMaxRun', 'pictureU
 const pictureFields = [...pictureCounts, 'pictureMs', 'pictureFixedMs',
   'pictureDeltaRuns', 'pictureDeltaMedian', 'pictureDeltaPeak'];
 export const FRINGE_FIELDS = ['patches', 'ridges', 'peak'];
+export const GROUND_FIELDS = ['bursts', 'raised', 'moving', 'raisedMoving', 'peak'];
 export const TC_INK_FIELDS = ['samples', 'pairs', 'error', 'peak', 'moving', 'moveError', 'stillError',
   'delayed', 'delayError', 'maxLag'];
 export const JET_MOTION_FIELDS = [...baseFields, ...pictureFields,
@@ -79,8 +81,9 @@ export function sanitizeJetMotion(m) {
   if (m.clockFrames > m.frames || m.childFrames > m.frames || m.fixedFrames > m.frames ||
       m.clockMs > m.wallMs || m.childClockMs > m.wallMs || m.pairs + m.unmatchedPairs > m.fixedFrames) return null;
   const fringe = readFringe(m.fringe);
+  const ground = readGround(m.ground);
   return { ...Object.fromEntries(baseFields.map(k => [k, m[k]])), ...dyeExtras(m), ...pictureSamples(m), ...tcSummary(m),
-    ...(fringe && { fringe }) };
+    ...(fringe && { fringe }), ...(ground && { ground }) };
 }
 
 // Significant figures keep a tiny positive advance distinct from zero.
@@ -98,6 +101,7 @@ export function jetMotionSummary(m) {
     simulation(m.clockFrames, m.clockMs, m.simMs, m.steps)];
   if (m.tcInk) parts.push(describeTc(m.tcInk));
   if (m.fringe) parts.push(describeFringe(m.fringe));
+  if (m.ground) parts.push(describeGround(m.ground));
   if (m.childFrames) parts.push('zoom solver ' + simulation(m.childFrames, m.childClockMs, m.childSimMs, m.childSteps));
   parts.push('fixed-camera dye ' + rate(m.travelPx * 1000, m.observedMs, m.pairs, 'CSS px/s') +
     ` (${m.fixedFrames} fixed frames, ${m.pairs} pairs over ${m.observedMs} ms, ${m.unmatchedPairs} unmatched, ${m.patches} patches)` + dyeDetails(m));

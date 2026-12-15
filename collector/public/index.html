@@ -2148,6 +2148,7 @@
       ...FEATURED_LABELS,
       ['tc-tab-jump', 'Time + Color tab jump'],
       ['sampled-scene-fringe', 'Bright two-pixel ridges'],
+      ['sampled-scene-raised-ground', 'Brighter Jets ground'],
       ['edge-color-band', 'Edge color reversal'],
       ['drag-cadence-jerk', 'Drag jerk'],
       ['wheel-cadence-jerk', 'Wheel jerk'],
@@ -2188,7 +2189,7 @@
 
     // Keep observed options when narrowing or switching views. The two
     // histories can share a kind but retain different events.
-    const detectorKinds = new Set([...FEATURED_LABELS.keys(), ...CADENCE_JERK_KINDS, 'tc-tab-jump', 'sampled-scene-fringe']);
+    const detectorKinds = new Set([...FEATURED_LABELS.keys(), ...CADENCE_JERK_KINDS, 'tc-tab-jump', 'sampled-scene-fringe', 'sampled-scene-raised-ground']);
     const popKinds = new Set(POP_LABELS.keys());
 
     function popBadges(causes = {}) {
@@ -2208,7 +2209,7 @@
       if (k === 'cold-start-hitch' || k === 'view-switch-stall' || k === 'visual-stall') return 'badge-hitch';
       if (k === 'tab-return-reload' || k === 'tab-return') return 'badge-reload';
       if (k === 'play-dir-flip' || k === 'pan-drift') return 'badge-nav';
-      if (k === 'sampled-scene-fringe' || k === 'surface-alias-risk' || k === 'surface-faceting' || k === 'cut-band-jagged') return 'badge-warn';
+      if (k === 'sampled-scene-fringe' || k === 'sampled-scene-raised-ground' || k === 'surface-alias-risk' || k === 'surface-faceting' || k === 'cut-band-jagged') return 'badge-warn';
       if (k === 'generator-ghosting' || k === 'moderate-ghosting' || k === 'severe-ghosting') return 'badge-ghost';
       if (VISUAL_LABELS.has(k)) return 'badge-render-bug';
       return 'badge-anom';
@@ -2272,6 +2273,10 @@
       const fringe = fringeReading(d.jetMotion ?? ep.jetMotion);
       if (fringe?.ridges >= 2 && !alerted('sampled-scene-fringe')) {
         badges.push(`Bright two-pixel ridges · ${fmtNum(fringe.ridges)}/${fmtNum(fringe.patches)} tiles`);
+      }
+      const ground = groundReading(d.jetMotion ?? ep.jetMotion);
+      if (ground?.raised >= 2 && !alerted('sampled-scene-raised-ground')) {
+        badges.push(`Brighter Jets ground · ${fmtNum(ground.raised)}/${fmtNum(ground.bursts)} bursts`);
       }
       if (positive(bands?.jagged) && positive(bands.checked) && bands.jagged <= bands.checked &&
           !alerted('cut-band-jagged')) {
@@ -3615,6 +3620,17 @@
       return m.fringe;
     }
 
+    // Match readGround in jet-ground.mjs before displaying either camera subset.
+    function groundReading(m) {
+      if (m?.v !== 1 || !m.ground) return null;
+      const { bursts, raised, moving, raisedMoving, peak } = m.ground;
+      if (![bursts, raised, moving, raisedMoving, peak].every(x => Number.isSafeInteger(x) && x >= 0) ||
+          !bursts || bursts > 100000 || raised > bursts || moving > bursts ||
+          raisedMoving > Math.min(moving, raised) || raised - raisedMoving > bursts - moving ||
+          peak > 255 || (raised && peak < 22)) return null;
+      return m.ground;
+    }
+
     function renderJetMotion(ep) {
       const m = ep.diagnostics?.jetMotion || ep.jetMotion;
       if (m?.v !== 1) return ['jets', 'fluid'].includes(ep.print)
@@ -3631,6 +3647,7 @@
         <div><strong>${label}</strong> · ${rate((pairs - held) * 1000, ms, pairs, 'changes/s')}
           ${pairs > 0 ? `<div class="muted">${esc(held)}/${esc(pairs)} held over ${esc(ms)} ms</div>` : ''}</div>`;
       const fringe = fringeReading(m);
+      const g = groundReading(m);
       const pictures = m.picturePairs == null ? '<div>Rendered scene unmeasured.</div>' : `
         ${scene('Sampled scene before bloom', m.picturePairs, m.pictureHeld, m.pictureMs)}
         <div>${m.picturePairs ? `Longest hold · ${esc(m.pictureMaxRun)} interval${m.pictureMaxRun === 1 ? '' : 's'} · ` : ''}
@@ -3655,6 +3672,11 @@
           ${reads ? `<div class="muted">${m.dyeReads}/${m.dyeRequests} dye reads returned by capture</div>` : ''}
           <div class="muted">${esc(m.fixedFrames)} fixed frames · ${esc(m.pairs)} pairs over ${esc(m.observedMs)} ms · ${esc(m.unmatchedPairs)} unmatched · ${esc(m.patches)} patches</div></div>
         ${pictures}
+        ${g ? `<div id="inspector-jet-ground"><strong>Brighter Jets ground before bloom</strong> · ${g.raised}/${g.bursts} bursts
+          ${g.moving ? `<div>Moving view · ${g.raisedMoving}/${g.moving}</div>` : ''}
+          ${g.moving < g.bursts ? `<div>Still view · ${g.raised - g.raisedMoving}/${g.bursts - g.moving}</div>` : ''}
+          <div>Peak 15th-percentile luma · ${g.peak}/255</div>
+          <div class="muted">In a flagged burst, at least eight of nine frames have bright ink and a 15th-percentile luma of 22/255 or more. Dense dye can also cause this.</div></div>` : ''}
         ${fringe ? `<div id="inspector-fringe"><strong>Bright two-pixel ridges before bloom</strong> · ${fringe.ridges}/${fringe.patches} patches · peak contrast ${fringe.peak}/255
           <div class="muted">Each patch covers 16×16 scene pixels. Visibility and cause are unknown.</div></div>` : ''}
       </section>`;
@@ -4438,6 +4460,7 @@
           if (kind === 'visual-stall') parts.push('The camera stopped while frame callbacks continued');
           if (kind === 'draw-gap') parts.push('Draw interval exceeded two target periods');
           if (kind === 'sampled-scene-fringe') parts.push('At least two tiles before bloom showed repeated bright detail. Visibility and cause are unknown.');
+          if (kind === 'sampled-scene-raised-ground') parts.push('Dark Glow Jets showed a brighter ground before bloom. Check for low contrast or dense dye.');
           if (kind === 'sampled-scene-repeat') parts.push('At least four of eight intervals repeated the sampled RGB values');
           if (kind === 'sampled-scene-pulse') parts.push('Fixed-camera change peaked at one RGB level or more and at least four times the median');
           if (pop && pop.kind !== kind) parts.push(`pop=${pop.kind}`);
@@ -4459,6 +4482,8 @@
             else if (ak === 'leakScore') parts.push(`exposure risk ${av}`);
             else if (kind === 'sampled-scene-fringe' && ak === 'score') parts.push(`peak contrast ${av}/255`);
             else if (kind === 'sampled-scene-fringe' && ak === 'thresh') parts.push(`threshold ${av}/255`);
+            else if (kind === 'sampled-scene-raised-ground' && ak === 'score') parts.push(`${av} flagged bursts`);
+            else if (kind === 'sampled-scene-raised-ground' && ak === 'thresh') parts.push(`threshold ${av} bursts`);
             else if (kind === 'draw-gap' && ak === 'durationMs') parts.push(`interval ${av} ms`);
             else if (kind === 'draw-gap' && ak === 'thresh') parts.push(`threshold ${av} ms`);
             else if (kind === 'draw-gap' && ak === 'score' && an.durationMs === av) continue;

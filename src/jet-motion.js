@@ -3,11 +3,51 @@
 // Two looks at the same sixteen patches, separated by about 100 ms, use
 // one coordinate system (CSS pixels). No pixel data leaves the page.
 import { FRINGE_CONTRAST, FRINGE_PATCH_LIMIT } from '../tools/jerk-daily/lib/fringe.mjs';
+import { GROUND_LIMIT, GROUND_LUMA } from '../tools/jerk-daily/lib/jet-ground.mjs';
 export const PATCH_COUNT = 16, SIDE = 16, LOOK_BYTES = PATCH_COUNT * SIDE * SIDE;
 // A burst spans two whole cycles when the picture advances only on
 // every fourth draw. Nine 16 by 16 RGB samples share one async read.
 export const PICTURE_COUNT = 9, PICTURE_BYTES = 16 * 16 * 4;
 const isPulse = (peak, typical) => peak >= 1 && peak >= 4 * typical;
+
+// fidelity-gl samples a square 90% of the short side. Keep the 120
+// points inside a 35% radius. No rim, exterior or additional readback.
+const interior = [];
+for (let i = 0; i < 256; i++) {
+  const r2 = (i % 16 - 7.5) ** 2 + (Math.floor(i / 16) - 7.5) ** 2;
+  if (r2 * (0.9 / 16) ** 2 <= 0.35 ** 2) interior.push(i * 4);
+}
+
+function sampleGround(m, frames, pixels) {
+  if (!frames.every(f => f.ground)) return false;
+  const moving = frames.some(f => f.ground === 'moving');
+  const bins = new Uint8Array(256);
+  let raised = 0, peak = 0;
+  for (let f = 0; f < PICTURE_COUNT; f++) {
+    bins.fill(0);
+    let bright = 0;
+    for (const offset of interior) {
+      const i = f * PICTURE_BYTES + offset;
+      const luma = Math.round(0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2]);
+      bins[luma]++;
+    }
+    // The 18th darkest sample. Require bright ink in the same frame
+    // so a uniform clear, loading screen or flat fill cannot fire.
+    let k = 0, count = bins[0];
+    while (count < 18 && k < 255) count += bins[++k];
+    for (let i = Math.max(110, k + 30); i < 256 && bright < 3; i++) bright += bins[i];
+    peak = Math.max(peak, k);
+    if (k >= GROUND_LUMA && bright >= 3) raised++;
+  }
+  const g = m.ground ??= { bursts: 0, raised: 0, moving: 0, raisedMoving: 0, peak: 0 };
+  g.bursts++;
+  if (moving) g.moving++;
+  g.peak = Math.max(g.peak, peak);
+  if (raised < 8) return false;
+  g.raised++;
+  if (moving) g.raisedMoving++;
+  return g.raised === GROUND_LIMIT;
+}
 
 function comparePictures(m, frames, pixels) {
   if (pixels.length < PICTURE_COUNT * PICTURE_BYTES) return;
@@ -223,7 +263,7 @@ export function createJetMotion({ emit, tc } = {}) {
   }
   // Unlike the dye measurement this also observes a moving camera. A
   // missed draw, resize, context loss or reset invalidates the sequence.
-  function picture(t, fixed, w, h, magnified = false) {
+  function picture(t, fixed, w, h, magnified = false, ground = null) {
     const m = window;
     if (!m || t !== last || !(Math.min(w, h) >= 96)) { burst = null; return null; }
     if (burst && (burst.w !== w || burst.h !== h || burst.frame + 1 !== m.frames ||
@@ -236,11 +276,14 @@ export function createJetMotion({ emit, tc } = {}) {
     const b = burst, index = b.frames.length;
     b.t = t; b.frame = m.frames;
     const inspect = magnified && Math.min(w, h) >= 320;
-    b.frames.push({ t, fixed: !!fixed, inspect });
+    b.frames.push({ t, fixed: !!fixed, inspect, ground });
     if (index + 1 === PICTURE_COUNT) burst = null;
     tile = tile % 4096 + 1;
     return { index, tile: inspect ? tile : 0, sequence: b, receive(pixels) {
       if (window !== m || index + 1 !== PICTURE_COUNT || pixels.length < PICTURE_COUNT * PICTURE_BYTES) return;
+      if (sampleGround(m, b.frames, pixels)) {
+        emit?.('sampled-scene-raised-ground', { t, score: m.ground.raised, thresh: GROUND_LIMIT, severity: 'low', source: 'scene' });
+      }
       if (b.frames.every(f => f.inspect)) {
         const fringe = m.fringe ??= { patches: 0, ridges: 0, peak: 0 };
         for (let i = 3; i < PICTURE_COUNT * PICTURE_BYTES; i += 4) {
@@ -266,6 +309,7 @@ export function createJetMotion({ emit, tc } = {}) {
     if (!window) return null;
     const m = { ...window };
     if (m.fringe) m.fringe = { ...m.fringe };
+    if (m.ground) m.ground = { ...m.ground };
     if (m.pairs) m.travelPct = Math.round(m.travelPct * 1e6) / 1e6;
     const ink = tc?.snapshot();
     if (ink) m.tcInk = ink;

@@ -4,6 +4,51 @@ import { createJetMotion, dyeShift, LOOK_BYTES, SIDE, PATCH_COUNT, PICTURE_BYTES
 import { reportDetector } from './support/visual-report.js';
 import { returnMeasurement } from '../tools/jerk-daily/lib/return-reading.mjs';
 import { sanitizeJetMotion } from '../collector/src/jet-motion.js';
+import { hasVisualWarning } from '../src/skip-log-history.js';
+
+// All nine samples must show the same eligible pane. Exercise a clean
+// ground, a clear screen, bright ink on haze, and mixed coverage.
+test('Glow measures the disc interior during movement and at rest using existing pictures', () => {
+  const events = [], m = createJetMotion({ emit: (kind, detail) => events.push({ kind, ...detail }) });
+  let time = 0;
+  function send(tone, { moving = false, incomplete = false, bright = true, count = 9 } = {}) {
+    const bytes = new Uint8Array(PICTURE_COUNT * PICTURE_BYTES);
+    let pic;
+    for (let i = 0; i < PICTURE_COUNT; i++) {
+      const t = time + i * 16;
+      m.frame(t, 'hyperbolic', !moving, 800, 600, true);
+      pic = m.picture(t, !moving, 800, 600, false, incomplete && i === 1 ? null : moving ? 'moving' : 'still');
+      for (let j = 0; j < 256; j++) {
+        const x = j % 16 - 7.5, y = Math.floor(j / 16) - 7.5;
+        const l = x * x + y * y > 39 ? 0 : bright && Math.abs(y) < 1 ? 160 : i < count ? tone : 13;
+        const k = i * PICTURE_BYTES + j * 4;
+        bytes.fill(l, k, k + 3);
+      }
+    }
+    time += 1100;
+    pic.receive(bytes);
+  }
+  send(40, { incomplete: true });
+  assert.equal(m.snapshot().ground, undefined);
+  send(13);
+  send(21, { moving: true });
+  send(24, { count: 7 });
+  send(26, { bright: false });
+  send(22, { moving: true, count: 8 });
+  const first = m.snapshot();
+  assert.deepEqual(first.ground, { bursts: 5, raised: 1, moving: 2, raisedMoving: 1, peak: 26 });
+  assert.equal(hasVisualWarning({ frames: 45, jetMotion: first }), false);
+  send(32);
+  send(28, { moving: true });
+  const next = m.snapshot();
+  assert.deepEqual(next.ground, { bursts: 7, raised: 3, moving: 3, raisedMoving: 2, peak: 32 });
+  assert.equal(hasVisualWarning({ frames: 63, jetMotion: next }), true);
+  assert.equal(first.ground.raised, 1);
+  assert.equal(events.filter(e => e.kind === 'sampled-scene-raised-ground' && e.score === 2).length, 1);
+  assert.deepEqual(sanitizeJetMotion(next).ground, next.ground);
+  m.reset();
+  assert.equal(m.snapshot(), null);
+});
 
 function burst(m, { start = 0, stride = 1, skip = -1, change = -1, solver = 'sphere', moving = 0 } = {}) {
   const bytes = new Uint8Array(PICTURE_BYTES * PICTURE_COUNT);

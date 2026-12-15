@@ -861,10 +861,14 @@ export function createPageFidelity(deps) {
         const sample = jets.frame(t, solver, fixed, box?.width, box?.height,
           !!fm?.childActive && fm.childBlend > 0, fluid.getStepClock?.());
         if (sample && fidelity.sampleDye(sceneTex, fm.wPx, fm.hPx, sample)) scheduleFidelityReadback();
-        const picture = jets.picture(t, fixed, sceneTex && fm.wPx, sceneTex && fm.hPx, patZoom >= 1.25);
+        const moving = !!(fstate.didMove || slidingNow || fidZoomingNow || disc.moving() || wheelActiveNow || stepPxCombined >= 0.01);
+        const ground = shown2Now && isHyperbolicDisc && discMask?.[2] === 1 &&
+          Math.max(discMask[0], discMask[1]) >= 0.36 && !dimensionsChanged && !hadQualityTransition &&
+          fluid.isJetsOn?.() && fluid.getJetsLook?.() === 'glow' && isDark() && !paintMode() &&
+          (moving ? 'moving' : fixed ? 'still' : null);
+        const picture = jets.picture(t, fixed, sceneTex && fm.wPx, sceneTex && fm.hPx, patZoom >= 1.25, ground);
         if (picture && fidelity.sampleDye(sceneTex, fm.wPx, fm.hPx, picture)) scheduleFidelityReadback();
         if (tcDye && fm?.wPx > 0 && fm?.hPx > 0) {
-          const moving = !!(fstate.didMove || slidingNow || fidZoomingNow || disc.moving() || wheelActiveNow || stepPxCombined >= 0.01);
           const ink = jets.tc.request(t, tcDye, moving);
           if (ink) {
             fidelity.sampleDye(tcDye.tex, fm.wPx, fm.hPx, ink);

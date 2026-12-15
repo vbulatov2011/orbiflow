@@ -7,6 +7,7 @@ import { fringeReading, handleAlert, matchingPops, tabReading, visibleReading, V
 import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
+import { groundReading } from './jets-background.mjs';
 import { surfaceAliasCounts, describeAliasCrops } from './surface-alias.mjs';
 import { slimPresentation, timingEvidence } from './presentation.mjs';
 import { describeClock, frameClockOf, lateStarts } from './frame-clock.mjs';
@@ -21,6 +22,7 @@ const alerts = new Map(Object.entries({
   'blank-screen': 'Blank picture', 'content-vanished': 'Loss of contrast',
   'partial-blank': 'Partly blank picture', 'white-swath': 'White strip',
   'sampled-scene-fringe': 'Repeated bright detail before bloom',
+  'sampled-scene-raised-ground': 'Low contrast in dark Glow Jets',
   'sampled-scene-pulse': 'Brightness pulse in sampled images',
   'sampled-scene-repeat': 'Repeated image samples', 'visual-stall': 'Picture held still',
   'center-seam': 'Seam in the picture', 'border-stray-ink': 'Stray ink at the edge',
@@ -110,6 +112,11 @@ function signals(e) {
     kinds.add('sampled-scene-fringe');
     detailOf('sampled-scene-fringe', fringe.detail);
   } else kinds.delete('sampled-scene-fringe');
+  const ground = groundReading(e);
+  if (ground?.signal) {
+    kinds.add('sampled-scene-raised-ground');
+    detailOf('sampled-scene-raised-ground', ground.detail);
+  } else kinds.delete('sampled-scene-raised-ground');
   // A settled outline can be measured even on a zero-frame flush.
   const bands = readCutBands(e.cutBands);
   if (bands?.jagged) add('Jagged cut', describeCutBands(bands), 'cut-band-jagged');

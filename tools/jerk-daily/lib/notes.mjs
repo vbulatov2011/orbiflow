@@ -31,7 +31,7 @@ import { param, sameSurface, surfaceGroup, surfaceOf, surfaceOnly, surfaceLabel 
 import { dyeExtras, jetRates } from './jet-motion.mjs';
 import { generatorReading } from './generator-marks.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe, describeFringe } from './fringe.mjs';
-import { backgroundReading } from './jets-background.mjs';
+import { backgroundReading, groundReading } from './jets-background.mjs';
 
 // A sibling part that may not be written yet (lib/baselines.mjs, lib/builds.mjs): its module, or null while its file is
 // not there. Any other failure, a missing import inside it included, is thrown.
@@ -411,7 +411,7 @@ const TC_CONTEXT = /\btime(?:\s*(?:\+|and)\s*colou?r|[- ](?:delay|offset|shift)s
 const SEAM_WORDS = /\bnoisy (?:edges?|lines?|pixels?|picture|image|rendering)\b|\b(?:render\w*|picture|image|pixels?|edges?)\b[^.]{0,60}?\bnoisy\b|\bdirt(?:y|iness)\b|\bstray\b|\bweird (?:stripes|circles|dots|lines)\b|\bbreaks? in (?:the )?(?:rendering|diagram|pattern)\b|\bobvious breaks?\b|\bseams?\b|\bblack holes?\b|\bsome dots\b/i;
 const RULES = [
   R('visual', 'jets-fringe', 3, /\b(?:fringing|(?:bright|white) fringes?)\b/gi),
-  R('visual', 'jets-background', 3, /\b(?:never|doesn't|don't|won't|does not|do not|will not) (?:quite |really |ever )?(?:turn|go|become|get) (?:exactly |fully |completely |truly |pure )*black\b|\b(?:background|ground) (?:isn't|is not|never is) (?:quite |really |exactly |fully |completely |truly |pure )*black\b/gi),
+  R('visual', 'jets-background', 3, /\b(?:never|doesn't|don't|won't|does not|do not|will not) (?:quite |really |ever )?(?:turn|go|become|get) (?:exactly |fully |completely |truly |pure )*black\b|\b(?:background|ground) (?:isn't|is not|never is) (?:quite |really |exactly |fully |completely |truly |pure )*black\b|\b(?:low[- ]contrast|washed[- ]out|gr[ae]y) instead of (?:pure )?black\b/gi),
   // jerk: the motion is not smooth, what the skip counter is for
   R('jerk', 'skips', 3, /\bskip(?:s|ping|ped|py)?\b/gi),
   R('jerk', 'jerk', 3, /\bjerk(?:s|y|ier|iness|ed|ing)?\b/gi),
@@ -2151,7 +2151,7 @@ function judge(c, ctx) {
     const e = ctx.best;
     const reading = jetReadingVisible(e) && (!c.actHint || matchesAction(e, c)) &&
       distance(e, ctx.t, config) <= 30000 && backgroundReading(e);
-    return { caught: 'no', why: reading ? `Episode ${e.id} · ${reading}.`
+    return { caught: reading && groundReading(e)?.signal && !c.meterMissedClaim ? 'partly' : 'no', why: reading ? `Episode ${e.id} · ${reading}.`
       : 'No matching Jets brightness sample. Skips, ghosts and blank-screen alerts cannot identify the background shade.' };
   }
   if (sym.has('generator-visibility')) {
@@ -2721,6 +2721,12 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       const pin = n.pin;
       const matches = pin && Number.isSafeInteger(pin.id) && pin.id > 0 ? eps.filter(e => e.id === pin.id) : [];
       const e = matches.length === 1 && matches[0];
+      // A wheel pan turns the disc. Only a pinned screenshot with its
+      // matching camera position can identify that particular gesture.
+      if (c.actHint === 'rotate' && c.symptoms.includes('jets-background') && e?.act === 'wheel' &&
+          e.print === 'jets' && e.chart === 'disc' && !e.jetsZoomChanged && !e.wheelTiming?.some(w => w.route === 'zoom') &&
+          param(e.url, 'v') && param(e.url, 'v') === param(n.text.match(/#k=[^\s)\]]+/)?.[0]?.replace(/[.,]+$/, ''), 'v'))
+        c.actHint = base.hints.act = 'wheel';
       if (!e || !/^[a-f0-9]{7,40}$/.test(pin.build) || e.build !== pin.build || e.app !== 'orbiflow' ||
           (e.pageKey && e.pageKey !== 'orbiflow') ||
           !isHis(e, config) || e.host === 'local' || e.surfaceMixed || telemetry.countedSkips(e, config).whole ||

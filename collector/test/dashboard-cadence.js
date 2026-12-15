@@ -23,6 +23,8 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     fixedFrames: 22, pairs: 3, unmatchedPairs: 2, observedMs: 250, travelPx: 5, patches: 36 };
   const quiet = { ...base, skips: 0, skipRuns: 0, lostPictures: 0, pops: 0, anomalyCount: 0 };
   const tabSwitches = { checked: 2, jumps: 1, maxPx: 33 };
+  const glow = { ...quiet, sig: '3333', chart: 'disc', print: 'jets', primaryAction: 'wheel',
+    jetMotion: { ...motion, solver: 'hyperbolic', ground: { bursts: 4, raised: 2, moving: 3, raisedMoving: 2, peak: 27 } } };
   const surface = {
     cutBands: { jagged: 2, checked: 5, jaggedEnds: 1, handleEnds: 2, maxPx: 0.7 },
     surfaceAliasQueued: 4, surfaceAliasChecks: 3, surfaceAliasRisks: 1,
@@ -111,6 +113,9 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...quiet, id: 230, primaryAction: 'tc-tab', frames: 0, tcTabs: tabSwitches, anomalyCount: 1,
       anomalies: [{ tRelMs: 10, kind: 'tc-tab-jump', severity: 'medium', source: 'tc-tabs', offsetPx: -33, score: 33, thresh: 1 }] },
     { ...quiet, id: 231, primaryAction: 'tc-tab', frames: 0, tcTabs: tabSwitches, anomalyCount: 1, anomalies: [] },
+    { ...glow, id: 232 },
+    { ...glow, id: 233, anomalyCount: 1,
+      anomalies: [{ tRelMs: 2200, kind: 'sampled-scene-raised-ground', severity: 'low', source: 'scene', score: 2, thresh: 2 }] },
     { ...base, id: 217, skips: 0, verySlowFrames: 1, intervalWorstMs: 42, longDrawGap: true,
       anomalyCount: 1, anomalies: [{ tRelMs: 500, kind: 'draw-gap', severity: 'low',
         durationMs: 42, score: 42, thresh: 33.333, source: 'pane' }] },
@@ -202,6 +207,9 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     assert.match(await risk(211).textContent(), /3 \/ 10Partial · peak 0\.75/);
     assert.equal(await risk(211).evaluate(el => el.previousElementSibling.textContent.trim()), '1');
     const jetPanel = page.locator('#inspector-jet-motion');
+    assert.deepEqual(await row(232).locator('.sample-badge').allTextContents(), ['Brighter Jets ground · 2/4 bursts']);
+    assert.equal(await row(233).locator('.sample-badge').count(), 0);
+    assert.match(await row(233).textContent(), /1 Brighter Jets ground/);
     const ink = jetPanel.locator('#inspector-tc-ink');
     await open(18824);
     assert.match(await jetPanel.textContent(), /Unmeasured in this episode/);
@@ -210,6 +218,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     assert.equal(await row(216).locator('.sample-badge').count(), 0);
     assert.match(await row(216).textContent(), /1 Bright two-pixel ridges/);
     await open(214);
+    assert.equal(await jetPanel.locator('#inspector-jet-ground').count(), 0);
     assert.equal(await jetPanel.locator('#inspector-fringe').count(), 0);
     assert.equal(await ink.count(), 0);
     assert.equal((await jetPanel.textContent()).match(/Unmeasured/g)?.length, 3);
@@ -241,6 +250,12 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await close();
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      await open(233);
+      const ground = jetPanel.locator('#inspector-jet-ground');
+      await checkFits(ground);
+      assert.match(await ground.textContent(), /2\/4 bursts\s*Moving view · 2\/3\s*Still view · 0\/1\s*Peak 15th-percentile luma · 27\/255/);
+      await ground.screenshot({ path: path.join(screenshotDir, 'jet-ground-' + profile.id + '.png') });
+      await close();
       await open(230);
       const tabs = page.locator('#inspector-tc-tabs');
       assert.match(await tabs.textContent(), /1 of 2 switches shifted vertically over 1 CSS px\s*Max 33 CSS px/);

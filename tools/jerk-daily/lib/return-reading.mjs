@@ -7,7 +7,7 @@ import {
 } from './notes.mjs';
 import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
 import { panReading } from './pan-drift.mjs';
-import { backgroundReading, sameBackground } from './jets-background.mjs';
+import { backgroundReading, groundReading, sameBackground } from './jets-background.mjs';
 import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
 import { dragSubmission } from './telemetry.mjs';
@@ -174,7 +174,7 @@ function* probesFor(n, original, gesture) {
       if (n.episodeId == null || n.episodeId !== original?.id || !jetReadingVisible(e) ||
           (e !== original && !sameBackground(original, e))) return;
       const detail = backgroundReading(e);
-      if (detail) return { detail };
+      if (detail) return { detail, signal: !!groundReading(e)?.signal };
     },
   };
   if (has('drift')) {

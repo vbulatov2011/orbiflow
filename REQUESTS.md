@@ -19030,3 +19030,29 @@ runs covered thirteen skips. Its 21 late starts cannot be added to them.
   renewed approval for scheduled device runs.
 
 **Waiting for his look** in the [private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes) on the M5, M4 iPad and Pixel 10 at the linked views.
+
+## Tue 15 Dec 2026 · n-1215-125122-1 · Hub #238 · Low contrast after a fast turn in 3333 Jets
+
+<!-- orbiflow-report visual 2026-12-15T12:51:22-08:00 20703 f1ea175 -->
+> I just rotated it quickly in https://spacesheep.dev/@yaroslavvb/orbiflow#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-1.0500363749_1.2537067821_1.402609975 And I get this weird-looking low contrast instead of black. Can you troubleshoot this?
+
+**Telemetry.** The screenshot time falls in Spacesheep episode 20703 on
+M5 Chrome, build `f1ea175`. Its last camera position matches the link.
+The trace records a trackpad pan of 103 wheel events over 1.85 s. The
+full recording had 322 frames, one skip and one pop. A simultaneous
+ambient visit to GitHub Pages is a different tab. The browser reported
+no long tasks and a maximum timer delay of 1.3 ms. CPU pressure was
+unavailable. The last sampled mean brightness was 0.189, then 0.195
+on the following idle visit. Neither the ghost warning nor 0% below
+the old 0.03 threshold distinguishes the wash from ordinary dark ground.
+The unpainted ground itself is about 0.05. Replay with
+`node tools/repro-episode.mjs 20703`. A replay opens a new simulation
+and does not restore every drop of dye.
+
+**Class.** A thin tint can accumulate even between bright plumes in
+Glow Jets. Measure dark Glow discs at rest and in motion before the
+screen glow is applied. Reuse each nine-frame scene sample, counting
+only complete bursts over the interior. The 15th percentile must reach
+22/255 with distinct bright ink in eight frames. Two such bursts raise
+a warning. Naturally dense ink can do that too. The old visit has no
+such reading, so the screenshot remains the evidence.
