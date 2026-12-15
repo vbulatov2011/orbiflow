@@ -7,6 +7,7 @@
 import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, newQuality, sessionKey } from './interaction.mjs';
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, sessionKey, watched } from './interaction.mjs';
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
+import { panFields, countPan } from './pan-drift.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { dayBounds, dayOf, pacific, expandHome } from './day.mjs';
@@ -505,6 +506,7 @@ export function slim(raw, config) {
     devModel: str(r.devModel) || deviceModelOf(r, devKey),
     browser: browserOf(r),
     ...(loadContext ? { loadContext } : {}),
+    ...panFields(r),
     vp: viewportOf(r),
     dpr: dprOf(r),
     gpu: gpuTextOf(r),
@@ -1067,6 +1069,8 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
       part.episodes++; part.frames += frames; part.skips += counted;
       addSlowness(b.slow, ep, config);
       countLoad(b, ep, frames, counted, pops);
+      // Projection error is independent of skip basis and view popularity.
+      countPan(d, ep, view);
       const model = str(ep.devModel) || deviceModelOf(ep, devKey);
       if (model) {
         const ms = b.models.get(model) || newSide();
@@ -1096,6 +1100,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
     if (att && pd.slow) {
       addSlowness(pd.slow, ep, config);
       countLoad(pd, ep, frames, counted, pops);
+      countPan(pd, ep, view);
       b.views.set(view, pd); // worstViews and the grid use the very same attended sample
     }
     if (better(ep, counted, pd.best)) pd.best = { skips: counted, frames, url: ep.url || '' };
@@ -1139,6 +1144,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
       per1k: attended.per1k, allPer1k: per1k(d.skips, d.frames),
       basis, attended, unattended, attendedSplit, attendedQuality: B.quality, otherBasis,
       ...loadFields(B, per1k),
+      ...(d.panDrift ? { panDrift: d.panDrift } : {}),
       ...(slowness ? { slowness } : {}),
       ...(byModel ? { byModel } : {}),
       // how long the two halves drew (the sum of their episodes' durations), for "left running … over 34.6 h"
@@ -1165,6 +1171,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
       if (!pd) continue;
       const cell = { episodes: pd.episodes, frames: pd.frames, skips: pd.skips, per1k: per1k(pd.skips, pd.frames),
         pops: pd.pops, popsPer1k: per1k(pd.pops, pd.frames), url: pd.best?.url || '', basis, ...loadFields(pd, per1k) };
+      if (pd.panDrift) cell.panDrift = pd.panDrift;
       const cs = slownessOut(pd.slow);
       if (cs) cell.slowness = cs;
       const un = va.get(`${k}\u0000${basis}\u0000un`);

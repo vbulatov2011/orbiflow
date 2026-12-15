@@ -148,8 +148,10 @@ function makeMockStore() {
         { tRelMs: 3560, kind: 'surface-alias-risk', severity: 'medium', aliasTeeth: 6, aliasPeriodPx: 7.5, aliasContrast: 68 },
         { tRelMs: 3640, kind: 'disc-rim-gap', severity: 'high', source: 'clocks',
           gapPx: 3.25, restGapPx: 0.5, arcFraction: 0.625, samples: 64, drsScale: 0.75 },
+        { tRelMs: 3880, kind: 'pan-drift', severity: 'medium', source: 'wheel',
+          driftPx: 5, dxPx: -3, dyPx: 4, samples: 4 },
       ],
-      anomalyCount: 16,
+      anomalyCount: 17,
       tierMin: 1,
       tierMax: 2,
       tierChanges: 1,
@@ -181,6 +183,8 @@ function makeMockStore() {
         { tRelMs: 2800, kind: 'quality-switch', score: 0.11, thresh: 0.12, dL: 0.03, dHF: 0.05, dFine: 0.08, speedPx: 9.0, ppt: 1.95, reason: 'below-threshold' },
       ],
       diagnostics: {
+        panDrift: { v: 1, samples: 12, wheelSamples: 8, skipped: 3, flagged: 1,
+          maxErrorPx: 5, maxDxPx: -3, maxDyPx: 4 },
         longTaskCount: 1,
         maxLongTaskMs: 88.4,
         loadContext: { v: 1, logicalCores: 8, memoryGiB: 8, cpuStatus: 'observed', cpuPeak: 'serious',
@@ -280,6 +284,8 @@ function makeMockStore() {
         { op: 'drag', t: 900, dt: 480, x0: 0.42, y0: 0.51, x1: 0.68, y1: 0.34, flick: true },
         { op: 'paint', t: 1500, dt: 180, x0: 0.2, y0: 0.3, x1: 0.6, y1: 0.5, ptr: 'touch', brushPx: 22.5, ink: '#ff0080' },
         { op: 'play', t: 2600, dt: 0, to: 'on', v: 0.14, dirDeg: -42.5 },
+        { op: 'wheel', t: 3740, dt: 120, dx: -6, dy: 4, events: 6,
+          wheelPath: [[0, -4, 0], [60, -2, 2], [120, 0, 2]], wheelTruncated: true },
         { op: 'zoom', t: 2950, dt: 220, dx: 0, dy: -140, x: 0.5, y: 0.5, kind: 'mouse', routed: 'zoom', from: 1.0, to: 2.1, firstFrameMs: 42.5, events: 6, maxGapMs: 51.0 },
       ],
       reproSteps: [
@@ -362,6 +368,7 @@ function makeMockStore() {
     },
     {
       id: 103,
+      diagnostics: { panDrift: { v: 1, samples: 0, wheelSamples: 0, skipped: 3, flagged: 0 } },
       ts: now - 38 * 60_000,
       receivedAt: now - 37.9 * 60_000,
       durationMs: 5100,
@@ -501,6 +508,8 @@ function makeMockStore() {
   const orbiflowEpisodes = [{
     ...episodes[3],
     id: 105,
+    diagnostics: { panDrift: { v: 1, samples: 6, wheelSamples: 0, skipped: 0, flagged: 0,
+      maxErrorPx: 0, maxDxPx: 0, maxDyPx: 0 } },
     ts: now - 50 * 60_000,
     receivedAt: now - 49.9 * 60_000,
     host: 'spacesheep',
@@ -1054,7 +1063,7 @@ async function run() {
       else list.sort((a, b) => b.ts - a.ts);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       const episodes = u.searchParams.get('compact') === '1'
-        ? list.map(({ diagnostics: d, ...ep }) => ({ ...ep, ui: d?.ui, loadContext: d?.loadContext,
+        ? list.map(({ diagnostics: d, ...ep }) => ({ ...ep, ui: d?.ui, loadContext: d?.loadContext, panDrift: d?.panDrift,
           longTasks: d?.longTaskCount, maxLongTaskMs: d?.maxLongTaskMs }))
         : list;
       res.end(JSON.stringify({ total: list.length, limit: 100, offset: 0, episodes }));
@@ -1190,9 +1199,9 @@ async function run() {
     const opsSubText = await page.textContent('#kpi-ops-sub');
     assert.ok(opsSubText.includes('2@60Hz') && opsSubText.includes('1@120Hz') && opsSubText.includes('1@other'), `KPI ops sub must show 60/120/other Hz split: ${opsSubText}`);
     assert.ok((await page.textContent('#kpi-ghost')).includes('0.78 (severe)'));
-    assert.equal(await page.textContent('#kpi-anomalies'), '17');
+    assert.equal(await page.textContent('#kpi-anomalies'), '18');
     const anomalySummary = await page.textContent('#kpi-anomalies-sub');
-    for (const label of ['1 Play freeze', '1 Surface aliasing risk', '1 Disc rim gap', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop', '1 Zoom jerk']) {
+    for (const label of ['1 Play freeze', '1 Surface aliasing risk', '1 Disc rim gap', '1 Pan drift', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop', '1 Zoom jerk']) {
       assert.ok(anomalySummary.includes(label), `Overview omits ${label}`);
     }
     assert.ok((await page.textContent('#kpi-swipes')).includes('2 (2 fl)'));
@@ -1229,7 +1238,7 @@ async function run() {
     const hotspotsText = await page.textContent('#tab-panel-hotspots');
     assert.ok(hotspotsText.includes('/ 120 Hz') && hotspotsText.includes('draw 60 · d2'), 'Hotspots must show Hz and drawHz subline');
     for (const section of [opsTableText, hotspotsText]) {
-      for (const label of ['3 cadence-jerk (1 zoom)', '1 Play freeze', '1 Surface aliasing risk', '1 Disc rim gap', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop']) {
+      for (const label of ['3 cadence-jerk (1 zoom)', '1 Play freeze', '1 Surface aliasing risk', '1 Disc rim gap', '1 Pan drift', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop']) {
         assert.ok(section.includes(label), `Log and hotspots must show ${label}`);
       }
     }
@@ -1290,6 +1299,11 @@ async function run() {
     assert.ok((await page.textContent('#inspector-subtitle')).includes('Portland, OR, US'), 'Inspector subtitle must display approx location');
     assert.ok((await page.textContent('#inspector-subtitle')).includes('23.93.89.85'), 'Inspector subtitle must display client IP');
     assert.ok((await page.textContent('#inspector-body')).includes('IP: 23.93.89.85 (Portland, OR, US)'), 'Inspector device metadata must display client IP & location');
+    const panText = await page.textContent('#inspector-pan');
+    assert.match(panText, /12 measured · 8 wheel/);
+    assert.match(panText, /3 excluded · 1 alert/);
+    assert.match(panText, /5 CSS px.*Δx -3 · Δy \+4/s);
+    assert.match(await page.textContent('#inspector-body'), /3 path samples \(combined\)/);
     const loadText = await page.textContent('#inspector-load');
     assert.match(loadText, /High CPU pressure during this episode/);
     assert.match(loadText, /All skips remain in the totals/);
@@ -1333,6 +1347,7 @@ async function run() {
       ['.badge-render-bug', 'viewport-clip'],
       ['.badge-render-bug', 'local-figure-pop'],
       ['.badge-nav', 'play-dir-flip'],
+      ['.badge-nav', 'pan-drift'],
     ]) {
       assert.ok((await page.locator(`#inspector-body ${cls}`, { hasText: label }).count()) >= 1, `Inspector must style ${label} with ${cls}`);
     }
@@ -1343,6 +1358,7 @@ async function run() {
       ['feature-label-jump', ['215 px', 'channel=label', 'copies=2']],
       ['cut-band-jagged', ['2 of 4 bands jagged', 'band error 2.8 CSS px']],
       ['surface-alias-risk', ['6 repeated teeth', 'period 7.5 CSS px', 'aliasContrast=68']],
+      ['pan-drift', ['Pan drift', 'anchor error 5 CSS px', 'Δx -3 CSS px', 'Δy +4 CSS px', 'source=wheel', '4 matching steps']],
       ['disc-rim-gap', ['Disc rim gap', 'motion gap 3.25 CSS px', 'at rest 0.5 CSS px', '62.5% of sampled rim',
         '64 samples', 'render scale 0.75×', 'source=clocks', 'high']],
       ['viewport-clip', ['offset 52 CSS px', 'source=stage', 'pane=pattern', 'edge=bottom', 'thresh=4']],
@@ -1358,6 +1374,11 @@ async function run() {
     await page.screenshot({ path: inspectorShot, fullPage: false });
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      const pan = page.locator('#inspector-pan');
+      const event = page.locator('#inspector-body .trace-item', { hasText: 'pan-drift' });
+      for (const panel of [pan, event]) assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth), `Pan measurement fits ${profile.id}`);
+      await pan.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-pan-${profile.id}.png`) });
+      await event.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-pan-event-${profile.id}.png`) });
       const rim = page.locator('#inspector-body .trace-item', { hasText: 'disc-rim-gap' });
       assert.ok(await rim.evaluate(el => el.scrollWidth <= el.clientWidth), `Disc gap fits ${profile.id}`);
       await rim.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-rim-${profile.id}.png`) });
@@ -1374,8 +1395,13 @@ async function run() {
     const freeze = page.locator('#inspector-body .trace-item', { hasText: 'visual-stall' });
     await freeze.waitFor();
     assert.match(await page.textContent('#inspector-load'), /CPU pressure unknown/);
+    assert.match(await page.textContent('#inspector-pan'), /Unknown.*no pan coverage/);
     assert.match(await page.textContent('#inspector-badge'), /0 skips/);
     assert.match(await freeze.textContent(), /Play freeze.*frame callbacks continued.*67 ms.*4 held frames/s);
+    await page.click('#inspector-close-btn');
+    await page.click('#tab-panel-operations tr[data-inspect-id="103"]');
+    await page.waitForSelector('#inspector-pan');
+    assert.match(await page.textContent('#inspector-pan'), /0 measured.*3 excluded.*Unavailable/s);
     await page.click('#inspector-close-btn');
     // 5. Verify Scope filters (Only Skips, Only Pops, Tier Changed, Issues)
     await page.click('[data-only-skips="1"]');
@@ -1500,6 +1526,7 @@ async function run() {
     assert.equal(await page.getAttribute('#repro-gh-link', 'href'), 'https://yaroslavvb.github.io/orbiflow/#k=3333&print=jets&repro=105');
     assert.equal(await page.getAttribute('#repro-ss-link', 'href'), 'https://spacesheep.dev/@yaroslavvb/orbiflow#k=3333&print=jets&repro=105');
     assert.equal(await page.getAttribute('#copy-cli-repro-btn', 'data-cli'), 'node tools/repro-episode.mjs 105');
+    assert.match(await page.textContent('#inspector-pan'), /6 measured.*0 alerts.*0 CSS px/s);
     await page.click('#inspector-close-btn');
     await page.click('#app-pills [data-app="cut"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
@@ -1538,6 +1565,7 @@ async function run() {
     await page.waitForSelector('#inspector-backdrop.open #inspector-load');
     assert.match(await page.textContent('#inspector-body'), /Full trace unavailable/);
     assert.equal(await page.textContent('#inspector-load'), loadText);
+    assert.equal(await page.textContent('#inspector-pan'), panText);
     assert.match(await page.textContent('#inspector-body'), /motion gap 3.25 CSS px.*at rest 0.5 CSS px/);
     const loadPanel = page.locator('#inspector-load');
     assert.ok(await loadPanel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));

@@ -328,10 +328,55 @@ export function normalizeViewSnapshot(rawView) {
   };
 }
 
+// Wheel paths are [ms since the first dispatch, deltaX, deltaY] in the step's
+// original deltaMode. Keep both ends. Combine near neighbours in the middle,
+// preferring to leave changes of direction intact even in long momentum tails.
+export const MAX_WHEEL_SAMPLES = 64;
+const wheelDelta = v => Math.round(100 * v) / 100 || 0;
+function mergeWheelPair(path) {
+  let best = Infinity, at = 1;
+  for (let i = 1; i < path.length - 2; i++) {
+    const a = path[i], b = path[i + 1];
+    const reversal = a[1] * b[1] < 0 || a[2] * b[2] < 0;
+    const span = b[0] - path[i - 1][0] + (reversal ? 1e6 : 0);
+    if (span < best) { best = span; at = i; }
+  }
+  const a = path[at], b = path[at + 1];
+  b[1] = wheelDelta(a[1] + b[1]);
+  b[2] = wheelDelta(a[2] + b[2]);
+  path.splice(at, 1);
+}
+
+export function addWheelSample(b, when, dx, dy) {
+  // Difference rounded cumulative values so fractional inputs neither vanish
+  // nor accumulate a rounding bias. No clock readings or DOM reads here.
+  const x = b.dx + dx, y = b.dy + dy;
+  b.wheelPath.push([Math.round(when - b.t0),
+    (Math.round(x * 100) - Math.round(b.dx * 100)) / 100 || 0,
+    (Math.round(y * 100) - Math.round(b.dy * 100)) / 100 || 0]);
+  if (b.wheelPath.length > MAX_WHEEL_SAMPLES) mergeWheelPair(b.wheelPath);
+  b.events++;
+  b.dx = x; b.dy = y;
+}
+
+// At most 224 triples across the episode (under 8.5 KiB including all
+// 48 pairs of field names, usually much smaller). Short paths stay intact.
+export function limitWheelPaths(trace) {
+  const steps = trace.filter(s => s.wheelPath);
+  let count = steps.reduce((n, s) => n + s.wheelPath.length, 0);
+  while (count > 224) {
+    const longest = steps.reduce((a, b) => a.wheelPath.length >= b.wheelPath.length ? a : b);
+    if (longest.wheelPath.length < 4) break;
+    mergeWheelPair(longest.wheelPath);
+    longest.wheelTruncated = true;
+    count--;
+  }
+}
+
 export function formatWheelStep(b, episodeStartMs) {
   const step = {
     op: b.op, t: Math.max(0, Math.round(b.t0 - episodeStartMs)), dt: Math.max(0, Math.round(b.lastAt - b.t0)),
-    dx: Math.round(b.dx), dy: Math.round(b.dy), x: round3(b.x), y: round3(b.y),
+    dx: wheelDelta(b.dx), dy: wheelDelta(b.dy), x: round3(b.x), y: round3(b.y),
   };
   if (b.target && b.target !== 'pattern') step.target = b.target;
   if (b.wheelKind) step.kind = String(b.wheelKind).slice(0, 16);
@@ -362,6 +407,10 @@ export function formatWheelStep(b, episodeStartMs) {
   }
   if (Number.isFinite(b.ghostMax) && b.ghostMax > 0) step.ghostMax = round3(b.ghostMax);
   if (Number.isFinite(b.ghostFrames) && b.ghostFrames > 0) step.ghostFrames = Math.round(b.ghostFrames);
+  if (b.wheelPath?.length > 1) {
+    step.wheelPath = b.wheelPath;
+    if (step.events > step.wheelPath.length) step.wheelTruncated = true;
+  }
   return step;
 }
 
@@ -722,7 +771,10 @@ function pickPopDiagnostics(ev) {
 function sampleKinds(events, cap) {
   if (events.length <= cap) return events;
   const last = new Map();
-  for (let i = 0; i < events.length; i++) if (events[i]) last.set(events[i].kind, i);
+  for (let i = 0; i < events.length; i++) {
+    const event = events[i];
+    if (event) last.set(event.kind === 'pan-drift' ? event.kind + '/' + event.source : event.kind, i);
+  }
   const keep = new Set([...last.values()].sort((a, b) => b - a).slice(0, cap));
   for (let i = 0; i < events.length && keep.size < cap; i++) if (events[i]) keep.add(i);
   return events.filter((_, i) => keep.has(i));

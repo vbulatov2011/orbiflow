@@ -17,6 +17,7 @@ import {
   round1,
   round1OrNull,
   round3,
+  addWheelSample,
   formatWheelStep,
   formatSlideStep,
   compactReportForStorage,
@@ -589,7 +590,8 @@ export function createGestureCaptureController({
       samplePendingLatencies();
     }
     const b = wheelBatch; wheelBatch = null;
-    if (b.dx === 0 && b.dy === 0) return;
+    // A fast reversal can return to its start. Only ignore a wholly idle batch.
+    if (!(b.maxDeltaPx > 0)) return;
 
     const cur = stOverride || (typeof getSyncCursor === 'function' ? getSyncCursor() : null);
     let st = stOverride || (cur ? null : getSync());
@@ -642,13 +644,14 @@ export function createGestureCaptureController({
       }
       const dt = Math.max(0, Math.round(b.lastAt - b.t0));
       const dist = Math.hypot(b.dx / Math.max(1, b.rectW || 1), b.dy / Math.max(1, b.rectH || 1));
-      const vPeakPx = Math.max(Number(gw?.scrollVelPx) || 0, dt > 0 ? Math.hypot(b.dx, b.dy) / (dt / 1000) : (b.maxDeltaPx || 0) * 60);
+      // Mean travel speed is a lower bound on peak speed even for a closed path.
+      const vPeakPx = Math.max(Number(gw?.scrollVelPx) || 0, dt > 0 ? b.travel / (dt / 1000) : (b.maxDeltaPx || 0) * 60);
       pushSwipe(formatSwipeEntry({
         op: b.op, target: b.target, t: Math.max(0, Math.round(b.t0 - epStartMs)), dt,
-        x0: round3(b.x), y0: round3(b.y), x1: round3(b.x), y1: round3(b.y), dist: round3(dist), pathLen: round3(dist),
-        straightness: 1, angleDeg: Math.round(((Math.atan2(b.dy, b.dx) * 180 / Math.PI) + 360) % 360),
-        dir: swipeDirFromDelta(b.dx, b.dy), flick: false, ptr: 'wheel', fingers: b.op === 'zoom' ? 2 : 1,
-        vMean: dt > 0 ? round3(dist / (dt / 1000)) : 0, vRelease: 0,
+        x0: round3(b.x), y0: round3(b.y), x1: round3(b.x), y1: round3(b.y), dist: round3(dist), pathLen: round3(b.pathLen),
+        straightness: round3(clamp01(dist / b.pathLen)), angleDeg: Math.round(((Math.atan2(b.dy, b.dx) * 180 / Math.PI) + 360) % 360),
+        dir: swipeDirFromDelta(b.absX, b.absY), flick: false, ptr: 'wheel', fingers: b.op === 'zoom' ? 2 : 1,
+        vMean: dt > 0 ? round3(b.pathLen / (dt / 1000)) : 0, vRelease: 0,
         vPeakPx: round1(vPeakPx), stepMaxPx: round1(Math.max(Number(gw?.stepPx) || 0, b.maxDeltaPx || 0)), ghostMax, ghostFrames,
       }, {
         frames, skips, pops, tierChanges, coastMs: 0,
@@ -804,10 +807,18 @@ export function createGestureCaptureController({
       };
       const onWheel = (ev) => {
         if (!ev) return;
+        const evMode = ev.deltaMode ?? 0, evDx = ev.deltaX ?? 0, evDy = ev.deltaY ?? 0;
+        if (!Number.isFinite(evDx) || !Number.isFinite(evDy) || Math.max(Math.abs(evDx), Math.abs(evDy)) > 100000
+          || !Number.isInteger(evMode) || evMode < 0 || evMode > 2) return;
         flushSlideBatch();
         const tNow = now(), pt = perfNow(); noteActivity(tNow);
         const op = (wheelIsPinch(ev) || wheelModHeld(ev, 'ctrl') || wheelModHeld(ev, 'meta')) ? 'zoom' : 'wheel';
-        if (wheelBatch && (wheelBatch.op !== op || wheelBatch.target !== targetKind || tNow - wheelBatch.lastAt > 250)) flushWheelBatch();
+        // Never sum different units, or run past the collector's bounds on
+        // duration, events or deltas (including coalesced interior samples).
+        if (wheelBatch && (wheelBatch.op !== op || wheelBatch.target !== targetKind || wheelBatch.deltaMode !== evMode
+          || tNow < wheelBatch.lastAt || tNow - wheelBatch.lastAt > 250 || tNow - wheelBatch.t0 > 600000
+          || wheelBatch.events >= 100000 || wheelBatch.absX + Math.abs(evDx) > 100000
+          || wheelBatch.absY + Math.abs(evDy) > 100000)) flushWheelBatch();
         const seq = typeof nextInputSeq === 'function' ? nextInputSeq() : 0;
         let startedBatch = false;
         if (!wheelBatch) {
@@ -822,7 +833,8 @@ export function createGestureCaptureController({
             inputToHandoffMs: null, inputToShownMs: null, firstDrawMissingReason: null, backgrounded: false,
             lastEventStartFrames: st0 ? (Number(st0.frames) || 0) : 0,
             events: 0, maxGapMs: 0, startRelMs: Math.max(0, Math.round(tNow - getEpisodeStartMs())),
-            dx: 0, dy: 0, maxDeltaPx: 0, deltaMode: Number(ev.deltaMode) || 0,
+            dx: 0, dy: 0, maxDeltaPx: 0, deltaMode: evMode, wheelPath: [],
+            absX: 0, absY: 0, pathLen: 0, travel: 0,
             wheelKind: typeof getWheelKind === 'function' ? (() => { try { return String(getWheelKind() || '').slice(0, 16); } catch { return ''; } })() : '',
             startZoom: z0, endZoom: z0, rectW: w, rectH: h,
             x: clamp01((ev.clientX - rect.left) / w), y: clamp01((ev.clientY - rect.top) / h),
@@ -830,7 +842,6 @@ export function createGestureCaptureController({
           };
           noteInteractionStart(op, targetKind, pt, seq, st0 ? (Number(st0.frames) || 0) : 0);
         }
-        const evDx = Number(ev.deltaX) || 0, evDy = Number(ev.deltaY) || 0;
         if (wheelBatch.events > 0) {
           const gapMs = Math.max(0, tNow - wheelBatch.lastAt);
           if (gapMs > wheelBatch.maxGapMs) wheelBatch.maxGapMs = gapMs;
@@ -842,10 +853,12 @@ export function createGestureCaptureController({
             if (cNow) wheelBatch.lastEventStartFrames = Number(cNow.frames) || 0;
           }
         }
-        wheelBatch.events += 1; wheelBatch.dx += evDx; wheelBatch.dy += evDy;
-        const evMode = Number(ev.deltaMode) || 0;
-        if (evMode > (wheelBatch.deltaMode || 0)) wheelBatch.deltaMode = evMode;
+        addWheelSample(wheelBatch, tNow, evDx, evDy);
+        wheelBatch.absX += Math.abs(evDx);
+        wheelBatch.absY += Math.abs(evDy);
+        wheelBatch.pathLen += Math.hypot(evDx / wheelBatch.rectW, evDy / wheelBatch.rectH);
         const dMag = Math.hypot(evDx, evDy);
+        wheelBatch.travel += dMag;
         if (targetKind === 'pattern' && dMag > 0 && !wheelBatch.camera) wheelBatch.camera = startCamera(op, ev.timeStamp);
         if (dMag > wheelBatch.maxDeltaPx) wheelBatch.maxDeltaPx = dMag;
         wheelBatch.lastAt = tNow;

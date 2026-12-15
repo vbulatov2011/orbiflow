@@ -8,7 +8,7 @@ import {
   round1, round2, round3, round1OrNull, round2OrNull, shortGpuLabel, collectDeviceInfo, normalizeViewSnapshot,
   formatUiEventStep, formatTopStages, resolvePrimaryAction, relMsFromEventTime, formatSwipeEntry, formatTierEventEntry,
   createSlowNotesCollector, formatSkipEventsBatch, formatSkipAccount, formatPopAndNearMissBatch,
-  formatAnomaliesBatch, formatFidelityAndDiagnostics, summarizeSkipReports,
+  formatAnomaliesBatch, formatFidelityAndDiagnostics, summarizeSkipReports, limitWheelPaths,
 } from './skip-log-format.js';
 import { createTelemetryTransport, createGestureCaptureController } from './skip-log-capture.js';
 import { createLoadContext } from './load-context.js';
@@ -511,6 +511,7 @@ export function createSkipLogger(deps = {}) {
       episodeStartMs = tNow;
       episodeStartPerfMs = perfNow();
       loadContext.reset(episodeStartPerfMs);
+      deps.panDrift?.reset();
       longTaskTotalMs = 0;
       for (const step of episodeTrace) if (step && entryTraceSteps.has(step)) step.t = 0;
     }
@@ -1094,6 +1095,7 @@ export function createSkipLogger(deps = {}) {
   function resetEpisodeWindow(nextHash = '') {
     episodeStartMs = now(); episodeStartPerfMs = perfNow(); episodeStartHash = nextHash || safeGetAddressHash();
     loadContext.reset(episodeStartPerfMs);
+    deps.panDrift?.reset();
     longTaskTotalMs = 0;
     episodeTrace.length = episodeSwipes.length = recentActions.length = episodeTierEvents.length = episodeJsErrorMsgs.length = episodeExtraAnomalies.length = epPendingSkipEvents.length = epPendingSlowFrames.length = 0;
     openSwipe = null;
@@ -1543,6 +1545,8 @@ export function createSkipLogger(deps = {}) {
       onsetWorstMs: epOnsetWorstMs,
       webkitBegunLate: epWebkitBegunLate,
     });
+    const drift = deps.panDrift?.snapshot();
+    if (drift) diagnostics.panDrift = drift;
     diagnostics.loadContext = {
       ...loadContext.snapshot(), longTaskSupported,
       ...(longTaskSupported ? { longTaskTotalMs: round1(longTaskTotalMs) } : {}),
@@ -1550,6 +1554,7 @@ export function createSkipLogger(deps = {}) {
 
     if (account.note) slowNotes.push(account.note);      // (one more than the notes' own number, so that it pushes none of them out)
     const traceOut = episodeTrace.slice(0, MAX_TRACE_STEPS), swipesOut = episodeSwipes.slice(0, MAX_SWIPES_PER_EPISODE);
+    limitWheelPaths(traceOut);
     const primaryAction = resolvePrimaryAction({
       actions, swipes: swipesOut, view, framePhase: fpFlush, fid, prevView: prevViewSnapshot, frames: deltaFrames, reason,
     });

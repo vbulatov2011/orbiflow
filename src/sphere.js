@@ -677,7 +677,7 @@ export function piecesSphere(st) {
   return fn ? fn(st.spec.n) : [{ ends: [], shape: 'ball' }];
 }
 
-function liftToS2(v) {
+export function liftToS2(v) {
   if (!v || v.length < 2) return null;
   if (v.length >= 3 && Number.isFinite(v[2])) return norm3(v);
   const r2 = v[0] * v[0] + v[1] * v[1];

@@ -124,6 +124,12 @@ annotated.
 - `counted` is the skips that count.
 - `url` is the page's state hash only, as the telemetry has it.
 - `sess` is a hash of the session id, never the raw id.
+- Optional `panDrift` copies v1 `diagnostics.panDrift` or its compact equivalent. `samples` counts measured
+  camera steps, `wheelSamples` counts the wheel subset, `skipped` counts excluded steps and `flagged` counts
+  alerts. At the peak `maxErrorPx`, `maxDxPx` and `maxDyPx` are measured minus requested screen coordinates,
+  positive right and down. The unit is CSS pixels. `panDriftEvents` keeps the largest `pan-drift` anomaly
+  per source (`wheel`, `drag`) with `driftPx`, signed `dxPx`, `dyPx` and `samples` when reported.
+  A missing reading stays unknown. These counts have no effect on skips or pops.
 - Optional `loadContext` holds the collector's v1 fields from `diagnostics.loadContext` or a compact row's
   `loadContext`. The matching episode supplies the same fields to a complaint. Only an observed `cpuPeak`
   of serious or critical shows high system CPU pressure, even if the last sample was lower. The page can
@@ -145,6 +151,9 @@ DeviceAgg, the score:
   seconds of the note in a visible, unfocused window when no attended gesture matches in that interval.
   Only one session can qualify. This gives at most partial evidence, leaves the attended rates and
   device ownership unchanged, and cannot confirm a directional error from uneven timing.
+- Optional `panDrift` summarizes measured and excluded steps, episodes with alerts and the largest
+  recorded anchor error with its episode and view. The device includes all attended episodes on either
+  timing basis, including short recordings with zero skips. Each view cell uses its own attended sample.
 - `attendedSplit`: `{hand, play, other}`.
 - `otherBasis`: the episodes counted on the other basis, apart, or null.
 - `worstViews`, and `buildsBySkips` `[{build, episodes, frames, skips, per1k}]` (most counted skips first): over the
@@ -191,6 +200,15 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
 
 Note: `{id, ts, pt, text, category, symptoms, hints, devKey, view, viewParts, url, build, buildLag, episodes: [ids],
 caught: 'yes'|'partly'|'no'|'no-telemetry', why, meterMissedClaim, detectorBug}`.
+
+**Directional drift during a pan.** Scrolling requires a wheel alert, dragging requires a drag alert,
+and a generic pan can match either. A secondary gesture in a mixed recording qualifies when its own
+alert is present. If the event list was truncated, a positive `flagged` count can establish the named
+source only if all measured steps share it. Replay the largest matching alert within the selected
+device, browser, page, view and build. Visible unfocused input keeps the five-second, primary-gesture
+and single-session safeguards above and qualifies at most as partial evidence. A peak alone, uneven
+cadence, skips and pops cannot establish pan drift. The meter checks the camera mapping of one point.
+Rotation, colour changes and other forms of drift remain outside its scope.
 
 **Disc edge during motion.** A strip or gap along the inside of the Poincaré disc during motion matches
 the `disc-rim-gap` anomaly for Clocks and Scrolls in the recorded Pattern view. A brief movement may share

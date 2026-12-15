@@ -1,5 +1,7 @@
 // repro.js — dormant-until-requested episode replay runner & .repro-bar pill for Orbiflow.
 
+import { MAX_WHEEL_SAMPLES } from './skip-log-format.js';
+
 export const DEFAULT_API_ORIGIN = 'https://fn-telemetry.mathornament.workers.dev';
 
 const decodeParamStr = (raw) => { try { return decodeURIComponent(raw); } catch { return raw; } };
@@ -71,6 +73,27 @@ export function resolvePlaySpec(ep = {}, step = null) {
   return { durationMs, recordedDurationMs, rate, speed, dir, startPhase };
 }
 
+// A fixture or inline replay can bypass the collector. Accept a complete
+// ordered record or fall back to the legacy totals, never a valid prefix.
+function recordedWheelPath(step) {
+  const { wheelPath: path, wheelTruncated, events, dt, dx, dy } = step;
+  if (!Array.isArray(path) || path.length < 2 || path.length > MAX_WHEEL_SAMPLES ||
+      !Number.isInteger(events) || events < path.length || events > 100000 ||
+      (wheelTruncated ?? false) !== (events > path.length) ||
+      !Number.isInteger(dt) || dt < 0 || dt > 600000 ||
+      !Number.isFinite(dx) || !Number.isFinite(dy) || Math.max(Math.abs(dx), Math.abs(dy)) > 100000) return null;
+  let last = 0, x = 0, y = 0;
+  for (const row of path) {
+    if (!Array.isArray(row) || row.length !== 3) return null;
+    const [ms, sx, sy] = row;
+    if (!Number.isInteger(ms) || ms < last || ms > dt ||
+        !Number.isFinite(sx) || !Number.isFinite(sy) || Math.max(Math.abs(sx), Math.abs(sy)) > 100000) return null;
+    last = ms;
+    x += sx; y += sy;
+  }
+  return path[0][0] === 0 && last === dt && Math.abs(x - dx) <= 0.010001 && Math.abs(y - dy) <= 0.010001 ? path : null;
+}
+
 /** Resolve a wheel replay step preserving exact 0, sign, unit, target, modifiers, and anchor. */
 export function resolveWheelSpec(step = {}, box = { left: 0, top: 0, w: 400, h: 400 }) {
   const hasDx = hasNum(step.dx);
@@ -87,8 +110,8 @@ export function resolveWheelSpec(step = {}, box = { left: 0, top: 0, w: 400, h: 
   const yNorm = hasNum(step.y) ? Number(step.y) : 0.5;
   const clientX = hasNum(step.clientX) ? Number(step.clientX) : (box.left + xNorm * box.w);
   const clientY = hasNum(step.clientY) ? Number(step.clientY) : (box.top + yNorm * box.h);
-  const durMs = hasNum(step.dt) ? Math.max(0, Number(step.dt)) : 260;
-  const explicitEvents = hasNum(step.events) && Number(step.events) >= 1 ? Math.round(Number(step.events)) : null;
+  const durMs = hasNum(step.dt) && Number(step.dt) <= 600000 ? Math.max(0, Number(step.dt)) : 260;
+  const explicitEvents = hasNum(step.events) && Number(step.events) >= 1 && Number(step.events) <= 100000 ? Math.round(Number(step.events)) : null;
   const nSteps = explicitEvents ?? (durMs === 0 ? 1 : Math.max(1, Math.round(durMs / 16.6667)));
   return {
     target: step.target || 'pattern',
@@ -462,20 +485,14 @@ export function createReproRunner(deps = {}) {
     return { ok: !aborted, cancelled: aborted, op: step.op, target };
   }
 
-  async function replayWheel(step) {
+  async function replayWheel(step, limitMs = Infinity) {
     const { target, el } = resolveTargetEl(step.target || 'pattern');
     if (!el || typeof el.dispatchEvent !== 'function') {
       return { ok: false, unsupported: true, reason: `missing-target:${target}`, op: step.op, target };
     }
     const b = getBox(el);
     const spec = resolveWheelSpec(step, b);
-    let sentDx = 0, sentDy = 0;
-    const emitFrac = (targetFrac, isLast) => {
-      const nextDx = spec.dx === 0 ? 0 : (isLast ? spec.dx : spec.dx * targetFrac);
-      const nextDy = spec.dy === 0 ? 0 : (isLast ? spec.dy : spec.dy * targetFrac);
-      const stepDx = spec.dx === 0 ? 0 : normZero(nextDx - sentDx);
-      const stepDy = spec.dy === 0 ? 0 : normZero(nextDy - sentDy);
-      sentDx = nextDx; sentDy = nextDy;
+    const emit = (stepDx, stepDy) => {
       el.dispatchEvent(makeEvent('wheel', 'wheel', {
         bubbles: true,
         cancelable: true,
@@ -489,6 +506,28 @@ export function createReproRunner(deps = {}) {
         altKey: spec.altKey,
         metaKey: spec.metaKey,
       }));
+    };
+
+    const path = recordedWheelPath(step);
+    if (path) {
+      const start = clockNow();
+      for (const [ms, dx, dy] of path) {
+        if (aborted) break;
+        const wait = start + Math.min(ms, limitMs) - clockNow();
+        // Equal timestamps and already-due inputs belong to the same turn.
+        if (wait > 0) await sleep(wait);
+        if (aborted || ms > limitMs) break;
+        emit(dx, dy);
+      }
+      return { ok: !aborted, cancelled: aborted, op: step.op, target, sampled: true };
+    }
+
+    let sentDx = 0, sentDy = 0;
+    const emitFrac = (targetFrac, isLast) => {
+      const nextDx = spec.dx === 0 ? 0 : (isLast ? spec.dx : spec.dx * targetFrac);
+      const nextDy = spec.dy === 0 ? 0 : (isLast ? spec.dy : spec.dy * targetFrac);
+      emit(normZero(nextDx - sentDx), normZero(nextDy - sentDy));
+      sentDx = nextDx; sentDy = nextDy;
     };
 
     if (spec.durMs === 0) {
@@ -836,7 +875,15 @@ export function createReproRunner(deps = {}) {
         if (op === 'drag' || op === 'paint' || op === 'surface-drag' || op === 'surface-turn') {
           stepRes = await replayPointer(step, nextSchedStart);
         } else if (op === 'wheel' || op === 'zoom') {
-          stepRes = await replayWheel(step);
+          const limitMs = (explicitCapMs ?? Infinity) - stepT;
+          stepRes = await replayWheel(step, limitMs);
+          if (stepRes.sampled && stepDt > limitMs) {
+            partial = true;
+            partialReason ||= `capped at ${explicitCapMs} ms`;
+          } else if (step.wheelTruncated || (step.wheelPath !== undefined && !stepRes.sampled)) {
+            partial = true;
+            partialReason ||= stepRes.sampled ? 'wheel inputs coalesced' : 'wheel path unavailable, using totals';
+          }
         } else if (op === 'zoom-pinch') {
           stepRes = await replayZoomPinch(step);
         } else if (op === 'slide') {
@@ -1048,6 +1095,7 @@ export function createReproRunner(deps = {}) {
 
   async function run(idOrEp, opts = {}) {
     if (running) stop();
+    let panMeter;
     aborted = false; active = true; running = true; status = 'loading'; errorMsg = '';
     if (opts.mount !== false) mountBar();
     updateBar();
@@ -1062,6 +1110,7 @@ export function createReproRunner(deps = {}) {
       status = 'running'; updateBar();
       deps.resetMetrics?.();
       await nextRaf(); await nextRaf();
+      panMeter = deps.beginPanReplay?.();
       const traceOutcome = await executeTrace(ep, opts);
       if (!aborted && traceOutcome.unsupportedOps.length === 0) {
         await sleep(Number.isFinite(opts.settleAfterMs) ? opts.settleAfterMs : 600);
@@ -1082,6 +1131,7 @@ export function createReproRunner(deps = {}) {
         ? 'aborted'
         : (traceOutcome.unsupportedOps.length > 0 ? 'unsupported' : 'done');
       const replayedFrames = Number(st.frames) || 0;
+      const panDrift = panMeter?.snapshot();
       const result = {
         id: currentId,
         status: finalStatus,
@@ -1105,6 +1155,7 @@ export function createReproRunner(deps = {}) {
         ts: Date.now(),
         original: extractOriginalStats(ep),
         replay: {
+          ...(panDrift ? { panDrift } : {}),
           // (skipRuns: runs of late frames, what an episode of a build before Sat 12 Dec 2026 has as its skips)
           skips: Number(st.skips) || 0, ...(Number.isFinite(st.skipRuns) ? { skipRuns: st.skipRuns } : {}), frames: replayedFrames, fps, hz: Math.round(Number(st.clockHz || st.displayHz || 0)), by: st.by || '',
           handoverUsualMs: typeof st.handoverMs === 'object' && st.handoverMs !== null ? round2(st.handoverMs.usual ?? 0) : 0,
@@ -1125,6 +1176,8 @@ export function createReproRunner(deps = {}) {
     } catch (err) {
       running = false; status = 'error'; errorMsg = err?.message || String(err); updateBar();
       return { id: currentId, status: 'error', error: errorMsg };
+    } finally {
+      panMeter?.close();
     }
   }
 

@@ -19,7 +19,7 @@ const LIVE_CUT_URL = 'https://yaroslavvb.github.io/orbiflow/';
 
 const PII_KEYS = new Set([
   'ip', 'iphash', 'clientip', 'remoteaddr', 'remoteip', 'cfip',
-  'geo', 'location', 'city', 'region', 'country', 'colo', 'asn', 'asorganization',
+  'geo', 'location', 'clientlocation', 'city', 'region', 'country', 'colo', 'asn', 'asorganization',
   'lat', 'lon', 'latitude', 'longitude', 'postal', 'postalcode', 'timezone',
   'deviceid', 'devid', 'sessionid', 'sess', 'userid', 'owner', 'email',
   'devicename', 'customname', 'devicelabel', 'autoname', 'hostname', 'serial', 'udid',
@@ -29,12 +29,13 @@ const PII_KEYS = new Set([
 export function sanitizeEpisodeFixture(ep) {
   if (!ep || typeof ep !== 'object') return ep;
   const scrub = (val, depth = 0) => {
-    if (depth > 8 || val === null || val === undefined) return val;
+    if (depth > 16) return null;
+    if (val === null || val === undefined) return val;
     if (Array.isArray(val)) return val.map((item) => scrub(item, depth + 1));
     if (typeof val !== 'object') return val;
     const out = {};
     for (const [k, v] of Object.entries(val)) {
-      if (PII_KEYS.has(k.toLowerCase())) continue;
+      if (PII_KEYS.has(k.toLowerCase().replace(/[-_ ]/g, ''))) continue;
       out[k] = k === 'loadContext' ? sanitizeLoadContext(v) : scrub(v, depth + 1);
     }
     return out;
@@ -192,6 +193,16 @@ export function formatReproReport(runIdx, totalRuns, ep, res, { replayBuildId = 
   if (devStr) lines.push(`Orig Dev: ${devStr}`);
   const recorded = sanitizeLoadContext(ep?.diagnostics?.loadContext);
   if (recorded) lines.push(recordedLoadLine(recorded));
+  const pan = ep?.diagnostics?.panDrift ?? ep?.panDrift;
+  const steps = Array.isArray(ep?.trace) ? ep.trace.filter(s => s?.op === 'wheel' || s?.op === 'zoom') : [];
+  if (pan || r.panDrift || steps.length) {
+    const describe = p => p?.samples > 0 && Number.isFinite(p.maxErrorPx)
+      ? `${p.maxErrorPx} CSS px peak in ${p.samples} steps`
+      : (p?.skipped ? 'no eligible steps' : 'unknown');
+    lines.push(`Pan error · recorded ${describe(pan)} · replay ${describe(r.panDrift)}`);
+    const summed = steps.filter(s => s.events !== 1 && !s.wheelPath?.length).length;
+    if (summed) lines.push(`Wheel path unavailable in ${summed} batches. Replaying totals cannot recover their direction changes.`);
+  }
   const origDur = res?.recordedDurationMs ?? o.durationMs ?? ep?.durationMs ?? null;
   const repDur = res?.replayedDurationMs ?? null;
   const origFrames = res?.recordedFrames ?? o.frames ?? ep?.frames ?? 0;
@@ -337,6 +348,7 @@ async function main() {
         replayBuildId,
         originalBuildId: ep.buildId || null,
         originalLoadContext: ep.diagnostics?.loadContext ?? null,
+        originalPanDrift: ep.diagnostics?.panDrift ?? ep.panDrift ?? null,
         runs: runResults,
         errors,
       }, null, 2));

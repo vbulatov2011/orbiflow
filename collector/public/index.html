@@ -1238,11 +1238,11 @@
       color: var(--muted);
     }
 
-    #inspector-load {
+    #inspector-load, #inspector-pan {
       font-size: 12px;
       overflow-wrap: anywhere;
     }
-    #inspector-load .m-v { font-size: 13px; }
+    #inspector-load .m-v, #inspector-pan .m-v { font-size: 13px; }
     .repro-cta-row {
       display: flex;
       flex-wrap: wrap;
@@ -2037,6 +2037,7 @@
       ['surface-faceting', 'Faceted handle'],
       ['surface-alias-risk', 'Surface aliasing risk'],
       ['disc-rim-gap', 'Disc rim gap'],
+      ['pan-drift', 'Pan drift'],
       ['cut-band-jagged', 'Jagged cut band'],
       ['feature-label-jump', 'Label jump'],
       ['zoom-cadence-jerk', 'Zoom jerk'],
@@ -2048,8 +2049,8 @@
       if (k === 'drs-flicker' || k === 'drs-thrash') return 'badge-flicker';
       if (k === 'cold-start-hitch' || k === 'view-switch-stall' || k === 'visual-stall') return 'badge-hitch';
       if (k === 'tab-return-reload' || k === 'tab-return') return 'badge-reload';
+      if (k === 'play-dir-flip' || k === 'pan-drift') return 'badge-nav';
       if (k === 'comma-screen-fill' || k === 'border-stray-ink' || VISUAL_LABELS.has(k)) return 'badge-render-bug';
-      if (k === 'play-dir-flip') return 'badge-nav';
       if (k === 'moderate-ghosting' || k === 'severe-ghosting') return 'badge-ghost';
       return 'badge-anom';
     }
@@ -3104,6 +3105,31 @@
       </section>`;
     }
 
+    function signedPanValue(x) {
+      return Number.isFinite(x) ? (x > 0 ? '+' : '') + x : '?';
+    }
+
+    function renderPan(ep) {
+      const pan = ep.diagnostics?.panDrift || ep.panDrift;
+      if (pan?.v !== 1) return `<section id="inspector-pan" class="drawer-section">
+        <h4>Pan drift</h4>Unknown · this episode has no pan coverage report.</section>`;
+      const measured = pan.samples > 0 && Number.isFinite(pan.maxErrorPx);
+      const peak = measured ? `${pan.maxErrorPx} CSS px` : 'Unavailable';
+      const direction = measured ? `Δx ${signedPanValue(pan.maxDxPx)} · Δy ${signedPanValue(pan.maxDyPx)}` : '';
+      return `<section id="inspector-pan" class="drawer-section">
+        <h4>Pan drift</h4>
+        <div class="metric-grid">
+          <div class="metric-mini"><div class="m-k">Camera steps</div>
+            <div class="m-v">${esc(pan.samples)} measured · ${esc(pan.wheelSamples ?? '?')} wheel</div>
+            ${esc(pan.skipped ?? '?')} excluded · ${esc(pan.flagged ?? '?')} ${pan.flagged === 1 ? 'alert' : 'alerts'}</div>
+          <div class="metric-mini"><div class="m-k">Peak error</div>
+            <div class="m-v">${esc(peak)}</div>${esc(direction)}</div>
+        </div>
+        <div>Distance from the requested position to the projected gesture anchor after filtering.
+          Excluded steps include camera constraints and unavailable projections. Frame skips and image quality are measured separately.</div>
+      </section>`;
+    }
+
     function renderOperations(episodes, totalOps) {
       const container = $('tab-panel-operations');
       if (!episodes.length) {
@@ -3792,6 +3818,10 @@
             if (av === null || av === undefined || av === '') continue;
             if (pop && av === 0 && ['dL', 'dHF', 'dFine', 'speedPx'].includes(ak)) continue;
             if (ak === 'offsetPx') parts.push(`offset ${av} CSS px`);
+            else if (kind === 'pan-drift' && ak === 'driftPx') parts.push(`anchor error ${av} CSS px`);
+            else if (kind === 'pan-drift' && ak === 'dxPx') parts.push(`Δx ${signedPanValue(av)} CSS px`);
+            else if (kind === 'pan-drift' && ak === 'dyPx') parts.push(`Δy ${signedPanValue(av)} CSS px`);
+            else if (kind === 'pan-drift' && ak === 'samples') parts.push(`${av} matching steps`);
             else if (kind === 'disc-rim-gap' && ak === 'gapPx') parts.push(`motion gap ${av} CSS px`);
             else if (kind === 'disc-rim-gap' && ak === 'restGapPx') parts.push(`at rest ${av} CSS px`);
             else if (kind === 'disc-rim-gap' && ak === 'arcFraction') parts.push(`${Math.round(av * 1000) / 10}% of sampled rim`);
@@ -3881,6 +3911,8 @@
             tr.kind ? tr.kind : '',
             tr.routed ? `routed=${tr.routed}` : '',
             tr.deltaMode ? `dm=${tr.deltaMode}` : '',
+            tr.wheelPath?.length ? `${tr.wheelPath.length} path samples${tr.wheelTruncated ? ' (combined)' : ''}`
+              : tr.wheelTruncated ? 'path omitted' : '',
             tr.from !== undefined && tr.to !== undefined ? `zoom ${tr.from}→${tr.to}` : '',
             tr.firstFrameMs !== undefined ? `1stFr=${num(tr.firstFrameMs).toFixed(1)}ms` : '',
             tr.events !== undefined ? `${Math.round(num(tr.events))} ev` : '',
@@ -4103,6 +4135,7 @@
 
         ${compact ? '<div class="sev-warn">Full trace unavailable. Showing the episode summary.</div>' : ''}
         ${renderLoad(ep)}
+        ${renderPan(ep)}
         <div id="inspector-voice-context" class="drawer-section">
           <h4>Exact Screen Context (Voice-Note Triage)</h4>
           <div class="metric-grid">

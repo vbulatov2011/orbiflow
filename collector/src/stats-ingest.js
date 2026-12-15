@@ -442,9 +442,36 @@ function sanitizeSkipAccount(raw, diagRaw = {}) {
   return out;
 }
 
+// Only keep a complete, ordered path whose deltas still account for
+// the original step. On a malformed path the old wheel summary survives.
+function wheelPathOf(step, clean) {
+  const points = step.wheelPath;
+  if (!Array.isArray(points) || points.length < 2 || points.length > 64 || points.length > clean.events
+    || clean.dt !== step.dt || clean.events !== step.events || !Number.isInteger(clean.events)
+    || !Number.isFinite(step.dx) || !Number.isFinite(step.dy)
+    || Math.abs(step.dx) > 100000 || Math.abs(step.dy) > 100000
+    || (points.length < clean.events) !== (step.wheelTruncated ?? false)) return null;
+  const path = [];
+  let previous = 0, sumX = 0, sumY = 0;
+  for (const point of points) {
+    if (!Array.isArray(point) || point.length !== 3) return null;
+    const [t, x, y] = point;
+    if (!Number.isInteger(t) || t < previous || t > clean.dt
+      || !Number.isFinite(x) || !Number.isFinite(y) || Math.abs(x) > 100000 || Math.abs(y) > 100000) return null;
+    previous = t;
+    sumX += round2(x);
+    sumY += round2(y);
+    path.push([t, round2(x), round2(y)]);
+  }
+  if (path[0][0] !== 0 || previous !== clean.dt
+    || Math.abs(sumX - clean.dx) > 0.0100001 || Math.abs(sumY - clean.dy) > 0.0100001) return null;
+  return path;
+}
+
 function sanitizeTrace(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
+  let pointsLeft = 224, pathsLeft = 48;
   for (let i = 0; i < raw.length && out.length < 128; i++) {
     const step = raw[i];
     if (!isPlainObject(step)) continue;
@@ -471,6 +498,17 @@ function sanitizeTrace(raw) {
         clean[numKey] = null;
       } else if (step[numKey] !== undefined && step[numKey] !== null && step[numKey] !== '' && typeof step[numKey] !== 'boolean' && Number.isFinite(Number(step[numKey]))) {
         clean[numKey] = Math.round(clampNum(step[numKey], -100000, 100000, 0) * 10000) / 10000;
+      }
+    }
+    if ((op === 'wheel' || op === 'zoom') && clean.events > 1) {
+      const path = wheelPathOf(step, clean);
+      if (path && pathsLeft > 0 && path.length <= pointsLeft) {
+        clean.wheelPath = path;
+        if (path.length < clean.events) clean.wheelTruncated = true;
+        pointsLeft -= path.length;
+        pathsLeft--;
+      } else if (path || (step.wheelPath === undefined && step.wheelTruncated === true)) {
+        clean.wheelTruncated = true;
       }
     }
     for (const mixKey of ['from', 'to']) {
@@ -605,6 +643,23 @@ function sanitizeGhostGrade(val, ghostMax = 0) {
   return '';
 }
 
+// A missing observation must stay distinct from a measured zero. Keep
+// counts for excluded camera steps separate from frame skips.
+export function sanitizePanDrift(raw) {
+  if (!isPlainObject(raw) || raw.v !== 1 || !Number.isInteger(raw.samples) || raw.samples < 0) return null;
+  const clean = { v: 1, samples: clampInt(raw.samples, 0, 10000000) };
+  for (const key of ['wheelSamples', 'skipped', 'flagged']) {
+    if (Number.isInteger(raw[key]) && raw[key] >= 0) {
+      clean[key] = clampInt(raw[key], 0, key === 'wheelSamples' ? clean.samples : 10000000);
+    }
+  }
+  if (Number.isFinite(raw.maxErrorPx) && raw.maxErrorPx >= 0) clean.maxErrorPx = round3(clampNum(raw.maxErrorPx, 0, 1000000));
+  for (const key of ['maxDxPx', 'maxDyPx']) {
+    if (Number.isFinite(raw[key])) clean[key] = round3(clampNum(raw[key], -1000000, 1000000));
+  }
+  return clean;
+}
+
 function sanitizeAnomalies(raw, cap = 24) {
   if (!Array.isArray(raw)) return [];
   const out = [];
@@ -650,6 +705,14 @@ function sanitizeAnomalies(raw, cap = 24) {
         const sv = sanitizeStr(an[sf], 48);
         if (sv) clean[sf] = sv;
       }
+    }
+    if (kind === 'pan-drift') {
+      if (clean.source !== 'wheel' && clean.source !== 'drag') delete clean.source;
+      if (Number.isFinite(an.driftPx) && an.driftPx >= 0) clean.driftPx = round3(clampNum(an.driftPx, 0, 1000000));
+      for (const key of ['dxPx', 'dyPx']) {
+        if (Number.isFinite(an[key])) clean[key] = round3(clampNum(an[key], -1000000, 1000000));
+      }
+      if (Number.isInteger(an.samples) && an.samples >= 0) clean.samples = clampInt(an.samples, 0, 10000000);
     }
     out.push(clean);
   }
@@ -1316,8 +1379,10 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ? clampInt(rawWebkitBegunLate, 0, 1000000, 0)
     : null;
 
+  const panDrift = sanitizePanDrift(diagRaw.panDrift);
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
   const cleanDiagnostics = {
+    ...(panDrift ? { panDrift } : {}),
     ...(loadContext ? { loadContext } : {}),
     govMode: sanitizeStr(diagRaw.govMode || '', 24),
     govReason: sanitizeStr(diagRaw.govReason || '', 48),

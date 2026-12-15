@@ -78,6 +78,19 @@ episode lists expose `loadContext` on the episode itself. `kpis.cpuPressure` cou
 are a subset of observed episodes. Their skips remain in all raw totals. These counts reuse the session
 query. No additional table or device identifier is needed.
 
+## Pan drift
+
+The episode inspector shows the largest distance in CSS pixels from the requested position to the
+projected gesture anchor after input filtering. Δx and Δy give the signed offset at that step.
+Frame skips and image quality are measured separately. A measured zero, an episode with only excluded
+steps (such as camera constraints or unavailable projections), and an older episode with unknown
+coverage are distinct. `flagged` counts emitted `pan-drift` alerts.
+
+Full episodes store `diagnostics.panDrift` (version 1). Both full and compact reads expose `panDrift`.
+A full wheel or zoom trace may include `wheelPath` triples of elapsed milliseconds and signed x and y
+deltas in the original `deltaMode` units. `wheelTruncated` means intermediate events were combined
+or the path was omitted. The step totals remain available for replay.
+
 ## What a read costs
 
 The store counts every row a question looks at, not the rows it answers with, against 5 million a day (the day turns

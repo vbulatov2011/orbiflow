@@ -14,6 +14,7 @@ import {
   round3,
   safeJsonParse,
   sanitizeHash,
+  sanitizePanDrift,
   sanitizeStr,
 } from './stats-ingest.js';
 import { sanitizeLoadContext, cpuPressureCode } from './load-context.js';
@@ -199,6 +200,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"maxLongTaskMs"%' OR diagnostics_json LIKE '%"firstInteractionMs"%'
          OR diagnostics_json LIKE '%"inputToHandoffMs"%' OR diagnostics_json LIKE '%"inputToShownMs"%'
          OR diagnostics_json LIKE '%"skipBreakdown"%' OR diagnostics_json LIKE '%"loadContext"%'
+         OR diagnostics_json LIKE '%"panDrift"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -223,7 +225,8 @@ export const COMPACT_EPISODE_SELECT = `
            '$.inputToShownMs',
            '$.firstDraw.inputToShownMs',
            '$.skipBreakdown',
-           '$.loadContext'
+           '$.loadContext',
+           '$.panDrift'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -446,11 +449,18 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (d[18] && typeof d[18] === 'object') base.skipBreakdown = d[18];
         const load = sanitizeLoadContext(d[19]);
         if (load) base.loadContext = load;
+        const pan = sanitizePanDrift(d[20]);
+        if (pan) base.panDrift = pan;
       }
     }
     return base;
   }
 
+  if ('panDrift' in parsedDiag) {
+    const pan = sanitizePanDrift(parsedDiag.panDrift);
+    if (pan) base.panDrift = parsedDiag.panDrift = pan;
+    else delete parsedDiag.panDrift;
+  }
   if ('loadContext' in parsedDiag) {
     const load = sanitizeLoadContext(parsedDiag.loadContext);
     if (load) base.loadContext = parsedDiag.loadContext = load;
@@ -560,6 +570,8 @@ export function buildReproSteps(ep) {
           s.from !== undefined && s.to !== undefined ? `zoom ${s.from}->${s.to}` : '',
           s.firstFrameMs !== undefined ? `1stFr=${s.firstFrameMs}ms` : '',
           s.events !== undefined ? `${s.events} ev` : '',
+          s.wheelPath?.length ? `${s.wheelPath.length} path samples${s.wheelTruncated ? ' (combined)' : ''}`
+            : s.wheelTruncated ? 'path omitted' : '',
           s.maxGapMs !== undefined ? `maxGap=${s.maxGapMs}ms` : '',
         ].filter(Boolean).join(', ');
         steps.push(
@@ -622,6 +634,7 @@ export function formatEpisodeMarkdown(ep) {
   const iso = new Date(ep.ts).toISOString();
   const startIso = ep.episodeStartTs ? new Date(ep.episodeStartTs).toISOString() : '';
   const load = ep.diagnostics?.loadContext || ep.loadContext;
+  const pan = ep.diagnostics?.panDrift || ep.panDrift;
   const tierLabel = ep.tierMin !== ep.tierMax ? `T${ep.tierMin}->T${ep.tierMax} (end ${ep.tier})` : `${ep.tier}`;
   const lines = [
     `# Episode #${ep.id} — ${ep.sig || '?'} / ${ep.print || '?'} / ${ep.chart || '?'} (${ep.skips} skip${ep.skips === 1 ? '' : 's'}${ep.pops > 0 ? `, ${ep.pops} pop${ep.pops === 1 ? '' : 's'}` : ''})`,
@@ -638,6 +651,10 @@ export function formatEpisodeMarkdown(ep) {
     `- **Host / App:** ${ep.host} / \`${ep.app}\` (session \`${ep.sessionId || '-'}\`)`,
     `- **View:** sig=\`${ep.sig || '-'}\`, kind=\`${ep.kind || '-'}\`, print=\`${ep.print || '-'}\`, chart=\`${ep.chart || '-'}\`, mode=\`${ep.mode || '-'}\`, jetsLook=\`${ep.jetsLook || '-'}\`, zoom=${ep.zoom}, tier=${tierLabel}, toy=${ep.toy ? 1 : 0}, decomposing=${ep.decomposing ? 1 : 0}, playing=${ep.playing ? 1 : 0}`,
     ...(ep.markFace ? [`- **Top Bar:** \`${ep.markFace}\``] : []),
+    ...(pan ? [`- **Pan anchor after filtering** · ${pan.samples} measured steps (${pan.wheelSamples ?? '?'} wheel), ${pan.skipped ?? '?'} excluded, ${pan.flagged ?? '?'} alerts. ` +
+      (pan.samples && Number.isFinite(pan.maxErrorPx)
+        ? `Peak projection error ${pan.maxErrorPx} CSS px (Δx ${pan.maxDxPx ?? '?'}, Δy ${pan.maxDyPx ?? '?'}).`
+        : 'Projection error unavailable.')] : []),
     ...(ep.diagnostics?.ui ? [`- **UI Context:** ${Object.entries(ep.diagnostics.ui).map(([k, v]) => `${k}=\`${v}\``).join(', ')}`] : []),
     ...(ep.diagnostics?.prevView ? [`- **Came From:** ${Object.entries(ep.diagnostics.prevView).map(([k, v]) => `${k}=\`${v}\``).join(', ')}`] : []),
     ...(ep.diagnostics?.zoomRange ? [`- **Zoom Range:** start=${ep.diagnostics.zoomRange.start}, min=${ep.diagnostics.zoomRange.min}, max=${ep.diagnostics.zoomRange.max}, end=${ep.diagnostics.zoomRange.end}`] : []),

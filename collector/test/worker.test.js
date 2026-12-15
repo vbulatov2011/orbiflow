@@ -4413,3 +4413,95 @@ test('disc-rim-gap preserves the Clocks rim measurement on compact and detail re
     ]);
   }
 });
+
+test('pan-drift distinguishes measured, excluded and unknown coverage on compact, detail and report reads', async () => {
+  const now = 1796700000000;
+  const { worker, env } = makeTestEnv(now);
+  const base = { app: 'orbiflow', deviceId: 'pan-browser', sessionId: 'pan', sig: '*732', print: 'jets',
+    kind: 'H', chart: 'disc', frames: 90, skips: 0, primaryAction: 'wheel', actions: ['wheel', 'drag'] };
+  const clean = { v: 1, samples: 12, wheelSamples: 8, flagged: 0, skipped: 0, maxErrorPx: 0, maxDxPx: 0, maxDyPx: 0 };
+  const peak = { ...clean, flagged: 2, skipped: 3, maxErrorPx: 5, maxDxPx: -3, maxDyPx: 4 };
+  const alerts = [
+    { tRelMs: 81, kind: 'pan-drift', severity: 'medium', source: 'wheel', driftPx: 5, dxPx: -3, dyPx: 4, samples: 4 },
+    { tRelMs: 716, kind: 'pan-drift', severity: 'high', source: 'drag', driftPx: 2.5, dxPx: 1.5, dyPx: -2, samples: 2 },
+  ];
+  const reports = [peak, clean, { ...clean, samples: 0, wheelSamples: 0, skipped: 7 }, undefined,
+    { ...clean, v: 2 }, { ...clean, samples: -2 }];
+  const reply = await callApi(worker, env, '/api/ingest', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ episodes: reports.map((panDrift, i) => ({
+      ...base, ts: now - 8000 + 1000 * i, diagnostics: { panDrift: panDrift && { ...panDrift, extra: 'drop' } },
+      anomalies: i === 0 ? alerts.map(a => ({ ...a, extra: 'drop' })) : [],
+    })) }),
+  });
+  assert.equal(reply.status, 200);
+  const { ids } = await reply.json();
+  const read = async path => (await callApi(worker, env, path)).json();
+  const compact = await read('/api/episodes?compact=1');
+  assert.equal(compact.total, reports.length);
+  for (const [index, id] of ids.entries()) {
+    const row = compact.episodes.find(ep => ep.id === id);
+    const full = await read('/api/episodes/' + id);
+    const expected = index < 3 ? reports[index] : undefined;
+    assert.deepEqual(full.diagnostics.panDrift, expected);
+    for (const ep of [row, full]) {
+      assert.deepEqual(ep.panDrift, expected);
+      assert.deepEqual(ep.anomalies, index === 0 ? alerts : []);
+      assert.equal(ep.skips, 0);
+      assert.equal(ep.pops, 0);
+    }
+  }
+  assert.equal((await read('/api/episodes?compact=1&onlyAnomalies=1')).total, 1);
+  for (const summary of [await read('/api/summary'), await read('/api/summary?useSql=0')]) {
+    assert.equal(summary.kpis.anomalyKinds['pan-drift'], 2);
+    assert.equal(summary.byCombo[0].anomalyKinds['pan-drift'], 2);
+    assert.equal(summary.kpis.totalSkips, 0);
+  }
+  const agent = await read('/agent.json');
+  assert.deepEqual(agent.recentAnomalyEpisodes[0].diagnostics.panDrift, peak);
+  const md = await (await callApi(worker, env, '/api/episodes/' + ids[0] + '?format=md')).text();
+  assert.match(md, /12 measured steps \(8 wheel\), 3 excluded, 2 alerts/);
+  assert.match(md, /Peak projection error 5 CSS px \(Δx -3, Δy 4\)/);
+});
+
+test('pan-drift wheel and zoom paths retain ordered signed deltas and totals or fall back to the step', async () => {
+  const now = 1796700000000;
+  const { worker, env } = makeTestEnv(now);
+  const send = async (trace, ts) => {
+    const res = await callApi(worker, env, '/api/ingest', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ts, app: 'orbiflow', deviceId: 'path-browser', sig: '*732', print: 'jets', kind: 'H',
+        chart: 'disc', frames: 90, skips: 0, primaryAction: 'wheel', trace }),
+    });
+    assert.equal(res.status, 200);
+    const { ids } = await res.json();
+    return (await (await callApi(worker, env, '/api/episodes/' + ids[0])).json()).trace;
+  };
+  const full = { op: 'wheel', t: 300, dt: 32, events: 4, dx: -2, dy: 3, deltaMode: 1,
+    wheelPath: [[0, 2, 0], [10, 0.25, 2], [10, -0.25, 1], [32, -4, 0]] };
+  const folded = { ...full, op: 'zoom', events: 6, wheelTruncated: true };
+  const omitted = { ...full, wheelPath: undefined, wheelTruncated: true };
+  const malformed = [
+    { ...full, wheelPath: [[0, -2, 3], [32, 0, 0]] },
+    { ...full, wheelPath: [[0, 2, 0], [17, 0, 2], [10, 0, 1], [32, -4, 0]] },
+    { ...full, wheelPath: [[0, 2, 0], [10, 0, 2], [10, 0, 1], [31, -4, 0]] },
+    { ...full, wheelPath: [[0, 2, 0], [10, '0', 2], [10, 0, 1], [32, -4, 0]] },
+    { ...full, events: 3 }, { ...full, dy: 10 }, { ...full, op: 'drag' },
+    { ...full, wheelTruncated: true }, { ...full, wheelTruncated: 'false' }, { ...full, wheelPath: Array(65).fill([0, 0, 0]) },
+  ];
+  const [a, b, c, ...rest] = await send([full, folded, omitted, ...malformed], now - 1000);
+  assert.deepEqual(a, full);
+  assert.deepEqual(b, folded);
+  assert.equal(c.wheelTruncated, true);
+  assert.equal(c.wheelPath, undefined);
+  assert.equal(rest.length, malformed.length);
+  for (const step of rest) {
+    assert.equal(step.wheelPath, undefined);
+    assert.equal(step.wheelTruncated, undefined);
+    assert.equal(step.dx, -2);
+  }
+  const long = { ...full, dt: 63, events: 64, dx: 0, dy: 64, wheelPath: Array.from({ length: 64 }, (_, i) => [i, 0, 1]) };
+  const limited = await send(Array(4).fill(long), now - 2000);
+  assert.equal(limited.filter(t => t.wheelPath).length, 3);
+  assert.equal(limited[3].wheelTruncated, true);
+});

@@ -348,6 +348,7 @@ export function installPageApi(deps) {
 
   const reproRunner = createReproRunner({
     skipLog,
+    beginPanReplay: pageFidelity.beginPanReplay,
     search: INITIAL_SEARCH,
     hash: INITIAL_HASH,
     resetMetrics: () => meter.resetReproMetrics(),

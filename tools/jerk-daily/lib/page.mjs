@@ -4,6 +4,7 @@
 // stripe on one side; colour never says anything alone (each verdict is also a word or a number, and each mark also
 // has a shape).
 import { episodeLoad, loadBreakdown, deviceLoadDetails } from './load-context.mjs';
+import { panSummary } from './pan-drift.mjs';
 import { homedir } from 'node:os';
 import { addDays, pacific, TITLE } from './day.mjs';
 import { pagesOf, primaryPage } from './pages.mjs';
@@ -412,6 +413,7 @@ function tile(o, summary, history, config) {
   const slowFact = slownessFact(d);
   const facts = [trendText(d, summary), esc(frames),
     d.source === 'live' && pressureFacts(live?.load, summary.loadChecks?.some(r => r.devKey === key)),
+    live?.panDrift && esc(panSummary(live.panDrift)),
     slowFact && esc(slowFact), quality && esc(quality), ow && esc(ow), labState(d, summary, key),
     needs?.set ? `<b>What you could set:</b> ${esc(needs.set)}` : null,
     esc(lastSeenText(key, d, summary, history, config))].filter(Boolean);
@@ -580,7 +582,7 @@ function gridSection(summary, config) {
         (cs.webkitBegunLate ?? 0) > 0 ? `WebKit late ${fmtInt(cs.webkitBegunLate)}` : null,
         (cs.onsetSkips ?? 0) > 0 ? `onset ${fmtInt(cs.onsetSkips)}` : null,
       ].filter(Boolean).join(', ') : '';
-      const tip = `${o.short} · ${displayView(v.view)}: ${fmtRate(c.per1k)} skips per 1000 frames (${plural(c.skips ?? 0, 'skip')} in ${fmtInt(c.frames)} frames${Number.isFinite(c.pops) ? `, ${plural(c.pops, 'pop')}` : ''}${slowTip ? `; ${slowTip}` : ''}). ${loadBreakdown(c.load)}.${addr ? ' Opens this view.' : ''}`;
+      const tip = `${o.short} · ${displayView(v.view)}: ${fmtRate(c.per1k)} skips per 1000 frames (${plural(c.skips ?? 0, 'skip')} in ${fmtInt(c.frames)} frames${Number.isFinite(c.pops) ? `, ${plural(c.pops, 'pop')}` : ''}${slowTip ? `; ${slowTip}` : ''}). ${loadBreakdown(c.load)}.${c.panDrift ? ' ' + panSummary(c.panDrift) + '.' : ''}${addr ? ' Opens this view.' : ''}`;
       const few = c.frames < minFrames;
       const lvl = few ? 'gray' : band(c.per1k, o.target);
       const up = !few && regressed.has(`${o.key}|${v.view}`) ? '<span class="up" title="worse than its 7-day median">↑</span>' : '';
@@ -588,7 +590,8 @@ function gridSection(summary, config) {
       const content = addr ? `<a href="${esc(addr)}" target="_blank" rel="noopener" title="${esc(tip)}">${inner}</a>` : `<span title="${esc(tip)}">${inner}</span>`;
       const sx = (c.skips ?? 0) === 0 && (cs?.zeroSkipSlowEpisodes ?? 0) > 0 ? `<span class="scell" title="${esc(slowTip || 'zero-skip slowness')}">slow</span>` : '';
       const cpu = c.load?.pressure?.episodes ? `<span class="scell" title="${esc(loadBreakdown(c.load))}">CPU pressure</span>` : '';
-      return `<td class="c-${few ? 'few' : lvl}">${content}${cpu}${sx}${gx}</td>`;
+      const pan = c.panDrift?.alertedEpisodes ? `<span class="scell" title="${esc(panSummary(c.panDrift))}">pan drift</span>` : '';
+      return `<td class="c-${few ? 'few' : lvl}">${content}${cpu}${pan}${sx}${gx}</td>`;
     }).join('');
     return `<tr><th scope="row" class="vcol"><span class="vname">${esc(displayView(v.view))}</span><span class="vframes">${fmtInt(v.frames)} frames</span></th>${cells}</tr>`;
   }).join('\n');

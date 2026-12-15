@@ -152,6 +152,7 @@
     "src/page.template.html": "ui",
     "src/paint-pick.js": "pane",
     "src/pane.js": "pane",
+    "src/pan-drift.js": "meters",
     "src/pants.js": "unfold",
     "src/path-pop.js": "pane",
     "src/pattern-gestures.js": "motion",

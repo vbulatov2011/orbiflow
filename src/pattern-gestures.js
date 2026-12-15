@@ -697,10 +697,12 @@ export function attachPatternGestures(
   D.zoomBy = (dLogZ, x = getCx(), y = getCy()) => queueZoom(dLogZ, x, y);
   const fingerAt = (v) => { const d = Math.hypot(v[0], v[1]); if (d < 1e-12) return [0, 0]; const r = Math.tanh(d / 2) / d; return [v[0] * r, v[1] * r]; };
   /** A swipe goes on by (dx, dy), as a wheel tells of it (css pixels; the picture goes the other way), at the time `when`. */
-  const swipe = (dx, dy, when, bridge = 0) => {
+  let panSource = 'drag';
+  const swipe = (dx, dy, when, bridge = 0, source = 'drag') => {
     if (D.kind === 'B') return;
     if (D.lockY) { dy = 0; if (!dx) return; }
     const curChart = activeChart();
+    panSource = source;
     if (wheelKind !== D.kind || wheelChart !== curChart) { clearPan(); acc = [0, 0]; wheelKind = D.kind; wheelChart = curChart; }
     if (!wheeling && when - lastWheel > 250) acc = [0, 0];
     lastWheel = when;
@@ -861,10 +863,10 @@ export function attachPatternGestures(
       const Ge = getEuclidGeom();
       const rx = x - getCx(), ry = y - getCy(), rMin = 0.25 * (Ge.Rpx || getRpx()), r2 = Math.max(rx * rx + ry * ry, rMin * rMin);
       const w = (ry * dx - rx * dy) / r2;                                  // (the fingers go by (-dx, -dy))
-      swipe(-w * (Ge.ringMid || 0.54 * getRpx()), 0, tWheel, panBridge);
+      swipe(-w * (Ge.ringMid || 0.54 * getRpx()), 0, tWheel, panBridge, 'wheel');
       return true;
     }
-    swipe(dx, dy, tWheel, panBridge);
+    swipe(dx, dy, tWheel, panBridge, 'wheel');
     return true;
   };
   // Two fingers on a Mac's trackpad (his note, Fri 4 Dec 2026, in Safari: "The two-finger thing on my macOS still
@@ -952,11 +954,11 @@ export function attachPatternGestures(
     if (prev) { const raw = now - prev; sampleFrameMs(raw); return raw > 0 ? Math.min(40, Math.max(2, raw)) : frameMs; }
     return frameMs;
   };
-  const panMultiStep = (sx, sy) => {
+  const panMultiStep = (sx, sy, source = 'drag') => {
     const d = Math.hypot(sx, sy);
     if (!(d > 1e-6)) return;
     const parts = Math.max(1, Math.ceil(d / 0.45));
-    for (let i = 0; i < parts; i++) onPan([0, 0], [sx / parts, sy / parts], i + 1 < parts);
+    for (let i = 0; i < parts; i++) onPan([0, 0], [sx / parts, sy / parts], i + 1 < parts, false, source);
   };
   const ringTangentW = (localX, localY, vx, vy, Ge) => {
     const rx = localX - getCx(), ry = localY - getCy(), rMin = 0.25 * (Ge.Rpx || getRpx());
@@ -1237,7 +1239,7 @@ export function attachPatternGestures(
     const more = moreCrisp || moreMousePan;
     if (wheelKind === 'H') {
       if (wheelChart === 'uhp') {
-        if (sx || sy) onPan([0, 1], [sx, Math.exp(sy)], false, true);
+        if (sx || sy) onPan([0, 1], [sx, Math.exp(sy)], false, true, panSource);
       } else {
         const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
         if (sx || sy) {
@@ -1246,15 +1248,15 @@ export function attachPatternGestures(
           for (let i = 0; i < parts; i++) {
             if (anew) acc = [0, 0];
             const next = [acc[0] + sx / parts, acc[1] + sy / parts];
-            onPan(fingerAt(acc), fingerAt(next), i + 1 < parts, anew);
+            onPan(fingerAt(acc), fingerAt(next), i + 1 < parts, anew, panSource);
             acc = anew || Math.hypot(next[0], next[1]) > 2.6 ? [0, 0] : next;
           }
         }
       }
     } else if ((wheelKind === 'S' && wheelChart !== 'peirce') || (wheelKind === 'E' && wheelChart === 'riemann')) {
-      panMultiStep(sx, sy);
+      panMultiStep(sx, sy, panSource);
     } else if (wheelKind !== 'B' && (sx || sy)) {
-      onPan([0, 0], [sx, sy], false);
+      onPan([0, 0], [sx, sy], false, false, panSource);
     }
     if (!more) { wheeling = false; wPrev = 0; onPanEnd(); }
     return more;

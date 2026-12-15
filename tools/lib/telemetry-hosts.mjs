@@ -2,6 +2,7 @@
 // addresses, the episodes in a posted body, and the verdict on what one address posted.
 
 import { sanitizeLoadContext } from '../../collector/src/load-context.js';
+import { sanitizePanDrift } from '../../collector/src/stats-ingest.js';
 
 /** Orbiflow's two hosts, as a visitor opens them, and the name the page gives each to the collector. */
 export const HOSTS = [
@@ -36,7 +37,7 @@ export function episodesOfBody(text) {
  *            asks for news (src/build-watch.js)
  * Returns the lines to print, each { ok, what }.
  */
-export function verdict(target, seen, { build = '', requireLoad = false } = {}) {
+export function verdict(target, seen, { build = '', requireLoad = false, requirePan = false } = {}) {
   const lines = [];
   const say = (ok, what) => lines.push({ ok: !!ok, what });
   const st = seen.state;
@@ -66,6 +67,11 @@ export function verdict(target, seen, { build = '', requireLoad = false } = {}) 
     say(eps.every((e) => e.origin === target.origin), `each says origin ${target.origin}` + (eps.every((e) => e.origin === target.origin) ? '' : ` (found ${[...new Set(eps.map((e) => e.origin))].join(', ')})`));
     if (build) say(eps.every((e) => e.buildId === build), `each says build ${build}` + (eps.every((e) => e.buildId === build) ? '' : ` (found ${[...new Set(eps.map((e) => e.buildId))].join(', ')})`));
     say(eps.some((e) => e.primaryAction === 'drag'), 'a stroke over the picture is among them');
+    if (requirePan) {
+      const pans = eps.filter(e => e.primaryAction === 'drag').map(e => sanitizePanDrift(e.diagnostics?.panDrift));
+      const measured = pans.find(p => p && p.samples > p.wheelSamples && p.maxErrorPx != null);
+      say(!!measured, 'the stroke includes measured camera motion (' + (measured?.samples || 0) + ' samples)');
+    }
   }
   return lines;
 }

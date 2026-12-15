@@ -63,6 +63,27 @@ test('insufficient samples, hot-plug, stalled or regressing counters and failed 
   }
 });
 
+test('replay fixtures drop the entire location and network record even in nested diagnostics', () => {
+  const path = [[0, 25, 0], [34, -25, 0]];
+  let nested = { clientLocation: { district: 'private' }, client_ip: 'private' };
+  for (let i = 0; i < 12; i++) nested = { more: nested };
+  const input = { clientLocation: { district: 'private' }, diagnostics: { nested },
+    trace: [{ wheelPath: path, 'Client-Location': 'private', clientIp: 'private' }] };
+  const clean = sanitizeEpisodeFixture(input);
+  assert.doesNotMatch(JSON.stringify(clean), /private|location|clientip/i);
+  assert.deepEqual(clean.trace, [{ wheelPath: path }]);
+  assert.ok(input.clientLocation);
+});
+
+test('replay measurements never stand in for missing original pan or wheel history', () => {
+  const e = { trace: [{ op: 'wheel', events: 3 }] };
+  const r = { replay: { panDrift: { samples: 5, maxErrorPx: 0 } } };
+  assert.match(formatReproReport(1, 1, e, r), /recorded unknown · replay 0 CSS px peak in 5 steps/);
+  assert.match(formatReproReport(1, 1, e, r), /cannot recover their direction changes/);
+  e.diagnostics = { panDrift: { samples: 4, maxErrorPx: 3.75 } };
+  assert.match(formatReproReport(1, 1, e, r), /recorded 3.75 CSS px peak in 4 steps · replay 0/);
+});
+
 test('reports separate recorded browser pressure and lag from CPU use on the replay host', () => {
   const context = {
     v: 1, cpuStatus: 'observed', cpuPeak: 'serious', cpuLast: 'fair', cpuAgeMs: 30,

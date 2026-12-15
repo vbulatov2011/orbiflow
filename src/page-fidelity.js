@@ -14,6 +14,7 @@ import { sigText } from './model.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { isSphereDiscChart } from './sphere-chart.js';
 import { printEdges } from './ghost-model.js';
+import { createPanDrift } from './pan-drift.js';
 
 const shownIn = (host, sel) => { const el = host.querySelector(sel); return !!(el && !el.hidden); };
 
@@ -236,6 +237,19 @@ export function createPageFidelity(deps) {
     scheduleFidelityReadback, schedulePaintLatency, sizeLatencyCanvas, meterFace, paintLatency,
     recordFrame: meterRecordFrame, endStreak: meterEndStreak, setTopline, syncStats, setScreenWatch, initScreenWatch, paintAfterProbe,
   } = meter;
+  const panDrift = createPanDrift({ emit: (kind, evidence) => fidelity.recordAnomaly(kind, evidence) });
+  // Replays pause the logger. Measure them separately and never send
+  // their camera faults to the live anomaly or episode streams.
+  let replayPan = null;
+  function beginPanReplay() {
+    if (!skipLog?.isPaused()) return null;
+    const meter = createPanDrift({ emit: () => true });
+    replayPan = meter;
+    return {
+      snapshot: meter.snapshot,
+      close() { if (replayPan === meter) replayPan = null; },
+    };
+  }
 
   // A sharp raster can still contain a visibly faceted handle. Test the
   // last settled mesh off the drawing path, including a still first view.
@@ -963,6 +977,7 @@ export function createPageFidelity(deps) {
       }
     }
     skipLog = createSkipLogger({
+      panDrift,
       app, defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT, search, hash,
       getSync: () => syncStats(), getSyncCursor: () => syncMon.cursor(),
       getSyncWindowMax: (since, opts) => syncMon.windowMax(since, opts),
@@ -1101,7 +1116,8 @@ export function createPageFidelity(deps) {
 
   return {
     meter, governor, holdTier, syncLateGlDevice, activeGpuMetrics, sampleNonFluidFidelity, afterFrameFidelity, initTelemetry,
-    getSkipLog: () => skipLog, getIdleSleepCtrl: () => idleSleepCtrl,
+    getSkipLog: () => skipLog, getIdleSleepCtrl: () => idleSleepCtrl, beginPanReplay,
+    getPanDrift: () => replayPan || (skipLog && !skipLog.isPaused() ? panDrift : null),
     getLastActiveAt: () => lastActiveAt, getIdleTicks: () => idleTicks,
     clearPatternStreak: () => { lastActiveAt = 0; idleTicks = 0; },
     notePatternIdleTick: (t) => { idleTicks++; syncMon.idle(t); },

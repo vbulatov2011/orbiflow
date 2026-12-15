@@ -20,6 +20,7 @@ import { spawnSync } from 'node:child_process';
 import { addDays, dayBounds, expandHome, pacific, zonedMs } from './day.mjs';
 import * as telemetry from './telemetry.mjs';
 import { primaryPage } from './pages.mjs';
+import { panHint, panCheck, matchesPan, strongestPanAlert } from './pan-drift.mjs';
 
 // A sibling part that may not be written yet (lib/baselines.mjs, lib/builds.mjs): its module, or null while its file is
 // not there. Any other failure, a missing import inside it included, is thrown.
@@ -563,7 +564,7 @@ function scoreText(raw) {
         // A clunky change of picture quality has its own detector. A clunky
         // menu, without a motion complaint, is not evidence of dropped frames.
         if (tag === 'choppy' && (!motion.test(phrase) || /\btransition\w*/i.test(phrase))) continue;
-        if (tag === 'drift' && !motion.test(phrase) &&
+        if (tag === 'drift' && !motion.test(phrase) && !/\btrackpad\b/i.test(phrase) &&
             !/\b(?:image|disc|picture|pattern|view|surface|camera|globe|tiles?|cursor|finger)\b/i.test(phrase)) continue;
       }
       // The new probes see these particular regions, not every jagged
@@ -852,9 +853,12 @@ export function classify(text) {
     .sort((a, b) => a[1] - b[1]).map(([tag]) => tag).filter((x, i, a) => a.indexOf(x) === i);
   const dev = deviceHintsOf(t);
   const viewParts = viewHintParts(t);
+  const panSource = panHint(t, tags.get('drift')?.at);
   return {
     category, symptoms, deviceHint: dev.keys[0] ?? null, viewHint: joinView(viewParts),
-    deviceHints: dev.keys, deviceSure: dev.sure, actHint: firstOf(ACT_RULES, t) ?? (symptoms.includes('cut-band') ? 'cut' : null), viewParts, meterMissedClaim: missed,
+    deviceHints: dev.keys, deviceSure: dev.sure, viewParts, meterMissedClaim: missed,
+    actHint: panSource ? 'scroll' : firstOf(ACT_RULES, t) ?? (symptoms.includes('cut-band') ? 'cut' : null),
+    ...(panSource && { panSource }),
   };
 }
 
@@ -1410,7 +1414,9 @@ function judge(c, ctx) {
     if (jerk) checks.push(jerkCheck(pool, ctx2));
     const { fams, blind } = visualFamiliesOf(c.symptoms, c.category === 'visual');
     for (const f of fams) checks.push(visualCheck(f, pool, ctx2));
-    for (const w of blind) checks.push({ caught: 'no', text: `no detector looks for ${w}` });
+    for (const w of blind) checks.push(w === UNWATCHED.drift && c.panSource
+      ? panCheck(ctx.tentative ? pool : there, c.panSource)
+      : { caught: 'no', text: `no detector looks for ${w}` });
     const texts = checks.map((x) => x.text);
     // what the window held, after a miss (caughtJerk's words already give the frames)
     const tail = jerk ? where : frames;
@@ -1466,6 +1472,7 @@ function recordedTurn(e, primary = false) {
 }
 
 function matchesAction(e, c, primary = false) {
+  if (c.panSource) return matchesPan(e, c.panSource, primary);
   if (!c.actHint) return false;
   const acts = primary ? e.act : [e.act, ...(e.acts || [])].join(' ');
   return ACT_MATCH[c.actHint]?.test(acts) || (c.actHint === 'play' && e.playing && (!primary || !e.act));
@@ -1524,6 +1531,10 @@ function sphericalTriple(sig) {
 
 function namedViewEpisodes(episodes, c) {
   const { sig, print, chart } = c.viewParts;
+  if (c.panSource) {
+    const required = Object.values(c.viewParts).filter(Boolean).length;
+    episodes = episodes.filter(e => viewMatch(e, c.viewParts) === required && matchesAction(e, c));
+  }
   if (c.symptoms.includes('disc-rim-gap')) {
     // Motion can occupy only part of a menu or multi-gesture episode.
     // The gap anomaly itself was measured while the picture moved.
@@ -1800,7 +1811,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const attended = named.filter(active);
     const order = byRank(n.ts, c);
     const tentative = problem && visibleInputAtNote(named, c, browser, n.ts);
-    const best = tentative || (attended.length ? attended : [...named]).sort((x, y) =>
+    let best = tentative || (attended.length ? attended : [...named]).sort((x, y) =>
       viewMatch(y, c.viewParts) - viewMatch(x, c.viewParts) || order(x, y))[0];
     const engine = telemetry.browserOf(best);
     // Keep the whole device window for context. Which detections can answer a complaint,
@@ -1813,11 +1824,18 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // The disc gap itself is sampled only in motion. A short matching
     // gesture still counts when a menu led that particular episode.
     const rimGap = c.symptoms.includes('disc-rim-gap');
-    const primary = matchesAction(best, c, true) && !rimGap;
+    // A measured wheel step can also occur in a mixed recording.
+    const primary = matchesAction(best, c, true) && !rimGap && !c.panSource;
     const exactTurn = c.actHint === 'rotate' && recordedTurn(best);
     const onAction = problem && c.actHint ? onView.filter(e => exactTurn ?
       recordedTurn(e, recordedTurn(best, true) && !rimGap) : matchesAction(e, c, primary)) : [];
     const evidence = tentative ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
+    // Replay the largest matching alert, even on a mixed input, only
+    // after fixing the browser, page, view, build and attendance.
+    if (c.panSource && !tentative) {
+      const peak = strongestPanAlert(evidence.filter(active), c.panSource);
+      if (peak?.episodeId != null) best = evidence.find(e => e.id === peak.episodeId);
+    }
     const name = devName(dev, best, config);
     const devKey = dev.startsWith('other:') ? 'other' : dev;
     const verdict0 = judge(c, { ...ctx0, devEps: evidence, dev, devKey, name, t: n.ts, tentative: !!tentative });

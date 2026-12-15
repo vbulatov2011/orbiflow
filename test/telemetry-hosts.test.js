@@ -13,6 +13,22 @@ const good = (t) => ({
 });
 const fails = (lines) => lines.filter((l) => !l.ok).map((l) => l.what);
 
+test('a measured drag can report zero error, while a visit, wheel or excluded step cannot stand in for it', () => {
+  for (const t of HOSTS) {
+    const s = good(t);
+    const check = () => fails(verdict(t, s, { requirePan: true })).length;
+    const pan = { v: 1, samples: 12, wheelSamples: 0, maxErrorPx: 0 };
+    s.episodes[0].diagnostics = { panDrift: pan };
+    assert.equal(check(), 1);
+    for (const changes of [{ samples: 0, skipped: 12 }, { wheelSamples: 12 }, { maxErrorPx: null }]) {
+      s.episodes[1].diagnostics = { panDrift: { ...pan, ...changes } };
+      assert.equal(check(), 1);
+    }
+    s.episodes[1].diagnostics = { panDrift: pan };
+    assert.equal(check(), 0);
+  }
+});
+
 test('the page\'s two hosts are the ones its logger knows', () => {
   assert.deepEqual(HOSTS.map((t) => t.host), ['github-pages', 'spacesheep']);
   assert.equal(new URL(GH.url).origin, GH.origin);

@@ -11960,3 +11960,31 @@ the Jets', "Checked on the page that goes out").
 **Built and checked.** The first instruction in AGENTS.md applies to every task. It covers the claim, who owns what, changes of plan, checking again before a push and reporting what is released or handed off. CLAUDE.md follows the same file. The release lesson and the refactor handoff now point to [Hub Discussion](https://spacesheep.dev/@yaroslavvb/orbiflow-hub). Topic #122 was read back. A second agent acknowledged it and left the instructions to this session. Topic #120 confirmed the previous release on both hosts before #121 and #122 took the next slot. The Requests board was left to its gatekeeper.
 
 **Limits.** The rule is in the shared instructions and coordination practice. No server-side lock was added.
+
+## Mon 14 Dec 2026, 16:28, follow-up · Direction during a pan, n-1214-141312
+
+> Feedback to OrbiFlow: scrolling quickly on Safari, on the Star 732 I can see [obvious drift.|all] [∅|these] [∅|drives.]
+
+**Before the checks.** The 14:13 entry above holds the full spoken note and telemetry. The daily queue's eighth item links to 16281 on Mac Safari, ∗732 Jets. Build 06002d6 grouped 9, 13 and 59 wheel events into three totals. They cannot say whether the picture moved sideways. The same information can disappear on any out-and-back stroke. Keep relative event timing and direction, test opposite steps, diagonals, large batches, omissions, changes of unit, invalid inputs, older episodes, replay limits and fixture privacy. Compare the filtered gesture's intended point against the applied camera in CSS pixels. Cover ordinary drags and wheels, all three geometries, changes of chart, intentional limits, resets, a camera rebase, projected errors with no skips and skips with no error. Check the episode, compact collector, tracker and daily report, including unfocused gestures. Keep a turn, image defect and a pan separate.
+
+**Built.** Measure the signed distance from the requested endpoint to the point the applied view reaches. For a hyperbolic pan, take the root transform the renderer uses before the model can change root. A stationary tile cache by itself is harmless. Keep the largest signed residual and counts of measured, wheel, excluded and flagged steps. Retain relative timing and signed deltas including out-and-back wheel motion, bounded to 64 samples per batch and 224 per episode. Mark reductions. Both the tracker and the daily matcher tell a measured zero from absent evidence. The fixture writer also removes nested client location and address fields that could otherwise survive export.
+
+**Checks.** On the mini, 218 daily, three collector and dashboard, and 128 input, host, privacy and replay tests passed. The private configuration check runs separately where that file lives. Checked the tracker at phone and laptop widths. The changed daily libraries require renewed approval for device jobs. No overnight device job ran.
+
+**Principle 0.** Exercised drag and wheel, the disc, Klein, half-plane, plane and globe, on Chromium at laptop, iPad and Pixel sizes. These were browser profiles. The Pixel 10 was in use. Physical Safari and iPad were not tried for this change.
+
+**Principle 2.** A wheel stays a wheel through filtering. A drag and a wheel can each leave evidence in a crowded episode.
+
+**Principle 3.** Compare endpoints after smoothing. An intentionally shortened step, rail, wrapped tube or unavailable projection is excluded. One slow frame split into several small steps cannot confirm repeated drift.
+
+**Principle 4.** The screen residual is in CSS pixels, right and down positive. Replayed 600 model steps at three scales across root changes.
+
+**Principle 7.** The meter observes motion. Two offline replays measured their own steps without adding a live alert.
+
+**Principle 8.** No image readback or extra draw. The per-step arithmetic and bounded event path have not been timed in Safari.
+
+**Principle 10.** In a throwaway ∗732 Jets tab a frozen model view produced 25.04 px on a wheel and 7.61 px on a drag. All five normal cases reported zero. This detects a camera that misses its target. It cannot see an error introduced later by the compositor or infer what the hand intended before filtering.
+
+**Principle 11.** Original Safari episode 16281 has no point measurements. Its three old wheel totals replayed with 136 measured steps and zero residual on Chromium. That leaves the original complaint open. No motion fix claimed.
+
+**Waiting for his look** on [∗732 Jets in MacBook Safari](https://yaroslavvb.github.io/orbiflow/#k=*732&p=k0-k1-k2&c=&print=jets&tc=g1_c2.1.0_t2.1.0&v=0_-0.4812665692_0.1022500657_0.2738842831&z=1.071&eye=-0.394_0.354_1_0.151) after a fresh fast scroll.

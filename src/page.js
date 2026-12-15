@@ -367,11 +367,13 @@ tcSetLiveTest(() => takesTc(print.kind));
 let disc = null;
 disc = createDisc($('c2'), {
   onTap: (p, unit) => { if (!decomposing) { if (!goCaught) playAt(p, unit); return; } const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
-  onPan: (from, to, batch = false, anew = false) => {
-    const sl = pageFidelity.getSkipLog(); if (sl) sl.recordAction('drag');
+  onPan: (from, to, batch = false, anew = false, source = 'drag') => {
+    const sl = pageFidelity.getSkipLog(); if (sl) sl.recordAction(source);
     glide = null; handOnPlay(); unslide();
     if (!inTick) pageLoop.beforePan();
-    movePattern(from, to, batch, anew);
+    const meter = pageFidelity.getPanDrift(), sample = meter?.begin(m, disc, source);
+    const moved = movePattern(from, to, batch, anew, sample);
+    if (sample) meter.finish(sample, m, disc, from, to, moved !== false);
   },
   onTurn: (p, a) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordAction('turn'); glide = null; handOnPlay(); unslide(); turnPattern(p, a); },
   onPanEnd: () => {
@@ -1020,7 +1022,7 @@ function rotateFlatAbout(a, px = 0, py = 0, rotation = null) {
   return { at };
 }
 
-function movePattern(from, to, batch = false, anew = false) {
+function movePattern(from, to, batch = false, anew = false, sample = null) {
   if (m.kind === 'B') return;
   probedSlideId = null;
   if (m.kind === 'S') {
@@ -1074,14 +1076,20 @@ function movePattern(from, to, batch = false, anew = false) {
     return;
   }
   if (chartKind === 'uhp') {
-    const step = uhpBorelMotion(uhpAngle, from, railUhp(from, to));
-    if (step) return moveStep(funnelDragStep(m, step, home, uhpAngle), 0, batch);
+    const target = railUhp(from, to);
+    const step = uhpBorelMotion(uhpAngle, from, target);
+    if (step) {
+      const applied = funnelDragStep(m, step, home, uhpAngle);
+      if (sample && (target !== to || applied !== step)) sample.excluded = true;
+      return moveStep(applied, 0, batch, false, sample);
+    }
     return false;
   }
   const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]);
   if (!(a[2] >= 1) || !(b[2] >= 1) || !Number.isFinite(a[2] + b[2])) return false;
   const aboutSide = aimedDisc(!(to[1] - from[1] > Math.abs(to[0] - from[0])));
   if (aboutSide !== null) {
+    if (sample) sample.excluded = true; // A rail or aimed slide can deliberately change the endpoint.
     const along = railAlong(from, to, a, b);
     const step = along !== null ? uhpBorelMotion(0, [0, 1], [0, Math.exp(along)]) : aimedStep(a, b, aboutSide);
     let moved = true;
@@ -1090,7 +1098,9 @@ function movePattern(from, to, batch = false, anew = false) {
     return moved;
   }
   if (anew) home = a.slice();
-  const moved = moveStep(funnelDragStep(m, straightStep(home, a, b), home), 0, batch);
+  const step = straightStep(home, a, b), applied = funnelDragStep(m, step, home);
+  if (sample && applied !== step) sample.excluded = true;
+  const moved = moveStep(applied, 0, batch, false, sample);
   if (anew) home = ORIGIN.slice();
   return moved;
 }
@@ -1133,7 +1143,7 @@ function turnPattern(p, a, free = false, own = false, rotation = null) {
   home = ORIGIN.slice();
 }
 
-function moveStep(step, halved = 0, batch = false, aiming = false) {
+function moveStep(step, halved = 0, batch = false, aiming = false, sample = null) {
   const S = step && step.S;
   if (!S || !S.every(Number.isFinite) || (step.mid && !step.mid.every(Number.isFinite))) return false;
   const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) glide.p = apply(X, glide.p); };
@@ -1142,10 +1152,13 @@ function moveStep(step, halved = 0, batch = false, aiming = false) {
   ride(S);
   disc.carry(S); movedAt = performance.now();
   shift(m, S); if (step.mid) home = step.mid; gone = tidy(mul(S, gone)); clocksCam.M = mul(S, clocksCam.M); if (!(Math.abs(gone[8]) < 1e12)) gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip += Math.acosh(Math.max(1, S[8])); moves++;
+  // Capture the applied pose before standing() can replace the root frame.
+  if (sample) sample.after = m.geo.M?.[sample.root];
   if (!standing()) { back(); return false; }
   const cuspCap = chartKind === 'uhp' ? CUSP_DEPTH_MAX_UHP : CUSP_DEPTH_MAX;
   if (cuspDepth(m) > Math.max(cuspCap, was.depth) + 1e-9 || funnelDepth(m) > Math.max(FUNNEL_DEPTH_MAX, was.fdepth) + 1e-9) {
     back();
+    if (sample) sample.excluded = true; // Depth limit deliberately shortens this motion.
     if (halved < 3) {
       if (step.part) {
         const rootPart = step.rootPart || step.part, frac = (step.frac || 1) * 0.5;
