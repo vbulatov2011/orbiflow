@@ -256,6 +256,33 @@ export function drawFullscreen(gl, fbo, w, h, perfHooks) {
   if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
 }
 
+/**
+ * A pool of GPU targets kept in the order they were last asked for, the oldest freed (free(entry)) once there are more
+ * than `cap` (the fluid's shutter, uv and grid targets, the hand's rings and tables: each pool its own cap).
+ *   get(key)     the entry, now the newest (undefined if none)     take(key)    the entry, taken out of the pool
+ *   set(k, v)    v the newest                                      trim(keep)   the oldest freed past the cap, but `keep`
+ *   values()     the entries, oldest first                         clear()      empty, nothing freed (a lost context)
+ */
+export function createLruPool(cap, free) {
+  const map = new Map();
+  return {
+    get(key) { const v = map.get(key); if (v !== undefined) { map.delete(key); map.set(key, v); } return v; },
+    take(key) { const v = map.get(key); if (v !== undefined) map.delete(key); return v; },
+    set(key, value) { map.delete(key); map.set(key, value); },
+    trim(keep) {
+      if (map.size <= cap) return;
+      for (const [k, v] of map) {
+        if (k === keep) continue;
+        map.delete(k);
+        free(v);
+        if (map.size <= cap) break;
+      }
+    },
+    values: () => map.values(),
+    clear: () => map.clear(),
+  };
+}
+
 export function probeFormat(gl, internalFormat, format, type, filter = gl.LINEAR) {
   const tex = createTex2D(gl, 4, 4, internalFormat, format, type, filter);
   const fbo = gl.createFramebuffer();

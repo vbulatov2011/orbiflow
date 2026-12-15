@@ -26,7 +26,7 @@
 // `every` seconds of the jets' clock, as far back as the longest part any generator costs.
 
 import { MAX_FLUID_WALLS } from './domain-capacity.js';
-import { GLSL_HEAD, QUAD_VS } from './gl-utils.js';
+import { GLSL_HEAD, QUAD_VS, createLruPool } from './gl-utils.js';
 import { GLSL_HDR, WALL_UBO_GLSL, HYP_MINKOWSKI_GLSL, worstWallGLSL } from './fluid-shaders-common.js';
 import { toColMajor3 } from './gl-math.js';
 import { buildFaceShader } from './fluid-sphere-shaders.js';
@@ -229,10 +229,10 @@ export const HOLD_PROGRAMS = Object.freeze({
  * The textures of the grids the fluid had last, two at the most, by name: a change of the quality goes from one grid to
  * the other and back, and each time made the whole ring anew (episode 13068: 44 framebuffers in one drag).
  */
-const bankOf = (pool, key, free) => {
+const bankOf = (pool, key) => {
   const bank = pool.get(key) || [];
-  pool.delete(key); pool.set(key, bank);                   // (the last one asked for stands last)
-  while (pool.size > 2) { const oldest = pool.keys().next().value; free(pool.get(oldest)); pool.delete(oldest); }
+  pool.set(key, bank);                                     // (the last one asked for stands last)
+  pool.trim(key);
   return bank;
 };
 
@@ -249,7 +249,7 @@ const bankOf = (pool, key, free) => {
  *   reset()               forget the flow's past (another piece of surface, another assignment)
  */
 export function createHoldGL(deps) {
-  const gl = deps.gl, ringPool = new Map(), lutPool = new Map();
+  const gl = deps.gl, ringPool = createLruPool(2, (list) => free(list)), lutPool = createLruPool(2, (list) => free(list));
   let bank = [];
   let ring = [], times = new Float64Array(MAX_SLOTS), head = 0, count = 0, ringRes = 0, ringFmt = '';
   // (`rate`: null is "as it opens", which is HOLD_RATE on a flat piece and HOLD_RATE_H on a hyperbolic one)
@@ -290,7 +290,7 @@ export function createHoldGL(deps) {
     const key = [hold.key, SIM, fk, box.cx, box.cy, box.hx, box.hy, walls, ctx.inradiusCosh].join('|');
     if (key === lutKey && luts.length === MAX_GENS) return true;
     if (luts.length !== MAX_GENS || lutRes !== SIM || lutFmt !== fk) {
-      luts = bankOf(lutPool, `${SIM}|${fk}`, free); lutKey = '';
+      luts = bankOf(lutPool, `${SIM}|${fk}`); lutKey = '';
       try { while (luts.length < MAX_GENS) luts.push(deps.createFbo(SIM, SIM, fmt.internal, fmt.format, fmt.type, gl.NEAREST)); } catch { dropLuts(); return false; }
       lutRes = SIM; lutFmt = fk;
     }
@@ -321,7 +321,7 @@ export function createHoldGL(deps) {
     // (half the fluid's grid each way; the whole of a small grid, as a hyperbolic piece has)
     const res = ctx.SIM_RES <= 256 ? ctx.SIM_RES : Math.max(32, ctx.SIM_RES >> 1), fmt = ctx.velFmt, key = `${fmt.internal}|${fmt.format}|${fmt.type}`;
     if (ring.length === slots && ringRes === res && ringFmt === key) return true;
-    bank = bankOf(ringPool, `${res}|${key}`, free);
+    bank = bankOf(ringPool, `${res}|${key}`);
     ring = Array.from({ length: slots }, (_, i) => bank[i] || null);
     ringRes = res; ringFmt = key;
     times = new Float64Array(slots);              // (as many times as pictures: the ring goes round both alike)
@@ -438,7 +438,7 @@ export function createHoldGL(deps) {
  *   setClock(t), setRate(k), reset(), lost(), stats()   as createHoldGL has them.
  */
 export function createSphereHoldGL(deps) {
-  const gl = deps.gl, progs = new Map(), sources = new Map(), mat3 = new Float32Array(9), ringPool = new Map();
+  const gl = deps.gl, progs = new Map(), sources = new Map(), mat3 = new Float32Array(9), ringPool = createLruPool(2, (list) => free(list));
   let bank = [];
   let ring = [], times = new Float64Array(MAX_SLOTS), head = 0, count = 0, ringKey = '';
   let clock = 0, lastShot = -1e9, rate = null, pulls = 0, shots = 0, lastWeights = [0, 0, 0], lastKey = '', on = false;
@@ -463,7 +463,7 @@ export function createSphereHoldGL(deps) {
   function ensureRing(simRes, fmt, slots) {
     const res = ringResOf(simRes), key = `${res}|${fmt.internal}|${fmt.format}|${fmt.type}`;
     if (ring.length === slots && ringKey === key) return true;
-    bank = bankOf(ringPool, key, free);
+    bank = bankOf(ringPool, key);
     ring = Array.from({ length: slots }, (_, i) => bank[i] || null);
     ringKey = key; times = new Float64Array(slots);
     reset();

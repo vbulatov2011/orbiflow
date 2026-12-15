@@ -37,6 +37,7 @@ import {
   cleanupStagedPrograms as cleanupStagedProgramsGl,
   compileProgramBatch as compileProgramBatchGl,
   compileProgram as compileProgramGl,
+  createLruPool,
 } from './gl-utils.js';
 import { unimodularLatticeRemap, tcLatticeRemap } from './fluid-domain.js';
 import {
@@ -381,10 +382,19 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     bakedDomainSeq: -1,
     fbo: null,
   };
-  const shutFboPool = new Map();
-  const uvCachePool = new Map();
-  const simGridPool = new Map();
-  const dyeGridPool = new Map();
+  // (the targets of the shutter and of the cached uv, and the grids the fluid had last: each kept by its key, the
+  //  oldest freed past its cap)
+  const shutFboPool = createLruPool(3, (e) => { deleteFboGl(gl, e.sharp); deleteFboGl(gl, e.tmp); });
+  const uvCachePool = createLruPool(2, (fbo) => deleteFboGl(gl, fbo));
+  const simGridPool = createLruPool(2, (e) => {
+    deleteFboGl(gl, e.velFbo.read); deleteFboGl(gl, e.velFbo.write);
+    deleteFboGl(gl, e.pressureFbo.read); deleteFboGl(gl, e.pressureFbo.write);
+    deleteFboGl(gl, e.divFbo); deleteFboGl(gl, e.curlFbo); deleteFboGl(gl, e.foldSimFbo);
+  });
+  const dyeGridPool = createLruPool(2, (e) => {
+    deleteFboGl(gl, e.dyeFbo.read); deleteFboGl(gl, e.dyeFbo.write);
+    deleteFboGl(gl, e.dyeTmpFbo); deleteFboGl(gl, e.foldDyeFbo);
+  });
   let displayUvFmt = null;
   let displayUvCuspFmt = null;
   let simIsFloat = false;
@@ -639,8 +649,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     const key = `${wPx}x${hPx}x${useSrgb ? 1 : 0}`;
     const hit = shutFboPool.get(key);
     if (hit) {
-      shutFboPool.delete(key);
-      shutFboPool.set(key, hit);
       shutSharpFbo = hit.sharp;
       shutTmpFbo = hit.tmp;
       shutTmpSrgb = hit.srgb;
@@ -654,17 +662,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       if (tmp) deleteFboGl(gl, tmp);
       return false;
     }
-    const entry = { sharp, tmp, srgb: useSrgb };
-    shutFboPool.set(key, entry);
-    if (shutFboPool.size > 3) {
-      for (const [oldKey, oldEntry] of shutFboPool) {
-        if (oldKey === key) continue;
-        shutFboPool.delete(oldKey);
-        deleteFboGl(gl, oldEntry.sharp);
-        deleteFboGl(gl, oldEntry.tmp);
-        if (shutFboPool.size <= 3) break;
-      }
-    }
+    shutFboPool.set(key, { sharp, tmp, srgb: useSrgb });
+    shutFboPool.trim(key);
     shutSharpFbo = sharp;
     shutTmpFbo = tmp;
     shutTmpSrgb = useSrgb;
@@ -678,8 +677,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     }
     const hit = uvCachePool.get(key);
     if (hit) {
-      uvCachePool.delete(key);
-      uvCachePool.set(key, hit);
       uvCache.fbo = hit;
       return hit;
     }
@@ -687,14 +684,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     if (!fbo) return null;
     fbo.isCusp = !!needCuspUv;
     uvCachePool.set(key, fbo);
-    if (uvCachePool.size > 2) {
-      for (const [oldKey, oldFbo] of uvCachePool) {
-        if (oldKey === key) continue;
-        uvCachePool.delete(oldKey);
-        deleteFboGl(gl, oldFbo);
-        if (uvCachePool.size <= 2) break;
-      }
-    }
+    uvCachePool.trim(key);
     uvCache.fbo = fbo;
     return fbo;
   }
@@ -737,24 +727,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     if (preserve) ensureRemapP();
     const canKeep = !!(preserve && mainFbo && remapP && currentDomain && (currentDomain.kind === 'H' || currentDomain.kind === 'E'));
     const oldRead = canKeep ? mainFbo.read : null;
-    if (curBundle) {
-      pool.delete(oldRes);
-      pool.set(oldRes, curBundle);
-    }
+    if (curBundle) pool.set(oldRes, curBundle);
     ctx.lastWrittenFbo = null;
     ctx.lastWrittenIsFloat = false;
-    const hit = pool.get(nextRes) || null;
-    if (hit) pool.delete(nextRes);
+    const hit = pool.take(nextRes) || null;
     return { canKeep, oldRead, hit };
-  }
-
-  function evictGridPool(pool, deleteEntry) {
-    while (pool.size > 2) {
-      const oldestKey = pool.keys().next().value;
-      const oldEntry = pool.get(oldestKey);
-      pool.delete(oldestKey);
-      if (oldEntry) deleteEntry(oldEntry);
-    }
   }
 
   function setDyeGrid(res, preserve = false) {
@@ -780,10 +757,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     } else if (!hit) {
       clearFboList([dyeFbo.read, dyeFbo.write, dyeTmpFbo]);
     }
-    evictGridPool(dyeGridPool, (e) => {
-      deleteFboGl(gl, e.dyeFbo.read); deleteFboGl(gl, e.dyeFbo.write);
-      deleteFboGl(gl, e.dyeTmpFbo); deleteFboGl(gl, e.foldDyeFbo);
-    });
+    dyeGridPool.trim();
     return true;
   }
 
@@ -812,11 +786,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     } else if (!hit) {
       clearFboList([velFbo.read, velFbo.write, pressureFbo.read, pressureFbo.write, divFbo, curlFbo]);
     }
-    evictGridPool(simGridPool, (e) => {
-      deleteFboGl(gl, e.velFbo.read); deleteFboGl(gl, e.velFbo.write);
-      deleteFboGl(gl, e.pressureFbo.read); deleteFboGl(gl, e.pressureFbo.write);
-      deleteFboGl(gl, e.divFbo); deleteFboGl(gl, e.curlFbo); deleteFboGl(gl, e.foldSimFbo);
-    });
+    simGridPool.trim();
     return true;
   }
 
