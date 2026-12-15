@@ -385,10 +385,33 @@ export function createFidelityTracker({
 
     const prevRenderPath = String(prevApp.renderPath || '');
     const renderPathChanged = Boolean(curRenderPath && prevRenderPath && curRenderPath !== prevRenderPath);
+    const speedVal = Number.isFinite(meta?.stepPx) ? meta.stepPx : (Number.isFinite(meta?.speedPx) ? meta.speedPx : 0);
+    const pptVal = meta?.ppt ?? ppt;
+    const hasBg = Number.isFinite(st.bgLuma) && Number.isFinite(prevApp.bgLuma);
+    const groundVisible = (!Number.isFinite(st.fgCov) || st.fgCov < 0.75) && (!Number.isFinite(prevApp.fgCov) || prevApp.fgCov < 0.75);
+    const samePolarity = hasBg && ((st.lumaMean < 0.5) === (prevApp.lumaMean < 0.5));
+    const dBgL = hasBg ? st.bgLuma - prevApp.bgLuma : 0;
+    const bgGroundPop = groundVisible && samePolarity && Math.abs(dBgL) >= 0.012;
+    const emitBgGroundPop = () => {
+      const score = Math.abs(dBgL), thresh = 0.012;
+      if (score > maxScore) maxScore = score;
+      if (score > maxDL) maxDL = score;
+      emitOrNearMiss(nowT, 'luma-pop', score, thresh,
+        { dL: dBgL, dBgL, dHF: st.meanEdge - prevApp.meanEdge, dFine: st.meanFine - prevApp.meanFine, speedPx: speedVal, ppt: pptVal },
+        {
+          refT: lastAppPop ? Math.max(lastAppPop.t, lastPopAt) : lastPopAt,
+          refWindow: 40,
+          popExtra: { channel: 'ground-luma', direction: dBgL >= 0 ? 'restore' : 'drop', flicker: false, renderPathFrom: prevRenderPath, renderPathTo: curRenderPath },
+        });
+    };
     // (the Clocks are small figures apart from one another: when the pane's shutter comes on or goes off, they cover
     // more of the picture or less, and are softer or sharper, as a blur must make them. That is the page's own
-    // shutter at a start, a stop or a turn of the hand, and no pop: the look is kept and not compared.)
-    if (clocksShutterTurn(srcName, prevRenderPath, curRenderPath)) { prevApp2 = null; prevApp = curApp; return; }
+    // shutter at a start, a stop or a turn of the hand, and no pop — EXCEPT the stage ground itself must hold the
+    // same black or white across the turn: n-1212-194952, "*532's black areas get blacker while moving".)
+    if (clocksShutterTurn(srcName, prevRenderPath, curRenderPath)) {
+      if (bgGroundPop) emitBgGroundPop();
+      prevApp2 = null; prevApp = curApp; return;
+    }
     const hintStr = String(meta?.causeHint || pendingHint || ''), isQualityHint = QUALITY_HINT_RE.test(hintStr);
     const lodOrZoomSnap = Boolean(meta?.lodChanged || meta?.zoomSettled || hintStr === 'lod-switch' || hintStr === 'quality-switch');
     const pathOrSnap = renderPathChanged || lodOrZoomSnap || Boolean(meta?.restSnap || meta?.motionOnset || meta?.blurChanged || meta?.drsChanged || isQualityHint);
@@ -451,13 +474,20 @@ export function createFidelityTracker({
       // (the Clocks under their shutter are thin outlines that a blur makes thinner or thicker with its length, which
       // is the picture's speed: from one blurred look to the next that is the shutter, and no change of thickness)
       const blurToBlur = usesScrollLayout(srcName) && prevRenderPath === '2d-blur' && curRenderPath === '2d-blur';
+      if (blurToBlur && bgGroundPop) { emitBgGroundPop(); prevApp2 = prevApp; prevApp = curApp; return; }
+      // Spaced-out probes (>= 50 ms, >= 120 CSS px travel) during continuous blurred Clocks/Scrolls motion look at a
+      // different part of the orbifold rather than a single-frame pop (e.g. rotating ×'s two giant scrolls, n-1213-090452,
+      // or fast Play x16 in 3333 UHP). Ground shifts (bgGroundPop above), blank frames, path/LOD snaps, and adjacent frames
+      // still fire normally.
+      if (blurToBlur && !pathOrSnap && dtMs >= 50 && speedVal * (dtMs / 16.67) >= 120) {
+        prevApp2 = prevApp; prevApp = curApp; return;
+      }
       if (!isFluid && !blurToBlur && allowScalePop && (hasFg || hasInk)) {
         const denseFullBleed = srcName === 'pebbles' || ((prevApp.fgCov ?? 0) >= 0.85 && (st.fgCov ?? 0) >= 0.85);
         if (!denseFullBleed || (Math.abs(dFg) >= 0.12 && Math.abs(dSat) >= 0.04)) {
           const minRelFg = pathOrSnap ? 0.14 : 0.16, minRelInk = pathOrSnap ? 0.18 : 0.24;
           const rFg = hasFg ? Math.min(Math.abs(dFg) / (pathOrSnap ? 0.055 : 0.065), (Math.abs(dFg) / Math.max(0.15, prevApp.fgCov)) / minRelFg) : 0;
-          const dBgL = Number.isFinite(st.bgLuma) && Number.isFinite(prevApp.bgLuma) ? Math.abs(st.bgLuma - prevApp.bgLuma) : 0;
-          const rInk = (hasInk && dBgL <= 0.04 && (Math.min(prevApp.fgCov ?? 1, st.fgCov ?? 1) < 0.25 || Math.abs(dL) >= 0.008))
+          const rInk = (hasInk && Math.abs(dBgL) <= 0.04 && (Math.min(prevApp.fgCov ?? 1, st.fgCov ?? 1) < 0.25 || Math.abs(dL) >= 0.008))
             ? Math.min(Math.abs(dInk) / (pathOrSnap ? 0.008 : 0.014), (Math.abs(dInk) / Math.max(0.015, prevApp.inkMass)) / minRelInk) : 0;
           if (rInk > rFg) consider('thickness-pop', rInk * minRelInk, minRelInk, dInk >= 0 ? 1 : -1, dInk, prevDelta('inkMass'));
           else if (hasFg) consider('thickness-pop', rFg * minRelFg, minRelFg, dFg >= 0 ? 1 : -1, dFg, prevDelta('fgCov'));
@@ -515,8 +545,6 @@ export function createFidelityTracker({
       }
     }
 
-    const speedVal = Number.isFinite(meta?.stepPx) ? meta.stepPx : (Number.isFinite(meta?.speedPx) ? meta.speedPx : 0);
-    const pptVal = meta?.ppt ?? ppt;
     const appFields = { dL, dHF, dFine, dFg, dInk, dSat, dOpp, blkColorDelta, dRimL, dRimSat, dRimC, dOuterRimC, speedPx: speedVal, ppt: pptVal };
 
     if (best) {
