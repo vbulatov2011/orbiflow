@@ -4,6 +4,7 @@
 import { defineFlag, flag } from './flags.js';
 import { SHADE_FLUID_GLSL, SAMPLE_CLAMPED_GLSL } from './fluid-shaders-display.js';
 import { sphereChartGeom, PEIRCE_GLSL } from './sphere-chart.js';
+import { sphereChartScreenGLSL } from './fluid-sphere-shaders.js';
 import { toColMajor3, det3, transpose3 } from './gl-math.js';
 import { ONE_SCALE } from './fluid-quality.js';
 import { deviceView } from './device-profile.js';
@@ -259,56 +260,9 @@ void main() {
   float globeShade = 1.0;
   float specMask = 1.0;
   vec3 pScreen;
-  if (uSphereChart == 0) {
-    float distRim = length(pos - uCenter) - uRpx;
-    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
-    if (rimCov <= 0.002) discard;
-    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
-    specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
-    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
-    float r2 = dot(uvDisk, uvDisk);
-    if (r2 >= 1.0) {
-      uvDisk *= inversesqrt(r2) * 0.9999;
-      r2 = dot(uvDisk, uvDisk);
-    }
-    pScreen = vec3(uvDisk, sqrt(max(0.0, 1.0 - r2)));
-    globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
-  } else if (uSphereChart == 1) {
-    vec2 uv = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
-    float r2 = dot(uv, uv);
-    pScreen = vec3(2.0 * uv, 1.0 - r2) / (1.0 + r2);
-  } else if (uSphereChart == 3) {
-    float distRim = length(pos - uCenter) - uRpx;
-    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
-    if (rimCov <= 0.002) discard;
-    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
-    specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
-    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
-    float r2 = dot(uvDisk, uvDisk);
-    if (r2 >= 1.0) {
-      uvDisk *= inversesqrt(r2) * 0.9999;
-      r2 = dot(uvDisk, uvDisk);
-    }
-    pScreen = vec3(2.0 * uvDisk, 1.0 - r2) / (1.0 + r2);
-    globeShade = 1.0;
-  } else if (uSphereChart == 4) {
-    float distRim = length(pos - uCenter) - uRpx;
-    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
-    if (rimCov <= 0.002) discard;
-    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
-    specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
-    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
-    float r2 = dot(uvDisk, uvDisk);
-    if (r2 >= 1.0) {
-      uvDisk *= inversesqrt(r2) * 0.9999;
-      r2 = dot(uvDisk, uvDisk);
-    }
-    pScreen = vec3(2.0 * sqrt(max(0.0, 1.0 - r2)) * uvDisk, 1.0 - 2.0 * r2);
-    globeShade = 1.0;
-  } else {
+` + sphereChartScreenGLSL(`
     vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
-    pScreen = peirceToS2(baseZ - uPeircePan);
-  }
+    pScreen = peirceToS2(baseZ - uPeircePan);`) + `
   vec3 pWorld = normalize(uPicToDom * pScreen);
   vec3 qLocal = uBInv * pWorld;
   if (qLocal.z <= -0.5) discard;

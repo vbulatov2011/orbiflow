@@ -674,7 +674,9 @@ vec4 shadeSphereInk(vec4 dye, vec3 ground, float globeShade, float specMask, flo
   return shadeSphereInkOver(dye, sphereInkBase(dye, ground * globeShade), ground, globeShade, specMask, rimSoft, rimCov);
 }`;
 
-const SPHERE_GLOBE_SETUP_GLSL = `
+// The globe, the projective disc and Lambert's disc begin alike: the rim's coverage, its soft edge and the specular
+// mask, and the point of the disc under the pixel, held inside the rim. Each then lifts that point to the sphere.
+const SPHERE_DISC_RIM_GLSL = `
     float distRim = length(pos - uCenter) - uRpx;
     rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
     if (rimCov <= 0.002) discard;
@@ -682,7 +684,9 @@ const SPHERE_GLOBE_SETUP_GLSL = `
     specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
     vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
     float r2 = dot(uvDisk, uvDisk);
-    if (r2 >= 1.0) { uvDisk *= inversesqrt(r2) * 0.9999; r2 = dot(uvDisk, uvDisk); }
+    if (r2 >= 1.0) { uvDisk *= inversesqrt(r2) * 0.9999; r2 = dot(uvDisk, uvDisk); }`;
+
+const SPHERE_GLOBE_SETUP_GLSL = SPHERE_DISC_RIM_GLSL + `
     pScreen = vec3(uvDisk, sqrt(max(0.0, 1.0 - r2)));
     globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));`;
 
@@ -695,27 +699,11 @@ const SPHERE_PEIRCE_PROJ_GLSL = `
     vec2 baseZ = vec2((pos.x - uCenter.x) / uSphereScale, -(pos.y - uCenter.y) / uSphereScale);
     pScreen = peirceToS2Fast(baseZ - uPeircePan, uPeirceLut, uUsePeirceLut);`;
 
-const SPHERE_PROJDISC_SETUP_GLSL = `
-    float distRim = length(pos - uCenter) - uRpx;
-    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
-    if (rimCov <= 0.002) discard;
-    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
-    specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
-    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
-    float r2 = dot(uvDisk, uvDisk);
-    if (r2 >= 1.0) { uvDisk *= inversesqrt(r2) * 0.9999; r2 = dot(uvDisk, uvDisk); }
+const SPHERE_PROJDISC_SETUP_GLSL = SPHERE_DISC_RIM_GLSL + `
     pScreen = vec3(2.0 * uvDisk, 1.0 - r2) / (1.0 + r2);
     globeShade = 1.0;`;
 
-const SPHERE_LAMBERT_SETUP_GLSL = `
-    float distRim = length(pos - uCenter) - uRpx;
-    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
-    if (rimCov <= 0.002) discard;
-    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
-    specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
-    vec2 uvDisk = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
-    float r2 = dot(uvDisk, uvDisk);
-    if (r2 >= 1.0) { uvDisk *= inversesqrt(r2) * 0.9999; r2 = dot(uvDisk, uvDisk); }
+const SPHERE_LAMBERT_SETUP_GLSL = SPHERE_DISC_RIM_GLSL + `
     pScreen = vec3(2.0 * sqrt(max(0.0, 1.0 - r2)) * uvDisk, 1.0 - 2.0 * r2);
     globeShade = 1.0;`;
 
@@ -725,17 +713,27 @@ const SPHERE_TENT_SCREEN_SETUP_GLSL = `  vec2 pos = vec2(gl_FragCoord.x * uInvPx
   vec3 ground = ` + SPHERE_GROUND_GLSL + `;
   float rimCov = 1.0, rimSoft = 1.0, specMask = 1.0, globeShade = 1.0;`;
 
-const SPHERE_CHART_SCREEN_GLSL = `  if (uSphereChart == 0) {
+/**
+ * The point of the sphere under the pixel, chart by chart: 0 the globe, 1 stereographic, 3 the projective disc,
+ * 4 Lambert's disc, and `peirce`, where it is given, for the rest (Peirce's chart). The GLSL of an `if` chain; it sets
+ * pScreen and, on the three discs, rimCov, rimSoft, specMask and globeShade. The sphere child's composite
+ * (fluid-sphere-zoom-gl.js) builds its own with its exact Peirce branch.
+ */
+export function sphereChartScreenGLSL(peirce = '') {
+  return `  if (uSphereChart == 0) {
 ` + SPHERE_GLOBE_SETUP_GLSL + `
   } else if (uSphereChart == 1) {
 ` + SPHERE_STEREO_PROJ_GLSL + `
   } else if (uSphereChart == 3) {
 ` + SPHERE_PROJDISC_SETUP_GLSL + `
   } else if (uSphereChart == 4) {
-` + SPHERE_LAMBERT_SETUP_GLSL + `
+` + SPHERE_LAMBERT_SETUP_GLSL + (peirce ? `
   } else {
-` + SPHERE_PEIRCE_PROJ_GLSL + `
+` + peirce : '') + `
   }`;
+}
+
+const SPHERE_CHART_SCREEN_GLSL = sphereChartScreenGLSL(SPHERE_PEIRCE_PROJ_GLSL);
 
 const SPHERE_DISPLAY_BASE_UNIFORMS = `uniform samplerCube uDyeCube;
 uniform int uSphereChart;
@@ -820,15 +818,7 @@ ${SPHERE_TENT_SCREEN_SETUP_GLSL}
   bool lit = taps > 1 && uLinearLight > 0.5;
   if (uSphereChart != 2) {
     vec3 pScreen = vec3(0.0, 0.0, 1.0);
-  if (uSphereChart == 0) {
-` + SPHERE_GLOBE_SETUP_GLSL + `
-  } else if (uSphereChart == 1) {
-` + SPHERE_STEREO_PROJ_GLSL + `
-  } else if (uSphereChart == 3) {
-` + SPHERE_PROJDISC_SETUP_GLSL + `
-  } else if (uSphereChart == 4) {
-` + SPHERE_LAMBERT_SETUP_GLSL + `
-  }
+` + sphereChartScreenGLSL() + `
     vec3 pWorld = normalize(uPicToDom * pScreen);
     if (uDirect != 0) {
       vec3 q = uStartRot * pScreen;
