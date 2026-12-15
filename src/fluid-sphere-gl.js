@@ -33,7 +33,7 @@ import {
 } from './fluid-sphere-shaders.js';
 
 export {
-  MAX_SPHERE_SPLAT_COPIES, MAX_SPHERE_SPLAT_BATCH, MAX_SPHERE_BATCH_COPIES, MAX_SPHERE_GROUP,
+  MAX_SPHERE_SPLAT_COPIES, MAX_SPHERE_GROUP,
   SPHERE_FLUID_SHADERS, buildSphereMrtShader,
 };
 

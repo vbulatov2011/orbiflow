@@ -1,31 +1,12 @@
-// fluid-gl-programs.js — Pure matrix/flow math helpers,
-// and WebGL2 program staging/compilation & FBO creation utilities for fluid-gl.js.
+// fluid-gl-programs.js — Pure matrix/flow math helpers for fluid-gl.js. (The program staging and compilation and the
+// FBO helpers it once re-exported are gl-utils.js's, where every engine takes them.)
 
-import { toColMajor3, det3 } from './gl-math.js';
+import { toColMajor3 } from './gl-math.js';
 import { detectDevice, POWERVR_D_RE } from './device-profile.js';
-export { toColMajor3, det3 };
+export { toColMajor3 };
 // What device this is: device-profile.js since Sun 13 Dec 2026, where the fluid's detector stands word for word
 // beside the governor's. The two names stay this module's as well.
 export { detectDevice, POWERVR_D_RE };
-export {
-  QUAD_VS,
-  SRGB_GLSL,
-  HYP_EDGE_FADE_GLSL,
-  compileShader,
-  linkProgram,
-  createProgram,
-  compileProgramWithUniforms,
-  stageProgramSpec,
-  finalizeStagedProgram,
-  cleanupStagedPrograms,
-  compileProgramBatch,
-  compileProgram,
-  probeFormat,
-  createFbo,
-  createDoubleFbo,
-  deleteFbo,
-  deleteDoubleFbo,
-} from './gl-utils.js';
 
 // The maximum offscreen/display render pixel budget per class of card and governor tier: moved whole, with its text and
 // its parameters, into src/plan-fluid.js (Sun 13 Dec 2026, the levers' wave), where the decisions by device and level

@@ -77,22 +77,6 @@ function getLinkError(gl, prog, vs, fs, label) {
 }
 
 /**
- * Compile a single WebGL2 shader stage, guarding optional mock methods.
- */
-export function compileShader(gl, type, src, label = '') {
-  const shader = gl.createShader(type);
-  if (!shader) throw new Error(formatError(label, 'createShader failed'));
-  gl.shaderSource(shader, src);
-  gl.compileShader(shader);
-  if (typeof gl.getShaderParameter === 'function' && !gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    const log = typeof gl.getShaderInfoLog === 'function' ? gl.getShaderInfoLog(shader) : '';
-    safeDel(gl, 'deleteShader', shader);
-    throw new Error(formatError(label, log || 'shader compile error'));
-  }
-  return shader;
-}
-
-/**
  * Compile (if given source strings) and link a WebGL2 program, returning the WebGLProgram.
  */
 export function linkProgram(gl, vsOrSrc, fsOrSrc, label = '') {
@@ -130,13 +114,6 @@ export function linkProgram(gl, vsOrSrc, fsOrSrc, label = '') {
     safeDel(gl, 'deleteProgram', prog);
     throw err;
   }
-}
-
-/**
- * Compile and link a WebGL2 program from vertex and fragment source strings.
- */
-export function createProgram(gl, vsSrc, fsSrc, label = '') {
-  return linkProgram(gl, vsSrc, fsSrc, label);
 }
 
 /**

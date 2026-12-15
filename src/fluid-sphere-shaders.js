@@ -10,8 +10,6 @@ export const MAX_SPHERE_SPLAT_BATCH = 8;
 export const MAX_SPHERE_BATCH_COPIES = 64;
 export const MAX_SPHERE_GROUP = 512;
 
-export { QUAD_VS };
-
 export const SPHERE_DISPLAY_VS = GLSL_HDR + `
 uniform int uMeshMode;
 uniform vec2 uCenter;
