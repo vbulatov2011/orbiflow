@@ -531,7 +531,6 @@ export function createFluidSphereZoomGL(
   let lastEffBlend = 0, curHalfR = 0, curB = I3.slice(), curGroupCount = 1, parentVelRes = 0;
   let suppressedByMotion = false, needsResync = false, sphereShutFade = 1;
   let oneScaleVelFresh = false, lastParentVelTex = null;
-  let multiscale = true;
   const ANCHOR_RATE = 2.6;
   const mat3Scratch = new Float32Array(9);
   const splatPRBuf = new Float32Array(24 * 4), splatV3Buf = new Float32Array(24 * 3);
@@ -593,7 +592,7 @@ export function createFluidSphereZoomGL(
     gl.uniformMatrix3fv(p.u.uBNow, false, toColMajor3(nextB, mat3Scratch));
     gl.uniformMatrix3fv(p.u.uBPrev, false, toColMajor3(prevB, mat3Scratch));
     bindZoomShiftExtras(gl, p.u, st, {
-      isVel, multiscale, velBoxPx: ONE_SCALE.velBox, parentWidth: parentVelRes, velBoxScale: 2,
+      isVel, multiscale: st.multiscale, velBoxPx: ONE_SCALE.velBox, parentWidth: parentVelRes, velBoxScale: 2,
       simRes: SIM_RES, plain, curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU), cascadeCurlScale: 1, simTime,
     });
     rt.blit(targetDbl.write.fbo, size);
@@ -618,11 +617,6 @@ export function createFluidSphereZoomGL(
     isSplatReady: () => !!(splatVelP && splatDyeP),
     isSuppressed: () => suppressedByMotion,
     isShutFaded: () => sphereShutFade <= 0.01,
-    setTuning(t = null) {
-      baseMethods.setTuning(t);
-      if (t) { if (typeof t.multiscale === 'boolean') multiscale = t.multiscale; }
-    },
-    isMultiscale: () => multiscale,
     effectiveBlendWeight: () => (rt.isReady() && st.active && st.valid ? lastEffBlend : 0),
     halfR: () => curHalfR,
     basis: () => curB,
@@ -648,7 +642,7 @@ export function createFluidSphereZoomGL(
 
       const flushChunk = () => {
         if (pktCount <= 0 || copyCount <= 0) return;
-        if (hasPush && multiscale && !dyeOnly) {
+        if (hasPush && st.multiscale && !dyeOnly) {
           gl.useProgram(splatVelP.prog);
           gl.uniform1i(splatVelP.u.uTarget, vel.read.attach(0));
           gl.uniform1i(splatVelP.u.uRes, SIM_RES);
@@ -827,7 +821,7 @@ export function createFluidSphereZoomGL(
       const { iters, vt, velDissip, dyeDissip } = ps;
       const bNowCol = toColMajor3(curB, mat3Scratch);
       const lockFrac = lockFactorNow(st.detailTimer, DETAIL_TAU);
-      const anchorRate = multiscale ? ANCHOR_RATE : ONE_SCALE.anchorRate;
+      const anchorRate = st.multiscale ? ANCHOR_RATE : ONE_SCALE.anchorRate;
       const { vel } = rt.getFbos();
 
       runZoomPdeStep({
@@ -838,7 +832,7 @@ export function createFluidSphereZoomGL(
         anchorRate, seepRate: st.seepRate, seepCap: st.seepCap,
         simTime,
         dyeAdvect,
-        multiscale,
+        multiscale: st.multiscale,
         useOneScaleVel: !!parentVelTex,
         onOneScaleVel: () => {
           if (oneScaleVelFresh) return;

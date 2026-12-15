@@ -403,10 +403,9 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, dev: devGiven
   const symABuf = new Float32Array(12 * 4);
   let cachedSymCount = 1, cachedDomainType = 0, cachedRosette = [0, 0];
   let cachedInv = [1, 0, 0, 1], cachedE1 = [1, 0], cachedE2 = [0, 1], cachedDomCenter = [0.5, 0.5];
-  let multiscale = true;
   const ANCHOR_RATE = 0.85, PARENT_CRISP = 0.45;
-  const anchorRateNow = () => (multiscale ? ANCHOR_RATE : ONE_SCALE.anchorRate);
-  const parentCrispNow = () => (multiscale ? PARENT_CRISP : ONE_SCALE.parentCrisp);
+  const anchorRateNow = () => (st.multiscale ? ANCHOR_RATE : ONE_SCALE.anchorRate);
+  const parentCrispNow = () => (st.multiscale ? PARENT_CRISP : ONE_SCALE.parentCrisp);
 
   function loadDomainSyms(domain) {
     const syms = domain.syms || [{ M: [1, 0, 0, 1], t: [0, 0], A: [1, 0, 0, 1] }];
@@ -482,7 +481,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, dev: devGiven
     const pw = (parentTex && (parentTex.w || parentTex.width || parentTex.size)) || 0;
     const cs = smoothCurlScale(st.blendAlpha);
     bindZoomShiftExtras(gl, p.u, st, {
-      isVel, multiscale, velBoxPx: ONE_SCALE.velBox, parentWidth: pw, parentCrisp: parentCrispNow(),
+      isVel, multiscale: st.multiscale, velBoxPx: ONE_SCALE.velBox, parentWidth: pw, parentCrisp: parentCrispNow(),
       simRes: SIM_RES, plain, curlScale: cs, cascadeCurlScale: cs, simTime,
     });
     bindSymUniforms(p.u);
@@ -494,16 +493,11 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, dev: devGiven
   return {
     ...baseMethods,
     isSplatReady: splats.ready,
-    setTuning(t = null) {
-      baseMethods.setTuning(t);
-      if (t) { if (typeof t.multiscale === 'boolean') multiscale = t.multiscale; }
-    },
-    isMultiscale: () => multiscale,
     rect: () => ({ originX, originY, span, invSpan: span > 0 ? 1 / span : 0 }),
 
     applySplatBatch(queue, opts = null) {
       if (!rt.isReady() || !st.active || !st.valid || !Array.isArray(queue) || queue.length === 0) return false;
-      const tiles = opts && opts.ink && !multiscale ? splats.tiles() : false;
+      const tiles = opts && opts.ink && !st.multiscale ? splats.tiles() : false;
       if (tiles === null) return false;
       if (tiles) return splats.lay(tiles, opts.ink, rt.getFbos().dye.read.fbo, DYE_RES, setInkWindow);
       const passes = splats.passes();
@@ -516,7 +510,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, dev: devGiven
       let hasPush = false;
       const flushChunk = () => {
         if (count <= 0) return;
-        if (hasPush && multiscale) {
+        if (hasPush && st.multiscale) {
           gl.useProgram(splatVelP.prog);
           gl.uniform1i(splatVelP.u.uTarget, vel.read.attach(0));
           rt.setUniform2i(splatVelP.u.uSize, SIM_RES, SIM_RES);
@@ -596,7 +590,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, dev: devGiven
       const fullShift = needReinit || Math.abs(shiftSimX) >= SIM_RES || Math.abs(shiftSimY) >= SIM_RES;
 
       if (!sameDomain) { loadDomainSyms(domain); st.blendAlpha = 0; st.detailTimer = 0; st.stateAge = 0; }
-      else { if (!wasActive || st.targetBlend <= 0.001) st.stateAge = 0; if (multiscale && octaveChanged) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.25); }
+      else { if (!wasActive || st.targetBlend <= 0.001) st.stateAge = 0; if (st.multiscale && octaveChanged) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.25); }
       st.targetBlend = nextBlend;
       advanceBlend(st, dt, BLEND_TAU, DETAIL_TAU, 0.001);
 
@@ -642,7 +636,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, dev: devGiven
         curlScale: smoothCurlScale(st.blendAlpha), vt,
         velLock: Math.min(0.85, (3.4 + 14.0 * lockFrac) * dt),
         dyeLock: Math.min(0.78, (anchorRate + 12.0 * lockFrac) * dt),
-        anchorRate, seepRate: st.seepRate, seepCap: st.seepCap, simTime, dyeAdvect, multiscale, useOneScaleVel: true,
+        anchorRate, seepRate: st.seepRate, seepCap: st.seepCap, simTime, dyeAdvect, multiscale: st.multiscale, useOneScaleVel: true,
         onOneScaleVel: () => runShiftInit(vel, parentVelTex, SIM_RES, 0, 0, true, true, parentDyeRes, simTime, null, true),
         bindExtent: () => {},
         bindAdvectVelExtent: (u) => { gl.uniform1f(u.uInvSpan, invSpan); },

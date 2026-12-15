@@ -555,7 +555,6 @@ export function createFluidHypZoomGL(
   let lazySplatTmpFbo = null;
   const parallelBlitExt = typeof gl.getExtension === 'function' ? gl.getExtension('KHR_parallel_shader_compile') : null;
   let cachedWalls = [], cachedWallCount = 0, cachedInradiusCosh = 1.0, cachedDomCenter = [0, 0], cachedDomHalf = [0.96, 0.96];
-  let multiscale = true;
   let stillFrames = 0, deepRest1024 = false, anchorDirty = true, anchorTick = 0;
   // (what the window's levers in syncWindow are handed, made once: hypZoomBase's answers, kept, and the frame's facts,
   // filled before each call; and the record of the deep rest's two answers. maxDyeRes stays 0: no caller caps the grid)
@@ -570,7 +569,7 @@ export function createFluidHypZoomGL(
   const gateS = { domain: null, enterPpt: ENTER_PPT, exitPpt: EXIT_PPT, ENTER_PPT, EXIT_PPT, minDwellS: MIN_DWELL_S, exitCooldownS: 0 };
   const gateOut = { wallCountDom: 0, highWall: false, effEnterPpt: ENTER_PPT, effExitPpt: EXIT_PPT, effMinDwell: MIN_DWELL_S, effExitCooldown: 1.0 };
   const ANCHOR_RATE = 0.85, ANCHOR_LOCK = 2.6, PARENT_CRISP = 0.45;
-  const parentCrispNow = () => (multiscale ? PARENT_CRISP : ONE_SCALE.parentCrisp);
+  const parentCrispNow = () => (st.multiscale ? PARENT_CRISP : ONE_SCALE.parentCrisp);
 
   /** The window of the tiles' ink: the camera, how far it sees, and the walls by which a place comes home. */
   function setInkWindow(u) {
@@ -652,7 +651,7 @@ export function createFluidHypZoomGL(
     gl.uniform1f(p.u.uMNowDet, nextMDet);
     const pw = (parentTex && (parentTex.w || parentTex.width || parentTex.size)) || 0;
     bindZoomShiftExtras(gl, p.u, st, {
-      isVel, multiscale, velBoxPx: ONE_SCALE.velBox, parentWidth: pw, parentCrisp: parentCrispNow(),
+      isVel, multiscale: st.multiscale, velBoxPx: ONE_SCALE.velBox, parentWidth: pw, parentCrisp: parentCrispNow(),
       simRes: SIM_RES, plain, curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU), cascadeCurlScale: 1, simTime,
     });
     rt.blit(target.write ? target.write.fbo : target.fbo, size);
@@ -665,11 +664,6 @@ export function createFluidHypZoomGL(
     get dyeRes() { return DYE_RES; },
     pressureIters: PRESSURE_ITERS,
     isSplatReady: splats.ready,
-    setTuning(t = null) {
-      baseMethods.setTuning(t);
-      if (t) { if (typeof t.multiscale === 'boolean') multiscale = t.multiscale; }
-    },
-    isMultiscale: () => multiscale,
     halfR: () => curHalfR,
     /** The least radius that a texel of the window gives a spot, at the window's corner. */
     leastInk: () => (curHalfR > 0 ? 0.85 * (2 * curHalfR / DYE_RES) * (2 / Math.max(0.08, 1 - 2 * curHalfR * curHalfR)) : 0),
@@ -679,7 +673,7 @@ export function createFluidHypZoomGL(
       if (!rt.isReady() || !st.active || !st.valid || !Array.isArray(queue) || queue.length === 0) return false;
       const cusps = opts && Array.isArray(opts.cusps) && opts.cusps.length > 0 ? opts.cusps : null;
       const dyeOnly = !!(opts && opts.dyeOnly);
-      const tiles = opts && opts.ink && !multiscale ? splats.tiles() : false;
+      const tiles = opts && opts.ink && !st.multiscale ? splats.tiles() : false;
       if (tiles === null) return false;
       if (tiles) return splats.lay(tiles, opts.ink, rt.getFbos().dye.read.fbo, DYE_RES, setInkWindow);
       const passes = splats.passes();
@@ -696,7 +690,7 @@ export function createFluidHypZoomGL(
 
       const flushChunk = () => {
         if (pktCount <= 0 || copyCount <= 0) return;
-        if (hasPush && multiscale && !dyeOnly) {
+        if (hasPush && st.multiscale && !dyeOnly) {
           gl.useProgram(splatVelP.prog);
           gl.uniform1i(splatVelP.u.uTarget, vel.read.attach(0));
           bindDomainUniforms(splatVelP.u, 1);
@@ -710,7 +704,7 @@ export function createFluidHypZoomGL(
           rt.blit(vel.write.fbo, SIM_RES);
           vel.swap();
         }
-        const useCoarseSplat = multiscale && !dyeOnly && DYE_RES >= 1024 && ensureHiResSplatHelper();
+        const useCoarseSplat = st.multiscale && !dyeOnly && DYE_RES >= 1024 && ensureHiResSplatHelper();
         const splatRes = useCoarseSplat ? splatTmpFbo.size : DYE_RES;
         gl.useProgram(splatDyeP.prog);
         gl.uniform1i(splatDyeP.u.uTarget, dye.read.attach(0));
@@ -869,7 +863,7 @@ export function createFluidHypZoomGL(
         if (!wasActive || st.targetBlend <= 0.5) st.stateAge = 0;
       } else {
         if (!wasActive || st.targetBlend <= 0.5) st.stateAge = 0;
-        if (multiscale) {
+        if (st.multiscale) {
           if (sameFamily) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.40);
           else if (octaveChanged && nextHalfR > curHalfR) st.detailTimer = Math.min(st.detailTimer, DETAIL_TAU * 0.60);
         }
@@ -919,8 +913,8 @@ export function createFluidHypZoomGL(
       const { iters, vt, velDissip, dyeDissip } = ps;
       const mNowCol = toColMajor3(curM, mat3Scratch);
       const lockFrac = lockFactorNow(st.detailTimer, DETAIL_TAU);
-      const oneScaleTaper = multiscale || curHalfR >= 0.15 ? 1.0 : Math.max(0.0, Math.min(1.0, (curHalfR - 0.03) / 0.12));
-      const anchorRate = (multiscale ? ANCHOR_RATE : ONE_SCALE.anchorRate) * oneScaleTaper;
+      const oneScaleTaper = st.multiscale || curHalfR >= 0.15 ? 1.0 : Math.max(0.0, Math.min(1.0, (curHalfR - 0.03) / 0.12));
+      const anchorRate = (st.multiscale ? ANCHOR_RATE : ONE_SCALE.anchorRate) * oneScaleTaper;
       const { vel, dye } = rt.getFbos();
       const bindAnchorDye = (unit) => (parentDyeAnchorFbo ? parentDyeAnchorFbo.attach(unit) : rt.bindTex(parentDyeTex, unit));
 
@@ -928,11 +922,11 @@ export function createFluidHypZoomGL(
         gl, rt, progs, simRes: SIM_RES, dyeRes: DYE_RES, iters, dt, velDissip, dyeDissip,
         curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU), vt,
         velLock: Math.min(0.85, (3.4 + 14.0 * lockFrac) * dt),
-        dyeLock: Math.min(0.78, ((multiscale ? ANCHOR_LOCK : ONE_SCALE.anchorRate * oneScaleTaper) + 12.0 * lockFrac) * dt),
+        dyeLock: Math.min(0.78, ((st.multiscale ? ANCHOR_LOCK : ONE_SCALE.anchorRate * oneScaleTaper) + 12.0 * lockFrac) * dt),
         anchorRate, seepRate: st.seepRate, seepCap: st.seepCap,
         simTime,
         dyeAdvect,
-        multiscale,
+        multiscale: st.multiscale,
         useOneScaleVel: true,
         onOneScaleVel: () => runShiftInit(vel, parentVelTex, SIM_RES, true, true, parentDyeRes, I3, 1, curHalfR, curHalfR, curM, curMDet, simTime, true),
         bindExtent: (u) => { gl.uniform1f(u.uHalfR, curHalfR); },
