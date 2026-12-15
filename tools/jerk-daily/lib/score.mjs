@@ -197,6 +197,10 @@ export function noteClock(note, config) {
   if (Number.isFinite(note?.ts) && config?.day) return pacific(note.ts, config).slice(11, 16);
   return '';
 }
+
+export function popSourceText(e, config) {
+  return [noteClock(e, config), e.detail, e.loadContext && episodeLoad(e.loadContext)].filter(Boolean).join(' · ');
+}
 // "Thu 10 Dec 11:47"
 export const noteWhen = (note, config) => whenText(typeof note?.pt === 'string' && note.pt.length >= 16 ? note.pt : note?.ts, config) ?? '';
 
@@ -1925,6 +1929,11 @@ export function fixQueue(summary, config) {
     }
     for (const id of it.noteIds) {
       const n = noteById(summary, id);
+      for (const group of n?.popEvidence ?? []) {
+        it.evidence.push(`Note ${id} · Episode ${n.episodeId} · ${group.replay}`);
+        if (group.others.length) it.evidence.push(`Other ${group.label} readings for ${id} · ` +
+          group.others.map(e => `Episode ${e.id} · ${popSourceText(e, config)}`).join(' / '));
+      }
       const other = n?.otherJerk;
       if (other && n.episodeId != null && other.id !== n.episodeId)
         it.evidence.push(`Note ${id} uses episode ${n.episodeId}. ${other.supports ? 'Related scrolling' : 'Other activity excluded from this verdict'} · Episode ${other.id} · ${other.motion} · ${other.why}. ${episodeLoad(other.loadContext)}.`);

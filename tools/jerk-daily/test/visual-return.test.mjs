@@ -60,6 +60,16 @@ test('a blank sample needs window counts, and cannot stand in for one missing fi
   assert.equal(figure.also, undefined);
 });
 
+test('incomplete figure details qualify both measured visits and alerts without creating a reading', () => {
+  for (const print of ['clocks', 'scrolls']) {
+    const sample = data => check(['figure-loss'], [{ print, popsOmitted: 2, anomaliesOmitted: 1, ...data }]);
+    assert.equal(sample({ copyChecks: 3, unalignedChecks: 3 }).episodeId, null);
+    assert.match(sample({ layoutChecks: 2, figureChecks: 5 }).detail, /5 figure checks.*1 alert omitted, 2 pops omitted/);
+    const signaled = sample({ popKinds: { [print + '-copies']: 1 } });
+    assert.match(signaled.detail, /copies ×1.*figure coverage unknown.*1 alert omitted, 2 pops omitted/);
+  }
+});
+
 test('pop readings respect the event source, print and requested detector', () => {
   const play = { action: 'play', matches: e => e.act === 'play' };
   const r = data => check(['pops'], [{ act: 'play', popKinds: {

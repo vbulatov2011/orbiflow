@@ -15,7 +15,7 @@ import {
   fmtRate, fmtInt, fmtPct, fmtHours, shortDate, longDate, displayView, pageAddress, noteState, noteClock, unseen,
   labTotals, labCost, labDevKey, labMode, settings, rate, targetWords, fmtMs, lagOf, lagWords, leftRunningWords, BASIS_WORDS, withUse,
   recheckCounts, recheckNotLive, recheckUnseeable, whenText, isDetectorNote, costChange, costChanges, tabletLabel, returnPressure, returnReading,
-  isRequest, labNeeds, ghostBand, ghostTargetOf, requestFor, requestUrl, sameSkipRule,
+  isRequest, labNeeds, ghostBand, ghostTargetOf, requestFor, requestUrl, sameSkipRule, popSourceText,
 } from './score.mjs';
 import { withPace, rateOf, FAST } from './lab/cells.mjs';
 
@@ -547,6 +547,17 @@ function otherGesture(n, config) {
   return link ? `<p class="note-why"><b>${label}</b> · ${link} · ${esc(e.motion)} · ${esc(e.why)}. ${esc(episodeLoad(e.loadContext))}.${e.supports ? '' : ' Excluded from this verdict.'}</p>` : '';
 }
 
+function popReadings(n, config) {
+  return (n.popEvidence ?? []).map(group => {
+    const replay = `<p class="note-why"><b>Replay</b> · ${esc(group.replay)}</p>`;
+    if (!group.others.length) return replay;
+    const rows = group.others.map(e =>
+      `<p class="note-why">${episodeLink(e.id, e.ts, e.build, config)} · ${esc(popSourceText(e, config))}</p>`);
+    const heading = `${plural(rows.length, 'other episode')} with ${group.label} evidence`;
+    return replay + `<details class="note-why"><summary>${esc(heading)}</summary>${rows.join('')}</details>`;
+  }).join('');
+}
+
 function noteItem(n, summary, config) {
   const st = STATE[noteState(n)] ?? STATE.unknown;
   const lag = n.build ? withUse(lagFor(n.build, summary), n.useLag) : null;
@@ -572,6 +583,7 @@ function noteItem(n, summary, config) {
 <div class="note-head"><span class="time">${esc(noteClock(n, config) || '–')}</span><span class="chip st-${st.v}">${icon(st.v, 14)}${st.word}</span>${meter}</div>
 <blockquote>${esc(n.text)}</blockquote>
 <div class="meta">${meta.map(esc).join(' · ')}${selected ? ' · ' + selected : ''}${rec}</div>
+${popReadings(n, config)}
 ${n.why ? `<p class="note-why"><b>${st.why}:</b> ${esc(n.why)}</p>` : ''}
 ${otherGesture(n, config)}
 ${nearbyNote(n, config)}

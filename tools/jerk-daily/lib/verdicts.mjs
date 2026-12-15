@@ -26,6 +26,10 @@ export function judgements(note) {
   if (c.symptoms.some(k => ['asks-for-a-test', 'retracted', 'meter-ui'].includes(k))) return [];
   const out = [];
   for (const [meter, { words, tags }] of Object.entries(METERS)) {
+    if (c.countAsMeter === meter && ['jerk', 'visual'].includes(c.category)) {
+      out.push({ meter, expected: true, explicit: false });
+      continue;
+    }
     if (c.overcount === meter && !c.meterMissedClaim) {
       out.push({ meter, expected: true, explicit: true, overcount: true });
       continue;

@@ -503,15 +503,32 @@ const METER_SUBJECT_MISSED = /\bthe (?:ghosts?|ghost count|meter|counter|bar|tel
 // A counter stuck while the picture moves, or a request to count the jumps he is seeing now.
 // "The build is not updating" and general proposals for new statistics say nothing about a miss.
 const STUCK_COUNTER = /\b(?:(?:skip|pop|ghost)s?(?: (?:count|counter))?|meter|counter|telemetry) (?:is not |are not |was not |isn't |aren't |doesn't |does not |didn't |never )(?:being )?(?:updat\w*|increas\w*|chang\w*)\b/i;
-const COUNT_THESE = /\b(?:telemetry|meter|counter) should (?:also )?count (?:this|that|these|those|them) (?:as|under|in) (?:the )?(?:skips?|pops?|ghosts?)\b/i;
+const COUNT_THESE = /\b(?:telemetry|meter|counter) should (?:also )?count (?:this|that|these|those|them) (?:as|under|in) (?:(?:the|a) )?(skip|pop|ghost)s?\b/i;
+
+// "Count these under pops" names a meter. It reports a miss only when
+// the speaker also describes a visible event, not a proposed test.
+function countRequest(t) {
+  const request = COUNT_THESE.exec(t);
+  if (!request) return;
+  const event = /\b(?:jump|jerk|disappear|flicker|stutter)(?:s|ing|ed)?\b/i;
+  for (const clause of t.split(/[.!?]|\b(?:but|however)\b/i)) {
+    if (/\b(?:if|unless|future|hypothetical|suppose|imagine)\b/i.test(clause)) continue;
+    const observation = clause.split(/\bright now\b/i).at(-1);
+    const hit = event.exec(observation);
+    if (!hit) continue;
+    const before = observation.slice(0, hit.index), after = observation.slice(hit.index + hit[0].length);
+    if (/\b(?:would|could|may|might|should|avoid|prevent|please|test|without|never|no|not)\b|n't\b/i.test(before)) continue;
+    if (/^\s+(?:(?:are|is|have|has)\s+)?(?:gone|stopped|fixed|absent|disappeared|no longer|not visible)\b/i.test(after)) continue;
+    return { index: request.index, meter: request[1].toLowerCase() + 's' };
+  }
+}
 // The index of the first claim that the meter missed it, or -1.
-function missedAt(t) {
+function missedAt(t, count) {
   if (!METER_WORD.test(t)) return -1;
   const at = [];
   const stuck = STUCK_COUNTER.exec(t);
   if (stuck) at.push(stuck.index);
-  const count = COUNT_THESE.exec(t);
-  if (count && /\b(?:jump(?:s|ing)?|jerk(?:s|ing)?|disappear(?:s|ing)?|flicker(?:s|ing)?|stutter(?:s|ing)?)\b/i.test(t)) at.push(count.index);
+  if (count) at.push(count.index);
   const m = MISSED.exec(t);
   if (m) at.push(m.index);
   const direct = /\b(?:the |my )?(?:meter|telemetry|counter|detectors?|instruments?) (?:missed|misses|is missing) (?:it|that|those|them|these|the (?:jerks?|skips?|pops?|stutters?))\b/i.exec(t);
@@ -945,7 +962,8 @@ export function classify(text) {
   const falseAlarm = FALSE_ALARM.test(t);
   const overcount = !falseAlarm && overcountOf(t);
   if (overcount) extra.push(['meter-overcount', t.search(METER)]);
-  const missedIndex = falseAlarm ? -1 : missedAt(t);
+  const request = countRequest(t);
+  const missedIndex = falseAlarm ? -1 : missedAt(t, request);
   const missed = missedIndex >= 0;
   // An accompanying request about defaults can otherwise win on points
   // and hide a report that the speed measurement is missing.
@@ -1014,6 +1032,14 @@ export function classify(text) {
   let actHint = panSource ? 'scroll' : firstOf(ACT_RULES, actionText) ?? (symptoms.includes('cut-band') ? 'cut' : null);
   const ringPlay = ringSpin && !actHint;
   if (ringPlay) actHint = 'play';
+  // A named drag or wheel identifies the gesture even when the complaint
+  // is about a pop. Plain scrolling and comparisons can include both.
+  if (!panSource && (!actHint || actHint === 'scroll') &&
+      (tags.has('pops') || tags.has('jumps') || tags.has('figure-loss'))) {
+    const drag = /\bdrag(?:ging|ged|s)?\b/i.test(actionText);
+    const wheel = /\bwheel\b/i.test(actionText);
+    if (drag !== wheel) actHint = drag ? 'drag' : 'wheel';
+  }
   // Moving the picture with a mouse does not tell us which gesture it was.
   // Require a recording of actual movement on the named view. An episode
   // carrying a drag flag alone cannot establish physical pointer type.
@@ -1024,6 +1050,7 @@ export function classify(text) {
   return {
     category, symptoms, deviceHint: dev.keys[0] ?? null, viewHint: joinView(viewParts),
     deviceHints: dev.keys, deviceSure: dev.sure, viewParts, meterMissedClaim: missed,
+    ...(missed && request && { countAsMeter: request.meter }),
     ...(comparison && { qualityComparison: true }),
     ...(overcount && { overcount }),
     ...(surfaceView && { surfaceView }),
@@ -1551,7 +1578,10 @@ export function visualBaselines(slimEpisodes = [], config) {
     }
     if (!active(e) && !['clip', 'faceting', 'cutBand', 'blank'].some(k => settledAlert(e, k))) continue;
     if (!byDev.has(k)) byDev.set(k, []);
-    byDev.get(k).push(e);
+    // A print change can leave copy events from the previous drawing
+    // in the same episode. Apply the note's print filter once per row,
+    // before computing all overlapping baseline windows.
+    byDev.get(k).push(e.popKinds?.['clocks-copies'] || e.popKinds?.['scrolls-copies'] ? matchingPops(e) : e);
   }
   const out = {};
   for (const [dev, list] of byDev) {
@@ -1618,7 +1648,7 @@ export function missingEvidence(pool, fam, key) {
   if (['blank', 'blur', 'pops', 'switch', 'any'].includes(key) && lost('droppedComparisons')) {
     gaps.push(plural(lost('droppedComparisons'), 'GPU comparison') + ' lost');
   }
-  return gaps.length ? '. Incomplete recording with ' + gaps.join(', ') : '';
+  return gaps.length ? '. Incomplete details with ' + gaps.join(', ') : '';
 }
 
 // Blank readings are spatial probes, not displayed frames. A single
@@ -1652,12 +1682,39 @@ export function matchingPops(e, actHint, parts = {}) {
   return { ...e, popKinds };
 }
 
+// The percentile is calibrated on windows. Show the readings behind
+// the window separately so a neighbouring drag cannot impersonate a hit
+// on the replay. Use the very same filtered rows as the comparison.
+function popEvidence(key, pool, ctx) {
+  const family = VISUAL_FAMILIES[key];
+  if (!family?.pops.length || key === 'any' || ctx.best?.id == null) return;
+  const e = pool.find(x => x.id === ctx.best.id);
+  if (!e || !active(e) || !visibleReading(e) || e.surfaceMixed || ctx.tentative) return;
+  const selected = firedText([e], family);
+  const gaps = missingEvidence([e], family, key);
+  const others = [];
+  for (const x of pool) {
+    if (x.id == null || x.id === e.id) continue;
+    const hits = firedText([x], family);
+    if (hits) others.push({ id: x.id, ts: x.ts, build: x.build, detail: hits + missingEvidence([x], family, key),
+      ...(x.loadContext && { loadContext: x.loadContext }) });
+  }
+  if (!others.length && !gaps && key !== 'figure') return;
+  others.sort((a, b) => a.ts - b.ts);
+  let replay = selected || `No retained ${family.noun}`;
+  if (!selected && key === 'figure') {
+    const other = firedText([e], VISUAL_FAMILIES.pops);
+    if (other) replay += ' · Other pops · ' + other;
+  }
+  return { label: family.noun, replay: replay + gaps, others };
+}
+
 // One family against the note: {caught, text}. yes: it fired more than the device's 75th percentile in a window of the
 // same length (or, for blur, the top bar read soft or blurry at the note; or, for ghosting on a chronically ghosty
 // device, severe ghosting over 5× the red line even under an inflated p75); partly: it fired at its usual rate; no: it
 // did not fire.
 function visualCheck(key, pool, ctx) {
-  const { config, name, vis, dev, devKey } = ctx;
+  const { config } = ctx;
   if (key === 'pops' || key === 'figure' || key === 'any') {
     pool = pool.map(e => matchingPops(e, ctx.actHint, ctx.parts));
   }
@@ -1665,6 +1722,14 @@ function visualCheck(key, pool, ctx) {
     const stall = pool.find(e => anomKinds(e).includes('visual-stall') && (!ctx.actHint || ctx.actHint === 'play'));
     if (stall) return { caught: 'yes', text: `a visual-stall in ${viewOf(stall)} at ${hhmm(stall.ts, config)}` };
   }
+  const result = compareVisual(key, pool, ctx);
+  const evidence = popEvidence(key, pool, ctx);
+  if (evidence) result.popEvidence = evidence;
+  return result;
+}
+
+function compareVisual(key, pool, ctx) {
+  const { config, name, vis, dev, devKey } = ctx;
   const fam = FAMILIES_WITH_GRADE[key];
   const W = (prep(config).before + prep(config).after) / MIN;
   const n = round1(sumOf(pool, (e) => firings(e, fam)));
@@ -2005,7 +2070,8 @@ function judge(c, ctx) {
     for (const w of blind) checks.push(w === UNWATCHED.drift && c.panSource
       ? panCheck(ctx.tentative ? pool : there, c.panSource)
       : { caught: 'no', text: `no detector looks for ${w}` });
-    const otherJerk = checks.find(x => x.otherJerk)?.otherJerk;
+    const evidence = { otherJerk: checks.find(x => x.otherJerk)?.otherJerk,
+      popEvidence: checks.map(x => x.popEvidence).filter(Boolean) };
     const texts = checks.map((x) => x.text);
     // Coverage belongs to the selected gesture, including when the user
     // explicitly says a detector missed it. It cannot change that verdict.
@@ -2026,16 +2092,16 @@ function judge(c, ctx) {
     // and he was looking at the meter when he spoke. A miss, and a detector bug.
     if (c.meterMissedClaim) {
       const said = `he says the meter ${sym.has('meter-missed-some') ? 'caught only some of it' : 'did not show it'}: a detector bug`;
-      if (play) return { otherJerk, caught: 'no', why: [said, ...texts].map(t => t.endsWith('.') ? t : t + '.').join(' ') };
+      if (play) return { ...evidence, caught: 'no', why: [said, ...texts].map(t => t.endsWith('.') ? t : t + '.').join(' ') };
       const seen = checks.filter((x) => x.caught !== 'no').map((x) => x.text);
       if (coverage && seen.length) seen.push(coverage);
       if (counter && seen.length) seen.push(counter);
-      return { otherJerk, caught: 'no', why: seen.length ? `${said}; around it: ${unattended}${seen.join('; ')}` : `${said}, and the telemetry agrees: ${unattended}${texts.join('; ')}; ${tail}` };
+      return { ...evidence, caught: 'no', why: seen.length ? `${said}; around it: ${unattended}${seen.join('; ')}` : `${said}, and the telemetry agrees: ${unattended}${texts.join('; ')}; ${tail}` };
     }
-    if (checks.length && checks.every((x) => x.caught === 'yes')) return { otherJerk, caught: 'yes', why: `${unattended}${texts.join('; ')}` };
-    if (checks.some((x) => x.caught !== 'no')) return { otherJerk, caught: 'partly', why: `${unattended}${texts.join('; ')}`,
+    if (checks.length && checks.every((x) => x.caught === 'yes')) return { ...evidence, caught: 'yes', why: `${unattended}${texts.join('; ')}` };
+    if (checks.some((x) => x.caught !== 'no')) return { ...evidence, caught: 'partly', why: `${unattended}${texts.join('; ')}`,
       ...(checks.some(x => x.timingLead) && { timingLead: true }) };
-    return { otherJerk, caught: 'no', why: `${unattended}${texts.length ? texts.join('; ') : 'nothing in the telemetry looks for this'}; ${tail}` };
+    return { ...evidence, caught: 'no', why: `${unattended}${texts.length ? texts.join('; ') : 'nothing in the telemetry looks for this'}; ${tail}` };
   }
   // ui / math / feature / other: no instrument looks for them, unless an anomaly matches (a dead click for a control
   // that does nothing)
@@ -2635,6 +2701,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...(problem && best.loadContext ? { loadContext: best.loadContext } : {}),
       ...(problem && best.presentation ? { presentation: best.presentation } : {}),
       ...(verdict0.otherJerk && { otherJerk: verdict0.otherJerk }),
+      ...(verdict0.popEvidence?.length && { popEvidence: verdict0.popEvidence }),
       ...(verdict.timingLead && { timingLead: true }),
       ...(problem && jetReadings(best, onView, c, n.ts)),
       caught: verdict.caught, why: best.inferred ? `Mac inferred from the active Safari session and his words. ${verdict.why}` : verdict.why,

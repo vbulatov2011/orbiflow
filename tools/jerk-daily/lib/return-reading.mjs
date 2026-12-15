@@ -118,8 +118,9 @@ function* probesFor(n, original, gesture) {
     read(e) {
       if (!figureReading(e)) return;
       const alert = firedText([matchingPops(e)], VISUAL_FAMILIES.figure);
-      if (alert) return { detail: alert + ' · ' + figureComparisons(e), signal: true };
-      if (e.copyChecks > e.unalignedChecks || e.figureChecks > 0) return { detail: figureComparisons(e) };
+      if (alert || e.copyChecks > e.unalignedChecks || e.figureChecks > 0)
+        return { detail: [alert, figureComparisons(e)].filter(Boolean).join(' · ') +
+          missingEvidence([e], VISUAL_FAMILIES.figure, 'figure'), signal: !!alert };
     },
   };
   // A slow simulation with a fast scroll is about dye, not frame rate.

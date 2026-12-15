@@ -326,6 +326,21 @@ within 30 seconds can corroborate scrolling (`supports`). Name both episodes.
 A reported meter miss stays open. Merged prompts keep the first note's replay
 with its instructions. Only legacy notes can fall back to their own episode list.
 
+**Pop sources.** `popEvidence` can separate the selected gesture's saved alerts
+from those on other episodes contributing to the visual comparison. Each
+entry has a detector `label`, a `replay` description and chronological `others`
+with ID, time, build, detail and optional load from that episode alone.
+Use the same filtered events as the window score. A named drag or wheel
+narrows a pop complaint. Generic scrolling can cover either. Remove copy
+events belonging to another print from the note and the baseline alike.
+An event also reported as an anomaly contributes only once.
+
+A missing figure alert says nothing about how many figures were compared.
+Keep the coverage counters and any omitted alerts or pops visible on the
+original and on later visits. A return needs a matching alert, an aligned
+copy comparison or a completed figure check. Omitted details alone cannot
+make a return measured. A different kind of pop cannot establish figure loss.
+
 **Nearby only.** After an exact view lookup fails, an optional `nearbyEpisode`
 can identify one related view worth inspecting. A repeated digit, spoken
 two after a star, additional leading mirror or equivalent spherical triple
@@ -1054,6 +1069,12 @@ so the comparison tool counts overcounts separately from its pass criteria. The 
 on either side of the note, with matching device, build, known browser, view and requested
 action. Missing ghost coverage stays unknown. No general estimate of accuracy follows from
 this sample of reports. Only a specific clean observation can yield a false alarm.
+
+A request to count a visible event under a specific meter also supplies a
+verdict for that meter. For example, visible jumps followed by “the telemetry
+should count these under pops” report a miss even if the same episode counted
+a color change. Hypothetical, resolved or negated observations and proposals
+for tests alone give no such verdict.
 
 An optional `cpuPeak` belongs to the accepted episode. It requires observed system
 pressure. The page splits known comparisons by pressure and reports how many

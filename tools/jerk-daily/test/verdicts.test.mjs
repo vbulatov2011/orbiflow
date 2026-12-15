@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { comparePredictions } from '../../verdicts.mjs';
-import { joinNotes } from '../lib/notes.mjs';
+import { classify, joinNotes } from '../lib/notes.mjs';
 import { cleanWithReading, dayVerdicts, judgements, observations, pressureCounts, updateVerdicts } from '../lib/verdicts.mjs';
 import { loadConfig } from '../lib/day.mjs';
 
@@ -46,6 +46,25 @@ const n = { id: 'n-1213-112233', ts: 100000, text: 'I see ghosting.', devKey: 'm
   viewParts: { sig: 'oo', print: 'clocks', chart: 'disc' }, build: 'abcdef1', browser: 'Chrome' };
 const e = { ...n.viewParts, id: 2, ts: n.ts, build: n.build, attended: true, devKey: 'm5', frames: 123, ghostFrames: 2,
   ghostSamples: 6, browser: 'Chrome', skips: 4, pops: 0, fidGrade: 'sharp' };
+
+test('a visible jump and a request to count it identify which meter missed it', () => {
+  const text = 'I should fix the telemetry so that as I am scrolling, right now the scrolls are just jumping on the page from small movements, and the telemetry should count these under pops view.';
+  for (const [sentence, meter] of [[text, 'pops'], ['The clocks jump as I drag. The counter should count them as pops.', 'pops'],
+    ['I see flickering. The meter should also count this in the ghosts.', 'ghosts'],
+    ['It stutters. The meter should count that as a skip.', 'skips']]) {
+    assert.deepEqual(judgements({ text: sentence }), [{ meter, expected: true, explicit: false }], sentence);
+  }
+  const [row] = dayVerdicts(date, [{ ...n, text, viewParts: { ...n.viewParts, print: 'scrolls' } }],
+    [{ ...e, act: 'drag', print: 'scrolls', pops: 1, popKinds: { 'chroma-pop': 1 } }], config);
+  assert.deepEqual([row.episodeId, row.readings.pops, row.outcome, row.basis], [2, 1, 'miss', 'explicit']);
+  for (const example of ['If the scrolls jump', 'I see no jumps', 'There might be jumps', 'Please test for jumps',
+    'If right now the picture jumps', 'The jumps are gone', 'When I see jumps in the future',
+    'I want to avoid jumps', 'The picture is smooth']) {
+    const text = example + '. The telemetry should count these under pops.';
+    assert.equal(classify(text).meterMissedClaim, false, text);
+    assert.deepEqual(judgements({ text }), [], text);
+  }
+});
 test('pressure comes only from the matched observation, independently of the visual verdict', () => {
   const loadContext = { v: 1, cpuStatus: 'observed', cpuPeak: 'critical', cpuLast: 'nominal', cpuUpdates: 0,
     lagMaxMs: 310, longTaskTotalMs: 222, privateValue: 'discard' };

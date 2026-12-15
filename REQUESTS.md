@@ -17742,3 +17742,41 @@ pressure reading, without assigning it to the replay.
 
 **Waiting for his look** at [442 Clocks on M5 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=442&chart=riemann&print=clocks&marks=0&tc=c4.1.1_t4.1.1&v=2.3576165_-0.2764798_0&ball=0.9569193_-0.0915665_-0.1968286_0.1928198&z=0.732&eye=-0.13_-0.165_1_0.054>)
 and [the daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#noticed).
+
+## Tue 15 Dec 2026 · Hub #109 · Which pop matched the missing figure
+
+> as I'm moving the scrolls, the scrolls are appearing and disappearing. and that's not always counted as the, as the pops.
+>
+> right now the scrolls are just jumping on the page from small movements, and the telemetry should count these under pops view.
+
+The original notes n-1214-091733 and n-1214-091808 and their telemetry blocks
+are above. Both concern oooo Scrolls on the disc in M4 iPad Chrome, build
+`b55130d`. The two nine-minute windows included the same three `scrolls-copies`
+alerts. Episodes 15292, 15293 and 15295 contributed one each. The 09:17
+replay 15294 had zero pops over 236 frames. The 09:18 replay 15297 had a
+single `chroma-pop` over 155 frames. Both lack figure comparison counters
+and CPU readings. They cannot establish what the screen showed.
+
+**Class.** A nearby warning or an unrelated color change can look like
+confirmation that the counter saw the missing figure. Each pop comparison
+now identifies the replay's own evidence and links the other sources.
+The accuracy table also recognizes a request to count a visible fault under
+a named meter. It previously skipped the second note as a feature request.
+
+- 0. Checked Clocks and Scrolls, general pop events, mixed inputs, competing
+  prints and builds, duplicate alerts, missing details and unaligned walks.
+- 1. Checked notes, queue evidence and prompts, later visits and the accuracy
+  table. The baseline and the replay both exclude another print's copy events.
+- 7. The original replay and explicit miss stand. A later measurement cannot
+  fill in an old counter. The historical comparison file is unchanged.
+- 8. Used the daily archive. The breakdown adds no collector reads or
+  extra work on the drawing path.
+- 9. Opened the source list in Chromium at framed Pixel 10, iPad Chrome and
+  laptop widths on the mini. Inspected the phone card and checked overflow.
+- 10. Reproduced the missing meter verdict, mixed gestures and hidden loss
+  of samples. Tested proposed checks, hypothetical faults and resolved jumps.
+- 11. No hardware run, Safari or full gate. Scheduled runs using the changed
+  daily code need renewed approval. The original rendering fault remains open.
+
+**Waiting for his look** at [the daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#noticed)
+and [the second view on M4 iPad Chrome](<https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8872128504_0.5421167242_-2.8803586558&eye=3.113_0.282_0.91_1.063>).

@@ -506,6 +506,23 @@ test('scene alerts and nearby dye stay with their own episode in the daily page 
   }
 });
 
+test('pop sources are linked at their own times and pressure stays beside the source', () => {
+  const s = clone(sample);
+  const n = s.notes.items.find(n => n.caught === 'yes');
+  const earlier = { id: 12, ts: n.ts - 27000, build: 'ab123de', detail: 'scrolls-copies ×1 <sample>',
+    loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'critical' } };
+  const later = { id: 14, ts: n.ts + 27000, build: 'ab123de', detail: 'local-figure-pop ×1' };
+  Object.assign(n, { episodeId: 13, episodeTs: n.ts, build: earlier.build, episodes: [12, 13, 14],
+    popEvidence: [{ label: 'local figure pop', replay: 'No retained local figure pop · Other pops · chroma-pop ×1',
+      others: [earlier, later] }] });
+  const html = renderPage({ summary: s, history: sampleHistory, config });
+  const card = sectionOf(html, 'noticed').split('data-ss-id="note-' + n.id + '"')[1].split('</li>')[0];
+  for (const e of [earlier, later]) assert.ok(card.includes('?episode=' + e.id + '&amp;around=' + e.ts + '&amp;padSec=30&amp;buildId=' + e.build));
+  assert.match(text(card), /Episode 13.*Replay · No retained local figure pop.*chroma-pop ×1.*2 other episodes.*Episode 12.*peak critical.*Episode 14/);
+  assert.ok(card.includes('&lt;sample&gt;'));
+  assert.doesNotMatch(card.split('<details')[0], /critical/);
+});
+
 test('recordings open by ID at their own time and possible leads remain distinct on both lists', () => {
   const s = clone(sample);
   const possible = s.notes.items.find(n => n.caught === 'no-telemetry');

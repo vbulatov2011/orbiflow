@@ -904,6 +904,66 @@ test('figure readings distinguish reused walks, failed alignment and missing evi
   }
 });
 
+// Both copy walkers, both directions, independent note windows, dropped
+// details and unrelated color changes. The 9-minute baseline stays intact.
+test('identify the pop retained in the replay separately from matching alerts in other gestures', () => {
+  for (const print of ['scrolls', 'clocks']) {
+    const name = print + '-copies', other = print === 'scrolls' ? 'clocks-copies' : 'scrolls-copies';
+    const view = { print, mode: 'pattern', sig: 'oooo', urlHash: 'k=oooo&print=' + print };
+    const hit = (id, delta, kind) => ep(id, { ...view, ts: ts + delta, pops: 1, popEvents: [{ kind }] });
+    const words = 'The ' + print + ' are appearing and disappearing. This is not always counted as pops.';
+    const before = hit(11, -42000, name);
+    const after = { ...hit(14, 19000, 'local-figure-pop'), anom: ['local-figure-pop'], popsOmitted: 2,
+      loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'critical' }, sess: 'private-tab' };
+    const wrong = hit(12, -29000, other);
+    const baseline = visualBaselines([wrong], cfg)[wrong.devKey].families;
+    assert.equal(baseline.figure.n, 0);
+    assert.equal(baseline.pops.p75, 0);
+    assert.equal(baseline.any.p75, 0);
+    const quiet = hit(13, 0, 'chroma-pop');
+    const n = join(words, [after, wrong, quiet, before]);
+    assert.equal(n.episodeId, 13);
+    assert.equal(n.caught, 'no');
+    assert.match(n.why, /9 minutes around the note.*figure coverage unknown/);
+    const [group] = n.popEvidence;
+    assert.match(group.replay, /No retained local figure pop.*chroma-pop ×1/);
+    assert.deepEqual(group.others.map(e => e.id), [11, 14]);
+    assert.equal(group.others[0].detail, name + ' ×1');
+    assert.match(group.others[1].detail, /^local-figure-pop ×1.*2 pops omitted/);
+    assert.doesNotMatch(JSON.stringify(group), /private-tab/);
+    assert.equal(n.loadContext, undefined);
+    const task = queue([n])[0];
+    assert.match(task.prompt, /Episode 13.*No retained local figure pop.*chroma-pop/);
+    assert.match(task.prompt, /Episode 14.*local-figure-pop.*peak critical/);
+    assert.doesNotMatch(task.prompt, /repro-episode.mjs (11|14)\b/);
+    const second = join(words, [before, { ...quiet, popsOmitted: 3, anomaliesOmitted: 1 }]);
+    assert.match(second.popEvidence[0].replay, /1 alert omitted, 3 pops omitted/);
+    const seen = join(words, [hit(15, 0, name), before]);
+    assert.equal(seen.popEvidence[0].replay, name + ' ×1');
+    assert.equal(seen.caught, 'no');
+  }
+});
+
+test('a pop comparison only links relevant events on the selected action and view', () => {
+  const words = 'The picture pops when I drag.';
+  const near = { ...ep(10), popKinds: { 'cadence-jerk-pop': 2 }, motionModes: { 'cadence-jerk-pop': ['drag', 'coast'] } };
+  const context = { ...near, id: 11, ts: ts - 25000 };
+  const n = join(words, [near, context, { ...context, id: 12, act: 'wheel' },
+    { ...context, id: 13, mode: 'surface' }, { ...context, id: 14, attended: false },
+    { ...context, id: 15, build: 'aa00bb1' }, { ...context, id: 16, motionModes: {} }]);
+  const [g] = n.popEvidence;
+  assert.equal(g.replay, 'cadence-jerk-pop ×1');
+  assert.deepEqual(g.others.map(x => x.id), [11]);
+  assert.equal(g.others[0].detail, g.replay);
+  const wheel = { ...context, id: 17, act: 'wheel', popKinds: { 'wheel-jerk-pop': 1 } };
+  assert.equal(join('The picture pops with the wheel.', [near, wheel]).episodeId, 17);
+  assert.equal(join(words, [wheel]).caught, 'no-telemetry');
+  assert.equal(classify('The picture pops when I scroll.').actHint, 'scroll');
+  assert.equal(classify('The picture pops with the wheel and when I drag.').actHint, 'scroll');
+  for (const change of [{ hidden: true }, { surfaceMixed: true }, { frames: 0 }])
+    assert.equal(join('The scrolls disappear.', [{ ...near, print: 'scrolls', ...change }]).popEvidence, undefined);
+});
+
 test('both walk audits report missing or gained copies to the figure and pop families', () => {
   const visualBaselines0 = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, {
     ts: ts - i * 600_000, print: 'clocks', copyChecks: 2, unalignedChecks: 0 })), cfg);
