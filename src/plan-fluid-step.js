@@ -8,7 +8,8 @@
 // gpuClassS and gpuClassNow (the engine makes it once a step, of its GL context's view and the class a call names);
 // 'dev' is the engine's view, for a run that reads the two flags alone; 'none' reads no view. Whatever the old lines
 // called the class, a lever binds it under one name, beside the flags it reads: `const { isPhone, isTouch, gpuClass } =
-// dev;` (test/legacy/plan-fluid-step.mjs keeps the old names).
+// dev;`; where a row decides, the lever hands the view itself to rowOf (test/legacy/plan-fluid-step.mjs keeps the old
+// names).
 //
 // How a line stays the old text: where it read a field of the engine's record (`ctx.gpuHot`), the preamble binds that
 // name to `s`, and the field is a plain fact of `s` under its own name. The one change a line may see is the page's:
