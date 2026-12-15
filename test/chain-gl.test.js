@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createChainGL } from '../src/chain-gl.js';
 import { resolveBlurPlan, tier0BlurCapOf, blurOnsetRamp } from '../src/chain-gl-geom.js';
 import { softEnd } from '../src/exposure.js';
+import { fakeCanvas, swapGlobals } from './_dom.js';
 
 function makeChainMock() {
   let nextId = 1;
@@ -80,18 +81,8 @@ function makeChainMock() {
     uniform4f: (loc, x, y, z, w) => { if (loc) passUniforms[loc.name] = [x, y, z, w]; },
     uniform4fv: (loc, v) => { if (loc) passUniforms[loc.name] = Array.from(v); },
   };
-  const canvas = {
-    width: 1800, height: 1400, className: 'chain-gl', style: {},
-    parentElement: { insertBefore: () => {} },
-    getContext: (t) => (t === 'webgl2' ? gl : null),
-    addEventListener: () => {}, setAttribute: () => {}, remove: () => {},
-  };
-  const overlayCanvas = {
-    width: 1800, height: 1400,
-    parentElement: canvas.parentElement,
-    getContext: () => null,
-    addEventListener: () => {}, setAttribute: () => {},
-  };
+  const canvas = fakeCanvas({ gl, width: 1800, height: 1400 });
+  const overlayCanvas = fakeCanvas({ width: 1800, height: 1400 });
   return { canvas, overlayCanvas, recordedPasses };
 }
 
@@ -159,14 +150,13 @@ test('blurOnsetRamp and resolveBlurPlan suppress sub-threshold blur and low-spee
 
 test('chain-gl blur passes are strictly unidirectional trailing (tau >= 0, zero forward pre-echo)', (t) => {
   const { canvas, overlayCanvas, recordedPasses } = makeChainMock();
-  const prevDoc = globalThis.document;
-  const prevWin = globalThis.window;
-  const prevPath2D = globalThis.Path2D;
-  globalThis.Path2D = class {
-    moveTo() {} lineTo() {} quadraticCurveTo() {} arc() {} rect() {} closePath() {} addPath() {}
-  };
-  globalThis.document = { createElement: () => canvas };
-  globalThis.window = { devicePixelRatio: 2, matchMedia: () => ({ matches: false }) };
+  const page = swapGlobals({
+    Path2D: class {
+      moveTo() {} lineTo() {} quadraticCurveTo() {} arc() {} rect() {} closePath() {} addPath() {}
+    },
+    document: { createElement: () => canvas },
+    window: { devicePixelRatio: 2, matchMedia: () => ({ matches: false }) },
+  });
 
   try {
     const chain = createChainGL(overlayCanvas);
@@ -330,9 +320,7 @@ test('chain-gl blur passes are strictly unidirectional trailing (tau >= 0, zero 
     assertEvenOver(zooms.sort((x, y) => x - y), 0.08, 'zoom');
     assert.equal(zoomBlur.effectiveTaps, zooms.length);
   } finally {
-    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
-    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
-    if (prevPath2D === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D;
+    page.restore();
   }
 });
 
@@ -369,17 +357,18 @@ test('a fast frame gets a soft end behind its step: as long as the rule says, ne
   // of the first's step instead of one (chain-gl-geom.js, "the soft end of a fast frame's exposure"). His words,
   // Fri 11 Dec 2026: "I want things to look smooth at 60 Hz no matter what the speed is"; and Sat 12 Dec, of frames
   // exposed over an even step at Play x16: "I'm seeing ghosting there" (the sizes were 24 and 72 until then).
-  const prevDoc = globalThis.document, prevWin = globalThis.window, prevPath2D = globalThis.Path2D;
   const realNow = Object.getOwnPropertyDescriptor(performance, 'now');
-  globalThis.Path2D = class { moveTo() {} lineTo() {} quadraticCurveTo() {} arc() {} rect() {} closePath() {} addPath() {} };
+  const page = swapGlobals({ Path2D: class { moveTo() {} lineTo() {} quadraticCurveTo() {} arc() {} rect() {} closePath() {} addPath() {} } });
   const frameT = 1 / 60;
   let clock = 1000;
   try {
     performance.now = () => clock;
     for (const touch of [false, true]) {
       const { canvas, overlayCanvas, recordedPasses } = makeChainMock();
-      globalThis.document = { createElement: () => canvas };
-      globalThis.window = { devicePixelRatio: 2, matchMedia: (q) => ({ matches: touch && q === '(pointer: coarse)' }) };
+      page.set({
+        document: { createElement: () => canvas },
+        window: { devicePixelRatio: 2, matchMedia: (q) => ({ matches: touch && q === '(pointer: coarse)' }) },
+      });
       const chain = createChainGL(overlayCanvas);
       assert.ok(chain && chain.isReady());
       const target = chain.getBlurTarget(2160, 1728, 0, 2, 0);
@@ -538,34 +527,29 @@ test('a fast frame gets a soft end behind its step: as long as the rule says, ne
     }
   } finally {
     if (realNow) Object.defineProperty(performance, 'now', realNow); else delete performance.now;
-    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
-    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
-    if (prevPath2D === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D;
+    page.restore();
   }
 });
 
 test('createDisc exposes disc.lodState() tracking full vs coarse-collar/drs/domain-stretch quality transitions', async () => {
   const { createDisc } = await import('../src/disc.js');
-  const prevDoc = globalThis.document;
-  const prevWin = globalThis.window;
-  const prevPath2D = globalThis.Path2D;
-  globalThis.Path2D = class {
-    moveTo() {} lineTo() {} quadraticCurveTo() {} arc() {} rect() {} closePath() {} addPath() {}
-  };
   const make2dCtx = () => ({
     setTransform: () => {}, clearRect: () => {}, save: () => {}, restore: () => {},
     beginPath: () => {}, arc: () => {}, rect: () => {}, clip: () => {}, fill: () => {},
     stroke: () => {}, fillRect: () => {}, moveTo: () => {}, lineTo: () => {}, closePath: () => {},
     quadraticCurveTo: () => {}, drawImage: () => {}, setLineDash: () => {},
   });
-  const mkCanvas = () => ({
-    width: 800, height: 800, style: {}, parentElement: { insertBefore: () => {} },
+  const mkCanvas = () => fakeCanvas({
+    ctx2d: make2dCtx, width: 800, height: 800,
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 400, height: 400 }),
-    getContext: (t) => (t === '2d' ? make2dCtx() : null),
-    addEventListener: () => {}, setAttribute: () => {}, remove: () => {},
   });
-  globalThis.document = { createElement: () => mkCanvas() };
-  globalThis.window = { devicePixelRatio: 2, addEventListener: () => {}, matchMedia: () => ({ matches: false }) };
+  const page = swapGlobals({
+    Path2D: class {
+      moveTo() {} lineTo() {} quadraticCurveTo() {} arc() {} rect() {} closePath() {} addPath() {}
+    },
+    document: { createElement: () => mkCanvas() },
+    window: { devicePixelRatio: 2, addEventListener: () => {}, matchMedia: () => ({ matches: false }) },
+  });
   try {
     const D = createDisc(mkCanvas());
     assert.equal(typeof D.lodState, 'function');
@@ -595,9 +579,7 @@ test('createDisc exposes disc.lodState() tracking full vs coarse-collar/drs/doma
     assert.equal(sFull.coarseCollar, false);
     assert.equal(sFull.source, 'full');
   } finally {
-    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
-    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
-    if (prevPath2D === undefined) delete globalThis.Path2D; else globalThis.Path2D = prevPath2D;
+    page.restore();
   }
 });
 
@@ -711,13 +693,11 @@ test('flat Clocks keep drawing the moving mesh without clearing the empty overla
   const clearRect = t.mock.fn();
   overlayCanvas.getContext = () => ({ setTransform() {}, clearRect });
   overlayCanvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 900, height: 700 });
-  const prevDoc = globalThis.document, prevWin = globalThis.window;
-  t.after(() => {
-    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
-    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+  const page = swapGlobals({
+    document: { createElement: () => canvas },
+    window: { devicePixelRatio: 2, addEventListener() {}, matchMedia: () => ({ matches: false }) },
   });
-  globalThis.document = { createElement: () => canvas };
-  globalThis.window = { devicePixelRatio: 2, addEventListener() {}, matchMedia: () => ({ matches: false }) };
+  t.after(page.restore);
   const disc = createDisc(overlayCanvas);
   const underMesh = t.mock.fn(() => true);
   const pan = (sub = 'wallpaper') => {
@@ -756,15 +736,12 @@ test('unmarked H Clocks paint moving names above both the native mesh and its ca
   overlayCanvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 900, height: 700 });
   const getGL = canvas.getContext;
   canvas.getContext = (kind) => kind === '2d' ? { ...ctx, fillText: () => assert.fail('name blurred into mesh') } : getGL(kind);
-  const prev = { document: globalThis.document, window: globalThis.window, Path2D: globalThis.Path2D };
-  t.after(() => {
-    for (const [key, val] of Object.entries(prev)) {
-      if (val === undefined) delete globalThis[key]; else globalThis[key] = val;
-    }
+  const page = swapGlobals({
+    document: { createElement: () => canvas },
+    window: { devicePixelRatio: 2, addEventListener() {}, matchMedia: () => ({ matches: false }) },
+    Path2D: class {},
   });
-  globalThis.document = { createElement: () => canvas };
-  globalThis.window = { devicePixelRatio: 2, addEventListener() {}, matchMedia: () => ({ matches: false }) };
-  globalThis.Path2D = class {};
+  t.after(page.restore);
   const disc = createDisc(overlayCanvas);
   const opts = {
     kind: 'H', chart: 'uhp', fluid: true, marks: false, print: 'clocks',
