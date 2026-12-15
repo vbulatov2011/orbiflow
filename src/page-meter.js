@@ -1038,7 +1038,7 @@ export function createPageMeter(deps) {
       ctx.fillStyle = g[2];
       ctx.fillText(g[0], line.at[i].x, y);
     }
-    if (!as) skipMeter.submitted(Number(skipN), performance.now());
+    if (!as && skipMeter.submitted(Number(skipN), performance.now())) deps.getSkipLog()?.onSkipMeterSubmitted?.();
     // (the line stays at the top of the screen over whatever the page scrolls under it: the ground behind it is only
     // as wide as what is written, page.css; avoid style invalidation mid-motion unless width grows > 4 px)
     const tab = Math.min(fpsW, Math.ceil(line.width) + 10);

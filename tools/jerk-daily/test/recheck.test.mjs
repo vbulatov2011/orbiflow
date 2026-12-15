@@ -679,6 +679,18 @@ test('a Play complaint can have separate counter, camera and browser readings un
   const drag = { ...hold, act: 'drag', playing: true, acts: ['play', 'drag'] };
   const partial = await readings(n, frames, drag, { ...hold, id: 9, act: 'play-rate', playing: true });
   assert.deepEqual(partial.map(m => m.episodeId), [null, null, 3], 'browser timing cannot fill either other reading');
+  const receipt = row(6, 'nominal', { act: 'ambient', frames: 0,
+    skipMeter: { mode: 'on', writes: 0, account: 9, canvas: 9, carriedWaitMs: 154 } });
+  const after = await readings(n, delayed, receipt);
+  assert.deepEqual(after.map(m => m.episodeId), [5, 6, null, null]);
+  assert.equal(after[0].comparison, undefined, 'the later submission is not a quieter Play trial');
+  assert.equal(after[0].load, 'pressure');
+  assert.equal(after[1].load, 'lower');
+  assert.match(after[1].detail, /154 ms total.*receiving window.*Gesture and display time unknown/);
+  const noPlay = await readings(n, receipt);
+  assert.deepEqual(noPlay.map(m => m.episodeId), [null, 6, null, null]);
+  for (const other of [{ browser: 'Chrome' }, { hidden: true }, { focused: false }, { producer: 'lab' }])
+    assert.equal((await readings(n, delayed, { ...receipt, ...other })).length, 3);
   for (const symptoms of [['skips'], ['jitter', 'skips'], ['jerk'], ['jumps']]) {
     const r = await readings({ ...n, symptoms, category: symptoms.includes('jumps') ? 'visual' : 'jerk' }, frames, counter, hold);
     assert.deepEqual(r.map(m => m.episodeId), [1, 2, 3]);

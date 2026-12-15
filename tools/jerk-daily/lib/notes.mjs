@@ -1991,7 +1991,8 @@ function judge(c, ctx) {
     if (coverage) texts.push(coverage);
     if (play) texts.push(playContext(play));
     const counter = (c.actHint === 'play' ? play : jerk) && active(best) && visibleReading(best) && best.skipMeter &&
-      (!c.actHint || matchesAction(best, c)) && (c.meterMissedClaim || best.skipMeter.writes || best.skipMeter.pendingMs != null)
+      (!c.actHint || matchesAction(best, c)) && (c.meterMissedClaim || best.skipMeter.writes ||
+        best.skipMeter.pendingMs != null || best.skipMeter.carriedWaitMs != null)
       ? `Episode ${best.id} at flush · ${describeSkipMeter(best.skipMeter)}. Canvas timing ends at submission.` : '';
     if (counter) texts.push(counter);
     // what the window held, after a miss (caughtJerk's words already give the frames)

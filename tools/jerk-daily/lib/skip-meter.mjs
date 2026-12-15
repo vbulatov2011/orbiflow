@@ -8,9 +8,14 @@ export function skipMeterReading(raw) {
   if (!count(account) || !count(writes) || (writes > 0 && !time(maxWaitMs))) return null;
   const result = { mode, account, writes };
   if (writes) result.maxWaitMs = maxWaitMs;
+  // A completion may precede hiding the bar. It is separate from
+  // updates both started and submitted in the receiving episode.
+  if (account > 0 && time(raw.carriedWaitMs)) result.carriedWaitMs = raw.carriedWaitMs;
   if (mode === 'on') {
     if (count(canvas) && canvas <= account) result.canvas = canvas;
     if (time(pendingMs) && canvas !== account && (canvas == null || result.canvas != null)) result.pendingMs = pendingMs;
+    if (result.pendingMs != null && raw.pendingFromEarlier === true && !writes && result.carriedWaitMs == null)
+      result.pendingFromEarlier = true;
   }
   return result;
 }
@@ -19,7 +24,8 @@ export function describeSkipMeter(m) {
   const parts = [`skip total ${m.account}`];
   if (m.mode === 'on') parts.push(`canvas ${m.canvas ?? 'unknown'}`);
   else parts.push(m.mode === 'fullscreen' ? 'bar hidden in full screen' : `bar ${m.mode}`);
-  if (m.pendingMs != null) parts.push(`pending ${m.pendingMs} ms`);
+  if (m.pendingMs != null) parts.push(`pending ${m.pendingMs} ms` + (m.pendingFromEarlier ? ' since an earlier recording' : ''));
   if (m.writes) parts.push(`${m.writes} counter update${m.writes === 1 ? '' : 's'}, longest wait ${m.maxWaitMs} ms`);
+  if (m.carriedWaitMs != null) parts.push(`update from an earlier recording submitted after ${m.carriedWaitMs} ms total`);
   return parts.join(' · ');
 }

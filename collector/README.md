@@ -273,6 +273,18 @@ episode lists expose `loadContext` on the episode itself. `kpis.cpuPressure` cou
 are a subset of observed episodes. Their skips remain in all raw totals. These counts reuse the session
 query. No additional table or device identifier is needed.
 
+### Skip counter updates across recordings
+
+The visible bar can submit a changed count after a recording ends. In an uninterrupted
+view, `skipMeter.pendingFromEarlier` marks a pending wait that began in an earlier
+recording. When the canvas receives the update, `skipMeter.carriedWaitMs` gives the
+whole wait in milliseconds from the first unsubmitted change, even if no new scene
+frame was drawn. This submission is separate from `writes` and `maxWaitMs`, which
+cover updates begun and submitted in the same recording. It cannot establish when
+the screen changed or which gesture or CPU load caused the wait. A view change,
+hidden page or counter reset cancels an unfinished wait. Older recordings lack
+these optional fields.
+
 ### GPU estimates
 
 The list, inspector and Markdown label GPU estimates. In JSON, `gpuEstimatedSkips` is

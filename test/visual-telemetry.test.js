@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFidelityTracker } from '../src/fidelity.js';
 import { createSkipLogger } from '../src/skip-log.js';
+import { createSkipMeterAudit } from '../src/skip-meter-audit.js';
 import { createSyncMonitor } from '../src/vsync.js';
 import { normalizeIngestPayload } from '../collector/src/stats-ingest.js';
 import { rowToEpisode } from '../collector/src/stats-episodes.js';
@@ -35,6 +36,80 @@ function throughCollector(episode, compact = false) {
   assert.ok(result.ok, result.error);
   return rowToEpisode(result.items[0].episode, null, { compact });
 }
+
+test('an earlier counter update seals once with zero to nine new draws, including before a view change', () => {
+  for (const frames of [0, 1, 9, 10]) for (const switchView of [false, true]) {
+    const audit = createSkipMeterAudit(() => 'on');
+    const st = { frames: 10, skips: 0, events: [] };
+    let time = 100;
+    const { logger, change, tick } = visit({}, { getSync: () => st, resetSkipMeterWindow: audit.resetWindow,
+      getSkipMeter: () => audit.snapshot(st.skips, time) });
+    try {
+      audit.submitted(0, 90);
+      audit.changed(0, ++st.skips, time);
+      time += 50; tick(50);
+      const first = logger.flush('periodic');
+      assert.equal(first.diagnostics.skipMeter.pendingMs, 50);
+      const frozen = JSON.stringify(first);
+      assert.equal(logger.flush('periodic'), null, 'a pending wait alone must not create another report');
+      time += 100; tick(100);
+      st.frames += frames;
+      audit.submitted(1, time);
+      if (switchView) change();
+      else logger.flush('idle');
+      const list = logger.list();
+      assert.equal(list.length, 2, frames + ' draws, switch=' + switchView);
+      const receipt = list.find(e => e !== first && e.skips === 0);
+      assert.equal(receipt.chart, 'disc');
+      assert.equal(receipt.frames, frames);
+      assert.equal(receipt.diagnostics.skipMeter.carriedWaitMs, 150);
+      assert.deepEqual(throughCollector(receipt).diagnostics.skipMeter, { mode: 'on', account: 1, canvas: 1,
+        writes: 0, carriedWaitMs: 150 });
+      assert.equal(JSON.stringify(first), frozen);
+      assert.equal(logger.flush('periodic'), null);
+    } finally { logger.close(); }
+  }
+});
+
+test('a delayed counter submission schedules a final report even at rest', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const audit = createSkipMeterAudit(() => 'on');
+  const st = { frames: 30, skips: 0 };
+  const { logger, sent, tick } = visit({}, { getSync: () => st, resetSkipMeterWindow: audit.resetWindow,
+    getSkipMeter: () => audit.snapshot(st.skips, 150) });
+  try {
+    audit.changed(0, ++st.skips, 100);
+    logger.flush('periodic');
+    if (audit.submitted(1, 250)) logger.onSkipMeterSubmitted();
+    tick(1200); t.mock.timers.tick(1200);
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].diagnostics.skipMeter.carriedWaitMs, 150);
+    t.mock.timers.tick(60000);
+    assert.equal(sent.length, 2);
+  } finally { logger.close(); }
+});
+
+test('a counter wait cannot cross a tab, visibility, replay, reset or real view boundary', () => {
+  for (const end of ['tab', 'hidden', 'pagehide', 'idle-sleep', 'reset', 'chart', 'pause', 'replay']) {
+    const audit = createSkipMeterAudit(() => 'on');
+    const st = { frames: 10, skips: 0 };
+    const { logger, change } = visit({}, { getSync: () => st, resetSkipMeterWindow: audit.resetWindow,
+      getSkipMeter: () => audit.snapshot(st.skips, 150) });
+    try {
+      audit.submitted(0, 90);
+      audit.changed(0, ++st.skips, 100);
+      logger.flush('periodic');
+      if (end === 'chart') change();
+      else if (end === 'tab') logger.onViewChange('tab');
+      else if (end === 'pause') logger.setPaused(true);
+      else if (end === 'replay') logger.beginReplay();
+      else if (end === 'reset') logger.onSyncReset();
+      else logger.flush(end);
+      audit.submitted(1, 250);
+      assert.deepEqual(audit.snapshot(1, 260), { mode: 'on', account: 1, canvas: 1, writes: 0 }, end);
+    } finally { logger.close(); }
+  }
+});
 
 test('skip units around the first Play start survive both recording caps and stop at the seal', () => {
   for (const busy of [false, true]) {

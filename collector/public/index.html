@@ -4612,8 +4612,9 @@
         `Total since reset ${meter.account}`,
         meter.mode === 'on' ? `Canvas ${meter.canvas ?? 'unknown'}`
           : meter.mode === 'fullscreen' ? 'Bar hidden in full screen' : `Bar ${meter.mode}`,
-        meter.pendingMs != null ? `Pending ${meter.pendingMs} ms` : '',
+        meter.pendingMs != null ? `Pending ${meter.pendingMs} ms` + (meter.pendingFromEarlier ? ' since an earlier recording' : '') : '',
         meter.writes ? `${meter.writes} update${meter.writes === 1 ? '' : 's'} · Longest wait ${meter.maxWaitMs} ms` : '',
+        meter.carriedWaitMs != null ? `Update from an earlier recording submitted after ${meter.carriedWaitMs} ms total` : '',
       ].filter(Boolean) : [];
       const firstIntMs = diag.firstInteractionMs !== undefined && diag.firstInteractionMs !== null && Number.isFinite(Number(diag.firstInteractionMs))
         ? Number(diag.firstInteractionMs) : null;

@@ -532,6 +532,12 @@ export function createSkipLogger(deps = {}) {
     return hasPresentationIssue(deps.getPresentation?.(episodeStartPerfMs));
   }
 
+  // Pending alone must not trigger repeated reports. Its one completion
+  // can be the last event in a window, even without another scene draw.
+  function hasCounterCompletion() {
+    return tryCall(deps.getSkipMeter)?.carriedWaitMs != null;
+  }
+
   // A short burst can finish before even ten frames have arrived.
   // Keep the side count with its original view even at zero skips.
   function hasLateStart(st) {
@@ -554,7 +560,7 @@ export function createSkipLogger(deps = {}) {
       || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0
       || fid?.cutBands?.checked > 0 || episodeExtraAnomalies.length > 0 || hasUiEventInEpisode || episodeJsErrors > 0 || episodeLongTasks > 0;
     const canDropStrayFrames = allowDropSubThresholdFrames && deltaF > 0 && deltaF < 10;
-    if (!hasRealPendingData && (deltaF === 0 || canDropStrayFrames) && !hasDrawGap(deltaF) && !pendingPresentationIssue()) {
+    if (!hasRealPendingData && (deltaF === 0 || canDropStrayFrames) && !hasDrawGap(deltaF) && !pendingPresentationIssue() && !hasCounterCompletion()) {
       if (canDropStrayFrames) {
         lastReportedFrames = curFrames;
         if (cur && Number.isFinite(cur.serial)) lastReportedSyncSerial = cur.serial;
@@ -1155,12 +1161,12 @@ export function createSkipLogger(deps = {}) {
     }
   }
 
-  function resetEpisodeWindow(nextHash = '') {
+  function resetEpisodeWindow(nextHash = '', keepPending = false) {
     gestureCapture.splitPointers();
     pointerObservations = traceDropped = 0;
     firstPlayMs = null;
     deps.resetFidelityWindow?.();
-    deps.resetSkipMeterWindow?.();
+    deps.resetSkipMeterWindow?.({ keepPending });
     deps.resetPresentation?.();
     episodeStartMs = now(); episodeStartPerfMs = perfNow(); episodeStartHash = nextHash || safeGetAddressHash();
     loadContext.reset(episodeStartPerfMs);
@@ -1217,7 +1223,7 @@ export function createSkipLogger(deps = {}) {
         const gFb = readGhostFallbackWindow(fid);
         if (gFb && gFb.samples > 0 && (Number(gFb.maxScore) || 0) >= 0.40) hasGhosting = true;
       }
-      if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasEvidence || episodeSwipes.length > 0 || hasGhosting || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue()) {
+      if (deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasEvidence || episodeSwipes.length > 0 || hasGhosting || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue() || hasCounterCompletion()) {
         consecutiveSmoothPeriodic = 0; flush('periodic');
       } else if (deltaFrames >= 60) {
         const uiSnap = snapshotUiState();
@@ -1357,9 +1363,13 @@ export function createSkipLogger(deps = {}) {
     const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
     const hasEvidence = hasPendingVisualEvidence(fid);
     const presentation = deps.getPresentation?.(episodeStartPerfMs);
+    const skipMeter = tryCall(deps.getSkipMeter);
+    const keepCounterWait = !viewOverride && !skipReset && !paused && !isHidden() &&
+      (!boundView || !differentView(boundView, liveView)) &&
+      ['auto', 'manual', 'periodic', 'burst', 'idle', 'visit', 'marker'].includes(reason);
     const hasAnyIssueOrSwipeBase = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasEvidence
       || episodeSwipes.length > 0 || hasGhosting || hasLateStart(st) || measuredMovement(openMotions)
-      || hasPresentationIssue(presentation);
+      || hasPresentationIssue(presentation) || skipMeter?.carriedWaitMs != null;
     const allowStaticVisit = reason === 'visit' || hasUiEventInEpisode || episodeJsErrors > 0 || ((reason === 'hidden' || reason === 'pagehide') && !visitLoggedForView && Math.max(0, tNow - episodeStartMs) >= 1200);
     let hasShortSlowSignal = episodeViewSwitchMs >= 150 || episodeLongTasks > 0;
     const needsShortSlowPeek = !hasAnyIssueOrSwipeBase && !hasShortSlowSignal && reason !== 'marker' && !allowStaticVisit && (deltaFrames === 0 || (deltaFrames < 10 && !hasActionsOrTrace));
@@ -1378,6 +1388,7 @@ export function createSkipLogger(deps = {}) {
     const hasAnyIssueOrSwipe = hasAnyIssueOrSwipeBase || hasShortSlowSignal;
 
     if (!hasAnyIssueOrSwipe && reason !== 'marker' && !allowStaticVisit && (deltaFrames === 0 || (deltaFrames < 10 && !hasActionsOrTrace))) {
+      if (!keepCounterWait) deps.resetSkipMeterWindow?.();
       if (reason === 'hidden' || reason === 'pagehide' || reason === 'idle-sleep') transport.flushSendQueue({ preferBeacon: reason === 'hidden' || reason === 'pagehide' });
       return null;
     }
@@ -1649,7 +1660,6 @@ export function createSkipLogger(deps = {}) {
     // being left, which can differ from that UI on a tab or guest change.
     if (view.surfaceView) diagnostics.surfaceView = view.surfaceView;
     if (fid?.cutBands) diagnostics.cutBands = fid.cutBands;
-    const skipMeter = tryCall(deps.getSkipMeter);
     if (skipMeter) diagnostics.skipMeter = skipMeter;
     if (firstPlayMs !== null && firstPlayMs <= durationMsNow && deltaSkips > 0) {
       // The event list is sampled for transport. Use the complete window
@@ -1779,7 +1789,7 @@ export function createSkipLogger(deps = {}) {
       else transport.schedulePersist(() => reports);
       transport.sendToCollector(entry, reason, sealedJson);
     }
-    resetEpisodeWindow(currentHash);
+    resetEpisodeWindow(currentHash, keepCounterWait);
     return entry;
   }
 
@@ -1793,6 +1803,9 @@ export function createSkipLogger(deps = {}) {
     if (burstCount === 0) scheduleFlush(flushDelayMs);
     else if (burstCount === 1) scheduleFlush(Math.max(flushDelayMs, 30000));
     else scheduleFlush(Math.max(flushDelayMs, 60000));
+  }
+  function onSkipMeterSubmitted() {
+    if (!paused) scheduleFlush();
   }
   function scheduleIdleFlush() {
     if (idleFlushDelayMs <= 0) return;
@@ -2060,7 +2073,7 @@ export function createSkipLogger(deps = {}) {
       const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0 || currentView.playing || hasUiEventInEpisode;
       // A short drag can change the picture before the usual visit threshold.
       const moved = openSwipe || episodeSwipes.length || measuredMovement(gestureCapture.openPointerMotions());
-      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingVisualEvidence(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace) || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue()) {
+      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingVisualEvidence(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace) || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue() || hasCounterCompletion()) {
         flush(reason, { ...leavingView, tier: next.tier ?? leavingView.tier });
       } else {
         clearTimers(); syncCursors(st, fid);
@@ -2253,6 +2266,7 @@ export function createSkipLogger(deps = {}) {
     if (paused === !!v) return;
     if (!paused && taskObserver?.takeRecords) recordLongTasks(taskObserver.takeRecords());
     paused = !!v;
+    if (paused) deps.resetSkipMeterWindow?.();
     foregroundSince = paused || isHidden() ? Infinity : perfNow();
     loadContext.setActive(!paused);
   };
@@ -2338,7 +2352,7 @@ export function createSkipLogger(deps = {}) {
   }
 
   return {
-    recordAction, recordEvent, recordPlayControl, recordPlayMotion, noteNoopClick, recordZoom, recordViscosity, onSkipsChanged, onPopsChanged, onAnomalyChanged,
+    recordAction, recordEvent, recordPlayControl, recordPlayMotion, noteNoopClick, recordZoom, recordViscosity, onSkipsChanged, onSkipMeterSubmitted, onPopsChanged, onAnomalyChanged,
     recordGhosting, recordTierChange, recordViewSwitchMs, recordMarker, noteGrade, onMotionEnd, onViewChange, onAddressChange, onSyncReset,
     refreshDevice, tick, sampleGpuMetrics, noteFrameRendered, noteFrameHanded, noteFrameShown,
     getInputSeq: () => inputSeq, getPaneDrawSerial, retryEpisode, flush, clear,

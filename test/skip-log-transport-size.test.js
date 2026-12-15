@@ -94,7 +94,7 @@ const dailyFile = path => fileURLToPath(new URL('../tools/jerk-daily/' + path, i
 const config = loadConfig(dailyFile('config.json'), dailyFile('fixtures/no-such-private-config.json'));
 const coverage = {
   cutBands: { checked: 2, jagged: 0, handleEnds: 2, jaggedEnds: 0, maxPx: 0 },
-  skipMeter: { mode: 'on', account: 15, writes: 3, canvas: 13, pendingMs: 40, maxWaitMs: 80 },
+  skipMeter: { mode: 'on', account: 15, writes: 3, canvas: 13, pendingMs: 40, maxWaitMs: 80, carriedWaitMs: 151 },
   jetMotion: JSON.parse(readFileSync(dailyFile('fixtures/jet-motion.json'), 'utf8')),
   zoomRange: { start: 1, min: 1, max: 2, end: 2 }, ui: { focused: false },
   loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious', longTaskSupported: true, longTaskTotalMs: 320 },

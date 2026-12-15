@@ -5818,24 +5818,28 @@ test('Play split survives compact, full and agent reads only with the correct co
 
 test('skip meter distinguishes cumulative account, submitted count and episode skips through compact and full queries', async () => {
   const now = 1797000000000, { worker, env } = makeTestEnv(now);
-  const meter = { mode: 'on', account: 35, canvas: 33, writes: 3, maxWaitMs: 112.4, pendingMs: 33 };
+  const meter = { mode: 'on', account: 35, canvas: 33, writes: 3, maxWaitMs: 112.4, pendingMs: 33, carriedWaitMs: 145 };
   const episode = { deviceId: 'counter-test', app: 'orbiflow', sig: '332', chart: 'stereo', print: 'jets',
     frames: 371, skips: 6, totalSkips: 35, pops: 0, primaryAction: 'drag', markFace: '59 fps · 60 Hz · 35 skips' };
-  const episodes = [{ ...meter, extra: 'discard' }, { ...meter, mode: 'off' }, { ...meter, account: '35' }, null]
+  const pending = { mode: 'on', account: 35, canvas: 33, writes: 0, pendingMs: 33, pendingFromEarlier: true };
+  const episodes = [{ ...meter, extra: 'discard', pendingFromEarlier: true }, { ...meter, mode: 'off' },
+    { ...meter, account: '35' }, null, { ...pending, carriedWaitMs: -1 }]
     .map((skipMeter, i) => ({ ...episode, diagnostics: { skipMeter }, ts: now - 1000 * (i + 1) }));
   const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) })).json();
-  assert.equal(ids.length, 4);
+  assert.equal(ids.length, 5);
   for (const compact of [true, false]) {
     const rows = (await (await callApi(worker, env, '/api/episodes' + (compact ? '?compact=1' : ''))).json()).episodes;
     assert.equal(rows[0].skips, 6);
     const get = i => (compact ? rows[i] : rows[i].diagnostics).skipMeter;
     assert.deepEqual(get(0), meter);
-    assert.deepEqual(get(1), { mode: 'off', account: 35, writes: 3, maxWaitMs: 112.4 });
+    assert.deepEqual(get(1), { mode: 'off', account: 35, writes: 3, maxWaitMs: 112.4, carriedWaitMs: 145 });
     assert.equal(get(2), undefined);
     assert.equal(get(3), undefined);
+    assert.deepEqual(get(4), pending);
   }
   const md = await (await callApi(worker, env, '/api/episodes/' + ids[0] + '?format=md')).text();
   assert.match(md, /Calculated top bar.*35 skips/);
+  assert.match(md, /earlier recording submitted after 145 ms total/);
   assert.match(md, /skip total 35 · canvas 33 · pending 33 ms · 3 counter updates, longest wait 112.4 ms/);
 });
 

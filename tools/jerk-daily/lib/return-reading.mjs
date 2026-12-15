@@ -138,13 +138,24 @@ function* probesFor(n, original, gesture) {
       yield visualProbe(key, original, gesture);
   }
   const play = gesture?.action === 'play' && (jerk || playJump);
-  if ((has('skips') || play) && (n.meterMissedClaim || has('missed-by-meter'))) yield {
+  const counter = (has('skips') || play) && (n.meterMissedClaim || has('missed-by-meter'));
+  if (counter) yield {
     label: 'visible skip counter',
     read(e) {
       const m = e.skipMeter;
       if (m?.mode === 'on' && (m.canvas != null || m.pendingMs != null))
-        return { detail: describeSkipMeter(m) + '. Canvas submission does not establish display time',
+        return { detail: describeSkipMeter({ ...m, carriedWaitMs: undefined }) + '. Canvas submission does not establish display time',
           signal: m.pendingMs > 0 || (m.canvas != null && m.canvas < m.account) };
+    },
+  };
+  if (counter) yield {
+    // A final bar refresh can run after the last scene frame. It does
+    // not establish a matching gesture in this or the earlier window.
+    label: 'counter submission across recordings', optional: true, settled: true, independent: true,
+    read(e) {
+      const wait = e.skipMeter?.carriedWaitMs;
+      if (wait != null) return { detail: `wait began earlier and ended here after ${wait} ms total. ` +
+        'CPU pressure describes only the receiving window. Gesture and display time unknown' };
     },
   };
   if (play) yield {

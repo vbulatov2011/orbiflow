@@ -421,6 +421,10 @@ can therefore be at most `partly` caught.
     measurement can arrive after motion ends, even without new frames. A viewport fit still
     needs a drawn sample. For slow fluid, compare a stationary camera at the same recorded zoom,
     look and viscosity parameter even when the original gesture was a scroll.
+  - A delayed skip counter update (`skipMeter.carriedWaitMs`) can arrive after the
+    last frame of the preceding recording. Keep its total wait as a separate observation.
+    It supplies no gesture match or display timestamp. The receiving recording only
+    describes CPU pressure during its own window.
   - Signals such as a clipping alert or held picture take priority over other samples. When
     a signal has high or unknown pressure, a lower-pressure sample without that signal can appear
     in `measurement.comparison`. Each carries its own episode, build, pressure and detail. Neither

@@ -17491,3 +17491,30 @@ a rounded timing grid. A visit to the Play speed control also matched a Play req
   approval to run changed daily code.
 
 **Waiting for his look** in the [daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily).
+
+## Tue 15 Dec 2026, follow-up to Mon 14 Dec 12:59 and 10:32 — n-1214-125927 and n-1214-103203 (Hub #111)
+
+> I'm seeing obvious skips, but it's not reflected in the— It's not reflected in the skips, telemetry in real time.
+> … the skips is not being updated
+
+**Telemetry.** See both original notes above for the full matches and replay commands.
+Chrome episode 15851 had six skips in 371 frames. Safari episode 15647 had zero
+in 615. Neither recording measured how long the counter took to update. These
+figures cannot tell us whether a late update explained either report.
+
+**Class.** A visible counter can still be waiting for a canvas update when a
+recording ends. Keep the original start in the same visible view. Report the
+completed wait once, even at rest. The inspector and daily report separate it
+from the new recording's own writes, gestures and CPU pressure.
+
+- 0. Covered Pattern and Surface, 60 and 120 Hz, and 0, 1, 9 and 10 subsequent frames.
+- 1. Checked the compact and full records, report and both reduced upload sizes.
+- 7. Tested cancellation across view, visibility, pause and reset boundaries.
+- 8. Observed existing canvas commands. Only completion schedules a final report at rest.
+- 9. Read the inspector at Pixel 9 and laptop widths in Chromium.
+- 10. Reproduced a lost wait and a missing final recording before the fix. A 150 ms
+  test wait now survives exactly once. No added skips or claim of physical display.
+- 11. No physical device, Safari, full gate or new same-view field comparison yet.
+  Updated overnight device code requires renewed approval.
+
+**Waiting for his look** at [332 Jets in M5 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=332&chart=stereo&print=jets&v=0.4518356_0.2962523_-0.7122352_0.4481075>) and [2∗32 Jets playing in Safari](<https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=1.34_0.25_1_a0&print=jets&tc=c2.0.0.1&v=0_0.70094336_0.2530556095_1.0537982671&z=1.03&dec=0&play=1>).

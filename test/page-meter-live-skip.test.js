@@ -9,7 +9,7 @@ import { createSkipMeterAudit } from '../src/skip-meter-audit.js';
 function play(t, hz, stream) {
   const pace = { hz, div: hz / 60 }, pacer = { hz: () => hz, div: () => pace.div };
   let now = 1000, at = now, tick, handover, finish, keepGoing = true, notices = 0;
-  const after = [], paints = [];
+  const after = [], paints = [], receipts = [];
   t.mock.method(performance, 'now', () => now);
   t.mock.method(globalThis, 'setTimeout', () => 0); // no later fade can rescue the mark
   loop.configure({
@@ -32,7 +32,7 @@ function play(t, hz, stream) {
   const meter = createPageMeter({
     host: 'localhost', fpsCanvas: { getContext: () => ink, get clientWidth() { assert.fail('layout read'); } },
     getMotionPacer: () => pacer, isDark: () => false, getTimes: () => null,
-    getSkipLog: () => ({ onSkipsChanged() { notices++; } }),
+    getSkipLog: () => ({ onSkipsChanged() { notices++; }, onSkipMeterSubmitted() { receipts.push(now); } }),
   });
   meter.syncMon.setTargetHz(60);
   const unregister = loop.registerStage('meter', ({ t }) => meter.recordFrame(stream, t, pace));
@@ -68,10 +68,28 @@ function play(t, hz, stream) {
     assert.ok(m.writes > 0 && m.maxWaitMs >= 0);
     assert.equal(m.pendingMs, undefined);
   }
-  return { meter, frame, expectOneMore, paints };
+  return { meter, frame, expectOneMore, paints, receipts };
 }
 
 for (const hz of [60, 120]) {
+  for (const pane of ['pattern', 'surface']) test(`${hz} Hz · ${pane} notifies once when the bar catches up after a seal`, t => {
+    const { frame, meter, receipts } = play(t, hz, pane);
+    for (let i = 0; i < 20; i++) frame();
+    for (let i = 0; i < 10 && meter.getSkipMeter().pendingMs == null; i++) frame({ beats: 2 });
+    const before = meter.getSkipMeter();
+    assert.ok(before.pendingMs != null && before.canvas < before.account);
+    meter.resetSkipMeterWindow({ keepPending: true });
+    meter.paintLatency(true, performance.now(), { skips: '99 skips' });
+    assert.equal(receipts.length, 0);
+    assert.equal(meter.getSkipMeter().pendingFromEarlier, true);
+    frame({ last: true });
+    meter.paintLatency(true);
+    const after = meter.getSkipMeter();
+    assert.equal(after.canvas, after.account);
+    assert.ok(after.carriedWaitMs >= before.pendingMs);
+    assert.equal(receipts.length, 1);
+  });
+
   test(`${hz} Hz · a second, smaller gap updates the line even after a routine paint`, t => {
     const { frame, expectOneMore } = play(t, hz, 'pattern');
     for (let i = 0; i < 20; i++) frame();
@@ -141,4 +159,34 @@ test('measure from the oldest pending loss and keep hidden or reset writes out o
   a.resetWindow();
   a.submitted(1, 7010);
   assert.equal(a.snapshot(1, 7020).writes, 0);
+});
+
+test('a visible counter submission keeps the oldest wait across continuous report windows only', () => {
+  for (const mode of ['on', 'off', 'hidden', 'fullscreen', 'unavailable']) {
+    let state = 'on';
+    const a = createSkipMeterAudit(() => state);
+    a.submitted(4, 0);
+    a.changed(4, 5, 100);
+    const sealed = a.snapshot(5, 150);
+    state = mode;
+    a.resetWindow({ keepPending: true });
+    state = 'on';
+    if (mode === 'on') {
+      assert.deepEqual(a.snapshot(5, 160), { account: 5, canvas: 4, mode, writes: 0,
+        pendingMs: 60, pendingFromEarlier: true });
+      a.changed(5, 6, 170);
+      a.resetWindow({ keepPending: true });
+      assert.equal(a.submitted(6, 250), true);
+      a.submitted(6, 260);
+      a.changed(6, 7, 270);
+      a.submitted(7, 280);
+      assert.deepEqual(a.snapshot(7, 290), { account: 7, canvas: 7, mode, writes: 1, maxWaitMs: 10, carriedWaitMs: 150 });
+      a.resetWindow({ keepPending: true });
+      assert.deepEqual(a.snapshot(7, 310), { account: 7, canvas: 7, mode, writes: 0 });
+    } else {
+      a.submitted(5, 250);
+      assert.deepEqual(a.snapshot(5, 270), { account: 5, canvas: 5, mode: 'on', writes: 0 });
+    }
+    assert.deepEqual(sealed, { mode: 'on', account: 5, canvas: 4, writes: 0, pendingMs: 50 });
+  }
 });
