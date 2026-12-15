@@ -21,12 +21,13 @@
 //      Nightwatch, Lighthouse and its CI, sitespeed.io); a browser's debugging protocol (its switch, its port's file,
 //      its addresses); a Chrome started by hand (spawned by the name that holds it, or given its switches); his own
 //      browser opened by the system (open or xdg-open at an address, `open -a`, open spawned or run by its path,
-//      NSWorkspace, Launch Services, Python's webbrowser, the npm package open, $BROWSER), told by AppleScript or by
-//      JavaScript for Automation (by its name or its id), or AppleScript's open location; the Simulator's Safari; a
-//      device (adb by its name, its path, the name that holds it or a command; devicectl; Safari's driver). It reads
-//      text, and sees what the text shows: a program, a browser or a host named at run time (a path passed in, a name
-//      built of parts, a Chrome held under another name and given no switch), a browser type reached by a path it
-//      cannot read, and a driver or a way of opening a browser that is not among the signs are not seen;
+//      NSWorkspace, Launch Services, Python's webbrowser, the npm package open, $BROWSER, its braces read in a script
+//      of a shell alone), told by AppleScript or by JavaScript for Automation (by its name or its id), or AppleScript's
+//      open location; the Simulator's Safari; a device (adb by its name, its path, the name that holds it or a command;
+//      devicectl; Safari's driver). It reads text, and sees what the text shows: a program, a browser or a host named
+//      at run time (a path passed in, a name built of parts, a Chrome held under another name and given no switch), a
+//      browser type reached by a path it cannot read, and a driver or a way of opening a browser that is not among the
+//      signs are not seen;
 //   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways, what is refused
 //      (a switch in either spelling Chromium takes, two dashes or one, a debugging port's among them), the tools' own
 //      routes held, a context's request API refusing the collector, and the debugging protocol's sessions it hands out,
@@ -156,14 +157,26 @@ const SIGNS = {
     String.raw`(?:^|[\s;&|(])--(?:headless|dump-dom|print-to-pdf|screenshot)\b|(?:Google\\? Chrome(?:\\? for\\? Testing)?|\bChromium|\bgoogle-chrome(?:-stable)?|\bchromium(?:-browser)?)['"]?\s+--?[a-z]`,
     // his own browser opened by the system: `open -a "Google Chrome" <url>` (S4), open or xdg-open at an address or run
     // by its path; macOS's own ways (NSWorkspace, Launch Services), Python's webbrowser, the npm package open, and
-    // $BROWSER, a shell's name for his browser (the second review's S-2)
+    // $BROWSER, a shell's name for his browser (the second review's S-2), here as no language but a shell reads it (with
+    // its braces it is a sign in a script of a shell alone: SHELL_SIGNS)
     String.raw`\bxdg-open\b|\bopen\s+(?:-[A-Za-z]+\s+)*(?:-[A-Za-z]*[ab][A-Za-z]*\s|['"]?https?:\/\/|["']?\$\{?\w*(?:url|URL|Url|addr|ADDR|Addr|page|PAGE|Page|live|LIVE|Live|host|HOST|Host)\b)|${SPAWN}['"\`](?:\/usr\/bin\/)?(?:open|xdg-open)(?:['"\`]|\s)|['"\`]\/usr\/bin\/(?:open|xdg-open)['"\`]`,
     String.raw`\b(?:NSWorkspace|UIApplication)\b[^;\n]{0,60}\bopen(?:URLs?|Application|File)?(?:_\w*)?\s*[(:]|\bLSOpen\w*\s*\(`,
-    String.raw`\bwebbrowser\s*\.\s*(?:open(?:_new(?:_tab)?)?|get)\s*\(|(?:^|\s)-m\s*webbrowser\b|['"\`]-m['"\`]\s*,\s*['"\`]webbrowser\b`, PY_IMPORT('webbrowser'), TAKEN_AS('open'), String.raw`\$\{?BROWSER\}?["']?\s`,
+    String.raw`\bwebbrowser\s*\.\s*(?:open(?:_new(?:_tab)?)?|get)\s*\(|(?:^|\s)-m\s*webbrowser\b|['"\`]-m['"\`]\s*,\s*['"\`]webbrowser\b`, PY_IMPORT('webbrowser'), TAKEN_AS('open'), String.raw`\$BROWSER\b["']?\s`,
   ),
   // the WebKit view, through its door
   view: /\bopenWebKit\s*\(/,
 };
+// The signs read in a script of a shell alone (by its name, its first line or a package's scripts): $BROWSER with its
+// braces (${BROWSER}, ${BROWSER:-open}), which in JavaScript is a name of the script's own (the third review's C1:
+// `${BROWSER} ready` was taken for his browser)
+const SHELL_SIGNS = { device: /\$\{BROWSER\b/ };
+const isShell = (f, src) => {
+  const k = kindOf(f);
+  return /\.(?:sh|bash|zsh|ksh|command)$/i.test(k) || PACKAGE.test(k) || (!JS_LIKE.test(k) && !/\.(?:py|rb|pl|plist)$/i.test(k) && /^#!.*\b(?:sh|bash|zsh|ksh|dash)\b/.test(src));
+};
+/** The signs a file's code shows, by its kind. */
+const signsOf = (f, src, c = code(f, src)) => Object.fromEntries(Object.entries(SIGNS)
+  .map(([k, re]) => [k, re.test(c) || (Object.hasOwn(SHELL_SIGNS, k) && isShell(f, src) && SHELL_SIGNS[k].test(c))]));
 /** Playwright taken by a file: through the door, by an import or a require of its package or a path of it, by the path a
  *  variable holds, by its command line or the path of its script, or by Python's import. */
 const PLAYWRIGHT_TAKEN = anyOf(
@@ -335,7 +348,7 @@ function sweep() {
   const rows = [];
   for (const f of sweptFiles()) {
     const src = read(f), c = code(f, src);
-    const s = Object.fromEntries(Object.entries(SIGNS).map(([k, re]) => [k, re.test(c)]));
+    const s = signsOf(f, src, c);
     const drives = s.launch || s.around || s.device || s.view;
     const door = drives && !s.around && !s.device
       && (!s.launch || (importsFrom(f, src, 'tools/lib/playwright.mjs', 'loadPlaywright') && /\bloadPlaywright\s*\(/.test(c)))
@@ -453,6 +466,11 @@ const SEEN = [
   ['around', 'tools/_a.mjs', "import puppeteer from 'puppeteer-extra';"],                                              // D10
   ['around', 'tools/_a.mjs', "const { chromium } = require('playwright-extra');"],
   ['around', 'tools/_a.mjs', "import { test } from '@playwright/experimental-ct-react';"],
+  // $BROWSER (the third review's C1): as no language but a shell reads it, and with its braces in a script of a shell
+  ['device', 'tools/_a.mjs', "execSync('$BROWSER ' + url);"],
+  ['device', 'tools/_a.sh', '${BROWSER:-open} "$URL"'],
+  ['device', 'tools/_a', '#!/bin/sh\n${BROWSER} "$1"'],
+  ['device', 'tools/_a/package.json', '{ "scripts": { "look": "${BROWSER:-open} http://127.0.0.1:8771/" } }'],
 ];
 const NOT_SEEN = [
   ['tools/_a.mjs', "await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--headless=new'] });"],
@@ -466,6 +484,8 @@ const NOT_SEEN = [
   ['tools/_a.sh', `osascript -e 'tell application "Finder" to activate'`],
   ['tools/_a.mjs', "const report = 'playwright-report/index.html', api = base + '/api/json/version', tools = 'puppeteer and playwright';"],
   ['tools/_a.py', "subprocess.run(['python3', '-m', 'http.server', '8771'])\nws.url = f'{base}/devtools-notes/'"],
+  ['tools/_a.mjs', "const BROWSER = 'chromium';\nconsole.log(`${BROWSER} ready`);"],                                   // C1
+  ['tools/_a', '#!/usr/bin/env node\nconsole.log(`${BROWSER} ready`);'],
 ];
 
 test('the sweep reads every file but data and documents, each by its kind, and sees each way around the door its second look and second review found', () => {
@@ -474,8 +494,8 @@ test('the sweep reads every file but data and documents, each by its kind, and s
   // and the file of every shape below is one the sweep reads (the third review's S-c, Tue 15 Dec 2026: with .py among the
   // kinds not read, every test passed, for the tree holds no Python file and this test read each shape's code alone)
   for (const [, f] of SEEN) assert.ok(isRead(f), `read, so a shape of its kind is seen in the tree: ${f}`);
-  for (const [sign, f, text] of SEEN) assert.ok(SIGNS[sign].test(code(f, text)), `seen as ${sign}: ${f}: ${text}`);
-  for (const [f, text] of NOT_SEEN) assert.ok(!SIGNS.around.test(code(f, text)) && !SIGNS.device.test(code(f, text)), `not a way around: ${f}: ${text}`);
+  for (const [sign, f, text] of SEEN) assert.ok(signsOf(f, text)[sign], `seen as ${sign}: ${f}: ${text}`);
+  for (const [f, text] of NOT_SEEN) assert.ok(!signsOf(f, text).around && !signsOf(f, text).device, `not a way around: ${f}: ${text}`);
   // S8: the flag hidden through the debugging protocol, or taken away; a view that says it is driven hides nothing
   assert.match("await cdp.send('Emulation.setAutomationOverride', { enabled: false });", HIDES);
   assert.match('delete Object.getPrototypeOf(navigator).webdriver;', HIDES);

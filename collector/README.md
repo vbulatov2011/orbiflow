@@ -492,11 +492,11 @@ line at a time) and fails on a file whose text shows a way around those doors, u
 reason: Playwright or another driver of browsers taken by its package or a path of it, its command line, its Docker
 image or Python's import (Puppeteer, Selenium and WebDriver's drivers, Lighthouse and its CI, sitespeed.io among them),
 a browser launched or attached, a Chrome started by hand, his own browser opened by the system (`open`, `xdg-open`,
-NSWorkspace, Python's `webbrowser`, the npm package `open`, `$BROWSER`) or told by AppleScript or JavaScript for
-Automation, the Simulator's Safari, or a device (adb, `devicectl`, Safari's driver). It sees what a file's text shows
-and no more: a program, a browser or a host named at run time, and a driver or a way of opening a browser that is not
-among its signs, are not seen. It holds the doors in a real Chromium (and Playwright's WebKit) against a stand-in
-collector.
+NSWorkspace, Python's `webbrowser`, the npm package `open`, `$BROWSER`, its braces read in a script of a shell alone)
+or told by AppleScript or JavaScript for Automation, the Simulator's Safari, or a device (adb, `devicectl`, Safari's
+driver). It sees what a file's text shows and no more: a program, a browser or a host named at run time, and a driver
+or a way of opening a browser that is not among its signs, are not seen. It holds the doors in a real Chromium (and
+Playwright's WebKit) against a stand-in collector.
 
 **Who drives a browser or a device, and can an episode of the run reach the collector** (swept Sun 13 Dec 2026):
 
