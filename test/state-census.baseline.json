@@ -806,7 +806,7 @@
   },
   "createDrawView": {
    "file": "draw-view.js",
-   "handed": 19,
+   "handed": 20,
    "getters": 1,
    "setters": 0,
    "keys": [
@@ -819,6 +819,7 @@
     "getItems",
     "getModel",
     "getPicked",
+    "getPickedCopy",
     "getPlan",
     "isShown",
     "onFrame",
@@ -1534,7 +1535,7 @@
  },
  "unseen": [],
  "totals": {
-  "handed": 786,
+  "handed": 787,
   "getters": 122,
   "setters": 36
  }
