@@ -1,0 +1,172 @@
+// The pane's painters (src/pane-painters.js): the registry and the shape of a row; and the disc's own rows
+// (src/disc.js, D.painters), one for each painter src/plan-pane.js ROWS names, each with the name, path and layer the
+// table gives it. The painters' lane P2 (docs/reports/refactor/design/spec-painters.md, section 3, step 1) made each of
+// D.draw's bodies and tries a row; that the pane draws as it did is the pane tape's proof (tools/pane-tape.mjs --base),
+// and these tests hold the registry and the table the walk reads.
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createPainters, checkRow, ROW_FIELDS, PATHS, LAYERS } from '../src/pane-painters.js';
+import { ROWS } from '../src/plan-pane.js';
+
+const row = (name, more = {}) => ({ name, path: '2d', layer: 'c2', caps: () => true, draw: () => true, drew: null, warm: null, release: null, ...more });
+
+test('a row is whole: eight fields, a path the telemetry keeps, a layer, its caps and draw functions, the rest a function or null', () => {
+  assert.deepEqual(ROW_FIELDS, ['name', 'path', 'layer', 'caps', 'draw', 'drew', 'warm', 'release']);
+  assert.deepEqual(checkRow(row('a')), []);
+  assert.deepEqual(checkRow(row('a', { drew: () => null, warm: () => true, release: () => {} })), []);
+  for (const [why, r, re] of [
+    ['not a record', null, /a record/],
+    ['a list', [], /a record/],
+    ['no name', row(''), /has a name/],
+    ['a path nobody keeps', row('a', { path: 'chain' }), /path chain is none of/],
+    ['no path', row('a', { path: undefined }), /path undefined/],
+    ['a layer of no canvas', row('a', { layer: 'top' }), /layer top is none of/],
+    ['caps not a function', row('a', { caps: true }), /caps is a function/],
+    ['no draw', row('a', { draw: undefined }), /draw is a function/],
+    ['drew neither', row('a', { drew: {} }), /drew is a function or null/],
+    ['warm left out', row('a', { warm: undefined }), /warm is a function or null/],
+    ['a field no row has', row('a', { why: 'x' }), /no row has a field why/],
+  ]) assert.match(checkRow(r).join(' | '), re, why);
+  assert.ok(PATHS.includes('2d') && PATHS.includes('reproj') && PATHS.length === 6);
+  assert.deepEqual(LAYERS, ['c2', 'gl', 'under']);
+});
+
+test('the registry adds whole rows under names of their own, gives each back by its name, and lists them in the order they came', () => {
+  const P = createPainters();
+  const a = P.add(row('a')), b = P.add(row('b', { path: 'chain-gl', layer: 'gl' }));
+  assert.equal(P.get('a'), a);
+  assert.equal(P.get('b'), b);
+  assert.deepEqual(P.list().map((r) => r.name), ['a', 'b']);
+  assert.throws(() => P.add(row('a')), /a row a is there already/);
+  assert.throws(() => P.add(row('c', { layer: 'top' })), /layer top/);
+  assert.throws(() => P.get('c'), /no row c/);
+  assert.deepEqual(P.list().map((r) => r.name), ['a', 'b'], 'a refused row is not added');
+  // (each registry is its own)
+  assert.throws(() => createPainters().get('a'), /no row a/);
+});
+
+test('ROWS names each painter once, with the path the telemetry keeps for it and the canvas it draws on', () => {
+  assert.ok(Object.isFrozen(ROWS) && Object.values(ROWS).every(Object.isFrozen));
+  assert.deepEqual(Object.keys(ROWS), ['bad', 'sphere-2d', '2d', 'flat-2d', 'pool', 'sphere-gl', 'folding', 'strands-gl', 'mesh', '2d-blur', 'reproject']);
+  for (const [name, r] of Object.entries(ROWS)) {
+    assert.equal(r.name, name);
+    assert.deepEqual(Object.keys(r), ['name', 'path', 'layer']);
+  }
+  // (the words D.renderPath() answered before the rows, by the painter that drew: the telemetry and the meters keep them)
+  const path = Object.fromEntries(Object.entries(ROWS).map(([k, r]) => [k, r.path]));
+  assert.deepEqual(path, {
+    bad: '2d', 'sphere-2d': '2d', '2d': '2d', 'flat-2d': '2d', pool: '2d',
+    'sphere-gl': 'sphere-gl', folding: 'domain-gl', 'strands-gl': 'chain-gl', mesh: '2d-blur', '2d-blur': '2d-blur', reproject: 'reproj',
+  });
+  const layer = Object.fromEntries(Object.entries(ROWS).map(([k, r]) => [k, r.layer]));
+  for (const k of ['bad', 'sphere-2d', '2d', 'flat-2d', 'pool']) assert.equal(layer[k], 'c2', k);
+  for (const k of ['sphere-gl', 'folding', 'strands-gl', 'mesh', '2d-blur', 'reproject']) assert.equal(layer[k], 'gl', k);
+});
+
+// ---------------------------------------------------------------------------------------------------- the disc's rows
+
+/** A WebGL2 stand-in that answers everything (chain-gl is made on it); a 2D context that answers everything. */
+function makeGL() {
+  let id = 1;
+  const base = {
+    getExtension: () => null, getSupportedExtensions: () => [], isContextLost: () => false, getError: () => 0,
+    getParameter: () => 4096, getShaderParameter: () => true, getProgramParameter: () => true, getShaderInfoLog: () => '',
+    getProgramInfoLog: () => '', checkFramebufferStatus: () => 0x8cd5, FRAMEBUFFER_COMPLETE: 0x8cd5,
+  };
+  return new Proxy(base, {
+    get(t, k) {
+      if (k in t) return t[k];
+      if (typeof k !== 'string') return undefined;
+      if (/^[A-Z][A-Z0-9_]*$/.test(k)) return 0x1000 + k.length;
+      if (k.startsWith('create') || k === 'fenceSync') return () => ({ id: id++ });
+      if (k === 'canvas') return undefined;
+      return () => undefined;
+    },
+  });
+}
+const make2D = () => new Proxy({ measureText: (s) => ({ width: String(s || '').length * 7 }) }, { get: (t, k) => (k in t ? t[k] : typeof k === 'string' ? () => undefined : undefined), set: () => true });
+function makeCanvas(gl) {
+  let ctx = null;
+  return {
+    width: 1800, height: 1400, style: {}, className: '', hidden: false,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 700 }),
+    getContext: (t) => (t === '2d' ? (ctx || (ctx = make2D())) : t === 'webgl2' ? gl : null),
+    addEventListener() {}, removeEventListener() {}, setAttribute() {}, remove() {}, setPointerCapture() {}, releasePointerCapture() {},
+    parentElement: { insertBefore() {} },
+  };
+}
+async function withDisc(t, gl) {
+  const prev = { document: globalThis.document, window: globalThis.window, Path2D: globalThis.Path2D };
+  t.after(() => { for (const [k, v] of Object.entries(prev)) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; } });
+  globalThis.document = { createElement: () => makeCanvas(gl) };
+  globalThis.window = { devicePixelRatio: 2, addEventListener() {}, matchMedia: () => ({ matches: false }), innerWidth: 900, innerHeight: 700 };
+  globalThis.Path2D = class { moveTo() {} lineTo() {} arc() {} rect() {} closePath() {} };
+  const { createDisc } = await import('../src/disc.js');
+  return createDisc(makeCanvas(gl));
+}
+
+test('the disc has a row for each painter ROWS names, in its order, each whole and with the name, path and layer the table gives it', async (t) => {
+  const D = await withDisc(t, makeGL());
+  const rows = D.painters.list();
+  assert.deepEqual(rows.map((r) => r.name), Object.keys(ROWS));
+  for (const r of rows) {
+    assert.deepEqual(checkRow(r), [], r.name);
+    assert.equal(r.path, ROWS[r.name].path, r.name);
+    assert.equal(r.layer, ROWS[r.name].layer, r.name);
+    assert.equal(D.painters.get(r.name), r);
+  }
+  // (what each GL painter drew is what its engine says; the folding pass's, its last answer; the 2D painters', nothing)
+  for (const name of ['bad', 'sphere-2d', '2d', 'flat-2d', 'pool']) assert.equal(D.painters.get(name).drew, null, name);
+  for (const name of ['sphere-gl', 'folding', 'strands-gl', 'mesh', '2d-blur', 'reproject']) assert.equal(typeof D.painters.get(name).drew, 'function', name);
+  // (the two warmers are the pane's own, the doors page-loop.js calls)
+  assert.equal(D.painters.get('folding').warm, D.warmDomainGL);
+  assert.equal(D.painters.get('sphere-gl').warm, D.warmSphereMarks);
+  for (const r of rows) if (r.name !== 'folding' && r.name !== 'sphere-gl') assert.equal(r.warm, null, r.name);
+  for (const r of rows) assert.equal(r.release, null, r.name);
+});
+
+test('a row says whether it can draw with no effect: the 2D painters always, the GL painters as chain-gl is ready', async (t) => {
+  const D = await withDisc(t, makeGL());
+  const chain = D.getChainGL();
+  assert.ok(chain, 'chain-gl is made on the stand-in');
+  const calls = [];
+  for (const k of ['render', 'blurCanvas2D', 'renderSphere', 'reproject', 'setVisible', 'invalidateSharpAnchor', 'prepare2DTargets']) chain[k] = () => { calls.push(k); return true; };
+  for (const ready of [false, true]) {
+    chain.isReady = () => ready;
+    for (const name of ['bad', 'sphere-2d', '2d', 'flat-2d', 'pool']) assert.equal(D.painters.get(name).caps(), true, name);
+    for (const name of ['strands-gl', 'mesh', '2d-blur', 'reproject', 'sphere-gl']) assert.equal(D.painters.get(name).caps(), ready, `${name} ready ${ready}`);
+    // (the folding pass is made the first time it is asked for, never by its caps)
+    assert.equal(D.painters.get('folding').caps(), false, 'no folding pass before one is asked for');
+  }
+  assert.deepEqual(calls, [], 'caps tried nothing');
+  assert.equal(D.domainGLStats(), null, 'and made no folding pass');
+});
+
+test('D.reprojectGL is the row reproject: the same answer, the path it keeps written where the picture moved', async (t) => {
+  const D = await withDisc(t, makeGL());
+  const chain = D.getChainGL();
+  // (nothing drawn yet: nothing kept to move)
+  assert.equal(D.reprojectGL({ reprojPsu: [1, 0, 0, 1], chart: 'disc' }), false);
+  assert.equal(D.painters.get('reproject').draw({ reprojPsu: [1, 0, 0, 1], chart: 'disc' }), false);
+  assert.equal(D.reprojectGL(), false, 'no options: the door\'s defaults');
+  assert.equal(D.renderPath(), '2d');
+  // (a picture kept on the GL canvas, its rim alone on #c2: chain-gl moves it, and the path is the row's)
+  chain.isReady = () => true;
+  chain.hasSharpAnchor = () => true;
+  let moved = 0;
+  chain.reproject = () => { moved++; return true; };
+  chain.render = () => true;
+  chain.blurInfo = () => ({ blurActive: false, drewCones: true, drewLines: true, drewSegs: true, drewIdeal: true, drewOverlay: true });
+  chain.setVisible = () => {};
+  D.draw({
+    kind: 'H', chart: 'disc', colors: ['#345'], names: null, collar: [Object.assign([Object.assign([], { look: 'mail' })], { strands: true })],
+    scene: { cones: [{ f: 0, p: [0, 0, 1] }], lines: [], segs: [], glides: [], rims: [] }, useDomainGL: false, rest: true,
+  });
+  assert.equal(D.renderPath(), ROWS['strands-gl'].path, 'chain-gl drew the strands');
+  assert.equal(D.canReprojectGL(), true, '#c2 holds the rim alone');
+  assert.equal(D.reprojectGL({ reprojPsu: [1, 0, 0, 1], chart: 'disc' }), true);
+  assert.equal(moved, 1);
+  assert.equal(D.renderPath(), ROWS.reproject.path);
+});
