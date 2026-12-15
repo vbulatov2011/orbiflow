@@ -373,14 +373,14 @@ export function hypZoomChild(dev, s, out) {
 
 /**
  * The sphere's zoom window: whether the device takes the tablet's sizes (any touch device that is no phone, or
- * tablet_high), and its ink grid (1280 on a desk of desktop_high, 768 on a tablet, the engine's default on a phone). Of
- * the GL context's class (`dev` is ctx.devGl). The engine hands the window a flow grid of 128 on a tablet in the call
- * that makes it, a line with an effect, which stays there.
+ * tablet_high), and its ink grid (1280 on a desk of desktop_high, the named form desktopHighNoTouch; 768 on a tablet;
+ * the engine's default on a phone). Of the GL context's class (`dev` is ctx.devGl). The engine hands the window a flow
+ * grid of 128 on a tablet in the call that makes it, a line with an effect, which stays there.
  */
 export function sphereZoomChild(dev, s, out) {
   const { isPhone, isTouch, gpuClass } = dev;
     const tabletHigh = !isPhone && (gpuClass === 'tablet_high' || isTouch);
-    const childDyeRes = (gpuClass === 'desktop_high' && !isPhone && !isTouch)
+    const childDyeRes = DEVICE_PREDICATES.desktopHighNoTouch(dev)
       ? 1280
       : (tabletHigh ? 768 : undefined);
   out.tabletHigh = tabletHigh;
