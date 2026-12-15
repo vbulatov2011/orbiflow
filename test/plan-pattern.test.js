@@ -6,8 +6,8 @@
 // by it. Here is the proof, and what it does not prove is said at the foot of this comment.
 //
 //   legacy()        is the body of draw2 as it stood on main before the move (791c7f8; the same text at df5c945 and at
-//                   7c72383), whole and line for line. The only lines added to it end in `// ~`: they tell the test
-//                   what the old conditions came to, and change nothing.
+//                   7c72383), plus the three generator options from d8944238. The lines ending in `// ~` tell the
+//                   test what the old conditions came to, and change nothing.
 //   planned()       is the body of draw2 as src/page-loop.js has it, pasted the same way: what it gathers, the stages
 //                   it asks in their order, the answers it has for the plan's questions, what it then builds and draws.
 //   legacyStage()   and plannedStage() are the same two for the stage 'pattern.render', from its reading of the clock
@@ -290,6 +290,10 @@ const buildSceneForCurrent = (preRaw = null, sliding = false, moving = false, al
 // the predicates read once a frame now (their calls are not counted: see the head of this file)
 const fluidy = () => X.fluidy, strandy = () => X.strandy, figured = () => X.figured, woven = () => X.woven;
 const marksOn = () => X.marks, isFrieze = () => X.frieze, isRosette = () => X.rosette, activeEuclidChart = () => X.euclidChart;
+// The fake painter records callback presence in its options digest.
+function onGeneratorDraw(drawn, exposed = false) {
+  fstate.generatorDraw = drawn ? (exposed ? 'exposed' : 'sharp') : 'empty';
+}
 const isMotif = () => X.motif, usesScrollLayout = () => X.scrollLayout;
 const euclidSubtype = (m0) => (X.rosette ? 'rosette' : X.frieze ? 'frieze' : m0.kind === 'E' ? 'wallpaper' : null);     // (euclid-chart.js, by the combination)
 const flag = (name) => (name === 'domain.gl' ? X.flagDomainGL : name === 'sphere.gl' ? X.flagSphereGL : name === 'commas.glRest' ? X.flagCommasGlRest : name === 'slider.worker' ? X.flagSliderWorker : undefined);
@@ -656,6 +660,7 @@ function legacy(preRaw = null, motion = null, allowOnlyLines = false) {
       names: feats.map((x) => (!decomposing ? null : x.name)),
       dark: isDark(), motion, rest: restS,
       fluid: fluidOn, marks: marksOn(), zoom: patZoom,
+      onGeneratorDraw: (fluidy() || scrollLayout) && marksOn() ? onGeneratorDraw : null,
     };
     perf.startSpan(spanDiscDraw);
     try {
@@ -991,6 +996,8 @@ function legacy(preRaw = null, motion = null, allowOnlyLines = false) {
     motion: fullOverlay && motion ? { ...motion, keepTent: true } : motion,
     lod: fullOverlay ? 0 : onlyLinesUsed ? Math.max(lodGov.lod, 0.3) : lodGov.lod,
     drsTier: fullOverlay ? 0 : lodGov.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,
+    onGeneratorDraw: fluidy() && marksOn() ? onGeneratorDraw : null,
+    exposeGenerators: fluidy() && marksOn() && fstate.fluidShutNow,
     captureSharp,
     model: m, theta: thetaNow, domain: fluidDomainNow, print: print.kind, st: m.st,
     useDomainGL: useDomainGLNow,
@@ -1265,6 +1272,7 @@ function planned(preRaw = null, motion = null, allowOnlyLines = false) {
       names: feats.map((x) => (!spherePlan.named ? null : x.name)),
       dark: isDark(), motion, rest: restS,
       fluid: fluidOn, marks: marksOn(), zoom: patZoom,
+      onGeneratorDraw: (fluidyPrint || scrollLayout) && marksOn() ? onGeneratorDraw : null,
     };
     perf.startSpan(spanDiscDraw);
     try {
@@ -1493,6 +1501,10 @@ function planned(preRaw = null, motion = null, allowOnlyLines = false) {
     motion: drawPlan.keepTent ? { ...motion, keepTent: true } : motion,
     lod: drawPlan.lod,
     drsTier: drawPlan.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,
+    onGeneratorDraw: fluidyPrint && marksOn() ? onGeneratorDraw : null,
+    // Only a moving print whose own camera shutter ran needs a second,
+    // transparent pass for the marks on top.
+    exposeGenerators: fluidyPrint && marksOn() && fstate.fluidShutNow,
     captureSharp,
     model: m, theta: thetaNow, domain: fluidDomainNow, print: print.kind, st: m.st,
     useDomainGL: drawPlan.useDomainGL,
@@ -1749,6 +1761,7 @@ function run(body, vals, qs, own = null) {
   times.collars = 0; times.scene = 0; times.paint = 0; times.weave = 0; times.cones = 0; times.bands = 0;
   const F = own ? own.fstate : fstate, L = own ? own.lodGov : lodGov;
   F.zoomChanged = X.zoomChanged; F.fastCollar = false; F.inLodStill = false; F.drewNonFluid2 = false;
+  F.fluidShutNow = !!X.fluidShutNow;
   F.hadSlide = X.hadSlide; F.didMove = X.didMove; F.moved0 = X.moved0Same ? 7 : 6; F.preScene = PRE_SCENE; F.motion = X.motion; F.drewPattern2 = false;
   L.jsEma = X.jsEma; L.lod = X.lod; L.drsTier = X.drsTier;
   if (own) own.reset();
@@ -1904,7 +1917,9 @@ test('the copies are their sources: planned() is draw2 as src/page-loop.js has i
   assert.equal(first(copy('plannedStage'), src.slice(c, d).map((l) => l.slice(6))), '', `plannedStage() is not the stage as src/page-loop.js has it: ${HOW}`);
   // the old text: its fingerprint (git show 791c7f8:src/page-loop.js, the same lines)
   const sha1 = (lines) => crypto.createHash('sha1').update(lines.join('\n')).digest('hex');
-  assert.equal(copy('legacy').length, 589); assert.equal(sha1(copy('legacy')), 'e9248b52708bdf5d5ba4cf453a2edfb65c7922e8', 'legacy() is draw2 as it stood at 791c7f8, untouched');
+  const beforeGeneratorOptions = copy('legacy').filter(l => !/^ +(onGeneratorDraw|exposeGenerators):/.test(l));
+  assert.equal(sha1(beforeGeneratorOptions), 'e9248b52708bdf5d5ba4cf453a2edfb65c7922e8', 'the rest of legacy() is untouched since 791c7f8');
+  assert.equal(copy('legacy').length, 592); assert.equal(sha1(copy('legacy')), '9ae55acb062aef09eb698cf9f004faec050254d3', 'legacy() includes the generator options of d8944238');
   assert.equal(copy('legacyStage').length, 26); assert.equal(sha1(copy('legacyStage')), 'cb4f62f2dafe971ea8424c766b618a9998a1433d', 'legacyStage() is the stage as it stood at 791c7f8, untouched');
 });
 
@@ -2088,6 +2103,10 @@ test('the plan is what draw2 decided: the scene, and what is laid over', (t) => 
 });
 
 test('the plan is what draw2 decided: what the painter is told, and what follows the draw', (t) => {
+  walk(t, 'generator marks with and without a camera shutter', {}, [
+    [P('jets', true), P('jets', false), P('clocks'), P('scrolls'), P('chain')], each('kind', 'H', 'E'),
+    ...yesNo('marks', 'fluidShutNow'),
+  ]);
   walk(t, 'the figures, the weave, the levers of a motion', {}, [
     less(ONE_OF_EACH, ALL_PRINTS), ...yesNo('builtOnlyLines', 'builtFixed'), less(each('sel', SEL.none, SEL.carving), each('sel', SEL.none, SEL.carving, SEL.feature, SEL.featureCut)), less(each('active', null, 0), each('active', null, 0, 3)), ...yesNo('marks'), each('motion', null, MOTION.slide), each('lod', 0, 0.2, 0.5), each('drsTier', 0, 2),
     ...more(each('kind', 'H', 'E')),
