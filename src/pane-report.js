@@ -1,10 +1,10 @@
 // pane-report.js — what the pane drew: the record the disc keeps of its last picture (src/disc.js, `drew`), which the
 // pane's readers answer from (D.blurInfo, D.lodInfo, D.lodState, D.renderPath, D.marks, D.marksShown, D.commaStats,
-// D.chainGL, D.canReprojectGL) and redrawGL draws again from; and two of those answers, made from it. Its fields were thirteen lets of createDisc until the
-// painters' lane P1, step 4 (docs/reports/refactor/design/spec-painters.md, section 2, DREW): `lastRenderPath` is
-// `drew.renderPath`, and so on, and `markStats`, `pendingMarkStats`, `shownRef` and `commaStats` keep their names.
-// Each is written where its let was written and read where it was read: nothing more is kept, nothing is cleared that
-// was not.
+// D.chainGL, D.canReprojectGL) and redrawGL draws again from; and two of those answers, made from it (blurInfoOf,
+// lodStateOf). Its fields were thirteen lets of createDisc until the painters' lane P1, step 4
+// (docs/reports/refactor/design/spec-painters.md, section 2, DREW): `lastRenderPath` is `drew.renderPath`, and so on,
+// and `markStats`, `pendingMarkStats`, `shownRef` and `commaStats` keep their names. Each is written where its let was
+// written and read where it was read: nothing more is kept, nothing is cleared that was not.
 
 /**
  * The record's fields, in order:
