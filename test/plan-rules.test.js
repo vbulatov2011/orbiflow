@@ -21,11 +21,15 @@
 //    THROUGH THE VIEWS ALONE (the levers' wave 3, item 1, its second half: lane Z's finding 1). Each name is asked of
 //    its view: the class of the GL context is `ctx.devGl.gpuClass`, a frame's class `frame.devNow.gpuClass`, and the
 //    detector's two flags are those that `ctx.dev` and `ctx.devGl` carry; the class the engine goes by is the one
-//    `stats()` says, as before. The test reads none of the four old fields that stood beside the views: ctx's two
-//    flags `isPhone` and `isTouch` (the detector's answer, of which the engine makes its views), ctx's getter
-//    `glGpuClass` (the class of the GL context) and the frame record's `gpuClassNow` (its class). No module of the
-//    page reads them, so a later lane may take them out of src/fluid-gl.js under this test as it stands: the test
-//    changes first and the code after, never the two together (docs/reports/refactor/tests/spec-tests.md, section 0).
+//    `stats()` says, as before. A step that names no class is held to the class of the GL context as the test counts
+//    it from the card (`classOf(env.card)`), never to the class of the very view it checks. The test reads none of the
+//    four old fields that stood beside the views: ctx's two flags `isPhone` and `isTouch` (the detector's answer),
+//    ctx's getter `glGpuClass` (the class of the GL context) and the frame record's `gpuClassNow` (its class). No
+//    module of the page reads them but the engine's own two views: `viewedAs` and the getter `devGl` make theirs of
+//    ctx's two flags (`deviceView(ctx, …)`). The next lane makes those two of `devHead` (the view of the same two
+//    flags, so the very same objects) and takes the four out of src/fluid-gl.js under this test as it stands: the
+//    test changes first and the code after, never the two together (docs/reports/refactor/tests/spec-tests.md,
+//    section 0).
 //    HOW THE TEST REACHES THEM. The engine hands neither record out, and nothing was added to it for this test. `ctx`
 //    is caught where the engine passes it to Object.defineProperties, which is wrapped while the engine is made: it is
 //    the record given a getter `devGl`, the one such record. The frame record is caught at its first render: it has no
@@ -42,9 +46,9 @@
 //    HOW IT IS CHECKED, with no parser beyond what Node has (tools/lib/plan-proof.mjs, rulesOf): the module's text is
 //    walked once and every comment, string, template and regular expression is blanked; what is left is searched for
 //    the import lines and the names. So a word in a comment or a string is not a name, and `glGpuClass` is no `gl`.
-//    What it exports is asked of the loaded module itself. Today no src/plan-*.js is on this branch: the test passes on
-//    none, passes on the fixture (test/fixtures/plan/src/plan-fixture.js), and fails on copies of the fixture spoiled
-//    in each of those ways.
+//    What it exports is asked of the loaded module itself. The test runs over every src/plan-*.js there is (its
+//    diagnostic names them and counts their levers), passes on the fixture (test/fixtures/plan/src/plan-fixture.js),
+//    and fails on copies of the fixture spoiled in each of those ways.
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -198,9 +202,11 @@ test('the seam: ctx.dev, ctx.devGl and the frame\'s devNow are the views of the 
       held('with a GL context', handed || classOf(env.card), classOf(env.card));
       // A step's class (the class the step names, and else that of the GL context: the old lines' gpuClassS and
       // gpuClassNow of src/fluid-gl-step.js) has the view the page names for it, `withClass(ctx.devGl, stepOpts &&
-      // stepOpts.gpuClass)` (the head of tools/lib/plan-proof.mjs, step 3).
+      // stepOpts.gpuClass)` (the head of tools/lib/plan-proof.mjs, step 3). A step that names no class is held to the
+      // class of the GL context as the test counts it from the card, `classOf(env.card)`, which `held` has just held
+      // ctx.devGl's to: never to the class of the very view it checks.
       for (const stepOpts of [undefined, null, {}, ...[...GPU_CLASSES, 'unknown', '', null, undefined, 0].map((gpuClass) => ({ gpuClass }))]) {
-        assert.equal(withClass(ctx.devGl, stepOpts && stepOpts.gpuClass), deviceView(flags, (stepOpts && stepOpts.gpuClass) || ctx.devGl.gpuClass), `${what}: a step handed ${JSON.stringify(stepOpts)}`);
+        assert.equal(withClass(ctx.devGl, stepOpts && stepOpts.gpuClass), deviceView(flags, (stepOpts && stepOpts.gpuClass) || classOf(env.card)), `${what}: a step handed ${JSON.stringify(stepOpts)}`);
       }
 
       // A frame: its class is the render's own where it names one, and else the engine's; asked of the frame's view.
