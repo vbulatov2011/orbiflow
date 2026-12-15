@@ -24,6 +24,7 @@ import { markUnits, isRingOrder } from './marks.js';
 import { isMotif, usesScrollLayout } from './motifs.js';
 import { geoWorker, serializeModel } from './geo-worker-client.js';
 import { rimsMapToCollar } from './page-scene.js';
+import { createEdgeBandProbe, leadingEdgeOfMotion } from './edge-color-band.js';
 import { ask, planCanvas, planBase, planCollar, planSphere, planSphereRest, planSphereWarm, planPhase, planPainter, planReproject, planLines, planScene, planTiler, planDraw, planFallback, planRedraw, planAnchor, planLoad, planWarm, planWarmDue, planPlayWarm, planFluidSkip } from './plan-pattern.js';
 
 export const DRS_REST_MS = 120;
@@ -228,6 +229,7 @@ export function createPageLoop(deps) {
   const { wv, weaveOf, chainOf, buildSceneForCurrent } = sceneCtrl;
 
   const camAcc = createCameraAccumulator();
+  const edgeBandProbe = createEdgeBandProbe();
   let movesAtFrameEnd = -1;
 
   let bareFluidRimKey = '';
@@ -1283,6 +1285,39 @@ export function createPageLoop(deps) {
       });
 
       movesAtFrameEnd = getMoves();
+      const motNow = fstate.motion;
+      if (shown2() && activeDraw && blurNow && motNow && motNow.kind === 'E' && motNow.X && motNow.lattice && motNow.lattice.mode > 0 && !(disc.euclidGeom?.()?.chartId > 0) && disc.renderPath?.() === '2d-blur' && pageFidelity.fidelity && edgeBandProbe.ready(t)) {
+        const scNow = disc.scaleE || 0;
+        const vxCss = (motNow.X.br || 0) * scNow, vyCss = (motNow.X.bi || 0) * scNow;
+        const travelCssPx = Math.max(Math.abs(vxCss), Math.abs(vyCss)) * (motNow.open || 0);
+        if (travelCssPx >= 2.5) {
+          const glCanvas = stage2 && stage2.querySelector ? stage2.querySelector('.chain-gl') : null;
+          if (glCanvas && glCanvas.width >= 32 && glCanvas.height >= 32 && glCanvas.style.visibility !== 'hidden') {
+            const boxW = disc.rect?.()?.width || glCanvas.clientWidth || glCanvas.width;
+            const dprNow = boxW > 0 ? glCanvas.width / boxW : 1;
+            const mSnap = getModel(), printKindSnap = getPrint()?.kind || '';
+            const edge = leadingEdgeOfMotion(vxCss, vyCss);
+            const bandCssPx = Math.max(4, Math.min(10, Math.round(travelCssPx)));
+            edgeBandProbe.sample(t, glCanvas, {
+              edge,
+              dpr: dprNow,
+              bandCssPx,
+              valid: () => shown2() && getModel() === mSnap && (getPrint()?.kind || '') === printKindSnap,
+              done: (hit) => {
+                pageFidelity.fidelity.recordAnomaly('edge-color-band', {
+                  edge: hit.edge,
+                  flipCssPx: hit.flipCssPx,
+                  excessCssPx: hit.excessCssPx,
+                  flipShare: hit.flipShare,
+                  travelCssPx: +travelCssPx.toFixed(1),
+                  source: printKindSnap,
+                  cooldownMs: 2000,
+                });
+              },
+            });
+          }
+        }
+      }
       const surfKeep = shown3() && stage.loopState(t).wantTick;
       _endInfo.keepGoing = fstate.keepMoving || blurNow || lastFrameReproj || fstate.fluidShutNow || fluidActiveNow || (fidRes.lastActiveAt > 0 && fidRes.idleTicks < 2 && t - fidRes.lastActiveAt < 45) || surfKeep;
       _endInfo.flags = getFlagsSnap();
