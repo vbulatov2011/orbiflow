@@ -17010,3 +17010,31 @@ has no matched reading. No fresh physical-device test or rerun of the dated repo
 
 **Waiting for his look** at the [daily comparisons](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)
 after the next scheduled report.
+
+## Tue 15 Dec 2026 · Hub #110 · n-1214-100751 · Check both visible panes
+
+> I think I moved something where the bottom part is cut off, so something got offset.
+
+**Class.** A shift between the window, a slot, a stage and its visible canvases can clip
+either picture, even if the other one already has a fault. The first detector stopped at
+the first broken pane. Each pane now confirms a persistent displacement independently.
+A downward shift counts once with a positive bottom overflow and a negative top gap.
+The page, replay, collector and daily comparison also distinguish a measured fit from
+missing evidence. A CSS fit says nothing about clipping inside the rendered image.
+
+**Telemetry.** The full note and match above are Mon 14 Dec 10:07. Episode 15552 on
+`8fc19bd` had 12 skips and 2 pops in 717 frames (16.74 and 2.79 per thousand).
+The partial mini replay had no clip, three confirmed Pattern fits and no Surface reading.
+It previously ran without a single layout observation. No matching new M5 return yet.
+No rendering change. Daily tool changes require renewed approval for overnight device runs.
+
+- 0. Swept both panes, all four edges and the window, stage and canvas layers.
+- 1. Used all device profiles for box geometry and checked both host arrangements in Chromium.
+- 4. The small pane's border no longer shortens a CSS displacement of 52 px to 51 px.
+- 7. Hidden, partially scrolled, sliding, browser zoom and keyboard controls gave no false alarm.
+- 8. Coalesced a burst of 60 hints without synchronous layout reads. No draw-loop polling.
+- 9. Read the dashboard labels at Pixel 9 and laptop widths with fixture data.
+- 10. Chromium caught 14 deliberate shifts, including simultaneous 52 px down and 44 px up.
+- 11. The reported clipping remains unconfirmed on the M5. No physical hardware or Safari run.
+
+**Waiting for his look** at [∞∗∞ Jets in M5 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=i*i&p=f0-f0t-k0&c=&chart=uhp&print=jets&tc=c2.0.1&v=0_1.2072920356_0.1619317627_0.3690893508&z=1.09&eye=-0.247_0.3_1_-2.81>).

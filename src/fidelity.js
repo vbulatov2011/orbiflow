@@ -115,6 +115,7 @@ export function createFidelityTracker({
   let reportedDrops = 0;
   let copyChecks = 0, unalignedChecks = 0, reportedCopies = 0, reportedUnaligned = 0;
   let layoutChecks = 0, figureChecks = 0, reportedLayouts = 0, reportedFigures = 0;
+  let patternFits = 0, surfaceFits = 0, reportedPatternFits = 0, reportedSurfaceFits = 0;
 
   function resetReportWindow() {
     reportedPop = popSeq;
@@ -124,6 +125,8 @@ export function createFidelityTracker({
     reportedUnaligned = unalignedChecks;
     reportedLayouts = layoutChecks;
     reportedFigures = figureChecks;
+    reportedPatternFits = patternFits;
+    reportedSurfaceFits = surfaceFits;
     reportWorstPpt = null;
   }
 
@@ -1306,6 +1309,8 @@ export function createFidelityTracker({
       unalignedChecks: unalignedChecks - (options?.episode ? reportedUnaligned : 0),
       layoutChecks: layoutChecks - (options?.episode ? reportedLayouts : 0),
       figureChecks: figureChecks - (options?.episode ? reportedFigures : 0),
+      patternViewportFits: patternFits - (options?.episode ? reportedPatternFits : 0),
+      surfaceViewportFits: surfaceFits - (options?.episode ? reportedSurfaceFits : 0),
       droppedComparisons: glPipe.getDroppedComparisons() - (options?.episode ? reportedDrops : 0),
       ghost: {
         generation: ghostGeneration, serial: ghostSerial, samples: ghostSerial,
@@ -1332,6 +1337,10 @@ export function createFidelityTracker({
       noteLocalFigurePop: detail => noteVisualFault('local-figure-pop', detail),
       noteLabelJump: detail => noteVisualFault('feature-label-jump', detail),
       noteViewportFault: detail => noteVisualFault('viewport-clip', detail),
+      noteViewportFit(pane) {
+        if (pane === 'pattern') patternFits++;
+        if (pane === 'surface') surfaceFits++;
+      },
       noteCopyCheck(aligned) { copyChecks++; if (!aligned) unalignedChecks++; },
       noteLayoutCheck(checked) { layoutChecks++; figureChecks += checked; },
       noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, resetReportWindow, dispose: () => glPipe.detachGL(), get,

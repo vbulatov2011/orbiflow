@@ -149,7 +149,7 @@ function makeMockStore() {
         { tRelMs: 2700, kind: 'comma-screen-fill', severity: 'high', maxSpanFrac: 0.92 },
         { tRelMs: 2850, kind: 'border-stray-ink', severity: 'medium', borderFgFrac: 0.13, flatFrac: 0.76 },
         { tRelMs: 3000, kind: 'play-dir-flip', severity: 'medium', prevDirDeg: 137.5, nextDirDeg: -42.5, deltaDeg: 180 },
-        { tRelMs: 3100, kind: 'viewport-clip', severity: 'high', source: 'stage', pane: 'pattern', edge: 'bottom', offsetPx: 52 },
+        { tRelMs: 3100, kind: 'viewport-clip', severity: 'high', source: 'stage', pane: 'pattern', edge: 'bottom', direction: 'overflow', offsetPx: 52, bottomPx: 52, topPx: -52 },
         { tRelMs: 3100, kind: 'local-figure-pop', severity: 'medium', source: 'scrolls', lost: 2, gained: 0, px: 7.5 },
         { tRelMs: 3200, kind: 'zoom-cadence-jerk', severity: 'medium', mode: 'zoom', maxStepPx: 25.2 },
         { tRelMs: 3260, kind: 'feature-label-jump', severity: 'medium', px: 215, copies: 2, meanStepPx: 3.5, channel: 'label' },
@@ -183,18 +183,19 @@ function makeMockStore() {
       popEvents: [
         { tRelMs: 1410, kind: 'tier-change', score: 0.28, thresh: 0.14, dL: 0.06, dHF: 0.18, dFine: 0.24, speedPx: 14.2, ppt: 2.12 },
         { tRelMs: 3100, kind: 'local-figure-pop', score: 7.5, thresh: 4 },
-        { tRelMs: 3100, kind: 'viewport-clip', score: 52, thresh: 4 },
+        // The first pane's anomaly wrapped. Do not merge its pop with the second pane's alert.
+        { tRelMs: 3100, kind: 'viewport-clip', source: 'canvas', pane: 'surface', edge: 'top', offsetPx: 24, direction: 'gap', topPx: -24 },
+        { tRelMs: 3100, kind: 'viewport-clip', score: 52, thresh: 4, pane: 'pattern', source: 'stage', edge: 'bottom', direction: 'overflow' },
         { tRelMs: 3200, kind: 'cadence-jerk-pop', mode: 'zoom', score: 2.7 },
         { tRelMs: 3260, kind: 'feature-label-jump', score: 215, thresh: 64 },
         { tRelMs: 3395, kind: 'clocks-copies', copies: 1, score: 0.3 },
         { tRelMs: 3400, kind: 'scrolls-copies', copies: 4, gained: 3, lost: 1, px: 10.5, score: 0.5 },
-        // The anomaly ring lost this entry. Do not conflate it with the earlier clip.
-        { tRelMs: 4500, kind: 'viewport-clip', source: 'canvas', pane: 'surface', edge: 'top', offsetPx: 24 },
       ],
       nearMissPops: [
         { tRelMs: 2800, kind: 'quality-switch', score: 0.11, thresh: 0.12, dL: 0.03, dHF: 0.05, dFine: 0.08, speedPx: 9.0, ppt: 1.95, reason: 'below-threshold' },
       ],
       diagnostics: {
+        patternViewportFits: 3, surfaceViewportFits: 0,
         copyChecks: 0, unalignedChecks: 0, layoutChecks: 9, figureChecks: 173,
         panDrift: { v: 1, samples: 12, wheelSamples: 8, skipped: 3, flagged: 1,
           maxErrorPx: 5, maxDxPx: -3, maxDyPx: 4 },
@@ -1265,7 +1266,7 @@ async function run() {
     assert.equal(await page.textContent('#kpi-anomalies'), '38');
     const anomalySummary = await page.textContent('#kpi-anomalies-sub');
     assert.match(anomalySummary, /19 samples by detector/);
-    for (const label of ['1 Play freeze', '1 Faceted handle', '1 Surface aliasing risk', '1 Disc rim gap', '1 Pan drift', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop', '1 Zoom jerk']) {
+    for (const label of ['1 Play freeze', '1 Faceted handle', '1 Surface aliasing risk', '1 Disc rim gap', '1 Pan drift', '1 Jagged cut band', '1 Label jump', '1 Viewport offset', '1 Figure pop', '1 Zoom jerk']) {
       assert.ok(anomalySummary.includes(label), `Overview omits ${label}`);
     }
     assert.ok((await page.textContent('#kpi-swipes')).includes('2 (2 fl)'));
@@ -1304,7 +1305,7 @@ async function run() {
     const hotspotsText = await page.textContent('#tab-panel-hotspots');
     assert.ok(hotspotsText.includes('/ 120 Hz') && hotspotsText.includes('draw 60 · d2'), 'Hotspots must show Hz and drawHz subline');
     for (const section of [opsTableText, hotspotsText]) {
-      for (const label of ['3 cadence-jerk (1 zoom)', '1 Play freeze', '1 Faceted handle', '1 Surface aliasing risk', '1 Disc rim gap', '1 Pan drift', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop']) {
+      for (const label of ['3 cadence-jerk (1 zoom)', '1 Play freeze', '1 Faceted handle', '1 Surface aliasing risk', '1 Disc rim gap', '1 Pan drift', '1 Jagged cut band', '1 Label jump', '1 Viewport offset', '1 Figure pop']) {
         assert.ok(section.includes(label), `Log and hotspots must show ${label}`);
       }
     }
@@ -1445,9 +1446,12 @@ async function run() {
     ]) {
       const events = rows.filter(r => r.includes(kind));
       assert.equal(events.length, kind === 'viewport-clip' ? 2 : 1);
-      for (const field of fields) assert.ok(events[0].includes(field), `Missing ${kind} ${field}`);
+      assert.ok(events.some(row => fields.every(field => row.includes(field))), `Missing ${kind} evidence ${fields.join(' ')}`);
     }
-    assert.ok(rows.some(r => r.includes('viewport-clip') && r.includes('offset 24 CSS px') && r.includes('source=canvas')));
+    assert.match(inspector, /confirmed viewport fits · Pattern 3 · Surface 0/);
+    const clips = rows.filter(r => r.includes('viewport-clip'));
+    assert.ok(clips.some(r => r.includes('top gap 24 CSS px') && r.includes('source=canvas') && !r.includes('bottom overflow')));
+    assert.ok(clips.some(r => r.includes('top gap 52 CSS px') && r.includes('bottom overflow 52 CSS px') && r.includes('pane=pattern')));
     const inspectorShot = path.join(SCREENSHOT_DIR, 'dashboard-inspector.png');
     await page.screenshot({ path: inspectorShot, fullPage: false });
     for (const profile of [phone, laptop]) {
@@ -1459,6 +1463,9 @@ async function run() {
       await event.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-pan-event-${profile.id}.png`) });
       const pointer = page.locator('#inspector-body .trace-item', { hasText: 'pointer-motion' });
       const clock = page.locator('#inspector-body .trace-item', { hasText: 'pacer deferred work' });
+      const offset = page.locator('#inspector-body .trace-item', { hasText: 'bottom overflow 52 CSS px' });
+      assert.ok(await offset.evaluate(el => el.scrollWidth <= el.clientWidth), `Viewport evidence fits ${profile.id}`);
+      await offset.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-offset-${profile.id}.png`) });
       assert.ok(await clock.evaluate(el => el.scrollWidth <= el.clientWidth), `Clock evidence fits ${profile.id}`);
       await clock.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-clock-${profile.id}.png`) });
       assert.match(await pointer.textContent(), /dt=110ms.*mouse drag on pattern · 6 moves · first move to dispatch 0 ms · first move to camera submission 17.5 ms · partial gesture, no replay/s);

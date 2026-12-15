@@ -1592,7 +1592,7 @@ export function buildAgentReport({
         anomalyKinds: 'Counts by kind from retained anomaly records alone. Missing measurements do not establish that a check ran and passed.',
         anomalyEpisodes: 'Episodes with a reported anomaly or a window-scoped blank probe. A single blank probe does not establish a blank-screen event.',
         'visual-stall': 'The Play camera stopped moving while frame callbacks continued. heldFrames and durationMs measure that hold.',
-        'viewport-clip': 'A canvas or pane edge is displaced by offsetPx CSS pixels relative to its expected bounds.',
+        'viewport-clip': 'A canvas or pane edge is displaced by offsetPx CSS pixels. Positive topPx, bottomPx, leftPx or rightPx indicate overflow and negative values indicate gaps. One shifted pane can affect several edges.',
         'local-figure-pop': 'A projected layout lost or gained an interior figure between draws. px records its measured extent.',
         'clocks-copies': 'Consecutive walks disagree on which visible Clocks copies are present. copies counts unmatched figures, gained and lost separate directions, and px gives the largest radius in CSS pixels. Unaligned comparisons are excluded.',
         'scrolls-copies': 'Consecutive walks disagree on which visible Scrolls copies are present. copies counts unmatched figures, gained and lost separate directions, and px gives the largest radius in CSS pixels. Unaligned comparisons are excluded.',
@@ -1895,6 +1895,9 @@ function appendObservations(lines, episodes, pops) {
     const d = ep.diagnostics;
     if (d?.copyChecks != null) details.push(`${d.copyChecks} copy comparisons (${d.unalignedChecks} unaligned)`);
     if (d?.layoutChecks != null) details.push(`${d.layoutChecks} layout pairs, ${d.figureChecks} figure checks`);
+    if (d?.patternViewportFits != null || d?.surfaceViewportFits != null) {
+      details.push(`confirmed viewport fits · Pattern ${d.patternViewportFits ?? '?'} · Surface ${d.surfaceViewportFits ?? '?'}`);
+    }
     if (observations.length < (pops ? m.pops : m.anomalyCount)) details.push(`${observations.length} samples retained`);
     if (ep.diagnostics?.transportTrim) details.push('partial recording');
     if (m.blankFrames > 0 && isDeltaBlankEpisode(ep)) details.push(`blankFrames=${m.blankFrames}`);

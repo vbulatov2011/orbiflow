@@ -242,6 +242,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"panDrift"%' OR diagnostics_json LIKE '%"transportTrim"%'
          OR diagnostics_json LIKE '%"surfaceView"%' OR diagnostics_json LIKE '%"jetMotion"%'
          OR diagnostics_json LIKE '%"producer"%' OR diagnostics_json LIKE '%"causeCounts"%'
+         OR diagnostics_json LIKE '%ViewportFits"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -272,7 +273,9 @@ export const COMPACT_EPISODE_SELECT = `
            '$.surfaceView',
            '$.jetMotion',
            '$.producer',
-           '$.causeCounts'
+           '$.causeCounts',
+           '$.patternViewportFits',
+           '$.surfaceViewportFits'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -549,6 +552,8 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (jetMotion) base.jetMotion = jetMotion;
         if (d[24] === 'human') base.producer = 'human';
         if (d[25] != null) base.causeCounts = episodeCauses(d[25], base.skips);
+        if (Number.isSafeInteger(d[26]) && d[26] >= 0) base.patternViewportFits = d[26];
+        if (Number.isSafeInteger(d[27]) && d[27] >= 0) base.surfaceViewportFits = d[27];
       }
     }
     const breakdown = episodeBreakdown(base.skipBreakdown, base.skips, base.causes?.screen);
@@ -795,6 +800,7 @@ export function buildReproSteps(ep) {
 // Only measured fields go into the brief. Never dump whole episode,
 // diagnostics or event objects into shared text.
 const EVIDENCE_NUMBERS = new Set([
+  'topPx', 'bottomPx', 'leftPx', 'rightPx',
   'offsetPx', 'viewportW', 'viewportH', 'paneW', 'paneH', 'px', 'x', 'y', 'copies', 'lost', 'gained',
   'heldFrames', 'durationMs', 'meanStepPx', 'dtMs', 'missedFrames', 'dP', 'prevStepPx', 'emaPx',
   'handleErrorPx', 'handleSegments', 'aliasTeeth', 'aliasPeriodPx', 'aliasContrast',
@@ -904,6 +910,8 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.diagnostics?.lostRefreshes !== undefined ? [`- **Lost Refreshes:** ${ep.diagnostics.lostRefreshes}`] : []),
     ...(ep.diagnostics?.tabReturnMs !== undefined ? [`- **Tab Return:** ${ep.diagnostics.tabReturnMs} ms`] : []),
     `- **Producer** · ${ep.producer || 'unmarked'}`,
+    ...(ep.diagnostics?.patternViewportFits != null || ep.diagnostics?.surfaceViewportFits != null
+      ? [`- **Confirmed viewport fits** · Pattern ${ep.diagnostics.patternViewportFits ?? 'unknown'} · Surface ${ep.diagnostics.surfaceViewportFits ?? 'unknown'}. Each observation covers visible CSS boxes at that instant. Positive edge offsets mean overflow and negative offsets mean gaps.`] : []),
     ...(ep.surfaceView ? [`- **Surface drawing** · ${ep.surfaceView}`] : []),
     ...(ep.diagnostics?.copyChecks != null ? [`- **Copy comparisons** · ${ep.diagnostics.copyChecks} attempted, ${ep.diagnostics.unalignedChecks} unaligned`] : []),
     ...(ep.diagnostics?.layoutChecks != null ? [`- **Layout pairs** · ${ep.diagnostics.layoutChecks} compared, ${ep.diagnostics.figureChecks} figure checks`] : []),

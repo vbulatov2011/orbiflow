@@ -5,25 +5,32 @@ const TOLERANCE = 4; // CSS px. Allow fractional layout and the small slot's one
 const EDGES = ['top', 'bottom', 'left', 'right'];
 
 /** The edges of a fixed main picture fit its window. In a scrolling layout only compare
- * layers within the slot. Prefer a clipped edge to a gap of the same size on the opposite edge. */
-export function viewportFault({ pane, viewportW, viewportH, slot, stage, canvases,
+ * layers within the slot. Prefer clipping to empty space. A translation is one
+ * fault with two displaced edges, even when the larger displacement is a gap. */
+export function viewportFault({ pane, viewportW, viewportH, slot, inside = slot, stage, canvases,
   fixed = false, rightInset = 0, hostFoot = 0 }) {
   if (!(viewportW > 0 && viewportH > 0 && slot?.width > 0 && slot.height > 0)) return null;
   let best = null;
   function compare(box, expected, source) {
+    const sides = {};
     for (const edge of EDGES) {
       const delta = (box[edge] - expected[edge]) * (edge === 'left' || edge === 'top' ? -1 : 1);
       const amount = Math.round(Math.abs(delta) * 10) / 10;
-      if (!(amount > TOLERANCE) || (best && (amount < best.amount || (amount === best.amount && delta <= 0)))) continue;
-      best = { edge, amount, source };
+      if (!(amount > TOLERANCE)) continue;
+      sides[edge + 'Px'] = delta > 0 ? amount : -amount;
+      const direction = delta > 0 ? 'overflow' : 'gap';
+      if (!best || (best.direction === direction ? amount > best.amount : direction === 'overflow')) {
+        best = { edge, amount, source, direction, sides };
+      }
     }
   }
   if (fixed) compare(slot, { left: 0, top: 0, right: viewportW - rightInset, bottom: viewportH - hostFoot }, 'viewport');
-  compare(stage, slot, 'stage');
+  compare(stage, inside, 'stage');
   for (const canvas of canvases) compare(canvas, stage, 'canvas');
   if (!best) return null;
   const offsetPx = best.amount;
-  return { pane, severity: 'high', source: best.source, edge: best.edge, offsetPx, score: offsetPx, thresh: TOLERANCE,
+  return { pane, severity: 'high', source: best.source, edge: best.edge, direction: best.direction, ...best.sides,
+    offsetPx, score: offsetPx, thresh: TOLERANCE,
     viewportW, viewportH, paneW: Math.round(slot.width), paneH: Math.round(slot.height) };
 }
 
@@ -38,11 +45,13 @@ function readLayout(root, doc, win, slots) {
     const css = win.getComputedStyle(el);
     return css.visibility === 'visible' && css.display !== 'none' && css.opacity !== '0';
   };
+  const observations = [];
   for (const slot of slots) {
     const stage = slot.querySelector(':scope > .stage');
     if (!visible(slot) || !visible(stage)) continue;
     const box = slot.getBoundingClientRect();
-    const fixed = slot.id === 'slot-main' && win.getComputedStyle(slot).position === 'fixed';
+    const style = win.getComputedStyle(slot);
+    const fixed = slot.id === 'slot-main' && style.position === 'fixed';
     if (!fixed && (box.top >= viewportH || box.bottom <= 0 || box.left >= viewportW || box.right <= 0)) continue;
     const split = fixed && !root.classList.contains('full') && doc.getElementById('work')?.dataset.dec === '1';
     const canvases = [];
@@ -52,31 +61,50 @@ function readLayout(root, doc, win, slots) {
       // A hidden guest can have display:block on its descendants but no layout boxes.
       if (rect.width > 0 && rect.height > 0) canvases.push(rect);
     }
-    const fault = viewportFault({ pane: stage.id === 'stage2' ? 'pattern' : 'surface',
+    const pane = stage.id === 'stage2' ? 'pattern' : 'surface';
+    // The absolutely positioned stage fills the padding box. The small
+    // slot's border lies outside it, even at fractional device scales.
+    const inside = {
+      left: box.left + (parseFloat(style.borderLeftWidth) || 0),
+      right: box.right - (parseFloat(style.borderRightWidth) || 0),
+      top: box.top + (parseFloat(style.borderTopWidth) || 0),
+      bottom: box.bottom - (parseFloat(style.borderBottomWidth) || 0),
+    };
+    const fault = viewportFault({ pane, inside,
       viewportW, viewportH, slot: box, stage: stage.getBoundingClientRect(), canvases, fixed,
-      rightInset: split ? parseFloat(win.getComputedStyle(slot).right) || 0 : 0,
+      rightInset: split ? parseFloat(style.right) || 0 : 0,
       hostFoot: fixed ? parseFloat(win.getComputedStyle(root).getPropertyValue('--host-foot')) || 0 : 0 });
-    if (fault) return fault;
+    const inView = box.left >= -TOLERANCE && box.top >= -TOLERANCE &&
+      box.right <= viewportW + TOLERANCE && box.bottom <= viewportH + TOLERANCE;
+    if (fault || (inView && canvases.length && box.width > 0 && box.height > 0 && viewportW > 0 && viewportH > 0)) {
+      observations.push({ pane, fault });
+    }
   }
-  return null;
+  return observations;
 }
 
 /** Event-driven. No layout read from the animation loop. Require the same fault in two
  * settled observations and report just once until it clears. No timers when settled. */
-export function watchViewportFidelity({ rootEl, report }) {
+export function watchViewportFidelity({ rootEl, report, onFit }) {
   const doc = rootEl?.ownerDocument, win = doc?.defaultView;
   const slots = win ? ['slot-main', 'slot-small'].map(id => doc.getElementById(id)).filter(Boolean) : [];
-  if (!slots.length) return { check() {}, destroy() {} };
-  let timer = null, pending = '', reported = '', stopped = false;
+  if (!slots.length) return { check() {}, beginReplay() {}, destroy() {} };
+  let timer = null, stopped = false;
+  let pending = new Set(), reported = new Set();
   function sample() {
     timer = null;
-    const fault = readLayout(rootEl, doc, win, slots);
-    if (!fault) { pending = reported = ''; return; }
-    const key = [fault.pane, fault.source, fault.edge].join('/');
-    if (reported === key) return;
-    if (key !== pending) { pending = key; check(); return; }
-    reported = key;
-    report(fault);
+    const nextPending = new Set(), nextReported = new Set();
+    for (const { pane, fault } of readLayout(rootEl, doc, win, slots) || []) {
+      if (!fault) { onFit?.(pane); continue; }
+      const key = [pane, fault.source, fault.edge, fault.direction].join('/');
+      if (reported.has(key)) { nextReported.add(key); continue; }
+      if (!pending.has(key)) { nextPending.add(key); continue; }
+      nextReported.add(key);
+      report(fault);
+    }
+    pending = nextPending;
+    reported = nextReported;
+    if (pending.size) check();
   }
   function check() {
     if (!stopped && timer === null) timer = win.setTimeout(sample, 220);
@@ -109,7 +137,9 @@ export function watchViewportFidelity({ rootEl, report }) {
   win.visualViewport?.addEventListener('resize', check);
   doc.addEventListener('visibilitychange', check);
   check();
-  return { check, destroy() {
+  return { check, beginReplay() {
+    pending.clear(); reported.clear(); check();
+  }, destroy() {
     stopped = true;
     if (timer !== null) win.clearTimeout(timer);
     sizes?.disconnect(); edges?.disconnect(); changes?.disconnect();

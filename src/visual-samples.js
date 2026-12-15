@@ -2,7 +2,7 @@
 // Separate gestures and separate clipped edges can answer different notes.
 export function sampleKey(e, kind = e.kind) {
   switch (kind) {
-    case 'viewport-clip': return [kind, e.pane, e.edge].join('/');
+    case 'viewport-clip': return [kind, e.pane, e.source, e.edge, e.direction].join('/');
     case 'pan-drift': return kind + '/' + e.source;
     case 'visual-stall':
     case 'cadence-jerk-pop':

@@ -696,7 +696,8 @@ function visualEvidence(event) {
   for (const name of ['mode', 'source', 'pane', 'edge', 'channel', 'direction']) {
     if (typeof event[name] === 'string' && event[name]) clean[name] = sanitizeStr(event[name], 48);
   }
-  for (const name of ['px', 'x', 'y', 'copies', 'lost', 'gained', 'offsetPx', 'viewportW', 'viewportH', 'paneW', 'paneH',
+  for (const name of ['px', 'x', 'y', 'copies', 'lost', 'gained', 'offsetPx', 'topPx', 'bottomPx', 'leftPx', 'rightPx',
+    'viewportW', 'viewportH', 'paneW', 'paneH',
     'heldFrames', 'durationMs', 'meanStepPx', 'dtMs', 'missedFrames', 'dP', 'prevStepPx', 'emaPx']) {
     if (Number.isFinite(event[name])) clean[name] = round3(clampNum(event[name], -1000000, 10000000, 0));
   }
@@ -1598,6 +1599,10 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
   const copyChecks = clampInt(diagRaw.copyChecks, 0, 1000000, 0);
   const cleanDiagnostics = {
+    ...(Number.isSafeInteger(diagRaw.patternViewportFits) && diagRaw.patternViewportFits >= 0
+      ? { patternViewportFits: Math.min(diagRaw.patternViewportFits, 1000000) } : {}),
+    ...(Number.isSafeInteger(diagRaw.surfaceViewportFits) && diagRaw.surfaceViewportFits >= 0
+      ? { surfaceViewportFits: Math.min(diagRaw.surfaceViewportFits, 1000000) } : {}),
     ...(raw.producer === 'human' || diagRaw.producer === 'human' ? { producer: 'human' } : {}),
     ...(Number.isInteger(diagRaw.copyChecks) && diagRaw.copyChecks >= 0 ? {
       copyChecks, unalignedChecks: clampInt(diagRaw.unalignedChecks, 0, copyChecks, 0),

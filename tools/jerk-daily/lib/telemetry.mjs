@@ -505,6 +505,10 @@ const modes = new Set(['play', 'wheel', 'drag', 'turn', 'zoom', 'coast', 'slide'
 function detectorFields(raw) {
   const motionModes = {}, viewportClips = [];
   const out = {};
+  for (const key of ['patternViewportFits', 'surfaceViewportFits']) {
+    const n = raw.diagnostics?.[key] ?? raw[key];
+    if (Number.isSafeInteger(n) && n >= 0) out[key] = n;
+  }
   function addMode(kind, mode) {
     if (modeKinds.has(kind) && modes.has(mode)) (motionModes[kind] ??= []).push(mode);
   }
@@ -512,6 +516,11 @@ function detectorFields(raw) {
     const clip = {};
     if (['pattern', 'surface'].includes(event?.pane)) clip.pane = event.pane;
     if (['left', 'right', 'top', 'bottom'].includes(event?.edge)) clip.edge = event.edge;
+    if (['canvas', 'stage', 'viewport'].includes(event?.source)) clip.source = event.source;
+    if (['overflow', 'gap'].includes(event?.direction)) clip.direction = event.direction;
+    for (const key of ['topPx', 'bottomPx', 'leftPx', 'rightPx']) {
+      if (Number.isFinite(event?.[key])) clip[key] = event[key];
+    }
     if (Number.isFinite(event?.offsetPx) && event.offsetPx >= 0) clip.offsetPx = event.offsetPx;
     if (clip.pane || clip.edge || clip.offsetPx != null) viewportClips.push(clip);
   }
@@ -531,7 +540,7 @@ function detectorFields(raw) {
           addMode(event?.kind, event?.mode ?? event?.kinMode);
           continue;
         }
-        const key = [event.pane, event.edge, event.offsetPx].join('/');
+        const key = [event.pane, event.source, event.edge, event.direction, event.offsetPx, event.tRelMs].join('/');
         if (list === raw.popEvents) reported.add(key);
         else if (reported.has(key)) continue;
         addClip(event);

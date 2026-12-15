@@ -1340,7 +1340,7 @@ function clipHint(text, view) {
     .map(m => m[1].toLowerCase());
   const pane = view.chart === '3D' || /\bsurface (?:view|pane|window)\b/i.test(text) ? 'surface'
     : view.chart || view.print || /\bpattern\b/i.test(text) ? 'pattern' : null;
-  return { edges, pane };
+  return { edges, pane, overflow: /\b(?:cut off|clipped|cropped)\b/i.test(text) };
 }
 
 function visibleReading(e) {
@@ -1386,8 +1386,16 @@ function matchingClips(e, hint) {
   if (!(e.popKinds?.['viewport-clip'] || anomKinds(e).includes('viewport-clip'))) return 0;
   if (!e.viewportClips?.length && hint.pane && ['pattern', 'surface'].includes(e.mode) && e.mode !== hint.pane) return 0;
   if (!e.viewportClips?.length) return e.popKinds?.['viewport-clip'] || 1; // legacy, kind only
-  return e.viewportClips.filter(c => (!hint.pane || !c.pane || hint.pane === c.pane) &&
-    (!hint.edges.length || !c.edge || hint.edges.includes(c.edge))).length;
+  return e.viewportClips.filter(c => {
+    if (hint.pane && c.pane && hint.pane !== c.pane) return false;
+    if (hint.overflow && c.direction === 'gap') return false;
+    if (!hint.edges.length) return true;
+    return hint.edges.some(edge => {
+      const px = c[edge + 'Px'];
+      if (Number.isFinite(px)) return hint.overflow ? px > 0 : px !== 0;
+      return !c.edge || edge === c.edge;
+    });
+  }).length;
 }
 
 function clipReading(e, hint) {
@@ -1642,6 +1650,16 @@ function visualCheck(key, pool, ctx) {
     text = missing ? `no matching ${fam.noun} in the retained details${missing}`
       : `no ${fam.noun} fired in the ${W} minutes around the note${known ? ` (one fires in ${pct(base.share)} of ${W}-minute windows on ${name})` : ''}`;
   }
+  if (key === 'clip' && !n) {
+    const pane = ctx.clip?.pane;
+    const fits = ['pattern', 'surface'].filter(p => !pane || p === pane).map(p => {
+      const count = ctx.best?.[p + 'ViewportFits'];
+      return Number.isSafeInteger(count) && count > 0 ? `${p} ${count}` : null;
+    }).filter(Boolean);
+    text += fits.length && visibleReading(ctx.best)
+      ? `. Confirmed viewport fits in episode ${ctx.best.id} · ${fits.join(' · ')}. These check the CSS boxes only at those moments.`
+      : '. No confirmed viewport fit for that pane in the selected episode.';
+  }
   if (key === 'faceting' && n > 0) {
     // An attended turn may have been flushed by hiding the page after
     // the alert. Zero-frame reports still require a visible settled check.
@@ -1736,7 +1754,7 @@ function judge(c, ctx) {
   const where = `${plural(devEps.length, 'episode')} on ${name}${views ? ` (${views})` : ''} ${from === to ? `at ${to}` : `from ${from} to ${to}`}`;
   const frames = `${plural(sumOf(pool, framesOf), 'frame')} over ${where}`;
   const sym = new Set(c.symptoms);
-  const ctx2 = { ...ctx, bar: barAtNote(pool, ctx.t), parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint };
+  const ctx2 = { ...ctx, bar: barAtNote(pool, ctx.t), parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint, clip: c.clip };
 
   if (sym.has('generator-visibility')) {
     const e = ctx.best;

@@ -192,6 +192,39 @@ test('the first fault survives more than one ring of a different kind, even acro
   logger.close();
 });
 
+test('viewport fits are per episode on all prints and same-time pane faults survive both histories', () => {
+  for (const print of ['jets', 'scrolls']) {
+    const { tracker, logger, tick } = visit({ print });
+    try {
+      tracker.noteViewportFit('pattern');
+      tracker.noteViewportFit('pattern');
+      tick(500);
+      logger.recordEvent('zoom', { from: 1, to: 1.5 });
+      const first = throughCollector(logger.flush('manual'));
+      assert.equal(first.diagnostics.patternViewportFits, 2);
+      assert.equal(first.diagnostics.surfaceViewportFits, 0);
+      tracker.noteViewportFit('surface');
+      const t = tick(1000);
+      const faults = [
+        { pane: 'pattern', edge: 'bottom', direction: 'overflow', topPx: -52, bottomPx: 52, offsetPx: 52 },
+        { pane: 'surface', edge: 'bottom', direction: 'gap', bottomPx: -44, offsetPx: 44 },
+      ];
+      for (const fault of faults) tracker.noteViewportFault({ t, source: 'stage', ...fault });
+      const ep = throughCollector(logger.flush('manual'));
+      assert.equal(ep.diagnostics.patternViewportFits, 0);
+      assert.equal(ep.diagnostics.surfaceViewportFits, 1);
+      assert.equal(ep.pops, 2);
+      for (const list of [ep.anomalies, ep.popEvents]) {
+        assert.equal(list.length, 2);
+        assert.equal(list[0].tRelMs, list[1].tRelMs);
+        for (const [i, fault] of faults.entries()) {
+          for (const [key, value] of Object.entries(fault)) assert.equal(list[i][key], value, key);
+        }
+      }
+    } finally { logger.close(); }
+  }
+});
+
 test('rare panes, edges and motion sources survive both sampling limits independently', () => {
   const { tracker, logger, tick } = visit();
   const rare = [{kind: 'pan-drift', source: 'wheel'}, {kind: 'pan-drift', source: 'drag'},

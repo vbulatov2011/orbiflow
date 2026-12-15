@@ -307,6 +307,9 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
         fields.push(`${data.copyChecks} copy comparisons (${data.unalignedChecks ?? '?'} unaligned)`);
         if (data.layoutChecks != null) fields.push(`${data.layoutChecks} layout pairs, ${data.figureChecks} figure checks`);
       }
+      if (data?.patternViewportFits != null || data?.surfaceViewportFits != null) {
+        fields.push(`confirmed viewport fits · Pattern ${data.patternViewportFits ?? '?'} · Surface ${data.surfaceViewportFits ?? '?'}`);
+      }
       if (data?.popKinds?.length) fields.push('pop samples ' + data.popKinds.join(', '));
       if (data?.anomalyKinds?.length) fields.push('anomaly samples ' + data.anomalyKinds.join(', '));
       if (data?.resetDuringRun) fields.push('partial counts after meter reset');

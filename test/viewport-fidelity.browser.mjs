@@ -34,6 +34,9 @@ async function probe(browser, url, device) {
       assert.equal(hit.source, source);
       assert.equal(hit.pane, pane);
       assert.equal(hit.edge, dy > 0 ? 'bottom' : 'top');
+      assert.equal(hit.direction, 'overflow');
+      assert.equal(hit.topPx, -dy);
+      assert.equal(hit.bottomPx, dy);
       assert.equal(hit.offsetPx, Math.abs(dy));
       assert.ok(hit.score > hit.thresh);
       assert.equal(await page.evaluate(() => window.orbiflow.fidelity.get().events.filter(e => e.kind === 'viewport-clip').length), 1);
@@ -45,6 +48,7 @@ async function probe(browser, url, device) {
       await settle();
     };
     await settle();
+    assert.ok(await page.evaluate(() => window.orbiflow.fidelity.get().patternViewportFits > 0));
     if (device.id === 'laptop') {
       await page.setViewportSize(pick('laptop-frame')[0].viewport);
       await settle();
@@ -62,6 +66,21 @@ async function probe(browser, url, device) {
     if (await page.evaluate(() => getComputedStyle(document.querySelector('#slot-main')).position === 'fixed')) {
       await shifted('#slot-main', 72, 'viewport', 'surface');
     } else await shifted('#stage3', 72, 'stage', 'surface');
+    if (device.id === 'laptop') {
+      await page.evaluate(() => window.orbiflow.setDecompose(true));
+      await page.waitForFunction(() => document.querySelector('#slot-small > .stage')?.checkVisibility({ visibilityProperty: true }), null, { timeout: 5000 });
+      await settle();
+      await page.evaluate(() => {
+        window.orbiflow.fidelity.reset();
+        document.querySelector('#stage2').style.transform = 'translateY(52px)';
+        document.querySelector('#stage3').style.transform = 'translateY(-44px)';
+      });
+      await page.waitForFunction(() => window.orbiflow.fidelity.get().events.filter(e => e.kind === 'viewport-clip').length >= 2, null, { timeout: 5000 });
+      const both = await page.evaluate(() => window.orbiflow.fidelity.get().events
+        .filter(e => e.kind === 'viewport-clip').map(e => [e.pane, e.edge, e.direction, e.offsetPx]).sort());
+      assert.deepEqual(both, [['pattern', 'bottom', 'overflow', 52], ['surface', 'top', 'overflow', 44]]);
+      console.log(device.id, 'split', both);
+    }
   } finally { await page.close(); }
 }
 

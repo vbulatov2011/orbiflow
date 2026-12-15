@@ -346,7 +346,7 @@ export function visualReadings(data, baseline = null) {
   delta('blankProbes', data.blankProbes ?? data.fidelity?.blankProbes);
   delta('popReadbacks', data.popReadbacks ?? data.readbacks, baseline?.readbacks);
   delta('droppedComparisons', data.droppedComparisons ?? data.fidelity?.droppedComparisons, baseline?.droppedComparisons);
-  for (const key of ['copyChecks', 'unalignedChecks', 'layoutChecks', 'figureChecks']) {
+  for (const key of ['copyChecks', 'unalignedChecks', 'layoutChecks', 'figureChecks', 'patternViewportFits', 'surfaceViewportFits']) {
     delta(key, data[key] ?? data.diagnostics?.[key], baseline?.[key]);
   }
   const generationKnown = n => Number.isSafeInteger(n) && n >= 0;

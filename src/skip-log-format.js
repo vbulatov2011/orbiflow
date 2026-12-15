@@ -835,7 +835,7 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
 
 const POP_DIAG_NUM_FIELDS = ['dFg', 'dSat', 'dRimL', 'dRimSat', 'dRimC', 'cv', 'zeroFrac',
   'dInk', 'dOpp', 'blkColorDelta', 'dOuterRimC', 'd2Fine', 'prevStepPx', 'emaPx',
-  'offsetPx', 'viewportW', 'viewportH', 'paneW', 'paneH', 'px', 'copies', 'lost', 'gained', 'x', 'y'];
+  'offsetPx', 'topPx', 'bottomPx', 'leftPx', 'rightPx', 'viewportW', 'viewportH', 'paneW', 'paneH', 'px', 'copies', 'lost', 'gained', 'x', 'y'];
 
 function pickPopDiagnostics(ev) {
   const out = {};

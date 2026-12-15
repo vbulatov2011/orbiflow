@@ -2112,7 +2112,7 @@
     const VISUAL_LABELS = new Map([
       ['visual-stall', 'Play freeze'],
       ['draw-gap', 'Long draw gap'],
-      ['viewport-clip', 'Clipped view'],
+      ['viewport-clip', 'Viewport offset'],
       ['local-figure-pop', 'Figure pop'],
       ['surface-faceting', 'Faceted handle'],
       ['surface-alias-risk', 'Surface aliasing risk'],
@@ -4185,8 +4185,17 @@
       const epAnomalies = Array.isArray(ep.anomalies) ? ep.anomalies : [];
       for (const an of epAnomalies) {
         const t = num(an.tRelMs ?? an.t, 0);
-        const pair = Number.isFinite(an.tRelMs) && merged.find(e => e.type === 'pop'
-          && e.item.tRelMs === an.tRelMs && popAnomalyKind(e.item) === an.kind);
+        // A settled layout can flag both panes in the same millisecond.
+        // Avoid joining unrelated samples when one history wrapped first.
+        let pair;
+        if (Number.isFinite(an.tRelMs)) {
+          const same = e => e.type === 'pop' && e.item.tRelMs === an.tRelMs && popAnomalyKind(e.item) === an.kind;
+          if (an.kind === 'viewport-clip') {
+            const matches = merged.filter(e => same(e) && ['pane', 'source', 'edge', 'direction', 'offsetPx'].every(
+              k => an[k] == null || e.item[k] == null || an[k] === e.item[k]));
+            if (matches.length === 1) pair = matches[0];
+          } else pair = merged.find(same);
+        }
         if (pair) {
           pair.pop = pair.item;
           pair.type = 'anomaly';
@@ -4282,7 +4291,9 @@
             if (['tRelMs', 'ts', 't', 'seq', 'kind', 'severity'].includes(ak)) continue;
             if (av === null || av === undefined || av === '' || av === false) continue;
             if (pop && av === 0 && ['dL', 'dHF', 'dFine', 'speedPx'].includes(ak)) continue;
-            if (ak === 'offsetPx') parts.push(`offset ${av} CSS px`);
+            if (kind === 'viewport-clip' && ['topPx', 'bottomPx', 'leftPx', 'rightPx'].includes(ak)) {
+              parts.push(`${ak.slice(0, -2)} ${av > 0 ? 'overflow' : 'gap'} ${Math.abs(av)} CSS px`);
+            } else if (ak === 'offsetPx') parts.push(`offset ${av} CSS px`);
             else if (ak === 'blurSteps') parts.push(av === 0 ? 'shutter off' : `exposure ${av} steps`);
             else if (ak === 'blurTaps') { if (av > 0) parts.push(`${av} samples per step`); }
             else if (ak === 'blurPasses') { if (av > 0) parts.push(`${av} shutter ${av === 1 ? 'pass' : 'passes'}`); }
@@ -4589,6 +4600,8 @@
         ep.surfaceView ? `drawing=${ep.surfaceView}` : '',
         diag.copyChecks != null ? `copy comparisons=${diag.copyChecks} (${diag.unalignedChecks} unaligned)` : '',
         diag.layoutChecks != null ? `layout pairs=${diag.layoutChecks}, figure checks=${diag.figureChecks}` : '',
+        diag.patternViewportFits != null || diag.surfaceViewportFits != null
+          ? `confirmed viewport fits · Pattern ${diag.patternViewportFits ?? '?'} · Surface ${diag.surfaceViewportFits ?? '?'}` : '',
         uiCtx?.mainTab ? `tab=${uiCtx.mainTab}` : (ep.mode ? `mode=${ep.mode}` : ''),
         uiCtx?.theme ? uiCtx.theme : '',
         uiCtx?.framed ? 'iframe' : '',

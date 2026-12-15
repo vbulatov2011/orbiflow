@@ -646,7 +646,7 @@ test('a settled viewport alert counts without a new frame on the same view, pane
     const settled = ep(2, { ...view, frames: 0, primaryAction: 'ambient', anomalies: [event] });
     const complaint = 'Scrolling in infinity star infinity half plane the ' + edge + ' part is cut off.';
     const report = list => join(complaint, list, { visualBaselines: base });
-    assert.deepEqual(settled.viewportClips, [{ edge, pane: 'pattern', offsetPx: 26 }]);
+    assert.deepEqual(settled.viewportClips, [{ edge, pane: 'pattern', source: 'canvas', offsetPx: 26 }]);
     assert.deepEqual(slim(settled, cfg).viewportClips, settled.viewportClips);
     const hit = report([moving, settled]);
     assert.equal(hit.caught, 'yes', hit.why);
@@ -678,6 +678,32 @@ test('a settled viewport alert counts without a new frame on the same view, pane
     assert.equal(report([{ ...settled, chart: 'disc' }]).caught, 'no-telemetry');
     const lonePop = ep(3, { ...view, frames: 0, popEvents: [event] });
     assert.equal(report([moving, lonePop]).caught, 'yes');
+  }
+});
+
+test('viewport reports distinguish overflow from a gap and measurement from missing coverage', () => {
+  const view = { sig: '∞*∞', chart: 'uhp', mode: 'pattern', sess: 'test-window', primaryAction: 'wheel' };
+  const event = { kind: 'viewport-clip', pane: 'pattern', edge: 'bottom', direction: 'overflow', source: 'stage',
+    offsetPx: 32, topPx: -32, bottomPx: 32, rightPx: 9, tRelMs: 20 };
+  const report = (edge, e) => join('In infinity star infinity half plane the ' + edge + ' part is cut off.', [e]);
+  const shifted = ep(1, { ...view, anomalies: [event], popEvents: [event] });
+  assert.equal(shifted.viewportClips.length, 1);
+  assert.deepEqual(slim(shifted, cfg).viewportClips, shifted.viewportClips);
+  assert.notEqual(report('bottom', shifted).caught, 'no');
+  assert.notEqual(report('right', shifted).caught, 'no');
+  assert.equal(report('top', shifted).caught, 'no');
+  const gap = { ...event, direction: 'gap', bottomPx: -32, rightPx: undefined };
+  const mixed = ep(2, { ...view, popEvents: [gap], anomalies: [event, gap, { ...gap, tRelMs: 800 }] });
+  assert.equal(mixed.viewportClips.length, 3);
+  assert.equal(report('bottom', ep(3, { ...view, anomalies: [gap] })).caught, 'no');
+  const fit = ep(4, { ...view, diagnostics: { patternViewportFits: 3, surfaceViewportFits: 1 } });
+  assert.equal(slim(fit, cfg).patternViewportFits, 3);
+  const reading = report('bottom', fit);
+  assert.equal(reading.caught, 'no');
+  assert.match(reading.why, /Confirmed viewport fits in episode 4 · pattern 3/);
+  assert.doesNotMatch(reading.why, /surface 1/);
+  for (const count of [undefined, false, null, 0, -1]) {
+    assert.match(report('bottom', ep(5, { ...view, diagnostics: { patternViewportFits: count } })).why, /No confirmed viewport fit/);
   }
 });
 

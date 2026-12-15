@@ -28,13 +28,19 @@ test('a fixed picture fits the window above the footer, and each visible stage a
           assert.equal(fault.source, source, id);
           assert.equal(fault.edge, edge, id);
           assert.equal(fault.offsetPx, 57);
+          assert.equal(fault.direction, 'overflow');
+          assert.equal(fault[edge + 'Px'], 57);
+          assert.equal(fault[({ top: 'bottom', bottom: 'top', left: 'right', right: 'left' })[edge] + 'Px'], -57);
           assert.equal(fault.pane, pane);
           assert.ok(fault.score > fault.thresh);
         }
       }
       for (const diff of [-29, 29]) {
         const resized = rect(0, 0, w, h + diff);
-        assert.equal(viewportFault({ ...base, canvases: [resized] }).edge, 'bottom');
+        const fault = viewportFault({ ...base, canvases: [resized] });
+        assert.equal(fault.edge, 'bottom');
+        assert.equal(fault.direction, diff > 0 ? 'overflow' : 'gap');
+        assert.equal(fault.bottomPx, diff);
       }
       const scrolled = rect(0, -57, w, h);
       const small = rect(1, -56, w - 2, h - 2);
@@ -43,7 +49,7 @@ test('a fixed picture fits the window above the footer, and each visible stage a
   }
 });
 
-function fixture() {
+function fixture(split = false) {
   const { width, height } = DEVICES.find(d => d.id === 'laptop').viewport;
   const timers = new Map(), listeners = new Set();
   let id = 0, sliding = false, reads = 0;
@@ -60,13 +66,60 @@ function fixture() {
   const ink = box('c2'), stage = box('stage2'), slot = box('slot-main');
   stage.querySelectorAll = () => [ink]; slot.querySelectorAll = () => [stage, ink];
   slot.querySelector = () => stage;
+  const surface = box('c3'), stage3 = box('stage3'), small = box('slot-small');
+  stage3.querySelectorAll = () => [surface]; small.querySelectorAll = () => [stage3, surface];
+  small.querySelector = () => stage3;
   const doc = { ...listen, defaultView: win,
-    getElementById: key => ({ 'slot-main': slot, win: { hasAttribute: () => sliding } })[key] };
+    getElementById: key => ({ 'slot-main': slot, 'slot-small': split && small, win: { hasAttribute: () => sliding } })[key] };
   const rootEl = { ownerDocument: doc, clientWidth: width, clientHeight: height, classList: { contains: () => false } };
-  const events = [], watcher = watchViewportFidelity({ rootEl, report: e => events.push(e) });
+  const events = [], fits = [], watcher = watchViewportFidelity({ rootEl, report: e => events.push(e), onFit: pane => fits.push(pane) });
   const tick = () => { const due = [...timers.values()]; timers.clear(); for (const fn of due) fn(); };
-  return { tick, timers, events, watcher, ink, stage, doc, win, listeners, slide: yes => { sliding = yes; }, reads: () => reads };
+  return { tick, timers, events, fits, watcher, ink, surface, stage, stage3, small, doc, win, listeners, slide: yes => { sliding = yes; }, reads: () => reads };
 }
+
+test('a partly scrolled slot is neither a fit nor a fault until it is fully in view', () => {
+  const { tick, events, fits, watcher, surface, stage3, small } = fixture(true);
+  surface.y = stage3.y = small.y = -44;
+  tick(); assert.deepEqual(fits, ['pattern']); assert.deepEqual(events, []);
+  surface.y = stage3.y = small.y = 0;
+  watcher.check(); tick();
+  assert.deepEqual(fits, ['pattern', 'pattern', 'surface']);
+  assert.deepEqual(events, []);
+  watcher.destroy();
+});
+
+test('simultaneous shifts get one alert per pane and rearm independently, even when one stays broken', () => {
+  const { tick, events, fits, watcher, ink, surface, timers } = fixture(true);
+  ink.y = 24; surface.y = -46;
+  tick(); assert.deepEqual(events, []); tick();
+  assert.deepEqual(events.map(e => [e.pane, e.edge]), [['pattern', 'bottom'], ['surface', 'top']]);
+  assert.deepEqual(fits, []);
+  ink.y = 0; watcher.check(); tick();
+  assert.deepEqual(fits, ['pattern']);
+  ink.y = 24; watcher.check(); tick(); tick();
+  surface.y = 0; watcher.check(); tick();
+  assert.deepEqual(events.map(e => e.pane), ['pattern', 'surface', 'pattern']);
+  assert.deepEqual(fits, ['pattern', 'surface']);
+  assert.equal(timers.size, 0);
+  watcher.destroy();
+});
+
+test('an edge reversing from overflow to a gap does not confirm the earlier reading', () => {
+  const { tick, events, fits, watcher, ink, doc } = fixture();
+  const { width: w, height: h } = DEVICES.find(d => d.id === 'laptop').viewport;
+  ink.getBoundingClientRect = () => rect(0, 0, w, h + 14);
+  tick();
+  ink.getBoundingClientRect = () => rect(0, 0, w, h - 14);
+  tick(); assert.equal(events.length, 0); tick();
+  assert.deepEqual(events.map(e => [e.edge, e.direction]), [['bottom', 'gap']]);
+  ink.getBoundingClientRect = () => rect(0, 48, w, h - 40);
+  watcher.check(); tick(); tick();
+  assert.deepEqual([events[1].edge, events[1].bottomPx, events[1].topPx], ['bottom', 8, -48]);
+  ink.hidden = true; watcher.check(); tick();
+  ink.hidden = false; doc.hidden = true; watcher.check(); tick();
+  assert.deepEqual(fits, []);
+  watcher.destroy();
+});
 
 test('a burst of hints makes no synchronous layout reads. A shift must persist and clears before it can recur', () => {
   const { tick, timers, events, watcher, ink, listeners, reads } = fixture();
@@ -86,6 +139,18 @@ test('a burst of hints makes no synchronous layout reads. A shift must persist a
   assert.equal(events.length, 2);
   watcher.check(); watcher.destroy(); watcher.check();
   assert.equal(timers.size, 0); assert.equal(listeners.size, 0);
+});
+
+test('a settled layout can be measured again after replay reset without a second pop in a live window', () => {
+  const { tick, events, fits, watcher, ink, timers } = fixture();
+  tick(); assert.deepEqual(fits, ['pattern']);
+  watcher.beginReplay(); tick(); assert.deepEqual(fits, ['pattern', 'pattern']);
+  ink.y = 20; watcher.check(); tick(); tick();
+  watcher.check(); tick(); assert.equal(events.length, 1);
+  watcher.beginReplay(); tick(); assert.equal(events.length, 1);
+  tick(); assert.equal(events.length, 2);
+  assert.equal(timers.size, 0);
+  watcher.destroy();
 });
 
 test('a hidden or sliding pane, browser pinch, and onscreen keyboard do not create a clipping event', () => {

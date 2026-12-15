@@ -5732,6 +5732,30 @@ test('a pop without a skip remains in both briefs among newer anomalies, with it
   }
 });
 
+test('pane fits and signed CSS offsets survive HTTP ingest, narrow queries and agent reports', async () => {
+  const now = 1797000000000, { worker, env } = makeTestEnv(now);
+  const shifted = { tRelMs: 200, kind: 'viewport-clip', pane: 'pattern', source: 'canvas',
+    direction: 'overflow', edge: 'bottom', topPx: -52, bottomPx: 52, offsetPx: 52 };
+  const episode = { app: 'orbiflow', deviceId: 'viewport-test', ts: now - 500, host: 'github-pages',
+    sig: 'i*i', chart: 'uhp', print: 'jets', frames: 42, skips: 0, pops: 1, durationMs: 700,
+    diagnostics: { patternViewportFits: 3, surfaceViewportFits: 0 }, popEvents: [shifted], anomalies: [shifted] };
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes: [episode, { ...episode, ts: now - 1500,
+      diagnostics: { patternViewportFits: false, surfaceViewportFits: -1 } }] }),
+  })).json();
+  const [compact, old] = (await (await callApi(worker, env, '/api/episodes?compact=1')).json()).episodes;
+  assert.deepEqual([compact.patternViewportFits, compact.surfaceViewportFits], [3, 0]);
+  assert.equal(old.patternViewportFits, undefined);
+  assert.equal(old.surfaceViewportFits, undefined);
+  for (const path of ['/api/episodes/' + ids[0] + '?format=md', '/agent.md?app=orbiflow', '/api/export?format=md&app=orbiflow']) {
+    const md = await (await callApi(worker, env, path)).text();
+    assert.match(md, /[Cc]onfirmed viewport fits.*Pattern 3.*Surface 0/, path);
+    assert.match(md, /topPx=-52/, path);
+    assert.match(md, /bottomPx=52/, path);
+    assert.match(md, /direction=overflow/, path);
+  }
+});
+
 test('the last retained pop and coverage survive exact filtering in agent and export briefs', async () => {
   const { now, env } = makeTestEnv();
   const worker = createWorkerHandler({ now: () => now });

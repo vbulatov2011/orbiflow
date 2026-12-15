@@ -245,9 +245,12 @@ export function createPageFidelity(deps) {
     emit: (kind, evidence) => fidelity.recordAnomaly(kind, { ...evidence, cooldownMs: 0 }) });
   // Replays pause uploads. Keep measuring locally without mixing replay
   // observations into either the live anomaly stream or the next run.
-  let replayMotion = null;
+  let replayMotion = null, viewportWatch = null;
   function beginMotionReplay() {
     if (!skipLog?.isPaused()) return null;
+    // A steady layout can predate the replay's meter reset. Ask for fresh
+    // evidence within this run, outside the draw loop.
+    viewportWatch?.beginReplay();
     jetMotion.tc.interrupt();
     jetMotion.reset();
     const alerts = [];
@@ -1067,7 +1070,8 @@ export function createPageFidelity(deps) {
         return null;
       },
       getPerfStages: () => perf.summary(180).stages,
-      getFidelity: () => fidelity.get({ episode: true }), resetFidelityWindow: () => fidelity.resetReportWindow(),
+      getFidelity: () => fidelity.get({ episode: true }),
+      resetFidelityWindow() { fidelity.resetReportWindow(); viewportWatch?.check(); },
       getGhostWindowMax: (since, opts) => fidelity.ghostWindowMax(since, opts),
       getGovernor: () => governor?.snapshot() || null, getMarkFace: () => meterFace().text,
       getPacer: () => getMotionPacer()?.snapshot() || null, getFluidStats: () => getFluid()?.stats?.() || null,
@@ -1163,7 +1167,8 @@ export function createPageFidelity(deps) {
     // A clipped pane can stay still for the rest of the visit. Observe layout
     // independently of the draw loop. The meter's onPop/onAnomaly hooks also
     // wake the logger for an episode without any further rendered frames.
-    const viewportWatch = watchViewportFidelity({ rootEl, report: info => fidelity.noteViewportFault(info) });
+    viewportWatch = watchViewportFidelity({ rootEl, report: info => fidelity.noteViewportFault(info),
+      onFit: pane => fidelity.noteViewportFit(pane) });
     rootEl?.ownerDocument?.defaultView?.addEventListener('pagehide', event => {
       if (!event.persisted) viewportWatch.destroy();
     });
