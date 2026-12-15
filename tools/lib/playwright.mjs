@@ -20,9 +20,11 @@
 // route answers before any name is looked up), because a route turns on Playwright's interception of every request and
 // turns the cache off. WebKit and Firefox take a route on every context instead. What would get around the rule is
 // refused: a browser launched elsewhere (connect, connectOverCDP), Playwright's _android and _electron, a proxy, at
-// launch or in a context (it looks the name up itself), --host-rules, an extension (it can set a proxy, and its settings
-// stand above every switch), and an EXCLUDE among a launch's own rules (it undoes the MAP); a switch in either spelling
-// Chromium takes, two dashes or one (-proxy-server is --proxy-server to it). A kept profile is launched with
+// launch, in a context or in a context the debugging protocol makes (it looks the name up itself), --host-rules, an
+// extension (it can set a proxy, and its settings stand above every switch), and an EXCLUDE among a launch's own rules
+// (it undoes the MAP); a switch in either spelling Chromium takes, two dashes or one (-proxy-server is --proxy-server to
+// it); in a session of the debugging protocol the door hands out, a command sent inside another and the protocol handed
+// to a page, each a way past its check of every command (guardSession). A kept profile is launched with
 // --no-proxy-server, which stands above the proxy its own preferences may name. A tool's own routes on what the door
 // hands out are held (holdRoutes): given a request to the collector, a handler may read it, answer it, refuse it or hand
 // it on to the route before, and its continue() is the launch's way, since in WebKit and Firefox a route added after the
@@ -156,6 +158,31 @@ function refuseAroundTheRules(opts, where) {
   if (exclude) throw new Error(`${where}: an EXCLUDE among a launch's own --host-resolver-rules undoes the collector's MAP, past the guard (tools/lib/playwright.mjs)`);
 }
 
+// The debugging protocol, in a session the door hands out (browser.newBrowserCDPSession(), context.newCDPSession()):
+// a context it makes with a proxy (Target.createBrowserContext's proxyServer: one took a guarded browser's post to the
+// collector's name, the second review's D-1) and an extension it loads are refused, and so are the two ways past this
+// check: a command sent inside another (Target.sendMessageToTarget) and the protocol handed to a page
+// (Target.exposeDevToolsProtocol), each of which made such a context too. Every other command goes through as it was:
+// the tools trace, time and touch their pages through it.
+const REFUSED_COMMANDS = {
+  'Target.createBrowserContext': (p) => (p?.proxyServer ? 'a context with a proxy looks the collector\'s name up itself, past the guard' : ''),
+  'Target.sendMessageToTarget': () => 'a command sent inside another goes past the guard\'s check of each command',
+  'Target.exposeDevToolsProtocol': () => 'a page handed the protocol goes past the guard\'s check of each command',
+  'Extensions.loadUnpacked': () => 'an extension can set a proxy, and its settings stand above every switch, past the guard',
+};
+const GUARDED_SESSIONS = new WeakSet();
+function guardSession(session) {
+  if (!session || typeof session.send !== 'function' || GUARDED_SESSIONS.has(session)) return session;
+  GUARDED_SESSIONS.add(session);
+  const send = session.send.bind(session);
+  session.send = async (method, params, ...more) => {
+    const why = Object.hasOwn(REFUSED_COMMANDS, method) ? REFUSED_COMMANDS[method](params) : '';
+    if (why) throw new Error(`${method}: ${why} (tools/lib/playwright.mjs)`);
+    return send(method, params, ...more);
+  };
+  return session;
+}
+
 /** What the launch's way does with a request to the collector: refuse it (namenotresolved, as Chromium's rule has it) or answer it. */
 const answerOrRefuse = (route, how) => (how === 'answered'
   ? route.fulfill({ ...COLLECTOR_ANSWER, headers: { ...COLLECTOR_ANSWER.headers } })
@@ -202,12 +229,17 @@ function holdRoutes(target, how, hosts) {
 }
 
 const HELD_CONTEXTS = new WeakSet();
-/** A context whose routes are held, and the routes of every page in it (those there, those it makes, a popup). When the
- *  guard's own route is on it (`guarded`), unrouteAll() puts it back. */
+/** A context whose routes are held, and the routes of every page in it (those there, those it makes, a popup); the
+ *  debugging protocol's sessions it makes are guarded (guardSession). When the guard's own route is on it (`guarded`),
+ *  unrouteAll() puts it back. */
 function holdContext(ctx, how, hosts, guarded) {
   if (!ctx || HELD_CONTEXTS.has(ctx)) return ctx;
   HELD_CONTEXTS.add(ctx);
   holdRoutes(ctx, how, hosts);
+  if (typeof ctx.newCDPSession === 'function') {
+    const newCDPSession = ctx.newCDPSession.bind(ctx);
+    ctx.newCDPSession = async (...a) => guardSession(await newCDPSession(...a));
+  }
   if (guarded && typeof ctx.unrouteAll === 'function') {
     const unrouteAll = ctx.unrouteAll.bind(ctx);
     ctx.unrouteAll = async (...a) => {
@@ -226,9 +258,14 @@ function holdContext(ctx, how, hosts, guarded) {
 }
 
 /** Every context of the browser refuses a proxy and holds its tools' routes; when `route`, it takes the guard's route;
- *  and the browser's browserType() is `type`, the guarded one, not Playwright's own. */
+ *  its debugging protocol's sessions are guarded (guardSession); and the browser's browserType() is `type`, the guarded
+ *  one, not Playwright's own. */
 function guardBrowser(browser, mode, hosts, route, type) {
   if (!browser || typeof browser !== 'object') return browser;
+  if (typeof browser.newBrowserCDPSession === 'function') {
+    const newBrowserCDPSession = browser.newBrowserCDPSession.bind(browser);
+    browser.newBrowserCDPSession = async (...a) => guardSession(await newBrowserCDPSession(...a));
+  }
   if (typeof browser.newContext === 'function') {
     const newContext = browser.newContext.bind(browser);
     browser.newContext = async (opts, ...more) => {

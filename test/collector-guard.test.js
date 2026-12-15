@@ -19,13 +19,15 @@
 //      NAMED with its reason and what is checked of it instead. It reads text: a program's name built at run time, a host
 //      given at run time and a browser type reached by a path it cannot read are not seen;
 //   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways, what is refused
-//      (a switch in either spelling Chromium takes, two dashes or one), and the tools' own routes held; the WebKit view
-//      given no host through which a page could reach the collector;
+//      (a switch in either spelling Chromium takes, two dashes or one), the tools' own routes held, and the debugging
+//      protocol's sessions it hands out, which refuse a context with a proxy and the ways past their check; the WebKit
+//      view given no host through which a page could reach the collector;
 //   3. the door in a real Chromium (and Playwright's WebKit where it is installed), against a stand-in collector on
 //      127.0.0.1 under a made-up name: a guarded browser does not reach it by a post, a beacon, a worker, a service
 //      worker, a beacon as the page goes or the name with its final dot, nor does a second browser launched from its
-//      browserType() or a tool's own route that sends the request on (route.fetch() from Node; continue() in WebKit),
-//      and a browser launched around the door does, by each of them; and a kept profile whose own preferences name a
+//      browserType(), a tool's own route that sends the request on (route.fetch() from Node; continue() in WebKit) or a
+//      page in a context the debugging protocol makes with a proxy (the stand-in), and a browser launched around the
+//      door does, by each of them; and a kept profile whose own preferences name a
 //      proxy sends a guarded browser's post to no proxy, though it does around the door (a proxy at a port nothing
 //      listens on, so that nothing is reached: the error tells which way the post went).
 // Nothing here asks the collector itself: every address a browser is given is 127.0.0.1 or the made-up name.
@@ -429,6 +431,10 @@ test('the WebKit view is given no host through which a page could reach the coll
 // ------------------------------------------------------------------------------------- the door, over a stand-in
 const STAND_IN = `
 export const seen = { launches: [], routes: [] };
+function cdpSession() {                                              // the debugging protocol: what it is sent
+  const s = { sent: [], async send(method, params) { s.sent.push([method, params]); return { ok: method }; }, on() {}, async detach() {} };
+  return s;
+}
 function routable(o) {
   o.routes = [];
   o.route = async (match, handler) => { o.routes.push({ match, handler }); seen.routes.push(o); };
@@ -444,6 +450,7 @@ function context(browser) {
   ctx.pages = () => ctx.made.slice();
   ctx.on = (event, f) => { if (event === 'page') ctx.listeners.push(f); };
   ctx.browser = () => browser;
+  ctx.newCDPSession = async () => cdpSession();
   return ctx;
 }
 function type(name) {
@@ -452,12 +459,12 @@ function type(name) {
     executablePath: () => '/stand-in/' + name,
     async launch(opts) {
       seen.launches.push({ engine: name, how: 'launch', opts });
-      const browser = { browserType: () => t, async newContext() { return context(browser); }, async newPage(o) { return (await this.newContext(o)).newPage(); } };
+      const browser = { browserType: () => t, async newContext() { return context(browser); }, async newPage(o) { return (await this.newContext(o)).newPage(); }, newBrowserCDPSession: async () => cdpSession() };
       return browser;
     },
     async launchPersistentContext(dir, opts) {
       seen.launches.push({ engine: name, how: 'persistent', dir, opts });
-      const browser = { browserType: () => t, async newContext() { return context(browser); } };   // (Playwright 1.62 gives it one)
+      const browser = { browserType: () => t, async newContext() { return context(browser); }, newBrowserCDPSession: async () => cdpSession() };   // (Playwright 1.62 gives it one)
       const ctx = context(browser);
       await ctx.newPage();                                            // a kept profile opens with a page
       return ctx;
@@ -579,6 +586,32 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
       await assert.rejects(async () => keptBrowser.newContext({ proxy: { server: 'http://127.0.0.1:1' } }), /proxy/, `${engine}: and refuses a proxy`);
     }
 
+    // The debugging protocol, in every session the door hands out: a context it makes with a proxy (the second review's
+    // D-1, Mon 14 Dec 2026: one took a guarded browser's post to a proxy), a command sent inside another and the protocol
+    // handed to a page (each made such a context, Tue 15 Dec 2026) and an extension are refused before the browser hears
+    // of them; every other command goes through as it was given (the tools trace, time and touch pages through it).
+    const PROXIED = { proxyServer: 'http://127.0.0.1:1' };
+    const sessions = {
+      'a browser\'s': async () => (await pw.chromium.launch({})).newBrowserCDPSession(),
+      'a kept profile\'s browser\'s': async () => (await pw.chromium.launchPersistentContext('/kept', {})).browser().newBrowserCDPSession(),
+      'a context\'s': async () => (await (await pw.chromium.launch({})).newContext()).newCDPSession({}),
+      'a page\'s context\'s': async () => { const page = await (await pw.chromium.launch({})).newPage(); return page.context().newCDPSession(page); },
+      'a kept profile\'s': async () => { const k = await pw.chromium.launchPersistentContext('/kept', {}); return k.newCDPSession(k.pages()[0]); },
+    };
+    for (const [whose, make] of Object.entries(sessions)) {
+      const s = await make();
+      for (const [method, params] of [
+        ['Target.createBrowserContext', PROXIED],
+        ['Target.sendMessageToTarget', { sessionId: 'S', message: JSON.stringify({ id: 1, method: 'Target.createBrowserContext', params: PROXIED }) }],
+        ['Target.exposeDevToolsProtocol', { targetId: 'T', bindingName: 'cdp' }],
+        ['Extensions.loadUnpacked', { path: '/an/extension' }],
+      ]) await assert.rejects(s.send(method, params), /past the guard/, `${whose} session: ${method}`);
+      assert.deepEqual(s.sent, [], `${whose} session: and none of them reached the browser`);
+      const given = [['Target.createBrowserContext', { disposeOnDetach: true }], ['Performance.getMetrics', undefined], ['Tracing.start', { categories: 'devtools.timeline' }], ['Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [] }], ['Target.createTarget', { url: 'about:blank' }]];
+      for (const [method, params] of given) assert.deepEqual(await s.send(method, params), { ok: method }, `${whose} session: ${method} goes through`);
+      assert.deepEqual(s.sent, given, `${whose} session: as it was given`);
+    }
+
     // A tool's own route on what the door hands out (a context, a page it makes, a popup, a kept profile's first page),
     // given a request to the collector: the handler may read it, answer it, refuse it or hand it on; its continue() is the
     // launch's way and its fetch() is refused. Any other request is handed the route itself, and unroute() finds the
@@ -640,6 +673,8 @@ window.paths = async (url, sw, dot) => {
   addEventListener('pagehide', () => navigator.sendBeacon(url + '&via=pagehide', 'x'));
   return out;
 };
+const to = new URLSearchParams(location.search).get('post');          // (a page opened where no tool can reach it posts by itself)
+if (to) post(to);
 </script>`;
 const WORKER = `onmessage = async (e) => { try { const r = await fetch(e.data, { method: 'POST', body: 'x', headers: { 'content-type': 'text/plain;charset=UTF-8' } }); postMessage({ status: r.status, body: await r.text() }); } catch (err) { postMessage({ error: String((err && err.name) || err) }); } };`;
 const SW = `self.addEventListener('install', () => self.skipWaiting());
@@ -652,7 +687,8 @@ async function standIn() {
   const server = http.createServer((q, r) => {
     const u = new URL(q.url, 'http://x'), host = String(q.headers.host || '').split(':')[0];
     if (host === MADE_UP || u.pathname === '/api/ingest') {           // (WebKit's way around: the address rewritten to 127.0.0.1)
-      reached.push({ b: u.searchParams.get('b'), via: u.searchParams.get('via') });
+      // (a request in absolute form came to it as to a proxy)
+      reached.push({ b: u.searchParams.get('b'), via: u.searchParams.get('via'), proxied: /^https?:\/\//.test(q.url) });
       q.resume();
       r.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }); r.end('the stand-in');
       return;
@@ -721,8 +757,20 @@ test('in a real Chromium, a guarded browser reaches the stand-in collector by no
       fetched[tag] = await page.evaluate((u) => window.post(u), `http://${MADE_UP}:${S.port}/api/ingest?b=${tag}&via=route-fetch`);
       await ctx.close();
     }
+    // a context the debugging protocol makes with a proxy, here the stand-in (the second review's D-1), and a page in it
+    // that posts by itself: around the door it goes through the proxy; through the door the command is refused
+    const made = {};
+    for (const [tag, b] of [['around-cdp', around], ['refused-cdp', refused]]) {
+      try {
+        const s = await b.newBrowserCDPSession();
+        const { browserContextId } = await s.send('Target.createBrowserContext', { proxyServer: `http://127.0.0.1:${S.port}` });
+        await s.send('Target.createTarget', { browserContextId, url: `http://127.0.0.1:${S.port}/?post=${encodeURIComponent(`http://${MADE_UP}:${S.port}/api/ingest?b=${tag}&via=cdp-proxy`)}` });
+        made[tag] = 'a context with a proxy';
+      } catch (e) { made[tag] = String(e.message); }
+    }
     const by = (b) => [...new Set(S.reached.filter((x) => x.b === b).map((x) => x.via))].sort();
     const PATHS = ['beacon', 'close', 'dot', 'fetch', 'pagehide', 'sw', 'worker'];
+    await until(() => by('around-cdp').length > 0, 8000);
     await until(() => by('around').length === PATHS.length, 8000);     // (a beacon may come after its page has gone)
     await new Promise((r) => setTimeout(r, 1000));                     // (and the guarded ones' as late, were any sent)
     assert.deepEqual(by('around'), PATHS, `around the door every path reaches a collector (else that path proves nothing): ${JSON.stringify(out.around)}`);
@@ -735,6 +783,9 @@ test('in a real Chromium, a guarded browser reaches the stand-in collector by no
     assert.deepEqual(by('around-fetch'), ['route-fetch'], `around the door a tool's route.fetch() reaches it (else it proves nothing): ${JSON.stringify(fetched['around-fetch'])}`);
     assert.deepEqual(by('refused-fetch'), [], 'through the door it does not');
     assert.ok(fetched['refused-fetch'].error, `and the page's post fails (${JSON.stringify(fetched['refused-fetch'])})`);
+    assert.ok(S.reached.some((x) => x.b === 'around-cdp' && x.proxied), `around the door a page in a context the protocol made with a proxy reaches it through the proxy (else it proves nothing): ${made['around-cdp']}`);
+    assert.match(made['refused-cdp'], /Target\.createBrowserContext: .*past the guard/, 'through the door the protocol makes no such context');
+    assert.deepEqual(by('refused-cdp'), []);
   } finally {
     for (const b of opened) await b.close().catch(() => {});
     await S.close();
