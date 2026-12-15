@@ -71,7 +71,7 @@ function trimEpisode(json, limit, reason) {
         'sig', 'kind', 'print', 'chart', 'mode', 'reason', 'metricVersion', 'primaryAction',
         'ts', 'episodeStartTs', 'durationMs', 'frames', 'skips', 'totalSkips', 'pops', 'totalPops',
         'blankFramesMode', 'blankFrames', 'blankProbes', 'popReadbacks', 'droppedComparisons',
-        'anomalyCount', 'tierChanges', 'ghostFrames', 'ghostSamples', 'ghostLostDetail']) out[k] = raw[k];
+        'anomalyCount', 'tierChanges', 'ghostFrames', 'ghostSamples', 'ghostLostDetail', 'generatorMarks']) out[k] = raw[k];
       if (raw.anomalies?.length) out.anomalyCount ??= raw.anomalies.length;
     }
     for (const key of Object.keys(lists)) if (raw[key]?.length) out[key] = [];

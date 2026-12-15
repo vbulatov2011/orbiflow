@@ -13,6 +13,7 @@ import {
   round2,
   round3,
   safeJsonParse,
+  sanitizeGeneratorMarks,
   sanitizeHash,
   sanitizeSurfaceView,
   sanitizePanDrift,
@@ -218,7 +219,7 @@ export const COMPACT_EPISODE_SELECT = `
     ) WHERE typeof(sample_kind) = 'text' AND length(sample_kind) BETWEEN 1 AND 48)
     ELSE NULL END AS pop_causes_json,
   CASE WHEN json_valid(fidelity_json) THEN
-    json_extract(fidelity_json, '$.ghostFrames', '$.ghostSamples', '$.ghostLostDetail')
+    json_extract(fidelity_json, '$.ghostFrames', '$.ghostSamples', '$.ghostLostDetail', '$.generatorMarks')
     ELSE NULL END AS ghost_window_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json)
        THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
@@ -480,11 +481,17 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   // Only the episode window distinguishes a clean run from missing data.
   // The older nested ghost object contains a cumulative count.
   const ghostWindow = compact ? safeJsonParse(row.ghost_window_json, null)
-    : [parsedFidelity.ghostFrames, parsedFidelity.ghostSamples, parsedFidelity.ghostLostDetail];
+    : [parsedFidelity.ghostFrames, parsedFidelity.ghostSamples, parsedFidelity.ghostLostDetail, parsedFidelity.generatorMarks];
   if (Array.isArray(ghostWindow)) {
     if (Number.isSafeInteger(ghostWindow[0]) && ghostWindow[0] >= 0) base.ghostFrames = ghostWindow[0];
     if (Number.isSafeInteger(ghostWindow[1]) && ghostWindow[1] >= 0) base.ghostSamples = ghostWindow[1];
     if (ghostWindow[2] === true) base.ghostLostDetail = true;
+    const marks = sanitizeGeneratorMarks(ghostWindow[3], base);
+    if (marks) base.generatorMarks = marks;
+    if (!compact && parsedFidelity.generatorMarks !== undefined) {
+      if (marks) parsedFidelity.generatorMarks = marks;
+      else delete parsedFidelity.generatorMarks;
+    }
   }
 
   if (compact) {
@@ -786,6 +793,12 @@ export function presentationSummary(ep) {
   return `browser timing, ${ep.stood.hz} steps/s, 0/1/2/3/4+ steps: ${ep.stood.by.join('/')}, ${m.lostPictures ?? '?'} pictures lost in ${m.skipRuns ?? '?'} runs`;
 }
 
+export function generatorMarkSummary(m) {
+  return `${m.samples} motion samples with marks enabled · ${m.drawn} with draw commands, ${m.empty} without, ${m.samples - m.drawn - m.empty} unknown. ` +
+    `Of those drawn, ${m.sharp} sharp over blur, ${m.exposed} blurred with the picture and ${m.drawn - m.sharp - m.exposed} without a shutter. ` +
+    `Ghost risk on ${m.ghostFrames} of the sharp overlays.`;
+}
+
 export function formatEpisodeMarkdown(ep) {
   const timing = presentationSummary(ep);
   const samples = ep.stood?.presentation?.samples || [];
@@ -794,6 +807,7 @@ export function formatEpisodeMarkdown(ep) {
   const load = ep.diagnostics?.loadContext || ep.loadContext;
   const pan = ep.diagnostics?.panDrift || ep.panDrift;
   const jetMotion = ep.diagnostics?.jetMotion || ep.jetMotion;
+  const marks = ep.generatorMarks ?? ep.fidelity?.generatorMarks;
   const trim = ep.diagnostics?.transportTrim || ep.transportTrim;
   const tierLabel = ep.tierMin !== ep.tierMax ? `T${ep.tierMin}->T${ep.tierMax} (end ${ep.tier})` : `${ep.tier}`;
   const lines = [
@@ -816,6 +830,7 @@ export function formatEpisodeMarkdown(ep) {
       (s.ms != null ? ` · first move to dispatch ${s.ms} ms` : '') +
       (s.actualMs != null ? ` · first move to camera submission ${s.actualMs} ms` : '')),
     ...(jetMotion ? [`- **Jets motion** · ${jetMotionSummary(jetMotion)}`] : []),
+    ...(marks ? [`- **Generator marks** · ${generatorMarkSummary(marks)}`] : []),
     ...(pan ? [`- **Pan anchor after filtering** · ${pan.samples} measured steps (${pan.wheelSamples ?? '?'} wheel), ${pan.skipped ?? '?'} excluded, ${pan.flagged ?? '?'} alerts. ` +
       (pan.samples && Number.isFinite(pan.maxErrorPx)
         ? `Peak projection error ${pan.maxErrorPx} CSS px (Δx ${pan.maxDxPx ?? '?'}, Δy ${pan.maxDyPx ?? '?'}).`

@@ -4,7 +4,7 @@ import { cpuPressureCode } from './load-context.js';
 import { JET_MOTION_FIELDS, jetMotionSummary } from './jet-motion.js';
 import { interactionFromEpisodes } from './interaction.js';
 import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown } from './skip-breakdown.js';
-import { isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3 } from './stats-ingest.js';
+import { GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3, sanitizeGeneratorMarks } from './stats-ingest.js';
 import { lookupApproxLocation } from './stats-geo.js';
 import {
   GH_BASE_CUT,
@@ -17,7 +17,7 @@ import {
   buildReproSteps,
   buildReproUrls,
   isDeltaBlankEpisode,
-  detectorTag, observationDetails,
+  detectorTag, observationDetails, generatorMarkSummary,
   isSlowOrStalledEpisode, presentationSummary,
   resolveEpisodeMetricVersion,
   rowToEpisode,
@@ -1141,7 +1141,8 @@ export function episodesToCsv(episodes) {
     'handoverUsualMs', 'handoverMaxMs', 'frameWorkUsualMs', 'frameWorkMaxMs',
     'intervalP95Ms', 'intervalWorstMs', 'shownLatencyMs', 'maxShownLateMs', 'startUrlHash',
     'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount', ...loadKeys,
-    ...JET_MOTION_FIELDS.map(k => 'jetMotion.' + k), 'producer', 'clientIp', 'clientLocation',
+    ...JET_MOTION_FIELDS.map(k => 'jetMotion.' + k),
+    ...GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k), 'producer', 'clientIp', 'clientLocation',
   ];
   const lines = [headers.join(',')];
   for (const ep of episodes) {
@@ -1213,6 +1214,7 @@ export function episodesToCsv(episodes) {
       ep.anomalyCount ?? 0,
       ...loadKeys.map(key => ep.loadContext?.[key] ?? ''),
       ...JET_MOTION_FIELDS.map(k => ep.jetMotion?.[k] ?? ''),
+      ...GENERATOR_MARK_FIELDS.map(k => (ep.generatorMarks ?? ep.fidelity?.generatorMarks)?.[k] ?? ''),
       ep.producer || '',
       ep.clientIp || '',
       ep.clientLocation || '',
@@ -1263,7 +1265,7 @@ export function buildExportMarkdown(summary, episodes, filters = {}) {
     .slice(0, 10).map(ep => formatAgentEpisode(ep, ''));
   appendObservations(lines, recent(ep => ep.anomalyCount || (ep.blankFrames && isDeltaBlankEpisode(ep))), false);
   appendObservations(lines, recent(ep => ep.pops), true);
-  appendJetMotion(lines, episodes);
+  appendMotionEvidence(lines, episodes);
 
   const worstEps = [...episodes]
     .sort((a, b) => b.skips - a.skips || b.maxDelayMs - a.maxDelayMs || b.ts - a.ts)
@@ -1284,6 +1286,7 @@ function formatAgentEpisode(ep, baseUrl) {
   const id = ep.id;
   const ghostFrames = ep.ghostFrames ?? ep.fidelity?.ghostFrames;
   const ghostSamples = ep.ghostSamples ?? ep.fidelity?.ghostSamples;
+  const generatorMarks = sanitizeGeneratorMarks(ep.generatorMarks ?? ep.fidelity?.generatorMarks, { ghostFrames, ghostSamples });
   return {
     id,
     ...(ep.producer ? { producer: ep.producer } : {}),
@@ -1349,6 +1352,7 @@ function formatAgentEpisode(ep, baseUrl) {
       ghostMax: ep.ghostMax ?? 0,
       ...(Number.isInteger(ghostFrames) ? { ghostFrames } : {}),
       ...(Number.isInteger(ghostSamples) ? { ghostSamples } : {}),
+      ...(generatorMarks ? { generatorMarks } : {}),
       ...((ep.ghostLostDetail ?? ep.fidelity?.ghostLostDetail) === true ? { ghostLostDetail: true } : {}),
       ghostGrade: ep.ghostGrade || '',
       ghostStepPx: ep.ghostStepPx ?? 0,
@@ -1553,6 +1557,7 @@ export function buildAgentReport({
         simPpt: 'Physical screen pixels per coarse velocity/advection texel.',
         ghostMax: 'Modelled scrolling ghosting risk (>=0.40 moderate, >=0.70 severe). It estimates what could be visible.',
         ghostFrames: 'Samples crossing the risk threshold among ghostSamples for this window. Missing counts are unknown. ghostLostDetail flags incomplete evidence.',
+        generatorMarks: 'Motion samples with marks enabled. Drawn and empty count confirmed presence and absence of draw commands. Others are unknown. Sharp and exposed distinguish sharp overlays from marks blurred with the picture. Remaining draws had no shutter. ghostFrames counts risk among the sharp overlays. Commands alone cannot prove what appeared on screen.',
         ghostStepPx: 'Worst CSS-pixel displacement per frame step during scroll.',
         ghostCopies: 'Estimated visible stroboscopic ghost copies across ~55ms persistence window.',
         mprtBlurPx: 'Sample-and-hold MPRT blur width in CSS pixels.',
@@ -1842,15 +1847,19 @@ function observationBrief(an) {
 
 // A single report may appear in several lists. Never infer a Jets fault
 // from its frame cadence or silently substitute the duration of the visit.
-function appendJetMotion(lines, episodes) {
-  const unique = new Map();
-  for (const ep of episodes) if (ep.diagnostics?.jetMotion || ep.jetMotion) unique.set(ep.id, ep);
-  if (!unique.size) return;
-  lines.push('', '## Jets motion', '');
-  for (const ep of [...unique.values()].sort((a, b) => b.ts - a.ts).slice(0, 10)) {
-    const view = ep.view || ep;
-    lines.push(`- **#${ep.id}** · ${view.sig} · ${view.chart} · ${jetMotionSummary(ep.diagnostics?.jetMotion || ep.jetMotion)}`);
+function appendMotionEvidence(lines, episodes) {
+  function append(title, read, summary) {
+    const unique = new Map();
+    for (const ep of episodes) if (read(ep)) unique.set(ep.id, ep);
+    if (!unique.size) return;
+    lines.push('', '## ' + title, '');
+    for (const ep of [...unique.values()].sort((a, b) => b.ts - a.ts).slice(0, 10)) {
+      const view = ep.view || ep;
+      lines.push(`- **#${ep.id}** · ${view.sig} · ${view.chart} · ${summary(read(ep))}`);
+    }
   }
+  append('Jets motion', ep => ep.diagnostics?.jetMotion || ep.jetMotion, jetMotionSummary);
+  append('Generator marks', ep => ep.metrics?.generatorMarks ?? ep.generatorMarks ?? ep.fidelity?.generatorMarks, generatorMarkSummary);
 }
 
 // Separate caps keep a quiet visual fault visible in a busy window.
@@ -1945,7 +1954,7 @@ export function buildAgentMarkdown(report) {
 
   appendObservations(lines, report.recentAnomalyEpisodes, false);
   appendObservations(lines, report.recentPoppedEpisodes, true);
-  appendJetMotion(lines, [report.recentAnomalyEpisodes, report.recentPoppedEpisodes,
+  appendMotionEvidence(lines, [report.recentAnomalyEpisodes, report.recentPoppedEpisodes,
     report.recentSkippedEpisodes, report.recentSlowEpisodes, report.recentIssueEpisodes,
     report.worstEpisodes, report.worstPoppedEpisodes, report.worstGhostEpisodes].flat().filter(Boolean));
 

@@ -46,7 +46,8 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       fidelity: { ghost: { ghostFrames: 99 } } },
     { ...base, id: 209, ghostFrames: 0, ghostSamples: 12 },
     { ...base, id: 210, ghostFrames: 0, ghostSamples: 0 },
-    { ...base, id: 211, ghostFrames: 3, ghostSamples: 10, ghostLostDetail: true, ghostMax: 0.75, pops: 1 },
+    { ...base, id: 211, ghostFrames: 3, ghostSamples: 10, ghostLostDetail: true, ghostMax: 0.75, pops: 1,
+      generatorMarks: { samples: 10, drawn: 6, empty: 2, sharp: 3, exposed: 2, ghostFrames: 1 } },
     { ...base, id: 212, ghostFrames: 2 },
     { ...jets, id: 18824 }, // The original report had only wheel and frame timing.
     { ...jets, id: 213, producer: 'human', diagnostics: { jetMotion: { ...motion,
@@ -117,6 +118,8 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     assert.equal(await risk(210).textContent(), 'No samples');
     assert.equal(await risk(212).textContent(), '2 flagged');
     assert.equal(await risk(207).textContent(), '—');
+    assert.equal(await risk(207).locator('.generator-marks').count(), 0);
+    assert.match(await risk(211).locator('.generator-marks').textContent(), /6 drawn · 2 empty · 2 unverified\s*3 sharp · 1 at risk/);
     assert.match(await risk(211).textContent(), /3 \/ 10Partial · peak 0\.75/);
     assert.equal(await risk(211).evaluate(el => el.previousElementSibling.textContent.trim()), '1');
     const jetPanel = page.locator('#inspector-jet-motion');
@@ -148,6 +151,13 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await close();
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      await open(211);
+      const marks = page.locator('#inspector-generator-marks');
+      await checkFits(marks);
+      assert.match(await marks.textContent(), /3 sharp over blur · 2 blurred with the picture · 1 without a shutter/);
+      assert.match(await marks.textContent(), /Ghost risk · 1 of 3 sharp/);
+      await marks.screenshot({ path: path.join(screenshotDir, 'generator-marks-' + profile.id + '.png') });
+      await close();
       await open(218);
       await checkFits();
       assert.match(await panel.textContent(), /WebKit · 2 late starts[\s\S]*cannot confirm a missed presentation/);

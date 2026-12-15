@@ -933,6 +933,7 @@ export function formatFidelityAndDiagnostics({
     bloomLevels: fid && Number.isFinite(fid.bloomLevels) ? Math.round(fid.bloomLevels) : 0,
     ghostMax, ghostFrames, ghostGrade, ghostStepPx,
     ghostSamples,
+    ...(hasWindowGhost && useGhost?.generatorMarks ? { generatorMarks: useGhost.generatorMarks } : {}),
     ...(ghostLostDetail ? { ghostLostDetail: true } : {}),
     ghostCopies: useGhost ? round2(useGhost.copies ?? 1) : 1,
     mprtBlurPx: useGhost ? round2(useGhost.mprtBlurPx ?? 0) : 0,

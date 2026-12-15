@@ -25,6 +25,31 @@ const CADENCE_STREAK_REQ = 10;
 const CADENCE_PAUSE_MS = 180;
 const CADENCE_ZERO_PX = 0.25;
 const GHOST_RING = 1024;
+// The low two bits of each shutter sample hold movement and coverage.
+// Keep generator evidence in the same window, independently of the
+// cooldown on anomaly messages. A missing paint report is not an empty draw.
+const GEN_ON = 4, GEN_DRAWN = 8, GEN_EMPTY = 16, GEN_SHARP = 32, GEN_EXPOSED = 64, GEN_RISK = 128;
+function generatorFlags(draw, blur, counted) {
+  if (!draw) return 0;
+  if (draw === 'empty') return GEN_ON | GEN_EMPTY;
+  if (draw !== 'sharp' && draw !== 'exposed') return GEN_ON;
+  const exposure = draw === 'exposed' ? GEN_EXPOSED : GEN_SHARP | (counted ? GEN_RISK : 0);
+  return GEN_ON | GEN_DRAWN | (blur ? exposure : 0);
+}
+function newGeneratorCounts() {
+  return { samples: 0, drawn: 0, empty: 0, sharp: 0, exposed: 0, ghostFrames: 0 };
+}
+function addGeneratorSample(counts, flags) {
+  counts.samples++;
+  if (flags & GEN_DRAWN) counts.drawn++;
+  if (flags & GEN_EMPTY) counts.empty++;
+  if (flags & GEN_SHARP) counts.sharp++;
+  if (flags & GEN_EXPOSED) counts.exposed++;
+  if (flags & GEN_RISK) counts.ghostFrames++;
+}
+function generatorEvidence(counts) {
+  return counts.samples ? { generatorMarks: { ...counts } } : null;
+}
 const GRADE_RANK = { sharp: 0, soft: 1, blurry: 2 };
 /** The height of the picture, in device pixels, that the limit on how fine its finest steps are was set at. */
 const FINE_AT_PX = 1600;
@@ -114,6 +139,7 @@ export function createFidelityTracker({
   const gVelBuf = new Float32Array(GHOST_RING);
   const gShutBuf = new Uint8Array(GHOST_RING), gCumFramesBuf = new Int32Array(GHOST_RING);
   const ghostCheckpoints = new Map();
+  let generatorTotals = newGeneratorCounts();
 
   const cadSteps = new Float32Array(CADENCE_WIN), kinSteps = new Float32Array(CADENCE_WIN);
   let cadHead = 0, cadCount = 0, cadStreak = 0, cadStillMs = 0, cadLastT = -Infinity, cadJerks = 0, cadWorstCv = 0, cadWorstZeroFrac = 0;
@@ -760,7 +786,10 @@ export function createFidelityTracker({
       ghostScore = Math.min(ghostScore, 0.25);
     }
     if (step >= 3.0) { movingFrames += 1; if (opts.blurActive) shutterCoveredFrames += 1; }
+    const gen = generatorFlags(opts.generatorDraw, opts.blurActive, counted);
+    if (gen) addGeneratorSample(generatorTotals, gen);
     for (const cp of ghostCheckpoints.values()) {
+      if (gen) addGeneratorSample(cp.generators, gen);
       cp.samples += 1;
       if (activeGhost) {
         if (effScore > cp.maxScore) cp.maxScore = effScore;
@@ -778,11 +807,11 @@ export function createFidelityTracker({
     gScoreBuf[gSlot] = activeGhost ? effScore : 0; gStepBuf[gSlot] = activeGhost ? g.stepPx : 0;
     gCopiesBuf[gSlot] = activeGhost ? g.copies : 1; gMprtBuf[gSlot] = activeGhost ? g.mprtBlurPx : 0;
     gVelBuf[gSlot] = activeGhost ? g.velPxPerSec : 0;
-    gShutBuf[gSlot] = (step >= 3.0 ? 1 : 0) | (step >= 3.0 && opts.blurActive ? 2 : 0);
+    gShutBuf[gSlot] = gen | (step >= 3.0 ? 1 : 0) | (step >= 3.0 && opts.blurActive ? 2 : 0);
     gCumFramesBuf[gSlot] = totalGhostFrames;
 
     if (counted) {
-      const isGenGhost = Boolean(opts.unblurredMarks || opts.ghostSource === 'generators');
+      const isGenGhost = gen ? !!(gen & GEN_RISK) : Boolean(opts.unblurredMarks || opts.ghostSource === 'generators');
       const gDetail = {
         t: ghostT, ghostMax: +effScore.toFixed(3), stepPx: +g.stepPx.toFixed(2),
         copies: +g.copies.toFixed(2), velPxPerSec: Math.round(g.velPxPerSec), drawHz: Math.round(g.drawHz),
@@ -803,6 +832,7 @@ export function createFidelityTracker({
   function registerGhostCheckpoint(atSerial = ghostSerial) {
     if (!ghostCheckpoints.has(atSerial)) {
       ghostCheckpoints.set(atSerial, {
+        generators: newGeneratorCounts(),
         startSerial: atSerial, generation: ghostGeneration, cumFrames: totalGhostFrames,
         samples: 0, ghostFrames: 0, maxScore: 0, maxStep: 0, maxCopies: 1, maxMprt: 0, maxVel: 0, mvCnt: 0, shCnt: 0,
       });
@@ -857,6 +887,7 @@ export function createFidelityTracker({
       }
       return {
         serial: ghostSerial, generation: ghostGeneration, samples: ghostSerial, ghostFrames: gFrames,
+        ...generatorEvidence(generatorTotals),
         maxScore: maxSc, grade: ghostGradeOf(maxSc), stepPx: maxSt, copies: maxCp, mprtBlurPx: maxMp, scrollVelPx: maxVl,
         shutterCoveredPct: mvCnt > 0 ? Math.round((shCnt * 100) / mvCnt) : 100,
         lostDetail: ghostSerial > GHOST_RING, resetDetected,
@@ -871,6 +902,7 @@ export function createFidelityTracker({
       const maxSc = samples > 0 ? cp.maxScore : null;
       const out = {
         serial: ghostSerial, generation: ghostGeneration, samples, ghostFrames: gFrames,
+        ...generatorEvidence(cp.generators),
         maxScore: maxSc, grade: maxSc !== null ? ghostGradeOf(maxSc) : 'none',
         stepPx: samples > 0 ? cp.maxStep : 0, copies: samples > 0 ? cp.maxCopies : 1,
         mprtBlurPx: samples > 0 ? cp.maxMprt : 0, scrollVelPx: samples > 0 ? cp.maxVel : 0,
@@ -883,10 +915,12 @@ export function createFidelityTracker({
 
     let maxSc = 0, maxSt = 0, maxCp = 1, maxMp = 0, maxVl = 0, mvCnt = 0, shCnt = 0, gFrames = 0, samples = 0;
     let foundSinceInRing = false, sinceCumFrames = 0;
+    const generators = newGeneratorCounts();
     for (let i = 0; i < GHOST_RING; i++) {
       const s = gSerialBuf[i];
       if (s === effSince) { foundSinceInRing = true; sinceCumFrames = gCumFramesBuf[i]; }
       if (s <= effSince) continue;
+      if (gShutBuf[i] & GEN_ON) addGeneratorSample(generators, gShutBuf[i]);
       samples += 1;
       if (gScoreBuf[i] >= 0.40) gFrames += 1;
       if (gScoreBuf[i] > maxSc) maxSc = gScoreBuf[i];
@@ -901,6 +935,7 @@ export function createFidelityTracker({
     if (!peek) registerGhostCheckpoint(ghostSerial);
     return {
       serial: ghostSerial, generation: ghostGeneration, samples, ghostFrames: gFrames,
+      ...generatorEvidence(generators),
       maxScore: samples > 0 ? maxSc : null, grade: samples > 0 ? ghostGradeOf(maxSc) : 'none',
       stepPx: samples > 0 ? maxSt : 0, copies: samples > 0 ? maxCp : 1,
       mprtBlurPx: samples > 0 ? maxMp : 0, scrollVelPx: samples > 0 ? maxVl : 0,
@@ -1183,6 +1218,7 @@ export function createFidelityTracker({
     ghostFrames = 0; totalGhostFrames = 0; movingFrames = 0; shutterCoveredFrames = 0;
     gSerialBuf.fill(-1); gScoreBuf.fill(0); gStepBuf.fill(0); gCopiesBuf.fill(1); gMprtBuf.fill(0); gVelBuf.fill(0); gShutBuf.fill(0); gCumFramesBuf.fill(0);
     ghostCheckpoints.clear();
+    generatorTotals = newGeneratorCounts();
   }
 
   function reset() {
@@ -1241,6 +1277,7 @@ export function createFidelityTracker({
       droppedComparisons: glPipe.getDroppedComparisons() - (options?.episode ? reportedDrops : 0),
       ghost: {
         generation: ghostGeneration, serial: ghostSerial, samples: ghostSerial,
+        ...generatorEvidence(generatorTotals),
         score: ghostScore, maxScore: ghostMax, grade: ghostGrade, stepPx: ghostStepPx, copies: ghostCopies,
         mprtBlurPx, scrollVelPx, ghostFrames, movingFrames,
         shutterCoveredPct: movingFrames > 0 ? Math.round((shutterCoveredFrames * 100) / movingFrames) : 100, lastGhostAt,

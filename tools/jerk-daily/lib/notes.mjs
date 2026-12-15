@@ -23,6 +23,7 @@ import { primaryPage } from './pages.mjs';
 import { panHint, panCheck, matchesPan, strongestPanAlert } from './pan-drift.mjs';
 import { sameSurface, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
 import { jetRates } from './jet-motion.mjs';
+import { generatorReading } from './generator-marks.mjs';
 
 // A sibling part that may not be written yet (lib/baselines.mjs, lib/builds.mjs): its module, or null while its file is
 // not there. Any other failure, a missing import inside it included, is thrown.
@@ -1750,6 +1751,10 @@ function judge(c, ctx) {
     for (const f of fams) {
       const sample = ctx.readings[f] ?? pool;
       const result = visualCheck(f, sample, ctx2);
+      if (f === 'ghost' && ctx.best && sample.some(e => e.id === ctx.best.id)) {
+        const marks = generatorReading(ctx.best);
+        if (marks) result.text += '. ' + marks;
+      }
       const generic = f === 'seam' && c.genericArtifact && !jerk && fams.length === 1 && !blind.length;
       checks.push(generic && result.caught === 'no' ? artifactEvidence(c, ctx) ?? result : result);
     }
@@ -1984,6 +1989,8 @@ export function collectorShape(e, config) {
     ...(Number.isFinite(e.hoMax) ? { handoverMaxMs: e.hoMax } : {}),
     ...(Object.keys(gpuMetrics).length ? { gpuMetrics } : {}),
     ...(e.jetMotion ? { jetMotion: e.jetMotion } : {}),
+    ...(e.generatorMarks ? { generatorMarks: e.generatorMarks, ghostFrames: e.ghostFrames,
+      ghostSamples: e.ghostSamples, ghostLostDetail: e.ghostLostDetail } : {}),
     ...(Number.isFinite(e.slowF) && e.slowF > 0 ? { slowFrames: e.slowF } : {}),
     ...(Number.isFinite(e.verySlowF) ? { verySlowFrames: e.verySlowF } : {}),
     ...(Number.isFinite(e.stallCount) && e.stallCount > 0 ? { stallCount: e.stallCount } : {}),

@@ -688,18 +688,21 @@ function drawStereo(ctx, G, o, helpers, labelTracker) {
   }
 
   // 4. Spherical mirror arcs & antipodal glides
+  let stroked = false;
   const mInkS = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.82)' : 'rgba(70,84,104,0.78)'));
   if (!marksOff && scS) {
     const mCircles = (scS.mirrors && scS.mirrors.length) ? scS.mirrors : scS.segs;
     if (mCircles && mCircles.length) {
       const mp = new Path2D();
       if (traceSphereProjectedDashes(mp, mCircles, G, zCut, sphereDashSpec(G.RpxBase, 'mirror'), projectSphereCompat)) {
+        stroked = true;
         ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
       }
     }
     if (scS.glides && scS.glides.length) {
       const gp = new Path2D();
       if (traceSphereProjectedDashes(gp, scS.glides, G, zCut, sphereDashSpec(G.RpxBase, 'glide'), projectSphereCompat)) {
+        stroked = true;
         ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25;
         ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
         ctx.stroke(gp); ctx.restore();
@@ -731,6 +734,7 @@ function drawStereo(ctx, G, o, helpers, labelTracker) {
     hasDotsS = true;
   }
   paintSphereMarksFlush(ctx, { hasDots: hasDotsS, ringBadges: ringBadgesS, ink, ground, alpha: isFluid ? 0.78 : MARK_FADE, colors: isFluid ? o.colors : null });
+  o.onGeneratorDraw?.(stroked || hasDotsS || ringBadgesS.length > 0);
 
   // 6. Feature name pills when decomposing (copy nearest viewport center)
   if (o.names && o.names.some(Boolean)) {
@@ -1129,6 +1133,7 @@ function drawPeirce(ctx, G, o, helpers, cache, labelTracker) {
       }
     }
     if (doDraw) paintSphereMarksFlush(targetCtx, { hasDots, ringBadges: badges, ink, ground, alpha, colors });
+    return hasDots || badges.length > 0;
   };
 
   // 4 & 5. Mirrors, Glides, and Cone/Corner Marks
@@ -1190,24 +1195,28 @@ function drawPeirce(ctx, G, o, helpers, cache, labelTracker) {
   }
 
   if (!usedOverlayTile) {
+    let stroked = false;
     const mInkS = o.mirrorInk || (isFluid ? (dark ? 'rgba(210,222,232,0.44)' : 'rgba(50,64,82,0.4)') : (dark ? 'rgba(210,222,232,0.82)' : 'rgba(70,84,104,0.78)'));
     if (!marksOff && C.mirrors.length) {
       const mp = new Path2D();
       let hasM = false;
       for (const l of C.mirrors) if (stampPeirceDashes(mp, l, tiles, G, tileBBoxVisible)) hasM = true;
+      if (hasM) stroked = true;
       if (hasM) { ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore(); }
     }
     if (!marksOff && C.glides.length) {
       const gp = new Path2D();
       let hasG = false;
       for (const l of C.glides) if (stampPeirceDashes(gp, l, tiles, G, tileBBoxVisible)) hasG = true;
+      if (hasG) stroked = true;
       if (hasG) {
         ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25;
         ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
         ctx.stroke(gp); ctx.restore();
       }
     }
-    if (!marksOff && C.cones.length) paintPeirceCones(ctx, markTiles, G, 20, true, true, isFluid ? o.colors : null, isFluid ? 0.78 : MARK_FADE);
+    const drewCones = !marksOff && C.cones.length && paintPeirceCones(ctx, markTiles, G, 20, true, true, isFluid ? o.colors : null, isFluid ? 0.78 : MARK_FADE);
+    o.onGeneratorDraw?.(stroked || !!drewCones);
   }
 
   // 6. Feature name pills (copy nearest viewport center across all visible tiles)

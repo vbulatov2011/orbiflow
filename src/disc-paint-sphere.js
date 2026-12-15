@@ -618,15 +618,18 @@ export function createSpherePainter(labelTracker) {
     const rpxBase = rpxBaseOf(W, H, Rpx, o.zoom);
     const mInkS = o.mirrorInk || mirrorInk(dark, isFluid);
     const mCircles = (!marksOff && scS) ? ((scS.mirrors && scS.mirrors.length) ? scS.mirrors : scS.segs) : null;
+    let stroked = false;
     if (mCircles && mCircles.length) {
       const mp = new Path2D();
       if (traceSphereGlobeDashes(mp, mCircles, null, cx, cy, Rpx, sphereDashSpec(rpxBase, 'mirror'))) {
+        stroked = true;
         ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25; ctx.strokeStyle = mInkS; ctx.stroke(mp); ctx.restore();
       }
     }
     if (!marksOff && scS && scS.glides && scS.glides.length) {
       const gp = new Path2D();
       if (traceSphereGlobeDashes(gp, scS.glides, null, cx, cy, Rpx, sphereDashSpec(rpxBase, 'glide'))) {
+        stroked = true;
         ctx.save(); ctx.lineCap = 'butt'; ctx.setLineDash([]); ctx.lineWidth = isFluid ? 1.1 : 1.25;
         ctx.strokeStyle = isFluid ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)') : (dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)');
         ctx.stroke(gp); ctx.restore();
@@ -638,6 +641,7 @@ export function createSpherePainter(labelTracker) {
     ctx.beginPath();
     const hasDotsS = !marksOff && globeMarks(scS, null, o.orders, cx, cy, Rpx, markStats, ctx, ringBadgesS);
     paintSphereMarksFlush(ctx, { hasDots: hasDotsS, ringBadges: ringBadgesS, ink, ground, alpha: isFluid ? 0.78 : MARK_FADE, colors: isFluid ? o.colors : null });
+    o.onGeneratorDraw?.(stroked || hasDotsS || ringBadgesS.length > 0);
 
     // Selected cones & feature name pills on front hemisphere when decomposing
     if (o.names && o.names.some(Boolean)) {

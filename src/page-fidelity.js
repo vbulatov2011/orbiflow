@@ -14,6 +14,7 @@ import { sigText } from './model.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { isSphereDiscChart } from './sphere-chart.js';
 import { printEdges } from './ghost-model.js';
+import { usesScrollLayout } from './motifs.js';
 import { createPanDrift } from './pan-drift.js';
 import { createJetMotion } from './jet-motion.js';
 
@@ -702,22 +703,29 @@ export function createPageFidelity(deps) {
           ? (!mShown.off && ((mShown.cones || 0) + (mShown.lines || 0) + (mShown.segs || 0) + (mShown.glides || 0) + (mShown.ideal || 0) > 0))
           : Boolean(uiSnap?.marksOn);
         const pathForGhost = disc.renderPath?.() || '';
+        // Submitted geometry can be culled or come from a cached frame.
+        // On fluid prints use the current overlay painter's report. Unknown
+        // keeps the existing scene-based estimate, without attributing an
+        // unconfirmed risk to generator marks in the episode.
+        const scrollSphere = m?.kind === 'S' && usesScrollLayout(print?.kind);
+        let generatorDraw = (isFluidNow || scrollSphere) && (uiSnap?.marksOn ?? (mShown?.off === false))
+          ? (fstate.generatorDraw || 'unknown') : null;
+        if (scrollSphere && generatorDraw === 'sharp' && blurNow && bInfo?.marksInTex) generatorDraw = 'exposed';
         // The generators' marks (cones, mirrors, axes) that ride sharp over a smeared picture are ghosts he sees (his
         // note of Wed 9 Dec 2026, 11:11), and the frame is graded as if it had no shutter. The names of the corners ride
         // sharp too, to be read, and are a few letters: they say nothing of the picture. Until Sun 13 Dec one name in
         // sight had all of it graded so: the Pebbles of *237 with Decompose on read 0.90 on every moving frame ("it
         // looks super smooth. even though the ghosting thing is going up, it's actually looking very nice", 10:11).
-        const unblurredGenNow = isFluidNow
-          ? Boolean(marksVisibleNow)
-          : Boolean(
-            bInfo?.unblurredMarks
-            || (marksVisibleNow && (!blurNow || (pathForGhost !== 'sphere-gl' && !bInfo?.drewCones)))
-          );
+        const estimatedSharp = isFluidNow ? marksVisibleNow
+          : bInfo?.unblurredMarks || (marksVisibleNow && (!blurNow || (pathForGhost !== 'sphere-gl' && !bInfo?.drewCones)));
+        const unblurredGenNow = generatorDraw && generatorDraw !== 'unknown'
+          ? generatorDraw === 'sharp' : Boolean(estimatedSharp);
         const ghostRes = fidelity.sampleGhosting({
           stepPx: ghostStepPx, zoomPx: camMotion.zoomPx, t, dtMs: (ctx.dtSec || 1 / 60) * 1000,
           drawHz: syncMon.drawHz() || 60, screenHz: syncMon.clockHz() || 60,
           dpr: typeof window !== 'undefined' ? (window.devicePixelRatio || 1) : 1,
           isPhone: !!fluidInitStats?.isPhone, blurActive: blurActiveNow,
+          generatorDraw,
           unblurredMarks: unblurredGenNow,
           ...(unblurredGenNow ? { ghostSource: 'generators' } : {}),
           blurTaps: (fstate.fluidShutNow || wBlur) ? fluidTaps : (bInfo ? (bInfo.effectiveTaps || bInfo.blurTaps || 0) : 0),

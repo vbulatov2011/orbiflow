@@ -95,6 +95,25 @@ test('a direct episode count wins even across legacy faces, resets and missing s
   assert.equal(summary.ghostFrames, 108);
 });
 
+test('generator draw counts accompany the matching note without changing the ghost verdict', () => {
+  const t = T(12, 20);
+  const g = { samples: 21, drawn: 16, empty: 4, sharp: 11, exposed: 3, ghostFrames: 5 };
+  const window = { ghostFrames: 12, ghostSamples: 120 };
+  const rec = slim({ frames: 720, fidelity: { ...window, generatorMarks: { ...g, extra: 'discard' } } }, config);
+  assert.deepEqual(rec.generatorMarks, g);
+  assert.deepEqual(slim(rec, config).generatorMarks, g);
+  for (const bad of [{ samples: 0 }, { drawn: 20 }, { sharp: 16 }, { ghostFrames: 12 }, { exposed: null }]) {
+    assert.equal(slim({ ...window, generatorMarks: { ...g, ...bad } }, config).generatorMarks, undefined);
+  }
+  const note = 'Feedback for Orbiflow. I see ghosting around the generators.';
+  const match = ep('m5', t, { id: 'g-441', ...window, generatorMarks: g });
+  const result = join1(note, [match], t);
+  assert.match(result.why, /Generator marks in episode g-441 .*16 draws, 4 empty, 1 unverified.*11 sharp over blur.*risk on 5/);
+  const older = join1(note, [{ ...match, generatorMarks: undefined }], t);
+  assert.doesNotMatch(older.why, /Generator marks in episode/);
+  assert.equal(older.caught, result.caught);
+});
+
 test('the export preserves exact ghost coverage and positive alerts without reviving old totals', () => {
   const rec = { v: 1, ghostSamples: 80, ghostFrames: 0, ghostLostDetail: false, other: 'discard' };
   const e = slim({ frames: 120, fidelity: rec, markFace: face(123), sess: 's-test' }, config);

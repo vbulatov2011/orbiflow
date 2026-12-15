@@ -1260,14 +1260,19 @@
       color: var(--muted);
     }
 
-    #inspector-load, #inspector-pan, #inspector-cadence, #inspector-gpu-estimate, #inspector-jet-motion {
+    #inspector-load, #inspector-pan, #inspector-cadence, #inspector-gpu-estimate, #inspector-jet-motion, #inspector-generator-marks {
       font-size: 12px;
       overflow-wrap: anywhere;
     }
-    .cadence-key, #inspector-jet-motion .muted {
+    .cadence-key, .generator-marks, #inspector-jet-motion .muted {
       font-size: 11px;
       color: var(--ink-2);
       margin-top: 4px;
+    }
+    .generator-marks {
+      max-width: 16em;
+      margin-left: auto;
+      white-space: normal;
     }
     .cadence-axis {
       display: flex;
@@ -3313,6 +3318,37 @@
         + (sub ? `<div class="mono" style="font-size:11px;color:var(--muted);">${esc(sub)}</div>` : '');
     }
 
+    function renderGeneratorMarks(ep, detail = false) {
+      const marks = ep.generatorMarks ?? ep.fidelity?.generatorMarks;
+      if (!marks) return '';
+      const { samples, drawn, empty, sharp, exposed, ghostFrames } = marks;
+      if (![samples, drawn, empty, sharp, exposed, ghostFrames].every(n => Number.isSafeInteger(n) && n >= 0)
+          || drawn + empty > samples || sharp + exposed > drawn || ghostFrames > sharp) return '';
+      const unverified = samples - drawn - empty;
+      const plain = drawn - sharp - exposed;
+      const coverage = [
+        drawn ? fmtNum(drawn) + ' drawn' : '',
+        empty ? fmtNum(empty) + ' empty' : '',
+        unverified ? fmtNum(unverified) + ' unverified' : '',
+      ].filter(Boolean).join(' · ') || 'No samples';
+      if (!detail) {
+        return `<div class="generator-marks"><strong>Generators</strong><br>${coverage}
+          ${sharp ? `<div class="${ghostFrames ? 'sev-warn' : ''}">${fmtNum(sharp)} sharp · ${fmtNum(ghostFrames)} at risk</div>` : ''}</div>`;
+      }
+      const exposure = [
+        sharp ? fmtNum(sharp) + ' sharp over blur' : '',
+        exposed ? fmtNum(exposed) + ' blurred with the picture' : '',
+        plain ? fmtNum(plain) + ' without a shutter' : '',
+      ].filter(Boolean).join(' · ');
+      return `<section id="inspector-generator-marks" class="drawer-section">
+        <h4>Generator marks</h4>
+        <div>${samples ? `<strong>${fmtNum(samples)} motion sample${samples === 1 ? '' : 's'}</strong> · ` : ''}${coverage}</div>
+        ${exposure ? `<div>${exposure}</div>` : ''}
+        ${sharp ? `<div><strong>Ghost risk · ${fmtNum(ghostFrames)} of ${fmtNum(sharp)} sharp</strong></div>` : ''}
+        ${samples ? '<div>Draw commands tell us what the painter drew. Visible ghosting still needs a screen check.</div>' : ''}
+      </section>`;
+    }
+
     function renderGpuEstimate(ep, detail = false) {
       const all = ep.gpuAttributedOnly === true;
       const n = ep.gpuEstimatedSkips;
@@ -3581,7 +3617,7 @@
               ${maxPop > 0 ? `<div class="mono" style="font-size:11px; color:var(--muted);">${maxPop.toFixed(2)}</div>` : ''}
               ${popBadges(ep.popCauses)}
             </td>
-            <td class="num ghost-risk">${ghostRisk(ep)}</td>
+            <td class="num ghost-risk">${ghostRisk(ep)}${renderGeneratorMarks(ep)}</td>
             <td>
               <div class="mono" style="font-size:11.5px;">
                 <span>${esc(tStr)}</span>
@@ -4591,6 +4627,7 @@
           </div>
         </div>
 
+        ${renderGeneratorMarks(ep, true)}
         <div class="drawer-section">
           <h4>Image quality &amp; detector events</h4>
           <div class="metric-grid">

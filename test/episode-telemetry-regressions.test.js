@@ -292,7 +292,8 @@ test('E1 >1,024-slot ring wrap: preserves exact peak & count inside one long epi
   // Long episode: 4 severe ghost frames followed by 1,200 calm frames (>1,024 ring slots!)
   for (let i = 0; i < 4; i++) {
     clock += 16.67; sync.frame('pattern', clock);
-    fid.sampleGhosting({ stepPx: 24, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: clock });
+    fid.sampleGhosting({ stepPx: 24, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: true,
+      unblurredMarks: true, generatorDraw: 'sharp', t: clock });
   }
   for (let i = 0; i < 1200; i++) {
     clock += 16.67; sync.frame('pattern', clock);
@@ -303,6 +304,8 @@ test('E1 >1,024-slot ring wrap: preserves exact peak & count inside one long epi
   assert.equal(epLong.ghostFrames, 4, 'all 4 unblurred 24px jumps must be conserved across >1,024-slot wrap');
   assert.ok(epLong.ghostMax >= 0.70, `peak must survive >1,024-slot wrap; got ${epLong.ghostMax}`);
   assert.equal(epLong.ghostSamples, 1204);
+  assert.deepEqual(epLong.generatorMarks, { samples: 4, drawn: 4, empty: 0, sharp: 4, exposed: 0, ghostFrames: 4 });
+  assert.deepEqual(epLong.fidelity.generatorMarks, epLong.generatorMarks);
   assert.equal(epLong.ghostLostDetail, true, 'ring wrap must mark lostDetail separately');
 
   // Next episode: peak expires cleanly at episode boundary
@@ -314,12 +317,14 @@ test('E1 >1,024-slot ring wrap: preserves exact peak & count inside one long epi
   assert.equal(epClean.ghostFrames, 0);
   assert.equal(epClean.ghostMax, 0);
   assert.equal(epClean.ghostSamples, 20);
+  assert.equal(epClean.generatorMarks, undefined);
   assert.equal(epClean.ghostLostDetail, undefined);
 
   const epZero = log.flush('marker');
   assert.equal(epZero.ghostFrames, 0);
   assert.equal(epZero.ghostMax, null);
   assert.equal(epZero.ghostSamples, 0);
+  assert.equal(epZero.generatorMarks, undefined);
   log.close();
 });
 

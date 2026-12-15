@@ -1299,6 +1299,7 @@ export function createDiscPaint2D() {
       }
       const mInk = o.mirrorInk || mirrorInk(dark, isFluid);
       const mW = isFluid ? 1.1 : 1.3;
+      if (hasMirrors || hasCross || hasArcs || selMirrors.length) p.generatorStroke = true;
       if (hasMirrors) { ctx.lineWidth = mW; ctx.strokeStyle = mInk; ctx.stroke(mirrorPath); }
       if (hasCross) {
         ctx.setLineDash([7, 5]); ctx.lineWidth = mW;
@@ -1349,6 +1350,7 @@ export function createDiscPaint2D() {
         }
       }
       if (hasMir) { ctx.lineWidth = 1.3; ctx.strokeStyle = mInkE; ctx.stroke(mirP); }
+      if (hasMir) p.generatorStroke = true;
       if (hasCr || (glidesShown && glidesShown.length)) {
         const gp = crossP;
         for (const g of glidesShown || []) {
@@ -1358,6 +1360,7 @@ export function createDiscPaint2D() {
           hasCr = true;
         }
         if (hasCr) {
+          p.generatorStroke = true;
           ctx.setLineDash([7, 5]); ctx.lineWidth = 1.25;
           ctx.strokeStyle = dark ? 'rgba(235,196,136,0.72)' : 'rgba(130,78,38,0.62)';
           ctx.stroke(gp);
@@ -1383,6 +1386,7 @@ export function createDiscPaint2D() {
         const hasAtInf = isUhp && tips && tips.some((T) => projectIdeal(G, T).atInf);
         // (a line has nowhere more than four times its spread to itself: one with too little is not drawn at all)
         if (!hasAtInf && spread !== undefined && 4 * chartScale * spread <= FADE_LO) continue;
+        p.generatorStroke = true;
         let ax, ay, bx, by;
         if (isDisc) {
           const ka = Rpx / (1 + a[2]), kb = Rpx / (1 + b[2]);
@@ -1631,7 +1635,7 @@ export function createDiscPaint2D() {
         cuspInk.moveTo(x + r, y); cuspInk.arc(x, y, r, 0, TAU); hasCuspInk = true;
       }
       if (hasCuspHi) { ctx.fillStyle = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)'; ctx.fill(cuspHi); }
-      if (hasCuspInk) { ctx.fillStyle = ink; ctx.fill(cuspInk); }
+      if (hasCuspInk) { ctx.fillStyle = ink; ctx.fill(cuspInk); p.generatorStroke = true; }
     }
   }
 
@@ -1670,6 +1674,10 @@ export function createDiscPaint2D() {
     paintPreview(ctx, p);
     paintNames(ctx, p, funnelArt, ideal);
     paintRimAndCusps(ctx, p, ideal);
+    if (p.o.onGeneratorDraw && !p.usedGL && !p.over) {
+      const marks = p.markStats;
+      p.o.onGeneratorDraw(!!p.generatorStroke || marks.dots > 0 || Object.keys(marks.n).length > 0);
+    }
   }
 
   return { paintPattern, paintOverlay };
