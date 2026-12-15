@@ -4,6 +4,7 @@
 import { surfaceAliasCounts } from '../../tools/jerk-daily/lib/surface-alias.mjs';
 import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
 import { skipMeterReading } from '../../tools/jerk-daily/lib/skip-meter.mjs';
+import { readPlayBoundary } from '../../tools/jerk-daily/lib/play-boundary.mjs';
 import { eventSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
@@ -1604,7 +1605,9 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const transportTrim = sanitizeTransportTrim(diagRaw.transportTrim);
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
   const skipMeter = skipMeterReading(diagRaw.skipMeter);
+  const playBoundary = readPlayBoundary(diagRaw.playBoundary, durationMs, skips);
   const cleanDiagnostics = {
+    ...(playBoundary && { playBoundary }),
     ...(skipMeter && { skipMeter }),
     ...surfaceAliasCounts(diagRaw),
     ...(Number.isSafeInteger(diagRaw.patternViewportFits) && diagRaw.patternViewportFits >= 0

@@ -36,6 +36,54 @@ function throughCollector(episode, compact = false) {
   return rowToEpisode(result.items[0].episode, null, { compact });
 }
 
+test('skip units around the first Play start survive both recording caps and stop at the seal', () => {
+  for (const busy of [false, true]) {
+    const sync = { frames: 0, skips: 0, events: [] };
+    const { logger, tick } = visit({}, { getSync: () => sync });
+    try {
+      tick(60);
+      if (busy) for (let i = 0; i < 48; i++) logger.recordEvent('zoom', { from: 1, to: 2 });
+      tick(40);
+      logger.recordEvent('play', { to: 'on' });
+      tick(100);
+      logger.recordEvent('play', { to: 'off' });
+      tick(35);
+      logger.recordEvent('play', { to: 'on' });
+      tick(200);
+      sync.frames = 26;
+      // One group reported late has an earlier frame timestamp. A tie
+      // belongs on the Play side. Zero charges do not increase either count.
+      sync.events = [...Array.from({ length: 12 }, (_, i) => ({ at: 1100 + i, n: 1 })),
+        { at: 1797272834000 + 1099, n: 2 }, { at: 1090, n: 1 }, { n: 0 }].map((e, i) => ({ ...e, id: i + 1 }));
+      sync.skips = 15;
+      const ep = logger.flush('manual');
+      assert.equal(ep.skipEvents.length, 12);
+      assert.equal(ep.trace.some(e => e.op === 'play'), !busy);
+      const boundary = { atMs: 100, before: 3, total: 15 };
+      assert.deepEqual(ep.diagnostics.playBoundary, boundary);
+      assert.deepEqual(throughCollector(ep).diagnostics.playBoundary, boundary);
+      tick(150);
+      sync.frames += 9;
+      sync.skips++;
+      sync.events.push({ id: 16, at: 1500, n: 1 });
+      assert.equal(logger.flush('manual').diagnostics.playBoundary, undefined);
+    } finally { logger.close(); }
+  }
+});
+
+test('incomplete skip accounting cannot manufacture a split from fewer or clamped timestamps', () => {
+  for (const bad of [{ at: undefined }, { at: 999 }, { at: 1600 }, { n: 1 }, { n: undefined }, { n: -1 }]) {
+    const sync = { frames: 0, skips: 0, events: [] };
+    const { logger, tick } = visit({}, { getSync: () => sync });
+    try {
+      tick(100); logger.recordEvent('play', { to: 'on' }); tick(250);
+      Object.assign(sync, { frames: 20, skips: 2, events: [{ at: 1070, n: 2, ...bad }] });
+      const ep = logger.flush('manual');
+      assert.deepEqual(throughCollector(ep).diagnostics.playBoundary, { atMs: 100, total: 2, before: null });
+    } finally { logger.close(); }
+  }
+});
+
 test('flush takes the submitted counter before starting the next measurement window', () => {
   const before = { mode: 'on', account: 12, canvas: 10, pendingMs: 57, writes: 1, maxWaitMs: 3 };
   const after = { mode: 'on', account: 12, canvas: 12, writes: 0 };

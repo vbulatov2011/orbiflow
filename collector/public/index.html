@@ -4595,6 +4595,11 @@
       const paintCtx = diag.lastPaint || null;
       const surfCtx = diag.surface && typeof diag.surface === 'object' ? diag.surface : null;
       const meter = diag.skipMeter ?? ep.skipMeter;
+      const boundary = diag.playBoundary ?? ep.playBoundary;
+      const timing = boundary && boundary.total === ep.skips && Number.isSafeInteger(boundary.atMs)
+        ? boundary.before == null ? ['Skip timing incomplete']
+          : [`${boundary.before} before`, `${boundary.total - boundary.before} at or after`]
+        : null;
       const counter = meter ? [
         `Total since reset ${meter.account}`,
         meter.mode === 'on' ? `Canvas ${meter.canvas ?? 'unknown'}`
@@ -4708,6 +4713,7 @@
           <div class="metric-grid">
             <div class="metric-mini"><div class="m-k">UI &amp; Theme</div><div class="m-v mono" style="font-size:12px;">${esc(uiTabTheme)}</div></div>
             ${counter.length ? `<div class="metric-mini" id="inspector-counter"><div class="m-k">Skip counter at flush</div><div class="m-v mono" style="font-size:12px;">${counter.map(s => esc(s)).join('<br>')}</div><div class="m-k">Timing ends at canvas submission</div></div>` : ''}
+            ${timing ? `<div class="metric-mini" id="inspector-play-skips"><div class="m-k">First Play start · +${boundary.atMs} ms</div><div class="m-v mono" style="font-size:12px;">${timing.map(s => esc(s)).join('<br>')}</div><div class="m-k">Episode skips</div></div>` : ''}
             <div class="metric-mini"><div class="m-k">Render / Visc / Reason</div><div class="m-v mono" style="font-size:12px;">${esc(uiRenderMeta)}</div></div>
             <div class="metric-mini"><div class="m-k">Open Sheets / Modes</div><div class="m-v mono" style="font-size:12px;">${esc(openSheets.length ? openSheets.join(', ') : 'none')}</div></div>
             <div class="metric-mini"><div class="m-k">Came From (prevView)</div><div class="m-v mono" style="font-size:12px;">${esc(prevViewStr)}</div></div>

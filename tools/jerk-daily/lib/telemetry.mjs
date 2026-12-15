@@ -7,6 +7,7 @@
 import { surfaceAliasCounts } from './surface-alias.mjs';
 import { figureCounts } from './figure-checks.mjs';
 import { skipMeterReading } from './skip-meter.mjs';
+import { readPlayBoundary } from './play-boundary.mjs';
 import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, hasLongDrawGap, isUserEpisode, newQuality, producerOf, sessionKey } from './interaction.mjs';
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, isUserEpisode, sessionKey, watched } from './interaction.mjs';
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
@@ -504,6 +505,13 @@ export function sessionKeyOf(sessionId) {
 // the timestamp of their report, never by refresh count. One report can
 // span a boundary, so this partition says nothing about the cause.
 function playBoundary(raw, dur, trim) {
+  const saved = raw.diagnostics?.playBoundary ?? raw.playBoundary;
+  if (raw.diagnostics?.playBoundary != null || saved?.total !== undefined) {
+    const boundary = readPlayBoundary(saved, dur, raw.skips);
+    return boundary?.before != null ? boundary : null;
+  }
+  // Older reports had only the sampled event rows. Use them only when
+  // all skip units and the first recorded start can be placed.
   const validTime = t => Number.isSafeInteger(t) && t >= 0 && t <= dur;
   if (!(dur > 0) || !(raw.skips > 0) || trim?.traceDropped || trim?.skipsDropped) return null;
   if (!Array.isArray(raw.trace)) {

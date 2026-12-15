@@ -957,6 +957,15 @@ test('the two Safari Play reports retain their own timing, counter and detector 
   assert.doesNotMatch(second.why, /visual-stall|7 skips|10369/);
   const equal = ep(20, { ...first, trace: [{ op: 'play', t: 8000, to: 'on' }, { op: 'play', t: 6081, to: 'on' }] });
   assert.equal(equal.playBoundary.before, 4);
+  const measured = { atMs: 6081, before: 4, total: 7 };
+  for (const saved of [{ playBoundary: measured }, { diagnostics: { playBoundary: measured } }]) {
+    const capped = ep(21, { ...first, ...saved, transportTrim: { v: 1, reason: 'request', traceDropped: 2, skipsDropped: 3 },
+      trace: [], skipEvents: events.slice(0, 1) });
+    assert.deepEqual(capped.playBoundary, measured);
+    assert.deepEqual(slim(capped, cfg).playBoundary, measured);
+  }
+  for (const bad of [{ before: null }, { before: -1 }, { before: 8 }, { total: 6 }, { atMs: 16000 }])
+    assert.equal(ep(21, { ...first, diagnostics: { playBoundary: { ...measured, ...bad } } }).playBoundary, undefined);
   for (const patch of [{ skipEvents: events.slice(0, 2) }, { skipEvents: [{ n: 7, tRelMs: 18000 }] },
     { skipEvents: [{ n: 7, tRelMs: null }] }, { skipEvents: [{ tRelMs: 500, refreshes: 7 }] },
     { transportTrim: { v: 1, reason: 'capture', traceDropped: 1 } }, { trace: [{ op: 'play', t: 200, to: 'off' }] }])

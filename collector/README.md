@@ -135,6 +135,17 @@ The original counters remain valid but a replay may be partial. Full JSON carrie
 the episode's `fidelity.ghostFrames`, `ghostSamples` and any `ghostLostDetail` flag.
 Zero samples or lost detail cannot establish a clean interval.
 
+## Skip timing around Play
+
+For an episode with skips and a Play start, `diagnostics.playBoundary`
+records the first start in milliseconds from the episode start (`atMs`),
+the episode skip count (`total`) and the number of skip units timestamped
+strictly earlier (`before`). Compact reads expose it as `playBoundary`.
+The page counts all groups before sampling event detail. A tie is on the
+Play side. If the account reset, a timestamp was unusable or the group
+charges failed to sum to the episode total, `before` is null. A single
+group can span the boundary. These timings cannot establish a cause.
+
 ## Long draw gaps
 
 An episode with frames and a positive `verySlowFrames` count enters Issues

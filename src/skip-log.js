@@ -462,6 +462,7 @@ export function createSkipLogger(deps = {}) {
   // a full gesture trace cannot silently consume an open contact on seal.
   const maxPointerObservations = 16;
   let pointerObservations = 0, traceDropped = 0;
+  let firstPlayMs = null;
   function pushTrace(step) {
     if (!step) return;
     if (step.op === 'pointer-motion') {
@@ -1155,6 +1156,7 @@ export function createSkipLogger(deps = {}) {
   function resetEpisodeWindow(nextHash = '') {
     gestureCapture.splitPointers();
     pointerObservations = traceDropped = 0;
+    firstPlayMs = null;
     deps.resetFidelityWindow?.();
     deps.resetSkipMeterWindow?.();
     deps.resetPresentation?.();
@@ -1294,6 +1296,7 @@ export function createSkipLogger(deps = {}) {
     const syncGenNow = Number.isFinite(st.generation) ? st.generation : null;
     const syncReset = (syncGenNow !== null && lastReportedSyncGen !== null && syncGenNow !== lastReportedSyncGen)
       || totalFrames < lastReportedFrames;
+    const skipReset = syncReset || totalSkips < lastReportedSkips;
     if (syncReset) {
       lastReportedSkips = lastReportedFrames = lastReportedLostRefreshes = lastReportedSlowFrames = 0;
       lastReportedOnsetSkips = lastReportedWebkitBegunLate = 0;
@@ -1645,6 +1648,12 @@ export function createSkipLogger(deps = {}) {
     if (view.surfaceView) diagnostics.surfaceView = view.surfaceView;
     const skipMeter = tryCall(deps.getSkipMeter);
     if (skipMeter) diagnostics.skipMeter = skipMeter;
+    if (firstPlayMs !== null && firstPlayMs <= durationMsNow && deltaSkips > 0) {
+      // The event list is sampled for transport. Use the complete window
+      // here, including groups reported after the frame that started them.
+      diagnostics.playBoundary = { atMs: firstPlayMs, total: deltaSkips,
+        before: skipReset ? null : skipsBeforePlay(newEvents, deltaSkips, firstPlayMs, durationMsNow) };
+    }
     if (view.surfaceView === 'figure' || view.mode === 'surface' || fid?.surfaceAliasQueued > 0) {
       for (const key of ['surfaceAliasQueued', 'surfaceAliasChecks', 'surfaceAliasRisks']) {
         if (Number.isSafeInteger(fid?.[key])) diagnostics[key] = fid[key];
@@ -1924,6 +1933,21 @@ export function createSkipLogger(deps = {}) {
     if (idleTimer === null) scheduleIdleFlush();
   }
 
+  function skipsBeforePlay(events, skips, start, duration) {
+    let before = 0, total = 0;
+    for (const e of events) {
+      if (e?.n === 0) continue;
+      if (!Number.isSafeInteger(e?.n) || e.n < 0 || !Number.isFinite(e.at) || e.at <= 0) return null;
+      // Reject out-of-window timestamps before the trace formatter can
+      // clamp them to zero and turn missing evidence into pre-Play skips.
+      const offset = e.at - (e.at > 1e12 ? episodeStartMs : episodeStartPerfMs);
+      if (offset < 0 || Math.round(offset) > duration) return null;
+      total += e.n;
+      if (Math.round(offset) < start) before += e.n;
+    }
+    return total === skips ? before : null;
+  }
+
   function recordEvent(op, detail = {}) {
     if (!op || typeof op !== 'string') return;
     if (op === 'noop-click') { noteNoopClick(detail); return; }
@@ -1933,7 +1957,10 @@ export function createSkipLogger(deps = {}) {
     if (op === 'play' && detail?.to === 'on') noteInteractionStart('play');
     consecutiveSmoothPeriodic = 0; hasUiEventInEpisode = true;
     const step = formatUiEventStep(op, detail, tNow, episodeStartMs);
-    if (op === 'play' && detail?.to === 'on') gestureCapture.startCamera(op, detail.startedAt, step);
+    if (op === 'play' && detail?.to === 'on') {
+      firstPlayMs ??= step.t; // also when the trace has no slots left
+      gestureCapture.startCamera(op, detail.startedAt, step);
+    }
     recordAction(op); pushTrace(step);
     if (op === 'dead-click') scheduleFlush();
     scheduleIdleFlush();

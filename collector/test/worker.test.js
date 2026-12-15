@@ -5776,6 +5776,24 @@ test('pane fits and signed CSS offsets survive HTTP ingest, narrow queries and a
   }
 });
 
+test('Play split survives compact, full and agent reads only with the correct count and time range', async () => {
+  const now = 1797000000000, { worker, env } = makeTestEnv(now);
+  const episode = { deviceId: 'play-test', app: 'orbiflow', sig: '2*32', chart: 'disc', print: 'jets',
+    frames: 371, skips: 15, durationMs: 6100, pops: 0, primaryAction: 'play' };
+  const split = { atMs: 600, before: 3, total: 15 };
+  const episodes = [{ extra: 'discard' }, { before: null }, { before: 16 }, { total: 14 }, { atMs: 6200 }, { before: '3' }]
+    .map((p, i) => ({ ...episode, diagnostics: { playBoundary: { ...split, ...p } }, ts: now - 1000 * (i + 1) }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) })).json();
+  assert.equal(ids.length, episodes.length);
+  for (const compact of [true, false]) {
+    const rows = (await (await callApi(worker, env, '/api/episodes' + (compact ? '?compact=1' : ''))).json()).episodes;
+    const values = rows.map(row => (compact ? row : row.diagnostics).playBoundary);
+    assert.deepEqual(values, [split, { ...split, before: null }, undefined, undefined, undefined, undefined]);
+  }
+  const md = await (await callApi(worker, env, '/api/episodes/' + ids[0] + '?format=md')).text();
+  assert.match(md, /3 before the first Play start at \+600 ms .*12 at or after/);
+});
+
 test('skip meter distinguishes cumulative account, submitted count and episode skips through compact and full queries', async () => {
   const now = 1797000000000, { worker, env } = makeTestEnv(now);
   const meter = { mode: 'on', account: 35, canvas: 33, writes: 3, maxWaitMs: 112.4, pendingMs: 33 };

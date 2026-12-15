@@ -12545,6 +12545,24 @@ the Jets', "Checked on the page that goes out").
 
 **Waiting for his look** on [642 Jets in M4 iPad Chrome](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593).
 
+## Tue 15 Dec 2026 · keep Play timing across recording limits (Hub #217)
+
+His goal, “fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.”
+See n-1214-102714 and n-1214-103203 above for his words, device and episodes 15616 and 15647.
+The class is Play starting mid-episode. A burst with 13 skip groups in the existing fixture had 14 skips,
+but the first 12 groups could account for only 13. The first Play start can also fall outside the 48 trace slots.
+
+- 0. Checked grouped and delayed events, both clocks, equal timestamps, two starts, both caps and the following episode.
+- 1. The upload, retry, compact and full reads, agent text, inspector and daily reader carry the split.
+- 7. The counters, camera, Play and replay actions are unchanged. An observation cannot start another Play.
+- 8. The page scans the existing event list only when Play started and skips occurred. No new probes, queries or requests.
+- 9. Inspected the tracker card at Pixel 9 and laptop widths in Chromium on the mini.
+- 10. Counted the full event window before sampling. The fixture retains 0 before the first start at +167 ms and 14 at
+  or after. Incomplete timing stays unknown. The old Safari evidence remains six before and one later in 15616.
+- 11. No full gate, M5 evaluation, hardware or Safari run. Device jobs need renewed approval for the daily tool changes.
+
+**Waiting for his look** in [M5 Safari at the first Play start](https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=2.4_0.25_1_a0&print=jets&tc=g1_c2.0.1&v=0_0.1602388402_0.2020290968_3.123526505&z=1.039&dec=0&play=1).
+
 ## Mon 14 Dec 2026, 17:14, follow-up · Pointer motion across reports, n-1214-143224
 
 **Before the checks.** See the 14:32 note and linked episode 16440 above. The first 5,200 ms in a controlled drag on 642 Jets had no pointer trace at flush. On release the next 170 ms got a 5,250 ms drag, starting at zero. Reproduced with a mouse, touch and pen. This is consistent with 16440. There is no evidence that the original contact crossed a flush. Check active movement, a tap, a held pointer without movement, cancellation, a view change, release in the same report and after one or several boundaries, missing pointer type, Pattern and Surface, motion alone and beside replayable actions. Keep the timing of first camera motion on the report that saw it. Never turn a partial observation into a complete gesture for replay.

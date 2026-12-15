@@ -124,6 +124,7 @@ test('a full swipe and tier window in a shared outbox keeps the detector reading
   const [old, saved] = JSON.parse(raw).map(s => JSON.parse(s));
   assert.deepEqual(old, entry('old'));
   assert.equal(saved.diagnostics.transportTrim.reason, 'outbox');
+  assert.deepEqual(saved.diagnostics.playBoundary, { atMs: 167, total: 14, before: 0 });
   for (const [k, v] of Object.entries(coverage)) assert.deepEqual(saved.diagnostics[k], v, k);
   assert.deepEqual(saved.diagnostics.play, ep.diagnostics.play);
   assert.deepEqual(saved.device, ep.device);
@@ -185,6 +186,8 @@ test('timing and visual coverage survive both metadata fallbacks for upload and 
 test('bursts cannot spend the upload or retry budget on repeats before other evidence', async () => {
   const ep = entry('burst');
   ep.diagnostics.transportTrim = { v: 1, reason: 'capture', traceDropped: 3 };
+  ep.diagnostics.playBoundary = { atMs: 640, total: 9, before: 1 };
+  ep.durationMs = 1100;
   ep.anomalies = Array.from({ length: 16 }, (_, t) =>
     ({ kind: 'visual-stall', mode: 'play', t, detail: '雪'.repeat(1490) }));
   ep.anomalyCount = 16;
@@ -208,6 +211,10 @@ test('bursts cannot spend the upload or retry budget on repeats before other evi
   for (const json of [sent[0], JSON.parse(saved)[0]]) {
     const out = JSON.parse(json), trim = out.diagnostics.transportTrim;
     assert.equal(trim.originalBytes, bytes(sealed));
+    const result = normalizeIngestPayload(json);
+    assert.ok(result.ok, result.error);
+    const daily = slim(rowToEpisode(result.items[0].episode, null, { compact: false }), config);
+    assert.deepEqual(daily.playBoundary, ep.diagnostics.playBoundary);
     assert.ok(out.anomalies.length && out.anomalies.length < ep.anomalies.length);
     assert.deepEqual(new Set(out.popEvents.map(p => p.kind)), new Set(ep.popEvents.map(p => p.kind)));
     for (const step of [ep.trace[0], ep.trace.at(-5), ...ep.trace.slice(-3)])

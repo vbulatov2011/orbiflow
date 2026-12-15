@@ -114,8 +114,11 @@ disk, not from the worker, whose daily read budget other sessions share.
     alerts. An explicit pop, figure loss or label jump keeps its own detectors. `playHold` retains
     the longest measured hold in the available samples. `playBoundary` gives the first recorded
     Play start (`atMs`) and the number of skip units reported strictly before it (`before`).
-    Omit this split when trace or skip rows were dropped, timestamps are unusable or the event
-    charges do not sum to the recorded skip total. Timing alone cannot assign a cause.
+    New recordings include `total` and count the full window before sampling either list.
+    Only use the split if the total agrees with the episode and the time and counts are valid.
+    A null `before` means the page could not account for every group. Never infer it from the
+    remaining detail. For older recordings, require complete trace and skip rows, usable
+    timestamps and charges summing to the recorded skip total. Timing alone cannot assign a cause.
 - `viewKey(ep) -> string`: `"<sig> · <print> · <chart>"`, missing parts left out (`"23∞ · chain · disc"`).
 - `annotateAttended(slimEpisodes, config) -> the same array`, with `ep.attended` and `ep.hand` set.
   - Attended means a hand action in the episode, or in an episode of the same page session that ended less than 60

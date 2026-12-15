@@ -3,6 +3,7 @@
 import { surfaceAliasCounts, describeAliasCrops } from '../../tools/jerk-daily/lib/surface-alias.mjs';
 import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
 import { skipMeterReading, describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
+import { readPlayBoundary } from '../../tools/jerk-daily/lib/play-boundary.mjs';
 import { describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
   DEFAULT_LIMIT,
@@ -249,6 +250,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%ViewportFits"%' OR diagnostics_json LIKE '%"surfaceAliasQueued"%'
          OR diagnostics_json LIKE '%"copyChecks"%' OR diagnostics_json LIKE '%"layoutChecks"%'
          OR diagnostics_json LIKE '%"skipMeter"%' OR diagnostics_json LIKE '%"zoomRange"%'
+         OR diagnostics_json LIKE '%"playBoundary"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -290,7 +292,8 @@ export const COMPACT_EPISODE_SELECT = `
            '$.layoutChecks',
            '$.figureChecks',
            '$.skipMeter',
-           '$.zoomRange'
+           '$.zoomRange',
+           '$.playBoundary'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -575,6 +578,8 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (skipMeter) base.skipMeter = skipMeter;
         // The final zoom alone cannot qualify a nearby fixed-camera reading.
         const zr = d[36];
+        const playBoundary = readPlayBoundary(d[37], durationMs, base.skips);
+        if (playBoundary) base.playBoundary = playBoundary;
         if (['jets', 'fluid'].includes(base.print) && Number.isFinite(zr?.min) &&
             Number.isFinite(zr?.max) && zr.min !== zr.max) base.jetsZoomChanged = true;
       }
@@ -914,6 +919,7 @@ export function formatEpisodeMarkdown(ep) {
     `- **View:** sig=\`${ep.sig || '-'}\`, kind=\`${ep.kind || '-'}\`, print=\`${ep.print || '-'}\`, chart=\`${ep.chart || '-'}\`, mode=\`${ep.mode || '-'}\`, jetsLook=\`${ep.jetsLook || '-'}\`, zoom=${ep.zoom}, tier=${tierLabel}, toy=${ep.toy ? 1 : 0}, decomposing=${ep.decomposing ? 1 : 0}, playing=${ep.playing ? 1 : 0}`,
     ...(ep.markFace ? [`- **Calculated top bar** · \`${ep.markFace}\``] : []),
     ...(ep.diagnostics?.skipMeter ? [`- **Counter at flush** · ${describeSkipMeter(ep.diagnostics.skipMeter)}. Counts accumulate since reset. Canvas timing ends at text submission. Display timing is separate.`] : []),
+    ...(ep.diagnostics?.playBoundary?.before != null ? [`- **Skip reports** · ${ep.diagnostics.playBoundary.before} before the first Play start at +${ep.diagnostics.playBoundary.atMs} ms · ${ep.skips - ep.diagnostics.playBoundary.before} at or after. Timing alone cannot establish a cause.`] : []),
     ...(ep.trace || []).filter(s => s.op === 'pointer-motion').map(s =>
       `- **Partial pointer motion** (no replay) · t+${s.t} ms · ${s.ptr || 'unknown pointer'} ${s.kind} on ${s.target} · ${s.events} move${s.events === 1 ? '' : 's'} over ${s.dt} ms` +
       (s.ms != null ? ` · first move to dispatch ${s.ms} ms` : '') +
