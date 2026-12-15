@@ -17,7 +17,7 @@
 // the Intel and never copied here): dictation garbles names ("Finchel Nielsen", "client disk" = Klein disc, "freeze
 // groups" = frieze groups, "star" = ∗, "infinity" = ∞), and one note often mixes a complaint, a wish and a question.
 import { describeAliasCrops } from './surface-alias.mjs';
-import { describeCutBands } from './cut-bands.mjs';
+import { describeCutBands, matchesCutSelection } from './cut-bands.mjs';
 import { describeSkipMeter } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { slimPresentation } from './presentation.mjs';
@@ -26,7 +26,7 @@ import { addDays, dayBounds, expandHome, pacific, zonedMs } from './day.mjs';
 import * as telemetry from './telemetry.mjs';
 import { primaryPage } from './pages.mjs';
 import { panHint, panCheck, matchesPan, strongestPanAlert } from './pan-drift.mjs';
-import { param, sameSurface, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
+import { param, sameSurface, surfaceGroup, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
 import { dyeExtras, jetRates } from './jet-motion.mjs';
 import { generatorReading } from './generator-marks.mjs';
 import { backgroundReading } from './jets-background.mjs';
@@ -1444,6 +1444,15 @@ export function jetReadingVisible(e) {
     (e.reason !== 'idle' || telemetry.hasHand(e));
 }
 
+// A final URL can hide a slider change and a return to the starting
+// viscosity. A fixed camera alone cannot rule out mixed settings.
+export function sameDyeSettings(original, sample) {
+  return original?.zoom > 0 && sample.zoom === original.zoom && sample.jetsLook === original.jetsLook &&
+    [original, sample].every(e => !e.jetsZoomChanged && e.act !== 'visc' && !e.acts?.includes('visc')) &&
+    param(sample.url, 'visc') === param(original.url, 'visc') &&
+    (!original.jetMotion || sample.jetMotion?.solver === original.jetMotion.solver);
+}
+
 // Keep the selected gesture as the replay. "Scrolling is fast" can pick a wheel
 // episode with no fixed-camera pair. Only supply a separate nearby observation
 // from that tab, without borrowing its clocks, alerts or verdict.
@@ -1459,11 +1468,9 @@ function jetReadings(best, onView, c, ts) {
   const nearby = onView.filter(e => {
     const m = e.jetMotion;
     return e.id != null && e.id !== best.id && jetReadingVisible(e) && e.sess === best.sess &&
-      e.devId === best.devId && e.app === best.app && e.host === best.host && best.zoom > 0 && e.zoom === best.zoom &&
-      !best.jetsZoomChanged && !e.jetsZoomChanged && e.jetsLook === best.jetsLook &&
-      param(e.url, 'visc') === param(best.url, 'visc') &&
+      e.devId === best.devId && e.app === best.app && e.host === best.host && sameDyeSettings(best, e) &&
       Math.abs(e.ts - ts) <= 30_000 && Math.abs(e.ts - best.ts) <= 30_000 &&
-      m?.fixedFrames > 0 && m.solver !== 'mixed' && (!motion || m.solver === motion.solver) &&
+      m?.fixedFrames > 0 && m.solver !== 'mixed' &&
       m.patches >= 3 * m.pairs && m.patches <= 16 * m.pairs && m.observedMs <= m.wallMs && jetRates(m).dye != null;
   }).sort((a, b) => Math.abs(a.ts - ts) - Math.abs(b.ts - ts))[0];
   if (nearby) {
@@ -1762,7 +1769,13 @@ function compareVisual(key, pool, ctx) {
   const { config, name, vis, dev, devKey } = ctx;
   const fam = FAMILIES_WITH_GRADE[key];
   const W = (prep(config).before + prep(config).after) / MIN;
-  const n = round1(sumOf(pool, (e) => firings(e, fam)));
+  // The same cut can highlight handle ends and other joins. As in the
+  // return check, only a measured handle end can confirm a named handle.
+  const handle = key === 'cutBand' && ctx.cutHandle;
+  const cut = handle && param(ctx.best?.url, 's');
+  const matching = handle ? pool.filter(e => visibleReading(e) && surfaceGroup(e) === 'cut' &&
+    e.cutBands?.jaggedEnds > 0 && matchesCutSelection(e, cut, param(e.url, 's'))) : pool;
+  const n = round1(sumOf(matching, (e) => firings(e, fam)));
   const selected = ctx.readings?.blur && (key === 'blur' || key === 'grade');
   if (selected && !pool.length) return { caught: 'no', text: 'No visible frame for the sharpness comparison' };
   const where = selected ? `episode ${ctx.best.id}` : `the ${W} minutes around the note`;
@@ -1772,7 +1785,7 @@ function compareVisual(key, pool, ctx) {
   const anyway = known ? `; a ${fam.noun} fires in ${pct(base.share)} of ${W}-minute windows on ${name} anyway` : '';
   let caught = 'no', text;
   if (n > 0) {
-    const fired = `${firedText(pool, fam)} in ${where}`;
+    const fired = `${firedText(matching, fam)} in ${where}`;
     if (!known) { caught = 'partly'; text = `${fired} (too few windows on ${name} to know its usual rate)`; }
     else if (n > p75 && key !== 'grade') { caught = 'yes'; text = `${fired}: ${fmtNum(n)}, more than ${name}'s 75th percentile of ${fmtNum(p75)}${anyway}`; }
     // the worst grade of an episode is weak evidence however often it fell (visual-quality.md §4): partly at most
@@ -1799,7 +1812,11 @@ function compareVisual(key, pool, ctx) {
     const missing = missingEvidence(key === 'clip' ? ctx.devEps : pool, fam, key);
     const probes = key === 'blank' && blankReadings(pool, ctx);
     if (probes) return { caught: probes.caught, text: probes.text + missing };
-    text = missing ? `no matching ${fam.noun} in the retained details${missing}`
+    const warning = handle && pool.find(e => settledAlert(e, key));
+    if (warning) {
+      text = 'no confirmed jagged handle end for the selected cut' + missing +
+        `. The cut-band warning in episode ${warning.id} does not establish a fault on this handle`;
+    } else text = missing ? `no matching ${fam.noun} in the retained details${missing}`
       : `no ${fam.noun} fired in ${where}${known ? ` (one fires in ${pct(base.share)} of ${W}-minute windows on ${name})` : ''}`;
   }
   if (key === 'clip' && !n) {
@@ -1813,7 +1830,7 @@ function compareVisual(key, pool, ctx) {
       : '. No confirmed viewport fit for that pane in the selected episode.';
   }
   if (key === 'cutBand') {
-    const e = ctx.best;
+    const e = handle && n && !matching.includes(ctx.best) ? matching[0] : ctx.best;
     if (e?.cutBands && visibleReading(e) && !e.surfaceMixed)
       text += `. Episode ${e.id} · ${describeCutBands(e.cutBands)}. This samples the settled mesh only.`;
     else if (!n) text += '. No measured inner join in the selected episode.';
@@ -2718,7 +2735,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const name = devName(dev, best, config);
     const devKey = dev.startsWith('other:') ? 'other' : dev;
     const judged = pointer && primary && ['drag', 'wheel'].includes(best.act) ? { ...c, actHint: best.act } : c;
-    const verdict0 = judge(judged, { ...ctx0, best, devEps: evidence, readings, dev, devKey, name, t: n.ts, tentative: !!tentative });
+    const cutHandle = c.settled.includes('cutBand') && /\bhandles?\b/i.test(n.text);
+    const verdict0 = judge(judged, { ...ctx0, best, devEps: evidence, readings, dev, devKey, name, t: n.ts, tentative: !!tentative, cutHandle });
     if (best.surfaceMixed) {
       if (verdict0.caught === 'yes') verdict0.caught = 'partly';
       verdict0.why = 'Multiple Surface drawings in this recording. The measurements cannot identify which one. ' + verdict0.why;

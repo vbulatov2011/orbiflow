@@ -634,6 +634,7 @@ function returnLoads(visits, followUp, measurement) {
   if (measurement) for (const m of [measurement, ...(measurement.also ?? [])]) {
     ids.add(m.episodeId);
     ids.add(m.comparison?.episodeId);
+    ids.add(m.longestWait?.episodeId);
     ids.add(m.responseOnly?.episodeId);
   }
   const loads = [];

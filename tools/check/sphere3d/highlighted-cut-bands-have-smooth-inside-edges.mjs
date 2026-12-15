@@ -131,7 +131,7 @@ section('his note of Mon 14 Dec 2026, 13:15 (n-1214-131537): highlighted cut ban
 
   ok(
     themeChecks.every((t) => t.main.cutBand?.handleEnds === 2 && t.main.cutBand.jagged === 0 && t.main.jagged === 0
-      && t.main.reported?.handleEnds === 2 && t.main.reported.jagged === 0
+      && t.main.reported?.handleEnds === 2 && t.main.reported.jagged === 0 && t.main.reported.selection === 'aA'
       && t.zoomed.cutBand?.handleEnds > 0 && t.zoomed.cutBand.jagged === 0 && t.zoomed.jagged === 0
       && t.main.mesh.nonFiniteVerts === 0 && t.main.mesh.glErr === 0),
     'o** cut handle highlighted (1x and 2.5x, dark and light) reports zero cut-band-jagged anomalies',

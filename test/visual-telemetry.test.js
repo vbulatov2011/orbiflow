@@ -137,8 +137,8 @@ test('incomplete skip accounting cannot manufacture a split from fewer or clampe
 
 test('settled cut observations retain one whole sample, including warnings, then reset on seal', () => {
   const { tracker, logger, tick } = visit({ mode: 'surface', decomposing: true });
-  const smooth = { checked: 3, handleEnds: 2, jagged: 0, jaggedEnds: 0, maxPx: 0 };
-  const teeth = { checked: 1, handleEnds: 1, jagged: 1, jaggedEnds: 1, maxPx: 0.37 };
+  const smooth = { checked: 3, handleEnds: 2, jagged: 0, jaggedEnds: 0, maxPx: 0, selection: '01' };
+  const teeth = { checked: 1, handleEnds: 1, jagged: 1, jaggedEnds: 1, maxPx: 0.37, selection: 'aA' };
   try {
     for (const samples of [[smooth], [teeth, smooth], [smooth, teeth], []]) {
       for (const sample of samples) { tick(250); tracker.observeCutBands(sample); }

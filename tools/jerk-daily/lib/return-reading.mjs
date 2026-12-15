@@ -3,7 +3,7 @@
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
   artifactAlert, classify, figureComparisons, figureCompared, figureReading, firedText, handleAlert, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
-  barGrade, matchingPops, missingEvidence, recordedTurn, visibleReading, VISUAL_FAMILIES,
+  barGrade, matchingPops, missingEvidence, recordedTurn, sameDyeSettings, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
 import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
 import { panReading } from './pan-drift.mjs';
@@ -12,7 +12,7 @@ import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter } from './skip-meter.mjs';
 import { describeAliasCrops } from './surface-alias.mjs';
 import { param, surfaceOf, surfaceGroup } from './surface-view.mjs';
-import { describeCutBands } from './cut-bands.mjs';
+import { describeCutBands, matchesCutSelection } from './cut-bands.mjs';
 import { generatorReading } from './generator-marks.mjs';
 import { hasLongDrawGap } from './interaction.mjs';
 import { LIFECYCLE_JERK_ANOMALIES } from './baselines.mjs';
@@ -147,9 +147,7 @@ function* probesFor(n, original, gesture) {
     read(e) {
       const m = e.jetMotion;
       if (!jetReadingVisible(e) || !hasJetMeasurements(m) || !(m.fixedFrames > 0) ||
-          e.jetsZoomChanged || original?.jetsZoomChanged || !(original?.zoom > 0) || e.zoom !== original.zoom ||
-          e.jetsLook !== original.jetsLook || param(e.url, 'visc') !== param(original.url, 'visc') ||
-          (original.jetMotion && m.solver !== original.jetMotion.solver)) return;
+          !sameDyeSettings(original, e)) return;
       const { dye, parent, zoom } = jetRates(m);
       return { detail: `${m.solver} · ${parent} simulated s/s` + (zoom == null ? '' : ` · zoom solver ${zoom} simulated s/s`) +
         ` · dye ${dye} CSS px/s over ${m.observedMs} ms` + dyeDetails(m) + '. Compare settings and a reference speed' };
@@ -166,7 +164,7 @@ function* probesFor(n, original, gesture) {
       read(e) {
         const b = e.cutBands;
         if (!b?.checked || surfaceGroup(e) !== 'cut' || (handle && !b.handleEnds) ||
-            (cut != null && param(e.url, 's') !== cut)) return;
+            !matchesCutSelection(e, cut, param(e.url, 's'))) return;
         return { detail: describeCutBands(b) + '. One settled mesh sample',
           signal: (handle ? b.jaggedEnds : b.jagged) > 0 };
       },
@@ -235,8 +233,10 @@ function* probesFor(n, original, gesture) {
   const counter = (has('skips') || play) && (n.meterMissedClaim || has('missed-by-meter'));
   if (counter) yield {
     label: 'visible skip counter',
+    wait: e => Math.max(e.skipMeter.maxWaitMs ?? 0, e.skipMeter.pendingMs ?? 0),
     read(e) {
       const m = e.skipMeter;
+      if (m?.pendingFromEarlier || (m?.carriedWaitMs != null && !m.writes && m.pendingMs == null)) return;
       if (m?.mode === 'on' && (m.canvas != null || m.pendingMs != null))
         return { detail: describeSkipMeter({ ...m, carriedWaitMs: undefined }) + '. Canvas submission does not establish display time',
           signal: m.pendingMs > 0 || (m.canvas != null && m.canvas < m.account) };
@@ -246,14 +246,26 @@ function* probesFor(n, original, gesture) {
     // A final bar refresh can run after the last scene frame. It does
     // not establish a matching gesture in this or the earlier window.
     label: 'counter submission across recordings', optional: true, settled: true, independent: true,
+    wait: e => e.skipMeter.carriedWaitMs,
     read(e) {
       const wait = e.skipMeter?.carriedWaitMs;
       if (wait != null) return { detail: `wait began earlier and ended here after ${wait} ms total. ` +
         'CPU pressure describes only the receiving window. Gesture and display time unknown' };
     },
   };
+  if (counter) yield {
+    label: 'pending counter update from an earlier recording', optional: true, settled: true, independent: true,
+    wait: e => e.skipMeter.pendingMs,
+    read(e) {
+      const m = e.skipMeter;
+      if (m?.pendingFromEarlier && m.pendingMs != null) return {
+        detail: `already pending for at least ${m.pendingMs} ms. CPU pressure describes only the receiving window. Gesture unknown`,
+      };
+    },
+  };
   if (play) yield {
     label: 'Play timing',
+    wait: e => e.playHold?.durationMs,
     read(e) {
       const camera = playEvidence(e);
       const parts = camera ? [camera.text] : [];
@@ -267,6 +279,7 @@ function* probesFor(n, original, gesture) {
   const input = gesture?.input;
   if (input && has('slow')) yield {
     label: input + ' drag timing', input,
+    wait: e => e.dragSubmitMs[input],
     read(e) {
       const ms = e.dragSubmitMs?.[input];
       if (Number.isFinite(ms)) return { detail: `longest wait to submit the first changed picture ${ms} ms` };
@@ -298,6 +311,7 @@ function* probesFor(n, original, gesture) {
   };
   yield {
     label: 'page draw intervals', optional: true,
+    wait: e => e.intMax,
     read(e) {
       if (has('cold-start') || e.anom?.some(k => LIFECYCLE_JERK_ANOMALIES.has(k))) return;
       const parts = [];
@@ -325,7 +339,7 @@ export function returnMeasurement(n, original, returns, gesture) {
 function selectReading(probe, returns, gesture) {
   // A quieter visit is useful context. It cannot replace an observed
   // warning, even if the warning came with high or unknown CPU pressure.
-  let signal, sample, responseOnly;
+  let signal, sample, responseOnly, peak;
   for (const e of returns) {
     if (e.id == null || !visibleReading(e) || (!(e.frames > 0) && !(probe.settled && e.frames === 0)) || e.surfaceMixed) continue;
     // A submission may outlive its input. Keep its own episode and CPU
@@ -339,13 +353,21 @@ function selectReading(probe, returns, gesture) {
     if (!reading) continue;
     const load = loadGroup(e.loadContext);
     const row = { episodeId: e.id, build: e.build, detail: reading.detail, load };
+    // Keep the ordinary comparison and the longest observed wait for
+    // this specific measurement. Duration alone never creates a warning.
+    const wait = probe.wait?.(e);
+    const candidate = { row, ms: Number.isFinite(wait) && wait > 0 ? wait : 0 };
+    if (candidate.ms > (peak?.ms ?? 0)) peak = candidate;
     if (reading.signal) {
-      if (!signal || load === 'lower') signal = row;
-      if (load === 'lower') break;
-    } else if (!sample || (sample.load !== 'lower' && load === 'lower')) sample = row;
+      if (!signal || (signal.row.load !== 'lower' && load === 'lower')) signal = candidate;
+      if (!probe.wait && load === 'lower') break;
+    } else if (!sample || (sample.row.load !== 'lower' && load === 'lower')) sample = candidate;
   }
   if (probe.optional && !signal && !sample) return null;
-  const comparison = signal && signal.load !== 'lower' && sample?.load === 'lower' ? sample : null;
-  return { label: probe.label, episodeId: null, ...(signal ?? sample), ...(comparison && { comparison }),
+  const selected = signal ?? sample;
+  const comparison = signal && signal.row.load !== 'lower' && sample?.row.load === 'lower' ? sample : null;
+  const longer = peak && peak.ms > Math.max(selected.ms, comparison?.ms ?? 0);
+  return { label: probe.label, episodeId: null, ...selected?.row, ...(comparison && { comparison: comparison.row }),
+    ...(longer && { longestWait: peak.row }),
     ...(responseOnly && { responseOnly }) };
 }

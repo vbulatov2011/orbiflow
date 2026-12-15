@@ -287,7 +287,8 @@ export function createPageFidelity(deps) {
     const stage = getStage();
     // Highlight joins are measurable in cut views where the outer handle
     // silhouette is deliberately unavailable.
-    fidelity.observeCutBands(stage?.cutBandInfo?.());
+    const bands = stage?.cutBandInfo?.();
+    if (bands) fidelity.observeCutBands({ ...bands, selection: deps.getCutSelection?.(stage.deco?.selected) ?? null });
     const sample = stage?.handleStats?.();
     if (!sample) return;
     handleSample = { stage, model: getModel(), sample };

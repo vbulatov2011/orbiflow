@@ -14,6 +14,7 @@ import {
 import { isForPage } from '../../lib/notes-telemetry.mjs';
 import { caughtJerk } from '../lib/baselines.mjs';
 import { jetNoteEvidence } from '../lib/jet-motion.mjs';
+import { slim } from '../lib/telemetry.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(readFileSync(join(ROOT, 'config.json'), 'utf8')); // public config only, never ~/.config
@@ -182,6 +183,15 @@ test('a fast wheel keeps the replay while a nearby fixed camera supplies separat
   assert.deepEqual(scaled.nearbyDye, { ...n.nearbyDye, ...extra });
   assert.match(jetNoteEvidence(scaled).at(-1), /Nearby episode 12.*2\.5% of the pane’s short edge per second.*12\/14 dye reads/);
   assert.equal(join1(text, [{ ...wheel, jetsZoomChanged: true }, still]).nearbyDye, undefined);
+  // Compact recordings can retain the same final URL after tuning viscosity.
+  for (const raw of [{ primaryAction: 'visc' }, { primaryAction: 'ambient', actions: ['drag', 'visc'] }]) {
+    const { act, acts } = slim(raw, config);
+    assert.equal(joined({ ...still, act, acts }).nearbyDye, undefined);
+  }
+  const tuned = join1(text, [{ ...wheel, acts: ['wheel', 'visc'] }, still]);
+  assert.equal(tuned.episodeId, wheel.id);
+  assert.deepEqual(tuned.jetMotion, wheel.jetMotion);
+  assert.equal(tuned.nearbyDye, undefined);
   for (const patch of [{ sess: '' }, { sess: 'elsewhere' }, { browser: 'Safari' }, { devId: 'other' },
     { jetsLook: 'fill' }, { jetsZoomChanged: true }, { url: '#k=x&visc=1' }, { zoom: null },
     { sig: '532' }, { zoom: 2 }, { build: 'old' }, { ts: T(11, 59, 28) }, { ts: T(12, 0, 22) },

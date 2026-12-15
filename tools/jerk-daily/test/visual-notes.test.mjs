@@ -355,7 +355,7 @@ test('counter delay is measured on the selected episode and does not certify dis
   const recorded = ep(11, { skips: 4, diagnostics: { skipMeter: { ...m, raw: 'discard' } } });
   assert.deepEqual(recorded.skipMeter, m);
   const n = join(words, [recorded]);
-  assert.match(n.why, /skip total 22 · canvas 19 · pending 74 ms · 3 counter updates, longest wait 121 ms/);
+  assert.match(n.why, /skip total 22 · canvas 19 · pending 74 ms · 3 counter updates, longest completed wait 121 ms/);
   assert.equal(n.caught, 'no');
   assert.doesNotMatch(join(words, [ep(12, { markFace: '6 skips' })]).why, /canvas/);
   assert.doesNotMatch(join(words, [{ ...recorded, hidden: true }]).why, /canvas 19/);
@@ -657,6 +657,51 @@ test('cut edges, feature names and moving surfaces require their own evidence', 
   assert.match(partial.why, /aliasing risk/);
   assert.equal(joinAt('The letters are jagged.', [cut]).caught, 'no');
   assert.equal(joinAt('There is moiré on a flat pattern.', [risk]).caught, 'no');
+});
+
+test('a named Cut handle requires a jagged handle end on the selected cut', () => {
+  const baseline = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  const named = 'When I highlight the handle, the yellow band marking the cut is jagged on the inside edge.';
+  const generic = 'The yellow band marking the cut is jagged on the inside edge.';
+  const check = (text, ...rows) => join(text, rows, { visualBaselines: baseline });
+  const view = { primaryAction: 'cut', sig: 'o**', print: 'chain', mode: 'surface', decomposing: true,
+    sessionId: 'test-cut', urlHash: 'k=o**&print=chain&s=aA&tab=surface' };
+  const warning = [{ kind: 'cut-band-jagged' }];
+  const otherJoins = { checked: 4, jagged: 2, handleEnds: 2, jaggedEnds: 0, maxPx: 0.37 };
+  const handle = { ...otherJoins, jaggedEnds: 2 };
+  for (const frames of [0, 60]) for (const anomalies of [[], warning]) {
+    const sample = cutBands => ep(18, { ...view, frames, anomalies, diagnostics: { cutBands } });
+    const other = sample(otherJoins);
+    assert.equal(check(generic, other).caught, 'yes');
+    const miss = check(named, other);
+    assert.equal(miss.caught, 'no');
+    assert.match(miss.why, /cut-band warning in episode 18.*handle ends 0\/2/);
+    const unchecked = check(named, sample({ ...otherJoins, handleEnds: 0 }));
+    assert.equal(unchecked.caught, 'no');
+    assert.match(unchecked.why, /no handle ends checked/);
+    const hit = check(named, sample(handle));
+    assert.equal(hit.caught, 'yes');
+    assert.match(hit.why, /cut-band-jagged in 1 episode.*handle ends 2\/2/);
+  }
+  const legacy = ep(19, { ...view, anomalies: warning });
+  assert.equal(check(generic, legacy).caught, 'yes');
+  const unknown = check(named, legacy);
+  assert.equal(unknown.caught, 'no');
+  assert.match(unknown.why, /cut-band warning in episode 19.*No measured inner join/);
+
+  // A matching settled sample can arrive after the selected gesture.
+  const gesture = ep(20, view);
+  const late = ep(21, { ...view, ts: ts + 1000, frames: 0, primaryAction: 'ambient', cutBands: handle });
+  const result = check(named, gesture, late);
+  assert.equal(result.episodeId, 20);
+  assert.equal(result.caught, 'yes');
+  assert.match(result.why, /Episode 21 .*handle ends 2\/2/);
+  assert.equal(check(named, gesture, { ...late, url: 'k=o**&print=chain&s=bB&tab=surface' }).caught, 'no');
+  for (const selection of ['bB', null])
+    assert.equal(check(named, gesture, { ...late, cutBands: { ...handle, selection } }).caught, 'no');
+  const earlier = { ...late, url: 's=bB', cutBands: { ...handle, selection: 'aA' } };
+  assert.equal(check(named, gesture, earlier).caught, 'yes');
+  assert.match(check(named, gesture, earlier).why, /sampled s=aA/);
 });
 
 test('upper-outline coverage belongs to the selected turn and requires a completed GPU read', () => {

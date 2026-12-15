@@ -6014,8 +6014,9 @@ test('visual measurements survive alert cooldown in Issues, recent replays and b
 test('cut joins keep measured zeros and handle coverage together in detail, compact and agent reads', async () => {
   const now = 1797000000000, { worker, env } = makeTestEnv(now);
   const clean = { checked: 3, jagged: 0, handleEnds: 2, jaggedEnds: 0, maxPx: 0 };
-  const bad = { ...clean, jagged: 2, jaggedEnds: 1, maxPx: 0.37 };
-  const episodes = [{ ...clean, extra: 'discard' }, bad, { ...clean, checked: 0 }, { ...bad, handleEnds: 3 },
+  const bad = { ...clean, jagged: 2, jaggedEnds: 1, maxPx: 0.37, selection: 'aA' };
+  const episodes = [{ ...clean, extra: 'discard' }, bad, { ...clean, selection: '01' },
+    ...[null, 'abc', 'a&', 1, ''].map(selection => ({ ...clean, selection })), { ...clean, checked: 0 }, { ...bad, handleEnds: 3 },
     { ...bad, jaggedEnds: 3 }, { ...bad, maxPx: -1 }, { ...bad, jagged: 1.5 }, { ...bad, handleEnds: '2' }, null]
     .map((cutBands, i) => ({ deviceId: 'cut-test', app: 'orbiflow', sig: 'o**', chart: 'disc', print: 'chain',
       mode: 'surface', decomposing: true, frames: 47, skips: 0, pops: 0, diagnostics: { cutBands }, ts: now - 1000 * (i + 1) }));
@@ -6024,10 +6025,11 @@ test('cut joins keep measured zeros and handle coverage together in detail, comp
   for (const compact of [true, false]) {
     const rows = (await (await callApi(worker, env, '/api/episodes' + (compact ? '?compact=1' : ''))).json()).episodes;
     const values = rows.map(row => (compact ? row : row.diagnostics).cutBands);
-    assert.deepEqual(values, [clean, bad, ...Array(7).fill(undefined)]);
+    assert.deepEqual(values, [clean, bad, { ...clean, selection: '01' },
+      ...Array(5).fill({ ...clean, selection: null }), ...Array(7).fill(undefined)]);
   }
   const md = await (await callApi(worker, env, '/api/episodes/' + ids[1] + '?format=md')).text();
-  assert.match(md, /2\/3 checked .*handle ends 1\/2 .*peak 0.37 CSS px/);
+  assert.match(md, /2\/3 checked .*handle ends 1\/2 .*peak 0.37 CSS px.*sampled s=aA/);
 });
 
 test('Play split survives compact, full and agent reads only with the correct count and time range', async () => {
@@ -6072,7 +6074,7 @@ test('skip meter distinguishes cumulative account, submitted count and episode s
   const md = await (await callApi(worker, env, '/api/episodes/' + ids[0] + '?format=md')).text();
   assert.match(md, /Calculated top bar.*35 skips/);
   assert.match(md, /earlier recording submitted after 145 ms total/);
-  assert.match(md, /skip total 35 · canvas 33 · pending 33 ms · 3 counter updates, longest wait 112.4 ms/);
+  assert.match(md, /skip total 35 · canvas 33 · pending 33 ms · 3 counter updates, longest completed wait 112.4 ms/);
 });
 
 test('compact figure coverage keeps layout checks with reused walks and rejects impossible comparisons', async () => {

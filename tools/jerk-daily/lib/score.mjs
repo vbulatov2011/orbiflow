@@ -1384,9 +1384,11 @@ function describeReading(m, pressure) {
   const separate = s ? ` In episode ${s.episodeId} on ${s.build} (${pressure(s)}), Orbiflow submitted a changed frame` +
     ` ${s.ms} ms after ${s.input} input. The trace shows no new movement on that contact. The gesture and display time are unknown.` : '';
   if (m.episodeId == null) return `No matching return measurement for ${m.label} yet.${separate}`;
+  const w = m.longestWait;
+  const peak = w ? ` Longest observed interval in episode ${w.episodeId} on ${w.build} (${pressure(w)}) · ${w.detail}.` : '';
   const c = m.comparison;
   const other = c ? ` Compare episode ${c.episodeId} on ${c.build} (${pressure(c)}) · ${c.detail}.` : '';
-  return `Return measurement for ${m.label} in episode ${m.episodeId} on ${m.build} (${pressure(m)}) · ${m.detail}.${other}${separate}`;
+  return `Return measurement for ${m.label} in episode ${m.episodeId} on ${m.build} (${pressure(m)}) · ${m.detail}.${other}${peak}${separate}`;
 }
 
 export function returnReading(r, separator = ' ') {

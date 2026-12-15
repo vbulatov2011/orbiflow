@@ -4722,6 +4722,7 @@
         `${bands.jagged}/${bands.checked} sampled joins`,
         bands.handleEnds ? `${bands.jaggedEnds}/${bands.handleEnds} handle ends` : 'No handle ends checked',
         `Peak ${bands.maxPx} CSS px`,
+        ...(bands.selection === null ? ['Selection unknown'] : bands.selection ? ['Sampled s=' + bands.selection] : []),
       ] : null;
       const timing = boundary && boundary.total === ep.skips && Number.isSafeInteger(boundary.atMs)
         ? boundary.before == null ? ['Skip timing incomplete']

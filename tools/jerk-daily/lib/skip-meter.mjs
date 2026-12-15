@@ -25,7 +25,7 @@ export function describeSkipMeter(m) {
   if (m.mode === 'on') parts.push(`canvas ${m.canvas ?? 'unknown'}`);
   else parts.push(m.mode === 'fullscreen' ? 'bar hidden in full screen' : `bar ${m.mode}`);
   if (m.pendingMs != null) parts.push(`pending ${m.pendingMs} ms` + (m.pendingFromEarlier ? ' since an earlier recording' : ''));
-  if (m.writes) parts.push(`${m.writes} counter update${m.writes === 1 ? '' : 's'}, longest wait ${m.maxWaitMs} ms`);
+  if (m.writes) parts.push(`${m.writes} counter update${m.writes === 1 ? '' : 's'}, longest completed wait ${m.maxWaitMs} ms`);
   if (m.carriedWaitMs != null) parts.push(`update from an earlier recording submitted after ${m.carriedWaitMs} ms total`);
   return parts.join(' · ');
 }

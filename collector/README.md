@@ -209,6 +209,11 @@ Zero samples or lost detail cannot establish a clean interval.
 it as `cutBands`. `checked` counts visible ball-to-neck joins with three or more
 resolvable sectors. `jagged` counts joins with at least three teeth reaching
 half a device pixel. `handleEnds` and `jaggedEnds` are the handle subset.
+`selection` holds the one or two address tokens highlighted at that sample,
+including leading zeros. A null selection means the mesh could not be
+matched to the current selection. Older samples omit the field. The final
+address may show a different selection. A generic overlap warning alone
+cannot confirm a fault at the end of a particular handle.
 `maxPx` is the peak projected overlap in CSS pixels. Repeated samples never add
 to the number of bands. A missing sample tells us nothing about smoothness.
 The detector does not check the outer edge, waist, antialiasing or every pixel.

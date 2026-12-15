@@ -18359,3 +18359,35 @@ missing generator marks. It cannot prove a particular pixel disappeared.
   not be reached there. Nightly device approval remains unchanged.
 
 **Waiting for his look** on M5 Chrome, [∗238 Jets with Time and Color](https://yaroslavvb.github.io/orbiflow/#k=*238&p=k0-k1-k2&c=&print=jets&visc=1&tc=g1_c2.1.0_t4.2.0&v=0_2.9183771042_0.7114181495_-1.2905042803&eye=-0.511_0.374_1_2.406).
+
+## Tue 15 Dec 2026 · Hub #159 · What a second visit actually measured
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+The class is a follow-up that looks quiet because the report picked one
+recording, or counted something else in the same view. The original notes
+and telemetry are above for Mon 14 Dec 10:32 (n-1214-103203), 12:59
+(n-1214-125927), 13:15 (n-1214-131537, episode 15946), 14:32
+(n-1214-143224, episode 16440) and 22:26 (n-1214-222628, episode 18824).
+
+- 0. Swept draw intervals, mouse drag, Play holds, completed and pending
+  counter updates and submissions across recordings. Each keeps its own
+  longest wait alongside a shorter comparison and its own CPU evidence.
+- 1. Checked single and paired cuts, including digit tokens and missing
+  selections. The sampled ends travel through the collector to both reports.
+- 4. Checked the handle at two zooms and in both themes. Overlap stays in
+  CSS pixels. A different ring in the same mesh cannot answer for the handle.
+- 7. A later tap cannot rename an earlier mesh sample. Jets comparisons
+  exclude viscosity changes even when the slider came back to its start.
+- 8. Reused the settled mesh read. No frame loop or image capture added.
+- 9. Inspected the sampled selection on the mock dashboard at phone width.
+- 10. Reread 325 saved follow-ups offline. Only n-1214-080312 changed.
+  Pixel 10 Clocks also had a 116.6 ms draw interval beside 66.7 ms.
+  CPU pressure was unreported. No verdict changed. A receipt from a prior
+  recording alone cannot show how fast a new Play counter updated.
+- 11. The mini passed 12 focused browser checks and targeted unit, collector
+  and report tests. No full gate, M5 evaluation, hardware or Safari replay.
+  Nightly device runs with the changed daily code need renewed approval.
+  The original recording predates the handle measurement.
+
+**Waiting for his look** on M5 Chrome, [the highlighted handle](https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&s=aA&tab=surface).

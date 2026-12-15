@@ -508,10 +508,14 @@ test('a settled cut check must see the named handle in the selected cut, even af
   const row = { ...original, id: 24, ts: T(THU, 12, 19), build: short('f1'), act: 'ambient', acts: [], frames: 0, cutBands };
   const check = async (...extras) => (await run({ notes: [n], episodes: [original, ...extras] })).items[0];
   for (const bad of [{ cutBands: null }, { cutBands: { ...cutBands, handleEnds: 0 } },
+    { cutBands: { ...cutBands, selection: 'bB' } }, { cutBands: { ...cutBands, selection: null } },
+    { acts: ['cut-select'] },
     { url: 's=d' }, { hidden: true }, { surfaceMixed: true }, { focused: false }, { decomposing: false }]) {
     const r = await check({ ...row, ...bad });
     assert.equal(r.measurement?.episodeId ?? null, null);
   }
+  const movedOn = await check({ ...row, url: 's=bB', acts: ['cut-select'], cutBands: { ...cutBands, selection: 'aA' } });
+  assert.match(movedOn.measurement.detail, /sampled s=aA/);
   const quiet = await check(row);
   assert.equal(quiet.followUp.episodeId, null);
   assert.equal(quiet.measurement.episodeId, 24);
@@ -619,7 +623,16 @@ test('recheckQueue: first visit, gesture and usable meter readings are three dis
     const wrong = [{ hidden: true }, { focused: false }, { frames: 0 }, { attended: false }, { browser: 'Safari' },
       { devKey: 'ipad' }, { chart: 'lambert' }, { surfaceMixed: true }, { build: original.build }, { producer: 'lab' }];
     if (act && text !== 'fixed dye') wrong.push({ act: 'idle' });
-    if (text === 'fixed dye') wrong.push({ zoom: 2 }, { jetsZoomChanged: true }, { jetsLook: 'fill' }, { url: 'visc=1' });
+    if (text === 'fixed dye') {
+      wrong.push({ zoom: 2 }, { jetsZoomChanged: true }, { jetsLook: 'fill' }, { url: 'visc=1' });
+      for (const tuning of [{ act: 'visc' }, { acts: ['wheel', 'visc'] }]) {
+        const mixed = row(2, { ...measured, ...tuning }), stable = row(3, measured);
+        assert.equal((await check(mixed)).measurement.episodeId, null);
+        assert.equal((await check(mixed, stable)).measurement.episodeId, stable.id);
+        const result = await run({ notes: [n], episodes: [{ ...original, ...tuning }, first, stable] });
+        assert.equal(result.items[0].measurement.episodeId, null);
+      }
+    }
     const missing = await check(...wrong.map((f, i) => row(i + 2, { ...measured, ...f })));
     assert.equal(missing.measurement?.episodeId, null, text);
     const high = row(20, { ...measured, loadContext: load('critical') });
@@ -690,6 +703,19 @@ test('a Play complaint can have separate counter, camera and browser readings un
   assert.equal(after[0].load, 'pressure');
   assert.equal(after[1].load, 'lower');
   assert.match(after[1].detail, /154 ms total.*receiving window.*Gesture and display time unknown/);
+  const carried = { ...receipt, act: 'play', frames: 30 };
+  const earlier = row(7, 'nominal', {
+    skipMeter: { mode: 'on', account: 9, canvas: 8, writes: 0, pendingFromEarlier: true, pendingMs: 900 },
+  });
+  const separate = await readings(n, delayed, earlier, carried);
+  assert.deepEqual(separate.map(m => m.episodeId), [5, 6, 7, null, null]);
+  assert.equal(separate[0].comparison, undefined);
+  assert.equal(separate[0].longestWait, undefined);
+  assert.match(separate[2].detail, /at least 900 ms.*receiving window.*Gesture unknown/);
+  const ownWrites = await readings(n, { ...carried, skipMeter: { ...carried.skipMeter, writes: 1, maxWaitMs: 23 } });
+  assert.match(ownWrites[0].detail, /23 ms/);
+  assert.doesNotMatch(ownWrites[0].detail, /154 ms/);
+  assert.match(ownWrites[1].detail, /154 ms total/);
   const noPlay = await readings(n, receipt);
   assert.deepEqual(noPlay.map(m => m.episodeId), [null, 6, null, null]);
   for (const other of [{ browser: 'Chrome' }, { hidden: true }, { focused: false }, { producer: 'lab' }])
@@ -843,4 +869,52 @@ test('recheckQueue: a live fix in a view no episode names cannot be re-seen, and
   const { items: named } = await run({ notes: [{ ...w.notes.B, episodes: [] }] });
   assert.deepEqual([named[0].status, named[0].seeable], ['waiting', true]);
   assert.equal(named.stats.unseeable, 0);
+});
+
+test('a fast return cannot hide a longer wait on a matching visit or borrow its CPU pressure', async () => {
+  const { returnReading } = await import('../lib/score.mjs');
+  const w = world();
+  const counter = maxWaitMs => ({ skipMeter: { mode: 'on', account: 5, canvas: 5, writes: 1, maxWaitMs } });
+  const pending = pendingMs => ({ skipMeter: { mode: 'on', account: 5, canvas: 1, writes: 0, pendingMs } });
+  const receipt = carriedWaitMs => ({ act: 'ambient', frames: 0, skipMeter: { mode: 'off', account: 5, writes: 0, carriedWaitMs } });
+  const hold = durationMs => ({ playHold: { durationMs, heldFrames: 6 } });
+  const mouse = ms => ({ dragInputs: ['mouse'], dragSubmitMs: { mouse: ms } });
+  const intervals = intMax => ({ intMax, verySlowF: 0, frames: 90, drawHz: 60 });
+  for (const [label, fields] of [
+    ['visible skip counter', counter], ['visible skip counter', pending],
+    ['counter submission across recordings', receipt], ['Play timing', hold],
+    ['mouse drag timing', mouse], ['page draw intervals', intervals],
+  ]) {
+    const act = fields === mouse ? 'drag' : 'play';
+    const n = { ...w.notes.A, episodeId: 'epA', hints: { act }, category: 'jerk',
+      symptoms: ['jerk', 'slow', 'skips', 'missed-by-meter'], meterMissedClaim: true,
+      text: fields === mouse ? 'My mouse drag is slow' : 'Play jerks and the counter lags' };
+    const original = { ...w.episodes.find(e => e.id === 'epA'), act, browser: 'Chrome', chart: 'disc', attended: true };
+    const row = (id, ms, cpuPeak, more) => ({ ...original, id, ts: T(THU, 12, id), build: short('f1'),
+      loadContext: cpuPeak ? { v: 1, cpuStatus: 'observed', cpuPeak } : { v: 1, cpuStatus: 'unsupported' },
+      ...fields(ms), ...more });
+    const select = async (...rows) => {
+      const [r] = (await run({ notes: [n], episodes: [original, ...rows] })).items;
+      const m = [r.measurement, ...(r.measurement?.also || [])].find(m => m?.label === label);
+      assert.ok(m, label);
+      return { m, r };
+    };
+    const quick = row(1, 10, 'nominal');
+    const { m, r } = await select(quick, row(2, 312, 'critical'), row(3, 110, null),
+      row(4, 901, 'fair', { hidden: true }), row(5, 902, 'fair', { browser: 'Safari' }),
+      row(6, 905, 'fair', { producer: 'lab' }), row(7, 900, 'fair', { chart: 'stereo' }));
+    const shown = [m, m.comparison, m.longestWait].filter(Boolean);
+    const peak = shown.find(x => x.episodeId === 2);
+    assert.equal(peak?.load, 'pressure', label);
+    assert.match(peak.detail, /312 ms/);
+    assert.ok(r.returnLoads.some(c => c.episodeId === 2 && c.cpuPeak === 'critical'), label);
+    assert.match(returnReading(r), /episode 2 on .*critical CPU pressure.*312 ms/i);
+    assert.doesNotMatch(returnReading(r), /90[0-9] ms/);
+    const later = await select(quick, row(2, 450, null));
+    assert.match(returnReading(later.r), /episode 2 on .*CPU pressure unknown.*450 ms/i);
+    const same = await select(quick, row(2, 10, 'critical'));
+    assert.equal(same.m.longestWait, undefined);
+    const alone = await select(row(2, 312, 'critical'));
+    assert.equal(alone.m.longestWait, undefined);
+  }
 });

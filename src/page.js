@@ -480,6 +480,13 @@ const pageFidelity = createPageFidelity({
   unfcEl: $('unfc'),
   isDark,
   getModel: () => m,
+  // At the delayed mesh read, verify the highlighted ends still agree
+  // with the renderer. The address at report time can name a later tap.
+  getCutSelection: selected => {
+    if (!sel.length || selected?.size !== sel.length || !sel.every(e => selected.has(keyOf(e)))) return null;
+    const token = sel.map(endTokens(m).of).join('');
+    return token.length === sel.length ? token : null;
+  },
   getPrint: () => print,
   getDisc: () => disc,
   getFluid: () => fluid,
