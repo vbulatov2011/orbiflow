@@ -159,6 +159,53 @@ export function packSplatPktMeta(colBuf, rngBuf, pktIdx, pkt, push, start, end) 
   rngBuf[p2] = start; rngBuf[p2 + 1] = end;
 }
 
+/**
+ * The splat chunks of the hyperbolic and the sphere zoom child (their applySplatBatch). The queue's packets of one
+ * kind, the first 12 copies of each, are packed into the child's buffers copy by copy (packCopy(slot, copy, push, r,
+ * dr)) and packet by packet (packSplatPktMeta, into colBuf and rngBuf); a chunk holds at most maxPkts packets and
+ * maxCopies copies, and is flushed (flush(copyCount, pktCount, hasPush): the child's passes) before a packet that would
+ * overfill it, and once at the end. A packet for which skip(pkt, skipWith, cnt, dr) holds is left out: the hyperbolic
+ * child's pure cusp wells (none without skipWith). Returns whether a chunk was flushed. (The plane's child packs single
+ * splats with no copies, and has a loop of its own.)
+ */
+export function runSplatChunks(queue, kind, maxPkts, maxCopies, copiesOf, skip, skipWith, packCopy, colBuf, rngBuf, flush) {
+  let didAny = false;
+  let copyCount = 0;
+  let pktCount = 0;
+  let hasPush = false;
+  for (let qIdx = 0; qIdx < queue.length; qIdx++) {
+    const pkt = queue[qIdx];
+    if (!pkt || pkt.kind !== kind) continue;
+    const copies = copiesOf(pkt);
+    const cnt = Math.min(12, copies.length);
+    if (cnt === 0) continue;
+    const r = pkt.radius || 0.14;
+    const dr = pkt.dyeRadius || r;
+    if (skipWith && skip(pkt, skipWith, cnt, dr)) continue;
+    if ((pktCount >= maxPkts || copyCount + cnt > maxCopies) && pktCount > 0 && copyCount > 0) {
+      flush(copyCount, pktCount, hasPush);
+      didAny = true;
+      copyCount = 0;
+      pktCount = 0;
+      hasPush = false;
+    }
+    const push = !pkt.inkOnly;
+    if (push) hasPush = true;
+    const start = copyCount;
+    for (let i = 0; i < cnt; i++) {
+      packCopy(copyCount, copies[i], push, r, dr);
+      copyCount++;
+    }
+    packSplatPktMeta(colBuf, rngBuf, pktCount, pkt, push, start, copyCount);
+    pktCount++;
+  }
+  if (pktCount > 0 && copyCount > 0) {
+    flush(copyCount, pktCount, hasPush);
+    didAny = true;
+  }
+  return didAny;
+}
+
 export function finishZoomReproject(rt, st, simRes, clearVel, clearPressure, runVel, runDye) {
   const { vel, pressure } = rt.getFbos();
   rt.setPassState();

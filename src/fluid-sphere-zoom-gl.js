@@ -12,7 +12,7 @@ import {
   QUAD_VS, GLSL_HDR, clampVelGLSL, ZOOM_NOISE_GLSL, buildSampleCrispGLSL,
   buildZoomCurlDiffGLSL, buildZoomVelBoxGLSL, buildZoomCoreShaders,
   createSquareFbo, createNearestDataTex, createZoomRuntime, createZoomState,
-  bindZoomShiftExtras, prepareZoomStep, packSplatPktMeta,
+  bindZoomShiftExtras, prepareZoomStep, runSplatChunks,
   finishZoomReproject, buildZoomSplatPktLoopGLSL, advanceEnterRamp, runZoomPdeStep,
   evaluateSyncGate, buildDyeAnchorBlock, ZOOM_SPLAT_INK_GLSL,
   lockFactorNow, smoothCurlScale, snapHalfSpan, stepShutFade,
@@ -535,6 +535,14 @@ export function createFluidSphereZoomGL(
   const mat3Scratch = new Float32Array(9);
   const splatPRBuf = new Float32Array(24 * 4), splatV3Buf = new Float32Array(24 * 3);
   const splatColBuf = new Float32Array(8 * 4), splatRngBuf = new Float32Array(8 * 2);
+  // (a packet's copies, and one copy into the splat buffers: runSplatChunks of src/fluid-zoom-core.js)
+  const sphereCopiesOf = (pkt) => pkt.splats || pkt.copies || [];
+  const packSphereCopy = (slot, cp, push, r, dr) => {
+    const o4 = slot * 4;
+    const o3 = slot * 3;
+    splatPRBuf[o4] = cp.p[0]; splatPRBuf[o4 + 1] = cp.p[1]; splatPRBuf[o4 + 2] = cp.p[2]; splatPRBuf[o4 + 3] = dr;
+    splatV3Buf[o3] = push ? cp.v[0] : 0; splatV3Buf[o3 + 1] = push ? cp.v[1] : 0; splatV3Buf[o3 + 2] = push ? cp.v[2] : 0;
+  };
 
   function uploadAndBakeFold(domain) {
     const grp = Array.isArray(domain.group) ? domain.group : [];
@@ -635,13 +643,8 @@ export function createFluidSphereZoomGL(
         gl.uniform1i(u.uGroupTex, 2);
         gl.uniform1i(u.uUseFold, curGroupCount > 1 ? 1 : 0);
       };
-      let didAny = false;
-      let copyCount = 0;
-      let pktCount = 0;
-      let hasPush = false;
 
-      const flushChunk = () => {
-        if (pktCount <= 0 || copyCount <= 0) return;
+      const flushChunk = (copyCount, pktCount, hasPush) => {
         if (hasPush && st.multiscale && !dyeOnly) {
           gl.useProgram(splatVelP.prog);
           gl.uniform1i(splatVelP.u.uTarget, vel.read.attach(0));
@@ -669,37 +672,10 @@ export function createFluidSphereZoomGL(
         gl.uniform2fv(splatDyeP.u.uPktRange, splatRngBuf);
         rt.blit(dye.write.fbo, DYE_RES);
         dye.swap();
-        didAny = true;
-        copyCount = 0;
-        pktCount = 0;
-        hasPush = false;
       };
 
-      for (let qIdx = 0; qIdx < queue.length; qIdx++) {
-        const pkt = queue[qIdx];
-        if (!pkt || pkt.kind !== 'S') continue;
-        const copies = pkt.splats || pkt.copies || [];
-        const cnt = Math.min(12, copies.length);
-        if (cnt === 0) continue;
-        if (pktCount >= 8 || copyCount + cnt > 24) flushChunk();
-        const push = !pkt.inkOnly;
-        if (push) hasPush = true;
-        const r = pkt.radius || 0.14;
-        const dr = pkt.dyeRadius || r;
-        const start = copyCount;
-        for (let i = 0; i < cnt; i++) {
-          const cp = copies[i];
-          const o4 = copyCount * 4;
-          const o3 = copyCount * 3;
-          splatPRBuf[o4] = cp.p[0]; splatPRBuf[o4 + 1] = cp.p[1]; splatPRBuf[o4 + 2] = cp.p[2]; splatPRBuf[o4 + 3] = dr;
-          splatV3Buf[o3] = push ? cp.v[0] : 0; splatV3Buf[o3 + 1] = push ? cp.v[1] : 0; splatV3Buf[o3 + 2] = push ? cp.v[2] : 0;
-          copyCount++;
-        }
-        packSplatPktMeta(splatColBuf, splatRngBuf, pktCount, pkt, push, start, copyCount);
-        pktCount++;
-      }
-      if (pktCount > 0) flushChunk();
-      return didAny;
+      // (at most 8 packets and 24 copies a chunk)
+      return runSplatChunks(queue, 'S', 8, 24, sphereCopiesOf, null, null, packSphereCopy, splatColBuf, splatRngBuf, flushChunk);
     },
 
     syncWindow(domain, {
