@@ -742,30 +742,88 @@ export function lensAt(s, { RX, alpha }, Rcap, Roth, rhoC) {
   return { rc, ro, ycap, xoth, q, rim: Math.sqrt(Math.max(q, 0) + b * b * rhoC * rhoC), gap: GAP * smooth(clamp(-q / Q2, 0, 1)), b };
 }
 
+// Reusable scratch for the 7 control points (P0, P1, Q1, M, R1, P2, P3) of a C2 two-cubic handle arch.
+const _arch = new Float64Array(21);
+
+/**
+ * Fill `_arch` with the two C2-joined cubic Bezier halves (P0, P1, Q1, M) and (M, R1, P2, P3) for a handle arch from
+ * port (p0, ad) to port (p3, bd). Joining with Q1 = M - (P2 - P1)/4 and R1 = M + (P2 - P1)/4 guarantees exact C0, C1
+ * and C2 continuity across M in 3D and keeps curvature well below 1/rho (no inner-wall crease or boxy elbows on wide
+ * 90–120 deg port pairs such as oo, o, o×, of). Preserves the y=0 plane whenever both ports lie in it (unfold-lead.js).
+ */
+function fillTubeArch(p0x, p0y, p0z, adx, ady, adz, p3x, p3y, p3z, bdx, bdy, bdz) {
+  const dx = p3x - p0x, dy = p3y - p0y, dz = p3z - p0z;
+  const chord = Math.hypot(dx, dy, dz);
+  const invC = chord > 1e-9 ? 1 / chord : 1;
+  const ux = dx * invC, uy = dy * invC, uz = dz * invC;
+
+  // Outward splay along the chord: +1 facing directly apart, 0 parallel, -1 facing each other.
+  const sinA = clamp(0.5 * (-(adx * ux + ady * uy + adz * uz) + (bdx * ux + bdy * uy + bdz * uz)), -1, 1);
+  const bulge = Math.max(0, sinA);
+
+  // Arch lift direction perpendicular to the chord.
+  // Scaling by 1 / hypot(sl, 0.48) instead of normalizing sx/sl makes the lift vector C-infinity smooth through
+  // sl = 0 when two ports on separate balls rotate past opposition during a Twist, with zero 180-deg arch flip,
+  // while keeping strong lift (0.90..0.97) on every same-ball handle (sl = 1.0..1.85).
+  let sx = adx + bdx, sy = ady + bdy, sz = adz + bdz;
+  const sd = sx * ux + sy * uy + sz * uz;
+  sx -= ux * sd; sy -= uy * sd; sz -= uz * sd;
+  const sl = Math.hypot(sx, sy, sz);
+  const liftDen = Math.hypot(sl, 0.48);
+  const lx = sx / liftDen, ly = sy / liftDen, lz = sz / liftDen;
+  const liftMag = sl / liftDen;
+
+  const H = clamp(chord * (0.50 + 0.36 * bulge) + 0.24, 0.54, 2.40);
+  // Couple tangent arm h to both H and constant-speed cubic spacing so narrow-chord multi-handle balls (ooooo)
+  // keep R_curv >> rho and near-uniform speed along the arch.
+  const hConst = chord / Math.max(1.8, 4 - 2 * bulge);
+  const h = clamp(0.42 * H * liftMag + 0.72 * hConst + (1 - liftMag) * 0.28 * chord, 0.38, 1.55);
+
+  const asym = 0.12 * h * ((adx * ux + ady * uy + adz * uz) + (bdx * ux + bdy * uy + bdz * uz));
+  const Mx = 0.5 * (p0x + p3x) + lx * H + ux * asym;
+  const My = 0.5 * (p0y + p3y) + ly * H + uy * asym;
+  const Mz = 0.5 * (p0z + p3z) + lz * H + uz * asym;
+
+  const p1x = p0x + adx * h, p1y = p0y + ady * h, p1z = p0z + adz * h;
+  const p2x = p3x + bdx * h, p2y = p3y + bdy * h, p2z = p3z + bdz * h;
+  const qx = 0.25 * (p2x - p1x), qy = 0.25 * (p2y - p1y), qz = 0.25 * (p2z - p1z);
+
+  _arch[0] = p0x; _arch[1] = p0y; _arch[2] = p0z;
+  _arch[3] = p1x; _arch[4] = p1y; _arch[5] = p1z;
+  _arch[6] = Mx - qx; _arch[7] = My - qy; _arch[8] = Mz - qz;
+  _arch[9] = Mx; _arch[10] = My; _arch[11] = Mz;
+  _arch[12] = Mx + qx; _arch[13] = My + qy; _arch[14] = Mz + qz;
+  _arch[15] = p2x; _arch[16] = p2y; _arch[17] = p2z;
+  _arch[18] = p3x; _arch[19] = p3y; _arch[20] = p3z;
+}
+
 /**
  * The middle line of a handle's tube, from the rim of one port (centre a.rimC, heading out along a.dir) to the rim of
- * the other: a smooth curve that leaves each port square to its rim and swings wide of the balls it starts from.
+ * the other: a C2 two-cubic arch that leaves each port square to its rim, swings smoothly wide of the balls without
+ * tight elbows or inner-wall pinching, and keeps even curvature around the loop.
  * 49 points (steps + 1), evenly spaced in the curve's own parameter.
  */
 export function tubePath(a, b, steps = 48) {
-  const P0 = a.rimC, P3 = b.rimC;
-  const p0x = P0[0], p0y = P0[1], p0z = P0[2];
-  const p3x = P3[0], p3y = P3[1], p3z = P3[2];
-  const dx = p3x - p0x, dy = p3y - p0y, dz = p3z - p0z;
-  const chord = Math.hypot(dx, dy, dz);
-  const invC = chord > 0 ? 1 / chord : 1;
-  const ux = dx * invC, uy = dy * invC, uz = dz * invC;
-  const ad = a.dir, bd = b.dir;
-  // (two ports that face away from each other need a longer swing than two that face each other)
-  const away = 2 - (ad[0] * ux + ad[1] * uy + ad[2] * uz) + (bd[0] * ux + bd[1] * uy + bd[2] * uz);
-  const h = clamp(0.38 * chord * (0.7 + 0.45 * away), 0.45, 3.2);
-  const p1x = p0x + ad[0] * h, p1y = p0y + ad[1] * h, p1z = p0z + ad[2] * h;
-  const p2x = p3x + bd[0] * h, p2y = p3y + bd[1] * h, p2z = p3z + bd[2] * h;
+  const P0 = a.rimC, P3 = b.rimC, ad = a.dir, bd = b.dir;
+  fillTubeArch(P0[0], P0[1], P0[2], ad[0], ad[1], ad[2], P3[0], P3[1], P3[2], bd[0], bd[1], bd[2]);
+  const p0x = _arch[0], p0y = _arch[1], p0z = _arch[2];
+  const p1x = _arch[3], p1y = _arch[4], p1z = _arch[5];
+  const q1x = _arch[6], q1y = _arch[7], q1z = _arch[8];
+  const Mx = _arch[9], My = _arch[10], Mz = _arch[11];
+  const r1x = _arch[12], r1y = _arch[13], r1z = _arch[14];
+  const p2x = _arch[15], p2y = _arch[16], p2z = _arch[17];
+  const p3x = _arch[18], p3y = _arch[19], p3z = _arch[20];
   const out = new Array(steps + 1);
   const invS = 1 / steps;
   for (let i = 0; i <= steps; i++) {
-    const t = i * invS, u = 1 - t, k0 = u * u * u, k1 = 3 * u * u * t, k2 = 3 * u * t * t, k3 = t * t * t;
-    out[i] = [k0 * p0x + k1 * p1x + k2 * p2x + k3 * p3x, k0 * p0y + k1 * p1y + k2 * p2y + k3 * p3y, k0 * p0z + k1 * p1z + k2 * p2z + k3 * p3z];
+    const t = i * invS;
+    if (t <= 0.5) {
+      const s = 2 * t, u = 1 - s, k0 = u * u * u, k1 = 3 * u * u * s, k2 = 3 * u * s * s, k3 = s * s * s;
+      out[i] = [k0 * p0x + k1 * p1x + k2 * q1x + k3 * Mx, k0 * p0y + k1 * p1y + k2 * q1y + k3 * My, k0 * p0z + k1 * p1z + k2 * q1z + k3 * Mz];
+    } else {
+      const s = 2 * t - 1, u = 1 - s, k0 = u * u * u, k1 = 3 * u * u * s, k2 = 3 * u * s * s, k3 = s * s * s;
+      out[i] = [k0 * Mx + k1 * r1x + k2 * p2x + k3 * p3x, k0 * My + k1 * r1y + k2 * p2y + k3 * p3y, k0 * Mz + k1 * r1z + k2 * p2z + k3 * p3z];
+    }
   }
   return out;
 }
@@ -1495,13 +1553,13 @@ for (let j = 0; j < RING; j++) {
   RING_COS[j] = Math.cos(an);
   RING_SIN[j] = Math.sin(an);
 }
-const BEZ12_K0 = new Float64Array(13), BEZ12_K1 = new Float64Array(13), BEZ12_K2 = new Float64Array(13), BEZ12_K3 = new Float64Array(13);
-for (let i = 0; i <= 12; i++) {
-  const t = i / 12, u = 1 - t;
-  BEZ12_K0[i] = u * u * u;
-  BEZ12_K1[i] = 3 * u * u * t;
-  BEZ12_K2[i] = 3 * u * t * t;
-  BEZ12_K3[i] = t * t * t;
+const BEZ6_K0 = new Float64Array(7), BEZ6_K1 = new Float64Array(7), BEZ6_K2 = new Float64Array(7), BEZ6_K3 = new Float64Array(7);
+for (let i = 0; i <= 6; i++) {
+  const t = i / 6, u = 1 - t;
+  BEZ6_K0[i] = u * u * u;
+  BEZ6_K1[i] = 3 * u * u * t;
+  BEZ6_K2[i] = 3 * u * t * t;
+  BEZ6_K3[i] = t * t * t;
 }
 
 let _frCap = 4096;
@@ -1776,20 +1834,27 @@ export function frameOf(input, firm = false, optFirm = false) {
       for (let ia = 0; ia < aTotal; ia++) {
         const p0x = aRx[ia], p0y = aRy[ia], p0z = aRz[ia];
         const adx = aDx[ia], ady = aDy[ia], adz = aDz[ia];
-        const cdx = p3x - p0x, cdy = p3y - p0y, cdz = p3z - p0z;
-        const chord = Math.hypot(cdx, cdy, cdz);
-        const invC = chord > 0 ? 1 / chord : 1;
-        const ux = cdx * invC, uy = cdy * invC, uz = cdz * invC;
-        const away = 2 - (adx * ux + ady * uy + adz * uz) + (bdx * ux + bdy * uy + bdz * uz);
-        const h = clamp(0.38 * chord * (0.7 + 0.45 * away), 0.45, 3.2);
-        const p1x = p0x + adx * h, p1y = p0y + ady * h, p1z = p0z + adz * h;
-        const p2x = p3x + bdx * h, p2y = p3y + bdy * h, p2z = p3z + bdz * h;
-        for (let s = 0; s <= 12; s++) {
-          const k0 = BEZ12_K0[s], k1 = BEZ12_K1[s], k2 = BEZ12_K2[s], k3 = BEZ12_K3[s];
+        fillTubeArch(p0x, p0y, p0z, adx, ady, adz, p3x, p3y, p3z, bdx, bdy, bdz);
+        const p1x = _arch[3], p1y = _arch[4], p1z = _arch[5];
+        const q1x = _arch[6], q1y = _arch[7], q1z = _arch[8];
+        const Mx = _arch[9], My = _arch[10], Mz = _arch[11];
+        const r1x = _arch[12], r1y = _arch[13], r1z = _arch[14];
+        const p2x = _arch[15], p2y = _arch[16], p2z = _arch[17];
+        for (let s = 0; s <= 6; s++) {
+          const k0 = BEZ6_K0[s], k1 = BEZ6_K1[s], k2 = BEZ6_K2[s], k3 = BEZ6_K3[s];
           sweepChain(
-            k0 * p0x + k1 * p1x + k2 * p2x + k3 * p3x,
-            k0 * p0y + k1 * p1y + k2 * p2y + k3 * p3y,
-            k0 * p0z + k1 * p1z + k2 * p2z + k3 * p3z,
+            k0 * p0x + k1 * p1x + k2 * q1x + k3 * Mx,
+            k0 * p0y + k1 * p1y + k2 * q1y + k3 * My,
+            k0 * p0z + k1 * p1z + k2 * q1z + k3 * Mz,
+            padSlack, stemChain, spareT,
+          );
+        }
+        for (let s = 1; s <= 6; s++) {
+          const k0 = BEZ6_K0[s], k1 = BEZ6_K1[s], k2 = BEZ6_K2[s], k3 = BEZ6_K3[s];
+          sweepChain(
+            k0 * Mx + k1 * r1x + k2 * p2x + k3 * p3x,
+            k0 * My + k1 * r1y + k2 * p2y + k3 * p3y,
+            k0 * Mz + k1 * r1z + k2 * p2z + k3 * p3z,
             padSlack, stemChain, spareT,
           );
         }

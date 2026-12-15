@@ -13976,3 +13976,48 @@ The collector and the page's own counters were untouched. No lab approval change
 **Checks.** `node tools/build-cards.mjs --check`, `node tools/build-famous.mjs --check`, isolated unit suite (`124/124` pass including `test/cards.test.js`, `test/famous.test.js`, `test/ui-bar-wave2.test.js`), and live Chromium catalog-to-info-card walkthrough.
 
 **Waiting for his look** on iPad Chrome: [Fricke–Macbeath surface (`ooooooo`)](https://yaroslavvb.github.io/orbiflow/#k=ooooooo&tab=surface) — open the catalog's `surfaces-moduli` handles tray and press `ⓘ` to read its updated **Fricke–Macbeath surface** card.
+
+---
+
+## Mon 14 Dec 2026, 13:06 & 21:21 (and Sat 12 Dec 22:02), spoken — [n-1214-130604](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-130604) / [n-1214-212149](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-212149) / [n-1212-220206](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1212-220206) (3D handle smoothness)
+
+> *"the handle is quite blocky. I need a way to make it more aesthetically pleasing"* (`n-1214-130604`, Mon 14 Dec 13:06, iPad Chrome on `o×`)
+> *"I'm looking at two handles shape on my phone, and it's looking kind of blocky, so we need a smoother presentation there."* (`n-1214-212149`, Mon 14 Dec 21:21, Pixel 10 on `oo`)
+> *"That 3D model looks quite blocky, and also there is no unfolding"* (`n-1212-220206`, Sat 12 Dec 22:02, iPad Chrome on `of`; 3D surface handle mesh smoothed here — Unfold/Zip left untouched for `#139`/`#142`)
+
+**Telemetry & Diagnosis (Hub claim `#175`):**
+- `n-1214-130604`: iPad Chrome 159 (build `9e24c1c`, `o×` Surface `#k=ox&p=aAb&c=2_0_1_o0/2.4_0_2_x0&chart=uhp&print=pebbles&marks=0&v=0_0.0988870184_1.4154915347_1.7411832264_f&eye=0.574_-1.16_1.589_2.48&tab=surface&dec=0`), where the Principle 10 meter (`b292035`, `src/handle-faceting.js`) recorded `handleErrorPx = 2.30` (`3.31` zoomed, `3.51` M4 iPad Safari) over `44` segments (`surface-faceting >= 2.0 px`).
+- `n-1214-212149`: Pixel 10 on `oo` Surface (also `handleErrorPx = 1.48` at `24` segments in coarse/MQ, with boxy rectangular elbows even in HQ).
+- `n-1212-220206`: iPad Chrome on `of` Surface (`handleErrorPx = 2.84` HQ / `5.30` MQ).
+- **Root cause**: Two compounding issues:
+  1. `tubePath()` in `src/figure.js` used a single cubic Bézier with large radial control arms (`h = 1.71` vs `chord = 1.89` on `o×`/`of`), forcing `270°`–`300°` turns into sharp elbows whose radius of curvature dropped below the tube radius (`minCurvR = 0.126` vs `rho = 0.274`, `rho/R = 2.18` on `o×`/`of`/`o2`; `1.59` on `o`/`o33`; `1.32` on `o××`; `1.19` on `oo`). That caused actual inner-wall self-intersection creases, squashed flat midpoints against the ball, boxy corners, and `31.7°`/step (`K=44`) to `55.2°`/step (`K=24`) turning angles.
+  2. `tube()` in `src/gl3.js` built `HALF_K = coarseMesh ? 12 : 22` (`24` / `44` segments, misaligned with `t.path`'s `48` segments) and `neckSect = coarseMesh ? 24 : 48` (`24` sectors in coarse/MQ).
+
+**The class.** Every handled 3D surface (`o`, `oo`, `ooo`, `oooo`, `ooooo`, `ooooooo`, `o×`, `o××`, `of`, `o**`, `o2`, `o33`, `oo33`, `o222`, `o2222`), at default and extreme cut lengths (`0.8`–`4.0`), across uncut and multi-ball cut + Twist configurations, in both `HQ` (`full`) and `MQ` (`coarse`) LOD tiers, across both dark and light themes, on iPad, Pixel 10, and laptop viewports — while preserving `t.path.length === 49`, `y = 0` planarity for `unfold-lead.js`, `unfold-handle.js` geometry, twist-invariant `frameOf`, and mobile GPU triangle headroom.
+
+**Built.**
+- `src/figure.js` (`fillTubeArch`, `tubePath`, `frameOf`): replaced the single cubic Bézier with a zero-allocation `C2`-joined two-cubic handle arch (`Q1 = M - (P2 - P1)/4`, `R1 = M + (P2 - P1)/4`) using a `C∞`-smooth chord-perpendicular lift vector (`sx / hypot(sl, 0.48)`) so multi-ball Twist rotations never flip 180° through opposition, and near-constant-speed port tangent arms so `minCurvR > rho` everywhere (`rho/minCurvR <= 0.65` at default lengths across all 15 surfaces, `<= 0.78` even at extreme `len = 4.0`, down from `2.18` on `o×`/`of`). Updated `frameOf()` to evaluate the exact same two-cubic arch via precomputed `BEZ6_K0..K3`.
+- `src/gl3.js` (2 lines only: `tube()` L669 and `rebuildMesh()` L1217): aligned axial handle subdivision with `t.path`'s 48 segments (`HALF_K = (coarseMesh || tubes.length > 3) ? 24 : 48`, i.e., `48` segs in MQ/coarse and on 4–7 handle surfaces, `96` segs in HQ on 1–3 handle surfaces) and raised `neckSect` in coarse/MQ from `24` to `32` (`3,072` tube tris/handle in MQ — still 27% lighter than legacy HQ's `4,224`, while keeping `ooooooo` HQ at `48` segs / `~1 ms` draw).
+- `test/smooth-handles.test.js` (new): Principle 0 unit suite sweeping all 15 handled surfaces × 3 cut lengths (`45` curvature/clearance/C2/planarity cases), all 15 surfaces × 3 devices (`ipad-chrome`, `pixel-10`, `laptop`) × HQ & MQ (`90` `handleSilhouetteError` cases), and 72 multi-ball Twist sweep poses on cut `o33` and `oo`.
+
+**Before → After measurements:**
+- `o×` iPad (`n-1214-130604`): HQ `2.30 → 0.26 px` (`-88.7%`), zoomed HQ `3.31 → 0.56 px` (`-83.1%`), MQ `6.16 → 0.76 px` (`-87.7%`), zoomed MQ `7.60 → 0.85 px` (`-88.8%`); `minCurvR` `0.126 → 0.506` (`rho/R` `2.18 → 0.54`).
+- `oo` Pixel 10 (`n-1214-212149`): HQ `0.19 → 0.09 px` (`0.21 px` on iPad WebKit), MQ `1.48 → 0.30 px` (`-79.7%`); `minCurvR` `0.231 → 0.533` (`rho/R` `1.19 → 0.51`), eliminating blocky suitcase-handle elbows.
+- `of` iPad (`n-1212-220206`): HQ `2.84 → 0.25 px` (`-91.2%`), MQ `5.30 → 0.52 px` (`-90.2%`).
+- `o` iPad HQ: `2.39 → 0.64 px`; `ooooooo` iPad HQ/MQ: `0.14` / `0.16 px` (`0.44 → 0.16 px` MQ), real Metal WebKit `drawMs = 0.8–1.0 ms` across `o×`, `oo`, `of`, `ooooooo`.
+
+**Principles.**
+- **0** — Swept all 15 handled surfaces × 3 lengths, all 3 device classes (`ipad-chrome`, `pixel-10`, `laptop`), HQ & MQ tiers, dark & light themes, multi-ball cuts/Twists, and handle Unfold (`o2`, `o33`, `o2222`, `oo`, `ooo`, `ooooooo`).
+- **1** — Exact `C2` continuity at midpoint, exact `C1` port tangents, exact `y = 0` planarity for `unfold-lead.js`, twist-invariant `frameOf` verified across 120 random twists (`test/hands.test.js`) and 72-pose Twist sweeps (`test/smooth-handles.test.js`).
+- **4** — Verified at `tools/lib/devices.mjs` profiles (`ipad-chrome`, `pixel-10`, `laptop`) in Chromium and macOS WebKit (`ipad-chrome`).
+- **7** — Preserved `t.path.length === 49`, `test/handles.test.js`, `test/figure*.test.js`, `test/unfold-handle.test.js`, `test/unfold-lead.test.js`, handle cuffs animation (`a handle is a smooth tube`), and open-funnel bell checks (`an open funnel is a bell`); left Unfold/Zip code untouched.
+- **8** — Kept coarse/MQ tube mesh at `3,072` tris/handle (27% lighter than legacy HQ `4,224`) and capped `>3`-handle surfaces (`ooooooo`) at `48` axial segments (`~1 ms` drawMs in macOS WebKit Metal).
+- **10** — Verified against the existing `handleSilhouetteError` (`surface-faceting`) meter (`b292035`), dropping all measured views from `2.30–7.60 px` to `0.09–0.85 px`.
+- **11** — Verified in Chromium, macOS WebKit (dark & light, `0` errors), and full-window before/after stills inspected on `o×` (HQ/MQ), `oo` (Pixel 10), and `of` (HQ/MQ); physical iPad/Pixel 10 hardware not tried.
+
+**Checks.** Isolated unit tests (`node --test test/smooth-handles.test.js test/handle-faceting.test.js test/hands.test.js test/handles.test.js test/figure.test.js test/figure-ext.test.js test/cut-band-jagged.test.js test/unfold-handle.test.js test/unfold-lead.test.js test/collector-guard.test.js`: `80/80` pass; plus `test/visual-telemetry.test.js test/skip-log-transport-size.test.js test/unfold-ball.test.js test/unfold-through.test.js`: `36/36` pass — total `116/116`), targeted ratchet (`nice -n 10 node tools/ratchet.mjs --jobs 2` across 6 sphere3d/handle/unfold-handle sections: `66/66` pass, `valid: true`, `0` errors), macOS WebKit iPad check (`9` dark+light HQ/MQ views, `0` errors), and 6 before/after full-window screenshots inspected.
+
+**Waiting for his look** on iPad Chrome and Pixel 10:
+- iPad Chrome (`n-1214-130604`): [o× Surface](https://yaroslavvb.github.io/orbiflow/#k=ox&p=aAb&c=2_0_1_o0/2.4_0_2_x0&chart=uhp&print=pebbles&marks=0&v=0_0.0988870184_1.4154915347_1.7411832264_f&eye=0.574_-1.16_1.589_2.48&tab=surface&dec=0)
+- Pixel 10 (`n-1214-212149`): [oo Surface](https://yaroslavvb.github.io/orbiflow/#k=oo&tab=surface&dec=0)
+- iPad Chrome (`n-1212-220206`, 3D surface handle): [of Surface](https://yaroslavvb.github.io/orbiflow/#k=of&p=aAb&c=2_0_1_o0/2.4_0_2_m0&chart=uhp&print=scrolls&marks=0&v=0_1.5707963268_0.4425222438_-3.1415926536&eye=-0.354_0.198_1_-0.942&tab=surface&dec=0)

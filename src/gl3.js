@@ -666,7 +666,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * inked rim with a bead. The bead of the o+ half stands off the other's by the twist.
    */
   function tube(t, deco, th, beads, coarseMesh = false, neckSect = 0) {
-    const P = t.path, n = P.length, rho = t.rho, GAPH = 0.085 * cuff, SECT = neckSect || (coarseMesh ? 24 : 48), HALF_K = coarseMesh ? 12 : 22, TUCK = 0.008;
+    const P = t.path, n = P.length, rho = t.rho, GAPH = 0.085 * cuff, SECT = neckSect || (coarseMesh ? 32 : 48), HALF_K = (coarseMesh || (S.pose?.tubes?.length || 0) > 3) ? 24 : 48, TUCK = 0.008;
     // arc length, tangents, and a frame carried along without turning
     const acc = [0];
     for (let i = 1; i < n; i++) acc.push(acc[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1], P[i][2] - P[i - 1][2]));
@@ -1214,7 +1214,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (!S.pose) return;
     const deco = S.deco || {}, th = S.theme;
     const spikeSect = coarseMesh ? 24 : 40;
-    const neckSect = coarseMesh ? 24 : 48;
+    const neckSect = coarseMesh ? 32 : 48;
     const glassSect = coarseMesh ? 20 : 40;
     const G = { room, pn: () => pn, put, tri(a, b, c) { if (faintOn) faint.push(a, b, c); else { pidx[pi++] = a; pidx[pi++] = b; pidx[pi++] = c; } }, faint(at) { faintOn = !!at; if (at) faintEnds.push({ at, from: faint.length, n: 0 }); else if (faintEnds.length) { const f = faintEnds[faintEnds.length - 1]; f.n = faint.length - f.from; } }, sheet(...grid) { grids.push(grid); } };
     let bdIdx = 0;
