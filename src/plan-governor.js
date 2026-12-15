@@ -18,13 +18,35 @@
 //   effectiveIsTouch()   `effectiveIsTouch = dev.isTouch`: the view is made of that call's answer, so the call's
 //                        parentheses go (the one change a line may see: the page's step 3)
 // The old names stand in test/legacy/plan-governor.mjs. Since the move, the levers' wave 3 has made the text simpler
-// only where no value of any lever moved (node tools/plan-space.mjs --diff <commit>): the class's one name, above.
+// only where no value of any lever moved (node tools/plan-space.mjs --diff <commit>): the class's one name, above;
+// tierPreset's knobs written once each, by the level; and a row for the base of the solver's turns (BASE_ITERS).
 
 export const BASE = 'df5c945';
 
+/**
+ * A row: a value that the device alone decides, made once. It is a list of pairs, [group, value]; the row's value is
+ * the value of the first group that holds, and its last group is 'any', which always holds. The governor's group: the
+ * phone, by its flag (rowOf, below, reads them).
+ *
+ * BASE_ITERS: the base of the pressure solver's turns where nothing else gives one, fewer on a phone. The lever
+ * baseIters and tierPreset's own fallback ask it: the governor wrote this rule in both places.
+ */
+const BASE_ITERS = Object.freeze([Object.freeze(['phone', 10]), Object.freeze(['any', 14])]);
+
+/**
+ * The value a row gives a device, by its phone flag (tierPreset holds the flag alone, and no view). It makes nothing
+ * at a call, and it reads no bound of the row: past the row's end `row[i]` is undefined, and reading its group throws.
+ */
+function rowOf(row, isPhone) {
+  for (let i = 0; ; i++) {
+    const group = row[i][0];
+    if (group === 'any' || (group === 'phone' && isPhone)) return row[i][1];
+  }
+}
+
 /** Return the hardware-validated knob preset for Tier 0 (`full`), Tier 1 (`balanced`), or Tier 2 (`smooth`). */
 export function tierPreset(tier, { baseIters = 14, isPhone = false } = {}) {
-  const iters0 = Number.isFinite(baseIters) && baseIters > 0 ? baseIters : (isPhone ? 10 : 14);
+  const iters0 = Number.isFinite(baseIters) && baseIters > 0 ? baseIters : rowOf(BASE_ITERS, isPhone);
   // Each knob by the level, in one record made at each call, its fields in the order the governor walks them: levels 1
   // and 2 (`low`) part from level 0 (`full`, and any other value), and level 2 (`t2`) from level 1 where it differs.
   // Three knobs are the same at every level.
@@ -79,11 +101,12 @@ export function reasons(dev, s) {
 
 /**
  * The base of the pressure solver's turns where neither the governor's caller nor the knob's definition gives one:
- * fewer on a phone. It is the last line of the governor's resolveBaseIters, after those two; it reads nothing of s.
+ * fewer on a phone (the row BASE_ITERS, which tierPreset's fallback reads too). It is the last line of the governor's
+ * resolveBaseIters, after those two; it reads nothing of s.
  */
 export function baseIters(dev, s) {
   const { isPhone } = dev;
-    return isPhone ? 10 : 14;
+  return rowOf(BASE_ITERS, isPhone);
 }
 
 /**
@@ -209,7 +232,7 @@ export const LEVERS = Object.freeze({
       tier: [0, 1, 2, 3],
       baseIters: [undefined, null, NaN, Infinity, '14', -1, 0, 1, 10, 14],
     },
-    odd: 'the phone\'s fallback of the base (10 on a phone, 14 elsewhere) is not reached from the page: the governor hands the base it resolved, which there is its caller\'s or the knob\'s, a positive number; the same fallback is written a second time where the base is resolved (src/governor.js:216 at df5c945, the lever baseIters). Three knobs are the same at every level: fluid.stepRate 1, fluid.drsScale 1 and chain.blurPasses 2. The default isPhone = false of the head is never taken here: a view\'s phone flag is a boolean. Level 2\'s fluid.displayFilter \'bilinear\' is put back to \'catmull\' for the sizes of the grids by the fluid, unless its class is mobile_low (src/fluid-gl.js 846-849 at df5c945, lane A\'s gridDisplayFilter)',
+    odd: 'the phone\'s fallback of the base (10 on a phone, 14 elsewhere) is not reached from the page: the governor hands the base it resolved, which there is its caller\'s or the knob\'s, a positive number; the same fallback is written a second time where the base is resolved (src/governor.js:216 at df5c945, the lever baseIters; in this module the two read one row since the levers\' wave 3, BASE_ITERS). Three knobs are the same at every level: fluid.stepRate 1, fluid.drsScale 1 and chain.blurPasses 2. The default isPhone = false of the head is never taken here: a view\'s phone flag is a boolean. Level 2\'s fluid.displayFilter \'bilinear\' is put back to \'catmull\' for the sizes of the grids by the fluid, unless its class is mobile_low (src/fluid-gl.js 846-849 at df5c945, lane A\'s gridDisplayFilter)',
   },
   reasons: {
     from: 'src/governor.js:171-175,331',
@@ -225,7 +248,7 @@ export const LEVERS = Object.freeze({
     when: 'event',
     reads: [],
     edges: {},
-    odd: 'one rule written in three places: here, in tierPreset\'s head (line 137 at df5c945, the lever levelLevers), and in the fluid\'s own start, whose knob\'s definition is what this governor reads first on the page (src/fluid-loop.js)',
+    odd: 'one rule written in three places: here, in tierPreset\'s head (line 137 at df5c945, the lever levelLevers), and in the fluid\'s own start, whose knob\'s definition is what this governor reads first on the page (src/fluid-loop.js). Here and in tierPreset it is one row since the levers\' wave 3, BASE_ITERS',
   },
   learnedTier: {
     from: 'src/governor.js:295',
