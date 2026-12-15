@@ -78,3 +78,22 @@ test('missing or mismatched evidence cannot carry another episode or its pressur
   assert.equal(row({ act: 'play' }, { text: 'It is slow when I drag the picture' }).reason, 'Gesture mismatch');
   assert.equal(row({ focused: false, framed: true }).episodeId, 1);
 });
+
+test('a hidden flush preserves only an earlier attended handle alarm, never a measured return', () => {
+  const figure = { mode: 'surface', surfaceView: 'figure' };
+  const note = { ...figure, text: 'The handle looks blocky.', category: 'visual',
+    hints: {}, symptoms: ['faceting', 'ghosting'] };
+  const flush = { ...figure, act: 'surface-turn', hidden: true, reason: 'hidden', hand: true,
+    anom: ['surface-faceting', 'ghosts'], facetPeakPx: 3.74, ghostFrames: 4, ghostSamples: 10 };
+  const r = row(flush, note);
+  assert.deepEqual(r.checks.filter(x => x.detail).map(x => x.detail), ['Handle outline short by 3.74 CSS px before the page hid']);
+  assert.equal(r.reason, 'Visit ended hidden');
+  assert.equal(r.episodeId, undefined);
+  assert.equal(r.cpuPeak, undefined);
+  for (const change of [{ anom: [] }, { frames: 0 }, { act: 'load', hand: false }, { attended: false },
+    { surfaceView: 'boy' }, { print: 'clocks' }, { build: 'abc0123' }, { surfaceMixed: true },
+    { host: 'local' }, { devModel: 'M1' }, { reason: 'idle-sleep' }]) {
+    const rejected = row({ ...flush, ...change }, note);
+    assert.ok(rejected.checks.every(x => !x.detail), JSON.stringify(change));
+  }
+});

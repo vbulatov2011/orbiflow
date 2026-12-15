@@ -17819,3 +17819,41 @@ was described as an explicit miss by the reporter.
 
 **Waiting for his look** at [the daily comparison](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)
 for the M5 Safari, M4 iPad Chrome and M5 Chrome reports.
+
+## Tue 15 Dec 2026 · drift, handle outlines and delayed dye on later visits (Hub #159)
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+The daily coverage list exposed five reports for which the tracker had no
+specific check on a later visit. Their original words and telemetry blocks
+are in the Mon 14 Dec entries above.
+
+- At 14:13 (n-1214-141312, Safari 16281) wheel counts alone could not
+  establish drift. Look for a measured wheel anchor error. A mixed maximum
+  cannot identify a drag or a wheel event.
+- At 13:06 (n-1214-130604, iPad 15903) Unfold was named and a Surface turn
+  recorded. At 21:21 (n-1214-212149, Pixel 10 18240) the handle outline
+  was short by 3.74 CSS px. The tab flushed on hide. Keep the earlier
+  alert beside the note, with no credit for a visible return. A cached
+  diagnostic can survive several flushes.
+- At 20:57 and 20:59 (n-1214-205733, n-1214-205909, Pixel 10 17982 and
+  18000) the 444 Jets visits lacked delayed dye comparisons. A later
+  comparison needs the same timing and color assignment, compatible
+  settings and delayed pairs. Camera movement includes wheel and zoom.
+  The summary cannot say how many delayed pairs coincided with movement.
+
+- 0. Swept single and mixed inputs, hidden and settled alerts, geometry,
+  solver and timing changes, omitted samples and nearby visits.
+- 1. The daily coverage list and return checks use the same readings.
+- 7. Reused the page's assignment parser. Older alerts and verdicts retain
+  their meaning. An approximate dye error cannot confirm a visible defect.
+- 8. Read the saved day. No added collector reads or page sampling.
+- 9. Checked the expanded report in Chromium at framed Pixel 10, iPad Chrome
+  and laptop widths on the mini. Inspected the framed phone view.
+- 10. Tested rejected readings independently of skips, pops and CPU load.
+- 11. Real return visits remain necessary. No physical device, Safari or
+  full gate. Changed daily code requires renewed nightly device approval.
+
+**Waiting for his look** at [the daily comparison](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)
+and [later visits](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#recheck)
+for Mac Safari, iPad Chrome and Pixel 10 Chrome.

@@ -98,6 +98,19 @@ export function strongestPanAlert(episodes, source) {
   return peak;
 }
 
+// Mixed gestures share an aggregate maximum. Only a retained event can
+// attribute that peak to one input. A skipped step gives no observation.
+export function panReading(e, source) {
+  const alert = peakOf(e, source, true);
+  if (alert) return { detail: describe(alert), signal: true };
+  const d = e.panDrift;
+  const samples = steps(d, source);
+  if (!samples || d.flagged !== 0) return;
+  const peak = peakOf(e, source, false);
+  return { detail: samples + ' measured ' + source + ' steps without an alert' +
+    (peak ? ' · ' + describe(peak) : '') };
+}
+
 export function panCheck(episodes, source) {
   const peak = strongestPanAlert(episodes, source);
   let samples = 0, ambiguous = false;

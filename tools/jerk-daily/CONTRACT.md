@@ -462,6 +462,15 @@ can therefore be at most `partly` caught.
     tasks describe the tab only. A timer ratio requires both counts, with late
     timers at most the number sampled. Older rows retain their recorded load
     group. The mere presence of a comparison says nothing about its pressure.
+  - Pan drift needs the reported input. A mixed maximum cannot identify a wheel
+    or drag. A handle outline alert needs the Surface figure and an event from
+    that visit. A cached mesh estimate cannot establish a new sample. On the
+    original visit only, an attended turn flushed on hide can retain its earlier
+    alert without assigning that hidden visit a CPU reading or a return.
+    Time + Color requires matching assignments, settings, geometry and a
+    measured delayed subset. A motion report also requires moving samples.
+    The two subsets may overlap. Their intersection is unknown. The estimate
+    describes solver dye and leaves visual confirmation open.
   - `measurement` describes a return with the relevant reading. It requires a known print, chart,
     browser and, for iPads, model. A null episode id leaves the reading unresolved. Other report
     types omit the field. Optional `measurement.also` lists the other readings in the same format.

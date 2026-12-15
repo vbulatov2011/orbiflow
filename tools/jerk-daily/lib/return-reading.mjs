@@ -2,10 +2,11 @@
 // Look for actual readings on the eligible visits, independently of the
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
-  classify, figureComparisons, figureCompared, figureReading, firedText, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
+  classify, figureComparisons, figureCompared, figureReading, firedText, handleAlert, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
   barGrade, matchingPops, missingEvidence, recordedTurn, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
-import { hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
+import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
+import { panReading } from './pan-drift.mjs';
 import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter } from './skip-meter.mjs';
 import { describeAliasCrops } from './surface-alias.mjs';
@@ -15,6 +16,9 @@ import { generatorReading } from './generator-marks.mjs';
 import { hasLongDrawGap } from './interaction.mjs';
 import { LIFECYCLE_JERK_ANOMALIES } from './baselines.mjs';
 import { slimPresentation, timingEvidence } from './presentation.mjs';
+import { tcParse } from '../../../src/tc-store.js';
+
+export const HANDLE_CHECK = 'handle outline measurement';
 
 // Keep the distinctions made when the episode was joined to the note. A
 // drag can suggest rotation only when the original has no recorded turn.
@@ -88,8 +92,44 @@ function visualProbe(key, original, gesture) {
   };
 }
 
+function sameTiming(a, b) {
+  // tcText stores time offsets as tN.offset… . A final address cannot
+  // identify one assignment if settings changed during the episode.
+  const tc = param(a?.url, 'tc');
+  if (!tc || tc !== param(b.url, 'tc')) return false;
+  if (!tcParse(tc)?.time.some(t => t > 0)) return false;
+  const lag = a.jetMotion?.tcInk?.maxLag;
+  return [a, b].every(e => ['jets', 'fluid'].includes(e.print) &&
+    ![e.act, ...(e.acts ?? [])].some(act => act === 'tc' || act === 'visc')) &&
+    a.jetsLook === b.jetsLook && ['p', 'c', 'visc'].every(k => param(a.url, k) === param(b.url, k)) &&
+    (lag == null || lag === b.jetMotion?.tcInk?.maxLag) &&
+    (!a.jetMotion || a.jetMotion.solver === b.jetMotion?.solver);
+}
+
 function* probesFor(n, original, gesture) {
   const has = s => n.symptoms?.includes(s);
+  if (has('drift')) {
+    const source = classify(n.text || '').panSource;
+    if (source) yield {
+      label: source + ' anchor drift',
+      read: e => panReading(e, source),
+    };
+  }
+  if (has('faceting')) yield {
+    label: HANDLE_CHECK, settled: true,
+    read(e) {
+      const detail = handleAlert(e);
+      if (detail && surfaceOf(e) === 'figure') return { detail, signal: true };
+    },
+  };
+  if (has('tc-discrepancy')) yield {
+    label: 'delayed Time + Color dye comparisons',
+    read(e) {
+      if (n.episodeId == null || original?.id !== n.episodeId || !jetReadingVisible(e) || !sameTiming(original, e)) return;
+      const detail = delayedInk(e.jetMotion, !!gesture);
+      if (detail) return { detail };
+    },
+  };
   if (has('simulation-speed')) yield {
     // The complaint can contrast fast scrolling with slow dye. A wheel
     // action is neither required nor sufficient for this comparison.

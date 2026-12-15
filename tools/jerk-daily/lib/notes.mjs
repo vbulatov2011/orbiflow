@@ -1517,6 +1517,15 @@ function settledFor(e, c, key) {
     (['cut', 'unfold'].includes(c.actHint) && (!e.act || ['ambient', 'view', 'load'].includes(e.act)));
 }
 
+// A handle diagnostic can survive several flushes. Only a retained
+// threshold crossing proves that this episode saw an outline error.
+export function handleAlert(e) {
+  if (e.surfaceMixed || !surfaceView(e, 'faceting') || !anomKinds(e).includes('surface-faceting') ||
+      !(active(e) || visibleReading(e))) return;
+  return Number.isFinite(e.facetPeakPx) && e.facetPeakPx >= 2
+    ? `Handle outline short by ${e.facetPeakPx} CSS px` : 'Handle outline alert, size unavailable';
+}
+
 // The moving rim probe belongs to the shared Clocks and Scrolls renderer.
 // A stored episode may include other actions such as opening the print menu.
 const rimView = e => e.chart === 'disc' && (!e.mode || e.mode === 'pattern');
@@ -1805,10 +1814,9 @@ function compareVisual(key, pool, ctx) {
   if (key === 'faceting' && n > 0) {
     // An attended turn may have been flushed by hiding the page after
     // the alert. Zero-frame reports still require a visible settled check.
-    const peak = pool.filter(e => e.facetPeakPx >= 2 && surfaceView(e, key) &&
-      anomKinds(e).includes(geometry[key]) && (active(e) || visibleReading(e)))
+    const peak = pool.filter(e => e.facetPeakPx >= 2 && handleAlert(e))
       .sort((a, b) => b.facetPeakPx - a.facetPeakPx)[0];
-    if (peak) text += `. Handle outline short by ${peak.facetPeakPx} CSS px in episode ${peak.id}.`;
+    if (peak) text += `. ${handleAlert(peak)} in episode ${peak.id}.`;
   }
   if (key === 'surfaceAlias') {
     const e = ctx.best;

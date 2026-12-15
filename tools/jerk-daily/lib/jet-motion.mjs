@@ -56,11 +56,21 @@ function tcSummary(m) {
 
 export function describeTc(x) {
   const ranges = [];
-  if (x.moving) ranges.push(`turning ${x.moveError} (${x.moving} pairs)`);
+  if (x.moving) ranges.push(`camera moving ${x.moveError} (${x.moving} pairs)`);
   if (x.moving < x.pairs) ranges.push(`stationary camera ${x.stillError} (${x.pairs - x.moving} pairs)`);
   if (x.delayed) ranges.push(`delayed subset ${x.delayError} (${x.delayed} pairs, up to ${x.maxLag} simulated s)`);
   return `Time + Color · approximate dye error ${x.error}/255, peak sample ${x.peak} over ${x.samples} samples · ` +
     ranges.join(', ') + '. Mixed ink makes the expected color approximate.';
+}
+
+// Moving and delayed are overlapping subsets. The summary has no
+// intersection count and the dye error is not a visual threshold.
+export function delayedInk(m, motion) {
+  if (!['flat', 'hyperbolic'].includes(m?.solver)) return;
+  const ink = slimJetMotion(m)?.tcInk;
+  if (!ink?.delayed || (motion && !ink.moving)) return;
+  return describeTc(ink) + (motion ? ' Whether the delayed pairs coincided with movement is unknown.' : '') +
+    ' Verify matching copies visually at the assigned time offset';
 }
 
 // Additive v1 fields. Use the same allowlist on ingest and in the daily

@@ -2,13 +2,78 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { slim } from '../lib/telemetry.mjs';
-import { returnMeasurement } from '../lib/return-reading.mjs';
+import { gestureOf, returnMeasurement } from '../lib/return-reading.mjs';
 
 const config = JSON.parse(readFileSync(new URL('../config.json', import.meta.url)));
 const original = { print: 'jets', zoom: 1.216, chart: 'globe', jetsLook: 'glow' };
 const row = (data, i) => ({ ...original, build: 'abc1234', frames: 120, id: i + 1, attended: true, ...data });
 const check = (symptoms, visits, gesture, source = original) =>
   returnMeasurement({ category: 'visual', symptoms }, source, visits.map(row), gesture);
+
+test('drift readings keep the named input, sample count and matching alert through mixed gestures', () => {
+  const wheel = { source: 'wheel', driftPx: 5, dxPx: -3, dyPx: 4 };
+  const panDrift = { samples: 14, wheelSamples: 6, flagged: 1, maxErrorPx: 99 };
+  const compare = (visits, text = 'Scrolling quickly I see obvious drift.') => {
+    const n = { category: 'visual', text, symptoms: ['drift'], hints: { act: 'scroll' } };
+    const first = { act: 'wheel' };
+    return returnMeasurement(n, first, visits.map(row), gestureOf(n, first));
+  };
+  const quiet = { act: 'wheel', panDrift: { ...panDrift, flagged: 0 } };
+  assert.match(compare([quiet]).detail, /6 measured wheel steps without an alert$/);
+  for (const visit of [{ panDrift }, { panDriftEvents: [{ ...wheel, source: 'drag' }] },
+    { anom: ['pan-drift'] }, { panDrift: { samples: 0, skipped: 9 } }, { ...quiet, hidden: true }])
+    assert.equal(compare([visit]).episodeId, null);
+  const measured = { act: 'drag', acts: ['wheel'], panDrift, panDriftEvents: [wheel] };
+  const r = compare([quiet, measured]);
+  assert.equal(r.episodeId, 2);
+  assert.match(r.detail, /wheel anchor error 5 CSS px \(dx -3, dy 4\)/);
+  assert.doesNotMatch(r.detail, /99/);
+  assert.equal(compare([measured], 'The color is drifting during animation.'), null);
+});
+
+test('a handle needs a fresh outline alert on the figure, never a cached mesh reading', () => {
+  const visit = { mode: 'surface', surfaceView: 'figure', act: 'surface-turn',
+    anom: ['surface-faceting'], facetPeakPx: 3.74 };
+  const reading = patch => check(['faceting'], [{ ...visit, ...patch }]);
+  assert.match(reading({ frames: 0 }).detail, /3.74 CSS px/);
+  assert.match(reading({ facetPeakPx: undefined }).detail, /size unavailable/);
+  for (const change of [{ surfaceView: 'boy' }, { mode: 'pattern' }, { surfaceMixed: true },
+    { anom: [], diagnostics: { surface: { handleErrorPx: 4 } } }, { anom: ['center-pixelated'] },
+    { hidden: true }, { sleep: true }, { attended: false }]) assert.equal(reading(change).episodeId, null);
+  const turn = { action: 'turn', matches: e => e.act === 'surface-turn' };
+  assert.equal(check(['faceting'], [{ ...visit, act: 'load' }], turn).episodeId, null);
+});
+
+test('Time + Color needs comparable timed assignments and actual delayed pairs in a matching motion episode', () => {
+  const base = JSON.parse(readFileSync(new URL('../fixtures/jet-motion.json', import.meta.url)));
+  const tcInk = { samples: 4, pairs: 24, error: 80, peak: 120, moving: 16, moveError: 100,
+    stillError: 40, delayed: 12, delayError: 79, maxLag: 3 };
+  const jetMotion = { ...base, solver: 'flat', tcInk };
+  const url = 'k=444&p=012&c=&print=jets&tc=c4.1.2_t2.0.1';
+  const first = { ...original, id: 6, url, act: 'drag', chart: 'disc' };
+  const read = (patch = {}, source = first) => {
+    const n = { text: 'I spin things hard and have a discrepancy in the solution', category: 'visual',
+      episodeId: 6, symptoms: ['tc-discrepancy'], hints: { act: 'rotate' } };
+    return returnMeasurement(n, source, [row({ ...first, id: 1, jetMotion, ...patch }, 0)], gestureOf(n, source));
+  };
+  const observed = read({ zoom: 2 });
+  assert.match(observed.detail, /camera moving 100.*delayed subset 79.*coincided.*unknown.*visually/);
+  assert.equal(observed.episodeId, 1);
+  assert.equal(read({ jetMotion: { ...jetMotion, solver: 'hyperbolic' } }).episodeId, 1);
+  for (const patch of [{ act: 'play' }, { acts: ['tc'] }, { acts: ['visc'] }, { hidden: true },
+    { jetsLook: 'fill' }, { print: 'clocks' }, { url: url + '&visc=2' }, { url: url.replace('012', '021') },
+    { url: url.replace('t2.0.1', 't2.1.0') }, { jetMotion: { ...jetMotion, solver: 'mixed' } },
+    { jetMotion: { ...jetMotion, solver: 'sphere' } }, { jetMotion: base, skips: 200, pops: 5 }])
+    assert.equal(read(patch).episodeId, null);
+  for (const patch of [{ delayed: 0 }, { delayed: 26 }, { maxLag: 0 }, { moving: 0, stillError: 80 }])
+    assert.equal(read({ jetMotion: { ...jetMotion, tcInk: { ...tcInk, ...patch } } }).episodeId, null);
+  for (const token of ['', 'c4.1.2', 't2.0.0', 't2.0.2']) {
+    assert.equal(read({ url: 'tc=' + token }, { ...first, url: 'tc=' + token }).episodeId, null);
+  }
+  assert.equal(read({}, { ...first, acts: ['tc'] }).episodeId, null);
+  assert.equal(read({}, { ...first, id: 7 }).episodeId, null);
+  assert.equal(read({}, { ...first, jetMotion: { ...jetMotion, solver: 'hyperbolic' } }).episodeId, null);
+});
 
 test('a comparison uses the measured flush grade at the same scale and keeps projected spacing through rereads', () => {
   const data = { ...original, fidGrade: 'sharp', fidWorstGrade: 'blurry', fidelity: {

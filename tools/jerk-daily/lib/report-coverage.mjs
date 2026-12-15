@@ -1,12 +1,12 @@
 // Private, one day at a time. A report may have several named meters or
 // none at all. The unit of coverage is the report, never the meter row.
-import { classify, visibleReading } from './notes.mjs';
+import { classify, handleAlert, visibleReading } from './notes.mjs';
 import { isDetectorNote, isRequest } from './score.mjs';
 import { acknowledgedDelay, observationGap } from './verdicts.mjs';
 import { browserOf, countedSkips } from './telemetry.mjs';
-import { sameSurface } from './surface-view.mjs';
+import { sameSurface, surfaceOf } from './surface-view.mjs';
 import { loadGroup } from './load-context.mjs';
-import { gestureOf, returnMeasurement } from './return-reading.mjs';
+import { gestureOf, HANDLE_CHECK, returnMeasurement } from './return-reading.mjs';
 
 function exclusion(n, e, config) {
   if (n.afterReach) return 'The archive ends before this note';
@@ -16,7 +16,6 @@ function exclusion(n, e, config) {
     return 'Episode time unconfirmed';
   if (!/^[a-f0-9]{7,40}$/i.test(n.build) || !n.devKey || !['sig', 'print', 'chart'].every(k => n.viewParts?.[k]))
     return 'Incomplete device, build or view';
-  if (!visibleReading(e)) return 'Visit hidden, unfocused or unattended';
   if (countedSkips(e, config).whole) return 'Visit excluded from user telemetry';
   if (!sameSurface(n, e)) return 'Surface drawing mismatch';
   const browser = browserOf(e);
@@ -31,7 +30,8 @@ function exclusion(n, e, config) {
 function evidence(n, e, config) {
   // Only ever inspect the selected visit. Don't borrow a count or CPU
   // reading from a nearby tab, a different gesture or a later recheck.
-  const reason = exclusion(n, e, config);
+  const mismatch = exclusion(n, e, config);
+  const reason = mismatch || (!visibleReading(e) && 'Visit hidden, unfocused or unattended');
   const visit = reason ? null : e;
   const gesture = n.hints?.act ? gestureOf(n, visit) : null;
   const first = returnMeasurement(n, visit, visit ? [visit] : [], gesture);
@@ -40,7 +40,21 @@ function evidence(n, e, config) {
   })) : [];
   // Some settled layout checks can report a positive sample without
   // drawing a frame. An empty flush alone provides no usable context.
-  if (!visit) return { reason, checks };
+  if (!visit) {
+    // checkHandles never runs on a hidden page. A tab can flush its
+    // earlier warning on hide. Keep only the event, without making the
+    // hidden visit evidence for other checks, CPU pressure or a return.
+    if (!mismatch && e.hand && e.frames > 0 && e.hidden && ['hidden', 'pagehide'].includes(e.reason) &&
+        n.symptoms?.includes('faceting') && surfaceOf(e) === 'figure') {
+      const alert = handleAlert(e);
+      const handle = checks.find(m => m.label === HANDLE_CHECK);
+      if (alert && handle) {
+        handle.detail = alert + ' before the page hid';
+        return { reason: 'Visit ended hidden', checks };
+      }
+    }
+    return { reason, checks };
+  }
   if (!(visit.frames > 0) && !checks.some(m => m.detail)) return { reason: 'No frames or settled measurement', checks };
   const cpuPeak = loadGroup(visit.loadContext) === 'unknown' ? null : visit.loadContext.cpuPeak;
   return { episodeId: visit.id, episodeTs: visit.ts, cpuPeak, checks };
