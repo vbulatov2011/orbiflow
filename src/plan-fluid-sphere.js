@@ -285,17 +285,24 @@ export function peirceTaps(dev, s, out) {
   return out;
 }
 
+// zoomBase's row: the finer window's sides by the device, where the caller names none large enough (its velocity's
+// and its dye's), and its most pressure iterations: a phone's, and any other's.
+const ZOOM_BASE_ROW = Object.freeze([
+  Object.freeze(['phone', Object.freeze({ SIM_RES: 128, DYE_RES: 512, PRESSURE_ITERS: 8 })]),
+  Object.freeze(['any', Object.freeze({ SIM_RES: 192, DYE_RES: 1024, PRESSURE_ITERS: 10 })]),
+]);
+
 /**
  * The finer window's grids as it is made (src/fluid-sphere-zoom-gl.js): its velocity's side and its dye's, each the
- * size the caller names where it names one large enough, else by the device; and its most pressure iterations.
- * `dev` is the view of the factory's one flag.
+ * size the caller names where it names one large enough, else by the device (ZOOM_BASE_ROW); and its most pressure
+ * iterations. `dev` is the view of the factory's one flag.
  */
 export function zoomBase(dev, s, out) {
-  const { isPhone } = dev;
   const { simRes, dyeRes } = s;
-  const SIM_RES = Number.isFinite(simRes) && simRes >= 96 ? Math.round(simRes) : (isPhone ? 128 : 192);
-  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : 1024);
-  const PRESSURE_ITERS = isPhone ? 8 : 10;
+  const sizes = rowOf(dev, ZOOM_BASE_ROW);
+  const SIM_RES = Number.isFinite(simRes) && simRes >= 96 ? Math.round(simRes) : sizes.SIM_RES;
+  const DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : sizes.DYE_RES;
+  const PRESSURE_ITERS = sizes.PRESSURE_ITERS;
   out.SIM_RES = SIM_RES;
   out.DYE_RES = DYE_RES;
   out.PRESSURE_ITERS = PRESSURE_ITERS;
