@@ -498,6 +498,7 @@ const modeKinds = new Set(['visual-stall', 'motion-cadence-jerk', 'cadence-jerk-
 const modes = new Set(['play', 'wheel', 'drag', 'turn', 'zoom', 'coast', 'slide']);
 function detectorFields(raw) {
   const motionModes = {}, viewportClips = [];
+  const out = {};
   function addMode(kind, mode) {
     if (modeKinds.has(kind) && modes.has(mode)) (motionModes[kind] ??= []).push(mode);
   }
@@ -514,6 +515,12 @@ function detectorFields(raw) {
     const reported = new Set();
     for (const list of [raw.popEvents, raw.anomalies]) if (Array.isArray(list)) {
       for (const event of list) {
+        // The handle may turn past its worst angle before the final
+        // diagnostics sample. Preserve the alert measurement itself.
+        if (list === raw.anomalies && event?.kind === 'surface-faceting' &&
+            Number.isFinite(event.handleErrorPx) && event.handleErrorPx >= 2) {
+          out.facetPeakPx = Math.max(out.facetPeakPx ?? 0, event.handleErrorPx);
+        }
         if (event?.kind !== 'viewport-clip') {
           addMode(event?.kind, event?.mode ?? event?.kinMode);
           continue;
@@ -530,7 +537,8 @@ function detectorFields(raw) {
     }
     if (Array.isArray(raw.viewportClips)) raw.viewportClips.forEach(addClip);
   }
-  const out = {};
+  if (!Array.isArray(raw.anomalies) && Array.isArray(raw.anom) && raw.anom.includes('surface-faceting') &&
+      Number.isFinite(raw.facetPeakPx) && raw.facetPeakPx >= 2) out.facetPeakPx = raw.facetPeakPx;
   if (Object.keys(motionModes).length) out.motionModes = motionModes;
   if (viewportClips.length) out.viewportClips = viewportClips;
   const ghost = raw.fidelity ?? raw;

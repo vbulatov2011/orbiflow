@@ -377,6 +377,7 @@ export function selectPageNotes(notes = [], episodes = [], config) {
 // note that says both "jerky" and "button" is a jerk note. Jerk and visual words preceded by a negation within three
 // words ("no skips", "not one skip", "isn't blurry") do not count, unless the rule is itself negative.
 const R = (cat, tag, w, re, opt = {}) => ({ cat, tag, w, re, ...opt });
+const SEAM_WORDS = /\bnoisy (?:edges?|lines?|pixels?|picture|image|rendering)\b|\b(?:render\w*|picture|image|pixels?|edges?)\b[^.]{0,60}?\bnoisy\b|\bdirt(?:y|iness)\b|\bstray\b|\bweird (?:stripes|circles|dots|lines)\b|\bbreaks? in (?:the )?(?:rendering|diagram|pattern)\b|\bobvious breaks?\b|\bseams?\b|\bblack holes?\b|\bsome dots\b/i;
 const RULES = [
   // jerk: the motion is not smooth, what the skip counter is for
   R('jerk', 'skips', 3, /\bskip(?:s|ping|ped|py)?\b/gi),
@@ -418,7 +419,8 @@ const RULES = [
   // "noisy" is a fault of the picture only next to the picture's own words ("noisy edges", "the rendering … looks quite
   // noisy"); alone it is his word for a design that shows too much ("it's too noisy, just highlight the mirror", "the
   // tilings look a little noisy": requests, 11 Dec 2026), which the instruments are not there to catch
-  R('visual', 'artifacts', 2, /\bartifacts?\b|\bglitch\w*|\bnoisy (?:edges?|lines?|pixels?|picture|image|rendering)\b|\b(?:render\w*|picture|image|pixels?|edges?)\b[^.]{0,60}?\bnoisy\b|\bdirt(?:y|iness)\b|\bstray\b|\bweird (?:stripes|circles|dots|lines)\b|\bbreaks? in (?:the )?(?:rendering|diagram|pattern)\b|\bobvious breaks?\b|\bseams?\b|\bblack holes?\b|\bsome dots\b/gi),
+  R('visual', 'artifacts', 2, /\bart[ie]facts?\b|\bglitch\w*/gi),
+  R('visual', 'artifacts', 2, new RegExp(SEAM_WORDS.source, 'gi')),
   R('visual', 'colour', 1, /\btoo (?:bright|dark|thick|thin)\b|\b(?:overly|uncomfortably|super) bright\b|\bbright white lines\b|\bintensity (?:drops|issue|jumps|changes)\b|\bcolou?rs? (?:are |is |look )?(?:wrong|off)\b|\bchanges? colou?r\w*|\bsame colou?r\b|\bsingle colou?r\b/gi),
   R('visual', 'edges', 1, /\b(?:on|at|in|around|along) the (?:corners?|edges?|rim|border|sides)\b|\b(?:top|bottom) (?:part|pixels|row)\b/gi),
   R('visual', 'looks-bad', 1, /\blooks? (?:kind of |a little |a bit |quite |really |very |super |pretty |actually )?(?:bad|ugly|weird|off|wrong|broken|funny|strange|odd|unpleasant|jarring)\b|\bugly\b|\bunpleasant\b|\bjarring\b|\bdistort\w*|\bsomething (?:funny|weird|wrong|strange|odd) (?:is )?(?:happening|going on)\b|\boverlapp\w*/gi),
@@ -505,6 +507,10 @@ function missedAt(t) {
   if (direct) at.push(direct.index);
   const ms = METER_SUBJECT_MISSED.exec(t);
   if (ms) at.push(ms.index);
+  // A relative clause already has an object, e.g. "artifacts that
+  // the meter didn't show". Don't infer a miss from a missing UI field.
+  const relative = /\b(?:art[ie]facts?|glitches|glitch|skips?|jerks?|jumps?|pops?|stutters?|ghosting|flicker) (?:that |which )?(?:the )?(?:meter|telemetry|counter|detector) (?:did not|didn't|does not|doesn't|never) (?:show(?:ed|s)?|catch(?:es)?|caught|count(?:ed|s)?)\b/i.exec(t);
+  if (relative) at.push(relative.index);
   const sentences = [...t.matchAll(/[^.!?]+(?:[.!?]+|$)/g)];
   for (let i = 0; i < sentences.length; i++) {
     const s = sentences[i][0];
@@ -544,7 +550,12 @@ function shapeSubject(before) {
   // Speech often restarts the subject, as in "the shape for OX, the handle".
   const nouns = before.split(/\b(?:handles?|shapes?|meshes|mesh|tubes?|caps?|cones?|surfaces?)\b/i);
   if (nouns.length < 2) return false;
-  const subject = /^(?: (?:on|for|of|in) (?:the )?([^.!?;]{1,48}?))?(?: (?:is|are|looks?|seems?|quite|rather|too|very|really|a bit))* $/i.exec(nouns.at(-1));
+  // Dictated asides can separate the noun from "it's looking kind of".
+  // Consume only a device aside and a pronoun, never a new subject.
+  const tail = nouns.at(-1)
+    .replace(/^ on (?:my|the) (?:phone|ipad|tablet|laptop|pixel(?: (?:9|10))?)\b/i, '')
+    .replace(/^(?: and)? (?:it(?:'s)?|they(?:'re)?)\b/i, '');
+  const subject = /^(?: (?:on|for|of|in) (?:the )?([^.!?;]{1,48}?))?(?: (?:is|are|looks?|looking|seems?|quite|rather|too|very|really|a bit|kind of|sort of))* $/i.exec(tail);
   if (!subject) return false;
   const name = subject[1];
   return !name || (name.split(/[- ]/).every(s => NUMWORD[s.toLowerCase()] ||
@@ -895,6 +906,8 @@ export function classify(text) {
   const surfaceView = drawingHint(t, viewParts);
   const panSource = panHint(t, tags.get('drift')?.at);
   const clip = tags.has('clipped') && clipHint(t, viewParts);
+  const handles = tags.has('faceting') && /\b(one|two|three|four|five|six|seven|eight|nine|\d+)[- ]handle(?:s|d)?\b/i.exec(t);
+  const handleCount = handles && Number(({ one: '1', ...NUMWORD })[handles[1].toLowerCase()] ?? handles[1]);
   let actHint = panSource ? 'scroll' : firstOf(ACT_RULES, t) ?? (symptoms.includes('cut-band') ? 'cut' : null);
   // Moving the picture with a mouse does not tell us which gesture it was.
   // Require a recording of actual movement on the named view. An episode
@@ -910,6 +923,8 @@ export function classify(text) {
     actHint,
     ...(panSource && { panSource }),
     ...(clip && { clip }),
+    ...(handleCount && { handleCount }),
+    ...(tags.has('artifacts') && !SEAM_WORDS.test(t) && { genericArtifact: true }),
   };
 }
 
@@ -1514,6 +1529,14 @@ function visualCheck(key, pool, ctx) {
     text = missing ? `no matching ${fam.noun} in the retained details${missing}`
       : `no ${fam.noun} fired in the ${W} minutes around the note${known ? ` (one fires in ${pct(base.share)} of ${W}-minute windows on ${name})` : ''}`;
   }
+  if (key === 'faceting' && n > 0) {
+    // An attended turn may have been flushed by hiding the page after
+    // the alert. Zero-frame reports still require a visible settled check.
+    const peak = pool.filter(e => e.facetPeakPx >= 2 && surfaceView(e, key) &&
+      anomKinds(e).includes(geometry[key]) && (active(e) || visibleReading(e)))
+      .sort((a, b) => b.facetPeakPx - a.facetPeakPx)[0];
+    if (peak) text += `. Handle outline short by ${peak.facetPeakPx} CSS px in episode ${peak.id}.`;
+  }
   if (key === 'surfaceAlias' && n > 0) {
     return { caught: 'partly', text: text + '. Repeated teeth on a moving outline indicate aliasing risk. The image needs review.' };
   }
@@ -1570,6 +1593,22 @@ function jerkCheck(pool, ctx) {
   return { caught, text: String(r.why || '').trim() || (caught === 'no' ? 'no skip that stood out' : 'skips') };
 }
 
+// "Visual artifacts" alone does not identify a seam. A strong image alert
+// in the actual replay is a lead, never proof of the particular defect.
+function artifactEvidence(c, ctx) {
+  const e = ctx.best;
+  if (!active(e) || !visibleReading(e) || distance(e, ctx.t, ctx.config) > 30_000 ||
+      (c.actHint && !matchesAction(e, c)) ||
+      viewMatch(e, c.viewParts) !== Object.values(c.viewParts).filter(Boolean).length) return null;
+  const hits = anomalyHits(e, VISUAL_FAMILIES.blank);
+  if (anomKinds(e).includes('severe-ghosting')) hits.push('severe-ghosting');
+  if (!hits.length) return null;
+  const probes = hits.some(k => VISUAL_FAMILIES.blank.anom.includes(k)) &&
+    e.blankFramesMode === 'window-delta' && e.blankFrames > 0 && e.blankProbes > 0
+    ? ` (${plural(e.blankFrames, 'blank reading')} in ${plural(e.blankProbes, 'probe')})` : '';
+  return { caught: 'partly', text: `Episode ${e.id} recorded ${hits.join(' and ')}${probes}. The note does not identify the specific artifact.` };
+}
+
 function judge(c, ctx) {
   const { devEps, name, config } = ctx;
   const there = devEps.filter(active);
@@ -1601,7 +1640,9 @@ function judge(c, ctx) {
     const { fams, blind } = visualFamiliesOf(c.symptoms, c.category === 'visual');
     for (const f of fams) {
       const sample = ctx.readings[f] ?? pool;
-      checks.push(visualCheck(f, sample, ctx2));
+      const result = visualCheck(f, sample, ctx2);
+      const generic = f === 'seam' && c.genericArtifact && !jerk && fams.length === 1 && !blind.length;
+      checks.push(generic && result.caught === 'no' ? artifactEvidence(c, ctx) ?? result : result);
     }
     for (const w of blind) checks.push(w === UNWATCHED.drift && c.panSource
       ? panCheck(ctx.tentative ? pool : there, c.panSource)
@@ -1999,7 +2040,9 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
         if (cuts.length === 1 && sigKey(cuts[0].sig) === heard + '*') c.viewParts.sig = cuts[0].sig;
       }
       const { sig } = c.viewParts;
+      // A handle count constrains the signature but leaves cones and mirrors open.
       pool = pool.filter(e => (!sig || sigKey(e.sig) === sigKey(sig)) &&
+        (!c.handleCount || SIGNATURE?.parseSignature(e.sig)?.handles === c.handleCount) &&
         c.settled.some(k => geometry[k] && (active(e) ? surfaceView(e, k) : settledFor(e, c, k))));
       if (!pool.length) {
         out.push(withBlock(unseen(`no attended recording of ${c.viewHint || 'the shape'} in Surface or Unfold`)));
@@ -2078,7 +2121,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const name = devName(dev, best, config);
     const devKey = dev.startsWith('other:') ? 'other' : dev;
     const judged = pointer && primary && ['drag', 'wheel'].includes(best.act) ? { ...c, actHint: best.act } : c;
-    const verdict0 = judge(judged, { ...ctx0, devEps: evidence, readings, dev, devKey, name, t: n.ts, tentative: !!tentative });
+    const verdict0 = judge(judged, { ...ctx0, best, devEps: evidence, readings, dev, devKey, name, t: n.ts, tentative: !!tentative });
     if (best.surfaceMixed) {
       if (verdict0.caught === 'yes') verdict0.caught = 'partly';
       verdict0.why = 'Multiple Surface drawings in this recording. The measurements cannot identify which one. ' + verdict0.why;

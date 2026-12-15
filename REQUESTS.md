@@ -13077,3 +13077,109 @@ and [the tracker](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&si
 A request to navigate by clicking, tapping or pressing a key should stay with the controls.
 A separate visible jump in the same note must still be tested against the meter.
 **Still open.** No snapping, labels or tick marks built for the Play control by this change.
+
+## Mon 14 Dec 2026, 21:20, spoken — n-1214-212004, zoomed *642 on Pixel 10 (Hub #156)
+
+> Feedback to OrbiFlow: after zooming in on Star-642 and scrolling, I'm getting some significant visual artifacts.
+
+**Telemetry**, 21:16 to 21:24 (86 episodes):
+
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `*642` ·
+  clocks · uhp, zoom 1 to 32, picture 843x843; 16 episodes, 95 skips, 0 pops, ghost 0.96, soft, 56.5 fps (min1s
+  0.2)@120Hz(d2), i95=25.1/iWorst=4240ms, workMax=33.6ms, hoMax=24.9ms, gpuQ=20ms, slowFrames=343, onsetSkips=25,
+  maxStall=4240ms, anomalies=16(uhp-top-blur,severe-ghosting,content-vanished); views-note, play-rate, drag, play,
+  turn
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `*642` ·
+  clocks · disc, zoom 1, picture 775x775; 10 episodes, 175 skips, 0 pops, 58.9 fps (min1s 56.5)@120Hz(d2),
+  i95=16.8/iWorst=50ms, workMax=44.1ms, hoMax=28.73ms, slowFrames=55, onsetSkips=2, anomalies=1(cold-start-hitch);
+  catalog, ambient, tc
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `3333` ·
+  jets · disc, zoom 1, picture 775x775; 6 episodes, 23 skips, 10 pops, ghost 0.46, blurry, 47.2 fps (min1s
+  3.7)@120Hz(d2), i95=16.9/iWorst=532.49ms, workMax=532.49ms, hoMax=18.1ms, gpuQ=37.9ms, slowFrames=34,
+  onsetSkips=4, maxStall=532.5ms, anomalies=3(cold-start-hitch,moderate-ghosting); ambient, drag, print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `3333` ·
+  clocks · disc, zoom 1, picture 775x775 and 843x843; 2 episodes, 2 skips, 0 pops, 58.1 fps (min1s 53.1)@120Hz(d2),
+  i95=16.8/iWorst=66.66ms, workMax=339.5ms, hoMax=55.8ms, slowFrames=6, onsetSkips=6, maxStall=339.5ms,
+  anomalies=2(cold-start-hitch); ambient, unfold
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `237` ·
+  clocks · disc, zoom 1, picture 775x775; 1 episode, 6 skips, 0 pops, 57.4 fps (min1s 51.1)@120Hz(d2),
+  i95=16.9/iWorst=83.33ms, workMax=89.2ms, hoMax=83.9ms, slowFrames=8, onsetSkips=4, anomalies=1(cold-start-hitch);
+  tc
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `237` ·
+  jets · disc, zoom 1, picture 775x775 and 843x843; 15 episodes, 63 skips, 4 pops, ghost 0.47, 59.3 fps (min1s
+  0.6)@120Hz(d2), i95=16.9/iWorst=1600ms, workMax=63ms, hoMax=16.1ms, gpuQ=28.1ms, slowFrames=110, onsetSkips=3,
+  maxStall=1600ms, anomalies=6(cold-start-hitch,shown-freeze,tab-return); catalog, ambient, surface-turn, tab, tc
+- and 5 more views
+- nearest to the note: episode 18220 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 21:19:58,
+  `*642` · clocks · uhp, 9 skips and 0 pops in 274 frames, 56.5 fps (min1s 54.1)@120Hz(d2), i95=25.1/iWorst=50ms,
+  workMax=9.8ms, hoMax=10.5ms, slowFrames=16, onsetSkips=3, anomalies=1(content-vanished). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&chart=uhp&print=clocks&marks=0&tc=c2.1.0.0_t2.1.0.0&v=0_1.9071005144_0.0893240964_1.6592342673&z=32&eye=-2.331_-0.115_1_0.376&rate=4
+  . Replay: `node tools/repro-episode.mjs 18220`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797312004000&padSec=240&compact=1&limit=200`
+
+**Class.** A general visual complaint got treated as a seam even when a different image
+detector fired in the very gesture. In 18220 on `637b75e`, Clocks at ×32 in the upper
+half-plane lost contrast during a drag with pinch and turn. Two of 21 probes were blank.
+The action, screen and timing agree. His words leave the kind of artifact open.
+
+**Built for the daily report.** Show that event and the counts as partial evidence.
+The severe ghosting in the earlier turn 18219 does not establish the defect in 18220.
+Checked other actions, stale, hidden and unattended episodes, generic timing alerts,
+named seams, moiré, and explicit meter misses. No renderer change or claim of a visual fix.
+
+**Waiting for his look.** [Original view on Pixel 10 in Chrome](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&chart=uhp&print=clocks&marks=0&tc=c2.1.0.0_t2.1.0.0&v=0_1.9071005144_0.0893240964_1.6592342673&z=32&eye=-2.331_-0.115_1_0.376&rate=4) and [daily evidence](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily).
+
+## Mon 14 Dec 2026, 21:21, spoken — n-1214-212149, two handles on Pixel 10 (Hub #157)
+
+> Feedback for OrbiFlow: I'm looking at two handles shape on my phone, and it's looking kind of blocky, so we need a
+> smoother presentation there.
+
+**Telemetry**, 21:17 to 21:25 (89 episodes):
+
+- his words name the phone: its views come first
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `oo` ·
+  clocks · disc, zoom 1, picture 843x843; 25 episodes, 80 skips, 0 pops, ghost 0.46, 56.9 fps (min1s 0.7)@120Hz(d2),
+  i95=17/iWorst=1368ms, workMax=164.3ms, hoMax=35.3ms, gpuQ=28.2ms, slowFrames=1024, onsetSkips=91, maxStall=1368ms,
+  anomalies=21(cold-start-hitch,surface-faceting,tab-return); surface-turn, unfold, zip, unfold-step, view
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `3` ·
+  clocks · disc, zoom 1, picture 843x843; 1 episode, 0 skips, 0 pops, 120Hz(d2), workMax=57.1ms, hoMax=2.6ms,
+  onsetSkips=2, anomalies=1(cold-start-hitch); view
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `333` ·
+  clocks · plane, zoom 1, picture 843x843; 1 episode, 14 skips, 0 pops, 110.5 fps (min1s 87.8)@120Hz(d2),
+  i95=13.4/iWorst=208.5ms, workMax=16.5ms, hoMax=3.8ms, slowFrames=36, onsetSkips=4; cut
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `3333` ·
+  clocks · disc, zoom 1, picture 775x775 and 843x843; 2 episodes, 2 skips, 0 pops, 58.1 fps (min1s 53.1)@120Hz(d2),
+  i95=16.8/iWorst=66.66ms, workMax=339.5ms, hoMax=55.8ms, slowFrames=6, onsetSkips=6, maxStall=339.5ms,
+  anomalies=2(cold-start-hitch); ambient, unfold
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `3333` ·
+  jets · disc, zoom 1, picture 775x775; 6 episodes, 23 skips, 10 pops, ghost 0.46, blurry, 47.2 fps (min1s
+  3.7)@120Hz(d2), i95=16.9/iWorst=532.49ms, workMax=532.49ms, hoMax=18.1ms, gpuQ=37.9ms, slowFrames=34,
+  onsetSkips=4, maxStall=532.5ms, anomalies=3(cold-start-hitch,moderate-ghosting); ambient, drag, print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `*642` ·
+  clocks · uhp, zoom 1 to 32, picture 843x843; 16 episodes, 95 skips, 0 pops, ghost 0.96, soft, 56.5 fps (min1s
+  0.2)@120Hz(d2), i95=25.1/iWorst=4240ms, workMax=33.6ms, hoMax=24.9ms, gpuQ=20ms, slowFrames=343, onsetSkips=25,
+  maxStall=4240ms, anomalies=16(uhp-top-blur,severe-ghosting,content-vanished); views-note, play-rate, drag, play,
+  turn
+- and 7 more views
+- nearest to the note: episode 18240 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 21:21:49,
+  `oo` · clocks · disc, 2 skips and 0 pops in 63 frames, 59 fps (min1s 59)@120Hz(d2), i95=16.8/iWorst=25.1ms,
+  workMax=61.1ms, hoMax=5.2ms, gpuQ=15.5ms, slowFrames=2, onsetSkips=2,
+  anomalies=2(cold-start-hitch,surface-faceting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=oo&p=aAc.cbB&c=2_0_1_o0/2_0_2_o1/3.6_0_0&print=clocks&marks=0&eye=-0.046_0.144_1_0.004&tab=surface
+  . Replay: `node tools/repro-episode.mjs 18240`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797312109000&padSec=240&compact=1&limit=200`
+
+**Class.** A blocky shape describes geometry. The daily matcher lost the subject across
+“on my phone, and it's looking kind of” and credited only the pixelation detector. The same
+Surface figure on `637b75e` fired `surface-faceting` during 18240. The measured outline
+fell short by 3.74 CSS px at the alert and 1.14 at the final sample. The alarm threshold
+is 2 CSS px. This does not identify both handles or every rough edge.
+
+**Built for the daily report.** Match the handle count without excluding other features,
+keep the largest error from an actual alert, and show its episode. Checked other panes,
+handle counts, device asides, unrelated subjects, alias warnings, sharp rasters and
+a hand turn flushed when the tab hid. The smoother mesh itself is still open.
+
+**Waiting for his look.** [Original view on Pixel 10 in Chrome](https://yaroslavvb.github.io/orbiflow/#k=oo&p=aAc.cbB&c=2_0_1_o0/2_0_2_o1/3.6_0_0&print=clocks&marks=0&eye=-0.046_0.144_1_0.004&tab=surface) and [daily evidence](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily).

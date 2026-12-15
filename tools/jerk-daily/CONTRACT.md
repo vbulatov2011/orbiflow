@@ -221,6 +221,18 @@ and single-session safeguards above and qualifies at most as partial evidence. A
 cadence, skips and pops cannot establish pan drift. The meter checks the camera mapping of one point.
 Rotation, colour changes and other forms of drift remain outside its scope.
 
+**Blocky shapes.** A device name or an intervening pronoun can separate the shape from its
+description. An explicit handle count restricts the signatures in Surface and Unfold. A blocky
+picture still asks the blur detector. For a faceted handle, keep the largest measured outline
+error in the episode's `surface-faceting` alerts as `facetPeakPx` in CSS pixels. The final
+sample may show a different angle. Neither a segment count nor an alias warning confirms faceting.
+
+**Unspecified visual artifacts.** When a note gives no more specific symptom and no seam was
+detected, a blank-picture or severe ghosting alert in the selected replay can supply partial
+evidence. Require visible, attended frames within 30 seconds of the note and agreement with
+its named view and action. Only report counts of blank readings with window-specific probe
+totals. A note saying the meter missed the artifact remains a miss.
+
 **Disc edge during motion.** A strip or gap along the inside of the Poincaré disc during motion matches
 the `disc-rim-gap` anomaly for Clocks and Scrolls in the recorded Pattern view. A brief movement may share
 an episode with other actions. A change in rim brightness, a seam, a skip or a generic pop cannot establish

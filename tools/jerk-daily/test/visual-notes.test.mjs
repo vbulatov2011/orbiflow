@@ -328,6 +328,65 @@ test('Cut keeps a hidden pane from answering for a visible one on phones', () =>
   }
 });
 
+// Sweep device asides, handle counts, other features, nearby tabs and
+// unrelated readings. The alert and the last mesh sample can disagree.
+test('a blocky shape stays geometric across a device aside (n-1214-212149)', () => {
+  const note = "I'm looking at two handles shape on my phone, and it's looking kind of blocky, so we need a smoother presentation there.";
+  const shape = ep(18240, { sig: 'oo', mode: 'surface', primaryAction: 'surface-turn', ts: ts - 3000,
+    urlHash: 'k=oo&tab=surface', fidGrade: 'sharp', diagnostics: { surface: { handleErrorPx: 1.14 } },
+    anomalies: [{ kind: 'surface-faceting', handleErrorPx: 3.74 }, { kind: 'surface-faceting', handleErrorPx: 2.2 }] });
+  const phone = { ...shape, devKey: 'pixel10', hand: true, focused: false, hidden: true, reason: 'hidden' };
+  assert.equal(phone.facetPeakPx, 3.74);
+  assert.equal(slim(phone, cfg).facetPeakPx, 3.74);
+  const other = { ...phone, id: 91, sig: 'o', ts };
+  const wrongTab = { ...phone, id: 92, mode: 'pattern', surfaceView: undefined, url: 'k=oo', ts };
+  const match = join(note, [other, wrongTab, phone]);
+  assert.equal(match.episodeId, phone.id);
+  assert.match(match.why, /3\.74 CSS px in episode 18240/);
+  assert.doesNotMatch(match.why, /blur detector/);
+  assert.equal(join(note, [other, wrongTab]).episodeId, undefined);
+  assert.equal(join(note, [{ ...phone, frames: 0 }]).episodeId, undefined);
+  assert.equal(join(note, [{ ...phone, sig: 'oo2' }]).episodeId, phone.id);
+  assert.equal(join(note, [{ ...phone, anom: ['center-pixelated'] }]).caught, 'no');
+  for (const device of ['phone', 'iPad', 'laptop', 'Pixel 10']) {
+    assert.ok(classify("The handle on my " + device + " is looking sort of blocky.").symptoms.includes('faceting'));
+    assert.ok(!classify("The handle on my " + device + " and the picture looks blocky.").symptoms.includes('faceting'));
+  }
+  assert.equal(ep(90, { diagnostics: { surface: { handleErrorPx: 9 } }, anomalies: [
+    { kind: 'surface-alias-risk', handleErrorPx: 6 }, { kind: 'surface-faceting', handleErrorPx: '7' },
+  ] }).facetPeakPx, undefined);
+});
+
+// A general complaint can have a lead in a specific replay. Do not
+// borrow alerts from nearby sessions, unseen views or unrelated actions.
+test('generic visual artifacts show only qualified evidence on the replay (n-1214-212004)', () => {
+  const note = "After zooming in on Star-642 and scrolling, I'm getting some significant visual artifacts.";
+  const replay = ep(18220, { sig: '*642', mode: 'pattern', chart: 'uhp', print: 'clocks', ts: ts - 6000,
+    primaryAction: 'drag', actions: ['drag', 'zoom-pinch', 'turn'], urlHash: 'k=*642&chart=uhp&print=clocks',
+    anomalies: [{ kind: 'content-vanished' }], blankFramesMode: 'window-delta', blankFrames: 2, blankProbes: 21 });
+  const n = join(note, [replay]);
+  assert.equal(n.caught, 'partly', n.why);
+  assert.match(n.why, /18220 recorded content-vanished \(2 blank readings in 21 probes\)/);
+  for (const kind of ['blank-screen', 'partial-blank', 'white-swath', 'severe-ghosting']) {
+    const m = join('A visual glitch.', [{ ...replay, anom: [kind] }]);
+    assert.equal(m.caught, 'partly', kind);
+    if (kind === 'severe-ghosting') assert.doesNotMatch(m.why, /blank readings/);
+  }
+  for (const change of [{ ts: ts - 60_000 }, { hidden: true }, { attended: false }, { sig: '*632' },
+    { acts: ['drag'] }, { anom: ['tab-return', 'moderate-ghosting', 'cold-start-hitch'] }]) {
+    assert.doesNotMatch(join(note, [{ ...replay, ...change }]).why, /recorded content-vanished|specific artifact/);
+  }
+  const other = { ...replay, id: 18219, ts: ts - 9000 };
+  assert.equal(join(note, [other, { ...replay, anom: [] }]).caught, 'no');
+  assert.equal(join('I see a seam and artifacts.', [replay]).caught, 'no');
+  assert.equal(join('There are artifacts or moire when spinning the surface.', [replay]).caught, 'no');
+  const explicit = join('Visual artifacts that the meter did not show.', [replay]);
+  assert.equal(explicit.caught, 'no');
+  assert.equal(explicit.detectorBug, true);
+  assert.equal(classify("The meter did not show the button.").meterMissedClaim, false);
+  assert.equal(classify("I saw a glitch which the detector didn't catch.").meterMissedClaim, true);
+});
+
 test('a blocky handle is surface geometry, independent of the raster sharpness of the pattern', () => {
   const handle = 'In the unfolding view, the shape for OX, the handle is quite blocky.';
   const surface = ep(3, { sig: 'o×', mode: 'surface', primaryAction: 'surface-turn', ts: ts - 7000,
