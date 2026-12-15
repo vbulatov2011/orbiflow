@@ -14446,3 +14446,60 @@ flagged. These are modelled risks. The count cannot tell how many copies he saw.
   the absent count is labelled. No attempt to reconstruct it.
 
 **Waiting for his look** at [the M4 iPad report in the tracker](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&buildId=98330b1&around=1797181200000&padSec=60).
+
+## Mon 14 Dec 2026, 21:46 — Keep logging responsive with a hundred visitors (n-1214-214631)
+
+“Okay, back to OrbiFlow. I need to make sure my database can handle, uh, can handle fast if I have, like, several users—hundred users—using it simultaneously. I need some mechanism to stop logging if I'm getting close to saturating, so if it gets too high I need to figure out— I need a fallback mechanism to do less, uh, less logging so that I don't overload my cloud flare.”
+
+**Telemetry**, 21:42 to 21:50 (73 episodes):
+
+- iPad (M4) · Chrome 159 · GPU, build `637b75e` (Orbiflow), on GitHub Pages: `222222` · chain · uhp, zoom 1, picture
+  2752x1788; 9 episodes, 9 skips, 10 pops, ghost 0.49, soft, 56.7 fps (min1s 56.7)@120Hz(d2),
+  i95=31.66/iWorst=39.28ms, workMax=7.92ms, hoMax=14.32ms, gpuQ=8.5ms, slowFrames=9, onsetSkips=2, webkitLate=10,
+  anomalies=19(uhp-top-blur,moderate-ghosting); drag, play, play-rate, views-note
+- macOS 26 · Chrome 159 · M5 Max, build `637b75e` (Orbiflow), on GitHub Pages: `4422` · pebbles · disc, zoom 1,
+  picture 2852x2948; 2 episodes, 0 skips, 0 pops, 60Hz, workMax=4.38ms, hoMax=1.8ms; idle-wake, idle-sleep
+- iPad (M4) · Chrome 159 · GPU, build `637b75e` (Orbiflow), on GitHub Pages: `222222` · chain · disc, zoom 1,
+  picture 2752x1788; 3 episodes, 1 skip, 2 pops, 59.9 fps (min1s 59.8)@120Hz(d2), i95=18.88/iWorst=20.42ms,
+  workMax=3.64ms, hoMax=6.2ms; drag, print-menu, views-note
+- iPad (M4) · Chrome 159 · GPU, build `637b75e` (Orbiflow), on GitHub Pages: `222222` · drops · disc, zoom 1,
+  picture 2752x1788; 4 episodes, 6 skips, 7 pops, 58.9 fps (min1s 57.1)@120Hz(d2), i95=17.2/iWorst=40.44ms,
+  workMax=23.8ms, hoMax=15.1ms, gpuQ=19.12ms, slowFrames=7, onsetSkips=1, webkitLate=9; print-menu, drag
+- iPad (M4) · Chrome 159 · GPU, build `637b75e` (Orbiflow), on GitHub Pages: `222222` · pebbles · disc, zoom 1,
+  picture 2752x1788; 2 episodes, 1 skip, 1 pop, 60 fps (min1s 60)@120Hz(d2), i95=17.32/iWorst=17.36ms,
+  workMax=3.06ms, hoMax=6.28ms, webkitLate=1; print-menu
+- iPad (M4) · Chrome 159 · GPU, build `637b75e` (Orbiflow), on GitHub Pages: `222222` · draw · disc, zoom 1, picture
+  2752x1788 and 2237x1453; 12 episodes, 61 skips, 1 pop, ghost 0.43, 55.9 fps (min1s 50.2)@120Hz(d2),
+  i95=26.84/iWorst=110.44ms, workMax=41.5ms, hoMax=24.56ms, gpuQ=20.44ms, slowFrames=88, onsetSkips=9,
+  webkitLate=30, anomalies=1(moderate-ghosting); drag, draw-cannon, draw-solve, paint, draw
+- and 15 more views
+- nearest to the note: episode 18410 on iPad (M4) · Chrome 159 · GPU, ended 21:46:25, `222222` · chain · uhp, 1 skip
+  and 1 pop in 17 frames, 56.7 fps (min1s 56.7)@120Hz(d2), i95=31.66/iWorst=31.66ms, workMax=3.84ms, hoMax=1.8ms,
+  slowFrames=1. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=222222&p=01a.a2b.b3c.c45&c=2.63392_0_0/3.52549_0_0/2.63392_0_0&chart=uhp&print=chain&marks=0&v=1_2.6701987275_0.3478794445_-1.6724511958&eye=0.152_0.132_1_0.08&rate=16
+  . Replay: `node tools/repro-episode.mjs 18410`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797313591000&padSec=240&compact=1&limit=200`
+
+The class is every delivery under load, including a backgrounded page,
+a reconnect and a second copy after the first acknowledgement was lost.
+Delay sends so that a report of a visual fault can still arrive. The
+[collector notes](collector/README.md#when-the-collector-is-busy) give the
+thresholds and limits. The next delivery waits 30 or 60 seconds at 80% or
+95% of our daily target. Busy requests get a separate retry delay. A tab
+returning during that delay resumes delivery even without another gesture.
+
+- Principle 0. Exercised both POST routes, foreground and hidden delivery,
+  reconnects, repeated reports and the previous format without seals.
+- Principle 8. With 100 simultaneous visitors in one offline Worker, 16 wrote
+  immediately and 84 waited. All 100 reports and swipes arrived. The counts
+  came back with the existing accounting write. No extra poll or frame work.
+- Principle 10. A simulated failed gesture write used to leave a saved
+  episode and lose its gestures on retry. Now the sealed episode, gestures
+  and device totals roll back together. Retrying twice stored one report
+  with both swipes. The bounded browser queue can still fill.
+- Principle 11. The mini ran the simulation. No load test against the live
+  database, distributed capacity measurement, physical Pixel or iPad run,
+  laptop evaluation or Safari check. The iPad view below is from his note.
+
+**Waiting for his look** on the M4 iPad in [his Chain view](https://yaroslavvb.github.io/orbiflow/#k=222222&p=01a.a2b.b3c.c45&c=2.63392_0_0/3.52549_0_0/2.63392_0_0&chart=uhp&print=chain&marks=0&v=1_2.6701987275_0.3478794445_-1.6724511958&eye=0.152_0.132_1_0.08&rate=16).

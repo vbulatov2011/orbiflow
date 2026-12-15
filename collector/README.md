@@ -43,6 +43,40 @@ decision of the same day (*"The API should keep addresses and locations"*).
 - `DELETE /api/episodes?confirm=1` — delete all or filtered (`id`, `device`, `deviceName`, `beforeTs`) episodes and prune orphaned devices; takes the key (below)
 
 
+## When the collector is busy
+
+Both POST routes expose `Retry-After` to the page. A 2xx response acknowledges
+this batch. A delay on that response applies to the next batch. A 429 or 503
+asks the page to retain this batch and try again in 30–45 seconds. The page
+can wait longer after repeated failures. Going online only cancels the local
+network delay. Returning to a hidden tab starts any missing retry timer.
+
+- Each Worker instance admits up to 16 concurrent posts before reading any
+  more bodies. The count expires a slot after 30 seconds in case a client went
+  away. D1 reporting overload pauses new posts there for ten seconds. These
+  are local safeguards. Other instances can still send work to the database.
+- The existing daily accounting write returns the running totals. When
+  either writes or requests reach 80% of our daily target, successful posts
+  ask the page to wait 30 seconds. At 95% they ask for 60. At these levels
+  the collector also groups accounting writes. A background update can take
+  effect on the following post. The estimate resets at UTC midnight. Our
+  daily targets are one thirtieth of the monthly amounts included for
+  [D1 writes](https://developers.cloudflare.com/d1/platform/pricing/) and
+  [Worker requests](https://developers.cloudflare.com/workers/platform/pricing/).
+  They guide pacing and do not enforce a spending limit.
+- Device totals, each sealed report and its normalized gestures share a
+  [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch).
+  A failed swipe write rolls back that batch. Retries match the device,
+  timestamp and seal. Legacy reports without a seal still save gestures in a
+  second step. No random sampling is requested. The page holds up to 16
+  pending reports and saves up to 32 KiB locally by default. A long outage
+  can still lose older reports or shorten detail.
+
+The “ingest pressure” tests run 100 visitors against one Worker handler and
+an in-memory SQLite database. They check deferral, simultaneous retries and
+rollback. They measure neither production capacity nor latency. Never aim
+the simulation at the live service.
+
 ## Find a detector event
 
 Choose **Detector** on the dashboard. Episode, summary, export and agent queries accept

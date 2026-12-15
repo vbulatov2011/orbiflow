@@ -171,6 +171,48 @@ test('a successful Retry-After leaves a queued second seal retryable on resume',
   assert.deepEqual(saved(), []);
 });
 
+test('a tab restored before Retry-After expires sends the hidden report without another interaction', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const { open, saved, calls, beacons } = fixture();
+  const wire = open({ now: () => Date.now() });
+  wire.sendToCollector(ep('one'));
+  calls[0].resolve({ ...ok, headers: { 'Retry-After': '30' } });
+  await settle();
+  wire.sendToCollector(ep('hidden'), 'hidden');
+  assert.equal(beacons.length, 0);
+  assert.equal(wire.retryNow(), false);
+  assert.equal(wire.retryNow({ resetBackoff: true }), false, 'online cannot shorten a server pause');
+  assert.deepEqual(saved(), [JSON.stringify(ep('hidden'))]);
+  t.mock.timers.tick(29999);
+  assert.equal(calls.length, 1);
+  t.mock.timers.tick(1);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].body, JSON.stringify(ep('hidden')));
+  calls[1].resolve(ok);
+  await settle();
+  assert.deepEqual(saved(), []);
+  wire.close();
+});
+
+test('a collector refusing a batch keeps it through a network change until Retry-After', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const { open, saved, calls } = fixture();
+  const wire = open({ now: () => Date.now() });
+  wire.sendToCollector(ep('deferred'));
+  calls[0].resolve({ ok: false, status: 503, headers: { 'Retry-After': '45' } });
+  await settle();
+  t.mock.timers.tick(15000);
+  assert.equal(wire.retryNow({ resetBackoff: true }), false);
+  t.mock.timers.tick(29999);
+  assert.equal(calls.length, 1);
+  t.mock.timers.tick(1);
+  assert.equal(calls[1].body, calls[0].body);
+  calls[1].resolve(ok);
+  await settle();
+  assert.deepEqual(saved(), []);
+  wire.close();
+});
+
 test('an unmarked legacy outbox belongs to the default collector before any query override', async () => {
   const { open, values, saved, calls } = fixture();
   const sealed = JSON.stringify(ep('old-default'));

@@ -108,6 +108,121 @@ async function callApi(worker, env, pathAndQuery, { keyed = true, ...init } = {}
   return worker.fetch(req, env);
 }
 
+const visitor = (now, i) => JSON.stringify({
+  app: 'orbiflow', deviceId: 'visitor-' + i, sessionId: 'tab-' + i, sealId: 'seal-' + i,
+  ts: now, reason: 'burst', sig: '222222', kind: 'H', chart: 'uhp', print: 'chain',
+  frames: 17, pops: 1, skips: 2, durationMs: 290, primaryAction: 'drag',
+  swipes: [{ op: 'drag', target: 'pattern', t: 5, dt: 90, x0: 0.1, y0: 0.25, x1: 0.6, y1: 0.7, dist: 0.7 }],
+});
+
+test('ingest pressure: 100 simultaneous visitors wait and retry without losing their episodes or swipes', async () => {
+  const { sqlite, DB, now } = makeTestEnv();
+  let clock = now;
+  const worker = createWorkerHandler({ now: () => clock });
+  // One in-memory SQLite writer, like one D1 database. All 100 HTTP
+  // calls enter the Worker concurrently. Only its SQL batches queue here.
+  let sql = Promise.resolve(), batches = 0;
+  const env = { DB: { ...DB, batch(stmts) {
+    batches++;
+    return sql = sql.then(() => DB.batch(stmts));
+  } } };
+  const submit = body => callApi(worker, env, '/api/ingest', { method: 'POST', body });
+  const bodies = Array.from({ length: 100 }, (_, i) => visitor(now, i));
+  const results = await Promise.all(bodies.map(submit));
+  assert.equal(results.filter(r => r.status === 200).length, 16);
+  assert.equal(batches, 16, 'one transaction per admitted visitor, including the swipe');
+  const retry = [];
+  for (const [i, res] of results.entries()) {
+    if (res.ok) continue;
+    assert.equal(res.status, 429);
+    assert.match(res.headers.get('access-control-expose-headers'), /Retry-After/i);
+    const delay = Number(res.headers.get('retry-after'));
+    assert.ok(delay >= 30 && delay <= 45);
+    retry.push([delay, bodies[i]]);
+  }
+  assert.equal(retry.length, 84);
+  while (retry.length) {
+    retry.sort((a, b) => a[0] - b[0]);
+    const delay = retry[0][0];
+    const due = [];
+    while (retry[0]?.[0] === delay) due.push(retry.shift()[1]);
+    clock = now + delay * 1000;
+    const responses = await Promise.all(due.map(submit));
+    for (const [i, response] of responses.entries()) {
+      if (response.status === 429) {
+        assert.ok(delay < 6 * 45);
+        retry.push([delay + Number(response.headers.get('retry-after')), due[i]]);
+      } else {
+        assert.equal((await response.json()).inserted, 1);
+      }
+    }
+  }
+  assert.equal((await (await submit(bodies[0])).json()).deduplicated, 1);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM episodes').get().n, 100);
+  assert.equal(sqlite.prepare('SELECT COUNT(DISTINCT device_id) AS n FROM swipes').get().n, 100);
+});
+
+test('ingest pressure: failure writing gestures rolls back the sealed report and its device totals', async () => {
+  const { sqlite, env, now } = makeTestEnv();
+  let clock = now;
+  const worker = createWorkerHandler({ now: () => clock });
+  const data = JSON.parse(visitor(now, 1));
+  data.swipes.push({ ...data.swipes[0], t: 124, dt: 54 });
+  const post = () => callApi(worker, env, '/log', { method: 'POST', body: JSON.stringify(data) });
+  sqlite.exec("CREATE TRIGGER busy BEFORE INSERT ON swipes BEGIN SELECT RAISE(ABORT, 'D1 DB is overloaded'); END;");
+  assert.equal((await post()).status, 503);
+  for (const table of ['episodes', 'devices', 'swipes']) {
+    assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM ' + table).get().n, 0, table);
+  }
+  sqlite.exec('DROP TRIGGER busy');
+  clock += 60000;
+  const result = await (await post()).json();
+  assert.equal(result.inserted, 1);
+  assert.equal(result.swipesInserted, 2);
+  const again = await (await post()).json();
+  assert.equal(again.deduplicated, 1);
+  assert.equal(again.swipesInserted, 0);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM swipes WHERE episode_id = ?').get(result.ids[0]).n, 2);
+});
+
+test('ingest pressure: soft daily pace uses the accounting write on both routes and resets at UTC midnight', async () => {
+  for (const [requests, writes, expected] of [[0, 0, null], [270000, 0, '30'], [0, 1600000, '60']]) {
+    let clock = Date.UTC(2026, 11, 14, 23, 58);
+    const { sqlite, env } = makeTestEnv(clock);
+    sqlite.prepare('INSERT INTO daily_usage(day_utc, worker_reqs, rows_written, updated_at) VALUES (?, ?, ?, ?)')
+      .run('2026-12-14', requests, writes, clock);
+    const worker = createWorkerHandler({ now: () => clock });
+    const submit = (path, id) => callApi(worker, env, path, { method: 'POST', body: visitor(clock, id) });
+    for (const [id, path] of ['/api/ingest', '/log'].entries()) {
+      const res = await submit(path, id);
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).inserted, 1);
+      assert.equal(res.headers.get('retry-after'), expected);
+      assert.match(res.headers.get('access-control-expose-headers'), /Retry-After/i);
+    }
+    clock += 125000;
+    assert.equal((await submit('/api/ingest', 3)).headers.get('retry-after'), null);
+  }
+});
+
+test('ingest pressure: D1 overload pauses other posts before writes, then accepts the original seal', async () => {
+  const { DB, now, sqlite } = makeTestEnv();
+  let clock = now, calls = 0;
+  const worker = createWorkerHandler({ now: () => clock });
+  const env = { DB: { ...DB, async batch(stmts) {
+    if (++calls === 1) throw new Error('D1_ERROR: D1 DB is overloaded.');
+    return DB.batch(stmts);
+  } } };
+  const post = () => callApi(worker, env, '/log', { method: 'POST', body: visitor(now, 2) });
+  const response = await post();
+  assert.equal(response.status, 503);
+  assert.equal((await post()).status, 503);
+  assert.equal(calls, 1);
+  clock += 1000 * Number(response.headers.get('retry-after'));
+  assert.equal((await (await post()).json()).inserted, 1);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM swipes').get().n, 1);
+});
+
 test('OPTIONS preflight and CORS headers on all responses', async () => {
   const { worker, env } = makeTestEnv();
   const optRes = await callApi(worker, env, '/api/ingest', { method: 'OPTIONS' });

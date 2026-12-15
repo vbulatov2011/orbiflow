@@ -191,6 +191,7 @@ export function createTelemetryTransport({
   const sendQueue = [], beaconed = [];
   const pendingFetch = new Set();
   let sendQueueBytes = 0, consecutiveFailures = 0, backoffUntil = 0, circuitOpen = false;
+  let retryAfterUntil = 0;
   let inFlight = 0, droppedCount = 0, sampleRate = 1, lastStatus = 0, lastError = '';
   let deferredFlush = false, hasPendingRetry = false;
   const queueCap = Math.max(1, Math.round(maxQueueItems) || 16);
@@ -202,6 +203,7 @@ export function createTelemetryTransport({
   }
 
   function resetTransportHealth() {
+    retryAfterUntil = 0;
     consecutiveFailures = 0; backoffUntil = 0; circuitOpen = false; sampleRate = 1; lastStatus = 0; lastError = '';
     clearRetryTimer();
   }
@@ -302,9 +304,10 @@ export function createTelemetryTransport({
     if (retryTimer !== null) return;
     retryTimer = setTimeout(() => {
       retryTimer = null;
-      if (!isTransportDisabled() && !isInBackoff() && sendQueue.length > 0) {
-        flushSendQueue({ preferBeacon: false });
-      }
+      if (isTransportDisabled() || !sendQueue.length) return;
+      // A second response can extend the wait while this timer is armed.
+      if (isInBackoff()) scheduleRetryTimer();
+      else flushSendQueue({ preferBeacon: false });
     }, Math.min(waitMs, backoffMaxMs));
     if (retryTimer && typeof retryTimer.unref === 'function') retryTimer.unref();
   }
@@ -367,21 +370,20 @@ export function createTelemetryTransport({
     return (!Number.isFinite(ms) || ms <= 0) ? 0 : Math.min(backoffMaxMs, Math.max(minClamp, Math.round(ms)));
   }
 
-  function recordSuccess(status, retryAfterMs, nextSampleRate, finished) {
+  function recordSuccess(status, nextSampleRate, finished) {
     consecutiveFailures = 0; lastStatus = status; lastError = '';
     clearRetryTimer();
     if (Number.isFinite(nextSampleRate) && nextSampleRate >= 0 && nextSampleRate <= 1) {
       sampleRate = nextSampleRate;
       if (sampleRate === 0) { circuitOpen = true; forgetPending(finished); return; }
     }
-    if (retryAfterMs > 0) backoffUntil = Math.max(backoffUntil, now() + retryAfterMs);
-    else backoffUntil = 0;
+    if (!isInBackoff()) backoffUntil = 0;
     if (sendQueue.length || finished.some(item => item.saved)) saveOutbox(finished);
     if (!sendQueue.length) hasPendingRetry = false;
     else if (isInBackoff()) { hasPendingRetry = true; scheduleRetryTimer(); }
   }
 
-  function recordFailure(status, retryAfterMs, errCode, permanent = false, failedItems = null) {
+  function recordFailure(status, errCode, permanent = false, failedItems = null) {
     lastStatus = status; lastError = errCode;
     if (permanent) {
       droppedCount += Array.isArray(failedItems) ? failedItems.length : 0;
@@ -398,10 +400,10 @@ export function createTelemetryTransport({
     const exp = Math.min(consecutiveFailures - 1, 6);
     const base = backoffBaseMs * Math.pow(2, exp);
     const jittered = Math.round(base * (0.8 + 0.4 * Math.min(1, Math.max(0, Number(random()) || 0))));
-    const waitMs = Math.max(0, Math.min(backoffMaxMs, Math.max(jittered, retryAfterMs || 0)));
-    backoffUntil = now() + waitMs;
+    const waitMs = Math.max(0, Math.min(backoffMaxMs, jittered));
+    backoffUntil = Math.max(backoffUntil, now() + waitMs);
     saveOutbox();
-    scheduleRetryTimer(waitMs);
+    scheduleRetryTimer();
   }
 
   function loadStoredReports() {
@@ -497,12 +499,17 @@ export function createTelemetryTransport({
           body, ...(controller ? { signal: controller.signal } : {}),
         })).then((res) => {
           if (!finishFetch()) return;
-          if (!res) { recordFailure(0, 0, 'empty-response', false, batchItems); return; }
+          if (!res) { recordFailure(0, 'empty-response', false, batchItems); return; }
           const status = Number(res.status) || 0, retryAfterMs = parseRetryAfterMs(readHeader(res, 'Retry-After'));
+          // A successful response can also ask us to wait before the next batch.
+          if (retryAfterMs > 0) {
+            retryAfterUntil = Math.max(retryAfterUntil, now() + retryAfterMs);
+            backoffUntil = Math.max(backoffUntil, retryAfterUntil);
+          }
           const sampleHdr = readHeader(res, 'X-Telemetry-Sample').trim();
           const nextSampleRate = sampleHdr !== '' ? Number(sampleHdr) : NaN;
           if (res.ok) {
-            recordSuccess(status, retryAfterMs, nextSampleRate, batchItems);
+            recordSuccess(status, nextSampleRate, batchItems);
             try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch {}
             if (inFlight === 0 && sendQueue.length > 0 && !isTransportBlocked() && (deferredFlush || batchTimer === null)) {
               if (batchTimer !== null) { clearTimeout(batchTimer); batchTimer = null; }
@@ -513,7 +520,7 @@ export function createTelemetryTransport({
             return;
           }
           if (status === 401 || status === 403 || status === 404 || status === 405 || status === 410) {
-            recordFailure(status, retryAfterMs, `http-${status}`, true, batchItems);
+            recordFailure(status, `http-${status}`, true, batchItems);
             return;
           }
           if (status === 413) {
@@ -521,10 +528,10 @@ export function createTelemetryTransport({
             saveOutbox(batchItems);
             return;
           }
-          recordFailure(status, retryAfterMs, `http-${status}`, false, batchItems);
+          recordFailure(status, `http-${status}`, false, batchItems);
         }, (err) => {
           if (!finishFetch()) return;
-          recordFailure(0, 0, (err?.name === 'AbortError') ? 'timeout' : 'network-error', false, batchItems);
+          recordFailure(0, (err?.name === 'AbortError') ? 'timeout' : 'network-error', false, batchItems);
         }).catch(() => {});
         return true;
       }
@@ -535,7 +542,7 @@ export function createTelemetryTransport({
       saveOutbox();
       return false;
     } catch {
-      if (finishFetch()) recordFailure(0, 0, 'network-error', false, batchItems);
+      if (finishFetch()) recordFailure(0, 'network-error', false, batchItems);
       return false;
     }
   }
@@ -634,8 +641,12 @@ export function createTelemetryTransport({
       hasPendingRetry = true;
     }
     if (sendQueue.length === 0 || !hasPendingRetry) return false;
-    if (resetBackoff) { backoffUntil = 0; clearRetryTimer(); }
-    if (isInBackoff() || inFlight > 0) return false;
+    // Reconnecting can end a network retry delay. The server may still be busy.
+    if (resetBackoff) { backoffUntil = retryAfterUntil; clearRetryTimer(); }
+    // A hidden beacon saved during a successful Retry-After can be the
+    // first item queued. On resume it has no foreground retry timer yet.
+    if (isInBackoff()) { scheduleRetryTimer(); return false; }
+    if (inFlight > 0) return false;
     flushSendQueue({ preferBeacon: false });
     return true;
   }

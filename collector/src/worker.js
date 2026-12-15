@@ -43,6 +43,7 @@ export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, X-Telemetry-Key',
+  'Access-Control-Expose-Headers': 'Retry-After, X-Telemetry-Sample',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -348,22 +349,30 @@ function buildDeviceMap(deviceRows) {
   return map;
 }
 
-const INSERT_SWIPE_SQL = `
-INSERT INTO swipes (
-  episode_id, ts, device_id, sig, kind, print, chart, mode,
+const SWIPE_FIELDS = `
+  ts, device_id, sig, kind, print, chart, mode,
   op, target, t_rel_ms, dt_ms, coast_ms,
   x0, y0, x1, y1, dist, path_len, straightness, angle_deg, dir,
   flick, ptr, fingers, v_mean, v_release, v_peak_px, step_max_px,
   frames, skips, pops, tier_changes, ghost_max, first_frame_ms, handed_max_ms,
   surrogate, backfilled
-) VALUES (
-  ?, ?, ?, ?, ?, ?, ?, ?,
-  ?, ?, ?, ?, ?,
-  ?, ?, ?, ?, ?, ?, ?, ?, ?,
-  ?, ?, ?, ?, ?, ?, ?,
-  ?, ?, ?, ?, ?, ?, ?,
-  ?, ?
-)`;
+`.trim().split(/,\s*/);
+const INSERT_SWIPE_SQL = `
+  INSERT INTO swipes (episode_id, ${SWIPE_FIELDS.join(', ')})
+  VALUES (?, ${SWIPE_FIELDS.map(() => '?').join(', ')})
+`;
+// A retry can find an existing episode. Keep the gestures in the same
+// transaction and guard the whole array against a second delivery. Both
+// lookups use existing indexes (device_id + ts, then episode_id).
+const INSERT_SEALED_SWIPES_SQL = `
+  INSERT INTO swipes (episode_id, ${SWIPE_FIELDS.join(', ')})
+  SELECT ep.id, ${SWIPE_FIELDS.map(k => "json_extract(s.value, '$." + k + "')").join(', ')}
+  FROM episodes AS ep CROSS JOIN json_each(?) AS s
+  WHERE ep.device_id = ? AND ep.ts = ?
+    AND CASE WHEN json_valid(ep.diagnostics_json)
+        THEN json_extract(ep.diagnostics_json, '$.sealId') END = ?
+    AND NOT EXISTS (SELECT 1 FROM swipes AS old WHERE old.episode_id = ep.id)
+`;
 
 const CF_PAID_MONTHLY = {
   rowsRead: 25_000_000_000,
@@ -383,6 +392,16 @@ const CF_PAID_LIMITS = {
   workerReqsMonthly: CF_PAID_MONTHLY.workerReqs,
 };
 
+// Per isolate, independent of the paid plan. Bound work before decoding
+// request bodies or touching D1. Spreading the retries avoids another wave.
+const MAX_ACTIVE_INGESTS = 16;
+function ingestWait(status) {
+  return jsonResponse({ ok: false, error: 'Telemetry busy, retry this batch' }, status, {
+    'Retry-After': String(30 + Math.floor(Math.random() * 16)),
+    'Cache-Control': 'no-store',
+  });
+}
+
 const UPSERT_DAILY_USAGE_SQL = `
   INSERT INTO daily_usage (day_utc, worker_reqs, d1_queries, rows_read, rows_written, db_size_bytes, updated_at)
   VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -393,6 +412,7 @@ const UPSERT_DAILY_USAGE_SQL = `
     rows_written = daily_usage.rows_written + excluded.rows_written,
     db_size_bytes = CASE WHEN excluded.db_size_bytes > 0 THEN excluded.db_size_bytes ELSE daily_usage.db_size_bytes END,
     updated_at = MAX(daily_usage.updated_at, excluded.updated_at)
+  RETURNING worker_reqs, rows_written
 `;
 
 const UPSERT_IP_GEO_SQL = `
@@ -843,6 +863,14 @@ async function handleIngest(
     );
   }
 
+  const sealedStart = stmts.length;
+  for (const { episode, swipes } of acceptedItems) {
+    if (!episode.seal_id || !swipes?.length) continue;
+    stmts.push(db.prepare(INSERT_SEALED_SWIPES_SQL).bind(
+      JSON.stringify(swipes), episode.device_id, episode.ts, episode.seal_id
+    ));
+  }
+
   let results;
   if (typeof db.batch === 'function') {
     results = await db.batch(stmts);
@@ -852,6 +880,7 @@ async function handleIngest(
   }
 
   const ids = [];
+  let swipesInserted = results.slice(sealedStart).reduce((n, r) => n + (Number(r?.meta?.changes) || 0), 0);
   const swipeStmts = [];
   for (let idx = 0; idx < acceptedItems.length; idx++) {
     // SQLite can return the previous insert's rowid after a skipped insert.
@@ -860,50 +889,10 @@ async function handleIngest(
     const epId = Number(meta?.last_row_id || 0);
     if (epId <= 0) continue;
     ids.push(epId);
-    const swipes = acceptedItems[idx]?.swipes || [];
-    for (const s of swipes) {
-      swipeStmts.push(
-        db.prepare(INSERT_SWIPE_SQL).bind(
-          epId,
-          s.ts,
-          s.device_id,
-          s.sig,
-          s.kind,
-          s.print,
-          s.chart,
-          s.mode,
-          s.op,
-          s.target,
-          s.t_rel_ms,
-          s.dt_ms,
-          s.coast_ms,
-          s.x0,
-          s.y0,
-          s.x1,
-          s.y1,
-          s.dist,
-          s.path_len,
-          s.straightness,
-          s.angle_deg,
-          s.dir,
-          s.flick,
-          s.ptr,
-          s.fingers,
-          s.v_mean,
-          s.v_release,
-          s.v_peak_px,
-          s.step_max_px,
-          s.frames,
-          s.skips,
-          s.pops,
-          s.tier_changes,
-          s.ghost_max,
-          s.first_frame_ms,
-          s.handed_max_ms,
-          s.surrogate,
-          s.backfilled
-        )
-      );
+    // Legacy clients have no seal to identify the episode within the batch.
+    if (acceptedItems[idx].episode.seal_id) continue;
+    for (const s of acceptedItems[idx].swipes || []) {
+      swipeStmts.push(db.prepare(INSERT_SWIPE_SQL).bind(epId, ...SWIPE_FIELDS.map(k => s[k])));
     }
   }
   if (swipeStmts.length > 0) {
@@ -912,6 +901,7 @@ async function handleIngest(
     } else {
       for (const st of swipeStmts) await st.run();
     }
+    swipesInserted += swipeStmts.length;
   }
 
   // A failed D1 write must not suppress the next transport retry.
@@ -921,10 +911,10 @@ async function handleIngest(
     burstDedupeMap.set(key, stamp);
   }
 
-  if (typeof onIngested === 'function' && (ids.length > 0 || swipeStmts.length > 0)) {
+  if (typeof onIngested === 'function' && (ids.length > 0 || swipesInserted > 0)) {
     onIngested({
       ids,
-      swipesInserted: swipeStmts.length,
+      swipesInserted,
       deviceIds: [...devBatches.keys()],
       clientIp,
     });
@@ -933,7 +923,7 @@ async function handleIngest(
   return jsonResponse({
     ok: true,
     inserted: ids.length,
-    swipesInserted: swipeStmts.length,
+    swipesInserted,
     ids,
     ...(deduplicated > 0 ? { deduplicated } : {}),
     ...(droppedEmpty > 0 ? { droppedEmpty } : {}),
@@ -1659,6 +1649,32 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     }
     return buildGeoStringMap();
   };
+  let dailyPace = 0, ingestBusyUntil = 0;
+  const activeIngests = new Map();
+  async function admitIngest(now, write) {
+    if (now < ingestBusyUntil) return ingestWait(503);
+    // Retain timestamps only. A cancelled request may never reach finally.
+    for (const [id, start] of activeIngests) if (now - start > 30000) activeIngests.delete(id);
+    if (activeIngests.size >= MAX_ACTIVE_INGESTS) return ingestWait(429);
+    const id = Symbol();
+    activeIngests.set(id, now);
+    try {
+      const response = await write();
+      // Success acknowledges this body. Only the next delivery waits.
+      // Never sample a fault out of the log or open the tab's circuit.
+      if (response.ok && dailyPace >= 0.8) {
+        response.headers.set('Retry-After', dailyPace >= 0.95 ? '60' : '30');
+      }
+      return response;
+    } catch (e) {
+      if (!/overloaded|too many resources|database is (busy|locked)/i.test(e?.message || '')) throw e;
+      ingestBusyUntil = (typeof nowFn === 'function' ? nowFn() : Date.now()) + 10000;
+      return ingestWait(503);
+    } finally {
+      activeIngests.delete(id);
+    }
+  }
+
   const pendingUsage = {
     dayUtc: '',
     workerReqs: 0,
@@ -1672,6 +1688,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
   const ensurePendingDay = (nowTs) => {
     const { dayUtc } = utcDayInfo(nowTs);
     if (pendingUsage.dayUtc !== dayUtc) {
+      dailyPace = 0;
       pendingUsage.dayUtc = dayUtc;
       pendingUsage.workerReqs = 0;
       pendingUsage.d1Queries = 0;
@@ -1725,7 +1742,14 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
     try {
       const res = await rawDb.prepare(UPSERT_DAILY_USAGE_SQL)
         .bind(dayUtc, wReqs, d1Q, rRead, rWrite, sz, nowTs)
-        .run();
+        .all();
+      // Reuse the accounting write instead of reading the table per post.
+      // Concurrent background flushes can settle out of order or after UTC midnight.
+      if (pendingUsage.dayUtc !== dayUtc) return;
+      const totals = res.results?.[0];
+      if (totals) dailyPace = Math.max(dailyPace,
+        (Number(totals.worker_reqs) || 0) / CF_PAID_LIMITS.workerReqsDaily,
+        (Number(totals.rows_written) || 0) / CF_PAID_LIMITS.rowsWrittenDaily);
       if (res?.meta && typeof res.meta === 'object') {
         const rr = Number(res.meta.rows_read);
         const rw = Number(res.meta.rows_written);
@@ -2181,31 +2205,33 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         }
 
         if (request.method === 'POST' && (path === '/api/ingest' || path === '/log')) {
-          const preWriteCount = pendingUsage.rowsWritten;
-          const geoPersistPromises = [];
-          const res = await handleIngest(request, db, now, {
-            burstDedupeMap,
-            burstDedupeMs: dedupeMs,
-            resolveCachedLocation: (ip) => lookupApproxLocation(buildGeoStringMap(), ip),
-            onGeoObserved: (ip, geo) => {
-              const p = persistIpGeo(rawDb, ip, geo, now);
-              if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
-              else geoPersistPromises.push(p);
-            },
-            onIngested: ({ deviceIds, clientIp }) => {
-              // Mark memCache entries invalidated rather than deleting so stale bodies remain available on D1 overload.
-              for (const entry of memCache.values()) {
-                entry.expiresAt = 0;
-                entry.invalidated = true;
-              }
-              if (clientIp && Array.isArray(deviceIds) && deviceIds.some((id) => OWNER_DEVICE_ID_SET.has(id))) {
-                ownerIpCache.set(clientIp, { allowed: true, expiresAt: now + OWNER_IP_CACHE_TTL_MS });
-              }
-            },
+          return await admitIngest(now, async () => {
+            const preWriteCount = pendingUsage.rowsWritten;
+            const geoPersistPromises = [];
+            const res = await handleIngest(request, db, now, {
+              burstDedupeMap,
+              burstDedupeMs: dedupeMs,
+              resolveCachedLocation: (ip) => lookupApproxLocation(buildGeoStringMap(), ip),
+              onGeoObserved: (ip, geo) => {
+                const p = persistIpGeo(rawDb, ip, geo, now);
+                if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
+                else geoPersistPromises.push(p);
+              },
+              onIngested: ({ deviceIds, clientIp }) => {
+                // Mark memCache entries invalidated rather than deleting so stale bodies remain available on D1 overload.
+                for (const entry of memCache.values()) {
+                  entry.expiresAt = 0;
+                  entry.invalidated = true;
+                }
+                if (clientIp && Array.isArray(deviceIds) && deviceIds.some((id) => OWNER_DEVICE_ID_SET.has(id))) {
+                  ownerIpCache.set(clientIp, { allowed: true, expiresAt: now + OWNER_IP_CACHE_TTL_MS });
+                }
+              },
+            });
+            if (geoPersistPromises.length > 0) await Promise.all(geoPersistPromises);
+            await scheduleUsageFlush(dailyPace < 0.8 && pendingUsage.rowsWritten > preWriteCount);
+            return res;
           });
-          if (geoPersistPromises.length > 0) await Promise.all(geoPersistPromises);
-          await scheduleUsageFlush(pendingUsage.rowsWritten > preWriteCount);
-          return res;
         }
 
         if (isGetOrHead && path === '/api/summary') {
