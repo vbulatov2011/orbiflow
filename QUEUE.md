@@ -243,7 +243,12 @@ resting eye sees of the page and of the motion; `REQUESTS.md`, the entry of Fri 
   where the globe's two passes take 3.8 for 80. At 50 px a frame its moments stand 3.6 px apart and leave 3.5 jnd,
   where the true exposure leaves 2.9, and at 70 px 5.0 apart, 6.0 and 3.2: past 76 the page counts them (8). A turn of Riemann's sphere is the globe's turn: wanted, the globe's way, a
   sheet of the sphere that holds the light of the first pass's moments (`fluid-sphere-gl.js`, `TENT_PASS1_FS`), for
-  the drag and Play that turn it, with the one pass kept for a motion of the plane under it.
+  the drag and Play that turn it, with the one pass kept for a motion of the plane under it. His note of
+  Mon 14 Dec 2026, 09:36, is this on the iPad (*"the scrolling is quite slow. I'm looking at, Star X on my iPad"*): the
+  Jets of `∗×` on Riemann's sphere, 50 pictures a second with up to 72 moments a frame (`REQUESTS.md`, that entry).
+  Since that day a phone and a tablet count the one pass's moments by the frame's own way once the soft end is half a
+  step, so the soft end does not double them; the pace itself is as it was. **Done when** his view scrolls at 60
+  pictures a second on the iPad by its own count, with no more ghosts than it has now.
 - **The lower tiers' soft end has not been timed on a device.** Since Sun 13 Dec 2026 a lower quality takes
   the full quality's soft end in the fewest moments that carry it, in the pane (`resolveBlurPlan` in
   `chain-gl-geom.js`: at his iPad's ×16 two passes of 14 and 11, 25 lookups a pixel where the even step took
@@ -373,6 +378,16 @@ the rim open: `openKernelPiece` (`src/fluid-domain.js`) finds such walls and cou
 
 ### 23. Small ones, found on the way
 
+- **A print that moves by itself while the Surface draws beside it** (not tried, Mon 14 Dec 2026). The Clocks' and
+  Draw's own loops tell the meters of their frames. By the code the page ends the pattern's streak in a frame of its
+  own in which it drew nothing of the pattern's, which would leave such a print's frames counted and the times
+  between them not. Done when a section holds the pattern's frame times with the Surface turning beside the Clocks.
+- **Pops while the picture still moves on a sphere.** In forty rounds of a to-and-fro drag on the globe of `∗532` the
+  page counted a pop in 4 by Draw's chip, in 6 by its canvas and in 8 on the build before the chip; in thirty rounds of
+  Play and that drag, 5 pops, each between two looks through a shutter in a late frame's longer step, none at the
+  hand-over to the sharp picture or after it. So they are the pane's and not the print's. Under the Clocks the end of
+  Play at ×16 on the globe counted a `thickness-pop` in 33 of 40 rounds. Draw's motion check counts from the last
+  moving frame on; nothing holds the count while the picture moves.
 - The Ripples are drawn at 0.8 of their size at the second quality and 0.62 at the third (`src/waves-gl.js`): the class of
   his note of Fri 11 Dec, 17:57. The tablet's third quality halves the Jets' pixels in one frame
   (`resolveMaxRenderArea`). On a phone the globe's flow takes every second step at the second quality.
@@ -460,6 +475,51 @@ the mini: 12 of 21 runs on Sun 13 Dec, on two builds alike. It has found two thi
 
 **Done when** that check passes twenty times running on the mini, and is out of `test/check-baseline.json`.
 
+### 27. Draw's moving things while the picture stands, and the half-plane
+
+A frame of Draw in which the pane moves the picture is laid by the graphics chip since Sun 13 Dec 2026: the lines from
+tiles (`src/draw-tile.js`), the wheels, balls, rings and beads from lists of numbers (`src/draw-prims-gl.js`; the entry
+of Sat 12 Dec, 19:51, in `REQUESTS.md`). While the picture stands, the canvas still paints the moving things copy by
+copy. A drawing of 13 lines, 4 wheels, 3 cannons and a pulse on `∗237` (1400 copies, 18,000 balls), at the iPad's size
+on the mini under a heavy load (Mon 14 Dec): 56 ms a frame at rest and 30 in Play in the disc, 50 and 39 in the
+half-plane, every frame late. And in the half-plane in desktop Chrome the chip is behind the canvas with a light
+drawing too (6.1 to 6.4 ms of script a frame against 4.8 to 5.2): its frame is at the screen's own pixels where the
+canvas paints at 1.1 to a CSS pixel, so more copies are too large for a tile, and the tiles' list is 5.4 MB a frame.
+
+**Done when** that drawing plays and rests within a frame's time in the disc, the half-plane and Klein's chart of
+`∗237` at the iPad's size, no picture differs from the painter's by more than the tiles' own check allows ("the picture
+is the painter's own"), and a frame count from his iPad says the same.
+
+### 28. Draw goes up to infinity on Riemann's sphere
+
+On Riemann's sphere of a flat pattern Draw walks the copies as the Clocks did until Sat 12 Dec 2026: it stops at 1400 of
+them, the largest first, and leaves a bare patch round the far point. The Clocks and the Scrolls ask each pixel what is
+under it there now (`src/clocks-ball-gl.js`; the entry of Sat 12 Dec, 21:57, in `REQUESTS.md`).
+
+**Done when** a drawing's light, in rings round the far point, is even on every wallpaper at the zooms 0.35 to 8, as
+that entry's check asks of the scrolls, and no copy comes or goes while the sphere is turned.
+
+### 29. Draw, small ones
+
+- **A drawing in a link.** The browser keeps a drawing for each surface; the address does not carry it, so a link shows
+  the reader's own drawing of that surface, or the one a surface comes with. Done when a link he copies opens his drawing.
+- **A phone on its side.** The bar stands in the column beside the picture, 302 px tall in a window of 443, and the
+  column scrolls. Done when the bar there is the phone's own two rows.
+- **The eraser takes whole things**, never a part of a line; and the Pencil's pressure is not read.
+- **Peirce's square and the charts that wind** are painted line by line, so a drawing of many lines costs there what it
+  cost everywhere before the tiles.
+- **The hand that holds a pencil.** The rule (a touch while a pencil is down, or within 350 ms of its lifting, makes no
+  mark) lives in `src/draw-ui.js`, where principle 2 wants a gesture in the shared hand: the Jets' ink has none. Two
+  gaps in it: after the pencil lifts, a resting hand that touches at a second place moves the picture as two fingers
+  do, and a touch of that hand later than 350 ms draws. "Only the pencil draws once a pencil has been seen" would end
+  both, and is his to choose (`REQUESTS.md`, Draw's entry, "His to decide").
+- **The store grows.** The browser keeps a drawing for each surface he has drawn on (`orbiflow.draw.1.<surface>`) and
+  never drops one; the store is the whole origin's. A save that fails says `not kept` since Mon 14 Dec 2026.
+- **A fast ball**, one that flies 5 to 9 of the surface's own lengths in a period, is not always closed by Solve.
+- **Draw prepares in every paced frame**, and keeps its graphics resources while another print is on.
+- **Draw's chip does not say what the graphics card had waiting** (the Clocks' and the Ripples' cards do since Mon
+  14 Dec 2026, `504503a`): a Draw episode's `gpuQueueMs` is empty.
+
 ## Waits on his word
 
 - **Targets** (the report's decision 1). His latest words set zero skips and pops except in the Jets, on the
@@ -489,6 +549,9 @@ the mini: 12 of 21 runs on Sun 13 Dec, on two builds alike. It has found two thi
 - **The words his notes left open** (decision 5; `DESIGN_PRINCIPLES.md`, "His to decide"): the mouse wheel,
   zoom or turn; Play across a change of surface; whether a soft picture may show at all on a simple print; what
   a print over its frame budget does.
+- **What an animation constraint is in Draw** (`DESIGN_PRINCIPLES.md`, "His to decide"): built with an offset in time
+  as the constraint, and Solve closing each cannon on a copy of itself; a constraint between two things waits for his
+  word.
 - **Where a frame's exposure begins to fade at both ends, and what "flip" names** (`DESIGN_PRINCIPLES.md`,
   "His to decide"; the report [Why 60 Hz ghosts](docs/reports/ghosting-at-60hz/), sections 8 and 11): the
   even step at ×16 is settled by his look of Sat 12 Dec 2026; open is whether ×4 should fade too (`msoft=0`

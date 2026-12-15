@@ -261,6 +261,14 @@ page's console API is `window.orbiflow`; the old record calls it `window.fn`, wh
 - **A script run with `bash <file>` has the plain `grep`.** The shell of an agent's own calls wraps `grep`;
   a script's does not, and there `^.` does not match the mark node's test runner prints before `pass`. Match
   the words: `grep -E '(pass|fail|skipped) [0-9]'`.
+- **A build piped into `head` is cut off.** `npm run build | head -3` ends the build when `head` has its three
+  lines, and what stands in `docs/` is the build before: the next check then judged an old page, and passed
+  (Sun 13 Dec 2026). Pipe a build through `tail`.
+- **The unit suite pins the template and the stylesheet: run all of it after a change to either.** Draw's bar was
+  moved before the bench in the template, and a rule for it under a finger was put inside the whole-window layout's
+  block. Draw's own tests passed for a day; two pins of other requests had failed all along, one that reads the
+  template from the views' note to the bench and one that wants every rule of that block to begin with its class
+  (Sun 13 Dec 2026, found by the whole suite before the stamp).
 - **Say in the first line what was not tried.** Principle 11 has why.
 
 ## 3. Measuring motion
@@ -423,6 +431,13 @@ What the ghosting investigation of Sat 12 Dec 2026 cost
   (`tier=0`, `tier=1`, `tier=2`) are one of the lists of principle 0, and
   `--filter 'When the quality setting drops'` runs with any change to a shutter. And the whole run is not a
   formality after the sections: it found what the change's own words had not named.
+- **A view that was set is not travel.** The ghost meter measures a sphere's travel between the view at the last
+  frame it looked at and the view now. An address opened in the tab, another surface or a chart's first view sets
+  the view with no hand on it and no frame in motion after; the whole jump was then charged to the first frame of
+  the next Play: one ghost frame of 261 px on `532` in the stereographic chart, where a second of Play travels
+  3.8 px a frame (Sun 13 Dec 2026, found by `tools/draw-sweep.mjs`, whose "reload" was an address opened in the same
+  tab). A meter that keeps a state between frames must be told when that state was set and not moved
+  (`camAcc.atRest`, `test/meter-rest.test.js`: every chart the meter measures between two states).
 
 ## 4. Numbers on the hyperbolic plane
 
@@ -479,6 +494,65 @@ Principle 1 says what a new print must pass. These bit each time one was added.
   was 4 to 11 % too dark in a stroke, and nobody would have said so. Cut into even moments, its edge changed by 7 % of
   white in the one frame that brought another moment. The moments have one length now, and the last is what is left over.
   Both were found by setting a moving picture beside the mean of 64 sharp ones along its way.
+- **Measure a print with what he will make in it, not with what it comes with.** Draw comes with one stroke, and
+  that was all its cost was read from. Every stroke is kept as a part for each piece it crosses and was laid into
+  every copy point by point: on `∗237`, where a short line crosses ten walls and the disc shows 1400 copies, six short strokes were
+  88 000 lines and 42 ms a frame, and a dozen stopped the page (Sun 13 Dec 2026). What every copy shows is one
+  picture: make it once and lay it by the graphics chip (`src/draw-tile.js`). A print whose cost is the copies
+  times what was made needs a number for ten times its first drawing before it ships.
+- **Try a new print on a surface that opens with the scissors on.** Fourteen of the catalogue's surfaces have a cut
+  that was made, and open in the cut view (`decByDefault`, `src/page-address.js`: `∗2222`, `∗22222`, `×××`, …).
+  Draw's bar was hidden there and its hand off, by a rule of its own that gave the cut view the window to itself:
+  a print with nothing to press and nothing drawn by the hand. It had been tried on triangle groups and on surfaces
+  of handles, which open without, and the fault was found by chance on `∗2222` (Sun 13 Dec 2026). The checks read
+  that list from the catalogue now, and the print's sweep has three of its surfaces.
+- **A row of a subgrid has to be named.** In the phone's cut view the window is a subgrid of the page's rows. Draw's
+  bar and the bench both took "the next row", which a subgrid does not make: they lay on each other, with one
+  rectangle (Sun 13 Dec 2026). Give a new child of the window a row of its own, in the page's template of rows too.
+- **Ink that lets the ground through shows how a line was laid.** A line whose width changes was stroked as paths a
+  width's step apart, with round ends: a bead at every step, twice as strong; towards the edge of the picture,
+  where every stretch is a path of its own, a line mixed at 0.50 came out at 0.89. Small copies were laid fainter,
+  as paths of another strength: where two crossed, 0.75. And two copies' tiles added up along their common wall.
+  The same three times: wherever one thing is laid as several pieces that lie over each other, see-through ink
+  counts the pieces (Sun 13 Dec 2026). Lay a line as one path that is filled once (`src/draw-outline.js`), make a
+  small copy's line thinner and not fainter, and where two pictures of the same ink meet keep the stronger of the
+  two and add nothing. Measure the strongest pixel of a half-strong ink; an opaque one hides all of it.
+- **A mesh is not flat because its ends agree.** How finely a copy's tile is laid was judged by the two ends of a
+  line through the copy. At the middle of a chart that bends alike to either side (the globe's, Klein's) the ends
+  say nothing of the bend: a piece reaching half a radian was laid as a flat square, 5 px off between its middle
+  and its rim (Sun 13 Dec 2026; `test/draw-tile.test.js`, "is not taken for flat"). Ask the chart half-way out too.
+- **Paint in an order the view cannot change.** The copies were painted in the order the walk met them, which
+  begins under the middle of the screen: where two inks crossed, which one lay on top changed as the picture was
+  slid. The paths are sorted by their colour before they are laid (`flush`, `src/draw-view.js`).
+- **A first drawing has to be where the picture shows it.** The drawing a surface comes with was stood at the
+  piece's roomiest place, where the Clocks' scroll stands: the right place while the pieces are small in the
+  picture. On `1•` its wheel was 500 px wide and half above the picture's top, and on the spheres `22`, `∗` and `1`
+  the drawing lay on the limb, edge on (Sun 13 Dec 2026). Its place is looked for from the middle of the picture,
+  and it asks for no more than a part of the picture (`startPlace`, `test/draw-start.test.js`).
+- **A loop written from another print's has that print's holes, and its mends pass it by.** Draw's wheels turn in a
+  loop of the view's own, written on Sun 13 Dec from the Clocks'. The Clocks' loop asked the browser for its frames
+  and told no meter of them, so a minute of either print at rest was no frame to the top line and none to the
+  telemetry. Another session mended the Clocks' on Mon 14 Dec, in a file Draw's branch had not touched: the rebase was
+  clean and said nothing. After a rebase, read what `main` did to every file yours was written from, not only where
+  the two met (`test/draw-own-motion.test.js` holds both loops to one clock and one count now).
+- **A number one module makes and another reads back has one owner.** Solve gave a slow ball a life of 50 periods
+  and more; the store read back 48 at most; so a cannon that Solve had closed stood open after a reload (Mon 14 Dec
+  2026, found by a second reader). The limits stand in one place now (`CANNON`, `PULSE` in `src/draw-motion.js`), and
+  Solve, the model and the bar's keys all go by them.
+- **The record of what is on the screen is not a scratch sheet.** Draw warms its graphics up at rest by drawing a
+  frame nobody sees, and that rehearsal wrote over the record of the frame on the screen: 450 ms after a held page
+  was opened again it said no time and no copies drawn, and "Space pauses Play" read it (Mon 14 Dec 2026).
+- **A check for pops says which looks it counts.** "No copy popped" failed now and then on the globe after a drag to
+  and fro. Every pop stood between two looks through a shutter, in a late frame's longer step on a busy machine, and
+  was the pane's under any print. The check counts from the last moving frame on; the pops in motion have an item
+  of their own (`QUEUE.md`, item 23).
+- **A limit read off two of his screens is a pinned case at the third.** Draw's sweep let the graphics chip's frame
+  stand 2.5 of 255 from the canvas's in the mean: a limit read off the laptop and the iPad, where the densest chart
+  reads 1.4. At his phones' sizes the same chart read 2.51 and failed both sweeps with nothing wrong in the frame.
+  The difference was the smoothing of edges, and the same drawing in a picture under half as wide has more edge to
+  the pixel. A limit on a number that grows with something of the screen (edge to the pixel, pixels to a frame,
+  copies in sight) goes by that thing. It was found on Mon 14 Dec 2026 only because the sweep ran at all five sizes
+  before the landing (`tools/draw-sweep.mjs`, "the chip").
 - **Sweep the sliders before the print ships.** The Clocks' scroll was turned about its place to the best of
   twelve turns. At a step of a slider another turn won, and every scroll of the picture turned over at once. No
   note of his said so; `tools/clocks-slide.mjs`, written a day late, found it in its first run (11 Dec). Whatever
@@ -546,6 +620,28 @@ Principle 1 says what a new print must pass. These bit each time one was added.
   command and not the one inside a script of yours, so the rule is yours to keep. Run on the mini under a limit of memory
   and of time (`AGENTS.md`, the verification commands, has the line), in parts where the whole does not end, and at a
   quiet hour: at a load of 6 to 20 the browser checks took half an hour with four workers, and the units four minutes.
+  Since Mon 14 Dec 2026 tests may go to the M5 while the mini is overloaded, at his word of that day (the same line of
+  `AGENTS.md` has how): two gates on the mini at once had put it at a load of 40 to 55.
+- **A paused branch's checks are split by the tool, not by hand.** The browser checks became a file each while Draw was
+  paused. Its five sections, filed by hand, used two helpers they did not import, an error only where the line runs,
+  and stood at the end of the list where the old file had them before `dark`: `node tools/check-split.mjs --verify`
+  named 15 faults (Mon 14 Dec 2026). `docs/reports/refactor/tests/split-a-paused-branch.md` has the steps.
+- **A commit made as the difference of two trees takes back what `main` gained between them.** A landing's series was laid
+  again on a `main` that had moved by seven commits within the hour, and its last commit, the records, was made as whatever
+  the old head had that the new one lacked: it took the seven back out, 35 files of another session's work, under a message
+  that spoke of records (Mon 14 Dec 2026). Nothing would have refused the push, which was a fast-forward. It was seen in the
+  commit's list of files. Make such a commit from the commits it stands for, and read `git show --stat` of every commit of a
+  series that was laid again before it goes out.
+- **A lock on one board is not seen from another.** The refactor's board gave the landing its lock at 13:27, and `main`
+  moved under it twice, by twelve commits and by seven, from sessions that do not use that board; each cost the whole gate
+  again. The notice in the hub's Discussion, which every session reads before it takes a request, went up an hour and a half
+  after the lock and after the first of the two; four minutes after the second, its session wrote there that its next push
+  waits for the landing. Post the landing there when the lock is taken, with the hour it ends.
+- **The end of the ratchet's print can be lost over ssh, while its exit code is right.** `tools/ratchet.mjs` leaves as soon
+  as it has judged, and what it had written to a pipe that nobody had yet read goes with it. A whole run on another machine
+  came back as the records of 186 of its 229 sections, with no count and no verdict line, and an exit code of 0 (Mon 14 Dec
+  2026); `--log` on such a copy says INVALID, as it should, and the run was made again for its count. Keep the print in a
+  file on the machine that runs it, ask for the verdict with `--json <file>`, and read both afterwards.
 - **Time the card with a dozen pictures in one query.** One picture by itself is timed while the card is still waking: the
   same picture read 4 ms and 15 (13 Dec, the ball). Twelve in one query gave the same number three times over.
 - **A large change is landed early.** A branch of eight builders waited a day for its reviews while another swarm released
