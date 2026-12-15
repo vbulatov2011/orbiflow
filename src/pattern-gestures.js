@@ -430,11 +430,16 @@ export function attachPatternGestures(
     }
     last = now;
   };
+  const softLeadMs = (lag, vx, vy) => {
+    if (!lag) return 0;
+    const v2 = vx * vx + vy * vy;
+    return v2 > 1e-9 ? Math.max(0, Math.min(80, (lag.x * vx + lag.y * vy) / v2)) : 0;
+  };
   /**
    * A pointer lets go while it moves: the picture runs on. True if it does. `up`: the letting go's own time.
    * All the times here are the events' own (`s`), not the times the page came to hear of them.
    */
-  const fling = (direct = false, up = NaN, carry = null, isPen = false) => {
+  const fling = (direct = false, up = NaN, carry = null, isPen = false, softLag = null, isSoft = false) => {
     // (the speed it sets out with, by the 3D views' rule, with the peak of an accelerating whip so that a slower approach
     // does not dilute it: release.js. Its most is set below, after the chart's gain)
     const fv = flingVelocity(trail, up, { isPen, min: RUN_MIN, lockY: D.lockY, tailPeak: true });
@@ -447,7 +452,7 @@ export function attachPatternGestures(
       recordFlingSwipe(vx, vy, Number.isFinite(up) ? up : performance.now(), lx, ly);
       return false;
     }
-    if (direct && D.kind === 'H' && first.p && end.p) {
+    if (direct && !isSoft && D.kind === 'H' && first.p && end.p) {
       const G = geom();
       const dScr = Math.hypot(end.x - first.x, end.y - first.y) / G.originScale;
       const dHyp = dist(first.p, end.p);
@@ -456,7 +461,7 @@ export function attachPatternGestures(
         vx *= gain; vy *= gain;
         s = Math.hypot(vx, vy);
       }
-    } else if (direct && D.kind === 'S' && (D.sphereChart === 'stereo' || D.sphereChart === 'projdisc' || D.sphereChart === 'lambert') && first.p && end.p) {
+    } else if (direct && !isSoft && D.kind === 'S' && (D.sphereChart === 'stereo' || D.sphereChart === 'projdisc' || D.sphereChart === 'lambert') && first.p && end.p) {
       const Gs = getSphereGeom();
       const dScr = Math.hypot(end.x - first.x, end.y - first.y) / Gs.originScale;
       const dS = 2 * Math.asin(Math.min(1, Math.hypot(end.p[0] - first.p[0], end.p[1] - first.p[1], end.p[2] - first.p[2]) / 2));
@@ -477,7 +482,8 @@ export function attachPatternGestures(
     // speed, how much of the next frame has that used? Start the coast in the time left, at its full speed.
     const span = carry ? distCoord(first.z, end.z) : 0;
     const spent = span > DRAG_EPS ? dt * distCoord(carry.from, carry.to) / span : 0;
-    run = { vx, vy, prev: 0, direct, lastX, lastY, spent };
+    const leadMs = softLeadMs(softLag, vx, vy);
+    run = { vx, vy, prev: 0, direct, lastX, lastY, spent, leadMs };
     recordFlingSwipe(vx, vy, Number.isFinite(up) ? up : performance.now(), lastX, lastY);
     // (D.hand: the run is led from where the finger let go, whole; what was still to be played of the finger's own
     // way goes with it)
@@ -527,6 +533,7 @@ export function attachPatternGestures(
       return;
     }
     const pair = twinGo; twinGo = null;
+    const softLag = softPos.active ? { x: softPos.rx + softPos.lx, y: softPos.ry + softPos.ly } : null;
     // (the run of a pair is the pair's, and is led from where the pair was; any other is this finger's own)
     const pairRun = !!(many && pair && performance.now() - pair.at < TWIN_LIFT);
     if (lone && !pairRun) handWas = lone;
@@ -537,7 +544,7 @@ export function attachPatternGestures(
       // that stayed on longer runs on as one finger does)
       if (pairRun) {
         resetSoftDrag();
-        if (pair.go) { run = { vx: pair.go.vx, vy: pair.go.vy, prev: 0, direct: true }; recordFlingSwipe(pair.go.vx, pair.go.vy, performance.now()); onMotion(); }
+        if (pair.go) { run = { vx: pair.go.vx, vy: pair.go.vy, prev: 0, direct: true, leadMs: softLeadMs(softLag, pair.go.vx, pair.go.vy) }; recordFlingSwipe(pair.go.vx, pair.go.vy, performance.now()); onMotion(); }
         // (a turn, a zoom, or both: one run, `turn`, with the speed of each; a speed of 0 is a part it has not)
         else if (pair.spin || pair.zoom) {
           const sp = pair.spin || { w: 0, cx: 0, cy: 0, r: 0, reach: 0 }, zm = pair.zoom || { z: 0, zx: 0, zy: 0, zr: 0, zreach: 0 };
@@ -549,7 +556,7 @@ export function attachPatternGestures(
             onPanEnd();
           }
         }
-      } else if (fling(true, stampOf(ev), null, !!p.pen)) {
+      } else if (fling(true, stampOf(ev), null, !!p.pen, softLag, true)) {
         resetSoftDrag();
       } else if (!softPos.active) {
         onPanEnd();
@@ -558,7 +565,7 @@ export function attachPatternGestures(
     }
     if (moved <= 5 && ev.type === 'pointerup') { resetSoftDrag(); if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }
     else if (p.soft) {
-      if (ev.type === 'pointerup' && fling(true, stampOf(ev), null, !!p.pen)) resetSoftDrag();
+      if (ev.type === 'pointerup' && fling(true, stampOf(ev), null, !!p.pen, softLag, true)) resetSoftDrag();
       else if (ev.type !== 'pointerup') { resetSoftDrag(); onPanEnd(); }
       else if (!softPos.active) onPanEnd();
     }
@@ -615,21 +622,21 @@ export function attachPatternGestures(
   // so touch and pen keep the exact grabbed point under the pointer on every chart, matching mouse with zero slip.
   const SOFT_EPS = 1e-3;
   const softPend = { dx: 0, dy: 0 }, softCarry = { dx: 0, dy: 0, left: 0 };
-  const softPos = { has: false, active: false, x: 0, y: 0, rx: 0, ry: 0, lx: 0, ly: 0, prev: 0, lastX: 0, lastY: 0, frames: 0 };
+  const softPos = { has: false, active: false, fresh: false, x: 0, y: 0, rx: 0, ry: 0, lx: 0, ly: 0, prev: 0, prevMag: 0, lastX: 0, lastY: 0, frames: 0 };
   let softMoveAt = -1e9, softGapMs = 0, softStepPrev = 0;
   let softLastX = 0, softLastY = 0, softFrames = 0;
   const initSoftPos = (x, y) => {
-    softPos.has = true; softPos.active = false;
+    softPos.has = true; softPos.active = false; softPos.fresh = true;
     softPos.x = x; softPos.y = y;
     softPos.rx = 0; softPos.ry = 0; softPos.lx = 0; softPos.ly = 0;
-    softPos.prev = 0; softPos.lastX = 0; softPos.lastY = 0; softPos.frames = 0;
+    softPos.prev = 0; softPos.prevMag = 0; softPos.lastX = 0; softPos.lastY = 0; softPos.frames = 0;
   };
   const resetSoftDrag = () => {
     softPend.dx = 0; softPend.dy = 0;
     softCarry.dx = 0; softCarry.dy = 0; softCarry.left = 0;
-    softPos.has = false; softPos.active = false;
+    softPos.has = false; softPos.active = false; softPos.fresh = false;
     softPos.rx = 0; softPos.ry = 0; softPos.lx = 0; softPos.ly = 0;
-    softPos.prev = 0; softPos.lastX = 0; softPos.lastY = 0; softPos.frames = 0;
+    softPos.prev = 0; softPos.prevMag = 0; softPos.lastX = 0; softPos.lastY = 0; softPos.frames = 0;
     softMoveAt = -1e9; softGapMs = 0; softStepPrev = 0; softLastX = softLastY = softFrames = 0;
   };
   const applySoftScreenStep = (oldX, oldY, newX, newY) => {
@@ -644,15 +651,26 @@ export function attachPatternGestures(
       to = [from[0] + Math.atan2(Math.sin(to[0] - from[0]), Math.cos(to[0] - from[0])), 0];
     }
     if (D.lockY) to = [to[0], from[1]];
+    const anew = softPos.fresh;
+    softPos.fresh = false;
     wayEnds();
-    onPan(from, to);
+    onPan(from, to, false, anew);
   };
   const pushSoftDelta = (sx, sy) => {
     if (!sx && !sy) return;
     if (D.lockY) { sy = 0; if (!sx) return; }
-    softPos.rx += sx;
-    softPos.ry += sy;
-    if (!softPos.active) { softPos.active = true; softPos.prev = 0; onMotion(); }
+    if (!softPos.active) {
+      // Prime the second filter stage on the first move from rest so frame 0 -> frame 1 accelerates smoothly without a 3x jump.
+      softPos.lx += sx;
+      softPos.ly += sy;
+      softPos.active = true;
+      softPos.prev = 0;
+      softPos.prevMag = 0;
+      onMotion();
+    } else {
+      softPos.rx += sx;
+      softPos.ry += sy;
+    }
   };
   const flushSoftDrag = () => {
     const sx = softCarry.dx + softPend.dx, sy = softCarry.dy + softPend.dy;
@@ -664,7 +682,7 @@ export function attachPatternGestures(
     if (!softPos.active) return;
     const dx = softPos.rx + softPos.lx, dy = softPos.ry + softPos.ly;
     softPos.rx = 0; softPos.ry = 0; softPos.lx = 0; softPos.ly = 0;
-    softPos.active = false; softPos.prev = 0; softPos.lastX = 0; softPos.lastY = 0; softPos.frames = 0;
+    softPos.active = false; softPos.prev = 0; softPos.prevMag = 0; softPos.lastX = 0; softPos.lastY = 0; softPos.frames = 0;
     if (dx || dy) {
       const oldX = softPos.x, oldY = softPos.y;
       softPos.x += dx; softPos.y += dy;
@@ -695,6 +713,20 @@ export function attachPatternGestures(
     } else {
       softPos.lastX = softPos.lastY = softPos.frames = 0;
     }
+    // Bound abrupt per-frame acceleration during fast strokes so motion-blur shutters keep a full soft end,
+    // returning any excess to softPos.lx/ly so zero displacement is lost and final pointer lock remains exact.
+    if (softPos.prevMag > 0 && pts.size === 1 && !twin) {
+      const mag = Math.hypot(sx, sy);
+      const cap = Math.max(4, softPos.prevMag * 1.5);
+      if (mag > cap) {
+        const keep = cap / mag;
+        softPos.lx += sx * (1 - keep);
+        softPos.ly += sy * (1 - keep);
+        sx *= keep;
+        sy *= keep;
+      }
+    }
+    softPos.prevMag = Math.hypot(sx, sy);
     const more = Math.hypot(softPos.rx, softPos.ry) >= SOFT_EPS || Math.hypot(softPos.lx, softPos.ly) >= SOFT_EPS;
     if (!more) {
       sx += softPos.rx + softPos.lx; sy += softPos.ry + softPos.ly;
@@ -706,6 +738,7 @@ export function attachPatternGestures(
     if (!more) {
       softPos.active = false;
       softPos.prev = 0;
+      softPos.prevMag = 0;
       if (pts.size === 0 && !run) onPanEnd();
     }
     return more;
@@ -1203,7 +1236,14 @@ export function attachPatternGestures(
       return true;
     }
     const speed = Math.hypot(run.vx, run.vy);
-    const { k, far } = travel(speed, dt, RUN_TAU, 'tail');
+    let leadFar = 0;
+    if (run.leadMs > 0) {
+      leadFar = Math.min(dt, run.leadMs);
+      run.leadMs -= leadFar;
+      dt -= leadFar;
+    }
+    const { k, far: decayFar } = dt > 0 ? travel(speed, dt, RUN_TAU, 'tail') : { k: 1, far: 0 };
+    const far = leadFar + decayFar;
     const finished = run.tail === 1 || !speed;
     if (run.direct || (D.kind === 'E' && D.euclidChart === 'ring')) {
       if (D.kind === 'H') {

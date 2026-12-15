@@ -2363,3 +2363,153 @@ test('clamped zoom clears zooming and suppresses wall-bound inertia so Clocks/Dr
     }
   }
 });
+
+test('Hub #194.1 regressions: touch flick stays straight after off-center home, fling preserves softPos lag across 1-finger and 2->1 transitions, and fast stroke startup stays slew-bounded with zero slip', async (t) => {
+  const { fromDisc, straightStep, turnOf, I3 } = await import('../src/hyp.js');
+  const { chartGeom, unproject } = await import('../src/chart.js');
+  let now = 5000;
+  t.mock.method(performance, 'now', () => now);
+
+  // 1. Radial touch flick after an off-center mouse drag (`home` displaced like `aside()`) stays strictly straight (0 deg turn)
+  {
+    const W = 800, H = 800, rect = { left: 0, top: 0, width: W, height: H };
+    const G = chartGeom('disc', W, H, 0, 1);
+    const canvas = makeMockCanvas();
+    const D = { kind: 'H', chart: 'disc', scaleE: 100, lockY: false, toPoint: (x, y) => unproject(G, x, y) };
+    // Start with off-center home (distance 2.5 along +x, as left behind by `aside()`)
+    let home = [Math.sinh(2.5), 0, Math.cosh(2.5)];
+    let totalTurnDeg = 0, maxTurnDeg = 0, stepCount = 0;
+    const anewSeen = [];
+    attachPatternGestures(canvas, D, {
+      getRect: () => rect, getWheelRect: () => rect, invalidateRect: () => {},
+      getRpx: () => G.Rpx, getCx: () => G.cx, getCy: () => G.cy,
+      geom: () => G, scaleAt: () => G.originScale,
+    }, {
+      onPan: (from, to, _batch, anew) => {
+        anewSeen.push(!!anew);
+        const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]);
+        if (anew) home = a.slice();
+        const st = straightStep(home, a, b);
+        const deg = Math.abs(turnOf(st.S)) * (180 / Math.PI);
+        totalTurnDeg += deg;
+        maxTurnDeg = Math.max(maxTurnDeg, deg);
+        home = anew ? ORIGIN.slice() : st.mid;
+        stepCount++;
+      },
+    });
+    const ev = (type, x, y) => canvas.emit(type, { type, pointerId: 11, pointerType: 'touch', button: 0, clientX: x, clientY: y, timeStamp: now, target: canvas });
+    ev('pointerdown', G.cx, G.cy);
+    for (let i = 1; i <= 10; i++) {
+      now += 16;
+      ev('pointermove', G.cx - 18 * i, G.cy - 16 * i);
+      D.step(now, 16);
+    }
+    now += 16;
+    ev('pointerup', G.cx - 180, G.cy - 160);
+    for (let i = 0; i < 120 && D.moving(); i++) { now += 16; D.step(now, 16); }
+    assert.ok(stepCount > 30, `flick moved over ${stepCount} steps`);
+    assert.equal(anewSeen[0], true, 'first soft drag step passes anew=true to clear stale home');
+    assert.equal(anewSeen[1], false, 'subsequent held soft drag steps preserve straightStep home');
+    assert.ok(totalTurnDeg < 0.05 && maxTurnDeg < 0.01, `radial flick after off-center home turned ${totalTurnDeg.toFixed(4)} deg (max ${maxTurnDeg.toFixed(4)})`);
+  }
+
+  // 2. Single-finger fling and 2->1 finger (30 ms gap, pairRun) both preserve buffered softPos lag cleanly
+  {
+    const W = 800, H = 800, rect = { left: 0, top: 0, width: W, height: H };
+    const G = chartGeom('disc', W, H, 0, 1);
+    const V = 0.54, TAU = 500, END = 0.02;
+    const want = (TAU * (V - END)) / G.originScale;
+    const measureFling = (twoFirstGapMs) => {
+      const canvas = makeMockCanvas();
+      const D = { kind: 'H', chart: 'disc', scaleE: 100, lockY: false, toPoint: (x, y) => unproject(G, x, y) };
+      let trip = 0;
+      attachPatternGestures(canvas, D, {
+        getRect: () => rect, getWheelRect: () => rect, invalidateRect: () => {},
+        getRpx: () => G.Rpx, getCx: () => G.cx, getCy: () => G.cy,
+        geom: () => G, scaleAt: () => G.originScale,
+      }, {
+        onPan: (from, to) => {
+          const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]);
+          trip += Math.acosh(Math.max(1, a[2] * b[2] - a[0] * b[0] - a[1] * b[1]));
+        },
+      });
+      const emit = (type, id, x, y) => canvas.emit(type, { type, pointerId: id, pointerType: 'touch', button: 0, clientX: x, clientY: y, timeStamp: now, target: canvas });
+      let px = 0;
+      if (twoFirstGapMs > 0) {
+        emit('pointerdown', 41, G.cx - 60, G.cy + 10);
+        emit('pointerdown', 42, G.cx + 60, G.cy - 10);
+        for (let t0 = 16; t0 <= 200; t0 += 16) {
+          now += 16; px = V * t0;
+          emit('pointermove', 41, G.cx - 60 + px, G.cy + 10);
+          emit('pointermove', 42, G.cx + 60 + px, G.cy - 10);
+          D.step(now, 16);
+        }
+        emit('pointerup', 42, G.cx + 60 + px, G.cy - 10);
+        for (let extra = 16; extra <= twoFirstGapMs; extra += 16) {
+          now += 16; px += V * 16;
+          emit('pointermove', 41, G.cx - 60 + px, G.cy + 10);
+          D.step(now, 16);
+        }
+        emit('pointerup', 41, G.cx - 60 + px, G.cy + 10);
+      } else {
+        emit('pointerdown', 43, G.cx, G.cy);
+        for (let t0 = 16; t0 <= 200; t0 += 16) {
+          now += 16; px = V * t0;
+          emit('pointermove', 43, G.cx + px, G.cy);
+          D.step(now, 16);
+        }
+        emit('pointerup', 43, G.cx + px, G.cy);
+      }
+      for (let i = 0; i < 400 && D.moving(); i++) { now += 16; D.step(now, 16); }
+      return trip - px / G.originScale;
+    };
+    const b1 = measureFling(0);
+    const b30 = measureFling(32);
+    const b150 = measureFling(144);
+    assert.ok(Math.abs(b1 / want - 1) < 0.04, `1-finger beyond=${b1.toFixed(3)} vs want=${want.toFixed(3)}`);
+    assert.ok(Math.abs(b30 / want - 1) < 0.04, `2->1 (32ms pairRun) beyond=${b30.toFixed(3)} vs want=${want.toFixed(3)}`);
+    assert.ok(Math.abs(b150 / want - 1) < 0.04, `2->1 (144ms 1-finger) beyond=${b150.toFixed(3)} vs want=${want.toFixed(3)}`);
+  }
+
+  // 3. Fast 40 px/frame stroke startup primes frame 0, bounds step acceleration <= 1.5x, and still settles with 0.00 px slip
+  {
+    const W = 421, H = 421, rect = { left: 0, top: 0, width: W, height: H };
+    const G = chartGeom('disc', W, H, 0, 1);
+    const canvas = makeMockCanvas();
+    const D = { kind: 'H', chart: 'disc', scaleE: 100, lockY: false, toPoint: (x, y) => unproject(G, x, y) };
+    const stepSizes = [];
+    attachPatternGestures(canvas, D, {
+      getRect: () => rect, getWheelRect: () => rect, invalidateRect: () => {},
+      getRpx: () => G.Rpx, getCx: () => G.cx, getCy: () => G.cy,
+      geom: () => G, scaleAt: () => G.originScale,
+    }, {
+      onPan: () => {
+        const h = D.hand();
+        if (h) stepSizes.push(h.x);
+      },
+    });
+    let x = W * 0.15;
+    const ev = (type, cx) => canvas.emit(type, { type, pointerId: 7, pointerType: 'touch', button: 0, clientX: cx, clientY: H / 2, timeStamp: now, target: canvas });
+    ev('pointerdown', x);
+    for (let i = 0; i < 12 && x + 40 < W - 8; i++) {
+      now += 16.6667;
+      x += 40 * Math.min(1, (i + 1) / 3);
+      ev('pointermove', x);
+      D.step(now, 16.6667);
+    }
+    for (let i = 0; i < 30; i++) {
+      now += 16.6667;
+      ev('pointermove', x);
+      D.step(now, 16.6667);
+    }
+    ev('pointerup', x);
+    for (let i = 0; i < 20 && D.moving(); i++) { now += 16.6667; D.step(now, 16.6667); }
+    assert.ok(stepSizes.length >= 10);
+    // Frame 0 -> Frame 1 acceleration must be bounded (no 3x cold-start jump that caused Jets 40px ghosting)
+    const d0 = stepSizes[0] - W * 0.15;
+    const d1 = stepSizes[1] - stepSizes[0];
+    assert.ok(d0 > 5, `frame 0 primed smoothly (d0=${d0.toFixed(2)} px)`);
+    assert.ok(d1 <= Math.max(4, d0 * 1.5) + 1e-6, `frame 1 slew-bounded (d1=${d1.toFixed(2)} <= 1.5*${d0.toFixed(2)})`);
+    assert.ok(Math.abs(stepSizes[stepSizes.length - 1] - x) < 0.02, `settled at exact target x (${stepSizes[stepSizes.length - 1].toFixed(3)} vs ${x.toFixed(3)})`);
+  }
+});
