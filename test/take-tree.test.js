@@ -11,10 +11,13 @@
 //
 // Here the race is made certain. A stand-in `tar`, put first on PATH, reads one block of its stdin and exits 0, so a
 // tool that hands it the archive through a pipe meets a closed one every time (the first test sees that on the old form
-// itself); given the archive as a file (-f), it is the system's own tar. Through it each tool must take the commit's
-// tree whole and leave nothing behind, and a tar that fails must leave nothing behind either. Each call of the stand-in
-// is written down, so that a tool that never reached it cannot pass here by proving nothing. The scratch folders are
-// made under a TMPDIR of the test's own, so that what a tool leaves is seen, beside nobody else's runs.
+// itself); given the archive as a file, it is the system's own tar. It reads the archive's name as bsdtar does (-f X,
+// -xf X, -xfX, --file X, --file=X, and the old style, xf X), and takes `-` for what it is, stdin: so a tool that keeps
+// the pipe by naming stdin as the archive meets it closed too (the review of tools-tar-pipe, its should). Through it
+// each tool must take the commit's tree whole and leave nothing behind, and a tar that fails must leave nothing behind
+// either. Each call of the stand-in is written down, so that a tool that never reached it cannot pass here by proving
+// nothing. The scratch folders are made under a TMPDIR of the test's own, so that what a tool leaves is seen, beside
+// nobody else's runs.
 //
 // The selector (tools/lib/test-graph.mjs) reads what this file lists from the names in each listing's argument: every
 // folder listed here is reached through `TMPDIR` or a temporary folder made here, never through the tree taken out
@@ -48,9 +51,10 @@ function systemTar() {
 }
 
 /**
- * A folder of the test's own: `bin/tar`, the stand-in (given -f, the system's tar; else one block of its stdin read and
- * exit 0; with TAKE_TREE_TAR_FAILS set, exit 2 at once), `calls.log`, a line for each call, and `TMPDIR`, the folder
- * the tools are run with as their TMPDIR. `env` is the environment that puts the stand-in first.
+ * A folder of the test's own: `bin/tar`, the stand-in (given an archive by name, the system's tar; given none, or `-`,
+ * one block of its stdin read and exit 0; with TAKE_TREE_TAR_FAILS set, exit 2 at once), `calls.log`, a line for each
+ * call, and `TMPDIR`, the folder the tools are run with as their TMPDIR. `env` is the environment that puts the
+ * stand-in first.
  */
 function standIn() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'take-tree-test-'));
@@ -63,9 +67,22 @@ function standIn() {
     '#!/bin/sh',
     `printf '%s\\n' "$*" >> '${log}'`,
     'if [ -n "$TAKE_TREE_TAR_FAILS" ]; then exit 2; fi',
+    '# the archive the call names, as bsdtar reads it: none, or -, is stdin',
+    'file= next= n=0',
     'for a in "$@"; do',
-    `  if [ "$a" = -f ]; then exec '${real}' "$@"; fi`,
+    '  n=$((n + 1))',
+    '  if [ -n "$next" ]; then file=$a; next=; continue; fi',
+    '  case "$a" in',
+    '    --file=*) file=${a#--file=} ;;',
+    '    --file) next=1 ;;',
+    '    --*) ;;',
+    '    -*f) next=1 ;;',
+    '    -*f*) file=${a#*f} ;;',
+    '    -*) ;;',
+    '    *f*) if [ "$n" = 1 ]; then next=1; fi ;;',
+    '  esac',
     'done',
+    `if [ -n "$file" ] && [ "$file" != - ]; then exec '${real}' "$@"; fi`,
     'dd bs=512 count=1 of=/dev/null 2>/dev/null',
     'exit 0',
     '',
@@ -110,23 +127,32 @@ function assertSameAsCommit(dir, rev) {
   for (const [file, w] of want) assert.deepEqual(have.get(file), w, `${file}: as the commit holds it`);
 }
 
-test('the stand-in tar: an archive handed to its stdin meets a closed pipe (EPIPE) every time; given as a file, it is the system\'s tar', () => {
+test('the stand-in tar: an archive handed to its stdin meets a closed pipe (EPIPE) every time, stdin named as the archive (-f -) too; named as a file, it is the system\'s tar', () => {
   const s = standIn();
   try {
     const archive = execFileSync('git', ['-C', REPO, 'archive', '--format=tar', 'HEAD', 'src', 'package.json'], { maxBuffer: 1 << 30 });
     assert.ok(archive.length > 1 << 20, `the archive (${archive.length} bytes) is larger than any pipe's buffer`);
-    // the old form of both tools, as they made it: three times, three EPIPEs
-    for (let i = 0; i < 3; i++) {
+    const piped = (form) => {
       const out = fs.mkdtempSync(path.join(s.TMPDIR, 'pipe-'));
-      assert.throws(() => execFileSync('tar', ['-x', '-C', out], { input: archive, env: s.env }), (e) => e.code === 'EPIPE' && /spawnSync tar EPIPE/.test(e.message));
+      assert.throws(() => execFileSync('tar', [...form, '-C', out], { input: archive, env: s.env }), (e) => e.code === 'EPIPE' && /spawnSync tar EPIPE/.test(e.message), form.join(' '));
       gone(out);
-    }
+    };
+    // the old form of both tools, as they made it: three times, three EPIPEs
+    for (let i = 0; i < 3; i++) piped(['-x']);
+    // a form that keeps the pipe by naming stdin as the archive, each way bsdtar reads a name
+    const STDIN = [['-x', '-f', '-'], ['-xf', '-'], ['-xf-'], ['-x', '--file', '-'], ['-x', '--file=-'], ['xf', '-']];
+    for (const form of STDIN) piped(form);
+    // and the archive named as a file, each way: the system's tar, the tree whole
     const file = path.join(s.TMPDIR, 'src.tar');
-    const whole = fs.mkdtempSync(path.join(s.TMPDIR, 'file-'));
     fs.writeFileSync(file, archive);
-    execFileSync('tar', ['-x', '-f', file, '-C', whole], { env: s.env });
-    assertSameAsCommit(whole, 'HEAD');
-    assert.equal(s.calls().length, 4);
+    const FILE = [['-x', '-f', file], ['-xf', file], ['-xf' + file], ['-x', '--file', file], ['-x', '--file=' + file], ['xf', file]];
+    for (const form of FILE) {
+      const whole = fs.mkdtempSync(path.join(s.TMPDIR, 'file-'));
+      execFileSync('tar', [...form, '-C', whole], { env: s.env });
+      assertSameAsCommit(whole, 'HEAD');
+      gone(whole);
+    }
+    assert.equal(s.calls().length, 3 + STDIN.length + FILE.length);
   } finally { gone(s.home); }
 });
 
@@ -171,3 +197,4 @@ test('plan-tape --base HEAD --head HEAD: both trees taken through a tar that sto
     assert.deepEqual(fs.readdirSync(s.TMPDIR), [], 'nothing left behind');
   } finally { gone(s.home); }
 });
+
