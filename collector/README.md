@@ -101,6 +101,25 @@ retained counts in `popCauses` or `anomalyKinds`. Look for `transportTrim` and
 `droppedComparisons` when judging missing evidence. `pan-drift` measures camera
 error. `surface-alias-risk` is a warning about sampling.
 
+**Issues** (`onlyIssues=1`) also finds a positive jagged cut count, a completed
+crop with aliasing risk, a soft or blurry grade in either grade field, or a
+ghost score of at least 0.40. A repeat can fall inside the alert cooldown.
+The inspector shows the reading even then. Its image section marks coverage
+unknown when all values match the logger's pre-sample defaults. A missing
+blank-probe count cannot establish a clean screen.
+
+The agent JSON keeps `recentIssueEpisodes` chronological. A separate list,
+`recentVisualEpisodes`, and the **Visual measurements** section of both
+Markdown reports keep up to ten examples with no skips, pops, alerts or
+window blank readings, subject to the agent's `recent` limit. Checked surface
+warnings come first, then grade and ghost warnings, newest first within each
+group. Use the paged Issues list for the whole set. These measurements do
+not add to the event totals or create matches for `anomalyKind`. Replay
+selection gives a quiet warning priority over small timing differences.
+When an `edge-color-band` alert includes them, the inspector shows the edge,
+the span that reversed color, the excess over the interior, the fraction of
+foreground affected and the distance traveled. Distances are in CSS pixels.
+
 For Clocks and Scrolls, `copies` counts visible copies that changed in either
 direction. `gained` and `lost` give the split and `px` is the largest radius in
 CSS pixels. Earlier reports may lack the split. In the episode diagnostics,

@@ -1272,8 +1272,9 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
   }
 
   const recentAnomalyIds = wantMd ? [] : null, recentPopIds = wantMd ? [] : null;
+  const recentVisualIds = [];
   const summary = await querySummaryFromDb(db, filters, {
-    recentAnomalyIds, recentPopIds,
+    recentAnomalyIds, recentPopIds, recentVisualIds,
     comboLimit: topN,
     includeTimeline: false,
     includeSessions: false,
@@ -1283,7 +1284,7 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
     geoMap,
   });
   const [topEpisodes, swipeData] = await Promise.all([
-    queryAgentTopEpisodesFromDb(db, filters, { topN, recentN, markdownOnly: wantMd, recentAnomalyIds, recentPopIds }),
+    queryAgentTopEpisodesFromDb(db, filters, { topN, recentN, markdownOnly: wantMd, recentAnomalyIds, recentPopIds, recentVisualIds }),
     querySwipesFromDb(db, swipeFilters, {
       includePage: false,
       includeRecent: !wantMd,
@@ -1316,6 +1317,7 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
     recentAnomalyEpisodes: topEpisodes.recentAnomalyRows.map(hydrate),
     recentPoppedEpisodes: topEpisodes.recentPoppedRows.map(hydrate),
     recentIssueEpisodes: topEpisodes.recentIssueRows.map(hydrate),
+    recentVisualEpisodes: topEpisodes.recentVisualRows.map(hydrate),
     recentSlowEpisodes: (topEpisodes.recentSlowRows || []).map(hydrate),
     swipesReport: swipeData?.report || null,
     swipeCorpus: swipeData?.corpus || null,

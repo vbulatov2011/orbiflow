@@ -21,6 +21,11 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     clockFrames: 60, clockMs: 1000, simMs: 250, steps: 128,
     childFrames: 30, childClockMs: 400, childSimMs: 200, childSteps: 30,
     fixedFrames: 22, pairs: 3, unmatchedPairs: 2, observedMs: 250, travelPx: 5, patches: 36 };
+  const quiet = { ...base, skips: 0, skipRuns: 0, lostPictures: 0, pops: 0, anomalyCount: 0 };
+  const surface = {
+    cutBands: { jagged: 2, checked: 5, jaggedEnds: 1, handleEnds: 2, maxPx: 0.7 },
+    surfaceAliasQueued: 4, surfaceAliasChecks: 3, surfaceAliasRisks: 1,
+  };
   const episodes = [
     { ...base, id: 17894, stood: grid },
     { ...timed, id: 201 },
@@ -79,6 +84,18 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       skips: 0, lostPictures: 0, skipRuns: 0, webkitBegunLate: 2, diagnostics: { webkitBegunLate: 2 } },
     { ...base, id: 219, webkitBegunLate: 0 },
     { ...base, id: 220, diagnostics: { webkitBegunLate: 1 } },
+    // Window observations can arrive without an event, even after the last draw.
+    { ...quiet, id: 221, ...surface, frames: 0, fidGrade: 'soft', fidWorstGrade: 'sharp', mode: 'surface' },
+    { ...quiet, id: 222, lumaMean: 0.05, blankFramesMode: 'window-delta', blankFrames: 1, fidelity: { blankProbes: 8 } },
+    { ...quiet, id: 223, ...surface, metricVersion: 2, blankFrames: 2, anomalyCount: 4, anomalies: [
+      { kind: 'cut-band-jagged' }, { kind: 'surface-alias-risk' }, { kind: 'blank-screen' },
+      { kind: 'edge-color-band', edge: 'left', flipCssPx: 15, excessCssPx: 12, flipShare: 0.25, travelCssPx: 4.5 },
+    ] },
+    { ...quiet, id: 224, blankFramesMode: 'legacy-cumulative', blankFrames: 9,
+      surfaceAliasQueued: 1, surfaceAliasChecks: 0, surfaceAliasRisks: 1, cutBands: { checked: 2, jagged: '1' } },
+    { ...quiet, id: 225, metricVersion: 2, blankFrames: 1, anomalyCount: 3, anomalies: [
+      { kind: 'generator-ghosting' }, { kind: 'center-pixelated' }, { kind: 'partial-blank' },
+    ] },
     { ...base, id: 217, skips: 0, verySlowFrames: 1, intervalWorstMs: 42, longDrawGap: true,
       anomalyCount: 1, anomalies: [{ tRelMs: 500, kind: 'draw-gap', severity: 'low',
         durationMs: 42, score: 42, thresh: 33.333, source: 'pane' }] },
@@ -92,6 +109,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     if (pathname === '/api/episodes') return route.fulfill({ json: { episodes, total: episodes.length } });
     if (pathname === '/api/episodes/202') return route.fulfill({ status: 200, contentType: 'application/json', body: '{' });
     const ep = episodes.find(x => pathname === '/api/episodes/' + x.id);
+    if (ep?.id === 221) return route.fulfill({ json: { ...quiet, id: 221, frames: 0, mode: 'surface', diagnostics: surface } });
     return ep ? route.fulfill({ json: ep }) : route.continue();
   };
   const row = id => page.locator('#tab-panel-operations tr[data-inspect-id="' + id + '"]');
@@ -116,6 +134,28 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     assert.equal(await row(219).locator('.badge-webkit').count(), 0);
     assert.equal(await row(17894).locator('.badge-webkit').count(), 0);
     assert.deepEqual(await row(220).locator('.badge-webkit').allTextContents(), ['WebKit · 1 late start']);
+    const risks = ['Jagged cut joins · 2/5', 'Surface aliasing risk · 1/3 crops'];
+    assert.deepEqual(await row(221).locator('.sample-badge').allTextContents(), risks);
+    assert.match(await row(222).textContent(), /0 skips[\s\S]*1 blank reading in 8 probes/);
+    assert.deepEqual(await row(223).locator('.sample-badge').allTextContents(), []);
+    assert.deepEqual(await row(224).locator('.sample-badge').allTextContents(), []);
+    assert.deepEqual(await row(225).locator('.sample-badge').allTextContents(), ['1 blank reading']);
+    for (const label of ['Jagged cut band', 'Surface aliasing risk', 'Blank screen', 'Edge color reversal'])
+      assert.ok((await row(223).textContent()).includes('1 ' + label));
+    for (const label of ['Generator ghosting', 'Pixelated center', 'Partly blank screen'])
+      assert.ok((await row(225).textContent()).includes('1 ' + label));
+    assert.match(await row(221).textContent(), /soft/);
+    await open(222);
+    assert.match(await page.textContent('#inspector-body'), /Luma Mean \/ Std\s*0.050 \/ 0.000/);
+    assert.match(await page.textContent('#inspector-blank'), /1 blank reading in 8 probes/);
+    await close();
+    await open(223);
+    assert.equal(await page.locator('#inspector-body .sample-badge').count(), 0);
+    const band = page.locator('#inspector-body .trace-item', { hasText: 'edge-color-band' });
+    for (const field of ['Edge color reversal', 'edge=left', 'reversed color along 15 CSS px',
+      '12 CSS px more than the interior', '25% of foreground', 'travel 4.5 CSS px'])
+      assert.ok((await band.textContent()).includes(field), field);
+    await close();
     assert.match(await row(17894).textContent(), /12 at ≈25 ms\+/);
     assert.equal(await row(17894).locator('.cadence-track').count(), 0);
     assert.match(await row(201).textContent(), /4 held · 1 lost/);
@@ -164,6 +204,14 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await close();
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      await open(221);
+      const image = page.locator('#inspector-body .drawer-section', { has: page.locator('#inspector-blank') });
+      await checkFits(image);
+      assert.match(await image.textContent(), /Pixel sample\s*Coverage unknown/);
+      assert.doesNotMatch(await image.textContent(), /Img Sharpness/);
+      assert.deepEqual(await image.locator('.sample-badge').allTextContents(), risks);
+      await image.screenshot({ path: path.join(screenshotDir, 'visual-readings-' + profile.id + '.png') });
+      await close();
       await open(211);
       const marks = page.locator('#inspector-generator-marks');
       await checkFits(marks);

@@ -17922,3 +17922,39 @@ The rendering and the solver are unchanged.
 
 **Waiting for his look** at [the daily comparison](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)
 and [the original 336 Jets view on M5 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=336&p=012&c=&print=jets&visc=1&tc=c6.2.2&v=0_0.5927145469_1.1983643697_1.5594649303&z=0.904&eye=-0.057_-0.037_1_2.498>).
+
+## Tue 15 Dec 2026 · Hub #222 · Visual warnings without a second alert
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+**Class.** A detector can measure a fault after the last draw or during the
+cooldown after an earlier alert. The window still has evidence. See his Mon 14 Dec
+notes n-1214-131207 (13:12, moiré at the top of a spinning surface) and
+n-1214-131537 (13:15, inner edges of the highlighted handle). Their telemetry
+is above. Episode 15946 on `9e24c1c` predates the check for the join. We cannot
+recover those pixels. This tests the path from a recorded measurement to the
+tracker, without attributing a new fault to either historical visit.
+
+- 0. Swept positive, zero, missing and invalid readings, settled zero-frame
+  windows, current and worst grades, ghost scores and blank-probe modes.
+- 1. Issues, replay selection, agent JSON and both Markdown briefs now surface
+  measured warnings. A separate list retains them among 14 newer alerts.
+- 4. On all four sides the collector retains the color reversal span, excess
+  over the interior and travel in CSS pixels, plus the foreground fraction.
+- 7. No drawing or counter changes. A measured risk creates no synthetic
+  event. A missing grade stays outside the active-use denominator.
+- 8. The brief selects at most ten measurement IDs in the detector query.
+  Checked statement length offline. Production query cost was not benchmarked.
+- 9. Checked the inspector at Pixel 9 and laptop widths in Chromium. Default
+  image values show unknown coverage. They cannot distinguish an unmeasured
+  picture from one whose fields all happen to match those defaults.
+- 10. In a synthetic Worker, only one of four measured windows initially made
+  Issues. All four now do. In five paired views a measured warning now beats
+  a clean replay with a small timing delay. Verified on the mini with 103
+  focused tests and the dashboard suite. No automated writes to the collector.
+- 11. No physical Pixel, iPad, Safari or M5 checks for this collector batch.
+  No full app suite. Older lost edge details and local compact-history detail
+  are outside this collector change. Same-device return visits still matter.
+
+**Waiting for his look** — [Telemetry tracker](https://fn-telemetry.mathornament.workers.dev/),
+Issues, after a Surface turn or handle highlight on his Mac.

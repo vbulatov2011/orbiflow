@@ -100,6 +100,46 @@ export function episodeSlowOrStalledSql(alias = '') {
     OR ${longDrawGapSql(alias)})`;
 }
 
+// A repeat warning can be inside recordAnomaly's cooldown. In that case
+// the measured counts are the only evidence. Keep their semantics separate
+// from the actual anomaly history and never let a queued crop count as a hit.
+// Match readCutBands and surfaceAliasCounts, including historical rows that
+// did not pass through today's ingest. CASE protects malformed JSON.
+export function surfaceRiskSql(alias = '') {
+  const doc = alias ? alias + '.diagnostics_json' : 'diagnostics_json';
+  const value = name => `json_extract(${doc}, '$.${name}')`;
+  const integers = keys => keys.map(k => `json_type(${doc}, '$.${k}') = 'integer'`).join(' AND ');
+  const [queued, checks, risks] = ['surfaceAliasQueued', 'surfaceAliasChecks', 'surfaceAliasRisks'];
+  const [checked, jagged, ends, badEnds] = ['checked', 'jagged', 'handleEnds', 'jaggedEnds'].map(k => 'cutBands.' + k);
+  return `(CASE WHEN (instr(${doc}, '"cutBands"') OR instr(${doc}, '"surfaceAliasRisks"'))
+      AND json_valid(${doc}) THEN (
+    (${integers([queued, checks, risks])}
+      AND ${value(risks)} BETWEEN 1 AND ${value(checks)}
+      AND ${value(checks)} <= ${value(queued)} AND ${value(queued)} <= 1000000)
+    OR (${integers([checked, jagged, ends, badEnds])}
+      AND ${value(checked)} BETWEEN 1 AND 100000
+      AND ${value(ends)} BETWEEN 0 AND ${value(checked)}
+      AND ${value(badEnds)} BETWEEN 0 AND ${value(ends)}
+      AND ${value(jagged)} > 0
+      AND ${value(jagged)} - ${value(badEnds)} BETWEEN 0 AND ${value(checked)} - ${value(ends)}
+      AND json_type(${doc}, '$.cutBands.maxPx') IN ('integer','real')
+      AND ${value('cutBands.maxPx')} BETWEEN 0 AND 100000)
+  ) ELSE 0 END)`;
+}
+
+export function softGradeSql(alias = '') {
+  const p = alias ? alias + '.' : '';
+  return `(${p}fid_worst_grade IN ('soft', 'blurry') OR ${p}fid_grade IN ('soft', 'blurry'))`;
+}
+
+// Preserve the diagnostic measurements ahead of routine grade flags in
+// the brief. Zero is the sole negative result, including missing fields.
+export function visualPrioritySql(alias = '') {
+  const p = alias ? alias + '.' : '';
+  return `(CASE WHEN ${surfaceRiskSql(alias)} THEN 2
+    WHEN ${softGradeSql(alias)} OR ${p}ghost_max >= 0.40 THEN 1 ELSE 0 END)`;
+}
+
 /** JS mirror of `episodeSlowOrStalledSql` for summary parity and report filtering. */
 export function isSlowOrStalledEpisode(ep) {
   if (!ep || typeof ep !== 'object') return false;
@@ -606,6 +646,17 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     if (drawing) base.surfaceView = drawing;
     else delete parsedDiag.surfaceView;
   }
+  // Validate the same groups on full reads as in the compact projection.
+  if ('cutBands' in parsedDiag) {
+    const bands = readCutBands(parsedDiag.cutBands);
+    if (bands) parsedDiag.cutBands = bands;
+    else delete parsedDiag.cutBands;
+  }
+  if ('surfaceAliasRisks' in parsedDiag && surfaceAliasCounts(parsedDiag).surfaceAliasRisks == null) {
+    delete parsedDiag.surfaceAliasRisks;
+    delete parsedDiag.surfaceAliasChecks;
+    delete parsedDiag.surfaceAliasQueued;
+  }
   if ('transportTrim' in parsedDiag) {
     const trim = sanitizeTransportTrim(parsedDiag.transportTrim);
     if (trim) base.transportTrim = parsedDiag.transportTrim = trim;
@@ -838,6 +889,7 @@ const EVIDENCE_NUMBERS = new Set([
   'handleErrorPx', 'handleSegments', 'aliasTeeth', 'aliasPeriodPx', 'aliasContrast',
   'gapPx', 'restGapPx', 'arcFraction', 'drsScale', 'samples', 'dxPx', 'dyPx', 'driftPx',
   'bandsChecked', 'bandsJagged', 'bandErrorPx', 'cv', 'zeroFrac', 'stepPx', 'maxStepPx', 'streak',
+  'flipCssPx', 'excessCssPx', 'flipShare', 'travelCssPx',
   'ppt', 'simPpt', 'ghostMax', 'velPxPerSec', 'drawHz', 'centerBlurRatio', 'centerSharpness',
   'blurSteps', 'blurTaps', 'blurPasses', 'tentTravel', 'prevTravel', 'leakScore',
   'edgeSharpness', 'lumaMean', 'lumaStd', 'prevLumaStd', 'blackFrac', 'whiteFrac', 'flatFrac',
@@ -971,6 +1023,8 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.anomalies || []).filter(a => [a.blurSteps, a.blurTaps, a.blurPasses, a.tentTravel].some(Number.isFinite))
       .map(a => `  - +${a.tRelMs}ms ${detectorTag(a.kind)} · ${observationDetails(a)}`),
     `- **Empirical Quality / Anomalies:** imgSharp=${ep.imgSharpness ?? 0}, centerBlurRatio=${ep.centerBlurRatio ?? 1} (c=${ep.centerSharpness ?? 0}/e=${ep.edgeSharpness ?? 0}), luma=${ep.lumaMean ?? 0}±${ep.lumaStd ?? 0}, white=${ep.whiteFrac ?? 0}, black=${ep.blackFrac ?? 0}, seam=${ep.seamScore ?? 0}, blanks=${ep.blankFrames || 0}, viewSwitch=${ep.viewSwitchMs || 0}ms, **anomalies=${ep.anomalyCount || 0}**${ep.anomalies?.length ? ' [' + ep.anomalies.map((a) => `+${a.tRelMs}ms ${a.kind}`).join(', ') + ']' : ''}`,
+    ...(ep.anomalies || []).filter(a => a?.kind === 'edge-color-band' && observationDetails(a))
+      .map(a => `  - +${a.tRelMs}ms edge-color-band · ${observationDetails(a)}`),
     `- **Tier / Quality Changes:** ${ep.tierChanges || 0}${ep.tierEvents?.length ? ' — ' + ep.tierEvents.map((t) => `+${t.tRelMs}ms ${t.kind} T${t.fromTier ?? '?'}->T${t.toTier ?? '?'}${t.detail ? ` (${t.detail})` : ''}${t.reason ? ` [${t.reason}]` : ''}`).join('; ') : ''}`,
     '',
     '## Timing & Delays',
@@ -1154,7 +1208,7 @@ export function buildEpisodePredicate(parsed, { alias = '', omitApp = false, for
   if (parsed.onlySkips) pushAll(`${p}skips > 0`);
   if (parsed.onlyPops) pushAll(`COALESCE(${p}pops, 0) > 0`);
   if (parsed.onlyTierChanges) pushAll(`COALESCE(${p}tier_changes, 0) > 0`);
-  if (parsed.onlyBlurry) pushAll(`(${p}fid_worst_grade IN ('soft', 'blurry') OR ${p}fid_grade IN ('soft', 'blurry'))`);
+  if (parsed.onlyBlurry) pushAll(softGradeSql(alias));
   if (parsed.onlyGhosting) pushAll(`COALESCE(${p}ghost_max, 0) >= 0.40`);
   if (parsed.onlyAnomalies) pushAll(`(COALESCE(${p}anomaly_count, 0) > 0 OR (COALESCE(${p}blank_frames, 0) > 0 AND ${deltaBlankExpr}))`);
   // Select whole episodes, once even with repeated events. A supplied
@@ -1168,7 +1222,9 @@ export function buildEpisodePredicate(parsed, { alias = '', omitApp = false, for
     ))`, kind);
   }
   if (parsed.onlyIssues) {
-    pushAll(`(${p}skips > 0 OR COALESCE(${p}pops, 0) > 0 OR COALESCE(${p}tier_changes, 0) > 0 OR ${p}fid_worst_grade IN ('soft', 'blurry') OR COALESCE(${p}ghost_max, 0) >= 0.40 OR COALESCE(${p}anomaly_count, 0) > 0 OR (COALESCE(${p}blank_frames, 0) > 0 AND ${deltaBlankExpr}) OR ${episodeSlowOrStalledSql(alias)})`);
+    pushAll(`(${p}skips > 0 OR COALESCE(${p}pops, 0) > 0 OR COALESCE(${p}tier_changes, 0) > 0
+      OR COALESCE(${p}anomaly_count, 0) > 0 OR (COALESCE(${p}blank_frames, 0) > 0 AND ${deltaBlankExpr})
+      OR ${visualPrioritySql(alias)} > 0 OR ${episodeSlowOrStalledSql(alias)})`);
   }
   if (parsed.action) {
     pushAll(

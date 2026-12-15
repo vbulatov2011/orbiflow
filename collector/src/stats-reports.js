@@ -1,10 +1,11 @@
 // stats-reports.js — summary aggregation, CSV/Markdown exports, and AI agent reports.
 
-import { describeAliasCrops } from '../../tools/jerk-daily/lib/surface-alias.mjs';
+import { describeAliasCrops, surfaceAliasCounts } from '../../tools/jerk-daily/lib/surface-alias.mjs';
+import { describeCutBands, readCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { cpuPressureCode } from './load-context.js';
 import { JET_MOTION_FIELDS, TC_INK_FIELDS, jetMotionSummary } from './jet-motion.js';
-import { interactionFromEpisodes } from './interaction.js';
+import { interactionFromEpisodes, worstGrade } from './interaction.js';
 import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown } from './skip-breakdown.js';
 import { GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3, sanitizeGeneratorMarks, sanitizeGhostShutter } from './stats-ingest.js';
 import { lookupApproxLocation } from './stats-geo.js';
@@ -107,7 +108,7 @@ function accumulateSlot(slot, row, ep) {
   else slot.smoothEpisodes += 1;
   if (ep.pops > 0) slot.poppedEpisodes += 1;
   if (ep.tierChanges > 0) slot.tierChangedEpisodes += 1;
-  const wg = ep.fidWorstGrade || ep.fidGrade || '';
+  const wg = worstGrade(ep);
   if (wg === 'blurry') slot.blurryEpisodes += 1;
   else if (wg === 'soft') slot.softEpisodes += 1;
   if ((ep.ghostMax || 0) >= 0.40) slot.ghostedEpisodes += 1;
@@ -163,7 +164,11 @@ function accumulateSlot(slot, row, ep) {
   if (Number(row.ts) > slot.lastTs) slot.lastTs = Number(row.ts);
 
   // Pick the most representative worst episode as the sample for 1-click replay
-  const score = (Number(row.skips || 0) * 1000) + ((ep.pops || 0) * 800) + ((ep.anomalyCount || 0) * 700) + ((ep.ghostMax || 0) >= 0.70 ? 500 : 0) + ((ep.tierChanges || 0) * 200) + (isSlow ? 250 : 0) + delay + ((ep.trace.length || row.has_trace) ? 50 : 0);
+  // A visual reading beats a trace bonus and ordinary jitter. Keep the
+  // higher weights for skips, pops, alerts and severe ghosting unchanged.
+  const quietReading = !ep.skips && !ep.pops && !ep.anomalyCount && !(ep.ghostMax >= 0.70) &&
+    ((deltaBlank && ep.blankFrames > 0) || visualPriority(ep) > 0);
+  const score = (quietReading ? 100 : 0) + (Number(row.skips || 0) * 1000) + ((ep.pops || 0) * 800) + ((ep.anomalyCount || 0) * 700) + ((ep.ghostMax || 0) >= 0.70 ? 500 : 0) + ((ep.tierChanges || 0) * 200) + (isSlow ? 250 : 0) + delay + ((ep.trace.length || row.has_trace) ? 50 : 0);
   if (slot.sampleEpisodeId === null || score > slot._bestScore) {
     slot._bestScore = score;
     slot.sampleEpisodeId = Number(row.id);
@@ -536,7 +541,7 @@ export function buildSummary({
     else if (hzVal > 0) hzOtherEpisodes += 1;
     if (ep.pops > 0) poppedEpisodes += 1;
     if (ep.tierChanges > 0) tierChangedEpisodes += 1;
-    const wg = ep.fidWorstGrade || ep.fidGrade || '';
+    const wg = worstGrade(ep);
     if (wg === 'blurry') blurryEpisodes += 1;
     else if (wg === 'soft') softEpisodes += 1;
     if ((ep.ghostMax || 0) >= 0.40) ghostedEpisodes += 1;
@@ -822,7 +827,7 @@ export function buildSummary({
       skips: ep.skips,
       pops: ep.pops,
       tierChanges: ep.tierChanges,
-      fidWorstGrade: ep.fidWorstGrade || ep.fidGrade || '',
+      fidWorstGrade: worstGrade(ep),
       frames: ep.frames,
       maxDelayMs: ep.maxDelayMs,
       reason: ep.reason,
@@ -1271,6 +1276,7 @@ export function buildExportMarkdown(summary, episodes, filters = {}) {
     .slice(0, 10).map(ep => formatAgentEpisode(ep, ''));
   appendObservations(lines, recent(ep => ep.anomalyCount || (ep.blankFrames && isDeltaBlankEpisode(ep))), false);
   appendObservations(lines, recent(ep => ep.pops), true);
+  appendVisualMeasurements(lines, episodes);
   appendMotionEvidence(lines, episodes);
 
   const worstEps = [...episodes]
@@ -1462,6 +1468,7 @@ export function buildAgentReport({
   recentAnomalyEpisodes = [],
   recentPoppedEpisodes = [],
   recentIssueEpisodes = [],
+  recentVisualEpisodes = [],
   recentSlowEpisodes = [],
   swipesReport = null,
   swipeCorpus = null,
@@ -1845,6 +1852,7 @@ export function buildAgentReport({
     recentAnomalyEpisodes: recentAnomalyEpisodes.slice(0, recentN).map(fmtEp),
     recentPoppedEpisodes: recentPoppedEpisodes.slice(0, recentN).map(fmtEp),
     recentIssueEpisodes: recentIssueEpisodes.slice(0, recentN).map(fmtEp),
+    recentVisualEpisodes: recentVisualEpisodes.slice(0, recentN).map(fmtEp),
     recentSlowEpisodes: recentSlowEpisodes.slice(0, recentN).map(fmtEp),
     ...(swipesReport ? { swipesSummary: swipesReport } : {}),
     ...(swipeCorpus ? { swipeCorpus } : {}),
@@ -1882,6 +1890,42 @@ function appendMotionEvidence(lines, episodes) {
   }, shutterSummary);
 }
 
+// The same quiet subset as the SQL brief, also used by Markdown exports.
+// One episode may have several measurements. They are not extra events.
+function visualPriority(ep) {
+  const m = ep.metrics ?? ep;
+  const d = ep.diagnostics ?? ep;
+  if (readCutBands(d.cutBands)?.jagged > 0 || surfaceAliasCounts(d).surfaceAliasRisks > 0) return 2;
+  return m.ghostMax >= 0.4 || [m.fidGrade, m.fidWorstGrade].some(g => g === 'soft' || g === 'blurry') ? 1 : 0;
+}
+
+function appendVisualMeasurements(lines, episodes = []) {
+  const rows = [];
+  for (const ep of episodes) {
+    const m = ep.metrics ?? ep;
+    if (m.skips || m.pops || m.anomalyCount || (m.blankFrames && isDeltaBlankEpisode(ep))) continue;
+    const priority = visualPriority(ep);
+    if (priority) rows.push({ priority, ep });
+  }
+  if (!rows.length) return;
+  rows.sort((a, b) => b.priority - a.priority || b.ep.ts - a.ep.ts || b.ep.id - a.ep.id);
+  lines.push('', '## Visual measurements', '',
+    'These episodes had no skips, pops or anomaly records. Measurements indicate possible faults. Check the replay.', '');
+  for (const { ep } of rows.slice(0, 10)) {
+    const { metrics: m, diagnostics: d, view, repro } = ep.metrics ? ep : formatAgentEpisode(ep, '');
+    const parts = [];
+    const bands = readCutBands(d.cutBands);
+    if (bands?.jagged) parts.push(describeCutBands(bands));
+    if (surfaceAliasCounts(d).surfaceAliasRisks) parts.push('upper outline · ' + describeAliasCrops(d));
+    const grade = worstGrade(m);
+    if (grade === 'blurry' || grade === 'soft') parts.push('sharpness · ' + grade);
+    if (m.ghostMax >= 0.4) parts.push('ghosting risk · ' + m.ghostMax);
+    if (cpuPressureCode(d.loadContext) === 2) parts.push('high CPU pressure');
+    const label = [view.sig, view.print, view.chart].map(s => '`' + String(s || '-').replace(/[`\r\n]/g, ' ') + '`').join(' · ');
+    lines.push(`- **#${ep.id}** · ${label} · ${parts.join(' · ')} → \`${repro.cli}\``);
+  }
+}
+
 // Separate caps keep a quiet visual fault visible in a busy window.
 // Only include the measured samples, never suppressed near misses.
 function appendObservations(lines, episodes, pops) {
@@ -1899,6 +1943,8 @@ function appendObservations(lines, episodes, pops) {
     if (d?.copyChecks != null) details.push(`${d.copyChecks} copy comparisons (${d.unalignedChecks} unaligned)`);
     if (d?.layoutChecks != null) details.push(`${d.layoutChecks} layout pairs, ${d.figureChecks} figure checks`);
     if (d?.skipMeter) details.push(describeSkipMeter(d.skipMeter));
+    const bands = readCutBands(d?.cutBands);
+    if (bands?.jagged) details.push(describeCutBands(bands));
     if (d?.surfaceAliasQueued != null) {
       details.push(`upper outline · ${describeAliasCrops(d)}`);
     }
@@ -1981,8 +2027,9 @@ export function buildAgentMarkdown(report) {
 
   appendObservations(lines, report.recentAnomalyEpisodes, false);
   appendObservations(lines, report.recentPoppedEpisodes, true);
+  appendVisualMeasurements(lines, report.recentVisualEpisodes);
   appendMotionEvidence(lines, [report.recentAnomalyEpisodes, report.recentPoppedEpisodes,
-    report.recentSkippedEpisodes, report.recentSlowEpisodes, report.recentIssueEpisodes,
+    report.recentSkippedEpisodes, report.recentSlowEpisodes, report.recentIssueEpisodes, report.recentVisualEpisodes,
     report.worstEpisodes, report.worstPoppedEpisodes, report.worstGhostEpisodes].flat().filter(Boolean));
 
   if (report.recentSkippedEpisodes?.length) {

@@ -742,6 +742,10 @@
       border-color: var(--ok-border);
       color: var(--ok);
     }
+    .drawer-section .sample-badge {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
     .badge-warn {
       background: var(--warn-bg);
       border-color: var(--warn-border);
@@ -2109,7 +2113,9 @@
     }
 
     const CADENCE_JERK_KINDS = ['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk', 'zoom-cadence-jerk'];
-    const VISUAL_LABELS = new Map([
+    // Labels alone must not promote a detector in the KPI strip or
+    // change which pop-only samples use the paired-event formatter.
+    const FEATURED_LABELS = new Map([
       ['visual-stall', 'Play freeze'],
       ['draw-gap', 'Long draw gap'],
       ['viewport-clip', 'Viewport offset'],
@@ -2124,6 +2130,39 @@
       ['feature-label-jump', 'Label jump'],
       ['zoom-cadence-jerk', 'Zoom jerk'],
     ]);
+    const VISUAL_LABELS = new Map([
+      ...FEATURED_LABELS,
+      ['edge-color-band', 'Edge color reversal'],
+      ['drag-cadence-jerk', 'Drag jerk'],
+      ['wheel-cadence-jerk', 'Wheel jerk'],
+      ['motion-cadence-jerk', 'Motion jerk'],
+      ['center-pixelated', 'Pixelated center'],
+      ['uhp-top-blur', 'Blur at top of half-plane'],
+      ['center-seam', 'Center seam'],
+      ['content-vanished', 'Content disappeared'],
+      ['blank-screen', 'Blank screen'],
+      ['partial-blank', 'Partly blank screen'],
+      ['white-swath', 'White swath'],
+      ['border-stray-ink', 'Stray ink at border'],
+      ['comma-screen-fill', 'Oversized commas'],
+      ['generator-ghosting', 'Generator ghosting'],
+      ['moderate-ghosting', 'Moderate ghosting'],
+      ['severe-ghosting', 'Severe ghosting'],
+      ['zoom-quality-pop', 'Zoom quality jump'],
+      ['drs-flicker', 'Resolution flicker'],
+      ['drs-thrash', 'Rapid resolution changes'],
+      ['play-dir-flip', 'Play direction reversal'],
+      ['cold-start-hitch', 'Startup hitch'],
+      ['view-switch-stall', 'View switch delay'],
+      ['tab-return', 'Tab return'],
+      ['tab-return-reload', 'Reload on tab return'],
+      ['freeze-stall', 'Frame stall'],
+      ['shown-gap', 'Presentation gap'],
+      ['shown-freeze', 'Presentation stall'],
+      ['work-freeze', 'Render stall'],
+      ['gl-error', 'WebGL error'],
+      ['noop-click', 'Unresponsive click'],
+    ]);
 
     const POP_LABELS = new Map([
       ['scrolls-copies', 'Scrolls copy change'], ['clocks-copies', 'Clocks copy change'],
@@ -2133,7 +2172,7 @@
 
     // Keep observed options when narrowing or switching views. The two
     // histories can share a kind but retain different events.
-    const detectorKinds = new Set([...VISUAL_LABELS.keys(), ...CADENCE_JERK_KINDS]);
+    const detectorKinds = new Set([...FEATURED_LABELS.keys(), ...CADENCE_JERK_KINDS]);
     const popKinds = new Set(POP_LABELS.keys());
 
     function popBadges(causes = {}) {
@@ -2154,8 +2193,8 @@
       if (k === 'tab-return-reload' || k === 'tab-return') return 'badge-reload';
       if (k === 'play-dir-flip' || k === 'pan-drift') return 'badge-nav';
       if (k === 'surface-alias-risk' || k === 'surface-faceting' || k === 'cut-band-jagged') return 'badge-warn';
-      if (k === 'comma-screen-fill' || k === 'border-stray-ink' || VISUAL_LABELS.has(k)) return 'badge-render-bug';
-      if (k === 'moderate-ghosting' || k === 'severe-ghosting') return 'badge-ghost';
+      if (k === 'generator-ghosting' || k === 'moderate-ghosting' || k === 'severe-ghosting') return 'badge-ghost';
+      if (VISUAL_LABELS.has(k)) return 'badge-render-bug';
       return 'badge-anom';
     }
 
@@ -2166,10 +2205,49 @@
       const cadence = CADENCE_JERK_KINDS.reduce((n, kind) => n + num(kinds[kind]), 0) || cadenceFallback;
       if (cadence) badges.push(`<span class="badge badge-cadence">${fmtNum(cadence)} cadence-jerk${zoom ? ` (${fmtNum(zoom)} zoom)` : ''}</span>`);
       for (const [kind, label] of VISUAL_LABELS) {
-        if (kind === 'zoom-cadence-jerk' || !num(kinds[kind])) continue;
+        if (CADENCE_JERK_KINDS.includes(kind) || !num(kinds[kind])) continue;
         badges.push(`<span class="badge ${anomalyBadgeClass(kind)}" title="${kind}">${fmtNum(kinds[kind])} ${label}</span>`);
       }
       return badges.join(' ');
+    }
+
+    // A blank probe can precede an alert. Old counters could include
+    // earlier recordings, and a missing probe count says nothing about coverage.
+    function blankReading(ep) {
+      const mode = ep.blankFramesMode ?? ep.diagnostics?.blankFramesMode;
+      const delta = (ep.metricVersion ?? ep.diagnostics?.metricVersion) >= 2 ||
+        mode === 'delta' || mode === 'window-delta';
+      const count = ep.blankFrames ?? ep.fidelity?.blankFrames;
+      const probes = ep.blankProbes ?? ep.fidelity?.blankProbes;
+      if (!delta || !Number.isSafeInteger(count) || count < 0) return null;
+      const measured = Number.isSafeInteger(probes) && probes > 0 && probes >= count;
+      if (!count && !measured) return null;
+      return { count, text: `${fmtNum(count)} blank reading${count === 1 ? '' : 's'}` +
+        (measured ? ` in ${fmtNum(probes)} probe${probes === 1 ? '' : 's'}` : '') };
+    }
+
+    // These per-window measurements can survive alert cooldown or a full
+    // event history. Never add them to the event counts or detector filters.
+    function sampleBadges(ep, includeBlank = true) {
+      const d = ep.diagnostics || {};
+      const bands = d.cutBands ?? ep.cutBands;
+      const risks = d.surfaceAliasRisks ?? ep.surfaceAliasRisks;
+      const checks = d.surfaceAliasChecks ?? ep.surfaceAliasChecks;
+      const queued = d.surfaceAliasQueued ?? ep.surfaceAliasQueued;
+      const alerted = kind => Array.isArray(ep.anomalies) && ep.anomalies.some(a => a?.kind === kind);
+      const positive = n => Number.isSafeInteger(n) && n > 0;
+      const badges = [];
+      if (positive(bands?.jagged) && positive(bands.checked) && bands.jagged <= bands.checked &&
+          !alerted('cut-band-jagged')) {
+        badges.push(`Jagged cut joins · ${fmtNum(bands.jagged)}/${fmtNum(bands.checked)}`);
+      }
+      if (positive(risks) && positive(checks) && positive(queued) && risks <= checks && checks <= queued &&
+          !alerted('surface-alias-risk')) {
+        badges.push(`Surface aliasing risk · ${fmtNum(risks)}/${fmtNum(checks)} crops`);
+      }
+      const blank = includeBlank && blankReading(ep);
+      if (blank?.count && !alerted('content-vanished') && !alerted('blank-screen')) badges.push(blank.text);
+      return badges.map(label => `<span class="badge badge-warn sample-badge">${esc(label)}</span>`).join(' ');
     }
 
     // A cadence pop has a different name from its anomaly. Only pair records
@@ -2758,13 +2836,13 @@
     }
 
     function detectorLinks(counts, total, pop) {
-      const labels = pop ? POP_LABELS : VISUAL_LABELS;
+      const featuredLabels = pop ? POP_LABELS : FEATURED_LABELS;
       const selected = pop ? state.popKind : state.anomalyKind;
       const kinds = Object.entries(counts || {}).sort((a, b) => b[1] - a[1]);
       const featured = [], more = [];
       for (const [kind, count] of kinds) {
-        const label = esc(pop ? popLabel(kind) : labels.get(kind) || kind);
-        const group = featured.length < 2 || labels.has(kind) || kind === selected ? featured : more;
+        const label = esc(pop ? popLabel(kind) : VISUAL_LABELS.get(kind) || kind);
+        const group = featured.length < 2 || featuredLabels.has(kind) || kind === selected ? featured : more;
         group.push(`<button type="button" class="kind-link" data-${pop ? 'pop' : 'anomaly'}-kind="${esc(kind)}" title="Show episodes with ${esc(kind)}" aria-label="Show episodes with ${label}, ${fmtNum(count)} ${pop ? 'pop ' : ''}sample${count === 1 ? '' : 's'}">${fmtNum(count)} ${label}</button>`);
       }
       const extra = more.length
@@ -3583,7 +3661,8 @@
         const i99 = num(ep.intervalP99Ms);
         const iMax = num(ep.intervalWorstMs ?? ep.maxIntervalMs);
         const shown = num(ep.maxShownLateMs);
-        const wGrade = ep.fidWorstGrade || ep.fidGrade || '';
+        const grades = [ep.fidWorstGrade, ep.fidGrade];
+        const wGrade = ['blurry', 'soft'].find(g => grades.includes(g)) || ep.fidWorstGrade || ep.fidGrade || '';
         const wPpt = ep.fidWorstPpt !== null && ep.fidWorstPpt !== undefined && Number.isFinite(Number(ep.fidWorstPpt))
           ? Number(ep.fidWorstPpt) : null;
         const dye = num(ep.dyeRes);
@@ -3670,6 +3749,7 @@
                 ${wGrade ? ` <span class="${gradeCssClass(wGrade)}">${esc(wGrade)}</span>` : ''}
                 ${num(ep.anomalyCount) > 0 ? ` <span class="badge badge-anom">${fmtNum(ep.anomalyCount)} anom</span>` : ''}
                 ${visualBadges(anomalyKinds)}
+                ${sampleBadges(ep)}
                 ${ep.longDrawGap && !anomalyKinds['draw-gap'] ? '<span class="badge badge-cadence">Long draw gap</span>' : ''}
                 ${webkitLateBadge(ep)}
               </div>
@@ -4297,7 +4377,7 @@
         }
         // One history can fill before the other. Keep any surviving pop's
         // measurements even when its matching anomaly was sampled out.
-        const popOnly = entry.type === 'pop' && VISUAL_LABELS.has(popAnomalyKind(entry.item));
+        const popOnly = entry.type === 'pop' && FEATURED_LABELS.has(popAnomalyKind(entry.item));
         if (entry.type === 'anomaly' || popOnly) {
           const pop = popOnly ? entry.item : entry.pop;
           const an = popOnly ? {} : entry.item;
@@ -4312,6 +4392,8 @@
           for (const [ak, av] of Object.entries({ ...pop, ...an })) {
             if (['tRelMs', 'ts', 't', 'seq', 'kind', 'severity'].includes(ak)) continue;
             if (av === null || av === undefined || av === '' || av === false) continue;
+            if (kind === 'edge-color-band' && ['flipCssPx', 'excessCssPx', 'flipShare', 'travelCssPx'].includes(ak) &&
+                (!Number.isFinite(av) || av < 0 || (ak === 'flipShare' && av > 1))) continue;
             if (pop && av === 0 && ['dL', 'dHF', 'dFine', 'speedPx'].includes(ak)) continue;
             if (kind === 'viewport-clip' && ['topPx', 'bottomPx', 'leftPx', 'rightPx'].includes(ak)) {
               parts.push(`${ak.slice(0, -2)} ${av > 0 ? 'overflow' : 'gap'} ${Math.abs(av)} CSS px`);
@@ -4334,6 +4416,10 @@
             else if (kind === 'disc-rim-gap' && ak === 'arcFraction') parts.push(`${Math.round(av * 1000) / 10}% of sampled rim`);
             else if (kind === 'disc-rim-gap' && ak === 'samples') parts.push(`${av} samples`);
             else if (kind === 'disc-rim-gap' && ak === 'drsScale') parts.push(`render scale ${av}×`);
+            else if (kind === 'edge-color-band' && ak === 'flipCssPx') parts.push(`reversed color along ${av} CSS px`);
+            else if (kind === 'edge-color-band' && ak === 'excessCssPx') parts.push(`${av} CSS px more than the interior`);
+            else if (kind === 'edge-color-band' && ak === 'flipShare') parts.push(`${Math.round(av * 1000) / 10}% of foreground`);
+            else if (kind === 'edge-color-band' && ak === 'travelCssPx') parts.push(`travel ${av} CSS px`);
             else if (ak === 'topBlackFrac' || ak === 'botBlackFrac') parts.push(`${ak === 'topBlackFrac' ? 'top' : 'bottom'} ${Math.round(av * 1000) / 10}% black`);
             else if (ak === 'topSharpness' || ak === 'botSharpness') parts.push(`${ak === 'topSharpness' ? 'top' : 'bottom'} sharpness ${av}`);
             else if (ak === 'topBlurRatio') parts.push(`top/bottom ratio ${av}`);
@@ -4572,12 +4658,16 @@
       const wFrac = num(ep.whiteFrac ?? ep.fidelity?.whiteFrac);
       const bFrac = num(ep.blackFrac ?? ep.fidelity?.blackFrac);
       const seamSc = num(ep.seamScore ?? ep.fidelity?.seamScore);
-      const bFrames = num(ep.blankFrames ?? ep.fidelity?.blankFrames);
+      // Older loggers sent the same defaults both before the first pixel
+      // read and for an uninformative snapshot. Never imply measured zeros.
+      const hasImage = [imgSharp, cSharp, eSharp, lMean, lStd, fFrac, wFrac, bFrac, seamSc].some(v => v !== 0) || cBlurRatio !== 1;
+      const blank = blankReading(ep);
       const vSwitchMs = num(ep.viewSwitchMs ?? ep.fidelity?.viewSwitchMs);
       const anomChipsHtml = epAnomalies.length
         ? epAnomalies.map((an) => {
           const cls = anomalyBadgeClass(an.kind);
-          return `<span class="badge ${cls}" title="+${Math.round(num(an.tRelMs ?? an.t))}ms">${esc(an.kind || 'anomaly')}${an.severity ? ` (${esc(an.severity)})` : ''}</span>`;
+          const label = VISUAL_LABELS.get(an.kind) || an.kind || 'anomaly';
+          return `<span class="badge ${cls}" title="${esc(an.kind)} · +${Math.round(num(an.tRelMs ?? an.t))}ms">${esc(label)}${an.severity ? ` (${esc(an.severity)})` : ''}</span>`;
         }).join(' ')
         : num(ep.anomalyCount) > 0
           ? `<span class="warning">Anomalies reported (${fmtNum(ep.anomalyCount)}) without retained samples.</span>`
@@ -4779,13 +4869,16 @@
         <div class="drawer-section">
           <h4>Image quality &amp; detector events</h4>
           <div class="metric-grid">
-            <div class="metric-mini"><div class="m-k">Img Sharpness</div><div class="m-v num">${imgSharp.toFixed(3)}</div></div>
+            ${hasImage ? `<div class="metric-mini"><div class="m-k">Img Sharpness</div><div class="m-v num">${imgSharp.toFixed(3)}</div></div>
             <div class="metric-mini"><div class="m-k">Center / Edge / Ratio</div><div class="m-v num" style="font-size:13px;">${cSharp.toFixed(3)} / ${eSharp.toFixed(3)} / <span class="${cBlurRatio > 0 && cBlurRatio < 0.55 ? 'sev-crit' : ''}">${cBlurRatio.toFixed(2)}</span></div></div>
             <div class="metric-mini"><div class="m-k">Luma Mean / Std</div><div class="m-v num">${lMean.toFixed(3)} / ${lStd.toFixed(3)}</div></div>
             <div class="metric-mini"><div class="m-k">Flat / White / Black</div><div class="m-v num" style="font-size:13px;">${(fFrac * 100).toFixed(0)}% / ${(wFrac * 100).toFixed(0)}% / ${(bFrac * 100).toFixed(0)}%</div></div>
-            <div class="metric-mini"><div class="m-k">Seam / Blanks / Switch</div><div class="m-v num" style="font-size:13px;">${seamSc.toFixed(3)} / ${fmtNum(bFrames)} / ${vSwitchMs.toFixed(0)}ms</div></div>
+            <div class="metric-mini"><div class="m-k">Seam / Switch</div><div class="m-v num" style="font-size:13px;">${seamSc.toFixed(3)} / ${vSwitchMs.toFixed(0)}ms</div></div>`
+              : `<div class="metric-mini"><div class="m-k">Pixel sample</div><div class="m-v" style="font-size:13px;">Coverage unknown</div></div>
+                ${vSwitchMs > 0 ? `<div class="metric-mini"><div class="m-k">View switch</div><div class="m-v num">${vSwitchMs.toFixed(0)}ms</div></div>` : ''}`}
+            <div class="metric-mini" id="inspector-blank"><div class="m-k">Blank probes</div><div class="m-v ${blank?.count ? 'sev-warn' : ''}" style="font-size:13px;">${esc(blank?.text ?? 'Coverage unknown')}</div></div>
           </div>
-          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">${anomChipsHtml}</div>
+          <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">${sampleBadges(ep, false)} ${anomChipsHtml}</div>
         </div>
 
         <div class="drawer-section">

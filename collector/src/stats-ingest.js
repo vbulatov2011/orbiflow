@@ -895,6 +895,15 @@ function sanitizeAnomalies(raw, cap = 24) {
       if (Number.isFinite(an.samples)) clean.samples = clampInt(an.samples, 0, 1000000);
       if (Number.isFinite(an.drsScale)) clean.drsScale = round3(clampNum(an.drsScale, 0.05, 4));
     }
+    if (kind === 'edge-color-band') {
+      if (!['top', 'bottom', 'left', 'right'].includes(an.edge)) delete clean.edge;
+      for (const key of ['flipCssPx', 'excessCssPx', 'travelCssPx']) {
+        if (Number.isFinite(an[key]) && an[key] >= 0 && an[key] <= 1000000) clean[key] = round3(an[key]);
+      }
+      // Excess subtracts an interior control from the measured edge span.
+      if (clean.excessCssPx > clean.flipCssPx) delete clean.excessCssPx;
+      if (Number.isFinite(an.flipShare) && an.flipShare >= 0 && an.flipShare <= 1) clean.flipShare = round3(an.flipShare);
+    }
     const numFields = [
       'ppt', 'simPpt', 'ghostMax', 'stepPx', 'copies', 'velPxPerSec', 'drawHz',
       'centerBlurRatio', 'lumaMean', 'lumaStd',

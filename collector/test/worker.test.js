@@ -69,6 +69,7 @@ function createD1Adapter(sqliteDb) {
 
   return {
     prepare(sql) {
+      assert.ok(Buffer.byteLength(sql) <= 100000, 'D1 statement length ' + Buffer.byteLength(sql));
       return wrapStmt(sql);
     },
     async batch(stmts) {
@@ -5777,6 +5778,108 @@ test('pane fits and signed CSS offsets survive HTTP ingest, narrow queries and a
     assert.match(md, /bottomPx=52/, path);
     assert.match(md, /direction=overflow/, path);
   }
+});
+
+test('a quiet visual issue beats a clean replay of the same view in SQL and exported summaries', async () => {
+  const { worker, env, now, sqlite } = makeTestEnv();
+  const signals = [
+    { diagnostics: { cutBands: { checked: 3, jagged: 2, handleEnds: 2, jaggedEnds: 1, maxPx: 0.37 } } },
+    { diagnostics: { surfaceAliasQueued: 4, surfaceAliasChecks: 3, surfaceAliasRisks: 1 } },
+    { fidGrade: 'soft', fidWorstGrade: 'sharp' },
+    { ghostMax: 0.42 },
+    { metricVersion: 2, blankFrames: 1 },
+  ];
+  const episodes = signals.flatMap((reading, i) => {
+    const base = { deviceId: 'fixture', app: 'orbiflow', sig: ['o**', '532', '442', '3333', '222'][i],
+      chart: 'disc', print: 'chain', primaryAction: 'drag', frames: 47, skips: 0, pops: 0 };
+    return [{ ...base, ...reading, ts: now - 2000 - i }, { ...base, maxShownLateMs: 22, ts: now - 1000 - i }];
+  });
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) })).json();
+  const sql = await (await callApi(worker, env, '/api/summary?app=orbiflow')).json();
+  const js = buildSummary({ window: '7d', windowStartTs: now - 7 * 86400000, windowEndTs: now,
+    episodeRows: sqlite.prepare('SELECT * FROM episodes').all(), deviceRows: sqlite.prepare('SELECT * FROM devices').all() });
+  for (const summary of [sql, js]) {
+    assert.equal(summary.byCombo.length, signals.length);
+    assert.equal(summary.kpis.softEpisodes, 1);
+    assert.equal(summary.kpis.interaction.gradedEpisodes, 1);
+    assert.equal(summary.kpis.interaction.softEpisodes, 1);
+    for (const row of summary.byCombo) assert.equal(row.sampleEpisodeId, ids[episodes.findIndex(e => e.sig === row.sig)], row.sig);
+  }
+});
+
+test('visual measurements survive alert cooldown in Issues, recent replays and both Markdown routes', async () => {
+  const { worker, env, now, sqlite } = makeTestEnv();
+  const read = async route => {
+    const res = await callApi(worker, env, route);
+    assert.equal(res.status, 200, route);
+    return res.json();
+  };
+  const base = { deviceId: 'surface-fixture', app: 'orbiflow', sig: 'o**', mode: 'surface',
+    chart: 'disc', print: 'chain', primaryAction: 'surface-turn', frames: 47, skips: 0, pops: 0 };
+  const cutBands = { checked: 3, jagged: 2, handleEnds: 2, jaggedEnds: 1, maxPx: 0.37 };
+  const outline = { surfaceAliasQueued: 4, surfaceAliasChecks: 3, surfaceAliasRisks: 1 };
+  const episodes = [
+    { diagnostics: { cutBands }, frames: 0 },
+    { diagnostics: outline },
+    { fidGrade: 'soft', fidWorstGrade: 'sharp' },
+    { ghostMax: 0.42 },
+    { diagnostics: { cutBands: { ...cutBands, jagged: 0, jaggedEnds: 0 } } },
+    { diagnostics: { ...outline, surfaceAliasRisks: 0 } },
+    { diagnostics: { ...outline, surfaceAliasChecks: 0 } },
+    { diagnostics: { cutBands: { ...cutBands, jagged: -1 } } },
+    { ghostMax: 0.39 }, {}, {},
+  ].map((fields, i) => ({ ...base, ...fields, ts: now - 1000 * (i + 1) }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) })).json();
+  assert.equal(ids.length, episodes.length);
+  // Historical diagnostics without the current ingest checks.
+  const update = sqlite.prepare('UPDATE episodes SET diagnostics_json=? WHERE id=?');
+  update.run(JSON.stringify({ ...outline, surfaceAliasRisks: 4 }), ids[9]);
+  update.run(JSON.stringify({ cutBands: { ...cutBands, jagged: '2' } }), ids[10]);
+  for (const compact of [0, 1]) {
+    const { episodes: rows } = await read('/api/episodes?onlyIssues=1&compact=' + compact);
+    assert.deepEqual(rows.map(ep => ep.id), ids.slice(0, 4));
+    assert.ok(rows.every(ep => !ep.anomalyCount && !ep.skips && !ep.pops));
+  }
+  for (const q of ['onlyAnomalies=1', 'anomalyKind=cut-band-jagged', 'anomalyKind=surface-alias-risk'])
+    assert.equal((await read('/api/episodes?' + q)).total, 0, q);
+  const agent = await read('/agent.json?app=orbiflow');
+  assert.deepEqual(agent.recentIssueEpisodes.map(e => e.id), ids.slice(0, 4));
+  assert.deepEqual(agent.recentAnomalyEpisodes, []);
+  assert.deepEqual(agent.recentSlowEpisodes, []);
+  const { kpis } = await read('/api/summary?onlyIssues=1');
+  assert.equal(kpis.totalEpisodes, 4);
+  assert.equal(kpis.softEpisodes, 1);
+  assert.equal(kpis.totalAnomalies, 0);
+  const verify = async route => {
+    const md = await (await callApi(worker, env, route)).text();
+    const section = md.split('## Visual measurements')[1]?.split('\n## ')[0];
+    assert.ok(section, route);
+    assert.match(section, /2\/3 checked.*handle ends 1\/2.*0.37 CSS px/);
+    assert.match(section, /3\/4 crops read.*1 with aliasing risk/);
+    assert.match(section, /soft/);
+    assert.match(section, /ghost.*0\.42/i);
+    for (const id of ids.slice(0, 4)) assert.ok(section.includes('repro-episode.mjs ' + id));
+    assert.doesNotMatch(section, /#(?:5|6|7|8|9|10|11)\b/);
+  };
+  await verify('/agent.md?app=orbiflow');
+  await verify('/api/export?format=md&app=orbiflow');
+  const noisy = Array.from({ length: 14 }, (_, i) => ({ ...base, ts: now - 100 - i,
+    ...(i === 0 ? { diagnostics: { cutBands } } : {}),
+    skips: 1, pops: 1, anomalies: [{ kind: 'visual-stall' }] }));
+  await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes: noisy }) });
+  await verify('/agent.md?app=orbiflow&print=chain');
+  const mixed = await (await callApi(worker, env, '/agent.md?app=orbiflow&onlyPops=1')).text();
+  assert.match(mixed, /2\/3 checked/);
+  assert.doesNotMatch(mixed, /## Visual measurements/);
+  const busy = await read('/agent.json?app=orbiflow&print=chain');
+  assert.deepEqual(busy.recentVisualEpisodes.map(e => e.id), ids.slice(0, 4));
+  assert.ok(busy.recentIssueEpisodes.every(e => e.metrics.skips > 0));
+  await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes: [
+    { ...base, ts: now - 30, fidGrade: 'soft' },
+  ] }) });
+  const brief = await (await callApi(worker, env, '/agent.md?app=orbiflow&recent=1')).text();
+  assert.match(brief.split('## Visual measurements')[1]?.split('\n## ')[0] || '', /2\/3 checked/);
+  assert.doesNotMatch(await (await callApi(worker, env, '/agent.md?print=jets')).text(), /## Visual measurements/);
 });
 
 test('cut joins keep measured zeros and handle coverage together in detail, compact and agent reads', async () => {

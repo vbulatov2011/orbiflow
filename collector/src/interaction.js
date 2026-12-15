@@ -3,6 +3,12 @@
 import { addGrade, annotateAttended, ATTENDED_WINDOW_MS, newQuality } from '../../tools/jerk-daily/lib/interaction.mjs';
 import { round2 } from './stats-ingest.js';
 
+// Match the episode list even when an older worst grade lags the current frame.
+export function worstGrade(ep) {
+  const grades = [ep.fidWorstGrade, ep.fidGrade];
+  return grades.includes('blurry') ? 'blurry' : grades.includes('soft') ? 'soft' : ep.fidWorstGrade || ep.fidGrade || '';
+}
+
 const empty = () => ({ episodes: 0, skips: 0, frames: 0, ...newQuality() });
 
 function rates(counts) {
@@ -28,7 +34,7 @@ export function interactionFromEpisodes(episodes) {
     counts.episodes++;
     counts.skips += ep.skips;
     counts.frames += ep.frames;
-    if (ep.frames > 0 && ep.fidGradeReported !== false) addGrade(counts, ep.fidWorstGrade || ep.fidGrade);
+    if (ep.frames > 0 && ep.fidGradeReported !== false) addGrade(counts, worstGrade(ep));
   }
   return rates(counts);
 }

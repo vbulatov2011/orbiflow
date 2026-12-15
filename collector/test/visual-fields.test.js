@@ -31,7 +31,8 @@ function api(t, cacheTtlMs = 0, onDb = null) {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body),
     } : {});
     const response = await worker.fetch(request, { DB: { prepare } });
-    const data = await response.json();
+    const data = response.headers.get('content-type')?.startsWith('text/markdown')
+      ? await response.text() : await response.json();
     assert.equal(response.status, 200, JSON.stringify(data));
     return data;
   };
@@ -96,6 +97,53 @@ test('regional measurements and cadence causes survive compact, detail and expor
   for (const ep of [detail, list.episodes[0], exported.episodes[0]]) {
     check(ep, { skips: 0, pops: 0, anomalyCount: events.length });
     for (const [i, event] of events.entries()) check(ep.anomalies[i], event);
+  }
+});
+
+test('all four motion-leading edges retain the measured span, excess, share and travel with zero skips', async t => {
+  const request = api(t);
+  const kind = 'edge-color-band';
+  const events = ['top', 'bottom', 'left', 'right'].map((edge, i) => ({
+    kind, edge, source: 'chain', tRelMs: 100 + 2100 * i,
+    flipCssPx: 18.5 + i, excessCssPx: 14.5 + i, flipShare: i ? 0.317 : 1, travelCssPx: 7.3,
+  }));
+  const { ids: [id] } = await request('ingest', { ...episode, sig: '442', print: 'chain', chart: 'plane',
+    durationMs: 7000, frames: 420, anomalies: events });
+  const list = await request('episodes?compact=1&onlyIssues=1');
+  const detail = await request('episodes/' + id);
+  const exported = await request('export?format=json&anomalyKind=' + kind);
+  const agent = await request('agent?anomalyKind=' + kind);
+  for (const ep of [detail, list.episodes[0], exported.episodes[0], agent.recentAnomalyEpisodes[0]]) {
+    check(ep.metrics ?? ep, { skips: 0, pops: 0, anomalyCount: events.length });
+    for (const [i, event] of events.entries()) check(ep.anomalies[i], event);
+  }
+  for (const md of [await request('episodes/' + id + '?format=md'), await request('agent?format=md')]) {
+    for (const { tRelMs, kind, ...fields } of events) {
+      const line = md.split('\n').find(s => s.includes(`+${tRelMs}ms ${kind}`) && s.includes('flipCssPx='));
+      assert.ok(line, 'edge evidence at ' + tRelMs);
+      for (const [key, value] of Object.entries(fields)) assert.ok(line.includes(`${key}=${value}`), key);
+    }
+  }
+});
+
+test('invalid edge measurements stay absent and cannot remove the detector record', async t => {
+  const request = api(t);
+  const kind = 'edge-color-band';
+  const { ids: [id] } = await request('ingest', { ...episode, anomalies: [
+    { kind, edge: 'diagonal', flipCssPx: '12', excessCssPx: -1, flipShare: 1.01, travelCssPx: [5], raw: 'discard' },
+    { kind, edge: 'left', flipCssPx: 12, excessCssPx: 13, flipShare: false, travelCssPx: 1e9 },
+    { kind: 'viewport-clip', edge: 'right', flipCssPx: 12, excessCssPx: 11, flipShare: 1, travelCssPx: 5 },
+  ] });
+  const { anomalies, anomalyCount } = await request('episodes/' + id);
+  assert.equal(anomalyCount, 3);
+  const [bad, partial, other] = anomalies;
+  check(bad, { kind });
+  check(partial, { kind, edge: 'left', flipCssPx: 12 });
+  check(other, { kind: 'viewport-clip', edge: 'right' });
+  for (const key of ['raw', 'edge', 'flipCssPx', 'excessCssPx', 'flipShare', 'travelCssPx']) {
+    assert.ok(!(key in bad), key);
+    if (key !== 'edge') assert.ok(!(key in other), key);
+    if (key !== 'edge' && key !== 'flipCssPx') assert.ok(!(key in partial), key);
   }
 });
 

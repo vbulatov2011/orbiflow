@@ -27,6 +27,7 @@ import {
   episodeIsDeltaBlankSql,
   episodeMetricVersionSql,
   episodeSlowOrStalledSql,
+  visualPrioritySql,
   longDrawGapSql,
 } from './stats-episodes.js';
 import { lookupApproxLocation } from './stats-geo.js';
@@ -198,6 +199,8 @@ const E_MAX_DELAY = `MAX(
 )`;
 
 const E_WORST_GRADE = `CASE
+  WHEN e.fid_worst_grade = 'blurry' OR e.fid_grade = 'blurry' THEN 'blurry'
+  WHEN e.fid_worst_grade = 'soft' OR e.fid_grade = 'soft' THEN 'soft'
   WHEN COALESCE(e.fid_worst_grade, '') != '' THEN e.fid_worst_grade
   WHEN COALESCE(e.fid_grade, '') != '' THEN e.fid_grade
   WHEN LENGTH(COALESCE(e.fidelity_json, '')) > 2 AND json_valid(e.fidelity_json)
@@ -214,6 +217,9 @@ const E_WORST_PPT = `CASE
 END`;
 
 const E_IS_SLOW = episodeSlowOrStalledSql('e');
+const E_VISUAL = visualPrioritySql('e');
+const E_IS_DELTA_BLANK = episodeIsDeltaBlankSql('e');
+const E_QUIET = 'e.skips = 0 AND e.pops = 0 AND e.anomaly_count = 0';
 
 const E_BASE_SCORE = `(
   COALESCE(e.skips, 0) * 1000.0
@@ -221,12 +227,14 @@ const E_BASE_SCORE = `(
   + COALESCE(e.anomaly_count, 0) * 700.0
   + CASE WHEN COALESCE(e.ghost_max, 0) >= 0.70 THEN 500.0 ELSE 0.0 END
   + COALESCE(e.tier_changes, 0) * 200.0
+  + CASE WHEN ${E_QUIET} AND COALESCE(e.ghost_max, 0) < 0.70 THEN
+      CASE WHEN (e.blank_frames > 0 AND ${E_IS_DELTA_BLANK}) OR ${E_VISUAL} > 0 THEN 100.0 ELSE 0.0 END
+    ELSE 0.0 END
   + ${E_MAX_DELAY}
   + CASE WHEN LENGTH(COALESCE(e.trace_json, '')) > 2 THEN 50.0 ELSE 0.0 END
 )`;
 
 const E_SES_KEY = `COALESCE(NULLIF(e.session_id, ''), 'anon_' || COALESCE(NULLIF(e.device_id, ''), 'dev') || '_' || CAST(e.ts / 1800000 AS INTEGER))`;
-const E_IS_DELTA_BLANK = episodeIsDeltaBlankSql('e');
 const E_METRIC_VERSION = episodeMetricVersionSql('e');
 const E_IS_AMBIG_APP = ambiguousAppSql('e');
 
@@ -656,7 +664,10 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     WITH activity AS (
       SELECT e.id, e.ts, e.session_id, e.device_id, e.frames, e.skips,
         ${includeSessions ? `e.device_name, e.host, e.app, ${E_MAX_DELAY} AS delay,` : ''}
-        COALESCE(NULLIF(e.fid_worst_grade, ''), e.fid_grade) AS grade,
+        -- Only explicitly reported grades belong in the attended denominator.
+        CASE WHEN e.fid_worst_grade = 'blurry' OR e.fid_grade = 'blurry' THEN 'blurry'
+             WHEN e.fid_worst_grade = 'soft' OR e.fid_grade = 'soft' THEN 'soft'
+             ELSE COALESCE(NULLIF(e.fid_worst_grade, ''), e.fid_grade) END AS grade,
         -- cpuPressureCode, in the existing session scan. A missing or
         -- stale measurement is unknown even if an old level is present.
         CASE WHEN e.diagnostics_json LIKE '%"loadContext"%' AND json_valid(e.diagnostics_json)
@@ -1234,39 +1245,49 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   // cannot crowd out the only colour jump. Limit before expanding events.
   const fetchDetectorCounts = async () => {
     const out = { anomalyKinds: {}, popCauses: {} };
-    if (!kpiAcc.poppedEpisodes && !kpiAcc.totalAnomalies && !kpiAcc.anomalyEpisodes) return out;
-    const recent = (type, flag, ids) => Array.isArray(ids) ? `
+    const wantVisual = Array.isArray(options.recentVisualIds);
+    if (!wantVisual && !kpiAcc.poppedEpisodes && !kpiAcc.totalAnomalies && !kpiAcc.anomalyEpisodes) return out;
+    const recent = (type, flag, ids, order = '') => Array.isArray(ids) ? `
       UNION ALL
       SELECT '${type}', NULL, NULL, id FROM (
-        SELECT id FROM measured WHERE ${flag} ORDER BY ts DESC, id DESC LIMIT 10
+        SELECT id FROM measured WHERE ${flag} ORDER BY ${order}ts DESC, id DESC LIMIT 10
       )` : '';
     const counts = (type, field) => `
       SELECT '${type}' AS category, json_extract(j.value, '$.kind') AS kind, COUNT(*) AS cnt, NULL AS id
       FROM measured m, json_each(CASE WHEN json_valid(m.${field}) THEN m.${field} ELSE '[]' END) j
-      WHERE j.type = 'object' AND json_extract(j.value, '$.kind') IS NOT NULL
+      WHERE length(m.${field}) > 2 AND j.type = 'object' AND json_extract(j.value, '$.kind') IS NOT NULL
       GROUP BY 2`;
     // Use a CASE guard for malformed historical diagnostics. Boolean
     // expressions in a SELECT projection need not short-circuit in SQLite.
-    const flagged = Array.isArray(options.recentAnomalyIds) ? `CASE
+    const flagged = wantVisual || Array.isArray(options.recentAnomalyIds) ? `CASE
       WHEN e.anomaly_count > 0 THEN 1
       WHEN e.blank_frames > 0 AND ${E_IS_DELTA_BLANK} THEN 1 ELSE 0 END` : '0';
+    // The fifth branch is for zero-skip measurements with no pop or
+    // alert. Reuse this scan and only look up the ten selected IDs.
+    // Filter before materializing so clean episodes never join json_each.
+    const quiet = `CASE WHEN ${E_QUIET} THEN ${E_VISUAL} ELSE 0 END`;
+    const candidates = 'e.pops > 0 OR LENGTH(e.anomalies_json) > 2 OR e.anomaly_count > 0 OR e.blank_frames > 0';
     const sql = `
       WITH measured AS MATERIALIZED (
-        SELECT e.id, e.ts, e.anomalies_json, e.pop_events_json, e.pops, ${flagged} AS flagged
-        FROM episodes e
-        ${andWhere(whereSql, '(e.pops > 0 OR LENGTH(e.anomalies_json) > 2 OR e.anomaly_count > 0 OR e.blank_frames > 0)')}
+        SELECT * FROM (
+          SELECT e.id, e.ts, e.anomalies_json, e.pop_events_json, e.pops, ${flagged} AS flagged
+            ${wantVisual ? `, ${quiet} AS visual` : ''}, (${candidates}) AS has_events
+          FROM episodes e ${whereSql}
+        ) WHERE has_events ${wantVisual ? 'OR visual > 0' : ''}
       )
       ${counts('anomalyKinds', 'anomalies_json')}
       UNION ALL
       ${counts('popCauses', 'pop_events_json')}
       ${recent('anomalyKinds', 'flagged', options.recentAnomalyIds)}
       ${recent('popCauses', 'pops > 0', options.recentPopIds)}
+      ${recent('visual', 'visual > 0 AND NOT flagged', options.recentVisualIds, 'visual DESC, ')}
     `;
     const res = await db.prepare(sql).bind(...whereParams).all();
     for (const r of res?.results || []) {
       if (r.kind) out[r.category][r.kind] = Number(r.cnt || 0);
       else if (r.id != null) {
-        const ids = r.category === 'popCauses' ? options.recentPopIds : options.recentAnomalyIds;
+        const ids = r.category === 'popCauses' ? options.recentPopIds
+          : r.category === 'visual' ? options.recentVisualIds : options.recentAnomalyIds;
         ids.push(Number(r.id));
       }
     }
@@ -2513,7 +2534,7 @@ export async function queryLegacyByViewFromDb(db, filters) {
 
 // ---------- Agent Report Top-Episode Selection SQL Pushdown ----------
 
-export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, recentN = 10, markdownOnly = false, recentAnomalyIds = null, recentPopIds = null } = {}) {
+export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, recentN = 10, markdownOnly = false, recentAnomalyIds = null, recentPopIds = null, recentVisualIds = [] } = {}) {
   const whereSql = filters.whereSql || '';
   const whereParams = filters.whereParams || [];
 
@@ -2527,9 +2548,11 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
       primary_action, frames, skips, pops, by_method, fps, hz, draw_hz, pacer_div, slow_frames,
       frame_work_max_ms, handover_max_ms, interval_worst_ms, shown_latency_ms, max_shown_late_ms, causes_json,
       top_stages_json, diagnostics_json, anomaly_count, anomalies_json, blank_frames, pop_events_json,
-      fidelity_json`;
+      fidelity_json, fid_grade, fid_worst_grade, ghost_max, ghost_grade`;
     const lim = Math.min(recentN, 10);
     const ids = recentAnomalyIds || [], popIds = recentPopIds || [];
+    // Keep surface readings ahead of newer grades before sorting the combined rows by time.
+    const visualIds = recentVisualIds.slice(0, lim);
     const recentSql = `
       SELECT 'skipped' AS bucket, * FROM (
         SELECT ${columns} FROM episodes
@@ -2538,6 +2561,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
       )
       ${ids.length ? `UNION ALL SELECT 'anomaly', ${columns} FROM episodes WHERE id IN (${ids.map(() => '?').join(',')})` : ''}
       ${popIds.length ? `UNION ALL SELECT 'pop', ${columns} FROM episodes WHERE id IN (${popIds.map(() => '?').join(',')})` : ''}
+      ${visualIds.length ? `UNION ALL SELECT 'visual', ${columns} FROM episodes WHERE id IN (${visualIds.map(() => '?').join(',')})` : ''}
       ORDER BY ts DESC, id DESC
     `;
     const recentSlowSql = `
@@ -2547,7 +2571,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
       LIMIT ?
     `;
     const [res, slowRes] = await Promise.all([
-      db.prepare(recentSql).bind(...whereParams, lim, ...ids, ...popIds).all(),
+      db.prepare(recentSql).bind(...whereParams, lim, ...ids, ...popIds, ...visualIds).all(),
       db.prepare(recentSlowSql).bind(...whereParams, lim).all(),
     ]);
     return {
@@ -2558,6 +2582,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
       worstGhostRows: [],
       recentAnomalyRows: (res?.results || []).filter(row => row.bucket === 'anomaly').slice(0, lim),
       recentIssueRows: [],
+      recentVisualRows: (res?.results || []).filter(row => row.bucket === 'visual'),
       recentSlowRows: slowRes?.results || [],
     };
   }
@@ -2590,7 +2615,8 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
 
   const idsPart2Sql = `
     WITH base AS MATERIALIZED (
-      SELECT id, ts, skips, pops, tier_changes, fid_worst_grade, ghost_max, ghost_step_px, anomaly_count, blank_frames,
+      SELECT id, ts, skips, pops, tier_changes, ghost_max, ghost_step_px, anomaly_count, blank_frames,
+        ${E_VISUAL} AS visual,
         CASE WHEN ${E_IS_DELTA_BLANK} THEN 1 ELSE 0 END AS is_delta_blank,
         CASE WHEN ${E_IS_SLOW} THEN 1 ELSE 0 END AS is_slow
       FROM episodes e
@@ -2617,8 +2643,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
     SELECT 'recentIssue' AS bucket, id, ord FROM (
       SELECT id, ROW_NUMBER() OVER (ORDER BY ts DESC, id DESC) AS ord
       FROM base WHERE skips > 0 OR COALESCE(pops, 0) > 0 OR COALESCE(tier_changes, 0) > 0
-        OR fid_worst_grade IN ('soft', 'blurry')
-        OR COALESCE(ghost_max, 0) >= 0.40 OR COALESCE(anomaly_count, 0) > 0 OR (COALESCE(blank_frames, 0) > 0 AND is_delta_blank = 1)
+        OR visual > 0 OR COALESCE(anomaly_count, 0) > 0 OR (COALESCE(blank_frames, 0) > 0 AND is_delta_blank = 1)
         OR is_slow = 1
       ORDER BY ts DESC, id DESC LIMIT ?
     )
@@ -2642,9 +2667,10 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
     worstGhost: [],
     recentAnomaly: [], recentPopped: [],
     recentIssue: [],
+    recentVisual: recentVisualIds.slice(0, recentN).map((id, ord) => ({ id, ord })),
     recentSlow: [],
   };
-  const allIds = new Set();
+  const allIds = new Set(buckets.recentVisual.map(r => r.id));
   for (const r of [...(p1?.results || []), ...(p2?.results || [])]) {
     const id = Number(r.id);
     if (!id || !buckets[r.bucket]) continue;
@@ -2677,6 +2703,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
     recentAnomalyRows: resolveList(buckets.recentAnomaly),
     recentPoppedRows: resolveList(buckets.recentPopped),
     recentIssueRows: resolveList(buckets.recentIssue),
+    recentVisualRows: resolveList(buckets.recentVisual),
     recentSlowRows: resolveList(buckets.recentSlow),
   };
 }
