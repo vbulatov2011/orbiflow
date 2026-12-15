@@ -40,7 +40,7 @@ const MODULE = path.join(ROOT, 'src', 'disc-uhp-collar.js');
 
 // ---------------------------------------------------------------------------------------------------- the cut
 
-test('the legacy file (seam f, and the lets\' first values) holds the old lines as git has them at 791c7f8, and they are the lines aa7e4bf had, which P1 moved', (t) => {
+test('the legacy file (seam f, the lets\' first values, D.blurInfo, D.lodState) holds the old lines as git has them at 791c7f8, and they are the lines aa7e4bf had, which P1 moved', (t) => {
   const repo = repoOf(LEGACY);
   const r = cutFaults({ legacyText: fs.readFileSync(LEGACY, 'utf8'), levers: CUTS, base: BASE, repo });
   assert.deepEqual(r.faults, []);
