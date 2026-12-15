@@ -24,8 +24,8 @@ import { addDays, dayBounds, expandHome, pacific, zonedMs } from './day.mjs';
 import * as telemetry from './telemetry.mjs';
 import { primaryPage } from './pages.mjs';
 import { panHint, panCheck, matchesPan, strongestPanAlert } from './pan-drift.mjs';
-import { sameSurface, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
-import { jetRates } from './jet-motion.mjs';
+import { param, sameSurface, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
+import { dyeExtras, jetRates } from './jet-motion.mjs';
 import { generatorReading } from './generator-marks.mjs';
 
 // A sibling part that may not be written yet (lib/baselines.mjs, lib/builds.mjs): its module, or null while its file is
@@ -1386,14 +1386,16 @@ function jetReadings(best, onView, c, ts) {
   const nearby = onView.filter(e => {
     const m = e.jetMotion;
     return e.id != null && e.id !== best.id && jetReadingVisible(e) && e.sess === best.sess &&
-      e.devId === best.devId && e.app === best.app && e.host === best.host && e.zoom === best.zoom &&
+      e.devId === best.devId && e.app === best.app && e.host === best.host && best.zoom > 0 && e.zoom === best.zoom &&
+      !best.jetsZoomChanged && !e.jetsZoomChanged && e.jetsLook === best.jetsLook &&
+      param(e.url, 'visc') === param(best.url, 'visc') &&
       Math.abs(e.ts - ts) <= 30_000 && Math.abs(e.ts - best.ts) <= 30_000 &&
       m?.fixedFrames > 0 && m.solver !== 'mixed' && (!motion || m.solver === motion.solver) &&
-      m.patches >= 3 * m.pairs && jetRates(m).dye != null;
+      m.patches >= 3 * m.pairs && m.patches <= 16 * m.pairs && m.observedMs <= m.wallMs && jetRates(m).dye != null;
   }).sort((a, b) => Math.abs(a.ts - ts) - Math.abs(b.ts - ts))[0];
   if (nearby) {
     const { pairs, observedMs, travelPx, patches } = nearby.jetMotion;
-    out.nearbyDye = { episodeId: nearby.id, pairs, observedMs, travelPx, patches };
+    out.nearbyDye = { episodeId: nearby.id, pairs, observedMs, travelPx, patches, ...dyeExtras(nearby.jetMotion) };
   }
   return out;
 }

@@ -13,6 +13,7 @@ import {
 } from '../lib/notes.mjs';
 import { isForPage } from '../../lib/notes-telemetry.mjs';
 import { caughtJerk } from '../lib/baselines.mjs';
+import { jetNoteEvidence } from '../lib/jet-motion.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(readFileSync(join(ROOT, 'config.json'), 'utf8')); // public config only, never ~/.config
@@ -172,7 +173,13 @@ test('a fast wheel keeps the replay while a nearby fixed camera supplies separat
   assert.deepEqual(n.sceneAlerts, ['sampled-scene-repeat']);
   assert.deepEqual(n.jetMotion, wheel.jetMotion);
   assert.deepEqual(n.nearbyDye, { episodeId: 12, pairs: 4, observedMs: 200, travelPx: 2.5, patches: 12 });
+  const extra = { travelPct: 0.5, minShortPx: 500, maxShortPx: 500, dyeReads: 12, dyeRequests: 14 };
+  const scaled = joined({ ...still, jetMotion: { ...m, ...extra } });
+  assert.deepEqual(scaled.nearbyDye, { ...n.nearbyDye, ...extra });
+  assert.match(jetNoteEvidence(scaled).at(-1), /Nearby episode 12.*2\.5% of the pane’s short edge per second.*12\/14 dye reads/);
+  assert.equal(join1(text, [{ ...wheel, jetsZoomChanged: true }, still]).nearbyDye, undefined);
   for (const patch of [{ sess: '' }, { sess: 'elsewhere' }, { browser: 'Safari' }, { devId: 'other' },
+    { jetsLook: 'fill' }, { jetsZoomChanged: true }, { url: '#k=x&visc=1' }, { zoom: null },
     { sig: '532' }, { zoom: 2 }, { build: 'old' }, { ts: T(11, 59, 28) }, { ts: T(12, 0, 22) },
     { producer: 'agent' }, { producer: 'lab' }, { sleep: true }, { hidden: true }, { attended: false },
     { reason: 'idle' }, { focused: false }, { frames: 0 }, { jetMotion: { ...m, solver: 'mixed' } }]) {

@@ -63,13 +63,43 @@ export function describeTc(x) {
     ranges.join(', ') + '. Mixed ink makes the expected color approximate.';
 }
 
+// Additive v1 fields. Use the same allowlist on ingest and in the daily
+// reader. Legacy recordings have no per-pair pane size or read counts.
+export function dyeExtras(m) {
+  const { dyeRequests, dyeReads, travelPct, minShortPx, maxShortPx } = m;
+  const out = {};
+  if (Number.isSafeInteger(dyeRequests) && Number.isSafeInteger(dyeReads) &&
+      dyeRequests <= m.fixedFrames && dyeReads <= dyeRequests &&
+      dyeReads >= 2 * (m.pairs + m.unmatchedPairs)) Object.assign(out, { dyeRequests, dyeReads });
+  if (!m.pairs || !m.observedMs || m.observedMs > m.wallMs ||
+      m.patches < 3 * m.pairs || m.patches > 16 * m.pairs ||
+      ![travelPct, minShortPx, maxShortPx].every(Number.isFinite) ||
+      travelPct < 0 || minShortPx < 96 || minShortPx > maxShortPx || maxShortPx > 1e6) return out;
+  // CSS travel is rounded to 0.001 px and percentage to 0.000001.
+  // Bound a mixed-size sum without assuming a single final pane size.
+  if ((travelPct - 0.0000005) * minShortPx > 100 * (m.travelPx + 0.0005) ||
+      (travelPct + 0.0000005) * maxShortPx < 100 * (m.travelPx - 0.0005)) return out;
+  return { ...out, travelPct, minShortPx, maxShortPx };
+}
+
+export function dyeDetails(m) {
+  const parts = [];
+  if (Number.isFinite(m.travelPct) && m.pairs && m.observedMs > 0) {
+    const size = m.minShortPx === m.maxShortPx ? m.minShortPx : m.minShortPx + '–' + m.maxShortPx;
+    parts.push(`${rate(m.travelPct * 1000, m.observedMs, m.pairs)}% of the pane’s short edge per second (${size} CSS px)`);
+  }
+  if (m.dyeRequests) parts.push(`${m.dyeReads}/${m.dyeRequests} dye reads returned by capture`);
+  return parts.length ? ' · ' + parts.join(' · ') : '';
+}
+
 export function slimJetMotion(m) {
   if (m?.v !== 1 || !['sphere', 'flat', 'hyperbolic', 'mixed'].includes(m.solver)) return null;
   for (const k of counts) if (!Number.isSafeInteger(m[k]) || m[k] < 0 || m[k] > 100000000) return null;
   for (const k of totals) if (!Number.isFinite(m[k]) || m[k] < 0 || m[k] > 1000000000) return null;
   if (m.clockFrames > m.frames || m.childFrames > m.frames || m.fixedFrames > m.frames ||
       m.clockMs > m.wallMs || m.childClockMs > m.wallMs || m.pairs + m.unmatchedPairs > m.fixedFrames) return null;
-  return { ...Object.fromEntries(['v', 'solver', ...counts, ...totals].map(k => [k, m[k]])), ...pictureSamples(m), ...tcSummary(m) };
+  return { ...Object.fromEntries(['v', 'solver', ...counts, ...totals].map(k => [k, m[k]])),
+    ...dyeExtras(m), ...pictureSamples(m), ...tcSummary(m) };
 }
 
 function rate(amount, elapsed, samples) {
@@ -87,7 +117,8 @@ export function jetRates(m) {
 }
 
 export function hasJetMeasurements(m) {
-  if (!m) return false;
+  if (!m || m.solver === 'mixed' || m.observedMs > m.wallMs ||
+      m.patches < 3 * m.pairs || m.patches > 16 * m.pairs) return false;
   const { parent, zoom, dye } = jetRates(m);
   return parent != null && (!m.childFrames || zoom != null) && dye != null;
 }
@@ -101,7 +132,7 @@ export function jetNoteEvidence(n) {
   const m = n?.nearbyDye;
   if (m) {
     const dye = rate(m.travelPx * 1000, m.observedMs, m.pairs);
-    if (dye != null) parts.push(`Nearby episode ${m.episodeId} in the same tab · fixed-camera dye ${dye} CSS px/s (${m.pairs} pairs over ${m.observedMs} ms, ${m.patches} patches). Settings may differ.`);
+    if (dye != null) parts.push(`Nearby episode ${m.episodeId} in the same tab · fixed-camera dye ${dye} CSS px/s (${m.pairs} pairs over ${m.observedMs} ms, ${m.patches} patches)${dyeDetails(m)}. Settings may differ.`);
   }
   return parts;
 }
@@ -116,7 +147,7 @@ export function jetMotionEvidence(m) {
   if (m.tcInk) parts.push(describeTc(m.tcInk));
   if (m.childFrames) parts.push('zoom solver ' + solver(zoom, m.childFrames, m.childClockMs, m.childSteps));
   parts.push('fixed-camera dye ' + (dye == null ? 'unmeasured' : dye + ' CSS px/s') +
-    ` (${m.fixedFrames} fixed frames, ${m.pairs} pairs over ${m.observedMs} ms, ${m.unmatchedPairs} unmatched, ${m.patches} patches)`);
+    ` (${m.fixedFrames} fixed frames, ${m.pairs} pairs over ${m.observedMs} ms, ${m.unmatchedPairs} unmatched, ${m.patches} patches)` + dyeDetails(m));
   const changes = (pairs, held, ms, wallMs) => {
     const observed = rate((pairs - held) * 1000, ms, pairs);
     const coverage = wallMs ? `${ms} of ${wallMs} ms` : `${ms} ms`;

@@ -4952,6 +4952,9 @@ test('Jets motion keeps solver, zoom and matched dye time separate across compac
   const missing = { ...zero, solver: 'hyperbolic', clockFrames: 0, clockMs: 0,
     pairs: 0, observedMs: 0, patches: 0, unmatchedPairs: 4 };
   const mixed = { ...partial, solver: 'mixed', childClockMs: 0, childSimMs: 0, travelPx: 1 };
+  Object.assign(partial, { minShortPx: 400, maxShortPx: 800, travelPct: 1, dyeReads: 10, dyeRequests: 12 });
+  Object.assign(zero, { minShortPx: 512, maxShortPx: 512, travelPct: 0, dyeReads: 10, dyeRequests: 10 });
+  Object.assign(missing, { dyeReads: 8, dyeRequests: 10 });
   const reports = [partial, zero, missing, mixed, undefined, { ...partial, v: 2 },
     { ...partial, solver: 'other' }, { ...partial, clockMs: 2200 }, { ...partial, steps: -1 },
     { ...partial, fixedFrames: 3 }, { ...partial, travelPx: null }, { ...partial, simMs: '0' },
@@ -4960,7 +4963,9 @@ test('Jets motion keeps solver, zoom and matched dye time separate across compac
     method: 'POST', body: JSON.stringify({ episodes: reports.map((m, i) => ({
       ...base, ts: now - 1000 * (i + 1), skips: i === 0 ? 5 : 0,
       trace: [{ op: 'tc', from: 'c2.1_t2.1', to: '' }, { op: 'tc', to: 't2.1'.repeat(15) }],
-      diagnostics: { jetMotion: m && { ...m, extra: 'discard' } },
+      jetsLook: 'glow',
+      diagnostics: { jetMotion: m && { ...m, extra: 'discard' },
+        zoomRange: { start: 1, min: 1, max: i ? 1 : 2, end: 1 } },
     })) }),
   });
   assert.equal(reply.status, 200);
@@ -4979,6 +4984,8 @@ test('Jets motion keeps solver, zoom and matched dye time separate across compac
     assert.equal(detail.trace[1].to, undefined);
     for (const ep of [detail, compact.find(e => e.id === id), exported.find(e => e.id === id)]) {
       assert.deepEqual(ep.jetMotion, expected);
+      assert.equal(slim(ep, {}).jetsZoomChanged, i === 0 ? true : undefined);
+      assert.equal(slim(ep, {}).jetsLook, 'glow');
       assert.equal(ep.skips, i === 0 ? 5 : 0);
       assert.equal(ep.anomalyCount, 0);
     }
@@ -4986,11 +4993,16 @@ test('Jets motion keeps solver, zoom and matched dye time separate across compac
   const markdown = i => text('/api/episodes/' + ids[i] + '?format=md');
   assert.match(await markdown(0), /0\.25 simulated s\/s .*zoom solver 0\.5 simulated s\/s .*fixed-camera dye 20 CSS px\/s .*3 pairs over 250 ms, 2 unmatched/);
   assert.match(await markdown(1), /0 simulated s\/s .*fixed-camera dye 0 CSS px\/s/);
+  assert.match(await markdown(0), /4% of the pane’s short edge per second \(400–800 CSS px\).*10\/12 dye reads/);
+  assert.match(await markdown(1), /0% of the pane’s short edge/);
+  assert.doesNotMatch(await markdown(2), /short edge per second/);
   assert.match(await markdown(2), /unmeasured .*fixed-camera dye unmeasured/);
   assert.match(await markdown(3), /zoom solver unmeasured/);
   assert.doesNotMatch(await markdown(4), /Jets motion/);
   const csv = await text('/api/export?format=csv');
   assert.match(csv, /jetMotion\.clockMs/);
+  assert.match(csv, /jetMotion\.travelPct/);
+  assert.match(csv, /jetMotion\.dyeReads/);
   assert.match(csv, /,1,sphere,120,60,128,/);
   assert.deepEqual((await read('/agent.json')).recentSkippedEpisodes[0].diagnostics.jetMotion, partial);
   for (const path of ['/agent.md', '/api/export?format=md']) {

@@ -3515,6 +3515,11 @@
         ${m.pictureDeltaRuns ? `<div><strong>Fixed-camera change</strong> · ${esc(m.pictureDeltaMedian)} median, ${esc(m.pictureDeltaPeak)} peak RGB levels per draw
           <div class="muted">${esc(m.pictureDeltaRuns)} qualifying run${m.pictureDeltaRuns === 1 ? '' : 's'} · First pulse if detected, otherwise the largest gap between peak and median. Visibility and cause are unknown.</div></div>` : ''}
         <div class="muted">Held samples match exactly in RGB. Display FPS and freezes require separate evidence.</div>`;
+      const edge = m.minShortPx === m.maxShortPx ? m.minShortPx : m.minShortPx + '–' + m.maxShortPx;
+      const scaled = m.pairs > 0 && m.observedMs > 0 && Number.isFinite(m.travelPct) && m.travelPct >= 0 &&
+        [m.minShortPx, m.maxShortPx].every(Number.isFinite) && m.maxShortPx >= m.minShortPx && m.minShortPx >= 96;
+      const reads = Number.isSafeInteger(m.dyeRequests) && m.dyeRequests > 0 &&
+        Number.isSafeInteger(m.dyeReads) && m.dyeReads >= 0 && m.dyeReads <= m.dyeRequests;
       return `<section id="inspector-jet-motion" class="drawer-section">
         <h4>Jets motion · ${esc(m.solver)}</h4>
         <div>${esc(m.frames)} active frames over ${esc(m.wallMs)} ms</div>
@@ -3522,6 +3527,8 @@
         ${m.childFrames > 0 ? solver('Zoom solver', m.childFrames, m.childClockMs, m.childSimMs, m.childSteps) : ''}
         ${renderTcInk(m.tcInk)}
         <div><strong>Fixed-camera dye</strong> · ${rate(m.travelPx, m.observedMs / 1000, m.pairs, 'CSS px/s')}
+          ${scaled ? `<div>${Number((1000 * m.travelPct / m.observedMs).toPrecision(4))}% of the pane’s short edge per second (${esc(edge)} CSS px)</div>` : ''}
+          ${reads ? `<div class="muted">${m.dyeReads}/${m.dyeRequests} dye reads returned by capture</div>` : ''}
           <div class="muted">${esc(m.fixedFrames)} fixed frames · ${esc(m.pairs)} pairs over ${esc(m.observedMs)} ms · ${esc(m.unmatchedPairs)} unmatched · ${esc(m.patches)} patches</div></div>
         ${pictures}
       </section>`;

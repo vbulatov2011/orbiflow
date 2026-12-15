@@ -1767,7 +1767,7 @@ function promptFor(it, rank, summary, config) {
     steps.push(measured
       ? 'Compare the recorded solver and fixed-camera dye rates against a reference run. Check how much time each reading covers. Compare one solver at a time and keep zoom solver readings separate.'
       : 'Record simulated time advanced per wall second and measure dye displacement in CSS pixels per second with the camera fixed. Keep gaps unmeasured and report the zoom solver separately.');
-    steps.push('Compare the same print and settings across charts, zoom levels and display sizes.');
+    steps.push('Compare the same print and settings across charts, zoom levels and display sizes. For different sizes use the percentage of the pane’s short edge per second when recorded. Never infer it from the final viewport.');
     steps.push('Report frame skips and input timing separately. Neither establishes the speed of the fluid. Verify the measurement against the images before changing the simulation. ' + gate);
     steps.push(telemetryEnds);
   } else if (discrepancy) {

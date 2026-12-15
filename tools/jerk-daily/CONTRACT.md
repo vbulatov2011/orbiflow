@@ -170,6 +170,11 @@ annotated.
   `wallMs` covers active Jets frames. Parent and zoom solver rates use their own observed
   intervals (`simMs / clockMs` and `childSimMs / childClockMs`). Fixed-camera dye speed uses
   `1000 * travelPx / observedMs` in CSS pixels per second over matched frame pairs only.
+  When present, `1000 * travelPct / observedMs` gives the percentage of the pane's short edge
+  per second. Each matched distance was scaled before accumulation. The smallest and largest
+  contributing edges are `minShortPx` and `maxShortPx` in CSS pixels. Never fill these from
+  the final viewport. `dyeReads` counts samples returned by capture out of `dyeRequests`
+  attempts, including unpaired reads. Missing pairs leave both speeds unmeasured.
   Each rate needs samples and positive elapsed time. A zero advance in such a window is measured.
   The matching attended episode provides evidence for comparison without a speed verdict.
   Eight optional fields describe adjacent render samples before bloom. `picturePairs` counts valid
@@ -282,7 +287,11 @@ and `sampled-scene-pulse` observations from its selected visible, attended episo
 speed complaint has no fixed-camera dye reading there, `nearbyDye` can give one other episode's
 id, pairs, observed milliseconds, travel in CSS pixels and patch count. Its end must fall within
 30 seconds of both the note and replay end, in the same visible attended tab, device, browser,
-build, view and recorded zoom. The closest qualifying episode to the note supplies context only.
+build, view and recorded positive zoom. Require matching Jets look and viscosity parameter,
+and reject either recording if it reports a zoom change. Full rows carry `diagnostics.zoomRange`,
+compact and daily rows mark a change with `jetsZoomChanged`. Missing settings can still differ.
+Keep the optional size and read counts with their own episode. The closest qualifying episode
+to the note supplies context only.
 The original replay, clocks, alerts, verdict and need for a reference stay independent.
 
 **Directional drift during a pan.** Scrolling requires a wheel alert, dragging requires a drag alert,

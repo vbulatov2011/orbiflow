@@ -14,7 +14,7 @@ import {
   otherWindowStats, attendedPart, hostClass, HOSTS, drawingMs, LONG_SPAN_MS, isZeroSkipSlow,
 } from '../lib/telemetry.mjs';
 import { sanitizeJetMotion } from '../../../collector/src/jet-motion.js';
-import { jetMotionEvidence } from '../lib/jet-motion.mjs';
+import { hasJetMeasurements, jetMotionEvidence } from '../lib/jet-motion.mjs';
 import { hasLongDrawGap } from '../lib/interaction.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -27,6 +27,35 @@ const fixture = JSON.parse(readFileSync(join(ROOT, 'fixtures', 'telemetry-sample
 const DATE = '2026-12-10';
 const rawById = (id) => fixture.episodes.find((e) => e.id === id);
 const slims = () => fixture.episodes.map((e) => slim(e, config)).sort((a, b) => a.ts - b.ts);
+
+test('dye scale and read counts are optional and cannot replace missing or invalid evidence', () => {
+  const m = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-motion.json'), 'utf8'));
+  const reads = { dyeReads: 12, dyeRequests: 14 };
+  const size = { minShortPx: 500, maxShortPx: 500, travelPct: 0.5 };
+  const scaled = { ...m, ...size, ...reads };
+  const row = raw => {
+    const e = slim({ diagnostics: { jetMotion: raw } }, config);
+    assert.deepEqual(sanitizeJetMotion(raw), e.jetMotion);
+    assert.deepEqual(slim(e, config).jetMotion, e.jetMotion);
+    return e.jetMotion;
+  };
+  assert.deepEqual(row(scaled), scaled);
+  assert.match(jetMotionEvidence(row(scaled)), /2\.5% of the pane’s short edge per second \(500 CSS px\).*12\/14 dye reads/);
+  assert.doesNotMatch(jetMotionEvidence(row(m)), /short edge|dye reads/);
+  const zoom = { print: 'jets', jetsLook: 'glow', diagnostics: { zoomRange: { min: 1, max: 2 } } };
+  const stored = slim(slim(zoom, config), config);
+  assert.equal(stored.jetsLook, 'glow');
+  assert.equal(stored.jetsZoomChanged, true);
+  assert.equal(slim({ ...zoom, jetsLook: 'unknown' }, config).jetsLook, undefined);
+  assert.equal(slim({ ...zoom, diagnostics: { zoomRange: { min: 1, max: 1 } } }, config).jetsZoomChanged, undefined);
+  for (const patch of [{ minShortPx: 0 }, { maxShortPx: 499 }, { travelPct: 5 }, { travelPct: '0.5' },
+    { travelPct: null }, { travelPct: -0.5 }, { travelPct: Infinity }, { minShortPx: undefined }])
+    assert.deepEqual(row({ ...scaled, ...patch }), { ...m, ...reads });
+  for (const patch of [{ dyeReads: 15 }, { dyeRequests: 1000 }, { dyeReads: 11 }, { dyeRequests: '14' }])
+    assert.deepEqual(row({ ...scaled, ...patch }), { ...m, ...size });
+  for (const patch of [{ solver: 'mixed' }, { patches: 0 }, { patches: 65 }, { observedMs: 1001 }])
+    assert.equal(hasJetMeasurements(row({ ...scaled, ...patch })), false);
+});
 
 test('Jets v1 survives export, compact and stored rows with only the collector fields', () => {
   const m = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-motion.json'), 'utf8'));

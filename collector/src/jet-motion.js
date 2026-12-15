@@ -1,5 +1,6 @@
 // One active Jets window. Solver clocks and fixed-camera observations
 // can cover different parts of it, even if no frame was late.
+import { dyeExtras, dyeDetails } from '../../tools/jerk-daily/lib/jet-motion.mjs';
 const counts = ['frames', 'clockFrames', 'steps', 'childFrames', 'childSteps',
   'fixedFrames', 'pairs', 'unmatchedPairs', 'patches'];
 const totals = ['wallMs', 'clockMs', 'simMs', 'childClockMs', 'childSimMs', 'observedMs', 'travelPx'];
@@ -10,7 +11,8 @@ const pictureFields = [...pictureCounts, 'pictureMs', 'pictureFixedMs',
   'pictureDeltaRuns', 'pictureDeltaMedian', 'pictureDeltaPeak'];
 export const TC_INK_FIELDS = ['samples', 'pairs', 'error', 'peak', 'moving', 'moveError', 'stillError',
   'delayed', 'delayError', 'maxLag'];
-export const JET_MOTION_FIELDS = [...baseFields, ...pictureFields];
+export const JET_MOTION_FIELDS = [...baseFields, ...pictureFields,
+  'dyeRequests', 'dyeReads', 'travelPct', 'minShortPx', 'maxShortPx'];
 
 // Each qualifying burst uses eight disjoint, changing fixed-camera pairs.
 function pictureDeltas(m) {
@@ -74,7 +76,7 @@ export function sanitizeJetMotion(m) {
   for (const k of totals) if (!Number.isFinite(m[k]) || m[k] < 0 || m[k] > 1000000000) return null;
   if (m.clockFrames > m.frames || m.childFrames > m.frames || m.fixedFrames > m.frames ||
       m.clockMs > m.wallMs || m.childClockMs > m.wallMs || m.pairs + m.unmatchedPairs > m.fixedFrames) return null;
-  return { ...Object.fromEntries(baseFields.map(k => [k, m[k]])), ...pictureSamples(m), ...tcSummary(m) };
+  return { ...Object.fromEntries(baseFields.map(k => [k, m[k]])), ...dyeExtras(m), ...pictureSamples(m), ...tcSummary(m) };
 }
 
 // Significant figures keep a tiny positive advance distinct from zero.
@@ -93,7 +95,7 @@ export function jetMotionSummary(m) {
   if (m.tcInk) parts.push(describeTc(m.tcInk));
   if (m.childFrames) parts.push('zoom solver ' + simulation(m.childFrames, m.childClockMs, m.childSimMs, m.childSteps));
   parts.push('fixed-camera dye ' + rate(m.travelPx * 1000, m.observedMs, m.pairs, 'CSS px/s') +
-    ` (${m.fixedFrames} fixed frames, ${m.pairs} pairs over ${m.observedMs} ms, ${m.unmatchedPairs} unmatched, ${m.patches} patches)`);
+    ` (${m.fixedFrames} fixed frames, ${m.pairs} pairs over ${m.observedMs} ms, ${m.unmatchedPairs} unmatched, ${m.patches} patches)` + dyeDetails(m));
   const changes = (pairs, held, ms) => pairs
     ? rate(1000 * (pairs - held), ms, pairs, 'changes/s') + ` (${held}/${pairs} held over ${ms} ms)`
     : 'unmeasured';

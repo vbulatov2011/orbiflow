@@ -679,6 +679,9 @@ export function slim(raw, config) {
   const diag = r.diagnostics && typeof r.diagnostics === 'object' ? r.diagnostics : {};
   const presentation = slimPresentation(r);
   const jetMotion = slimJetMotion(diag.jetMotion) ?? slimJetMotion(r.jetMotion);
+  const zr = diag.zoomRange;
+  const jetsZoomChanged = r.jetsZoomChanged === true ||
+    (Number.isFinite(zr?.min) && Number.isFinite(zr?.max) && zr.min !== zr.max);
   const loadContext = slimLoad(diag.loadContext) ?? slimLoad(r.loadContext);
   const gpuM = (r.gpuMetrics && typeof r.gpuMetrics === 'object' ? r.gpuMetrics : null)
     || (diag.gpuMetrics && typeof diag.gpuMetrics === 'object' ? diag.gpuMetrics : null) || {};
@@ -731,6 +734,8 @@ export function slim(raw, config) {
     ...(loadContext ? { loadContext } : {}),
     ...(presentation ? { presentation } : {}),
     ...(jetMotion ? { jetMotion } : {}),
+    ...(['jets', 'fluid'].includes(r.print) && jetsZoomChanged ? { jetsZoomChanged: true } : {}),
+    ...(['glow', 'fill'].includes(r.jetsLook) ? { jetsLook: r.jetsLook } : {}),
     ...panFields(r),
     ...detectorFields(r, dur),
     ...dragInputs(r),

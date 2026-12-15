@@ -161,6 +161,16 @@ as `jetMotion` on compact rows. The print can be slow even at a steady 60 Hz.
   while the camera is still. At least three patches must match. `travelPx`
   sums median distances. Multiply by 1000 and divide by `observedMs` for
   CSS pixels per second. The samples themselves stay on the device.
+- To compare different pane sizes, `travelPct` sums each matched distance
+  as a percentage of that pair's shorter CSS edge. Multiply by 1000 and
+  divide by the same `observedMs`. The matched edges span `minShortPx` to
+  `maxShortPx`. A resize, solver switch or change of zoom layer breaks a
+  pair. Older episodes cannot recover this scale from the final viewport.
+  This measures distance relative to a length, independent of any choice
+  of target speed or starting view.
+- `dyeRequests` counts attempts and `dyeReads` counts results returned by
+  capture, including unpaired samples. A busy GPU queue, an interrupted
+  pair or a pending read can leave a gap. The counts alone cannot tell why.
 - Check the coverage. Flat regions, ambiguous matches and travel beyond the
   search range can leave too few usable patches. `unmatchedPairs` counts
   those comparisons. Only a matched pair can show a measured standstill.

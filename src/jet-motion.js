@@ -145,6 +145,7 @@ export function dyeShift(a, b, pitch) {
 
 export function createJetMotion({ emit, tc } = {}) {
   let window = null, last = null, first = null, due = 0, fixedSince = null;
+  let lastW, lastH, lastSolver, lastChild;
   let burst = null, nextBurst = 0;
   const reported = new Set();
   function interrupt() {
@@ -158,8 +159,14 @@ export function createJetMotion({ emit, tc } = {}) {
       v: 1, solver, frames: 0, wallMs: 0, clockFrames: 0, clockMs: 0, simMs: 0, steps: 0,
       childFrames: 0, childClockMs: 0, childSimMs: 0, childSteps: 0,
       fixedFrames: 0, pairs: 0, unmatchedPairs: 0, observedMs: 0, travelPx: 0, patches: 0,
+      dyeRequests: 0, dyeReads: 0,
     };
     if (solver !== m.solver) m.solver = 'mixed';
+    // The CSS pane can change while the texture stays the same size.
+    // Never pair opposite sides of a solver or zoom-layer transition.
+    if (last != null && (w !== lastW || h !== lastH || solver !== lastSolver || child !== lastChild))
+      burst = first = fixedSince = null;
+    lastW = w; lastH = h; lastSolver = solver; lastChild = child;
     const elapsed = last == null ? 0 : t - last;
     last = t;
     m.frames++;
@@ -175,29 +182,42 @@ export function createJetMotion({ emit, tc } = {}) {
         m.childClockMs += elapsed; m.childSimMs += clock.childMs; m.childSteps += clock.childSteps;
       }
     }
-    if (!fixed || !(Math.min(w, h) >= 96) || elapsed < 0 || elapsed > 250) {
+    if (!fixed || !Number.isFinite(w) || !Number.isFinite(h) || Math.min(w, h) < 96 || elapsed < 0 || elapsed > 250) {
       first = fixedSince = null;
       return null;
     }
     m.fixedFrames++;
     fixedSince ??= t;
-    if (first && (t - first.t > 200 || first.w !== w || first.h !== h || first.solver !== solver)) first = null;
+    if (first && t - first.t > 200) first = null;
     if (t - fixedSince < 32 || (first ? t - first.t < 90 : t < due)) return null;
+    m.dyeRequests++;
     if (!first) {
       // Cover a tenth of the short edge per patch. Sparse jets may
       // leave most of a new scene blank for the first second.
-      first = { t, w, h, solver, pitch: Math.min(8, Math.max(1, Math.min(w, h) / 160)), bytes: null };
+      const edge = Math.min(w, h);
+      first = { t, edge, pitch: Math.min(8, Math.max(1, edge / 160)), bytes: null };
       due = t + 1000;
       const a = first;
-      return { w, h, pitch: a.pitch, receive(bytes) { if (m === window) a.bytes = bytes.slice(); } };
+      return { w, h, pitch: a.pitch, receive(bytes) {
+        if (m !== window) return;
+        m.dyeReads++;
+        a.bytes = bytes.slice();
+      } };
     }
     const a = first;
     first = null;
     return { w, h, pitch: a.pitch, receive(bytes) {
-      if (m !== window || !a.bytes) return;
+      if (m !== window) return;
+      m.dyeReads++;
+      if (!a.bytes) return;
       const match = dyeShift(a.bytes, bytes, a.pitch);
       if (!match) { m.unmatchedPairs++; return; }
       m.pairs++; m.observedMs += t - a.t; m.travelPx += match.travelPx; m.patches += match.patches;
+      // Normalize each matched distance before summing. Neither the last
+      // canvas size nor the clamped sampling pitch identifies earlier panes.
+      m.travelPct = (m.travelPct ?? 0) + 100 * match.travelPx / a.edge;
+      m.minShortPx = Math.min(m.minShortPx ?? a.edge, a.edge);
+      m.maxShortPx = Math.max(m.maxShortPx ?? a.edge, a.edge);
     } };
   }
   // Unlike the dye measurement this also observes a moving camera. A
@@ -229,6 +249,7 @@ export function createJetMotion({ emit, tc } = {}) {
   function snapshot() {
     if (!window) return null;
     const m = { ...window };
+    if (m.pairs) m.travelPct = Math.round(m.travelPct * 1e6) / 1e6;
     const ink = tc?.snapshot();
     if (ink) m.tcInk = ink;
     for (const k of ['wallMs', 'clockMs', 'simMs', 'childClockMs', 'childSimMs', 'observedMs', 'travelPx']) {

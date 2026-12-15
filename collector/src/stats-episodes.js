@@ -248,7 +248,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"producer"%' OR diagnostics_json LIKE '%"causeCounts"%'
          OR diagnostics_json LIKE '%ViewportFits"%' OR diagnostics_json LIKE '%"surfaceAliasQueued"%'
          OR diagnostics_json LIKE '%"copyChecks"%' OR diagnostics_json LIKE '%"layoutChecks"%'
-         OR diagnostics_json LIKE '%"skipMeter"%'
+         OR diagnostics_json LIKE '%"skipMeter"%' OR diagnostics_json LIKE '%"zoomRange"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -289,7 +289,8 @@ export const COMPACT_EPISODE_SELECT = `
            '$.unalignedChecks',
            '$.layoutChecks',
            '$.figureChecks',
-           '$.skipMeter'
+           '$.skipMeter',
+           '$.zoomRange'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -572,6 +573,10 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         Object.assign(base, figureCounts({ copyChecks: d[31], unalignedChecks: d[32], layoutChecks: d[33], figureChecks: d[34] }));
         const skipMeter = skipMeterReading(d[35]);
         if (skipMeter) base.skipMeter = skipMeter;
+        // The final zoom alone cannot qualify a nearby fixed-camera reading.
+        const zr = d[36];
+        if (['jets', 'fluid'].includes(base.print) && Number.isFinite(zr?.min) &&
+            Number.isFinite(zr?.max) && zr.min !== zr.max) base.jetsZoomChanged = true;
       }
     }
     const breakdown = episodeBreakdown(base.skipBreakdown, base.skips, base.causes?.screen);

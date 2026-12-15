@@ -56,6 +56,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     // Time + Color coverage across moving and still samples, delayed and
     // instantaneous comparisons, and legacy episodes with no observations.
     { ...jets, id: 213, sig: '442', chart: 'plane', producer: 'human', diagnostics: { jetMotion: { ...motion, solver: 'flat',
+      minShortPx: 400, maxShortPx: 800, travelPct: 1, dyeReads: 10, dyeRequests: 12,
       tcInk: { samples: 4, pairs: 20, error: 6.4, peak: 10.5, moving: 12, moveError: 8, stillError: 4,
         delayed: 12, delayError: 7, maxLag: 1.5 },
       picturePairs: 60, pictureHeld: 12, pictureMaxRun: 4, pictureUnclear: 7, pictureMs: 1000,
@@ -198,6 +199,8 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       assert.match(summary, /Simulation · 0\.25 simulated s\/s/);
       assert.match(summary, /Zoom solver · 0\.5 simulated s\/s/);
       assert.match(summary, /Fixed-camera dye · 20 CSS px\/s/);
+      assert.match(summary, /4% of the pane’s short edge per second \(400–800 CSS px\)/);
+      assert.match(summary, /10\/12 dye reads returned by capture/);
       assert.match(summary, /3 pairs over 250 ms · 2 unmatched/);
       assert.match(summary, /Sampled scene before bloom · 48 changes\/s\s+12\/60 held over 1000 ms/);
       assert.match(summary, /Longest hold · 4 intervals ·\s+7 unclear/);

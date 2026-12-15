@@ -17207,3 +17207,35 @@ renewed approval for the daily tool changes.
 - 11. No new hardware, Safari or full suite run. Matching device readings are still outstanding.
 
 **Waiting for his look** in M5 Safari at [the first Play start](https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=2.4_0.25_1_a0&print=jets&tc=g1_c2.0.1&v=0_0.1602388402_0.2020290968_3.123526505&z=1.039&dec=0&play=1) and [the later counter report](https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=1.34_0.25_1_a0&print=jets&tc=c2.0.0.1&v=0_0.70094336_0.2530556095_1.0537982671&z=1.03&dec=0&play=1).
+
+## Tue 15 Dec 2026, follow-up to Mon 14 Dec 22:26 — n-1214-222628 (Hub #173)
+
+> They're very slow, and the slowness doesn't seem to be reflected in the telemetry.
+
+The full note and telemetry are in the 22:26 entry above. Episode 18824 on M5 Chrome,
+`e887fc9`, had 5 skips and 2 pops in 342 frames (14.62 and 5.85 per thousand).
+It carries no fixed-camera measurement of how far the dye moved. A fast scroll
+cannot answer that question. No comparable visit to the new build yet.
+
+**Class.** Motion in Jets and Fluid across panes of different sizes. The relevant
+length is the short edge of the picture at the time of each comparison. A phone
+can show a square picture inside a much taller viewport.
+
+**Built.** The inspector, exports, replay and daily report now give dye travel
+in CSS px/s and as a percentage of that edge per second when available. They
+also show how many requested reads returned by capture. Adjacent images and
+patches cannot bridge a change in pane size, solver or zoom layer. A nearby
+still-camera measurement stays separate and must agree on the recorded look,
+viscosity parameter and zoom. The daily tool changes need renewed approval
+for overnight device runs. No speed or starting view was changed.
+
+- 0. Swept three solvers, both orientations and the two limits of the sampling pitch.
+- 1. Checked compact, detail, export, replay and daily reads, including older rows.
+- 4. Checked the CSS edge against the canvas at Pixel 10, iPad Chrome and laptop sizes on the mini, respectively 421, 894 and 1082 px.
+- 7. The solver, camera and drawing are unchanged. A preferred speed remains open.
+- 8. Reused the existing GPU samples. No additional texture read or image upload.
+- 9. Inspected the dashboard at phone and laptop widths.
+- 10. The guarded replay repeated Time + Color and both wheel actions. Four pairs over 399.9 ms gave 57.3 CSS px/s, or 4.775% of 1200 px per second. This describes the replay only. A separate iPad-sized interval with 4/10 reads and no pairs stayed unmeasured.
+- 11. Chromium at these sizes only. No Safari, physical device, full suite or in-use M5 evaluation for this change.
+
+**Waiting for his look** at [× Jets on the M5, Chrome](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=jets&visc=1&tc=c2.1_t2.1&v=0.2487456_0.5199442_0.8109169_0.1009821&eye=-0.057_-0.037_1_2.498).

@@ -192,10 +192,71 @@ test('a single window keeps fixed measurements, poor matches and both step clock
     clockFrames: 2, clockMs: 140, simMs: 30, steps: 2,
     childFrames: 6, childClockMs: 140, childSimMs: 10, childSteps: 1,
     fixedFrames: 6, pairs: 1, unmatchedPairs: 1, observedMs: 100, travelPx: 3, patches: 16,
+    dyeRequests: 4, dyeReads: 4, minShortPx: 480, maxShortPx: 480, travelPct: 0.625,
   });
   assert.deepEqual(sanitizeJetMotion(out), out);
   m.reset();
   assert.equal(m.snapshot(), null);
+});
+
+test('scale each valid distance before combining pane sizes, with both pitch clamps and orientations', () => {
+  for (const solver of ['flat', 'hyperbolic', 'sphere']) {
+    const m = createJetMotion();
+    let expected = 0, travel = 0;
+    for (const [i, edge] of [120, 320, 800, 1600].entries()) {
+      const [w, h] = i % 2 ? [edge, 2 * edge] : [2 * edge, edge];
+      const frame = dt => m.frame(i * 1000 + dt, solver, true, w, h, false);
+      m.interrupt();
+      frame(0);
+      const a = frame(40), b = frame(140);
+      a.receive(samples()); b.receive(samples(1));
+      travel += a.pitch;
+      expected += 100 * a.pitch / edge;
+      const r = m.snapshot();
+      assert.ok(Math.abs(r.travelPct - expected) < 0.00001);
+      assert.equal(r.travelPx, travel);
+      assert.deepEqual([r.minShortPx, r.maxShortPx, r.observedMs], [120, edge, 100 * (i + 1)]);
+      assert.deepEqual(sanitizeJetMotion(r), r);
+    }
+    assert.notEqual(m.snapshot().travelPct, 100 * travel / 1600);
+  }
+});
+
+test('pending GPU samples, rejected reads and measured stationary dye stay separate', () => {
+  const m = createJetMotion();
+  const frame = t => m.frame(t, 'sphere', true, 400, 500, false);
+  frame(0);
+  frame(40); // No callback on a refused first request.
+  frame(140).receive(samples());
+  const missing = m.snapshot();
+  assert.deepEqual([missing.dyeReads, missing.dyeRequests, missing.pairs, missing.travelPct], [1, 2, 0, undefined]);
+  assert.deepEqual(sanitizeJetMotion(missing), missing);
+  m.interrupt();
+  frame(1000); frame(1040).receive(samples());
+  const pending = frame(1140);
+  assert.equal(m.snapshot().dyeReads, 2);
+  pending.receive(samples());
+  const still = m.snapshot();
+  assert.deepEqual([still.dyeReads, still.dyeRequests, still.pairs, still.travelPct], [3, 4, 1, 0]);
+  assert.deepEqual(sanitizeJetMotion(still), still);
+});
+
+test('neither a dye pair nor an RGB burst spans a change of zoom solver, geometry or CSS size', () => {
+  for (const change of ['child', 'geometry', 'pane']) {
+    const m = createJetMotion();
+    for (let i = 0; i < PICTURE_COUNT; ++i) {
+      const after = i >= 5;
+      const t = 20 * i;
+      const sample = m.frame(t, after && change === 'geometry' ? 'flat' : 'sphere', true,
+        after && change === 'pane' ? 480 : 500, 800, after && change === 'child');
+      sample?.receive(samples(i % 2));
+      const pic = m.picture(t, true, 1000, 1600);
+      if (after) assert.equal(pic, null, change);
+    }
+    assert.equal(m.snapshot().pairs, 0);
+    assert.equal(m.snapshot().travelPct, undefined);
+    assert.equal(m.snapshot().picturePairs, undefined);
+  }
 });
 
 test('camera motion, resizing, long gaps, solver changes and late GPU results cannot bridge a pair', () => {
