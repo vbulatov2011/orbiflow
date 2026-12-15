@@ -830,7 +830,7 @@ export function clockInit() {
 const frameFile = (dir, pass, i) => path.join(dir, pass, `f${String(i).padStart(3, '0')}.png`);
 
 // One pass over a view. `made` is told every file and folder this run makes, before it is made.
-async function capturePass(browser, baseUrl, { hash, drag, tap, device, dir, reference, sharp = false, made }) {
+async function capturePass(browser, baseUrl, { hash, drag, tap, device, dir, reference, sharp = false, made, recordGhosts = false }) {
   const T = TIMELINE, sub = reference ? SLOTS_A_FRAME : 1, dt = FRAME_MS / sub;
   const ctx = await browser.newContext(contextOf(device));
   try {
@@ -939,6 +939,12 @@ async function capturePass(browser, baseUrl, { hash, drag, tap, device, dir, ref
     const passName = reference ? 'reference' : sharp ? 'sharp' : 'display';
     const passDir = path.join(dir, passName);
     made.folder(passDir);
+    if (recordGhosts) await page.evaluate(() => {
+      const o = window.orbiflow;
+      if (o.skipLog.getEndpoint() !== '') throw new Error('Ghost comparison requires local episodes only');
+      window.__gm.marker = o.skipLog.flush('marker');
+      window.__gm.before = o.fidelity.get().ghost?.ghostFrames;
+    });
     const info = [];
     for (let i = 0; i < count; i++) {
       // what the page says of itself right after the step: the passes are set side by side by it, and the page's
@@ -967,7 +973,21 @@ async function capturePass(browser, baseUrl, { hash, drag, tap, device, dir, ref
       made.file(file);
       await page.screenshot({ path: file, clip: box });
     }
-    return { sub, shutter: reference ? 0 : null, native: reference, count, box, build, notes, logs: logs.slice(0, 8), info, ...(tapped ? { tapped } : {}) };
+    const counts = recordGhosts ? await page.evaluate(() => {
+      const o = window.orbiflow, gm = window.__gm;
+      const ghosts = o.fidelity.get().ghost?.ghostFrames - gm.before;
+      o.skipLog.flush('marker');
+      const log = o.skipLog.list(), i = log.lastIndexOf(gm.marker);
+      if (i < 0 || !gm.marker) throw new Error('Ghost comparison lost the start of the capture');
+      const reports = log.slice(i + 1);
+      const total = key => reports.reduce((n, ep) => n + ep[key], 0);
+      const state = o.state();
+      return { ghosts, reported: total('ghostFrames'), samples: total('ghostSamples'),
+        lostDetail: reports.some(ep => ep.ghostLostDetail), frames: total('frames'), sig: state.sig,
+        print: state.print, chart: state.chart, pane: state.main };
+    }) : null;
+    return { sub, shutter: reference || sharp ? 0 : null, native: reference, count, box, build, notes, logs: logs.slice(0, 8), info,
+      ...(tapped ? { tapped } : {}), ...(counts ? { counts } : {}) };
   } finally {
     await ctx.close();
   }
@@ -977,18 +997,19 @@ async function capturePass(browser, baseUrl, { hash, drag, tap, device, dir, ref
  * Captures both passes of a view into `dir` (display/ and reference/, f000.png onward) and returns the manifest:
  * the view, the line of time, and for each pass the picture's box and what the page said at every frame.
  */
-export async function captureView(browser, baseUrl, { view, device, dir, made }) {
+export async function captureView(browser, baseUrl, { view, device, dir, made, recordGhosts = false }) {
   const started = Date.now(), T = TIMELINE;
   const manifest = {
     id: view.id, hash: view.hash, drag: view.drag || null, tap: !!view.tap, device: device.id, K: SLOTS_A_FRAME, nFrames: T.frames, frameMs: FRAME_MS,
     warm: T.warm, transition: T.transition, settle: T.settle, before: T.before, after: T.after, passes: {},
   };
-  manifest.passes.display = await capturePass(browser, baseUrl, { hash: view.hash, drag: view.drag, tap: view.tap, device, dir, reference: false, made });
+  manifest.passes.display = await capturePass(browser, baseUrl, { hash: view.hash, drag: view.drag, tap: view.tap, device, dir, reference: false, made, recordGhosts });
   manifest.passes.reference = await capturePass(browser, baseUrl, { hash: view.hash, drag: view.drag, tap: view.tap, device, dir, reference: true, made });
   // A hand's drag once more, at the display's rate with the shutter off: the page follows the hand through a filter
   // whose lag is not the same at the two rates, so the clock does not say which reference slot has a display frame's
   // pose. A sharp frame says it itself (poseShift).
-  if (view.drag) manifest.passes.sharp = await capturePass(browser, baseUrl, { hash: view.hash, drag: view.drag, tap: view.tap, device, dir, reference: false, sharp: true, made });
+  // Meter checks also need the actual unexposed frames at 60 Hz, not just an ideal shutter.
+  if (view.drag || recordGhosts) manifest.passes.sharp = await capturePass(browser, baseUrl, { hash: view.hash, drag: view.drag, tap: view.tap, device, dir, reference: false, sharp: true, made, recordGhosts });
   manifest.build = manifest.passes.display.build;
   manifest.captureSec = (Date.now() - started) / 1000;
   return manifest;
@@ -999,11 +1020,12 @@ export async function captureView(browser, baseUrl, { view, device, dir, made })
  * scores (analysis), the page's own meter at the last display frame, and with `fingerprint` the exposure fit of
  * the three fastest patches.
  */
-export function analyzeCapture(dir, manifest, { ideals = IDEALS, refine = true, pictures = false, fingerprint = false, ghosts = true, ghostsOnly = false } = {}) {
-  const K = manifest.K, shown = manifest.passes.display, ref = manifest.passes.reference;
+export function analyzeCapture(dir, manifest, { ideals = IDEALS, refine = true, pictures = false, fingerprint = false, ghosts = true, ghostsOnly = false, sharpDisplay = false } = {}) {
+  const display = sharpDisplay ? 'sharp' : 'display';
+  const K = manifest.K, shown = manifest.passes[display], ref = manifest.passes.reference;
   const reference = checkReference(ref.info, K);
   const load = (pass, i) => { const img = decodePng(fs.readFileSync(frameFile(dir, pass, i))); return lumaPlane(img.rgba, img.width, img.height); };
-  const D = shown.info.map((_, i) => load('display', i)), R = ref.info.map((_, i) => load('reference', i));
+  const D = shown.info.map((_, i) => load(display, i)), R = ref.info.map((_, i) => load('reference', i));
   const dpr = R[0].w / ref.box.width;
   // a drag: which reference slot has the display's pose, by a sharp frame of the same drag at the display's rate
   let shiftSlots = null;

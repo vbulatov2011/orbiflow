@@ -4,12 +4,15 @@
 // --list shows IDs, --full enumerates the menu, --devices all includes framed
 // sizes, --engine both adds the Mac's WebKit. One guarded local page at a time.
 // The clock models a 60 Hz display. This is a sensor check, never a benchmark.
+// --exposure --devices pixel-10-frame compares Play x16 to captured pixels.
+// --render-scale verifies real resolution transitions on running Jets and Fluid.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { ownScreen } from './check/helpers/own-screen.mjs';
 import { canaryCells } from './lib/canary-cells.mjs';
 import { qualityProbe } from './lib/canary-quality.mjs';
+import { judgeScale, renderScaleProbe } from './lib/canary-render-scale.mjs';
 import { pick, contextOf } from './lib/devices.mjs';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 import { servePage } from './lib/serve.mjs';
@@ -104,10 +107,17 @@ export function judge(row, { moving, ms = 1000, held = 0, shutter = null }) {
   return problems;
 }
 
-export async function checkCell(page, cell) {
+export async function checkCell(page, cell, { renderScale = false } = {}) {
   const build = await page.evaluate(start, cell);
   const moving = cell.motion !== 'rest' || cell.ambient, fast = cell.motion === 'play16';
   const checks = [];
+  if (renderScale) {
+    for (const changed of [false, true]) {
+      const row = await page.evaluate(renderScaleProbe, changed);
+      checks.push({ name: changed ? 'half-scale' : 'same-scale', ...row, problems: judgeScale(row, changed) });
+    }
+    return { build, checks };
+  }
   const run = async (name, ms, held = 0, shutter = null) => {
     const row = await page.evaluate(measure, { ms, held, shutterOff: shutter === false });
     checks.push({ name, ...row, problems: judge(row, { moving, ms, held, shutter }) });
@@ -127,10 +137,16 @@ export async function checkCell(page, cell) {
 async function main() {
   const { values: v } = parseArgs({ options: {
     full: { type: 'boolean' }, list: { type: 'boolean' }, cell: { type: 'string' },
+    exposure: { type: 'boolean' }, 'render-scale': { type: 'boolean' },
     engine: { type: 'string', default: 'chromium' }, devices: { type: 'string', default: 'pixel-10' },
   } });
   const names = v.cell?.split(',');
-  const cells = canaryCells(v).filter(c => !names || names.includes(c.id));
+  const renderScale = v['render-scale'];
+  if (v.exposure && (renderScale || v.engine !== 'chromium')) throw new Error('Run --exposure separately in Chromium');
+  // Different solver steps at 60 and 240 Hz would change the scene itself.
+  const cells = canaryCells(v).filter(c => !names || names.includes(c.id))
+    .filter(c => !v.exposure || (c.motion === 'play16' && !['jets', 'fluid', 'draw'].includes(c.print)))
+    .filter(c => !renderScale || (c.pane === 'pattern' && ['jets', 'fluid'].includes(c.print) && c.motion === 'rest'));
   if (!cells.length || names?.some(name => !cells.some(c => c.id === name))) throw new Error('Unknown cell, see --list or --full --list');
   if (v.list) { for (const c of cells) console.log(c.id, c.hash); return; }
   if (!['chromium', 'webkit', 'both'].includes(v.engine)) throw new Error('Choose chromium, webkit or both');
@@ -138,7 +154,7 @@ async function main() {
   const devices = pick(v.devices);
   const html = readFileSync(new URL('../docs/index.html', import.meta.url), 'utf8');
   const script = '<script>(' + ownScreen.toString() + ')()</script>';
-  const { server, origin } = await servePage(html.replace('<head>', () => '<head>' + script), { at: ['/'] });
+  const { server, origin } = await servePage(v.exposure ? html : html.replace('<head>', () => '<head>' + script), { at: ['/'] });
   let browser;
   try {
     if (engines.includes('chromium')) {
@@ -149,13 +165,19 @@ async function main() {
       const id = [engine, device.id, c.id].join('/');
       let page, context;
       try {
-        if (engine === 'webkit') page = await openWebKit({ device });
-        else {
-          context = await browser.newContext(contextOf(device));
-          page = await context.newPage();
+        let result;
+        if (v.exposure) {
+          const { checkExposure } = await import('./lib/canary-exposure.mjs');
+          result = await checkExposure(browser, origin, device, c);
+        } else {
+          if (engine === 'webkit') page = await openWebKit({ device });
+          else {
+            context = await browser.newContext(contextOf(device));
+            page = await context.newPage();
+          }
+          await page.goto(origin + '/#' + c.hash);
+          result = await checkCell(page, c, { renderScale });
         }
-        await page.goto(origin + '/#' + c.hash);
-        const result = await checkCell(page, c);
         console.log(JSON.stringify({ id, ...result }));
         if (result.checks.some(x => x.problems.length)) process.exitCode = 1;
       } catch (error) {

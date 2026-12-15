@@ -14928,6 +14928,35 @@ for the registered sizes. The full matrix stays opt-in. No new overnight job or 
 
 **Waiting for his look** at the [meter comparisons](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts).
 
+### Tue 15 Dec 2026 · p-2aaa7589-1213-1046-r5 · Captured shutter controls and real resolution steps
+
+**The class.** A page can report a ghost count that agrees with its own settings even if
+the shader ignored them. It can also log a change in detail without ever resizing the painter.
+
+On the mini, at the Pixel 10 Spacesheep frame size, build `a3df92e`:
+
+- `node tools/meter-canaries.mjs --exposure --devices pixel-10-frame` records the actual
+  60 Hz frames twice in Chromium, with and without exposure, and a common 240 Hz reference.
+  It aligns the two movies by Play position. The independent pixel reading uses
+  `motion-naturalness` and the existing 8 JND threshold. It checks the meter and local
+  episodes over the same frames. Different solver steps at 240 Hz make this comparison
+  unsuitable for dye. Runs are opt-in. Captures are removed on exit.
+- `node tools/meter-canaries.mjs --render-scale --devices pixel-10-frame --engine both`
+  forces the running Jets painter through its existing resolution control. With the scale
+  unchanged no transition was logged. At half scale Chromium went from 842 to 421 pixels
+  each way and WebKit from 809 to 404. Each episode recorded exactly one change and 15
+  frames, with no pop. A resize can look continuous. The separate pixel-grid pair still
+  checks a known visible jump and its unchanged control.
+
+- Principle 0. Both fast Play controls and the continuously running projective plane solver. The complete grid and nightly schedule remain open.
+- Principle 3. The 237 Pebbles scored 4.6 JND with the shutter and 94.8 without. The 442 Voronoi readings were 1.4 and 106.0.
+- Principle 7. These checks run on the loopback page with uploads disabled. The forced setting is restored even on failure.
+- Principle 8. The regular ratchet does no extra capture or pixel analysis.
+- Principle 10. Each exposed sequence counted 0 ghosts in 12 frames and each sharp sequence counted 12 in 12. Both local episodes and meter agreed. Missing samples, unmatched motion or lost detail fail the check.
+- Principle 11. The checks ran under controlled clocks. No physical device or comparison with his own verdict.
+
+**Waiting for his look** at [237 Pebbles](https://yaroslavvb.github.io/orbiflow/#k=237&print=pebbles&rate=16&play=1) and [442 Voronoi](https://yaroslavvb.github.io/orbiflow/#k=442&print=chain&rate=16&play=1) on the Pixel 10.
+
 ### Mon 14 Dec 2026 · p-2aaa7589-1213-1046-r5 · Ripples at rest
 
 The first false alarm found by the controlled checks in `aa92711`. With no camera motion, 632 Ripples
