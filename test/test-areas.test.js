@@ -915,7 +915,11 @@ test('the default path: the change since the base, committed or not, files not y
 // did, ran every section on an option it did not know: here it writes that down); then the split, a map with `also`.
 // The replay must read the commit's own tree (today a.test.js no longer imports src/a.js), list that tree's sections by
 // what its tools/check.mjs answers, give a section still in it the home its id has today, take the commit's own change
-// (to its first parent), and say a catcher left out, or not yet there.
+// (to its first parent), and say a catcher left out, or not yet there. The review of Mon 14 Dec 2026 (F1, F2) found two
+// of its verdicts held by nothing: a unit file of that tree that the change does not reach (a copy that called every
+// unit catcher caught passed), and a section of a commit that changed the old tools/check.mjs, whose lines are read one
+// by one (a copy that took everything for such a commit, and so called every catcher of it caught, passed). Both are
+// here, and a commit that takes a file away, which a unit file runs (its note on withGone).
 test('--replay: a commit that broke a check, its own change in its own tree; what the selector chose, and whether the catcher was among it', (t) => {
   const OLD_CHECK = [
     "import fs from 'node:fs';",
@@ -939,6 +943,10 @@ test('--replay: a commit that broke a check, its own change in its own tree; wha
     'src/a.js': 'export const a = 1;\n', 'src/b.js': 'export const b = 1;\n',
     'test/a.test.js': unit('a', "import { a } from '../src/a.js';"),
     'test/b.test.js': unit('b', "import { b } from '../src/b.js';"),
+    // (a tool that a later commit takes away, and a unit file that runs it by a path put together, in code it does not
+    // call: the edge stands only while the tool is there, or the change that took it away keeps its name, withGone)
+    'tools/gone.mjs': "console.log('a tool a later commit takes away');\n",
+    'test/runs-gone.test.js': unit('runs gone', "import path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..');\nexport const later = () => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'gone.mjs')]);"),
     'tools/check.mjs': OLD_CHECK,
     'tools/test-areas.json': `${JSON.stringify(oldMap, null, 1)}\n`,
   });
@@ -955,6 +963,13 @@ test('--replay: a commit that broke a check, its own change in its own tree; wha
   // the culprit: a change of src/a.js, of area one
   fs.writeFileSync(path.join(dir, 'src', 'a.js'), 'export const a = 2;\n');
   git('commit', '-q', '-am', 'the culprit'); const culprit = git('rev-parse', 'HEAD');
+  // a culprit of the old tools/check.mjs: the line of the section `two: of b` changed, and nothing else (before the
+  // split, a commit that touched a check touched that file, and its lines are read one by one: the review's F2)
+  const twoLine = OLD_CHECK.split('\n').findIndex((l) => l.startsWith("section('two: of b'")) + 1;
+  fs.writeFileSync(path.join(dir, 'tools', 'check.mjs'), OLD_CHECK.replace("section('two: of b', async () => 2);", "section('two: of b', async () => 22);"));
+  git('commit', '-q', '-am', 'a culprit in the old tools/check.mjs'); const checkCulprit = git('rev-parse', 'HEAD');
+  // a culprit that takes a tool away, which a unit file runs
+  git('rm', '-q', 'tools/gone.mjs'); git('commit', '-q', '-m', 'a culprit that takes a tool away'); const goneCulprit = git('rev-parse', 'HEAD');
   // then the split, the map with `also` (no homes), the section `three` taken out, a unit file that no longer imports
   // src/a.js, and a new one
   const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
@@ -971,8 +986,9 @@ test('--replay: a commit that broke a check, its own change in its own tree; wha
   write('test/new.test.js', unit('new', "import { a } from '../src/a.js';"));
   git('add', '-A'); git('commit', '-q', '-m', 'the split, and the map with also');
   const replay = (...a) => spawnSync(process.execPath, [path.join(dir, 'tools', 'test-for.mjs'), ...a], { cwd: dir, encoding: 'utf8', env, maxBuffer: 1 << 26 });
-  const caught = replay('--replay', culprit.slice(0, 7), '--caught-by', 'test/a.test.js', '--caught-by', 'one: of a', '--caught-by', 'three: taken out since', '--caught-by', 'test/new.test.js', '--json');
-  assert.equal(caught.status, 0, `${caught.stdout}\n${caught.stderr}`);
+  const caught = replay('--replay', culprit.slice(0, 7), '--caught-by', 'test/a.test.js', '--caught-by', 'one: of a', '--caught-by', 'three: taken out since', '--caught-by', 'test/new.test.js', '--caught-by', 'test/b.test.js', '--json');
+  // (exit 1 for the one unit file of that tree left out, and for nothing else: the review's F1)
+  assert.equal(caught.status, 1, `${caught.stdout}\n${caught.stderr}`);
   const got = JSON.parse(caught.stdout), row = got.rows[0];
   assert.equal(row.commit, culprit.slice(0, 7));
   assert.deepEqual(row.files, ['src/a.js'], "the commit's own change, to its first parent");
@@ -980,22 +996,39 @@ test('--replay: a commit that broke a check, its own change in its own tree; wha
   assert.deepEqual(row.areas, ['one']);
   assert.equal(row.sections.listedBy, '--list', 'its tools/check.mjs knew --list alone, and was asked that');
   assert.ok(!fs.existsSync(ranAll), 'an older tools/check.mjs is never handed an option it does not know');
-  const [unitA, sectionOne, sectionThree, unitNew] = row.catchers;
+  const [unitA, sectionOne, sectionThree, unitNew, unitB] = row.catchers;
   assert.deepEqual([unitA.caught, unitA.why], [true, 'imports src/a.js'], "the unit file, by the commit's own tree (today it imports nothing)");
   assert.deepEqual([sectionOne.caught, sectionOne.why, sectionOne.ids], [true, 'area one', [idOf('one: of a')]], 'a section still in its tools/check.mjs, by the home its id has today (its map then said two)');
   assert.deepEqual([sectionThree.caught, sectionThree.why], [true, 'area one'], 'a section taken out since, by the home its own map gave it');
   assert.deepEqual([unitNew.there, unitNew.caught], [false, false], 'a unit file the commit did not have');
+  assert.deepEqual([unitB.kind, unitB.there, unitB.caught, unitB.why], ['unit', true, false, 'its run reaches none of the changed files, by the graph'], 'a unit file of that tree that the change does not reach: left out, though another unit file was chosen and the change is of an area');
   assert.equal(row.homeless, 0);
-  assert.deepEqual(got.summary, { commits: 1, catchers: 4, caught: 3, leftOut: 0, notThere: 1, whole: 0 });
+  assert.deepEqual(got.summary, { commits: 1, catchers: 5, caught: 3, leftOut: 1, notThere: 1, whole: 0 });
   // a catcher left out: exit 1, and the words say the areas apart; a list of commits and catchers by a file
   const list = path.join(path.dirname(dir), `${path.basename(dir)}-culprits.txt`);
   t.after(() => fs.rmSync(list, { force: true }));
-  fs.writeFileSync(list, `# a comment\n${culprit.slice(0, 7)}\ttest/a.test.js\n${culprit}\ttwo: of b\n`);
+  fs.writeFileSync(list, `# a comment\n${culprit.slice(0, 7)}\ttest/a.test.js\n${culprit}\ttwo: of b\n${culprit}\ttest/b.test.js\n`);
   const missed = replay('--replay', list);
   assert.equal(missed.status, 1, `${missed.stdout}\n${missed.stderr}`);
   assert.match(missed.stdout, /^ {2}two: of b: LEFT OUT \(its areas two; the change's one; no section's code in node reaches a changed file of it\)$/m);
   assert.match(missed.stdout, /^ {2}test\/a\.test\.js: caught \(imports src\/a\.js\)$/m);
-  assert.match(missed.stdout, /^in all: 1 of 2 catchers chosen; 1 left out; 0 not in their commit's tree; 0 of 2 commits chose everything$/m);
+  assert.match(missed.stdout, /^ {2}test\/b\.test\.js: LEFT OUT \(its run reaches none of the changed files, by the graph\)$/m);
+  assert.match(missed.stdout, /^in all: 1 of 3 catchers chosen; 2 left out; 0 not in their commit's tree; 0 of 3 commits chose everything$/m);
+  // a commit that changed one line of the old tools/check.mjs: the section that line stands in, and no other (the
+  // review's F2: taken whole, the change would call every section caught); and a commit that took a tool away: the unit
+  // file that runs it, as for a change of it
+  const lines = replay('--replay', checkCulprit, '--caught-by', 'two: of b', '--caught-by', 'one: of a', '--replay', goneCulprit, '--caught-by', 'test/runs-gone.test.js', '--json');
+  assert.equal(lines.status, 1, `${lines.stdout}\n${lines.stderr}`);
+  const byLines = JSON.parse(lines.stdout), [checkRow, goneRow] = byLines.rows;
+  assert.ok(!fs.existsSync(ranAll), 'an older tools/check.mjs is never handed an option it does not know');
+  assert.deepEqual([checkRow.commit, checkRow.files, checkRow.whole, checkRow.areas], [checkCulprit.slice(0, 7), ['tools/check.mjs'], false, []]);
+  assert.deepEqual([checkRow.sections.chosen, checkRow.sections.of], [1, 3], 'the one section whose line changed, of the three of that tree');
+  const [two, one] = checkRow.catchers;
+  assert.deepEqual([two.caught, two.why], [true, `its lines changed (tools/check.mjs:${twoLine})`]);
+  assert.deepEqual([one.there, one.caught, one.why], [true, false, "its areas one; the change's none; no section's code in node reaches a changed file of it"]);
+  assert.deepEqual([goneRow.commit, goneRow.files, goneRow.whole], [goneCulprit.slice(0, 7), ['tools/gone.mjs'], false]);
+  assert.deepEqual([goneRow.catchers[0].caught, goneRow.catchers[0].why], [true, 'runs tools/gone.mjs'], 'a tool taken away brings the unit file that runs it');
+  assert.deepEqual(byLines.summary, { commits: 2, catchers: 3, caught: 2, leftOut: 1, notThere: 0, whole: 0 });
   const wrong = replay('--replay', culprit, '--run');
   assert.equal(wrong.status, 2, '--replay runs nothing');
 });
