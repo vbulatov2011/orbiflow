@@ -414,8 +414,7 @@ uniform int uRes;`,
     vec3 n = f.yzw / syncFLen;
     v -= clamp(syncFLen, 0.0, 1.0) * dot(v, n) * n;
   }
-` + clampVel3GLSL('v') + `
-  return vec4(v, 1.0);`,
+` + clampVel3GLSL('v'),
 };
 
 export const SYNC_DYE_SPEC = {
