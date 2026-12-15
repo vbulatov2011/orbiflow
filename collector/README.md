@@ -460,7 +460,8 @@ is the one door (`loadPlaywright()`): Chromium comes out of it with `--host-reso
 `fn-telemetry.mathornament.workers.dev` and a version's name (`*-fn-telemetry…`) no address, each also with its final
 dot, which holds for a beacon as a page closes, a worker and a service worker; WebKit and Firefox with a route on every
 context. A launch may name `collector: 'answered'` (every request to the collector answered inside the browser with an
-empty OK), and otherwise it is refused; a browser launched elsewhere (`connectOverCDP`), a proxy (at launch, in a
+empty OK), and otherwise it is refused; a browser launched elsewhere (`connectOverCDP`, or a Selenium hub that
+`SELENIUM_REMOTE_URL` names), a proxy (at launch, in a
 context, in a context the debugging protocol makes, or the one Playwright puts before a context for client
 certificates: each looks the name up itself), `--host-rules`, an `EXCLUDE` among a launch's own rules, an extension (it
 can set a proxy, and its settings stand above every switch), an `ignoreDefaultArgs` that would take the door's own

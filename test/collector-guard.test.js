@@ -646,6 +646,21 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
       '_electron': async () => pw._electron.launch({}),
     };
     for (const [what, f] of Object.entries(refusals)) await assert.rejects(async () => f(), /collector|guard|elsewhere/, what);
+    // a Selenium hub named in the environment: Playwright's launch of Chromium would ask it for a browser launched
+    // elsewhere, whose arguments SELENIUM_REMOTE_CAPABILITIES replaces (one so replaced took a guarded launch's post to a
+    // stand-in, Tue 15 Dec 2026); a kept profile is launched here whatever it says, and WebKit and Firefox take no hub
+    const hubWas = process.env.SELENIUM_REMOTE_URL;
+    process.env.SELENIUM_REMOTE_URL = 'http://127.0.0.1:1/';
+    try {
+      await assert.rejects(async () => pw.chromium.launch({}), /SELENIUM_REMOTE_URL.*elsewhere/, 'a launch with a hub in the environment');
+      await assert.rejects(async () => pw.chromium.launchServer({}), /SELENIUM_REMOTE_URL.*elsewhere/, 'a server with a hub in the environment');
+      await pw.chromium.launchPersistentContext('/kept', {});
+      assert.equal(last().how, 'persistent', 'a kept profile is launched whatever the environment says');
+      await pw.webkit.launch({});
+      assert.equal(last().engine, 'webkit', 'and so is WebKit');
+    } finally {
+      if (hubWas === undefined) delete process.env.SELENIUM_REMOTE_URL; else process.env.SELENIUM_REMOTE_URL = hubWas;
+    }
     assert.equal((await (await pw.chromium.launch({})).newContext({ clientCertificates: [] })).routes.length, 0, 'an empty list of client certificates puts no proxy, and is let through');
     // each switch that takes a name past the rule, in either spelling Chromium takes, at every kind of launch (the second
     // look's N1, Sun 13 Dec 2026: -proxy-server=… with one dash took a guarded browser's post to a proxy); an extension
