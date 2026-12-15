@@ -12,20 +12,21 @@
 // is launched: tools/lib/playwright.mjs is the one door (loadPlaywright), and the WebKit view (tools/lib/webkit.mjs) has
 // its own. Held here:
 //   1. the sweep: every file of tools/, test/ and collector/test/ but data, documents and pictures (a TypeScript, zsh,
-//      Python or Swift file, a script with no extension, a package's scripts and a launchd job read too) comes through a
-//      door, or is named in NAMED with its reason and what is checked of it instead, when its text shows one of the signs
-//      (SIGNS): Playwright taken (its packages or a path of them, the path a variable holds, its command line or its
-//      script's path, Python's import) or a browser launched or attached through it; another driver of browsers taken by
-//      its package, its command line or Python's import (Puppeteer, Selenium and WebDriver's drivers, WebdriverIO, a
-//      client of the debugging protocol, Cypress, TestCafe, Nightwatch, Lighthouse and its CI, sitespeed.io); a browser's
-//      debugging protocol; a Chrome started by hand (spawned by the name that holds it, or given its switches); his own
+//      Python or Swift file, a script with no extension, a package's scripts and a launchd job read too) comes through
+//      a door, or is named in NAMED with its reason and what is checked of it instead, when its text shows one of the
+//      signs (SIGNS): Playwright taken (its packages or a path of them, the path a variable holds, its command line or
+//      its script's path, Python's import) or a browser launched or attached through it; another driver of browsers
+//      taken by its package, its command line, its Docker image or Python's import (Puppeteer and its wrappers,
+//      Selenium and WebDriver's drivers, WebdriverIO, a client of the debugging protocol, Cypress, TestCafe,
+//      Nightwatch, Lighthouse and its CI, sitespeed.io); a browser's debugging protocol (its switch, its port's file,
+//      its addresses); a Chrome started by hand (spawned by the name that holds it, or given its switches); his own
 //      browser opened by the system (open or xdg-open at an address, `open -a`, open spawned or run by its path,
 //      NSWorkspace, Launch Services, Python's webbrowser, the npm package open, $BROWSER), told by AppleScript or by
-//      JavaScript for Automation (by its name or its id), or AppleScript's open location; the Simulator's Safari; a device
-//      (adb by its name, its path, the name that holds it or a command; devicectl; Safari's driver). It reads text, and
-//      sees what the text shows: a program, a browser or a host named at run time (a path passed in, a name built of
-//      parts, a Chrome held under another name and given no switch), a browser type reached by a path it cannot read, and
-//      a driver or a way of opening a browser that is not among the signs are not seen;
+//      JavaScript for Automation (by its name or its id), or AppleScript's open location; the Simulator's Safari; a
+//      device (adb by its name, its path, the name that holds it or a command; devicectl; Safari's driver). It reads
+//      text, and sees what the text shows: a program, a browser or a host named at run time (a path passed in, a name
+//      built of parts, a Chrome held under another name and given no switch), a browser type reached by a path it
+//      cannot read, and a driver or a way of opening a browser that is not among the signs are not seen;
 //   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways, what is refused
 //      (a switch in either spelling Chromium takes, two dashes or one, a debugging port's among them), the tools' own
 //      routes held, a context's request API refusing the collector, and the debugging protocol's sessions it hands out,
@@ -95,14 +96,17 @@ const code = (f, src = read(f)) => {
 // Playwright's packages, and the other drivers of browsers, by the names a file takes them by: among them those that
 // start a Chrome of their own to measure a page (Lighthouse, its CI, sitespeed.io and its browsertime) and WebDriver's
 // drivers (the second review's S-2, Mon 14 Dec 2026)
-const PW_NAMES = String.raw`playwright(?:-core|-chromium|-webkit|-firefox)?|@playwright\/test`;
-const DRIVER_NAMES = String.raw`puppeteer(?:-core)?|@puppeteer\/browsers|selenium-webdriver|webdriverio|@wdio\/[\w-]+|chrome-remote-interface|chrome-launcher|cypress|testcafe|nightwatch|lighthouse|@lhci\/cli|sitespeed\.io|browsertime|chromedriver|geckodriver|msedgedriver`;
+const PW_NAMES = String.raw`playwright(?:-core|-chromium|-webkit|-firefox|-extra)?|@playwright\/[\w-]+`;
+const DRIVER_NAMES = String.raw`puppeteer(?:-[\w-]+)?|@puppeteer\/browsers|selenium-webdriver|webdriverio|@wdio\/[\w-]+|chrome-remote-interface|chrome-launcher|cypress|testcafe|nightwatch|lighthouse|@lhci\/cli|sitespeed\.io|browsertime|chromedriver|geckodriver|msedgedriver`;
 const PACKAGE_NAMED = (names) => String.raw`['"\`](?:${names})(?:\/[^'"\`\s]*)?['"\`]`;          // the package, or a path of it
 // a package whose name is a word of other code too (the page's own 'webdriver'; 'open'): only as an import or a require
 const TAKEN_AS = (names) => String.raw`(?:\bfrom\s*|\b(?:import|require)\s*\(\s*|\bimport\s+)${PACKAGE_NAMED(names)}`;
 const COMMAND_LINE = (names) => String.raw`\b(?:npx|bunx|pnpx)\s+(?:-[\w-]+(?:[ =]\S+)?\s+)*(?:${names})\b`;
 // the command line of one installed on the machine (lighthouse "$URL", lhci autorun, chromedriver --port=9515)
 const INSTALLED = String.raw`(?:^|[\s;&|(\/'"\`])(?:lighthouse|sitespeed\.io|browsertime|chromedriver|geckodriver|msedgedriver)(?:\s+(?:-|["'$]|https?:\/\/)|[ \t]*&)|\blhci\s+(?:autorun|collect|assert|upload|healthcheck|open|server|wizard)\b`;
+// a driver by its Docker image, which starts a browser of its own in a container (docker run sitespeedio/sitespeed.io
+// <url>: the third review's D8), Playwright's, Selenium's, Puppeteer's and sitespeed.io's own
+const DOCKER_IMAGE = String.raw`\b(?:sitespeedio\/(?:sitespeed\.io|browsertime)|mcr\.microsoft\.com\/playwright|selenium\/(?:standalone|node)-(?:chrome|chromium|firefox|edge)|ghcr\.io\/puppeteer\/puppeteer)\b`;
 // Python's import, which names a package with no quotes (from playwright.sync_api import …; import selenium); a line of
 // JavaScript's (import x from '…') is not one
 const PY_IMPORT = (names) => String.raw`(?:^|\n)[ \t]*(?:from[ \t]+(?:${names})\b[\w.]*[ \t]+import\b|import[ \t]+(?:${names})\b(?![ \t]*(?:from\b|,|\{)))`;
@@ -125,7 +129,7 @@ const SIGNS = {
   // screenshot <url>; one installed on the machine; Playwright's by the path of its script), or in Python (an import of
   // Playwright, Selenium or pyppeteer; Selenium's browsers)
   around: anyOf(
-    PACKAGE_NAMED(`${PW_NAMES}|${DRIVER_NAMES}`), TAKEN_AS('webdriver'),
+    PACKAGE_NAMED(`${PW_NAMES}|${DRIVER_NAMES}`), TAKEN_AS('webdriver'), DOCKER_IMAGE,
     String.raw`playwright\/index\.mjs|codex-primary-runtime|\bPLAYWRIGHT_MJS\b|\bJD_PLAYWRIGHT\b|\bresolvePlaywrightPath\b`, PW_CLI,
     COMMAND_LINE(`${PW_NAMES}|${DRIVER_NAMES}`), INSTALLED,
     String.raw`\b(?:pnpm|yarn)\s+(?:exec\s+|dlx\s+)?(?:${PW_NAMES})\b|\.bin\/(?:playwright|puppeteer|cypress|testcafe|nightwatch|wdio)\b|\bplaywright\s+(?:screenshot|pdf|open|codegen|test|cr|wk|ff|show-trace|run-server|launch-server)\b`,
@@ -146,7 +150,7 @@ const SIGNS = {
     String.raw`(?:\btell\s+app(?:lication)?\s+(?:id\s+)?|\bApplication\s*\(\s*)\\?["'\`](?:${BROWSERS})`,
     // a browser's debugging protocol (its switch in either spelling, and the file a kept profile names its port in: the
     // third review's S-a), a web view of our own
-    String.raw`chrome_devtools_remote|webSocketDebuggerUrl|:(?:\d+|\$\{[^}]+\})\/json\/(?:version|new|list)\b|-remote-debugging-(?:port|pipe|address)|\bDevToolsActivePort\b|\bWKWebView\b`,
+    String.raw`chrome_devtools_remote|webSocketDebuggerUrl|(?::(?:\d+|\$\{[^}]+\})|['"\`])\/json\/(?:version|new|list|protocol|activate|close)\b|\/devtools\/(?:browser|page)\/|-remote-debugging-(?:port|pipe|address)|\bDevToolsActivePort\b|\bWKWebView\b`,
     // a Chrome started by hand: spawned by the name that holds it, given its one-shot switches, run in a script with them
     String.raw`${SPAWN}${CHROME_NAME}\s*[,)]|['"\`]--(?:dump-dom|print-to-pdf)\b|\b(?:spawn|spawnSync|execFile|execFileSync)\s*\([^;]{0,600}?['"\`]--headless\b`,
     String.raw`(?:^|[\s;&|(])--(?:headless|dump-dom|print-to-pdf|screenshot)\b|(?:Google\\? Chrome(?:\\? for\\? Testing)?|\bChromium|\bgoogle-chrome(?:-stable)?|\bchromium(?:-browser)?)['"]?\s+--?[a-z]`,
@@ -154,8 +158,8 @@ const SIGNS = {
     // by its path; macOS's own ways (NSWorkspace, Launch Services), Python's webbrowser, the npm package open, and
     // $BROWSER, a shell's name for his browser (the second review's S-2)
     String.raw`\bxdg-open\b|\bopen\s+(?:-[A-Za-z]+\s+)*(?:-[A-Za-z]*[ab][A-Za-z]*\s|['"]?https?:\/\/|["']?\$\{?\w*(?:url|URL|Url|addr|ADDR|Addr|page|PAGE|Page|live|LIVE|Live|host|HOST|Host)\b)|${SPAWN}['"\`](?:\/usr\/bin\/)?(?:open|xdg-open)(?:['"\`]|\s)|['"\`]\/usr\/bin\/(?:open|xdg-open)['"\`]`,
-    String.raw`\b(?:NSWorkspace|UIApplication)\b[^;\n]{0,60}\bopen(?:URLs?|Application|File)?\s*[(:]|\bLSOpen\w*\s*\(`,
-    String.raw`\bwebbrowser\s*\.\s*(?:open(?:_new(?:_tab)?)?|get)\s*\(`, PY_IMPORT('webbrowser'), TAKEN_AS('open'), String.raw`\$\{?BROWSER\}?["']?\s`,
+    String.raw`\b(?:NSWorkspace|UIApplication)\b[^;\n]{0,60}\bopen(?:URLs?|Application|File)?(?:_\w*)?\s*[(:]|\bLSOpen\w*\s*\(`,
+    String.raw`\bwebbrowser\s*\.\s*(?:open(?:_new(?:_tab)?)?|get)\s*\(|(?:^|\s)-m\s*webbrowser\b|['"\`]-m['"\`]\s*,\s*['"\`]webbrowser\b`, PY_IMPORT('webbrowser'), TAKEN_AS('open'), String.raw`\$\{?BROWSER\}?["']?\s`,
   ),
   // the WebKit view, through its door
   view: /\bopenWebKit\s*\(/,
@@ -311,7 +315,7 @@ const HIDES_THE_FLAG = {
 // the flag hidden: by Chromium's switches (Selenium's way too: excludeSwitches('enable-automation'), the second review's
 // S-2), by a getter or a value that says false or nothing, by taking it away, or through the debugging protocol (the
 // second look's S8: Emulation.setAutomationOverride)
-const HIDES = /AutomationControlled|['"`]--enable-automation['"`]|excludeSwitches\b[^;\n]{0,80}enable-automation|webdriver['"`]?\s*,\s*\{[^}]{0,80}?\b(?:false|undefined|null)\b|\bdelete\s+[\w$.()]*\.webdriver\b|setAutomationOverride/;
+const HIDES = /AutomationControlled|['"`]--enable-automation['"`]|excludeSwitches\b[^;\n]{0,80}enable-automation|webdriver['"`]?\s*,\s*\{[^}]{0,80}?\b(?:false|undefined|null)\b|__defineGetter__\s*\(\s*['"`]webdriver['"`]\s*,[^;\n]{0,80}?\b(?:false|undefined|null)\b|\bwebdriver['"`]?\s*:\s*\{[^}]{0,80}?\b(?:get|value)\b[^}]{0,40}?\b(?:false|undefined|null)\b|\bdelete\s+[\w$.()]*\.webdriver\b|setAutomationOverride/;
 // a launch's collector named as anything but the default 'refused': a word in quotes, or a name, a member or an index
 // (the review's R9: collector: COLLECTOR_MODES[1]); prose such as `reached the collector: ${n}` is not a launch's
 const ANSWERS = /\bcollector\s*:\s*(?!['"`]refused['"`])(?:['"`][\w-]+['"`]|[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*|\s*\[[^\]\n]*\])*)\s*[,})\n]/;
@@ -438,6 +442,17 @@ const SEEN = [
   // profile's port read from its DevToolsActivePort by a client of the tool's own
   ['device', 'tools/_a.mjs', "const b = await pw.chromium.launch({ args: ['-remote-debugging-port=9333'] });"],               // W2
   ['device', 'tools/_a.mjs', "const [port, at] = fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\\n');\nconst ws = new WebSocket(`ws://127.0.0.1:${port}${at}`);"],   // W3
+  // the third review's notes: spellings inside families the words name, none seen at 8ac5eda
+  ['device', 'tools/_a.mjs', "const v = await (await fetch('http://127.0.0.1:' + port + '/json/version')).json();"],   // W4
+  ['device', 'tools/_a.mjs', 'const ws = new WebSocket(`ws://127.0.0.1:${p}/devtools/browser/${id}`);'],
+  ['device', 'tools/_a.sh', 'python3 -m webbrowser -t "$URL"'],                                                         // B1
+  ['device', 'tools/_a.mjs', "spawnSync('python3', ['-m', 'webbrowser', url]);"],
+  ['device', 'tools/_a.py', 'from AppKit import NSWorkspace, NSURL\nNSWorkspace.sharedWorkspace().openURL_(NSURL.URLWithString_(URL))'],   // B2
+  ['around', 'tools/_a.sh', `docker run --rm sitespeedio/sitespeed.io:38.0.0 "${SOMEWHERE}"`],                         // D8
+  ['around', 'tools/_a.sh', 'docker run -d -p 4444:4444 selenium/standalone-chrome:latest'],
+  ['around', 'tools/_a.mjs', "import puppeteer from 'puppeteer-extra';"],                                              // D10
+  ['around', 'tools/_a.mjs', "const { chromium } = require('playwright-extra');"],
+  ['around', 'tools/_a.mjs', "import { test } from '@playwright/experimental-ct-react';"],
 ];
 const NOT_SEEN = [
   ['tools/_a.mjs', "await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--headless=new'] });"],
@@ -449,6 +464,8 @@ const NOT_SEEN = [
   ['tools/_a.mjs', "import playwright, { loadPlaywright } from '../lib/door.mjs';\nimport selenium from './notes.mjs';"],
   ['tools/_a.mjs', "const busy = [{ name: 'a driver', re: /chromedriver|geckodriver/ }, { re: /lighthouse/ }];"],
   ['tools/_a.sh', `osascript -e 'tell application "Finder" to activate'`],
+  ['tools/_a.mjs', "const report = 'playwright-report/index.html', api = base + '/api/json/version', tools = 'puppeteer and playwright';"],
+  ['tools/_a.py', "subprocess.run(['python3', '-m', 'http.server', '8771'])\nws.url = f'{base}/devtools-notes/'"],
 ];
 
 test('the sweep reads every file but data and documents, each by its kind, and sees each way around the door its second look and second review found', () => {
@@ -463,6 +480,10 @@ test('the sweep reads every file but data and documents, each by its kind, and s
   assert.match("await cdp.send('Emulation.setAutomationOverride', { enabled: false });", HIDES);
   assert.match('delete Object.getPrototypeOf(navigator).webdriver;', HIDES);
   assert.doesNotMatch("Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => true, configurable: true });", HIDES);
+  // H1 (the third review's notes): by __defineGetter__, and by defineProperties' own field
+  assert.match("navigator.__defineGetter__('webdriver', () => false);", HIDES);
+  assert.match('Object.defineProperties(navigator, { webdriver: { get: () => undefined } });', HIDES);
+  assert.doesNotMatch("navigator.__defineGetter__('webdriver', () => true);", HIDES);
   // Selenium's way, in JavaScript and in Python (the second review's S-2)
   assert.match("options.excludeSwitches('enable-automation');", HIDES);
   assert.match("options.add_experimental_option('excludeSwitches', ['enable-automation'])", HIDES);
