@@ -27,7 +27,7 @@ import { psuMaxTravel, eMaxTravelPx } from './vendor/motion/motion-60hz.js';
 import { attachPatternGestures } from './pattern-gestures.js';
 import { setUhpViewport, setUhpCollarForTiles } from './pattern.js';
 import { uhpCollarInfo } from './disc-uhp-collar.js';
-import { createDrew } from './pane-report.js';
+import { createDrew, blurInfoOf, lodStateOf } from './pane-report.js';
 import { flag } from './flags.js';
 import { createFeatureLabelTracker } from './feature-label-jump.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
@@ -1228,57 +1228,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     drew.patScale = 1.0;
     return true;
   };
-  D.blurInfo = () => {
-    const base = drew.domainInfo || (chainGL && chainGL.isActive && chainGL.isActive() && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0, pxPerCss: 0 });
-    return drew.unblurredMarks ? { ...base, unblurredMarks: true } : base;
-  };
+  D.blurInfo = () => blurInfoOf(drew, chainGL);
   D.lodInfo = () => ({ ...D.blurInfo(), patScale: drew.patScale });
-  D.lodState = () => {
-    const bi = D.blurInfo() || {};
-    const path = drew.renderPath || '2d';
-    const reprojected = path === 'reproj';
-    let drsScale = Number.isFinite(bi.drsScale) && bi.drsScale > 0 ? bi.drsScale : 1.0;
-    if (path === '2d-blur' || path === '2d') {
-      drsScale = Math.min(drsScale, Number.isFinite(drew.patScale) && drew.patScale > 0 ? drew.patScale : 1.0);
-    }
-    let ppt = +(1 / Math.max(0.1, drsScale)).toFixed(3);
-    if (path === 'sphere-gl' && Number.isFinite(bi.ppt) && bi.ppt > 0) {
-      ppt = +bi.ppt.toFixed(3);
-    } else if (path === 'domain-gl') {
-      if (Number.isFinite(bi.ppt) && bi.ppt > 0) {
-        ppt = +Math.max(bi.ppt, 1 / Math.max(0.1, drsScale)).toFixed(3);
-      } else if (Number.isFinite(bi.atlasPpt) && bi.atlasPpt > 0) {
-        ppt = +Math.max(1 / bi.atlasPpt, 1 / Math.max(0.1, drsScale)).toFixed(3);
-      }
-    }
-    const scale = +Math.min(1, Math.max(0.05, Math.min(drsScale, ppt > 1 ? 1 / ppt : 1))).toFixed(3);
-    const domainStretched = path === 'domain-gl' && ppt > 1.15;
-    const sphereStretched = path === 'sphere-gl' && ppt > 1.15;
-    // The domain painter bakes the original curves once. A speed hint
-    // alone changes neither its sampling nor the resolution of its target.
-    const drsActive = drsScale < 0.985 || (path !== 'domain-gl' && (drew.drsTier > 0 || drew.lod >= 0.25));
-    const poolReduced = (path === '2d-blur' || path === '2d') && drew.patScale < 0.985;
-    const causes = [];
-    if (drsActive && !poolReduced) causes.push('drs');
-    if (poolReduced) causes.push('2d-pool');
-    const coarseCollar = drew.coarseCollar || (path !== 'domain-gl' && drew.lod >= 0.25);
-    if (coarseCollar) causes.push('coarse-collar');
-    if (domainStretched) causes.push('domain-stretch');
-    if (sphereStretched) causes.push('sphere-tex');
-    if (reprojected) causes.push('reproj');
-    const reduced = causes.length > 0;
-    return {
-      reduced,
-      scale,
-      ppt,
-      drsTier: drew.drsTier | 0,
-      coarseCollar,
-      domainStretched,
-      reprojected,
-      renderPath: path,
-      source: reduced ? causes.join(',') : 'full',
-    };
-  };
+  D.lodState = () => lodStateOf(D.blurInfo() || {}, drew);
   D.renderPath = () => drew.renderPath;
   D.kickGlProbe = (meta = null) => (chainGL && typeof chainGL.kickPixelProbe === 'function' ? chainGL.kickPixelProbe(meta) : false);
   D.clearGlFrameDrawn = () => { if (chainGL && typeof chainGL.clearDefaultFboDrawn === 'function') chainGL.clearDefaultFboDrawn(); };

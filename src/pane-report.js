@@ -1,6 +1,6 @@
 // pane-report.js — what the pane drew: the record the disc keeps of its last picture (src/disc.js, `drew`), which the
 // pane's readers answer from (D.blurInfo, D.lodInfo, D.lodState, D.renderPath, D.marks, D.marksShown, D.commaStats,
-// D.chainGL, D.canReprojectGL) and redrawGL draws again from. Its fields were thirteen lets of createDisc until the
+// D.chainGL, D.canReprojectGL) and redrawGL draws again from; and two of those answers, made from it. Its fields were thirteen lets of createDisc until the
 // painters' lane P1, step 4 (docs/reports/refactor/design/spec-painters.md, section 2, DREW): `lastRenderPath` is
 // `drew.renderPath`, and so on, and `markStats`, `pendingMarkStats`, `shownRef` and `commaStats` keep their names.
 // Each is written where its let was written and read where it was read: nothing more is kept, nothing is cleared that
@@ -37,5 +37,67 @@ export function createDrew() {
     pendingMarkStats: null,
     shownRef: null,
     commaStats: { round: 0, plain: 0, sizes: [], maxSpanFrac: 0 },
+  };
+}
+
+/**
+ * What D.blurInfo answers (src/disc.js): the folding pass's answer where it drew the last picture, else chain-gl's
+ * own (its blurInfo, while its canvas shows), else a shutter that is shut; marked where the globe's marks were drawn
+ * sharp over its shutter. D.blurInfo's lines as they stood (P1 step 5), the record and chain-gl handed in.
+ */
+export function blurInfoOf(drew, chainGL) {
+  const base = drew.domainInfo || (chainGL && chainGL.isActive && chainGL.isActive() && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0, pxPerCss: 0 });
+  return drew.unblurredMarks ? { ...base, unblurredMarks: true } : base;
+}
+
+/**
+ * What D.lodState answers (src/disc.js): the last picture's scale, its ppt, and why it was drawn at less than full
+ * detail, from what D.blurInfo answered (`bi`, asked through D so that the Clocks' answer, which page.js puts in its
+ * place, reaches it) and the record. D.lodState's lines as they stood but its first, which asked D.blurInfo (P1 step
+ * 5).
+ */
+export function lodStateOf(bi, drew) {
+  const path = drew.renderPath || '2d';
+  const reprojected = path === 'reproj';
+  let drsScale = Number.isFinite(bi.drsScale) && bi.drsScale > 0 ? bi.drsScale : 1.0;
+  if (path === '2d-blur' || path === '2d') {
+    drsScale = Math.min(drsScale, Number.isFinite(drew.patScale) && drew.patScale > 0 ? drew.patScale : 1.0);
+  }
+  let ppt = +(1 / Math.max(0.1, drsScale)).toFixed(3);
+  if (path === 'sphere-gl' && Number.isFinite(bi.ppt) && bi.ppt > 0) {
+    ppt = +bi.ppt.toFixed(3);
+  } else if (path === 'domain-gl') {
+    if (Number.isFinite(bi.ppt) && bi.ppt > 0) {
+      ppt = +Math.max(bi.ppt, 1 / Math.max(0.1, drsScale)).toFixed(3);
+    } else if (Number.isFinite(bi.atlasPpt) && bi.atlasPpt > 0) {
+      ppt = +Math.max(1 / bi.atlasPpt, 1 / Math.max(0.1, drsScale)).toFixed(3);
+    }
+  }
+  const scale = +Math.min(1, Math.max(0.05, Math.min(drsScale, ppt > 1 ? 1 / ppt : 1))).toFixed(3);
+  const domainStretched = path === 'domain-gl' && ppt > 1.15;
+  const sphereStretched = path === 'sphere-gl' && ppt > 1.15;
+  // The domain painter bakes the original curves once. A speed hint
+  // alone changes neither its sampling nor the resolution of its target.
+  const drsActive = drsScale < 0.985 || (path !== 'domain-gl' && (drew.drsTier > 0 || drew.lod >= 0.25));
+  const poolReduced = (path === '2d-blur' || path === '2d') && drew.patScale < 0.985;
+  const causes = [];
+  if (drsActive && !poolReduced) causes.push('drs');
+  if (poolReduced) causes.push('2d-pool');
+  const coarseCollar = drew.coarseCollar || (path !== 'domain-gl' && drew.lod >= 0.25);
+  if (coarseCollar) causes.push('coarse-collar');
+  if (domainStretched) causes.push('domain-stretch');
+  if (sphereStretched) causes.push('sphere-tex');
+  if (reprojected) causes.push('reproj');
+  const reduced = causes.length > 0;
+  return {
+    reduced,
+    scale,
+    ppt,
+    drsTier: drew.drsTier | 0,
+    coarseCollar,
+    domainStretched,
+    reprojected,
+    renderPath: path,
+    source: reduced ? causes.join(',') : 'full',
   };
 }

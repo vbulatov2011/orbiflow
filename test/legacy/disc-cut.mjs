@@ -2,8 +2,9 @@
 // them at BASE (791c7f8, the spec's: docs/reports/refactor/design/spec-painters.md, section 3), each block between its
 // marks cut by `node tools/lib/plan-proof.mjs cut src/disc.js:<lines> --base 791c7f8` and never edited by hand, inside a
 // function of the names the lines leave free. The twins set them against what the lane made of them:
-// test/disc-uhp-collar.test.js (step 2, seam f), test/pane-report.test.js (step 4, the lets' first values). The same
-// text stands at aa7e4bf, the lane's base (test/disc-uhp-collar.test.js sets git's two texts side by side).
+// test/disc-uhp-collar.test.js (step 2, seam f), test/pane-report.test.js (step 4, the lets' first values; step 5,
+// D.blurInfo and D.lodState). The same text stands at aa7e4bf, the lane's base (test/disc-uhp-collar.test.js sets
+// git's two texts side by side).
 
 import { apply, mdot } from '../../src/hyp.js';
 
@@ -13,12 +14,16 @@ export const BASE = '791c7f8';
 export const CUTS = Object.freeze({
   seamF: { from: 'src/disc.js:883-946' },
   drewAtFirst: { from: 'src/disc.js:70,73-78,87-88,442-443,456,462' },
+  blurInfoOld: { from: 'src/disc.js:1210-1213' },
+  lodStateOld: { from: 'src/disc.js:1215-1260' },
 });
 /** The same lines at the lane's base, aa7e4bf: the lines P1 moved (the test sets git's two texts side by side). */
 export const AT_LANE_BASE = Object.freeze({
   commit: 'aa7e4bf',
   seamF: 'src/disc.js:887-950',
   drewAtFirst: 'src/disc.js:70,73-78,86-87,449-450,463,469',
+  blurInfoOld: 'src/disc.js:1204-1207',
+  lodStateOld: 'src/disc.js:1209-1254',
 });
 
 /**
@@ -124,4 +129,76 @@ export function drewAtFirst() {
   let commaStats = { round: 0, plain: 0, sizes: [], maxSpanFrac: 0 };
   //>>>
   return { renderPath: lastRenderPath, patScale: lastPatScale, usedRimOnly: lastUsedRimOnly, unblurredMarks: lastUnblurredMarks, lod: lastLod, drsTier: lastDrsTier, coarseCollar: lastCoarseCollar, domainOpts: lastDomainOpts, domainInfo: lastDomainInfo, markStats, pendingMarkStats, shownRef, commaStats };
+}
+
+/**
+ * D.blurInfo as the disc had it, asked once: made of the folding pass's last answer (`lastDomainInfo`), whether the
+ * globe's marks were drawn sharp over its shutter (`lastUnblurredMarks`), and chain-gl (a stand-in the twin hands).
+ */
+export function blurInfoOld({ lastDomainInfo, lastUnblurredMarks, chainGL }) {
+  const D = {};
+  //<<< src/disc.js:1210-1213
+  D.blurInfo = () => {
+    const base = lastDomainInfo || (chainGL && chainGL.isActive && chainGL.isActive() && chainGL.blurInfo ? chainGL.blurInfo() : { blurActive: false, blurTaps: 0, blurPasses: 0, drewCones: false, drsScale: 1.0, pxPerCss: 0 });
+    return lastUnblurredMarks ? { ...base, unblurredMarks: true } : base;
+  };
+  //>>>
+  return D.blurInfo();
+}
+
+/**
+ * D.lodState as the disc had it, asked once: of what D.blurInfo answers (`blurInfo`, the twin's stand-in, asked
+ * through D as the disc asked it) and the five lets it reads.
+ */
+export function lodStateOld({ blurInfo, lastRenderPath, lastPatScale, lastDrsTier, lastLod, lastCoarseCollar }) {
+  const D = { blurInfo };
+  //<<< src/disc.js:1215-1260
+  D.lodState = () => {
+    const bi = D.blurInfo() || {};
+    const path = lastRenderPath || '2d';
+    const reprojected = path === 'reproj';
+    let drsScale = Number.isFinite(bi.drsScale) && bi.drsScale > 0 ? bi.drsScale : 1.0;
+    if (path === '2d-blur' || path === '2d') {
+      drsScale = Math.min(drsScale, Number.isFinite(lastPatScale) && lastPatScale > 0 ? lastPatScale : 1.0);
+    }
+    let ppt = +(1 / Math.max(0.1, drsScale)).toFixed(3);
+    if (path === 'sphere-gl' && Number.isFinite(bi.ppt) && bi.ppt > 0) {
+      ppt = +bi.ppt.toFixed(3);
+    } else if (path === 'domain-gl') {
+      if (Number.isFinite(bi.ppt) && bi.ppt > 0) {
+        ppt = +Math.max(bi.ppt, 1 / Math.max(0.1, drsScale)).toFixed(3);
+      } else if (Number.isFinite(bi.atlasPpt) && bi.atlasPpt > 0) {
+        ppt = +Math.max(1 / bi.atlasPpt, 1 / Math.max(0.1, drsScale)).toFixed(3);
+      }
+    }
+    const scale = +Math.min(1, Math.max(0.05, Math.min(drsScale, ppt > 1 ? 1 / ppt : 1))).toFixed(3);
+    const domainStretched = path === 'domain-gl' && ppt > 1.15;
+    const sphereStretched = path === 'sphere-gl' && ppt > 1.15;
+    // The domain painter bakes the original curves once. A speed hint
+    // alone changes neither its sampling nor the resolution of its target.
+    const drsActive = drsScale < 0.985 || (path !== 'domain-gl' && (lastDrsTier > 0 || lastLod >= 0.25));
+    const poolReduced = (path === '2d-blur' || path === '2d') && lastPatScale < 0.985;
+    const causes = [];
+    if (drsActive && !poolReduced) causes.push('drs');
+    if (poolReduced) causes.push('2d-pool');
+    const coarseCollar = lastCoarseCollar || (path !== 'domain-gl' && lastLod >= 0.25);
+    if (coarseCollar) causes.push('coarse-collar');
+    if (domainStretched) causes.push('domain-stretch');
+    if (sphereStretched) causes.push('sphere-tex');
+    if (reprojected) causes.push('reproj');
+    const reduced = causes.length > 0;
+    return {
+      reduced,
+      scale,
+      ppt,
+      drsTier: lastDrsTier | 0,
+      coarseCollar,
+      domainStretched,
+      reprojected,
+      renderPath: path,
+      source: reduced ? causes.join(',') : 'full',
+    };
+  };
+  //>>>
+  return D.lodState();
 }
