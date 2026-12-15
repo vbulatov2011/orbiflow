@@ -241,6 +241,57 @@ test('replay checks each selected end and never invents a cut from an old button
   assert.equal((await run([select('1', '0')])).status, 'unsupported');
 });
 
+test('motion observations cover the trace only and close even after a failed snapshot', async () => {
+  let t = 0, paused = false, fail = false;
+  const calls = [];
+  const observed = { panDrift: { samples: 3 }, jetMotion: { frames: 6 }, sceneAlerts: [] };
+  const runner = createReproRunner({
+    now: () => t, requestAnimationFrame: cb => cb(t += 16),
+    setTimeout: (cb, ms) => { t += ms; cb(); },
+    skipLog: { beginReplay() { paused = true; } },
+    resetMetrics() { calls.push(['reset', t]); },
+    getSync: () => ({ frames: t < 600 ? 6 : 42, skips: 1, stood: { hz: 60, ms: 100, by: [1, 4, 1, 0, 0] } }),
+    getLatency: () => ({ n: 5, fps: t < 600 ? 60 : 30, recentFps: 20,
+      drawGap: { stream: 'pattern', dt: 44, targetBeatMs: 1000 / 60 } }),
+    beginMotionReplay() {
+      assert.ok(paused);
+      calls.push(['begin', t]);
+      return {
+        detach() { calls.push(['detach', t]); },
+        snapshot() {
+          calls.push(['snapshot', t]);
+          if (fail) throw new Error('missing context');
+          return observed;
+        },
+        close() { calls.push(['close', t]); },
+      };
+    },
+  });
+  const run = () => runner.run(ep, { mount: false, settleAfterMs: 600 });
+  const first = await run();
+  assert.equal(first.status, 'done');
+  assert.deepEqual(calls, [['reset', 32], ['begin', 32], ['detach', t - 600], ['snapshot', t], ['close', t]]);
+  assert.ok(calls[2][1] >= 132);
+  assert.equal(first.replayedFrames, 6);
+  assert.equal(first.replay.drawIntervals, 5);
+  assert.equal(first.replay.fps, 60);
+  assert.equal(first.replay.fpsMotion, 50);
+  assert.deepEqual(first.replay.drawGap, { source: 'pattern', durationMs: 44, thresh: 33.33 });
+  const result = recordingResult(ep, { ...first, hostLoad: { highCpu: false, headless: true } });
+  assert.deepEqual(result.timingCautions, ['headless-replay']);
+  assert.match(formatReproReport(1, 1, ep, result), /Motion rate from picture holds · recorded unknown · replay 50 fps/);
+  for (const [name, value] of Object.entries(observed)) {
+    assert.deepEqual(first.replay[name], value);
+    assert.equal(first.original[name], undefined);
+  }
+  fail = true;
+  assert.equal((await run()).status, 'error');
+  assert.deepEqual(calls.slice(5).map(([op]) => op), ['reset', 'begin', 'detach', 'snapshot', 'close']);
+  const empty = await replay(ep);
+  assert.equal(empty.replay.fps, null);
+  assert.match(formatReproReport(1, 1, ep, empty), /Replay:.*unknown fps/);
+});
+
 test('zero-skip replay reports visual observations separately from unmeasured or trimmed evidence', async () => {
   let t = 0, n = 0;
   const runner = createReproRunner({

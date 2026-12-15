@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatHostLoad, startHostLoad } from '../tools/lib/host-load.mjs';
-import { formatReproReport, sanitizeEpisodeFixture } from '../tools/repro-episode.mjs';
+import { formatReproReport, recordingResult, sanitizeEpisodeFixture } from '../tools/repro-episode.mjs';
 import { PLAN_MARKER, SECTION_MARKER, RUN_MARKER, parseRun, compare } from '../tools/lib/ratchet.mjs';
 
 function core(user, idle, sys = 0, nice = 0, irq = 0) {
@@ -82,6 +82,56 @@ test('replay measurements never stand in for missing original pan or wheel histo
   assert.match(formatReproReport(1, 1, e, r), /cannot recover their direction changes/);
   e.diagnostics = { panDrift: { samples: 4, maxErrorPx: 3.75 } };
   assert.match(formatReproReport(1, 1, e, r), /recorded 3.75 CSS px peak in 4 steps · replay 0/);
+});
+
+const motion = {
+  v: 1, solver: 'flat', frames: 20, wallMs: 400, clockFrames: 20, clockMs: 400, simMs: 200, steps: 10,
+  childFrames: 0, childSteps: 0, childClockMs: 0, childSimMs: 0, fixedFrames: 20, pairs: 2,
+  unmatchedPairs: 0, patches: 4, observedMs: 200, travelPx: 6,
+  picturePairs: 16, pictureHeld: 8, pictureMaxRun: 5, pictureUnclear: 0, pictureMs: 320,
+  pictureFixedPairs: 16, pictureFixedHeld: 8, pictureFixedMs: 320,
+  pictureDeltaRuns: 1, pictureDeltaMedian: 1, pictureDeltaPeak: 10,
+};
+
+test('CLI and JSON keep the Jets scene, solver and draw gaps separate for each machine', () => {
+  const longest = { source: 'pattern', durationMs: 68, thresh: 33.33 };
+  const ep = { diagnostics: { jetMotion: { ...motion, extra: 'private' } }, anomalies: [
+    { kind: 'sampled-scene-repeat' }, { kind: 'sampled-scene-repeat' }, { kind: 'other' },
+    { kind: 'draw-gap', ...longest, score: 68 }, { kind: 'draw-gap', source: 'pane', durationMs: 41, thresh: 33 },
+  ] };
+  const replay = { jetMotion: { ...motion, simMs: 400, travelPx: 0 }, sceneAlerts: ['sampled-scene-pulse'],
+    drawGap: { source: 'surface', durationMs: 38, thresh: 17 } };
+  const run = { original: { skips: 0 }, replay, parity: 'full', hostLoad: measure() };
+  const json = JSON.parse(JSON.stringify(recordingResult(ep, run)));
+  assert.deepEqual(json.original, { skips: 0, jetMotion: motion, sceneAlerts: ['sampled-scene-repeat'], drawGap: longest });
+  assert.deepEqual(json.replay, replay);
+  assert.equal(json.parity, 'full');
+  assert.deepEqual(json.timingCautions, ['replay-host-busy', 'headless-replay']);
+  const report = formatReproReport(1, 1, ep, json);
+  assert.match(report, /Recorded Jets motion .*0\.5 simulated s\/s.*30 CSS px\/s.*8\/16 held.*10 peak.*scene alerts sampled-scene-repeat/);
+  assert.match(report, /Replay Jets motion .*1 simulated s\/s.*dye 0 CSS px\/s.*scene alerts sampled-scene-pulse/);
+  assert.match(report, /Longest draw gap · recorded pattern 68 ms .*33\.33 ms.*replay surface 38 ms .*17 ms/);
+  assert.deepEqual(sanitizeEpisodeFixture(ep).diagnostics.jetMotion, motion);
+});
+
+test('legacy bundles and missing motion never turn retained samples or replay results into recorded alerts', () => {
+  const old = { status: 'done', replay: { intervalWorstMs: 200 } };
+  for (const ep of [{ jetMotion: motion }, { diagnostics: { jetMotion: motion }, anomalies: [] }]) {
+    assert.deepEqual(recordingResult(ep, old).original, { jetMotion: motion });
+    const report = formatReproReport(1, 1, ep, old);
+    assert.match(report, /Recorded Jets motion .*scene alerts unknown/);
+    assert.match(report, /Replay Jets motion · unknown · scene alerts unknown/);
+    assert.doesNotMatch(report, /sampled-scene|Longest draw gap/);
+  }
+  const measured = { original: { sceneAlerts: ['sampled-scene-repeat'] }, replay: { jetMotion: motion, sceneAlerts: [] } };
+  const report = formatReproReport(1, 1, { print: 'fluid' }, measured);
+  assert.match(report, /Recorded Jets motion · unknown · scene alerts unknown/);
+  assert.match(report, /Replay Jets motion .*scene alerts none/);
+  const ep = { jetMotion: { ...motion, v: 2 }, anomalies: [{ kind: 'sampled-scene-pulse' }] };
+  const bad = { replay: { jetMotion: { ...motion, solver: 'private' }, sceneAlerts: ['private'],
+    drawGap: { source: 'private', durationMs: 75, thresh: 40 } } };
+  assert.deepEqual(recordingResult(ep, bad), { original: { sceneAlerts: ['sampled-scene-pulse'] }, replay: {} });
+  assert.match(formatReproReport(1, 1, ep, bad), /Recorded Jets motion · unknown · scene alerts sampled-scene-pulse/);
 });
 
 test('reports separate recorded browser pressure and lag from CPU use on the replay host', () => {

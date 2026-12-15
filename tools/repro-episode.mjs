@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 import { formatHostLoad, startHostLoad } from './lib/host-load.mjs';
 import { cpuPressureCode, sanitizeLoadContext } from '../collector/src/load-context.js';
+import { jetMotionSummary, sanitizeJetMotion } from '../collector/src/jet-motion.js';
 import { sanitizeSurfaceView, sanitizeTransportTrim } from '../collector/src/stats-ingest.js';
 import { replayParity, visualReadings } from '../src/repro.js';
 import { usesClockCopies } from '../src/motifs.js';
@@ -40,6 +41,7 @@ export function sanitizeEpisodeFixture(ep) {
     for (const [k, v] of Object.entries(val)) {
       if (PII_KEYS.has(k.toLowerCase().replace(/[-_ ]/g, ''))) continue;
       if (k === 'transportTrim') out[k] = sanitizeTransportTrim(v);
+      else if (k === 'jetMotion') out[k] = sanitizeJetMotion(v);
       else out[k] = k === 'loadContext' ? sanitizeLoadContext(v) : scrub(v, depth + 1);
     }
     return out;
@@ -152,15 +154,53 @@ function recordedLoadLine(load) {
   return `Recorded browser · ${fields.join(' · ')}`;
 }
 
+// The retained anomalies are a sample. Neither a high peak nor a long
+// interval in the summary establishes that a detector fired.
+function motionEvidence(jetMotion, kinds, gaps) {
+  const evidence = jetMotion ? { jetMotion } : {};
+  const alerts = kinds.filter(k => k === 'sampled-scene-repeat' || k === 'sampled-scene-pulse');
+  if (alerts.length) evidence.sceneAlerts = [...new Set(alerts)];
+  for (const gap of gaps) {
+    const { source, durationMs, thresh } = gap;
+    if (['pattern', 'surface', 'pane'].includes(source) && Number.isFinite(durationMs) &&
+        durationMs > (evidence.drawGap?.durationMs ?? 0) && Number.isFinite(thresh) && thresh > 0) {
+      evidence.drawGap = { source, durationMs, thresh };
+    }
+  }
+  return evidence;
+}
+
+function hasMotionFields(data) {
+  return data && typeof data === 'object' && ('jetMotion' in data || 'sceneAlerts' in data || 'drawGap' in data);
+}
+
 // Older bundles may say "full" even when only a subset was recorded.
 export function recordingResult(ep, result) {
   const trim = sanitizeTransportTrim(ep?.diagnostics?.transportTrim) ?? sanitizeTransportTrim(ep?.transportTrim);
-  const out = trim ? { ...result, ...replayParity(result, trim), transportTrim: trim } : result;
+  let out = trim ? { ...result, ...replayParity(result, trim), transportTrim: trim } : result;
+  // Recover the original even when replaying against a pre-meter bundle.
+  const events = Array.isArray(ep?.anomalies) ? ep.anomalies : [];
+  const recorded = motionEvidence(sanitizeJetMotion(ep?.diagnostics?.jetMotion) ?? sanitizeJetMotion(ep?.jetMotion),
+    events.map(e => e?.kind), events.filter(e => e?.kind === 'draw-gap'));
+  if (Object.keys(recorded).length || hasMotionFields(out?.original)) {
+    const { jetMotion, sceneAlerts, drawGap, ...other } = out?.original ?? {};
+    out = { ...out, original: { ...other, ...recorded } };
+  }
+  const r = out?.replay;
+  if (hasMotionFields(r)) {
+    const { jetMotion, sceneAlerts, drawGap, ...other } = r;
+    const observed = motionEvidence(sanitizeJetMotion(jetMotion), Array.isArray(sceneAlerts) ? sceneAlerts : [],
+      drawGap ? [drawGap] : []);
+    // Only the replay runner can explicitly report a measured empty list.
+    if (Array.isArray(sceneAlerts) && !sceneAlerts.length) observed.sceneAlerts = [];
+    out = { ...out, replay: { ...other, ...observed } };
+  }
   // Completing every input does not establish that the two timing samples
   // were comparable. Keep the two machines distinct, including in JSON.
   const timingCautions = [];
   if (cpuPressureCode(ep?.diagnostics?.loadContext) === 2) timingCautions.push('recorded-cpu-pressure');
   if (result?.hostLoad?.highCpu === true) timingCautions.push('replay-host-busy');
+  if (result?.hostLoad?.headless === true) timingCautions.push('headless-replay');
   return timingCautions.length ? { ...out, timingCautions } : out;
 }
 
@@ -202,8 +242,22 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
   const repDur = res?.replayedDurationMs ?? null;
   const origFrames = res?.recordedFrames ?? o.frames ?? ep?.frames ?? 0;
   const repFrames = res?.replayedFrames ?? r.frames ?? 0;
-  lines.push(`Original: ${o.skips ?? 0} skips in ${origFrames} frames${origDur != null ? ` (${origDur} ms)` : ''} | ${o.fps ?? 0} fps @ ${o.hz ?? 0} Hz | handover ${o.handoverUsualMs ?? 0}/${o.handoverMaxMs ?? 0} ms | work ${o.frameWorkMaxMs ?? 0} ms | shownLate ${o.maxShownLateMs ?? 0} ms`);
-  lines.push(`Replay:   ${r.skips ?? 0} skips${Number.isFinite(r.skipRuns) ? ` (${r.skipRuns} by the count of the builds before Sat 12 Dec 2026)` : ''} in ${repFrames} frames${repDur != null ? ` (${repDur} ms)` : ''} | ${r.fps ?? 0} fps @ ${r.hz ?? 0} Hz | handover ${r.handoverUsualMs ?? 0}/${r.handoverMaxMs ?? 0} ms | work ${r.frameWorkMaxMs ?? 0} ms | int p95/worst ${r.intervalP95Ms ?? 0}/${r.intervalWorstMs ?? 0} ms`);
+  const motionRate = v => Number.isFinite(v) ? v + ' fps' : 'unknown';
+  lines.push(`Original: ${o.skips ?? 0} skips in ${origFrames} frames${origDur != null ? ` (${origDur} ms)` : ''} | ${o.fps > 0 ? o.fps : 'unknown'} fps @ ${o.hz > 0 ? o.hz : 'unknown'} Hz | handover ${o.handoverUsualMs ?? 0}/${o.handoverMaxMs ?? 0} ms | work ${o.frameWorkMaxMs ?? 0} ms | shownLate ${o.maxShownLateMs ?? 0} ms`);
+  lines.push(`Replay:   ${r.skips ?? 0} skips${Number.isFinite(r.skipRuns) ? ` (${r.skipRuns} by the count of the builds before Sat 12 Dec 2026)` : ''} in ${repFrames} frames${repDur != null ? ` (${repDur} ms)` : ''} | ${r.fps > 0 ? r.fps : 'unknown'} fps @ ${r.hz > 0 ? r.hz : 'unknown'} Hz | handover ${r.handoverUsualMs ?? 0}/${r.handoverMaxMs ?? 0} ms | work ${r.frameWorkMaxMs ?? 0} ms | int p95/worst ${r.intervalP95Ms ?? 0}/${r.intervalWorstMs ?? 0} ms`);
+  if (Number.isFinite(o.fpsMotion ?? ep?.fpsMotion) || Number.isFinite(r.fpsMotion)) {
+    lines.push(`Motion rate from picture holds · recorded ${motionRate(o.fpsMotion ?? ep?.fpsMotion)} · replay ${motionRate(r.fpsMotion)}. The frame rates above measure draw intervals.`);
+  }
+  if (o.jetMotion || r.jetMotion || o.sceneAlerts || r.sceneAlerts || ['jets', 'fluid'].includes(ep?.print ?? o.print)) {
+    for (const [label, data] of [['Recorded', o], ['Replay', r]]) {
+      const alerts = data.sceneAlerts ? data.sceneAlerts.join(', ') || 'none' : 'unknown';
+      lines.push(`${label} Jets motion · ${jetMotionSummary(data.jetMotion) || 'unknown'} · scene alerts ${alerts}`);
+    }
+  }
+  if (o.drawGap || r.drawGap) {
+    const describe = gap => gap ? `${gap.source} ${gap.durationMs} ms (threshold ${gap.thresh} ms)` : 'unknown';
+    lines.push(`Longest draw gap · recorded ${describe(o.drawGap)} · replay ${describe(r.drawGap)}`);
+  }
   const originalVisual = o.visual || visualReadings(ep).visual;
   if (originalVisual || r.visual) {
     for (const [label, data] of [['Recorded', originalVisual], ['Replay', r.visual]]) {
@@ -223,7 +277,7 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
     }
   }
   if (res?.hostLoad) lines.push(`Replay host · ${formatHostLoad(res.hostLoad)}`);
-  if (res?.timingCautions?.length) lines.push(`Timing uncertain · ${res.timingCautions.join(', ')}. Repeat under lower load before attributing a slowdown. Retain visual evidence.`);
+  if (res?.timingCautions?.length) lines.push(`Timing uncertain · ${res.timingCautions.join(', ')}. Check on the original screen under low load before attributing a slowdown. Retain visual evidence.`);
   if (res?.status === 'unsupported') {
     lines.push(`UNSUPPORTED: missingOp=${res.missingOp || '?'} (${(res.unsupportedOps || []).join(', ')}) — evidence gap, does NOT pass`);
   }

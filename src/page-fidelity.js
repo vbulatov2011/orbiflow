@@ -240,16 +240,33 @@ export function createPageFidelity(deps) {
   } = meter;
   const panDrift = createPanDrift({ emit: (kind, evidence) => fidelity.recordAnomaly(kind, evidence) });
   const jetMotion = createJetMotion({ emit: (kind, evidence) => fidelity.recordAnomaly(kind, { ...evidence, cooldownMs: 0 }) });
-  // Replays pause the logger. Measure them separately and never send
-  // their camera faults to the live anomaly or episode streams.
-  let replayPan = null;
-  function beginPanReplay() {
+  // Replays pause uploads. Keep measuring locally without mixing replay
+  // observations into either the live anomaly stream or the next run.
+  let replayMotion = null;
+  function beginMotionReplay() {
     if (!skipLog?.isPaused()) return null;
-    const meter = createPanDrift({ emit: () => true });
-    replayPan = meter;
+    jetMotion.reset();
+    const alerts = [];
+    const pan = createPanDrift({ emit: () => true });
+    const jets = createJetMotion({ emit: kind => alerts.push(kind) });
+    replayMotion = { pan, jets };
+    function detach() {
+      if (replayMotion?.jets === jets) replayMotion = null;
+    }
     return {
-      snapshot: meter.snapshot,
-      close() { if (replayPan === meter) replayPan = null; },
+      detach,
+      snapshot() {
+        const drift = pan.snapshot(), motion = jets.snapshot();
+        return {
+          ...(drift && { panDrift: drift }),
+          ...(motion && { jetMotion: motion }),
+          ...(motion?.picturePairs > 0 && { sceneAlerts: alerts.slice() }),
+        };
+      },
+      close() {
+        detach();
+        jets.reset(); // Ignore readbacks still pending after settling.
+      },
     };
   }
 
@@ -791,9 +808,9 @@ export function createPageFidelity(deps) {
     // A running dye solver supplies the scene in both Jets and Fluid.
     // Waves shares the loop but has no advected dye.
     const isWavesNow = isFluidNow && !!fluid.isWaves?.();
-    const trackJets = isFluidNow && !isWavesNow && fstate.fluidRunning &&
-      !playCtrl.isPrintPaused?.() && skipLog && !skipLog.isPaused();
-    if (!trackJets) jetMotion.interrupt();
+    const jets = replayMotion?.jets || (skipLog && !skipLog.isPaused() ? jetMotion : null);
+    const trackJets = jets && isFluidNow && !isWavesNow && fstate.fluidRunning && !playCtrl.isPrintPaused?.();
+    if (!trackJets) jets?.interrupt();
     if (isFluidNow) {
       if (!isWavesNow) ensureFidelityGlAttached(fluid);
       if (gpuMFrame) noteGpuMetrics(gpuMFrame, t);
@@ -819,10 +836,10 @@ export function createPageFidelity(deps) {
           !fstate.fluidShutNow && !blurNow && !dimensionsChanged && !hadQualityTransition && !paintMode() &&
           !holdingNow && !glide && !disc.moving() && !wheelActiveNow && stepPxCombined < 0.01;
         const solver = m.kind === 'S' ? 'sphere' : m.kind === 'H' ? 'hyperbolic' : 'flat';
-        const sample = jetMotion.frame(t, solver, fixed, box?.width, box?.height,
+        const sample = jets.frame(t, solver, fixed, box?.width, box?.height,
           !!fm?.childActive && fm.childBlend > 0, fluid.getStepClock?.());
         if (sample && fidelity.sampleDye(sceneTex, fm.wPx, fm.hPx, sample)) scheduleFidelityReadback();
-        const picture = jetMotion.picture(t, fixed, sceneTex && fm.wPx, sceneTex && fm.hPx);
+        const picture = jets.picture(t, fixed, sceneTex && fm.wPx, sceneTex && fm.hPx);
         if (picture && fidelity.sampleDye(sceneTex, fm.wPx, fm.hPx, picture)) scheduleFidelityReadback();
       }
       if (sceneTex && fm?.wPx > 0 && fm?.hPx > 0 && camMotion) {
@@ -1007,7 +1024,13 @@ export function createPageFidelity(deps) {
       getSyncWindowMax: (since, opts) => syncMon.windowMax(since, opts),
       getPresentation: syncMon.getPresentation, resetPresentation: syncMon.resetPresentation,
       getLatency: () => latencyMeter.stats(),
-      getEpisodeLatency: (opts) => latencyMeter.episodeStats(opts),
+      getEpisodeLatency(opts) {
+        if (!replayMotion) return latencyMeter.episodeStats(opts);
+        // The paused logger can still flush locally. The trace owns the
+        // counters until it ends, even across normal episode boundaries.
+        if (opts?.reset && opts.endView) latencyMeter.breakStreak();
+        return null;
+      },
       getPerfStages: () => perf.summary(180).stages,
       getFidelity: () => fidelity.get({ episode: true }), resetFidelityWindow: () => fidelity.resetReportWindow(),
       getGhostWindowMax: (since, opts) => fidelity.ghostWindowMax(since, opts),
@@ -1143,8 +1166,8 @@ export function createPageFidelity(deps) {
 
   return {
     meter, governor, holdTier, syncLateGlDevice, activeGpuMetrics, sampleNonFluidFidelity, afterFrameFidelity, initTelemetry,
-    getSkipLog: () => skipLog, getIdleSleepCtrl: () => idleSleepCtrl, beginPanReplay,
-    getPanDrift: () => replayPan || (skipLog && !skipLog.isPaused() ? panDrift : null),
+    getSkipLog: () => skipLog, getIdleSleepCtrl: () => idleSleepCtrl, beginMotionReplay,
+    getPanDrift: () => replayMotion?.pan || (skipLog && !skipLog.isPaused() ? panDrift : null),
     getLastActiveAt: () => lastActiveAt, getIdleTicks: () => idleTicks,
     clearPatternStreak: () => { lastActiveAt = 0; idleTicks = 0; },
     notePatternIdleTick: (t) => { idleTicks++; syncMon.idle(t); },

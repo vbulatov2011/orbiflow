@@ -14634,6 +14634,101 @@ Nightly device runs need renewed approval for the daily library changes.
 **Waiting for his look** on the M4 iPad in [Chrome while scrolling](https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&v=-0.7178879_-0.1140731_0.6475595_0.2286722&eye=-0.445_-0.078_0.683_0.215),
 [Chrome while spinning](https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&v=-0.0600274_0.6366264_-0.0333466_0.7681091&z=1.261&eye=-0.445_-0.078_0.683_0.215&rate=16) and [Safari](https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&v=0.1498782_0.9097328_-0.1258369_0.3661801&z=1.261&eye=-0.445_-0.078_0.683_0.215&rate=16).
 
+## Thu 3 Dec 2026, 22:23, spoken · n-1203-222338 · Hub #204 · One rate and skip count
+
+> Make sure I'm getting 59 frames per second often. I want this measurement to reflect the amount of skips. So for instance, if there's no skips at 60 frames per second, it should show at 60 frames per second
+
+**Telemetry:** no episode within 4 minutes of the note. The page was not open on a device that reports, or he spoke
+away from it.
+(`https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1796365418000&padSec=240&compact=1&limit=200`)
+
+**The class.** The rate at the top and the lost pictures in the same second, across refresh rates,
+draw clocks, presentation feedback, deliberate rests and pauses. See also Fri 11 Dec at 21:52
+and Sat 12 Dec at 08:30 above.
+
+**Tue 15 Dec.** The board still pointed to the old meter branch. The picture account shipped
+in `8d8a255`, with follow-up work in `9e61abe` and `ebfd8f8`. The collector patch `13a8b1a6` on
+`wf/meter-main` already has an equivalent on main. Reapplying the branch would risk losing
+later corrections. Both hosts served build `14b36e7` with this account. One interval histogram
+feeds the displayed rate and lost-picture count. A draw rate measured on the animation clock
+can differ. The replay report now labels that distinction too.
+
+- Principle 0. Checked the class on shared code, including 50, 60 and 120 Hz and native and paced motion.
+- Principle 1. Reused all 16 controlled one-account browser checks from #197, including Chrome and WebKit timing models, Clocks, Jets, Scrolls, Surface and idle.
+- Principle 10. At a target of 60, zero, one and seven missing pictures gave 60, 59 and 53 respectively. Rechecked the account and sync monitor units and the collector's old/new record test.
+- Principle 11. The note names no device. No historic recording or new physical-device comparison was available.
+
+**Waiting for his look** in the [Clocks view linked by the board](https://yaroslavvb.github.io/orbiflow/#k=3*2&print=clocks&marks=0&v=0.6102251_-0.706289_-0.0156344_0.3585201&eye=-0.419_0.342_1.305_-0.84).
+
+## Mon 7 Dec 2026, 10:13, spoken · n-1207-101324 · Hub #205 · A running picture on oooo
+
+> I'm looking at OOOO on my M5 right now, and I'm seeing noticeable jerks. However, the telemetry line does not reflect it, so the telemetry should be improved to register these kind of, these kind of jerks.
+
+**Telemetry**, 10:09 to 10:17 (44 episodes):
+
+- macOS 26 · Chrome 159 · M5 Max, build `ac1f7bc4@20261207-1705` (the Fenchel–Nielsen page, or a build made
+  elsewhere), on GitHub Pages: `2*∞` · jets · ring, zoom 1, picture 1596x1596; 19 episodes, 25 skips, 9 pops, 58.1
+  fps@60Hz, i95=17.6/iWorst=33.4ms, workMax=21.2ms, hoMax=20.8ms, slowFrames=23; drag, wheel
+- macOS 26 · Chrome 159 · M5 Max, build `ac1f7bc4@20261207-1705` (the Fenchel–Nielsen page, or a build made
+  elsewhere), on GitHub Pages: `*642` · jets · disc, zoom 1 to 5.53, picture 1596x1596; 12 episodes, 27 skips, 6
+  pops, 59.9 fps@60Hz, i95=17.6/iWorst=216.6ms, workMax=15.6ms, hoMax=15.3ms, slowFrames=27; drag, zoom
+- Pixel 9 Pro XL · Chrome 158 · Mali-G715, build `ac1f7bc4@20261207-1705` (the Fenchel–Nielsen page, or a build made
+  elsewhere), on GitHub Pages: `24∞` · jets · uhp, zoom 1, picture 852x852; 8 episodes, 22 skips, 12 pops, blurry,
+  60 fps@120Hz(d1), i95=16.8/iWorst=25ms, workMax=18.5ms, hoMax=17.8ms, slowFrames=29; play
+- macOS 26 · Chrome 159 · M5 Max, build `ac1f7bc4@20261207-1705` (the Fenchel–Nielsen page, or a build made
+  elsewhere), on GitHub Pages: `oooo` · jets · disc, zoom 1, picture 1596x1596; 2 episodes, 2 skips, 0 pops, 60
+  fps@60Hz, i95=17.4/iWorst=33.3ms, workMax=18.1ms, hoMax=17.7ms, slowFrames=3
+- macOS 26 · Chrome 159 · M5 Max, build `ac1f7bc4@20261207-1705` (the Fenchel–Nielsen page, or a build made
+  elsewhere), on GitHub Pages: `22∞` · jets · ring, zoom 1, picture 1596x1596; 2 episodes, 1 skip, 0 pops, 60
+  fps@60Hz, i95=17.6/iWorst=17.7ms, workMax=16.4ms, hoMax=16.1ms, slowFrames=2
+- Pixel 6 Pro · Chrome 158 · Mali-G78, build `ac1f7bc4@20261207-1705` (the Fenchel–Nielsen page, or a build made
+  elsewhere), on GitHub Pages: `3333` · jets · disc, zoom 1, picture 779x779; 1 episode, 7 skips, 0 pops, soft, 60.1
+  fps@60Hz, i95=16.7/iWorst=216.2ms, workMax=25.41ms, hoMax=15.43ms, slowFrames=24
+- nearest to the note: episode 2018 on macOS 26 · Chrome 159 · M5 Max, ended 10:13:00, `2*∞` · jets · ring, 1 skip
+  and 0 pops in 325 frames, 60 fps@60Hz, i95=16.8/iWorst=17.6ms, workMax=15.3ms, hoMax=15.1ms, slowFrames=1. His
+  view: https://yaroslavvb.github.io/orbiflow/#k=2*i&print=jets&v=59.2113604_0_0 . Replay: `node
+  tools/repro-episode.mjs 2018`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1796667204000&padSec=240&compact=1&limit=200`
+
+**Which view.** The nearest ending above is the wrong surface. His oooo was Jets, disc at
+zoom 1, on the M5. Episode 2021 ended at 10:13:13 with 2 skips in 247 frames. Episode 2022
+covers his words, with 2,151 frames over 35,861 ms, 60.1 fps, 17.7 ms worst interval and no
+skips, pops or input steps. It predates the solver clock and sampled scene. Replay with
+`node tools/repro-episode.mjs 2022`. No conclusion about missed frames can be drawn from
+the missing samples or the zero skip count.
+
+**The class.** A continuous scene can stop changing while draw calls arrive on time.
+The live meter samples repeated pictures, pulses and solver advances. The replay paused
+those measurements when it shut off uploads. It also counted warm-up and settling in
+the sync totals while timing only the trace, and reported a draw rate beside a skip count
+based on how long a picture stayed up.
+
+**Tue 15 Dec.** Give replay its own camera and dye observations, keep the draw history
+across local log flushes and end measurement with the trace. Existing GPU requests can
+finish during settling. The CLI and JSON preserve the original observations separately
+from the replay. They distinguish a missing measurement, a sampled window with no alert,
+and an explicit warning. Motion rate uses the same picture durations as the logger.
+Headless runs carry an explicit timing caution even below the high CPU threshold.
+
+**Checks.** On guarded headless Chromium on the mini, the full idle replay before the final
+flush protection covered 2,153 draws and 2,153 Jets frames in 35.869 s. Across 36 bursts,
+all 288 adjacent sampled pairs changed. There were 35 matched dye measurements and
+one unmatched pair. Drawing at 60 fps coincided with a handover estimate of 45.6 fps.
+The host was 82% busy with a concurrent batch. Neither rate measures the M5 screen.
+A separate 2.3 s capped replay with five forced local flushes kept 138 intervals across
+139 draws, 139 Jets frames and 24 adjacent pairs. Uploads stayed paused. An earlier
+full run had included 38 extra frames outside the trace.
+
+- Principle 0. Covered running dye, camera movement and draw gaps independently of the input trace.
+- Principle 1. Checked new, legacy, partial and malformed recording shapes and text and JSON output.
+- Principle 7. The in-memory replay does not turn a scripted run into a visitor upload.
+- Principle 8. Reused the existing sampling schedule and settling time. No additional live readbacks.
+- Principle 10. Checked all 129 focused units together including #204. Sampled scenes cannot exclude a short hold between bursts or after composition.
+- Principle 11. No replay on the actual M5, Safari or physical mobile device in this batch. A return on his screen is still needed.
+
+**Waiting for his look** on [oooo in Chrome on the M5](https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=jets).
+
 ## Fri 11 Dec 2026, 20:30, spoken · n-1211-203052 · Hub #196 · How often the zoomed picture changes
 
 > I just zoomed in on 532 and things are super jerky, but it's also not reflected in the, telemetry, So the telemetry needs to be fixed
