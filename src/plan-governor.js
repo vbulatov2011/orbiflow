@@ -11,11 +11,14 @@
 // the touch flag (with a touch that lasts: effectiveIsTouch()), and gpuInfo, the profile classifyGpu gave (the class's
 // name, where its levels start, its floor and its ceilings, whether it is locked). Its view (src/device-profile.js
 // deviceView) is made of the flags as it holds them and of the profile's class, and made again wherever one of them
-// is set. How the old text's names of the device are bound here, and nothing else changes:
-//   gpuInfo.gpuClass     `const gpuInfo = dev`, where the lines read the class alone of gpuInfo; the profile's levels
-//                        come as s.gpuInfo, in the levers that read them, and no lever reads both
+// is set. How the old text's names of the device are bound here:
+//   gpuInfo.gpuClass     `const { gpuClass } = dev`, beside the flags the lever reads, where the lines read the class
+//                        alone of gpuInfo: the class under the one name every plan module gives it. The profile's
+//                        levels come as s.gpuInfo, in the levers that read them, and no lever reads both
 //   effectiveIsTouch()   `effectiveIsTouch = dev.isTouch`: the view is made of that call's answer, so the call's
 //                        parentheses go (the one change a line may see: the page's step 3)
+// The old names stand in test/legacy/plan-governor.mjs. Since the move, the levers' wave 3 has made the text simpler
+// only where no value of any lever moved (node tools/plan-space.mjs --diff <commit>): the class's one name, above.
 
 export const BASE = 'df5c945';
 
@@ -78,10 +81,10 @@ const INITIAL_AUTO_REASONS = {
  * of the record the governor's resolveAutoState returned: the lever returns the record of that one field.
  */
 export function reasons(dev, s) {
-  const gpuInfo = dev;
+  const { gpuClass } = dev;
   const { autoReason } = s;
   return {
-      reason: autoReason || INITIAL_AUTO_REASONS[gpuInfo.gpuClass] || 'init',
+      reason: autoReason || INITIAL_AUTO_REASONS[gpuClass] || 'init',
   };
 }
 
@@ -111,8 +114,8 @@ export function learnedTier(dev, s) {
  * reasons). It reads nothing of s.
  */
 export function releaseReason(dev, s) {
-  const gpuInfo = dev;
-      const autoReason = (gpuInfo.gpuClass === 'mobile_mid' || gpuInfo.gpuClass === 'desktop_igpu') ? 'auto-reset' : null;
+  const { gpuClass } = dev;
+      const autoReason = (gpuClass === 'mobile_mid' || gpuClass === 'desktop_igpu') ? 'auto-reset' : null;
   return autoReason;
 }
 
@@ -122,12 +125,12 @@ export function releaseReason(dev, s) {
  * name the old lines set, and the governor reads each where it read the name.
  */
 export function skipEvidence(dev, s, out) {
-  const gpuInfo = dev, effectiveIsTouch = dev.isTouch;
+  const { gpuClass } = dev, effectiveIsTouch = dev.isTouch;
   const { curBy, dShown, dFrames, dClockSkips, dGpuShownSkips, dSkips } = s;
     const byShown = curBy === 'shown';
     const byHandover = curBy === 'handover';
     const touchNow = effectiveIsTouch;
-    const isDesktopIgpu = gpuInfo.gpuClass === 'desktop_igpu';
+    const isDesktopIgpu = gpuClass === 'desktop_igpu';
     const allowClock = !byShown && (touchNow || isDesktopIgpu);
     const bucketDenom = byShown ? Math.max(dShown, dFrames) : dFrames;
     const bucketClockSkips = allowClock ? dClockSkips : 0;
@@ -197,9 +200,9 @@ export function motionCeiling(dev, s) {
  * card; and what the governor learned of the view, where that is deeper. `out` gets both names.
  */
 export function anticipatedTier(dev, s, out) {
-  const { isPhone } = dev, effectiveIsTouch = dev.isTouch, gpuInfo = dev;
+  const { isPhone, gpuClass } = dev, effectiveIsTouch = dev.isTouch;
   const { hardHint, maxTierNow, ctx, learned } = s;
-    const predicted = (hardHint && (isPhone || effectiveIsTouch || gpuInfo.gpuClass === 'desktop_igpu'))
+    const predicted = (hardHint && (isPhone || effectiveIsTouch || gpuClass === 'desktop_igpu'))
       ? Math.min(maxTierNow, Math.max(1, ctx.hardTier || 1)) : 0;
     const wantTier = Math.min(maxTierNow, Math.max(learned, predicted));
   out.predicted = predicted;
