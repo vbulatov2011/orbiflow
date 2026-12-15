@@ -14358,6 +14358,45 @@ Frieze/Ring) and Surface/Unfold (`#c3`), keeping the grabbed pattern point locke
 
 **Waiting for his look** on M4 iPad Chrome (Apple Pencil & finger): [552 Jets in the disc (his view)](https://yaroslavvb.github.io/orbiflow/#k=552&p=012&c=&print=jets&v=0_1.2977993095_0.0631538776_-0.3496183979&eye=-0.004_0.042_1_0.037).
 
+## Sun 13 Dec 2026, 10:46 · p-2aaa7589-1213-1046-r12 · Hub #195 · An episode's counts are its own
+
+> Turn this into requests that are free to claim for other sessions
+>
+> the cloudflare database should only be used for user events, not for automated tests.
+
+Typed requests of 10:46 and 16:05. [The assignment](docs/reports/skips-ghosts-refactors/report.md#r12)
+covers the window, its input, its causes and who drove it. Checked the earlier fixes for generation boundaries,
+peaks, first-picture latency, swipe filters and replay against the regression guide. The older collector fixture
+gave seven skips 24 cause labels. Two cadence warnings had been counted as skips and an inconsistent episode had
+more causes than skips. Three screen charges now survive and the other four skips are unknown.
+
+- The logger and both collector summaries reconcile each count map per episode. A short map keeps its evidence
+  and assigns the rest to unknown. An overfull map cannot identify the reliable part. It goes wholly to unknown.
+  Compact reads and older rows follow the same rules. No historical records rewritten.
+- The page distinguishes human visits (idle included), agent replays or WebDriver, and explicit lab runs.
+  Machine tabs bypass saved endpoints and retries. An API replay first seals the human window and keeps the tab
+  local until reload. The Worker rejects a mixed batch before storing anything. Old unmarked visits remain eligible.
+  The tag describes a declared run. A real phone driven without a mark still needs a local build without an endpoint.
+- The daily report keeps all cause shares and filters machine rows before attendance, scoring, matching a note or
+  verifying a fix. Checked offline with a real logger body through the Worker, compact API and daily aggregate.
+  The scheduled report will pick this up on its next run. No nightly device run here. Renew device approval before
+  running the updated daily library on a device.
+
+**Checks on the mini, Tue 15 Dec.** Fifteen ghost samples stayed fifteen across the flushes. Neither cause probe
+went negative. Three swipe queries followed their parent episode filters. The two guide Play replays reached
+12,171 and 12,156 ms for recordings of 12,164 and 12,151 ms. A 750 ms idle replay ended at 754 ms with no
+invented input or Play. These check the timeline only. Different devices and loads preclude a speed comparison.
+No machine post went to the live collector. No full suite, physical device, iPad, Safari or M5 evaluation for this change.
+
+- Principle 0. Tested ordinary visits, automation, lab runs, replay, mixed batches, old data and retries.
+- Principle 1. Checked agreement across the wire, SQL, JavaScript, compact reads, the dashboard and the daily score.
+- Principle 7. Idle replay stayed idle and a replay could not overwrite the preceding visitor's saved report.
+- Principle 8. Checked the existing SQL rollup and compact projection locally. Production query cost remains unmeasured.
+- Principle 9. Checked the Unknown card and percentages in Chromium at desktop and Pixel 9 widths.
+- Principle 10. A warning alone adds no skipped picture. Separate skip counts and attribution remain visible.
+- Principle 11. **Waiting for his look** at the [collector dashboard](https://fn-telemetry.mathornament.workers.dev/)
+  on desktop or phone and the [next daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily).
+
 ## Sun 13 Dec 2026, 10:46 · p-2aaa7589-1213-1046-r5 · Hub #179 · Visual meter controls
 
 His words, “There's obvious skips, but there's no skips being registered.” The [meter

@@ -631,9 +631,7 @@ async function handleIngest(
   const clientIp = extractClientIp(request);
   const cfGeo = extractClientGeo(request);
   let clientLocation = cfGeo.location || '';
-  if (clientIp && cfGeo.location && typeof onGeoObserved === 'function') {
-    onGeoObserved(clientIp, cfGeo);
-  } else if (clientIp && !clientLocation && typeof resolveCachedLocation === 'function') {
+  if (clientIp && !clientLocation && typeof resolveCachedLocation === 'function') {
     clientLocation = resolveCachedLocation(clientIp) || '';
   }
   const normalized = normalizeIngestPayload(bodyText, {
@@ -645,6 +643,9 @@ async function handleIngest(
   });
   if (!normalized.ok) {
     return jsonResponse({ ok: false, error: normalized.error }, normalized.status || 400);
+  }
+  if (clientIp && cfGeo.location && typeof onGeoObserved === 'function') {
+    onGeoObserved(clientIp, cfGeo);
   }
 
   // Filter out empty 0-frame hidden/pagehide heartbeats, idempotent repeat sealed episodes,
@@ -2240,7 +2241,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey('v8:summary', url, '7d'),
+            buildFilterCacheKey('v9:summary', url, '7d'),
             () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t), resolveGeoMap),
             { minRecomputeMs: summaryMinRecomputeMs, heavy: true }
           ));
@@ -2252,7 +2253,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey(`v8:${path}`, url, path === '/reports' ? 'all' : '7d'),
+            buildFilterCacheKey(`v9:${path}`, url, path === '/reports' ? 'all' : '7d'),
             () => handleEpisodesList(url, db, now, path === '/reports', resolveGeoMap)
           ));
         }
@@ -2288,7 +2289,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            `v8:ep:${idPart}:${normQs}`,
+            `v9:ep:${idPart}:${normQs}`,
             () => handleEpisodeById(idPart, url, db, now, resolveGeoMap),
             { allowD1Snapshot: false }
           ));
@@ -2305,7 +2306,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey(`v8:agentj:${url.host}`, url, '7d'),
+            buildFilterCacheKey(`v9:agentj:${url.host}`, url, '7d'),
             () => handleAgentReport(url, db, now, false, agentHdrs, resolveGeoMap),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentMinRecomputeMs, heavy: true }
           ));
@@ -2318,7 +2319,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             url,
             db,
             ctx,
-            buildFilterCacheKey(`v8:agentm:${url.host}`, url, '7d'),
+            buildFilterCacheKey(`v9:agentm:${url.host}`, url, '7d'),
             () => handleAgentReport(url, db, now, true, agentHdrs, resolveGeoMap),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentMinRecomputeMs, heavy: true }
           ));

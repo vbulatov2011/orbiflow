@@ -7,6 +7,8 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 
 import { createWorkerHandler } from '../src/worker.js';
+import { createSkipLogger } from '../../src/skip-log.js';
+import { aggregate, slim } from '../../tools/jerk-daily/lib/telemetry.mjs';
 import { buildSummary, buildSwipeCorpus, buildSwipesReport } from '../src/stats.js';
 import { COMPACT_EPISODE_SELECT } from '../src/stats-episodes.js';
 import { querySummaryFromDb, querySwipesFromDb } from '../src/sql-queries.js';
@@ -113,6 +115,76 @@ const visitor = (now, i) => JSON.stringify({
   ts: now, reason: 'burst', sig: '222222', kind: 'H', chart: 'uhp', print: 'chain',
   frames: 17, pops: 1, skips: 2, durationMs: 290, primaryAction: 'drag',
   swipes: [{ op: 'drag', target: 'pattern', t: 5, dt: 90, x0: 0.1, y0: 0.25, x1: 0.6, y1: 0.7, dist: 0.7 }],
+});
+
+test('one producer and seven skips survive a real logger body, the compact API and the daily report', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const sync = { frames: 0, skips: 0, clockHz: 60, events: [] };
+  const sent = [];
+  const logger = createSkipLogger({
+    hostname: 'yaroslavvb.github.io', defaultEndpoint: 'https://fn-telemetry.test/api/ingest',
+    now: () => now - 1000, attachLifecycle: false, flushDelayMs: 0, batchDelayMs: 0,
+    getView: () => ({ sig: '442', kind: 'E', chart: 'plane', print: 'scrolls' }),
+    getSync: () => sync, getSyncWindowMax: () => ({ skips: 7, causeCounts: { gpu: 1, clock: 2 } }),
+    send: (_, body) => sent.push(body),
+  });
+  try {
+    logger.recordAction('wheel');
+    sync.frames = 72;
+    sync.skips = 7;
+    logger.flush('manual');
+  } finally { logger.close(); }
+  assert.equal(sent.length, 1);
+  const response = await callApi(worker, env, '/api/ingest', { method: 'POST', body: sent[0] });
+  assert.equal((await response.json()).inserted, 1);
+  const [row] = (await (await callApi(worker, env, '/api/episodes?compact=1')).json()).episodes;
+  const config = { app: { split: 'one' } };
+  const ep = slim(row, config);
+  const day = aggregate([ep], config).devices[ep.devKey];
+  assert.equal(ep.producer, 'human');
+  assert.equal(day.skips, 7);
+  assert.equal(day.causes.unknown, 4);
+  const wire = JSON.parse(sent[0]);
+  for (const parts of [wire.causes, wire.diagnostics.skipBreakdown, row.causes, row.skipBreakdown, day.causes, day.culprits]) {
+    assert.equal(Object.values(parts).reduce((a, b) => a + b, 0), 7);
+  }
+});
+
+test('producer validation rejects machine traffic before any episode, swipe or geography is saved', async () => {
+  const { sqlite, worker, env, now } = makeTestEnv();
+  const human = { ...JSON.parse(visitor(now, 1)), producer: 'human' };
+  const legacy = JSON.parse(visitor(now - 1000, 2));
+  for (const path of ['/api/ingest', '/log']) {
+    for (const body of [
+      { ...human, producer: 'agent' }, { ...human, producer: 'lab' }, { ...human, producer: 'other' },
+      { ...human, diagnostics: { producer: 'agent' } },
+      { producer: 'lab', episodes: [legacy] },
+      { episodes: [human, { ...legacy, producer: 'agent' }] },
+    ]) {
+      const request = new Request('https://fn-telemetry.test' + path, {
+        method: 'POST', body: JSON.stringify(body), headers: { 'CF-Connecting-IP': '198.51.100.10' },
+      });
+      Object.defineProperty(request, 'cf', { value: { city: 'Seattle', regionCode: 'WA', country: 'US' } });
+      const response = await worker.fetch(request, env);
+      assert.equal(response.status, 400);
+      assert.match((await response.json()).error, /producer/);
+    }
+  }
+  for (const table of ['episodes', 'swipes', 'ip_geo']) {
+    assert.equal(sqlite.prepare('SELECT count(*) AS n FROM ' + table).get().n, 0, table);
+  }
+  const res = await callApi(worker, env, '/log', { method: 'POST', body: JSON.stringify({ episodes: [human, legacy] }) });
+  const { ids } = await res.json();
+  assert.equal(ids.length, 2);
+  const read = async url => (await callApi(worker, env, url)).json();
+  for (const url of ['/api/episodes?compact=1', '/api/export', '/agent.json']) {
+    const data = await read(url);
+    const rows = data.episodes || data.recentSkippedEpisodes;
+    assert.equal(rows.find(ep => ep.id === ids[0]).producer, 'human', url);
+    assert.equal(rows.find(ep => ep.id === ids[1]).producer, undefined, url);
+  }
+  assert.equal((await read('/api/episodes/' + ids[0])).diagnostics.producer, 'human');
+  assert.equal((await read('/api/episodes/' + ids[1])).producer, undefined);
 });
 
 test('ingest pressure: 100 simultaneous visitors wait and retry without losing their episodes or swipes', async () => {
@@ -1455,7 +1527,7 @@ test('buildId filtering, skipBreakdown, gpuHotspots, byBuildId comparisons, and 
           print: 'jets',
           chart: 'globe',
           frames: 200,
-          skips: 4,
+          skips: 5,
           pops: 2,
           actions: ['drag'],
           skipEvents: [
@@ -1574,7 +1646,7 @@ test('buildId filtering, skipBreakdown, gpuHotspots, byBuildId comparisons, and 
   // ?buildId=111aaaa filters summary, episodes, and agent, while keeping availableBuilds
   const sumB1 = await (await callApi(worker, env, '/api/summary?buildId=111aaaa')).json();
   assert.equal(sumB1.kpis.totalEpisodes, 1);
-  assert.equal(sumB1.kpis.totalSkips, 4);
+  assert.equal(sumB1.kpis.totalSkips, 5);
   assert.equal(sumB1.kpis.totalPops, 2);
   assert.equal(sumB1.skipBreakdown.gpuBackpressure, 3);
   assert.equal(sumB1.skipBreakdown.shaderCompile, 0);
@@ -2920,7 +2992,7 @@ test('voice-note context (ui, prevView, zoomRange, play, lastPaint, jsErrorMsgs,
           chart: 'globe',
           mode: 'paint',
           frames: 120,
-          skips: 2,
+          skips: 3,
           causes: { 'GPU 27.8 ms': 1, 'GPU 35.9 ms': 2 },
           actions: ['catalog', 'wheel', 'paint'],
           trace: [
@@ -2996,7 +3068,7 @@ test('voice-note context (ui, prevView, zoomRange, play, lastPaint, jsErrorMsgs,
   // ?around= with epoch ms on /api/summary also matches only the overlapping episode
   const aroundSum = await (await callApi(worker, env, `/api/summary?around=${voiceNoteTs}&padSec=30`)).json();
   assert.equal(aroundSum.kpis.totalEpisodes, 1);
-  assert.equal(aroundSum.kpis.totalSkips, 2);
+  assert.equal(aroundSum.kpis.totalSkips, 3);
 });
 
 test('T1.2 Hz/drawHz/pacerDiv, T1.5 wheel/motion cadence-jerk, and T1.7-T1.9 ingest/Markdown/SQL-JS parity', async () => {
@@ -3171,11 +3243,12 @@ test('T1.2 Hz/drawHz/pacerDiv, T1.5 wheel/motion cadence-jerk, and T1.7-T1.9 ing
   assert.deepEqual(sqlSummary.byOrbifold, refSummary.byOrbifold);
   assert.deepEqual(sqlSummary.devices, refSummary.devices);
 
-  // KPIs Hz counts & T1.5 cadence-jerk fallback counting (wheel + motion = 2)
+  // The two cadence observations remain separate from the three skips.
   assert.equal(sqlSummary.kpis.hz60Episodes, 1);
   assert.equal(sqlSummary.kpis.hz120Episodes, 2);
   assert.equal(sqlSummary.kpis.hzOtherEpisodes, 2);
-  assert.equal(sqlSummary.skipBreakdown.inputCadence, 2);
+  assert.equal(sqlSummary.skipBreakdown.inputCadence, 0);
+  assert.equal(Object.values(sqlSummary.skipBreakdown).reduce((a, b) => a + b), sqlSummary.kpis.totalSkips);
 
   // byHz rollup buckets
   const byHzMap = new Map(sqlSummary.byHz.map((h) => [h.hzBucket, h]));
@@ -3982,14 +4055,24 @@ test('rollupSql single-parse JSONB handles metric versions, blankFramesMode, ski
   assert.equal(sum.kpis.legacyBlankFramesRawSum, 9, '7 + 2');
   assert.equal(sum.kpis.legacyBlankFramesMax, 7);
   assert.equal(sum.kpis.anomalyEpisodes, 3, '2 delta-blank episodes + 1 direct anomaly episode');
+  // The old rows claim 24 causes for seven skips. Only the three explicit
+  // screen charges survive. The contradictory v2 attribution covers none.
+  assert.equal(sum.kpis.totalSkips, 7);
   assert.deepEqual(sum.skipBreakdown, {
-    cpuJs: 2,
-    shaderCompile: 1,
-    fboAlloc: 1,
-    gpuBackpressure: 4,
-    inputCadence: 7, // 2 from anomalies_json + 5 from skipBreakdown
-    displayExternal: 9, // 3 from causes_json + 6 from skipBreakdown
+    cpuJs: 0, shaderCompile: 0, fboAlloc: 0, gpuBackpressure: 0, inputCadence: 0, displayExternal: 3, unknown: 4,
   });
+  const old = sqlite.prepare('SELECT * FROM episodes ORDER BY id').all();
+  assert.deepEqual(buildSummary({ window: '7d', windowStartTs: now - 7 * 86400000, windowEndTs: now,
+    episodeRows: old, deviceRows: [] }).skipBreakdown, sum.skipBreakdown);
+  for (const path of ['/api/episodes', '/api/episodes?compact=1']) {
+    const { episodes } = await (await callApi(worker, env, path)).json();
+    const row = i => episodes.find(e => e.id === old[i].id).skipBreakdown;
+    assert.equal(row(0).displayExternal, 3);
+    assert.equal(row(0).unknown, 1);
+    assert.equal(row(1).unknown, 2);
+    assert.equal(row(1).inputCadence, 0);
+    assert.equal(row(3).unknown, 1);
+  }
   const bld1 = sum.byBuildId.find((b) => b.buildId === 'bld1');
   assert.equal(bld1.gpuMsP95Max, 14.5);
   assert.equal(bld1.fboPassesMax, 12);
@@ -4362,6 +4445,96 @@ test('Shared additive schema: paid-plan /api/usage, nullable GPU timerSupported,
   assert.match(expMd, /^# Orbiflow Telemetry Perf Brief/);
 });
 
+test('skipBreakdown conserves each episode before grouping and leaves ambiguous skips unknown', async () => {
+  const { now, worker, env, sqlite } = makeTestEnv();
+  const zero = { cpuJs: 0, shaderCompile: 0, fboAlloc: 0, gpuBackpressure: 0, inputCadence: 0, displayExternal: 0 };
+  const cases = [
+    [4, { cpuJs: 1, gpuBackpressure: 2, inputCadence: 1 }, { cpuJs: 1, gpuBackpressure: 2, inputCadence: 1 }],
+    [4, { cpuJs: 1, unknown: 1 }, { cpuJs: 1, unknown: 3 }],
+    [2, { gpuBackpressure: 2, unknown: 2 }, { unknown: 2 }],
+    [3, { inputCadence: 2, cpuJs: 2 }, { unknown: 3 }],
+    [1, undefined, { unknown: 1 }],
+    [0, { inputCadence: 1 }, {}],
+    [3, { shaderCompile: 1, fboAlloc: -1, cpuJs: true, gpuBackpressure: 0.4 }, { shaderCompile: 1, unknown: 2 }],
+  ];
+  const episodes = cases.map(([skips, skipBreakdown], i) => ({
+    ts: now - 1000 * (i + 1), app: 'orbiflow', buildId: 'aabbccd', deviceId: 'fixture',
+    sig: '3333', print: 'jets', chart: 'disc', frames: 60, skips, primaryAction: 'drag',
+    anomalies: [{ kind: 'drag-cadence-jerk' }], diagnostics: { skipBreakdown },
+  }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) })).json();
+  assert.equal(ids.length, cases.length);
+  const raw = sqlite.prepare('SELECT * FROM episodes ORDER BY id').all();
+  const get = async path => (await callApi(worker, env, path)).json();
+  const compact = (await get('/api/episodes?compact=1')).episodes;
+  for (const [i, id] of ids.entries()) {
+    const expected = { ...zero, ...cases[i][2] };
+    const detail = await get('/api/episodes/' + id);
+    assert.deepEqual(JSON.parse(raw[i].diagnostics_json).skipBreakdown, expected);
+    assert.deepEqual(detail.skipBreakdown, expected);
+    assert.deepEqual(detail.diagnostics.skipBreakdown, expected);
+    assert.deepEqual(compact.find(e => e.id === id)?.skipBreakdown, expected);
+  }
+  const totals = { ...zero, cpuJs: 2, shaderCompile: 1, gpuBackpressure: 2, inputCadence: 1, unknown: 11 };
+  const reference = buildSummary({ window: '7d', windowStartTs: now - 7 * 86400000,
+    windowEndTs: now, episodeRows: raw, deviceRows: [] });
+  const summary = await get('/api/summary?window=7d');
+  assert.deepEqual(reference.skipBreakdown, totals);
+  assert.deepEqual(summary.skipBreakdown, totals);
+  assert.deepEqual(summary.byBuildId[0].skipBreakdown, totals);
+  assert.deepEqual(summary.byCombo[0].skipBreakdown, totals);
+  assert.equal(Object.values(totals).reduce((a, b) => a + b), summary.kpis.totalSkips);
+});
+
+test('primary causes and causeCounts each conserve skips on ingest, older rows, compact output and reports', async () => {
+  const cases = [
+    [5, { gpu: 2, clock: 1, unknown: 1 }, { clock: 2 }, { gpu: 2, clock: 1, unknown: 2 }, { clock: 2, unknown: 3 }],
+    [3, { screen: 1, gpu: 3 }, { work: 4 }, { unknown: 3 }, { unknown: 3 }],
+    [2, { screen: 1 }, { unknown: 1 }, { screen: 1, unknown: 1 }, { unknown: 2 }],
+    [1, { unknown: 1 }, { gpu: 1 }, { unknown: 1 }, { gpu: 1 }],
+    [0, { gpu: 5 }, { gpu: 5 }, {}, {}],
+    [4, {}, {}, { unknown: 4 }, { unknown: 4 }],
+  ];
+  for (const legacy of [false, true]) {
+    const { now, worker, env, sqlite } = makeTestEnv();
+    const episodes = cases.map(([skips, causes, causeCounts], i) => ({
+      ts: now - 1000 * (i + 1), app: 'orbiflow', deviceId: 'test', sig: '3333', print: 'jets',
+      chart: 'disc', primaryAction: 'drag', frames: 60, skips, causes, causeCounts,
+    }));
+    const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) })).json();
+    assert.equal(ids.length, cases.length);
+    if (legacy) {
+      const write = sqlite.prepare('UPDATE episodes SET causes_json = ?, diagnostics_json = ? WHERE id = ?');
+      episodes.forEach((e, i) => write.run(i === 5 ? '{bad' : JSON.stringify(e.causes),
+        JSON.stringify({ causeCounts: e.causeCounts }), ids[i]));
+    }
+    const raw = sqlite.prepare('SELECT * FROM episodes ORDER BY id').all();
+    const get = async path => (await callApi(worker, env, path)).json();
+    const compact = (await get('/api/episodes?compact=1')).episodes;
+    for (const [i, id] of ids.entries()) {
+      const [, , , causes, counts] = cases[i];
+      if (!legacy) {
+        assert.deepEqual(JSON.parse(raw[i].causes_json), causes);
+        assert.deepEqual(JSON.parse(raw[i].diagnostics_json).causeCounts, counts);
+      }
+      const detail = await get('/api/episodes/' + id);
+      for (const ep of [detail, compact.find(e => e.id === id)]) {
+        assert.deepEqual(ep.causes, causes);
+        assert.deepEqual(ep.causeCounts, counts);
+      }
+      assert.deepEqual(detail.diagnostics.causeCounts, counts);
+    }
+    const expected = { gpu: 2, clock: 1, screen: 1, unknown: 11 };
+    const reference = buildSummary({ window: '7d', windowStartTs: now - 7 * 86400000,
+      windowEndTs: now, episodeRows: raw, deviceRows: [] });
+    const summary = await get('/api/summary?window=7d');
+    assert.deepEqual(reference.byCombo[0].causes, expected);
+    assert.deepEqual(summary.byCombo[0].causes, expected);
+    assert.equal(summary.skipBreakdown.displayExternal, 1);
+    assert.deepEqual((await get('/reports')).byView[0].causes, expected);
+  }
+});
+
 test('GPU attribution needs two complete counts and no presentation evidence on every read', async () => {
   const now = 1797316314543;
   const { worker, env } = makeTestEnv(now);
@@ -4386,6 +4559,8 @@ test('GPU attribution needs two complete counts and no presentation evidence on 
     { causes: { gpu: 50, 'shown-held': 1 }, skipBreakdown: { gpuBackpressure: 50, cpuJs: 1 } },
     { by: 'shown' }, { by: '' }, { causes: { gpu: 50, clock: 1 } }, { causes: undefined },
     { skipBreakdown: { gpuBackpressure: 50, unknown: 1 } }, { skipBreakdown: { gpuBackpressure: 51, cpuJs: 1 } },
+    { causes: { gpu: 50, clock: 1 }, skipBreakdown: { gpuBackpressure: 50 } },
+    { causes: { gpu: 50 }, skipBreakdown: { gpuBackpressure: 50, cpuJs: 1 } },
     { shownLatencyMs: 8 }, { maxShownLateMs: 7 }, { inputToShownMs: 10 },
     { stood: { ...base.stood, presentation: { pairs: 300, ms: 5025, held: 1, lost: 0 } } },
     { skips: 0, causes: { gpu: 0 }, skipBreakdown: { gpuBackpressure: 0 } },

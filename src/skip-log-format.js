@@ -84,6 +84,21 @@ export function readParam(name, search = '', hash = '') {
   return q !== null ? q : fromQuery(hash);
 }
 
+// Producer describes the run. A human visit can be idle, and synthetic
+// input can look exactly like a real drag. Never infer it from actions.
+export function episodeProducer(search, hash, webdriver) {
+  if (readParam('lab', search, hash) === 'budget') return 'lab';
+  if (webdriver || readParam('repro', search, hash)) return 'agent';
+  return 'human';
+}
+
+// Legacy outboxes have no mark. A conflicting nested mark must also
+// block a resend, even if the top level says human.
+export function eligibleForCollector(entry) {
+  return (entry?.producer === undefined || entry.producer === 'human') &&
+    (entry?.diagnostics?.producer === undefined || entry.diagnostics.producer === 'human');
+}
+
 /** Parse `?skiplog=...` or `#...&skiplog=...` from a URL search/hash pair. Returns `null` if absent, `''` if `off`. */
 export function parseSkipLogParam(search = '', hash = '') {
   const v = readParam('skiplog', search, hash);
@@ -448,6 +463,7 @@ export function compactReportForStorage(entry) {
   if (!entry || typeof entry !== 'object') return entry;
   return {
     ...(entry.episodeId ? { episodeId: entry.episodeId } : {}),
+    ...(entry.producer ? { producer: entry.producer } : {}),
     ...(entry.metricVersion ? { metricVersion: entry.metricVersion } : {}),
     ts: entry.ts, durationMs: entry.durationMs, reason: entry.reason, sig: entry.sig, kind: entry.kind,
     print: entry.print, chart: entry.chart, mode: entry.mode, jetsLook: entry.jetsLook, zoom: entry.zoom,
@@ -966,13 +982,9 @@ export function formatFidelityAndDiagnostics({
     if (total < targetSkips) {
       skipBreakdown.unknown += (targetSkips - total);
     } else if (total > targetSkips) {
-      let excess = total - targetSkips;
-      for (const k of ['unknown', 'inputCadence', 'displayExternal', 'gpuBackpressure', 'cpuJs', 'fboAlloc', 'shaderCompile']) {
-        if (excess <= 0) break;
-        const trim = Math.min(excess, skipBreakdown[k]);
-        skipBreakdown[k] -= trim;
-        excess -= trim;
-      }
+      // A contradiction cannot establish which category to charge.
+      for (const k of Object.keys(skipBreakdown)) skipBreakdown[k] = 0;
+      skipBreakdown.unknown = targetSkips;
     }
   }
 

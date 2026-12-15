@@ -230,7 +230,7 @@ function makeMockStore() {
         play: { kind: 'go', v: 0.14, dirDeg: -42.5, kept: 3, anew: 1, avoiding: true, laps: 2, ledTurn: 0.42 },
         lastPaint: { strokes: 2, radius: 22.5, seen: '#0080ff', ink: '#ff0080' },
         surface: { nonFiniteVerts: 0, zeroAreaTris: 2, maxCuffGap: 0.064, glErr: 0 },
-        skipBreakdown: { cpuJs: 2, shaderCompile: 0, fboAlloc: 1, gpuBackpressure: 4, inputCadence: 1, displayExternal: 0 },
+        skipBreakdown: { cpuJs: 2, shaderCompile: 0, fboAlloc: 0, gpuBackpressure: 4, inputCadence: 1, displayExternal: 0 },
         gpuMetrics: {
           source: 'chain-gl',
           gpuMsP50: 7.4, gpuMsP95: 14.2, gpuMsMax: 16.8, gpuQueueMsMax: 72.9, gpuInFlightMax: 3, fboPassesMax: 44, drawCallsMax: 68,
@@ -252,7 +252,7 @@ function makeMockStore() {
         focused: false,
         idleSleep: true,
       },
-      skipBreakdown: { cpuJs: 2, shaderCompile: 0, fboAlloc: 1, gpuBackpressure: 4, inputCadence: 1, displayExternal: 0 },
+      skipBreakdown: { cpuJs: 2, shaderCompile: 0, fboAlloc: 0, gpuBackpressure: 4, inputCadence: 1, displayExternal: 0 },
       gpuMetrics: {
         source: 'chain-gl',
         gpuMsP50: 7.4, gpuMsP95: 14.2, gpuMsMax: 16.8, gpuQueueMsMax: 72.9, gpuInFlightMax: 3, fboPassesMax: 44, drawCallsMax: 68,
@@ -383,6 +383,7 @@ function makeMockStore() {
     },
     {
       id: 103,
+      skipBreakdown: { unknown: 2 },
       diagnostics: { panDrift: { v: 1, samples: 0, wheelSamples: 0, skipped: 3, flagged: 0 } },
       ts: now - 38 * 60_000,
       receivedAt: now - 37.9 * 60_000,
@@ -645,7 +646,7 @@ function makeMockStore() {
     const severeGhostEpisodes = list.filter((e) => (e.ghostMax || 0) >= 0.70).length;
     const anomalyEpisodes = list.filter((e) => (e.anomalyCount || 0) > 0 || (e.blankFrames || 0) > 0).length;
     const totalAnomalies = list.reduce((a, e) => a + (e.anomalyCount || 0), 0);
-    const skipBreakdown = { cpuJs: 0, shaderCompile: 0, fboAlloc: 0, gpuBackpressure: 0, inputCadence: 0, displayExternal: 0 };
+    const skipBreakdown = { cpuJs: 0, shaderCompile: 0, fboAlloc: 0, gpuBackpressure: 0, inputCadence: 0, displayExternal: 0, unknown: 0 };
     const byBuildMap = new Map();
     const gpuHotspots = [];
     for (const ep of list) {
@@ -1265,8 +1266,10 @@ async function run() {
     const stallRow = await page.textContent('#tab-panel-operations tr[data-inspect-id="102"]');
     assert.ok(stallRow.includes('0 skips') && stallRow.includes('1 Play freeze') && !stallRow.includes('smooth'));
 
-    // Verify Skip Root-Cause Breakdown panel renders all 6 causes
-    assert.equal(await page.textContent('#skip-breakdown-total'), '8 classified');
+    // Include skips whose causes are unknown in the denominator.
+    assert.equal(await page.textContent('#skip-breakdown-total'), '9 skips');
+    assert.match(await page.textContent('[data-root-cause="unknown"]'), /2\s+\(22%\)/);
+    assert.match(await page.textContent('[data-root-cause="gpuBackpressure"]'), /4\s+\(44%\)/);
     assert.ok((await page.textContent('[data-root-cause="gpuBackpressure"]')).includes('4'));
     assert.ok((await page.textContent('[data-root-cause="cpuJs"]')).includes('2'));
     assert.ok((await page.textContent('[data-root-cause="inputCadence"]')).includes('1'));

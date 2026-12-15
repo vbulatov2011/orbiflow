@@ -3,6 +3,7 @@
 import { cpuPressureCode } from './load-context.js';
 import { JET_MOTION_FIELDS, jetMotionSummary } from './jet-motion.js';
 import { interactionFromEpisodes } from './interaction.js';
+import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown } from './skip-breakdown.js';
 import { isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3 } from './stats-ingest.js';
 import { lookupApproxLocation } from './stats-geo.js';
 import {
@@ -22,34 +23,6 @@ import {
   rowToEpisode,
 } from './stats-episodes.js';
 
-function emptySkipBreakdown() {
-  return {
-    cpuJs: 0,
-    shaderCompile: 0,
-    fboAlloc: 0,
-    gpuBackpressure: 0,
-    inputCadence: 0,
-    displayExternal: 0,
-    unknown: 0,
-  };
-}
-
-function finalizeSkipBreakdown(sb) {
-  const out = {
-    cpuJs: Number(sb.cpuJs) || 0,
-    shaderCompile: Number(sb.shaderCompile) || 0,
-    fboAlloc: Number(sb.fboAlloc) || 0,
-    gpuBackpressure: Number(sb.gpuBackpressure) || 0,
-    inputCadence: Number(sb.inputCadence) || 0,
-    displayExternal: Number(sb.displayExternal) || 0,
-  };
-  const unk = Number(sb.unknown) || 0;
-  if (unk > 0) out.unknown = unk;
-  return out;
-}
-
-const CADENCE_JERK_KINDS = new Set(['drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk', 'zoom-cadence-jerk']);
-
 function classifyHzBucket(hzVal, pacerDivVal) {
   if (hzVal >= 50 && hzVal <= 70) return '60 Hz';
   if (hzVal >= 110 && hzVal <= 130) {
@@ -60,19 +33,9 @@ function classifyHzBucket(hzVal, pacerDivVal) {
 }
 
 function accumulateSkipBreakdown(target, ep) {
-  const sb = ep.skipBreakdown || ep.diagnostics?.skipBreakdown || null;
-  if (sb && typeof sb === 'object') {
-    for (const k of Object.keys(target)) {
-      target[k] += Number(sb[k]) || 0;
-    }
-    return;
-  }
-  if (ep.causes && Number(ep.causes.screen) > 0) {
-    target.displayExternal += Number(ep.causes.screen) || 0;
-  }
-  for (const an of ep.anomalies || []) {
-    if (an && CADENCE_JERK_KINDS.has(an.kind)) target.inputCadence += 1;
-  }
+  // rowToEpisode reconciled this once, before any of the groupings.
+  const sb = ep.skipBreakdown;
+  if (sb) for (const key of Object.keys(sb)) target[key] += sb[key];
 }
 
 function createAggSlot(base) {
@@ -1136,7 +1099,7 @@ export function buildLegacyByView(episodes) {
     if (ep.handoverMaxMs > g.maxHandoverMs) g.maxHandoverMs = ep.handoverMaxMs;
     if (ep.ts > g.lastTs) g.lastTs = ep.ts;
     for (const a of ep.actions || []) g.actions[a] = (g.actions[a] || 0) + 1;
-    for (const [ck, cv] of Object.entries(ep.causes || {})) {
+    for (const [ck, cv] of Object.entries(episodeCauses(ep.causes, ep.skips))) {
       g.causes[ck] = (g.causes[ck] || 0) + (Number(cv) || 0);
     }
   }
@@ -1164,7 +1127,7 @@ export function episodesToCsv(episodes) {
     'handoverUsualMs', 'handoverMaxMs', 'frameWorkUsualMs', 'frameWorkMaxMs',
     'intervalP95Ms', 'intervalWorstMs', 'shownLatencyMs', 'maxShownLateMs', 'startUrlHash',
     'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount', ...loadKeys,
-    ...JET_MOTION_FIELDS.map(k => 'jetMotion.' + k), 'clientIp', 'clientLocation',
+    ...JET_MOTION_FIELDS.map(k => 'jetMotion.' + k), 'producer', 'clientIp', 'clientLocation',
   ];
   const lines = [headers.join(',')];
   for (const ep of episodes) {
@@ -1236,6 +1199,7 @@ export function episodesToCsv(episodes) {
       ep.anomalyCount ?? 0,
       ...loadKeys.map(key => ep.loadContext?.[key] ?? ''),
       ...JET_MOTION_FIELDS.map(k => ep.jetMotion?.[k] ?? ''),
+      ep.producer || '',
       ep.clientIp || '',
       ep.clientLocation || '',
     ].map(csvCell).join(','));
@@ -1308,6 +1272,7 @@ function formatAgentEpisode(ep, baseUrl) {
   const ghostSamples = ep.ghostSamples ?? ep.fidelity?.ghostSamples;
   return {
     id,
+    ...(ep.producer ? { producer: ep.producer } : {}),
     ts: ep.ts,
     episodeStartTs: ep.episodeStartTs || ep.ts,
     tsIso: new Date(ep.ts).toISOString(),

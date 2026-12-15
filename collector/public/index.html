@@ -830,16 +830,17 @@
     }
     .root-cause-grid {
       display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(7, minmax(0, 1fr));
       gap: 8px;
       min-width: 0;
     }
-    @media (max-width: 960px) {
+    @media (max-width: 1120px) {
       .root-cause-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
       }
+      .root-cause-card:last-child { grid-column: span 2; }
     }
-    @media (max-width: 520px) {
+    @media (max-width: 660px) {
       .root-cause-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
@@ -1719,8 +1720,8 @@
     <section id="skip-breakdown-panel" class="panel" aria-label="Skip Root-Cause Breakdown">
       <div class="panel-head">
         <h2 class="panel-title">
-          Skip Root-Cause Breakdown
-          <span id="skip-breakdown-total" class="badge">0 classified</span>
+          Skip causes
+          <span id="skip-breakdown-total" class="badge">0 skips</span>
         </h2>
       </div>
       <div id="skip-breakdown-grid" class="root-cause-grid"></div>
@@ -2906,9 +2907,10 @@
         { key: 'fboAlloc', label: 'FBO Alloc', color: 'var(--info)' },
         { key: 'inputCadence', label: 'Input Cadence', color: '#fb923c' },
         { key: 'displayExternal', label: 'Display External', color: 'var(--muted)' },
+        { key: 'unknown', label: 'Unknown', color: 'var(--ink-2)' },
       ];
       const total = items.reduce((acc, it) => acc + num(sb[it.key]), 0);
-      totalBadge.textContent = `${fmtNum(total)} classified`;
+      totalBadge.textContent = `${fmtNum(total)} ${total === 1 ? 'skip' : 'skips'}`;
       grid.innerHTML = items.map((it) => {
         const val = num(sb[it.key]);
         const pct = total > 0 ? Math.round((val * 100) / total) : 0;
@@ -4003,6 +4005,7 @@
         <span>${esc(devLabel)}</span>
         ${epNet ? ` · <span class="mono" title="Client IP &amp; approx location">${esc(epNet)}</span>` : ''} ·
         <span>${esc(hMeta.label)}</span> ·
+        <span>Producer · ${esc(ep.producer || 'unmarked')}</span> ·
         <span>${esc(ep.chart || '?')}${ep.mode ? ' / ' + esc(ep.mode) : ''}</span>
         ${ep.buildId ? ` · <span class="code-tag">build ${esc(ep.buildId)}</span>` : ''}
         ${ep.markFace ? ` · <span class="code-tag">${esc(ep.markFace)}</span>` : ''}

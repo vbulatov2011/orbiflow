@@ -1271,10 +1271,9 @@ export function createReproRunner(deps = {}) {
     };
   }
 
-  const pauseSkipLogIfUnforced = (params) => {
-    if (deps.skipLog && typeof deps.skipLog.setPaused === 'function') {
-      if (!(params.skiplog && !/^(off|0|false|none)$/i.test(params.skiplog))) deps.skipLog.setPaused(true);
-    }
+  const pauseSkipLog = () => {
+    if (deps.skipLog?.beginReplay) deps.skipLog.beginReplay();
+    else deps.skipLog?.setPaused?.(true);
   };
 
   async function run(idOrEp, opts = {}) {
@@ -1288,9 +1287,7 @@ export function createReproRunner(deps = {}) {
       currentEpisode = ep;
       if (ep.id != null) currentId = String(ep.id);
       else if (typeof idOrEp === 'string' || typeof idOrEp === 'number') currentId = String(idOrEp).startsWith('inline:') ? 'inline' : String(idOrEp);
-      if (!opts.keepTelemetry) {
-        pauseSkipLogIfUnforced(parseReproParams(deps.search !== undefined ? deps.search : (loc?.search || ''), deps.hash !== undefined ? deps.hash : (loc?.hash || '')));
-      }
+      pauseSkipLog();
       status = 'running'; updateBar();
       // The address omits fullscreen. setFull logs only actual changes,
       // so a first exit means earlier gestures used the enlarged layout.
@@ -1389,7 +1386,7 @@ export function createReproRunner(deps = {}) {
     if (!params.repro) return false;
     active = true; currentId = params.repro.startsWith('inline:') ? 'inline' : params.repro;
     apiOrigin = resolveApiOrigin(params);
-    pauseSkipLogIfUnforced(params);
+    pauseSkipLog();
     status = 'loading'; mountBar();
     (async () => {
       try {

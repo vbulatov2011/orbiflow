@@ -125,6 +125,11 @@ SlimEpisode: `{id, ts, pt, dur, dev, devId, devKey, app, host, build, sig, print
 frames, skips, counted, pops, popKinds, by, hz, drawHz, skipBy, causes, hoMax, delayMax, fid, fidGrade, ghost, ghostGrade,
 anom, reason, focused, url, vp, hidden, sleep, tailSkips, sess, framed, playing}`, plus `attended` and `hand` once
 annotated.
+- Optional `producer` is `human`, `agent` or `lab`. Legacy rows keep no mark.
+  Human and legacy rows still need activity and focus evidence for attendance.
+  An agent or lab episode cannot start or extend attendance, match a note or
+  enter a live score, even when reloading a saved day. The leak check still
+  reads every stored row. Nightly lab results have their own files.
 - `counted` is the skips that count.
 - `skipRule` is 1 for runs of late frames, 2 for pictures missed (introduced in `8d8a255`), 0 for
   older slim files of uncertain origin. `skipRuns` preserves the parallel run count, with null for a

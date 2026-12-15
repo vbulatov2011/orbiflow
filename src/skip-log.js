@@ -5,6 +5,7 @@ import {
   METRIC_VERSION, INTERACTION_ACTIONS, paneForAction, PRIMARY_CAUSES,
   MAX_ACTIONS_PER_EPISODE, MAX_TRACE_STEPS, MAX_SWIPES_PER_EPISODE, MAX_TIER_EVENTS, GRADE_RANK,
   safeStorageGet, safeStorageSet, readParam, normalizeEndpoint, classifyHost, randomToken,
+  episodeProducer, eligibleForCollector,
   round1, round2, round3, round1OrNull, round2OrNull, shortGpuLabel, collectDeviceInfo, normalizeViewSnapshot,
   formatUiEventStep, formatTopStages, resolvePrimaryAction, relMsFromEventTime, formatSwipeEntry, formatTierEventEntry,
   createSlowNotesCollector, formatSkipEventsBatch, formatSkipAccount, formatPopAndNearMissBatch, gpuTimerMs,
@@ -30,7 +31,6 @@ const ownStorage = () => { try { return typeof localStorage !== 'undefined' ? lo
 const tryCall = (fn, fallback = null) => { if (typeof fn !== 'function') return fallback; try { return fn() ?? fallback; } catch { return fallback; } };
 
 export function createSkipLogger(deps = {}) {
-  const storage = deps.storage !== undefined ? deps.storage : ownStorage();
   const now = typeof deps.now === 'function' ? deps.now : () => Date.now();
   const perfNow = typeof deps.perfNow === 'function' ? deps.perfNow : () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : now());
   const nav = deps.navigator !== undefined ? deps.navigator : (typeof navigator !== 'undefined' ? navigator : null);
@@ -42,6 +42,9 @@ export function createSkipLogger(deps = {}) {
   const host = classifyHost(hostname, protocol), app = String(deps.app || 'orbiflow');
   const searchStr = deps.search !== undefined ? deps.search : (typeof loc?.search === 'string' ? loc.search : '');
   const hashStr = deps.hash !== undefined ? deps.hash : (typeof loc?.hash === 'string' ? loc.hash : '');
+  let producer = episodeProducer(searchStr, hashStr, isWebdriver);
+  const localOnly = producer !== 'human';
+  const storage = localOnly ? null : (deps.storage !== undefined ? deps.storage : ownStorage());
   const flushDelayMs = Number.isFinite(deps.flushDelayMs) ? deps.flushDelayMs : 5000;
   const idleFlushDelayMs = Number.isFinite(deps.idleFlushDelayMs) ? deps.idleFlushDelayMs : (host === 'spacesheep' ? 3500 : 4000);
   const visitDwellMs = Number.isFinite(deps.visitDwellMs) ? Math.max(0, deps.visitDwellMs) : (deps.attachLifecycle === false ? 0 : 2000);
@@ -65,8 +68,10 @@ export function createSkipLogger(deps = {}) {
   });
 
   let sStorage = null;
-  if (deps.sessionStorage !== undefined) sStorage = deps.sessionStorage;
-  else { try { sStorage = typeof sessionStorage !== 'undefined' ? sessionStorage : null; } catch { sStorage = null; } }
+  if (!localOnly) {
+    if (deps.sessionStorage !== undefined) sStorage = deps.sessionStorage;
+    else { try { sStorage = typeof sessionStorage !== 'undefined' ? sessionStorage : null; } catch { sStorage = null; } }
+  }
 
   const readWinNameDeviceId = () => {
     try {
@@ -89,7 +94,7 @@ export function createSkipLogger(deps = {}) {
     return false;
   };
 
-  const useSessionDeviceFallback = deps.sessionStorage !== undefined || typeof window !== 'undefined';
+  const useSessionDeviceFallback = !localOnly && (deps.sessionStorage !== undefined || typeof window !== 'undefined');
   let deviceId = safeStorageGet(storage, SKIP_LOG_DEVICE_ID_KEY);
   if ((!deviceId || typeof deviceId !== 'string' || !deviceId.trim()) && useSessionDeviceFallback) {
     deviceId = safeStorageGet(sStorage, SKIP_LOG_DEVICE_ID_KEY) || readWinNameDeviceId();
@@ -1200,6 +1205,7 @@ export function createSkipLogger(deps = {}) {
         const n = Math.max(0, Math.round(Number(v) || 0));
         if (n > 0) { out[k] = n; sum += n; }
       }
+      if (sum > deltaSkips) return { unknown: deltaSkips };
       if (sum < deltaSkips) out.unknown = (out.unknown || 0) + (deltaSkips - sum);
       return out;
     }
@@ -1235,6 +1241,7 @@ export function createSkipLogger(deps = {}) {
       const n = Math.max(0, Math.round(Number(v) || 0));
       if (n > 0) { out[k] = n; sum += n; }
     }
+    if (sum > deltaSkips) return { unknown: deltaSkips };
     if (sum < deltaSkips) out.unknown = (out.unknown || 0) + (deltaSkips - sum);
     return out;
   }
@@ -1668,7 +1675,7 @@ export function createSkipLogger(deps = {}) {
     });
 
     const entry = Object.freeze({
-      episodeId, sealId: episodeId, episodeSeq: curEpisodeSeq,
+      episodeId, sealId: episodeId, episodeSeq: curEpisodeSeq, producer,
       metricVersion: METRIC_VERSION, telemetryVersion: METRIC_VERSION, blankFramesMode: 'window-delta',
       ...(lastReportedSyncGen !== null ? { resetGeneration: lastReportedSyncGen } : {}),
       cursorRange,
@@ -1703,9 +1710,11 @@ export function createSkipLogger(deps = {}) {
     visitLoggedForView = true;
     reports.push(entry);
     if (reports.length > maxEntries) reports.splice(0, reports.length - maxEntries);
-    if (reason === 'hidden' || reason === 'pagehide') transport.persistNow(reports);
-    else transport.schedulePersist(() => reports);
-    transport.sendToCollector(entry, reason, sealedJson);
+    if (producer === 'human') {
+      if (reason === 'hidden' || reason === 'pagehide') transport.persistNow(reports);
+      else transport.schedulePersist(() => reports);
+      transport.sendToCollector(entry, reason, sealedJson);
+    }
     resetEpisodeWindow(currentHash);
     return entry;
   }
@@ -2162,6 +2171,22 @@ export function createSkipLogger(deps = {}) {
     loadContext.setActive(!paused);
   };
   const isPaused = () => paused;
+  // A programmatic replay can begin in an ordinary tab. Save the
+  // visitor's preceding window before the runner resets the counters.
+  function beginReplay() {
+    if (producer === 'human') {
+      if (!paused) {
+        flush('manual');
+        // A delayed batch cannot be sent once replay pauses transport.
+        // In a storage-restricted tab this is its last chance to leave.
+        transport.flushSendQueue({ preferBeacon: true });
+      }
+      transport.persistNow(reports);
+      transport.persistOutbox();
+      producer = 'agent';
+    }
+    setPaused(true);
+  }
   const getDeviceName = () => deviceName, getDeviceId = () => deviceId, getSessionId = () => sessionId;
 
   function parseFrameStageArgs(gmOrMeta, metaArg) {
@@ -2220,7 +2245,7 @@ export function createSkipLogger(deps = {}) {
     const target = typeof entryOrId === 'string'
       ? reports.find((r) => r && r.episodeId === entryOrId)
       : entryOrId;
-    if (!target || typeof target !== 'object') return false;
+    if (!target || typeof target !== 'object' || producer !== 'human' || !eligibleForCollector(target)) return false;
     const json = sealedJsonByEntry.get(target) || JSON.stringify(target);
     transport.sendToCollector(target, reason, json);
     return true;
@@ -2233,7 +2258,7 @@ export function createSkipLogger(deps = {}) {
     getInputSeq: () => inputSeq, getPaneDrawSerial, retryEpisode, flush, clear,
     setEndpoint: transport.setEndpoint, getEndpoint: transport.getEndpoint,
     hasExplicitEndpointParam: transport.hasExplicitEndpointParam, getTransportState: transport.getTransportState,
-    setPaused, isPaused, setDeviceName, getDeviceName, getDeviceId, getSessionId, getHost: () => host,
+    setPaused, isPaused, beginReplay, setDeviceName, getDeviceName, getDeviceId, getSessionId, getHost: () => host,
     attachGestureCapture: gestureCapture.attachGestureCapture, list: listFn, swipes: swipesFn, summary: summaryFn,
     noteCameraFrame: gestureCapture.noteCameraFrame,
     close() {

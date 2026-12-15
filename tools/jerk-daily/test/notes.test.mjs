@@ -57,6 +57,20 @@ const join1 = (text, eps, ts = T(12, 0), cfg = config, opts = {}) => {
 };
 const YES = () => ({ caught: 'yes', why: 'stub' });
 
+test('producer marks exclude machine episodes from note matches and saved replay evidence', () => {
+  const text = 'Feedback for Orbiflow. My MacBook is jerky when I drag the Jets.';
+  const real = ep('m5', T(11, 59, 55), { id: 21, act: 'drag', producer: 'human' });
+  const machine = [
+    ep('m5', T(12, 0), { id: 22, act: 'drag', producer: 'agent', skips: 35, counted: 35 }),
+    ep('m5', T(12, 0), { id: 23, act: 'drag', diagnostics: { producer: 'lab' }, skips: 35, counted: 35 }),
+  ];
+  const row = join1(text, [real, ...machine]);
+  assert.equal(row.episodeId, real.id);
+  assert.deepEqual(row.episodes, [real.id]);
+  assert.deepEqual(join1(text, machine).episodes, []);
+  assert.equal(telemetryBlock(note(text), [real, ...machine], config), telemetryBlock(note(text), [real], config));
+});
+
 test('slow simulation and fast camera motion are separate from a wheel or frame anomaly', () => {
   const text = "Feedback for Orbiflow. The Jets look weird on the projective plane. I think the jets should be normalized to the area on screen under default view. They're very slow, and the slowness doesn't seem to be reflected in the telemetry. Uh, the skip— the scrolling is fast.";
   const row = ep('m5', T(12, 0), { id: 18824, sig: '×', chart: 'projdisc', act: 'wheel', acts: ['wheel'],

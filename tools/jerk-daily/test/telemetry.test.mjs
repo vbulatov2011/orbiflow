@@ -550,6 +550,40 @@ function mk(o = {}) {
 }
 const flags = (eps) => Object.fromEntries(eps.map((e) => [e.id, e.attended]));
 
+test('daily allocation adds a shortfall to existing unattributed skips and keeps explicit unknown', () => {
+  const parts = { unknown: 1, cpuJs: 2, unattributed: 2 };
+  const e = { ...mk({ act: 'wheel', skips: 7 }), skipBy: parts, causes: parts };
+  const d = aggregate([e], config).devices.m5;
+  for (const shares of [d.culprits, d.causes]) {
+    assert.deepEqual(shares, { unknown: 1, cpuJs: 2, unattributed: 4 });
+    assert.equal(Object.values(shares).reduce((a, b) => a + b, 0), d.skips);
+  }
+});
+
+test('producer marks survive saved days and machine input cannot establish or borrow attendance', () => {
+  for (const producer of ['agent', 'lab']) {
+    const rows = [
+      { ...mk({ id: 1, act: 'drag', skips: 25 }), producer },
+      { ...mk({ id: 2, act: 'play', min: 0.1 }), producer: 'human' },
+      mk({ id: 3, act: 'wheel', min: 0.2, skips: 2 }),
+      { ...mk({ id: 4, act: 'drag', min: 0.3, skips: 30 }), diagnostics: { producer } },
+      { ...mk({ id: 5, act: 'ambient', min: 0.4 }), diagnostics: { producer: 'human' } },
+    ];
+    const day = fromJsonl(toJsonl(rows.map(e => slim(e, config))));
+    assert.deepEqual(day.map(e => e.producer), [producer, 'human', undefined, producer, 'human']);
+    assert.deepEqual(annotateAttended(day).map(e => [e.hand, e.attended]), [
+      [false, false], [false, false], [true, true], [false, false], [false, true],
+    ]);
+    assert.equal(day[0].counted, 0);
+    assert.equal(countedSkips({ producer: 'human', diagnostics: { producer }, skips: 8 }).counted, 0);
+    day[3].attended = true; // a stale flag in a file cannot override the producer
+    const agg = aggregate(day, config);
+    assert.equal(agg.totals.episodes, 3);
+    assert.equal(agg.devices.m5.skips, 2);
+    assert.equal(agg.devices.m5.attended.frames, 1200);
+  }
+});
+
 test('annotateAttended: a hand action keeps its page session attended for under a minute', () => {
   const eps = [
     mk({ id: 1, min: 0, act: 'drag' }),

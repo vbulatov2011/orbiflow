@@ -25,8 +25,23 @@ export const ATTENDED_WINDOW_MS = 60 * 1000;
 
 export const isHandAct = (act) => !NOT_HAND.has(str(act).trim());
 
+// A recorded action says what moved, not who drove it. Machine marks
+// take precedence if a stored row disagrees with its diagnostics.
+export function producerOf(ep) {
+  const p = ep?.producer, d = ep?.diagnostics?.producer;
+  if (p === 'agent' || p === 'lab') return p;
+  if (d === 'agent' || d === 'lab') return d;
+  return p === 'human' || d === 'human' ? 'human' : undefined;
+}
+
+export function isUserEpisode(ep) {
+  const producer = producerOf(ep);
+  return producer === undefined || producer === 'human';
+}
+
 /** The episode itself holds a hand action (its primary act, or any act in its list). */
 export function hasHand(ep) {
+  if (!isUserEpisode(ep)) return false;
   if (isHandAct(ep?.act)) return true;
   return Array.isArray(ep?.acts) && ep.acts.some((a) => isHandAct(a));
 }
@@ -49,6 +64,7 @@ export function hasHand(ep) {
  * DESIGN-v2 §8's rule; whether an unfocused page he had just touched counts is his call (review of Fri 11 Dec 2026).
  */
 export function watched(ep) {
+  if (!isUserEpisode(ep)) return false;
   if (ep?.sleep || ep?.reason === 'idle-sleep') return false;
   if (ep?.focused !== false) return true;
   if (ep?.framed) return true;

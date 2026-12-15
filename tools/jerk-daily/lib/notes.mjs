@@ -1014,7 +1014,7 @@ const active = (e) => e?.attended === true && framesOf(e) > 0;
 // The episodes with `attended` set: as given when every episode has it, else annotated by lib/telemetry.mjs on copies
 // (its annotateAttended sets the flag in place). Annotate with the 5 minutes before the day too, as telemetry.mjs says.
 function withAttended(episodes, config) {
-  const eps = (episodes || []).filter((e) => e && typeof e === 'object');
+  const eps = (episodes || []).filter((e) => e && typeof e === 'object' && telemetry.isUserEpisode(e));
   if (eps.every((e) => typeof e.attended === 'boolean')) return eps;
   return telemetry.annotateAttended(eps.map((e) => ({ ...e })), config);
 }
@@ -1971,7 +1971,7 @@ export function telemetryBlock(note, slimEpisodes = [], config, replay = undefin
   const n = { ...at, text: String(note.text ?? ''), clipped: false };
   const padSec = NT.DEFAULT_PAD_SEC ?? 240;
   const win = NT.windowOf(n, { padSec, tz });
-  const eps = (slimEpisodes || []).filter((e) => Number.isFinite(e?.ts) && e.ts >= win.from - 86_400_000 && e.ts <= win.to + 86_400_000)
+  const eps = (slimEpisodes || []).filter((e) => Number.isFinite(e?.ts) && e.ts >= win.from - 86_400_000 && e.ts <= win.to + 86_400_000 && telemetry.isUserEpisode(e))
     .map((e) => collectorShape(e, config));
   const named = typeof NT.devicesNamed === 'function' ? NT.devicesNamed(n.text) : [];
   const summary = NT.summarize(eps, win, { named });

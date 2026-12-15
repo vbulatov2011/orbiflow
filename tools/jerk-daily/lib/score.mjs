@@ -6,6 +6,7 @@
 // copies against main's head; main's failing checks; the ranked cells; and a fix queue whose prompts each name the note
 // they answer. Pure functions: the clock comes in as `now`, nothing is read or written.
 import { posix } from 'node:path';
+import { isUserEpisode } from './interaction.mjs';
 import { timingEvidence } from './presentation.mjs';
 import { hasJetMeasurements, jetMotionEvidence } from './jet-motion.mjs';
 import { episodeLoad, loadBreakdown } from './load-context.mjs';
@@ -1200,7 +1201,7 @@ export function play4xPanel(night, config, labs = null) {
 }
 
 // The leak check at 06:05 (DESIGN-v3 §5), on the store synced then: every episode since the night's first lab start.
-// A leak: one whose host is neither github-pages nor spacesheep (a lab copy on 127.0.0.1 could only arrive as
+// A leak: an explicit machine run on any host, or a row whose host is neither github-pages nor spacesheep (a lab copy on 127.0.0.1 could only arrive as
 // `local`; a host not given is not trusted either). Listed, not a leak: an episode from a device the lab ran on,
 // inside that run's window plus a minute, from github-pages or spacesheep (his own tab flushing as the lab's came to
 // the front). `runs`: [{devKey, start, end}] in ms; `firstStart` defaults to the first run's start. -> {firstStart,
@@ -1216,7 +1217,7 @@ export function leakCheck({ episodes = [], runs = [], firstStart = null, graceMs
     if (!e || !Number.isFinite(e.ts) || e.ts < first) continue;
     checked++;
     const row = { id: e.id ?? null, ts: e.ts, devKey: e.devKey ?? null, host: e.host || null };
-    if (!LIVE_HOSTS.has(e.host)) { leaks.push(row); continue; }
+    if (!isUserEpisode(e) || !LIVE_HOSTS.has(e.host)) { leaks.push(row); continue; }
     if (rs.some((r) => r.devKey && r.devKey === e.devKey && e.ts >= r.start && e.ts <= r.end + graceMs)) listed.push(row);
   }
   return { firstStart: first, checked, leaks, listed, ok: leaks.length === 0 };
@@ -1253,7 +1254,7 @@ export const nightFirstStart = (night, config) => msOf(night?.firstLabStartAt) ?
 // ---------- fix queue ----------
 
 function culpritsLine(live, label) {
-  const c = Object.entries(live?.culprits ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const c = Object.entries(live?.culprits ?? {}).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
   if (!c.length) return null;
   return `What the page blames on the ${label} today: ${c.map(([k, n]) => `${CULPRIT_WORDS[k] ? `${CULPRIT_WORDS[k]} (${k})` : k} ${fmtInt(n)}`).join(', ')}.`;
 }

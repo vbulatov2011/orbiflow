@@ -8,6 +8,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { renderPage, headline, trendDirection } from '../lib/page.mjs';
+import { aggregate, slim } from '../lib/telemetry.mjs';
 import { score, play4xPanel, labTotals, leakCheck, nightRuns } from '../lib/score.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -28,6 +29,28 @@ const sampleHistory = JSON.parse(readFileSync(join(ROOT, 'fixtures/history-sampl
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const html = renderPage({ summary: sample, history: sampleHistory, config });
 const NOW = Date.parse('2026-12-11T13:58:00.000Z');
+
+test('producer filtering preserves all seven skips including unknown in daily evidence', () => {
+  for (const breakdown of [{ cpuJs: 2, gpuBackpressure: 1, unknown: 4 },
+    { cpuJs: 2, gpuBackpressure: 1, shaderCompile: 2, fboAlloc: 1, unknown: 1 }]) {
+    const episode = { app: 'orbiflow', host: 'github-pages', deviceLabel: 'macOS 26 · Chrome 158 · M5 Max',
+      ts: NOW - 60000, sig: '3333', print: 'jets', chart: 'disc', primaryAction: 'drag',
+      frames: 1000, skips: 7, diagnostics: { skipBreakdown: breakdown }, causes: breakdown };
+    const rows = ['agent', 'lab', 'human'].map((producer, id) => slim({ ...episode, producer, id: id + 1 }, config));
+    const agg = aggregate(rows, config);
+    const summary = score({ date: '2026-12-10', agg, notes: [], labs: [], history: null, config, now: NOW });
+    const d = summary.devices.m5;
+    assert.equal(d.skips, 7);
+    assert.deepEqual(d.live.culprits, breakdown);
+    assert.deepEqual(d.live.causes, breakdown);
+    const page = text(renderPage({ summary, config }));
+    for (const [key, n] of Object.entries(breakdown)) {
+      assert.ok(page.includes(key === 'unknown' ? 'unknown ' + n : '(' + key + ') ' + n), key);
+    }
+    const leak = leakCheck({ episodes: rows, firstStart: NOW - 90000 });
+    assert.deepEqual(leak.leaks.map(e => e.id), [1, 2]);
+  }
+});
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const unesc = (s) => String(s).replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[e]));

@@ -13,6 +13,7 @@ import {
   safeStorageGet,
   safeStorageSet,
   parseSkipLogParam,
+  episodeProducer, eligibleForCollector,
   normalizeEndpoint,
   clamp01,
   round1,
@@ -66,7 +67,7 @@ function trimEpisode(json, limit, reason) {
         panDrift: d.panDrift, jetMotion: d.jetMotion, ui: d.ui, transportTrim: trim } };
     if (size(JSON.stringify(out)) > limit * 0.75) {
       out = { diagnostics: { transportTrim: trim, surfaceView: d.surfaceView, jetMotion: d.jetMotion } };
-      for (const k of ['episodeId', 'sealId', 'sessionId', 'deviceId', 'app', 'host', 'buildId',
+      for (const k of ['episodeId', 'sealId', 'producer', 'sessionId', 'deviceId', 'app', 'host', 'buildId',
         'sig', 'kind', 'print', 'chart', 'mode', 'reason', 'metricVersion', 'primaryAction',
         'ts', 'episodeStartTs', 'durationMs', 'frames', 'skips', 'totalSkips', 'pops', 'totalPops',
         'blankFramesMode', 'blankFrames', 'blankProbes', 'popReadbacks', 'droppedComparisons',
@@ -126,6 +127,8 @@ export function createTelemetryTransport({
   maxQueueItems = 16, outboxMaxBytes = 32768,
 } = {}) {
   let endpoint = '', outboxKey = '', epoch = 0;
+  const localOnly = episodeProducer(searchStr, hashStr, isWebdriver) !== 'human';
+  if (localOnly) storage = null;
   // A query override must never pick up another destination's unsent
   // reports. URLs with credentials or parameters stay in memory only.
   const previousEndpoint = normalizeEndpoint(safeStorageGet(storage, SKIP_LOG_ENDPOINT_KEY) || '');
@@ -153,6 +156,7 @@ export function createTelemetryTransport({
   const hasExplicitEndpointParam = paramEp !== null && paramEp !== '';
 
   function resolveEndpointSetting(rawVal) {
+    if (localOnly) return '';
     const low = String(rawVal || '').trim().toLowerCase();
     if (!low || low === 'off' || low === '0' || low === 'false' || low === 'none') {
       safeStorageSet(storage, SKIP_LOG_ENDPOINT_KEY, null);
@@ -181,7 +185,7 @@ export function createTelemetryTransport({
       endpoint = previousEndpoint;
       if (!persistentEndpoint(endpoint)) safeStorageSet(storage, SKIP_LOG_ENDPOINT_KEY, null);
     }
-    else if (safeStorageGet(storage, SKIP_LOG_DISABLED_KEY) !== '1' && defaultEndpoint && AUTO_HOST_RE.test(hostname) && !isWebdriver) {
+    else if (!localOnly && safeStorageGet(storage, SKIP_LOG_DISABLED_KEY) !== '1' && defaultEndpoint && AUTO_HOST_RE.test(hostname)) {
       endpoint = defaultEndpoint;
     }
   }
@@ -318,6 +322,7 @@ export function createTelemetryTransport({
     for (const item of readStored()) {
       let entry;
       try { entry = JSON.parse(item); } catch { continue; }
+      if (!eligibleForCollector(entry)) continue;
       if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !Number.isFinite(entry.skips)
         || entry.skips < 0 || 'episodes' in entry) continue;
       if (entry.episodeId && seenIds.has(entry.episodeId)) continue;
@@ -409,7 +414,7 @@ export function createTelemetryTransport({
   function loadStoredReports() {
     const raw = safeStorageGet(storage, SKIP_LOG_STORAGE_KEY);
     if (!raw) return [];
-    try { const parsed = JSON.parse(raw); return Array.isArray(parsed) ? parsed.slice(-maxEntries) : []; } catch { return []; }
+    try { const parsed = JSON.parse(raw); return Array.isArray(parsed) ? parsed.filter(eligibleForCollector).slice(-maxEntries) : []; } catch { return []; }
   }
 
   function clearPersistTimer() {
@@ -418,7 +423,7 @@ export function createTelemetryTransport({
 
   function persistNow(reports) {
     persistDirty = false; clearPersistTimer();
-    safeStorageSet(storage, SKIP_LOG_STORAGE_KEY, JSON.stringify(reports.slice(-maxEntries).map(compactReportForStorage)));
+    if (storage) safeStorageSet(storage, SKIP_LOG_STORAGE_KEY, JSON.stringify(reports.filter(eligibleForCollector).slice(-maxEntries).map(compactReportForStorage)));
   }
 
   function schedulePersist(getReports) {
@@ -601,6 +606,7 @@ export function createTelemetryTransport({
   }
 
   function sendToCollector(entry, reason = 'auto', preSerializedJson = null) {
+    if (!eligibleForCollector(entry)) return;
     if (isTransportDisabled()) { droppedCount += 1; clearSendQueue(); return; }
     if (reason !== 'marker' && sampleRate < 1 && random() >= sampleRate) { droppedCount += 1; return; }
     const preferBeacon = reason === 'hidden' || reason === 'pagehide';

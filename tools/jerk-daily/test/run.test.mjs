@@ -288,6 +288,26 @@ test('fix-queue.md: ranked items with paste-ready prompts, fenced safely', () =>
   assert.match(md, /## 2\. .*\n\n- Device: Pixel 9 Pro XL\n- Evidence: note at 13:25/);
 });
 
+test('producer filtering on a saved day happens before attendance and scoring', t => {
+  const tmp = scratch(t), data = join(tmp, 'data'), home = join(tmp, 'home');
+  const day = join(data, 'days', DATE);
+  mkdirSync(day, { recursive: true });
+  mkdirSync(home);
+  const ts = zonedMs(DATE, 12, 0, config.day.tz);
+  const rows = ['agent', undefined, 'lab', 'human'].map((producer, i) => ({
+    id: i + 1, ts: ts + i * 1000, producer, app: 'orbiflow', host: 'github-pages', devKey: 'm5',
+    sess: 's', view: '3333 · jets · disc', sig: '3333', print: 'jets', chart: 'disc',
+    frames: 600, skips: 2, counted: 2, act: i === 1 ? 'play' : 'drag', attended: true,
+  }));
+  const file = join(day, 'telemetry.jsonl');
+  writeFileSync(file, rows.map(e => JSON.stringify(e)).join('\n') + '\n');
+  const r = runCli(['--dry-run', '--fixtures', FIX, '--data', data, '--date', DATE, '--steps', 'telemetry'], home);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const stored = readFileSync(file, 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.deepEqual(stored.map(e => [e.id, e.attended]), [[2, false], [4, true]]);
+  assert.equal(JSON.parse(readFileSync(join(day, 'agg.json'), 'utf8')).devices.m5.attended.skips, 2);
+});
+
 // ------------------------------------------------------------------------------------------------ the whole chain
 test('the whole chain, dry run on the synthetic day', async t => {
   const tmp = scratch(t);

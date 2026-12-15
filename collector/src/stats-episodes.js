@@ -21,6 +21,7 @@ import {
 } from './stats-ingest.js';
 import { sanitizeLoadContext, cpuPressureCode } from './load-context.js';
 import { sanitizeJetMotion, jetMotionSummary } from './jet-motion.js';
+import { episodeBreakdown, episodeCauses } from './skip-breakdown.js';
 import { lookupApproxLocation } from './stats-geo.js';
 
 export const GH_BASE_CUT = 'https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html';
@@ -220,6 +221,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"skipBreakdown"%' OR diagnostics_json LIKE '%"loadContext"%'
          OR diagnostics_json LIKE '%"panDrift"%' OR diagnostics_json LIKE '%"transportTrim"%'
          OR diagnostics_json LIKE '%"surfaceView"%' OR diagnostics_json LIKE '%"jetMotion"%'
+         OR diagnostics_json LIKE '%"producer"%' OR diagnostics_json LIKE '%"causeCounts"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -248,7 +250,9 @@ export const COMPACT_EPISODE_SELECT = `
            '$.panDrift',
            '$.transportTrim',
            '$.surfaceView',
-           '$.jetMotion'
+           '$.jetMotion',
+           '$.producer',
+           '$.causeCounts'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -273,7 +277,7 @@ export const COMPACT_EPISODE_SELECT = `
 // Require both counts to agree, with no independent presentation evidence.
 function annotateGpuEstimates(ep, breakdown) {
   const gpu = ep.causes?.gpu;
-  if (!(gpu > 0) || breakdown?.gpuBackpressure !== gpu || ep.by !== 'handover' ||
+  if (!(gpu > 0) || ep.causes.unknown || breakdown?.gpuBackpressure !== gpu || breakdown.unknown || ep.by !== 'handover' ||
       ep.stood?.presentation || ep.inputToShownMs != null || ep.shownLatencyMs > 0 || ep.maxShownLateMs > 0 ||
       ep.causes['shown-held'] || ep.causes['shown-lost'] || ep.causes.screen || breakdown.displayExternal) return;
   for (const counts of [ep.causes, breakdown]) {
@@ -454,7 +458,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     maxDelayMs: computeRowMaxDelayMs(row),
     primaryAction: row.primary_action || '',
     actions: safeJsonParse(row.actions_json, []),
-    causes: safeJsonParse(row.causes_json, {}),
+    causes: episodeCauses(safeJsonParse(row.causes_json, {}), Number(row.skips || 0)),
   };
 
   // Only the episode window distinguishes a clean run from missing data.
@@ -497,7 +501,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
           const sh = typeof d[16] === 'number' ? d[16] : (typeof d[17] === 'number' ? d[17] : null);
           base.inputToShownMs = sh;
         }
-        if (d[18] && typeof d[18] === 'object') base.skipBreakdown = d[18];
+        if (d[18] && typeof d[18] === 'object' && !Array.isArray(d[18])) base.skipBreakdown = d[18];
         const load = sanitizeLoadContext(d[19]);
         if (load) base.loadContext = load;
         const pan = sanitizePanDrift(d[20]);
@@ -508,12 +512,17 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (drawing) base.surfaceView = drawing;
         const jetMotion = sanitizeJetMotion(d[23]);
         if (jetMotion) base.jetMotion = jetMotion;
+        if (d[24] === 'human') base.producer = 'human';
+        if (d[25] != null) base.causeCounts = episodeCauses(d[25], base.skips);
       }
     }
-    annotateGpuEstimates(base, base.skipBreakdown);
+    const breakdown = episodeBreakdown(base.skipBreakdown, base.skips, base.causes?.screen);
+    if (breakdown) base.skipBreakdown = breakdown;
+    annotateGpuEstimates(base, breakdown);
     return base;
   }
 
+  if (parsedDiag.producer === 'human') base.producer = 'human';
   if ('jetMotion' in parsedDiag) {
     const jetMotion = sanitizeJetMotion(parsedDiag.jetMotion);
     if (jetMotion) base.jetMotion = parsedDiag.jetMotion = jetMotion;
@@ -563,7 +572,11 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     base.inputToShownMs = typeof v === 'number' && Number.isFinite(v) ? v : null;
   }
 
-  annotateGpuEstimates(base, parsedDiag.skipBreakdown);
+  const breakdown = episodeBreakdown(parsedDiag.skipBreakdown, base.skips, base.causes?.screen);
+  if (parsedDiag.causeCounts != null) parsedDiag.causeCounts = episodeCauses(parsedDiag.causeCounts, base.skips);
+  if (breakdown) parsedDiag.skipBreakdown = breakdown;
+  else delete parsedDiag.skipBreakdown;
+  annotateGpuEstimates(base, breakdown);
   return {
     ...base,
     tierEvents,
@@ -799,6 +812,7 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.diagnostics?.firstDraw ? [`- **First Draw Latency:** ${Object.entries(ep.diagnostics.firstDraw).map(([k, v]) => `${k}=${v === null ? 'null' : v}`).join(', ')}`] : []),
     ...(ep.diagnostics?.lostRefreshes !== undefined ? [`- **Lost Refreshes:** ${ep.diagnostics.lostRefreshes}`] : []),
     ...(ep.diagnostics?.tabReturnMs !== undefined ? [`- **Tab Return:** ${ep.diagnostics.tabReturnMs} ms`] : []),
+    `- **Producer** · ${ep.producer || 'unmarked'}`,
     ...(ep.surfaceView ? [`- **Surface drawing** · ${ep.surfaceView}`] : []),
     ...(ep.diagnostics?.copyChecks != null ? [`- **Copy comparisons** · ${ep.diagnostics.copyChecks} attempted, ${ep.diagnostics.unalignedChecks} unaligned`] : []),
     ...(ep.diagnostics?.layoutChecks != null ? [`- **Layout pairs** · ${ep.diagnostics.layoutChecks} compared, ${ep.diagnostics.figureChecks} figure checks`] : []),

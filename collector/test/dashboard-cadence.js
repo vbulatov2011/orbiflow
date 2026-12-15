@@ -49,7 +49,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...base, id: 211, ghostFrames: 3, ghostSamples: 10, ghostLostDetail: true, ghostMax: 0.75, pops: 1 },
     { ...base, id: 212, ghostFrames: 2 },
     { ...jets, id: 18824 }, // The original report had only wheel and frame timing.
-    { ...jets, id: 213, diagnostics: { jetMotion: motion } },
+    { ...jets, id: 213, producer: 'human', diagnostics: { jetMotion: motion } },
     { ...jets, id: 214, jetMotion: { ...motion, clockMs: 0, simMs: 0, childClockMs: 0,
       childSimMs: 0, observedMs: 0, travelPx: 0, pairs: 0, patches: 0 } },
     { ...jets, id: 215, jetMotion: { ...motion, simMs: 0, travelPx: 0 } },
@@ -107,7 +107,12 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await close();
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      const causes = page.locator('#skip-breakdown-panel');
+      await checkFits(causes);
+      assert.match(await causes.textContent(), /Unknown/);
+      await causes.screenshot({ path: path.join(screenshotDir, 'skip-causes-' + profile.id + '.png') });
       await open(213);
+      assert.match(await page.textContent('#inspector-subtitle'), /Producer · human/);
       await checkFits(jetPanel);
       const summary = await jetPanel.textContent();
       assert.match(summary, /Simulation · 0\.25 simulated s\/s/);

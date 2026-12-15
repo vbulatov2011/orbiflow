@@ -251,7 +251,7 @@ export function readJson(file) {
 
 function readJsonl(file) {
   if (!existsSync(file)) return [];
-  return readFileSync(file, 'utf8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l));
+  return T.fromJsonl(readFileSync(file, 'utf8')).filter(T.isUserEpisode);
 }
 
 // The day's lab results, by target: {<devKey>: LabResult}.
@@ -561,6 +561,9 @@ async function runDay(env, { date, steps, mode }) {
       eps = eps.filter(e => Number.isFinite(e?.ts) && e.ts >= from && e.ts < to);
       for (const e of eps) delete e.attended;
     }
+    // Filter only the daily window. The separate leak check needs all
+    // stored rows so it can still report an unexpected lab upload.
+    eps = eps.filter(T.isUserEpisode);
     T.annotateAttended(eps, config);
     ctx.window = eps;
     return eps;

@@ -4,8 +4,8 @@
 //
 // Nothing here touches the network except through the `fetchImpl` it is given, and nothing waits except through
 // `sleepImpl`, so the tests run offline and instantly.
-import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, newQuality, sessionKey } from './interaction.mjs';
-export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, sessionKey, watched } from './interaction.mjs';
+import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, isUserEpisode, newQuality, producerOf, sessionKey } from './interaction.mjs';
+export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, isUserEpisode, sessionKey, watched } from './interaction.mjs';
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
 import { slimPresentation } from './presentation.mjs';
 import { slimJetMotion } from './jet-motion.mjs';
@@ -22,6 +22,7 @@ export const HIDING_TAIL_MS = 1000;
 
 // Why a skip (or a whole episode) is reported apart, in words for the page and the log.
 export const EXCLUDED_WHY = {
+  automated: 'a run driven by an agent or a lab',
   'other-app': 'another app on the same telemetry service (another page of the site, not this one)',
   'unknown-page': 'an episode no rule could place on Orbiflow or the page it came from (lib/pages.mjs pageOfEpisode), so it is in neither score',
   local: 'a local copy of the page (a lab or development run), not the live page',
@@ -620,6 +621,7 @@ function dragInputs(r) {
  */
 export function slim(raw, config) {
   const r = raw || {};
+  const producer = producerOf(r);
   const diag = r.diagnostics && typeof r.diagnostics === 'object' ? r.diagnostics : {};
   const presentation = slimPresentation(r);
   const jetMotion = slimJetMotion(diag.jetMotion) ?? slimJetMotion(r.jetMotion);
@@ -662,6 +664,7 @@ export function slim(raw, config) {
   }
   const ep = {
     id: r.id ?? null,
+    ...(producer ? { producer } : {}),
     ts,
     pt: ts !== null && config?.day ? pacific(ts, config) : str(r.pt),
     dur,
@@ -801,6 +804,7 @@ export function slim(raw, config) {
 export function countedSkips(ep, config = null) {
   const skips = int(ep?.skips);
   const whole = (why) => ({ counted: 0, apart: { [why]: skips }, whole: why });
+  if (!isUserEpisode(ep)) return whole('automated');
   if (!appCounted(ep?.app, config)) return whole('other-app');
   if (ep?.host === 'local') return whole('local');
   if (ep?.sleep || ep?.reason === 'idle-sleep') return whole('asleep');
@@ -856,7 +860,7 @@ function allocate(parts, total) {
   const sum = entries.reduce((s, [, v]) => s + v, 0);
   if (sum <= total) {
     for (const [k, v] of entries) out[k] = v;
-    if (total - sum > 0) out.unattributed = total - sum;
+    if (sum < total) addTo(out, 'unattributed', total - sum);
     return out;
   }
   const shares = entries.map(([k, v]) => { const x = (v * total) / sum; return { k, n: Math.floor(x), r: x - Math.floor(x) }; });
@@ -1169,7 +1173,7 @@ export function otherWindowStats(spans, basis) {
  * with no devices.
  */
 export function aggregate(slimEpisodes, config, { date = null, recent = null } = {}) {
-  let eps = (Array.isArray(slimEpisodes) ? slimEpisodes : []).filter((e) => e && typeof e === 'object');
+  let eps = (Array.isArray(slimEpisodes) ? slimEpisodes : []).filter((e) => e && typeof e === 'object' && isUserEpisode(e));
   if (eps.some((e) => typeof e.attended !== 'boolean')) eps = annotateAttended(eps.map((e) => ({ ...e })), config);
   const cfgDevices = Array.isArray(config?.devices) ? config.devices : [];
   const known = new Set(cfgDevices.map((d) => d.key));
@@ -1385,7 +1389,7 @@ export function aggregate(slimEpisodes, config, { date = null, recent = null } =
   const lastBy = {};
   if (split === 'page' && Array.isArray(recent)) {
     for (const e of recent) {
-      if (!e || typeof e !== 'object' || !Number.isFinite(e.ts) || e.host === 'local' || !appCounted(e.app, config)) continue;
+      if (!e || typeof e !== 'object' || !isUserEpisode(e) || !Number.isFinite(e.ts) || e.host === 'local' || !appCounted(e.app, config)) continue;
       const pk = typeof e.pageKey === 'string' && e.pageKey ? e.pageKey : pageOfEpisode(e, config);
       if (pk === head || pk === UNKNOWN) continue;
       const dk = e.devKey || deviceKey(e, config);

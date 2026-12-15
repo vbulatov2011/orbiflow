@@ -33,6 +33,7 @@ import { SWIPE_TIME_ANCHOR, rowToSwipe } from './stats-swipes.js';
 import { interactionFromSessions } from './interaction.js';
 import { ATTENDED_WINDOW_MS, NOT_HAND } from '../../tools/jerk-daily/lib/interaction.mjs';
 import { countRows } from './kept-count.js';
+import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown, SKIP_BUCKETS } from './skip-breakdown.js';
 
 const SEP = '\x1f';
 const D1_IN_CHUNK_SIZE = 75;
@@ -155,31 +156,38 @@ export function withSwipeDeviceMatch(filters, deviceMatch) {
   };
 }
 
-function emptySkipBreakdown() {
-  return {
-    cpuJs: 0,
-    shaderCompile: 0,
-    fboAlloc: 0,
-    gpuBackpressure: 0,
-    inputCadence: 0,
-    displayExternal: 0,
-    unknown: 0,
-  };
+// Check dynamic cause maps against each row's skips before grouping.
+// Deficits can then be filled once per group. No new SQL branch is needed.
+const reservedCauseKeys = Object.getOwnPropertyNames(Object.prototype)
+  .map(key => "'" + key.replaceAll("'", "''") + "'").join(', ');
+const validCharge = `j.type = 'integer' AND j.value BETWEEN 1 AND 9007199254740991
+  AND j.key <> '' AND j.key NOT IN (${reservedCauseKeys})`;
+function validCausesSql(prefix) {
+  const source = prefix + 'causes_json';
+  return `CASE WHEN ${prefix}skips > 0 AND LENGTH(${source}) > 2 AND json_valid(${source})
+    THEN CASE WHEN json_type(${source}) = 'object'
+      AND (SELECT TOTAL(j.value) FROM json_each(${source}) j WHERE ${validCharge}) <= ${prefix}skips
+      THEN ${source} END END`;
 }
 
-function finalizeSkipBreakdown(sb) {
-  const out = {
-    cpuJs: Number(sb.cpuJs) || 0,
-    shaderCompile: Number(sb.shaderCompile) || 0,
-    fboAlloc: Number(sb.fboAlloc) || 0,
-    gpuBackpressure: Number(sb.gpuBackpressure) || 0,
-    inputCadence: Number(sb.inputCadence) || 0,
-    displayExternal: Number(sb.displayExternal) || 0,
-  };
-  const unk = Number(sb.unknown) || 0;
-  if (unk > 0) out.unknown = unk;
-  return out;
-}
+// SQL equivalent of episodeBreakdown. Extract the seven counts from the
+// small JSONB projection once. Never turn a cadence anomaly into a skip.
+const bucketColumns = [...SKIP_BUCKETS, 'unknown'].map(key => {
+  const value = `json_extract(dj, '$[3].${key}')`;
+  const legacy = key === 'displayExternal' ? `
+    WHEN COALESCE(json_type(dj, '$[3]'), '') <> 'object'
+      THEN CASE WHEN causes_json LIKE '%"screen"%'
+        THEN COALESCE((SELECT j.value FROM json_each(${validCausesSql('')}) j
+          WHERE j.key = 'screen' AND ${validCharge}), 0)
+        ELSE 0 END` : '';
+  return `CASE WHEN skips <= 0 THEN 0${legacy}
+    WHEN json_type(dj, '$[3].${key}') = 'integer' THEN MAX(0, ${value})
+    ELSE 0 END AS count_${key}`;
+}).join(',\n        ');
+const bucketTotal = [...SKIP_BUCKETS, 'unknown'].map(key => 'count_' + key).join(' + ');
+const bucketSums = SKIP_BUCKETS.map(key =>
+  `SUM(CASE WHEN ${bucketTotal} <= skips THEN count_${key} ELSE 0 END) AS sb_${key}`
+).join(',\n      ');
 
 const E_MAX_DELAY = `MAX(
   COALESCE(e.handover_max_ms, 0),
@@ -530,10 +538,14 @@ export async function querySummaryFromDb(db, filters, options = {}) {
             '$.stood.presentation.lost'
           )
         END AS dj,
-        e.causes_json,
-        e.anomalies_json
+        e.causes_json
       FROM episodes e
       ${whereSql}
+    ), counted AS (
+      -- LIMIT -1 prevents flattening into the outer aggregate. The JSONB
+      -- fields are decoded once per row without a second materialized table.
+      SELECT base.*, ${bucketColumns}
+      FROM base LIMIT -1
     )
     SELECT
       sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket,
@@ -586,23 +598,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       MAX(ts) AS max_ts,
       ${packSampleWithSlowSql} AS sp,
       ${PACK_FIRST_KIND_SQL} AS fk,
-      SUM(COALESCE(CAST(json_extract(dj, '$[3].cpuJs') AS INTEGER), 0)) AS sb_cpu,
-      SUM(COALESCE(CAST(json_extract(dj, '$[3].shaderCompile') AS INTEGER), 0)) AS sb_shader,
-      SUM(COALESCE(CAST(json_extract(dj, '$[3].fboAlloc') AS INTEGER), 0)) AS sb_fbo,
-      SUM(COALESCE(CAST(json_extract(dj, '$[3].gpuBackpressure') AS INTEGER), 0)) AS sb_gpu,
-      SUM(CASE
-        WHEN json_type(dj, '$[3]') = 'object'
-          THEN COALESCE(CAST(json_extract(dj, '$[3].inputCadence') AS INTEGER), 0)
-        WHEN anomalies_json LIKE '%cadence-jerk%' AND json_valid(anomalies_json)
-          THEN (SELECT COUNT(*) FROM json_each(anomalies_json) WHERE json_extract(value, '$.kind') IN ('drag-cadence-jerk', 'wheel-cadence-jerk', 'motion-cadence-jerk', 'zoom-cadence-jerk'))
-        ELSE 0 END) AS sb_cadence,
-      SUM(CASE
-        WHEN json_type(dj, '$[3]') = 'object'
-          THEN COALESCE(CAST(json_extract(dj, '$[3].displayExternal') AS INTEGER), 0)
-        WHEN causes_json LIKE '%"screen"%' AND json_valid(causes_json)
-          THEN COALESCE(CAST(json_extract(causes_json, '$.screen') AS INTEGER), 0)
-        ELSE 0 END) AS sb_display,
-      SUM(COALESCE(CAST(json_extract(dj, '$[3].unknown') AS INTEGER), 0)) AS sb_unknown,
+      ${bucketSums},
       MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuMsP95') AS REAL), 0)) AS gm_p95,
       MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuMsMax') AS REAL), 0)) AS gm_max,
       MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuQueueMsMax') AS REAL), 0)) AS gm_q_max,
@@ -627,7 +623,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       MAX(COALESCE(CAST(json_extract(dj, '$[4].renderH') AS INTEGER), 0)) AS gm_rh_max,
       MAX(CASE WHEN json_type(dj, '$[4]') = 'object' THEN printf('%010.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d', COALESCE(CAST(json_extract(dj, '$[4].gpuMsP95') AS REAL), 0), ts, id, id) END) AS gp,
       MAX(CASE WHEN json_type(dj, '$[4]') = 'object' THEN printf('%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s', ts, id, COALESCE(CAST(json_extract(dj, '$[4].simRes') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].dyeRes') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].childRes') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].renderW') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].renderH') AS INTEGER), 0), kind, device_name) END) AS gl
-    FROM base
+    FROM counted
     GROUP BY sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket, metric_version
   `;
 
@@ -953,13 +949,13 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     if (rMinTs > 0 && (minTs === null || rMinTs < minTs)) minTs = rMinTs;
     if (rMaxTs > 0 && (maxTs === null || rMaxTs > maxTs)) maxTs = rMaxTs;
     if (deviceId) activeDeviceSet.add(deviceId);
-    const sbCpu = Number(r.sb_cpu || 0);
-    const sbShader = Number(r.sb_shader || 0);
-    const sbFbo = Number(r.sb_fbo || 0);
-    const sbGpu = Number(r.sb_gpu || 0);
-    const sbCad = Number(r.sb_cadence || 0);
-    const sbDisp = Number(r.sb_display || 0);
-    const sbUnk = Number(r.sb_unknown || 0);
+    const sbCpu = Number(r.sb_cpuJs || 0);
+    const sbShader = Number(r.sb_shaderCompile || 0);
+    const sbFbo = Number(r.sb_fboAlloc || 0);
+    const sbGpu = Number(r.sb_gpuBackpressure || 0);
+    const sbCad = Number(r.sb_inputCadence || 0);
+    const sbDisp = Number(r.sb_displayExternal || 0);
+    const sbUnk = Number(r.skips || 0) - sbCpu - sbShader - sbFbo - sbGpu - sbCad - sbDisp;
     kpiSb.cpuJs += sbCpu;
     kpiSb.shaderCompile += sbShader;
     kpiSb.fboAlloc += sbFbo;
@@ -1177,9 +1173,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
           WHERE LENGTH(COALESCE(m.top_stages_json, '')) > 2 AND json_valid(m.top_stages_json)
             AND json_extract(j.value, '$.name') IS NOT NULL
           GROUP BY m.ckey, k`,
-        `SELECT 'cause' AS kind, m.ckey, j.key AS k, SUM(COALESCE(CAST(j.value AS REAL), 0)) AS v1, 0 AS v2, 0 AS cnt
+        `SELECT 'cause' AS kind, m.ckey, j.key AS k, SUM(j.value) AS v1, 0 AS v2, 0 AS cnt
           FROM matched m, json_each(m.causes_json) j
-          WHERE LENGTH(COALESCE(m.causes_json, '')) > 2 AND json_valid(m.causes_json)
+          WHERE ${validCharge}
           GROUP BY m.ckey, j.key`,
         `SELECT DISTINCT 'note' AS kind, m.ckey, CAST(j.value AS TEXT) AS k, 0 AS v1, 0 AS v2, 0 AS cnt
           FROM matched m, json_each(m.slow_notes_json) j
@@ -1204,7 +1200,8 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         WITH matched AS MATERIALIZED (
           SELECT
             ${ckeyExpr} AS ckey,
-            e.causes_json, e.top_stages_json, e.pop_events_json, e.anomalies_json, e.slow_notes_json
+            ${validCausesSql('e.')} AS causes_json,
+            e.top_stages_json, e.pop_events_json, e.anomalies_json, e.slow_notes_json
           FROM episodes e
           ${detWhere}
         )
@@ -1463,7 +1460,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       deviceClass,
       ...formatSlotBase(obj),
       topStages: det.topStages,
-      causes: det.causes,
+      causes: episodeCauses(det.causes, obj.skips),
       skipBreakdown: finalizeSkipBreakdown(obj.skipBreakdown),
       gpuMsP95: round2(obj.gpuMsP95 || 0),
       gpuMsMax: round2(obj.gpuMsMax || 0),
@@ -2434,7 +2431,7 @@ export async function queryLegacyByViewFromDb(db, filters) {
   `;
   const detailSql = `
     WITH ep AS (
-      SELECT sig, print, chart, device_id, actions_json, causes_json
+      SELECT sig, print, chart, device_id, actions_json, causes_json, skips
       FROM episodes
       ${epWhereSql}
     ),
@@ -2443,7 +2440,7 @@ export async function queryLegacyByViewFromDb(db, filters) {
         COALESCE(NULLIF(ep.sig, ''), '?') || '|' || COALESCE(NULLIF(ep.print, ''), '?') || '|' ||
         COALESCE(NULLIF(ep.chart, ''), '?') || '|' || COALESCE(NULLIF(d.device_class, ''), 'unknown') AS vkey,
         ep.actions_json,
-        ep.causes_json
+        ${validCausesSql('ep.')} AS causes_json
       FROM ep
       LEFT JOIN devices d ON d.device_id = ep.device_id
     )
@@ -2453,9 +2450,9 @@ export async function queryLegacyByViewFromDb(db, filters) {
       AND j.value IS NOT NULL AND CAST(j.value AS TEXT) != ''
     GROUP BY b.vkey, k
     UNION ALL
-    SELECT 'cause' AS kind, b.vkey, j.key AS k, SUM(COALESCE(CAST(j.value AS REAL), 0)) AS val
+    SELECT 'cause' AS kind, b.vkey, j.key AS k, SUM(j.value) AS val
     FROM base b, json_each(b.causes_json) j
-    WHERE LENGTH(COALESCE(b.causes_json, '')) > 2 AND json_valid(b.causes_json)
+    WHERE ${validCharge}
     GROUP BY b.vkey, j.key
   `;
 
@@ -2492,7 +2489,7 @@ export async function queryLegacyByViewFromDb(db, filters) {
       episodes: Number(r.episodes || 0),
       maxHandoverMs: round2(r.maxHandoverMs || 0),
       actions: actMap.get(key) || {},
-      causes: causeMap.get(key) || {},
+      causes: episodeCauses(causeMap.get(key), skips),
       lastTs: Number(r.lastTs || 0),
     };
   });

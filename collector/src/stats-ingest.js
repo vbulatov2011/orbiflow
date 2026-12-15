@@ -3,6 +3,7 @@
 
 import { sanitizeLoadContext } from './load-context.js';
 import { sanitizeJetMotion } from './jet-motion.js';
+import { episodeBreakdown, episodeCauses } from './skip-breakdown.js';
 
 export const MAX_BODY_BYTES = 64 * 1024;
 export const DEFAULT_LIMIT = 100;
@@ -273,22 +274,21 @@ function sanitizeStringArray(arr, maxItems = 32, maxLen = 64) {
   return out;
 }
 
-function sanitizeCauses(raw) {
-  if (!isPlainObject(raw)) return {};
+function sanitizeCauses(raw, skips) {
   const out = {};
   let count = 0;
-  for (const [k, v] of Object.entries(raw)) {
+  for (const [k, n] of Object.entries(episodeCauses(raw, skips))) {
     if (count >= 24) break;
     const rawKey = sanitizeStr(k, 48);
     if (!rawKey) continue;
     const key = /^gpu(?:\s|$)/i.test(rawKey) ? 'gpu' : rawKey;
-    const n = clampInt(v, 0, 1000000, 0);
-    if (n > 0) {
+    if (!(key in Object.prototype)) {
       if (!(key in out)) count++;
       out[key] = (out[key] || 0) + n;
     }
   }
-  return out;
+  // A capped or sanitized key list may leave a remainder.
+  return episodeCauses(out, skips);
 }
 
 function sanitizeTopStages(raw) {
@@ -1207,15 +1207,6 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const sbRaw = isPlainObject(diagRaw.skipBreakdown)
     ? diagRaw.skipBreakdown
     : (isPlainObject(raw.skipBreakdown) ? raw.skipBreakdown : null);
-  const cleanSkipBreakdown = sbRaw ? {
-    cpuJs: clampInt(sbRaw.cpuJs ?? 0, 0, 1000000, 0),
-    shaderCompile: clampInt(sbRaw.shaderCompile ?? 0, 0, 1000000, 0),
-    fboAlloc: clampInt(sbRaw.fboAlloc ?? 0, 0, 1000000, 0),
-    gpuBackpressure: clampInt(sbRaw.gpuBackpressure ?? 0, 0, 1000000, 0),
-    inputCadence: clampInt(sbRaw.inputCadence ?? 0, 0, 1000000, 0),
-    displayExternal: clampInt(sbRaw.displayExternal ?? 0, 0, 1000000, 0),
-    ...(sbRaw.unknown !== undefined && sbRaw.unknown !== null ? { unknown: clampInt(sbRaw.unknown, 0, 1000000, 0) } : {}),
-  } : null;
   const gmRaw = isPlainObject(raw.gpuMetrics)
     ? raw.gpuMetrics
     : (isPlainObject(diagRaw.gpuMetrics) ? diagRaw.gpuMetrics : null);
@@ -1396,7 +1387,9 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const rawCauseCounts = isPlainObject(raw.causeCounts)
     ? raw.causeCounts
     : (isPlainObject(raw.cause_counts) ? raw.cause_counts : (isPlainObject(diagRaw.causeCounts) ? diagRaw.causeCounts : null));
-  const cleanCauseCounts = rawCauseCounts ? sanitizeCauses(rawCauseCounts) : null;
+  const cleanCauseCounts = rawCauseCounts ? sanitizeCauses(rawCauseCounts, Math.round(skips)) : null;
+  const cleanCauses = sanitizeCauses(raw.causes ?? rawCauseCounts, Math.round(skips));
+  const cleanSkipBreakdown = episodeBreakdown(sbRaw, Math.round(skips), cleanCauses.screen);
   const rawLostRefreshes = raw.lostRefreshes ?? raw.lost_refreshes ?? diagRaw.lostRefreshes;
   const lostRefreshes = rawLostRefreshes !== undefined && rawLostRefreshes !== null && rawLostRefreshes !== '' && typeof rawLostRefreshes !== 'boolean' && Number.isFinite(Number(rawLostRefreshes)) && Number(rawLostRefreshes) >= 0
     ? clampInt(rawLostRefreshes, 0, 10000000, 0)
@@ -1492,6 +1485,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
   const copyChecks = clampInt(diagRaw.copyChecks, 0, 1000000, 0);
   const cleanDiagnostics = {
+    ...(raw.producer === 'human' || diagRaw.producer === 'human' ? { producer: 'human' } : {}),
     ...(Number.isInteger(diagRaw.copyChecks) && diagRaw.copyChecks >= 0 ? {
       copyChecks, unalignedChecks: clampInt(diagRaw.unalignedChecks, 0, copyChecks, 0),
       ...(Number.isInteger(diagRaw.layoutChecks) && Number.isInteger(diagRaw.figureChecks) ? {
@@ -1736,7 +1730,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       max_shown_late_ms: maxShownLateMs,
       primary_action: primaryAction,
       actions_json: JSON.stringify(actions),
-      causes_json: JSON.stringify(sanitizeCauses(raw.causes ?? rawCauseCounts)),
+      causes_json: JSON.stringify(cleanCauses),
       slow_notes_json: JSON.stringify(sanitizeStringArray(raw.slowNotes ?? raw.slow_notes, 16, 120)),
       top_stages_json: JSON.stringify(sanitizeTopStages(raw.topStages ?? raw.top_stages)),
       skip_events_json: JSON.stringify(sanitizeSkipEvents(raw.skipEvents ?? raw.skip_events)),
@@ -1805,6 +1799,11 @@ export function normalizeIngestPayload(bodyText, ctx = {}) {
     return { ok: false, status: 400, error: 'payload must be a JSON object' };
   }
 
+  // The production database is for visitor episodes. Reject a mislabeled
+  // batch as a unit, before writing any rows. Old clients had no mark.
+  const eligible = row => (row?.producer === undefined || row.producer === 'human') &&
+    (row?.diagnostics?.producer === undefined || row.diagnostics.producer === 'human');
+  if (!eligible(parsed)) return { ok: false, status: 400, error: 'invalid episode producer' };
   let rawList;
   if ('episodes' in parsed) {
     if (!Array.isArray(parsed.episodes)) {
@@ -1820,6 +1819,7 @@ export function normalizeIngestPayload(bodyText, ctx = {}) {
 
   const items = [];
   for (let i = 0; i < rawList.length; i++) {
+    if (!eligible(rawList[i])) return { ok: false, status: 400, error: `episode[${i}]: invalid producer` };
     const res = normalizeSingleEpisode(rawList[i], ctx);
     if (res.error) {
       return { ok: false, status: 400, error: `episode[${i}]: ${res.error}` };

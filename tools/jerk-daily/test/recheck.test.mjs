@@ -421,7 +421,7 @@ test('recheckQueue: a visit and a matching gesture can be different episodes', a
   const next = { ...idle, id: 11, ts: T(THU, 12, 1), act: 'drag', acts: ['drag', 'wheel'] };
   const check = async (...rows) => (await run({ notes: [note], episodes: [origin, idle, ...rows] })).items[0];
   for (const alt of [{ acts: ['drag'] }, { attended: false }, { browser: 'Chrome' }, { build: origin.build },
-    { sig: '2223' }, { devKey: 'ipad' }]) {
+    { sig: '2223' }, { devKey: 'ipad' }, { producer: 'agent' }, { producer: 'lab' }]) {
     const r = await check({ ...next, ...alt });
     assert.equal(r.status, 're-seen');
     assert.equal(r.followUp.episodeId, null);

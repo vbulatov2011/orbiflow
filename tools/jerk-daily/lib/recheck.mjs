@@ -18,7 +18,7 @@ import { pacific } from './day.mjs';
 import { ancestry, buildIdOf, dirtyBuild, fetchMain, git, MAIN_REF, repoDirOf, repoOf, resolveIds } from './builds.mjs';
 import { classify, matchesAction, NOTE_NAME_WORDS } from './notes.mjs';
 import { appCounted, primaryPage } from './pages.mjs';
-import { annotateAttended, browserOf, hasHand, watched } from './telemetry.mjs';
+import { annotateAttended, browserOf, hasHand, isUserEpisode, watched } from './telemetry.mjs';
 import { sameSurface, surfaceOf } from './surface-view.mjs';
 
 export const KEEP_DAYS = 14;
@@ -659,7 +659,7 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
   if (!fixed.length) return done([]);
 
   // one rule for attended, the score's: the caller's annotation, else annotateAttended here (on copies)
-  const given = (episodes ?? []).filter((e) => e && typeof e === 'object');
+  const given = (episodes ?? []).filter((e) => e && typeof e === 'object' && isUserEpisode(e));
   const all = given.some((e) => typeof e.attended !== 'boolean') ? annotateAttended(given.map((e) => ({ ...e })), config) : given;
   // builds of the live episodes, to commits; one graph of the window for every containment test
   const eps = all.filter((e) => liveEpisode(e, config)).sort((a, b) => a.ts - b.ts);

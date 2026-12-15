@@ -241,6 +241,24 @@ His word, Sun 13 Dec 2026, 16:05, typed under this dashboard answering "D1 DB is
 should only be used for user events, not for automated tests."* The class: the database holds what people did on the
 page, and nothing a machine drove.
 
+**Who made the episode.** A new episode carries `producer`. A normal visit says `human`, even when the visitor leaves
+Play running. WebDriver and a replay say `agent`. An explicit `lab=budget` run says `lab`. A tab opened for a machine
+run ignores saved endpoints and outboxes, even with `skiplog=`. Starting a replay through the page API first closes
+the visitor's window. That tab stays local for the replay and subsequent actions until reload.
+
+Both ingest paths refuse the entire submission if a supplied mark on the envelope, an episode or its diagnostics
+is anything other than `human`. Older unmarked visits keep their missing mark on export and remain eligible.
+The daily report also excludes marked runs from matching notes, establishing attendance and scoring a visit.
+These marks describe what a run declared. A tool hiding WebDriver or driving a real phone without a lab mark
+can still look like a visitor. Keep the launch protections and the local copies without an endpoint.
+
+**How many skips.** Each episode's primary causes, cause counts and dashboard breakdown describe the same skips.
+Sum each map separately. A short count leaves the difference unknown. When a map claims too many, the whole map
+is ambiguous and all its skips are unknown. We do this before grouping, including on reads of old rows. An older
+page's explicit screen charge can stand in for a missing breakdown. A cadence warning alone adds no skip. Dashboard
+shares use total skips, including unknown, as their denominator. The daily report uses its own counted skips after
+exclusions and includes all their shares.
+
 **How it is kept so.** The page reports by itself only from a live host (`yaroslavvb.github.io`, Spacesheep) in a
 browser that does not say it is driven, or where its address (`skiplog=`) or its storage names an endpoint
 (`src/skip-log-capture.js`). A driven browser is kept from the collector where it is launched. `tools/lib/playwright.mjs`
