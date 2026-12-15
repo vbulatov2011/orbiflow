@@ -214,6 +214,15 @@ const disk = Array.from({ length: 9 }, (_, i) => [Math.cos(i * Math.PI / 8), Mat
 // vertex joins strips with two zero-area triangles, so there is one draw.
 export function createClockMesh() {
   let xy = new Float32Array(49152), rgba = new Uint32Array(xy.buffer), used = 0;
+  const ensure = (need) => {
+    if (used + need <= xy.length) return;
+    let cap = xy.length;
+    while (used + need > cap) cap *= 2;
+    const old = rgba;
+    xy = new Float32Array(cap);
+    rgba = new Uint32Array(xy.buffer);
+    rgba.set(old);
+  };
   const vertex = (x, y, c) => {
     if (used === xy.length) {
       const old = rgba;
@@ -245,7 +254,7 @@ export function createClockMesh() {
       const minY = Math.min(y0, y1, y2, y3), maxY = Math.max(y0, y1, y2, y3);
       if (maxY < -VIEW_PAD || minY > viewH + VIEW_PAD) return 1;
     }
-    const need = Math.ceil(Math.pow(err2, 0.25) * frac);
+    const need = Math.ceil(Math.sqrt(Math.sqrt(err2)) * frac);
     return Math.min(32, Math.max(1, need));
   }
   function emitStrokeSample(x0, y0, x1, y1, x2, y2, x3, y3, t, half, c, isStart) {
@@ -271,6 +280,22 @@ export function createClockMesh() {
   function band(p, n, tip, lo, hi, c, back, smooth = false, viewW = 0, viewH = 0, ka = 0, kb = -1) {
     if (!(hi > lo)) return;
     if (!smooth) {
+      // Fast whole-integer rung path (100% of Scrolls fills and empty bands, zero Math.floor/t checks, one capacity ensure)
+      if (!back && (lo | 0) === lo && (hi | 0) === hi) {
+        const count = hi - lo + 1;
+        ensure(6 * (count + 1));
+        for (let j = lo; j <= hi; ++j) {
+          const a = tip + j < n ? tip + j : tip + j - n, b = tip >= j ? tip - j : tip - j + n;
+          const x = p[2 * a], y = p[2 * a + 1], z = p[2 * b], w = p[2 * b + 1];
+          if (j === lo && used) {
+            xy[used] = xy[used - 3]; xy[used + 1] = xy[used - 2]; rgba[used + 2] = rgba[used - 1]; used += 3;
+            xy[used] = x; xy[used + 1] = y; rgba[used + 2] = c; used += 3;
+          }
+          xy[used] = x; xy[used + 1] = y; rgba[used + 2] = c; used += 3;
+          xy[used] = z; xy[used + 1] = w; rgba[used + 2] = c; used += 3;
+        }
+        return;
+      }
       // Each rung joins points equidistant from the tip. Insert the actual
       // front between two rungs so that filling never advances in steps.
       let start = true;
@@ -342,16 +367,32 @@ export function createClockMesh() {
   // the normal of its tangent. No stroke goes around the hidden limb.
   function edge(p, n, back, half, c, smooth = false, viewW = 0, viewH = 0) {
     if (!smooth) {
+      if (!back) {
+        ensure(6 * (n + 2));
+        for (let i = 0; i <= n; ++i) {
+          const j = i === n ? 0 : i, prev = j ? j - 1 : n - 1, next = j + 1 === n ? 0 : j + 1;
+          const dx = p[2 * next] - p[2 * prev], dy = p[2 * next + 1] - p[2 * prev + 1];
+          const d = half / (Math.sqrt(dx * dx + dy * dy) || 1), x = p[2 * j], y = p[2 * j + 1];
+          const nx = -dy * d, ny = dx * d;
+          if (i === 0 && used) {
+            xy[used] = xy[used - 3]; xy[used + 1] = xy[used - 2]; rgba[used + 2] = rgba[used - 1]; used += 3;
+            xy[used] = x + nx; xy[used + 1] = y + ny; rgba[used + 2] = c; used += 3;
+          }
+          xy[used] = x + nx; xy[used + 1] = y + ny; rgba[used + 2] = c; used += 3;
+          xy[used] = x - nx; xy[used + 1] = y - ny; rgba[used + 2] = c; used += 3;
+        }
+        return;
+      }
       let open = false;
       for (let i = 0; i <= n; ++i) {
         const j = i === n ? 0 : i, prev = j ? j - 1 : n - 1, next = j + 1 === n ? 0 : j + 1;
         const start = !open;
-        if (start && back && back[j] && back[next]) continue;
+        if (start && back[j] && back[next]) continue;
         const dx = p[2*next] - p[2*prev], dy = p[2*next+1] - p[2*prev+1];
         const d = half / (Math.sqrt(dx*dx + dy*dy) || 1), x = p[2*j], y = p[2*j+1];
         (start ? begin : vertex)(x - dy*d, y + dx*d, c);
         vertex(x + dy*d, y - dx*d, c);
-        open = !(back && back[j] && back[next]);
+        open = !(back[j] && back[next]);
       }
       return;
     }

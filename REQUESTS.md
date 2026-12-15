@@ -14032,3 +14032,74 @@ The collector and the page's own counters were untouched. No lab approval change
 - iPad Chrome (`n-1214-130604`): [o× Surface](https://yaroslavvb.github.io/orbiflow/#k=ox&p=aAb&c=2_0_1_o0/2.4_0_2_x0&chart=uhp&print=pebbles&marks=0&v=0_0.0988870184_1.4154915347_1.7411832264_f&eye=0.574_-1.16_1.589_2.48&tab=surface&dec=0)
 - Pixel 10 (`n-1214-212149`): [oo Surface](https://yaroslavvb.github.io/orbiflow/#k=oo&tab=surface&dec=0)
 - iPad Chrome (`n-1212-220206`, 3D surface handle): [of Surface](https://yaroslavvb.github.io/orbiflow/#k=of&p=aAb&c=2_0_1_o0/2.4_0_2_m0&chart=uhp&print=scrolls&marks=0&v=0_1.5707963268_0.4425222438_-3.1415926536&eye=-0.354_0.198_1_-0.942&tab=surface&dec=0)
+
+---
+
+## Sat 12 Dec 2026, 19:49, spoken — [n-1212-194952](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1212-194952)
+
+> the black areas get blacker. So they're a little washed out now
+
+**Telemetry.** Episode 13634 (Safari 26.6 on M5, build `c0b1dc2`, `∗532` · clocks · globe, `z=0.92`, `rate=8`): 0 skips and 2 pops (wheel-cadence jerk and borderline rest thickness pop; neither measured the black level). View: `https://yaroslavvb.github.io/orbiflow/#k=*532&print=clocks&marks=0&v=0.0608448_-0.9867136_-0.1414111_0.0519332&z=0.92&rate=8`. Replay: `node tools/repro-episode.mjs 13634`.
+
+**Class.** Any spherical chart through `src/clocks-shutter-gl.js` (globe, stereographic, Peirce, projective disc, equal-area disc) in Clocks, Scrolls or Draw, across 1-pass and 2-pass exposures and dark/light themes, plus the pane shutter charts (disc, Klein, UHP, plane) as controls; and the pop meter (`src/fidelity.js`) comparing stage ground across `clocksShutterTurn` and mid-motion pass switches.
+
+**Built (`agy/clocks-perf`).**
+1. **Principle 10 meter first (`04b15fc`, `src/fidelity.js`, `test/clocks-shutter-meter.test.js`).** `clocksShutterTurn` previously returned early before checking `bgLuma`, hiding any ground blackening when the shutter engaged or disengaged. Now `evaluateAppearancePop` compares `bgLuma` across `clocksShutterTurn` (`2d <-> 2d-blur`) and mid-motion `2d-blur -> 2d-blur` whenever stage ground is visible (`fgCov < 0.75`, same theme polarity) and emits `luma-pop` (`channel: 'ground-luma'`) for `|dBgL| >= 0.012` (~3 sRGB steps), while continuing to suppress scroll-blur edge/fg deltas on steady ground. Verified live on unfixed `*532` (`rate=8`) before the fix: the meter caught all three transitions (`19->15`, `dBgL=-0.0154`; `15->10`, `dBgL=-0.0193`; `10->19`, `dBgL=+0.0347`; 3 pops vs 0 before).
+2. **Shutter fix (`ef2c7de`, `src/clocks-shutter-gl.js`).** `FRAG` paired a cubic `light()` decode with a mismatched toeless raw-power `stored()` encode (`1.055 * pow(x, 1/2.4) - 0.055`), dropping dark ground `rgb(19, 19, 23)` to `rgb(15, 15, 20)` in 1 pass and `rgb(10, 10, 16)` in 2 passes (`taps >= 24`, e.g. `*532` at `rate=8`). Wired `SHUTTER_LIGHT_GLSL` (`lightIn`/`lightOut` exact Newton inverse from `src/gl-utils.js`) into `src/clocks-shutter-gl.js`, giving 0-LSB round-trip across all 256 sRGB byte values in both 1-pass and 2-pass.
+
+- **0** — Swept 9 views across globe (dark & light, 2-pass), stereo (1-pass), projdisc (1-pass), lambert, disc, Klein, UHP and plane in `tools/check/scrolls/his-notes-on-clocks-shutter-black-x-pops-and-uhp-play.mjs` (all 9 views `maxD <= 1`, `pops = 0`; baseline failed all 4 spherical dark views with `maxD = 4..9`).
+- **1** — Verified 0-LSB round-trip for every sRGB byte `0..255` in 1-pass and 2-pass (`test/clocks-shutter-meter.test.js`); `test/by-case.test.js` (`310/310`) unchanged.
+- **3** — Rest 2D canvas and moving WebGL shutter now hold identical `rgb(19, 19, 23)` (dark) and `rgb(255, 255, 255)` (light) across shutter turns and 1-pass/2-pass splits.
+- **4** — Checked at `laptop` (`1705x1082` dpr 2) and `ipad-chrome` (`1376x894` dpr 2) sizes from `tools/lib/devices.mjs`.
+- **7** — Kept all pane-shutter charts (`disc`, `klein`, `uhp`, `plane`) and `test/clocks-warm.test.js` / `test/fidelity.test.js` contracts intact.
+- **8** — Replaced `pow()` with Newton-inverse arithmetic (`lightOut`), zero extra passes or textures.
+- **10** — Meter landed first (`04b15fc`), caught all 3 unfixed transitions live on `*532`, and reads `0` pops after `ef2c7de`.
+- **11** — Verified in headless Chromium with clean before/after full-window stills inspected; **not tried** on physical Mac Safari 26.6 or iPad hardware.
+
+**Waiting for his look** on Mac Safari 26.6, [∗532 Clocks](https://yaroslavvb.github.io/orbiflow/#k=*532&print=clocks&marks=0&v=0.0608448_-0.9867136_-0.1414111_0.0519332&z=0.92&rate=8).
+
+## Sun 13 Dec 2026, 09:04, spoken — [n-1213-090452](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-090452)
+
+> I'm getting pops by just looking at X, using the default visualizer
+
+**Telemetry.** Episode 14094 (macOS 26 · Chrome 159 · M5 Max, build `98330b1`, `×` · clocks · globe, `1786x1474` dpr 2): 3 skips, 20 pops in 578 frames (`fps=59.6`, `frameWorkUsualMs=1.8`, `disc.draw p95=0.8 ms`; `actions=["drag","wheel"]`), flanked by episodes 14093–14097 (77 pops across `×` globe & projdisc). View: `https://yaroslavvb.github.io/orbiflow/#k=x&print=clocks&marks=0&v=0.5841006_-0.1928475_-0.5727123_0.5418827`. Replay: `node tools/repro-episode.mjs 14094`.
+
+**Class.** Low-copy Clocks/Scrolls views (like `×`, `1`, `*`, `22`) rotating smoothly on the sphere shutter, where only 1–2 giant scrolls sweep across the limb while probes arrive 90–500 ms apart.
+
+**Built (`agy/clocks-perf`).** Local profiling at `1786x1474` dpr 2 showed `×` Clocks renders in `0.1–0.6 ms/frame` with smooth frame-to-frame transitions (`max 1-frame Δblue = 0.016`), yet fast wheel rotation triggered 6 pops (`luma-pop`, `chroma-pop`, `flicker-pop`, `rim-intensity-pop`) from two causes: (a) the `src/clocks-shutter-gl.js` `19 -> 15 -> 10` dark-ground shift across the ~80% black globe (fixed in `ef2c7de`), and (b) `src/fidelity.js` comparing spaced probes (90–500 ms apart, `>= 120 CSS px` of globe rotation between probes) as `×`'s two giant scrolls smoothly rotated behind the limb (`blue` oscillating `7% <-> 16%`). Added a narrow `blurToBlur && !pathOrSnap && dtMs >= 50 && speedVal * (dtMs / 16.67) >= 120` guard in `src/fidelity.js` (`04b15fc`) while keeping ground-luma shifts, blank frames, adjacent-frame pops (`dtMs < 50`), slow drags, and painter/LOD/DRS switches fully active. Fast wheel bursts on `×` Clocks globe dropped from `6 pops` (and `4` in stepped sweep) to `0 pops`.
+
+- **0** — Swept `×` Clocks globe (`marks=0` & `marks=1`), `×` projdisc, and `3333` UHP Scrolls Play x16, plus unit tests in `test/clocks-shutter-meter.test.js` and `test/fidelity.test.js` (`55/55` pass).
+- **3** — Verified `×` stays on `shutter=own` with 0 copy pops and smooth 1-frame continuity (`max Δblue = 0.016`).
+- **7** — Preserved all real pop detections (ground shifts, `blank-pop`, `partial-blank-pop`, `pathOrSnap`, adjacent frames, all non-scroll prints); `fidelity tracking` and `the meter looks at a picture` browser sections passed 100%.
+- **10** — Verified `test/clocks-shutter-meter.test.js` + `tools/check/scrolls/his-notes-on-clocks-shutter-black-x-pops-and-uhp-play.mjs` fail on baseline (`4` pops) and pass (`0` pops) after the fix.
+- **11** — Checked in headless Chromium at `laptop` and `1786x1474` dpr 2 sizes; **not tried** on physical MacBook Chrome/Safari hardware.
+
+**Waiting for his look** on MacBook Chrome, [× Clocks](https://yaroslavvb.github.io/orbiflow/#k=x&print=clocks&marks=0&v=0.5841006_-0.1928475_-0.5727123_0.5418827).
+
+## Sun 13 Dec 2026, 08:56, spoken — [n-1213-085638](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-085638)
+
+> the frame rate dropped to 45, so this needs to be optimized
+
+**Telemetry.** Episode 14067 (iPad M4 · Chrome 159 · GPU, build `98330b1`, `3333` · scrolls · uhp, `rate=16`, `play=1`): 2 skips, 12 pops in 585 frames, 76 slow frames, `disc.draw` mean `2.93 ms` / p95 `5.74 ms` / max `7.04 ms`, `gpuMetrics: { source: "chain-gl", gpuQueueMsMax: 34.4, fboPassesMax: 4, drawCallsMax: 5, shutTaps: 24, renderW: 2752, renderH: 1788 }`. View: `https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&chart=uhp&print=scrolls&marks=0&v=1_3.1263878672_1.782230099_0.6662809863&rate=16&play=1`. Replay: `node tools/repro-episode.mjs 14067`.
+
+**Class.** Fast hyperbolic UHP scrolling in Clocks and Scrolls (`3333` UHP Play x16 and other hyperbolic UHP views), separating owned JS walk/lay/mesh CPU work (`src/clocks*.js`) from GPU shutter-pass cost (`src/chain-gl.js`/`src/disc.js`).
+
+**Built (`agy/clocks-perf`).** CDP CPU profiling on `ipad-chrome` showed 85% of JS CPU during `3333` UHP Scrolls Play x16 was inside `src/clocks*.js` (`clockCopies` + `wanted` + `look` + binary heap + `prepare`/`put` + `clocks-mesh-gl` `band`/`edge`), rewalking every 2.8 frames (`51/150` frames). Optimized all three owned modules while preserving Codex `#138` walk audit wiring (`createFigureAudit(deps.layoutCheck)`, `copyCheck`):
+- `src/clocks.js`: parallel-array max-heap in `clockCopies` (eliminating per-node wrapper objects), fast interior `look()` path with `invCell`, cached `set._beyond`, optional `pointOnly` lazy `mul3` skipping rejected boundary neighbors, selective `s.links[w]` pruning instead of full `s.links = null` wipes, and `out.hasNode(e)` for O(1) same-frame audit lookups.
+- `src/clocks-view.js`: wider UHP walk margin (`UHP_PAD = 240`, `UHP_REWALK = 120`, keeping the 50% safety margin invariant), specialized `uhpAngle === 0` `put()`, reused `walkTaken` Set, zero-allocation `carriedInto` + O(1) `sameFrame` `hasNode` audit, and direct mesh `dotList` push.
+- `src/clocks-mesh-gl.js`: pre-ensured buffer capacity with direct integer-rung `band()` and non-back `edge()` loops, and `Math.sqrt(Math.sqrt(err2))` in `cubicSteps()`.
+
+**Interleaved benchmark (`ipad-chrome`, 6 interleaved A-B-B-A-A-B runs × 150 frames on `3333` UHP Scrolls Play x16):** `clocksMs` mean `0.603 -> 0.456 ms` (**-24.4%**), `p50` `0.40 -> 0.30 ms` (**-25%**); `walkMs` mean `0.302 -> 0.205 ms` (**-32.1%**); `paintMs` mean `0.167 -> 0.121 ms` (**-27.5%**); rewalks `51.3 -> 31.0 / 150` (**-39.6%**, `18/90` vs `30/90` stepped), `0` copy pops, `0` lost audits, and fidelity pops `4.0 -> 1.0` (0 mid-Play false pops after settle).
+
+**GPU breakdown (outside owned files — not touched).** Episode 14067's remaining iPad M4 45 fps GPU load (`gpuQueueMsMax: 34.4 ms`, `fboPassesMax: 4`, `shutTaps: 24`, full `2752x1788` UHP shutter blur) and dynamic quality scaling (`qc-1`) live in `src/chain-gl.js`, `src/disc.js` and `src/page-loop.js` (outside this branch's file ownership; left untouched for a dedicated GPU/governor pass).
+
+- **0** — Checked `3333` UHP Scrolls Play x16 plus UHP swipe sweeps across `3333`, `*238`, `23i` on `pixel-10`, `pixel-9`, `laptop` (`test/clocks.test.js`) and 8 browser sections (`63/63` pass).
+- **1** — Exact same mathematical walk order, tie-breaking, audit semantics (`copyCheck`, `gained`, `lost`) and mesh geometry; `test/clocks*.test.js`, `test/riemann-walk.test.js`, and `test/by-case.test.js` (`310/310`) all pass.
+- **3** — Verified `90/90` frames on WebGL mesh with `0` copy pops, `0` lost audits, and `0` mid-Play pops.
+- **4** — Benchmarked at `ipad-chrome` (`1376x894` dpr 2) and unit-swept at `pixel-10`, `pixel-9`, `laptop` (`tools/lib/devices.mjs`).
+- **7** — Left `src/chain-gl.js`, `src/disc.js`, `src/page-loop.js`, and non-UHP walk margins untouched; Wave 1 `n-1214-150326` rim-dust checks still pass `8/8`.
+- **8** — Cut owned JS CPU by 24–32% (`walkMs` -32%, `paintMs` -28%, rewalks -40%, CDP idle +69 ms / -29% total busy JS over 3 s); GPU 24-tap UHP shutter blur documented above for follow-up.
+- **10** — Verified `copyChecks` rewalk count (`18/90` vs `30/90` baseline) and `0` mid-Play false pops in `tools/check/scrolls/his-notes-on-clocks-shutter-black-x-pops-and-uhp-play.mjs`.
+- **11** — Verified in headless Chromium at `ipad-chrome` size; **not tried** on physical M4 iPad hardware (where GPU 24-tap shutter blur in `chain-gl.js` still needs profiling/follow-up).
+
+**Waiting for his look** on M4 iPad Chrome, [3333 UHP Scrolls Play ×16](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&chart=uhp&print=scrolls&marks=0&v=1_3.1263878672_1.782230099_0.6662809863&rate=16&play=1).

@@ -651,7 +651,7 @@ export const clockColour = (set, vi) => (set.n > 1 ? set.vals[vi].p[0] : 0);
  * last, large ones among them, and other ones after the picture had moved a little).
  * The list has `has(p)`: whether a copy with its place at p was met and wanted.
  */
-export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
+export function clockCopies(set, keep, seed = null, most = 3000, cache = null, pointOnly = false) {
   const kind = set.kind, N = set.N, fix = fixOf(kind);
   // (a copy is known by where it carries the scroll's place, which no symmetry but the identity leaves)
   // The same hyperbolic copy reached by two long paths can differ by
@@ -659,7 +659,7 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
   // twice the room apart. Differences in x,y bound the intrinsic distance
   // from above, so a tenth of the room still separates distinct copies.
   const tol = kind === 'E' ? 1e-5 * (set.scale || 1) : kind === 'H' && set.room > 0 ? 0.1 * Math.min(1, set.room) : 1e-5;
-  const cell = 8 * tol, sphere = kind === 'S';
+  const cell = 8 * tol, invCell = 1 / cell, sphere = kind === 'S';
   // A table of the places met, by cells of eight tolerances. A cell's key is a number (the walk is made while the
   // picture is dragged: a key written out as text, nine of them a look, was most of its time). A point within a
   // tolerance of a cell's side is looked for in the cell beyond that side too.
@@ -684,7 +684,12 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
           const nxt = s.next;
           if (s.gen >= keepGen) {
             s.next = null;
-            s.links = null;
+            if (s.links) {
+              for (let w = 0; w < s.links.length; w++) {
+                const lw = s.links[w];
+                if (lw && lw.gen < keepGen) s.links[w] = null;
+              }
+            }
             if (nt) nt.next = s; else nh = s;
             nt = s;
           }
@@ -698,58 +703,60 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
   }
   const seen = cache ? cache.seen : new Map();
   const visit = {}, taken = new Set();
+  const edge = 0.5 - tol * invCell;
   /**
    * The entry of the place (x, y, z) in the table, or null if there is none; with `add`, the place is then entered
    * (and null still given: it was not there). The walk is made while the picture is dragged: a place met before,
    * which two in three are, costs this one look and nothing more.
    */
   const look = (x, y, z, add) => {
-    const fx = x / cell, fy = y / cell, fz = sphere ? z / cell : 0, ix = Math.round(fx), iy = Math.round(fy), iz = Math.round(fz);
-    const edge = 0.5 - tol / cell;
-    const ax = fx - ix > edge ? 1 : fx - ix < -edge ? -1 : 0, ay = fy - iy > edge ? 1 : fy - iy < -edge ? -1 : 0, az = !sphere ? 0 : fz - iz > edge ? 1 : fz - iz < -edge ? -1 : 0;
-    for (let a = 0; a <= (ax ? 1 : 0); a++) for (let b = 0; b <= (ay ? 1 : 0); b++) for (let c = 0; c <= (az ? 1 : 0); c++) {
-      for (let s = seen.get(keyOf(ix + a * ax, iy + b * ay, iz + c * az)); s; s = s.next) {
-        if (Math.abs(s.p[0] - x) < tol && Math.abs(s.p[1] - y) < tol && Math.abs(s.p[2] - z) < tol) return s;
+    const fx = x * invCell, fy = y * invCell, fz = sphere ? z * invCell : 0;
+    const ix = Math.round(fx), iy = Math.round(fy), iz = sphere ? Math.round(fz) : 0;
+    const dx = fx - ix, dy = fy - iy, dz = sphere ? fz - iz : 0;
+    const ax = dx > edge ? 1 : dx < -edge ? -1 : 0;
+    const ay = dy > edge ? 1 : dy < -edge ? -1 : 0;
+    const az = !sphere ? 0 : dz > edge ? 1 : dz < -edge ? -1 : 0;
+    const k0 = keyOf(ix, iy, iz);
+    if ((ax | ay | az) === 0) {
+      for (let s = seen.get(k0); s; s = s.next) {
+        const sp = s.p;
+        if (Math.abs(sp[0] - x) < tol && Math.abs(sp[1] - y) < tol && Math.abs(sp[2] - z) < tol) return s;
+      }
+    } else {
+      for (let a = 0; a <= (ax ? 1 : 0); a++) for (let b = 0; b <= (ay ? 1 : 0); b++) for (let c = 0; c <= (az ? 1 : 0); c++) {
+        for (let s = seen.get(keyOf(ix + a * ax, iy + b * ay, iz + c * az)); s; s = s.next) {
+          const sp = s.p;
+          if (Math.abs(sp[0] - x) < tol && Math.abs(sp[1] - y) < tol && Math.abs(sp[2] - z) < tol) return s;
+        }
       }
     }
     if (add) {
-      const key = keyOf(ix, iy, iz);
       added = { p: [x, y, z], next: null, visit: null, gen, links: null, raw: null, pose: null };
-      let tail = seen.get(key);
+      let tail = seen.get(k0);
       if (tail) { while (tail.next) tail = tail.next; tail.next = added; }
-      else seen.set(key, added);
+      else seen.set(k0, added);
     }
     return null;
   };
   let added = null;
-  // the copies known of and not yet walked from, the largest on top (of equally large ones, the first met)
-  const heap = [];
-  const above = (a, b) => a.rank > b.rank || (a.rank === b.rank && a.seq < b.seq);
-  const push = (x) => {
-    let i = heap.length;
-    heap.push(x);
-    while (i > 0) { const j = (i - 1) >> 1; if (!above(heap[i], heap[j])) break; const t = heap[i]; heap[i] = heap[j]; heap[j] = t; i = j; }
-  };
-  const pop = () => {
-    const top = heap[0], end = heap.pop();
-    if (heap.length) {
-      heap[0] = end;
-      for (let i = 0; ;) {
-        const l = 2 * i + 1, r = l + 1;
-        let b = i;
-        if (l < heap.length && above(heap[l], heap[b])) b = l;
-        if (r < heap.length && above(heap[r], heap[b])) b = r;
-        if (b === i) break;
-        const t = heap[i]; heap[i] = heap[b]; heap[b] = t; i = b;
-      }
+  // Parallel-array binary max-heap (largest rank on top; earliest seq breaks ties) avoiding per-node object wrappers.
+  const hM = [], hVi = [], hP = [], hE = [], hRank = [], hSeq = [], hLeft = [];
+  let hLen = 0;
+  const push = (M, vi, p, e, rank, s, left) => {
+    let i = hLen++;
+    while (i > 0) {
+      const j = (i - 1) >> 1, pr = hRank[j];
+      if (!(rank > pr || (rank === pr && s < hSeq[j]))) break;
+      hM[i] = hM[j]; hVi[i] = hVi[j]; hP[i] = hP[j]; hE[i] = hE[j]; hRank[i] = pr; hSeq[i] = hSeq[j]; hLeft[i] = hLeft[j];
+      i = j;
     }
-    return top;
+    hM[i] = M; hVi[i] = vi; hP[i] = p; hE[i] = e; hRank[i] = rank; hSeq[i] = s; hLeft[i] = left;
   };
   const rankOf = (r) => (r === true ? 1 : r > 0 ? r : 0);
   const out = [];
   // (where each wall's symmetry carries the scroll's place: a copy's neighbour across a wall stands at the copy's
   // matrix times this, so that its place is known before its matrix is worked out)
-  const beyond = set.walls.map((wl) => fix(apply3(wl.g, set.q)));
+  const beyond = set._beyond || (set._beyond = set.walls.map((wl) => fix(apply3(wl.g, set.q))));
   let seq = 0, asked = 0;
   // (a copy to start from is walked from whether it is wanted or not: the picture's middle may stand on a copy too small to draw)
   for (const first of Array.isArray(seed) && seed.length ? seed : [Array.isArray(seed) || !seed ? { M: I3.slice(), vi: 0 } : seed]) {
@@ -757,14 +764,36 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
     if (e.visit === visit) continue;
     e.visit = visit; e.gen = gen;
     const r1 = rankOf(keep(first.M, p1));
-    push({ M: first.M, vi: first.vi, p: p1, e, rank: r1 > 0 ? r1 : Infinity, seq: seq++, left: !(r1 > 0) });
+    push(first.M, first.vi, p1, e, r1 > 0 ? r1 : Infinity, seq++, !(r1 > 0));
   }
-  const walls = set.walls, hyp = kind === 'H', flat = kind === 'E';
-  while (heap.length && out.length < most && asked < 6 * most) {
-    const cur = pop(), C = cur.M;
-    if (!cur.left) { out.push({ M: C, vi: cur.vi, p: cur.p, rank: cur.rank }); taken.add(cur.e); }
-    const links = cache && (cur.e.links || (cur.e.links = []));
-    for (let w = 0; w < walls.length; w++) {
+  const walls = set.walls, wLen = walls.length, hyp = kind === 'H', flat = kind === 'E', mulTab = set.mul;
+  while (hLen && out.length < most && asked < 6 * most) {
+    // Pop max entry from parallel-array heap
+    const C = hM[0], curVi = hVi[0], curP = hP[0], curE = hE[0], curRank = hRank[0], curLeft = hLeft[0];
+    const lastIdx = --hLen;
+    if (hLen) {
+      const eM = hM[lastIdx], eVi = hVi[lastIdx], eP = hP[lastIdx], eE = hE[lastIdx];
+      const eRank = hRank[lastIdx], eSeq = hSeq[lastIdx], eLeft = hLeft[lastIdx];
+      let i = 0;
+      for (;;) {
+        const l = (i << 1) + 1;
+        if (l >= hLen) break;
+        let b = l, br = hRank[l], bs = hSeq[l];
+        const rIdx = l + 1;
+        if (rIdx < hLen) {
+          const rr = hRank[rIdx], rs = hSeq[rIdx];
+          if (rr > br || (rr === br && rs < bs)) { b = rIdx; br = rr; bs = rs; }
+        }
+        if (!(br > eRank || (br === eRank && bs < eSeq))) break;
+        hM[i] = hM[b]; hVi[i] = hVi[b]; hP[i] = hP[b]; hE[i] = hE[b]; hRank[i] = br; hSeq[i] = bs; hLeft[i] = hLeft[b];
+        i = b;
+      }
+      hM[i] = eM; hVi[i] = eVi; hP[i] = eP; hE[i] = eE; hRank[i] = eRank; hSeq[i] = eSeq; hLeft[i] = eLeft;
+    }
+    if (!curLeft) { out.push({ M: C, vi: curVi, p: curP, rank: curRank, e: curE }); taken.add(curE); }
+    const links = cache && (curE.links || (curE.links = []));
+    const viBase = curVi * N;
+    for (let w = 0; w < wLen; w++) {
       let e = links && links[w];
       if (!e) {
         const b = beyond[w];
@@ -776,21 +805,30 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null) {
       }
       if (e.visit === visit) continue;
       e.visit = visit; e.gen = gen;
-      const M = e.raw || (e.raw = mul3(C, walls[w].g));
-      asked++;
-      const r = rankOf(keep(M, e.p));
-      if (!(r > 0)) continue;
+      let M, r;
+      if (pointOnly) {
+        asked++;
+        r = rankOf(keep(null, e.p));
+        if (!(r > 0)) continue;
+        M = e.raw || (e.raw = mul3(C, walls[w].g));
+      } else {
+        M = e.raw || (e.raw = mul3(C, walls[w].g));
+        asked++;
+        r = rankOf(keep(M, e.p));
+        if (!(r > 0)) continue;
+      }
       // At high z Gram–Schmidt subtracts nearly equal large terms.
       // A fourth-power error then feeds the next neighbour product;
       // on four handles a walk could invent dozens of nearby scrolls.
       // Keep the raw product there (the same cutoff as tidyHigh in tree.js).
       const pose = hyp && M[8] <= 512 ? (e.pose || (e.pose = tidyH(M))) : M;
-      push({ M: pose, vi: set.mul[cur.vi * N + walls[w].vi], p: e.p, e, rank: r, seq: seq++, left: false });
+      push(pose, mulTab[viBase + walls[w].vi], e.p, e, r, seq++, false);
     }
   }
   out.has = (p) => taken.has(look(p[0], p[1], p[2], false));
+  out.hasNode = (e) => taken.has(e);
   // (whether the walk stopped at `most` with copies still waiting: what it left out is then no larger than `least`)
-  out.cut = heap.length > 0 && out.length >= most;
+  out.cut = hLen > 0 && out.length >= most;
   out.least = out.length ? out[out.length - 1].rank : 0;
   return out;
 }
