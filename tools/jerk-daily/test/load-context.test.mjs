@@ -177,7 +177,7 @@ test('high pressure cannot clear a visual complaint, reroute a detector or chang
   assert.ok(q.also.includes('load-check'));
   assert.match(q.prompt, /repro-episode\.mjs 7\b/);
   assert.match(q.prompt, /Episode 7. System CPU pressure peak critical/);
-  assert.match(q.prompt, /Make the instrument see it/);
+  assert.match(q.prompt, /Make the instrument see a visual fault on Orbiflow that a voice note says the meter missed/);
 });
 
 test('the daily queue separates observed holds from billed skips and missing data, even under load', () => {
