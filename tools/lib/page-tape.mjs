@@ -27,8 +27,9 @@
 // without one is a name page.js does not have.
 //
 // WHAT STANDS IN, and writes down what it is asked and what it answers: the parts the bag hands over (disc, fluid,
-// playCtrl, stage, pane, paneBridge, sceneCtrl, pageFidelity with its meter and governor, the motion pacer, stage2; the
-// pacer's rule is a model of the page's, its witness of the clock's rate the page's: createPacerStandIn);
+// playCtrl, stage, pane, paneBridge, sceneCtrl, pageFidelity with its meter, governor and sync monitor (syncMon, whose
+// paced(t) the loop calls since 2c8e1f0: a tree before it never reads it, and tapes as it did), the motion pacer,
+// stage2; the pacer's rule is a model of the page's, its witness of the clock's rate the page's: createPacerStandIn);
 // the page's functions it hands over (shown2, fluidy, flushSlide, stepPlay, ...); the two singletons the loop imports
 // for itself, perf (src/perf.js) and the geometry worker (src/geo-worker-client.js), whose methods are replaced on the
 // object; and the browser: frames asked for and given, the frame-end task, setTimeout and clearTimeout, reportError,
@@ -931,9 +932,13 @@ function makeStage(run, { model, figure, motion, psu, tree, vnowOf, line, hush, 
       noteMotion: () => {}, noteRest: () => {},
     });
     const meter = part('meter', { noteFrameLag: () => {}, fillEndSkipInfo: () => {}, getQualityNow: () => ({ tier: 0 }) });
+    // (the sync monitor, src/vsync.js's, as the page hands it to the loop on pageFidelity: since 2c8e1f0 the loop tells
+    //  it of a beat the pacer refused while the frame had work, paced(t). It answers nothing; what it makes of the beat,
+    //  an episode's clockTiming, is the meters' tape's, tools/meter-tape.mjs)
+    const syncMon = part('syncMon', { paced: () => {} });
     const skipLog = part('skipLog', { getInputSeq: () => H.seq, recordEvent: () => {} });
     const pageFidelity = part('fidelity', {
-      meter, governor,
+      meter, governor, syncMon,
       getLastActiveAt: () => lastActiveAt, getIdleTicks: () => idleTicks,
       notePatternIdleTick: () => { idleTicks++; }, endStreak: () => { lastActiveAt = 0; idleTicks = 0; },
       // (what src/page-fidelity.js's afterFrameFidelity does to the loop and to the streak: it reads the frame's state,
