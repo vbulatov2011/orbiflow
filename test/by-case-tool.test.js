@@ -647,6 +647,29 @@ test('the command with --since: a number a hand raised is refused, before it is 
   // --tighten in the same run lowers it to what the file holds: the run judges the baseline it wrote
   const lowered = s.json('--tighten', '--since', 'HEAD');
   assert.deepEqual([lowered.status, lowered.since.raised, s.baseline()], [0, none, start]);
+  // the commonest hand (the lane's review, S3): a place added to a file and its line raised to the file's new count. No
+  // number stands above what its file holds and no file is named; the kind's sum is higher than there, and that alone
+  // refuses it
+  s.put('src/a.js', `${TREE['src/a.js']}export const small = () => isPhone;\n`);
+  s.put('test/by-case-baseline.json', baselineText({ ...JSON.parse(start), files: { ...JSON.parse(start).files, 'src/a.js': { print: 0, device: 3, chart: 0 } } }));
+  assert.equal(s.tool().status, 0, 'the ratchet alone passes a place added with its line raised to the count');
+  const added = s.json('--since', 'HEAD');
+  assert.deepEqual([added.status, added.since.raised], [1, { sums: [{ kind: 'device', allowed: 3, then: 2 }], files: [] }]);
+  const addedText = s.tool('--since', 'HEAD');
+  assert.equal(addedText.status, 1);
+  assert.match(addedText.stdout, /^RAISED since HEAD: test\/by-case-baseline\.json allows more than it did there\./m);
+  assert.match(addedText.stdout, /^ {2}- device: 3 in all its files, and 2 there$/m);
+  assert.doesNotMatch(addedText.stdout, /^ {2}- src\//m);
+  s.put('src/a.js', TREE['src/a.js']);
+  // and its twin: a number raised above what its file holds while the kind's sum stays, because another file lost a
+  // place of that kind and was tightened in the same change: the file alone refuses it
+  s.put('src/b.js', `${TREE['src/b.js'].split('\n')[1]}\n`);
+  s.put('test/by-case-baseline.json', baselineText({ ...JSON.parse(start), files: { ...JSON.parse(start).files, 'src/a.js': { print: 1, device: 2, chart: 0 }, 'src/b.js': { print: 0, device: 0, chart: 1 } } }));
+  assert.equal(s.tool().status, 0, 'the ratchet alone passes a number moved by hand to a file that did not gain the place');
+  const shifted = s.json('--since', 'HEAD');
+  assert.deepEqual([shifted.status, shifted.since.raised], [1, { sums: [], files: [{ file: 'src/a.js', kind: 'print', allowed: 1, then: 0, named: true, holds: 0 }] }]);
+  s.put('src/b.js', TREE['src/b.js']);
+  s.put('test/by-case-baseline.json', start);
   raise();
   s.git('commit', '-q', '-a', '-m', 'a hand raised a number');
   assert.equal(s.json('--since', 'HEAD').status, 0, 'committed, it is the last commit\'s own: the gate asks it of the commit the landing stands on');
