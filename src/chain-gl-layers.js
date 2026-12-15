@@ -41,7 +41,6 @@ const OUTLINE_STRENGTH = 0.42;
  * a hundred-thousandth along the edge they share, and part at its ends, where each is a line by itself and no darker.
  */
 const LINE_NEAR = 0.0008;
-const KAG_PC1 = { side: 1, ends: 1 };
 const WEAVE_BAND_MIN = 0.6;
 const ZERO4 = [0, 0, 0, 0];
 
@@ -406,7 +405,7 @@ function drawKagomeWeaveLayer(ctx, frame) {
   } = frame;
   const {
     gl, kagomePolyP, kagomeVbo, kagomeVao,
-    kagBuf, kagY3, kagPB, kagKB, kagEnx, kagEny, kagCellPool, _p3,
+    kagEnx, kagEny, kagCellPool, kagCells,
   } = ctx;
 
   const invScaleE = 1 / Math.max(1e-6, scaleE);
@@ -458,71 +457,12 @@ function drawKagomeWeaveLayer(ctx, frame) {
     below = true;
   }
 
-  const NP = P.length, OV = new Uint8Array(NP * NP);
-  for (let i = 0; i < NP; i++) for (const j of P[i].g.over || []) if (j < NP) OV[i * NP + j] = 1;
-  for (let i = 0; i < NP; i++) for (let j = i + 1; j < NP; j++) if (!OV[i * NP + j]) OV[j * NP + i] = 1;
-  const ups = P.map((_, i) => {
-    const L = [];
-    for (let s = 0; s < NP; s++) if (s !== i && OV[s * NP + i] && !P[s].g.on && P[s].any) for (const c of P[s].ls) L.push(c);
-    return L;
-  });
-  const flat3 = (L) => { const A = new Float64Array(3 * L.length); for (let k = 0; k < L.length; k++) { const c = L[k]; A[3 * k] = c.n0; A[3 * k + 1] = c.n1; A[3 * k + 2] = c.n2; } return A; };
-  const ups3 = ups.map(flat3), ls3 = P.map((q) => flat3(q.ls));
-  const farOf = (w, sin) => (hyp ? Math.asinh(Math.sinh(w) / Math.max(1e-6, sin)) : w / Math.max(1e-6, sin));
+  // (the cells, and the order of the coats: kagome-geom.js, the 2D painter's too. While the picture moves fast a cell
+  // under a few pixels is left out, and its curves bend more before they are cut finer: the card's own level of detail)
   const kagMinPx = useBlur && travel >= 2.5 ? Math.min(4.0, 1.0 + 0.10 * travel) : 1.0;
   const kagBendMul = useBlur && travel >= 4.0 ? 2.5 : 1.0;
-  const frameOf = (a, b, wa, wb) => {
-    const na = a.n, nb = b.n;
-    if (hyp) {
-      const g = na[0] * nb[0] + na[1] * nb[1] - na[2] * nb[2], den = 1 - g * g;
-      if (!(den > 1e-12)) return null;
-      const c0 = na[1] * nb[2] - na[2] * nb[1], c1 = na[2] * nb[0] - na[0] * nb[2], c2 = -(na[0] * nb[1] - na[1] * nb[0]);
-      const cc = -(c0 * c0 + c1 * c1 - c2 * c2);
-      if (!(cc > 0)) return null;
-      const sc = c2 < 0 ? -1 : 1, k = sc / Math.sqrt(cc);
-      kagY3[0] = c0 * k; kagY3[1] = c1 * k; kagY3[2] = c2 * k;
-      projectInto(G, kagY3, _p3);
-      const sin = Math.sqrt(den), px = (_p3[2] * (wa + wb)) / sin, m = 2 * px + 4;
-      if (!(px > kagMinPx) || !(_p3[0] > -m && _p3[0] < W + m && _p3[1] > -m && _p3[1] < H + m)) return null;
-      return { X: [kagY3[0], kagY3[1], kagY3[2]], na, nb, g, den, id: 1 / den, c: [c0, c1, c2], cc, sc, k, sin, px, ppu: _p3[2] };
-    }
-    const det = na[0] * nb[1] - na[1] * nb[0];
-    if (!(Math.abs(det) > 1e-9)) return null;
-    const x0 = (na[2] * nb[1] - na[1] * nb[2]) / det, y0 = (na[0] * nb[2] - nb[0] * na[2]) / det;
-    const sin = Math.abs(det), px = (scaleE * (wa + wb)) / sin, m = 2 * px + 4, sx = G.cx + scaleE * x0, sy = G.cy - scaleE * y0;
-    if (!(sx > -m && sx < W + m && sy > -m && sy < H + m)) return null;
-    return { X: [x0, y0, 1], na, nb, det, sin, px, ppu: scaleE };
-  };
-  const buf = kagBuf, y3 = kagY3;
-  let nb = 0;
-  const DISC = hyp && G.chartId !== 1 && G.chartId !== 2, GR = G.Rpx, GX = G.cx, GY = G.cy;
-  const put2 = (x0, x1, x2) => {
-    if (DISC) { const k = GR / (1 + x2); buf[nb++] = GX + k * x0; buf[nb++] = GY - k * x1; return; }
-    y3[0] = x0; y3[1] = x1; y3[2] = x2;
-    projectInto(G, y3, _p3);
-    buf[nb++] = _p3[0]; buf[nb++] = _p3[1];
-  };
-  const at = (F, u, v) => {
-    const { na, nb: mb, g, id, c, k } = F, al = (u - g * v) * id, be = (v - g * u) * id;
-    const ga = k * Math.sqrt(Math.max(0, 1 + al * al + be * be + 2 * al * be * g));
-    put2(al * na[0] + be * mb[0] + ga * c[0], al * na[1] + be * mb[1] + ga * c[1], al * na[2] + be * mb[2] + ga * c[2]);
-  };
-  const piecesFor = (bend) => {
-    const b = bend / kagBendMul;
-    return b < 0.2 ? 1 : b < 0.8 ? 2 : b < 3.2 ? 4 : b < 12.8 ? 8 : 16;
-  };
-  const bendOf = (i, j, k) => Math.hypot(buf[2 * j] - 0.5 * (buf[2 * i] + buf[2 * k]), buf[2 * j + 1] - 0.5 * (buf[2 * i + 1] + buf[2 * k + 1]));
-  const PC = ctx._kagPc;
-  const pieces = (F, wa, wb, wi) => {
-    const U = Math.sinh(wa), V = Math.sinh(wb), Vi = Math.sinh(wi);
-    nb = 0; at(F, U, -V); at(F, U, 0); at(F, U, V); at(F, 0, V); at(F, -U, V); at(F, -U, 0); at(F, -U, -V); at(F, 0, -V);
-    at(F, U, Vi); at(F, 0, Vi); at(F, -U, Vi); at(F, -U, -Vi); at(F, 0, -Vi); at(F, U, -Vi);
-    PC.side = piecesFor(Math.max(bendOf(0, 1, 2), bendOf(4, 5, 6)));
-    PC.ends = piecesFor(Math.max(bendOf(2, 3, 4), bendOf(6, 7, 0), bendOf(8, 9, 10), bendOf(11, 12, 13)));
-    return PC;
-  };
   const aaPx = 0.65 / Math.max(0.5, fboDpr);
-  const pushPolyBuf = (dst, nPts) => {
+  const pushPolyBuf = (dst, buf, nPts) => {
     if (nPts < 3 || nPts > 200) return;
     let ar = 0;
     for (let i = 0; i < nPts; i++) {
@@ -572,24 +512,6 @@ function drawKagomeWeaveLayer(ctx, frame) {
     }
     dst.len = w;
   };
-  const lay = (dst, F, wa, wb, side, ends = 1) => {
-    nb = 0;
-    if (hyp) {
-      const U = Math.sinh(wa), V = Math.sinh(wb);
-      for (let i = 0; i <= side; i++) at(F, U, -V + (2 * V * i) / side);
-      for (let k = 1; k < ends; k++) at(F, U - (2 * U * k) / ends, V);
-      for (let i = 0; i <= side; i++) at(F, -U, V - (2 * V * i) / side);
-      for (let k = 1; k < ends; k++) at(F, -U + (2 * U * k) / ends, -V);
-    } else {
-      const { na, nb: mb, det } = F;
-      const ca0 = na[2] + wa, ca1 = na[2] - wa, cb0 = mb[2] - wb, cb1 = mb[2] + wb;
-      for (const [ca, cb] of [[ca0, cb0], [ca0, cb1], [ca1, cb1], [ca1, cb0]]) {
-        buf[nb++] = GX + scaleE * ((ca * mb[1] - na[1] * cb) / det);
-        buf[nb++] = GY - scaleE * ((na[0] * cb - mb[0] * ca) / det);
-      }
-    }
-    pushPolyBuf(dst, nb >> 1);
-  };
   const makeLayer = () => ({ buf: new Float32Array(512), len: 0 });
   const cells = kagCellPool;
   for (const c of cells.values()) c.halo.len = c.rim.len = c.body.len = 0;
@@ -598,179 +520,8 @@ function drawKagomeWeaveLayer(ctx, frame) {
     if (!c) cells.set(k, (c = { halo: makeLayer(), rim: makeLayer(), body: makeLayer() }));
     return c;
   };
-  const PB = kagPB, pbuf = (k) => PB[k] || (PB[k] = new Float64Array(3 * 200));
-  const ptInto = (F, u, v, A, j) => {
-    if (hyp) {
-      const { na, nb: mb, g, id, c, k } = F, al = (u - g * v) * id, be = (v - g * u) * id;
-      const ga = k * Math.sqrt(Math.max(0, 1 + al * al + be * be + 2 * al * be * g));
-      A[j] = al * na[0] + be * mb[0] + ga * c[0]; A[j + 1] = al * na[1] + be * mb[1] + ga * c[1]; A[j + 2] = al * na[2] + be * mb[2] + ga * c[2];
-    } else {
-      const { na, nb: mb, det } = F, ca = na[2] + u, cb = mb[2] + v;
-      A[j] = (ca * mb[1] - na[1] * cb) / det; A[j + 1] = (na[0] * cb - mb[0] * ca) / det; A[j + 2] = 1;
-    }
-  };
-  const polyV = (F, wa, v0, v1, side, A, ends) => {
-    const U = hyp ? Math.sinh(wa) : wa;
-    if (!hyp) { ptInto(F, U, v0, A, 0); ptInto(F, U, v1, A, 3); ptInto(F, -U, v1, A, 6); ptInto(F, -U, v0, A, 9); return 4; }
-    let nPts = 0;
-    for (let i = 0; i <= side; i++) ptInto(F, U, v0 + ((v1 - v0) * i) / side, A, 3 * nPts++);
-    for (let k = 1; k < ends; k++) ptInto(F, U - (2 * U * k) / ends, v1, A, 3 * nPts++);
-    for (let i = 0; i <= side; i++) ptInto(F, -U, v1 - ((v1 - v0) * i) / side, A, 3 * nPts++);
-    for (let k = 1; k < ends; k++) ptInto(F, -U + (2 * U * k) / ends, v0, A, 3 * nPts++);
-    return nPts;
-  };
-  const basePoly = (F, wa, wb, side, A, ends = 1) => polyV(F, wa, -(hyp ? Math.sinh(wb) : wb), hyp ? Math.sinh(wb) : wb, side, A, ends);
-  const follow = (B, i1, x0, x1, x2, e, s, m) => {
-    const p0 = B[3 * i1], p1 = B[3 * i1 + 1], p2 = B[3 * i1 + 2];
-    const s1 = p0 * e.n0 + p1 * e.n1 - p2 * e.n2, s2 = x0 * e.n0 + x1 * e.n1 - x2 * e.n2, k1 = 1 / Math.sqrt(1 + s1 * s1), k2 = 1 / Math.sqrt(1 + s2 * s2);
-    const a0 = (p0 - s1 * e.n0) * k1, a1 = (p1 - s1 * e.n1) * k1, a2 = (p2 - s1 * e.n2) * k1;
-    const d0 = (x0 - s2 * e.n0) * k2 - a0, d1 = (x1 - s2 * e.n1) * k2 - a1, d2 = (x2 - s2 * e.n2) * k2 - a2, r = Math.sqrt(1 + s * s);
-    const put = (t, j) => {
-      const y0 = a0 + t * d0, y1 = a1 + t * d1, y2 = a2 + t * d2, k = r / Math.sqrt(Math.max(1e-300, y2 * y2 - y0 * y0 - y1 * y1));
-      B[j] = s * e.n0 + k * y0; B[j + 1] = s * e.n1 + k * y1; B[j + 2] = s * e.n2 + k * y2;
-    };
-    if (m > 196) return m;
-    put(0.5, 3 * m);
-    nb = 0; put2(p0, p1, p2); put2(B[3 * m], B[3 * m + 1], B[3 * m + 2]); put2(x0, x1, x2);
-    const N = piecesFor(bendOf(0, 1, 2));
-    for (let j = 1; j < N && m < 197; j++) { put(j / N, 3 * m); m++; }
-    return m;
-  };
-  const clipInto = (A, nPts, e, sg, S, B) => {
-    let k0 = -1;
-    for (let k = 0; k < nPts; k++) if (sg * (A[3 * k] * e.n0 + A[3 * k + 1] * e.n1 - A[3 * k + 2] * e.n2) - S <= 0) { k0 = k; break; }
-    if (k0 < 0) return 0;
-    let m = 0, ex = -1;
-    for (let i = 0; i < nPts && m < 198; i++) {
-      const k = (k0 + i) % nPts, p = 3 * k, r = 3 * ((k + 1) % nPts);
-      const fp = sg * (A[p] * e.n0 + A[p + 1] * e.n1 - A[p + 2] * e.n2) - S, fr = sg * (A[r] * e.n0 + A[r + 1] * e.n1 - A[r + 2] * e.n2) - S;
-      if (fp <= 0) { B[3 * m] = A[p]; B[3 * m + 1] = A[p + 1]; B[3 * m + 2] = A[p + 2]; m++; }
-      if ((fp <= 0) !== (fr <= 0)) {
-        const t = fp / (fp - fr);
-        let x0 = A[p] + t * (A[r] - A[p]), x1 = A[p + 1] + t * (A[r + 1] - A[p + 1]), x2 = A[p + 2] + t * (A[r + 2] - A[p + 2]);
-        if (hyp) { const k2 = 1 / Math.sqrt(Math.max(1e-300, x2 * x2 - x0 * x0 - x1 * x1)); x0 *= k2; x1 *= k2; x2 *= k2; }
-        if (hyp && fp > 0 && ex >= 0) m = follow(B, ex, x0, x1, x2, e, sg * S, m);
-        B[3 * m] = x0; B[3 * m + 1] = x1; B[3 * m + 2] = x2; m++;
-        ex = fp <= 0 ? m - 1 : -1;
-      }
-    }
-    return m;
-  };
-  const layPoly = (dst, A, nPts) => {
-    if (nPts < 3) return;
-    nb = 0;
-    for (let k = 0; k < 3 * nPts; k += 3) {
-      if (hyp) put2(A[k], A[k + 1], A[k + 2]);
-      else { buf[nb++] = GX + scaleE * A[k]; buf[nb++] = GY - scaleE * A[k + 1]; }
-    }
-    pushPolyBuf(dst, nPts);
-  };
-  const cutOut = (dst, A, nPts, outs, wo, k) => {
-    if (k >= outs.length) { layPoly(dst, A, nPts); return; }
-    const z = outs[k], Wz = hyp ? Math.sinh(z.halo + wo) : z.halo + wo, B = pbuf(2 + 2 * k), C = pbuf(3 + 2 * k);
-    const m1 = clipInto(A, nPts, z, -1, -Wz, B), m2 = clipInto(A, nPts, z, 1, -Wz, C);
-    if (m1 >= 3) cutOut(dst, B, m1, outs, wo, k + 1);
-    if (m2 >= 3) cutOut(dst, C, m2, outs, wo, k + 1);
-  };
-  const hits = [];
-  for (let i = 0; i < NP; i++) {
-    const q = P[i];
-    if (q.g.on || !q.any || !q.g.over || !q.g.over.length) continue;
-    for (const j of q.g.over) {
-      const r = P[j];
-      if (!r || r.g.on || !r.any) continue;
-      const R3 = ls3[j], RL = r.ls;
-      for (const a of q.ls) for (let t = 0, kb = 0; kb < RL.length; kb++, t += 3) {
-        if (hyp) { const gv = a.n0 * R3[t] + a.n1 * R3[t + 1] - a.n2 * R3[t + 2]; if (!(gv * gv < 1 - 1e-12)) continue; }
-        const b = RL[kb], F = frameOf(a, b, a.halo, b.halo);
-        if (!F) continue;
-        const px = 1 / F.ppu, cl = cellOf(1024 + i), pp = hyp ? pieces(F, a.halo, b.halo + px, b.halo) : KAG_PC1;
-        lay(cl.halo, F, a.halo, b.halo, pp.side, pp.ends);
-        lay(cl.rim, F, a.rim, b.halo + 0.5 * px, pp.side, pp.ends);
-        lay(cl.body, F, a.half, b.halo + px, pp.side, pp.ends);
-        if (F.px < 2 || !ups[i].length) continue;
-        const lim = farOf(a.halo + b.halo + px, F.sin) + cmax + px;
-        hits.push({ i, j, a, b, F, px, lim: hyp ? Math.sinh(lim) : lim });
-      }
-    }
-  }
-  const byKey = new Map(), NLS = nls, cand = [];
-  for (let hi = 0; hi < hits.length; hi++) {
-    const h = hits[hi], X0 = h.F.X[0], X1 = h.F.X[1], X2 = h.F.X[2], lim = h.lim, L = ups[h.i], L3 = ups3[h.i], a = h.a, b = h.b;
-    let nk = 0;
-    for (let k = 0, t = 0; k < L.length; k++, t += 3) {
-      const off = X0 * L3[t] + X1 * L3[t + 1] - X2 * L3[t + 2];
-      if (off > lim || off < -lim) continue;
-      const c = L[k];
-      if (!OV[c.gi * NP + h.j] || byKey.has(c.g * NLS + a.g) || byKey.has(c.g * NLS + b.g)) continue;
-      if (!nk) nk = basePoly(h.F, a.halo, b.halo + h.px, 2, kagKB, 2);
-      const Wc = (hyp ? Math.sinh(c.halo) : c.halo) + h.px;
-      let lo = Infinity, up = -Infinity;
-      for (let t2 = 0; t2 < 3 * nk; t2 += 3) { const o = kagKB[t2] * c.n0 + kagKB[t2 + 1] * c.n1 - kagKB[t2 + 2] * c.n2; if (o < lo) lo = o; if (o > up) up = o; }
-      if (lo > Wc || up < -Wc) continue;
-      let x = a, F = frameOf(c, a, c.halo, a.halo);
-      if (!F) { x = b; F = frameOf(c, b, c.halo, b.halo); if (!F) continue; }
-      const pc = 1 / F.ppu, A = pbuf(0), na = basePoly(F, c.halo, x.halo + pc, 2, A, 2), Lz = ups[c.gi], Z3 = ups3[c.gi];
-      const Y0 = F.X[0], Y1 = F.X[1], Y2 = F.X[2], lz0 = farOf(c.halo + x.halo + pc, F.sin) + cmax + pc, lz = hyp ? Math.sinh(lz0) : lz0;
-      let by = null;
-      for (let k2 = 0, t2 = 0; k2 < Lz.length; k2++, t2 += 3) {
-        const o0 = Y0 * Z3[t2] + Y1 * Z3[t2 + 1] - Y2 * Z3[t2 + 2];
-        if (o0 > lz || o0 < -lz) continue;
-        const z = Lz[k2], Wz = (hyp ? Math.sinh(z.halo) : z.halo) + pc;
-        let lo2 = Infinity, up2 = -Infinity;
-        for (let t3 = 0; t3 < 3 * na; t3 += 3) { const o = A[t3] * z.n0 + A[t3 + 1] * z.n1 - A[t3 + 2] * z.n2; if (o < lo2) lo2 = o; if (o > up2) up2 = o; }
-        if (up2 > -Wz && lo2 < Wz) (by || (by = [])).push(z);
-      }
-      const q = { c, x, F, pc, by, outs: null, tops: null };
-      cand.push(q); byKey.set(c.g * NLS + x.g, q);
-    }
-  }
-  const after = new Map(), indeg = new Map();
-  for (const q of cand) {
-    const g = q.c.gi;
-    if (!indeg.has(g)) indeg.set(g, 0);
-    if (!q.by) continue;
-    let nxt = after.get(g);
-    if (!nxt) after.set(g, (nxt = new Set()));
-    for (const z of q.by) {
-      if (byKey.has(z.g * NLS + q.x.g)) { (q.tops || (q.tops = [])).push(z); if (!nxt.has(z.gi)) { nxt.add(z.gi); indeg.set(z.gi, (indeg.get(z.gi) || 0) + 1); } }
-      else (q.outs || (q.outs = [])).push(z);
-    }
-  }
-  const ord2 = [], free = [...indeg.keys()].filter((g) => !indeg.get(g)).sort((x, y) => x - y);
-  while (free.length) {
-    const g = free.shift();
-    ord2.push(g);
-    for (const z of after.get(g) || []) { indeg.set(z, indeg.get(z) - 1); if (!indeg.get(z)) { free.push(z); free.sort((x, y) => x - y); } }
-  }
-  for (const g of [...indeg.keys()].sort((x, y) => x - y)) if (!ord2.includes(g)) ord2.push(g);
-  for (const q of cand) {
-    const { c, x, F, pc, outs, tops } = q, cl = cellOf(2048 + c.gi), pp = hyp ? pieces(F, c.halo, x.halo + pc, x.halo) : KAG_PC1;
-    if (tops && x.halo > 2 * pc) {
-      const all = outs ? outs.concat(tops) : tops, vm = hyp ? Math.sinh(x.halo - pc) : x.halo - pc, A = pbuf(0);
-      for (let k = 0; k < 3; k++) {
-        const dst = k === 0 ? cl.halo : k === 1 ? cl.rim : cl.body, w = k === 0 ? c.halo : k === 1 ? c.rim : c.half;
-        const xe = x.halo + 0.5 * k * pc, ve = hyp ? Math.sinh(xe) : xe, wo = (1 - 0.5 * k) * pc, se = Math.max(1, Math.ceil((pp.side * (ve - vm)) / (2 * ve)));
-        let nPts = polyV(F, w, -vm, vm, pp.side, A, pp.ends);
-        if (nPts >= 3) { if (outs) cutOut(dst, A, nPts, outs, wo, 0); else layPoly(dst, A, nPts); }
-        for (const [va, vb] of [[vm, ve], [-ve, -vm]]) {
-          nPts = polyV(F, w, va, vb, se, A, pp.ends);
-          if (nPts >= 3) cutOut(dst, A, nPts, all, wo, 0);
-        }
-      }
-      continue;
-    }
-    if (!outs) {
-      lay(cl.halo, F, c.halo, x.halo, pp.side, pp.ends);
-      lay(cl.rim, F, c.rim, x.halo + 0.5 * pc, pp.side, pp.ends);
-      lay(cl.body, F, c.half, x.halo + pc, pp.side, pp.ends);
-      continue;
-    }
-    for (const [dst, cw, xw, wo] of [[cl.halo, c.halo, x.halo, pc], [cl.rim, c.rim, x.halo + 0.5 * pc, 0.5 * pc], [cl.body, c.half, x.halo + pc, 0]]) {
-      const nPts = basePoly(F, cw, xw, pp.side, pbuf(0), pp.ends);
-      if (nPts >= 3) cutOut(dst, pbuf(0), nPts, outs, wo, 0);
-    }
-  }
+  const NP = P.length;
+  const ord2 = kagCells.lay(P, nls, cmax, hyp, G, W, H, scaleE, kagMinPx, kagBendMul, cellOf, pushPolyBuf);
   const drawList = [];
   let totalFloats = 0;
   const enqueueCl = (cl, q) => {

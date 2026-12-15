@@ -9,6 +9,7 @@ import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob } from './knobs.js';
 import { createSphereCubemapPass } from './sphere-gl.js';
 import { createChainGpuTimer } from './gpu-monitor.js';
+import { createKagomeCells } from './kagome-geom.js';
 import { SRGB_GLSL, QUAD_VS, compileProgramBatch, createGlBuffer, createTex2D, probeFormat } from './gl-utils.js';
 import {
   GROUND_VS, GROUND_FS, RIBBON_VS, RIBBON_FS, DOT_VS, DOT_FS, BAND_FIELD_VS, BAND_FIELD_DOT_VS, BAND_FIELD_FS, LINE_FIELD_FS,
@@ -335,7 +336,7 @@ export function createChainGL(overlayCanvas) {
   let instBuf = new Float32Array(256 * 9), loInstBuf = new Float32Array(256 * 9), midInstBuf = new Float32Array(256 * 9), tinyInstBuf = new Float32Array(256 * 9);
   let coneBuf = new Float32Array(256 * CONE_FLOATS), funnelBuf = new Float32Array(64 * 16), lineBuf = new Float32Array(128 * LINE_FLOATS);
   let flatBuf = new Float32Array(24), weaveBuf = new Float32Array(256 * WEAVE_FLOATS), kagomeVtxBuf = new Float32Array(4096 * 3);
-  const kagBuf = new Float64Array(400), kagY3 = [0, 0, 0], kagPB = [], kagKB = new Float64Array(24), kagEnx = new Float64Array(200), kagEny = new Float64Array(200);
+  const kagEnx = new Float64Array(200), kagEny = new Float64Array(200), kagCells = createKagomeCells();
   const kagCellPool = new Map(), tapsMatBuf = new Float32Array(FLOW_MAX_TAPS * 4);
   const planeJitStep = new Float64Array(4);   // (the plane pass's uJitStep, as fillPlaneTapMats leaves it)
   const polyCache = new Map(), fillPolyCache = new Map(), stripPool = [];
@@ -371,10 +372,10 @@ export function createChainGL(overlayCanvas) {
   const layerCtx = {
     gl,
     instBuf, loInstBuf, midInstBuf, tinyInstBuf, coneBuf, funnelBuf, lineBuf, flatBuf, weaveBuf, kagomeVtxBuf,
-    kagBuf, kagY3, kagPB, kagKB, kagEnx, kagEny, kagCellPool, _p3, _pA, _pB,
+    kagEnx, kagEny, kagCellPool, kagCells, _p3, _pA, _pB,
     _frame: {}, _sceneRes: { drewCones: false, drewLines: false, drewSegs: false, drewIdeal: false },
     _rimByF: [], _activeStrands: [], _fillStrands: [], _batches: [],
-    _kagPc: { side: 1, ends: 1 }, _strandCounts: { tinyCount: 0, midCount: 0, loCount: 0, hiCount: 0 },
+    _strandCounts: { tinyCount: 0, midCount: 0, loCount: 0, hiCount: 0 },
     setChartUniforms,
     ensureInstCap, ensureWeaveCap, ensureConeCap, ensureFunnelCap, ensureLineCap, ensureFlatCap, ensureKagomeCap,
     getPolyEntry, getFillPolyEntry, getCommaEntry,
