@@ -3,6 +3,7 @@
 // wallpapers, polar axis [0, 0, 1] on rosettes), carried rigidly across hand drags, wheel turns, and twists.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { playState } from './support/play-state.js';
 import { makeModel, parseSignature } from '../src/model.js';
 import { euclidSubtype, euclidChartGeom, defaultRiemannView, stepRiemannView, spinRiemannView } from '../src/euclid-chart.js';
 import { createPlayController, riemannAxisStep } from '../src/play-controller.js';
@@ -28,20 +29,16 @@ function makeRiemannRig(sig, { R0 = null, W = 1705, H = 1026 } = {}) {
   const geomNow = () => euclidChartGeom('riemann', W, H, { subtype: sub, zoom: 1, riemannView: R });
 
   const ctrl = createPlayController({
-    getModel: () => m,
-    getChartKind: () => 'disc',
+    ...playState(() => m),
     getSphereChart: () => 'globe',
     activeEuclidChart: () => 'riemann',
-    getUhpAngle: () => 0,
     getWeave: () => null,
     getWeaveOpts: () => WEAVE,
     isFluidy: () => false,
     isRosette: (mod) => !!(mod && mod.st && mod.st.rosette),
     isFrieze: (mod) => !!(mod && mod.st && mod.st.frieze),
     isShown2: () => true,
-    isDecomposing: () => false,
     isStill: () => false,
-    isInTick: () => false,
     getDisc: () => ({
       stop() {},
       hasHand: () => hand,
@@ -58,8 +55,6 @@ function makeRiemannRig(sig, { R0 = null, W = 1705, H = 1026 } = {}) {
       },
     }),
     getPaneState: () => ({ paneOn: false, paneB: null, setPaneB() {} }),
-    getSlideUntil: () => 0,
-    getGone: () => [1, 0, 0, 0, 1, 0, 0, 0, 1],
     resetGone: () => {},
     resetHome: () => {},
     getSkipLog: () => null,

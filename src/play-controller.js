@@ -425,7 +425,7 @@ export function createPlayController(deps) {
   // sees a motion; the key and the address, which say what was asked for, say that Play is on (isOn).
   let held = null;
   const isOn = () => !!held || (!!play && play.kind === 'go');
-  const seen = () => { const m = deps.getModel(); return !!m && m.kind !== 'B' && deps.isShown2() && !deps.isDecomposing() && !(deps.isCovered && deps.isCovered()); };
+  const seen = () => { const m = deps.page.view.m; return !!m && m.kind !== 'B' && deps.isShown2() && !deps.page.layout.decomposing && !(deps.isCovered && deps.isCovered()); };
   let printPaused = false;                              // (the print itself held still: Space, pausePattern)
   let lastPlayHeading = null;
   let lastStoppedLine = null;
@@ -476,7 +476,7 @@ export function createPlayController(deps) {
    */
   let wideW = { at: '', by: new Map() };
   function widerWeave(cut, kept = false) {
-    const m = deps.getModel(), at = encode(m);
+    const m = deps.page.view.m, at = encode(m);
     if (wideW.at !== at) wideW = { at, by: new Map() };
     let W = wideW.by.get(cut) || null;
     if (!W && !kept) { W = weave(m, null, { ...deps.getWeaveOpts(), simple: false, CUT: cut, FADE0: cut - 0.1 }); wideW.by.set(cut, W); }
@@ -484,7 +484,7 @@ export function createPlayController(deps) {
   }
 
   const inRing = () => {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     return !!m && m.kind === 'E' && deps.isFrieze(m)
       && typeof deps.activeEuclidChart === 'function' && deps.activeEuclidChart() === 'ring';
   };
@@ -526,11 +526,11 @@ export function createPlayController(deps) {
   }
 
   const goSpeed = (line = null) => {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     const ref = line || (play && play.kind === 'go' ? play : null);
     const pxPer = playPxPerUnit(m, ref);
     if (pxPer > 0) return (Math.abs(path.rate) * PLAY.PX_PER_SEC) / pxPer;
-    const chartKind = deps.getChartKind();
+    const chartKind = deps.page.view.chartKind;
     const sphereChart = deps.getSphereChart();
     const fluidy = deps.isFluidy();
     const isRosette = deps.isRosette(m);
@@ -581,15 +581,15 @@ export function createPlayController(deps) {
   // closed line Play takes; the page's own choice (goLine) stays as it was, and the path is laid over it.
   let path = PATH0;
   const pathCtx = (withDirs = true) => {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     if (!m || m.kind === 'B') return { kind: 'B' };
-    const ctx = { kind: m.kind, uhp: m.kind === 'H' && deps.getChartKind() === 'uhp', rosette: !!deps.isRosette(m), frieze: m.kind === 'E' && !!deps.isFrieze(m) };
+    const ctx = { kind: m.kind, uhp: m.kind === 'H' && deps.page.view.chartKind === 'uhp', rosette: !!deps.isRosette(m), frieze: m.kind === 'E' && !!deps.isFrieze(m) };
     if (withDirs && pathCan(ctx).dir) ctx.dirs = pathDirs();
     return ctx;
   };
   /** A wallpaper's closed lines by direction, both ways along each: [{ t: [x, y] of length 1, len }], as the picture stands. */
   function pathDirs() {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     if (!m || m.kind !== 'E' || deps.isRosette(m) || deps.isFrieze(m)) return [];
     const W = weaveNow(m);
     if (!W) return [];
@@ -620,7 +620,7 @@ export function createPlayController(deps) {
   const lineNow = (opts = null) => {
     const line = goLine(opts);
     const applied = isOwnPath(path) ? line : applyPath(line, path, pathCtx());
-    return riemannizeLine(applied, deps.getModel());
+    return riemannizeLine(applied, deps.page.view.m);
   };
   /** A hyperbolic line turned round: the same line, gone along the other way (play-path.js, applyPath). */
   const turnedRound = (line) => applyPath({ F: line.F, Fi: line.Fi || inv(line.F), len: line.len }, { rate: -1, dir: null }, { kind: 'H' });
@@ -648,7 +648,7 @@ export function createPlayController(deps) {
         if (seen()) q.v = goSpeed(q);
         else if (Math.abs(prevRate) > 0 && q.v > 0) q.v = q.v * (Math.abs(next.rate) / Math.abs(prevRate));
       }
-      const m = deps.getModel();
+      const m = deps.page.view.m;
       if (m && m.kind === 'H' && q.F && q.len > 0 && !q.lead && !q.blend && !q.resync) {
         // (a hyperbolic slide that goes on keeps its line too: it looked for one anew at every change, which on 433
         // was another line as soon as a stop had told the picture from another tile)
@@ -691,19 +691,19 @@ export function createPlayController(deps) {
    * snapTo): of the lines `len` long in sight of the middle, as the disc's Play looks for them. Null if none is there.
    */
   function lineAlong(F, len) {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     const W = weaveNow(m);
     if (!W) return null;
     const tiles = scene(m, 3.6, { cache: false }).tiles || [];
     return snapTo(F, linesOf(m, W, tiles, 3.2).filter((l) => { const c = W.classes[l.k]; return Math.abs((c.glide ? 2 * c.len : c.len) - len) < 1e-6; }));
   }
 
-  const chartKeyFor = (m) => (m.kind === 'S' ? deps.getSphereChart() : m.kind === 'E' ? 'plane' : deps.getChartKind());
+  const chartKeyFor = (m) => (m.kind === 'S' ? deps.getSphereChart() : m.kind === 'E' ? 'plane' : deps.page.view.chartKind);
 
   function goLine(opts = null) {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     if (!m || m.kind === 'B') return null;
-    const sphereChart = deps.getSphereChart(), chartKind = deps.getChartKind(), uhpAngle = deps.getUhpAngle();
+    const sphereChart = deps.getSphereChart(), chartKind = deps.page.view.chartKind, uhpAngle = deps.page.view.uhpAngle;
     const chartKey = chartKeyFor(m), ck = playCacheKey(m, chartKey, uhpAngle);
     if (!(opts && opts.uncached)) {
       const hit = lookupCachedLine(m, chartKey, uhpAngle, playViewSig(m));
@@ -773,26 +773,26 @@ export function createPlayController(deps) {
   }
 
   function hasWarmLine() {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     if (!m || m.kind === 'B') return true;
-    return !!lookupCachedLine(m, chartKeyFor(m), deps.getUhpAngle(), playViewSig(m));
+    return !!lookupCachedLine(m, chartKeyFor(m), deps.page.view.uhpAngle, playViewSig(m));
   }
 
   function prewarmPlay() {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     if (!m || m.kind === 'B' || hasWarmLine()) return false;
     return !!goLine();
   }
 
   function lapFrom(q) {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     q.lap = m && m.kind === 'H' && q.len > 0
       ? { alts: lapAlts(m), at: 0, next: q.len, miss: 0, len: q.len }
       : null;
   }
 
   function relap(q, by) {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     const lap = q.lap;
     lap.at += by;
     if (lap.at < lap.next) return;
@@ -852,10 +852,10 @@ export function createPlayController(deps) {
     if (e > L.e) {
       let frame = L.frame(e);
       if (L.coast && L.t < PLAY_RISE_MS) frame = mul(L.coast(L.t), mul(L.endInv, frame));
-      const before = deps.getGone();
+      const before = deps.page.view.gone;
       ownStep({ S: mul(frame, inv(L.prev)) });
       deps.resetHome();
-      if (deps.getGone() === before) {
+      if (deps.page.view.gone === before) {
         q.F = L.prev;
         q.Fi = inv(q.F);
         q.lead = null;
@@ -889,7 +889,7 @@ export function createPlayController(deps) {
       q.preparing = true;
       deps.deferPlay(() => {
         q.preparing = false;
-        if (play !== q || m !== deps.getModel() || q.coast || q.resync || q.blend || q.lead || q.blocked) return;
+        if (play !== q || m !== deps.page.view.m || q.coast || q.resync || q.blend || q.lead || q.blocked) return;
         const { F, Fi, t, axis, spin, pan, lastMs: dt, v } = q;
         const steps = new Map(), ring = inRing();
         const add = (ms) => {
@@ -914,7 +914,7 @@ export function createPlayController(deps) {
   }
 
   function playStep(q, by) {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     if (!m || m.kind === 'B') return false;
     const ring = m.kind === 'E' && inRing();
     const ready = q.kind === 'go' ? preparedStep(q, m, by, ring) : null;
@@ -937,11 +937,11 @@ export function createPlayController(deps) {
       }
       return true;
     }
-    const before = deps.getGone();
+    const before = deps.page.view.gone;
     if (ready) {
       ownStep(ready);
       deps.resetHome();
-      return deps.getGone() !== before;
+      return deps.page.view.gone !== before;
     }
     let S = q.kind === 'turn'
       ? turnAbout(q.p, by)
@@ -954,13 +954,13 @@ export function createPlayController(deps) {
     }
     ownStep({ S });
     deps.resetHome();
-    return deps.getGone() !== before;
+    return deps.page.view.gone !== before;
   }
 
   function syncGo() {
     const b = deps.getGoBtn();
     if (!b) return;
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     const sphereChart = deps.getSphereChart();
     const on = isOn();
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
@@ -977,7 +977,7 @@ export function createPlayController(deps) {
     if (!play) return;
     const prevPlay = play;
     finishMotion(prevPlay);
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     play = null;
     if (m && m.kind === 'E' && m.euclid) deps.fenceFlat();
     // (the picture is settled before the line is kept: it is then told from the tile under its middle, other numbers
@@ -1001,7 +1001,7 @@ export function createPlayController(deps) {
         // Tue 8 Dec 2026, 13:35: "Every time I press play and stop, it starts scrolling in a different direction".)
         lastStoppedLine = {
           viewKey: vk,
-          gone: deps.getGone().slice(),
+          gone: deps.page.view.gone.slice(),
           F: (prevPlay.lead?.prev || prevPlay.F).slice(),
           Fi: inv(prevPlay.lead?.prev || prevPlay.F),
           len: prevPlay.len || 0,
@@ -1012,7 +1012,7 @@ export function createPlayController(deps) {
     } else {
       lastStoppedLine = null;
     }
-    if (!deps.isInTick()) deps.panePush(false);
+    if (!deps.page.hand.inTick) deps.panePush(false);
     deps.refreshPreview();
     deps.fluidMarkDirty();
     deps.markDirty2();
@@ -1027,13 +1027,13 @@ export function createPlayController(deps) {
     if (!play) return;
     play.hadDrag = true;
     if (play.kind !== 'go') { stopPlay(); return; }
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     if (m && m.kind === 'H') {
       // (the hand finds the slide on a line this far from the middle: ride asks, at each step the hand makes)
       if (!play.resync) { play.why = 'hand'; play.farWas = play.F && !play.lead ? lineAt(play.F, play.Fi).d : 0; }
       // The old target has moved. Drift out of its approach into the chart's own
       // upright slide while the hand is down. Release will choose from the new pose.
-      if (play.lead && deps.getChartKind() === 'uhp') {
+      if (play.lead && deps.page.view.chartKind === 'uhp') {
         play.coast = coasting(play);
         play.rise = 0;
         play.F = play.lead.F1; play.Fi = inv(play.F);
@@ -1098,7 +1098,7 @@ export function createPlayController(deps) {
 
   function applyUhpLeadToPlay(q, lineF, len, chartKind, uhpAngle, moving = false) {
     const up = [Math.sin(uhpAngle), Math.cos(uhpAngle), 0];
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     let lead = chartKind === 'uhp' && len > 0 ? leadUpright(lineF, up) : null;
     q.coast = null;
     q.descent = false;
@@ -1301,9 +1301,9 @@ export function createPlayController(deps) {
     return exact();
   }
 
-  function startBlend(q, target, dNow = cuspDepth(deps.getModel()), maxDur = 520) {
+  function startBlend(q, target, dNow = cuspDepth(deps.page.view.m), maxDur = 520) {
     if (!q || !target || !target.F) return false;
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     const F0r = q.F ? (refoot(q.F) || { F: q.F, Fi: q.Fi || inv(q.F) }) : null;
     const F1r = refoot(target.F) || { F: target.F, Fi: target.Fi || inv(target.F) };
     if (!F0r) {
@@ -1364,15 +1364,15 @@ export function createPlayController(deps) {
     const e = u >= 1 ? 1 : u * u * (3 - 2 * u);
     const S = blendStepMatrix(B, e, by);
     if (!S) { q.blend = null; return false; }
-    const before = deps.getGone();
+    const before = deps.page.view.gone;
     ownStep({ S });
     deps.resetHome();
-    if (deps.getGone() === before) {
+    if (deps.page.view.gone === before) {
       const S1 = blendStepMatrix(B, 1, by * 0.5);
       if (S1) {
         ownStep({ S: S1 });
         deps.resetHome();
-        if (deps.getGone() !== before) {
+        if (deps.page.view.gone !== before) {
           carryBlendFrames(B, q, S1);
           if (u >= 1) finishBlend(q, B);
           return true;
@@ -1404,8 +1404,8 @@ export function createPlayController(deps) {
     if (own && q?.measuring) q.motionStep = S;
     if (own && q?.kind === 'go') q.lastS = S;
     if (own || !q || q.kind !== 'go' || !q.F || q.lead || !(q.len > 0) || q.why !== 'hand' || q.slipped || q.steered || !S) return;
-    const m = deps.getModel();
-    if (!m || m.kind !== 'H' || deps.getChartKind() === 'uhp') return;
+    const m = deps.page.view.m;
+    if (!m || m.kind !== 'H' || deps.page.view.chartKind === 'uhp') return;
     // (named from the foot of the middle at each step: a long slide along the line, two fingers going on and on,
     // would otherwise take the frame's own point far off, where a step along the line loses its digits)
     const r = refoot(mul(S, q.F));
@@ -1417,7 +1417,7 @@ export function createPlayController(deps) {
   }
 
   function carryPlay(q) {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     if (m && m.kind === 'E' && q.axis) {
       const W = q.riemannWas;
       const V = riemannViewOf();
@@ -1474,14 +1474,14 @@ export function createPlayController(deps) {
 
   /** What is in sight may have changed (page.js: the pane in front, the book over it): Play waits while the pattern is not, and goes on when it is. */
   function sightChanged() {
-    if (!seen()) { if (play && play.kind === 'go' && !deps.isDecomposing()) waitNow(); return; }
+    if (!seen()) { if (play && play.kind === 'go' && !deps.page.layout.decomposing) waitNow(); return; }
     if (!held) return;
     const h = held;
     held = null;
     if (!h.q) { goOn(true, h.until, h.speed); return; }
     play = h.q;
     play.rise = 0; play.coast = null; play.lastS = null;                      // (it stood still: it takes up its pace as any start does)
-    watchMotion(play, 'start', deps.getChartKind() === 'uhp' ? deps.getUhpAngle() : 0);
+    watchMotion(play, 'start', deps.page.view.chartKind === 'uhp' ? deps.page.view.uhpAngle : 0);
     syncGo();
     deps.request();
   }
@@ -1492,7 +1492,7 @@ export function createPlayController(deps) {
    * Says whether it goes.
    */
   function takeUp({ until = Infinity, speed = 0 } = {}) {
-    if (deps.isStill() || deps.isDecomposing() || !deps.getModel()) return false;
+    if (deps.isStill() || deps.page.layout.decomposing || !deps.page.view.m) return false;
     if (seen()) return goOn(true, until, speed);
     held = { q: null, until, speed };
     syncGo();
@@ -1544,7 +1544,7 @@ export function createPlayController(deps) {
       }
       return false;
     }
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     if (!canPlay()) return false;
     const startedAt = performance.now();
     setPrintPaused(false);
@@ -1558,7 +1558,7 @@ export function createPlayController(deps) {
     const stopVk = playViewKey(m);
     // (the line Play stopped on is taken up again where the surface, the chart and the picture are what they were:
     // the picture has not moved if the page's record of its motion is the one of the stop, number for number)
-    const goneNow = deps.getGone();
+    const goneNow = deps.page.view.gone;
     if (
       m.kind === 'H'
       && lastStoppedLine
@@ -1574,8 +1574,8 @@ export function createPlayController(deps) {
     }
     lastStoppedLine = null;
     if (!line) line = lineNow() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : riemannizeLine({ t: [-1, 0], len: 0 }, m));
-    const chartKind = deps.getChartKind();
-    const uhpAngle = deps.getUhpAngle();
+    const chartKind = deps.page.view.chartKind;
+    const uhpAngle = deps.page.view.uhpAngle;
     if (m.kind === 'H' && chartKind !== 'uhp' && cusped(m.st) && line.F) {
       const dNow = cuspDepth(m);
       if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45) {
@@ -1665,7 +1665,7 @@ export function createPlayController(deps) {
       ms: 0,
       dur,
       back: null,
-      at: encode(deps.getModel()),
+      at: encode(deps.page.view.m),
     };
     syncGo();
     deps.request();
@@ -1701,13 +1701,13 @@ export function createPlayController(deps) {
   function stepPlay(t, dtMs = NaN) {
     const q = play;
     if (!q) return false;
-    if (!deps.isShown2() || deps.isDecomposing()) { if (q.kind === 'go' && !deps.isDecomposing()) waitNow(); else stopPlay(); return false; }
-    const m = deps.getModel();
+    if (!deps.isShown2() || deps.page.layout.decomposing) { if (q.kind === 'go' && !deps.page.layout.decomposing) waitNow(); else stopPlay(); return false; }
+    const m = deps.page.view.m;
     const curAt = encode(m);
     const disc = deps.getDisc();
-    const chartKind = deps.getChartKind();
+    const chartKind = deps.page.view.chartKind;
     const isUhp = chartKind === 'uhp';
-    const uhpAngle = deps.getUhpAngle();
+    const uhpAngle = deps.page.view.uhpAngle;
     const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 100) : 1000 / 60;
     const STEER_TAU = 65;
     if (q.kind !== 'go') {
@@ -1769,7 +1769,7 @@ export function createPlayController(deps) {
       }
       // A short drag can finish while the old approach is still braking. Finish
       // that change of velocity before starting another from the new location.
-      if (q.resync && !(q.coast && q.why === 'hand') && !(deps.getSlideUntil() > performance.now()) && !(disc && disc.hasHand()) && !(disc && disc.moving())) {
+      if (q.resync && !(q.coast && q.why === 'hand') && !(deps.page.hand.slideUntil > performance.now()) && !(disc && disc.hasHand()) && !(disc && disc.moving())) {
         q.resync = false;
         const why = q.why || 'numbers';
         const prevDirDeg = why === 'hand' ? computePlayDirDeg(q, m.kind) : null;
@@ -1999,10 +1999,10 @@ export function createPlayController(deps) {
             if (dAxis > 0.02) {
               const pull = straightStep(ORIGIN, axisPt, ORIGIN);
               if (pull && pull.d > 0) {
-                const before = deps.getGone();
+                const before = deps.page.view.gone;
                 ownStep(partStep(pull, Math.min(pull.d, by)));
                 deps.resetHome();
-                if (deps.getGone() !== before) { recovered = true; q.lap = null; q.resync = true; q.why = 'blocked'; }
+                if (deps.page.view.gone !== before) { recovered = true; q.lap = null; q.resync = true; q.why = 'blocked'; }
               }
             }
           }
@@ -2078,7 +2078,7 @@ export function createPlayController(deps) {
       }
       if (q.axis || (q.t && !q.pan)) q.viewWas = m.st.view.slice();
       if (q.done >= q.until) { stopPlay(); return false; }
-      if (!(Math.abs(deps.getGone()[8]) < 1e9)) deps.resetGone();
+      if (!(Math.abs(deps.page.view.gone[8]) < 1e9)) deps.resetGone();
       return true;
     }
     q.ms += dt;
@@ -2124,7 +2124,7 @@ export function createPlayController(deps) {
       // was from the middle, how long it took; null on another chart)
       led: play.led ? { turn: play.led.turn, h: play.led.h, ms: play.led.ms } : null,
       v: play.v || 0,
-      dirDeg: computePlayDirDeg(play, deps.getModel()?.kind),
+      dirDeg: computePlayDirDeg(play, deps.page.view.m?.kind),
       spin: !!play.spin,
       pan: !!play.pan,
       F: play.kind === 'go' && play.F ? play.F.slice() : null,

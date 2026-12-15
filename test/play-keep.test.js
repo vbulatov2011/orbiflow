@@ -3,6 +3,7 @@
 // (src/play-keep.js; the controller's ride, handOnPlay and the choice it makes once the hand has let go).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { playState } from './support/play-state.js';
 import { ORIGIN, mul, inv, tx, rot, tidy, dist, apply } from '../src/hyp.js';
 import { KEEP, tooFar, lineAt, refoot, flowAt, reversed, snapTo, inSenseOf } from '../src/play-keep.js';
 import { makeModel, parseSignature, shift, setLen, settle, encode } from '../src/model.js';
@@ -162,13 +163,14 @@ function rig(sig, o = {}) {
   // (as page.js makes a step: the picture goes by S, and Play is told of it)
   const moveStep = (step) => { gone = tidy(mul(step.S, gone)); if (o.real) shift(m, step.S); made.push(step.S); ctrl.ride(step.S); };
   ctrl = createPlayController({
-    getModel: () => m, getChartKind: () => chartKind, getSphereChart: () => 'globe', getUhpAngle: () => 0,
+    ...playState(() => m, { getChartKind: () => chartKind, getGone: () => gone }),
+    getSphereChart: () => 'globe',
     getWeave: () => (o.weave ? o.weave(m) : null), getWeaveOpts: () => (o.lines ? WEAVE : { W0: 0.055 }), isFluidy: () => false,
     isRosette: () => false, isFrieze: () => false, activeEuclidChart: () => 'plane',
-    isShown2: () => true, isDecomposing: () => false, isStill: () => false, isInTick: () => false,
+    isShown2: () => true, isStill: () => false,
     getDisc: () => ({ stop() {}, hasHand: () => hand, moving: () => false }),
     getPaneState: () => ({ paneOn: false, paneB: null, setPaneB() {} }),
-    getSlideUntil: () => 0, getGone: () => gone, resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; }, resetHome: () => {},
+    resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; }, resetHome: () => {},
     getSkipLog: () => null, getGoBtn: () => null, orderAt: () => 0, playable: () => null,
     moveStep, movePattern: () => {}, turnPattern: () => {}, fenceFlat: () => false, settleAll: () => {}, panePush: () => {},
     refreshPreview: () => {}, fluidMarkDirty: () => {}, markDirty2: () => {}, request: () => {}, address: () => {},

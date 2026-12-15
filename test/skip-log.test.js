@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { playState } from './support/play-state.js';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1990,24 +1991,18 @@ test('T1.5 + T1.7 + T1.8 + T1.9: wheel firstFrameMs/events/maxGapMs, inputCadenc
   const recordedEvents = [];
   const mockModel = makeModel(parseSignature('o'));
   const playCtrl = createPlayController({
-    getModel: () => mockModel,
-    getChartKind: () => 'disc',
+    ...playState(() => mockModel),
     getSphereChart: () => 'globe',
     activeEuclidChart: () => 'plane',
-    getUhpAngle: () => 0,
     getWeave: () => ({ W: null }),
     getWeaveOpts: () => ({}),
     isFluidy: () => false,
     isRosette: () => false,
     isFrieze: () => false,
     isShown2: () => true,
-    isDecomposing: () => false,
     isStill: () => false,
-    isInTick: () => false,
     getDisc: () => ({ stop() {}, hasHand: () => false, moving: () => false }),
     getPaneState: () => ({ paneOn: false }),
-    getSlideUntil: () => 0,
-    getGone: () => [1, 0, 0, 0, 1, 0, 0, 0, 1],
     resetGone: () => {},
     resetHome: () => {},
     getSkipLog: () => ({ recordEvent: (op, detail) => recordedEvents.push({ op, detail }) }),

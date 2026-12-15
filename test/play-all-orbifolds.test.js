@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { playState } from './support/play-state.js';
 import { FAMOUS } from '../src/famous-data.js';
 import { PLAY_CACHE } from '../src/play-cache-data.js';
 import { parseSignature } from '../src/signature.js';
@@ -12,24 +13,21 @@ import { computeGoLineFor, viewSignature } from '../tools/build-play-cache.mjs';
 
 function makeDeps(modelRef, { chartKind = 'disc', sphereChart = 'globe', uhpAngle = 0 } = {}) {
   return {
-    getModel: () => modelRef.m,
-    getChartKind: () => modelRef.chartKind || chartKind,
+    ...playState(() => modelRef.m, {
+      getChartKind: () => modelRef.chartKind || chartKind,
+      getUhpAngle: () => (modelRef.uhpAngle !== undefined ? modelRef.uhpAngle : uhpAngle),
+    }),
     getSphereChart: () => modelRef.sphereChart || sphereChart,
     activeEuclidChart: () => 'plane',
-    getUhpAngle: () => (modelRef.uhpAngle !== undefined ? modelRef.uhpAngle : uhpAngle),
     getWeave: () => ({ W: null, at: '' }),
     getWeaveOpts: () => ({ W0: 0.055 }),
     isFluidy: () => false,
     isRosette: (mod) => !!(mod && mod.kind === 'E' && mod.st && mod.st.rosette),
     isFrieze: (mod) => !!(mod && mod.kind === 'E' && mod.st && mod.st.frieze),
     isShown2: () => true,
-    isDecomposing: () => false,
     isStill: () => false,
-    isInTick: () => false,
     getDisc: () => ({ stop: () => {}, moving: () => false, hasHand: () => false }),
     getPaneState: () => ({ paneOn: false, paneB: null, setPaneB: () => {} }),
-    getSlideUntil: () => 0,
-    getGone: () => [1, 0, 0, 0, 1, 0, 0, 0, 1],
     resetGone: () => {},
     resetHome: () => {},
     getSkipLog: () => null,

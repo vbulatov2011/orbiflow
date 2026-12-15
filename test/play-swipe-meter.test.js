@@ -1,6 +1,7 @@
 // Principle 10 (n-1214-155443): meter for post-hand Play heading jumps and post-swipe contradictions.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { playState } from './support/play-state.js';
 import { attachPatternGestures } from '../src/pattern-gestures.js';
 import { createPlayController, computePlayDirDeg } from '../src/play-controller.js';
 import { makeModel, parseSignature, applyView, pan, shift, settle, placed, cuspDepth, CUSP_DEPTH_MAX } from '../src/model.js';
@@ -131,24 +132,18 @@ function makeIntegratedRig(sig, { view = null, chartKind = 'disc', sphereChart =
   );
 
   ctrl = createPlayController({
-    getModel: () => m,
-    getChartKind: () => chartKind,
+    ...playState(() => m, { getChartKind: () => chartKind, getGone: () => gone }),
     getSphereChart: () => sphereChart,
     activeEuclidChart: () => euclidChart,
-    getUhpAngle: () => 0,
     getWeave: () => null,
     getWeaveOpts: () => WEAVE,
     isFluidy: () => false,
     isRosette: (mod) => !!(mod && mod.st && mod.st.rosette),
     isFrieze: (mod) => !!(mod && mod.st && mod.st.frieze),
     isShown2: () => true,
-    isDecomposing: () => false,
     isStill: () => false,
-    isInTick: () => false,
     getDisc: () => D,
     getPaneState: () => ({ paneOn: false, paneB: null, setPaneB() {} }),
-    getSlideUntil: () => 0,
-    getGone: () => gone,
     resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; },
     resetHome: () => { home = ORIGIN.slice(); },
     getSkipLog: () => ({ recordEvent: (op, detail) => events.push({ op, detail }), recordAction() {} }),
@@ -279,13 +274,14 @@ test('Play meter catches an abrupt unblended heading jump on hand resync and a p
   let sw = { seq: 1, kind: 'wheel', dir: [1, 0], px: 200, netPx: 200, steering: true };
   const m = makeModel(parseSignature('532'));
   const ctrl = createPlayController({
-    getModel: () => m, getChartKind: () => 'disc', getSphereChart: () => 'globe', activeEuclidChart: () => 'plane',
-    getUhpAngle: () => 0, getWeave: () => null, getWeaveOpts: () => WEAVE, isFluidy: () => false,
-    isRosette: () => false, isFrieze: () => false, isShown2: () => true, isDecomposing: () => false,
-    isStill: () => false, isInTick: () => false,
+    ...playState(() => m),
+    getSphereChart: () => 'globe', activeEuclidChart: () => 'plane',
+    getWeave: () => null, getWeaveOpts: () => WEAVE, isFluidy: () => false,
+    isRosette: () => false, isFrieze: () => false, isShown2: () => true,
+    isStill: () => false,
     getDisc: () => ({ stop() {}, hasHand: () => false, moving: () => moving, swipeInfo: () => sw }),
-    getPaneState: () => ({ paneOn: false }), getSlideUntil: () => 0,
-    getGone: () => [1, 0, 0, 0, 1, 0, 0, 0, 1], resetGone: () => {}, resetHome: () => {},
+    getPaneState: () => ({ paneOn: false }),
+    resetGone: () => {}, resetHome: () => {},
     getSkipLog: () => ({ recordEvent: (op, detail) => recorded.push({ op, detail }), recordAction() {} }),
     getGoBtn: () => null, orderAt: () => 0, playable: () => null,
     moveStep: () => {}, movePattern: () => {}, turnPattern: () => {}, fenceFlat: () => false, settleAll: () => {},

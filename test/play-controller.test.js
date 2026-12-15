@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { playState } from './support/play-state.js';
 import {
   makeModel,
   applyView,
@@ -45,10 +46,12 @@ function makeControllerFor(sig, overrides = {}) {
   const turns = [];
   const sight = { shown: true, covered: false, cutting: false, still: false, events: [] };
   const ctrl = createPlayController({
-    getModel: () => m,
-    getChartKind: () => chartKind,
+    ...playState(() => m, {
+      getChartKind: () => chartKind,
+      isDecomposing: () => sight.cutting,
+      getGone: () => gone,
+    }),
     getSphereChart: () => sphereChart,
-    getUhpAngle: () => 0,
     getWeave: () => null,
     getWeaveOpts: () => ({ W0: 0.055 }),
     isFluidy: () => !!overrides.fluidy,
@@ -57,13 +60,9 @@ function makeControllerFor(sig, overrides = {}) {
     activeEuclidChart: () => overrides.euclidChart || 'plane',
     isShown2: () => sight.shown,
     isCovered: () => sight.covered,
-    isDecomposing: () => sight.cutting,
     isStill: () => sight.still,
-    isInTick: () => false,
     getDisc: () => ({ stop() {}, hasHand: () => false, moving: () => false }),
     getPaneState: () => ({ paneOn: false, paneB: null, setPaneB() {} }),
-    getSlideUntil: () => 0,
-    getGone: () => gone,
     resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; },
     resetHome: () => {},
     getSkipLog: () => ({ recordEvent: (name, d) => sight.events.push([name, d.to]), recordAction() {} }),
@@ -384,10 +383,8 @@ function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOver
     }
   };
   ctrl = createPlayController({
-    getModel: () => m,
-    getChartKind: () => chartKind,
+    ...playState(() => m, { getChartKind: () => chartKind, getUhpAngle: () => angle, getGone: () => gone }),
     getSphereChart: () => 'globe',
-    getUhpAngle: () => angle,
     getWeave: () => (weaveOverride ? weaveOverride(m) : null),
     getWeaveOpts: () => WEAVE,
     isFluidy: () => false,
@@ -395,13 +392,9 @@ function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOver
     isFrieze: (mod) => !!(mod && mod.st && mod.st.frieze),
     activeEuclidChart: () => euclidChart,
     isShown2: () => true,
-    isDecomposing: () => false,
     isStill: () => false,
-    isInTick: () => false,
     getDisc: () => ({ stop() {}, hasHand: () => hand, moving: () => false }),
     getPaneState: () => ({ paneOn: false, paneB: null, setPaneB() {} }),
-    getSlideUntil: () => 0,
-    getGone: () => gone,
     resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; },
     resetHome: () => {},
     getSkipLog: () => skipLog,
@@ -1178,10 +1171,8 @@ test('Peirce Play pans smoothly sideways across all spherical orbifolds without 
     const pans = [];
     let t = 0;
     const ctrl = createPlayController({
-      getModel: () => m,
-      getChartKind: () => 'disc',
+      ...playState(() => m),
       getSphereChart: () => 'peirce',
-      getUhpAngle: () => 0,
       getWeave: () => null,
       getWeaveOpts: () => WEAVE,
       isFluidy: () => false,
@@ -1189,13 +1180,9 @@ test('Peirce Play pans smoothly sideways across all spherical orbifolds without 
       isFrieze: () => false,
       activeEuclidChart: () => 'plane',
       isShown2: () => true,
-      isDecomposing: () => false,
       isStill: () => false,
-      isInTick: () => false,
       getDisc: () => ({ stop() {}, hasHand: () => false, moving: () => false }),
       getPaneState: () => ({ paneOn: false, paneB: null, setPaneB() {} }),
-      getSlideUntil: () => 0,
-      getGone: () => [1, 0, 0, 0, 1, 0, 0, 0, 1],
       resetGone: () => {},
       resetHome: () => {},
       getSkipLog: () => null,

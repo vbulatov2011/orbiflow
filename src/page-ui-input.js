@@ -170,9 +170,8 @@ export function createViewportChrome(deps) {
     closePrintMenu,
     closeViewsNote,
     fitMain,
-    setDirty2,
-    setDirty3,
     request,
+    page,
   } = deps;
 
   let lastHostFoot = null;
@@ -252,7 +251,7 @@ export function createViewportChrome(deps) {
     const disc = getDisc(), stage = getStage(), fluid = getFluid();
     disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize();
     fluid.markDirty();
-    setDirty2(true); setDirty3(true); request();
+    page.pane.dirty2 = true; page.pane.dirty3 = true; request();
     if (!on) fitMain();
   }
 
@@ -305,7 +304,7 @@ export function conwayCostTitle(info) {
 
 let syncFieldCostFn = null;
 
-export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCtrl, hostFoot }) {
+export function installSigFieldAndPad({ $, load, surfaceForBad, playCtrl, hostFoot, page }) {
   const field = $('custom-in');
   if (!field) return { syncCost: () => {} };
   const fieldWrap = field.parentElement;
@@ -566,7 +565,7 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
     offered = false;
     if (pad) { if (padWaits) padOwed = true; else endPad(); }
     if (typed) { typed = false; surfaceForBad(); }
-    const m = getModel();
+    const m = page.view.m;
     if (field.value.trim() || !m) return;
     field.value = sigText(m).replace(/\*/g, '∗'); field.dataset.on = '1';
     syncCost(sigOf(m));
@@ -579,18 +578,12 @@ export function createCatalogAndBook(deps) {
   const {
     $,
     still,
-    getModel,
     getFluid,
     getDisc,
     getPaneBridge,
     getPane,
     getPlayCtrl,
     getFstate,
-    getPhases,
-    getGlide,
-    getPendingSlide,
-    getMovedAt,
-    getLastInputAt,
     getLastActiveAt,
     getActiveAllPtrs,
     getSkipLog,
@@ -599,6 +592,7 @@ export function createCatalogAndBook(deps) {
     closePrintMenu,
     closeViewsNote,
     hostFoot,
+    page,
   } = deps;
 
   const famous = $('famous') && $('famous-key') ? createFamous({
@@ -606,7 +600,7 @@ export function createCatalogAndBook(deps) {
     steps: $('famous-steps'), prev: $('famous-prev'), next: $('famous-next'), body: $('famous-body'), list: $('famous-list'),
   }, {
     read: (ascii) => { const r = parseSignature(ascii); return r.orders ? { text: sigTextOf(r) } : { error: r.error || '' }; },
-    current: () => { const m = getModel(); return m ? sigText(m) : ''; },
+    current: () => { const m = page.view.m; return m ? sigText(m) : ''; },
     onOpen: () => { closePrintMenu(false); closeViewsNote(false); hostFoot(); },
     onEvent: (ev) => {
       const skipLog = getSkipLog();
@@ -702,11 +696,11 @@ export function createCatalogAndBook(deps) {
         const blurNow = paneBridge.on && pane && pane.state().glInfo
           ? !!pane.state().glInfo.blurActive
           : !!(disc.blurInfo && disc.blurInfo().blurActive);
-        const activePointer = getActiveAllPtrs().size > 0 || disc.hasHand() || disc.holding() || !!getPendingSlide();
-        if (fluidActiveNow || fstate.keepMoving || blurNow || activePointer || getPhases().length > 0 || !!getGlide() || !!playCtrl.getPlay() || disc.moving() || loop.isActive()) {
+        const activePointer = getActiveAllPtrs().size > 0 || disc.hasHand() || disc.holding() || !!page.hand.pendingSlide;
+        if (fluidActiveNow || fstate.keepMoving || blurNow || activePointer || page.figure.phases.length > 0 || !!page.hand.glide || !!playCtrl.getPlay() || disc.moving() || loop.isActive()) {
           return true;
         }
-        return (now - Math.max(getMovedAt(), getLastInputAt(), getLastActiveAt())) < 600;
+        return (now - Math.max(page.view.movedAt, page.hand.lastInputAt, getLastActiveAt())) < 600;
       };
       const clearWarmSched = () => {
         if (warmTimer) { clearTimeout(warmTimer); warmTimer = 0; }
@@ -864,10 +858,7 @@ export function createPrintMenuUI(deps) {
     enginePrint = (k) => k,
     marksDefault,
     marksOn,
-    setMarksHis,
-    getModel,
     getPrint,
-    setPrintWant,
     getFluid,
     getGovernor,
     getFidelity,
@@ -883,11 +874,9 @@ export function createPrintMenuUI(deps) {
     say,
     address,
     touch,
-    setCollarFor,
-    setScStale,
-    setDirty2,
     request,
     onSetPrint,
+    page,
   } = deps;
 
   const printPickBtn = $('print-pick'), printMenuEl = $('print-menu');
@@ -914,7 +903,7 @@ export function createPrintMenuUI(deps) {
     const fluid = getFluid();
     if (fluid && typeof fluid.setViscosity === 'function') fluid.setViscosity(next);
     syncViscosityUI();
-    if (syncAddr && getModel()) touch();
+    if (syncAddr && page.view.m) touch();
     return next;
   }
 
@@ -945,7 +934,7 @@ export function createPrintMenuUI(deps) {
    */
   function syncTimeColorKey() {
     if (!printTcEl) return;
-    const kind = getPrint().kind, m = getModel(), still = kind === 'scrolls', on = tcSummary(undefined, !still);
+    const kind = getPrint().kind, m = page.view.m, still = kind === 'scrolls', on = tcSummary(undefined, !still);
     printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind);
     const why = !printTcEl.hidden && typeof deps.getTcKeyOff === 'function' ? (deps.getTcKeyOff(still) || '') : '';
     const isOpen = typeof deps.isTimeColorOpen === 'function' && !!deps.isTimeColorOpen();
@@ -996,7 +985,7 @@ export function createPrintMenuUI(deps) {
     }
   }
   function syncPrintUI() {
-    const m = getModel();
+    const m = page.view.m;
     const print = getPrint();
     const isBad = !!m && m.kind === 'B';
     if (printPickBtn) {
@@ -1091,14 +1080,14 @@ export function createPrintMenuUI(deps) {
   }
   function applyPrint(kind, exact = false, { explicit = true, quiet = false } = {}) {
     if (!PRINTS.includes(kind)) return false;
-    const m = getModel();
+    const m = page.view.m;
     const print = getPrint();
     const fluid = getFluid();
     const governor = getGovernor();
     const fidelity = getFidelity();
     const pageFidelity = getPageFidelity();
     fidelity.suppress(450);
-    if (explicit) setPrintWant(entryOf(kind));
+    if (explicit) page.choice.printWant = entryOf(kind);
     pageFidelity.endStreak();
     if (typeof governor.resetForSwitch === 'function') governor.resetForSwitch();
     governor.resetWindow();
@@ -1111,14 +1100,14 @@ export function createPrintMenuUI(deps) {
     if (kind === 'kagome') evalKagomeStatus(true);
     listed(kind);
     syncPrintUI();
-    setCollarFor('');
+    page.pane.collarFor = '';
     const isNowFluid = fluid.applyOnPrintChange(enginePrint(kind), wasFluid);
-    if (!jetsWere && !marksDefault() && marksOn()) { setMarksHis(false); setScStale(true); }
+    if (!jetsWere && !marksDefault() && marksOn()) { page.choice.marksHis = false; page.pane.scStale = true; }
     getPlayCtrl().refreshSpeed();
     say();
     if (!isNowFluid) paneBuild(false, true);
     if (!quiet) address();
-    setDirty2(true); request();
+    page.pane.dirty2 = true; request();
     return true;
   }
 
@@ -1128,7 +1117,7 @@ export function createPrintMenuUI(deps) {
     const isOpen = typeof deps.isTimeColorOpen === 'function' && !!deps.isTimeColorOpen();
     if (!isOpen && printTcEl.dataset.none === '1') {
       showKeyNote(printTcEl, printTcEl.dataset.why || 'No offsets here');
-      const m = getModel();
+      const m = page.view.m;
       dispatchUiNoop('print-tc', m ? sigText(m) : '', 'none');
       return;
     }
@@ -1281,7 +1270,6 @@ export function installPageInputListeners(deps) {
     guestKinds,
     wideMq,
     shortSideMq,
-    getModel,
     getDisc,
     getStage,
     getFluid,
@@ -1292,13 +1280,10 @@ export function installPageInputListeners(deps) {
     getUnfView,
     getAbout,
     getFamous,
-    isDecomposing,
     isBoth,
     isShown2,
     isShown3,
-    getMainTab,
     cardsAreTabs,
-    setOpenCut,
     syncOpen,
     hitAt,
     playable,
@@ -1318,7 +1303,6 @@ export function installPageInputListeners(deps) {
     handOnPlay,
     unslide,
     clearGlide,
-    setGoCaught,
     setMain,
     setDecompose,
     setInfo,
@@ -1336,7 +1320,6 @@ export function installPageInputListeners(deps) {
     holdTier,
     setScreenWatch,
     setTopline,
-    setToyAsked,
     toyDue,
     setToy,
     fitMain,
@@ -1347,20 +1330,16 @@ export function installPageInputListeners(deps) {
     setFull,
     activeTouchPtrs,
     activeAllPtrs,
-    setLastInputAt,
-    setLastGestureTouch,
-    setLastWheelAt,
     setZKeyHeld,
-    setDirty2,
-    setDirty3,
     request,
     isTypingTarget,
+    page,
   } = deps;
 
   const disc = getDisc(), stage = getStage(), fluid = getFluid(), paneBridge = getPaneBridge(), playCtrl = getPlayCtrl(), governor = getGovernor();
 
   // Pattern pane gesture/wheel/pointer/keyboard capture
-  stage2.addEventListener('wheel', (ev) => { setLastWheelAt(performance.now()); if (paneBridge.on && disc.wheel(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
+  stage2.addEventListener('wheel', (ev) => { page.hand.lastWheelAt = performance.now(); if (paneBridge.on && disc.wheel(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
   for (const type of ['gesturestart', 'gesturechange', 'gestureend']) stage2.addEventListener(type, (ev) => { if (paneBridge.on && disc.gesture(ev)) ev.stopPropagation(); }, { capture: true, passive: false });
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) stage2.addEventListener(type, (ev) => { if ((paneBridge.on || type !== 'pointerdown') && ev.target === p2El && disc.pointer(ev)) ev.stopPropagation(); }, { capture: true });
   p2El.addEventListener('dblclick', () => { if (paneBridge.on) centre(); });
@@ -1371,19 +1350,19 @@ export function installPageInputListeners(deps) {
   if (typeof window !== 'undefined') {
     window.addEventListener('pointerdown', (ev) => {
       activeAllPtrs.add(ev.pointerId);
-      setLastInputAt(performance.now());
+      page.hand.lastInputAt = performance.now();
       if (ev.pointerType === 'touch' || ev.pointerType === 'pen') {
         activeTouchPtrs.add(ev.pointerId);
-        setLastGestureTouch(true);
+        page.hand.lastGestureTouch = true;
         governor.noteTouchActive(true);
       } else if (ev.pointerType === 'mouse') {
-        setLastGestureTouch(false);
+        page.hand.lastGestureTouch = false;
         governor.noteTouchActive(false);
       }
     }, { capture: true, passive: true });
     const endTouchPtr = (ev) => {
       activeAllPtrs.delete(ev.pointerId);
-      setLastInputAt(performance.now());
+      page.hand.lastInputAt = performance.now();
       if (activeTouchPtrs.delete(ev.pointerId) && !activeTouchPtrs.size) {
         governor.noteTouchActive(false);
       }
@@ -1391,8 +1370,8 @@ export function installPageInputListeners(deps) {
     window.addEventListener('pointerup', endTouchPtr, { capture: true, passive: true });
     window.addEventListener('pointercancel', endTouchPtr, { capture: true, passive: true });
     window.addEventListener('wheel', () => {
-      setLastInputAt(performance.now());
-      setLastGestureTouch(false);
+      page.hand.lastInputAt = performance.now();
+      page.hand.lastGestureTouch = false;
       if (!activeTouchPtrs.size) governor.noteTouchActive(false);
     }, { capture: true, passive: true });
   }
@@ -1416,9 +1395,9 @@ export function installPageInputListeners(deps) {
     el.addEventListener('pointermove', (ev) => {
       if (ev.buttons || ev.pointerType === 'touch' || (needPane && !paneBridge.on)) return;
       let next = '';
-      if (isDecomposing() || !disc.moving()) {
+      if (page.layout.decomposing || !disc.moving()) {
         const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top);
-        next = q && (isDecomposing() ? hitAt(q.p, disc.unitAt(q.p)) : (playable(q.p, disc.unitAt(q.p)) || {}).kind === 'turn') ? 'pointer' : '';
+        next = q && (page.layout.decomposing ? hitAt(q.p, disc.unitAt(q.p)) : (playable(q.p, disc.unitAt(q.p)) || {}).kind === 'turn') ? 'pointer' : '';
       }
       if (next !== last) { last = next; ev.currentTarget.style.cursor = next; }
     });
@@ -1428,7 +1407,7 @@ export function installPageInputListeners(deps) {
 
   $('c3').addEventListener('pointermove', (ev) => {
     if (ev.buttons || ev.pointerType === 'touch') return;
-    if (!isDecomposing()) { ev.currentTarget.style.cursor = ''; return; }
+    if (!page.layout.decomposing) { ev.currentTarget.style.cursor = ''; return; }
     const r = stage.rect();
     ev.currentTarget.style.cursor = stage.pick(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : '';
   });
@@ -1437,7 +1416,7 @@ export function installPageInputListeners(deps) {
     if (ev.target !== $('c2') && ev.target !== p2El) return;
     const draws = (typeof deps.isPainting === 'function' ? deps.isPainting() : fluid.isPainting()) && !(ev.pointerType === 'mouse' && ev.button !== 0);
     const pl = playCtrl.getPlay();
-    setGoCaught(!draws && !!pl && pl.kind === 'go');
+    page.hand.goCaught = !draws && !!pl && pl.kind === 'go';
   }, { capture: true });
 
   $('cards').addEventListener('click', (ev) => {
@@ -1445,11 +1424,11 @@ export function installPageInputListeners(deps) {
     const card = cardsAreTabs() && ev.target instanceof Element ? ev.target.closest('.card') : null;
     if (!card || card.dataset.open === '1') return;
     ev.preventDefault(); ev.stopPropagation();
-    setOpenCut(Number(card.dataset.cut)); syncOpen();
+    page.choice.openCut = Number(card.dataset.cut); syncOpen();
   }, true);
 
   const curSigText = () => {
-    try { const m = getModel(); return m ? sigText(m) : ''; } catch { return ''; }
+    try { const m = page.view.m; return m ? sigText(m) : ''; } catch { return ''; }
   };
   const emitNoop = (control, reason) => dispatchUiNoop(control, curSigText(), reason);
 
@@ -1490,7 +1469,7 @@ export function installPageInputListeners(deps) {
     const res = cutNow();
     if (res === false || fullAddress() === beforeAddr) emitNoop('cut', 'cannot-cut');
   });
-  $('startover').addEventListener('click', () => load(makeModel(sigOf(getModel()))));
+  $('startover').addEventListener('click', () => load(makeModel(sigOf(page.view.m))));
   // (the round arrow puts back what is in front: the pattern to the middle, the figure to the view it opens with)
   $('reset3').addEventListener('click', resetFigure);
   $('reset2').addEventListener('click', () => { if (figureAlone()) resetFigure(); else centre(); });
@@ -1505,12 +1484,12 @@ export function installPageInputListeners(deps) {
   if (decBtn) decBtn.addEventListener('click', () => {
     const u = getUnfView(), z = getZipView();
     if ((u && u.isOpen()) || (z && z.isOpen())) { emitNoop('dec', 'guest-open'); return; }
-    const was = isDecomposing();
+    const was = page.layout.decomposing;
     // (nothing to cut and nothing to adjust, page.js say(): the key is gray, and a press says why and opens nothing.
     //  Scissors that are on can still be put away.)
     if (!was && decBtn.dataset.none === '1') { keyNote(decBtn, 'No adjustable parameters'); emitNoop('dec', 'rigid'); return; }
     setDecompose(!was);
-    if (isDecomposing() === was) emitNoop('dec', 'unavailable');
+    if (page.layout.decomposing === was) emitNoop('dec', 'unavailable');
   });
   if (infoBtn) infoBtn.addEventListener('click', () => { setInfo(true); });
 
@@ -1519,7 +1498,7 @@ export function installPageInputListeners(deps) {
     b.addEventListener('keydown', (ev) => {
       if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
       ev.preventDefault();
-      const next = getMainTab() === 'pattern' ? 'surface' : 'pattern';
+      const next = page.layout.mainTab === 'pattern' ? 'surface' : 'pattern';
       setMain(next);
       const t = $('tab-' + next);
       if (t) t.focus();
@@ -1536,11 +1515,11 @@ export function installPageInputListeners(deps) {
     try { h = decodeURIComponent(h); } catch { /* as it is */ }
     if (h === fullAddress()) return;
     const t = toyOf(location.hash);
-    if (t !== null) { setToyAsked(t); setToy(toyDue(), { quiet: true }); }
+    if (t !== null) { page.layout.toyAsked = t; setToy(toyDue(), { quiet: true }); }
     let d = null;
     try { d = decode(location.hash); } catch { d = null; }
     if (d) { try { openLook(d, location.hash); return; } catch { /* fall through */ } }
-    const m = getModel();
+    const m = page.view.m;
     const ch = m && m.kind === 'S' ? sphereChartOf(location.hash) : m && m.kind === 'E' ? flatChartOf(location.hash, euclidSubtype(m) || 'wallpaper') : chartOf(location.hash);
     if (ch !== activeChart()) setChart(ch, true);
     if (t !== null) address();
@@ -1549,10 +1528,10 @@ export function installPageInputListeners(deps) {
   window.addEventListener('keydown', (ev) => {
     const famous = getFamous();
     if ((ev.key === 'z' || ev.key === 'Z') && !ev.metaKey && !ev.ctrlKey && !ev.altKey && !isTypingTarget(document.activeElement) && !(famous && famous.isOpen()) && !infoUp()) {
-      setZKeyHeld(true);
+      page.hand.zKeyHeld = true;
     }
   });
-  window.addEventListener('keyup', (ev) => { if (ev.key === 'z' || ev.key === 'Z') setZKeyHeld(false); });
+  window.addEventListener('keyup', (ev) => { if (ev.key === 'z' || ev.key === 'Z') page.hand.zKeyHeld = false; });
   window.addEventListener('blur', () => setZKeyHeld(false));
 
   window.addEventListener('keydown', (ev) => {
@@ -1576,7 +1555,7 @@ export function installPageInputListeners(deps) {
     }
     if (isTypingTarget(document.activeElement) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     if (ev.key === ' ' || ev.key === 'Spacebar' || ev.code === 'Space') {
-      if (ev.defaultPrevented || ev.isComposing || ev.shiftKey || !isShown2() || isDecomposing() ||
+      if (ev.defaultPrevented || ev.isComposing || ev.shiftKey || !isShown2() || page.layout.decomposing ||
           isPrintMenuOpen() || deps.isTimeColorOpen?.() || $('path-pop')?.hidden === false) return;
       // A click leaves focus on Play. Keep a second Space from clicking it
       // back on. Other controls keep their native Space activation.
@@ -1597,7 +1576,7 @@ export function installPageInputListeners(deps) {
     // held down says it once; and only while the pattern is in sight: under the Surface's tab a press would change a
     // picture that is not there to be seen.)
     if (ev.key === 'g' || ev.key === 'G') { if (!ev.repeat && isShown2()) setMarks(!marksOn()); ev.preventDefault(); return; }
-    const surfActive = isShown3() && (document.activeElement === $('c3') || (!isBoth() && getMainTab() === 'surface'));
+    const surfActive = isShown3() && (document.activeElement === $('c3') || (!isBoth() && page.layout.mainTab === 'surface'));
     if (ev.key === '+' || ev.key === '=') {
       if (surfActive) { if (stage.zoomBy) stage.zoomBy(1.2); }
       else if (isShown2() && disc.zoomBy) disc.zoomBy(Math.log(1.2));
@@ -1617,7 +1596,7 @@ export function installPageInputListeners(deps) {
   });
 
   if (typeof ResizeObserver === 'function') {
-    new ResizeObserver(() => { disc.invalidateSize(); fluid.invalidateSize(); fluid.markDirty(); setDirty2(true); request(); }).observe($('c2'));
+    new ResizeObserver(() => { disc.invalidateSize(); fluid.invalidateSize(); fluid.markDirty(); page.pane.dirty2 = true; request(); }).observe($('c2'));
     const tall = new WeakMap();
     const shifted = new ResizeObserver((entries) => {
       let moved = false;
@@ -1634,7 +1613,7 @@ export function installPageInputListeners(deps) {
   if (slotMain) window.addEventListener('resize', fitMain, { passive: true });
   window.addEventListener('resize', sizeLatencyCanvas, { passive: true });
   if (wideMq) {
-    const on = () => { if (!isShown3()) stage.stop(); disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize(); fluid.markDirty(); setDirty2(true); setDirty3(true); request(); };
+    const on = () => { if (!isShown3()) stage.stop(); disc.invalidateSize(); disc.invalidateRect(); stage.invalidateRect(); fluid.invalidateSize(); fluid.markDirty(); page.pane.dirty2 = true; page.pane.dirty3 = true; request(); };
     for (const mq of [wideMq, shortSideMq]) if (mq) (mq.addEventListener ? mq.addEventListener('change', on) : mq.addListener?.(on));
   }
 

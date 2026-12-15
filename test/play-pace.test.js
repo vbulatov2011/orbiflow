@@ -3,6 +3,7 @@
 // all geometries (H, S, E wallpapers/friezes/rosettes), prints (fluidy & solid), zooms, and canonical devices.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { playState } from './support/play-state.js';
 import { FAMOUS } from '../src/famous-data.js';
 import { makeModel, parseSignature } from '../src/model.js';
 import { chartGeom, CHARTS, defaultUhpAngle, project } from '../src/chart.js';
@@ -60,20 +61,19 @@ function makePaceRig(sig, chart, { W = 1705, H = 1026, zoom = 1, fluidy = false 
   };
 
   const ctrl = createPlayController({
-    getModel: () => m,
-    getChartKind: () => (m.kind === 'H' ? chart : 'disc'),
+    ...playState(() => m, {
+      getChartKind: () => (m.kind === 'H' ? chart : 'disc'),
+      getUhpAngle: () => uhpAngle,
+    }),
     getSphereChart: () => (m.kind === 'S' ? chart : 'globe'),
     activeEuclidChart: () => (m.kind === 'E' ? chart : 'plane'),
-    getUhpAngle: () => uhpAngle,
     getWeave: () => null,
     getWeaveOpts: () => WEAVE,
     isFluidy: () => fluidy,
     isRosette: (mod) => !!(mod && mod.st && mod.st.rosette),
     isFrieze: (mod) => !!(mod && mod.st && mod.st.frieze),
     isShown2: () => shown,
-    isDecomposing: () => false,
     isStill: () => false,
-    isInTick: () => false,
     getDisc: () => ({
       stop() {},
       hasHand: () => false,
@@ -98,8 +98,6 @@ function makePaceRig(sig, chart, { W = 1705, H = 1026, zoom = 1, fluidy = false 
       },
     }),
     getPaneState: () => ({ paneOn: false, paneB: null, setPaneB() {} }),
-    getSlideUntil: () => 0,
-    getGone: () => [1, 0, 0, 0, 1, 0, 0, 0, 1],
     resetGone: () => {},
     resetHome: () => {},
     getSkipLog: () => null,
