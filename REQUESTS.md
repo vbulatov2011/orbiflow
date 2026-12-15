@@ -14503,3 +14503,24 @@ returning during that delay resumes delivery even without another gesture.
   laptop evaluation or Safari check. The iPad view below is from his note.
 
 **Waiting for his look** on the M4 iPad in [his Chain view](https://yaroslavvb.github.io/orbiflow/#k=222222&p=01a.a2b.b3c.c45&c=2.63392_0_0/3.52549_0_0/2.63392_0_0&chart=uhp&print=chain&marks=0&v=1_2.6701987275_0.3478794445_-1.6724511958&eye=0.152_0.132_1_0.08&rate=16).
+
+## Tue 15 Dec 2026 — Paid telemetry allowance (p-2aaa7589-1213-1046-r15, Hub #104)
+
+His words on Sun 13 Dec, “telementry is $5/month plan, the budget is much larger. It's not nearly spent.”
+He confirmed on Tue 15 Dec, “The correct plan is the paid plan.”
+
+The class is every place we explain or apply the read allowance. The collector
+(`99251a4`) and the daily sync (`be174b9`) already use the paid allowance.
+The Hub’s Known problems no longer lists a free-tier overrun. Status and the
+repository instructions now explain the daily target. Hub version `9b1b3d87209a`.
+The dashboard had still said Free while showing paid numbers. `a9f3730`
+uses the returned plan, removes the old loading values, labels each monthly
+allowance and keeps database capacity separate. Worker `3d9f83cb` serves it.
+
+- Principle 0. Checked the API, the sync, Status and the instructions. The gatekeeper owns the board.
+- Principle 1. Checked all four meters on the mini in Chromium at Pixel 9 and laptop widths with local fixtures. The live dashboard requires a login. No physical screens or Safari.
+- Principle 9. Checked the plan label, accessible name and monthly descriptions. Loading shows no assumed limits.
+- Principle 10. The live endpoint gave 25 billion reads a month and 833,333,333 per day. Six offline budget and cursor tests passed on the mini. No extra live sync, device run or change to the lab approval.
+- Principle 11. The next scheduled sync has yet to run.
+
+**Waiting for his look** at [the dashboard](https://fn-telemetry.mathornament.workers.dev/) and [the Hub’s live status](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#status-live).
