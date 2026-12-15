@@ -696,6 +696,28 @@
       gap: 6px;
     }
 
+    .kind-link {
+      padding: 0;
+      border: 0;
+      font: inherit;
+      min-height: 24px;
+      color: var(--ink);
+      background: none;
+      cursor: pointer;
+      overflow-wrap: anywhere;
+      text-align: left;
+      text-decoration: underline;
+      text-decoration-color: var(--accent);
+      text-underline-offset: 2px;
+    }
+    .kind-link:focus-visible, #filter-anomaly:focus-visible {
+      outline: 2px solid var(--ink);
+      outline-offset: 2px;
+    }
+    #kpi-anomalies-sub details { width: 100%; }
+    #kpi-anomalies-sub summary { cursor: pointer; line-height: 24px; }
+    #kpi-anomalies-sub details .kind-link { margin-right: 6px; max-width: 100%; }
+
     /* Severity Colors */
     .sev-ok { color: var(--ok); }
     .sev-warn { color: var(--warn); }
@@ -744,12 +766,7 @@
       border-color: var(--tier-border);
       color: var(--tier);
     }
-    .badge-anom {
-      background: var(--crit-bg);
-      border-color: var(--crit-border);
-      color: var(--crit);
-    }
-    .badge-ghost {
+    .badge-anom, .badge-ghost {
       background: var(--warn-bg);
       border-color: var(--warn-border);
       color: var(--warn);
@@ -849,9 +866,6 @@
     }
     .sev-pop {
       color: var(--pop);
-    }
-    .sev-anom {
-      color: var(--crit);
     }
     .grade-sharp {
       color: var(--ok);
@@ -1319,6 +1333,10 @@
       border-color: var(--tier-border);
     }
     .trace-item.is-anomaly {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+    }
+    .trace-item.is-anomaly.high {
       background: var(--crit-bg);
       border-color: var(--crit-border);
     }
@@ -1561,6 +1579,12 @@
           </select>
         </div>
         <div class="filter-group">
+          <label class="filter-label" for="filter-anomaly">Detector</label>
+          <select id="filter-anomaly" class="ctrl-select" title="Show episodes with this event, including other events in the same episode">
+            <option value="">All detectors</option>
+          </select>
+        </div>
+        <div class="filter-group">
           <label class="filter-label" for="filter-build">Build</label>
           <select id="filter-build" class="ctrl-select mono">
             <option value="">All builds</option>
@@ -1640,9 +1664,9 @@
         <div id="kpi-ghost-sub" class="kpi-sub">Watson Window of Visibility</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Visual Anomalies</div>
+        <div class="kpi-label">Detector events</div>
         <div id="kpi-anomalies" class="kpi-val num">—</div>
-        <div id="kpi-anomalies-sub" class="kpi-sub">Blanks, white swaths &amp; seams</div>
+        <div id="kpi-anomalies-sub" class="kpi-sub">Events across episodes</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Swipes &amp; Flicks</div>
@@ -1672,7 +1696,7 @@
           <span class="legend-item"><span class="swatch" style="background:var(--warn)"></span>1–3 skips</span>
           <span class="legend-item"><span class="swatch" style="background:var(--crit)"></span>4+ skips</span>
           <span class="legend-item"><span class="swatch" style="background:var(--pop); transform:rotate(45deg)"></span>Visual Pops</span>
-          <span class="legend-item"><span class="swatch" style="background:var(--crit); border-radius:2px"></span>Anomalies</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--warn); border-radius:2px"></span>Anomalies</span>
           <span class="legend-item"><span class="swatch" style="background:var(--tier); border-radius:99px"></span>Tier Shifts</span>
           <span class="legend-item"><span class="swatch" style="background:var(--info); border-radius:99px"></span>Peak Delay (ms)</span>
         </div>
@@ -1838,6 +1862,7 @@
       sig: '',
       print: '',
       action: '',
+      anomalyKind: '',
       buildId: '',
       metricVersion: '',
       hz: '',
@@ -2043,6 +2068,10 @@
       ['zoom-cadence-jerk', 'Zoom jerk'],
     ]);
 
+    // Preserve observed options when narrowing by a different detector
+    // or switching views. Pop-only events have their own inspector labels.
+    const detectorKinds = new Set([...VISUAL_LABELS.keys(), ...CADENCE_JERK_KINDS]);
+
     function anomalyBadgeClass(kind) {
       const k = String(kind || '');
       if (CADENCE_JERK_KINDS.includes(k)) return 'badge-cadence';
@@ -2050,6 +2079,7 @@
       if (k === 'cold-start-hitch' || k === 'view-switch-stall' || k === 'visual-stall') return 'badge-hitch';
       if (k === 'tab-return-reload' || k === 'tab-return') return 'badge-reload';
       if (k === 'play-dir-flip' || k === 'pan-drift') return 'badge-nav';
+      if (k === 'surface-alias-risk' || k === 'surface-faceting' || k === 'cut-band-jagged') return 'badge-warn';
       if (k === 'comma-screen-fill' || k === 'border-stray-ink' || VISUAL_LABELS.has(k)) return 'badge-render-bug';
       if (k === 'moderate-ghosting' || k === 'severe-ghosting') return 'badge-ghost';
       return 'badge-anom';
@@ -2209,6 +2239,7 @@
       if (state.sig) p.set('sig', state.sig);
       if (state.print) p.set('print', state.print);
       if (state.action) p.set('action', state.action);
+      if (state.anomalyKind) p.set('anomalyKind', state.anomalyKind);
       if (state.buildId) p.set('buildId', state.buildId);
       if (state.metricVersion) p.set('metricVersion', state.metricVersion);
       if (state.hz) p.set('hz', state.hz);
@@ -2510,6 +2541,13 @@
           return `<option value="${esc(val)}"${val === curAct ? ' selected' : ''}>${esc(val)} (${num(a.skips)} sk)</option>`;
         }).join('');
 
+      // Use this response's counts. Keep known detectors and the current
+      // selection available even when no episode matches the other filters.
+      for (const kind of Object.keys(s.kpis?.anomalyKinds || {})) detectorKinds.add(kind);
+      if (state.anomalyKind) detectorKinds.add(state.anomalyKind);
+      $('filter-anomaly').innerHTML = '<option value="">All detectors</option>' +
+        [...detectorKinds].map(kind => `<option value="${esc(kind)}" title="${esc(kind)}"${kind === state.anomalyKind ? ' selected' : ''}>${esc(VISUAL_LABELS.get(kind) || kind)}</option>`).join('');
+
       const buildSel = $('filter-build');
       if (buildSel) {
         const builds = Array.isArray(s.availableBuilds) ? s.availableBuilds : (Array.isArray(s.byBuildId) ? s.byBuildId.filter((b) => b.buildId && b.buildId !== 'untagged') : []);
@@ -2607,6 +2645,12 @@
             <button type="button" data-clear-chip="hz" aria-label="Clear Hz">✕</button>
           </span>
         `);
+      }
+      if (state.anomalyKind) {
+        chips.push(`<span class="chip">
+          ${esc(VISUAL_LABELS.get(state.anomalyKind) || state.anomalyKind)}
+          <button type="button" data-clear-chip="anomalyKind" aria-label="Clear detector">✕</button>
+        </span>`);
       }
       if (state.scope && state.scope !== 'all') {
         chips.push(`
@@ -2719,19 +2763,26 @@
       const blankFr = num(k.totalBlankFrames);
       const legacyBlankRows = num(k.legacyBlankFrameRows);
       const ambigBlankOps = num(k.ambiguousBlankAnomalyEpisodes);
-      const anomKindsTop = Object.entries(k.anomalyKinds || {})
-        .sort((a, b) => b[1] - a[1])
-        .filter(([kind], i) => i < 2 || VISUAL_LABELS.has(kind))
-        .map(([kind, count]) => `${fmtNum(count)} ${VISUAL_LABELS.get(kind) || kind}`)
-        .join(' · ');
+      const featured = [], more = [];
+      const kinds = Object.entries(k.anomalyKinds || {}).sort((a, b) => b[1] - a[1]);
+      for (const [kind, count] of kinds) {
+        const label = esc(VISUAL_LABELS.get(kind) || kind);
+        const group = featured.length < 2 || VISUAL_LABELS.has(kind) || kind === state.anomalyKind ? featured : more;
+        group.push(`<button type="button" class="kind-link" data-anomaly-kind="${esc(kind)}" title="Show episodes with ${esc(kind)}" aria-label="Show episodes with ${label}, ${fmtNum(count)} event${count === 1 ? '' : 's'}">${fmtNum(count)} ${label}</button>`);
+      }
+      const extra = more.length
+        ? `<details><summary>${more.length} more detector${more.length === 1 ? '' : 's'}</summary> ${more.join(' ')}</details>`
+        : '';
+      const coverage = `${state.anomalyKind ? 'All events in ' : ''}${fmtNum(anomOps)} episode${anomOps === 1 ? '' : 's'}`;
+      const blanks = blankFr ? ` · ${fmtNum(blankFr)} blank frame${blankFr === 1 ? '' : 's'}` : '';
       if (totalPops && totalAnom) $('kpi-pops-sub').append('Pops can also appear under anomalies.');
-      const anomSev = totalAnom > 0 || blankFr > 0 ? 'crit' : 'ok';
+      const anomSev = blankFr > 0 ? 'crit' : totalAnom > 0 ? 'warn' : 'ok';
       $('kpi-anomalies').textContent = fmtNum(totalAnom);
       $('kpi-anomalies').className = `kpi-val num ${sevClass(anomSev)}`;
       const legacyBlankNote = (legacyBlankRows > 0 || ambigBlankOps > 0)
         ? ` · <span title="Legacy v1 cumulative blank_frames rows excluded from delta totals">${fmtNum(legacyBlankRows)} v1 blank</span>`
         : '';
-      $('kpi-anomalies-sub').innerHTML = `${fmtNum(anomOps)} ops · <b class="num">${fmtNum(blankFr)}</b> blank fr${anomKindsTop ? ` · ${esc(anomKindsTop)}` : ''}${legacyBlankNote}`;
+      $('kpi-anomalies-sub').innerHTML = `<span>${coverage}${blanks}</span> ${featured.join(' ')} ${extra}${legacyBlankNote}`;
 
       const sw = state.swipesRes || {};
       const swTotal = num(sw.matchedSwipes ?? sw.totalSwipes ?? sw.total);
@@ -2865,7 +2916,7 @@
         const blankCnt = num(b.blankFrames);
         if (anomCnt > 0 || blankCnt > 0) {
           const ay = padT + 6;
-          markersOut += `<polygon points="${cx.toFixed(1)},${(ay - 4).toFixed(1)} ${(cx + 4.2).toFixed(1)},${(ay + 3.5).toFixed(1)} ${(cx - 4.2).toFixed(1)},${(ay + 3.5).toFixed(1)}" fill="var(--crit)" stroke="var(--bg-elev)" stroke-width="1" pointer-events="none"/>`;
+          markersOut += `<polygon points="${cx.toFixed(1)},${(ay - 4).toFixed(1)} ${(cx + 4.2).toFixed(1)},${(ay + 3.5).toFixed(1)} ${(cx - 4.2).toFixed(1)},${(ay + 3.5).toFixed(1)}" fill="var(--warn)" stroke="var(--bg-elev)" stroke-width="1" pointer-events="none"/>`;
         }
 
         const py = padT + plotH * (1 - delay / maxDelay);
@@ -3829,6 +3880,8 @@
             else if (kind === 'disc-rim-gap' && ak === 'drsScale') parts.push(`render scale ${av}×`);
             else if (ak === 'aliasTeeth') parts.push(`${av} repeated teeth`);
             else if (ak === 'aliasPeriodPx') parts.push(`period ${av} CSS px`);
+            else if (ak === 'handleErrorPx') parts.push(`handle error ${av} CSS px`);
+            else if (ak === 'handleSegments') parts.push(`${av} segments`);
             else if (ak === 'bandErrorPx') parts.push(`band error ${av} CSS px`);
             else if (ak === 'bandsJagged') parts.push(`${av} of ${an?.bandsChecked ?? '?'} bands jagged`);
             else if (ak === 'bandsChecked' && an?.bandsJagged != null) continue;
@@ -3837,10 +3890,11 @@
             else if (ak === 'px') parts.push(`${av} px`);
             else parts.push(`${ak}=${typeof av === 'number' ? Number(av.toFixed(3)) : av}`);
           }
+          const high = an.severity === 'high';
           const tag = popOnly ? 'VISUAL POP' : pop ? 'VISUAL POP + ANOMALY' : 'ANOMALY';
           return `
-            <div class="trace-item ${popOnly ? 'is-pop' : 'is-anomaly'}">
-              ${wallClockCell(entry.t).replace('trace-time-col mono', 'trace-time-col mono sev-anom')}
+            <div class="trace-item ${popOnly ? 'is-pop' : high ? 'is-anomaly high' : 'is-anomaly'}">
+              ${wallClockCell(entry.t)}
               <div>
                 <strong>${label ? label + ' · ' : ''}${tag} (<span class="badge ${anomalyBadgeClass(kind)}" style="font-size:10.5px; padding:1px 6px;">${esc(kind || 'anomaly')}</span>${an.severity ? ` · ${esc(an.severity)}` : ''})</strong>
                 ${parts.length ? `<div class="mono" style="font-size:11.5px; color:var(--ink-2);">${esc(parts.join(' · '))}</div>` : ''}
@@ -3852,7 +3906,12 @@
           const pv = entry.item;
           const isNear = entry.type === 'near';
           const label = isNear ? `NEAR-MISS POP (${esc(pv.kind || 'visual-jump')})` : `VISUAL POP (${esc(pv.kind || 'visual-jump')})`;
-          const detail = [
+          const copyPrint = pv.kind === 'clocks-copies' ? 'Clocks' : pv.kind === 'scrolls-copies' ? 'Scrolls' : '';
+          const detail = copyPrint && !isNear ? [
+            copyPrint,
+            pv.copies ? `${pv.copies} missing cop${pv.copies === 1 ? 'y' : 'ies'}` : 'Missing copy',
+            `score=${num(pv.score).toFixed(3)}`,
+          ].join(' · ') : [
             `score=${num(pv.score).toFixed(3)}${pv.thresh ? '/' + num(pv.thresh).toFixed(2) : ''}`,
             `dL=${num(pv.dL).toFixed(3)}`,
             `dHF=${num(pv.dHF).toFixed(3)}`,
@@ -4034,7 +4093,7 @@
           const cls = anomalyBadgeClass(an.kind);
           return `<span class="badge ${cls}" title="+${Math.round(num(an.tRelMs ?? an.t))}ms">${esc(an.kind || 'anomaly')}${an.severity ? ` (${esc(an.severity)})` : ''}</span>`;
         }).join(' ')
-        : '<span style="color:var(--muted); font-size:12px;">No visual anomalies detected</span>';
+        : '<span style="color:var(--muted); font-size:12px;">No anomaly events reported</span>';
       const diag = ep.diagnostics || {};
       const epGpu = ep.gpuMetrics || diag.gpuMetrics || null;
       const epSb = ep.skipBreakdown || diag.skipBreakdown || null;
@@ -4130,6 +4189,7 @@
       $('inspector-body').innerHTML = `
         <div class="drawer-section">
           <h4>One-Click Reproduction</h4>
+          ${diag.transportTrim ? `<p class="warning">Partial recording. Some details were omitted to fit the size limit. Replay may differ. The episode totals are unchanged.</p>` : ''}
           <div class="repro-cta-row">
             <a id="repro-gh-link" class="btn btn-accent" href="${esc(githubPages)}" target="_blank" rel="noopener">▶ Replay on GitHub Pages</a>
             <a id="repro-ss-link" class="btn" href="${esc(spacesheep)}" target="_blank" rel="noopener">▶ Replay on Spacesheep</a>
@@ -4185,7 +4245,7 @@
         </div>
 
         <div class="drawer-section">
-          <h4>Empirical Image Quality &amp; Visual Anomalies</h4>
+          <h4>Image quality &amp; detector events</h4>
           <div class="metric-grid">
             <div class="metric-mini"><div class="m-k">Img Sharpness</div><div class="m-v num">${imgSharp.toFixed(3)}</div></div>
             <div class="metric-mini"><div class="m-k">Center / Edge / Ratio</div><div class="m-v num" style="font-size:13px;">${cSharp.toFixed(3)} / ${eSharp.toFixed(3)} / <span class="${cBlurRatio > 0 && cBlurRatio < 0.55 ? 'sev-crit' : ''}">${cBlurRatio.toFixed(2)}</span></div></div>
@@ -4438,6 +4498,21 @@
         refreshAll();
       });
 
+      $('filter-anomaly').addEventListener('change', (e) => {
+        state.anomalyKind = e.target.value;
+        state.offset = 0;
+        refreshAll();
+      });
+
+      $('kpi-anomalies-sub').addEventListener('click', (e) => {
+        const link = e.target.closest('[data-anomaly-kind]');
+        if (!link) return;
+        state.anomalyKind = link.dataset.anomalyKind;
+        state.tab = 'operations';
+        state.offset = 0;
+        refreshAll();
+      });
+
       const buildFilterEl = $('filter-build');
       if (buildFilterEl) {
         buildFilterEl.addEventListener('change', (e) => {
@@ -4513,6 +4588,7 @@
         state.sig = '';
         state.print = '';
         state.action = '';
+        state.anomalyKind = '';
         state.buildId = '';
         state.metricVersion = '';
         state.hz = '';
@@ -4548,6 +4624,8 @@
         } else if (what === 'sig') {
           state.sig = '';
           $('filter-sig').value = '';
+        } else if (what === 'anomalyKind') {
+          state.anomalyKind = '';
         } else if (what === 'buildId') {
           state.buildId = '';
         } else if (what === 'metricVersion') {
@@ -4581,7 +4659,7 @@
           <div>Ops: <strong class="num">${fmtNum(b.episodes)}</strong> (${fmtNum(b.skippedEpisodes)} skipped)</div>
           <div>Skips: <strong class="num ${sevClass(sevFromSkipsAndDelay(b.skips, 0))}">${fmtNum(b.skips)}</strong></div>
           <div>Pops: <strong class="num ${num(b.pops) > 0 ? 'sev-pop' : ''}">${fmtNum(b.pops)}</strong>${num(b.maxPopScore) > 0 ? ` (max ${num(b.maxPopScore).toFixed(2)})` : ''} · TierΔ: <strong class="num">${fmtNum(b.tierChanges)}</strong></div>
-          <div>Ghost: <strong class="num">${num(b.maxGhostScore).toFixed(2)}</strong> (${fmtNum(b.ghostedEpisodes)} ops) · Anom: <strong class="num ${num(b.anomalies) > 0 ? 'sev-crit' : ''}">${fmtNum(b.anomalies)}</strong>${num(b.blankFrames) > 0 ? ` (${fmtNum(b.blankFrames)} blank)` : ''}</div>
+          <div>Ghost: <strong class="num">${num(b.maxGhostScore).toFixed(2)}</strong> (${fmtNum(b.ghostedEpisodes)} ops) · Anom: <strong class="num ${num(b.anomalies) > 0 ? 'sev-warn' : ''}">${fmtNum(b.anomalies)}</strong>${num(b.blankFrames) > 0 ? ` (${fmtNum(b.blankFrames)} blank)` : ''}</div>
           <div>Max Delay: <strong class="num ${sevClass(sevFromSkipsAndDelay(0, maxD))}">${maxD.toFixed(1)} ms</strong></div>
         `;
         const rect = tlWrap.getBoundingClientRect();
@@ -4717,6 +4795,7 @@
       if (qApp) state.app = qApp;
       const qHost = (qsBoot.get('host') || '').trim().toLowerCase();
       if (qHost) state.host = qHost;
+      state.anomalyKind = (qsBoot.get('anomalyKind') || '').trim().slice(0, 49);
       const qBuild = (qsBoot.get('buildId') || '').trim();
       if (qBuild) state.buildId = qBuild;
       const qDev = (qsBoot.get('device') || '').trim();

@@ -453,6 +453,56 @@ export function sessionKeyOf(sessionId) {
   return s ? `s${createHash('sha256').update(s).digest('hex').slice(0, 12)}` : '';
 }
 
+// A detector's motion is more precise than the episode's primary action.
+// Store only the modes we use, never the full event payload or trace.
+const modeKinds = new Set(['visual-stall', 'motion-cadence-jerk', 'cadence-jerk-pop',
+  'wheel-cadence-jerk', 'drag-cadence-jerk', 'zoom-cadence-jerk', 'wheel-jerk-pop']);
+const modes = new Set(['play', 'wheel', 'drag', 'turn', 'zoom', 'coast', 'slide']);
+function detectorFields(raw) {
+  const motionModes = {}, viewportClips = [];
+  function addMode(kind, mode) {
+    if (modeKinds.has(kind) && modes.has(mode)) (motionModes[kind] ??= []).push(mode);
+  }
+  function addClip(event) {
+    const clip = {};
+    if (['pattern', 'surface'].includes(event?.pane)) clip.pane = event.pane;
+    if (['left', 'right', 'top', 'bottom'].includes(event?.edge)) clip.edge = event.edge;
+    if (Number.isFinite(event?.offsetPx) && event.offsetPx >= 0) clip.offsetPx = event.offsetPx;
+    if (clip.pane || clip.edge || clip.offsetPx != null) viewportClips.push(clip);
+  }
+  if (Array.isArray(raw.anomalies) || Array.isArray(raw.popEvents)) {
+    // A layout fault is sent on both channels. Prefer the pop history
+    // (the source of the count) and retain unmatched anomaly readings.
+    const reported = new Set();
+    for (const list of [raw.popEvents, raw.anomalies]) if (Array.isArray(list)) {
+      for (const event of list) {
+        if (event?.kind !== 'viewport-clip') {
+          addMode(event?.kind, event?.mode ?? event?.kinMode);
+          continue;
+        }
+        const key = [event.pane, event.edge, event.offsetPx].join('/');
+        if (list === raw.popEvents) reported.add(key);
+        else if (reported.has(key)) continue;
+        addClip(event);
+      }
+    }
+  } else {
+    for (const [kind, values] of Object.entries(raw.motionModes || {})) {
+      if (Array.isArray(values)) for (const mode of values) addMode(kind, mode);
+    }
+    if (Array.isArray(raw.viewportClips)) raw.viewportClips.forEach(addClip);
+  }
+  const out = {};
+  if (Object.keys(motionModes).length) out.motionModes = motionModes;
+  if (viewportClips.length) out.viewportClips = viewportClips;
+  const ghost = raw.fidelity ?? raw;
+  for (const k of ['ghostFrames', 'ghostSamples']) {
+    if (Number.isSafeInteger(ghost[k]) && ghost[k] >= 0) out[k] = ghost[k];
+  }
+  if (typeof ghost.ghostLostDetail === 'boolean') out.ghostLostDetail = ghost.ghostLostDetail;
+  return out;
+}
+
 // Discard coordinates and pointer ids. A click also has a drag trace, so
 // require displacement or a measured camera response before counting it.
 function dragInputs(r) {
@@ -527,6 +577,7 @@ export function slim(raw, config) {
     browser: browserOf(r),
     ...(loadContext ? { loadContext } : {}),
     ...panFields(r),
+    ...detectorFields(r),
     ...dragInputs(r),
     vp: viewportOf(r),
     dpr: dprOf(r),
@@ -592,8 +643,7 @@ export function slim(raw, config) {
     ghost: round(r.ghostMax ?? r.ghost, 3),
     ghostGrade: str(r.ghostGrade),
     // the top line's own text when the episode flushed ("60 fps · 60 Hz · 4 skips · 2 pops · sharp · 178 ghosts · HQ"):
-    // lib/notes.mjs withGhosts differences its "N ghosts" within a session (DESIGN-v3 §7; the collector keeps no
-    // per-episode ghost count)
+    // lib/notes.mjs withGhosts differences its "N ghosts" only on older rows without episode counts.
     face: str(r.markFace ?? r.face),
     // the episode's start and its canvas, for the REQUESTS.md block (lib/notes.mjs telemetryBlock)
     start: finiteOrNull(r.episodeStartTs ?? r.start),

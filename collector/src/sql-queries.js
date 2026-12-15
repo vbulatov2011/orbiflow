@@ -1217,11 +1217,30 @@ export async function querySummaryFromDb(db, filters, options = {}) {
   // Global anomalyKinds: ONLY runs when totalAnomalies > 0 || anomalyEpisodes > 0
   const fetchAnomKinds = async () => {
     if (kpiAcc.totalAnomalies <= 0 && kpiAcc.anomalyEpisodes <= 0) return {};
-    const anomWhere = andWhere(whereSql, "LENGTH(COALESCE(e.anomalies_json, '')) > 2 AND json_valid(e.anomalies_json)");
-    const sql = `
+    const hasKinds = "LENGTH(COALESCE(e.anomalies_json, '')) > 2 AND json_valid(e.anomalies_json)";
+    const withRecent = Array.isArray(options.recentAnomalyIds);
+    // Markdown needs its own ten most recent examples, even if none had
+    // skips. Reuse the filtered kind scan. Limit before expanding events
+    // so one noisy episode cannot crowd out the other examples.
+    const isAnomaly = `(e.anomaly_count > 0 OR (e.blank_frames > 0 AND ${E_IS_DELTA_BLANK}))`;
+    const sql = withRecent ? `
+      WITH measured AS MATERIALIZED (
+        SELECT e.id, e.ts, e.anomalies_json, ${isAnomaly} AS flagged
+        FROM episodes e
+        ${andWhere(whereSql, `(LENGTH(e.anomalies_json) > 2 OR e.anomaly_count > 0 OR e.blank_frames > 0)`)}
+      )
+      SELECT json_extract(j.value, '$.kind') AS kind, COUNT(*) AS cnt, NULL AS id
+      FROM measured e, json_each(e.anomalies_json) j
+      WHERE ${hasKinds} AND json_extract(j.value, '$.kind') IS NOT NULL
+      GROUP BY 1
+      UNION ALL
+      SELECT NULL, NULL, id FROM (
+        SELECT id FROM measured WHERE flagged ORDER BY ts DESC, id DESC LIMIT 10
+      )
+    ` : `
       SELECT json_extract(j.value, '$.kind') AS kind, COUNT(*) AS cnt
       FROM episodes e, json_each(e.anomalies_json) j
-      ${anomWhere}
+      ${andWhere(whereSql, hasKinds)}
         AND json_extract(j.value, '$.kind') IS NOT NULL
       GROUP BY 1
     `;
@@ -1229,6 +1248,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     const map = {};
     for (const r of res?.results || []) {
       if (r.kind) map[r.kind] = Number(r.cnt || 0);
+      else if (withRecent && r.id != null) options.recentAnomalyIds.push(Number(r.id));
     }
     return map;
   };
@@ -2471,34 +2491,47 @@ export async function queryLegacyByViewFromDb(db, filters) {
 
 // ---------- Agent Report Top-Episode Selection SQL Pushdown ----------
 
-export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, recentN = 10, markdownOnly = false } = {}) {
+export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, recentN = 10, markdownOnly = false, recentAnomalyIds = null } = {}) {
   const whereSql = filters.whereSql || '';
   const whereParams = filters.whereParams || [];
 
   if (markdownOnly) {
+    // Only project what the Markdown brief needs. The IDs came from the
+    // same filtered summary, so these are primary-key lookups, not a third
+    // scan of the window. Each category has an independent chronological cap.
+    const columns = `id, ts, device_id,
+      COALESCE(NULLIF(device_name, ''), CASE WHEN json_valid(device_json) THEN json_extract(device_json, '$.autoName') END) AS device_name,
+      origin, app, build_id, sig, print, chart,
+      primary_action, frames, skips, pops, fps, hz, draw_hz, pacer_div, slow_frames,
+      frame_work_max_ms, handover_max_ms, interval_worst_ms, max_shown_late_ms,
+      top_stages_json, diagnostics_json, anomaly_count, anomalies_json, blank_frames`;
+    const lim = Math.min(recentN, 10);
+    const ids = recentAnomalyIds || [];
     const recentSql = `
-      SELECT * FROM episodes
-      ${andWhere(whereSql, 'skips > 0')}
+      SELECT 'skipped' AS bucket, * FROM (
+        SELECT ${columns} FROM episodes
+        ${andWhere(whereSql, 'skips > 0')}
+        ORDER BY ts DESC, id DESC LIMIT ?
+      )
+      ${ids.length ? `UNION ALL SELECT 'anomaly', ${columns} FROM episodes WHERE id IN (${ids.map(() => '?').join(',')})` : ''}
       ORDER BY ts DESC, id DESC
-      LIMIT ?
     `;
     const recentSlowSql = `
-      SELECT * FROM episodes
+      SELECT ${columns} FROM episodes
       ${andWhere(whereSql, `skips = 0 AND ${episodeSlowOrStalledSql('')}`)}
       ORDER BY ts DESC, id DESC
       LIMIT ?
     `;
-    const lim = Math.min(recentN, 10);
     const [res, slowRes] = await Promise.all([
-      db.prepare(recentSql).bind(...whereParams, lim).all(),
+      db.prepare(recentSql).bind(...whereParams, lim, ...ids).all(),
       db.prepare(recentSlowSql).bind(...whereParams, lim).all(),
     ]);
     return {
       worstRows: [],
-      recentSkippedRows: res?.results || [],
+      recentSkippedRows: (res?.results || []).filter(row => row.bucket === 'skipped'),
       worstPoppedRows: [],
       worstGhostRows: [],
-      recentAnomalyRows: [],
+      recentAnomalyRows: (res?.results || []).filter(row => row.bucket === 'anomaly').slice(0, lim),
       recentIssueRows: [],
       recentSlowRows: slowRes?.results || [],
     };

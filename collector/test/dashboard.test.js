@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { checkDetectorFilters } from './dashboard-detectors.js';
 import { interactionFromEpisodes } from '../src/interaction.js';
 import { pick } from '../../tools/lib/devices.mjs';
 import assert from 'node:assert/strict';
@@ -106,8 +107,8 @@ function makeMockStore() {
       frames: 380,
       skips: 7,
       totalSkips: 7,
-      pops: 5,
-      totalPops: 5,
+      pops: 8,
+      totalPops: 8,
       popReadbacks: 24,
       maxPopScore: 52,
       simPpt: 3.4,
@@ -145,13 +146,14 @@ function makeMockStore() {
         { tRelMs: 3200, kind: 'zoom-cadence-jerk', severity: 'medium', mode: 'zoom', maxStepPx: 25.2 },
         { tRelMs: 3260, kind: 'feature-label-jump', severity: 'medium', px: 215, copies: 2, meanStepPx: 3.5, channel: 'label' },
         { tRelMs: 3320, kind: 'cut-band-jagged', severity: 'medium', bandErrorPx: 2.8, bandsChecked: 4, bandsJagged: 2 },
+        { tRelMs: 3500, kind: 'surface-faceting', severity: 'medium', handleErrorPx: 2.75, handleSegments: 12 },
         { tRelMs: 3560, kind: 'surface-alias-risk', severity: 'medium', aliasTeeth: 6, aliasPeriodPx: 7.5, aliasContrast: 68 },
         { tRelMs: 3640, kind: 'disc-rim-gap', severity: 'high', source: 'clocks',
           gapPx: 3.25, restGapPx: 0.5, arcFraction: 0.625, samples: 64, drsScale: 0.75 },
         { tRelMs: 3880, kind: 'pan-drift', severity: 'medium', source: 'wheel',
           driftPx: 5, dxPx: -3, dyPx: 4, samples: 4 },
       ],
-      anomalyCount: 17,
+      anomalyCount: 18,
       tierMin: 1,
       tierMax: 2,
       tierChanges: 1,
@@ -166,7 +168,7 @@ function makeMockStore() {
       displayFilter: 'bilinear',
       bloomLevels: 3,
       buildId: 'testbuild@20261207',
-      markFace: '56 fps · 120 Hz · 7 skips · 5 pops',
+      markFace: '56 fps · 120 Hz · 7 skips · 8 pops',
       tierEvents: [
         { tRelMs: 1380, kind: 'tier', fromTier: 1, toTier: 2, reason: 'gpu-skip', drsScale: 0.75 },
       ],
@@ -176,6 +178,8 @@ function makeMockStore() {
         { tRelMs: 3100, kind: 'viewport-clip', score: 52, thresh: 4 },
         { tRelMs: 3200, kind: 'cadence-jerk-pop', mode: 'zoom', score: 2.7 },
         { tRelMs: 3260, kind: 'feature-label-jump', score: 215, thresh: 64 },
+        { tRelMs: 3395, kind: 'clocks-copies', copies: 1, score: 0.3 },
+        { tRelMs: 3400, kind: 'scrolls-copies', copies: 4, score: 0.5 },
         // The anomaly ring lost this entry. Do not conflate it with the earlier clip.
         { tRelMs: 4500, kind: 'viewport-clip', source: 'canvas', pane: 'surface', edge: 'top', offsetPx: 24 },
       ],
@@ -562,6 +566,7 @@ function makeMockStore() {
     const onlyTierChanges = qs.get('onlyTierChanges') === '1';
     const onlyBlurry = qs.get('onlyBlurry') === '1';
     const onlyGhosting = qs.get('onlyGhosting') === '1';
+    const anomalyKind = qs.get('anomalyKind');
     const onlyAnomalies = qs.get('onlyAnomalies') === '1';
     const onlyIssues = qs.get('onlyIssues') === '1';
     const bucketFrom = qs.get('bucketFrom') ? Number(qs.get('bucketFrom')) : null;
@@ -596,6 +601,7 @@ function makeMockStore() {
       if (onlyTierChanges && !((ep.tierChanges || 0) > 0)) return false;
       if (onlyBlurry && !['soft', 'blurry'].includes(ep.fidWorstGrade || ep.fidGrade || '')) return false;
       if (onlyGhosting && !((ep.ghostMax || 0) >= 0.40)) return false;
+      if (anomalyKind && !ep.anomalies?.some(an => an.kind === anomalyKind)) return false;
       if (onlyAnomalies && !((ep.anomalyCount || 0) > 0 || (ep.blankFrames || 0) > 0)) return false;
       if (onlyIssues && !(ep.skips > 0 || (ep.pops || 0) > 0 || (ep.tierChanges || 0) > 0 || ['soft', 'blurry'].includes(ep.fidWorstGrade || ep.fidGrade || '') || (ep.ghostMax || 0) >= 0.40 || (ep.anomalyCount || 0) > 0 || (ep.blankFrames || 0) > 0)) return false;
       if (bucketFrom !== null && ep.ts < bucketFrom) return false;
@@ -1194,16 +1200,16 @@ async function run() {
     }
     await page.setViewportSize(laptop.viewport);
     await page.click('#theme-btn');
-    assert.equal(await page.textContent('#kpi-pops'), '5');
+    assert.equal(await page.textContent('#kpi-pops'), '8');
     assert.match(await page.textContent('#kpi-pops-sub'), /also appear under anomalies/);
     assert.equal(await page.textContent('#kpi-quality'), '1 shifts');
     assert.equal(await page.textContent('#kpi-ops'), '4');
     const opsSubText = await page.textContent('#kpi-ops-sub');
     assert.ok(opsSubText.includes('2@60Hz') && opsSubText.includes('1@120Hz') && opsSubText.includes('1@other'), `KPI ops sub must show 60/120/other Hz split: ${opsSubText}`);
     assert.ok((await page.textContent('#kpi-ghost')).includes('0.78 (severe)'));
-    assert.equal(await page.textContent('#kpi-anomalies'), '18');
+    assert.equal(await page.textContent('#kpi-anomalies'), '19');
     const anomalySummary = await page.textContent('#kpi-anomalies-sub');
-    for (const label of ['1 Play freeze', '1 Surface aliasing risk', '1 Disc rim gap', '1 Pan drift', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop', '1 Zoom jerk']) {
+    for (const label of ['1 Play freeze', '1 Faceted handle', '1 Surface aliasing risk', '1 Disc rim gap', '1 Pan drift', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop', '1 Zoom jerk']) {
       assert.ok(anomalySummary.includes(label), `Overview omits ${label}`);
     }
     assert.ok((await page.textContent('#kpi-swipes')).includes('2 (2 fl)'));
@@ -1240,7 +1246,7 @@ async function run() {
     const hotspotsText = await page.textContent('#tab-panel-hotspots');
     assert.ok(hotspotsText.includes('/ 120 Hz') && hotspotsText.includes('draw 60 · d2'), 'Hotspots must show Hz and drawHz subline');
     for (const section of [opsTableText, hotspotsText]) {
-      for (const label of ['3 cadence-jerk (1 zoom)', '1 Play freeze', '1 Surface aliasing risk', '1 Disc rim gap', '1 Pan drift', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop']) {
+      for (const label of ['3 cadence-jerk (1 zoom)', '1 Play freeze', '1 Faceted handle', '1 Surface aliasing risk', '1 Disc rim gap', '1 Pan drift', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop']) {
         assert.ok(section.includes(label), `Log and hotspots must show ${label}`);
       }
     }
@@ -1291,7 +1297,7 @@ async function run() {
     assert.ok((await page.textContent('#inspector-body')).includes('NEAR-MISS POP (quality-switch)'));
     assert.ok((await page.textContent('#inspector-body')).includes('QUALITY SHIFT (tier)'));
     assert.ok((await page.textContent('#inspector-body')).includes('Scroll Ghosting (Watson Window of Visibility)'));
-    assert.ok((await page.textContent('#inspector-body')).includes('Empirical Image Quality & Visual Anomalies'));
+    assert.ok((await page.textContent('#inspector-body')).includes('Image quality & detector events'));
     assert.ok((await page.textContent('#inspector-body')).includes('ANOMALY (white-swath'));
     assert.ok((await page.textContent('#inspector-body')).includes('ANOMALY (drag-cadence-jerk'));
     assert.ok((await page.textContent('#inspector-body')).includes('GPU Metrics & Skip Root-Cause'));
@@ -1343,9 +1349,10 @@ async function run() {
       ['.badge-cadence', 'wheel-cadence-jerk'],
       ['.badge-cadence', 'zoom-cadence-jerk'],
       ['.badge-render-bug', 'feature-label-jump'],
-      ['.badge-render-bug', 'surface-alias-risk'],
+      ['.badge-warn', 'surface-alias-risk'],
+      ['.badge-warn', 'surface-faceting'],
       ['.badge-render-bug', 'disc-rim-gap'],
-      ['.badge-render-bug', 'cut-band-jagged'],
+      ['.badge-warn', 'cut-band-jagged'],
       ['.badge-render-bug', 'viewport-clip'],
       ['.badge-render-bug', 'local-figure-pop'],
       ['.badge-nav', 'play-dir-flip'],
@@ -1356,9 +1363,12 @@ async function run() {
 
     const rows = await page.locator('#inspector-body .trace-item').allTextContents();
     assert.equal(rows.filter(r => r.includes('VISUAL POP + ANOMALY')).length, 4);
+    assert.ok(rows.some(r => r.includes('VISUAL POP (clocks-copies)') && r.includes('Clocks · 1 missing copy')));
+    assert.ok(rows.some(r => r.includes('VISUAL POP (scrolls-copies)') && r.includes('Scrolls · 4 missing copies')));
     for (const [kind, fields] of [
       ['feature-label-jump', ['215 px', 'channel=label', 'copies=2']],
       ['cut-band-jagged', ['2 of 4 bands jagged', 'band error 2.8 CSS px']],
+      ['surface-faceting', ['handle error 2.75 CSS px', '12 segments']],
       ['surface-alias-risk', ['6 repeated teeth', 'period 7.5 CSS px', 'aliasContrast=68']],
       ['pan-drift', ['Pan drift', 'anchor error 5 CSS px', 'Δx -3 CSS px', 'Δy +4 CSS px', 'source=wheel', '4 matching steps']],
       ['disc-rim-gap', ['Disc rim gap', 'motion gap 3.25 CSS px', 'at rest 0.5 CSS px', '62.5% of sampled rim',
@@ -1424,6 +1434,8 @@ async function run() {
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '3');
     await page.click('[data-only-skips="0"]');
     await page.waitForFunction(() => document.getElementById('kpi-ops')?.textContent?.trim() === '4');
+
+    await checkDetectorFilters({ page, requests, phone, laptop, screenshotDir: SCREENSHOT_DIR });
 
     // 5b. Verify Build SHA filter & Hz filter (#filter-hz) + active clear chips
     await page.selectOption('#filter-build', 'testbuild@20261207');

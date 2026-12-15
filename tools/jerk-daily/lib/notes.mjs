@@ -858,6 +858,7 @@ export function classify(text) {
   const dev = deviceHintsOf(t);
   const viewParts = viewHintParts(t);
   const panSource = panHint(t, tags.get('drift')?.at);
+  const clip = tags.has('clipped') && clipHint(t, viewParts);
   let actHint = panSource ? 'scroll' : firstOf(ACT_RULES, t) ?? (symptoms.includes('cut-band') ? 'cut' : null);
   // Moving the picture with a mouse does not tell us which gesture it was.
   // Require a recording of actual movement on the named view. An episode
@@ -871,13 +872,14 @@ export function classify(text) {
     deviceHints: dev.keys, deviceSure: dev.sure, viewParts, meterMissedClaim: missed,
     actHint,
     ...(panSource && { panSource }),
+    ...(clip && { clip }),
   };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Joining notes to the telemetry
 
-const STRONG_JERK = new Set(['skips', 'jerk', 'stutter', 'jitter', 'choppy', 'low-fps', 'sluggish']);
+const STRONG_JERK = new Set(['skips', 'jerk', 'stutter', 'jitter', 'choppy', 'low-fps', 'sluggish', 'slow', 'hitch', 'pause']);
 
 function anomKinds(e) {
   const a = e?.anom;
@@ -1023,24 +1025,34 @@ export function faceGhostCount(e) {
 // The meter counts from its last reset (a chart switch, a centre, a surface load, a print switch, a click on the top
 // line, sync.reset(): src/page.js, src/page-meter.js), so an episode's own ghost frames are its count less the count of
 // the episode before it in the same page session; any drop is a restart and counts as it reads (90 then 10 gives 10).
-// The first episode of a session counts as it reads. No session or no face: null. Returns copies with `ghostFrames`
-// set, or the episodes as given when every one has it already (a collector that keeps it, decision 8).
+// Only apply differencing to legacy rows. Explicit rows still advance the
+// display baseline for the next legacy row. A skipped or incomplete reading
+// cannot support a rate, even when the face happens to read zero.
 export function withGhosts(episodes = []) {
   const eps = (episodes || []).filter((e) => e && typeof e === 'object');
-  if (eps.every((e) => 'ghostFrames' in e)) return eps;
-  const out = eps.map((e) => ({ ...e, ghostFrames: null }));
+  const explicit = e => 'ghostFrames' in e || 'ghostSamples' in e || e.ghostLostDetail === true;
+  const incomplete = e => e.ghostSamples === 0 || e.ghostLostDetail === true;
+  if (eps.every(e => 'ghostFrames' in e && !incomplete(e))) return eps;
+  const out = eps.map(e => ({ ...e, ghostFrames: incomplete(e) ? null : e.ghostFrames ?? null }));
   const bySess = new Map();
-  for (const e of out) {
+  for (const [index, e] of out.entries()) {
     const s = e.sess ?? e.sessionId ?? e.session ?? null;
     const n = faceGhostCount(e);
-    if (s == null || s === '' || n == null || !Number.isFinite(e.ts)) continue;
+    if (s == null || s === '' || !Number.isFinite(e.ts)) continue;
     if (!bySess.has(s)) bySess.set(s, []);
-    bySess.get(s).push([e, n]);
+    bySess.get(s).push([e, n, explicit(eps[index])]);
   }
   for (const list of bySess.values()) {
     list.sort((a, b) => a[0].ts - b[0].ts);
     let prev = null;
-    for (const [e, n] of list) { e.ghostFrames = prev == null || n < prev ? n : n - prev; prev = n; }
+    for (const [e, n, direct] of list) {
+      if (n == null) {
+        if (direct && prev != null && e.ghostFrames != null) prev += e.ghostFrames;
+        continue;
+      }
+      if (!direct) e.ghostFrames = prev == null || n < prev ? n : n - prev;
+      prev = n;
+    }
   }
   return out;
 }
@@ -1052,7 +1064,7 @@ export const MIN_GHOST_FRAMES = 60;
 // taken as every frame.
 export function ghostPer1k(e) {
   const g = e?.ghostFrames, f = Number(e?.frames) || 0;
-  if (typeof g !== 'number' || !Number.isFinite(g) || f < MIN_GHOST_FRAMES) return null;
+  if (typeof g !== 'number' || !Number.isFinite(g) || f < MIN_GHOST_FRAMES || e.ghostSamples === 0 || e.ghostLostDetail) return null;
   return Math.round((10000 * Math.min(g, f)) / f) / 10;
 }
 
@@ -1109,6 +1121,9 @@ export function ghostSummary(slimEpisodes = [], config, { pageKey = null } = {})
 // five (77 % on the M5), so it made most ghost notes read caught by chance; it stays only as rareGhostGrade below.
 const SWITCH_POPS = ['visual-jump', 'tier-change', 'child-drop', 'child-init', 'child-exit', 'child-blend', 'dye-res', 'render-res', 'drs-snap', 'res-snap', 'bloom-levels', 'zoom-quality-pop',
   'lod-switch', 'render-path-switch', 'quality-switch', 'octave', 'zoom-blur-pop', 'zoom-sharpen-pop', 'sharpness-pop', 'uhp-top-pop', 'uhp-bottom-pop'];
+// The layout audit does not report a second time when the walk itself
+// already recorded a missing copy (clocks-view.js and figure-pop.js).
+const FIGURE_POPS = ['local-figure-pop', 'clocks-copies', 'scrolls-copies'];
 const STOP_POPS = ['thickness-pop', 'rim-intensity-pop', 'chroma-pop', 'luma-pop', 'structure-pop'];
 const family = (noun, anom, pops = [], rate = false) => ({ noun, anom, pops, rate });
 export const VISUAL_FAMILIES = {
@@ -1120,7 +1135,7 @@ export const VISUAL_FAMILIES = {
   labelJump: family('feature label jump detector', ['feature-label-jump'], ['feature-label-jump']),
   ghost: family('ghosting detector', ['severe-ghosting', 'moderate-ghosting', 'generator-ghosting'], [], true),
   switch: family('quality-switch pop', ['drs-thrash', 'zoom-quality-pop'], SWITCH_POPS),
-  figure: family('local figure pop', ['local-figure-pop'], ['local-figure-pop']),
+  figure: family('local figure pop', ['local-figure-pop'], FIGURE_POPS),
   clip: family('viewport clipping detector', ['viewport-clip'], ['viewport-clip']),
   stop: family('stop or start pop', [], STOP_POPS),
   flicker: family('flicker detector', ['drs-flicker'], ['flicker-pop']),
@@ -1128,7 +1143,7 @@ export const VISUAL_FAMILIES = {
   seam: family('seam or stray-ink detector', ['center-seam', 'border-stray-ink']),
 };
 VISUAL_FAMILIES.pops = family('pop', ['local-figure-pop', 'viewport-clip', 'feature-label-jump', 'zoom-quality-pop'], [...SWITCH_POPS, ...STOP_POPS,
-  'flicker-pop', 'blank-pop', 'partial-blank-pop', 'wheel-jerk-pop', 'cadence-jerk-pop', 'local-figure-pop', 'viewport-clip', 'feature-label-jump']);
+  'flicker-pop', 'blank-pop', 'partial-blank-pop', 'wheel-jerk-pop', 'cadence-jerk-pop', ...FIGURE_POPS, 'viewport-clip', 'feature-label-jump']);
 VISUAL_FAMILIES.any = family('visual detector',
   [...new Set(Object.values(VISUAL_FAMILIES).flatMap((f) => f.anom))], [...new Set(Object.values(VISUAL_FAMILIES).flatMap((f) => f.pops))], true);
 // The ghost rate as a family's firings: rounded to a tenth, 0 without one.
@@ -1185,6 +1200,34 @@ function worstGrade(e) {
 const GRADE = { noun: 'soft or blurry grade', fire: (e) => (SOFT.test(worstGrade(e) || '') ? 1 : 0) };
 const FAMILIES_WITH_GRADE = { ...VISUAL_FAMILIES, grade: GRADE };
 
+// The viewport watcher measures the CSS layout after it settles, even
+// when no animation frame was drawn. Never use that exception for cadence,
+// a hidden window, or a fault on the other pane or opposite edge.
+function clipHint(text, view) {
+  const edges = [...text.matchAll(/\b(top|bottom|left|right)(?=$|[.!?,]| (?:and|or|part|half|edge|side|row|of|is|was|got|gets|looks|cut|clipped|cropped)\b)/gi)]
+    .map(m => m[1].toLowerCase());
+  const pane = view.chart === '3D' || /\bsurface (?:view|pane|window)\b/i.test(text) ? 'surface'
+    : view.chart || view.print || /\bpattern\b/i.test(text) ? 'pattern' : null;
+  return { edges, pane };
+}
+
+function matchingClips(e, hint) {
+  if (!e.attended || e.hidden || e.sleep || ['hidden', 'pagehide', 'idle-sleep'].includes(e.reason) ||
+      (e.focused === false && !e.framed)) return 0;
+  if (!(e.popKinds?.['viewport-clip'] || anomKinds(e).includes('viewport-clip'))) return 0;
+  if (!e.viewportClips?.length && hint.pane && ['pattern', 'surface'].includes(e.mode) && e.mode !== hint.pane) return 0;
+  if (!e.viewportClips?.length) return e.popKinds?.['viewport-clip'] || 1; // legacy, kind only
+  return e.viewportClips.filter(c => (!hint.pane || !c.pane || hint.pane === c.pane) &&
+    (!hint.edges.length || !c.edge || hint.edges.includes(c.edge))).length;
+}
+
+function clipReading(e, hint) {
+  const n = matchingClips(e, hint);
+  if (!n) return null;
+  if (!(e.popKinds?.['viewport-clip'] > n)) return e;
+  return { ...e, popKinds: { ...e.popKinds, 'viewport-clip': n } };
+}
+
 // The moving rim probe belongs to the shared Clocks and Scrolls renderer.
 // A stored episode may include other actions such as opening the print menu.
 const rimView = e => e.chart === 'disc' && (!e.mode || e.mode === 'pattern');
@@ -1210,18 +1253,21 @@ function firings(e, fam) {
 // first; past four kinds, how many more.
 function firedText(eps, fam) {
   const pops = new Map(), anoms = new Map();
-  let grade = 0, ghostFrames = 0, ghostOf = 0, ghostEps = 0;
+  let grade = 0, ghostFrames = 0, ghostOf = 0, ghostEps = 0, episodeCounts = false;
   for (const e of eps) {
     if (fam.fire) { grade += fam.fire(e); continue; }
     for (const k of fam.pops) { const v = Number(e.popKinds?.[k]) || 0; if (v) pops.set(k, (pops.get(k) || 0) + v); }
     const hit = anomalyHits(e, fam);
     for (const k of hit) anoms.set(k, (anoms.get(k) || 0) + 1);
-    if (fam.rate && rateFirings(e) > 0) { ghostFrames += Math.min(e.ghostFrames, framesOf(e)); ghostOf += framesOf(e); ghostEps++; }
+    if (fam.rate && rateFirings(e) > 0) {
+      ghostFrames += Math.min(e.ghostFrames, framesOf(e)); ghostOf += framesOf(e); ghostEps++;
+      if (e.ghostSamples != null) episodeCounts = true;
+    }
   }
   const parts = [
     ...[...pops].map(([k, v]) => [v, `${k} ×${v}`]),
     ...[...anoms].map(([k, v]) => [v, `${k} in ${plural(v, 'episode')}`]),
-    ...(ghostEps ? [[1e9, `the top line's ghost count: ${fmtFrames(ghostFrames)} ghost ${ghostFrames === 1 ? 'frame' : 'frames'} in ${fmtFrames(ghostOf)} frames of ${plural(ghostEps, 'episode')}`]] : []),
+    ...(ghostEps ? [[1e9, `${episodeCounts ? 'episode ghost counts' : "the top line's ghost count"}: ${fmtFrames(ghostFrames)} ghost ${ghostFrames === 1 ? 'frame' : 'frames'} in ${fmtFrames(ghostOf)} frames of ${plural(ghostEps, 'episode')}`]] : []),
     ...(grade ? [[grade, `the grade soft or blurry in ${plural(grade, 'episode')}`]] : []),
   ].sort((x, y) => y[0] - x[0]).map((x) => x[1]);
   return parts.length > 4 ? `${parts.slice(0, 3).join(', ')} and ${parts.length - 3} other kinds` : parts.join(', ');
@@ -1245,13 +1291,13 @@ export function visualBaselines(slimEpisodes = [], config) {
   for (const e of eps) {
     if (!Number.isFinite(e.ts) || !isHis(e, config)) continue;
     const k = devIdentity(e);
-    if (framesOf(e) > 0 && typeof e.ghostGrade === 'string' && e.ghostGrade) {
+    if (framesOf(e) > 0 && e.ghostSamples !== 0 && !e.ghostLostDetail && typeof e.ghostGrade === 'string' && e.ghostGrade) {
       const g = grades.get(k) ?? { n: 0, worse: 0 };
       g.n++;
       if (MODERATE_OR_WORSE.test(e.ghostGrade)) g.worse++;
       grades.set(k, g);
     }
-    if (!active(e)) continue;
+    if (!active(e) && !matchingClips(e, { edges: [] })) continue;
     if (!byDev.has(k)) byDev.set(k, []);
     byDev.get(k).push(e);
   }
@@ -1262,14 +1308,20 @@ export function visualBaselines(slimEpisodes = [], config) {
     const counts = Object.fromEntries(Object.keys(FAMILIES_WITH_GRADE).map((k) => [k, []]));
     for (const r of list) {
       const inWindow = around(r.ts - c.before, r.ts + c.after);
-      for (const [k, fam] of Object.entries(FAMILIES_WITH_GRADE)) counts[k].push(round1(sumOf(inWindow, (e) => firings(e, fam))));
+      const drawing = inWindow.filter(active);
+      const clips = inWindow.filter(e => matchingClips(e, { edges: [] }));
+      for (const [k, fam] of Object.entries(FAMILIES_WITH_GRADE)) {
+        if (!active(r) && k !== 'clip') continue;
+        if (k === 'ghost' && !drawing.some(e => (e.ghostSamples !== 0 && !e.ghostLostDetail) || anomalyHits(e, fam).length)) continue;
+        counts[k].push(round1(sumOf(k === 'clip' ? clips : drawing, e => firings(e, fam))));
+      }
     }
     const families = {};
     for (const [k, v] of Object.entries(counts)) {
       v.sort((x, y) => x - y);
       families[k] = { n: v.length, p50: round1(quantile(v, 0.5)), p75: round1(quantile(v, 0.75)), share: v.length ? v.filter((x) => x > 0).length / v.length : null };
     }
-    const graded = list.map(barGrade).filter(Boolean);
+    const graded = list.filter(active).map(barGrade).filter(Boolean);
     const gg = grades.get(dev);
     out[dev] = {
       windows: list.length, windowMin: (c.before + c.after) / MIN, families,
@@ -1305,8 +1357,23 @@ function ghostRedOf(config, devKey) {
 // did not fire.
 function visualCheck(key, pool, ctx) {
   const { config, name, vis, dev, devKey } = ctx;
+  if (key === 'pops' || key === 'figure' || key === 'any') {
+    // A print switch or a gesture change can share a recording with
+    // the reported fault. The event's own source takes precedence.
+    const required = Object.values(ctx.parts).filter(Boolean).length;
+    pool = pool.map(e => {
+      const popKinds = { ...e.popKinds };
+      for (const k of ['cadence-jerk-pop', 'wheel-jerk-pop']) {
+        if (popKinds[k] && ctx.actHint) popKinds[k] = BASELINES?.matchingMotionCount(e, k, ctx.actHint, popKinds[k]) ?? 0;
+      }
+      for (const print of ['clocks', 'scrolls']) {
+        if ((e.print && e.print !== print) || viewMatch(e, ctx.parts) !== required) delete popKinds[print + '-copies'];
+      }
+      return { ...e, popKinds };
+    });
+  }
   if (key === 'pops' && ctx.symptoms.includes('jumps') && !ctx.symptoms.includes('pops')) {
-    const stall = pool.find(e => anomKinds(e).includes('visual-stall'));
+    const stall = pool.find(e => anomKinds(e).includes('visual-stall') && (!ctx.actHint || ctx.actHint === 'play'));
     if (stall) return { caught: 'yes', text: `a visual-stall in ${viewOf(stall)} at ${hhmm(stall.ts, config)}` };
   }
   const fam = FAMILIES_WITH_GRADE[key];
@@ -1348,7 +1415,9 @@ function visualCheck(key, pool, ctx) {
     return { caught: 'partly', text: text + '. Repeated teeth on a moving outline indicate aliasing risk. The image needs review.' };
   }
   if (key === 'ghost' && caught === 'no') {
-    const rare = rareGhostGrade(pool, ctx);
+    const covered = pool.filter(e => e.ghostSamples !== 0 && !e.ghostLostDetail);
+    if (pool.length && !covered.length) return { caught, text: 'no complete ghost reading for these episodes' };
+    const rare = rareGhostGrade(covered, ctx);
     if (rare) return { caught: 'partly', text: `${text}; ${rare}` };
   }
   if (key !== 'blur') return { caught, text };
@@ -1401,8 +1470,10 @@ function jerkCheck(pool, ctx) {
 function judge(c, ctx) {
   const { devEps, name, config } = ctx;
   const there = devEps.filter(active);
-  const pool = there.length ? there : devEps;
-  const unattended = there.length || ctx.tentative ? '' : `no episode he was there for on ${name} then, so on its ${plural(devEps.length, 'episode')} all the same: `;
+  // A settled clip can be recorded with no draw. Its timing, grades
+  // and other anomalies cannot answer for a different gesture.
+  const pool = there.length || c.clip ? there : devEps;
+  const unattended = there.length || ctx.tentative || c.clip ? '' : `no episode he was there for on ${name} then, so on its ${plural(devEps.length, 'episode')} all the same: `;
   const span0 = Math.min(...devEps.map((e) => span(e, config)[0]));
   const span1 = Math.max(...devEps.map((e) => e.ts));
   const views = [...new Set(devEps.map(viewOf).filter(Boolean))].slice(0, 2).join('; ');
@@ -1425,7 +1496,10 @@ function judge(c, ctx) {
     const jerk = c.category === 'jerk' || c.symptoms.some((s) => STRONG_JERK.has(s));
     if (jerk) checks.push(jerkCheck(pool, ctx2));
     const { fams, blind } = visualFamiliesOf(c.symptoms, c.category === 'visual');
-    for (const f of fams) checks.push(visualCheck(f, pool, ctx2));
+    for (const f of fams) {
+      const sample = f === 'clip' ? ctx.clipEps : pool;
+      checks.push(visualCheck(f, sample, ctx2));
+    }
     for (const w of blind) checks.push(w === UNWATCHED.drift && c.panSource
       ? panCheck(ctx.tentative ? pool : there, c.panSource)
       : { caught: 'no', text: `no detector looks for ${w}` });
@@ -1544,6 +1618,10 @@ function sphericalTriple(sig) {
 function namedViewEpisodes(episodes, c) {
   const { sig, print, chart } = c.viewParts;
   const pointer = ['pointer', 'drag', 'wheel'].includes(c.actHint);
+  if (c.clip) {
+    const required = Object.values(c.viewParts).filter(Boolean).length;
+    episodes = episodes.filter(e => viewMatch(e, c.viewParts) === required && (active(e) || matchingClips(e, c.clip)));
+  }
   if (c.panSource || pointer) {
     const required = Object.values(c.viewParts).filter(Boolean).length;
     episodes = episodes.filter(e => (!pointer || active(e)) && viewMatch(e, c.viewParts) === required && matchesAction(e, c));
@@ -1579,7 +1657,7 @@ function pickDevice(byDev, t, c) {
   const order = byRank(t, c);
   let best = null;
   for (const [k, list] of byDev) {
-    const there = list.filter(active);
+    const there = list.filter(e => active(e) || (c.clip && matchingClips(e, c.clip)));
     const pool = there.length ? there : list;
     const cand = { k, there: there.length > 0, match: Math.max(0, ...pool.map((e) => viewMatch(e, c.viewParts))), top: [...pool].sort(order)[0] };
     if (!best || (cand.there !== best.there ? cand.there : cand.match !== best.match ? cand.match > best.match : order(cand.top, best.top) < 0)) best = cand;
@@ -1847,7 +1925,15 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     }) : [];
     // When the words allow several gestures, a warning in another one
     // cannot answer for this one. The closest gesture is context only.
-    const evidence = tentative || pointer ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
+    let evidence = tentative || pointer ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
+    let clipEps = [];
+    if (c.clip) {
+      // A settled layout reading can have its own episode. Do not use
+      // that episode's other detectors to judge the moving picture.
+      const session = onView.filter(e => e.sess === best.sess);
+      clipEps = session.map(e => clipReading(e, c.clip)).filter(Boolean);
+      evidence = evidence.filter(e => e.sess === best.sess && (active(e) || e === best));
+    }
     // Replay the largest matching alert, even on a mixed input, only
     // after fixing the browser, page, view, build and attendance.
     if (c.panSource && !tentative) {
@@ -1857,7 +1943,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const name = devName(dev, best, config);
     const devKey = dev.startsWith('other:') ? 'other' : dev;
     const judged = pointer && primary && ['drag', 'wheel'].includes(best.act) ? { ...c, actHint: best.act } : c;
-    const verdict0 = judge(judged, { ...ctx0, devEps: evidence, dev, devKey, name, t: n.ts, tentative: !!tentative });
+    const verdict0 = judge(judged, { ...ctx0, devEps: evidence, clipEps, dev, devKey, name, t: n.ts, tentative: !!tentative });
     if ((pointer || c.actHint === 'drag') && best.act === 'drag') {
       verdict0.why += best.dragInputs?.length
         ? '. The browser labelled this drag ' + best.dragInputs.join(' or ') + '.'
@@ -1876,7 +1962,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...base, devKey, view: viewOf(best) || c.viewHint,
       viewParts: { sig: best.sig || null, print: best.print || null, chart: best.chart || null }, url: best.url || null,
       build: best.build || null, buildLag: buildLagOf(best.build, opts.builds), episodes: devEps.map((e) => e.id),
-      ...(problem ? { episodeId: best.id, evidenceEpisodes: evidence.map(e => e.id), browser: engine || null } : {}),
+      ...(problem ? { episodeId: best.id, evidenceEpisodes: [...new Set([...evidence, ...clipEps].map(e => e.id))], browser: engine || null } : {}),
       ...(problem && best.loadContext ? { loadContext: best.loadContext } : {}),
       caught: verdict.caught, why: best.inferred ? `Mac inferred from the active Safari session and his words. ${verdict.why}` : verdict.why,
       ...(verdict.afterReach ? { afterReach: true } : {}), ...flags,

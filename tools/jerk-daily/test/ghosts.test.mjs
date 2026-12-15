@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zonedMs } from '../lib/day.mjs';
+import { slim } from '../lib/telemetry.mjs';
 import {
   faceGhostCount, withGhosts, ghostPer1k, ghostSummary, MIN_GHOST_FRAMES, visualBaselines, joinNotes, classify,
   ruleCaughtJerk, VISUAL_FAMILIES,
@@ -72,6 +73,74 @@ test('withGhosts differences the count within a page session: any drop is a rest
   assert.ok(!('ghostFrames' in eps[0]), 'copies: the episodes given are not changed');
   const already = [{ id: 'k', ghostFrames: 3, ts: t }];
   assert.equal(withGhosts(already)[0], already[0], 'episodes that carry the count already are taken as given');
+});
+
+test('a direct episode count wins even across legacy faces, resets and missing sessions', () => {
+  const at = T(12, 10);
+  const direct = (i, n, count, opts = {}) => ({
+    ...ep('m5', at + i * 1000, { markFace: face(n), ghostFrames: count, ghostSamples: 143 }), ...opts,
+  });
+  const old = (i, n) => ep('m5', at + i * 1000, { markFace: face(n) });
+  const rows = [old(0, 90), direct(1, 105, 3), old(2, 107), direct(3, 12, 0), old(4, 17),
+    direct(5, 18, 4, { sess: '', markFace: null }), direct(6, 20, 0, { ghostSamples: 0 }),
+    old(7, 21), direct(8, 28, 7, { ghostLostDetail: true }), old(9, 31)];
+  const result = withGhosts(rows);
+  assert.deepEqual(result.map(r => r.ghostFrames), [90, 3, 2, 0, 5, 4, null, 1, null, 3]);
+  assert.equal(rows[8].ghostFrames, 7, 'do not erase the original count when a rate is unavailable');
+  assert.equal(ghostPer1k(rows[3]), 0);
+  assert.equal(ghostPer1k(rows[6]), null);
+  assert.equal(ghostPer1k(rows[8]), null);
+  const summary = ghostSummary(rows, config).devices.m5;
+  assert.equal(summary.read, 8 * 720);
+  assert.equal(summary.ghostFrames, 108);
+});
+
+test('the export preserves exact ghost coverage and positive alerts without reviving old totals', () => {
+  const rec = { v: 1, ghostSamples: 80, ghostFrames: 0, ghostLostDetail: false, other: 'discard' };
+  const e = slim({ frames: 120, fidelity: rec, markFace: face(123), sess: 's-test' }, config);
+  for (const row of [e, slim(e, config)]) {
+    assert.equal(row.ghostFrames, 0);
+    assert.equal(row.ghostSamples, 80);
+    assert.equal(row.ghostLostDetail, false);
+    assert.equal(row.other, undefined);
+    assert.equal(ghostPer1k(row), 0);
+  }
+  const malformed = slim({ fidelity: { ghostSamples: -1, ghostFrames: '4', ghostLostDetail: 'false' } }, config);
+  assert.equal(malformed.ghostSamples, undefined);
+  assert.equal(malformed.ghostFrames, undefined);
+  assert.equal(malformed.ghostLostDetail, undefined);
+  const t = T(12, 20);
+  for (const missing of [{ ghostSamples: 0 }, { ghostLostDetail: true }]) {
+    const unmeasured = ep('m5', t, { ...missing, ghostFrames: 0, markFace: face(888), anom: ['severe-ghosting'] });
+    assert.equal(ghostSummary([unmeasured], config).devices.m5.read, 0);
+    const result = join1('Feedback for Orbiflow. I see ghosting.', [unmeasured], t, ordinary('m5', 25, { ghosts: 0 }));
+    assert.equal(result.caught, 'yes');
+    assert.match(result.why, /severe-ghosting/);
+    assert.doesNotMatch(result.why, /888/);
+    const noAlert = { ...unmeasured, anom: [], ghostGrade: 'severe' };
+    const baseline = ordinary('m5', 25, { ghosts: 0 });
+    const missingRate = join1('Feedback for Orbiflow. I see ghosting.', [noAlert], t, baseline);
+    assert.equal(missingRate.caught, 'no');
+    assert.match(missingRate.why, /no complete ghost reading/);
+    assert.equal(visualBaselines([noAlert], config).m5.families.ghost.n, 0);
+    const clean = { ...noAlert, ghostSamples: 100, ghostLostDetail: false, ghostGrade: 'none' };
+    assert.equal(visualBaselines([clean], config).m5.families.ghost.n, 1);
+  }
+});
+
+test('slow scrolling and ghosts both need evidence when the words name both', () => {
+  const t = T(12, 20);
+  const text = 'Feedback for Orbiflow. Scrolling is quite slow on my iPad and I see ghosting.';
+  const visual = visualBaselines(ordinary('ipad', 25, { ghosts: 0 }), config);
+  const noisy = ep('ipad', t, { act: 'wheel', acts: ['wheel'], ghostSamples: 180, ghostFrames: 44, min1sFps: 60 });
+  const report = row => joinNotes([note(text, t)], [row], config, { visualBaselines: visual })[0];
+  assert.equal(report(noisy).caught, 'partly');
+  assert.match(report(noisy).why, /episode ghost counts/);
+  const both = report({ ...noisy, min1sFps: 42 });
+  assert.equal(both.caught, 'yes', both.why);
+  assert.match(both.why, /42 fps/);
+  assert.equal(report({ ...noisy, min1sFps: 42, ghostFrames: 0 }).caught, 'partly');
+  assert.equal(report({ ...noisy, ghostFrames: 0 }).caught, 'no');
 });
 
 test('ghostPer1k: ghost frames per 1000 frames of the episode, and no rate under 60 frames', () => {

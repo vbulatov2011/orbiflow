@@ -566,20 +566,18 @@ async function handleHealth(db, now, readCfUsage = null) {
   });
 }
 
-function anomalyKindsSignature(anomaliesJson) {
-  if (!anomaliesJson || anomaliesJson.length <= 2) return '';
-  try {
-    const arr = JSON.parse(anomaliesJson);
-    if (!Array.isArray(arr) || arr.length === 0) return '';
-    const kinds = new Set();
-    for (let i = 0; i < arr.length; i++) {
-      const k = arr[i] && typeof arr[i].kind === 'string' ? arr[i].kind : '';
-      if (k) kinds.add(k);
-    }
-    return [...kinds].sort().join(',');
-  } catch {
-    return '';
-  }
+// Old tabs without immutable seals can repeat the same idle alert for hours.
+// Match the actual measurements, not just the detector name. Never coalesce
+// separate gestures, builds or sealed windows even when they look identical.
+function idleBurstKey(ep) {
+  if (ep.seal_id || ep.reason !== 'burst' || ep.skips || ep.pops || ep.tier_changes
+      || ep.ghost_frames || ep.ghost_max >= 0.4 || ep.blank_frames
+      || ep.actions_json !== '[]' || ep.trace_json !== '[]' || ep.primary_action || ep.playing
+      || ep.anomalies_json === '[]') return null;
+  const key = JSON.stringify([ep.device_id, ep.session_id, ep.app, ep.host, ep.build_id,
+    ep.sig, ep.print, ep.chart, ep.mode, ep.zoom, ep.url_hash, ep.tier, ep.frames,
+    ep.anomaly_count, ep.anomalies_json, ep.fidelity_json]);
+  return key.length <= 4096 ? key : null;
 }
 
 async function handleIngest(
@@ -627,28 +625,31 @@ async function handleIngest(
   // and repetitive anomaly-only bursts from stale browser tabs.
   const acceptedItems = [];
   const seenSealIds = new Set();
+  const pendingBursts = new Map();
   let deduplicated = 0;
   let droppedEmpty = 0;
   for (const item of normalized.items) {
     const ep = item.episode;
     const swipes = item.swipes || [];
     if (ep.seal_id) {
-      if (seenSealIds.has(ep.seal_id)) {
+      const sealKey = JSON.stringify([ep.device_id, ep.ts, ep.seal_id]);
+      if (seenSealIds.has(sealKey)) {
         deduplicated++;
         continue;
       }
       let existsInDb = false;
       try {
         const hit = await db.prepare(
-          'SELECT id FROM episodes WHERE device_id = ? AND ts = ? AND diagnostics_json LIKE ? LIMIT 1'
-        ).bind(ep.device_id, ep.ts, `%"sealId":${JSON.stringify(ep.seal_id)}%`).first();
+          `SELECT id FROM episodes WHERE device_id = ? AND ts = ?
+           AND CASE WHEN json_valid(diagnostics_json) THEN json_extract(diagnostics_json, '$.sealId') END = ? LIMIT 1`
+        ).bind(ep.device_id, ep.ts, ep.seal_id).first();
         existsInDb = Boolean(hit && hit.id);
       } catch { existsInDb = false; }
       if (existsInDb) {
         deduplicated++;
         continue;
       }
-      seenSealIds.add(ep.seal_id);
+      seenSealIds.add(sealKey);
     }
     if (
       (ep.reason === 'hidden' || ep.reason === 'pagehide')
@@ -657,6 +658,8 @@ async function handleIngest(
       && ep.pops === 0
       && ep.tier_changes === 0
       && ep.anomaly_count === 0
+      && ep.blank_frames === 0
+      && ep.ghost_frames === 0
       && ep.ghost_max < 0.40
       && swipes.length === 0
       && ep.actions_json === '[]'
@@ -666,29 +669,16 @@ async function handleIngest(
       droppedEmpty++;
       continue;
     }
-    if (
-      burstDedupeMap
-      && burstDedupeMs > 0
-      && ep.reason === 'burst'
-      && ep.skips === 0
-      && ep.pops === 0
-      && ep.tier_changes === 0
-      && ep.anomaly_count > 0
-      && swipes.length === 0
-    ) {
-      const kindsSig = anomalyKindsSignature(ep.anomalies_json);
-      if (kindsSig) {
-        const dKey = `${ep.device_id}|${ep.session_id}|${ep.sig}|${ep.print}|${ep.chart}|${kindsSig}`;
-        const prevTs = burstDedupeMap.get(dKey);
-        if (prevTs !== undefined && (now - prevTs) < burstDedupeMs) {
+    if (burstDedupeMap && burstDedupeMs > 0 && swipes.length === 0) {
+      const key = idleBurstKey(ep);
+      if (key) {
+        const prev = pendingBursts.get(key) ?? burstDedupeMap.get(key);
+        // The outbox can deliver hours of reports in one request.
+        if (prev && now - prev.received < burstDedupeMs && Math.abs(ep.ts - prev.ts) < burstDedupeMs) {
           deduplicated++;
           continue;
         }
-        if (burstDedupeMap.size >= 256) {
-          const oldest = burstDedupeMap.keys().next().value;
-          if (oldest !== undefined) burstDedupeMap.delete(oldest);
-        }
-        burstDedupeMap.set(dKey, now);
+        pendingBursts.set(key, { ts: ep.ts, received: now });
       }
     }
     acceptedItems.push(item);
@@ -936,6 +926,13 @@ async function handleIngest(
     } else {
       for (const st of swipeStmts) await st.run();
     }
+  }
+
+  // A failed D1 write must not suppress the next transport retry.
+  for (const [key, stamp] of pendingBursts) {
+    burstDedupeMap.delete(key);
+    if (burstDedupeMap.size >= 256) burstDedupeMap.delete(burstDedupeMap.keys().next().value);
+    burstDedupeMap.set(key, stamp);
   }
 
   if (typeof onIngested === 'function' && (ids.length > 0 || swipeStmts.length > 0)) {
@@ -1247,6 +1244,7 @@ async function handleExport(url, db, now, resolveGeoMap = null) {
       metricVersion: filters.metricVersion || null,
       hz: filters.hz || null,
       onlySkips: filters.onlySkips,
+      anomalyKind: filters.anomalyKind || null,
       bucketFrom: filters.bucketFrom,
       bucketTo: filters.bucketTo,
       session: filters.session || null,
@@ -1295,7 +1293,9 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
     if (devIps.length > 0) geoMap = await resolveGeoMap(devIps, now);
   }
 
+  const recentAnomalyIds = wantMd ? [] : null;
   const summary = await querySummaryFromDb(db, filters, {
+    recentAnomalyIds,
     comboLimit: topN,
     includeTimeline: false,
     includeSessions: false,
@@ -1305,7 +1305,7 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
     geoMap,
   });
   const [topEpisodes, swipeData] = await Promise.all([
-    queryAgentTopEpisodesFromDb(db, filters, { topN, recentN, markdownOnly: wantMd }),
+    queryAgentTopEpisodesFromDb(db, filters, { topN, recentN, markdownOnly: wantMd, recentAnomalyIds }),
     querySwipesFromDb(db, swipeFilters, {
       includePage: false,
       includeRecent: !wantMd,

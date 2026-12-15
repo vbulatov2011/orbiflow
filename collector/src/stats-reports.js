@@ -1288,6 +1288,8 @@ export function buildExportMarkdown(summary, episodes, filters = {}) {
 
 function formatAgentEpisode(ep, baseUrl) {
   const id = ep.id;
+  const ghostFrames = ep.ghostFrames ?? ep.fidelity?.ghostFrames;
+  const ghostSamples = ep.ghostSamples ?? ep.fidelity?.ghostSamples;
   return {
     id,
     ts: ep.ts,
@@ -1347,6 +1349,9 @@ function formatAgentEpisode(ep, baseUrl) {
       displayFilter: ep.displayFilter || '',
       bloomLevels: ep.bloomLevels ?? 0,
       ghostMax: ep.ghostMax ?? 0,
+      ...(Number.isInteger(ghostFrames) ? { ghostFrames } : {}),
+      ...(Number.isInteger(ghostSamples) ? { ghostSamples } : {}),
+      ...((ep.ghostLostDetail ?? ep.fidelity?.ghostLostDetail) === true ? { ghostLostDetail: true } : {}),
       ghostGrade: ep.ghostGrade || '',
       ghostStepPx: ep.ghostStepPx ?? 0,
       ghostCopies: ep.ghostCopies ?? 1,
@@ -1454,7 +1459,7 @@ export function buildAgentReport({
   const cleanBase = String(baseUrl || 'https://fn-telemetry.mathornament.workers.dev').replace(/\/+$/, '');
   const k = summary.kpis || {};
   const isComboIssue = (c) =>
-    c.skips > 0 || c.pops > 0 || c.tierChanges > 0 || c.totalAnomalies > 0 || c.severeGhostEpisodes > 0
+    c.skips > 0 || c.pops > 0 || c.tierChanges > 0 || c.totalAnomalies > 0 || c.anomalyEpisodes > 0 || c.severeGhostEpisodes > 0
     || (c.slowEpisodes || 0) > 0
     || (c.maxIntervalMs || 0) >= 45
     || (c.maxWorkMs || 0) >= 40
@@ -1489,7 +1494,7 @@ export function buildAgentReport({
       name: filters.app === 'orbiflow'
         ? 'Orbiflow Operations & Skip Telemetry'
         : 'Fenchel-Nielsen Operations & Skip Telemetry',
-      description: 'Live frame-skip, rendering delay, perf-stage culprit, and gesture-trace telemetry from real user devices for automated performance optimization.',
+      description: 'Frame timing, visual detector evidence and gesture traces from real user devices. A visual change can occur with zero recorded skips.',
       dashboardUrl: `${cleanBase}/`,
       targetUrls: {
         githubPages: GH_BASE_CUT,
@@ -1528,20 +1533,22 @@ export function buildAgentReport({
         onlyBlurry: '0 | 1',
         onlyGhosting: '0 | 1',
         onlyAnomalies: '0 | 1',
+        anomalyKind: 'Exact recorded kind, e.g. visual-stall. Selects episodes and retains other kinds that occurred alongside it.',
         onlyIssues: '0 | 1',
         sort: 'ts | skips | pops | popscore | tierchanges | ghost | anomalies | delay',
-        top: '1..50 max hotspots & worstEpisodes (default 15)',
-        recent: '1..50 max recentSkippedEpisodes (default 15)',
+        top: '1..50 max hotspots & worstEpisodes (default 8)',
+        recent: '1..50 per recent category (default 8, Markdown shows at most 10 per category)',
       },
       reproCli: 'an Orbiflow episode (app orbiflow), in yaroslavvb/orbiflow: node tools/repro-episode.mjs <episodeId> [--live]; a Fenchel–Nielsen episode (app cut), in yaroslavvb/animated-groups-fable: node standalone/fenchel-nielsen/tools/repro-episode.mjs <episodeId> [--url https://yaroslavvb.github.io/animated-groups-fable/fenchel-nielsen-cut.html]',
       metricDefinitions: {
-        skips: 'Frames missed/held/lost during the episode as measured by sync monitor.',
-        pops: 'Perceptual visual discontinuities caught by the GPU 2-pass PBO pop detector or abrupt transition flags.',
-        maxPopScore: 'Highest normalized pop score seen in episode (thresholds: 0.12-0.18 depending on transition/motion; useful for tuning near-misses).',
+        skips: 'Missed or held frames detected by the sync monitor. A zero cannot rule out camera stalls, display-side losses or changes in the picture.',
+        pops: 'Discontinuities flagged by pixel, layout or motion checks. The same event can also appear in anomalies. Keep the two counts separate.',
+        maxPopScore: 'Peak recorded pop score. Compare a sample with its own thresh and kind. Layout distances in CSS pixels and pixel differences have different units.',
         tierChanges: 'Count of quality/tier, render-res, dye-res, child-zoom, or DRS transitions recorded during the episode.',
-        fidPpt: 'Physical screen pixels per fluid/atlas texel (<= 1.65 sharp, <= 2.60 soft, > 2.60 blurry).',
+        fidPpt: 'Physical screen pixels per fluid/atlas texel. Grades also account for hysteresis, sampled blur and motion exposure.',
         simPpt: 'Physical screen pixels per coarse velocity/advection texel.',
-        ghostMax: 'Watson (2013) Window of Visibility scrolling ghosting severity score (0-2.0; >=0.40 moderate, >=0.70 severe).',
+        ghostMax: 'Modelled scrolling ghosting risk (>=0.40 moderate, >=0.70 severe). It estimates what could be visible.',
+        ghostFrames: 'Samples crossing the risk threshold among ghostSamples for this window. Missing counts are unknown. ghostLostDetail flags incomplete evidence.',
         ghostStepPx: 'Worst CSS-pixel displacement per frame step during scroll.',
         ghostCopies: 'Estimated visible stroboscopic ghost copies across ~55ms persistence window.',
         mprtBlurPx: 'Sample-and-hold MPRT blur width in CSS pixels.',
@@ -1557,8 +1564,23 @@ export function buildAgentReport({
         blankFrames: 'Window-scoped sampled blank probes (metricVersion >= 2 / window-delta only in totals; legacy v1 cumulative blank_frames rows are kept untouched and reported separately in legacyBlankFrameRows / legacyBlankFramesRawSum).',
         metricVersion: 'Telemetry counter schema version (1 = legacy unversioned; >= 2 = reset-safe window-scoped deltas, conserved primary cause counts, and nullable first-draw latency).',
         viewSwitchMs: 'Elapsed ms from view/print switch to first rendered frame (>=150ms flags view-switch-stall).',
-        anomalyCount: 'Total automated visual anomalies detected in episode (blank-screen, content-vanished, white-swath, center-pixelated, center-seam, severe-ghosting, drs-thrash, view-switch-stall, gl-error).',
-        anomalies: 'Array of structured anomaly events with +tRelMs timestamps and empirical evidence.',
+        anomalyCount: 'Reported detector records per episode, including warnings. Counts can exceed the retained detail samples.',
+        transportTrim: 'A size limit shortened this recording. Counts are preserved. Trace and event details may be incomplete.',
+        anomalies: 'Retained samples with kind, severity, time from episode start (tRelMs) and detector measurements when available. Multiple detectors can flag the same moment.',
+        anomalyKinds: 'Counts by kind from retained anomaly records alone. Missing measurements do not establish that a check ran and passed.',
+        anomalyEpisodes: 'Episodes with a reported anomaly or a window-scoped blank probe. A single blank probe does not establish a blank-screen event.',
+        'visual-stall': 'The Play camera stopped moving while frame callbacks continued. heldFrames and durationMs measure that hold.',
+        'viewport-clip': 'A canvas or pane edge is displaced by offsetPx CSS pixels relative to its expected bounds.',
+        'local-figure-pop': 'A projected layout lost or gained an interior figure between draws. px records its measured extent.',
+        'clocks-copies': 'Consecutive walks disagree on which visible Clocks copies are present. copies counts unmatched figures.',
+        'scrolls-copies': 'Consecutive walks disagree on which visible Scrolls copies are present. copies counts unmatched figures.',
+        'feature-label-jump': 'A Cut label moved farther than a nearby eligible continuation. px records displacement in CSS pixels.',
+        'surface-faceting': 'Projected handle silhouette error in CSS pixels (handleErrorPx) at the recorded subdivision count (handleSegments).',
+        'surface-alias-risk': 'Repeated teeth sampled along a moving outline. aliasTeeth, aliasPeriodPx and aliasContrast indicate aliasing risk only. They cannot establish what a viewer saw.',
+        'cut-band-jagged': 'Projected overlap error on a settled cut highlight. bandsJagged counts affected bands among bandsChecked.',
+        'disc-rim-gap': 'Ink receded near the disc edge. Compare gapPx during motion with restGapPx in CSS pixels over the sampled arc.',
+        'pan-drift': 'Measured projection error after the requested camera step. driftPx gives magnitude, dxPx and dyPx give signed CSS-pixel components.',
+        cadence: 'drag-cadence-jerk, wheel-cadence-jerk, motion-cadence-jerk and zoom-cadence-jerk flag uneven motion samples. They do not count missed display refreshes.',
         panDrift: 'Camera projection error of the gesture anchor after filtering, in CSS pixels. Samples include measured wheel and drag steps. Excluded steps are counted separately from frame skips.',
         by: 'Measurement mode: "shown" (Android Element Timing / SurfaceFlinger), "handover" (desktop draw-ahead handover timing), or "clock" (frame-clock interval).',
         handoverMaxMs: 'Worst ms elapsed from rAF timestamp until post-commit handover on draw-ahead desktops (> ~5.3 ms at 60 Hz misses vsync).',
@@ -1589,6 +1611,7 @@ export function buildAgentReport({
       onlyBlurry: !!filters.onlyBlurry,
       onlyGhosting: !!filters.onlyGhosting,
       onlyAnomalies: !!filters.onlyAnomalies,
+      anomalyKind: filters.anomalyKind || '',
       onlyIssues: !!filters.onlyIssues,
       top: topN,
       recent: recentN,
@@ -1727,6 +1750,13 @@ export function buildAgentReport({
         skips: c.skips,
         episodes: c.episodes,
         skippedEpisodes: c.skippedEpisodes,
+        pops: c.pops || 0,
+        poppedEpisodes: c.poppedEpisodes || 0,
+        popCauses: c.popCauses || {},
+        totalAnomalies: c.totalAnomalies || 0,
+        anomalyEpisodes: c.anomalyEpisodes || 0,
+        anomalyKinds: c.anomalyKinds || {},
+        totalBlankFrames: c.totalBlankFrames || 0,
         slowEpisodes: c.slowEpisodes || 0,
         frames: c.frames,
         skipRatePer1kFrames: c.skipRatePer1kFrames,
@@ -1778,12 +1808,41 @@ export function buildAgentReport({
   };
 }
 
+// Only measured fields go into the brief. Never dump whole episode,
+// diagnostics or event objects into shared text.
+const EVIDENCE_NUMBERS = new Set([
+  'offsetPx', 'viewportW', 'viewportH', 'paneW', 'paneH', 'px', 'x', 'y', 'copies', 'lost', 'gained',
+  'heldFrames', 'durationMs', 'meanStepPx', 'dtMs', 'missedFrames', 'dP', 'prevStepPx', 'emaPx',
+  'handleErrorPx', 'handleSegments', 'aliasTeeth', 'aliasPeriodPx', 'aliasContrast',
+  'gapPx', 'restGapPx', 'arcFraction', 'drsScale', 'samples', 'dxPx', 'dyPx', 'driftPx',
+  'bandsChecked', 'bandsJagged', 'bandErrorPx', 'cv', 'zeroFrac', 'stepPx', 'maxStepPx', 'streak',
+  'ppt', 'simPpt', 'ghostMax', 'velPxPerSec', 'drawHz', 'centerBlurRatio', 'centerSharpness',
+  'edgeSharpness', 'lumaMean', 'lumaStd', 'prevLumaStd', 'blackFrac', 'whiteFrac', 'flatFrac',
+  'seamScore', 'ms', 'tierChanges', 'code', 'borderFgFrac', 'maxSpanFrac', 'tabReturnMs', 'workMs',
+  'clockMs', 'handedMs', 'snapCount', 'prevDirDeg', 'nextDirDeg', 'deltaDeg', 'windowMs',
+]);
+const EVIDENCE_TAGS = new Set(['source', 'mode', 'pane', 'edge', 'channel', 'direction', 'reportedGrade', 'kinMode']);
+const detectorTag = value => typeof value === 'string' && /^[a-z][a-z0-9_-]{0,47}$/i.test(value) ? value : '';
+const kindCounts = kinds => Object.entries(kinds || {})
+  .map(([kind, count]) => `${detectorTag(kind) || 'other'}:${count}`).join(', ');
+
+function anomalyBrief(an) {
+  const kind = detectorTag(an.kind) || 'other';
+  const parts = [Number.isFinite(an.tRelMs) ? `+${an.tRelMs}ms` : '', kind, detectorTag(an.severity)];
+  for (const [key, value] of Object.entries(an)) {
+    if ((EVIDENCE_NUMBERS.has(key) && Number.isFinite(value)) || (EVIDENCE_TAGS.has(key) && detectorTag(value))) {
+      parts.push(`${key}=${value}`);
+    }
+  }
+  return parts.filter(Boolean).join(' ');
+}
+
 /** Render a token-efficient Markdown brief from a `buildAgentReport()` object. */
 export function buildAgentMarkdown(report) {
   const k = report.kpis || {};
   const f = report.filters || {};
   const near = k.interaction;
-  const anomKindStr = Object.entries(k.anomalyKinds || {}).map(([ak, av]) => `${ak}:${av}`).join(', ');
+  const anomKindStr = kindCounts(k.anomalyKinds);
   const reportTitle = f.app === 'orbiflow'
     ? '# Orbiflow Agent Performance Report'
     : '# Fenchel–Nielsen Agent Performance Report';
@@ -1793,12 +1852,13 @@ export function buildAgentMarkdown(report) {
     `- **Machine JSON:** ${report.service.endpoints.agentJson}`,
     `- **Dashboard:** ${report.service.dashboardUrl}`,
     `- **Generated:** \`${report.generatedAt}\` | **Window:** \`${f.window || '7d'}\`${f.app && f.app !== 'all' ? ` | **app:** \`${f.app}\`` : ''}${f.host && f.host !== 'all' ? ` | **host:** \`${f.host}\`` : ''}${f.buildId ? ` | **buildId:** \`${f.buildId}\`` : ''}${f.metricVersion ? ` | **metricVersion:** \`${f.metricVersion}\`` : ''}${f.hz ? ` | **hz:** \`${f.hz}\`` : ''}${f.deviceMatch ? ` | **deviceMatch:** \`${f.deviceMatch}\`` : ''}${f.device ? ` | **device:** \`${f.device}\`` : ''}${f.sig ? ` | **sig:** \`${f.sig}\`` : ''}${f.print ? ` | **print:** \`${f.print}\`` : ''}`,
+    ...(f.anomalyKind ? [`- **anomalyKind** \`${detectorTag(f.anomalyKind) || 'other'}\` · Matching episodes include their other detector records.`] : []),
     ...(near ? [`- **During use** (input in this selection or under ${near.windowMs / 1000} s after it in the same session) · ${near.skips} skips / ${near.frames} frames (${near.skipRatePer1kFrames ?? '—'} skips/1k) · ${near.blurryEpisodes} blurry and ${near.softEpisodes} soft out of ${near.gradedEpisodes} graded episodes`] : []),
     ...pressureBrief(k.cpuPressure),
-    `- **Totals:** ${k.totalEpisodes} ops (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} smooth${k.slowEpisodes > 0 ? `, ${k.slowEpisodes} slow/stalled` : ''}; ${k.hz60Episodes || 0}@60Hz / ${k.hz120Episodes || 0}@120Hz${k.hzOtherEpisodes ? ` / ${k.hzOtherEpisodes}@other` : ''}), **${k.totalSkips} skips** / ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips/1k**)`,
+    `- **Totals:** ${k.totalEpisodes} ops (${k.skippedEpisodes} skipped / ${k.skippedPct}%, ${k.smoothEpisodes} with zero recorded skips${k.slowEpisodes > 0 ? `, ${k.slowEpisodes} slow/stalled` : ''}; ${k.hz60Episodes || 0}@60Hz / ${k.hz120Episodes || 0}@120Hz${k.hzOtherEpisodes ? ` / ${k.hzOtherEpisodes}@other` : ''}), **${k.totalSkips} skips** / ${k.totalFrames} frames (**${k.skipRatePer1kFrames} skips/1k**)`,
     ...(report.skipBreakdown ? [`- **Skip Breakdown:** ${Object.entries(report.skipBreakdown).filter(([, v]) => v > 0).map(([bk, bv]) => `${bk}=${bv}`).join(', ') || 'none'}`] : []),
     `- **Pops & Quality:** **${k.totalPops || 0} pops** (${k.poppedEpisodes || 0} ops, maxScore=${k.maxPopScore || 0}), ${k.totalTierChanges || 0} tier shifts (${k.tierChangedEpisodes || 0} ops), ${k.softEpisodes || 0} soft / ${k.blurryEpisodes || 0} blurry ops`,
-    `- **Ghosting & Anomalies:** maxGhost=${k.maxGhostScore || 0} (step=${k.maxGhostStepPx || 0}px, ${k.ghostedEpisodes || 0} ghosted / ${k.severeGhostEpisodes || 0} severe ops), **${k.totalAnomalies || 0} anomalies** (${k.anomalyEpisodes || 0} confirmed ops, ${k.totalBlankFrames || 0} delta blank probes${anomKindStr ? `: ${anomKindStr}` : ''})${(k.legacyBlankFrameRows > 0 || k.ambiguousBlankAnomalyEpisodes > 0) ? ` · _legacy v1 blank_frames: ${k.legacyBlankFrameRows || 0} ops (raw sum ${k.legacyBlankFramesRawSum || 0}, ${k.ambiguousBlankAnomalyEpisodes || 0} blank-only ambiguous; excluded from delta totals)_` : ''}`,
+    `- **Ghosting & Anomalies** · Modelled ghosting risk maxGhost=${k.maxGhostScore || 0} (step=${k.maxGhostStepPx || 0}px, ${k.ghostedEpisodes || 0} at risk / ${k.severeGhostEpisodes || 0} severe ops), **${k.totalAnomalies || 0} anomaly records** (${k.anomalyEpisodes || 0} episodes with records or window-scoped blank probes, ${k.totalBlankFrames || 0} delta blank probes${anomKindStr ? ` · retained counts ${anomKindStr}` : ''})${(k.legacyBlankFrameRows > 0 || k.ambiguousBlankAnomalyEpisodes > 0) ? ` · _legacy v1 blank_frames: ${k.legacyBlankFrameRows || 0} ops (raw sum ${k.legacyBlankFramesRawSum || 0}, ${k.ambiguousBlankAnomalyEpisodes || 0} blank-only ambiguous; excluded from delta totals)_` : ''}`,
     `- **Worst Delays:** handover ${k.worstHandoverMs} ms · work ${k.worstFrameWorkMs} ms · interval ${k.worstIntervalMs} ms · shownLate ${k.worstShownLateMs} ms`,
   ];
 
@@ -1810,12 +1870,13 @@ export function buildAgentMarkdown(report) {
   }
 
   if (report.hotspots?.length) {
-    lines.push('', '## Top Hotspots', '', '| # | View | Action | Device | Skips | Rate/1k | Max HO / Work / Int / Late | Stages | Repro |', '|---:|---|---|---|---:|---:|---|---|---|');
+    lines.push('', '## Top Hotspots', '', '| # | View | Action | Device | Skips | Rate/1k | Pops | Anomaly records · retained by kind | Blank probes | Max HO / Work / Int / Late | Stages | Repro |', '|---:|---|---|---|---:|---:|---:|---|---:|---|---|---|');
     for (const h of report.hotspots) {
       const stages = (h.topStages || []).slice(0, 3).map((s) => `${s.name}:${s.maxMs ?? s.ms}ms`).join(', ') || '-';
       const d = h.delaysMs || {};
       const reproCmd = h.repro ? `\`${h.repro.cli}\`` : '-';
-      lines.push(`| ${h.rank} | \`${h.sig}\` · ${h.print} · ${h.chart} | ${h.primaryAction || '-'} | ${h.deviceLabel} | ${h.skips} | ${h.skipRatePer1kFrames} | ${d.handoverMax}/${d.frameWorkMax}/${d.intervalWorst}/${d.shownLateMax} ms | ${stages} | ${reproCmd} |`);
+      const retained = kindCounts(h.anomalyKinds), pops = kindCounts(h.popCauses);
+      lines.push(`| ${h.rank} | \`${h.sig}\` · ${h.print} · ${h.chart} | ${h.primaryAction || '-'} | ${h.deviceLabel} | ${h.skips} | ${h.skipRatePer1kFrames} | ${h.pops}${pops ? ' · ' + pops : ''} | ${h.totalAnomalies}${retained ? ' · ' + retained : ''} | ${h.totalBlankFrames} | ${d.handoverMax}/${d.frameWorkMax}/${d.intervalWorst}/${d.shownLateMax} ms | ${stages} | ${reproCmd} |`);
     }
   }
 
@@ -1831,6 +1892,22 @@ export function buildAgentMarkdown(report) {
     for (const gh of report.gpuHotspots.slice(0, 10)) {
       const qStr = gh.gpuQueueMsMax > 0 ? ` (q=${gh.gpuQueueMsMax}ms/${gh.gpuInFlightMax || 0}f)` : '';
       lines.push(`| \`${gh.sig}\` · ${gh.print} · ${gh.chart} | ${gh.deviceLabel} | ${gh.gpuMsP95} / ${gh.gpuMsMax} ms${qStr} | ${gh.fboPassesMax} | ${gh.drawCallsMax} | ${gh.compiles} / ${gh.fboAllocs} |`);
+    }
+  }
+
+  if (report.recentAnomalyEpisodes?.length) {
+    lines.push('', '## Recent Anomaly Episodes', '',
+      'Each time is relative to episode start. A pop and an anomaly can describe the same event. Ghosting and surface-alias-risk indicate possible artifacts. A lone blank probe cannot confirm a blank screen.', '');
+    for (const ep of report.recentAnomalyEpisodes.slice(0, 10)) {
+      const m = ep.metrics;
+      const observations = ep.anomalies.filter(an => an?.kind);
+      const details = [`${m.skips} skips/${m.frames}f`, `${m.pops} pops`, `${m.anomalyCount} anomaly records`];
+      if (observations.length < m.anomalyCount) details.push(`${observations.length} samples retained`);
+      if (ep.diagnostics?.transportTrim) details.push('partial recording');
+      if (m.blankFrames > 0 && isDeltaBlankEpisode(ep)) details.push(`blankFrames=${m.blankFrames}`);
+      if (cpuPressureCode(ep.diagnostics?.loadContext) === 2) details.push('high CPU pressure');
+      lines.push(`- **#${ep.id}** (${ep.tsIso}) · \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.primaryAction || '-'} · ${ep.device.label} · ${details.join(', ')} → \`${ep.repro.cli}\``);
+      for (const an of observations) lines.push(`  - \`${anomalyBrief(an)}\``);
     }
   }
 
@@ -1892,6 +1969,7 @@ export function buildAgentMarkdown(report) {
   lines.push(
     '',
     '## Query Tips for Agents',
+    `- Find episodes by detector with \`${report.service.endpoints.agentJson}?anomalyKind=visual-stall\``,
     `- Full machine JSON: \`${report.service.endpoints.agentJson}\``,
     `- Filter by device substring: \`${report.service.endpoints.agentJson}?deviceMatch=Pixel&window=24h\``,
     `- Inspect single episode JSON: \`${report.service.endpoints.agentJson.replace('/agent.json', '/api/episodes/<id>')}\``,

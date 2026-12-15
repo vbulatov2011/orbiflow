@@ -659,6 +659,16 @@ function sanitizeGhostGrade(val, ghostMax = 0) {
   return '';
 }
 
+export function sanitizeTransportTrim(raw) {
+  if (!isPlainObject(raw) || raw.v !== 1 || !['request', 'outbox'].includes(raw.reason)) return null;
+  const out = { v: 1, reason: raw.reason };
+  for (const key of ['originalBytes', 'traceDropped', 'swipesDropped', 'anomaliesDropped', 'popsDropped', 'skipsDropped']) {
+    if (!Number.isSafeInteger(raw[key]) || raw[key] < 0 || raw[key] > 100000000) return null;
+    out[key] = raw[key];
+  }
+  return out.originalBytes ? out : null;
+}
+
 // A missing observation must stay distinct from a measured zero. Keep
 // counts for excluded camera steps separate from frame skips.
 export function sanitizePanDrift(raw) {
@@ -981,6 +991,14 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ? round2(clampNum(rawSimPpt, 0, 1000, 0))
     : null;
   const fidGhostRaw = isPlainObject(fidRaw.ghost) ? fidRaw.ghost : {};
+  // Only the window counters describe this episode. Legacy ghost.ghostFrames
+  // is cumulative, and a missing value must remain distinct from zero.
+  const ghostWindow = {};
+  for (const field of ['ghostFrames', 'ghostSamples']) {
+    const value = raw[field] ?? fidRaw[field];
+    if (Number.isSafeInteger(value) && value >= 0) ghostWindow[field] = Math.min(value, 10000000);
+  }
+  if ((raw.ghostLostDetail ?? fidRaw.ghostLostDetail) === true) ghostWindow.ghostLostDetail = true;
   const fidSpatialRaw = isPlainObject(fidRaw.spatial) ? fidRaw.spatial : {};
   const ghostMax = round3(clampNum(
     raw.ghostMax ?? raw.ghost_max ?? fidRaw.ghostMax ?? fidGhostRaw.maxScore ?? 0,
@@ -1085,6 +1103,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     maxDL: round2(clampNum(raw.maxPopDL ?? fidRaw.maxDL ?? 0, 0, 10, 0)),
     maxDHF: round2(clampNum(raw.maxPopDHF ?? fidRaw.maxDHF ?? 0, 0, 10, 0)),
     maxDFine: round2(clampNum(raw.maxPopDFine ?? fidRaw.maxDFine ?? 0, 0, 10, 0)),
+    ...ghostWindow,
     ghostMax,
     ghostGrade,
     ghostStepPx,
@@ -1396,8 +1415,10 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     : null;
 
   const panDrift = sanitizePanDrift(diagRaw.panDrift);
+  const transportTrim = sanitizeTransportTrim(diagRaw.transportTrim);
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
   const cleanDiagnostics = {
+    ...(transportTrim ? { transportTrim } : {}),
     ...(panDrift ? { panDrift } : {}),
     ...(loadContext ? { loadContext } : {}),
     govMode: sanitizeStr(diagRaw.govMode || '', 24),
@@ -1522,7 +1543,8 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const printStr = sanitizeStr(raw.print ?? '', 64);
   const chartStr = sanitizeStr(raw.chart ?? '', 64);
   const modeStr = sanitizeStr(raw.mode ?? raw.fluidMode ?? '', 64);
-  const cleanSwipes = sanitizeSwipes(raw.swipes, cleanTrace, {
+  // A trace excerpt cannot replace measured swipes omitted in transit.
+  const cleanSwipes = sanitizeSwipes(raw.swipes, transportTrim?.swipesDropped ? [] : cleanTrace, {
     ts,
     episode_start_ts: episodeStartTs,
     device_id: deviceId,
@@ -1643,6 +1665,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       trace_json: JSON.stringify(cleanTrace),
       device_json: JSON.stringify(cleanDevice),
       ghost_max: ghostMax,
+      ghost_frames: ghostWindow.ghostFrames ?? 0,
       ghost_grade: ghostGrade,
       ghost_step_px: ghostStepPx,
       ghost_copies: ghostCopies,

@@ -4545,3 +4545,155 @@ test('pointer-motion observations retain report timing without creating replay s
   assert.match(await md(second.id), /0 moves.*camera submission 31 ms/);
   assert.match(await md(mixed.id), /unknown pointer drag on pattern · 1 move over 0 ms/);
 });
+
+test('anomaly bursts keep independent gestures and outbox windows, deduplicating only retries and idle repeats', async () => {
+  const { now, env } = makeTestEnv();
+  const worker = createWorkerHandler({ now: () => now, burstDedupeMs: 45000 });
+  const post = async episodes => (await callApi(worker, env, '/api/ingest',
+    { method: 'POST', body: JSON.stringify({ episodes }) })).json();
+  const base = { ts: now - 5000, deviceId: 'display', sessionId: 'tab', app: 'orbiflow', buildId: 'abcdef0',
+    sig: '*732', print: 'jets', chart: 'disc', frames: 90, reason: 'burst', skips: 0,
+    anomalies: [{ kind: 'pan-drift', source: 'wheel', driftPx: 3 }] };
+  const gesture = { ...base, actions: ['wheel'], primaryAction: 'wheel' };
+  const seals = [{ ...gesture, sealId: 'tab_a' }, { ...gesture, sealId: 'tab_b' },
+    { ...gesture, ts: now - 3000, sealId: 'tab_c', anomalies: [{ ...base.anomalies[0], driftPx: 19 }] },
+    { ...gesture, deviceId: 'other', sealId: 'tab_b' }];
+  const batch = await post([...seals, seals[0]]);
+  assert.equal(batch.inserted, 4);
+  assert.equal(batch.deduplicated, 1);
+  // '_' in a seal must be matched literally even if a lookalike is in the database.
+  assert.equal((await post([{ ...gesture, sealId: 'tabXa' }])).inserted, 1);
+  assert.equal((await post([{ ...gesture, sealId: 'tab%' }])).inserted, 1);
+  assert.equal((await post(seals)).deduplicated, 4);
+  assert.equal((await post([gesture, { ...gesture, ts: now }])).inserted, 2);
+  const stale = { ...base, anomalies: [{ kind: 'viewport-clip', pane: 'cut', edge: 'right', offsetPx: 8 }] };
+  const legacy = [stale, { ...stale, ts: now - 61000 }, { ...stale, app: 'cut' }, { ...stale, buildId: 'abcdef1' },
+    { ...stale, anomalies: [{ ...stale.anomalies[0], offsetPx: 50 }] }, { ...stale, zoom: 2 }];
+  assert.equal((await post(legacy)).inserted, legacy.length);
+});
+
+test('a failed write cannot claim a burst that the browser will retry', async () => {
+  const { DB, now, env } = makeTestEnv();
+  const worker = createWorkerHandler({ now: () => now, burstDedupeMs: 45000 });
+  const post = async env => callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({
+    ts: now, deviceId: 'device', sessionId: 'tab', reason: 'burst', frames: 20, skips: 0,
+    anomalies: [{ kind: 'surface-faceting', handleErrorPx: 4 }],
+  }) });
+  assert.equal((await post({ DB: { ...DB, async batch() { throw new Error('temporary failure'); } } })).status, 500);
+  assert.equal((await (await post(env)).json()).inserted, 1);
+  assert.equal((await (await post(env)).json()).deduplicated, 1);
+});
+
+test('window ghost counts and lost detail round trip, including sampled zero and absent legacy readings', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const cases = [{ ghostFrames: 3, ghostSamples: 10, ghostLostDetail: true }, { ghostFrames: 0, ghostSamples: 8 },
+    {}, { ghostFrames: 1, ghostSamples: 2 }, { ghostFrames: 0, ghostSamples: 0 }];
+  const episodes = cases.map((fields, i) => ({
+    ts: now - i, deviceId: 'test', frames: 20, skips: 0,
+    ...(i >= 3 ? { fidelity: fields } : fields),
+  }));
+  episodes.push({ deviceId: 'test', frames: 20, skips: 0,
+    ghostFrames: 'unknown', ghostSamples: null, ghostLostDetail: 'yes', fidelity: { ghost: { ghostFrames: 99 } } });
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  assert.equal(ids.length, 6);
+  const { episodes: stored } = await (await callApi(worker, env, '/api/export?format=json')).json();
+  for (const [i, id] of ids.entries()) {
+    const detail = await (await callApi(worker, env, '/api/episodes/' + id)).json();
+    for (const ep of [detail, stored.find(e => e.id === id)]) {
+      for (const key of ['ghostFrames', 'ghostSamples', 'ghostLostDetail']) {
+        assert.equal(ep.fidelity[key], cases[i]?.[key], key + ' in row ' + i);
+      }
+    }
+  }
+});
+
+test('hidden and pagehide zero-draw windows carrying a blank probe or ghost evidence are not empty', async () => {
+  const { worker, now, env } = makeTestEnv();
+  const episodes = ['hidden', 'pagehide'].flatMap(reason =>
+    [{ blankFrames: 1, blankFramesMode: 'window-delta' }, { ghostFrames: 1, ghostSamples: 2 }, {}]
+      .map(fields => ({ ts: now, reason, deviceId: 'display', frames: 0, skips: 0, ...fields })));
+  const result = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  assert.equal(result.inserted, 4);
+  assert.equal(result.droppedEmpty, 2);
+});
+
+test('detector queries select exact episodes in list, summaries, agent briefs and export, even from cache', async () => {
+  const { now, env } = makeTestEnv();
+  const worker = createWorkerHandler({ now: () => now, cacheTtlMs: 15000 });
+  const read = async path => {
+    const res = await callApi(worker, env, path);
+    assert.equal(res.status, 200, path + ' ' + (res.ok ? '' : await res.text()));
+    return res.json();
+  };
+  const kinds = ['visual-stall', 'viewport-clip', 'local-figure-pop', 'surface-faceting', 'surface-alias-risk',
+    'disc-rim-gap', 'pan-drift', 'cut-band-jagged', 'feature-label-jump', 'zoom-cadence-jerk'];
+  const base = { deviceId: 'screen', app: 'orbiflow', sig: '*732', chart: 'disc', print: 'scrolls',
+    frames: 100, primaryAction: 'wheel', actions: ['wheel'] };
+  const episodes = kinds.map((kind, i) => ({
+    ...base, ts: now - 10000 - i, skips: i === 0 ? 1 : 0, anomalies: [{ kind }, { kind }, { kind: 'also-observed' }],
+  }));
+  episodes.push({ ...base, ts: now - 100, skips: 7, anomalies: [{ kind: 'pan-drift-extra', reason: 'pan-drift' }] });
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  assert.equal(ids.length, episodes.length);
+  for (const [i, kind] of kinds.entries()) {
+    const q = '?app=orbiflow&anomalyKind=' + kind;
+    const compact = await read('/api/episodes' + q + '&compact=1');
+    assert.equal(compact.total, 1, kind);
+    assert.equal(compact.episodes[0].id, ids[i]);
+    assert.equal(compact.episodes[0].anomalies.length, 3);
+    const sum = await read('/api/summary' + q);
+    assert.equal(sum.kpis.totalEpisodes, 1);
+    assert.equal(sum.byCombo[0].anomalyKinds[kind], 2);
+    assert.equal(sum.kpis.anomalyKinds['also-observed'], 1);
+    assert.equal(sum.timeline.reduce((s, t) => s + t.episodes, 0), 1);
+    const agent = await read('/agent.json' + q);
+    assert.equal(agent.kpis.totalEpisodes, 1);
+    assert.deepEqual(agent.recentAnomalyEpisodes.map(e => e.id), [ids[i]]);
+    const brief = await (await callApi(worker, env, '/agent.md' + q)).text();
+    assert.match(brief, /## Recent Anomaly Episodes/);
+    const section = brief.split('## Recent Anomaly Episodes')[1].split('\n## ')[0];
+    assert.ok(section.includes('#' + ids[i]) && section.includes(kind), kind);
+    const out = await read('/api/export' + q + '&format=json');
+    assert.equal(out.filters.anomalyKind, kind);
+    assert.deepEqual(out.episodes.map(e => e.id), [ids[i]]);
+  }
+  for (const condition of ['PAN-DRIFT', 'drift', 'pan', 'pan-drift&app=cut', 'pan-drift&device=other',
+    'pan-drift&onlySkips=1', 'pan-drift&bucketFrom=' + (now - 500), 'pan-drift%27%20OR%201=1--']) {
+    assert.equal((await read('/api/episodes?anomalyKind=' + condition)).total, 0, condition);
+  }
+  assert.equal((await read('/api/episodes?anomalyKind=visual-stall&device=screen&onlySkips=1')).total, 1);
+});
+
+test('limited recordings keep original totals and mark partial evidence without inventing swipe rows', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const marker = { v: 1, reason: 'outbox', originalBytes: 78124, traceDropped: 2, swipesDropped: 4,
+    anomaliesDropped: 3, popsDropped: 0, skipsDropped: 0 };
+  const episodes = [marker, { ...marker, reason: 'request' }, { ...marker, v: 2 }, { ...marker, traceDropped: -1 }]
+    .map((trim, i) => ({
+      ts: now - i, deviceId: 'display', app: 'orbiflow', frames: 80, skips: 0, anomalyCount: 4,
+      anomalies: [{ kind: 'viewport-clip', edge: 'right' }],
+      trace: [{ op: 'drag', x0: 0.2, x1: 0.6, y0: 0.3, y1: 0.5, dt: 224, ptr: 'touch', target: 'pattern' }],
+      diagnostics: { transportTrim: { ...trim, extra: 'omit' } },
+    }));
+  const result = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  assert.equal(result.inserted, 4);
+  assert.equal(result.swipesInserted, 2, 'only legacy fallback rows can be backfilled');
+  const compact = await (await callApi(worker, env, '/api/episodes?compact=1')).json();
+  for (const [i, id] of result.ids.entries()) {
+    const detail = await (await callApi(worker, env, '/api/episodes/' + id)).json();
+    const expected = i < 2 ? { ...marker, reason: i ? 'request' : 'outbox' } : undefined;
+    assert.deepEqual(detail.diagnostics.transportTrim, expected);
+    assert.equal(detail.anomalyCount, 4);
+    assert.deepEqual(compact.episodes.find(e => e.id === id).transportTrim, expected);
+    const md = await (await callApi(worker, env, '/api/episodes/' + id + '?format=md')).text();
+    assert.equal(md.includes('Partial recording'), !!expected);
+  }
+});

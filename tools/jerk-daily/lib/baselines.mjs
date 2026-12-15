@@ -285,6 +285,31 @@ function barWords(x) {
 const LIFECYCLE_NEAR_MS = 90_000;
 const ONGOING_ACTS = new Set(['scroll', 'rotate', 'play', 'zoom', 'draw', 'pointer', 'drag', 'wheel']);
 
+// Camera holds are measured during Play alone. The broader cadence
+// detector also runs during a coast or slider movement. An episode may
+// contain several of those modes, plus ordinary hand motion.
+const motionByGesture = {
+  play: ['play'], zoom: ['zoom'], wheel: ['wheel'], drag: ['drag'],
+  scroll: ['drag', 'wheel', 'coast'], rotate: ['turn', 'drag'],
+  pointer: ['drag', 'wheel', 'turn'], twist: ['slide'],
+};
+const fixedMode = {
+  'visual-stall': 'play', 'wheel-jerk-pop': 'wheel',
+  'wheel-cadence-jerk': 'wheel', 'zoom-cadence-jerk': 'zoom', 'drag-cadence-jerk': 'drag',
+};
+
+// Return a count for a pop histogram as well as a yes/no for anomalies.
+// Without a named action keep all detections, including old untagged ones.
+export function matchingMotionCount(e, kind, actHint, count = 1) {
+  if (!actHint) return count;
+  const allowed = motionByGesture[actHint] || [];
+  if (fixedMode[kind]) return allowed.includes(fixedMode[kind]) ? count : 0;
+  if (kind !== 'motion-cadence-jerk' && kind !== 'cadence-jerk-pop') return count;
+  const modes = e.motionModes?.[kind];
+  if (!modes) return 0;
+  return Math.min(count, modes.filter(m => allowed.includes(m)).length);
+}
+
 export function caughtJerk(episodesInWindow, devKey, baselines, {
   slow = false, config = null, viewParts = null, noteTs = null, symptoms = null, actHint = null,
 } = {}) {
@@ -308,11 +333,7 @@ export function caughtJerk(episodesInWindow, devKey, baselines, {
     const out = [];
     for (const k of raw) {
       if (!JERK_ANOMALIES.has(k) && !STALL_ANOMALIES.has(k)) continue;
-      // Play can share an episode with a hand gesture. A cadence error
-      // specific to that gesture does not establish a hitch in Play.
-      if (actHint === 'play' && /^(?:wheel|drag|zoom)-cadence-jerk$/.test(k)) continue;
-      if ((actHint === 'drag' || actHint === 'wheel') &&
-          /^(?:wheel|drag|zoom)-cadence-jerk$/.test(k) && !k.startsWith(actHint + '-')) continue;
+      if (!matchingMotionCount(e, k, actHint)) continue;
       if (LIFECYCLE_JERK_ANOMALIES.has(k) && hasNoteTs && !startupNote) {
         // When the note names a view and no episode matched that view, do not blame a lifecycle hitch on another view.
         if (hasView && epViewMatch(e, viewParts) === 0) continue;

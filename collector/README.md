@@ -43,6 +43,23 @@ decision of the same day (*"The API should keep addresses and locations"*).
 - `DELETE /api/episodes?confirm=1` — delete all or filtered (`id`, `device`, `deviceName`, `beforeTs`) episodes and prune orphaned devices; takes the key (below)
 
 
+## Find a detector event
+
+Choose **Detector** on the dashboard or append `anomalyKind=viewport-clip` to an episode,
+summary, export or agent query. Matching is exact. Each episode appears once, with all
+its other events intact. The count for a kind covers retained samples. Total events
+can exceed the number of samples. The agent brief gives up to ten recent examples
+even when they have zero skips. `pan-drift` measures camera error. `surface-alias-risk`
+is a warning about sampling. Neither proves what a viewer saw.
+
+A sealed episode is retried under its device, timestamp and exact seal ID.
+Distinct seals are kept even when alerts match. Only legacy idle bursts with the same
+measurements inside 45 seconds can coalesce. The 45 seconds applies to capture and receipt.
+When `diagnostics.transportTrim` is present, the report exceeded a delivery or persistence
+limit. The original counters remain valid but a replay may be partial. Full JSON carries
+the episode's `fidelity.ghostFrames`, `ghostSamples` and any `ghostLostDetail` flag.
+Zero samples or lost detail cannot establish a clean interval.
+
 ## During use
 
 The dashboard and the agent brief lead with `kpis.interaction`. The existing totals and tables keep every

@@ -12185,3 +12185,31 @@ the Jets', "Checked on the page that goes out").
 - **11 (not tried):** Physical iPad (M4) pinch-zoom and Safari not measured yet (Chromium at iPad size verified).
 
 **Waiting for his look.** [M4 iPad Chrome, 3333 Scrolls UHP z=19.26](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&chart=uhp&print=scrolls&marks=0&v=0_2.2701295372_0.5143130632_1.5602250728&z=19.26&rate=16).
+
+## Mon 14 Dec 2026, typed follow-up — keeping the evidence through delivery and review (Hub #134)
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+The original ask and linked cases are under “make the visual faults reach the tracker” above. This pass covers
+loss after the page records a fault. A local batch of four distinct sealed episodes and one retry stored just
+one row before the change. The collector now keeps four, discards the retry, and waits for a successful
+database write before suppressing an identical legacy idle burst. Short hidden reports with blank probes or
+ghosts survive. A single probe remains evidence, without confirming a blank screen.
+
+The [tracker](https://fn-telemetry.mathornament.workers.dev/) can select an exact detector. Its counts
+include other alerts in each matching episode. Agent briefs identify recent examples even at zero skips.
+The [daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily) reads per-window ghost counts,
+keeps missing samples out of rates, matches copies to the print, and distinguishes Play stalls from gesture
+problems. Settled clip alerts can answer layout notes after the last frame. They cannot answer timing notes.
+
+- **0.** Repeated, distinct, delayed and failed deliveries were exercised across builds, apps, gestures and views.
+- **1.** Ten visual detector queries were checked against compact rows, summaries, exports and both agent briefs.
+- **6.** Chromium used the detector dropdown, links, more detectors, an empty result and reset.
+- **8.** The dashboard request count stayed fixed. The brief reuses the detector scan to select ten recent IDs.
+- **9.** Inspected the detector list and counts at the Pixel 9 and laptop widths in Chromium.
+- **10.** Four failing loss cases now pass. Mixed activity and a clip on the wrong edge have negative controls.
+- **11.** Old episodes cannot recover missing data. No new physical iPad, Pixel or Safari trial in this pass.
+  The changed daily reader requires renewed device-job approval. No device job was run.
+
+**Waiting for his look.** [Detector events](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&anomalyKind=viewport-clip)
+on the M5 and [the daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily) for his devices.

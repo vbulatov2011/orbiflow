@@ -414,3 +414,117 @@ test('only motion on the matching disc can answer a rim gap complaint', () => {
   assert.equal(join(text, [seen], { visualBaselines: base }).caught, 'yes');
   assert.equal(join(text, [hit(1, { print: 'jets' })], { visualBaselines: base }).caught, 'no');
 });
+
+test('both walk audits report missing or gained copies to the figure and pop families', () => {
+  const visualBaselines0 = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  for (const print of ['clocks', 'scrolls']) {
+    const kind = print + '-copies';
+    const e = ep(1, { print, popEvents: [{ kind, copies: 2, px: 23 }], pops: 1 });
+    const counts = visualBaselines([e], cfg)[e.devKey].families;
+    for (const family of ['figure', 'pops', 'any']) assert.equal(counts[family].p75, 1);
+    for (const complaint of ['The ' + print + ' keep disappearing.', 'The picture pops.']) {
+      const n = join(complaint, [e], { visualBaselines: visualBaselines0 });
+      assert.equal(n.caught, 'yes', n.why);
+      assert.ok(n.why.includes(kind));
+    }
+    const other = print === 'clocks' ? 'scrolls' : 'clocks';
+    assert.equal(join('The ' + other + ' keep disappearing.', [e], { visualBaselines: visualBaselines0 }).caught, 'no');
+    const switched = { ...e, print: other };
+    assert.equal(join('The ' + other + ' keep disappearing.', [switched], { visualBaselines: visualBaselines0 }).caught, 'no');
+    assert.equal(join('In the half plane the ' + print + ' keep disappearing.', [e], { visualBaselines: visualBaselines0 }).caught, 'no');
+    for (const complaint of ['The image is clipped.', 'Names of features jump when scrolling.']) {
+      assert.equal(join(complaint, [e], { visualBaselines: visualBaselines0 }).caught, 'no');
+    }
+  }
+});
+
+test('a settled viewport alert counts without a new frame on the same view, pane and edge', () => {
+  const base = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  const view = { sig: '∞*∞', chart: 'uhp', mode: 'pattern', sess: 'test-window' };
+  const moving = ep(1, { ...view, primaryAction: 'wheel', ts: ts - 2000 });
+  for (const edge of ['bottom', 'left', 'top', 'right']) {
+    const event = { kind: 'viewport-clip', edge, pane: 'pattern', offsetPx: 26, source: 'canvas', extra: 'discard' };
+    const settled = ep(2, { ...view, frames: 0, primaryAction: 'ambient', anomalies: [event] });
+    const complaint = 'Scrolling in infinity star infinity half plane the ' + edge + ' part is cut off.';
+    const report = list => join(complaint, list, { visualBaselines: base });
+    assert.deepEqual(settled.viewportClips, [{ edge, pane: 'pattern', offsetPx: 26 }]);
+    assert.deepEqual(slim(settled, cfg).viewportClips, settled.viewportClips);
+    const hit = report([moving, settled]);
+    assert.equal(hit.caught, 'yes', hit.why);
+    assert.ok(hit.evidenceEpisodes.includes(2));
+    const still = report([settled]);
+    assert.equal(still.caught, 'yes');
+    assert.doesNotMatch(still.why, /no episode he was there for/);
+    const history = visualBaselines([settled], cfg)[settled.devKey];
+    assert.equal(history.families.clip.p75, 1);
+    assert.equal(history.families.ghost.n, 0);
+    assert.equal(history.bar.n, 0);
+    const opposite = { ...event, edge: edge === 'left' ? 'right' : 'left' };
+    const two = ep(4, { ...view, frames: 0, popEvents: [event, opposite], anomalies: [event, opposite] });
+    assert.match(report([moving, two]).why, /viewport-clip ×1/);
+    assert.equal(two.popKinds['viewport-clip'], 2);
+    assert.equal(join('The image is clipped at the ' + edge + '.', [moving, { ...settled, viewportClips: [opposite] }]).caught, 'no');
+    assert.equal(report([moving, { ...settled, frames: 100 }]).caught, 'yes');
+    for (const different of [{ sess: 'another-window' }, { sig: '∞∞' }, { chart: 'disc' }, { build: 'badab01' },
+      { attended: false }, { hidden: true }, { sleep: true },
+      { viewportClips: [{ pane: 'surface', edge }] },
+      { viewportClips: [{ pane: 'pattern', edge: edge === 'left' ? 'right' : 'left' }] }]) {
+      assert.equal(report([moving, { ...settled, ...different }]).caught, 'no', JSON.stringify(different));
+    }
+    for (const change of [{ hidden: true }, { sleep: true }, { attended: false }, { focused: false },
+      { reason: 'hidden' }, { reason: 'pagehide' }, { reason: 'idle-sleep' }]) {
+      assert.equal(report([{ ...settled, ...change }]).caught, 'no-telemetry', JSON.stringify(change));
+    }
+    assert.equal(report([{ ...settled, sig: '∞∞' }]).caught, 'no-telemetry');
+    assert.equal(report([{ ...settled, chart: 'disc' }]).caught, 'no-telemetry');
+    const lonePop = ep(3, { ...view, frames: 0, popEvents: [event] });
+    assert.equal(report([moving, lonePop]).caught, 'yes');
+  }
+});
+
+test('settled clips are layout evidence only, even beside slow motion and other active windows', () => {
+  const base = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  const view = { sig: '∞*∞', chart: 'uhp', mode: 'pattern', sess: 'same-window' };
+  const wheel = ep(1, { ...view, primaryAction: 'wheel', ts: ts - 2000 });
+  const event = { kind: 'viewport-clip', edge: 'bottom', pane: 'pattern', offsetPx: 18 };
+  const alert = ep(2, { ...view, frames: 0, primaryAction: 'ambient', anomalies: [event], stallCount: 3 });
+  const unrelated = ep(3, { sig: '*732', deviceLabel: ipad, chart: 'disc', anomalies: [event] });
+  const text = 'Scrolling is quite slow in infinity star infinity half plane and the bottom is cut off.';
+  const report = eps => join(text, eps, { visualBaselines: base });
+  for (const group of [[wheel, alert], [alert], [unrelated, alert], [wheel, { ...alert, frames: 120 }]]) {
+    const read = report(group);
+    assert.equal(read.caught, 'partly', read.why);
+    assert.match(read.why, /viewport-clip/);
+    assert.doesNotMatch(read.why, /3 stalls/);
+    assert.ok(!read.evidenceEpisodes.includes(3));
+  }
+  const attended = { ...alert, focused: false, framed: true };
+  assert.equal(report([attended]).caught, 'partly');
+  assert.equal(report([{ ...wheel, min1sFps: 42 }, alert]).caught, 'yes');
+});
+
+test('mixed motion keeps camera holds and cadence on the gesture that produced them', () => {
+  const base = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  const mixed = extra => ep(1, { primaryAction: 'play', actions: ['play', 'wheel', 'drag', 'turn', 'zoom'], ...extra });
+  const report = (words, e) => join(words, [e], { visualBaselines: base });
+  const play = mixed({ anomalies: [{ kind: 'visual-stall', mode: 'play' }] });
+  for (const words of ['It jumps during Play.', 'Play stutters.', 'It jumps on screen.']) {
+    assert.equal(report(words, play).caught, 'yes', words);
+  }
+  for (const words of ['It jumps while I scroll.', 'It stutters while rotating.', 'It stutters when I zoom.']) {
+    assert.equal(report(words, play).caught, 'no', words);
+    assert.equal(report(words, mixed({ anom: ['visual-stall'] })).caught, 'no', words);
+  }
+  const cadence = mode => ({ kind: 'motion-cadence-jerk', mode });
+  const coast = mixed({ anomalies: [cadence('coast'), cadence('slide')] });
+  assert.equal(report('Play stutters.', coast).caught, 'no');
+  assert.equal(report('Scrolling stutters.', coast).caught, 'yes');
+  assert.equal(report('Play stutters.', mixed({ anomalies: [cadence('play'), cadence('coast')] })).caught, 'yes');
+  assert.deepEqual(slim(coast, cfg).motionModes, { 'motion-cadence-jerk': ['coast', 'slide'] });
+  const pop = mode => ({ kind: 'cadence-jerk-pop', mode });
+  const coastOnly = mixed({ popEvents: [pop('coast')] });
+  assert.equal(report('It jumps during Play.', coastOnly).caught, 'no');
+  const both = mixed({ popEvents: [pop('play'), pop('coast')] });
+  assert.match(report('It jumps during Play.', both).why, /cadence-jerk-pop ×1/);
+  assert.equal(both.popKinds['cadence-jerk-pop'], 2, 'the raw count stays intact');
+});
