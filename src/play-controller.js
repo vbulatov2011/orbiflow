@@ -1561,6 +1561,7 @@ export function createPlayController(deps) {
     const curAt = encode(m);
     const disc = deps.getDisc();
     const chartKind = deps.getChartKind();
+    const isUhp = chartKind === 'uhp';
     const uhpAngle = deps.getUhpAngle();
     const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 100) : 1000 / 60;
     const STEER_TAU = 65;
@@ -1575,7 +1576,7 @@ export function createPlayController(deps) {
       // Globe/Stereo/Projdisc/Lambert/Peirce, and Flat/Frieze charts, while preserving Mon 7 Dec keeping for zooms,
       // tiny pre-pinch slides, held positioning drags, and turns.
       if (swInfo && swInfo.steering && swInfo.dir && swInfo.seq !== q.handledSwipeSeq) {
-        if (m.kind === 'H' && chartKind !== 'uhp' && !q.lead && q.resync && q.why === 'hand') {
+        if (m.kind === 'H' && !isUhp && !q.lead && q.resync && q.why === 'hand') {
           q.steered = true;
           q.swipeSeq = swInfo.seq;
           q.swipeDir = swInfo.dir.slice();
@@ -1611,7 +1612,7 @@ export function createPlayController(deps) {
       }
       // While a hyperbolic steering swipe or coast is still moving, smoothly turn q.F into swipeDir so Play moves
       // with the hand rather than fighting it or reverting during the 0.3 s filter drain.
-      if (m.kind === 'H' && chartKind !== 'uhp' && q.resync && q.steered && q.swipeDir && ((disc && disc.hasHand()) || (disc && disc.moving()))) {
+      if (m.kind === 'H' && !isUhp && q.resync && q.steered && q.swipeDir && ((disc && disc.hasHand()) || (disc && disc.moving()))) {
         const fl = q.F ? flowAt(q.F, q.Fi || inv(q.F)) : q.swipeDir;
         const a0 = Math.atan2(fl[1], fl[0]), a1 = Math.atan2(q.swipeDir[1], q.swipeDir[0]);
         const da = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
@@ -1629,7 +1630,7 @@ export function createPlayController(deps) {
         const prevDirDeg = why === 'hand' ? computePlayDirDeg(q, m.kind) : null;
         if (why === 'hand' || why === 'descent') {
           finishMotion(q);
-          watchMotion(q, why, chartKind === 'uhp' ? uhpAngle : 0, q.motion.last());
+          watchMotion(q, why, isUhp ? uhpAngle : 0, q.motion.last());
         }
         q.why = null;
         q.blend = null;
@@ -1638,7 +1639,7 @@ export function createPlayController(deps) {
         // anew, from nothing. In the disc and in Klein's disc it now stays on the line it was on, which rode along
         // with the picture (ride), unless the hand carried that line far from the middle and it slipped (play-keep.js),
         // or the hand gave a deliberate steering swipe (n-1214-155443).
-        const flat = m.kind === 'H' && chartKind !== 'uhp';
+        const flat = m.kind === 'H' && !isUhp;
         const steeredDir = flat && why === 'hand' && q.steered && q.swipeDir ? q.swipeDir : null;
         if (steeredDir) q.handledSwipeSeq = q.swipeSeq;
         q.steered = false;
@@ -1674,7 +1675,7 @@ export function createPlayController(deps) {
           // (a line chosen anew goes the way the picture was going; one the path has just turned about goes as the
           // path says. In the half-plane the lead heads a closed line upward, and an open
           // descent must come down the cusp even if the picture had been heading up it)
-          if (why !== 'path' && chartKind !== 'uhp') line = inSenseOf(line, q.F);
+          if (why !== 'path' && !isUhp) line = inSenseOf(line, q.F);
           const cand = kept ? { F: kept.F, Fi: kept.Fi, len: q.len } : line;
           if (flat && !q.lead && cusped(m.st) && cand && cand.F) {
             const dNow = cuspDepth(m);
@@ -1711,7 +1712,7 @@ export function createPlayController(deps) {
           }
         }
         // Principle 10 (n-1214-155443): count post-hand heading turns and post-swipe contradictions.
-        if (why === 'hand' && chartKind !== 'uhp') {
+        if (why === 'hand' && !isUhp) {
           const nextDirDeg = q.blend
             ? computePlayDirDeg({ kind: 'go', F: q.blend.F1, Fi: q.blend.F1i }, m.kind)
             : computePlayDirDeg(q, m.kind);
@@ -1810,7 +1811,7 @@ export function createPlayController(deps) {
       }
       const by = Math.min((q.v * stride) / 1000, q.until - q.done);
       if (!(by > 0)) { stopPlay(); return false; }
-      if (m.kind === 'H' && chartKind !== 'uhp' && !q.blend && q.F && cusped(m.st)) {
+      if (m.kind === 'H' && !isUhp && !q.blend && q.F && cusped(m.st)) {
         const dNow = cuspDepth(m);
         if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45) {
           if (dNow > PLAY.CUSP_AVOID_DEPTH || !(q._probeSkip > 0)) {
@@ -1852,7 +1853,7 @@ export function createPlayController(deps) {
             }
           }
           if (!recovered) {
-            const freshLine = (chartKind === 'uhp' && cusped(m.st) && uhpHighCuspLine(m, uhpAngle, true)) || lineNow();
+            const freshLine = (isUhp && cusped(m.st) && uhpHighCuspLine(m, uhpAngle, true)) || lineNow();
             if (freshLine && freshLine.F) {
               q.F = freshLine.F; q.Fi = freshLine.Fi; q.len = freshLine.len; q.lap = null;
               if (playStep(q, by * 0.5)) { recovered = true; lapFrom(q); }
