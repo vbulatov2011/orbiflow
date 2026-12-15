@@ -111,6 +111,18 @@ export function createPageMeter(deps) {
   let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
   let qualityNow = null;
   const qualityName = (q = qualityNow) => (q && QUALITY_NAMES[q.tier] ? QUALITY_NAMES[q.tier] : '');
+  let tcReading = '';
+
+  function setTcDiscrepancy(report) {
+    const error = report?.error;
+    const next = report?.warming ? '…'
+      : Number.isFinite(error) && error >= 0 && error <= 255 ? error.toFixed(1) : '';
+    if (next === tcReading) return;
+    const changedState = !next || !tcReading || next === '…' || tcReading === '…';
+    tcReading = next;
+    metaDirty = true;
+    if (fpsCtx && !toplineOff) schedulePaintLatency(changedState || !loop.isActive());
+  }
 
   const syncCfg = parseSyncConfig(typeof location !== 'undefined' ? location.search : '', typeof location !== 'undefined' ? location.hash : '');
   let syncProbeOn = syncCfg.probe || (SYNC_ANDROID && !syncCfg.noprobe);      // (the browser is asked when each frame was shown)
@@ -896,8 +908,8 @@ export function createPageMeter(deps) {
       pops, popTone, grade, gradeTone,
       ghostFrames: fm.ghostFrames, ghost, ghostTone,
       ghostGrade: fm.ghostGrade, ghostScore: fm.ghostScore, ghostMax: fm.ghostMax, lastGhostAt: fm.lastGhostAt,
-      quality, qualityTone,
-      text: `${fps} fps · ${hz} Hz · ${skips}${scope}${sm.skips && sm.screens ? `, ${sm.screens}` : ''} · ${pops} · ${grade}${ghost ? ` · ${ghost}` : ''}${quality ? ` · ${QUALITY_MARKS[quality] || quality}` : ''}`,
+      quality, qualityTone, tcReading,
+      text: `${fps} fps · ${hz} Hz · ${skips}${scope}${sm.skips && sm.screens ? `, ${sm.screens}` : ''} · ${pops} · ${grade}${ghost ? ` · ${ghost}` : ''}${tcReading ? ` · TC ${tcReading}` : ''}${quality ? ` · ${QUALITY_MARKS[quality] || quality}` : ''}`,
     };
   }
 
@@ -908,7 +920,7 @@ export function createPageMeter(deps) {
     let f = meterFace(performance.now());
     if (as) f = { ...f, ...as, sm: { ...f.sm, ...(as.sm || {}) } };
     const sm = f.sm;
-    const key = `${f.fps}|${f.fpsTone}|${f.hz}|${f.hzTone}|${f.skips}|${f.scope}|${f.skipTone}|${f.screens}|${f.pops}|${f.popTone}|${f.grade}|${f.gradeTone}|${f.ghost || ''}|${f.ghostTone || ''}|${f.quality}|${deps.isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${as ? '' : meterMinPx}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
+    const key = `${f.fps}|${f.fpsTone}|${f.hz}|${f.hzTone}|${f.skips}|${f.scope}|${f.skipTone}|${f.screens}|${f.pops}|${f.popTone}|${f.grade}|${f.gradeTone}|${f.ghost || ''}|${f.ghostTone || ''}|${f.tcReading}|${f.quality}|${deps.isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${as ? '' : meterMinPx}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
     // An early update for one loss mustn't postpone the next regular
     // refresh if more losses follow on a busy screen.
     if (!isolatedSkip || now - lastMeterRefresh >= METER_INTERVAL_MS) lastMeterRefresh = now;
@@ -953,6 +965,8 @@ export function createPageMeter(deps) {
         if (ghostParts[1]) list.push([separator, 0, mu], [ghostParts[0], 1, ghostPaint, digits], [ghostParts[1], 1, ghostPaint]);
         else list.push([separator, 0, mu], [f.ghost, 0, ghostPaint]);
       }
+      // Keep the same room for the first comparison and for values up to 255.0.
+      if (f.tcReading) list.push([separator, 0, mu], ['TC ', 0, mu], [f.tcReading, 1, f.tcReading === '…' ? mu : meterPal.ink, 5]);
       if (f.quality) list.push([separator, 0, mu], [QUALITY_MARKS[f.quality] || f.quality, 1, meterPal[f.qualityTone]]);
       return list;
     };
@@ -1032,7 +1046,10 @@ export function createPageMeter(deps) {
   function syncLatencyMeta() {
     if (!fpsBtn) return;
     const st = latencyMeter.stats(), synced = syncStats();
-    const syncTxt = syncTitle(synced, { ahead: framesAhead() }) + qualityNote() + ' ' + fidelityTitle(fidelity.get());
+    const tcNote = !tcReading ? '' : tcReading === '…'
+      ? ' Time + Color (TC) is waiting for comparable samples at the requested time shifts.'
+      : ` Time + Color (TC) discrepancy is about ${tcReading} on a 0–255 scale. It estimates the mean absolute difference in compressed dye RGB after the expected time and color shifts. Lower means closer.`;
+    const syncTxt = syncTitle(synced, { ahead: framesAhead() }) + qualityNote() + tcNote + ' ' + fidelityTitle(fidelity.get());
     // (the Hertz in the line: the screen's rate by the frame clock, and how the page's pacer stands to it)
     const scr = screenHz();
     const scopeNote = pageTimingOnly(synced)
@@ -1290,6 +1307,7 @@ export function createPageMeter(deps) {
     schedulePaintLatency,
     sizeLatencyCanvas,
     screenHz,
+    setTcDiscrepancy,
     meterFace,
     paintLatency,
     qualityNote,

@@ -1,7 +1,7 @@
 // stats-reports.js — summary aggregation, CSV/Markdown exports, and AI agent reports.
 
 import { cpuPressureCode } from './load-context.js';
-import { JET_MOTION_FIELDS, jetMotionSummary } from './jet-motion.js';
+import { JET_MOTION_FIELDS, TC_INK_FIELDS, jetMotionSummary } from './jet-motion.js';
 import { interactionFromEpisodes } from './interaction.js';
 import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown } from './skip-breakdown.js';
 import { GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3, sanitizeGeneratorMarks } from './stats-ingest.js';
@@ -1142,6 +1142,7 @@ export function episodesToCsv(episodes) {
     'intervalP95Ms', 'intervalWorstMs', 'shownLatencyMs', 'maxShownLateMs', 'startUrlHash',
     'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount', ...loadKeys,
     ...JET_MOTION_FIELDS.map(k => 'jetMotion.' + k),
+    ...TC_INK_FIELDS.map(k => 'jetMotion.tcInk.' + k),
     ...GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k), 'producer', 'clientIp', 'clientLocation',
   ];
   const lines = [headers.join(',')];
@@ -1214,6 +1215,7 @@ export function episodesToCsv(episodes) {
       ep.anomalyCount ?? 0,
       ...loadKeys.map(key => ep.loadContext?.[key] ?? ''),
       ...JET_MOTION_FIELDS.map(k => ep.jetMotion?.[k] ?? ''),
+      ...TC_INK_FIELDS.map(k => ep.jetMotion?.tcInk?.[k] ?? ''),
       ...GENERATOR_MARK_FIELDS.map(k => (ep.generatorMarks ?? ep.fidelity?.generatorMarks)?.[k] ?? ''),
       ep.producer || '',
       ep.clientIp || '',

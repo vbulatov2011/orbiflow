@@ -3455,6 +3455,24 @@
       return Number.isFinite(x) ? (x > 0 ? '+' : '') + x : '?';
     }
 
+    function renderTcInk(ink) {
+      if (!ink) return '';
+      const { samples, pairs, moving, delayed, error, peak, maxLag } = ink;
+      const valid = n => Number.isFinite(n) && n >= 0 && n <= 255;
+      if (![samples, pairs, moving, delayed].every(n => Number.isSafeInteger(n) && n >= 0)
+          || !samples || pairs < samples || moving > pairs || delayed > pairs || !valid(error) || !valid(peak)) return '';
+      const subset = (label, n, mean) => n
+        ? `${label} · ${valid(mean) ? esc(mean) : 'unknown'} (${fmtNum(n)} pair${n === 1 ? '' : 's'})` : '';
+      const lag = Number.isFinite(maxLag) && maxLag > 0 ? ` · max lag ${esc(+maxLag.toFixed(3))} s` : '';
+      return `<div id="inspector-tc-ink">
+        <strong>Time + Color</strong> · mean error ${esc(error)} · peak sample mean ${esc(peak)}
+        <div class="muted">Approximate absolute RGB difference after the expected time and color shifts, measured in compressed dye levels (0–255).</div>
+        <div>${fmtNum(samples)} sample${samples === 1 ? '' : 's'} · ${fmtNum(pairs)} pair${pairs === 1 ? '' : 's'}</div>
+        <div>${[subset('Moving view', moving, ink.moveError), subset('Still view', pairs - moving, ink.stillError)].filter(Boolean).join(' · ')}</div>
+        ${delayed ? `<div>${subset('Delayed subset', delayed, ink.delayError)}${lag}</div>` : ''}
+      </div>`;
+    }
+
     function renderJetMotion(ep) {
       const m = ep.diagnostics?.jetMotion || ep.jetMotion;
       if (m?.v !== 1) return ['jets', 'fluid'].includes(ep.print)
@@ -3483,6 +3501,7 @@
         <div>${esc(m.frames)} active frames over ${esc(m.wallMs)} ms</div>
         ${solver('Simulation', m.clockFrames, m.clockMs, m.simMs, m.steps)}
         ${m.childFrames > 0 ? solver('Zoom solver', m.childFrames, m.childClockMs, m.childSimMs, m.childSteps) : ''}
+        ${renderTcInk(m.tcInk)}
         <div><strong>Fixed-camera dye</strong> · ${rate(m.travelPx, m.observedMs / 1000, m.pairs, 'CSS px/s')}
           <div class="muted">${esc(m.fixedFrames)} fixed frames · ${esc(m.pairs)} pairs over ${esc(m.observedMs)} ms · ${esc(m.unmatchedPairs)} unmatched · ${esc(m.patches)} patches</div></div>
         ${pictures}

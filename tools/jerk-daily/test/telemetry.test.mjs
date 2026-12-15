@@ -49,6 +49,30 @@ test('Jets v1 survives export, compact and stored rows with only the collector f
   }
 });
 
+test('Time + Color keeps only valid aggregate evidence without changing solver readings', () => {
+  const { motion } = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-picture.json'), 'utf8'));
+  const tcInk = { samples: 4, pairs: 24, error: 8, peak: 12, moving: 16, moveError: 10,
+    stillError: 4, delayed: 12, delayError: 7.9, maxLag: 3 };
+  for (const solver of ['hyperbolic', 'flat']) {
+    const base = { ...motion, solver };
+    const check = (given, expected) => {
+      const jetMotion = { ...base, tcInk: given };
+      const clean = expected ? { ...base, tcInk: expected } : base;
+      assert.deepEqual(sanitizeJetMotion(jetMotion), clean);
+      assert.deepEqual(slim({ diagnostics: { jetMotion } }, config).jetMotion, clean);
+      assert.deepEqual(slim({ jetMotion }, config).jetMotion, clean);
+    };
+    check({ ...tcInk, bytes: [255], pose: 'private' }, tcInk);
+    assert.match(jetMotionEvidence({ ...base, tcInk }), /Time \+ Color.*delayed subset 7.9/);
+    const still = { samples: 1, pairs: 4, error: 0, peak: 0, moving: 0, stillError: 0, delayed: 0 };
+    check(still, still);
+    for (const patch of [{ samples: 0 }, { samples: 1.5 }, { pairs: 385 }, { peak: 256 }, { peak: 9 },
+      { error: NaN }, { moving: 25 }, { stillError: 8 }, { delayError: '1' }, { maxLag: 6 },
+      { delayed: 25 }, ...Object.keys(tcInk).map(k => ({ [k]: undefined }))]) check({ ...tcInk, ...patch });
+  }
+  assert.deepEqual(sanitizeJetMotion({ ...motion, tcInk }), motion);
+});
+
 test('Jets picture samples travel together through full, compact and stored rows or leave v1 intact', () => {
   const { motion: base, picture, delta } = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-picture.json'), 'utf8'));
   const check = (patch, expected) => {

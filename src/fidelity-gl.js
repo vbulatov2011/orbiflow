@@ -1,7 +1,7 @@
 // fidelity-gl.js — WebGL2 downsample/reduce with ordered, asynchronous readback.
 
-import { QUAD_VS, DOWNSAMPLE_FS, REDUCE_FS, STATS_FS } from './fidelity-math.js';
-import { linkProgram } from './gl-utils.js';
+import { QUAD_VS, DOWNSAMPLE_FS, REDUCE_FS, STATS_FS, TC_INK_FS } from './fidelity-math.js';
+import { linkProgram, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms } from './gl-utils.js';
 import { LOOK_BYTES, PICTURE_COUNT, PICTURE_BYTES } from './jet-motion.js';
 
 const DS_SIZE = 64;
@@ -9,6 +9,7 @@ const BLK_SIZE = 4;
 const PBO_BYTES = BLK_SIZE * (BLK_SIZE + 1) * 4; // UHP uses one extra row for changes at the two edges
 const NORMAL_SLOTS = 2;
 const DYE_ROWS = LOOK_BYTES / (4 * BLK_SIZE);
+const TC_ROWS = 32;
 const PICTURE_ROWS = PICTURE_BYTES / (4 * BLK_SIZE);
 const SAMPLE_BYTES = Math.max(LOOK_BYTES, PICTURE_COUNT * PICTURE_BYTES);
 
@@ -53,6 +54,8 @@ export function createFidelityGL({
   let dsProg = null, dsLocSrc = null, dsLocTexel = null;
   let redProg = null, redLocCurr = null, redLocPrev = null, redLocShift = null, redLocZoom = null, redLocDiscMask = null, redLocRot = null, redLocAspect = null;
   let statsProg = null, statsLocCurr = null;
+  let tcPending = null;
+  let tcInk; // undefined until first requested, null if unsupported on this context
   let dyeScale = null, dyeBytes = null;
   const dyeSlots = [], dyePending = [];
   let strip = null;
@@ -114,8 +117,12 @@ export function createFidelityGL({
       if (dsProg) { try { g.deleteProgram(dsProg); } catch {} dsProg = null; }
       if (redProg) { try { g.deleteProgram(redProg); } catch {} redProg = null; }
       if (statsProg) { try { g.deleteProgram(statsProg); } catch {} statsProg = null; }
+      if (tcPending) cleanupStagedPrograms(g, [tcPending]);
+      if (tcInk) { try { g.deleteProgram(tcInk.program); } catch {} }
       if (ownsVao && vao) { try { g.deleteVertexArray(vao); } catch {} }
     }
+    tcPending = null;
+    tcInk = undefined;
     glCtx = null; vao = null; ownsVao = false; gpuReady = false; prevValid = false; hasMaxBlend = false;
     resetBatch();
     dsWriteSlot = 0;
@@ -366,13 +373,43 @@ export function createFidelityGL({
     g.bindVertexArray(null); g.useProgram(null);
   }
 
-  // Two looks at a fixed view or a strip of adjacent renders. A strip
+  // Lazily isolate the sparse UV table from the ordinary stats shader.
+  // An unsupported probe must leave the other meters working.
+  function makeTcInk(g) {
+    if (typeof g.uniform4fv !== 'function') return null;
+    try {
+      if (!tcPending) {
+        tcPending = stageProgramSpec(g, [QUAD_VS, TC_INK_FS, { label: 'fidelity-tc-ink' }]);
+        tcPending.parallel = g.getExtension?.('KHR_parallel_shader_compile');
+        // Let the driver work between samples before asking about the link.
+        return undefined;
+      }
+      if (tcPending.parallel && !g.getProgramParameter(tcPending.prog, tcPending.parallel.COMPLETION_STATUS_KHR)) return undefined;
+      const { prog: program } = finalizeStagedProgram(g, tcPending);
+      const points = g.getUniformLocation(program, 'uPoints[0]');
+      const curr = g.getUniformLocation(program, 'uCurr');
+      if (points != null && curr != null) { tcPending = null; return { program, points, curr }; }
+    } catch { /* unavailable for this context */ }
+    cleanupStagedPrograms(g, [tcPending]);
+    tcPending = null;
+    return null;
+  }
+
+  // Two looks at a fixed view, 32 rows of reference + three carried
+  // points (bottom-up GL UVs), or a strip of adjacent renders. A strip
   // fills one viewport per frame but issues only one asynchronous read.
   // Queue independently of the pop comparisons. Never wait for a slot.
   function sampleDye(tex, wPx, hPx, request) {
     const g = glCtx;
     if (!gpuReady || !statsTarget || dyeScale == null || !tex) return false;
-    const { index, sequence } = request;
+    const { index, sequence, tcPoints } = request;
+    const sparse = tcPoints !== undefined;
+    if (sparse) {
+      if (sequence || !(tcPoints instanceof Float32Array) || tcPoints.length !== TC_ROWS * BLK_SIZE * 2
+        || typeof request.receive !== 'function' || !(wPx > 0 && hPx > 0) || dyePending.length >= 2) return false;
+      if (tcInk === undefined) tcInk = makeTcInk(g);
+      if (!tcInk) return false;
+    }
     const read = !sequence || index + 1 === PICTURE_COUNT;
     if (sequence) {
       if (index === 0) strip = { sequence, epoch: getEpoch(), next: 0 };
@@ -392,13 +429,16 @@ export function createFidelityGL({
     }
     const start = sequence ? BLK_SIZE + DYE_ROWS : BLK_SIZE;
     const y = sequence ? start + index * PICTURE_ROWS : start;
+    const rows = sequence ? PICTURE_ROWS : sparse ? TC_ROWS : DYE_ROWS;
     g.disable(g.SCISSOR_TEST); g.disable(g.BLEND); g.disable(g.DEPTH_TEST); g.disable(g.CULL_FACE);
     g.bindFramebuffer(g.FRAMEBUFFER, statsTarget.fbo);
-    g.viewport(0, y, BLK_SIZE, sequence ? PICTURE_ROWS : DYE_ROWS);
-    g.useProgram(statsProg);
+    g.viewport(0, y, BLK_SIZE, rows);
+    g.useProgram(sparse ? tcInk.program : statsProg);
     g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, tex);
-    g.uniform1i(statsLocCurr, 0);
-    if (sequence) {
+    g.uniform1i(sparse ? tcInk.curr : statsLocCurr, 0);
+    if (sparse) {
+      g.uniform4fv(tcInk.points, tcPoints);
+    } else if (sequence) {
       const side = Math.min(wPx, hPx) * 0.9;
       g.uniform4f(dyeScale, -1, y, side / wPx, side / hPx);
     } else {
@@ -409,9 +449,11 @@ export function createFidelityGL({
     g.drawArrays(g.TRIANGLES, 0, 3);
     if (read) {
       g.bindBuffer(g.PIXEL_PACK_BUFFER, s.pbo);
-      g.readPixels(0, start, BLK_SIZE, sequence ? PICTURE_COUNT * PICTURE_ROWS : DYE_ROWS, g.RGBA, g.UNSIGNED_BYTE, 0);
+      const height = sequence ? PICTURE_COUNT * rows : rows;
+      g.readPixels(0, start, BLK_SIZE, height, g.RGBA, g.UNSIGNED_BYTE, 0);
       s.sync = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      s.size = sequence ? PICTURE_COUNT * PICTURE_BYTES : LOOK_BYTES;
+      s.size = height * BLK_SIZE * 4;
+      s.sparse = sparse;
       g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
     }
     g.bindFramebuffer(g.FRAMEBUFFER, null);
@@ -431,9 +473,9 @@ export function createFidelityGL({
       const receive = s.receive;
       s.receive = null;
       if (s.epoch !== getEpoch() || (status !== g.ALREADY_SIGNALED && status !== g.CONDITION_SATISFIED)) continue;
-      dyeBytes ??= new Uint8Array(SAMPLE_BYTES);
       g.bindBuffer(g.PIXEL_PACK_BUFFER, s.pbo);
-      const bytes = dyeBytes.subarray(0, s.size);
+      // The delayed symmetry comparison can keep its 512 bytes across polls.
+      const bytes = s.sparse ? new Uint8Array(s.size) : (dyeBytes ??= new Uint8Array(SAMPLE_BYTES)).subarray(0, s.size);
       g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, bytes);
       g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
       receive(bytes);

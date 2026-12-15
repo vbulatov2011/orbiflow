@@ -1,0 +1,95 @@
+// Verify the sampling positions against the forward generators on the
+// surface, independently of the solver's inverse maps.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeModel } from '../src/model.js';
+import { buildFluidDomain, foldPoint, tcSigOf } from '../src/fluid-domain.js';
+import { apply, fromDisc, toDisc } from '../src/hyp.js';
+import { tcLocate } from '../src/tc-kernel.js';
+import { tcClear, tcInfo, tcParse, tcSet } from '../src/tc-store.js';
+import { makeTcProbes } from '../src/tc-probes.js';
+
+function domainFor(sig, text) {
+  const model = makeModel(sig);
+  tcSet({ ...tcParse(text), sig: tcSigOf(model) });
+  try {
+    const d = buildFluidDomain(model);
+    assert.ok(d?.tc?.hold, sig + ' ' + tcInfo().problem);
+    return d;
+  } finally {
+    tcClear();
+  }
+}
+
+function checkLayout(probes, slots) {
+  const { uv, count } = probes;
+  assert.ok(uv instanceof Float32Array);
+  assert.equal(uv.length, 256);
+  assert.equal(count, 32);
+  assert.equal(probes.period, 6);
+  assert.deepEqual(probes.slots, slots);
+  for (let j = 0; j < count; j++) {
+    const row = uv.subarray(8 * j, 8 * j + 8), used = 2 + 2 * slots.length;
+    assert.ok(row.subarray(0, used).every(x => x > 0 && x < 1));
+    assert.ok(row.subarray(used).every(x => x === 0));
+  }
+}
+
+test('444 disc uses fixed solver coordinates and the forward colour at the correct delay', () => {
+  const d = domainFor('444', 'c4.1.2_t2.0.1'), tc = d.tc;
+  const [cx, cy] = d.domCenter, [hx, hy] = d.domHalf, box = { cx, cy, hx, hy };
+  const probes = makeTcProbes(d, box);
+  checkLayout(probes, [{ lag: 0, perm: [1, 2, 3, 0] }, { lag: 3, perm: [2, 3, 0, 1] }]);
+  assert.equal(tc.N, 8);
+  // A camera move can change the tracked copy without moving the solver.
+  const moved = { ...d, tc: { ...tc, track: { vi: 1, T: tc.reps[1] } } };
+  assert.deepEqual(makeTcProbes(moved, box), probes);
+  const at = i => fromDisc(cx + hx * (2 * probes.uv[i] - 1), cy + hy * (2 * probes.uv[i + 1] - 1));
+  const value = q => tc.vals[tcLocate(tc, q).vi];
+  for (let j = 0; j < probes.count; j++) {
+    const x = at(8 * j), current = value(x);
+    assert.equal(foldPoint(d, x).steps, 0);
+    for (const [i, slot] of probes.slots.entries()) {
+      const y = at(8 * j + 2 * (i + 1)), earlier = value(y);
+      assert.equal(foldPoint(d, y).steps, 0);
+      const carried = toDisc(foldPoint(d, apply(tc.gens[i].M, y)).q), ref = toDisc(x);
+      assert.ok(Math.hypot(carried[0] - ref[0], carried[1] - ref[1]) < 1e-5);
+      assert.deepEqual(earlier.p.map(c => slot.perm[c]), current.p);
+      assert.equal((earlier.t + slot.lag / tc.hold.part) % tc.m, current.t);
+    }
+  }
+});
+
+test('flat turns, slides and mirrors wrap through the solver lattice, including unequal delays', () => {
+  const id = [0], swap = [1, 0], same = [0, 1];
+  for (const [sig, text, slots] of [
+    ['o', 't2.1.0', [{ lag: 3, perm: id }]],
+    ['333', 't3.1.2', [{ lag: 2, perm: id }, { lag: 4, perm: id }]],
+    ['*632', 'c2.0.1.0_t2.1.0.1', [{ lag: 3, perm: same }, { lag: 0, perm: swap }, { lag: 3, perm: same }]],
+  ]) {
+    const d = domainFor(sig, text), probes = makeTcProbes(d);
+    checkLayout(probes, slots);
+    const { uv } = probes, wrap = x => x - Math.round(x);
+    for (let j = 0; j < probes.count; j++) {
+      for (let i = 0; i < slots.length; i++) {
+        const k = 8 * j + 2 * (i + 1), u = uv[k], v = uv[k + 1];
+        const y = [u * d.e1[0] + v * d.e2[0], u * d.e1[1] + v * d.e2[1], 1];
+        const [x0, x1] = apply(d.tc.gens[i].M, y);
+        assert.ok(Math.abs(wrap(x0 * d.inv[0] + x1 * d.inv[1] - uv[8 * j])) < 1e-6);
+        assert.ok(Math.abs(wrap(x0 * d.inv[2] + x1 * d.inv[3] - uv[8 * j + 1])) < 1e-6);
+      }
+    }
+    assert.notEqual(probes.slots[0].perm, d.tc.hold.list[0].p);
+  }
+});
+
+test('unsupported domains and off-grid samples leave the measurement unavailable', () => {
+  assert.equal(makeTcProbes(null), null);
+  assert.equal(makeTcProbes({ kind: 'E' }), null);
+  const d = domainFor('2223', 't2.0.0.1');
+  const box = { cx: 2, cy: 0, hx: 0.1, hy: 0.2 };
+  assert.equal(makeTcProbes({ ...d, kind: 'S' }, box), null);
+  assert.equal(makeTcProbes(d, box), null);
+  assert.equal(makeTcProbes(d, { ...box, cx: NaN }), null);
+  assert.equal(makeTcProbes(d, { ...box, cx: 0, hy: 0 }), null);
+});

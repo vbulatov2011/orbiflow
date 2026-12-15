@@ -225,6 +225,14 @@ test('what is written beside a note: his words, the views, the way back to his v
   assert.match(md, /https:\/\/yaroslavvb\.github\.io\/orbiflow\/#k=\*22i&print=jets /);
   assert.match(md, /`node tools\/repro-episode\.mjs 3`/);
   assert.doesNotMatch(md, /Generator marks/);
+  const jetMotion = { v: 1, solver: 'flat', frames: 100, wallMs: 2000, clockFrames: 99, clockMs: 2000,
+    simMs: 2000, steps: 100, childFrames: 0, childClockMs: 0, childSimMs: 0, childSteps: 0,
+    fixedFrames: 0, pairs: 0, unmatchedPairs: 0, observedMs: 0, travelPx: 0, patches: 0,
+    tcInk: { samples: 2, pairs: 45, moving: 45, moveError: 4, error: 4, peak: 5, delayed: 20, delayError: 6, maxLag: 3 } };
+  for (const fields of [{ jetMotion }, { diagnostics: { jetMotion } }]) {
+    const tc = formatNote(note, summarize([ep(3, 25, fields)], win), { win, width: 0 });
+    assert.match(tc, /Episode 3 · Time \+ Color · approximate dye error 4\/255.*delayed subset 6/);
+  }
   const generatorMarks = { samples: 20, drawn: 16, empty: 1, sharp: 7, exposed: 9, ghostFrames: 6 };
   const measured = ep(3, 25, { generatorMarks, ghostFrames: 8, ghostSamples: 25 });
   const withMarks = formatNote(note, summarize([measured], win), { win, width: 0 });

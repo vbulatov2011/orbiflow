@@ -34,13 +34,42 @@ function pictureSamples(m) {
     ...pictureDeltas(m) };
 }
 
+// Optional evidence only. A malformed group cannot erase valid clocks.
+// Only scalar summaries can leave the browser. Moving and stationary
+// partition the comparisons. Delayed comparisons overlap both.
+function tcSummary(m) {
+  const ink = m.tcInk;
+  if (!ink || m.solver === 'sphere') return null;
+  const { samples, pairs, error, peak, moving, delayed, maxLag, moveError, stillError, delayError } = ink;
+  if (![samples, pairs, moving, delayed].every(x => Number.isSafeInteger(x) && x >= 0)
+    || !samples || samples > m.frames || pairs < samples || pairs > 96 * samples || moving > pairs || delayed > pairs) return null;
+  const valid = x => Number.isFinite(x) && x >= 0 && x <= 255;
+  if (!valid(error) || !valid(peak) || peak < error ||
+      (moving && (!valid(moveError) || moveError > peak)) ||
+      (moving < pairs && (!valid(stillError) || stillError > peak)) ||
+      (delayed && (!valid(delayError) || !Number.isFinite(maxLag) || maxLag <= 0 || maxLag >= 6))) return null;
+  const sum = (moving ? moveError * moving : 0) + (moving < pairs ? stillError * (pairs - moving) : 0);
+  if (Math.abs(sum / pairs - error) > 0.010001) return null;
+  return { tcInk: { samples, pairs, error, peak, moving, ...(moving && { moveError }),
+    ...(moving < pairs && { stillError }), delayed, ...(delayed && { delayError, maxLag }) } };
+}
+
+export function describeTc(x) {
+  const ranges = [];
+  if (x.moving) ranges.push(`turning ${x.moveError} (${x.moving} pairs)`);
+  if (x.moving < x.pairs) ranges.push(`stationary camera ${x.stillError} (${x.pairs - x.moving} pairs)`);
+  if (x.delayed) ranges.push(`delayed subset ${x.delayError} (${x.delayed} pairs, up to ${x.maxLag} simulated s)`);
+  return `Time + Color · approximate dye error ${x.error}/255, peak sample ${x.peak} over ${x.samples} samples · ` +
+    ranges.join(', ') + '. Mixed ink makes the expected color approximate.';
+}
+
 export function slimJetMotion(m) {
   if (m?.v !== 1 || !['sphere', 'flat', 'hyperbolic', 'mixed'].includes(m.solver)) return null;
   for (const k of counts) if (!Number.isSafeInteger(m[k]) || m[k] < 0 || m[k] > 100000000) return null;
   for (const k of totals) if (!Number.isFinite(m[k]) || m[k] < 0 || m[k] > 1000000000) return null;
   if (m.clockFrames > m.frames || m.childFrames > m.frames || m.fixedFrames > m.frames ||
       m.clockMs > m.wallMs || m.childClockMs > m.wallMs || m.pairs + m.unmatchedPairs > m.fixedFrames) return null;
-  return { ...Object.fromEntries(['v', 'solver', ...counts, ...totals].map(k => [k, m[k]])), ...pictureSamples(m) };
+  return { ...Object.fromEntries(['v', 'solver', ...counts, ...totals].map(k => [k, m[k]])), ...pictureSamples(m), ...tcSummary(m) };
 }
 
 function rate(amount, elapsed, samples) {
@@ -84,6 +113,7 @@ export function jetMotionEvidence(m) {
     (speed == null ? 'unmeasured' : speed + ' simulated s/s') + ` (${frames} frames, ${ms} ms, ${steps} steps)`;
   const parts = [`Jets · ${m.solver} · ${m.frames} active frames over ${m.wallMs} ms`,
     'solver ' + solver(parent, m.clockFrames, m.clockMs, m.steps)];
+  if (m.tcInk) parts.push(describeTc(m.tcInk));
   if (m.childFrames) parts.push('zoom solver ' + solver(zoom, m.childFrames, m.childClockMs, m.childSteps));
   parts.push('fixed-camera dye ' + (dye == null ? 'unmeasured' : dye + ' CSS px/s') +
     ` (${m.fixedFrames} fixed frames, ${m.pairs} pairs over ${m.observedMs} ms, ${m.unmatchedPairs} unmatched, ${m.patches} patches)`);

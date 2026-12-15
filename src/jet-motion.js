@@ -143,7 +143,7 @@ export function dyeShift(a, b, pitch) {
   return shifts.length < 3 ? null : { travelPx: pitch * median(shifts), patches: shifts.length };
 }
 
-export function createJetMotion({ emit } = {}) {
+export function createJetMotion({ emit, tc } = {}) {
   let window = null, last = null, first = null, due = 0, fixedSince = null;
   let burst = null, nextBurst = 0;
   const reported = new Set();
@@ -151,7 +151,7 @@ export function createJetMotion({ emit } = {}) {
     burst = first = last = fixedSince = null;
   }
   // Keep the GPU budget across window boundaries, including rapid view changes.
-  function reset() { interrupt(); window = null; reported.clear(); }
+  function reset() { interrupt(); tc?.reset(); window = null; reported.clear(); }
   function frame(t, solver, fixed, w, h, child, clock) {
     if (!Number.isFinite(t)) { interrupt(); return null; }
     const m = window ??= {
@@ -229,6 +229,8 @@ export function createJetMotion({ emit } = {}) {
   function snapshot() {
     if (!window) return null;
     const m = { ...window };
+    const ink = tc?.snapshot();
+    if (ink) m.tcInk = ink;
     for (const k of ['wallMs', 'clockMs', 'simMs', 'childClockMs', 'childSimMs', 'observedMs', 'travelPx']) {
       m[k] = Math.round(m[k] * 1000) / 1000;
     }
@@ -242,5 +244,5 @@ export function createJetMotion({ emit } = {}) {
     }
     return m;
   }
-  return { frame, picture, reset, interrupt, snapshot };
+  return { frame, picture, reset, interrupt, snapshot, tc };
 }

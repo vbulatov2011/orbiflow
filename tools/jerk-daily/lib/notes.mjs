@@ -379,6 +379,9 @@ export function selectPageNotes(notes = [], episodes = [], config) {
 // note that says both "jerky" and "button" is a jerk note. Jerk and visual words preceded by a negation within three
 // words ("no skips", "not one skip", "isn't blurry") do not count, unless the rule is itself negative.
 const R = (cat, tag, w, re, opt = {}) => ({ cat, tag, w, re, ...opt });
+// A problem with the solver must concern copies at different phases or
+// colours. A request to display a discrepancy meter alone is a feature.
+const TC_CONTEXT = /\btime(?:\s*(?:\+|and)\s*colou?r|[- ](?:delay|offset|shift)s?)\b|(?:\bplus\s+|\+\s*)?(?:\b1\s*\/\s*2|½|\b(?:one |a )?half)[- ](?:time|(?:a |the )?period)\b/i;
 const SEAM_WORDS = /\bnoisy (?:edges?|lines?|pixels?|picture|image|rendering)\b|\b(?:render\w*|picture|image|pixels?|edges?)\b[^.]{0,60}?\bnoisy\b|\bdirt(?:y|iness)\b|\bstray\b|\bweird (?:stripes|circles|dots|lines)\b|\bbreaks? in (?:the )?(?:rendering|diagram|pattern)\b|\bobvious breaks?\b|\bseams?\b|\bblack holes?\b|\bsome dots\b/i;
 const RULES = [
   // jerk: the motion is not smooth, what the skip counter is for
@@ -428,6 +431,7 @@ const RULES = [
   R('visual', 'looks-bad', 1, /\blooks? (?:kind of |a little |a bit |quite |really |very |super |pretty |actually )?(?:bad|ugly|weird|off|wrong|broken|funny|strange|odd|unpleasant|jarring)\b|\bugly\b|\bunpleasant\b|\bjarring\b|\bdistort\w*|\bsomething (?:funny|weird|wrong|strange|odd) (?:is )?(?:happening|going on)\b|\boverlapp\w*/gi),
   R('visual', 'broken', 2, /\b(?:rendering|render|visuali[sz]ation|simulation|picture|image) (?:is |looks |seems )?(?:completely |totally )?broken\b|\brendering (?:bug|issue|problem)\b|\bsomething (?:is )?(?:wrong|funny|weird) with (?:the )?render\w*/gi),
   R('visual', 'scale', 1, /\bscale (?:is |seems |looks )?(?:off|wrong)\b|\bspec?ks? (?:are |is )?(?:too |kind of )?large\b/gi),
+  R('visual', 'tc-discrepancy', 3, /\b(?:something (?:is )?wrong with (?:the )?solver|solver (?:has (?:a |some )?bug|is (?:wrong|broken|buggy))|bug in (?:the )?(?:time[- ]delay )?solver|discrepanc(?:y|ies) in (?:the )?(?:solution|dye|solver))\b/gi),
   // math: the picture is mathematically wrong
   R('math', 'symmetry', 3, /\bwrong (?:group|symmetry|orbifold)\b|\bsubgroups?\b|\bcosets?\b|\bnon-?normal\b|\bpermut\w+|\bcolou?r(?:ing)? symmetr\w*|\bcolou?rings?\b|\bsymmetr\w* (?:is |are |looks? )?(?:wrong|incorrect|broken)\b|\bimplemented incorrectly\b/gi),
   R('math', 'domain', 2, /\bfundamental domains?\b/gi),
@@ -584,6 +588,7 @@ function scoreText(raw) {
   const score = { jerk: 0, visual: 0, math: 0, ui: 0, feature: 0 };
   const tags = new Map(); // tag -> {cat, w, at}
   for (const rule of RULES) {
+    if (rule.tag === 'tc-discrepancy' && !TC_CONTEXT.test(text)) continue;
     rule.re.lastIndex = 0;
     let m, at = -1, tag = rule.tag;
     while ((m = rule.re.exec(text))) {
@@ -878,7 +883,8 @@ export function classify(text) {
   const { score, tags } = scoreText(t);
   let category = topCategory(score);
   const extra = [];
-  const simulation = slowSimulation(t);
+  const discrepancy = tags.has('tc-discrepancy');
+  const simulation = !discrepancy && slowSimulation(t);
   if (simulation) {
     extra.push(['simulation-speed', t.search(/\b(?:slow|slowly|slowness)\b/i)]);
     // The general "too slowly" speed tag alone used to move a report
@@ -913,6 +919,8 @@ export function classify(text) {
   // the meter counting skips he says he does not see: about the meter, not about jerk he saw
   if (falseAlarm && category === 'jerk' && !['stutter', 'jitter', 'choppy', 'sluggish', 'jerk'].some((k) => tags.has(k))) category = 'other';
 
+  // A request to also display the error must keep the observed fault.
+  if (discrepancy) category = 'visual';
   // a retraction ("never mind, that was the old version") or praise with no complaint left
   const complaint = (sc) => Math.max(sc.jerk, sc.visual, sc.math, sc.ui);
   RETRACT.lastIndex = 0;
@@ -1699,6 +1707,14 @@ function judge(c, ctx) {
   const sym = new Set(c.symptoms);
   const ctx2 = { ...ctx, bar: barAtNote(pool, ctx.t), parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint };
 
+  if (sym.has('tc-discrepancy')) {
+    const e = ctx.best;
+    const ink = jetReadingVisible(e) && e.jetMotion?.tcInk;
+    const reading = !ink ? 'This recording has no Time + Color dye comparisons.'
+      : !ink.delayed ? 'This recording has no delayed dye comparisons.'
+      : 'The delayed dye comparisons are approximate. Mixed colors can contribute to the error.';
+    return { caught: 'no', why: reading + ' Verify the reported discrepancy against images of matching copies at the assigned time offset. Frame skips cannot establish it.' };
+  }
   if (sym.has('simulation-speed')) {
     const e = ctx.best;
     const why = ['The report concerns motion inside the simulation.'];

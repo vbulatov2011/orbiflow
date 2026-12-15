@@ -418,6 +418,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   // Made when a piece of surface first asks for it: a flat or a hyperbolic one whose assignment costs time or moves
   // colours.)
   let holdGL = null, holdRate = null, holdClock = 0;
+  let dyeEpoch = 0;
   const veil = createVeil();
   const holdOf = (d) => {
     const h = d && d.tc && d.tc.hold && d.tc.hold.list && d.tc.hold.list.length ? d.tc.hold : null;
@@ -755,6 +756,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       sparks.remapOldInk(oldSparkInk, remapP, DYE_RES);
       bakeFold(ctx, currentDomain, { sim: false, dye: true });
     } else if (!hit) {
+      dyeEpoch++;
       clearFboList([dyeFbo.read, dyeFbo.write, dyeTmpFbo]);
     }
     dyeGridPool.trim();
@@ -880,6 +882,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   function clearAllFbos() {
+    dyeEpoch++;
     if (!gl || !ready || !resources2DReady) return;
     clearFboList([velFbo.read, velFbo.write, dyeFbo.read, dyeFbo.write, dyeTmpFbo, pressureFbo.read, pressureFbo.write, divFbo, curlFbo]);
   }
@@ -1253,6 +1256,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   }
 
   glCanvas.addEventListener('webglcontextlost', (e) => {
+    dyeEpoch++;
     e.preventDefault();
     lost = true;
     ready = false;
@@ -2024,6 +2028,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     getGpuMetrics: () => gpuMonitor.snapshot(false),
     resetGpuMonitor() { gpuMonitor.fence.reset(); },
     getSceneTex: () => ctx.lastSceneTex,
+    // The main solver grid before camera motion, child blending and bloom.
+    getTcDye: () => ready && !lost && dyeFbo?.read?.tex && currentDomain?.tc?.hold && currentDomain.kind !== 'S'
+      ? { tex: dyeFbo.read.tex, domain: currentDomain, clock: holdClock, epoch: dyeEpoch } : null,
     getGlContext: () => (ready && !lost && gl ? { gl, emptyVao } : null),
     consumeTransitions: () => (pendingTransitions.length ? pendingTransitions.splice(0, pendingTransitions.length) : []),
     stats: () => makeStats(sparks.getStats(currentDomain)),

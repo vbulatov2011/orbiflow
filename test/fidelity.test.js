@@ -3967,3 +3967,30 @@ test('Ripples/waves self-animation drifts suppress steady rim/luma/thickness pop
   tracker.sampleCanvasPixels(blank, w, h, { t: now, source: 'waves', renderPath: 'waves-gl', moving: false });
   assert.ok(pops.some((p) => p.kind === 'blank-pop'), 'blank frame on waves must still emit blank-pop');
 });
+
+test('Time + Color sparsely samples after link, shares two slots, and retains independent bytes', () => {
+  const gl = createMockWebGL2(), got = [];
+  gl.uniform4fv = (_, data) => assert.equal(data.length, 256);
+  const pipe = createFidelityGL({ useSpatialStats: true });
+  assert.ok(pipe.attachGL(gl, {}));
+  const look = (n = 256) => pipe.sampleDye({}, 640, 960, {
+    tcPoints: new Float32Array(n), receive: b => got.push(b),
+  });
+  const before = gl.stats.programsCreated;
+  assert.equal(look(255), false);
+  assert.equal(gl.stats.programsCreated, before);
+  assert.equal(look(), false);
+  assert.equal(gl.stats.programsCreated, before + 1);
+  gl.setSyncStatus(gl.TIMEOUT_EXPIRED);
+  assert.ok(look());
+  assert.ok(look());
+  assert.equal(look(), false);
+  pipe.pollReadback(0);
+  assert.equal(got.length, 0);
+  gl.setSyncStatus(gl.CONDITION_SATISFIED);
+  pipe.pollReadback(200);
+  assert.deepEqual(got.map(b => b.length), [512, 512]);
+  assert.notEqual(got[0].buffer, got[1].buffer);
+  pipe.detachGL();
+  assert.equal(gl.stats.programsCreated, gl.stats.programsDeleted);
+});

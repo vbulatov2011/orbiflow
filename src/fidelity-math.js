@@ -115,6 +115,27 @@ void main() {
   o = vec4(clamp(sqrt(vec3(sumL2, sumHF2, sumFine2) / count), 0.0, 1.0), count / 256.0);
 }`;
 
+// Four UVs per row, packed two per uniform. The viewport starts just
+// above the four statistics rows. Invalid samples have zero alpha.
+export const TC_INK_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform highp sampler2D uCurr;
+uniform vec4 uPoints[64];
+out vec4 o;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 pair = uPoints[2 * (p.y - 4) + p.x / 2];
+  vec2 uv = (p.x & 1) == 0 ? pair.xy : pair.zw;
+  o = vec4(0.0);
+  if (!all(greaterThanEqual(uv, vec2(0.0))) || !all(lessThanEqual(uv, vec2(1.0)))) return;
+  vec3 c = textureLod(uCurr, uv, 0.0).rgb;
+  if (any(isnan(c)) || any(isinf(c))) return;
+  c = max(c, vec3(0.0));
+  // One scale for all channels keeps the hue of bright scene ink.
+  o = vec4(c / (1.0 + max(c.r, max(c.g, c.b))), 1.0);
+}`;
+
 export const STATS_FS = `#version 300 es
 precision highp float;
 precision highp int;

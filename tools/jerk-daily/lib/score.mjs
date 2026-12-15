@@ -1374,6 +1374,7 @@ function linkedChange(n, summary) {
 function noteCandidate(n, summary, config, kind) {
   const { short, label } = noteDevice(config, n.devKey);
   const at = noteClock(n, config);
+  const discrepancy = n.symptoms?.includes('tc-discrepancy');
   const simulation = n.symptoms?.includes('simulation-speed');
   const what = simulation ? 'slow simulation' : n.category === 'jerk' ? 'jerk' : 'visual fault';
   const linked = linkedChange(n, summary);
@@ -1386,7 +1387,8 @@ function noteCandidate(n, summary, config, kind) {
   return {
     kind, devKey: n.devKey ?? null, view: n.view ?? null,
     url: noteUrl(n, summary),
-    title: simulation ? `${short} · ${hasJetMeasurements(n.jetMotion) ? 'compare' : 'measure'} fluid motion${where} (${at || 'time unknown'})`
+    title: discrepancy ? `${short} · verify Time + Color dye discrepancy${where} (${at || 'time unknown'})`
+      : simulation ? `${short} · ${hasJetMeasurements(n.jetMotion) ? 'compare' : 'measure'} fluid motion${where} (${at || 'time unknown'})`
       : linked ? `${short} · verify the ${what} reported at ${at || 'an unknown time'}${where}` : kind === 'detector'
       ? `${short}: make the instrument see the ${what} you noticed at ${at || 'an unknown time'}${where}; you said the meter missed it`
       : `${short}: the ${what} you noticed at ${at || 'an unknown time'}${where}, missed by the instruments`,
@@ -1637,6 +1639,7 @@ function promptFor(it, rank, summary, config) {
   const earlier = it.earlier ?? [];
   const kinds = [it.kind, ...it.also];
   const detector = kinds.includes('detector');
+  const discrepancy = notes.some(n => n.symptoms?.includes('tc-discrepancy'));
   const simulationNotes = notes.filter(n => n.symptoms?.includes('simulation-speed'));
   const simulation = simulationNotes.length > 0;
   const measured = simulation && simulationNotes.every(n => hasJetMeasurements(n.jetMotion));
@@ -1647,7 +1650,8 @@ function promptFor(it, rank, summary, config) {
   const act = androidAct(notes[0]);
   const index = Array.isArray(summary.requests) ? summary.requests : null;
   const linked = missed && notes[0] && linkedChange(notes[0], summary);
-  const what = simulation ? `${measured ? 'Compare' : 'Measure'} the motion of the fluid in ${view} on the ${label}. ${linked || ''}`.trim() :
+  const what = discrepancy ? `Verify the Time + Color dye discrepancy in ${view} on the ${label}. ${linked || ''}`.trim() :
+    simulation ? `${measured ? 'Compare' : 'Measure'} the motion of the fluid in ${view} on the ${label}. ${linked || ''}`.trim() :
     linked ? `Verify the reported ${cat} on the ${label} in ${view}. ${linked}` :
     it.kind === 'load-check' ? `Repeat ${view} on the ${label} under lower CPU pressure before calling this a regression.`
     : detector
@@ -1716,6 +1720,11 @@ function promptFor(it, rank, summary, config) {
   if (linked) {
     steps.push('Inspect the linked commit and subsequent changes before editing. Compare the original recording with an attended run of the same gesture, browser, device and view on a build containing the change. A later visit alone cannot verify a detector. If it already covers the case, record the evidence and any remaining uncertainty.');
   }
+  if (discrepancy) {
+    steps.push('Restore the Time + Color settings. Compare the same view with the camera still and during the reported gesture. ' + replay + '.');
+    steps.push('Compare images of corresponding dye samples at the assigned delay on the Jets clock. Apply the generator’s color permutation to the earlier sample. Keep missing delayed samples unmeasured.');
+    steps.push('Check the approximate dye error against those images before changing the solver. Mixed colors can affect the estimate. Frame skips and aggregate errors alone cannot establish a visible discrepancy.');
+  }
   if (simulation) {
     steps.push('Restore the view and viscosity. Hold the camera still, then repeat the gesture. ' + replay + '.');
     steps.push(measured
@@ -1724,6 +1733,8 @@ function promptFor(it, rank, summary, config) {
     steps.push('Compare the same print and settings across charts, zoom levels and display sizes.');
     steps.push('Report frame skips and input timing separately. Neither establishes the speed of the fluid. Verify the measurement against the images before changing the simulation. ' + gate);
     steps.push(telemetryEnds);
+  } else if (discrepancy) {
+    steps.push('Record the visual evidence and the delayed dye comparisons before and after any fix. ' + gate);
   } else if (detector) {
     steps.push(`Count it from outside the page on that device, the way he saw it: ${outsideCounterLine(dev, d, dir, hash)} To compare with what the page counted: ${replay}.`);
     steps.push(`If the miss persists, trace the sync mark in src/vsync.js, the skip log in src/skip-log.js and the fidelity grades in src/fidelity.js and src/page-fidelity.js. Correct the detector in ${codeAt}. Never make a meter less sensitive anywhere to do it. Build with npm run build. ${gate}`);

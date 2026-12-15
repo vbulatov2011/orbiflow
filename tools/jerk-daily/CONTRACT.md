@@ -181,6 +181,16 @@ annotated.
   peak minus median. Both values are positive, at most 255 and rounded to four decimal places.
   The three fields are optional together. A pulse can be reported once per episode.
   The daily report never infers a pulse or a verdict from rounded summaries.
+  When a Time + Color comparison is available, optional `tcInk` records `samples`
+  and `pairs` (1–96 comparisons per sample) on the main solver grid. `error`
+  averages the absolute RGB difference on a compressed 0–255 scale after
+  applying the assigned time and color shifts. `peak` is the largest sample mean.
+  `moving` counts pairs with camera motion. `moveError` and `stillError` are
+  present for each nonempty subset. `delayed` counts pairs with a time shift.
+  These overlap the two camera groups. When positive, `delayError` and `maxLag`
+  give that subset's mean and longest shift in simulation seconds. The expected
+  color of mixed ink is approximate. Missing reads, incomplete history and
+  blank fields give no comparison. No pixels, alarm threshold or verdict.
 - Optional `loadContext` holds the collector's v1 fields from `diagnostics.loadContext` or a compact row's
   `loadContext`. The matching episode supplies the same fields to a complaint. Only an observed `cpuPeak`
   of serious or critical shows high system CPU pressure, even if the last sample was lower. The page can
@@ -280,6 +290,11 @@ description. An explicit handle count restricts the signatures in Surface and Un
 picture still asks the blur detector. For a faceted handle, keep the largest measured outline
 error in the episode's `surface-faceting` alerts as `facetPeakPx` in CSS pixels. The final
 sample may show a different angle. Neither a segment count nor an alias warning confirms faceting.
+
+**Time + Color.** A discrepancy in a time-shifted solution, or mixed colors
+after a turn with such an assignment, is a visual complaint (`tc-discrepancy`).
+Keep its selected gesture and report available dye comparisons. Neither
+frame timing nor a difference in mixed ink settles what was visible.
 
 **Unspecified visual artifacts.** When a note gives no more specific symptom and no seam was
 detected, a blank-picture or severe ghosting alert in the selected replay can supply partial

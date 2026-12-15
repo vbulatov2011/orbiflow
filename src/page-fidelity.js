@@ -17,6 +17,7 @@ import { printEdges } from './ghost-model.js';
 import { usesScrollLayout } from './motifs.js';
 import { createPanDrift } from './pan-drift.js';
 import { createJetMotion } from './jet-motion.js';
+import { createTcDiscrepancy } from './tc-discrepancy.js';
 
 const shownIn = (host, sel) => { const el = host.querySelector(sel); return !!(el && !el.hidden); };
 
@@ -240,16 +241,18 @@ export function createPageFidelity(deps) {
     recordFrame: meterRecordFrame, endStreak: meterEndStreak, setTopline, syncStats, setScreenWatch, initScreenWatch, paintAfterProbe,
   } = meter;
   const panDrift = createPanDrift({ emit: (kind, evidence) => fidelity.recordAnomaly(kind, evidence) });
-  const jetMotion = createJetMotion({ emit: (kind, evidence) => fidelity.recordAnomaly(kind, { ...evidence, cooldownMs: 0 }) });
+  const jetMotion = createJetMotion({ tc: createTcDiscrepancy({ onReading: meter.setTcDiscrepancy }),
+    emit: (kind, evidence) => fidelity.recordAnomaly(kind, { ...evidence, cooldownMs: 0 }) });
   // Replays pause uploads. Keep measuring locally without mixing replay
   // observations into either the live anomaly stream or the next run.
   let replayMotion = null;
   function beginMotionReplay() {
     if (!skipLog?.isPaused()) return null;
+    jetMotion.tc.interrupt();
     jetMotion.reset();
     const alerts = [];
     const pan = createPanDrift({ emit: () => true });
-    const jets = createJetMotion({ emit: kind => alerts.push(kind) });
+    const jets = createJetMotion({ tc: createTcDiscrepancy(), emit: kind => alerts.push(kind) });
     replayMotion = { pan, jets };
     function detach() {
       if (replayMotion?.jets === jets) replayMotion = null;
@@ -819,6 +822,8 @@ export function createPageFidelity(deps) {
     const jets = replayMotion?.jets || (skipLog && !skipLog.isPaused() ? jetMotion : null);
     const trackJets = jets && isFluidNow && !isWavesNow && fstate.fluidRunning && !playCtrl.isPrintPaused?.();
     if (!trackJets) jets?.interrupt();
+    const tcDye = trackJets && fluid.isJetsOn?.() && fluid.getTcDye?.();
+    if (!tcDye) (jets || jetMotion).tc.interrupt();
     if (isFluidNow) {
       if (!isWavesNow) ensureFidelityGlAttached(fluid);
       if (gpuMFrame) noteGpuMetrics(gpuMFrame, t);
@@ -849,6 +854,17 @@ export function createPageFidelity(deps) {
         if (sample && fidelity.sampleDye(sceneTex, fm.wPx, fm.hPx, sample)) scheduleFidelityReadback();
         const picture = jets.picture(t, fixed, sceneTex && fm.wPx, sceneTex && fm.hPx);
         if (picture && fidelity.sampleDye(sceneTex, fm.wPx, fm.hPx, picture)) scheduleFidelityReadback();
+        if (tcDye && fm?.wPx > 0 && fm?.hPx > 0) {
+          const moving = !!(fstate.didMove || slidingNow || fidZoomingNow || disc.moving() || wheelActiveNow || stepPxCombined >= 0.01);
+          const ink = jets.tc.request(t, tcDye, moving);
+          if (ink) {
+            fidelity.sampleDye(tcDye.tex, fm.wPx, fm.hPx, ink);
+            // Mobile idle polls are one second apart. Both shared slots
+            // can be full by the next look. Allow one deferred, nonblocking
+            // poll per scheduled look even when the queue refused this one.
+            scheduleFidelityReadback(true);
+          }
+        }
       }
       if (sceneTex && fm?.wPx > 0 && fm?.hPx > 0 && camMotion) {
         const curW = box?.width > 0 ? box.width : fm.wPx, curH = box?.height > 0 ? box.height : fm.hPx;
