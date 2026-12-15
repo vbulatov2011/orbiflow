@@ -10,6 +10,7 @@ export { FIDELITY_SHADERS, computePerceptualGhosting, analyzePixelGrid, computeC
 const SHARP_MAX = 1.65;
 const SOFT_MAX = 2.60;
 const GRADE_HYST = 0.15;
+const MIN_INK_STEP = 0.014;
 const PPT_EMA_ALPHA = 0.2;
 const REFRACTORY_MS = 250;
 const RECENT_MARK_MS = 2500;
@@ -442,7 +443,7 @@ export function createFidelityTracker({
     const dOuterRimL = hasOuterRim && Number.isFinite(st.outerRimLuma) && Number.isFinite(prevApp.outerRimLuma) ? st.outerRimLuma - prevApp.outerRimLuma : 0;
     const dOuterRimSat = hasOuterRim && Number.isFinite(st.outerRimSat) && Number.isFinite(prevApp.outerRimSat) ? st.outerRimSat - prevApp.outerRimSat : 0;
 
-    let best = null, bestNear = null;
+    let best = null, bestNear = null, uncertainThickness = null;
     // (a picture that moves by itself: the fluid, the Clocks, whose scrolls fill and empty and so change the
     // picture's colour all the while, and Ripples/waves, whose glowing rings expand and fade continuously. A step that
     // goes on as the step before it went is that motion and no pop. With the Clocks on the globe under Play, the
@@ -456,6 +457,17 @@ export function createFidelityTracker({
         if (!prevApp2 || !Number.isFinite(dPrev) || Math.abs(d1 - dPrev) < 0.75 * Math.abs(d1)) return;
       }
       const cand = { kind, score, thresh, ratio, sign };
+      // Between sparse looks at expanding Ripples, many pixels can cross the
+      // foreground cutoff together. The estimated ground can also step as a
+      // ring crosses its percentile. Neither alone shows that a line jumped.
+      // Keep the observation, and still judge every other channel. Adjacent
+      // pictures, camera motion and known quality changes keep the direct test.
+      if (kind === 'thickness-pop' && ratio >= 1 && srcName === 'waves' && dtMs >= 50 && hasInk
+        && !pathOrSnap && !meta?.zooming && !meta?.sliding && speedVal === 0 && samePolarity) {
+        const reason = Math.abs(dInk) <= Math.abs(dBgL) ? 'waves-background-shift'
+          : Math.abs(dInk) < MIN_INK_STEP ? 'waves-coverage-only' : null;
+        if (reason) { uncertainThickness = { kind, score, thresh, reason }; return; }
+      }
       if (!bestNear || ratio > bestNear.ratio) bestNear = cand;
       if (ratio >= 1.0 && (!best || ratio > best.ratio)) best = cand;
     };
@@ -488,7 +500,7 @@ export function createFidelityTracker({
           const minRelFg = pathOrSnap ? 0.14 : 0.16, minRelInk = pathOrSnap ? 0.18 : 0.24;
           const rFg = hasFg ? Math.min(Math.abs(dFg) / (pathOrSnap ? 0.055 : 0.065), (Math.abs(dFg) / Math.max(0.15, prevApp.fgCov)) / minRelFg) : 0;
           const rInk = (hasInk && Math.abs(dBgL) <= 0.04 && (Math.min(prevApp.fgCov ?? 1, st.fgCov ?? 1) < 0.25 || Math.abs(dL) >= 0.008))
-            ? Math.min(Math.abs(dInk) / (pathOrSnap ? 0.008 : 0.014), (Math.abs(dInk) / Math.max(0.015, prevApp.inkMass)) / minRelInk) : 0;
+            ? Math.min(Math.abs(dInk) / (pathOrSnap ? 0.008 : MIN_INK_STEP), (Math.abs(dInk) / Math.max(0.015, prevApp.inkMass)) / minRelInk) : 0;
           if (rInk > rFg) consider('thickness-pop', rInk * minRelInk, minRelInk, dInk >= 0 ? 1 : -1, dInk, prevDelta('inkMass'));
           else if (hasFg) consider('thickness-pop', rFg * minRelFg, minRelFg, dFg >= 0 ? 1 : -1, dFg, prevDelta('fgCov'));
         }
@@ -546,6 +558,10 @@ export function createFidelityTracker({
     }
 
     const appFields = { dL, dHF, dFine, dFg, dInk, dSat, dOpp, blkColorDelta, dRimL, dRimSat, dRimC, dOuterRimC, speedPx: speedVal, ppt: pptVal };
+
+    if (uncertainThickness) {
+      pushNearMiss({ t: nowT, ...uncertainThickness, ...appFields, suppressed: true });
+    }
 
     if (best) {
       const sign = best.sign || 0, isOpposite = sign !== 0 && lastAppPop !== null && sign === -lastAppPop.sign;

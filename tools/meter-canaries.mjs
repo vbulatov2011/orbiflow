@@ -79,11 +79,13 @@ async function measure({ ms, held, shutterOff }) {
   const total = key => episodes.reduce((n, e) => n + e[key], 0);
   const events = episodes.flatMap(e => (e.popEvents || []).map(({ kind, score, thresh, dL, dHF, dFine }) =>
     ({ kind, score, thresh, dL, dHF, dFine })));
+  const suppressed = episodes.flatMap(e => (e.nearMissPops || []).filter(x => x.suppressed)
+    .map(({ kind, reason }) => ({ kind, reason })));
   return { draws: seen.pictures, lost: seen.lost, gap: Math.round((seen.at[10] - seen.at[9]) / P),
     skips: b.skips - a.skips, pops: b.pops - a.pops, ghosts: b.ghosts - a.ghosts,
     blurred: b.blurred - a.blurred, shutter: b.shutter, step: b.step,
     reported: { episodes: episodes.length, skips: total('skips'), pops: total('pops'), ghosts: total('ghostFrames'),
-      frames: total('frames'), events } };
+      frames: total('frames'), events, suppressed } };
 }
 
 export function judge(row, { moving, ms = 1000, held = 0, shutter = null }) {

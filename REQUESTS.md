@@ -14339,3 +14339,31 @@ for the registered sizes. The full matrix stays opt-in. No new overnight job or 
 - Principle 11. No physical display tested. This measures the page's instruments with a controlled clock.
 
 **Waiting for his look** at the [meter comparisons](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts).
+
+### Mon 14 Dec 2026 · p-2aaa7589-1213-1046-r5 · Ripples at rest
+
+The first false alarm found by the controlled checks in `aa92711`. With no camera motion, 632 Ripples
+on the plane reported two thickness pops in 600 pictures on each of Chromium and WebKit, build `6f8e788`.
+A second pass captured the drawing buffer of every frame at 128 × 128. The rings expanded smoothly in
+the seven frames around each warning. Absolute change per colour channel (out of 255) at those frames
+was 3.74 and 4.00 in Chromium (95th percentile 4.00), 1.36 and 1.38 in WebKit (95th percentile 1.60).
+The suspect comparisons were eleven pictures apart. In Chromium the estimated background shifted more
+than the ink changed. In WebKit many fading pixels crossed the foreground cutoff with little change
+in the ink.
+
+For Ripples with the camera still, no known quality transition and probes at least 50 ms apart,
+the detector retains these readings as near misses with their scores, ink change, foreground change
+and the reason. The counter still covers abrupt thickness changes with supporting contrast, adjacent
+pictures, blanks, camera motion and quality transitions. A subtle real change with only one of those
+signals can still need a person's judgment.
+
+- Principle 0. Tested both failure modes, opposite thickness changes, adjacent frames, motion, a quality
+  boundary and another print. No thresholds changed for other kinds of pop.
+- Principle 10. Repeated the 600 frames on both engines at Pixel 10 size on the mini. Each went from
+  2 to 0 pops with both near misses in its local episode, no skips, and the planted faults still counted.
+  The clock controlled the input timings even under heavy host load. This is no measure of device speed.
+- Principle 11. No physical device or live comparison yet. Nine earlier Ripples episodes in the saved
+  day showed no pops, too little evidence to infer a field rate.
+
+**Waiting for his look** at [632 Ripples](https://yaroslavvb.github.io/orbiflow/#k=632&chart=plane&print=waves)
+on the Pixel 10 after release.
