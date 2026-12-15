@@ -142,6 +142,37 @@ export function attachPatternGestures(
   };
   const HOLD_MS = 80;
   let heldAt = -1e9;
+  const SWIPE_STEER_PX = 52, SWIPE_COH_PX = 35, SWIPE_GAP_MS = 250, SWIPE_DECAY_PX = 120;
+  let swipeSeq = 0;
+  const swipeTrack = { seq: 0, kind: 'none', netX: 0, netY: 0, dirX: 0, dirY: 0, px: 0, dir: null, steering: false, at: -1e9 };
+  const clearSwipeTrack = () => {
+    swipeTrack.kind = 'none'; swipeTrack.netX = 0; swipeTrack.netY = 0;
+    swipeTrack.dirX = 0; swipeTrack.dirY = 0; swipeTrack.px = 0;
+    swipeTrack.dir = null; swipeTrack.steering = false; swipeTrack.at = -1e9;
+  };
+  const recordFlingSwipe = (vx, vy, at = performance.now(), lastX = getCx(), lastY = getCy()) => {
+    let mx = vx, my = D.lockY ? 0 : -vy;
+    if (D.kind === 'E' && D.euclidChart === 'ring') {
+      const Ge = getEuclidGeom();
+      const w = ringTangentW(lastX, lastY, vx, vy, Ge);
+      mx = w * (Ge.ringMid || 0.54 * getRpx());
+      my = 0;
+    }
+    const sp = Math.hypot(mx, my);
+    if (!(sp > 1e-6)) return;
+    swipeSeq++;
+    const farPx = sp * RUN_TAU;
+    swipeTrack.seq = swipeSeq;
+    swipeTrack.kind = 'fling';
+    swipeTrack.netX = (mx / sp) * farPx;
+    swipeTrack.netY = (my / sp) * farPx;
+    swipeTrack.dirX = mx / sp;
+    swipeTrack.dirY = my / sp;
+    swipeTrack.px = farPx;
+    swipeTrack.dir = [mx / sp, my / sp];
+    swipeTrack.steering = farPx >= SWIPE_STEER_PX * 0.75;
+    swipeTrack.at = at;
+  };
   const local = (ev) => { const r = getRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
   // Straight-swipe detector (`way`): straight trackpad swipes re-anchor bearings (`anew`) to eliminate
   // rounding wiggle in H; curved rounds keep origin bearings so closed loops remain drift-free.
@@ -335,6 +366,7 @@ export function attachPatternGestures(
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, pen: ev.pointerType === 'pen', x0: ev.clientX, y0: ev.clientY });
     if (pts.size === 1) {
       moved = 0; pend = null; resetHardDrag(); resetSoftDrag(); invalidateRect(); caught = busy && fast; many = false; twin = null; twinGo = null;
+      clearSwipeTrack();
       const [x, y] = local(ev), t = performance.now();
       // (a finger on the glass: a swipe of its own, from the middle; its way is kept as it lies on the screen)
       if (soft) { last = null; acc = [0, 0]; trail = [{ x: ev.clientX, y: ev.clientY, t, s: stampOf(ev) }]; }
@@ -429,13 +461,18 @@ export function attachPatternGestures(
    * All the times here are the events' own (`s`), not the times the page came to hear of them.
    */
   const fling = (direct = false, up = NaN, carry = null) => {
-    if (calm) return false;
     // (the speed it sets out with, by the 3D views' rule, with the peak of an accelerating whip so that a slower approach
     // does not dilute it: release.js. Its most is set below, after the chart's gain)
     const fv = flingVelocity(trail, up, { min: RUN_MIN, lockY: D.lockY, tailPeak: true });
     if (!fv) return false;
     const { first, end, dt } = fv;
     let { vx, vy } = fv, s = fv.speed;
+    if (calm) {
+      let lx = end.x, ly = end.y;
+      if (!direct && typeof getRect === 'function') { const rc = getRect(); lx = end.x - rc.left; ly = end.y - rc.top; }
+      recordFlingSwipe(vx, vy, Number.isFinite(up) ? up : performance.now(), lx, ly);
+      return false;
+    }
     if (direct && D.kind === 'H' && first.p && end.p) {
       const G = geom();
       const dScr = Math.hypot(end.x - first.x, end.y - first.y) / G.originScale;
@@ -467,6 +504,7 @@ export function attachPatternGestures(
     const span = carry ? distCoord(first.z, end.z) : 0;
     const spent = span > DRAG_EPS ? dt * distCoord(carry.from, carry.to) / span : 0;
     run = { vx, vy, prev: 0, direct, lastX, lastY, spent };
+    recordFlingSwipe(vx, vy, Number.isFinite(up) ? up : performance.now(), lastX, lastY);
     // (D.hand: the run is led from where the finger let go, whole; what was still to be played of the finger's own
     // way goes with it)
     if (handWas && handWas.soft) handWas = { x: handWas.x, y: handWas.y, r: handWas.r };
@@ -514,7 +552,7 @@ export function attachPatternGestures(
       // (the two of a pair are up, one a moment after the other: the run is the pair's, or there is none. A finger
       // that stayed on longer runs on as one finger does)
       if (pairRun) {
-        if (pair.go) { run = { vx: pair.go.vx, vy: pair.go.vy, prev: 0, direct: true }; onMotion(); }
+        if (pair.go) { run = { vx: pair.go.vx, vy: pair.go.vy, prev: 0, direct: true }; recordFlingSwipe(pair.go.vx, pair.go.vy, performance.now()); onMotion(); }
         // (a turn, a zoom, or both: one run, `turn`, with the speed of each; a speed of 0 is a part it has not)
         else if (pair.spin || pair.zoom) {
           const sp = pair.spin || { w: 0, cx: 0, cy: 0, r: 0, reach: 0 }, zm = pair.zoom || { z: 0, zx: 0, zy: 0, zr: 0, zreach: 0 };
@@ -665,6 +703,7 @@ export function attachPatternGestures(
   };
   const queueZoom = (dLogZ, x, y, bridge = 0) => {
     if (!Number.isFinite(dLogZ) || !dLogZ) return;
+    if (!wheeling) clearSwipeTrack();
     zm0 += dLogZ * bridge;
     zRem += dLogZ * (1 - bridge);
     zAnchor = [x, y];
@@ -680,6 +719,31 @@ export function attachPatternGestures(
     if (D.lockY) { dy = 0; if (!dx) return; }
     const curChart = activeChart();
     panSource = source;
+    if (source === 'wheel') {
+      if (swipeTrack.kind !== 'wheel' || when - swipeTrack.at > SWIPE_GAP_MS) {
+        swipeSeq++;
+        swipeTrack.seq = swipeSeq;
+        swipeTrack.kind = 'wheel';
+        swipeTrack.netX = 0; swipeTrack.netY = 0;
+        swipeTrack.dirX = 0; swipeTrack.dirY = 0;
+        swipeTrack.px = 0; swipeTrack.dir = null; swipeTrack.steering = false;
+      }
+      swipeTrack.at = when;
+      const mx = -dx, my = D.lockY ? 0 : dy, st = Math.hypot(mx, my);
+      if (st > 0) {
+        swipeTrack.px += st;
+        swipeTrack.netX += mx;
+        swipeTrack.netY += my;
+        const k = Math.exp(-st / SWIPE_DECAY_PX);
+        swipeTrack.dirX = swipeTrack.dirX * k + mx;
+        swipeTrack.dirY = swipeTrack.dirY * k + my;
+        const dm = Math.hypot(swipeTrack.dirX, swipeTrack.dirY);
+        if (dm > 1e-6) swipeTrack.dir = [swipeTrack.dirX / dm, swipeTrack.dirY / dm];
+        if (Math.hypot(swipeTrack.netX, swipeTrack.netY) >= SWIPE_STEER_PX && dm >= SWIPE_COH_PX) {
+          swipeTrack.steering = true;
+        }
+      }
+    }
     if (wheelKind !== D.kind || wheelChart !== curChart) { clearPan(); acc = [0, 0]; wheelKind = D.kind; wheelChart = curChart; }
     if (!wheeling && when - lastWheel > 250) acc = [0, 0];
     lastWheel = when;
@@ -921,7 +985,7 @@ export function attachPatternGestures(
     if (gest.turn) {
       const a = gest.turn, at = D.toPoint(gest.x, gest.y);
       gest.turn = 0;
-      if (at && D.kind !== 'B' && !D.lockY) { run = null; wayEnds(); handWas = { x: gest.x, y: gest.y, r: 0 }; onTurn(at.p, a); gest.made = true; any = true; }
+      if (at && D.kind !== 'B' && !D.lockY) { run = null; clearSwipeTrack(); wayEnds(); handWas = { x: gest.x, y: gest.y, r: 0 }; onTurn(at.p, a); gest.made = true; any = true; }
     }
     if (gest.over) { gest.over = false; if (gest.made) { gest.made = false; onPanEnd(); } }
     return any;
@@ -1140,6 +1204,15 @@ export function attachPatternGestures(
     return { x: h.x - (rem[0] + lead[0]) * k + sx - mx, y: h.y + (rem[1] + lead[1]) * k + sy + my, r: h.r };
   };
   D.isAutonomous = () => !!run && pts.size === 0 && !pend;
+  /** Direction and kind of the latest trackpad wheel swipe or fling, for Play heading tracking and steering. */
+  D.swipeInfo = () => ({
+    seq: swipeTrack.seq,
+    kind: swipeTrack.kind,
+    dir: swipeTrack.dir ? swipeTrack.dir.slice() : null,
+    px: swipeTrack.px,
+    netPx: Math.hypot(swipeTrack.netX, swipeTrack.netY),
+    steering: swipeTrack.steering,
+  });
   /** One frame of the zoom being played out via exponential smoothing; true while there is more to come. */
   const stepZoom = (now, dtOverrideMs = NaN) => {
     if (!zooming) return false;
@@ -1251,7 +1324,7 @@ export function attachPatternGestures(
     return g || w || z || tw || gs || hd || !!pend || softCarry.left > 0 || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; resetHardDrag(); last = null; run = null; twinGo = null; wheeling = false; resetWheelCadence(); clearPan(); acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); if (twin) twin.dirty = false; gest.turn = 0; gest.seamZm = false; gest.seamRo = false; gest.made = false; gest.over = false; wayEnds(); };
+  D.stop = () => { pend = null; resetHardDrag(); last = null; run = null; twinGo = null; wheeling = false; resetWheelCadence(); clearPan(); acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); clearSwipeTrack(); if (twin) twin.dirty = false; gest.turn = 0; gest.seamZm = false; gest.seamRo = false; gest.made = false; gest.over = false; wayEnds(); };
   /** For the checks: are two fingers holding the picture? */
   D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });

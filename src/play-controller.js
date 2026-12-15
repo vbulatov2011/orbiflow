@@ -1444,6 +1444,32 @@ export function createPlayController(deps) {
     return true;
   }
 
+  function recordDirFlip(q, prevDirDeg, nextDirDeg, reason, extra = null) {
+    if (prevDirDeg === null || nextDirDeg === null) return false;
+    const deltaDeg = Math.round(playAngleDeltaDeg(prevDirDeg, nextDirDeg) * 10) / 10;
+    const limit = reason === 'hand-swipe' ? 35 : 20;
+    if (!(deltaDeg > limit)) return false;
+    const detail = { prevDirDeg, nextDirDeg, deltaDeg, reason, ...(extra || {}) };
+    if (q) {
+      q.dirFlips = (q.dirFlips || 0) + 1;
+      q.lastDirFlip = detail;
+    }
+    const sl = deps.getSkipLog();
+    if (sl && typeof sl.recordEvent === 'function') sl.recordEvent('play-dir-flip', detail);
+    if (typeof deps.onPlayDirFlip === 'function') deps.onPlayDirFlip(detail);
+    return true;
+  }
+
+  function swipeDirDegFor(m, sw) {
+    if (!m || !sw || !sw.steering || !sw.dir) return null;
+    if (m.kind === 'E' && deps.isFrieze(m)) {
+      if (Math.abs(sw.dir[0]) < 0.4) return null;
+      return sw.dir[0] >= 0 ? 0 : 180;
+    }
+    const deg = Math.round((Math.atan2(sw.dir[1], sw.dir[0]) * 180 / Math.PI) * 10) / 10;
+    return deg === 0 ? 0 : deg;
+  }
+
   function stepPlay(t, dtMs = NaN) {
     const q = play;
     if (!q) return false;
@@ -1456,6 +1482,10 @@ export function createPlayController(deps) {
     if (q.kind !== 'go') {
       if (q.at !== curAt) { stopPlay(); return false; }
     } else {
+      const swInfo = disc && typeof disc.swipeInfo === 'function' ? disc.swipeInfo() : null;
+      if (swInfo && swInfo.steering && swInfo.dir && swInfo.seq !== q.measuredSwipeSeq) {
+        q.activeSwipe = { seq: swInfo.seq, dir: swInfo.dir.slice(), kind: swInfo.kind };
+      }
       if (q.at !== curAt) {
         q.at = curAt;
         q.lap = null;
@@ -1467,6 +1497,7 @@ export function createPlayController(deps) {
       if (q.resync && !(q.coast && q.why === 'hand') && !(deps.getSlideUntil() > performance.now()) && !(disc && disc.hasHand()) && !(disc && disc.moving())) {
         q.resync = false;
         const why = q.why || 'numbers';
+        const prevDirDeg = why === 'hand' ? computePlayDirDeg(q, m.kind) : null;
         if (why === 'hand' || why === 'descent') {
           finishMotion(q);
           watchMotion(q, why, chartKind === 'uhp' ? uhpAngle : 0, q.motion.last());
@@ -1522,6 +1553,34 @@ export function createPlayController(deps) {
           q.anew = (q.anew || 0) + 1;
           q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.spin = !!line.spin; q.pan = !!line.pan; q.len = line.len;
           if (m.kind === 'H') applyUhpLeadToPlay(q, line.F, line.len, chartKind, uhpAngle, why === 'hand' || why === 'descent');
+        }
+        // Principle 10 (n-1214-155443): count post-hand heading turns and post-swipe contradictions.
+        if (why === 'hand' && chartKind !== 'uhp') {
+          const nextDirDeg = q.blend
+            ? computePlayDirDeg({ kind: 'go', F: q.blend.F1, Fi: q.blend.F1i }, m.kind)
+            : computePlayDirDeg(q, m.kind);
+          const swNow = q.activeSwipe;
+          if (swNow) {
+            q.measuredSwipeSeq = swNow.seq;
+            q.activeSwipe = null;
+            const handDirDeg = swipeDirDegFor(m, { ...swNow, steering: true });
+            const flipped = recordDirFlip(q, handDirDeg, nextDirDeg, 'hand-swipe', { playPrevDirDeg: prevDirDeg, swipeKind: swNow.kind });
+            if (!flipped && !q.blend && !q.lead && !blended) recordDirFlip(q, prevDirDeg, nextDirDeg, 'hand-resync');
+          } else if (!q.blend && !q.lead && !blended && !kept) {
+            recordDirFlip(q, prevDirDeg, nextDirDeg, 'hand-resync');
+          }
+        } else if (why === 'hand' && q.activeSwipe) {
+          q.measuredSwipeSeq = q.activeSwipe.seq;
+          q.activeSwipe = null;
+        }
+      } else if (m.kind !== 'H' && q.activeSwipe && !(disc && disc.hasHand()) && !(disc && disc.moving())) {
+        const swNow = q.activeSwipe;
+        q.measuredSwipeSeq = swNow.seq;
+        q.activeSwipe = null;
+        if (!q.spin) {
+          const handDirDeg = swipeDirDegFor(m, { ...swNow, steering: true });
+          const nextDirDeg = computePlayDirDeg(q, m.kind);
+          recordDirFlip(q, handDirDeg, nextDirDeg, 'hand-swipe', { swipeKind: swNow.kind });
         }
       }
     }
@@ -1685,6 +1744,8 @@ export function createPlayController(deps) {
       anew: play.anew || 0,
       rode: play.rode || 0,
       slipped: !!play.slipped,
+      dirFlips: play.dirFlips || 0,
+      lastDirFlip: play.lastDirFlip || null,
       off: play.off === undefined ? null : play.off,                        // (the last line kept: how far the carried one was from the pattern's own; -1 if none was found)
       lap: play.lap ? { at: play.lap.at, next: play.lap.next, miss: play.lap.miss } : null,
     } : null),
