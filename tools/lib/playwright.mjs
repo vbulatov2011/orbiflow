@@ -19,27 +19,26 @@
 // the page closes, for a worker and for a service worker, where a route can miss. It adds no route ('answered' does: a
 // route answers before any name is looked up), because a route turns on Playwright's interception of every request and
 // turns the cache off. WebKit and Firefox take a route on every context instead. What would get around the rule is
-// refused: a browser launched elsewhere (connect, connectOverCDP), Playwright's _android and _electron, a proxy, at
+// refused: a browser launched elsewhere (connect, connectOverCDP), Playwright's _android and _electron; a proxy, at
 // launch, in a context, in a context the debugging protocol makes, or the one Playwright puts before a context for its
-// client certificates (each looks the name up itself), --host-rules, an
-// extension (it can set a proxy, and its settings stand above every switch), and an EXCLUDE among a launch's own rules
-// (it undoes the MAP); a switch in either spelling Chromium takes, two dashes or one (-proxy-server is --proxy-server to
-// it); Playwright's ignoreDefaultArgs where it would take the door's arguments off (refuseIgnoredArgs); in a session of the
-// debugging protocol the door hands out, a command sent inside another and the protocol handed to a page, each a way
-// past its check of every command (guardSession). A kept profile is launched with
-// --no-proxy-server, which stands above the proxy its own preferences may name. A tool's own routes on what the door
-// hands out are held (holdRoutes): given a request to the collector, a handler may read it, answer it, refuse it or hand
-// it on to the route before, and its continue() is the launch's way, since in WebKit and Firefox a route added after the
-// guard's runs before it; its fetch() is refused, since Playwright makes it from Node, past every rule of the browser. A
-// browser's browserType() is the guarded type.
+// client certificates (each looks the name up itself); --host-rules; an extension (it can set a proxy, and its settings
+// stand above every switch); an EXCLUDE among a launch's own rules (it undoes the MAP); each switch in either spelling
+// Chromium takes, two dashes or one (-proxy-server is --proxy-server to it); Playwright's ignoreDefaultArgs where it
+// would take the door's arguments off (refuseIgnoredArgs); and in a session of the debugging protocol the door hands
+// out, a command sent inside another and the protocol handed to a page, each a way past its check of every command
+// (guardSession). A kept profile is launched with --no-proxy-server, which stands above the proxy its own preferences
+// may name. A tool's own routes on what the door hands out are held (holdRoutes): given a request to the collector, a
+// handler may read it, answer it, refuse it or hand it on to the route before, and its continue() is the launch's way,
+// since in WebKit and Firefox a route added after the guard's runs before it; its fetch() is refused, since Playwright
+// makes it from Node, past every rule of the browser. A browser's browserType() is the guarded type.
 // Not held here: what a tool asks from Node itself (Playwright's request API, as curl would: a reader's or a writer's,
-// not a driven browser's); a proxy the Mac itself is set to use, which a fresh profile follows: the mini has none, and the
-// M5's own script sends only names of a private network through one (read Sun 13 Dec 2026, `scutil --proxy`); on Linux
-// (the lab box), a proxy in the environment (http_proxy, https_proxy, all_proxy, auto_proxy, given in a launch's env or
-// the machine's own), which Chromium there takes and a Mac's does not (a launch's env tried on the mini, Mon 14 Dec 2026;
-// the lab box's own environment not read); and Playwright's own objects reached past the door's wrappers, by an object's
-// prototype (Object.getPrototypeOf(browser).newContext took a proxy, the second review's F) or a private member
-// (request._playwright is Playwright's own module): deliberate only, and the sweep does not see them.
+// not a driven browser's); a proxy the Mac itself is set to use, which a fresh profile follows: the mini has none, and
+// the M5's own script sends only names of a private network through one (read Sun 13 Dec 2026, `scutil --proxy`); on
+// Linux (the lab box), a proxy in the environment (http_proxy, https_proxy, all_proxy, auto_proxy, given in a launch's
+// env or the machine's own), which Chromium there takes and a Mac's does not (a launch's env tried on the mini, Mon 14
+// Dec 2026; the lab box's own environment not read); and Playwright's own objects reached past the door's wrappers, by
+// an object's prototype (Object.getPrototypeOf(browser).newContext took a proxy, the second review's F) or a private
+// member (request._playwright is Playwright's own module): deliberate only, and the sweep does not see them.
 // test/collector-guard.test.js holds this: every file that launches a browser or drives a device comes through here, or
 // is named there with its reason.
 

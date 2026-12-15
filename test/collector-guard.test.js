@@ -35,9 +35,9 @@
 //      worker, a beacon as the page goes or the name with its final dot, nor does a second browser launched from its
 //      browserType(), a tool's own route that sends the request on (route.fetch() from Node; continue() in WebKit) or a
 //      page in a context the debugging protocol makes with a proxy (the stand-in), and a browser launched around the
-//      door does, by each of them; and a kept profile whose own preferences name a
-//      proxy sends a guarded browser's post to no proxy, though it does around the door (a stand-in proxy of the test's
-//      own that answers nothing: what reached it, and the error, tell which way the post went).
+//      door does, by each of them; and a kept profile whose own preferences name a proxy sends a guarded browser's post
+//      to no proxy, though it does around the door (a stand-in proxy of the test's own that answers nothing: what reached
+//      it, and the error, tell which way the post went).
 // Nothing here asks the collector itself: every address a browser is given is 127.0.0.1 or the made-up name.
 // collector/README.md, "What may reach this database", has the table of every launcher and reader.
 
