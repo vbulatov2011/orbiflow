@@ -19453,3 +19453,23 @@ The mini ran focused timing, collector and daily checks, plus five browser secti
 Safari, physical device or overnight run. The changed daily code needs fresh approval for device runs.
 
 **Waiting for his look** in the [private visual review](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
+
+## Tue 15 Dec 2026 · Hub #125 and #240 · Shared state and coordination
+
+> also feel free to finish the refactor coordination -- https://spacesheep.dev/@yaroslavvb/board
+
+> Also, while you're at it update the requests page https://spacesheep.dev/@yaroslavvb/orbiflow-hub#requests (You can get the feedback for OrbiFlow requests from my merged voice channel, Check in the gyroscope repo), And continue fixing those requests.
+
+The class is changes across active readers and agents. Scene, API, input and Play use shared
+state. Removing obsolete arguments is a separate pass. The coordination board now splits test
+work by area, identifies the shared test fixtures and removes satisfied dependencies. The Hub
+gatekeeper checks new feedback against the nearest episodes, prior requests and active claims.
+A repeated report stays with the original request.
+
+- Principle 0. Covered all four reader groups, the whole state tree and all 34 factory argument lists.
+- Principle 5. Covered Play state, input handlers and saved views.
+- Principle 7. Compared 2,045 frames before and after the reader changes on the mini. All matched.
+- Principle 8. No speed claim. The full suite was deferred to a combined run.
+- Principle 10. The frame comparison covers the refactor alone. The selector and final Pattern change are separate.
+
+Five simulated Chromium classes, no physical device, Safari or overnight run.

@@ -331,7 +331,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-11">
 <td>11</td>
 <td>The page's state as six sealed records built from one table (<code>page-state.js</code>), the frame's state in <code>frame-state.js</code>; a module is handed a record, not 109 names</td>
-<td><strong>specified</strong>: the tape of the loop (<code>tools/page-tape.mjs</code>) is <strong>on main</strong> (the seventh landing), and so is the mover of state (<code>tools/state-move.mjs</code>, <code>tools/state-census.mjs</code>; the thirteenth landing), its tests of today's page asked for with <code>ORBIFLOW_STATE_TREE=1</code>; lane G, the frame's state in <code>src/frame-state.js</code>, is <strong>on main</strong> (the fifteenth landing); lane F, the façade, is <strong>on main</strong> (the eighteenth landing): <code>src/page-state.js</code> holds the 68 fields as one table and makes the six sealed records, and page.js makes <code>page</code> over its own <code>let</code>s and hands it to the ten page parts, which read nothing of it yet; then the readers one file a lane, the bags, the storage last</td>
+<td><strong>specified</strong>: the tape of the loop (<code>tools/page-tape.mjs</code>) is <strong>on main</strong> (the seventh landing), and so is the mover of state (<code>tools/state-move.mjs</code>, <code>tools/state-census.mjs</code>; the thirteenth landing), its tests of today's page asked for with <code>ORBIFLOW_STATE_TREE=1</code>; lane G, the frame's state in <code>src/frame-state.js</code>, is <strong>on main</strong> (the fifteenth landing); lane F, the façade, is <strong>on main</strong> (the eighteenth landing): <code>src/page-state.js</code> holds the 68 fields as one table and makes the six sealed records, and page.js makes <code>page</code> over its own <code>let</code>s and hands it to the ten page parts. The scene, API, input handlers and Play now use these records. The loop, small components and fidelity readers remain. Remove unused arguments as readers land, then move the storage</td>
 <td><a href="design/spec-state.md"><code>design/spec-state.md</code></a></td>
 </tr>
 <tr id="row-12">
@@ -400,7 +400,7 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 <p>As of Tuesday afternoon, 15 December 2026, steps 1–6, 8, 9 and 14 are on main. Step 14 includes the fourth round
 of collector checks. Step 7 includes all seven device plans, the shared device views and the removal of four redundant
 fields. The count of device, chart and print decisions outside the plans has fallen to 302.</p>
-<p>Step 10 now separates GPU measurements from the logger. Step 11 has the state migration and the shared page interface.
+<p>Step 10 now separates GPU measurements from the logger. Step 11 has four groups of readers using shared page state.
 Step 12 includes the four rendering paths, the Clocks painter and the registry through P2 step 3. Step 13 includes the
 test selector, its coverage check, the split browser suite and the shared DOM test fixture.</p>
 <p>The nineteenth batch matched all five pane recordings, 46 GL cases and 2,000 sampled frames across five Chromium
@@ -408,6 +408,9 @@ classes on the mini. The generator checks cover both sphere coordinate systems a
 <p>The twentieth batch matched 30 fresh browser recordings byte for byte across the same five classes.
 All 3,567 graphics cases and 2,000 sampled frames matched the previous build. The GPU tests
 compare both implementations after every sample and reset, including changes of source and delayed results.</p>
+<p>In the twenty-first batch, the four state changes matched all 2,045 sampled frames over 30 recordings
+in five simulated Chromium device classes on the mini. The 54 state checks passed and the 34 argument lists
+still have their previous keys. The separate browser timing and Unfold changes fall outside that comparison.</p>
 <p>The next telemetry tasks are the frame readers and the remaining episode fields. The next painter tasks are recording
 why a renderer declined a frame, using the registry in the test fixture and coordinating the Clocks and Draw callbacks.
 The remaining state readers and device plans can proceed independently. Reserve releases in Hub Discussion and share
