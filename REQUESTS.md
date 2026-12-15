@@ -19344,3 +19344,32 @@ on the M4 iPad in
 [642 Jets](<https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593>)
 and in [the daily review](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
 
+## Tue 15 Dec 2026 · Hub #125 and #179 · Resuming the refactor and visual review
+
+> Continue working on the task and also pick up some of the refactoring tasks it had to abandon.
+
+The nineteenth batch resumes the two branches saved before the pause. The pane now chooses
+painters through the plan and registry. It preserves generator highlights added after the branch
+point. Clocks and Draw still use their page wrappers. The next change must keep their drawing and
+synchronization order together. The guard now checks Playwright's Node requests and returns
+redirects to the caller. The episode writer again emits pixel density before viewport size, as
+both byte comparisons require. No fixtures changed.
+
+**Class of the report.** A visible window can receive a gesture without focus. The previous daily
+report could miss a warning in that gesture. For inspection only links such episodes separately.
+Where there are no frames, only measured layout faults qualify, including on exit. Reprocessing
+the saved day preserved the published report data outside that list, including pressure, scores,
+returns and verdicts. This change cannot recover missing images or determine who was watching.
+
+- Principle 0. Checked flat, projected, spherical and hyperbolic drawing, with GL and fallback cases.
+- Principle 3. Compared all five pane recordings and 46 GL cases, including shutter behavior.
+- Principle 7. All 2,000 sampled frames matched the preceding release across five Chromium classes.
+- Principle 8. The device, print and chart branch count outside the plans fell from 306 to 304. No speed claim.
+- Principle 10. Verified warning links, duplicate suppression, CPU pressure filters and unchanged attended totals.
+- Principle 11. The inspection list is evidence for review. No issue was closed on that evidence alone.
+
+The mini ran 49 browser checks in four sections. No full gate, physical Pixel or iPad, Safari or
+overnight device job ran for this batch. The changed daily tool needs renewed device approval.
+
+**Waiting for his look** in [the daily visual review](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
+

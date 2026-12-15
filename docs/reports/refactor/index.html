@@ -307,7 +307,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-7">
 <td>7</td>
 <td>The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out</td>
-<td>all seven lanes <strong>on main</strong>: 124 levers in <code>src/plan-fluid.js</code>, <code>plan-fluid-step.js</code>, <code>plan-fluid-render.js</code>, <code>plan-fluid-sphere.js</code>, <code>plan-fluid-parts.js</code>, <code>plan-fluid-loop.js</code>, <code>plan-governor.js</code>. Lane Z is <strong>on main</strong> too (the ninth landing): the child engines take the parent's view, and the census allows 306 now; the four old fields stay while a test reads them. Its wave 3a is <strong>on main</strong> too (the seventeenth landing): one name for the class, and rows by trait and level, in six plan files, no cell moved. Left: the render's share of 3a after Hub #140, and wave 3's later items: item 1's second half (its test converted, <strong>on main</strong> in the eighteenth landing; then the four old fields out), item 2 (one plan call an entry) and item 4 (the dead cells out)</td>
+<td>all seven lanes <strong>on main</strong>: 124 levers in <code>src/plan-fluid.js</code>, <code>plan-fluid-step.js</code>, <code>plan-fluid-render.js</code>, <code>plan-fluid-sphere.js</code>, <code>plan-fluid-parts.js</code>, <code>plan-fluid-loop.js</code>, <code>plan-governor.js</code>. Lane Z is <strong>on main</strong> too (the ninth landing): the child engines take the parent's view, and the census allows 304 after the painter changes; the four old fields stay while a test reads them. Its wave 3a is <strong>on main</strong> too (the seventeenth landing): one name for the class, and rows by trait and level, in six plan files, no cell moved. Left: the render's share of 3a after Hub #140, and wave 3's later items: item 1's second half (its test converted, <strong>on main</strong> in the eighteenth landing; then the four old fields out), item 2 (one plan call an entry) and item 4 (the dead cells out)</td>
 <td><a href="design/levers-spec.md"><code>design/levers-spec.md</code></a></td>
 </tr>
 <tr id="row-8">
@@ -337,7 +337,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-12">
 <td>12</td>
 <td>The painters: <code>D.draw</code> cut into its four worlds, the painters as rows of one table, every choosing condition in <code>plan-pane.js</code></td>
-<td><strong>P1 on main</strong> (the fourteenth landing, Tue 15 Dec): <code>D.draw</code> is its head and four calls, and the record of what was drawn is <code>src/pane-report.js</code>; the pane's tape (<code>tools/pane-tape.mjs</code>) is on main (the eighth landing); the Clocks' row is <strong>on main</strong> (the eighteenth landing), called by nothing until P3; P2, the pane's walk, is being built (Hub #125.21)</td>
+<td><strong>P1 on main</strong> (the fourteenth landing, Tue 15 Dec): <code>D.draw</code> is its head and four calls, and the record of what was drawn is <code>src/pane-report.js</code>; the pane's tape (<code>tools/pane-tape.mjs</code>) is on main (the eighth landing); the Clocks' row is <strong>on main</strong> (the eighteenth landing), called by nothing until P3; P2 steps 0–3 landed in the nineteenth batch. The registry dispatches the four worlds. Step 4 stays with P3 so Draw and Clocks keep their order</td>
 <td><a href="design/spec-painters.md"><code>design/spec-painters.md</code></a></td>
 </tr>
 <tr id="row-13">
@@ -349,7 +349,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-14">
 <td>14</td>
 <td>The telemetry database is for what people did (his word of 16:05 the same day): no driven browser may reach the collector</td>
-<td><strong>on main</strong>, its three holes closed (the fourteenth landing); and its third round (the sixteenth landing); a fourth, from that round's reviews, is being built</td>
+<td><strong>on main</strong>, its three holes closed (the fourteenth landing); and its third round (the sixteenth landing); the fourth round landed in the nineteenth batch. Guarded Node fetches return redirects for a fresh destination check</td>
 <td><code>tools/lib/playwright.mjs</code>, <code>test/collector-guard.test.js</code>, <code>collector/README.md</code>; <code>AGENTS.md</code>, "His notes and the telemetry"; <code>REQUESTS.md</code>, the entry of 16:05</td>
 </tr>
 </tbody>
@@ -397,11 +397,14 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 <li>Land in batches: several proven lanes onto the integration branch, one gate, one build, one stamp.</li>
 </ol>
 <h2 id="last-true">Last true</h2>
-<p>Tue 15 Dec 2026, afternoon: steps 1 to 6, 8, 9 and 14 on main (14 with its third round); of step 7 its seven lanes,
-lane Z (the census at 306), its wave 3a (its render lane after Hub #140) and the seam's test converted (the four old
-fields out next); of step 11 the mover of state, lane G and lane F, the façade; of step 12 P1 and the Clocks' row; of
+<p>Tue 15 Dec 2026, afternoon: steps 1 to 6, 8, 9 and 14 on main (14 through its fourth round); of step 7 its seven lanes,
+lane Z (the census at 304), its wave 3a (its render lane after Hub #140) and the seam's test converted (the four old
+fields out next); of step 11 the mover of state, lane G and lane F, the façade; of step 12 P1, the Clocks' row and P2 through step 3; of
 step 13 its first wave, the split, whether <code>npm run t</code> chooses enough, and the shared DOM stand-in; the tools of steps
-10 to 12, both tapes mended. Being built: P2 (the pane's walk) and the collector guard's fourth round. Next: the four
+10 to 12, both tapes mended. The nineteenth batch matched all five pane recordings, 46 GL cases and 2,000
+sampled frames across five Chromium classes on the mini. The generator checks cover both sphere frames and the
+2D fallback. Still open are the refusal history, the registry test fixture and the shared Clocks and Draw hooks.
+Other work includes the four
 old fields out of the fluid's engine, the state's readers (wave 2, one page part a lane), the levers' render lane and
 wave 3's later items, and the meters' lanes once their tapes are recorded again. Every landing is reserved in the
 Hub's Discussion, and its full gate runs once a batch, on the mini (his words of 16:19 and 21:41).</p>
