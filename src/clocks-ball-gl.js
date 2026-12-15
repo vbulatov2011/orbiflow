@@ -637,6 +637,7 @@ export function createBallPainter(under) {
       gpuQueueMsMax: +fst.queueMsMax.toFixed(2),
       lifetimeGpuQueueMsMax: +fst.lifetimeQueueMsMax.toFixed(2),
       gpuFenceSeq: fst.fenceSeq, gpuFencePollSeq: fst.pollSeq, gpuFenceGen: fst.generation,
+      gpuOldestFenceSeq: fst.oldestFenceSeq,
       fboPasses: lastPasses, drawCalls: lastPasses,
       renderW: cv ? cv.width : 0, renderH: cv ? cv.height : 0,
       totalCompiles: stats.programs, totalFboAllocs: 0, compiles: stats.programs, fboAllocs: 0,

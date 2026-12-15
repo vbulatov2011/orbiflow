@@ -138,12 +138,17 @@ test('createGpuFenceTracker: tracks inFlight & age non-blockingly, flushes once 
   clock += 16.7;
   st = tracker.poll(clock);
   assert.equal(st.inFlight, 3);
+  assert.equal(tracker.stats().oldestFenceSeq, 2);
   assert.equal(tracker.push(clock), true); // evicts oldest
   assert.equal(gl._counts().activeSyncs, 3);
+  assert.equal(tracker.stats().oldestFenceSeq, 2, 'the published age still belongs to the pre-push head');
+  tracker.poll(clock);
+  assert.equal(tracker.stats().oldestFenceSeq, 3);
 
   // Stale gap > 500 ms prunes old fences cleanly
   clock += 600;
   st = tracker.poll(clock);
+  assert.equal(tracker.stats().oldestFenceSeq, 0);
   assert.deepEqual(st, { inFlight: 0, queueMs: 0 });
   assert.equal(gl._counts().activeSyncs, 0);
 
@@ -181,6 +186,7 @@ test('createGpuFrameMonitor: coalesces nested beginFrame/endFrame and reports ti
   assert.equal(m.gpuInFlight, 1);
   assert.ok(Math.abs(m.gpuQueueMs - 16.7) < 0.05);
   assert.equal(m.gpuFenceSeq, 2);
+  assert.equal(m.gpuOldestFenceSeq, 1);
   assert.equal(m.renderW, 1600);
   assert.equal(m.renderH, 1200);
   assert.equal(m.simRes, 0);
@@ -193,6 +199,7 @@ test('createGpuFrameMonitor: coalesces nested beginFrame/endFrame and reports ti
   m = mon.getMetrics();
   assert.equal(m.gpuInFlight, 0);
   assert.equal(m.gpuFenceSeq, 2);
+  assert.equal(m.gpuOldestFenceSeq, 0);
   assert.equal(m.fboPasses, 0);
 });
 

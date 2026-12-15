@@ -1182,6 +1182,7 @@ export function createWavesGL(overlayCanvas) {
         gpuQueueMsMax: +fst.queueMsMax.toFixed(2),
         lifetimeGpuQueueMsMax: +fst.lifetimeQueueMsMax.toFixed(2),
         gpuFenceSeq: fst.fenceSeq, gpuFencePollSeq: fst.pollSeq, gpuFenceGen: fst.generation,
+        gpuOldestFenceSeq: fst.oldestFenceSeq,
         fboPasses: log.fboPasses || 0,
         drawCalls: log.frames > 0 ? Math.max(1, log.fboPasses || 1) : 0,
         totalCompiles: log.totalCompiles || 0, totalFboAllocs: log.totalFboAllocs || 0,

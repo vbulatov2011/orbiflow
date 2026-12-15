@@ -1232,6 +1232,10 @@ test('noteGpuQueue records sustained or severe GPU queue backpressure and shares
   assert.equal(st.skips, 1);
   assert.ok(st.events[0].kinds.includes('gpu'));
   assert.match(st.events[0].cause, /GPU queue 22 ms/);
+  assert.match(syncTitle(st), /1 skip estimated from GPU timing/);
+  assert.match(syncTitle({ ...st, skips: 4, causeCounts: { gpu: 2 } }), /2 skips estimated from GPU timing/);
+  assert.doesNotMatch(syncTitle({ ...st, by: 'shown', shown: 1 }), /estimated from GPU timing/);
+  assert.doesNotMatch(syncTitle({ ...st, causeCounts: { gpu: 0 } }), /estimated from GPU timing/);
 
   // Adjacent frame shares cooldown with noteGpuOverrun
   t += T;

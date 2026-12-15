@@ -496,6 +496,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       gpuQueueMsMax: +fst.queueMsMax.toFixed(2),
       lifetimeGpuQueueMsMax: +fst.lifetimeQueueMsMax.toFixed(2),
       gpuFenceSeq: fst.fenceSeq, gpuFencePollSeq: fst.pollSeq, gpuFenceGen: fst.generation,
+      gpuOldestFenceSeq: fst.oldestFenceSeq,
       fboPasses: smeared ? Math.max(1, lastK) : 0,
       drawCalls: draws > 0 ? 1 : 0,
       totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,

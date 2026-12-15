@@ -12,6 +12,7 @@ export function createGpuFenceTracker(targetGl, { maxInFlight = 12, staleMs = 10
   const ring = Array.from({ length: cap }, () => ({ sync: null, submittedAt: 0 }));
   let gl = targetGl || null;
   let head = 0, count = 0, fenceSeq = 0, pollSeq = 0, generation = 0, lastInFlight = 0, lastQueueMs = 0, queueMsMax = 0;
+  let oldestFenceSeq = 0;
 
   const canSync = (g = gl) => !!(g && typeof g.fenceSync === 'function' && typeof g.clientWaitSync === 'function' && typeof g.SYNC_GPU_COMMANDS_COMPLETE === 'number');
   const deleteSyncSafe = (g, sync) => { if (g && sync && typeof g.deleteSync === 'function') try { g.deleteSync(sync); } catch { /* ignore */ } };
@@ -22,11 +23,12 @@ export function createGpuFenceTracker(targetGl, { maxInFlight = 12, staleMs = 10
       ring[i].sync = null;
       ring[i].submittedAt = 0;
     }
-    head = 0; count = 0; lastInFlight = 0; lastQueueMs = 0; queueMsMax = 0;
+    head = 0; count = 0; oldestFenceSeq = 0; lastInFlight = 0; lastQueueMs = 0; queueMsMax = 0;
   }
 
   function poll(tNow = now()) {
     pollSeq += 1;
+    oldestFenceSeq = 0;
     if (!canSync()) { lastInFlight = 0; lastQueueMs = 0; return { inFlight: 0, queueMs: 0 }; }
     while (count > 0) {
       const slot = ring[head];
@@ -39,6 +41,10 @@ export function createGpuFenceTracker(targetGl, { maxInFlight = 12, staleMs = 10
       head = (head + 1) % cap; count -= 1;
     }
     lastInFlight = count;
+    // Capture the identity with the age. The subsequent push can evict
+    // this fence before the page reads the sample. Only pushes that
+    // succeeded advance the serial, and retirement is in queue order.
+    if (count) oldestFenceSeq = fenceSeq - count + 1;
     lastQueueMs = count > 0 ? Math.max(0, tNow - ring[head].submittedAt) : 0;
     if (lastQueueMs > queueMsMax) queueMsMax = lastQueueMs;
     return { inFlight: lastInFlight, queueMs: lastQueueMs };
@@ -73,7 +79,7 @@ export function createGpuFenceTracker(targetGl, { maxInFlight = 12, staleMs = 10
 
   return {
     poll, push, reset, onContextLost, reinit,
-    stats: () => ({ inFlight: lastInFlight, queueMs: lastQueueMs, queueMsMax, lifetimeQueueMsMax: queueMsMax, fenceSeq, pollSeq, generation }),
+    stats: () => ({ inFlight: lastInFlight, queueMs: lastQueueMs, queueMsMax, lifetimeQueueMsMax: queueMsMax, fenceSeq, oldestFenceSeq, pollSeq, generation }),
   };
 }
 
@@ -111,7 +117,7 @@ export function createGpuFrameMonitor(targetGl, {
     source, gpuGeneration: 0, gpuFrameSeq: 0, gpuMs: 0, gpuMsP95: 0, gpuMsMax: 0,
     lifetimeGpuMsMax: 0, gpuSampleSeq: 0, gpuSampleFrame: 0, gpuSampleSource: '',
     gpuInFlight: 0, gpuQueueMs: 0, gpuQueueMsMax: 0, lifetimeGpuQueueMsMax: 0,
-    gpuFenceSeq: 0, gpuFencePollSeq: 0, gpuFenceGen: 0,
+    gpuFenceSeq: 0, gpuOldestFenceSeq: 0, gpuFencePollSeq: 0, gpuFenceGen: 0,
     gpuMissingResults: 0, gpuDisjointCount: 0, gpuTimedOutResults: 0, gpuInFlightQueries: 0,
     fboPasses: 0, drawCalls: 0, renderW: 0, renderH: 0,
     simRes: 0, dyeRes: 0, childActive: false, childRes: 0, cuspCount: 0, bloomLevels: 0, shutTaps: 0,
@@ -280,6 +286,7 @@ export function createGpuFrameMonitor(targetGl, {
     m.gpuQueueMs = +frameQueueMs.toFixed(2); m.gpuQueueMsMax = +fst.queueMsMax.toFixed(2);
     m.lifetimeGpuQueueMsMax = +fst.queueMsMax.toFixed(2);
     m.gpuFenceSeq = fst.fenceSeq; m.gpuFencePollSeq = fst.pollSeq; m.gpuFenceGen = fst.generation;
+    m.gpuOldestFenceSeq = fst.oldestFenceSeq;
     m.gpuMissingResults = missingResultCount; m.gpuDisjointCount = disjointCount;
     m.gpuTimedOutResults = timedOutResultCount; m.gpuInFlightQueries = countInFlightQueries();
     m.fboPasses = useHookedDraws ? frameFboPasses : (drew ? 1 : 0);

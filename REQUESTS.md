@@ -16675,3 +16675,27 @@ shown on his display.
 - Principle 11. No new attended comparison on the M5. The original [episode 18881](https://fn-telemetry.mathornament.workers.dev/api/episodes/18881?format=md) remains unchanged.
 
 **Waiting for his look** at [the tracker](https://fn-telemetry.mathornament.workers.dev/) after the next M5 Chrome Play visit.
+
+## Tue 15 Dec 2026 — One wait in the GPU queue, n-1214-223409, Hub #172
+
+His words and linked telemetry are above under Mon 14 Dec 22:34. When
+zooming 248 Jets, he saw occasional skips and the page counted many.
+The closest recording, 18901, lacks the identity of each outstanding
+GPU fence. We cannot determine how often this happened in his visit.
+
+**Class.** One outstanding picture can stay at the front of the queue while
+many new ones enter. A new submission does not establish a second delay.
+The meter now remembers which picture was outstanding when the age was
+measured. An on-time poll still allows the same wait to turn late. Each
+painter keeps its own record, cleared when its monitor restarts. Measured
+holds still count independently and the logger still gets the peak age.
+The estimate records the refreshes assigned to the loss, without charging
+the full age of the queue. Older monitors without the new field still work.
+
+- Principle 0. Checked distinct painters, returns, new generations, overflow before a read, an empty queue and legacy readings.
+- Principle 7. On 60 and 120 Hz clocks a separate wait counted again and a measured four-picture hold still counted in full.
+- Principle 9. The live counter's explanation names the GPU estimate when the browser supplies no presentation times. Checked singular, plural, zero and presentation data.
+- Principle 10. Ten more draws under one outstanding fence on a controlled 60 Hz clock produced two skips and ten refreshes before, one estimated skip and one refresh now. Peak queue age stayed 166.67 ms. The test for an unknown frame now supplies its two measured JavaScript times on the frames themselves, and leaves the unmeasured one unknown.
+- Principle 11. No new physical screen evidence. This cannot recover missed presentations from old data.
+
+**Waiting for his look** on the M5 in [248 Jets in Chrome](https://yaroslavvb.github.io/orbiflow/#k=248&p=012&c=&chart=uhp&print=jets&visc=1&tc=c2.0.1_t2.0.1&v=0_2.0797346463_0.6837735806_-1.1878054583&eye=-0.057_-0.037_1_2.498).

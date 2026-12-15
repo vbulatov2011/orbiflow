@@ -395,6 +395,7 @@ export function createClocksShutter(under) {
       gpuQueueMsMax: +fst.queueMsMax.toFixed(2),
       lifetimeGpuQueueMsMax: +fst.lifetimeQueueMsMax.toFixed(2),
       gpuFenceSeq: fst.fenceSeq, gpuFencePollSeq: fst.pollSeq, gpuFenceGen: fst.generation,
+      gpuOldestFenceSeq: fst.oldestFenceSeq,
       fboPasses: passes, drawCalls: passes,
       renderW: cv ? cv.width : 0, renderH: cv ? cv.height : 0,
       totalCompiles: 1, totalFboAllocs: 0, compiles: 1, fboAllocs: 0,

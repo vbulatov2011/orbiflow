@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createPageMeter } from '../src/page-meter.js';
 import { loop } from '../src/loop.js';
 import { formatSkipEventsBatch } from '../src/skip-log-format.js';
+import { createGpuFrameMonitor } from '../src/gpu-monitor.js';
 
 // A query and a fence have independent lifetimes on each painter. The
 // monitor's own cooldown can hide duplicates, so count what reaches it.
@@ -52,6 +53,69 @@ test('a GPU wait adds one skip across a round trip and a fresh wait still counts
   m.noteGpuMetrics({ ...wait, gpuFenceSeq: 23, gpuQueueMs: 45 }, now);
   assert.equal(sync.skips(), 2);
   assert.deepEqual(sync.stats().events.map(e => e.gpuQueueMs), [43, 45]);
+});
+
+test('one pending wait across ten more submissions is one estimate, even beyond the merge window', t => {
+  t.mock.method(loop, 'later', () => {});
+  t.mock.method(globalThis, 'setTimeout', () => 0);
+  for (const hz of [60, 120]) {
+    let now = 1000, issued = 0, retired = 0;
+    const gl = {
+      SYNC_GPU_COMMANDS_COMPLETE: 1, WAIT_FAILED: 2, ALREADY_SIGNALED: 3, TIMEOUT_EXPIRED: 4,
+      fenceSync: () => ++issued, deleteSync() {},
+      clientWaitSync: id => id <= retired ? gl.ALREADY_SIGNALED : gl.TIMEOUT_EXPIRED,
+    };
+    const gpu = createGpuFrameMonitor(gl, { now: () => now, installGlHooks: false });
+    const m = pageMeter(), sync = m.syncMon;
+    function tick(clear = false, gap = 1) {
+      now += gap * 1000 / 60;
+      sync.clock(now);
+      sync.handed(now, 0.4);
+      sync.frame('pattern', now, hz, hz / 60);
+      if (clear) retired = issued;
+      gpu.beginFrame(true);
+      m.noteGpuMetrics(gpu.endFrame(true), now);
+    }
+    for (let i = 0; i < 60; i++) tick(true);
+    tick();
+    assert.equal(sync.skips(), 0, 'the first poll is within budget');
+    for (let i = 1; i < 10; i++) tick();
+    assert.equal(sync.skips(), 1);
+    const first = sync.stats();
+    assert.deepEqual(first.events.map(e => [e.n, e.lost]), [[1, 1]]);
+    assert.equal(first.lostRefreshes, hz / 60);
+    assert.ok(gpu.getMetrics().gpuQueueMsMax >= 166, 'peak age survives');
+    for (let i = 0; i < 8; i++) tick(true);
+    tick(); tick();
+    assert.equal(sync.skips(), 2, 'the next independent wait counts');
+    for (let i = 0; i < 8; i++) tick(true);
+    tick(false, 5);
+    assert.ok(sync.skips() >= 6, 'a measured four-picture hold still counts in full');
+    const held = sync.skips();
+    for (let i = 0; i < 8; i++) tick();
+    assert.equal(sync.skips(), held, 'the same wait cannot charge the measured hold again');
+    gpu.dispose();
+  }
+});
+
+test('oldest fence numbers are local to the painter and generation', t => {
+  t.mock.method(loop, 'later', () => {});
+  t.mock.method(globalThis, 'setTimeout', () => 0);
+  const m = pageMeter(), sync = m.syncMon;
+  let now = 1000;
+  function sample(source, gpuFenceGen, gpuFenceSeq) {
+    for (let j = 0; j < 12; j++) {
+      now += 1000 / 60;
+      sync.clock(now); sync.handed(now, 0.4); sync.frame('pattern', now);
+    }
+    m.noteGpuMetrics({ source, gpuFenceGen, gpuFenceSeq, gpuOldestFenceSeq: 1, gpuInFlight: 2, gpuQueueMs: 43 }, now);
+  }
+  sample('chain-gl', 1, 2);
+  sample('gl3', 1, 2);
+  sample('chain-gl', 1, 3);
+  assert.equal(sync.skips(), 2);
+  sample('chain-gl', 2, 2);
+  assert.equal(sync.skips(), 3);
 });
 
 test('returning to a painter cannot charge the same timer or fence again', t => {

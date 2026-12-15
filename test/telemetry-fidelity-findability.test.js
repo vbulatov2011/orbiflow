@@ -411,12 +411,14 @@ test('skipBreakdown: unknown bucket for unmeasured late skips, zero inflation fr
     by: 'shown',
     events: [
       // Unmeasured GPU (gpuMs undefined) + low jsMs + held -> MUST go to unknown (QUEUE.md #24), NOT gpuBackpressure!
-      { id: 1, first: 20, last: 20, at: 100, kinds: ['held'], shownMs: 12, n: 2, lost: 2, refreshes: 2 },
+      { id: 1, first: 20, last: 20, at: 100, kinds: ['held'], shownMs: 12, jsMs: 2, n: 2, lost: 2, refreshes: 2 },
       // Measured GPU + low jsMs + held -> gpuBackpressure
-      { id: 2, first: 40, last: 40, at: 200, kinds: ['held'], shownMs: 12, gpuMs: 15.2, n: 1, lost: 1, refreshes: 1 },
+      { id: 2, first: 40, last: 40, at: 200, kinds: ['held'], shownMs: 12, jsMs: 2, gpuMs: 15.2, n: 1, lost: 1, refreshes: 1 },
       // Mid-range jsMs = 6ms (neither >=8 nor <4) -> unknown
       { id: 3, first: 60, last: 60, at: 300, kinds: ['late'], handedMs: 8.5, jsMs: 6.0, n: 2, lost: 2, refreshes: 2 },
-      // Remaining 5 skips wrapped out of events ring -> reconciled into unknown so sum === skips (10)!
+      // This hold has a measured GPU time but only the closing snapshot has a JS time.
+      { id: 4, first: 80, last: 80, at: 400, kinds: ['held'], shownMs: 12, gpuMs: 15.2, n: 1, lost: 1, refreshes: 1 },
+      // Remaining 4 skips wrapped out of the ring.
     ],
   };
   const logger = createSkipLogger({
@@ -438,9 +440,10 @@ test('skipBreakdown: unknown bucket for unmeasured late skips, zero inflation fr
   const ep = logger.flush('manual');
   assert.ok(ep);
   const sb = ep.diagnostics.skipBreakdown;
-  assert.equal(sb.gpuBackpressure, 1, 'only measured-GPU skip goes to gpuBackpressure');
+  assert.equal(sb.gpuBackpressure, 1, 'only the hold with measured GPU and low frame JS goes to gpuBackpressure');
+  assert.equal(ep.skipEvents[3].jsMs, undefined, 'do not infer low JS on the old frame from the closing snapshot');
   assert.equal(sb.inputCadence, 0, 'cadence-jerk anomaly must not inflate skipBreakdown');
-  assert.equal(sb.unknown, 9, '2 unmeasured-GPU + 2 mid-JS + 5 ring-wrapped = 9 unknown');
+  assert.equal(sb.unknown, 9, '2 unmeasured-GPU + 2 mid-JS + 1 unmeasured JS + 4 ring-wrapped = 9 unknown');
   assert.equal(Object.values(sb).reduce((a, b) => a + b, 0), ep.skips, 'sum(skipBreakdown) === skips');
   logger.close();
 });

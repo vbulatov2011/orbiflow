@@ -611,7 +611,7 @@ export function createPageMeter(deps) {
     const src = String(gm.source || '');
     let cur = gpuCursors.get(src);
     if (!cur) {
-      cur = { generation: null, fenceGen: null, sample: 0, fence: 0, frame: 0 };
+      cur = { generation: null, fenceGen: null, sample: 0, fence: 0, frame: 0, wait: { seq: 0, counted: false } };
       gpuCursors.set(src, cur);
     }
     const gen = gm.gpuGeneration ?? null;
@@ -621,7 +621,10 @@ export function createPageMeter(deps) {
     const restarted = Number.isFinite(gm.gpuFrameSeq) && gm.gpuFrameSeq < cur.frame;
     if (Number.isFinite(gm.gpuFrameSeq)) cur.frame = gm.gpuFrameSeq;
     if (restarted || gen !== cur.generation || (gen === null && gm.gpuSampleSeq < cur.sample)) cur.sample = 0;
-    if (restarted || fenceGen !== cur.fenceGen || (fenceGen === null && gm.gpuFenceSeq < cur.fence)) cur.fence = 0;
+    if (restarted || fenceGen !== cur.fenceGen || (fenceGen === null && gm.gpuFenceSeq < cur.fence)) {
+      cur.fence = 0;
+      cur.wait.seq = 0;
+    }
     cur.generation = gen;
     cur.fenceGen = fenceGen;
     const scr = screenHz();
@@ -635,7 +638,12 @@ export function createPageMeter(deps) {
     }
     if (Number.isFinite(gm.gpuFenceSeq) && gm.gpuFenceSeq > cur.fence) {
       cur.fence = gm.gpuFenceSeq;
-      if (syncMon.noteGpuQueue(now, gm.gpuInFlight, gm.gpuQueueMs, Math.max(16.67, budgetMs))) added = true;
+      // Submitting another picture does not mean the oldest outstanding
+      // picture has changed. Keep one record per painter, not per poll.
+      const seq = gm.gpuOldestFenceSeq;
+      const pending = Number.isSafeInteger(seq) && seq > 0 ? cur.wait : null;
+      if (pending && pending.seq !== seq) { pending.seq = seq; pending.counted = false; }
+      if (syncMon.noteGpuQueue(now, gm.gpuInFlight, gm.gpuQueueMs, Math.max(16.67, budgetMs), pending)) added = true;
     }
     if (added) syncChanged();
     return added;

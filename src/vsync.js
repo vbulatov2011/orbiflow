@@ -866,13 +866,16 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     return told();
   }
 
-  function commitGpuSkip(val, budgetMs, info) {
+  function commitGpuSkip(val, info) {
     if (serial - lastGpuSkipFrame <= 1) return false;
     const eExisting = find(events, serial);
     lastGpuSkipFrame = serial;
+    // A timer or fence does not measure presentation. Report only the
+    // refreshes in the estimate booked here, not the entire age of the queue.
+    const loss = acc.over(val);
     if (eExisting) add(eExisting, 'gpu', serial, 0, info, true);
-    else slip('gpu', serial, Math.max(1, Math.round(val / budgetMs)), info);
-    return lose('gpu', serial, acc.over(val), info, false);
+    else slip('gpu', serial, Math.max(1, Math.round(loss / beat[serial % ring])), info);
+    return lose('gpu', serial, loss, info, false);
   }
 
   function annotateTrustedGpu(info) {
@@ -892,10 +895,10 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     }
     gpuOverrunStreak += 1;
     if (gpuMs <= budgetMs * 1.35 && gpuOverrunStreak < 2) return false;
-    return commitGpuSkip(gpuMs, budgetMs, { gpuMs, why: `GPU took ${gpuMs.toFixed(1)} ms (budget ${budgetMs.toFixed(1)} ms)` });
+    return commitGpuSkip(gpuMs, { gpuMs, why: `GPU took ${gpuMs.toFixed(1)} ms (budget ${budgetMs.toFixed(1)} ms)` });
   }
 
-  function noteGpuQueue(t, inFlight, oldestAgeMs, budgetMs = 1000 / 60) {
+  function noteGpuQueue(t, inFlight, oldestAgeMs, budgetMs = 1000 / 60, pending = null) {
     if (!(inFlight >= 0) || !(oldestAgeMs >= 0) || !(budgetMs > 0) || serial < 0 || !inStreak) return false;
     budgetMs = Math.max(floorMs, budgetMs);
     if (pos[serial % ring] <= GRACE_FRAMES || inFlight < 1 || oldestAgeMs <= budgetMs * 1.15) { gpuQueueStreak = 0; return false; }
@@ -906,7 +909,11 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     gpuQueueStreak += 1;
     const singleSevere = oldestAgeMs >= budgetMs * 1.35 || (inFlight >= 2 && oldestAgeMs >= budgetMs * 1.25);
     if (!singleSevere && gpuQueueStreak < 2) return false;
-    return commitGpuSkip(oldestAgeMs, budgetMs, { gpuQueueMs: oldestAgeMs, why: `GPU queue backed up (${inFlight} frame${inFlight === 1 ? '' : 's'}, ${oldestAgeMs.toFixed(0)} ms)` });
+    // An early poll can be on time. Consume the wait only when it
+    // qualifies, even if a nearby measured loss already covered it.
+    if (pending?.counted) return false;
+    if (pending) pending.counted = true;
+    return commitGpuSkip(oldestAgeMs, { gpuQueueMs: oldestAgeMs, why: `GPU queue backed up (${inFlight} frame${inFlight === 1 ? '' : 's'}, ${oldestAgeMs.toFixed(0)} ms)` });
   }
 
   function commitCadenceSkip(s, at, slots, info, span = info.clockMs || info.gapMs || 0) {      // (`span`: the same time by the refreshes)
@@ -1359,6 +1366,8 @@ export function syncTitle(st, { ahead = true } = {}) {
   const rate = `${hzText(st.drawHz || 60)} Hz` + (st.every > 1 ? ` (every ${st.every === 2 ? 'second' : st.every === 3 ? 'third' : st.every + 'th'} refresh of a ${hzText(st.displayHz)} Hz screen)` : '');
   if (pageTimingOnly(st)) {
     out.push('This display can miss a frame after the page hands it over.');
+    const gpu = st.causeCounts?.gpu;
+    if (gpu > 0) out.push(`The count includes ${plural(gpu, 'skip')} estimated from GPU timing. Timing alone cannot confirm what reached the display.`);
     if (st.screenSkips > 0) out.push('Earlier screen misses are still included.');
   }
   if (st.webkitBegunLate > 0) {
