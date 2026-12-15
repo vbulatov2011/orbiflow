@@ -322,7 +322,7 @@ export function shortGpuLabel(gpu) {
 export function deviceViewport(win = typeof window !== 'undefined' ? window : null) {
   const w = Math.round(win?.innerWidth || 0), h = Math.round(win?.innerHeight || 0);
   const dpr = Number.isFinite(win?.devicePixelRatio) ? +win.devicePixelRatio.toFixed(2) : 1;
-  return { vp: `${w}x${h}`, dpr };
+  return { dpr, vp: `${w}x${h}` };
 }
 
 export function collectDeviceInfo(deps = {}, uaHints = null) {
