@@ -7,6 +7,7 @@ import {
 } from './notes.mjs';
 import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
 import { panReading } from './pan-drift.mjs';
+import { backgroundReading, sameBackground } from './jets-background.mjs';
 import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter } from './skip-meter.mjs';
 import { describeAliasCrops } from './surface-alias.mjs';
@@ -108,6 +109,15 @@ function sameTiming(a, b) {
 
 function* probesFor(n, original, gesture) {
   const has = s => n.symptoms?.includes(s);
+  if (has('jets-background')) yield {
+    label: 'Jets background brightness',
+    read(e) {
+      if (n.episodeId == null || n.episodeId !== original?.id || !jetReadingVisible(e) ||
+          (e !== original && !sameBackground(original, e))) return;
+      const detail = backgroundReading(e);
+      if (detail) return { detail };
+    },
+  };
   if (has('drift')) {
     const source = classify(n.text || '').panSource;
     if (source) yield {

@@ -14,6 +14,7 @@ export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, is
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
 import { slimPresentation } from './presentation.mjs';
 import { slimJetMotion } from './jet-motion.mjs';
+import { jetsBackground } from './jets-background.mjs';
 import { slimGeneratorMarks } from './generator-marks.mjs';
 import { panFields, countPan } from './pan-drift.mjs';
 import { drawingId, param, surfaceOf } from './surface-view.mjs';
@@ -638,6 +639,8 @@ function visualCoverage(raw, out) {
     out.blankFrames = blanks;
     if (probes != null) out.blankProbes = probes;
   }
+  const background = jetsBackground(raw, out);
+  if (background) out.jetsBackground = background;
   const dropped = raw.droppedComparisons ?? raw.fidelity?.droppedComparisons;
   if (count(dropped) && dropped) out.droppedComparisons = dropped;
 

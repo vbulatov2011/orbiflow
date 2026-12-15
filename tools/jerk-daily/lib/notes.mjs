@@ -28,6 +28,7 @@ import { panHint, panCheck, matchesPan, strongestPanAlert } from './pan-drift.mj
 import { param, sameSurface, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
 import { dyeExtras, jetRates } from './jet-motion.mjs';
 import { generatorReading } from './generator-marks.mjs';
+import { backgroundReading } from './jets-background.mjs';
 
 // A sibling part that may not be written yet (lib/baselines.mjs, lib/builds.mjs): its module, or null while its file is
 // not there. Any other failure, a missing import inside it included, is thrown.
@@ -388,6 +389,7 @@ const R = (cat, tag, w, re, opt = {}) => ({ cat, tag, w, re, ...opt });
 const TC_CONTEXT = /\btime(?:\s*(?:\+|and)\s*colou?r|[- ](?:delay|offset|shift)s?)\b|(?:\bplus\s+|\+\s*)?(?:\b1\s*\/\s*2|½|\b(?:one |a )?half)[- ](?:time|(?:a |the )?period)\b/i;
 const SEAM_WORDS = /\bnoisy (?:edges?|lines?|pixels?|picture|image|rendering)\b|\b(?:render\w*|picture|image|pixels?|edges?)\b[^.]{0,60}?\bnoisy\b|\bdirt(?:y|iness)\b|\bstray\b|\bweird (?:stripes|circles|dots|lines)\b|\bbreaks? in (?:the )?(?:rendering|diagram|pattern)\b|\bobvious breaks?\b|\bseams?\b|\bblack holes?\b|\bsome dots\b/i;
 const RULES = [
+  R('visual', 'jets-background', 3, /\b(?:never|doesn't|don't|won't|does not|do not|will not) (?:quite |really |ever )?(?:turn|go|become|get) (?:exactly |fully |completely |truly |pure )*black\b|\b(?:background|ground) (?:isn't|is not|never is) (?:quite |really |exactly |fully |completely |truly |pure )*black\b/gi),
   // jerk: the motion is not smooth, what the skip counter is for
   R('jerk', 'skips', 3, /\bskip(?:s|ping|ped|py)?\b/gi),
   R('jerk', 'jerk', 3, /\bjerk(?:s|y|ier|iness|ed|ing)?\b/gi),
@@ -614,6 +616,7 @@ function scoreText(raw) {
   const score = { jerk: 0, visual: 0, math: 0, ui: 0, feature: 0 };
   const tags = new Map(); // tag -> {cat, w, at}
   for (const rule of RULES) {
+    if (rule.tag === 'jets-background' && !/\b(?:jets?|fluid)\b/i.test(text)) continue;
     if (rule.tag === 'tc-discrepancy' && !TC_CONTEXT.test(text)) continue;
     rule.re.lastIndex = 0;
     let m, at = -1, tag = rule.tag;
@@ -1024,6 +1027,9 @@ export function classify(text) {
   const handles = tags.has('faceting') && /\b(one|two|three|four|five|six|seven|eight|nine|\d+)[- ]handle(?:s|d)?\b/i.exec(t);
   const handleCount = handles && Number(({ one: '1', ...NUMWORD })[handles[1].toLowerCase()] ?? handles[1]);
   let actionText = tags.has('generator-visibility') ? t.replace(/\bturn(?:s|ed)? off\b/gi, '') : t;
+  // A change of shade is not a camera rotation. Keep any real gesture
+  // elsewhere in the report, including an actual turn.
+  if (tags.has('jets-background')) actionText = actionText.replace(/\bturn (?=(?:exactly |fully |completely |truly |pure )*black\b)/gi, '');
   if (viewParts.print === 'draw') actionText = actionText.replace(new RegExp(DRAW_PRINT, 'gi'), '');
   // "The ring is spinning" describes the motion he sees. Prefer any
   // gesture he names, otherwise look for a recording of Play.
@@ -1035,7 +1041,7 @@ export function classify(text) {
   // A named drag or wheel identifies the gesture even when the complaint
   // is about a pop. Plain scrolling and comparisons can include both.
   if (!panSource && (!actHint || actHint === 'scroll') &&
-      (tags.has('pops') || tags.has('jumps') || tags.has('figure-loss'))) {
+      (tags.has('pops') || tags.has('jumps') || tags.has('figure-loss') || tags.has('jets-background'))) {
     const drag = /\bdrag(?:ging|ged|s)?\b/i.test(actionText);
     const wheel = /\bwheel\b/i.test(actionText);
     if (drag !== wheel) actHint = drag ? 'drag' : 'wheel';
@@ -2002,6 +2008,13 @@ function judge(c, ctx) {
   const sym = new Set(c.symptoms);
   const ctx2 = { ...ctx, bar: barAtNote(ctx.readings.blur ?? pool, ctx.t), parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint, clip: c.clip };
 
+  if (sym.has('jets-background')) {
+    const e = ctx.best;
+    const reading = jetReadingVisible(e) && (!c.actHint || matchesAction(e, c)) &&
+      distance(e, ctx.t, config) <= 30000 && backgroundReading(e);
+    return { caught: 'no', why: reading ? `Episode ${e.id} · ${reading}.`
+      : 'No matching Jets brightness sample. Skips, ghosts and blank-screen alerts cannot identify the background shade.' };
+  }
   if (sym.has('generator-visibility')) {
     const e = ctx.best;
     const evidence = active(e) && (!c.actHint || matchesAction(e, c)) && generatorReading(e);

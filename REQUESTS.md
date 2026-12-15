@@ -17857,3 +17857,68 @@ are in the Mon 14 Dec entries above.
 **Waiting for his look** at [the daily comparison](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)
 and [later visits](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#recheck)
 for Mac Safari, iPad Chrome and Pixel 10 Chrome.
+
+## Mon 14 Dec 2026, 22:41, spoken · n-1214-224156 · Jets background (Hub #220)
+
+> Feedback for OrbitFlow. Yeah, this jet looks weird. There's like— things never turn exactly black around this
+> exploration mark. There's this nonstop... it looks like a pond. Whereas in others I have blackness. So there's
+> something about— maybe solver problems.
+
+**Telemetry**, 22:37 to 22:45 (61 episodes):
+
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `336` · jets · disc, zoom 0.84 to
+  2.59, picture 3572x2948; 20 episodes, 79 skips, 8 pops, ghost 1.15, blurry, 59.1 fps (min1s 56.9)@60Hz,
+  i95=17.5/iWorst=50ms, workMax=25.9ms, hoMax=25.3ms, gpuQ=16.4ms, slowFrames=45, onsetSkips=1,
+  anomalies=8(moderate-ghosting,severe-ghosting,wheel-cadence-jerk); ambient, tc, zoom-pinch, views-note, wheel
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `632` · jets · riemann, zoom 1,
+  picture 3572x2948; 5 episodes, 3 skips, 0 pops, blurry, 59.5 fps (min1s 58)@60Hz, i95=17.4/iWorst=33.34ms,
+  workMax=18.24ms, hoMax=15.87ms, gpuQ=16.7ms, slowFrames=5, onsetSkips=2, anomalies=4(center-pixelated); ambient,
+  wheel
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `336` · jets · uhp, zoom 1, picture
+  3572x2948; 4 episodes, 2 skips, 0 pops, blurry, 59.5 fps (min1s 58)@60Hz, i95=17.3/iWorst=33.33ms, workMax=8.5ms,
+  hoMax=1.03ms, gpuQ=16ms, slowFrames=2, anomalies=3(uhp-top-blur); ambient, views-note
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `*632` · jets · riemann, zoom 1,
+  picture 3572x2948; 2 episodes, 1 skip, 0 pops, blurry, 59.5 fps (min1s 58)@60Hz, i95=17.4/iWorst=33.33ms,
+  workMax=17.43ms, hoMax=16.73ms, gpuQ=15.6ms, slowFrames=1, anomalies=2(center-pixelated); ambient, views-note
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `*632` · jets · plane, zoom 1,
+  picture 3572x2948; 3 episodes, 1 skip, 0 pops, 59.5 fps (min1s 58)@60Hz, i95=17.3/iWorst=33.33ms, workMax=5.14ms,
+  hoMax=2.2ms, slowFrames=1; ambient, views-note, catalog
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `*22∞` · jets · ring, zoom 1, picture
+  3572x2948; 5 episodes, 3 skips, 0 pops, blurry, 59.5 fps (min1s 58)@60Hz, i95=17.4/iWorst=33.33ms, workMax=17.6ms,
+  hoMax=16.7ms, gpuQ=25.5ms, slowFrames=3, anomalies=2(center-pixelated); ambient, tc, paint, play-rate
+- and 9 more views
+- nearest to the note: episode 18968 on macOS 26 · Chrome 159 · M5 Max, ended 22:41:53, `336` · jets · disc, 10
+  skips and 0 pops in 542 frames, 59.1 fps (min1s 56.9)@60Hz, i95=17.3/iWorst=50ms, workMax=16.4ms, hoMax=17ms,
+  gpuQ=16.4ms, slowFrames=6, anomalies=1(moderate-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=336&p=012&c=&print=jets&visc=1&tc=c6.2.2&v=0_0.5927145469_1.1983643697_1.5594649303&z=0.904&eye=-0.057_-0.037_1_2.498
+  . Replay: `node tools/repro-episode.mjs 18968`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797316916000&padSec=240&compact=1&limit=200`
+
+**Class and result, Tue 15 Dec.** “Turn exactly black” describes a
+change of shade. The note reader had inferred a rotation and compared
+unrelated ghost alerts. The tracker now uses the last spatial snapshot
+from a visit with measured probes. Keep a separately named turn, wheel
+or drag. Compare later visits only at matching settings.
+
+At 22:41 the M5 Chrome visit had nominal CPU pressure and 76 spatial probes.
+The latest sample's mean luma was 0.275 on a scale of zero to one. Near-black
+area rounded to 0%. This is a scene estimate. It cannot identify the exact
+pixel at a mark or show that the solver is wrong. The unshaded dark ground
+in shadeFluidLod starts around RGB (9, 14, 16) before lighting and bloom.
+The rendering and the solver are unchanged.
+
+- 0. Checked both themes, input words, missing probes, invalid scalars,
+  settings changes, hidden visits and a genuine zero.
+- 1. The note, daily coverage and later comparisons share the reading.
+- 7. Reject absent or all-zero snapshots and lifetime probe counts.
+- 8. Reuse existing scene data. No new frame work or network reads.
+- 9. The daily list uses the layout checked at three Chromium widths
+  in the previous batch. No new layout or additional visual run.
+- 10. Replayed the saved note against the archived day. A camera turn,
+  blank screen or ghost alert cannot establish a background color.
+- 11. No device, Safari or full gate. The daily change needs renewed
+  approval for scheduled device runs. Exact display pixels remain unknown.
+
+**Waiting for his look** at [the daily comparison](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)
+and [the original 336 Jets view on M5 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=336&p=012&c=&print=jets&visc=1&tc=c6.2.2&v=0_0.5927145469_1.1983643697_1.5594649303&z=0.904&eye=-0.057_-0.037_1_2.498>).

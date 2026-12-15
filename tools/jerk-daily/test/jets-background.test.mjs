@@ -1,0 +1,74 @@
+// A dark area, a blank screen and a camera turn are different questions.
+// Test explicit and missing samples, real motion and comparison settings.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadConfig } from '../lib/day.mjs';
+import { slim } from '../lib/telemetry.mjs';
+import { classify, joinNotes } from '../lib/notes.mjs';
+import { returnMeasurement } from '../lib/return-reading.mjs';
+import { reportCoverage } from '../lib/report-coverage.mjs';
+
+const config = loadConfig(undefined, null);
+const ts = Date.parse('2026-12-15T06:41:56Z');
+const text = 'Feedback for Orbiflow. This jet looks weird. Things never turn exactly black. Maybe solver problems.';
+const summary = { blackFrac: 0, lumaMean: 0.275, lumaStd: 0.193 };
+const raw = { id: 18968, ts: ts - 2439, durationMs: 9166, frames: 542, primaryAction: 'wheel', focused: true,
+  app: 'orbiflow', host: 'github-pages', sig: '336', print: 'jets', chart: 'disc', zoom: 0.9,
+  deviceLabel: 'macOS 26 · Chrome 159 · M5 Max', dpr: 2, vp: '1841x1474', jetsLook: 'glow',
+  buildId: 'e887fc9', urlHash: 'k=336&print=jets&visc=1&tc=c6.2.2', ui: { theme: 'dark' },
+  blankFramesMode: 'window-delta', blankFrames: 0, blankProbes: 76, fidelity: summary };
+const scene = (patch = {}) => ({ ...slim({ ...raw, ...patch }, config), attended: true });
+const note = e => joinNotes([{ id: 'n-1214-224156', ts, text }], [e], config)[0];
+
+test('a reported failure to turn black leaves room for a separately named gesture', () => {
+  const c = classify(text);
+  assert.equal(c.category, 'visual');
+  assert.ok(c.symptoms.includes('jets-background'));
+  assert.equal(c.actHint, null);
+  assert.equal(classify(text + ' When I drag.').actHint, 'drag');
+  assert.equal(classify(text + ' When I use the wheel.').actHint, 'wheel');
+  assert.equal(classify(text + ' When I rotate.').actHint, 'rotate');
+  assert.ok(classify('Jets background is not pure black.').symptoms.includes('jets-background'));
+  for (const other of ['Jets turned into a black screen.', 'In Jets I want a black background.',
+    'The handle never turns black.', 'I turn the Jets around and see a black screen.', 'The Jets background is black.'])
+    assert.ok(!classify(other).symptoms.includes('jets-background'), other);
+});
+
+test('require fresh spatial evidence and preserve a measured zero without exporting private fields', () => {
+  const expected = { ...summary, theme: 'dark' };
+  assert.deepEqual(scene({ fidelity: { ...summary, extra: 'private' } }).jetsBackground, expected);
+  assert.deepEqual(slim(scene(), config).jetsBackground, expected);
+  assert.deepEqual(scene({ fidelity: undefined, ...summary, ui: null, diagnostics: { ui: raw.ui } }).jetsBackground, expected);
+  for (const patch of [{ print: 'clocks' }, { blankProbes: 0 }, { blankProbes: null },
+    { blankFramesMode: 'lifetime' }, { ui: null }, { ui: { theme: 'unknown' } },
+    { fidelity: { ...summary, lumaMean: 0, lumaStd: 0 } },
+    ...[null, undefined, '0', Infinity, -1, 1.01].map(blackFrac => ({ fidelity: { ...summary, blackFrac } }))])
+    assert.equal(scene(patch).jetsBackground, undefined, JSON.stringify(patch));
+});
+
+test('nominal load and unrelated visual anomalies cannot answer a background report', () => {
+  const e = { ...scene(), loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'nominal' },
+    anom: ['moderate-ghosting', 'blank-screen', 'visual-jump'], ghostFrames: 45, pops: 5 };
+  const n = note(e);
+  assert.equal(n.caught, 'no');
+  assert.match(n.why, /18968.*dark theme.*mean luma 0.275.*near-black area 0%.*cannot identify exact black/);
+  const [row] = reportCoverage('2026-12-14', [n], [e], { rows: [] }, config).rows;
+  assert.equal(row.episodeId, 18968);
+  assert.equal(row.cpuPeak, 'nominal');
+  assert.equal(row.reported, false);
+  assert.match(row.checks[0].detail, /0% \(rounded\)/);
+  for (const change of [{ hidden: true }, { focused: false }, { surfaceMixed: true },
+    { jetsBackground: undefined }, { acts: ['tc'] }, { mode: 'surface' }, { ts: ts - 31000 }])
+    assert.doesNotMatch(note({ ...e, ...change }).why, /mean luma/);
+});
+
+test('later visits require the selected assignment, look, scale and theme', () => {
+  const a = scene(), n = note(a);
+  const b = { ...a, id: 18969, jetsBackground: { ...a.jetsBackground, blackFrac: 0.042 } };
+  const read = patch => returnMeasurement(n, a, [{ ...b, ...patch }], null);
+  assert.match(read({}).detail, /4.2%/);
+  for (const patch of [{ print: 'fluid' }, { jetsLook: 'fill' }, { url: 'k=336&print=jets' },
+    { zoom: 1 }, { jetsZoomChanged: true }, { acts: ['theme'] }, { hidden: true },
+    { jetsBackground: { ...b.jetsBackground, theme: 'light' } }])
+    assert.equal(read(patch).episodeId, null, JSON.stringify(patch));
+});

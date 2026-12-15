@@ -186,6 +186,13 @@ annotated.
   zero moves. A recording boundary or a stationary second contact can produce one. This is
   separate from `dragInputs` and `dragSubmitMs`, even when the same pointer type also moved.
   No contact identifiers or coordinates are retained. Display time remains unknown.
+- Optional `jetsBackground` retains the last spatial sample's `lumaMean`,
+  `lumaStd`, `blackFrac` and the theme at flush on Jets or Fluid. Require
+  current-window probes and a populated snapshot. The collector fills unused
+  fields with zero. An all-zero tuple gives no reading. Near-black area is a
+  rounded estimate. It cannot count exact black pixels, identify unpainted
+  background, describe the full interval or confirm a solver defect. A later
+  comparison requires matching look, theme, settings and stable zoom.
 - Optional `jetMotion` retains v1 totals from `diagnostics.jetMotion` or the compact row.
   `wallMs` covers active Jets frames. Parent and zoom solver rates use their own observed
   intervals (`simMs / clockMs` and `childSimMs / childClockMs`). Fixed-camera dye speed uses
