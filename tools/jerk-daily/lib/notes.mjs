@@ -1778,10 +1778,19 @@ function matchingReplay(pool, ctx, c) {
     !telemetry.countedSkips(e, ctx.config).whole;
 }
 
+// Keep the interpretation of a jump consistent between a note and its
+// later visits. A missing figure or an explicit pop is a different test.
+export function motionChecks({ symptoms = [], category, actHint }) {
+  const jerk = category === 'jerk' || symptoms.some(s => STRONG_JERK.has(s));
+  const { fams, blind } = visualFamiliesOf(symptoms, category === 'visual');
+  const playJump = actHint === 'play' && symptoms.includes('jumps') && !symptoms.includes('pops') &&
+    fams.length === 1 && fams[0] === 'pops' && !blind.length;
+  return { jerk, fams, blind, playJump };
+}
+
 // Play can hold or jump without a pop. The cadence detector also runs
 // during coasts and slider moves. Only its own motion tag identifies Play.
-export function playJumpCheck(e, symptoms) {
-  if (!e) return { caught: 'no', text: 'no matching attended Play replay near the note' };
+export function playEvidence(e) {
   const kinds = anomKinds(e), modes = e.motionModes || {};
   const hits = [];
   if (kinds.includes('visual-stall') && (!modes['visual-stall'] || modes['visual-stall'].includes('play')))
@@ -1795,7 +1804,12 @@ export function playJumpCheck(e, symptoms) {
   const charged = e.causes?.['play-cadence'];
   if (Number.isSafeInteger(charged) && charged > 0 && charged <= countedOf(e))
     return { caught: 'partly', timingLead: true, text: `The page attributed ${plural(charged, 'skip')} to Play cadence` };
-  return presentationLead(e, symptoms) ?? { caught: 'no', text: 'No Play camera alert in the retained details' +
+  return null;
+}
+
+export function playJumpCheck(e, symptoms) {
+  if (!e) return { caught: 'no', text: 'no matching attended Play replay near the note' };
+  return playEvidence(e) ?? presentationLead(e, symptoms) ?? { caught: 'no', text: 'No Play camera alert in the retained details' +
     missingEvidence([e], VISUAL_FAMILIES.pops, 'pops') };
 }
 
@@ -1932,10 +1946,7 @@ function judge(c, ctx) {
   }
   if (c.category === 'jerk' || c.category === 'visual') {
     const checks = [];
-    const jerk = c.category === 'jerk' || c.symptoms.some((s) => STRONG_JERK.has(s));
-    const { fams, blind } = visualFamiliesOf(c.symptoms, c.category === 'visual');
-    const playJump = c.actHint === 'play' && sym.has('jumps') && !sym.has('pops') &&
-      fams.length === 1 && fams[0] === 'pops' && !blind.length;
+    const { jerk, fams, blind, playJump } = motionChecks(c);
     const play = (playJump || jerk) && c.actHint === 'play' && matchingReplay(pool, ctx, c) &&
       (ctx.best.act === 'play' || (!ctx.best.act && ctx.best.playing)) ? ctx.best : null;
     // The same picture can have several Play runs inside one note window.

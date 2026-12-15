@@ -653,6 +653,64 @@ test('recheckQueue: first visit, gesture and usable meter readings are three dis
   }
 });
 
+test('a Play complaint can have separate counter, camera and browser readings under different loads', async () => {
+  const w = world(), n = { ...w.notes.A, episodeId: 'epA', hints: { act: 'play' }, meterMissedClaim: true,
+    text: 'It jerks during Play and the skips are not updating.', symptoms: ['overlay', 'jerk', 'skips', 'missed-by-meter'] };
+  const origin = { ...w.episodes.find(e => e.id === 'epA'), browser: 'Safari', chart: 'disc', attended: true, act: 'play' };
+  const row = (id, cpuPeak, data) => ({ ...origin, id, ts: T(THU, 12, id), build: short('f1'),
+    loadContext: cpuPeak && { v: 1, cpuStatus: 'observed', cpuPeak }, ...data });
+  const readings = async (note, ...later) => {
+    const [r] = (await run({ notes: [note], episodes: [origin, ...later] })).items;
+    const m = r.measurement;
+    return m ? [m, ...(m.also || [])] : [];
+  };
+  const counter = row(1, 'fair', { skipMeter: { mode: 'on', account: 7, canvas: 7, writes: 0 } });
+  const hold = row(2, 'critical', { playHold: { durationMs: 123, heldFrames: 7 },
+    skips: 2, playBoundary: { before: 1, atMs: 30 } });
+  const frames = row(3, null, { skips: 0, presentation: { pairs: 20, held: 2, lost: 1, pending: 3, gaps: 1, missing: 2 } });
+  const compare = row(4, 'nominal', { skips: 0, playBoundary: { before: 0, atMs: 12 } });
+  const delayed = row(5, 'critical', { skipMeter: { mode: 'on', account: 9, canvas: 8, pendingMs: 76, writes: 0 } });
+  const result = await readings(n, counter, hold, frames, compare, delayed);
+  assert.deepEqual(result.map(m => [m.label, m.episodeId, m.load, m.comparison?.episodeId]), [
+    ['visible skip counter', 5, 'pressure', 1], ['Play timing', 2, 'pressure', 4], ['browser frame timing', 3, 'unknown', undefined],
+  ]);
+  assert.match(result[1].detail, /123 ms.*1 skip.*before/);
+  assert.match(result[2].detail, /2 held.*2 missing.*3 pending/);
+  const drag = { ...hold, act: 'drag', playing: true, acts: ['play', 'drag'] };
+  const partial = await readings(n, frames, drag);
+  assert.deepEqual(partial.map(m => m.episodeId), [null, null, 3], 'browser timing cannot fill either other reading');
+  for (const symptoms of [['skips'], ['jitter', 'skips'], ['jerk'], ['jumps']]) {
+    const r = await readings({ ...n, symptoms, category: symptoms.includes('jumps') ? 'visual' : 'jerk' }, frames, counter, hold);
+    assert.deepEqual(r.map(m => m.episodeId), [1, 2, 3]);
+  }
+  for (const symptoms of [['figure-loss', 'jumps'], ['pops', 'jumps']]) {
+    const r = await readings({ ...n, symptoms, category: 'visual' }, frames, counter, hold);
+    assert.ok(!r.some(m => m.label === 'Play timing' || m.label === 'visible skip counter'));
+  }
+  const dye = await readings({ ...n, symptoms: ['simulation-speed', 'slow', 'skips'] }, frames, counter, hold);
+  assert.deepEqual(dye.map(m => m.label), ['fixed-camera Jets motion']);
+});
+
+test('a settled clip confirms only the reported pane and edge, never the accompanying motion', async () => {
+  const w = world(), n = { ...w.notes.A, episodeId: 'epA', hints: { act: 'scroll' },
+    text: 'Scrolling is slow and the bottom of the pattern is cut off.', symptoms: ['slow', 'clipped'] };
+  const origin = { ...w.episodes.find(e => e.id === 'epA'), browser: 'Chrome', chart: 'disc', attended: true, act: 'wheel' };
+  const alert = { ...origin, id: 2, ts: T(THU, 12, 2), build: short('f1'), frames: 0, act: 'ambient',
+    anom: ['viewport-clip'], presentation: { pairs: 2, held: 2, lost: 0 }, patternViewportFits: 2 };
+  const clip = { pane: 'pattern', edge: 'bottom', bottomPx: 21 };
+  const check = async (viewportClips, extra) => (await run({ notes: [n],
+    episodes: [origin, { ...alert, viewportClips, ...extra }] })).items[0];
+  const hit = await check([clip]);
+  assert.equal(hit.measurement.episodeId, 2);
+  assert.equal(hit.measurement.also[0].episodeId, null);
+  assert.equal(hit.followUp.episodeId, null);
+  for (const other of [[], [{ pane: 'pattern' }], [{ ...clip, pane: 'surface' }], [{ ...clip, bottomPx: -21 }], [{ pane: 'pattern', edge: 'top' }]]) {
+    assert.equal((await check(other)).measurement.episodeId, null);
+  }
+  assert.equal((await check([clip], { hidden: true })).measurement.episodeId, null);
+  assert.equal((await check([clip], { frames: 120 })).measurement.also[0].episodeId, null);
+});
+
 test('recheckQueue: keep a high-pressure visit visible and prefer measured lower pressure for the gesture', async () => {
   const w = world(), note = { ...w.notes.A, episodeId: 'epA', hints: { act: 'drag' } };
   const observed = cpuPeak => ({ v: 1, cpuStatus: 'observed', cpuPeak });

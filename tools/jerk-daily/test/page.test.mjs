@@ -351,6 +351,17 @@ test('a return shows the model and pressure of the gesture chosen for comparison
   assert.match(body, /mouse drag timing in episode 85 on 123abcd .*nominal or fair CPU pressure.*first changed picture 25 ms.*Visual result unverified/);
 });
 
+test('each return reading gets a separate line and only one visual caveat', () => {
+  const r = { ...sample.recheck.find(r => r.status === 're-seen'), measurement: {
+    label: 'visible skip counter', episodeId: null, also: [
+      { label: 'Play timing', episodeId: 30, load: 'pressure', build: 'deca123', detail: 'camera hold 87 ms' },
+      { label: 'browser frame timing', episodeId: 31, load: 'lower', build: 'deca124', detail: '1 held <sample>' },
+    ] } };
+  const body = sectionOf(renderPage({ summary: { ...sample, recheck: [r] }, history: sampleHistory, config }), 'recheck');
+  assert.match(body, /visible skip counter yet\.<br>Return measurement for Play timing.*high CPU pressure.*87 ms\.<br>Return measurement for browser frame timing.*nominal or fair.*1 held &lt;sample&gt;/);
+  assert.equal(body.match(/Visual result unverified/g)?.length, 1);
+});
+
 test('waiting for your look: chips with the counts; each fix with his note\'s time and words, device, view, fix commit and a link to the view', () => {
   const s = sectionOf(html, 'recheck');
   assert.deepEqual([...s.matchAll(/<span class="chip st-(\w+)"><svg[\s\S]*?<\/svg>(\d+ [^<]+)<\/span>/g)].map((m) => [m[1], m[2]]),

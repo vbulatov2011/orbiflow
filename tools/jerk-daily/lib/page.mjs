@@ -469,7 +469,7 @@ function recheckItem(r, summary, config) {
 <div class="note-head"><span class="chip st-${st.v}">${icon(st.v, 14)}${esc(st.word)}</span><span class="time">${esc(whenText(r.notePt ?? r.noteTs, config) ?? '–')}</span><span class="meta">${esc(dev)} · ${esc(view)}</span></div>
 <blockquote>${esc(r.text)}</blockquote>
 <div class="meta">${fix}${status ? ` · ${esc(status)}` : ''}${pressure ? ' ' + esc(pressure) : ''}</div>
-${r.measurement ? `<p class="return-reading">${esc(returnReading(r))}</p>` : ''}
+${r.measurement ? `<p class="return-reading">${esc(returnReading(r, '\n')).replaceAll('\n', '<br>')}</p>` : ''}
 ${addr ? `<div class="meta"><a href="${esc(addr)}" target="_blank" rel="noopener">open this view${r.devKey && r.devKey !== 'other' ? ` (on the ${esc(dev)}, to re-check it there)` : ''}</a></div>` : ''}
 </li>`;
 }

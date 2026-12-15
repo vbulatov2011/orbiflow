@@ -1360,9 +1360,7 @@ export function returnPressure(r) {
   return first + 'CPU pressure was unknown for ' + (f?.episodeId != null ? 'episode ' + f.episodeId : 'the return visit') + '.';
 }
 
-export function returnReading(r) {
-  const m = r.measurement;
-  if (!m) return '';
+function describeReading(m) {
   const pressure = load => load === 'lower' ? 'nominal or fair CPU pressure' :
     load === 'pressure' ? 'high CPU pressure' : 'CPU pressure unknown';
   const s = m.responseOnly;
@@ -1371,7 +1369,15 @@ export function returnReading(r) {
   if (m.episodeId == null) return `No matching return measurement for ${m.label} yet.${separate}`;
   const c = m.comparison;
   const other = c ? ` Compare episode ${c.episodeId} on ${c.build} (nominal or fair CPU pressure) · ${c.detail}.` : '';
-  return `Return measurement for ${m.label} in episode ${m.episodeId} on ${m.build} (${pressure(m.load)}) · ${m.detail}.${other}${separate} Visual result unverified.`;
+  return `Return measurement for ${m.label} in episode ${m.episodeId} on ${m.build} (${pressure(m.load)}) · ${m.detail}.${other}${separate}`;
+}
+
+export function returnReading(r, separator = ' ') {
+  const m = r.measurement;
+  if (!m) return '';
+  const rows = [m, ...(m.also || [])];
+  return rows.map(describeReading).join(separator) +
+    (rows.some(row => row.episodeId != null) ? ' Visual result unverified.' : '');
 }
 
 // The original meter verdict belongs to the original episode. A commit

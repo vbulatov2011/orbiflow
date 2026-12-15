@@ -728,6 +728,10 @@ test('the fix queue keeps original evidence apart from a linked change and a lat
     [{ status: 're-seen', followUp: { action: 'wheel', episodeId: null } }, /No matching wheel/],
     [{ status: 're-seen', followUp: { action: 'wheel', episodeId: 85, build: 'decade0' } }, /wheel in episode 85/],
     [{ status: 're-seen', measurement: { label: 'Play timing', episodeId: null } }, /No matching return measurement for Play timing/],
+    [{ status: 're-seen', measurement: { label: 'visible skip counter', episodeId: null, also: [
+      { label: 'Play timing', episodeId: 88, load: 'pressure', build: 'decade3', detail: 'hold 132 ms' },
+      { label: 'browser frame timing', episodeId: 89, load: 'unknown', build: 'decade4', detail: '4 held' },
+    ] } }, /No matching return measurement for visible skip counter.*88 on decade3 .*high CPU pressure.*hold 132 ms.*89 on decade4 .*CPU pressure unknown.*4 held.*Visual result unverified/],
     [{ status: 're-seen', measurement: { label: 'Play timing', episodeId: 86, build: 'decade1', load: 'pressure',
       detail: 'camera hold 250 ms', comparison: { episodeId: 87, build: 'decade2', detail: 'two skips' } } },
       /episode 86 on decade1 .*high CPU pressure.*camera hold 250 ms.*Compare episode 87.*nominal or fair.*Visual result unverified/],

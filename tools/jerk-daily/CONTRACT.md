@@ -400,8 +400,14 @@ can therefore be at most `partly` caught.
     Prefer the first such visit at nominal or fair CPU pressure, otherwise the first match.
   - `measurement` describes a return with the relevant reading. It requires a known print, chart,
     browser and, for iPads, model. A null episode id leaves the reading unresolved. Other report
-    types omit the field. A hidden flush, a queued sample alone or a different gesture cannot
-    provide this reading. For slow fluid, compare a stationary camera at the same recorded zoom,
+    types omit the field. Optional `measurement.also` lists the other readings in the same format.
+    Each has its own episode and comparison. For example, the counter, Play camera and browser
+    frame timing can have three different readings. A missing reading stays missing even when
+    another detector has evidence. Browser timestamps alone cannot identify a camera hold.
+  - Motion requires a visible recording with frames and the named gesture, when given. Play
+    in the background of a drag does not qualify. A matching viewport alert or settled cut
+    measurement can arrive after motion ends, even without new frames. A viewport fit still
+    needs a drawn sample. For slow fluid, compare a stationary camera at the same recorded zoom,
     look and viscosity parameter even when the original gesture was a scroll.
   - Signals such as a clipping alert or held picture take priority over other samples. When
     a signal has high or unknown pressure, a lower-pressure sample without that signal can appear

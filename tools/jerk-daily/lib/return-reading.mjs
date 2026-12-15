@@ -2,7 +2,7 @@
 // Look for actual readings on the eligible visits, independently of the
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
-  classify, figureComparisons, figureReading, firedText, jetReadingVisible, matchingClips, playJumpCheck,
+  classify, figureComparisons, figureReading, firedText, jetReadingVisible, matchingClips, motionChecks, playEvidence,
   recordedTurn, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
 import { hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
@@ -12,9 +12,9 @@ import { describeAliasCrops } from './surface-alias.mjs';
 import { param, surfaceOf, surfaceGroup } from './surface-view.mjs';
 import { describeCutBands } from './cut-bands.mjs';
 
-function probeFor(n, original, gesture) {
+function* probesFor(n, original, gesture) {
   const has = s => n.symptoms?.includes(s);
-  if (has('simulation-speed')) return {
+  if (has('simulation-speed')) yield {
     // The complaint can contrast fast scrolling with slow dye. A wheel
     // action is neither required nor sufficient for this comparison.
     label: 'fixed-camera Jets motion', independent: true,
@@ -32,7 +32,7 @@ function probeFor(n, original, gesture) {
   if (has('cut-band')) {
     const handle = /\bhandles?\b/i.test(n.text || '');
     const cut = param(original?.url, 's');
-    return {
+    yield {
       label: handle ? 'highlighted handle ends' : 'highlighted inner joins',
       // This reading is taken after the mesh settles. It can arrive in
       // the next window with no new draws or input of its own.
@@ -46,26 +46,27 @@ function probeFor(n, original, gesture) {
       },
     };
   }
-  if (has('surface-alias')) return {
+  if (has('surface-alias')) yield {
     label: 'upper outline during a turn',
     read: e => recordedTurn(e) && surfaceOf(e) === 'figure' && e.surfaceAliasChecks > 0 &&
       { detail: describeAliasCrops(e), signal: e.surfaceAliasRisks > 0 },
   };
-  if (has('clipped')) {
-    const hint = classify(n.text || '').clip;
-    if (!hint?.pane) return;
-    const pane = hint.pane;
-    return {
-      label: pane + ' viewport',
-      read(e) {
-        if (e.viewportClips?.some(c => c.pane === pane &&
-            matchingClips({ ...e, viewportClips: [c] }, hint))) return { detail: 'clipping reported for this pane', signal: true };
-        const fits = e[pane + 'ViewportFits'];
-        if (fits > 0) return { detail: `successful CSS fit checks at sampled instants · ${fits}` };
-      },
-    };
-  }
-  if (has('figure-loss')) return {
+  const hint = has('clipped') && classify(n.text || '').clip;
+  if (hint?.pane) yield {
+    label: hint.pane + ' viewport',
+    // Layout can settle after input ends. Only a matching alert can
+    // stand on its own. Sampled fits still require the reported action.
+    settled: true, independent: true,
+    read(e) {
+      if (e.viewportClips?.some(c => c.pane === hint.pane && (!hint.edges.length || c.edge ||
+          hint.edges.some(edge => Number.isFinite(c[edge + 'Px']))) &&
+          matchingClips({ ...e, viewportClips: [c] }, hint))) return { detail: 'clipping reported for this pane', signal: true };
+      const fits = e[hint.pane + 'ViewportFits'];
+      if (fits > 0 && e.frames > 0 && (!gesture || gesture.matches(e)))
+        return { detail: `successful CSS fit checks at sampled instants · ${fits}` };
+    },
+  };
+  if (has('figure-loss')) yield {
     label: 'figure comparisons',
     read(e) {
       if (!figureReading(e)) return;
@@ -74,41 +75,47 @@ function probeFor(n, original, gesture) {
       if (e.copyChecks > e.unalignedChecks || e.figureChecks > 0) return { detail: figureComparisons(e) };
     },
   };
-  if (has('skips') && (n.meterMissedClaim || has('missed-by-meter'))) return {
+  // A slow simulation with a fast scroll is about dye, not frame rate.
+  if (has('simulation-speed')) return;
+  const { jerk, playJump } = motionChecks({ ...n, actHint: gesture?.action });
+  const play = gesture?.action === 'play' && (jerk || playJump);
+  if ((has('skips') || play) && (n.meterMissedClaim || has('missed-by-meter'))) yield {
     label: 'visible skip counter',
     read(e) {
       const m = e.skipMeter;
       if (m?.mode === 'on' && (m.canvas != null || m.pendingMs != null))
         return { detail: describeSkipMeter(m) + '. Canvas submission does not establish display time',
-          signal: m.pendingMs != null && m.pendingMs > 0 };
+          signal: m.pendingMs > 0 || (m.canvas != null && m.canvas < m.account) };
     },
   };
-  if (gesture?.action === 'play' && (n.category === 'jerk' || has('jumps'))) return {
+  if (play) yield {
     label: 'Play timing',
     read(e) {
-      if (e.playHold) return { detail: `longest measured camera hold ${e.playHold.durationMs} ms`, signal: true };
-      const camera = playJumpCheck(e, n.symptoms || []);
-      if (camera.caught !== 'no') return { detail: camera.text, signal: true };
+      const camera = playEvidence(e);
+      const parts = camera ? [camera.text] : [];
+      if (e.playHold) parts.push(`longest measured camera hold ${e.playHold.durationMs} ms`);
+      const signal = parts.length > 0;
       const b = e.playBoundary;
-      if (b) return { detail: `${b.before} skips before the first recorded Play start, ${e.skips - b.before} at or after it` };
+      if (b) parts.push(`${b.before} ${b.before === 1 ? 'skip' : 'skips'} before the first recorded Play start, ${e.skips - b.before} at or after it`);
+      if (parts.length) return { detail: parts.join(' · '), signal };
     },
   };
-  if (n.category !== 'jerk') return;
   const input = gesture?.input;
-  if (input && has('slow')) return {
+  if (input && has('slow')) yield {
     label: input + ' drag timing', input,
     read(e) {
       const ms = e.dragSubmitMs?.[input];
       if (Number.isFinite(ms)) return { detail: `longest wait to submit the first changed picture ${ms} ms` };
     },
   };
-  if (has('jerk')) return {
+  if (jerk || playJump) yield {
     label: 'browser frame timing',
     read(e) {
       const p = e.presentation;
       if (p?.pairs > 0) return {
         detail: `${p.held} held, ${p.lost} co-presented over ${p.pairs} timed pairs` +
-          (p.spacing ? ` · ${p.spacing.within1s}/${p.spacing.intervals} intervals within 1 s` : ' · event spacing unknown'),
+          (p.spacing ? ` · ${p.spacing.within1s}/${p.spacing.intervals} intervals within 1 s` : ' · event spacing unknown') +
+          (p.gaps ? ` · ${p.missing} missing reports in ${p.gaps} gaps` : '') + (p.pending ? ` · ${p.pending} pending` : ''),
         signal: p.held > 0 || p.lost > 0,
       };
     },
@@ -116,8 +123,14 @@ function probeFor(n, original, gesture) {
 }
 
 export function returnMeasurement(n, original, returns, gesture) {
-  const probe = probeFor(n, original, gesture);
-  if (!probe) return null;
+  // Preserve the original single-reading shape for saved days. Each
+  // additional question has its own sample, warning and comparison.
+  const [first, ...also] = Array.from(probesFor(n, original, gesture), p => selectReading(p, returns, gesture));
+  if (!first) return null;
+  return also.length ? { ...first, also } : first;
+}
+
+function selectReading(probe, returns, gesture) {
   // A quieter visit is useful context. It cannot replace an observed
   // warning, even if the warning came with high or unknown CPU pressure.
   let signal, sample, responseOnly;

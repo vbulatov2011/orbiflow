@@ -17408,3 +17408,26 @@ second contact can give the same evidence. It cannot identify the gesture that c
   next scheduled pass updates the private page. Device jobs need renewed approval after daily tool changes.
 
 **Waiting for his look** on [642 Jets in M4 iPad Chrome](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593).
+
+## Tue 15 Dec 2026 · several readings for one report, Hub #159
+
+Follow-up to “fix all the telemetry issues so that the visual problems are always reported in the
+telemetry tracker”. In n-1214-103203 above, “things are spinning and jerking noticeably” and “the
+skips is not being updated” are separate observations. Episode 15647 had 615 frames and zero skips
+or pops. It cannot tell when a counter update appeared. See also n-1214-102714, n-1214-125927 and
+the bottom edge in n-1214-100751. The first matching detector used to end the search on a later visit.
+
+- 0. Tested combinations of Play, jitter, a missed counter, a slow scroll with clipping and slow
+  simulation. A named figure or an explicit pop keeps its own meaning.
+- 1. Recheck, the daily page and the copied prompt keep each eligible reading, including missing ones.
+- 7. A counter total is cumulative. Submission does not give display time. Browser timing alone
+  cannot establish a camera hold. The original grade and replay stay attached to the original note.
+- 8. Reused the attended visits already in memory. No additional database reads or device work.
+- 9. Inspected the expanded readings at Pixel 10, iPad Chrome and framed laptop widths in Chromium
+  on the mini. No horizontal overflow.
+- 10. Both regressions failed first. A busy visit can retain a warning beside its own lower-pressure
+  comparison. A matching edge alert after drawing stops answers only the layout question.
+- 11. No real device tests, Safari or full gate. The new readings need matching visits. The overnight
+  device jobs require fresh approval to use the changed daily code.
+
+**Waiting for his look** in [2∗32 Jets on Safari](<https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=1.34_0.25_1_a0&print=jets&tc=c2.0.0.1&v=0_0.70094336_0.2530556095_1.0537982671&z=1.03&dec=0&play=1>).
