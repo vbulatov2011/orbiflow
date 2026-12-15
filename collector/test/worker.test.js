@@ -4259,6 +4259,9 @@ test('GPU attribution needs two complete counts and no presentation evidence on 
     diagnostics: { loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'nominal' } } };
   const variants = [
     {}, { stood: undefined, diagnostics: { loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious' } } },
+    { sig: '248', frames: 246, primaryAction: 'wheel', skips: 18, causes: { gpu: 17, handover: 1 },
+      skipBreakdown: { gpuBackpressure: 17, cpuJs: 1 }, stood: { hz: 120, by: [1, 0, 244, 0, 1], ms: 4100 } },
+    { causes: { gpu: 50, 'shown-held': 1 }, skipBreakdown: { gpuBackpressure: 50, cpuJs: 1 } },
     { by: 'shown' }, { by: '' }, { causes: { gpu: 50, clock: 1 } }, { causes: undefined },
     { skipBreakdown: { gpuBackpressure: 50, unknown: 1 } }, { skipBreakdown: { gpuBackpressure: 51, cpuJs: 1 } },
     { shownLatencyMs: 8 }, { maxShownLateMs: 7 }, { inputToShownMs: 10 },
@@ -4272,10 +4275,15 @@ test('GPU attribution needs two complete counts and no presentation evidence on 
   for (const path of ['/api/episodes', '/api/episodes?compact=1']) {
     const rows = (await get(path)).episodes;
     assert.deepEqual(rows.filter(r => r.gpuAttributedOnly).map(r => r.id), ids.slice(0, 2), path);
+    assert.deepEqual(rows.filter(r => r.gpuEstimatedSkips).map(r => r.gpuEstimatedSkips), [51, 51, 17], path);
+    assert.equal(rows[2].skips, 18);
     assert.equal(rows[0].skips, 51);
     assert.equal(rows[1].loadContext.cpuPeak, 'serious');
   }
   const brief = await get('/agent.json?app=orbiflow');
+  assert.equal(brief.recentSkippedEpisodes.find(r => r.id === ids[2]).gpuEstimatedSkips, 17);
+  assert.match(await (await callApi(worker, env, '/api/episodes/' + ids[2] + '?format=md')).text(),
+    /17 of 18 attributed to GPU work/);
   assert.deepEqual(brief.recentSkippedEpisodes.filter(r => r.gpuAttributedOnly).map(r => r.id), ids.slice(0, 2));
   for (const path of ['/api/episodes/' + ids[0] + '?format=md', '/agent.md?app=orbiflow', '/api/export?format=md&app=orbiflow']) {
     const md = await (await callApi(worker, env, path)).text();
@@ -4283,6 +4291,7 @@ test('GPU attribution needs two complete counts and no presentation evidence on 
     assert.match(md, /51 skips/, path);
     if (path.startsWith('/agent')) {
       assert.equal(md.match(/GPU estimate/g).length, 2);
+      assert.match(md, /17 of 18 attributed to GPU work/);
       assert.match(md, /GPU estimate.*high CPU pressure/);
     }
   }

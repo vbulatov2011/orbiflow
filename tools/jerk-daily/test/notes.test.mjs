@@ -57,6 +57,24 @@ const join1 = (text, eps, ts = T(12, 0), cfg = config, opts = {}) => {
 };
 const YES = () => ({ caught: 'yes', why: 'stub' });
 
+test('an explicit overcount needs the same symptom at two different reported rates', () => {
+  const words = "Feedback to Orbiflow. I'm looking at 248, zooming in, and I'm seeing occasional skips. The counter is seeing a lot of skips, but actually I'm only seeing a skip every couple of seconds.";
+  const e = ep('m5', T(12, 0), { id: 18901, sig: '248', chart: 'uhp', act: 'wheel', acts: ['wheel'],
+    by: 'handover', frames: 246, skips: 18, counted: 18, causes: { gpu: 17, handover: 1 }, skipBy: { gpuBackpressure: 17, cpuJs: 1 } });
+  const n = join1(words, [e]);
+  assert.equal(n.caught, 'partly');
+  assert.ok(n.symptoms.includes('meter-overcount'));
+  assert.equal(n.detectorBug, false);
+  assert.match(n.why, /less often.*18901 recorded 18 skips in 246 frames.*17 to GPU work.*cannot confirm/);
+  assert.equal(classify('The meter shows many pops, but I see only a few pops.').overcount, 'pops');
+  assert.equal(classify('The meter reports many ghosts, though I only see an occasional ghost.').overcount, 'ghosts');
+  for (const text of ['I see occasional skips.', 'The meter counts many skips but I only see skips when scrolling.',
+    'The meter counts many skips but I only see a few ghosts.', 'The meter shows many skips but I see none.',
+    'The meter shows many skips. I see a skip every few seconds in another view.']) {
+    assert.equal(classify(text).overcount, undefined, text);
+  }
+});
+
 test('pointing while the picture is slow is performance feedback, including an explicit miss', () => {
   const words = "Feedback to OrbiFlow: I'm in 642 on the iPad, and when I'm moving it with my mouse, it's— it's obviously slow on my Chrome, but it's not showing up in the telemetry. so this part should be improved.";
   const c = classify(words);

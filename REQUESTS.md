@@ -13270,3 +13270,62 @@ live counter and the motion still need an iPad check.
 
 **Waiting for his look.** [The iPad episode](https://fn-telemetry.mathornament.workers.dev/api/episodes/14115?format=md)
 and the [daily comparison](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts).
+
+## Mon 14 Dec 2026, 22:34, spoken · n-1214-223409 · More skips counted than seen
+
+> Okay, I'm back for OrbiFlow. I'm looking at 248, zooming in, and I'm seeing occasional skips. The counter is
+> seeing a lot of skips, but actually I'm only seeing a skip every couple of seconds.
+
+**Telemetry**, 22:30 to 22:38 (74 episodes):
+
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `248` · jets · uhp, zoom 1, picture
+  3572x2948; 22 episodes, 540 skips, 3 pops, ghost 0.49, blurry, 59.4 fps (min1s 58)@60Hz, i95=17.6/iWorst=33.33ms,
+  workMax=16.2ms, hoMax=15.6ms, gpuQ=16.6ms, slowFrames=16,
+  anomalies=19(uhp-top-blur,moderate-ghosting,wheel-cadence-jerk); ambient, views-note, tc, wheel, play-rate
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `248` · draw · uhp, zoom 1, picture
+  3572x2948; 3 episodes, 12 skips, 0 pops, 58.7 fps (min1s 51)@60Hz, i95=17.3/iWorst=33.8ms, workMax=19.17ms,
+  hoMax=11.87ms, slowFrames=15; paint, draw-solve, play-rate
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `22∞` · draw · plane, zoom 1, picture
+  3572x2948; 12 episodes, 45 skips, 2 pops, ghost 0.46, 57.9 fps (min1s 54)@60Hz, i95=17.5/iWorst=50ms,
+  workMax=37.7ms, hoMax=36.9ms, gpuQ=16.5ms, slowFrames=56, onsetSkips=10,
+  anomalies=3(cold-start-hitch,moderate-ghosting,wheel-cadence-jerk); paint, draw, draw-solve, tc, wheel
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `25∞` · jets · uhp, zoom 1, picture
+  3572x2948; 4 episodes, 24 skips, 4 pops, ghost 0.47, blurry, 59.5 fps (min1s 58)@60Hz, i95=17.3/iWorst=33.33ms,
+  workMax=16.3ms, hoMax=15.7ms, gpuQ=15ms, slowFrames=2,
+  anomalies=6(uhp-top-blur,moderate-ghosting,wheel-cadence-jerk); ambient, wheel, catalog
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `***` · jets · uhp, zoom 1, picture
+  3572x2948; 2 episodes, 1 skip, 0 pops, blurry, 59.5 fps (min1s 58)@60Hz, i95=17.2/iWorst=33.33ms, workMax=3.14ms,
+  hoMax=2.6ms, slowFrames=1; ambient, catalog
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `*248` · jets · uhp, zoom 1, picture
+  3572x2948; 19 episodes, 487 skips, 1 pop, ghost 0.47, blurry, 58.2 fps (min1s 56)@60Hz, i95=17.6/iWorst=50ms,
+  workMax=16.5ms, hoMax=15.9ms, gpuQ=16.6ms, slowFrames=18,
+  anomalies=13(uhp-top-blur,moderate-ghosting,wheel-cadence-jerk); play, play-rate, wheel, ambient, zoom
+- and 3 more views
+- nearest to the note: episode 18901 on macOS 26 · Chrome 159 · M5 Max, ended 22:33:48, `248` · jets · uhp, 18 skips
+  and 1 pop in 246 frames, 60 fps (min1s 59.9)@60Hz, i95=17.6/iWorst=17.7ms, workMax=16.2ms, hoMax=15.6ms,
+  gpuQ=15.3ms, slowFrames=1, anomalies=3(moderate-ghosting,uhp-top-blur,wheel-cadence-jerk). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=248&p=012&c=&chart=uhp&print=jets&visc=1&tc=c2.0.1_t2.0.1&v=0_2.0797346463_0.6837735806_-1.1878054583&eye=-0.057_-0.037_1_2.498
+  . Replay: `node tools/repro-episode.mjs 18901`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797316449000&padSec=240&compact=1&limit=200&_fresh=1`
+
+**Class.** He sees occasional skips. The count is too high. The first pass labelled any
+nonzero count a hit. That also misses the difference between a rate disagreement and
+a meter that fired over a completely clean picture.
+
+**Built for the tracker and daily report, Hub #172.** On e887fc9 the nearest 248 wheel
+episode has 18 skips in 246 frames. Both cause records attribute 17 to the GPU. The other
+one was a late handover. The peak CPU pressure was nominal across four updates. The longest
+timer delay was 0.8 ms. There were no browser presentation times to test against his eye.
+Nearby ∗248 Play is a different view and action. The inspector now shows the GPU portion
+of mixed counts. The private report records an overcount and keeps it out of the hits.
+
+**Checks.** Principle 0 covered full, mixed, inconsistent and missing timing evidence, and
+matching and unrelated symptoms in reports of skips, ghosts and pops. Principle 1 checked
+the report at laptop and Pixel 10 frame widths and the inspector at laptop and Pixel 9
+widths, in Chromium on Intel. Principle 10 checked 18901 against both attribution counts.
+Principle 11 leaves correction of the live meter open. No threshold was changed and no
+repeat on the physical display was attempted.
+
+**Waiting for his look.** [248 Jets, M5 Chrome](https://yaroslavvb.github.io/orbiflow/#k=248&p=012&c=&chart=uhp&print=jets&visc=1&tc=c2.0.1_t2.0.1&v=0_2.0797346463_0.6837735806_-1.1878054583&eye=-0.057_-0.037_1_2.498)
+and [episode 18901](https://fn-telemetry.mathornament.workers.dev/api/episodes/18901?format=md).

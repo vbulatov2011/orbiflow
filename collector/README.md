@@ -129,9 +129,10 @@ query. No additional table or device identifier is needed.
 
 ### GPU estimates
 
-The list, inspector and Markdown label GPU estimates. In JSON, `gpuAttributedOnly: true`
-means the handover method recorded at least one skip and attributed every skip to the GPU
-in both `causes` and `skipBreakdown`. No browser presentation timing was available.
+The list, inspector and Markdown label GPU estimates. In JSON, `gpuEstimatedSkips` is
+the number of skips attributed to the GPU in both `causes` and `skipBreakdown`. Each
+breakdown must account for every skip. When every skip qualifies, `gpuAttributedOnly`
+is true. This applies to handover timing without browser presentation measurements.
 An even submission grid cannot establish that all frames reached the screen. A missing
 flag leaves the question open. CPU pressure is independent of this label and the skip
 totals include these estimates. The server derives the flag on read for older builds too.

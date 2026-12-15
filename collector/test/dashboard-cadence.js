@@ -27,8 +27,11 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...timed, id: 206, skips: 0, skipRuns: 0, lostPictures: 0,
       stood: { hz: 120, by: [0, 0, 220, 0, 0], ms: 3667,
         presentation: { pairs: 220, ms: 3667, held: 0, lost: 0, gaps: 0, missing: 0, samples: [] } } },
-    { ...gpu, id: 207, stood: { hz: 60, by: [0, 224, 0, 0, 0], ms: 3733 } },
+    { ...gpu, id: 207, gpuEstimatedSkips: 51, stood: { hz: 60, by: [0, 224, 0, 0, 0], ms: 3733 } },
     { ...gpu, id: 208 },
+    { ...base, id: 18901, sig: '248', print: 'jets', chart: 'uhp', primaryAction: 'wheel', by: 'handover',
+      durationMs: 4100, frames: 246, skips: 18, skipRuns: 1, lostPictures: 1, gpuEstimatedSkips: 17,
+      stood: { hz: 120, by: [1, 0, 244, 0, 1], ms: 4100 } },
   ];
   const match = /\/api\/episodes(?:\?|\/\d+)/;
   const handler = route => {
@@ -95,6 +98,11 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       await panel.screenshot({ path: path.join(screenshotDir, 'cadence-pairs-' + profile.id + '.png') });
       await close();
     }
+    assert.match(await row(18901).textContent(), /18\s+17 GPU estimates/);
+    await open(18901);
+    assert.match(await estimate.textContent(), /17 of 18 skips were attributed to GPU work.*visible skips are unconfirmed/);
+    assert.deepEqual(await panel.locator('.cadence-bins b').allTextContents(), ['1', '0', '244', '0', '1']);
+    await close();
     await open(208);
     assert.equal(await panel.count(), 0);
     assert.equal(await estimate.count(), 1);

@@ -266,13 +266,18 @@ export const COMPACT_EPISODE_SELECT = `
 // GPU work can cross the frame budget while the submission clock stays
 // regular. Backpressure alone also includes some real late presentations.
 // Require both counts to agree, with no independent presentation evidence.
-function onlyGpuAttribution(ep, breakdown) {
-  const n = ep.skips;
-  if (!(n > 0) || ep.by !== 'handover' || ep.stood?.presentation || ep.inputToShownMs != null ||
-      ep.shownLatencyMs > 0 || ep.maxShownLateMs > 0) return false;
-  const all = (counts, key) => counts?.[key] === n &&
-    Object.keys(counts).every(k => k === key || counts[k] === 0);
-  return all(ep.causes, 'gpu') && all(breakdown, 'gpuBackpressure');
+function annotateGpuEstimates(ep, breakdown) {
+  const gpu = ep.causes?.gpu;
+  if (!(gpu > 0) || breakdown?.gpuBackpressure !== gpu || ep.by !== 'handover' ||
+      ep.stood?.presentation || ep.inputToShownMs != null || ep.shownLatencyMs > 0 || ep.maxShownLateMs > 0 ||
+      ep.causes['shown-held'] || ep.causes['shown-lost'] || ep.causes.screen || breakdown.displayExternal) return;
+  for (const counts of [ep.causes, breakdown]) {
+    const values = Object.values(counts);
+    if (!values.every(n => Number.isSafeInteger(n) && n >= 0) ||
+        values.reduce((sum, n) => sum + n, 0) !== ep.skips) return;
+  }
+  ep.gpuEstimatedSkips = gpu;
+  if (gpu === ep.skips) ep.gpuAttributedOnly = true;
 }
 
 export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = null } = {}) {
@@ -488,7 +493,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (drawing) base.surfaceView = drawing;
       }
     }
-    if (onlyGpuAttribution(base, base.skipBreakdown)) base.gpuAttributedOnly = true;
+    annotateGpuEstimates(base, base.skipBreakdown);
     return base;
   }
 
@@ -536,6 +541,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     base.inputToShownMs = typeof v === 'number' && Number.isFinite(v) ? v : null;
   }
 
+  annotateGpuEstimates(base, parsedDiag.skipBreakdown);
   return {
     ...base,
     tierEvents,
@@ -544,7 +550,6 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     fidelity: parsedFidelity,
     diagnostics: parsedDiag,
     skipBreakdown: parsedDiag.skipBreakdown || null,
-    ...(onlyGpuAttribution(base, parsedDiag.skipBreakdown) ? { gpuAttributedOnly: true } : {}),
     ...(parsedDiag.causeCounts ? { causeCounts: parsedDiag.causeCounts } : {}),
     ...(parsedDiag.lostRefreshes !== undefined ? { lostRefreshes: parsedDiag.lostRefreshes } : {}),
     ...('firstInteractionMs' in parsedDiag ? { firstInteractionMs: parsedDiag.firstInteractionMs } : {}),
@@ -712,6 +717,9 @@ export function observationDetails(an) {
 
 export function presentationSummary(ep) {
   if (ep.gpuAttributedOnly) return 'GPU estimate, visible skips unconfirmed without browser presentation times';
+  if (ep.gpuEstimatedSkips > 0) {
+    return `${ep.gpuEstimatedSkips} of ${(ep.metrics || ep).skips} attributed to GPU work, visible skips unconfirmed without browser presentation times`;
+  }
   const w = ep.stood?.presentation;
   if (w) {
     const gaps = w.missing ? `, ${w.missing} missing across ${w.gaps} gaps` : '';
