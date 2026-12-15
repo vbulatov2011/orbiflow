@@ -451,6 +451,7 @@ function paintRimRing2D(g, ring, rgb) {
 export function createClocksView(deps) {
   const canvas = deps.canvas;
   const none = { setOn() {}, sync() {}, seek() {}, pause() {}, pausedAt: () => null, paintInto: () => false, isOn: () => false, shuttered: () => false, ground: () => '', state: () => ({ on: false }) };
+  none.painter = ({ setOn }) => clocksPainter(none, { setOn });   // (a row of the pane's painters: clocksPainter, at the end of this file)
   if (!canvas || typeof canvas.getContext !== 'function') return none;
   const ctx = canvas.getContext('2d');
   let on = false, still = false, raf = 0, t0 = 0, held = null;
@@ -1787,5 +1788,61 @@ export function createClocksView(deps) {
         }).filter(Boolean) : [],
       };
     },
+    /** The Clocks as a row of the pane's painters, of this view's members (clocksPainter, at the end of this file). */
+    painter({ setOn }) { return clocksPainter(this, { setOn }); },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The Clocks as a row of the pane's painters (the registry the painters' lane P2 makes, src/pane-painters.js;
+// docs/reports/refactor/design/spec-painters.md, sections 2 and 3, lane C). page.js wraps the pane's draw, blurInfo and
+// renderPath for the Clocks in a block of its own ("const paneDraw = disc.draw"); the row is that block's lines, kept
+// here with the Clocks, for the pane to ask as it asks its other painters, so that page.js registers the row and
+// replaces nothing (the painters' lane P3). The lines are page.js's at 25ee6ed8 (2135-2159), word for word but for
+// what each member is handed: `b` and `p`, the pane's own answers; `setOn` for page.js's clocksSync; `o` and #c2 from
+// the frame's record, f.o and f.c2, for the draw's `o` and $('c2'). test/clocks-row.test.js holds them to git's lines
+// (test/legacy/clocks-row.mjs).
+
+/**
+ * The `clocks` row, made of a Clocks view's members (createClocksView's, or any record of the same members), each
+ * looked up when it is asked, as page.js asks them. `setOn`: the page's word on whether the Clocks are up (page.js,
+ * clocksSync), said after every draw of the pane.
+ *   name, layer       'clocks', 'under': their canvas lies under the pane's
+ *   path(p)           the pane's word for its last picture (p) as the Clocks have it: '2d-blur' while their own
+ *                     shutter holds the scrolls (renderPath)
+ *   caps()            whether the Clocks are on: the pane is lent their painting (lend) only then, before it draws
+ *   draw(plan, f, d)  after every draw of the pane, whether caps() said on or not: the sphere's marks laid open over
+ *                     the scrolls (#c2, f.c2), the page's word, and the scrolls for that frame (sync); `o` is f.o.
+ *                     It answers true: it did its part
+ *   drew(b)           what the pane says it drew (b) as the Clocks have it while their own shutter is on (blurInfo)
+ *   warm, release     null: the Clocks warm themselves at rest, inside sync (warmAtRest), and hold nothing to let go
+ *   lend              into: the scrolls onto the pane's own canvas (paintInto); mesh: the scrolls as a mesh, through
+ *                     the pane's shutter (paintMesh)
+ */
+export function clocksPainter(clocksView, { setOn }) {
+  return {
+    name: 'clocks',
+    path: (p) => (clocksView.shuttered() ? '2d-blur' : p),
+    layer: 'under',
+    caps: () => clocksView.isOn(),
+    draw: (plan, f, d) => {
+      const o = f.o;
+      // The sphere's canvas above the scrolls contains only the transparent
+      // marks, names and rim. Expose them along with the scrolls.
+      if (o?.kind === 'S' && o.underPaint && (o.marks || o.names?.some(Boolean))) o.sphereOverlay = f.c2;
+      setOn(); clocksView.sync(o);
+      return true;
+    },
+    drew: (b) => {
+      const taps = clocksView.shuttered();
+      if (!taps) return b;
+      const marked = clocksView.exposedMarks();
+      // (the moments stand over the exposure's whole length, so over one step there are that many fewer)
+      const steps = clocksView.shutterSteps() || 1;
+      return { ...b, blurActive: true, blurTaps: taps, effectiveTaps: Math.max(1, Math.floor(taps / steps)), blurPasses: clocksView.shutterPasses(), blurSteps: steps, marksInTex: marked, drewCones: marked };
+    },
+    warm: null,
+    release: null,
+    lend: { into: clocksView.paintInto, mesh: clocksView.paintMesh },
   };
 }
