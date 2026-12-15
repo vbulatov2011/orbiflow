@@ -55,13 +55,16 @@ export const FRAME_STATE = Object.freeze({
     // input.step, after the hand, the glide and Play have stepped: does the picture keep moving; is the frame a rest
     // that sharpens the last blurred picture (a hand held still within 48 ms of its last move is not yet at rest)
     afterStep: Object.freeze({ from: 'src/page-loop.js:1454-1456', record: 'step', writes: Object.freeze(['keepMoving', 'restSnap', 'step.heldGrace']) }),
+    // afterFrame, as the frame is done: is the fluid still running, and was this a frame drawn for motion (the meters'
+    // activeDraw: the hand, a zoom, a slide or a phase, the rest's sharpening, the fluid)
+    drawn: Object.freeze({ from: 'src/page-loop.js:1292-1293', record: 'end', writes: Object.freeze(['end.fluidActiveNow', 'end.activeDraw']) }),
+    // afterFrame, last: does the loop ask for another frame (loop.js's keepGoing, which the frame's end info copies)
+    keep: Object.freeze({ from: 'src/page-loop.js:1335-1336', record: 'end', writes: Object.freeze(['end.keepGoing', 'end.surfKeep']) }),
   }),
   elsewhere: Object.freeze([
-    // the loop's own, until their stages come here: the gate's (beforeFrame), and the frame's end's (afterFrame)
+    // the loop's own, until their stage comes here: the gate's (beforeFrame)
     Object.freeze({ form: 'patAnim', home: 'src/page-loop.js:1230' }),
     Object.freeze({ form: 'isAutonomous', home: 'src/page-loop.js:1239' }),
-    Object.freeze({ form: 'activeDraw', home: 'src/page-loop.js:1293' }),
-    Object.freeze({ form: 'keepGoing', home: 'src/page-loop.js:1336' }),
     // draw2's four, each a stage of the pattern's plan: the sphere's rest; the moving overlay and the rest of a phase;
     // the fluid's rest, which may leave draw2 out of a frame. draw2 runs outside a frame too (an answer of it in this
     // record would be another moment's)
@@ -121,6 +124,7 @@ export function createFrameState() {
     // the stages' answers, each worked out once a frame at its old moment, under the name of that moment (null until
     // the stage has run)
     step: { heldGrace: null },
+    end: { fluidActiveNow: null, activeDraw: null, keepGoing: null, surfKeep: null },
   };
 }
 
@@ -147,4 +151,30 @@ export function afterStep(s, ask, out) {
   const heldGrace = disc.holding() && (performance.now() - getMovedAt() < 48);
   fstate.restSnap = !didMove && !fstate.zoomChanged && !heldGrace && (lastFrameBlurred || lastFrameReproj || lodGov.justRestored);
   out.heldGrace = heldGrace;
+}
+
+/**
+ * As the frame is done (afterFrame, before the meters' turn): is the fluid still running, and was this a frame drawn
+ * for motion (the meters' activeDraw). Writes both into `end`.
+ */
+export function drawn(s, ask, out) {
+  const { fstate, animatedScrollFallback, lodGov } = s;
+  const { fluid, shown2 } = ask;
+  const fluidActiveNow = fluid.isRunning();
+  const activeDraw = fstate.didMove || fstate.zoomChanged || animatedScrollFallback || (shown2() && (fstate.hadSlide || fstate.hadPhase)) || (shown2() && (fstate.restSnap || lodGov.justRestored)) || fstate.fluidRunning;
+  out.fluidActiveNow = fluidActiveNow;
+  out.activeDraw = activeDraw;
+}
+
+/**
+ * Last in the frame (afterFrame, after the meters' turn): does the loop ask for another frame. The old line wrote the
+ * answer into the frame's end info for loop.js; here it writes it into `end`, and the loop copies it there.
+ */
+export function keep(s, ask, out) {
+  const { fstate, t, blurNow, lastFrameReproj, fluidActiveNow, fidRes } = s;
+  const { shown3, stage } = ask;
+  const _endInfo = out;
+  const surfKeep = shown3() && stage.loopState(t).wantTick;
+  _endInfo.keepGoing = fstate.keepMoving || blurNow || lastFrameReproj || fstate.fluidShutNow || fluidActiveNow || (fidRes.lastActiveAt > 0 && fidRes.idleTicks < 2 && t - fidRes.lastActiveAt < 45) || surfKeep;
+  out.surfKeep = surfKeep;
 }

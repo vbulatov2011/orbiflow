@@ -44,3 +44,21 @@ export function afterStep({ fstate, phases, gliding, swiping, playing, disc, per
   //>>>
   return { heldGrace };
 }
+
+/** afterFrame, as the frame is done: is the fluid still running, and was the frame drawn for motion. */
+export function drawn({ fluid, fstate, animatedScrollFallback, shown2, lodGov }) {
+  //<<< src/page-loop.js:1292-1293
+      const fluidActiveNow = fluid.isRunning();
+      const activeDraw = fstate.didMove || fstate.zoomChanged || animatedScrollFallback || (shown2() && (fstate.hadSlide || fstate.hadPhase)) || (shown2() && (fstate.restSnap || lodGov.justRestored)) || fstate.fluidRunning;
+  //>>>
+  return { fluidActiveNow, activeDraw };
+}
+
+/** afterFrame, last: does the loop ask for another frame (the answer in the frame's end info, `_endInfo`). */
+export function keep({ shown3, stage, t, _endInfo, fstate, blurNow, lastFrameReproj, fluidActiveNow, fidRes }) {
+  //<<< src/page-loop.js:1335-1336
+      const surfKeep = shown3() && stage.loopState(t).wantTick;
+      _endInfo.keepGoing = fstate.keepMoving || blurNow || lastFrameReproj || fstate.fluidShutNow || fluidActiveNow || (fidRes.lastActiveAt > 0 && fidRes.idleTicks < 2 && t - fidRes.lastActiveAt < 45) || surfKeep;
+  //>>>
+  return { surfKeep };
+}

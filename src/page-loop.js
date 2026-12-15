@@ -26,7 +26,7 @@ import { geoWorker, serializeModel } from './geo-worker-client.js';
 import { rimsMapToCollar } from './page-scene.js';
 import { createEdgeBandProbe, leadingEdgeOfMotion } from './edge-color-band.js';
 import { planeSublatticeVectors } from './plane-sublattice.js';
-import { createFrameState, afterStep as frameAfterStep } from './frame-state.js';
+import { createFrameState, afterStep as frameAfterStep, drawn as frameDrawn, keep as frameKeep } from './frame-state.js';
 import { ask, planCanvas, planBase, planCollar, planSphere, planSphereRest, planSphereWarm, planPhase, planPainter, planReproject, planLines, planScene, planTiler, planDraw, planFallback, planRedraw, planAnchor, planLoad, planWarm, planWarmDue, planPlayWarm, planFluidSkip } from './plan-pattern.js';
 
 export const DRS_REST_MS = 120;
@@ -326,6 +326,10 @@ export function createPageLoop(deps) {
   // (what each of its stages reads and asks, made once with the loop: a frame fills the values and allocates nothing)
   const stepIn = { fstate, phases: null, gliding: false, swiping: false, playing: false, didMove: false, lastFrameBlurred: false, lastFrameReproj: false, lodGov };
   const stepAsk = { disc, performance, getMovedAt };
+  const drawnIn = { fstate, animatedScrollFallback: false, lodGov };
+  const drawnAsk = { fluid, shown2 };
+  const keepIn = { fstate, t: 0, blurNow: false, lastFrameReproj: false, fluidActiveNow: false, fidRes: null };
+  const keepAsk = { shown3, stage };
 
   const _endInfo = {
     keepGoing: false,
@@ -1272,8 +1276,10 @@ export function createPageLoop(deps) {
         playExposure = { model: getModel(), chart: activeChart(), motion: fstate.motion, t };
       }
 
-      const fluidActiveNow = fluid.isRunning();
-      const activeDraw = fstate.didMove || fstate.zoomChanged || animatedScrollFallback || (shown2() && (fstate.hadSlide || fstate.hadPhase)) || (shown2() && (fstate.restSnap || lodGov.justRestored)) || fstate.fluidRunning;
+      // (is the fluid still running, and was this a frame drawn for motion: src/frame-state.js, drawn)
+      drawnIn.animatedScrollFallback = animatedScrollFallback;
+      frameDrawn(drawnIn, drawnAsk, fstate.end);
+      const { fluidActiveNow, activeDraw } = fstate.end;
       const fidRes = afterFrameFidelity(ctx, {
         blurNow,
         activeDraw,
@@ -1315,8 +1321,10 @@ export function createPageLoop(deps) {
           }
         }
       }
-      const surfKeep = shown3() && stage.loopState(t).wantTick;
-      _endInfo.keepGoing = fstate.keepMoving || blurNow || lastFrameReproj || fstate.fluidShutNow || fluidActiveNow || (fidRes.lastActiveAt > 0 && fidRes.idleTicks < 2 && t - fidRes.lastActiveAt < 45) || surfKeep;
+      // (does the loop ask for another frame: src/frame-state.js, keep; the frame's end info copies the answer)
+      keepIn.t = t; keepIn.blurNow = blurNow; keepIn.lastFrameReproj = lastFrameReproj; keepIn.fluidActiveNow = fluidActiveNow; keepIn.fidRes = fidRes;
+      frameKeep(keepIn, keepAsk, fstate.end);
+      _endInfo.keepGoing = fstate.end.keepGoing;
       _endInfo.flags = getFlagsSnap();
       _endInfo.knobs = getKnobsSnap();
       meter.fillEndSkipInfo(_endInfo);

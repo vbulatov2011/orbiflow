@@ -186,6 +186,28 @@ test('afterStep is its old lines on every cell: the same questions in order, the
   t.diagnostic(`${r.cells} cells, every one; heard: ${r.heard.join(', ')}`);
 });
 
+test('drawn is its old lines on every cell: the same questions in order, the same answers', (t) => {
+  const r = twin('drawn', {
+    values: { animatedScrollFallback: BOOL },
+    records: { fstate: { didMove: BOOL, zoomChanged: BOOL, hadSlide: BOOL, hadPhase: BOOL, restSnap: BOOL, fluidRunning: BOOL }, lodGov: { justRestored: BOOL } },
+    ask: { fluid: { isRunning: asked('fluid.isRunning', BOOL) }, shown2: asked('shown2', BOOL) },
+  });
+  t.diagnostic(`${r.cells} cells, every one; heard: ${r.heard.join(', ')}`);
+});
+
+test('keep is its old lines on every cell: the same questions in order, the same answers', (t) => {
+  // (the meters' streak: lastActiveAt 0 and 1, and 46, 45, 44 ms before the frame; idleTicks 1, 2, 3. A frame at 40 ms
+  //  as well as at 1000, so that a streak begun at 0 or 1 is still recent)
+  const st3 = record('st3', { wantTick: BOOL });
+  const r = twin('keep', {
+    values: { t: [1000, 40], blurNow: BOOL, lastFrameReproj: BOOL, fluidActiveNow: BOOL },
+    records: { fstate: { keepMoving: BOOL, fluidShutNow: BOOL }, fidRes: { lastActiveAt: [0, 1, 954, 955, 956, -6, -5, -4], idleTicks: [1, 2, 3] } },
+    ask: { shown3: asked('shown3', BOOL), stage: { loopState: asked('stage.loopState', [st3]) } },
+    legacyOut: '_endInfo',
+  });
+  t.diagnostic(`${r.cells} cells, every one; heard: ${r.heard.join(', ')}`);
+});
+
 test('the record is the loop\'s old fstate: its fields in their order with their first values, and a new record at each call', () => {
   const old = legacy.fields(), rec = FS.createFrameState(), records = recordsOf();
   assert.equal(Object.getPrototypeOf(rec), Object.prototype, 'a plain record, as the literal was');
