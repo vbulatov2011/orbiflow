@@ -11174,6 +11174,89 @@ second session.**
 **Nothing to look at.** The page is most likely as it was on every device: no cell of any grid moved, and no device
 was tried.
 
+**The eighteenth landing, Tue 15 Dec, afternoon: the state's lane F, the Clocks' row, the seam's test and the tests'
+shared stand-ins, by the second session.**
+
+- **The state's lane F, the façade (step 11; the lane's two commits, its façade written again by the mover on the
+  landing's tree, and the lander's three).**
+  - `src/page-state.js` holds the page's state as one table: `PAGE`, the 68 fields the page's bags reach, a row each
+    (its record, the line of its `let`, what it starts as), and `createPageState(src?)`, which makes six sealed
+    records (`view`, `choice`, `hand`, `figure`, `layout`, `pane`), frozen together. `test/page-state.test.js` holds
+    it (12 tests).
+  - In `src/page.js` the mover wrote the façade, nothing by hand: `const page = createPageState({ get m() { return m;
+    }, set m(v) { m = v; }, … })`, 136 accessors over the page's own `let`s, made before the first bag that takes it,
+    and `page` handed last in the 16 bags of the ten page parts. No engine's bag takes it, and no part reads it yet:
+    the readers are wave 2, each a lane of its own.
+  - The mover wrote it on the landing's tree, not the lane's: the lane's own commit, on its base `25ee6ed`, met main's
+    `00b2c095` in createTcDialog's bag, so F's first commit was taken as it is and the mover wrote the façade on the
+    main it lands on (`facade --check`: byte for byte its move).
+  - The lander's: the state census absorbs the three keys features handed since its baseline (onTabSwitch, of
+    `00b2c095`; getOmitGen and onChange, of `fc089df2`, the last a new writer of `dirty2`), 792 to 795; the page
+    tape's own test (`test/page-tape.test.js`, T1's) holds page.js's record on both sides of the façade (its builder's
+    mend, its one pin made to hold either side, since a text pin goes in before the code it pins); and the map names
+    `src/page-state.js` (the area ui, and the spine after page.js), and `src/scene-fringe.js` among the meters (main
+    had lacked its line since `00b2c095`, so the map's test failed there).
+- **The Clocks' row (step 12; one commit).** `clocksView.painter({ setOn })` in `src/clocks-view.js` returns the
+  Clocks' row of the painters' table, the pane's draw replacement of `page.js` as a row: `caps()`, `draw`, `drew(b)`
+  and `path(p)` word for word page.js's lines, and `lend` the Clocks' own two painters. Nothing calls it yet; the
+  painters' lane P3 registers it.
+- **The seam's test (step 7, wave 3's item 1, its second half, step A; two commits).** `test/plan-rules.test.js`
+  asserts through the engine's views alone (`ctx.dev`, `ctx.devGl`, the frame's `devNow`) and finds the engine's
+  record by `devGl` alone: no read of the four old fields is left, and every assertion is asked as often as before.
+  The four fields leave `src/fluid-gl.js` in a later landing, since a test and the code it guards never change
+  together.
+- **The tests' shared stand-ins (step 13, wave 2; ten commits).** `test/_dom.js`: one swap of the page's globals and
+  one fake canvas, each adopter's canvas its own copy member for member (a `without` list and its own members).
+  `tc-press`, `shutter`, `euclid-gl` and `chain-gl` take both, `waves-gl` the swap alone; `fluid-bloom-gl` and
+  `wheel-zoom` had none to share. A 2D-canvas stand-in and a gesture rig were not made: each had one adopter. The
+  dashboard's stand-in waits, since its test changes daily.
+
+**Checks for it.**
+- **Each lane:** built, then reviewed independently with spoilings of its own; F's and the Clocks' row's reviews found
+  no must; the seam's test's review none, and the lead made two of its notes musts (the step check's fallback, the
+  head's words), mended and looked at again; the stand-ins' review found one (the fake canvas was the union of the
+  copies, not each copy), mended and looked at again.
+  - F: `facade --check` byte for byte at its base; the census its base's bag by bag; the page tape one tape (20 runs);
+    golden frames' sample in five classes the same; the 16 receivers read by script (each takes its bag by key, a
+    destructure with no rest, or a hand-off in its own file); the cost about 22 µs of CPU once a page load, nothing
+    per frame.
+  - The Clocks' row: its twin against page.js's lines cut from git (7 tests), plan-mutate's 22 spoilings all seen, the
+    reviewer's 40 (34 seen; the 6 that pass change nothing on the page).
+  - The seam's test: 7,013 assertions on 42 lines asked, old and new, the same on every line; 62 spoilings of the
+    engine, every one that changes a view failing the converted test at least as often as the old; with the four
+    fields taken out, the converted test passes and the old fails.
+  - The stand-ins: each adopter against its module spoiled three ways from history and by hand (the review's 11, the
+    second look's 11, the builder's 18): the same verdicts at the base and the head; the canvases' shapes recorded, 78
+    of 78 alike.
+- **At the landing, on main `d959932`:**
+  - the build; by-case 306; no cell of any grid moved (122 levers, 15,912,372 cells); `facade --check`, `table
+    --check` and the state census at 795; the focused unit files of the four lanes, 210 of 211 (one skipped); the
+    mover's 54 tests with the flag;
+  - the unit suite: 4,226 of 4,241 pass and 15 skip, none failing;
+  - the whole browser ratchet: 3,019 checks in 256 sections, 16 not judged on the mini; 37 failed: 33 named before; 3
+    flaky (they failed the first pass and passed alone, and in two runs on a clean copy of main `d959932` they and the
+    checks beside them failed by turns as on the batch: most likely load); and 1 new, main's own, now named in the
+    baseline: an address that names no print, or one the page does not know, opens in Pebbles (it failed in all four
+    attempts on main `d959932` as on the batch; most likely `5940b096`, Pebbles by default in Cut / Fenchel-Nielsen
+    mode, whose Decompose the check's harness presses);
+  - the page tape against `d959932`: one tape, 20 runs, 159,066 lines;
+  - golden frames' sample in five classes: the same (42 cells and 2,777 frames in each);
+  - the GL tape: 3,567 cells, every one the same.
+- **Rebased onto main `707b7bf` (17 commits of Codex's, Antigravity's and the making-of pass), and checked again
+  there:** the batch taken again there (the census's same three keys, F's first commit, the page tape's test, the
+  façade written again by the mover with `facade --check` byte for byte: 18 commits, and the baseline's entry); the
+  build and by-case (306); no cell of any grid moved; the focused unit files 210 of 211; the mover's 54 tests; the
+  unit suite: 4,267 of 4,284 pass, 15 skip, and 2 fail, main's own: the episode's two byte-for-byte pins
+  (`test/episode-entry.test.js`), which fail the same on a clean copy of `707b7bf` and since `9e3e8753` (it records
+  which panes were visible); the page tape against `707b7bf` (one tape, 20 runs, 159,066 lines); main's 9 sections new
+  or changed since `d959932` (187 checks, one failing, named before).
+- **Not tried:** the iPads, the Pixels, Safari and WebKit; an independent review of this record (the lander read it
+  alone, the account near its weekly limit). Golden frames (their sample) and the ratchet ran in headless Chromium on
+  the mini; the page and GL tapes in Node.
+
+**Nothing to look at.** The page is most likely as it was on every device: the façade is read by no part yet, the
+Clocks' row is called by nothing, and the rest is tests; no device was tried.
+
 ## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
 
 > evaluate Mapbox Earcut

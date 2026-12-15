@@ -307,7 +307,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-7">
 <td>7</td>
 <td>The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out</td>
-<td>all seven lanes <strong>on main</strong>: 124 levers in <code>src/plan-fluid.js</code>, <code>plan-fluid-step.js</code>, <code>plan-fluid-render.js</code>, <code>plan-fluid-sphere.js</code>, <code>plan-fluid-parts.js</code>, <code>plan-fluid-loop.js</code>, <code>plan-governor.js</code>. Lane Z is <strong>on main</strong> too (the ninth landing): the child engines take the parent's view, and the census allows 306 now; the four old fields stay while a test reads them. Its wave 3a is <strong>on main</strong> too (the seventeenth landing): one name for the class, and rows by trait and level, in six plan files, no cell moved. Left: the render's share of 3a after Hub #140, and wave 3's later items: item 1's second half (that test converted, then the four old fields out), item 2 (one plan call an entry) and item 4 (the dead cells out)</td>
+<td>all seven lanes <strong>on main</strong>: 124 levers in <code>src/plan-fluid.js</code>, <code>plan-fluid-step.js</code>, <code>plan-fluid-render.js</code>, <code>plan-fluid-sphere.js</code>, <code>plan-fluid-parts.js</code>, <code>plan-fluid-loop.js</code>, <code>plan-governor.js</code>. Lane Z is <strong>on main</strong> too (the ninth landing): the child engines take the parent's view, and the census allows 306 now; the four old fields stay while a test reads them. Its wave 3a is <strong>on main</strong> too (the seventeenth landing): one name for the class, and rows by trait and level, in six plan files, no cell moved. Left: the render's share of 3a after Hub #140, and wave 3's later items: item 1's second half (its test converted, <strong>on main</strong> in the eighteenth landing; then the four old fields out), item 2 (one plan call an entry) and item 4 (the dead cells out)</td>
 <td><a href="design/levers-spec.md"><code>design/levers-spec.md</code></a></td>
 </tr>
 <tr id="row-8">
@@ -331,19 +331,19 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-11">
 <td>11</td>
 <td>The page's state as six sealed records built from one table (<code>page-state.js</code>), the frame's state in <code>frame-state.js</code>; a module is handed a record, not 109 names</td>
-<td><strong>specified</strong>: the tape of the loop (<code>tools/page-tape.mjs</code>) is <strong>on main</strong> (the seventh landing), and so is the mover of state (<code>tools/state-move.mjs</code>, <code>tools/state-census.mjs</code>; the thirteenth landing), its tests of today's page asked for with <code>ORBIFLOW_STATE_TREE=1</code>; lane G, the frame's state in <code>src/frame-state.js</code>, is <strong>on main</strong> (the fifteenth landing); then a facade, the readers one file a lane, the bags, the storage last</td>
+<td><strong>specified</strong>: the tape of the loop (<code>tools/page-tape.mjs</code>) is <strong>on main</strong> (the seventh landing), and so is the mover of state (<code>tools/state-move.mjs</code>, <code>tools/state-census.mjs</code>; the thirteenth landing), its tests of today's page asked for with <code>ORBIFLOW_STATE_TREE=1</code>; lane G, the frame's state in <code>src/frame-state.js</code>, is <strong>on main</strong> (the fifteenth landing); lane F, the façade, is <strong>on main</strong> (the eighteenth landing): <code>src/page-state.js</code> holds the 68 fields as one table and makes the six sealed records, and page.js makes <code>page</code> over its own <code>let</code>s and hands it to the ten page parts, which read nothing of it yet; then the readers one file a lane, the bags, the storage last</td>
 <td><a href="design/spec-state.md"><code>design/spec-state.md</code></a></td>
 </tr>
 <tr id="row-12">
 <td>12</td>
 <td>The painters: <code>D.draw</code> cut into its four worlds, the painters as rows of one table, every choosing condition in <code>plan-pane.js</code></td>
-<td><strong>P1 on main</strong> (the fourteenth landing, Tue 15 Dec): <code>D.draw</code> is its head and four calls, and the record of what was drawn is <code>src/pane-report.js</code>; the pane's tape (<code>tools/pane-tape.mjs</code>) is on main (the eighth landing); P2, the pane's walk, is being built (Hub #125.21)</td>
+<td><strong>P1 on main</strong> (the fourteenth landing, Tue 15 Dec): <code>D.draw</code> is its head and four calls, and the record of what was drawn is <code>src/pane-report.js</code>; the pane's tape (<code>tools/pane-tape.mjs</code>) is on main (the eighth landing); the Clocks' row is <strong>on main</strong> (the eighteenth landing), called by nothing until P3; P2, the pane's walk, is being built (Hub #125.21)</td>
 <td><a href="design/spec-painters.md"><code>design/spec-painters.md</code></a></td>
 </tr>
 <tr id="row-13">
 <td>13</td>
 <td>The tests: one map of areas, a selector that runs what a change touches (<code>npm run t</code>), <code>tools/check.mjs</code> split into area folders, then the cuts</td>
-<td><strong>inventoried and specified</strong>; the first wave is <strong>on main</strong>: <code>npm run t</code>, permanent section ids, the text tests of the fluid's engines turned into tests of behaviour, the episode pinned byte for byte, 23 unit files merged, 4 slow ones split. Of the second wave, <strong>the split is on main</strong> (the fifth landing, by the second session): <code>tools/check.mjs</code> is a 1,025-line entry, and <code>tools/check/</code> holds its harness, 40 helpers, 217 section files in 11 area folders and the registry; <code>tools/check-split.mjs</code> makes the split from any <code>tools/check.mjs</code> of that form; the selector reads it. Its proof, <code>check-split --verify</code>, is on main (the eighth landing), with the steps for a paused branch that edits the old file: <a href="tests/split-a-paused-branch.md"><code>tests/split-a-paused-branch.md</code></a>. The shared stand-ins and the count of whether <code>t</code> was enough are not begun</td>
+<td><strong>inventoried and specified</strong>; the first wave is <strong>on main</strong>: <code>npm run t</code>, permanent section ids, the text tests of the fluid's engines turned into tests of behaviour, the episode pinned byte for byte, 23 unit files merged, 4 slow ones split. Of the second wave, <strong>the split is on main</strong> (the fifth landing, by the second session): <code>tools/check.mjs</code> is a 1,025-line entry, and <code>tools/check/</code> holds its harness, 40 helpers, 217 section files in 11 area folders and the registry; <code>tools/check-split.mjs</code> makes the split from any <code>tools/check.mjs</code> of that form; the selector reads it. Its proof, <code>check-split --verify</code>, is on main (the eighth landing), with the steps for a paused branch that edits the old file: <a href="tests/split-a-paused-branch.md"><code>tests/split-a-paused-branch.md</code></a>. Of the shared stand-ins, <code>test/_dom.js</code> is <strong>on main</strong> (the eighteenth landing): one swap of the page's globals and one fake canvas, taken by five unit files, each canvas its old copy member for member; the dashboard's stand-in waits, as its test changes daily. The count of whether <code>t</code> was enough is <strong>on main</strong> (the eleventh landing)</td>
 <td><a href="tests/spec-tests.md"><code>tests/spec-tests.md</code></a></td>
 </tr>
 <tr id="row-14">
@@ -397,13 +397,14 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 <li>Land in batches: several proven lanes onto the integration branch, one gate, one build, one stamp.</li>
 </ol>
 <h2 id="last-true">Last true</h2>
-<p>Tue 15 Dec 2026, late morning: steps 1 to 6, 8, 9 and 14 on main (14 with its third round); of step 7 its seven lanes,
-lane Z (the census at 306) and its wave 3a (its render lane after Hub #140); of step 11 the mover of state and lane G,
-and lane F is free; of step 12 P1, <code>D.draw</code> cut into its four worlds; of step 13 its first wave, the split and whether
-<code>npm run t</code> chooses enough; the tools of steps 10 to 12, both tapes mended. Being built: P2 (the pane's walk) and the
-collector guard's fourth round. Next: the state lane F, the levers' render lane and wave 3's later items, and the
-meters' lanes once their tapes are recorded again. Every landing is reserved in the Hub's Discussion, and its full
-gate runs once a batch, on the mini (his words of 16:19 and 21:41).</p>
+<p>Tue 15 Dec 2026, afternoon: steps 1 to 6, 8, 9 and 14 on main (14 with its third round); of step 7 its seven lanes,
+lane Z (the census at 306), its wave 3a (its render lane after Hub #140) and the seam's test converted (the four old
+fields out next); of step 11 the mover of state, lane G and lane F, the façade; of step 12 P1 and the Clocks' row; of
+step 13 its first wave, the split, whether <code>npm run t</code> chooses enough, and the shared DOM stand-in; the tools of steps
+10 to 12, both tapes mended. Being built: P2 (the pane's walk) and the collector guard's fourth round. Next: the four
+old fields out of the fluid's engine, the state's readers (wave 2, one page part a lane), the levers' render lane and
+wave 3's later items, and the meters' lanes once their tapes are recorded again. Every landing is reserved in the
+Hub's Discussion, and its full gate runs once a batch, on the mini (his words of 16:19 and 21:41).</p>
 </main>
 </div>
 
