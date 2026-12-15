@@ -519,14 +519,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   }
 
   /**
-   * The frame's record: D.draw's own names that its four worlds read (drawBad, drawSphere, drawProjected, drawPlane,
-   * below them), kept by the disc and filled by each draw, so that a draw hands them on without making an object.
+   * The frame's record, kept by the disc and filled by each draw, so that a draw makes no object to hand its names on:
+   * D.draw's own names that its four worlds read (drawBad, drawSphere, drawProjected, drawPlane, below it); the
+   * projected world's names that its GL try reads; and the answers of the plane's GL try, for its pieces after it.
    */
   const f = {
     G: null, lod: 0, drsTier: 0, fastLod: false, chart: '', uhpAngle: 0, isUhp: false, isKlein: false, isDisc: false,
     dark: false, ground: '', ink: '', edge: '', isFluid: false, marksOff: false, effMotion: null, underPaint: null,
     over: false, sc: null, n: 0, selC: null, selK: null, byF: null, chosen: false, conesShown: null, linesShown: null,
-    segsShown: null, glidesShown: null, idealShown: null, RIB: 0,
+    segsShown: null, glidesShown: null, idealShown: null, RIB: 0, hasAnyWeaveE: false, hasAnyCollarE: false,
+    euclidBaseOpts: null, usedGL: false, glWeave: false, glCommas: false, funnels: null, showRungs: false,
+    hasRingOrder: false, glInfo: null, glDrewCones: false, glDrewLines: false, glDrewSegs: false, glDrewIdeal: false,
   };
   D.draw = (o) => {
     lastUsedRimOnly = false;
@@ -713,8 +716,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
   /** D.draw's world of a flat surface in a chart other than the plane ('E'). Its lines as they stood in D.draw. */
   function drawProjected(o, f) {
-    const { lod, drsTier, dark, ground, ink, edge, isFluid, marksOff } = f;
-    const { underPaint, over, sc, n, selC, selK, byF, chosen, conesShown, linesShown, segsShown, glidesShown, RIB } = f;
+    const { lod, drsTier, dark, ground, ink, edge, isFluid, marksOff, underPaint, over, sc, n, selC, selK, byF } = f;
+    const { conesShown, linesShown, segsShown, glidesShown, RIB } = f;
     clearTags();
     const Ge = D.euclidGeom();
     const hasAnyWeaveE = !!(o.weave && o.weave.length);
@@ -733,6 +736,53 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       levelGap: o.levelGap || 0, lod,
       markStats, commaStats,
     };
+    f.hasAnyWeaveE = hasAnyWeaveE; f.hasAnyCollarE = hasAnyCollarE; f.euclidBaseOpts = euclidBaseOpts;
+    const drewProjGL = tryProjectedGL(o, f);
+    if (!drewProjGL) {
+      forgetDomain();
+      lastRenderPath = '2d';
+      c2RimKey = '';
+      let patScale = 1.0;
+      // (underPaint: a print on a canvas of its own under this one, the Clocks, goes through the ring's blur with the marks)
+      const ringCanBlur = !!(D.euclidChart === 'ring' && (!isFluid || underPaint) && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());
+      // The arc through which the strip actually turns, including a whole turn whose chord would vanish.
+      const ringTravel = ringCanBlur ? Math.abs(2 * o.motion.X.k) * o.motion.open * ringOuterPx(Ge, viewE?.[5]) : 0;
+      if (ringTravel >= 1.5) {
+        patScale = underPaint ? prep2DPool(0, 0) : prep2DPool(lod, drsTier);
+        if (underPaint) underPaint(pat2dCtx);
+        drawEuclidProjected(pat2dCtx, { ...euclidBaseOpts, isFluid: !!underPaint, overlayOnly: false });
+        if (chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, travelPx: ringTravel, patScale })) {
+          resetBaseCtx();
+          if (chainGL.setVisible) chainGL.setVisible(true);
+          lastRenderPath = '2d-blur'; lastPatScale = patScale;
+          return;
+        }
+        if (underPaint) {
+          // (no blur after all: the picture that was made for it, the print in it, as it is)
+          if (chainGL) chainGL.setVisible(false);
+          lastPatScale = 1.0;
+          resetBaseCtx();
+          baseCtx.drawImage(pat2d, 0, 0, W, H);
+          return;
+        }
+      }
+      if (chainGL) chainGL.setVisible(false);
+      lastPatScale = 1.0;
+      resetBaseCtx();
+      ctx = baseCtx;
+      drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid, overlayOnly: false });
+      return;
+    }
+  }
+
+  /**
+   * The projected world's GL try (drawProjected): the folding pass draws the flat surface in its chart, and #c2 is laid
+   * over it, its rim kept or the overlay drawn. Its lines as they stood in D.draw; it answers drewProjGL, whether the
+   * folding pass drew (where D.draw returned).
+   */
+  function tryProjectedGL(o, f) {
+    const { lod, drsTier, dark, ground, ink, edge, isFluid, marksOff, over, sc, n, selC, selK, byF, chosen } = f;
+    const { conesShown, linesShown, segsShown, glidesShown, RIB, hasAnyWeaveE, hasAnyCollarE, euclidBaseOpts } = f;
     let drewProjGL = false;
     if (!isFluid && !over && !hasAnyWeaveE && (!hasAnyCollarE || canUseChainGL(o.collar)) && o.useDomainGL !== false) {
       ensureDomainGLPass();
@@ -775,52 +825,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
               }
               if (o.commas && o.commas.polys) { commaStats.round = o.commas.polys.reduce((s, p) => s + (p ? p.length : 0), 0); commaStats.plain = 0; }
               lastPatScale = 1.0; lastUsedRimOnly = false;
-              return;
+              return drewProjGL;
             }
             c2RimKey = ''; lastPatScale = 1.0;
             resetBaseCtx();
             ctx = baseCtx;
             drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid: false, overlayOnly: true, glDrewCones: glCones && !hasSelOverlay, glDrewLines: glLines, glDrewSegs: glSegs });
-            return;
+            return drewProjGL;
           }
         }
       }
     }
-    if (!drewProjGL) {
-      forgetDomain();
-      lastRenderPath = '2d';
-      c2RimKey = '';
-      let patScale = 1.0;
-      // (underPaint: a print on a canvas of its own under this one, the Clocks, goes through the ring's blur with the marks)
-      const ringCanBlur = !!(D.euclidChart === 'ring' && (!isFluid || underPaint) && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());
-      // The arc through which the strip actually turns, including a whole turn whose chord would vanish.
-      const ringTravel = ringCanBlur ? Math.abs(2 * o.motion.X.k) * o.motion.open * ringOuterPx(Ge, viewE?.[5]) : 0;
-      if (ringTravel >= 1.5) {
-        patScale = underPaint ? prep2DPool(0, 0) : prep2DPool(lod, drsTier);
-        if (underPaint) underPaint(pat2dCtx);
-        drawEuclidProjected(pat2dCtx, { ...euclidBaseOpts, isFluid: !!underPaint, overlayOnly: false });
-        if (chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, travelPx: ringTravel, patScale })) {
-          resetBaseCtx();
-          if (chainGL.setVisible) chainGL.setVisible(true);
-          lastRenderPath = '2d-blur'; lastPatScale = patScale;
-          return;
-        }
-        if (underPaint) {
-          // (no blur after all: the picture that was made for it, the print in it, as it is)
-          if (chainGL) chainGL.setVisible(false);
-          lastPatScale = 1.0;
-          resetBaseCtx();
-          baseCtx.drawImage(pat2d, 0, 0, W, H);
-          return;
-        }
-      }
-      if (chainGL) chainGL.setVisible(false);
-      lastPatScale = 1.0;
-      resetBaseCtx();
-      ctx = baseCtx;
-      drawEuclidProjected(ctx, { ...euclidBaseOpts, isFluid, overlayOnly: false });
-      return;
-    }
+    return drewProjGL;
   }
 
   /**
@@ -828,8 +844,28 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    * D.draw.
    */
   function drawPlane(o, f) {
-    const { G, lod, drsTier, fastLod, chart, uhpAngle, isUhp, isKlein, isDisc, dark, ground, ink, edge, isFluid, marksOff, effMotion } = f;
-    const { underPaint, over, sc, n, selC, selK, byF, chosen, conesShown, linesShown, segsShown, glidesShown, idealShown, RIB } = f;
+    const { isUhp, over, sc, n, byF, RIB } = f;
+    tryPlaneGL(o, f);
+    const { usedGL } = f;
+
+    if (o.kind === 'H' && isUhp && !over && sc && sc.tiles) {
+      const info = uhpCollarInfo(o, sc, byF, n, RIB, usedGL, uhpCollarInfoCache);
+      if (info) setUhpCollarForTiles(sc.tiles, info);
+    }
+
+    if (planeRimOnly(o, f)) return;
+    drawPlane2D(o, f);
+  }
+
+  /**
+   * The plane's GL tries (drawPlane): the folding pass, chain-gl's strands and weaves, and the shutter of a print
+   * that paints its own mesh; then what the GL drew. Its lines as they stood in D.draw; its answers ride in `f` (usedGL,
+   * glWeave, glCommas, funnels, showRungs, hasRingOrder, glInfo and what it drew), for the pieces after it.
+   */
+  function tryPlaneGL(o, f) {
+    const { G, lod, drsTier, chart, uhpAngle, isUhp, dark, ground, ink, edge, isFluid, marksOff, effMotion } = f;
+    const { underPaint, over, sc, n, selC, selK, byF, chosen, conesShown, linesShown, segsShown, glidesShown } = f;
+    const { idealShown, RIB } = f;
     let usedGL = false;
     let glWeave = false;
     let glCommas = false;
@@ -925,12 +961,19 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const glDrewLines = !!(glInfo && (glInfo.drewLines || glInfo.drewOverlay));
     const glDrewSegs = !!(glInfo && (glInfo.drewSegs || glInfo.drewOverlay));
     const glDrewIdeal = !!(glInfo && (glInfo.drewIdeal || glInfo.drewOverlay));
+    f.usedGL = usedGL; f.glWeave = glWeave; f.glCommas = glCommas; f.funnels = funnels; f.showRungs = showRungs;
+    f.hasRingOrder = hasRingOrder; f.glInfo = glInfo; f.glDrewCones = glDrewCones; f.glDrewLines = glDrewLines;
+    f.glDrewSegs = glDrewSegs; f.glDrewIdeal = glDrewIdeal;
+  }
 
-    if (o.kind === 'H' && isUhp && !over && sc && sc.tiles) {
-      const info = uhpCollarInfo(o, sc, byF, n, RIB, usedGL, uhpCollarInfoCache);
-      if (info) setUhpCollarForTiles(sc.tiles, info);
-    }
-
+  /**
+   * The plane's #c2 where the GL drew it all (drawPlane): the marks' count left for later, and the rim kept with no
+   * overlay to lay. Its lines as they stood in D.draw; it answers true where D.draw returned.
+   */
+  function planeRimOnly(o, f) {
+    const { G, chart, uhpAngle, isUhp, isDisc, dark, marksOff, over, selC, selK, conesShown, linesShown } = f;
+    const { segsShown, glidesShown, idealShown, usedGL, showRungs, hasRingOrder, glInfo, glDrewCones, glDrewLines } = f;
+    const { glDrewSegs, glDrewIdeal } = f;
     if (usedGL && glDrewCones) {
       pendingMarkStats = {
         conesShown,
@@ -991,9 +1034,21 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (rest) { tags.fresh = false; tags.force = false; tags.picked = true; }
         lastPatScale = 1.0;
         lastUsedRimOnly = true;
-        return;
+        return true;
       }
     }
+    return false;
+  }
+
+  /**
+   * The plane's 2D layer (drawPlane): the pattern on #c2 where no GL drew it, or on the pool for the 2D shutter, and
+   * then the overlay. Its lines as they stood in D.draw.
+   */
+  function drawPlane2D(o, f) {
+    const { G, lod, drsTier, fastLod, chart, uhpAngle, isUhp, isKlein, isDisc, dark, ground, ink, edge, isFluid } = f;
+    const { marksOff, underPaint, over, sc, n, selC, selK, byF, conesShown, linesShown, segsShown, glidesShown } = f;
+    const { idealShown, RIB, usedGL, glWeave, glCommas, funnels, showRungs, hasRingOrder, glDrewCones } = f;
+    const { glDrewLines, glDrewSegs, glDrewIdeal } = f;
     c2RimKey = '';
     resetBaseCtx();
     ctx = baseCtx;
