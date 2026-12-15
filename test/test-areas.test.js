@@ -159,6 +159,48 @@ test("a listing whose folder another file's caller hands it; a file read by a na
   assert.deepEqual(reached('test/fixtures/out/three.in.json'), [], 'another ending');
 });
 
+// The review of the lane enough (Mon 14 Dec 2026, S2): reading an arrow with an expression for its body as a function
+// (08fdb97) made a listing of what its parameter hands it list only the folders its calls in its own file hand over.
+// Where the file exports the arrow, or hands it about, a caller the graph does not follow may hand it any folder: by a
+// namespace (`L.filesOf(dir)`), through a re-export, as a member of an object it is handed in. Such a listing lists each
+// folder its file names too, as before the lane; one that never leaves its file is read by its calls; and a function
+// written with braces keeps what its calls and its default hand it (opened alike, it would bring test/cards.test.js to
+// every file of data/).
+test('an arrow that lists what its parameter hands it, which its file exports or hands about, lists each folder its file names too', (t) => {
+  const named = "export const SRC_NAME = 'src';\n";
+  const dir = treeWith(t, {
+    'src/a.js': 'export const a = 1;\n',
+    'data/d.json': '{}\n',
+    'cards/c.json': '{}\n',
+    // exported, and called in its own file with data/ alone
+    'tools/lister.mjs': `${HEAD}export const filesOf = (dir) => fs.readdirSync(dir);\nexport const DATA = filesOf(path.join(ROOT, 'data'));\n${named}`,
+    'test/ns.test.js': `${HEAD}import * as L from '../tools/lister.mjs';\nL.filesOf(path.join(ROOT, 'src'));\n`,
+    'test/named.test.js': `${HEAD}import { filesOf } from '../tools/lister.mjs';\nfilesOf(path.join(ROOT, 'cards'));\n`,
+    'tools/again.mjs': "export { filesOf } from './lister.mjs';\n",
+    'test/re.test.js': `${HEAD}import { filesOf } from '../tools/again.mjs';\nfilesOf(path.join(ROOT, 'src'));\n`,
+    // exported, handing its parameter on to a lister that never leaves the file
+    'tools/passes.mjs': `${HEAD}const own = (d) => fs.readdirSync(d);\nexport const filesOf = (dir) => own(dir);\nexport const DATA = filesOf(path.join(ROOT, 'data'));\n${named}`,
+    'test/passes.test.js': `${HEAD}import * as P from '../tools/passes.mjs';\nP.filesOf(path.join(ROOT, 'src'));\n`,
+    // not exported, but handed about in an object that is
+    'tools/handed.mjs': `${HEAD}const own = (dir) => fs.readdirSync(dir);\nown(path.join(ROOT, 'data'));\nexport const api = { own };\n${named}`,
+    'test/handed.test.js': `${HEAD}import { api } from '../tools/handed.mjs';\napi.own(path.join(ROOT, 'src'));\n`,
+    // never leaves its file: what its one call hands it, data/
+    'tools/local.mjs': `${HEAD}const own = (dir) => fs.readdirSync(dir);\nexport const DATA = own(path.join(ROOT, 'data'));\n${named}`,
+    'test/local.test.js': "import { DATA } from '../tools/local.mjs';\nexport { DATA };\n",
+    // a function written with braces, exported, read by its default (cards/) as before
+    'tools/braces.mjs': `${HEAD}export function cardsOf(dir = path.join(ROOT, 'cards')) { return fs.readdirSync(dir); }\n${named}`,
+    'test/braces.test.js': "import { cardsOf } from '../tools/braces.mjs';\ncardsOf();\n",
+  });
+  const g = graphOf(dir);
+  const reached = (file) => [...unitsFor(g, [file]).keys()].sort();
+  assert.deepEqual(reached('src/a.js'), ['test/handed.test.js', 'test/named.test.js', 'test/ns.test.js', 'test/passes.test.js', 'test/re.test.js'], 'a namespace, a re-export, an object it is handed in, one that hands its parameter on, and any file that imports it: each folder the file names');
+  assert.equal(whyReached(g, 'test/ns.test.js', 'src/a.js'), 'imports tools/lister.mjs, which lists src/');
+  assert.deepEqual(reached('data/d.json'), ['test/handed.test.js', 'test/local.test.js', 'test/named.test.js', 'test/ns.test.js', 'test/passes.test.js', 'test/re.test.js'], 'what its own calls hand it');
+  assert.deepEqual(reached('cards/c.json'), ['test/braces.test.js', 'test/named.test.js'], 'a caller by name, and the default of a function written with braces');
+  assert.deepEqual([...g.facts.get('tools/local.mjs').scans], ['data'], 'an arrow that never leaves its file: what its calls hand it');
+  assert.deepEqual([...g.facts.get('tools/braces.mjs').scans], ['cards'], 'a function written with braces: its default, as before');
+});
+
 test("on this tree: plan-rules.test.js lists src/ by planFilesOf, and episode-entry.test.js reads its fixtures by a name and an ending", () => {
   const g = treeGraph();
   assert.equal(whyReached(g, 'test/plan-rules.test.js', 'src/plan-fluid-loop.js'), 'lists src/');

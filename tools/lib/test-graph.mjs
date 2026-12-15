@@ -16,7 +16,8 @@
 //           found in its arguments, in what the file declares them to be, and for a parameter at the calls of its
 //           function, in its own file and in each file that imports it by name (planFilesOf(path.join(ROOT, 'src'))
 //           lists src/ for the file that calls it); a listing whose folder is found nowhere and is not a temporary one
-//           counts as the whole tree
+//           counts as every folder its file names, and so, besides, does one handed by a parameter of an arrow with an
+//           expression for its body that its file exports or hands about (a call elsewhere may hand it any folder)
 // A page module (src/) is only imported from: it reads no file and starts no process. A file the change takes away
 // (deleted, or the old name of one renamed) still counts as there (withGone): every edge that names it stands. A file of
 // the split browser checks (tools/check/: the harness, a helper, a file of sections) makes its paths from the harness's
@@ -252,7 +253,7 @@ export function factsOf(text, rel, tree, { names = false, listers = null } = {})
   const loads = [];             // where an import() with a path put together stands
   const listings = [];          // [from, to]: the arguments of a listing call
   const decls = new Map();      // name -> [from, to] of what it is set to (every `const|let|var name = ...`)
-  const fns = [];               // { name, params, body: [from, to] }
+  const fns = [];               // { name, at (its name's token), params, body: [from, to] }
   const takes = new Map();      // a name this file imports by name from a file of the tree -> { module, name }
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k];
@@ -322,7 +323,7 @@ export function factsOf(text, rel, tree, { names = false, listers = null } = {})
       const named = after.t === 'id' ? after.v : null, open = named ? k + 2 : k + 1;
       if (toks[open] && toks[open].t === 'p' && toks[open].v === '(') {
         const close = closerOf(toks, open), body = toks[close + 1];
-        if (named && body && body.t === 'p' && body.v === '{') fns.push({ name: named, params: paramsOf(toks, open, close), body: [close + 1, closerOf(toks, close + 1)] });
+        if (named && body && body.t === 'p' && body.v === '{') fns.push({ name: named, at: k + 1, params: paramsOf(toks, open, close), body: [close + 1, closerOf(toks, close + 1)] });
       }
     } else if (after && after.t === 'p' && after.v === '=' && before && before.t === 'id' && (before.v === 'const' || before.v === 'let')) {
       // const name = (params) => { body }   (or async (params) =>, or one parameter without brackets; or an expression
@@ -332,8 +333,8 @@ export function factsOf(text, rel, tree, { names = false, listers = null } = {})
       let params = null, arrow = -1;
       if (toks[j] && toks[j].t === 'p' && toks[j].v === '(') { const close = closerOf(toks, j); if (toks[close + 1] && toks[close + 1].v === '=' && toks[close + 2] && toks[close + 2].v === '>') { params = paramsOf(toks, j, close); arrow = close + 3; } }
       else if (toks[j] && toks[j].t === 'id' && toks[j + 1] && toks[j + 1].v === '=' && toks[j + 2] && toks[j + 2].v === '>') { params = { names: [toks[j].v], defaults: new Map() }; arrow = j + 3; }
-      if (params && toks[arrow] && toks[arrow].t === 'p' && toks[arrow].v === '{') fns.push({ name: t.v, params, body: [arrow, closerOf(toks, arrow)] });
-      else if (params && toks[arrow]) fns.push({ name: t.v, params, body: [arrow, endOfValue(toks, k + 2)] });
+      if (params && toks[arrow] && toks[arrow].t === 'p' && toks[arrow].v === '{') fns.push({ name: t.v, at: k, params, body: [arrow, closerOf(toks, arrow)] });
+      else if (params && toks[arrow]) fns.push({ name: t.v, at: k, expr: true, params, body: [arrow, endOfValue(toks, k + 2)] });
     }
   }
   const strings = stringsIn(toks, 0, toks.length - 1);
@@ -396,13 +397,22 @@ export function factsOf(text, rel, tree, { names = false, listers = null } = {})
     }
   }
   // what each listing lists; one whose folder is found nowhere (handed in from another file) is taken to list each
-  // folder of the tree the file names, other than the top
+  // folder of the tree the file names, other than the top. So is one whose folder a parameter of an arrow with an
+  // expression for its body hands it, where the file exports that arrow or hands it about by its name (`open`), besides
+  // the folders its calls in the file hand over: a caller elsewhere may hand it any folder, by a way graphOf does not
+  // follow (a namespace, `L.filesOf(dir)`; a re-export; an object it is handed in). Such an arrow was no function to the
+  // graph before the lane enough (08fdb97), and its listing counted so; one that never leaves its file is read by its
+  // calls. The review of that lane, Mon 14 Dec 2026 (S2): `export const filesOf = (dir) => fs.readdirSync(dir)`, called
+  // in its own file with data/, had come to list data/ alone, and a unit file that listed src/ through it by a namespace
+  // was left out of a change of src/. (A function written with braces is read by its calls and its default, as it was
+  // before: opened alike, it brought 9,571 more unit files to 676 files of this tree, test/cards.test.js to every file of
+  // data/; a caller of it by a namespace is not followed, the gap the review found older than the lane.)
   const scans = new Set();
-  const ctx = { toks, decls, fns, tree, where };
+  const ctx = { toks, decls, fns, tree, where, escapes: (fn) => escapes(toks, fn) };
   for (const [a, b] of listings) {
     const got = foldersIn(ctx, a, b, new Set(), 0);
-    if (got.dirs.size) for (const d of got.dirs) scans.add(d);
-    else if (!got.elsewhere) for (const d of dirs) if (d !== '') scans.add(d);
+    for (const d of got.dirs) scans.add(d);
+    if (got.open || (!got.dirs.size && !got.elsewhere)) for (const d of dirs) if (d !== '') scans.add(d);
   }
   // a function that lists the folder a parameter hands it (`export const planFilesOf = (dir) => fs.readdirSync(dir)`):
   // its name and the parameter's place, for the files that import it by name (`lists`); and this file's calls of what it
@@ -557,11 +567,29 @@ function foldersIn(ctx, a, b, seen, depth) {
         const arg = argsOf(toks, k + 1)[at];
         if (arg) merge(out, foldersIn(ctx, arg[0], arg[1], new Set(seen), depth + 1));
       }
+      // (and an arrow with an expression for its body that the file may not show every call of: what it is handed is
+      // open, as before such an arrow was a function to the graph: factsOf's scans)
+      if (fn.expr && ctx.escapes && ctx.escapes(fn)) out.open = true;
     }
   }
   return out;
 }
-const merge = (into, got) => { for (const d of got.dirs) into.dirs.add(d); if (got.elsewhere) into.elsewhere = true; };
+const merge = (into, got) => { for (const d of got.dirs) into.dirs.add(d); if (got.elsewhere) into.elsewhere = true; if (got.open) into.open = true; };
+
+/**
+ * Whether a function of factsOf's `fns` may be called where its file does not show it: its file exports it (`export
+ * const|function|async function|default function name`), or names it other than in a call of it (`export { name }`,
+ * `{ name }`, `list.map(name)`, `name.call(...)`, or a name it shadows: on the side of more).
+ */
+const DECLARING = new Set(['const', 'let', 'var', 'function', 'async', 'default']);
+function escapes(toks, fn) {
+  if (fn.escapes !== undefined) return fn.escapes;
+  let j = fn.at - 1;
+  while (j >= 0 && ((toks[j].t === 'id' && DECLARING.has(toks[j].v)) || (toks[j].t === 'p' && toks[j].v === '*'))) j--;
+  const exported = j >= 0 && j < fn.at - 1 && toks[j].t === 'id' && toks[j].v === 'export';
+  fn.escapes = exported || toks.some((x, q) => q !== fn.at && x.t === 'id' && x.v === fn.name && !isMember(toks, q) && !(toks[q + 1] && toks[q + 1].t === 'p' && toks[q + 1].v === '('));
+  return fn.escapes;
+}
 
 // ------------------------------------------------------------------------------------------------ the tree's graph
 /** The files of the tree (relative, with '/'), without node_modules, .git and .claude; and its folders ('' is the top). */
