@@ -40,7 +40,7 @@ test('held or co-presented pairs cannot be borrowed from another gesture, hidden
     { surfaceMixed: true }, { presentation: { pairs: 0, lost: 1, pending: 4 } },
     { presentation: { pairs: 30, pending: 2, missing: 2, gaps: 1 } }, { presentation: { bins: [2, 0, 14, 1, 1] } }]) {
     const rejected = join(text, [{ ...hit, ...patch }]);
-    assert.ok(!rejected.presentationLead, JSON.stringify(patch));
+    assert.ok(!rejected.timingLead, JSON.stringify(patch));
     assert.doesNotMatch(rejected.why, /co-presented/);
   }
 });
@@ -932,6 +932,70 @@ test('missing GPU comparisons and sampled or trimmed alerts qualify an absence w
   const inputOnly = ep(2, { transportTrim: { ...trim, anomaliesDropped: 0, popsDropped: 0 } });
   assert.doesNotMatch(join('There is a black screen.', [inputOnly]).why, /omitted|incomplete/i);
   assert.doesNotMatch(join('The handle is blocky.', [{ ...partial, mode: 'surface' }]).why, /GPU comparison|pop omitted/);
+});
+
+test('the two Safari Play reports retain their own timing, counter and detector verdict', () => {
+  const words = "I'm looking at the telemetry and the 2-star 3-2 at first play, and things are definitely jumping— Significantly, but the, telemetry is not reflecting that.";
+  const steps = [{ op: 'wheel', t: 6081 }, { op: 'play', t: 10369, to: 'on' }];
+  const events = [{ tRelMs: 3265, n: 4 }, { tRelMs: 6081, n: 2 }, { tRelMs: 14261, n: 1 }];
+  const first = { primaryAction: 'play', actions: ['play', 'wheel', 'drag'], durationMs: 15274,
+    by: 'handover', frames: 910, skips: 7, pops: 0, trace: steps, skipEvents: events };
+  const e = ep(15616, first);
+  assert.deepEqual(e.playBoundary, { atMs: 10369, before: 6 });
+  assert.deepEqual(slim(e, cfg).playBoundary, e.playBoundary);
+  const note = join(words, [e]);
+  assert.equal(note.caught, 'no');
+  assert.equal(isDetectorNote(note), true);
+  assert.match(note.why, /Episode 15616 had 7 skips and 0 pops in 910 frames/);
+  assert.match(note.why, /6 before the first recorded Play start at \+10369 ms and 1 at or after/);
+  assert.match(queue([note])[0].prompt, /Handover timing cannot confirm what appeared/);
+  const later = ep(15647, { primaryAction: 'play', by: 'handover', frames: 615, skips: 0, pops: 0 });
+  const wrong = { ...e, ts: ts - 65_000, anom: ['visual-stall'] };
+  const second = join("I've turned on the spinning for the disk, things are spinning and jerking noticeably, but the skips is not being updated.", [later, wrong]);
+  assert.equal(second.episodeId, 15647);
+  assert.match(second.why, /Episode 15647 had 0 skips and 0 pops in 615 frames/);
+  assert.doesNotMatch(second.why, /visual-stall|7 skips|10369/);
+  const equal = ep(20, { ...first, trace: [{ op: 'play', t: 8000, to: 'on' }, { op: 'play', t: 6081, to: 'on' }] });
+  assert.equal(equal.playBoundary.before, 4);
+  for (const patch of [{ skipEvents: events.slice(0, 2) }, { skipEvents: [{ n: 7, tRelMs: 18000 }] },
+    { skipEvents: [{ n: 7, tRelMs: null }] }, { skipEvents: [{ tRelMs: 500, refreshes: 7 }] },
+    { transportTrim: { v: 1, reason: 'capture', traceDropped: 1 } }, { trace: [{ op: 'play', t: 200, to: 'off' }] }])
+    assert.equal(ep(17, { ...first, ...patch }).playBoundary, undefined);
+});
+
+test('a generic Play jump follows camera evidence even when the companion pop was suppressed', () => {
+  const note = 'The picture jumps during Play.';
+  const play = more => ep(4, { primaryAction: 'play', actions: ['play', 'wheel'], ...more });
+  const cadence = { kind: 'motion-cadence-jerk', mode: 'play' };
+  const camera = play({ anomalies: [cadence] });
+  assert.equal(join(note, [camera]).caught, 'yes');
+  const charged = join(note, [play({ skips: 2, causes: { 'play-cadence': 1, clock: 1 } })]);
+  assert.equal(charged.caught, 'partly');
+  assert.match(charged.why, /attributed 1 skip to Play cadence/);
+  assert.equal(queue([charged])[0].kind, 'timing');
+  assert.equal(join(note, [play({ skips: 2, causes: { 'drag-cadence': 2 } })]).caught, 'no');
+  const held = join(note, [play({ skips: 0, presentation: { pairs: 30, held: 2 } })]);
+  assert.equal(held.caught, 'partly');
+  assert.equal(queue([held])[0].kind, 'timing');
+  const paired = join(note, [play({ anomalies: [cadence], popEvents: [{ kind: 'cadence-jerk-pop', mode: 'play' }] })]);
+  assert.match(paired.why, /motion-cadence-jerk/);
+  assert.doesNotMatch(paired.why, /cadence-jerk-pop/);
+  const hold = { kind: 'visual-stall', mode: 'play', heldFrames: 4, durationMs: 67 };
+  const hit = play({ anomalies: [hold, { ...hold, heldFrames: 3, durationMs: 50 }, { ...hold, durationMs: 500, mode: 'coast' }],
+    skipMeter: { mode: 'on', account: 12, canvas: 10, writes: 3, maxWaitMs: 121, pendingMs: 74 } });
+  assert.deepEqual(slim(hit, cfg).playHold, { durationMs: 67, heldFrames: 4 });
+  const missed = join(note + ' The meter missed it.', [hit]);
+  assert.equal(missed.caught, 'no');
+  assert.match(missed.why, /visual-stall.*67 ms over 4 frames.*canvas 10/);
+  for (const other of [play({ popEvents: [{ kind: 'quality-switch' }] }),
+    play({ anomalies: [{ ...cadence, mode: 'coast' }] }), play({ anomalies: [{ ...cadence, mode: null }] }),
+    { ...hit, hidden: true }, { ...hit, focused: false }, { ...hit, ts: ts - 32_000 }, { ...hit, act: 'wheel' }]) {
+    const n = join(note, [other]);
+    assert.ok(['no', 'no-telemetry'].includes(n.caught), n.why);
+    assert.doesNotMatch(n.why, /visual-stall|67 ms over|canvas 10/);
+  }
+  for (const other of ['The scrolls are jumping during Play.', 'The picture pops during Play.'])
+    assert.doesNotMatch(join(other, [hit]).why, /67 ms over|Play camera/);
 });
 
 test('mixed motion keeps camera holds and cadence on the gesture that produced them', () => {

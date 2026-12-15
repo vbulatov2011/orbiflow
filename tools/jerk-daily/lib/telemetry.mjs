@@ -500,12 +500,35 @@ export function sessionKeyOf(sessionId) {
   return s ? `s${createHash('sha256').update(s).digest('hex').slice(0, 12)}` : '';
 }
 
+// A Play recording can begin with a drag or wheel. Count skip units by
+// the timestamp of their report, never by refresh count. One report can
+// span a boundary, so this partition says nothing about the cause.
+function playBoundary(raw, dur, trim) {
+  const validTime = t => Number.isSafeInteger(t) && t >= 0 && t <= dur;
+  if (!(dur > 0) || !(raw.skips > 0) || trim?.traceDropped || trim?.skipsDropped) return null;
+  if (!Array.isArray(raw.trace)) {
+    const { atMs, before } = raw.playBoundary || {};
+    return validTime(atMs) && Number.isSafeInteger(before) && before >= 0 && before <= raw.skips
+      ? { atMs, before } : null;
+  }
+  const starts = raw.trace.filter(s => s?.op === 'play' && s.to === 'on');
+  if (!starts.length || !starts.every(s => validTime(s.t)) || !Array.isArray(raw.skipEvents)) return null;
+  const atMs = Math.min(...starts.map(s => s.t));
+  let before = 0, total = 0;
+  for (const event of raw.skipEvents) {
+    if (!validTime(event?.tRelMs) || !Number.isSafeInteger(event.n) || event.n < 0) return null;
+    if (event.tRelMs < atMs) before += event.n;
+    total += event.n;
+  }
+  return total === raw.skips ? { atMs, before } : null;
+}
+
 // A detector's motion is more precise than the episode's primary action.
 // Store only the modes we use, never the full event payload or trace.
 const modeKinds = new Set(['visual-stall', 'motion-cadence-jerk', 'cadence-jerk-pop',
   'wheel-cadence-jerk', 'drag-cadence-jerk', 'zoom-cadence-jerk', 'wheel-jerk-pop']);
 const modes = new Set(['play', 'wheel', 'drag', 'turn', 'zoom', 'coast', 'slide']);
-function detectorFields(raw) {
+function detectorFields(raw, dur) {
   const motionModes = {}, viewportClips = [];
   const out = {};
   for (const key of ['patternViewportFits', 'surfaceViewportFits']) {
@@ -518,6 +541,12 @@ function detectorFields(raw) {
   if (raw.print === 'clocks' || raw.print === 'scrolls') Object.assign(out, figureCounts(raw.diagnostics ?? raw));
   function addMode(kind, mode) {
     if (modeKinds.has(kind) && modes.has(mode)) (motionModes[kind] ??= []).push(mode);
+  }
+  function addHold(event) {
+    const { heldFrames, durationMs } = event || {};
+    if (Number.isSafeInteger(heldFrames) && heldFrames > 0 && Number.isFinite(durationMs) &&
+        durationMs > (out.playHold?.durationMs ?? 0) && durationMs <= dur)
+      out.playHold = { heldFrames, durationMs };
   }
   function addClip(event) {
     const clip = {};
@@ -543,6 +572,7 @@ function detectorFields(raw) {
             Number.isFinite(event.handleErrorPx) && event.handleErrorPx >= 2) {
           out.facetPeakPx = Math.max(out.facetPeakPx ?? 0, event.handleErrorPx);
         }
+        if (list === raw.anomalies && event?.kind === 'visual-stall' && event.mode === 'play') addHold(event);
         if (event?.kind !== 'viewport-clip') {
           addMode(event?.kind, event?.mode ?? event?.kinMode);
           continue;
@@ -558,6 +588,7 @@ function detectorFields(raw) {
       if (Array.isArray(values)) for (const mode of values) addMode(kind, mode);
     }
     if (Array.isArray(raw.viewportClips)) raw.viewportClips.forEach(addClip);
+    if (Array.isArray(raw.anom) && raw.anom.includes('visual-stall') && motionModes['visual-stall']?.includes('play')) addHold(raw.playHold);
   }
   if (!Array.isArray(raw.anomalies) && Array.isArray(raw.anom) && raw.anom.includes('surface-faceting') &&
       Number.isFinite(raw.facetPeakPx) && raw.facetPeakPx >= 2) out.facetPeakPx = raw.facetPeakPx;
@@ -572,6 +603,8 @@ function detectorFields(raw) {
   if (marks) out.generatorMarks = marks;
   if (raw.decomposing === true) out.decomposing = true;
   visualCoverage(raw, out);
+  const boundary = playBoundary(raw, dur, out.transportTrim);
+  if (boundary) out.playBoundary = boundary;
   return out;
 }
 
@@ -699,7 +732,7 @@ export function slim(raw, config) {
     ...(presentation ? { presentation } : {}),
     ...(jetMotion ? { jetMotion } : {}),
     ...panFields(r),
-    ...detectorFields(r),
+    ...detectorFields(r, dur),
     ...dragInputs(r),
     vp: viewportOf(r),
     dpr: dprOf(r),

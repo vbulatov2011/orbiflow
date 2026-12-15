@@ -17171,3 +17171,39 @@ changes require renewed approval before overnight hardware runs.
   recording is needed for live rates and an independent check of visible jerk.
 
 **Waiting for his look** at [442 Scrolls at ×16 on Pixel 10 Chrome](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1).
+
+## Tue 15 Dec 2026, follow-up to Mon 14 Dec 10:27 and 10:32 — n-1214-102714 and n-1214-103203 (Hub #108)
+
+> things are definitely jumping— Significantly, but the, telemetry is not reflecting that.
+
+> it's jerking 0.7 seconds, but the skips is not being updated.
+
+**Telemetry.** See the two original notes and their linked telemetry blocks above.
+On Safari, build `8fc19bd`, episode 15616 had seven skips in 910 frames (7.69 per
+thousand). Its four wheel gestures preceded the first recorded Play start at
++10,369 ms. The skip events at +3,265 and +6,081 ms carried four and two skips.
+The event at +14,261 ms carried one. Episode 15647 had zero skips in 615 frames.
+Both had zero pops. Handover timing cannot establish what reached the display
+or how often he saw a jerk.
+
+**Class.** A report of jumping under Play could be judged by unrelated changes
+in quality, or miss a camera alert when the companion pop was suppressed. A
+nearby Play run could also supply the skips attributed to a later recording.
+
+**Built.** The daily report checks the matched Play camera and separates the
+selected recording from nearby runs. Save the longest sampled hold and split skip
+charges at the first recorded Play start only with complete, timed evidence.
+A timestamp describes when the event was reported. It cannot establish cause.
+The two reports remain explicit detector misses. The next scheduled report uses
+the change. No historical report was rewritten. Overnight device jobs need
+renewed approval for the daily tool changes.
+
+- 0. Checked Play, wheel, coasting, hand gestures and overlapping camera and pop events.
+- 1. Checked the daily record, a second read of that record and the queue prompt.
+- 7. No change to motion, visible counts or the underlying telemetry.
+- 8. Keep two small summaries without saving the trace or scheduling a new probe.
+- 9. Read both verdicts using the saved episodes with personal fields removed.
+- 10. Checked mismatched gestures, hidden views, missing times, partial traces and duplicate signals.
+- 11. No new hardware, Safari or full suite run. Matching device readings are still outstanding.
+
+**Waiting for his look** in M5 Safari at [the first Play start](https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=2.4_0.25_1_a0&print=jets&tc=g1_c2.0.1&v=0_0.1602388402_0.2020290968_3.123526505&z=1.039&dec=0&play=1) and [the later counter report](https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=1.34_0.25_1_a0&print=jets&tc=c2.0.0.1&v=0_0.70094336_0.2530556095_1.0537982671&z=1.03&dec=0&play=1).

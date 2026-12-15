@@ -1741,6 +1741,57 @@ function rareGhostGrade(pool, ctx) {
 
 const SLOW_SYMPTOMS = new Set(['slow', 'low-fps', 'sluggish', 'hitch', 'pause']);
 
+function matchingReplay(pool, ctx, c) {
+  const e = ctx.best;
+  return e?.id != null && pool.includes(e) && active(e) && visibleReading(e) && !e.surfaceMixed &&
+    !ctx.tentative && distance(e, ctx.t, ctx.config) <= 30_000 && (!c.actHint || matchesAction(e, c, true)) &&
+    viewMatch(e, c.viewParts) === Object.values(c.viewParts).filter(Boolean).length &&
+    !telemetry.countedSkips(e, ctx.config).whole;
+}
+
+// Play can hold or jump without a pop. The cadence detector also runs
+// during coasts and slider moves. Only its own motion tag identifies Play.
+function playJumpCheck(e, symptoms) {
+  if (!e) return { caught: 'no', text: 'no matching attended Play replay near the note' };
+  const kinds = anomKinds(e), modes = e.motionModes || {};
+  const hits = [];
+  if (kinds.includes('visual-stall') && (!modes['visual-stall'] || modes['visual-stall'].includes('play')))
+    hits.push('visual-stall');
+  if (kinds.includes('motion-cadence-jerk') && modes['motion-cadence-jerk']?.includes('play'))
+    hits.push('motion-cadence-jerk');
+  // The companion pop can be suppressed or the anomaly sampled out.
+  else if (e.popKinds?.['cadence-jerk-pop'] && modes['cadence-jerk-pop']?.includes('play'))
+    hits.push('cadence-jerk-pop ×' + modes['cadence-jerk-pop'].filter(m => m === 'play').length);
+  if (hits.length) return { caught: 'yes', text: 'Play camera recorded ' + hits.join(' and ') };
+  const charged = e.causes?.['play-cadence'];
+  if (Number.isSafeInteger(charged) && charged > 0 && charged <= countedOf(e))
+    return { caught: 'partly', timingLead: true, text: `The page attributed ${plural(charged, 'skip')} to Play cadence` };
+  return presentationLead(e, symptoms) ?? { caught: 'no', text: 'No Play camera alert in the retained details' +
+    missingEvidence([e], VISUAL_FAMILIES.pops, 'pops') };
+}
+
+function playContext(e) {
+  const parts = [`Episode ${e.id} had ${plural(e.skips ?? countedOf(e), 'skip')} and ${plural(e.pops ?? 0, 'pop')} in ${plural(e.frames, 'frame')}.`];
+  if (e.playBoundary) {
+    const { atMs, before } = e.playBoundary;
+    parts.push(`Skip reports placed ${before} before the first recorded Play start at +${atMs} ms and ${e.skips - before} at or after it. Timing alone cannot assign cause.`);
+  }
+  if (e.playHold) parts.push(`The longest recorded camera hold lasted ${e.playHold.durationMs} ms over ${plural(e.playHold.heldFrames, 'frame')}.`);
+  if (e.by === 'handover') parts.push('Handover timing cannot confirm what appeared on screen.');
+  return parts.join(' ');
+}
+
+function presentationLead(e, symptoms) {
+  if (countedOf(e) || e.skips || symptoms.includes('cold-start') ||
+      anomKinds(e).some(k => BASELINES?.LIFECYCLE_JERK_ANOMALIES?.has(k))) return null;
+  const p = slimPresentation(e);
+  if (!p?.held && !p?.lost) return null;
+  return {
+    caught: 'partly', timingLead: true,
+    text: `Episode ${e.id} recorded ${p.held} held and ${p.lost} co-presented pairs with 0 counted skips. Browser timing alone cannot confirm the jerk he saw.`,
+  };
+}
+
 // The jerk family against the note, by caughtJerk (lib/baselines.mjs, or ruleCaughtJerk).
 function jerkCheck(pool, ctx, c) {
   const syms = Array.isArray(ctx.symptoms) ? ctx.symptoms : [];
@@ -1751,18 +1802,9 @@ function jerkCheck(pool, ctx, c) {
   const caught = ['yes', 'partly', 'no'].includes(r.caught) ? r.caught : 'no';
   // Only the selected replay can supply this lead. The minutes around a
   // note also contain unrelated gestures and sometimes unattended windows.
-  const e = ctx.best;
-  if ((caught === 'no' || r.rule === 'draw-gap') && e?.id != null && pool.includes(e) &&
-      active(e) && visibleReading(e) && !e.surfaceMixed && !ctx.tentative &&
-      !syms.includes('cold-start') && !anomKinds(e).some(k => BASELINES?.LIFECYCLE_JERK_ANOMALIES?.has(k)) &&
-      distance(e, ctx.t, ctx.config) <= 30_000 && (!c.actHint || matchesAction(e, c, true)) &&
-      viewMatch(e, c.viewParts) === Object.values(c.viewParts).filter(Boolean).length &&
-      !countedOf(e) && !e.skips && !telemetry.countedSkips(e, ctx.config).whole) {
-    const p = slimPresentation(e);
-    if (p?.held || p?.lost) return {
-      caught: 'partly', presentationLead: true,
-      text: `Episode ${e.id} recorded ${p.held} held and ${p.lost} co-presented pairs with 0 counted skips. Browser timing alone cannot confirm the jerk he saw.`,
-    };
+  if ((caught === 'no' || r.rule === 'draw-gap') && matchingReplay(pool, ctx, c)) {
+    const lead = presentationLead(ctx.best, syms);
+    if (lead) return lead;
   }
   return { caught, text: String(r.why || '').trim() || (caught === 'no' ? 'no skip that stood out' : 'skips') };
 }
@@ -1862,9 +1904,24 @@ function judge(c, ctx) {
   if (c.category === 'jerk' || c.category === 'visual') {
     const checks = [];
     const jerk = c.category === 'jerk' || c.symptoms.some((s) => STRONG_JERK.has(s));
-    if (jerk) checks.push(jerkCheck(pool, ctx2, c));
     const { fams, blind } = visualFamiliesOf(c.symptoms, c.category === 'visual');
+    const playJump = c.actHint === 'play' && sym.has('jumps') && !sym.has('pops') &&
+      fams.length === 1 && fams[0] === 'pops' && !blind.length;
+    const play = (playJump || jerk) && c.actHint === 'play' && matchingReplay(pool, ctx, c) &&
+      (ctx.best.act === 'play' || (!ctx.best.act && ctx.best.playing)) ? ctx.best : null;
+    // The same picture can have several Play runs inside one note window.
+    // A stall in the earlier one cannot settle a later counter complaint.
+    if (jerk) {
+      const result = jerkCheck(play ? [play] : pool, ctx2, c);
+      if (play && result.caught === 'no' && !countedOf(play)) result.text = 'No jerk anomaly matched this Play recording';
+      checks.push(result);
+    }
     for (const f of fams) {
+      if (playJump) {
+        const camera = playJumpCheck(play, c.symptoms);
+        if (!checks.some(check => check.text === camera.text)) checks.push(camera);
+        continue;
+      }
       const sample = ctx.readings[f] ?? pool;
       const result = visualCheck(f, sample, ctx2);
       if (f === 'ghost' && ctx.best && sample.some(e => e.id === ctx.best.id)) {
@@ -1885,7 +1942,8 @@ function judge(c, ctx) {
       viewMatch(best, c.viewParts) === Object.values(c.viewParts).filter(Boolean).length &&
       (!c.actHint || matchesAction(best, c)) ? figureCoverage(best) : '';
     if (coverage) texts.push(coverage);
-    const counter = jerk && active(best) && visibleReading(best) && best.skipMeter &&
+    if (play) texts.push(playContext(play));
+    const counter = (c.actHint === 'play' ? play : jerk) && active(best) && visibleReading(best) && best.skipMeter &&
       (!c.actHint || matchesAction(best, c)) && (c.meterMissedClaim || best.skipMeter.writes || best.skipMeter.pendingMs != null)
       ? `Episode ${best.id} at flush · ${describeSkipMeter(best.skipMeter)}. Canvas timing ends at submission.` : '';
     if (counter) texts.push(counter);
@@ -1895,6 +1953,7 @@ function judge(c, ctx) {
     // and he was looking at the meter when he spoke. A miss, and a detector bug.
     if (c.meterMissedClaim) {
       const said = `he says the meter ${sym.has('meter-missed-some') ? 'caught only some of it' : 'did not show it'}: a detector bug`;
+      if (play) return { caught: 'no', why: [said, ...texts].map(t => t.endsWith('.') ? t : t + '.').join(' ') };
       const seen = checks.filter((x) => x.caught !== 'no').map((x) => x.text);
       if (coverage && seen.length) seen.push(coverage);
       if (counter && seen.length) seen.push(counter);
@@ -1902,7 +1961,7 @@ function judge(c, ctx) {
     }
     if (checks.length && checks.every((x) => x.caught === 'yes')) return { caught: 'yes', why: `${unattended}${texts.join('; ')}` };
     if (checks.some((x) => x.caught !== 'no')) return { caught: 'partly', why: `${unattended}${texts.join('; ')}`,
-      ...(checks.some(x => x.presentationLead) && { presentationLead: true }) };
+      ...(checks.some(x => x.timingLead) && { timingLead: true }) };
     return { caught: 'no', why: `${unattended}${texts.length ? texts.join('; ') : 'nothing in the telemetry looks for this'}; ${tail}` };
   }
   // ui / math / feature / other: no instrument looks for them, unless an anomaly matches (a dead click for a control
@@ -2453,7 +2512,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...(problem && best.inferred === true ? { inferred: true } : {}),
       ...(problem && best.loadContext ? { loadContext: best.loadContext } : {}),
       ...(problem && best.presentation ? { presentation: best.presentation } : {}),
-      ...(verdict.presentationLead && { presentationLead: true }),
+      ...(verdict.timingLead && { timingLead: true }),
       ...(problem && jetReadings(best, onView, c, n.ts)),
       caught: verdict.caught, why: best.inferred ? `Mac inferred from the active Safari session and his words. ${verdict.why}` : verdict.why,
       ...(verdict.afterReach ? { afterReach: true } : {}), ...flags,

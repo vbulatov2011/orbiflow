@@ -108,6 +108,12 @@ disk, not from the worker, whose daily read budget other sessions share.
     Older records with the 120-step timing grid and a
     60 fps target can give five rounded duration bins instead. These have no event order. `lostPics` may be
     fractional. No hold is added to skip totals. A timed hold or loss can flag a zero-skip episode.
+  - A generic jump during Play checks the selected replay's camera holds and Play-tagged cadence
+    alerts. An explicit pop, figure loss or label jump keeps its own detectors. `playHold` retains
+    the longest measured hold in the available samples. `playBoundary` gives the first recorded
+    Play start (`atMs`) and the number of skip units reported strictly before it (`before`).
+    Omit this split when trace or skip rows were dropped, timestamps are unusable or the event
+    charges do not sum to the recorded skip total. Timing alone cannot assign a cause.
 - `viewKey(ep) -> string`: `"<sig> · <print> · <chart>"`, missing parts left out (`"23∞ · chain · disc"`).
 - `annotateAttended(slimEpisodes, config) -> the same array`, with `ep.attended` and `ep.hand` set.
   - Attended means a hand action in the episode, or in an episode of the same page session that ended less than 60
