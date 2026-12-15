@@ -1850,17 +1850,37 @@ function presentationLead(e, symptoms) {
 function jerkCheck(pool, ctx, c) {
   const syms = Array.isArray(ctx.symptoms) ? ctx.symptoms : [];
   const slow = syms.some((s) => SLOW_SYMPTOMS.has(s));
+  // An attended gesture may end at pagehide. Its pre-hide skips still
+  // count. Keep the stricter visibility test for display evidence below.
+  const e = ctx.best;
+  const accounting = telemetry.countedSkips(e, ctx.config);
+  const replay = e?.id != null && pool.includes(e) && active(e) && !accounting.whole &&
+    distance(e, ctx.t, ctx.config) <= 30_000 && (!c.actHint || matchesAction(e, c)) ? e : null;
   const r = ctx.caughtJerk(pool, ctx.devKey, ctx.baselines, {
-    slow, config: ctx.config, viewParts: ctx.parts, noteTs: ctx.t, symptoms: syms, actHint: ctx.actHint ?? null,
+    replay, slow, config: ctx.config, viewParts: ctx.parts, noteTs: ctx.t, symptoms: syms, actHint: ctx.actHint ?? null,
   }) || {};
   const caught = ['yes', 'partly', 'no'].includes(r.caught) ? r.caught : 'no';
+  // "Scrolling" can cover both a drag and a wheel gesture. If neither
+  // overlaps the note, keep a corroborating hit from the same active
+  // session, naming which gesture supplied it. Never overrule his miss.
+  if (r.otherJerk?.caught === 'yes' && caught !== 'yes' && !c.meterMissedClaim &&
+      c.actHint === 'scroll' && e.sess && distance(e, ctx.t, ctx.config) > 0 && matchingReplay(pool, ctx, c)) {
+    const other = pool.find(x => x.id === r.otherJerk.id);
+    if (other?.sess === e.sess && distance(other, ctx.t, ctx.config) > 0 &&
+        matchingReplay(pool, { ...ctx, best: other }, c)) {
+      return { caught: 'yes', otherJerk: { ...r.otherJerk, supports: true },
+        text: `Replay ${e.id} · ${r.why}. The scrolling alert came from episode ${other.id} in the same tab.` };
+    }
+  }
   // Only the selected replay can supply this lead. The minutes around a
   // note also contain unrelated gestures and sometimes unattended windows.
   if ((caught === 'no' || r.rule === 'draw-gap') && matchingReplay(pool, ctx, c)) {
     const lead = presentationLead(ctx.best, syms);
-    if (lead) return lead;
+    if (lead) return { ...lead, otherJerk: r.otherJerk };
   }
-  return { caught, text: String(r.why || '').trim() || (caught === 'no' ? 'no skip that stood out' : 'skips') };
+  let text = String(r.why || '').trim() || (caught === 'no' ? 'no skip that stood out' : 'skips');
+  if (r.episodes > 1) text = (r.sourceId != null ? `Episode ${r.sourceId} in the time window · ` : 'Across the time window · ') + text;
+  return { caught, text, otherJerk: r.otherJerk };
 }
 
 // "Visual artifacts" alone does not identify a seam. A strong image alert
@@ -1985,6 +2005,7 @@ function judge(c, ctx) {
     for (const w of blind) checks.push(w === UNWATCHED.drift && c.panSource
       ? panCheck(ctx.tentative ? pool : there, c.panSource)
       : { caught: 'no', text: `no detector looks for ${w}` });
+    const otherJerk = checks.find(x => x.otherJerk)?.otherJerk;
     const texts = checks.map((x) => x.text);
     // Coverage belongs to the selected gesture, including when the user
     // explicitly says a detector missed it. It cannot change that verdict.
@@ -2005,16 +2026,16 @@ function judge(c, ctx) {
     // and he was looking at the meter when he spoke. A miss, and a detector bug.
     if (c.meterMissedClaim) {
       const said = `he says the meter ${sym.has('meter-missed-some') ? 'caught only some of it' : 'did not show it'}: a detector bug`;
-      if (play) return { caught: 'no', why: [said, ...texts].map(t => t.endsWith('.') ? t : t + '.').join(' ') };
+      if (play) return { otherJerk, caught: 'no', why: [said, ...texts].map(t => t.endsWith('.') ? t : t + '.').join(' ') };
       const seen = checks.filter((x) => x.caught !== 'no').map((x) => x.text);
       if (coverage && seen.length) seen.push(coverage);
       if (counter && seen.length) seen.push(counter);
-      return { caught: 'no', why: seen.length ? `${said}; around it: ${unattended}${seen.join('; ')}` : `${said}, and the telemetry agrees: ${unattended}${texts.join('; ')}; ${tail}` };
+      return { otherJerk, caught: 'no', why: seen.length ? `${said}; around it: ${unattended}${seen.join('; ')}` : `${said}, and the telemetry agrees: ${unattended}${texts.join('; ')}; ${tail}` };
     }
-    if (checks.length && checks.every((x) => x.caught === 'yes')) return { caught: 'yes', why: `${unattended}${texts.join('; ')}` };
-    if (checks.some((x) => x.caught !== 'no')) return { caught: 'partly', why: `${unattended}${texts.join('; ')}`,
+    if (checks.length && checks.every((x) => x.caught === 'yes')) return { otherJerk, caught: 'yes', why: `${unattended}${texts.join('; ')}` };
+    if (checks.some((x) => x.caught !== 'no')) return { otherJerk, caught: 'partly', why: `${unattended}${texts.join('; ')}`,
       ...(checks.some(x => x.timingLead) && { timingLead: true }) };
-    return { caught: 'no', why: `${unattended}${texts.length ? texts.join('; ') : 'nothing in the telemetry looks for this'}; ${tail}` };
+    return { otherJerk, caught: 'no', why: `${unattended}${texts.length ? texts.join('; ') : 'nothing in the telemetry looks for this'}; ${tail}` };
   }
   // ui / math / feature / other: no instrument looks for them, unless an anomaly matches (a dead click for a control
   // that does nothing)
@@ -2613,6 +2634,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...(problem && best.inferred === true ? { inferred: true } : {}),
       ...(problem && best.loadContext ? { loadContext: best.loadContext } : {}),
       ...(problem && best.presentation ? { presentation: best.presentation } : {}),
+      ...(verdict0.otherJerk && { otherJerk: verdict0.otherJerk }),
       ...(verdict.timingLead && { timingLead: true }),
       ...(problem && jetReadings(best, onView, c, n.ts)),
       caught: verdict.caught, why: best.inferred ? `Mac inferred from the active Safari session and his words. ${verdict.why}` : verdict.why,

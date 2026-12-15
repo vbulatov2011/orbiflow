@@ -26,6 +26,42 @@ const join = (text, list, opts) => joinNotes([spoken(text)], list, cfg, opts)[0]
 const queue = (items, recheck = []) => fixQueue({ notes: { items }, devices: {}, date: '2026-12-14', recheck }, cfg);
 const safari = (id, opts) => ep(id, { deviceLabel: mac, vp: '800x600', sess: 's-test', ...opts });
 
+// Any device and view, reversed order, same and different sessions, real
+// pressure either side, quiet replays, and a page hidden at the end.
+test('one gesture supplies the replay, skips and load even beside a worse switch', () => {
+  const high = { v: 1, cpuStatus: 'observed', cpuPeak: 'critical', cpuLast: 'critical', cpuAgeMs: 1 };
+  const unknown = { v: 1, cpuStatus: 'unsupported' };
+  for (const [own, other] of [[high, unknown], [unknown, high]]) {
+    const drag = { ...ep(81), frames: 224, skips: 8, counted: 7, tailSkips: 1, sess: 'a',
+      hidden: true, reason: 'hidden', focused: false, loadContext: own };
+    const worse = { ...ep(82, { ts: ts - 141000, primaryAction: 'centre' }), frames: 284,
+      skips: 12, counted: 12, sess: 'b', loadContext: other };
+    for (const rows of [[drag, worse], [worse, drag]]) {
+      const n = join("It stutters but the skip count isn't updating.", rows);
+      assert.equal(n.caught, 'no');
+      assert.equal(n.episodeId, drag.id);
+      assert.match(n.why, /7 skips in 224 frames of drag/);
+      assert.match(n.why, /8 recorded.*1 excluded/);
+      assert.doesNotMatch(n.why, /284 frames/);
+      assert.deepEqual(n.loadContext, own);
+      assert.equal(n.otherJerk.id, worse.id);
+      assert.deepEqual(n.otherJerk.loadContext, other);
+      assert.match(n.otherJerk.why, /12 skips in 284 frames of switch/);
+      assert.equal(n.otherJerk.sess, undefined);
+      const task = queue([n])[0];
+      assert.ok(task.evidence.some(line => line.includes(n.id) && /Episode 82.*12 skips in 284 frames.*CPU pressure/.test(line)));
+      assert.match(task.prompt, /repro-episode.mjs 81/);
+      assert.doesNotMatch(task.prompt, /repro-episode.mjs 82/);
+    }
+    for (const sess of ['a', 'b']) {
+      const quiet = join('The picture stutters.', [{ ...ep(83), sess }, { ...worse, act: 'drag' }]);
+      assert.equal(quiet.caught, 'no', quiet.why);
+      assert.equal(quiet.otherJerk.id, worse.id);
+      assert.equal(quiet.loadContext, undefined);
+    }
+  }
+});
+
 test('a sharpness comparison is about the fuzzy view even when the sharper one is nearer', () => {
   const text = 'The STAR 642 diffusion looks quite sharp, whereas if I do STAR 532 it looks quite fuzzy, so maybe there is some scale parameter that can be improved to make it sharper-looking.';
   const globe = ep(16796, { sig: '*532', chart: 'globe', ts: ts - 2300, fidGrade: 'sharp', fidWorstGrade: 'sharp' });
@@ -225,6 +261,14 @@ test('an active, corroborated privacy-sized Safari note finds the right browser 
   assert.equal(a.devKey, 'm5');
   assert.equal(a.episodeId, 11);
   assert.equal(a.caught, 'yes');
+  assert.equal(a.otherJerk.id, 15);
+  assert.equal(a.otherJerk.supports, true);
+  assert.match(a.why, /Replay 11.*alert came from episode 15/);
+  for (const change of [{ sess: 'different' }, { ts: ts - 41000 }, { hidden: true }]) {
+    const [n] = joinNotes([spoken(words, -10000)], [{ ...drag, devKey: 'm5' }, { ...wheel, devKey: 'm5', ...change }], cfg);
+    assert.equal(n.caught, 'no', n.why);
+    assert.equal(n.otherJerk?.supports, undefined);
+  }
   assert.equal(b.episodeId, 12);
   assert.ok(!b.why.includes('wheel-cadence-jerk'), 'a Wheel anomaly says nothing about Play');
   assert.ok(!b.evidenceEpisodes.includes(wheel.id));

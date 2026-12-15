@@ -273,12 +273,17 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
   7 days **ending with** the day judged (they agree with the perf lens on 47 of 48 complaints; the 7 days before agree
   on 44).
 - `motionOf(ep) -> 'drag'|'play'|'ambient'|'wheel'|'pinch'|'switch'|'surface'|'paint'|'slider'|'unfold'|'lifecycle'`.
-- `caughtJerk(episodesInWindow, devKey, baselines, {slow, config}?) -> {caught: 'yes'|'partly'|'no', why}`:
+- `caughtJerk(episodesInWindow, devKey, baselines, {slow, config, replay}?) -> {caught: 'yes'|'partly'|'no', why}`:
   - *yes*: a jerk anomaly, or an episode standing out over its motion's 75th percentile on that device;
   - *partly*: counted skips at the device's usual rate, or a draw gap in at least 30 frames
     without stronger evidence. This timing alone cannot establish what the display showed.
     A `draw-gap`, `sampled-scene-repeat` or `sampled-scene-pulse` label alone proves no jerk.
   - *no*: none.
+  - A finding tied to one episode includes its `sourceId`. Only anomalies on that
+    episode appear in its explanation. Without a replay, totals and `anomalies`
+    still cover the window. With a selected replay in the input, the result
+    describes that episode. A different episode that led the window gets its
+    own `otherJerk` entry with ID, time, build, motion, finding and optional load.
 
 ## lib/notes.mjs
 - A pointer motion complaint matches attended movement on the named view and browser. A mouse alone
@@ -305,6 +310,19 @@ caught: 'yes'|'partly'|'no'|'no-telemetry', why, meterMissedClaim, detectorBug}`
 An inspector link opens the selected `episodeId`. Its `episodeTs` and build
 restrict the surrounding list. `episodes` counts the whole time window.
 A missing match can mean a different browser, gesture or signature.
+
+**Replay and other activity.** For an attended, matching gesture within 30 seconds
+of the note, compare its own skips with the baseline. A gesture can end at hide.
+Explain any excluded tail separately. The stricter visibility requirement for
+display timing, counter updates and Play is unchanged. With no close replay, a
+multi-episode finding identifies its source or says it covers the whole window.
+
+The note and ranked prompt identify any `otherJerk` separately. Its CPU pressure,
+timing and link stay with that episode. When a note describes scrolling and
+neither gesture overlaps the note, a visible, attended match in the same tab
+within 30 seconds can corroborate scrolling (`supports`). Name both episodes.
+A reported meter miss stays open. Merged prompts keep the first note's replay
+with its instructions. Only legacy notes can fall back to their own episode list.
 
 **Nearby only.** After an exact view lookup fails, an optional `nearbyEpisode`
 can identify one related view worth inspecting. A repeated digit, spoken

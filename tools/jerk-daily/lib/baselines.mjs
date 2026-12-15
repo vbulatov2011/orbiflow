@@ -311,7 +311,31 @@ export function matchingMotionCount(e, kind, actHint, count = 1) {
   return Math.min(count, modes.filter(m => allowed.includes(m)).length);
 }
 
-export function caughtJerk(episodesInWindow, devKey, baselines, {
+function explainHiding(e, why, config) {
+  const { counted, apart } = countedSkips(e, config);
+  if (!apart.hiding || counted !== countedOf(e, config)) return why;
+  return `${why}. ${e.skips} recorded, ${apart.hiding} excluded as the page hid`;
+}
+
+// A note's replay is picked by proximity and action. A different gesture
+// can win the window by severity. Keep the two readings separate.
+export function caughtJerk(episodesInWindow, devKey, baselines, options = {}) {
+  const grade = eps => gradeJerk(eps, devKey, baselines, options);
+  const window = grade(episodesInWindow);
+  const { replay } = options;
+  if (!replay || !window.episodes || !episodesInWindow.includes(replay)) return window;
+  const result = window.episodes > 1 ? grade([replay]) : window;
+  result.why = explainHiding(replay, result.why, options.config);
+  if (window.sourceId != null && window.sourceId !== replay.id) {
+    const e = episodesInWindow.find(x => x?.id === window.sourceId);
+    result.otherJerk = { id: e.id, ts: e.ts, build: e.build, motion: motionOf(e),
+      why: explainHiding(e, window.why, options.config), caught: window.caught,
+      ...(e.loadContext && { loadContext: e.loadContext }) };
+  }
+  return result;
+}
+
+function gradeJerk(episodesInWindow, devKey, baselines, {
   slow = false, config = null, viewParts = null, noteTs = null, symptoms = null, actHint = null,
 } = {}) {
   const eps = (Array.isArray(episodesInWindow) ? episodesInWindow : []).filter((e) => e && typeof e === 'object');
@@ -368,13 +392,16 @@ export function caughtJerk(episodesInWindow, devKey, baselines, {
   // Prefer direct motion/stall anomalies first; for non-startup notes, prefer standout skips over incidental lifecycle hitches.
   const primaryAnoms = (startupNote || !over.length) ? anomalies : motionAnomalies;
   if (primaryAnoms.length) {
-    const e = orderedScope.find((x) => relevantAnomOf(x).includes(primaryAnoms[0]));
-    const more = primaryAnoms.length > 1 ? ` (and ${primaryAnoms.slice(1).join(', ')})` : '';
-    return { ...out, caught: 'yes', rule: 'anomaly', bar: over[0]?.bar ?? null, why: `a ${primaryAnoms[0]}${more} in ${named(e)}${hhmm(e.ts, config)}` };
+    const e = orderedScope.find(x => relevantAnomOf(x).some(k => primaryAnoms.includes(k)));
+    const own = relevantAnomOf(e);
+    const kinds = primaryAnoms.filter(k => own.includes(k));
+    const more = kinds.length > 1 ? ` (and ${kinds.slice(1).join(', ')})` : '';
+    return { ...out, sourceId: e.id, caught: 'yes', rule: 'anomaly', bar: over.find(x => x.e === e)?.bar ?? null,
+      why: `a ${kinds[0]}${more} in ${named(e)}${hhmm(e.ts, config)}` };
   }
   if (over.length) {
     const x = over[0];
-    return { ...out, caught: 'yes', rule: 'standout', bar: round2(x.bar),
+    return { ...out, sourceId: x.e.id, caught: 'yes', rule: 'standout', bar: round2(x.bar),
       why: `${plural(x.k, 'skip')} in ${plural(x.f, 'frame')} of ${x.motion} (${round1(x.rate)} per 1000) in ${named(x.e)}${hhmm(x.e.ts, config)}, over ${barWords(x)}` };
   }
   // Boiling-frog guard: when a device's 7-day p75 is chronically above 2× its red line (min 15/1k), severe skips
@@ -387,7 +414,7 @@ export function caughtJerk(episodesInWindow, devKey, baselines, {
     if (severe.length) {
       const x = severe[0];
       return {
-        ...out, caught: 'yes', rule: 'severe', bar: round2(severeBar), standout: severe.map((s) => s.e.id),
+        ...out, sourceId: x.e.id, caught: 'yes', rule: 'severe', bar: round2(severeBar), standout: severe.map((s) => s.e.id),
         why: `${plural(x.k, 'skip')} in ${plural(x.f, 'frame')} of ${x.motion} (${round1(x.rate)} per 1000) in ${named(x.e)}${hhmm(x.e.ts, config)}, over the severe bar of ${round1(severeBar)} per 1000 (red line ${red}; device's 75th percentile is ${round1(x.bar)})`,
       };
     }
@@ -396,8 +423,8 @@ export function caughtJerk(episodesInWindow, devKey, baselines, {
   const slowHits = judged.map((x) => ({ x, hit: slowEvidence(x, { slow, config }) })).filter((o) => o.hit)
     .sort((a, b) => b.hit.severity - a.hit.severity);
   if (slowHits.length) {
-    const { hit } = slowHits[0];
-    return { ...out, caught: 'yes', rule: hit.rule, why: hit.why };
+    const { x, hit } = slowHits[0];
+    return { ...out, sourceId: x.e.id, caught: 'yes', rule: hit.rule, why: hit.why };
   }
   if (skips > 0) {
     const allJudged = scope === eps ? judged : eps.map((e) => {
@@ -419,7 +446,7 @@ export function caughtJerk(episodesInWindow, devKey, baselines, {
     const hz = gap.drawHz ?? gap.diagnostics?.drawHz;
     const interval = Number.isFinite(ms) && ms > 0 ? ` of ${round2(ms)} ms` : '';
     const rate = Number.isFinite(hz) && hz > 0 ? ` at a ${round2(hz)} Hz draw target` : '';
-    return { ...out, caught: 'partly', rule: 'draw-gap',
+    return { ...out, sourceId: gap.id, caught: 'partly', rule: 'draw-gap',
       why: `a draw gap${interval}${rate} in ${named(gap)}${hhmm(gap.ts, config)}. 0 counted skips. Display timing is unconfirmed.` };
   }
   return { ...out, caught: 'no', rule: 'none', why: `0 skips in ${plural(frames, 'frame')} and no jerk anomaly` };

@@ -1775,10 +1775,12 @@ function promptFor(it, rank, summary, config) {
   }
   // Reuse the episode that supplied the note's browser, build and URL. Older summaries
   // predate episodeId, so preserve their existing replay when there is no selection.
-  const ep = notes.find(n => n.episodeId != null)?.episodeId ??
-    (it.episodes.length ? it.episodes[Math.floor((it.episodes.length - 1) / 2)] : null);
+  const first = notes[0];
+  const legacy = !first ? it.episodes : first.evidenceEpisodes == null && !first.nearbyEpisode &&
+    !Object.hasOwn(first, 'episodeId') ? first.episodes : [];
+  const ep = first?.episodeId ?? (legacy?.length ? legacy[Math.floor((legacy.length - 1) / 2)] : null);
   const replayFor = id => `${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${id ?? '<id of one of those episodes>'} replays that episode headless on the mini (its default; never on the laptop, and never headed)`;
-  const replay = replayFor(ep);
+  const replay = first && ep == null ? 'Find a matching episode first. No episode was selected for this note' : replayFor(ep);
   // A merged item may include a separate jerk, slow flow and a delayed
   // color complaint. A replay for one cannot supply evidence for another.
   const matchingReplay = group => {
@@ -1923,9 +1925,12 @@ export function fixQueue(summary, config) {
     }
     for (const id of it.noteIds) {
       const n = noteById(summary, id);
+      const other = n?.otherJerk;
+      if (other && n.episodeId != null && other.id !== n.episodeId)
+        it.evidence.push(`Note ${id} uses episode ${n.episodeId}. ${other.supports ? 'Related scrolling' : 'Other activity excluded from this verdict'} · Episode ${other.id} · ${other.motion} · ${other.why}. ${episodeLoad(other.loadContext)}.`);
       if (n?.presentation) it.evidence.push(`Episode ${n.episodeId}. ${timingEvidence(n.presentation)}`);
       it.evidence.push(...jetNoteEvidence(n));
-      if (n?.loadContext) it.evidence.push(`Episode ${n.episodeId}. ${episodeLoad(n.loadContext)}`);
+      if (n?.loadContext || other) it.evidence.push(`Episode ${n.episodeId}. ${episodeLoad(n.loadContext)}`);
     }
     for (const e of [buildsLine(d, d?.label ?? it.devKey), offMainLine(d, d?.label ?? it.devKey)]) if (e && !it.evidence.includes(e)) it.evidence.push(e);
   }

@@ -17644,3 +17644,43 @@ has no confidently identified device. Its surrounding activity stays unlinked.
 
 **Waiting for his look** at [the daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily)
 and [the inspector](https://fn-telemetry.mathornament.workers.dev/).
+
+## Tue 15 Dec 2026 · Hub #154 · Which gesture supplied the skip count
+
+> Yeah, there were significant jerks, at least once every second, and I think they might not be caught by the
+> telemetry on my phone.
+
+See the original note n-1214-204726, its 20:43–20:51 telemetry block and the
+follow-up on zero-skip holds. The Pixel 10 Chrome note opened episode 17894
+but the explanation used episode 17869, a switch 141 seconds before the note.
+Both were 442 Scrolls on the plane in build `bb85d91`.
+
+**Class.** Choosing a replay by time and explaining it with the worst event
+in the window could pair one gesture's frame count with another's CPU reading.
+The daily report and queue now explain the replay first. Other activity has
+its own episode, motion, time, reading and CPU context. Anomaly names stay
+with the episode that triggered them. A merged task cannot take a different
+note's replay when its own is missing.
+
+**Evidence.** The 20:47 drag recorded 8 skips over 224 frames. One fell in the
+excluded tail at hide, leaving 7 counted, or 31.25 per thousand. The 20:45
+switch had 12 in 284, or 42.25 per thousand. CPU pressure was unsupported on
+both. None of the four timer samples on the drag or five on the switch was
+late. Those samples cannot rule out overload or prove what was displayed.
+
+- 0. Checked quiet, slow and severe episodes, mixed anomalies, reversed
+  input order, distinct tabs, hidden endings and critical or unknown load.
+- 1. Checked the note list, ranked evidence, inspector links and queue prompts.
+- 7. Kept the replay, device and pressure together. A corroborating scroll
+  identifies its own episode and requires a close match in the same tab.
+- 8. Reused the saved day. The report adds no collector queries on load.
+- 9. Inspected the card in Chromium at framed Pixel 10 width and checked
+  both labels and overflow there and at iPad Chrome and laptop widths.
+- 10. Reproduced the incorrect counts and mixed warning labels in tests.
+  The explicit meter miss stays open.
+- 11. No hardware, Safari or full gate for this report change. Scheduled
+  device runs with changed daily code need renewed approval. The original
+  display timing remains unverified.
+
+**Waiting for his look** at [the private report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#noticed)
+and [442 Scrolls on Pixel 10 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1>).

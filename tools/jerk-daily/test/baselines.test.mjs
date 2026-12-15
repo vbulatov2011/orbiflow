@@ -145,6 +145,18 @@ test('barFor: the motion\'s p75 when it has MIN_N episodes, else the device\'s o
 const BL = { m5: { drag: { p50: 6, p75: 12, n: 40, basis: 'handover' }, play: { p50: 1, p75: 2, n: 30, basis: 'handover' },
   all: { p50: 4, p75: 9, n: 90, basis: 'handover' } } };
 
+test('an anomaly explanation names only detections on its source episode', () => {
+  const near = mk({ id: 27, anom: ['zoom-cadence-jerk', 'visual-stall'] });
+  const far = mk({ id: 28, min: 2, anom: ['wheel-cadence-jerk'] });
+  for (const rows of [[near, far], [far, near]]) {
+    const r = caughtJerk(rows, 'm5', {}, { noteTs: near.ts });
+    assert.equal(r.sourceId, near.id);
+    assert.match(r.why, /visual-stall.*zoom-cadence-jerk/);
+    assert.doesNotMatch(r.why, /wheel-cadence-jerk/);
+    assert.ok(r.anomalies.includes('wheel-cadence-jerk'));
+  }
+});
+
 test('caughtJerk: a jerk-type anomaly is caught; a visual one is not', () => {
   const r = caughtJerk([mk({ act: 'wheel', skips: 0, anom: ['wheel-cadence-jerk', 'severe-ghosting'] }), mk({ skips: 1 })], 'm5', BL, { config });
   assert.equal(r.caught, 'yes');

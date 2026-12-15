@@ -642,6 +642,16 @@ test('Time + Color requires visual comparison in the queue and leaves the jerk v
   assert.doesNotMatch(it.prompt, /trace the sync mark|measure dye displacement/);
 });
 
+test('a detector without a matching replay cannot borrow another note in a merged queue item', () => {
+  const primary = note({ id: 'meter', symptoms: ['missed-by-meter'], caught: 'no', episodes: [], evidenceEpisodes: [] });
+  const separate = note({ id: 'other', category: 'visual', episodeId: 72, episodes: [72], caught: 'no' });
+  const task = run({ devices: { m5: live(0) }, notes: [separate, primary] }).fixQueue[0];
+  assert.match(task.prompt, /Matching episode.*repro-episode.mjs 72/);
+  const compare = task.prompt.split('\n').find(line => line.includes('To compare with what the page counted'));
+  assert.match(compare, /Find a matching episode first/);
+  assert.doesNotMatch(compare, /repro-episode.mjs 72/);
+});
+
 test('a shared Jets view does not substitute a jerk episode for delayed dye or solver speed', () => {
   const group = (id, symptom, episodeId) => note({ id, symptoms: [symptom], episodeId, caught: 'no' });
   const merged = dye => run({ devices: { m5: live(0) }, notes: [

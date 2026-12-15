@@ -539,6 +539,14 @@ function nearbyNote(n, config) {
   return `<p class="note-why"><b>Nearby only</b> · ${episodeLink(e.id, e.ts, e.build, config)} · ${details.map(esc).join(' · ')}. Excluded from the meter verdict.</p>`;
 }
 
+function otherGesture(n, config) {
+  const e = n.otherJerk;
+  if (!e || n.episodeId == null || e.id === n.episodeId) return '';
+  const link = episodeLink(e.id, e.ts, e.build, config);
+  const label = e.supports ? 'Related scrolling' : 'Other activity';
+  return link ? `<p class="note-why"><b>${label}</b> · ${link} · ${esc(e.motion)} · ${esc(e.why)}. ${esc(episodeLoad(e.loadContext))}.${e.supports ? '' : ' Excluded from this verdict.'}</p>` : '';
+}
+
 function noteItem(n, summary, config) {
   const st = STATE[noteState(n)] ?? STATE.unknown;
   const lag = n.build ? withUse(lagFor(n.build, summary), n.useLag) : null;
@@ -549,7 +557,7 @@ function noteItem(n, summary, config) {
     n.view ? displayView(n.view) : 'view unknown',
     n.build ? `build ${n.build}${lw ? `, ${lw}${lag.stale === true ? ' (stale)' : ''}` : ''}` : 'build unknown',
     n.episodes?.length ? plural(n.episodes.length, 'episode') + ' in the time window' : null,
-    n.loadContext && episodeLoad(n.loadContext),
+    (n.loadContext || n.otherJerk) && episodeLoad(n.loadContext),
     timingEvidence(n.presentation),
     ...jetNoteEvidence(n),
   ].filter(Boolean);
@@ -565,6 +573,7 @@ function noteItem(n, summary, config) {
 <blockquote>${esc(n.text)}</blockquote>
 <div class="meta">${meta.map(esc).join(' · ')}${selected ? ' · ' + selected : ''}${rec}</div>
 ${n.why ? `<p class="note-why"><b>${st.why}:</b> ${esc(n.why)}</p>` : ''}
+${otherGesture(n, config)}
 ${nearbyNote(n, config)}
 </li>`;
 }

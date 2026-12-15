@@ -511,6 +511,8 @@ test('recordings open by ID at their own time and possible leads remain distinct
   const possible = s.notes.items.find(n => n.caught === 'no-telemetry');
   const matched = s.notes.items.find(n => n.caught === 'yes');
   Object.assign(matched, { episodeId: 25, episodeTs: matched.ts - 10000, build: 'abcdef1', episodes: [24, 25] });
+  matched.otherJerk = { id: 24, ts: matched.ts - 141000, build: matched.build, motion: 'switch',
+    why: '12 skips in 284 frames <tag>', loadContext: { v: 1, cpuStatus: 'unsupported' } };
   const near = possible.nearbyEpisode = { id: 28, ts: possible.ts + 1000, sig: '2223', print: 'jets',
     chart: 'disc', act: 'drag', build: '1234abc', browser: 'Chrome', reason: 'more repeated digits in the episode' };
   const render = () => renderPage({ summary: s, history: sampleHistory, config });
@@ -518,6 +520,8 @@ test('recordings open by ID at their own time and possible leads remain distinct
   const href = (id, t, b) => `href="${config.telemetry.base}/?episode=${id}&amp;around=${t}&amp;padSec=30&amp;buildId=${b}"`;
   const notes = sectionOf(body, 'noticed');
   assert.ok(notes.includes(href(25, matched.episodeTs, matched.build)));
+  assert.ok(notes.includes(href(24, matched.otherJerk.ts, matched.build)));
+  assert.match(notes, /Other activity.*Episode 24.*switch.*12 skips in 284 frames &lt;tag&gt;.*unknown \(unsupported\).*Excluded from this verdict/);
   assert.match(notes, /2 episodes in the time window/);
   for (const section of [notes, sectionOf(body, 'unseen')]) {
     assert.ok(section.includes(href(28, near.ts, near.build)));
