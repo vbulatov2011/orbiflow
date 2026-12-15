@@ -512,7 +512,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
   /**
    * The frame's record, kept by the disc and filled by each draw, so that a draw makes no object to hand its names on:
-   * D.draw's own names that its four worlds read (drawBad, drawSphere, drawProjected, drawPlane, below it); the
+   * D.draw's own names that its four worlds read (the walk, drawSphere, drawProjected, drawPlane, below it); the
    * projected world's names that its GL try reads; the answers of the plane's GL try, for its pieces after it; and
    * what a world hands its painters (the rows below it): which world draws (a painter of two worlds asks), the
    * sphere's scene, view and count, the ring's shutter, the 2D shutter's scale and overlay, the plane's GL options and
@@ -579,7 +579,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     f.world = plan.world;
 
     // ---- Thurston bad orbifolds ('B'): lifted-cover holonomy obstruction diagram
-    if (plan.world === 'bad') return drawBad(o, f);
+    if (plan.world === 'bad') return walk(o, f, plan);
 
     // ---- Spherical orbifolds ('S'): 3D globe (orthographic), Stereographic, or Peirce Quincuncial
     if (plan.world === 'sphere') return drawSphere(o, f, plan);
@@ -622,9 +622,14 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return drawPlane(o, f);
   };
 
-  /** D.draw's world of a bad orbifold ('B'): its one painter, the row 'bad'. */
-  function drawBad(o, f) {
-    P.get('bad').draw(o, f);
+  /**
+   * A world's walk (src/plan-pane.js): the rows the plan tries in turn, the first that draws ending it, and the plan's
+   * last row where none did. The bad orbifold's world is its walk alone (its one row, bad); the sphere's begins with what
+   * its two rows share (drawSphere).
+   */
+  function walk(o, f, plan) {
+    for (const name of plan.tries) if (P.get(name).draw(o, f)) return;
+    P.get(plan.last).draw(o, f);
   }
 
   /**
@@ -639,7 +644,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   );
   const phoneForGlobeWarm = () => typeof window !== 'undefined' && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500;
 
-  /** The row 'bad': a bad orbifold's diagram on #c2. drawBad's lines as they stood. */
+  /** The row 'bad': a bad orbifold's diagram on #c2. D.draw's lines of that world as they stood. */
   function rowBad(o, f) {
     const { dark, ground, ink } = f;
     clearTags();
@@ -656,8 +661,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
   /**
    * D.draw's world of a spherical orbifold ('S'): the globe, the stereographic and Peirce's charts, the projective
-   * and equal-area discs. What its two painters share; then its walk: the rows the plan tries in turn (sphere-gl, where
-   * chain-gl can draw the sphere), the first that draws ending it, and its last row (sphere-2d) where none did.
+   * and equal-area discs. What its two painters share; then its walk (the plan's rows: sphere-gl where chain-gl can
+   * draw the sphere, and sphere-2d last).
    */
   function drawSphere(o, f, plan) {
     const { marksOff } = f;
@@ -672,8 +677,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     };
     f.scS = scS; f.viewS = viewS; f.nS = nS; f.setSphereShown = setSphereShown;
 
-    for (const name of plan.tries) if (P.get(name).draw(o, f)) return;
-    P.get(plan.last).draw(o, f);
+    walk(o, f, plan);
   }
 
   /**
