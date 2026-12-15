@@ -12,7 +12,7 @@ import {
 } from './euclid-chart.js';
 import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc } from './hyp.js';
 import { TAP_PITCH_PX } from './chain-gl-geom.js';
-import { apply3, dot3, norm3 } from './gl-math.js';
+import { apply3, dot3, norm3, transpose3 } from './gl-math.js';
 
 // The half-width threshold in Poincare disc units above which a hyperbolic domain counts as wide: moved whole into
 // src/plan-fluid.js with the ink grid's rule that reads it (below); this module exports it from there as before.
@@ -134,13 +134,14 @@ export function computeHypChildPlan(chart, { W = 800, H = 600, uhpAngle = 0, zoo
   }
 }
 
-/**
- * Compute optimal stereographic tangent-plane half-extent `wantHalfR` and look basis `B = [e1, e2, L]`
- * for zoomed spherical charts (`globe`, `stereo`, `peirce`).
- */
+// view maps world to screen. Both the parent and zoom shaders sample
+// dye at the inverse rotation of the direction under a screen pixel.
+const screenToWorld = view => view?.length === 9 ? transpose3(view) : I3;
+
+/** Stereographic half-extent and world-space tangent basis for a spherical chart. */
 export function computeSphereChildPlan(chart, { W = 800, H = 600, zoom = 1, peircePan = null, view = null, Gs = null } = {}) {
   const g = Gs || sphereChartGeom(chart, W, H, peircePan, zoom);
-  const V = Array.isArray(view) && view.length === 9 ? view : I3;
+  const inverse = screenToWorld(view);
   let Lscr, e1Scr, e2Scr;
   if (g.chartId === 2) {
     Lscr = peirceToS2(-g.ox, -g.oy);
@@ -159,9 +160,9 @@ export function computeSphereChildPlan(chart, { W = 800, H = 600, zoom = 1, peir
     e1Scr = [1, 0, 0];
     e2Scr = [0, 1, 0];
   }
-  const e1 = norm3(apply3(V, e1Scr));
-  const e2 = norm3(apply3(V, e2Scr));
-  const L = norm3(apply3(V, Lscr));
+  const e1 = norm3(apply3(inverse, e1Scr));
+  const e2 = norm3(apply3(inverse, e2Scr));
+  const L = norm3(apply3(inverse, Lscr));
   // Columns of B are [e1, e2, L]
   const B = [
     e1[0], e2[0], L[0],
@@ -313,11 +314,11 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
     const scChild = opts.sphereChild && opts.sphereChild.active && opts.sphereChild.halfR > 0 && opts.sphereChild.dyeRes > 0
       ? opts.sphereChild
       : null;
-    const V = Array.isArray(opts.view) && opts.view.length === 9 ? opts.view : I3;
+    const inverse = scChild ? screenToWorld(opts.view) : null;
     const evalSpherePt = (pScr) => {
       const parentPpt = texRad * sphereScaleAt(Gs, pScr) * dpr;
       if (!scChild || !scChild.B) return parentPpt;
-      const pWorld = apply3(V, pScr);
+      const pWorld = apply3(inverse, pScr);
       const B = scChild.B;
       // B^T * pWorld
       const qx = B[0] * pWorld[0] + B[3] * pWorld[1] + B[6] * pWorld[2];

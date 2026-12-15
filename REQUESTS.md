@@ -14673,6 +14673,34 @@ devices. No solver policy change in this meter commit. Renew nightly device appr
 - Principle 8. One extra asynchronous read per complete sequence. No wait on the GPU. Cost on his iPad remains unmeasured.
 - Principle 9. Checked the inspector at laptop and Pixel 9 widths in Chromium.
 - Principle 10. WebGL controls distinguished 60, 30 and 15 changes/s, an unchanged scene and a flat scene. A delayed frame alone raised no pulse.
+
+**Tue 15 Dec, zoom correction.** The camera maps world directions to the screen. To find
+the patch under the centre of the picture, the renderer applies the inverse. The zoom
+solver and the sharpness estimate both used the forward rotation. They agreed with each
+other while the visible patch could be far away from the one being refined. Both now use
+the same inverse as the displayed picture, including the tangents used for a panned Peirce view.
+
+The corrected window still paused on a regular beat. The parent and child had taken turns
+so as to spread out two pressure solves. At the default single scale the child uses the
+parent's velocity directly. It now updates its own dye on the parent's turn too. Multiscale
+keeps the staggered pressure solves. Neither mode adds whole-sphere steps.
+
+**Checks on the mini.** Before the fix both orientation tests failed and the ordinary desktop
+zoom took 10 dye steps in 12 draws. All three tests passed after it. Replayed the two fixed
+cameras in local Chromium. For 222 at laptop size, 22 of 32 comparisons were identical.
+Afterwards 0 of 32 were. On 532 at iPad size the largest sampled RGB step fell from 3.112
+against a median of 0.0169 to 0.7904 against 0.7728. No repeated-scene or pulse alert in
+either view or the 532 Peirce and 237 disc controls. In separate samples of the final
+canvas the change on 222 reached 7,518–9,462 pixels per draw over 20 comparisons and
+on 532, 16,060–18,006. This measures the picture, not presentation to the display.
+Frame skips remained in the driven browser. A comparison of real visits still needs a return.
+
+- Principle 0. Tested three recorded rotations across globe, stereo, Peirce, projective disc and Lambert.
+- Principle 1. Checked the projected basis and the quality grid independently for all five charts.
+- Principle 4. The zoom centre projects back to the chosen screen centre. The two tangent axes rotate with it.
+- Principle 7. The saved camera and zoom stay unchanged. Compared the same two saved globe views.
+- Principle 8. Mock GL checks bound the parent step count and keep multiscale staggered. Extra single-scale dye work on real hardware is unmeasured.
+- Principle 10. The repeated scene and the uneven pulse are visible to the new meter before the fix and clear afterwards.
 - Principle 11. **Waiting for his look** on [532 in iPad Safari](https://yaroslavvb.github.io/orbiflow/#k=532&print=jets&v=-0.1150629_-0.8998239_0.270005_0.3227611&rate=16&z=2.281)
   and [222 in M5 Chrome](https://yaroslavvb.github.io/orbiflow/#k=222&print=jets&v=-0.5390438_-0.5367968_0.4400841_0.4770817&z=2.399).
 

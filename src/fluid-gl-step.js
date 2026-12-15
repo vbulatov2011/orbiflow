@@ -721,7 +721,11 @@ function stepSphereFrame(ctx, dt, stepOpts, state) {
     }
     const sphereSuppressed = !!((lastViewS && lastViewS.suppress)
       || (typeof sphereZoomGL.isSuppressed === 'function' && sphereZoomGL.isSuppressed()));
-    const sphereMustStep = typeof sphereZoomGL.needsStep === 'function' && sphereZoomGL.needsStep();
+    // At one scale the window reuses the parent's velocity. It has no
+    // pressure solve to stagger, and holding the dye on a parent update
+    // would make the centre pause every fourth or sixth draw.
+    const sphereMustStep = (!ctx.multiscale && !!sParentVelTex) ||
+      (typeof sphereZoomGL.needsStep === 'function' && sphereZoomGL.needsStep());
     sphereChildStaggerS.sphereChildDeep = sphereChildDeep;
     sphereChildStaggerS.runParentSphereStep = runParentSphereStep;
     sphereChildStaggerS.forceStep = forceStep;

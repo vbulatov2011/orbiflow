@@ -13,6 +13,50 @@ import {
   resolveViscosityTuning,
   movingScale,
 } from '../src/fluid-quality.js';
+import { SPHERE_CHARTS, unprojectSphere } from '../src/sphere-chart.js';
+import { quatToMat3 } from '../src/sphere.js';
+import { apply3, mul3, transpose3 } from '../src/gl-math.js';
+
+// A window and its sharpness estimate can agree with each other while
+// pointing away from the camera. Check each against the display map.
+const rotations = [
+  [-0.5390438, -0.5367968, 0.4400841, 0.4770817], // 222
+  [-0.1150629, -0.8998239, 0.270005, 0.3227611], // 532
+  [0.2487456, 0.5199442, 0.8109169, 0.1009821], // ×
+].map(quatToMat3);
+
+test('rotated sphere zoom looks at the displayed centre and carries both tangent directions with it', () => {
+  for (const chart of SPHERE_CHARTS) {
+    const opts = { zoom: 2.4, peircePan: [0.21, -0.14] };
+    const reference = computeSphereChildPlan(chart, opts);
+    for (const view of rotations) {
+      const plan = computeSphereChildPlan(chart, { ...opts, view });
+      const { Gs, lookDir } = plan;
+      const center = unprojectSphere(Gs, Gs.cx, Gs.cy).p;
+      assert.ok(apply3(view, lookDir).every((v, i) => Math.abs(v - center[i]) < 1e-9), chart);
+      for (const key of ['e1', 'e2']) {
+        const shown = apply3(view, plan[key]);
+        assert.ok(shown.every((v, i) => Math.abs(v - reference[key][i]) < 1e-9), chart + ' ' + key);
+      }
+    }
+  }
+});
+
+test('the sphere quality grid credits only the zoom patch actually covering the picture', () => {
+  for (const chart of SPHERE_CHARTS) {
+    const opts = { W: 800, H: 600, dpr: 2, dyeRes: 256, zoom: 2.4 };
+    const { B } = computeSphereChildPlan(chart, opts);
+    const grid = (view, basis) => computeViewportPptGrid({ kind: 'S' }, chart, {
+      ...opts, view, sphereChild: { B: basis, active: true, halfR: 0.2, dyeRes: 1024, blendWeight: 1 },
+    });
+    const expected = grid(null, B);
+    for (const view of rotations) {
+      const actual = grid(view, mul3(transpose3(view), B));
+      assert.ok(Math.abs(expected.centerPpt - actual.centerPpt) < 1e-9, chart);
+      assert.ok(actual.samples.every((s, i) => Math.abs(s.ppt - expected.samples[i].ppt) < 1e-9), chart);
+    }
+  }
+});
 
 test('wantAdaptiveSimRes matches Wave 1 sim resolution rules across H/E/S and phone/desktop', () => {
   assert.equal(wantAdaptiveSimRes(null), 160);

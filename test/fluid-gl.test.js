@@ -4505,6 +4505,20 @@ test('Round 2 Jets core: PowerVR D-Series area/features, 60 Hz sphere zoom play,
     const perPlayStep = (env.events.drawArraysCalls - draws0) / 6;
     assert.ok(perPlayStep >= 18, `sphere zoom Play steps both parent & child at 60 Hz (got ${perPlayStep} draws/step)`);
 
+    // With the default single flow field, colour still travels on the
+    // frame when the parent refreshes the velocity. Multiscale keeps
+    // its independent pressure solve staggered under the same budget.
+    for (const gpuClass of ['desktop_high', 'tablet_high']) {
+      for (const multiscale of [false, true]) {
+        fSph.setTuning({ multiscale });
+        const c = { ms: 0, steps: 0, childMs: 0, childSteps: 0 };
+        for (let i = 0; i < 12; i++) fSph.step(1 / 60, { tier: 0, gpuClass, stepClock: c });
+        assert.ok(c.steps > 0 && c.steps < 12, 'no extra full-sphere steps');
+        assert.equal(c.childSteps, multiscale ? 12 - c.steps : 12, gpuClass + ' multiscale=' + multiscale);
+        if (!multiscale) assert.equal(Math.round(c.childMs), 200, gpuClass);
+      }
+    }
+
     // 3. createHoldGL & createSphereHoldGL FBO pooling avoids reallocs across SIM_RES flips & slot changes
     let holdAllocs = 0;
     let holdDeletes = 0;
