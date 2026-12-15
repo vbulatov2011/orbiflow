@@ -592,8 +592,14 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     assert.deepEqual(last().opts.args, [RULE, '--no-proxy-server'], 'a kept profile too, and with no proxy: its own preferences may name one (the second look\'s N2)');
     await pw.chromium.launchPersistentContext('/kept/profile', { args: ['--no-proxy-server'] });
     assert.deepEqual(last().opts.args, ['--no-proxy-server', RULE], 'once');
-    await pw.chromium.launchServer({});
-    assert.deepEqual(last().opts.args, [RULE]);
+    // a server, in every engine and both ways: its browser is reached by a client the door does not hand out, which
+    // makes its contexts past the guard (through a server the door had launched, Playwright's own client made a context
+    // with a proxy that took a guarded browser's post to a stand-in proxy, Tue 15 Dec 2026)
+    const launched = stand.seen.launches.length;
+    for (const engine of ['chromium', 'webkit', 'firefox']) {
+      for (const collector of [undefined, 'answered']) await assert.rejects(async () => pw[engine].launchServer({ collector }), /client the door does not hand out/, `${engine} server, ${collector ?? 'refused'}`);
+    }
+    assert.equal(stand.seen.launches.length, launched, 'and no server reached Playwright');
 
     // 'refused' in Chromium puts no route (interception and the cache stay as they were); 'answered' answers
     const refused = await (await pw.chromium.launch({})).newContext();

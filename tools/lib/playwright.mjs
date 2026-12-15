@@ -20,19 +20,19 @@
 // route answers before any name is looked up), because a route turns on Playwright's interception of every request and
 // turns the cache off. WebKit and Firefox take a route on every context instead. What would get around the rule is
 // refused: a browser launched elsewhere (connect, connectOverCDP, a Selenium hub that SELENIUM_REMOTE_URL names), and
-// Playwright's _android and _electron; a debugging port a launch opens (--remote-debugging-port or -address: a client of
-// a tool's own there has the protocol in a session the door never hands out); a proxy, at launch, in a context, in a
-// context the debugging protocol makes, or the one Playwright puts before a context for its client certificates (each
-// looks the name up itself); --host-rules; an extension (it can set a proxy, and its settings stand above every switch);
-// an EXCLUDE among a launch's own rules (it undoes the MAP); each switch in either spelling Chromium takes, two dashes or
-// one (-proxy-server is --proxy-server to it); Playwright's ignoreDefaultArgs where it would take the door's arguments
-// off (refuseIgnoredArgs); and in a session of the debugging protocol the door hands out, a command sent inside another
-// and the protocol handed to a page, each a way past its check of every command (guardSession). A kept profile is
-// launched with --no-proxy-server, which stands above the proxy its own preferences may name. A tool's own routes on what
-// the door hands out are held (holdRoutes): given a request to the collector, a handler may read it, answer it, refuse it
-// or hand it on to the route before, and its continue() is the launch's way, since in WebKit and Firefox a route added
-// after the guard's runs before it; its fetch() is refused, since Playwright makes it from Node, past every rule of the
-// browser. A browser's browserType() is the guarded type.
+// Playwright's _android and _electron; a server a launch opens (launchServer) and a debugging port (--remote-debugging-port
+// or -address): a client of a tool's own there makes contexts the door never hands out; a proxy, at launch, in a context,
+// in a context the debugging protocol makes, or the one Playwright puts before a context for its client certificates
+// (each looks the name up itself); --host-rules; an extension (it can set a proxy, and its settings stand above every
+// switch); an EXCLUDE among a launch's own rules (it undoes the MAP); each switch in either spelling Chromium takes, two
+// dashes or one (-proxy-server is --proxy-server to it); Playwright's ignoreDefaultArgs where it would take the door's
+// arguments off (refuseIgnoredArgs); and in a session of the debugging protocol the door hands out, a command sent
+// inside another and the protocol handed to a page, each a way past its check of every command (guardSession). A kept
+// profile is launched with --no-proxy-server, which stands above the proxy its own preferences may name. A tool's own
+// routes on what the door hands out are held (holdRoutes): given a request to the collector, a handler may read it,
+// answer it, refuse it or hand it on to the route before, and its continue() is the launch's way, since in WebKit and
+// Firefox a route added after the guard's runs before it; its fetch() is refused, since Playwright makes it from Node,
+// past every rule of the browser. A browser's browserType() is the guarded type.
 // Not held here: what a tool asks from Node itself (Playwright's request API, as curl would: a reader's or a writer's,
 // not a driven browser's); a proxy the Mac itself is set to use, which a fresh profile follows: the mini has none, and
 // the M5's own script sends only names of a private network through one (read Sun 13 Dec 2026, `scutil --proxy`); on
@@ -361,10 +361,13 @@ export function guardBrowserType(type, { hosts = COLLECTOR_HOSTS, engine = typeo
       if (browser) guardBrowser(browser, t.mode, hosts, t.route, guarded);
       return holdContext(ctx, t.mode, hosts, t.route);
     },
+    // (a server's browser is reached by a client the door does not hand out, which makes its contexts where neither the
+    // guard's route nor its refusal of a proxy is: through a server the door had launched, Playwright's own client, around
+    // the door, made a context with a proxy that took a guarded browser's post to a stand-in proxy, Tue 15 Dec 2026, the
+    // class of the third review's S-a. The door refuses connect(), so no tool reaches a server through it.)
     async launchServer(opts) {
-      const t = take(opts, `${engine}.launchServer`);
-      if (t.route) throw new Error(`${engine}.launchServer: its contexts are made elsewhere, where no route of the guard is put (tools/lib/playwright.mjs)`);
-      return type.launchServer(t.opts);
+      take(opts, `${engine}.launchServer`);
+      throw new Error(`${engine}.launchServer: its browser is reached by a client the door does not hand out, which makes its contexts past the guard (tools/lib/playwright.mjs)`);
     },
     connect: elsewhere('connect'),
     connectOverCDP: elsewhere('connectOverCDP'),
