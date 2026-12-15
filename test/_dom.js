@@ -2,14 +2,17 @@
 // Path2D, performance) put in place for a test and put back after it, and the canvases it is handed or makes for itself
 // (the tests' lane stand-ins, docs/reports/refactor/tests/spec-tests.md, wave 2).
 //
-// The test files each held their own copies of these, which differed only where nothing reads them. What a canvas has
-// is what the engines ask of it: its size (read: chain-gl.js keeps a pass only while its canvas holds the pass's size),
-// a style and attributes (written), a parent to put the engine's own canvas in before it, a context of a kind (WebGL2
-// for the engines, 2D for the disc), listeners (added) and remove() (called when an engine gives up its canvas). A test
-// that needs more of one lays it over (`own`); what a test reads of the window is its own choice, handed in whole.
+// The test files each held their own copies of the canvases, and what a copy lacks is part of what its test checks. The
+// page's canvas an engine is handed had, in most copies, only what the engine may touch of it (a parent to put its own
+// canvas in before it, attributes), and the engine's own canvas had in some no parent (a fresh element in a page has
+// none): an engine that shows, listens on or reaches through the wrong canvas throws there, and its test fails. So the
+// copies are kept member for member, as test/_gl-mock.js keeps the GL's: fakeCanvas makes the fullest copy's canvas, and
+// a file names the members its own copy did not have (`without`) and lays over what its copy had of its own (a class
+// name, getAttribute, a parent shared with the other canvas, getBoundingClientRect). What a test reads of the window is
+// its own choice, handed to swapGlobals whole.
 //
-//   const canvas = fakeCanvas({ gl });                  // the engine's own: document.createElement hands it out
-//   const overlay = fakeCanvas();                        // the page's: the engine's canvas goes in before it
+//   const canvas = fakeCanvas({ gl, className: 'fluid-gl', without: ['remove'] });  // the engine's own: createElement hands it out
+//   const overlay = fakeCanvas({ parentElement: canvas.parentElement, without: ['width', 'height', 'style', 'remove'] });  // the page's
 //   const page = swapGlobals({ document: { createElement: () => canvas }, window: { devicePixelRatio: 2 } });
 //   page.set({ Path2D: class {} });                      // more globals, put back with the rest
 //   page.restore();                                      // each name as it was before the first set; undefined: deleted
@@ -40,13 +43,14 @@ export function swapGlobals(values = {}) {
 }
 
 /**
- * A canvas: getContext gives `gl` for 'webgl2' and `ctx2d` for '2d' (a function makes one at each ask), any other kind
- * null; `width` and `height` as given (0 unless given); a style to write to; attributes and listeners taken and
- * dropped; a parent whose insertBefore puts nothing anywhere; remove() doing nothing. `own`: what a test's own copy had
- * besides, laid over the rest.
+ * A canvas as the fullest copy had it: getContext gives `gl` for 'webgl2' and `ctx2d` for '2d' (a function makes one at
+ * each ask), any other kind null; `width` and `height` as given (0 unless given); a style to write to; a parent whose
+ * insertBefore puts nothing anywhere; attributes and listeners taken and dropped; remove() doing nothing. `without`: the
+ * members a test's own copy did not have, each one of these; `own`: what its copy had besides, or had its own way, laid
+ * over the rest.
  */
-export function fakeCanvas({ gl = null, ctx2d = null, width = 0, height = 0, ...own } = {}) {
-  return Object.assign({
+export function fakeCanvas({ gl = null, ctx2d = null, width = 0, height = 0, without = [], ...own } = {}) {
+  const canvas = {
     width,
     height,
     style: {},
@@ -55,5 +59,10 @@ export function fakeCanvas({ gl = null, ctx2d = null, width = 0, height = 0, ...
     setAttribute() {},
     addEventListener() {},
     remove() {},
-  }, own);
+  };
+  for (const name of without) {
+    if (!Object.hasOwn(canvas, name)) throw new Error(`_dom: no member ${name} to leave out`);
+    delete canvas[name];
+  }
+  return Object.assign(canvas, own);
 }

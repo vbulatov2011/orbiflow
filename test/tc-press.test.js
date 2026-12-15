@@ -31,7 +31,8 @@ function fakePage(heard) {
       return k.startsWith('create') ? () => ({ id: id++ }) : () => {};
     },
   });
-  const canvas = fakeCanvas({ gl }), overlay = fakeCanvas();
+  const canvas = fakeCanvas({ gl, getAttribute() {}, without: ['parentElement', 'remove'] });
+  const overlay = fakeCanvas({ without: ['width', 'height', 'style', 'getContext', 'addEventListener', 'remove'] });
   const swap = swapGlobals({ document: { createElement: () => canvas } });
   return { overlay, restore: swap.restore };
 }
