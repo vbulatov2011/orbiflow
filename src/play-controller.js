@@ -49,7 +49,8 @@ import {
 import { scene } from './pattern.js';
 import { weave, linesOf, cuspReach } from './weave.js';
 import { marked } from './marks.js';
-import { rosetteOfKey, ROSETTE_CELL } from './euclidean.js';
+import { rosetteOfKey, ROSETTE_CELL, modelOfEuclid } from './euclidean.js';
+import { modelOf as modelOfFlat } from './flat.js';
 
 export const PLAY = {
   REACH_PX: 26,
@@ -1090,7 +1091,89 @@ export function createPlayController(deps) {
     return chosen ? { F: chosen.F, Fi: chosen.Fi, len: chosen.len } : null;
   }
 
-  function startBlend(q, target, dNow = cuspDepth(deps.getModel())) {
+  /**
+   * Choose a cusp-safe closed geodesic near ORIGIN aligned with a swipe's math direction `dir = [ux, uy]`
+   * (n-1214-155443). Falls back to the exact geodesic through ORIGIN along `dir` when no closed line aligns closely.
+   */
+  function pickDirectedLine(m, dir) {
+    if (!m || m.kind !== 'H' || !dir) return null;
+    const spD = Math.hypot(dir[0], dir[1]);
+    if (!(spD > 1e-9)) return null;
+    const ux = dir[0] / spD, uy = dir[1] / spD;
+    const exact = () => { const F = frameAt(ORIGIN, [ux, uy, 0]); return { F, Fi: inv(F), len: 0 }; };
+    const W0 = weaveNow(m);
+    if (!W0) return exact();
+    const tiles = scene(m, 3.6, { cache: false }).tiles || [];
+    const isCusped = cusped(m.st);
+    const dNow = isCusped ? cuspDepth(m) : -Infinity;
+
+    const gather = (W, R) => {
+      const list = [];
+      if (!W || !W.classes || !W.classes.length) return list;
+      const reach = cuspReach(m, W);
+      for (const l of linesOf(m, W, tiles, R)) {
+        const c = W.classes[l.k];
+        if (!c || !l.n) continue;
+        const len = c.glide ? 2 * c.len : c.len;
+        if (reach[l.k] > UPRIGHT.DEEP || len > UPRIGHT.LEN_MAX) continue;
+        let F = frameOn(l.n), Fi = inv(F);
+        let fl = flowAt(F, Fi);
+        const sp = Math.hypot(fl[0], fl[1]);
+        if (!(sp > 1e-9)) continue;
+        if (fl[0] * ux + fl[1] * uy < 0) {
+          const r = reversed(F, Fi);
+          F = r.F; Fi = r.Fi;
+          fl = [-fl[0], -fl[1]];
+        }
+        const d = lineAt(F, Fi).d;
+        if (!(d <= 0.95)) continue;
+        const dot = Math.max(-1, Math.min(1, (fl[0] * ux + fl[1] * uy) / sp));
+        const angErr = Math.acos(dot);
+        const farPen = d > 0.4 ? 2.5 * (d - 0.4) : 0;
+        const score = 3.5 * angErr + 1.2 * d + 0.01 * len + farPen;
+        list.push({ F, Fi, len, d, angErr, score, fl });
+      }
+      return list;
+    };
+
+    let cands = gather(W0, 3.2);
+    const hasTight = (list, maxErr, maxD) => list.some((c) => c.angErr <= maxErr && c.d <= maxD);
+    if (!hasTight(cands, 0.10, 0.45)) {
+      const W1 = widerWeave(3.5);
+      if (W1 && W1.classes && W1.classes.length) cands = cands.concat(gather(W1, 2.2));
+    }
+    if (!hasTight(cands, 0.14, 0.45)) {
+      const W2 = widerWeave(4.5);
+      if (W2 && W2.classes && W2.classes.length) cands = cands.concat(gather(W2, 2.2));
+    }
+    if (!cands.length) return exact();
+    cands.sort((a, b) => a.score - b.score);
+
+    const shortlist = [];
+    const seen = new Set();
+    for (const c of cands) {
+      if (c.angErr > 0.38) continue;
+      const key = `${Math.round(c.d * 50)}:${Math.round(c.fl[0] * 30)}:${Math.round(c.fl[1] * 30)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      shortlist.push(c);
+      if (shortlist.length >= 10) break;
+    }
+    if (!shortlist.length) return exact();
+    if (!isCusped) return { F: shortlist[0].F, Fi: shortlist[0].Fi, len: shortlist[0].len };
+    for (const c of shortlist) {
+      const p = probeLineCusp(m, c.F);
+      const safe = p.blockedAt === Infinity && p.maxD <= PLAY.CUSP_HARD_LIMIT && (p.maxD <= PLAY.CUSP_AVOID_DEPTH || p.dEnd < p.d0 - 0.02);
+      if (safe) return { F: c.F, Fi: c.Fi, len: c.len };
+    }
+    if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45) {
+      const Fdir = frameAt(ORIGIN, [ux, uy, 0]);
+      return pickCuspSafeLine(m, Fdir) || exact();
+    }
+    return exact();
+  }
+
+  function startBlend(q, target, dNow = cuspDepth(deps.getModel()), maxDur = 520) {
     if (!q || !target || !target.F) return false;
     const m = deps.getModel();
     const F0r = q.F ? (refoot(q.F) || { F: q.F, Fi: q.Fi || inv(q.F) }) : null;
@@ -1107,11 +1190,11 @@ export function createPlayController(deps) {
       q.F = F1r.F; q.Fi = F1r.Fi; q.len = target.len; q.blend = null; lapFrom(q);
       return true;
     }
-    let dur = 520;
+    let dur = maxDur;
     if (cusped(m.st) && Number.isFinite(dNow)) {
-      let bestDur = 90;
+      let bestDur = Math.min(90, maxDur);
       let bestMax = Infinity;
-      for (const candDur of [520, 380, 260, 150, 90]) {
+      for (const candDur of [520, 380, 260, 150, 90].filter((x) => x <= maxDur).concat(maxDur < 90 ? [maxDur] : [])) {
         const peak = probeBlendCusp(m, F0r.F, F1r.F, candDur, q.v);
         if (peak < CUSP_DEPTH_MAX - 0.008) { bestDur = candDur; bestMax = peak; break; }
         if (peak < bestMax) { bestMax = peak; bestDur = candDur; }
@@ -1192,7 +1275,7 @@ export function createPlayController(deps) {
     const q = play;
     if (own && q?.measuring) q.motionStep = S;
     if (own && q?.kind === 'go') q.lastS = S;
-    if (own || !q || q.kind !== 'go' || !q.F || q.lead || !(q.len > 0) || q.why !== 'hand' || q.slipped || !S) return;
+    if (own || !q || q.kind !== 'go' || !q.F || q.lead || !(q.len > 0) || q.why !== 'hand' || q.slipped || q.steered || !S) return;
     const m = deps.getModel();
     if (!m || m.kind !== 'H' || deps.getChartKind() === 'uhp') return;
     // (named from the foot of the middle at each step: a long slide along the line, two fingers going on and on,
@@ -1479,6 +1562,8 @@ export function createPlayController(deps) {
     const disc = deps.getDisc();
     const chartKind = deps.getChartKind();
     const uhpAngle = deps.getUhpAngle();
+    const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 100) : 1000 / 60;
+    const STEER_TAU = 65;
     if (q.kind !== 'go') {
       if (q.at !== curAt) { stopPlay(); return false; }
     } else {
@@ -1486,11 +1571,55 @@ export function createPlayController(deps) {
       if (swInfo && swInfo.steering && swInfo.dir && swInfo.seq !== q.measuredSwipeSeq) {
         q.activeSwipe = { seq: swInfo.seq, dir: swInfo.dir.slice(), kind: swInfo.kind };
       }
+      // Steer Play smoothly into a deliberate trackpad swipe or flick (n-1214-155443) across Disc, Klein,
+      // Globe/Stereo/Projdisc/Lambert/Peirce, and Flat/Frieze charts, while preserving Mon 7 Dec keeping for zooms,
+      // tiny pre-pinch slides, held positioning drags, and turns.
+      if (swInfo && swInfo.steering && swInfo.dir && swInfo.seq !== q.handledSwipeSeq) {
+        if (m.kind === 'H' && chartKind !== 'uhp' && !q.lead && q.resync && q.why === 'hand') {
+          q.steered = true;
+          q.swipeSeq = swInfo.seq;
+          q.swipeDir = swInfo.dir.slice();
+          q.slipped = false;
+          q.plan = null;
+        } else if (m.kind === 'S') {
+          q.steered = true;
+          q.swipeSeq = swInfo.seq;
+          q.swipeDir = swInfo.dir.slice();
+          q.plan = null;
+        } else if (m.kind === 'E' && !q.spin) {
+          if (deps.isFrieze(m)) {
+            if (Math.abs(swInfo.dir[0]) >= 0.4) {
+              q.t = [swInfo.dir[0] >= 0 ? 1 : -1, 0];
+              q.handledSwipeSeq = swInfo.seq;
+              q.plan = null;
+            }
+          } else if (q.t) {
+            q.steered = true;
+            q.swipeSeq = swInfo.seq;
+            q.swipeDir = swInfo.dir.slice();
+            q.plan = null;
+          }
+        }
+      }
       if (q.at !== curAt) {
         q.at = curAt;
         q.lap = null;
         q.resync = true;
         q.why = 'numbers';                                                   // (another surface: its lines are other lines)
+        q.steered = false;
+        q.swipeDir = null;
+      }
+      // While a hyperbolic steering swipe or coast is still moving, smoothly turn q.F into swipeDir so Play moves
+      // with the hand rather than fighting it or reverting during the 0.3 s filter drain.
+      if (m.kind === 'H' && chartKind !== 'uhp' && q.resync && q.steered && q.swipeDir && ((disc && disc.hasHand()) || (disc && disc.moving()))) {
+        const fl = q.F ? flowAt(q.F, q.Fi || inv(q.F)) : q.swipeDir;
+        const a0 = Math.atan2(fl[1], fl[0]), a1 = Math.atan2(q.swipeDir[1], q.swipeDir[0]);
+        const da = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
+        const a = a0 + da * (1 - Math.exp(-dt / STEER_TAU));
+        q.F = frameAt(ORIGIN, [Math.cos(a), Math.sin(a), 0]);
+        q.Fi = inv(q.F);
+        q.lap = null;
+        q.blend = null;
       }
       // A short drag can finish while the old approach is still braking. Finish
       // that change of velocity before starting another from the new location.
@@ -1507,52 +1636,79 @@ export function createPlayController(deps) {
         // His note of Mon 7 Dec 2026, 19:46: "the thing was rotating, but I just zoomed in, zoomed out, and then
         // changed directions. That was unexpected." A hand that had moved the picture made the slide choose its line
         // anew, from nothing. In the disc and in Klein's disc it now stays on the line it was on, which rode along
-        // with the picture (ride), unless the hand carried that line far from the middle and it slipped (play-keep.js).
+        // with the picture (ride), unless the hand carried that line far from the middle and it slipped (play-keep.js),
+        // or the hand gave a deliberate steering swipe (n-1214-155443).
         const flat = m.kind === 'H' && chartKind !== 'uhp';
-        const rode = flat && why === 'hand' && !q.slipped && !q.lead && q.len > 0 ? refoot(q.F) : null;
-        // (held to the pattern's own line where the carried one lies: a line carried along a long slide is known
-        // less and less well. Where the page finds no such line, the carried one is taken as it is)
-        const kept = rode ? (lineAlong(rode.F, q.len) || rode) : null;
-        q.slipped = false;
-        let line = kept ? null : lineNow();
-        // (a line chosen anew goes the way the picture was going; one the path has just turned about goes as the
-        // path says. In the half-plane the lead heads a closed line upward, and an open
-        // descent must come down the cusp even if the picture had been heading up it)
-        if (why !== 'path' && chartKind !== 'uhp') line = inSenseOf(line, q.F);
-        const cand = kept ? { F: kept.F, Fi: kept.Fi, len: q.len } : line;
+        const steeredDir = flat && why === 'hand' && q.steered && q.swipeDir ? q.swipeDir : null;
+        if (steeredDir) q.handledSwipeSeq = q.swipeSeq;
+        q.steered = false;
+        q.swipeDir = null;
         let blended = false;
-        if (flat && !q.lead && cusped(m.st) && cand && cand.F) {
-          const dNow = cuspDepth(m);
-          const dLine = lineAt(cand.F, cand.Fi || inv(cand.F)).d;
-          if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45 || dLine > PLAY.CUSP_FAR_LINE) {
-            const probe = probeLineCusp(m, cand.F);
-            if (needsCuspRedirect(probe, dLine, dNow)) {
-              const safe = pickCuspSafeLine(m, q.F || cand.F);
-              if (safe) {
-                if (kept) { q.kept = (q.kept || 0) + 1; q.off = kept.off >= 0 ? kept.off : -1; }
-                else q.anew = (q.anew || 0) + 1;
-                startBlend(q, safe, dNow);
-                blended = true;
-              }
-            } else if (why === 'hand' && !kept && q.F && dNow > PLAY.CUSP_AVOID_DEPTH - 0.45) {
-              const f0 = flowAt(q.F, q.Fi || inv(q.F)), f1 = flowAt(cand.F, cand.Fi || inv(cand.F));
-              const sp0 = Math.hypot(f0[0], f0[1]) || 1, sp1 = Math.hypot(f1[0], f1[1]) || 1;
-              if ((f0[0] * f1[0] + f0[1] * f1[1]) / (sp0 * sp1) < 0.978) {
-                q.anew = (q.anew || 0) + 1;
-                startBlend(q, cand, dNow);
-                blended = true;
+        let kept = null;
+        if (steeredDir) {
+          q.slipped = false;
+          const picked = pickDirectedLine(m, steeredDir);
+          if (picked && picked.F) {
+            q.anew = (q.anew || 0) + 1;
+            const curFl = q.F ? flowAt(q.F, q.Fi || inv(q.F)) : steeredDir;
+            const nxtFl = flowAt(picked.F, picked.Fi || inv(picked.F));
+            const curA = Math.atan2(curFl[1], curFl[0]), nxtA = Math.atan2(nxtFl[1], nxtFl[0]);
+            const diffDeg = (Math.abs(Math.atan2(Math.sin(nxtA - curA), Math.cos(nxtA - curA))) * 180) / Math.PI;
+            if (diffDeg > 6) {
+              // Keep hyperbolic blend travel <= ~0.18 units so parallel geodesics never diverge exponentially at x16.
+              const blendDur = Math.max(45, Math.min(280, Math.round((0.18 / Math.max(0.45, q.v)) * 1000)));
+              startBlend(q, picked, cuspDepth(m), blendDur);
+              blended = true;
+            } else {
+              q.F = picked.F; q.Fi = picked.Fi; q.len = picked.len; q.lead = null;
+              lapFrom(q);
+            }
+          }
+        } else {
+          const rode = flat && why === 'hand' && !q.slipped && !q.lead && q.len > 0 ? refoot(q.F) : null;
+          // (held to the pattern's own line where the carried one lies: a line carried along a long slide is known
+          // less and less well. Where the page finds no such line, the carried one is taken as it is)
+          kept = rode ? (lineAlong(rode.F, q.len) || rode) : null;
+          q.slipped = false;
+          let line = kept ? null : lineNow();
+          // (a line chosen anew goes the way the picture was going; one the path has just turned about goes as the
+          // path says. In the half-plane the lead heads a closed line upward, and an open
+          // descent must come down the cusp even if the picture had been heading up it)
+          if (why !== 'path' && chartKind !== 'uhp') line = inSenseOf(line, q.F);
+          const cand = kept ? { F: kept.F, Fi: kept.Fi, len: q.len } : line;
+          if (flat && !q.lead && cusped(m.st) && cand && cand.F) {
+            const dNow = cuspDepth(m);
+            const dLine = lineAt(cand.F, cand.Fi || inv(cand.F)).d;
+            if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45 || dLine > PLAY.CUSP_FAR_LINE) {
+              const probe = probeLineCusp(m, cand.F);
+              if (needsCuspRedirect(probe, dLine, dNow)) {
+                const safe = pickCuspSafeLine(m, q.F || cand.F);
+                if (safe) {
+                  if (kept) { q.kept = (q.kept || 0) + 1; q.off = kept.off >= 0 ? kept.off : -1; }
+                  else q.anew = (q.anew || 0) + 1;
+                  startBlend(q, safe, dNow);
+                  blended = true;
+                }
+              } else if (why === 'hand' && !kept && q.F && dNow > PLAY.CUSP_AVOID_DEPTH - 0.45) {
+                const f0 = flowAt(q.F, q.Fi || inv(q.F)), f1 = flowAt(cand.F, cand.Fi || inv(cand.F));
+                const sp0 = Math.hypot(f0[0], f0[1]) || 1, sp1 = Math.hypot(f1[0], f1[1]) || 1;
+                if ((f0[0] * f1[0] + f0[1] * f1[1]) / (sp0 * sp1) < 0.978) {
+                  q.anew = (q.anew || 0) + 1;
+                  startBlend(q, cand, dNow);
+                  blended = true;
+                }
               }
             }
           }
-        }
-        if (!blended && kept) {
-          q.F = kept.F; q.Fi = kept.Fi; q.lead = null; q.kept = (q.kept || 0) + 1;
-          q.off = kept.off >= 0 ? kept.off : -1;                              // (how far the carried line was from the pattern's; -1: none was found to hold it to)
-          lapFrom(q);
-        } else if (!blended && line) {
-          q.anew = (q.anew || 0) + 1;
-          q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.spin = !!line.spin; q.pan = !!line.pan; q.len = line.len;
-          if (m.kind === 'H') applyUhpLeadToPlay(q, line.F, line.len, chartKind, uhpAngle, why === 'hand' || why === 'descent');
+          if (!blended && kept) {
+            q.F = kept.F; q.Fi = kept.Fi; q.lead = null; q.kept = (q.kept || 0) + 1;
+            q.off = kept.off >= 0 ? kept.off : -1;                              // (how far the carried line was from the pattern's; -1: none was found to hold it to)
+            lapFrom(q);
+          } else if (!blended && line) {
+            q.anew = (q.anew || 0) + 1;
+            q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.spin = !!line.spin; q.pan = !!line.pan; q.len = line.len;
+            if (m.kind === 'H') applyUhpLeadToPlay(q, line.F, line.len, chartKind, uhpAngle, why === 'hand' || why === 'descent');
+          }
         }
         // Principle 10 (n-1214-155443): count post-hand heading turns and post-swipe contradictions.
         if (why === 'hand' && chartKind !== 'uhp') {
@@ -1573,7 +1729,69 @@ export function createPlayController(deps) {
           q.measuredSwipeSeq = q.activeSwipe.seq;
           q.activeSwipe = null;
         }
-      } else if (m.kind !== 'H' && q.activeSwipe && !(disc && disc.hasHand()) && !(disc && disc.moving())) {
+      }
+    }
+    if (q.kind === 'go') {
+      carryPlay(q);
+      // Smoothly steer Spherical and Euclidean Play into a deliberate swipe direction.
+      if (m.kind !== 'H' && q.steered && q.swipeDir) {
+        const resting = !(disc && disc.hasHand()) && !(disc && disc.moving());
+        const f = 1 - Math.exp(-dt / STEER_TAU);
+        if (m.kind === 'S' && q.pan && q.t) {
+          const a0 = Math.atan2(q.t[1], q.t[0]), a1 = Math.atan2(q.swipeDir[1], q.swipeDir[0]);
+          const da = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
+          const a = a0 + da * f;
+          q.t = [Math.cos(a), Math.sin(a)];
+          q.plan = null;
+          if (resting && Math.abs(da) < 0.05) {
+            q.t = q.swipeDir.slice();
+            q.handledSwipeSeq = q.swipeSeq;
+            q.steered = false;
+            q.swipeDir = null;
+          }
+        } else if (m.kind === 'S' && q.axis) {
+          const tx = -q.swipeDir[1], ty = q.swipeDir[0], tz = 0;
+          const ax = q.axis[0], ay = q.axis[1], az = q.axis[2];
+          const dot = Math.max(-1, Math.min(1, ax * tx + ay * ty + az * tz));
+          const ang = Math.acos(dot);
+          let nx, ny, nz;
+          if (dot < -0.99) {
+            const stepA = Math.PI * f;
+            nx = ax * Math.cos(stepA); ny = ay * Math.cos(stepA); nz = Math.sin(stepA);
+          } else {
+            nx = ax + (tx - ax) * f; ny = ay + (ty - ay) * f; nz = az + (tz - az) * f;
+          }
+          const nl = Math.hypot(nx, ny, nz) || 1;
+          q.axis = [nx / nl, ny / nl, nz / nl];
+          q.len = 2 * Math.PI;
+          q.viewWas = m.st.view.slice();
+          q.plan = null;
+          if (resting && ang < 0.05) {
+            q.axis = [tx, ty, 0];
+            q.handledSwipeSeq = q.swipeSeq;
+            q.steered = false;
+            q.swipeDir = null;
+          }
+        } else if (m.kind === 'E' && !q.spin && q.t) {
+          const a0 = Math.atan2(q.t[1], q.t[0]), a1 = Math.atan2(q.swipeDir[1], q.swipeDir[0]);
+          const da = Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0));
+          const a = a0 + da * f;
+          q.t = [Math.cos(a), Math.sin(a)];
+          q.len = 0;
+          q.viewWas = m.st.view.slice();
+          q.plan = null;
+          if (resting && Math.abs(da) < 0.05) {
+            q.t = q.swipeDir.slice();
+            q.handledSwipeSeq = q.swipeSeq;
+            q.steered = false;
+            q.swipeDir = null;
+          }
+        } else {
+          q.steered = false;
+          q.swipeDir = null;
+        }
+      }
+      if (m.kind !== 'H' && q.activeSwipe && !q.steered && !(disc && disc.hasHand()) && !(disc && disc.moving())) {
         const swNow = q.activeSwipe;
         q.measuredSwipeSeq = swNow.seq;
         q.activeSwipe = null;
@@ -1583,10 +1801,6 @@ export function createPlayController(deps) {
           recordDirFlip(q, handDirDeg, nextDirDeg, 'hand-swipe', { swipeKind: swNow.kind });
         }
       }
-    }
-    const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 100) : 1000 / 60;
-    if (q.kind === 'go') {
-      carryPlay(q);
       q.lastMs = dt;
       if (q.lead) { stepLead(q, dt); measureMotion(q, dt, true); return true; }
       let stride = dt;
@@ -1680,6 +1894,25 @@ export function createPlayController(deps) {
           pan(m, [0, 0], [q.t[0] * d, q.t[1] * d]);
           if (deps.isFrieze(m)) m.st.view[5] = 0;
           q.laps += stepLaps;
+        }
+      } else if (m.kind === 'E' && !q.spin && !deps.isFrieze(m) && q.t && !(q.len > 0)) {
+        const vx = m.st.view[2], vy = m.st.view[5];
+        if (Math.hypot(vx, vy) > 32) {
+          const lat = m.euclid ? modelOfEuclid(m.st) : modelOfFlat(m.st);
+          if (lat && lat.v1 && lat.v2) {
+            const V = m.st.view, { v1, v2 } = lat;
+            const e1x = V[0] * v1[0] + V[1] * v1[1], e1y = V[3] * v1[0] + V[4] * v1[1];
+            const e2x = V[0] * v2[0] + V[1] * v2[1], e2y = V[3] * v2[0] + V[4] * v2[1];
+            const det = e1x * e2y - e1y * e2x;
+            if (Math.abs(det) > 1e-9) {
+              const a = Math.round((vx * e2y - vy * e2x) / det);
+              const b = Math.round((e1x * vy - e1y * vx) / det);
+              if (a || b) {
+                pan(m, [0, 0], [-(a * e1x + b * e2x), -(a * e1y + b * e2y)]);
+                q.laps += Math.abs(a) + Math.abs(b);
+              }
+            }
+          }
         }
       }
       if (q.axis || (q.t && !q.pan)) q.viewWas = m.st.view.slice();

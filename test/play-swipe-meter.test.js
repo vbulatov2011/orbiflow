@@ -295,19 +295,184 @@ test('Play meter catches an abrupt unblended heading jump on hand resync and a p
     onPlayDirFlip: (d) => flips.push(d),
   });
   assert.equal(ctrl.goOn(true), true);
-  // Set axis so Play moves straight UP (dirDeg = 90) while swipe was RIGHT (dirDeg = 0), and prevent steering in this mock
+  // Set axis so Play moves straight UP (dirDeg = 90) while swipe was RIGHT (dirDeg = 0),
+  // and mark handledSwipeSeq=1 beforehand so steering skips this swipe (simulating unfixed Play).
   const q = ctrl.getPlay();
   q.axis = [-1, 0, 0];
+  q.handledSwipeSeq = 1;
   assert.equal(computePlayDirDeg(q, 'S'), 90);
-  // Step once while moving so activeSwipe is observed, then stop moving while forcing axis back to 90 (simulating unfixed contradiction)
+  // Step once while moving so activeSwipe is observed, then stop moving so meter checks the contradiction.
   ctrl.stepPlay(16, 16);
   moving = false;
   q.axis = [-1, 0, 0];
-  q.handledSwipeSeq = 1; // pretend steering did not happen so meter sees the contradiction
   ctrl.stepPlay(32, 16);
   assert.equal(flips.length, 1, 'meter must emit play-dir-flip when Play contradicts a steering swipe by 90 deg');
   assert.equal(flips[0].reason, 'hand-swipe');
   assert.ok(flips[0].deltaDeg >= 85 && flips[0].deltaDeg <= 95, `deltaDeg=${flips[0].deltaDeg}`);
   assert.ok(recorded.some((e) => e.op === 'play-dir-flip' && e.detail.reason === 'hand-swipe'));
   assert.equal(ctrl.playSummary().dirFlips, 1);
+});
+
+const angApart = (a, b) => Math.abs((((b - a) % 360) + 540) % 360 - 180);
+
+test('n-1214-155443 class sweep: trackpad wheel swipes persist Play heading across Disc, Klein, Globe, Stereo, Projdisc, Lambert, Peirce, Plane, and Frieze with 0 flips', (t) => {
+  let now = 1000;
+  t.mock.method(globalThis.performance, 'now', () => now);
+  const cases = [
+    ['3333 disc x16 (his view)', '3333', { view: '1_2.4030578977_1.4909779401_1.4179155326', chartKind: 'disc', rate: 16 }, [90, -90, 180]],
+    ['3333 disc x1', '3333', { view: '1_2.4030578977_1.4909779401_1.4179155326', chartKind: 'disc', rate: 1 }, [90, -60]],
+    ['3333 klein x16', '3333', { view: '1_2.4030578977_1.4909779401_1.4179155326', chartKind: 'klein', rate: 16 }, [90, -120]],
+    ['*237 disc x4', '*237', { chartKind: 'disc', rate: 4 }, [90, -90]],
+    ['24i disc x4 (cusped)', '24i', { chartKind: 'disc', rate: 4 }, [90, -90]],
+    ['433 disc x4', '433', { chartKind: 'disc', rate: 4 }, [75]],
+    ['532 globe', '532', { sphereChart: 'globe', rate: 1 }, [90, 180]],
+    ['532 stereo', '532', { sphereChart: 'stereo', rate: 1 }, [-90]],
+    ['*532 projdisc', '*532', { sphereChart: 'projdisc', rate: 1 }, [60]],
+    ['532 lambert', '532', { sphereChart: 'lambert', rate: 1 }, [-110]],
+    ['532 peirce', '532', { sphereChart: 'peirce', rate: 1 }, [90, 45]],
+    ['2222 plane', '2222', { euclidChart: 'plane', rate: 1 }, [90, -45, 180]],
+    ['*632 plane', '*632', { euclidChart: 'plane', rate: 1 }, [120]],
+  ];
+  for (const [label, sig, opts, offsets] of cases) {
+    const { m, D, ctrl, flips } = makeIntegratedRig(sig, opts);
+    assert.equal(ctrl.goOn(true), true, label);
+    for (let i = 0; i < 30; i++) { now += 16.67; ctrl.stepPlay(now, 16.67); }
+    for (const delta of offsets) {
+      now += 400; // fresh wheel gesture
+      const before = ctrl.playSummary().dirDeg;
+      assert.ok(Number.isFinite(before), `${label}: finite heading before swipe`);
+      const wantDeg = ((((before + delta) % 360) + 540) % 360) - 180;
+      const rad = (wantDeg * Math.PI) / 180;
+      const dx = -28 * Math.cos(rad), dy = 28 * Math.sin(rad);
+      for (let i = 0; i < 20; i++) {
+        now += 16.67;
+        D.wheel({ clientX: 300, clientY: 300, deltaMode: 0, deltaX: dx, deltaY: dy, wheelDeltaX: -3 * dx, wheelDeltaY: -3 * dy, timeStamp: now, preventDefault() {} });
+        D.step(now, 16.67);
+        ctrl.stepPlay(now, 16.67);
+      }
+      // Run past wheel drain and any smooth line blend, tracking max single-frame heading jump after drain
+      let prevAfter = null, maxPostJump = 0;
+      for (let i = 0; i < 120; i++) {
+        now += 16.67;
+        D.step(now, 16.67);
+        ctrl.stepPlay(now, 16.67);
+        if (!D.moving() && !D.hasHand()) {
+          const d = ctrl.playSummary().dirDeg;
+          if (prevAfter !== null && d !== null) maxPostJump = Math.max(maxPostJump, angApart(prevAfter, d));
+          prevAfter = d;
+        }
+      }
+      const after = ctrl.playSummary();
+      const err = angApart(wantDeg, after.dirDeg);
+      assert.ok(err < 18, `${label} (+${delta} deg): wanted ${wantDeg.toFixed(1)}, got ${after.dirDeg} (err=${err.toFixed(1)} deg)`);
+      assert.ok(maxPostJump < 12, `${label} (+${delta} deg): no abrupt post-drain heading snap (max ${maxPostJump.toFixed(1)} deg/frame)`);
+      assert.equal(flips.length, 0, `${label} (+${delta} deg): 0 play-dir-flip anomalies (got ${JSON.stringify(flips)})`);
+      if (m.kind === 'H') {
+        assert.ok(after.len > 0 && after.lap, `${label} (+${delta} deg): settled on closed periodic geodesic (len=${after.len})`);
+      }
+    }
+  }
+
+  // Frieze (*22i): horizontal swipes steer Play left or right while preserving exact period
+  {
+    const { D, ctrl, flips } = makeIntegratedRig('*22i', { euclidChart: 'plane', rate: 1 });
+    assert.equal(ctrl.goOn(true), true);
+    for (let i = 0; i < 20; i++) { now += 16.67; ctrl.stepPlay(now, 16.67); }
+    for (const [sign, want] of [[1, 0], [-1, 180]]) {
+      now += 400;
+      for (let i = 0; i < 12; i++) {
+        now += 16.67;
+        D.wheel({ clientX: 300, clientY: 300, deltaMode: 0, deltaX: -sign * 24, deltaY: 0, wheelDeltaX: sign * 72, wheelDeltaY: 0, timeStamp: now, preventDefault() {} });
+        D.step(now, 16.67); ctrl.stepPlay(now, 16.67);
+      }
+      for (let i = 0; i < 60; i++) { now += 16.67; D.step(now, 16.67); ctrl.stepPlay(now, 16.67); }
+      const s = ctrl.playSummary();
+      assert.ok(angApart(want, s.dirDeg) < 1, `frieze swipe ${sign}: wanted ${want}, got ${s.dirDeg}`);
+      assert.ok(s.len > 0, 'frieze keeps exact period');
+      assert.equal(flips.length, 0);
+    }
+  }
+
+  // Wallpaper arbitrary-angle long run wraps cleanly via lattice basis without unbounded drift
+  for (const sig of ['2222', '*632', '22x']) {
+    const { m, D, ctrl, flips } = makeIntegratedRig(sig, { euclidChart: 'plane', rate: 16 });
+    assert.equal(ctrl.goOn(true), true, sig);
+    for (let i = 0; i < 10; i++) { now += 16.67; ctrl.stepPlay(now, 16.67); }
+    const rad = (37 * Math.PI) / 180;
+    for (let i = 0; i < 12; i++) {
+      now += 16.67;
+      D.wheel({ clientX: 300, clientY: 300, deltaMode: 0, deltaX: -25 * Math.cos(rad), deltaY: 25 * Math.sin(rad), wheelDeltaX: 75 * Math.cos(rad), wheelDeltaY: -75 * Math.sin(rad), timeStamp: now, preventDefault() {} });
+      D.step(now, 16.67); ctrl.stepPlay(now, 16.67);
+    }
+    for (let i = 0; i < 600; i++) { now += 16.67; D.step(now, 16.67); ctrl.stepPlay(now, 16.67); }
+    const s = ctrl.playSummary();
+    assert.ok(angApart(37, s.dirDeg) < 1, `${sig} diagonal heading persisted: ${s.dirDeg}`);
+    assert.ok(Math.hypot(m.st.view[2], m.st.view[5]) < 36 && s.laps >= 1, `${sig} lattice-wrapped cleanly (${m.st.view[2].toFixed(1)}, ${m.st.view[5].toFixed(1)}, laps=${s.laps})`);
+    assert.equal(flips.length, 0, `${sig} diagonal long run: 0 flips`);
+  }
+
+  // UHP: Play stays upright along the chart's own zoom (never fights into a tilted line or logs a dir flip)
+  for (const sig of ['3333', '23i']) {
+    const { D, ctrl, flips } = makeIntegratedRig(sig, { chartKind: 'uhp', rate: 4 });
+    assert.equal(ctrl.goOn(true), true, `${sig} uhp`);
+    for (let i = 0; i < 20; i++) { now += 16.67; ctrl.stepPlay(now, 16.67); }
+    for (let i = 0; i < 14; i++) {
+      now += 16.67;
+      D.wheel({ clientX: 300, clientY: 300, deltaMode: 0, deltaX: -24, deltaY: 10, wheelDeltaX: 72, wheelDeltaY: -30, timeStamp: now, preventDefault() {} });
+      D.step(now, 16.67); ctrl.stepPlay(now, 16.67);
+    }
+    for (let i = 0; i < 120; i++) { now += 16.67; D.step(now, 16.67); ctrl.stepPlay(now, 16.67); }
+    assert.equal(ctrl.isOn(), true, `${sig} uhp still playing after swipe`);
+    assert.equal(flips.length, 0, `${sig} uhp swipe: 0 play-dir-flip anomalies`);
+  }
+});
+
+test('n-1214-155443 pointer sweep: finger, Apple Pencil, and mouse flicks steer Play cleanly; held drags keep Play line', (t) => {
+  let now = 1000;
+  t.mock.method(globalThis.performance, 'now', () => now);
+  for (const [sig, opts] of [['3333', { chartKind: 'disc', rate: 4 }], ['3333', { chartKind: 'klein', rate: 4 }], ['532', { sphereChart: 'globe', rate: 1 }], ['2222', { euclidChart: 'plane', rate: 1 }]]) {
+    for (const pointerType of ['touch', 'pen', 'mouse']) {
+      const { D, canvas, ctrl, flips } = makeIntegratedRig(sig, opts);
+      assert.equal(ctrl.goOn(true), true);
+      for (let i = 0; i < 20; i++) { now += 16.67; ctrl.stepPlay(now, 16.67); }
+      const before = ctrl.playSummary().dirDeg;
+      const wantDeg = ((((before + 90) % 360) + 540) % 360) - 180;
+      const rad = (wantDeg * Math.PI) / 180;
+      // Screen coords: +x right, +y down -> math direction rad is screen (+cos, -sin)
+      const vx = 14 * Math.cos(rad), vy = -14 * Math.sin(rad);
+      let x = 300, y = 300;
+      canvas.emit('pointerdown', { type: 'pointerdown', pointerId: 3, pointerType, button: 0, clientX: x, clientY: y, timeStamp: now, target: canvas });
+      for (let i = 1; i <= 8; i++) {
+        now += 16.67; x += vx; y += vy;
+        canvas.emit('pointermove', { type: 'pointermove', pointerId: 3, pointerType, button: 0, clientX: x, clientY: y, timeStamp: now, target: canvas });
+        D.step(now, 16.67); ctrl.stepPlay(now, 16.67);
+      }
+      now += 8;
+      canvas.emit('pointerup', { type: 'pointerup', pointerId: 3, pointerType, button: 0, clientX: x, clientY: y, timeStamp: now, target: canvas });
+      for (let i = 0; i < 240; i++) { now += 16.67; D.step(now, 16.67); ctrl.stepPlay(now, 16.67); }
+      const after = ctrl.playSummary();
+      const err = angApart(wantDeg, after.dirDeg);
+      assert.ok(err < 18, `${sig} ${opts.chartKind || opts.sphereChart || opts.euclidChart} ${pointerType}: wanted ${wantDeg.toFixed(1)}, got ${after.dirDeg} (err=${err.toFixed(1)})`);
+      assert.equal(flips.length, 0, `${sig} ${pointerType}: 0 play-dir-flip anomalies`);
+    }
+  }
+
+  // Held positioning drag (160 ms pause before lift) on Globe and Plane preserves original Play heading (Sun 6 Dec)
+  for (const [sig, opts] of [['532', { sphereChart: 'globe' }], ['*632', { euclidChart: 'plane' }]]) {
+    const { D, canvas, ctrl, flips } = makeIntegratedRig(sig, opts);
+    assert.equal(ctrl.goOn(true), true);
+    for (let i = 0; i < 20; i++) { now += 16.67; ctrl.stepPlay(now, 16.67); }
+    const before = ctrl.playSummary().dirDeg;
+    canvas.emit('pointerdown', { type: 'pointerdown', pointerId: 9, pointerType: 'mouse', button: 0, clientX: 260, clientY: 320, timeStamp: now, target: canvas });
+    for (let i = 1; i <= 10; i++) {
+      now += 16.67;
+      canvas.emit('pointermove', { type: 'pointermove', pointerId: 9, pointerType: 'mouse', button: 0, clientX: 260 + i * 12, clientY: 320 - i * 8, timeStamp: now, target: canvas });
+      D.step(now, 16.67); ctrl.stepPlay(now, 16.67);
+    }
+    for (let i = 0; i < 12; i++) { now += 16.67; D.step(now, 16.67); ctrl.stepPlay(now, 16.67); }
+    canvas.emit('pointerup', { type: 'pointerup', pointerId: 9, pointerType: 'mouse', button: 0, clientX: 380, clientY: 240, timeStamp: now, target: canvas });
+    for (let i = 0; i < 30; i++) { now += 16.67; D.step(now, 16.67); ctrl.stepPlay(now, 16.67); }
+    assert.equal(flips.length, 0, `${sig} held drag: 0 flips`);
+    if (sig === '*632') assert.ok(angApart(before, ctrl.playSummary().dirDeg) < 1e-6, 'flat held drag preserves exact Play direction');
+  }
 });
