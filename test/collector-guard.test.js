@@ -19,22 +19,23 @@
 //      taken by its package, its command line, its Docker image or Python's import (Puppeteer and its wrappers,
 //      Selenium and WebDriver's drivers, WebdriverIO, a client of the debugging protocol, Cypress, TestCafe,
 //      Nightwatch, Lighthouse and its CI, sitespeed.io); a browser's debugging protocol (its switch, its port's file,
-//      its addresses); a Chrome started by hand (spawned by the name that holds it, or given its switches); his own
-//      browser opened by the system (open or xdg-open at an address, `open -a`, open spawned or run by its path,
-//      NSWorkspace, Launch Services, Python's webbrowser, the npm package open, $BROWSER, with its braces where no
-//      template of JavaScript's can have written it), told by AppleScript or by JavaScript for Automation (by its name or its id), or AppleScript's
-//      open location; the Simulator's Safari; a device (adb by its name, its path, the name that holds it or a command;
-//      devicectl; Safari's driver). It reads text, and sees what the text shows: a program, a browser or a host named
+//      its addresses), or a browser bound for other clients (Playwright's bind); a Chrome started by hand (spawned by
+//      the name that holds it, or given its switches); his own browser opened by the system (open or xdg-open at an
+//      address, `open -a`, open spawned or run by its path, NSWorkspace, Launch Services, Python's webbrowser, the npm
+//      package open, $BROWSER, with its braces where no template of JavaScript's can have written it), told by
+//      AppleScript or by JavaScript for Automation (by its name or its id), or AppleScript's open location; the
+//      Simulator's Safari; a device (adb by its name, its path, the name that holds it or a command; devicectl;
+//      Safari's driver). It reads text, and sees what the text shows: a program, a browser or a host named
 //      at run time (a path passed in, a name built of parts, a Chrome held under another name and given no switch), a
 //      browser type reached by a path it cannot read, and a driver or a way of opening a browser that is not among the
 //      signs are not seen;
 //   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways, what is refused
 //      (a switch in either spelling Chromium takes, two dashes or one, a debugging port's among them; a server, at the
 //      launch or bound after it; a list that is no list), the tools' own routes held, a context's request API refusing
-//      the collector, each address read once as Playwright reads it (a route's fetch() with no url of its own, a request's
-//      url(), a path against the context's baseURL, which is read by its value), and the debugging protocol's sessions it
-//      hands out, which refuse a context with a proxy and the ways past their check; the WebKit view given no host
-//      through which a page could reach the collector;
+//      the collector, each address read once as Playwright reads it (a route's fetch() with no url of its own, a
+//      request's url(), a path against the context's baseURL, which is read by its value), and the debugging protocol's
+//      sessions it hands out, which refuse a context with a proxy and the ways past their check; the WebKit view given
+//      no host through which a page could reach the collector;
 //   3. the door in a real Chromium (and Playwright's WebKit where it is installed), against a stand-in collector on
 //      127.0.0.1 under a made-up name: a guarded browser does not reach it by a post, a beacon, a worker, a service
 //      worker, a beacon as the page goes or the name with its final dot, nor does a second browser launched from its
@@ -117,8 +118,9 @@ const COMMAND_LINE = (names) => String.raw`\b(?:npx|bunx|pnpx)\s+(?:-[\w-]+(?:[ 
 // the command line of one installed on the machine (lighthouse "$URL", lhci autorun, chromedriver --port=9515)
 const INSTALLED = String.raw`(?:^|[\s;&|(\/'"\`])(?:lighthouse|sitespeed\.io|browsertime|chromedriver|geckodriver|msedgedriver)(?:\s+(?:-|["'$]|https?:\/\/)|[ \t]*&)|\blhci\s+(?:autorun|collect|assert|upload|healthcheck|open|server|wizard)\b`;
 // a driver by its Docker image, which starts a browser of its own in a container (docker run sitespeedio/sitespeed.io
-// <url>: the third review's D8), Playwright's, Selenium's, Puppeteer's and sitespeed.io's own
-const DOCKER_IMAGE = String.raw`\b(?:sitespeedio\/(?:sitespeed\.io|browsertime)|mcr\.microsoft\.com\/playwright|selenium\/(?:standalone|node)-(?:chrome|chromium|firefox|edge)|ghcr\.io\/puppeteer\/puppeteer)\b`;
+// <url>: the third review's D8), Playwright's, Selenium's (and its images for an Apple chip, seleniarm's), Puppeteer's,
+// sitespeed.io's, Cypress's and Lighthouse's (the fourth review's notes)
+const DOCKER_IMAGE = String.raw`\b(?:sitespeedio\/(?:sitespeed\.io|browsertime)|mcr\.microsoft\.com\/playwright|(?:selenium|seleniarm)\/(?:standalone|node)-(?:chrome|chromium|firefox|edge)|ghcr\.io\/puppeteer\/puppeteer|cypress\/(?:included|browsers|factory)|femtopixel\/google-lighthouse)\b`;
 // Python's import, which names a package with no quotes (from playwright.sync_api import …; import selenium); a line of
 // JavaScript's (import x from '…') is not one
 const PY_IMPORT = (names) => String.raw`(?:^|\n)[ \t]*(?:from[ \t]+(?:${names})\b[\w.]*[ \t]+import\b|import[ \t]+(?:${names})\b(?![ \t]*(?:from\b|,|\{)))`;
@@ -161,8 +163,10 @@ const SIGNS = {
     String.raw`\bdevicectl\b|\bsafaridriver\b|\bsimctl\s+(?:openurl|launch|spawn)\b|\bopen\s+location\b|\bopenLocation\s*\(`,
     String.raw`(?:\btell\s+app(?:lication)?\s+(?:id\s+)?|\bApplication\s*\(\s*)\\?["'\`](?:${BROWSERS})`,
     // a browser's debugging protocol (its switch in either spelling, and the file a kept profile names its port in: the
-    // third review's S-a), a web view of our own
-    String.raw`chrome_devtools_remote|webSocketDebuggerUrl|(?::(?:\d+|\$\{[^}]+\})|['"\`])\/json\/(?:version|new|list|protocol|activate|close)\b|\/devtools\/(?:browser|page)\/|-remote-debugging-(?:port|pipe|address)|\bDevToolsActivePort\b|\bWKWebView\b`,
+    // third review's S-a; its target list at /json with no tail: the fourth review's notes), a browser bound for other
+    // clients (Playwright's bind, by its title: the fourth review's S1, refused by the door too), a web view of our own
+    String.raw`\.\s*bind\s*\(\s*['"\`]`,
+    String.raw`chrome_devtools_remote|webSocketDebuggerUrl|(?::(?:\d+|\$\{[^}]+\})|['"\`])\/json\/(?:version|new|list|protocol|activate|close)\b|(?::(?:\d+|\$\{[^}]+\})|['"\`])\/json(?=['"\`?#])|\/devtools\/(?:browser|page)\/|-remote-debugging-(?:port|pipe|address)|\bDevToolsActivePort\b|\bWKWebView\b`,
     // a Chrome started by hand: spawned by the name that holds it, given its one-shot switches, run in a script with them
     String.raw`${SPAWN}${CHROME_NAME}\s*[,)]|['"\`]--(?:dump-dom|print-to-pdf)\b|\b(?:spawn|spawnSync|execFile|execFileSync)\s*\([^;]{0,600}?['"\`]--headless\b`,
     String.raw`(?:^|[\s;&|(])--(?:headless|dump-dom|print-to-pdf|screenshot)\b|(?:Google\\? Chrome(?:\\? for\\? Testing)?|\bChromium|\bgoogle-chrome(?:-stable)?|\bchromium(?:-browser)?)['"]?\s+--?[a-z]`,
@@ -172,7 +176,8 @@ const SIGNS = {
     // its braces it is a sign where no template of JavaScript's can have written it: bracedBrowser, below)
     String.raw`\bxdg-open\b|\bopen\s+(?:-[A-Za-z]+\s+)*(?:-[A-Za-z]*[ab][A-Za-z]*\s|['"]?https?:\/\/|["']?\$\{?\w*(?:url|URL|Url|addr|ADDR|Addr|page|PAGE|Page|live|LIVE|Live|host|HOST|Host)\b)|${SPAWN}['"\`](?:\/usr\/bin\/)?(?:open|xdg-open)(?:['"\`]|\s)|['"\`]\/usr\/bin\/(?:open|xdg-open)['"\`]`,
     String.raw`\b(?:NSWorkspace|UIApplication)\b[^;\n]{0,60}\bopen(?:URLs?|Application|File)?(?:_\w*)?\s*[(:]|\bLSOpen\w*\s*\(`,
-    String.raw`\bwebbrowser\s*\.\s*(?:open(?:_new(?:_tab)?)?|get)\s*\(|(?:^|\s)-m\s*webbrowser\b|['"\`]-m['"\`]\s*,\s*['"\`]webbrowser\b`, PY_IMPORT('webbrowser'), TAKEN_AS('open'), String.raw`\$BROWSER\b["']?\s`,
+    String.raw`\b(?<workspace>[A-Za-z_]\w*)\s*=\s*\[?\s*NSWorkspace\b[^;\n]{0,30}?\bshared(?:Workspace)?\b[\s\S]*?\b\k<workspace>\s*(?:\.\s*|\s+)open(?:URLs?|Application|File)?(?:_\w*)?\s*[(:]`,
+    String.raw`\b(?:__import__|import_module)\s*\(\s*['"]webbrowser['"]|\bwebbrowser\s*\.\s*(?:open(?:_new(?:_tab)?)?|get)\s*\(|(?:^|\s)-m\s*webbrowser\b|['"\`]-m['"\`]\s*,\s*['"\`]webbrowser\b`, PY_IMPORT('webbrowser'), TAKEN_AS('open'), String.raw`\$BROWSER\b["']?\s`,
   ),
   // the WebKit view, through its door
   view: /\bopenWebKit\s*\(/,
@@ -499,6 +504,18 @@ const SEEN = [
   ['around', 'tools/_a.mjs', "import puppeteer from 'puppeteer-extra';"],                                              // D10
   ['around', 'tools/_a.mjs', "const { chromium } = require('playwright-extra');"],
   ['around', 'tools/_a.mjs', "import { test } from '@playwright/experimental-ct-react';"],
+  // the fourth review's notes: more spellings inside those families, none seen at cac5467
+  ['device', 'tools/_a.py', "__import__('webbrowser').open(URL)"],                                                    // B3
+  ['device', 'tools/_a.py', "importlib.import_module('webbrowser').open_new(URL)"],                                    // B4
+  ['device', 'tools/_a.swift', 'let ws = NSWorkspace.shared\nws.open(URL(string: url)!)'],                              // B5
+  ['device', 'tools/_a.py', 'ws = NSWorkspace.sharedWorkspace()\nws.openURL_(NSURL.URLWithString_(URL))'],
+  ['device', 'tools/_a.m', 'NSWorkspace *ws = [NSWorkspace sharedWorkspace];\n[ws openURL:url];'],
+  ['around', 'tools/_a.sh', 'docker run --rm -v "$PWD:/e2e" -w /e2e cypress/included:13.6.0'],                        // D11
+  ['around', 'tools/_a.sh', 'docker run -d -p 4444:4444 seleniarm/standalone-chromium:latest'],                       // D13
+  ['around', 'tools/_a.sh', 'docker run --rm femtopixel/google-lighthouse "$URL"'],                                   // D14
+  ['device', 'tools/_a.mjs', "const t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page');"],   // W5
+  ['device', 'tools/_a.mjs', "const list = await (await fetch('http://127.0.0.1:' + port + '/json')).json();"],
+  ['device', 'tools/_a.mjs', "import { loadPlaywright } from './lib/playwright.mjs';\nconst b = await (await loadPlaywright()).chromium.launch();\nconst { endpoint } = await b.bind('a tool', { host: '127.0.0.1', port: 0 });"],   // W7
   // $BROWSER (the third review's C1): as no language but a shell reads it, and with its braces where no template of
   // JavaScript's can have written it (the fourth review's J1 to J5): in a file of another kind, and in one of
   // JavaScript's kind inside plain quotes (on its line, or carried on by a \ at the end of the line before), after a
@@ -534,6 +551,8 @@ const NOT_SEEN = [
   ['tools/_a', '#!/usr/bin/env node\nconsole.log(`${BROWSER} ready`);'],
   ['tools/_a.ts', "const a = 'x', b = `\"${BROWSER}\" is ready: it's ${BROWSER}, \\` ${BROWSER}`;"],
   ['tools/_a.mjs', 'const t = `one\n${BROWSER} ready`;'],
+  ['tools/_a.swift', 'let ws = NSWorkspace.shared\nlet app = ws.frontmostApplication'],
+  ['tools/_a.mjs', "const type = 'application/json', f = handler.bind(this), g = send.bind(session, 'x');"],
 ];
 
 test('the sweep reads every file but data and documents, each by its kind, and sees each way around the door its second look and second review found', () => {
