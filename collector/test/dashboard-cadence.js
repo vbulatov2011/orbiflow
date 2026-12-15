@@ -40,7 +40,8 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
         presentation: { pairs: 220, ms: 3667, held: 0, lost: 0, gaps: 0, missing: 0, samples: [] } } },
     { ...gpu, id: 207, gpuEstimatedSkips: 51, stood: { hz: 60, by: [0, 224, 0, 0, 0], ms: 3733 },
       skipEvents: [
-        { tRelMs: 100, gpuMs: null, gpuQueueMs: 41.3 },
+        { cause: 'No timestamp' },
+        { tRelMs: 0, gpuMs: null, gpuQueueMs: 41.3 },
         { tRelMs: 200, gpuMs: 26.8, gpuMsSource: 'event', gpuQueueMs: 32.5 },
         { tRelMs: 300, gpuMs: 4, gpuMsSource: 'frame' },
         { tRelMs: 400, gpuMs: 5, gpuMsSource: 'snapshot' },
@@ -302,7 +303,12 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       await row(201).locator('.cadence-key').screenshot({ path: path.join(screenshotDir, 'cadence-key-' + profile.id + '.png') });
       await open(207);
       const readings = await page.locator('#inspector-body .trace-item.is-skip').allTextContents();
-      assert.equal(readings.length, 5);
+      assert.equal(readings.length, 6);
+      assert.match(readings[0], /\+0ms/);
+      assert.match(readings.at(-1), /Unknown\s+SKIP \(No timestamp\)/);
+      const missing = page.locator('#inspector-body .trace-item.is-skip').last();
+      await checkFits(missing);
+      await missing.screenshot({ path: path.join(screenshotDir, 'untimed-skip-' + profile.id + '.png') });
       const queue = readings.find(s => s.includes('queue 41.3 ms'));
       assert.ok(queue && !queue.includes('timer'), 'no timer reading for a queue-only wait');
       assert.ok(readings.some(s => s.includes('GPU timer 26.8 ms') && s.includes('queue 32.5 ms')));

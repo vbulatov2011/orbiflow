@@ -18687,3 +18687,39 @@ still has eight items. Each has at least one missing measurement.
 and on [iPad M4, 642 Jets](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593),
 [Pixel 10, 442 Scrolls](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1) and
 [M5, projective Jets](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=jets&visc=1&tc=c2.1_t2.1&v=0.2487456_0.5199442_0.8109169_0.1009821&eye=-0.057_-0.037_1_2.498).
+
+## Tue 15 Dec 2026 · Hub #179 · What a drag and a slow episode can tell us
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+> I'm reporting something slow because the computer is overloaded, so this would create a false positive, so I want to avoid that.
+
+See the telemetry above for n-1214-143224, Mon 14 Dec 14:32, episode
+16440, 642 Jets on iPad M4. The full archive could read a drag trace,
+but compact reads omitted it. The note reader also omitted load context
+and gave no indication of possible tab-switch skips. This can affect any
+report linked to an episode. No missing time on the old iPad visit is
+recoverable. Recheck its view when a new visit supplies both measurements.
+
+- 0. Exercised full, compact and archived readings plus Markdown and JSON
+  note output on the mini. 29 focused Worker checks and 149 reader, archive
+  and return checks passed. The CLI used a local fixture.
+- 1. Checked mouse, touch, pen, cancellation, clicks, unknown inputs and
+  contacts without fresh movement. The summary contains no trace or path.
+- 2. A maximum drag delay and the time before dispatch come from one move.
+  A response across a recording boundary cannot prove another drag.
+- 4. Inspected the unknown timestamp at Pixel 9 and laptop widths in
+  Chromium on the mini. The local dashboard timing check passed at both.
+- 7. Raw skip totals are unchanged. The daily score can separate recorded
+  skips in the last second before hiding. Unfocused alone does not qualify.
+- 8. Used a single compact read for the interval, no extra per-episode
+  query or new probe. A reported CPU peak can flag pressure. Neither a
+  timer delay nor a long task establishes system load or its cause.
+- 9. A missing timestamp reads Unknown. A measured zero reads +0ms.
+- 10. The selected episode supplies pressure, submission and exit readings.
+  Another visit or a high frame rate cannot establish when a frame appeared.
+- 11. No fresh device run, iPad, Safari, M5 evaluation or full gate for this
+  change. Changed daily code needs fresh approval for nightly device runs.
+
+**Waiting for his look** in [the private queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes)
+and on [iPad M4, 642 Jets](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593).

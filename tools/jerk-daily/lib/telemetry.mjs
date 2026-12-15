@@ -8,6 +8,10 @@ import { surfaceAliasCounts } from './surface-alias.mjs';
 import { figureCounts } from './figure-checks.mjs';
 import { skipMeterReading } from './skip-meter.mjs';
 import { readPlayBoundary } from './play-boundary.mjs';
+import { tailSkipsOf } from './hidden-tail.mjs';
+export { HIDING_TAIL_MS } from './hidden-tail.mjs';
+import { dragEvidence } from './drag.mjs';
+export { dragSubmission } from './drag.mjs';
 import { readCutBands } from './cut-bands.mjs';
 import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, hasLongDrawGap, isUserEpisode, newQuality, producerOf, sessionKey } from './interaction.mjs';
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, isUserEpisode, sessionKey, watched } from './interaction.mjs';
@@ -22,10 +26,6 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { dayBounds, dayOf, pacific, expandHome } from './day.mjs';
 import { appCounted, pageOfEpisode, pageOfOrigin, pagesOf, splitOf, UNKNOWN } from './pages.mjs';
-
-// A skip within this long of the moment the page was hidden or closed is the switch away, not something he saw.
-// The numbers behind the one second are at countedSkips() below.
-export const HIDING_TAIL_MS = 1000;
 
 // Why a skip (or a whole episode) is reported apart, in words for the page and the log.
 export const EXCLUDED_WHY = {
@@ -479,21 +479,6 @@ function recordedView(r, ui, ep) {
   return { url, surfaceView: drawing };
 }
 
-// Skips the page listed (its first 12 skip events) in the last HIDING_TAIL_MS of an episode that ended with the page
-// hidden or closed.
-function tailSkipsOf(r, reason, hidden, dur) {
-  if (!(reason === 'hidden' || reason === 'pagehide' || hidden) || !(dur > 0)) return 0;
-  let n = 0;
-  for (const ev of Array.isArray(r.skipEvents) ? r.skipEvents : []) {
-    const t = finiteOrNull(ev?.tRelMs);
-    if (t === null || t < 0 || t > dur || dur - t > HIDING_TAIL_MS) continue;
-    // A row used to mean one run. Now it can carry several charged pictures.
-    // Neither fractional lost time nor the screen's refresh count is that charge.
-    n += ev.n == null ? 1 : int(ev.n);
-  }
-  return n;
-}
-
 /**
  * A page session's key for grouping, never the id itself: the first 12 hex digits of the id's SHA-256. Episodes of one
  * session share it, and a slim episode that reaches a page or a log carries no id the worker could be asked about.
@@ -660,68 +645,6 @@ function visualCoverage(raw, out) {
     const omitted = Math.max(lost, out.transportTrim?.[name + 'Dropped'] || 0);
     if (omitted > 0) out[key] = omitted;
   }
-}
-
-const dragTime = ms => Number.isFinite(ms) && ms >= 0 && ms <= 600000;
-const dispatchTime = (ms, dispatch) => dragTime(dispatch) && dispatch <= ms;
-
-// actualMs ends at submission. Old builds substituted the dispatch time
-// for a missing input timestamp and reported a zero dispatch delay.
-export function dragSubmission(ms, dispatchMs) {
-  if (!dragTime(ms)) return 'submission timing unknown';
-  if (!dispatchTime(ms, dispatchMs)) return `${ms} ms to submission (timing origin unknown)`;
-  if (dispatchMs === 0) return `${ms} ms to submission (0 ms recorded to dispatch, timing origin unknown on older builds)`;
-  return `${ms} ms from the first move to submission (${dispatchMs} ms to dispatch, ` +
-    `${Number((ms - dispatchMs).toFixed(2))} ms after dispatch)`;
-}
-
-// Discard coordinates and pointer ids. A click also has a drag trace, so
-// require displacement or a measured camera response before counting it.
-function dragEvidence(r) {
-  const inputs = new Set();
-  // The dispatch delay must come from the same row as the longest
-  // submission measurement. Independent maxima cannot be subtracted.
-  const dragSubmitMs = {}, dragResponseOnlyMs = {};
-  const dragDispatchMs = {}, dragResponseOnlyDispatchMs = {};
-  const pointers = ['mouse', 'pen', 'touch'];
-  const add = p => { if (pointers.includes(p)) inputs.add(p); };
-  const record = (moving, p, ms, dispatch) => {
-    if (!pointers.includes(p) || !dragTime(ms)) return;
-    const times = moving ? dragSubmitMs : dragResponseOnlyMs;
-    const delays = moving ? dragDispatchMs : dragResponseOnlyDispatchMs;
-    if (times[p] > ms || (times[p] === ms && delays[p] != null)) return;
-    times[p] = ms;
-    if (dispatchTime(ms, dispatch)) delays[p] = dispatch;
-    else delete delays[p];
-  };
-  if (Array.isArray(r.trace)) {
-    for (const step of r.trace) {
-      if (step?.cancelled) continue;
-      if (step?.op === 'pointer-motion' && step.kind === 'drag' && Number.isInteger(step.events) && step.events >= 0) {
-        // The camera can respond after a seal or on a stationary second
-        // contact. No move here means no evidence of a new drag.
-        if (step.events > 0) add(step.ptr);
-        if (step.target === 'pattern')
-          record(step.events > 0, step.ptr, step.actualMs, step.ms);
-        continue;
-      }
-      if (step?.op !== 'drag') continue;
-      if ((Number.isFinite(step.actualMs) && step.actualMs >= 0) ||
-          ([step.x0, step.y0, step.x1, step.y1].every(Number.isFinite) &&
-            (step.x0 !== step.x1 || step.y0 !== step.y1))) {
-        add(step.ptr);
-        if (!step.target || step.target === 'pattern') record(true, step.ptr, step.actualMs, step.ms);
-      }
-    }
-  } else {
-    if (Array.isArray(r.dragInputs)) r.dragInputs.forEach(add);
-    for (const p of inputs) record(true, p, r.dragSubmitMs?.[p], r.dragDispatchMs?.[p]);
-    for (const p of pointers) record(false, p, r.dragResponseOnlyMs?.[p], r.dragResponseOnlyDispatchMs?.[p]);
-  }
-  return { ...(inputs.size && { dragInputs: [...inputs] }), ...(Object.keys(dragSubmitMs).length && { dragSubmitMs }),
-    ...(Object.keys(dragDispatchMs).length && { dragDispatchMs }),
-    ...(Object.keys(dragResponseOnlyMs).length && { dragResponseOnlyMs }),
-    ...(Object.keys(dragResponseOnlyDispatchMs).length && { dragResponseOnlyDispatchMs }) };
 }
 
 /**

@@ -376,6 +376,30 @@ Only the first identifies the event's own timer reading. A later snapshot cannot
 establish the cause of a delay. Unavailable readings are omitted. Older rows
 can have a timer without provenance, including zero for a missing reading.
 
+## Drag timing and hidden exits on compact reads
+
+`/api/episodes?compact=1` derives the same drag readings as the daily archive.
+It uses the existing stored traces, with no new client field or extra query.
+
+- `dragInputs` lists mouse, pen or touch when a drag moved or had a measured
+  response. A simple click or an explicitly cancelled contact does not qualify.
+  Older rows may have lost the cancellation flag at ingest.
+- `dragSubmitMs` holds the longest wait per pointer type to submit the first
+  changed pattern frame. `dragDispatchMs` holds the part before dispatch from
+  that same observation when known. Older zeroes can mean a missing start.
+  Submission leaves actual display time unknown.
+- `dragResponseOnlyMs` and `dragResponseOnlyDispatchMs` describe responses
+  without fresh movement in that recording. A gesture may cross a report boundary.
+- A positive `tailSkips` sums listed skip charges in the final second of an
+  episode that ended hidden or closed. The total `skips` stays intact.
+  Keep real zero timestamps. A missing time cannot establish an exit skip.
+  A capped event log can undercount this subset.
+
+Compact responses omit the raw trace and skip events. The note reader keeps
+these summaries and the selected recording's load context together. Only a
+measured serious or critical CPU peak raises the load warning. A stall alone
+cannot say how busy the system was or which application was responsible.
+
 ## Wheel and trackpad timing
 
 Wheel and zoom traces separate a gap between callbacks from the delay

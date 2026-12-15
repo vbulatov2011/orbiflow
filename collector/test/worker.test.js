@@ -5416,6 +5416,111 @@ test('paired touch paths require two overlapping complete contacts and share the
   assert.deepEqual(over.trace.map(s => s.touchPair), [1, 1, 2, 2, 1000000, 1000000]);
 });
 
+test('compact SQLite episodes retain final-second skip counts without exposing skip events', async () => {
+  const { worker, env, now } = makeTestEnv();
+  // A legacy entry is one skip regardless of refresh count. New entries
+  // carry a charge n, distinct from lost time and the number of refreshes.
+  const events = [
+    { tRelMs: 1999, n: 2, lost: 2 },
+    { tRelMs: 2000, n: 3, lost: 2.75, refreshes: 8, cause: 'full-event-only' },
+    { tRelMs: 2400, n: 0, lost: 0.1 },
+    { tRelMs: 3000, refreshes: 9 },
+    { tRelMs: 3001, n: 2, lost: 2 },
+  ];
+  const cases = [
+    [{ reason: 'hidden' }, 4],
+    [{ reason: 'pagehide', diagnostics: { ui: { focused: false } } }, 4],
+    [{ reason: 'manual', diagnostics: { ui: { hidden: true } } }, 4],
+    [{ reason: 'manual', diagnostics: { ui: { focused: false } } }, 0],
+    [{ reason: 'pagehide', durationMs: 400, skipEvents: [{ tRelMs: 0, n: 2, lost: 1.5 }] }, 2],
+    [{ reason: 'hidden', durationMs: 0, skipEvents: [{ tRelMs: 0 }] }, 0],
+    [{ reason: 'hidden', skipEvents: [{ tRelMs: 3001 }, { tRelMs: 1999 }] }, 0],
+    [{ reason: 'pagehide', skipEvents: [] }, 0],
+    [{ reason: 'pagehide', durationMs: 700, skipEvents: [
+      { clockMs: 18, primaryCause: 'clock' }, { tRelMs: -1 }, { tRelMs: ' ' }, { tRelMs: false },
+      { tRelMs: 'bad' }, { tRelMs: null }, { t: '0' },
+    ] }, 1],
+  ];
+  const episodes = cases.map(([fields], i) => ({
+    app: 'orbiflow', deviceId: 'test-tail', sealId: 'tail-' + i, sig: '442', print: 'scrolls',
+    chart: 'plane', kind: 'E', ts: now - 10000 + i * 1000, durationMs: 3000,
+    frames: 180, skips: 8, primaryAction: 'drag', skipEvents: events, ...fields,
+  }));
+  const ingest = await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) });
+  assert.equal(ingest.status, 200);
+  const { ids } = await ingest.json();
+  assert.equal(ids.length, cases.length);
+  const list = await callApi(worker, env, '/api/episodes?compact=1');
+  assert.equal(list.status, 200);
+  const compact = new Map((await list.json()).episodes.map(e => [e.id, e]));
+  for (const [i, id] of ids.entries()) {
+    const full = await (await callApi(worker, env, '/api/episodes/' + id)).json();
+    const row = compact.get(id), expected = cases[i][1];
+    assert.ok(Array.isArray(full.skipEvents));
+    assert.equal(slim(full, {}).tailSkips, expected, 'full ' + i);
+    assert.equal(row.tailSkips, expected || undefined, 'compact ' + i);
+    assert.equal(slim(row, {}).tailSkips, expected, 'daily compact ' + i);
+    assert.equal(row.skips, 8, 'preserve the original total');
+    if (full.durationMs === 700) {
+      assert.equal(full.skipEvents.length, 7);
+      assert.ok(full.skipEvents.slice(0, 6).every(ev => ev.tRelMs === undefined));
+      const md = await (await callApi(worker, env, '/api/episodes/' + id + '?format=md')).text();
+      assert.match(md, /\| unknown \| - \| 18 \|/);
+    }
+    assert.equal('skipEvents' in row, false);
+    assert.doesNotMatch(JSON.stringify(row), /full-event-only|skip_events_json/);
+  }
+});
+
+test('compact SQLite episodes retain drag timing and dispatch without traces', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const drag = { op: 'drag', ptr: 'mouse', t: 10, dt: 200, x0: 0.1234, y0: 0.4, x1: 0.5678, y1: 0.4,
+    pointerId: 91733, label: 'full-trace-only' };
+  const move = { op: 'pointer-motion', kind: 'drag', target: 'pattern', ptr: 'mouse', events: 4, t: 215, dt: 45 };
+  const carried = { ...move, events: 0, dt: 0, actualMs: 84, ms: 0 };
+  const cases = [
+    // Keep the dispatch delay from the longest response, not the largest delay.
+    [[{ ...drag, actualMs: 24, ms: 20 }, { ...move, actualMs: 49.5, ms: 7 }, carried],
+      { dragInputs: ['mouse'], dragSubmitMs: { mouse: 49.5 }, dragDispatchMs: { mouse: 7 },
+        dragResponseOnlyMs: { mouse: 84 }, dragResponseOnlyDispatchMs: { mouse: 0 } }],
+    [[{ ...carried, ptr: 'touch', ms: 4 }], { dragResponseOnlyMs: { touch: 84 }, dragResponseOnlyDispatchMs: { touch: 4 } }],
+    [[{ ...drag, cancelled: true, flick: true, actualMs: 88, ms: 35 },
+      { ...move, cancelled: true, actualMs: 50, ms: 3 }], {}],
+    [[{ ...drag, x1: drag.x0 }], {}],
+    [[{ ...drag, ptr: 'pen' }], { dragInputs: ['pen'] }],
+    [[{ ...drag, ptr: 'unknown' }, { ...move, kind: 'paint' }, { ...move, kind: 'surface-drag', target: 'surface' }], {}],
+    [[{ ...drag, actualMs: 21, ms: 11 }, { ...move, actualMs: 42 }, { ...carried, ms: 85 }],
+      { dragInputs: ['mouse'], dragSubmitMs: { mouse: 42 }, dragResponseOnlyMs: { mouse: 84 } }],
+    [[{ ...drag, ptr: 'touch', actualMs: 30, ms: 6 }, { ...move, ptr: 'pen', actualMs: 19, ms: 20 }],
+      { dragInputs: ['touch', 'pen'], dragSubmitMs: { touch: 30, pen: 19 }, dragDispatchMs: { touch: 6 } }],
+  ];
+  const episodes = cases.map(([trace], i) => ({
+    app: 'orbiflow', deviceId: 'test-compact-drag', sealId: 'drag-' + i, sig: '642', print: 'jets',
+    chart: 'disc', kind: 'H', ts: now - 10000 + i * 1000, frames: 90, skips: 0, primaryAction: 'drag', trace,
+  }));
+  const ingest = await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) });
+  assert.equal(ingest.status, 200);
+  const { ids } = await ingest.json();
+  assert.equal(ids.length, cases.length);
+  // Both endpoints use rowToEpisode. The compact list also exercises
+  // COMPACT_EPISODE_SELECT under the adapter's D1 column limit.
+  const list = await callApi(worker, env, '/api/episodes?compact=1');
+  assert.equal(list.status, 200);
+  const compact = new Map((await list.json()).episodes.map(e => [e.id, e]));
+  const fields = ['dragInputs', 'dragSubmitMs', 'dragDispatchMs', 'dragResponseOnlyMs', 'dragResponseOnlyDispatchMs'];
+  const pick = e => Object.fromEntries(fields.filter(k => k in e).map(k => [k, e[k]]));
+  for (const [i, id] of ids.entries()) {
+    const full = await (await callApi(worker, env, '/api/episodes/' + id)).json();
+    const row = compact.get(id);
+    assert.ok(row);
+    assert.deepEqual(pick(slim(full, {})), cases[i][1], 'full ' + i);
+    for (const step of full.trace.filter(s => s.cancelled)) assert.ok(!step.flick);
+    assert.deepEqual(pick(row), cases[i][1], 'compact ' + i);
+    assert.deepEqual(pick(slim(row, {})), cases[i][1], 'daily compact ' + i);
+    assert.doesNotMatch(JSON.stringify(row), /"(?:trace|pointerId|ptr|x0|y0|x1|y1|touchPath)":|full-trace-only/);
+  }
+});
+
 test('pointer-motion observations retain report timing without creating replay steps or swipes', async () => {
   const now = 1796700000000;
   const { worker, env } = makeTestEnv(now);

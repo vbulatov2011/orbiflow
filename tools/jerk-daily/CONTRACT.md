@@ -180,7 +180,11 @@ annotated.
   measured handle end. This reading cannot establish that the original hover was repeated.
 - Optional `dragInputs` lists the browser's pointer types (mouse, touch, pen) for drag traces
   that moved or changed the camera. A partial pointer observation contributes only when it reports
-  movement within that episode. The list contains no coordinates or identifiers.
+  movement within that episode. Explicitly cancelled contacts do not count.
+  The list contains no coordinates or identifiers. Optional `dragSubmitMs`
+  gives the longest measured wait per pointer type to submit the first changed
+  pattern frame. Compact and full reads share this calculation and the one for
+  `tailSkips`. Only measured event times can put a skip in the final second.
 - Optional `dragResponseOnlyMs` keeps the longest measured delay per pointer type until
   submission of the first changed pattern frame when a pointer observation has a time but
   zero moves. A recording boundary or a stationary second contact can produce one. This is

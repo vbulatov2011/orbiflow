@@ -8,6 +8,9 @@
 // Pure functions, no network and no file: the command is tools/notes-telemetry.mjs, the tests are
 // test/notes-telemetry.test.js. Nothing here prints what the collector knows of a visitor (address, place, ids).
 
+import { episodeLoad, loadGroup, slimLoad } from '../jerk-daily/lib/load-context.mjs';
+import { tailSkipsOf } from '../jerk-daily/lib/hidden-tail.mjs';
+import { dragEvidence, dragSubmission } from '../jerk-daily/lib/drag.mjs';
 import { generatorReading } from '../jerk-daily/lib/generator-marks.mjs';
 import { describeTc, slimJetMotion } from '../jerk-daily/lib/jet-motion.mjs';
 
@@ -509,6 +512,15 @@ export function queryUrl(win, { api = DEFAULT_API, now = Date.now(), fresh } = {
   return `${api}/api/episodes?window=all&bucketFrom=${from}&bucketTo=${to + 3600_000}&compact=1&limit=200${freshSuffix}`;
 }
 
+// The same narrow fields for live JSON, the written note and the daily archive.
+export function noteEvidence(e) {
+  const loadContext = slimLoad(e.diagnostics?.loadContext) ?? slimLoad(e.loadContext);
+  const hidden = e.ui?.hidden ?? e.diagnostics?.ui?.hidden ?? e.hidden;
+  const tail = e.tailSkips ?? tailSkipsOf(e, e.reason, hidden, e.durationMs ?? e.dur);
+  const tailSkips = Number.isSafeInteger(tail) && tail > 0 ? Math.min(tail, e.skips) : 0;
+  return { ...dragEvidence(e), ...(loadContext && { loadContext }), ...(tailSkips > 0 && { tailSkips }) };
+}
+
 /**
  * A note and its episodes as Markdown, in the shape of an entry of REQUESTS.md: the day and the time he spoke, his
  * words as the reader gave them, then what the page had told the collector. `buildNote(buildId, page)` may say
@@ -552,6 +564,23 @@ export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PA
   if (summary.groups.length > 6) lines.push(`- and ${many(summary.groups.length - 6, 'more view')}`);
   const n = summary.nearest;
   if (n) {
+    // Never combine a neighbour's input with the chosen replay's camera timing.
+    const evidence = noteEvidence(n);
+    const pressure = loadGroup(evidence.loadContext) === 'pressure' ? '. System load may have contributed.' : '';
+    lines.push(fold(`- Episode ${n.id} · ${episodeLoad(evidence.loadContext)}${pressure}`, width));
+    if (evidence.tailSkips) {
+      lines.push(fold(`- Episode ${n.id} · ${evidence.tailSkips} of ${n.skips} skips in the final second before hiding or closing. ` +
+        'The daily score sets these aside as possible tab-switch effects.', width));
+    }
+    for (const input of evidence.dragInputs ?? []) {
+      const ms = evidence.dragSubmitMs?.[input];
+      const label = ms == null ? input + ' drag' : 'Longest ' + input + ' drag response';
+      lines.push(fold(`- Episode ${n.id} · ${label} · ${dragSubmission(ms, evidence.dragDispatchMs?.[input])}. Display time unknown.`, width));
+    }
+    for (const [input, ms] of Object.entries(evidence.dragResponseOnlyMs ?? {})) {
+      lines.push(fold(`- Episode ${n.id} · ${input} response without new movement · ` +
+        dragSubmission(ms, evidence.dragResponseOnlyDispatchMs?.[input]) + '. Gesture and display time unknown.', width));
+    }
     const marks = generatorReading(n);
     if (marks) lines.push(fold('- ' + marks, width));
     const ink = slimJetMotion(n.diagnostics?.jetMotion ?? n.jetMotion)?.tcInk;

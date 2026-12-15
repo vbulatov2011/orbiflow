@@ -1063,6 +1063,23 @@ test('fixtures/notes-sample.json: readNotes then joinNotes give the expected not
 
 // ---------- the telemetry block a fix-queue prompt gives (DESIGN-v3 §10) ----------
 
+test('telemetryBlock keeps only the selected replay’s drag timing from the daily archive', () => {
+  const ts = T(11, 47, 30);
+  const eps = [
+    ep('pixel10', ts, { id: 25, act: 'drag', dragInputs: ['touch'], dragSubmitMs: { touch: 778 } }),
+    ep('pixel10', ts - 50_000, { id: 26, act: 'drag', dragInputs: ['mouse'], dragSubmitMs: { mouse: 44 },
+      skips: 3, tailSkips: 1, loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious' },
+      dragDispatchMs: { mouse: 13 }, dragResponseOnlyMs: { pen: 51 }, dragResponseOnlyDispatchMs: { pen: 8 } }),
+  ];
+  const show = id => telemetryBlock({ ts, text: 'synthetic drag' }, eps, config, id).replace(/\s+/g, ' ');
+  assert.match(show(26), /Episode 26 · Longest mouse drag response · 44 ms .*13 ms to dispatch, 31 ms after dispatch/);
+  assert.match(show(26), /pen response without new movement · 51 ms .*8 ms to dispatch, 43 ms after dispatch/);
+  assert.doesNotMatch(show(26), /778 ms|touch drag/);
+  assert.match(show(26), /Episode 26 · System CPU pressure peak serious/);
+  assert.match(show(26), /Episode 26 · 1 of 3 skips in the final second/);
+  assert.doesNotMatch(show(null), /submission|response without|System CPU|final second/);
+});
+
 test('telemetryBlock: the REQUESTS.md block orbiflow\'s tools/notes-telemetry.mjs prints, made from the local store and never the collector', () => {
   const t = T(11, 47, 30);
   const text = 'synthetic: on the Pixel 10 the jets catch at the end of a fling';

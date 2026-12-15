@@ -4284,8 +4284,8 @@
       }
       if (Array.isArray(ep.skipEvents)) {
         for (const ev of ep.skipEvents) {
-          const t = num(ev.tRelMs ?? ev.t, 0);
-          merged.push({ type: 'skip', t, item: ev });
+          const t = ev.tRelMs ?? ev.t;
+          merged.push({ type: 'skip', t: Number.isFinite(t) && t >= 0 ? t : null, item: ev });
         }
       }
       if (Array.isArray(ep.popEvents)) {
@@ -4319,9 +4319,10 @@
           pair.item = an;
         } else merged.push({ type: 'anomaly', t, item: an });
       }
-      merged.sort((a, b) => a.t - b.t);
+      merged.sort((a, b) => (a.t ?? Infinity) - (b.t ?? Infinity));
 
       const wallClockCell = (t) => {
+        if (t == null) return '<div class="trace-time-col mono">Unknown</div>';
         const abs = startBaseTs > 0 ? fmtTimeMs(startBaseTs + t) : '';
         return `<div class="trace-time-col mono"><span>+${Math.round(t)}ms</span>${abs ? `<span style="font-size:10.5px; color:var(--muted);">${esc(abs)}</span>` : ''}</div>`;
       };

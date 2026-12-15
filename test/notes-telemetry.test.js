@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   clusters, devicesNamed, effectiveStartOf, fold, forAnotherProject, formatNote, hasBackRefCue, isForPage, isSleepSpanning,
-  mentionsPage, openingCue, parseNotes, queryUrl, readings, summarize, toRead, windowOf, zonedParts, zonedToUtcMs,
+  mentionsPage, noteEvidence, openingCue, parseNotes, queryUrl, readings, summarize, toRead, windowOf, zonedParts, zonedToUtcMs,
 } from '../tools/lib/notes-telemetry.mjs';
 
 test('a clip is read every way its recognisers heard it', () => {
@@ -212,6 +212,44 @@ test('the device his words name comes first, before the one the telemetry would 
   assert.ok(one('on my phone').is('Pixel 9 Pro XL · Chrome 158 · Mali-G715'));
   assert.ok(!one('on the pixel 10').is('Pixel 9 Pro XL · Chrome 158 · Mali-G715'));
   assert.ok(!one('on the laptop').is('iPad · Chrome 159 · GPU'));
+});
+
+test('note evidence separates system pressure, busy timers and exits on the selected episode only', () => {
+  const note = { y: 2026, mo: 12, d: 11, h: 15, mi: 36, s: null, text: 'Feedback for Orbiflow. Slow.' };
+  const win = windowOf(note);
+  const peak = { v: 1, cpuStatus: 'observed', cpuPeak: 'critical', logicalCores: 8, memoryGiB: 4 };
+  const render = fields => formatNote(note, summarize([
+    ep(2, -60, { loadContext: peak, tailSkips: 2 }), ep(3, 25, fields),
+  ], win), { win, width: 0 });
+  const full = { diagnostics: { ui: { hidden: true }, loadContext: { ...peak, name: 'private' } },
+    durationMs: 10000, skips: 2, skipEvents: [{ tRelMs: 9000, n: 1 }, { tRelMs: 8999 }] };
+  assert.deepEqual(noteEvidence(full), { loadContext: peak, tailSkips: 1 });
+  assert.equal(render(full), render(noteEvidence(full)));
+  assert.match(render(full), /Episode 3 · System CPU pressure peak critical · 8 logical cores · 4 GiB reported\. System load may have contributed/);
+  assert.match(render(full), /Episode 3 · 1 of 2 skips in the final second/);
+  assert.doesNotMatch(render(full), /private/);
+  const stale = render({ loadContext: { ...peak, cpuStatus: 'stale', lagSamples: 3, lagLate: 3, lagMaxMs: 275 } });
+  assert.match(stale, /pressure unknown \(stale\).*3\/3 timers late/);
+  assert.match(render({}), /pressure unknown \(unreported\)/);
+  assert.doesNotMatch(stale + render({}), /critical|contributed|final second/);
+});
+
+test('only the selected episode supplies pointer and first camera submission timing', () => {
+  const note = { y: 2026, mo: 12, d: 11, h: 15, mi: 36, s: null, text: 'Feedback for Orbiflow. Slow drag.' };
+  const win = windowOf(note);
+  const render = fields => formatNote(note, summarize([
+    ep(2, -60, { dragInputs: ['touch'], dragSubmitMs: { touch: 778 } }), ep(3, 25, fields),
+  ], win), { win, width: 0 });
+  const trace = [{ op: 'drag', ptr: 'mouse', ms: 8, actualMs: 42, pointerId: 433456, x0: 0.12345 },
+    { op: 'pointer-motion', kind: 'drag', target: 'pattern', events: 0, ptr: 'pen', ms: 0, actualMs: 55 }];
+  const text = render({ trace });
+  assert.equal(text, render({ dragInputs: ['mouse', 'private'], dragSubmitMs: { mouse: 42, private: 999 },
+    dragDispatchMs: { mouse: 8 }, dragResponseOnlyMs: { pen: 55 }, dragResponseOnlyDispatchMs: { pen: 0 } }));
+  assert.match(text, /Episode 3 · Longest mouse drag response · 42 ms from the first move to submission \(8 ms to dispatch, 34 ms after dispatch\). Display time unknown/);
+  assert.match(text, /Episode 3 · pen response without new movement · 55 ms to submission \(0 ms recorded to dispatch, timing origin unknown/);
+  assert.doesNotMatch(text, /778 ms|private|433456|0\.12345|pen drag|touch drag/);
+  assert.match(render({ dragInputs: ['touch'] }), /touch drag · submission timing unknown/);
+  assert.doesNotMatch(render({ inputToShownMs: 50, firstFrameMs: 30 }), /submission|response without/);
 });
 
 test('what is written beside a note: his words, the views, the way back to his view, and nothing of the visitor', () => {

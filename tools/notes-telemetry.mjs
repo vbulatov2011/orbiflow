@@ -17,7 +17,7 @@
 //   --tz          the zone of the stamps (America/Los_Angeles)
 //
 // The notes go nowhere: the only thing sent is the stretch of time, to the collector. Notes close in time are asked
-// for together, because the collector's store limits its reads in a day; if it answers 500, stop and try later.
+// for together to limit bursts of reads on the paid plan. Stop on an error.
 // Exit 0 with entries (or none to make), 2 for a wrong call, 3 when the collector could not be read.
 
 import { execFileSync } from 'node:child_process';
@@ -25,7 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_API, DEFAULT_PAD_SEC, DEFAULT_TZ, clusters, devicesNamed, formatNote, isForPage, parseNotes,
-  queryUrl, summarize, toRead, windowOf,
+  noteEvidence, queryUrl, summarize, toRead, windowOf,
 } from './lib/notes-telemetry.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -144,6 +144,7 @@ if (opt.json) {
     ...(e.webkitBegunLate !== undefined ? { webkitBegunLate: e.webkitBegunLate } : {}),
     ...(e.maxStallMs !== undefined ? { maxStallMs: e.maxStallMs } : {}),
     ...(e.gpuMetrics?.gpuQueueMsMax > 0 ? { gpuQueueMsMax: e.gpuMetrics.gpuQueueMsMax } : {}),
+    ...noteEvidence(e),
     buildId: e.buildId, urlHash: e.urlHash,
   });
   console.log(JSON.stringify(out.map((o) => ({

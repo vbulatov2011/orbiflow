@@ -5,6 +5,8 @@ import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
 import { skipMeterReading, describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { readPlayBoundary } from '../../tools/jerk-daily/lib/play-boundary.mjs';
 import { readCutBands, describeCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
+import { tailSkipsOf } from '../../tools/jerk-daily/lib/hidden-tail.mjs';
+import { dragEvidence } from '../../tools/jerk-daily/lib/drag.mjs';
 import { describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
   IMAGE_FIELDS, imageCoverage,
@@ -262,7 +264,15 @@ export function computeRowMaxDelayMs(row) {
   ));
 }
 
+// One spare D1 column. Pass candidate traces and exit events as text so
+// malformed legacy JSON cannot fail the query. Neither array leaves the Worker.
 export const COMPACT_EPISODE_SELECT = `
+  json_array(
+    CASE WHEN instr(trace_json, '"drag"') THEN trace_json END,
+    CASE WHEN skips > 0 AND duration_ms > 0 AND
+      (reason IN ('hidden', 'pagehide') OR instr(diagnostics_json, '"hidden"'))
+      THEN skip_events_json END
+  ) AS compact_evidence_json,
   id, ts, received_at, episode_start_ts, duration_ms, session_id, device_id, device_name,
   host, origin, app, build_id, mark_face, pacer_div, draw_hz,
   reason, sig, kind, print, chart, mode, jets_look,
@@ -595,6 +605,12 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   }
 
   if (compact) {
+    const evidence = safeJsonParse(row.compact_evidence_json, null);
+    if (evidence?.[0]) Object.assign(base, dragEvidence({ trace: safeJsonParse(evidence[0], []) }));
+    if (evidence?.[1]) {
+      const tail = tailSkipsOf({ skipEvents: safeJsonParse(evidence[1], []) }, base.reason, uiState?.hidden, durationMs);
+      if (tail) base.tailSkips = tail;
+    }
     // Counts of retained pop records, separate from the full pop counter.
     if (row.pop_causes_json) base.popCauses = safeJsonParse(row.pop_causes_json, {});
     if (row.compact_diag_json) {
@@ -1102,7 +1118,8 @@ export function formatEpisodeMarkdown(ep) {
       for (const row of clockRows) {
         const c = row.clockTiming || {};
         const callback = c.callback === 'none' ? 'none observed' : c.callback ? `${c.callback} at +${c.betweenMs} ms` : 'unrecorded';
-        lines.push(`| +${row.tRelMs} | ${row.n ?? '-'} | ${row.clockMs} | ${c.tRelMs ?? '-'} | ${c.drawGapMs ?? '-'} | ${c.beatMs ?? '-'} | ${c.every ?? '-'} | ${callback} | ${c.prevWorkMs ?? '-'} | ${c.startLagMs ?? '-'} |`);
+        const start = Number.isFinite(row.tRelMs) ? '+' + row.tRelMs : 'unknown';
+        lines.push(`| ${start} | ${row.n ?? '-'} | ${row.clockMs} | ${c.tRelMs ?? '-'} | ${c.drawGapMs ?? '-'} | ${c.beatMs ?? '-'} | ${c.every ?? '-'} | ${callback} | ${c.prevWorkMs ?? '-'} | ${c.startLagMs ?? '-'} |`);
       }
     }
   }

@@ -372,8 +372,12 @@ function sanitizeSkipEvents(raw) {
   for (let i = 0; i < raw.length && out.length < 32; i++) {
     const ev = raw[i];
     if (!isPlainObject(ev)) continue;
+    // At the end of a short visit, a fabricated zero would be excluded
+    // as a tab switch. Keep the event and leave its time unknown.
+    const rawTime = ev.tRelMs ?? ev.t;
+    const time = typeof rawTime === 'string' && rawTime.trim() ? Number(rawTime) : rawTime;
     const entry = {
-      tRelMs: clampInt(ev.tRelMs ?? ev.t ?? 0, 0, 86400000, 0),
+      ...(Number.isFinite(time) && time >= 0 && time <= 86400000 && { tRelMs: Math.round(time) }),
       cause: sanitizeStr(ev.cause || ev.why || ev.kind || 'skip', 240) || 'skip',
       handedMs: round2(clampNum(ev.handedMs ?? ev.handoverMs ?? 0, 0, 60000, 0)),
       shownMs: round2(clampNum(ev.shownMs ?? ev.lateMs ?? 0, 0, 60000, 0)),
@@ -564,6 +568,9 @@ function sanitizeTrace(raw) {
       t: clampInt(step.t ?? 0, 0, 86400000, 0),
       dt: clampInt(step.dt ?? 0, 0, 600000, 0),
     };
+    if (step.cancelled === true && (op === 'drag' || (op === 'pointer-motion' && step.kind === 'drag'))) {
+      clean.cancelled = true;
+    }
     if (op === 'pointer-motion') {
       // A report boundary cut through this gesture. Preserve the observation
       // without coordinates, a pointer ID or fields that could imply a swipe.
@@ -594,7 +601,6 @@ function sanitizeTrace(raw) {
       if (contact) {
         clean.ptr = 'touch';
         if (step.touchSlot === 0 || step.touchSlot === 1) clean.touchSlot = step.touchSlot;
-        if (step.cancelled === true) clean.cancelled = true;
         if (typeof step.flick === 'boolean') clean.flick = !clean.cancelled && step.flick;
         for (const key of ['ms', 'actualMs']) {
           if (Number.isFinite(step[key]) && step[key] >= 0) clean[key] = round2(Math.min(step[key], 600000));
@@ -685,6 +691,7 @@ function sanitizeTrace(raw) {
     for (const boolKey of ['flick', 'ctrlKey', 'dearTripped', 'timedOut']) {
       if (step[boolKey] !== undefined) clean[boolKey] = !!step[boolKey];
     }
+    if (clean.cancelled && clean.flick) clean.flick = false;
     for (const strKey of ['ptr', 'target', 'cutId', 'param', 'value', 'note', 'label', 'kind', 'routed', 'bag', 'ink']) {
       if (step[strKey] !== undefined) {
         const sv = sanitizeStr(step[strKey], 64);

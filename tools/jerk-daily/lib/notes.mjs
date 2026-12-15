@@ -2464,6 +2464,7 @@ export function collectorShape(e, config) {
     vp: e.vp || '', gpu: e.gpu || '',
     sig: e.sig || '?', print: e.print || '?', chart: e.chart || '?', frames: Number(e.frames) || 0, skips: Number(e.skips) || 0,
     pops: Number(e.pops) || 0, ghostMax: Number(e.ghost) || 0, fidWorstGrade: e.fid || '', fidGrade: e.fidGrade || '',
+    ...NOTES_TELEMETRY?.noteEvidence?.(e),
     // Slowness / stall / onset / WebKit fields for upgraded formatNote()
     ...(Number.isFinite(e.fps) ? { fps: e.fps } : {}),
     ...(Number.isFinite(e.fpsMotion) ? { fpsMotion: e.fpsMotion } : {}),
