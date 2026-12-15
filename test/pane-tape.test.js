@@ -75,19 +75,19 @@ function spoilAt(text, re, to, times = 1) {
 const LET = (name) => `(?:last${name[0].toUpperCase()}${name.slice(1)}|drew\\.${name})`;
 
 // (the text of D.draw the list is of: the first sixteen hex digits of its SHA-256, tools/pane-tape.mjs textDigest)
-export const CHANGES_NOTHING_FOR = '6d1c044766cf61a9';
+export const CHANGES_NOTHING_FOR = '47885f3bc731cbe8';
 export const CHANGES_NOTHING = {
   "D.draw: || -> ?? #96": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #95": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
-  "D.draw: 0 -> (-1) #69": "prep2DPool takes level 0 for every lod under 0.25 and every tier under 1 (disc.js:157): -1 is level 0 as 0 is",
-  "D.draw: 0 -> (-1) #68": "prep2DPool takes level 0 for every lod under 0.25 and every tier under 1 (disc.js:157): -1 is level 0 as 0 is",
+  "D.draw: 0 -> (-1) #66": "prep2DPool takes level 0 for every lod under 0.25 and every tier under 1 (disc.js:160): -1 is level 0 as 0 is",
+  "D.draw: 0 -> (-1) #65": "prep2DPool takes level 0 for every lod under 0.25 and every tier under 1 (disc.js:160): -1 is level 0 as 0 is",
   "D.draw: 2 -> 3 #5": "the picture is hundreds of pixels wide and high: Math.max with 1, 2 or 3 never takes the floor",
   "D.draw: 2 -> 1 #5": "the picture is hundreds of pixels wide and high: Math.max with 1, 2 or 3 never takes the floor",
   "D.draw: 2 -> 3 #4": "the picture is hundreds of pixels wide and high: Math.max with 1, 2 or 3 never takes the floor",
   "D.draw: 2 -> 1 #4": "the picture is hundreds of pixels wide and high: Math.max with 1, 2 or 3 never takes the floor",
   "D.draw: >= -> > #7": "differs only at a travel of exactly 1.5 px, which no frame of the tape has (its motions stand 0.05 px on either side of it): a tie at the onset",
   "D.draw: >= -> > #6": "differs only at a travel of exactly 1.5 px, which no frame of the tape has (its motions stand 0.05 px on either side of it): a tie at the onset",
-  "D.draw: 0 -> (-1) #65": "a motion with no exposure (open 0) travels 0 px, so the 1.5 px onset is never passed either way",
+  "D.draw: 0 -> (-1) #64": "a motion with no exposure (open 0) travels 0 px, so the 1.5 px onset is never passed either way",
   "D.draw: > -> >= #25": "a motion with no exposure (open 0) travels 0 px, so the 1.5 px onset is never passed either way",
   "D.draw: '' -> '~' #7": "no rim key is '~' or '': the next draw's key differs from either, and a key is only ever compared with one made the same way",
   "D.draw: 1 -> 2 #9": "the plane's rim is kept only when GL drew (usedGL), which the pane never tries with the pane over it (`!over`): `over ? 1 : 0` is always 0 there",
@@ -98,11 +98,11 @@ export const CHANGES_NOTHING = {
   "D.draw: || -> ?? #89": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #88": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: > -> >= #20": "a tie changes no maximum: > and >= keep the same largest radius",
-  "D.draw: 0 -> 1 #55": "NOT TOLD: differs where a feature has one copy in the half-plane (byF[f][1] is undefined: reading its port throws) or copies of two kinds: in the tape each feature with a copy there has more than one, none with a port; the page's scenes (page-scene.js) have cones with ports. P1 step 2's twin is its proof, over scenes made as page-scene.js makes them",
+  "D.draw: 0 -> 1 #54": "NOT TOLD: differs where a feature has one copy in the half-plane (byF[f][1] is undefined: reading its port throws) or copies of two kinds: in the tape each feature with a copy there has more than one, none with a port; the page's scenes (page-scene.js) have cones with ports. P1 step 2's twin is its proof, over scenes made as page-scene.js makes them",
   "D.draw: && -> || #173": "NOT TOLD: differs for a feature with no copy in the half-plane, sampled by a rim nearer than its strands reach (rP < rO): in the tape such a feature has no sample (pattern.js's scenes have no rims), so rP = rO + 1 and the two agree; on the page a rim (page-scene.js) can make them differ. P1 step 2's twin is its proof, over scenes made as page-scene.js makes them",
   "D.draw: > -> >= #19": "a tie changes no maximum: > and >= keep the same largest radius",
   "D.draw: > -> >= #18": "a tie changes no maximum: > and >= keep the same largest radius",
-  "D.draw: 0 -> (-1) #54": "a comma of size 0 (or more than -1) raises neither radius: `if (cs > rP)` holds for no size at or under the radii already found",
+  "D.draw: 0 -> (-1) #53": "a comma of size 0 (or more than -1) raises neither radius: `if (cs > rP)` holds for no size at or under the radii already found",
   "D.draw: > -> >= #17": "a comma of size 0 (or more than -1) raises neither radius: `if (cs > rP)` holds for no size at or under the radii already found",
   "D.draw: && -> || #172": "the page always hands commas (EMPTY_COMMAS at least) with a list of sizes: where the test now passes for a feature with no size, its size is undefined or 0 and raises neither radius",
   "D.draw: && -> || #171": "the page always hands commas (EMPTY_COMMAS at least) with a list of sizes: where the test now passes for a feature with no size, its size is undefined or 0 and raises neither radius",
@@ -112,15 +112,15 @@ export const CHANGES_NOTHING = {
   "D.draw: > -> >= #16": "a tie changes no maximum: > and >= keep the same largest radius",
   "D.draw: > -> >= #15": "a tie changes no maximum: > and >= keep the same largest radius",
   "D.draw: < -> <= #4": "a strand or a point past the last is undefined and skipped (`if (!poly || !poly.length) continue`, `if (!q) continue`)",
-  "D.draw: 0 -> 1 #53": "NOT TOLD: differs only where a strand's first point lies farther out than all its others, from the origin or from the copy the feature is sampled by; in the collars and scenes of the tape no first point does. P1 step 2's twin is its proof, over scenes made as page-scene.js makes them",
-  "D.draw: 0 -> (-1) #53": "an index of -1 reads nothing: the strand, the point or the rim is undefined there and skipped, and Float64Array keeps no entry at -1",
-  "D.draw: > -> >= #14": "ribF is never read: seam f computes it and hands nothing of it on (disc.js:894, :908): seen, left as it is",
-  "D.draw: > -> < #14": "ribF is never read: seam f computes it and hands nothing of it on (disc.js:894, :908): seen, left as it is",
-  "D.draw: if turned round #64": "ribF is never read: seam f computes it and hands nothing of it on (disc.js:894, :908): seen, left as it is",
+  "D.draw: 0 -> 1 #52": "NOT TOLD: differs only where a strand's first point lies farther out than all its others, from the origin or from the copy the feature is sampled by; in the collars and scenes of the tape no first point does. P1 step 2's twin is its proof, over scenes made as page-scene.js makes them",
+  "D.draw: 0 -> (-1) #52": "an index of -1 reads nothing: the strand, the point or the rim is undefined there and skipped, and Float64Array keeps no entry at -1",
+  "D.draw: > -> >= #14": "ribF is never read: seam f computes it and hands nothing of it on (disc.js:898, :912): seen, left as it is",
+  "D.draw: > -> < #14": "ribF is never read: seam f computes it and hands nothing of it on (disc.js:898, :912): seen, left as it is",
+  "D.draw: if turned round #64": "ribF is never read: seam f computes it and hands nothing of it on (disc.js:898, :912): seen, left as it is",
   "D.draw: || -> ?? #87": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> && #105": "no strand of a collar is null or empty, so the test is false either way and the loop goes on as before",
   "D.draw: < -> <= #3": "a strand or a point past the last is undefined and skipped (`if (!poly || !poly.length) continue`, `if (!q) continue`)",
-  "D.draw: 0 -> (-1) #52": "an index of -1 reads nothing: the strand, the point or the rim is undefined there and skipped, and Float64Array keeps no entry at -1",
+  "D.draw: 0 -> (-1) #51": "an index of -1 reads nothing: the strand, the point or the rim is undefined there and skipped, and Float64Array keeps no entry at -1",
   "D.draw: 1 -> 0 #6": "acosh is taken of Math.max(1, ...): a start or a floor of 0 for the largest z or chord is lifted to 1, as every point of the hyperboloid has z >= 1 and every chord >= 1",
   "D.draw: 1 -> 0 #5": "acosh is taken of Math.max(1, ...): a start or a floor of 0 for the largest z or chord is lifted to 1, as every point of the hyperboloid has z >= 1 and every chord >= 1",
   "D.draw: === -> !== #44": "NOT TOLD: seam f samples a feature with no cone in the half-plane by its rim (sc.rims): pattern.js's hyperbolic scenes, which the tape hands the pane, have none; the page's own (page-scene.js buildSceneForCurrent) makes rims from the scene's edges (f* and the surfaces with funnels or boundaries). P1 step 2's twin is its proof, over scenes made as page-scene.js makes them",
@@ -128,12 +128,12 @@ export const CHANGES_NOTHING = {
   "D.draw: if turned round #61": "NOT TOLD: seam f samples a feature with no cone in the half-plane by its rim (sc.rims): pattern.js's hyperbolic scenes, which the tape hands the pane, have none; the page's own (page-scene.js buildSceneForCurrent) makes rims from the scene's edges (f* and the surfaces with funnels or boundaries). P1 step 2's twin is its proof, over scenes made as page-scene.js makes them",
   "D.draw: < -> > #2": "NOT TOLD: seam f samples a feature with no cone in the half-plane by its rim (sc.rims): pattern.js's hyperbolic scenes, which the tape hands the pane, have none; the page's own (page-scene.js buildSceneForCurrent) makes rims from the scene's edges (f* and the surfaces with funnels or boundaries). P1 step 2's twin is its proof, over scenes made as page-scene.js makes them",
   "D.draw: < -> <= #2": "NOT TOLD: seam f samples a feature with no cone in the half-plane by its rim (sc.rims): pattern.js's hyperbolic scenes, which the tape hands the pane, have none; the page's own (page-scene.js buildSceneForCurrent) makes rims from the scene's edges (f* and the surfaces with funnels or boundaries). P1 step 2's twin is its proof, over scenes made as page-scene.js makes them",
-  "D.draw: 0 -> 1 #51": "NOT TOLD: seam f samples a feature with no cone in the half-plane by its rim (sc.rims): pattern.js's hyperbolic scenes, which the tape hands the pane, have none; the page's own (page-scene.js buildSceneForCurrent) makes rims from the scene's edges (f* and the surfaces with funnels or boundaries). P1 step 2's twin is its proof, over scenes made as page-scene.js makes them",
-  "D.draw: 0 -> (-1) #51": "an index of -1 reads nothing: the strand, the point or the rim is undefined there and skipped, and Float64Array keeps no entry at -1",
+  "D.draw: 0 -> 1 #50": "NOT TOLD: seam f samples a feature with no cone in the half-plane by its rim (sc.rims): pattern.js's hyperbolic scenes, which the tape hands the pane, have none; the page's own (page-scene.js buildSceneForCurrent) makes rims from the scene's edges (f* and the surfaces with funnels or boundaries). P1 step 2's twin is its proof, over scenes made as page-scene.js makes them",
+  "D.draw: 0 -> (-1) #50": "an index of -1 reads nothing: the strand, the point or the rim is undefined there and skipped, and Float64Array keeps no entry at -1",
   "D.draw: ! dropped #148": "NOT TOLD: seam f samples a feature with no cone in the half-plane by its rim (sc.rims): pattern.js's hyperbolic scenes, which the tape hands the pane, have none; the page's own (page-scene.js buildSceneForCurrent) makes rims from the scene's edges (f* and the surfaces with funnels or boundaries). P1 step 2's twin is its proof, over scenes made as page-scene.js makes them",
   "D.draw: && -> || #163": "byF[f] is always a list: a feature with no copy gives undefined in the place of null, which every later test takes alike",
   "D.draw: < -> <= #1": "a feature past the last (f = n) adds nothing: its strands, cones and commas are undefined, its radius 0, and coneR and originR (Float64Array(n)) keep no entry at n",
-  "D.draw: 0 -> (-1) #47": "an index of -1 reads nothing: the strand, the point or the rim is undefined there and skipped, and Float64Array keeps no entry at -1",
+  "D.draw: 0 -> (-1) #46": "an index of -1 reads nothing: the strand, the point or the rim is undefined there and skipped, and Float64Array keeps no entry at -1",
   "D.draw: || -> ?? #86": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: && -> || #150": "where GL drew by the folding pass lastDomainInfo is set and the right side is not read; where chain-gl drew, chainGL is there",
   "D.draw: || -> ?? #82": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
@@ -145,12 +145,12 @@ export const CHANGES_NOTHING = {
   "D.draw: || -> ?? #76": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: >= -> > #5": "differs only at a travel of exactly 1.5 px, which no frame of the tape has (its motions stand 0.05 px on either side of it): a tie at the onset",
   "D.draw: >= -> > #4": "differs only at a travel of exactly 1.5 px, which no frame of the tape has (its motions stand 0.05 px on either side of it): a tie at the onset",
-  "D.draw: 1.5 -> 1.4 #2": "withZoomStep gives a zoom's travel only when it is 1.5 px or more (disc.js:484): it is never between 1.4 and 1.5",
+  "D.draw: 1.5 -> 1.4 #2": "withZoomStep gives a zoom's travel only when it is 1.5 px or more (disc.js:491): it is never between 1.4 and 1.5",
   "D.draw: >= -> > #3": "differs only at a zoom step of exactly 1.5 px (withZoomStep gives none under it), which no frame of the tape has: a tie at the onset",
-  "D.draw: 0 -> 1 #40": "withZoomStep gives a zoom's travel only when it is 1.5 px or more: where there is none, 1 or -1 is under the onset as 0 is",
-  "D.draw: 0 -> (-1) #40": "withZoomStep gives a zoom's travel only when it is 1.5 px or more: where there is none, 1 or -1 is under the onset as 0 is",
+  "D.draw: 0 -> 1 #39": "withZoomStep gives a zoom's travel only when it is 1.5 px or more: where there is none, 1 or -1 is under the onset as 0 is",
+  "D.draw: 0 -> (-1) #39": "withZoomStep gives a zoom's travel only when it is 1.5 px or more: where there is none, 1 or -1 is under the onset as 0 is",
   "D.draw: || -> ?? #69": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
-  "D.draw: 0 -> (-1) #39": "a motion with no exposure (open 0) travels 0 px, so the 1.5 px onset is never passed either way",
+  "D.draw: 0 -> (-1) #38": "a motion with no exposure (open 0) travels 0 px, so the 1.5 px onset is never passed either way",
   "D.draw: > -> >= #8": "a motion with no exposure (open 0) travels 0 px, so the 1.5 px onset is never passed either way",
   "D.draw: || -> ?? #64": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #63": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
@@ -160,24 +160,24 @@ export const CHANGES_NOTHING = {
   "D.draw: || -> ?? #59": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #58": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #57": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
-  "D.draw: false -> true #25": "the 2D painter reads glWeave and glCommas only beside usedGL (disc-paint-2d.js:478, :582), and they keep their first value only where GL drew nothing (usedGL false) or the folding pass drew, which takes no weave and sets glCommas itself",
-  "D.draw: false -> true #24": "the 2D painter reads glWeave and glCommas only beside usedGL (disc-paint-2d.js:478, :582), and they keep their first value only where GL drew nothing (usedGL false) or the folding pass drew, which takes no weave and sets glCommas itself",
-  "D.draw: 0 -> (-1) #33": "prep2DPool takes level 0 for every lod under 0.25 and every tier under 1 (disc.js:157): -1 is level 0 as 0 is",
-  "D.draw: 0 -> (-1) #32": "prep2DPool takes level 0 for every lod under 0.25 and every tier under 1 (disc.js:157): -1 is level 0 as 0 is",
+  "D.draw: false -> true #19": "the 2D painter reads glWeave and glCommas only beside usedGL (disc-paint-2d.js:482, :586), and they keep their first value only where GL drew nothing (usedGL false) or the folding pass drew, which takes no weave and sets glCommas itself",
+  "D.draw: false -> true #18": "the 2D painter reads glWeave and glCommas only beside usedGL (disc-paint-2d.js:482, :586), and they keep their first value only where GL drew nothing (usedGL false) or the folding pass drew, which takes no weave and sets glCommas itself",
+  "D.draw: 0 -> (-1) #32": "prep2DPool takes level 0 for every lod under 0.25 and every tier under 1 (disc.js:160): -1 is level 0 as 0 is",
+  "D.draw: 0 -> (-1) #31": "prep2DPool takes level 0 for every lod under 0.25 and every tier under 1 (disc.js:160): -1 is level 0 as 0 is",
   "D.draw: >= -> > #2": "differs only at a travel of exactly 1.5 px, which no frame of the tape has (its motions stand 0.05 px on either side of it): a tie at the onset",
-  "D.draw: 0 -> 1 #31": "the ring's travel is 0 where it cannot blur; 1 or -1 there is under the 1.5 px onset too",
-  "D.draw: 0 -> (-1) #31": "the ring's travel is 0 where it cannot blur; 1 or -1 there is under the 1.5 px onset too",
-  "D.draw: 0 -> (-1) #30": "a motion with no exposure (open 0) travels 0 px, so the 1.5 px onset is never passed either way",
+  "D.draw: 0 -> 1 #30": "the ring's travel is 0 where it cannot blur; 1 or -1 there is under the 1.5 px onset too",
+  "D.draw: 0 -> (-1) #30": "the ring's travel is 0 where it cannot blur; 1 or -1 there is under the 1.5 px onset too",
+  "D.draw: 0 -> (-1) #29": "a motion with no exposure (open 0) travels 0 px, so the 1.5 px onset is never passed either way",
   "D.draw: > -> >= #7": "a motion with no exposure (open 0) travels 0 px, so the 1.5 px onset is never passed either way",
-  "D.draw: 1.0 -> 1.1 #6": "patScale is read only after the ring's shutter sets it from the pool (disc.js:757): its first value is never read",
-  "D.draw: 1.0 -> 0.9 #6": "patScale is read only after the ring's shutter sets it from the pool (disc.js:757): its first value is never read",
+  "D.draw: 1.0 -> 1.1 #6": "patScale is read only after the ring's shutter sets it from the pool (disc.js:764): its first value is never read",
+  "D.draw: 1.0 -> 0.9 #6": "patScale is read only after the ring's shutter sets it from the pool (disc.js:764): its first value is never read",
   "D.draw: '' -> '~' #6": "no rim key is '~' or '': the next draw's key differs from either, and a key is only ever compared with one made the same way",
   "D.draw: '' -> '~' #5": "no rim key is '~' or '': the next draw's key differs from either, and a key is only ever compared with one made the same way",
-  "D.draw: false -> true #17": "the folded flat chart drops the sharp anchor (disc.js:714), so canReprojectGL is false either way, and the page reprojects only the hyperbolic plane",
+  "D.draw: false -> true #11": "the folded flat chart drops the sharp anchor (disc.js:724), so canReprojectGL is false either way, and the page reprojects only the hyperbolic plane",
   "D.draw: && -> || #78": "the page always hands commas (EMPTY_COMMAS at least), so o.commas is there and the polys are read the same; a draw with none at all on a folded flat chart would throw",
   "D.draw: && -> || #64": "on the page the folding pass exists only beside chain-gl (ensureDomainGLPass makes it from chain-gl's context; D.setDomainGLPass has no caller): chainGL is never null where the folded chart is drawn",
   "D.draw: && -> || #63": "on the page the folding pass exists only beside chain-gl (ensureDomainGLPass makes it from chain-gl's context; D.setDomainGLPass has no caller): chainGL is never null where the folded chart is drawn",
-  "D.draw: true -> false #4": "both ways on from here return before drewProjGL is read (disc.js:736, :742)",
+  "D.draw: true -> false #1": "both ways on from here return before drewProjGL is read (disc.js:743, :749)",
   "D.draw: || -> ?? #50": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #49": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #48": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
@@ -186,7 +186,7 @@ export const CHANGES_NOTHING = {
   "D.draw: || -> ?? #45": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #44": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #43": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
-  "D.draw: 0 -> (-1) #18": "euclid-draw.js reads the level gap only where it is more than 0 (`levelGap > 0`, :1003): -1 is no gap, as 0 is",
+  "D.draw: 0 -> (-1) #18": "euclid-draw.js reads the level gap only where it is more than 0 (`levelGap > 0`, :1002): -1 is no gap, as 0 is",
   "D.draw: || -> ?? #41": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #40": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #39": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
@@ -211,7 +211,7 @@ export const CHANGES_NOTHING = {
   "D.draw: || -> ?? #23": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #22": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #21": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
-  "D.draw: && -> || #42": "the colours are empty only in the Fluid's bare draw (page-loop.js:577-585), whose names and collar are empty too: n is 0 either way",
+  "D.draw: && -> || #42": "the colours are empty only in the Fluid's bare draw (page-loop.js:585-593), whose names and collar are empty too: n is 0 either way",
   "D.draw: '' -> '~' #4": "no rim key is '~' or '': the next draw's key differs from either, and a key is only ever compared with one made the same way",
   "D.draw: '' -> '~' #2": "no rim key is '~' or '': the next draw's key differs from either, and a key is only ever compared with one made the same way",
   "D.draw: 'globe' -> 'globe~' #1": "the sphere's painter does not read G for the globe (disc-paint-sphere.js computeSphereGLMarkStats projects the globe by its view): G or none, the same marks",
@@ -253,12 +253,10 @@ export const CHANGES_NOTHING = {
   "D.draw: || -> ?? #4": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #5": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: 'S' -> 'S~' #1": "activeChartKey only names the chart for withZoomStep, which never gives a sphere a step (zoomShuts is false) and also compares the frame's model, never one of another kind",
-  "D.draw: && -> || #10": "a zoom's step is read only on the plane (effMotion, disc.js:796, :834-837): a projected chart, the sphere and the bad orbifold never read it, and withZoomStep keeps the frame alike either way",
+  "D.draw: && -> || #10": "a zoom's step is read only on the plane (effMotion, disc.js:803, :839-842): a projected chart, the sphere and the bad orbifold never read it, and withZoomStep keeps the frame alike either way",
   "D.draw: || -> ?? #8": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #9": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
-  "D.draw: false -> true #4": "the bad orbifold and the sphere read no tags, and set them again at every draw; the next draw of another kind follows a load, which sets the names afresh (D.resetNames)",
   "D.draw: '' -> '~' #1": "no rim key is '~' or '': the next draw's key differs from either, and a key is only ever compared with one made the same way",
-  "D.draw: false -> true #7": "the bad orbifold and the sphere read no tags, and set them again at every draw; the next draw of another kind follows a load, which sets the names afresh (D.resetNames)",
   "D.draw: && -> || #11": "the sphere's draws always hand sphereView (m.st.view): the fallbacks are never taken",
   "D.draw: || -> && #11": "the sphere's draws always hand sphereView (m.st.view): the fallbacks are never taken",
   "D.draw: 1 -> 0 #2": "the sphere's draws always hand sphereView (m.st.view): the fallbacks are never taken",
@@ -569,8 +567,9 @@ test('the Clocks\' block is cut from this tree\'s page.js, and D.draw is found w
   assert.doesNotThrow(() => new Function('disc', 'clocksView', 'clocksSync', '$', block));
   // (D.draw's braces, whatever its length: P1 step 1 cuts it from 560 lines to under 80, its worlds moved into
   // functions of their own; its length and its count of spoilings are asserted only for the text CHANGES_NOTHING is
-  // of, 791c7f8's, which has 1,338. Until the third look of Mon 14 Dec 2026 (R3-M2) this test asserted more than 100
-  // lines and 500 spoilings, and failed on the very tree it is to prove)
+  // of, aa7e4bf's, which has 1,320 (791c7f8's had 1,338: the take-out lane disc-painters moved lines out of D.draw).
+  // Until the third look of Mon 14 Dec 2026 (R3-M2) this test asserted more than 100 lines and 500 spoilings, and
+  // failed on the very tree it is to prove)
   const span = drawSpanOf(DISC);
   assert.ok(span.last > span.first, `D.draw at ${span.first}-${span.last}`);
   assert.match(DISC.slice(span.from, span.to), /^ {2}D\.draw = \(o\) => \{[\s\S]*\n {2}\};$/);
@@ -578,7 +577,7 @@ test('the Clocks\' block is cut from this tree\'s page.js, and D.draw is found w
   assert.ok(s.length > 0, 'no spoiling of D.draw');
   assert.ok(s.every((x) => x.from >= span.from && x.to <= span.to && /^D\.draw: .+ #\d+$/.test(x.id)));
   assert.equal(new Set(s.map((x) => x.id)).size, s.length, 'ids are unique');
-  if (textDigest(DISC.slice(span.from, span.to)) === CHANGES_NOTHING_FOR) assert.equal(s.length, 1338, 'the spoilings of the text CHANGES_NOTHING is of');
+  if (textDigest(DISC.slice(span.from, span.to)) === CHANGES_NOTHING_FOR) assert.equal(s.length, 1320, 'the spoilings of the text CHANGES_NOTHING is of');
 });
 
 // A script of the test's own for page.js's block around the pane (spec-painters.md, risk 6: "the Clocks' calls
