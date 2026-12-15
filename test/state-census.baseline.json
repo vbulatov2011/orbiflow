@@ -1,0 +1,1541 @@
+{
+ "about": "The census of the page's state (tools/state-census.mjs; spec-state §1): what may only fall in the refactor's own lanes. bags: each bag page.js hands a part, by its call (a second bag of one call is #2), with the keys it hands by name (page, the record itself, not counted in a bag of the ten page parts; handed to any other bag it is a key like any other), how many, and its getters and setters of a field with the field each gets or sets (of). writers: each field's files that write it (page.js outside its bags and its façade, the receiver of a setter or of a closure that writes it, any file of src/ that writes page.<rec>.<field>). unseen: the forms through which a file could write a field the census cannot name. totals: the sums of the bags. Held only where the tree's tests are asked for (ORBIFLOW_STATE_TREE=1), so never in a feature's run: a state lane absorbs what features added as its first commit (--init, its rise named with the commits that brought it), and in its own work only lowers it (--tighten).",
+ "bags": {
+  "createStage3": {
+   "file": "gl3.js",
+   "handed": 10,
+   "getters": 1,
+   "setters": 0,
+   "keys": [
+    "isWheelZoomKey",
+    "loop",
+    "onChange",
+    "onFrame",
+    "onIdle",
+    "onStill",
+    "onTap",
+    "pacer",
+    "perf",
+    "sideKeysShift"
+   ],
+   "of": {
+    "isWheelZoomKey": "get zKeyHeld"
+   }
+  },
+  "createFluidLoop": {
+   "file": "fluid-loop.js",
+   "handed": 27,
+   "getters": 5,
+   "setters": 0,
+   "keys": [
+    "canvas",
+    "choose",
+    "fluidBarEl",
+    "fluidBtns",
+    "getCellScale",
+    "getChartKind",
+    "getDisc",
+    "getLpPanY",
+    "getModel",
+    "getMotionShutter",
+    "getPrintKind",
+    "getProgramme",
+    "getRiemannView",
+    "getTier",
+    "getUhpAngle",
+    "hitAt",
+    "isDark",
+    "isDecomposing",
+    "isPrintPaused",
+    "isShown2",
+    "onJetsLook",
+    "onPaneOff",
+    "onSetPrint",
+    "perf",
+    "promote",
+    "request",
+    "stage2"
+   ],
+   "of": {
+    "getLpPanY": "get lpPanY",
+    "getModel": "get m",
+    "getRiemannView": "get riemannView",
+    "getUhpAngle": "get uhpAngle",
+    "isDecomposing": "get decomposing"
+   }
+  },
+  "createDisc": {
+   "file": "disc.js",
+   "handed": 12,
+   "getters": 1,
+   "setters": 0,
+   "keys": [
+    "isPainting",
+    "isWheelZoomKey",
+    "onMotion",
+    "onPaintEnd",
+    "onPaintMove",
+    "onPaintStart",
+    "onPan",
+    "onPanEnd",
+    "onReset",
+    "onTap",
+    "onTurn",
+    "onZoom"
+   ],
+   "of": {
+    "isWheelZoomKey": "get zKeyHeld"
+   }
+  },
+  "createPaneBridge": {
+   "file": "page-pane.js",
+   "handed": 15,
+   "getters": 3,
+   "setters": 0,
+   "keys": [
+    "canvas",
+    "ensureCommas",
+    "finishGlSync",
+    "getDisc",
+    "getFeats",
+    "getLastFrameBlurred",
+    "getModel",
+    "getPatZoom",
+    "getPrint",
+    "getTimes",
+    "marksOn",
+    "perf",
+    "requestPaneBuild",
+    "spanPanePush",
+    "stage2"
+   ],
+   "of": {
+    "getFeats": "get feats",
+    "getModel": "get m",
+    "getPatZoom": "get patZoom"
+   }
+  },
+  "createPageFidelity": {
+   "file": "page-fidelity.js",
+   "handed": 52,
+   "getters": 11,
+   "setters": 1,
+   "keys": [
+    "activeChart",
+    "c2El",
+    "c3El",
+    "decSlideSettleFrames",
+    "fitMain",
+    "fluidy",
+    "fpsBtn",
+    "fpsCanvas",
+    "fpsHideBtn",
+    "getChainGl",
+    "getClocksView",
+    "getDisc",
+    "getFluid",
+    "getFluidInitStats",
+    "getFrameDrawCount",
+    "getFstate",
+    "getGlide",
+    "getLastFrameBlurred",
+    "getLastWheelAt",
+    "getLodGov",
+    "getLpPanY",
+    "getModel",
+    "getMotionPacer",
+    "getPane",
+    "getPaneBridge",
+    "getPatZoom",
+    "getPendingSlide",
+    "getPlayCtrl",
+    "getPrint",
+    "getRiemannView",
+    "getSlideSettleFrames",
+    "getSlideUntil",
+    "getStage",
+    "getTimes",
+    "getUhpAngle",
+    "getUnfView",
+    "getZipView",
+    "isDark",
+    "isDrawPainting",
+    "isGuestOpaque3",
+    "isInTick",
+    "isRosette",
+    "isShown2",
+    "isShown3",
+    "markDirty3",
+    "onKnobsRefresh",
+    "onTierInvalidate",
+    "p2El",
+    "request",
+    "rootEl",
+    "unfcEl",
+    "zipcEl"
+   ],
+   "of": {
+    "getGlide": "get glide",
+    "getLastWheelAt": "get lastWheelAt",
+    "getLpPanY": "get lpPanY",
+    "getModel": "get m",
+    "getPatZoom": "get patZoom",
+    "getPendingSlide": "get pendingSlide",
+    "getRiemannView": "get riemannView",
+    "getSlideUntil": "get slideUntil",
+    "getUhpAngle": "get uhpAngle",
+    "isGuestOpaque3": "get guestOpaque3",
+    "isInTick": "get inTick",
+    "onKnobsRefresh": "set knobsSnap"
+   }
+  },
+  "createViewsUI": {
+   "file": "page-views.js",
+   "handed": 20,
+   "getters": 2,
+   "setters": 0,
+   "keys": [
+    "activeEuclidChart",
+    "barEl",
+    "chartBtn",
+    "closePrintMenu",
+    "getC2El",
+    "getChartKind",
+    "getModel",
+    "getSphereChart",
+    "getTabPatternEl",
+    "getWorkEl",
+    "hostFoot",
+    "onViewsNoteChange",
+    "setChart",
+    "stage2",
+    "still",
+    "viewsHeadEl",
+    "viewsKey",
+    "viewsNote",
+    "viewsNowName",
+    "viewsRowsEl"
+   ],
+   "of": {
+    "getChartKind": "get chartKind",
+    "getModel": "get m"
+   }
+  },
+  "createFunnelAim": {
+   "file": "page-views.js",
+   "handed": 5,
+   "getters": 3,
+   "setters": 0,
+   "keys": [
+    "getChartKind",
+    "getModel",
+    "getUhpAngle",
+    "moveStep",
+    "weaveOpts"
+   ],
+   "of": {
+    "getChartKind": "get chartKind",
+    "getModel": "get m",
+    "getUhpAngle": "get uhpAngle"
+   }
+  },
+  "createGuestKinds": {
+   "file": "page-guest-kinds.js",
+   "handed": 9,
+   "getters": 0,
+   "setters": 0,
+   "keys": [
+    "can",
+    "changed",
+    "close",
+    "isOpen",
+    "key",
+    "open",
+    "record",
+    "swaps",
+    "why"
+   ],
+   "of": {}
+  },
+  "createSurfaceViews": {
+   "file": "page-surface-views.js",
+   "handed": 11,
+   "getters": 1,
+   "setters": 0,
+   "keys": [
+    "board",
+    "changed",
+    "closeOthers",
+    "figureOnly",
+    "getModel",
+    "isDark",
+    "key",
+    "record",
+    "redraw",
+    "stage",
+    "swapped"
+   ],
+   "of": {
+    "getModel": "get m"
+   }
+  },
+  "createZipView": {
+   "file": "zipview.js",
+   "handed": 16,
+   "getters": 0,
+   "setters": 0,
+   "keys": [
+    "bar",
+    "canvas",
+    "cap",
+    "count",
+    "host",
+    "key",
+    "labels",
+    "nav",
+    "next",
+    "nextDot",
+    "range",
+    "root",
+    "scrub",
+    "stageEl",
+    "ticks",
+    "under"
+   ],
+   "of": {}
+  },
+  "createZipView#2": {
+   "file": "zipview.js",
+   "handed": 5,
+   "getters": 0,
+   "setters": 0,
+   "keys": [
+    "isDark",
+    "onChange",
+    "onFrame",
+    "onIdle",
+    "onStill"
+   ],
+   "of": {}
+  },
+  "createUnfoldView": {
+   "file": "unfoldview.js",
+   "handed": 15,
+   "getters": 0,
+   "setters": 0,
+   "keys": [
+    "bar",
+    "canvas",
+    "cap",
+    "fold",
+    "help",
+    "host",
+    "key",
+    "labels",
+    "nav",
+    "next",
+    "pop",
+    "range",
+    "root",
+    "scrub",
+    "under"
+   ],
+   "of": {}
+  },
+  "createUnfoldView#2": {
+   "file": "unfoldview.js",
+   "handed": 6,
+   "getters": 0,
+   "setters": 0,
+   "keys": [
+    "host",
+    "isDark",
+    "onChange",
+    "onFrame",
+    "onIdle",
+    "onStill"
+   ],
+   "of": {}
+  },
+  "createPlayController": {
+   "file": "play-controller.js",
+   "handed": 44,
+   "getters": 7,
+   "setters": 0,
+   "keys": [
+    "activeEuclidChart",
+    "address",
+    "clearGlide",
+    "deferPlay",
+    "fenceFlat",
+    "finishMoves",
+    "fluidMarkDirty",
+    "getChartKind",
+    "getDisc",
+    "getGoBtn",
+    "getGone",
+    "getModel",
+    "getPaneState",
+    "getSkipLog",
+    "getSlideUntil",
+    "getSphereChart",
+    "getUhpAngle",
+    "getWeave",
+    "getWeaveOpts",
+    "isAnimatedPrint",
+    "isCovered",
+    "isDecomposing",
+    "isFluidy",
+    "isFrieze",
+    "isInTick",
+    "isRosette",
+    "isShown2",
+    "isStill",
+    "looseWeave",
+    "markDirty2",
+    "movePattern",
+    "moveStep",
+    "onPlayDirFlip",
+    "onPrintPause",
+    "orderAt",
+    "panePush",
+    "playable",
+    "refreshPreview",
+    "request",
+    "resetGone",
+    "resetHome",
+    "settleAll",
+    "turnPattern",
+    "unslide"
+   ],
+   "of": {
+    "getChartKind": "get chartKind",
+    "getGone": "get gone",
+    "getModel": "get m",
+    "getSlideUntil": "get slideUntil",
+    "getUhpAngle": "get uhpAngle",
+    "isDecomposing": "get decomposing",
+    "isInTick": "get inTick"
+   }
+  },
+  "createSceneHelper": {
+   "file": "page-scene.js",
+   "handed": 39,
+   "getters": 12,
+   "setters": 0,
+   "keys": [
+    "activeEuclidChart",
+    "both",
+    "ensureCommas",
+    "ensureGeoFresh",
+    "figureTheta",
+    "figured",
+    "fluidHasStructuralOverlay",
+    "fluidy",
+    "getActive",
+    "getChartKind",
+    "getCollar",
+    "getDisc",
+    "getFeatAt",
+    "getFeats",
+    "getFluid",
+    "getGovernor",
+    "getLodGov",
+    "getMainTab",
+    "getModel",
+    "getMoves",
+    "getPatZoom",
+    "getPrint",
+    "getProtoStats",
+    "getPv",
+    "getSel",
+    "getTimes",
+    "getUhpAngle",
+    "isFrieze",
+    "isInLodStill",
+    "isPaneOn",
+    "isRosette",
+    "layCorners",
+    "markDirty2AndRequest",
+    "marksOn",
+    "say",
+    "setSceneState",
+    "strandy",
+    "styleOf",
+    "woven"
+   ],
+   "of": {
+    "getActive": "get active",
+    "getChartKind": "get chartKind",
+    "getCollar": "get collar",
+    "getFeatAt": "get featAt",
+    "getFeats": "get feats",
+    "getMainTab": "get mainTab",
+    "getModel": "get m",
+    "getMoves": "get moves",
+    "getPatZoom": "get patZoom",
+    "getPv": "get pv",
+    "getSel": "get sel",
+    "getUhpAngle": "get uhpAngle"
+   }
+  },
+  "createPageLoop": {
+   "file": "page-loop.js",
+   "handed": 104,
+   "getters": 38,
+   "setters": 16,
+   "keys": [
+    "RGB",
+    "activeChart",
+    "activeEuclidChart",
+    "carvedSide",
+    "clearProbe",
+    "cutNo",
+    "disc",
+    "ensureCommas",
+    "ensureGeoFresh",
+    "ensureLayoutFresh",
+    "figureTheta",
+    "figured",
+    "finishChainGl",
+    "fluid",
+    "fluidy",
+    "flushSlide",
+    "getActive",
+    "getActiveTouchPtrs",
+    "getChartKind",
+    "getCollar",
+    "getCollarFast",
+    "getCollarFor",
+    "getCuffSet",
+    "getCutInkCached",
+    "getDirty2",
+    "getDirty3",
+    "getDrawing",
+    "getFeatAt",
+    "getFeats",
+    "getFlagsSnap",
+    "getGlide",
+    "getGuestFigure",
+    "getGuestFrame",
+    "getKnobsSnap",
+    "getLastGestureTouch",
+    "getLpPanY",
+    "getModel",
+    "getMovedAt",
+    "getMoves",
+    "getNow3",
+    "getPatZoom",
+    "getPendingSlide",
+    "getPhaseAt",
+    "getPhases",
+    "getPrint",
+    "getProbe",
+    "getPv",
+    "getRiemannView",
+    "getSc",
+    "getSel",
+    "getSharpAnchor",
+    "getSlideUntil",
+    "getSphereChart",
+    "getTagsSeeded",
+    "getTimes",
+    "getTwisting",
+    "getUhpAngle",
+    "hint",
+    "isDark",
+    "isDecomposing",
+    "isFeat",
+    "isFrieze",
+    "isGuestOpaque3",
+    "isRosette",
+    "marksOn",
+    "motionPacer",
+    "movedInSight",
+    "pageFidelity",
+    "pane",
+    "paneBridge",
+    "paneBuild",
+    "panePush",
+    "playCtrl",
+    "sceneCtrl",
+    "schedulePlayWarm",
+    "setCollar",
+    "setCollarFast",
+    "setCollarFor",
+    "setCuffSet",
+    "setDirty2",
+    "setDirty3",
+    "setEyeAt",
+    "setInTick",
+    "setLayout",
+    "setLayoutStale",
+    "setNow3",
+    "setPhaseAt",
+    "setSc",
+    "setScStale",
+    "setSharpAnchor",
+    "setTagsSeeded",
+    "shown2",
+    "shown3",
+    "spans",
+    "stage",
+    "stage2",
+    "stepGlide",
+    "stepPlay",
+    "still",
+    "strandy",
+    "styleOf",
+    "touch",
+    "viewOf",
+    "woven"
+   ],
+   "of": {
+    "getActive": "get active",
+    "getChartKind": "get chartKind",
+    "getCollar": "get collar",
+    "getCollarFast": "get collarFast",
+    "getCollarFor": "get collarFor",
+    "getCuffSet": "get cuffSet",
+    "getCutInkCached": "get cutInkCached",
+    "getDirty2": "get dirty2",
+    "getDirty3": "get dirty3",
+    "getFeatAt": "get featAt",
+    "getFeats": "get feats",
+    "getFlagsSnap": "get flagsSnap",
+    "getGlide": "get glide",
+    "getGuestFigure": "get guestFigure",
+    "getGuestFrame": "get guestFrame",
+    "getKnobsSnap": "get knobsSnap",
+    "getLastGestureTouch": "get lastGestureTouch",
+    "getLpPanY": "get lpPanY",
+    "getModel": "get m",
+    "getMovedAt": "get movedAt",
+    "getMoves": "get moves",
+    "getNow3": "get now3",
+    "getPatZoom": "get patZoom",
+    "getPendingSlide": "get pendingSlide",
+    "getPhaseAt": "get phaseAt",
+    "getPhases": "get phases",
+    "getProbe": "get probe",
+    "getPv": "get pv",
+    "getRiemannView": "get riemannView",
+    "getSc": "get sc",
+    "getSel": "get sel",
+    "getSharpAnchor": "get sharpAnchor",
+    "getSlideUntil": "get slideUntil",
+    "getTagsSeeded": "get tagsSeeded",
+    "getTwisting": "get twisting",
+    "getUhpAngle": "get uhpAngle",
+    "isDecomposing": "get decomposing",
+    "isGuestOpaque3": "get guestOpaque3",
+    "setCollar": "set collar",
+    "setCollarFast": "set collarFast",
+    "setCollarFor": "set collarFor",
+    "setCuffSet": "set cuffSet",
+    "setDirty2": "set dirty2",
+    "setDirty3": "set dirty3",
+    "setEyeAt": "set eyeAt",
+    "setInTick": "set inTick",
+    "setLayout": "set L",
+    "setLayoutStale": "set layoutStale",
+    "setNow3": "set now3",
+    "setPhaseAt": "set phaseAt",
+    "setSc": "set sc",
+    "setScStale": "set scStale",
+    "setSharpAnchor": "set sharpAnchor",
+    "setTagsSeeded": "set tagsSeeded"
+   }
+  },
+  "createCardsUI": {
+   "file": "page-cards.js",
+   "handed": 19,
+   "getters": 5,
+   "setters": 1,
+   "keys": [
+    "choose",
+    "getActive",
+    "getCardsEl",
+    "getFeatAt",
+    "getFeats",
+    "getFeatsEl",
+    "getModel",
+    "getSel",
+    "isFixedCut",
+    "joinNow",
+    "onPointChange",
+    "onSliderChange",
+    "onTwistChange",
+    "onTwistInput",
+    "promote",
+    "setActive",
+    "showCut",
+    "slide",
+    "syncOpen"
+   ],
+   "of": {
+    "getActive": "get active",
+    "getFeatAt": "get featAt",
+    "getFeats": "get feats",
+    "getModel": "get m",
+    "getSel": "get sel",
+    "setActive": "set active"
+   }
+  },
+  "createPrintMenuUI": {
+   "file": "page-ui-input.js",
+   "handed": 36,
+   "getters": 1,
+   "setters": 5,
+   "keys": [
+    "$",
+    "PRINTS",
+    "address",
+    "closeViewsNote",
+    "defaultPrintOf",
+    "enginePrint",
+    "entryOf",
+    "evalKagomeStatus",
+    "figured",
+    "fluidy",
+    "getFidelity",
+    "getFluid",
+    "getGovernor",
+    "getModel",
+    "getPageFidelity",
+    "getPlayCtrl",
+    "getPrint",
+    "getSkipLog",
+    "hostFoot",
+    "isWoven",
+    "marksDefault",
+    "marksOn",
+    "noPrintOn",
+    "onSetPrint",
+    "paneBuild",
+    "request",
+    "say",
+    "setCollarFor",
+    "setDirty2",
+    "setMarksHis",
+    "setPrintWant",
+    "setScStale",
+    "sizeFigures",
+    "toggleTimeColor",
+    "touch",
+    "wovenKind"
+   ],
+   "of": {
+    "getModel": "get m",
+    "setCollarFor": "set collarFor",
+    "setDirty2": "set dirty2",
+    "setMarksHis": "set marksHis",
+    "setPrintWant": "set printWant",
+    "setScStale": "set scStale"
+   }
+  },
+  "createTcOverlay": {
+   "file": "tc-over.js",
+   "handed": 6,
+   "getters": 1,
+   "setters": 0,
+   "keys": [
+    "canvas",
+    "getDisc",
+    "getDomain",
+    "getGroup",
+    "getModel",
+    "picToDom"
+   ],
+   "of": {
+    "getModel": "get m"
+   }
+  },
+  "createTcDialog": {
+   "file": "tc-ui.js",
+   "handed": 8,
+   "getters": 1,
+   "setters": 0,
+   "keys": [
+    "back",
+    "getBase",
+    "getModel",
+    "key",
+    "noFluid",
+    "overlay",
+    "pop",
+    "still"
+   ],
+   "of": {
+    "getModel": "get m"
+   }
+  },
+  "createClocksView": {
+   "file": "clocks-view.js",
+   "handed": 23,
+   "getters": 1,
+   "setters": 0,
+   "keys": [
+    "cameraMark",
+    "cameraTravel",
+    "cancelFrame",
+    "canvas",
+    "copyCheck",
+    "dark",
+    "foldedToPiece",
+    "getBase",
+    "getDisc",
+    "getModel",
+    "getPlan",
+    "getTier",
+    "isShown",
+    "layoutCheck",
+    "onFrame",
+    "onIdle",
+    "paneAnimating",
+    "pictureDue",
+    "pop",
+    "rawToPiece",
+    "redraw",
+    "requestFrame",
+    "shutterFrames"
+   ],
+   "of": {
+    "getModel": "get m"
+   }
+  },
+  "createDrawView": {
+   "file": "draw-view.js",
+   "handed": 19,
+   "getters": 1,
+   "setters": 0,
+   "keys": [
+    "cancelFrame",
+    "canvas",
+    "dark",
+    "foldedToPiece",
+    "getBase",
+    "getDisc",
+    "getItems",
+    "getModel",
+    "getPicked",
+    "getPlan",
+    "isShown",
+    "onFrame",
+    "onIdle",
+    "onSet",
+    "paneAnimating",
+    "pictureDue",
+    "rawToPiece",
+    "redraw",
+    "requestFrame"
+   ],
+   "of": {
+    "getModel": "get m"
+   }
+  },
+  "createDrawUi": {
+   "file": "draw-ui.js",
+   "handed": 10,
+   "getters": 0,
+   "setters": 0,
+   "keys": [
+    "bar",
+    "cutTap",
+    "dark",
+    "isOn",
+    "onAct",
+    "placeOf",
+    "redraw",
+    "stage",
+    "store",
+    "view"
+   ],
+   "of": {}
+  },
+  "createViewportChrome": {
+   "file": "page-ui-input.js",
+   "handed": 20,
+   "getters": 0,
+   "setters": 2,
+   "keys": [
+    "$",
+    "closePrintMenu",
+    "closeViewsNote",
+    "fitMain",
+    "fullBtn",
+    "fullExit",
+    "getAbout",
+    "getDisc",
+    "getFamous",
+    "getFidelity",
+    "getFluid",
+    "getGovernor",
+    "getSkipLog",
+    "getStage",
+    "request",
+    "rootEl",
+    "setDirty2",
+    "setDirty3",
+    "setInfo",
+    "slotMain"
+   ],
+   "of": {
+    "setDirty2": "set dirty2",
+    "setDirty3": "set dirty3"
+   }
+  },
+  "createCatalogAndBook": {
+   "file": "page-ui-input.js",
+   "handed": 22,
+   "getters": 6,
+   "setters": 0,
+   "keys": [
+    "$",
+    "closePrintMenu",
+    "closeViewsNote",
+    "getActiveAllPtrs",
+    "getDisc",
+    "getFluid",
+    "getFstate",
+    "getGlide",
+    "getLastActiveAt",
+    "getLastInputAt",
+    "getModel",
+    "getMovedAt",
+    "getPane",
+    "getPaneBridge",
+    "getPendingSlide",
+    "getPhases",
+    "getPlayCtrl",
+    "getSkipLog",
+    "hostFoot",
+    "load",
+    "still",
+    "surfaceForBad"
+   ],
+   "of": {
+    "getGlide": "get glide",
+    "getLastInputAt": "get lastInputAt",
+    "getModel": "get m",
+    "getMovedAt": "get movedAt",
+    "getPendingSlide": "get pendingSlide",
+    "getPhases": "get phases"
+   }
+  },
+  "createAbout": {
+   "file": "about.js",
+   "handed": 4,
+   "getters": 0,
+   "setters": 0,
+   "keys": [
+    "back",
+    "body",
+    "close",
+    "dialog"
+   ],
+   "of": {}
+  },
+  "createAbout#2": {
+   "file": "about.js",
+   "handed": 7,
+   "getters": 0,
+   "setters": 0,
+   "keys": [
+    "canShow",
+    "current",
+    "from",
+    "onChange",
+    "onOpen",
+    "onShow",
+    "onTry"
+   ],
+   "of": {}
+  },
+  "installSigFieldAndPad": {
+   "file": "page-ui-input.js",
+   "handed": 6,
+   "getters": 1,
+   "setters": 0,
+   "keys": [
+    "$",
+    "getModel",
+    "hostFoot",
+    "load",
+    "playCtrl",
+    "surfaceForBad"
+   ],
+   "of": {
+    "getModel": "get m"
+   }
+  },
+  "installPathPop": {
+   "file": "page-ui-input.js",
+   "handed": 6,
+   "getters": 0,
+   "setters": 0,
+   "keys": [
+    "$",
+    "FULL",
+    "framed",
+    "fullAddress",
+    "playCtrl",
+    "still"
+   ],
+   "of": {}
+  },
+  "installPenHover": {
+   "file": "page-ui-input.js",
+   "handed": 4,
+   "getters": 0,
+   "setters": 0,
+   "keys": [
+    "$",
+    "p2El",
+    "rootEl",
+    "stage2"
+   ],
+   "of": {}
+  },
+  "installPageInputListeners": {
+   "file": "page-ui-input.js",
+   "handed": 87,
+   "getters": 3,
+   "setters": 9,
+   "keys": [
+    "$",
+    "activeAllPtrs",
+    "activeChart",
+    "activeTouchPtrs",
+    "address",
+    "bookGo",
+    "bookWalks",
+    "cardsAreTabs",
+    "centre",
+    "choose",
+    "clearGlide",
+    "closePrintMenu",
+    "closeTimeColor",
+    "cutNow",
+    "decBtn",
+    "decode",
+    "figureAlone",
+    "fitMain",
+    "flatChartOf",
+    "fullAddress",
+    "getAbout",
+    "getDisc",
+    "getFamous",
+    "getFluid",
+    "getGovernor",
+    "getMainTab",
+    "getModel",
+    "getPaneBridge",
+    "getPlayCtrl",
+    "getStage",
+    "getUnfView",
+    "getZipView",
+    "guestKinds",
+    "handOnPlay",
+    "hitAt",
+    "holdTier",
+    "infoBtn",
+    "infoUp",
+    "isBoth",
+    "isDecomposing",
+    "isFull",
+    "isPainting",
+    "isPrintMenuOpen",
+    "isShown2",
+    "isShown3",
+    "isTimeColorOpen",
+    "isTypingTarget",
+    "load",
+    "marksOn",
+    "movePattern",
+    "openLook",
+    "p2El",
+    "panePush",
+    "playable",
+    "refreshPreview",
+    "request",
+    "resetFigure",
+    "setChart",
+    "setDecompose",
+    "setDirty2",
+    "setDirty3",
+    "setFull",
+    "setGoCaught",
+    "setInfo",
+    "setLastGestureTouch",
+    "setLastInputAt",
+    "setLastWheelAt",
+    "setMain",
+    "setMarks",
+    "setOpenCut",
+    "setScreenWatch",
+    "setTopline",
+    "setToy",
+    "setToyAsked",
+    "setZKeyHeld",
+    "settleAll",
+    "shortSideMq",
+    "sizeLatencyCanvas",
+    "slotMain",
+    "stage2",
+    "syncOpen",
+    "toyDue",
+    "unfOpenBtn",
+    "unfoldUp",
+    "unslide",
+    "wideMq",
+    "zipUp"
+   ],
+   "of": {
+    "getMainTab": "get mainTab",
+    "getModel": "get m",
+    "isDecomposing": "get decomposing",
+    "setDirty2": "set dirty2",
+    "setDirty3": "set dirty3",
+    "setGoCaught": "set goCaught",
+    "setLastGestureTouch": "set lastGestureTouch",
+    "setLastInputAt": "set lastInputAt",
+    "setLastWheelAt": "set lastWheelAt",
+    "setOpenCut": "set openCut",
+    "setToyAsked": "set toyAsked",
+    "setZKeyHeld": "set zKeyHeld"
+   }
+  },
+  "createIos120HzController": {
+   "file": "vendor/motion/ios-120hz.js",
+   "handed": 9,
+   "getters": 0,
+   "setters": 0,
+   "keys": [
+    "allowAutoRelock",
+    "autoRelockKey",
+    "beforeNavigate",
+    "canAutoRelockNow",
+    "inCrossOriginFrame",
+    "metaKey",
+    "restoreKey",
+    "scopeHint",
+    "swUrl"
+   ],
+   "of": {}
+  },
+  "pageFidelity.initTelemetry": {
+   "file": "page-fidelity.js",
+   "handed": 14,
+   "getters": 1,
+   "setters": 0,
+   "keys": [
+    "app",
+    "beforeLeave",
+    "cardsEl",
+    "getAddrLast",
+    "getCatalogOpenSnap",
+    "getPhasesLen",
+    "getUiFlags",
+    "handAt",
+    "hash",
+    "loop",
+    "newBuildBtn",
+    "onWake",
+    "perf",
+    "search"
+   ],
+   "of": {
+    "getAddrLast": "get addrLast"
+   }
+  },
+  "installPageApi": {
+   "file": "page-api.js",
+   "handed": 96,
+   "getters": 17,
+   "setters": 2,
+   "keys": [
+    "$",
+    "INITIAL_HASH",
+    "INITIAL_SEARCH",
+    "PRINTS",
+    "activeChart",
+    "aim",
+    "aimLook",
+    "aims",
+    "catalogUI",
+    "choose",
+    "chromeUI",
+    "clocksView",
+    "coiCtrl",
+    "cutNow",
+    "disc",
+    "drawUi",
+    "drawView",
+    "ensureGeoFresh",
+    "ensureLayoutFresh",
+    "ensureScene",
+    "evalKagomeStatus",
+    "figureTheta",
+    "figured",
+    "fluid",
+    "fullAddress",
+    "getAbout",
+    "getCollar",
+    "getDecomposing",
+    "getFeats",
+    "getGlide",
+    "getGone",
+    "getGuest",
+    "getHome",
+    "getLayout",
+    "getMainTab",
+    "getModel",
+    "getOpenCut",
+    "getPatZoom",
+    "getPenHover",
+    "getPenTaps",
+    "getPhases",
+    "getPrint",
+    "getSel",
+    "getTimes",
+    "getToy",
+    "getTrip",
+    "getUhpAngle",
+    "getUnfView",
+    "getZipSteps",
+    "getZipView",
+    "goLine",
+    "goOn",
+    "hitKey",
+    "isDark",
+    "isShown2",
+    "isShown3",
+    "joinNow",
+    "marksOn",
+    "motionPacer",
+    "pageFidelity",
+    "pageLoop",
+    "pane",
+    "paneBridge",
+    "paneBuild",
+    "paneGap",
+    "pathUI",
+    "playCtrl",
+    "playable",
+    "printMenuUI",
+    "request",
+    "sceneCtrl",
+    "setChart",
+    "setDecompose",
+    "setDirty2",
+    "setInfo",
+    "setMain",
+    "setMarks",
+    "setPrint",
+    "setTheme",
+    "setToy",
+    "setToyAsked",
+    "setWaveInks",
+    "setZoom",
+    "showCut",
+    "stage",
+    "stepView",
+    "styleOf",
+    "surfaceViews",
+    "tcDialog",
+    "tcOverlay",
+    "toyDue",
+    "unfoldKey",
+    "unfoldUp",
+    "unfoldWhy",
+    "viewsUI",
+    "zipUp"
+   ],
+   "of": {
+    "getCollar": "get collar",
+    "getDecomposing": "get decomposing",
+    "getFeats": "get feats",
+    "getGlide": "get glide",
+    "getGone": "get gone",
+    "getHome": "get home",
+    "getLayout": "get L",
+    "getMainTab": "get mainTab",
+    "getModel": "get m",
+    "getOpenCut": "get openCut",
+    "getPatZoom": "get patZoom",
+    "getPhases": "get phases",
+    "getSel": "get sel",
+    "getToy": "get toy",
+    "getTrip": "get trip",
+    "getUhpAngle": "get uhpAngle",
+    "getZipSteps": "get zipSteps",
+    "setDirty2": "set dirty2",
+    "setToyAsked": "set toyAsked"
+   }
+  }
+ },
+ "writers": {
+  "m": [
+   "page.js"
+  ],
+  "feats": [
+   "page.js"
+  ],
+  "featAt": [
+   "page.js"
+  ],
+  "chartKind": [
+   "page.js"
+  ],
+  "uhpAngle": [
+   "page.js"
+  ],
+  "riemannView": [
+   "page.js"
+  ],
+  "lpPanY": [
+   "page.js"
+  ],
+  "patZoom": [
+   "page.js"
+  ],
+  "home": [
+   "page.js",
+   "play-controller.js"
+  ],
+  "gone": [
+   "page.js",
+   "play-controller.js"
+  ],
+  "trip": [
+   "page.js"
+  ],
+  "moves": [
+   "page.js"
+  ],
+  "movedAt": [
+   "page.js"
+  ],
+  "sel": [
+   "page.js"
+  ],
+  "pv": [
+   "page.js"
+  ],
+  "active": [
+   "page-cards.js",
+   "page.js"
+  ],
+  "printWant": [
+   "page-ui-input.js",
+   "page.js"
+  ],
+  "marksHis": [
+   "page-ui-input.js",
+   "page.js"
+  ],
+  "openCut": [
+   "page-ui-input.js",
+   "page.js"
+  ],
+  "glide": [
+   "disc.js",
+   "page-ui-input.js",
+   "page.js",
+   "play-controller.js"
+  ],
+  "pendingSlide": [
+   "page.js"
+  ],
+  "slideUntil": [
+   "page-cards.js",
+   "page.js"
+  ],
+  "slideRestTimer": [
+   "page-cards.js",
+   "page.js"
+  ],
+  "probe": [
+   "page-loop.js",
+   "page.js"
+  ],
+  "probedSlideId": [
+   "disc.js",
+   "page-cards.js",
+   "page.js"
+  ],
+  "goCaught": [
+   "page-ui-input.js"
+  ],
+  "twisting": [
+   "page-cards.js"
+  ],
+  "twistOff": [
+   "page-cards.js"
+  ],
+  "zKeyHeld": [
+   "page-ui-input.js"
+  ],
+  "inTick": [
+   "page-loop.js"
+  ],
+  "lastPanAddrAt": [
+   "disc.js"
+  ],
+  "lastWheelAt": [
+   "page-ui-input.js"
+  ],
+  "lastInputAt": [
+   "page-ui-input.js",
+   "page.js"
+  ],
+  "lastGestureTouch": [
+   "page-ui-input.js"
+  ],
+  "L": [
+   "page-loop.js",
+   "page.js"
+  ],
+  "now3": [
+   "page-loop.js",
+   "page.js"
+  ],
+  "phases": [
+   "page.js"
+  ],
+  "phaseAt": [
+   "page-loop.js",
+   "page.js"
+  ],
+  "layoutStale": [
+   "page-loop.js",
+   "page.js"
+  ],
+  "eyeAt": [
+   "page-loop.js"
+  ],
+  "eyeSeen": [
+   "gl3.js"
+  ],
+  "guestEye": [
+   "page.js"
+  ],
+  "guestFrame": [
+   "unfoldview.js"
+  ],
+  "guestFigure": [
+   "unfoldview.js"
+  ],
+  "guestOpaque3": [
+   "unfoldview.js"
+  ],
+  "cuffSet": [
+   "page-loop.js"
+  ],
+  "zipSteps": [
+   "page.js"
+  ],
+  "addrQuiet": [
+   "page.js"
+  ],
+  "mainTab": [
+   "page.js"
+  ],
+  "decomposing": [
+   "page.js"
+  ],
+  "toy": [
+   "page.js"
+  ],
+  "toyAsked": [
+   "page-api.js",
+   "page-ui-input.js",
+   "page.js"
+  ],
+  "addrLast": [
+   "page.js"
+  ],
+  "dirty2": [
+   "clocks-view.js",
+   "disc.js",
+   "draw-ui.js",
+   "draw-view.js",
+   "page-api.js",
+   "page-cards.js",
+   "page-fidelity.js",
+   "page-loop.js",
+   "page-scene.js",
+   "page-ui-input.js",
+   "page.js",
+   "play-controller.js"
+  ],
+  "dirty3": [
+   "gl3.js",
+   "page-cards.js",
+   "page-fidelity.js",
+   "page-loop.js",
+   "page-surface-views.js",
+   "page-ui-input.js",
+   "page.js",
+   "unfoldview.js"
+  ],
+  "sc": [
+   "page-loop.js",
+   "page-scene.js"
+  ],
+  "scStale": [
+   "page-loop.js",
+   "page-scene.js",
+   "page-ui-input.js",
+   "page.js"
+  ],
+  "scOnlyLines": [
+   "page-scene.js",
+   "page.js"
+  ],
+  "scMoves": [
+   "page-scene.js"
+  ],
+  "scKey": [
+   "page-scene.js"
+  ],
+  "tagsSeeded": [
+   "page-loop.js",
+   "page.js"
+  ],
+  "collar": [
+   "page-loop.js",
+   "page.js"
+  ],
+  "collarFor": [
+   "page-loop.js",
+   "page-ui-input.js",
+   "page.js"
+  ],
+  "collarFast": [
+   "page-loop.js",
+   "page.js"
+  ],
+  "sharpAnchor": [
+   "page-loop.js",
+   "page.js"
+  ],
+  "cutInkCached": [
+   "page.js"
+  ],
+  "flagsSnap": [
+   "page.js"
+  ],
+  "knobsSnap": [
+   "page-fidelity.js",
+   "page.js"
+  ]
+ },
+ "unseen": [],
+ "totals": {
+  "handed": 786,
+  "getters": 122,
+  "setters": 36
+ }
+}
