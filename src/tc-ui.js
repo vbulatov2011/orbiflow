@@ -14,7 +14,7 @@
 // when one is chosen moves the others as little as the group's relations ask (offsetsWith). A set of permutations
 // that does not fit the relations is kept in the card and not put on the picture until it does.
 
-import { tcGet, tcSet, tcClear, tcListen, tcImages, tcIsPlain, tcInfo, TC_PERIOD } from './tc-store.js';
+import { tcGet, tcSet, tcClear, tcListen, tcImages, tcIsPlain, tcInfo, tcFresh, TC_PERIOD } from './tc-store.js';
 import { tcGroup, tcGenSets, tcRows, tcCheck, tcMend, valueOfWord } from './tc-kernel.js';
 import { offsetsWith, offsetsOpen, offsetsFit, countOpen, permId, permShift, permCycles, wordText, gcd } from './tc-group.js';
 import { subgroupSearch, cosetOrder, paletteOrders, recolor, subgroupWords } from './tc-subgroups.js';
@@ -30,7 +30,6 @@ const WHY_MS = 2600;   // (how long the card's line says why a gray count is gra
 const LINE_MS = 2600;  // (how long a finger or Pencil tap shows a generator)
 const FRACS = { '1/2': '½', '1/3': '⅓', '2/3': '⅔', '1/4': '¼', '3/4': '¾', '1/5': '⅕', '2/5': '⅖', '3/5': '⅗', '4/5': '⅘', '1/6': '⅙', '5/6': '⅚', '1/8': '⅛', '3/8': '⅜', '5/8': '⅝', '7/8': '⅞' };
 const esc = (s) => String(s).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
-const fresh = () => ({ sig: '', set: 0, n: 1, generic: false, col: [], perms: [], m: 1, time: [] });
 const pad = (arr, k) => Array.from({ length: k }, (_, i) => arr[i] || 0);
 
 /** v parts of m, as a fraction of the whole: "0", "⅓", "5/12". */
@@ -158,7 +157,7 @@ export function createTcDialog(deps) {
   let opening = { sig: '', of: null };           // (openingOf, kept by the surface)
   let whyNot = '', whyTimer = 0;   // (what a press on a gray count was told, for the moment the card's line says it)
 
-  const mine = () => { const a = tcGet(), m = deps.getModel(); return m && a.sig && a.sig === tcSigOf(m) ? a : fresh(); };
+  const mine = () => { const a = tcGet(), m = deps.getModel(); return m && a.sig && a.sig === tcSigOf(m) ? a : tcFresh(); };
   /** The print that is up draws an assignment with no fluid (the Clocks): nothing of the fluid's limits applies. */
   const noFluid = () => typeof deps.noFluid === 'function' && !!deps.noFluid();
   /** It stands still (the Scrolls): there is nothing for an offset in time to do, and the card offers none. */
@@ -167,7 +166,7 @@ export function createTcDialog(deps) {
   /** The surface as the card needs it: its generators, their relations, the assignment that is on. */
   function look() {
     const m = deps.getModel();
-    if (!m || m.kind === 'B') return { sig: '', off: 'No pattern on this surface.', sets: [], gens: [], rows: [], a: fresh(), k: 0, n: 2, m: 2 };
+    if (!m || m.kind === 'B') return { sig: '', off: 'No pattern on this surface.', sets: [], gens: [], rows: [], a: tcFresh(), k: 0, n: 2, m: 2 };
     const sig = tcSigOf(m), base = deps.getBase(), a = mine();
     if (!base) return { sig, off: '', wait: true, sets: [], gens: [], rows: [], a, k: 0, n: Math.max(2, a.n), m: Math.max(2, a.m) };
     const grp = tcGroup(base);
