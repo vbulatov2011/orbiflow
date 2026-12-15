@@ -1,6 +1,6 @@
 // repro.js — dormant-until-requested episode replay runner & .repro-bar pill for Orbiflow.
 
-import { MAX_WHEEL_SAMPLES } from './skip-log-format.js';
+import { formatSkipAccount, MAX_WHEEL_SAMPLES } from './skip-log-format.js';
 import { tcParse, tcText } from './tc-store.js';
 
 export const DEFAULT_API_ORIGIN = 'https://fn-telemetry.mathornament.workers.dev';
@@ -255,6 +255,7 @@ function extractOriginalStats(ep) {
   const playSpec = resolvePlaySpec(ep, null);
   return {
     skips: Number(ep.skips) || 0, frames: Number(ep.frames) || 0, fps: Number(ep.fps) || 0, hz: Number(ep.hz) || 0,
+    ...(Number.isFinite(ep.fpsMotion) && { fpsMotion: ep.fpsMotion }),
     ...visualReadings(ep),
     ...(recordedDurationMs !== null ? { durationMs: recordedDurationMs } : {}),
     ...(ep.buildId ? { buildId: String(ep.buildId) } : {}),
@@ -1278,7 +1279,7 @@ export function createReproRunner(deps = {}) {
 
   async function run(idOrEp, opts = {}) {
     if (running) stop();
-    let panMeter;
+    let motionMeter;
     aborted = false; active = true; running = true; status = 'loading'; errorMsg = '';
     if (opts.mount !== false) mountBar();
     updateBar();
@@ -1296,19 +1297,27 @@ export function createReproRunner(deps = {}) {
       const trim = ep.diagnostics?.transportTrim ?? ep.transportTrim;
       const fullscreenReady = !firstFull || !['on', 'off'].includes(firstFull.to) || trim?.traceDropped > 0 ||
         applyFullscreen(firstFull.to === 'off');
+      await nextRaf(); await nextRaf();
+      // Use the same window for the sync monitor, draw clock and scene.
+      // A running print keeps drawing through both warm-up and settling.
       deps.resetMetrics?.();
       const baseline = deps.getFidelity?.();
-      await nextRaf(); await nextRaf();
-      panMeter = deps.beginPanReplay?.();
+      motionMeter = deps.beginMotionReplay?.();
       const traceOutcome = await executeTrace(ep, opts, fullscreenReady);
+      // Detach from new draws. The GPU may still deliver observations
+      // for the last draws of the trace during the normal settling delay.
+      motionMeter?.detach();
       const visual = visualReadings(deps.getFidelity?.(), baseline);
-      if (!aborted && traceOutcome.unsupportedOps.length === 0) {
-        await sleep(Number.isFinite(opts.settleAfterMs) ? opts.settleAfterMs : 600);
-      }
-
       const st = deps.getSync ? deps.getSync() : {};
       const lat = deps.getLatency ? deps.getLatency() : {};
       const perfSum = deps.getPerfSummary ? deps.getPerfSummary(180) : null;
+      const gap = lat?.drawGap;
+      const account = formatSkipAccount(st, null, st.frames).fields;
+      if (!aborted && traceOutcome.unsupportedOps.length === 0) {
+        await sleep(Number.isFinite(opts.settleAfterMs) ? opts.settleAfterMs : 600);
+      }
+      const motion = motionMeter?.snapshot();
+
       let maxHandoverMs = typeof st.handoverMs === 'object' && st.handoverMs !== null ? Number(st.handoverMs.worst ?? st.handoverMs.usual ?? 0) : Number(st.handoverMs ?? 0);
       let maxShownLateMs = 0;
       for (const ev of (Array.isArray(st.events) ? st.events : [])) {
@@ -1316,12 +1325,12 @@ export function createReproRunner(deps = {}) {
         if (Number.isFinite(hm) && hm > maxHandoverMs) maxHandoverMs = hm;
         if (Number.isFinite(sm) && sm > maxShownLateMs) maxShownLateMs = sm;
       }
-      const fps = Number.isFinite(st.fps) && st.fps > 0 ? +st.fps.toFixed(1) : (Number.isFinite(lat?.recentFps) ? +lat.recentFps.toFixed(1) : 0);
+      const rate = [lat?.fps, st.fps, lat?.recentFps].find(v => Number.isFinite(v) && v > 0);
+      const fps = rate ? +rate.toFixed(1) : null;
       const finalStatus = aborted
         ? 'aborted'
         : (traceOutcome.unsupportedOps.length > 0 ? 'unsupported' : 'done');
       const replayedFrames = Number(st.frames) || 0;
-      const panDrift = panMeter?.snapshot();
       const result = {
         id: currentId,
         status: finalStatus,
@@ -1345,7 +1354,10 @@ export function createReproRunner(deps = {}) {
         original: extractOriginalStats(ep),
         replay: {
           ...visual,
-          ...(panDrift ? { panDrift } : {}),
+          ...motion,
+          ...account,
+          ...(Number.isFinite(lat?.n) && { drawIntervals: lat.n }),
+          ...(gap && { drawGap: { source: gap.stream, durationMs: round2(gap.dt), thresh: round2(2 * gap.targetBeatMs) } }),
           // (skipRuns: runs of late frames, what an episode of a build before Sat 12 Dec 2026 has as its skips)
           skips: Number(st.skips) || 0, ...(Number.isFinite(st.skipRuns) ? { skipRuns: st.skipRuns } : {}), frames: replayedFrames, fps, hz: Math.round(Number(st.clockHz || st.displayHz || 0)), by: st.by || '',
           handoverUsualMs: typeof st.handoverMs === 'object' && st.handoverMs !== null ? round2(st.handoverMs.usual ?? 0) : 0,
@@ -1367,7 +1379,7 @@ export function createReproRunner(deps = {}) {
       running = false; status = 'error'; errorMsg = err?.message || String(err); updateBar();
       return { id: currentId, status: 'error', error: errorMsg };
     } finally {
-      panMeter?.close();
+      motionMeter?.close();
     }
   }
 

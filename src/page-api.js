@@ -359,13 +359,13 @@ export function installPageApi(deps) {
 
   const reproRunner = createReproRunner({
     skipLog,
-    beginPanReplay: pageFidelity.beginPanReplay,
+    beginMotionReplay: pageFidelity.beginMotionReplay,
     search: INITIAL_SEARCH,
     hash: INITIAL_HASH,
     resetMetrics: () => meter.resetReproMetrics(),
     getFidelity: meter.fidelityApi().get,
     getSync: () => syncStats(),
-    getLatency: () => latencyMeter.stats(),
+    getLatency: () => latencyMeter.episodeStats(),
     getPerfSummary: (n) => perf.summary(n),
     getView: () => {
       const m = getModel();
