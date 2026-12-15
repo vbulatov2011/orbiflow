@@ -556,6 +556,21 @@ test('generic visual artifacts show only qualified evidence on the replay (n-121
   }
   const other = { ...replay, id: 18219, ts: ts - 9000 };
   assert.equal(join(note, [other, { ...replay, anom: [] }]).caught, 'no');
+  const nearby = { ...other, anom: ['center-seam'] };
+  const selected = join(note, [nearby, replay]);
+  assert.equal(selected.caught, 'partly');
+  assert.match(selected.why, /18220 recorded content-vanished/);
+  assert.doesNotMatch(selected.why, /center-seam/);
+  const noHit = join(note, [nearby, { ...replay, anom: [] }]);
+  assert.equal(noHit.caught, 'no');
+  assert.doesNotMatch(noHit.why, /center-seam|seam or stray-ink/);
+  for (const kind of ['center-seam', 'border-stray-ink']) {
+    const seam = { ...replay, anom: [kind] };
+    const alert = join(note, [seam]);
+    assert.equal(alert.caught, 'partly');
+    assert.ok(alert.why.includes(kind));
+    assert.doesNotMatch(alert.why, /blank readings/);
+  }
   assert.equal(join('I see a seam and artifacts.', [replay]).caught, 'no');
   assert.equal(join('There are artifacts or moire when spinning the surface.', [replay]).caught, 'no');
   const explicit = join('Visual artifacts that the meter did not show.', [replay]);

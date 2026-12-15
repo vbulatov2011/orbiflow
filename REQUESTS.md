@@ -13423,6 +13423,28 @@ The severe ghosting in the earlier turn 18219 does not establish the defect in 1
 Checked other actions, stale, hidden and unattended episodes, generic timing alerts,
 named seams, moiré, and explicit meter misses. No renderer change or claim of a visual fix.
 
+**Tue 15 Dec, follow-up in Hub #156.** The daily note kept the contrast
+alert, but its coverage row and later visits checked only for a seam.
+Another recording's seam could even replace this recording's evidence.
+The note, [coverage table](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)
+and subsequent visits now keep each qualifying alert with its recording.
+
+- 0. Covered general artifacts and explicit seams, mixed symptoms, gesture,
+  visibility, wrong scale, nearby events, invalid probe totals and alert loss.
+- 1. Checked all four blank-picture alerts, severe ghosting and both seam
+  and stray-ink warnings. A raw count alone cannot identify the defect.
+- 4. A later zoom must reach the same recorded scale. The endpoint alone
+  cannot prove the same path through the picture.
+- 7. Kept the partial verdict and explicit claims of missed detection.
+- 8. Reused the saved day. Ran 26 focused checks on the mini, no full gate.
+- 9. Inspected an expanded synthetic example at Pixel 10 width, also checked
+  Pixel 9 and laptop widths for overflow and the link to the note.
+- 10. Before the change reproduced the missing count, the missed follow-up
+  and the wrong seam. All three regression tests passed after the change.
+- 11. Chromium widths only. No physical Pixel, iPad, Safari or M5 evaluation.
+  The exact artifact remains unidentified. Nightly device code needs renewed
+  approval. No job ran and no approval changed.
+
 **Waiting for his look.** [Original view on Pixel 10 in Chrome](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&chart=uhp&print=clocks&marks=0&tc=c2.1.0.0_t2.1.0.0&v=0_1.9071005144_0.0893240964_1.6592342673&z=32&eye=-2.331_-0.115_1_0.376&rate=4) and [daily evidence](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily).
 
 ## Mon 14 Dec 2026, 21:21, spoken — n-1214-212149, two handles on Pixel 10 (Hub #157)

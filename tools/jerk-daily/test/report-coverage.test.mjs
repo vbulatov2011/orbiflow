@@ -97,3 +97,23 @@ test('a hidden flush preserves only an earlier attended handle alarm, never a me
     assert.ok(rejected.checks.every(x => !x.detail), JSON.stringify(change));
   }
 });
+
+test('a general artifact keeps the selected Pixel zoom alert with its own blank probes', () => {
+  const view = { sig: '*642', print: 'clocks', chart: 'uhp' };
+  const note = { ...n, category: 'visual', id: 'n-1214-212004', devKey: 'pixel10', devModel: null,
+    text: "After zooming in on Star-642 and scrolling, I'm getting some significant visual artifacts.",
+    caught: 'partly', symptoms: ['artifacts'], hints: { act: 'zoom' }, viewParts: view, episodeId: 18220 };
+  const visit = { ...e, ...view, devKey: 'pixel10', devModel: null, id: 18220, acts: ['drag', 'zoom-pinch', 'turn'], zoom: 32,
+    anom: ['content-vanished'], blankFramesMode: 'window-delta', blankFrames: 2, blankProbes: 21 };
+  const nearby = { ...visit, id: 18219, anom: ['center-seam'] };
+  const report = changes => coverage([note], [nearby, { ...visit, ...changes }]).rows[0];
+  const hit = report({});
+  assert.equal(hit.episodeId, 18220, hit.reason);
+  assert.equal(hit.checks.length, 1);
+  assert.equal(hit.checks[0].label, 'visual artifact alerts');
+  assert.match(hit.checks[0].detail, /content-vanished .*2 blank readings in 21 probes.*partial evidence/i);
+  assert.doesNotMatch(hit.checks[0].detail, /seam/);
+  for (const change of [{ acts: ['drag'] }, { hidden: true }, { anom: [] }, { build: 'aaa1111' },
+    { ts: ts - 60_000 }, { print: 'jets' }, { focused: false }])
+    assert.equal(report(change).checks[0].detail, null);
+});

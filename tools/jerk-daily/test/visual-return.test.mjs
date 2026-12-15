@@ -174,3 +174,29 @@ test('legacy timing bins and page draw intervals remain separate from browser fr
   assert.equal(timing(quiet, { ...legacy, frames: 12 })[1].episodeId, 1);
   assert.equal(timing(quiet, { ...legacy, hz: 120, drawHz: null })[1].episodeId, 1);
 });
+
+test('general artifacts use strong image alerts from a matching visit without turning probes into alerts', () => {
+  const n = { text: 'I see visual artifacts after zooming.', category: 'visual', symptoms: ['artifacts'],
+    episodeId: 100, hints: { act: 'zoom' } };
+  const first = { ...original, act: 'drag', acts: ['zoom-pinch'], id: 100, zoom: 32 };
+  const hit = { act: 'drag', acts: ['zoom-pinch'], zoom: 32, anom: ['content-vanished'],
+    blankFramesMode: 'window-delta', blankFrames: 2, blankProbes: 21 };
+  const measure = (...changes) => returnMeasurement(n, first, changes.map((a, i) => row({ ...hit, ...a }, i)), gestureOf(n, first));
+  for (const name of ['blank-screen', 'content-vanished', 'partial-blank', 'white-swath', 'center-seam', 'border-stray-ink', 'severe-ghosting']) {
+    const m = measure({ anom: [name] });
+    assert.equal(m.episodeId, 1, name);
+    assert.ok(m.detail.includes(name));
+    assert.equal(m.detail.includes('blank readings'), !['center-seam', 'border-stray-ink', 'severe-ghosting'].includes(name));
+  }
+  for (const change of [{ anom: ['moderate-ghosting', 'tab-return'] }, { anom: [], ghostFrames: 20, ghostSamples: 21 },
+    { anom: [], popKinds: { 'blank-pop': 1 } }, { hidden: true }, { attended: false }, { acts: [] }, { frames: 0 },
+    { zoom: 1 }, { zoom: undefined }, { surfaceMixed: true }]) assert.equal(measure(change).episodeId, null);
+  for (const change of [{ blankFramesMode: 'total' }, { blankProbes: 1 }, { blankProbes: null }, { blankFrames: 0 }])
+    assert.doesNotMatch(measure(change).detail, /blank readings/);
+  const several = measure({ zoom: 4 }, { anom: ['content-vanished', 'severe-ghosting', 'center-seam'], anomaliesOmitted: 2 });
+  assert.equal(several.episodeId, 2);
+  for (const word of ['center-seam', 'severe-ghosting', 'content-vanished', '2 alerts omitted']) assert.ok(several.detail.includes(word));
+  const seam = returnMeasurement({ ...n, text: 'The seam is an artifact.' }, first, [row(hit, 0)], gestureOf(n, first));
+  assert.equal(seam.label, 'seam or stray-ink detector');
+  assert.equal(seam.episodeId, null);
+});

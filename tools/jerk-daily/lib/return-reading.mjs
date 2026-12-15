@@ -2,7 +2,7 @@
 // Look for actual readings on the eligible visits, independently of the
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
-  classify, figureComparisons, figureCompared, figureReading, firedText, handleAlert, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
+  artifactAlert, classify, figureComparisons, figureCompared, figureReading, firedText, handleAlert, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
   barGrade, matchingPops, missingEvidence, recordedTurn, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
 import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
@@ -204,7 +204,7 @@ function* probesFor(n, original, gesture) {
   };
   // A slow simulation with a fast scroll is about dye, not frame rate.
   if (has('simulation-speed')) return;
-  const { jerk, playJump, fams } = motionChecks({ ...n, actHint: gesture?.action });
+  const { jerk, playJump, fams, artifact } = motionChecks({ ...n, actHint: gesture?.action });
   if (has('generator-visibility')) yield {
     label: 'generator marks',
     read(e) {
@@ -212,6 +212,20 @@ function* probesFor(n, original, gesture) {
       if (marks) return { detail: marks.replace(/\.$/, ''), signal: (e.generatorMarks ?? e.fidelity.generatorMarks).empty > 0 };
     },
   };
+  if (artifact) {
+    yield {
+      label: 'visual artifact alerts',
+      read(e) {
+        // The original zoom may be secondary to a drag. A later zoom
+        // only tests this report if it reached the same recorded scale.
+        if (gesture?.action === 'zoom' && e !== original &&
+            (!Number.isFinite(original?.zoom) || original.zoom <= 0 || e.zoom !== original.zoom)) return;
+        const alert = artifactAlert(e);
+        if (alert) return { detail: alert + ' · partial evidence, exact artifact unknown', signal: true };
+      },
+    };
+    return;
+  }
   for (const key of fams) {
     if (key === 'pops' && playJump) continue;
     if (['blur', 'ghost', 'blank', 'pops', 'switch', 'flicker', 'stop', 'seam', 'labelJump', 'rimGap'].includes(key))

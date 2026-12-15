@@ -394,11 +394,13 @@ after a turn with such an assignment, is a visual complaint (`tc-discrepancy`).
 Keep its selected gesture and report available dye comparisons. Neither
 frame timing nor a difference in mixed ink settles what was visible.
 
-**Unspecified visual artifacts.** When a note gives no more specific symptom and no seam was
-detected, a blank-picture or severe ghosting alert in the selected replay can supply partial
-evidence. Require visible, attended frames within 30 seconds of the note and agreement with
-its named view and action. Only report counts of blank readings with window-specific probe
-totals. A note saying the meter missed the artifact remains a miss.
+**Unspecified visual artifacts.** For a general report, the note, coverage table and later
+comparisons retain blank-picture, severe ghosting, seam and stray-ink alerts as partial evidence.
+Require visible, attended frames on the selected recording within 30 seconds of the note and
+agreement with its named view and action. Keep blank counts with the corresponding blank
+alert only when the window has a valid probe total. A later zoom must reach the same recorded
+scale. A nearby seam cannot answer for the selected gesture. An explicit seam report keeps its
+own detector, and a note saying the meter missed the artifact remains a miss.
 
 **Disc edge during motion.** A strip or gap along the inside of the Poincaré disc during motion matches
 the `disc-rim-gap` anomaly for Clocks and Scrolls in the recorded Pattern view. A brief movement may share

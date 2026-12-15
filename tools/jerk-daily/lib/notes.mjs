@@ -1885,12 +1885,16 @@ function matchingReplay(pool, ctx, c) {
 
 // Keep the interpretation of a jump consistent between a note and its
 // later visits. A missing figure or an explicit pop is a different test.
-export function motionChecks({ symptoms = [], category, actHint }) {
+export function motionChecks({ symptoms = [], category, actHint, genericArtifact, text }) {
   const jerk = category === 'jerk' || symptoms.some(s => STRONG_JERK.has(s));
   const { fams, blind } = visualFamiliesOf(symptoms, category === 'visual');
   const playJump = actHint === 'play' && symptoms.includes('jumps') && !symptoms.includes('pops') &&
     fams.length === 1 && fams[0] === 'pops' && !blind.length;
-  return { jerk, fams, blind, playJump };
+  // Saved notes keep the words and symptoms, but not the classifier's
+  // distinction between an explicit seam and an unspecified artifact.
+  const artifact = !jerk && !blind.length && fams.length === 1 && fams[0] === 'seam' &&
+    symptoms.includes('artifacts') && (genericArtifact ?? (!!text && !!classify(text).genericArtifact));
+  return { jerk, fams, blind, playJump, artifact };
 }
 
 // Play can hold or jump without a pop. The cadence detector also runs
@@ -1977,20 +1981,32 @@ function jerkCheck(pool, ctx, c) {
   return { caught, text, otherJerk: r.otherJerk };
 }
 
-// "Visual artifacts" alone does not identify a seam. A strong image alert
-// in the actual replay is a lead, never proof of the particular defect.
+// An unspecified artifact has no single detector. Keep only strong
+// image alerts from this recording. Raw probe counts cannot identify
+// a defect and a nearby recording cannot supply the missing alert.
+export function artifactAlert(e) {
+  if (!active(e) || !visibleReading(e) || e.surfaceMixed) return null;
+  const blanks = anomalyHits(e, VISUAL_FAMILIES.blank);
+  const hits = anomalyHits(e, VISUAL_FAMILIES.seam);
+  if (anomKinds(e).includes('severe-ghosting')) hits.push('severe-ghosting');
+  const probes = e.blankFramesMode === 'window-delta' &&
+    Number.isSafeInteger(e.blankFrames) && e.blankFrames > 0 &&
+    Number.isSafeInteger(e.blankProbes) && e.blankProbes >= e.blankFrames
+    ? ` (${plural(e.blankFrames, 'blank reading')} in ${plural(e.blankProbes, 'probe')})` : '';
+  if (blanks.length) hits.unshift(blanks.join(' and ') + probes);
+  return hits.length ? hits.join(' and ') + missingEvidence([e], VISUAL_FAMILIES.blank, 'blank') : null;
+}
+
 function artifactEvidence(c, ctx) {
   const e = ctx.best;
-  if (!active(e) || !visibleReading(e) || distance(e, ctx.t, ctx.config) > 30_000 ||
+  if (!active(e) || !visibleReading(e) || e.surfaceMixed || distance(e, ctx.t, ctx.config) > 30_000 ||
       (c.actHint && !matchesAction(e, c)) ||
-      viewMatch(e, c.viewParts) !== Object.values(c.viewParts).filter(Boolean).length) return null;
-  const hits = anomalyHits(e, VISUAL_FAMILIES.blank);
-  if (anomKinds(e).includes('severe-ghosting')) hits.push('severe-ghosting');
-  if (!hits.length) return null;
-  const probes = hits.some(k => VISUAL_FAMILIES.blank.anom.includes(k)) &&
-    e.blankFramesMode === 'window-delta' && e.blankFrames > 0 && e.blankProbes > 0
-    ? ` (${plural(e.blankFrames, 'blank reading')} in ${plural(e.blankProbes, 'probe')})` : '';
-  return { caught: 'partly', text: `Episode ${e.id} recorded ${hits.join(' and ')}${probes}. The note does not identify the specific artifact.` };
+      viewMatch(e, c.viewParts) !== Object.values(c.viewParts).filter(Boolean).length)
+    return { caught: 'no', text: 'No matching visible recording for the reported artifact' };
+  const alert = artifactAlert(e);
+  if (!alert) return { caught: 'no', text: `Episode ${e.id} retained no matching image alert` +
+    missingEvidence([e], VISUAL_FAMILIES.blank, 'blank') };
+  return { caught: 'partly', text: `Episode ${e.id} recorded ${alert}. The note does not identify the specific artifact.` };
 }
 
 function judge(c, ctx) {
@@ -2078,7 +2094,7 @@ function judge(c, ctx) {
   }
   if (c.category === 'jerk' || c.category === 'visual') {
     const checks = [];
-    const { jerk, fams, blind, playJump } = motionChecks(c);
+    const { jerk, fams, blind, playJump, artifact } = motionChecks(c);
     const play = (playJump || jerk) && c.actHint === 'play' && matchingReplay(pool, ctx, c) &&
       (ctx.best.act === 'play' || (!ctx.best.act && ctx.best.playing)) ? ctx.best : null;
     // The same picture can have several Play runs inside one note window.
@@ -2094,14 +2110,17 @@ function judge(c, ctx) {
         if (!checks.some(check => check.text === camera.text)) checks.push(camera);
         continue;
       }
+      if (artifact) {
+        checks.push(artifactEvidence(c, ctx));
+        continue;
+      }
       const sample = ctx.readings[f] ?? pool;
       const result = visualCheck(f, sample, ctx2);
       if (f === 'ghost' && ctx.best && sample.some(e => e.id === ctx.best.id)) {
         const marks = generatorReading(ctx.best);
         if (marks) result.text += '. ' + marks;
       }
-      const generic = f === 'seam' && c.genericArtifact && !jerk && fams.length === 1 && !blind.length;
-      checks.push(generic && result.caught === 'no' ? artifactEvidence(c, ctx) ?? result : result);
+      checks.push(result);
     }
     for (const w of blind) checks.push(w === UNWATCHED.drift && c.panSource
       ? panCheck(ctx.tentative ? pool : there, c.panSource)
