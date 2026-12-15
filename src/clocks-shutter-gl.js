@@ -160,6 +160,35 @@ export function globeExposure(taps, soft = 0) {
   return { groups, inner: Math.ceil(taps / groups) };
 }
 
+// Bounded upload region + motion-blurred resolution for the transparent sphere overlay (marks/names/rim).
+// On a full-bleed retina laptop (3410x2164 = 7.38 MP), uploading the entire 2D canvas to WebGL2 every frame
+// stalls WebKit CoreGraphics readback for ~17 ms (dropping Scrolls/Clocks with marks=1 to 30 fps; n-1212-195231).
+// Circular sphere charts (globe=0, projdisc=3, lambert=4) clip all overlay ink to (cx, cy, R) plus the thin rim,
+// and shutter frames are motion-blurred over >= 1.5 CSS px (>= 3 device px), so downsampling > 1.2 MP HiDPI
+// overlays to 1x CSS pixels cuts upload bandwidth 4-8x while leaving rest frames at native 2x DPR.
+export function overlayUploadBounds(mode, W, H, w, h, geom) {
+  const scaleX = w / Math.max(1, W), scaleY = h / Math.max(1, H);
+  let x0 = 0, y0 = 0, x1 = w, y1 = h;
+  if ((mode === 0 || mode === 3 || mode === 4) && geom && geom[2] > 0) {
+    const pad = 8;
+    const cx0 = Math.max(0, Math.floor(geom[0] - geom[2] - pad));
+    const cy0 = Math.max(0, Math.floor(geom[1] - geom[2] - pad));
+    const cx1 = Math.min(Math.ceil(W), Math.ceil(geom[0] + geom[2] + pad));
+    const cy1 = Math.min(Math.ceil(H), Math.ceil(geom[1] + geom[2] + pad));
+    x0 = Math.max(0, Math.min(w, Math.round(cx0 * scaleX)));
+    y0 = Math.max(0, Math.min(h, Math.round(cy0 * scaleY)));
+    x1 = Math.max(x0, Math.min(w, Math.round(cx1 * scaleX)));
+    y1 = Math.max(y0, Math.min(h, Math.round(cy1 * scaleY)));
+  }
+  const sw = x1 - x0, sh = y1 - y0;
+  if (sw < 2 || sh < 2) return null;
+  const downsample = sw * sh > 1_200_000 && (scaleX > 1.05 || scaleY > 1.05);
+  const tw = downsample ? Math.max(2, Math.round(sw / Math.max(1, scaleX))) : sw;
+  const th = downsample ? Math.max(2, Math.round(sh / Math.max(1, scaleY))) : sh;
+  const full = x0 === 0 && y0 === 0 && sw === w && sh === h && tw === w && th === h;
+  return { x0, y0, sw, sh, tw, th, full };
+}
+
 /**
  * `under`: the Clocks' own canvas; the shutter's canvas is laid right over it, and shown only while a blurred
  * picture is on it.
@@ -171,7 +200,7 @@ export function globeExposure(taps, soft = 0) {
 export function createClocksShutter(under) {
   let cv = null, gl = null, prog = null, tex = null, loc = null, dead = false, shown = false;
   let fence = null, frameSeq = 0;
-  let overlayTex = null;
+  let overlayTex = null, overlayTexW = 0, overlayTexH = 0, overlayCv = null, overlayCtx = null;
   let target = null, targetW = 0, targetH = 0;
   let shortTex = null, shortTarget = null, shortW = 0, shortH = 0, passes = 1, moments = 0;
   function init() {
@@ -209,7 +238,7 @@ export function createClocksShutter(under) {
     loc = {};
     for (const name of ['uTex', 'uSize', 'uGeom', 'uMode', 'uAxis', 'uAngle', 'uSlide', 'uTaps', 'uPixels', 'uPass', 'uSoft']) loc[name] = gl.getUniformLocation(prog, name);
     fence = createGpuFenceTracker(gl);
-    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dead = true; gl = null; shown = false; cv.hidden = true; if (fence) fence.onContextLost(); });
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dead = true; gl = null; shown = false; cv.hidden = true; overlayTex = null; overlayTexW = 0; overlayTexH = 0; if (fence) fence.onContextLost(); });
     return true;
   }
   const hide = () => { if (cv && shown) { cv.hidden = true; shown = false; } };
@@ -265,23 +294,55 @@ export function createClocksShutter(under) {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     if (o.paintMesh && o.overlay) {
-      if (!overlayTex) {
-        overlayTex = gl.createTexture();
-        if (!overlayTex) return false;
-        gl.bindTexture(gl.TEXTURE_2D, overlayTex);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-      } else gl.bindTexture(gl.TEXTURE_2D, overlayTex);
-      try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, o.overlay); } catch { return false; }
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-      gl.uniform1i(loc.uTex, 0);
-      gl.uniform1i(loc.uMode, -1);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.disable(gl.BLEND);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.bindTexture(gl.TEXTURE_2D, tex);
+      const bounds = overlayUploadBounds(o.mode, o.W, o.H, w, h, o.geom);
+      if (bounds) {
+        let srcOv = o.overlay, ovW = o.overlay.width || w, ovH = o.overlay.height || h;
+        let vx = 0, vy = 0, vw = w, vh = h;
+        if (!bounds.full && typeof o.overlay.tagName === 'string' && typeof document !== 'undefined') {
+          if (!overlayCv) {
+            overlayCv = document.createElement('canvas');
+            overlayCtx = overlayCv && typeof overlayCv.getContext === 'function' ? overlayCv.getContext('2d') : null;
+          }
+          if (overlayCtx && typeof overlayCtx.drawImage === 'function') {
+            if (overlayCv.width !== bounds.tw || overlayCv.height !== bounds.th) {
+              overlayCv.width = bounds.tw; overlayCv.height = bounds.th;
+            }
+            overlayCtx.globalCompositeOperation = 'copy';
+            overlayCtx.drawImage(o.overlay, bounds.x0, bounds.y0, bounds.sw, bounds.sh, 0, 0, bounds.tw, bounds.th);
+            srcOv = overlayCv; ovW = bounds.tw; ovH = bounds.th;
+            vx = bounds.x0; vy = bounds.y0; vw = bounds.sw; vh = bounds.sh;
+          }
+        }
+        if (!overlayTex) {
+          overlayTex = gl.createTexture();
+          if (!overlayTex) return false;
+          gl.bindTexture(gl.TEXTURE_2D, overlayTex);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+          overlayTexW = overlayTexH = 0;
+        } else gl.bindTexture(gl.TEXTURE_2D, overlayTex);
+        try {
+          if (typeof gl.texSubImage2D === 'function' && overlayTexW === ovW && overlayTexH === ovH) {
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, srcOv);
+          } else {
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, srcOv);
+            overlayTexW = ovW; overlayTexH = ovH;
+          }
+        } catch { return false; }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        if (vx !== 0 || vy !== 0 || vw !== w || vh !== h) gl.viewport(vx, vy, vw, vh);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.uniform1i(loc.uTex, 0);
+        gl.uniform1i(loc.uMode, -1);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.disable(gl.BLEND);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        if (vx !== 0 || vy !== 0 || vw !== w || vh !== h) gl.viewport(0, 0, w, h);
+        gl.bindTexture(gl.TEXTURE_2D, tex);
+      }
     }
     if (!o.paintMesh) {
       targetW = targetH = 0;

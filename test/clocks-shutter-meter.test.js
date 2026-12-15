@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createFidelityTracker } from '../src/fidelity.js';
 import { lightIn, lightOut } from '../src/gl-math.js';
+import { overlayUploadBounds, createClocksShutter } from '../src/clocks-shutter-gl.js';
 
 function makeCanvasFrame(w, h, bg, scrollRects, scrollRgb = [40, 175, 251]) {
   const buf = new Uint8Array(w * h * 4);
@@ -135,4 +136,94 @@ test('clocks-shutter-gl uses exact inverse SHUTTER_LIGHT_GLSL (lightIn/lightOut)
     assert.equal(p1, b, `1-pass sRGB byte ${b} round-trips bit-exact (got ${p1})`);
     assert.equal(p2, b, `2-pass sRGB byte ${b} round-trips bit-exact (got ${p2})`);
   }
+});
+
+test('overlayUploadBounds crops circular sphere charts and downsamples >1.2 MP HiDPI overlays while preserving small/1x canvases (n-1212-195231)', () => {
+  // 1) Full-bleed laptop (1705x1082 @ 2x = 3410x2164), *532 globe z=0.92 (Rpx=490): cropped + 1x CSS px
+  const globe = overlayUploadBounds(0, 1705, 1082, 3410, 2164, [852.5, 541, 490]);
+  assert.ok(globe && !globe.full);
+  assert.ok(globe.sw < 2100 && globe.sh < 2100, `globe crop bounded around diameter (${globe.sw}x${globe.sh})`);
+  assert.ok(globe.tw <= 1050 && globe.th <= 1050, `globe upload downsampled to ~1x CSS px (${globe.tw}x${globe.th})`);
+  assert.ok(globe.tw * globe.th < 0.2 * 3410 * 2164, 'cuts upload pixel count >5x on full-bleed retina laptop');
+
+  // 2) Same circular cropping for projdisc (mode 3) and lambert (mode 4)
+  for (const mode of [3, 4]) {
+    const b = overlayUploadBounds(mode, 1705, 1082, 3410, 2164, [852.5, 541, 460]);
+    assert.ok(b && !b.full && b.x0 > 500 && b.tw < 1000, `mode ${mode} crops to disc and downsamples`);
+  }
+
+  // 3) Zoomed-in globe (Rpx > W/2) clamps cleanly to viewport [0, w] x [0, h] and downsamples to 1x CSS px
+  const zoomed = overlayUploadBounds(0, 1705, 1082, 3410, 2164, [852.5, 541, 1400]);
+  assert.deepEqual([zoomed.x0, zoomed.y0, zoomed.sw, zoomed.sh], [0, 0, 3410, 2164]);
+  assert.deepEqual([zoomed.tw, zoomed.th], [1705, 1082]);
+
+  // 4) Unbounded stereo (mode 1) and peirce (mode 2) keep full viewport and downsample >1.2 MP HiDPI to 1x CSS px
+  for (const mode of [1, 2]) {
+    const b = overlayUploadBounds(mode, 1705, 1082, 3410, 2164, [852.5, 541, 450]);
+    assert.deepEqual([b.x0, b.y0, b.sw, b.sh, b.tw, b.th], [0, 0, 3410, 2164, 1705, 1082], `mode ${mode} full viewport 1x CSS`);
+  }
+
+  // 5) Small phone or 1x DPR canvas (<= 1.2 MP) stays 1:1 with no downsampling
+  const small = overlayUploadBounds(1, 448, 448, 896, 896, [224, 224, 200]);
+  assert.equal(small.full, true);
+  assert.deepEqual([small.tw, small.th], [896, 896]);
+
+  // 6) Completely offscreen globe returns null
+  assert.equal(overlayUploadBounds(0, 1705, 1082, 3410, 2164, [-5000, 541, 200]), null);
+});
+
+test('clocks-shutter-gl reuses overlayTex via texSubImage2D and restores full viewport after bounded overlay composite (n-1212-195231)', (t) => {
+  const viewports = [];
+  const uploads = { full: 0, sub: 0 };
+  const drawCalls = [];
+  const gl = {
+    canvas: null, FRAMEBUFFER_COMPLETE: 1, FRAMEBUFFER: 2, TEXTURE_2D: 3, TEXTURE0: 4,
+    TEXTURE_MIN_FILTER: 5, TEXTURE_MAG_FILTER: 6, TEXTURE_WRAP_S: 7, TEXTURE_WRAP_T: 8,
+    LINEAR: 9, CLAMP_TO_EDGE: 10, RGBA: 11, RGBA8: 12, UNSIGNED_BYTE: 13,
+    ARRAY_BUFFER: 14, STATIC_DRAW: 15, FLOAT: 16, BLEND: 17, ONE: 18, ONE_MINUS_SRC_ALPHA: 19,
+    TRIANGLES: 20, COLOR_ATTACHMENT0: 21, VERTEX_SHADER: 22, FRAGMENT_SHADER: 23, LINK_STATUS: 24,
+    UNPACK_FLIP_Y_WEBGL: 25, UNPACK_PREMULTIPLY_ALPHA_WEBGL: 26,
+    createProgram: () => ({}), createShader: () => ({}), createBuffer: () => ({}),
+    createTexture: () => ({}), createVertexArray: () => ({}), createFramebuffer: () => ({}),
+    shaderSource() {}, compileShader() {}, attachShader() {}, bindAttribLocation() {}, deleteShader() {}, deleteProgram() {},
+    linkProgram() {}, getProgramParameter: () => true, getUniformLocation: (_p, name) => name,
+    bindBuffer() {}, bufferData() {}, enableVertexAttribArray() {}, vertexAttribPointer() {},
+    bindFramebuffer() {}, checkFramebufferStatus: () => 1, framebufferTexture2D() {},
+    bindTexture() {}, texParameteri() {}, useProgram() {}, activeTexture() {}, pixelStorei() {},
+    enable() {}, disable() {}, blendFunc() {}, uniform1i() {}, uniform1f() {}, uniform2f() {}, uniform3f() {},
+    viewport(x, y, w, h) { viewports.push([x, y, w, h]); },
+    texImage2D(_t, _l, _if, _w, _h, _b, _f, _ty, data) { if (data !== null) uploads.full++; },
+    texSubImage2D() { uploads.sub++; },
+    drawArrays() { drawCalls.push(viewports.at(-1)); },
+  };
+  const glCv = Object.assign(new EventTarget(), { width: 0, height: 0, setAttribute() {}, remove() {}, getContext: () => gl });
+  gl.canvas = glCv;
+  const ovDraws = [];
+  const ovCtx = { globalCompositeOperation: 'source-over', drawImage(...a) { ovDraws.push(a); } };
+  const ovCv = { tagName: 'CANVAS', width: 0, height: 0, getContext: () => ovCtx };
+  let made = 0;
+  const origDoc = globalThis.document;
+  t.after(() => { if (origDoc === undefined) delete globalThis.document; else globalThis.document = origDoc; });
+  globalThis.document = { createElement: () => (++made === 1 ? glCv : ovCv) };
+
+  const under = { parentElement: { insertBefore() {} } };
+  const shutter = createClocksShutter(under);
+  const srcOverlay = { tagName: 'CANVAS', width: 3410, height: 2164 };
+  const opts = {
+    src: { width: 3410, height: 2164 }, W: 1705, H: 1082, mode: 0, geom: [852.5, 541, 490],
+    axis: [0, 1, 0], angle: 0.05, taps: 12, soft: 0,
+    paintMesh: () => true, overlay: srcOverlay,
+  };
+  assert.equal(shutter.blur(opts), true);
+  assert.equal(shutter.blur(opts), true);
+  const exp = overlayUploadBounds(0, 1705, 1082, 3410, 2164, [852.5, 541, 490]);
+  assert.equal(ovDraws.length, 2, 'copies bounded region into scratch overlay canvas on both frames');
+  assert.equal(ovCv.width, exp.tw); assert.equal(ovCv.height, exp.th);
+  assert.deepEqual([exp.tw, exp.th], [997, 996]);
+  assert.equal(uploads.full, 1, 'allocates overlayTex once on first frame');
+  assert.equal(uploads.sub, 1, 'updates overlayTex via texSubImage2D on second frame');
+  // Overlay composite draw uses bounded viewport; subsequent shutter pass restores full [0,0,3410,2164] viewport
+  assert.deepEqual(drawCalls[0], [exp.x0, exp.y0, exp.sw, exp.sh]);
+  assert.deepEqual(drawCalls[0], [708, 86, 1994, 1992]);
+  assert.deepEqual(drawCalls[1], [0, 0, 3410, 2164]);
 });
