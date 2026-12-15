@@ -855,16 +855,32 @@ const ACT_RULES = [
 const ACT_MATCH = { zoom: /zoom|wheel|pinch/, play: /play/, draw: /paint/, twist: /slide/, rotate: /\bturn\b|drag/, scroll: /drag|wheel/, unfold: /unfold|zip/, cut: /\bcut\b/,
   pointer: /\b(?:turn|drag|wheel)\b/, drag: /\bdrag\b/, wheel: /\bwheel\b/ };
 
+// Motion inside the picture can be slow while the camera moves freely.
+// "Scrolling on Jets is slow" alone is still about the gesture.
+function slowSimulation(t) {
+  if (/\b(?:jet|fluid|flow|dye|simulation)\w*(?: simulation| motion| flow)? (?:itself )?(?:moves?|flows?|runs?|advances?|is moving|are moving|is flowing|are flowing) (?:way |too |very |really |quite )*slow(?:ly)?\b/i.test(t)) return true;
+  if (/\b(?:fluid |jet )?simulation (?:itself )?(?:is|looks|feels) (?:too |very |really |quite )*slow\b/i.test(t)) return true;
+  return /\b(?:jets?|fluid|simulation|dye)\b/i.test(t) &&
+    /\b(?:slow|slowness|slowly)\b/i.test(t) &&
+    /\b(?:scrolling|panning|dragging|the camera) (?:itself )?(?:is|feels|moves) (?:very |quite )?(?:fast|quickly|smooth|fine)\b/i.test(t);
+}
+
 // classify(text) -> {category, symptoms, deviceHint, viewHint} (CONTRACT.md), plus deviceHints (every device his words
 // allow, the likeliest first: "my phone" allows both Pixels), deviceSure (he named one device), actHint (what he was
 // doing: zoom, play, draw, twist, rotate, scroll, unfold), viewParts ({sig, print, chart} of viewHint) and
 // meterMissedClaim (his words say the meter missed what he saw, all of it or some: symptom 'missed-by-meter' or
 // 'meter-missed-some').
 export function classify(text) {
-  const t = typeof text === 'string' ? unComma(text.replace(/[’‘]/g, "'")) : '';
+  const t = typeof text === 'string' ? unComma(text.replace(/[’‘]/g, "'")
+    .replace(/\b(?:the )?skip\s*[—–-]\s*(?=(?:the )?(?:scrolling|panning|dragging)\b)/gi, '')) : '';
   const { score, tags } = scoreText(t);
   let category = topCategory(score);
   const extra = [];
+  const simulation = slowSimulation(t);
+  if (simulation) {
+    extra.push(['simulation-speed', t.search(/\b(?:slow|slowly|slowness)\b/i)]);
+    if (category === 'other') category = 'jerk';
+  }
   for (const [tag, re] of QUALIFIERS) if (re.test(t)) extra.push([tag, t.search(re)]);
 
   const falseAlarm = FALSE_ALARM.test(t);
@@ -872,6 +888,9 @@ export function classify(text) {
   if (overcount) extra.push(['meter-overcount', t.search(METER)]);
   const missedIndex = falseAlarm ? -1 : missedAt(t);
   const missed = missedIndex >= 0;
+  // An accompanying request about defaults can otherwise win on points
+  // and hide a report that the speed measurement is missing.
+  if (simulation && missed) category = 'jerk';
   const agrees = !falseAlarm && !overcount && !missed && AGREES.test(t);
   if (falseAlarm) extra.push(['meter-false-alarm', t.search(FALSE_ALARM)]);
   if (missed) extra.push([MISSED_SOME.test(t) ? 'meter-missed-some' : 'missed-by-meter', missedIndex]);
@@ -1643,6 +1662,17 @@ function judge(c, ctx) {
   const sym = new Set(c.symptoms);
   const ctx2 = { ...ctx, bar: barAtNote(pool, ctx.t), parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint };
 
+  if (sym.has('simulation-speed')) {
+    const e = ctx.best;
+    const why = ['The report concerns motion inside the simulation.'];
+    if (e && active(e)) {
+      why.push('Episode ' + e.id + ' recorded ' + plural(countedOf(e), 'skip') + ' in ' + plural(framesOf(e), 'frame') + '.');
+      const load = e.loadContext;
+      if (load?.cpuStatus === 'observed' && load.cpuPeak) why.push('Peak CPU pressure was ' + load.cpuPeak + '.');
+    }
+    why.push('Frame and input timing cannot establish how fast the fluid moved. The recording lacks simulated time and dye displacement.');
+    return { caught: 'no', why: why.join(' ') };
+  }
   if (c.overcount && !c.meterMissedClaim) {
     const best = ctx.best;
     const parts = ['He saw ' + c.overcount + ' less often than the meter reported.'];

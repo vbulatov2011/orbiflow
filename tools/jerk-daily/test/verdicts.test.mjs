@@ -45,6 +45,12 @@ const n = { id: 'n-1213-112233', ts: 100000, text: 'I see ghosting.', devKey: 'm
   viewParts: { sig: 'oo', print: 'clocks', chart: 'disc' }, build: 'abcdef1', browser: 'Chrome' };
 const e = { ...n.viewParts, id: 2, ts: n.ts, build: n.build, attended: true, devKey: 'm5', frames: 123, ghostFrames: 2,
   ghostSamples: 6, browser: 'Chrome', skips: 4, pops: 0, fidGrade: 'sharp' };
+test('an interrupted word during a slow simulation report is not a skip verdict', () => {
+  const text = "The jets are very slow. The slowness doesn't seem to be reflected in the telemetry. The skip— the scrolling is fast.";
+  assert.deepEqual(judgements({ text }), []);
+  assert.deepEqual(judgements({ text: text + ' I also see skips.' }), [{ meter: 'skips', expected: true, explicit: null }]);
+});
+
 test('a positive sighting with an explicit overcount is a disagreement even when the episode counted skips', () => {
   const text = "I'm seeing occasional skips. The counter is seeing a lot of skips, but actually I'm only seeing a skip every couple of seconds.";
   const rows = dayVerdicts(date, [{ ...n, text }], [{ ...e, skips: 18 }], config);

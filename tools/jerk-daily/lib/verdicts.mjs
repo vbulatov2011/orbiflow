@@ -58,7 +58,7 @@ export function judgements(note) {
   }
   // An unqualified statement about the meter cannot decide several
   // independent symptoms. Never mark the other counters wrong by analogy.
-  if (out.length === 1 && out[0].expected) {
+  if (out.length === 1 && out[0].expected && !c.symptoms.includes('simulation-speed')) {
     // The line can show a positive count and still miss most of a burst.
     // A delayed update explicitly acknowledged in the note stays partial.
     if (/\b(?:oh )?now (?:it's|it is|they're) (?:reflected|registered|counted|reported)\b/i.test(text)) return [];

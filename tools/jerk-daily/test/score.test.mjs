@@ -624,6 +624,16 @@ test('fix queue: detector notes, missed notes, red views, regressions, amber vie
   }
 });
 
+test('slow simulation prompts ask for a stationary camera and fluid measurements', () => {
+  const n = note({ view: '× · jets · projdisc', symptoms: ['simulation-speed', 'missed-by-meter'], caught: 'no', episodeId: 18824 });
+  const it = run({ devices: { m5: live(0) }, notes: [n] }).fixQueue[0];
+  assert.match(it.title, /measure fluid motion/);
+  assert.match(it.prompt, /repro-episode.mjs 18824/);
+  assert.match(it.prompt, /simulated time advanced per wall second and measure dye displacement/);
+  assert.match(it.prompt, /camera fixed/);
+  assert.doesNotMatch(it.prompt, /trace the sync mark/);
+});
+
 test('detector items on the laptop and the iPad name their outside counter, or say there is none yet', () => {
   const m5 = run({ devices: { m5: live(0) }, notes: [note({ id: 'nm', caught: 'no', symptoms: ['missed-by-meter'], view: 'A' })] }).fixQueue[0].prompt;
   assert.match(m5, /The M5 Max laptop has no counter outside the page that a session may run from this prompt: say so in your reply, and do not call the instrument fixed on the page's word alone\./);

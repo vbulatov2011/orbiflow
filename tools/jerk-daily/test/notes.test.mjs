@@ -57,6 +57,25 @@ const join1 = (text, eps, ts = T(12, 0), cfg = config, opts = {}) => {
 };
 const YES = () => ({ caught: 'yes', why: 'stub' });
 
+test('slow simulation and fast camera motion are separate from a wheel or frame anomaly', () => {
+  const text = "Feedback for Orbiflow. The Jets look weird on the projective plane. I think the jets should be normalized to the area on screen under default view. They're very slow, and the slowness doesn't seem to be reflected in the telemetry. Uh, the skip— the scrolling is fast.";
+  const row = ep('m5', T(12, 0), { id: 18824, sig: '×', chart: 'projdisc', act: 'wheel', acts: ['wheel'],
+    frames: 342, skips: 5, counted: 5, anom: ['wheel-cadence-jerk'], loadContext: { cpuStatus: 'observed', cpuPeak: 'nominal' } });
+  const n = join1(text, [row]);
+  assert.ok(n.symptoms.includes('simulation-speed'));
+  assert.ok(!n.symptoms.includes('skips'));
+  assert.deepEqual([n.category, n.detectorBug, n.caught, n.episodeId], ['jerk', true, 'no', 18824]);
+  assert.match(n.why, /18824 recorded 5 skips in 342 frames.*nominal.*simulated time and dye displacement/);
+  assert.doesNotMatch(n.why, /wheel-cadence-jerk/);
+  for (const report of ['The fluid moves too slowly.', 'My dye is moving very slowly.', 'The simulation itself is slow.']) {
+    assert.ok(classify(report).symptoms.includes('simulation-speed'), report);
+  }
+  for (const report of ['Scrolling on Jets is slow.', 'The Jets are slow to load.', 'The simulation is fine, the camera is slow.',
+    'I see a skip when panning.', 'My drag is very slow on Jets.']) {
+    assert.ok(!classify(report).symptoms.includes('simulation-speed'), report);
+  }
+});
+
 test('an explicit overcount needs the same symptom at two different reported rates', () => {
   const words = "Feedback to Orbiflow. I'm looking at 248, zooming in, and I'm seeing occasional skips. The counter is seeing a lot of skips, but actually I'm only seeing a skip every couple of seconds.";
   const e = ep('m5', T(12, 0), { id: 18901, sig: '248', chart: 'uhp', act: 'wheel', acts: ['wheel'],

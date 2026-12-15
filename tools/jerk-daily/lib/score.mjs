@@ -1366,7 +1366,8 @@ function linkedChange(n, summary) {
 function noteCandidate(n, summary, config, kind) {
   const { short, label } = noteDevice(config, n.devKey);
   const at = noteClock(n, config);
-  const what = n.category === 'jerk' ? 'jerk' : 'visual fault';
+  const simulation = n.symptoms?.includes('simulation-speed');
+  const what = simulation ? 'slow simulation' : n.category === 'jerk' ? 'jerk' : 'visual fault';
   const linked = linkedChange(n, summary);
   const ev = [noteLine(n, summary, config), linked, noteWhyLine(n)].filter(Boolean);
   const episodes = n.evidenceEpisodes ?? n.episodes ?? [];
@@ -1377,7 +1378,8 @@ function noteCandidate(n, summary, config, kind) {
   return {
     kind, devKey: n.devKey ?? null, view: n.view ?? null,
     url: noteUrl(n, summary),
-    title: linked ? `${short} · verify the ${what} reported at ${at || 'an unknown time'}${where}` : kind === 'detector'
+    title: simulation ? `${short} · measure fluid motion${where} (${at || 'time unknown'})`
+      : linked ? `${short} · verify the ${what} reported at ${at || 'an unknown time'}${where}` : kind === 'detector'
       ? `${short}: make the instrument see the ${what} you noticed at ${at || 'an unknown time'}${where}; you said the meter missed it`
       : `${short}: the ${what} you noticed at ${at || 'an unknown time'}${where}, missed by the instruments`,
     evidence: ev, noteIds: [n.id], episodes: [...episodes], build: n.build ?? null,
@@ -1627,6 +1629,7 @@ function promptFor(it, rank, summary, config) {
   const earlier = it.earlier ?? [];
   const kinds = [it.kind, ...it.also];
   const detector = kinds.includes('detector');
+  const simulation = notes.some(n => n.symptoms?.includes('simulation-speed'));
   const missed = detector || kinds.includes('missed-note');
   const cat = notes[0]?.category === 'visual' ? 'visual fault' : 'jerk';
   const sig = it.view ? String(it.view).split(' · ')[0] : null;
@@ -1634,7 +1637,8 @@ function promptFor(it, rank, summary, config) {
   const act = androidAct(notes[0]);
   const index = Array.isArray(summary.requests) ? summary.requests : null;
   const linked = missed && notes[0] && linkedChange(notes[0], summary);
-  const what = linked ? `Verify the reported ${cat} on the ${label} in ${view}. ${linked}` :
+  const what = simulation ? `Measure the motion of the fluid in ${view} on the ${label}. ${linked || ''}`.trim() :
+    linked ? `Verify the reported ${cat} on the ${label} in ${view}. ${linked}` :
     it.kind === 'load-check' ? `Repeat ${view} on the ${label} under lower CPU pressure before calling this a regression.`
     : detector
     ? `Make the instrument see a ${cat} on ${name} that a voice note says the meter missed: the ${label}, view ${view}. This is a detector item: the page's own count did not show what he saw.`
@@ -1702,7 +1706,12 @@ function promptFor(it, rank, summary, config) {
   if (linked) {
     steps.push('Inspect the linked commit and subsequent changes before editing. Compare the original recording with an attended run of the same gesture, browser, device and view on a build containing the change. A later visit alone cannot verify a detector. If it already covers the case, record the evidence and any remaining uncertainty.');
   }
-  if (detector) {
+  if (simulation) {
+    steps.push('Restore the view and viscosity. Hold the camera still, then repeat the gesture. ' + replay + '.');
+    steps.push('Record simulated time advanced per wall second and measure dye displacement in CSS pixels per second with the camera fixed. Compare the same print and settings across charts, zoom levels and display sizes.');
+    steps.push('Report frame skips and input timing separately. Neither establishes the speed of the fluid. Verify the measurement against the images before changing the simulation. ' + gate);
+    steps.push(telemetryEnds);
+  } else if (detector) {
     steps.push(`Count it from outside the page on that device, the way he saw it: ${outsideCounterLine(dev, d, dir, hash)} To compare with what the page counted: ${replay}.`);
     steps.push(`If the miss persists, trace the sync mark in src/vsync.js, the skip log in src/skip-log.js and the fidelity grades in src/fidelity.js and src/page-fidelity.js. Correct the detector in ${codeAt}. Never make a meter less sensitive anywhere to do it. Build with npm run build. ${gate}`);
     steps.push(`Verify: the page's count and the outside count agree on a fresh run of this view; give both numbers before and after. A mismatch that is left is a detector bug, not a speed bug.`);
