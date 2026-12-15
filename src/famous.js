@@ -3,7 +3,6 @@
 // famousTree, peekOf, traysOf, trayLayout and layout measures are pure; createFamous mounts the interactive dialog sheet.
 
 import { FAMOUS } from './famous-data.js';
-import { sigTextOf as canonicalSigTextOf } from './signature.js';
 import { attachPull } from './sheet-pull.js';
 import { GLIDE, slidePlan, slideBlur, slideFollow, slideGoes, slideSpan, slidePace, glidePlan, glidePace, glideBlur, glideTop, glideThrift } from './slide.js';
 import { createWheelTail } from './wheel-tail.js';
@@ -50,15 +49,6 @@ export function famousTree(read, data = FAMOUS) {
     return { id: c.id, title: c.title, badge: c.badge, subs, entries: subs.flatMap((s) => s.entries), n: subs.reduce((a, s) => a + s.n, 0), live: subs.reduce((a, s) => a + s.live, 0) };
   });
   return { cats, entries, n: entries.length, live: entries.filter((e) => e.live).length };
-}
-
-/**
- * A signature as the page writes it, from what its reader returns ({ orders, handles, mirrors, funnels, cross,
- * halfFunnels, trivial }): delegates directly to signature.js's canonical sigTextOf so the key of the group on the
- * page is found for all 99 geometric famous entries (including 1, 23(13), 23(30), *|*|*, 333×, ∞ff, 22*∞).
- */
-export function sigTextOf(r) {
-  return canonicalSigTextOf(r);
 }
 
 // ---------------------------------------------------------------------------------------------- the look of a kind

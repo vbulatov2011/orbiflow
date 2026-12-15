@@ -19,10 +19,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseSignature as modelParseSignature, makeModel, sigText } from '../src/model.js';
-import { parseSignature, sigTextOf as canonicalSigTextOf, sigTokenOf, classifySignature } from '../src/signature.js';
+import { parseSignature, sigTextOf, sigTokenOf, classifySignature } from '../src/signature.js';
 import { FAMOUS } from '../src/famous-data.js';
 import {
-  famousTree, createFamous, sigTextOf, WHY, SHOWCASE, TWO_FEATURES,
+  famousTree, createFamous, WHY, SHOWCASE, TWO_FEATURES,
   LOOKS, FAMILY_TURN, TRAY_TURN, lookOf, SIGNS, luminance, deepOf, fillOf,
   sigWidth, widthClass, PEEK_WIDE, peekOf, peekPlain, PEEK_SWAP, hasMore, CELLS, GAP, BAG_MIN, BAG_MAX, rowsOf, bagLayout,
   BOARDS, TRAY_WIDE, traysOf, TRAY, trayLayout,
@@ -138,8 +138,7 @@ test('all 146 entries open through the strict-superset reader and canonical text
   for (const e of live) {
     const r = parseSignature(e.ascii);
     assert.ok(r.orders, e.id + ': ' + r.error);
-    assert.equal(e.text, canonicalSigTextOf(r), e.id);
-    assert.equal(sigTextOf(r), canonicalSigTextOf(r), e.id);
+    assert.equal(e.text, sigTextOf(r), e.id);
     assert.equal(e.why, '', e.id);
     assert.ok(classifySignature(r).kind, e.id);
     // Round-trip through canonical text and Spacesheep-safe URL token
