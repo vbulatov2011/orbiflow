@@ -13,7 +13,7 @@ import { createBuildWatch, mountBuildWatch, readStamp, stampOf, isNewer, servedA
 import { isLocalDevHost } from '../src/page-meter.js';
 import { createSkipLogger } from '../src/skip-log.js';
 import { compactReportForStorage } from '../src/skip-log-format.js';
-import { BUILD_INPUTS, buildNameOf, nameInWords, stampCode } from '../tools/build.mjs';
+import { BUILD_INPUTS, buildNameOf, createStageRoot, nameInWords, stampCode } from '../tools/build.mjs';
 import { outsideFiles } from '../tools/lib/meter-tape.mjs';
 import { readStamp as readStampDaily } from '../tools/jerk-daily/lib/live.mjs';
 import { buildIdOf } from '../tools/jerk-daily/lib/builds.mjs';
@@ -29,6 +29,18 @@ test('isolated builds and the cache include every shared module the page imports
   assert.ok(shared.length, 'the page imports shared readers');
   const missing = shared.filter(file => !BUILD_INPUTS.some(input => file === input || file.startsWith(input + '/')));
   assert.deepEqual(missing, [], 'add these dependencies to READS in tools/build.mjs');
+});
+
+test('a linked temporary directory gives generators the same script name in argv and import.meta.url', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-linked-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const real = path.join(dir, 'real'), link = path.join(dir, 'link');
+  fs.mkdirSync(real);
+  fs.symlinkSync(real, link, 'junction');
+  const script = path.join(createStageRoot(link), 'generate.mjs');
+  fs.writeFileSync(script, `import { fileURLToPath } from 'node:url';
+    if (process.argv[1] === fileURLToPath(import.meta.url)) console.log('ran');`);
+  assert.equal(execFileSync(process.execPath, [script], { encoding: 'utf8' }).trim(), 'ran');
 });
 
 test('the stamp tools/build.mjs writes is read by the page, by the daily tool and by the check after a publish, and it is script', () => {

@@ -139,6 +139,13 @@ async function runGenerators({ incremental = false } = {}) {
   }
 }
 
+// On macOS the temporary path can pass through /var, a link to /private/var.
+// Node resolves import.meta.url through the link, while argv[1] keeps its
+// spelling. The generators compare those paths before writing their outputs.
+export function createStageRoot(parent = os.tmpdir()) {
+  return fs.mkdtempSync(path.join(fs.realpathSync(parent), 'orbiflow-stage-'));
+}
+
 /**
  * Prepare an isolated source root for --out-dir when any generated input is stale,
  * so the checkout's tracked generated files (src/*-data.js, cards/links.json) are never modified.
@@ -148,7 +155,7 @@ async function prepareIsolatedBuildRoot({ skipGen = false, quiet = false } = {})
   const stale = await checkStaleGenerators(ROOT);
   if (!stale.length) return { buildRoot: ROOT, stageRoot: null, rebuilt: [] };
 
-  const stageRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-stage-'));
+  const stageRoot = createStageRoot();
   try {
     for (const rel of READS) {
       const srcPath = path.join(ROOT, rel);
