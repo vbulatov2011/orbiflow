@@ -1,7 +1,6 @@
-import path from 'node:path';
-import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
-import { section, browser, errors, ok, here } from '../harness.mjs';
+import { section, errors, ok } from '../harness.mjs';
 import { stepped } from '../helpers/stepped.mjs';
+import { jetsAlone as alone } from '../helpers/jets-alone.mjs';
 
 // ---- his note of Sun 13 Dec 2026, 08:16, from his phone. Every one of the 14 strokes over the Jets that his phone had sent
 // scored 0.52 to 0.54 on the page's own count of ghosts, and the count was right: the fluid's shutters had no soft end, so a long
@@ -10,15 +9,7 @@ import { stepped } from '../helpers/stepped.mjs';
 // of a jet and left the others dim. The first two are asked of the fluid by itself (tools/lib/jets-bench.js), at his screens'
 // sizes, on every chart of every geometry; the last of the page.
 section('his note of Sun 13 Dec 2026, 08:16, from his phone ("I just loaded it on my phone and I can see ghosting, and it\'s also reported in the telemetry"): a moving picture of the Jets is the mean, as light, of the sharp ones, over as long a time and with as soft an end as the rule asks, on every chart and at every size; every copy of a jet on the sphere is as bright as the next; and a stroke on his phone leaves no ghost', async () => {
-  const err0 = errors.length, at = 'http://jets.test/';
-  const alone = async (id, theme, what, views) => {
-    const d = pickDevices(id)[0], phone = d.viewport.width < 600, ctx = await browser.newContext(contextOf(d, { colorScheme: theme })), page = await ctx.newPage();
-    page.on('pageerror', (e) => errors.push(e.message));
-    await page.route(at + '**', (route) => { const f = path.normalize(new URL(route.request().url()).pathname); return f === '/' ? route.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="margin:0"><div style="position:relative"><canvas id="over"></canvas></div>' }) : route.fulfill({ contentType: 'text/javascript; charset=utf-8', path: path.join(here, '..', f) }); });
-    await page.goto(at);
-    const rows = await page.evaluate(async ({ what, ...o }) => (await import('/tools/lib/jets-bench.js'))[what](o), { what, views, dpr: d.dpr, dark: theme === 'dark', touch: !!d.touch, size: phone ? [421, 421] : [Math.min(1400, d.viewport.width), Math.min(860, d.viewport.height)], gpu: phone ? 'mobile_mid' : d.touch ? 'tablet_high' : 'desktop_high' });
-    await ctx.close(); return rows;
-  };
+  const err0 = errors.length;
   const pct = (v, n = 1) => `${(100 * v).toFixed(n)}%`;
 
   // -- the moving picture against the sharp ones that go by while the shutter is open

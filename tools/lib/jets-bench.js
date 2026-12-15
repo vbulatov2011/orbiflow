@@ -29,11 +29,11 @@ const apart = (a, b) => { let q = 0; for (let i = 0; i < a.length; i++) q += (a[
 // (a view of the sphere that looks neither down an axis nor along a mirror)
 const ASLANT = [1, 0, 0, 0, 0.8, -0.6, 0, 0.6, 0.8];
 
-/** A surface's jets on a fluid of their own, as the page runs them, drawn at `size` css px. */
-function jetsOn(sig, chart, zoom, { size: [W, H], dpr, dark, gpu }) {
+/** A surface's jets on a fluid of their own, as the page runs them, drawn at `size` css px; `flags` are set first (a path to compare). */
+function jetsOn(sig, chart, zoom, { size: [W, H], dpr, dark, gpu, flags = null }) {
   const over = document.getElementById('over'), host = over.parentElement, ground = dark ? [19, 19, 23] : [243, 250, 248];
   host.style.width = W + 'px'; host.style.height = H + 'px'; document.body.style.background = `rgb(${ground})`;
-  setFlags({ 'fluid.bloom': false }); setJetLook('glow');
+  setFlags({ ...flags, 'fluid.bloom': false }); setJetLook('glow');
   const model = makeModel(parseSignature(sig)), domain = buildFluidDomain(model), set = buildJets(model, domain), fluid = createFluidGL(over, { gpuClass: gpu });
   fluid.setVisible(true);
   fluid.setDomain(domain, { preserve: false, burst: false, chart });
@@ -43,11 +43,13 @@ function jetsOn(sig, chart, zoom, { size: [W, H], dpr, dark, gpu }) {
   let t = 0;
   const flow = () => { t += 1 / 60; for (const p of jetPackets(set, t, 1 / 60)) fluid.queueSplat(p); fluid.step(1 / 60); };
   const draw = (pose, more = null) => fluid.render({ W, H, dpr, dark, chart, subtype, zoom, scaleE, uhpAngle: 0, before: null, open: 0, exposed: 0, taps: 0, shutter: 0, movingTouch: false, motionAlpha: 0, ...pose, ...more });
-  // the middle of the picture as it stands, over the page's ground where it is clear: its light, 0 to 1, three numbers a pixel
+  // the middle of the picture as it stands, over the page's ground where it is clear: its light, 0 to 1, three numbers a pixel.
+  // `spot` moves the square off the middle, by so many of the chart's radii across and up (the rim of a sphere is at 1)
   const gl = () => { const c = [...document.querySelectorAll('canvas')].filter((x) => x !== over && x.width > 8).find((x) => x.getContext('webgl2')); return c && c.getContext('webgl2'); };
-  const read = () => {
+  const read = (spot = null) => {
     const g = gl(), FW = g.drawingBufferWidth, FH = g.drawingBufferHeight, M = Math.min(640, Math.floor(0.8 * Math.min(FW, FH))), px = new Uint8Array(4 * M * M), o = new Float32Array(3 * M * M);
-    g.bindFramebuffer(g.FRAMEBUFFER, null); g.readPixels((FW - M) >> 1, (FH - M) >> 1, M, M, g.RGBA, g.UNSIGNED_BYTE, px);
+    const far = spot ? 0.47 * Math.min(W, H) * zoom : 0, at = (n, k) => Math.max(0, Math.min(n - M, ((n - M) >> 1) + Math.round(spot ? spot[k] * far * (n / (k ? H : W)) : 0)));
+    g.bindFramebuffer(g.FRAMEBUFFER, null); g.readPixels(at(FW, 0), at(FH, 1), M, M, g.RGBA, g.UNSIGNED_BYTE, px);
     for (let i = 0, j = 0; i < px.length; i += 4) { const a = 1 - px[i + 3] / 255; for (let c = 0; c < 3; c++) o[j++] = LIN[Math.min(255, Math.round(px[i + c] + a * ground[c]))]; }
     return o;
   };
@@ -56,21 +58,24 @@ function jetsOn(sig, chart, zoom, { size: [W, H], dpr, dark, gpu }) {
 }
 
 /**
- * `views`: [signature, chart, 'drag' or 'turn', [css px a frame, …], zoom]. One row for each pace: the passes the shutter took, its length
+ * `views`: [signature, chart, 'drag' or 'turn', [css px a frame, …], zoom, spot]. One row for each pace: the passes the shutter took, its length
  * in steps beside the rule's, how much more light than the mean of 72 sharp pictures, and how far from that mean it is,
  * beside how far one sharp picture is (as parts of white, and as bytes as they are shown). A row whose sharp pictures are bare
- * ground has nothing to be measured against, and says so.
+ * ground has nothing to be measured against, and says so. `spot` reads a square off the middle (jetsOn, read): [1, 0] is a sphere's rim.
+ * `o.beside`, a patch of flags, draws each of those frames a second way on the same fluid: the row then says, as `beside`, what
+ * that one is against the same sharp pictures. (Two calls would grow two fluids, and compare the ways with the fluids' difference.)
  */
 export async function movingAgainstSharp(o) {
-  const { size: [W, H], touch } = o, R = 0.47 * Math.min(W, H), out = [];
-  for (const [sig, chart, way, paces, zoom = 1] of o.views) {
-    const J = jetsOn(sig, chart, zoom, o), K = J.domain.kind, flat = K === 'E' && chart !== 'riemann', V0 = chart === 'riemann' ? defaultRiemannView('wallpaper') : null;
+  const { size: [W, H], touch } = o, R = 0.47 * Math.min(W, H), out = [], kept = [];
+  for (const [sig, chart, way, paces, zoom = 1, spot = null] of o.views) {
+    const J = jetsOn(sig, chart, zoom, o), K = J.domain.kind, flat = K === 'E' && chart !== 'riemann', V0 = chart === 'riemann' ? defaultRiemannView(J.subtype) : null;
     // the view `u` steps of `px` css px on from now (a rosette's point stands in the middle of its square)
     const pose = (u, px) => {
       if (K === 'H') return { picToDom: { kind: 'H', M: way === 'turn' ? turnZ((u * px) / (0.7 * R * zoom)) : slide(u * (chart === 'uhp' ? px / (0.5 * Math.min(W, H) * zoom) : 2 * Math.atanh(px / (R * zoom)))), flip: false } };
       if (K === 'S') return { picToDom: { kind: 'S', view: mul(turnY((-u * px) / (R * zoom)), ASLANT), peircePan: [0, 0] } };
-      if (!flat) return { picToDom: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0] }, riemannView: mul(turnY((-u * px) / (R * zoom)), V0) };
-      const a = way === 'turn' ? (u * px) / (0.35 * Math.min(W, H)) : 0, mid = J.domain.rosette ? J.domain.rosette.cell / 2 : 0;
+      const mid = J.domain.rosette ? J.domain.rosette.cell / 2 : 0;
+      if (!flat) return { picToDom: { kind: 'E', Vi: [1, 0, mid, 0, 1, mid] }, riemannView: mul(turnY((-u * px) / (R * zoom)), V0) };
+      const a = way === 'turn' ? (u * px) / (0.35 * Math.min(W, H)) : 0;
       return { picToDom: { kind: 'E', Vi: [Math.cos(a), Math.sin(a), mid + (way === 'turn' ? 0 : (u * px) / J.scaleE), -Math.sin(a), Math.cos(a), mid], lpPanY: 0 } };
     };
     const moving = (u, px) => { const was = pose(u + 1, px); return J.draw(pose(u, px), { before: { ...was.picToDom, riemannView: was.riemannView, travel: 0.05 }, open: 2, exposed: 1, taps: 8, shutter: 2, movingTouch: touch, motionAlpha: 1 }); };
@@ -79,25 +84,65 @@ export async function movingAgainstSharp(o) {
     let st = null;
     for (let i = 0; i < 300; i++) { moving(0, 60); st = J.fluid.stats().flowTaps; if (i > 12 && st && (st.passes >= 2 || st.n1 > 8)) break; await beat(); }
     for (const px of paces) {
-      const name = `${sig} ${chart}${zoom === 1 ? '' : ' at ' + zoom}, ${way} ${px} px`;
+      const name = `${sig} ${chart}${zoom === 1 ? '' : ' at ' + zoom}${spot ? ' off the middle by ' + spot.join(' ') : ''}, ${way} ${px} px`;
       if (!st) { out.push({ name, why: 'no shutter' }); continue; }
       // (on a busy machine the first sharp picture can be late: a card that is still making its program draws none)
-      for (let i = 0; i < 120; i++) { J.draw(pose(0, px)); const here = J.read(); J.draw(pose(1, px)); if (apart(here, J.read()) > BARE) break; await beat(); }
+      for (let i = 0; i < 120; i++) { J.draw(pose(0, px)); const here = J.read(spot); J.draw(pose(1, px)); if (apart(here, J.read(spot)) > BARE) break; await beat(); }
       moving(2, px); moving(1, px); moving(0, px); st = J.fluid.stats().flowTaps;
-      const got = J.read(), soft = Math.max(0, (st.steps || 1) - 1), N = 72, sum = new Float32Array(got.length);
+      const got = J.read(spot), soft = Math.max(0, (st.steps || 1) - 1), N = 72, sum = new Float32Array(got.length);
       // (the sphere's fine window leaves in a fast drag, by a fade: the sharp pictures are taken without it too)
       const still = K === 'S' ? { motionAlpha: 1 } : null; let all = 0;
       for (let i = 0; i < N; i++) {
         const u = ((i + 0.5) / N) * (1 + soft), w = soft > 0 ? Math.max(0, Math.min(1, u / soft, (1 + soft - u) / soft)) : 1;
-        J.draw(pose(u, px), still); const l = J.read(); all += w; for (let j = 0; j < sum.length; j++) sum[j] += w * l[j];
+        J.draw(pose(u, px), still); const l = J.read(spot); all += w; for (let j = 0; j < sum.length; j++) sum[j] += w * l[j];
       }
-      J.draw(pose(0, px), still); const sharp = J.read(); let a = 0, t = 0, e = 0, e0 = 0, s = 0, s0 = 0;
+      J.draw(pose(0, px), still); const sharp = J.read(spot); let a = 0, t = 0, e = 0, e0 = 0, s = 0, s0 = 0;
       for (let j = 0; j < sum.length; j++) {
         const want = sum[j] / all, v = byte(want); a += got[j]; t += want; e += (got[j] - want) ** 2; e0 += (sharp[j] - want) ** 2; s += (byte(got[j]) - v) ** 2; s0 += (byte(sharp[j]) - v) ** 2;
       }
       const n = sum.length, err = J.gl().getError(), bare = !(Math.sqrt(e0 / n) > BARE);
-      out.push({ name, plan: [st.n0, st.n1, st.n2].filter((x) => x > 1).join(' x '), steps: st.steps || 1, rule: 1 + softEnd(st.stepPx || st.tentTravel || px, 2, Infinity, Math.min(W, H)),
-        light: a / t - 1, off: Math.sqrt(e / n), sharp: Math.sqrt(e0 / n), seen: Math.sqrt(s / n), seenSharp: Math.sqrt(s0 / n), ...(err ? { why: 'WebGL error ' + err } : bare ? { why: 'the sharp pictures came out bare' } : null) });
+      const row = { name, plan: [st.n0, st.n1, st.n2].filter((x) => x > 1).join(' x '), moments: st.total || 0, reads: st.reads || st.total || 0, passes: st.passes || 1, sheet: st.sheet || 0, steps: st.steps || 1, rule: 1 + softEnd(st.stepPx || st.tentTravel || px, 2, Infinity, Math.min(W, H)),
+        light: a / t - 1, off: Math.sqrt(e / n), sharp: Math.sqrt(e0 / n), seen: Math.sqrt(s / n), seenSharp: Math.sqrt(s0 / n), ...(err ? { why: 'WebGL error ' + err } : bare ? { why: 'the sharp pictures came out bare' } : null) };
+      out.push(row); if (o.beside && !row.why) kept.push({ row, px, sum, all });
+    }
+    if (kept.length) {
+      setFlags(o.beside);
+      // (the other way's programs are made over as many frames as that takes)
+      for (let i = 0; i < 24; i++) { moving(0, 60); await beat(); }
+      for (const { row, px, sum, all } of kept) {
+        moving(2, px); moving(1, px); moving(0, px);
+        const sb = J.fluid.stats().flowTaps || {}, gb = J.read(spot); let a = 0, t = 0, e = 0;
+        for (let j = 0; j < sum.length; j++) { const want = sum[j] / all; a += gb[j]; t += want; e += (gb[j] - want) ** 2; }
+        row.beside = { moments: sb.total || 0, reads: sb.reads || sb.total || 0, passes: sb.passes || 1, sheet: sb.sheet || 0, steps: sb.steps || 1, light: a / t - 1, off: Math.sqrt(e / sum.length) };
+      }
+      kept.length = 0;
+    }
+    J.close();
+  }
+  return out;
+}
+
+/**
+ * `views`: as movingAgainstSharp's. One row for each pace: what a moving frame costs the card, in ms, with its moments. A frame is
+ * ended by reading one pixel back (Chrome's gl.finish() does not wait for the card), and the least and the middle of `frames` are given:
+ * other work on the machine only ever makes a frame longer. The fluid stands still, so the frame is the picture's passes alone.
+ */
+export async function movingCost(o) {
+  const { size: [W, H], touch, frames = 60 } = o, R = 0.47 * Math.min(W, H), out = [], one = new Uint8Array(4);
+  for (const [sig, chart, , paces, zoom = 1] of o.views) {
+    const J = jetsOn(sig, chart, zoom, o), V0 = defaultRiemannView(J.subtype), mid = J.domain.rosette ? J.domain.rosette.cell / 2 : 0;
+    const pose = (u, px) => ({ picToDom: { kind: 'E', Vi: [1, 0, mid, 0, 1, mid] }, riemannView: mul(turnY((-u * px) / (R * zoom)), V0) });
+    const moving = (u, px) => { const was = pose(u + 1, px); return J.draw(pose(u, px), px > 0 ? { before: { ...was.picToDom, riemannView: was.riemannView, travel: 0.05 }, open: 2, exposed: 1, taps: 8, shutter: 2, movingTouch: touch, motionAlpha: 1 } : null); };
+    for (let i = 0; i < 80; i++) { J.flow(); J.draw(pose(0, 30)); if (i % 4 === 3) await beat(); }
+    for (let i = 0; i < 300; i++) { moving(0, 60); const st = J.fluid.stats().flowTaps; if (i > 12 && st && (st.passes >= 2 || st.n1 > 8)) break; await beat(); }
+    const g = J.gl(), dbg = g.getExtension('WEBGL_debug_renderer_info'), card = dbg ? g.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : '?';
+    const end = () => { g.bindFramebuffer(g.FRAMEBUFFER, null); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, one); };
+    for (const px of paces) {
+      const ts = [];
+      for (let i = 0; i < 8; i++) { moving(i % 5, px); end(); }
+      for (let i = 0; i < frames; i++) { const t0 = performance.now(); moving(i % 5, px); end(); ts.push(performance.now() - t0); if (i % 10 === 9) await beat(); }
+      ts.sort((a, b) => a - b); const st = (px > 0 && J.fluid.stats().flowTaps) || {};
+      out.push({ px, ms: ts[0], mid: ts[ts.length >> 1], moments: st.total || 0, reads: st.reads || st.total || 0, plan: st.n2 > 1 ? `${st.n1} x ${st.n2}` : '', sheet: st.sheet || 0, w: g.drawingBufferWidth, h: g.drawingBufferHeight, card });
     }
     J.close();
   }

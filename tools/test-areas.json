@@ -179,6 +179,7 @@
     "src/release.js": "motion",
     "src/repro.js": "meters",
     "src/rhythm.js": "motion",
+    "src/riemann-sheet.js": "fluid",
     "src/rim.js": "scrolls",
     "src/round-plate.js": "scrolls",
     "src/screen.js": "ui",

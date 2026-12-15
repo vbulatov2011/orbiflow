@@ -438,6 +438,14 @@ What the ghosting investigation of Sat 12 Dec 2026 cost
   3.8 px a frame (Sun 13 Dec 2026, found by `tools/draw-sweep.mjs`, whose "reload" was an address opened in the same
   tab). A meter that keeps a state between frames must be told when that state was set and not moved
   (`camAcc.atRest`, `test/meter-rest.test.js`: every chart the meter measures between two states).
+- **Two ways of drawing are compared on one fluid.** A check that asked which of two shutters stood nearer the mean
+  of the sharp pictures called the bench once for each, and each call grew a fluid of its own. The older shutter
+  against itself then differed by up to 0.24 % of white between two runs, more than the difference being judged, and
+  the check failed in one run and passed in the next (Mon 14 Dec 2026; the ratchet's second try hid it as "flaky").
+  `movingAgainstSharp` of `tools/lib/jets-bench.js` takes `beside`, a second set of flags, and draws each frame both
+  ways on the same fluid against the same sharp pictures: the difference left was the shutters' own, 0.12 % at the
+  most. A first guess had blamed the new shutter's eight-bit target; sixteen bits changed nothing. Measure the
+  measure against itself before reading a difference off it.
 
 ## 4. Numbers on the hyperbolic plane
 
