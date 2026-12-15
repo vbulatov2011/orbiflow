@@ -8,6 +8,7 @@ import { createWavesGL, shortGlobeTaps, behindGlobe } from '../src/waves-gl.js';
 import { buildWaves } from '../src/waves.js';
 import { buildFluidDomain } from '../src/fluid-domain.js';
 import { makeModel, parseSignature } from '../src/model.js';
+import { swapGlobals } from './_dom.js';
 
 function makeMockGLCanvasEnv() {
   const clears = [];
@@ -126,11 +127,10 @@ function makeMockGLCanvasEnv() {
     return el;
   }
 
-  const prevDoc = globalThis.document;
   const parent = makeElement('div');
   const overlay = makeElement('canvas');
   overlay.parentElement = parent;
-  globalThis.document = { createElement: makeElement };
+  const swap = swapGlobals({ document: { createElement: makeElement } });
 
   return {
     overlay,
@@ -144,7 +144,7 @@ function makeMockGLCanvasEnv() {
     texCreates,
     texDeletes,
     resizes,
-    restore() { globalThis.document = prevDoc; },
+    restore: swap.restore,
   };
 }
 
