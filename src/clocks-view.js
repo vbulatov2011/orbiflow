@@ -92,7 +92,7 @@ const sizePx = (b) => CLOCK_DOT + ((b + 0.5) * (CLOCK_EDGED - CLOCK_DOT)) / SIZE
  * pane has none of them.
  */
 export function carrier(disc, kind) {
-  const fine = (out) => Number.isFinite(out[0]) && Number.isFinite(out[1]) && Math.abs(out[0]) < 1e5 && Math.abs(out[1]) < 1e5;
+  const fine = (out) => Number.isFinite(out[0]) && Number.isFinite(out[1]) && Math.abs(out[0]) < 1e7 && Math.abs(out[1]) < 1e7;
   const t = [0, 0, 0];
   const at = (P, x) => { t[0] = P[0] * x[0] + P[1] * x[1] + P[2] * x[2]; t[1] = P[3] * x[0] + P[4] * x[1] + P[5] * x[2]; t[2] = P[6] * x[0] + P[7] * x[1] + P[8] * x[2]; };
   const space = (P, x, o) => { at(P, x); o[0] = t[0]; o[1] = t[1]; o[2] = t[2]; };
@@ -107,7 +107,7 @@ export function carrier(disc, kind) {
       const far = k * (Math.exp(r) - 1);
       return G.chartId === 2 ? far * Math.sqrt(Math.max(1, P[6] * x[0] + P[7] * x[1] + P[8] * x[2])) : far;
     };
-    return { ...base, reach, put: (P, x, out) => { at(P, x); t[2] = Math.sqrt(1 + t[0] * t[0] + t[1] * t[1]); projectInto(G, t, out); out[3] = 1; return fine(out) ? 1 : 0; } };
+    return { ...base, uhp: G.chartId === 1, reach, put: (P, x, out) => { at(P, x); t[2] = Math.sqrt(1 + t[0] * t[0] + t[1] * t[1]); projectInto(G, t, out); out[3] = 1; return fine(out) ? 1 : 0; } };
   }
   if (kind === 'S' && typeof disc.sphereGeom === 'function') {
     const G = disc.sphereGeom(), chart = disc.sphereChart;
@@ -524,7 +524,7 @@ export function createClocksView(deps) {
         }
       }
       if (again) {
-        const taken = new Set();
+        const taken = new Set(), side = Math.max(W, H);
         // how large a copy is drawn (its reach, css pixels), or 0 where the picture has no use for it
         const wanted = (M, centre) => {
           if (kind === 'S') return 1;
@@ -534,13 +534,22 @@ export function createClocksView(deps) {
           if (!(px >= WALK_LEAST * LEAST_PX)) return 0;
           // (behind a limb: wanted while the scroll may still reach round to the front)
           if (st === 2 && limb && !(w3[3] > -(1.2 * px) / limb.R - 0.02)) return 0;
-          // (the margin: the scroll's own reach, the room a walk is kept for, and how far the next copy's scroll may
-          // stand, so that the walk goes on through a copy that is outside the picture to the one beyond it that is
-          // inside: on a surface of handles a tile is as wide as the picture, and copies in plain sight were left
-          // out until the picture had moved, and came in at once. Twice the span at the size things have at this
-          // copy, since the chart may show the next one larger; and never more than the picture is wide and half)
-          const pad = walkPad(set.r, set.span, w3[2], Math.max(W, H));
-          if (C.period) { if (!(sy > -pad && sy < H + pad)) return 0; } else if (!(sx > -pad && sx < W + pad && sy > -pad && sy < H + pad)) return 0;
+          // (the margin: the scroll's own reach — including hyperbolic/Klein conformal growth — the room a walk is
+          // kept for, and how far the next copy's scroll may stand, so that even at extreme zoom an off-screen copy
+          // whose scroll reaches into the viewport is kept and walked through)
+          if (C.uhp) {
+            // In UHP a hyperbolic ball of radius r at height k above the horizon reaches k*(1-e^-r) down,
+            // k*(e^r-1) up, and k*sinh(r) sideways. Using the exact downward bound prevents runaway walks upward.
+            const k = w3[2], er = Math.exp(-set.r), dDown = k * (1 - er), dUp = k * (Math.exp(set.r) - 1), dX = k * Math.sinh(set.r);
+            const padDown = dDown + WALK_PAD + Math.min(1.5 * side, k * er * (1 - Math.exp(-(set.span || 0))));
+            const padUp = dUp + WALK_PAD + Math.min(Math.max(1.5 * side, 2 * dUp), 2 * (set.span || 0) * k);
+            const padX = dX + WALK_PAD + Math.min(Math.max(1.5 * side, 2 * dX), 2 * (set.span || 0) * k);
+            if (!(sx > -padX && sx < W + padX && sy > -padDown && sy < H + padUp)) return 0;
+          } else {
+            const far = Math.max(px, C.reach(T, centre, set.r, w3[2]));
+            const pad = far + WALK_PAD + Math.min(Math.max(1.5 * side, 2 * far), 2 * (set.span || 0) * w3[2]);
+            if (C.period) { if (!(sy > -pad && sy < H + pad)) return 0; } else if (!(sx > -pad && sx < W + pad && sy > -pad && sy < H + pad)) return 0;
+          }
           // (a chart that winds the plane round, as a frieze's ring does, shows many copies at one place: one of them is drawn)
           const spot = Math.round(sx * 2) * 65536 + Math.round(sy * 2);
           if (taken.has(spot)) return 0;
@@ -556,13 +565,24 @@ export function createClocksView(deps) {
         // stand in the middle, where every copy is too small to draw: walkPlaces, clocks.js)
         const seeds = [];
         let ref = null;
-        if (kind !== 'S') walkPlaces(W, H, limb).forEach(([x, y], i) => {
-          const mid = disc.toPoint(x, y);
-          if (!mid || !mid.p) return;
-          const p = F.toPiece(mid.p), loc = tcLocate(set.tc, p);
-          if (!i) ref = p;
-          seeds.push({ M: loc.g, vi: loc.vi });
-        });
+        if (kind !== 'S') {
+          const places = walkPlaces(W, H, limb);
+          // At strong zoom a single tile can exceed the viewport; also seed the viewport corners
+          // so any neighbouring scroll intruding at an edge is reached directly without vanishing.
+          if (!limb && (disc.zoom || 1) >= 4) {
+            const uhpBottom = kind === 'H' && disc.chart === 'uhp'
+              ? Math.min(H - 2, disc.hypGeom().y0 - 0.005 * disc.hypGeom().S) : H - 2;
+            const bot = Math.max(2, uhpBottom);
+            places.push([2, 2], [W - 2, 2], [W - 2, bot], [2, bot]);
+          }
+          places.forEach(([x, y], i) => {
+            const mid = disc.toPoint(x, y);
+            if (!mid || !mid.p) return;
+            const p = F.toPiece(mid.p), loc = tcLocate(set.tc, p);
+            if (!i) ref = p;
+            seeds.push({ M: loc.g, vi: loc.vi });
+          });
+        }
         const was = walked, list = clockCopies(set, wanted, seeds, MOST, neighbourhood);
         const cam = kind === 'H' && deps.cameraMark ? deps.cameraMark() : null;
         // (on the plane as it lies every copy is one size, and a size to go by would leave out all of them at once: in a
@@ -695,8 +715,13 @@ export function createClocksView(deps) {
         const sx = o4[0], sy = o4[1], px = set.r * o4[2];
         if (!(px >= leastPx)) continue;
         if (!C.pieces && !C.period && (sx < 0 || sx > W || sy < 0 || sy > H)) {
-          const far = C.reach(T, c.p, set.r, o4[2]);
-          if (sx < -far || sx > W + far || sy < -far || sy > H + far) continue;
+          if (C.uhp) {
+            const k = o4[2], dDown = k * (1 - Math.exp(-set.r)), dUp = k * (Math.exp(set.r) - 1), dX = k * Math.sinh(set.r);
+            if (sx < -dX || sx > W + dX || sy < -dDown || sy > H + dUp) continue;
+          } else {
+            const far = C.reach(T, c.p, set.r, o4[2]);
+            if (sx < -far || sx > W + far || sy < -far || sy > H + far) continue;
+          }
         }
         // (a dot alone under CLOCK_DOT, and gone at leastPx; from there to CLOCK_WHOLE it goes as its scroll comes)
         const body = clockBody(px), dot = body < 1 && st0 === 1 ? (1 - body) * Math.min(1, (px - leastPx) / (dotFull - leastPx)) : 0;
@@ -733,7 +758,8 @@ export function createClocksView(deps) {
         }
         if (!C.pieces) {
           // ---- a scroll drawn whole: its outline carried to the screen, then one smooth curve through it
-          const lod = mesh && px > 240 ? 0 : lodOf(px), src = set.bodies[lod], n = src.length, pts = take(2 * n);
+          // Use the finest outline (SCROLLS[0]) above 240 px on both 2D and WebGL so strong zoom matches across rest and motion.
+          const lod = px > 240 ? 0 : lodOf(px), src = set.bodies[lod], n = src.length, pts = take(2 * n);
           let ok = true, done = false;
           if (px <= FIT_PX && !C.period) {
             // A scroll that is not large: seven places of its frame are carried to the screen (CLOCK_NODES). The map of
@@ -779,11 +805,14 @@ export function createClocksView(deps) {
             ok = true;
           }
           if (!done) {
-            // (a polygon carried to the screen; left out whole if the chart has no place for a point of it, or tears it)
+            // (a polygon carried to the screen; left out whole only if a point cannot be projected, or on a periodic
+            // chart where a step jumps across the singularity by far more than the scroll's own reach. Continuous
+            // charts like disc, uhp, klein, plane never tear — dropping edges > 0.5*rim made zoomed-in scrolls vanish.)
+            const maxStep = C.period ? Math.max(0.5 * rim, 2 * px) : Infinity;
             for (let i = 0; i < n && ok; i++) {
               if (C.put(P, src[i], o4) !== 1) { ok = false; break; }
               if (i && C.period) { const d = o4[0] - pts[2 * i - 2]; if (d > 0.5 * C.period) o4[0] -= C.period * Math.round(d / C.period); else if (d < -0.5 * C.period) o4[0] += C.period * Math.round(-d / C.period); }
-              if (i && Math.sqrt((o4[0] - pts[2 * i - 2]) * (o4[0] - pts[2 * i - 2]) + (o4[1] - pts[2 * i - 1]) * (o4[1] - pts[2 * i - 1])) > 0.5 * rim) ok = false;
+              if (i && C.period && Math.sqrt((o4[0] - pts[2 * i - 2]) * (o4[0] - pts[2 * i - 2]) + (o4[1] - pts[2 * i - 1]) * (o4[1] - pts[2 * i - 1])) > maxStep) ok = false;
               else { pts[2 * i] = o4[0]; pts[2 * i + 1] = o4[1]; }
             }
           }
@@ -984,7 +1013,7 @@ export function createClocksView(deps) {
           laid.drawn++;
           continue;
         }
-        const runs = layPieces(laidIn(px), M, pts, back, chart === 'lambert' ? 0.65 * limb.R : 4 * rim);
+        const runs = layPieces(laidIn(px), M, pts, back, chart === 'lambert' ? 0.65 * limb.R : Math.max(4 * rim, 2 * px));
         if (!runs.length) continue;
         itemsOf(c.vi, px).push({ lod, px, pts, runs });
         laid.drawn++;

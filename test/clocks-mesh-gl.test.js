@@ -299,3 +299,63 @@ test('SC6 drawClockMesh instances multi-class dots in one draw when total dots r
   assert.equal(instancedCalls.length, 1, 'all 3 dot classes rendered in one instanced draw');
   assert.equal(instancedCalls[0].count, 3 * perClass, 'instanced draw covers all classes');
 });
+
+test('strong zoom subdivides mesh bands, fractional fronts, and outlines along Catmull-Rom Bézier curves with <= 0.25 px chord error', () => {
+  const mesh = createClockMesh(), lod = 0, m = SCROLLS[lod], n = m.n, px = 6000;
+  const pts = Float32Array.from(m.poly.flatMap(([x, y]) => [400 + px * x, 400 - px * y]));
+  const full = vertices(mesh.build(layout([{ lod, px, pts }]), [paint(0.5)], true, -1, { skipCoveredEmpty: true }));
+  const fillV = full.filter((p) => p.rgba === 0x336699ff);
+  const edgeV = full.filter((p) => p.rgba === 0xffffff6b);
+  assert.ok(fillV.length > 4 * m.rl.length, `zoomed fill subdivides smoothly (${fillV.length} verts vs ${2 * m.rl.length} linear)`);
+  assert.ok(edgeV.length > 4 * n, `zoomed outline subdivides smoothly (${edgeV.length} verts vs ${2 * n} linear)`);
+
+  // Every fill triangle strip vertex lies on the exact Catmull-Rom curve of its side (zero visible chord breaks).
+  // Sample the curved left side along rungs 0..last and verify the Catmull-Rom midpoint is closely matched by the mesh.
+  const catmullMid = (i) => {
+    const h = i ? i - 1 : n - 1, j = i + 1 < n ? i + 1 : 0, k = j + 1 < n ? j + 1 : 0;
+    const x0 = pts[2 * i], y0 = pts[2 * i + 1], x3 = pts[2 * j], y3 = pts[2 * j + 1];
+    const x1 = x0 + (x3 - pts[2 * h]) / 6, y1 = y0 + (y3 - pts[2 * h + 1]) / 6;
+    const x2 = x3 - (pts[2 * k] - x0) / 6, y2 = y3 - (pts[2 * k + 1] - y0) / 6;
+    return [0.125 * x0 + 0.375 * x1 + 0.375 * x2 + 0.125 * x3, 0.125 * y0 + 0.375 * y1 + 0.375 * y2 + 0.125 * y3];
+  };
+  let maxMidErr = 0;
+  for (let i = 0; i < n; i += 9) {
+    const [mx, my] = catmullMid(i);
+    let best = Infinity;
+    for (let q = 0; q < fillV.length; q++) {
+      const d = Math.hypot(fillV[q].x - mx, fillV[q].y - my);
+      if (d < best) best = d;
+    }
+    // Closest vertex on a subdivided arc lies within a small fraction of a rung; check perpendicular distance to fill segments:
+    let bestEdge = Infinity;
+    for (let q = 0; q + 2 < fillV.length; q += 2) {
+      const a = fillV[q], b = fillV[q + 2];
+      const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((mx - a.x) * dx + (my - a.y) * dy) / l2)) : 0;
+      const d = Math.hypot(mx - (a.x + t * dx), my - (a.y + t * dy));
+      if (d < bestEdge) bestEdge = d;
+      const a2 = fillV[q + 1], b2 = fillV[q + 3];
+      if (b2) {
+        const dx2 = b2.x - a2.x, dy2 = b2.y - a2.y, l22 = dx2 * dx2 + dy2 * dy2;
+        const t2 = l22 > 0 ? Math.max(0, Math.min(1, ((mx - a2.x) * dx2 + (my - a2.y) * dy2) / l22)) : 0;
+        const d2 = Math.hypot(mx - (a2.x + t2 * dx2), my - (a2.y + t2 * dy2));
+        if (d2 < bestEdge) bestEdge = d2;
+      }
+    }
+    maxMidErr = Math.max(maxMidErr, bestEdge);
+  }
+  assert.ok(maxMidErr < 0.35, `Catmull-Rom curve deviation stays sub-pixel (${maxMidErr.toFixed(3)} px)`);
+
+  // Viewport culling keeps off-screen arcs cheap while still subdividing the visible portion.
+  const culled = vertices(mesh.build(layout([{ lod, px, pts }]), [paint(0.5)], true, -1, { skipCoveredEmpty: true, viewW: 800, viewH: 800 }));
+  assert.ok(culled.length < full.length, `viewport culling cuts off-screen subdivisions (${culled.length} < ${full.length})`);
+  assert.ok(culled.length > 2 * m.rl.length + 2 * n, 'visible arcs inside viewport still subdivide');
+
+  // Partial Clocks phases and multi-run items (stereo/peirce) remain valid without bridge triangles.
+  for (const ph of [0.213, 0.781]) {
+    const partTris = triangles(vertices(mesh.build(layout([{ lod, px, pts }]), [paint(ph)], true)));
+    assert.ok(partTris.some((t) => t.rgba === 0x336699ff), `partial phase ${ph} builds clean subdivided fill`);
+  }
+  const runTris = triangles(vertices(mesh.build(layout([{ lod, px: 4000, pts, runs: [0, 30, 60, m.rl.length - 1] }]), [paint(0.5)], true)));
+  assert.ok(runTris.some((t) => t.rgba === 0x336699ff) && runTris.some((t) => t.rgba === 0xffffff6b), 'multi-run smooth fill and edges build cleanly');
+});

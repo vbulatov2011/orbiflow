@@ -229,6 +229,7 @@ export const FILES = [
   'meters/a-view-that-is-set-while-nothing-moves-is-no-travel-to-the.mjs',
   'meters/a-print-that-moves-by-itself-is-frames-to-the-meter-the.mjs',
   'scrolls/his-note-of-mon-14-dec-2026-on-the-projective-disc.mjs',
+  'scrolls/his-note-of-sun-13-dec-2026-on-extreme-zoom.mjs',
   'ui/dark.mjs',
   'meters/fidelity-tracking-zoom-sharpness-bloom-and-peirce.mjs',
 ];

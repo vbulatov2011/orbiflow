@@ -154,7 +154,7 @@ function makeRenderer(gl) {
     let totalDots = 0;
     if (!repeat) for (let v = 0; v < classes.length; ++v) totalDots += layout.dotList[v] ? layout.dotList[v].length : 0;
     const separateDots = !repeat && totalDots >= 4 * CLOCK_DOT_BATCH;
-    const opts = { emptyFirst: true, emptyColor, separateDots, skipCoveredEmpty: true };
+    const opts = { emptyFirst: true, emptyColor, separateDots, skipCoveredEmpty: true, viewW: repeat ? 0 : pr.W, viewH: repeat ? 0 : pr.H };
     for (let i = 0; i < count; ++i) {
       if (repeat && !layout.instances[i].length) continue;
       const bytes = mesh.build(layout, classes, pr.dark, repeat ? i : -1, opts);
@@ -230,44 +230,143 @@ export function createClockMesh() {
     }
     vertex(x, y, c);
   };
-  function band(p, n, tip, lo, hi, c, back) {
+  // Catmull-Rom cubic flatness test matching clocks-view.js smoothAll/smoothRun:
+  // returns subdivision steps [1..32] so chord error stays <= 0.25 CSS px on screen.
+  const SMOOTH_MIN_PX = 32, VIEW_PAD = 64;
+  function cubicSteps(x0, y0, x1, y1, x2, y2, x3, y3, frac, viewW, viewH) {
+    const ux = 3 * x1 - 2 * x0 - x3, uy = 3 * y1 - 2 * y0 - y3;
+    const vx = 3 * x2 - x0 - 2 * x3, vy = 3 * y2 - y0 - 2 * y3;
+    const err2 = Math.max(ux * ux + uy * uy, vx * vx + vy * vy);
+    if (!(err2 > 1.0)) return 1;
+    if (viewW > 0) {
+      const minX = Math.min(x0, x1, x2, x3), maxX = Math.max(x0, x1, x2, x3);
+      if (maxX < -VIEW_PAD || minX > viewW + VIEW_PAD) return 1;
+      const minY = Math.min(y0, y1, y2, y3), maxY = Math.max(y0, y1, y2, y3);
+      if (maxY < -VIEW_PAD || minY > viewH + VIEW_PAD) return 1;
+    }
+    const need = Math.ceil(Math.pow(err2, 0.25) * frac);
+    return Math.min(32, Math.max(1, need));
+  }
+  function emitStrokeSample(x0, y0, x1, y1, x2, y2, x3, y3, t, half, c, isStart) {
+    let x, y, tx, ty;
+    if (t <= 0) {
+      x = x0; y = y0; tx = 3 * (x1 - x0); ty = 3 * (y1 - y0);
+    } else if (t >= 1) {
+      x = x3; y = y3; tx = 3 * (x3 - x2); ty = 3 * (y3 - y2);
+    } else {
+      const u = 1 - t, uu = u * u, tt = t * t;
+      const w0 = uu * u, w1 = 3 * uu * t, w2 = 3 * u * tt, w3 = tt * t;
+      x = w0 * x0 + w1 * x1 + w2 * x2 + w3 * x3;
+      y = w0 * y0 + w1 * y1 + w2 * y2 + w3 * y3;
+      tx = 3 * (uu * (x1 - x0) + 2 * u * t * (x2 - x1) + tt * (x3 - x2));
+      ty = 3 * (uu * (y1 - y0) + 2 * u * t * (y2 - y1) + tt * (y3 - y2));
+    }
+    let l2 = tx * tx + ty * ty;
+    if (!(l2 > 1e-18)) { tx = x3 - x0; ty = y3 - y0; l2 = tx * tx + ty * ty; }
+    const d = half / (Math.sqrt(l2) || 1);
+    (isStart ? begin : vertex)(x - ty * d, y + tx * d, c);
+    vertex(x + ty * d, y - tx * d, c);
+  }
+  function band(p, n, tip, lo, hi, c, back, smooth = false, viewW = 0, viewH = 0, ka = 0, kb = -1) {
     if (!(hi > lo)) return;
-    // Each rung joins points equidistant from the tip. Insert the actual
-    // front between two rungs so that filling never advances in steps.
+    if (!smooth) {
+      // Each rung joins points equidistant from the tip. Insert the actual
+      // front between two rungs so that filling never advances in steps.
+      let start = true;
+      for (let k = lo; ; k = Math.min(Math.floor(k) + 1, hi)) {
+        const j = Math.floor(k), t = k - j;
+        const a = tip + j < n ? tip + j : tip + j - n, b = tip >= j ? tip - j : tip - j + n;
+        const u = a + 1 === n ? 0 : a + 1, v = b ? b - 1 : n - 1;
+        // The hidden vertices project onto the limb. Connecting consecutive
+        // hidden rungs cuts a chord across the front of the globe.
+        const hidden = back && back[a] && back[b] && back[u] && back[v];
+        if (!start || !hidden) {
+          let x = p[2*a], y = p[2*a+1], z = p[2*b], w = p[2*b+1];
+          if (t) {
+            x += t * (p[2*u] - x); y += t * (p[2*u+1] - y);
+            z += t * (p[2*v] - z); w += t * (p[2*v+1] - w);
+          }
+          if (start) begin(x, y, c); else vertex(x, y, c);
+          vertex(z, w, c);
+        }
+        start = hidden;
+        if (k >= hi) break;
+      }
+      return;
+    }
+    const last = n >> 1, endJ = Math.min(last - 1, Math.floor(hi - 1e-12));
     let start = true;
-    for (let k = lo; ; k = Math.min(Math.floor(k) + 1, hi)) {
-      const j = Math.floor(k), t = k - j;
+    for (let j = Math.max(0, Math.floor(lo)); j <= endJ; ++j) {
+      const tA = lo > j ? lo - j : 0, tB = hi < j + 1 ? hi - j : 1;
+      if (!(tB > tA)) continue;
       const a = tip + j < n ? tip + j : tip + j - n, b = tip >= j ? tip - j : tip - j + n;
       const u = a + 1 === n ? 0 : a + 1, v = b ? b - 1 : n - 1;
-      // The hidden vertices project onto the limb. Connecting consecutive
-      // hidden rungs cuts a chord across the front of the globe.
-      const hidden = back && back[a] && back[b] && back[u] && back[v];
-      if (!start || !hidden) {
-        let x = p[2*a], y = p[2*a+1], z = p[2*b], w = p[2*b+1];
-        if (t) {
-          x += t * (p[2*u] - x); y += t * (p[2*u+1] - y);
-          z += t * (p[2*v] - z); w += t * (p[2*v+1] - w);
+      if (back && back[a] && back[b] && back[u] && back[v]) { start = true; continue; }
+      const hL0 = a ? a - 1 : n - 1, kL0 = u + 1 === n ? 0 : u + 1;
+      const hL = (ka > 0 && j === ka) || (back && (back[hL0] || back[a])) ? a : hL0;
+      const kL = (kb >= 0 && kb < last && j + 1 === kb) || (back && (back[kL0] || back[u])) ? u : kL0;
+      const lx0 = p[2 * a], ly0 = p[2 * a + 1], lx3 = p[2 * u], ly3 = p[2 * u + 1];
+      const lx1 = lx0 + (lx3 - p[2 * hL]) / 6, ly1 = ly0 + (ly3 - p[2 * hL + 1]) / 6;
+      const lx2 = lx3 - (p[2 * kL] - lx0) / 6, ly2 = ly3 - (p[2 * kL + 1] - ly0) / 6;
+      const hR0 = b + 1 === n ? 0 : b + 1, kR0 = v ? v - 1 : n - 1;
+      const hR = (ka > 0 && j === ka) || (back && (back[hR0] || back[b])) ? b : hR0;
+      const kR = (kb >= 0 && kb < last && j + 1 === kb) || (back && (back[kR0] || back[v])) ? v : kR0;
+      const rx0 = p[2 * b], ry0 = p[2 * b + 1], rx3 = p[2 * v], ry3 = p[2 * v + 1];
+      const rx1 = rx0 + (rx3 - p[2 * hR]) / 6, ry1 = ry0 + (ry3 - p[2 * hR + 1]) / 6;
+      const rx2 = rx3 - (p[2 * kR] - rx0) / 6, ry2 = ry3 - (p[2 * kR + 1] - ry0) / 6;
+      const frac = tB - tA;
+      const steps = Math.max(
+        cubicSteps(lx0, ly0, lx1, ly1, lx2, ly2, lx3, ly3, frac, viewW, viewH),
+        cubicSteps(rx0, ry0, rx1, ry1, rx2, ry2, rx3, ry3, frac, viewW, viewH)
+      );
+      for (let s = start ? 0 : 1; s <= steps; ++s) {
+        const t = s === 0 ? tA : s === steps ? tB : tA + (frac * s) / steps;
+        let lx, ly, rx, ry;
+        if (t <= 0) { lx = lx0; ly = ly0; rx = rx0; ry = ry0; }
+        else if (t >= 1) { lx = lx3; ly = ly3; rx = rx3; ry = ry3; }
+        else {
+          const om = 1 - t, o2 = om * om, t2 = t * t;
+          const w0 = o2 * om, w1 = 3 * o2 * t, w2 = 3 * om * t2, w3 = t2 * t;
+          lx = w0 * lx0 + w1 * lx1 + w2 * lx2 + w3 * lx3;
+          ly = w0 * ly0 + w1 * ly1 + w2 * ly2 + w3 * ly3;
+          rx = w0 * rx0 + w1 * rx1 + w2 * rx2 + w3 * rx3;
+          ry = w0 * ry0 + w1 * ry1 + w2 * ry2 + w3 * ry3;
         }
-        if (start) begin(x, y, c); else vertex(x, y, c);
-        vertex(z, w, c);
+        if (start) { begin(lx, ly, c); start = false; } else vertex(lx, ly, c);
+        vertex(rx, ry, c);
       }
-      start = hidden;
-      if (k >= hi) break;
     }
   }
   // A centred stroke in CSS pixels. Join the sides at each sample with
   // the normal of its tangent. No stroke goes around the hidden limb.
-  function edge(p, n, back, half, c) {
+  function edge(p, n, back, half, c, smooth = false, viewW = 0, viewH = 0) {
+    if (!smooth) {
+      let open = false;
+      for (let i = 0; i <= n; ++i) {
+        const j = i === n ? 0 : i, prev = j ? j - 1 : n - 1, next = j + 1 === n ? 0 : j + 1;
+        const start = !open;
+        if (start && back && back[j] && back[next]) continue;
+        const dx = p[2*next] - p[2*prev], dy = p[2*next+1] - p[2*prev+1];
+        const d = half / (Math.sqrt(dx*dx + dy*dy) || 1), x = p[2*j], y = p[2*j+1];
+        (start ? begin : vertex)(x - dy*d, y + dx*d, c);
+        vertex(x + dy*d, y - dx*d, c);
+        open = !(back && back[j] && back[next]);
+      }
+      return;
+    }
     let open = false;
-    for (let i = 0; i <= n; ++i) {
-      const j = i === n ? 0 : i, prev = j ? j - 1 : n - 1, next = j + 1 === n ? 0 : j + 1;
-      const start = !open;
-      if (start && back && back[j] && back[next]) continue;
-      const dx = p[2*next] - p[2*prev], dy = p[2*next+1] - p[2*prev+1];
-      const d = half / (Math.sqrt(dx*dx + dy*dy) || 1), x = p[2*j], y = p[2*j+1];
-      (start ? begin : vertex)(x - dy*d, y + dx*d, c);
-      vertex(x + dy*d, y - dx*d, c);
-      open = !(back && back[j] && back[next]);
+    for (let j = 0; j < n; ++j) {
+      const next = j + 1 === n ? 0 : j + 1;
+      if (back && back[j] && back[next]) { open = false; continue; }
+      const prev0 = j ? j - 1 : n - 1, after0 = next + 1 === n ? 0 : next + 1;
+      const h = back && (back[prev0] || back[j]) ? j : prev0;
+      const k = back && (back[after0] || back[next]) ? next : after0;
+      const x0 = p[2 * j], y0 = p[2 * j + 1], x3 = p[2 * next], y3 = p[2 * next + 1];
+      const x1 = x0 + (x3 - p[2 * h]) / 6, y1 = y0 + (y3 - p[2 * h + 1]) / 6;
+      const x2 = x3 - (p[2 * k] - x0) / 6, y2 = y3 - (p[2 * k + 1] - y0) / 6;
+      const steps = cubicSteps(x0, y0, x1, y1, x2, y2, x3, y3, 1, viewW, viewH);
+      if (!open) { emitStrokeSample(x0, y0, x1, y1, x2, y2, x3, y3, 0, half, c, true); open = true; }
+      for (let s = 1; s <= steps; ++s) emitStrokeSample(x0, y0, x1, y1, x2, y2, x3, y3, s / steps, half, c, false);
     }
   }
   const sL = [0, 0, 0], sR = [0, 0, 0], sA = [0, 0, 0], sB = [0, 0, 0], sC = [0, 0, 0], sD = [0, 0, 0];
@@ -498,24 +597,46 @@ export function createClockMesh() {
     if (chainX.length >= 2) flushChain(chainX, chainY, chainX.length, false, half, c);
     chainX.length = 0; chainY.length = 0;
   }
-  function edgeRuns(p, n, tip, last, runs, back, half, c) {
+  function edgeRuns(p, n, tip, last, runs, back, half, c, smooth = false, viewW = 0, viewH = 0) {
     const at = (i) => ((i % n) + n) % n;
+    if (!smooth) {
+      for (let r = 0; r < runs.length; r += 2) {
+        const ka = runs[r], kb = runs[r + 1];
+        for (let side = 0; side < 2; ++side) {
+          chainX.length = 0; chainY.length = 0;
+          for (let k = ka; k < kb; ++k) {
+            const i = at(side ? tip - k - 1 : tip + k), j = at(i + 1);
+            if (back && back[i] && back[j]) {
+              if (chainX.length >= 2) flushChain(chainX, chainY, chainX.length, false, half, c);
+              chainX.length = 0; chainY.length = 0;
+              continue;
+            }
+            if (!chainX.length) { chainX.push(p[2 * i]); chainY.push(p[2 * i + 1]); }
+            chainX.push(p[2 * j]); chainY.push(p[2 * j + 1]);
+          }
+          if (chainX.length >= 2) flushChain(chainX, chainY, chainX.length, false, half, c);
+          chainX.length = 0; chainY.length = 0;
+        }
+      }
+      return;
+    }
     for (let r = 0; r < runs.length; r += 2) {
       const ka = runs[r], kb = runs[r + 1];
       for (let side = 0; side < 2; ++side) {
-        chainX.length = 0; chainY.length = 0;
+        let open = false;
         for (let k = ka; k < kb; ++k) {
-          const i = at(side ? tip - k - 1 : tip + k), j = at(i + 1);
-          if (back && back[i] && back[j]) {
-            if (chainX.length >= 2) flushChain(chainX, chainY, chainX.length, false, half, c);
-            chainX.length = 0; chainY.length = 0;
-            continue;
-          }
-          if (!chainX.length) { chainX.push(p[2 * i]); chainY.push(p[2 * i + 1]); }
-          chainX.push(p[2 * j]); chainY.push(p[2 * j + 1]);
+          const i = at(side ? tip - k : tip + k), j = at(side ? tip - k - 1 : tip + k + 1);
+          if (back && back[i] && back[j]) { open = false; continue; }
+          const h0 = at(side ? i + 1 : i - 1), k0 = at(side ? j - 1 : j + 1);
+          const h = (k === ka && ka > 0) || (back && (back[h0] || back[i])) ? i : h0;
+          const kn = (k + 1 === kb && kb < last) || (back && (back[k0] || back[j])) ? j : k0;
+          const x0 = p[2 * i], y0 = p[2 * i + 1], x3 = p[2 * j], y3 = p[2 * j + 1];
+          const x1 = x0 + (x3 - p[2 * h]) / 6, y1 = y0 + (y3 - p[2 * h + 1]) / 6;
+          const x2 = x3 - (p[2 * kn] - x0) / 6, y2 = y3 - (p[2 * kn + 1] - y0) / 6;
+          const steps = cubicSteps(x0, y0, x1, y1, x2, y2, x3, y3, 1, viewW, viewH);
+          if (!open) { emitStrokeSample(x0, y0, x1, y1, x2, y2, x3, y3, 0, half, c, true); open = true; }
+          for (let s = 1; s <= steps; ++s) emitStrokeSample(x0, y0, x1, y1, x2, y2, x3, y3, s / steps, half, c, false);
         }
-        if (chainX.length >= 2) flushChain(chainX, chainY, chainX.length, false, half, c);
-        chainX.length = 0; chainY.length = 0;
       }
     }
   }
@@ -525,6 +646,7 @@ export function createClockMesh() {
     const pass = opts?.pass || 'all';
     const emptyFirst = !!opts?.emptyFirst;
     const skipCoveredEmpty = !!opts?.skipCoveredEmpty;
+    const viewW = opts?.viewW || 0, viewH = opts?.viewH || 0;
     const stages = emptyFirst ? ['empty', 'rest'] : [pass];
     const tint = (a) => dark ? pack(255, 255, 255, a) : pack(20, 30, 45, a);
     const emptyA = dark ? 0.10 : 0.09, lineA = dark ? 0.42 : 0.50, line0 = tint(lineA), ground = opts?.emptyColor;
@@ -598,18 +720,18 @@ export function createClockMesh() {
               pts[2*j] = m.a*x + m.c*y + m.e; pts[2*j+1] = m.b*x + m.d*y + m.f;
             }
           }
-          const runs = it.runs;
+          const runs = it.runs, smooth = !it.flat && (it.px || 0) >= SMOOTH_MIN_PX;
           if (runs && (runs.length !== 2 || runs[0] !== 0 || runs[1] !== last)) {
-            if (needEmpty) for (let r0 = 0; r0 < runs.length; r0 += 2) band(pts, M.n, M.tip, runs[r0], runs[r0 + 1], empty, it.back);
+            if (needEmpty) for (let r0 = 0; r0 < runs.length; r0 += 2) band(pts, M.n, M.tip, runs[r0], runs[r0 + 1], empty, it.back, smooth, viewW, viewH, runs[r0], runs[r0 + 1]);
             if (doRest && range) for (let r0 = 0; r0 < runs.length; r0 += 2) {
               const lo = Math.max(range[0], runs[r0]), hi = Math.min(range[1], runs[r0 + 1]);
-              if (hi > lo) band(pts, M.n, M.tip, lo, hi, fill, it.back);
+              if (hi > lo) band(pts, M.n, M.tip, lo, hi, fill, it.back, smooth, viewW, viewH, runs[r0], runs[r0 + 1]);
             }
-            if (doRest && drawn > 0) edgeRuns(pts, M.n, M.tip, last, runs, it.back, half, line);
+            if (doRest && drawn > 0) edgeRuns(pts, M.n, M.tip, last, runs, it.back, half, line, smooth, viewW, viewH);
           } else {
-            if (needEmpty) band(pts, M.n, M.tip, 0, last, empty, it.back);
-            if (doRest && range) band(pts, M.n, M.tip, range[0], range[1], fill, it.back);
-            if (doRest && drawn > 0) edge(pts, M.n, it.back, half, line);
+            if (needEmpty) band(pts, M.n, M.tip, 0, last, empty, it.back, smooth, viewW, viewH);
+            if (doRest && range) band(pts, M.n, M.tip, range[0], range[1], fill, it.back, smooth, viewW, viewH);
+            if (doRest && drawn > 0) edge(pts, M.n, it.back, half, line, smooth, viewW, viewH);
           }
         }
         if (doRest && !opts?.separateDots) {

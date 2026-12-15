@@ -12160,3 +12160,28 @@ the Jets', "Checked on the page that goes out").
 - **11 (not tried):** Physical iPad (M4/M1), Pixel 10, and Safari not measured yet; SC1/SC2/SC9/SC11 remain for after `#125`.
 
 **Waiting for his look.** [M4 iPad Chrome, 3333 Scrolls](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=scrolls&marks=0&v=0_-0.5465493667_0.4636142105_1.6006459855) and [M4 iPad Chrome, ∗432 Clocks on the globe](https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0).
+
+## Sun 13 Dec 2026, 08:58, spoken — [n-1213-085815](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-085815)
+
+> "I'm getting things disappearing, and this corresponds to the ghosting meter" (Zoomed far into `3333` Clocks/Scrolls in UHP; at strong zoom the Scrolls commas show sharp breaks: render them as smooth curves (Bézier)).
+
+**Telemetry:** Episode `14073` (iPad M4 Chrome 159, build `98330b1`, `3333` Scrolls `uhp`, `zoom 4.03 → 19.26`, `rate=16`): 6 skips, 3 pops (`structure-pop 0.30`, `luma-pop 0.13`, `chroma-pop 0.09`), `ghostMax 1.2` (`ghostStepPx 1322.18`). Replay: `node tools/repro-episode.mjs 14073`.
+
+**Class (Principle 0).** Extreme-zoom scroll projection, culling, walk seeding, and WebGL mesh curve fidelity across Clocks and Scrolls on all hyperbolic (`disc`, `uhp`, `klein`), Euclidean (`plane`, `proj`, `riemann`, `logpolar`), and spherical (`globe`, `stereo`, `peirce`, `projdisc`, `lambert`) charts.
+
+**Root cause reproduced locally:**
+1. At `z = 19.26` on his exact `3333` UHP view (`px = 6,096`), `clocks-view.js` rejected every scroll whose consecutive projected outline vertices were `> 0.5 * rim` apart — dropping the entire scroll to a pitch-black screen at rest (`drawn: 0`) while WebGL motion (`mesh = true`) temporarily used twice as many vertices (`SCROLLS[0]` vs `SCROLLS[1]`), making scrolls pop in/out across rest↔motion and vanish completely at `z = 50` in UHP and Klein (`drawn: 0`). In addition, `fine(out)` clipped coordinates at `1e5`, and UHP `wanted()` lacked exact downward vs upward hyperbolic bounds.
+2. While dragging (`mesh = true`), `clocks-mesh-gl.js` connected outline vertices with straight polygonal segments instead of Catmull-Rom cubic Béziers, producing visibly faceted ~180 px chords along zoomed-in scroll curves.
+
+**Built:**
+- **`src/clocks-view.js`:** Removed the spurious `> 0.5 * rim` edge-length cull on continuous non-tearing charts (`disc`, `uhp`, `klein`, `plane`), scaling the periodic tear guard by `Math.max(0.5 * rim, 2 * px)` and `stereo` `layPieces` guard by `Math.max(4 * rim, 2 * px)`; raised `fine(out)` from `1e5` to `1e7`; unified `lod = px > 240 ? 0 : lodOf(px)` across 2D rest and WebGL motion; added exact anisotropic UHP bounds (`k*(1 - e^-r)` downward, `k*(e^r - 1)` upward, `k*sinh(r)` sideways) in `wanted()` and visibility culling so high-zoom UHP walks stay strictly bounded without dropping intruding scrolls; seeded viewport corners at `zoom >= 4`.
+- **`src/clocks-mesh-gl.js`:** Added adaptive Catmull-Rom cubic Bézier subdivision (`cubicSteps`, `<= 0.25 px` chord error, viewport-culled off-screen, zero overhead below `32 px`) to `band()`, `edge()`, and `edgeRuns()`, matching 2D Canvas `smoothAll`/`smoothRun` Béziers identically across both full Scrolls and fractional moving Clocks wipe fronts.
+- **Tests & Checks:** Added Catmull-Rom smoothness + viewport culling unit tests in `test/clocks-mesh-gl.test.js`, extreme-zoom unit sweep (`uhp`/`disc`/`klein` `z = 20–50`) in `test/clocks.test.js`, and browser sweep section `tools/check/scrolls/his-note-of-sun-13-dec-2026-on-extreme-zoom.mjs` registered in `tools/check/sections.mjs`.
+
+**Checks by principle:**
+- **0 & 1:** 100/100 isolated unit tests pass (`test/clocks-mesh-gl.test.js`, `test/clocks.test.js`, `test/clocks-ball.test.js`, `test/clocks-warm.test.js`, `test/riemann-walk.test.js`, `test/collector-guard.test.js`). Targeted browser ratchet (`n-1213-085815`, `n-1214-080328`, `the ball is dark`, `the picture a hand leaves`): all passed, 0 errors. Full suite deferred to daily run.
+- **3 & 7 (continuity & smoothness):** Visual before/after PNGs at his exact `z = 19.26` iPad view (`1376×894`) confirmed blank pitch-black screen (`drawn: 0`) → visible smooth blue scroll (`drawn: 1`, `49.6%` blue), and moving WebGL mesh faceted chords → silky-smooth Bézier curve (`maxSpike = 0.0417`, Catmull-Rom error `< 0.35 px` at `px = 6000`). `3333` Klein `z = 50` and UHP `z = 50/100` stay drawn (`drawn >= 1`).
+- **8 (speed):** `3333` UHP `z = 19.26` drag `clocks().ms = 0.3 ms`, episode `14073` replay `disc.draw` mean `0.29 ms` (p95 `0.6 ms`, max `0.8 ms`); zero overhead on scrolls `< 32 px`.
+- **11 (not tried):** Physical iPad (M4) pinch-zoom and Safari not measured yet (Chromium at iPad size verified).
+
+**Waiting for his look.** [M4 iPad Chrome, 3333 Scrolls UHP z=19.26](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&chart=uhp&print=scrolls&marks=0&v=0_2.2701295372_0.5143130632_1.5602250728&z=19.26&rate=16).

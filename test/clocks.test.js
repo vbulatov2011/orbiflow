@@ -1002,3 +1002,29 @@ test('SC4 & SC12: clockCopies keeps the neighbourhood across flat and spherical 
   }
   assert.ok(cache.seen.size > 0 && cache.seen.size <= 18 * most + 200, `generational cache stays bounded (${cache.seen.size})`);
 });
+
+test('extreme zoom keeps visible scrolls drawn across disc, uhp and klein while keeping UHP walks bounded (n-1213-085815)', async (t) => {
+  const { createClocksView } = await import('../src/clocks-view.js');
+  const { chartGeom, project, unproject } = await import('../src/chart.js');
+  const saved = globalThis.requestAnimationFrame;
+  t.after(() => { if (saved === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = saved; });
+  globalThis.requestAnimationFrame = () => 1;
+  const ctx = { setTransform() {}, clearRect() {}, beginPath() {}, fill() {}, stroke() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {} };
+  for (const [chart, z] of [['uhp', 20], ['uhp', 50], ['disc', 30], ['klein', 50]]) {
+    const { m, base } = lay('3333', '');
+    const G = chartGeom(chart, 1376, 894, 0, z);
+    const disc = {
+      chart, zoom: z, rect: () => ({ width: G.W, height: G.H }), hypGeom: () => G,
+      toScreen: (p) => project(G, p), toPoint: (x, y) => unproject(G, x, y),
+    };
+    const view = createClocksView({
+      canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null,
+      getDisc: () => disc, foldedToPiece: () => picToDomMatrix(m, base).M,
+    });
+    view.setOn(true, true);
+    view.sync();
+    const s = view.state();
+    assert.ok(s.drawn >= 1, `${chart} z=${z}: visible scroll must stay drawn (copies=${s.copies}, drawn=${s.drawn})`);
+    assert.ok(s.copies <= 64, `${chart} z=${z}: extreme-zoom walk stays bounded (copies=${s.copies})`);
+  }
+});
