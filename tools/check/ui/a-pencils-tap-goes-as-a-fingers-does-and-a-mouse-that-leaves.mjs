@@ -16,6 +16,7 @@ section('his note of Fri 11 Dec 2026, 20:49 ("it leaves the mirror line hanging 
   const openCard = async (pg, finger) => {
     if (finger) await pg.tap('#print-tc'); else await pg.click('#print-tc');
     await pg.waitForFunction(() => window.orbiflow.tc().card.open, null, { timeout: 6000 }).catch(() => null);
+    if (finger) await pg.tap('#tc-tab-time'); else await pg.click('#tc-tab-time');
     await waitFrames(pg, 8);
   };
 

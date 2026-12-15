@@ -13747,3 +13747,110 @@ The collector and the page's own counters were untouched. No lab approval change
 - Principle 11. No new physical device run. A rescore cannot establish whether every missed picture was visible.
 
 **Waiting for his look** at the [daily trend table](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#trend).
+
+---
+
+## Sun 13 Dec 2026, 09:14 & 12:56; Mon 14 Dec 2026, 14:25, spoken — [n-1213-125649](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-125649) & [n-1214-142530](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-142530)
+
+> *"Also the thing which says, 'A generator can move every color by an offset,' that wording also needs to be removed"* (Sun 13 Dec, 09:14)
+> *"The time and color has an explanation below called saying a generator can play the picture later by a part of the period. That's excessive. I don't need this text"* (Sun 13 Dec, 12:56)
+> *"maybe the color should be the first choice, and time the second in the time-and-color modifier."* (Mon 14 Dec, 14:25)
+
+**Telemetry:** episode 14855 (Pixel 10 Chrome, build `765e20f`, `33∞∞` Clocks) for 12:56; episode 16376 (iPad M4 Chrome, build `06002d6`, `3334` Jets on the disc, 5 skips, 2 pops in 332 frames, actions `drag`, `tc`) for 14:25.
+
+**Class.** Every tab and mode of the Time + Color card (`Color` cyclic, `Color` Any permutation, and `Time`), on every surface of the catalogue and in every print that opens the card (`jets`, `clocks`, `scrolls`), across desktop, iPad, and phone viewports in both themes.
+
+**Built.**
+- `src/tc-ui.js` (`plainHalf`): removed all three filler instructional sentences (*"A generator can play the picture later by a part of the period."*, *"A generator can move every color on by an offset."*, *"A generator can permute the colors."*) when offsets are open; kept honest status/reason messages (*"No offsets here"*, gray-count reasons, active index summary, warnings).
+- `src/tc-ui.js` (`createTcDialog`): switched the default tab from `'time'` to `'color'` and placed `#tc-tab-color` before `#tc-tab-time` in the tablist so the card opens on Color and keyboard arrow order follows (`Color` → `Time`).
+- Updated unit tests (`test/tc-open.test.js`, `test/tc-ui-layout-status.test.js`) and Time + Color browser checks to reflect Color-first order and no filler text.
+
+**Principles.**
+- **0** — Swept all 153 precoded surfaces + 12 typed surfaces across `clocks`, `jets`, and `scrolls`, both `Color` and `Time` tabs, cyclic and generic permutation modes, light & dark themes, and iPad/Pixel 10/laptop viewports.
+- **5** — Tab selection stays sticky while switching inside a session; opening defaults to Color, and Scrolls still shows Color alone.
+- **6** — Gray counts and bare surfaces (`532`, `237`, `.`, `1`) still explain why nothing can be set and still emit `orbiflow:ui-noop`.
+- **7** — `.tc-foot` keeps its `min-height` so showing a temporary gray-count reason does not shift the card height (`Math.abs(h1 - h0) < 0.5`).
+- **9** — All three instructional sentences removed; only names/controls and honest status messages remain.
+- **11** — Checked in headless Chromium at `ipad-chrome` (dark & light), `pixel-10`, and laptop sizes; not tried on a physical Pixel 10 or M4 iPad.
+
+**Checks.** Isolated unit suite (`node --test` across 21 UI/meter/pin files: 258/258 passed) and targeted browser ratchet (`tools/ratchet.mjs --jobs 2`: 16 sections, 231/231 checks passed, 0 fail). Before/after stills inspected at `ipad-chrome` dark (`3334` Jets).
+
+**Waiting for his look** on Pixel 10 Chrome and M4 iPad Chrome: [3334 Jets](https://yaroslavvb.github.io/orbiflow/#k=3334&p=01a.a23&c=2.74594_0_0&print=jets&v=1_-0.2538743314_1.1385836055_-1.3517032014&z=1.307) and [33∞∞ Clocks](https://yaroslavvb.github.io/orbiflow/#k=33ii&p=01a.a23&c=3.07016_0_0&print=clocks&marks=0&eye=2.966_0.151_1_2.031).
+
+---
+
+## Mon 14 Dec 2026, 16:11, spoken — [n-1214-161110](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-161110)
+
+> *"I switched to a color-and-time dialog while the OrbiFold editor keypad was on the screen, then it disappeared, but the time-and-color dialog stayed in its place. So, uh, I need to make sure when the OrbiFold entry keypad is dismissed, the dialogs below are moved up appropriately."*
+
+**Telemetry:** episode 17253 (iPad M4 Chrome, build `e59a3cd`, `642` Jets disc, 1 skip, 0 pops in 362 frames).
+
+**Class.** Every floating card positioned under `.win-foot` via `placeUnderBar` (`#tc-pop` in `src/tc-ui.js` and `#path-pop` in `src/path-pop.js`) whenever `#sig-pad` opens or closes (or `#ctrl-bar` changes height) across all iPad profiles (`ipad-chrome`, `ipad-safari`, `ipad-frame`), while preserving user-dragged card positions (`handed`).
+
+**Built.**
+- `src/float-place.js`: added shared `barMoved()` and `watchBar(doc, fn)` (combining synchronous `barMoved()` notification, `ResizeObserver` on `#ctrl-bar`, and `window` `resize`).
+- `src/page-ui-input.js`: `showPad(on)` calls `barMoved()` immediately after toggling `pad.hidden`.
+- `src/tc-ui.js` & `src/path-pop.js`: subscribed via `watchBar(pop.ownerDocument, stand/place)` and cleaned up on dispose/close; `#tc-pop` still skips repositioning when `handed === true` (user dragged it).
+- Added unit tests (`test/float-place.test.js`, `test/tc-ui-layout-status.test.js`) and extended `tools/check/ui/no-press-is-lost-principle-6-where-what-it-shuts-stands-in.mjs` to assert `#tc-pop` moves up to 8–22 px under `.win-foot` after `#sig-pad` shuts.
+
+**Principles.**
+- **0** — Fixed at the shared helper (`src/float-place.js`) for both `#tc-pop` and `#path-pop` and swept `ipad-chrome`, `ipad-safari`, and `ipad-frame`.
+- **5** — Dragging `#tc-pop` sets `handed = true`; subsequent bar moves or resizes leave the card where the hand placed it.
+- **6** — Preserves `padWaits` so tapping a bar key while `#sig-pad` is open still activates that key without losing the press.
+- **7** — Synchronous `barMoved()` right after `pad.hidden = !on` moves cards up in the same tick (155.8 px gap → 13.8 px gap).
+- **11** — Reproduced and verified in headless Chromium at all three iPad profiles (before/after stills inspected); not tried on a physical M4 iPad.
+
+**Checks.** Isolated unit suite (258/258 passed) and targeted ratchet including `no press is lost (principle 6)` and `Play's path` (231/231 passed). Verified both `#tc-pop` and `#path-pop` across `ipad-chrome`, `ipad-safari`, `ipad-frame` (gap 13.8 px) and user-dragged `#tc-pop` staying put.
+
+**Waiting for his look** on M4 iPad Chrome: [642 Jets](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&v=0_1.200490481_0.2618818691_-0.0404153883&eye=-2.373_-0.129_1_1.794) — tap the signature field to open the keypad, then tap Time + Color or long-press Play.
+
+---
+
+## Sun 13 Dec 2026, 14:04 & 14:46; Mon 14 Dec 2026, 09:04, spoken — [n-1213-140445](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-140445) & [n-1213-144642](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1213-144642)
+
+> *"the status bar now has page in parentheses. That's unnecessary. Get rid of this page entrance."* (Sun 13 Dec, 14:04)
+> *"The telemetry page says number of skipped followed by page in parentheses; I'm not sure what this indicates."* (Mon 14 Dec, 09:04)
+> *"As I'm zooming in and out, there's something funny happening with my telemetry status line. It's like changing the script size is changing. Like when I zoom in, and it becomes small and then large again."* (Sun 13 Dec, 14:46)
+
+**Telemetry:** episode 14898 (iPad, 14:04); episode 14946 (iPad M4 Chrome `1376×894` dpr 2, build `dadbe22`, `∗432` Clocks globe, zoom 2.381→0.85, 14 skips, 0 pops, severe ghosting, actions `turn`, `zoom-pinch`, `drag`).
+
+**Class.** The top status bar (`#fps-c` in `src/page-meter.js`) across all views, zoom/sharpness/ghost/pop transitions, and all device widths (`ipad-chrome`, `ipad-safari`, `ipad-frame`, `laptop`, `pixel-10`, 360 px phone), in both Chromium and WebKit.
+
+**Built.**
+- `src/page-meter.js` (`meterFace`): dropped `' (page)'` after the skip count while retaining `' (screen off)'` only when earlier display skips exist and screen observation stops; tooltip `syncTitle` (`src/vsync.js`) stays intact.
+- `src/page-meter.js` (`paintLatency`, `sizeLatencyCanvas`, `resetSyncMeters`): reproduced the iPad zoom script-size jump in macOS WebKit (`ipad-chrome`, `fpsW = 336 px`), where zooming in toggled sharpness (`sharp` → `soft`/`blurry`) or added `N ghosts` and pushed the line past `0.96 * fpsW`, shrinking `px` from `11` → `9.5` (and still `11` → `10.5` even without `' (page)'`) before snapping back to `11`. Fixed by releasing slot padding on `fps`/`hz`/`grade` as well when `slots = false`, trying compact `'·'` separators before shrinking `px`, and latching live `meterMinPx` so narrow viewports never oscillate small → large mid-session (resetting on meter reset or width change).
+- Updated `test/fidelity.test.js`, `test/tc-ui-layout-status.test.js`, and `tools/check/meters/sync-mark.mjs`.
+
+**Principles.**
+- **0** — Fixed for all grade/pop/ghost/skip combinations and all screen widths (iPad, laptop, phone, ultra-narrow).
+- **7** — The top line holds a steady `11 px` across rest, `soft`, `blurry`, pops, and up to 999 ghosts at iPad width in WebKit (`unique px: [11]` vs `[11, 9.5]` before), and latches monotonically if an ultra-narrow viewport ever shrinks.
+- **9** — Removed the cryptic `' (page)'` qualifier from the visible status bar.
+- **10** — All meter values (fps, Hz, skips, pops, grade, ghosts, quality) remain accurately drawn and counted; `nothing in the top line slides`, `the quality in the top line`, and `sync mark` all pass.
+- **11** — Reproduced and verified in macOS WebKit (`tools/lib/webkit.mjs`) at `ipad-chrome` (`1376×894`, dpr 2) with before/after stills inspected; not tried on a physical M4 iPad.
+
+**Checks.** Isolated unit suite (258/258 passed), targeted ratchet (`nothing in the top line slides`, `the quality in the top line`, `sync mark`: 0 fail), and WebKit live zoom trace on `∗432` Clocks (`px: [11, 9.5]` before → `[11]` after).
+
+**Waiting for his look** on M4 iPad Chrome: [∗432 Clocks](https://yaroslavvb.github.io/orbiflow/#k=*432&print=clocks&marks=0&tc=g1_c2.1.0_t2.1.0&z=2.381&eye=-0.445_-0.078_0.683_0.215&rate=16).
+
+---
+
+## Mon 14 Dec 2026, 14:42, spoken — [n-1214-144244](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-144244)
+
+> *"Sometimes the double tap in Chrome zooms me in; I need to disable that functionality if possible."*
+
+**Telemetry:** episode 16542 (iPad M4 Chrome 159 / WebKit, build `06002d6`, `∗642` Jets disc at zoom 0.4, 1 skip, 1 pop in 411 frames).
+
+**Class.** Every non-canvas surface across Pattern, Surface, Unfold, and Zip (`html`, `body`, status bar, title, control bar, tab bar, Time + Color card, Play path card, About & Famous sheets, guest bars) while preserving `touch-action: none` on all canvases/stages/dials/grips/wires/scrubbers and `touch-action: pan-y` on scrollable sheets/sliders/catalog tiles, and keeping in-app double-click/double-tap camera resets working.
+
+**Built.**
+- `src/page.css`: added zero-specificity `:where(*) { touch-action: manipulation; }` and explicit `touch-action: manipulation` on `html`, placed ahead of all component rules so higher-specificity `touch-action: none` and `touch-action: pan-y` rules stay intact.
+- Added static contract assertions in `test/tc-ui-layout-status.test.js` and verified computed `touch-action` in both macOS WebKit and Chromium across Pattern, Surface, Unfold, and Zip.
+
+**Principles.**
+- **0** — Covers root, chrome, cards, and dialogs across all 4 views (Pattern, Surface, Unfold, Zip) and both iPad and phone profiles.
+- **2** — Preserves `touch-action: none` on all stages/canvases/grips/dials/wires/scrubbers (`#stage2`, `#c2`, `#stage3`, `#c3`, `#unfc`, `#zipc`), `touch-action: pan-y` on catalog tiles/ranges/sheets, and in-app double-click reset (Pattern `centre()` zoom `0.399 → 1.000` verified).
+- **11** — Verified computed `touch-action` in macOS WebKit (`ipad-chrome`) and Chromium (`ipad-chrome`, `pixel-10`); physical iPad Chrome double-tap gesture itself is not driven from here and waits for his look.
+
+**Checks.** Isolated unit suite (258/258 passed, including `test/layout-bleed.test.js` and `test/pattern-gestures.test.js`), WebKit & Chromium computed `touch-action` sweeps across Pattern, Surface, Unfold, and Zip, plus Pattern double-click `centre()` verification.
+
+**Waiting for his look** on M4 iPad Chrome: [∗642 Jets](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=t2.0.1.0&v=0_2.3784620469_0.0852741407_0.9939466523&z=0.399&eye=-0.32_-0.484_1_0.008) — double-tap the status bar, title, control bar gaps, Time + Color chips, and Surface/Unfold/Zip chrome.

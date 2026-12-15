@@ -4,7 +4,7 @@ import { loop, later } from './loop.js';
 import { makeModel, parseSignature, sigOf, sigText } from './model.js';
 import { PATH } from './play-path.js';
 import { createPathPop } from './path-pop.js';
-import { afterTap, createDrawer, dismissOutside, keysInSight, noteSpot, onKey, roomOf } from './float-place.js';
+import { afterTap, barMoved, createDrawer, dismissOutside, keysInSight, noteSpot, onKey, roomOf } from './float-place.js';
 import { PAD_ROWS, padKey, padPress } from './sig-pad.js';
 import { chartOf } from './chart.js';
 import { sphereChartOf } from './sphere-chart.js';
@@ -292,7 +292,7 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
   const touchy = () => !!pad && !!coarse && coarse.matches;
   const setArmed = (on) => { armed = !!on; if (armed) field.dataset.armed = '1'; else delete field.dataset.armed; };
   const syncKeys = () => { if (pad) field.setAttribute('inputmode', touchy() && !sysKeys ? 'none' : 'text'); };
-  const showPad = (on) => { if (!pad || pad.hidden === !on) return; if (on) hostFoot(); pad.hidden = !on; };
+  const showPad = (on) => { if (!pad || pad.hidden === !on) return; if (on) hostFoot(); pad.hidden = !on; barMoved(); };
   const refocus = () => { passing = true; try { field.focus({ preventScroll: true }); } catch { field.focus(); } passing = false; };
   const endPad = () => { showPad(false); setArmed(false); if (sysKeys) { sysKeys = false; syncKeys(); } };
   const leaveField = () => { padDown = -Infinity; if (document.activeElement === field) field.blur(); else endPad(); };

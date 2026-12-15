@@ -93,6 +93,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
   // -- an assignment: the key Time + Color is there for the Clocks too, and the card sets offsets as for the Jets
   const b0 = await clk(D);
   await press(D, '#print-tc', 8);
+  await press(D, '#tc-tab-time', 4);
   await press(D, '[data-act="time"][data-gen="0"][data-val="1"]', 8);
   await D.waitForFunction(() => window.orbiflow.clocks().index === 2 && /kinds of copy/.test(document.getElementById('tc-note').textContent), null, { timeout: 6000 }).catch(() => null);
   const b = await clk(D);

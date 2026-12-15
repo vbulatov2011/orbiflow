@@ -47,7 +47,7 @@ section('his notes of Fri 11 Dec 2026, 11:36 to 11:47 ("in the Time and Color se
   const at = (pg, val) => pg.evaluate((val) => { const r = document.querySelector(`#tc-pop .tc-chip[data-act="m"][data-val="${val}"]`).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }, val);
   const WHY = /^No offsets in (halves|thirds|quarters|fifths|sixths|eighths|twelfths) of the period on this surface$/;
   const cardH = (pg) => pg.evaluate(() => document.getElementById('tc-pop').getBoundingClientRect().height);
-  const openCard = async () => { await P.click('#print-tc'); await waitFrames(P, 8); };
+  const openCard = async () => { await P.click('#print-tc'); await waitFrames(P, 6); await P.click('#tc-tab-time'); await waitFrames(P, 4); };
   const to = async (sig) => { await P.fill('#custom-in', sig); await P.waitForFunction((s) => window.orbiflow.state().sig.replace(/∗/g, '*') === s, sig, { timeout: 8000 }).catch(() => null); await rest(P); await P.waitForFunction(() => !window.orbiflow.tc().info.wait, null, { timeout: 8000 }).catch(() => null); await waitFrames(P, 6); };
   await to('*632'); await openCard();
   const m632 = await counts('m');
@@ -92,7 +92,8 @@ section('his notes of Fri 11 Dec 2026, 11:36 to 11:47 ("in the Time and Color se
     const { ctx, page: T } = await openBare(phone, 'k=*632&print=jets');
     await rest(T);
     await T.waitForFunction(() => !window.orbiflow.tc().info.wait, null, { timeout: 8000 }).catch(() => null);
-    await T.tap('#print-tc'); await waitFrames(T, 8);
+    await T.tap('#print-tc'); await waitFrames(T, 6);
+    await T.tap('#tc-tab-time'); await waitFrames(T, 4);
     const t0 = await counts('m', T), th0 = await cardH(T);
     await hear(T);
     const c5 = await at(T, 5);

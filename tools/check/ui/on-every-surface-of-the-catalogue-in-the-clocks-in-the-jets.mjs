@@ -38,7 +38,7 @@ section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 
     if (!has) return t.note === NONE && only && !t.gens && !t.box && !t.clear && !t.counts.length && t.all === t.tabs + t.panel + NONE ? '' : `the group has none, and the card says "${t.note}" over ${t.counts.length} counts (${t.gray.length} gray) and ${t.gens} generators${t.box ? ', with the box' : ''}`;
     const gray = t.counts.filter((n) => n !== t.on && (t.tab === 'time' ? !s.open(n) : n < 5 && ![2, 3, 4].some((c) => c <= n && s.open(c))));
     const why = [];
-    if (!/^A generator can (play the picture later by a part of the period|move every color on by an offset)\.$/.test(t.note)) why.push(`it says "${t.note}"`);
+    if (t.note !== '') why.push(`it says "${t.note}"`);
     if (!s.open(t.on)) why.push(`it opens at ${t.on}, where no generator has an offset`);
     if (gray.some((n) => !t.gray.includes(n)) || t.gray.some((n) => s.open(n))) why.push(`gray ${t.gray.join() || 'none'}, and the counts with nothing are ${gray.join() || 'none'}`);
     if (!t.values.some((n) => n > 1)) why.push(`${t.gens} generators, and none has a value but 0 to choose`);
@@ -53,7 +53,7 @@ section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 
   const ipad = pickDevices('ipad-chrome')[0], has = new Map(precoded().map((sig) => [sig, solved(sig)]));
   const hasStill = new Map(precoded().map((sig) => [sig, has.get(sig) || solved(sig, 'scrolls')]));
   for (const print of ['clocks', 'jets', 'scrolls']) {
-    const halves = print === 'scrolls' ? ['color'] : ['time', 'color'], tabs = print === 'scrolls' ? 'Color' : 'TimeColor';
+    const halves = print === 'scrolls' ? ['color'] : ['color', 'time'], tabs = print === 'scrolls' ? 'Color' : 'ColorTime';
     const { ctx: xc, page: P } = await openBare(contextOf(ipad), 'k=632&marks=0&print=' + print);
     await rest(P);
     const up = await openCard(P, ipad), rows = [], told = { none: [], own: [], cusp: 0, away: [], set: 0 };
@@ -90,9 +90,9 @@ section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 
       await rest(P);
       const bad = (what) => rows.push(`${device.id}, ${print}: ${what}`);
       await openCard(P, device);
+      const c = await read(P); await tap(P, device, '#tc-tab-time');
       const t = await read(P); await tap(P, device, '#tc-tab-color');
-      const c = await read(P);
-      for (const x of [t, c]) { const w = x.open ? wrong(has.get('532'), x) : 'the card is shut'; if (w) bad(`532, ${x.tab}: ${w}`); else if (!x.inside || x.h > (x.tab === 'color' ? 190 : 130)) bad(`532, ${x.tab}: the card is ${x.h} px high${x.inside ? '' : ', and not whole in the window'}`); }
+      for (const x of [c, t]) { const w = x.open ? wrong(has.get('532'), x) : 'the card is shut'; if (w) bad(`532, ${x.tab}: ${w}`); else if (!x.inside || x.h > (x.tab === 'color' ? 190 : 130)) bad(`532, ${x.tab}: the card is ${x.h} px high${x.inside ? '' : ', and not whole in the window'}`); }
       // (five colors by permutations, as an address can say them, are sixty kinds of copy: the Clocks have them, in the Jets
       //  the card says why they are not on the picture, and Clear leaves the half with nothing again)
       await P.evaluate(() => window.orbiflow.tc('p5.12340.30214'));

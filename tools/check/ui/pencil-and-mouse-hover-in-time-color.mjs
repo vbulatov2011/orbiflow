@@ -28,6 +28,7 @@ section('his note of Sat 12 Dec 2026, 18:15: Pencil and mouse hover in Time + Co
     };
     const name = '.tc-gen[data-gen="0"] .tc-name';
     for (const [mode, control] of [['Time', '.tc-chip'], ['Color', '.tc-chip'], ['permutation', '.tc-wires']]) {
+      if (mode === 'Time') await press('#tc-tab-time');
       if (mode === 'Color') await press('#tc-tab-color');
       if (mode === 'permutation') await press('#tc-generic');
       const before = await P.evaluate(() => window.orbiflow.tc().text);

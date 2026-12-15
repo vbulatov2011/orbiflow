@@ -130,7 +130,8 @@ test('the words: what the card says of a half with nothing on is true of every s
       for (const m of o.parts.length ? o.parts : [2]) {
         const h = plainHalf('time', { ...o, m, here: takers(w, m) > 0 });
         tell(h);
-        assert.equal(/^A generator can play the picture later/.test(h.note), takers(w, m) > 0, `${what}, ${m} parts: "${h.note}"`);
+        // (His notes of Sun 13 Dec 2026, 09:14 & 12:56: no explanation sentence when offsets are open; principle 9.)
+        assert.equal(h.note === '', takers(w, m) > 0, `${what}, ${m} parts: "${h.note}"`);
         assert.equal(h.bare, !o.parts.some((x) => takers(w, x)), `${what}: the words alone where no part of the period has any`);
         assert.equal(h.note === 'No offsets here', h.bare, `${what}: "${h.note}"`);
       }
@@ -138,13 +139,10 @@ test('the words: what the card says of a half with nothing on is true of every s
         const h = plainHalf('color', { ...o, n, here: takers(w, n) > 0, generic });
         tell(h);
         assert.equal(h.bare, !COLORS.some((x) => takers(w, x)), `${what}: the words alone where no count of colors has a coloring`);
-        assert.equal(/^A generator can move every color on/.test(h.note), !generic && takers(w, n) > 0, `${what}, ${n} colors: "${h.note}"`);
-        // (a coloring in some colors is one in more, the others left as they are)
-        assert.equal(/^A generator can permute the colors/.test(h.note), generic && COLORS.some((x) => x <= n && takers(w, x)), `${what}, any permutation of ${n}: "${h.note}"`);
+        assert.equal(h.note === '', (!generic && takers(w, n) > 0) || (generic && COLORS.some((x) => x <= n && takers(w, x))), `${what}, ${generic ? 'any' : 'cyclic'} ${n} colors: "${h.note}"`);
         if (h.note === 'No offsets here') assert.equal(takers(w, n), 0, `${what}, ${n} colors`);
       }
     }
   }
-  assert.deepEqual([...said].sort(), ['A generator can move every color on by an offset.', 'A generator can permute the colors.', 'A generator can play the picture later by a part of the period.',
-    'No coloring of this surface in # colors.', 'No offsets here', 'No offsets in # of the period on this surface.'], 'and it says no more than this: never that each generator can');
+  assert.deepEqual([...said].sort(), ['', 'No coloring of this surface in # colors.', 'No offsets here', 'No offsets in # of the period on this surface.'], 'no filler explanation sentences remain; only honest status lines where nothing can be set');
 });

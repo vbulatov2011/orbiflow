@@ -9,7 +9,7 @@
 // it's too wordy." The address still carries the path (rate=, dir=), and a pace below nought there is the other
 // way, as before: a link is the address itself.
 import { PATH, RATE_SLIDER, rateOfSlider, sliderOfRate } from './play-path.js';
-import { outsideOf, placeUnderBar } from './float-place.js';
+import { outsideOf, placeUnderBar, watchBar } from './float-place.js';
 import { wheelSlide } from './wheel-slide.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -25,7 +25,7 @@ export function createPathPop(deps) {
   const q = (id) => pop.querySelector('#' + id);
   const rate = q('path-rate'), rateOut = q('path-rate-out');
   const dirRow = q('path-dir-row'), dial = q('path-dial');
-  let open = false, ticks = [], watch = 0;
+  let open = false, ticks = [], watch = 0, stopBar = null;
   // (the slider's ends are the pace's: a quarter of the page's own, to sixteen times it)
   rate.min = String(RATE_SLIDER.min); rate.max = String(RATE_SLIDER.max);
 
@@ -91,6 +91,7 @@ export function createPathPop(deps) {
   // (under the key, or where the bar of keys is right under it, under that: it lay over the two tabs, the prints, the
   //  views and the (i) wherever the row and the bar stand one over the other)
   function place() {
+    if (!open) return;
     const p = placeUnderBar(pop, { key: deps.key });
     pop.style.left = Math.round(p.left) + 'px';
     pop.style.top = Math.round(p.top) + 'px';
@@ -102,7 +103,7 @@ export function createPathPop(deps) {
     sync(); place();
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('keydown', esc, true);
-    window.addEventListener('resize', place);
+    stopBar = watchBar(pop.ownerDocument, place);
     watch = setInterval(sync, 400);   // (the dial follows the surface as it is reshaped, and the page's own line as the picture is moved)
     if (deps.onOpen) deps.onOpen();
     rate.focus({ preventScroll: true });
@@ -113,7 +114,7 @@ export function createPathPop(deps) {
     if (deps.key) deps.key.setAttribute('aria-expanded', 'false');
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', esc, true);
-    window.removeEventListener('resize', place);
+    if (stopBar) { stopBar(); stopBar = null; }
     clearInterval(watch);
     if (back && deps.key) deps.key.focus({ preventScroll: true });
     if (deps.onClose) deps.onClose();

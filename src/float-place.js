@@ -91,6 +91,37 @@ export function placeUnderBar(card, { key = null } = {}) {
   return cardSpot({ w, h, win, keys: keysInSight(doc, { skip: card }), places });
 }
 
+const barListeners = new Set();
+
+/** Tell every card stood under the bar (Time + Color's, Play's) that the bar above it moved (e.g. #sig-pad opened or shut). */
+export function barMoved() {
+  for (const fn of [...barListeners]) fn();
+}
+
+/**
+ * Watch for the bar above a floating card moving (window resize, #sig-pad opening/closing, or a height change of
+ * #ctrl-bar). His note of Mon 14 Dec 2026, 16:11: "when the OrbiFold entry keypad is dismissed, the dialogs below are
+ * moved up appropriately." Returns an unsubscribe function.
+ */
+export function watchBar(doc, fn) {
+  barListeners.add(fn);
+  const win = doc && doc.defaultView;
+  if (win && typeof win.addEventListener === 'function') win.addEventListener('resize', fn);
+  let ro = null;
+  const RO = (win && win.ResizeObserver) || (typeof ResizeObserver === 'function' ? ResizeObserver : null);
+  const bar = doc && typeof doc.getElementById === 'function' ? doc.getElementById('ctrl-bar') : null;
+  if (RO && bar) {
+    let seen = false;
+    ro = new RO(() => { if (seen) fn(); else seen = true; });
+    ro.observe(bar);
+  }
+  return () => {
+    barListeners.delete(fn);
+    if (win && typeof win.removeEventListener === 'function') win.removeEventListener('resize', fn);
+    if (ro) ro.disconnect();
+  };
+}
+
 /** Is what was pressed a key? (What the press puts away may move the key from under the finger: afterTap.) */
 export const onKey = (el) => !!(el && typeof el.closest === 'function' && el.closest('button, a[href], input, select, label, [role="button"], [role="tab"], [role="slider"]'));
 

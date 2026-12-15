@@ -21,7 +21,7 @@ import { subgroupSearch, cosetOrder, paletteOrders, recolor, subgroupWords } fro
 import { tcSigOf } from './fluid-domain.js';
 import { sigText } from './model.js';
 import { tcInk } from './jets.js';
-import { outsideOf, placeUnderBar } from './float-place.js';
+import { outsideOf, placeUnderBar, watchBar } from './float-place.js';
 
 const COLOR_COUNTS = [2, 3, 4, 5, 6, 7, 8], TIME_PARTS = [2, 3, 4, 5, 6, 8, 12];
 const PART_WORDS = { 2: 'halves', 3: 'thirds', 4: 'quarters', 5: 'fifths', 6: 'sixths', 8: 'eighths', 12: 'twelfths' };
@@ -91,10 +91,13 @@ export function plainHalf(tab, at) {
   const nothing = 'No offsets here';
   if (!(tab === 'time' ? at.part : at.turn)) return { bare: true, note: nothing };
   const say = (note) => ({ bare: false, note });
-  if (tab === 'time') return say(at.here ? 'A generator can play the picture later by a part of the period.' : `No offsets in ${partWord(at.m)} of the period on this surface.`);
+  // (No instructional sentences when offsets are available: his notes of Sun 13 Dec 2026, 09:14 & 12:56,
+  //  "A generator can move every color by an offset ... needs to be removed" and "A generator can play the
+  //  picture later by a part of the period. That's excessive. I don't need this text"; principle 9.)
+  if (tab === 'time') return say(at.here ? '' : `No offsets in ${partWord(at.m)} of the period on this surface.`);
   if (at.empty.includes(at.n)) return say(`No coloring of this surface in ${at.n} colors.`);
-  if (at.generic && at.n >= at.turn) return say('A generator can permute the colors.');
-  return say(at.here ? 'A generator can move every color on by an offset.' : nothing);
+  if (at.generic && at.n >= at.turn) return say('');
+  return say(at.here ? '' : nothing);
 }
 
 /** A permutation typed in cycles, colours counted from 1: "(1 2)(3 4 5)", "(12)(345)", "e" or nothing. Null if it is not one of n colours. */
@@ -150,7 +153,7 @@ export function createTcDialog(deps) {
   const pop = deps.pop;
   const none = { open() {}, close() {}, toggle() {}, isOpen: () => false, sync() {}, state: () => ({ open: false }) };
   if (!pop) return none;
-  let open = false, tab = 'time', draft = null, armed = null, hover = -1, pinned = -1, lastKey = '', watch = 0, keptPerms = null, drag = null, moving = null;
+  let open = false, tab = 'color', draft = null, armed = null, hover = -1, pinned = -1, lastKey = '', watch = 0, keptPerms = null, drag = null, moving = null;
   let pressing = false, owed = false, soon = [];   // (a pointer is down in the card; a look that waits for it to be let go; looks to come)
   let view = null;      // what the card shows now: { sig, base, grp, sets, gens, rows, a, k, off (why nothing can be set, or ''), and openingOf's }
   const openMemo = { key: '', at: new Map() };   // (which counts have anything to set, for the surface and set that are up)
@@ -344,9 +347,10 @@ export function createTcDialog(deps) {
     const half = dis || !plainHere || waits ? null : plainHalf(tab, { ...v, here: hasSet(tab === 'time' ? m : n), generic: a.generic });
     const bare = !!half && half.bare;
     let h = '';
-    h += `<div class="tc-head"><span class="tc-grip" aria-hidden="true" title="Drag to move the card"></span><div class="tc-tabs${noTime ? ' one' : ''}" role="tablist" aria-label="${noTime ? 'Color' : 'Time or color'}">`
-      + (noTime ? '' : `<button type="button" class="tc-tab" role="tab" id="tc-tab-time" data-act="tab" data-tab="time" aria-selected="${tab === 'time'}" aria-controls="tc-panel" tabindex="${tab === 'time' ? 0 : -1}">Time${plainTime ? '' : '<i class="tc-on" aria-hidden="true"></i>'}</button>`)
-      + `<button type="button" class="tc-tab" role="tab" id="tc-tab-color" data-act="tab" data-tab="color" aria-selected="${tab === 'color'}" aria-controls="tc-panel" tabindex="${tab === 'color' ? 0 : -1}">Color${plainColor ? '' : '<i class="tc-on" aria-hidden="true"></i>'}</button></div>`
+    // (Color first, Time second: his note of Mon 14 Dec 2026, 14:25, "maybe the color should be the first choice, and time the second")
+    h += `<div class="tc-head"><span class="tc-grip" aria-hidden="true" title="Drag to move the card"></span><div class="tc-tabs${noTime ? ' one' : ''}" role="tablist" aria-label="${noTime ? 'Color' : 'Color or time'}">`
+      + `<button type="button" class="tc-tab" role="tab" id="tc-tab-color" data-act="tab" data-tab="color" aria-selected="${tab === 'color'}" aria-controls="tc-panel" tabindex="${tab === 'color' ? 0 : -1}">Color${plainColor ? '' : '<i class="tc-on" aria-hidden="true"></i>'}</button>`
+      + (noTime ? '' : `<button type="button" class="tc-tab" role="tab" id="tc-tab-time" data-act="tab" data-tab="time" aria-selected="${tab === 'time'}" aria-controls="tc-panel" tabindex="${tab === 'time' ? 0 : -1}">Time${plainTime ? '' : '<i class="tc-on" aria-hidden="true"></i>'}</button>`) + `</div>`
       + `<button class="btn-icon tc-shut" type="button" id="tc-close" data-act="close" aria-label="Close"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button></div>`;
     h += `<div class="tc-panel" id="tc-panel" role="tabpanel" aria-labelledby="tc-tab-${tab}">`;
     // (no count to choose, and no generator to set. In colors a subgroup may be there all the same: 532 has one for five
@@ -638,7 +642,7 @@ export function createTcDialog(deps) {
     pop.style.left = Math.round(p.left) + 'px'; pop.style.top = Math.round(p.top) + 'px'; pop.style.right = 'auto';
     pop.style.maxHeight = Math.max(120, Math.floor(p.room)) + 'px';
   };
-  if (typeof window !== 'undefined') window.addEventListener('resize', stand);
+  const stopBar = watchBar(pop.ownerDocument, stand);
   // (the card is moved by its grip, on a screen wide enough for it to stand beside the picture: it stays where it is put)
   const place = (x, y) => {
     handed = true;
@@ -801,6 +805,7 @@ export function createTcDialog(deps) {
   return {
     open: openPop, close, toggle: (which) => (open ? close(true) : openPop(which)), isOpen: () => open, sync: (force = false) => render(!!force),
     dispose: () => {
+      stopBar();
       if (typeof window !== 'undefined') { window.removeEventListener('pointerdown', sawDown, true); window.removeEventListener('pointermove', sawMove, true); window.removeEventListener('blur', leave); window.removeEventListener('keydown', sawKey, true); }
       stopListen(); close(false); if (typeof window !== 'undefined') { window.removeEventListener('pointerup', letGo, true); window.removeEventListener('pointercancel', letGo, true); } },
     /** For the checks: what the card shows. */

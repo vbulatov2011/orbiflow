@@ -1961,10 +1961,11 @@ test('zoom/wheel ghosting: 180ms gap reset, unblurred single-step >= 18px jump, 
 
   const tBase = Math.ceil(performance.now()) + 1200;
 
-  // Mild ghosting (< 0.40): meterFace().text must stay 100% identical (no ghost segment)
+  // Mild ghosting (< 0.40): meterFace().text must stay 100% identical (no ghost segment, no "(page)")
   meter.fidelity.sampleGhosting({ stepPx: 3.2, dtMs: 16.67, drawHz: 60, edgeContrast: 0.7, blurActive: false, t: tBase });
   const mildFace = meter.meterFace(tBase);
-  assert.match(mildFace.text, /^\S+ fps · \d+ Hz · 0 skips \(page\) · 0 pops · sharp · HQ$/);
+  assert.match(mildFace.text, /^\S+ fps · \d+ Hz · 0 skips · 0 pops · sharp · HQ$/);
+  assert.doesNotMatch(mildFace.text, /\(page\)/);
   assert.equal(mildFace.ghost, '');
   assert.equal(mildFace.ghostFrames, 0);
 
@@ -2000,7 +2001,8 @@ test('zoom/wheel ghosting: 180ms gap reset, unblurred single-step >= 18px jump, 
   assert.equal(afterReset.ghostScore, 0);
   assert.equal(afterReset.ghostGrade, 'none');
   assert.equal(afterReset.lastGhostAt, -Infinity);
-  assert.match(afterReset.text, /^\S+ fps · \d+ Hz · 0 skips \(page\) · 0 pops · sharp · HQ$/);
+  assert.match(afterReset.text, /^\S+ fps · \d+ Hz · 0 skips · 0 pops · sharp · HQ$/);
+  assert.doesNotMatch(afterReset.text, /\(page\)/);
   meter.clearFidelityReadbackTimer();
   meter.fidelity.dispose();
 });

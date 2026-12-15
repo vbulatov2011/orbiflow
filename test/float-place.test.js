@@ -3,7 +3,7 @@
 // then windows full of keys at random.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardSpot, noteSpot, overlaps } from '../src/float-place.js';
+import { barMoved, cardSpot, noteSpot, overlaps, watchBar } from '../src/float-place.js';
 
 const box = (l, t, r, b) => ({ l, t, r, b });
 const inside = (b, win) => b.l >= win.l && b.t >= win.t && b.r <= win.r && b.b <= win.b;
@@ -62,4 +62,23 @@ test('a window full of keys at random: the words are on none of them wherever a 
     tried++; if (keys.some((k) => overlaps(p, k))) over++;
   }
   assert.equal(over, 0, `${over} of ${tried} on a key`);
+});
+
+test('watchBar notifies cards when barMoved fires or the window resizes, and stops after unsubscribe', () => {
+  const hits = [], listeners = [];
+  const doc = {
+    defaultView: {
+      addEventListener: (e, fn) => { if (e === 'resize') listeners.push(fn); },
+      removeEventListener: (e, fn) => { const i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); },
+    },
+    getElementById: () => null,
+  };
+  const stop = watchBar(doc, () => hits.push('moved'));
+  barMoved();
+  listeners[0]();
+  assert.deepEqual(hits, ['moved', 'moved']);
+  stop();
+  barMoved();
+  assert.equal(hits.length, 2);
+  assert.equal(listeners.length, 0);
 });

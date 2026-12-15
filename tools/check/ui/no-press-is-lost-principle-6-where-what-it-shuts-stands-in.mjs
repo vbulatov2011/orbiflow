@@ -11,7 +11,7 @@ section('no press is lost (principle 6) where what it shuts stands in the page: 
     // (Play, or its card where a slow machine held the finger down for longer than a press is: the key was pressed)
     ['#info-btn', () => !!window.orbiflow.state().info], ['#go2', () => !!window.orbiflow.play() || !document.getElementById('path-pop').hidden], ['#full-btn', () => !!window.orbiflow.state().full]];
   const UPS = [['the prints', '#print-pick', '#print-menu'], ['the views', '#views-key', '#views-note'], ['Time + Color', '#print-tc', '#tc-pop'], ['the pad of signs', '#custom-in', '#sig-pad']];
-  const lost = [], stays = [], forms = [], turns = [], leaps = [];
+  const lost = [], stays = [], forms = [], turns = [], leaps = [], stranded = [];
   let n = 0;
   for (const device of [...phones(), ...wide('all').filter((d) => d.touch)]) {
     const { ctx: xc, page: P } = await openBare({ ...contextOf(device), colorScheme: 'dark' }, 'k=3333&chart=uhp&print=jets');
@@ -36,6 +36,10 @@ section('no press is lost (principle 6) where what it shuts stands in the page: 
           if (!acted) lost.push(`${device.id}, ${what} up: ${key}`);
           await calm();
           if (await up(P, sel)) stays.push(`${device.id}, ${what} after ${key}`);
+          if (!phone && what === 'the pad of signs' && key === '#print-tc') {
+            const g = await P.evaluate(() => { const b = document.querySelector('.win-foot').getBoundingClientRect(), p = document.getElementById('tc-pop').getBoundingClientRect(); return +(p.top - b.bottom).toFixed(1); });
+            if (!(g >= 8 && g <= 22)) stranded.push(`${device.id} #tc-pop gap ${g} px`);
+          }
           if (key === '#views-key' && phone) forms.push([`${device.id} after ${what}`, await P.evaluate(() => window.orbiflow.views().form || 'strip')]);
         }
         // (the page as it was opened)
@@ -71,6 +75,7 @@ section('no press is lost (principle 6) where what it shuts stands in the page: 
   }
   ok(lost.length === 0 && n >= 70, 'each key in sight beside each of them does what it does when it is pressed alone', lost.length ? `${lost.length} of ${n} lost: ${lost.slice(0, 8).join('; ')}` : `(${n} presses)`);
   ok(stays.length === 0, 'and what was up is put away by the press', stays.slice(0, 6).join('; '));
+  ok(stranded.length === 0, 'on his iPad, when the pad of signs shuts after opening Time + Color, the card moves up under the bar (his note of Mon 14 Dec, 16:11)', stranded.join('; '));
   ok(leaps.length === 0 && turns.length === phones().length, 'the key of the prints pressed twice quickly on a phone turns the list back from where it stands, with no leap to its whole height or to none', leaps.length ? leaps.join('; ') : `(${turns.join('; ')})`);
   ok(forms.length === 2 * phones().length && forms.every((f) => f[1] === 'list'), 'the views are one under another at each of his phones\' sizes ("I think they can all fit vertically", his note of Tue 8 Dec 2026, 14:53), in Spacesheep\'s frame too, and so after the prints\' list as by themselves', `(${forms.map((f) => `${f[0]}: ${f[1]}`).join('; ')})`);
   ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));

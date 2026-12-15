@@ -1,0 +1,152 @@
+// Isolated unit tests for the 6 Hub UI/layout/status-bar requests on branch agy/tc-ui:
+//   n-1213-125649: drop explanation sentences under Time + Color
+//   n-1214-142530: put Color first and Time second in Time + Color, opening on Color
+//   n-1214-161110: reposition floating cards under .win-foot when #sig-pad opens or closes
+//   n-1213-140445: drop ' (page)' after the skip count in the status bar
+//   n-1213-144642: hold the status line's script size steady while zooming in and out
+//   n-1214-144244: disable double-tap page zoom via touch-action: manipulation without breaking none/pan-y
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { plainHalf } from '../src/tc-ui.js';
+import { barMoved, watchBar } from '../src/float-place.js';
+import { createPageMeter } from '../src/page-meter.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+
+test('n-1213-125649: plainHalf drops all instructional filler sentences across Time, Color, and Any permutation', () => {
+  const open = { parts: [2, 3, 4, 5, 6, 8, 12], part: 2, turn: 2, empty: [] };
+  assert.deepEqual(plainHalf('time', { ...open, m: 2, here: true }), { bare: false, note: '' });
+  assert.deepEqual(plainHalf('color', { ...open, n: 2, here: true, generic: false }), { bare: false, note: '' });
+  assert.deepEqual(plainHalf('color', { ...open, n: 3, here: false, generic: true }), { bare: false, note: '' });
+  // Honest reasons when nothing can be set stay intact (Principle 6)
+  assert.deepEqual(plainHalf('time', { ...open, m: 3, here: false }), { bare: false, note: 'No offsets in thirds of the period on this surface.' });
+  assert.deepEqual(plainHalf('color', { ...open, turn: 3, empty: [2], n: 2, here: false, generic: false }), { bare: false, note: 'No coloring of this surface in 2 colors.' });
+  assert.deepEqual(plainHalf('time', { parts: [], part: 0, turn: 0, empty: [], m: 2, here: false }), { bare: true, note: 'No offsets here' });
+  assert.deepEqual(plainHalf('color', { parts: [], part: 0, turn: 0, empty: [], n: 2, here: false, generic: false }), { bare: true, note: 'No offsets here' });
+});
+
+test('n-1214-142530: Time + Color opens on Color and puts Color before Time in the tablist', () => {
+  const src = read('src/tc-ui.js');
+  assert.match(src, /let open = false, tab = 'color',/, 'opens on Color by default');
+  const iColor = src.indexOf('id="tc-tab-color"');
+  const iTime = src.indexOf('id="tc-tab-time"');
+  assert.ok(iColor > 0 && iTime > 0 && iColor < iTime, 'Color tab button is rendered before Time tab button');
+});
+
+test('n-1214-161110: watchBar + barMoved notify all floating cards under the bar and clean up on unsubscribe', () => {
+  let callsA = 0, callsB = 0;
+  const resized = [];
+  const fakeDoc = {
+    defaultView: {
+      addEventListener: (ev, fn) => { if (ev === 'resize') resized.push(fn); },
+      removeEventListener: (ev, fn) => { const i = resized.indexOf(fn); if (i >= 0) resized.splice(i, 1); },
+    },
+    getElementById: () => null,
+  };
+  const stopA = watchBar(fakeDoc, () => { callsA++; });
+  const stopB = watchBar(fakeDoc, () => { callsB++; });
+  barMoved();
+  assert.equal(callsA, 1);
+  assert.equal(callsB, 1);
+  assert.equal(resized.length, 2);
+  stopA();
+  barMoved();
+  assert.equal(callsA, 1, 'unsubscribed card is not moved');
+  assert.equal(callsB, 2, 'active card still moves');
+  assert.equal(resized.length, 1);
+  stopB();
+  assert.equal(resized.length, 0);
+
+  // Wiring check: showPad calls barMoved(), and both #tc-pop and #path-pop use watchBar
+  const ui = read('src/page-ui-input.js');
+  const tc = read('src/tc-ui.js');
+  const pp = read('src/path-pop.js');
+  assert.match(ui, /const showPad = \(on\) => \{[^}]*pad\.hidden = !on;\s*barMoved\(\);\s*\};/);
+  assert.ok(tc.includes('watchBar(pop.ownerDocument, stand)'));
+  assert.ok(pp.includes('watchBar(pop.ownerDocument, place)'));
+});
+
+test('n-1213-140445 & n-1213-144642: status bar omits (page) and holds script size steady across zoom/grade/ghost changes', (t) => {
+  const prevWin = globalThis.window;
+  globalThis.window = { devicePixelRatio: 2 };
+  t.after(() => { if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin; });
+  let fontPx = 11;
+  const ctx = {
+    set font(v) { const m = /(\d+(?:\.\d+)?)px/.exec(v); if (m) fontPx = Number(m[1]); },
+    get font() { return `${fontPx}px monospace`; },
+    setTransform() {}, clearRect() {}, beginPath() {}, arc() {}, stroke() {}, fill() {}, fillText() {},
+    measureText: (s) => ({ width: s.length * fontPx * 0.56 }),
+  };
+  let canvasW = 336;
+  const canvas = { width: 672, height: 32, get clientWidth() { return canvasW; }, getContext: () => ctx };
+  const meter = createPageMeter({
+    host: 'localhost',
+    fpsCanvas: canvas,
+    getMotionPacer: () => ({ hz: () => 120, div: () => 2 }),
+    isDark: () => true,
+    getTimes: () => null,
+    getSkipLog: () => null,
+  });
+  meter.setQualityNow({ tier: 0, mode: 'auto' });
+  meter.sizeLatencyCanvas();
+
+  // 1) No "(page)" in status bar text
+  const face0 = meter.meterFace();
+  assert.doesNotMatch(face0.text, /\(page\)/, `unexpected (page) in "${face0.text}"`);
+  assert.equal(face0.scope, '');
+
+  // 2) At iPad width (336px), px stays 11 across rest, soft, blurry, pops, and ghosts
+  const fits = [
+    meter.syncApi().paintAs({ fps: '60', hz: '120', skips: '0 skips', scope: '', pops: '0 pops', grade: 'sharp', ghost: '', quality: 'high' }),
+    meter.syncApi().paintAs({ fps: '60', hz: '120', skips: '14 skips', scope: '', pops: '0 pops', grade: 'soft', ghost: '25 ghosts', quality: 'high' }),
+    meter.syncApi().paintAs({ fps: '60', hz: '120', skips: '14 skips', scope: '', pops: '2 pops', grade: 'blurry', ghost: '89 ghosts', quality: 'medium' }),
+    meter.syncApi().paintAs({ fps: '60', hz: '120', skips: '0 skips', scope: '', pops: '0 pops', grade: 'sharp', ghost: '', quality: 'high' }),
+  ];
+  assert.deepEqual(fits.map((f) => f.px), [11, 11, 11, 11], `px changed across iPad zoom states: ${JSON.stringify(fits)}`);
+
+  // 3) On an ultra-narrow canvas (220px) where live paint MUST shrink px below 11, live px stays monotonic (never oscillates small -> large) until reset or resize
+  canvasW = 220;
+  meter.sizeLatencyCanvas();
+  const narrowBasePx = meter.getMeterFit().px;
+  const tBase = Math.ceil(performance.now()) + 1200;
+  meter.fidelity.sampleGhosting({ stepPx: 22, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: tBase });
+  meter.fidelity.sampleGhosting({ stepPx: 22, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: false, t: tBase + 250 });
+  meter.paintLatency(true, tBase + 250);
+  const narrowGhostPx = meter.getMeterFit().px;
+  assert.ok(narrowGhostPx <= narrowBasePx && narrowGhostPx < 11, `narrow viewport shrank (${narrowBasePx} -> ${narrowGhostPx})`);
+  // Clear ghosting without resetting meter: px must hold steady at narrowGhostPx instead of bouncing back up
+  meter.fidelity.reset();
+  meter.paintLatency(true, tBase + 500);
+  assert.equal(meter.getMeterFit().px, narrowGhostPx, 'live px holds steady instead of oscillating back up');
+  // Clicking reset or resizing back to iPad width restores 11 px
+  canvasW = 336;
+  meter.sizeLatencyCanvas();
+  assert.equal(meter.getMeterFit().px, 11, 'resizing to iPad width restores 11 px');
+  meter.fidelity.dispose();
+});
+
+test('n-1214-144244: page.css sets touch-action: manipulation globally via zero-specificity rule while preserving none and pan-y', () => {
+  const css = read('src/page.css');
+  assert.match(css, /:where\(\*\)\s*\{\s*touch-action:\s*manipulation;\s*\}/);
+  assert.match(css, /html\s*\{[^}]*touch-action:\s*manipulation;/);
+  // Higher-specificity rules for interactive canvases/stages/grips/dials/wires and scrollable controls remain after it
+  const iGlobal = css.indexOf(':where(*)');
+  for (const needle of [
+    '.stage {',
+    '.stage > canvas,',
+    '.zip-stage > canvas {',
+    '.jscrub {',
+    '.path-dial {',
+    '.tc-grip {',
+    '.tc-wires {',
+    '.famous-tile {',
+  ]) {
+    const idx = css.indexOf(needle);
+    assert.ok(idx > iGlobal, `${needle} must appear after :where(*) touch-action rule`);
+  }
+});

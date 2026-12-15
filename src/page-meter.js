@@ -106,7 +106,7 @@ export function createPageMeter(deps) {
   let toplineOff = !initialToplineOn;
   // (metaDirty from the start: the note is written at the first hover or focus, with what the mark counts and how the
   // screen itself can be watched; until then it is the template's short one)
-  let fpsDpr = 1, fpsW = FPS_W, lastMeterRefresh = 0, lastMeterKey = '', metaDirty = true, fpsTabW = 0;
+  let fpsDpr = 1, fpsW = FPS_W, lastMeterRefresh = 0, lastMeterKey = '', metaDirty = true, fpsTabW = 0, meterMinPx = 11;
   let meterFit = { px: 11, showGrade: true, slots: true };      // (how the line was last set: its size, whether the word of the sharpness stands in it, and whether the counts have their slots)
   let meterPal = { ink: '#1a1a1f', muted: '#62615a', faint: '#8a8a93', warn: '#c2500a', bad: '#c82333', ok: '#1f8a4c', screen: '#1d6fd8' };
   let qualityNow = null;
@@ -826,7 +826,9 @@ export function createPageMeter(deps) {
   function sizeLatencyCanvas() {
     if (!fpsCanvas || !fpsCtx) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    fpsW = Math.max(120, Math.min(FPS_W, Math.round(fpsCanvas.clientWidth || FPS_W)));       // (as wide as the line it stands in lets it be)
+    const nextW = Math.max(120, Math.min(FPS_W, Math.round(fpsCanvas.clientWidth || FPS_W)));       // (as wide as the line it stands in lets it be)
+    if (nextW !== fpsW) meterMinPx = 11;
+    fpsW = nextW;
     const pw = Math.round(fpsW * dpr), ph = Math.round(FPS_H * dpr);
     if (fpsCanvas.width !== pw || fpsCanvas.height !== ph) {
       fpsCanvas.width = pw;
@@ -866,9 +868,10 @@ export function createPageMeter(deps) {
     const fps = fmtFps(rate);
     const fpsTone = st.n === 0 ? 'faint' : rate < 0.45 * full ? 'bad' : rate < 0.85 * full ? 'warn' : 'ink';
     const sm = syncMark(synced, now);
-    // Label the evidence beside the count, even when it is zero. If screen
-    // misses were already recorded, retain them and say observation stopped.
-    const scope = pageTimingOnly(synced) ? (synced.screenSkips > 0 ? ' (screen off)' : ' (page)') : '';
+    // Drop ' (page)' from the status bar (his notes of Sun 13 Dec 2026, 14:04 & Mon 14 Dec, 09:04: "page in
+    // parentheses. That's unnecessary"). Keep ' (screen off)' only when screen misses were already recorded and
+    // display observation stopped.
+    const scope = pageTimingOnly(synced) && synced.screenSkips > 0 ? ' (screen off)' : '';
     const skips = sm.skips || '0 skips', skipTone = sm.skips ? sm.skipTone : st.n === 0 ? 'faint' : 'muted';
     const scr = screenHz(), hz = String(Math.round(scr.hz)), hzTone = scr.sure ? 'muted' : 'faint';
     const fidSt = fidelity.get();
@@ -894,7 +897,7 @@ export function createPageMeter(deps) {
     let f = meterFace(performance.now());
     if (as) f = { ...f, ...as, sm: { ...f.sm, ...(as.sm || {}) } };
     const sm = f.sm;
-    const key = `${f.fps}|${f.fpsTone}|${f.hz}|${f.hzTone}|${f.skips}|${f.scope}|${f.skipTone}|${f.screens}|${f.pops}|${f.popTone}|${f.grade}|${f.gradeTone}|${f.ghost || ''}|${f.ghostTone || ''}|${f.quality}|${deps.isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
+    const key = `${f.fps}|${f.fpsTone}|${f.hz}|${f.hzTone}|${f.skips}|${f.scope}|${f.skipTone}|${f.screens}|${f.pops}|${f.popTone}|${f.grade}|${f.gradeTone}|${f.ghost || ''}|${f.ghostTone || ''}|${f.quality}|${deps.isDark() ? 1 : 0}|${fpsDpr}|${fpsW}|${as ? '' : meterMinPx}|${sm.dot}|${sm.solid ? 1 : 0}|${sm.ring ? 1 : 0}`;
     // An early update for one loss mustn't postpone the next regular
     // refresh if more losses follow on a busy screen.
     if (!isolatedSkip || now - lastMeterRefresh >= METER_INTERVAL_MS) lastMeterRefresh = now;
@@ -923,17 +926,18 @@ export function createPageMeter(deps) {
     const [skipN, skipWord] = countParts(f.skips), [popN, popWord] = countParts(f.pops), popPaint = meterPal[f.popTone || 'muted'];
     const ghostParts = f.ghost ? countParts(f.ghost) : null, ghostPaint = meterPal[f.ghostTone || 'warn'];
     /** The line's parts: with the word of the sharpness or without it, the counts in their slots or as wide as they are. */
-    const partsOf = (withGrade, withSlots) => {
+    const partsOf = (withGrade, withSlots, compact = false) => {
       const digits = withSlots ? COUNT_DIGITS : 0;
+      const rateDigits = withSlots ? 3 : 0;
       // At phone widths, and on the card over a wide picture, reserve the same gaps at zero and at 999.
       // Use hair spaces around the dots before giving up a number slot. Both go by the width alone,
       // so that nothing in the line moves when a count or a word in it changes.
-      const separator = !sm.ring && !f.screens && fpsW < 380 ? '\u200a·\u200a' : ' · ';
-      const list = [[f.fps, 1, meterPal[f.fpsTone], 3], [' fps', 0, mu], [separator, 0, mu], [f.hz, 1, meterPal[f.hzTone], 3], [' Hz', 0, mu], [separator, 0, mu], [skipN, 1, meterPal[f.skipTone], digits], [skipWord, 1, meterPal[f.skipTone]]];
+      const separator = compact ? '·' : !sm.ring && !f.screens && fpsW < 380 ? '\u200a·\u200a' : ' · ';
+      const list = [[f.fps, 1, meterPal[f.fpsTone], rateDigits], [' fps', 0, mu], [separator, 0, mu], [f.hz, 1, meterPal[f.hzTone], rateDigits], [' Hz', 0, mu], [separator, 0, mu], [skipN, 1, meterPal[f.skipTone], digits], [skipWord, 1, meterPal[f.skipTone]]];
       if (f.scope && !sm.ring && fpsW >= SCOPE_ROOM) list.push([f.scope, 0, mu]);     // (without the room its note says it alone)
       if (f.screens) list.push([', ', 0, mu], [f.screens, 0, meterPal.screen]);
       list.push([separator, 0, mu], [popN, 1, popPaint, digits], [popWord, 1, popPaint]);
-      if (withGrade) list.push([separator, 0, mu], [f.grade, 0, meterPal[f.gradeTone || 'muted'], ['sharp', 'soft', 'blurry']]);
+      if (withGrade) list.push([separator, 0, mu], [f.grade, 0, meterPal[f.gradeTone || 'muted'], withSlots ? ['sharp', 'soft', 'blurry'] : 0]);
       if (ghostParts) {
         if (ghostParts[1]) list.push([separator, 0, mu], [ghostParts[0], 1, ghostPaint, digits], [ghostParts[1], 1, ghostPaint]);
         else list.push([separator, 0, mu], [f.ghost, 0, ghostPaint]);
@@ -949,10 +953,10 @@ export function createPageMeter(deps) {
       return ctx.measureText(text).width;
     }, (LEAD + AFTER) * px / 11);
     // (on a screen narrower than the line: when healthy (0 pops & sharp), the default "sharp" is left out; then the
-    // counts give up the room kept for them and are as wide as they are; and only then the line is set smaller,
-    // never cut off. Until Sun 6 Dec 2026 the word "quality" stood in it, and went first. A phone 360 px wide has
-    // room for the whole line with its slots; it is the count of the screen's own skips, where the screen itself is
-    // watched, that makes a line too long for it.)
+    // counts give up the room kept for them and are as wide as they are; then tight dots; and only then the line is
+    // set smaller, never cut off. Until Sun 6 Dec 2026 the word "quality" stood in it, and went first. A phone 360 px
+    // wide has room for the whole line with its slots; it is the count of the screen's own skips, where the screen
+    // itself is watched, that makes a line too long for it.)
     const room = 0.96 * fpsW;
     let showGrade = true, slots = true, px = 11;
     let segs = partsOf(true, true), line = fit(segs, px);
@@ -966,9 +970,19 @@ export function createPageMeter(deps) {
       segs = partsOf(showGrade, false);
       line = fit(segs, px);
     }
+    if (line.width > room && !sm.ring && !f.screens) {
+      segs = partsOf(showGrade, false, true);
+      line = fit(segs, px);
+    }
     while (px > 7 && line.width > room) {
       px -= 0.5;
       line = fit(segs, px);
+    }
+    // Keep the live status line's script size steady while zooming in and out (his note of Sun 13 Dec 2026, 14:46):
+    // once a narrow viewport shrinks px, hold that size until the meter resets or resizes rather than bouncing.
+    if (!as) {
+      if (px > meterMinPx) { px = meterMinPx; line = fit(segs, px); }
+      else meterMinPx = px;
     }
     meterFit = { px, showGrade, slots };
     const k = px / 11, dotX = (LEAD + 3.5) * k;
@@ -1106,6 +1120,7 @@ export function createPageMeter(deps) {
     lastSkipAt = performance.now(); isolatedSkip = false;
     perfSkipsSeen = 0;
     if (clearGpu) { lastGpuSource = ''; lastGpuSeq = 0; lastGpuFenceSeq = 0; }
+    meterMinPx = 11;
     metaDirty = false;
     paintLatency(true);
     syncLatencyMeta();
