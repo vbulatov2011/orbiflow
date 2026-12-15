@@ -20,17 +20,19 @@
 // route answers before any name is looked up), because a route turns on Playwright's interception of every request and
 // turns the cache off. WebKit and Firefox take a route on every context instead. What would get around the rule is
 // refused: a browser launched elsewhere (connect, connectOverCDP), Playwright's _android and _electron, a proxy, at
-// launch or in a context (it looks the name up itself), --host-rules, and an EXCLUDE among a launch's own rules (it
-// undoes the MAP); a switch in either spelling Chromium takes, two dashes or one (-proxy-server is --proxy-server to
-// it). A tool's own routes on what the door hands out are held (holdRoutes): given a request to the
-// collector, a handler may read it, answer it, refuse it or hand it on to the route before, and its continue() is the
-// launch's way, since in WebKit and Firefox a route added after the guard's runs before it; its fetch() is refused,
-// since Playwright makes it from Node, past every rule of the browser. A browser's browserType() is the guarded type.
+// launch or in a context (it looks the name up itself), --host-rules, an extension (it can set a proxy, and its settings
+// stand above every switch), and an EXCLUDE among a launch's own rules (it undoes the MAP); a switch in either spelling
+// Chromium takes, two dashes or one (-proxy-server is --proxy-server to it). A kept profile is launched with
+// --no-proxy-server, which stands above the proxy its own preferences may name. A tool's own routes on what the door
+// hands out are held (holdRoutes): given a request to the collector, a handler may read it, answer it, refuse it or hand
+// it on to the route before, and its continue() is the launch's way, since in WebKit and Firefox a route added after the
+// guard's runs before it; its fetch() is refused, since Playwright makes it from Node, past every rule of the browser. A
+// browser's browserType() is the guarded type.
 // Not held here: what a tool asks from Node itself (Playwright's request API, as curl would: a reader's or a writer's,
-// not a driven browser's), and a proxy the Mac itself is set to use: the mini has none, and the M5's own script sends
-// only names of a private network through one (read Sun 13 Dec 2026, `scutil --proxy`). test/collector-guard.test.js
-// holds this: every file that launches a browser or drives a device comes through here, or is named there with its
-// reason.
+// not a driven browser's), and a proxy the Mac itself is set to use, which a fresh profile follows: the mini has none,
+// and the M5's own script sends only names of a private network through one (read Sun 13 Dec 2026, `scutil --proxy`).
+// test/collector-guard.test.js holds this: every file that launches a browser or drives a device comes through here, or
+// is named there with its reason.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -139,8 +141,13 @@ export function withCollectorRules(args = [], hosts = COLLECTOR_HOSTS) {
 }
 
 // (a proxy looks the name up itself, past the rules; --host-rules sends a name's connection elsewhere before the rules;
-// each in either spelling Chromium takes, two dashes or one: -proxy-server=… took a guarded browser's post to a proxy)
-const AROUND_THE_RULES = /^--?(?:proxy-server|proxy-pac-url|proxy-auto-detect|host-rules)(?:=|$)/;
+// an extension can set a proxy, and an extension's settings stand above every switch, --no-proxy-server's too; each in
+// either spelling Chromium takes, two dashes or one: -proxy-server=… took a guarded browser's post to a proxy)
+const AROUND_THE_RULES = /^--?(?:proxy-server|proxy-pac-url|proxy-auto-detect|host-rules|load-extension|disable-extensions-except)(?:=|$)/;
+// A kept profile's own preferences may name a proxy ("proxy" in its Preferences: one took a guarded browser's post to the
+// collector's name, the second look's N2). The command line stands above a profile's own preferences, so a kept profile
+// is launched with no proxy. A fresh one names none, and its launch is left to follow the machine's own settings.
+const NO_PROXY = '--no-proxy-server';
 function refuseAroundTheRules(opts, where) {
   if (opts && opts.proxy) throw new Error(`${where}: a proxy looks the collector's name up itself, past the guard (tools/lib/playwright.mjs)`);
   const bad = (opts?.args ?? []).find((a) => AROUND_THE_RULES.test(String(a)));
@@ -250,11 +257,14 @@ function guardBrowser(browser, mode, hosts, route, type) {
 export function guardBrowserType(type, { hosts = COLLECTOR_HOSTS, engine = typeof type?.name === 'function' ? type.name() : '' } = {}) {
   if (!type || typeof type !== 'object') return type;
   const chromium = engine === 'chromium';
-  const take = (opts, where) => {
+  const take = (opts, where, kept = false) => {
     const { collector, ...rest } = opts ?? {};
     const mode = collectorMode(collector);
     refuseAroundTheRules(rest, where);
-    return { mode, opts: chromium ? { ...rest, args: withCollectorRules(rest.args, hosts) } : rest, route: !chromium || mode === 'answered' };
+    if (!chromium) return { mode, opts: rest, route: true };
+    const args = withCollectorRules(rest.args, hosts);
+    if (kept && !args.includes(NO_PROXY)) args.push(NO_PROXY);
+    return { mode, opts: { ...rest, args }, route: mode === 'answered' };
   };
   const elsewhere = (what) => async () => {
     throw new Error(`${engine}.${what}: a browser launched elsewhere cannot be kept from the collector; launch it through tools/lib/playwright.mjs`);
@@ -267,7 +277,7 @@ export function guardBrowserType(type, { hosts = COLLECTOR_HOSTS, engine = typeo
       return guardBrowser(await type.launch(t.opts), t.mode, hosts, t.route, guarded);
     },
     async launchPersistentContext(dir, opts) {
-      const t = take(opts, `${engine}.launchPersistentContext`);
+      const t = take(opts, `${engine}.launchPersistentContext`, true);
       const ctx = await type.launchPersistentContext(dir, t.opts);
       if (t.route) await guardContext(ctx, t.mode, hosts);
       // (Playwright gives a kept profile a browser of its own, which can make contexts too: it is guarded as a launched one)

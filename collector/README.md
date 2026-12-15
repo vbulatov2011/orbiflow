@@ -311,8 +311,10 @@ is the one door (`loadPlaywright()`): Chromium comes out of it with `--host-reso
 dot, which holds for a beacon as a page closes, a worker and a service worker; WebKit and Firefox with a route on every
 context. A launch may name `collector: 'answered'` (every request to the collector answered inside the browser with an
 empty OK), and otherwise it is refused; a browser launched elsewhere (`connectOverCDP`), a proxy, `--host-rules`, an
-`EXCLUDE` among a launch's own rules and Playwright's `_android` and `_electron` are refused, each switch in either
-spelling Chromium takes (`-proxy-server` is `--proxy-server` to it). A tool's own route on what
+`EXCLUDE` among a launch's own rules, an extension (it can set a proxy, and its settings stand above every switch) and
+Playwright's `_android` and `_electron` are refused, each switch in either spelling Chromium takes (`-proxy-server` is
+`--proxy-server` to it); a kept profile is launched with `--no-proxy-server`, which stands above the proxy its own
+preferences may name. A tool's own route on what
 the door hands out may read a request to the collector, answer it or refuse it, but not send it on: its `continue()` is
 the launch's way and its `route.fetch()` is refused; a browser's `browserType()` is the guarded type. What a tool asks
 from Node itself (Playwright's request API, like `curl`) is not a driven browser's and is not held there. The WebKit view
