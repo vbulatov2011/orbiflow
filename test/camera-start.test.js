@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSkipLogger } from '../src/skip-log.js';
+import { throughCollector } from './support/visual-report.js';
+import { slim } from '../tools/jerk-daily/lib/telemetry.mjs';
+import { loadConfig } from '../tools/jerk-daily/lib/day.mjs';
 
 // Sat 12 Dec 18:08, 13504. A redraw of the Jets after contact does not mean the picture moved.
 function cameraRig(t, chart = 'riemann', kind = 'E', sig = '3•', surface = false) {
@@ -21,9 +24,9 @@ function cameraRig(t, chart = 'riemann', kind = 'E', sig = '3•', surface = fal
     log,
     paint: () => { painting = true; },
     switchView: next => { sig = next; log.onViewChange('view'); },
-    event(type, at, x = 300, ptr = 'touch', late = 0) {
+    event(type, at, x = 300, ptr = 'touch', late = 0, options = {}) {
       time = at + late;
-      const ev = Object.assign(new Event(type), { pointerId: 1, pointerType: ptr, clientX: x, clientY: 280, deltaX: 12, deltaY: 0 });
+      const ev = Object.assign(new Event(type), { pointerId: 1, pointerType: ptr, clientX: x, clientY: 280, deltaX: 12, deltaY: 0, ...options });
       Object.defineProperty(ev, 'timeStamp', { value: at });
       target.dispatchEvent(ev);
     },
@@ -183,18 +186,107 @@ test('a first camera response after lift and seal belongs only to the receiving 
   }
 });
 
-test('late wheel and Play responses leave sealed actions untouched and never invent a drag', t => {
-  for (const op of ['wheel', 'play']) {
+test('a short wheel batch stays on its original view across a tab or view change', t => {
+  for (const surface of [false, true]) for (const zoom of [false, true]) {
+    for (const boundary of ['tab', 'view']) for (const frame of [true, false]) {
+      const { event, draw, log, switchView } = cameraRig(t, 'disc', 'H', '642', surface);
+      event('wheel', 2300, 300, 'mouse', 3, { ctrlKey: zoom });
+      if (frame) draw(2320, surface ? 0 : 10);
+      if (boundary === 'tab') log.onViewChange('tab');
+      else switchView('433');
+      draw(2480, 4);
+      const next = log.flush('marker');
+      assert.ok(!next.trace.some(s => ['wheel', 'zoom'].includes(s.op)));
+      assert.equal(next.diagnostics.cameraResponse, undefined);
+      const old = log.list().filter(e => e.reason === boundary);
+      assert.equal(old.length, 1);
+      assert.equal(old[0].sig, '642');
+      const [step] = old[0].trace;
+      assert.equal(step.op, zoom ? 'zoom' : 'wheel');
+      assert.equal(step.routed, zoom ? 'zoom' : 'pan');
+      assert.equal(step.target ?? 'pattern', surface ? 'surface' : 'pattern');
+      assert.equal(step.actualMs, !surface && frame ? 20 : undefined);
+      if (!frame) assert.equal(step.firstDrawMissingReason, 'no-draw-before-flush');
+    }
+  }
+});
+
+test('late wheel and Play responses keep the sealed action separate from the measurement', t => {
+  for (const op of ['wheel', 'zoom', 'play']) {
     const { event, draw, log } = cameraRig(t);
-    if (op === 'wheel') event('wheel', 2300);
+    if (op !== 'play') event('wheel', 2300, 300, 'mouse', 8, { ctrlKey: op === 'zoom' });
     else log.recordEvent('play', { to: 'on', startedAt: 2200 });
     const before = log.flush('marker');
     assert.equal(before.trace[0].op, op);
     const sealed = JSON.stringify(before);
+    assert.equal(log.flush('marker').diagnostics.cameraResponse, undefined);
     draw(2400, 10);
+    draw(2430, 11);
     assert.equal(JSON.stringify(before), sealed);
     assert.equal(log.api().cameraStart().op, op);
-    assert.deepEqual(log.flush('marker').trace, []);
+    const after = log.flush('marker');
+    assert.deepEqual(after.trace, []);
+    assert.deepEqual(after.swipes, []);
+    const response = op === 'play' ? { kind: 'play', actualMs: 200 }
+      : { kind: op === 'zoom' ? 'wheel-zoom' : 'wheel-pan', actualMs: 100, ms: 8 };
+    assert.deepEqual(after.diagnostics.cameraResponse, response);
+    for (const compact of [true, false]) {
+      const ep = throughCollector(after, compact);
+      assert.deepEqual(ep.cameraResponse, response);
+      const saved = slim(ep, loadConfig(undefined, null));
+      assert.deepEqual(saved.cameraResponse, response);
+      assert.equal(saved.wheelTiming, undefined);
+      assert.equal(saved.playSubmitMs, undefined);
+    }
+    assert.equal(log.flush('marker').diagnostics.cameraResponse, undefined);
+  }
+});
+
+test('a Play within a single report retains a measured start, including slow starts, without coercing invalid data', t => {
+  const { log, draw } = cameraRig(t);
+  log.recordEvent('play', { to: 'on', startedAt: 2200 });
+  draw(2270, 10);
+  const sealed = log.flush('marker');
+  for (const compact of [true, false]) {
+    assert.equal(throughCollector(sealed, compact).playSubmitMs, 70);
+    for (const value of ['60', false, -1, 600001, 100001, 0]) {
+      const ep = throughCollector({ ...sealed, trace: [{ ...sealed.trace[0], actualMs: value }] }, compact);
+      assert.equal(ep.playSubmitMs, [0, 100001].includes(value) ? value : undefined);
+    }
+  }
+});
+
+test('reversed presentation times keep the first eligible response to a pending drag or wheel', t => {
+  for (const wheel of [true, false]) for (const surface of [true, false]) {
+    const { log, event } = cameraRig(t, 'disc', 'H', '642', surface);
+    event(wheel ? 'wheel' : 'pointerdown', 2300, 300, 'mouse');
+    if (!wheel) event('pointermove', 2302, 260, 'mouse');
+    const pane = surface ? 'surface' : 'pattern';
+    log.noteFrameRendered({ pane, drawPerfT: 2308 });
+    for (const [frameDrawnPerfT, at] of [[2324, 2375], [2308, 2323], [2299, 2317]]) {
+      log.noteFrameShown({ pane, frameDrawnPerfT, shownPerfT: at });
+      log.noteFrameHanded({ pane, frameDrawnPerfT, handoffPerfT: at - 2 });
+    }
+    if (!wheel) event('pointerup', 2380, 240, 'mouse');
+    const ep = log.flush('marker');
+    for (const item of [ep.diagnostics.firstDraw, wheel ? ep.trace[0] : ep.swipes[0]]) {
+      assert.equal(item.inputToHandoffMs, 21);
+      assert.equal(item.inputToShownMs, 23);
+    }
+  }
+});
+
+test('a later view, background pause or stopped Play cannot supply a camera response', t => {
+  for (const boundary of ['view', 'pagehide', 'hidden', 'stop']) {
+    const { draw, log, switchView } = cameraRig(t);
+    log.recordEvent('play', { to: 'on', startedAt: 2200 });
+    log.flush('marker');
+    if (boundary === 'view') switchView('433');
+    else if (boundary === 'stop') log.recordEvent('play', { to: 'off' });
+    else log.flush(boundary);
+    draw(2500, 15);
+    assert.equal(log.api().cameraStart(), null);
+    assert.equal(log.flush('marker').diagnostics.cameraResponse, undefined);
   }
 });
 

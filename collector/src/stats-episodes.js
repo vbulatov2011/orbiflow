@@ -5,6 +5,7 @@ import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
 import { viewportClips } from '../../tools/jerk-daily/lib/viewport-clips.mjs';
 import { skipMeterReading, describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { readPlayBoundary } from '../../tools/jerk-daily/lib/play-boundary.mjs';
+import { readCameraResponse, describeCameraResponse, playEvidence } from '../../tools/jerk-daily/lib/camera-response.mjs';
 import { FRINGE_PATCH_LIMIT, FRINGE_CONTRAST } from '../../tools/jerk-daily/lib/fringe.mjs';
 import { GROUND_LIMIT, GROUND_LUMA } from '../../tools/jerk-daily/lib/jet-ground.mjs';
 import { readTcTabs, describeTcTabs, TC_TAB_LIMIT_PX } from '../../tools/jerk-daily/lib/tc-tabs.mjs';
@@ -317,6 +318,7 @@ export function computeRowMaxDelayMs(row) {
 export const COMPACT_EPISODE_SELECT = `
   json_array(
     CASE WHEN instr(trace_json, '"drag"') OR instr(trace_json, '"wheel"') OR instr(trace_json, '"zoom"')
+      OR (instr(trace_json, '"play"') AND instr(trace_json, '"actualMs"'))
       THEN trace_json END,
     CASE WHEN skips > 0 AND (
       (duration_ms > 0 AND (reason IN ('hidden', 'pagehide') OR instr(diagnostics_json, '"hidden"')))
@@ -373,6 +375,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"skipMeter"%' OR diagnostics_json LIKE '%"zoomRange"%'
          OR diagnostics_json LIKE '%"playBoundary"%' OR diagnostics_json LIKE '%"cutBands"%'
          OR diagnostics_json LIKE '%"tcTabs"%' OR diagnostics_json LIKE '%"visiblePanes"%'
+         OR diagnostics_json LIKE '%"cameraResponse"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -418,7 +421,8 @@ export const COMPACT_EPISODE_SELECT = `
            '$.playBoundary',
            '$.cutBands',
            '$.tcTabs',
-           '$.visiblePanes'
+           '$.visiblePanes',
+           '$.cameraResponse'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -666,7 +670,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   if (compact) {
     if (evidence?.[0]) {
       const trace = safeJsonParse(evidence[0], []);
-      if (Array.isArray(trace)) Object.assign(base, dragEvidence({ trace }), wheelEvidence({ trace }));
+      if (Array.isArray(trace)) Object.assign(base, dragEvidence({ trace }), wheelEvidence({ trace }), playEvidence({ trace }));
     }
     if (evidence?.[1]) {
       const skipEvents = safeJsonParse(evidence[1], []);
@@ -738,6 +742,8 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (tcTabs) base.tcTabs = tcTabs;
         // json_extract maps both absent and explicitly null values to null.
         if (flags & 16) base.visiblePanes = sanitizeVisiblePanes(d[40]);
+        const response = readCameraResponse({ cameraResponse: d[41] });
+        if (response) base.cameraResponse = response;
         if (['jets', 'fluid'].includes(base.print) && Number.isFinite(zr?.min) &&
             Number.isFinite(zr?.max) && zr.min !== zr.max) base.jetsZoomChanged = true;
       }
@@ -762,6 +768,11 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   }
   if ('visiblePanes' in parsedDiag) {
     base.visiblePanes = parsedDiag.visiblePanes = sanitizeVisiblePanes(parsedDiag.visiblePanes);
+  }
+  if ('cameraResponse' in parsedDiag) {
+    const response = readCameraResponse(parsedDiag);
+    if (response) base.cameraResponse = parsedDiag.cameraResponse = response;
+    else delete parsedDiag.cameraResponse;
   }
   if (parsedDiag.prevView?.visiblePanes !== undefined) {
     parsedDiag.prevView.visiblePanes = sanitizeVisiblePanes(parsedDiag.prevView.visiblePanes);
@@ -828,8 +839,10 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   else delete parsedDiag.skipBreakdown;
   if (hasLongDrawGap(base)) base.longDrawGap = true;
   annotateGpuEstimates(base, breakdown);
+  const trace = safeJsonParse(row.trace_json, []);
   return {
     ...base,
+    ...playEvidence({ trace }),
     tierEvents,
     popEvents,
     nearMissPops,
@@ -842,7 +855,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     slowNotes: safeJsonParse(row.slow_notes_json, []),
     topStages: safeJsonParse(row.top_stages_json, []),
     skipEvents: safeJsonParse(row.skip_events_json, []),
-    trace: safeJsonParse(row.trace_json, []),
+    trace,
     device: {
       ...parsedDev,
       deviceId: row.device_id || parsedDev.deviceId || '',
@@ -1130,6 +1143,8 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.diagnostics && 'firstInteractionMs' in ep.diagnostics ? [`- **First Interaction:** ${ep.diagnostics.firstInteractionMs === null ? 'null (not observed)' : `${ep.diagnostics.firstInteractionMs} ms`}`] : []),
     ...(ep.diagnostics?.firstDraw ? [`- **First Draw Latency:** ${Object.entries(ep.diagnostics.firstDraw).map(([k, v]) => `${k}=${v === null ? 'null' : v}`).join(', ')}`] : []),
     ...(inputTiming ? [`- **Episode input timing** · ${inputTiming}. Older records may cover only the first interaction.`] : []),
+    ...(ep.cameraResponse ? [`- **Earlier input** · ${describeCameraResponse(ep.cameraResponse, ep)}`] : []),
+    ...(ep.playSubmitMs != null ? [`- **Play start** · Longest measured wait for the first changed camera submission was ${ep.playSubmitMs} ms.`] : []),
     ...(ep.diagnostics?.lostRefreshes !== undefined ? [`- **Lost Refreshes:** ${ep.diagnostics.lostRefreshes}`] : []),
     ...(ep.diagnostics?.tabReturnMs !== undefined ? [`- **Tab Return:** ${ep.diagnostics.tabReturnMs} ms`] : []),
     `- **Producer** · ${ep.producer || 'unmarked'}`,

@@ -4782,6 +4782,13 @@
       const surfCtx = diag.surface && typeof diag.surface === 'object' ? diag.surface : null;
       const meter = diag.skipMeter ?? ep.skipMeter;
       const boundary = diag.playBoundary ?? ep.playBoundary;
+      const response = diag.cameraResponse ?? ep.cameraResponse;
+      const responseKind = { 'wheel-pan': 'Wheel pan', 'wheel-zoom': 'Wheel zoom', play: 'Play' }[response?.kind];
+      const submissions = [];
+      if (responseKind && Number.isFinite(response.actualMs)) submissions.push(
+        responseKind + ' from an earlier recording · ' + response.actualMs + ' ms' +
+        (Number.isFinite(response.ms) ? ' including ' + response.ms + ' ms to dispatch' : ''));
+      if (Number.isFinite(ep.playSubmitMs)) submissions.push('Play started here · longest wait ' + ep.playSubmitMs + ' ms');
       const tabs = tcTabReading(ep);
       const bands = diag.cutBands ?? ep.cutBands;
       const joins = bands?.checked > 0 ? [
@@ -4925,6 +4932,9 @@
             <div class="metric-mini"><div class="m-k">UI &amp; Theme</div><div class="m-v mono" style="font-size:12px;">${esc(uiTabTheme)}</div></div>
             ${counter.length ? `<div class="metric-mini" id="inspector-counter"><div class="m-k">Skip counter at flush</div><div class="m-v mono" style="font-size:12px;">${counter.map(s => esc(s)).join('<br>')}</div><div class="m-k">Timing ends at canvas submission</div></div>` : ''}
             ${timing ? `<div class="metric-mini" id="inspector-play-skips"><div class="m-k">First Play start · +${boundary.atMs} ms</div><div class="m-v mono" style="font-size:12px;">${timing.map(s => esc(s)).join('<br>')}</div><div class="m-k">Episode skips</div></div>` : ''}
+            ${submissions.length ? `<div class="metric-mini" id="inspector-camera-response"><div class="m-k">First changed camera submission</div>
+              <div class="m-v mono" style="font-size:12px;">${submissions.map(esc).join('<br>')}</div>
+              <div class="m-k">Display time unknown. CPU pressure covers this recording only.</div></div>` : ''}
             ${tabs ? `<div class="metric-mini" id="inspector-tc-tabs"><div class="m-k">Time + Color tabs</div><div class="m-v mono" style="font-size:12px;">${tabs.jumps} of ${tabs.checked} ${tabs.checked === 1 ? 'switch' : 'switches'} shifted vertically over 1 CSS px<br>Max ${tabs.maxPx} CSS px</div></div>` : ''}
             ${joins ? `<div class="metric-mini" id="inspector-cut-bands"><div class="m-k">Jagged inner joins</div><div class="m-v mono" style="font-size:12px;">${joins.map(s => esc(s)).join('<br>')}</div><div class="m-k">One settled mesh sample</div></div>` : ''}
             <div class="metric-mini"><div class="m-k">Render / Visc / Reason</div><div class="m-v mono" style="font-size:12px;">${esc(uiRenderMeta)}</div></div>

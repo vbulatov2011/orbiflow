@@ -149,7 +149,16 @@ test('timing and visual coverage survive both metadata fallbacks for upload and 
       startUrlHash: '#k=3333&z=1', url: '#k=3333&z=2', playing: true, actions: ['play'], ghostSamples: 2, ghostFrames: 1,
       generatorMarks: { samples: 2, drawn: 1, empty: 1, sharp: 1, exposed: 0, ghostFrames: 1 } });
     ep.device = { ...ep.device, vp: '900x600', dpr: 2 };
-    Object.assign(ep.diagnostics, coverage);
+    // A later gesture can supply a peak even when the first never drew.
+    // Explicit null peaks must not turn into first-draw values on retry.
+    const timing = reason === 'request' ? {
+      firstInteractionMs: null, inputToHandoffMs: 71, inputToShownMs: 126,
+      firstDraw: { inputToDrawMs: null, inputToHandoffMs: null, inputToShownMs: null, missingReason: 'no-draw-before-flush' },
+    } : {
+      firstInteractionMs: 0, inputToHandoffMs: 0, inputToShownMs: null,
+      firstDraw: { inputToDrawMs: 0, inputToHandoffMs: 0, inputToShownMs: 16 },
+    };
+    Object.assign(ep.diagnostics, coverage, timing, { cameraResponse: { kind: 'drag', actualMs: 97, ms: 0 } });
     const items = new Map(), bodies = [];
     const storage = { getItem: k => items.get(k), setItem: (k, v) => items.set(k, v), removeItem: k => items.delete(k) };
     const transport = setup({ storage, fetchFn: async (_, { body }) => { bodies.push(body); return { ok: false, status: 503 }; } });
@@ -177,6 +186,12 @@ test('timing and visual coverage survive both metadata fallbacks for upload and 
       assert.ok(result.ok, result.error);
       const full = rowToEpisode(result.items[0].episode, null, { compact: false });
       const daily = slim(full, config);
+      for (const key of ['inputToHandoffMs', 'inputToShownMs']) {
+        assert.equal(full[key], timing[key], key);
+        assert.equal(full.firstDraw[key], timing.firstDraw[key], key);
+        assert.equal(daily[key], timing[key], key);
+      }
+      assert.equal(full.firstInteractionMs, timing.firstInteractionMs);
       assert.deepEqual(full.fidelity.generatorMarks, ep.generatorMarks);
       assert.equal(full.fidGrade, 'soft');
       assert.equal(full.fidWorstGrade, 'blurry');
@@ -195,6 +210,9 @@ test('timing and visual coverage survive both metadata fallbacks for upload and 
 
 test('bursts cannot spend the upload or retry budget on repeats before other evidence', async () => {
   const ep = entry('burst');
+  const timing = { inputToHandoffMs: 51, inputToShownMs: 95, firstInteractionMs: 7,
+    firstDraw: { inputToDrawMs: 7, inputToHandoffMs: 9, inputToShownMs: 14 } };
+  Object.assign(ep.diagnostics, timing);
   ep.diagnostics.transportTrim = { v: 1, reason: 'capture', traceDropped: 3 };
   ep.diagnostics.playBoundary = { atMs: 640, total: 9, before: 1 };
   ep.durationMs = 1100;
@@ -220,6 +238,7 @@ test('bursts cannot spend the upload or retry budget on repeats before other evi
   assert.equal(JSON.stringify(ep), sealed);
   for (const json of [sent[0], JSON.parse(saved)[0]]) {
     const out = JSON.parse(json), trim = out.diagnostics.transportTrim;
+    for (const [k, v] of Object.entries(timing)) assert.deepEqual(out.diagnostics[k], v, k);
     assert.equal(trim.originalBytes, bytes(sealed));
     const result = normalizeIngestPayload(json);
     assert.ok(result.ok, result.error);
@@ -309,6 +328,10 @@ test('the exact 64 KiB boundary includes every byte of the batch envelope', () =
 
 test('oversized reports keep probe coverage, edges and motion modes before repeated details', () => {
   const ep = entry('crowded');
+  // Old outboxes can keep timing at the episode root, with extra detail.
+  const firstDraw = { inputToDrawMs: 4, inputToHandoffMs: 0, inputToShownMs: null };
+  Object.assign(ep, { firstInteractionMs: 4, inputToHandoffMs: 34, inputToShownMs: 56,
+    firstDraw: { ...firstDraw, padding: 'x'.repeat(68000) } });
   ep.diagnostics = { ...ep.diagnostics, tcTabs: { checked: 3, jumps: 2, maxPx: 23.5 } };
   ep.generatorMarks = { samples: 2, drawn: 1, empty: 1, sharp: 1, exposed: 0, ghostFrames: 1 };
   Object.assign(ep, { blankFramesMode: 'window-delta', blankFrames: 1, blankProbes: 2, droppedComparisons: 3,
@@ -324,6 +347,8 @@ test('oversized reports keep probe coverage, edges and motion modes before repea
   const [saved] = sent;
   assert.ok(saved.diagnostics.transportTrim.anomaliesDropped > 0);
   assert.deepEqual(saved.diagnostics.tcTabs, ep.diagnostics.tcTabs);
+  assert.deepEqual(saved.firstDraw, firstDraw);
+  for (const k of ['firstInteractionMs', 'inputToHandoffMs', 'inputToShownMs']) assert.equal(saved[k], ep[k], k);
   for (const key of ['blankFramesMode', 'blankFrames', 'blankProbes', 'droppedComparisons', 'ghostLostDetail',
     'ghostFrames', 'ghostSamples', 'popReadbacks', 'anomalyCount']) assert.equal(saved[key], ep[key], key);
   assert.deepEqual(saved.generatorMarks, ep.generatorMarks);

@@ -2,6 +2,7 @@
 
 import { describeAliasCrops, surfaceAliasCounts } from '../../tools/jerk-daily/lib/surface-alias.mjs';
 import { describeTcTabs, readTcTabs } from '../../tools/jerk-daily/lib/tc-tabs.mjs';
+import { describeCameraResponse } from '../../tools/jerk-daily/lib/camera-response.mjs';
 import { describeCutBands, readCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { cpuPressureCode } from './load-context.js';
@@ -1173,6 +1174,7 @@ export function episodesToCsv(episodes) {
     ...GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k),
     'ghostMovingFrames', 'ghostShutterFrames', 'imageSamples', 'imageSource',
     'inputToHandoffMs', 'inputToShownMs', 'firstDraw.inputToHandoffMs', 'firstDraw.inputToShownMs',
+    'playSubmitMs', 'cameraResponse.kind', 'cameraResponse.actualMs', 'cameraResponse.ms',
     'visiblePanes', 'surfaceView', 'vp', 'dpr', 'producer', 'clientIp', 'clientLocation',
   ];
   const lines = [headers.join(',')];
@@ -1254,6 +1256,7 @@ export function episodesToCsv(episodes) {
       ep.inputToHandoffMs ?? '', ep.inputToShownMs ?? '',
       Number.isFinite(ep.firstDraw?.inputToHandoffMs) ? ep.firstDraw.inputToHandoffMs : '',
       Number.isFinite(ep.firstDraw?.inputToShownMs) ? ep.firstDraw.inputToShownMs : '',
+      ep.playSubmitMs ?? '', ep.cameraResponse?.kind ?? '', ep.cameraResponse?.actualMs ?? '', ep.cameraResponse?.ms ?? '',
       ep.visiblePanes || '', ep.surfaceView || '', /^\d+[x×]\d+$/.test(ep.vp) ? ep.vp : '', ep.dpr ?? '',
       ep.producer || '',
       ep.clientIp || '',
@@ -1453,6 +1456,8 @@ function formatAgentEpisode(ep, baseUrl) {
     ...(ep.lostRefreshes !== undefined ? { lostRefreshes: ep.lostRefreshes } : {}),
     ...('firstInteractionMs' in ep ? { firstInteractionMs: ep.firstInteractionMs } : {}),
     ...(ep.firstDraw ? { firstDraw: ep.firstDraw } : {}),
+    ...(ep.cameraResponse ? { cameraResponse: ep.cameraResponse } : {}),
+    ...(ep.playSubmitMs != null ? { playSubmitMs: ep.playSubmitMs } : {}),
     slowNotes: (ep.slowNotes || []).slice(0, 6),
     topStages: (ep.topStages || []).slice(0, 8),
     skipEvents: (ep.skipEvents || []).slice(0, 12),
@@ -1619,6 +1624,8 @@ export function buildAgentReport({
         metricVersion: 'Telemetry counter schema version (1 = legacy unversioned; >= 2 = reset-safe window-scoped deltas, conserved primary cause counts, and nullable first-draw latency).',
         inputToHandoffMs: 'Longest reported input to browser handoff in ms. Older records may cover only the first interaction. firstDraw records the first interaction separately.',
         inputToShownMs: 'Longest reported input to browser presentation in ms. Older records may cover only the first interaction. The two maxima can come from different gestures.',
+        cameraResponse: 'First changed Pattern camera submission after an input in an earlier recording. actualMs includes any dispatch delay ms. Never count as new input.',
+        playSubmitMs: 'Longest measured wait for a changed camera submission among Play starts in this recording.',
         viewSwitchMs: 'Elapsed ms from view/print switch to first rendered frame (>=150ms flags view-switch-stall).',
         anomalyCount: 'Reported detector records per episode, including warnings. Counts can exceed the retained detail samples.',
         transportTrim: 'A trace or size limit shortened this recording. Counts are preserved. Trace and event details may be incomplete.',
@@ -1916,6 +1923,8 @@ function appendMotionEvidence(lines, episodes) {
     }
   }
   append('Jets motion', ep => ep.diagnostics?.jetMotion || ep.jetMotion, jetMotionSummary);
+  append('Earlier input', ep => ep.cameraResponse ? ep : null, ep => describeCameraResponse(ep.cameraResponse, ep));
+  append('Play start', ep => ep.playSubmitMs != null ? ep : null, ep => 'Longest wait for camera submission · ' + ep.playSubmitMs + ' ms');
   append('Input timing', ep => {
     const m = ep.metrics || ep;
     return [m, ep.firstDraw].some(t => Number.isFinite(t?.inputToHandoffMs) || Number.isFinite(t?.inputToShownMs)) ? ep : null;

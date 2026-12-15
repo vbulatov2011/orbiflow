@@ -770,17 +770,32 @@ export function createPageMeter(deps) {
     } else schedulePaintLatency(false);
   }
 
+  // A frame has one presentation tag, but either or both panes can draw in it.
+  // Keep their origins separately. A pane-less receipt would match any gesture.
   const syncDrawSerial = new Int32Array(64).fill(-1);
-  const syncDrawPerf = new Float64Array(64);
-  const readDrawPerf = (sn) => (sn >= 0 && syncDrawSerial[sn & 63] === sn ? syncDrawPerf[sn & 63] : NaN);
+  const patternDrawPerf = new Float64Array(64), surfaceDrawPerf = new Float64Array(64);
+  const receipts = new Uint8Array(64), HANDED = 1, SHOWN = 2;
+
+  function notePaneStage(log, pane, frameDrawnPerfT, at, stage) {
+    if (!(at >= frameDrawnPerfT)) return; // absent pane (NaN) or a timestamp before its draw
+    if (stage === HANDED) log.noteFrameHanded?.({ pane, handoffPerfT: at, frameDrawnPerfT });
+    else log.noteFrameShown?.({ pane, shownPerfT: at, frameDrawnPerfT });
+  }
+
+  function noteFrameStage(sn, at, stage) {
+    const i = sn & 63;
+    if (!(sn >= 0) || syncDrawSerial[i] !== sn || (receipts[i] & stage) || !Number.isFinite(at)) return;
+    if (!(at >= patternDrawPerf[i] || at >= surfaceDrawPerf[i])) return;
+    receipts[i] |= stage;
+    const log = deps.getSkipLog();
+    if (!log) return;
+    notePaneStage(log, 'pattern', patternDrawPerf[i], at, stage);
+    notePaneStage(log, 'surface', surfaceDrawPerf[i], at, stage);
+  }
 
   const syncProbe = createPresentationProbe((n, at) => {
     if (!syncProbeOn) return;
-    const skipLog = deps.getSkipLog();
-    if (skipLog && typeof skipLog.noteFrameShown === 'function') {
-      const frameDrawnPerfT = readDrawPerf(n);
-      skipLog.noteFrameShown({ shownPerfT: at, ...(Number.isFinite(frameDrawnPerfT) ? { frameDrawnPerfT } : {}) });
-    }
+    noteFrameStage(n, at, SHOWN);
     if (syncMon.presented(n, at)) syncChanged();
   });      // (a time that comes back after it was switched off is let go)
   if (syncProbe) syncProbe.set(syncProbeOn);
@@ -845,11 +860,9 @@ export function createPageMeter(deps) {
   loop.configure({
     perf,
     onHandoverEvent: (t, late) => {
-      const skipLog = deps.getSkipLog();
-      if (skipLog && typeof skipLog.noteFrameHanded === 'function') {
-        const frameDrawnPerfT = readDrawPerf(syncSerial);
-        skipLog.noteFrameHanded({ handoffPerfT: t + late, ...(Number.isFinite(frameDrawnPerfT) ? { frameDrawnPerfT } : {}) });
-      }
+      // ahead.js reports the next beat before running its draws. An older
+      // beat cannot belong to the current serial, even if its callback is late.
+      if (t > syncSerialT && late >= 0) noteFrameStage(syncSerial, t + late, HANDED);
       if (syncMon.handed(t, late)) syncChanged();
     },
     onClockEvent: (t, restedMs) => { if (syncMon.clock(t, restedMs)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => schedulePaintLatency(true), 200); } },
@@ -1090,20 +1103,29 @@ export function createPageMeter(deps) {
   }
 
   function recordFrame(stream, t, pace = null) {
+    if (!Number.isFinite(t) || t <= 0) return; // syncMon.frame would return the previous serial
     const src = pace || deps.getMotionPacer().snapshot();
     paceOpts.hz = src.hz;
     paceOpts.div = src.div;
     const sn = syncMon.frame(stream, t, src.hz, src.div);
     if (syncMon.skips() !== syncSkipsSeen || syncMon.lostAt() !== syncLostSeen) syncChanged();      // (a skip that waited for the browser's word and got none is counted with this frame)
+    const i = sn & 63;
     if (sn !== syncSerial) {            // (the first of the page's streams to draw in this animation frame)
       syncSerial = sn;
       syncSerialT = t;
-      syncDrawSerial[sn & 63] = sn;
-      syncDrawPerf[sn & 63] = performance.now();
+      syncDrawSerial[i] = sn;
+      patternDrawPerf[i] = surfaceDrawPerf[i] = NaN;
+      receipts[i] = 0;
       if (syncProbe) syncProbe.mark(sn);
       loop.armFrameEnd(sn);
     }
-    if (stream === 'surface') { syncDrew3 = sn; syncDrew3T = t; } else syncDrew2 = sn;
+    if (stream === 'surface') {
+      if (syncDrew3 !== sn) surfaceDrawPerf[i] = performance.now();
+      syncDrew3 = sn; syncDrew3T = t;
+    } else {
+      if (stream === 'pattern' && syncDrew2 !== sn) patternDrawPerf[i] = performance.now();
+      syncDrew2 = sn;
+    }
     const r = latencyMeter.frame(stream, t, paceOpts);
     if (r.dt > 0) {
       metaDirty = true;
@@ -1161,6 +1183,7 @@ export function createPageMeter(deps) {
       pendingSurfaceProbeCtx = null;
     }
     if (resetLatency) latencyMeter.reset();
+    syncDrawSerial.fill(-1);
     syncMon.reset();
     skipMeter.reset();
     fidelity.reset();
@@ -1207,6 +1230,7 @@ export function createPageMeter(deps) {
 
   if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', () => {
     skipMeter.cancelPending();
+    syncDrawSerial.fill(-1);
     syncMon.away();
   });
 
@@ -1287,7 +1311,7 @@ export function createPageMeter(deps) {
         if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; }
         /* (trust: the browser's times are the count, as in Chrome on Android) */
         if (cfg.trust !== undefined) { syncTrust = !!cfg.trust; changed = true; }
-        if (changed) { syncMon.setTrust(syncByShown()); syncMon.reset(); skipMeter.reset(); syncSkipsSeen = 0; syncLostSeen = -Infinity; perfSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }
+        if (changed) { syncDrawSerial.fill(-1); syncMon.setTrust(syncByShown()); syncMon.reset(); skipMeter.reset(); syncSkipsSeen = 0; syncLostSeen = -Infinity; perfSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }
         /* (screen: true or false, or a helper's own port or address on this computer, which is not kept) */
         if (cfg.screen !== undefined) setScreenWatch(!!cfg.screen, { url: typeof cfg.screen === 'string' || typeof cfg.screen === 'number' ? cfg.screen : null, keep: cfg.keep !== false });
         return { ahead: framesAhead(), probe: syncProbeOn, byShown: syncByShown(), canSee: !!syncProbe, screen: screenLink.stats().asked };

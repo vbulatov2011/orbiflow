@@ -5,6 +5,7 @@ import { surfaceAliasCounts } from '../../tools/jerk-daily/lib/surface-alias.mjs
 import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
 import { skipMeterReading } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { readPlayBoundary } from '../../tools/jerk-daily/lib/play-boundary.mjs';
+import { readCameraResponse } from '../../tools/jerk-daily/lib/camera-response.mjs';
 import { readTcTabs } from '../../tools/jerk-daily/lib/tc-tabs.mjs';
 import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.mjs';
 import { readCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
@@ -623,7 +624,10 @@ function sanitizeTrace(raw) {
       'events', 'maxGapMs', 'frames', 'actualMs',
       'half1MaxDtMs', 'half2MaxDtMs', 'half2Frames', 'blurChanges', 'dirDeg',
     ]) {
-      if (step[numKey] === null && (
+      if (op === 'play' && numKey === 'actualMs') {
+        if (step.to === 'on' && !step.cancelled && Number.isFinite(step.actualMs) && step.actualMs >= 0 && step.actualMs <= 600000)
+          clean.actualMs = round2(step.actualMs);
+      } else if (step[numKey] === null && (
         numKey === 'firstFrameMs' || numKey === 'inputToDrawMs' || numKey === 'inputToHandoffMs' ||
         numKey === 'inputToShownMs' || numKey === 'firstEventLatencyMs' || numKey === 'lastEventLatencyMs'
       )) {
@@ -1664,12 +1668,14 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
   const skipMeter = skipMeterReading(diagRaw.skipMeter);
   const playBoundary = readPlayBoundary(diagRaw.playBoundary, durationMs, skips);
+  const cameraResponse = readCameraResponse(raw);
   const cutBands = readCutBands(diagRaw.cutBands);
   const tcTabs = readTcTabs(diagRaw.tcTabs);
   const cleanDiagnostics = {
     ...(cutBands && { cutBands }),
     ...(tcTabs && { tcTabs }),
     ...(playBoundary && { playBoundary }),
+    ...(cameraResponse && { cameraResponse }),
     ...(skipMeter && { skipMeter }),
     ...surfaceAliasCounts(diagRaw),
     ...(Number.isSafeInteger(diagRaw.patternViewportFits) && diagRaw.patternViewportFits >= 0

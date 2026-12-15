@@ -253,6 +253,8 @@ export function createSkipLogger(deps = {}) {
   }
 
   function applyStageToPending(stage, pane, consumedInputSeq, ptNow, frameDrawnPerfT = NaN) {
+    // Presentation callbacks can arrive out of order. Keep the earliest
+    // eligible timestamp within each interaction until the record seals.
     const hasConsumedSeq = consumedInputSeq !== null && consumedInputSeq !== undefined && Number.isFinite(consumedInputSeq);
     const seqNum = hasConsumedSeq ? consumedInputSeq : -1;
     const hasDrawOrigin = Number.isFinite(frameDrawnPerfT);
@@ -270,9 +272,9 @@ export function createSkipLogger(deps = {}) {
           openSwipe.firstFrameMs = ms;
           openSwipe.inputToDrawMs = ms;
           openSwipe.firstDrawMissingReason = null;
-        } else if (stage === 'handoff' && openSwipe.inputToHandoffMs === null && openSwipe.firstFrameMs !== null && originOk && ms >= openSwipe.firstFrameMs) {
+        } else if (stage === 'handoff' && ms < (openSwipe.inputToHandoffMs ?? Infinity) && openSwipe.firstFrameMs !== null && originOk && ms >= openSwipe.firstFrameMs) {
           openSwipe.inputToHandoffMs = ms;
-        } else if (stage === 'shown' && openSwipe.inputToShownMs === null && openSwipe.firstFrameMs !== null && originOk && ms >= openSwipe.firstFrameMs) {
+        } else if (stage === 'shown' && ms < (openSwipe.inputToShownMs ?? Infinity) && openSwipe.firstFrameMs !== null && originOk && ms >= openSwipe.firstFrameMs) {
           openSwipe.inputToShownMs = ms;
         }
       }
@@ -288,9 +290,9 @@ export function createSkipLogger(deps = {}) {
           episodeFirstInteractionMs = ms;
           firstInteractionDrawClosed = true;
           episodeFirstInteractionMissingReason = null;
-        } else if (stage === 'handoff' && episodeFirstInteractionToHandoffMs === null && firstInteractionDrawClosed && episodeFirstInteractionMs !== null && originOk && ms >= episodeFirstInteractionMs) {
+        } else if (stage === 'handoff' && ms < (episodeFirstInteractionToHandoffMs ?? Infinity) && firstInteractionDrawClosed && episodeFirstInteractionMs !== null && originOk && ms >= episodeFirstInteractionMs) {
           episodeFirstInteractionToHandoffMs = ms;
-        } else if (stage === 'shown' && episodeFirstInteractionToShownMs === null && firstInteractionDrawClosed && episodeFirstInteractionMs !== null && originOk && ms >= episodeFirstInteractionMs) {
+        } else if (stage === 'shown' && ms < (episodeFirstInteractionToShownMs ?? Infinity) && firstInteractionDrawClosed && episodeFirstInteractionMs !== null && originOk && ms >= episodeFirstInteractionMs) {
           episodeFirstInteractionToShownMs = ms;
         }
       }
@@ -499,7 +501,9 @@ export function createSkipLogger(deps = {}) {
   // A camera submission can be observed before a frame reaches the
   // sync counter. A contact without a submission stays open on a peek.
   function measuredMovement(openMotions) {
-    return episodeTrace.some(step => step.op === 'pointer-motion' || (step.op === 'drag' && Number.isFinite(step.actualMs)))
+    return !!gestureCapture.cameraResponse() || episodeTrace.some(step => step.op === 'pointer-motion' ||
+      ((step.op === 'wheel' || step.op === 'zoom') && step.events > 0) ||
+      ((step.op === 'drag' || step.op === 'play') && Number.isFinite(step.actualMs)))
       || openMotions.some(step => Number.isFinite(step.actualMs));
   }
 
@@ -1317,6 +1321,7 @@ export function createSkipLogger(deps = {}) {
 
   function flush(reason = 'auto', viewOverride = null) {
     clearTimers();
+    if (reason === 'hidden' || reason === 'pagehide') gestureCapture.resetCameraStart();
     if (taskObserver?.takeRecords) recordLongTasks(taskObserver.takeRecords());
     const st = typeof deps.getSync === 'function' ? deps.getSync() : null;
     gestureCapture.flushWheelBatch(st);
@@ -1692,6 +1697,8 @@ export function createSkipLogger(deps = {}) {
     if (view.surfaceView) diagnostics.surfaceView = view.surfaceView;
     if (fid?.cutBands) diagnostics.cutBands = fid.cutBands;
     if (skipMeter) diagnostics.skipMeter = skipMeter;
+    const response = gestureCapture.cameraResponse();
+    if (response) diagnostics.cameraResponse = response;
     if (firstPlayMs !== null && firstPlayMs <= durationMsNow && deltaSkips > 0) {
       // The event list is sampled for transport. Use the complete window
       // here, including groups reported after the frame that started them.
@@ -2027,7 +2034,7 @@ export function createSkipLogger(deps = {}) {
     if (op === 'play' && detail?.to === 'on') {
       firstPlayMs ??= step.t; // also when the trace has no slots left
       gestureCapture.startCamera(op, detail.startedAt, step);
-    }
+    } else if (op === 'play' && detail?.to === 'off') gestureCapture.cancelPlayStart();
     recordAction(op); pushTrace(step);
     if (op === 'dead-click') scheduleFlush();
     scheduleIdleFlush();
@@ -2115,6 +2122,9 @@ export function createSkipLogger(deps = {}) {
       pendingAddress = reason === 'tab' || (reason === 'surface-view' && !previous && next.url === leavingView.url);
       sameViewAnomOnlyBursts = sameViewGhostOnlyBursts = consecutiveSmoothPeriodic = 0;
       const elapsed = Math.max(0, now() - episodeStartMs), st = tryCall(deps.getSync), fid = snapshotFidelity();
+      // Drain before deciding whether to seal. Otherwise the wheel timer
+      // can fire after the switch and attach this input to the next view.
+      gestureCapture.flushWheelBatch(st, episodeZoomEnd);
       const gwPeek = typeof deps.getGhostWindowMax === 'function' ? readGhostWindow(true) : readGhostFallbackWindow(fid);
       const hasDeltaGhost = Boolean(gwPeek && gwPeek.samples > 0 && (Number(gwPeek.maxScore) || 0) >= 0.40);
       const syncGenReset = Boolean(st && Number.isFinite(st.generation) && lastReportedSyncGen !== null && st.generation !== lastReportedSyncGen);
@@ -2123,7 +2133,7 @@ export function createSkipLogger(deps = {}) {
       const deltaFrames = syncGenReset ? (Number(st?.frames) || 0) : Math.max(0, (Number(st?.frames) || 0) - lastReportedFrames);
       const deltaPops = fidGenReset ? (Number(fid?.pops) || 0) : Math.max(0, (Number(fid?.pops) || 0) - lastReportedPops);
       const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0 || currentView.playing || hasUiEventInEpisode;
-      // A short drag can change the picture before the usual visit threshold.
+      // A short gesture can change the picture before the usual visit threshold.
       const moved = openSwipe || episodeSwipes.length || measuredMovement(gestureCapture.openPointerMotions());
       if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingVisualEvidence(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace) || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue() || hasCounterCompletion()) {
         flush(reason, { ...leavingView, tier: next.tier ?? leavingView.tier });

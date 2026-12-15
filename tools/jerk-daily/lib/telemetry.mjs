@@ -14,6 +14,7 @@ export { HIDING_TAIL_MS } from './hidden-tail.mjs';
 import { dragEvidence } from './drag.mjs';
 import { inputLatency } from './input-latency.mjs';
 import { wheelEvidence } from './wheel.mjs';
+import { readCameraResponse, playEvidence } from './camera-response.mjs';
 import { frameClockOf } from './frame-clock.mjs';
 export { dragSubmission } from './drag.mjs';
 import { readTcTabs } from './tc-tabs.mjs';
@@ -661,6 +662,7 @@ export function slim(raw, config) {
   const producer = producerOf(r);
   const diag = r.diagnostics && typeof r.diagnostics === 'object' ? r.diagnostics : {};
   const presentation = slimPresentation(r);
+  const cameraResponse = readCameraResponse(r);
   const frameClock = frameClockOf(r);
   const jetMotion = slimJetMotion(diag.jetMotion) ?? slimJetMotion(r.jetMotion);
   const zr = diag.zoomRange;
@@ -727,6 +729,8 @@ export function slim(raw, config) {
     ...inputLatency(r),
     ...dragEvidence(r),
     ...wheelEvidence(r),
+    ...playEvidence(r),
+    ...(cameraResponse && { cameraResponse }),
     ...(frameClock && { frameClock }),
     vp: viewportOf(r),
     dpr: dprOf(r),

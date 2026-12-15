@@ -204,6 +204,14 @@ annotated.
   A measured wait of at least 50 ms warrants a browser timing entry. Spacing
   alone never qualifies. A return visit must match pane and route, including
   in a recording whose primary action is a drag.
+- Optional `cameraResponse` keeps a response to an earlier episode’s Pattern
+  `wheel-pan`, `wheel-zoom` or `play` input. `actualMs` runs through submission
+  of the first changed camera frame (0 to 600000 ms). Optional wheel `ms`
+  is the same input’s dispatch delay, already included in that total.
+  CPU pressure and visible panes describe only the receiving episode.
+  This adds no gesture, replay step or visual alert. Separately,
+  `playSubmitMs` keeps the longest valid `actualMs` of a retained Play-on
+  step in the current episode. Either wait merits timing review at 50 ms.
 - `inputToHandoffMs` and `inputToShownMs` keep the longest recorded waits
   across the episode. The same fields under `firstDraw` describe the
   first interaction. Older records may have only that first observation.

@@ -184,6 +184,16 @@ reading. An explicit null stays unknown. Records collected before this
 change can have the first observation in both places. These clocks alone
 cannot tell when a picture reached the physical display.
 
+One camera change may arrive after the input report closed. For a Pattern
+wheel pan, wheel zoom or Play start in the same view, `cameraResponse`
+on the receiving report records the earlier kind and total `actualMs`
+through camera submission. For the wheel, `ms` is the part spent waiting
+for dispatch when known. A receiving report can also have its own
+`playSubmitMs`, the longest Play start measured within that report.
+Only the latter describes a local start. Keep the earlier response out
+of replay and action counts. The receiving report's CPU sample describes
+only its own time window.
+
 `surfaceView` names the visible drawing. Cut, Zip and Unfold put the figure in front
 while the address can still store a different `sv` selection. A `surface-view`
 boundary belongs to the drawing that just ended. Older episodes can contain

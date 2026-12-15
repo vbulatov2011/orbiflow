@@ -17,6 +17,7 @@ import { slimPresentation, timingEvidence } from './presentation.mjs';
 import { describeClock, frameClockOf, lateStarts } from './frame-clock.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
 import { dragEvidence, dragSubmission } from './drag.mjs';
+import { readCameraResponse, describeCameraResponse, playEvidence } from './camera-response.mjs';
 import { inputStages, inputWait, inputDetail, INPUT_REVIEW_MS } from './input-latency.mjs';
 import { slimGeneratorMarks } from './generator-marks.mjs';
 
@@ -190,6 +191,13 @@ function browserTiming(e) {
     if (wheelWait(wheel) >= INPUT_REVIEW_MS)
       rows.push([wheelLabel(wheel) + ' waits of at least ' + INPUT_REVIEW_MS + ' ms', describeWheel(wheel)]);
   }
+  const response = readCameraResponse(e);
+  if (response?.actualMs >= INPUT_REVIEW_MS)
+    rows.push(['Camera waits of at least ' + INPUT_REVIEW_MS + ' ms across episodes', describeCameraResponse(response, e)]);
+  const { playSubmitMs } = playEvidence(e);
+  if (playSubmitMs >= INPUT_REVIEW_MS) rows.push(['Play waits of at least ' + INPUT_REVIEW_MS + ' ms',
+    playSubmitMs + ' ms from Play to the first changed camera submission' +
+    (allowsPane(e, 'pattern') ? '' : '. Pattern visibility unconfirmed') + '. Display time unknown']);
   const stages = inputStages.filter(([key]) => inputWait(e, key) >= INPUT_REVIEW_MS)
     .map(([key, label]) => inputDetail(e, key, label));
   if (stages.length) rows.push(['Input waits of at least ' + INPUT_REVIEW_MS + ' ms',

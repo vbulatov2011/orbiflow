@@ -72,16 +72,37 @@ function trimEpisode(json, limit, reason) {
     const scalars = obj => Object.fromEntries(Object.entries(obj).filter(([, v]) =>
       typeof v === 'string' ? v.length <= 1024 : v == null || typeof v !== 'object'));
     const d = out.diagnostics;
+    // Episode peaks and the first interaction can differ. Keep both, even
+    // when the retry drops the gesture that supplied the peak. Bound the
+    // nested fields so a damaged outbox entry cannot consume the budget.
+    const timings = src => {
+      const picked = {};
+      for (const k of ['inputToHandoffMs', 'inputToShownMs', 'firstInteractionMs'])
+        if (src[k] === null || Number.isFinite(src[k])) picked[k] = src[k];
+      const first = src.firstDraw;
+      if (first === null) picked.firstDraw = null;
+      if (first && typeof first === 'object' && !Array.isArray(first)) {
+        const draw = {};
+        for (const k of ['inputToDrawMs', 'inputToHandoffMs', 'inputToShownMs', 'firstEventLatencyMs', 'lastEventLatencyMs'])
+          if (first[k] === null || Number.isFinite(first[k])) draw[k] = first[k];
+        for (const k of ['reason', 'missingReason'])
+          if (typeof first[k] === 'string') draw[k] = first[k].slice(0, 64);
+        picked.firstDraw = draw;
+      }
+      return picked;
+    };
+    const input = timings(d), legacyInput = timings(raw);
     // The five timing bins and twelve pair samples survive either metadata
     // budget. Otherwise a held picture with zero skips looks smooth on retry.
-    const readings = { tcTabs: d.tcTabs, skipMeter: d.skipMeter, playBoundary: d.playBoundary, zoomRange: d.zoomRange, loadContext: d.loadContext,
+    const readings = { cameraResponse: d.cameraResponse,
+      tcTabs: d.tcTabs, skipMeter: d.skipMeter, playBoundary: d.playBoundary, zoomRange: d.zoomRange, loadContext: d.loadContext,
       panDrift: d.panDrift, jetMotion: d.jetMotion, skipBreakdown: d.skipBreakdown, ui: d.ui,
       play: d.play, surface: d.surface, cutBands: d.cutBands };
-    out = { ...scalars(out), stood: raw.stood, generatorMarks: raw.generatorMarks,
+    out = { ...scalars(out), ...legacyInput, stood: raw.stood, generatorMarks: raw.generatorMarks,
       actions: raw.actions, causes: raw.causes, device: raw.device,
-      diagnostics: { ...scalars(d), ...readings, transportTrim: trim } };
+      diagnostics: { ...scalars(d), ...input, ...readings, transportTrim: trim } };
     if (size(JSON.stringify(out)) > limit * 0.75) {
-      out = { diagnostics: { transportTrim: trim } };
+      out = { ...legacyInput, diagnostics: { ...input, transportTrim: trim } };
       for (const k of ['episodeId', 'sealId', 'producer', 'sessionId', 'deviceId', 'app', 'host', 'buildId',
         'sig', 'kind', 'print', 'chart', 'mode', 'decomposing', 'reason', 'metricVersion', 'primaryAction', 'zoom', 'jetsLook', 'playing',
         'ts', 'episodeStartTs', 'durationMs', 'frames', 'skips', 'totalSkips', 'pops', 'totalPops',
@@ -767,7 +788,7 @@ export function createGestureCaptureController({
   // The Jets can draw a frame after contact before the hand moves at all.
   // Start at the first nonzero movement sample (or the start of Play).
   // Keep the same trace object through an early lift so a later draw can fill it.
-  let pendingCamera = null, lastCamera = null;
+  let pendingCamera = null, lastCamera = null, cameraResponse = null;
   function eventStamp(stamp, seen) {
     // DOMHighResTimeStamp shares the performance clock. A zero, a
     // timestamp from another origin or a future time is not a zero wait.
@@ -780,14 +801,19 @@ export function createGestureCaptureController({
   }
   function noteCameraFrame(px, turn = 0) {
     if (!pendingCamera || !(px > 0.1 || Math.abs(turn) > 1e-9)) return;
-    const { op, at, seen, trace, released, hasStamp } = pendingCamera;
+    const { op, at, seen, trace, released, hasStamp, sealedKind } = pendingCamera;
     pendingCamera = null;
     const firstFrameMs = round1(perfNow() - at), dispatchMs = hasStamp ? round1(seen - at) : null;
     // These two numbers survive the collector's trace filter. actualMs runs
     // through submission of the changed picture, not its arrival on screen.
     trace.actualMs = firstFrameMs;
     if (op !== 'play' && hasStamp) trace.ms = dispatchMs;
-    if (released) {
+    if (sealedKind) {
+      // Only one start can span a report boundary. The input belongs
+      // to the earlier report. This one saw only the changed picture.
+      cameraResponse = { kind: sealedKind, actualMs: firstFrameMs };
+      if (op !== 'play' && hasStamp) cameraResponse.ms = dispatchMs;
+    } else if (released) {
       const observation = pointerMotion(released);
       if (observation) pushTrace(observation);
     }
@@ -831,6 +857,7 @@ export function createGestureCaptureController({
     return steps;
   }
   function splitPointers() {
+    cameraResponse = null;
     // On lift a complete drag acquires its op and joins the trace. Once
     // sealed it must not be patched by the next draw. Keep the timing
     // clock, and report a late response without claiming another move.
@@ -840,6 +867,8 @@ export function createGestureCaptureController({
       if (op === 'drag') pendingCamera.released = {
         op, target: 'pattern', inputKind: trace.ptr, camera: pendingCamera.trace, windowMoves: 0,
       };
+      else if (op === 'play') pendingCamera.sealedKind = 'play';
+      else if (trace.routed === 'pan' || trace.routed === 'zoom') pendingCamera.sealedKind = 'wheel-' + trace.routed;
     }
     for (const p of activePointers.values()) {
       p.split = true;
@@ -902,7 +931,7 @@ export function createGestureCaptureController({
     };
   }
 
-  function flushWheelBatch(stOverride = null) {
+  function flushWheelBatch(stOverride = null, leavingZoom = undefined) {
     if (wheelBatchTimer !== null) { clearTimeout(wheelBatchTimer); wheelBatchTimer = null; }
     if (!wheelBatch) return;
     const hasDrawSerials = typeof getTotalDrawSerial === 'function' && getTotalDrawSerial() > 0;
@@ -933,7 +962,9 @@ export function createGestureCaptureController({
     if (firstDrawMs === null && !b.firstDrawMissingReason) {
       b.firstDrawMissingReason = b.backgrounded ? 'backgrounded-before-draw' : 'no-draw-before-flush';
     }
-    const endZoom = readCurrentZoom();
+    // A newly selected picture can have a different zoom before the
+    // logger receives its view-change notification.
+    const endZoom = leavingZoom === undefined ? readCurrentZoom() : leavingZoom;
     if (endZoom !== null) { b.endZoom = endZoom; noteZoomSample(endZoom); }
     if (!b.wheelKind && typeof getWheelKind === 'function') try { b.wheelKind = String(getWheelKind() || '').slice(0, 16); } catch {}
     const zoomed = Number.isFinite(b.startZoom) && Number.isFinite(b.endZoom) && Math.abs(b.endZoom - b.startZoom) > 1e-3;
@@ -1487,9 +1518,9 @@ export function createGestureCaptureController({
       if (stage === 'draw') {
         if (p.firstFrameMs === null) { p.firstFrameMs = ms; p.inputToDrawMs = ms; p.firstDrawMissingReason = null; }
       } else if (stage === 'handoff') {
-        if (p.inputToHandoffMs === null && p.firstFrameMs !== null && originOk && ms >= p.firstFrameMs) p.inputToHandoffMs = ms;
+        if (ms < (p.inputToHandoffMs ?? Infinity) && p.firstFrameMs !== null && originOk && ms >= p.firstFrameMs) p.inputToHandoffMs = ms;
       } else if (stage === 'shown') {
-        if (p.inputToShownMs === null && p.firstFrameMs !== null && originOk && ms >= p.firstFrameMs) p.inputToShownMs = ms;
+        if (ms < (p.inputToShownMs ?? Infinity) && p.firstFrameMs !== null && originOk && ms >= p.firstFrameMs) p.inputToShownMs = ms;
       }
     }
     if (wheelBatch && !wheelBatch.backgrounded && (!pane || !wheelBatch.target || wheelBatch.target === pane)) {
@@ -1510,10 +1541,10 @@ export function createGestureCaptureController({
         }
       } else if (stage === 'handoff') {
         const ms = Math.max(0, ptNow - b.startPerfT);
-        if (b.inputToHandoffMs === null && firstCovered && b.firstEventDrawMs !== null && originOk && ms >= b.firstEventDrawMs) b.inputToHandoffMs = ms;
+        if (ms < (b.inputToHandoffMs ?? Infinity) && firstCovered && b.firstEventDrawMs !== null && originOk && ms >= b.firstEventDrawMs) b.inputToHandoffMs = ms;
       } else if (stage === 'shown') {
         const ms = Math.max(0, ptNow - b.startPerfT);
-        if (b.inputToShownMs === null && firstCovered && b.firstEventDrawMs !== null && originOk && ms >= b.firstEventDrawMs) b.inputToShownMs = ms;
+        if (ms < (b.inputToShownMs ?? Infinity) && firstCovered && b.firstEventDrawMs !== null && originOk && ms >= b.firstEventDrawMs) b.inputToShownMs = ms;
       }
     }
   }
@@ -1536,6 +1567,8 @@ export function createGestureCaptureController({
     startCamera, noteCameraFrame, openPointerMotions, splitPointers,
     lastTouchPair: () => lastPair,
     resetCameraStart() { pendingCamera = lastCamera = null; },
+    cancelPlayStart() { if (pendingCamera?.op === 'play') pendingCamera = null; },
+    cameraResponse: () => cameraResponse,
     cameraStart: () => lastCamera && { ...lastCamera },
     hasPendingWheel: () => Boolean(wheelBatch),
     hasPendingWheelLatency: () => Boolean(wheelBatch && !wheelBatch.backgrounded && (wheelBatch.firstEventDrawMs === null || wheelBatch.lastEventDrawMs === null)),

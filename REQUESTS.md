@@ -19224,3 +19224,40 @@ on Pixel 10 in
 [442 Scrolls](<https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1>)
 and in the [private timing list](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
 
+## Tue 15 Dec 2026 · Hub #179 · Inputs across report and view boundaries
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+Follow-up to Measuring later input delays above, same six Dec 14 notes
+and episodes. A short wheel pan could get logged on the next picture,
+a delayed Play or wheel response could disappear when the report closed,
+and a later frame could get credit for a gesture on the other pane.
+
+- 0. Checked both wheel routes and both panes with and without a frame
+  before a tab or view switch. Included Play, drag, a hidden window and
+  a stopped animation. Checked ordinary and reduced-size retries.
+- 1. Full and compact reads, archives and the daily list keep the same
+  measurements. A later Play start keeps its own wait.
+- 2. The old gesture stays in the old report. A camera change after the
+  report closes can supply a measurement without another input.
+- 4. Inspected the new card at Pixel 9 width and checked desktop and
+  mobile overflow in Chromium. No change to the app's drawing or layout.
+- 7. Checked the previous report stays sealed, the new report records
+  no second gesture and no stale input crosses to a new view.
+- 8. Bounded frame timestamps to the existing 64 serials. Tested duplicate,
+  expired and reversed callbacks and reset. No device speed claim.
+- 10. Reproduced all three boundary failures in the logger before the
+  change. A 100 ms response including 8 ms to dispatch survives the
+  collector and saved readings. The Dec 14 archive also retains 71
+  in-window Play starts with at least 50 ms to camera submission.
+  Seven episodes gained their first review entry. Visual counts are stable.
+- 11. No M5 evaluation, Safari, physical Pixel, iPad or nightly device run.
+  Daily library changes require renewed approval for scheduled device runs.
+  This cannot supply the missing display timestamps in the original visits.
+
+**Waiting for his look** on laptop Safari in
+[2*32 Jets](<https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=1.34_0.25_1_a0&print=jets&tc=c2.0.0.1&v=0_0.70094336_0.2530556095_1.0537982671&z=1.03&dec=0&play=1>),
+on the M4 iPad in
+[642 Jets](<https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593>)
+and in [the daily review](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
+
