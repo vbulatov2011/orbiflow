@@ -66,6 +66,7 @@ import { createViewportChrome, installSigFieldAndPad, createCatalogAndBook, inst
 import { createSurfaceViews } from './page-surface-views.js';
 import { createGuestKinds } from './page-guest-kinds.js';
 import { installPageApi } from './page-api.js';
+import { createPageState } from './page-state.js';
 
 const $ = (id) => document.getElementById(id);
 const INITIAL_SEARCH = typeof location !== 'undefined' ? (location.search || '') : '';
@@ -444,6 +445,79 @@ const finishGlSync = (gl) => {
 const finishChainGl = () => finishGlSync(chainGl);
 const times = { collars: 0, scene: 0, paint: 0, cones: 0, build: 0, builds: 0, weave: 0, bands: 0, gl3: stage.times };
 
+// The page's state as records (page-state.js), a façade over the lets that hold it: each accessor reads or writes
+// its let where it stands, and is never called before that let has run, like the getters it stands beside.
+const page = createPageState({
+  get m() { return m; }, set m(v) { m = v; },
+  get feats() { return feats; }, set feats(v) { feats = v; },
+  get featAt() { return featAt; }, set featAt(v) { featAt = v; },
+  get chartKind() { return chartKind; }, set chartKind(v) { chartKind = v; },
+  get uhpAngle() { return uhpAngle; }, set uhpAngle(v) { uhpAngle = v; },
+  get riemannView() { return riemannView; }, set riemannView(v) { riemannView = v; },
+  get lpPanY() { return lpPanY; }, set lpPanY(v) { lpPanY = v; },
+  get patZoom() { return patZoom; }, set patZoom(v) { patZoom = v; },
+  get home() { return home; }, set home(v) { home = v; },
+  get gone() { return gone; }, set gone(v) { gone = v; },
+  get trip() { return trip; }, set trip(v) { trip = v; },
+  get moves() { return moves; }, set moves(v) { moves = v; },
+  get movedAt() { return movedAt; }, set movedAt(v) { movedAt = v; },
+  get sel() { return sel; }, set sel(v) { sel = v; },
+  get pv() { return pv; }, set pv(v) { pv = v; },
+  get active() { return active; }, set active(v) { active = v; },
+  get printWant() { return printWant; }, set printWant(v) { printWant = v; },
+  get marksHis() { return marksHis; }, set marksHis(v) { marksHis = v; },
+  get openCut() { return openCut; }, set openCut(v) { openCut = v; },
+  get glide() { return glide; }, set glide(v) { glide = v; },
+  get pendingSlide() { return pendingSlide; }, set pendingSlide(v) { pendingSlide = v; },
+  get slideUntil() { return slideUntil; }, set slideUntil(v) { slideUntil = v; },
+  get slideRestTimer() { return slideRestTimer; }, set slideRestTimer(v) { slideRestTimer = v; },
+  get probe() { return probe; }, set probe(v) { probe = v; },
+  get probedSlideId() { return probedSlideId; }, set probedSlideId(v) { probedSlideId = v; },
+  get goCaught() { return goCaught; }, set goCaught(v) { goCaught = v; },
+  get twisting() { return twisting; }, set twisting(v) { twisting = v; },
+  get twistOff() { return twistOff; }, set twistOff(v) { twistOff = v; },
+  get zKeyHeld() { return zKeyHeld; }, set zKeyHeld(v) { zKeyHeld = v; },
+  get inTick() { return inTick; }, set inTick(v) { inTick = v; },
+  get lastPanAddrAt() { return lastPanAddrAt; }, set lastPanAddrAt(v) { lastPanAddrAt = v; },
+  get lastWheelAt() { return lastWheelAt; }, set lastWheelAt(v) { lastWheelAt = v; },
+  get lastInputAt() { return lastInputAt; }, set lastInputAt(v) { lastInputAt = v; },
+  get lastGestureTouch() { return lastGestureTouch; }, set lastGestureTouch(v) { lastGestureTouch = v; },
+  get L() { return L; }, set L(v) { L = v; },
+  get now3() { return now3; }, set now3(v) { now3 = v; },
+  get phases() { return phases; }, set phases(v) { phases = v; },
+  get phaseAt() { return phaseAt; }, set phaseAt(v) { phaseAt = v; },
+  get layoutStale() { return layoutStale; }, set layoutStale(v) { layoutStale = v; },
+  get eyeAt() { return eyeAt; }, set eyeAt(v) { eyeAt = v; },
+  get eyeSeen() { return eyeSeen; }, set eyeSeen(v) { eyeSeen = v; },
+  get guestEye() { return guestEye; }, set guestEye(v) { guestEye = v; },
+  get guestFrame() { return guestFrame; }, set guestFrame(v) { guestFrame = v; },
+  get guestFigure() { return guestFigure; }, set guestFigure(v) { guestFigure = v; },
+  get guestOpaque3() { return guestOpaque3; }, set guestOpaque3(v) { guestOpaque3 = v; },
+  get cuffSet() { return cuffSet; }, set cuffSet(v) { cuffSet = v; },
+  get zipSteps() { return zipSteps; }, set zipSteps(v) { zipSteps = v; },
+  get addrQuiet() { return addrQuiet; }, set addrQuiet(v) { addrQuiet = v; },
+  get mainTab() { return mainTab; }, set mainTab(v) { mainTab = v; },
+  get decomposing() { return decomposing; }, set decomposing(v) { decomposing = v; },
+  get toy() { return toy; }, set toy(v) { toy = v; },
+  get toyAsked() { return toyAsked; }, set toyAsked(v) { toyAsked = v; },
+  get addrLast() { return addrLast; }, set addrLast(v) { addrLast = v; },
+  get dirty2() { return dirty2; }, set dirty2(v) { dirty2 = v; },
+  get dirty3() { return dirty3; }, set dirty3(v) { dirty3 = v; },
+  get sc() { return sc; }, set sc(v) { sc = v; },
+  get scStale() { return scStale; }, set scStale(v) { scStale = v; },
+  get scOnlyLines() { return scOnlyLines; }, set scOnlyLines(v) { scOnlyLines = v; },
+  get scMoves() { return scMoves; }, set scMoves(v) { scMoves = v; },
+  get scKey() { return scKey; }, set scKey(v) { scKey = v; },
+  get tagsSeeded() { return tagsSeeded; }, set tagsSeeded(v) { tagsSeeded = v; },
+  get collar() { return collar; }, set collar(v) { collar = v; },
+  get collarFor() { return collarFor; }, set collarFor(v) { collarFor = v; },
+  get collarFast() { return collarFast; }, set collarFast(v) { collarFast = v; },
+  get sharpAnchor() { return sharpAnchor; }, set sharpAnchor(v) { sharpAnchor = v; },
+  get cutInkCached() { return cutInkCached; }, set cutInkCached(v) { cutInkCached = v; },
+  get flagsSnap() { return flagsSnap; }, set flagsSnap(v) { flagsSnap = v; },
+  get knobsSnap() { return knobsSnap; }, set knobsSnap(v) { knobsSnap = v; },
+});
+
 const paneBridge = createPaneBridge({
   canvas: p2El,
   stage2,
@@ -460,6 +534,7 @@ const paneBridge = createPaneBridge({
   marksOn: () => marksOn(),
   ensureCommas: () => ensureCommas(),
   requestPaneBuild: (moving, freshFlag) => paneBuild(moving, freshFlag),
+  page,
 });
 const pane = paneBridge.pane;
 const { paneGap, panePush, settleAll } = paneBridge;
@@ -536,6 +611,7 @@ const pageFidelity = createPageFidelity({
     dirty2 = true;
     request();
   },
+  page,
 });
 const { governor, fidelity, syncMon, screenLink, markViewSwitch, endStreak, sizeLatencyCanvas, paintAfterProbe } = pageFidelity;
 const syncTargetHzFromPacer = () => {
@@ -589,6 +665,7 @@ const viewsUI = createViewsUI({
   getWorkEl: () => $('work'), getC2El: () => $('c2'), getTabPatternEl: () => $('tab-pattern'),
   setChart: (kind) => setChart(kind), closePrintMenu: (r) => closePrintMenu(r), hostFoot: () => chromeUI.hostFoot(),
   onViewsNoteChange: (open) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordEvent('views-note', { to: open ? 'open' : 'close' }); },
+  page,
 });
 const { closeViewsNote, syncChartUI } = viewsUI;
 
@@ -612,6 +689,7 @@ const funnelAim = createFunnelAim({
   getModel: () => m, getChartKind: () => chartKind, getUhpAngle: () => uhpAngle,
   moveStep: (step, halved, batch, aiming) => moveStep(step, halved, batch, aiming),
   weaveOpts: WEAVE,
+  page,
 });
 const { aim, aims, aimTilt, aimLook, aimNow, aimKept, aimedDisc, railAlong, railUhp, uhpAngleFor } = funnelAim;
 
@@ -1454,6 +1532,7 @@ const playCtrl = createPlayController({
     if (!d) return;
     fidelity.recordAnomaly('play-dir-flip', { prevDirDeg: d.prevDirDeg, nextDirDeg: d.nextDirDeg, deltaDeg: d.deltaDeg, severity: 'medium', source: print ? print.kind : '' });
   },
+  page,
 });
 const { playAt, goLine, goOn, handOnPlay, stopPlay, stepPlay, syncGo } = playCtrl;
 playRide = (S) => playCtrl.ride(S);
@@ -1488,6 +1567,7 @@ const sceneCtrl = createSceneHelper({
   markDirty2AndRequest: () => { dirty2 = true; request(); },
   setSceneState: (nextSc, stale, onlyLines, nextMoves, nextKey) => { sc = nextSc; scStale = stale; scOnlyLines = onlyLines; scMoves = nextMoves; scKey = nextKey; },
   getProtoStats: () => pageLoop.protoStats,
+  page,
 });
 const { wv, evalKagomeStatus } = sceneCtrl;
 function wovenKind() { return evalKagomeStatus(true).ok ? 'kagome' : 'weave'; }
@@ -1548,6 +1628,7 @@ pageLoop = createPageLoop({
   isDecomposing: () => decomposing, fluidy, strandy, woven, figured, styleOf, marksOn, cutNo, carvedSide,
   hint, movedInSight, flushSlide, stepGlide, stepPlay, paneBuild, panePush,
   touch, setInTick: (v) => { inTick = v; }, getTimes: () => times, isFeat, schedulePlayWarm,
+  page,
 });
 
 function finishMoves() { if (phases.length) { layoutStale = false; L = retarget(phases[phases.length - 1].to, viewOf()); phases = []; phaseAt = 0; now3 = L; } }
@@ -1702,6 +1783,7 @@ const cardsUI = createCardsUI({
     address();
   },
   onPointChange: () => { fluid.setOverlayDirty(true); dirty2 = dirty3 = true; request(); },
+  page,
 });
 const { buildCards, syncCards } = cardsUI;
 
@@ -2014,6 +2096,7 @@ const printMenuUI = createPrintMenuUI({
   toggleTimeColor: () => tcDialog.toggle(),
   isTimeColorOpen: () => tcDialog.isOpen(),
   getTcKeyOff: (still) => tcKeyOff(m, tcCardBase(), { still }),
+  page,
 });
 const { getViscosity, setViscosity, getMultiscale, listed, syncPrintUI, closePrintMenu } = printMenuUI;
 
@@ -2055,6 +2138,7 @@ const tcDialog = createTcDialog({
   onOpen: () => printMenuUI.syncTimeColorKey(),
   onClose: () => printMenuUI.syncTimeColorKey(),
   onTabSwitch: detail => pageFidelity.getSkipLog()?.recordEvent('tc-tab', detail),
+  page,
 });
 // (the Clocks print, clocks-view.js: the assignment's plan on the surface's own piece. Where the Jets' fluid holds a
 // piece of this very assignment the plan is the fluid's own, so that both prints count the copies alike.)
@@ -2234,6 +2318,7 @@ const chromeUI = createViewportChrome({
   getSkipLog: () => pageFidelity.getSkipLog(), getAbout: () => about, getFamous: () => (catalogUI ? catalogUI.famous : null),
   setInfo, closePrintMenu, closeViewsNote, fitMain: () => fitMain(),
   setDirty2: (v) => { dirty2 = v; }, setDirty3: (v) => { dirty3 = v; }, request,
+  page,
 });
 const { hostFoot, setFull } = chromeUI;
 
@@ -2243,6 +2328,7 @@ catalogUI = createCatalogAndBook({
   getPendingSlide: () => pendingSlide, getMovedAt: () => movedAt, getLastInputAt: () => lastInputAt,
   getLastActiveAt: () => pageFidelity.getLastActiveAt(), getActiveAllPtrs: () => activeAllPtrs,
   getSkipLog: () => pageFidelity.getSkipLog(), load, surfaceForBad, closePrintMenu, closeViewsNote, hostFoot,
+  page,
 });
 bookWalks = catalogUI.bookWalks;
 {
@@ -2269,7 +2355,7 @@ about = $('about') && infoBtn ? createAbout({ dialog: $('about'), back: $('about
   from: infoBtn,
 }) : null;
 
-sigFieldCtrl = installSigFieldAndPad({ $, getModel: () => m, load, surfaceForBad, playCtrl, hostFoot });
+sigFieldCtrl = installSigFieldAndPad({ $, getModel: () => m, load, surfaceForBad, playCtrl, hostFoot, page });
 const pathUI = installPathPop({ $, still, playCtrl, fullAddress, framed, FULL });
 const getPenHover = installPenHover({ $, rootEl, stage2, p2El });
 
@@ -2312,6 +2398,7 @@ const inputUI = installPageInputListeners({
   setLastGestureTouch: (v) => { lastGestureTouch = v; }, setLastWheelAt: (v) => { lastWheelAt = v; },
   setZKeyHeld: (v) => { zKeyHeld = v; }, setDirty2: (v) => { dirty2 = v; }, setDirty3: (v) => { dirty3 = v; },
   request, isTypingTarget, isPainting: () => painting(),
+  page,
 });
 
 const coiCtrl = createIos120HzController({
@@ -2372,6 +2459,7 @@ pageFidelity.initTelemetry({
   getAddrLast: () => addrLast,
   getPhasesLen: () => phases.length,
   onWake: () => { if (fluidy()) fluid.markDirty(); dirty2 = dirty3 = true; request('wake'); },
+  page,
 });
 
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
@@ -2400,4 +2488,5 @@ installPageApi({
   hitKey: (p, unit) => { const h = hitAt(p, unit); return h ? keyOf(promote(h)) : null; },
   // (the Ripples' colours, and the address says so where every feature has its own)
   setWaveInks: (mode) => { const got = fluid.setWaveInks(mode); if (m) address(); return got; },
+  page,
 });
