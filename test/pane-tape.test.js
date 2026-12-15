@@ -37,7 +37,8 @@
 // file's text; a spoiling that lives and is not named here fails it. Since the painters' lane P1 D.draw is its head
 // and four calls: the functions its worlds were moved into are spoiled through `--spoil --lines <a-b>`, and their
 // survivors are not listed here, for the command's run of D.draw would call another span's ids stale (the painters'
-// P2, step 0, Tue 15 Dec 2026: their survivors and reasons are in its report).
+// P2, step 0, Tue 15 Dec 2026: their survivors and reasons are in its report). Since P2's last step the list is of its
+// D.draw (the plan's world asked, and the walks called).
 
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -78,31 +79,31 @@ function spoilAt(text, re, to, times = 1) {
 const LET = (name) => `(?:last${name[0].toUpperCase()}${name.slice(1)}|drew\\.${name})`;
 
 // (the text of D.draw the list is of: the first sixteen hex digits of its SHA-256, tools/pane-tape.mjs textDigest)
-export const CHANGES_NOTHING_FOR = '30b5588d4d1c739f';
+export const CHANGES_NOTHING_FOR = 'd7d155bec57a30c9';
 export const CHANGES_NOTHING = {
-  "D.draw: !== -> === #1": "the flat subtype is read only when a flat surface is drawn, and the page sets it at each load of one (page.js load: D.setEuclidSubtype) and hands the same in each of its draws: a draw that sets it again, or one of another kind that sets it to 'wallpaper' (the next load sets it back), changes no picture",
   "D.draw: if turned round #1": "the flat subtype is read only when a flat surface is drawn, and the page sets it at each load of one (page.js load: D.setEuclidSubtype) and hands the same in each of its draws: a draw that sets it again, or one of another kind that sets it to 'wallpaper' (the next load sets it back), changes no picture",
+  "D.draw: !== -> === #1": "the flat subtype is read only when a flat surface is drawn, and the page sets it at each load of one (page.js load: D.setEuclidSubtype) and hands the same in each of its draws: a draw that sets it again, or one of another kind that sets it to 'wallpaper' (the next load sets it back), changes no picture",
   "D.draw: && -> || #2": "only a flat surface's draw hands a flat chart's name in `chart` (draw2 hands a hyperbolic chart's for H, none for S and B)",
-  "D.draw: 'lambert' -> 'lambert~' #1": "normSphereChart keeps 'projdisc' and 'lambert' as they are (sphere-chart.js): the special case and the normalising give the same chart for every name the page hands",
-  "D.draw: 'projdisc' -> 'projdisc~' #1": "normSphereChart keeps 'projdisc' and 'lambert' as they are (sphere-chart.js): the special case and the normalising give the same chart for every name the page hands",
   "D.draw: === -> !== #4": "normSphereChart keeps 'projdisc' and 'lambert' as they are (sphere-chart.js): the special case and the normalising give the same chart for every name the page hands",
-  "D.draw: === -> !== #5": "normSphereChart keeps 'projdisc' and 'lambert' as they are (sphere-chart.js): the special case and the normalising give the same chart for every name the page hands",
-  "D.draw: ?: turned round #3": "normSphereChart keeps 'projdisc' and 'lambert' as they are (sphere-chart.js): the special case and the normalising give the same chart for every name the page hands",
+  "D.draw: 'projdisc' -> 'projdisc~' #1": "normSphereChart keeps 'projdisc' and 'lambert' as they are (sphere-chart.js): the special case and the normalising give the same chart for every name the page hands",
   "D.draw: || -> && #2": "normSphereChart keeps 'projdisc' and 'lambert' as they are (sphere-chart.js): the special case and the normalising give the same chart for every name the page hands",
   "D.draw: || -> ?? #2": "normSphereChart keeps 'projdisc' and 'lambert' as they are (sphere-chart.js), so the chart is the same whichever way the test goes",
+  "D.draw: === -> !== #5": "normSphereChart keeps 'projdisc' and 'lambert' as they are (sphere-chart.js): the special case and the normalising give the same chart for every name the page hands",
+  "D.draw: 'lambert' -> 'lambert~' #1": "normSphereChart keeps 'projdisc' and 'lambert' as they are (sphere-chart.js): the special case and the normalising give the same chart for every name the page hands",
+  "D.draw: ?: turned round #3": "normSphereChart keeps 'projdisc' and 'lambert' as they are (sphere-chart.js): the special case and the normalising give the same chart for every name the page hands",
   "D.draw: 0 -> (-1) #4": "draw2 and the Fluid's bare draw hand a finite uhpAngle always (chart.js defaultUhpAngle): Number.isFinite never fails",
   "D.draw: 0 -> 1 #4": "draw2 and the Fluid's bare draw hand a finite uhpAngle always (chart.js defaultUhpAngle): Number.isFinite never fails",
   "D.draw: 0 -> (-1) #5": "draw2 hands a level of detail from 0 to 1 (the governor's lod): the clamps at -1, 2 and the default -1 (clamped to 0) give the same level",
-  "D.draw: 0 -> (-1) #6": "draw2 hands a level of detail from 0 to 1 (the governor's lod): the clamps at -1, 2 and the default -1 (clamped to 0) give the same level",
   "D.draw: 1 -> 2 #1": "draw2 hands a level of detail from 0 to 1 (the governor's lod): the clamps at -1, 2 and the default -1 (clamped to 0) give the same level",
   "D.draw: || -> ?? #3": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
+  "D.draw: 0 -> (-1) #6": "draw2 hands a level of detail from 0 to 1 (the governor's lod): the clamps at -1, 2 and the default -1 (clamped to 0) give the same level",
   "D.draw: || -> ?? #4": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #5": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: 'S' -> 'S~' #1": "activeChartKey only names the chart for withZoomStep, which never gives a sphere a step (zoomShuts is false) and also compares the frame's model, never one of another kind",
-  "D.draw: && -> || #10": "a zoom's step is read only on the plane (effMotion, disc.js:892, :928-931): a projected chart, the sphere and the bad orbifold never read it, and withZoomStep keeps the frame alike either way",
+  "D.draw: && -> || #10": "a zoom's step is read only on the plane (effMotion: disc.js:1002, handed to src/plan-pane.js planStrands at :1018): a projected chart, the sphere and the bad orbifold never read it, and withZoomStep keeps the frame alike either way",
   "D.draw: || -> ?? #8": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #9": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
-  "D.draw: && -> || #14": "the colours are empty only in the Fluid's bare draw (page-loop.js:580-589), whose names and collar are empty too: n is 0 either way",
+  "D.draw: && -> || #16": "the colours are empty only in the Fluid's bare draw (page-loop.js:580-589), whose names and collar are empty too: n is 0 either way",
   "D.draw: || -> ?? #10": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #11": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
   "D.draw: || -> ?? #12": "`x || d` and `x ?? d` differ only where x is 0, '', false or NaN; here x is a list, an object, a positive number or nothing whenever the page hands it",
@@ -399,8 +400,8 @@ test('the Clocks\' block is cut from this tree\'s page.js, and D.draw is found w
   assert.doesNotThrow(() => new Function('disc', 'clocksView', 'clocksSync', '$', block));
   // (D.draw's braces, whatever its length: P1 step 1 cuts it from 560 lines to under 80, its worlds moved into
   // functions of their own; its length and its count of spoilings are asserted only for the text CHANGES_NOTHING is
-  // of, 8ac5eda9's, which has 198 (aa7e4bf's had 1,320, 791c7f8's 1,338: P1 and the take-out lane disc-painters moved
-  // lines out of D.draw).
+  // of, the painters' P2's (its head, the plan's world and the walks' calls), which has 205 (8ac5eda9's had 198,
+  // aa7e4bf's 1,320, 791c7f8's 1,338: P1 and the take-out lane disc-painters moved lines out of D.draw).
   // Until the third look of Mon 14 Dec 2026 (R3-M2) this test asserted more than 100 lines and 500 spoilings, and
   // failed on the very tree it is to prove)
   const span = drawSpanOf(DISC);
@@ -410,7 +411,7 @@ test('the Clocks\' block is cut from this tree\'s page.js, and D.draw is found w
   assert.ok(s.length > 0, 'no spoiling of D.draw');
   assert.ok(s.every((x) => x.from >= span.from && x.to <= span.to && /^D\.draw: .+ #\d+$/.test(x.id)));
   assert.equal(new Set(s.map((x) => x.id)).size, s.length, 'ids are unique');
-  if (textDigest(DISC.slice(span.from, span.to)) === CHANGES_NOTHING_FOR) assert.equal(s.length, 198, 'the spoilings of the text CHANGES_NOTHING is of');
+  if (textDigest(DISC.slice(span.from, span.to)) === CHANGES_NOTHING_FOR) assert.equal(s.length, 205, 'the spoilings of the text CHANGES_NOTHING is of');
 });
 
 // A script of the test's own for page.js's block around the pane (spec-painters.md, risk 6: "the Clocks' calls
