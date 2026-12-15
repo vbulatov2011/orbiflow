@@ -140,6 +140,26 @@ test('the exact 64 KiB boundary includes every byte of the batch envelope', () =
   }
 });
 
+test('oversized reports keep probe coverage, edges and motion modes before repeated details', () => {
+  const ep = entry('crowded');
+  Object.assign(ep, { blankFramesMode: 'window-delta', blankFrames: 1, blankProbes: 2, droppedComparisons: 3,
+    ghostLostDetail: true, ghostSamples: 2, ghostFrames: 1, popReadbacks: 8, device: { gpu: 'x'.repeat(55000) } });
+  const noise = { kind: 'visual-stall', mode: 'play', detail: 'x'.repeat(5700) };
+  ep.anomalies = [...Array(12).fill(noise), { ...noise, mode: 'coast' }, ...['top', 'left'].map(edge =>
+    ({ kind: 'viewport-clip', pane: 'surface', edge, detail: noise.detail })), noise];
+  ep.anomalyCount = ep.anomalies.length;
+  const sent = [];
+  const t = setup({ customSend: (_, body) => sent.push(JSON.parse(body)) });
+  t.sendToCollector(ep);
+  t.flushSendQueue();
+  const [saved] = sent;
+  assert.ok(saved.diagnostics.transportTrim.anomaliesDropped > 0);
+  for (const key of ['blankFramesMode', 'blankFrames', 'blankProbes', 'droppedComparisons', 'ghostLostDetail',
+    'ghostFrames', 'ghostSamples', 'popReadbacks', 'anomalyCount']) assert.equal(saved[key], ep[key], key);
+  assert.deepEqual(new Set(saved.anomalies.map(x => x.mode || x.edge)), new Set(['play', 'coast', 'top', 'left']));
+  t.close();
+});
+
 test('legacy outbox damage cannot mask distinct visual alerts or disrupt the next healthy item', async () => {
   const episode = entry('crowded');
   const noise = { kind: 'visual-stall', source: 'play', detail: '雪'.repeat(1640) };

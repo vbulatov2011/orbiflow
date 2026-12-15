@@ -22,7 +22,8 @@ export async function checkDetectorFilters({ page, requests, phone, laptop, scre
   assert.equal(await page.inputValue('#filter-anomaly'), 'surface-alias-risk');
   assert.equal(await page.getAttribute('[data-tab="operations"]', 'aria-selected'), 'true');
   assert.equal(await page.locator('#tab-panel-operations tr[data-inspect-id="101"]').count(), 1);
-  assert.equal(await page.textContent('#kpi-anomalies'), '18', 'Includes co-occurring events');
+  assert.equal(await page.textContent('#kpi-anomalies'), '37', 'Includes co-occurring and unsampled events');
+  assert.match(await page.textContent('#kpi-anomalies-sub'), /18 samples by detector/);
   assert.doesNotMatch(await page.getAttribute('#kpi-anomalies', 'class'), /sev-crit/);
   assert.match(await page.textContent('#kpi-anomalies-sub'), /All events in 1 episode\b/);
   assert.match(await page.textContent('#kpi-anomalies-sub summary'), /7 more detectors/);

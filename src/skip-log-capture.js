@@ -1,6 +1,7 @@
 // skip-log-capture.js — DOM gesture capture (pointer/wheel/slider) and collector queue/persistence for skip-log.js.
 
 import { wheelIsPinch, wheelModHeld } from './wheel-route.js';
+import { sampleKey } from './visual-samples.js';
 
 import {
   SKIP_LOG_STORAGE_KEY,
@@ -68,7 +69,8 @@ function trimEpisode(json, limit, reason) {
       for (const k of ['episodeId', 'sealId', 'sessionId', 'deviceId', 'app', 'host', 'buildId',
         'sig', 'kind', 'print', 'chart', 'mode', 'reason', 'metricVersion', 'primaryAction',
         'ts', 'episodeStartTs', 'durationMs', 'frames', 'skips', 'totalSkips', 'pops', 'totalPops',
-        'blankFrames', 'anomalyCount', 'tierChanges', 'ghostFrames', 'ghostSamples']) out[k] = raw[k];
+        'blankFramesMode', 'blankFrames', 'blankProbes', 'popReadbacks', 'droppedComparisons',
+        'anomalyCount', 'tierChanges', 'ghostFrames', 'ghostSamples', 'ghostLostDetail']) out[k] = raw[k];
       if (raw.anomalies?.length) out.anomalyCount ??= raw.anomalies.length;
     }
     for (const key of Object.keys(lists)) if (raw[key]?.length) out[key] = [];
@@ -89,7 +91,7 @@ function trimEpisode(json, limit, reason) {
     // A burst of one fault cannot crowd out a later, different detector.
     if (key === 'anomalies' || key === 'popEvents') {
       const distinct = new Map();
-      rows.forEach((e, i) => distinct.set(e.kind + '/' + (e.source || ''), i));
+      rows.forEach((e, i) => distinct.set(sampleKey(e), i));
       for (const i of distinct.values()) take(i);
     } else if (key === 'trace') {
       rows.forEach((e, i) => { if (e.op === 'pointer-motion') take(i); });
@@ -123,7 +125,29 @@ export function createTelemetryTransport({
   requestTimeoutMs = 8000, backoffBaseMs = 15000, backoffMaxMs = 300000,
   maxQueueItems = 16, outboxMaxBytes = 32768,
 } = {}) {
-  let endpoint = '';
+  let endpoint = '', outboxKey = '', epoch = 0;
+  // A query override must never pick up another destination's unsent
+  // reports. URLs with credentials or parameters stay in memory only.
+  const previousEndpoint = normalizeEndpoint(safeStorageGet(storage, SKIP_LOG_ENDPOINT_KEY) || '');
+  function persistentEndpoint(url) {
+    if (!url || /[?#]/.test(url)) return '';
+    try {
+      const dest = new URL(url, 'https://local.invalid');
+      return dest.username || dest.password ? '' : url;
+    } catch { return ''; }
+  }
+  function destinationKey(url) {
+    if (!storage || !persistentEndpoint(url)) return '';
+    // Keep the original key for existing outboxes. Bind legacy data to
+    // the previously configured destination before applying an override.
+    const ownerKey = SKIP_LOG_OUTBOX_KEY + '.destination';
+    let owner = safeStorageGet(storage, ownerKey);
+    if (!owner) {
+      owner = (safeStorageGet(storage, SKIP_LOG_OUTBOX_KEY) && previousEndpoint) || defaultEndpoint || url;
+      if (!persistentEndpoint(owner) || !safeStorageSet(storage, ownerKey, owner)) return '';
+    }
+    return owner === url ? SKIP_LOG_OUTBOX_KEY : SKIP_LOG_OUTBOX_KEY + '.' + url;
+  }
   const paramEp = parseSkipLogParam(searchStr, hashStr);
   const hasExplicitEndpointParam = paramEp !== null && paramEp !== '';
 
@@ -142,7 +166,7 @@ export function createTelemetryTransport({
     const norm = normalizeEndpoint(rawVal);
     if (norm) {
       safeStorageSet(storage, SKIP_LOG_DISABLED_KEY, null);
-      safeStorageSet(storage, SKIP_LOG_ENDPOINT_KEY, norm);
+      safeStorageSet(storage, SKIP_LOG_ENDPOINT_KEY, persistentEndpoint(norm) || null);
       return norm;
     }
     safeStorageSet(storage, SKIP_LOG_ENDPOINT_KEY, null);
@@ -152,15 +176,19 @@ export function createTelemetryTransport({
   if (paramEp !== null) {
     endpoint = resolveEndpointSetting(paramEp);
   } else {
-    const storedEp = normalizeEndpoint(safeStorageGet(storage, SKIP_LOG_ENDPOINT_KEY) || '');
-    if (storedEp) endpoint = storedEp;
+    if (previousEndpoint) {
+      endpoint = previousEndpoint;
+      if (!persistentEndpoint(endpoint)) safeStorageSet(storage, SKIP_LOG_ENDPOINT_KEY, null);
+    }
     else if (safeStorageGet(storage, SKIP_LOG_DISABLED_KEY) !== '1' && defaultEndpoint && AUTO_HOST_RE.test(hostname) && !isWebdriver) {
       endpoint = defaultEndpoint;
     }
   }
 
+  outboxKey = destinationKey(endpoint);
   let persistTimer = null, batchTimer = null, retryTimer = null, persistDirty = false;
-  const sendQueue = [];
+  const sendQueue = [], beaconed = [];
+  const pendingFetch = new Set();
   let sendQueueBytes = 0, consecutiveFailures = 0, backoffUntil = 0, circuitOpen = false;
   let inFlight = 0, droppedCount = 0, sampleRate = 1, lastStatus = 0, lastError = '';
   let deferredFlush = false, hasPendingRetry = false;
@@ -184,35 +212,54 @@ export function createTelemetryTransport({
     sendQueue.length = 0; sendQueueBytes = 0;
   }
 
-  function clearOutbox() {
-    safeStorageSet(storage, SKIP_LOG_OUTBOX_KEY, null);
+  function readStored() {
+    if (!outboxKey) return [];
+    try {
+      const rows = JSON.parse(safeStorageGet(storage, outboxKey));
+      return Array.isArray(rows) ? rows.filter(s => typeof s === 'string' && s && s.length <= outboxCapBytes) : [];
+    } catch { return []; }
   }
 
-  function saveOutbox() {
-    if (!storage) return;
-    if (sendQueue.length === 0) { clearOutbox(); return; }
-    // Keep the newest sealed episodes that fit within the bounded 32 KB outbox cap.
-    const kept = [];
-    let bytes = 2; // '[]'
-    for (let i = sendQueue.length - 1; i >= 0 && kept.length < queueCap; i--) {
-      const item = sendQueue[i];
+  function saveOutbox(finished = [], discard = false) {
+    if (!outboxKey) return;
+    // Read the shared outbox afresh. Remove only the exact strings this
+    // request acknowledged, preserving other tabs' seals. A previously
+    // saved string that disappeared must not be resurrected by a stale tab.
+    const current = new Set(readStored());
+    for (const item of finished) current.delete(item.saved);
+    const pending = discard ? [] : [...pendingFetch, ...beaconed, ...sendQueue];
+    for (const item of pending) {
+      if (item.saved) continue;
       if (item.stored === undefined) {
-        // Never replace the in-memory retry with the smaller persisted copy.
-        // Leave room for older records if the newest is oversized on its own.
         const full = escapedBytes(item.json) + 4 <= outboxCapBytes;
-        const budget = i ? Math.max(1024, Math.floor(outboxCapBytes / 2)) : outboxCapBytes;
+        const budget = current.size ? Math.max(1024, Math.floor(outboxCapBytes / 2)) : outboxCapBytes;
         try { item.stored = full ? item.json : trimEpisode(item.json, budget - 4, 'outbox'); }
         catch { item.stored = null; }
-        item.storageBytes = item.stored ? escapedBytes(item.stored) + 2 : 0;
       }
-      const addBytes = item.storageBytes + (kept.length > 0 ? 1 : 0);
-      if (!item.stored || bytes + addBytes > outboxCapBytes) continue;
-      kept.push(item.stored);
-      bytes += addBytes;
+      if (item.stored) current.add(item.stored);
     }
-    kept.reverse();
-    if (kept.length === 0) { clearOutbox(); return; }
-    safeStorageSet(storage, SKIP_LOG_OUTBOX_KEY, JSON.stringify(kept));
+    // Never replace an in-memory retry with the smaller persisted copy.
+    const kept = [];
+    let bytes = 2;
+    for (const row of [...current].reverse()) {
+      const n = escapedBytes(row) + 2 + (kept.length ? 1 : 0);
+      if (bytes + n > outboxCapBytes) continue;
+      bytes += n;
+      kept.push(row);
+      if (kept.length >= queueCap) break;
+    }
+    if (safeStorageSet(storage, outboxKey, kept.length ? JSON.stringify(kept.reverse()) : null)) {
+      for (const item of pending) if (item.stored && kept.includes(item.stored)) item.saved = item.stored;
+    }
+  }
+
+  function forgetPending(finished = []) {
+    saveOutbox([...finished, ...sendQueue, ...beaconed, ...pendingFetch], true);
+    clearSendQueue();
+    pendingFetch.clear();
+    beaconed.length = 0;
+    inFlight = 0;
+    epoch++;
   }
 
   function recomputeQueueBytes() {
@@ -262,33 +309,34 @@ export function createTelemetryTransport({
   }
 
   function loadOutbox() {
-    if (!storage || isTransportDisabled()) return 0;
-    const raw = safeStorageGet(storage, SKIP_LOG_OUTBOX_KEY);
-    if (!raw) return 0;
-    try {
-      const parsed = JSON.parse(raw);
-      if (!Array.isArray(parsed) || parsed.length === 0) { clearOutbox(); return 0; }
-      const seenIds = new Set(sendQueue.map((b) => b?.entry?.episodeId).filter(Boolean));
-      let loaded = 0;
-      for (const item of parsed) {
-        if (typeof item !== 'string' || !item || item.length > outboxCapBytes) continue;
-        let entry = null;
-        try { entry = JSON.parse(item); } catch { continue; }
-        if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !Number.isFinite(entry.skips)
-          || entry.skips < 0 || 'episodes' in entry) continue;
-        if (entry.episodeId && seenIds.has(entry.episodeId)) continue;
-        let restored;
-        try { restored = wireItem(entry, item); } catch { continue; }
-        if (!restored) continue;
-        if (entry.episodeId) seenIds.add(entry.episodeId);
-        enqueueItem(restored);
-        loaded += 1;
-      }
-      return loaded;
-    } catch {
-      clearOutbox();
-      return 0;
+    if (isTransportDisabled()) return 0;
+    const seenIds = new Set();
+    for (const item of readStored()) {
+      let entry;
+      try { entry = JSON.parse(item); } catch { continue; }
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !Number.isFinite(entry.skips)
+        || entry.skips < 0 || 'episodes' in entry) continue;
+      if (entry.episodeId && seenIds.has(entry.episodeId)) continue;
+      let restored;
+      try { restored = wireItem(entry, item); } catch { continue; }
+      if (!restored) continue;
+      if (entry.episodeId) seenIds.add(entry.episodeId);
+      restored.saved = item;
+      restored.replay = true;
+      enqueueItem(restored);
     }
+    return sendQueue.length;
+  }
+
+  function pruneAcknowledged() {
+    if (!sendQueue.some(item => item.replay && item.saved)) return;
+    const current = new Set(readStored());
+    for (let i = sendQueue.length - 1; i >= 0; i--) {
+      const item = sendQueue[i];
+      if (item.replay && item.saved && !current.has(item.saved)) sendQueue.splice(i, 1);
+    }
+    if (!sendQueue.length) hasPendingRetry = false;
+    recomputeQueueBytes();
   }
 
   function readHeader(res, name) {
@@ -318,17 +366,18 @@ export function createTelemetryTransport({
     return (!Number.isFinite(ms) || ms <= 0) ? 0 : Math.min(backoffMaxMs, Math.max(minClamp, Math.round(ms)));
   }
 
-  function recordSuccess(status, retryAfterMs, nextSampleRate) {
+  function recordSuccess(status, retryAfterMs, nextSampleRate, finished) {
     consecutiveFailures = 0; lastStatus = status; lastError = '';
     clearRetryTimer();
     if (Number.isFinite(nextSampleRate) && nextSampleRate >= 0 && nextSampleRate <= 1) {
       sampleRate = nextSampleRate;
-      if (sampleRate === 0) { circuitOpen = true; clearSendQueue(); clearOutbox(); }
+      if (sampleRate === 0) { circuitOpen = true; forgetPending(finished); return; }
     }
     if (retryAfterMs > 0) backoffUntil = Math.max(backoffUntil, now() + retryAfterMs);
     else backoffUntil = 0;
-    if (sendQueue.length > 0) saveOutbox();
-    else { hasPendingRetry = false; clearOutbox(); }
+    if (sendQueue.length || finished.some(item => item.saved)) saveOutbox(finished);
+    if (!sendQueue.length) hasPendingRetry = false;
+    else if (isInBackoff()) { hasPendingRetry = true; scheduleRetryTimer(); }
   }
 
   function recordFailure(status, retryAfterMs, errCode, permanent = false, failedItems = null) {
@@ -337,8 +386,7 @@ export function createTelemetryTransport({
       droppedCount += Array.isArray(failedItems) ? failedItems.length : 0;
       droppedCount += sendQueue.length;
       circuitOpen = true;
-      clearSendQueue();
-      clearOutbox();
+      forgetPending(failedItems || []);
       return;
     }
     // Transient error (offline, timeout, 429, 5xx): NEVER permanently kill telemetry for the tab lifetime.
@@ -393,20 +441,38 @@ export function createTelemetryTransport({
       scheduleRetryTimer();
       return;
     }
-    if (typeof customSend === 'function') { try { customSend(endpoint, body, entryOrBatch); } catch {} return; }
+    if (typeof customSend === 'function') {
+      try {
+        customSend(endpoint, body, entryOrBatch);
+        if (batchItems.some(item => item.saved)) saveOutbox(batchItems);
+        return true;
+      } catch { return false; }
+    }
+    const requestEpoch = epoch;
+    let timeoutTimer = null;
+    function finishFetch() {
+      if (timeoutTimer !== null) clearTimeout(timeoutTimer);
+      if (requestEpoch !== epoch) return false;
+      for (const item of batchItems) pendingFetch.delete(item);
+      inFlight = Math.max(0, inFlight - 1);
+      return true;
+    }
     try {
       const beaconFn = typeof sendBeaconFn === 'function' ? sendBeaconFn : (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function' ? (u, b) => navigator.sendBeacon(u, b) : null);
       const doFetch = typeof fetchFn === 'function' ? fetchFn : (typeof fetch === 'function' ? fetch : null);
       const sendViaBeacon = () => {
-        if (!beaconFn) return false;
-        try { return !!beaconFn(endpoint, typeof Blob !== 'undefined' ? new Blob([body], { type: 'text/plain;charset=UTF-8' }) : body); }
-        catch { return false; }
-      };
-      if (preferBeacon && sendViaBeacon()) {
-        if (sendQueue.length > 0) saveOutbox();
-        else clearOutbox();
+        // A browser accepting a beacon is not a collector acknowledgement.
+        // Keep its seal for a fetch on resume/boot. Never beacon a replay.
+        if (!beaconFn || batchItems.some(item => item.replay)) return false;
+        try {
+          if (!beaconFn(endpoint, typeof Blob !== 'undefined' ? new Blob([body], { type: 'text/plain;charset=UTF-8' }) : body)) return false;
+        } catch { return false; }
+        beaconed.push(...batchItems);
+        if (beaconed.length > queueCap) beaconed.splice(0, beaconed.length - queueCap);
+        saveOutbox();
         return true;
-      }
+      };
+      if (preferBeacon && sendViaBeacon()) return true;
       if (doFetch) {
         if (!preferBeacon && inFlight > 0) {
           requeueFront(batchItems);
@@ -415,7 +481,9 @@ export function createTelemetryTransport({
           return false;
         }
         inFlight += 1;
-        let controller = null, timeoutTimer = null;
+        for (const item of batchItems) pendingFetch.add(item);
+        if (preferBeacon) saveOutbox();
+        let controller = null;
         if (!preferBeacon && requestTimeoutMs > 0 && typeof AbortController === 'function') {
           try {
             controller = new AbortController();
@@ -427,14 +495,13 @@ export function createTelemetryTransport({
           method: 'POST', mode: 'cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
           body, ...(controller ? { signal: controller.signal } : {}),
         })).then((res) => {
-          if (timeoutTimer !== null) clearTimeout(timeoutTimer);
-          inFlight = Math.max(0, inFlight - 1);
+          if (!finishFetch()) return;
           if (!res) { recordFailure(0, 0, 'empty-response', false, batchItems); return; }
           const status = Number(res.status) || 0, retryAfterMs = parseRetryAfterMs(readHeader(res, 'Retry-After'));
           const sampleHdr = readHeader(res, 'X-Telemetry-Sample').trim();
           const nextSampleRate = sampleHdr !== '' ? Number(sampleHdr) : NaN;
           if (res.ok) {
-            recordSuccess(status, retryAfterMs, nextSampleRate);
+            recordSuccess(status, retryAfterMs, nextSampleRate, batchItems);
             try { if (res.body && typeof res.body.cancel === 'function') res.body.cancel().catch(() => {}); } catch {}
             if (inFlight === 0 && sendQueue.length > 0 && !isTransportBlocked() && (deferredFlush || batchTimer === null)) {
               if (batchTimer !== null) { clearTimeout(batchTimer); batchTimer = null; }
@@ -450,28 +517,26 @@ export function createTelemetryTransport({
           }
           if (status === 413) {
             lastStatus = 413; lastError = 'http-413'; droppedCount += batchItems.length;
-            if (sendQueue.length > 0) saveOutbox(); else clearOutbox();
+            saveOutbox(batchItems);
             return;
           }
           recordFailure(status, retryAfterMs, `http-${status}`, false, batchItems);
         }, (err) => {
-          if (timeoutTimer !== null) clearTimeout(timeoutTimer);
-          inFlight = Math.max(0, inFlight - 1);
+          if (!finishFetch()) return;
           recordFailure(0, 0, (err?.name === 'AbortError') ? 'timeout' : 'network-error', false, batchItems);
         }).catch(() => {});
         return true;
       }
-      if (!preferBeacon && sendViaBeacon()) {
-        if (sendQueue.length > 0) saveOutbox();
-        else clearOutbox();
-        return true;
-      }
+      if (!preferBeacon && sendViaBeacon()) return true;
       // Neither fetch nor sendBeacon accepted it (e.g. beacon returned false on hidden): keep in outbox for next boot.
       hasPendingRetry = true;
       requeueFront(batchItems);
       saveOutbox();
       return false;
-    } catch { return false; /* never disturb rendering */ }
+    } catch {
+      if (finishFetch()) recordFailure(0, 0, 'network-error', false, batchItems);
+      return false;
+    }
   }
 
   function takeNextBatch() {
@@ -491,11 +556,13 @@ export function createTelemetryTransport({
 
   function flushSendQueue({ preferBeacon = false } = {}) {
     if (batchTimer !== null) { clearTimeout(batchTimer); batchTimer = null; }
+    // A foreground fetch may still be pending even with no new frames.
+    if (preferBeacon && pendingFetch.size) saveOutbox();
+    pruneAcknowledged();
     if (sendQueue.length === 0) { deferredFlush = false; return; }
     if (isTransportDisabled()) {
       droppedCount += sendQueue.length;
       clearSendQueue();
-      clearOutbox();
       return;
     }
     if (isInBackoff()) {
@@ -559,7 +626,13 @@ export function createTelemetryTransport({
   }
 
   function retryNow({ resetBackoff = false } = {}) {
-    if (isTransportDisabled() || sendQueue.length === 0 || !hasPendingRetry) return false;
+    if (isTransportDisabled()) return false;
+    if (beaconed.length && (typeof fetchFn === 'function' || typeof fetch === 'function')) {
+      for (const item of beaconed) item.replay = true;
+      requeueFront(beaconed.splice(0));
+      hasPendingRetry = true;
+    }
+    if (sendQueue.length === 0 || !hasPendingRetry) return false;
     if (resetBackoff) { backoffUntil = 0; clearRetryTimer(); }
     if (isInBackoff() || inFlight > 0) return false;
     flushSendQueue({ preferBeacon: false });
@@ -567,23 +640,38 @@ export function createTelemetryTransport({
   }
 
   function setEndpoint(url) {
-    resetTransportHealth(); clearSendQueue(); clearOutbox();
-    endpoint = resolveEndpointSetting(typeof url === 'string' ? url.trim() : '');
+    const next = resolveEndpointSetting(typeof url === 'string' ? url.trim() : '');
+    if (next && (sendQueue.length || pendingFetch.size || beaconed.length)) saveOutbox();
+    if (!next) forgetPending();
+    else {
+      clearSendQueue();
+      pendingFetch.clear();
+      beaconed.length = inFlight = 0;
+      epoch++;
+    }
+    resetTransportHealth();
+    endpoint = next;
+    outboxKey = destinationKey(endpoint);
+    scheduleOutbox();
     return endpoint;
   }
 
   // Hydrate bounded localStorage outbox from any prior session/offline outage and schedule a non-blocking drain.
-  if (loadOutbox() > 0 && !isTransportDisabled()) {
-    hasPendingRetry = true;
-    scheduleRetryTimer(batchDelayMs > 0 ? Math.min(1000, batchDelayMs) : 20);
+  function scheduleOutbox() {
+    if (loadOutbox() > 0) {
+      hasPendingRetry = true;
+      scheduleRetryTimer(batchDelayMs > 0 ? Math.min(1000, batchDelayMs) : 20);
+    }
   }
+  scheduleOutbox();
+  const outboxCount = () => beaconed.length + (hasPendingRetry ? sendQueue.length : 0);
 
   return {
     loadStoredReports, persistNow, schedulePersist, isPersistDirty: () => persistDirty,
     flushSendQueue, sendToCollector, setEndpoint, retryNow, persistOutbox: saveOutbox,
-    getOutboxCount: () => (hasPendingRetry ? sendQueue.length : 0),
+    getOutboxCount: outboxCount,
     getEndpoint: () => endpoint, hasExplicitEndpointParam: () => hasExplicitEndpointParam,
-    getTransportState: () => ({ endpoint, circuitOpen, consecutiveFailures, backoffUntil, inFlight, droppedCount, queuedCount: sendQueue.length, outboxCount: hasPendingRetry ? sendQueue.length : 0, sampleRate, lastStatus, lastError }),
+    getTransportState: () => ({ endpoint, circuitOpen, consecutiveFailures, backoffUntil, inFlight, droppedCount, queuedCount: sendQueue.length, outboxCount: outboxCount(), sampleRate, lastStatus, lastError }),
     close() { flushSendQueue({ preferBeacon: true }); if (sendQueue.length > 0) saveOutbox(); clearRetryTimer(); clearPersistTimer(); },
   };
 }

@@ -12260,3 +12260,36 @@ notes without an explicit selection retain the earlier fallback.
 
 **Waiting for his look.** [Daily replays](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily)
 for the M5, Pixel and iPad notes. Historical reports cannot recover measurements the browser never sent.
+
+## Mon 14 Dec 2026, typed follow-up — closing a tab, concurrent retries and incomplete measurements (Hub #134)
+
+> The goal is to make sure the telemetry includes all the information necessary to fix things.
+
+**Class.** A short report may be sealed at the last moment, arrive twice or lack some samples. A late mesh
+reading can belong to a visible still Surface. A second gesture can expose a different fault while the first
+one's detector is cooling down. An unrelated nearby episode must not verify the fix.
+
+- **0.** Checked switching input, view, tab, endpoint and browser session. A revisit must match the recorded
+  mode when known. Exercised Pattern, Surface, Unfold, Zip, Draw, pan and full screen.
+- **1.** Distinct edges, panes and motion kinds keep the same identity in the meter, sample and shortened upload.
+- **6.** The daily queue's merged entries retain the matched episode list. A new test guards against bringing
+  unrelated nearby entries back into a replay. The dashboard controls still select matching records.
+- **7.** A late mesh alert can inform its own visible view and gesture. An independent view starts a new
+  cooldown. The former surface's readings and probe streaks cannot by themselves trigger or hide it.
+- **8.** The outbox remains bounded to 32 KiB per destination. A beacon or pending fetch saved on hide waits for
+  acknowledgement. A lost acknowledgement can cause a retry. A database batch checks the seal before counting
+  the device totals and inserting the episode. A local D1 trial of seven concurrent submissions and four later
+  retries counted four episodes, four swipes, eight skips and four pops, matching the four distinct seals.
+- **9.** Inspected detector counts at laptop and Pixel 9 sizes in Chromium. The total of 37 explicitly identifies
+  the 18 retained samples. A blank probe is labelled separately from a confirmed blank screen.
+- **10.** Three of six distinct motion alerts used to disappear in a burst. All six now survive, and the same
+  alert within its cooldown is still suppressed. A single blank is weak evidence only. Missing probes, lost
+  comparisons and omitted detail are disclosed. Re-read 78 notes against 2,545 private episodes. All 31 selected
+  episode IDs still match, including the uniquely recorded cut for “O star-style” (15946, n-1214-131537 above).
+  The 31 priorities and 20 named replays agree. The full historical misses stay in the report.
+- **11.** No new physical run of this follow-up, scheduled device approval or contact with the production
+  ingest endpoint for synthetic trials. Abrupt termination without a hide signal, unavailable storage, eviction
+  and simultaneous writes by tabs can still lose evidence. A check cannot establish what his eyes saw.
+
+**Waiting for his look.** [The tracker](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow) and the
+[private daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily) for M5, iPad and Pixel.

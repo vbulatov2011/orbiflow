@@ -1114,7 +1114,7 @@ test('a note about the same device and view joins the item it answers; a device 
     ],
     notes: [
       note({ id: 'ny', devKey: 'm5', view: 'A', caught: 'yes', episodes: [21, 22, 23], why: 'nine counted skips around it' }),
-      note({ id: 'nm', devKey: 'pixel9', view: 'G', caught: 'no', episodes: [31, 32], why: 'nothing counted around it', ts: Date.parse('2026-12-10T21:00:00Z'), pt: '2026-12-10 13:00' }),
+      note({ id: 'nm', devKey: 'pixel9', view: 'G', caught: 'no', episodes: [31, 32], evidenceEpisodes: [32], episodeId: 32, why: 'nothing counted around it', ts: Date.parse('2026-12-10T21:00:00Z'), pt: '2026-12-10 13:00' }),
     ],
   });
   assert.deepEqual(s.fixQueue.map((f) => [f.kind, f.also, f.devKey, f.view, f.noteIds]), [
@@ -1122,6 +1122,7 @@ test('a note about the same device and view joins the item it answers; a device 
     ['amber-view', [], 'm5', 'A', ['ny']],
   ]);
   const [red, amber] = s.fixQueue;
+  assert.deepEqual(red.episodes, [32], 'merging the red view must not bring back unrelated context episodes');
   assert.equal(red.evidence.filter((e) => /^Why the instruments missed it: nothing counted around it$/.test(e)).length, 1);
   assert.ok(!red.evidence.some((e) => e.startsWith('What the instruments saw')));
   assert.ok(amber.evidence.includes('What the instruments saw: nine counted skips around it'));

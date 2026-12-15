@@ -4572,6 +4572,39 @@ test('anomaly bursts keep independent gestures and outbox windows, deduplicating
   assert.equal((await post(legacy)).inserted, legacy.length);
 });
 
+test('concurrent delivery of the same seal counts its device totals, swipes and alerts once', async () => {
+  const { now, sqlite, worker, env, DB } = makeTestEnv();
+  const original = DB.batch;
+  let interleave = true;
+  let competing;
+  const post = async episodes => (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  const base = { ts: now - 800, deviceId: 'mobile', sessionId: 'one', sealId: 'first',
+    frames: 30, skips: 3, pops: 1, sig: '3333', chart: 'disc', print: 'jets',
+    anomalies: [{ kind: 'motion-cadence-jerk', mode: 'coast' }],
+    swipes: [{ op: 'drag', target: 'pattern', t: 5, dt: 90, x0: 0.1, y0: 0.25, x1: 0.6, y1: 0.7, dist: 0.7 }] };
+  // A second request commits after the first has prepared its statements.
+  DB.batch = async statements => {
+    if (interleave) {
+      interleave = false;
+      competing = await post([base]);
+    }
+    return original(statements);
+  };
+  const mixed = await post([base, { ...base, ts: now, sealId: 'second', skips: 7 }, { ...base, sealId: 'three' }]);
+  assert.equal(competing.inserted, 1);
+  assert.equal(mixed.inserted, 2);
+  assert.equal(mixed.deduplicated, 1);
+  assert.equal(mixed.swipesInserted, 2);
+  assert.deepEqual(new Set([...competing.ids, ...mixed.ids]).size, 3);
+  assert.equal((await post([base])).inserted, 0);
+  const d = sqlite.prepare('SELECT * FROM devices WHERE device_id = ?').get('mobile');
+  assert.deepEqual([d.episode_count, d.total_skips, d.total_pops, d.first_seen, d.last_seen], [3, 13, 3, now - 800, now]);
+  const rows = sqlite.prepare('SELECT e.id, e.anomaly_count, COUNT(s.episode_id) AS n FROM episodes e LEFT JOIN swipes s ON s.episode_id=e.id GROUP BY e.id').all();
+  assert.deepEqual(rows.map(e => [e.anomaly_count, e.n]), [[1, 1], [1, 1], [1, 1]]);
+});
+
 test('a failed write cannot claim a burst that the browser will retry', async () => {
   const { DB, now, env } = makeTestEnv();
   const worker = createWorkerHandler({ now: () => now, burstDedupeMs: 45000 });

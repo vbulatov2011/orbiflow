@@ -700,11 +700,11 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     const e = noteEpisode(n, byId);
     const p = n.viewParts ?? viewParts(n.view, prints);
     return { sig: e?.sig || p.sig, print: e?.print || p.print, chart: e?.chart || p.chart,
-      browser: n.browser || browserOf(e), url: e?.url || n.url || null };
+      mode: e?.mode || p.mode || null, browser: n.browser || browserOf(e), url: e?.url || n.url || null };
   };
   const sameView = (a, b) => Boolean(a.sig && b.sig) && sigKey(a.sig) === sigKey(b.sig)
     && (!b.print || printKey(a.print) === printKey(b.print)) && (!b.chart || a.chart === b.chart)
-    && (!b.browser || browserOf(a) === b.browser);
+    && (!b.mode || a.mode === b.mode) && (!b.browser || browserOf(a) === b.browser);
   const pageUrl = primaryPage(config).pageUrl ?? '';
   const label = (k) => (config?.devices ?? []).find((d) => d.key === k)?.short ?? k ?? 'an unknown device';
   const hhmm = (ms) => pacific(ms, config).slice(5);

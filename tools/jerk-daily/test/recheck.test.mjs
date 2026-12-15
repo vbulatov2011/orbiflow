@@ -410,6 +410,18 @@ test('recheckQueue: the caller\'s own attended marks are used as they are', asyn
   assert.ok(plain.every((e) => !('attended' in e)));
 });
 
+test('recheckQueue: the same print on a different pane cannot verify the reported view', async () => {
+  const w = world(), note = { ...w.notes.A, episodeId: 'epA' };
+  for (const mode of ['pattern', 'surface', 'unfold', 'zip', 'draw', 'pan', 'full']) {
+    const base = { ...w.episodes.find(e => e.id === 'epA'), mode };
+    const later = { ...base, id: 'later', build: short('f1'), ts: T(THU, 12, 0) };
+    const check = async m => (await run({ notes: [note], episodes: [base, { ...later, mode: m }] })).items[0].status;
+    assert.equal(await check(mode === 'surface' ? 'pattern' : 'surface'), 'waiting', mode);
+    assert.equal(await check(null), 'waiting', mode);
+    assert.equal(await check(mode), 're-seen', mode);
+  }
+});
+
 test('recheckQueue: a dirty build, other browser, different chart and public visitor cannot verify a reported fix', async () => {
   const w = world(), note = w.notes.A;
   const origin = w.episodes.find(e => e.id === 'epA');

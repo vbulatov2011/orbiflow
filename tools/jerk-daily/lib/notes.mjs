@@ -535,6 +535,19 @@ function negated(text, index) {
 // Dictation sprinkles commas ("it turns, all, gray"): rules read the text with commas folded into spaces.
 const unComma = (s) => s.replace(/,/g, ' ').replace(/[ \t]+/g, ' ');
 
+function shapeSubject(before) {
+  // A signature may come between the shape and its description. Check
+  // the entire name so "the handle on OX and the picture" cannot match.
+  // Speech often restarts the subject, as in "the shape for OX, the handle".
+  const nouns = before.split(/\b(?:handles?|shapes?|meshes|mesh|tubes?|caps?|cones?|surfaces?)\b/i);
+  if (nouns.length < 2) return false;
+  const subject = /^(?: (?:on|for|of|in) (?:the )?([^.!?;]{1,48}?))?(?: (?:is|are|looks?|seems?|quite|rather|too|very|really|a bit))* $/i.exec(nouns.at(-1));
+  if (!subject) return false;
+  const name = subject[1];
+  return !name || (name.split(/[- ]/).every(s => NUMWORD[s.toLowerCase()] ||
+    /^(?:[0-9OFX×∞∗*•]+|stars?|infinity|double|triple|quadruple)$/i.test(s)) && !!sigHint(name));
+}
+
 function scoreText(raw) {
   const text = unComma(raw);
   const score = { jerk: 0, visual: 0, math: 0, ui: 0, feature: 0 };
@@ -578,7 +591,7 @@ function scoreText(raw) {
       if (tag === 'faceting') {
         // "The handle is blocky" is about its shape. "The picture is
         // blocky" still asks the pixelation detector, as before.
-        const shape = /\b(?:handles?|shapes?|meshes|mesh|tubes?|caps?|cones?|surfaces?)\b(?: (?:is|are|looks?|seems?|quite|rather|too|very|really|a bit))* $/i.test(text.slice(0, m.index))
+        const shape = shapeSubject(text.slice(0, m.index))
           || /^ (?:handles?|shapes?|meshes|mesh|tubes?|caps?|cones?|surfaces?)\b/i.test(text.slice(rule.re.lastIndex));
         if (!shape && !/^blocky$/i.test(m[0])) continue;
         if (!shape) tag = 'pixelated';
@@ -1211,9 +1224,13 @@ function clipHint(text, view) {
   return { edges, pane };
 }
 
+function visibleReading(e) {
+  return e.attended && !e.hidden && !e.sleep && !['hidden', 'pagehide', 'idle-sleep'].includes(e.reason) &&
+    (e.focused !== false || e.framed);
+}
+
 function matchingClips(e, hint) {
-  if (!e.attended || e.hidden || e.sleep || ['hidden', 'pagehide', 'idle-sleep'].includes(e.reason) ||
-      (e.focused === false && !e.framed)) return 0;
+  if (!visibleReading(e)) return 0;
   if (!(e.popKinds?.['viewport-clip'] || anomKinds(e).includes('viewport-clip'))) return 0;
   if (!e.viewportClips?.length && hint.pane && ['pattern', 'surface'].includes(e.mode) && e.mode !== hint.pane) return 0;
   if (!e.viewportClips?.length) return e.popKinds?.['viewport-clip'] || 1; // legacy, kind only
@@ -1226,6 +1243,31 @@ function clipReading(e, hint) {
   if (!n) return null;
   if (!(e.popKinds?.['viewport-clip'] > n)) return e;
   return { ...e, popKinds: { ...e.popKinds, 'viewport-clip': n } };
+}
+
+// A delayed mesh check or a final spatial probe may arrive after the last
+// draw. Only its own detector can use this exception. In a split view the
+// Surface mesh can be visible beside the active Pattern tab.
+const geometry = { faceting: 'surface-faceting', cutBand: 'cut-band-jagged' };
+function surfaceView(e, key) {
+  return e.mode === 'surface' || (key === 'faceting' && e.mode === 'unfold') ||
+    (key === 'cutBand' && !e.mode) || (e.decomposing && anomKinds(e).includes(geometry[key]));
+}
+function settledAlert(e, key) {
+  if (key === 'clip') return matchingClips(e, { edges: [] });
+  if (!visibleReading(e)) return false;
+  if (key === 'blank') return firings(e, VISUAL_FAMILIES.blank) > 0;
+  return geometry[key] && surfaceView(e, key) && anomKinds(e).includes(geometry[key]);
+}
+function settledFor(e, c, key) {
+  if (active(e) || !visibleReading(e)) return false;
+  if (key === 'clip') return matchingClips(e, c.clip);
+  if (key === 'blank') return (e.blankFrames > 0 || settledAlert(e, key)) && (!c.actHint || matchesAction(e, c));
+  if (!settledAlert(e, key)) return false;
+  // Cut and Unfold may name the view itself. An explicit motion still
+  // needs its own matching gesture, never an unrelated control.
+  return !c.actHint || matchesAction(e, c) ||
+    (['cut', 'unfold'].includes(c.actHint) && (!e.act || ['ambient', 'view', 'load'].includes(e.act)));
 }
 
 // The moving rim probe belongs to the shared Clocks and Scrolls renderer.
@@ -1297,7 +1339,7 @@ export function visualBaselines(slimEpisodes = [], config) {
       if (MODERATE_OR_WORSE.test(e.ghostGrade)) g.worse++;
       grades.set(k, g);
     }
-    if (!active(e) && !matchingClips(e, { edges: [] })) continue;
+    if (!active(e) && !['clip', 'faceting', 'cutBand', 'blank'].some(k => settledAlert(e, k))) continue;
     if (!byDev.has(k)) byDev.set(k, []);
     byDev.get(k).push(e);
   }
@@ -1309,11 +1351,13 @@ export function visualBaselines(slimEpisodes = [], config) {
     for (const r of list) {
       const inWindow = around(r.ts - c.before, r.ts + c.after);
       const drawing = inWindow.filter(active);
-      const clips = inWindow.filter(e => matchingClips(e, { edges: [] }));
+      const still = inWindow.filter(e => !active(e));
       for (const [k, fam] of Object.entries(FAMILIES_WITH_GRADE)) {
-        if (!active(r) && k !== 'clip') continue;
+        if (!active(r) && !settledAlert(r, k)) continue;
         if (k === 'ghost' && !drawing.some(e => (e.ghostSamples !== 0 && !e.ghostLostDetail) || anomalyHits(e, fam).length)) continue;
-        counts[k].push(round1(sumOf(k === 'clip' ? clips : drawing, e => firings(e, fam))));
+        const eligible = k === 'clip' || geometry[k] ? drawing.filter(e => settledAlert(e, k)) : drawing;
+        const extra = still.filter(e => settledAlert(e, k));
+        counts[k].push(round1(sumOf(eligible, e => firings(e, fam)) + sumOf(extra, e => firings(e, fam))));
       }
     }
     const families = {};
@@ -1349,6 +1393,36 @@ function ghostRedOf(config, devKey) {
   const t = (config?.devices ?? []).find((d) => d.key === devKey)?.ghostTarget;
   if (Array.isArray(t) && t.length >= 2 && Number.isFinite(t[1])) return t[1];
   return devKey === 'm5' ? 2 : 20;
+}
+
+// Omitted records have no known kind. They limit what we can rule out,
+// but cannot establish that a particular detector fired.
+function missingEvidence(pool, fam, key) {
+  const gaps = [];
+  const lost = field => sumOf(pool, e => e[field] || 0);
+  if (fam.anom?.length && lost('anomaliesOmitted')) gaps.push(plural(lost('anomaliesOmitted'), 'alert') + ' omitted');
+  if (fam.pops?.length && lost('popsOmitted')) gaps.push(plural(lost('popsOmitted'), 'pop') + ' omitted');
+  if (['blank', 'blur', 'pops', 'switch', 'any'].includes(key) && lost('droppedComparisons')) {
+    gaps.push(plural(lost('droppedComparisons'), 'GPU comparison') + ' lost');
+  }
+  return gaps.length ? '. Incomplete recording with ' + gaps.join(', ') : '';
+}
+
+// Blank readings are spatial probes, not displayed frames. A single
+// reading can seal a view change below the consecutive-probe threshold.
+// Only a real alert can earn full credit, including a partial-blank alert
+// for one region of a picture whose overall luma still varies.
+function blankReadings(pool, ctx) {
+  if (!ctx.symptoms.includes('blank')) return null;
+  const measured = pool.filter(e => visibleReading(e) && e.blankFramesMode === 'window-delta' &&
+    (!ctx.actHint || matchesAction(e, ctx)));
+  if (!measured.length) return null;
+  const blanks = sumOf(measured, e => e.blankFrames);
+  const total = measured.every(e => e.blankProbes != null) ? sumOf(measured, e => e.blankProbes) : null;
+  if (total === 0) return { caught: 'no', text: 'no blank-picture probes were taken' };
+  if (total === null && !blanks) return null;
+  const text = plural(blanks, 'blank reading') + (total === null ? '' : ' in ' + plural(total, 'probe'));
+  return { caught: blanks ? 'partly' : 'no', text: text + ' without a confirmed blank-picture alert' };
 }
 
 // One family against the note: {caught, text}. yes: it fired more than the device's 75th percentile in a window of the
@@ -1409,7 +1483,11 @@ function visualCheck(key, pool, ctx) {
     }
     else { caught = 'partly'; text = `${fired}: ${fmtNum(n)}, ${name}'s usual rate (75th percentile ${fmtNum(p75)})${anyway}`; }
   } else {
-    text = `no ${fam.noun} fired in the ${W} minutes around the note${known ? ` (one fires in ${pct(base.share)} of ${W}-minute windows on ${name})` : ''}`;
+    const missing = missingEvidence(key === 'clip' ? ctx.devEps : pool, fam, key);
+    const probes = key === 'blank' && blankReadings(pool, ctx);
+    if (probes) return { caught: probes.caught, text: probes.text + missing };
+    text = missing ? `no matching ${fam.noun} in the retained details${missing}`
+      : `no ${fam.noun} fired in the ${W} minutes around the note${known ? ` (one fires in ${pct(base.share)} of ${W}-minute windows on ${name})` : ''}`;
   }
   if (key === 'surfaceAlias' && n > 0) {
     return { caught: 'partly', text: text + '. Repeated teeth on a moving outline indicate aliasing risk. The image needs review.' };
@@ -1470,10 +1548,10 @@ function jerkCheck(pool, ctx) {
 function judge(c, ctx) {
   const { devEps, name, config } = ctx;
   const there = devEps.filter(active);
-  // A settled clip can be recorded with no draw. Its timing, grades
+  // A settled check can be recorded with no draw. Its timing, grades
   // and other anomalies cannot answer for a different gesture.
-  const pool = there.length || c.clip ? there : devEps;
-  const unattended = there.length || ctx.tentative || c.clip ? '' : `no episode he was there for on ${name} then, so on its ${plural(devEps.length, 'episode')} all the same: `;
+  const pool = there.length || c.settled.length ? there : devEps;
+  const unattended = there.length || ctx.tentative || c.settled.length ? '' : `no episode he was there for on ${name} then, so on its ${plural(devEps.length, 'episode')} all the same: `;
   const span0 = Math.min(...devEps.map((e) => span(e, config)[0]));
   const span1 = Math.max(...devEps.map((e) => e.ts));
   const views = [...new Set(devEps.map(viewOf).filter(Boolean))].slice(0, 2).join('; ');
@@ -1497,7 +1575,7 @@ function judge(c, ctx) {
     if (jerk) checks.push(jerkCheck(pool, ctx2));
     const { fams, blind } = visualFamiliesOf(c.symptoms, c.category === 'visual');
     for (const f of fams) {
-      const sample = f === 'clip' ? ctx.clipEps : pool;
+      const sample = ctx.readings[f] ?? pool;
       checks.push(visualCheck(f, sample, ctx2));
     }
     for (const w of blind) checks.push(w === UNWATCHED.drift && c.panSource
@@ -1618,9 +1696,10 @@ function sphericalTriple(sig) {
 function namedViewEpisodes(episodes, c) {
   const { sig, print, chart } = c.viewParts;
   const pointer = ['pointer', 'drag', 'wheel'].includes(c.actHint);
-  if (c.clip) {
+  if (c.settled.length) {
     const required = Object.values(c.viewParts).filter(Boolean).length;
-    episodes = episodes.filter(e => viewMatch(e, c.viewParts) === required && (active(e) || matchingClips(e, c.clip)));
+    episodes = episodes.filter(e => viewMatch(e, c.viewParts) === required &&
+      (active(e) || c.settled.some(key => settledFor(e, c, key))));
   }
   if (c.panSource || pointer) {
     const required = Object.values(c.viewParts).filter(Boolean).length;
@@ -1657,7 +1736,7 @@ function pickDevice(byDev, t, c) {
   const order = byRank(t, c);
   let best = null;
   for (const [k, list] of byDev) {
-    const there = list.filter(e => active(e) || (c.clip && matchingClips(e, c.clip)));
+    const there = list.filter(e => active(e) || c.settled.some(key => settledFor(e, c, key)));
     const pool = there.length ? there : list;
     const cand = { k, there: there.length > 0, match: Math.max(0, ...pool.map((e) => viewMatch(e, c.viewParts))), top: [...pool].sort(order)[0] };
     if (!best || (cand.there !== best.there ? cand.there : cand.match !== best.match ? cand.match > best.match : order(cand.top, best.top) < 0)) best = cand;
@@ -1806,6 +1885,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
   }
   for (const n of selectPageNotes(notes, eps, config)) {
     const c = classify(n.text);
+    c.settled = visualFamiliesOf(c.symptoms, false).fams.filter(k =>
+      geometry[k] || (k === 'clip' && c.clip) || (k === 'blank' && c.symptoms.includes('blank')));
     const [a, b] = noteWindow(n, config);
     const problem = c.category === 'jerk' || c.category === 'visual';
     const correction = problem && c.viewParts.chart && corrections.get(n);
@@ -1864,11 +1945,22 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
         continue;
       }
     }
-    if (c.symptoms.includes('faceting')) {
+    if (c.settled.some(k => geometry[k])) {
       // Choosing a nearby Pattern tab on the same surface would report
       // the sharpness of the wrong image, even on a different device.
+      // In "O star-style" a repeated star can be lost to dictation.
+      // Keep the spoken hint. Use a recording only if the signature
+      // differs by that repeat alone and the actual Cut is unambiguous.
+      const heard = sigKey(c.viewParts.sig);
+      if (c.settled.includes('cutBand') && heard.endsWith('*') && /\bstar[- ]style\b/i.test(n.text)
+          && !pool.some(e => sigKey(e.sig) === heard && surfaceView(e, 'cutBand'))) {
+        const cuts = pool.filter(e => active(e) && e.act === 'cut' && surfaceView(e, 'cutBand') &&
+          (!c.deviceHints.length || c.deviceHints.includes(e.devKey)));
+        if (cuts.length === 1 && sigKey(cuts[0].sig) === heard + '*') c.viewParts.sig = cuts[0].sig;
+      }
       const { sig } = c.viewParts;
-      pool = pool.filter(e => active(e) && ['surface', 'unfold'].includes(e.mode) && (!sig || sigKey(e.sig) === sigKey(sig)));
+      pool = pool.filter(e => (!sig || sigKey(e.sig) === sigKey(sig)) &&
+        c.settled.some(k => geometry[k] && (active(e) ? surfaceView(e, k) : settledFor(e, c, k))));
       if (!pool.length) {
         out.push(withBlock(unseen(`no attended recording of ${c.viewHint || 'the shape'} in Surface or Unfold`)));
         continue;
@@ -1926,13 +2018,16 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // When the words allow several gestures, a warning in another one
     // cannot answer for this one. The closest gesture is context only.
     let evidence = tentative || pointer ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
-    let clipEps = [];
-    if (c.clip) {
-      // A settled layout reading can have its own episode. Do not use
-      // that episode's other detectors to judge the moving picture.
-      const session = onView.filter(e => e.sess === best.sess);
-      clipEps = session.map(e => clipReading(e, c.clip)).filter(Boolean);
-      evidence = evidence.filter(e => e.sess === best.sess && (active(e) || e === best));
+    const readings = {};
+    if (c.settled.length) {
+      // Delayed observations belong to this same page session only.
+      const sameSession = e => e === best || (best.sess && e.sess === best.sess && e.decomposing === best.decomposing);
+      const session = onView.filter(sameSession);
+      evidence = evidence.filter(e => sameSession(e) && (active(e) || e === best));
+      for (const key of c.settled) {
+        if (key === 'clip') readings.clip = session.map(e => clipReading(e, c.clip)).filter(Boolean);
+        else readings[key] = [...evidence.filter(active), ...session.filter(e => settledFor(e, c, key))];
+      }
     }
     // Replay the largest matching alert, even on a mixed input, only
     // after fixing the browser, page, view, build and attendance.
@@ -1943,7 +2038,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const name = devName(dev, best, config);
     const devKey = dev.startsWith('other:') ? 'other' : dev;
     const judged = pointer && primary && ['drag', 'wheel'].includes(best.act) ? { ...c, actHint: best.act } : c;
-    const verdict0 = judge(judged, { ...ctx0, devEps: evidence, clipEps, dev, devKey, name, t: n.ts, tentative: !!tentative });
+    const verdict0 = judge(judged, { ...ctx0, devEps: evidence, readings, dev, devKey, name, t: n.ts, tentative: !!tentative });
     if ((pointer || c.actHint === 'drag') && best.act === 'drag') {
       verdict0.why += best.dragInputs?.length
         ? '. The browser labelled this drag ' + best.dragInputs.join(' or ') + '.'
@@ -1962,7 +2057,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...base, devKey, view: viewOf(best) || c.viewHint,
       viewParts: { sig: best.sig || null, print: best.print || null, chart: best.chart || null }, url: best.url || null,
       build: best.build || null, buildLag: buildLagOf(best.build, opts.builds), episodes: devEps.map((e) => e.id),
-      ...(problem ? { episodeId: best.id, evidenceEpisodes: [...new Set([...evidence, ...clipEps].map(e => e.id))], browser: engine || null } : {}),
+      ...(problem ? { episodeId: best.id, evidenceEpisodes: [...new Set([...evidence, ...Object.values(readings).flat()].map(e => e.id))], browser: engine || null } : {}),
       ...(problem && best.inferred === true ? { inferred: true } : {}),
       ...(problem && best.loadContext ? { loadContext: best.loadContext } : {}),
       caught: verdict.caught, why: best.inferred ? `Mac inferred from the active Safari session and his words. ${verdict.why}` : verdict.why,

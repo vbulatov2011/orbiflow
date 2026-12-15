@@ -3,7 +3,7 @@
 import { clampVal, computePerceptualGhosting, analyzePixelGrid } from './fidelity-math.js';
 import { usesScrollLayout } from './motifs.js';
 import { createFidelityGL } from './fidelity-gl.js';
-import { appendSample } from './visual-samples.js';
+import { appendSample, sampleKey } from './visual-samples.js';
 
 export { FIDELITY_SHADERS, computePerceptualGhosting, analyzePixelGrid, computeCameraFidelityMotion } from './fidelity-math.js';
 
@@ -151,7 +151,7 @@ export function createFidelityTracker({
     if (!k) return null;
     const t = Number.isFinite(detail.t) ? detail.t : nowFn();
     const cooldown = Number.isFinite(detail.cooldownMs) ? detail.cooldownMs : ANOMALY_COOLDOWN_MS;
-    const key = k === 'viewport-clip' ? [k, detail.pane, detail.edge].join('/') : k;
+    const key = sampleKey(detail, k);
     const prevAt = lastAnomalyAt.get(key);
     if (prevAt !== undefined && Math.abs(t - prevAt) < cooldown) return null;
     lastAnomalyAt.set(key, t);
@@ -1131,6 +1131,10 @@ export function createFidelityTracker({
   function resetMetrics() {
     canvasGeneration++;
     glPipe.onSuppress(++suppressEpoch);
+    // A different chart, print, pane or model has its own settled checks.
+    // A recent alert on the old view cannot suppress the first one here.
+    lastAnomalyAt.clear();
+    blankStreak = whiteSwathStreak = seamStreak = 0;
     reportWorstPpt = null;
     ppt = pptEma = worstPpt = curWorstPpt = simPpt = empiricalBlurGrade = null;
     grade = 'sharp'; hadValidPpt = hadValidFrame = false;

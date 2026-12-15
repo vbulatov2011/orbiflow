@@ -1,12 +1,13 @@
 // Use the same identity in the live ring and in the smaller report sample.
 // Separate gestures and separate clipped edges can answer different notes.
-export function sampleKey(e) {
-  switch (e.kind) {
-    case 'viewport-clip': return [e.kind, e.pane, e.edge].join('/');
-    case 'pan-drift': return e.kind + '/' + e.source;
+export function sampleKey(e, kind = e.kind) {
+  switch (kind) {
+    case 'viewport-clip': return [kind, e.pane, e.edge].join('/');
+    case 'pan-drift': return kind + '/' + e.source;
+    case 'visual-stall':
     case 'cadence-jerk-pop':
-    case 'motion-cadence-jerk': return e.kind + '/' + e.mode;
-    default: return e.kind;
+    case 'motion-cadence-jerk': return kind + '/' + e.mode;
+    default: return kind;
   }
 }
 

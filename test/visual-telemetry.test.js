@@ -81,6 +81,39 @@ test('rare panes, edges and motion sources survive both sampling limits independ
   logger.close();
 });
 
+test('cooldowns and bounded samples distinguish successive motion modes and input devices', () => {
+  const { tracker, logger, tick } = visit();
+  try {
+    const cases = [['visual-stall', 'mode', 'play', 'coast'], ['pan-drift', 'source', 'wheel', 'drag'],
+      ['motion-cadence-jerk', 'mode', 'slide', 'turn']];
+    for (const [kind, field, a, b] of cases) {
+      for (const value of [a, b, a]) tracker.recordAnomaly(kind, { t: tick(10), [field]: value });
+    }
+    for (let i = 0; i < 50; i++) tracker.recordAnomaly('moderate-ghosting', { t: tick(10), cooldownMs: 0 });
+    const ep = throughCollector(logger.flush('burst'), true);
+    assert.equal(ep.anomalyCount, 56);
+    for (const [kind, field, a, b] of cases) {
+      assert.deepEqual(ep.anomalies.filter(e => e.kind === kind).map(e => e[field]), [a, b]);
+    }
+  } finally { logger.close(); }
+});
+
+test('a settled alert on a previous view cannot suppress the next view or repeat within the same view', () => {
+  const { tracker, logger, tick, change } = visit();
+  try {
+    const kinds = ['cut-band-jagged', 'surface-faceting', 'disc-rim-gap', 'viewport-clip', 'surface-alias-risk'];
+    const measure = () => kinds.forEach(kind => tracker.recordAnomaly(kind, { t: tick(5), cooldownMs: 2000 }));
+    measure();
+    change();
+    tracker.resetMetrics();
+    measure();
+    measure();
+    const ep = throughCollector(logger.flush('burst'));
+    assert.equal(ep.chart, 'uhp');
+    assert.deepEqual(ep.anomalies.map(e => e.kind), kinds);
+  } finally { logger.close(); }
+});
+
 test('a single blank sample survives a zero-frame switch or hide without confirming a blank screen', () => {
   for (const reason of ['hidden', 'pagehide', 'chart']) {
     const { tracker, logger, tick, change, sent } = visit();

@@ -1380,7 +1380,7 @@ function viewCandidate(dev, kind, summary, config, S) {
     kind, devKey: dev.key, view: n.view ?? null, url: noteUrl(n, summary),
     title: `${short} is ${word}: the jerk you noticed at ${at}${n.view ? ` in ${displayView(n.view)}` : ''}`,
     evidence: [noteLine(n, summary, config), noteWhyLine(n), verdictLine(summary, dev.key, label)].filter(Boolean),
-    noteIds: [n.id], episodes: [...(n.episodes ?? [])], build: n.build ?? null,
+    noteIds: [n.id], episodes: [...(n.evidenceEpisodes ?? n.episodes ?? [])], build: n.build ?? null,
   };
 }
 

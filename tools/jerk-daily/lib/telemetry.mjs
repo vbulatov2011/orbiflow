@@ -500,7 +500,43 @@ function detectorFields(raw) {
     if (Number.isSafeInteger(ghost[k]) && ghost[k] >= 0) out[k] = ghost[k];
   }
   if (typeof ghost.ghostLostDetail === 'boolean') out.ghostLostDetail = ghost.ghostLostDetail;
+  if (raw.decomposing === true) out.decomposing = true;
+  visualCoverage(raw, out);
   return out;
+}
+
+// These are spatial probes, independent of the number of frames drawn.
+// Older builds sent a lifetime total or used blankProbes as an alias.
+function visualCoverage(raw, out) {
+  const count = v => Number.isSafeInteger(v) && v >= 0 && v <= 100_000_000;
+  const diag = raw.diagnostics;
+  const version = diag?.metricVersion ?? diag?.telemetryVersion ?? raw.metricVersion ?? raw.telemetryVersion;
+  const mode = raw.blankFramesMode ?? diag?.blankFramesMode;
+  const blanks = raw.blankFrames ?? raw.fidelity?.blankFrames;
+  const probes = raw.blankProbes ?? raw.fidelity?.blankProbes;
+  const delta = mode === 'delta' || mode === 'window-delta' || (!mode && count(version) && version >= 2);
+  if (delta && count(blanks) && (probes == null || (count(probes) && probes >= blanks))) {
+    out.blankFramesMode = 'window-delta';
+    out.blankFrames = blanks;
+    if (probes != null) out.blankProbes = probes;
+  }
+  const dropped = raw.droppedComparisons ?? raw.fidelity?.droppedComparisons;
+  if (count(dropped) && dropped) out.droppedComparisons = dropped;
+
+  // A report can lose examples both before and during transport. Compare
+  // totals with the original lists, before deduplicating by detector kind.
+  const trim = diag?.transportTrim ?? raw.transportTrim;
+  const keys = ['originalBytes', 'traceDropped', 'swipesDropped', 'anomaliesDropped', 'popsDropped', 'skipsDropped'];
+  if (trim?.v === 1 && ['request', 'outbox'].includes(trim.reason) && trim.originalBytes > 0 &&
+      keys.every(k => count(trim[k]))) {
+    out.transportTrim = { v: 1, reason: trim.reason, ...Object.fromEntries(keys.map(k => [k, trim[k]])) };
+  }
+  for (const [name, total, rows] of [['anomalies', raw.anomalyCount, raw.anomalies], ['pops', raw.pops, raw.popEvents]]) {
+    const key = name + 'Omitted';
+    const lost = Array.isArray(rows) && count(total) ? total - rows.length : count(raw[key]) ? raw[key] : 0;
+    const omitted = Math.max(lost, out.transportTrim?.[name + 'Dropped'] || 0);
+    if (omitted > 0) out[key] = omitted;
+  }
 }
 
 // Discard coordinates and pointer ids. A click also has a drag trace, so

@@ -233,6 +233,7 @@
     "src/viewport-fidelity.js": "meters",
     "src/views-note.js": "ui",
     "src/viscosity.js": "fluid",
+    "src/visual-samples.js": "meters",
     "src/vsync.js": "meters",
     "src/waves-gl.js": "ripples",
     "src/waves.js": "ripples",

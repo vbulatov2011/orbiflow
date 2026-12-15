@@ -295,6 +295,15 @@ test('a blocky handle is surface geometry, independent of the raster sharpness o
   assert.deepEqual(classify('The picture is blocky.').symptoms, ['pixelated']);
   assert.ok(classify('A faceted shape in 3D.').symptoms.includes('faceting'));
   assert.ok(!classify('The handle is not blocky.').symptoms.includes('faceting'));
+  for (const prep of ['on', 'for', 'of', 'in']) {
+    assert.ok(classify('The handle ' + prep + ' OX looks quite blocky.').symptoms.includes('faceting'));
+    assert.ok(!classify('The handle ' + prep + ' OX is not blocky.').symptoms.includes('faceting'));
+  }
+  assert.ok(classify('The handles on O star star are faceted.').symptoms.includes('faceting'));
+  for (const text of ['The handle on OX and the picture is blocky.', 'The handle on the picture is blocky.',
+    'The handle on OX is small. The picture is blocky.']) {
+    assert.deepEqual(classify(text).symptoms, ['pixelated'], text);
+  }
   assert.equal(classify('An ox in the field.').viewHint, null);
   assert.equal(classify('The handle on o×.').viewHint, 'o×');
   assert.equal(join(handle, [surface, { ...wrong[1], devKey: 'ipad' }]).episodeId, surface.id);
@@ -323,6 +332,19 @@ test('cut edges, feature names and moving surfaces require their own evidence', 
   assert.match(partial.why, /aliasing risk/);
   assert.equal(joinAt('The letters are jagged.', [cut]).caught, 'no');
   assert.equal(joinAt('There is moiré on a flat pattern.', [risk]).caught, 'no');
+});
+
+test('a garbled repeated star requires the actual cut, never an unrelated signature or a choice between cuts', () => {
+  const words = 'I just did a cut of the O star-style on my computer. The yellow band marking the cut is jagged.';
+  const cut = ep(52, { primaryAction: 'cut', mode: 'surface', sig: 'o**' });
+  const joined = join(words, [cut]);
+  assert.equal(joined.hints.view, 'o∗');
+  assert.equal(joined.episodeId, 52);
+  assert.equal(joined.viewParts.sig, 'o**');
+  for (const rows of [[{ ...cut, sig: 'o*3' }], [{ ...cut, act: 'slide' }], [cut, { ...cut, id: 53, sig: 'o*2' }]]) {
+    assert.equal(join(words, rows).episodeId, undefined);
+  }
+  assert.equal(join(words, [cut, { ...cut, id: 54, sig: 'o*' }]).episodeId, 54);
 });
 
 // Distinct charts in one window, only the superseded chart, no correction,
@@ -501,6 +523,106 @@ test('settled clips are layout evidence only, even beside slow motion and other 
   const attended = { ...alert, focused: false, framed: true };
   assert.equal(report([attended]).caught, 'partly');
   assert.equal(report([{ ...wheel, min1sFps: 42 }, alert]).caught, 'yes');
+});
+
+// Both mesh detectors can report on a timer after motion stops. Cover
+// Surface and split views, each alone and after a separate drawing episode.
+test('settled mesh alerts stay with their own session, surface, and detector', () => {
+  const base = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  const cases = [
+    ['faceting', 'surface-faceting', 'The blocky handle on OX.', 'surface-turn'],
+    ['faceting', 'surface-faceting', 'The handle on OX is blocky.', 'surface-turn'],
+    ['cutBand', 'cut-band-jagged', 'The yellow band marking the cut is a little jagged on one side.', 'cut'],
+  ];
+  for (const [key, kind, words, primaryAction] of cases) {
+    const view = { sess: 'same-window', mode: 'surface', sig: 'o×' };
+    const moving = ep(1, { ...view, primaryAction, ts: ts - 5000 });
+    const alert = ep(2, { ...view, frames: 0, primaryAction: 'view', anomalies: [{kind, source: 'surface'}],
+      fidGrade: 'blurry', skips: 4, stallCount: 4 });
+    const report = list => join(words, list, { visualBaselines: base });
+    const withDraw = report([moving, alert]);
+    assert.equal(withDraw.caught, 'yes', withDraw.why);
+    assert.equal(withDraw.episodeId, moving.id);
+    assert.deepEqual(withDraw.evidenceEpisodes, [1, 2]);
+    assert.equal(report([alert]).caught, 'yes');
+    assert.equal(report([{ ...alert, focused: false, framed: true }]).caught, 'yes');
+    assert.equal(report([{ ...alert, mode: 'pattern', decomposing: true }]).caught, 'yes');
+    assert.equal(report([{ ...alert, mode: 'pattern' }]).caught, 'no-telemetry');
+    assert.equal(join(words + ' The picture is also blurry.', [moving, alert],
+      { visualBaselines: base }).caught, 'partly');
+    const history = visualBaselines([alert], cfg)[alert.devKey];
+    assert.equal(history.families[key].p75, 1);
+    assert.equal(history.families.any.n, 0);
+    assert.equal(history.bar.n, 0);
+    for (const change of [{ hidden: true }, { sleep: true }, { focused: false }, { attended: false },
+      { reason: 'hidden' }, { reason: 'pagehide' }, { reason: 'idle-sleep' }]) {
+      assert.equal(report([{ ...alert, ...change }]).caught, 'no-telemetry', JSON.stringify(change));
+    }
+    for (const change of [{ sess: 'other-window' }, { sess: '' }, { chart: 'uhp' }, { sig: 'o' },
+      { print: 'clocks' }, { pageKey: 'other' }, { browser: 'Safari' }, { build: 'fedcba1' },
+      { anom: [cases.find(c => c[0] !== key)[1]] }]) {
+      const result = report([moving, { ...alert, ...change }]);
+      assert.equal(result.caught, 'no', JSON.stringify(change));
+      assert.deepEqual(result.evidenceEpisodes, [1]);
+    }
+  }
+});
+
+// Probe totals, confirmed region alerts and GPU comparisons answer
+// different questions. No clock, pop or sharpness grade is inferred.
+test('window blank probes are weak evidence only for the matching blank complaint', () => {
+  const base = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  const words = 'There is a black screen.';
+  const report = (list, text = words) => join(text, list, { visualBaselines: base });
+  const seen = ep(1, { metricVersion: 2, blankFrames: 1, fidelity: { blankProbes: 7 }, sess: 'same-window' });
+  assert.equal(report([seen]).caught, 'partly');
+  assert.match(report([seen]).why, /1 blank reading in 7 probes/);
+  assert.equal(visualBaselines([seen], cfg).m5.families.blank.p75, 0);
+  assert.equal(report([seen], 'The picture pops.').caught, 'no');
+  assert.equal(report([seen], 'The scrolls keep appearing and disappearing.').caught, 'no');
+  assert.equal(report([seen], 'During Play there is a black screen.').caught, 'no');
+  assert.equal(report([seen], 'There is a black screen in the half plane.').caught, 'no-telemetry');
+  assert.equal(report([seen], 'The black screen is not registered by the meter.').caught, 'no');
+  const still = ep(2, { frames: 0, primaryAction: 'view', reason: 'chart', sess: 'same-window',
+    blankFrames: 1, blankProbes: 1, blankFramesMode: 'window-delta' });
+  const clear = { ...seen, blankFrames: 0 };
+  assert.equal(report([still]).caught, 'partly');
+  assert.deepEqual(report([clear, still]).evidenceEpisodes, [1, 2]);
+  assert.match(report([clear, still]).why, /1 blank reading in 8 probes/);
+  assert.match(report([clear]).why, /0 blank readings in 7 probes/);
+  assert.match(report([{ ...clear, blankProbes: 0 }]).why, /no blank-picture probes/);
+  for (const change of [{ reason: 'hidden' }, { hidden: true }, { reason: 'pagehide' },
+    { attended: false }, { sess: 'other-window' }, { mode: 'surface' }, { chart: 'uhp' }]) {
+    assert.equal(report([clear, { ...still, ...change }]).caught, 'no', JSON.stringify(change));
+  }
+  for (const raw of [{ blankFrames: 6 }, { blankProbes: 1 }, { blankFramesMode: 'cumulative', blankFrames: 4 },
+    { metricVersion: 2, blankFrames: 3, blankProbes: 1 }, { metricVersion: 2, blankFrames: 1, blankProbes: 0 }]) {
+    assert.equal(report([ep(3, raw)]).caught, 'no');
+  }
+  const region = report([{ ...clear, anom: ['partial-blank'] }]);
+  assert.equal(region.caught, 'yes');
+  assert.match(region.why, /partial-blank/);
+});
+
+test('missing GPU comparisons and sampled or trimmed alerts qualify an absence without inventing a hit', () => {
+  const trim = { v: 1, reason: 'request', originalBytes: 128000, anomaliesDropped: 2, popsDropped: 1,
+    traceDropped: 1, swipesDropped: 0, skipsDropped: 1 };
+  const partial = ep(1, { anomalies: [{ kind: 'test' }, { kind: 'test' }], anomalyCount: 5,
+    popEvents: [], pops: 1, diagnostics: { transportTrim: { ...trim, extra: 'discard' } },
+    fidelity: { droppedComparisons: 3 } });
+  assert.deepEqual(partial.transportTrim, trim);
+  assert.deepEqual(slim(partial, cfg).transportTrim, trim);
+  assert.equal(slim(partial, cfg).anomaliesOmitted, 3);
+  const note = join('There is a black screen.', [partial]);
+  assert.equal(note.caught, 'no');
+  assert.match(note.why, /3 alerts omitted, 1 pop omitted, 3 GPU comparisons lost/);
+  assert.doesNotMatch(note.why, /no blank-picture detector fired/);
+  const kept = join('There is a black screen.', [{ ...partial, anom: ['blank-screen'] }]);
+  assert.equal(kept.caught, 'partly');
+  assert.match(kept.why, /blank-screen/);
+  const inputOnly = ep(2, { transportTrim: { ...trim, anomaliesDropped: 0, popsDropped: 0 } });
+  assert.doesNotMatch(join('There is a black screen.', [inputOnly]).why, /omitted|incomplete/i);
+  assert.doesNotMatch(join('The handle is blocky.', [{ ...partial, mode: 'surface' }]).why, /GPU comparison|pop omitted/);
 });
 
 test('mixed motion keeps camera holds and cadence on the gesture that produced them', () => {

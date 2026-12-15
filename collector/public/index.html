@@ -2768,13 +2768,15 @@
       for (const [kind, count] of kinds) {
         const label = esc(VISUAL_LABELS.get(kind) || kind);
         const group = featured.length < 2 || VISUAL_LABELS.has(kind) || kind === state.anomalyKind ? featured : more;
-        group.push(`<button type="button" class="kind-link" data-anomaly-kind="${esc(kind)}" title="Show episodes with ${esc(kind)}" aria-label="Show episodes with ${label}, ${fmtNum(count)} event${count === 1 ? '' : 's'}">${fmtNum(count)} ${label}</button>`);
+        group.push(`<button type="button" class="kind-link" data-anomaly-kind="${esc(kind)}" title="Show episodes with ${esc(kind)}" aria-label="Show episodes with ${label}, ${fmtNum(count)} sample${count === 1 ? '' : 's'}">${fmtNum(count)} ${label}</button>`);
       }
       const extra = more.length
         ? `<details><summary>${more.length} more detector${more.length === 1 ? '' : 's'}</summary> ${more.join(' ')}</details>`
         : '';
       const coverage = `${state.anomalyKind ? 'All events in ' : ''}${fmtNum(anomOps)} episode${anomOps === 1 ? '' : 's'}`;
-      const blanks = blankFr ? ` · ${fmtNum(blankFr)} blank frame${blankFr === 1 ? '' : 's'}` : '';
+      const retained = kinds.reduce((sum, [, count]) => sum + num(count), 0);
+      const samples = retained < totalAnom ? ` · ${fmtNum(retained)} sample${retained === 1 ? '' : 's'} by detector` : '';
+      const blanks = blankFr ? ` · ${fmtNum(blankFr)} blank probe${blankFr === 1 ? '' : 's'}` : '';
       if (totalPops && totalAnom) $('kpi-pops-sub').append('Pops can also appear under anomalies.');
       const anomSev = blankFr > 0 ? 'crit' : totalAnom > 0 ? 'warn' : 'ok';
       $('kpi-anomalies').textContent = fmtNum(totalAnom);
@@ -2782,7 +2784,7 @@
       const legacyBlankNote = (legacyBlankRows > 0 || ambigBlankOps > 0)
         ? ` · <span title="Legacy v1 cumulative blank_frames rows excluded from delta totals">${fmtNum(legacyBlankRows)} v1 blank</span>`
         : '';
-      $('kpi-anomalies-sub').innerHTML = `<span>${coverage}${blanks}</span> ${featured.join(' ')} ${extra}${legacyBlankNote}`;
+      $('kpi-anomalies-sub').innerHTML = `<span>${coverage}${samples}${blanks}</span> ${featured.join(' ')} ${extra}${legacyBlankNote}`;
 
       const sw = state.swipesRes || {};
       const swTotal = num(sw.matchedSwipes ?? sw.totalSwipes ?? sw.total);

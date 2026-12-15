@@ -153,7 +153,7 @@ function makeMockStore() {
         { tRelMs: 3880, kind: 'pan-drift', severity: 'medium', source: 'wheel',
           driftPx: 5, dxPx: -3, dyPx: 4, samples: 4 },
       ],
-      anomalyCount: 18,
+      anomalyCount: 37,
       tierMin: 1,
       tierMax: 2,
       tierChanges: 1,
@@ -1207,8 +1207,9 @@ async function run() {
     const opsSubText = await page.textContent('#kpi-ops-sub');
     assert.ok(opsSubText.includes('2@60Hz') && opsSubText.includes('1@120Hz') && opsSubText.includes('1@other'), `KPI ops sub must show 60/120/other Hz split: ${opsSubText}`);
     assert.ok((await page.textContent('#kpi-ghost')).includes('0.78 (severe)'));
-    assert.equal(await page.textContent('#kpi-anomalies'), '19');
+    assert.equal(await page.textContent('#kpi-anomalies'), '38');
     const anomalySummary = await page.textContent('#kpi-anomalies-sub');
+    assert.match(anomalySummary, /19 samples by detector/);
     for (const label of ['1 Play freeze', '1 Faceted handle', '1 Surface aliasing risk', '1 Disc rim gap', '1 Pan drift', '1 Jagged cut band', '1 Label jump', '1 Clipped view', '1 Figure pop', '1 Zoom jerk']) {
       assert.ok(anomalySummary.includes(label), `Overview omits ${label}`);
     }

@@ -271,11 +271,31 @@ function textResponse(body, status = 200, contentType = 'text/plain; charset=utf
   });
 }
 
+// A page can close before the beacon is acknowledged. A second tab may
+// then retry that seal while the first POST is still being committed.
+// Evaluate both predicates inside the same D1 batch, before modifying the
+// corresponding row. The (device_id, ts) index bounds each lookup.
+const newSeal = seal => `(${seal} IS NULL OR NOT EXISTS (
+  SELECT 1 FROM episodes AS prior
+  WHERE prior.device_id = pending.device_id AND prior.ts = pending.ts
+    AND CASE WHEN json_valid(prior.diagnostics_json)
+        THEN json_extract(prior.diagnostics_json, '$.sealId') END = ${seal}
+))`;
+
 const UPSERT_DEVICE_SQL = `
   INSERT INTO devices (
     device_id, alias, auto_name, device_class, os, browser, gpu, vp, dpr,
     first_seen, last_seen, episode_count, total_skips, total_pops, last_ip
-  ) VALUES (?, NULL, ?, COALESCE(NULLIF(?, ''), 'desktop'), ?, ?, ?, ?, CASE WHEN ? > 0 THEN ? ELSE 1 END, ?, ?, ?, ?, ?, ?)
+  )
+  SELECT ?, NULL, ?, COALESCE(NULLIF(?, ''), 'desktop'), ?, ?, ?, ?, CASE WHEN ? > 0 THEN ? ELSE 1 END,
+    MIN(ts), MAX(ts), COUNT(*), SUM(skips), SUM(pops), ?
+  FROM (
+    SELECT ? AS device_id, json_extract(value, '$.ts') AS ts, json_extract(value, '$.seal') AS seal,
+           json_extract(value, '$.skips') AS skips, json_extract(value, '$.pops') AS pops
+    FROM json_each(?)
+  ) AS pending
+  WHERE ${newSeal('pending.seal')}
+  HAVING COUNT(*) > 0
   ON CONFLICT(device_id) DO UPDATE SET
     auto_name = CASE WHEN excluded.auto_name != '' THEN excluded.auto_name ELSE devices.auto_name END,
     device_class = CASE WHEN ? != '' THEN ? ELSE devices.device_class END,
@@ -292,8 +312,9 @@ const UPSERT_DEVICE_SQL = `
     last_ip = CASE WHEN excluded.last_ip != '' THEN excluded.last_ip ELSE devices.last_ip END
 `;
 
-const INSERT_EPISODE_SQL = `
-  INSERT INTO episodes (
+// Reuse the bound columns in the guard. There is no room for extra
+// parameters on this insert under D1's 100-value limit.
+const EPISODE_COLUMNS = `
     ts, received_at, episode_start_ts, duration_ms, session_id, device_id, device_name,
     host, origin, app, build_id, mark_face, pacer_div, draw_hz,
     reason, sig, kind, print, chart, mode, jets_look,
@@ -312,26 +333,11 @@ const INSERT_EPISODE_SQL = `
     ghost_max, ghost_grade, ghost_step_px, ghost_copies, mprt_blur_px, scroll_vel_px, shutter_covered_pct,
     img_sharpness, center_sharpness, edge_sharpness, center_blur_ratio, luma_mean, luma_std, flat_frac, white_frac, black_frac, seam_score, blank_frames,
     view_switch_ms, anomaly_count, anomalies_json
-  ) VALUES (
-    ?, ?, ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?, ?, ?,
-    ?, ?, ?, ?,
-    ?, ?, ?, ?, ?, ?, ?, ?, ?,
-    ?, ?, ?, ?,
-    ?, ?, ?, ?,
-    ?, ?, ?, ?,
-    ?, ?, ?,
-    ?, ?, ?, ?,
-    ?, ?, ?, ?,
-    ?, ?, ?, ?,
-    ?, ?, ?, ?, ?, ?, ?,
-    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-    ?, ?, ?
-  )
+`.trim().split(/,\s*/);
+const INSERT_EPISODE_SQL = `
+  INSERT INTO episodes (${EPISODE_COLUMNS.join(', ')})
+  WITH pending (${EPISODE_COLUMNS.join(', ')}) AS (VALUES (${EPISODE_COLUMNS.map(() => '?').join(', ')}))
+  SELECT * FROM pending WHERE ${newSeal("json_extract(pending.diagnostics_json, '$.sealId')")}
 `;
 
 function buildDeviceMap(deviceRows) {
@@ -637,18 +643,6 @@ async function handleIngest(
         deduplicated++;
         continue;
       }
-      let existsInDb = false;
-      try {
-        const hit = await db.prepare(
-          `SELECT id FROM episodes WHERE device_id = ? AND ts = ?
-           AND CASE WHEN json_valid(diagnostics_json) THEN json_extract(diagnostics_json, '$.sealId') END = ? LIMIT 1`
-        ).bind(ep.device_id, ep.ts, ep.seal_id).first();
-        existsInDb = Boolean(hit && hit.id);
-      } catch { existsInDb = false; }
-      if (existsInDb) {
-        deduplicated++;
-        continue;
-      }
       seenSealIds.add(sealKey);
     }
     if (
@@ -698,14 +692,13 @@ async function handleIngest(
 
   // Coalesce device upserts per unique device_id within a batch (1 write per device, not N).
   const devBatches = new Map();
-  for (const { device } of acceptedItems) {
+  for (const { device, episode } of acceptedItems) {
+    const contribution = { ts: episode.ts, seal: episode.seal_id || null, skips: device.skips, pops: device.pops };
     const prev = devBatches.get(device.device_id);
     if (!prev) {
       devBatches.set(device.device_id, {
         ...device,
-        first_seen: device.ts,
-        last_seen: device.ts,
-        count: 1,
+        contributions: [contribution],
       });
     } else {
       if (device.auto_name) prev.auto_name = device.auto_name;
@@ -716,11 +709,7 @@ async function handleIngest(
       if (device.vp) prev.vp = device.vp;
       if (device.dpr > 0) prev.dpr = device.dpr;
       if (device.last_ip) prev.last_ip = device.last_ip;
-      if (device.ts < prev.first_seen) prev.first_seen = device.ts;
-      if (device.ts > prev.last_seen) prev.last_seen = device.ts;
-      prev.count += 1;
-      prev.skips += device.skips;
-      prev.pops += device.pops;
+      prev.contributions.push(contribution);
     }
   }
 
@@ -737,12 +726,9 @@ async function handleIngest(
         d.vp,
         d.dpr,
         d.dpr,
-        d.first_seen,
-        d.last_seen,
-        d.count,
-        d.skips,
-        d.pops,
         d.last_ip || '',
+        d.device_id,
+        JSON.stringify(d.contributions),
         d.device_class,
         d.device_class,
         d.dpr,
@@ -866,15 +852,14 @@ async function handleIngest(
   }
 
   const ids = [];
-  for (let i = epStartIdx; i < results.length; i++) {
-    const id = Number(results[i]?.meta?.last_row_id || 0);
-    if (id > 0) ids.push(id);
-  }
-
   const swipeStmts = [];
   for (let idx = 0; idx < acceptedItems.length; idx++) {
-    const epId = Number(results[epStartIdx + idx]?.meta?.last_row_id || 0);
+    // SQLite can return the previous insert's rowid after a skipped insert.
+    const meta = results[epStartIdx + idx]?.meta;
+    if (meta?.changes === 0) { deduplicated++; continue; }
+    const epId = Number(meta?.last_row_id || 0);
     if (epId <= 0) continue;
+    ids.push(epId);
     const swipes = acceptedItems[idx]?.swipes || [];
     for (const s of swipes) {
       swipeStmts.push(
