@@ -116,13 +116,15 @@ export function mentionsPage(text) {
   return readings(text).some((r) => WORDS_OF_THE_PAGE.test(r));
 }
 
-/** Is the clip addressed to another project of his by name ("Request for gyroscope", "Feedback for spacesheep")? */
+/** Is the clip addressed to another project of his by name ("Request for gyroscope", "Question for gyroscope", "Feedback
+ * for spacesheep")? His "Question for Gyroscope: how does a Conway zip proof match up with this funnel?" (Mon 14 Dec
+ * 2026, 17:45) asked his assistant, not the page, and was listed to be read by hand. */
 export function forAnotherProject(text) {
   return readings(text).some((r) => {
     const s = r.replace(/^(?:\[[^\]|]*\]\s*)+/, '');
     const after = openingCue(s);
     if (after !== null) return OTHER_PROJECT.test(after);
-    const m = /^(?:[\s,.:;!-]*[a-z']+[\s,.:;!-]+){0,3}?requests?\b[\s,.:;!-]*/i.exec(s);
+    const m = /^(?:[\s,.:;!-]*[a-z']+[\s,.:;!-]+){0,3}?(?:requests?|questions?)\b[\s,.:;!-]*/i.exec(s);
     return Boolean(m && OTHER_PROJECT.test(s.slice(m[0].length)));
   });
 }

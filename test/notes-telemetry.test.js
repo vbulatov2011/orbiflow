@@ -82,6 +82,8 @@ test('the opening cue is found after filler words only', () => {
   assert.equal(openingCue('I\'ll be back for dinner'), null);
   assert.ok(forAnotherProject('Feedback for the gyroscope report.'));
   assert.ok(forAnotherProject('A request for gyroscope correction.'));
+  assert.ok(forAnotherProject('Question for Gyroscope: how does a Conway zip proof match up with this funnel?'));
+  assert.ok(!forAnotherProject('Question for Orbiflow: why is the Unfold key grey?'));
   assert.ok(!forAnotherProject('Feedback for Orbiflow. The jets'));
 });
 
