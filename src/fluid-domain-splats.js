@@ -5,7 +5,7 @@
 import { I3, ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, fromDisc, dist, tidy } from './hyp.js';
 import { geometry, applyColorSwap } from './tree.js';
 import { permCode, untwistRgb } from './color-sym.js';
-import { PEIRCE_TILE, PEIRCE_PERIOD, sphereScaleAt } from './sphere-chart.js';
+import { wrapPeirceDelta, sphereScaleAt } from './sphere-chart.js';
 import { scaleAt as chartScaleAt } from './chart.js';
 import { computeBrushNormalization } from './fluid-quality.js';
 import { euclidScaleAt, EUCLID_RING_COPIES } from './euclid-chart.js';
@@ -336,10 +336,8 @@ function peircePanStep(nowPan, wasPan, maxPanD, travel) {
   let panBefore = wasPan ? wasPan.slice() : [0, 0];
   let bestTravel = travel;
   if (nowPan && wasPan) {
-    let dux = wasPan[0] - nowPan[0];
-    let duy = wasPan[1] - nowPan[1];
-    if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
-    if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+    const dux = wrapPeirceDelta(wasPan[0] - nowPan[0]);
+    const duy = wrapPeirceDelta(wasPan[1] - nowPan[1]);
     const panD = Math.hypot(dux, duy);
     if (maxPanD > 0 && panD > maxPanD) return null;
     panBefore = [nowPan[0] + dux, nowPan[1] + duy];

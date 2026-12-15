@@ -8,7 +8,7 @@ import {
   base, pressureBase, caches, warmShutterMapSide, simFaceRes, stepCadence, stepIters, dyeAdvection, velSyncSkip,
   dyeFaceRes, shutterMoments, shutterMapSide, directMoments, peirceTaps,
 } from './plan-fluid-sphere.js';
-import { sphereChartGeom, createPeirceLut, PEIRCE_TILE, PEIRCE_PERIOD } from './sphere-chart.js';
+import { sphereChartGeom, createPeirceLut, wrapPeirceDelta } from './sphere-chart.js';
 import { det3, toColMajor3, mul3 } from './gl-math.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
 import { softEnd, exposureWeights } from './exposure.js';
@@ -1571,9 +1571,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         travelPx = th * spScale * tentT;
         if (Gs.chartId === 2) {
           const bp = before.peircePan || [Gs.ox, Gs.oy];
-          let dux = bp[0] - Gs.ox, duy = bp[1] - Gs.oy;
-          if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
-          if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+          const dux = wrapPeirceDelta(bp[0] - Gs.ox), duy = wrapPeirceDelta(bp[1] - Gs.oy);
           peircePanDelta = Math.hypot(dux, duy) * Gs.S * tentT;
           peirceTravelPx = travelPx + peircePanDelta;
         }
@@ -1709,9 +1707,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       } else if (nTaps > 1 && before && before.view) {
         gl.uniformMatrix3fv(displayP.u.uPicToDomPrev, false, transposeToCol3(before.view));
         const bp = before.peircePan || [Gs.ox, Gs.oy];
-        let dux = bp[0] - Gs.ox, duy = bp[1] - Gs.oy;
-        if (dux > PEIRCE_TILE) dux -= PEIRCE_PERIOD; else if (dux < -PEIRCE_TILE) dux += PEIRCE_PERIOD;
-        if (duy > PEIRCE_TILE) duy -= PEIRCE_PERIOD; else if (duy < -PEIRCE_TILE) duy += PEIRCE_PERIOD;
+        const dux = wrapPeirceDelta(bp[0] - Gs.ox), duy = wrapPeirceDelta(bp[1] - Gs.oy);
         gl.uniform2f(displayP.u.uPeircePanPrev, Gs.ox + dux, Gs.oy + duy);
       } else {
         gl.uniform2f(displayP.u.uPeircePanPrev, Gs.ox, Gs.oy);
