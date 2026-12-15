@@ -9,6 +9,7 @@ export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, is
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
 import { slimPresentation } from './presentation.mjs';
 import { slimJetMotion } from './jet-motion.mjs';
+import { slimGeneratorMarks } from './generator-marks.mjs';
 import { panFields, countPan } from './pan-drift.mjs';
 import { drawingId, param, surfaceOf } from './surface-view.mjs';
 import { createHash } from 'node:crypto';
@@ -551,6 +552,8 @@ function detectorFields(raw) {
     if (Number.isSafeInteger(ghost[k]) && ghost[k] >= 0) out[k] = ghost[k];
   }
   if (typeof ghost.ghostLostDetail === 'boolean') out.ghostLostDetail = ghost.ghostLostDetail;
+  const marks = slimGeneratorMarks(raw.generatorMarks ?? ghost.generatorMarks, out);
+  if (marks) out.generatorMarks = marks;
   if (raw.decomposing === true) out.decomposing = true;
   visualCoverage(raw, out);
   return out;

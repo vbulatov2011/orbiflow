@@ -294,6 +294,11 @@ a gap. Jagged edges and gaps at rest remain unmeasured. A note about both a movi
 can therefore be at most `partly` caught.
 
 **v3: ghosts** (DESIGN-v3 §7). The ghost family is v2's, with no new kind; what changes is what counts as a firing.
+- A sampled fluid overlay can also supply `generatorMarks`. Among motion samples with generators enabled, the
+  painter reports draws and empty passes. The rest are unverified. Drawn marks can stay sharp over blur, share
+  the exposure, or appear with the shutter off. The reported ghost frames count only sharp overlays over blur
+  that crossed the existing threshold. These are draw commands. The display can still miss a frame. The note
+  shows evidence from its own closest episode without changing the verdict or filling in historical gaps.
 - An episode's ghost frames come from the page's mark ("N ghosts"), differenced within each session; any drop counts as
   a restart (`faceGhostCount`, `withGhosts`). Its rate is ghost frames per 1000 frames (`ghostPer1k`); an episode of
   fewer than `MIN_GHOST_FRAMES` (60) frames gives none.

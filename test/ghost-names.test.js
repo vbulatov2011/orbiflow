@@ -16,10 +16,12 @@ const NO_MARKS = { off: true, cones: 0, lines: 0, segs: 0, glides: 0, ideal: 0 }
 const MARKS = { off: false, cones: 12, lines: 4, segs: 0, glides: 0, ideal: 0 };
 
 /** Twelve moving frames of a print on the globe, smeared, with `names` and `marks` over it: what the meter says. */
-function stroke({ fluid, names, marks, sharpMarks = false }) {
+function stroke({ fluid, names, marks, sharpMarks = false, generatorDraw = sharpMarks ? 'sharp' : null, shutter = true }) {
   let view = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   const camAcc = createCameraAccumulator();
   const fstate = { didMove: true, zoomChanged: false, hadSlide: false, hadPhase: false, restSnap: false, fluidRunning: fluid, fluidShutNow: fluid, drewNonFluid2: !fluid, drewSurface3: false, fastCollar: false, inLodStill: false };
+  fstate.generatorDraw = generatorDraw;
+  fstate.fluidShutNow = fluid && shutter;
   const lod = { reduced: false, scale: 1, ppt: 1, source: 'full', renderPath: 'sphere-gl' };
   const pf = createPageFidelity({
     rootEl: { classList: { toggle() {}, add() {}, contains: () => false } }, fpsBtn: null, fpsCanvas: null,
@@ -52,6 +54,24 @@ function stroke({ fluid, names, marks, sharpMarks = false }) {
   const g = pf.fidelity.get();
   return { ...g.ghost, anomalies: g.anomalies.map((a) => a.kind) };
 }
+
+test('moving Jets distinguish sharp marks, empty draws, unverified overlays and the shutter being off', () => {
+  const opts = { fluid: true, names: true, marks: true };
+  const sharp = stroke({ ...opts, generatorDraw: 'sharp' });
+  assert.deepEqual(sharp.generatorMarks, { samples: 12, drawn: 12, empty: 0, sharp: 12, exposed: 0, ghostFrames: sharp.ghostFrames });
+  assert.ok(sharp.ghostFrames >= 8);
+  for (const generatorDraw of ['empty', 'exposed', null]) {
+    const g = stroke({ ...opts, generatorDraw });
+    const exposed = generatorDraw === 'exposed' ? 12 : 0;
+    assert.deepEqual(g.generatorMarks, { samples: 12, drawn: exposed, empty: generatorDraw === 'empty' ? 12 : 0, sharp: 0, exposed, ghostFrames: 0 });
+    assert.ok(!g.anomalies.includes('generator-ghosting'));
+    if (generatorDraw) assert.equal(g.ghostFrames, 0);
+  }
+  const off = stroke({ ...opts, generatorDraw: 'sharp', shutter: false });
+  assert.ok(off.ghostFrames > 0 && !off.anomalies.includes('generator-ghosting'));
+  assert.deepEqual(off.generatorMarks, { samples: 12, drawn: 12, empty: 0, sharp: 0, exposed: 0, ghostFrames: 0 });
+  assert.equal(stroke({ ...opts, marks: false, generatorDraw: 'sharp' }).generatorMarks, undefined);
+});
 
 test('the names of the corners ride sharp and are not counted as ghosts; the generators\' marks left sharp are', () => {
   for (const fluid of [false, true]) {

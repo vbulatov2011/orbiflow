@@ -325,6 +325,7 @@ export function createPageLoop(deps) {
     hadPhase: false,
     fluidRunning: false,
     fluidShutNow: false,
+    generatorDraw: null,
     animating: false,
     preScene: null,
     moved0: 0,
@@ -606,6 +607,12 @@ export function createPageLoop(deps) {
     times.paint = performance.now() - t2;
   }
 
+  // A scene list can contain rear-facing or culled marks. Only a fresh
+  // painter can say whether this frame issued mark draw commands.
+  function onGeneratorDraw(drawn, exposed = false) {
+    fstate.generatorDraw = drawn ? (exposed ? 'exposed' : 'sharp') : 'empty';
+  }
+
   function draw2(preRaw = null, motion = null, allowOnlyLines = false) {
     // A frame of the pattern. What it is drawn by, from what scene, with what over it, and what is warmed after it, is
     // the plan's to say (plan-pattern.js): draw2 gathers what the page knows, asks, and carries the answer out. It
@@ -787,6 +794,7 @@ export function createPageLoop(deps) {
         names: feats.map((x) => (!spherePlan.named ? null : x.name)),
         dark: isDark(), motion, rest: restS,
         fluid: fluidOn, marks: marksOn(), zoom: patZoom,
+        onGeneratorDraw: (fluidyPrint || scrollLayout) && marksOn() ? onGeneratorDraw : null,
       };
       perf.startSpan(spanDiscDraw);
       try {
@@ -1009,6 +1017,7 @@ export function createPageLoop(deps) {
       motion: drawPlan.keepTent ? { ...motion, keepTent: true } : motion,
       lod: drawPlan.lod,
       drsTier: drawPlan.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,
+      onGeneratorDraw: fluidyPrint && marksOn() ? onGeneratorDraw : null,
       captureSharp,
       model: m, theta: thetaNow, domain: fluidDomainNow, print: print.kind, st: m.st,
       useDomainGL: drawPlan.useDomainGL,
@@ -1480,6 +1489,7 @@ export function createPageLoop(deps) {
 
   loop.registerStage('fluid.step', (ctx) => {
     fstate.fluidShutNow = false;
+    fstate.generatorDraw = null;
     if (fluidy() && fluid.hasDomain() && fluid.isActive() && shown2()) {
       const glide = getGlide();
       const lastGestureTouch = getLastGestureTouch(), activeTouchPtrs = getActiveTouchPtrs();

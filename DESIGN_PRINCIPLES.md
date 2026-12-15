@@ -789,6 +789,9 @@ One more came with the notes, and is kept here because it is a rule of the pictu
 The notes disagree here, or a rule above goes past his words. Do not settle these by guessing; ask, or keep what
 stands and say so.
 
+- **Generators on a spinning globe.** 11 Dec 15:55, n-1211-155507, ∗432 on the iPad. Does “turn off” mean
+  the marks vanished, or should they hide during fast turns? Asked 15 Dec. Record draw and exposure counts
+  while waiting. No change to the globe's behavior pending his word.
 - **The wheel.** 7 Dec 10:14: *"the mouse … should zoom in and out."* 7 Dec 21:28: it sometimes zooms and
   sometimes turns. 9 Dec 11:32: *"the mouse wheel should only do the turn."*
 - **Play across surfaces.** 4 Dec 18:04 says *"maybe even"* a switch of surface should leave Play on.

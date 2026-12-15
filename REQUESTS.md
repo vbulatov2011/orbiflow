@@ -16206,3 +16206,154 @@ across stop / `NAME_REST` handoffs back to the autonomous tick loop at 60/120/24
 **Waiting for his look**, on the Pixel 10 in Chrome, at
 [his view of 20:46](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=26.9040046_-0.7071068_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1):
 every blue and orange scroll stays its own colour right down to the bottom edge (and along the top, left, and right edges under any Play direction, speed, or hand flick, and at high zoom).
+
+## Sat 12 Dec 2026, 19:54, spoken · n-1212-195443 · Hub #207
+
+> Before I just opened the 532, and, when scrolling with the generator turned on, I'm seeing a lot of ghosting, but it's properly reported in the telemetry. This is the
+
+**Telemetry**, 19:50 to 19:58 (49 episodes):
+
+- iPad (M4) · Chrome 159 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `**××` · clocks · disc, zoom 1, picture
+  796x656; 3 episodes, 2 skips, 0 pops, ghost 0.9, 58.5 fps@60Hz, i95=16.8/iWorst=26.26ms, workMax=30.04ms,
+  hoMax=5.6ms, slowFrames=6, anomalies=2(tab-return-reload,severe-ghosting); tab, load, surface-drag
+- iPad (M4) · Chrome 159 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `532` · clocks · globe, zoom 1, picture
+  1872x1728; 3 episodes, 11 skips, 0 pops, ghost 1.53, 58.1 fps@60Hz, i95=17.6/iWorst=50.24ms, workMax=10.18ms,
+  hoMax=5.56ms, slowFrames=13, anomalies=25(generator-ghosting,severe-ghosting,cold-start-hitch); print-menu, drag
+- iPad (M4) · Chrome 159 · GPU, build `73aa4e0` (Orbiflow), on GitHub Pages: `**××` · clocks · disc, zoom 1, picture
+  796x656; 2 episodes, 0 skips, 0 pops, 120Hz(d2), i95=19.52/iWorst=37ms, workMax=28.4ms, hoMax=1.8ms, slowFrames=1;
+  idle-wake, idle-sleep
+- macOS 10.15 · Safari 26.6 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `532` · scrolls · globe, zoom 1,
+  picture 1596x1596; 7 episodes, 60 skips, 28 pops, ghost 0.9, 32.8 fps@60Hz, i95=54/iWorst=58ms, workMax=58ms,
+  hoMax=9ms, gpuQ=61ms, slowFrames=249, anomalies=22(cold-start-hitch,severe-ghosting,wheel-cadence-jerk);
+  print-menu, load, catalog, drag
+- iPad (M4) · Chrome 159 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `532` · scrolls · globe, zoom 1,
+  picture 1872x1728; 4 episodes, 91 skips, 0 pops, 49.7 fps@60Hz, i95=24/iWorst=50.24ms, workMax=34.56ms,
+  hoMax=6.36ms, gpuQ=35.32ms, slowFrames=169, anomalies=1(view-switch-stall); drag
+- macOS 10.15 · Safari 26.6 · GPU, build `c0b1dc2` (Orbiflow), on GitHub Pages: `*532` · scrolls · globe, zoom 0.92
+  to 1, picture 1596x1596; 6 episodes, 76 skips, 33 pops, ghost 0.9, 26.9 fps@105Hz(d1), i95=58/iWorst=65ms,
+  workMax=65ms, hoMax=4ms, gpuQ=67ms, slowFrames=297,
+  anomalies=20(view-switch-stall,cold-start-hitch,wheel-cadence-jerk); drag, print-menu, wheel
+- and 4 more views
+- nearest to the note: episode 13665 on iPad (M4) · Chrome 159 · GPU, ended 19:54:51, `532` · clocks · globe, 7
+  skips and 0 pops in 620 frames, 59.1 fps@60Hz, i95=17.6/iWorst=31.26ms, workMax=10.18ms, hoMax=5.56ms,
+  slowFrames=8, anomalies=15(cold-start-hitch,generator-ghosting,severe-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&v=0.8287812_-0.3113402_0.0119507_0.4648077&eye=3.059_-0.326_1.305_2.97
+  . Replay: `node tools/repro-episode.mjs 13665`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797134083000&padSec=240&compact=1&limit=200`
+
+**Class.** Same request as n-1209-111131. Marks should stay in the exposure on a turn. Episode 13665
+predates the spherical Clocks change. The hash omits the old default, so replay with marks on as he said.
+In Chromium at the framed iPad size the new counter saw 25 draw passes, 24 shared exposures, one frame
+with no base shutter and no sharp-over-blur frames. This is a control for the Jets comparison below.
+
+**Waiting for his look** on iPad Chrome, [532 Clocks](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=1&v=0.8287812_-0.3113402_0.0119507_0.4648077).
+
+## Sun 13 Dec 2026, 11:11, spoken · n-1213-111157 · Hub #207
+
+> I am scrolling right now quickly to a star two with generators turned on, and I'm seeing significant ghosting, around the generators.
+
+**Telemetry**, 11:07 to 11:15 (29 episodes):
+
+- macOS 26 · Chrome 159 · M5 Max, build `b4da6ea` (Orbiflow), on GitHub Pages: `*237` · jets · uhp, zoom 1, picture
+  3470x2796; 12 episodes, 202 skips, 10 pops, ghost 1.87, blurry, 59.1 fps@60Hz, i95=17.7/iWorst=33.33ms,
+  workMax=17.27ms, hoMax=16.67ms, gpuQ=17.6ms, slowFrames=170,
+  anomalies=121(uhp-top-blur,center-pixelated,generator-ghosting); print-menu, paint, drag, play, print-pause
+- macOS 26 · Chrome 159 · M5 Max, build `b4da6ea` (Orbiflow), on GitHub Pages: `237` · jets · uhp, zoom 1, picture
+  3470x2796; 4 episodes, 10 skips, 0 pops, ghost 0.55, blurry, 60 fps@60Hz, i95=17.4/iWorst=17.7ms, workMax=15.1ms,
+  hoMax=12.01ms, gpuQ=16.8ms, slowFrames=10, anomalies=64(uhp-top-blur,center-pixelated,moderate-ghosting); tc,
+  ambient
+- macOS 26 · Chrome 159 · M5 Max, build `b4da6ea` (Orbiflow), on GitHub Pages: `*237` · clocks · uhp, zoom 1,
+  picture 3470x2796; 2 episodes, 0 skips, 0 pops, 60Hz, i95=17.2/iWorst=17.7ms, workMax=1.17ms, hoMax=0.54ms; tc,
+  view
+- macOS 26 · Chrome 159 · M5 Max, build `b4da6ea` (Orbiflow), on GitHub Pages: `*237` · scrolls · uhp, zoom 1,
+  picture 3470x2796; 2 episodes, 0 skips, 0 pops, 60Hz, i95=17.2/iWorst=17.7ms, workMax=1.17ms, hoMax=0.54ms; tc,
+  view
+- macOS 26 · Chrome 159 · M5 Max, build `b4da6ea` (Orbiflow), on GitHub Pages: `*632` · scrolls · plane, zoom 1,
+  picture 3470x2796; 2 episodes, 0 skips, 1 pop, soft, 60 fps@60Hz, i95=17.2/iWorst=17.7ms, workMax=11.64ms,
+  hoMax=2ms, gpuQ=54.3ms, slowFrames=4; tc, drag
+- macOS 26 · Chrome 159 · M5 Max, build `b4da6ea` (Orbiflow), on GitHub Pages: `632` · scrolls · plane, zoom 1 to
+  1.66, picture 3470x2796; 3 episodes, 7 skips, 29 pops, ghost 1.2, soft, 57.1 fps@60Hz, i95=17.5/iWorst=50.04ms,
+  workMax=27.3ms, hoMax=26.6ms, gpuQ=54.3ms, slowFrames=22,
+  anomalies=11(moderate-ghosting,wheel-cadence-jerk,severe-ghosting); print-menu, drag, tc
+- and 3 more views
+- nearest to the note: episode 14468 on macOS 26 · Chrome 159 · M5 Max, ended 11:11:47, `*237` · jets · uhp, 0 skips
+  and 0 pops in 771 frames, 60 fps@60Hz, i95=17.6/iWorst=17.7ms, workMax=2.6ms, hoMax=1.2ms, gpuQ=17.4ms,
+  anomalies=16(uhp-top-blur,center-pixelated). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*237&p=k0-k1-k2&c=&chart=uhp&print=jets&marks=1&tc=g1_c2.1.0_t2.1.0&v=0_0.9082768888_0.0140590065_-2.4174919006&eye=0.303_-0.499_1.262_-0.288
+  . Replay: `node tools/repro-episode.mjs 14468`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797189117000&padSec=240&compact=1&limit=200`
+
+**Class and measurement.** The 9 Dec request n-1209-111131 covers generator overlays across
+prints, charts and motions. In the 12 matching episodes the page counted ghosts. It did not
+preserve whether the painter drew the marks on each frame. The scene list includes culled
+geometry, and alert messages have a cooldown.
+
+For every sample with generators enabled on a fluid print or a spherical Clocks, Scrolls or
+Draw view, keep the painter's draw result and whether the picture and marks shared the shutter.
+The tracker shows sharp overlays, exposed marks, unblurred frames, empty passes and unverified
+draws. The ghost count on sharp overlays is a subset of the existing ghost count. Counting
+draw commands costs no screen read. A draw cannot prove what reached the screen. Cached tiles
+and uninstrumented paths stay unverified. Old rows get no invented values. The nearest episode's
+reading travels with the note and does not change its verdict.
+
+On the mini, Chromium at laptop size saw sharp marks over blur on 46/46 moving samples of
+his ∗237 UHP Jets view. 42 crossed the ghost threshold. Saved counts agreed. The marks-off
+control produced no generator reading. Other controls covered the plane, disc, Klein and
+projected and globe views, Play and drag, Jets, Fluid, Ripples, Clocks, Scrolls and Draw.
+The meter comes first. These readings do not fix the painter.
+
+**Waiting for his look** on M5 Chrome, [∗237 Jets](https://yaroslavvb.github.io/orbiflow/#k=*237&p=k0-k1-k2&c=&chart=uhp&print=jets&marks=1&tc=g1_c2.1.0_t2.1.0&v=0_0.9082768888_0.0140590065_-2.4174919006).
+
+## Fri 11 Dec 2026, 15:55, spoken · n-1211-155507 · Hub #208
+
+> When I'm spinning, sometimes we feel the generators turn off. the generators off, properly when when I'm in the boost
+
+**Telemetry**, 15:51 to 15:59 (26 episodes):
+
+- iPad · Chrome 159 · GPU, build `0fd3d57` (Orbiflow), on Spacesheep: `*432` · jets · globe, zoom 1, picture
+  1870x1738 and 1872x1740; 4 episodes, 20 skips, 5 pops, ghost 1.93, 58 fps@60Hz, i95=20/iWorst=51ms, workMax=51ms,
+  hoMax=7ms, gpuQ=24ms, slowFrames=9, anomalies=23(generator-ghosting,severe-ghosting,cold-start-hitch); drag, tab,
+  catalog
+- iPad · Chrome 159 · GPU, build `0fd3d57` (Orbiflow), on Spacesheep: `2*2` · jets · globe, zoom 1, picture
+  1870x1738; 2 episodes, 19 skips, 0 pops, ghost 1.85, 59 fps@60Hz, i95=17/iWorst=36ms, workMax=19ms, hoMax=15ms,
+  gpuQ=24ms, slowFrames=4, anomalies=13(generator-ghosting,moderate-ghosting,severe-ghosting); drag, paint
+- iPad · Chrome 159 · GPU, build `0fd3d57` (Orbiflow), on Spacesheep: `5•` · jets · plane, zoom 1, picture
+  1870x1738; 1 episode, 13 skips, 0 pops, ghost 1.07, blurry, 58.1 fps@60Hz, i95=18/iWorst=34ms, workMax=19ms,
+  hoMax=5ms, gpuQ=24ms, slowFrames=5, anomalies=9(generator-ghosting,severe-ghosting,center-pixelated); paint
+- iPad · Chrome 159 · GPU, build `0fd3d57` (Orbiflow), on Spacesheep: `5•` · jets · logpolar, zoom 1, picture
+  1870x1738; 1 episode, 12 skips, 1 pop, ghost 1.93, blurry, 59.1 fps@60Hz, i95=18/iWorst=33ms, workMax=8ms,
+  hoMax=5ms, gpuQ=24ms, slowFrames=5, anomalies=7(center-pixelated,generator-ghosting,severe-ghosting); drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (Orbiflow), on Spacesheep: `22∞` · jets · plane, zoom 1, picture
+  1870x1738; 3 episodes, 20 skips, 1 pop, ghost 1.8, blurry, 59.1 fps@60Hz, i95=17/iWorst=34ms, workMax=9ms,
+  hoMax=8ms, gpuQ=24ms, slowFrames=14, anomalies=13(generator-ghosting,severe-ghosting,center-pixelated); play-gen,
+  drag
+- iPad · Chrome 159 · GPU, build `0fd3d57` (Orbiflow), on Spacesheep: `*22∞` · jets · plane, zoom 1, picture
+  1870x1738; 7 episodes, 21 skips, 0 pops, ghost 1.64, blurry, 58.1 fps@60Hz, i95=17/iWorst=41ms, workMax=9ms,
+  hoMax=7ms, gpuQ=24ms, slowFrames=97, anomalies=14(generator-ghosting,moderate-ghosting,severe-ghosting); drag,
+  ambient, print-menu
+- and 4 more views
+- nearest to the note: episode 11748 on iPad · Chrome 159 · GPU, ended 15:55:00, `*432` · jets · globe, 0 skips and
+  0 pops in 117 frames, 60 fps@60Hz, i95=20/iWorst=51ms, workMax=51ms, hoMax=5ms, gpuQ=24ms, slowFrames=2,
+  anomalies=1(cold-start-hitch). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*432&print=jets&marks=1&eye=-2.794_-0.889_1.264_-0.137 . Replay: `node
+  tools/repro-episode.mjs 11748`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797033307000&padSec=240&compact=1&limit=200`
+
+**Class.** An overlay can be drawn sharply over a blurred print, absent from the paint commands,
+or unmeasured. A view can legitimately have no front-facing marks. The nearest episode 11748
+had no generator alert, but the four matching iPad episodes include generator ghosting.
+
+**Built and still open.** The recorder from #207 counts front-facing marks, dots, mirrors
+and glides independently of the names and rim. In Chromium at the framed iPad size the globe
+issued generator draws on 42/42 motion samples, all sharp over blur. 41 crossed the risk
+threshold. There were no empty draws in this run. No real iPad, Safari, M5 or Pixel checked
+this change. Desktop and phone-sized tracker checks used synthetic rows and the local Worker tests.
+No nightly device run. The daily library changes need fresh device approval.
+
+**His to decide.** Asked 15 Dec whether the marks should remain visible and blur with
+the picture, stay sharp, or turn off deliberately in a fast spin. No globe appearance change.
+
+**Waiting for his look** on iPad Chrome, [∗432 Jets](https://yaroslavvb.github.io/orbiflow/#k=*432&print=jets&marks=1&eye=-2.794_-0.889_1.264_-0.137).

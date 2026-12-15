@@ -13,6 +13,7 @@ import { createJetMotion, PICTURE_BYTES, PICTURE_COUNT } from '../../src/jet-mot
 import { aggregate, slim } from '../../tools/jerk-daily/lib/telemetry.mjs';
 import { buildSummary, buildSwipeCorpus, buildSwipesReport } from '../src/stats.js';
 import { COMPACT_EPISODE_SELECT } from '../src/stats-episodes.js';
+import { sanitizeGeneratorMarks } from '../src/stats-ingest.js';
 import { sanitizeJetMotion } from '../src/jet-motion.js';
 import { querySummaryFromDb, querySwipesFromDb } from '../src/sql-queries.js';
 
@@ -5295,6 +5296,73 @@ test('window ghost counts and lost detail round trip, including sampled zero and
       }
     }
   }
+});
+
+test('generator marks require a complete, bounded subset of episode ghost samples', () => {
+  const counts = { samples: 12, drawn: 8, empty: 2, sharp: 4, exposed: 3, ghostFrames: 2 };
+  const totals = { ghostSamples: 12, ghostFrames: 2 };
+  assert.deepEqual(sanitizeGeneratorMarks({ ...counts, extra: 'discard' }, totals), counts);
+  for (const field of Object.keys(counts)) {
+    for (const invalid of [undefined, null, false, '0', -1, 0.5, 10000001]) {
+      assert.equal(sanitizeGeneratorMarks({ ...counts, [field]: invalid }, totals), null, field + ' = ' + invalid);
+    }
+  }
+  for (const patch of [{ samples: 13 }, { empty: 5 }, { exposed: 5 }, { sharp: 1 }, { ghostFrames: 3 }]) {
+    assert.equal(sanitizeGeneratorMarks({ ...counts, ...patch }, totals), null, JSON.stringify(patch));
+  }
+  const none = { samples: 0, drawn: 0, empty: 0, sharp: 0, exposed: 0, ghostFrames: 0 };
+  assert.equal(sanitizeGeneratorMarks(none, totals), null);
+  assert.equal(sanitizeGeneratorMarks(counts, { ghostSamples: 12 }), null);
+  assert.equal(sanitizeGeneratorMarks(counts, { ghostFrames: 2 }), null);
+  const limit = { ...none, samples: 10000000 };
+  assert.deepEqual(sanitizeGeneratorMarks(limit, { ghostSamples: limit.samples, ghostFrames: 0 }), limit);
+});
+
+test('generator marks keep sharp, exposed, empty and unknown samples separate across collector reads and reports', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const marks = { samples: 12, drawn: 8, empty: 2, sharp: 4, exposed: 3, ghostFrames: 2 };
+  const empty = { samples: 7, drawn: 0, empty: 7, sharp: 0, exposed: 0, ghostFrames: 0 };
+  const cases = [
+    { ghostSamples: 20, ghostFrames: 3, generatorMarks: { ...marks, note: 'omit' } },
+    { fidelity: { ghostSamples: 7, ghostFrames: 0, generatorMarks: empty } },
+    { ghostSamples: 20, ghostFrames: 1, generatorMarks: marks },
+    { fidelity: { ghost: { ghostFrames: 3, ghostSamples: 20 }, generatorMarks: marks } },
+    { ghostSamples: 20, ghostFrames: 3, diagnostics: { ui: { marksOn: true } },
+      anomalies: [{ kind: 'generator-ghosting', source: 'generators' }] },
+  ];
+  const episodes = cases.map((fields, i) => ({
+    ts: now - (i + 1) * 1000, app: 'orbiflow', deviceId: 'test', sig: '*432', print: 'jets',
+    chart: 'globe', frames: 32, skips: i === 0 ? 1 : 0, ...fields,
+  }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  assert.equal(ids.length, cases.length);
+  const read = async path => (await callApi(worker, env, path)).json();
+  const text = async path => (await callApi(worker, env, path)).text();
+  const compact = (await read('/api/episodes?compact=1')).episodes;
+  const exported = (await read('/api/export?format=json')).episodes;
+  for (const [i, id] of ids.entries()) {
+    const expected = [marks, empty][i];
+    assert.deepEqual(compact.find(ep => ep.id === id).generatorMarks, expected);
+    for (const ep of [await read('/api/episodes/' + id), exported.find(ep => ep.id === id)]) {
+      assert.deepEqual(ep.generatorMarks, expected);
+      assert.deepEqual(ep.fidelity.generatorMarks, expected);
+    }
+  }
+  const agent = await read('/agent.json');
+  assert.deepEqual(agent.recentSkippedEpisodes[0].metrics.generatorMarks, marks);
+  assert.match(agent.service.metricDefinitions.generatorMarks, /draw commands/);
+  for (const path of ['/api/episodes/' + ids[0] + '?format=md', '/agent.md', '/api/export?format=md']) {
+    const report = await text(path);
+    assert.equal(report.match(/8 with draw commands, 2 without, 2 unknown/g)?.length, 1);
+    assert.match(report, /4 sharp over blur, 3 blurred with the picture and 1 without a shutter.*Ghost risk on 2/);
+  }
+  assert.doesNotMatch(await text('/api/episodes/' + ids[4] + '?format=md'), /Generator marks/);
+  const csv = await text('/api/export?format=csv');
+  assert.match(csv, /generatorMarks\.samples,generatorMarks\.drawn,generatorMarks\.empty,generatorMarks\.sharp,generatorMarks\.exposed,generatorMarks\.ghostFrames/);
+  assert.match(csv, /,12,8,2,4,3,2,/);
+  assert.match(csv, /,7,0,7,0,0,0,/);
 });
 
 test('hidden and pagehide zero-draw windows carrying a blank probe or ghost evidence are not empty', async () => {

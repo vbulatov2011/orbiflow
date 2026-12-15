@@ -719,6 +719,22 @@ function sanitizeGhostGrade(val, ghostMax = 0) {
   return '';
 }
 
+export const GENERATOR_MARK_FIELDS = Object.freeze(['samples', 'drawn', 'empty', 'sharp', 'exposed', 'ghostFrames']);
+
+// These counts describe a subset of the same ghost window. A frame whose
+// overlay could not be checked belongs to neither drawn nor empty.
+export function sanitizeGeneratorMarks(raw, ghostWindow) {
+  if (!isPlainObject(raw) || !Number.isSafeInteger(ghostWindow?.ghostSamples) || !Number.isSafeInteger(ghostWindow?.ghostFrames)) return null;
+  const out = {};
+  for (const key of GENERATOR_MARK_FIELDS) {
+    if (!Number.isSafeInteger(raw[key]) || raw[key] < 0 || raw[key] > 10000000) return null;
+    out[key] = raw[key];
+  }
+  if (!out.samples || out.samples > ghostWindow.ghostSamples || out.drawn + out.empty > out.samples
+      || out.sharp + out.exposed > out.drawn || out.ghostFrames > out.sharp || out.ghostFrames > ghostWindow.ghostFrames) return null;
+  return out;
+}
+
 export function sanitizeTransportTrim(raw) {
   if (!isPlainObject(raw) || raw.v !== 1 || !['request', 'outbox'].includes(raw.reason)) return null;
   const out = { v: 1, reason: raw.reason };
@@ -1070,6 +1086,8 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     if (Number.isSafeInteger(value) && value >= 0) ghostWindow[field] = Math.min(value, 10000000);
   }
   if ((raw.ghostLostDetail ?? fidRaw.ghostLostDetail) === true) ghostWindow.ghostLostDetail = true;
+  const generatorMarks = sanitizeGeneratorMarks(raw.generatorMarks ?? fidRaw.generatorMarks, ghostWindow);
+  if (generatorMarks) ghostWindow.generatorMarks = generatorMarks;
   const fidSpatialRaw = isPlainObject(fidRaw.spatial) ? fidRaw.spatial : {};
   const ghostMax = round3(clampNum(
     raw.ghostMax ?? raw.ghost_max ?? fidRaw.ghostMax ?? fidGhostRaw.maxScore ?? 0,
