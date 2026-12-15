@@ -29,7 +29,7 @@ import { setUhpViewport, setUhpCollarForTiles } from './pattern.js';
 import { flag } from './flags.js';
 import { createFeatureLabelTracker } from './feature-label-jump.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
-import { createDiscPaint2D, computeMarkStatsFromArgs, BAND_MIN } from './disc-paint-2d.js';
+import { createDiscPaint2D, computeMarkStatsFromArgs, BAND_MIN, strokeRim } from './disc-paint-2d.js';
 import { isOutlineOnlyCollar } from './prints.js';
 
 const TAU = 2 * Math.PI;
@@ -735,10 +735,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
                 const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${dark}|${D.zoom.toFixed(4)}`;
                 if (c2RimKey !== rimKey) {
                   resetBaseCtx();
-                  if (needRim) {
-                    baseCtx.beginPath(); baseCtx.arc(cx, cy, Rpx, 0, TAU);
-                    baseCtx.lineWidth = 1.3; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();
-                  }
+                  if (needRim) strokeRim(baseCtx, cx, cy, Rpx, 1.3, dark);
                   c2RimKey = rimKey;
                 }
                 if (o.commas && o.commas.polys) { commaStats.round = o.commas.polys.reduce((s, p) => s + (p ? p.length : 0), 0); commaStats.plain = 0; }
@@ -1002,6 +999,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (c2RimKey !== rimKey) {
           resetBaseCtx();
           if (o.kind === 'H' && !over) {
+            // (strokeRim's stroke, disc-paint-2d.js, written out: test/pane-tape.test.js spoils these two lines' text)
             baseCtx.beginPath();
             if (isUhp) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); } else baseCtx.arc(cx, cy, Rpx, 0, TAU);
             baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();
@@ -1197,9 +1195,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|0|' + D.zoom.toFixed(4);
     if (c2RimKey !== rimKey) {
       resetBaseCtx();
-      baseCtx.beginPath();
-      baseCtx.arc(cx, cy, Rpx, 0, TAU);
-      baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();
+      strokeRim(baseCtx, cx, cy, Rpx, 1.2, dark);
       c2RimKey = rimKey;
     }
     lastPatScale = 1.0;

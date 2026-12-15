@@ -6,7 +6,7 @@ import { createSphereDrawer, sampleArcS2, forEachSphereKagomePatch, paintSphereM
 import { markRadius, marked, isRingOrder, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { sphereMarkAxes, appendSphereMark, globeMarkRadius } from './sphere-marks.js';
 import { sphereDashSpec, traceSphereGlobeDashes } from './sphere-dashes.js';
-import { roundOutline, mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
+import { roundOutline, mixHex, drawNamePill, recordMarkStat, EDGE_MIN, strokeRim } from './disc-paint-2d.js';
 import { apply3, mul3 } from './gl-math.js';
 
 const TAU = 2 * Math.PI;
@@ -664,8 +664,7 @@ export function createSpherePainter(labelTracker) {
       ctx.fillStyle = shadeGrad; ctx.fillRect(cx - Rpx, cy - Rpx, 2 * Rpx, 2 * Rpx);
     }
     ctx.restore();
-    ctx.beginPath(); ctx.arc(cx, cy, Rpx, 0, TAU);
-    ctx.lineWidth = 1.3; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke();
+    strokeRim(ctx, cx, cy, Rpx, 1.3, dark);
   }
 
   return {

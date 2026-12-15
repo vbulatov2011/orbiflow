@@ -17,6 +17,20 @@ import { subdivideH2, subdivideE2 } from './smooth.js';
 const FUNNEL_LEVELS = [0.5, 1, 1.5, 2, 2.5, 3], FUNNEL_NAME_AT = 0.45;
 const TAU = 2 * Math.PI;
 
+/** The rim's ink, in the dark theme and the light. */
+export const RIM_INK = Object.freeze({ dark: '#5d6b68', light: '#7d8a87' });
+/**
+ * The rim of a picture: the disc's circle (cx, cy, Rpx), or with isUhp the half-plane's edge, the line y = y0 across
+ * the width W. 1.2 px wide in the hyperbolic charts, 1.3 on the sphere's discs and the projected flat charts. (disc.js's
+ * kept rim of the hyperbolic plane is written out still: test/pane-tape.test.js spoils that text to prove its tape;
+ * sphere-gl.js lays the globe's rim with the same ink in GL.)
+ */
+export function strokeRim(ctx, cx, cy, Rpx, width, dark, isUhp = false, y0 = 0, W = 0) {
+  ctx.beginPath();
+  if (isUhp) { ctx.moveTo(0, y0); ctx.lineTo(W, y0); } else ctx.arc(cx, cy, Rpx, 0, TAU);
+  ctx.lineWidth = width; ctx.strokeStyle = dark ? RIM_INK.dark : RIM_INK.light; ctx.stroke();
+}
+
 // A comma is an outline of some thirty points (commas.js), and drawn with straight sides the round of its head shows
 // six of them (his note, Fri 4 Dec 2026: "The commas look slightly unpleasant, I can see angles, find a way to make
 // it smoother"). A copy this many px large or more is drawn as a curve instead: from the middle of each side to the
@@ -1903,11 +1917,7 @@ export function createDiscPaint2D() {
   function paintRimAndCusps(ctx, p, ideal) {
     const { o, G, W, cx, cy, Rpx, isUhp, dark, ink, over, marksOff, selC, glDrewIdeal } = p;
     ctx.restore();
-    if (o.kind === 'H' && !over) {
-      ctx.beginPath();
-      if (isUhp) { ctx.moveTo(0, G.y0); ctx.lineTo(W, G.y0); } else ctx.arc(cx, cy, Rpx, 0, TAU);
-      ctx.lineWidth = 1.2; ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; ctx.stroke();
-    }
+    if (o.kind === 'H' && !over) strokeRim(ctx, cx, cy, Rpx, 1.2, dark, isUhp, G.y0, W);
     // (and the cusps themselves: a dot on the rim for each whose horocycle is a few pixels across, in its colour when chosen)
     if ((!glDrewIdeal || (p.isDomainGL && selC.size > 0)) && ideal.length) {
       const selOnly = glDrewIdeal && p.isDomainGL;

@@ -9,7 +9,7 @@ import { BAND, ROSETTE_VIEW } from './euclidean.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { clipS2Runs } from './sphere-draw.js';
 import { apply3 } from './gl-math.js';
-import { mixHex, roundKeep, roundOutline, COMMA_ROUND_PX, drawNamePill, recordMarkStat, bucketInMap, paintCollarTierPaths, EDGE_FLOOR } from './disc-paint-2d.js';
+import { mixHex, roundKeep, roundOutline, COMMA_ROUND_PX, drawNamePill, recordMarkStat, bucketInMap, paintCollarTierPaths, EDGE_FLOOR, strokeRim } from './disc-paint-2d.js';
 import { subdivideE2 } from './smooth.js';
 
 const TAU = 2 * Math.PI;
@@ -1583,13 +1583,7 @@ export function createEuclidDrawer(labelTracker) {
     ctx.restore();
 
     // ---- 10. Crisp circular border for proj & riemann ----
-    if (isDiscChart && !over) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, Rpx, 0, TAU);
-      ctx.lineWidth = 1.3;
-      ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87';
-      ctx.stroke();
-    }
+    if (isDiscChart && !over) strokeRim(ctx, cx, cy, Rpx, 1.3, dark);
 
     return { markStats, commaStats };
   };
