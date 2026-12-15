@@ -782,19 +782,28 @@ test('a moved half-plane reports the clipped edge on the correct pane, once acro
   const [{ viewport: { width, height } }] = pick('laptop');
   const box = { width, height, top: 0, left: 0, right: width, bottom: height };
   for (const dy of [0, 2, 42, -42]) {
-    const { full, compact } = reportDetector({ sig: 'i*i', print: 'jets', chart: 'uhp', mode: 'pattern',
+    const clipped = Math.abs(dy) > 4;
+    // A settled measurement can arrive after the last draw. Preserve
+    // both the zero-frame flush and the clip during active drawing.
+    const frames = dy < 0 ? 0 : 60;
+    const { full, compact, alerts } = reportDetector({ sig: 'i*i', print: 'jets', chart: 'uhp', mode: 'pattern',
       url: '#k=i*i&chart=uhp&print=jets' }, ({ tracker, tick }) => {
       const detail = viewportFault({ pane: 'pattern', viewportW: width, viewportH: height, slot: box,
         stage: box, canvases: [{ ...box, top: dy, bottom: height + dy }], fixed: true });
       if (detail) tracker.noteViewportFault({ ...detail, t: tick() });
       else tracker.noteViewportFit('pattern');
-    });
+    }, { frames });
+    const clips = (alerts.withCounters?.groups ?? []).filter(g => g.label === 'Clipped view');
+    assert.deepEqual(clips.flatMap(g => g.rows.map(r => [r.id, r.skips, r.pops])), clipped ? [[full.id, 0, 1]] : []);
+    assert.equal(alerts.checked, clipped ? 0 : 1);
+    assert.equal(alerts.groups.length, 0);
     for (const row of [full, compact]) {
+      assert.equal(row.frames, frames);
       const hits = (pane, edge) => matchingClips(row, { pane, edges: [edge], overflow: true });
       assert.equal(hits('pattern', 'bottom'), +(dy > 4));
       assert.equal(hits('pattern', 'top'), +(dy < -4));
       assert.equal(hits('surface', 'bottom'), 0);
-      if (Math.abs(dy) > 4) {
+      if (clipped) {
         assert.equal(row.viewportClips.length, 1);
         assert.equal(row.viewportClips[0].offsetPx, Math.abs(dy));
       } else assert.equal(row.patternViewportFits, 1);

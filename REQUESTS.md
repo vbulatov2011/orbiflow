@@ -18516,3 +18516,47 @@ us where he saw the blur, without telling us how he moved the camera.
   needs renewed approval for overnight hardware runs.
 
 **Waiting for his look** on [M5 Chrome, 336 Jets](https://yaroslavvb.github.io/orbiflow/#k=336&p=012&c=&print=jets&visc=1&tc=c3.1.2&v=0_-1.0878144334_1.1898803606_-1.5664733087&z=2.587&eye=-0.057_-0.037_1_2.498).
+
+## Tue 15 Dec 2026 · Hub #179 · Visual warnings when a skip or pop was counted
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+A disappearing figure or a cropped pane can trigger a pop. That same pop
+used to exclude the episode from the daily visual warnings. This affected
+the whole class of visual detectors, including reports with no spoken note.
+
+See the original notes and telemetry above for n-1214-091733 (15294),
+n-1214-100751 (15552), n-1214-103203 (15647), n-1214-131537 (15946)
+and n-1214-143224 (16440). An original reading can still be missing.
+A settled Cut or pane sample can supply just that measurement. A mouse
+response without a new movement gets a separate line.
+
+- 0. Swept known visual pop kinds, full and compact exports, both counter
+  groups, and missing or rejected readings. The mini passed 134 focused checks.
+- 1. Replayed the saved Dec 14 data offline. All 183 previously listed
+  episodes survived. Among 2,473 with skips or pops, 1,059 had a detector
+  alert, 249 more had a measured warning and 347 more had only timing evidence.
+  Each episode counts once even if it appears in several groups.
+- 2. Kept mouse response, movement and Play separate. The mixed activity
+  in n-1214-155443 (17052) cannot verify a Play skip. For n-1214-223634
+  (18930), one of two skips preceded the first recorded Play start.
+- 4. Chromium on the mini at the framed Pixel 10, iPad Chrome and laptop
+  sizes. Inspected the phone view. The report fit at all three widths.
+- 6. Exercised both filters together, reset them and checked that all 17
+  figure warnings had visible inspector links. Did not follow the links.
+- 7. Scores, the earlier history, the queue and the Orbiflow picture stayed
+  unchanged. The filter counts distinct episodes with evidence.
+- 8. No extra database query or change to the drawing loop. The self-contained
+  private report grew to about 5 MB. No full gate or performance benchmark.
+- 9. Device and CPU pressure are labelled. The groups keep the detector,
+  measured warning and browser timing evidence separate.
+- 10. Among the additional episodes, 35 had serious or critical pressure,
+  283 nominal or fair, 1,337 unknown. Pressure cannot establish causation.
+  The same detectors can still miss an event between samples.
+- 11. No M5 evaluation, physical phone, iPad or Safari replay. Nightly
+  hardware runs require renewed approval for changed daily code.
+
+**Waiting for his look** in [the private visual warnings](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts),
+on [iPad, oooo Scrolls](https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8243916748_0.7416255448_-2.9318342775&eye=3.113_0.282_0.91_1.063),
+[iPad, 642 Jets](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593) and
+[M5, ∞*∞ Jets](https://yaroslavvb.github.io/orbiflow/#k=i*i&p=f0-f0t-k0&c=&chart=uhp&print=jets&tc=c2.0.1&v=0_1.2072920356_0.1619317627_0.3690893508&z=1.09&eye=-0.247_0.3_1_-2.81).

@@ -336,16 +336,20 @@ The headline at the top is the day in one line, for example
     private). The score stays the rate over both hosts. The two hosts often ran different builds the same day, so the
     tile also says whether they ran the same build, and compares that build alone when one build drew 600 attended
     frames on each.
-- **Visual warnings with zero skips and pops.** On the headline page, a short or ambient
-  recording can have a visual alert even when both recorded counters are zero. The list
-  uses attended, visible recordings from the day, excluding automation, local builds and
-  sleep. A skip later excluded from the rate still counts as a recorded skip here.
+- **Visual warnings.** One list keeps the original recordings with zero skips and pops.
+  A second list covers recordings with either counter positive. A disappearing figure
+  can itself trigger a pop, even if only the pop kind survives. Both lists use attended,
+  visible recordings from the day, excluding automation, local builds and sleep.
+  A skip later excluded from the rate still counts as a recorded skip here.
+  Choose a device or a CPU pressure range to count distinct episodes with warnings.
+  An unknown peak stays separate. High pressure cannot tell us which app caused it.
   Each recording counts once in the headline and has an inspector link under each matching
-  check. The second list keeps measurements with no corresponding alert, including a blank
+  check. Each list also keeps measurements with no corresponding alert, including a blank
   probe, a peak ghosting score of at least 0.4, a soft or blurry grade, missing generator
   marks, or a surface or cut warning. Uneven movement during a drag, wheel gesture,
   zoom or animation appears under detector alerts even when the draw clock is regular.
-  The last list separates browser timing from picture warnings. It shows held or
+  A separate timing section shows pending skip counter updates, updates completed in
+  a later episode, held or
   co-presented pairs, long gaps in presentation timestamps and unusual rounded
   intervals from the older timing grid. The grid cannot date an event. Late timers,
   pressure alone and missing timestamps do not qualify. A sample cannot establish

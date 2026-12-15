@@ -57,6 +57,65 @@ test('mouse input, Play boundary and fixed-camera motion each need their own evi
   assert.doesNotMatch(JSON.stringify([missing, play, fluid]), /private-|My mouse|example\.com|fluid is/);
 });
 
+test('a mouse submission without movement is separate from any measured mouse drag', () => {
+  const detail = (r, label) => r.checks.find(m => m.label === label)?.detail;
+  const receipt = r => detail(r, 'mouse response without movement');
+  for (const ms of [0, 90]) {
+    const response = { dragResponseOnlyMs: { mouse: ms, touch: 150 } };
+    const r = row(response);
+    assert.equal(detail(r, 'mouse drag timing'), null);
+    assert.ok(receipt(r).includes('submitted ' + ms + ' ms'));
+    assert.match(receipt(r), /No new movement.*display time unknown/);
+    assert.doesNotMatch(JSON.stringify(r), /touch|150 ms/);
+    const both = row({ ...response, dragInputs: ['mouse'], dragSubmitMs: { mouse: 42 } });
+    assert.equal(receipt(both), receipt(r));
+    assert.match(detail(both, 'mouse drag timing'), /42 ms/);
+    for (const patch of [{ hidden: true }, { ts: ts + 1 }, { id: 2 }, { browser: 'Safari' },
+      { dragResponseOnlyMs: { touch: 150 } }, { dragResponseOnlyMs: { mouse: -1 } }])
+      assert.equal(receipt(row({ ...response, ...patch })), undefined);
+  }
+});
+
+test('a settled Cut keeps the sampled selection while leaving a missing gesture unmeasured', () => {
+  const view = { sig: 'o**', print: 'chain', chart: 'disc' };
+  const drawing = { mode: 'surface', decomposing: true, url: 'k=o**&print=chain&s=aA&tab=surface' };
+  const note = { ...drawing, viewParts: view, category: 'visual', hints: { act: 'cut' }, symptoms: ['cut-band', 'ghosting'],
+    text: 'When I highlight the handle, the yellow band marking the cut is jagged on the inside edge.' };
+  const band = { checked: 2, handleEnds: 2, jagged: 1, jaggedEnds: 1, maxPx: 0.37, selection: 'aA' };
+  const settled = { ...drawing, ...view, frames: 0, act: 'ambient', cutBands: band, anom: ['severe-ghosting'] };
+  const details = r => r.checks.filter(m => m.detail).map(m => m.detail);
+  for (const act of ['ambient', 'view', 'load']) {
+    const r = row({ ...settled, act }, note);
+    assert.match(r.reason, /Gesture unconfirmed/);
+    assert.equal(r.episodeId, undefined);
+    assert.equal(r.cpuPeak, undefined);
+    assert.equal(details(r).length, 1);
+    assert.match(details(r)[0], /handle ends 1\/2.*sampled s=aA/);
+  }
+  for (const patch of [{ cutBands: { ...band, selection: 'bB' } }, { cutBands: { ...band, selection: null } },
+    { cutBands: null }, { act: 'drag' }, { hidden: true }, { attended: false }, { build: 'abcd012' },
+    { surfaceMixed: true }, { devModel: 'M1' }, { frames: 50 }])
+    assert.deepEqual(details(row({ ...settled, ...patch }, note)), [], JSON.stringify(patch));
+});
+
+test('a settled clipping alert requires the named pane and edge without borrowing movement', () => {
+  const view = { sig: '∞*∞', print: 'jets', chart: 'uhp' };
+  const note = { viewParts: view, hints: { act: 'scroll' }, symptoms: ['slow', 'clipped'],
+    text: 'Scrolling is quite slow in infinity star infinity half plane and the bottom is cut off.' };
+  const clip = { pane: 'pattern', edge: 'bottom', bottomPx: 21 };
+  const settled = { ...view, frames: 0, act: 'ambient', mode: 'pattern', anom: ['viewport-clip'],
+    viewportClips: [clip], patternViewportFits: 1, presentation: { pairs: 2, held: 2, lost: 0 } };
+  const r = row(settled, note);
+  assert.match(r.reason, /Gesture unconfirmed/);
+  assert.equal(r.episodeId, undefined);
+  assert.equal(r.cpuPeak, undefined);
+  assert.deepEqual(r.checks.filter(x => x.detail).map(x => x.label), ['pattern viewport']);
+  for (const patch of [{ viewportClips: [] }, { viewportClips: [{ ...clip, pane: 'surface' }] },
+    { viewportClips: [{ edge: 'top', pane: 'pattern' }] }, { viewportClips: [{ ...clip, bottomPx: -21 }] },
+    { hidden: true }, { focused: false }, { devKey: 'm5' }, { id: 2 }, { ts: ts - 30001 }])
+    assert.ok(row({ ...settled, ...patch }, note).checks.every(x => !x.detail), JSON.stringify(patch));
+});
+
 test('missing or mismatched evidence cannot carry another episode or its pressure', () => {
   for (const change of [{ id: 2 }, { sig: '222' }, { print: 'scrolls' }, { chart: 'uhp' }, { hidden: true },
     { sleep: true }, { focused: false }, { attended: false }, { frames: 0 }, { surfaceMixed: true },

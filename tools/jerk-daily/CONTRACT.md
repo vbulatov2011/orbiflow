@@ -691,10 +691,19 @@ Summary: `{date, generatedAt, episodes, builds, devices: {<devKey>: DeviceSummar
 - `notes`: `{count, byCategory, caught, missed, detector, items: Note[]}`.
 - `visualAlerts` holds `{date, checked, flagged, measuredOnly, timingOnly, omitted, groups}`.
   Use visible, attended episodes on the headline page with zero recorded skips and pops.
+  When present, `visualAlerts.withCounters` has the same counts and groups for those with
+  a positive recorded skip or pop count. Its rows add `skips` and `pops`. Both counters
+  must be nonnegative integers. Use the original counts before adjusting the score.
+  Known pop kinds from full or compact exports can identify a detector even when its
+  anomaly was omitted. Count each episode once per group. A bare pop count cannot
+  identify a detector. Device and pressure filters count unique listed episodes in
+  each population, keeping unknown CPU peaks separate. They leave the scores alone.
   Each episode counts once in the first matching category, in order of explicit detector
   alert (including uneven movement), measured warning, browser timing evidence. A group
   links every matching episode, including overlaps. A timing group has `timing: true`.
-  Earlier files without `timingOnly` keep their original counts. An explicit presentation
+  Pending or carried skip updates supply timing evidence only. An episode's pressure
+  reading never extends back to a previous episode. Earlier files without `timingOnly`
+  or `withCounters` keep their original counts. An explicit presentation
   freeze can coexist with startup or a tab return. Neither rounded bins nor missing
   samples can establish how many refreshes were missed.
 - `loadChecks` holds rises where high-pressure episodes contributed skips and neither the measured
@@ -1097,7 +1106,9 @@ even an unknown result, counts as representation. The page lists the remaining
 reports and brings forward any reported miss without an explicit miss verdict.
 These entries link to the original note. Their checks use the same probes as
 later visits, applied only to the selected episode. A rejected visit supplies
-a reason, no readings and no CPU pressure. A drawn frame or an actual settled
+a reason and no CPU pressure. If only the gesture is missing, a visible zero-frame
+sample can still supply its settled Cut or named pane measurement. A mouse response
+without movement has its own label and cannot time a new drag. A drawn frame or an actual settled
 measurement is required. A drag with no input type cannot establish mouse
 response time. A sample by itself supplies no additional verdict. This section
 does not enter the historical comparison file or the agreement score.
@@ -1114,6 +1125,14 @@ so the comparison tool counts overcounts separately from its pass criteria. The 
 on either side of the note, with matching device, build, known browser, view and requested
 action. Missing ghost coverage stays unknown. No general estimate of accuracy follows from
 this sample of reports. Only a specific clean observation can yield a false alarm.
+
+For a Play skip report, apply the same gesture check as a return visit. A speed
+change alone cannot establish playback. If a Play boundary is available or a
+positive count covers mixed activity, `playSkips` gives the raw `total`, the
+count `before` the first recorded start and the counted units `eligible` from
+that start. An uncertain split or an overlapping tail exclusion can leave
+`eligible` unknown. Use it for the comparison without changing the episode
+totals or an explicit judgement from the note.
 
 A request to count a visible event under a specific meter also supplies a
 verdict for that meter. For example, visible jumps followed by “the telemetry

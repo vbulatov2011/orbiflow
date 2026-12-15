@@ -66,7 +66,7 @@ test('the daily figure reading distinguishes a slipped Scrolls layout from the s
   const { viewport } = pick('ipad-chrome')[0];
   const view = { sig: 'oooo', print: 'scrolls', chart: 'disc', mode: 'pattern', url: '#' + fourHandles };
   for (const slipped of [false, true]) {
-    const { full, compact, entry } = reportDetector(view, ({ tracker, tick }) => {
+    const { full, compact, entry, alerts } = reportDetector(view, ({ tracker, tick }) => {
       const layout = movingLayout(viewport, view.chart, {
         tick,
         copyCheck: aligned => tracker.noteCopyCheck(aligned),
@@ -85,6 +85,12 @@ test('the daily figure reading distinguishes a slipped Scrolls layout from the s
     const count = slipped ? 1 : 0;
     assert.equal(entry.pops, count);
     if (slipped) assert.ok(entry.popEvents[0].px > 10 && entry.popEvents[0].copies > 0);
+    // The figure detector writes both an anomaly and a pop. List the
+    // episode once, outside the group whose counters were both zero.
+    const figures = (alerts.withCounters?.groups ?? []).filter(g => g.label === 'Figure appeared or disappeared');
+    assert.deepEqual(figures.flatMap(g => g.rows.map(r => [r.id, r.skips, r.pops])), slipped ? [[full.id, 0, 1]] : []);
+    assert.equal(alerts.checked, 1 - count);
+    assert.equal(alerts.groups.length, 0);
     for (const e of [full, compact]) {
       assert.ok(e.layoutChecks > 0 && e.figureChecks > 0);
       assert.equal(e.skips, 0);

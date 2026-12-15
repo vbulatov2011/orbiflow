@@ -27,6 +27,26 @@ function exclusion(n, e, config) {
   return observationGap(n, e, c, n.namedViewParts ?? c.viewParts);
 }
 
+// A delayed mesh or layout sample can be the selected episode after the
+// gesture has stopped. Keep only that measurement. A fit with no draw,
+// timestamps and pressure cannot stand in for the missing gesture.
+function settledEvidence(n, e, checks) {
+  if (e.frames !== 0 || !visibleReading(e)) return false;
+  const c = classify(n.text);
+  const symptoms = [];
+  if (n.symptoms?.includes('cut-band') && c.actHint === 'cut' &&
+      (!e.act || ['ambient', 'view', 'load'].includes(e.act))) symptoms.push('cut-band');
+  if (n.symptoms?.includes('clipped') && c.clip?.pane) symptoms.push('clipped');
+  if (!symptoms.length) return false;
+  const first = returnMeasurement({ text: n.text, category: 'visual', symptoms }, e, [e], null);
+  if (!first) return false;
+  for (const m of [first, ...(first.also ?? [])]) {
+    const check = checks.find(x => x.label === m.label);
+    if (check && m.episodeId === e.id) check.detail = m.detail;
+  }
+  return checks.some(m => m.detail);
+}
+
 function evidence(n, e, config) {
   // Only ever inspect the selected visit. Don't borrow a count or CPU
   // reading from a nearby tab, a different gesture or a later recheck.
@@ -35,12 +55,22 @@ function evidence(n, e, config) {
   const visit = reason ? null : e;
   const gesture = n.hints?.act ? gestureOf(n, visit) : null;
   const first = returnMeasurement(n, visit, visit ? [visit] : [], gesture);
-  const checks = first ? [first, ...(first.also ?? [])].map(m => ({
-    label: m.label, detail: visit && m.episodeId === visit.id ? m.detail : null,
-  })) : [];
+  const checks = [];
+  for (const m of first ? [first, ...(first.also ?? [])] : []) {
+    checks.push({ label: m.label, detail: visit && m.episodeId === visit.id ? m.detail : null });
+    // A submission after an earlier contact does not time a new drag.
+    // Both kinds of sample can occur in this recording.
+    const s = m.responseOnly;
+    if (visit && s?.episodeId === visit.id) checks.push({
+      label: s.input + ' response without movement',
+      detail: `changed frame submitted ${s.ms} ms after input. No new movement on that contact. Gesture and display time unknown`,
+    });
+  }
   // Some settled layout checks can report a positive sample without
   // drawing a frame. An empty flush alone provides no usable context.
   if (!visit) {
+    if (mismatch === 'Gesture mismatch' && settledEvidence(n, e, checks))
+      return { reason: 'Settled measurement only. Gesture unconfirmed', checks };
     // checkHandles never runs on a hidden page. A tab can flush its
     // earlier warning on hide. Keep only the event, without making the
     // hidden visit evidence for other checks, CPU pressure or a return.

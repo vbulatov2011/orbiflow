@@ -80,6 +80,8 @@ test('inspector links and pressure use only the selected recording, without copy
   assert.ok(part.includes('episode=1') && part.includes('episode=2'));
   assert.match(part, /CPU pressure unknown/);
   assert.match(part, /CPU pressure serious/);
+  assert.match(part, /id="visual-filters"/);
+  assert.doesNotMatch(part, /With skips or pops/);
 });
 
 test('uneven motion stays visible with no whole skip and is distinct from a slow timer', () => {
@@ -129,4 +131,87 @@ test('separate presentation evidence counts each episode once without promoting 
     { presentation: { pairs: 21, held: '1', lost: 0 } }, { presentation: timed, hidden: true },
   ].map(c => ({ ...c, anom: [] })));
   assert.deepEqual(invalid.groups, []);
+});
+
+// A detector which increments the pop counter cannot appear in the zero
+// group. Cover the whole set of visual pop kinds and keep raw counters
+// distinct from skips left after scoring exclusions.
+test('warnings with skips or pops keep their own denominator and inspector links', () => {
+  const ghost = { anom: ['moderate-ghosting'], ghost: 0.5 };
+  const events = [{ ...ghost, id: 22, skips: 2, counted: 0, tailSkips: 2,
+    loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'critical' } },
+    { ...ghost, id: 22, pops: 1 }, { pops: 1, anom: [], popKinds: { 'local-figure-pop': 1 },
+      print: 'clocks', mode: 'pattern' },
+    { pops: 2, skips: 1, anom: [], fidGrade: 'soft' },
+    { skips: 1, anom: [], presentation: { pairs: 6, held: 1, lost: 1 } },
+    { skips: 4, anom: [], anomaliesOmitted: 1 }, { skips: 1, hidden: true },
+    { skips: 2, producer: 'lab' }, { pops: 1, attended: false }, { pops: 1, ts: toMs },
+    { skips: -1 }, { pops: 0.5 }, { skips: 1, pops: null }];
+  const empty = report(events);
+  const extra = empty.withCounters;
+  assert.equal(empty.checked, 0);
+  assert.deepEqual([extra.checked, extra.flagged, extra.measuredOnly, extra.timingOnly, extra.omitted], [5, 2, 1, 1, 1]);
+  const mixed = report([...events, { id: 30, ...ghost }]);
+  assert.deepEqual(mixed.withCounters, extra);
+  assert.equal(mixed.checked, 1);
+  assert.equal(mixed.flagged, 1);
+  assert.deepEqual(mixed.groups[0].rows.map(r => r.id), [30]);
+  const high = extra.groups.flatMap(g => g.rows).filter(r => r.id === 22);
+  assert.deepEqual(high.map(r => [r.skips, r.pops, r.pressure]), [[2, 0, 'critical']]);
+  const s = JSON.parse(readFileSync(new URL('../fixtures/summary-sample.json', import.meta.url)));
+  s.visualAlerts = { ...empty, date: s.date };
+  const html = renderPage({ summary: s, config }).split(' id="visual-alerts"')[1].split('</section>')[0];
+  assert.match(html, /With skips or pops/);
+  assert.match(html, /id="visual-filters" hidden/);
+  assert.match(html, /data-id="22" data-dev="[^"]+" data-cpu="pressure"/);
+  assert.match(html, /data-id="3" data-dev="[^"]+" data-cpu="unknown"/);
+  assert.match(html, /class="visual-group" data-alert/);
+  assert.match(html, /episode=22\b.*2 skips · 0 pops.*CPU pressure critical/);
+  assert.match(html, /episode=3\b/);
+  assert.doesNotMatch(html, /episode=7\b/);
+});
+
+test('each known visual pop reaches the tracker once, even without an anomaly', () => {
+  for (const kind of VISUAL_FAMILIES.pops.pops) {
+    const e = { print: kind.startsWith('clocks-') ? 'clocks' : 'scrolls', mode: 'pattern',
+      anom: [], popKinds: { [kind]: 1 }, pops: 1 };
+    const a = report([e]).withCounters;
+    assert.equal(a.flagged, 1, kind);
+    assert.equal(a.groups.flatMap(g => g.rows).length, 1, kind);
+  }
+  const counters = report([
+    { anom: ['local-figure-pop'], print: 'scrolls', mode: 'pattern', pops: 3,
+      popKinds: { 'local-figure-pop': 1, 'scrolls-copies': 1, 'clocks-copies': 1 } },
+    { anom: ['viewport-clip'], pops: 1, popKinds: { 'viewport-clip': 1 }, frames: 0,
+      viewportClips: [{ pane: 'pattern', edge: 'bottom', direction: 'overflow', offsetPx: 13 }] },
+    { anom: ['feature-label-jump'], pops: 1, popKinds: { 'feature-label-jump': 1 } },
+    { anom: [], print: 'clocks', pops: 1, popKinds: { 'scrolls-copies': 1 } },
+    { anom: [], pops: 1, popKinds: { 'secret@example.invalid': 1 } },
+    { anom: [], pops: 1, popKinds: { 'viewport-clip': 1 },
+      viewportClips: [{ pane: 'secret@example.invalid', edge: 'secret@example.invalid', offsetPx: NaN }] },
+    { anom: ['motion-cadence-jerk'], pops: 1, popKinds: { 'cadence-jerk-pop': 1 } },
+  ]).withCounters;
+  assert.equal(counters.flagged, 5);
+  const listed = counters.groups.flatMap(g => g.rows);
+  assert.deepEqual(listed.map(e => e.id).sort(), [1, 2, 3, 6, 7]);
+  assert.match(listed.find(e => e.id === 2).detail, /pattern.*bottom.*13 CSS px/);
+  assert.doesNotMatch(JSON.stringify(counters), /secret|NaN|clocks-copies/);
+});
+
+test('counter handoffs and pending updates remain timing evidence, distinct from visual alerts', () => {
+  const meter = { mode: 'on', account: 7, writes: 0 };
+  const tally = report([
+    { anom: [], frames: 0, skipMeter: { ...meter, carriedWaitMs: 310, canvas: 7 } },
+    { anom: [], skips: 1, skipMeter: { ...meter, canvas: 6, pendingMs: 25 } },
+    { anom: [], skipMeter: { ...meter, canvas: 7, pendingMs: 300 } },
+    { anom: [], skipMeter: { ...meter, canvas: 6, pendingMs: -5 } },
+    { anom: [], skipMeter: { ...meter, canvas: 6, mode: 'off', pendingMs: 89 } },
+  ]);
+  for (const part of [tally, tally.withCounters]) {
+    assert.deepEqual([part.flagged, part.measuredOnly, part.timingOnly], [0, 0, 1]);
+    assert.equal(part.groups.length, 1);
+    assert.ok(part.groups[0].timing);
+  }
+  assert.match(tally.groups[0].rows[0].detail, /310 ms.*started earlier/);
+  assert.match(tally.withCounters.groups[0].rows[0].detail, /At least 25 ms/);
 });

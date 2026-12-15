@@ -24,9 +24,18 @@ function observation(row, unrecorded) {
   const reading = row.outcome === 'overcount' ? 'Counted too many' :
     row.observed === true ? 'Flagged' : row.observed !== false ? 'Unknown' :
     row.basis === 'explicit' && row.expected ? 'Missed in whole or part' : 'Quiet';
-  const raw = row.readings?.[row.meter];
+  const play = row.meter === 'skips' && row.playSkips;
+  const raw = play ? play.total : row.readings?.[row.meter];
   const unit = { ghosts: 'ghost frame', skips: 'skip', pops: 'pop' }[row.meter];
-  const value = raw == null ? '' : '<br>Episode · ' + (unit ? plural(raw, unit) : esc(raw));
+  let value = raw == null ? '' : '<br>Episode · ' + (unit ? plural(raw, unit) : esc(raw));
+  if (play) {
+    if (play.before == null) value += ' · timing relative to Play unknown';
+    else {
+      value += ' · ' + fmtInt(play.before) + ' before the first recorded Play start';
+      value += play.eligible == null ? ' · count from that start unknown'
+        : ' · ' + fmtInt(play.eligible) + ' counted at or after it';
+    }
+  }
   const f = row.meter === 'pops' && row.figure;
   const figure = f ? ' · ' + plural(f.alerts, 'figure alert') + ' saved' +
     (f.compared ? '' : ' · no confirmed comparison') + (f.incomplete ? ' · incomplete details' : '') : '';

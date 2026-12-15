@@ -3,7 +3,8 @@
 import { dayBounds } from './day.mjs';
 import { pageOfEpisode, primaryPage, splitOf } from './pages.mjs';
 import { countedSkips } from './telemetry.mjs';
-import { visibleReading } from './notes.mjs';
+import { handleAlert, matchingPops, visibleReading, VISUAL_FAMILIES } from './notes.mjs';
+import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
 import { surfaceAliasCounts, describeAliasCrops } from './surface-alias.mjs';
@@ -30,19 +31,67 @@ const alerts = new Map(Object.entries({
   'severe-ghosting': 'Severe ghosting', 'moderate-ghosting': 'Moderate ghosting',
   'generator-ghosting': 'Ghosting on generator marks',
   'center-pixelated': 'Pixelated centre', 'uhp-top-blur': 'Blur at the top of the half-plane',
+  'quality-step': 'Quality or resolution changes', 'pattern-step': 'Changes in colour, thickness or detail',
 }));
+
+// A single visible event can reach the collector as an anomaly, a pop,
+// or both. Compact responses have counts instead of individual pop events.
+// Keep the same detector families as the note reader and never publish
+// arbitrary keys from the stored map.
+const popSignals = new Map([
+  ...VISUAL_FAMILIES.switch.pops.map(k => [k, 'quality-step']),
+  ...VISUAL_FAMILIES.stop.pops.map(k => [k, 'pattern-step']),
+  ...VISUAL_FAMILIES.figure.pops.map(k => [k, 'local-figure-pop']),
+  ['viewport-clip', 'viewport-clip'], ['feature-label-jump', 'feature-label-jump'],
+  ['zoom-quality-pop', 'zoom-quality-pop'], ['flicker-pop', 'drs-flicker'],
+  ['blank-pop', 'blank-screen'], ['partial-blank-pop', 'partial-blank'],
+  ['wheel-jerk-pop', 'wheel-cadence-jerk'], ['cadence-jerk-pop', 'motion-cadence-jerk'],
+]);
+
+function popEvidence(e, kinds, details) {
+  if (!e.pops || !e.popKinds) return;
+  const { popKinds } = matchingPops(e);
+  for (const [name, key] of popSignals) {
+    const n = popKinds[name];
+    if (!count(n) || !n || n > e.pops) continue;
+    kinds.add(key);
+    details.set(key, [details.get(key), name + ' ×' + n].filter(Boolean).join(' · '));
+  }
+}
+
+function clipDetails(clips) {
+  const details = new Set();
+  for (const c of clips ?? []) {
+    const fields = [
+      ['surface', 'pattern'].includes(c.pane) && c.pane,
+      ['left', 'right', 'top', 'bottom'].includes(c.edge) && c.edge,
+      ['overflow', 'gap'].includes(c.direction) && c.direction,
+      Number.isFinite(c.offsetPx) && c.offsetPx >= 0 && c.offsetPx + ' CSS px',
+    ].filter(Boolean);
+    if (fields.length) details.add(fields.join(' '));
+  }
+  return [...details].join(' · ');
+}
 
 function signals(e) {
   const kinds = new Set((e.anom ?? []).filter(k => alerts.has(k)));
   const readings = [], details = new Map();
+  popEvidence(e, kinds, details);
+  const detailOf = (key, text) => {
+    if (kinds.has(key) && text) details.set(key, [details.get(key), text].filter(Boolean).join(' · '));
+  };
+  if (kinds.has('viewport-clip')) detailOf('viewport-clip', clipDetails(e.viewportClips));
+  if (kinds.has('surface-faceting')) detailOf('surface-faceting', handleAlert(e));
+  if (kinds.has('visual-stall') && Number.isFinite(e.playHold?.durationMs) && e.playHold.durationMs > 0)
+    detailOf('visual-stall', 'Play held for ' + e.playHold.durationMs + ' ms');
   const motion = e.motionModes?.['motion-cadence-jerk'];
   if (kinds.has('motion-cadence-jerk') && Array.isArray(motion)) {
     const modes = motion.filter(m => ['play', 'coast', 'turn', 'slide', 'drag', 'zoom', 'wheel'].includes(m));
-    if (modes.length) details.set('motion-cadence-jerk', [...new Set(modes)].join(', '));
+    if (modes.length) detailOf('motion-cadence-jerk', [...new Set(modes)].join(', '));
   }
   const add = (label, detail, ...related) => {
     const key = related.find(k => kinds.has(k));
-    if (key) details.set(key, detail);
+    if (key) detailOf(key, detail);
     else readings.push({ label, detail });
   };
   // A settled outline can be measured even on a zero-frame flush.
@@ -71,6 +120,11 @@ function signals(e) {
 const count = n => Number.isSafeInteger(n) && n >= 0;
 function browserTiming(e) {
   const rows = [], p = e.presentation;
+  const meter = skipMeterReading(e.skipMeter);
+  if (meter?.pendingMs > 0) rows.push(['Pending skip counter update',
+    'At least ' + meter.pendingMs + ' ms' + (meter.pendingFromEarlier ? ' since an earlier episode' : '')]);
+  if (meter?.carriedWaitMs > 0) rows.push(['Skip counter submitted in a later episode',
+    meter.carriedWaitMs + ' ms total · started earlier · CPU pressure applies only to this episode']);
   if (p && count(p.pairs) && count(p.held) && count(p.lost) && p.held + p.lost > 0 && p.held + p.lost <= p.pairs) {
     const { pairs, held, lost } = p;
     const spacing = eventSpacing(p.spacing, held + lost);
@@ -94,25 +148,17 @@ function replay(e, config) {
     device, view, pressure: loadGroup(e.loadContext) === 'unknown' ? null : e.loadContext.cpuPeak };
 }
 
-export function visualAlerts(date, episodes, config) {
-  const { fromMs, toMs } = dayBounds(date, config);
-  const page = splitOf(config) === 'page' ? primaryPage(config).key : null;
-  const seen = new Set(), groups = new Map();
+function summarize(episodes, config) {
+  const groups = new Map();
   let checked = 0, omitted = 0, flagged = 0, measuredOnly = 0, timingOnly = 0;
   for (const e of episodes) {
-    if (!Number.isSafeInteger(e?.id) || e.id < 1 || seen.has(e.id) || !Number.isSafeInteger(e.ts) ||
-        e.ts < fromMs || e.ts >= toMs || countedSkips(e, config).whole || !visibleReading(e) ||
-        (page && (e.pageKey || pageOfEpisode(e, config)) !== page)) continue;
-    seen.add(e.id);
-    // Use the recorded counters before tail exclusions. Qualify the
-    // recording even if it was short or the action was ambient.
-    if (e.skips !== 0 || e.pops !== 0) continue;
     checked++;
-    if (e.anomaliesOmitted > 0) omitted++;
+    if (e.anomaliesOmitted > 0 || e.popsOmitted > 0) omitted++;
     const { kinds, readings, details } = signals(e);
     const timing = browserTiming(e);
     if (!kinds.size && !readings.length && !timing.length) continue;
     const row = replay(e, config);
+    if (e.skips || e.pops) Object.assign(row, { skips: e.skips, pops: e.pops });
     const put = (key, label, detail, isTiming = false) => {
       if (!groups.has(key)) groups.set(key, { label, alert: alerts.has(key), ...(isTiming && { timing: true }), rows: [] });
       groups.get(key).rows.push(detail ? { ...row, detail } : row);
@@ -127,5 +173,22 @@ export function visualAlerts(date, episodes, config) {
   const list = [...groups.values()].sort((a, b) => Number(b.alert) - Number(a.alert) ||
     a.rows.length - b.rows.length || a.label.localeCompare(b.label));
   for (const group of list) group.rows.sort((a, b) => b.ts - a.ts || b.id - a.id);
-  return { date, checked, flagged, measuredOnly, timingOnly, omitted, groups: list };
+  return { checked, flagged, measuredOnly, timingOnly, omitted, groups: list };
+}
+
+export function visualAlerts(date, episodes, config) {
+  const { fromMs, toMs } = dayBounds(date, config);
+  const page = splitOf(config) === 'page' ? primaryPage(config).key : null;
+  const seen = new Set(), zero = [], withCounters = [];
+  for (const e of episodes) {
+    if (!Number.isSafeInteger(e?.id) || e.id < 1 || seen.has(e.id) || !Number.isSafeInteger(e.ts) ||
+        e.ts < fromMs || e.ts >= toMs || countedSkips(e, config).whole || !visibleReading(e) ||
+        !count(e.skips) || !count(e.pops) || (page && (e.pageKey || pageOfEpisode(e, config)) !== page)) continue;
+    seen.add(e.id);
+    // Compare the raw counters before any tail exclusions. The original
+    // zero-counter series stays comparable with earlier days.
+    (e.skips || e.pops ? withCounters : zero).push(e);
+  }
+  return { date, ...summarize(zero, config),
+    ...(withCounters.length && { withCounters: summarize(withCounters, config) }) };
 }

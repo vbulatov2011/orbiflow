@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { comparePredictions } from '../../verdicts.mjs';
 import { classify, joinNotes } from '../lib/notes.mjs';
-import { cleanWithReading, dayVerdicts, judgements, observations, pressureCounts, updateVerdicts } from '../lib/verdicts.mjs';
+import { cleanWithReading, dayVerdicts, judgements, observations, pressureCounts, updateVerdicts, verdictSummary } from '../lib/verdicts.mjs';
+import { verdictTable } from '../lib/verdict-table.mjs';
 import { loadConfig } from '../lib/day.mjs';
 
 const config = loadConfig(undefined, null);
@@ -46,6 +47,63 @@ const n = { id: 'n-1213-112233', ts: 100000, text: 'I see ghosting.', devKey: 'm
   viewParts: { sig: 'oo', print: 'clocks', chart: 'disc' }, build: 'abcdef1', browser: 'Chrome' };
 const e = { ...n.viewParts, id: 2, ts: n.ts, build: n.build, attended: true, devKey: 'm5', frames: 123, ghostFrames: 2,
   ghostSamples: 6, browser: 'Chrome', skips: 4, pops: 0, fidGrade: 'sharp' };
+
+// Cover continuous Play, incidental controls and mixed gestures with an
+// exact, missing or incomplete split, for both sightings and clean pictures.
+const playRow = (changes, text = 'Skips when playing.') => dayVerdicts(date, [{ ...n, text }], [
+  { ...e, act: 'play', dur: 15274, skips: 7, ...changes },
+], config)[0];
+const cleanPlay = 'I see no skips while playing.';
+test('Play requires the matching gesture even with an incidental speed change or background animation', () => {
+  for (const act of ['play-rate', 'turn', 'pinch', 'wheel']) {
+    const changes = { act, playing: true, acts: [act, 'play'], playBoundary: { atMs: 20, before: 1, total: 7 } };
+    for (const text of ['Skips when playing.', cleanPlay]) {
+      const r = playRow(changes, text);
+      assert.deepEqual([r.outcome, r.readings, r.episodeId], ['unknown', null, null], act);
+    }
+    const explicit = playRow(changes, 'Skips when playing. The counter is not updating.');
+    assert.deepEqual([explicit.outcome, explicit.basis, explicit.episodeId], ['miss', 'explicit', null]);
+  }
+  assert.equal(playRow({}).outcome, 'hit');
+  assert.equal(playRow({ act: '', playing: true }).outcome, 'hit');
+  assert.equal(playRow({ act: '', playing: false }).outcome, 'unknown');
+});
+
+test('Play skips are graded from the recorded start and the episode total stays visible', () => {
+  const acts = ['play', 'wheel', 'drag'];
+  const row = (before, text) => playRow({ acts, playBoundary: { atMs: 10369, before, total: 7 } }, text);
+  const pre = row(7), after = row(6);
+  assert.deepEqual([pre.outcome, pre.readings.skips, pre.playSkips.eligible], ['miss', 7, 0]);
+  assert.deepEqual([after.outcome, after.readings.skips, after.playSkips.eligible], ['hit', 7, 1]);
+  assert.deepEqual(playRow({ acts, playBoundary: { atMs: 10369, before: 6 } }), after);
+  assert.equal(row(0).playSkips.eligible, 7);
+  assert.equal(row(7, cleanPlay).outcome, 'quiet');
+  assert.equal(cleanWithReading(row(7, cleanPlay)), true);
+  assert.equal(row(6, cleanPlay).outcome, 'false-alarm');
+  assert.equal(row(7, 'I see skips.').outcome, 'hit');
+  const explicit = row(6, 'Skips when playing. The meter missed it.');
+  assert.deepEqual([explicit.outcome, explicit.basis], ['miss', 'explicit']);
+  const html = verdictTable(verdictSummary(date, date, new Map([[date, { telemetry: true, rows: [after, pre] }]])));
+  assert.match(html, /Episode · 7 skips · 6 before the first recorded Play start · 1 counted at or after it/);
+  assert.match(html, /7 before the first recorded Play start · 0 counted at or after it/);
+});
+
+test('unresolved Play skip timing cannot supply agreement or a clean control', () => {
+  const acts = ['play', 'drag'];
+  const split = { atMs: 10369, before: 6, total: 7 };
+  for (const playBoundary of [undefined, { ...split, before: null }, { ...split, total: 8 },
+    { ...split, before: 8 }, { ...split, atMs: 16000 }]) {
+    const row = playRow({ acts, playBoundary }, cleanPlay);
+    assert.deepEqual([row.outcome, row.readings.skips, cleanWithReading(row)], ['unknown', 7, false]);
+    assert.equal(playRow({ acts, playBoundary }).outcome, 'unknown');
+  }
+  assert.equal(playRow({ acts, skips: 0 }, cleanPlay).outcome, 'quiet');
+  const excluded = { acts, counted: 6, tailSkips: 1 };
+  assert.equal(playRow({ ...excluded, playBoundary: split }).outcome, 'miss');
+  assert.equal(playRow({ ...excluded, playBoundary: { ...split, atMs: 15000 } }).outcome, 'unknown');
+  const explicit = playRow({ acts }, 'While playing, it is counting a lot of skips, but I just do not see them.');
+  assert.deepEqual([explicit.outcome, explicit.basis, cleanWithReading(explicit)], ['false-alarm', 'explicit', false]);
+});
 
 test('a visible jump and a request to count it identify which meter missed it', () => {
   const text = 'I should fix the telemetry so that as I am scrolling, right now the scrolls are just jumping on the page from small movements, and the telemetry should count these under pops view.';

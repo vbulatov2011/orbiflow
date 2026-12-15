@@ -3,6 +3,9 @@
 import { addDays } from './day.mjs';
 import { loadGroup } from './load-context.mjs';
 import { classify, faceGhostCount, figureSample, joinNotes, matchesAction, matchesNamedView, withGhosts } from './notes.mjs';
+import { readPlayBoundary } from './play-boundary.mjs';
+import { gestureOf } from './return-reading.mjs';
+import { HIDING_TAIL_MS } from './telemetry.mjs';
 
 const METERS = {
   skips: { words: /\b(?:skip(?:s|ped|ping)?|jerk(?:s|y|iness)?|stutter\w*|jitter\w*)\b/i,
@@ -89,8 +92,33 @@ export function observationGap(n, e, c, named) {
   if (n.afterReach || e.ts < n.ts - 30000 || e.ts - (e.dur || 0) > n.ts + 30000) return 'Outside the 30-second window';
   if (['sig', 'print', 'chart'].some(k => n.viewParts?.[k] && n.viewParts[k] !== e[k]) ||
       !matchesNamedView(e, named, c.deviceSure)) return 'View mismatch';
-  if (c.actHint && !matchesAction(e, c)) return 'Gesture mismatch';
+  if (c.actHint === 'play') {
+    // A speed setting or Play running behind a turn isn't a Play gesture.
+    if (!gestureOf({ text: n.text, hints: { act: c.actHint } }, e).matches(e)) return 'Gesture mismatch';
+  } else if (c.actHint && !matchesAction(e, c)) return 'Gesture mismatch';
   return null;
+}
+
+// A continuous Play episode can have no start in this recording. In a
+// mixed episode a positive tally needs a reliable split. Older complete
+// traces supplied only atMs and before, newer measurements also carry total.
+function playSkips(e, counted) {
+  const raw = e.playBoundary;
+  const mixed = e.acts?.some(a => a !== 'play');
+  if (!raw && (!mixed || counted === 0)) return null;
+  const total = count(e.skips);
+  const split = readPlayBoundary({ total, ...raw }, e.dur, total);
+  const before = split?.before ?? null;
+  let eligible = null;
+  if (before != null && counted != null && counted <= total) {
+    if (before === total || counted === 0) eligible = 0;
+    else if (before === 0) eligible = counted;
+    // A hiding exclusion can straddle the start. Only subtract it when
+    // the whole excluded window falls at or after the recorded start.
+    else if (counted === total || (total - counted === e.tailSkips &&
+        split.atMs <= e.dur - HIDING_TAIL_MS && counted >= before)) eligible = counted - before;
+  }
+  return { total, before, eligible };
 }
 function readings(n, e, c, named) {
   if (!(e?.frames > 0) || observationGap(n, e, c, named)) return null;
@@ -132,7 +160,8 @@ export function dayVerdicts(date, notes, episodes, config) {
     const device = config.devices.find(d => d.key === n.devKey)?.short ?? 'unknown';
     const build = measured && /^[0-9a-f]{7,40}$/.test(n.build) ? n.build : null;
     for (const { meter, expected, explicit, overcount } of labels) {
-      const value = measured?.[meter];
+      const play = measured && meter === 'skips' && c.actHint === 'play' && playSkips(e, measured.skips);
+      const value = play ? play.eligible : measured?.[meter];
       let read = value == null ? null : meter === 'blur' ? value !== 'sharp' : value > 0;
       let figure;
       if (meter === 'pops' && c.symptoms.includes('figure-loss')) {
@@ -146,7 +175,7 @@ export function dayVerdicts(date, notes, episodes, config) {
       const outcome = overcount ? 'overcount' : observed == null ? 'unknown' : expected ? observed ? 'hit' : 'miss' : observed ? 'false-alarm' : 'quiet';
       rows.set(n.id + '/' + meter, { id: n.id, date, device, view, print, build, meter, expected, observed,
         outcome, basis, episodeId: measured ? count(n.episodeId) : null, readings: measured,
-        ...(figure && { figure }),
+        ...(figure && { figure }), ...(play && { playSkips: play }),
         ...(cpuPeak && build && count(n.episodeId) > 0 ? { cpuPeak } : {}) });
     }
   }
@@ -158,7 +187,7 @@ export function dayVerdicts(date, notes, episodes, config) {
 const linkedReading = row => row.readings && count(row.episodeId) > 0 && /^[0-9a-f]{7,40}$/.test(row.build);
 export function cleanWithReading(row) {
   if (row.expected !== false || !linkedReading(row)) return false;
-  const value = row.readings[row.meter];
+  const value = row.meter === 'skips' && row.playSkips ? row.playSkips.eligible : row.readings[row.meter];
   return row.meter === 'blur' ? ['sharp', 'soft', 'blurry'].includes(value) : count(value) !== null;
 }
 

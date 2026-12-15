@@ -72,7 +72,7 @@ test('unselected, clipped, back-facing, unresolved and covered joins are absent'
     { blocked: true }, { scale: 0.05 }]) assert.equal(sample({ ...opts, depth }), null);
 });
 
-test('o** Cut reports which two of four highlighted joins are jagged, even with no skips or pops', () => {
+test('o** Cut reports the jagged handle ends both with and without an unrelated pop', () => {
   const view = { sig: 'o**', print: 'chain', chart: 'disc', mode: 'surface', decomposing: true,
     url: '#k=o**&print=chain&s=aA&tab=surface' };
   const note = { category: 'visual', symptoms: ['cut-band'], text: 'The highlighted handle has a jagged inner edge.' };
@@ -90,16 +90,24 @@ test('o** Cut reports which two of four highlighted joins are jagged, even with 
     const stats = sampleJoins([...pair(ends, true), ...pair(others, false)], { blocked });
     if (blocked) assert.equal(stats, null);
     else assert.deepEqual([stats.checked, stats.jagged, stats.handleEnds, stats.jaggedEnds], [4, jagged, 2, jaggedEnds]);
-    const { entry, full, compact, alerts } = reportDetector(view, ({ tracker, tick }) => {
+    const report = withPop => reportDetector(view, ({ tracker, tick }) => {
       tick(250);
       tracker.observeCutBands(stats);
+      if (withPop) tracker.noteTransition('render-res', { t: tick(1), abrupt: true });
     }, { frames: 15, action: 'cut' });
+    const { entry, full, compact, alerts } = report(false);
     assert.deepEqual([entry.skips, entry.pops, alerts.checked], [0, 0, 1]);
     const cuts = alerts.groups.filter(g => g.label === 'Jagged cut');
     assert.equal(cuts.length, jagged ? 1 : 0);
+    const mixed = report(true);
+    assert.deepEqual([mixed.entry.skips, mixed.entry.pops, mixed.alerts.checked], [0, 1, 0]);
+    assert.equal(mixed.alerts.groups.length, 0);
+    const flagged = (mixed.alerts.withCounters?.groups ?? []).filter(g => g.label === 'Jagged cut').flatMap(g => g.rows);
+    assert.deepEqual(flagged.map(r => [r.id, r.skips, r.pops]), jagged ? [[mixed.full.id, 0, 1]] : []);
     if (jagged) {
       assert.equal(cuts[0].alert, true);
       assert.match(cuts[0].rows[0].detail, new RegExp(`2/4 checked .*handle ends ${jaggedEnds}/2`));
+      assert.equal(flagged[0].detail, cuts[0].rows[0].detail);
     }
     for (const row of [full, compact]) {
       assert.deepEqual(row.cutBands ?? null, stats);

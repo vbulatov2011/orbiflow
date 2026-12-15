@@ -3,7 +3,7 @@
 // itself), light and dark, readable at 390 px. Every section has data-ss-id; radii are 8 px or less; no card has a
 // stripe on one side; colour never says anything alone (each verdict is also a word or a number, and each mark also
 // has a shape).
-import { episodeLoad, loadBreakdown, deviceLoadDetails, replayLoad } from './load-context.mjs';
+import { episodeLoad, loadBreakdown, deviceLoadDetails, replayLoad, loadGroup } from './load-context.mjs';
 import { timingEvidence } from './presentation.mjs';
 import { jetNoteEvidence } from './jet-motion.mjs';
 import { verdictTable } from './verdict-table.mjs';
@@ -593,32 +593,53 @@ ${nearbyNote(n, config)}
 function visualAlertsSection(summary, config) {
   const a = summary.visualAlerts;
   if (!a || a.date !== summary.date) return '';
-  const title = 'Visual warnings with zero skips and pops';
-  if (!a.checked) return section('visual-alerts', title,
-    '<p class="empty">No attended episodes with both counters at zero.</p>');
-  const lead = `<p class="lede">Of ${plural(a.checked, 'attended episode')} with both counters at zero, ` +
+  const counted = a.withCounters;
+  const devices = new Set();
+  for (const group of [...a.groups, ...(counted?.groups ?? [])]) for (const row of group.rows) devices.add(row.device);
+  const filters = '<div id="visual-filters" hidden><label>Device<select id="visual-device">' +
+    '<option value="">All devices</option>' + [...devices].sort().map(k =>
+      `<option value="${esc(k)}">${esc(devShort(summary, config, k))}</option>`).join('') +
+    '</select></label><label>CPU pressure<select id="visual-load"><option value="">All readings</option>' +
+    '<option value="pressure">Serious or critical</option><option value="lower">Nominal or fair</option>' +
+    '<option value="unknown">Unknown</option></select></label></div>';
+  const category = (title, totals, withCounters) =>
+    `<details class="visual-scope"><summary><strong>${title}</strong>` +
+    `<span aria-live="polite">${fmtInt(totals.flagged)} of ${plural(totals.checked, 'episode')} with detector alerts</span></summary>` +
+    visualBreakdown(totals, summary, config, withCounters) + '</details>';
+  return section('visual-alerts', 'Visual warnings',
+    '<p class="lede">A picture fault can also trigger a pop. Each episode counts once, using the original counters. Filters apply to listed warnings only. CPU pressure can coincide with a fault without explaining it.</p>' +
+    (devices.size ? filters : '') +
+    category('Zero skips and pops', a, false) + (counted ? category('With skips or pops', counted, true) : ''));
+}
+
+function visualBreakdown(a, summary, config, withCounters) {
+  if (!a.checked) return '<p class="empty">No attended episodes with both counters at zero.</p>';
+  const which = withCounters ? 'with skips or pops' : 'with both counters at zero';
+  const lead = `<p class="lede">Of ${plural(a.checked, 'attended episode')} ${which}, ` +
     `<strong>${fmtInt(a.flagged)} had a visual alert</strong> and ${fmtInt(a.measuredOnly)} more had a warning in the measurements. ` +
     (a.timingOnly ? `Browser timing alone identified ${plural(a.timingOnly, 'additional episode')} for review. ` : '') +
-    'Each episode counts once here and can appear under several checks. Open an episode to inspect the evidence.</p>';
+    'An episode can appear under several checks.</p>';
   const gaps = a.omitted ? `<p class="meta">Alert history was shortened in ${plural(a.omitted, 'episode')}.</p>` : '';
   const groups = (match, heading) => {
     const list = a.groups.filter(match);
     if (!list.length) return '';
-    return `<h3>${heading}</h3>` + list.map(g => {
+    return `<div class="visual-category"><h3>${heading}</h3>` + list.map(g => {
       const rows = g.rows.map(e => {
         const fields = [when(e.ts, summary, config), devShort(summary, config, e.device), displayView(e.view),
-          e.detail];
-        return `<li>${episodeLink(e.id, e.ts, e.build, config)} · ${fields.filter(Boolean).map(esc).join(' · ')}` +
+          withCounters && plural(e.skips, 'skip'), withCounters && plural(e.pops, 'pop'), e.detail];
+        const cpu = loadGroup({ v: 1, cpuStatus: 'observed', cpuPeak: e.pressure });
+        return `<li data-id="${esc(e.id)}" data-dev="${esc(e.device)}" data-cpu="${cpu}">` +
+          `${episodeLink(e.id, e.ts, e.build, config)} · ${fields.filter(Boolean).map(esc).join(' · ')}` +
           ` · <span>CPU pressure ${esc(e.pressure || 'unknown')}</span></li>`;
       });
-      return `<details class="visual-group"><summary>${esc(g.label)} · ${plural(g.rows.length, 'episode')}</summary>` +
+      return `<details class="visual-group"${g.alert ? ' data-alert' : ''}><summary>${esc(g.label)} · <span>${plural(g.rows.length, 'episode')}</span></summary>` +
         `<ul>${rows.join('')}</ul></details>`;
-    }).join('');
+    }).join('') + '</div>';
   };
-  return section('visual-alerts', title, lead + gaps + groups(g => g.alert, 'Detector alerts') +
+  return '<div class="visual-totals">' + lead + gaps + '</div>' + groups(g => g.alert, 'Detector alerts') +
     groups(g => !g.alert && !g.timing, 'Measurements without a matching alert') +
     groups(g => g.timing, 'Browser timing to review') +
-    (a.groups.length ? '<p class="meta">These checks identify episodes to review. They cannot confirm what appeared on screen or what caused it.</p>' : ''));
+    (a.groups.length ? '<p class="meta">These checks identify episodes to review. They cannot confirm what appeared on screen or what caused it.</p>' : '');
 }
 
 function coverageSection(summary, config) {
@@ -1361,6 +1382,12 @@ p.set{margin:4px 0 0}
 .sweep-case summary{cursor:pointer;font-size:14px;min-height:44px;line-height:1.5;padding:11px 4px}
 .sweep-case details div{padding:1px 4px 5px 20px;font-variant-numeric:tabular-nums}
 .sweep-case details div:last-child{padding-bottom:12px}
+#visual-filters:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px 16px;margin:12px 0}
+#visual-filters label{font-weight:600;font-size:14px;min-width:0}
+#visual-filters select{display:block;font:inherit;font-size:16px;font-weight:400;min-height:44px;margin-top:4px;padding:6px 8px;width:100%;border:1px solid var(--axis);border-radius:6px;background:var(--surface);color:var(--ink)}
+.visual-scope{border-block-start:1px solid var(--border);margin-top:8px}
+.visual-scope>summary{color:var(--ink);padding:12px 0;font-size:15px;min-height:44px}
+.visual-scope>summary span{display:block;color:var(--ink2);font-size:14px;margin:2px 0 0 18px}
 .visual-group{border-bottom:1px solid var(--border);overflow-wrap:anywhere}
 .visual-group summary{font-size:14px;min-height:44px;line-height:1.5;padding:11px 4px}
 .visual-group ul{max-height:24rem;overflow:auto;padding:0 4px 0 20px;margin:0 0 8px}
@@ -1445,7 +1472,52 @@ footer{margin-top:34px;padding-top:12px;border-top:1px solid var(--grid);font-si
 footer p{max-width:90ch}
 `;
 
-const SCRIPT = `(function(){
+// The static report stays usable without script. Filter only rows in the
+// report, deduplicating episodes that triggered more than one check.
+function installVisualFilters() {
+  const filters = document.getElementById('visual-filters');
+  if (!filters) return;
+  const device = document.getElementById('visual-device'), load = document.getElementById('visual-load');
+  const scopes = [...document.querySelectorAll('.visual-scope')].map(scope => {
+    const label = scope.querySelector('summary span');
+    return { scope, label, original: label.textContent };
+  });
+  function apply() {
+    const filtered = device.value || load.value;
+    for (const { scope, label, original } of scopes) {
+      const listed = new Set(), alerts = new Set();
+      for (const category of scope.querySelectorAll('.visual-category')) {
+        let total = 0;
+        for (const group of category.querySelectorAll('.visual-group')) {
+          let count = 0;
+          for (const row of group.querySelectorAll('li')) {
+            const { id, dev, cpu } = row.dataset;
+            row.hidden = (device.value && dev !== device.value) || (load.value && cpu !== load.value);
+            if (row.hidden) continue;
+            listed.add(id);
+            if (group.hasAttribute('data-alert')) alerts.add(id);
+            count++;
+          }
+          group.hidden = count === 0;
+          group.querySelector('summary span').textContent = count.toLocaleString('en-US') + (count === 1 ? ' episode' : ' episodes');
+          total += count;
+        }
+        category.hidden = total === 0;
+      }
+      const totals = scope.querySelector('.visual-totals');
+      if (totals) totals.hidden = Boolean(filtered);
+      label.textContent = filtered ? listed.size.toLocaleString('en-US') +
+        (listed.size === 1 ? ' matching episode' : ' matching episodes') + ' · ' +
+        alerts.size.toLocaleString('en-US') + ' with detector alerts' : original;
+    }
+  }
+  filters.addEventListener('change', apply);
+  filters.hidden = false;
+  if (device.value || load.value) apply();
+}
+
+const SCRIPT = `(${installVisualFilters})();
+(function(){
 function say(b,m){var s=b.parentNode.querySelector('.copy-status');if(!s)return;s.textContent=m;clearTimeout(b._t);b._t=setTimeout(function(){s.textContent='';},5000);}
 function pick(pre){var d=pre.closest('details');if(d)d.open=true;var r=document.createRange();r.selectNodeContents(pre);var sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);}
 function fallback(b,pre){pick(pre);var ok=false;try{ok=document.execCommand('copy');}catch(e){ok=false;}say(b,ok?'Copied.':'Selected: copy it with \\u2318C, Ctrl+C or the menu.');}
