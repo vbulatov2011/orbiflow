@@ -14309,3 +14309,33 @@ Frieze/Ring) and Surface/Unfold (`#c3`), keeping the grabbed pattern point locke
 - **Not tried:** physical M4 iPad / Apple Pencil hardware; full test suite / `npm run gate` (isolated checks only).
 
 **Waiting for his look** on M4 iPad Chrome (Apple Pencil & finger): [552 Jets in the disc (his view)](https://yaroslavvb.github.io/orbiflow/#k=552&p=012&c=&print=jets&v=0_1.2977993095_0.0631538776_-0.3496183979&eye=-0.004_0.042_1_0.037).
+
+## Sun 13 Dec 2026, 10:46 · p-2aaa7589-1213-1046-r5 · Hub #179 · Visual meter controls
+
+His words, “There's obvious skips, but there's no skips being registered.” The [meter
+proposal](docs/reports/skips-ghosts-refactors/report.md#r5) pairs that with apparent overcounts.
+The three reported views are linked with their original episodes above under n-1213-091017,
+n-1213-101140 and n-1213-090452.
+
+`node tools/meter-canaries.mjs` checks the page's own meters and every local episode between two
+markers. A pop can end an episode early. Both Chromium and WebKit use the same controlled 60 Hz clock.
+A stall beginning just after a refresh and lasting 20 or 40 ms crosses one or two deadlines. The check
+reads the gap in canvas draws independently. Play at ×16 with and without the shutter tests ghosts.
+A pair of pixel grids checks the quality sensor through the episode, including an unchanged pair.
+It does not force a real painter to change resolution. All test inputs stay in a loopback page with
+collector transport off. A failure names its case and exits 1.
+
+The filtered ratchet section “Visual meter canaries” runs one cell. Use `--full --list` to see 951 cases
+per screen, `--full --cell 632-plane-waves-rest --engine both` for the finding below, and `--devices all`
+for the registered sizes. The full matrix stays opt-in. No new overnight job or public URL switches.
+
+- Principle 0. Enumerated menu prints, representative surface families, charts, Pattern and Surface,
+  rest, drag and Play. Ran a focused sample in Chromium at Pixel 10 size on the mini.
+- Principle 3. On 442 Voronoi in Chromium and WebKit the first second gave 0 ghosts with the shutter
+  and 60 without it. Independent small-pane exposure calibration remains open.
+- Principle 10. The local meter and log agreed on both holds, the quality change and its control.
+  All 600 quiet frames of × Clocks, × Jets, 632 Draw and 632 Clocks counted with zero skips and pops.
+  On 632 Ripples both engines instead reported two thickness pops in 600 frames. The later fix is separate.
+- Principle 11. No physical display tested. This measures the page's instruments with a controlled clock.
+
+**Waiting for his look** at the [meter comparisons](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts).
