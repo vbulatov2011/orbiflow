@@ -267,7 +267,8 @@ function createShutterMockEnv() {
     uniform1i: () => {}, uniform1f: () => {}, uniform2f: () => {}, uniform3f: () => {}, uniform4f: () => {},
     uniform1fv: () => {}, uniform2fv: () => {}, uniform3fv: () => {}, uniform4fv: () => {}, uniformMatrix3fv: () => {},
   };
-  const canvas = fakeCanvas({ gl }), overlayCanvas = fakeCanvas();
+  const canvas = fakeCanvas({ gl, className: 'fluid-gl', without: ['remove'] });
+  const overlayCanvas = fakeCanvas({ parentElement: canvas.parentElement, without: ['width', 'height', 'style', 'remove'] });
   const swap = swapGlobals({
     document: { createElement: () => canvas },
     window: { devicePixelRatio: 2, innerWidth: 1024, innerHeight: 1366, matchMedia: () => ({ matches: true }) },
