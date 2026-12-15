@@ -18726,7 +18726,7 @@ and on [iPad M4, 642 Jets](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=
 
 ## Tue 15 Dec 2026 · Hub #179 and #234 · Two visual reports beyond the frame counters
 
-> when I zoomed into the linked view, I'm seeing fringing, maybe the solver needs to be updated to avoid this kind of artifact
+> when I zoomed into https://yaroslavvb.github.io/orbiflow/?debug=1&coi=1#k=*632&print=jets&tc=g1_p6.103254.345012&v=-34.2981895_-31.8187734_0&z=3.706, I'm seeing fringing, maybe the solver needs to be updated to avoid this kind of artifact
 
 **Typed with a screenshot at 11:39:58 Pacific.** The [exact Jets view](https://yaroslavvb.github.io/orbiflow/?debug=1&coi=1#k=*632&print=jets&tc=g1_p6.103254.345012&v=-34.2981895_-31.8187734_0&z=3.706)
 matches episode 20058 on build `7eada3d`, ending four seconds after the
@@ -18769,3 +18769,37 @@ cannot retrieve the layout from a visit made before the meter existed.
   measured on both axes with all 256 motion samples unchanged.
 - 11. No fresh hardware runs or M5 evaluation. Changed daily code requires
   fresh approval for scheduled hardware runs. See the follow-up below.
+
+**Follow-up to #234.** The GPU estimates the slope of the dye in groups
+of 2 × 2 pixels. A strong highlight turned small changes from one group
+to the next into bright dots. The display now fades that lighting as dye
+texels grow larger than screen pixels. The dye and velocity updates stay
+the same. I tried changing how the zoom solver combines coarse and fine
+dye in a local experiment. That changed whole contours and left paired
+pixels. There is no solver change in the release.
+
+- 0. Applied the fade in the shared fluid shading function. No special case
+  for a print signature, palette, camera or device.
+- 1. Inspected 100 Chromium stills on the mini, ten views across five
+  device sizes and two themes. No horizontal overflow.
+- 3. No change to shutter samples or their weights. Motion blur was not
+  separately evaluated.
+- 4. The fade uses dye texels per physical pixel, independent of CSS zoom.
+- 7. The original highlights remained at native scale in both themes.
+  The unlit reference stayed unchanged.
+- 8. No additional texture samples to shade a pixel. The separate meter
+  samples short strips in the existing statistics pass. Hardware timing
+  of that pass is unmeasured.
+- 10. Both magnified test ramps now give zero levels of difference after
+  registration. With just the shader toggled on a frozen reconstruction
+  of the linked view, 13 of 28,755 suspect tiles fell to zero at step 420.
+  A later frame went from 24 to 5. On a repeat at step 690, 24 fell to 7
+  and the corrected image matched the unlit control exactly. The meter
+  can also flag sharp dye edges. The URL restores a view, not an exact
+  instant of fluid motion. No new owner episode for comparison yet.
+- 11. The target is the dotted light along the curves. Broad bands, the
+  central shape and radial streaks were not treated as defects. No new
+  Pixel, iPad, Safari or M5 evaluations. Used focused checks only.
+
+**Waiting for his look** on the reporting laptop at
+[the same zoom, Jets on *632](https://yaroslavvb.github.io/orbiflow/?debug=1&coi=1#k=*632&print=jets&tc=g1_p6.103254.345012&v=-34.2981895_-31.8187734_0&z=3.706).

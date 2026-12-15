@@ -395,7 +395,7 @@ uniform float uMsCascade;
 float viewMagFromUv(vec2 uv, float res) {
   vec2 duv = max(abs(dFdx(uv)), abs(dFdy(uv))) * res;
   float tpp = min(duv.x, duv.y);
-  return smoothstep(0.95, 0.22, tpp);
+  return 1.0 - smoothstep(0.22, 0.95, tpp);
 }
 // Physical pixels per base dye texel (0 on fold/wrap seams where UV jumps).
 float viewPptFromUv(vec2 uv, float res) {
@@ -466,10 +466,11 @@ vec4 shadeFluidLod(vec4 dye, float dark, float rimCov, float rimSoft, float glob
     float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
     float lodFade = smoothstep(0.5, 2.5, lod);
     float crowdFade = 1.0 - smoothstep(4.2, 6.2, lod);
-    // In dyeOnly (Geodesics) mode, suppress 2x2-quad coarse dFdx/dFdy bevel/specular so smooth ray edges
-    // never show alternating jagged staircase highlights on their light-facing side.
-    float reliefOn = uDyeOnly != 0 ? 0.0 : 1.0;
-    // Adaptive filament relief sharpening when magnified, attenuated on minified pixels and zeroed at horizon crowding
+    // dFdx/dFdy share slopes across 2x2 fragment quads. On a magnified
+    // smooth edge the specular power turns the slope changes into dots.
+    // Fade only the screen-space lighting as the dye texels enlarge.
+    // Geodesics already suppress this relief at every scale.
+    float reliefOn = uDyeOnly != 0 ? 0.0 : 1.0 - smoothstep(0.0, 0.6, mag);
     float rGain = 18.0 * (1.0 + 0.55 * mag) * (1.0 - 0.72 * lodFade) * crowdFade * reliefOn;
     vec3 nrm = normalize(vec3(-dx * rGain, dy * rGain, 1.0));
     float ndl = max(0.0, dot(nrm, vec3(0.38832158, 0.56090895, 0.73349632)));
@@ -1318,7 +1319,7 @@ vec4 sampleTapE(vec2 uvl, int frieze, int filt, vec2 xmJ) {
 ` + E_CHART_UNPROJECT_GLSL.replace(/^(?=.)/gm, '  ') + `
     float invScalePx = 1.0 / max(1e-4, localScale * max(1.0, uDpr));
     float tppC = float(uDyeRes) * invScalePx * min(length(uInv.xy), length(uInv.zw));
-    float magC = (taps <= 1 && uFilter == 0) ? smoothstep(0.95, 0.22, tppC) : 0.0;
+    float magC = (taps <= 1 && uFilter == 0) ? 1.0 - smoothstep(0.22, 0.95, tppC) : 0.0;
     float pptC = (taps <= 1 && uFilter == 0) ? (1.0 / max(0.02, tppC)) : 0.0;
     if (taps > 1) {
       if (uEuclidChart == 2) {
