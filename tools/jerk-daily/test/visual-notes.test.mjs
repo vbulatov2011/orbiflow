@@ -103,6 +103,36 @@ test('a sharpness comparison cannot borrow blur from other zooms or visits to th
   }
 });
 
+test('ordinary blur cannot borrow a detector, worst grade or bar from another scale or visit', () => {
+  const view = { sig: '*532', chart: 'globe', zoom: 1.216, jetsLook: 'glow', sess: 'current' };
+  const selected = ep(1, { ...view, fidGrade: 'sharp', fidWorstGrade: 'sharp' });
+  const prior = ep(2, { ...view, ts: ts - 33000, anomalies: [{ kind: 'center-pixelated' }] });
+  const check = (other, best = selected, text = 'The globe looks blurry.') =>
+    join(text, [other, best], { visualBaselines: { m5: { families: { blur: { n: 100, p75: 0, share: 0.1 } } } } });
+  assert.equal(check(prior).caught, 'yes');
+  for (const changed of [{ zoom: 4.98 }, { zoom: 0 }, { jetsLook: 'fill' }, { jetsZoomChanged: true },
+    { sess: 'other' }, { sess: '' }, { hidden: true }, { focused: false }]) {
+    for (const row of [prior, { ...prior, anom: [], fid: 'soft' }]) {
+      const n = check({ ...row, ...changed });
+      assert.equal(n.episodeId, selected.id);
+      assert.equal(n.caught, 'no', n.why);
+      assert.deepEqual(n.evidenceEpisodes, [selected.id]);
+      assert.ok(n.episodes.includes(prior.id));
+    }
+  }
+  assert.equal(check(prior, { ...selected, jetsZoomChanged: true }).caught, 'no');
+  assert.equal(check(prior, { ...selected, zoom: null }).caught, 'no');
+  const nearby = { ...prior, ts: ts + 4000, anom: [], fidGrade: 'blurry' };
+  const bar = check({ ...nearby, zoom: 4.98 });
+  assert.equal(bar.episodeId, selected.id);
+  assert.equal(bar.caught, 'no', bar.why);
+  assert.equal(check(nearby).caught, 'yes');
+  const mixed = check({ ...prior, zoom: 4.98, anom: [...prior.anom, 'severe-ghosting'] }, selected,
+    'The globe is blurry and I see ghosting.');
+  assert.match(mixed.why, /severe-ghosting/);
+  assert.doesNotMatch(mixed.why, /center-pixelated/);
+});
+
 test('comparison order and repeated chart names keep the faulty side of the comparison', () => {
   for (const text of [
     'The disc is sharp but the globe looks blurry.',

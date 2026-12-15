@@ -354,7 +354,7 @@ function ghostLine(d, config) {
     main = 'ghosts: not used in 7 days';
     sub = null;
   }
-  const share = Number.isFinite(g.gradedShare) && read + frames > 0 ? `; ${fmtPct(g.gradedShare)} of its episodes graded moderate or worse` : '';
+  const share = Number.isFinite(g.gradedShare) && read + frames > 0 ? `; ${fmtPct(g.gradedShare)} of ghosting grades were moderate or severe` : '';
   const tip = `ghost frames per 1000 frames, the page meter's own count (${who})${share}`;
   return `<div class="ghosts" title="${esc(tip)}">${icon(v, 13)}<span>${main}</span></div>
 <div class="gnote">ghost target ${esc(t.greenPer1k)} · red above ${esc(t.redPer1k)} · ${esc([who, sub].filter(Boolean).join(': '))}</div>

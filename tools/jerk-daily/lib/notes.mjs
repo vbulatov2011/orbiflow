@@ -1265,23 +1265,30 @@ export function ghostPer1k(e) {
 const GHOST_RANK = { none: 0, mild: 1, moderate: 2, severe: 3 };
 export const ghostWorse = (a, b) => ((GHOST_RANK[b] ?? -1) > (GHOST_RANK[a] ?? -1) ? b : a);
 const MODERATE_OR_WORSE = /^(?:moderate|severe)$/;
+// Older recordings have a grade without a sample count. An explicit zero
+// or lost detail makes the grade unusable, even if the stored value is 'none'.
+const hasGhostGrade = e => e.ghostSamples !== 0 && !e.ghostLostDetail &&
+  typeof e.ghostGrade === 'string' && Object.hasOwn(GHOST_RANK, e.ghostGrade);
 
 // His use of the page, ghosts by device and by view × device (DESIGN-v3 §7: the ghosts column beside skips, and every
 // cell of views × devices): over the episodes he was there for (telemetry's attended) on his devices, of one page when
 // `pageKey` is given (lib/pages.mjs: Orbiflow's key), ghost frames per 1000 frames over the frames whose top line was
 // read, and the worst ghost grade. Fewer than MIN_GHOST_FRAMES read frames: no rate. Give it seven days of slim
 // episodes. -> {devices: {<key>: G}, views: {<view>: {<key>: G}}}, G = {episodes, frames, read, ghostFrames, per1k,
-// grade, gradedShare}, `gradedShare` the share of its episodes graded moderate or worse.
+// grade, gradedShare}, `gradedShare` the share of usable grades that were moderate or worse.
 export function ghostSummary(slimEpisodes = [], config, { pageKey = null } = {}) {
   const eps = withGhosts(withAttended(slimEpisodes, config));
-  const blank = () => ({ episodes: 0, frames: 0, read: 0, ghostFrames: 0, per1k: null, grade: null, graded: 0, gradedShare: null });
+  const blank = () => ({ episodes: 0, frames: 0, read: 0, ghostFrames: 0, per1k: null, grade: null, graded: 0, worse: 0, gradedShare: null });
   const add = (o, e) => {
     const f = framesOf(e);
     o.episodes++;
     o.frames += f;
     if (typeof e.ghostFrames === 'number') { o.read += f; o.ghostFrames += Math.min(e.ghostFrames, f); }
-    if (typeof e.ghostGrade === 'string' && e.ghostGrade) o.grade = o.grade ? ghostWorse(o.grade, e.ghostGrade) : e.ghostGrade;
-    if (MODERATE_OR_WORSE.test(e.ghostGrade || '')) o.graded++;
+    if (hasGhostGrade(e)) {
+      o.graded++;
+      o.grade = o.grade ? ghostWorse(o.grade, e.ghostGrade) : e.ghostGrade;
+      if (MODERATE_OR_WORSE.test(e.ghostGrade)) o.worse++;
+    }
   };
   const devices = {}, views = {};
   for (const e of eps) {
@@ -1296,8 +1303,9 @@ export function ghostSummary(slimEpisodes = [], config, { pageKey = null } = {})
   }
   const finish = (o) => {
     o.per1k = o.read >= MIN_GHOST_FRAMES ? Math.round((10000 * o.ghostFrames) / o.read) / 10 : null;
-    o.gradedShare = o.episodes ? Math.round((1000 * o.graded) / o.episodes) / 1000 : null;
+    o.gradedShare = o.graded ? Math.round((1000 * o.worse) / o.graded) / 1000 : null;
     delete o.graded;
+    delete o.worse;
     return o;
   };
   for (const o of Object.values(devices)) finish(o);
@@ -1444,11 +1452,18 @@ export function jetReadingVisible(e) {
     (e.reason !== 'idle' || telemetry.hasHand(e));
 }
 
+// An earlier sharpness reading or a later visit can only describe the
+// selected scale if both recordings stayed there and used the same look.
+export function sameBlurScale(original, sample) {
+  return original?.zoom > 0 && sample.zoom === original.zoom && !original.jetsZoomChanged &&
+    !sample.jetsZoomChanged && sample.jetsLook === original.jetsLook;
+}
+
 // A final URL can hide a slider change and a return to the starting
 // viscosity. A fixed camera alone cannot rule out mixed settings.
 export function sameDyeSettings(original, sample) {
-  return original?.zoom > 0 && sample.zoom === original.zoom && sample.jetsLook === original.jetsLook &&
-    [original, sample].every(e => !e.jetsZoomChanged && e.act !== 'visc' && !e.acts?.includes('visc')) &&
+  return sameBlurScale(original, sample) &&
+    [original, sample].every(e => e.act !== 'visc' && !e.acts?.includes('visc')) &&
     param(sample.url, 'visc') === param(original.url, 'visc') &&
     (!original.jetMotion || sample.jetMotion?.solver === original.jetMotion.solver);
 }
@@ -1607,7 +1622,7 @@ export function visualBaselines(slimEpisodes = [], config) {
   for (const e of eps) {
     if (!Number.isFinite(e.ts) || !isHis(e, config)) continue;
     const k = devIdentity(e);
-    if (framesOf(e) > 0 && e.ghostSamples !== 0 && !e.ghostLostDetail && typeof e.ghostGrade === 'string' && e.ghostGrade) {
+    if (framesOf(e) > 0 && hasGhostGrade(e)) {
       const g = grades.get(k) ?? { n: 0, worse: 0 };
       g.n++;
       if (MODERATE_OR_WORSE.test(e.ghostGrade)) g.worse++;
@@ -1776,9 +1791,9 @@ function compareVisual(key, pool, ctx) {
   const matching = handle ? pool.filter(e => visibleReading(e) && surfaceGroup(e) === 'cut' &&
     e.cutBands?.jaggedEnds > 0 && matchesCutSelection(e, cut, param(e.url, 's'))) : pool;
   const n = round1(sumOf(matching, (e) => firings(e, fam)));
-  const selected = ctx.readings?.blur && (key === 'blur' || key === 'grade');
-  if (selected && !pool.length) return { caught: 'no', text: 'No visible frame for the sharpness comparison' };
-  const where = selected ? `episode ${ctx.best.id}` : `the ${W} minutes around the note`;
+  const sharpness = key === 'blur' || key === 'grade';
+  if (sharpness && !pool.length) return { caught: 'no', text: 'No visible, attended frame for this sharpness reading' };
+  const where = sharpness && ctx.qualityComparison ? `episode ${ctx.best.id}` : `the ${W} minutes around the note`;
   const base = vis?.[dev]?.families?.[key];
   const known = base && base.n >= MIN_WINDOWS && Number.isFinite(base.p75) && Number.isFinite(base.share);
   const p75 = known ? round1(base.p75) : null;
@@ -1887,7 +1902,7 @@ function rareGhostGrade(pool, ctx) {
   if (!onView.length || !Number.isFinite(t)) return null;
   const near = [...onView].sort((a, b) => distance(a, t, config) - distance(b, t, config) || framesOf(b) - framesOf(a))[0];
   if (!MODERATE_OR_WORSE.test(near.ghostGrade || '')) return null;
-  return `the nearest episode${named ? ` on the view he named (${viewOf(near) || 'no name'})` : ''} graded its ghosting ${near.ghostGrade} at ${hhmm(near.ts, config)}, which ${name} does in only ${pct(g.share)} of its episodes: weak evidence, partly at most`;
+  return `the nearest episode${named ? ` on the view he named (${viewOf(near) || 'no name'})` : ''} graded its ghosting ${near.ghostGrade} at ${hhmm(near.ts, config)}, on ${name}. Only ${pct(g.share)} of its usable grades were moderate or severe. This is weak evidence`;
 }
 
 const SLOW_SYMPTOMS = new Set(['slow', 'low-fps', 'sluggish', 'hitch', 'pause']);
@@ -2032,7 +2047,8 @@ function judge(c, ctx) {
   // A settled check can be recorded with no draw. Its timing, grades
   // and other anomalies cannot answer for a different gesture.
   const pool = there.length || c.settled.length ? there : devEps;
-  const unattended = there.length || ctx.tentative || c.settled.length ? '' : `no episode he was there for on ${name} then, so on its ${plural(devEps.length, 'episode')} all the same: `;
+  const unattended = there.length || ctx.tentative || c.settled.length || ctx.readings.blur?.length === 0 ? ''
+    : `no episode he was there for on ${name} then, so on its ${plural(devEps.length, 'episode')} all the same: `;
   const span0 = Math.min(...devEps.map((e) => span(e, config)[0]));
   const span1 = Math.max(...devEps.map((e) => e.ts));
   const views = [...new Set(devEps.map(viewOf).filter(Boolean))].slice(0, 2).join('; ');
@@ -2040,7 +2056,8 @@ function judge(c, ctx) {
   const where = `${plural(devEps.length, 'episode')} on ${name}${views ? ` (${views})` : ''} ${from === to ? `at ${to}` : `from ${from} to ${to}`}`;
   const frames = `${plural(sumOf(pool, framesOf), 'frame')} over ${where}`;
   const sym = new Set(c.symptoms);
-  const ctx2 = { ...ctx, bar: barAtNote(ctx.readings.blur ?? pool, ctx.t), parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint, clip: c.clip };
+  const ctx2 = { ...ctx, qualityComparison: c.qualityComparison, bar: barAtNote(ctx.readings.blur ?? pool, ctx.t),
+    parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint, clip: c.clip };
 
   if (sym.has('jets-background')) {
     const e = ctx.best;
@@ -2709,13 +2726,6 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // cannot answer for this one. The closest gesture is context only.
     let evidence = tentative || pointer ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     const readings = {};
-    if (c.qualityComparison) {
-      // A comparison names a particular visit to each side. Even the
-      // same globe can go from sharp to blurry after another pinch.
-      const { jerk, fams, blind } = motionChecks(c);
-      readings.blur = active(best) && visibleReading(best) ? [best] : [];
-      if (!jerk && fams.length === 1 && !blind.length) evidence = [best];
-    }
     if (c.settled.length) {
       // Delayed observations belong to this same page session only.
       const sameSession = e => e === best || (best.sess && e.sess === best.sess && e.decomposing === best.decomposing);
@@ -2731,6 +2741,18 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     if (c.panSource && !tentative) {
       const peak = strongestPanAlert(evidence.filter(active), c.panSource);
       if (peak?.episodeId != null) best = evidence.find(e => e.id === peak.episodeId);
+    }
+    if (c.symptoms.some(s => SYMPTOM_FAMILY[s] === 'blur')) {
+      // A direct comparison refers to one visit. Otherwise keep nearby
+      // readings only at that scale in that tab. Other symptoms can
+      // still use the wider window, including an earlier pop or ghost.
+      const { jerk, fams, blind } = motionChecks(c);
+      readings.blur = evidence.filter(e => active(e) && visibleReading(e) &&
+        (e === best || (!c.qualityComparison && best.sess && best.sess === e.sess &&
+          !e.surfaceMixed && sameBlurScale(best, e))));
+      if (!jerk && fams.length === 1 && !blind.length) {
+        evidence = readings.blur.length ? readings.blur : [best];
+      }
     }
     const name = devName(dev, best, config);
     const devKey = dev.startsWith('other:') ? 'other' : dev;

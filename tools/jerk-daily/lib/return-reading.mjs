@@ -3,7 +3,7 @@
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
   artifactAlert, classify, figureComparisons, figureCompared, figureReading, firedText, handleAlert, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
-  barGrade, matchingPops, missingEvidence, recordedTurn, sameDyeSettings, visibleReading, VISUAL_FAMILIES,
+  barGrade, matchingPops, missingEvidence, recordedTurn, sameBlurScale, sameDyeSettings, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
 import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
 import { panReading } from './pan-drift.mjs';
@@ -53,8 +53,7 @@ export function gestureOf(n, original) {
 // The selected view is already matched by recheck. A sharpness comparison
 // also needs the recorded scale. The worst grade can be from another instant.
 function blurSample(e, original, hits) {
-  if (!(original?.zoom > 0) || e.zoom !== original.zoom || e.jetsZoomChanged || original.jetsZoomChanged ||
-      e.jetsLook !== original.jetsLook) return;
+  if (!sameBlurScale(original, e)) return;
   const grade = barGrade(e);
   if (!grade && !hits && !(e.dyeFootprintCssPx > 0)) return;
   const parts = [hits, grade && `bar read ${grade} at flush`, `zoom ×${e.zoom}`].filter(Boolean);
