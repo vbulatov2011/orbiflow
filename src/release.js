@@ -153,3 +153,93 @@ export function gestureReleaseVelocity(
   if (!w && !z) return null;
   return { w, z, r: far };
 }
+
+/** Shared two-finger touch release constants for Pattern and Surface (n-1214-091547). */
+export const TWIN_LIFT = 70, TWIN_SLIDES = 1.5, TWIN_MIX = 0.5;
+
+/**
+ * Whole-frame two-finger pair snapshot tracker: waits until both fingers report before stamping `trail`
+ * so alternating single-finger pointermove deliveries never inflate angular or spread velocity.
+ */
+export function createTwinTracker(maxSpanMs = 120) {
+  const trail = [];
+  let half = null, solo = 0;
+  const keep = (mk) => {
+    trail.push(mk);
+    while (trail.length > 2 && mk.t - trail[0].t > maxSpanMs) trail.shift();
+  };
+  return {
+    trail,
+    mark(ax, ay, bx, by, t, id = undefined) {
+      const at = { x: (ax + bx) / 2, y: (ay + by) / 2, d: Math.hypot(bx - ax, by - ay), a: Math.atan2(by - ay, bx - ax), t };
+      if (id === undefined || (half && half.id !== id)) { half = null; solo = 0; keep(at); }
+      else { if (half) { keep(half.at); solo++; } half = { id, at }; }
+    },
+    finish() {
+      const h = half; half = null;
+      if (h && solo > 0) keep(h.at);
+    },
+    reset() {
+      trail.length = 0; half = null; solo = 0;
+    },
+  };
+}
+
+/**
+ * Summarize a two-finger touch trail over its last `windowMs` (default 90 ms) for release inertia.
+ * Shared by Pattern (`pattern-gestures.js`) and Surface (`gl3.js`).
+ */
+export function twinWindow(tr, { now = (typeof performance !== 'undefined' ? performance.now() : 0), lockY = false, maxRestMs = 70, windowMs = 90, minDt = 8 } = {}) {
+  if (!tr || tr.length < 2) return null;
+  const end = tr[tr.length - 1];
+  if (now - end.t > maxRestMs) return null;
+  let first = end;
+  for (let i = tr.length - 2; i >= 0 && end.t - tr[i].t <= windowMs; i--) first = tr[i];
+  if (first === end) first = tr[tr.length - 2];
+  const dt = end.t - first.t;
+  if (dt < minDt) return null;
+  const sx = end.x - first.x, sy = lockY ? 0 : end.y - first.y;
+  const da = Math.atan2(Math.sin(end.a - first.a), Math.cos(end.a - first.a));
+  const parted = Math.abs(end.d - first.d) / 2, arc = (Math.abs(da) * (end.d + first.d)) / 4;
+  return { first, end, dt, sx, sy, slid: Math.hypot(sx, sy), da, parted, arc };
+}
+
+/**
+ * Two-finger touch spin (CW+ rad/ms) and zoom (log-scale/ms) release velocities for 3D views (Surface `gl3.js`),
+ * matching Pattern's `twinSpin`/`twinZoom` thresholds, `TWIN_MIX`, `TWIN_SLIDES`, and velocity caps (n-1214-091547).
+ */
+export function twinReleaseVelocities(
+  tr,
+  {
+    now = (typeof performance !== 'undefined' ? performance.now() : 0),
+    allowSpin = true,
+    allowZoom = true,
+    min = 0.08,
+    maxSpin = (2 * Math.PI) / 500,
+    maxZoom = Math.LN2 / 250,
+    mix = TWIN_MIX,
+    slides = TWIN_SLIDES,
+    minSpread = 24,
+  } = {},
+) {
+  const wv = twinWindow(tr, { now, lockY: false });
+  if (!wv || !(wv.end.d > minSpread && wv.first.d > minSpread)) return null;
+  if (wv.slid > slides * Math.max(wv.arc, wv.parted)) return null;
+  const far = Math.max(wv.end.d / 2, 1);
+  let w = 0, z = 0;
+  if (allowSpin && wv.arc >= mix * wv.parted) {
+    const rw = wv.da / wv.dt;
+    if (Number.isFinite(rw) && Math.abs(rw) * far >= min) {
+      w = Math.abs(rw) > maxSpin ? Math.sign(rw) * maxSpin : rw;
+    }
+  }
+  if (allowZoom && wv.parted >= mix * wv.arc) {
+    const s = wv.end.d / wv.first.d;
+    const rz = Math.log(s) / wv.dt;
+    if (Number.isFinite(rz) && Math.abs(rz) * far >= min) {
+      z = Math.abs(rz) > maxZoom ? Math.sign(rz) * maxZoom : rz;
+    }
+  }
+  if (!w && !z) return null;
+  return { w, z, r: far };
+}

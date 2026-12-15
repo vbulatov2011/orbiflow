@@ -2,7 +2,7 @@
 // extracted from disc.js. Attaches all input handlers and motion stepping methods directly onto the disc object `D`.
 
 import { dist } from './hyp.js';
-import { flingVelocity, gestureReleaseVelocity, GEST_R, stampOf } from './release.js';
+import { flingVelocity, gestureReleaseVelocity, GEST_R, createTwinTracker, twinWindow as sharedTwinWindow, TWIN_LIFT, TWIN_SLIDES, TWIN_MIX, stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { createWheelRoute, wheelIsPinch, ctrlHeld, wheelModHeld } from './wheel-route.js';
 
@@ -44,9 +44,8 @@ export function attachPatternGestures(
   const pts = new Map();
   let moved = 0, last = null, pend = null, trail = [], run = null, caught = false;
   let twin = null, many = false;
-  const TWIN_LIFT = 70, TWIN_SLIDES = 1.5;
   const SPIN_MAX = (2 * Math.PI) / RUN_TAU;
-  const ZOOM_RUN_TAU = 250, ZOOM_RUN_MAX = Math.LN2 / ZOOM_RUN_TAU, TWIN_MIX = 0.5;
+  const ZOOM_RUN_TAU = 250, ZOOM_RUN_MAX = Math.LN2 / ZOOM_RUN_TAU;
   let twinGo = null;
   let handWas = null;
   const handNow = () => {
@@ -57,31 +56,14 @@ export function attachPatternGestures(
     if (pts.size === 1) { const q = pts.values().next().value; if (!q.painting) { const r = getRect(); return { x: q.x - r.left, y: q.y - r.top, r: 0, soft: !!q.soft }; } }
     return null;
   };
-  // Pairs wait until both fingers update (`twin.half`) before stamping `twin.trail`, avoiding half-step speed inflation.
-  const twinKeep = (mk) => { const tr = twin.trail; tr.push(mk); while (tr.length > 2 && mk.t - tr[0].t > 120) tr.shift(); };
+  // Pairs wait until both fingers update (release.js createTwinTracker) before stamping trail, avoiding half-step speed inflation.
   const twinMark = (id) => {
     const a = pts.get(twin.ids[0]), b = pts.get(twin.ids[1]);
     if (!a || !b) return;
-    const at = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(b.x - a.x, b.y - a.y), a: Math.atan2(b.y - a.y, b.x - a.x), t: performance.now() };
-    const h = twin.half;
-    if (id === undefined || (h && h.id !== id)) { twin.half = null; twin.solo = 0; twinKeep(at); }
-    else { if (h) { twinKeep(h.at); twin.solo++; } twin.half = { id, at }; }
+    twin.tracker.mark(a.x, a.y, b.x, b.y, performance.now(), id);
   };
-  const twinWhole = () => { const h = twin.half; twin.half = null; if (h && twin.solo > 0) twinKeep(h.at); };
-  const twinWindow = (tr, lockY = false) => {
-    if (calm || !tr || tr.length < 2) return null;
-    const end = tr[tr.length - 1];
-    if (performance.now() - end.t > 70) return null;
-    let first = end;
-    for (let i = tr.length - 2; i >= 0 && end.t - tr[i].t <= 90; i--) first = tr[i];
-    if (first === end) first = tr[tr.length - 2];
-    const dt = end.t - first.t;
-    if (dt < 8) return null;
-    const sx = end.x - first.x, sy = lockY ? 0 : end.y - first.y;
-    const da = Math.atan2(Math.sin(end.a - first.a), Math.cos(end.a - first.a));
-    const parted = Math.abs(end.d - first.d) / 2, arc = (Math.abs(da) * (end.d + first.d)) / 4;
-    return { first, end, dt, sx, sy, slid: Math.hypot(sx, sy), da, parted, arc };
-  };
+  const twinWhole = () => { twin.tracker.finish(); };
+  const twinWindow = (tr, lockY = false) => (calm ? null : sharedTwinWindow(tr, { now: performance.now(), lockY }));
   const twinFar = (end, rc, fx, fy, lockY = false) => {
     const ux = (end.d / 2) * Math.cos(end.a), uy = (end.d / 2) * Math.sin(end.a);
     const mx = end.x - rc.left - fx, my = lockY ? 0 : end.y - rc.top - fy;
@@ -380,7 +362,7 @@ export function attachPatternGestures(
       // (a second finger: the two hold the picture between them, twin above; a third changes nothing, and the two
       // that came first go on. A mouse or a pencil with a finger: nothing moves until one alone is left.)
       flush(); flushSoftDrag(); last = null; trail = []; many = true;
-      if (pts.size === 2 && [...pts.values()].every((q) => q.soft && !q.painting)) { const ids = [...pts.keys()]; twin = { ids, was: ids.map((id) => [pts.get(id).x, pts.get(id).y]), dirty: false, trail: [], half: null, solo: 0 }; twinGo = null; twinMark(); heldAt = performance.now(); onMotion(); }
+      if (pts.size === 2 && [...pts.values()].every((q) => q.soft && !q.painting)) { const ids = [...pts.keys()], tracker = createTwinTracker(); twin = { ids, was: ids.map((id) => [pts.get(id).x, pts.get(id).y]), dirty: false, tracker, trail: tracker.trail }; twinGo = null; twinMark(); heldAt = performance.now(); onMotion(); }
     }
   };
   const move = (ev) => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { releaseKeep, penThrowFrom, flingVelocity, gestureReleaseVelocity, GEST_R, stampOf, REST_SLACK, REST_RAMP, SLOW_SLACK, STEP_MAX, PEN_LIFT, PEN_SPAN } from '../src/release.js';
+import { releaseKeep, penThrowFrom, flingVelocity, gestureReleaseVelocity, GEST_R, createTwinTracker, twinWindow, twinReleaseVelocities, TWIN_LIFT, TWIN_SLIDES, TWIN_MIX, stampOf, REST_SLACK, REST_RAMP, SLOW_SLACK, STEP_MAX, PEN_LIFT, PEN_SPAN } from '../src/release.js';
 
 // His note of Sun 6 Dec 2026, 13:03, of a drag let go on 22∞: "When I drag and release, there is a little jerk, so
 // it basically stops and then starts going again. So this jerk is kind of noticeable, so I need to get rid of it".
@@ -268,4 +268,57 @@ test('gestureReleaseVelocity (n-1214-141808): matches iPad twist/pinch threshold
   // Too few samples or dt < 8 ms -> null
   assert.equal(gestureReleaseVelocity([{ x: 10, y: 0, t: 1000, s: 1000 }], [], 1016), null);
   assert.equal(gestureReleaseVelocity([{ x: 0, y: 0, t: 1000, s: 1000 }, { x: 40, y: 0, t: 1004, s: 1004 }], [], 1008), null);
+});
+
+test('createTwinTracker, twinWindow, and twinReleaseVelocities unify two-finger touch inertia across Pattern and Surface (n-1214-091547)', () => {
+  assert.equal(TWIN_LIFT, 70);
+  assert.equal(TWIN_SLIDES, 1.5);
+  assert.equal(TWIN_MIX, 0.5);
+
+  // Paired alternating deliveries stamp whole frames without half-step speed inflation
+  const tr = createTwinTracker();
+  const r = 70, wTrue = 0.004; // CW+ rad/ms
+  tr.mark(200 - r, 200, 200 + r, 200, 1000);
+  for (let i = 1; i <= 6; i++) {
+    const t = 1000 + i * 16, a = wTrue * i * 16;
+    const ax = 200 - r * Math.cos(a), ay = 200 - r * Math.sin(a);
+    const bx = 200 + r * Math.cos(a), by = 200 + r * Math.sin(a);
+    // Finger 1 arrives 2 ms before finger 2
+    const prevA = wTrue * (i - 1) * 16;
+    tr.mark(ax, ay, 200 + r * Math.cos(prevA), 200 + r * Math.sin(prevA), t - 2, 1);
+    tr.mark(ax, ay, bx, by, t, 2);
+  }
+  tr.finish();
+  const wv = twinWindow(tr.trail, { now: 1096 });
+  assert.ok(wv && Math.abs(wv.da / wv.dt - wTrue) < 1e-6, `whole-frame spin velocity exact (${wv?.da / wv?.dt} vs ${wTrue})`);
+  const rv = twinReleaseVelocities(tr.trail, { now: 1096 });
+  assert.ok(rv && Math.abs(rv.w - wTrue) < 1e-6 && rv.z === 0 && Math.abs(rv.r - r) < 1e-9, 'pure two-finger spin');
+
+  // Rest > 70 ms -> null
+  assert.equal(twinReleaseVelocities(tr.trail, { now: 1096 + 80 }), null, 'rested pair stops cleanly');
+
+  // Simultaneous twist + pinch -> both coast; allowSpin/allowZoom gates respected
+  const both = createTwinTracker();
+  for (let i = 0; i <= 6; i++) {
+    const t = 2000 + i * 16, a = -0.003 * i * 16, rad = 60 * Math.exp(0.002 * i * 16);
+    both.mark(200 - rad * Math.cos(a), 200 - rad * Math.sin(a), 200 + rad * Math.cos(a), 200 + rad * Math.sin(a), t);
+  }
+  const brv = twinReleaseVelocities(both.trail, { now: 2096 });
+  assert.ok(brv && Math.abs(brv.w - (-0.003)) < 1e-6 && Math.abs(brv.z - 0.002) < 1e-6, 'simultaneous twist + pinch');
+  const gated = twinReleaseVelocities(both.trail, { now: 2096, allowSpin: false, allowZoom: true });
+  assert.ok(gated && gated.w === 0 && Math.abs(gated.z - 0.002) < 1e-6, 'allowSpin:false leaves zoom only');
+
+  // Parallel slide (slid > 1.5 * max(arc, parted)) -> null for spin/pinch
+  const slide = createTwinTracker();
+  for (let i = 0; i <= 6; i++) slide.mark(150 + i * 20, 200, 250 + i * 20, 200, 3000 + i * 16);
+  assert.equal(twinReleaseVelocities(slide.trail, { now: 3096 }), null, 'parallel slide launches no roll/zoom');
+
+  // Hard spin & pinch capped to SPIN_MAX (2pi/500) and ZOOM_RUN_MAX (ln(2)/250)
+  const hard = createTwinTracker();
+  for (let i = 0; i <= 5; i++) {
+    const t = 4000 + i * 16, a = 0.02 * i * 16, rad = 40 * Math.exp(0.014 * i * 16);
+    hard.mark(200 - rad * Math.cos(a), 200 - rad * Math.sin(a), 200 + rad * Math.cos(a), 200 + rad * Math.sin(a), t);
+  }
+  const hrv = twinReleaseVelocities(hard.trail, { now: 4080 });
+  assert.ok(hrv && Math.abs(hrv.w - (2 * Math.PI) / 500) < 1e-12 && Math.abs(hrv.z - Math.LN2 / 250) < 1e-12, `capped at 1 turn / 2x (got ${JSON.stringify(hrv)})`);
 });

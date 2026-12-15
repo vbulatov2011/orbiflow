@@ -30,7 +30,7 @@ import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCr
 import { cornerFeats, cornerSpots, funnelSpots } from './rim.js';
 import { emitModel } from './gl3-model.js';
 import { hiddenBehind } from './vendor/zipper/render3d.js';
-import { stampOf, gestureReleaseVelocity, GEST_R } from './release.js';
+import { stampOf, gestureReleaseVelocity, GEST_R, createTwinTracker, twinReleaseVelocities, TWIN_LIFT, TWIN_SLIDES, TWIN_MIX } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { createWheelRoute, wheelIsPinch, ctrlHeld, wheelModHeld } from './wheel-route.js';
 import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
@@ -1908,7 +1908,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // a tap/click on a figure that looks still chooses normally. None where motion is to be reduced.
   const pts = new Map();
   const TURN = SPIN_TURN, RUN_TAU = SPIN_TAU, RUN_MIN = SPIN_MIN, RUN_MAX = SPIN_MAX, RUN_END = SPIN_END, CATCH_SPEED = SPIN_CATCH, CATCH_LEFT = 12, TWIST_SLACK = 0.12, TWIST_APART = 48, PINCH_SLACK = 0.045, PINCH_SLACK_TWIST = 0.08;
-  const ZOOM_RUN_TAU = 250, SPIN_MAX_W = (2 * Math.PI) / RUN_TAU, ZOOM_RUN_MAX = Math.LN2 / ZOOM_RUN_TAU, TWIN_MIX = 0.5;
+  const ZOOM_RUN_TAU = 250, SPIN_MAX_W = (2 * Math.PI) / RUN_TAU, ZOOM_RUN_MAX = Math.LN2 / ZOOM_RUN_TAU;
   const TAIL_V = 3 * RUN_END;
   const sTailInt = (u) => u - u * u + (u * u * u) / 3;
   const sTailVel = (u) => { const w = 1 - u; return w * w; };
@@ -1926,9 +1926,9 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     };
   }
   const calm = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let moved = 0, crossed = false, lastDeadPt = null, pinch0 = 0, downAt = null, run = null, trail = [], caught = false, pinchD = 0, pinchA = null, twistGone = 0, twistOn = false, pinchGone = 0, pinchOn = false;
+  let moved = 0, crossed = false, lastDeadPt = null, pinch0 = 0, downAt = null, run = null, trail = [], caught = false, pinchD = 0, pinchA = null, twistGone = 0, twistOn = false, pinchGone = 0, pinchOn = false, many = false, twin = null, twinGo = null;
   const kick = () => { if (!wheeling) { wheeling = true; wPrev = 0; } request(); };
-  stopMotion = () => { run = null; wStop(); if (onIdle) onIdle(); };
+  stopMotion = () => { run = null; twinGo = null; wStop(); if (onIdle) onIdle(); };
   canvas.addEventListener('pointerdown', (ev) => {
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
     const soft = ev.pointerType === 'touch', busy = !!run || wheeling;
@@ -1937,8 +1937,19 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (busy) { lastPoseAt = 0; poseIdleTicks = 0; run = null; wStop(); if (onIdle) onIdle(); request(); }   // (it stops where it is)
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, pen: ev.pointerType === 'pen', x0: ev.clientX, y0: ev.clientY });
     // (a hand that comes down begins its stroke anew: turn.js)
-    if (pts.size === 1) { moved = 0; crossed = false; caught = busy && fast; rectDirty = true; turner.rest(); const t = performance.now(), s = stampOf(ev); downAt = { x: ev.clientX, y: ev.clientY, t }; lastDeadPt = { x: ev.clientX, y: ev.clientY, t, s }; trail = [lastDeadPt]; }
-    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinch0 = pinchD / zoom; pinchA = null; twistGone = 0; twistOn = false; pinchGone = 0; pinchOn = false; trail = []; }
+    if (pts.size === 1) { moved = 0; crossed = false; caught = busy && fast; many = false; twin = null; twinGo = null; rectDirty = true; turner.rest(); const t = performance.now(), s = stampOf(ev); downAt = { x: ev.clientX, y: ev.clientY, t }; lastDeadPt = { x: ev.clientX, y: ev.clientY, t, s }; trail = [lastDeadPt]; }
+    if (pts.size === 2) {
+      many = true;
+      const ids = [...pts.keys()], a = pts.get(ids[0]), b = pts.get(ids[1]);
+      pinchD = Math.hypot(a.x - b.x, a.y - b.y); pinch0 = pinchD / zoom; pinchA = null;
+      twistGone = 0; twistOn = false; pinchGone = 0; pinchOn = false; trail = []; twinGo = null;
+      if (a.soft && b.soft) {
+        twin = { ids, tracker: createTwinTracker() };
+        twin.tracker.mark(a.x, a.y, b.x, b.y, performance.now());
+      } else {
+        twin = null;
+      }
+    }
   });
   canvas.addEventListener('pointermove', (ev) => {
     const p = pts.get(ev.pointerId);
@@ -1992,6 +2003,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           }
         }
         pinchD = d;
+        if (twin && twin.ids.includes(ev.pointerId)) {
+          const pa = pts.get(twin.ids[0]), pb = pts.get(twin.ids[1]);
+          if (pa && pb) twin.tracker.mark(pa.x, pa.y, pb.x, pb.y, performance.now(), ev.pointerId);
+        }
         kick();
       } else { zoom = clampZoom(d / pinch0); request(); }
     }
@@ -2048,10 +2063,38 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   }
   const up = (ev) => {
     const p = pts.get(ev.pointerId);
+    if (p && twin && twin.ids.includes(ev.pointerId)) {
+      const lifts = ev.type === 'pointerup';
+      twin.tracker.finish();
+      const tv = lifts && !calm
+        ? twinReleaseVelocities(twin.tracker.trail, {
+            now: performance.now(), allowSpin: twistOn, allowZoom: pinchOn,
+            min: RUN_MIN, maxSpin: SPIN_MAX_W, maxZoom: ZOOM_RUN_MAX, mix: TWIN_MIX, slides: TWIN_SLIDES,
+          })
+        : null;
+      twinGo = tv ? { at: performance.now(), w: tv.w, z: tv.z, r: tv.r } : null;
+      twin = null;
+    }
     pts.delete(ev.pointerId);
     if (!p) return;
     if (pts.size === 1) { trail = []; return; }     // (of two fingers one is left: it turns on from where it is, and its speed is measured from here)
     if (pts.size !== 0) return;
+    const pair = twinGo; twinGo = null;
+    const pairRun = !!(many && pair && performance.now() - pair.at < TWIN_LIFT);
+    if (many) {
+      if (ev.type === 'pointerup' && p.soft && pairRun && (pair.w || pair.z)) {
+        // Two-finger spin/pinch inertia matching Pattern's ball (n-1214-091547): hand off smoothly from smoother.
+        if (pair.w) { wRemRo = 0; wLeadRo = 0; }
+        if (pair.z) { wRemZm = 0; wLeadZm = 0; }
+        if (!wRemH && !wRemV && !wRemRo && !wRemZm && !wLeadH && !wLeadV && !wLeadRo && !wLeadZm) { wheeling = false; wPrev = 0; }
+        const reach = Math.max(GEST_R, 0.5 * Math.hypot(rectW || 400, rectH || 400));
+        run = { vx: 0, vy: 0, prev: 0, direct: true, turn: true, w: pair.w, z: pair.z, r: pair.r, reach };
+        request();
+      } else if (ev.type === 'pointerup' && !pairRun && moved > 5) {
+        fling(!p.soft, stampOf(ev), !!p.pen);
+      }
+      return;
+    }
     if (moved <= 5) { if (downAt && ev.type === 'pointerup' && !caught) { const rect = getRect(); onTap(S.pick(ev.clientX - rect.left, ev.clientY - rect.top, { touch: !!(p.soft || p.pen) })); } }
     else if (ev.type === 'pointerup') fling(!p.soft, stampOf(ev), !!p.pen);
   };
