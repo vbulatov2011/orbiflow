@@ -911,14 +911,16 @@ function makeMockStore() {
       devices: devicesArr,
       sessions: [...sesMap.values()],
       cfUsage: {
+        plan: 'paid',
+        limitsMonthly: { rowsRead: 25_000_000_000, rowsWritten: 50_000_000, workerReqs: 10_000_000 },
         dayUtc: '2026-12-08',
         resetsAtUtc: new Date(Date.now() + 8 * 3600_000).toISOString(),
         updatedAt: Date.now(),
         limits: {
-          rowsReadDaily: 5_000_000,
-          rowsWrittenDaily: 100_000,
-          workerReqsDaily: 100_000,
-          storageBytes: 5 * 1024 * 1024 * 1024,
+          rowsReadDaily: 833_333_333,
+          rowsWrittenDaily: 1_666_667,
+          workerReqsDaily: 333_333,
+          storageBytes: 10 * 1024 ** 3,
         },
         today: {
           rowsRead: 142_500,
@@ -928,10 +930,10 @@ function makeMockStore() {
           dbSizeBytes: 27_053_260,
         },
         pct: {
-          rowsRead: 2.85,
-          rowsWritten: 3.4,
-          workerReqs: 1.28,
-          storage: 0.5,
+          rowsRead: 0.02,
+          rowsWritten: 0.2,
+          workerReqs: 0.38,
+          storage: 0.25,
         },
       },
     };
@@ -1177,6 +1179,26 @@ async function run() {
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    const quota = page.locator('#cf-quota-strip');
+    await page.waitForSelector('#cf-quota-items [data-quota="rowsRead"]');
+    assert.equal(await quota.getAttribute('aria-label'), 'Cloudflare Paid usage');
+    assert.doesNotMatch(await quota.innerHTML(), /free[ -](limits|tier|plan)/i);
+    const usage = await quota.textContent();
+    for (const expected of ['Cloudflare Paid', 'Daily targets', '142.5k / 833.3M', '3.4k / 1.67M',
+      '1.28k / 333.3k', '25.8 MB / 10 GB', '25B included per month', '50M included per month',
+      '10M included per month', 'Database capacity']) assert.ok(usage.includes(expected), expected);
+    if (process.argv.includes('--quota')) {
+      for (const device of [laptop, phone]) {
+        await page.setViewportSize(device.viewport);
+        await quota.screenshot({ path: path.join(SCREENSHOT_DIR, 'quota-' + device.id + '.png') });
+        assert.ok(await quota.evaluate(el => [el, ...el.querySelectorAll('.cf-quota-item, .cf-quota-val')]
+          .every(item => item.scrollWidth <= item.clientWidth + 1)), device.id + ' usage fits');
+      }
+      assert.deepEqual(pageErrors, []);
+      assert.deepEqual(consoleErrors, []);
+      console.log('PASS: paid plan, daily targets, monthly amounts and storage fit laptop and phone');
+      return;
+    }
     await checkCadence({ page, phone, laptop, screenshotDir: SCREENSHOT_DIR });
     assert.deepEqual(consoleErrors, []);
     assert.deepEqual(pageErrors, []);
@@ -1190,10 +1212,6 @@ async function run() {
     await page.waitForFunction(() => document.getElementById('kpi-skips')?.textContent?.trim() === '9');
     assert.ok((await page.textContent('#last-ingested')).includes('Last ingested'), 'Header must display Last ingested freshness indicator');
     assert.ok(requests.some((r) => r.path === '/api/summary' && /[?&]_live=1(&|$)/.test(r.query)), 'Initial dashboard load must pass _live=1');
-    assert.ok((await page.textContent('#cf-quota-strip')).includes('142.5k / 5M'));
-    assert.ok((await page.textContent('#cf-quota-strip')).includes('3.4k / 100k'));
-    assert.ok((await page.textContent('#cf-quota-strip')).includes('1.28k / 100k'));
-    assert.ok((await page.textContent('#cf-quota-strip')).includes('25.8 MB / 5 GB'));
     assert.equal(await page.locator('#devices-drawer').count(), 0, 'Devices pill drawer must be removed');
     assert.equal(await page.locator('#filter-device').isVisible(), true, 'Device dropdown must be visible above the table');
     assert.equal(await page.getAttribute('[data-tab="operations"]', 'aria-selected'), 'true', 'Operations Log must be the default tab');

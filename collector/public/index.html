@@ -306,10 +306,10 @@
       color: var(--ink-2);
       white-space: nowrap;
     }
-    .cf-quota-sub {
+    .cf-quota-sub, .cf-quota-note {
       font-size: 11px;
       color: var(--muted);
-      white-space: nowrap;
+      line-height: 1.3;
     }
     .cf-quota-items {
       flex: 1 1 540px;
@@ -327,8 +327,9 @@
     .cf-quota-row {
       display: flex;
       align-items: baseline;
+      flex-wrap: wrap;
       justify-content: space-between;
-      gap: 6px;
+      gap: 1px 6px;
       font-size: 11.5px;
       min-width: 0;
     }
@@ -1542,32 +1543,15 @@
       </div>
     </header>
 
-    <section id="cf-quota-strip" class="cf-quota-strip" aria-label="Cloudflare Free Tier Quota" data-sev="ok">
+    <section id="cf-quota-strip" class="cf-quota-strip" aria-label="Cloudflare usage" data-sev="ok">
       <div class="cf-quota-head">
         <div class="cf-quota-title">
-          <span>CF Free Limits</span>
-          <span id="cf-quota-badge" class="pill-badge">UTC</span>
+          <span id="cf-plan">Cloudflare</span>
+          <span id="cf-quota-badge" class="pill-badge" hidden></span>
         </div>
         <div id="cf-quota-sub" class="cf-quota-sub mono">Waiting for usage…</div>
       </div>
-      <div id="cf-quota-items" class="cf-quota-items">
-        <div class="cf-quota-item" data-quota="rowsRead">
-          <div class="cf-quota-row"><span class="cf-quota-label">D1 Reads</span><span class="cf-quota-val">— / 5M</span></div>
-          <div class="cf-quota-bar"><div class="cf-quota-fill" style="width:0%"></div></div>
-        </div>
-        <div class="cf-quota-item" data-quota="rowsWritten">
-          <div class="cf-quota-row"><span class="cf-quota-label">D1 Writes</span><span class="cf-quota-val">— / 100k</span></div>
-          <div class="cf-quota-bar"><div class="cf-quota-fill" style="width:0%"></div></div>
-        </div>
-        <div class="cf-quota-item" data-quota="workerReqs">
-          <div class="cf-quota-row"><span class="cf-quota-label">Worker Reqs</span><span class="cf-quota-val">— / 100k</span></div>
-          <div class="cf-quota-bar"><div class="cf-quota-fill" style="width:0%"></div></div>
-        </div>
-        <div class="cf-quota-item" data-quota="storage">
-          <div class="cf-quota-row"><span class="cf-quota-label">D1 Storage</span><span class="cf-quota-val">— / 5 GB</span></div>
-          <div class="cf-quota-bar"><div class="cf-quota-fill" style="width:0%"></div></div>
-        </div>
-      </div>
+      <div id="cf-quota-items" class="cf-quota-items"></div>
     </section>
 
     <section class="filter-panel" aria-label="Telemetry Filters">
@@ -2484,13 +2468,28 @@
       const strip = $('cf-quota-strip');
       if (!strip) return;
       const u = state.summary?.cfUsage;
-      if (!u || !u.today || !u.limits) {
+      const paid = u?.plan === 'paid';
+      const plan = paid ? 'Cloudflare Paid' : 'Cloudflare';
+      $('cf-plan').textContent = plan;
+      strip.setAttribute('aria-label', plan + ' usage');
+      const badge = $('cf-quota-badge');
+      badge.hidden = true;
+      if (!u?.today || !u.limits) {
+        strip.dataset.sev = 'ok';
+        $('cf-quota-items').replaceChildren();
         $('cf-quota-sub').textContent = 'Meter unavailable';
+        $('cf-quota-sub').removeAttribute('title');
         return;
       }
       const today = u.today;
       const limits = u.limits;
       const pct = u.pct || {};
+      const included = key => {
+        const n = u.limitsMonthly?.[key] ?? limits[key + 'Monthly'];
+        if (!paid || !(n > 0)) return '';
+        const amount = n >= 1e9 ? fmtNum(n / 1e9) + 'B' : fmtCompact(n);
+        return amount + ' included per month';
+      };
       const items = [
         {
           key: 'rowsRead',
@@ -2522,32 +2521,24 @@
         },
       ];
 
-      let worstPct = 0;
-      for (const it of items) {
-        if (it.pct > worstPct) worstPct = it.pct;
-      }
+      const worstPct = Math.max(...items.map(it => it.pct));
       const overallSev = quotaSev(worstPct);
       strip.dataset.sev = overallSev;
-      const badge = $('cf-quota-badge');
+      badge.hidden = false;
       badge.textContent = `${fmtQuotaPct(worstPct)} max`;
-      badge.className = `pill-badge ${overallSev === 'crit' ? 'sev-crit' : overallSev === 'warn' ? 'sev-warn' : 'sev-ok'}`;
-
-      let resetStr = u.dayUtc || 'UTC day';
-      if (u.resetsAtUtc) {
-        const msLeft = Date.parse(u.resetsAtUtc) - Date.now();
-        if (Number.isFinite(msLeft) && msLeft > 0) {
-          const hrs = Math.floor(msLeft / 3600000);
-          const mins = Math.floor((msLeft % 3600000) / 60000);
-          resetStr = `${u.dayUtc} · resets ${hrs}h ${mins}m`;
-        }
-      }
-      $('cf-quota-sub').textContent = resetStr;
-      $('cf-quota-sub').title = `Worker-metered Cloudflare Free-tier usage for UTC day ${u.dayUtc} (resets ${u.resetsAtUtc || '00:00Z'}).`;
+      badge.className = 'pill-badge sev-' + overallSev;
+      const mins = Math.ceil((Date.parse(u.resetsAtUtc) - Date.now()) / 60000);
+      const rollover = mins > 0 ? ` · ${Math.floor(mins / 60)}h ${mins % 60}m left` : '';
+      $('cf-quota-sub').textContent = 'Daily targets · UTC' + rollover;
+      $('cf-quota-sub').title = paid
+        ? 'Daily targets use one thirtieth of the included monthly amounts. Storage shows database capacity.'
+        : 'Usage today compared with daily targets. Storage shows database capacity.';
 
       $('cf-quota-items').innerHTML = items.map((it) => {
         const sev = quotaSev(it.pct);
         const w = Math.min(100, Math.max(it.pct > 0 ? 1.5 : 0, it.pct));
         const pctCls = sev === 'crit' ? 'sev-crit' : sev === 'warn' ? 'sev-warn' : 'sev-ok';
+        const note = it.key === 'storage' ? 'Database capacity' : included(it.key);
         return `
           <div class="cf-quota-item" data-quota="${esc(it.key)}" title="${esc(it.title)}">
             <div class="cf-quota-row">
@@ -2555,6 +2546,7 @@
               <span class="cf-quota-val">${esc(it.val)} <b class="${pctCls}">${esc(fmtQuotaPct(it.pct))}</b></span>
             </div>
             <div class="cf-quota-bar"><div class="cf-quota-fill" data-sev="${sev}" style="width:${w.toFixed(1)}%"></div></div>
+            ${note ? `<div class="cf-quota-note">${esc(note)}</div>` : ''}
           </div>
         `;
       }).join('');

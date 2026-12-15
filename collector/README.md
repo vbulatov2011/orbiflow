@@ -194,9 +194,14 @@ or the path was omitted. The step totals remain available for replay.
 
 ## What a read costs
 
-The store counts every row a question looks at, not the rows it answers with, against 5 million a day (the day turns
-over at 00:00 UTC; `/api/health` gives the share spent). On 12 Dec 2026 a day stood at 14 million. What was mended, and
-what to keep to:
+D1 counts rows scanned, including rows a query filters out. The
+[paid plan](https://developers.cloudflare.com/d1/platform/pricing/) includes 25 billion
+reads per month. Orbiflow's daily target is 833,333,333 reads. The counter for that
+target turns over at 00:00 UTC. `/api/usage` gives today's counts and their share of
+the daily targets. The dashboard labels the monthly allowances separately. Its
+storage bar tracks the [capacity of one database](https://developers.cloudflare.com/d1/platform/limits/).
+
+Keep reads efficient even when the monthly allowance has plenty of room.
 
 - **One bound on each side of `ts`** (`tightestRange` in `src/stats-episodes.js`). With the window's start and the
   bucket's start both in the `WHERE`, SQLite opened the index at the window's and read the whole week: 13,051 rows to
