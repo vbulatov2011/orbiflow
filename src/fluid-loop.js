@@ -16,7 +16,7 @@ import { untwistRgb } from './color-sym.js';
 import { buildWaves, carryWaves, stepWaves, dropsAt, waveAt, groundPoint, WAVE_TUNE } from './waves.js';
 import { createWavesGL } from './waves-gl.js';
 import { fromDisc, mul, inv, apply, unitPt, dist } from './hyp.js';
-import { perf as defaultPerf } from './perf.js';
+import { perf as defaultPerf, readRealNow } from './perf.js';
 import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob, knobDefs, onKnobsChange } from './knobs.js';
 import { request as defaultRequest, later as defaultLater, cancelLater as defaultCancelLater } from './loop.js';
@@ -88,12 +88,6 @@ export function speckCount(domain, perArea = JET_TUNE.specks) {
     area /= Math.max(1, Array.isArray(domain.syms) ? domain.syms.length : 1);
   }
   return Math.max(0.35, Math.min(SPECK_N, perArea * area));
-}
-
-function readRealNow() {
-  if (typeof globalThis !== 'undefined' && typeof globalThis.__perfRealNow === 'function') return globalThis.__perfRealNow();
-  if (typeof performance !== 'undefined' && typeof performance.now === 'function') return performance.now();
-  return Date.now();
 }
 
 function domainTopologyKey(m, shapeKey) {
