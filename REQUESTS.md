@@ -17311,3 +17311,21 @@ space permits. Dropped counts include prior omissions. No recovery of evidence a
 - 11. Focused checks on the mini only. No physical device, M5 evaluation, Safari or full gate. A real failed delivery has yet to be observed.
 
 **Waiting for his look** at the [telemetry tracker](https://fn-telemetry.mathornament.workers.dev/) after a retry on the reporting device.
+
+## Tue 15 Dec 2026 · a camera response with no new movement, n-1214-143224
+
+Follow-up to his 14:32 iPad Chrome note and episode 16440 above, under “fix all the telemetry issues so that
+the visual problems are always reported in the telemetry tracker.” The collector accepted a delay after a
+recording boundary but the daily reader discarded it if the contact made no further move. A stationary
+second contact can give the same evidence. It cannot identify the gesture that caused the response.
+
+- 0. Checked mouse, pen and touch, including a measured zero, an active drag in the same window and rereading saved days.
+- 1. The note and the return section keep the response separate from a new drag. No contact identifiers or coordinates retained.
+- 7. Checked the original verdict and matching gesture are unchanged by a separate response. No change to drawing or input.
+- 8. The report uses the existing submission time without another probe or query.
+- 9. Inspected the expanded return note in Chromium at Pixel 10, iPad Chrome and framed laptop widths on the mini.
+- 10. A controlled 90 ms example reaches the report with the receiving episode's pressure and no inferred display time.
+- 11. The old pointer and timing remain unknown. No physical device, Safari or full gate for this follow-up. The
+  next scheduled pass updates the private page. Device jobs need renewed approval after daily tool changes.
+
+**Waiting for his look** on [642 Jets in M4 iPad Chrome](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593).

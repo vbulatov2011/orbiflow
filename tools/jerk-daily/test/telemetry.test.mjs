@@ -163,11 +163,32 @@ test('retain only browser input types attached to moving drags', () => {
     { ...partial, target: 'surface', ptr: 'pen', actualMs: 45 },
     { ...partial, target: 'pattern', events: 0, actualMs: 55 }, { op: 'drag', ptr: 'mouse', actualMs: 20, cancelled: true }] }, config);
   assert.deepEqual(measured.dragSubmitMs, { mouse: 19, touch: 0 });
+  assert.deepEqual(measured.dragResponseOnlyMs, { touch: 55 });
   assert.deepEqual(slim(measured, config).dragSubmitMs, measured.dragSubmitMs);
   assert.equal(slim({ dragInputs: ['mouse'], dragSubmitMs: { pen: 3, mouse: -1 } }, config).dragSubmitMs, undefined);
   assert.deepEqual(slim({ trace: [partial] }, config).dragInputs, ['touch']);
   assert.equal(slim({ trace: [{ ...partial, events: 0, actualMs: 55 }] }, config).dragInputs, undefined);
   assert.equal(slim({ trace: [{ ...partial, kind: 'paint' }] }, config).dragInputs, undefined);
+});
+test('a camera response without a move survives a second slim pass without identifying another drag', () => {
+  const step = { op: 'pointer-motion', kind: 'drag', target: 'pattern', events: 0, ptr: 'mouse', actualMs: 55 };
+  for (const ptr of ['mouse', 'pen', 'touch']) {
+    const response = { ...step, ptr };
+    for (const ms of [0, 90, 600000]) {
+      const trace = [{ ...response, actualMs: ms }, { ...response, actualMs: 0 }];
+      const e = slim({ trace }, config);
+      for (const s of [e, slim(e, config)]) {
+        assert.deepEqual(s.dragResponseOnlyMs, { [ptr]: ms });
+        for (const key of ['dragInputs', 'dragSubmitMs', 'trace']) assert.equal(key in s, false);
+      }
+    }
+  }
+  for (const bad of [{ kind: 'paint' }, { kind: 'surface-drag' }, { target: 'surface' }, { target: undefined },
+    { events: null }, { events: -1 }, { ptr: 'pointer-id' }, { cancelled: true }, { op: 'wheel' },
+    { actualMs: -1 }, { actualMs: '13' }, { actualMs: 600001 }, { actualMs: NaN }, { actualMs: undefined }]) {
+    assert.equal(slim({ trace: [{ ...step, ...bad }], dragResponseOnlyMs: { mouse: 2 } }, config).dragResponseOnlyMs, undefined);
+  }
+  assert.equal(slim({ dragResponseOnlyMs: { other: 50, pen: -1, touch: '10' } }, config).dragResponseOnlyMs, undefined);
 });
 const withPageSize = (n) => ({ ...config, telemetry: { ...config.telemetry, pageSize: n } });
 

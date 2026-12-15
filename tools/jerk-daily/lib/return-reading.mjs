@@ -78,7 +78,7 @@ function probeFor(n, original, gesture) {
   if (n.category !== 'jerk') return;
   const input = gesture?.input;
   if (input && has('slow')) return {
-    label: input + ' drag timing',
+    label: input + ' drag timing', input,
     read(e) {
       const ms = e.dragSubmitMs?.[input];
       if (Number.isFinite(ms)) return { detail: `longest wait to submit the first changed picture ${ms} ms` };
@@ -102,10 +102,16 @@ export function returnMeasurement(n, original, returns, gesture) {
   if (!probe) return null;
   // A quieter visit is useful context. It cannot replace an observed
   // warning, even if the warning came with high or unknown CPU pressure.
-  let signal, sample;
+  let signal, sample, responseOnly;
   for (const e of returns) {
-    if (e.id == null || !visibleReading(e) || !(e.frames > 0) || e.surfaceMixed ||
-        (gesture && !probe.independent && !gesture.matches(e))) continue;
+    if (e.id == null || !visibleReading(e) || !(e.frames > 0) || e.surfaceMixed) continue;
+    // A submission may outlive its input. Keep its own episode and CPU
+    // pressure without attributing it to a gesture in another window.
+    const ms = probe.input ? e.dragResponseOnlyMs?.[probe.input] : null;
+    if (Number.isFinite(ms) && ms >= 0 && ms <= 600000 && (!responseOnly || ms > responseOnly.ms)) {
+      responseOnly = { episodeId: e.id, build: e.build, load: loadGroup(e.loadContext), input: probe.input, ms };
+    }
+    if (gesture && !probe.independent && !gesture.matches(e)) continue;
     const reading = probe.read(e);
     if (!reading) continue;
     const load = loadGroup(e.loadContext);
@@ -116,5 +122,6 @@ export function returnMeasurement(n, original, returns, gesture) {
     } else if (!sample || (sample.load !== 'lower' && load === 'lower')) sample = row;
   }
   const comparison = signal && signal.load !== 'lower' && sample?.load === 'lower' ? sample : null;
-  return { label: probe.label, episodeId: null, ...(signal ?? sample), ...(comparison && { comparison }) };
+  return { label: probe.label, episodeId: null, ...(signal ?? sample), ...(comparison && { comparison }),
+    ...(responseOnly && { responseOnly }) };
 }

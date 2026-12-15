@@ -523,6 +523,21 @@ test('recheckQueue: a return to 642 on iPad Chrome needs the reported mouse drag
     return (await run({ notes: [{ ...note, symptoms: ['slow'] }], episodes: rows })).items[0];
   };
   assert.equal((await compare('M4')).measurement.episodeId, 22);
+  const response = { dragInputs: undefined, dragSubmitMs: undefined, dragResponseOnlyMs: { mouse: 90, touch: 105 },
+    loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'critical' } };
+  const only = await compare('M4', response);
+  assert.equal(only.followUp.episodeId, null);
+  assert.equal(only.measurement.episodeId, null);
+  assert.deepEqual(only.measurement.responseOnly, { episodeId: 22, build: short('f2'), load: 'pressure', input: 'mouse', ms: 90 });
+  const both = await compare('M4', { dragResponseOnlyMs: { mouse: 0 } });
+  assert.equal(both.measurement.episodeId, 22);
+  assert.match(both.measurement.detail, /28 ms/);
+  assert.equal(both.measurement.responseOnly.ms, 0);
+  for (const bad of [{ frames: 0 }, { hidden: true }, { focused: false }, { surfaceMixed: true },
+    { dragResponseOnlyMs: { pen: 40 } }, { browser: 'Safari' }, { devModel: 'M1' }, { producer: 'lab' }]) {
+    assert.equal((await compare('M4', { ...response, ...bad })).measurement?.responseOnly, undefined);
+  }
+  assert.equal((await compare(null, response)).measurement.responseOnly, undefined);
   assert.equal((await compare('M4', { devModel: 'M1' })).status, 'waiting');
   assert.equal((await compare(null)).measurement.episodeId, null);
 });
@@ -542,6 +557,7 @@ test('recheckQueue: preserve a recorded turn and a known drag input without gues
   assert.equal((await check('rotate', {}, {})).episodeId, 30);
   assert.equal((await check('drag', { dragInputs: ['pen'] }, { dragInputs: ['touch'] })).episodeId, null);
   assert.equal((await check('drag', {}, {})).episodeId, 30);
+  assert.equal((await check('drag', {}, { dragResponseOnlyMs: { touch: 90 } })).episodeId, null);
 });
 
 test('recheckQueue: first visit, gesture and usable meter readings are three distinct observations', async () => {

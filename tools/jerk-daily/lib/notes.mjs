@@ -2490,7 +2490,12 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     if ((pointer || c.actHint === 'drag') && best.act === 'drag') {
       verdict0.why += best.dragInputs?.length
         ? '. The browser labelled this drag ' + best.dragInputs.join(' or ') + '.'
-        : '. This episode records a drag without a trace identifying the pointer.';
+        : best.dragResponseOnlyMs ? '. This trace identifies no new drag.'
+          : '. This episode records a drag without a trace identifying the pointer.';
+      for (const [input, ms] of Object.entries(best.dragResponseOnlyMs ?? {})) {
+        verdict0.why += ` Orbiflow submitted a changed frame ${ms} ms after ${input} input.` +
+          ' That contact recorded no new movement. The gesture and display time are unknown.';
+      }
     }
     if (tentative) {
       if (verdict0.caught === 'yes') verdict0.caught = 'partly';

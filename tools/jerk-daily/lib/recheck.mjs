@@ -638,7 +638,8 @@ function gestureOf(n, original) {
   return {
     input,
     action: input ? input + ' drag' : action,
-    matches: e => matchesAction(e, c, primary) && (!input || e.dragInputs?.includes(input)),
+    matches: e => matchesAction(e, c, primary) && (!input || e.dragInputs?.includes(input)) &&
+      !(action === 'drag' && e.dragResponseOnlyMs && !e.dragInputs?.length),
   };
 }
 

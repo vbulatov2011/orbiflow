@@ -646,36 +646,43 @@ function visualCoverage(raw, out) {
 
 // Discard coordinates and pointer ids. A click also has a drag trace, so
 // require displacement or a measured camera response before counting it.
-function dragInputs(r) {
+function dragEvidence(r) {
   const inputs = new Set();
   // From input to submission of the first changed image. Keep the
   // longest measured response per input kind, never coordinates or IDs.
-  const dragSubmitMs = {};
-  const add = p => { if (p === 'mouse' || p === 'pen' || p === 'touch') inputs.add(p); };
-  const submit = (p, ms) => {
-    if (inputs.has(p) && Number.isFinite(ms) && ms >= 0 && ms <= 600000)
-      dragSubmitMs[p] = Math.max(dragSubmitMs[p] ?? 0, ms);
+  const dragSubmitMs = {}, dragResponseOnlyMs = {};
+  const pointers = ['mouse', 'pen', 'touch'];
+  const add = p => { if (pointers.includes(p)) inputs.add(p); };
+  const record = (times, p, ms) => {
+    if (pointers.includes(p) && Number.isFinite(ms) && ms >= 0 && ms <= 600000)
+      times[p] = Math.max(times[p] ?? 0, ms);
   };
   if (Array.isArray(r.trace)) {
     for (const step of r.trace) {
-      if (step?.op === 'pointer-motion' && step.kind === 'drag' && Number.isInteger(step.events) && step.events > 0) {
-        add(step.ptr);
-        if (step.target === 'pattern') submit(step.ptr, step.actualMs);
+      if (step?.cancelled) continue;
+      if (step?.op === 'pointer-motion' && step.kind === 'drag' && Number.isInteger(step.events) && step.events >= 0) {
+        // The camera can respond after a seal or on a stationary second
+        // contact. No move here means no evidence of a new drag.
+        if (step.events > 0) add(step.ptr);
+        if (step.target === 'pattern')
+          record(step.events ? dragSubmitMs : dragResponseOnlyMs, step.ptr, step.actualMs);
         continue;
       }
-      if (step?.op !== 'drag' || step.cancelled) continue;
+      if (step?.op !== 'drag') continue;
       if ((Number.isFinite(step.actualMs) && step.actualMs >= 0) ||
           ([step.x0, step.y0, step.x1, step.y1].every(Number.isFinite) &&
             (step.x0 !== step.x1 || step.y0 !== step.y1))) {
         add(step.ptr);
-        if (!step.target || step.target === 'pattern') submit(step.ptr, step.actualMs);
+        if (!step.target || step.target === 'pattern') record(dragSubmitMs, step.ptr, step.actualMs);
       }
     }
-  } else if (Array.isArray(r.dragInputs)) {
-    r.dragInputs.forEach(add);
-    for (const p of inputs) submit(p, r.dragSubmitMs?.[p]);
+  } else {
+    if (Array.isArray(r.dragInputs)) r.dragInputs.forEach(add);
+    for (const p of inputs) record(dragSubmitMs, p, r.dragSubmitMs?.[p]);
+    for (const p of pointers) record(dragResponseOnlyMs, p, r.dragResponseOnlyMs?.[p]);
   }
-  return inputs.size ? { dragInputs: [...inputs], ...(Object.keys(dragSubmitMs).length && { dragSubmitMs }) } : {};
+  return { ...(inputs.size && { dragInputs: [...inputs] }), ...(Object.keys(dragSubmitMs).length && { dragSubmitMs }),
+    ...(Object.keys(dragResponseOnlyMs).length && { dragResponseOnlyMs }) };
 }
 
 /**
@@ -752,7 +759,7 @@ export function slim(raw, config) {
     ...(['glow', 'fill'].includes(r.jetsLook) ? { jetsLook: r.jetsLook } : {}),
     ...panFields(r),
     ...detectorFields(r, dur),
-    ...dragInputs(r),
+    ...dragEvidence(r),
     vp: viewportOf(r),
     dpr: dprOf(r),
     gpu: gpuTextOf(r),

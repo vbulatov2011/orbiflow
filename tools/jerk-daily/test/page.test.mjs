@@ -327,6 +327,19 @@ test('trendDirection: up is worse, a small move is steady, no rate is none', () 
 
 // ---------- waiting for your look ----------
 
+test('a response with no pointer movement is visible separately even without a matching gesture', () => {
+  const responseOnly = { input: 'mouse', episodeId: 91, build: '321abcd', load: 'pressure', ms: 90 };
+  for (const episodeId of [null, 84]) {
+    const r = { ...sample.recheck.find(r => r.status === 're-seen'), measurement: {
+      label: 'mouse drag timing', episodeId, responseOnly, build: '123abcd', load: 'lower', detail: 'submission 25 ms' } };
+    const html = renderPage({ summary: { ...sample, recheck: [r] }, history: sampleHistory, config });
+    const body = sectionOf(html, 'recheck');
+    assert.match(body, episodeId ? /submission 25 ms/ : /No matching return measurement for mouse drag timing yet/);
+    assert.match(body, /episode 91 on 321abcd .*high CPU pressure.*submitted a changed frame 90 ms after mouse input.*no new movement/i);
+    assert.doesNotMatch(body, /drag timing in episode 91/);
+  }
+});
+
 test('a return shows the model and pressure of the gesture chosen for comparison', () => {
   const r = { ...sample.recheck.find(r => r.status === 're-seen'), devKey: 'ipad', devModel: 'M1', reSeenLoad: 'lower',
     followUp: { episodeId: 84, load: 'pressure' }, measurement: {

@@ -1363,12 +1363,15 @@ export function returnPressure(r) {
 export function returnReading(r) {
   const m = r.measurement;
   if (!m) return '';
-  if (m.episodeId == null) return `No matching return measurement for ${m.label} yet.`;
-  const pressure = m.load === 'lower' ? 'nominal or fair CPU pressure' :
-    m.load === 'pressure' ? 'high CPU pressure' : 'CPU pressure unknown';
+  const pressure = load => load === 'lower' ? 'nominal or fair CPU pressure' :
+    load === 'pressure' ? 'high CPU pressure' : 'CPU pressure unknown';
+  const s = m.responseOnly;
+  const separate = s ? ` In episode ${s.episodeId} on ${s.build} (${pressure(s.load)}), Orbiflow submitted a changed frame` +
+    ` ${s.ms} ms after ${s.input} input. The trace shows no new movement on that contact. The gesture and display time are unknown.` : '';
+  if (m.episodeId == null) return `No matching return measurement for ${m.label} yet.${separate}`;
   const c = m.comparison;
   const other = c ? ` Compare episode ${c.episodeId} on ${c.build} (nominal or fair CPU pressure) · ${c.detail}.` : '';
-  return `Return measurement for ${m.label} in episode ${m.episodeId} on ${m.build} (${pressure}) · ${m.detail}.${other} Visual result unverified.`;
+  return `Return measurement for ${m.label} in episode ${m.episodeId} on ${m.build} (${pressure(m.load)}) · ${m.detail}.${other}${separate} Visual result unverified.`;
 }
 
 // The original meter verdict belongs to the original episode. A commit

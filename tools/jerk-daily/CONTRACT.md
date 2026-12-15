@@ -168,6 +168,11 @@ annotated.
 - Optional `dragInputs` lists the browser's pointer types (mouse, touch, pen) for drag traces
   that moved or changed the camera. A partial pointer observation contributes only when it reports
   movement within that episode. The list contains no coordinates or identifiers.
+- Optional `dragResponseOnlyMs` keeps the longest delay per pointer type from input to
+  submission of the first changed pattern frame when a pointer observation has a time but
+  zero moves. A recording boundary or a stationary second contact can produce one. This is
+  separate from `dragInputs` and `dragSubmitMs`, even when the same pointer type also moved.
+  No contact identifiers or coordinates are retained. Display time remains unknown.
 - Optional `jetMotion` retains v1 totals from `diagnostics.jetMotion` or the compact row.
   `wallMs` covers active Jets frames. Parent and zoom solver rates use their own observed
   intervals (`simMs / clockMs` and `childSimMs / childClockMs`). Fixed-camera dye speed uses
@@ -394,6 +399,10 @@ can therefore be at most `partly` caught.
     in `measurement.comparison`. Each carries its own episode, build, pressure and detail. Neither
     changes `caught`, the original replay or the user's verdict. `dragSubmitMs` keeps the longest
     measured input-to-first-changed-frame submission by input type, without coordinates or IDs.
+  - For a slow drag with an identified input type, optional `measurement.responseOnly` records
+    the longest response with no new movement on that contact across eligible returns. Its
+    `episodeId`, `build`, `input`, `ms` and `load` refer to the receiving window. It cannot
+    supply a matching gesture or fill in a missing `measurement.episodeId`.
   - `link` drops `device=` and `skiplog=`.
   - Non-enumerable `stats` gives the counts, `unplaceable` and `not-live`.
 

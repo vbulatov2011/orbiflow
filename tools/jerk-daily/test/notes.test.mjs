@@ -249,6 +249,10 @@ test('pointing while the picture is slow is performance feedback, including an e
   assert.deepEqual(r.evidenceEpisodes, [16440]);
   assert.match(r.why, /without a trace identifying the pointer/);
   assert.match(join1(words, [pen], t).why, /labelled this drag pen/);
+  const response = join1(words, [{ ...actual, dragResponseOnlyMs: { mouse: 90 } }], t);
+  assert.match(response.why, /no new drag.*submitted a changed frame 90 ms after mouse input.*display time .*unknown/);
+  assert.doesNotMatch(response.why, /labelled this drag mouse/);
+  assert.equal(response.caught, r.caught);
   const missing = join1(words, wrong, t);
   assert.equal(missing.episodeId, undefined);
   assert.equal(missing.detectorBug, true);
