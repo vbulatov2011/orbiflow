@@ -13630,6 +13630,32 @@ repeat on the physical display was attempted.
 **Waiting for his look.** [248 Jets, M5 Chrome](https://yaroslavvb.github.io/orbiflow/#k=248&p=012&c=&chart=uhp&print=jets&visc=1&tc=c2.0.1_t2.0.1&v=0_2.0797346463_0.6837735806_-1.1878054583&eye=-0.057_-0.037_1_2.498)
 and [episode 18901](https://fn-telemetry.mathornament.workers.dev/api/episodes/18901?format=md).
 
+### Mon 14 Dec 2026 · n-1214-223409 · Hub #172 · GPU readings behind the count
+
+The counter read the last result again after switching away from a painter and back.
+On a regular 60 Hz clock one 43 ms wait counted twice in the old build. The meter now
+tracks completed timer queries and fences separately for each painter. The same wait
+counts once and a new 45 ms wait still counts. This reproduces a source of overcounting.
+The original episode lacks the timings to establish how often it happened there.
+
+The inspector now distinguishes the queue wait from GPU runtime. Where the clock
+reported 19.2 ms for an event, the logger had replaced it with a nearby 3.4 ms
+reading. The event now wins. Other readings are labelled by when they were taken.
+Unsupported timers stay missing. The collector keeps the new fields in the full
+episode and the agent report. Older events cannot be reconstructed.
+
+- Principle 0. Swept return to a painter, independent resets, recreated painters, older
+  monitors, stale or missing readings, and new work after the same wait.
+- Principle 1. Inspected the combined queue and timer row at laptop and Pixel 9 widths
+  in Chromium on the mini. Both fit.
+- Principle 10. The meter regression counted 2 instead of 1 on b9245df. It now counts
+  1, then 2 on new evidence. Both episode fixtures were checked field by field. The
+  stored histories did not change. All 17 frame-accounting checks passed before the
+  final fallback and recreation guards, which have their own unit tests.
+- Principle 11. No physical screen measurement. GPU estimates remain labelled as such.
+
+**Waiting for his look** on [248 Jets in M5 Chrome](https://yaroslavvb.github.io/orbiflow/#k=248&p=012&c=&chart=uhp&print=jets&visc=1&tc=c2.0.1_t2.0.1&v=0_2.0797346463_0.6837735806_-1.1878054583&eye=-0.057_-0.037_1_2.498).
+
 ## Mon 14 Dec 2026, 22:26, spoken · n-1214-222628 · Slow Jets motion on the projective plane
 
 > Back to OrbiFlow. The jets look kind of weird for the— for the X, the projective plane. Um, I think the jets

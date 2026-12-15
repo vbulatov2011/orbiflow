@@ -594,6 +594,17 @@ function firstFinite(...vals) {
   return NaN;
 }
 
+// The timer is optional. A fence-only painter returns null, and the
+// monitored timer starts at 0 before its first result has arrived.
+export function gpuTimerMs(gm) {
+  if (!gm || gm.timerSupported === false || gm.gpuSampleSeq === 0 ||
+      (gm.gpuSampleSource && gm.source && gm.gpuSampleSource !== gm.source)) return undefined;
+  const v = gm.gpuMs;
+  if (typeof v !== 'number' && (typeof v !== 'string' || !v.trim())) return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
 function firstBool(sources, keys) {
   for (const src of sources) {
     if (!src) continue;
@@ -689,7 +700,12 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
     const jsMs = firstFinite(evCtx?.jsMs, ev.jsMs, fallbackPhase?.jsMs);
     const stageRaw = evCtx?.stage || ev.stage || fallbackPhase?.stage || '';
     const stage = stageRaw ? String(stageRaw).slice(0, 48) : '';
-    const gpuMs = firstFinite(evCtx?.gpuMs, ev.gpuMs, fallbackGpu?.gpuMs);
+    const eventMs = gpuTimerMs(ev);
+    // A snapshot taken when closing the episode can be seconds later.
+    // Preserve its provenance and never use it to explain an earlier hold.
+    const gpuMs = eventMs ?? gpuTimerMs(evCtx || fallbackGpu);
+    const gpuMsSource = eventMs !== undefined ? 'event' : evCtx ? 'frame' : 'snapshot';
+    const queueMs = firstFinite(ev.gpuQueueMs);
     const fboPasses = firstFinite(evCtx?.fboPasses, ev.fboPasses, fallbackGpu?.fboPasses);
     const compiled = firstBool([evCtx, ev, fallbackGpu], ['compiled', 'compiledThisFrame']);
     const fboAlloc = firstBool([evCtx, ev, fallbackGpu], ['fboAlloc', 'fboAllocThisFrame']);
@@ -707,7 +723,7 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
       || !!kindsArr?.some((k) => k === 'held' || k === 'late');
     const isCadence = causeKey === 'drag-cadence' || causeKey.endsWith('-cadence') || (!isScreen && !isGpu && !isWork && !isHeldOrLate && !!kindsArr?.includes('cadence'));
 
-    const hasMeasuredGpu = (Number.isFinite(gpuMs) && gpuMs > 0) || (Number.isFinite(Number(ev.gpuQueueMs)) && Number(ev.gpuQueueMs) > 0);
+    const hasMeasuredGpu = (gpuMsSource !== 'snapshot' && gpuMs > 0) || queueMs > 0;
     if (weight > 0) {
       if (isScreen) skipBreakdown.displayExternal += weight;
       else if (isCadence) skipBreakdown.inputCadence += weight;
@@ -737,7 +753,11 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
       if (phase) formatted.phase = phase;
       if (Number.isFinite(jsMs)) formatted.jsMs = round2(jsMs);
       if (stage) formatted.stage = stage;
-      if (Number.isFinite(gpuMs)) formatted.gpuMs = round2(gpuMs);
+      if (gpuMs !== undefined) {
+        formatted.gpuMs = round2(gpuMs);
+        formatted.gpuMsSource = gpuMsSource;
+      }
+      if (queueMs >= 0) formatted.gpuQueueMs = round2(queueMs);
       if (Number.isFinite(fboPasses)) formatted.fboPasses = Math.round(fboPasses);
       if (compiled !== undefined) formatted.compiled = compiled;
       if (resChanged !== undefined) formatted.resChanged = resChanged;

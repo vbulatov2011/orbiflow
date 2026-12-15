@@ -331,6 +331,12 @@ function sanitizeTopStages(raw) {
   return out;
 }
 
+function parseNullableGpuMs(val) {
+  if (typeof val !== 'number' && (typeof val !== 'string' || !val.trim())) return null;
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? round2(Math.min(n, 60000)) : null;
+}
+
 function sanitizeSkipEvents(raw) {
   if (!Array.isArray(raw)) return [];
   const out = [];
@@ -361,9 +367,12 @@ function sanitizeSkipEvents(raw) {
       const stg = sanitizeStr(ev.stage, 48);
       if (stg) entry.stage = stg;
     }
-    if (ev.gpuMs !== undefined && Number.isFinite(Number(ev.gpuMs))) {
-      entry.gpuMs = round2(clampNum(ev.gpuMs, 0, 60000, 0));
+    const timer = parseNullableGpuMs(ev.gpuMs), queue = parseNullableGpuMs(ev.gpuQueueMs);
+    if (timer !== null) {
+      entry.gpuMs = timer;
+      if (['event', 'frame', 'snapshot'].includes(ev.gpuMsSource)) entry.gpuMsSource = ev.gpuMsSource;
     }
+    if (queue !== null) entry.gpuQueueMs = queue;
     if (ev.fboPasses !== undefined && Number.isFinite(Number(ev.fboPasses))) {
       entry.fboPasses = clampInt(ev.fboPasses, 0, 100000, 0);
     }
@@ -1206,13 +1215,6 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ? raw.gpuMetrics
     : (isPlainObject(diagRaw.gpuMetrics) ? diagRaw.gpuMetrics : null);
   const gmSource = gmRaw && gmRaw.source ? sanitizeStr(gmRaw.source, 24) : '';
-  const parseNullableGpuMs = (val) => {
-    if (val === null || val === undefined || typeof val === 'boolean' || typeof val === 'object') return null;
-    if (typeof val === 'string' && val.trim() === '') return null;
-    const n = Number(val);
-    if (!Number.isFinite(n) || n < 0) return null;
-    return round2(clampNum(n, 0, 60000, 0));
-  };
   const hasTimerSupported = !!(gmRaw && gmRaw.timerSupported !== undefined && gmRaw.timerSupported !== null);
   const gmTimerOff = hasTimerSupported && !gmRaw.timerSupported;
   const cleanGpuMetrics = gmRaw ? {

@@ -137,6 +137,14 @@ An even submission grid cannot establish that all frames reached the screen. A m
 flag leaves the question open. CPU pressure is independent of this label and the skip
 totals include these estimates. The server derives the flag on read for older builds too.
 
+In a full episode, `skipEvents[].gpuQueueMs` is the age of the oldest pending GPU
+fence at the delay. `gpuMs` is a separate timer reading. `gpuMsSource` says when it
+was obtained. `event` comes from the delay record, `frame` from the latest reading
+available when the logger learned of it, and `snapshot` from closing the episode.
+Only the first identifies the event's own timer reading. A later snapshot cannot
+establish the cause of a delay. Unavailable readings are omitted. Older rows
+can have a timer without provenance, including zero for a missing reading.
+
 ## Pan drift
 
 The episode inspector shows the largest distance in CSS pixels from the requested position to the

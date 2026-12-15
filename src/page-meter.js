@@ -12,7 +12,7 @@ import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, pageTimingOnly, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
 import { createFidelityTracker, fidelityMark, fidelityTitle } from './fidelity.js';
-import { OWNER_DEVICE_IDS, SKIP_LOG_DEVICE_ID_KEY, readParam } from './skip-log-format.js';
+import { OWNER_DEVICE_IDS, SKIP_LOG_DEVICE_ID_KEY, readParam, gpuTimerMs } from './skip-log-format.js';
 
 export { OWNER_DEVICE_IDS };
 export const TOPLINE_KEY = 'orbiflow-topline';
@@ -180,9 +180,9 @@ export function createPageMeter(deps) {
   let lastSurfaceProbeAt = 0;
   let wantNonFluidProbe = false;
   let lastGlErrCheckAt = -1e9;
-  let lastGpuSeq = 0;
-  let lastGpuFenceSeq = 0;
-  let lastGpuSource = '';
+  // A painter can leave and return while its last completed query stays
+  // in the snapshot. Each painter owns a timer and a separate fence ring.
+  const gpuCursors = new Map();
   let viewSwitchStartAt = typeof performance !== 'undefined' ? performance.now() : 0;
   let viewSwitchPending = false;
   // (the picture is looked at without holding the page: canvas-probe.js. Such a look is there some frames after its picture, the
@@ -594,24 +594,35 @@ export function createPageMeter(deps) {
 
   function noteGpuMetrics(gm, now = performance.now()) {
     if (!gm || typeof gm !== 'object') return false;
+    // A fallback snapshot can have the same name without a monitor.
+    if (!Number.isFinite(gm.gpuSampleSeq) && !Number.isFinite(gm.gpuFenceSeq)) return false;
     const src = String(gm.source || '');
-    if (src && src !== lastGpuSource) {
-      lastGpuSource = src;
-      lastGpuSeq = 0;
-      lastGpuFenceSeq = 0;
+    let cur = gpuCursors.get(src);
+    if (!cur) {
+      cur = { generation: null, fenceGen: null, sample: 0, fence: 0, frame: 0 };
+      gpuCursors.set(src, cur);
     }
-    if (Number.isFinite(gm.gpuSampleSeq) && gm.gpuSampleSeq < lastGpuSeq) lastGpuSeq = 0;
-    if (Number.isFinite(gm.gpuFenceSeq) && gm.gpuFenceSeq < lastGpuFenceSeq) lastGpuFenceSeq = 0;
+    const gen = gm.gpuGeneration ?? null;
+    const fenceGen = gm.gpuFenceGen ?? gm.gpuFenceGeneration ?? gen;
+    // A recreated painter can start again at generation zero. Only the
+    // synchronous frame counter can establish a restart in that case.
+    const restarted = Number.isFinite(gm.gpuFrameSeq) && gm.gpuFrameSeq < cur.frame;
+    if (Number.isFinite(gm.gpuFrameSeq)) cur.frame = gm.gpuFrameSeq;
+    if (restarted || gen !== cur.generation || (gen === null && gm.gpuSampleSeq < cur.sample)) cur.sample = 0;
+    if (restarted || fenceGen !== cur.fenceGen || (fenceGen === null && gm.gpuFenceSeq < cur.fence)) cur.fence = 0;
+    cur.generation = gen;
+    cur.fenceGen = fenceGen;
     const scr = screenHz();
     const drawHz = Math.max(20, (scr.paceHz || 60) / Math.max(1, scr.every || 1));
     const budgetMs = 1000 / drawHz;
     let added = false;
-    if (Number.isFinite(gm.gpuSampleSeq) && gm.gpuSampleSeq > lastGpuSeq) {
-      lastGpuSeq = gm.gpuSampleSeq;
-      if (syncMon.noteGpuOverrun(now, gm.gpuMs, budgetMs)) added = true;
+    if (Number.isFinite(gm.gpuSampleSeq) && gm.gpuSampleSeq > cur.sample) {
+      cur.sample = gm.gpuSampleSeq;
+      const ms = gpuTimerMs(gm);
+      if (ms !== undefined && syncMon.noteGpuOverrun(now, ms, budgetMs)) added = true;
     }
-    if (Number.isFinite(gm.gpuFenceSeq) && gm.gpuFenceSeq > lastGpuFenceSeq) {
-      lastGpuFenceSeq = gm.gpuFenceSeq;
+    if (Number.isFinite(gm.gpuFenceSeq) && gm.gpuFenceSeq > cur.fence) {
+      cur.fence = gm.gpuFenceSeq;
       if (syncMon.noteGpuQueue(now, gm.gpuInFlight, gm.gpuQueueMs, Math.max(16.67, budgetMs))) added = true;
     }
     if (added) syncChanged();
@@ -1119,7 +1130,7 @@ export function createPageMeter(deps) {
     syncLostSeen = -Infinity;
     lastSkipAt = performance.now(); isolatedSkip = false;
     perfSkipsSeen = 0;
-    if (clearGpu) { lastGpuSource = ''; lastGpuSeq = 0; lastGpuFenceSeq = 0; }
+    if (clearGpu) gpuCursors.clear();
     meterMinPx = 11;
     metaDirty = false;
     paintLatency(true);

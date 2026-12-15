@@ -7,7 +7,7 @@ import {
   safeStorageGet, safeStorageSet, readParam, normalizeEndpoint, classifyHost, randomToken,
   round1, round2, round3, round1OrNull, round2OrNull, shortGpuLabel, collectDeviceInfo, normalizeViewSnapshot,
   formatUiEventStep, formatTopStages, resolvePrimaryAction, relMsFromEventTime, formatSwipeEntry, formatTierEventEntry,
-  createSlowNotesCollector, formatSkipEventsBatch, formatSkipAccount, formatPopAndNearMissBatch,
+  createSlowNotesCollector, formatSkipEventsBatch, formatSkipAccount, formatPopAndNearMissBatch, gpuTimerMs,
   formatAnomaliesBatch, formatFidelityAndDiagnostics, summarizeSkipReports, limitWheelPaths,
 } from './skip-log-format.js';
 import { createTelemetryTransport, createGestureCaptureController } from './skip-log-capture.js';
@@ -705,8 +705,8 @@ export function createSkipLogger(deps = {}) {
         cur.lastSampleSeq = gm.gpuSampleSeq;
         const srcFrame = Number(gm.gpuSampleFrame ?? gm.gpuLastResultFrame);
         const fromPriorWindow = Number.isFinite(srcFrame) && srcFrame > 0 && cur.epStartFrameSeq > 0 && srcFrame <= cur.epStartFrameSeq;
-        if (fromPriorWindow) epGpuLateResults += 1;
-        else recordGpuTimerSample(Number(gm.gpuMs));
+        if (fromPriorWindow || (gm.gpuSampleSource && gm.source && gm.gpuSampleSource !== gm.source)) epGpuLateResults += 1;
+        else recordGpuTimerSample(gpuTimerMs(gm));
       }
 
       const rawMiss = Number(gm.gpuMissingResults);
@@ -743,8 +743,7 @@ export function createSkipLogger(deps = {}) {
         if (Number.isFinite(inFl) && inFl > epGpuInFlightMax) epGpuInFlightMax = inFl;
       }
     } else {
-      const gms = Number(gm.gpuMs);
-      if (gm.timerSupported !== false && Number.isFinite(gms) && gms >= 0) recordGpuTimerSample(gms);
+      recordGpuTimerSample(gpuTimerMs(gm));
       const gMax = Number(gm.gpuMsMax);
       if (Number.isFinite(gMax) && gMax > 0) {
         epLifetimeGpuMsMax = epLifetimeGpuMsMax === null ? gMax : Math.max(epLifetimeGpuMsMax, gMax);
@@ -1754,7 +1753,7 @@ export function createSkipLogger(deps = {}) {
       if (events.length > 0 && skipContextMap.size < SKIP_CONTEXTS) {
         const ctxSnapshot = {
           phase: fp?.phase ? String(fp.phase) : '', jsMs: Number.isFinite(Number(fp?.jsMs)) ? Number(fp.jsMs) : undefined,
-          stage: fp?.stage ? String(fp.stage) : '', gpuMs: Number.isFinite(Number(gm?.gpuMs)) ? Number(gm.gpuMs) : undefined,
+          stage: fp?.stage ? String(fp.stage) : '', gpuMs: gpuTimerMs(gm),
           fboPasses: Number.isFinite(Number(gm?.fboPasses)) ? Number(gm.fboPasses) : undefined,
           compiled: gm ? !!(gm.compiledThisFrame || compJumped) : undefined, fboAlloc: gm ? !!(gm.fboAllocThisFrame || allocJumped) : undefined,
           resChanged: fp?.resChanged !== undefined ? !!fp.resChanged : undefined,

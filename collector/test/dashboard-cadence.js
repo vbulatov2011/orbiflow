@@ -27,7 +27,14 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...timed, id: 206, skips: 0, skipRuns: 0, lostPictures: 0,
       stood: { hz: 120, by: [0, 0, 220, 0, 0], ms: 3667,
         presentation: { pairs: 220, ms: 3667, held: 0, lost: 0, gaps: 0, missing: 0, samples: [] } } },
-    { ...gpu, id: 207, gpuEstimatedSkips: 51, stood: { hz: 60, by: [0, 224, 0, 0, 0], ms: 3733 } },
+    { ...gpu, id: 207, gpuEstimatedSkips: 51, stood: { hz: 60, by: [0, 224, 0, 0, 0], ms: 3733 },
+      skipEvents: [
+        { tRelMs: 100, gpuMs: null, gpuQueueMs: 41.3 },
+        { tRelMs: 200, gpuMs: 26.8, gpuMsSource: 'event', gpuQueueMs: 32.5 },
+        { tRelMs: 300, gpuMs: 4, gpuMsSource: 'frame' },
+        { tRelMs: 400, gpuMs: 5, gpuMsSource: 'snapshot' },
+        { tRelMs: 500, gpuMs: 0 },
+      ] },
     { ...gpu, id: 208 },
     { ...base, id: 18901, sig: '248', print: 'jets', chart: 'uhp', primaryAction: 'wheel', by: 'handover',
       durationMs: 4100, frames: 246, skips: 18, skipRuns: 1, lostPictures: 1, gpuEstimatedSkips: 17,
@@ -66,6 +73,17 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       await page.setViewportSize(profile.viewport);
       await row(201).locator('.cadence-key').screenshot({ path: path.join(screenshotDir, 'cadence-key-' + profile.id + '.png') });
       await open(207);
+      const readings = await page.locator('#inspector-body .trace-item.is-skip').allTextContents();
+      assert.equal(readings.length, 5);
+      const queue = readings.find(s => s.includes('queue 41.3 ms'));
+      assert.ok(queue && !queue.includes('timer'), 'no timer reading for a queue-only wait');
+      assert.ok(readings.some(s => s.includes('GPU timer 26.8 ms') && s.includes('queue 32.5 ms')));
+      assert.ok(readings.some(s => s.includes('GPU timer at capture 4.0 ms')));
+      assert.ok(readings.some(s => s.includes('GPU timer at flush 5.0 ms')));
+      assert.ok(readings.some(s => s.includes('GPU timer 0.0 ms')));
+      const trace = page.locator('#inspector-body .trace-item.is-skip').nth(1);
+      await checkFits(trace);
+      await trace.screenshot({ path: path.join(screenshotDir, 'gpu-reading-' + profile.id + '.png') });
       assert.match(await page.textContent('#inspector-badge'), /51 skips/);
       assert.match(await estimate.textContent(), /All skips were attributed to GPU work.*Browser presentation times are unavailable.*visible skips are unconfirmed/);
       assert.deepEqual(await panel.locator('.cadence-bins b').allTextContents(), ['0', '224', '0', '0', '0']);

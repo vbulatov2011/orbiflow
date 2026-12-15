@@ -4260,6 +4260,13 @@ test('GPU attribution needs two complete counts and no presentation evidence on 
   const variants = [
     {}, { stood: undefined, diagnostics: { loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious' } } },
     { sig: '248', frames: 246, primaryAction: 'wheel', skips: 18, causes: { gpu: 17, handover: 1 },
+      skipEvents: [
+        { gpuMs: null, gpuMsSource: 'frame', gpuQueueMs: 40.761 },
+        { gpuMs: 29.421, gpuMsSource: 'event', gpuQueueMs: 31 },
+        { gpuMs: 0, gpuMsSource: 'frame' }, { gpuMs: '3.41', gpuMsSource: 'snapshot' },
+        { gpuMs: 4, gpuMsSource: 'unknown', gpuQueueMs: -1 },
+        { gpuMs: ' ', gpuQueueMs: false }, { gpuMs: [], gpuQueueMs: {} },
+      ],
       skipBreakdown: { gpuBackpressure: 17, cpuJs: 1 }, stood: { hz: 120, by: [1, 0, 244, 0, 1], ms: 4100 } },
     { causes: { gpu: 50, 'shown-held': 1 }, skipBreakdown: { gpuBackpressure: 50, cpuJs: 1 } },
     { by: 'shown' }, { by: '' }, { causes: { gpu: 50, clock: 1 } }, { causes: undefined },
@@ -4272,9 +4279,16 @@ test('GPU attribution needs two complete counts and no presentation evidence on 
     body: JSON.stringify({ episodes: variants.map((v, i) => ({ ...base, ...v, ts: now - 1000 * (i + 1) })) }) })).json();
   assert.equal(ids.length, variants.length);
   const get = async path => (await callApi(worker, env, path)).json();
+  const checkTimings = ep => assert.deepEqual(ep.skipEvents.map(e => [e.gpuMs, e.gpuMsSource, e.gpuQueueMs]), [
+    [undefined, undefined, 40.76], [29.42, 'event', 31], [0, 'frame', undefined], [3.41, 'snapshot', undefined],
+    [4, undefined, undefined], [undefined, undefined, undefined], [undefined, undefined, undefined],
+  ]);
+  checkTimings(await get('/api/episodes/' + ids[2]));
   for (const path of ['/api/episodes', '/api/episodes?compact=1']) {
     const rows = (await get(path)).episodes;
     assert.deepEqual(rows.filter(r => r.gpuAttributedOnly).map(r => r.id), ids.slice(0, 2), path);
+    if (path.includes('compact')) assert.equal(rows[2].skipEvents?.length || 0, 0);
+    else checkTimings(rows[2]);
     assert.deepEqual(rows.filter(r => r.gpuEstimatedSkips).map(r => r.gpuEstimatedSkips), [51, 51, 17], path);
     assert.equal(rows[2].skips, 18);
     assert.equal(rows[0].skips, 51);
@@ -4282,6 +4296,7 @@ test('GPU attribution needs two complete counts and no presentation evidence on 
   }
   const brief = await get('/agent.json?app=orbiflow');
   assert.equal(brief.recentSkippedEpisodes.find(r => r.id === ids[2]).gpuEstimatedSkips, 17);
+  checkTimings(brief.recentSkippedEpisodes.find(r => r.id === ids[2]));
   assert.match(await (await callApi(worker, env, '/api/episodes/' + ids[2] + '?format=md')).text(),
     /17 of 18 attributed to GPU work/);
   assert.deepEqual(brief.recentSkippedEpisodes.filter(r => r.gpuAttributedOnly).map(r => r.id), ids.slice(0, 2));
