@@ -445,8 +445,11 @@ const NOT_SEEN = [
 ];
 
 test('the sweep reads every file but data and documents, each by its kind, and sees each way around the door its second look and second review found', () => {
-  for (const f of ['tools/a.ts', 'tools/a.mts', 'tools/a.zsh', 'tools/a', 'tools/a/package.json', 'tools/a.plist.in', 'tools/a.sh.in', 'tools/a.unknown']) assert.ok(isRead(f), `read: ${f}`);
+  for (const f of ['tools/a.ts', 'tools/a.mts', 'tools/a.zsh', 'tools/a', 'tools/a/package.json', 'tools/a.plist.in', 'tools/a.sh.in', 'tools/a.unknown', 'tools/a.py', 'tools/a.swift']) assert.ok(isRead(f), `read: ${f}`);
   for (const f of ['tools/a/README.md', 'tools/a.json', 'test/fixtures/a.jsonl', 'tools/a.html', 'tools/a.png', 'tools/a.csv']) assert.ok(!isRead(f), `not read: ${f}`);
+  // and the file of every shape below is one the sweep reads (the third review's S-c, Tue 15 Dec 2026: with .py among the
+  // kinds not read, every test passed, for the tree holds no Python file and this test read each shape's code alone)
+  for (const [, f] of SEEN) assert.ok(isRead(f), `read, so a shape of its kind is seen in the tree: ${f}`);
   for (const [sign, f, text] of SEEN) assert.ok(SIGNS[sign].test(code(f, text)), `seen as ${sign}: ${f}: ${text}`);
   for (const [f, text] of NOT_SEEN) assert.ok(!SIGNS.around.test(code(f, text)) && !SIGNS.device.test(code(f, text)), `not a way around: ${f}: ${text}`);
   // S8: the flag hidden through the debugging protocol, or taken away; a view that says it is driven hides nothing
