@@ -27,18 +27,22 @@
 //
 // THE ROWS (the levers' wave 3). What the device alone decides is a row: a list of [group, value] pairs, made once at
 // load and frozen, in which the first group that holds the device gives the value, and 'any', which holds every device,
-// ends the list. This module's rows use the groups 'phone' and 'touch', the view's two flags. A fact of `s` is never a
-// group: where a rule reads one, it stands around the row's value as it was written. rowOf reads a row and makes
-// nothing.
+// ends the list. This module's rows use the groups 'phone' and 'touch', the view's two flags, and a class's name. A
+// fact of `s` is never a group: where a rule reads one, it stands around the row's value as it was written. rowOf reads
+// a row and makes nothing.
 
 import { POWERVR_D_RE } from './device-profile.js';
 
 export const BASE = 'df5c945';
 
-/** Whether a group of this module's rows holds the device: 'phone', the phone's flag; 'touch', the touch flag. */
+/**
+ * Whether a group of this module's rows holds the device: 'phone', the phone's flag; 'touch', the touch flag; any
+ * other, a class's name.
+ */
 function holds(dev, group) {
   if (group === 'phone') return dev.isPhone;
-  return group === 'touch' && dev.isTouch;
+  if (group === 'touch') return dev.isTouch;
+  return dev.gpuClass === group;
 }
 
 /** The value a row gives the device: that of its first pair whose group holds the device ('any' holds every one). */
@@ -118,9 +122,14 @@ export function gridDisplayFilter(dev, s) {
       : displayFilterKnob;
 }
 
+// fullGrids' row: the last level at which the grids keep their full size, by the class: 0 on desktop_high, 1 on any
+// other.
+const FULL_GRIDS_ROW = Object.freeze([Object.freeze(['desktop_high', 0]), Object.freeze(['any', 1])]);
+
 /**
- * Up to which level the grids keep their full size: level 0 on desktop_high, 1 on every other class. `tier` was the
- * old arrow's parameter; simRes and dyeRes call it as the old lines called the arrow, with (dev, s) in its place.
+ * Up to which level the grids keep their full size: level 0 on desktop_high, 1 on every other class (FULL_GRIDS_ROW,
+ * the old comparison `tier <=` kept). `tier` was the old arrow's parameter; simRes and dyeRes call it as the old lines
+ * called the arrow, with (dev, s) in its place.
  *
  * The grids are the same at the full tier and at the one a drag takes ("I don't want to have these sharp transitions
  * between qualities while I'm looking at the picture", 7 Dec 2026, 14:31; "when the quality setting drops … this
@@ -129,9 +138,8 @@ export function gridDisplayFilter(dev, s) {
  * rested, and it was made anew each time, with the flow's past that an assignment with a cost reads.
  */
 export function fullGrids(dev, s) {
-  const { gpuClass } = dev;
   const { tier } = s;
-  return tier <= (gpuClass === 'desktop_high' ? 0 : 1);
+  return tier <= rowOf(dev, FULL_GRIDS_ROW);
 }
 
 // ---- moved whole from src/fluid-quality.js, which exports them from here (its text and its parameters as they were)
