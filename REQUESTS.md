@@ -12038,3 +12038,23 @@ the Jets', "Checked on the page that goes out").
 **Principle 11.** Episode 16440 ended two seconds after the note on build 06002d6. Two skips, 1,463 frames and ten steps in a drag cadence warning. The saved trace has no steps, so there is no faithful mouse replay. The next recording, 16441, includes pen drags. It cannot supply a missing pointer type in 16440. No physical iPad retest or change to motion here.
 
 **Waiting for his look** on [642 Jets in M4 iPad Chrome](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593).
+
+## Mon 14 Dec 2026, 17:14, follow-up · Pointer motion across reports, n-1214-143224
+
+**Before the checks.** See the 14:32 note and linked episode 16440 above. The first 5,200 ms in a controlled drag on 642 Jets had no pointer trace at flush. On release the next 170 ms got a 5,250 ms drag, starting at zero. Reproduced with a mouse, touch and pen. This is consistent with 16440. There is no evidence that the original contact crossed a flush. Check active movement, a tap, a held pointer without movement, cancellation, a view change, release in the same report and after one or several boundaries, missing pointer type, Pattern and Surface, motion alone and beside replayable actions. Keep the timing of first camera motion on the report that saw it. Never turn a partial observation into a complete gesture for replay.
+
+**Built.** Seal a pointer observation when an episode ends during contact. It contains the type of input if known, target, movement count, timing within this report, and first camera response when available. It contains no coordinates or pointer identifiers. The collector lists it as incomplete. Replay performs the other recorded actions and leaves this fragment out. An older gesture inferred from a label alone is marked synthetic and partial.
+
+**Principle 0.** 122 focused checks passed on the mini, including witness cases for touch, mouse and pen, missing input type, no movement, cancellation, a short view change, repeated flushes, and the camera changing after release. Checked the inspector on Chromium at laptop and phone widths.
+
+**Principle 2.** One hold in 642 Jets in Chromium at iPad size gave 14 moves before the flush and 14 after. Both were attributed to the mouse. No extra press, release or complete swipe was inferred.
+
+**Principle 7.** Replaying an isolated partial observation generates no input. Mixed recordings keep their other recorded actions and their times.
+
+**Principle 8.** Only counters and timestamps are updated per movement. No extra canvas work or network request. The existing trace limit applies. No physical battery or timing measurement.
+
+**Principle 10.** The 5.25 second split case now keeps local durations in each episode. The first changed camera frame was submitted 30 ms after the first movement in the controlled test. A delayed response stays in the episode where it arrived. Submission does not establish when the screen changed.
+
+**Principle 11.** Replayed 16440 with the new tool. Its 420 ms approximation is now explicitly synthetic and partial. The original path and pointer remain unknown. Device jobs need renewed approval. The physical iPad was not retested.
+
+**Waiting for his look** on [642 Jets in M4 iPad Chrome](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593).

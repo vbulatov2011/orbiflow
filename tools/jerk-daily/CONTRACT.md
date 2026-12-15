@@ -131,7 +131,8 @@ annotated.
   per source (`wheel`, `drag`) with `driftPx`, signed `dxPx`, `dyPx` and `samples` when reported.
   A missing reading stays unknown. These counts have no effect on skips or pops.
 - Optional `dragInputs` lists the browser's pointer types (mouse, touch, pen) for drag traces
-  that moved or changed the camera. It contains no coordinates or identifiers.
+  that moved or changed the camera. A partial pointer observation contributes only when it reports
+  movement within that episode. The list contains no coordinates or identifiers.
 - Optional `loadContext` holds the collector's v1 fields from `diagnostics.loadContext` or a compact row's
   `loadContext`. The matching episode supplies the same fields to a complaint. Only an observed `cpuPeak`
   of serious or critical shows high system CPU pressure, even if the last sample was lower. The page can

@@ -1292,6 +1292,69 @@ async function runPlayTrace(ep, opts = {}, extra = {}) {
   return { result, events };
 }
 
+test('a partial contact alone never supplies a drag, Play or idle interval', async () => {
+  for (const [kind, ptr] of [['drag', 'mouse'], ['paint', 'pen'], ['surface-drag', 'touch'], ['drag']]) {
+    const canvas = makeCanvasBox();
+    const contact = { op: 'pointer-motion', kind, ptr, t: 40, dt: 5200, events: 45, ms: 2, actualMs: 13 };
+    for (const hints of [{}, { primaryAction: kind, actions: [kind] }, { playing: true }]) {
+      const { result, events } = await runPlayTrace({ ...hints, durationMs: 5250, trace: [contact] }, {}, {
+        getPatternEl: () => canvas, getSurfaceEl: () => canvas,
+      });
+      assert.equal(result.status, 'done');
+      assert.equal(result.parity, 'partial');
+      assert.match(result.partialReason, /incomplete pointer motion/);
+      assert.match(formatReproReport(1, 1, hints, result), /expected=\[\(none\)\] · executed=\[\(none\)\]/);
+      assert.deepEqual(result.expectedActions, []);
+      assert.deepEqual(result.executedActions, []);
+      assert.deepEqual(result.timeline.steps, []);
+      assert.equal(result.replayedDurationMs, 0);
+      assert.deepEqual(events, []);
+      assert.deepEqual(canvas.dispatched, []);
+    }
+  }
+});
+
+test('incomplete contacts leave real actions at their original times and indexes', async () => {
+  const motion = { op: 'pointer-motion', kind: 'drag', t: 0, dt: 900, events: 14 };
+  const ep = { durationMs: 1000, trace: [
+    motion, { op: 'play', t: 50, to: 'on', v: 1 },
+    { ...motion, t: 100 }, { op: 'drag', t: 200, dt: 80, ptr: 'pen', x0: 0.2, y0: 0.5, x1: 0.5, y1: 0.4 },
+    { op: 'play', t: 450, to: 'off' },
+  ] };
+  const canvas = makeCanvasBox();
+  const { result, events } = await runPlayTrace(ep, {}, { getPatternEl: () => canvas });
+  assert.equal(result.parity, 'partial');
+  assert.match(result.partialReason, /incomplete pointer motion/);
+  assert.deepEqual(result.expectedActions, ['play', 'drag', 'play']);
+  assert.deepEqual(result.executedActions, result.expectedActions);
+  assert.deepEqual(result.timeline.steps.map(s => [s.index, s.actualStartMs]), [[1, 50], [3, 200], [4, 450]]);
+  assert.deepEqual(result.timeline.overlaps, []);
+  assert.deepEqual(events, [['play', true, 50, 1], ['play', false, 450, null]]);
+  assert.deepEqual(canvas.dispatched.filter(e => e.type === 'pointerdown').map(e => e.pointerType), ['pen']);
+  const short = await runPlayTrace(ep, { maxDurationMs: 150 });
+  assert.match(short.result.partialReason, /incomplete pointer motion.*cap/);
+});
+
+test('legacy gesture approximations remain available and explicitly synthetic', async () => {
+  for (const op of ['drag', 'paint', 'surface-drag', 'surface-turn', 'wheel', 'zoom', 'zoom-pinch', 'slide']) {
+    const canvas = makeCanvasBox();
+    const slider = { ...makeCanvasBox(), min: 0, max: 5, value: 1 };
+    const { result } = await runPlayTrace({ durationMs: 24000, primaryAction: op, trace: [] }, {}, {
+      getPatternEl: () => canvas, getSurfaceEl: () => canvas, getCardsEl: () => ({ querySelector: () => slider }),
+    });
+    assert.equal(result.status, 'done', op);
+    assert.equal(result.parity, 'partial', op);
+    assert.match(result.partialReason, /synthetic .* gesture, no input trace/);
+    assert.deepEqual(result.executedActions, [op]);
+    assert.ok((op === 'slide' ? slider : canvas).dispatched.length > 0);
+  }
+  for (const op of ['play', 'idle', 'ambient']) {
+    const { result } = await runPlayTrace({ durationMs: 300, primaryAction: op });
+    assert.equal(result.parity, 'full', op);
+    assert.equal(result.replayedDurationMs, 300);
+  }
+});
+
 test('Play after a wheel starts at its control edge and finishes at the end of the episode', async () => {
   const ep = { durationMs: 15274, playing: true, primaryAction: 'play', trace: [
     { op: 'wheel', t: 866, dt: 521, dy: 100 },

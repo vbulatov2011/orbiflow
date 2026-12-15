@@ -284,6 +284,8 @@ function makeMockStore() {
         { op: 'drag', t: 900, dt: 480, x0: 0.42, y0: 0.51, x1: 0.68, y1: 0.34, flick: true },
         { op: 'paint', t: 1500, dt: 180, x0: 0.2, y0: 0.3, x1: 0.6, y1: 0.5, ptr: 'touch', brushPx: 22.5, ink: '#ff0080' },
         { op: 'play', t: 2600, dt: 0, to: 'on', v: 0.14, dirDeg: -42.5 },
+        { op: 'pointer-motion', t: 3600, dt: 110, kind: 'drag', target: 'pattern',
+          ptr: 'mouse', events: 6, ms: 0, actualMs: 17.5 },
         { op: 'wheel', t: 3740, dt: 120, dx: -6, dy: 4, events: 6,
           wheelPath: [[0, -4, 0], [60, -2, 2], [120, 0, 2]], wheelTruncated: true },
         { op: 'zoom', t: 2950, dt: 220, dx: 0, dy: -140, x: 0.5, y: 0.5, kind: 'mouse', routed: 'zoom', from: 1.0, to: 2.1, firstFrameMs: 42.5, events: 6, maxGapMs: 51.0 },
@@ -1379,6 +1381,10 @@ async function run() {
       for (const panel of [pan, event]) assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth), `Pan measurement fits ${profile.id}`);
       await pan.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-pan-${profile.id}.png`) });
       await event.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-pan-event-${profile.id}.png`) });
+      const pointer = page.locator('#inspector-body .trace-item', { hasText: 'pointer-motion' });
+      assert.match(await pointer.textContent(), /dt=110ms.*mouse drag on pattern · 6 moves · first move to dispatch 0 ms · first move to camera submission 17.5 ms · partial gesture, no replay/s);
+      assert.ok(await pointer.evaluate(el => el.scrollWidth <= el.clientWidth), `Pointer observation fits ${profile.id}`);
+      await pointer.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-pointer-${profile.id}.png`) });
       const rim = page.locator('#inspector-body .trace-item', { hasText: 'disc-rim-gap' });
       assert.ok(await rim.evaluate(el => el.scrollWidth <= el.clientWidth), `Disc gap fits ${profile.id}`);
       await rim.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-rim-${profile.id}.png`) });

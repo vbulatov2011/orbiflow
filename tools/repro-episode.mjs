@@ -182,8 +182,8 @@ export function formatReproReport(runIdx, totalRuns, ep, res, { replayBuildId = 
   const buildMismatch = origBuild !== '?' && repBuild !== '?' && origBuild !== repBuild;
   lines.push(`Build:    orig=${origBuild} · replay=${repBuild}${buildMismatch ? '  [BUILD MISMATCH — evidence gap]' : ''}`);
   lines.push(`View:     ${ep?.sig || o.sig || '?'} · ${ep?.print || o.print || '?'} · ${ep?.chart || o.chart || '?'}${ep?.mode ? ` (${ep.mode})` : ''}`);
-  const expected = Array.isArray(res?.expectedActions) && res.expectedActions.length
-    ? res.expectedActions.join(', ')
+  const expected = Array.isArray(res?.expectedActions)
+    ? res.expectedActions.join(', ') || '(none)'
     : (ep?.primaryAction || (Array.isArray(ep?.actions) && ep.actions.length ? ep.actions.join(', ') : 'idle'));
   const executed = Array.isArray(res?.executedActions) && res.executedActions.length
     ? res.executedActions.join(', ')

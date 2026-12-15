@@ -482,6 +482,22 @@ function sanitizeTrace(raw) {
       t: clampInt(step.t ?? 0, 0, 86400000, 0),
       dt: clampInt(step.dt ?? 0, 0, 600000, 0),
     };
+    if (op === 'pointer-motion') {
+      // A report boundary cut through this gesture. Preserve the observation
+      // without coordinates, a pointer ID or fields that could imply a swipe.
+      if (!['drag', 'paint', 'surface-drag'].includes(step.kind) || !['pattern', 'surface'].includes(step.target)
+        || !Number.isInteger(step.events) || step.events < 0) continue;
+      clean.kind = step.kind;
+      clean.target = step.target;
+      clean.events = Math.min(step.events, 100000);
+      if (['mouse', 'touch', 'pen'].includes(step.ptr)) clean.ptr = step.ptr;
+      for (const key of ['ms', 'actualMs']) {
+        if (Number.isFinite(step[key]) && step[key] >= 0) clean[key] = round2(Math.min(step[key], 600000));
+      }
+      // A camera response can arrive in the next report without another move.
+      if (clean.events || clean.actualMs !== undefined) out.push(clean);
+      continue;
+    }
     for (const numKey of [
       'x0', 'y0', 'x1', 'y1', 'x', 'y', 'dx', 'dy', 'ghostMax', 'ghostFrames', 'dir', 'v', 'ms',
       'brushPx', 'deltaMode', 'maxDeltaPx',
@@ -757,7 +773,7 @@ export function sanitizeSwipes(rawSwipes, rawTrace = [], epCtx = {}) {
   if (Array.isArray(rawSwipes) && rawSwipes.length > 0) {
     for (let i = 0; i < rawSwipes.length && out.length < 24; i++) {
       const s = rawSwipes[i];
-      if (!isPlainObject(s)) continue;
+      if (!isPlainObject(s) || (s.op || s.action) === 'pointer-motion') continue;
       const op = VALID_SWIPE_OPS.has(String(s.op || 'drag')) ? String(s.op || 'drag') : 'drag';
       const target = sanitizeStr(s.target || (op === 'surface-drag' ? 'surface' : 'pattern'), 16) || 'pattern';
       const x0 = round3(clampNum(s.x0 ?? 0, 0, 1, 0));

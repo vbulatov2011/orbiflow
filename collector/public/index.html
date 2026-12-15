@@ -3896,7 +3896,15 @@
         const tr = entry.item;
         const op = tr.op || tr.action || 'event';
         let descHtml = '';
-        if (tr.x0 !== undefined && tr.x1 !== undefined) {
+        if (op === 'pointer-motion') {
+          descHtml = esc([
+            `${tr.ptr || 'unknown pointer'} ${tr.kind} on ${tr.target}`,
+            `${tr.events} move${tr.events === 1 ? '' : 's'}`,
+            tr.ms != null ? `first move to dispatch ${tr.ms} ms` : '',
+            tr.actualMs != null ? `first move to camera submission ${tr.actualMs} ms` : '',
+            'partial gesture, no replay',
+          ].filter(Boolean).join(' · '));
+        } else if (tr.x0 !== undefined && tr.x1 !== undefined) {
           const base = `(${num(tr.x0).toFixed(2)}, ${num(tr.y0).toFixed(2)}) → (${num(tr.x1).toFixed(2)}, ${num(tr.y1).toFixed(2)})${tr.flick ? ' flick' : ''}`;
           const paintMeta = [
             tr.brushPx !== undefined ? `brush=${num(tr.brushPx).toFixed(1)}px` : '',

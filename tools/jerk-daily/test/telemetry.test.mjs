@@ -40,6 +40,10 @@ test('retain only browser input types attached to moving drags', () => {
   assert.equal('trace' in s, false);
   assert.deepEqual(slim(s, config).dragInputs, s.dragInputs);
   assert.equal('dragInputs' in slim({ trace: [] }, config), false);
+  const partial = { op: 'pointer-motion', kind: 'drag', ptr: 'touch', events: 2 };
+  assert.deepEqual(slim({ trace: [partial] }, config).dragInputs, ['touch']);
+  assert.equal(slim({ trace: [{ ...partial, events: 0, actualMs: 55 }] }, config).dragInputs, undefined);
+  assert.equal(slim({ trace: [{ ...partial, kind: 'paint' }] }, config).dragInputs, undefined);
 });
 const withPageSize = (n) => ({ ...config, telemetry: { ...config.telemetry, pageSize: n } });
 

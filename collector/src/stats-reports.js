@@ -1566,7 +1566,7 @@ export function buildAgentReport({
         intervalWorstMs: 'Longest inter-frame presentation interval in ms (~16.7 ms = 60 Hz, ~8.3 ms = 120 Hz).',
         maxShownLateMs: 'Worst browser-reported compositor lateness on mobile (ms beyond vsync due time).',
         topStages: 'Top slow perf.js stage durations (ms) recorded during the episode.',
-        trace: 'Normalized [0..1] pointer/wheel/slider gestures relative to episode start for deterministic reproduction.',
+        trace: 'Gesture steps relative to episode start. Coordinates are normalized [0..1]. Exclude pointer-motion from replay. It records partial movement, with optional times in ms from the first move to dispatch (ms) and camera submission (actualMs).',
         swipes: 'Structured per-swipe kinematics (dist, pathLen, straightness, dir, vMean, vRelease, vPeakPx, stepMaxPx) + coast tail (coastMs, frames, skips, pops, ghostMax, handedMaxMs, surrogate).',
       },
     },

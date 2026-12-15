@@ -4505,3 +4505,43 @@ test('pan-drift wheel and zoom paths retain ordered signed deltas and totals or 
   assert.equal(limited.filter(t => t.wheelPath).length, 3);
   assert.equal(limited[3].wheelTruncated, true);
 });
+
+test('pointer-motion observations retain report timing without creating replay steps or swipes', async () => {
+  const now = 1796700000000;
+  const { worker, env } = makeTestEnv(now);
+  const movement = { op: 'pointer-motion', t: 250, dt: 4950, kind: 'drag', target: 'pattern',
+    ptr: 'mouse', events: 52, ms: 0, actualMs: 17.5 };
+  const late = { ...movement, t: 0, dt: 0, events: 0, ms: 2, actualMs: 31 };
+  const paint = { op: 'pointer-motion', t: 160, dt: 510, kind: 'paint', target: 'pattern', events: 3, ptr: 'pen' };
+  const surface = { ...paint, kind: 'surface-drag', target: 'surface', ptr: 'touch' };
+  const unknown = { op: 'pointer-motion', t: 200, dt: 0, events: 1, kind: 'drag', target: 'pattern' };
+  const drag = { op: 'drag', t: 310, dt: 480, x0: 0.1, y0: 0.5, x1: 0.7, y1: 0.5, ptr: 'mouse' };
+  const reports = [
+    { trace: [{ ...movement, pointerId: 35, x0: 0.1, x1: 0.8, label: 'discard' }] },
+    { trace: [late, { ...late, actualMs: null }], swipes: [late] },
+    { trace: [paint, surface, { ...unknown, ptr: 'other' }, drag] },
+  ];
+  const response = await callApi(worker, env, '/api/ingest', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ episodes: reports.map((r, i) => ({
+      ...r, app: 'orbiflow', deviceId: 'test-pointer', sig: '642', print: 'jets', kind: 'H', chart: 'disc',
+      ts: now - 10000 + 1000 * i, frames: 90, skips: 0, primaryAction: 'drag', actions: ['drag'],
+    })) }),
+  });
+  assert.equal(response.status, 200);
+  const { ids } = await response.json();
+  const load = async path => (await callApi(worker, env, path)).json();
+  const [first, second, mixed] = await Promise.all(ids.map(id => load('/api/episodes/' + id)));
+  assert.deepEqual(first.trace, [movement]);
+  assert.deepEqual(second.trace, [late]);
+  assert.deepEqual(mixed.trace, [paint, surface, unknown, drag]);
+  for (const ep of [first, second, mixed]) assert.doesNotMatch(ep.reproSteps.join(' '), /pointer-motion|Perform actions/);
+  assert.match(mixed.reproSteps.join(' '), /Drag pattern from/);
+  const swipes = await load('/api/swipes');
+  assert.equal(swipes.total, 1);
+  assert.equal(swipes.swipes[0].op, 'drag');
+  const md = async id => (await callApi(worker, env, '/api/episodes/' + id + '?format=md')).text();
+  assert.match(await md(first.id), /Partial pointer motion.*no replay.*mouse drag.*52 moves over 4950 ms.*dispatch 0 ms.*camera submission 17.5 ms/);
+  assert.match(await md(second.id), /0 moves.*camera submission 31 ms/);
+  assert.match(await md(mixed.id), /unknown pointer drag on pattern · 1 move over 0 ms/);
+});

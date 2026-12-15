@@ -530,7 +530,7 @@ export function createSkipLogger(deps = {}) {
     for (let i = recentActions.length - 1; i >= 0; i--) if (!seen.has(recentActions[i].tag)) { seen.add(recentActions[i].tag); out.push(recentActions[i].tag); }
     for (let i = episodeTrace.length - 1; i >= 0; i--) {
       const st = episodeTrace[i];
-      const op = st?.op;
+      const op = st?.op === 'pointer-motion' ? st.kind : st?.op;
       if (op && op !== 'play-motion' && !entryTraceSteps.has(st) && !seen.has(op)) { seen.add(op); out.push(op); }
     }
     if (view?.playing && !seen.has('play')) out.push('play');
@@ -1093,6 +1093,7 @@ export function createSkipLogger(deps = {}) {
   }
 
   function resetEpisodeWindow(nextHash = '') {
+    gestureCapture.splitPointers();
     episodeStartMs = now(); episodeStartPerfMs = perfNow(); episodeStartHash = nextHash || safeGetAddressHash();
     loadContext.reset(episodeStartPerfMs);
     deps.panDrift?.reset();
@@ -1273,6 +1274,10 @@ export function createSkipLogger(deps = {}) {
     currentView = liveView;
     noteZoomSample(readCurrentZoom(view.zoom));
     const actions = activeActionsList(tNow, view);
+    // Snapshot without consuming. A short or empty flush may still
+    // decline to seal the episode, leaving this contact replayable.
+    const openMotions = gestureCapture.openPointerMotions();
+    for (const step of openMotions) if (!actions.includes(step.kind)) actions.push(step.kind);
     const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
     const hasNewAnom = hasPendingAnomaly(fid);
     const hasAnyIssueOrSwipeBase = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting;
@@ -1554,6 +1559,7 @@ export function createSkipLogger(deps = {}) {
 
     if (account.note) slowNotes.push(account.note);      // (one more than the notes' own number, so that it pushes none of them out)
     const traceOut = episodeTrace.slice(0, MAX_TRACE_STEPS), swipesOut = episodeSwipes.slice(0, MAX_SWIPES_PER_EPISODE);
+    for (const step of openMotions) if (traceOut.length < MAX_TRACE_STEPS) traceOut.push(step);
     limitWheelPaths(traceOut);
     const primaryAction = resolvePrimaryAction({
       actions, swipes: swipesOut, view, framePhase: fpFlush, fid, prevView: prevViewSnapshot, frames: deltaFrames, reason,
@@ -1883,7 +1889,9 @@ export function createSkipLogger(deps = {}) {
       const deltaFrames = syncGenReset ? (Number(st?.frames) || 0) : Math.max(0, (Number(st?.frames) || 0) - lastReportedFrames);
       const deltaPops = fidGenReset ? (Number(fid?.pops) || 0) : Math.max(0, (Number(fid?.pops) || 0) - lastReportedPops);
       const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0 || currentView.playing || hasUiEventInEpisode;
-      if (deltaSkips > 0 || deltaPops > 0 || hasPendingAnomaly(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace)) {
+      // A short drag can change the picture before the usual visit threshold.
+      const moved = gestureCapture.openPointerMotions().some(step => Number.isFinite(step.actualMs));
+      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingAnomaly(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace)) {
         flush(reason, { ...currentView, tier: next.tier ?? currentView.tier });
       } else { clearTimers(); syncCursors(st, fid); }
       prevViewSnapshot = compactPrevView(leavingView, leavingUi, reason);

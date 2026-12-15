@@ -550,6 +550,7 @@ export function buildReproSteps(ep) {
 
   if (Array.isArray(ep.trace) && ep.trace.length > 0) {
     for (const s of ep.trace) {
+      if (s.op === 'pointer-motion') continue;
       const tLabel = `t+${s.t || 0}ms`;
       if (s.op === 'drag' || s.op === 'paint' || s.op === 'surface-drag') {
         const label = s.op === 'paint'
@@ -651,6 +652,10 @@ export function formatEpisodeMarkdown(ep) {
     `- **Host / App:** ${ep.host} / \`${ep.app}\` (session \`${ep.sessionId || '-'}\`)`,
     `- **View:** sig=\`${ep.sig || '-'}\`, kind=\`${ep.kind || '-'}\`, print=\`${ep.print || '-'}\`, chart=\`${ep.chart || '-'}\`, mode=\`${ep.mode || '-'}\`, jetsLook=\`${ep.jetsLook || '-'}\`, zoom=${ep.zoom}, tier=${tierLabel}, toy=${ep.toy ? 1 : 0}, decomposing=${ep.decomposing ? 1 : 0}, playing=${ep.playing ? 1 : 0}`,
     ...(ep.markFace ? [`- **Top Bar:** \`${ep.markFace}\``] : []),
+    ...(ep.trace || []).filter(s => s.op === 'pointer-motion').map(s =>
+      `- **Partial pointer motion** (no replay) · t+${s.t} ms · ${s.ptr || 'unknown pointer'} ${s.kind} on ${s.target} · ${s.events} move${s.events === 1 ? '' : 's'} over ${s.dt} ms` +
+      (s.ms != null ? ` · first move to dispatch ${s.ms} ms` : '') +
+      (s.actualMs != null ? ` · first move to camera submission ${s.actualMs} ms` : '')),
     ...(pan ? [`- **Pan anchor after filtering** · ${pan.samples} measured steps (${pan.wheelSamples ?? '?'} wheel), ${pan.skipped ?? '?'} excluded, ${pan.flagged ?? '?'} alerts. ` +
       (pan.samples && Number.isFinite(pan.maxErrorPx)
         ? `Peak projection error ${pan.maxErrorPx} CSS px (Δx ${pan.maxDxPx ?? '?'}, Δy ${pan.maxDyPx ?? '?'}).`

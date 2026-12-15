@@ -517,17 +517,51 @@ export function createGestureCaptureController({
   }
   function noteCameraFrame(px, turn = 0) {
     if (!pendingCamera || !(px > 0.1 || Math.abs(turn) > 1e-9)) return;
-    const { op, at, seen, trace } = pendingCamera;
+    const { op, at, seen, trace, released } = pendingCamera;
     pendingCamera = null;
     const firstFrameMs = round1(perfNow() - at), dispatchMs = round1(seen - at);
     // These two numbers survive the collector's trace filter. actualMs runs
     // through submission of the changed picture, not its arrival on screen.
     trace.actualMs = firstFrameMs;
     if (op !== 'play') trace.ms = dispatchMs;
+    if (released) {
+      const observation = pointerMotion(released);
+      if (observation) pushTrace(observation);
+    }
     lastCamera = { op, firstFrameMs, dispatchMs, stepPx: px > 0 ? round1(px) : null };
   }
   let boundNoopWin = null, boundNoopHandler = null;
   const activePointers = new Map();
+  // A contact can outlive its episode. Only movement in this window
+  // belongs here. Never invent another pointerdown or duplicate a swipe.
+  function pointerMotion(p) {
+    const timed = !p.cameraReported && Number.isFinite(p.camera?.actualMs);
+    if (!p.windowMoves && !timed) return null;
+    const first = p.windowMoves ? p.windowFirst : perfNow();
+    return {
+      op: 'pointer-motion', kind: p.op, target: p.target,
+      ...(p.inputKind ? { ptr: p.inputKind } : {}),
+      t: Math.max(0, Math.round(first - getEpisodeStartPerfMs())),
+      dt: p.windowMoves ? Math.max(0, Math.round(p.windowLast - first)) : 0,
+      events: p.windowMoves,
+      ...(timed ? { actualMs: p.camera.actualMs, ms: p.camera.ms } : {}),
+    };
+  }
+  function openPointerMotions() {
+    const steps = [];
+    for (const p of activePointers.values()) {
+      const step = pointerMotion(p);
+      if (step) steps.push(step);
+    }
+    return steps;
+  }
+  function splitPointers() {
+    for (const p of activePointers.values()) {
+      p.split = true;
+      p.windowMoves = 0;
+      if (Number.isFinite(p.camera?.actualMs)) p.cameraReported = true;
+    }
+  }
   const deadClickCleanups = new Set();
 
   function unbindWindowNoop() {
@@ -722,6 +756,8 @@ export function createGestureCaptureController({
           ghostMax: 0, ghostFrames: 0,
           surrogate: !!fl0?.swipeSurrogateActive, startSurrogateFrames: Number(fl0?.swipeSurrogateFrames) || 0,
           rect, ptr: ev.pointerType || 'mouse', ownerEl: el,
+          inputKind: ['mouse', 'pen', 'touch'].includes(ev.pointerType) ? ev.pointerType : null,
+          windowMoves: 0, split: false, cameraReported: false,
         });
         recordAction(op); noteInteractionStart(op, targetKind, pt, inputSeq, st0 ? (Number(st0.frames) || 0) : 0);
       };
@@ -734,6 +770,11 @@ export function createGestureCaptureController({
         const dxNorm = nx - p.x1, dyNorm = ny - p.y1;
         p.pathLen += Math.hypot(dxNorm, dyNorm);
         const stepPx = Math.hypot(dxNorm * w, dyNorm * h);
+        if (stepPx > 0) {
+          if (!p.windowMoves) p.windowFirst = pt;
+          p.windowLast = pt;
+          p.windowMoves++;
+        }
         if (p.op === 'drag' && stepPx > 0 && !p.camera && p.maxFingers === 1) {
           // Keep the first sample, but arm only once the hand has crossed the
           // tap tolerance in pattern-gestures.js. A pen can tremble in place.
@@ -766,20 +807,34 @@ export function createGestureCaptureController({
         const dt = Math.max(0, Math.round(tNow - p.t0)), tailDt = Math.max(16, p.lastT - p.tailT);
         const tailDist = Math.hypot(p.x1 - p.tailX, p.y1 - p.tailY);
         const flick = !cancelled && tailDist > 0.025 && (tailDist / (tailDt / 1000)) > 0.35;
+        const dx = p.x1 - p.x0, dy = p.y1 - p.y0, dist = Math.hypot(dx, dy), pathLen = Math.max(dist, p.pathLen);
+        const swiped = flick || dist >= 0.012 || pathLen >= 0.015;
+        if (swiped) lastDragEndAt = tNow;
+        if (cancelled && pendingCamera?.trace === p.camera) pendingCamera = null;
+        if (p.split) {
+          const step = pointerMotion(p);
+          if (step) pushTrace(step);
+          if (p.camera && pendingCamera?.trace === p.camera) {
+            // The first changed frame can land after lift, even in another
+            // report. Its timing does not represent a new movement.
+            p.windowMoves = 0;
+            pendingCamera.released = p;
+          }
+          onMotionEnd();
+          return;
+        }
         const traceStep = {
           op: p.op, t: Math.max(0, Math.round(p.t0 - epStartMs)), dt,
-          x0: round3(p.x0), y0: round3(p.y0), x1: round3(p.x1), y1: round3(p.y1), flick, ptr: p.ptr,
+          x0: round3(p.x0), y0: round3(p.y0), x1: round3(p.x1), y1: round3(p.y1), flick,
+          ...(p.inputKind ? { ptr: p.inputKind } : {}),
           ...(cancelled ? { cancelled: true } : {}),
         };
         if (p.op === 'paint') {
           const ps = snapshotPaintState(true);
           if (ps) { if (Number.isFinite(ps.radius)) traceStep.brushPx = ps.radius; if (ps.ink) traceStep.ink = ps.ink; }
         }
-        if (ev.type === 'pointercancel' && pendingCamera?.trace === p.camera) pendingCamera = null;
         pushTrace(Object.assign(p.camera || {}, traceStep));
-        const dx = p.x1 - p.x0, dy = p.y1 - p.y0, dist = Math.hypot(dx, dy), pathLen = Math.max(dist, p.pathLen);
-        if (flick || dist >= 0.012 || pathLen >= 0.015) {
-          lastDragEndAt = tNow;
+        if (swiped) {
           setOpenSwipe({
             op: p.op, target: p.target, t: Math.max(0, Math.round(p.t0 - epStartMs)), dt, upT: tNow,
             startT: p.t0, startRelMs: Math.max(0, Math.round(p.t0 - epStartMs)),
@@ -1137,7 +1192,7 @@ export function createGestureCaptureController({
 
   return {
     attachGestureCapture, bindWindowNoop, flushWheelBatch, flushSlideBatch,
-    startCamera, noteCameraFrame,
+    startCamera, noteCameraFrame, openPointerMotions, splitPointers,
     resetCameraStart() { pendingCamera = lastCamera = null; },
     cameraStart: () => lastCamera && { ...lastCamera },
     hasPendingWheel: () => Boolean(wheelBatch),

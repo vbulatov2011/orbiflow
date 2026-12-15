@@ -783,8 +783,13 @@ export function createReproRunner(deps = {}) {
   }
 
   async function executeTrace(ep, opts = {}) {
-    // Preserve original indexes in timeline and unsupportedDetails.
-    const trace = Array.isArray(ep.trace) ? ep.trace.map(s => PLAY_OBSERVATIONS.has(s?.op) ? null : s) : [];
+    // A contact spanning reports has no matching down/up pair here. Retain
+    // the other steps' indexes and timing, even when observations overlap.
+    let incompletePointer = false;
+    const trace = Array.isArray(ep.trace) ? ep.trace.map(s => {
+      if (s?.op === 'pointer-motion') { incompletePointer = true; return null; }
+      return PLAY_OBSERVATIONS.has(s?.op) ? null : s;
+    }) : [];
     const t0 = clockNow();
     const expectedActions = [];
     const executedActions = [];
@@ -808,7 +813,7 @@ export function createReproRunner(deps = {}) {
       steps.push({ index: idx, op, target, ...timing, status: 'unsupported', reason });
     };
 
-    if (trace.some(s => s?.op)) {
+    if (incompletePointer || trace.some(s => s?.op)) {
       // Menus are absent from the URL. A leading close tells us which was
       // already open at entry, including when the episode starts mid-visit.
       const firstMenu = trace.find(s => menuButton(s?.op));
@@ -964,6 +969,10 @@ export function createReproRunner(deps = {}) {
         partial = true;
         partialReason = partialReason || `aborted at ${totalElapsedMs} ms (recorded ${recordedDurationMs} ms)`;
       }
+      if (incompletePointer) {
+        partial = true;
+        partialReason = ['incomplete pointer motion omitted', partialReason].filter(Boolean).join(', ');
+      }
       return {
         expectedActions,
         executedActions,
@@ -987,7 +996,8 @@ export function createReproRunner(deps = {}) {
       };
     }
 
-    // Trace-free fallback: faithfully preserve recorded action or idle duration, NEVER coerce idle/unknown into Play or Pattern pan.
+    // Older episodes may only identify an action. Keep the compatibility
+    // gestures but distinguish them from a replay of the recorded inputs.
     const actions = Array.isArray(ep.actions) ? ep.actions.map((a) => String(a).toLowerCase().trim()).filter(a => a && !PLAY_OBSERVATIONS.has(a)) : [];
     const rawPrimary = String(ep.primaryAction || '').toLowerCase().trim();
     const primary = PLAY_OBSERVATIONS.has(rawPrimary) ? '' : rawPrimary;
@@ -1041,6 +1051,10 @@ export function createReproRunner(deps = {}) {
     }
 
     const totalElapsedMs = round2(clockNow() - t0);
+    if (fallbackRes?.ok && !isExplicitIdle && fallbackOp !== 'play') {
+      partial = true;
+      partialReason = `synthetic ${fallbackOp} gesture, no input trace`;
+    }
     if (fallbackRes?.capped) {
       partial = true;
       partialReason = fallbackRes.partialReason || partialReason;

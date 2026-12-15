@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createSkipLogger } from '../src/skip-log.js';
 
 // Sat 12 Dec 18:08, 13504. A redraw of the Jets after contact does not mean the picture moved.
-function cameraRig(t, chart = 'riemann', kind = 'E', sig = '3•') {
+function cameraRig(t, chart = 'riemann', kind = 'E', sig = '3•', surface = false) {
   let time = 2200, frames = 0, painting = false;
   const target = new EventTarget();
   const log = createSkipLogger({
@@ -12,12 +12,15 @@ function cameraRig(t, chart = 'riemann', kind = 'E', sig = '3•') {
     getView: () => ({ sig, chart, kind, print: 'jets', mode: 'pattern' }),
     storage: null, sessionStorage: null, attachLifecycle: false, visitDwellMs: 0, batchDelayMs: 0, idleFlushDelayMs: 0,
   });
-  log.attachGestureCapture({ patternEl: target, getPatternRect: () => ({ left: 0, top: 0, width: 936, height: 864 }), isPainting: () => painting });
+  const rect = () => ({ left: 0, top: 0, width: 936, height: 864 });
+  log.attachGestureCapture(surface ? { surfaceEl: target, getSurfaceRect: rect }
+    : { patternEl: target, getPatternRect: rect, isPainting: () => painting });
   log.onViewChange('init');
   t.after(() => log.close());
   return {
     log,
     paint: () => { painting = true; },
+    switchView: next => { sig = next; log.onViewChange('view'); },
     event(type, at, x = 300, ptr = 'touch', late = 0) {
       time = at + late;
       const ev = Object.assign(new Event(type), { pointerId: 1, pointerType: ptr, clientX: x, clientY: 280, deltaX: 12, deltaY: 0 });
@@ -28,6 +31,78 @@ function cameraRig(t, chart = 'riemann', kind = 'E', sig = '3•') {
     trace: () => log.flush('manual').trace,
   };
 }
+
+test('642 Jets: a drag is not moved wholesale into the report where the hand lifted', t => {
+  for (const ptr of ['touch', 'pen', 'mouse', '']) {
+    const { event, draw, log } = cameraRig(t, 'disc', 'H', '642');
+    event('pointerdown', 2310, 300, ptr);
+    event('pointermove', 2350, 316, ptr, 3); draw(2380, 14);
+    event('pointermove', 7390, 250, ptr); draw(7400, 25);
+    const first = log.flush('burst');
+    assert.equal(first.durationMs, 5200);
+    assert.deepEqual(first.trace, [{ op: 'pointer-motion', kind: 'drag', target: 'pattern',
+      ...(ptr ? { ptr } : {}), t: 153, dt: 5037, events: 2, ms: 3, actualMs: 30 }]);
+    event('pointermove', 7500, 230, ptr);
+    draw(7510, 11); event('pointerup', 7560, 230, ptr); draw(7570, 2);
+    const last = log.flush('manual');
+    assert.equal(last.durationMs, 170);
+    assert.deepEqual(last.trace, [{ op: 'pointer-motion', kind: 'drag', target: 'pattern',
+      ...(ptr ? { ptr } : {}), t: 100, dt: 0, events: 1 }]);
+    for (const e of [first, last]) {
+      assert.equal(e.primaryAction, 'drag');
+      assert.ok(!e.actions.includes('pointer-motion'));
+      assert.equal(e.swipes.length, 0);
+    }
+  }
+});
+
+test('a stationary hold, repeated flush or cancelled tap cannot invent a new movement', t => {
+  for (const surface of [true, false]) {
+    const { event, draw, log, paint } = cameraRig(t, 'disc', 'H', '642', surface);
+    if (!surface) paint();
+    event('pointerdown', 2300); draw(2310, 0);
+    assert.deepEqual(log.flush('marker').trace, []);
+    event('pointermove', 2320, 340); draw(2330, 0);
+    const first = log.flush('marker').trace;
+    assert.equal(first[0].kind, surface ? 'surface-drag' : 'paint');
+    assert.equal(first[0].events, 1);
+    assert.equal(first[0].actualMs, undefined);
+    event('pointermove', 2340, 340); draw(2350, 0);
+    assert.deepEqual(log.flush('marker').trace, []);
+    event('pointercancel', 2360, 340);
+    assert.deepEqual(log.flush('marker').trace, []);
+  }
+});
+
+test('late delivery is timed once across a boundary even when the hand has lifted', t => {
+  for (const lifted of [true, false]) {
+    const { event, draw, log } = cameraRig(t);
+    event('pointerdown', 2300); event('pointermove', 2330, 240, 'touch', 10);
+    draw(2350, 0);
+    assert.equal(log.flush('marker').trace[0].actualMs, undefined);
+    if (lifted) event('pointerup', 2360, 240);
+    draw(2420, 10);
+    const [observation] = log.flush('marker').trace;
+    assert.equal(observation.events, 0);
+    assert.equal(observation.actualMs, 90);
+    assert.equal(observation.ms, 10);
+    if (!lifted) event('pointerup', 2430, 240);
+    assert.deepEqual(log.flush('marker').trace, []);
+  }
+});
+
+test('a declined flush preserves a real gesture, and a view change does not move its start to the new view', t => {
+  const { event, draw, log, switchView } = cameraRig(t);
+  event('pointerdown', 2300); event('pointermove', 2330, 240);
+  assert.equal(log.flush('burst'), null);
+  draw(2350, 12); event('pointerup', 2360, 240);
+  assert.equal(log.flush('manual').trace[0].op, 'drag');
+  event('pointerdown', 2420); event('pointermove', 2440, 280); draw(2450, 12);
+  switchView('642');
+  assert.ok(log.list().some(e => e.sig === '3•' && e.trace.some(s => s.op === 'pointer-motion')));
+  event('pointerup', 2500, 280); draw(2510, 0);
+  assert.ok(!log.flush('marker').trace.some(s => s.op === 'drag' || s.op === 'pointer-motion'));
+});
 
 test('3• Riemann Jets waits for the first changed camera frame and includes time spent before dispatch', t => {
   const { log, event, draw, trace } = cameraRig(t);

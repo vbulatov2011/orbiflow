@@ -460,6 +460,10 @@ function dragInputs(r) {
   const add = p => { if (p === 'mouse' || p === 'pen' || p === 'touch') inputs.add(p); };
   if (Array.isArray(r.trace)) {
     for (const step of r.trace) {
+      if (step?.op === 'pointer-motion' && step.kind === 'drag' && Number.isInteger(step.events) && step.events > 0) {
+        add(step.ptr);
+        continue;
+      }
       if (step?.op !== 'drag' || step.cancelled) continue;
       if ((Number.isFinite(step.actualMs) && step.actualMs >= 0) ||
           ([step.x0, step.y0, step.x1, step.y1].every(Number.isFinite) &&

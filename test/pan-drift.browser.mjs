@@ -95,11 +95,51 @@ async function probe(browser, html, device, hash, gesture, fault = false) {
   } finally { await context.close(); }
 }
 
+async function acrossReports(browser, html) {
+  const context = await browser.newContext({ ...contextOf(pick('ipad-chrome')[0]), offline: true, serviceWorkers: 'block' });
+  try {
+    const page = await context.newPage(), errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.goto(html + '#k=642&p=012&c=&print=jets');
+    await page.waitForFunction(() => !!window.orbiflow?.skipLog);
+    await page.waitForTimeout(500);
+    const [x, y] = await page.evaluate(() => {
+      const box = document.querySelector('#c2').getBoundingClientRect();
+      window.orbiflow.skipLog.flush('manual');
+      return [box.x + box.width/2, box.y + box.height/2];
+    });
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    for (const [dx, last] of [[80, false], [-32, true]]) {
+      await page.mouse.move(x + dx, y + 34, { steps: 14 });
+      if (last) await page.mouse.up();
+      await page.waitForTimeout(250);
+      const state = await page.evaluate(() => {
+        const e = window.orbiflow.skipLog.flush('marker');
+        return { sig:e.sig, duration:e.durationMs, steps:e.trace.map(s=>({ op:s.op, t:s.t,
+          dt:s.dt, ptr:s.ptr, events:s.events, actualMs:s.actualMs })), swipes:e.swipes.length };
+      });
+      console.log('iPad-size pointer', JSON.stringify(state));
+      assert.equal(state.sig, '642');
+      const motion = state.steps.filter(s => s.op === 'pointer-motion');
+      assert.equal(motion.length, 1);
+      assert.ok(motion[0].events > 0 && motion[0].t + motion[0].dt <= state.duration + 2);
+      assert.equal(motion[0].ptr, 'mouse');
+      assert.ok(!state.steps.some(s => s.op === 'drag'));
+      assert.equal(state.swipes, 0);
+      if (last) assert.equal(motion[0].actualMs, undefined);
+      else assert.ok(motion[0].actualMs >= 0);
+    }
+    assert.deepEqual(errors, []);
+  } finally { await context.close(); }
+}
+
 if (process.argv[2] === '--probe') {
   const { chromium } = await loadPlaywright();
   const browser = await chromium.launch({ executablePath: resolveChromeBin(), headless: true });
   try {
     const html = pathToFileURL(process.argv[3] || 'docs/index.html').href;
+    await acrossReports(browser, html);
     for (const spec of [
       ['laptop','k=*732&print=jets','wheel'],
       ['laptop','k=*732&print=jets','wheel',true],
