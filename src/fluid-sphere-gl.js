@@ -677,7 +677,6 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       foldSimFaces = null;
       foldSimArr = null;
       bakedSingleKey = null;
-      bakedMrtKey = null;
       lastFbo = null;
     }
     return changed;
@@ -700,7 +699,6 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     foldDyeFaces = null;
     foldDyeArr = null;
     bakedSingleKey = null;
-    bakedMrtKey = null;
     lastFbo = null;
     const mrtW = currentMrtWidth();
     const dyeMrtW = currentDyeMrtWidth(mrtW);
@@ -745,7 +743,6 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   let groupTex = null;
   let uploadedGroupKey = null;
   let bakedSingleKey = null;
-  let bakedMrtKey = null;
   let currentDomain = null;
   let curLowTier = false;
   let groupSize = 1;
@@ -983,7 +980,6 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         idIdx = cached.idIdx;
         groupSize = cached.groupSize;
         uploadedGroupKey = domain.key;
-        bakedMrtKey = domain.key;
         return;
       }
       // Allocate or reuse evicted slot for this sphere
@@ -1068,7 +1064,6 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
     };
 
     if (mrtW > 1) {
-      bakedMrtKey = domain.key;
       runBakePass(getBakeFoldProg(foldSimArr.bakeMrtW), SIM_RES, 1, foldSimArr.mrtFbos, foldSimArr.bakeMrtW);
       runBakePass(getBakeFoldDyeProg(foldDyeArr.bakeMrtW), DYE_RES, 0, foldDyeArr.mrtFbos, foldDyeArr.bakeMrtW);
       mrtFoldCache.set(cacheKey, { foldSimArr, foldDyeArr, groupTex, idIdx, groupSize: G });
@@ -1717,7 +1712,6 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       if (displayP.u.uNoJit != null) gl.uniform1f(displayP.u.uNoJit, dispNoJit ? 1.0 : 0.0);
       if (displayP.u.uDyeFaceRes != null) gl.uniform1f(displayP.u.uDyeFaceRes, DYE_RES);
       if (displayP.u.uFilter != null) gl.uniform1i(displayP.u.uFilter, filter ? 1 : 0);
-      if (displayP.u.uSimTime != null) gl.uniform1f(displayP.u.uSimTime, simTime);
       gl.uniform1i(displayP.u.uDirect, directTaps ? 1 : 0);
       if (directTaps) {
         gl.uniformMatrix3fv(displayP.u.uStartRot, false, toColMajor3(directStart, mat3Scratch));

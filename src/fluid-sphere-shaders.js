@@ -32,9 +32,10 @@ void main() {
 }`;
 
 // Exact OpenGL ES 3.0 cube map face directions (GLES 3.0 Spec Table 8.19).
-// For uv = gl_FragCoord.xy / float(res) in (0, 1)^2, sampling textureLod(cube, cubeUnit(face, uv), 0.0)
-// round-trips to the exact texel across all 6 faces, 12 edges, and 8 corners.
-const cubeDirGLSL = (fn = 'cubeDir') => `vec3 ${fn}(int face, vec2 uv) {
+// For uv = gl_FragCoord.xy / float(res) in (0, 1)^2, sampling textureLod(cube, cubeFaceDir(face, uv), 0.0)
+// round-trips to the exact texel across all 6 faces, 12 edges, and 8 corners. (The display shader's copy, below; the
+// face shaders walk the faces with cubeUnitPre.)
+const cubeDirGLSL = (fn) => `vec3 ${fn}(int face, vec2 uv) {
   vec2 st = uv * 2.0 - 1.0;
   if (face == 0) return vec3( 1.0, -st.y, -st.x);
   if (face == 1) return vec3(-1.0, -st.y,  st.x);
@@ -45,7 +46,7 @@ const cubeDirGLSL = (fn = 'cubeDir') => `vec3 ${fn}(int face, vec2 uv) {
 }
 `;
 
-const SPHERE_CUBE_GLSL = cubeDirGLSL() + `
+const SPHERE_CUBE_GLSL = `
 vec3 cubeUnitPre(int face, vec2 st, float invLen) {
   if (face == 0) return vec3( 1.0, -st.y, -st.x) * invLen;
   if (face == 1) return vec3(-1.0, -st.y,  st.x) * invLen;
@@ -53,9 +54,6 @@ vec3 cubeUnitPre(int face, vec2 st, float invLen) {
   if (face == 3) return vec3( st.x, -1.0, -st.y) * invLen;
   if (face == 4) return vec3( st.x, -st.y,  1.0) * invLen;
   return vec3(-st.x, -st.y, -1.0) * invLen;
-}
-vec3 cubeUnit(int face, vec2 uv) {
-  return normalize(cubeDir(face, uv));
 }
 float cubeDelta(vec3 p, int res) {
   float m = max(abs(p.x), max(abs(p.y), abs(p.z)));
@@ -766,7 +764,6 @@ uniform float uOpen;
 uniform float uTurn;
 uniform float uDyeFaceRes;
 uniform int uFilter;
-uniform float uSimTime;
 uniform float uNoJit;
 out vec4 o;
 ${PEIRCE_GLSL}
