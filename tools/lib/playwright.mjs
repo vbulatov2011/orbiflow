@@ -32,9 +32,12 @@
 // routes on what the door hands out are held (holdRoutes): given a request to the collector, a handler may read it,
 // answer it, refuse it or hand it on to the route before, and its continue() is the launch's way, since in WebKit and
 // Firefox a route added after the guard's runs before it; its fetch() is refused, since Playwright makes it from Node,
-// past every rule of the browser. A browser's browserType() is the guarded type.
-// Not held here: what a tool asks from Node itself (Playwright's request API, as curl would: a reader's or a writer's,
-// not a driven browser's); a proxy the Mac itself is set to use, which a fresh profile follows: the mini has none, and
+// past every rule of the browser, and for that reason a context's request API, which its pages share, refuses an address
+// of the collector (holdRequest). A browser's browserType() is the guarded type.
+// Not held here: what a tool sends from Node by its own means (Node's fetch, Playwright's own request.newContext(), as
+// curl would), a request a route was given among them: a reader's or a writer's, not what Playwright sends for what the
+// door hands out; a redirect that Playwright follows from Node to the collector, from an address a tool chose (deliberate
+// only); a proxy the Mac itself is set to use, which a fresh profile follows: the mini has none, and
 // the M5's own script sends only names of a private network through one (read Sun 13 Dec 2026, `scutil --proxy`); on
 // Linux (the lab box), a proxy in the environment (http_proxy, https_proxy, all_proxy, auto_proxy, given in a launch's
 // env or the machine's own), which Chromium there takes and a Mac's does not (a launch's env tried on the mini, Mon 14
@@ -242,17 +245,50 @@ const heldRoute = (route, how) => ({
   fetch: async () => { throw new Error('route.fetch(): Playwright would ask the collector from Node, past the guard (tools/lib/playwright.mjs)'); },
 });
 
+/** An address a tool hands Playwright, read once as Playwright reads it (a String by its value), and whether it is the
+ *  collector's, against `base` (the context's baseURL) as Playwright resolves it. */
+function addressOf(url, base, hosts) {
+  const at = url instanceof String ? String(url.valueOf()) : url;
+  let abs = at;
+  try { abs = new URL(at, base || undefined).href; } catch { /* Playwright sends it as it is given */ }
+  return { at, collector: at !== undefined && isCollectorUrl(abs, hosts) };
+}
+
+// (Playwright sends a route's fetch() from Node, to the address of its own the tool gives it, past every rule of the
+// browser; and a route's continue() to such an address ends the routes in WebKit and Firefox before the guard's own)
+const HELD_OVERRIDES = new WeakSet();
+/** The route itself, which a tool's handler is given for any other request, held where a tool sends it on to an address
+ *  of its own (`url`, read once): its fetch() to the collector's is refused, as a context's request API's is, and its
+ *  continue() to it is the launch's way. */
+function holdOverrides(route, how, hosts, base) {
+  if (!route || typeof route !== 'object' || HELD_OVERRIDES.has(route)) return route;
+  HELD_OVERRIDES.add(route);
+  const refused = async () => { throw new Error('route.fetch(): Playwright would send it to the collector from Node, past the guard (tools/lib/playwright.mjs)'); };
+  for (const [name, toCollector] of [['fetch', refused], ['continue', () => answerOrRefuse(route, how)]]) {
+    if (typeof route[name] !== 'function') continue;
+    const given = route[name].bind(route);
+    route[name] = async (options, ...more) => {
+      const o = { ...(options ?? {}) };
+      const { at, collector } = addressOf(o.url, base, hosts);
+      if (collector) return toCollector();
+      return given(at === undefined ? o : { ...o, url: at }, ...more);
+    };
+  }
+  return route;
+}
+
 const HELD_ROUTES = new WeakSet();
 /** A context or a page whose tools' routes are held: each handler is given heldRoute() for a request to the collector,
- *  and the route itself for any other; unroute() finds a handler as the tool gave it. */
-function holdRoutes(target, how, hosts) {
+ *  and the route itself for any other, held where it is sent on to an address of the tool's own (holdOverrides, against
+ *  `base`); unroute() finds a handler as the tool gave it. */
+function holdRoutes(target, how, hosts, base) {
   if (!target || typeof target.route !== 'function' || HELD_ROUTES.has(target)) return target;
   HELD_ROUTES.add(target);
   const route = target.route.bind(target), unroute = typeof target.unroute === 'function' ? target.unroute.bind(target) : null;
   const held = new WeakMap();
   const hold = (handler) => {
     if (typeof handler !== 'function') return handler;
-    if (!held.has(handler)) held.set(handler, (r, ...more) => handler(isCollectorUrl(r.request().url(), hosts) ? heldRoute(r, how) : r, ...more));
+    if (!held.has(handler)) held.set(handler, (r, ...more) => handler(isCollectorUrl(r.request().url(), hosts) ? heldRoute(r, how) : holdOverrides(r, how, hosts, base), ...more));
     return held.get(handler);
   };
   target.route = (url, handler, ...more) => route(url, hold(handler), ...more);
@@ -260,14 +296,36 @@ function holdRoutes(target, how, hosts) {
   return target;
 }
 
+// (a context's request API, which its pages share, sends from Node, past every rule of the browser: a tool's route that
+// answered the page's post with ctx.request.fetch(route.request()), Playwright's way before route.fetch() came, took the
+// page's own body to a stand-in collector, the third review's S-b, Tue 15 Dec 2026)
+const HELD_REQUESTS = new WeakSet();
+/** A context's request API (a page's is its context's): its fetch(), which its get(), post(), put(), patch(), delete()
+ *  and head() go through, refuses an address of the collector. The address is read once, as Playwright reads it (the
+ *  url in the options, else the text given, else the url() of the request given; a String by its value), against the
+ *  context's baseURL, and that address is what Playwright is handed. */
+function holdRequest(request, base, hosts) {
+  if (!request || typeof request.fetch !== 'function' || HELD_REQUESTS.has(request)) return;
+  HELD_REQUESTS.add(request);
+  const fetch = request.fetch.bind(request);
+  request.fetch = async (urlOrRequest, options, ...more) => {
+    const o = { ...(options ?? {}) };
+    const given = o.url !== undefined ? o.url : (typeof urlOrRequest === 'string' || urlOrRequest instanceof String ? urlOrRequest : urlOrRequest?.url?.());
+    const { at, collector } = addressOf(given, base, hosts);
+    if (collector) throw new Error('request.fetch(): Playwright would send it to the collector from Node, past the guard (tools/lib/playwright.mjs)');
+    return fetch(urlOrRequest, at === undefined ? o : { ...o, url: at }, ...more);
+  };
+}
+
 const HELD_CONTEXTS = new WeakSet();
-/** A context whose routes are held, and the routes of every page in it (those there, those it makes, a popup); the
- *  debugging protocol's sessions it makes are guarded (guardSession). When the guard's own route is on it (`guarded`),
- *  unrouteAll() puts it back. */
-function holdContext(ctx, how, hosts, guarded) {
+/** A context whose routes are held, and the routes of every page in it (those there, those it makes, a popup); its
+ *  request API refuses the collector (holdRequest, against `base`, its baseURL); the debugging protocol's sessions it
+ *  makes are guarded (guardSession). When the guard's own route is on it (`guarded`), unrouteAll() puts it back. */
+function holdContext(ctx, how, hosts, guarded, base) {
   if (!ctx || HELD_CONTEXTS.has(ctx)) return ctx;
   HELD_CONTEXTS.add(ctx);
-  holdRoutes(ctx, how, hosts);
+  holdRoutes(ctx, how, hosts, base);
+  holdRequest(ctx.request, base, hosts);
   if (typeof ctx.newCDPSession === 'function') {
     const newCDPSession = ctx.newCDPSession.bind(ctx);
     ctx.newCDPSession = async (...a) => guardSession(await newCDPSession(...a));
@@ -282,10 +340,10 @@ function holdContext(ctx, how, hosts, guarded) {
   }
   if (typeof ctx.newPage === 'function') {
     const newPage = ctx.newPage.bind(ctx);
-    ctx.newPage = async (...a) => holdRoutes(await newPage(...a), how, hosts);
+    ctx.newPage = async (...a) => holdRoutes(await newPage(...a), how, hosts, base);
   }
-  for (const page of typeof ctx.pages === 'function' ? ctx.pages() : []) holdRoutes(page, how, hosts);
-  if (typeof ctx.on === 'function') ctx.on('page', (page) => holdRoutes(page, how, hosts));
+  for (const page of typeof ctx.pages === 'function' ? ctx.pages() : []) holdRoutes(page, how, hosts, base);
+  if (typeof ctx.on === 'function') ctx.on('page', (page) => holdRoutes(page, how, hosts, base));
   return ctx;
 }
 
@@ -304,7 +362,7 @@ function guardBrowser(browser, mode, hosts, route, type) {
       refuseAroundTheRules(opts, 'newContext');
       const ctx = await newContext(opts, ...more);
       if (route) await guardContext(ctx, mode, hosts);
-      return holdContext(ctx, mode, hosts, route);
+      return holdContext(ctx, mode, hosts, route, opts?.baseURL);
     };
   }
   if (typeof browser.newPage === 'function') {
@@ -313,8 +371,8 @@ function guardBrowser(browser, mode, hosts, route, type) {
       refuseAroundTheRules(opts, 'newPage');
       const page = await newPage(opts, ...more);
       if (route) await guardContext(page.context(), mode, hosts);
-      holdContext(page.context(), mode, hosts, route);
-      return holdRoutes(page, mode, hosts);
+      holdContext(page.context(), mode, hosts, route, opts?.baseURL);
+      return holdRoutes(page, mode, hosts, opts?.baseURL);
     };
   }
   if (type && typeof browser.browserType === 'function') browser.browserType = () => type;
@@ -359,7 +417,7 @@ export function guardBrowserType(type, { hosts = COLLECTOR_HOSTS, engine = typeo
       // (Playwright gives a kept profile a browser of its own, which can make contexts too: it is guarded as a launched one)
       const browser = typeof ctx?.browser === 'function' ? ctx.browser() : null;
       if (browser) guardBrowser(browser, t.mode, hosts, t.route, guarded);
-      return holdContext(ctx, t.mode, hosts, t.route);
+      return holdContext(ctx, t.mode, hosts, t.route, t.opts.baseURL);
     },
     // (a server's browser is reached by a client the door does not hand out, which makes its contexts where neither the
     // guard's route nor its refusal of a proxy is: through a server the door had launched, Playwright's own client, around

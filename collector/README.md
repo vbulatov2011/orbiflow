@@ -477,10 +477,13 @@ Playwright's `_android` and `_electron` are refused, each switch in either spell
 another and the protocol handed to a page, the ways past its check of each command; a kept profile is launched with
 `--no-proxy-server`, which stands above the proxy its own preferences may name. A tool's own route on what the door
 hands out may read a request to the collector, answer it or refuse it, but not send it on: its `continue()` is the
-launch's way and its `route.fetch()` is refused; a browser's `browserType()` is the guarded type. What a tool asks from
-Node itself (Playwright's request API, like `curl`) is not a driven browser's and is not held there. The WebKit view
-(`tools/lib/webkit.mjs`) lets a page reach every address that begins with a host it is given and nothing else, and is
-given no host that names the collector or that the collector's name begins with. `test/collector-guard.test.js` sweeps
+launch's way and its `route.fetch()` is refused, and so are another request's sent on to an address of the
+collector's; a context's request API, which its pages share, refuses an address of the collector against the
+context's `baseURL` (`ctx.request.fetch(route.request())`, Playwright's way before `route.fetch()`, took a page's post
+on from Node); a browser's `browserType()` is the guarded type. What a tool sends from Node by its own means (Node's
+`fetch`, Playwright's own `request.newContext()`, like `curl`) is not a driven browser's and is not held there. The
+WebKit view (`tools/lib/webkit.mjs`) lets a page reach every address that begins with a host it is given and nothing
+else, and is given no host that names the collector or that the collector's name begins with. `test/collector-guard.test.js` sweeps
 every file of `tools/`, `test/` and `collector/test/` but data, documents and pictures (TypeScript, Python, Swift, a zsh
 script, a script with no extension, a package's scripts and a launchd job among them; a file's comments taken out a
 line at a time) and fails on a file whose text shows a way around those doors, unless it is named there with its

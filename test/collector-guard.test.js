@@ -28,16 +28,18 @@
 //      a driver or a way of opening a browser that is not among the signs are not seen;
 //   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways, what is refused
 //      (a switch in either spelling Chromium takes, two dashes or one, a debugging port's among them), the tools' own
-//      routes held, and the debugging protocol's sessions it hands out, which refuse a context with a proxy and the ways
-//      past their check; the WebKit view given no host through which a page could reach the collector;
+//      routes held, a context's request API refusing the collector, and the debugging protocol's sessions it hands out,
+//      which refuse a context with a proxy and the ways past their check; the WebKit view given no host through which a
+//      page could reach the collector;
 //   3. the door in a real Chromium (and Playwright's WebKit where it is installed), against a stand-in collector on
 //      127.0.0.1 under a made-up name: a guarded browser does not reach it by a post, a beacon, a worker, a service
 //      worker, a beacon as the page goes or the name with its final dot, nor does a second browser launched from its
-//      browserType(), a tool's own route that sends the request on (route.fetch() from Node; continue() in WebKit) or a
-//      page in a context the debugging protocol makes with a proxy (the stand-in), and a browser launched around the
-//      door does, by each of them; and a kept profile whose own preferences name a proxy sends a guarded browser's post
-//      to no proxy, though it does around the door (each profile's proxy a stand-in of the test's own that answers
-//      nothing: what reached the guarded profile's, and the error, tell which way the post went).
+//      browserType(), a tool's own route that sends the request on (route.fetch() from Node, its context's request API
+//      from Node, another request's route.fetch() to the collector's address; continue() in WebKit) or a page in a
+//      context the debugging protocol makes with a proxy (the stand-in), and a browser launched around the door does, by
+//      each of them; and a kept profile whose own preferences name a proxy sends a guarded browser's post to no proxy,
+//      though it does around the door (each profile's proxy a stand-in of the test's own that answers nothing: what
+//      reached the guarded profile's, and the error, tell which way the post went).
 // Nothing here asks the collector itself: every address a browser is given is 127.0.0.1 or the made-up name.
 // collector/README.md, "What may reach this database", has the table of every launcher and reader.
 
@@ -525,9 +527,14 @@ function routable(o) {
   o.unrouteAll = async () => { o.routes = []; };
   return o;
 }
+function requestApi() {                                             // a context's request API: what it would send
+  const q = { sent: [], async fetch(u, o) { q.sent.push({ given: typeof u === 'string' ? u : u?.url?.(), ...o }); return { ok: true }; } };
+  for (const m of ['get', 'post', 'put', 'patch', 'delete', 'head']) q[m] = async function (u, o) { return this.fetch(u, { ...o, method: m.toUpperCase() }); };
+  return q;
+}
 function context(browser) {
-  const ctx = routable({ made: [], listeners: [] });
-  const page = () => { const p = routable({ context: () => ctx }); ctx.made.push(p); for (const f of ctx.listeners) f(p); return p; };
+  const ctx = routable({ made: [], listeners: [], request: requestApi() });
+  const page = () => { const p = routable({ context: () => ctx, request: ctx.request }); ctx.made.push(p); for (const f of ctx.listeners) f(p); return p; };
   ctx.newPage = async () => page();
   ctx.popup = page;                                                   // a page the page itself opens (window.open)
   ctx.pages = () => ctx.made.slice();
@@ -748,7 +755,7 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     const AT = 'https://fn-telemetry.mathornament.workers.dev/api/ingest', ELSE = 'http://127.0.0.1:8771/index.html';
     const fake = (url) => {
       const did = [];
-      return { did, request: () => ({ url: () => url }), continue: async () => { did.push(['continue']); }, fallback: async () => { did.push(['fallback']); }, fulfill: async (o) => { did.push(['fulfill', o?.status]); }, abort: async (e) => { did.push(['abort', e]); }, fetch: async () => { did.push(['fetch']); } };
+      return { did, request: () => ({ url: () => url }), continue: async (o) => { did.push(['continue', o?.url]); }, fallback: async () => { did.push(['fallback']); }, fulfill: async (o) => { did.push(['fulfill', o?.status]); }, abort: async (e) => { did.push(['abort', e]); }, fetch: async (o) => { did.push(['fetch', o?.url]); } };
     };
     for (const [engine, mode, way] of [['chromium', 'refused', ['abort', 'namenotresolved']], ['chromium', 'answered', ['fulfill', 200]], ['webkit', 'refused', ['abort', 'namenotresolved']], ['firefox', 'answered', ['fulfill', 200]]]) {
       const ctx = await (await pw[engine].launch({ collector: mode })).newContext();
@@ -771,10 +778,50 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
         const other = fake(ELSE);
         await handler(other);
         assert.equal(given, other, `${what}: any other request is handed the route itself`);
+        // which, sent on to an address of the tool's own, is held where that address is the collector's: its fetch() is
+        // refused (Playwright sends it from Node) and its continue() is the launch's way (in WebKit and Firefox it would
+        // end the routes before the guard's); to any other address each goes as given
+        await assert.rejects(given.fetch({ url: AT }), /from Node/, `${what}: another request's fetch() to the collector is refused`);
+        await given.continue({ url: 'HTTPS://FN-TELEMETRY.mathornament.workers.dev./api/ingest' });
+        assert.deepEqual(other.did, [way], `${what}: and its continue() to the collector is the launch's way`);
+        await given.fetch({ url: `${ELSE}?b` }); await given.continue({ url: `${ELSE}?c` }); await given.continue();
+        assert.deepEqual(other.did.slice(1), [['fetch', `${ELSE}?b`], ['continue', `${ELSE}?c`], ['continue', undefined]], `${what}: to any other address each goes as given`);
         await target.unroute('**/*', mine);
         assert.ok(!target.routes.some((x) => x.handler === handler), `${what}: unroute() finds the handler as the tool gave it`);
       }
     }
+    // A context's request API, which its pages share (the third review's S-b, Tue 15 Dec 2026: a tool's route that
+    // answered the page's post with ctx.request.fetch(route.request()), Playwright's way before route.fetch() came, took
+    // the page's own body to a stand-in collector from Node): its fetch(), and its get(), post(), put(), patch(), delete()
+    // and head() through it, refuses an address of the collector however it is given, against the context's baseURL; any
+    // other goes to Playwright as it was read, once.
+    const asRequest = (u) => ({ url: () => u, method: () => 'POST', headers: () => ({}), postDataBuffer: () => Buffer.from('x') });
+    const toCollector = {
+      'fetch(an address)': (q) => q.fetch(AT), 'post(an address, data)': (q) => q.post(AT, { data: 'x' }), 'fetch(a request)': (q) => q.fetch(asRequest(AT)),
+      'fetch(another address, { url })': (q) => q.fetch(ELSE, { url: AT }), 'fetch(a String)': (q) => q.fetch(new String(AT)),
+      'get(the name in capitals, with its final dot)': (q) => q.get('HTTPS://FN-TELEMETRY.mathornament.workers.dev./api/episodes'),
+      'put, patch, delete, head': async (q) => { for (const m of ['put', 'patch', 'delete', 'head']) await assert.rejects(q[m]('https://1a2b-fn-telemetry.mathornament.workers.dev/x'), /from Node/, m); throw new Error('from Node: each refused'); },
+    };
+    const COLLECTOR_BASE = 'https://fn-telemetry.mathornament.workers.dev/';
+    const requests = {
+      'a context\'s': async () => (await (await pw.chromium.launch({})).newContext()).request,
+      'a context\'s whose baseURL is the collector': async () => (await (await pw.chromium.launch({})).newContext({ baseURL: COLLECTOR_BASE })).request,
+      'a page\'s, whose baseURL is the collector': async () => (await (await pw.chromium.launch({})).newPage({ baseURL: COLLECTOR_BASE })).request,
+      'a kept profile\'s, whose baseURL is the collector': async () => (await pw.chromium.launchPersistentContext('/kept', { baseURL: COLLECTOR_BASE })).request,
+      'a kept profile\'s page\'s': async () => (await pw.chromium.launchPersistentContext('/kept', {})).pages()[0].request,
+      'a kept profile\'s browser\'s context\'s': async () => (await (await pw.chromium.launchPersistentContext('/kept', {})).browser().newContext()).request,
+      'a WebKit context\'s, answering': async () => (await (await pw.webkit.launch({ collector: 'answered' })).newContext()).request,
+    };
+    for (const [whose, make] of Object.entries(requests)) {
+      const q = await make();
+      for (const [how, f] of Object.entries(toCollector)) await assert.rejects(async () => f(q), /from Node/, `${whose} request API: ${how}`);
+      if (/baseURL is the collector/.test(whose)) await assert.rejects(q.post('/api/ingest', { data: 'x' }), /from Node/, `${whose} request API: a path, against its baseURL`);
+      assert.deepEqual(q.sent, [], `${whose} request API: and none of them reached Playwright`);
+      await q.fetch(ELSE); await q.post(ELSE, { data: 'x' }); await q.fetch(asRequest(`${ELSE}?r`)); await q.get(new String(`${ELSE}?s`));
+      assert.deepEqual(q.sent, [{ given: ELSE, url: ELSE }, { given: ELSE, data: 'x', method: 'POST', url: ELSE }, { given: `${ELSE}?r`, url: `${ELSE}?r` }, { given: undefined, method: 'GET', url: `${ELSE}?s` }],
+        `${whose} request API: any other address goes to Playwright, as it was read`);
+    }
+
     // where the guard's own route is on a context (WebKit, Firefox, 'answered'), unrouteAll() puts it back
     const wk = await (await pw.webkit.launch({})).newContext();
     await wk.route('**/*', async () => {});
@@ -918,6 +965,57 @@ test('in a real Chromium, a guarded browser reaches the stand-in collector by no
   } finally {
     for (const b of opened) await b.close().catch(() => {});
     await S.close();
+  }
+});
+
+test('in a real Chromium, a tool\'s route that sends the page\'s post on from Node does not take it to the stand-in collector through the door, and does around it', { skip: pwWhy || false, timeout: 120_000 }, async () => {
+  // The third review's S-b (Tue 15 Dec 2026): route.fulfill({ response: await ctx.request.fetch(route.request()) }),
+  // Playwright's way before route.fetch() came, took the page's own body to the stand-in from Node; and a route of another
+  // request, sent on by route.fetch({ url }) to an address of the tool's own, goes from Node too. Here the collector's name
+  // is localhost, which the door's rule gives no address in the browser and Node finds on this machine, where the
+  // stand-in listens (on 127.0.0.1, and on ::1 where it can), so only Node reaches it.
+  const raw = await import(PW);          // (around the door, on purpose: the browser it is held against)
+  const NAME = 'localhost', reached = [], opened = [];
+  const serve = (q, r) => {
+    const u = new URL(q.url, 'http://x');
+    if (u.pathname === '/api/ingest') {
+      let body = '';
+      q.on('data', (c) => { body += c; });
+      q.on('end', () => reached.push({ b: u.searchParams.get('b'), body }));
+      r.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }); r.end('the stand-in');
+      return;
+    }
+    r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); r.end(PAGE);
+  };
+  const four = http.createServer(serve), six = http.createServer(serve);
+  await new Promise((res) => four.listen(0, '127.0.0.1', res));
+  const port = four.address().port;
+  await new Promise((res) => { six.once('error', () => res()); six.listen(port, '::1', res); });
+  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true };
+  const guarded = DOOR.guardBrowserType(raw.chromium, { hosts: [NAME], engine: 'chromium' });
+  const out = {};
+  try {
+    // (around the door the door's own rule is given too, so that the browser itself reaches the name by no way)
+    const around = await raw.chromium.launch({ ...opts, args: [`--host-resolver-rules=${DOOR.collectorRules([NAME])}`] }); opened.push(around);
+    const through = await guarded.launch(opts); opened.push(through);
+    for (const [side, b] of [['around', around], ['through', through]]) {
+      const ctx = await b.newContext();
+      await ctx.route((u) => u.hostname === NAME, async (r) => { try { await r.fulfill({ response: await ctx.request.fetch(r.request()) }); } catch { await r.abort(); } });
+      await ctx.route((u) => u.pathname === '/elsewhere', async (r) => { try { await r.fulfill({ response: await r.fetch({ url: `http://${NAME}:${port}/api/ingest?b=${side}-override` }) }); } catch { await r.abort(); } });
+      const page = await ctx.newPage();
+      await page.goto(`http://127.0.0.1:${port}/`);
+      out[`${side}-request`] = await page.evaluate((u) => window.post(u), `http://${NAME}:${port}/api/ingest?b=${side}-request`);
+      out[`${side}-override`] = await page.evaluate((u) => window.post(u), `http://127.0.0.1:${port}/elsewhere`);
+      await ctx.close();
+    }
+    await until(() => reached.length >= 2, 4000);
+    const by = (b) => reached.filter((x) => x.b === b).map((x) => x.body);
+    assert.deepEqual([by('around-request'), by('around-override')], [['x'], ['x']], `around the door each takes the page's post to it from Node (else this proves nothing): ${JSON.stringify(out)}`);
+    assert.deepEqual([by('through-request'), by('through-override')], [[], []], 'through the door neither does');
+    assert.ok(out['through-request'].error && out['through-override'].error, `and the page's posts fail: ${JSON.stringify(out)}`);
+  } finally {
+    for (const b of opened) await b.close().catch(() => {});
+    for (const s of [four, six]) { s.closeAllConnections?.(); s.close(); }
   }
 });
 
