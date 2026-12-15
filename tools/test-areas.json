@@ -76,6 +76,7 @@
     "src/e-chart-motion.js": "pane",
     "src/edge-color-band.js": "meters",
     "src/emblem.js": "ripples",
+    "src/episode-fields.js": "meters",
     "src/euclid-chart.js": "model",
     "src/euclid-draw.js": "pane",
     "src/euclidean.js": "model",

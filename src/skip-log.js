@@ -13,6 +13,7 @@ import {
 } from './skip-log-format.js';
 import { createTelemetryTransport, createGestureCaptureController } from './skip-log-capture.js';
 import { limitTouchPaths } from '../collector/src/touch-path.js';
+import { resetCard, sampleCard } from './episode-fields.js';
 import { createLoadContext } from './load-context.js';
 import { usesClockCopies } from './motifs.js';
 import { TC_TAB_LIMIT_PX } from '../tools/jerk-daily/lib/tc-tabs.mjs';
@@ -186,8 +187,8 @@ export function createSkipLogger(deps = {}) {
   let epGpuQueueMsMax = null, epGpuQueueSamples = 0, epGpuInFlightMax = 0, epGpuSource = '', epGpuSourceKey = '';
   let epGpuLateResults = 0, epGpuMissingResults = 0, epGpuDisjointCount = 0, epGpuTimedOutResults = 0;
   let epLifetimeGpuMsMax = null, epLifetimeGpuQueueMsMax = null;
-  let epFboPassesMax = 0, epDrawCallsMax = 0, epSimRes = 0, epDyeRes = 0, epChildActive = false, epChildRes = 0;
-  let epCuspCount = 0, epBloomLevels = 0, epShutTaps = 0, epRenderW = 0, epRenderH = 0, epHasGpuSample = false, epTimerSupported = false;
+  const card = resetCard();
+  let epHasGpuSample = false, epTimerSupported = false;
   let epStartTotalCompiles = null, epStartTotalFboAllocs = null, epLastTotalCompiles = null, epLastTotalFboAllocs = null;
   let epCompileHits = 0, epFboAllocHits = 0, epCompilesAcc = 0, epFboAllocsAcc = 0;
   let lastCapturedEventFirst = -1, lastCapturedEventId = 0, lastCapturedEventIdx = 0, viewSwitchedSinceInit = false;
@@ -845,17 +846,7 @@ export function createSkipLogger(deps = {}) {
       if (Number.isFinite(inFl) && inFl > epGpuInFlightMax) epGpuInFlightMax = inFl;
     }
 
-    const fbo = Number(gm.fboPasses); if (Number.isFinite(fbo) && fbo > epFboPassesMax) epFboPassesMax = fbo;
-    const dc = Number(gm.drawCalls); if (Number.isFinite(dc) && dc > epDrawCallsMax) epDrawCallsMax = dc;
-    if (Number.isFinite(Number(gm.simRes)) && Number(gm.simRes) > 0) epSimRes = Math.round(Number(gm.simRes));
-    if (Number.isFinite(Number(gm.dyeRes)) && Number(gm.dyeRes) > 0) epDyeRes = Math.round(Number(gm.dyeRes));
-    if (gm.childActive) epChildActive = true;
-    if (Number.isFinite(Number(gm.childRes)) && Number(gm.childRes) >= 0) epChildRes = Math.round(Number(gm.childRes));
-    if (Number.isFinite(Number(gm.cuspCount)) && Number(gm.cuspCount) >= 0) epCuspCount = Math.round(Number(gm.cuspCount));
-    if (Number.isFinite(Number(gm.bloomLevels)) && Number(gm.bloomLevels) >= 0) epBloomLevels = Math.round(Number(gm.bloomLevels));
-    if (Number.isFinite(Number(gm.shutTaps)) && Number(gm.shutTaps) >= 0) epShutTaps = Math.max(epShutTaps, Math.round(Number(gm.shutTaps)));
-    if (Number.isFinite(Number(gm.renderW)) && Number(gm.renderW) > 0) epRenderW = Math.round(Number(gm.renderW));
-    if (Number.isFinite(Number(gm.renderH)) && Number(gm.renderH) > 0) epRenderH = Math.round(Number(gm.renderH));
+    sampleCard(card, gm);
 
     const prevTotals = prevTotalsBySource.get(srcKey);
     const compHit = gm.compiledThisFrame ? (typeof gm.compiledThisFrame === 'number' ? gm.compiledThisFrame : 1) : 0;
@@ -906,8 +897,8 @@ export function createSkipLogger(deps = {}) {
     } else if (epGpuP95Hint !== null) {
       p95 = epGpuP95Hint;
     }
-    const fboPasses = Math.round(epFboPassesMax);
-    const drawCalls = Math.round(epDrawCallsMax);
+    const fboPasses = Math.round(card.fboPasses);
+    const drawCalls = Math.round(card.drawCalls);
     const compiles = epCompilesAcc + ((epLastTotalCompiles !== null && epStartTotalCompiles !== null) ? Math.max(0, epLastTotalCompiles - epStartTotalCompiles) : epCompileHits);
     const fboAllocs = epFboAllocsAcc + ((epLastTotalFboAllocs !== null && epStartTotalFboAllocs !== null) ? Math.max(0, epLastTotalFboAllocs - epStartTotalFboAllocs) : epFboAllocHits);
     const hasQueueWindow = !zeroFrames && (epGpuQueueSamples > 0 || epGpuInFlightMax > 0);
@@ -925,12 +916,12 @@ export function createSkipLogger(deps = {}) {
       ...(epGpuTimedOutResults > 0 ? { gpuTimedOutResults: epGpuTimedOutResults } : {}),
       fboPasses, drawCalls,
       fboPassesMax: fboPasses, drawCallsMax: drawCalls,
-      simRes: epSimRes, dyeRes: epDyeRes, childActive: epChildActive, childRes: epChildRes,
-      cuspCount: epCuspCount, bloomLevels: epBloomLevels, shutTaps: epShutTaps,
+      simRes: card.simRes, dyeRes: card.dyeRes, childActive: card.childActive, childRes: card.childRes,
+      cuspCount: card.cuspCount, bloomLevels: card.bloomLevels, shutTaps: card.shutTaps,
       compiles, fboAllocs,
       compilesInEpisode: compiles,
       fboAllocsInEpisode: fboAllocs,
-      renderW: epRenderW, renderH: epRenderH,
+      renderW: card.renderW, renderH: card.renderH,
     };
   }
 
@@ -961,8 +952,8 @@ export function createSkipLogger(deps = {}) {
     epGpuLateResults = epGpuMissingResults = epGpuDisjointCount = epGpuTimedOutResults = 0;
     epLifetimeGpuMsMax = epLifetimeGpuQueueMsMax = null;
     epGpuSource = ''; epGpuSourceKey = '';
-    epFboPassesMax = epDrawCallsMax = epSimRes = epDyeRes = epChildRes = epCuspCount = epBloomLevels = epShutTaps = epRenderW = epRenderH = 0;
-    epChildActive = epHasGpuSample = epTimerSupported = false;
+    resetCard(card);
+    epHasGpuSample = epTimerSupported = false;
     epStartTotalCompiles = epLastTotalCompiles = epStartTotalFboAllocs = epLastTotalFboAllocs = null;
     epCompileHits = epFboAllocHits = epCompilesAcc = epFboAllocsAcc = 0;
     skipContextMap.clear();
