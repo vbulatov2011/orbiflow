@@ -1934,8 +1934,9 @@ test('a held finger keeps its speed through missed, uneven and paired deliveries
         D.step(now,dt);
         let distance = 0;
         for (const {from,to} of pans) {
-          distance += kind==='H' ? 200*(Math.atanh(to[0])-Math.atanh(from[0]))
-            : (kind==='S' ? 200 : 100)*(to[0]-from[0]);
+          // Since n-1214-152434 touch and pen route through D.toPoint + coordAt (scale 100 px/unit in makeGestureRig),
+          // keeping the grabbed point under the pointer while preserving identical 60/120 Hz cadence smoothing.
+          distance += 100 * (to[0] - from[0]);
         }
         pans.length = 0;
         return distance;
@@ -2147,5 +2148,121 @@ test('Safari trackpad two-finger twist and pinch release inertia matches iPad ac
     assert.equal(rig.panEnds, 1, `${catchBy}: settled via onPanEnd`);
     for (let i = 0; i < 10; i++) { now += 16; D.step(now, 16); }
     assert.equal(turns.length, nAtCatch, `${catchBy}: zero drift after catch`);
+  }
+});
+
+test('n-1214-152434: pen and finger keep the exact grabbed point under them as the mouse does across Disc, Klein, UHP, Sphere, and Flat charts', async (t) => {
+  let now = 5000;
+  t.mock.method(globalThis.performance, 'now', () => now);
+  const { makeModel, pan, settle } = await import('../src/model.js');
+  const { chartGeom, unproject, project } = await import('../src/chart.js');
+  const { sphereChartGeom, unprojectSphere, projectSphere } = await import('../src/sphere-chart.js');
+  const { euclidChartGeom, unprojectEuclid, projectEuclid } = await import('../src/euclid-chart.js');
+  const { inv, apply, mul } = await import('../src/hyp.js');
+
+  const W = 600, H = 600, rect = { left: 0, top: 0, width: W, height: H };
+  const runDrag = (kind, chart, sig, pointerType, startXY, endXY) => {
+    const m = makeModel(sig);
+    let gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    const G = kind === 'H' ? chartGeom(chart, W, H, 0, 1)
+      : kind === 'S' ? sphereChartGeom(chart, W, H, 1)
+      : euclidChartGeom(chart, W, H, 1, 100);
+    const toPt = (x, y) => (kind === 'H' ? unproject(G, x, y) : kind === 'S' ? unprojectSphere(G, x, y) : chart === 'plane' ? { z: [(x - W / 2) / 100, -(y - H / 2) / 100], p: [(x - W / 2) / 100, -(y - H / 2) / 100, 1] } : unprojectEuclid(G, x, y));
+    const toScr = (p) => (kind === 'H' ? project(G, p) : kind === 'S' ? projectSphere(G, p) : chart === 'plane' ? [W / 2 + p[0] * 100, H / 2 - p[1] * 100] : projectEuclid(G, p));
+    const canvas = makeMockCanvas();
+    const D = { kind, chart: kind === 'H' ? chart : 'disc', sphereChart: kind === 'S' ? chart : 'globe', euclidChart: kind === 'E' ? chart : 'plane', scaleE: 100, lockY: false, toPoint: toPt };
+    attachPatternGestures(canvas, D, {
+      getRect: () => rect, getWheelRect: () => rect, invalidateRect: () => {},
+      getRpx: () => G.Rpx || 280, getCx: () => W / 2, getCy: () => H / 2,
+      geom: () => G, sphereGeom: () => G, euclidGeom: () => G, scaleAt: () => 100,
+    }, {
+      onPan: (from, to) => {
+        if (kind === 'H' && chart === 'uhp') {
+          const s = to[1] / from[1], dx = to[0] - s * from[0];
+          const M = [s, 0, dx, 0, 1, 0, 0, 0, 1]; // track UHP (x, y) affine map
+          gone = [s * gone[0], s * gone[1], s * gone[2] + dx, gone[3], gone[4], gone[5], gone[6], gone[7], gone[8]];
+          return;
+        }
+        const prevView = m.st.view.slice();
+        pan(m, from, to);
+        if (kind === 'H') {
+          const S = mul(m.st.view, inv(prevView));
+          gone = mul(S, gone);
+        }
+      },
+      onPanEnd: () => settle(m),
+    });
+
+    const p0 = toPt(startXY[0], startXY[1]);
+    assert.ok(p0, `${kind}/${chart}: start point inside chart`);
+    const v0 = m.st.view.slice();
+    const ev = (type, x, y) => canvas.emit(type, { type, pointerId: 1, pointerType, button: 0, clientX: x, clientY: y, timeStamp: now, target: canvas });
+    ev('pointerdown', startXY[0], startXY[1]);
+    const steps = 20;
+    for (let i = 1; i <= steps; i++) {
+      now += 16;
+      const u = i / steps;
+      const x = startXY[0] + (endXY[0] - startXY[0]) * u;
+      const y = startXY[1] + (endXY[1] - startXY[1]) * u;
+      ev('pointermove', x, y);
+      D.step(now, 16);
+    }
+    // Hold 300 ms so smoother finishes cleanly without fling inertia
+    for (let i = 0; i < 25; i++) { now += 16; D.step(now, 16); }
+    ev('pointerup', endXY[0], endXY[1]);
+    for (let i = 0; i < 10 && D.moving(); i++) { now += 16; D.step(now, 16); }
+
+    if (kind === 'H' && chart === 'uhp') {
+      const f0 = [(startXY[0] - G.cx) / G.S, (G.y0 - startXY[1]) / G.S];
+      const f1 = [gone[0] * f0[0] + gone[2], gone[0] * f0[1]];
+      const scr = [G.cx + f1[0] * G.S, G.y0 - f1[1] * G.S];
+      return Math.hypot(scr[0] - endXY[0], scr[1] - endXY[1]);
+    }
+    if (kind === 'H') {
+      const pAfter = apply(gone, p0.p);
+      const scr = toScr(pAfter);
+      return Math.hypot(scr[0] - endXY[0], scr[1] - endXY[1]);
+    }
+    if (kind === 'S') {
+      const pAfter = apply(mul(m.st.view, [v0[0], v0[3], v0[6], v0[1], v0[4], v0[7], v0[2], v0[5], v0[8]]), p0.p);
+      const scr = toScr(pAfter);
+      return Math.hypot(scr[0] - endXY[0], scr[1] - endXY[1]);
+    }
+    const dM = mul(m.st.view, [v0[0], v0[3], -(v0[0] * v0[2] + v0[3] * v0[5]), v0[1], v0[4], -(v0[1] * v0[2] + v0[4] * v0[5]), 0, 0, 1]);
+    const pAfter = apply(dM, p0.p);
+    const scr = toScr(pAfter);
+    return Math.hypot(scr[0] - endXY[0], scr[1] - endXY[1]);
+  };
+
+  const cases = [
+    ['H', 'disc', '552', [356, 300], [520, 300]],     // c+0.2R -> c+0.8R (exact repro geometry: was 66.3 px slip!)
+    ['H', 'klein', '552', [356, 300], [520, 300]],    // Klein disc (was 66.3 px slip!)
+    ['H', 'uhp', '552', [300, 412], [300, 188]],      // UHP vertical drag (was 163 px overshoot!)
+    ['H', 'uhp', '552', [220, 320], [420, 260]],      // UHP diagonal drag
+    ['S', 'globe', '532', [330, 310], [450, 240]],    // Sphere globe
+    ['S', 'stereo', '532', [330, 310], [450, 240]],   // Sphere stereographic
+    ['S', 'projdisc', '*532', [330, 310], [450, 240]],// Sphere projective disc
+    ['S', 'lambert', '532', [330, 310], [450, 240]],  // Sphere Lambert
+    ['E', 'plane', '2222', [240, 330], [440, 210]],   // Flat wallpaper
+  ];
+  for (const [kind, chart, sig, fromXY, toXY] of cases) {
+    for (const ptr of ['mouse', 'pen', 'touch']) {
+      const slipPx = runDrag(kind, chart, sig, ptr, fromXY, toXY);
+      assert.ok(slipPx < 0.05, `${kind}/${chart} (${ptr}): grabbed point stayed glued to pointer (slip=${slipPx.toFixed(4)} px)`);
+    }
+  }
+
+  // Pen late lift (60 ms after fast flick, matching Surface/Zip isPen=true) still flings on Pattern
+  {
+    const { canvas, D, pans } = makeGestureRig({ kind: 'E' });
+    const ev = (type, x, y) => canvas.emit(type, { type, pointerId: 7, pointerType: 'pen', button: 0, clientX: x, clientY: y, timeStamp: now, target: canvas });
+    ev('pointerdown', 200, 200);
+    for (let i = 1; i <= 8; i++) { now += 12; ev('pointermove', 200 + i * 14, 200); D.step(now, 12); }
+    now += 60; // 60 ms late pen lift (< PEN_LIFT = 100 ms)
+    const before = pans.length;
+    ev('pointerup', 312, 200);
+    assert.equal(D.isAutonomous(), true, '240 Hz Apple Pencil late lift flings on Pattern just like Surface');
+    for (let i = 0; i < 60 && D.moving(); i++) { now += 16; D.step(now, 16); }
+    assert.ok(pans.length > before + 5);
   }
 });

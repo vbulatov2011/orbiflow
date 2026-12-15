@@ -327,7 +327,7 @@ export function attachPatternGestures(
         return;
       }
     }
-    const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling;
+    const soft = ev.pointerType === 'touch' || ev.pointerType === 'pen', busy = !!run || wheeling || softPos.active;
     const originScale = D.kind === 'H'
       ? geom().originScale
       : D.kind === 'S'
@@ -337,11 +337,13 @@ export function attachPatternGestures(
       : D.scaleE;
     const panLeft = Math.hypot(rem[0], rem[1]) + Math.hypot(lead[0], lead[1])
       + Math.hypot(wm0x, wm0y) + Math.hypot(wm1x, wm1y) + Math.hypot(wm2x, wm2y);
-    const fast = (run ? (run.turn ? Math.max(Math.abs(run.w) * run.r, Math.abs(run.z) * run.zr) : Math.hypot(run.vx, run.vy)) : 0) > CATCH_SPEED || panLeft * originScale > CATCH_LEFT;
-    const endDirect = !!(run && run.direct) && !wheeling;
+    const softLeft = softPos.active ? Math.hypot(softPos.rx + softPos.lx, softPos.ry + softPos.ly) : 0;
+    const fast = (run ? (run.turn ? Math.max(Math.abs(run.w) * run.r, Math.abs(run.z) * run.zr) : Math.hypot(run.vx, run.vy)) : 0) > CATCH_SPEED || panLeft * originScale > CATCH_LEFT || softLeft > CATCH_LEFT;
+    const endDirect = (!!(run && run.direct) || softPos.active) && !wheeling;
     if (busy) {
       run = null;
       clearPan();
+      resetSoftDrag();
       if (endDirect) onPanEnd();
     }
     try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
@@ -349,11 +351,13 @@ export function attachPatternGestures(
     if (pts.size === 1) {
       moved = 0; pend = null; resetHardDrag(); resetSoftDrag(); invalidateRect(); caught = busy && fast; many = false; twin = null; twinGo = null;
       clearSwipeTrack();
-      const [x, y] = local(ev), t = performance.now();
-      // (a finger on the glass: a swipe of its own, from the middle; its way is kept as it lies on the screen)
-      if (soft) { last = null; acc = [0, 0]; trail = [{ x: ev.clientX, y: ev.clientY, t, s: stampOf(ev) }]; }
-      else {
-        const at = D.toPoint(x, y);
+      const [x, y] = local(ev), t = performance.now(), at = D.toPoint(x, y);
+      if (soft) {
+        // Touch and pen track the grabbed point under the pointer through a smoothed screen coordinate (n-1214-152434).
+        last = null; acc = [0, 0];
+        initSoftPos(x, y);
+        trail = [{ x, y, t, s: stampOf(ev), z: at ? coordAt(at, x, y) : null, p: at ? at.p : null }];
+      } else {
         last = at ? { z: coordAt(at, x, y), p: at.p } : null;
         trail = last ? [{ x, y, t, s: stampOf(ev), z: last.z, p: last.p }] : [];
       }
@@ -361,7 +365,7 @@ export function attachPatternGestures(
     } else {
       // (a second finger: the two hold the picture between them, twin above; a third changes nothing, and the two
       // that came first go on. A mouse or a pencil with a finger: nothing moves until one alone is left.)
-      flush(); flushSoftDrag(); last = null; trail = []; many = true;
+      flush(); flushSoftDrag(); flushSoftPos(); last = null; trail = []; many = true;
       if (pts.size === 2 && [...pts.values()].every((q) => q.soft && !q.painting)) { const ids = [...pts.keys()], tracker = createTwinTracker(); twin = { ids, was: ids.map((id) => [pts.get(id).x, pts.get(id).y]), dirty: false, tracker, trail: tracker.trail }; twinGo = null; twinMark(); heldAt = performance.now(); onMotion(); }
     }
   };
@@ -392,27 +396,15 @@ export function attachPatternGestures(
     if (D.kind === 'B') return;
     if (moved <= 5) return;
     if (p.soft) {
-      const t = performance.now();
+      const [x, y] = local(ev), at = D.toPoint(x, y), t = performance.now();
       heldAt = t;
-      const ty = D.lockY && trail.length ? trail[0].y : p.y;
-      trail.push({ x: p.x, y: ty, t, s: stampOf(ev) });
+      const ty = D.lockY && trail.length ? trail[0].y : y;
+      trail.push({ x, y: ty, t, s: stampOf(ev), z: at ? coordAt(at, x, y) : null, p: at ? at.p : null });
       while (trail.length > 2 && t - trail[0].t > 120) trail.shift();
       // A slow stroke can spend several events inside the tap tolerance.
-      // Once it is a drag, include that travel exactly once.
-      const dx = starting ? p.x - p.x0 : ddx, dy = starting ? p.y - p.y0 : ddy;
-      let rawDx = -dx, rawDy = D.lockY ? 0 : -dy;
-      if (D.kind === 'E' && D.euclidChart === 'ring') {
-        const Ge = getEuclidGeom();
-        const r = getRect();
-        const rx = p.x - r.left - getCx(), ry = p.y - r.top - getCy();
-        const rMin = 0.25 * (Ge.Rpx || getRpx());
-        const r2 = Math.max(rx * rx + ry * ry, rMin * rMin);
-        const rMid = Ge.ringMid || 0.54 * getRpx();
-        const w = (-ry * dx + rx * dy) / r2;
-        rawDx = -w * rMid;
-        rawDy = 0;
-      }
-      queueSoftDrag(rawDx, rawDy, t);
+      // Once it is a drag, include that travel exactly once, in screen pixels for toPoint tracking.
+      const dx = starting ? p.x - p.x0 : ddx, dy = D.lockY ? 0 : (starting ? p.y - p.y0 : ddy);
+      queueSoftDrag(dx, dy, t);
       return;
     }
     const [x, y] = local(ev), at = D.toPoint(x, y), now = at ? { z: coordAt(at, x, y), p: at.p } : null, t = performance.now();
@@ -442,10 +434,10 @@ export function attachPatternGestures(
    * A pointer lets go while it moves: the picture runs on. True if it does. `up`: the letting go's own time.
    * All the times here are the events' own (`s`), not the times the page came to hear of them.
    */
-  const fling = (direct = false, up = NaN, carry = null) => {
+  const fling = (direct = false, up = NaN, carry = null, isPen = false) => {
     // (the speed it sets out with, by the 3D views' rule, with the peak of an accelerating whip so that a slower approach
     // does not dilute it: release.js. Its most is set below, after the chart's gain)
-    const fv = flingVelocity(trail, up, { min: RUN_MIN, lockY: D.lockY, tailPeak: true });
+    const fv = flingVelocity(trail, up, { isPen, min: RUN_MIN, lockY: D.lockY, tailPeak: true });
     if (!fv) return false;
     const { first, end, dt } = fv;
     let { vx, vy } = fv, s = fv.speed;
@@ -523,17 +515,28 @@ export function attachPatternGestures(
       twin = null; wayEnds(); onPanEnd();
       if (pairHand) handWas = pairHand;
     }
-    if (pts.size) { last = null; trail = []; return; }
+    if (pts.size) {
+      last = null; trail = [];
+      if (pts.size === 1) {
+        const remPt = pts.values().next().value;
+        if (remPt && remPt.soft && !remPt.painting) {
+          const rc = getRect();
+          initSoftPos(remPt.x - rc.left, remPt.y - rc.top);
+        }
+      }
+      return;
+    }
     const pair = twinGo; twinGo = null;
     // (the run of a pair is the pair's, and is led from where the pair was; any other is this finger's own)
     const pairRun = !!(many && pair && performance.now() - pair.at < TWIN_LIFT);
     if (lone && !pairRun) handWas = lone;
     if (D.kind === 'B') { if (many) onPanEnd(); return; }
     if (many) {                                                             // (two fingers that came down and went up again chose nothing)
-      if (!(ev.type === 'pointerup' && p.soft && moved > 5)) { onPanEnd(); return; }
+      if (!(ev.type === 'pointerup' && p.soft && moved > 5)) { resetSoftDrag(); onPanEnd(); return; }
       // (the two of a pair are up, one a moment after the other: the run is the pair's, or there is none. A finger
       // that stayed on longer runs on as one finger does)
       if (pairRun) {
+        resetSoftDrag();
         if (pair.go) { run = { vx: pair.go.vx, vy: pair.go.vy, prev: 0, direct: true }; recordFlingSwipe(pair.go.vx, pair.go.vy, performance.now()); onMotion(); }
         // (a turn, a zoom, or both: one run, `turn`, with the speed of each; a speed of 0 is a part it has not)
         else if (pair.spin || pair.zoom) {
@@ -541,12 +544,19 @@ export function attachPatternGestures(
           run = { vx: 0, vy: 0, prev: 0, direct: true, turn: true, w: sp.w, cx: sp.cx, cy: sp.cy, r: sp.r, reach: sp.reach, z: zm.z, zx: zm.zx, zy: zm.zy, zr: zm.zr, zreach: zm.zreach };
           onMotion();
         }
+      } else if (fling(true, stampOf(ev), null, !!p.pen)) {
+        resetSoftDrag();
+      } else if (!softPos.active) {
+        onPanEnd();
       }
-      else fling(false, stampOf(ev));
       return;
     }
-    if (moved <= 5 && ev.type === 'pointerup') { if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }
-    else if (p.soft) { if (ev.type === 'pointerup') fling(false, stampOf(ev)); } // (a swipe: the frame that plays out the last of it tells the page that it is over)
+    if (moved <= 5 && ev.type === 'pointerup') { resetSoftDrag(); if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }
+    else if (p.soft) {
+      if (ev.type === 'pointerup' && fling(true, stampOf(ev), null, !!p.pen)) resetSoftDrag();
+      else if (ev.type !== 'pointerup') { resetSoftDrag(); onPanEnd(); }
+      else if (!softPos.active) onPanEnd();
+    }
     else if (!(ev.type === 'pointerup' && fling(true, stampOf(ev), carry))) onPanEnd(); // (kind: 'mouse')
   };
   canvas.addEventListener('pointerdown', down); canvas.addEventListener('pointermove', move);
@@ -594,22 +604,106 @@ export function attachPatternGestures(
       frameN++;
     }
   };
-  // Held-finger touch cadence smoother: spreads out-of-phase 60/120 Hz pointermove bursts across
-  // ~1 frame with sub-frame lead and snaps cleanly on lift/pause.
+  // Held-finger/pen touch cadence smoother + screen-space point-under-pointer tracker (n-1214-152434):
+  // spreads out-of-phase 60/120 Hz pointermove bursts across ~1 frame and smoothly advances the local screen point
+  // through a 2-stage 24 ms filter before mapping `(old, next)` via `D.toPoint` + `coordAt` -> `onPan(from, to)`,
+  // so touch and pen keep the exact grabbed point under the pointer on every chart, matching mouse with zero slip.
+  const SOFT_EPS = 1e-3;
   const softPend = { dx: 0, dy: 0 }, softCarry = { dx: 0, dy: 0, left: 0 };
+  const softPos = { has: false, active: false, x: 0, y: 0, rx: 0, ry: 0, lx: 0, ly: 0, prev: 0, lastX: 0, lastY: 0, frames: 0 };
   let softMoveAt = -1e9, softGapMs = 0, softStepPrev = 0;
   let softLastX = 0, softLastY = 0, softFrames = 0;
+  const initSoftPos = (x, y) => {
+    softPos.has = true; softPos.active = false;
+    softPos.x = x; softPos.y = y;
+    softPos.rx = 0; softPos.ry = 0; softPos.lx = 0; softPos.ly = 0;
+    softPos.prev = 0; softPos.lastX = 0; softPos.lastY = 0; softPos.frames = 0;
+  };
   const resetSoftDrag = () => {
     softPend.dx = 0; softPend.dy = 0;
     softCarry.dx = 0; softCarry.dy = 0; softCarry.left = 0;
+    softPos.has = false; softPos.active = false;
+    softPos.rx = 0; softPos.ry = 0; softPos.lx = 0; softPos.ly = 0;
+    softPos.prev = 0; softPos.lastX = 0; softPos.lastY = 0; softPos.frames = 0;
     softMoveAt = -1e9; softGapMs = 0; softStepPrev = 0; softLastX = softLastY = softFrames = 0;
+  };
+  const applySoftScreenStep = (oldX, oldY, newX, newY) => {
+    if (D.kind === 'B') return;
+    if (oldX === newX && oldY === newY) return;
+    const a = D.toPoint(oldX, oldY), b = D.toPoint(newX, newY);
+    if (!a || !b) return;
+    const from = coordAt(a, oldX, oldY);
+    let to = coordAt(b, newX, newY);
+    if (!from || !to) return;
+    if (D.kind === 'E' && D.euclidChart === 'ring') {
+      to = [from[0] + Math.atan2(Math.sin(to[0] - from[0]), Math.cos(to[0] - from[0])), 0];
+    }
+    if (D.lockY) to = [to[0], from[1]];
+    wayEnds();
+    onPan(from, to);
+  };
+  const pushSoftDelta = (sx, sy) => {
+    if (!sx && !sy) return;
+    if (D.lockY) { sy = 0; if (!sx) return; }
+    softPos.rx += sx;
+    softPos.ry += sy;
+    if (!softPos.active) { softPos.active = true; softPos.prev = 0; onMotion(); }
   };
   const flushSoftDrag = () => {
     const sx = softCarry.dx + softPend.dx, sy = softCarry.dy + softPend.dy;
-    const at = softMoveAt > -1e8 ? softMoveAt : performance.now();
     softPend.dx = 0; softPend.dy = 0;
     softCarry.dx = 0; softCarry.dy = 0; softCarry.left = 0;
-    if (sx || sy) swipe(sx, sy, at);
+    if (sx || sy) pushSoftDelta(sx, sy);
+  };
+  const flushSoftPos = () => {
+    if (!softPos.active) return;
+    const dx = softPos.rx + softPos.lx, dy = softPos.ry + softPos.ly;
+    softPos.rx = 0; softPos.ry = 0; softPos.lx = 0; softPos.ly = 0;
+    softPos.active = false; softPos.prev = 0; softPos.lastX = 0; softPos.lastY = 0; softPos.frames = 0;
+    if (dx || dy) {
+      const oldX = softPos.x, oldY = softPos.y;
+      softPos.x += dx; softPos.y += dy;
+      applySoftScreenStep(oldX, oldY, softPos.x, softPos.y);
+    }
+  };
+  const stepSoftPos = (now, dtOverrideMs = NaN) => {
+    if (!softPos.active) return false;
+    const dt = stepDt(now, softPos.prev, dtOverrideMs);
+    softPos.prev = now;
+    if (D.lockY) { softPos.ry = 0; softPos.ly = 0; }
+    const a = 1 - Math.exp(-dt / WHEEL_TAU);
+    const mx = softPos.rx * a, my = softPos.ry * a;
+    softPos.rx -= mx; softPos.ry -= my;
+    softPos.lx += mx; softPos.ly += my;
+    let sx = softPos.lx * a, sy = softPos.ly * a;
+    softPos.lx -= sx; softPos.ly -= sy;
+    if (pts.size === 1 && !twin && now - softMoveAt < 36) {
+      const change = Math.hypot(sx - softPos.lastX, sy - softPos.lastY);
+      const last = Math.hypot(softPos.lastX, softPos.lastY);
+      if (++softPos.frames > 8 && last > SOFT_EPS && change > 0 && change < 0.5 * last) {
+        const share = Math.min(0.55, 3 * (0.5 - change / last), 0.35 * Math.hypot(softPos.lx, softPos.ly) / change);
+        const dx = share * (softPos.lastX - sx), dy = share * (softPos.lastY - sy);
+        sx += dx; sy += dy;
+        softPos.lx -= dx; softPos.ly -= dy;
+      }
+      softPos.lastX = sx; softPos.lastY = sy;
+    } else {
+      softPos.lastX = softPos.lastY = softPos.frames = 0;
+    }
+    const more = Math.hypot(softPos.rx, softPos.ry) >= SOFT_EPS || Math.hypot(softPos.lx, softPos.ly) >= SOFT_EPS;
+    if (!more) {
+      sx += softPos.rx + softPos.lx; sy += softPos.ry + softPos.ly;
+      softPos.rx = softPos.ry = softPos.lx = softPos.ly = 0;
+    }
+    const oldX = softPos.x, oldY = softPos.y;
+    softPos.x += sx; softPos.y += sy;
+    if (sx || sy) applySoftScreenStep(oldX, oldY, softPos.x, softPos.y);
+    if (!more) {
+      softPos.active = false;
+      softPos.prev = 0;
+      if (pts.size === 0 && !run) onPanEnd();
+    }
+    return more;
   };
   const queueSoftDrag = (dx, dy, t) => {
     if (!dx && !dy) return;
@@ -643,7 +737,7 @@ export function attachPatternGestures(
       const f = 1 / softCarry.left;
       const ex = softCarry.dx * f, ey = softCarry.dy * f;
       softCarry.dx -= ex; softCarry.dy -= ey; softCarry.left -= 1;
-      swipe(ex, ey, softMoveAt > -1e8 ? softMoveAt : now);
+      pushSoftDelta(ex, ey);
       return;
     }
     const ratio = softGapMs > 0 && dt > 0 ? softGapMs / dt : 1;
@@ -658,7 +752,7 @@ export function attachPatternGestures(
     softCarry.dy = softPend.dy * ((k - 1) / k);
     softCarry.left = k - 1;
     softPend.dx = 0; softPend.dy = 0;
-    swipe(ex, ey, softMoveAt > -1e8 ? softMoveAt : now);
+    pushSoftDelta(ex, ey);
   };
   // A single missed sample must not send an entire trackpad gesture through the
   // much longer mouse filter. Identify a stepped stream by two successive gaps.
@@ -1224,7 +1318,7 @@ export function attachPatternGestures(
     for (let i = 0; i < parts; i++) onPan([0, 0], fingerAt([sx / parts, sy / parts]), true, true);
   };
   /** Is the picture still on its way (a swipe being played out, a zoom, a run, a move of the finger not yet made)? */
-  D.moving = () => wheeling || zooming || !!pend || !!run || !!(twin && twin.dirty) || !!gest.turn || gest.over || !!softPend.dx || !!softPend.dy || softCarry.left > 0;
+  D.moving = () => wheeling || zooming || !!pend || !!run || !!(twin && twin.dirty) || !!gest.turn || gest.over || !!softPend.dx || !!softPend.dy || softCarry.left > 0 || softPos.active;
   D.holding = () => (pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS;
   D.hasHand = () => pts.size > 0 || gest.runs > 0;
   /**
@@ -1234,23 +1328,17 @@ export function attachPatternGestures(
    * a slide is to be made into there depends on where the hand is (page.js, movePattern, of a rosette). The run two
    * fingers leave is led from where the two were, with their distance, so that it sets out as it went under them;
    * a finger that stays on longer leads its own.
-   * One finger on the glass is played out through the swipe's filter (stepWheel), a little behind the finger. The
-   * hand that leads the picture is then where the finger was when it made the part that is played now: the finger,
-   * less what is still to be played of its way. So the turns of a picture kept by a point add up to the angle the
-   * finger went round, exactly, however fast it went. A mouse that holds the picture is played out a little behind it
-   * as well (stepHardDrag), and its hand is told the same way. (Until Sat 12 Dec 2026 a mouse's was the pointer itself:
-   * a drag that set out near a rosette's centre turned it by 0.84 to 0.94 rad where the pointer went 1.01 round.)
+   * One finger or pen on the glass is played out through the screen-space smoother (stepSoftPos), a little behind the
+   * pointer, so softPos is the exact place the picture has reached under it. A mouse is played out through stepHardDrag
+   * and reported the same way.
    */
   D.hand = () => {
     const h = handNow() || handWas;
     if (!h) return null;
-    const activeSoft = h.soft && D.kind === 'E' && (!D.euclidChart || D.euclidChart === 'plane');
-    const k = activeSoft && wheeling && wheelKind === 'E' ? D.scaleE : 0;
-    const sx = activeSoft ? (softPend.dx + softCarry.dx) : 0;
-    const sy = activeSoft ? (softPend.dy + softCarry.dy) : 0;
+    if (h.soft && softPos.has && (pts.size === 1 || softPos.active)) return { x: softPos.x, y: softPos.y, r: h.r };
     const left = !h.soft && pend && pts.size === 1 && D.kind === 'E' && (!D.euclidChart || D.euclidChart === 'plane') ? D.scaleE : 0;   // (a mouse's)
     const mx = left ? (pend.to[0] - pend.from[0]) * left : 0, my = left ? (pend.to[1] - pend.from[1]) * left : 0;
-    return { x: h.x - (rem[0] + lead[0]) * k + sx - mx, y: h.y + (rem[1] + lead[1]) * k + sy + my, r: h.r };
+    return { x: h.x - mx, y: h.y + my, r: h.r };
   };
   D.isAutonomous = () => !!run && pts.size === 0 && !pend;
   /** Direction and kind of the latest trackpad wheel swipe or fling, for Play heading tracking and steering. */
@@ -1368,9 +1456,10 @@ export function attachPatternGestures(
   D.step = (now, dtOverrideMs = NaN) => {
     const hd = stepHardDrag(now, dtOverrideMs);
     stepSoftDrag(now, dtOverrideMs);
+    const sp = stepSoftPos(now, dtOverrideMs);
     const tw = stepTwin(), gs = stepGesture();
     const g = stepRun(now, dtOverrideMs), w = stepWheel(now, dtOverrideMs), z = stepZoom(now, dtOverrideMs);
-    return g || w || z || tw || gs || hd || !!pend || softCarry.left > 0 || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
+    return g || w || z || tw || gs || hd || sp || !!pend || softCarry.left > 0 || softPos.active || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
   D.stop = () => { pend = null; resetHardDrag(); last = null; run = null; twinGo = null; wheeling = false; resetWheelCadence(); clearPan(); acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); clearSwipeTrack(); if (twin) twin.dirty = false; gReset(); gest.turn = 0; gest.made = false; gest.over = false; wayEnds(); };
