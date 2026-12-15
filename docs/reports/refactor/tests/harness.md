@@ -89,6 +89,11 @@ The smallest change that keeps the names, ids, order, output and verdicts:
 | WebGL2 stand-ins | `getExtension` mocked in 20 tests, 0x8cd5 written out in 13, `checkBalanced` in 6 | test/_gl-mock.js |
 | Page helpers | 11 tools wait for `window.orbiflow` themselves; 4 define their own `waitFrames` or `rest` | the harness's `open`, `rest` and `waitFrames`, importable after the split |
 
+Since the take-out lane tools (Mon 14 Dec 2026, the tenth landing), the PNG decoders are one, in `tools/lib/png.mjs`,
+and `tools/lib/serve.mjs` serves the pages of eleven tools. The launches and the stepped clocks are still as the
+table says: each tool keeps its own launch flags, and the clocks are not copies of one another. The tenth landing's
+entry in `REQUESTS.md` gives the reasons.
+
 ## Ten findings
 
 1. Ids and baseline keys come from names and words only: a move that keeps the text keeps them.

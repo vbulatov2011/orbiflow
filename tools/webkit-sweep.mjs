@@ -13,11 +13,11 @@
 //
 // Exit 0: all draw. 1: a blank one, or an error logged. 2: no WebKit here, or a wrong call.
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openWebKit, whyNoWebKit } from './lib/webkit.mjs';
 import { pick } from './lib/devices.mjs';
+import { servePage } from './lib/serve.mjs';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
 const here = path.dirname(fileURLToPath(import.meta.url)), opt = { url: '', only: null, sigs: ['3333', '23i', '442', '22i', '532', '*432', '5.'], stills: '', device: 'ipad-chrome', settle: 1600 };
@@ -35,10 +35,8 @@ for (let i = 0; i < argv.length; i++) {
 if (whyNoWebKit()) { console.error(`no WebKit here: ${whyNoWebKit()}`); process.exit(2); }
 let server = null;
 if (!opt.url) {
-  const html = fs.readFileSync(path.join(here, '..', 'docs', 'index.html'));
-  server = http.createServer((q, r) => { r.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); r.end(html); });
-  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-  opt.url = `http://127.0.0.1:${server.address().port}/index.html`;
+  const srv = await servePage(fs.readFileSync(path.join(here, '..', 'docs', 'index.html')));
+  server = srv.server; opt.url = `${srv.origin}/index.html`;
 }
 if (opt.stills) fs.mkdirSync(opt.stills, { recursive: true });
 

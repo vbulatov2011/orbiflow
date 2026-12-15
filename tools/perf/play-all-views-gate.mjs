@@ -16,15 +16,15 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 import { classifyGpu, createGovernor } from '../../src/governor.js';
 import { resetFlags } from '../../src/flags.js';
 import { defineKnob, setKnobs, clearForcedKnobs } from '../../src/knobs.js';
 import { loadPlaywright, resolveChromeBin } from '../lib/playwright.mjs';
+import { decodePng } from '../lib/png.mjs';
+import { servePage } from '../lib/serve.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
@@ -50,20 +50,8 @@ function parseArgs(argv) {
 }
 
 async function startLocalServer(htmlFile) {
-  const html = fs.readFileSync(htmlFile, 'utf8');
-  const server = http.createServer((req, res) => {
-    const u = (req.url || '/').split('?')[0];
-    if (u === '/' || u === '/index.html') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end(html);
-      return;
-    }
-    res.writeHead(404);
-    res.end('not found');
-  });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address();
-  return { server, url: `http://127.0.0.1:${port}/index.html` };
+  const { server, origin } = await servePage(fs.readFileSync(htmlFile, 'utf8'), { at: ['/', '/index.html'] });
+  return { server, url: `${origin}/index.html` };
 }
 
 async function resolveAppFrame(page) {
@@ -101,84 +89,6 @@ async function waitFrames(frame, n = 4) {
     }),
     n
   );
-}
-
-// Pure-Node PNG decoder (8-bit RGB/RGBA, non-interlaced) so pixel checks work even across strict CSP iframes.
-function decodePng(buf) {
-  const sig = buf.subarray(0, 8);
-  const expected = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-  if (!sig.equals(expected)) throw new Error('Invalid PNG signature');
-  let pos = 8;
-  let width = 0;
-  let height = 0;
-  let bitDepth = 0;
-  let colorType = 0;
-  const idatChunks = [];
-  while (pos < buf.length) {
-    const len = buf.readUInt32BE(pos);
-    const type = buf.toString('ascii', pos + 4, pos + 8);
-    const data = buf.subarray(pos + 8, pos + 8 + len);
-    pos += 12 + len;
-    if (type === 'IHDR') {
-      width = data.readUInt32BE(0);
-      height = data.readUInt32BE(4);
-      bitDepth = data[8];
-      colorType = data[9];
-    } else if (type === 'IDAT') {
-      idatChunks.push(data);
-    } else if (type === 'IEND') {
-      break;
-    }
-  }
-  if (bitDepth !== 8 || (colorType !== 2 && colorType !== 6)) {
-    throw new Error(`Unsupported PNG format: bitDepth=${bitDepth}, colorType=${colorType}`);
-  }
-  const bpp = colorType === 6 ? 4 : 3;
-  const stride = width * bpp;
-  const raw = zlib.inflateSync(Buffer.concat(idatChunks));
-  const rgba = new Uint8Array(width * height * 4);
-  const prevRow = new Uint8Array(stride);
-  const curRow = new Uint8Array(stride);
-
-  const paeth = (a, b, c) => {
-    const p = a + b - c;
-    const pa = Math.abs(p - a);
-    const pb = Math.abs(p - b);
-    const pc = Math.abs(p - c);
-    if (pa <= pb && pa <= pc) return a;
-    if (pb <= pc) return b;
-    return c;
-  };
-
-  let inOff = 0;
-  for (let y = 0; y < height; y++) {
-    const filter = raw[inOff++];
-    for (let i = 0; i < stride; i++) {
-      const x = raw[inOff++];
-      const a = i >= bpp ? curRow[i - bpp] : 0;
-      const b = prevRow[i];
-      const c = i >= bpp ? prevRow[i - bpp] : 0;
-      let val = x;
-      if (filter === 1) val = (x + a) & 0xff;
-      else if (filter === 2) val = (x + b) & 0xff;
-      else if (filter === 3) val = (x + ((a + b) >> 1)) & 0xff;
-      else if (filter === 4) val = (x + paeth(a, b, c)) & 0xff;
-      curRow[i] = val;
-    }
-    const rowOut = y * width * 4;
-    if (bpp === 4) {
-      rgba.set(curRow, rowOut);
-    } else {
-      for (let x = 0; x < width; x++) {
-        rgba[rowOut + x * 4] = curRow[x * 3];
-        rgba[rowOut + x * 4 + 1] = curRow[x * 3 + 1];
-        rgba[rowOut + x * 4 + 2] = curRow[x * 3 + 2];
-        rgba[rowOut + x * 4 + 3] = 255;
-      }
-    }
-    prevRow.set(curRow);
-  }
-  return { width, height, rgba };
 }
 
 function imageDiffStats(bufA, bufB) {

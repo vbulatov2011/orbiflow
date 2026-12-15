@@ -16,10 +16,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import http from 'node:http';
-import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
+import { decodePng } from './lib/png.mjs';
+import { serveFolder } from './lib/serve.mjs';
 
 import { FAMOUS } from '../src/famous-data.js';
 import { CHIPS, ascii } from './jets-list.mjs';
@@ -1049,119 +1049,20 @@ export function summarizeTelemetryEpisodes(episodes = []) {
   };
 }
 
-// ---- Minimal Zero-Dep PNG RGBA Decoder (colorType 2 & 6, filter 0..4) ----
-
-function paethPredictor(a, b, c) {
-  const p = a + b - c;
-  const pa = Math.abs(p - a);
-  const pb = Math.abs(p - b);
-  const pc = Math.abs(p - c);
-  if (pa <= pb && pa <= pc) return a;
-  if (pb <= pc) return b;
-  return c;
-}
-
-export function decodePngRgba(buf) {
-  if (!Buffer.isBuffer(buf)) buf = Buffer.from(buf);
-  const sig = [137, 80, 78, 71, 13, 10, 26, 10];
-  for (let i = 0; i < 8; i++) {
-    if (buf[i] !== sig[i]) throw new Error('Not a valid PNG');
-  }
-  let pos = 8;
-  let width = 0, height = 0, bitDepth = 0, colorType = 0;
-  const idatChunks = [];
-  while (pos + 8 <= buf.length) {
-    const len = buf.readUInt32BE(pos);
-    const type = buf.toString('ascii', pos + 4, pos + 8);
-    const data = buf.subarray(pos + 8, pos + 8 + len);
-    pos += 12 + len;
-    if (type === 'IHDR') {
-      width = data.readUInt32BE(0);
-      height = data.readUInt32BE(4);
-      bitDepth = data[8];
-      colorType = data[9];
-    } else if (type === 'IDAT') {
-      idatChunks.push(data);
-    } else if (type === 'IEND') {
-      break;
-    }
-  }
-  if (bitDepth !== 8 || (colorType !== 2 && colorType !== 6)) {
-    throw new Error(`Unsupported PNG format: bitDepth=${bitDepth}, colorType=${colorType}`);
-  }
-  const bpp = colorType === 6 ? 4 : 3;
-  const raw = zlib.inflateSync(Buffer.concat(idatChunks));
-  const stride = width * bpp;
-  const recon = new Uint8Array(height * stride);
-  for (let y = 0; y < height; y++) {
-    const fType = raw[y * (stride + 1)];
-    const rowIn = y * (stride + 1) + 1;
-    const rowOut = y * stride;
-    for (let x = 0; x < stride; x++) {
-      const val = raw[rowIn + x];
-      const a = x >= bpp ? recon[rowOut + x - bpp] : 0;
-      const b = y > 0 ? recon[rowOut - stride + x] : 0;
-      const c = (x >= bpp && y > 0) ? recon[rowOut - stride + x - bpp] : 0;
-      let reconVal = val;
-      if (fType === 1) reconVal = (val + a) & 0xff;
-      else if (fType === 2) reconVal = (val + b) & 0xff;
-      else if (fType === 3) reconVal = (val + ((a + b) >> 1)) & 0xff;
-      else if (fType === 4) reconVal = (val + paethPredictor(a, b, c)) & 0xff;
-      recon[rowOut + x] = reconVal;
-    }
-  }
-  if (bpp === 4) return { width, height, rgba: recon };
-  const rgba = new Uint8Array(width * height * 4);
-  for (let i = 0, j = 0; i < recon.length; i += 3, j += 4) {
-    rgba[j] = recon[i];
-    rgba[j + 1] = recon[i + 1];
-    rgba[j + 2] = recon[i + 2];
-    rgba[j + 3] = 255;
-  }
-  return { width, height, rgba };
-}
-
 // ---- Static Server for --live ----
 
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-};
-
-function startStaticServer(htmlFile) {
+async function startStaticServer(htmlFile) {
   const absHtml = path.resolve(htmlFile);
-  const rootDir = path.dirname(absHtml);
   const baseName = path.basename(absHtml);
-  const server = http.createServer((req, res) => {
-    const reqPath = (req.url || '/').split('?')[0];
-    if (reqPath.startsWith('/favicon')) { res.writeHead(204); res.end(); return; }
-    const rel = reqPath === '/' ? baseName : reqPath.replace(/^\/+/, '');
-    const full = path.resolve(rootDir, rel);
-    if (!full.startsWith(rootDir)) { res.writeHead(403); res.end('Forbidden'); return; }
-    fs.readFile(full, (err, data) => {
-      if (err) { res.writeHead(404); res.end('Not found'); return; }
-      const ext = path.extname(full);
-      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': 'no-store' });
-      res.end(data);
-    });
-  });
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address();
-      resolve({ server, url: `http://127.0.0.1:${port}/${baseName}` });
-    });
-  });
+  const { server, origin } = await serveFolder(path.dirname(absHtml), { index: baseName, headers: { 'Cache-Control': 'no-store' }, favicons: true });
+  return { server, url: `${origin}/${baseName}` };
 }
 
 // ---- Live Browser Suite (--live) ----
 
 async function capturePaneRgba(locator, savePath = null) {
   const buf = await locator.screenshot({ animations: 'allow', ...(savePath ? { path: savePath } : {}) });
-  return decodePngRgba(buf);
+  return decodePng(buf);
 }
 
 async function captureCdpBoxRgba(cdp, box, dpr, savePath = null) {
@@ -1171,7 +1072,7 @@ async function captureCdpBoxRgba(cdp, box, dpr, savePath = null) {
   });
   const buf = Buffer.from(res.data, 'base64');
   if (savePath) fs.writeFileSync(savePath, buf);
-  return decodePngRgba(buf);
+  return decodePng(buf);
 }
 
 async function openView(page, baseUrl, hash, waitMs = 900) {

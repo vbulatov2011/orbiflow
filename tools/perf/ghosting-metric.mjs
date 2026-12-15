@@ -22,11 +22,11 @@
 //   node tools/perf/ghosting-metric.mjs [--html docs/index.html] [--scenario all|<comma-list>] [--json]
 
 import fs from 'node:fs';
-import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from '../lib/playwright.mjs';
+import { servePage } from '../lib/serve.mjs';
 
 // ---- Pure Perceptual Ghosting Math (exported for unit tests) ----
 
@@ -731,13 +731,8 @@ async function main() {
     process.exit(1);
   }
 
-  const htmlBuf = fs.readFileSync(htmlPath);
-  const srv = http.createServer((req, res) => {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(htmlBuf);
-  });
-  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const baseUrl = `http://127.0.0.1:${srv.address().port}/`;
+  const { server: srv, origin } = await servePage(fs.readFileSync(htmlPath), { headers: { 'Cache-Control': 'no-store' } });
+  const baseUrl = `${origin}/`;
 
   const { chromium } = await loadPlaywright();
   const chromeBin = resolveChromeBin();

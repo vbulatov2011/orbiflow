@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
 
-import { encodeGreyPng } from '../tools/lib/png.mjs';
+import { decodePng, encodeGreyPng } from '../tools/lib/png.mjs';
 import {
   blockMatch, exposureFit, eyeWeights, fineAlong, flickerError, flickerWeights, gainAt, gaussian, lightness, lightnessError,
   lumaPlane, perceptOf, planeFromLinear, planeWindow, shiftImage, smear, srgbEncode, toSrgbBytes,
@@ -21,7 +21,6 @@ import {
   FRAME_MS, IDEALS, SLOTS_A_FRAME, TIMELINE, VIEWS, analyzeSequences, checkReference, clockInit, exposureFingerprint,
   fadingTaps, idealTaps, makeLedger, parseArgs, poseShift, reportLines, SLIDES, slidingScores, syncPasses,
 } from '../tools/perf/motion-naturalness.mjs';
-import { decodePng } from '../tools/perf/stepped-cost.mjs';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Sequences whose answers are known

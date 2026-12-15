@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { releaseKeep, penThrowFrom, stampOf, REST_SLACK, REST_RAMP, SLOW_SLACK, STEP_MAX, PEN_LIFT, PEN_SPAN } from '../src/release.js';
+import { releaseKeep, penThrowFrom, flingVelocity, stampOf, REST_SLACK, REST_RAMP, SLOW_SLACK, STEP_MAX, PEN_LIFT, PEN_SPAN } from '../src/release.js';
 
 // His note of Sun 6 Dec 2026, 13:03, of a drag let go on 22∞: "When I drag and release, there is a little jerk, so
 // it basically stops and then starts going again. So this jerk is kind of noticeable, so I need to get rid of it".
@@ -176,6 +176,44 @@ test('too few places for a parabola: the rule of standing alone; no place to tak
   // (places told by `t` where they have no `s`)
   const byT = hand(() => 0.5).map((q) => ({ x: q.x, y: q.y, t: q.s }));
   assert.equal(releaseKeep(byT, from90(hand(() => 0.5)), 5000 + 400).keep, 0);
+});
+
+// The speed a run sets out with was worked out twice, by the 3D views (turn.js) and by the Pattern
+// (pattern-gestures.js), the same rule but for the Pattern's whip and its frieze: one function since Mon 14 Dec 2026,
+// each caller passing its own options.
+test('flingVelocity, the speed a hand lets go with: the window, a whip\'s tail, lockY, the least and the most, a pencil heard of late', () => {
+  // (a steady stroke, 20 px right and 10 down every 16 ms: the mean over the window, all of it kept)
+  const steady = Array.from({ length: 6 }, (_, i) => ({ x: 100 + 20 * i, y: 50 + 10 * i, s: 1000 + 16 * i }));
+  const v = flingVelocity(steady, 1080);
+  assert.deepEqual(v, { vx: 1.25, vy: 0.625, speed: Math.hypot(1.25, 0.625), first: steady[0], end: steady[5], dt: 80, keep: 1 });
+  assert.ok(v.first === steady[0] && v.end === steady[5], 'the places themselves, for the caller');
+  assert.deepEqual(flingVelocity(steady, 1080, { tailPeak: true }), v, 'no whip at its end: the tail changes nothing');
+  const flat = flingVelocity(steady, 1080, { lockY: true });
+  assert.ok(flat.vx === 1.25 && flat.vy === 0 && flat.speed === 1.25, 'lockY: nothing down the screen');
+  assert.equal(flingVelocity(steady, 1080, { min: 1.4 }), null, 'slower than the least');
+  const most = flingVelocity(steady, 1080, { max: 1 });
+  assert.ok(most.speed === 1 && Math.abs(Math.hypot(most.vx, most.vy) - 1) < 1e-12 && Math.abs(most.vx / most.vy - 2) < 1e-12, 'the most, the same way');
+  // (an accelerating whip, 4 px a frame and then 96: the window's mean, or with tailPeak its last 35 ms; the places
+  // and the time it names are the window's all the same)
+  const whip = [200, 204, 208, 212, 216, 312, 408].map((x, i) => ({ x, y: 300 + (i > 4 ? 3 * (i - 4) : 0), s: 1000 + 16 * i }));
+  const slow = flingVelocity(whip, 1096), fast = flingVelocity(whip, 1096, { tailPeak: true });
+  assert.ok(slow.vx === 204 / 80 && slow.vy === 6 / 80, `the window's mean (${slow.vx}, ${slow.vy})`);
+  assert.ok(fast.vx === 6 && fast.vy === 6 / 32 && fast.first === whip[1] && fast.dt === 80, `the tail's speed (${fast.vx}, ${fast.vy})`);
+  const fastFlat = flingVelocity(whip, 1096, { tailPeak: true, lockY: true });
+  assert.ok(fastFlat.vx === 6 && fastFlat.vy === 0, 'lockY in the tail too');
+  // (a tail as fast that goes across the way of the window is no whip)
+  const turned = [[200, 300], [248, 300], [296, 300], [344, 300], [392, 300], [392, 396], [392, 492]].map(([x, y], i) => ({ x, y, s: 1000 + 16 * i }));
+  assert.equal(flingVelocity(turned, 1096).keep, 1);
+  assert.deepEqual(flingVelocity(turned, 1096, { tailPeak: true }), flingVelocity(turned, 1096));
+  // (a pencil heard of 60 ms late: a finger's rule keeps nothing of it; a pencil's runs on at its last 35 ms)
+  const tr = hand(() => 0.8, { hz: 240, ms: 90 });
+  assert.equal(flingVelocity(tr, 5060, { min: 0.08 }), null);
+  const pen = flingVelocity(tr, 5060, { isPen: true, min: 0.08 });
+  assert.ok(pen.keep === 1 && pen.first === tr[penThrowFrom(tr, from90(tr), 5060, 0.08)] && Math.abs(pen.speed - 0.8) < 1e-9, `the pencil's throw (${pen.speed})`);
+  // (too few places, or too close in time)
+  assert.equal(flingVelocity(null), null);
+  assert.equal(flingVelocity([{ x: 0, y: 0, s: 1 }]), null);
+  assert.equal(flingVelocity([{ x: 0, y: 0, s: 1000 }, { x: 30, y: 0, s: 1003 }]), null);
 });
 
 test('an event\'s own time is taken where it tells one', () => {

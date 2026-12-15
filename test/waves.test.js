@@ -18,6 +18,7 @@ import { JET_INKS, JET_ENGINE } from '../src/jets.js';
 import { fullAddress, lookOf } from '../src/page-address.js';
 import { build } from '../src/figure.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
+import { createWavesGL } from '../src/waves-gl.js';
 import { resetFlags, setFlags } from '../src/flags.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -599,6 +600,41 @@ function ripplesInTheLoop() {
   }
 }
 
+/**
+ * The blur shaders the Ripples' renderer hands to WebGL, by geometry (`{ H, E, S }`), as the card is given them. The
+ * renderer is made on a stand-in context that writes down every source; it offers no parallel compile, so nothing is
+ * staged and prewarm(kind) builds that geometry's programs there and then, its blur among them.
+ */
+function builtBlurShaders() {
+  const sources = [], names = new Map(), known = {
+    getExtension: () => null, shaderSource: (sh, src) => { sources.push(String(src)); },
+    getProgramParameter: (p, what) => (what === gl.ACTIVE_UNIFORMS ? 0 : true),
+  };
+  const gl = new Proxy(known, {
+    get(t, k) {
+      if (k in t || typeof k !== 'string') return t[k];
+      if (/^[A-Z][A-Z0-9_]*$/.test(k)) { if (!names.has(k)) names.set(k, 0x4000 + names.size); return names.get(k); }
+      return k.startsWith('create') ? () => ({}) : () => {};
+    },
+  });
+  const before = globalThis.document;
+  globalThis.document = { createElement: () => ({ style: {}, setAttribute() {}, addEventListener() {}, getContext: (kind) => (kind === 'webgl2' ? gl : null) }) };
+  try {
+    const w = createWavesGL({ parentElement: { insertBefore() {} } }), out = {};
+    assert.ok(w.setVisible(true), 'the renderer takes the stand-in context');
+    for (const kind of ['H', 'E', 'S']) {
+      const from = sources.length;
+      assert.ok(w.prewarm(kind), `${kind}: prewarmed`);
+      const blur = sources.slice(from).filter((s) => s.includes('uniform sampler2D uShutTex;'));
+      assert.equal(blur.length, 1, `${kind}: one blur shader`);
+      out[kind] = blur[0];
+    }
+    return out;
+  } finally {
+    if (before === undefined) delete globalThis.document; else globalThis.document = before;
+  }
+}
+
 test('the page lists Ripples, the fluid\'s loop runs it as a programme with a renderer of its own, and an address names it', () => {
   const js = read('src/page.js') + '\n' + read('src/page-ui-input.js'), html = read('src/page.template.html'), css = read('src/page.css'), gl = read('src/waves-gl.js');
   assert.ok(js.includes("'fluid', 'jets', 'waves', 'clocks', 'draw'];"), 'a print of the page');
@@ -635,8 +671,11 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
   assert.doesNotMatch(fullAddress({ ...base, waveInks: 'own', print: { kind: 'jets', theta: [0, 0, 0, 0] } }), /inks=/, 'said under the Ripples alone');
 
   // Blur shaders must mask by base.a, preserve alpha, and compute UHP with uhp.y (not uUhp.y)
-  assert.equal((gl.match(/if \(base\.a <= 0\.002\) discard;/g) || []).length, 3, 'all 3 blur shaders discard transparent background pixels');
-  assert.equal((gl.match(/o = vec4\(acc \* base\.a, base\.a\);/g) || []).length, 3, 'all 3 blur shaders preserve disc/globe alpha');
+  // (the three are built from one skeleton: so it is the built shaders that are read, each as the card is given it)
+  for (const [kind, blur] of Object.entries(builtBlurShaders())) {
+    assert.equal((blur.match(/if \(base\.a <= 0\.002\) discard;/g) || []).length, 1, `all 3 blur shaders discard transparent background pixels (${kind})`);
+    assert.equal((blur.match(/o = vec4\(acc \* base\.a, base\.a\);/g) || []).length, 1, `all 3 blur shaders preserve disc/globe alpha (${kind})`);
+  }
   assert.doesNotMatch(gl, /2\.0 \* uUhp\.y/, 'UHP blur shader uses uhp.y instead of uUhp.y');
   assert.ok(gl.includes('shutTmpFbo') && gl.includes('linToSrgb(accLin / wSum)'), 'waves-gl uses 2-pass linear-light tent shutter blur');
   assert.ok(WAVE_TUNE.level.S <= 0.11, `spherical ripple wavelength is fine (${WAVE_TUNE.level.S})`);

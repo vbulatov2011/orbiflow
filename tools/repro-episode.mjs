@@ -5,12 +5,12 @@
 //   node tools/repro-episode.mjs <episodeId> [--api https://fn-telemetry.mathornament.workers.dev] [--url <pageUrl>] [--live] [--headed] [--runs 1] [--max-duration <ms>] [--fixture <path>] [--save-fixture <path>] [--json]
 
 import fs from 'node:fs';
-import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 import { formatHostLoad, startHostLoad } from './lib/host-load.mjs';
 import { sanitizeLoadContext } from '../collector/src/load-context.js';
+import { serveFolder } from './lib/serve.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const docsDir = path.join(here, '..', 'docs');
@@ -77,38 +77,6 @@ export function parseArgs(argv) {
     }
   }
   return out;
-}
-
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-};
-
-function startStaticServer(rootDir) {
-  const server = http.createServer((req, res) => {
-    const reqPath = (req.url || '/').split('?')[0];
-    const rel = reqPath === '/' ? 'index.html' : reqPath.replace(/^\/+/, '');
-    const full = path.resolve(rootDir, rel);
-    if (!full.startsWith(path.resolve(rootDir))) {
-      res.writeHead(403); res.end('Forbidden'); return;
-    }
-    fs.readFile(full, (err, data) => {
-      if (err) { res.writeHead(404); res.end('Not found'); return; }
-      const ext = path.extname(full);
-      res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' });
-      res.end(data);
-    });
-  });
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address();
-      resolve({ server, baseUrl: `http://127.0.0.1:${port}` });
-    });
-  });
 }
 
 export function buildTargetUrl(baseUrl, ep, episodeId, api, { reproAuto = true } = {}) {
@@ -271,8 +239,8 @@ async function main() {
         console.error(`Local bundle missing: ${path.join(docsDir, targetHtml)}. Pass --live or --url, or run npm run build first.`);
         process.exit(1);
       }
-      srv = await startStaticServer(docsDir);
-      pageBaseUrl = `${srv.baseUrl}/${targetHtml}`;
+      srv = await serveFolder(docsDir);
+      pageBaseUrl = `${srv.origin}/${targetHtml}`;
     }
   }
 

@@ -2,7 +2,7 @@
 // extracted from disc.js. Attaches all input handlers and motion stepping methods directly onto the disc object `D`.
 
 import { dist } from './hyp.js';
-import { releaseKeep, stampOf } from './release.js';
+import { flingVelocity, stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { createWheelRoute, wheelIsPinch, ctrlHeld, wheelModHeld } from './wheel-route.js';
 
@@ -429,36 +429,13 @@ export function attachPatternGestures(
    * All the times here are the events' own (`s`), not the times the page came to hear of them.
    */
   const fling = (direct = false, up = NaN, carry = null) => {
-    if (calm || trail.length < 2) return false;
-    const end = trail[trail.length - 1];
-    let from = trail.length - 1;
-    for (let i = trail.length - 2; i >= 0 && end.s - trail[i].s <= 90; i--) from = i;
-    if (from === trail.length - 1) from = trail.length - 2;                 // (moves that come far apart, as where a frame takes long: the one before the last)
-    const first = trail[from], dt = end.s - first.s;
-    if (dt < 4) return false;
-    // (the share of its mean speed the run sets out with: none where the hand had slowed to a stop, or had stood)
-    const rel = releaseKeep(trail, from, up);
-    const keep = rel.keep;
-    let vx = (keep * (end.x - first.x)) / dt, vy = D.lockY ? 0 : (keep * (end.y - first.y)) / dt;
-    let s = Math.hypot(vx, vy);
-    // Preserve peak release speed on accelerating fast flicks so a slower approach in the 90 ms window
-    // does not dilute a rapid end-of-stroke whip.
-    if (keep >= 0.85 && trail.length - from >= 3) {
-      let tailFrom = trail.length - 1;
-      for (let i = trail.length - 2; i >= from && end.s - trail[i].s <= 35; i--) tailFrom = i;
-      if (trail.length - 1 - tailFrom >= 2) {
-        const tailFirst = trail[tailFrom], tailDt = end.s - tailFirst.s;
-        if (tailDt >= 12) {
-          const tvx = (keep * (end.x - tailFirst.x)) / tailDt;
-          const tvy = D.lockY ? 0 : (keep * (end.y - tailFirst.y)) / tailDt;
-          const ts = Math.hypot(tvx, tvy);
-          if (ts > 1.25 * s && ts >= 1.0 && (tvx * vx + tvy * vy) > 0.85 * s * ts) {
-            vx = tvx; vy = tvy; s = ts;
-          }
-        }
-      }
-    }
-    if (s < RUN_MIN) return false;
+    if (calm) return false;
+    // (the speed it sets out with, by the 3D views' rule, with the peak of an accelerating whip so that a slower approach
+    // does not dilute it: release.js. Its most is set below, after the chart's gain)
+    const fv = flingVelocity(trail, up, { min: RUN_MIN, lockY: D.lockY, tailPeak: true });
+    if (!fv) return false;
+    const { first, end, dt } = fv;
+    let { vx, vy } = fv, s = fv.speed;
     if (direct && D.kind === 'H' && first.p && end.p) {
       const G = geom();
       const dScr = Math.hypot(end.x - first.x, end.y - first.y) / G.originScale;
