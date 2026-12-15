@@ -15,37 +15,38 @@
 //                           for a check that must see the page's own post (tools/telemetry-hosts.mjs);
 // and nothing else: no tool needs a driven browser to write a real episode.
 // Chromium is launched with --host-resolver-rules mapping the collector's names to ~NOTFOUND, each also with its final
-// dot (another string to the rules, the same name to the network), first among the rules: that holds for a beacon sent as
-// the page closes, for a worker and for a service worker, where a route can miss. It adds no route ('answered' does: a
-// route answers before any name is looked up), because a route turns on Playwright's interception of every request and
-// turns the cache off. WebKit and Firefox take a route on every context instead. What would get around the rule is
-// refused: a browser launched elsewhere (connect, connectOverCDP, a Selenium hub that SELENIUM_REMOTE_URL names), and
-// Playwright's _android and _electron; a server a launch opens (launchServer) and a debugging port (--remote-debugging-port
-// or -address): a client of a tool's own there makes contexts the door never hands out; a proxy, at launch, in a context,
-// in a context the debugging protocol makes, or the one Playwright puts before a context for its client certificates
-// (each looks the name up itself); --host-rules; an extension (it can set a proxy, and its settings stand above every
-// switch); an EXCLUDE among a launch's own rules (it undoes the MAP); each switch in either spelling Chromium takes, two
-// dashes or one (-proxy-server is --proxy-server to it); Playwright's ignoreDefaultArgs where it would take the door's
-// arguments off (refuseIgnoredArgs); and in a session of the debugging protocol the door hands out, a command sent
-// inside another and the protocol handed to a page, each a way past its check of every command (guardSession). A kept
-// profile is launched with --no-proxy-server, which stands above the proxy its own preferences may name. A tool's own
-// routes on what the door hands out are held (holdRoutes): given a request to the collector, a handler may read it,
-// answer it, refuse it or hand it on to the route before, and its continue() is the launch's way, since in WebKit and
-// Firefox a route added after the guard's runs before it; its fetch() is refused, since Playwright makes it from Node,
-// past every rule of the browser, and for that reason a context's request API, which its pages share, refuses an address
-// of the collector (holdRequest). A browser's browserType() is the guarded type. What the door judges (a launch's or a
-// context's options, an argument, a command and its parameters, an address) it reads once, as Playwright reads it, and
-// hands Playwright what it read (optionsOnce, paramsOnce): a getter or a String that answers otherwise the second time
-// is not asked twice.
+// dot (another string to the rules, the same name to the network), first among the rules: that holds for a beacon sent
+// as the page closes, for a worker and for a service worker, where a route can miss. It adds no route ('answered' does:
+// a route answers before any name is looked up), because a route turns on Playwright's interception of every request
+// and turns the cache off. WebKit and Firefox take a route on every context instead. What would get around the rule is
+// refused: a browser launched elsewhere (connect, connectOverCDP, a Selenium hub that SELENIUM_REMOTE_URL or
+// Playwright's test hook names), Playwright's _android and _electron, and any option of its test hooks (__testHook…); a
+// server a launch opens (launchServer) and a debugging port (--remote-debugging-port or -address): a client of a tool's
+// own there makes contexts the door never hands out; a proxy, at launch, in a context, in a context the debugging
+// protocol makes, or the one Playwright puts before a context for its client certificates (each looks the name up
+// itself); --host-rules; an extension (it can set a proxy, and its settings stand above every switch); an EXCLUDE among
+// a launch's own rules (it undoes the MAP); each switch in either spelling Chromium takes, two dashes or one
+// (-proxy-server is --proxy-server to it); Playwright's ignoreDefaultArgs where it would take the door's arguments off
+// (refuseIgnoredArgs); and in a session of the debugging protocol the door hands out, a command sent inside another and
+// the protocol handed to a page, each a way past its check of every command (guardSession). A kept profile is launched
+// with --no-proxy-server, which stands above the proxy its own preferences may name. A tool's own routes on what the
+// door hands out are held (holdRoutes): given a request to the collector, a handler may read it, answer it, refuse it
+// or hand it on to the route before, and its continue() is the launch's way, since in WebKit and Firefox a route added
+// after the guard's runs before it; its fetch() is refused, since Playwright makes it from Node, past every rule of the
+// browser, and for that reason a context's request API, which its pages share, refuses an address of the collector
+// (holdRequest). A browser's browserType() is the guarded type. What the door judges (a launch's or a context's
+// options, an argument, a command and its parameters, an address) it reads once, as Playwright reads it, and hands
+// Playwright what it read (optionsOnce, paramsOnce): a getter or a String that answers otherwise the second time is not
+// asked twice.
 // Not held here: what a tool sends from Node by its own means (Node's fetch, Playwright's own request.newContext(), as
 // curl would), a request a route was given among them: a reader's or a writer's, not what Playwright sends for what the
-// door hands out; a redirect that Playwright follows from Node to the collector, from an address a tool chose (deliberate
-// only); a proxy the Mac itself is set to use, which a fresh profile follows: the mini has none, and
-// the M5's own script sends only names of a private network through one (read Sun 13 Dec 2026, `scutil --proxy`); on
-// Linux (the lab box), a proxy in the environment (http_proxy, https_proxy, all_proxy, auto_proxy, given in a launch's
-// env or the machine's own), which Chromium there takes and a Mac's does not (a launch's env tried on the mini, Mon 14
-// Dec 2026; the lab box's own environment not read); and Playwright's own objects reached past the door's wrappers, by
-// an object's prototype (Object.getPrototypeOf(browser).newContext took a proxy, the second review's F) or a private
+// door hands out; a redirect that Playwright follows from Node to the collector, from an address a tool chose
+// (deliberate only); a proxy the Mac itself is set to use, which a fresh profile follows: the mini has none, and the
+// M5's own script sends only names of a private network through one (read Sun 13 Dec 2026, `scutil --proxy`); on Linux
+// (the lab box), a proxy in the environment (http_proxy, https_proxy, all_proxy, auto_proxy, given in a launch's env or
+// the machine's own), which Chromium there takes and a Mac's does not (a launch's env tried on the mini, Mon 14 Dec
+// 2026; the lab box's own environment not read); and Playwright's own objects reached past the door's wrappers, by an
+// object's prototype (Object.getPrototypeOf(browser).newContext took a proxy, the second review's F) or a private
 // member (request._playwright is Playwright's own module): deliberate only, and the sweep does not see them.
 // test/collector-guard.test.js holds this: every file that launches a browser or drives a device comes through here, or
 // is named there with its reason.
@@ -206,7 +207,16 @@ function refuseIgnoredArgs(ignore, where) {
   const bad = ignore.find((a) => KEPT_ARGS.test(String(a)));
   if (bad) throw new Error(`${where}: ignoreDefaultArgs naming ${String(bad).split('=')[0]} takes off what keeps the collector's name from the browser (tools/lib/playwright.mjs)`);
 }
+// (Playwright's test hooks, options whose names begin __testHook, pass its checks when PWTEST_UNDER_TEST was set as it
+// loaded, and act past the door: __testHookSeleniumRemoteURL asked a Selenium hub for a browser launched elsewhere, past
+// the door's refusal of SELENIUM_REMOTE_URL, and with the hub's capabilities replaced a guarded launch's post reached a
+// stand-in, the third review's note, Tue 15 Dec 2026; __testHookLookup chooses where Node's request goes. No tool needs one.)
+function refuseTestHooks(opts, where) {
+  const hook = opts && typeof opts === 'object' ? Object.keys(opts).find((k) => k.startsWith('__testHook')) : undefined;
+  if (hook) throw new Error(`${where}: ${hook} is one of Playwright's test hooks, which act past the guard (tools/lib/playwright.mjs)`);
+}
 function refuseAroundTheRules(opts, where) {
+  refuseTestHooks(opts, where);
   if (opts && opts.proxy) throw new Error(`${where}: a proxy looks the collector's name up itself, past the guard (tools/lib/playwright.mjs)`);
   // (for client certificates Playwright puts a proxy of its own, in Node, before the context: it looks every name up
   // itself, and one took a guarded browser's post to the collector's name, Tue 15 Dec 2026)
@@ -296,6 +306,7 @@ function holdOverrides(route, how, hosts, base) {
     const given = route[name].bind(route);
     route[name] = async (options, ...more) => {
       const o = { ...(options ?? {}) };
+      refuseTestHooks(o, `route.${name}()`);
       const { at, collector } = addressOf(o.url, base, hosts);
       if (collector) return toCollector();
       return given(at === undefined ? o : { ...o, url: at }, ...more);
@@ -337,6 +348,7 @@ function holdRequest(request, base, hosts) {
   const fetch = request.fetch.bind(request);
   request.fetch = async (urlOrRequest, options, ...more) => {
     const o = { ...(options ?? {}) };
+    refuseTestHooks(o, 'request.fetch()');
     const given = o.url !== undefined ? o.url : (typeof urlOrRequest === 'string' || urlOrRequest instanceof String ? urlOrRequest : urlOrRequest?.url?.());
     const { at, collector } = addressOf(given, base, hosts);
     if (collector) throw new Error('request.fetch(): Playwright would send it to the collector from Node, past the guard (tools/lib/playwright.mjs)');

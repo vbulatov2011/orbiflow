@@ -682,6 +682,18 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     } finally {
       if (hubWas === undefined) delete process.env.SELENIUM_REMOTE_URL; else process.env.SELENIUM_REMOTE_URL = hubWas;
     }
+    // Playwright's test hooks (options named __testHook…), which pass its checks when PWTEST_UNDER_TEST was set as it
+    // loaded (the third review's note, Tue 15 Dec 2026: __testHookSeleniumRemoteURL asked a Selenium hub for a browser
+    // past the refusal of SELENIUM_REMOTE_URL, and a guarded launch's post reached a stand-in), wherever options are judged
+    const hooked = stand.seen.launches.length;
+    for (const [where, f] of Object.entries({ 'a launch': () => pw.chromium.launch({ __testHookSeleniumRemoteURL: 'http://127.0.0.1:1/' }), 'a kept profile': () => pw.chromium.launchPersistentContext('/kept', { __testHookBeforeCreateBrowser: () => {} }), 'a WebKit launch': () => pw.webkit.launch({ __testHookGracefullyClose: () => {} }) })) {
+      await assert.rejects(async () => f(), /test hooks/, `${where}: a test hook`);
+    }
+    assert.equal(stand.seen.launches.length, hooked, 'and no launch with a test hook reached Playwright');
+    const hookless = await pw.chromium.launch({});
+    await assert.rejects(hookless.newContext({ __testHookBeforeSetStorageState: () => {} }), /test hooks/, 'a context with a test hook');
+    await assert.rejects(hookless.newPage({ __testHookBeforeSetStorageState: () => {} }), /test hooks/, 'a page with a test hook');
+    await assert.rejects((await hookless.newContext()).request.fetch('http://127.0.0.1:8771/', { __testHookLookup: () => {} }), /test hooks/, 'a request with a test hook');
     assert.equal((await (await pw.chromium.launch({})).newContext({ clientCertificates: [] })).routes.length, 0, 'an empty list of client certificates puts no proxy, and is let through');
     // each switch that takes a name past the rule, in either spelling Chromium takes, at every kind of launch (the second
     // look's N1, Sun 13 Dec 2026: -proxy-server=… with one dash took a guarded browser's post to a proxy); an extension
@@ -815,6 +827,7 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
         await assert.rejects(given.fetch({ url: AT }), /from Node/, `${what}: another request's fetch() to the collector is refused`);
         await given.continue({ url: 'HTTPS://FN-TELEMETRY.mathornament.workers.dev./api/ingest' });
         assert.deepEqual(other.did, [way], `${what}: and its continue() to the collector is the launch's way`);
+        await assert.rejects(given.fetch({ url: `${ELSE}?h`, __testHookLookup: () => {} }), /test hooks/, `${what}: another request's fetch() with a test hook`);
         await given.fetch({ url: `${ELSE}?b` }); await given.continue({ url: `${ELSE}?c` }); await given.continue();
         assert.deepEqual(other.did.slice(1), [['fetch', `${ELSE}?b`], ['continue', `${ELSE}?c`], ['continue', undefined]], `${what}: to any other address each goes as given`);
         await target.unroute('**/*', mine);
