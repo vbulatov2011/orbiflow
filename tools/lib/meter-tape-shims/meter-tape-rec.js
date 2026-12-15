@@ -46,6 +46,13 @@ const REF_ID = new WeakMap(), REF_PROXY = new WeakMap(), PROXY_REAL = new WeakMa
 const FN_ID = new WeakMap(), FN_WRAP = new WeakMap(), WRAP_FN = new WeakMap();
 const DOOR_NAME = new WeakMap(), DOOR_REAL = new WeakMap(), REAL_DOOR = new WeakMap();
 const PROMISE_ID = new WeakMap();
+/**
+ * Values of the outside's that the inside is given in another's place where it reads them off an outside object: the
+ * page's timers, read off `window` (src/load-context.js's `win.setTimeout`, since 0032d7e2), are the logger's own, which
+ * number the inside's timers 1, 2, 3 (meter-tape-env.js): the page's numbers are the machine's.
+ */
+const IN_PLACE = new WeakMap();
+export const inPlaceOf = (real, given) => { IN_PLACE.set(real, given); };
 
 /**
  * Whether the inside's Math asked now is the inside's: an entry of the inside's is open, or no door is made yet (the
@@ -198,7 +205,8 @@ function refOf(real, kind, as, name) {
     get(t, p) {
       const raw = Reflect.get(t, p);
       if (!recording()) return raw;
-      return step('get', { p: keyOf(p) }, (e) => { const v = intoInside(raw, `${TAPE.names[id].as}.${keyOf(p)}`); e.r = kept(v); return fixed(t, p) ? raw : v; });
+      const given = typeof raw === 'function' && IN_PLACE.has(raw) ? IN_PLACE.get(raw) : raw;
+      return step('get', { p: keyOf(p) }, (e) => { const v = intoInside(given, `${TAPE.names[id].as}.${keyOf(p)}`); e.r = kept(v); return fixed(t, p) ? raw : v; });
     },
     set(t, p, x) {
       if (!recording()) return Reflect.set(t, p, x);

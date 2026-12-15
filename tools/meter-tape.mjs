@@ -88,22 +88,23 @@
 // motion's first step among them.
 //
 // What the tape owns, besides golden frames' own (the stepped clock, the card, the workers, the browser's frame), each
-// because two recordings of one build parted there (tools/lib/meter-tape.mjs, tapePage; meter-tape-env.js): the
-// build's stamp (every build of a commit is named `meter-tape` and stamped at one time); the page's address (a fixed
-// origin, served by a route: no port is in an episode); the browser's high-entropy hints of itself (answered at once,
-// with what it gave beforehand); its chance (Math.random and crypto's random values and ids, one seeded sequence: the
-// logger names its device, its visit and each episode by them); its long tasks (an observer of long tasks alone is told
-// of none: on the stepped clock a long task is the machine's); the logger's ResizeObserver, and the page's resize of its
-// window (neither tells of a resize: the browser tells of a first size, and of a phone's viewport settling, at no fixed
-// place among the page's first tasks, and a phone's in some runs not at all; in a cell the window keeps its size); the
-// logger's timers' numbers (its own, 1, 2, 3: the page's count of timers and frames before them is the machine's); and
-// the inside's transcendental math, which is the engine's (Math.sin, Math.exp, Math.log10 of Chrome and of Node part in
-// the last bit: the browser's answer is kept where Node's is not the same). A cell whose worker was late (golden
-// frames' own `late`) is played again. The wall clock (Date.now) is the stepped clock's day and the page's clock in
-// WHOLE milliseconds, as a browser gives it (the head says `wall: 'ms'`, and the replay keeps it so): an episode's field
-// taken from the page's clock where it was the wall clock's is then seen. The head names the machine and its graphics
-// card (`machine`: no host name). No browser of this tool reaches the telemetry collector: they are launched through
-// tools/lib/playwright.mjs with the collector refused, and the page is on 127.0.0.1.
+// because two recordings of one build parted there (tools/lib/meter-tape.mjs, tapePage; meter-tape-env.js): the build's
+// stamp (every build of a commit is named `meter-tape` and stamped at one time); the page's address (a fixed origin,
+// served by a route: no port is in an episode); the browser's high-entropy hints of itself (answered at once, with what
+// it gave beforehand); its chance (Math.random and crypto's random values and ids, one seeded sequence: the logger
+// names its device, its visit and each episode by them); its long tasks (an observer of long tasks alone is told of
+// none: on the stepped clock a long task is the machine's); the CPU's pressure (an observer of it is told of none, and
+// never begun: the machine's, which the logger reads since 0032d7e2); the logger's ResizeObserver, and the page's
+// resize of its window (neither tells of a resize: the browser tells of a first size, and of a phone's viewport
+// settling, at no fixed place among the page's first tasks, and a phone's in some runs not at all; in a cell the window
+// keeps its size); the logger's timers' numbers (its own, 1, 2, 3: the page's count of timers and frames before them is
+// the machine's); and the inside's transcendental math, which is the engine's (Math.sin, Math.exp, Math.log10 of Chrome
+// and of Node part in the last bit: the browser's answer is kept where Node's is not the same). A cell whose worker was
+// late (golden frames' own `late`) is played again. The wall clock (Date.now) is the stepped clock's day and the page's
+// clock in WHOLE milliseconds, as a browser gives it (the head says `wall: 'ms'`, and the replay keeps it so): an
+// episode's field taken from the page's clock where it was the wall clock's is then seen. The head names the machine
+// and its graphics card (`machine`: no host name). No browser of this tool reaches the telemetry collector: they are
+// launched through tools/lib/playwright.mjs with the collector refused, and the page is on 127.0.0.1.
 //
 // THE TAPES OF RECORD of a commit (spec-meters.md, lane T, item 4): golden frames' sample in each of the five classes,
 // with the plants, each cell recorded twice (the two must be one file), in a folder the integrator names

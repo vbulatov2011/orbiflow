@@ -4,7 +4,7 @@
 // recorded copy each of them begins with one more line, `import { navigator, … } from './meter-tape-env.js'`, and
 // nothing else of them is changed: each global is then this module's, the page's own behind a proxy that writes on the
 // tape what the inside reads of it and asks of it (meter-tape-rec.js, named). The replay gives the same names from the tape.
-import { TAPE, named } from './meter-tape-rec.js';
+import { TAPE, named, inPlaceOf } from './meter-tape-rec.js';
 
 /** The globals given, in the order of the line the copy's files begin with (tools/lib/meter-tape.mjs, ENV_NAMES). */
 export const ENV_NAMES = ['navigator', 'location', 'document', 'window', 'screen', 'localStorage', 'sessionStorage', 'crypto',
@@ -38,7 +38,9 @@ export const crypto = pick('crypto');
  * The page's timers, with numbers of the logger's own: the page's number for a timer is one more than the last thing it
  * gave a number to (a frame asked for, a timer of the page's own), and where that falls is the machine's as well (two
  * recordings of a slider's cell parted at a timer numbered 150 and 151, Sun 13 Dec 2026). The logger is given 1, 2, 3, …
- * in the order it asks, which it only hands back to clear one.
+ * in the order it asks, which it only hands back to clear one. The same numbers are the inside's where it reads the
+ * page's timers off `window` (src/load-context.js, since 0032d7e2: two recordings of a slider's cell parted at its
+ * timer numbered 102 and 103, Tue 15 Dec 2026): meter-tape-rec.js, inPlaceOf.
  */
 const timers = new Map();
 let timerSeq = 0;
@@ -46,9 +48,11 @@ const timed = (k, clear) => {
   const real = read(k);
   if (typeof real !== 'function') return pick(k);
   TAPE.env[k] = 'function';
-  return named(k, clear
+  const own = clear
     ? function (id) { const r = timers.get(id); timers.delete(id); return real.call(globalThis, r === undefined ? id : r); }
-    : function (cb, ms, ...a) { const id = ++timerSeq; timers.set(id, real.call(globalThis, cb, ms, ...a)); return id; });
+    : function (cb, ms, ...a) { const id = ++timerSeq; timers.set(id, real.call(globalThis, cb, ms, ...a)); return id; };
+  inPlaceOf(real, own);
+  return named(k, own);
 };
 export const setTimeout = timed('setTimeout', false);
 export const clearTimeout = timed('clearTimeout', true);

@@ -1257,7 +1257,8 @@ export async function recordScripted(dir, { seed = 7 } = {}) {
  * once with what the browser gave beforehand: its own answer comes from its other process, at no fixed frame), its
  * chance (Math.random, crypto's random values and ids: one seeded sequence, so that the logger's ids are the same), and
  * its long tasks (an observer of them alone is told of none: on the stepped clock a long task is the machine's), the
- * logger's ResizeObserver (it tells of no resize: meter-tape-env.js), and the window's resize (the page is told of none).
+ * CPU's pressure (an observer of it is told of none, and never begun), the logger's ResizeObserver (it tells of no
+ * resize: meter-tape-env.js), and the window's resize (the page is told of none).
  */
 export function tapePage({ from = 120, plants = [], hints = null, build = { id: 'meter-tape', ts: '2026-12-12T18:00:00.000Z', mark: '' } } = {}) {
   for (const [k, v] of [['__ORBIFLOW_BUILD__', build.id], ['__ORBIFLOW_BUILD_TS__', build.ts], ['__ORBIFLOW_BUILD_MARK__', build.mark]]) {
@@ -1275,6 +1276,16 @@ export function tapePage({ from = 120, plants = [], hints = null, build = { id: 
       if (types.length && types.every((t) => t === 'longtask')) return undefined;
       return observe.call(this, o);
     };
+  }
+  // (the CPU's pressure is the machine's, as a long task is: an observer of it is told of none, as on a machine whose
+  // pressure never changes, and is never begun: the promise observe() gives never settles, for one settled at once
+  // settles among the inside's own first tasks, in an order a replay does not make again (every tape parted there,
+  // Tue 15 Dec 2026). The logger watches it since 0032d7e2 (src/load-context.js, made by src/skip-log.js), and two
+  // recordings of one build parted at its records, their times and their places among the page's tasks: 41 of 42
+  // desktop cells. Its timer's numbers are the logger's own: meter-tape-env.js)
+  if (typeof PressureObserver === 'function') {
+    PressureObserver.prototype.observe = function () { return new Promise(() => {}); };
+    PressureObserver.prototype.takeRecords = function () { return []; };
   }
   // (the logger's ResizeObserver tells of no resize: meter-tape-env.js says why. Nor is the page told of a resize of its
   // window: in a cell the window keeps its size, and the browser of a phone's class tells of one as its viewport settles,
