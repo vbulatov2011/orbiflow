@@ -2032,13 +2032,14 @@ test('the plan is what draw2 decided: the last sharp picture shown again', (t) =
   assert.ok(0.59 / 0.5 === 1.18 && 0.5905 / 0.5 > 1.18 && 1.00009 / 1 - 1 < 1e-4 && 1.00011 / 1 - 1 > 1e-4);
   // (and every number of the three reasons a hair inside and outside it: a number moved by a hair lived where the walk
   // had nothing between it and its neighbour, the review of plan/pattern, Sun 13 Dec 2026, F1. A hair is a thousandth
-  // here, and a quarter of a millisecond on the clock)
+  // here, the pixels of travelPx too (the lane's review, S5: at a hundredth, 0.75 made 0.745 and 1.5 made 1.495 lived),
+  // and a quarter of a millisecond on the clock)
   assert.ok(0.8499 / 1 < 0.85 && 0.59005 / 0.5 > 1.18 && 0.59005 / 0.5 < 1.1805 && 1.051 / 1.051 === 1 && 1.151 / 1.151 === 1);
   walk(t, 'shown again, a turn: on each side of its numbers', way, [
-    [accOf(0.05), accOf(0.0799), accOf(0.0801)].map((a) => ({ anchorAcc: a })), zooms([1, 1], [1.00009, 1], [1.00011, 1]), each('travelPx', 0.74, 0.75, 0.76), Object.values(MOTION).map((m) => ({ motion: m })),
+    [accOf(0.05), accOf(0.0799), accOf(0.0801)].map((a) => ({ anchorAcc: a })), zooms([1, 1], [1.00009, 1], [1.00011, 1]), each('travelPx', 0.74, 0.749, 0.75, 0.751, 0.76), Object.values(MOTION).map((m) => ({ motion: m })),
   ], { must: ['reproject:turn', 'reproject:null'] });
   walk(t, 'shown again, a fast drag: on each side of its numbers', { ...way, motion: MOTION.slide }, [
-    [{ jsEma: 4.499, mobile: false }, { jsEma: 4.5, mobile: false }, { jsEma: 4.501, mobile: false }, { jsEma: 4.6, mobile: false }, { jsEma: 4.5, mobile: true }], each('travelPx', 1.49, 1.5, 1.51),
+    [{ jsEma: 4.499, mobile: false }, { jsEma: 4.5, mobile: false }, { jsEma: 4.501, mobile: false }, { jsEma: 4.6, mobile: false }, { jsEma: 4.5, mobile: true }], each('travelPx', 1.49, 1.499, 1.5, 1.501, 1.51),
     zooms([1, 1], [1.049, 1.049], [1.05, 1.05], [1.051, 1.051], [1.06, 1.06], [1.00009, 1], [1.00011, 1]),
     [accOf(0.15), accOf(0.3499), accOf(0.3501)].map((a) => ({ anchorAcc: a })), each('anchorReused', 0, 1, 2), each('motion', MOTION.slide, null),
   ], { must: ['reproject:fast-drag', 'reproject:null'] });
