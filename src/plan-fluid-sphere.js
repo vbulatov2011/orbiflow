@@ -16,7 +16,9 @@
 //                         the class it goes by (the one it was handed, or the one it worked out); in step, that view
 //                         under the step's own class where the step names one (`withClass`).
 //   createFluidSphereZoomGL   the view of its one flag: it is given no touch flag and no class.
-// A lever reads of a view the two flags and the class, and no more.
+// A lever reads of a view the two flags and the class, and no more, under one set of names whichever view it is
+// handed: `const { isPhone, isTouch, gpuClass } = dev;`, or the part of it that it reads (the old lines' `glGpuClass`
+// and `gpuClassNow` are `gpuClass` here: the levers' wave 3).
 
 export const BASE = 'df5c945';
 
@@ -73,10 +75,10 @@ export function warmShutterMapSide(dev) {
  * the engine was made with (base).
  */
 export function simFaceRes(dev, s) {
-  const { isPhone, isTouch } = dev, glGpuClass = dev.gpuClass;
+  const { isPhone, isTouch, gpuClass } = dev;
   const { lowTier, G, BASE_SIM_RES } = s;
-      const hiDesk = !lowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high';
-      const hiTabSim = !lowTier && !isPhone && glGpuClass === 'tablet_high';
+      const hiDesk = !lowTier && !isPhone && !isTouch && gpuClass === 'desktop_high';
+      const hiTabSim = !lowTier && !isPhone && gpuClass === 'tablet_high';
       const wantSimRes = !lowTier && G >= 24
         ? (isPhone ? 96 : (hiDesk ? 208 : (hiTabSim && G >= 60 ? 144 : 160)))
         : (!lowTier && G >= 4 ? (isPhone ? 80 : (hiDesk ? 160 : 128)) : BASE_SIM_RES);
@@ -92,13 +94,13 @@ export function simFaceRes(dev, s) {
  * `playOrPaint` the engine's word for Play or a brush. Fills and returns `out`.
  */
 export function stepCadence(dev, s, out) {
-  const gpuClassNow = dev.gpuClass;
+  const { gpuClass } = dev;
   const { surrogateOn, playOrPaint, motionAlpha, tier, zooming, swipeFast } = s;
       const mAlpha = surrogateOn && !playOrPaint && Number.isFinite(motionAlpha) ? Math.max(0, Math.min(1, motionAlpha)) : 0;
       const tierNow = Number.isFinite(tier) ? Math.max(0, Math.round(tier)) : 0;
       const isZooming = !!zooming;
       const isSwipeFast = !isZooming && !playOrPaint && !!swipeFast;
-      const strong = gpuClassNow === 'desktop_high' || gpuClassNow === 'tablet_high';
+      const strong = gpuClass === 'desktop_high' || gpuClass === 'tablet_high';
       const disableTier0Surrogate = strong && tierNow === 0;
       // (A globe that stands or goes slowly takes every step of its flow at tier 1 too on a tablet and a strong desktop,
       // as the plane does: the flow stood still in every second frame from the one that the quality fell in, and that
@@ -120,14 +122,14 @@ export function stepCadence(dev, s, out) {
  * strongest desk's at a lower level, each only where the caller named none. `dev` is the step's view.
  */
 export function stepIters(dev, s) {
-  const { isPhone } = dev, gpuClassNow = dev.gpuClass;
+  const { isPhone, gpuClass } = dev;
   const { pressureIters, PRESSURE_ITERS, surrogateActive, tierNow, playOrPaint } = s;
       let iters = Number.isFinite(pressureIters) && pressureIters >= 1 ? Math.round(pressureIters) : PRESSURE_ITERS;
       if (surrogateActive && pressureIters === undefined) iters = Math.min(iters, 6);
-      if (isPhone && pressureIters === undefined && (tierNow >= 1 || gpuClassNow === 'mobile_low' || playOrPaint)) {
-        iters = Math.min(iters, tierNow >= 2 ? 5 : (tierNow >= 1 || gpuClassNow === 'mobile_low' ? 6 : 8));
+      if (isPhone && pressureIters === undefined && (tierNow >= 1 || gpuClass === 'mobile_low' || playOrPaint)) {
+        iters = Math.min(iters, tierNow >= 2 ? 5 : (tierNow >= 1 || gpuClass === 'mobile_low' ? 6 : 8));
       }
-      if ((gpuClassNow === 'tablet_high' || gpuClassNow === 'desktop_igpu' || gpuClassNow === 'mobile_mid' || gpuClassNow === 'mobile_low')
+      if ((gpuClass === 'tablet_high' || gpuClass === 'desktop_igpu' || gpuClass === 'mobile_mid' || gpuClass === 'mobile_low')
         && tierNow >= 1 && pressureIters === undefined) {
         iters = Math.min(iters, tierNow >= 2 ? 6 : 8);
       }
@@ -140,9 +142,9 @@ export function stepIters(dev, s) {
  * `dev` is the step's view; `SIM_RES` and `DYE_RES` are the engine's sides of a face in this step.
  */
 export function dyeAdvection(dev, s) {
-  const { isPhone } = dev, gpuClassNow = dev.gpuClass;
+  const { isPhone, gpuClass } = dev;
   const { dyeAdvect, tierNow, mAlpha, SIM_RES, playOrPaint, DYE_RES, surrogateOn, disableTier0Surrogate } = s;
-      const phoneSemilag = isPhone && !dyeAdvect && (tierNow >= 1 || gpuClassNow === 'mobile_low' || mAlpha > 0.20 || SIM_RES >= 96 || playOrPaint);
+      const phoneSemilag = isPhone && !dyeAdvect && (tierNow >= 1 || gpuClass === 'mobile_low' || mAlpha > 0.20 || SIM_RES >= 96 || playOrPaint);
       const advMode = (dyeAdvect === 'semilag' || phoneSemilag || (DYE_RES >= 768 && !dyeAdvect) || (surrogateOn && !disableTier0Surrogate && mAlpha > 0.35 && !dyeAdvect)) ? 'semilag' : 'maccormack';
   return advMode;
 }
@@ -161,11 +163,11 @@ export function velSyncSkip(dev, s) {
  * surface's group, `Gs` the chart's geometry, `BASE_DYE_RES` the side the engine was made with (base).
  */
 export function dyeFaceRes(dev, s) {
-  const { isPhone, isTouch } = dev, glGpuClass = dev.gpuClass;
+  const { isPhone, isTouch, gpuClass } = dev;
   const { curLowTier, tier, G, Gs, wPx, BASE_DYE_RES } = s;
-      const hiDesk = !curLowTier && !isPhone && !isTouch && glGpuClass === 'desktop_high' && (tier || 0) <= 1;
+      const hiDesk = !curLowTier && !isPhone && !isTouch && gpuClass === 'desktop_high' && (tier || 0) <= 1;
       // (a tablet gives up a third of its ink's size at tier 1: 0.7 % of the picture's sharpness, and half of what it costs)
-      const hiTablet = !curLowTier && !isPhone && glGpuClass === 'tablet_high' && (tier || 0) === 0 && G < 60;
+      const hiTablet = !curLowTier && !isPhone && gpuClass === 'tablet_high' && (tier || 0) === 0 && G < 60;
       const wantDyeRes = ((hiDesk || hiTablet) && Gs.chartId !== 2 && G >= 2 && (wPx || 0) >= 900) ? 768 : BASE_DYE_RES;
   return wantDyeRes;
 }
