@@ -2,6 +2,7 @@
 // and episode/swipe ingest payload normalization.
 
 import { surfaceAliasCounts } from '../../tools/jerk-daily/lib/surface-alias.mjs';
+import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
 import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
@@ -1598,7 +1599,6 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const jetMotion = sanitizeJetMotion(diagRaw.jetMotion);
   const transportTrim = sanitizeTransportTrim(diagRaw.transportTrim);
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
-  const copyChecks = clampInt(diagRaw.copyChecks, 0, 1000000, 0);
   const cleanDiagnostics = {
     ...surfaceAliasCounts(diagRaw),
     ...(Number.isSafeInteger(diagRaw.patternViewportFits) && diagRaw.patternViewportFits >= 0
@@ -1606,13 +1606,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(Number.isSafeInteger(diagRaw.surfaceViewportFits) && diagRaw.surfaceViewportFits >= 0
       ? { surfaceViewportFits: Math.min(diagRaw.surfaceViewportFits, 1000000) } : {}),
     ...(raw.producer === 'human' || diagRaw.producer === 'human' ? { producer: 'human' } : {}),
-    ...(Number.isInteger(diagRaw.copyChecks) && diagRaw.copyChecks >= 0 ? {
-      copyChecks, unalignedChecks: clampInt(diagRaw.unalignedChecks, 0, copyChecks, 0),
-      ...(Number.isInteger(diagRaw.layoutChecks) && Number.isInteger(diagRaw.figureChecks) ? {
-        layoutChecks: clampInt(diagRaw.layoutChecks, 0, 1000000, 0),
-        figureChecks: clampInt(diagRaw.figureChecks, 0, 1000000000, 0),
-      } : {}),
-    } : {}),
+    ...figureCounts(diagRaw),
     ...(sanitizeSurfaceView(diagRaw.surfaceView) ? { surfaceView: diagRaw.surfaceView } : {}),
     ...(transportTrim ? { transportTrim } : {}),
     ...(panDrift ? { panDrift } : {}),

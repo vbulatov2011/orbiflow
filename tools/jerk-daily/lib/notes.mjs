@@ -1349,6 +1349,20 @@ function visibleReading(e) {
     (e.focused !== false || e.framed);
 }
 
+function figureReading(e) {
+  return active(e) && visibleReading(e) && !e.surfaceMixed && (!e.mode || e.mode === 'pattern') &&
+    (e.print === 'clocks' || e.print === 'scrolls');
+}
+
+function figureCoverage(e) {
+  const parts = [];
+  if (e.copyChecks != null) parts.push(e.copyChecks
+    ? `${e.copyChecks - e.unalignedChecks}/${e.copyChecks} copy comparisons aligned`
+    : 'no new copy comparison');
+  if (e.layoutChecks != null) parts.push(`${plural(e.figureChecks, 'figure check')} across ${plural(e.layoutChecks, 'layout pair')}`);
+  return `Episode ${e.id} · ${parts.join(' · ') || 'figure coverage unknown'}`;
+}
+
 // The idle timer also flushes real gestures four seconds after input stops.
 function jetReadingVisible(e) {
   return active(e) && visibleReading(e) && e.host !== 'local' && !/^idle(?:-|$)/.test(e.act) &&
@@ -1521,6 +1535,8 @@ export function visualBaselines(slimEpisodes = [], config) {
         if (!active(r) && !settledAlert(r, k)) continue;
         if (k === 'ghost' && !drawing.some(e => (e.ghostSamples !== 0 && !e.ghostLostDetail) || anomalyHits(e, fam).length)) continue;
         if (k === 'surfaceAlias' && !drawing.some(e => e.surfaceAliasChecks > 0 || anomalyHits(e, fam).length)) continue;
+        if (k === 'figure' && !drawing.some(e => firings(e, fam) ||
+          (figureReading(e) && (e.figureChecks > 0 || e.copyChecks > e.unalignedChecks)))) continue;
         const eligible = k === 'clip' || geometry[k] ? drawing.filter(e => settledAlert(e, k)) : drawing;
         const extra = still.filter(e => settledAlert(e, k));
         counts[k].push(round1(sumOf(eligible, e => firings(e, fam)) + sumOf(extra, e => firings(e, fam))));
@@ -1845,6 +1861,13 @@ function judge(c, ctx) {
       ? panCheck(ctx.tentative ? pool : there, c.panSource)
       : { caught: 'no', text: `no detector looks for ${w}` });
     const texts = checks.map((x) => x.text);
+    // Coverage belongs to the selected gesture, including when the user
+    // explicitly says a detector missed it. It cannot change that verdict.
+    const best = ctx.best;
+    const coverage = fams.some(f => f === 'figure' || f === 'pops') && figureReading(best) &&
+      viewMatch(best, c.viewParts) === Object.values(c.viewParts).filter(Boolean).length &&
+      (!c.actHint || matchesAction(best, c)) ? figureCoverage(best) : '';
+    if (coverage) texts.push(coverage);
     // what the window held, after a miss (caughtJerk's words already give the frames)
     const tail = jerk ? where : frames;
     // His word that the meter missed it stands, whatever the window holds: the window spans minutes of other moments,
@@ -1852,6 +1875,7 @@ function judge(c, ctx) {
     if (c.meterMissedClaim) {
       const said = `he says the meter ${sym.has('meter-missed-some') ? 'caught only some of it' : 'did not show it'}: a detector bug`;
       const seen = checks.filter((x) => x.caught !== 'no').map((x) => x.text);
+      if (coverage && seen.length) seen.push(coverage);
       return { caught: 'no', why: seen.length ? `${said}; around it: ${unattended}${seen.join('; ')}` : `${said}, and the telemetry agrees: ${unattended}${texts.join('; ')}; ${tail}` };
     }
     if (checks.length && checks.every((x) => x.caught === 'yes')) return { caught: 'yes', why: `${unattended}${texts.join('; ')}` };

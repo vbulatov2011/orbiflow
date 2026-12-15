@@ -17069,3 +17069,32 @@ The daily tool change requires renewed approval for overnight hardware runs.
 - 11. The spoken 333 remains a provisional match to 3333. No hardware, Safari or full gate.
 
 **Waiting for his look** at [3333 Jets on Surface in M5 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=0_2.7682030894_0.6110204499_-2.37970828&eye=2.532_0.748_1_-2.614&tab=surface>).
+
+## Tue 15 Dec 2026 · Hub #109 · n-1214-091733 and n-1214-091808 · Figure checks in the daily report
+
+> as I'm moving the scrolls, the scrolls are appearing and disappearing. and that's not always counted as the, as the pops.
+
+> the telemetry should count these under pops view.
+
+**Class.** A Clocks or Scrolls walk can supply many successive layouts. The compact
+collector response and daily note join dropped both comparisons. They now carry the
+number of aligned copy comparisons and the separate number of figure positions checked
+across layouts. An unaligned comparison or a layout without eligible centres cannot
+supply evidence of a successful check. The usual rate of figure pops uses windows with
+a reading or an actual alert. A reported miss still counts as a miss.
+
+**Telemetry.** The complete Mon 14 Dec 09:17 and 09:18 notes and matches are above.
+On `b55130d`, episode 15294 recorded one skip and zero pops in 236 frames and 15297
+zero skips and one pop in 155 frames. The earlier M4 iPad replay of 15297 recorded no
+new walk, 165 layout pairs and 1,730 centre checks. Used those counts in offline tests.
+No alteration of archived observations or page code. Daily tool changes require renewed
+approval before overnight device runs.
+
+- 0. Tested Clocks and Scrolls with reused walks, partial alignment and missing counters.
+- 1. Compared compact and full collector reads including older rows with just one counter pair.
+- 7. Excluded hidden, wrong-pane and mixed readings from the note's coverage.
+- 8. No extra page work or collector round trip. Both pairs come from the same row.
+- 10. Kept the user's missed-pop verdict even with a nearby detection.
+- 11. No physical device or Safari run. A matching human return is still outstanding.
+
+**Waiting for his look** at [oooo Scrolls in M4 iPad Chrome](<https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8243916748_0.7416255448_-2.9318342775&eye=3.113_0.282_0.91_1.063>).

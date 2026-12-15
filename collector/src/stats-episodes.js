@@ -1,6 +1,7 @@
 // stats-episodes.js — episode row decoding, repro URL/step formatting, and query filters.
 
 import { surfaceAliasCounts, describeAliasCrops } from '../../tools/jerk-daily/lib/surface-alias.mjs';
+import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
 import {
   DEFAULT_LIMIT,
   MAX_LIMIT,
@@ -244,6 +245,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"surfaceView"%' OR diagnostics_json LIKE '%"jetMotion"%'
          OR diagnostics_json LIKE '%"producer"%' OR diagnostics_json LIKE '%"causeCounts"%'
          OR diagnostics_json LIKE '%ViewportFits"%' OR diagnostics_json LIKE '%"surfaceAliasQueued"%'
+         OR diagnostics_json LIKE '%"copyChecks"%' OR diagnostics_json LIKE '%"layoutChecks"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -279,7 +281,11 @@ export const COMPACT_EPISODE_SELECT = `
            '$.surfaceViewportFits',
            '$.surfaceAliasQueued',
            '$.surfaceAliasChecks',
-           '$.surfaceAliasRisks'
+           '$.surfaceAliasRisks',
+           '$.copyChecks',
+           '$.unalignedChecks',
+           '$.layoutChecks',
+           '$.figureChecks'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -559,6 +565,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (Number.isSafeInteger(d[26]) && d[26] >= 0) base.patternViewportFits = d[26];
         if (Number.isSafeInteger(d[27]) && d[27] >= 0) base.surfaceViewportFits = d[27];
         Object.assign(base, surfaceAliasCounts({ surfaceAliasQueued: d[28], surfaceAliasChecks: d[29], surfaceAliasRisks: d[30] }));
+        Object.assign(base, figureCounts({ copyChecks: d[31], unalignedChecks: d[32], layoutChecks: d[33], figureChecks: d[34] }));
       }
     }
     const breakdown = episodeBreakdown(base.skipBreakdown, base.skips, base.causes?.screen);

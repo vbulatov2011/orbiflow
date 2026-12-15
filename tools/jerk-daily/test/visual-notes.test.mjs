@@ -200,7 +200,8 @@ test('same device, different browsers, builds, prints, charts or surfaces do not
 });
 
 test('figure loss and clipping require the corresponding detector, unrelated pops cannot hide them', () => {
-  const base = visualBaselines(Array.from({length: 25}, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  const base = visualBaselines(Array.from({length: 25}, (_, i) => ep(i, {
+    ts: ts - i * 600_000, print: 'scrolls', layoutChecks: 2, figureChecks: 40 })), cfg);
   const hit = (text, event) => join(text, [ep(1, { print: 'scrolls', ...event })], { visualBaselines: base });
   const pop = kind => ({ popEvents: [{ kind }], pops: 1 });
   const anomaly = kind => ({ anomalies: [{ kind }] });
@@ -644,8 +645,43 @@ test('only motion on the matching disc can answer a rim gap complaint', () => {
   assert.equal(join(text, [hit(1, { print: 'jets' })], { visualBaselines: base }).caught, 'no');
 });
 
+test('figure readings distinguish reused walks, failed alignment and missing evidence without overruling the user', () => {
+  for (const print of ['clocks', 'scrolls']) {
+    const words = 'The ' + print + ' are appearing and disappearing. This is not always counted as pops.';
+    const view = { print, mode: 'pattern', sig: 'oooo', urlHash: 'k=oooo&print=' + print };
+    const payload = { copyChecks: 0, unalignedChecks: 0, layoutChecks: 165, figureChecks: 1730 };
+    const counts = list => visualBaselines(list, cfg)[list[0].devKey].families.figure;
+    const reused = ep(15297, { ...view, diagnostics: payload });
+    assert.equal(reused.figureChecks, 1730);
+    assert.equal(slim(reused, cfg).layoutChecks, 165);
+    assert.equal(counts([reused]).share, 0);
+    const withHit = ep(15297, { ...view, ...payload, pops: 1, popEvents: [{ kind: print + '-copies' }] });
+    for (const e of [reused, withHit]) {
+      const n = join(words, [e]);
+      assert.equal(n.caught, 'no');
+      assert.match(n.why, /Episode 15297 · no new copy comparison · 1730 figure checks across 165 layout pairs/);
+    }
+    const skipped = ep(1, { ...view, copyChecks: 4, unalignedChecks: 4, layoutChecks: 7, figureChecks: 0 });
+    assert.equal(counts([skipped]).n, 0);
+    assert.match(join(words, [skipped]).why, /0\/4 copy comparisons aligned · 0 figure checks/);
+    const aligned = ep(2, { ...view, copyChecks: 4, unalignedChecks: 2 });
+    assert.equal(counts([aligned]).n, 1);
+    assert.match(join(words, [aligned]).why, /2\/4 copy comparisons aligned/);
+    for (const d of [{}, { copyChecks: 8 }, { copyChecks: 3, unalignedChecks: 8 }, { layoutChecks: 0, figureChecks: 1 },
+      { layoutChecks: 7, figureChecks: '9' }]) {
+      const old = ep(3, { ...view, diagnostics: d });
+      assert.equal(counts([old]).n, 0);
+      assert.match(join(words, [old]).why, /figure coverage unknown/);
+    }
+    for (const patch of [{ hidden: true }, { mode: 'surface' }, { surfaceMixed: true }, { frames: 0 }]) {
+      assert.doesNotMatch(join(words, [{ ...reused, ...patch }]).why, /1730 figure checks/);
+    }
+  }
+});
+
 test('both walk audits report missing or gained copies to the figure and pop families', () => {
-  const visualBaselines0 = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
+  const visualBaselines0 = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, {
+    ts: ts - i * 600_000, print: 'clocks', copyChecks: 2, unalignedChecks: 0 })), cfg);
   for (const print of ['clocks', 'scrolls']) {
     const kind = print + '-copies';
     const e = ep(1, { print, popEvents: [{ kind, copies: 2, px: 23 }], pops: 1 });

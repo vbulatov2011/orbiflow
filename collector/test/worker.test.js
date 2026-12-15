@@ -5761,6 +5761,29 @@ test('pane fits and signed CSS offsets survive HTTP ingest, narrow queries and a
   }
 });
 
+test('compact figure coverage keeps layout checks with reused walks and rejects impossible comparisons', async () => {
+  const now = 1797000000000, { worker, env } = makeTestEnv(now);
+  const episode = { deviceId: 'figure-test', app: 'orbiflow', sig: 'oooo', chart: 'disc', print: 'scrolls',
+    frames: 155, skips: 0, pops: 0, primaryAction: 'drag' };
+  const examples = [
+    { copyChecks: 0, unalignedChecks: 0, layoutChecks: 165, figureChecks: 1730 },
+    { copyChecks: 9, unalignedChecks: 2 }, { layoutChecks: 7, figureChecks: 0 },
+    { copyChecks: 1, unalignedChecks: 3, layoutChecks: 0, figureChecks: 2 }, {},
+  ];
+  const episodes = examples.map((diagnostics, i) => ({ ...episode, diagnostics, ts: now - 1000 * (i + 1) }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  assert.equal(ids.length, episodes.length);
+  for (const compact of [true, false]) {
+    const rows = (await (await callApi(worker, env, '/api/episodes' + (compact ? '?compact=1' : ''))).json()).episodes;
+    for (const [i, row] of rows.entries()) {
+      const data = compact ? row : row.diagnostics;
+      for (const key of Object.keys(examples[0])) assert.equal(data[key], i === 3 ? undefined : examples[i][key], key);
+    }
+  }
+});
+
 test('the last retained pop and coverage survive exact filtering in agent and export briefs', async () => {
   const { now, env } = makeTestEnv();
   const worker = createWorkerHandler({ now: () => now });
