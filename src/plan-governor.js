@@ -25,36 +25,25 @@ export const BASE = 'df5c945';
 /** Return the hardware-validated knob preset for Tier 0 (`full`), Tier 1 (`balanced`), or Tier 2 (`smooth`). */
 export function tierPreset(tier, { baseIters = 14, isPhone = false } = {}) {
   const iters0 = Number.isFinite(baseIters) && baseIters > 0 ? baseIters : (isPhone ? 10 : 14);
-  if (tier === 2 || tier === 1) {
-    const t2 = tier === 2;
-    return {
-      'fluid.pressureIters': t2 ? 5 : 6,
-      'fluid.dyeAdvect': 'semilag',
-      'fluid.shutterTaps': 4,
-      'fluid.stepRate': 1,
-      'fluid.drsScale': 1,
-      'fluid.displayFilter': t2 ? 'bilinear' : 'catmull',
-      'fluid.cuspCadence': t2 ? 'zoom' : 'half',
-      // (fewer taps, in two passes as at tier 0: 8 and 9 of them lay 72 moments at equal distances over the step, 6
-      // and 7 lay 42. One pass laid 8 or 6: that many copies of the picture, in the middle of the scroll that the
-      // quality dropped in. His note of Fri 11 Dec 2026, 17:57: "When the quality setting drops, and the meter flags
-      // ghosting, well, this should be fixed")
-      'chain.blurPasses': 2,
-      'chain.blurTaps': t2 ? 6 : 8,
-      'gl3.meshLod': 'coarse',
-    };
-  }
+  // Each knob by the level, in one record made at each call, its fields in the order the governor walks them: levels 1
+  // and 2 (`low`) part from level 0 (`full`, and any other value), and level 2 (`t2`) from level 1 where it differs.
+  // Three knobs are the same at every level.
+  const low = tier === 2 || tier === 1, t2 = tier === 2;
   return {
-    'fluid.pressureIters': iters0,
-    'fluid.dyeAdvect': 'maccormack',
-    'fluid.shutterTaps': 8,
+    'fluid.pressureIters': low ? (t2 ? 5 : 6) : iters0,
+    'fluid.dyeAdvect': low ? 'semilag' : 'maccormack',
+    'fluid.shutterTaps': low ? 4 : 8,
     'fluid.stepRate': 1,
     'fluid.drsScale': 1,
-    'fluid.displayFilter': 'catmull',
-    'fluid.cuspCadence': 'auto',
+    'fluid.displayFilter': t2 ? 'bilinear' : 'catmull',
+    'fluid.cuspCadence': low ? (t2 ? 'zoom' : 'half') : 'auto',
+    // (fewer taps, in two passes as at tier 0: 8 and 9 of them lay 72 moments at equal distances over the step, 6
+    // and 7 lay 42. One pass laid 8 or 6: that many copies of the picture, in the middle of the scroll that the
+    // quality dropped in. His note of Fri 11 Dec 2026, 17:57: "When the quality setting drops, and the meter flags
+    // ghosting, well, this should be fixed")
     'chain.blurPasses': 2,
-    'chain.blurTaps': 12,
-    'gl3.meshLod': 'full',
+    'chain.blurTaps': low ? (t2 ? 6 : 8) : 12,
+    'gl3.meshLod': low ? 'coarse' : 'full',
   };
 }
 
