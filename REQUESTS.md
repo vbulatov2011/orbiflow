@@ -17431,3 +17431,25 @@ the bottom edge in n-1214-100751. The first matching detector used to end the se
   device jobs require fresh approval to use the changed daily code.
 
 **Waiting for his look** in [2∗32 Jets on Safari](<https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=1.34_0.25_1_a0&print=jets&tc=c2.0.0.1&v=0_0.70094336_0.2530556095_1.0537982671&z=1.03&dec=0&play=1>).
+
+## Tue 15 Dec 2026 · visual evidence after a return, Hub #159
+
+Follow-up to “the STAR 642 diffusion looks quite sharp, whereas if I do STAR 532 it looks quite fuzzy”
+(n-1214-151447 at 15:14 above). The ∗532 measurements for 16795 and 16796 predate the projected dye
+reading. A later visit should show whether that reading is available and what the meter saw. The daily
+job saves the note classification for later days, so the 14 Dec report needs its own refresh.
+
+- 0. Swept flush grades, projected spacing, ghost samples, generator visibility, blank probes, individual
+  figures, pops and quality changes. The tests include mixed symptoms and absent, partial and stale data.
+- 1. A saved day retains both projected spacings. Return readings use the same gesture and print
+  filters as the note. A whole picture going blank cannot account for a missing motif.
+- 7. A default export grade no longer counts as a reading. The episode's worst grade cannot identify
+  the grade at flush. Ghost samples and counters on the bar stay separate.
+- 8. The report reuses saved data. No new probes, collector requests or changes to the renderer.
+- 10. Four missing-reading tests failed first. Compared sharpness at the recorded zoom and Jets look.
+  Named alerts survive incomplete coverage. A detector reading alone cannot establish visual quality.
+- 11. Focused tests on the mini. No device, Safari or full gate. Renew overnight device approval for
+  the changed daily code.
+
+**Waiting for his look** on the M4 iPad, ∗532 Jets in Chrome, and in the
+[private daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily).

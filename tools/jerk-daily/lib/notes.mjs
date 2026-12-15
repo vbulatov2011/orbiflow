@@ -1339,7 +1339,7 @@ const SOFT = /^(?:soft|blurry)$/;
 // The top bar's grade when the episode flushed: `fidGrade` as the export has it (the bar's own text, markFace, agrees
 // with it in every row of 6–11 Dec 2026), or the grade in that text. Never `fid`: stage one's slim keeps the episode's
 // worst grade there, which is soft or blurry somewhere in four windows of five (visual-quality.md §4).
-function barGrade(e) {
+export function barGrade(e) {
   const g = e?.barGrade ?? e?.fidGrade ?? e?.fidNow;
   if (typeof g === 'string' && /^(?:sharp|soft|blurry)$/.test(g)) return g;
   const m = /\b(sharp|soft|blurry)\b/.exec(String(e?.markFace ?? e?.face ?? ''));
@@ -1604,7 +1604,7 @@ function ghostRedOf(config, devKey) {
 
 // Omitted records have no known kind. They limit what we can rule out,
 // but cannot establish that a particular detector fired.
-function missingEvidence(pool, fam, key) {
+export function missingEvidence(pool, fam, key) {
   const gaps = [];
   const lost = field => sumOf(pool, e => e[field] || 0);
   if (fam.anom?.length && lost('anomaliesOmitted')) gaps.push(plural(lost('anomaliesOmitted'), 'alert') + ' omitted');
@@ -1632,6 +1632,20 @@ function blankReadings(pool, ctx) {
   return { caught: blanks ? 'partly' : 'no', text: text + ' without a confirmed blank-picture alert' };
 }
 
+// A gesture or print switch can share a recording with the reported
+// fault. The event's own source takes precedence, including on returns.
+export function matchingPops(e, actHint, parts = {}) {
+  const popKinds = { ...e.popKinds };
+  for (const k of ['cadence-jerk-pop', 'wheel-jerk-pop']) {
+    if (popKinds[k] && actHint) popKinds[k] = BASELINES?.matchingMotionCount(e, k, actHint, popKinds[k]) ?? 0;
+  }
+  const required = Object.values(parts).filter(Boolean).length;
+  for (const print of ['clocks', 'scrolls']) {
+    if ((e.print && e.print !== print) || viewMatch(e, parts) !== required) delete popKinds[print + '-copies'];
+  }
+  return { ...e, popKinds };
+}
+
 // One family against the note: {caught, text}. yes: it fired more than the device's 75th percentile in a window of the
 // same length (or, for blur, the top bar read soft or blurry at the note; or, for ghosting on a chronically ghosty
 // device, severe ghosting over 5× the red line even under an inflated p75); partly: it fired at its usual rate; no: it
@@ -1639,19 +1653,7 @@ function blankReadings(pool, ctx) {
 function visualCheck(key, pool, ctx) {
   const { config, name, vis, dev, devKey } = ctx;
   if (key === 'pops' || key === 'figure' || key === 'any') {
-    // A print switch or a gesture change can share a recording with
-    // the reported fault. The event's own source takes precedence.
-    const required = Object.values(ctx.parts).filter(Boolean).length;
-    pool = pool.map(e => {
-      const popKinds = { ...e.popKinds };
-      for (const k of ['cadence-jerk-pop', 'wheel-jerk-pop']) {
-        if (popKinds[k] && ctx.actHint) popKinds[k] = BASELINES?.matchingMotionCount(e, k, ctx.actHint, popKinds[k]) ?? 0;
-      }
-      for (const print of ['clocks', 'scrolls']) {
-        if ((e.print && e.print !== print) || viewMatch(e, ctx.parts) !== required) delete popKinds[print + '-copies'];
-      }
-      return { ...e, popKinds };
-    });
+    pool = pool.map(e => matchingPops(e, ctx.actHint, ctx.parts));
   }
   if (key === 'pops' && ctx.symptoms.includes('jumps') && !ctx.symptoms.includes('pops')) {
     const stall = pool.find(e => anomKinds(e).includes('visual-stall') && (!ctx.actHint || ctx.actHint === 'play'));

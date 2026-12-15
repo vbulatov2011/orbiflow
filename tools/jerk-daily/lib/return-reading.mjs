@@ -3,7 +3,7 @@
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
   classify, figureComparisons, figureReading, firedText, jetReadingVisible, matchingClips, motionChecks, playEvidence,
-  recordedTurn, visibleReading, VISUAL_FAMILIES,
+  barGrade, matchingPops, missingEvidence, recordedTurn, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
 import { hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
 import { loadGroup } from './load-context.mjs';
@@ -11,6 +11,50 @@ import { describeSkipMeter } from './skip-meter.mjs';
 import { describeAliasCrops } from './surface-alias.mjs';
 import { param, surfaceOf, surfaceGroup } from './surface-view.mjs';
 import { describeCutBands } from './cut-bands.mjs';
+import { generatorReading } from './generator-marks.mjs';
+
+// The selected view is already matched by recheck. A sharpness comparison
+// also needs the recorded scale. The worst grade can be from another instant.
+function blurSample(e, original, hits) {
+  if (!(original?.zoom > 0) || e.zoom !== original.zoom || e.jetsZoomChanged || original.jetsZoomChanged ||
+      e.jetsLook !== original.jetsLook) return;
+  const grade = barGrade(e);
+  if (!grade && !hits && !(e.dyeFootprintCssPx > 0)) return;
+  const parts = [hits, grade && `bar read ${grade} at flush`, `zoom ×${e.zoom}`].filter(Boolean);
+  const spacing = n => Number(n.toPrecision(3));
+  if (e.dyeFootprintCssPx > 0) parts.push(`projected dye ${spacing(e.dyeFootprintCssPx)} CSS px/texel`);
+  if (e.peakDyeFootprintCssPx > 0) parts.push(`episode peak ${spacing(e.peakDyeFootprintCssPx)} CSS px/texel`);
+  return { detail: parts.join(' · ') + missingEvidence([e], VISUAL_FAMILIES.blur, 'blur'),
+    signal: !!hits || grade === 'soft' || grade === 'blurry' };
+}
+
+function visualProbe(key, original, gesture) {
+  const family = VISUAL_FAMILIES[key];
+  const action = gesture?.input ? 'drag' : gesture?.action === 'turn' ? 'rotate' : gesture?.action;
+  return {
+    label: family.noun, settled: key === 'blank',
+    read(e) {
+      // Keep retained alerts. Neither a cumulative counter nor missing
+      // samples can supply a negative observation for the current visit.
+      const source = key === 'pops' ? matchingPops(e, action) : key === 'ghost' ? { ...e, ghostFrames: null } : e;
+      const hits = firedText([source], family);
+      if (key === 'blur') return blurSample(e, original, hits);
+      const parts = hits ? [hits] : [];
+      let signal = !!hits;
+      if (key === 'ghost' && e.ghostSamples > 0 && !e.ghostLostDetail &&
+          Number.isSafeInteger(e.ghostFrames) && e.ghostFrames >= 0 && e.ghostFrames <= Math.min(e.frames, e.ghostSamples)) {
+        parts.push(`${e.ghostFrames} ghost frames in ${e.frames} drawn · ${e.ghostSamples} samples`);
+        signal ||= e.ghostFrames > 0;
+      } else if (key === 'blank' && e.blankFramesMode === 'window-delta' &&
+          (e.blankFrames > 0 || (e.frames > 0 && e.blankProbes > 0))) {
+        parts.push(`${e.blankFrames} blank reading${e.blankFrames === 1 ? '' : 's'}` +
+          (e.blankProbes == null ? ' · probe count unknown' : ` in ${e.blankProbes} probes`));
+        signal ||= e.blankFrames > 0;
+      }
+      if (parts.length) return { detail: parts.join(' · ') + missingEvidence([e], family, key), signal };
+    },
+  };
+}
 
 function* probesFor(n, original, gesture) {
   const has = s => n.symptoms?.includes(s);
@@ -70,14 +114,26 @@ function* probesFor(n, original, gesture) {
     label: 'figure comparisons',
     read(e) {
       if (!figureReading(e)) return;
-      const alert = firedText([e], VISUAL_FAMILIES.figure);
+      const alert = firedText([matchingPops(e)], VISUAL_FAMILIES.figure);
       if (alert) return { detail: alert + ' · ' + figureComparisons(e), signal: true };
       if (e.copyChecks > e.unalignedChecks || e.figureChecks > 0) return { detail: figureComparisons(e) };
     },
   };
   // A slow simulation with a fast scroll is about dye, not frame rate.
   if (has('simulation-speed')) return;
-  const { jerk, playJump } = motionChecks({ ...n, actHint: gesture?.action });
+  const { jerk, playJump, fams } = motionChecks({ ...n, actHint: gesture?.action });
+  if (has('generator-visibility')) yield {
+    label: 'generator marks',
+    read(e) {
+      const marks = generatorReading(e);
+      if (marks) return { detail: marks.replace(/\.$/, ''), signal: (e.generatorMarks ?? e.fidelity.generatorMarks).empty > 0 };
+    },
+  };
+  for (const key of fams) {
+    if (key === 'pops' && playJump) continue;
+    if (['blur', 'ghost', 'blank', 'pops', 'switch', 'flicker', 'stop', 'seam', 'labelJump', 'rimGap'].includes(key))
+      yield visualProbe(key, original, gesture);
+  }
   const play = gesture?.action === 'play' && (jerk || playJump);
   if ((has('skips') || play) && (n.meterMissedClaim || has('missed-by-meter'))) yield {
     label: 'visible skip counter',

@@ -145,6 +145,10 @@ annotated.
   enter a live score, even when reloading a saved day. The leak check still
   reads every stored row. Nightly lab results have their own files.
 - `counted` is the skips that count.
+- `fidGrade` holds the measured grade at flush. When the export marks the grade unreported,
+  both it and the worst grade `fid` stay empty. Optional `dyeFootprintCssPx` and
+  `peakDyeFootprintCssPx` record the current and peak projected dye spacing in CSS pixels
+  per texel. Neither samples the actual detail in the fluid.
 - `verySlowF` keeps the measured very slow frame count, including zero. Missing readings stay
   null. The shared `hasLongDrawGap(ep)` in `lib/interaction.mjs` needs a drawing episode and
   a positive count. Only when the count is missing can a positive slow-frame count and a worst
@@ -418,6 +422,12 @@ can therefore be at most `partly` caught.
     the longest response with no new movement on that contact across eligible returns. Its
     `episodeId`, `build`, `input`, `ms` and `load` refer to the receiving window. It cannot
     supply a matching gesture or fill in a missing `measurement.episodeId`.
+  - Sharpness comparisons require the same recorded zoom and Jets appearance with no reported
+    zoom change. They keep the grade at flush separate from the peak spacing. Ghost counts
+    need explicit sample coverage or a named alert. The return section reports counts, not a
+    rate. For a blank picture, use per-window probes or a retained alert. A single missing
+    motif still requires a figure comparison. Pop alerts must belong to the requested family,
+    print and motion. A lost comparison or an omitted alert cannot show that a fault was absent.
   - `link` drops `device=` and `skiplog=`.
   - Non-enumerable `stats` gives the counts, `unplaceable` and `not-live`.
 

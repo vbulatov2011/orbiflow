@@ -623,6 +623,10 @@ function detectorFields(raw, dur) {
 // Older builds sent a lifetime total or used blankProbes as an alias.
 function visualCoverage(raw, out) {
   const count = v => Number.isSafeInteger(v) && v >= 0 && v <= 100_000_000;
+  for (const k of ['dyeFootprintCssPx', 'peakDyeFootprintCssPx']) {
+    const spacing = raw[k] ?? raw.fidelity?.[k];
+    if (Number.isFinite(spacing) && spacing > 0 && spacing <= 32768) out[k] = spacing;
+  }
   const diag = raw.diagnostics;
   const version = diag?.metricVersion ?? diag?.telemetryVersion ?? raw.metricVersion ?? raw.telemetryVersion;
   const mode = raw.blankFramesMode ?? diag?.blankFramesMode;
@@ -832,7 +836,7 @@ export function slim(raw, config) {
     timerSupported,
     fid: r.fidGradeReported === false ? '' : str(r.fidWorstGrade || r.fidGrade || r.fid),
     // the top bar's grade when the episode flushed (lib/notes.mjs judges blur by it: `fid` above is the worst grade)
-    fidGrade: str(r.fidGrade),
+    fidGrade: r.fidGradeReported === false ? '' : str(r.fidGrade),
     ghost: round(r.ghostMax ?? r.ghost, 3),
     ghostGrade: str(r.ghostGrade),
     // the top line's own text when the episode flushed ("60 fps · 60 Hz · 4 skips · 2 pops · sharp · 178 ghosts · HQ"):
