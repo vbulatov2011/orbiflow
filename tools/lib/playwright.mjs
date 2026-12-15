@@ -38,7 +38,7 @@
 // (holdRequest). A browser's browserType() is the guarded type. What the door judges (a launch's or a context's
 // options, an argument, a command and its parameters, an address) it reads once, as Playwright reads it, and hands
 // Playwright what it read (optionsOnce, paramsOnce): a getter or a String that answers otherwise the second time is not
-// asked twice.
+// asked twice, and a list it judges that is no list (args, client certificates) is refused.
 // Not held here: what a tool sends from Node by its own means (Node's fetch, Playwright's own request.newContext(), as
 // curl would), a request a route was given among them: a reader's or a writer's, not what Playwright sends for what the
 // door hands out; a redirect that Playwright follows from Node to the collector, from an address a tool chose
@@ -218,6 +218,13 @@ function refuseTestHooks(opts, where) {
 }
 function refuseAroundTheRules(opts, where) {
   refuseTestHooks(opts, where);
+  // (a list the door judges is read alike by the door and by Playwright only when it is a list: args that were no Array,
+  // whose find() answered nothing to the checks below while the rule's own step read them by iteration and handed
+  // Playwright a proxy, and client certificates with a map() and no length, which Playwright maps and the check below
+  // reads by their length, each took a guarded browser's post past the door, the fourth review's notes, Tue 15 Dec 2026)
+  for (const k of ['args', 'clientCertificates']) {
+    if (opts?.[k] && !Array.isArray(opts[k])) throw new Error(`${where}: ${k} given as no list is read otherwise here than by Playwright, past the guard (tools/lib/playwright.mjs)`);
+  }
   if (opts && opts.proxy) throw new Error(`${where}: a proxy looks the collector's name up itself, past the guard (tools/lib/playwright.mjs)`);
   // (for client certificates Playwright puts a proxy of its own, in Node, before the context: it looks every name up
   // itself, and one took a guarded browser's post to the collector's name, Tue 15 Dec 2026)

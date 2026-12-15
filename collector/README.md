@@ -483,7 +483,8 @@ are another request's sent on to an address of the collector's; a context's requ
 an address of the collector against the context's `baseURL` (`ctx.request.fetch(route.request())`, Playwright's way
 before `route.fetch()`, took a page's post on from Node); a browser's `browserType()` is the guarded type; and what the
 door judges it reads once and hands Playwright as it read it (a getter or a `String` that answers otherwise the second
-time took a post past its check). What a tool sends from Node by its own means (Node's `fetch`, Playwright's own
+time took a post past its check), and a list it judges that is no list (`args`, client certificates) it refuses (one
+read one way by its check and another by Playwright took a post past it). What a tool sends from Node by its own means (Node's `fetch`, Playwright's own
 `request.newContext()`, like `curl`) is not a driven browser's and is not held there. The WebKit view
 (`tools/lib/webkit.mjs`) lets a page reach every address that begins with a host it is given and nothing else, and is
 given no host that names the collector or that the collector's name begins with. `test/collector-guard.test.js` sweeps

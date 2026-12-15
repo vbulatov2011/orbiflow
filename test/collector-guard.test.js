@@ -807,6 +807,22 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     const certsLater = new Proxy([{ origin: 'https://example.invalid', cert: Buffer.from('a stand-in'), key: Buffer.from('a stand-in') }], { get: (t, k) => (k === 'length' ? (lengths++ ? t.length : 0) : t[k]) });
     await (await pw.chromium.launch({})).newContext({ get proxy() { return contextProxy(); }, get baseURL() { return baseLater(); }, clientCertificates: certsLater });
     assert.equal(JSON.stringify(stand.seen.contexts.at(-1)), '{"baseURL":"http://127.0.0.1:8771/","clientCertificates":[]}', 'a context\'s options read once: Playwright is handed what the door read (its request API judges against that baseURL)');
+    // and a list the door judges that is no list is refused (the fourth review's notes, Tue 15 Dec 2026: args whose find()
+    // answered nothing to the door's checks while their iteration gave the rule's own step a proxy, and client
+    // certificates with a map() and no length, each took a guarded browser's post past the door in a real Chromium)
+    const listLike = (list) => ({ find: () => undefined, some: () => false, includes: () => false, map: (f) => list.map(f), [Symbol.iterator]: function* () { yield* list; } });
+    const launchedLists = stand.seen.launches.length;
+    for (const [what, f] of Object.entries({
+      'a launch\'s args': () => pw.chromium.launch({ args: listLike(['--proxy-server=http://127.0.0.1:1']) }),
+      'a kept profile\'s args': () => pw.chromium.launchPersistentContext('/kept', { args: listLike(['--proxy-server=http://127.0.0.1:1']) }),
+      'a WebKit launch\'s args': () => pw.webkit.launch({ args: listLike(['--proxy-server=http://127.0.0.1:1']) }),
+      'a kept profile\'s client certificates': () => pw.chromium.launchPersistentContext('/kept', { clientCertificates: listLike(CERTS) }),
+    })) await assert.rejects(async () => f(), /no list/, `${what} that are no list`);
+    assert.equal(stand.seen.launches.length, launchedLists, 'and no launch given one reached Playwright');
+    const listless = await pw.chromium.launch({}), madeLists = stand.seen.contexts.length;
+    await assert.rejects(listless.newContext({ clientCertificates: listLike(CERTS) }), /no list/, 'a context\'s client certificates that are no list');
+    await assert.rejects(listless.newPage({ clientCertificates: listLike(CERTS) }), /no list/, 'a page\'s');
+    assert.equal(stand.seen.contexts.length, madeLists, 'and no context given them reached Playwright');
     const cdp = await (await pw.chromium.launch({})).newBrowserCDPSession();
     await assert.rejects(cdp.send(two('Browser.getVersion', 'Target.createBrowserContext'), { proxyServer: 'http://127.0.0.1:1' }), /past the guard/, 'a command whose value is the refused one');
     const serverLater = twice(undefined, 'http://127.0.0.1:1');
