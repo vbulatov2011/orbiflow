@@ -69,10 +69,10 @@ function topKeys(text) {
 
 // The spoilings of the spec, and one more of the bag, each as an edit of one place in src/.
 const SPOILINGS = {
-  'two reads swapped': [['page-loop.js',
+  'two reads swapped': [['frame-state.js',
     'const dirty2 = getDirty2(), dirty3 = getDirty3();',
     'const dirty3 = getDirty3(), dirty2 = getDirty2();']],
-  'a || short cut lost': [['page-loop.js',
+  'a || short cut lost': [['frame-state.js',
     'const patAnim = getPhases().length > 0 || !!getGlide() || !!playCtrl.getPlay() || disc.moving() || disc.holding() || !!getPendingSlide() || fluidRunning;',
     'const patAnim = [getPhases().length > 0, !!getGlide(), !!playCtrl.getPlay(), disc.moving(), disc.holding(), !!getPendingSlide(), fluidRunning].some(Boolean);']],
   'a clock read moved': [
@@ -214,8 +214,8 @@ for (const [name, edits] of Object.entries(SPOILINGS)) {
         assert.match(a, /^get glide → /); assert.match(b, /^get pendingSlide → /);
       }
       // and where in src/ each side wrote the line
-      assert.match(clean.places[i], /^src\/page-loop\.js:\d+$/);
-      assert.match(spoiled.places[i], /^src\/page-loop\.js:\d+$/);
+      assert.match(clean.places[i], /^src\/(?:page-loop\.js:\d+|frame-state\.js:\d+ ← src\/page-loop\.js:\d+)$/);
+      assert.match(spoiled.places[i], /^src\/(?:page-loop\.js:\d+|frame-state\.js:\d+ ← src\/page-loop\.js:\d+)$/);
     } finally { gone(dir); }
   });
 }
@@ -285,9 +285,9 @@ function recordCopy({ make = 'facade', wire = {}, rows = ROWS, skip = [], after 
   fs.writeFileSync(f, s);
   return dir;
 }
-// (the loop's write of dirty2 where the pattern is drawn at rest; and its first read of glide, in the gate)
+// (the loop's write of dirty2 where the pattern is drawn at rest; and its read of glide in the governor's rest timer)
 const WRITE_AT_REST = ["    } else if ((getDirty2() || fstate.restSnap) && shown2()) {\n      (page.pane.dirty2 = false);", "    } else if ((getDirty2() || fstate.restSnap) && shown2()) {\n      (page.pane.dirty3 = false);"];
-const GATE_READ = ['const patAnim = getPhases().length > 0 || !!page.hand.glide ||', 'const patAnim = getPhases().length > 0 || !!page.hand.pendingSlide ||'];
+const GATE_READ = ['if (!getModel() || getPhases().length > 0 || !!page.hand.glide ||', 'if (!getModel() || getPhases().length > 0 || !!page.hand.pendingSlide ||'];
 
 test('the record as page.js makes it: a façade rightly wired is one tape in every run, reads and writes through it alike', async () => {
   const runs = RUNS.map((r) => r.id);
@@ -328,7 +328,7 @@ test('the record as page.js makes it: a field read or written through another ke
   [a, b] = await firstOf(recordCopy({ after: [GATE_READ] }));
   assert.match(a, /^get glide → /); assert.match(b, /^get pendingSlide → /);
   // a field read through a record its PAGE row does not name (spec-state, section 6, risk 2): the loop throws in the
-  // gate, loop.js reports it, and the tape says so where the read stood
+  // governor's rest timer, loop.js reports it, and the tape says so where the read stood
   [a, b] = await firstOf(recordCopy({ after: [[GATE_READ[0], GATE_READ[0].replace('page.hand.glide', 'page.view.glide')]] }));
   assert.match(a, /^get glide → /);
   assert.match(b, /^✗ (threw|reported) Cannot read properties of undefined \(reading 'glide'\)$/);
@@ -368,8 +368,8 @@ test('the command: --record and --compare name a spoiled copy\'s first line (exi
     r = tool(['--compare', path.join(recs, 'a'), path.join(recs, 'b')]);
     assert.equal(r.status, 1, r.stdout + r.stderr);
     assert.match(r.stdout, /plane: DIFFER at line \d+/);
-    assert.match(r.stdout, /- \d+ {2}get dirty2 → true {4}«src\/page-loop\.js:\d+»/);
-    assert.match(r.stdout, /\+ \d+ {2}get dirty3 → \w+ {4}«src\/page-loop\.js:\d+»/);
+    assert.match(r.stdout, /- \d+ {2}get dirty2 → true {4}«src\/frame-state\.js:\d+ ← src\/page-loop\.js:\d+»/);
+    assert.match(r.stdout, /\+ \d+ {2}get dirty3 → \w+ {4}«src\/frame-state\.js:\d+ ← src\/page-loop\.js:\d+»/);
     r = tool(['--compare', path.join(recs, 'a'), path.join(recs, 'a')]);
     assert.equal(r.status, 0, r.stdout);
     // a tree whose loop throws as it is made is a tape that ends there, compared as any other (exit 1, not 2)
