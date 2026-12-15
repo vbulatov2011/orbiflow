@@ -407,15 +407,12 @@ export function movingTouchNext(dev, s) {
 
 /**
  * Whether the card's heat is watched at all: only on the two strong classes of the GL context (`dev` is ctx.devGl),
- * and never on a phone. The old line opened the branch that cools the latch and returns: the engine keeps that branch,
- * and asks the monitor for its numbers only where this is true, as before.
+ * and never on a phone: the named form highClassNotPhone, whose negation the old line spelled. The old line opened the
+ * branch that cools the latch and returns: the engine keeps that branch, and asks the monitor for its numbers only
+ * where this is true, as before.
  */
 export function gpuHotWatched(dev, s) {
-  const { isPhone, gpuClass } = dev;
-    if ((gpuClass !== 'desktop_high' && gpuClass !== 'tablet_high') || isPhone) {
-      return false;
-    }
-  return true;
+  return DEVICE_PREDICATES.highClassNotPhone(dev);
 }
 
 /**
