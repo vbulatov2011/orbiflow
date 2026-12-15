@@ -26,6 +26,7 @@ import { geoWorker, serializeModel } from './geo-worker-client.js';
 import { rimsMapToCollar } from './page-scene.js';
 import { createEdgeBandProbe, leadingEdgeOfMotion } from './edge-color-band.js';
 import { planeSublatticeVectors } from './plane-sublattice.js';
+import { createFrameState } from './frame-state.js';
 import { ask, planCanvas, planBase, planCollar, planSphere, planSphereRest, planSphereWarm, planPhase, planPainter, planReproject, planLines, planScene, planTiler, planDraw, planFallback, planRedraw, planAnchor, planLoad, planWarm, planWarmDue, planPlayWarm, planFluidSkip } from './plan-pattern.js';
 
 export const DRS_REST_MS = 120;
@@ -320,30 +321,8 @@ export function createPageLoop(deps) {
     timer: 0,
   };
 
-  const fstate = {
-    hadSlide: false,
-    hadPhase: false,
-    fluidRunning: false,
-    fluidShutNow: false,
-    generatorDraw: null,
-    animating: false,
-    preScene: null,
-    moved0: 0,
-    didMove: false,
-    zoomChanged: false,
-    zoomLogDelta: 0,
-    motion: null,
-    keepMoving: false,
-    restSnap: false,
-    drewNonFluid2: false,
-    drewPattern2: false,
-    drewSurface3: false,
-    notifiedSurface3: false,
-    consumedInputSeq: 0,
-    hasConsumedInputSeq: false,
-    fastCollar: false,
-    inLodStill: false,
-  };
+  // (the frame's state: one record for the loop's life, its fields and where each came from in src/frame-state.js)
+  const fstate = createFrameState();
 
   const _endInfo = {
     keepGoing: false,
