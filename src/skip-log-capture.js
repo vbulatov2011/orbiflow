@@ -132,7 +132,8 @@ export function createTelemetryTransport({
   function persistentEndpoint(url) {
     if (!url || /[?#]/.test(url)) return '';
     try {
-      const dest = new URL(url, 'https://local.invalid');
+      if (url.startsWith('/') && url[1] !== '/' && !/[\s\\]/.test(url)) return url;
+      const dest = new URL(url, globalThis.location?.href);
       return dest.username || dest.password ? '' : url;
     } catch { return ''; }
   }
