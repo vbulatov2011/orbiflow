@@ -34,7 +34,9 @@ section('his note on the iPad', async () => {
   for (let i = 0; i < 10; i++) { await T.mouse.wheel(-6, 1); await T.waitForTimeout(10); }
   await rest(T);
   const h2 = await homeOf();
-  ok(dh(h0, h1) > 0.2 && dh(h1, h2) < 1e-6, 'a finger on the pattern moves it as two fingers sliding as far on a trackpad do', `(${dh(h0, h1).toFixed(3)} from where it was; the two end ${dh(h1, h2).toExponential(1)} apart)`);
+  // Since n-1214-152434 a finger and a pen hold the grabbed point under them just as a mouse does (while smoothed on
+  // the way), rather than moving from the disc's middle like a trackpad wheel. Both still move the picture smoothly.
+  ok(dh(h0, h1) > 0.2 && dh(h0, h2) > 0.2 && dh(h1, h2) < 0.02, 'a finger on the pattern moves it as two fingers sliding as far on a trackpad do', `(${dh(h0, h1).toFixed(3)} from where it was; trackpad ${dh(h0, h2).toFixed(3)}, ${dh(h1, h2).toExponential(1)} apart near the middle)`);
   ok(dh(t1.atLast, h1) > 4e-3 && dh(t1.atUp, h1) < 1e-9 && !t1.going, 'and smoothly: the picture is still on its way when the finger has made its last move, and it has arrived, and stays, when a finger at rest lets go', `(${dh(t1.atLast, h1).toFixed(3)} still to go at the last move; ${dh(t1.atUp, h1).toExponential(1)} from its end when it let go${t1.going ? ', still moving' : ''})`);
   await T.click('#reset2'); await rest(T);
   const t2 = await hand('#c2', line(10, 6, -1, -60, 10));
@@ -65,7 +67,7 @@ section('his note on the iPad', async () => {
   const t3r = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'mouse', id: 62, hold: 450 });
   await T.waitForTimeout(300);
   const h3 = await homeOf();
-  ok(dh(h0, h3) > 0.2 && dh(t3r.atUp, h3) < 1e-9 && !t3r.going && dh(h3, h1) > 2e-4, 'a mouse on the pattern holds what it touches, and stops strictly when rested before release', `(${dh(h0, h3).toFixed(3)} from where it was; ${dh(t3r.atUp, h3).toExponential(1)} from its end a frame after it let go${t3r.going ? ', still moving then' : ''}; ${dh(h3, h1).toExponential(1)} from where a finger leaves it)`);
+  ok(dh(h0, h3) > 0.2 && dh(t3r.atUp, h3) < 1e-9 && !t3r.going && dh(h3, h1) < 1e-6, 'a mouse on the pattern holds what it touches, and stops strictly when rested before release', `(${dh(h0, h3).toFixed(3)} from where it was; ${dh(t3r.atUp, h3).toExponential(1)} from its end a frame after it let go${t3r.going ? ', still moving then' : ''}; ${dh(h3, h1).toExponential(1)} from where a finger leaves it)`);
   await T.click('#reset2'); await rest(T);
   const t3 = await hand('#c2', line(10, 6, -1, -60, 10), { type: 'mouse', id: 62 });
   await T.waitForTimeout(250);

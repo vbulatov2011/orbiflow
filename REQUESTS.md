@@ -14214,3 +14214,98 @@ flick, mouse flick), while preserving Mon 7 Dec 19:46 and Sun 6 Dec 16:01 line-k
 - **Not tried:** physical M5 Max MacBook trackpad Chrome hardware and physical iPad; full test suite / `npm run gate` (isolated checks only).
 
 **Waiting for his look** on M5 Max MacBook Pro Chrome: [3333 Drops ×16 with Play on (his view)](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=drops&marks=0&v=1_2.4030578977_1.4909779401_1.4179155326&rate=16&play=1).
+
+## Mon 14 Dec 2026, 09:15, spoken (`n-1214-091547`): One set of gestures for the pattern's ball and the Surface view: two fingers keep spinning
+
+> "if I spin with two fingers, it stops spinning, so that logic is not reused"
+
+- **Telemetry.** iPad Chrome 159, build `b55130d`, `ooooooo` Pebbles in the Surface tab (`tab=surface&dec=1`), episode `15285`.
+  View: https://yaroslavvb.github.io/orbiflow/#k=ooooooo&p=aAh.bBi.cCj.dDk.eEl.fFm.gGn.hio.jkp.mnq.lqr.opr&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/2_0_5_o4/2_0_6_o5/2_0_7_o6/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=pebbles&marks=0&eye=2.33_-0.684_0.751_1.224&tab=surface&dec=1 .
+  Replay: `node tools/repro-episode.mjs 15285`.
+
+**The class.** Two-finger touch spin and pinch inertia shared across the Pattern ball (`src/pattern-gestures.js`) and the
+3D Surface / Unfold stage (`src/gl3.js`), including CW/CCW roll, pinch zoom-in/out, simultaneous spin + pinch, staggered
+finger lift (within `TWIN_LIFT = 70 ms`), rest/deceleration stop, catch tap without picking, and `prefers-reduced-motion`.
+
+**Built.**
+
+- Extracted Pattern's shared two-finger touch release math into `src/release.js` (`createTwinTracker`, `twinWindow`,
+  `twinReleaseVelocities`, `TWIN_LIFT = 70`, `TWIN_SLIDES = 1.5`, `TWIN_MIX = 0.5`) so both panes execute the exact same
+  unwrapped-angle + log-radius trail window, rest-time attenuation, `TWIN_MIX` minor-axis suppression, and speed caps
+  (commit `a452a4b`).
+- Rewired `src/pattern-gestures.js` to use `createTwinTracker` and `twinWindow` from `src/release.js`.
+- Wired `createTwinTracker` and `twinReleaseVelocities` into Surface (`src/gl3.js`, which also renders Unfold on `#c3`),
+  recording two-finger touch moves, evaluating release on first finger lift (respecting `twistOn`/`pinchOn` slack gates
+  and `TWIN_LIFT = 70 ms` staggered lift), clearing the roll/zoom smoother handoff (`wRemRo`/`wLeadRo`/`wRemZm`/`wLeadZm`),
+  and launching the identical `run.turn` C2 minimum-jerk coast (`RUN_TAU = 500 ms`, `ZOOM_RUN_TAU = 250 ms`) caught cleanly
+  on `pointerdown` without picking.
+- Added unit tests in `test/release.test.js` and browser check section
+  `tools/check/motion/two-fingers-keep-spinning-in-surface-view.mjs`.
+- **Read-only audit of panes outside this wave's file scope:** `src/unfoldview.js` draws directly on `#c3` (`gl3.js`), so
+  Unfold inherits this fix automatically. `src/zipview.js` (owned by `#139`/`#155`, untouched here) delegates two-finger
+  touch/Safari pinch to `vendor/zipper/render3d.js` with no two-finger roll or two-finger release inertia yet; follow up
+  there once `#139`/`#155` land.
+
+- **0** — Swept CW spin with 25 ms staggered lift, CCW spin, pinch zoom, simultaneous spin + pinch, rest stop, catch tap without picking, and `prefers-reduced-motion`, plus existing Pattern two-finger touch (`Sat 5 Dec 2026, 22:46`, 20/20) and Safari trackpad (`n-1214-141808`, 14/14).
+- **2** — One hand: Pattern (`src/pattern-gestures.js`) and Surface/Unfold (`src/gl3.js`) now share `createTwinTracker` and `twinReleaseVelocities` in `src/release.js`.
+- **4** — Verified at `ipad-chrome` (`1376×894`, dpr 2) from `tools/lib/devices.mjs` in both headless Chromium and macOS WebKit.
+- **7** — Preserved `his note on the iPad` (including the 7° twist slack gate and rest stop), `Sat 5 Dec 2026, 22:46`, and `n-1214-141808` (0 regressions).
+- **11** — Verified in Node unit tests, Chromium ratchet, and macOS WebKit (`tools/lib/webkit.mjs`).
+
+**Checks.** Isolated tests on `agy/gestures-2`:
+- Unit: `node --test test/release.test.js test/pattern-gestures.test.js test/play-swipe-meter.test.js test/turn.test.js test/wheel-*.test.js` — 127/127 pass; `test/collector-guard.test.js` — 8/8 pass.
+- Browser (Chromium ratchet, `--jobs 2`): `n-1214-091547`, `n-1214-152434`, `his note on the iPad`, `n-1214-141808`, `n-1214-155443` — 63/63 pass across 5 sections (`valid: true`); in `n-1214-091547`: CW staggered lift `under 36.6°, coast 108.3°`, CCW `-90.7°`, pinch `0.751 → 1.035 → 1.693`, simultaneous `85.0° / 0.643×`, rest `0.22°`, tap catch `29.7° → 29.7° (sel=0)`, reduced-motion `under 30.1°` (no coast). Also verified `Sat 5 Dec 2026, 22:46` — 20/20 pass on the same `src/`.
+- macOS WebKit (`tools/lib/webkit.mjs`, `ipad-chrome` 1376×894 dpr 2, `touch: true`): `ooooooo` Surface CW staggered `under 38.5°, coast 108°`, pinch `1.637×`, simultaneous `90.8° / 0.642×`, rest `0.13°`, catch `26.8° → 26.8°`, 0 JS errors.
+- **Not tried:** physical M4 iPad Chrome hardware; `src/zipview.js` (forbidden/owned by `#139`/`#155`); full test suite / `npm run gate` (isolated checks only).
+
+**Waiting for his look** on M4 iPad Chrome: [ooooooo Pebbles Surface tab (his view)](https://yaroslavvb.github.io/orbiflow/#k=ooooooo&p=aAh.bBi.cCj.dDk.eEl.fFm.gGn.hio.jkp.mnq.lqr.opr&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/2_0_5_o4/2_0_6_o5/2_0_7_o6/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=pebbles&marks=0&eye=2.33_-0.684_0.751_1.224&tab=surface&dec=1).
+
+## Mon 14 Dec 2026, 15:24, spoken (`n-1214-152434`): Pen and finger keep the point under them, as the mouse does (the disc; every view)
+
+> "the mouse always points at the same point … the pen doesn't always match"
+
+- **Telemetry.** iPad (M4) Chrome 159, build `06002d6`, `552` Jets in the Poincaré disc, episode `16875` (1 skip in 935
+  frames). Before the fix (reproduced at `ipad-chrome` 1376×894 on `552` Jets), a 268 px drag from `c+0.2R` to `c+0.8R`
+  had `0 px` slip under a mouse but `66.3 px` slip under a pen or finger in Disc and Klein, and `163 px` overshoot on a
+  vertical drag in the upper half-plane, because single-pointer `soft` (`touch`/`pen`) moves went through `queueSoftDrag`
+  → `swipe()` (center-scale pixel deltas) instead of `D.toPoint` + `onPan(from, to)`.
+  View: https://yaroslavvb.github.io/orbiflow/#k=552&p=012&c=&print=jets&v=0_1.2977993095_0.0631538776_-0.3496183979&eye=-0.004_0.042_1_0.037 .
+  Replay: `node tools/repro-episode.mjs 16875`.
+
+**The class.** Single-pointer drag tracking across mouse, Apple Pencil (`pen`), and finger (`touch`) on every Pattern
+chart (hyperbolic Disc, Klein, UHP vertical & horizontal; spherical Globe, Stereo, Projdisc, Lambert; Euclidean Plane &
+Frieze/Ring) and Surface/Unfold (`#c3`), keeping the grabbed pattern point locked under the pointer while preserving
+60/120 Hz touch/pen burst cadence smoothing, rosette `D.hand()`, `1→2→1` finger transitions, and fling inertia with
+`isPen` late-lift tolerance.
+
+**Built.**
+
+- In `src/pattern-gestures.js` (commit `25fda9a`), replaced the center-delta `queueSoftDrag → swipe()` single-pointer
+  touch/pen drag path with screen-space 2-stage cadence smoothing (`softPos`, `WHEEL_TAU = 24 ms` + `softCarry` burst
+  spreader + `softFrames` cadence equalizer) that maps each frame's `(oldX, oldY) → (newX, newY)` through `D.toPoint` +
+  `coordAt` → `onPan(from, to)` — identical to mouse — preserving `D.lockY` & `ring` wrap, `D.hand() = softPos`,
+  `down()` catch, `1→2→1` re-seeding, and local-metric-gain `direct = true` fling inertia with `isPen: !!p.pen` (matching
+  `src/gl3.js` and `src/zipview.js`). Trackpad two-finger `wheel` stays on `swipe()` / `stepWheel()`.
+- Updated `tools/check/motion/his-note-on-the-ipad.mjs` lines 37 & 68 (which previously asserted finger diverged `> 2e-4`
+  from mouse to match trackpad center-delta wheel; finger and pen now agree with mouse to `1.7e-10`), updated the mock
+  scale line in `test/pattern-gestures.test.js`, added real-chart unit sweep tests (`552` Disc, Klein, UHP vertical &
+  diagonal, Globe, Stereo, Projdisc, Lambert, Plane, plus 240 Hz pen late-lift flick), and added browser check section
+  `tools/check/motion/pen-and-finger-keep-the-point-under-them.mjs`.
+- **Read-only audit of panes outside this wave's file scope:** `src/unfoldview.js` uses `#c3` (`gl3.js`), where mouse,
+  pen, and touch already turn identically (`0.720 rad` each). `src/zipview.js` (owned by `#139`/`#155`, untouched here)
+  already treats mouse, pen, and single-finger touch identically on 1-finger drag (`turner.turn` + `flingVelocity(..., { isPen })`,
+  zero slip).
+
+- **0** — Swept mouse, pen, and finger across `552` Jets Disc, `552` Klein, `552` UHP vertical & horizontal, `532` Globe, `532` Stereo (plus Projdisc/Lambert in unit tests), `2222` Plane, and Surface `#c3`.
+- **2** — One hand: mouse, pen, and finger now all map pointer coordinates through `D.toPoint` + `coordAt` → `onPan(from, to)` on Pattern and share `isPen` fling semantics across Pattern, Surface/Unfold, and Zip.
+- **4** — Verified at `ipad-chrome` (`1376×894`, dpr 2) from `tools/lib/devices.mjs` in both headless Chromium (CDP pen & touch) and macOS WebKit.
+- **7** — Preserved 60/120 Hz touch/pen burst smoothing (`[3,0,0]`, `[2,0]`, `[1,1,0,2,1]`), rosette `D.hand()` (`a rosette is kept`), Play touch flick (`Mon 7 Dec 2026, 19:46`, `n-1214-155443`), and `his note on the iPad` (22/22).
+- **11** — Verified in Node unit tests, Chromium ratchet, and macOS WebKit (`tools/lib/webkit.mjs`).
+
+**Checks.** Isolated tests on `agy/gestures-2`:
+- Unit: `node --test test/pattern-gestures.test.js test/play-swipe-meter.test.js test/release.test.js test/turn.test.js test/wheel-*.test.js` — 127/127 pass (all 9 real charts `< 0.05 px` slip across mouse/pen/touch); `test/collector-guard.test.js` — 8/8 pass.
+- Browser (Chromium ratchet, `--jobs 2`): `n-1214-152434`, `n-1214-091547`, `his note on the iPad`, `n-1214-141808`, `n-1214-155443` — 63/63 pass across 5 sections (`valid: true`); in `n-1214-152434`: `0.00 px` slip for mouse, pen, and touch on `552` Disc, `552` Klein, `552` UHP vertical, `552` UHP horizontal, `532` Globe, `532` Stereo, and `2222` Plane, plus Surface `#c3` `0.720 rad` across all three pointers; also verified `a rosette is kept` and `Mon 7 Dec 2026, 19:46` on the same `src/` (0 regressions).
+- macOS WebKit (`tools/lib/webkit.mjs`, `ipad-chrome` 1376×894 dpr 2, `touch: true`): `0.000 px` slip across mouse, pen, and touch on `552` Disc, `552` Klein, `552` UHP vertical, `532` Globe, and `2222` Plane, 0 JS errors.
+- **Not tried:** physical M4 iPad / Apple Pencil hardware; full test suite / `npm run gate` (isolated checks only).
+
+**Waiting for his look** on M4 iPad Chrome (Apple Pencil & finger): [552 Jets in the disc (his view)](https://yaroslavvb.github.io/orbiflow/#k=552&p=012&c=&print=jets&v=0_1.2977993095_0.0631538776_-0.3496183979&eye=-0.004_0.042_1_0.037).

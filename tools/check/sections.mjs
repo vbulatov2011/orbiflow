@@ -239,5 +239,7 @@ export const FILES = [
   'meters/fidelity-tracking-zoom-sharpness-bloom-and-peirce.mjs',
   'motion/safari-trackpad-two-finger-inertia-matches-ipad.mjs',
   'motion/play-keeps-a-trackpad-swipes-direction.mjs',
+  'motion/two-fingers-keep-spinning-in-surface-view.mjs',
+  'motion/pen-and-finger-keep-the-point-under-them.mjs',
 ];
 for (const f of FILES) await import(new URL(f, import.meta.url).href);
