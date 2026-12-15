@@ -1103,7 +1103,6 @@ export function createFluidLoop(deps) {
     lastSeenZoom = curZoom;
     const zooming = (nowZoom - lastZoomAt) < ZOOM_SETTLE_MS;
     const shut = fluidShutter(pic, pace, r2.width, r2.height, frameMotion);
-    lastRenderedShut = !!shut;
 
     const playing = !!(frameMotion && frameMotion.playing);
     const painting = !!(frameMotion && frameMotion.painting) || heldPaint.size > 0 || pendingPaintMoves.size > 0;
@@ -1150,9 +1149,10 @@ export function createFluidLoop(deps) {
     }
 
     syncPaintShine(readRealNow());
-    fluidGL.render(buildRenderOpts(r2.width, r2.height, dpr2, pic, curZoom, m, disc, {
+    const rendered = fluidGL.render(buildRenderOpts(r2.width, r2.height, dpr2, pic, curZoom, m, disc, {
       zooming, movingTouch, playing, painting, motionAlpha, tier: tierNow, dyeOnly: false, ...(shut || {}),
     }));
+    lastRenderedShut = !!shut && rendered !== false && (fluidGL.wasShut?.() ?? !!fluidGL.stats?.().shut);
     pickStep(true, r2.width, r2.height);
     fluidNeedsRender = false;
     stepFrame++;

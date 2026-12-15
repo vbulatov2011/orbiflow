@@ -44,9 +44,11 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     // His 3333 Scrolls report at 09:00. Only the peak was available.
     { ...base, id: 14081, sig: '3333', frames: 60, skips: 2, pops: 0, ghostMax: 1.2,
       fidelity: { ghost: { ghostFrames: 99 } } },
-    { ...base, id: 209, ghostFrames: 0, ghostSamples: 12 },
-    { ...base, id: 210, ghostFrames: 0, ghostSamples: 0 },
+    { ...base, id: 209, ghostFrames: 0, ghostSamples: 228, ghostMovingFrames: 228, ghostShutterFrames: 227, shutterCoveredPct: 100 },
+    { ...base, id: 210, ghostFrames: 0, ghostSamples: 0, ghostMovingFrames: 0, ghostShutterFrames: 0 },
     { ...base, id: 211, ghostFrames: 3, ghostSamples: 10, ghostLostDetail: true, ghostMax: 0.75, pops: 1,
+      ghostMovingFrames: 7, ghostShutterFrames: 4,
+      anomalies: [{ kind: 'severe-ghosting', tRelMs: 200, stepPx: 24, blurSteps: 0.6, blurTaps: 10, blurPasses: 2, tentTravel: 14.4 }],
       generatorMarks: { samples: 10, drawn: 6, empty: 2, sharp: 3, exposed: 2, ghostFrames: 1 } },
     { ...base, id: 212, ghostFrames: 2 },
     { ...jets, id: 18824 }, // The original report had only wheel and frame timing.
@@ -119,7 +121,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     for (const id of [207, 208]) assert.match(await row(id).textContent(), /51\s+GPU estimate/);
     const risk = id => row(id).locator('.ghost-risk');
     assert.match(await risk(14081).textContent(), /peak 1\.20Count unavailable/);
-    assert.equal(await risk(209).textContent(), '0 / 12');
+    assert.equal(await risk(209).textContent(), '0 / 228');
     assert.equal(await risk(210).textContent(), 'No samples');
     assert.equal(await risk(212).textContent(), '2 flagged');
     assert.equal(await risk(207).textContent(), '—');
@@ -206,9 +208,19 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       const inspector = page.locator('#inspector-ghost-risk');
       await checkFits(inspector);
       assert.match(await inspector.textContent(), /3 \/ 10 · Partial/);
-      await inspector.screenshot({ path: path.join(screenshotDir, 'ghost-detail-' + profile.id + '.png') });
+      const coverage = page.locator('#inspector-shutter');
+      assert.equal(await coverage.textContent(), '4 / 7');
+      assert.match(await page.textContent('#inspector-body'), /exposure 0.6 steps.*10 samples per step.*2 shutter passes.*exposed travel 14.4 CSS px/);
+      await inspector.locator('..').screenshot({ path: path.join(screenshotDir, 'ghost-detail-' + profile.id + '.png') });
       await close();
+      for (const [id, value] of [[209, '227 / 228'], [210, 'No qualifying steps']]) {
+        await open(id);
+        assert.equal(await coverage.textContent(), value);
+        await checkFits(coverage);
+        await close();
+      }
       await open(14081);
+      assert.equal(await coverage.textContent(), 'Unknown');
       assert.match(await inspector.textContent(), /Count unavailable/);
       await close();
       await row(201).locator('.cadence-key').screenshot({ path: path.join(screenshotDir, 'cadence-key-' + profile.id + '.png') });

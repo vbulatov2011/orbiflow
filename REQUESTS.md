@@ -16699,3 +16699,59 @@ the full age of the queue. Older monitors without the new field still work.
 - Principle 11. No new physical screen evidence. This cannot recover missed presentations from old data.
 
 **Waiting for his look** on the M5 in [248 Jets in Chrome](https://yaroslavvb.github.io/orbiflow/#k=248&p=012&c=&chart=uhp&print=jets&visc=1&tc=c2.0.1_t2.0.1&v=0_2.0797346463_0.6837735806_-1.1878054583&eye=-0.057_-0.037_1_2.498).
+
+## Mon 14 Dec 2026, 22:12, spoken · n-1214-221217 · Hub #211 · Ghosting in ∗238 Jets
+
+> Feedback to OrbiFlow: I'm looking at Star 238 on my laptop, and I'm seeing— yeah, I'm pretty sure I'm seeing
+> ghosting when I scroll.
+
+**Telemetry**, 22:08 to 22:16 (70 episodes):
+
+- his words name the laptop: its views come first
+- macOS 26 · Chrome 159 · M5 Max, build `2bf2075` (Orbiflow), on GitHub Pages: `*238` · jets · disc, zoom 1, picture
+  3572x2948; 13 episodes, 30 skips, 5 pops, ghost 0.54, 59.5 fps (min1s 58)@60Hz, i95=17.7/iWorst=33.33ms,
+  workMax=17.57ms, hoMax=16.37ms, gpuQ=17.4ms, slowFrames=29, anomalies=11(moderate-ghosting,wheel-cadence-jerk);
+  tc, wheel, print-menu, ambient, info
+- macOS 26 · Chrome 159 · M5 Max, build `2bf2075` (Orbiflow), on GitHub Pages: `24∞` · jets · disc, zoom 1, picture
+  3572x2948; 16 episodes, 304 skips, 0 pops, ghost 0.9, 31.5 fps (min1s 20.9)@60Hz, i95=66.6/iWorst=249.8ms,
+  workMax=39ms, hoMax=38.3ms, gpuQ=6.9ms, slowFrames=203, onsetSkips=28,
+  anomalies=3(moderate-ghosting,severe-ghosting); tab, surface-turn, unfold, unfold-scrub, ambient
+- macOS 26 · Chrome 159 · M5 Max, build `2bf2075` (Orbiflow), on GitHub Pages: `222∞` · jets · disc, zoom 1, picture
+  3572x2948; 5 episodes, 125 skips, 0 pops, ghost 0.9, 40.8 fps (min1s 26)@60Hz, i95=34.4/iWorst=246.5ms,
+  workMax=18.27ms, hoMax=4.4ms, slowFrames=116, onsetSkips=22, anomalies=2(moderate-ghosting,severe-ghosting);
+  unfold-scrub, ambient, surface-turn, unfold
+- macOS 26 · Chrome 159 · M5 Max, build `2bf2075` (Orbiflow), on GitHub Pages: `22∞` · jets · plane, zoom 1, picture
+  3572x2948; 2 episodes, 2 skips, 0 pops, blurry, 59.1 fps (min1s 58.1)@60Hz, i95=17.4/iWorst=33.33ms,
+  workMax=14.9ms, hoMax=6.04ms, gpuQ=15.3ms, slowFrames=1; ambient, view
+- macOS 26 · Chrome 159 · M5 Max, build `2bf2075` (Orbiflow), on GitHub Pages: `*642` · jets · disc, zoom 1, picture
+  3572x2948; 10 episodes, 48 skips, 4 pops, ghost 0.54, 58.6 fps (min1s 57)@60Hz, i95=17.6/iWorst=50ms,
+  workMax=16.87ms, hoMax=17.5ms, gpuQ=16.5ms, slowFrames=31, anomalies=11(wheel-cadence-jerk,moderate-ghosting); tc,
+  wheel, paint, ambient
+- macOS 26 · Chrome 159 · M5 Max, build `2bf2075` (Orbiflow), on GitHub Pages: `23∞` · jets · disc, zoom 1, picture
+  3572x2948; 13 episodes, 46 skips, 14 pops, ghost 0.46, blurry, 59.1 fps (min1s 56)@60Hz, i95=17.4/iWorst=50ms,
+  workMax=17.71ms, hoMax=15.83ms, gpuQ=16.5ms, slowFrames=11, onsetSkips=1,
+  anomalies=11(moderate-ghosting,wheel-cadence-jerk); wheel, info, tc, ambient
+- and 7 more views
+- nearest to the note: episode 18659 on macOS 26 · Chrome 159 · M5 Max, ended 22:12:16, `*238` · jets · disc, 4
+  skips and 2 pops in 351 frames, 59.7 fps (min1s 58.9)@60Hz, i95=17.5/iWorst=33.33ms, workMax=15.43ms,
+  hoMax=14.43ms, gpuQ=3.3ms, slowFrames=2, anomalies=3(wheel-cadence-jerk,moderate-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*238&p=k0-k1-k2&c=&print=jets&visc=1&tc=g1_c2.1.0_t4.2.0&v=0_2.9183771042_0.7114181495_-1.2905042803&eye=-0.511_0.374_1_2.406
+  . Replay: `node tools/repro-episode.mjs 18659`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797315137000&padSec=240&compact=1&limit=200`
+
+**Class.** Scrolling ghost risk on Jets and Fluid, including partial or refused shutter requests. The older recording
+flags 8 of 228 samples. At +1896 ms it estimated 0.498 at 102.05 CSS px, then 0.485 at 52.44 px at +4196 ms.
+457.61 px was the largest step anywhere in the window. Its 100% was rounded and carried no denominator.
+The recording cannot distinguish a refused draw, a shorter exposure, a change in speed or a turn.
+
+**Meter first.** The GL renderer confirms the shutter after the draw. The meter now reads the actual exposure and
+sample density in the hyperbolic charts, including a fading hold and one-pass fallback. A ghost alert carries
+that frame's exposure length, effective samples per step, passes and where available exposed travel. Compact and
+full collector reads, the brief, the inspector and replay distinguish exact counts from legacy readings.
+A step qualifies at 3 CSS px. Coverage counts any shutter on those steps. It cannot say whether ghosting was visible.
+The inspector shows 227 / 228 for one missed exposure, and no qualifying steps when still.
+
+The mini's single headless replay of 18659 with the corrected meter, before changing travel, found 4 of 245,
+peak 0.534, shutter active on 219 of 219 eligible steps, 3 pops and 92 estimated skips over 354 frames
+at 36.7% host CPU busy. Wheel events coalesced. This partial replay cannot clear his report.

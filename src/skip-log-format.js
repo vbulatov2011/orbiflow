@@ -460,6 +460,16 @@ export const formatSlideStep = (b, episodeStartMs) => ({
   cutId: b.cutId, param: b.param, from: round3(b.from), to: round3(b.to),
 });
 
+function compactAnomaly(a) {
+  const item = { kind: a.kind, severity: a.severity, tRelMs: a.tRelMs };
+  if (a.kind?.endsWith('-ghosting')) {
+    for (const key of ['ghostMax', 'stepPx', 'blurSteps', 'blurTaps', 'blurPasses', 'tentTravel']) {
+      if (Number.isFinite(a[key])) item[key] = a[key];
+    }
+  }
+  return item;
+}
+
 export function compactReportForStorage(entry) {
   if (!entry || typeof entry !== 'object') return entry;
   return {
@@ -485,7 +495,11 @@ export function compactReportForStorage(entry) {
     ...(entry.diagnostics?.topbarGrade ? { topbarGrade: entry.diagnostics.topbarGrade } : {}),
     ...(entry.gpuMetrics ? { gpuMetrics: entry.gpuMetrics } : {}),
     ...(entry.diagnostics?.skipBreakdown ? { skipBreakdown: entry.diagnostics.skipBreakdown } : {}),
-    ...(Array.isArray(entry.anomalies) && entry.anomalies.length ? { anomalies: entry.anomalies.slice(0, 8).map((a) => ({ kind: a.kind, severity: a.severity, tRelMs: a.tRelMs })) } : {}),
+    ...(Array.isArray(entry.anomalies) && entry.anomalies.length ? { anomalies: entry.anomalies.slice(0, 8).map(compactAnomaly) } : {}),
+    ...(Number.isSafeInteger(entry.ghostMovingFrames) ? {
+      ghostFrames: entry.ghostFrames, ghostSamples: entry.ghostSamples,
+      ghostMovingFrames: entry.ghostMovingFrames, ghostShutterFrames: entry.ghostShutterFrames,
+    } : {}),
     device: entry.device ? { deviceClass: entry.device.deviceClass || 'unknown', ...(entry.device.gpuClass ? { gpuClass: entry.device.gpuClass } : {}) } : { deviceClass: 'unknown' },
   };
 }
@@ -949,12 +963,14 @@ export function formatFidelityAndDiagnostics({
     bloomLevels: fid && Number.isFinite(fid.bloomLevels) ? Math.round(fid.bloomLevels) : 0,
     ghostMax, ghostFrames, ghostGrade, ghostStepPx,
     ghostSamples,
+    ...(hasWindowGhost && Number.isSafeInteger(gw.movingFrames) && Number.isSafeInteger(gw.shutterCoveredFrames)
+      ? { ghostMovingFrames: gw.movingFrames, ghostShutterFrames: gw.shutterCoveredFrames } : {}),
     ...(hasWindowGhost && useGhost?.generatorMarks ? { generatorMarks: useGhost.generatorMarks } : {}),
     ...(ghostLostDetail ? { ghostLostDetail: true } : {}),
     ghostCopies: useGhost ? round2(useGhost.copies ?? 1) : 1,
     mprtBlurPx: useGhost ? round2(useGhost.mprtBlurPx ?? 0) : 0,
     scrollVelPx: useGhost ? round1(useGhost.scrollVelPx ?? 0) : 0,
-    shutterCoveredPct: useGhost && Number.isFinite(useGhost.shutterCoveredPct) ? Math.round(useGhost.shutterCoveredPct) : 100,
+    shutterCoveredPct: useGhost && Number.isFinite(useGhost.shutterCoveredPct) ? useGhost.shutterCoveredPct : null,
     imgSharpness: spVal('imgSharpness'), centerSharpness: spVal('centerSharpness'), edgeSharpness: spVal('edgeSharpness'),
     centerBlurRatio: spVal('centerBlurRatio', 1), lumaMean: spVal('lumaMean'), lumaStd: spVal('lumaStd'),
     flatFrac: spVal('flatFrac'), whiteFrac: spVal('whiteFrac'), blackFrac: spVal('blackFrac'), seamScore: spVal('seamScore'),

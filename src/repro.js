@@ -222,6 +222,35 @@ function summarizeStages(perfSum) {
   return out.slice(0, 6);
 }
 
+// A recording can put the episode window at top level or under fidelity.
+// Its older nested ghost object holds lifetime counts and is never a window.
+function ghostReadings(data) {
+  const read = key => data[key] ?? data.fidelity?.[key];
+  const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 10000000;
+  const samples = read('ghostSamples'), frames = read('ghostFrames');
+  if (!count(samples) || !count(frames) || frames > samples) return {};
+  if (!samples) return { ghostSamples: 0 };
+  const out = { ghostSamples: samples, ghostFrames: frames };
+  if (read('ghostLostDetail') === true) out.ghostLostDetail = true;
+  const peak = read('ghostMax'), step = read('ghostStepPx');
+  if (Number.isFinite(peak) && peak >= 0 && peak <= 2) out.ghostMax = +peak.toFixed(3);
+  if (Number.isFinite(step) && step >= 0) out.ghostStepPx = round2(step);
+  const moving = read('ghostMovingFrames'), covered = read('ghostShutterFrames'), pct = read('shutterCoveredPct');
+  // Coverage only considers steps of at least 3 CSS px. Zero eligible
+  // frames historically produced 100%, even when no shutter ran.
+  if (count(moving) && moving <= samples && count(covered) && covered <= moving) {
+    out.ghostMovingFrames = moving;
+    out.ghostShutterFrames = covered;
+    if (moving) out.shutterCoveredPct = round2(covered * 100 / moving);
+  } else if (covered == null && (moving == null || (count(moving) && moving > 0 && moving <= samples)) &&
+      Number.isFinite(pct) && pct >= 0 && pct <= 100 && (moving > 0 || pct < 100 || out.ghostStepPx >= 3)) {
+    out.shutterCoveredPct = pct;
+  }
+  const marks = sanitizeGeneratorMarks(read('generatorMarks'), out);
+  if (marks) out.generatorMarks = marks;
+  return out;
+}
+
 // Replays never post to the collector. Read the meter directly at the
 // two ends. Readbacks and dropped comparisons are lifetime counters,
 // while the page resets the event histories and blank probes per run.
@@ -239,18 +268,25 @@ export function visualReadings(data, baseline = null) {
   for (const key of ['copyChecks', 'unalignedChecks', 'layoutChecks', 'figureChecks']) {
     delta(key, data[key] ?? data.diagnostics?.[key], baseline?.[key]);
   }
-  if (baseline && data.generation !== baseline.generation) out.resetDuringRun = true;
+  const generationKnown = n => Number.isSafeInteger(n) && n >= 0;
+  const comparable = generationKnown(baseline?.generation) && generationKnown(data.generation);
+  if (comparable && data.generation !== baseline.generation) out.resetDuringRun = true;
   // The final UI flags can already be off. Use only the recorded episode
   // counters, or the replay's own freshly reset meter before settling.
-  const ghost = baseline ? data.ghost : (data.fidelity ?? data);
-  const start = baseline?.ghost;
-  if (ghost && (!baseline || (!out.resetDuringRun && start?.samples === 0 && start.generation === ghost.generation))) {
-    const marks = sanitizeGeneratorMarks(baseline ? ghost.generatorMarks : (data.generatorMarks ?? ghost.generatorMarks),
-      { ghostSamples: baseline ? ghost.samples : (data.ghostSamples ?? ghost.ghostSamples),
-        ghostFrames: baseline ? ghost.ghostFrames : (data.ghostFrames ?? ghost.ghostFrames) });
-    if (marks) {
-      out.generatorMarks = marks;
-      if (!baseline && (data.ghostLostDetail ?? ghost.ghostLostDetail)) out.ghostLostDetail = true;
+  if (!baseline) Object.assign(out, ghostReadings(data));
+  else if (comparable && baseline.ghost && data.ghost && !out.resetDuringRun) {
+    const start = baseline.ghost, ghost = data.ghost;
+    // A chart change can reset just the ghost meter. Maxima cannot be
+    // subtracted, so an unreset baseline cannot verify this run either.
+    const known = generationKnown(start.generation) && generationKnown(ghost.generation);
+    if ((known && start.generation !== ghost.generation) || ghost.resetDetected === true) out.ghostResetDuringRun = true;
+    else if (known && start.samples === 0 && (start.ghostFrames ?? 0) === 0 && (start.movingFrames ?? 0) === 0 &&
+        (start.shutterCoveredFrames ?? 0) === 0 && (start.serial ?? 0) === 0) {
+      Object.assign(out, ghostReadings({
+        ghostSamples: ghost.samples, ghostFrames: ghost.ghostFrames, ghostMax: ghost.maxScore, ghostStepPx: ghost.stepPx,
+        ghostMovingFrames: ghost.movingFrames, ghostShutterFrames: ghost.shutterCoveredFrames,
+        shutterCoveredPct: ghost.shutterCoveredPct, ghostLostDetail: ghost.lostDetail, generatorMarks: ghost.generatorMarks,
+      }));
     }
   }
   // Retained kinds are a sample. Never equate their number with the

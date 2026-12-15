@@ -16,7 +16,8 @@ const NO_MARKS = { off: true, cones: 0, lines: 0, segs: 0, glides: 0, ideal: 0 }
 const MARKS = { off: false, cones: 12, lines: 4, segs: 0, glides: 0, ideal: 0 };
 
 /** Twelve moving frames of a print on the globe, smeared, with `names` and `marks` over it: what the meter says. */
-function stroke({ fluid, names, marks, sharpMarks = false, generatorDraw = sharpMarks ? 'sharp' : null, shutter = true }) {
+function stroke({ fluid, names, marks, sharpMarks = false, generatorDraw = sharpMarks ? 'sharp' : null, shutter = true,
+  stats = { flowTaps: { effective: 40, passes: 2, jitter: false, steps: 2 } }, blurNow = !fluid }) {
   let view = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   const camAcc = createCameraAccumulator();
   const fstate = { didMove: true, zoomChanged: false, hadSlide: false, hadPhase: false, restSnap: false, fluidRunning: fluid, fluidShutNow: fluid, drewNonFluid2: !fluid, drewSurface3: false, fastCollar: false, inLodStill: false };
@@ -33,7 +34,7 @@ function stroke({ fluid, names, marks, sharpMarks = false, generatorDraw = sharp
       blurInfo: () => ({ blurActive: true, effectiveTaps: 40, blurTaps: 80, blurPasses: 2, blurSteps: 2, drewCones: !sharpMarks, ...(sharpMarks ? { unblurredMarks: true } : {}) }),
       marksShown: () => (marks ? MARKS : NO_MARKS), names: () => (names ? NAMES : []), isGlActive: () => true,
     }),
-    getFluid: () => ({ hasDomain: () => fluid, isActive: () => fluid, isWaves: () => false, isPainting: () => false, isRunning: () => fluid, getGlContext: () => null, getSceneTex: () => null, getFidelityMetrics: () => null, getGpuMetrics: () => null, consumeTransitions: () => [], stats: () => ({ flowTaps: { effective: 40, passes: 2, jitter: false, steps: 2 } }) }),
+    getFluid: () => ({ hasDomain: () => fluid, isActive: () => fluid, isWaves: () => false, isPainting: () => false, isRunning: () => fluid, getGlContext: () => null, getSceneTex: () => null, getFidelityMetrics: () => null, getGpuMetrics: () => null, consumeTransitions: () => [], stats: () => stats }),
     getChainGl: () => null, getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1, drawHz: 60 }), hz: () => 60, div: () => 1, drawHz: () => 60 }),
     getStage: () => null, getPaneBridge: () => ({ on: false, getGl: () => null }), getPane: () => null, getPlayCtrl: () => ({ getPlay: () => null }),
     getFluidInitStats: () => ({ isMobile: false, isPhone: false }), getFstate: () => fstate, getLodGov: () => ({ drsTier: 0, velEma: 0.4, lod: 0, justRestored: false }),
@@ -49,11 +50,26 @@ function stroke({ fluid, names, marks, sharpMarks = false, generatorDraw = sharp
     const a = i * 24 / 400;
     camAcc.fid.prevSphereView = view;
     view = [Math.cos(a), 0, Math.sin(a), 0, 1, 0, -Math.sin(a), 0, Math.cos(a)];
-    pf.afterFrameFidelity({ t, dtSec: 1 / 60, pace: { hz: 60, div: 1 } }, { blurNow: !fluid, activeDraw: true, camAcc, cameraSnap: { sphereView: view } });
+    pf.afterFrameFidelity({ t, dtSec: 1 / 60, pace: { hz: 60, div: 1 } }, { blurNow, activeDraw: true, camAcc, cameraSnap: { sphereView: view } });
   }
   const g = pf.fidelity.get();
-  return { ...g.ghost, anomalies: g.anomalies.map((a) => a.kind) };
+  return { ...g.ghost, anomalies: g.anomalies.map((a) => a.kind), alerts: g.anomalies };
 }
+
+test('Jets ghosting uses the rendered exposure even if a disc overlay reports blur', () => {
+  for (const shutter of [false, true]) {
+    const g = stroke({ fluid: true, stats: { shut: null, flowTaps: null }, blurNow: true, shutter });
+    assert.equal(g.shutterCoveredFrames, 0);
+    assert.equal(g.movingFrames, 12);
+    assert.ok(g.ghostFrames >= 8);
+    const alert = g.alerts.find(a => a.kind.endsWith('-ghosting'));
+    assert.deepEqual([alert.blurSteps, alert.blurTaps, alert.blurPasses], [0, 0, 0]);
+  }
+  const slow = stroke({ fluid: true, stats: { flowTaps: { effective: 4, passes: 1, steps: 0.6, tentTravel: 14.4 } } });
+  assert.equal(slow.shutterCoveredFrames, 12);
+  const alert = slow.alerts.find(a => a.kind.endsWith('-ghosting'));
+  assert.deepEqual([alert.blurSteps, alert.blurTaps, alert.blurPasses, alert.tentTravel], [0.6, 4, 1, 14.4]);
+});
 
 test('moving Jets distinguish sharp marks, empty draws, unverified overlays and the shutter being off', () => {
   const opts = { fluid: true, names: true, marks: true };

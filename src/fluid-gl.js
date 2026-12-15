@@ -2033,6 +2033,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       ? { tex: dyeFbo.read.tex, domain: currentDomain, clock: holdClock, epoch: dyeEpoch } : null,
     getGlContext: () => (ready && !lost && gl ? { gl, emptyVao } : null),
     consumeTransitions: () => (pendingTransitions.length ? pendingTransitions.splice(0, pendingTransitions.length) : []),
+    // Read only after a successful render. A requested shutter can fail
+    // the tap budget or geometry checks. Avoid copying stats on every draw.
+    wasShut: () => !!lastShut,
     stats: () => makeStats(sparks.getStats(currentDomain)),
   };
 

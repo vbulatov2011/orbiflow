@@ -1217,6 +1217,7 @@ test('fastShutter uses zero-array DISPLAY_H_FAST_FS, bilinear shutter sampling, 
     filterCalls.length = 0;
     f.render({ W: 400, H: 400, dpr: 2, chart: 'disc', picToDom: pH, dark: false, before: pH, open: 2.0, taps: 8 });
     assert.equal(f.stats().shut, null, 'fluid.shutterTaps=0 disables shutter');
+    assert.equal(f.wasShut(), false, 'rejected shutter never reaches the meter as an exposure');
     assert.equal(filterCalls[filterCalls.length - 1], 0, 'disabled shutter uses Catmull-Rom (uFilter=0)');
 
     // E and S keep Catmull-Rom at Tier 0 desktop and use bilinear at Tier 1 during active shutter
@@ -3386,8 +3387,10 @@ test('mobile shutTaps clamp (phone <= 4, fast-drag tablet <= 6), a shutter of on
         moments = moments.flatMap(t => taps.map(s => s + t));
       }
       moments.sort((a, b) => a - b);
-      assert.equal(ft.effective, moments.length);
-      assert.ok(ft.effective >= ft.tentTravel, 'no gap over one CSS pixel for these slides');
+      assert.equal(fPhone.wasShut(), true);
+      assert.equal(ft.steps, exposed ?? 1);
+      assert.equal(ft.effective, Math.floor(moments.length / ft.steps));
+      assert.ok(moments.length >= ft.tentTravel, 'no gap over one CSS pixel for these slides');
       for (const [i, t] of moments.entries()) {
         const want = (exposed ?? 1) * (i + 0.5) / moments.length;
         assert.ok(Math.abs(t - want) < 1e-4, `H open ${open}, exposed ${exposed}, moment ${i} at ${t} instead of ${want}`);

@@ -3295,6 +3295,18 @@
       return `<div aria-hidden="true" class="cadence-track" style="--tick:${100 * tick / duration}%">${marks.join('')}</div>`;
     }
 
+    function shutterCoverage(ep) {
+      const moving = ep.ghostMovingFrames ?? ep.fidelity?.ghostMovingFrames;
+      const covered = ep.ghostShutterFrames ?? ep.fidelity?.ghostShutterFrames;
+      if (Number.isSafeInteger(moving) && Number.isSafeInteger(covered) && covered >= 0 && moving >= covered) {
+        return moving ? fmtNum(covered) + ' / ' + fmtNum(moving) : 'No qualifying steps';
+      }
+      const pct = ep.shutterCoveredPct ?? ep.fidelity?.shutterCoveredPct;
+      // Older reports use 100 even when nothing moved.
+      return Number.isFinite(pct) && pct >= 0 && pct <= 100 && (ep.ghostStepPx ?? ep.fidelity?.ghostStepPx) >= 3
+        ? pct + '% reported' : 'Unknown';
+    }
+
     // Only the counters from this episode belong in a ratio. The nested
     // legacy ghost object holds a running count across several episodes.
     function ghostRisk(ep, detail = false) {
@@ -4257,6 +4269,10 @@
             if (av === null || av === undefined || av === '' || av === false) continue;
             if (pop && av === 0 && ['dL', 'dHF', 'dFine', 'speedPx'].includes(ak)) continue;
             if (ak === 'offsetPx') parts.push(`offset ${av} CSS px`);
+            else if (ak === 'blurSteps') parts.push(av === 0 ? 'shutter off' : `exposure ${av} steps`);
+            else if (ak === 'blurTaps') { if (av > 0) parts.push(`${av} samples per step`); }
+            else if (ak === 'blurPasses') { if (av > 0) parts.push(`${av} shutter ${av === 1 ? 'pass' : 'passes'}`); }
+            else if (ak === 'tentTravel') parts.push(`exposed travel ${av} CSS px`);
             else if (kind === 'draw-gap' && ak === 'durationMs') parts.push(`interval ${av} ms`);
             else if (kind === 'draw-gap' && ak === 'thresh') parts.push(`threshold ${av} ms`);
             else if (kind === 'draw-gap' && ak === 'score' && an.durationMs === av) continue;
@@ -4463,7 +4479,6 @@
       const gCopies = num(ep.ghostCopies ?? ep.fidelity?.ghostCopies, 1);
       const gMprt = num(ep.mprtBlurPx ?? ep.fidelity?.mprtBlurPx);
       const gVel = num(ep.scrollVelPx ?? ep.fidelity?.scrollVelPx);
-      const gShut = num(ep.shutterCoveredPct ?? ep.fidelity?.shutterCoveredPct, 100);
       const gSev = gScore >= 0.70 ? 'crit' : gScore >= 0.40 ? 'warn' : 'ok';
       const imgSharp = num(ep.imgSharpness ?? ep.fidelity?.imgSharpness);
       const cSharp = num(ep.centerSharpness ?? ep.fidelity?.centerSharpness);
@@ -4637,12 +4652,13 @@
           <p id="inspector-ghost-risk" style="font-size:13px;line-height:1.5;overflow-wrap:anywhere;">
             <strong>Ghost risk · ${ghostRisk(ep, true)}</strong><br>
             The meter flags samples that score 0.40 or higher. Partial means some frame details are missing.
+            Shutter coverage counts steps of at least 3 CSS px with any exposure. Peak score and largest step can occur in different frames.
           </p>
           <div class="metric-grid">
             <div class="metric-mini"><div class="m-k">Ghost Score / Grade</div><div class="m-v num ${sevClass(gSev)}">${gScore.toFixed(3)} · ${esc(gGrade || 'none')}</div></div>
-            <div class="metric-mini"><div class="m-k">Step Px / Copies</div><div class="m-v num">${gStep.toFixed(1)} px · ${gCopies.toFixed(1)}x</div></div>
+            <div class="metric-mini"><div class="m-k">Max step / Est. copies</div><div class="m-v num">${gStep.toFixed(1)} px · ${gCopies.toFixed(1)}x</div></div>
             <div class="metric-mini"><div class="m-k">MPRT Blur / Vel</div><div class="m-v num">${gMprt.toFixed(1)} px · ${Math.round(gVel)} px/s</div></div>
-            <div class="metric-mini"><div class="m-k">Shutter Coverage</div><div class="m-v num">${gShut.toFixed(0)}%</div></div>
+            <div class="metric-mini"><div class="m-k">Shutter Coverage</div><div id="inspector-shutter" class="m-v num">${esc(shutterCoverage(ep))}</div></div>
           </div>
         </div>
 

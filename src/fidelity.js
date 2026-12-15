@@ -54,6 +54,10 @@ function addGeneratorSample(counts, flags) {
 function generatorEvidence(counts) {
   return counts.samples ? { generatorMarks: { ...counts } } : null;
 }
+function shutterWindow(movingFrames, shutterCoveredFrames) {
+  return { movingFrames, shutterCoveredFrames,
+    shutterCoveredPct: movingFrames ? Math.round(shutterCoveredFrames * 10000 / movingFrames) / 100 : null };
+}
 const GRADE_RANK = { sharp: 0, soft: 1, blurry: 2 };
 /** The height of the picture, in device pixels, that the limit on how fine its finest steps are was set at. */
 const FINE_AT_PX = 1600;
@@ -822,6 +826,14 @@ export function createFidelityTracker({
       const gDetail = {
         t: ghostT, ghostMax: +effScore.toFixed(3), stepPx: +g.stepPx.toFixed(2),
         copies: +g.copies.toFixed(2), velPxPerSec: Math.round(g.velPxPerSec), drawHz: Math.round(g.drawHz),
+        // These belong to the flagged frame. The fastest step and
+        // highest score over the whole episode can be different frames.
+        ...(!opts.blurActive ? { blurSteps: 0, blurTaps: 0, blurPasses: 0 } : {
+          ...(Number.isFinite(opts.blurSteps) ? { blurSteps: +opts.blurSteps.toFixed(4) } : {}),
+          ...(Number.isFinite(opts.blurTaps) ? { blurTaps: opts.blurTaps } : {}),
+          ...(Number.isFinite(opts.blurPasses) ? { blurPasses: opts.blurPasses } : {}),
+          ...(Number.isFinite(opts.tentTravel) ? { tentTravel: +opts.tentTravel.toFixed(2) } : {}),
+        }),
         ...(isGenGhost ? { source: 'generators' } : {}),
       };
       if (isGenGhost) {
@@ -861,7 +873,7 @@ export function createFidelityTracker({
       return {
         serial: ghostSerial, generation: ghostGeneration, samples: 0, ghostFrames: 0,
         maxScore: null, grade: 'none', stepPx: 0, copies: 1, mprtBlurPx: 0, scrollVelPx: 0,
-        shutterCoveredPct: 100, lostDetail: false, resetDetected,
+        ...shutterWindow(0, 0), lostDetail: false, resetDetected,
       };
     }
 
@@ -871,7 +883,7 @@ export function createFidelityTracker({
         return {
           serial: 0, generation: ghostGeneration, samples: 0, ghostFrames: 0,
           maxScore: null, grade: 'none', stepPx: 0, copies: 1, mprtBlurPx: 0, scrollVelPx: 0,
-          shutterCoveredPct: 100, lostDetail: false, resetDetected,
+          ...shutterWindow(0, 0), lostDetail: false, resetDetected,
         };
       }
       let maxSc = ghostMax, maxSt = ghostStepPx, maxCp = ghostCopies, maxMp = mprtBlurPx, maxVl = scrollVelPx;
@@ -896,7 +908,7 @@ export function createFidelityTracker({
         serial: ghostSerial, generation: ghostGeneration, samples: ghostSerial, ghostFrames: gFrames,
         ...generatorEvidence(generatorTotals),
         maxScore: maxSc, grade: ghostGradeOf(maxSc), stepPx: maxSt, copies: maxCp, mprtBlurPx: maxMp, scrollVelPx: maxVl,
-        shutterCoveredPct: mvCnt > 0 ? Math.round((shCnt * 100) / mvCnt) : 100,
+        ...shutterWindow(mvCnt, shCnt),
         lostDetail: ghostSerial > GHOST_RING, resetDetected,
       };
     }
@@ -913,7 +925,7 @@ export function createFidelityTracker({
         maxScore: maxSc, grade: maxSc !== null ? ghostGradeOf(maxSc) : 'none',
         stepPx: samples > 0 ? cp.maxStep : 0, copies: samples > 0 ? cp.maxCopies : 1,
         mprtBlurPx: samples > 0 ? cp.maxMprt : 0, scrollVelPx: samples > 0 ? cp.maxVel : 0,
-        shutterCoveredPct: cp.mvCnt > 0 ? Math.round((cp.shCnt * 100) / cp.mvCnt) : 100,
+        ...shutterWindow(cp.mvCnt, cp.shCnt),
         lostDetail: wrapped, resetDetected,
       };
       if (!peek) registerGhostCheckpoint(ghostSerial);
@@ -946,7 +958,7 @@ export function createFidelityTracker({
       maxScore: samples > 0 ? maxSc : null, grade: samples > 0 ? ghostGradeOf(maxSc) : 'none',
       stepPx: samples > 0 ? maxSt : 0, copies: samples > 0 ? maxCp : 1,
       mprtBlurPx: samples > 0 ? maxMp : 0, scrollVelPx: samples > 0 ? maxVl : 0,
-      shutterCoveredPct: mvCnt > 0 ? Math.round((shCnt * 100) / mvCnt) : 100,
+      ...shutterWindow(mvCnt, shCnt),
       lostDetail: wrapped, resetDetected,
     };
   }
@@ -1288,8 +1300,7 @@ export function createFidelityTracker({
         generation: ghostGeneration, serial: ghostSerial, samples: ghostSerial,
         ...generatorEvidence(generatorTotals),
         score: ghostScore, maxScore: ghostMax, grade: ghostGrade, stepPx: ghostStepPx, copies: ghostCopies,
-        mprtBlurPx, scrollVelPx, ghostFrames, movingFrames,
-        shutterCoveredPct: movingFrames > 0 ? Math.round((shutterCoveredFrames * 100) / movingFrames) : 100, lastGhostAt,
+        mprtBlurPx, scrollVelPx, ghostFrames, ...shutterWindow(movingFrames, shutterCoveredFrames), lastGhostAt,
       },
       spatial: { ...spatial },
       dragCadence: { jerks: cadJerks, worstCv: +cadWorstCv.toFixed(3), worstZeroFrac: +cadWorstZeroFrac.toFixed(3) },

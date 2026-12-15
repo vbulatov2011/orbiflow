@@ -11,6 +11,7 @@ import {
   normalizeCause,
   formatSkipEventsBatch,
   createSlowNotesCollector,
+  compactReportForStorage,
 } from '../src/skip-log-format.js';
 
 function makeMemoryStorage() {
@@ -293,7 +294,7 @@ test('E1 >1,024-slot ring wrap: preserves exact peak & count inside one long epi
   for (let i = 0; i < 4; i++) {
     clock += 16.67; sync.frame('pattern', clock);
     fid.sampleGhosting({ stepPx: 24, dtMs: 16.67, drawHz: 60, edgeContrast: 0.9, blurActive: true,
-      unblurredMarks: true, generatorDraw: 'sharp', t: clock });
+      unblurredMarks: true, generatorDraw: 'sharp', blurSteps: 0.6, blurTaps: 12, blurPasses: 2, tentTravel: 14.4, t: clock });
   }
   for (let i = 0; i < 1200; i++) {
     clock += 16.67; sync.frame('pattern', clock);
@@ -304,6 +305,12 @@ test('E1 >1,024-slot ring wrap: preserves exact peak & count inside one long epi
   assert.equal(epLong.ghostFrames, 4, 'all 4 unblurred 24px jumps must be conserved across >1,024-slot wrap');
   assert.ok(epLong.ghostMax >= 0.70, `peak must survive >1,024-slot wrap; got ${epLong.ghostMax}`);
   assert.equal(epLong.ghostSamples, 1204);
+  assert.deepEqual([epLong.ghostMovingFrames, epLong.ghostShutterFrames], [4, 4]);
+  const compact = compactReportForStorage(epLong);
+  for (const saved of [epLong, compact]) {
+    const alert = saved.anomalies.find(a => a.kind === 'generator-ghosting');
+    assert.deepEqual([alert.stepPx, alert.blurSteps, alert.blurTaps, alert.blurPasses, alert.tentTravel], [24, 0.6, 12, 2, 14.4]);
+  }
   assert.deepEqual(epLong.generatorMarks, { samples: 4, drawn: 4, empty: 0, sharp: 4, exposed: 0, ghostFrames: 4 });
   assert.deepEqual(epLong.fidelity.generatorMarks, epLong.generatorMarks);
   assert.equal(epLong.ghostLostDetail, true, 'ring wrap must mark lostDetail separately');
@@ -317,6 +324,7 @@ test('E1 >1,024-slot ring wrap: preserves exact peak & count inside one long epi
   assert.equal(epClean.ghostFrames, 0);
   assert.equal(epClean.ghostMax, 0);
   assert.equal(epClean.ghostSamples, 20);
+  assert.deepEqual([epClean.ghostMovingFrames, epClean.ghostShutterFrames, epClean.shutterCoveredPct], [0, 0, null]);
   assert.equal(epClean.generatorMarks, undefined);
   assert.equal(epClean.ghostLostDetail, undefined);
 
@@ -325,6 +333,12 @@ test('E1 >1,024-slot ring wrap: preserves exact peak & count inside one long epi
   assert.equal(epZero.ghostMax, null);
   assert.equal(epZero.ghostSamples, 0);
   assert.equal(epZero.generatorMarks, undefined);
+  for (let i = 0; i < 228; i++) {
+    clock += 16.67; sync.frame('pattern', clock);
+    fid.sampleGhosting({ stepPx: 3, dtMs: 16.67, blurActive: i !== 0, blurTaps: 12, t: clock });
+  }
+  const mixed = log.flush('manual');
+  assert.deepEqual([mixed.fidelity.ghostMovingFrames, mixed.fidelity.ghostShutterFrames, mixed.shutterCoveredPct], [228, 227, 99.56]);
   log.close();
 });
 

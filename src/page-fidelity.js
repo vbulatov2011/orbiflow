@@ -694,10 +694,16 @@ export function createPageFidelity(deps) {
         const { wStats, wBlur } = isWavesFrame ? readWavesGl(fluid) : { wStats: null, wBlur: null };
         const bInfo = (paneBridge.on && pane?.state().glInfo) ? pane.state().glInfo : (wBlur || disc.blurInfo?.());
         const flStats = (!isWavesFrame && fstate.fluidShutNow && fluid.stats) ? fluid.stats() : null;
-        const fluidTaps = flStats ? (flStats.flowTaps?.effective || flStats.flowTaps?.n2 || flStats.shut?.taps || 8) : (wBlur ? (wBlur.effectiveTaps || wBlur.blurTaps || wStats?.shutTaps || 0) : 0);
-        const fluidPasses = flStats ? (flStats.flowTaps?.passes || (flStats.flowTaps ? 2 : 1)) : (wBlur ? (wBlur.blurPasses || 0) : (fstate.fluidShutNow ? 1 : 0));
-        const fluidJitter = flStats ? (flStats.flowTaps ? !!flStats.flowTaps.jitter : fstate.fluidShutNow) : (wBlur ? !!wBlur.blurJitter : fstate.fluidShutNow);
-        const blurActiveNow = Boolean(blurNow || (isWavesFrame ? (wBlur?.blurActive || wStats?.blurActive) : fstate.fluidShutNow));
+        // Only the renderer of this picture can vouch for its shutter.
+        // The disc overlay can still report a previous non-fluid exposure.
+        const flow = flStats?.flowTaps;
+        const fluidTaps = isWavesFrame ? (wBlur?.effectiveTaps || wBlur?.blurTaps || wStats?.shutTaps || 0)
+          : (flow?.effective || flow?.n2 || flStats?.shut?.taps || 0);
+        const fluidPasses = isWavesFrame ? (wBlur?.blurPasses || 0)
+          : (flow?.passes || (flow ? 2 : fluidTaps ? 1 : 0));
+        const fluidJitter = isWavesFrame ? !!wBlur?.blurJitter : (flow ? !!flow.jitter : fluidTaps > 0);
+        const blurActiveNow = isFluidNow
+          ? (isWavesFrame ? !!(wBlur?.blurActive || wStats?.blurActive) : fluidTaps > 0) : !!blurNow;
         // Use travel in the displayed frame only if its shutter actually
         // ran. Never reuse the previous moving frame's ghost measurement.
         if (shown2Now && m?.kind === 'S' && activeChart() === 'globe' && blurActiveNow) exposurePx = ghostStepPx;
@@ -732,12 +738,13 @@ export function createPageFidelity(deps) {
           generatorDraw,
           unblurredMarks: unblurredGenNow,
           ...(unblurredGenNow ? { ghostSource: 'generators' } : {}),
-          blurTaps: (fstate.fluidShutNow || wBlur) ? fluidTaps : (bInfo ? (bInfo.effectiveTaps || bInfo.blurTaps || 0) : 0),
-          blurPasses: (fstate.fluidShutNow || wBlur) ? fluidPasses : (bInfo?.blurPasses || 0),
-          blurJitter: (fstate.fluidShutNow || wBlur) ? fluidJitter : !!bInfo?.blurJitter,
+          blurTaps: isFluidNow ? fluidTaps : (bInfo ? (bInfo.effectiveTaps || bInfo.blurTaps || 0) : 0),
+          blurPasses: isFluidNow ? fluidPasses : (bInfo?.blurPasses || 0),
+          blurJitter: isFluidNow ? fluidJitter : !!bInfo?.blurJitter,
+          tentTravel: flow?.tentTravel,
           // the exposure's length in steps, as the shutter that drew the frame says it (1: even over the step; 2: a
           // tent of two; ghost-model.js), and the picture's shorter side: what the eye has to follow a point across
-          blurSteps: (fstate.fluidShutNow || wBlur)
+          blurSteps: isFluidNow
             ? (wBlur?.blurSteps > 0 ? wBlur.blurSteps : (flStats?.flowTaps?.steps > 0 ? flStats.flowTaps.steps : 1))
             : (bInfo?.blurSteps > 0 ? bInfo.blurSteps : 1),
           spanPx: Math.min(box?.width > 0 ? box.width : 800, box?.height > 0 ? box.height : 600),

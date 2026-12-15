@@ -375,6 +375,68 @@ test('marks replay sets each state explicitly and reports refused or malformed c
   assert.equal(seen.length, 3);
 });
 
+test('replay compares estimated ghosting across all samples without requiring generator marks', async () => {
+  let t = 0;
+  const runner = createReproRunner({
+    now: () => t, requestAnimationFrame: cb => cb(t += 16),
+    setTimeout: (cb, ms) => { t += ms; cb(); },
+    getFidelity: () => ({ generation: 3, ghost: t === 32 ? { generation: 7, samples: 0 } : {
+      generation: 7, samples: 6, ghostFrames: t > 200 ? 2 : 0, maxScore: 0.128, stepPx: 32.5,
+      movingFrames: 4, shutterCoveredFrames: 3,
+    } }),
+  });
+  const original = { ghostSamples: 228, ghostFrames: 8, ghostMax: 0.498, ghostStepPx: 457,
+    ghostMovingFrames: 228, ghostShutterFrames: 227, shutterCoveredPct: 100, ghostLostDetail: true };
+  const record = { ...ep, frames: 228, print: 'jets', fidelity: original };
+  const result = await runner.run(record, { mount: false });
+  assert.deepEqual(result.original.visual, { ...original, shutterCoveredPct: 99.56 });
+  assert.deepEqual(result.replay.visual, { ghostSamples: 6, ghostFrames: 0, ghostMax: 0.128, ghostStepPx: 32.5,
+    ghostMovingFrames: 4, ghostShutterFrames: 3, shutterCoveredPct: 75 });
+  const text = formatReproReport(1, 1, record, result);
+  assert.match(text, /Recorded estimated ghosting · 8 of 228 samples at risk \(partial\).*peak score 0.498.*largest step 457 CSS px.*227\/228/);
+  assert.match(text, /Replay estimated ghosting · 0 of 6 samples at risk.*3\/4/);
+  assert.doesNotMatch(text, /generator marks/);
+});
+
+test('older replay bundles can recover the recorded ghost window without inventing motion coverage', () => {
+  const old = { status: 'done', original: { visual: { pops: 2 } }, replay: { skips: 0 } };
+  const measured = { ghostSamples: 5, ghostFrames: 0, ghostMax: 0, ghostStepPx: 14, shutterCoveredPct: 100 };
+  assert.deepEqual(recordingResult(measured, old).original.visual, { pops: 2, ...measured });
+  const text = formatReproReport(1, 1, measured, old);
+  assert.match(text, /Recorded estimated ghosting · 0 of 5 samples at risk.*reported shutter coverage 100% \(count unknown\)/);
+  assert.match(text, /Replay estimated ghosting · unavailable/);
+  const none = { ...measured, ghostSamples: 0 };
+  assert.deepEqual(visualReadings(none), { visual: { ghostSamples: 0 } });
+  assert.match(formatReproReport(1, 1, none, old), /0 samples · risk unavailable/);
+  for (const extra of [{ ghostMovingFrames: 0, ghostShutterFrames: 0 }, { ghostStepPx: 2 }, { ghostStepPx: null }]) {
+    assert.equal(visualReadings({ ...measured, ...extra }).visual.shutterCoveredPct, undefined);
+  }
+  assert.equal(visualReadings({ ...measured, shutterCoveredPct: 0 }).visual.shutterCoveredPct, 0);
+});
+
+test('ghost totals require a complete valid window and an uninterrupted replay baseline', () => {
+  const counts = { ghostSamples: 10, ghostFrames: 2 };
+  for (const change of [{ ghostFrames: -1 }, { ghostFrames: 11 }, { ghostSamples: 3.5 }, { ghostFrames: '0' },
+    { ghostSamples: undefined }, { ghostFrames: undefined }, { ghostSamples: 0 }]) {
+    assert.deepEqual(visualReadings({ ...counts, ...change }), {});
+  }
+  assert.deepEqual(visualReadings({ ...counts, ghostLostDetail: 'false', ghostMax: Infinity, ghostStepPx: -2,
+    ghostMovingFrames: 7, ghostShutterFrames: 10, shutterCoveredPct: 90 }), { visual: counts });
+  const start = { generation: 1, ghost: { generation: 5, samples: 0 } };
+  const end = { generation: 1, ghost: { generation: 5, samples: 10, ghostFrames: 2,
+    movingFrames: 0, shutterCoveredFrames: 0, shutterCoveredPct: 100 } };
+  assert.deepEqual(visualReadings(end), {}, 'a running meter alone supplies no window');
+  assert.equal(visualReadings(end, start).visual.shutterCoveredPct, undefined);
+  assert.deepEqual(visualReadings(end, { ghost: start.ghost }), {}, 'missing meter generation');
+  for (const change of [{ samples: 1 }, { serial: 2 }, { ghostFrames: 1 }, { movingFrames: 1 }, { generation: null }]) {
+    assert.deepEqual(visualReadings(end, { ...start, ghost: { ...start.ghost, ...change } }), {});
+  }
+  const reset = visualReadings({ ...end, ghost: { ...end.ghost, generation: 6 } }, start);
+  assert.deepEqual(reset.visual, { ghostResetDuringRun: true });
+  assert.match(formatReproReport(1, 1, counts, { replay: reset }), /Replay estimated ghosting · unavailable after meter reset/);
+  assert.deepEqual(visualReadings({ ...end, generation: 2 }, start), { visual: { resetDuringRun: true } });
+});
+
 test('a marks toggle before flush keeps the original and replay draw windows separate', () => {
   const marks = { samples: 12, drawn: 8, empty: 2, sharp: 6, exposed: 1, ghostFrames: 4 };
   const record = { ui: { marksOn: false }, fidelity: { ghostFrames: 6, ghostSamples: 15, ghostLostDetail: true,

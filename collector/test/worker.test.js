@@ -13,7 +13,7 @@ import { createJetMotion, PICTURE_BYTES, PICTURE_COUNT } from '../../src/jet-mot
 import { aggregate, slim } from '../../tools/jerk-daily/lib/telemetry.mjs';
 import { buildSummary, buildSwipeCorpus, buildSwipesReport } from '../src/stats.js';
 import { COMPACT_EPISODE_SELECT } from '../src/stats-episodes.js';
-import { sanitizeGeneratorMarks } from '../src/stats-ingest.js';
+import { sanitizeGeneratorMarks, sanitizeGhostShutter } from '../src/stats-ingest.js';
 import { sanitizeJetMotion } from '../src/jet-motion.js';
 import { querySummaryFromDb, querySwipesFromDb } from '../src/sql-queries.js';
 
@@ -5372,6 +5372,83 @@ test('generator marks keep sharp, exposed, empty and unknown samples separate ac
   assert.match(csv, /generatorMarks\.samples,generatorMarks\.drawn,generatorMarks\.empty,generatorMarks\.sharp,generatorMarks\.exposed,generatorMarks\.ghostFrames/);
   assert.match(csv, /,12,8,2,4,3,2,/);
   assert.match(csv, /,7,0,7,0,0,0,/);
+});
+
+test('shutter counts require one complete window with covered <= moving <= samples', () => {
+  for (const bad of [null, undefined, '1', true, 0.5, NaN, Infinity, -1, 10000001]) {
+    assert.equal(sanitizeGhostShutter(bad, 0, 10000000), null);
+    assert.equal(sanitizeGhostShutter(10, bad, 10), null);
+    assert.equal(sanitizeGhostShutter(1, 1, bad), null);
+  }
+  assert.equal(sanitizeGhostShutter(8, 9, 10), null);
+  assert.equal(sanitizeGhostShutter(11, 8, 10), null);
+  assert.equal(sanitizeGhostShutter(10000000, 9999999, 10000000).shutterCoveredPct, 99.99999);
+  assert.equal(sanitizeGhostShutter(0, 0, 0).shutterCoveredPct, null);
+  assert.equal(sanitizeGhostShutter(1, 0, 1).shutterCoveredPct, 0);
+  assert.equal(sanitizeGhostShutter(1, 1, 1).shutterCoveredPct, 100);
+});
+
+test('ghost alerts retain the flagged exposure while exact shutter counts distinguish one miss, no motion and legacy', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const sample = { blurSteps: 1.125, blurTaps: 84.5, blurPasses: 2, tentTravel: 102.3 };
+  const off = { blurSteps: 0, blurTaps: 0, blurPasses: 0, tentTravel: 0 };
+  const anomalies = [
+    { kind: 'moderate-ghosting', tRelMs: 19, stepPx: 102, ...sample },
+    { kind: 'severe-ghosting', tRelMs: 35, ...off },
+    { kind: 'generator-ghosting', tRelMs: 55, blurSteps: 3, blurTaps: 10000000, blurPasses: 6, tentTravel: 10000000 },
+    { kind: 'moderate-ghosting', blurSteps: 4, blurTaps: -1, blurPasses: 7, tentTravel: 10000001 },
+    { kind: 'severe-ghosting', blurSteps: null, blurTaps: '8', blurPasses: true, tentTravel: [] },
+    { kind: 'pan-drift', ...sample },
+  ];
+  const episodes = [
+    { ghostSamples: 230, ghostFrames: 8, ghostMovingFrames: 228, ghostShutterFrames: 227,
+      ghostStepPx: 457, shutterCoveredPct: 100, anomalies, skips: 1 },
+    { fidelity: { ghostSamples: 2, ghostMovingFrames: 0, ghostShutterFrames: 0 } },
+    { ghostSamples: 40, shutterCoveredPct: 100 },
+    { ghostSamples: 9, ghostMovingFrames: 8, ghostShutterFrames: 9 },
+    { ghostSamples: 9, ghostMovingFrames: 8, fidelity: { ghostShutterFrames: 8 } },
+    { fidelity: { ghostSamples: 9, ghostMovingFrames: 8, ghostShutterFrames: 8 } },
+  ].map((fields, i) => ({ ts: now - (i + 1) * 1000, app: 'orbiflow', deviceId: 'test',
+    sig: '*238', print: 'jets', chart: 'disc', frames: 240, skips: 0, ...fields }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  })).json();
+  assert.equal(ids.length, episodes.length);
+  const read = async path => (await callApi(worker, env, path)).json();
+  const text = async path => (await callApi(worker, env, path)).text();
+  const compact = (await read('/api/episodes?compact=1')).episodes;
+  const full = await read('/api/episodes/' + ids[0]);
+  const agent = (await read('/agent.json')).recentSkippedEpisodes[0];
+  for (const ep of [compact.find(e => e.id === ids[0]), full, agent]) {
+    for (const [i, alert] of ep.anomalies.entries()) {
+      for (const k of Object.keys(sample)) assert.equal(alert[k], i < 3 ? anomalies[i][k] : undefined);
+    }
+  }
+  for (const ep of [compact.find(e => e.id === ids[0]), full, full.fidelity, agent.metrics]) {
+    assert.equal(ep.ghostMovingFrames, 228);
+    assert.equal(ep.ghostShutterFrames, 227);
+    assert.equal(ep.shutterCoveredPct, 22700 / 228);
+  }
+  for (let i = 1; i < ids.length; i++) {
+    const detail = await read('/api/episodes/' + ids[i]);
+    for (const ep of [compact.find(e => e.id === ids[i]), detail, detail.fidelity]) {
+      const expected = i === 1 ? 0 : i === 5 ? 8 : undefined;
+      assert.equal(ep.ghostMovingFrames, expected);
+      assert.equal(ep.ghostShutterFrames, expected);
+      if (i === 1) assert.equal(ep.shutterCoveredPct, null);
+    }
+  }
+  for (const path of ['/api/episodes/' + ids[0] + '?format=md', '/api/export?format=md', '/agent.md']) {
+    const report = await text(path);
+    assert.match(report, /227\/228 qualifying frames/);
+    assert.match(report, /stepPx=102.*blurSteps=1\.125|blurSteps=1\.125.*stepPx=102/);
+    assert.match(report, /blurTaps=0.*blurPasses=0.*tentTravel=0/);
+  }
+  const brief = i => text('/api/episodes/' + ids[i] + '?format=md');
+  assert.match(await brief(1), /shutter=no qualifying motion/);
+  assert.match(await brief(2), /shutter=unknown/);
+  assert.match(await brief(5), /shutter=8\/8 qualifying frames/);
+  assert.match(await text('/api/export?format=csv'), /ghostMovingFrames,ghostShutterFrames/);
 });
 
 test('hidden and pagehide zero-draw windows carrying a blank probe or ghost evidence are not empty', async () => {

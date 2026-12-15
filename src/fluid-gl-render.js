@@ -2095,8 +2095,10 @@ function renderHyperbolicShutterComposite(
     if (soft > 0) ({ n0, n1, n2 } = softFlowPlan({ n1, n2 }, tentTravel * (1 + soft), shortPasses));
     const passes = n0 > 1 ? 3 : 2;
     ctx.lastFlowTaps = {
-      n0, n1, n2, total: (n0 > 1 ? n0 : 0) + n1 + n2, effective: Math.floor(n0 * n1 * n2 / (1 + soft) + 1e-9), passes, jitter: false,
-      tentTravel, steps: 1 + soft,
+      // Density is per camera step. A partial exposure packs the same
+      // moments into a shorter distance and leaves part of the step bare.
+      n0, n1, n2, total: (n0 > 1 ? n0 : 0) + n1 + n2, effective: Math.floor(n0 * n1 * n2 / reachT + 1e-9), passes, jitter: false,
+      tentTravel, steps: reachT,
     };
     const fp = ctx.flowFluidHP, fu = fp.u, isUhpF = G.chartId === 1, flowTapsBuf = ctx.flowTapsBuf;
     gl.useProgram(fp.prog);
@@ -2139,7 +2141,10 @@ function renderHyperbolicShutterComposite(
     runFlowPass(mainOutFbo, wPx, hPx, dst, srgbF, 0.0, 1.0, n2, 0, reachT, soft);
     if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', passes);
   } else {
-    ctx.lastFlowTaps = shut ? { n1: nTaps, n2: 0, total: nTaps, effective: nTaps, passes: 1, jitter: true } : null;
+    ctx.lastFlowTaps = shut ? {
+      n1: nTaps, n2: 0, total: nTaps, effective: Math.floor(nTaps / stepOpen + 1e-9),
+      passes: 1, jitter: true, steps: stepOpen,
+    } : null;
     // (the one-pass shutter, where the flow passes cannot run: the same step and no longer, `stepOpen` of the way
     //  back to `before`. It was `shutOpen`, twice the step, the second half beyond where the picture had stood.)
     drawDisplayHPass(

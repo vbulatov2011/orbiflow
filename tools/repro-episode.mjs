@@ -184,6 +184,8 @@ export function recordingResult(ep, result) {
     events.map(e => e?.kind), events.filter(e => e?.kind === 'draw-gap'));
   const starts = ep?.webkitBegunLate ?? ep?.diagnostics?.webkitBegunLate;
   if (Number.isSafeInteger(starts) && starts >= 0) recorded.webkitBegunLate = starts;
+  const visual = visualReadings(ep).visual;
+  if (visual?.ghostSamples != null) recorded.visual = { ...out?.original?.visual, ...visual };
   if (Object.keys(recorded).length || hasMotionFields(out?.original)) {
     const { jetMotion, sceneAlerts, drawGap, ...other } = out?.original ?? {};
     out = { ...out, original: { ...other, ...recorded } };
@@ -204,6 +206,21 @@ export function recordingResult(ep, result) {
   if (result?.hostLoad?.highCpu === true) timingCautions.push('replay-host-busy');
   if (result?.hostLoad?.headless === true) timingCautions.push('headless-replay');
   return timingCautions.length ? { ...out, timingCautions } : out;
+}
+
+function ghostSummary(data) {
+  if (data?.ghostResetDuringRun || data?.resetDuringRun) return 'unavailable after meter reset';
+  if (data?.ghostSamples == null) return 'unavailable';
+  if (!data.ghostSamples) return '0 samples · risk unavailable';
+  const fields = [`${data.ghostFrames} of ${data.ghostSamples} samples at risk${data.ghostLostDetail ? ' (partial)' : ''}`];
+  // The fastest step and highest score can come from different frames.
+  if (data.ghostMax != null) fields.push('peak score ' + data.ghostMax);
+  if (data.ghostStepPx != null) fields.push(`largest step ${data.ghostStepPx} CSS px`);
+  if (data.ghostMovingFrames === 0) fields.push('no steps eligible for shutter coverage');
+  else if (data.ghostMovingFrames > 0) {
+    fields.push(`shutter active on ${data.ghostShutterFrames}/${data.ghostMovingFrames} steps ≥3 CSS px`);
+  } else if (data.shutterCoveredPct != null) fields.push(`reported shutter coverage ${data.shutterCoveredPct}% (count unknown)`);
+  return fields.join(' · ');
 }
 
 export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId = null } = {}) {
@@ -279,6 +296,9 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
       if (data?.anomalyKinds?.length) fields.push('anomaly samples ' + data.anomalyKinds.join(', '));
       if (data?.resetDuringRun) fields.push('partial counts after meter reset');
       lines.push(`${label} visual checks · ${fields.join(' · ') || 'unavailable'}`);
+      if (originalVisual?.ghostSamples != null || r.visual?.ghostSamples != null || r.visual?.ghostResetDuringRun) {
+        lines.push(`${label} estimated ghosting · ${ghostSummary(data)}`);
+      }
       if (originalVisual?.generatorMarks || r.visual?.generatorMarks) {
         const m = data?.generatorMarks;
         lines.push(`${label} generator marks · ` + (m

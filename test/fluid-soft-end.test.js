@@ -285,12 +285,12 @@ test('the hyperbolic charts: the passes\' moments and the last one\'s weights ma
         return f.stats().flowTaps;
       };
       const rest = () => assert.equal(f.render({ W, H, dpr: 2, chart, picToDom: { kind: 'H', M: I3, flip: false }, before: null, open: 0, taps: 0 }), true);
-      const held = (S, ft, soft, label) => {
+      const held = (S, ft, soft, label, exposed = 1) => {
         const flow = draws.filter((d) => d.src.includes('uTapsMat') && d.u.uTapsMat), counts = ft.n0 > 1 ? [ft.n0, ft.n1, ft.n2] : [ft.n1, ft.n2];
         assert.deepEqual(flow.map((d) => d.u.uTaps), counts, `${label}: a pass for each count`);
         for (const d of flow.slice(0, -1)) assert.ok(!(d.u.uShaped > 0.5), `${label}: the passes before the last are even`);
         // each pass's matrices are the picture's own path, at the moments the rule gives that pass
-        const X = genLog(so21StepToPSU(invO21Mul(I3, S)), 1), reach = 1 + soft, want = new Float64Array(4 * FLOW_MAX_TAPS);
+        const X = genLog(so21StepToPSU(invO21Mul(I3, S)), 1), reach = exposed * (1 + soft), want = new Float64Array(4 * FLOW_MAX_TAPS);
         const spans = [[0, reach]];
         for (let k = counts.length - 1; k > 0; k--) { const p = (spans[0][1] - spans[0][0]) / counts[k]; spans.unshift([-0.5 * p, 0.5 * p]); }
         flow.forEach((d, p) => {
@@ -298,14 +298,25 @@ test('the hyperbolic charts: the passes\' moments and the last one\'s weights ma
           for (let i = 0; i < 4 * counts[p]; i++) assert.ok(Math.abs(d.u.uTapsMat[i] - want[i]) < 1e-4 * (1 + Math.abs(want[i])), `${label}, pass ${p + 1} (${spans[p]}): number ${i} is ${d.u.uTapsMat[i]}, not ${want[i]}`);
         });
         const moments = counts.map((n, p) => weightsOf(flow[p].u, n).map((w, j) => [spans[p][0] + (j + 0.5) * (spans[p][1] - spans[p][0]) / n, w]));
-        const all = assertExposure(moments, 1, soft, label);
-        assert.equal(ft.effective, Math.floor(all / (1 + soft) + 1e-9), `${label}: the meter is told the moments of one step`);
-        assert.ok(Math.abs(ft.steps - 1 - soft) < 1e-9, `${label}: and how many steps long the exposure is (${ft.steps})`);
+        const all = assertExposure(moments, exposed, soft, label);
+        assert.equal(ft.effective, Math.floor(all / reach + 1e-9), `${label}: the meter is told the moments of one step`);
+        assert.ok(Math.abs(ft.steps - reach) < 1e-9, `${label}: and how many steps long the exposure is (${ft.steps})`);
         // (the greatest step in the picture, 2500 px a frame at the edge of a tablet's half-plane in the fast drag, is more
         //  than the passes reach at that distance: there they are full)
         if (soft > 0) assert.ok((ft.tentTravel * reach / all <= TAP_PITCH_PX + 1e-6 || (ft.n0 === 20 && ft.n1 === 20)) && ft.n2 % 2 === 0, `${label}: ${(ft.tentTravel * reach / all).toFixed(2)} px apart, ${shown(ft)}`);
       };
       // (in the half-plane the step is the greatest in the picture too, and its edges go many times as far as its middle)
+      const shortened = boost(0.4, 0.3);
+      rest();
+      held(shortened, draw(shortened, { exposed: 0.6 }), 0, 'partial step after rest', 0.6);
+      const partial = draw(shortened, { exposed: 0.6 });
+      held(shortened, partial, softEnd(partial.tentTravel, 2, partial.tentTravel, Math.min(W, H)), 'partial step in motion', 0.6);
+      setFlags({ 'fluid.fastShutter': false });
+      const fallback = draw(shortened, { exposed: 0.6 });
+      assert.equal(fallback.passes, 1);
+      assert.equal(fallback.steps, 0.6);
+      assert.equal(fallback.effective, Math.floor(fallback.total / 0.6));
+      resetFlags();
       const slowly = chart === 'uhp' ? 0.002 : 0.012;
       for (const [way, S] of [['a drag', boost(0.4, 0.3)], ['a drag the other way', boost(-0.4, 1.2)], ['a slow drag', boost(slowly, 0)], ['a fast drag', boost(1.1, 2)], ['a turn', spin(0.3)], ['a slow turn', spin(slowly)]]) {
         const label = `${device}, ${chart}, ${way}`;

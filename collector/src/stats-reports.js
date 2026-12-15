@@ -4,7 +4,7 @@ import { cpuPressureCode } from './load-context.js';
 import { JET_MOTION_FIELDS, TC_INK_FIELDS, jetMotionSummary } from './jet-motion.js';
 import { interactionFromEpisodes } from './interaction.js';
 import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown } from './skip-breakdown.js';
-import { GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3, sanitizeGeneratorMarks } from './stats-ingest.js';
+import { GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3, sanitizeGeneratorMarks, sanitizeGhostShutter } from './stats-ingest.js';
 import { lookupApproxLocation } from './stats-geo.js';
 import {
   GH_BASE_CUT,
@@ -17,7 +17,7 @@ import {
   buildReproSteps,
   buildReproUrls,
   isDeltaBlankEpisode,
-  detectorTag, observationDetails, generatorMarkSummary,
+  detectorTag, observationDetails, generatorMarkSummary, shutterSummary,
   isSlowOrStalledEpisode, presentationSummary,
   resolveEpisodeMetricVersion,
   rowToEpisode,
@@ -1143,7 +1143,8 @@ export function episodesToCsv(episodes) {
     'ghostMax', 'ghostGrade', 'ghostStepPx', 'ghostCopies', 'imgSharpness', 'centerBlurRatio', 'blankFrames', 'viewSwitchMs', 'anomalyCount', ...loadKeys,
     ...JET_MOTION_FIELDS.map(k => 'jetMotion.' + k),
     ...TC_INK_FIELDS.map(k => 'jetMotion.tcInk.' + k),
-    ...GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k), 'producer', 'clientIp', 'clientLocation',
+    ...GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k),
+    'ghostMovingFrames', 'ghostShutterFrames', 'producer', 'clientIp', 'clientLocation',
   ];
   const lines = [headers.join(',')];
   for (const ep of episodes) {
@@ -1217,6 +1218,7 @@ export function episodesToCsv(episodes) {
       ...JET_MOTION_FIELDS.map(k => ep.jetMotion?.[k] ?? ''),
       ...TC_INK_FIELDS.map(k => ep.jetMotion?.tcInk?.[k] ?? ''),
       ...GENERATOR_MARK_FIELDS.map(k => (ep.generatorMarks ?? ep.fidelity?.generatorMarks)?.[k] ?? ''),
+      ep.ghostMovingFrames ?? '', ep.ghostShutterFrames ?? '',
       ep.producer || '',
       ep.clientIp || '',
       ep.clientLocation || '',
@@ -1288,6 +1290,8 @@ function formatAgentEpisode(ep, baseUrl) {
   const id = ep.id;
   const ghostFrames = ep.ghostFrames ?? ep.fidelity?.ghostFrames;
   const ghostSamples = ep.ghostSamples ?? ep.fidelity?.ghostSamples;
+  const shutter = sanitizeGhostShutter(ep.ghostMovingFrames ?? ep.fidelity?.ghostMovingFrames,
+    ep.ghostShutterFrames ?? ep.fidelity?.ghostShutterFrames, ghostSamples);
   const generatorMarks = sanitizeGeneratorMarks(ep.generatorMarks ?? ep.fidelity?.generatorMarks, { ghostFrames, ghostSamples });
   return {
     id,
@@ -1361,7 +1365,7 @@ function formatAgentEpisode(ep, baseUrl) {
       ghostCopies: ep.ghostCopies ?? 1,
       mprtBlurPx: ep.mprtBlurPx ?? 0,
       scrollVelPx: ep.scrollVelPx ?? 0,
-      shutterCoveredPct: ep.shutterCoveredPct ?? 100,
+      ...(shutter || { shutterCoveredPct: ep.shutterCoveredPct < 100 ? ep.shutterCoveredPct : null }),
       imgSharpness: ep.imgSharpness ?? 0,
       centerSharpness: ep.centerSharpness ?? 0,
       edgeSharpness: ep.edgeSharpness ?? 0,
@@ -1569,7 +1573,10 @@ export function buildAgentReport({
         onsetSkips: 'Skips occurring during gesture/motion onset.',
         webkitBegunLate: 'Reported late WebKit frame starts. They can overlap skips and cannot confirm missed presentations.',
         gpuMetricsTimerSupported: 'Boolean indicating whether GPU disjoint timer queries are supported; gpuMsP50/P95/Max are null when unsupported.',
-        shutterCoveredPct: 'Percentage of fast scrolling frames (>=3 px/step) covered by directional motion blur shutter.',
+        ghostMovingFrames: 'Samples in this episode with motion of at least 3 CSS pixels per step.',
+        ghostShutterFrames: 'Of ghostMovingFrames, those with motion blur active. The count measures presence only. Exposure length and sample density can vary.',
+        shutterCoveredPct: '100 × ghostShutterFrames / ghostMovingFrames. Unknown for zero eligible frames or an ambiguous legacy 100%.',
+        blurSteps: 'Exposure length in steps on a flagged ghost sample. blurTaps gives effective samples per step, blurPasses the pass count and tentTravel the measured travel in CSS pixels when available. Zero steps, taps and passes indicate no exposure. Missing measurements are unknown.',
         imgSharpness: 'Empirical fine-gradient to macro-edge sharpness ratio measured from rendered pixels.',
         centerBlurRatio: 'Center-to-outer fine-sharpness ratio (<0.52 indicates pixelated center relative to corners).',
         blankFrames: 'Window-scoped sampled blank probes (metricVersion >= 2 / window-delta only in totals; legacy v1 cumulative blank_frames rows are kept untouched and reported separately in legacyBlankFrameRows / legacyBlankFramesRawSum).',
@@ -1862,6 +1869,10 @@ function appendMotionEvidence(lines, episodes) {
   }
   append('Jets motion', ep => ep.diagnostics?.jetMotion || ep.jetMotion, jetMotionSummary);
   append('Generator marks', ep => ep.metrics?.generatorMarks ?? ep.generatorMarks ?? ep.fidelity?.generatorMarks, generatorMarkSummary);
+  append('Shutter coverage', ep => {
+    const m = ep.metrics || ep;
+    return m.ghostMovingFrames > 0 ? m : null;
+  }, shutterSummary);
 }
 
 // Separate caps keep a quiet visual fault visible in a busy window.

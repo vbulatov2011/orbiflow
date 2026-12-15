@@ -749,6 +749,20 @@ export function sanitizePanDrift(raw) {
   return clean;
 }
 
+// Counts come from one episode window. A missing pair is legacy or
+// incomplete evidence. A measured 0/0 means there was no eligible motion.
+export function sanitizeGhostShutter(ghostMovingFrames, ghostShutterFrames, ghostSamples) {
+  if (![ghostShutterFrames, ghostMovingFrames, ghostSamples].every(Number.isSafeInteger)
+      || ghostShutterFrames < 0 || ghostShutterFrames > ghostMovingFrames
+      || ghostMovingFrames > ghostSamples || ghostSamples > 10000000) return null;
+  return {
+    ghostMovingFrames, ghostShutterFrames,
+    shutterCoveredPct: ghostMovingFrames ? 100 * ghostShutterFrames / ghostMovingFrames : null,
+  };
+}
+
+const GHOST_BLUR_LIMITS = { blurSteps: 3, blurTaps: 10000000, blurPasses: 6, tentTravel: 10000000 };
+
 function sanitizeAnomalies(raw, cap = 24) {
   if (!Array.isArray(raw)) return [];
   const out = [];
@@ -775,6 +789,11 @@ function sanitizeAnomalies(raw, cap = 24) {
     }
     for (const name of ['worstPpt', 'atlasPpt', 'score', 'thresh']) {
       if (Number.isFinite(an[name])) clean[name] = round3(clampNum(an[name], 0, 100000));
+    }
+    if (kind === 'moderate-ghosting' || kind === 'severe-ghosting' || kind === 'generator-ghosting') {
+      for (const [key, limit] of Object.entries(GHOST_BLUR_LIMITS)) {
+        if (Number.isFinite(an[key]) && an[key] >= 0 && an[key] <= limit) clean[key] = an[key];
+      }
     }
     if (kind === 'disc-rim-gap') {
       for (const name of ['gapPx', 'restGapPx']) {
@@ -1075,6 +1094,9 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   if ((raw.ghostLostDetail ?? fidRaw.ghostLostDetail) === true) ghostWindow.ghostLostDetail = true;
   const generatorMarks = sanitizeGeneratorMarks(raw.generatorMarks ?? fidRaw.generatorMarks, ghostWindow);
   if (generatorMarks) ghostWindow.generatorMarks = generatorMarks;
+  const counts = raw.ghostMovingFrames !== undefined || raw.ghostShutterFrames !== undefined ? raw : fidRaw;
+  const shutter = sanitizeGhostShutter(counts.ghostMovingFrames, counts.ghostShutterFrames, ghostWindow.ghostSamples);
+  if (shutter) Object.assign(ghostWindow, shutter);
   const fidSpatialRaw = isPlainObject(fidRaw.spatial) ? fidRaw.spatial : {};
   const ghostMax = round3(clampNum(
     raw.ghostMax ?? raw.ghost_max ?? fidRaw.ghostMax ?? fidGhostRaw.maxScore ?? 0,
@@ -1100,7 +1122,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     raw.scrollVelPx ?? raw.scroll_vel_px ?? fidRaw.scrollVelPx ?? fidGhostRaw.scrollVelPx ?? 0,
     0, 1000000, 0
   ));
-  const shutterCoveredPct = round1(clampNum(
+  const shutterCoveredPct = shutter ? shutter.shutterCoveredPct : round1(clampNum(
     raw.shutterCoveredPct ?? raw.shutter_covered_pct ?? fidRaw.shutterCoveredPct ?? fidGhostRaw.shutterCoveredPct ?? 100,
     0, 100, 100
   ));
@@ -1756,7 +1778,9 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       ghost_copies: ghostCopies,
       mprt_blur_px: mprtBlurPx,
       scroll_vel_px: scrollVelPx,
-      shutter_covered_pct: shutterCoveredPct,
+      // Older databases require a number here. Both readers use the pair
+      // in fidelity_json when present, including the no-motion case.
+      shutter_covered_pct: shutterCoveredPct ?? 100,
       img_sharpness: imgSharpness,
       center_sharpness: centerSharpness,
       edge_sharpness: edgeSharpness,

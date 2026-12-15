@@ -14,6 +14,7 @@ import {
   round3,
   safeJsonParse,
   sanitizeGeneratorMarks,
+  sanitizeGhostShutter,
   sanitizeHash,
   sanitizeSurfaceView,
   sanitizePanDrift,
@@ -219,7 +220,8 @@ export const COMPACT_EPISODE_SELECT = `
     ) WHERE typeof(sample_kind) = 'text' AND length(sample_kind) BETWEEN 1 AND 48)
     ELSE NULL END AS pop_causes_json,
   CASE WHEN json_valid(fidelity_json) THEN
-    json_extract(fidelity_json, '$.ghostFrames', '$.ghostSamples', '$.ghostLostDetail', '$.generatorMarks')
+    json_extract(fidelity_json, '$.ghostFrames', '$.ghostSamples', '$.ghostLostDetail', '$.generatorMarks',
+      '$.ghostMovingFrames', '$.ghostShutterFrames')
     ELSE NULL END AS ghost_window_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json)
        THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
@@ -481,11 +483,20 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   // Only the episode window distinguishes a clean run from missing data.
   // The older nested ghost object contains a cumulative count.
   const ghostWindow = compact ? safeJsonParse(row.ghost_window_json, null)
-    : [parsedFidelity.ghostFrames, parsedFidelity.ghostSamples, parsedFidelity.ghostLostDetail, parsedFidelity.generatorMarks];
+    : [parsedFidelity.ghostFrames, parsedFidelity.ghostSamples, parsedFidelity.ghostLostDetail, parsedFidelity.generatorMarks,
+      parsedFidelity.ghostMovingFrames, parsedFidelity.ghostShutterFrames];
   if (Array.isArray(ghostWindow)) {
     if (Number.isSafeInteger(ghostWindow[0]) && ghostWindow[0] >= 0) base.ghostFrames = ghostWindow[0];
     if (Number.isSafeInteger(ghostWindow[1]) && ghostWindow[1] >= 0) base.ghostSamples = ghostWindow[1];
     if (ghostWindow[2] === true) base.ghostLostDetail = true;
+    const shutter = sanitizeGhostShutter(ghostWindow[4], ghostWindow[5], base.ghostSamples);
+    if (shutter) {
+      Object.assign(base, shutter);
+      if (!compact) Object.assign(parsedFidelity, shutter);
+    } else if (!compact) {
+      delete parsedFidelity.ghostMovingFrames;
+      delete parsedFidelity.ghostShutterFrames;
+    }
     const marks = sanitizeGeneratorMarks(ghostWindow[3], base);
     if (marks) base.generatorMarks = marks;
     if (!compact && parsedFidelity.generatorMarks !== undefined) {
@@ -752,6 +763,7 @@ const EVIDENCE_NUMBERS = new Set([
   'gapPx', 'restGapPx', 'arcFraction', 'drsScale', 'samples', 'dxPx', 'dyPx', 'driftPx',
   'bandsChecked', 'bandsJagged', 'bandErrorPx', 'cv', 'zeroFrac', 'stepPx', 'maxStepPx', 'streak',
   'ppt', 'simPpt', 'ghostMax', 'velPxPerSec', 'drawHz', 'centerBlurRatio', 'centerSharpness',
+  'blurSteps', 'blurTaps', 'blurPasses', 'tentTravel',
   'edgeSharpness', 'lumaMean', 'lumaStd', 'prevLumaStd', 'blackFrac', 'whiteFrac', 'flatFrac',
   'seamScore', 'ms', 'tierChanges', 'code', 'borderFgFrac', 'maxSpanFrac', 'tabReturnMs', 'workMs',
   'topBlackFrac', 'botBlackFrac', 'topSharpness', 'botSharpness', 'topBlurRatio',
@@ -797,6 +809,14 @@ export function generatorMarkSummary(m) {
   return `${m.samples} motion samples with marks enabled · ${m.drawn} with draw commands, ${m.empty} without, ${m.samples - m.drawn - m.empty} unknown. ` +
     `Of those drawn, ${m.sharp} sharp over blur, ${m.exposed} blurred with the picture and ${m.drawn - m.sharp - m.exposed} without a shutter. ` +
     `Ghost risk on ${m.ghostFrames} of the sharp overlays.`;
+}
+
+export function shutterSummary(ep) {
+  const { ghostMovingFrames, ghostShutterFrames, shutterCoveredPct } = ep;
+  if (ghostMovingFrames === 0) return 'no qualifying motion';
+  if (ghostMovingFrames > 0) return `${ghostShutterFrames}/${ghostMovingFrames} qualifying frames`;
+  // Older clients used 100 for both a rounded value and an empty window.
+  return Number.isFinite(shutterCoveredPct) && shutterCoveredPct < 100 ? `${shutterCoveredPct}% (reported)` : 'unknown';
 }
 
 export function formatEpisodeMarkdown(ep) {
@@ -860,7 +880,9 @@ export function formatEpisodeMarkdown(ep) {
     '',
     `- **Visual Pops:** **${ep.pops || 0}** (maxScore=${ep.maxPopScore || 0}, readbacks=${ep.popReadbacks || 0}, session total=${ep.totalPops || 0})`,
     `- **Sharpness / Buffers:** grade=\`${ep.fidGrade || '-'}\` (worst \`${ep.fidWorstGrade || '-'}\`), ppt=${ep.fidPpt ?? '-'} (worst ${ep.fidWorstPpt ?? '-'}${ep.simPpt ? `, simPpt=${ep.simPpt}` : ''}), sim/dye=${ep.simRes || '-'}/${ep.dyeRes || '-'}, canvas=${ep.canvasPx || '-'}, drs=${ep.drsScale ?? 1}, child=${ep.childActive ? 'on' : 'off'}, filter=${ep.displayFilter || '-'}, bloom=${ep.bloomLevels || 0}`,
-    `- **Scroll Ghosting (Watson):** score=${ep.ghostMax ?? 0} (\`${ep.ghostGrade || 'none'}\`), step=${ep.ghostStepPx ?? 0}px, copies=${ep.ghostCopies ?? 1}x, MPRT=${ep.mprtBlurPx ?? 0}px, vel=${ep.scrollVelPx ?? 0}px/s, shutter=${ep.shutterCoveredPct ?? 100}%`,
+    `- **Scroll Ghosting (Watson):** score=${ep.ghostMax ?? 0} (\`${ep.ghostGrade || 'none'}\`), step=${ep.ghostStepPx ?? 0}px, copies=${ep.ghostCopies ?? 1}x, MPRT=${ep.mprtBlurPx ?? 0}px, vel=${ep.scrollVelPx ?? 0}px/s, shutter=${shutterSummary(ep)}`,
+    ...(ep.anomalies || []).filter(a => [a.blurSteps, a.blurTaps, a.blurPasses, a.tentTravel].some(Number.isFinite))
+      .map(a => `  - +${a.tRelMs}ms ${detectorTag(a.kind)} · ${observationDetails(a)}`),
     `- **Empirical Quality / Anomalies:** imgSharp=${ep.imgSharpness ?? 0}, centerBlurRatio=${ep.centerBlurRatio ?? 1} (c=${ep.centerSharpness ?? 0}/e=${ep.edgeSharpness ?? 0}), luma=${ep.lumaMean ?? 0}±${ep.lumaStd ?? 0}, white=${ep.whiteFrac ?? 0}, black=${ep.blackFrac ?? 0}, seam=${ep.seamScore ?? 0}, blanks=${ep.blankFrames || 0}, viewSwitch=${ep.viewSwitchMs || 0}ms, **anomalies=${ep.anomalyCount || 0}**${ep.anomalies?.length ? ' [' + ep.anomalies.map((a) => `+${a.tRelMs}ms ${a.kind}`).join(', ') + ']' : ''}`,
     `- **Tier / Quality Changes:** ${ep.tierChanges || 0}${ep.tierEvents?.length ? ' — ' + ep.tierEvents.map((t) => `+${t.tRelMs}ms ${t.kind} T${t.fromTier ?? '?'}->T${t.toTier ?? '?'}${t.detail ? ` (${t.detail})` : ''}${t.reason ? ` [${t.reason}]` : ''}`).join('; ') : ''}`,
     '',
