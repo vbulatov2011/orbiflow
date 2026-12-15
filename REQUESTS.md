@@ -11113,6 +11113,67 @@ second session.**
 
 **Nothing to look at.** Tools and tests only; the page is as it was.
 
+**The seventeenth landing, Tue 15 Dec, morning: the levers' wave 3a, by the second session.**
+
+- **The levers' wave 3a (step 7; 25 commits in two lanes).** Items 1 and 3 of the wave's brief
+  (`tasks/levers-wave3.task.md` in the campaign's folder), in the plan files only, with no cell of any grid moved at
+  any commit:
+  - item 1, one name for the class: in the six files, every lever that reads one view binds its class as `gpuClass` or
+    hands the view to its module's reader; the levers that read two views keep `glGpuClass` for the second view's
+    class, and the render module's four levers still bind `gpuClassNow` until its lane, after Hub #140;
+  - item 3, rows by trait and level: for the levers the brief named, what the device alone decides is a frozen table
+    at its module's level, read by one private reader that has no loop bound, throws past a row's end and makes
+    nothing in a frame (read so in the code by the builders and reviewers, not measured): 14 tables in
+    `src/plan-fluid.js`, `src/plan-fluid-sphere.js`, `src/plan-fluid-parts.js`, `src/plan-fluid-step.js` and
+    `src/plan-governor.js`, one reader in each file; the loop's three levers, which read no device, ask one rule of
+    the lowest level (`lowestLevel(hasTier, tier)`), with no table and no reader; `tierPreset` writes each knob once,
+    in a fresh record at each call; the levers the brief left for their listed text keep their spelled tests;
+  - a few levers read a named form of the device (`desktopHighNoTouch`, `highClassNotPhone`) instead of a row;
+  - left as written, with their reasons in the builders' reports: `resolveMaxRenderArea` (each class has its own level
+    comparison, and it is handed a class's name, not a view), and the `tabletHigh` of two zoom children (not exactly a
+    named form, so item 4's);
+  - `src/plan-fluid-render.js` waits for Hub #140; item 1's second half (one view for the three, the tests' overrides
+    converted, the four old fields out) and items 2 and 4 (one plan call an entry; dead cells out) are later lanes,
+    each briefed when its turn comes.
+- **The lander's:** the 25 commits' `Answers:` lines name the wave's request, `p-2aaa7589-1213-1046-r7` (his ask of
+  Sun 13 Dec, 12:06), in place of the dispatch's `r2`, which both reviews flagged; the brief's form also names the
+  item, which the commits' subjects carry. And the state census absorbs the one key a feature handed since its
+  baseline (`getCutSelection`, which `72f6873a` hands `createPageFidelity`).
+
+**Checks for it.**
+- **Each lane:** built, then reviewed independently with spoilings of its own; neither review found a must.
+  - By the builders and the reviewers: `node tools/plan-space.mjs --diff <base> --expect-none` exits 0 at every
+    commit; the twins with `test/plan-rules.test.js` pass at each; `plan-mutate` of each module whole by the builders,
+    and lane 2's again by its reviewer, none lived (lane 1: plan-fluid 1,207, the sphere 472, the parts 434; lane 2:
+    the step 792, the loop 218, the governor 171); lane 1's reviewer spoiled its readers, tables and changed levers
+    again (245 spoilings, none lived); the GL tape the same.
+  - Each changed lever was also called beside the base's off the grids. Lane 1's reviewer: 4,244,351 calls of every
+    lever whose text changed (29) and of `resolveMaxRenderArea`; none differed in value, kind of error or out, and 28
+    differed in an error's message alone, all handed no device (lane 1's builder made 1,550,076 calls of item 3's 15
+    levers, none different). Lane 2's reviewer: 256,916 calls, all alike but 8 handed no device: in 2 of them
+    `reasons` (no device, an `autoReason` given) now throws where it gave `{ reason }`; in the other 6, `reasons`,
+    `releaseReason` and `skipEvidence` threw at the base too, and throw the same TypeError with another message. The
+    page always hands a device.
+- **At the landing, on main `718062e`:**
+  - proof 1 again: 122 levers, 15,912,372 cells, none differs; the twins, `plan-rules`, the map, the census and the
+    governor's tests: 177 of 177;
+  - the unit suite: 4,111 of 4,126 pass and 15 skip, none failing;
+  - the whole browser ratchet: 2,968 checks in 252 sections, 15 not judged on the mini; 34 failed, every one named
+    before; none new, none flaky;
+  - golden frames' sample in five classes: the same (42 cells and 2,777 frames in each);
+  - the GL tape: 3,567 cells, every one the same;
+  - the mover's 54 tests with the flag.
+- **Rebased onto main `8ac5eda` (two commits of Codex's), and checked again there:** proof 1 (122 levers, 15,912,372
+  cells, none differs); the build and the census (306); the twins, `plan-rules`, the map and the governor's tests (177
+  of 177); the unit suite (4,113 of 4,128, none failing, 15 skipped); the page tape against `8ac5eda` (one tape, 20
+  runs, 158,856 lines); the one browser section main changed since `718062e` (6 of 6); and the mover's 54 tests with
+  the flag, once the census absorbed that key.
+- **Not tried:** the iPads, the Pixels, Safari and WebKit; an allocation measured. Golden frames (their sample) and
+  the ratchet ran in headless Chromium on the mini; the GL tape and the grids' comparison in Node.
+
+**Nothing to look at.** The page is most likely as it was on every device: no cell of any grid moved, and no device
+was tried.
+
 ## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
 
 > evaluate Mapbox Earcut
