@@ -13,10 +13,10 @@
 //   env.restore();                 // puts document back
 //
 // What it records (events): programs linked; draws, all and by the tag of their fragment shader (its key in one of
-// `shaders`, else 'unknown'; with `shaders: null` a program has no tag at all); uniforms by tag (`uniforms:
-// 'program'`: what the program held at each draw; `'tag'`: uniform1i and uniform1f as they are set); programs,
-// framebuffers, textures and vertex arrays deleted; texture uploads (texSubImageCalls; texSubImages too, made at the
-// first); uniform blocks bound; the unit of uDisplayUv.
+// `shaders`, else 'unknown'; or what `tagOf` says of its source; with `shaders: null` a program has no tag at all);
+// uniforms by tag (`uniforms: 'program'`: what the program held at each draw; `'tag'`: uniform1i and uniform1f as they
+// are set); programs, framebuffers, textures and vertex arrays deleted; texture uploads (texSubImageCalls;
+// texSubImages too, made at the first); uniform blocks bound; the unit of uDisplayUv.
 //
 // A compile never fails and a link never fails. KHR_parallel_shader_compile: `ext: 'parallel'` offers it when
 // `parallel` is set (else no extension at all), and `completion: true` answers COMPLETION_STATUS_KHR with the
@@ -44,7 +44,7 @@ export const GL_ENUMS = Object.freeze({
 export const uniformNamesOf = (src) => [...src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)].map((m) => m[1]);
 
 export function createMockGl({
-  shaders = [], ext = 'empty', parallel = false, completion = false, uniforms = null, without = [], own = null,
+  shaders = [], tagOf = null, ext = 'empty', parallel = false, completion = false, uniforms = null, without = [], own = null,
 } = {}) {
   let nextId = 1;
   let compileDone = !parallel;
@@ -64,10 +64,10 @@ export function createMockGl({
   const uniformNames = new Map();
   const lastUniforms = new Map();
   let curProg = null;
-  const tagShader = (src) => {
+  const tagShader = tagOf || ((src) => {
     for (const table of shaders) for (const [k, v] of Object.entries(table)) if (v === src) return k;
     return 'unknown';
-  };
+  });
   // uniforms: 'program' keeps what each program was given and copies it under the tag at each draw.
   const keep = (loc, val) => {
     if (!loc || !loc.p) return;

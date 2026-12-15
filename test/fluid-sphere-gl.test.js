@@ -27,6 +27,7 @@ import { createSphereCubemapPass } from '../src/sphere-gl.js';
 import { TENT_PASS1_FS, TENT_PASS2_FS } from '../src/fluid-sphere-shaders.js';
 import { buildFluidDomain, picToDomMatrix, starterSplats, strokeSplats } from '../src/fluid-domain.js';
 import { makeModel, parseSignature } from '../src/model.js';
+import { createMockGl } from './_gl-mock.js';
 
 function stripComments(src) {
   return src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
@@ -49,24 +50,6 @@ function checkBalancedDelimiters(src, name) {
 }
 
 function createMockSphereGL({ fboFloatComplete = true, maxDrawBuffers = 0, maxColorAttachments = 0, maxTileBytes = Infinity } = {}) {
-  let nextId = 1;
-  const uniformNames = new Map();
-  const progSources = new Map();
-  let curProg = null;
-  let curFbo = null;
-  const stats = {
-    programsCompiled: 0,
-    cubeTextures: 0,
-    arrayTextures: 0,
-    drawsByProgram: new Map(),
-    offscreenDraws: 0,
-    drawBuffersCalls: 0,
-    groupUploads: [],
-    deletedPrograms: 0,
-    deletedTextures: 0,
-    deletedFbos: 0,
-  };
-
   function inferTag(src) {
     for (const [name, s] of Object.entries(SPHERE_FLUID_SHADERS)) {
       if (s === src) return name;
@@ -88,152 +71,79 @@ function createMockSphereGL({ fboFloatComplete = true, maxDrawBuffers = 0, maxCo
     return 'unknown';
   }
 
-  const gl = {
-    VERTEX_SHADER: 0x8b31,
-    FRAGMENT_SHADER: 0x8b30,
-    COMPILE_STATUS: 0x8b81,
-    LINK_STATUS: 0x8b82,
-    ACTIVE_UNIFORMS: 0x8b86,
-    TEXTURE_2D: 0x0de1,
-    TEXTURE_2D_ARRAY: 0x8c1a,
-    TEXTURE_CUBE_MAP: 0x8513,
-    TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515,
-    TEXTURE0: 0x84c0,
-    TEXTURE_MIN_FILTER: 0x2801,
-    TEXTURE_MAG_FILTER: 0x2800,
-    TEXTURE_WRAP_S: 0x2802,
-    TEXTURE_WRAP_T: 0x2803,
-    TEXTURE_WRAP_R: 0x8072,
-    LINEAR: 0x2601,
-    NEAREST: 0x2600,
-    CLAMP_TO_EDGE: 0x812f,
-    FRAMEBUFFER: 0x8d40,
-    COLOR_ATTACHMENT0: 0x8ce0,
-    MAX_DRAW_BUFFERS: 0x8824,
-    MAX_COLOR_ATTACHMENTS: 0x8cdf,
-    FRAMEBUFFER_COMPLETE: 0x8cd5,
-    FRAMEBUFFER_UNSUPPORTED: 0x8cdd,
-    RGBA16F: 0x881a,
-    R16F: 0x822d,
-    RGBA32F: 0x8814,
-    RGBA8: 0x8058,
-    RGBA: 0x1908,
-    RED: 0x1903,
-    HALF_FLOAT: 0x140b,
-    FLOAT: 0x1406,
-    UNSIGNED_BYTE: 0x1401,
-    COLOR_BUFFER_BIT: 0x4000,
-    SCISSOR_TEST: 0x0c11,
-    BLEND: 0x0be2,
-    DEPTH_TEST: 0x0b71,
-    CULL_FACE: 0x0b44,
-    TRIANGLES: 0x0004,
-    _lastFmt: 0,
-
-    createProgram: () => ({ id: nextId++, uniforms: [], tag: '' }),
-    deleteProgram: () => { stats.deletedPrograms++; },
-    createShader: (type) => ({ id: nextId++, type, src: '' }),
-    deleteShader: () => {},
-    shaderSource: (s, src) => { s.src = src; },
-    compileShader: (s) => {
-      const matches = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)];
-      s.uniforms = matches.map((m) => m[1]);
-    },
-    getShaderParameter: () => true,
-    getShaderInfoLog: () => '',
-    attachShader: (p, s) => {
-      if (s.uniforms) p.uniforms.push(...s.uniforms);
-      if (s.type === gl.FRAGMENT_SHADER) {
-        p.tag = inferTag(s.src);
-        progSources.set(p, s.src);
+  // This file's copy: programs tagged by inferTag and no extensions; cube and array textures, the group's uploads, the
+  // draws by program and those into a target counted; a float target incomplete when fboFloatComplete is false, and one
+  // whose attachments need more than maxTileBytes a pixel; the MRT members only where maxDrawBuffers is given.
+  let curProg = null;
+  let curFbo = null;
+  const { gl, events: stats } = createMockGl({
+    tagOf: inferTag, ext: null,
+    without: [
+      'REPEAT', 'RG16F', 'RG32F', 'RG', 'UNIFORM_BUFFER', 'DYNAMIC_DRAW', 'INVALID_INDEX', 'POINTS', 'ZERO', 'ONE',
+      'ONE_MINUS_SRC_ALPHA', 'CONSTANT_COLOR', 'getUniformBlockIndex', 'uniformBlockBinding', 'deleteVertexArray',
+      'createBuffer', 'bindBuffer', 'bufferData', 'bufferSubData', 'bindBufferBase', 'texSubImage2D', 'enable',
+      'blendFunc', 'blendColor', 'uniform2i',
+    ],
+    own: (gl, stats) => {
+      Object.assign(stats, { cubeTextures: 0, arrayTextures: 0, drawsByProgram: new Map(), offscreenDraws: 0, drawBuffersCalls: 0, groupUploads: [] });
+      const own = {
+        TEXTURE_2D_ARRAY: 0x8c1a,
+        MAX_DRAW_BUFFERS: 0x8824,
+        MAX_COLOR_ATTACHMENTS: 0x8cdf,
+        FRAMEBUFFER_UNSUPPORTED: 0x8cdd,
+        _lastFmt: 0,
+        useProgram: (p) => { curProg = p; },
+        bindTexture: (target, tex) => {
+          if (target === gl.TEXTURE_CUBE_MAP && tex && !tex._countedCube) {
+            tex._countedCube = true;
+            stats.cubeTextures++;
+          }
+          if (target === gl.TEXTURE_2D_ARRAY && tex && !tex._countedArr) {
+            tex._countedArr = true;
+            stats.arrayTextures++;
+          }
+        },
+        texImage2D: (target, _lvl, internalFormat, w, h, _border, _fmt, _type, data) => {
+          gl._lastFmt = internalFormat;
+          if (target === gl.TEXTURE_2D && internalFormat === gl.RGBA32F && w === 4 && data) {
+            stats.groupUploads.push({ w, h, len: data.length });
+          }
+        },
+        bindFramebuffer: (_t, fbo) => { curFbo = fbo; },
+        checkFramebufferStatus: () => {
+          if (!fboFloatComplete && (gl._lastFmt === gl.RGBA16F || gl._lastFmt === gl.R16F || gl._lastFmt === gl.RGBA32F)) {
+            return gl.FRAMEBUFFER_UNSUPPORTED;
+          }
+          if (Number.isFinite(maxTileBytes) && curFbo && curFbo._bufs) {
+            const bpp = gl._lastFmt === gl.RGBA32F ? 16 : gl._lastFmt === gl.RGBA16F ? 8 : gl._lastFmt === gl.R16F ? 2 : 4;
+            if (bpp * curFbo._bufs > maxTileBytes) return gl.FRAMEBUFFER_UNSUPPORTED;
+          }
+          return gl.FRAMEBUFFER_COMPLETE;
+        },
+        drawArrays: () => {
+          const k = curProg ? curProg.tag : 'unknown';
+          stats.drawsByProgram.set(k, (stats.drawsByProgram.get(k) || 0) + 1);
+          if (curFbo) stats.offscreenDraws++;
+        },
+      };
+      if (maxDrawBuffers > 0) {
+        Object.assign(own, {
+          getParameter: (pname) => {
+            if (pname === gl.MAX_DRAW_BUFFERS) return maxDrawBuffers;
+            if (pname === gl.MAX_COLOR_ATTACHMENTS) return maxColorAttachments || maxDrawBuffers;
+            return 0;
+          },
+          drawBuffers: (bufs) => {
+            stats.drawBuffersCalls++;
+            if (curFbo && Array.isArray(bufs)) curFbo._bufs = bufs.length;
+          },
+          texImage3D: (_target, _lvl, internalFormat) => { gl._lastFmt = internalFormat; },
+          framebufferTextureLayer: () => {},
+        });
       }
+      return own;
     },
-    linkProgram: (p) => {
-      stats.programsCompiled++;
-      p.uniforms = [...new Set(p.uniforms)];
-      uniformNames.set(p, p.uniforms);
-    },
-    getProgramParameter: (p, pname) => {
-      if (pname === gl.LINK_STATUS) return true;
-      if (pname === gl.ACTIVE_UNIFORMS) return (uniformNames.get(p) || []).length;
-      return 0;
-    },
-    getProgramInfoLog: () => '',
-    getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
-    getUniformLocation: (p, name) => ({ p, name }),
-    useProgram: (p) => { curProg = p; },
-    createVertexArray: () => ({ id: nextId++ }),
-    bindVertexArray: () => {},
-    createTexture: () => ({ id: nextId++ }),
-    deleteTexture: () => { stats.deletedTextures++; },
-    bindTexture: (target, tex) => {
-      if (target === gl.TEXTURE_CUBE_MAP && tex && !tex._countedCube) {
-        tex._countedCube = true;
-        stats.cubeTextures++;
-      }
-      if (target === gl.TEXTURE_2D_ARRAY && tex && !tex._countedArr) {
-        tex._countedArr = true;
-        stats.arrayTextures++;
-      }
-    },
-    activeTexture: () => {},
-    texParameteri: () => {},
-    texImage2D: (target, _lvl, internalFormat, w, h, _border, _fmt, _type, data) => {
-      gl._lastFmt = internalFormat;
-      if (target === gl.TEXTURE_2D && internalFormat === gl.RGBA32F && w === 4 && data) {
-        stats.groupUploads.push({ w, h, len: data.length });
-      }
-    },
-    createFramebuffer: () => ({ id: nextId++ }),
-    deleteFramebuffer: () => { stats.deletedFbos++; },
-    bindFramebuffer: (_t, fbo) => { curFbo = fbo; },
-    framebufferTexture2D: () => {},
-    checkFramebufferStatus: () => {
-      if (!fboFloatComplete && (gl._lastFmt === gl.RGBA16F || gl._lastFmt === gl.R16F || gl._lastFmt === gl.RGBA32F)) {
-        return gl.FRAMEBUFFER_UNSUPPORTED;
-      }
-      if (Number.isFinite(maxTileBytes) && curFbo && curFbo._bufs) {
-        const bpp = gl._lastFmt === gl.RGBA32F ? 16 : gl._lastFmt === gl.RGBA16F ? 8 : gl._lastFmt === gl.R16F ? 2 : 4;
-        if (bpp * curFbo._bufs > maxTileBytes) return gl.FRAMEBUFFER_UNSUPPORTED;
-      }
-      return gl.FRAMEBUFFER_COMPLETE;
-    },
-    viewport: () => {},
-    clearColor: () => {},
-    clear: () => {},
-    disable: () => {},
-    drawArrays: () => {
-      const k = curProg ? curProg.tag : 'unknown';
-      stats.drawsByProgram.set(k, (stats.drawsByProgram.get(k) || 0) + 1);
-      if (curFbo) stats.offscreenDraws++;
-    },
-    uniform1i: () => {},
-    uniform1iv: () => {},
-    uniform1f: () => {},
-    uniform1fv: () => {},
-    uniform2f: () => {},
-    uniform2fv: () => {},
-    uniform3f: () => {},
-    uniform3fv: () => {},
-    uniform4f: () => {},
-    uniform4fv: () => {},
-    uniformMatrix3fv: () => {},
-  };
-
-  if (maxDrawBuffers > 0) {
-    gl.getParameter = (pname) => {
-      if (pname === gl.MAX_DRAW_BUFFERS) return maxDrawBuffers;
-      if (pname === gl.MAX_COLOR_ATTACHMENTS) return maxColorAttachments || maxDrawBuffers;
-      return 0;
-    };
-    gl.drawBuffers = (bufs) => {
-      stats.drawBuffersCalls++;
-      if (curFbo && Array.isArray(bufs)) curFbo._bufs = bufs.length;
-    };
-    gl.texImage3D = (_target, _lvl, internalFormat) => { gl._lastFmt = internalFormat; };
-    gl.framebufferTextureLayer = () => {};
-  }
-
+  });
   return { gl, stats };
 }
 
