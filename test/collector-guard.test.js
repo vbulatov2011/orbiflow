@@ -27,9 +27,9 @@
 //      parts, a Chrome held under another name and given no switch), a browser type reached by a path it cannot read, and
 //      a driver or a way of opening a browser that is not among the signs are not seen;
 //   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways, what is refused
-//      (a switch in either spelling Chromium takes, two dashes or one), the tools' own routes held, and the debugging
-//      protocol's sessions it hands out, which refuse a context with a proxy and the ways past their check; the WebKit
-//      view given no host through which a page could reach the collector;
+//      (a switch in either spelling Chromium takes, two dashes or one, a debugging port's among them), the tools' own
+//      routes held, and the debugging protocol's sessions it hands out, which refuse a context with a proxy and the ways
+//      past their check; the WebKit view given no host through which a page could reach the collector;
 //   3. the door in a real Chromium (and Playwright's WebKit where it is installed), against a stand-in collector on
 //      127.0.0.1 under a made-up name: a guarded browser does not reach it by a post, a beacon, a worker, a service
 //      worker, a beacon as the page goes or the name with its final dot, nor does a second browser launched from its
@@ -142,8 +142,9 @@ const SIGNS = {
     // openLocation), and his default browser opened by AppleScript's own open location (the second review's S-2)
     String.raw`\bdevicectl\b|\bsafaridriver\b|\bsimctl\s+(?:openurl|launch|spawn)\b|\bopen\s+location\b|\bopenLocation\s*\(`,
     String.raw`(?:\btell\s+app(?:lication)?\s+(?:id\s+)?|\bApplication\s*\(\s*)\\?["'\`](?:${BROWSERS})`,
-    // a browser's debugging protocol, a web view of our own
-    String.raw`chrome_devtools_remote|webSocketDebuggerUrl|:(?:\d+|\$\{[^}]+\})\/json\/(?:version|new|list)\b|--remote-debugging-(?:port|pipe)|\bWKWebView\b`,
+    // a browser's debugging protocol (its switch in either spelling, and the file a kept profile names its port in: the
+    // third review's S-a), a web view of our own
+    String.raw`chrome_devtools_remote|webSocketDebuggerUrl|:(?:\d+|\$\{[^}]+\})\/json\/(?:version|new|list)\b|-remote-debugging-(?:port|pipe|address)|\bDevToolsActivePort\b|\bWKWebView\b`,
     // a Chrome started by hand: spawned by the name that holds it, given its one-shot switches, run in a script with them
     String.raw`${SPAWN}${CHROME_NAME}\s*[,)]|['"\`]--(?:dump-dom|print-to-pdf)\b|\b(?:spawn|spawnSync|execFile|execFileSync)\s*\([^;]{0,600}?['"\`]--headless\b`,
     String.raw`(?:^|[\s;&|(])--(?:headless|dump-dom|print-to-pdf|screenshot)\b|(?:Google\\? Chrome(?:\\? for\\? Testing)?|\bChromium|\bgoogle-chrome(?:-stable)?|\bchromium(?:-browser)?)['"]?\s+--?[a-z]`,
@@ -431,6 +432,10 @@ const SEEN = [
   ['around', 'tools/_a.py', 'from selenium import webdriver'],                                                          // P3
   ['around', 'tools/_a.py', 'from x import webdriver\ndriver = webdriver.Chrome(options=o)'],
   ['around', 'tools/_a.mjs', "spawn(process.execPath, ['node_modules/playwright/cli.js', 'screenshot', url, 'x.png']);"],   // P4
+  // the third review's S-a (Tue 15 Dec 2026): a debugging port a launch opens, by the switch with one dash, and a kept
+  // profile's port read from its DevToolsActivePort by a client of the tool's own
+  ['device', 'tools/_a.mjs', "const b = await pw.chromium.launch({ args: ['-remote-debugging-port=9333'] });"],               // W2
+  ['device', 'tools/_a.mjs', "const [port, at] = fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\\n');\nconst ws = new WebSocket(`ws://127.0.0.1:${port}${at}`);"],   // W3
 ];
 const NOT_SEEN = [
   ['tools/_a.mjs', "await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--headless=new'] });"],
@@ -668,13 +673,18 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     // each switch that takes a name past the rule, in either spelling Chromium takes, at every kind of launch (the second
     // look's N1, Sun 13 Dec 2026: -proxy-server=… with one dash took a guarded browser's post to a proxy); an extension
     // among them, which can set a proxy that stands above every switch (in a kept profile it took the post past
-    // --no-proxy-server, Mon 14 Dec 2026)
+    // --no-proxy-server, Mon 14 Dec 2026); and a debugging port, where a client of a tool's own has the protocol in a
+    // session the door never hands out (the third review's S-a, Tue 15 Dec 2026: its context with a proxy took a guarded
+    // browser's post to a stand-in proxy, by either spelling, and by a kept profile's port read from its DevToolsActivePort)
     const launches = { 'a launch': (args) => pw.chromium.launch({ args }), 'a kept profile': (args) => pw.chromium.launchPersistentContext('/kept', { args }), 'a server': (args) => pw.chromium.launchServer({ args }) };
-    for (const sw of ['proxy-server=http://127.0.0.1:1', 'proxy-pac-url=http://127.0.0.1:1/p', 'proxy-auto-detect', 'host-rules=MAP * 127.0.0.1', 'load-extension=/an/extension', 'disable-extensions-except=/an/extension']) {
+    const before = stand.seen.launches.length;
+    for (const sw of ['proxy-server=http://127.0.0.1:1', 'proxy-pac-url=http://127.0.0.1:1/p', 'proxy-auto-detect', 'host-rules=MAP * 127.0.0.1', 'load-extension=/an/extension', 'disable-extensions-except=/an/extension',
+      'remote-debugging-port=0', 'remote-debugging-port=9333', 'remote-debugging-address=127.0.0.1']) {
       for (const dashes of ['--', '-']) {
         for (const [how, f] of Object.entries(launches)) await assert.rejects(async () => f([dashes + sw]), /past the guard/, `${dashes}${sw.split('=')[0]}, ${how}`);
       }
     }
+    assert.equal(stand.seen.launches.length, before, 'and none of them reached Playwright');
     // ignoreDefaultArgs (the second review's D-2, Mon 14 Dec 2026): Playwright filters it over every argument it builds,
     // the door's among them, so a list naming the rule, --no-proxy-server or --disable-extensions took each off, and any
     // value but a list takes them all (a fresh launch then reached a kept profile with no --no-proxy-server, Tue 15 Dec)

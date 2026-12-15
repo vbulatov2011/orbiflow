@@ -466,18 +466,19 @@ is the one door (`loadPlaywright()`): Chromium comes out of it with `--host-reso
 dot, which holds for a beacon as a page closes, a worker and a service worker; WebKit and Firefox with a route on every
 context. A launch may name `collector: 'answered'` (every request to the collector answered inside the browser with an
 empty OK), and otherwise it is refused; a browser launched elsewhere (`connectOverCDP`, or a Selenium hub that
-`SELENIUM_REMOTE_URL` names), a proxy (at launch, in a
-context, in a context the debugging protocol makes, or the one Playwright puts before a context for client
-certificates: each looks the name up itself), `--host-rules`, an `EXCLUDE` among a launch's own rules, an extension (it
-can set a proxy, and its settings stand above every switch), an `ignoreDefaultArgs` that would take the door's own
-arguments off (any value but a list, or a list naming its rule, `--no-proxy-server` or `--disable-extensions`) and
-Playwright's `_android` and `_electron` are refused, each switch in either spelling Chromium takes (`-proxy-server` is
-`--proxy-server` to it); a session of the debugging protocol the door hands out also refuses a command sent inside
-another and the protocol handed to a page, the ways past its check of each command; a kept profile is launched with
-`--no-proxy-server`, which stands above the proxy its own preferences may name. A tool's own route on what
-the door hands out may read a request to the collector, answer it or refuse it, but not send it on: its `continue()` is
-the launch's way and its `route.fetch()` is refused; a browser's `browserType()` is the guarded type. What a tool asks
-from Node itself (Playwright's request API, like `curl`) is not a driven browser's and is not held there. The WebKit view
+`SELENIUM_REMOTE_URL` names), a debugging port a launch opens (`--remote-debugging-port` or `-address`: a client of a
+tool's own there has the protocol in a session the door never hands out), a proxy (at launch, in a context, in a
+context the debugging protocol makes, or the one Playwright puts before a context for client certificates: each looks
+the name up itself), `--host-rules`, an `EXCLUDE` among a launch's own rules, an extension (it can set a proxy, and its
+settings stand above every switch), an `ignoreDefaultArgs` that would take the door's own arguments off (any value but
+a list, or a list naming its rule, `--no-proxy-server` or `--disable-extensions`) and Playwright's `_android` and
+`_electron` are refused, each switch in either spelling Chromium takes (`-proxy-server` is `--proxy-server` to it); a
+session of the debugging protocol the door hands out also refuses a command sent inside another and the protocol
+handed to a page, the ways past its check of each command; a kept profile is launched with `--no-proxy-server`, which
+stands above the proxy its own preferences may name. A tool's own route on what the door hands out may read a request
+to the collector, answer it or refuse it, but not send it on: its `continue()` is the launch's way and its
+`route.fetch()` is refused; a browser's `browserType()` is the guarded type. What a tool asks from Node itself
+(Playwright's request API, like `curl`) is not a driven browser's and is not held there. The WebKit view
 (`tools/lib/webkit.mjs`) lets a page reach every address that begins with a host it is given and nothing else, and is
 given no host that names the collector or that the collector's name begins with. `test/collector-guard.test.js` sweeps
 every file of `tools/`, `test/` and `collector/test/` but data, documents and pictures (TypeScript, Python, Swift, a zsh

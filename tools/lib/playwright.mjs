@@ -20,15 +20,16 @@
 // route answers before any name is looked up), because a route turns on Playwright's interception of every request and
 // turns the cache off. WebKit and Firefox take a route on every context instead. What would get around the rule is
 // refused: a browser launched elsewhere (connect, connectOverCDP, a Selenium hub that SELENIUM_REMOTE_URL names), and
-// Playwright's _android and _electron; a proxy, at launch, in a context, in a context the debugging protocol makes, or
-// the one Playwright puts before a context for its client certificates (each looks the name up itself); --host-rules;
-// an extension (it can set a proxy, and its settings stand above every switch); an EXCLUDE among a launch's own rules
-// (it undoes the MAP); each switch in either spelling Chromium takes, two dashes or one (-proxy-server is
-// --proxy-server to it); Playwright's ignoreDefaultArgs where it would take the door's arguments off
-// (refuseIgnoredArgs); and in a session of the debugging protocol the door hands out, a command sent inside another and
-// the protocol handed to a page, each a way past its check of every command (guardSession). A kept profile is launched
-// with --no-proxy-server, which stands above the proxy its own preferences may name. A tool's own routes on what the
-// door hands out are held (holdRoutes): given a request to the collector, a handler may read it, answer it, refuse it
+// Playwright's _android and _electron; a debugging port a launch opens (--remote-debugging-port or -address: a client of
+// a tool's own there has the protocol in a session the door never hands out); a proxy, at launch, in a context, in a
+// context the debugging protocol makes, or the one Playwright puts before a context for its client certificates (each
+// looks the name up itself); --host-rules; an extension (it can set a proxy, and its settings stand above every switch);
+// an EXCLUDE among a launch's own rules (it undoes the MAP); each switch in either spelling Chromium takes, two dashes or
+// one (-proxy-server is --proxy-server to it); Playwright's ignoreDefaultArgs where it would take the door's arguments
+// off (refuseIgnoredArgs); and in a session of the debugging protocol the door hands out, a command sent inside another
+// and the protocol handed to a page, each a way past its check of every command (guardSession). A kept profile is
+// launched with --no-proxy-server, which stands above the proxy its own preferences may name. A tool's own routes on what
+// the door hands out are held (holdRoutes): given a request to the collector, a handler may read it, answer it, refuse it
 // or hand it on to the route before, and its continue() is the launch's way, since in WebKit and Firefox a route added
 // after the guard's runs before it; its fetch() is refused, since Playwright makes it from Node, past every rule of the
 // browser. A browser's browserType() is the guarded type.
@@ -153,6 +154,11 @@ export function withCollectorRules(args = [], hosts = COLLECTOR_HOSTS) {
 // an extension can set a proxy, and an extension's settings stand above every switch, --no-proxy-server's too; each in
 // either spelling Chromium takes, two dashes or one: -proxy-server=… took a guarded browser's post to a proxy)
 const AROUND_THE_RULES = /^--?(?:proxy-server|proxy-pac-url|proxy-auto-detect|host-rules|load-extension|disable-extensions-except)(?:=|$)/;
+// (a debugging port the launch opens, in either spelling, at any address: a client of a tool's own on this machine, a
+// WebSocket of Node's with the port it named or read from a kept profile's DevToolsActivePort, has the browser's whole
+// protocol there, in a session the door never hands out, and its context with a proxy took a guarded browser's post to a
+// stand-in proxy: the third review's S-a, Tue 15 Dec 2026. Playwright's own pipe is Playwright's, and it refuses another.)
+const OPENS_THE_PROTOCOL = /^--?remote-debugging-(?:port|address)(?:=|$)/;
 // A kept profile's own preferences may name a proxy ("proxy" in its Preferences: one took a guarded browser's post to the
 // collector's name, the second look's N2). The command line stands above a profile's own preferences, so a kept profile
 // is launched with no proxy. A fresh one names none, and its launch is left to follow the machine's own settings.
@@ -178,6 +184,8 @@ function refuseAroundTheRules(opts, where) {
   if (opts?.clientCertificates?.length) throw new Error(`${where}: client certificates put Playwright's own proxy before the context, which looks the collector's name up itself, past the guard (tools/lib/playwright.mjs)`);
   const bad = (opts?.args ?? []).find((a) => AROUND_THE_RULES.test(String(a)));
   if (bad) throw new Error(`${where}: ${String(bad).split('=')[0]} would take the collector's name past the guard (tools/lib/playwright.mjs)`);
+  const port = (opts?.args ?? []).find((a) => OPENS_THE_PROTOCOL.test(String(a)));
+  if (port) throw new Error(`${where}: ${String(port).split('=')[0]} opens the debugging protocol to a client the door does not hand it to, which can make a context with a proxy, past the guard (tools/lib/playwright.mjs)`);
   const exclude = (opts?.args ?? []).find((a) => /(?:^|,)\s*EXCLUDE\b/i.test(RULES.exec(String(a))?.[1] ?? ''));
   if (exclude) throw new Error(`${where}: an EXCLUDE among a launch's own --host-resolver-rules undoes the collector's MAP, past the guard (tools/lib/playwright.mjs)`);
 }
