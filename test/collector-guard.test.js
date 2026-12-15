@@ -42,7 +42,10 @@
 //      each of them; and a kept profile whose own preferences name a proxy sends a guarded browser's post to no proxy,
 //      though it does around the door (each profile's proxy a stand-in of the test's own that answers nothing: what
 //      reached the guarded profile's, and the error, tell which way the post went).
-// Nothing here asks the collector itself: every address a browser is given is 127.0.0.1 or the made-up name.
+// Nothing here asks the collector itself: every address a browser is given is 127.0.0.1, localhost or the made-up name;
+// and every real Chromium here is given every other name at 127.0.0.1 (LOOPBACK), so what it asks by itself stays on this
+// machine too (until Tue 15 Dec 2026 its sign-in service and its start page reached port 443 beyond it, the third round's
+// fix and second look). Playwright's WebKit takes no such rule: what it asks by itself was not looked at.
 // collector/README.md, "What may reach this database", has the table of every launcher and reader.
 
 import test from 'node:test';
@@ -60,6 +63,12 @@ import { DEFAULT_API_ORIGIN } from '../src/repro.js';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SWEPT = ['tools', 'test', 'collector/test'];
 const MADE_UP = 'collector.guard.invalid';
+// Every other name, given to every real Chromium here after the guard's own rules (the first MAP that matches a name is
+// the one that holds): Chromium's own asks by name, its sign-in service's for accounts.google.com and its start page's for
+// www.google.com among them, which go out by themselves, find 127.0.0.1 and nothing beyond. (Measured Tue 15 Dec 2026,
+// lsof on each browser's processes: without it a fresh launch held two or three connections to port 443 beyond this
+// machine, around the door or through it, and a kept profile through the door two; with it none, each of the four.)
+const LOOPBACK = 'MAP * 127.0.0.1';
 // The Playwright the real-browser tests launch, read before any test runs: the test of the door over a stand-in points
 // PLAYWRIGHT_MJS at its stand-in while it runs, and it runs while this module still awaits below, so a later reading
 // found the stand-in (on Sun 13 Dec 2026 the WebKit test then skipped itself as "not installed" in a filtered run).
@@ -997,7 +1006,7 @@ test('in a real Chromium, a guarded browser reaches the stand-in collector by no
   const raw = await import(PW);          // (around the door, on purpose: the browser it is held against)
   const S = await standIn(), opened = [];
   // (the caller maps the made-up name, and the name with its final dot, to the stand-in; the guard's own rules come first)
-  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true, args: [`--host-resolver-rules=MAP ${MADE_UP} 127.0.0.1, MAP ${MADE_UP}. 127.0.0.1`] };
+  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true, args: [`--host-resolver-rules=MAP ${MADE_UP} 127.0.0.1, MAP ${MADE_UP}. 127.0.0.1, ${LOOPBACK}`] };
   const guarded = DOOR.guardBrowserType(raw.chromium, { hosts: [MADE_UP], engine: 'chromium' });
   try {
     const around = await raw.chromium.launch(opts); opened.push(around);
@@ -1076,12 +1085,12 @@ test('in a real Chromium, a tool\'s route that sends the page\'s post on from No
   await new Promise((res) => four.listen(0, '127.0.0.1', res));
   const port = four.address().port;
   await new Promise((res) => { six.once('error', () => res()); six.listen(port, '::1', res); });
-  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true };
+  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true, args: [`--host-resolver-rules=${LOOPBACK}`] };
   const guarded = DOOR.guardBrowserType(raw.chromium, { hosts: [NAME], engine: 'chromium' });
   const out = {};
   try {
     // (around the door the door's own rule is given too, so that the browser itself reaches the name by no way)
-    const around = await raw.chromium.launch({ ...opts, args: [`--host-resolver-rules=${DOOR.collectorRules([NAME])}`] }); opened.push(around);
+    const around = await raw.chromium.launch({ ...opts, args: [`--host-resolver-rules=${DOOR.collectorRules([NAME])}, ${LOOPBACK}`] }); opened.push(around);
     const through = await guarded.launch(opts); opened.push(through);
     for (const [side, b] of [['around', around], ['through', through]]) {
       const ctx = await b.newContext();
@@ -1125,7 +1134,8 @@ test('in a real Chromium, a kept profile whose own preferences name a proxy does
   // does Chromium's sign-in service in it: it asks for accounts.google.com as it starts, and again about a second later,
   // the stand-in having answered nothing. Until Tue 15 Dec 2026 the two profiles named one proxy and the browser around
   // the door stayed open, so on a loaded machine its second ask was counted as the guarded browser's (the fifteenth
-  // landing's gate: CONNECT accounts.google.com:443).
+  // landing's gate: CONNECT accounts.google.com:443). The guarded browser's own asks go to no proxy (--no-proxy-server)
+  // and, given LOOPBACK, find 127.0.0.1: until Tue 15 Dec 2026 they reached port 443 beyond this machine.
   const raw = await import(PW);          // (around the door, on purpose: the profile it is held against)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-guard-kept-'));
   const proxies = { around: await standInProxy(), through: await standInProxy() }, opened = [];
@@ -1144,11 +1154,11 @@ test('in a real Chromium, a kept profile whose own preferences name a proxy does
     ]);
     return req.failure()?.errorText;
   };
-  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true };
+  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true, args: [`--host-resolver-rules=${LOOPBACK}`] };
   const guarded = DOOR.guardBrowserType(raw.chromium, { hosts: [MADE_UP], engine: 'chromium' });
   try {
     // (around the door the door's own rule is given too, so that no DNS is asked for the name: only a proxy passes it)
-    const around = await raw.chromium.launchPersistentContext(kept('around'), { ...opts, args: [`--host-resolver-rules=${DOOR.collectorRules([MADE_UP])}`] });
+    const around = await raw.chromium.launchPersistentContext(kept('around'), { ...opts, args: [`--host-resolver-rules=${DOOR.collectorRules([MADE_UP])}, ${LOOPBACK}`] });
     opened.push(around);
     const aroundFailed = await failure(around);
     assert.ok(proxies.around.reached.includes(`POST ${url}`), `around the door the kept profile's proxy is taken (else this proves nothing): ${aroundFailed}, ${JSON.stringify(proxies.around.reached)}`);
