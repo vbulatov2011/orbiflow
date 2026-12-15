@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 
 import { dayBounds, loadConfig } from '../lib/day.mjs';
 import * as C from '../lib/lab/cells.mjs';
+import { joinNotes } from '../lib/notes.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = new URL('../../../', import.meta.url);   // test/ -> tools/jerk-daily/ -> tools/ -> the repository
@@ -227,6 +228,79 @@ function namedFixture() {
   ];
   return { notes, episodes: [e1515, eNear, eM5, eP9, eFrieze, ePaused, eSurface] };
 }
+
+test('both cell lists follow the matched gesture and screen, even with a closer copy of its address', () => {
+  const { notes: [legacy], episodes: [play, near] } = namedFixture();
+  const first = ep('ipad', '3333', 'jets', 'disc', 900, { id: 10, act: 'wheel', ts: T1515 - 2000 });
+  const same = { ...near, dev: 'iPad · Safari', url: play.url, vp: vpOfProfile('ipad-frame') };
+  const context = { ...legacy, episodes: [first.id, same.id, play.id] };
+  const episodes = [first, same, play];
+  const lists = note => {
+    const opts = { config: BASE, episodes, notes: [note] };
+    return { weighted: C.pickCells(opts).filter(c => c.noted), named: C.namedCells(opts).cells };
+  };
+  for (const category of ['jerk', 'visual']) {
+    const note = { ...context, category, episodeId: String(play.id), evidenceEpisodes: [play.id] };
+    const { weighted: [cell], named: [named] } = lists(note);
+    assert.equal(cell.cell, C.cellOf(play).key);
+    assert.equal(cell.score, 4);
+    assert.equal(named.episode, play.id);
+    assert.equal(named.notes[0].episode, play.id);
+    assert.equal(named.screen, 'ipad-chrome');
+    assert.equal(named.vp, play.vp);
+    assert.equal(named.hash, KEPT_1515);
+  }
+  const old = lists(context);
+  assert.equal(old.weighted[0].cell, C.cellOf(first).key);
+  assert.equal(old.named[0].episode, same.id);
+});
+
+test('a missing or conflicting selection never transfers weight or replay metadata to another episode', () => {
+  const { notes: [legacy], episodes: [play, near] } = namedFixture();
+  const note = { ...legacy, episodeId: play.id, episodes: [near.id, play.id], view: '433 · clocks · uhp' };
+  const context = { ...near, url: play.url };
+  for (const change of [{ caught: 'no-telemetry' }, { episodeId: 999 }, { devKey: 'm5' },
+    { url: play.url + '&z=4' }, { viewParts: { print: 'pebbles' } }, { browser: 'Safari' }]) {
+    const opts = { config: BASE, episodes: [context, play], notes: [{ ...note, ...change }] };
+    assert.ok(C.pickCells(opts).every(c => !c.noted), JSON.stringify(change));
+    const { cells, left } = C.namedCells(opts);
+    assert.equal(cells.length, 0);
+    assert.equal(left[0].note, note.id);
+  }
+  const staleHash = { ...play, url: near.url };
+  const stale = C.namedCells({ config: BASE, episodes: [staleHash], notes: [{ ...note, url: near.url }] });
+  assert.equal(stale.cells.length, 0, 'the selected address opens the wrong chart');
+});
+
+test('a confirmed privacy-sized Safari match places only the note, never the unknown browser’s frames', () => {
+  const drag = ep('other', '2*32', 'jets', 'disc', 480, { ts: T1515 - 5000, skips: 42,
+    dev: 'macOS 10.15 · Safari 26.6 · GPU', vp: '800x600', dpr: 2, sess: 'synthetic', build: 'abc1234' });
+  const [note] = joinNotes([{ id: 'test', ts: T1515,
+    text: 'Feedback for Orbiflow. I am scrolling on 2Star 3.2 in Safari and there is jitter.' }],
+    [drag], BASE, { block: false });
+  assert.equal(note.inferred, true);
+  assert.equal(note.episodeId, drag.id);
+  const elsewhere = { ...drag, id: drag.id + 100, sess: 'elsewhere', ts: T1515 };
+  const opts = { config: BASE, episodes: [elsewhere, drag], notes: [note] };
+  const [weighted] = C.pickCells(opts);
+  assert.equal(weighted.cell, C.cellOf(drag).key);
+  assert.equal(weighted.score, 4);
+  assert.equal(weighted.notes[0].devKey, 'm5');
+  assert.equal(weighted.devices.m5.frames, 0);
+  assert.equal(weighted.devices.m5.skips, 0);
+  const { cells: [named] } = C.namedCells(opts);
+  assert.equal(named.episode, drag.id);
+  assert.equal(named.devKey, 'm5');
+  assert.equal(named.screen, 'laptop');
+  assert.equal(C.usedCells({ ...opts, toMs: TO }).frames, 0);
+  assert.equal(drag.devKey, 'other');
+  for (const [record, report] of [[drag, { inferred: false }], [drag, { episodeId: elsewhere.id }],
+    [drag, { browser: null }], [drag, { devKey: 'ipad' }], [{ ...drag, dpr: 1 }, {}], [{ ...drag, sess: '' }, {}]]) {
+    const invalid = { ...opts, episodes: [elsewhere, record], notes: [{ ...note, ...report }] };
+    assert.equal(C.pickCells(invalid).length, 0);
+    assert.equal(C.namedCells(invalid).cells.length, 0);
+  }
+});
 
 test('isNamedNote: a jerk note, or a visual note with the ghosting symptom', () => {
   assert.ok(C.isNamedNote({ category: 'jerk' }));

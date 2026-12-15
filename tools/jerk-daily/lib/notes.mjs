@@ -1963,6 +1963,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       viewParts: { sig: best.sig || null, print: best.print || null, chart: best.chart || null }, url: best.url || null,
       build: best.build || null, buildLag: buildLagOf(best.build, opts.builds), episodes: devEps.map((e) => e.id),
       ...(problem ? { episodeId: best.id, evidenceEpisodes: [...new Set([...evidence, ...clipEps].map(e => e.id))], browser: engine || null } : {}),
+      ...(problem && best.inferred === true ? { inferred: true } : {}),
       ...(problem && best.loadContext ? { loadContext: best.loadContext } : {}),
       caught: verdict.caught, why: best.inferred ? `Mac inferred from the active Safari session and his words. ${verdict.why}` : verdict.why,
       ...(verdict.afterReach ? { afterReach: true } : {}), ...flags,

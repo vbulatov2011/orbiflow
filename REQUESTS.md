@@ -12238,3 +12238,25 @@ The spoken cases and original telemetry are in the Dec 14 records above. These n
 
 **Waiting for his look.** [The telemetry tracker](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow)
 after using [Orbiflow](https://yaroslavvb.github.io/orbiflow/) on the M5, iPad or Pixel 10.
+
+## Mon 14 Dec 2026, typed follow-up — replay the incident selected for each note (Hub #134)
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+**Class.** The daily tool ranks groups of views and chooses specific replays for both timing and visual notes.
+It used the first nearby episode, even when the note reader had selected a different gesture. The reader now
+passes its selection through both steps. An absent or contradictory selected record stays unresolved. Older
+notes without an explicit selection retain the earlier fallback.
+
+- **0.** Compared the assignments for all 31 selected notes on the Dec 14 export of 2,545 episodes and 78 notes.
+  Previously 30 went to another group and two of 20 named replays used a different episode. All now match.
+- **7.** Verified that a corroborated Safari match for one note leaves the device totals unchanged.
+- **10.** Checked mismatched views, sessions, devices and builds, incomplete evidence and old exports. Also ran
+  build 225b6c8 on a physical Pixel 9 Pro XL over Wi-Fi. One local adb swipe gave 132 pan samples in 170 frames
+  and seven readbacks. A separate injection kept 34 pops and the first rare kind in 16 samples, all on loopback.
+- **11.** Pixel 10 and iPads unavailable for this pass. The scheduled device jobs require fresh approval for
+  the changed daily code. No lab job ran. The existing Scrolls branch check was repaired in 225b6c8 by reusing
+  the computed projection flag. The extreme zoom sweep covered 13 views without changing a baseline.
+
+**Waiting for his look.** [Daily replays](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily)
+for the M5, Pixel and iPad notes. Historical reports cannot recover measurements the browser never sent.

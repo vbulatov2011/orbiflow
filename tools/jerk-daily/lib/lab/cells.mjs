@@ -4,7 +4,7 @@
 //    choice of stepped-cost traces read it.
 //  - playCells, v3's Play at ×4 (DESIGN-v3 §6): (a) the views he used most in the last 7 days, each made a Play cell at
 //    ×4 on his own address; (b) the views his jerk and ghosting notes named, replayed from the address stored with the
-//    note's nearest episode, verbatim. playCellsFor gives each lab target its share of them. (c), the rotation over
+//    note's matched episode, verbatim. playCellsFor gives each lab target its share of them. (c), the rotation over
 //    every print, is lab/play4x.mjs's, on the mini; rotationInput gives it the page's own lists of charts and surfaces.
 //
 // A cell is class · print · chart · action:
@@ -31,7 +31,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { addDays, dayBounds, dayOf, expandHome, pacific } from '../day.mjs';
 import { appCounted, UNKNOWN } from '../pages.mjs';
-import { annotateAttended, hostClass } from '../telemetry.mjs';
+import { annotateAttended, browserOf, hostClass, privacySizedSafari } from '../telemetry.mjs';
 
 // Orbiflow's own source, at the root of the repository this folder sits in (tools/jerk-daily/lib/lab -> src/). Exported
 // for test/layout.test.mjs, which fails when the move leaves it null (the approximate classifier would take over silently).
@@ -294,6 +294,27 @@ function attended(ep) {
 }
 const NOTE_KINDS = new Set(['jerk', 'visual']);
 
+// The joined IDs describe the whole window. Only episodeId selects the
+// gesture. An unavailable or inconsistent selection is not a legacy note.
+function selectedEpisode(n, byId, config) {
+  const ep = byId.get(String(n.episodeId));
+  if (!ep || (n.url && safeHash(n.url) !== safeHash(ep.url))) return null;
+  const browser = browserOf(ep);
+  if (n.browser && browser && n.browser !== browser) return null;
+  const v = n.viewParts;
+  if ((v?.sig && sigKey(v.sig) !== sigKey(ep.sig)) || (v?.print && v.print !== ep.print) ||
+      (v?.chart && v.chart !== ep.chart) || (n.build && ep.build && n.build !== ep.build)) return null;
+  // Only the join can corroborate a privacy-sized Safari session.
+  // Use a copy for this one note. Its frames stay out of device totals.
+  if (ep.devKey === 'other') {
+    const confirmed = n.inferred === true && n.devKey === 'm5' && n.browser === 'Safari' &&
+      ep.sess && v?.sig && n.url && n.evidenceEpisodes?.some(id => String(id) === String(ep.id)) &&
+      privacySizedSafari(ep, config);
+    return confirmed ? { ...ep, devKey: n.devKey } : null;
+  }
+  return n.devKey && n.devKey !== ep.devKey ? null : ep;
+}
+
 /**
  * pickCells({episodes, notes, previous, config, date}) -> [{cell, cls, sig, print, chart, action, canonical, realUrl,
  * devices: {<devKey>: {frames, skips, per1k, share}}, notes, why, cleanNights, …}], most important first. A Play cell
@@ -308,8 +329,9 @@ export function pickCells({ episodes = [], notes = [], previous = [], config, da
   const devKeys = (config?.devices ?? []).map((d) => d.key);
   const known = new Set(devKeys);
   const inDay = (ep) => !date || !config?.day || !Number.isFinite(Number(ep?.ts)) || dayOf(Number(ep.ts), config) === date;
-  const eps = (Array.isArray(episodes) ? episodes : []).filter((e) => e && known.has(e.devKey) && inDay(e));
-  const byId = new Map(eps.map((e) => [String(e.id), e]));
+  const day = (Array.isArray(episodes) ? episodes : []).filter((e) => e && inDay(e));
+  const eps = day.filter(e => known.has(e.devKey));
+  const byId = new Map(day.map((e) => [String(e.id), e]));
   const opts = { motionOf, classify };
   const cells = new Map();
   const devSkips = Object.fromEntries(devKeys.map((k) => [k, 0]));
@@ -337,12 +359,14 @@ export function pickCells({ episodes = [], notes = [], previous = [], config, da
     }
   }
 
-  // Notes: a jerk or visual note goes to the cell of its first joined episode, else of its view.
+  // Older reports without a selection used the first joined episode, then the view.
   let placed = 0;
   for (const n of Array.isArray(notes) ? notes : []) {
-    if (!n || !NOTE_KINDS.has(n.category)) continue;
+    if (!n || !NOTE_KINDS.has(n.category) || n.caught === 'no-telemetry') continue;
     let c = null, sig = null;
-    const ep = (n.episodes ?? []).map((id) => byId.get(String(id))).find(Boolean);
+    const ep = n.episodeId != null ? selectedEpisode(n, byId, config)
+      : (n.episodes ?? []).map((id) => byId.get(String(id))).find(e => known.has(e?.devKey));
+    if (n.episodeId != null && !known.has(ep?.devKey)) continue;
     if (ep) { c = get(cellOf(ep, opts)); sig = ep.sig; }
     else if (n.view) {
       const [vs, print, chart] = String(n.view).split(' · ').map((x) => x.trim());
@@ -352,8 +376,9 @@ export function pickCells({ episodes = [], notes = [], previous = [], config, da
     if (!c) continue;
     if (sig && !c.sigs.has(sig)) c.sigs.set(sig, { skips: 0, frames: 0 });
     placed++;
-    c.notes.push({ id: n.id ?? null, category: n.category, devKey: n.devKey ?? null });
-    if (n.devKey && known.has(n.devKey)) c.devices[n.devKey] ??= { frames: 0, skips: 0, episodes: 0 };
+    const devKey = n.episodeId != null ? ep.devKey : n.devKey ?? null;
+    c.notes.push({ id: n.id ?? null, category: n.category, devKey });
+    if (known.has(devKey)) c.devices[devKey] ??= { frames: 0, skips: 0, episodes: 0 };
   }
 
   // Shares, score, the most used per device.
@@ -577,9 +602,12 @@ export function isNamedNote(n) {
   return n.category === 'visual' && Array.isArray(n.symptoms) && n.symptoms.includes('ghosting');
 }
 
-// The note's own episode: the one of its joined episodes whose address is the note's (the nearest to it, if several);
-// else the nearest of them (`exact` false: its address is not the note's, so its id is not given).
-function noteEpisode(n, byId) {
+// Only legacy reports need the nearest-address heuristic.
+function noteEpisode(n, byId, config) {
+  if (n.episodeId != null) {
+    const ep = selectedEpisode(n, byId, config);
+    return { ep, exact: !!ep && !offPattern(ep) && agrees(ep, safeHash(n.url)) };
+  }
   const eps = (Array.isArray(n?.episodes) ? n.episodes : []).map((id) => byId.get(String(id))).filter(Boolean);
   if (!eps.length) return { ep: null, exact: false };
   const url = safeHash(n.url ?? '');
@@ -593,7 +621,7 @@ function noteEpisode(n, byId) {
  * (b) The views his notes named: [{source: 'named', cell, cls, sig, print, chart, action: 'play', rate, pace, hash,
  * playing, changes, notes: [{id, ts, pt, hhmm, category, symptoms, devKey, episode, build}], devKey, devices, episode,
  * screen, screenNote, vp, why}], newest note first, and `left`: the notes that gave no cell, with the reason.
- * Each comes from a note isNamedNote() takes, mapped to its nearest episode by lib/notes.mjs (the Note's `url` is that
+ * Each comes from a note isNamedNote() takes, mapped to its episode by lib/notes.mjs (the Note's `url` is that
  * episode's stored address). The cell is that address verbatim after safeHash: his rate, p, c, tc, v and zoom stay.
  * Changed only: a view that was not playing gets play=1, at rate=4 (his own rate is kept when it is already 4 or
  * faster); and an address that names no chart gets the episode's (pinChart). Two notes on one address make one cell.
@@ -608,7 +636,7 @@ export function namedCells({ notes = [], episodes = [], config = null, classify 
     if (!isNamedNote(n)) continue;
     const at = hhmmOf(n, config);
     const raw = safeHash(n.url ?? '');
-    if (!raw) {
+    if (!raw || n.caught === 'no-telemetry') {
       left.push({ note: n.id ?? null, pt: n.pt ?? null, devKey: n.devKey ?? null, why: n.caught === 'no-telemetry' || !(n.episodes ?? []).length
         ? 'no episode of his devices near it: no address to replay' : 'its episode kept no address' });
       continue;
@@ -617,8 +645,13 @@ export function namedCells({ notes = [], episodes = [], config = null, classify 
       left.push({ note: n.id ?? null, pt: n.pt ?? null, devKey: n.devKey ?? null, why: 'on the 3D surface: Play at ×4 moves the pattern, and the rest of the grid is not built yet' });
       continue;
     }
-    const { ep, exact } = noteEpisode(n, byId);
-    const vp = n.viewParts ?? {};
+    const { ep, exact } = noteEpisode(n, byId, config);
+    if (n.episodeId != null && !exact) {
+      left.push({ note: n.id ?? null, pt: n.pt ?? null, devKey: n.devKey ?? null, why: 'the selected episode is missing or does not match this device and address' });
+      continue;
+    }
+    const selected = n.episodeId != null ? ep : null;
+    const vp = selected ?? n.viewParts ?? {};
     // the view the address opens (its k, print and chart), spelt as the episode spells it where the two agree
     const k = paramOf(raw, 'k');
     const sig = k ? untokSig(k, vp.sig) : vp.sig ?? null;
@@ -638,7 +671,7 @@ export function namedCells({ notes = [], episodes = [], config = null, classify 
     }
     const rate = rateOf(hash) ?? 1;
     const note = { id: n.id ?? null, ts: n.ts ?? null, pt: n.pt ?? null, hhmm: at, category: n.category, symptoms: [...(n.symptoms ?? [])],
-      devKey: n.devKey ?? null, episode: exact ? ep?.id ?? null : null, build: n.build ?? null };
+      devKey: selected?.devKey ?? n.devKey ?? null, episode: exact ? ep?.id ?? null : null, build: selected?.build ?? n.build ?? null };
     const have = cells.get(hash);
     if (have) {
       have.notes.push(note);
@@ -648,7 +681,7 @@ export function namedCells({ notes = [], episodes = [], config = null, classify 
     const c = { cls: classify(sig), print: String(print || '(none)'), chart: String(chart || '(none)'), action: 'play', rate };
     cells.set(hash, {
       source: 'named', cell: cellKey(c), cls: c.cls, sig: sig ?? null, print: c.print, chart: c.chart, action: 'play', rate, pace: paceOf(rate),
-      hash, playing, changes, notes: [note], devKey: n.devKey ?? null, devices: n.devKey ? [n.devKey] : [],
+      hash, playing, changes, notes: [note], devKey: note.devKey, devices: note.devKey ? [note.devKey] : [],
       episode: note.episode, ...screenFields(screenOf(ep ?? { devKey: n.devKey }, { config })), vp: ep?.vp || null,
     });
   }
