@@ -13,8 +13,9 @@
 // its own. Held here:
 //   1. the sweep: every file of tools/, test/ and collector/test/ that launches a browser, attaches to one or drives a
 //      device comes through a door, or is named in NAMED with its reason and what is checked of it instead;
-//   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways, what is refused,
-//      and the tools' own routes held; the WebKit view given no host through which a page could reach the collector;
+//   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways, what is refused
+//      (a switch in either spelling Chromium takes, two dashes or one), and the tools' own routes held; the WebKit view
+//      given no host through which a page could reach the collector;
 //   3. the door in a real Chromium (and Playwright's WebKit where it is installed), against a stand-in collector on
 //      127.0.0.1 under a made-up name: a guarded browser does not reach it by a post, a beacon, a worker, a service
 //      worker, a beacon as the page goes or the name with its final dot, nor does a second browser launched from its
@@ -379,6 +380,10 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     assert.ok(!('collector' in last().opts));
     await pw.chromium.launch({ args: ['--host-resolver-rules=MAP a.test 127.0.0.1', '--x'] });
     assert.deepEqual(last().opts.args, ['--x', `${RULE}, MAP a.test 127.0.0.1`], 'a caller\'s own rules stand after the collector\'s');
+    await pw.chromium.launch({ args: ['-host-resolver-rules=MAP b.test 127.0.0.1'] });
+    assert.deepEqual(last().opts.args, [`${RULE}, MAP b.test 127.0.0.1`], 'and so do rules spelt with one dash, which Chromium takes as the same switch');
+    await pw.chromium.launch({ args: ['--no-proxy-server', '-enable-webgl', '--proxy-bypass-list=<-loopback>'] });
+    assert.deepEqual(last().opts.args, ['--no-proxy-server', '-enable-webgl', '--proxy-bypass-list=<-loopback>', RULE], 'other switches are the caller\'s, in either spelling');
     await pw.chromium.launchPersistentContext('/kept/profile', {});
     assert.deepEqual(last().opts.args, [RULE], 'a kept profile too');
     await pw.chromium.launchServer({});
@@ -425,10 +430,8 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
       'a proxy in a context': async () => (await pw.webkit.launch({})).newContext({ proxy: { server: 'http://127.0.0.1:1' } }),
       'a proxy in a Chromium context': async () => (await pw.chromium.launch({})).newContext({ proxy: { server: 'http://127.0.0.1:1' } }),
       'a proxy in a Chromium page': async () => (await pw.chromium.launch({})).newPage({ proxy: { server: 'http://127.0.0.1:1' } }),
-      '--proxy-server': () => pw.chromium.launch({ args: ['--proxy-server=http://127.0.0.1:1'] }),
-      '--proxy-pac-url': () => pw.chromium.launch({ args: ['--proxy-pac-url=http://127.0.0.1:1/p'] }),
-      '--host-rules': () => pw.chromium.launch({ args: ['--host-rules=MAP * 127.0.0.1'] }),
       'an EXCLUDE among the launch\'s own rules': () => pw.chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE *.workers.dev'] }),
+      'an EXCLUDE among rules spelt with one dash': () => pw.chromium.launch({ args: ['-host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE *.workers.dev'] }),
       'an exclude, in any case, through a kept profile': () => pw.chromium.launchPersistentContext('/kept', { args: ['--host-resolver-rules=exclude fn-telemetry.mathornament.workers.dev'] }),
       'a WebKit server': () => pw.webkit.launchServer({}),
       'a Chromium server answering': () => pw.chromium.launchServer({ collector: 'answered' }),
@@ -436,6 +439,14 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
       '_electron': async () => pw._electron.launch({}),
     };
     for (const [what, f] of Object.entries(refusals)) await assert.rejects(async () => f(), /collector|guard|elsewhere/, what);
+    // each switch that takes a name past the rule, in either spelling Chromium takes, at every kind of launch (the second
+    // look's N1, Sun 13 Dec 2026: -proxy-server=… with one dash took a guarded browser's post to a proxy)
+    const launches = { 'a launch': (args) => pw.chromium.launch({ args }), 'a kept profile': (args) => pw.chromium.launchPersistentContext('/kept', { args }), 'a server': (args) => pw.chromium.launchServer({ args }) };
+    for (const sw of ['proxy-server=http://127.0.0.1:1', 'proxy-pac-url=http://127.0.0.1:1/p', 'proxy-auto-detect', 'host-rules=MAP * 127.0.0.1']) {
+      for (const dashes of ['--', '-']) {
+        for (const [how, f] of Object.entries(launches)) await assert.rejects(async () => f([dashes + sw]), /past the guard/, `${dashes}${sw.split('=')[0]}, ${how}`);
+      }
+    }
     assert.equal(pw.default.chromium, pw.chromium, 'the module\'s default comes through the door too');
     assert.deepEqual(Object.keys(pw.devices), ['Stand-in'], 'the rest of the module is as it was');
 

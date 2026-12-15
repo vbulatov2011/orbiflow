@@ -21,7 +21,8 @@
 // turns the cache off. WebKit and Firefox take a route on every context instead. What would get around the rule is
 // refused: a browser launched elsewhere (connect, connectOverCDP), Playwright's _android and _electron, a proxy, at
 // launch or in a context (it looks the name up itself), --host-rules, and an EXCLUDE among a launch's own rules (it
-// undoes the MAP). A tool's own routes on what the door hands out are held (holdRoutes): given a request to the
+// undoes the MAP); a switch in either spelling Chromium takes, two dashes or one (-proxy-server is --proxy-server to
+// it). A tool's own routes on what the door hands out are held (holdRoutes): given a request to the
 // collector, a handler may read it, answer it, refuse it or hand it on to the route before, and its continue() is the
 // launch's way, since in WebKit and Firefox a route added after the guard's runs before it; its fetch() is refused,
 // since Playwright makes it from Node, past every rule of the browser. A browser's browserType() is the guarded type.
@@ -122,7 +123,8 @@ export function collectorMode(mode) {
  *  rules match a name as it is written, and the network takes `name.` for `name`. */
 export const collectorRules = (hosts = COLLECTOR_HOSTS) => hosts.flatMap((h) => [`MAP ${h} ~NOTFOUND`, `MAP ${h}. ~NOTFOUND`]).join(', ');
 
-const RULES = /^--host-resolver-rules=([\s\S]*)$/;
+// (Chromium takes a switch spelt with one dash as the same switch: -host-resolver-rules=… is --host-resolver-rules=…)
+const RULES = /^--?host-resolver-rules=([\s\S]*)$/;
 /** A launch's arguments with the collector's rules first in --host-resolver-rules (Chromium takes the last such switch:
  *  the caller's last one is kept, after ours; the first MAP that matches a name is the one that holds). */
 export function withCollectorRules(args = [], hosts = COLLECTOR_HOSTS) {
@@ -136,8 +138,9 @@ export function withCollectorRules(args = [], hosts = COLLECTOR_HOSTS) {
   return out;
 }
 
-// (a proxy looks the name up itself, past the rules; --host-rules sends a name's connection elsewhere before the rules)
-const AROUND_THE_RULES = /^--(?:proxy-server|proxy-pac-url|proxy-auto-detect|host-rules)(?:=|$)/;
+// (a proxy looks the name up itself, past the rules; --host-rules sends a name's connection elsewhere before the rules;
+// each in either spelling Chromium takes, two dashes or one: -proxy-server=… took a guarded browser's post to a proxy)
+const AROUND_THE_RULES = /^--?(?:proxy-server|proxy-pac-url|proxy-auto-detect|host-rules)(?:=|$)/;
 function refuseAroundTheRules(opts, where) {
   if (opts && opts.proxy) throw new Error(`${where}: a proxy looks the collector's name up itself, past the guard (tools/lib/playwright.mjs)`);
   const bad = (opts?.args ?? []).find((a) => AROUND_THE_RULES.test(String(a)));
