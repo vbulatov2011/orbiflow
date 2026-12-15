@@ -16228,6 +16228,14 @@ control produced no generator reading. Other controls covered the plane, disc, K
 projected and globe views, Play and drag, Jets, Fluid, Ripples, Clocks, Scrolls and Draw.
 The meter comes first. These readings do not fix the painter.
 
+**Playback, 15 Dec.** Episode 14468 has no action trace. The next recording, 14469,
+has 12 actions. The first replay skipped each of the three generator switches. Replay
+now sets the requested state and checks that the page accepted it. A refused change
+stays unsupported. Saved and replayed counts use the same validation. Mini Chromium
+replayed all 12 actions over 30.46 seconds and 1,822 draws. On the original painter,
+886 of 904 measured samples put sharp marks over blur and 873 crossed the ghost
+threshold. The run also counted eight pops. A replay does not measure M5 timing.
+
 **Waiting for his look** on M5 Chrome, [∗237 Jets](https://yaroslavvb.github.io/orbiflow/#k=*237&p=k0-k1-k2&c=&chart=uhp&print=jets&marks=1&tc=g1_c2.1.0_t2.1.0&v=0_0.9082768888_0.0140590065_-2.4174919006).
 
 ## Fri 11 Dec 2026, 15:55, spoken · n-1211-155507 · Hub #208

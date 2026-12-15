@@ -279,6 +279,12 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
       if (data?.anomalyKinds?.length) fields.push('anomaly samples ' + data.anomalyKinds.join(', '));
       if (data?.resetDuringRun) fields.push('partial counts after meter reset');
       lines.push(`${label} visual checks · ${fields.join(' · ') || 'unavailable'}`);
+      if (originalVisual?.generatorMarks || r.visual?.generatorMarks) {
+        const m = data?.generatorMarks;
+        lines.push(`${label} generator marks · ` + (m
+          ? `${m.samples} samples${data.ghostLostDetail ? ' (partial)' : ''} · ${m.drawn} drawn · ${m.empty} empty · ${m.samples - m.drawn - m.empty} unverified · ${m.sharp} sharp over blur · ${m.exposed} exposed · ${m.ghostFrames} at risk`
+          : 'unavailable'));
+      }
     }
   }
   if (res?.hostLoad) lines.push(`Replay host · ${formatHostLoad(res.hostLoad)}`);
