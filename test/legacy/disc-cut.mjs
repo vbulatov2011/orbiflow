@@ -2,7 +2,8 @@
 // them at BASE (791c7f8, the spec's: docs/reports/refactor/design/spec-painters.md, section 3), each block between its
 // marks cut by `node tools/lib/plan-proof.mjs cut src/disc.js:<lines> --base 791c7f8` and never edited by hand, inside a
 // function of the names the lines leave free. The twins set them against what the lane made of them:
-// test/disc-uhp-collar.test.js (step 2, seam f). The same text stands at aa7e4bf, the lane's base (the tests say so).
+// test/disc-uhp-collar.test.js (step 2, seam f), test/pane-report.test.js (step 4, the lets' first values). The same
+// text stands at aa7e4bf, the lane's base (test/disc-uhp-collar.test.js sets git's two texts side by side).
 
 import { apply, mdot } from '../../src/hyp.js';
 
@@ -11,11 +12,13 @@ export const BASE = '791c7f8';
 /** Each function's lines at BASE, as plan-proof's cutFaults takes them (name -> { from }). */
 export const CUTS = Object.freeze({
   seamF: { from: 'src/disc.js:883-946' },
+  drewAtFirst: { from: 'src/disc.js:70,73-78,87-88,442-443,456,462' },
 });
 /** The same lines at the lane's base, aa7e4bf: the lines P1 moved (the test sets git's two texts side by side). */
 export const AT_LANE_BASE = Object.freeze({
   commit: 'aa7e4bf',
   seamF: 'src/disc.js:887-950',
+  drewAtFirst: 'src/disc.js:70,73-78,86-87,449-450,463,469',
 });
 
 /**
@@ -91,4 +94,34 @@ export function seamF({ o, isUhp, over, sc, byF, n, RIB, usedGL, uhpCollarInfoCa
       }
     }
   //>>>
+}
+
+/** The thirteen lets of createDisc as a disc began with them, under the names P1 step 4 gives them in `drew`. */
+export function drewAtFirst() {
+  //<<< src/disc.js:70
+  let lastPatScale = 1.0;
+  //>>>
+  //<<< src/disc.js:73-78
+  let lastUsedRimOnly = false;
+  let lastRenderPath = '2d';
+  let lastUnblurredMarks = false;
+  let lastLod = 0;
+  let lastDrsTier = 0;
+  let lastCoarseCollar = false;
+  //>>>
+  //<<< src/disc.js:87-88
+  let lastDomainOpts = null;
+  let lastDomainInfo = null;
+  //>>>
+  //<<< src/disc.js:442-443
+  let markStats = { n: {}, big: {}, dots: 0 };
+  let pendingMarkStats = null;
+  //>>>
+  //<<< src/disc.js:456
+  let shownRef = null;
+  //>>>
+  //<<< src/disc.js:462
+  let commaStats = { round: 0, plain: 0, sizes: [], maxSpanFrac: 0 };
+  //>>>
+  return { renderPath: lastRenderPath, patScale: lastPatScale, usedRimOnly: lastUsedRimOnly, unblurredMarks: lastUnblurredMarks, lod: lastLod, drsTier: lastDrsTier, coarseCollar: lastCoarseCollar, domainOpts: lastDomainOpts, domainInfo: lastDomainInfo, markStats, pendingMarkStats, shownRef, commaStats };
 }

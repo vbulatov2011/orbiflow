@@ -40,12 +40,12 @@ const MODULE = path.join(ROOT, 'src', 'disc-uhp-collar.js');
 
 // ---------------------------------------------------------------------------------------------------- the cut
 
-test('seamF holds seam f\'s lines as git has them at 791c7f8, and they are the lines aa7e4bf had, which P1 moved', (t) => {
+test('the legacy file (seam f, and the lets\' first values) holds the old lines as git has them at 791c7f8, and they are the lines aa7e4bf had, which P1 moved', (t) => {
   const repo = repoOf(LEGACY);
   const r = cutFaults({ legacyText: fs.readFileSync(LEGACY, 'utf8'), levers: CUTS, base: BASE, repo });
   assert.deepEqual(r.faults, []);
   if (r.skipped) { t.skip(r.skipped); return; }
-  assert.ok(r.compared >= 1, 'no block was set against git');
+  assert.ok(r.compared >= Object.keys(CUTS).length, 'a block was not set against git');
   if (!hasCommit(repo, AT_LANE_BASE.commit)) { t.skip(`git has no ${AT_LANE_BASE.commit} here`); return; }
   for (const name of Object.keys(CUTS)) if (AT_LANE_BASE[name]) assert.deepEqual(cutOf(repo, AT_LANE_BASE.commit, AT_LANE_BASE[name]), cutOf(repo, BASE, CUTS[name].from), `${name}: the lines at ${AT_LANE_BASE.commit} are not those at ${BASE}`);
 });
