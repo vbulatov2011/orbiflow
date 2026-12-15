@@ -1,4 +1,4 @@
-self.__ORBIFLOW_BUILD__="bc12594";self.__ORBIFLOW_BUILD_TS__="2026-12-15T11:51:53.340Z";self.__ORBIFLOW_BUILD_MARK__="unpushed";
+self.__ORBIFLOW_BUILD__="c27abdd";self.__ORBIFLOW_BUILD_TS__="2026-12-15T12:04:56.340Z";self.__ORBIFLOW_BUILD_MARK__="unpushed";
 // orbiflow-coi-sw.js — Scoped Service Worker that toggles COOP/COEP headers
 // ONLY for index.html and the /orbiflow/ root when ?coi=1 is requested.
 // Crossing CrossOriginMode::Shared <-> Isolated forces WebKit on iPadOS Chrome (CriOS)
