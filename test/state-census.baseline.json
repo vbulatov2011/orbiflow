@@ -117,7 +117,7 @@
   },
   "createPageFidelity": {
    "file": "page-fidelity.js",
-   "handed": 52,
+   "handed": 53,
    "getters": 11,
    "setters": 1,
    "keys": [
@@ -132,6 +132,7 @@
     "fpsHideBtn",
     "getChainGl",
     "getClocksView",
+    "getCutSelection",
     "getDisc",
     "getFluid",
     "getFluidInitStats",
@@ -1539,7 +1540,7 @@
  },
  "unseen": [],
  "totals": {
-  "handed": 791,
+  "handed": 792,
   "getters": 122,
   "setters": 36
  }
