@@ -14,9 +14,36 @@
 // name to `s`, and the field is a plain fact of `s` under its own name. The one change a line may see is the page's:
 // a call that reads (a knob, a flag, a child's question) has a name of `s` in its place. Since then the levers' wave 3
 // has made the text simpler only where no value of any lever moved (node tools/plan-space.mjs --diff <commit>): the
-// class's one name, above.
+// class's one name, above, and one row of the three weaker classes (WEAKER_CLASS, below).
 
 export const BASE = 'df5c945';
+
+/**
+ * A row: a value that the view's class alone decides, made once. It is a list of pairs, [group, value]; the row's value
+ * is the value of the first group that holds, and its last group is 'any', which always holds. The step's groups are
+ * classes, each by its name (rowOf, below, reads them).
+ *
+ * WEAKER_CLASS: whether the class is one of the three weaker ones, desktop_igpu, mobile_mid and mobile_low.
+ * heldChildIters, sphereChild and motionGatesNext ask it, each with its own rule of the level and of the frame around
+ * it. parentStep names the same three twice and keeps its own words (the levers' wave 3a leaves parentStep as it is).
+ */
+const WEAKER_CLASS = Object.freeze([
+  Object.freeze(['desktop_igpu', true]),
+  Object.freeze(['mobile_mid', true]),
+  Object.freeze(['mobile_low', true]),
+  Object.freeze(['any', false]),
+]);
+
+/**
+ * The value a row gives the view `dev`. A frame asks it, so it makes nothing; and it reads no bound of the row: past
+ * the row's end `row[i]` is undefined, and reading its group throws.
+ */
+function rowOf(dev, row) {
+  for (let i = 0; ; i++) {
+    const group = row[i][0];
+    if (group === 'any' || group === dev.gpuClass) return row[i][1];
+  }
+}
 
 /**
  * The sphere's step under a zoom window that covers it: every how many frames its whole grid steps, with how many
@@ -98,7 +125,7 @@ export function sphereChildStagger(dev, s) {
  * device, below full quality, or on a window of 1024).
  */
 export function sphereChild(dev, s, out) {
-  const { isTouch, gpuClass } = dev;
+  const { isTouch } = dev;
   const { kItersS, tierNow, tabletTouchS, mAlpha, kAdvS } = s, ctx = s, sphereZoomGL = s;
       const childItersS = Math.min(
         Number.isFinite(kItersS) ? kItersS : 10,
@@ -106,7 +133,7 @@ export function sphereChild(dev, s, out) {
           ? 4
           : (tabletTouchS
               ? ((ctx.lastShut || mAlpha > 0.25 || ctx.gpuHot) ? 4 : 5)
-              : (gpuClass === 'desktop_igpu' || gpuClass === 'mobile_mid' || gpuClass === 'mobile_low' || tierNow >= 1 ? 6 : 8)),
+              : (rowOf(dev, WEAKER_CLASS) || tierNow >= 1 ? 6 : 8)),
       );
       const childAdvectS = (isTouch || tabletTouchS || tierNow >= 1 || sphereZoomGL.dyeRes >= 1024) ? 'semilag' : kAdvS;
   out.childItersS = childItersS;
@@ -130,7 +157,7 @@ export function motionGatesNext(dev, s, out) {
   const disableTier0Surrogate = gpuClass === 'desktop_high' && tierNow === 0 && !isTouchOrPhone && !gpuHot;
   // Keep continuous 60 Hz drag advection on desktop_high and tablet_high (iPad) Tier 0; only engage
   // half-cadence 2D swipe surrogate on constrained mobile/iGPU devices or throttled tiers (Tier >= 1).
-  const allowHalfCadence2D = isPhone || gpuClass === 'mobile_mid' || gpuClass === 'mobile_low' || gpuClass === 'desktop_igpu' || tierNow >= 1;
+  const allowHalfCadence2D = isPhone || rowOf(dev, WEAKER_CLASS) || tierNow >= 1;
   const swipeFast = !isZooming && !playOrPaint && !!(stepOpts && stepOpts.swipeFast);
   const hasPx60 = !!(stepOpts && Number.isFinite(stepOpts.px60));
   const px60 = hasPx60 ? stepOpts.px60 : 0;
@@ -162,10 +189,9 @@ const argument = (value) => value;
  * level 1 and 6 at level 2 on the three weaker classes, and else none (the window's own).
  */
 export function heldChildIters(dev, s) {
-  const { gpuClass } = dev;
   const { tierNow } = s;
   return argument(
-        (gpuClass === 'desktop_igpu' || gpuClass === 'mobile_mid' || gpuClass === 'mobile_low') && tierNow >= 1 ? (tierNow >= 2 ? 6 : 8) : undefined,
+        rowOf(dev, WEAKER_CLASS) && tierNow >= 1 ? (tierNow >= 2 ? 6 : 8) : undefined,
   );
 }
 
