@@ -14393,3 +14393,56 @@ signals can still need a person's judgment.
 
 **Waiting for his look** at [632 Ripples](https://yaroslavvb.github.io/orbiflow/#k=632&chart=plane&print=waves)
 on the Pixel 10 after release.
+
+## Sun 13 Dec 2026, 09:00, spoken · n-1213-090000 · Ghosting beside pops on the dashboard
+
+> My telemetry dashboard also should show ghosts ghosting in addition to pop.
+
+**Telemetry**, 08:56 to 09:04 (28 episodes):
+
+- iPad (M4) · Chrome 159 · GPU, build `98330b1` (Orbiflow), on GitHub Pages: `3333` · scrolls · uhp, zoom 1 to
+  17.45, picture 2752x1788; 14 episodes, 179 skips, 128 pops, ghost 1.2, soft, 50.4 fps@120Hz(d2),
+  i95=37.6/iWorst=59.02ms, workMax=66.34ms, hoMax=53.16ms, gpuQ=37.2ms, slowFrames=434,
+  anomalies=96(cold-start-hitch,severe-ghosting,uhp-top-blur); surface-turn, turn, zoom-pinch, drag, play
+- iPad (M4) · Chrome 159 · GPU, build `98330b1` (Orbiflow), on GitHub Pages: `2222` · scrolls · plane, zoom 1,
+  picture 2752x1788; 1 episode, 0 skips, 0 pops, 120Hz(d2), i95=19.14/iWorst=41.98ms, workMax=9.22ms, hoMax=16.1ms,
+  slowFrames=6; surface-drag
+- iPad (M4) · Chrome 159 · GPU, build `98330b1` (Orbiflow), on GitHub Pages: `2` · scrolls · uhp, zoom 1, picture
+  2752x1788; 1 episode, 0 skips, 0 pops, 57.4 fps@120Hz(d2), i95=19.3/iWorst=41.98ms, workMax=10.24ms,
+  hoMax=18.88ms, slowFrames=9; surface-drag
+- iPad (M4) · Chrome 159 · GPU, build `98330b1` (Orbiflow), on GitHub Pages: `3` · scrolls · uhp, zoom 1, picture
+  2752x1788; 1 episode, 4 skips, 0 pops, ghost 0.72, 58.5 fps@120Hz(d2), i95=21.52/iWorst=34.16ms, workMax=6.18ms,
+  hoMax=13.5ms, slowFrames=1, anomalies=2(moderate-ghosting,severe-ghosting); surface-turn
+- macOS 26 · Chrome 159 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 1, picture
+  3456x1918; 4 episodes, 4 skips, 0 pops, 59.9 fps@120Hz(d2), i95=17.6/iWorst=38.21ms, workMax=36.91ms,
+  hoMax=34.7ms, gpuQ=97ms, slowFrames=2, anomalies=1(cold-start-hitch); print-menu, ambient
+- macOS 26 · Chrome 159 · M5 Max, build `98330b1` (Orbiflow), on GitHub Pages: `3333` · clocks · disc, zoom 0.96 to
+  1, picture 3456x1918; 3 episodes, 1 skip, 32 pops, ghost 1.2, soft, 60 fps@120Hz(d2), i95=17.6/iWorst=25ms,
+  workMax=21.3ms, hoMax=19.1ms, gpuQ=8.4ms, slowFrames=46,
+  anomalies=7(zoom-cadence-jerk,severe-ghosting,drs-flicker); zoom-pinch, drag
+- and 2 more views
+- nearest to the note: episode 14081 on iPad (M4) · Chrome 159 · GPU, ended 09:00:21, `3333` · scrolls · uhp, 2
+  skips and 0 pops in 60 frames, 58.6 fps@120Hz(d2), i95=19.14/iWorst=41.98ms, workMax=66.34ms, hoMax=53.16ms,
+  slowFrames=1, anomalies=2(cold-start-hitch,severe-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&chart=uhp&print=scrolls&marks=0&v=0_-1.4932623199_0.7075953614_2.9734768742&z=1.086&eye=-0.226_0.354_1_0.094&tab=surface&rate=16
+  . Replay: `node tools/repro-episode.mjs 14081`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797181200000&padSec=240&compact=1&limit=200`
+
+The nearest episode, 14081, has a severe peak score of 1.20 and zero pops. Its
+build did not record the number of affected samples. A badge in the quality column
+previously showed the score only above a threshold. The operations list now gives
+ghosting its own column next to Pops. The inspector explains which samples were
+flagged. These are modelled risks. The count cannot tell how many copies he saw.
+
+- Principle 0. Covered a peak without counters, no readings, a count alone, an empty
+  sample window, a measured zero, and a partial window with positive counts.
+- Principle 1. Inspected the column and the inspector in Chromium at Pixel 9 and
+  laptop widths on the mini. Both fit. No physical device or Safari run.
+- Principle 10. Only episode counters enter the ratio. The compact and full API
+  and export were checked locally against the same records. There is no new query
+  or change to the detector.
+- Principle 11. His M4 iPad report is linked below. The old score survives and
+  the absent count is labelled. No attempt to reconstruct it.
+
+**Waiting for his look** at [the M4 iPad report in the tracker](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&buildId=98330b1&around=1797181200000&padSec=60).

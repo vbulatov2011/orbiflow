@@ -4740,8 +4740,14 @@ test('window ghost counts and lost detail round trip, including sampled zero and
   })).json();
   assert.equal(ids.length, 6);
   const { episodes: stored } = await (await callApi(worker, env, '/api/export?format=json')).json();
+  const { episodes: rows } = await (await callApi(worker, env, '/api/episodes?compact=1')).json();
   for (const [i, id] of ids.entries()) {
     const detail = await (await callApi(worker, env, '/api/episodes/' + id)).json();
+    const summary = rows.find(e => e.id === id);
+    for (const key of ['ghostFrames', 'ghostSamples', 'ghostLostDetail']) {
+      assert.equal(summary[key], cases[i]?.[key], 'compact ' + key + ' in row ' + i);
+      assert.equal(detail[key], cases[i]?.[key], 'full ' + key + ' in row ' + i);
+    }
     for (const ep of [detail, stored.find(e => e.id === id)]) {
       for (const key of ['ghostFrames', 'ghostSamples', 'ghostLostDetail']) {
         assert.equal(ep.fidelity[key], cases[i]?.[key], key + ' in row ' + i);

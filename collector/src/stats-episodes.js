@@ -199,6 +199,9 @@ export const COMPACT_EPISODE_SELECT = `
       GROUP BY 1
     ) WHERE typeof(sample_kind) = 'text' AND length(sample_kind) BETWEEN 1 AND 48)
     ELSE NULL END AS pop_causes_json,
+  CASE WHEN json_valid(fidelity_json) THEN
+    json_extract(fidelity_json, '$.ghostFrames', '$.ghostSamples', '$.ghostLostDetail')
+    ELSE NULL END AS ghost_window_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json)
        THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%"ui"%' AND json_valid(diagnostics_json)
@@ -451,6 +454,16 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     actions: safeJsonParse(row.actions_json, []),
     causes: safeJsonParse(row.causes_json, {}),
   };
+
+  // Only the episode window distinguishes a clean run from missing data.
+  // The older nested ghost object contains a cumulative count.
+  const ghostWindow = compact ? safeJsonParse(row.ghost_window_json, null)
+    : [parsedFidelity.ghostFrames, parsedFidelity.ghostSamples, parsedFidelity.ghostLostDetail];
+  if (Array.isArray(ghostWindow)) {
+    if (Number.isSafeInteger(ghostWindow[0]) && ghostWindow[0] >= 0) base.ghostFrames = ghostWindow[0];
+    if (Number.isSafeInteger(ghostWindow[1]) && ghostWindow[1] >= 0) base.ghostSamples = ghostWindow[1];
+    if (ghostWindow[2] === true) base.ghostLostDetail = true;
+  }
 
   if (compact) {
     // Counts of retained pop records, separate from the full pop counter.
