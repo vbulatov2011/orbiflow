@@ -910,6 +910,7 @@ function optionsOf(v, ctx) {
     model: m, theta: v.theta ? thetaOf(s) : null, domain: v.domain ? fluidDomainOf(s) : null, print: v.print || 'none', st: m.st,
     useDomainGL: v.useDomainGL,
   };
+  if (v.omitCentres) o.omitGen = { omit: { kind: m.kind, hasCentre: true, hasPoint: () => true } };
   if (v.commas === 'absent') delete o.commas;                  // (a caller that hands no commas: the tests, the bad orbifold's draw)
   if (m.kind === 'E' && v.euclidKey) { o.euclidChart = o.chart; delete o.chart; }   // (the chart said by its other key)
   if (v.weave) { o.weave = weaveOf(s, key, sc, v.weave); o.woven = v.weave === 'kagome'; }

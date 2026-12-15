@@ -624,5 +624,12 @@ export function probeSteps(P) {
     draw(sig, chart, { ...patch, ...TD, motion: 'big', rest: false }, DREW_ALL, 'the same, the hand moving');
     put({ op: 'warm', what: 'folding', v: probeView(sig, chart, { ...patch, ...TD }), a: DREW_ALL, label: `the folding pass warmed with the figure's angle and the Fluid's domain: ${sig} ${chart}` });
   }
+  // A group highlighted over the ordinary marks hides its own copies, except a selected cone.
+  // The following frame must draw the whole group again.
+  for (const [sig, chart] of [['3333', 'disc'], ['*632', 'plane'], ['*632', 'proj']]) {
+    load(sig, chart);
+    draw(sig, chart, { omitCentres: true, selCones: [0] }, DREW_ALL, 'omit generator centres except the selection');
+    draw(sig, chart, {}, DREW_ALL, 'all marks after generator highlights');
+  }
   return out;
 }

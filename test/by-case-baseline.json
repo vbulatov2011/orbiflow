@@ -4,7 +4,7 @@
  "files": {
   "src/chart.js":                     { "print":   0, "device":   0, "chart":   2 },
   "src/clocks-view.js":               { "print":   0, "device":   0, "chart":  20 },
-  "src/disc.js":                      { "print":   1, "device":   4, "chart":   7 },
+  "src/disc.js":                      { "print":   1, "device":   2, "chart":   7 },
   "src/domain-gl.js":                 { "print":   0, "device":   0, "chart":   2 },
   "src/fidelity-math.js":             { "print":   0, "device":   3, "chart":  10 },
   "src/fluid-bloom-gl.js":            { "print":   0, "device":   2, "chart":   0 },
