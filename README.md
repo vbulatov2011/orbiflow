@@ -1,7 +1,7 @@
 # Orbiflow
 
 Explore surfaces using Conway's Orbifold notation.
-- **GitHub Pages:** https://yaroslavvb.github.io/orbiflow/ (Spacesheep mirror: https://spacesheep.dev/@yaroslavvb/orbiflow)
+- **GitHub Pages:** https://yaroslavvb.github.io/orbiflow/ (Spacesheep [mirror](https://spacesheep.dev/@yaroslavvb/orbiflow))
 - **How it was made:** https://yaroslavvb.github.io/orbiflow/making-of/
 
 (todo: add unfolding of x)
