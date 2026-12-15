@@ -18901,3 +18901,30 @@ the view to check, with no measurement attributed to the screenshot.
 - **11** — Checked in headless Chromium at `laptop`, `ipad-chrome`, and `pixel-10` profiles plus Node unit tests; physical M5 Max Chrome, physical iPad/Safari, and the full `npm run gate` suite were not run on this branch.
 
 **Waiting for his look** on M5 Max Chrome in [Surface mode on ∗3•](https://yaroslavvb.github.io/orbiflow/#k=*3.&tab=surface) and [after o∗∗](https://yaroslavvb.github.io/orbiflow/#k=o**&tab=surface).
+
+## Mon 14 Dec 2026, 10:03, spoken — [n-1214-100316](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-100316)
+
+> When I'm adjusting the parameters in the Fenchel-Nielsen, make Pebbles the default view
+
+- **Class**: Cut / Fenchel–Nielsen mode and parameter slider adjustment (`#dec`, `dec=1` URLs, `decByDefault` surfaces such as `33×` / `∗2222`, and `len`/`tw` cut sliders) across cuttable surfaces (`3333`, `2222`, `oooo`, `33×`, `∗2222`, `333∞`), while keeping `HOME_PRINT` (`jets`) on non-FN surfaces, preserving explicit URL `print=` overrides, and keeping any explicit user print selection (`#print-menu` or `orbiflow.setPrint(...)`) sticky across subsequent slider adjustments, `#dec` toggles, and next-surface loads.
+- **Built**: [`src/page.js`](src/page.js), [`src/page-ui-input.js`](src/page-ui-input.js), and [`test/fn-pebbles-default.test.js`](test/fn-pebbles-default.test.js):
+  - Added `FN_PRINT = 'pebbles'`, module-level `printExplicit = false` (kept outside factory bags so the state-move table is unchanged), and `canUseFnPrint(model)` guarding against `B` / disallowed prints.
+  - Entering Cut (`setDecompose(true)`), loading a URL with Cut open (`look.dec`) when `!look.named`, or dragging a Fenchel–Nielsen cut slider (`slide`) when `!printExplicit && print.kind !== FN_PRINT && canUseFnPrint(m)` switches to `'pebbles'` via `setPrint(FN_PRINT, false, { explicit: false, quiet: true })` without overwriting `printWant` (`'jets'`).
+  - Explicitly picking a print from `#print-menu`, URL `print=` (`look.named`), or `orbiflow.setPrint(...)` sets `printExplicit = true` and updates `printWant`, so subsequent slider slides and `#dec` toggles stay on that choice.
+- **Not tried**: physical iPad/Safari, Pixel, and M5 hardware runs; browser verification ran in headless Chromium at the laptop, iPad Chrome, and Pixel 10 device profiles (`tools/lib/devices.mjs`), plus the Node unit test suite and 14 relevant ratchet sections.
+
+- 0. Swept non-cut defaults (`3333`, `2222`, `oooo`, `23∞`, `5.`, `22∞`, `2345`), `decByDefault` (`33×`, `∗2222`), `dec=1` URLs, Cut toggles (`#dec`), parameter sliders, `#print-menu` explicit overrides (`chain`, `scrolls`, `jets`), and URL `print=` overrides.
+- 1. Checked both mouse (`laptop`) and touch (`ipad-chrome`, `pixel-10`) viewports, including switching between Surface (`#dec`) and Pattern (`#print-pick`) tabs on narrow phone width.
+- 2. N/A — print selection switch only; no animation pacing or time-base change.
+- 3. N/A — no change to projection/chart math or hyperboloid/Klein/disc geometry.
+- 4. Tested dark and light schemes across `laptop` (1705×1082), `ipad-chrome` (1376×894), and `pixel-10` (443×771) with zero uncaught `pageerror`s.
+- 5. Confirmed `fullAddress()` stays in sync when switching prints under Cut without touching `printWant` on implicit FN switches.
+- 6. Checked `#k=33×`, `#k=3333&dec=1`, `#k=33×&print=jets`, and `#k=3333&print=chain&dec=1` round-trips.
+- 7. Preserved `HOME_PRINT = 'jets'` for non-FN surfaces and kept `printExplicit` out of all factory bags (`state-move` invariants intact).
+- 8. N/A — no extra frame reads, textures, or telemetry requests added; guarded Playwright tests run through `loadPlaywright()`.
+- 9. `print` menu active highlight and `aria-checked` state update identically whether switched explicitly or implicitly by Cut/FN.
+- 10. N/A — UX default change, not a motion-meter fault.
+- 11. Local headless Chromium + 14 ratchet sections checked (`198/200` pass, 2 baseline-known, `0` fresh failures); real iPad/Pixel device check awaits live deployment.
+
+**Waiting for his look** on [GitHub Pages (`33×`)](https://yaroslavvb.github.io/orbiflow/#k=33x) and [Spacesheep (`33×`)](https://spacesheep.dev/@yaroslavvb/orbiflow#k=33x).
+

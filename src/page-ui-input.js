@@ -1089,7 +1089,7 @@ export function createPrintMenuUI(deps) {
     if (skipLog) skipLog.recordEvent('print-menu', { to: 'close' });
     if (restoreFocus && printPickBtn) { try { printPickBtn.focus({ preventScroll: true }); } catch { /* older browser */ } }
   }
-  function applyPrint(kind, exact = false) {
+  function applyPrint(kind, exact = false, { explicit = true, quiet = false } = {}) {
     if (!PRINTS.includes(kind)) return false;
     const m = getModel();
     const print = getPrint();
@@ -1098,7 +1098,7 @@ export function createPrintMenuUI(deps) {
     const fidelity = getFidelity();
     const pageFidelity = getPageFidelity();
     fidelity.suppress(450);
-    setPrintWant(entryOf(kind));
+    if (explicit) setPrintWant(entryOf(kind));
     pageFidelity.endStreak();
     if (typeof governor.resetForSwitch === 'function') governor.resetForSwitch();
     governor.resetWindow();
@@ -1117,7 +1117,8 @@ export function createPrintMenuUI(deps) {
     getPlayCtrl().refreshSpeed();
     say();
     if (!isNowFluid) paneBuild(false, true);
-    address(); setDirty2(true); request();
+    if (!quiet) address();
+    setDirty2(true); request();
     return true;
   }
 

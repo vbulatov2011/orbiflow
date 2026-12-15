@@ -228,7 +228,10 @@ const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'je
 const noPrintOn = (model, kind) => isRosette(model) && kind !== 'scrolls' && !isDrawPrint(kind) &&
   !figured(kind) && (!(kind === 'fluid' || jetsLike(kind) || isClocksPrint(kind)) || !rosetteFlows(model));
 const HOME_PRINT = 'jets';
+const FN_PRINT = 'pebbles';
 let printWant = HOME_PRINT;
+let printExplicit = false;
+const canUseFnPrint = (model) => !!model && model.kind !== 'B' && !noPrintOn(model, FN_PRINT) && !(isFrieze(model) && poorOnFrieze(FN_PRINT));
 const poorOnFrieze = (kind) => !figured(kind) && kind !== 'fluid' && !jetsLike(kind) && !usesScrollLayout(kind);
 const strandy = () => !figured(print.kind) && print.kind !== 'weave' && print.kind !== 'kagome' && print.kind !== 'fluid' && !jetsLike(print.kind) && !usesScrollLayout(print.kind);
 const fluidy = () => print.kind === 'fluid' || jetsLike(print.kind);
@@ -829,6 +832,9 @@ function setDecompose(on, quiet = false) {
   stage.setCuff(on, still || !cuffSet);
   redrawAll();
   if (drawSync) drawSync();
+  if (on && !printExplicit && print.kind !== FN_PRINT && canUseFnPrint(m)) {
+    setPrint(FN_PRINT, false, { explicit: false, quiet: true });
+  }
   if (!quiet) { address(); if (on) chromeUI.reveal($('bench')); }
 }
 
@@ -1702,6 +1708,9 @@ function slide(change, id = null) {
   if (sl) sl.recordAction('slide');
   finishMoves();
   glide = null;
+  if (!printExplicit && print.kind !== FN_PRINT && canUseFnPrint(m)) {
+    setPrint(FN_PRINT, false, { explicit: false, quiet: true });
+  }
   if (slid !== null && slid !== id) slid = null;
   const had = pendingSlide;
   const needProbe = id !== null && m.kind === 'H' && probedSlideId !== id;
@@ -1938,8 +1947,15 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   const n = feats.length;
   print.scrollFrame = look?.scrollFrame || null;
   print.theta = look ? look.theta : new Array(n).fill(0);
-  if (look && look.named) { print.kind = noPrintOn(m, look.print) ? defaultPrintOf(m) : look.print; printWant = entryOf(look.print); }
-  else print.kind = noPrintOn(m, printWant) ? defaultPrintOf(m) : isFrieze(m) && poorOnFrieze(printWant) ? FIGURE_PRINT : printWant;
+  if (look && look.named) {
+    print.kind = noPrintOn(m, look.print) ? defaultPrintOf(m) : look.print;
+    printWant = entryOf(look.print);
+    printExplicit = true;
+  } else {
+    const fnOpen = look ? look.dec : decomposing;
+    const want = (!printExplicit && fnOpen && canUseFnPrint(m)) ? FN_PRINT : printWant;
+    print.kind = noPrintOn(m, want) ? defaultPrintOf(m) : isFrieze(m) && poorOnFrieze(want) ? FIGURE_PRINT : want;
+  }
   sizeFigures(look);
   if (look) { setMain(look.tab, true); setDecompose(look.dec, true); setInfo(look.info, true, look.infoAt); tabForBad = m.kind === 'B' && !look.tabNamed && look.tab === 'surface'; }
   else if (tabForBad && m.kind !== 'B') setMain('pattern', true);
@@ -2196,8 +2212,9 @@ tcListen((a, how) => {
   if (!(how && how.rewrite)) { dirty2 = true; if (fluid && fluidy()) fluid.markDirty(); }
   touch(); request('tc');
 });
-function setPrint(kind, exact = false) {
-  if (!printMenuUI.applyPrint(kind, exact)) return;
+function setPrint(kind, exact = false, { explicit = true, quiet = false } = {}) {
+  if (!printMenuUI.applyPrint(kind, exact, { explicit, quiet })) return;
+  if (explicit) printExplicit = true;
   if (!takesTc(print.kind)) tcDialog.close(false);                          // (a print that takes no assignment)
   else tcDialog.sync(true);                                                 // (and says what it says in the print's own words)
   clocksSync();
