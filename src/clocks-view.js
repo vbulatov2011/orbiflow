@@ -622,7 +622,7 @@ export function createClocksView(deps) {
           // At strong zoom a single tile can exceed the viewport; also seed the viewport corners
           // so any neighbouring scroll intruding at an edge is reached directly without vanishing.
           if (!limb && (disc.zoom || 1) >= 4) {
-            const uhpBottom = kind === 'H' && disc.chart === 'uhp'
+            const uhpBottom = C.uhp
               ? Math.min(H - 2, disc.hypGeom().y0 - 0.005 * disc.hypGeom().S) : H - 2;
             const bot = Math.max(2, uhpBottom);
             places.push([2, 2], [W - 2, 2], [W - 2, bot], [2, bot]);
