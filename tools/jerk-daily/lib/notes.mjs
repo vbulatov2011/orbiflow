@@ -901,6 +901,10 @@ export function deviceHintsOf(text) {
 
 // ---- what he was doing (to pick the episode among several)
 
+// Rotations can be features of the orbifold. Remove only the geometric
+// phrase from the gesture search, keeping any separate motion he described.
+const FOLD_ROTATION = /\b(?:\d+|n|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)[ ‐‑-]*fold[ ‐‑-]+rotations?\b/gi;
+const ROTATION_FEATURE = /\b(?:rotations? of order|rotation cent(?:er|re)s?|rotational symmetr(?:y|ies))\b/gi;
 const ACT_RULES = [
   ['zoom', /\bzoom\w*|\bpinch\w*/i],
   ['play', /\bplay(?:ing|s|ed)?\b|\banimation\b|\bturned on (?:the )?spinning\b/i],
@@ -1028,6 +1032,7 @@ export function classify(text) {
   const handles = tags.has('faceting') && /\b(one|two|three|four|five|six|seven|eight|nine|\d+)[- ]handle(?:s|d)?\b/i.exec(t);
   const handleCount = handles && Number(({ one: '1', ...NUMWORD })[handles[1].toLowerCase()] ?? handles[1]);
   let actionText = tags.has('generator-visibility') ? t.replace(/\bturn(?:s|ed)? off\b/gi, '') : t;
+  actionText = actionText.replace(FOLD_ROTATION, ' ').replace(ROTATION_FEATURE, ' ');
   // A change of shade is not a camera rotation. Keep any real gesture
   // elsewhere in the report, including an actual turn.
   if (tags.has('jets-background')) actionText = actionText.replace(/\bturn (?=(?:exactly |fully |completely |truly |pure )*black\b)/gi, '');

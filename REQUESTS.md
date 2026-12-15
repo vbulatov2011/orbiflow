@@ -18434,3 +18434,24 @@ the conditions. The bar still read blurry. Neither case identifies the cause.
 
 **Waiting for his look** on [Pixel 10 Chrome, 444 Jets](https://yaroslavvb.github.io/orbiflow/#k=444&p=012&c=&chart=uhp&print=jets&tc=c4.1.2_t2.0.1&v=0_0.654638262_0.8242276266_1.7617860545&eye=-2.331_-0.115_1_0.376&rate=16&play=1)
 and [M5 Chrome, 336 Jets](https://yaroslavvb.github.io/orbiflow/#k=336&p=012&c=&print=jets&visc=1&tc=c3.1.2&v=0_-1.0878144334_1.1898803606_-1.5664733087&z=2.587&eye=-0.057_-0.037_1_2.498).
+
+## Tue 15 Dec 2026 · #179 · Rotational symmetry in a note about blur
+
+> “I tried +1 collar on 6-fold rotation and +2 on 3-fold rotation”
+
+See n-1214-224006 and its telemetry above. The daily note had the right
+episode, but the meter agreement table discarded it. It looked for a turn.
+The recording contained a pinch. A numbered rotation in the pattern tells
+us where he saw the blur, without telling us how he moved the camera.
+
+- 0. Tested digits, words, spaced and hyphenated forms, centres, orders
+  and symmetry. A separately named turn or scroll still selects that action.
+- 7. Kept all 224 observations. Only the 336 blur changed from unknown to
+  a hit. The historical rows, coverage totals and queue stayed unchanged.
+- 10. The failing test selected rotation. After the correction, episode
+  18952 supplies the blurry grade and nominal CPU pressure. That reading
+  cannot identify the cause. The mini passed 46 focused checks.
+- 11. No full gate, M5 evaluation, hardware or Safari replay. The daily code
+  needs renewed approval for overnight hardware runs.
+
+**Waiting for his look** on [M5 Chrome, 336 Jets](https://yaroslavvb.github.io/orbiflow/#k=336&p=012&c=&print=jets&visc=1&tc=c3.1.2&v=0_-1.0878144334_1.1898803606_-1.5664733087&z=2.587&eye=-0.057_-0.037_1_2.498).

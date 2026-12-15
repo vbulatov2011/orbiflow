@@ -264,6 +264,28 @@ test('visible, unfocused hand input gives a qualified replay only for the exact 
   assert.equal(join(text,[other,exact,focused],opts).episodeId,83);
 });
 
+test('rotational symmetry is a feature of the view, and a gesture needs separate words', () => {
+  const pinch = ep(51, { sig: '336', primaryAction: 'zoom-pinch', actions: ['zoom-pinch', 'zoom', 'wheel'],
+    fidGrade: 'blurry', zoom: 2.59 });
+  const turn = ep(52, { sig: '336', primaryAction: 'turn', ts: ts - 16000, fidGrade: 'sharp', zoom: 1 });
+  for (const feature of ['6-fold rotation', 'three fold rotation', 'sixfold rotation', '12‑fold rotations',
+    'n-fold rotational symmetry', 'rotation centre', 'rotation center', 'rotation of order 6']) {
+    const text = 'On 336 the disc around the ' + feature + ' looks blurry.';
+    assert.equal(classify(text).actHint, null, text);
+    const n = { ...join(text, [pinch, turn]), id: 'n-1214-224006' };
+    assert.equal(n.episodeId, pinch.id, text);
+    const [v] = dayVerdicts('2026-12-14', [n], [pinch, turn], cfg);
+    assert.equal(v.episodeId, pinch.id);
+    assert.equal(v.outcome, 'hit');
+    assert.equal(classify('When I rotate the picture, ' + text).actHint, 'rotate');
+    assert.equal(classify('While scrolling, ' + text).actHint, 'scroll');
+  }
+  const both = 'On 336 I tried +1 color on 6-fold rotation and +2 on 3-fold rotation. The disc around the 6-fold rotation looks blurry.';
+  assert.equal(classify(both).actHint, null);
+  assert.equal(classify('The rotation looks janky on 336.').actHint, 'rotate');
+  assert.equal(classify('The disk looks blurry after turning twice.').actHint, 'rotate');
+});
+
 test('a recorded Safari turn outranks incidental drags and tab returns for rotation', () => {
   const note = 'The Star 732 rotation on Safari is quite clunky.';
   for (const act of ['turn', 'surface-turn']) {

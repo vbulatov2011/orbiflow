@@ -358,6 +358,9 @@ An incomplete window gives no lead. Keep its numeric ID and display fields
 separate. Never use it for a meter verdict, return, pressure reading, URL of
 the reported view or queue ranking. The user's explicit meter claim stands.
 
+**Rotation.** A fold count, a rotation centre, a rotation of a stated order or rotational
+symmetry names a geometric feature. Look for separate gesture words in the rest of the note.
+
 **Sharpness comparisons.** When the note contrasts two different named surfaces, prints or charts,
 use the selected recording of the affected view for the grade and blur alerts. The surrounding
 device window remains available for context. For an ordinary blur report, the selected visible
