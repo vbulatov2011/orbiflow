@@ -408,7 +408,7 @@ void main() {
   o = cur;
 }`;
 
-export const SPLAT_UBO_GLSL = `
+const SPLAT_UBO_GLSL = `
 layout(std140) uniform SplatBlock {
   vec4 uBatchQ[${MAX_BATCH_COPIES}];
   vec4 uBatchV[${MAX_BATCH_COPIES}];

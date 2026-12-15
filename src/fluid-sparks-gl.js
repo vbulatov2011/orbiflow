@@ -23,7 +23,7 @@ import {
 
 export { SPARK_N, SPARK_EMITTERS, SPECK_N };
 
-export const SPARK_DEAD = 1.0e6;
+const SPARK_DEAD = 1.0e6;
 /** At the end of a rosette's fluid this part of the ink goes in one step (and less further in: rosetteInk). */
 export const ROSETTE_INK_OUT = 0.035;
 /** How long the spark in the slot `i` lives, as a part of the engine's `life` (the shaders say the same). */
@@ -31,9 +31,9 @@ export const sparkLifePart = (i) => 0.55 + 0.9 * ((i * 0.6180339887) % 1);
 /** The sparks' look as the engine opens with it (setSparkLook says what each number is). */
 export const SPARK_LOOK = { life: 1.6, tau: 0.25, size: 1, trail: 0.7, halo: 0.2, show: 1 };
 /** How long the sparks take to leave the picture when the quality takes them out, and to come back with it (s). */
-export const SPARK_LEAVE = 0.6;
+const SPARK_LEAVE = 0.6;
 
-export const SPARK_ROW = SPARK_N + SPECK_N;
+const SPARK_ROW = SPARK_N + SPECK_N;
 /** The specks as the engine opens: none (the page asks for them in the Jets; setSpecks says what each number is). */
 export const SPECK_LOOK = { n: 0, life: 40, size: 0.011, rest: 0.7, halo: 0.3, tint: [1, 0.97, 0.86] };
 /** How long the speck k stays, as a part of the engine's `life` (the shaders say the same). */

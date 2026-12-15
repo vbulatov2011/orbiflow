@@ -221,7 +221,7 @@ export function readCuspCadence(optsObj, readKnob, isTouch, isPhone, activeMovin
 // (what the zoomed cusp's lever is handed in a call, kept as cadenceS is)
 const zoomedS = { state: null, ci: 0 };
 
-export function isCuspZoomed(state, ci) {
+function isCuspZoomed(state, ci) {
   if (!state.visValid) return false;
   // (a rule with memory: cuspZoomedNext of src/plan-fluid-parts.js, the old lines word for word; it reads no device)
   zoomedS.state = state; zoomedS.ci = ci;

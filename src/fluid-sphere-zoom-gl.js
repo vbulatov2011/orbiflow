@@ -18,7 +18,7 @@ import {
   lockFactorNow, smoothCurlScale, snapHalfSpan,
 } from './fluid-zoom-core.js';
 
-export const SPHERE_ZOOM_FLAG = defineFlag('fluid.sphereZoom', true, {
+defineFlag('fluid.sphereZoom', true, {
   desc: 'Conformal stereographic tangent-plane nested fine-scale Navier-Stokes solver for zoomed spherical orbifolds',
 });
 

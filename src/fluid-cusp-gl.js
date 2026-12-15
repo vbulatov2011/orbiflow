@@ -30,10 +30,10 @@ defineFlag('fluid.lazyCusp', true, { desc: 'Gate or stagger offscreen/peripheral
 defineKnob('fluid.cuspCadence', ['auto', 'half', 'zoom', 'off'], 'auto');
 
 export const MAX_CUSP_PATCHES = 4;
-export const MAX_CUSP_SPLATS = 4;
-export const MAX_CUSP_VEL_BATCH = 12;
-export const MAX_CUSP_DYE_PKTS = 12;
-export const MAX_CUSP_DYE_HITS = 32;
+const MAX_CUSP_SPLATS = 4;
+const MAX_CUSP_VEL_BATCH = 12;
+const MAX_CUSP_DYE_PKTS = 12;
+const MAX_CUSP_DYE_HITS = 32;
 
 // Velocity lives on an isotropic conformal cylinder (x in [0,1) periodic, y in [Y_MIN, Y_MAX],
 // metric ds^2 = (dx^2 + dy^2) / y^2 so lambda = 1/y and Delta_H p = y^2 Delta_{xy} p).
@@ -41,10 +41,10 @@ export const MAX_CUSP_DYE_HITS = 32;
 // resolution from outside the length-1 horocycle all the way deep into the cusp tip.
 export const CUSP_Y_MIN = 0.80;
 export const CUSP_Y_MAX = 4.80;
-export const CUSP_Y_COUPLE_HI = 1.75;
+const CUSP_Y_COUPLE_HI = 1.75;
 export const CUSP_S_MIN = Math.log(CUSP_Y_MIN); // -0.22314...
 export const CUSP_S_MAX = 6.60;                 // y = e^6.60 ~= 735
-export const CUSP_S_COUPLE_HI = 0.56;           // y ~= 1.75 (display blends over s in [0.60, 0.95])
+const CUSP_S_COUPLE_HI = 0.56;           // y ~= 1.75 (display blends over s in [0.60, 0.95])
 
 const CUSP_HYP_GLSL = HYP_MINKOWSKI_GLSL + `
 vec3 fromCuspXY(float x, float y) {

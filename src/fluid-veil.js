@@ -24,7 +24,7 @@ export const TIP_INK = [0.60, 0.95];
 export const FLARE_FADE = 0.5;
 
 /** How many texels a side the veil has. */
-export const VEIL_RES = 512;
+const VEIL_RES = 512;
 
 /** The value of the row `l` at the point p of the hyperboloid. */
 export const rowAt = (l, p) => l[0] * p[0] + l[1] * p[1] + l[2] * p[2];

@@ -15,7 +15,7 @@ import { GLSL_HDR, setPassStateGl } from './fluid-shaders-common.js';
 import { deviceView } from './device-profile.js';
 import { bloomMips, bloomSingleMip } from './plan-fluid-parts.js';
 
-export const BLOOM_FLAG = defineFlag('fluid.bloom', true, {
+defineFlag('fluid.bloom', true, {
   desc: 'Subtle Pavel Dobryakov-style mip bloom glow for fluid Jets & Fluid prints',
 });
 

@@ -71,7 +71,7 @@ export function clampVelGLSL(v = 'vel') {
 }
 
 /** Shared 5-tap Catmull-Rom weight & tap coordinate setup. */
-export function buildCatmullWeightsGLSL(uvExpr = 'uv', resExpr = 'res') {
+function buildCatmullWeightsGLSL(uvExpr = 'uv', resExpr = 'res') {
   return `  vec2 samplePos = ${uvExpr} * ${resExpr};
   vec2 texPos1 = floor(samplePos - 0.5) + 0.5;
   vec2 f = samplePos - texPos1;

@@ -45,7 +45,7 @@ const cubeDirGLSL = (fn = 'cubeDir') => `vec3 ${fn}(int face, vec2 uv) {
 }
 `;
 
-export const SPHERE_CUBE_GLSL = cubeDirGLSL() + `
+const SPHERE_CUBE_GLSL = cubeDirGLSL() + `
 vec3 cubeUnitPre(int face, vec2 st, float invLen) {
   if (face == 0) return vec3( 1.0, -st.y, -st.x) * invLen;
   if (face == 1) return vec3(-1.0, -st.y,  st.x) * invLen;
@@ -103,7 +103,7 @@ vec3 rk2Trace(samplerCube velCube, vec3 p, float dt) {
   return rk2TraceV0(velCube, p, v0, dt);
 }`;
 
-export const GROUP_GLSL = `
+const GROUP_GLSL = `
 void loadGroupMat(sampler2D gTex, int k, out vec3 r0, out vec3 r1, out vec3 r2) {
   r0 = texelFetch(gTex, ivec2(0, k), 0).xyz;
   r1 = texelFetch(gTex, ivec2(1, k), 0).xyz;

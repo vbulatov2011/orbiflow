@@ -38,7 +38,7 @@ import {
 
 // (a copied piece of surface, "Time + Color", has no grids of its own for its cusps: uCuspCount is -1 there, and uCuspDye0
 // says how much of the ink is shown at each place of its box: fluid-veil.js)
-export const CUSP_DISPLAY_UNIFORMS_GLSL = `
+const CUSP_DISPLAY_UNIFORMS_GLSL = `
 uniform int uCuspCount;
 uniform mat3 uCuspInv[4];
 uniform vec2 uCuspSRange;
@@ -609,7 +609,7 @@ vec3 screenToQPic(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx) {
   return vec3(2.0 * z.x * k, 2.0 * z.y * k, (1.0 + r2) * k);
 }`;
 
-export const FOLD_H_DISPLAY_GLSL = SCREEN_TO_QPIC_GLSL + `
+const FOLD_H_DISPLAY_GLSL = SCREEN_TO_QPIC_GLSL + `
 ` + worstWallGLSL('worstWallFast', 'wallCount') + overWallXYGLSL('overWallFast') + `
 vec3 foldHypQ(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx, mat3 picToDom, int wallCount, int maxFoldSteps, float inradiusCosh) {
   vec3 qPic = screenToQPic(pos, chart, uhpParam, center, rpx);
@@ -628,7 +628,7 @@ vec2 computeHypUvDom(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx,
   return zToUv(toDisc(q), domCenter, domHalf);
 }`;
 
-export const HYP_CHILD_UNIFORMS_GLSL = `
+const HYP_CHILD_UNIFORMS_GLSL = `
 uniform sampler2D uHypChildDye;
 uniform vec2 uHypChildParams; // (halfR > 0 ? 1/(2*halfR) : 0, blendWeight)
 uniform float uHypChildDyeRes;

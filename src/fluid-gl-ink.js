@@ -24,7 +24,7 @@ import { isPureCuspWell } from './fluid-gl-cusps.js';
 import { DEFAULT_E_SYMS } from './fluid-gl-programs.js';
 import { twistRgb, permOf } from './color-sym.js';
 
-export const INK_TILES_FLAG = defineFlag('fluid.inkTiles', true, {
+defineFlag('fluid.inkTiles', true, {
   desc: 'Lay the ink of a step in one draw over the tiles it falls on, instead of passes over the whole picture',
 });
 

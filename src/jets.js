@@ -1302,7 +1302,7 @@ export function easeJets(set, dt) {
 }
 
 /** How long the waves of a jet's push and of its sway are (seconds). */
-export const WAVE_SEC = 5.3, SWAY_SEC = 7.9;
+const WAVE_SEC = 5.3, SWAY_SEC = 7.9;
 
 const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const smooth = (x) => x * x * (3 - 2 * x);
@@ -1361,7 +1361,7 @@ function darkAt(ph) {
  * in the round is its nozzle's, the same in every copy.
  *   { ph (how far through the round, 0 to 1), a (the same as an angle), tl (its own time, seconds) }
  */
-export function tcClock(period, tph, t) {
+function tcClock(period, tph, t) {
   const tl = t - (tph || 0) * period, ph = frac(tl / period);
   return { ph, a: TAU * ph, tl };
 }

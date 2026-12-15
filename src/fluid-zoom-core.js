@@ -25,13 +25,13 @@ export function createSquareFbo(gl, size, fmt, filterOverride = null) {
 }
 
 /** Create a square ping-pong double FBO with `.size` alias on top of `gl-utils.createDoubleFbo`. */
-export function createSquareDoubleFbo(gl, size, fmt) {
+function createSquareDoubleFbo(gl, size, fmt) {
   const dbl = glCreateDoubleFbo(gl, size, size, fmt.internal, fmt.format, fmt.type, fmt.filter);
   dbl.size = size;
   return dbl;
 }
 
-export function setUniform2i(gl, loc, x, y) {
+function setUniform2i(gl, loc, x, y) {
   if (loc === undefined || loc === null) return;
   if (typeof gl.uniform2i === 'function') gl.uniform2i(loc, x, y);
   else if (typeof gl.uniform2iv === 'function') gl.uniform2iv(loc, [x, y]);
@@ -42,7 +42,7 @@ export function setUniform1fIf(gl, loc, val) {
   if (loc !== undefined && loc !== null) gl.uniform1f(loc, val);
 }
 
-export function bindTex(gl, texOrFbo, unit) {
+function bindTex(gl, texOrFbo, unit) {
   gl.activeTexture(gl.TEXTURE0 + unit);
   if (texOrFbo && typeof texOrFbo.attach === 'function') return texOrFbo.attach(unit);
   const raw = texOrFbo && texOrFbo.tex !== undefined ? texOrFbo.tex : texOrFbo;
@@ -50,19 +50,19 @@ export function bindTex(gl, texOrFbo, unit) {
   return unit;
 }
 
-export function clearFbo(gl, fbo, size) {
+function clearFbo(gl, fbo, size) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
   gl.viewport(0, 0, size, size);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
 }
 
-export function quintic01(t) {
+function quintic01(t) {
   const p = Math.max(0, Math.min(1, t));
   return p * p * p * (p * (p * 6 - 15) + 10);
 }
 
-export function detailWeightNow(detailTimer, detailTau = 0.45) {
+function detailWeightNow(detailTimer, detailTau = 0.45) {
   return quintic01(detailTimer / detailTau);
 }
 
@@ -513,8 +513,8 @@ export function createZoomRuntime(gl, {
   };
 }
 
-export const SNAP_MIN_HALF = 0.011;
-export const SNAP_MAX_HALF = 0.92;
+const SNAP_MIN_HALF = 0.011;
+const SNAP_MAX_HALF = 0.92;
 
 /** Quantize local zoom half-extent in `octSteps` per octave with hysteresis. */
 export function snapHalfSpan(wantHalfR, prevHalfR = 0, octSteps = 6, upperHyst = 1.03, defWant = 0.5) {
@@ -757,7 +757,7 @@ export function buildDyeAnchorBlock({
       cur = clamp(cur + min(bare, uSeepRate * parentCol.a) * vec4(parentCol.rgb / parentCol.a, 1.0), vec4(0.0), vec4(1.0));${postMask ? '\n' + postMask : ''}`;
 }
 
-export function buildZoomCurlFS({ commonGlsl = '', lamFn = null } = {}) {
+function buildZoomCurlFS({ commonGlsl = '', lamFn = null } = {}) {
   const metric = !!lamFn;
   return `${GLSL_HDR}uniform sampler2D uVelocity;\nuniform vec2 uTexelSize;\n${metric ? 'uniform float uHalfR;\n' : ''}out vec4 o;\n${commonGlsl}void main() {
   vec2 uv = gl_FragCoord.xy * uTexelSize;
@@ -775,7 +775,7 @@ ${metric ? `  float h = uTexelSize.x; vec2 uvLo = vec2(0.5 * h), uvHi = vec2(1.0
 }`;
 }
 
-export function buildZoomDivFS({ commonGlsl = '', lamFn = null } = {}) {
+function buildZoomDivFS({ commonGlsl = '', lamFn = null } = {}) {
   const metric = !!lamFn;
   return `${GLSL_HDR}uniform sampler2D uVelocity;\nuniform vec2 uTexelSize;\n${metric ? 'uniform float uHalfR;\n' : ''}out vec4 o;\n${commonGlsl}void main() {
   vec2 uv = gl_FragCoord.xy * uTexelSize;
@@ -791,7 +791,7 @@ ${metric ? `  float h = uTexelSize.x; vec2 uvLo = vec2(0.5 * h), uvHi = vec2(1.0
 }`;
 }
 
-export function buildZoomPressureFS({ sizeUniform = 'int uRes', damped = true } = {}) {
+function buildZoomPressureFS({ sizeUniform = 'int uRes', damped = true } = {}) {
   const boundCond = sizeUniform.startsWith('ivec2')
     ? 'px.x <= 0 || px.y <= 0 || px.x >= uSize.x - 1 || px.y >= uSize.y - 1'
     : 'px.x <= 0 || px.y <= 0 || px.x >= uRes - 1 || px.y >= uRes - 1';
@@ -809,7 +809,7 @@ ${damped ? `  float p = 0.25 * (pL + pR + pB + pT - div);\n  o = vec4(mix(uWarmS
 }`;
 }
 
-export function buildZoomGradSubFS({ commonGlsl = '', lamFn = null } = {}) {
+function buildZoomGradSubFS({ commonGlsl = '', lamFn = null } = {}) {
   const metric = !!lamFn;
   return `${GLSL_HDR}uniform sampler2D uPressure;\nuniform sampler2D uVelocity;\nuniform vec2 uTexelSize;\n${metric ? 'uniform float uHalfR;\n' : ''}out vec4 o;\n${commonGlsl}void main() {
   vec2 uv = gl_FragCoord.xy * uTexelSize;
@@ -834,7 +834,7 @@ function rk2TraceGlsl(lamFn, suffix = '', sign = '-') {
   vec2 uvOut${suffix} = clamp(uv ${sign} (uDt * inv2R / lMid${suffix}) * vMid${suffix}, uvLo, uvHi);`;
 }
 
-export function buildZoomAdvectVelFS({ commonGlsl = '', lamFn = null } = {}) {
+function buildZoomAdvectVelFS({ commonGlsl = '', lamFn = null } = {}) {
   const metric = !!lamFn;
   return `${GLSL_HDR}uniform sampler2D uVelocity;\nuniform vec2 uTexelSize;\nuniform float uDt;\nuniform ${metric ? 'float uHalfR' : 'float uInvSpan'};\nuniform float uDissip;\nout vec4 o;\n${commonGlsl}void main() {
   vec2 uv = gl_FragCoord.xy * uTexelSize, uvLo = 0.5 * uTexelSize, uvHi = vec2(1.0) - 0.5 * uTexelSize;
@@ -849,7 +849,7 @@ ${CLAMP_VEL_GLSL}
 
 const SEEP_UNIFORMS = 'uniform float uSeepRate;\nuniform float uSeepCap;\n';
 
-export function buildZoomAdvectDyeFS({
+function buildZoomAdvectDyeFS({
   commonGlsl = '', extraGlsl = '', lamFn = null, parentSampler = 'sampler2D uParentDye',
   extraUniforms = '', anchorUniforms = '', anchorCond = 'uAnchorParent != 0', anchorBody = '',
 } = {}) {
@@ -865,7 +865,7 @@ ${rk2TraceGlsl(lamFn)}
 }`;
 }
 
-export function buildZoomMacCormackDyeFS({
+function buildZoomMacCormackDyeFS({
   commonGlsl = '', extraGlsl = '', lamFn = null, parentSampler = 'sampler2D uParentDye',
   sizeUniform = 'int uRes', extraUniforms = '', anchorUniforms = '', anchorCond = null, anchorBody = '',
 } = {}) {
@@ -891,7 +891,7 @@ ${anchored}
 }`;
 }
 
-export function buildZoomVorticityCascadeFS({
+function buildZoomVorticityCascadeFS({
   commonGlsl = '', extraGlsl = '', extraUniforms = '', coordInit = '',
   parentVelBlock = '', flowRefExpr = 'max(length(vel), length(parentVel))',
   cascadeBody = '', hasParentVel = true, postMask = '', lazyNeighbors = false,

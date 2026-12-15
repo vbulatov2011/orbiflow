@@ -24,11 +24,11 @@ import {
   lockFactorNow, smoothCurlScale, setUniform1fIf, snapHalfSpan,
 } from './fluid-zoom-core.js';
 
-export const HYP_ZOOM_FLAG = defineFlag('fluid.hypZoom', true, {
+defineFlag('fluid.hypZoom', true, {
   desc: 'Conformal Poincare-disc nested fine-scale Navier-Stokes solver for zoomed hyperbolic orbifolds',
 });
 
-export const MAX_HYP_ZOOM_WALLS = MAX_FLUID_WALLS;
+const MAX_HYP_ZOOM_WALLS = MAX_FLUID_WALLS;
 export const HYP_ZOOM_TAU_S = 0.26;
 const WALL_TEX_W = MAX_HYP_ZOOM_WALLS;
 const WALL_TEX_H = 4;
