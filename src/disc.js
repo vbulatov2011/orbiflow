@@ -26,6 +26,7 @@ import { isRingOrder, mirrorInk } from './marks.js';
 import { psuMaxTravel, eMaxTravelPx } from './vendor/motion/motion-60hz.js';
 import { attachPatternGestures } from './pattern-gestures.js';
 import { setUhpViewport, setUhpCollarForTiles } from './pattern.js';
+import { uhpCollarInfo } from './disc-uhp-collar.js';
 import { flag } from './flags.js';
 import { createFeatureLabelTracker } from './feature-label-jump.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
@@ -926,68 +927,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const glDrewIdeal = !!(glInfo && (glInfo.drewIdeal || glInfo.drewOverlay));
 
     if (o.kind === 'H' && isUhp && !over && sc && sc.tiles) {
-      const hasWeave = !!(o.weave && o.weave.length);
-      const cacheKey = (o.collar && o.collar.length ? o.collar : null) || (o.commas && o.commas.polys ? o.commas : null);
-      if (cacheKey) {
-        let info = uhpCollarInfoCache.get(cacheKey);
-        if (!info || !info.complete || info.is2D !== !usedGL || info.hasWeave !== hasWeave) {
-          const coneR = new Float64Array(n);
-          const originR = new Float64Array(n);
-          let maxR = 0.4;
-          let complete = true;
-          for (let f = 0; f < n; f++) {
-            let rO = 0, rP = 0, ribF = RIB;
-            const got = o.collar && o.collar[f];
-            const strands = got ? (got.strands ? got : [got]) : null;
-            let sample = byF[f] && byF[f].length ? byF[f][0] : null;
-            if (!sample && sc.rims) {
-              for (let ri = 0; ri < sc.rims.length; ri++) {
-                if (sc.rims[ri] && sc.rims[ri].f === f) { sample = sc.rims[ri]; break; }
-              }
-            }
-            if (strands && strands.length) {
-              let maxZ = 1, maxChP = 1;
-              for (let si = 0; si < strands.length; si++) {
-                const poly = strands[si];
-                if (!poly || !poly.length) continue;
-                if (poly.rib > ribF) ribF = poly.rib;
-                for (let pi = 0; pi < poly.length; pi++) {
-                  const q = poly[pi];
-                  if (!q) continue;
-                  if (q[2] > maxZ) maxZ = q[2];
-                  if (sample && sample.T && sample.p) {
-                    const w = apply(sample.T, q);
-                    const ch = -mdot(w, sample.p);
-                    if (ch > maxChP) maxChP = ch;
-                  }
-                }
-              }
-              rO = Math.acosh(Math.max(1, maxZ));
-              if (sample && sample.T && sample.p) {
-                const dP = Math.acosh(Math.max(1, maxChP));
-                rP = sample.port ? Math.max(dP, rO) : dP;
-              } else {
-                complete = false;
-                rP = rO + 1.0;
-              }
-            }
-            if (o.commas && o.commas.size && o.commas.size[f] > 0) {
-              const cs = o.commas.size[f];
-              if (cs > rP) rP = cs;
-              if (cs > rO) rO = cs;
-            }
-            coneR[f] = rP;
-            originR[f] = rO;
-            const rUsed = (byF[f] && byF[f].length && !byF[f][0].port) ? rP : Math.max(rP, rO);
-            if (rUsed > maxR) maxR = rUsed;
-          }
-          info = { maxR, coneR, originR, is2D: !usedGL, hasWeave, complete };
-          uhpCollarInfoCache.set(cacheKey, info);
-        }
-        setUhpCollarForTiles(sc.tiles, info);
-      } else if (hasWeave) {
-        setUhpCollarForTiles(sc.tiles, { maxR: 0.5, coneR: null, originR: null, is2D: !usedGL, hasWeave: true });
-      }
+      const info = uhpCollarInfo(o, sc, byF, n, RIB, usedGL, uhpCollarInfoCache);
+      if (info) setUhpCollarForTiles(sc.tiles, info);
     }
 
     if (usedGL && glDrewCones) {
