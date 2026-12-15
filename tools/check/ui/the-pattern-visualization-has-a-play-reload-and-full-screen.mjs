@@ -18,9 +18,23 @@ section('his note of Fri 11 Dec 2026, 16:40, of the Surface: "The pattern visual
   const press = (P, device, k) => (device.touch ? P.touchscreen.tap(k.x, k.y) : P.mouse.click(k.x, k.y));
   const putUp = async (P, device, guest) => {
     if (!guest) return true;
-    const k = await P.evaluate((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }, guest + '-open');
-    if (!(k.w > 0)) return false;
-    await press(P, device, k);
+    // The shared key remembers the previous guest. Switch on its strip
+    // when it opened the other one, using the same hand as for the keys above.
+    const centre = (id) => P.evaluate(id => {
+      const e = document.getElementById(id);
+      if (!e || e.disabled || e.getAttribute('aria-disabled') === 'true') return null;
+      const r = e.getBoundingClientRect();
+      return r.width && r.height ? { x: r.left + r.width / 2, y: r.top + r.height / 2, kind: e.dataset.kind } : null;
+    }, id);
+    const key = await centre('unf-open');
+    if (!key) return false;
+    await press(P, device, key);
+    if (key.kind !== guest) {
+      await waitFrames(P, 3);
+      const swap = await centre(key.kind + '-kind');
+      if (!swap) return false;
+      await press(P, device, swap);
+    }
     await P.waitForFunction((g) => { const v = (g === 'unf' ? window.orbiflow.unfold : window.orbiflow.zip).state(); return v.open && v.drawn && !v.playing && !v.holding && !v.busy; }, guest, { timeout: 40000 }).catch(() => null);
     await rest(P);
     return P.evaluate((g) => (g === 'unf' ? window.orbiflow.unfold : window.orbiflow.zip).state().open, guest);
