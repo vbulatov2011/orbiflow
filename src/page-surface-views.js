@@ -125,11 +125,12 @@ export function createSurfaceViews(deps) {
 
   function syncKey() {
     if (!key) return;
-    const all = list(), id = now(), want = all.length ? `${surfaceKey()}|${id}|${isDark() ? 'd' : 'l'}` : '';
+    const all = list();
+    if (!all.length) { keyFor = ''; key.hidden = true; close(false); return; }
+    const id = now(), want = `${surfaceKey()}|${id}|${isDark() ? 'd' : 'l'}`;
+    key.hidden = false;
     if (want === keyFor) return;
     keyFor = want;
-    key.hidden = !all.length;
-    if (!all.length) { close(false); return; }
     const name = id ? all.find((d) => d.id === id).name : figureName(sigNow());
     key.title = name;
     key.setAttribute('aria-label', `Drawings of this surface. In front: ${name}`);

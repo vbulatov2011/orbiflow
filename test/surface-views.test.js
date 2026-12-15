@@ -309,3 +309,85 @@ test('the key and its board: on the Surface once, with no words of their own; a 
   }
   assert.equal(new Set(Object.values(DRAWING_NAMES)).size, Object.keys(DRAWING_NAMES).length);
 });
+
+test('the upper-left key is hidden whenever drawingsOf offers no choice, regardless of prior surface or initial DOM state', (t) => {
+  const makeEl = (hidden = false) => {
+    const attrs = new Map(), listeners = new Map();
+    const el = {
+      hidden,
+      title: '',
+      className: '',
+      textContent: '',
+      type: '',
+      style: {},
+      dataset: {},
+      tabIndex: 0,
+      children: [],
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k) ?? null,
+      querySelector: () => null,
+      contains: () => false,
+      append: (...nodes) => el.children.push(...nodes),
+      addEventListener: (ev, fn) => listeners.set(ev, fn),
+      click: () => listeners.get('click')?.({ stopPropagation: () => {}, target: el, detail: 1 }),
+      getContext: () => null,
+      focus: () => {},
+      getClientRects: () => (el.hidden ? [] : [{ width: 36, height: 36 }]),
+    };
+    return el;
+  };
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    activeElement: null,
+    addEventListener: () => {},
+    createElement: () => makeEl(false),
+  };
+  t.after(() => { if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc; });
+
+  let m = makeModel(parseSignature('*3.')), dark = true, only = false;
+  // Start with a non-hidden key element to verify initial load enforces hidden=true when no choices exist.
+  const key = makeEl(false), board = makeEl(true);
+  const sv = createSurfaceViews({
+    key, board, stage: { theme: {} }, getModel: () => m, figureOnly: () => only, isDark: () => dark,
+    redraw: () => {}, changed: () => {}, swapped: () => {}, record: () => {}, closeOthers: () => {},
+  });
+  sv.load(null);
+  assert.equal(key.hidden, true, 'initial load on *3. hides key even if not initially hidden');
+
+  const withChoices = ['o**', 'x', 'o', 'xx', '**x'];
+  const withoutChoices = ['*3.', '2*2', '*.', '*222', '222', '*225', '2x', 'ix', 'oo', 'ooo', 'oooo', '23x'];
+
+  for (const fromSig of withChoices) {
+    m = makeModel(parseSignature(fromSig));
+    sv.load(null);
+    assert.equal(key.hidden, false, `${fromSig} offers choices so key is shown`);
+    for (const toSig of withoutChoices) {
+      m = makeModel(parseSignature(fromSig));
+      sv.load(null);
+      assert.equal(key.hidden, false);
+      // Open board on choiceful surface before switching away to verify board closes too.
+      if (toSig === '*3.') { key.click(); assert.equal(sv.isOpen(), true); assert.equal(board.hidden, false); }
+      m = makeModel(parseSignature(toSig));
+      sv.load(null);
+      assert.equal(key.hidden, true, `${fromSig} -> ${toSig}: key is hidden`);
+      assert.equal(sv.isOpen(), false, `${fromSig} -> ${toSig}: board is closed`);
+      assert.equal(board.hidden, true, `${fromSig} -> ${toSig}: board is hidden`);
+      sv.drawing();
+      assert.equal(key.hidden, true, `${fromSig} -> ${toSig}: key stays hidden after drawing()`);
+      sv.sync();
+      assert.equal(key.hidden, true, `${fromSig} -> ${toSig}: key stays hidden after sync()`);
+    }
+    // Switching back to a surface with choices shows the key again.
+    m = makeModel(parseSignature(fromSig));
+    sv.load(null);
+    assert.equal(key.hidden, false, `back to ${fromSig}: key is visible again`);
+  }
+
+  // Bad orbifold (null surface) and theme flip keep key hidden when no choices exist.
+  m = makeModel(parseSignature('23'));
+  sv.load(null);
+  assert.equal(key.hidden, true, 'bad orbifold 23 hides key');
+  dark = false;
+  sv.drawing();
+  assert.equal(key.hidden, true, 'theme change on 23 keeps key hidden');
+});

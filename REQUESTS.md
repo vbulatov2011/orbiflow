@@ -18885,3 +18885,19 @@ the view to check, with no measurement attributed to the screenshot.
   Daily tool changes need fresh approval for nightly device runs.
 
 **Waiting for his look** on the M5 in [the same Jets view](<https://yaroslavvb.github.io/orbiflow/?debug=1&coi=1#k=*632&print=jets&tc=g1_p6.103254.345012&v=-34.2981895_-31.8187734_0&z=3.706>) with the [report and change](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-113958-1).
+
+## Mon 14 Dec 2026, 22:02, spoken — n-1214-220252: Show the Surface's upper-left key only where it offers a choice
+
+> *"don't need the upper left corner … only bring it up when things are clickable"* (Mon 14 Dec 22:02; M5 Max Chrome build `2bf2075`, Surface mode: after visiting `o∗∗` or `×`, switching to surfaces with no alternate drawings — `∗3•`, `2∗2`, `∗•`, `∗222`, `222`, `∗225`, `2×`, `∞×`, `oo`, `ooo`, `oooo`, `23×` — left `#sv-key` visible with only the single figure tile).
+
+**The class.** Every surface where `drawingsOf` (`src/surface-views.js`) offers no alternate drawing (0 alternates, only the single figure representation), across initial load, Surface-to-Surface switches, Pattern/Cut mode transitions, theme switches, and open/closed board states. Note that `∞×` currently has no alternate 3D drawings in `src/surface-views.js` (`bare: false`); adding new 3D drawings for `∞×` belongs with the 3D surface drawings request rather than here.
+
+**Built.** In `src/page-surface-views.js` (`syncKey`), `load()` previously reset `keyFor = ''` and `syncKey()` computed `want = ''` when `!all.length`, hitting the `want === keyFor` early return before setting `key.hidden = true`. `syncKey()` now handles `!all.length` before checking `want === keyFor`, always resetting `keyFor = ''`, setting `key.hidden = true`, and closing `#sv-board`; when `all.length > 0`, it always sets `key.hidden = false`. Added unit tests in `test/surface-views.test.js` and a Playwright browser check section in `tools/check/ui/surface-views-key-only-where-choices-exist.mjs` (registered in `tools/check/sections.mjs`).
+
+- **0** — Swept switching from all 5 choiceful surfaces (`o**`, `×`, `o`, `××`, `**×`) to all 12 reported non-choice surfaces (`*3•`, `2*2`, `*•`, `*222`, `222`, `*225`, `2×`, `∞×`, `oo`, `ooo`, `oooo`, `23×`) plus a bad orbifold (`23`) and back, with `#sv-board` open/closed, selected drawings (`strange`, `boy`), Pattern/Surface tab switches, and Cut mode on/off across `laptop` (dark), `ipad-chrome` (light), and `pixel-10` (dark).
+- **1** — Registered the new check section in `tools/check/sections.mjs` under area `ui` and verified `test/test-areas.test.js` and `test/check-split.test.js`.
+- **5** — Preserved surface drawing choices (`strange` on `o**`, `boy` on `×`) when switching away to non-choice surfaces and returning.
+- **6** — Kept `#sv-key` hidden (never clickable with only a single figure tile) whenever `drawingsOf` offers no choice (`!all.length`).
+- **11** — Checked in headless Chromium at `laptop`, `ipad-chrome`, and `pixel-10` profiles plus Node unit tests; physical M5 Max Chrome, physical iPad/Safari, and the full `npm run gate` suite were not run on this branch.
+
+**Waiting for his look** on M5 Max Chrome in [Surface mode on ∗3•](https://yaroslavvb.github.io/orbiflow/#k=*3.&tab=surface) and [after o∗∗](https://yaroslavvb.github.io/orbiflow/#k=o**&tab=surface).
