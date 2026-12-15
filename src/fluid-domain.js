@@ -3,7 +3,7 @@
 // for the Fluid print across all hyperbolic orbifolds and flat 2222. Pure ES module (zero DOM/WebGL).
 
 import { MAX_FLUID_WALLS } from './domain-capacity.js';
-import { ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, toOrigin, tidy, horo, ty } from './hyp.js';
+import { ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, invInto, det, toDisc, toOrigin, tidy, tidyInto, horo, ty } from './hyp.js';
 import { geometry, TileSet, areaOf, inCollar, keyOf, cusped, tx, star238cWallSwapsFromMats, applyColorSwap } from './tree.js';
 import { Seen, acquireSeen, releaseSeen, norm3, foldPoint } from './fluid-domain-splats.js';
 import { scrollIsometry } from './scroll-frame.js';
@@ -39,26 +39,6 @@ export {
   unimodularLatticeRemap,
   tcLatticeRemap,
 } from './fluid-domain-splats.js';
-
-/** Zero-allocation tidy(M) matching hyp.js tidy(M) rounding bit-for-bit. */
-function tidyExactInto(out, M) {
-  const m0 = M[0], m1 = M[1], m2 = M[2], m3 = M[3], m4 = M[4], m5 = M[5], m6 = M[6], m7 = M[7], m8 = M[8];
-  const pq = -(m2 * m2 + m5 * m5 - m8 * m8);
-  const pk = (m8 < 0 ? -1 : 1) / Math.sqrt(pq > 1e-300 ? pq : 1e-300);
-  const p0 = m2 * pk, p1 = m5 * pk, p2 = m8 * pk;
-  const c = m0 * p0 + m3 * p1 - m6 * p2;
-  let t0 = m0 + c * p0, t1 = m3 + c * p1, t2 = m6 + c * p2;
-  const tq = t0 * t0 + t1 * t1 - t2 * t2;
-  const tk = 1 / Math.sqrt(tq > 1e-300 ? tq : 1e-300);
-  t0 *= tk; t1 *= tk; t2 *= tk;
-  let n0 = p1 * t2 - p2 * t1, n1 = p2 * t0 - p0 * t2, n2 = -(p0 * t1 - p1 * t0);
-  const d = m0 * (m4 * m8 - m5 * m7) - m1 * (m3 * m8 - m5 * m6) + m2 * (m3 * m7 - m4 * m6);
-  if (d < 0) { n0 = -n0; n1 = -n1; n2 = -n2; }
-  out[0] = t0; out[1] = n0; out[2] = p0;
-  out[3] = t1; out[4] = n1; out[5] = p1;
-  out[6] = t2; out[7] = n2; out[8] = p2;
-  return out;
-}
 
 // A long walk can leave a small O(2,1) error on a far tile. Dividing the whole
 // position by sqrt(z² - x² - y²) magnifies it enough to split one image into
@@ -124,13 +104,6 @@ function o21Err(g) {
     Math.abs(g[0] * g[2] + g[3] * g[5] - g[6] * g[8]),
     Math.abs(g[1] * g[2] + g[4] * g[5] - g[7] * g[8]),
   );
-}
-
-function invertO21Into(dst, gm) {
-  dst[0] = gm[0]; dst[1] = gm[3]; dst[2] = -gm[6];
-  dst[3] = gm[1]; dst[4] = gm[4]; dst[5] = -gm[7];
-  dst[6] = -gm[2]; dst[7] = -gm[5]; dst[8] = gm[8];
-  return dst;
 }
 
 const _domTileSetPool = [];
@@ -1476,7 +1449,7 @@ function buildBaseDomain(model, forScrolls = false, frame = null) {
       const totalErr = errBound > oe ? errBound : oe;
       if (hops > 0 && totalErr > 1e-6) return false;
       if (oe > 1e-6 && w2 > 2) tidyDistantInto(_gTidy, g, flipKnown ?? (det(g) < 0));
-      else tidyExactInto(_gTidy, g);
+      else tidyInto(_gTidy, g);
       const wm0 = _gTidy[2], wm1 = _gTidy[5], wm2 = _gTidy[8];
       const flm = flipKnown !== null ? flipKnown : det(_gTidy) < 0;
       if (!seen.addXYZ(wm0, wm1, wm2, flm)) return false;
@@ -1611,7 +1584,7 @@ function buildBaseDomain(model, forScrolls = false, frame = null) {
             a.invDone = true;
             const ag = a.g;
             if (ag[8] > 1 + 1e-6 && ag[8] <= Z_FAR && !seen.hasXYZ(-ag[6], -ag[7], ag[8], a.flip)) {
-              takeFromMat(invertO21Into(_mTmp, ag), a.flip, a.hops, a.err * 2);
+              takeFromMat(invInto(_mTmp, ag), a.flip, a.hops, a.err * 2);
             }
           }
 
@@ -1753,7 +1726,7 @@ function collectPolyWalls(els, finalPoly, fallbackAll, far = Infinity) {
   const wallSeen = acquireSeen(2e-3, 128);
   const selected = [];
   // (`far`: from this z on a wall is kept as the product it is, see `neat`)
-  const right = (g) => { if (g[8] < far) tidyExactInto(_wTidy, g); else for (let i = 0; i < 9; i++) _wTidy[i] = g[i]; };
+  const right = (g) => { if (g[8] < far) tidyInto(_wTidy, g); else for (let i = 0; i < 9; i++) _wTidy[i] = g[i]; };
   try {
     wallSeen.addXYZ(0, 0, 1, false);
     const addWall = (g) => {
@@ -1763,7 +1736,7 @@ function collectPolyWalls(els, finalPoly, fallbackAll, far = Infinity) {
       const flip = det(_wTidy) < 0;
       if (!wallSeen.addXYZ(w0, w1, w2, flip)) return;
       const gm = [_wTidy[0], _wTidy[1], w0, _wTidy[3], _wTidy[4], w1, _wTidy[6], _wTidy[7], w2];
-      right(invertO21Into(_wTmp, gm));
+      right(invInto(_wTmp, gm));
       selected.push({ w: [w0, w1, w2], g: gm, gInv: Array.from(_wTidy), flip });
     };
     if (finalPoly) {
