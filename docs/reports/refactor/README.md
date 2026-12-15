@@ -120,7 +120,11 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 
 ## How to go on
 
-1. Read this page, then `AGENTS.md`. Fetch, and look at what moved on main.
+1. Read this page and [AGENTS.md](../../../AGENTS.md). Check **Discussion** in the
+   [Orbiflow Hub](https://spacesheep.dev/@yaroslavvb/orbiflow-hub) before starting a lane. Record its owner, files
+   and branch there, including any helpers. Fetch and see what moved on main. Keep the same thread current when
+   sharing a test machine, reserving a push or changing its time. Reread Discussion before pushing, then post the
+   result and release the slot there. The campaign log records the details for the refactor team.
 2. The campaign's working folder is on the mini: `~/work/orbiflow-refactor/`. Its `CAMPAIGN.md` is the integrator's
    own log (what ran last, what each agent left); `tasks/` holds the brief of every lane (`COMMON.md` is the rules
    every agent gets), `workflows/` the scripts that run them, `reports/` what each agent wrote as it worked, and the

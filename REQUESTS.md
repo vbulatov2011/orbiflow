@@ -11950,3 +11950,13 @@ the Jets', "Checked on the page that goes out").
 **Physical check, Mon 14 Dec at 15:46.** His words, “pixel 10 is unlocked, use it”. Checked the same view on the Pixel 10 Pro XL in Chrome 158. Two local ADB swipes gave no gap at rest and a gap from 0.98 to 3.43 CSS px in motion, affecting 24 and 25 of the 32 samples. The two episodes retained 28 skips in 155 frames and 37 in 165. No 50 ms timer delay or long task was recorded in either swipe. The phone exposed eight logical processors and 8 GiB of approximate memory. System CPU pressure was unavailable. A separate 85 ms task run by a timer on the page was measured at 85 ms by both the logger and an independent browser observer. Direct debugger evaluation had yielded no long-task entry. Test traffic stayed local. The two swipes reproduce the symptom on a second device. They cannot establish the cause of the iPad report.
 
 **Waiting for his look** on M4 iPad Chrome, [∗642 Clocks](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=clocks&v=0_-1.6257470437_0.4013664723_2.8979935651&eye=0.048_0.164_1_0.052).
+
+## Mon 14 Dec 2026, 16:19, typed · Coordinate all Orbiflow work in Hub Discussion
+
+> For the future, make sure all the work is using the discussion tab of Orbiflow Hub to coordinate work across multiple agents. https://spacesheep.dev/@yaroslavvb/orbiflow-hub
+
+**Class.** Agents working on different tasks can still share files, test machines, devices or the same release. The overlap exists even without a numbered request.
+
+**Built and checked.** The first instruction in AGENTS.md applies to every task. It covers the claim, who owns what, changes of plan, checking again before a push and reporting what is released or handed off. CLAUDE.md follows the same file. The release lesson and the refactor handoff now point to [Hub Discussion](https://spacesheep.dev/@yaroslavvb/orbiflow-hub). Topic #122 was read back. A second agent acknowledged it and left the instructions to this session. Topic #120 confirmed the previous release on both hosts before #121 and #122 took the next slot. The Requests board was left to its gatekeeper.
+
+**Limits.** The rule is in the shared instructions and coordination practice. No server-side lock was added.

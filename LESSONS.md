@@ -637,6 +637,9 @@ Principle 1 says what a new print must pass. These bit each time one was added.
   again. The notice in the hub's Discussion, which every session reads before it takes a request, went up an hour and a half
   after the lock and after the first of the two; four minutes after the second, its session wrote there that its next push
   waits for the landing. Post the landing there when the lock is taken, with the hour it ends.
+  The same rule now covers work without a request number. Use [Hub Discussion](https://spacesheep.dev/@yaroslavvb/orbiflow-hub)
+  from the first claim through the last handoff, including a change of release time. Check the replies again before
+  pushing. The opening section of [AGENTS.md](AGENTS.md) gives the steps for every session.
 - **The end of the ratchet's print can be lost over ssh, while its exit code is right.** `tools/ratchet.mjs` leaves as soon
   as it has judged, and what it had written to a pipe that nobody had yet read goes with it. A whole run on another machine
   came back as the records of 186 of its 229 sections, with no count and no verdict line, and an exit code of 0 (Mon 14 Dec
