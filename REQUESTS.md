@@ -12558,6 +12558,13 @@ face and a fully blended 768-wide zoom texture. At 3.67–4.98×, 16789–91 alr
 The switch in 16797 ended sharp on ∗642 disc at 0.92. Its replay begins on ∗532.
 Replay with `node tools/repro-episode.mjs 16795`, then 16796 and 16797 for the turn and switch.
 
+**Daily report.** The note began “the STAR 642 diffusion looks quite sharp, whereas if I do STAR 532
+it looks quite fuzzy”. The daily reader counted only praise and named the disc. It now recognises
+“fuzzy” as a blur complaint and uses the view on the affected side of a comparison. With the disc alone,
+the case is unverified. With the globe's old sharp grade, it is a miss. A blurry grade on that globe
+is a match. Checked both orders, different charts and negated reports. The next scheduled daily pass
+uses this rule. Renewed approval is needed for the overnight device runs.
+
 - 0. Checked five spherical charts at three rotations against independent numerical derivatives.
 - 1. Current and peak projected dye spacing reach the inspector through upload, retry and the collector.
   Previous observations keep their original grades.

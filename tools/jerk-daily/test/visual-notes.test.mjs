@@ -25,6 +25,41 @@ const join = (text, list, opts) => joinNotes([spoken(text)], list, cfg, opts)[0]
 const queue = (items, recheck = []) => fixQueue({ notes: { items }, devices: {}, date: '2026-12-14', recheck }, cfg);
 const safari = (id, opts) => ep(id, { deviceLabel: mac, vp: '800x600', sess: 's-test', ...opts });
 
+test('a sharpness comparison is about the fuzzy view even when the sharper one is nearer', () => {
+  const text = 'The STAR 642 diffusion looks quite sharp, whereas if I do STAR 532 it looks quite fuzzy, so maybe there is some scale parameter that can be improved to make it sharper-looking.';
+  const globe = ep(16796, { sig: '*532', chart: 'globe', ts: ts - 2300, fidGrade: 'sharp', fidWorstGrade: 'sharp' });
+  const disc = ep(16797, { sig: '*642', chart: 'disc', fidGrade: 'blurry', fidWorstGrade: 'blurry' });
+  const missed = join(text, [disc, globe]);
+  assert.equal(missed.category, 'visual');
+  assert.ok(missed.symptoms.includes('blurry'));
+  assert.equal(missed.namedViewParts.sig, globe.sig);
+  assert.equal(missed.episodeId, globe.id);
+  assert.deepEqual(missed.evidenceEpisodes, [globe.id]);
+  assert.equal(missed.caught, 'no', missed.why);
+  assert.equal(join(text, [disc]).caught, 'no-telemetry');
+  const measured = join(text, [disc, ep(globe.id, { sig: '*532', chart: 'globe', ts: ts - 2300,
+    fidGrade: 'blurry', fidWorstGrade: 'blurry' })]);
+  assert.equal(measured.caught, 'yes', measured.why);
+  assert.equal(classify('The Jets look fuzzy.').category, 'visual');
+  assert.equal(classify('The Jets are no longer fuzzy.').category, 'other');
+  assert.equal(classify('The Jets are not fuzzy.').category, 'other');
+});
+
+test('comparison order and repeated chart names keep the faulty side of the comparison', () => {
+  for (const text of [
+    'The disc is sharp but the globe looks blurry.',
+    'The globe looks blurry whereas the disc is sharp.',
+    'The disc looks sharp. The globe looks fuzzy.',
+    'The disc is sharp while the globe is pixelated.',
+  ]) assert.equal(classify(text).viewParts.chart, 'globe', text);
+  assert.deepEqual(classify('Jets on star 642 in the disc look fine, but star 532 looks blurry.').viewParts,
+    { sig: '∗532', chart: null, print: 'jets' });
+  assert.deepEqual(classify('Star 532 in the globe looks fuzzy but 642 looks sharp.').viewParts,
+    { sig: '∗532', chart: 'globe', print: null });
+  assert.deepEqual(classify('Star 532 looks fuzzy but 642 in the disc looks sharp.').viewParts,
+    { sig: '∗532', chart: null, print: null });
+});
+
 test('held or co-presented pairs cannot be borrowed from another gesture, hidden view or missing timing', () => {
   const text = 'Play on Jets is jerky on my laptop.';
   const clean = ep(10, { primaryAction: 'play', skips: 0, by: 'shown' });

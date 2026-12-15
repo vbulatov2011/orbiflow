@@ -405,7 +405,7 @@ const RULES = [
   R('jerk', 'perf', 1, /\bperformance\b|\binefficien\w*|\bfast enough\b|\brendering speed\b/gi),
   // visual: what each frame looks like
   R('visual', 'generator-visibility', 3, /\bgenerator(?:s| (?:marks?|lines?|dots?)) (?:sometimes |keep |briefly |suddenly )?(?:turn(?:s|ed)? off|disappear(?:s|ed|ing)?|vanish(?:es|ed|ing)?|(?:are|go|went) missing)\b/gi),
-  R('visual', 'blurry', 3, /(?<!motion[- ])\bblur(?:ry|riness|red|ring|s)?\b|\bsmear\w*/gi),
+  R('visual', 'blurry', 3, /(?<!motion[- ])\bblur(?:ry|riness|red|ring|s)?\b|\bsmear\w*|\bfuzz(?:y|ier|iness)\b/gi),
   R('visual', 'blurry', 3, /\bnot (?:very |really |quite |that |actually |completely )?(?:sharp|crisp)\b|\bshould be (?:completely |super |really )?sharp\b/gi, { noNeg: true }),
   R('visual', 'pixelated', 3, /\bpixelat\w*|\bpixel boundaries\b|\bspeckl\w*/gi),
   R('visual', 'faceting', 3, /\b(?:blocky|faceted|low[- ]poly)\b/gi),
@@ -898,6 +898,24 @@ function slowSimulation(t) {
     /\b(?:scrolling|panning|dragging|the camera) (?:itself )?(?:is|feels|moves) (?:very |quite )?(?:fast|quickly|smooth|fine)\b/i.test(t);
 }
 
+// In a comparison the first view may be the one he liked. Keep a shared
+// print, but don't give one surface the other's projection.
+function qualityView(text, tags) {
+  const whole = viewHintParts(text);
+  const fault = tags.get('blurry') ?? tags.get('pixelated') ?? tags.get('low-quality');
+  if (!fault || !/\b(?:sharp|sharper|crisp|clear|fine|good|better)\b/i.test(text)) return whole;
+  let start = 0, end = text.length;
+  for (const m of text.matchAll(/\b(?:but|whereas|while|however|compared (?:to|with))\b|[.!?](?=\s|$)/gi)) {
+    if (m.index > fault.at) { end = m.index; break; }
+    start = m.index + m[0].length;
+  }
+  if (!start && end === text.length) return whole;
+  const side = viewHintParts(text.slice(start, end));
+  const otherSig = side.sig && (sigHint(text.slice(0, start)) || sigHint(text.slice(end)));
+  return { sig: side.sig ?? whole.sig, print: side.print ?? whole.print,
+    chart: otherSig && otherSig !== side.sig ? side.chart : side.chart ?? whole.chart };
+}
+
 // classify(text) -> {category, symptoms, deviceHint, viewHint} (CONTRACT.md), plus deviceHints (every device his words
 // allow, the likeliest first: "my phone" allows both Pixels), deviceSure (he named one device), actHint (what he was
 // doing: zoom, play, draw, twist, rotate, scroll, unfold), viewParts ({sig, print, chart} of viewHint) and
@@ -976,7 +994,7 @@ export function classify(text) {
   const symptoms = [...[...tags.entries()].map(([tag, v]) => [tag, v.at]), ...extra]
     .sort((a, b) => a[1] - b[1]).map(([tag]) => tag).filter((x, i, a) => a.indexOf(x) === i);
   const dev = deviceHintsOf(t);
-  const viewParts = viewHintParts(t);
+  const viewParts = qualityView(t, tags);
   const surfaceView = drawingHint(t, viewParts);
   const panSource = panHint(t, tags.get('drift')?.at);
   const clip = tags.has('clipped') && clipHint(t, viewParts);
