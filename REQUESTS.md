@@ -10885,10 +10885,10 @@ session.**
   - golden frames' sample in five classes: the same (42 cells and 2,777 frames in each);
   - the GL tape, normalised as the fluid's reviews ran it: 3,567 cells, 2,428 the same as they stand and 1,139 once
     the plan's designed shader changes are mapped, 0 differ;
-  - the mover's tests of today's tree, with the flag and the parser beside the tree: 54 of 54.
+  - the mover's tests with the flag and the parser beside the tree, its 11 tests of today's tree among them: 54 of 54.
 - **Rebased onto main `8be10e3` (the releases of Codex, of #139 and #155, and of #177), and checked again there.** The
   one file in common, `tools/test-areas.json`, took rows in different places and merged without conflict. On it the
-  build, the census (306), the map (30 of 30), the mover's 54 tree tests, the unit suite (3,781 of 3,796, none
+  build, the census (306), the map (30 of 30), the mover's 54 tests with the flag (its 11 tree tests among them), the unit suite (3,781 of 3,796, none
   failing, 15 skipped) and the browser section #177 added (5 of 5) passed; on the way, the three browser sections main
   had gained by `a5988cf` passed (23 of 23), and the five new failures' sections ran again (below).
 - **Not tried:** the iPads, the Pixels, Safari and WebKit. Golden frames and the tape ran in headless Chromium on the
@@ -10923,6 +10923,82 @@ ways in headless Chromium on the mini, at the address of his coloured 2223 Jets.
 per frame, and its own lines are cheaper. Nothing ran on his iPad, and nothing at 120 Hz. The comparison #140 opened
 with (5 against 26 skips in a thousand frames, builds `b55130d` and `c6f74fa`) is of two meters: `504503a` changed the
 iPad's skip meter between them.
+
+**Nothing to look at.** The page must be as it was on every device.
+
+**The fourteenth landing, Tue 15 Dec, early morning: the painters' P1 and the collector guard's three holes, by the
+second session.**
+
+- **The painters' P1 (lane disc-cut, step 12; 8 commits on `aa7e4bf`).** `D.draw` is its head and four calls (83
+  lines, 554 before), each step one commit, every moved line word for word:
+  - step 0: the pane tape's CHANGES_NOTHING list made anew for the base's text of `D.draw`, so that it guarded
+    `D.draw` again before the cut (a whole `--spoil` of the base: 1,320 spoilings, 1,117 seen, 203 listed, none lived
+    unlisted);
+  - step 1: the four worlds (bad, the sphere, the projected chart, the plane) are inner functions of `createDisc`,
+    their names from one frame record that `D.draw` fills;
+  - step 2: seam f, the half-plane's collar radii, is `uhpCollarInfo` in the new `src/disc-uhp-collar.js`;
+  - step 3: the plane's GL try, its kept rim and its 2D layer, and the projected world's GL try, are functions;
+  - step 4: the thirteen `let last…` of `createDisc` are one record, `drew`, made by `createDrew` in the new
+    `src/pane-report.js`;
+  - step 5: the bodies of `D.blurInfo` and `D.lodState` are `blurInfoOf` and `lodStateOf` there.
+  - Left for P2, by the builder's choice, which the review upheld: `clearDrew`, which the spec's end state puts in
+    `src/pane-report.js` (clearing the record each draw would change what its readers answer, so P2 must prove it
+    another way); and the pane tape's list, which the spec gives to P1 or the tape's owner: made for the base's
+    `D.draw`, it skips itself on the cut text until it is rebuilt and the moved functions are spoiled with `--lines`.
+- **The collector guard's three holes (lane collector-guard-2, step 14; 3 commits on `aa7e4bf`).** N1 and N2 were seen
+  open at the base (a probe's browser, launched through the door, reached a stand-in proxy on this machine) and closed
+  at their commits; S was seen open by spoiled shapes that the base's sweep missed; nothing reached the real
+  collector:
+  - N1: the door refuses the proxy switches in either spelling Chromium takes (one dash or two);
+  - N2: a kept profile is launched with no proxy, and the switches that load an extension are refused;
+  - S: the sweep reads every file of code in `tools/`, `test/` and `collector/test/`, and sees the shapes of launching
+    around the door that its second look found and twelve more of their class (21 spoiled shapes, unseen at the base
+    and seen at the head, none run as a program; the floor of doors holds at 40, and the named files did not grow).
+  - Its review's three shoulds (more launchers the sweep does not see, a proxy set through a context the debugging
+    protocol makes, and `ignoreDefaultArgs`) are the lane collector-guard-3, being built.
+- **Also:** rows of the selector's map for `src/disc-uhp-collar.js` and `src/pane-report.js`.
+
+**Checks for it.**
+- **Each lane:** built, then reviewed independently with spoilings of its own; no must.
+  - **P1,** by its builder: the pane tape against the base at every step (5 whole runs, 133,218 lines; three seeds of
+    6,000 steps, 1,682,672 lines) the same; the twins of seam f (6,400 frames, 0 differ) and of the two readers
+    (382,128 cells, 0 differ); golden frames, the full set in five classes, the same (432 cells and 28,826 frames in
+    each); the GL tape the same (3,567 cells). Its reviewer resolved every reference of the moved pieces with a parser
+    (1,244 in step 1, 845 in step 3), every one alike: `D.draw`'s own names now bind to the record's destructuring,
+    and `createDisc`'s, the module's and the globals' to the same bindings as before.
+  - **The guard,** by its builder: the whole unit suite, the door's 9 browser sections (79 of 79), and 36 of the 40
+    files the sweep counts as doors, once each (`tools/telemetry-hosts.mjs` not run, for it loads the live hosts; two
+    tools could not start without esbuild; one was cut at 16 of its 19 views).
+- **At the landing, on main `df086a6`:**
+  - the unit suite: 3,811 of 3,827 pass and 15 skip; the one that fails is main's own (`test/fidelity.test.js`,
+    below); the mover's tests of the tool ran in full, the gate's tree having acorn this time;
+  - the whole browser ratchet: 2,913 checks in 244 sections, 16 not judged on the mini; 38 failed in the first pass:
+    35 named before and 3 that passed when run again alone; none new;
+  - golden frames' sample in five classes: the same (42 cells and 2,777 frames in each);
+  - the GL tape: 3,567 cells, every one the same;
+  - P1's pane tape against `df086a6`: 5 whole runs and three seeds of 6,000 steps, the same; the lanes' own tests; the
+    mover's 54 tests with the flag, its 11 tree tests among them.
+- **Rebased onto main `50786dd` (the releases of Codex (#196, the telemetry batch and its meter checks) and of
+  Antigravity (#194, #198)), with no file in common, and checked again there:** the build, the census (306), the map
+  (30 of 30, once Antigravity's two new files had their rows), the lanes' own tests, P1's pane tape against `50786dd`
+  (5 runs, the same), the mover's 54 tests with the flag, its 11 tree tests among them (once the census absorbed four
+  keys), the 17 browser sections main gained or changed since `df086a6` (209 checks, the one that fails named in the
+  baseline) and the unit suite (3,863 of 3,881, its three failures main's own: below).
+- **Not tried:** the iPads, the Pixels, Safari and WebKit. Golden frames and the ratchet ran in headless Chromium on
+  the mini; the GL tape and P1's pane tape ran in Node on recording stand-ins (no browser, no graphics card, no
+  pixel).
+
+**Main's own failures, met on the way.**
+- `test/fidelity.test.js`'s "non-fluid LOD-switch / quality-switch pop detection …" fails on main from Codex's
+  `51e6385a` on (it passes on `8be10e3` and on each of the 22 commits of the fluid's take-out that touch `src/`, run
+  one by one); Codex mended it in `e7a3f51`, which follows this landing (Hub #196, #203).
+- `test/test-areas.test.js`: Antigravity's #198 added `src/edge-color-band.js` and `src/plane-sublattice.js` with no
+  row in the map; this landing gives them their rows.
+- The mover's census rose by four keys that `f2cd2caf` hands (`getTcKeyOff` and `isTimeColorOpen` to
+  `createPrintMenuUI`, `onOpen` and `onClose` to `createTcDialog`); this landing absorbs them, as a state lane would.
+- `test/pacer-beats.test.js`: `src/edge-color-band.js` asks the browser for frames and has no place in the test's
+  list; whether it draws in the pacer's frames or draws no picture is its author's to say, and Antigravity was told
+  (Hub #203).
 
 **Nothing to look at.** The page must be as it was on every device.
 
