@@ -3,6 +3,7 @@
   "areas": ["fluid", "pane", "scrolls", "draw", "ripples", "sphere3d", "unfold", "motion", "meters", "quality", "model", "ui", "tools"],
   "spine": [
     "src/page.js",
+    "src/page-state.js",
     "src/page-loop.js",
     "src/frame-state.js",
     "src/plan-pattern.js",
@@ -157,6 +158,7 @@
     "src/page-meter.js": "meters",
     "src/page-pane.js": "pane",
     "src/page-scene.js": "pane",
+    "src/page-state.js": "ui",
     "src/page-surface-views.js": "ui",
     "src/page-ui-input.js": "ui",
     "src/page-views.js": "ui",
@@ -199,6 +201,7 @@
     "src/rim.js": "scrolls",
     "src/round-plate.js": "scrolls",
     "src/scale-reversals.js": "meters",
+    "src/scene-fringe.js": "meters",
     "src/screen.js": "ui",
     "src/scroll-frame.js": "scrolls",
     "src/self-cross.js": "unfold",
