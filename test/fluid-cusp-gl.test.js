@@ -22,6 +22,7 @@ import {
   createFluidCuspGL,
 } from '../src/fluid-cusp-gl.js';
 import { TUNE, buildJets, jetPackets } from '../src/jets.js';
+import { createMockGl, mountCanvas } from './_gl-mock.js';
 
 function checkBalanced(src, name) {
   let p = 0, b = 0, s = 0;
@@ -137,119 +138,11 @@ test('buildFluidDomain extracts accurate cusps and ideal corners across orbifold
 });
 
 function createMockWebGL2() {
-  let nextId = 1;
-  const events = {
-    programsCompiled: 0,
-    drawArraysCalls: 0,
-    uboBindings: 0,
-    drawsByTag: new Map(),
-    deletedPrograms: 0,
-    deletedFbos: 0,
-    deletedTextures: 0,
-    lastDisplayUvUnit: -1,
-  };
-  const uniformNames = new Map();
-  let curProg = null;
-  function tagShader(src) {
-    for (const [k, v] of Object.entries(CUSP_SHADERS)) if (v === src) return k;
-    for (const [k, v] of Object.entries(FLUID_SHADERS)) if (v === src) return k;
-    return 'unknown';
-  }
-  const gl = {
-    VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82,
-    ACTIVE_UNIFORMS: 0x8b86, TEXTURE_2D: 0x0de1, TEXTURE0: 0x84c0,
-    TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800, TEXTURE_WRAP_S: 0x2802, TEXTURE_WRAP_T: 0x2803,
-    LINEAR: 0x2601, NEAREST: 0x2600, CLAMP_TO_EDGE: 0x812f, REPEAT: 0x2901,
-    FRAMEBUFFER: 0x8d40, COLOR_ATTACHMENT0: 0x8ce0, FRAMEBUFFER_COMPLETE: 0x8cd5,
-    RGBA16F: 0x881a, RG16F: 0x822f, R16F: 0x822d, RGBA32F: 0x8814, RG32F: 0x8230, RGBA8: 0x8058,
-    RGBA: 0x1908, RG: 0x8227, RED: 0x1903, HALF_FLOAT: 0x140b, FLOAT: 0x1406, UNSIGNED_BYTE: 0x1401,
-    UNIFORM_BUFFER: 0x8a11, DYNAMIC_DRAW: 0x88e8, COLOR_BUFFER_BIT: 0x4000,
-    SCISSOR_TEST: 0x0c11, BLEND: 0x0be2, DEPTH_TEST: 0x0b71, CULL_FACE: 0x0b44,
-    TRIANGLES: 0x0004, INVALID_INDEX: 0xffffffff,
-    getExtension: () => ({}),
-    createProgram: () => ({ id: nextId++, uniforms: [], tag: '' }),
-    deleteProgram: () => { events.deletedPrograms++; },
-    createShader: (type) => ({ id: nextId++, type, src: '' }),
-    deleteShader: () => {},
-    shaderSource: (s, src) => { s.src = src; },
-    compileShader: (s) => {
-      const matches = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)];
-      s.uniforms = matches.map((m) => m[1]);
-    },
-    getShaderParameter: () => true,
-    getShaderInfoLog: () => '',
-    attachShader: (p, s) => {
-      if (s.uniforms) p.uniforms.push(...s.uniforms);
-      if (s.type === gl.FRAGMENT_SHADER) p.tag = tagShader(s.src);
-    },
-    linkProgram: (p) => {
-      events.programsCompiled++;
-      p.uniforms = [...new Set(p.uniforms)];
-      uniformNames.set(p, p.uniforms);
-    },
-    getProgramParameter: (p, pname) => (pname === gl.LINK_STATUS ? true : pname === gl.ACTIVE_UNIFORMS ? (uniformNames.get(p) || []).length : 0),
-    getProgramInfoLog: () => '',
-    getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
-    getUniformLocation: (p, name) => ({ p, name }),
-    getUniformBlockIndex: () => 0,
-    uniformBlockBinding: () => { events.uboBindings++; },
-    useProgram: (p) => { curProg = p; },
-    createVertexArray: () => ({ id: nextId++ }),
-    bindVertexArray: () => {},
-    createBuffer: () => ({ id: nextId++ }),
-    bindBuffer: () => {},
-    bufferData: () => {},
-    bufferSubData: () => {},
-    bindBufferBase: () => {},
-    createTexture: () => ({ id: nextId++ }),
-    deleteTexture: () => { events.deletedTextures++; },
-    bindTexture: () => {},
-    activeTexture: () => {},
-    texParameteri: () => {},
-    texImage2D: () => {},
-    createFramebuffer: () => ({ id: nextId++ }),
-    deleteFramebuffer: () => { events.deletedFbos++; },
-    bindFramebuffer: () => {},
-    framebufferTexture2D: () => {},
-    checkFramebufferStatus: () => gl.FRAMEBUFFER_COMPLETE,
-    viewport: () => {},
-    clearColor: () => {},
-    clear: () => {},
-    enable: () => {},
-    blendFunc: () => {},
-    blendColor: () => {},
-    texSubImage2D: () => { events.texSubImages = (events.texSubImages || 0) + 1; },
-    POINTS: 0x0000,
-    ZERO: 0,
-    ONE: 1,
-    CONSTANT_COLOR: 0x8001,
-    disable: () => {},
-    drawArrays: () => {
-      events.drawArraysCalls++;
-      const tag = curProg ? curProg.tag : 'unknown';
-      events.drawsByTag.set(tag, (events.drawsByTag.get(tag) || 0) + 1);
-    },
-    uniform1i: (loc, v) => {
-      if (loc && loc.name === 'uDisplayUv') events.lastDisplayUvUnit = v;
-    },
-    uniform1f: () => {}, uniform1fv: () => {}, uniform2f: () => {}, uniform3f: () => {}, uniform4f: () => {},
-    uniform2fv: () => {}, uniform3fv: () => {}, uniform4fv: () => {}, uniformMatrix3fv: () => {},
-  };
-  const listeners = new Map();
-  const createdCanvas = {
-    className: '', width: 0, height: 0, style: {}, attrs: {},
-    setAttribute(k, v) { this.attrs[k] = v; },
-    getAttribute(k) { return this.attrs[k]; },
-    addEventListener(t, fn) { listeners.set(t, fn); },
-    getContext: (k) => (k === 'webgl2' ? gl : null),
-  };
-  const overlayCanvas = { parentElement: { insertBefore() {} } };
-  const prevDoc = globalThis.document;
-  globalThis.document = { createElement: () => createdCanvas };
-  return {
-    overlayCanvas, events, listeners,
-    restore() { if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc; },
-  };
+  const { gl, events } = createMockGl({
+    shaders: [CUSP_SHADERS, FLUID_SHADERS],
+    without: ['TEXTURE_CUBE_MAP', 'TEXTURE_CUBE_MAP_POSITIVE_X', 'TEXTURE_WRAP_R', 'ONE_MINUS_SRC_ALPHA', 'uniform1iv', 'deleteVertexArray', 'uniform2i'],
+  });
+  return { events, ...mountCanvas(gl) };
 }
 
 test('createFluidGL lazily initializes cusp solver on cusped domains and handles preserve, multi-cusp, ideal corners, and context loss', () => {

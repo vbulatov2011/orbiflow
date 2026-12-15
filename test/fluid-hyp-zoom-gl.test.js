@@ -24,6 +24,7 @@ import {
   findBestHypShift,
   createFluidHypZoomGL,
 } from '../src/fluid-hyp-zoom-gl.js';
+import { createMockGl } from './_gl-mock.js';
 
 function checkBalanced(src, name) {
   let p = 0, b = 0, s = 0;
@@ -89,106 +90,15 @@ test('snapHypSpan quantizes halfR in half-octaves with hysteresis and clamps to 
 });
 
 function createMockWebGL2({ parallel = false } = {}) {
-  let nextId = 1;
-  let compileDone = !parallel;
-  const events = {
-    programsCompiled: 0,
-    drawsByTag: new Map(),
-    uniformsByTag: new Map(),
-    deletedPrograms: 0,
-    deletedFbos: 0,
-    deletedTextures: 0,
-    deletedVaos: 0,
-    texSubImageCalls: 0,
-  };
-  const recordU = (loc, val) => {
-    if (!loc || !loc.p || !loc.name) return;
-    const tag = loc.p.tag || 'unknown';
-    let rec = events.uniformsByTag.get(tag);
-    if (!rec) { rec = {}; events.uniformsByTag.set(tag, rec); }
-    rec[loc.name] = val;
-  };
-  const uniformNames = new Map();
-  let curProg = null;
-  function tagShader(src) {
-    for (const [k, v] of Object.entries(HYP_ZOOM_SHADERS)) if (v === src) return k;
-    for (const [k, v] of Object.entries(HYP_ZOOM_SPLAT_SHADERS)) if (v === src) return k;
-    return 'unknown';
-  }
-  const gl = {
-    VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82,
-    ACTIVE_UNIFORMS: 0x8b86, TEXTURE_2D: 0x0de1, TEXTURE0: 0x84c0,
-    TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800, TEXTURE_WRAP_S: 0x2802, TEXTURE_WRAP_T: 0x2803,
-    LINEAR: 0x2601, NEAREST: 0x2600, CLAMP_TO_EDGE: 0x812f,
-    FRAMEBUFFER: 0x8d40, COLOR_ATTACHMENT0: 0x8ce0, FRAMEBUFFER_COMPLETE: 0x8cd5,
-    RGBA16F: 0x881a, RG16F: 0x822f, R16F: 0x822d, RGBA32F: 0x8814, RGBA8: 0x8058,
-    RGBA: 0x1908, RG: 0x8227, RED: 0x1903, HALF_FLOAT: 0x140b, FLOAT: 0x1406, UNSIGNED_BYTE: 0x1401,
-    COLOR_BUFFER_BIT: 0x4000, SCISSOR_TEST: 0x0c11, BLEND: 0x0be2, DEPTH_TEST: 0x0b71, CULL_FACE: 0x0b44,
-    ONE: 1, ONE_MINUS_SRC_ALPHA: 0x0303,
-    TRIANGLES: 0x0004,
-    getExtension: (name) => (parallel && name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : null),
-    enable: () => {},
-    blendFunc: () => {},
-    createProgram: () => ({ id: nextId++, uniforms: [], tag: '' }),
-    deleteProgram: () => { events.deletedPrograms++; },
-    createShader: (type) => ({ id: nextId++, type, src: '' }),
-    deleteShader: () => {},
-    shaderSource: (s, src) => { s.src = src; },
-    compileShader: (s) => {
-      const matches = [...s.src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)];
-      s.uniforms = matches.map((m) => m[1]);
-    },
-    getShaderParameter: () => true,
-    getShaderInfoLog: () => '',
-    attachShader: (p, s) => {
-      if (s.uniforms) p.uniforms.push(...s.uniforms);
-      if (s.type === gl.FRAGMENT_SHADER) p.tag = tagShader(s.src);
-    },
-    linkProgram: (p) => {
-      events.programsCompiled++;
-      p.uniforms = [...new Set(p.uniforms)];
-      uniformNames.set(p, p.uniforms);
-    },
-    getProgramParameter: (p, pname) => {
-      if (pname === 0x91B1) return compileDone;
-      if (pname === gl.LINK_STATUS) return true;
-      if (pname === gl.ACTIVE_UNIFORMS) return (uniformNames.get(p) || []).length;
-      return 0;
-    },
-    getProgramInfoLog: () => '',
-    getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
-    getUniformLocation: (p, name) => ({ p, name }),
-    useProgram: (p) => { curProg = p; },
-    createVertexArray: () => ({ id: nextId++ }),
-    deleteVertexArray: () => { events.deletedVaos++; },
-    bindVertexArray: () => {},
-    createTexture: () => ({ id: nextId++ }),
-    deleteTexture: () => { events.deletedTextures++; },
-    bindTexture: () => {},
-    activeTexture: () => {},
-    texParameteri: () => {},
-    texImage2D: () => {},
-    texSubImage2D: () => { events.texSubImageCalls++; },
-    createFramebuffer: () => ({ id: nextId++ }),
-    deleteFramebuffer: () => { events.deletedFbos++; },
-    bindFramebuffer: () => {},
-    framebufferTexture2D: () => {},
-    viewport: () => {},
-    clearColor: () => {},
-    clear: () => {},
-    disable: () => {},
-    drawArrays: () => {
-      const tag = curProg ? curProg.tag : 'unknown';
-      events.drawsByTag.set(tag, (events.drawsByTag.get(tag) || 0) + 1);
-    },
-    uniform1i: (loc, v) => { recordU(loc, v); }, uniform2i: () => {}, uniform1f: (loc, v) => { recordU(loc, v); },
-    uniform2f: () => {}, uniform2fv: () => {}, uniform3fv: () => {}, uniform4fv: () => {}, uniformMatrix3fv: () => {},
-  };
-  return {
-    gl,
-    events,
-    finishCompile() { compileDone = true; },
-  };
+  return createMockGl({
+    shaders: [HYP_ZOOM_SHADERS, HYP_ZOOM_SPLAT_SHADERS], ext: 'parallel', parallel, completion: true, uniforms: 'tag',
+    without: [
+      'TEXTURE_CUBE_MAP', 'TEXTURE_CUBE_MAP_POSITIVE_X', 'TEXTURE_WRAP_R', 'REPEAT', 'RG32F', 'UNIFORM_BUFFER', 'DYNAMIC_DRAW',
+      'INVALID_INDEX', 'POINTS', 'ZERO', 'CONSTANT_COLOR', 'uniform1iv', 'getUniformBlockIndex', 'uniformBlockBinding',
+      'createBuffer', 'bindBuffer', 'bufferData', 'bufferSubData', 'bindBufferBase', 'checkFramebufferStatus', 'blendColor',
+      'uniform1fv', 'uniform3f', 'uniform4f',
+    ],
+  });
 }
 
 test('createFluidHypZoomGL activates on 23i zoom & 22-wall oof at 1x, ramps blendAlpha cleanly, and steps PDE', () => {

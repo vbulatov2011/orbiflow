@@ -1,0 +1,193 @@
+// _gl-mock.js — the one stand-in WebGL2 context of the fluid's unit tests (the take-out lane fluid, row sw-37).
+//
+// The fluid's test files each held a copy of the same hand-built context, and the copies had drifted apart. What a
+// context has is part of what it does: the engines ask `typeof gl.getExtension`, `typeof gl.checkFramebufferStatus`,
+// `typeof gl.getUniformBlockIndex` and the like, and take another path when a member is missing. So the copies are
+// kept member for member: createMockGl makes the whole context, and a file names the members its own copy did not have
+// (`without`) and what its copy did its own way (`ext`, `completion`, `uniforms`, `shaders`).
+//
+//   const { gl, events, finishCompile } = createMockGl({ shaders: [ZOOM_SHADERS, FLUID_SHADERS], uniforms: 'program' });
+//   const env = mountCanvas(gl);   // document.createElement('canvas') hands out a canvas whose webgl2 context is gl
+//   ...                            // env.overlayCanvas for createFluidGL, env.listeners for the context's events
+//   env.restore();                 // puts document back
+//
+// What it records (events): programs linked; draws, all and by the tag of their fragment shader (its key in one of
+// `shaders`, else 'unknown'); uniforms by tag (`uniforms: 'program'`: what the program held at each draw; `'tag'`:
+// uniform1i and uniform1f as they are set); programs, framebuffers, textures and vertex arrays deleted; texture
+// uploads (texSubImageCalls; texSubImages too, made at the first); uniform blocks bound; the unit of uDisplayUv.
+//
+// A compile never fails and a link never fails. KHR_parallel_shader_compile: `ext: 'parallel'` offers it when
+// `parallel` is set (else no extension at all), and `completion: true` answers COMPLETION_STATUS_KHR with the
+// compile's state, which finishCompile() ends; `ext: 'empty'` answers every name with an empty object.
+
+const KHR_COMPLETION = 0x91B1;
+
+// Every constant of the copies, in the order the fullest of them had.
+export const GL_ENUMS = Object.freeze({
+  VERTEX_SHADER: 0x8b31, FRAGMENT_SHADER: 0x8b30, COMPILE_STATUS: 0x8b81, LINK_STATUS: 0x8b82,
+  ACTIVE_UNIFORMS: 0x8b86, TEXTURE_2D: 0x0de1, TEXTURE_CUBE_MAP: 0x8513, TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515,
+  TEXTURE0: 0x84c0, TEXTURE_MIN_FILTER: 0x2801, TEXTURE_MAG_FILTER: 0x2800,
+  TEXTURE_WRAP_S: 0x2802, TEXTURE_WRAP_T: 0x2803, TEXTURE_WRAP_R: 0x8072,
+  LINEAR: 0x2601, NEAREST: 0x2600, CLAMP_TO_EDGE: 0x812f, REPEAT: 0x2901,
+  FRAMEBUFFER: 0x8d40, COLOR_ATTACHMENT0: 0x8ce0, FRAMEBUFFER_COMPLETE: 0x8cd5,
+  RGBA16F: 0x881a, RG16F: 0x822f, R16F: 0x822d, RGBA32F: 0x8814, RG32F: 0x8230, RGBA8: 0x8058,
+  RGBA: 0x1908, RG: 0x8227, RED: 0x1903, HALF_FLOAT: 0x140b, FLOAT: 0x1406, UNSIGNED_BYTE: 0x1401,
+  UNIFORM_BUFFER: 0x8a11, DYNAMIC_DRAW: 0x88e8, COLOR_BUFFER_BIT: 0x4000,
+  SCISSOR_TEST: 0x0c11, BLEND: 0x0be2, DEPTH_TEST: 0x0b71, CULL_FACE: 0x0b44,
+  TRIANGLES: 0x0004, INVALID_INDEX: 0xffffffff, POINTS: 0x0000, ZERO: 0, ONE: 1, ONE_MINUS_SRC_ALPHA: 0x0303,
+  CONSTANT_COLOR: 0x8001,
+});
+
+// The names of the uniforms a shader declares, as getActiveUniform lists them.
+export const uniformNamesOf = (src) => [...src.matchAll(/uniform\s+\w+\s+(\w+)(?:\[\d+\])?\s*;/g)].map((m) => m[1]);
+
+export function createMockGl({
+  shaders = [], ext = 'empty', parallel = false, completion = false, uniforms = null, without = [],
+} = {}) {
+  let nextId = 1;
+  let compileDone = !parallel;
+  const events = {
+    programsCompiled: 0,
+    drawArraysCalls: 0,
+    drawsByTag: new Map(),
+    uniformsByTag: new Map(),
+    deletedPrograms: 0,
+    deletedFbos: 0,
+    deletedTextures: 0,
+    deletedVaos: 0,
+    texSubImageCalls: 0,
+    uboBindings: 0,
+    lastDisplayUvUnit: -1,
+  };
+  const uniformNames = new Map();
+  const lastUniforms = new Map();
+  let curProg = null;
+  const tagShader = (src) => {
+    for (const table of shaders) for (const [k, v] of Object.entries(table)) if (v === src) return k;
+    return 'unknown';
+  };
+  // uniforms: 'program' keeps what each program was given and copies it under the tag at each draw.
+  const keep = (loc, val) => {
+    if (!loc || !loc.p) return;
+    let rec = lastUniforms.get(loc.p);
+    if (!rec) { rec = Object.create(null); lastUniforms.set(loc.p, rec); }
+    rec[loc.name] = val;
+  };
+  // uniforms: 'tag' writes uniform1i and uniform1f under the program's tag as they are set.
+  const byTag = (loc, val) => {
+    if (!loc || !loc.p || !loc.name) return;
+    const tag = loc.p.tag || 'unknown';
+    let rec = events.uniformsByTag.get(tag);
+    if (!rec) { rec = {}; events.uniformsByTag.set(tag, rec); }
+    rec[loc.name] = val;
+  };
+  const kept = uniforms === 'program';
+  const scalar = kept ? keep : uniforms === 'tag' ? byTag : () => {};
+  const vector = kept ? keep : () => {};
+  const gl = {
+    ...GL_ENUMS,
+    getExtension: ext === 'parallel'
+      ? (name) => (parallel && name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: KHR_COMPLETION } : null)
+      : () => ({}),
+    createProgram: () => ({ id: nextId++, uniforms: [], tag: '' }),
+    deleteProgram: () => { events.deletedPrograms++; },
+    createShader: (type) => ({ id: nextId++, type, src: '' }),
+    deleteShader: () => {},
+    shaderSource: (s, src) => { s.src = src; },
+    compileShader: (s) => { s.uniforms = uniformNamesOf(s.src); },
+    getShaderParameter: () => true,
+    getShaderInfoLog: () => '',
+    attachShader: (p, s) => {
+      if (s.uniforms) p.uniforms.push(...s.uniforms);
+      if (s.type === GL_ENUMS.FRAGMENT_SHADER) p.tag = tagShader(s.src);
+    },
+    linkProgram: (p) => {
+      events.programsCompiled++;
+      p.uniforms = [...new Set(p.uniforms)];
+      uniformNames.set(p, p.uniforms);
+    },
+    getProgramParameter: (p, pname) => {
+      if (completion && pname === KHR_COMPLETION) return compileDone;
+      if (pname === GL_ENUMS.LINK_STATUS) return true;
+      if (pname === GL_ENUMS.ACTIVE_UNIFORMS) return (uniformNames.get(p) || []).length;
+      return 0;
+    },
+    getProgramInfoLog: () => '',
+    getActiveUniform: (p, i) => ({ name: (uniformNames.get(p) || [])[i] }),
+    getUniformLocation: (p, name) => ({ p, name }),
+    getUniformBlockIndex: () => 0,
+    uniformBlockBinding: () => { events.uboBindings++; },
+    useProgram: (p) => { curProg = p; },
+    createVertexArray: () => ({ id: nextId++ }),
+    deleteVertexArray: () => { events.deletedVaos++; },
+    bindVertexArray: () => {},
+    createBuffer: () => ({ id: nextId++ }),
+    bindBuffer: () => {},
+    bufferData: () => {},
+    bufferSubData: () => {},
+    bindBufferBase: () => {},
+    createTexture: () => ({ id: nextId++ }),
+    deleteTexture: () => { events.deletedTextures++; },
+    bindTexture: () => {},
+    activeTexture: () => {},
+    texParameteri: () => {},
+    texImage2D: () => {},
+    texSubImage2D: () => { events.texSubImageCalls++; events.texSubImages = (events.texSubImages || 0) + 1; },
+    createFramebuffer: () => ({ id: nextId++ }),
+    deleteFramebuffer: () => { events.deletedFbos++; },
+    bindFramebuffer: () => {},
+    framebufferTexture2D: () => {},
+    checkFramebufferStatus: () => GL_ENUMS.FRAMEBUFFER_COMPLETE,
+    viewport: () => {},
+    clearColor: () => {},
+    clear: () => {},
+    enable: () => {},
+    disable: () => {},
+    blendFunc: () => {},
+    blendColor: () => {},
+    drawArrays: () => {
+      events.drawArraysCalls++;
+      const tag = curProg ? curProg.tag : 'unknown';
+      events.drawsByTag.set(tag, (events.drawsByTag.get(tag) || 0) + 1);
+      if (kept && curProg && lastUniforms.has(curProg)) events.uniformsByTag.set(tag, { ...lastUniforms.get(curProg) });
+    },
+    uniform1i: (l, x) => { if (l && l.name === 'uDisplayUv') events.lastDisplayUvUnit = x; scalar(l, x); },
+    uniform1iv: () => {},
+    uniform2i: (l, x, y) => vector(l, [x, y]),
+    uniform1f: (l, x) => scalar(l, x),
+    uniform1fv: (l, v) => vector(l, kept ? Array.from(v) : v),
+    uniform2f: (l, x, y) => vector(l, [x, y]),
+    uniform3f: (l, x, y, z) => vector(l, [x, y, z]),
+    uniform4f: (l, x, y, z, w) => vector(l, [x, y, z, w]),
+    uniform2fv: (l, v) => vector(l, kept ? Array.from(v) : v),
+    uniform3fv: (l, v) => vector(l, kept ? Array.from(v) : v),
+    uniform4fv: (l, v) => vector(l, kept ? Array.from(v) : v),
+    uniformMatrix3fv: () => {},
+  };
+  if (ext === null) delete gl.getExtension;
+  for (const name of without) {
+    if (!(name in gl)) throw new Error(`_gl-mock: no member ${name} to leave out`);
+    delete gl[name];
+  }
+  return { gl, events, finishCompile() { compileDone = true; } };
+}
+
+// The page's side: document.createElement('canvas') gives a canvas whose webgl2 context is gl, and the overlay that
+// createFluidGL takes; listeners holds what the engine listens for on its canvas (webglcontextlost, ...).
+export function mountCanvas(gl) {
+  const listeners = new Map();
+  const createdCanvas = {
+    className: '', width: 0, height: 0, style: {}, attrs: {},
+    setAttribute(k, v) { this.attrs[k] = v; },
+    getAttribute(k) { return this.attrs[k]; },
+    addEventListener(t, fn) { listeners.set(t, fn); },
+    getContext: (k) => (k === 'webgl2' ? gl : null),
+  };
+  const overlayCanvas = { parentElement: { insertBefore() {} } };
+  const prevDoc = globalThis.document;
+  globalThis.document = { createElement: () => createdCanvas };
+  return {
+    overlayCanvas, listeners,
+    restore() { if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc; },
+  };
+}
