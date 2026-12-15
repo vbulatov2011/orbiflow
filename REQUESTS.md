@@ -13161,6 +13161,14 @@ have returned. A return carries the build, episode and action when available. It
 in for his verdict. Checked the queue rules for waiting, unseen, reopened and revisited cases
 and mismatched devices, browsers, charts and Surface drawings. No device run or full suite.
 
+**Follow-up on deployment checks (Hub #210).** During one rollout the previous page watched the
+new update file for five and a half minutes. It produced 68 intercepted episodes and then failed
+the build check. The verifier now closes an old page before making a gesture and opens a fresh
+browser context with increasing waits. The page and update file share the wait budget. On the
+mini, a staged rollout closed the old visit with zero episodes and captured just the new visit
+and drag locally. Both host configurations were tested with simulated time. WebKit was unavailable
+for the guard check. No live rollout was delayed to test this.
+
 ## Mon 14 Dec 2026, 20:47, spoken — n-1214-204726, 442 Scrolls on the Pixel 10 (Hub #154)
 
 > Feedback for UrbuFlow: I just did the regular wallpaper group, 4x4 too, and I see some jerkiness in things. Okay,

@@ -13,6 +13,22 @@ export const HOSTS = [
 export const INGEST_PATH = '/api/ingest';
 export const APP = 'orbiflow';
 
+// A tab cannot change its own build. After a stale response the caller closes
+// it without driving it, then we make a fresh visit. The HTML and update file
+// share one wait budget. Never retry a failure on the build being checked.
+export async function visitPublishedBuild(visit, build, { sleep, now = Date.now, waitMs = 330000 }) {
+  const deadline = now() + waitMs;
+  let delay = 5000;
+  for (;;) {
+    const seen = await visit(deadline);
+    if (!build || !seen.state?.build || seen.state.build === build || seen.errors?.length) return seen;
+    const left = deadline - now();
+    if (left <= 0) return seen;
+    await sleep(Math.min(delay, left)); // one final look when the budget expires
+    delay = Math.min(45000, delay * 2);
+  }
+}
+
 /** Every episode in a posted body: the page posts one episode, or `{ episodes: [...] }`. */
 export function episodesIn(v, out = []) {
   if (Array.isArray(v)) { for (const x of v) episodesIn(x, out); return out; }
@@ -43,6 +59,7 @@ export function verdict(target, seen, { build = '', requireLoad = false, require
   const st = seen.state;
   if (!st) { say(false, `the page never came up at ${target.url}`); return lines; }
   if (build) say(st.build === build, `the page shows build ${build}` + (st.build === build ? '' : ` (it shows ${st.build || 'none'})`));
+  if (seen.skippedBuild && build && st.build !== build) return lines;
   const unasked = !/skiplog|endpoint/i.test(`${st.search || ''}${st.hash || ''}`);
   say(!!st.endpoint && unasked && st.webdriver === false,
     'the page started its telemetry by itself, with nothing asked in the address'

@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
-import { HOSTS, INGEST_PATH, episodesOfBody, verdict } from './lib/telemetry-hosts.mjs';
+import { HOSTS, INGEST_PATH, episodesOfBody, verdict, visitPublishedBuild } from './lib/telemetry-hosts.mjs';
 import { STAMP_FILE, readStamp, servedAt } from '../src/build-watch.js';
 
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
@@ -63,7 +63,7 @@ async function appFrame(page, ms) {
   return null;
 }
 
-async function visit(browser, target) {
+async function visit(browser, target, deadline) {
   const seen = { state: null, episodes: [], asked: false, errors: [] };
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 });
   await context.addInitScript(() => {
@@ -85,6 +85,10 @@ async function visit(browser, target) {
       origin: location.origin, webdriver: navigator.webdriver, build: String(window.__ORBIFLOW_BUILD__ || ''),
       endpoint: window.orbiflow.skipLog.getEndpoint(), search: location.search, hash: location.hash,
     }));
+    if (build && seen.state.build !== build) {
+      seen.skippedBuild = true;
+      return seen; // finally closes this context before the next attempt
+    }
     await sleep(4000);                                   // a visit's own episode ends two seconds after the first view
     const box = frame === page.mainFrame() ? { x: 0, y: 0, width: 1280, height: 860 } : await (await frame.frameElement()).boundingBox();
     const cx = box.x + box.width * 0.5, cy = box.y + box.height * 0.55;
@@ -107,7 +111,11 @@ async function visit(browser, target) {
       const text = await frame.evaluate(async (u) => { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.text() : ''; } catch { return ''; } }, new URL(STAMP_FILE, servedAt(frame.url())).href);
       return readStamp(text)?.build || '';
     };
-    for (const until = Date.now() + 330000; (seen.beside = await beside()) !== seen.state.build && Date.now() < until;) await sleep(15000);
+    while ((seen.beside = await beside()) !== seen.state.build) {
+      const left = deadline - Date.now();
+      if (left <= 0) break;
+      await sleep(Math.min(15000, left));
+    }
   } catch (e) {
     seen.errors.push(String((e && e.message) || e).slice(0, 300));
   } finally {
@@ -136,11 +144,11 @@ const browser = await chromium.launch({
 });
 let bad = 0;
 for (const t of targets) {
-  const seen = await visit(browser, t);
+  const seen = await visitPublishedBuild(deadline => visit(browser, t, deadline), build, { sleep });
   console.log(`${t.host}  ${t.url}`);
   for (const l of verdict(t, seen, { build, requireLoad: opt.requireLoad, requirePan: opt.requirePan })) { if (!l.ok) bad += 1; console.log(`  ${l.ok ? 'ok  ' : 'FAIL'} ${l.what}`); }
   for (const e of seen.errors) console.log(`  note: ${e}`);
-  if (opt.read) {
+  if (opt.read && !seen.skippedBuild) {
     try { console.log(`  held by the collector${build ? ` for build ${build}` : ''}: ${await held(t)}`); } catch (e) { console.log(`  the collector could not be asked: ${e.message}`); }
   }
 }

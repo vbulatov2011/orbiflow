@@ -3,7 +3,7 @@
 // verdict on what one live address posted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HOSTS, APP, episodesIn, episodesOfBody, verdict } from '../tools/lib/telemetry-hosts.mjs';
+import { HOSTS, APP, episodesIn, episodesOfBody, verdict, visitPublishedBuild } from '../tools/lib/telemetry-hosts.mjs';
 
 const GH = HOSTS.find((t) => t.host === 'github-pages'), SS = HOSTS.find((t) => t.host === 'spacesheep');
 const ep = (t, over = {}) => ({ app: APP, host: t.host, origin: t.origin, buildId: '161e072', reason: 'visit', primaryAction: 'ambient', ...over });
@@ -12,6 +12,47 @@ const good = (t) => ({
   episodes: [ep(t), ep(t, { reason: 'burst', primaryAction: 'drag' })], asked: false, beside: '161e072',
 });
 const fails = (lines) => lines.filter((l) => !l.ok).map((l) => l.what);
+
+const oldPage = () => ({ state: { build: 'c9ab11c' }, skippedBuild: true, errors: [], episodes: [] });
+function fakeClock(waitMs) {
+  let t = 0;
+  return { now: () => t, sleep: async ms => { t += ms; }, waitMs };
+}
+test('each host reopens stale HTML and judges only the new visit with the same update deadline', async () => {
+  for (const t of HOSTS) {
+    const clock = fakeClock(330000), deadlines = [];
+    const fresh = good(t);
+    const result = await visitPublishedBuild(async deadline => {
+      deadlines.push(deadline);
+      return deadlines.length <= 2 ? oldPage() : fresh;
+    }, '161e072', clock);
+    assert.deepEqual(deadlines, [330000, 330000, 330000]);
+    assert.equal(clock.now(), 15000);
+    assert.equal(result, fresh);
+    assert.deepEqual(fails(verdict(t, result, { build: '161e072' })), []);
+    assert.ok(fails(verdict(t, { ...result, beside: 'c9ab11c' }, { build: '161e072' })).length);
+  }
+});
+
+test('stale HTML at the deadline fails on its build without blaming untested telemetry', async () => {
+  const clock = fakeClock(16000), visits = [];
+  const seen = await visitPublishedBuild(async () => { visits.push(clock.now()); return oldPage(); }, '161e072', clock);
+  assert.deepEqual(visits, [0, 5000, 15000, 16000]);
+  assert.deepEqual(fails(verdict(GH, seen, { build: '161e072' })), ['the page shows build 161e072 (it shows c9ab11c)']);
+});
+
+test('any build, a missing stamp, a page error or a real telemetry failure gets just one visit', async () => {
+  for (const [build, seen] of [
+    ['', good(GH)], ['161e072', { state: null }], ['161e072', { state: { build: '' } }],
+    ['161e072', { ...oldPage(), errors: ['bad load'] }], ['161e072', { ...good(SS), episodes: [] }],
+  ]) {
+    let calls = 0;
+    const result = await visitPublishedBuild(async () => { calls++; return seen; }, build, fakeClock(330000));
+    assert.equal(calls, 1);
+    assert.equal(result, seen);
+    if (build) assert.ok(fails(verdict(GH, result, { build })).length);
+  }
+});
 
 test('a measured drag can report zero error, while a visit, wheel or excluded step cannot stand in for it', () => {
   for (const t of HOSTS) {
