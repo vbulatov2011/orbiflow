@@ -158,6 +158,13 @@ test('retain only browser input types attached to moving drags', () => {
   assert.deepEqual(slim(s, config).dragInputs, s.dragInputs);
   assert.equal('dragInputs' in slim({ trace: [] }, config), false);
   const partial = { op: 'pointer-motion', kind: 'drag', ptr: 'touch', events: 2 };
+  const measured = slim({ trace: [{ ...partial, target: 'pattern', actualMs: 0 },
+    { ...partial, target: 'pattern', ptr: 'mouse', actualMs: 19 }, { op: 'drag', ptr: 'mouse', actualMs: 12 },
+    { ...partial, target: 'surface', ptr: 'pen', actualMs: 45 },
+    { ...partial, target: 'pattern', events: 0, actualMs: 55 }, { op: 'drag', ptr: 'mouse', actualMs: 20, cancelled: true }] }, config);
+  assert.deepEqual(measured.dragSubmitMs, { mouse: 19, touch: 0 });
+  assert.deepEqual(slim(measured, config).dragSubmitMs, measured.dragSubmitMs);
+  assert.equal(slim({ dragInputs: ['mouse'], dragSubmitMs: { pen: 3, mouse: -1 } }, config).dragSubmitMs, undefined);
   assert.deepEqual(slim({ trace: [partial] }, config).dragInputs, ['touch']);
   assert.equal(slim({ trace: [{ ...partial, events: 0, actualMs: 55 }] }, config).dragInputs, undefined);
   assert.equal(slim({ trace: [{ ...partial, kind: 'paint' }] }, config).dragInputs, undefined);

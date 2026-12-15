@@ -329,11 +329,13 @@ test('trendDirection: up is worse, a small move is steady, no rate is none', () 
 
 test('a return shows the model and pressure of the gesture chosen for comparison', () => {
   const r = { ...sample.recheck.find(r => r.status === 're-seen'), devKey: 'ipad', devModel: 'M1', reSeenLoad: 'lower',
-    followUp: { episodeId: 84, load: 'pressure' } };
+    followUp: { episodeId: 84, load: 'pressure' }, measurement: {
+      label: 'mouse drag timing', episodeId: 85, build: '123abcd', load: 'lower', detail: 'first changed picture 25 ms' } };
   const html = renderPage({ summary: { ...sample, recheck: [r] }, history: sampleHistory, config });
   const body = sectionOf(html, 'recheck');
   assert.match(body, /M1 iPad Pro/);
   assert.match(body, /Episode 84 had high CPU pressure. Repeat at lower pressure/);
+  assert.match(body, /mouse drag timing in episode 85 on 123abcd .*nominal or fair CPU pressure.*first changed picture 25 ms.*Visual result unverified/);
 });
 
 test('waiting for your look: chips with the counts; each fix with his note\'s time and words, device, view, fix commit and a link to the view', () => {
@@ -357,7 +359,7 @@ test('waiting for your look: chips with the counts; each fix with his note\'s ti
     assert.ok(li.includes(`<code>${r.fixCommit}</code>`), `${r.noteId}: the fix`);
     assert.ok(li.includes(`href="${esc(r.link)}"`), `${r.noteId}: opens the view`);
   }
-  has(text(itemOf(sample.recheck[0])), ['waiting Mon 7 Dec 17:19 M5 · 2223 · chain', 'fix e19a7c33 “Unfold starts from the tile as drawn”, Tue 8 Dec 09:45',
+  has(text(itemOf(sample.recheck[0])), ['waiting Mon 7 Dec 17:19 M5 · 2223 · chain', 'first linked change e19a7c33 “Unfold starts from the tile as drawn”, Tue 8 Dec 09:45',
     'live since 11:10 (first on the M5 laptop)', 'open this view (on the M5, to re-check it there)'], 'a waiting item');
   has(text(itemOf(sample.recheck[2])), ['iPad · 3∗3 · jets', 'no attended episode in 3∗3 · jets on the M4 iPad Pro'], 'the star as he writes it');
   has(text(itemOf(sample.recheck[5])), ['reopened Tue 8 Dec 10:15 iPad · 238 · pebbles', 'his note of 14:05 on the M4 iPad Pro complains about 238 · pebbles again'], 'reopened');
@@ -441,7 +443,7 @@ test('scene alerts and nearby dye stay with their own episode in the daily page 
   const { motion } = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-picture.json'), 'utf8'));
   const ts = Date.parse('2026-12-10T20:00:00Z');
   const row = { ts, app: 'orbiflow', host: 'github-pages', deviceLabel: 'macOS 26 · Chrome 158 · M5 Max',
-    buildId: 'test123', sessionId: 'tab', sig: '3333', print: 'jets', chart: 'disc', frames: motion.frames, skips: 0 };
+    buildId: 'test123', sessionId: 'tab', sig: '3333', print: 'jets', chart: 'disc', zoom: 1, frames: motion.frames, skips: 0 };
   const input = [{ id: 'n-test', ts, text: 'Feedback for Orbiflow. The Jets move too slowly. Scrolling is fast.' }];
   for (const flag of ['sampled-scene-repeat', 'sampled-scene-pulse']) {
     const episodes = [

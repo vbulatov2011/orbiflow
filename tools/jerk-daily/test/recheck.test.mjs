@@ -215,6 +215,10 @@ test('linkFixes: by id, by his words on the date, earliest commit first', () => 
 
 // ------------------------------------------------------------------------------------------------ views, attended
 test('viewParts, noteEpisode and isAttended', () => {
+  for (const chart of ['disc', 'uhp', 'klein', 'globe', 'stereo', 'peirce', 'projdisc', 'lambert',
+    'plane', 'proj', 'riemann', 'ring', 'logpolar']) {
+    assert.equal(viewParts('× · jets · ' + chart).chart, chart);
+  }
   assert.deepEqual(viewParts('3333 · jets · disc'), { sig: '3333', print: 'jets', chart: 'disc' });
   assert.deepEqual(viewParts('22∞ · draw · ring'), { sig: '22∞', print: 'draw', chart: 'ring' });
   assert.deepEqual(viewParts('∗632 · kagome'), { sig: '∗632', print: 'kagome', chart: null });
@@ -513,6 +517,14 @@ test('recheckQueue: a return to 642 on iPad Chrome needs the reported mouse drag
   const r = await check(later, mouse);
   assert.equal(r.reSeenEpisodeId, 21);
   assert.equal(r.followUp.episodeId, 22);
+  const compare = async (devModel, next = {}) => {
+    const rows = [original, { ...mouse, dragSubmitMs: { mouse: 28 } }].map(e => ({ ...e, devModel, chart: 'disc' }));
+    Object.assign(rows[1], next);
+    return (await run({ notes: [{ ...note, symptoms: ['slow'] }], episodes: rows })).items[0];
+  };
+  assert.equal((await compare('M4')).measurement.episodeId, 22);
+  assert.equal((await compare('M4', { devModel: 'M1' })).status, 'waiting');
+  assert.equal((await compare(null)).measurement.episodeId, null);
 });
 
 test('recheckQueue: preserve a recorded turn and a known drag input without guessing on old recordings', async () => {
@@ -530,6 +542,75 @@ test('recheckQueue: preserve a recorded turn and a known drag input without gues
   assert.equal((await check('rotate', {}, {})).episodeId, 30);
   assert.equal((await check('drag', { dragInputs: ['pen'] }, { dragInputs: ['touch'] })).episodeId, null);
   assert.equal((await check('drag', {}, {})).episodeId, 30);
+});
+
+test('recheckQueue: first visit, gesture and usable meter readings are three distinct observations', async () => {
+  const w = world();
+  const dye = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-motion.json'), 'utf8'));
+  const cases = [
+    ['Play jump', 'visual', ['jumps'], 'play', { act: 'play' }, { playHold: { durationMs: 115, heldFrames: 7 } }, /115 ms/],
+    ['Play bar', 'jerk', ['skips', 'missed-by-meter'], 'play', { act: 'play', skips: 0 },
+      { skipMeter: { mode: 'on', account: 3, pendingMs: 120, writes: 0 } }, /pending 120 ms/],
+    ['counter', 'jerk', ['skips', 'missed-by-meter'], null, { skipMeter: { mode: 'off', account: 2 } },
+      { skipMeter: { mode: 'on', account: 2, canvas: 0, writes: 0 } }, /canvas 0/],
+    ['fixed dye', 'jerk', ['simulation-speed'], 'scroll', { act: 'wheel', zoom: 1, chart: 'projdisc', jetsLook: 'glow',
+      jetMotion: { ...dye, pairs: 0, travelPx: 0, observedMs: 0, patches: 0 } },
+      { act: 'ambient', jetMotion: dye }, /12\.5 CSS px\/s/],
+    ['mouse', 'jerk', ['slow'], 'pointer', { dragInputs: ['mouse'], dragSubmitMs: { touch: 3 } },
+      { dragSubmitMs: { mouse: 17 } }, /17 ms/],
+    ['holds', 'jerk', ['jerk'], null, { presentation: { pending: 1, pairs: 0 } },
+      { presentation: { pairs: 2, held: 1, lost: 0 } }, /1 held/],
+    ['Scrolls', 'visual', ['figure-loss'], 'scroll', { act: 'wheel', print: 'scrolls', copyChecks: 3, unalignedChecks: 3 },
+      { figureChecks: 4, layoutChecks: 1 }, /4 figure checks/],
+    ['the bottom is cut off in the half-plane', 'visual', ['clipped'], null, { surfaceViewportFits: 3 },
+      { patternViewportFits: 2 }, /successful CSS fit checks at sampled instants · 2/],
+    ['alias', 'visual', ['surface-alias'], 'rotate', { act: 'turn', mode: 'surface', surfaceView: 'figure',
+      surfaceAliasQueued: 3, surfaceAliasChecks: 0, surfaceAliasRisks: 0 },
+      { surfaceAliasChecks: 2, surfaceAliasRisks: 1 }, /2\/3 crops read/],
+  ];
+  for (const [text, category, symptoms, act, base, measured, detail] of cases) {
+    const n = { ...w.notes.A, episodeId: 'epA', category, symptoms, hints: { act }, text };
+    const original = { ...w.episodes.find(e => e.id === 'epA'), browser: 'Chrome', chart: 'disc', attended: true, ...base };
+    const load = cpuPeak => ({ v: 1, cpuStatus: 'observed', cpuPeak });
+    const row = (id, fields) => ({ ...original, id, ts: T(THU, 12, id), build: short('f1'), loadContext: load('nominal'), ...fields });
+    const first = row(1, {});
+    const check = async (...extras) => (await run({ notes: [n], episodes: [original, first, ...extras] })).items[0];
+    const wrong = [{ hidden: true }, { focused: false }, { frames: 0 }, { attended: false }, { browser: 'Safari' },
+      { devKey: 'ipad' }, { chart: 'lambert' }, { surfaceMixed: true }, { build: original.build }, { producer: 'lab' }];
+    if (act && text !== 'fixed dye') wrong.push({ act: 'idle' });
+    if (text === 'fixed dye') wrong.push({ zoom: 2 }, { jetsZoomChanged: true }, { jetsLook: 'fill' }, { url: 'visc=1' });
+    const missing = await check(...wrong.map((f, i) => row(i + 2, { ...measured, ...f })));
+    assert.equal(missing.measurement?.episodeId, null, text);
+    const high = row(20, { ...measured, loadContext: load('critical') });
+    assert.equal((await check(high)).measurement?.load, 'pressure', text);
+    const result = await check(high, row(21, measured));
+    assert.equal(result.reSeenEpisodeId, 1, text);
+    if (act) assert.equal(result.followUp.episodeId, 1, text);
+    assert.equal(result.measurement.episodeId, 21, text);
+    assert.equal(result.measurement.load, 'lower', text);
+    assert.match(result.measurement.detail, detail, text);
+    const signals = {
+      alias: { surfaceAliasChecks: 2, surfaceAliasRisks: 0 },
+      holds: { presentation: { pairs: 3, held: 0, lost: 0 } },
+      'Play jump': { playBoundary: { before: 1, atMs: 10 }, skips: 1 },
+    };
+    if (signals[text]) {
+      const compared = await check(high, row(21, signals[text]));
+      assert.equal(compared.measurement.episodeId, 20);
+      assert.equal(compared.measurement.comparison.episodeId, 21);
+      assert.equal(compared.measurement.load, 'pressure');
+    }
+    if (text === 'Scrolls') {
+      const pop = await check(row(21, measured), row(22, { popKinds: { 'scrolls-copies': 3 } }));
+      assert.match(pop.measurement.detail, /scrolls-copies ×3/);
+      assert.equal(pop.measurement.episodeId, 22);
+    }
+    if (symptoms.includes('clipped')) {
+      const clip = pane => row(22, { anom: ['viewport-clip'], viewportClips: [{ pane, edge: 'bottom', bottomPx: 7 }] });
+      assert.equal((await check(clip('surface'))).measurement.episodeId, null);
+      assert.equal((await check(row(21, measured), clip('pattern'))).measurement.episodeId, 22);
+    }
+  }
 });
 
 test('recheckQueue: keep a high-pressure visit visible and prefer measured lower pressure for the gesture', async () => {

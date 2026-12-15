@@ -380,10 +380,20 @@ can therefore be at most `partly` caught.
   - `seeable` is false for a live fix still waiting whose view no episode of the window names, on any device: only his
     look can close it. `stats.unseeable` counts them; the headline's count leaves them out.
   - `liveTs` is the first episode, on any device, whose build holds the fix; null means not live yet.
-  - When an attended return has an episode id, `reSeenEpisodeId` and `reSeenAction` identify the
-    visit on the build in `reSeenBuild`. When a complaint names a gesture, `followUp` separately
-    names the action, the first matching attended episode and its build. A null id means the
-    return lacks matching action evidence. The original complaint still requires verification.
+  - `reSeenEpisodeId`, `reSeenAction` and `reSeenBuild` describe the first attended return.
+    It can predate the browser meter when the earliest citation changed the report. For a named
+    gesture, `followUp` separately identifies a visible matching action with drawn frames.
+    Prefer the first such visit at nominal or fair CPU pressure, otherwise the first match.
+  - `measurement` describes a return with the relevant reading. It requires a known print, chart,
+    browser and, for iPads, model. A null episode id leaves the reading unresolved. Other report
+    types omit the field. A hidden flush, a queued sample alone or a different gesture cannot
+    provide this reading. For slow fluid, compare a stationary camera at the same recorded zoom,
+    look and viscosity parameter even when the original gesture was a scroll.
+  - Signals such as a clipping alert or held picture take priority over other samples. When
+    a signal has high or unknown pressure, a lower-pressure sample without that signal can appear
+    in `measurement.comparison`. Each carries its own episode, build, pressure and detail. Neither
+    changes `caught`, the original replay or the user's verdict. `dragSubmitMs` keeps the longest
+    measured input-to-first-changed-frame submission by input type, without coordinates or IDs.
   - `link` drops `device=` and `skiplog=`.
   - Non-enumerable `stats` gives the counts, `unplaceable` and `not-live`.
 

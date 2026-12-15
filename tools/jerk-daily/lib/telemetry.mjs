@@ -648,20 +648,34 @@ function visualCoverage(raw, out) {
 // require displacement or a measured camera response before counting it.
 function dragInputs(r) {
   const inputs = new Set();
+  // From input to submission of the first changed image. Keep the
+  // longest measured response per input kind, never coordinates or IDs.
+  const dragSubmitMs = {};
   const add = p => { if (p === 'mouse' || p === 'pen' || p === 'touch') inputs.add(p); };
+  const submit = (p, ms) => {
+    if (inputs.has(p) && Number.isFinite(ms) && ms >= 0 && ms <= 600000)
+      dragSubmitMs[p] = Math.max(dragSubmitMs[p] ?? 0, ms);
+  };
   if (Array.isArray(r.trace)) {
     for (const step of r.trace) {
       if (step?.op === 'pointer-motion' && step.kind === 'drag' && Number.isInteger(step.events) && step.events > 0) {
         add(step.ptr);
+        if (step.target === 'pattern') submit(step.ptr, step.actualMs);
         continue;
       }
       if (step?.op !== 'drag' || step.cancelled) continue;
       if ((Number.isFinite(step.actualMs) && step.actualMs >= 0) ||
           ([step.x0, step.y0, step.x1, step.y1].every(Number.isFinite) &&
-            (step.x0 !== step.x1 || step.y0 !== step.y1))) add(step.ptr);
+            (step.x0 !== step.x1 || step.y0 !== step.y1))) {
+        add(step.ptr);
+        if (!step.target || step.target === 'pattern') submit(step.ptr, step.actualMs);
+      }
     }
-  } else if (Array.isArray(r.dragInputs)) r.dragInputs.forEach(add);
-  return inputs.size ? { dragInputs: [...inputs] } : {};
+  } else if (Array.isArray(r.dragInputs)) {
+    r.dragInputs.forEach(add);
+    for (const p of inputs) submit(p, r.dragSubmitMs?.[p]);
+  }
+  return inputs.size ? { dragInputs: [...inputs], ...(Object.keys(dragSubmitMs).length && { dragSubmitMs }) } : {};
 }
 
 /**

@@ -14,7 +14,7 @@ import { pagesOf, primaryPage } from './pages.mjs';
 import {
   fmtRate, fmtInt, fmtPct, fmtHours, shortDate, longDate, displayView, pageAddress, noteState, noteClock, unseen,
   labTotals, labCost, labDevKey, labMode, settings, rate, targetWords, fmtMs, lagOf, lagWords, leftRunningWords, BASIS_WORDS, withUse,
-  recheckCounts, recheckNotLive, recheckUnseeable, whenText, isDetectorNote, costChange, costChanges, tabletLabel, returnPressure,
+  recheckCounts, recheckNotLive, recheckUnseeable, whenText, isDetectorNote, costChange, costChanges, tabletLabel, returnPressure, returnReading,
   isRequest, labNeeds, ghostBand, ghostTargetOf, requestFor, requestUrl, sameSkipRule,
 } from './score.mjs';
 import { withPace, rateOf, FAST } from './lab/cells.mjs';
@@ -453,7 +453,7 @@ function recheckItem(r, summary, config) {
   const view = r.view ? displayView(r.view) : [r.sig, r.print].filter(Boolean).map(displayView).join(' · ') || 'view unknown';
   const fixAt = whenText(r.fixTs, config);
   const fix = r.fixCommit
-    ? `fix <code>${esc(r.fixCommit)}</code>${r.fixSubject ? ` “${esc(r.fixSubject)}”` : ''}${fixAt ? `, ${esc(fixAt)}` : ''}`
+    ? `first linked change <code>${esc(r.fixCommit)}</code>${r.fixSubject ? ` “${esc(r.fixSubject)}”` : ''}${fixAt ? `, ${esc(fixAt)}` : ''}`
     : 'fix not named';
   const live = whenText(r.liveTs, config);
   const seenAt = whenText(r.reSeenTs, config);
@@ -469,6 +469,7 @@ function recheckItem(r, summary, config) {
 <div class="note-head"><span class="chip st-${st.v}">${icon(st.v, 14)}${esc(st.word)}</span><span class="time">${esc(whenText(r.notePt ?? r.noteTs, config) ?? '–')}</span><span class="meta">${esc(dev)} · ${esc(view)}</span></div>
 <blockquote>${esc(r.text)}</blockquote>
 <div class="meta">${fix}${status ? ` · ${esc(status)}` : ''}${pressure ? ' ' + esc(pressure) : ''}</div>
+${r.measurement ? `<p class="return-reading">${esc(returnReading(r))}</p>` : ''}
 ${addr ? `<div class="meta"><a href="${esc(addr)}" target="_blank" rel="noopener">open this view${r.devKey && r.devKey !== 'other' ? ` (on the ${esc(dev)}, to re-check it there)` : ''}</a></div>` : ''}
 </li>`;
 }
@@ -1238,6 +1239,7 @@ blockquote{margin:6px 0;font-size:15px}
 blockquote::before{content:"“"}blockquote::after{content:"”"}
 .meta{font-size:12.5px}
 .note-why{font-size:13px;margin:6px 0 0}
+.return-reading{font-size:14px;line-height:1.5;margin:8px 0;padding:8px 0 0;border-top:1px solid var(--border)}
 .scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
 table{border-collapse:collapse;font-size:13px;width:100%}
 th,td{border:1px solid var(--grid);padding:5px 6px;text-align:center;font-variant-numeric:tabular-nums}

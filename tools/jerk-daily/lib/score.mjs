@@ -1360,6 +1360,17 @@ export function returnPressure(r) {
   return first + 'CPU pressure was unknown for ' + (f?.episodeId != null ? 'episode ' + f.episodeId : 'the return visit') + '.';
 }
 
+export function returnReading(r) {
+  const m = r.measurement;
+  if (!m) return '';
+  if (m.episodeId == null) return `No matching return measurement for ${m.label} yet.`;
+  const pressure = m.load === 'lower' ? 'nominal or fair CPU pressure' :
+    m.load === 'pressure' ? 'high CPU pressure' : 'CPU pressure unknown';
+  const c = m.comparison;
+  const other = c ? ` Compare episode ${c.episodeId} on ${c.build} (nominal or fair CPU pressure) · ${c.detail}.` : '';
+  return `Return measurement for ${m.label} in episode ${m.episodeId} on ${m.build} (${pressure}) · ${m.detail}.${other} Visual result unverified.`;
+}
+
 // The original meter verdict belongs to the original episode. A commit
 // citing that exact note and an attended return are separate evidence.
 // Recheck tracks the first linked commit, not necessarily the latest one.
@@ -1371,14 +1382,16 @@ function linkedChange(n, summary) {
   const lead = `First change linked to ${n.id} on main · ${r.fixCommit}. `;
   if (r.status === 'reopened') {
     const later = r.reopenedBy?.noteId ? ' in ' + r.reopenedBy.noteId : '';
-    return lead + `A similar complaint followed${later}. Compare both recordings.`;
+    return (lead + `A similar complaint followed${later}. Compare both recordings. ` + returnReading(r)).trim();
   }
   if (r.status === 're-seen') {
     const episode = r.reSeenEpisodeId == null ? 'a later visit' : `episode ${r.reSeenEpisodeId}`;
     const build = r.reSeenBuild ? ' on ' + r.reSeenBuild : '';
     const action = r.reSeenAction ? ' (' + r.reSeenAction + ')' : '';
     const pressure = returnPressure(r);
-    const visit = lead + `Same device and view in ${episode}${build}${action}. ` + (pressure ? pressure + ' ' : '');
+    const measurement = returnReading(r);
+    const visit = lead + `Same device and view in ${episode}${build}${action}. ` +
+      (pressure ? pressure + ' ' : '') + (measurement ? measurement + ' ' : '');
     if (!r.followUp) return visit + 'Verify the gesture and detector before closing.';
     const f = r.followUp;
     return visit + (f.episodeId == null ? `No matching ${f.action} action recorded yet.` :
@@ -1486,9 +1499,11 @@ function earlierFor(it, summary) {
   const want = sigPrintOf(it.view);
   const chart = it.view.split(' · ')[2];
   const source = noteById(summary, it.noteIds[0]) ?? it;
+  const first = Math.min(...it.noteIds.map(id => noteById(summary, id)?.ts).filter(Number.isFinite));
   const browser = source.browser;
   return summary.recheck.filter((r) => {
     if (!r || r.devKey !== it.devKey || it.noteIds.includes(r.noteId) || (r.category && !PROBLEM.has(r.category))) return false;
+    if (Number.isFinite(first) && (!Number.isFinite(r.noteTs) || r.noteTs >= first)) return false;
     if (!sameSurface(source, r) || tabletModel(source) !== tabletModel(r)) return false;
     const priorChart = r.chart || r.view?.split(' · ')[2];
     if ((chart && priorChart && chart !== priorChart) || (browser && r.browser && browser !== r.browser)) return false;
@@ -1503,8 +1518,10 @@ export const RECHECK_WORDS = Object.freeze({
 });
 function earlierLine(r, config) {
   const live = whenText(r.liveTs, config);
-  const fix = r.fixCommit ? ` Its fix ${r.fixCommit}${live ? ` has been live since ${live}` : ''}` : '';
-  return `An earlier note about this view, ${whenText(r.noteTs, config) ?? 'on an earlier day'}: "${r.text ?? ''}" (note ${r.noteId}).${fix}${fix ? `; ${RECHECK_WORDS[r.status] ?? r.status ?? ''}.` : ''}`;
+  const fix = !r.fixCommit ? '' : live
+    ? ` First linked change ${r.fixCommit} has been live since ${live}. Status · ${RECHECK_WORDS[r.status] ?? r.status}.`
+    : ` No recording shows a build containing ${r.fixCommit} yet.`;
+  return `An earlier note about this view, ${whenText(r.noteTs, config) ?? 'on an earlier day'}: "${r.text ?? ''}" (note ${r.noteId}).${fix}`;
 }
 
 // The device class decides how to reproduce it away from his hands.
@@ -1709,7 +1726,7 @@ function promptFor(it, rank, summary, config) {
     }
   }
   for (const r of earlier) {
-    L.push(`- His earlier note of ${whenText(r.noteTs, config) ?? 'an earlier day'} about this view: "${r.text ?? ''}" (note ${r.noteId}${r.fixCommit ? `; its fix ${r.fixCommit} is live, and ${RECHECK_WORDS[r.status] ?? r.status}` : ''}). His view: ${pageAddress(config, r.link) ?? addr ?? 'none recorded'}`);
+    L.push(`- ${earlierLine(r, config)} Open ${pageAddress(config, r.link) ?? addr ?? 'the original view if known'}`);
   }
   if (!notes.length && !earlier.length) L.push(`- No note of his names this view: the complaint is this entry of "${TITLE}" (${when}, fix ${rank}), from the telemetry of his use.`);
   L.push('', 'Where');

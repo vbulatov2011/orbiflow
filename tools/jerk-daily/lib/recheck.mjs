@@ -17,7 +17,8 @@
 import { pacific } from './day.mjs';
 import { ancestry, buildIdOf, dirtyBuild, fetchMain, git, MAIN_REF, repoDirOf, repoOf, resolveIds } from './builds.mjs';
 import { loadGroup } from './load-context.mjs';
-import { classify, deviceHintsOf, matchesAction, matchesNamedView, NOTE_NAME_WORDS, recordedTurn } from './notes.mjs';
+import { classify, deviceHintsOf, matchesAction, matchesNamedView, NOTE_NAME_WORDS, recordedTurn, visibleReading } from './notes.mjs';
+import { returnMeasurement } from './return-reading.mjs';
 import { appCounted, primaryPage } from './pages.mjs';
 import { annotateAttended, browserOf, deviceModelOf, hasHand, isUserEpisode, watched } from './telemetry.mjs';
 import { sameSurface, surfaceOf } from './surface-view.mjs';
@@ -500,7 +501,7 @@ export function linkFixes({ notes, commits, config }) {
 const sigKey = (s) => String(s ?? '').replace(/∗/g, '*').trim().toLowerCase();
 const printKey = (s) => String(s ?? '').trim().toLowerCase();
 const PRINT_WORDS = new Set(['jets', 'chain', 'scrolls', 'geodesics', 'clocks', 'waves', 'pebbles', 'drops', 'kagome', 'weave', 'pinwheels', 'commas', 'rings', 'draw', 'fluid']);
-const CHART_WORDS = new Set(['disc', 'plane', 'uhp', 'globe', 'klein', 'stereo', 'peirce', 'riemann', 'ring', 'logpolar', 'proj', '3d', 'surface', 'strip', 'band', 'tube']);
+const CHART_WORDS = new Set(['disc', 'plane', 'uhp', 'globe', 'klein', 'stereo', 'peirce', 'riemann', 'ring', 'logpolar', 'proj', 'projdisc', 'lambert', '3d', 'surface', 'strip', 'band', 'tube']);
 
 /** {sig, print, chart} from a view string "<sig> · <print> · <chart>" whose missing parts were left out. */
 export function viewParts(view, prints = PRINT_WORDS) {
@@ -635,6 +636,7 @@ function gestureOf(n, original) {
   const input = action === 'drag' && (mouse ? 'mouse'
     : original?.dragInputs?.length === 1 ? original.dragInputs[0] : null);
   return {
+    input,
     action: input ? input + ' drag' : action,
     matches: e => matchesAction(e, c, primary) && (!input || e.dragInputs?.includes(input)),
   };
@@ -642,11 +644,10 @@ function gestureOf(n, original) {
 
 // The first visit stays in the record. For checking the gesture prefer
 // an observed lower-pressure sample. Unknown load never counts as lower.
-function gestureFollowUp(n, original, visits, returned) {
-  const { action, matches } = gestureOf(n, original);
+function gestureFollowUp({ action, matches }, visits) {
   let match;
   for (const e of visits) {
-    if (e.id == null || e.frames === 0 || !matches(e) || !returned(e)) continue;
+    if (e.id == null || !(e.frames > 0) || !visibleReading(e) || !matches(e)) continue;
     match ??= e;
     if (loadGroup(e.loadContext) === 'lower') { match = e; break; }
   }
@@ -784,12 +785,19 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     // re-seen: the note's device, attended, the note's view, a build holding the fix
     const returned = e => e.ts > n.ts && isAttended(e) && sameView(e, v) && holds(e.build, fix.sha);
     const visits = epsByDev.get(dev) ?? [];
-    const seen = visits.find(returned) ?? null;
+    const problem = ['visual', 'jerk'].includes(n.category);
+    const returns = problem ? visits.filter(returned) : [visits.find(returned)];
+    const seen = returns[0] ?? null;
     // Reopening an idle tab counts as a return. It cannot test a scroll.
     // A later action can be evidence even if the first visit was idle.
-    let followUp;
-    if (seen && n.hints?.act && ['visual', 'jerk'].includes(n.category)) {
-      followUp = gestureFollowUp(n, original, visits, returned);
+    let followUp, measurement;
+    if (seen && problem) {
+      const gesture = n.hints?.act ? gestureOf(n, original) : null;
+      if (gesture) followUp = gestureFollowUp(gesture, returns);
+      // Legacy visits may identify a view only loosely. The history still
+      // shows them but a comparison needs the browser, chart and model.
+      const identified = v.browser && v.chart && v.print && !v.surfaceMixed && (dev !== 'ipad' || v.devModel);
+      measurement = returnMeasurement(n, original, identified ? returns : [], gesture);
     }
     // reopened: a later complaint on the same device and view, about the same thing, once the fix had reached him
     const topic = topicWords(n.text);
@@ -833,6 +841,7 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
       ...(seen?.id != null && { reSeenEpisodeId: seen.id, reSeenAction: seen.act || null }),
       ...(seen?.loadContext && { reSeenLoad: loadGroup(seen.loadContext) }),
       ...(followUp && { followUp }),
+      ...(measurement && { measurement }),
       reopenedBy: reopener ? { noteId: reopener.id, ts: reopener.ts, pt: reopener.pt || pacific(reopener.ts, config), words: reopenWords } : null,
       link: v.surfaceMixed ? null : `${pageUrl}#${address}`, why,
     });

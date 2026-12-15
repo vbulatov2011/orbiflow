@@ -727,6 +727,10 @@ test('the fix queue keeps original evidence apart from a linked change and a lat
     [{ status: 're-seen', reSeenBuild: 'decade0', reSeenEpisodeId: 84, reSeenAction: 'drag' }, /episode 84 on decade0 \(drag\)/],
     [{ status: 're-seen', followUp: { action: 'wheel', episodeId: null } }, /No matching wheel/],
     [{ status: 're-seen', followUp: { action: 'wheel', episodeId: 85, build: 'decade0' } }, /wheel in episode 85/],
+    [{ status: 're-seen', measurement: { label: 'Play timing', episodeId: null } }, /No matching return measurement for Play timing/],
+    [{ status: 're-seen', measurement: { label: 'Play timing', episodeId: 86, build: 'decade1', load: 'pressure',
+      detail: 'camera hold 250 ms', comparison: { episodeId: 87, build: 'decade2', detail: 'two skips' } } },
+      /episode 86 on decade1 .*high CPU pressure.*camera hold 250 ms.*Compare episode 87.*nominal or fair.*Visual result unverified/],
     [{ status: 're-seen', reSeenLoad: 'pressure' }, /high CPU pressure.*Repeat at lower/],
     [{ status: 're-seen', reSeenLoad: 'pressure', followUp: { action: 'wheel', episodeId: 85, build: 'decade0', load: 'lower' } }, /Episode 85 had nominal or fair/],
     [{ status: 're-seen', reSeenLoad: 'lower', followUp: { action: 'wheel', episodeId: 85, build: 'decade0', load: 'unknown' } }, /pressure was unknown for episode 85/],
@@ -748,13 +752,24 @@ test('the fix queue keeps original evidence apart from a linked change and a lat
   }
 });
 
+test('earlier complaints cannot come from the future or promise an unobserved build is live', () => {
+  const n = note({ id: 'current', caught: 'no', symptoms: ['missed-by-meter'] });
+  const old = { noteId: 'before', devKey: n.devKey, noteTs: n.ts - 1000, view: n.view,
+    status: 'waiting', fixCommit: 'ca11ab1e', liveTs: null, text: 'old report' };
+  const later = { ...old, noteId: 'later', noteTs: n.ts + 1000, text: 'later report' };
+  const f = run({ devices: { m5: live(1) }, notes: [n], recheck: [old, later] }).fixQueue[0];
+  assert.deepEqual(f.earlierNoteIds, ['before']);
+  assert.match(f.prompt, /No recording shows a build containing ca11ab1e yet/);
+  assert.doesNotMatch(f.prompt, /ca11ab1e is live|later report/);
+});
+
 test('distinct Surface drawings get separate fix items, addresses, and earlier complaints', () => {
   const view = '× · jets · globe';
   const n = (id, sv, opts = {}) => note({ id, category: 'visual', caught: 'no', devKey: 'm5', view, mode: 'surface',
     surfaceView: sv, url: sv ? 'k=x&print=jets&tab=surface&sv=' + sv : null, ...opts });
   const items = [n('roman', 'roman'), n('boy', 'boy'), n('again', 'boy', { caught: 'yes' }),
     n('unknown', null, { surfaceMixed: true })];
-  const old = { noteId: 'old', devKey: 'm5', view, mode: 'surface', surfaceView: 'boy' };
+  const old = { noteId: 'old', noteTs: items[0].ts - 1000, devKey: 'm5', view, mode: 'surface', surfaceView: 'boy' };
   const rows = fixQueue({ date: '2026-12-10', devices: {}, notes: { items }, recheck: [old],
     views: [{ view, perDevice: { m5: { url: 'k=x&tab=surface&sv=roman' } } }] }, config);
   assert.equal(rows.length, 3);
@@ -776,8 +791,9 @@ test('an earlier note about the same device and view (the re-check queue) is nam
   const s = run({ devices: { ipad: live(12, 90000, { worstViews: [wv] }) }, recheck: [rc, other] });
   const f = s.fixQueue[0];
   assert.deepEqual(f.earlierNoteIds, ['n-old']);
-  assert.ok(f.evidence.includes('An earlier note about this view, Tue 8 Dec 10:15: "the pebbles flash white" (note n-old). Its fix 5e1f0b27 has been live since Wed 9 Dec 18:05; a later note named the view again.'));
-  assert.match(f.prompt, /- His earlier note of Tue 8 Dec 10:15 about this view: "the pebbles flash white" \(note n-old; its fix 5e1f0b27 is live, and a later note named the view again\)\. His view: https:\/\/example\.test\/p\.html#k=B&print=pebbles/);
+  const history = 'An earlier note about this view, Tue 8 Dec 10:15: "the pebbles flash white" (note n-old). First linked change 5e1f0b27 has been live since Wed 9 Dec 18:05. Status · a later note named the view again.';
+  assert.ok(f.evidence.includes(history));
+  assert.ok(f.prompt.includes(history + ' Open https://example.test/p.html#k=B&print=pebbles'));
   assert.match(f.prompt, /\n {3}Note n-old, Tue 8 Dec 10:15: "the pebbles flash white" https:\/\/example\.test\/p\.html#k=B&print=pebbles/);
 });
 

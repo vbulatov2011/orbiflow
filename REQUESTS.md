@@ -17034,6 +17034,32 @@ has no matched reading. No fresh physical-device test or rerun of the dated repo
 **Waiting for his look** at the [daily comparisons](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)
 after the next scheduled report.
 
+## Tue 15 Dec 2026 · Hub #159 · p-2aaa7589-1213-1046-r13 · Measurements on a return visit
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+**Class.** A visit after the first linked change can still predate the instrument.
+For the iPad mouse report at 14:32, `976cf34` changed the queue. Recording an
+unfinished drag came in `6b483a2`. For slow Jets at 22:26, the shipped build
+`6f8e788` contained the report change `23f1f67` but lacked the dye meter `5693073`.
+The original words, views and telemetry remain in the eight queue entries for 14 Dec.
+
+**Built.** Keep the original report and first attended visit. Show a matching
+gesture and an actual measurement separately, each tied to its own episode.
+An observed warning remains visible alongside a lower-pressure comparison when
+one exists. A later complaint cannot become an earlier one, and the copied
+prompt no longer calls a change live without a recording from a matching build.
+
+- 0. Covered Play jumps and the counter, slow Jets, iPad mouse response, timed holds, Scrolls copies, clipping and Surface aliasing.
+- 1. Checked all chart names, the recheck list, queue evidence and copied prompt.
+- 7. Kept the original replay, miss and verdict intact. New daily output only.
+- 8. Reused existing traces and counters. No device probe, raw coordinates or additional collector read.
+- 9. Inspected the synthetic daily page at Pixel 10, iPad Chrome and laptop widths in Chromium on the mini.
+- 10. Checked missing readings, zero skips, hidden views, mixed drawings, wrong builds, missing model, and lower pressure after a warning.
+- 11. No physical device, Safari or full gate. The next scheduled report and human returns remain outstanding. Overnight device runs require renewed approval for the daily tool changes.
+
+**Waiting for his look** at [the daily return visits](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#recheck).
+
 ## Tue 15 Dec 2026 · Hub #110 · n-1214-100751 · Check both visible panes
 
 > I think I moved something where the bottom part is cut off, so something got offset.

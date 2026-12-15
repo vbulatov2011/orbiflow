@@ -307,7 +307,7 @@ test('an exact note ID beats a nearby heading, and unrelated historical complain
   assert.equal(stale('@dirty.behind'), null);
   assert.equal(stale('@behind').hoursBehind, 3);
   const n = join('The jets stutter.', [ep(1)]);
-  const old = { devKey: 'm5', sig: '2*32', print: 'jets', status: 'waiting', category: 'jerk', view: '2*32 · jets', text: 'Synthetic', fixCommit: '0000000' };
+  const old = { devKey: 'm5', noteTs: n.ts - 1000, sig: '2*32', print: 'jets', status: 'waiting', category: 'jerk', view: '2*32 · jets', text: 'Synthetic', fixCommit: '0000000' };
   const prior = [{ chart: 'disc' }, { chart: 'uhp' }, { category: 'ui' }, { category: 'feature' }, { category: 'math' }]
     .map((o, i) => ({ ...old, noteId: 'old-' + i, ...o }));
   assert.deepEqual(queue([n], prior)[0].earlierNoteIds, ['old-0']);

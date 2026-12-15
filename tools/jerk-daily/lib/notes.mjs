@@ -1346,27 +1346,27 @@ function clipHint(text, view) {
   return { edges, pane, overflow: /\b(?:cut off|clipped|cropped)\b/i.test(text) };
 }
 
-function visibleReading(e) {
+export function visibleReading(e) {
   return e.attended && !e.hidden && !e.sleep && !['hidden', 'pagehide', 'idle-sleep'].includes(e.reason) &&
     (e.focused !== false || e.framed);
 }
 
-function figureReading(e) {
+export function figureReading(e) {
   return active(e) && visibleReading(e) && !e.surfaceMixed && (!e.mode || e.mode === 'pattern') &&
     (e.print === 'clocks' || e.print === 'scrolls');
 }
 
-function figureCoverage(e) {
+export function figureComparisons(e) {
   const parts = [];
   if (e.copyChecks != null) parts.push(e.copyChecks
     ? `${e.copyChecks - e.unalignedChecks}/${e.copyChecks} copy comparisons aligned`
     : 'no new copy comparison');
   if (e.layoutChecks != null) parts.push(`${plural(e.figureChecks, 'figure check')} across ${plural(e.layoutChecks, 'layout pair')}`);
-  return `Episode ${e.id} · ${parts.join(' · ') || 'figure coverage unknown'}`;
+  return parts.join(' · ') || 'figure coverage unknown';
 }
 
 // The idle timer also flushes real gestures four seconds after input stops.
-function jetReadingVisible(e) {
+export function jetReadingVisible(e) {
   return active(e) && visibleReading(e) && e.host !== 'local' && !/^idle(?:-|$)/.test(e.act) &&
     (e.reason !== 'idle' || telemetry.hasHand(e));
 }
@@ -1400,7 +1400,7 @@ function jetReadings(best, onView, c, ts) {
   return out;
 }
 
-function matchingClips(e, hint) {
+export function matchingClips(e, hint) {
   if (!visibleReading(e)) return 0;
   if (!(e.popKinds?.['viewport-clip'] || anomKinds(e).includes('viewport-clip'))) return 0;
   if (!e.viewportClips?.length && hint.pane && ['pattern', 'surface'].includes(e.mode) && e.mode !== hint.pane) return 0;
@@ -1476,7 +1476,7 @@ function firings(e, fam) {
 
 // "visual-jump ×5, center-pixelated in 3 episodes": what fired, pops by events and anomalies by episodes, the most
 // first; past four kinds, how many more.
-function firedText(eps, fam) {
+export function firedText(eps, fam) {
   const pops = new Map(), anoms = new Map();
   let grade = 0, ghostFrames = 0, ghostOf = 0, ghostEps = 0, episodeCounts = false;
   for (const e of eps) {
@@ -1753,7 +1753,7 @@ function matchingReplay(pool, ctx, c) {
 
 // Play can hold or jump without a pop. The cadence detector also runs
 // during coasts and slider moves. Only its own motion tag identifies Play.
-function playJumpCheck(e, symptoms) {
+export function playJumpCheck(e, symptoms) {
   if (!e) return { caught: 'no', text: 'no matching attended Play replay near the note' };
   const kinds = anomKinds(e), modes = e.motionModes || {};
   const hits = [];
@@ -1942,7 +1942,7 @@ function judge(c, ctx) {
     const best = ctx.best;
     const coverage = fams.some(f => f === 'figure' || f === 'pops') && figureReading(best) &&
       viewMatch(best, c.viewParts) === Object.values(c.viewParts).filter(Boolean).length &&
-      (!c.actHint || matchesAction(best, c)) ? figureCoverage(best) : '';
+      (!c.actHint || matchesAction(best, c)) ? `Episode ${best.id} · ${figureComparisons(best)}` : '';
     if (coverage) texts.push(coverage);
     if (play) texts.push(playContext(play));
     const counter = (c.actHint === 'play' ? play : jerk) && active(best) && visibleReading(best) && best.skipMeter &&
