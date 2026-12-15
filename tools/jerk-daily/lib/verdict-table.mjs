@@ -1,6 +1,7 @@
 // The daily page supplies the section and its heading. Only the comparison
 // fields below go into the tables, never the text of the notes.
 import { fmtInt, longDate, shortDate } from './score.mjs';
+import { cleanWithReading, pressureCounts, verdictPressure } from './verdicts.mjs';
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -29,12 +30,14 @@ function observation(row, unrecorded) {
   const verdict = row.expected === true ? 'Seen' : row.expected === false ? 'Absent' : 'Unknown';
   const build = row.build ? `Build <code>${esc(row.build)}</code>` : 'Build unknown';
   const episode = row.episodeId != null ? `<br>Episode #${esc(row.episodeId)}` : '';
+  const pressure = verdictPressure(row);
+  const peak = pressure === 'unknown' ? 'unknown' : row.cpuPeak;
   return `<tr>
 <th scope="row">${esc(shortDate(row.date))}<br><code>${esc(row.id)}</code></th>
 <td>${esc(row.device)}<br>${esc(row.view)}<br><span class="meta">${build}${episode}</span></td>
 <td>${meterName(row.meter)}<br>${verdict}</td>
 <td>${reading}<br><span class="meta">${source}${value}</span></td>
-<td><strong>${results.get(row.outcome) || 'Unknown'}</strong></td>
+<td><strong>${results.get(row.outcome) || 'Unknown'}</strong><br><span class="meta">CPU pressure · ${esc(peak)}</span></td>
 </tr>`;
 }
 
@@ -61,6 +64,15 @@ export function verdictTable(summary) {
     ? `Notes and meters agreed in ${fmtInt(agreed)} of ${plural(known, 'comparison')}.`
     : 'No meter readings available for comparison.';
   const unrecorded = new Set(missingTelemetryDays);
+  const measured = rows.filter(r => r.observed != null);
+  const load = pressureCounts(measured);
+  const clean = measured.filter(cleanWithReading);
+  const controls = pressureCounts(clean);
+  const controlNote = clean.length
+    ? `Of ${plural(clean.length, 'clean picture report')} with a matched meter reading, ${fmtInt(controls.lower)} had nominal or fair pressure.`
+    : 'No clean picture reports have a matched meter reading.';
+  const pressureNote = measured.length ? `<p class="note-why"><strong>Peak system CPU pressure</strong> · ${fmtInt(load.lower)} nominal or fair · ${fmtInt(load.pressure)} serious or critical · ${fmtInt(load.unknown)} unknown.
+${controlNote}${load.pressure ? ' Repeat a slowdown under lower pressure before attributing it to a build. The page itself can contribute to system load.' : ''}</p>` : '';
   const latest = rows.slice().sort((a, b) => b.date.localeCompare(a.date));
   const details = rows.length ? `<details class="more"><summary>Show ${plural(rows.length, 'observation')} and the evidence for each</summary>
 <div class="scroll" tabindex="0" role="region" aria-label="Individual observations"><table class="grid" aria-label="Notes and meter readings" style="min-width:40em;overflow-wrap:normal">
@@ -68,6 +80,7 @@ export function verdictTable(summary) {
 <tbody>${latest.map(row => observation(row, unrecorded)).join('\n')}</tbody></table></div></details>` : '';
   return `<p class="headline">${headline}</p>
 ${period}
+${pressureNote}
 <div class="scroll" tabindex="0" role="region" aria-label="By meter and print"><table class="grid" aria-label="Agreement by meter and print">
 <thead><tr><th scope="col">Meter and print</th>${columns.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
 <tbody>${groups.map(g => `<tr><th scope="row">${meterName(g.meter)}<br><span class="meta" style="overflow-wrap:anywhere">${esc(g.print)}</span></th>${counts(g)}</tr>`).join('\n')}</tbody>

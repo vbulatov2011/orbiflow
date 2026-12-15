@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { comparePredictions } from '../../verdicts.mjs';
 import { joinNotes } from '../lib/notes.mjs';
-import { dayVerdicts, judgements, observations, updateVerdicts } from '../lib/verdicts.mjs';
+import { cleanWithReading, dayVerdicts, judgements, observations, pressureCounts, updateVerdicts } from '../lib/verdicts.mjs';
 import { loadConfig } from '../lib/day.mjs';
 
 const config = loadConfig(undefined, null);
@@ -46,6 +46,45 @@ const n = { id: 'n-1213-112233', ts: 100000, text: 'I see ghosting.', devKey: 'm
   viewParts: { sig: 'oo', print: 'clocks', chart: 'disc' }, build: 'abcdef1', browser: 'Chrome' };
 const e = { ...n.viewParts, id: 2, ts: n.ts, build: n.build, attended: true, devKey: 'm5', frames: 123, ghostFrames: 2,
   ghostSamples: 6, browser: 'Chrome', skips: 4, pops: 0, fidGrade: 'sharp' };
+test('pressure comes only from the matched observation, independently of the visual verdict', () => {
+  const loadContext = { v: 1, cpuStatus: 'observed', cpuPeak: 'critical', cpuLast: 'nominal', cpuUpdates: 0,
+    lagMaxMs: 310, longTaskTotalMs: 222, privateValue: 'discard' };
+  const other = { ...e, id: 3, loadContext };
+  function row(changes, text = 'I see no ghosts.') {
+    return dayVerdicts(date, [{ ...n, text, loadContext }], [other, { ...e, ...changes }], config)[0];
+  }
+  const rows = ['critical', 'fair', 'serious', 'nominal'].map(cpuPeak => row({ loadContext: { ...loadContext, cpuPeak } }));
+  assert.deepEqual(rows.map(r => r.cpuPeak), ['critical', 'fair', 'serious', 'nominal']);
+  assert.ok(rows.every(r => r.outcome === 'false-alarm'));
+  assert.doesNotMatch(JSON.stringify(rows), /privateValue|discard|lagMaxMs|cpuUpdates/);
+  for (const bad of [{ v: 2 }, { cpuStatus: 'stale' }, { cpuStatus: 'blocked' }, { cpuStatus: 'pending' },
+    { cpuStatus: 'unsupported' }, { cpuStatus: 'error' }, { cpuPeak: null }, { cpuPeak: 'hot' }]) {
+    assert.equal(row({ loadContext: { ...loadContext, ...bad } }).cpuPeak, undefined);
+  }
+  const missed = row({ loadContext, attended: false }, 'There are no skips registering, but it is definitely skipping.');
+  assert.equal(missed.cpuPeak, undefined);
+  assert.equal(missed.outcome, 'miss');
+  assert.deepEqual(pressureCounts([...rows, row({}), missed]), { pressure: 2, lower: 2, unknown: 2 });
+  const stale = { ...rows[0], readings: null };
+  const saved = { from: date, to: date, rows: [stale, rows[1]], missingDays: [], missingTelemetryDays: [] };
+  const next = updateVerdicts({ date: '2026-12-14', baseline: saved, notes: [], episodes: [], config });
+  assert.deepEqual(next.rows.map(r => r.cpuPeak), [undefined, 'fair']);
+  assert.equal(stale.cpuPeak, 'critical');
+});
+
+test('a clean prediction and an observed low-pressure control are separate evidence', () => {
+  const clean = dayVerdicts(date, [{ ...n, text: 'I see no ghosts.' }], [{ ...e, ghostFrames: 0,
+    loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'fair' } }], config)[0];
+  assert.equal(cleanWithReading(clean), true);
+  const rows = [clean, { ...clean, cpuPeak: 'serious' }, { ...clean, cpuPeak: undefined },
+    { ...clean, readings: { ghosts: null }, basis: 'explicit' }];
+  const comparison = comparePredictions({ rows }, [], 'ghosts');
+  assert.deepEqual(comparison.byPressure, { lower: 2, pressure: 1, unknown: 1 });
+  assert.deepEqual(comparison.cleanWithReadingByPressure, { lower: 1, pressure: 1, unknown: 1 });
+  for (const changes of [{ episodeId: 0 }, { build: '' }, { readings: {} }, { readings: { ghosts: false } }])
+    assert.equal(cleanWithReading({ ...clean, ...changes }), false);
+});
+
 test('an interrupted word during a slow simulation report is not a skip verdict', () => {
   const text = "The jets are very slow. The slowness doesn't seem to be reflected in the telemetry. The skip— the scrolling is fast.";
   assert.deepEqual(judgements({ text }), []);

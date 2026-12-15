@@ -9,7 +9,7 @@ import { loadConfig, addDays, dayOf, dayBounds } from './jerk-daily/lib/day.mjs'
 import { annotateAttended, slim } from './jerk-daily/lib/telemetry.mjs';
 import { readRange } from './jerk-daily/lib/store.mjs';
 import { readNotes } from './jerk-daily/lib/notes.mjs';
-import { observations, verdictSummary } from './jerk-daily/lib/verdicts.mjs';
+import { cleanWithReading, observations, pressureCounts, verdictSummary } from './jerk-daily/lib/verdicts.mjs';
 
 export async function collect({ from, to, config, readMissing = false }) {
   for (const d of [from, to]) {
@@ -52,6 +52,8 @@ export function comparePredictions(reference, predictions, meter) {
     byId.set(p.id, p);
   }
   const result = { misses: 0, falseAlarms: 0, previousMisses: 0, previousFalseAlarms: 0,
+    byPressure: pressureCounts(known),
+    cleanWithReadingByPressure: pressureCounts(known.filter(cleanWithReading)),
     faults: 0, clean: 0, missing: 0, unlinked: comparable.length - linked.length, overcounts: linked.length - known.length };
   for (const r of known) {
     const p = byId.get(r.id);

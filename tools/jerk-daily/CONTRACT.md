@@ -935,6 +935,14 @@ on either side of the note, with matching device, build, known browser, view and
 action. Missing ghost coverage stays unknown. No general estimate of accuracy follows from
 this sample of reports. Only a specific clean observation can yield a false alarm.
 
+An optional `cpuPeak` belongs to the accepted episode. It requires observed system
+pressure. The page splits known comparisons by pressure and reports how many
+observations of a clean picture have both a meter reading and nominal or fair pressure.
+The offline comparison gives the same split for its linked binary cases in
+`byPressure` and `cleanWithReadingByPressure`. A missing reading remains unknown,
+including in frozen rows. Pressure alone never changes a visual verdict or
+establishes the cause of a slowdown.
+
 `node tools/verdicts.mjs --from 2026-12-02 --to 2026-12-14 --out FILE` rebuilds a
 reference from the local daily archive. Add `--read-notes` to use the configured note
 reader for missing dates. The checked-in `data/verdicts.json` omits prose, addresses

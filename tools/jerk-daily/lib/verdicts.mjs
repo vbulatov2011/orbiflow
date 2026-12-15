@@ -1,6 +1,7 @@
 // One visible judgement per note and named meter. No text, links, session
 // keys, network details or device ids cross into the shareable table.
 import { addDays } from './day.mjs';
+import { loadGroup } from './load-context.mjs';
 import { classify, faceGhostCount, joinNotes, matchesAction, matchesNamedView, withGhosts } from './notes.mjs';
 
 const METERS = {
@@ -106,6 +107,9 @@ export function dayVerdicts(date, notes, episodes, config) {
     const c = classify(n.text);
     const named = n.namedViewParts ?? c.viewParts;
     const measured = readings(n, e, c, named);
+    // Only carry a measured peak from the same accepted episode. Never copy the
+    // note's provisional match or the CPU reading from a later return visit.
+    const cpuPeak = measured && loadGroup(e.loadContext) !== 'unknown' ? e.loadContext.cpuPeak : null;
     const parts = !measured && Object.values(named).some(Boolean) ? named : n.viewParts ?? {};
     const print = viewField(parts.print) || 'unknown';
     const view = [parts.sig, parts.print, parts.chart].map(viewField).filter(Boolean).join(' · ') || 'unknown';
@@ -118,10 +122,31 @@ export function dayVerdicts(date, notes, episodes, config) {
       const basis = explicit != null ? 'explicit' : read == null ? 'unmeasured' : 'telemetry';
       const outcome = overcount ? 'overcount' : observed == null ? 'unknown' : expected ? observed ? 'hit' : 'miss' : observed ? 'false-alarm' : 'quiet';
       rows.set(n.id + '/' + meter, { id: n.id, date, device, view, print, build, meter, expected, observed,
-        outcome, basis, episodeId: measured ? count(n.episodeId) : null, readings: measured });
+        outcome, basis, episodeId: measured ? count(n.episodeId) : null, readings: measured,
+        ...(cpuPeak && build && count(n.episodeId) > 0 ? { cpuPeak } : {}) });
     }
   }
   return [...rows.values()];
+}
+
+// Read both current and frozen rows. A clean *picture* need not have been
+// observed under light load. Unknown load is a separate group throughout.
+const linkedReading = row => row.readings && count(row.episodeId) > 0 && /^[0-9a-f]{7,40}$/.test(row.build);
+export function cleanWithReading(row) {
+  if (row.expected !== false || !linkedReading(row)) return false;
+  const value = row.readings[row.meter];
+  return row.meter === 'blur' ? ['sharp', 'soft', 'blurry'].includes(value) : count(value) !== null;
+}
+
+export function verdictPressure(row) {
+  if (!linkedReading(row)) return 'unknown';
+  return loadGroup({ v: 1, cpuStatus: 'observed', cpuPeak: row.cpuPeak });
+}
+
+export function pressureCounts(rows) {
+  const counts = { lower: 0, pressure: 0, unknown: 0 };
+  for (const row of rows) counts[verdictPressure(row)]++;
+  return counts;
 }
 
 const outcomeKeys = { hit: 'hits', miss: 'misses', overcount: 'overcounts', 'false-alarm': 'falseAlarms', quiet: 'correctQuiet', unknown: 'unknown' };
@@ -167,7 +192,10 @@ export function updateVerdicts({ date, baseline, previous, notes, episodes, conf
       if (row.date >= saved.from && row.date <= saved.to && !saved.missingDays.includes(row.date)) {
         // Historical rows retained a provisional replay even after it
         // failed matching. Preserve the user's independent meter verdict.
-        daily.get(row.date)?.rows.push(row.readings === null ? { ...row, episodeId: null, build: null } : row);
+        if (row.readings === null) {
+          const { cpuPeak, ...unlinked } = row;
+          daily.get(row.date)?.rows.push({ ...unlinked, episodeId: null, build: null });
+        } else daily.get(row.date)?.rows.push(row);
       }
     }
   }

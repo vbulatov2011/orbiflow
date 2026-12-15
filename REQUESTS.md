@@ -16985,3 +16985,28 @@ A matching live return and rates on the new build are outstanding.
 - 11. The drag remains open for a fresh M4 iPad report. No smoother motion claimed.
 
 **Waiting for his look** on [∗642 Jets in M4 iPad Chrome](<https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1&v=0_-1.1782546696_0.5259086148_0.0335920075&z=0.955&eye=-0.32_-0.484_1_0.008>).
+
+## Tue 15 Dec 2026 · Hub #159 · p-2aaa7589-1213-1046-r13 · CPU pressure in the verdict table
+
+> I'm reporting something slow because the computer is overloaded, so this would create a false positive, so I want to avoid that.
+
+**Class.** A clean picture and a computer under light load are independent observations.
+The daily verdict page and offline detector comparison now separate serious or critical pressure,
+nominal or fair pressure and missing pressure for known comparisons. The peak comes only from
+the matched attended episode. An explicit verdict still stands if that link fails. The count of
+clean controls under lighter load also requires a reading from the right meter. Leave the
+thresholds, outcomes and historical record intact. A busy system can include the page's own work.
+
+**Checks.** The 219 saved observations cover 156 comparisons with known outcomes. Four have
+clean pictures with meter readings, all four lack pressure information. A fifth clean report
+has no matched reading. No fresh physical-device test or rerun of the dated report. On the mini
+84 focused tests passed and the private config scan skipped. Device jobs require renewed approval.
+
+- 0. Covered skips, ghosts, blur and pops, every CPU state and a rejected replay.
+- 1. Read the sample at the Pixel 10, iPad and laptop frame widths in Chromium.
+- 7. Rescoring a later day leaves the archived verdict and build untouched for accepted matches.
+- 10. A stale sample, timer delay and another episode's peak cannot establish CPU pressure.
+- 11. Current evidence cannot calibrate the thresholds for lighter load.
+
+**Waiting for his look** at the [daily comparisons](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)
+after the next scheduled report.

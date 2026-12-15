@@ -32,6 +32,20 @@ const summary = {
 };
 const words = html => html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
 
+test('known comparisons show observed peak CPU pressure without changing the agreement score', () => {
+  const rows = summary.rows.map((r, i) => ({ ...r, cpuPeak: ['fair', 'critical', 'serious', 'nominal', 'critical'][i],
+    readings: i === 0 ? null : { [r.meter]: r.observed ? 3 : 0 } }));
+  const html = verdictTable({ ...summary, rows });
+  assert.match(html, /2 of 4 comparisons/);
+  assert.match(html, /1 nominal or fair · 2 serious or critical · 1 unknown/);
+  assert.match(html, /2 clean picture reports with a matched meter reading, 1 had nominal or fair pressure/);
+  assert.match(html, /Repeat a slowdown under lower pressure/);
+  assert.match(html, /CPU pressure · serious/);
+  assert.doesNotMatch(html, /CPU pressure · fair/);
+  assert.match(verdictTable(summary), /0 nominal or fair · 0 serious or critical · 4 unknown/);
+  assert.doesNotMatch(verdictTable(summary), /Repeat a slowdown/);
+});
+
 test('agreement excludes unknown readings and counts explicitly quiet observations', () => {
   const html = verdictTable(summary);
   const [top, details] = html.split('<details class="more">');
