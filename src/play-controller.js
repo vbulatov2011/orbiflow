@@ -58,6 +58,9 @@ export const PLAY = {
   REACH_MAX: 1.3,
   SWING_MAX: 24,
   MS: [520, 420, 110, 3200],
+  // Starting Play speed at x1 in screen CSS pixels per second at the middle of the picture (n-1214-204449,
+  // Principle 4): normalizes every surface, geometry, chart, zoom, and device to one screen-pixel pace.
+  PX_PER_SEC: 100,
   V: 0.45,
   UHP: 0.45,
   INK_FLAT: 2,
@@ -430,8 +433,47 @@ export function createPlayController(deps) {
       && typeof deps.activeEuclidChart === 'function' && deps.activeEuclidChart() === 'ring';
   };
 
-  const goSpeed = () => {
+  function playPxPerUnit(m, line = null) {
+    const disc = deps.getDisc();
+    const pv = disc && typeof disc.paintView === 'function' ? disc.paintView() : null;
+    if (!pv || !m || m.kind === 'B') return 0;
+    if (m.kind === 'H') {
+      const G = pv.geom;
+      const base = G && G.originScale > 0 ? G.originScale : pv.originScale;
+      if (!(base > 0)) return 0;
+      // On hyperbolic disc/Klein, a geodesic at distance d from ORIGIN moves ORIGIN by cosh(d) per unit of by.
+      let flow = 1;
+      if (G && G.chartId !== 1 && line && line.F && !line.lead) {
+        const fl = flowAt(line.F, line.Fi || inv(line.F));
+        const sp = fl ? Math.hypot(fl[0], fl[1]) : 1;
+        if (Number.isFinite(sp) && sp > 1) flow = sp;
+      }
+      return base * flow;
+    }
+    if (m.kind === 'S') {
+      const Gs = pv.sphereGeom;
+      if (Gs && Gs.chartId === 2 && Gs.S > 0) return Gs.S;
+      const base = Gs && Gs.originScale > 0 ? Gs.originScale : pv.originScale;
+      return base > 0 ? base : 0;
+    }
+    if (m.kind === 'E') {
+      const Ge = pv.euclidGeom;
+      if (Ge && Ge.chartId !== 0) {
+        if (Ge.chartId === 3) return Ge.ringMid > 0 && Ge.ringKappa > 0 ? Ge.ringMid / Ge.ringKappa : 0;
+        if (Ge.chartId === 2 && deps.isRosette(m)) return Ge.Rpx > 0 ? 0.55 * Ge.Rpx : 0;
+        return Ge.originScale > 0 ? Ge.originScale : 0;
+      }
+      if (deps.isRosette(m)) return pv.Rpx > 0 ? 0.5 * pv.Rpx : 0;
+      return pv.scaleE > 0 ? pv.scaleE : 0;
+    }
+    return 0;
+  }
+
+  const goSpeed = (line = null) => {
     const m = deps.getModel();
+    const ref = line || (play && play.kind === 'go' ? play : null);
+    const pxPer = playPxPerUnit(m, ref);
+    if (pxPer > 0) return (Math.abs(path.rate) * PLAY.PX_PER_SEC) / pxPer;
     const chartKind = deps.getChartKind();
     const sphereChart = deps.getSphereChart();
     const fluidy = deps.isFluidy();
@@ -528,7 +570,7 @@ export function createPlayController(deps) {
     if (lastPlayHeading && (turned || aimed)) lastPlayHeading.dirDeg = null;
     const q = play && play.kind === 'go' ? play : held ? held.q : null;       // (a slide that waits takes it too)
     if (q) {
-      if (!q.customV) q.v = goSpeed();
+      if (!q.customV) q.v = goSpeed(q);
       const m = deps.getModel();
       if (m && m.kind === 'H' && q.F && q.len > 0 && !q.lead && !q.blend && !q.resync) {
         // (a hyperbolic slide that goes on keeps its line too: it looked for one anew at every change, which on 433
@@ -987,7 +1029,9 @@ export function createPlayController(deps) {
         endInv = inv(end);
       }
       const F0 = coast ? mul(endInv, lead.F0) : lead.F0;
-      const ms = Math.max(PLAY_RISE_MS, approachTime(lead, q.v / (PLAY.V * PLAY.UHP)));
+      const pxUhp = playPxPerUnit(m);
+      const baseUhp = pxUhp > 0 ? PLAY.PX_PER_SEC / pxUhp : PLAY.V * PLAY.UHP;
+      const ms = Math.max(PLAY_RISE_MS, approachTime(lead, q.v / baseUhp));
       q.F = F0; q.Fi = inv(F0); q.lead = { ...lead, F0, ms, prev: F0, coast, endInv, e: 0, t: 0 };
       q.rise = 0;
       q.lap = null;
@@ -1458,7 +1502,7 @@ export function createPlayController(deps) {
       until: until > 0 ? until : Infinity,
       rise: 0,
       prepared: 0,
-      v: customV ? speed : goSpeed(),
+      v: customV ? speed : goSpeed(line),
       customV,
       at: encode(m),
       lead: null,
@@ -1809,6 +1853,10 @@ export function createPlayController(deps) {
         stride = slideTime(q.rise + dt) - slideTime(q.rise);
         q.rise += dt;
       }
+      if (!q.customV) {
+        const wantV = goSpeed(q);
+        if (wantV > 0 && Math.abs(wantV - q.v) > 1e-9) { q.v = wantV; q.plan = null; }
+      }
       const by = Math.min((q.v * stride) / 1000, q.until - q.done);
       if (!(by > 0)) { stopPlay(); return false; }
       if (m.kind === 'H' && !isUhp && !q.blend && q.F && cusped(m.st)) {
@@ -1947,7 +1995,7 @@ export function createPlayController(deps) {
     takeUp,
     refreshSpeed: () => {
       const q = play && play.kind === 'go' ? play : held ? held.q : null;
-      if (q && !q.customV) q.v = goSpeed();
+      if (q && !q.customV) q.v = goSpeed(q);
     },
     playSummary: () => (play ? {
       kind: play.kind,

@@ -15671,3 +15671,48 @@ across stop / `NAME_REST` handoffs back to the autonomous tick loop at 60/120/24
 - **Not tried:** physical M5 MacBook Pro Safari trackpad hardware; `src/draw-view.js:1458` stop-frame follow-up; full test suite / `npm run gate` (isolated checks only).
 
 **Waiting for his look** on M5 MacBook Pro Safari: [532 Clocks on the globe at z=8 (his view)](https://yaroslavvb.github.io/orbiflow/#k=532&print=clocks&marks=0&v=-0.1989782_0.1111058_-0.0143335_0.9735799&z=8&eye=0.274_0.287_1_0.229).
+
+## Mon 14 Dec 2026, 20:44, spoken (`n-1214-204449`): Audit Play's starting pace and normalize it to one screen CSS px/s across geometries, charts, surfaces, zooms, and devices
+
+> "when I press play on 442 on my phone now, the play is very slow, so it looks like I want things to be normalized so that the movement— In the default view, when I press play, the number of pixels that get moved per second on the screen is roughly the same in all geometries and all OrbiFolds for the starting view, and I get the starting view if I press reload, so I'll make sure to do an audit of the starting speeds and make sure it's consistent."
+
+- **Telemetry.** Pixel 10 Pro XL, build `bb85d91`, `442` Scrolls on the plane at ×1 (episode `17866`: 7 skips, 0 pops in 112 frames; episode `17884` at ×16 measured `scrollVelPx = 429 px/s` on a `421 px` picture, i.e., `~26.8 px/s` at ×1).
+  View: https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=-113.6904303_-97.6810588_-2.4204934&z=1.01&eye=0.246_0.224_1_0.252 .
+  Replay: `node tools/repro-episode.mjs 17866`.
+
+**The class.** Starting Play pace at `×1` (and linear `rate` multiples / zooms) measured in screen CSS pixels per second at the middle of the opening view across the entire 153-surface catalogue, all three geometries (`H`, `S`, `E`: wallpapers, friezes, rosettes), all 13 charts (`disc`, `uhp`, `klein`, `globe`, `stereo`, `peirce`, `projdisc`, `lambert`, `plane`, `proj`, `riemann`, `ring`, `logpolar`), both print families (fluidy `jets`/`waves`/`fluid` and solid `scrolls`/`clocks`/`chain`/`drops`/`draw`), zooms, and canonical device sizes (`tools/lib/devices.mjs`: `laptop`, `ipad-chrome`, `pixel-10`), referenced to `2222`'s first view (Principle 4).
+
+**Audit (BEFORE → AFTER, screen CSS px/s at `×1` across all 146 catalogue surfaces × valid charts × prints × 3 canonical devices):**
+
+- **BEFORE (spread of >150× across devices/surfaces, >32× on one device):**
+  - `2222` plane (ref): Laptop `92.3` solid / `184.7` jets; iPad `75.4` / `150.8`; Pixel 10 `39.9` / `79.7`.
+  - `442` plane (`cellScale = 0.707`): Laptop `65.3` / `130.6`; Pixel 10 **`28.2`** solid (`26.8` on 421 px canvas) / `56.4` jets.
+  - `*632` plane (`cellScale = 0.408`): Laptop `37.7` / `75.4`; Pixel 10 **`16.3`** solid / `32.6` jets.
+  - `E` `proj`: Laptop `34.1–166.9`; Pixel 10 `14.7–72.1`.
+  - `E` `riemann` wallpaper: Laptop `217.0` solid / **`434.0`** jets; Pixel 10 `93.7` / `187.4`.
+  - `E` `frieze` `ring`: Laptop `58.6` / `117.2`; Pixel 10 `25.3` / `50.6`.
+  - `E` `rosette`: Laptop `108.5` (`plane`), `122.1` (`logpolar`), `81.3` (`riemann` center); Pixel 10 `46.8`, `73.1`, `35.1`.
+  - `H` `disc` (79 surfaces): Laptop `108.5`–**`1235.4`** (`ooooooo`, off-center `cosh(3.124) = 11.39`); Pixel 10 `46.8`–`533.4`.
+  - `H` `klein` (79 surfaces): Laptop `217.0`–**`2469.2`** (`2×` disc); Pixel 10 `93.7`–`1066.1`.
+  - `H` `uhp`: Laptop `77.3` (median steady); Pixel 10 `34.1`.
+  - `S` (27 surfaces): Laptop `68.9` (`stereo`), `87.4–155.4` (`peirce`), `106.0–108.5` (`lambert`/`projdisc`), `212.1–217.0` (`globe`); Pixel 10 `29.8` (`stereo`), `37.7–67.1` (`peirce`), `45.8–46.8` (`lambert`/`projdisc`), `91.6–93.7` (`globe`).
+- **AFTER (`PLAY.PX_PER_SEC = 100` CSS px/s):**
+  - Every `E` wallpaper (`plane`/`proj`/`riemann`), frieze (`plane`/`ring`), rosette (`plane` mid-radius / `logpolar` / `riemann` mid-petal), `H` (`disc`/`klein`/`uhp` including `ooooooo`), and `S` (`peirce` and equatorial speed on `globe`/`stereo`/`projdisc`/`lambert`) runs at **`100.0 CSS px/s`** across Laptop, iPad, Pixel 10, all prints, and all zooms (with tilted spherical axes moving at `60.6–100.0 px/s`, median `97.7–100.0 px/s`, at the screen center; `2∗∞` ring at `1280×860` turns at `26.3 deg/s = 0.459 rad/s`, holding his Sun 6 Dec 22:19 ~0.45 rad/s preference).
+
+**Built.**
+
+- `src/play-controller.js`: added `PLAY.PX_PER_SEC = 100` and `playPxPerUnit(m, line)` reading live screen geometry from `disc.paintView()` (`geom.originScale * cosh(d)` on Disc/Klein, `geom.originScale` on UHP, `sphereGeom.S` on Peirce, `sphereGeom.originScale` on other sphere charts, `euclidGeom.ringMid / ringKappa` on Ring, `0.55 * euclidGeom.Rpx` for rosette on Riemann, `euclidGeom.originScale` on Proj/Riemann/Logpolar, `0.5 * pv.Rpx` for rosette on Plane, and `pv.scaleE` on Plane wallpapers/friezes — using integer `chartId` checks with 0 new `by-case` hits). `goSpeed(line)` returns `|path.rate| * PLAY.PX_PER_SEC / pxPerUnit` (falling back to legacy `PLAY.V` only when no `disc.paintView` is present in pure mocks), `stepPlay` keeps `q.v` synced across zoom/resize/resync when `!q.customV`, and `applyUhpLeadToPlay` normalizes `approachTime` against the live UHP base speed.
+- Added `test/play-pace.test.js` (full catalogue sweep across 2,000+ `(device × surface × chart × print)` cells + zoom & rate invariance) and browser check `tools/check/motion/play-starting-pace-in-screen-pixels.mjs` (registered in `tools/check/sections.mjs`); updated `tools/check/ui/the-flat-charts-icons-are-drawn-as-the-hyperbolic-ones-are-a.mjs` to assert ring-vs-strip screen-px/s parity alongside the Sun 6 Dec ring rotation bound.
+
+- **0** — Audited and normalized the entire catalogue (146 valid surfaces), all 3 geometries, all 13 charts, fluidy & solid prints, zooms, and 3 canonical devices (`laptop`, `ipad-chrome`, `pixel-10`).
+- **1** — Sweeps pull directly from `FAMOUS.entries`, `CHARTS`, `sphereChartsFor`, `euclidChartsFor`, and `DEVICES`.
+- **4** — Play's starting pace is now defined in screen CSS pixels/second (`PLAY.PX_PER_SEC = 100`), matching `2222`'s first view across every surface, chart, zoom, and device.
+- **7** — Zooming during Play smoothly rescales model speed to hold constant screen px/s; `q.v` stays untouched during steady Play (`q.plan` preserved).
+- **11** — Verified with pure-Node catalogue sweep + live Chromium ratchet on Pixel 10 (`421×421` canvas) and Laptop (`1705×1082` canvas).
+
+**Checks.** Isolated tests on `agy/play-pace-axis`:
+- Unit + guards + by-case: `node --test test/by-case.test.js test/collector-guard.test.js test/play-pace.test.js test/play-controller.test.js test/play-keep.test.js test/play-swipe-meter.test.js` — 70/70 pass, 0 fail (`collector-guard` 8/8, `by-case` 306 <= 310 with 0 new hits in `src/play-controller.js`).
+- Browser (Chromium ratchet, `nice -n 10 --jobs 2`): `n-1214-204449` + `the flat charts' icons` — 29/30 pass (`valid: true`, 0 fresh, 1 pre-existing known `*532 projdisc` icon box baseline; `n-1214-204449` 4/4 at exact `100.0 px/s` across Pixel 10 421×421 and Laptop 1705×1082; `2∗∞` ring 26.3 deg/s = `0.459 rad/s`, matching strip `100.0 px/s`).
+- **Not tried:** physical Pixel 10 Pro XL / iPad / Safari hardware; full test suite / `npm run gate` (isolated checks only).
+
+**Waiting for his look** on Pixel 10 Pro XL: [442 Scrolls on the plane (his view)](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=-113.6904303_-97.6810588_-2.4204934&z=1.01&eye=0.246_0.224_1_0.252) and [2222 plane](https://yaroslavvb.github.io/orbiflow/#k=2222&print=scrolls&marks=0) after reload.

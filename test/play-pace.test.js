@@ -1,0 +1,223 @@
+// Play starting pace audit & screen-pixel normalization (n-1214-204449, Principle 4).
+// Verifies that Play at x1 moves at PLAY.PX_PER_SEC CSS pixels/sec across the catalogue, all 13 charts,
+// all geometries (H, S, E wallpapers/friezes/rosettes), prints (fluidy & solid), zooms, and canonical devices.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { FAMOUS } from '../src/famous-data.js';
+import { makeModel, parseSignature } from '../src/model.js';
+import { chartGeom, CHARTS, defaultUhpAngle, project } from '../src/chart.js';
+import { sphereSubtype, sphereChartsFor, sphereChartGeom, projectSphere } from '../src/sphere-chart.js';
+import { projectSphereCompat } from '../src/sphere-draw.js';
+import { euclidSubtype, euclidChartsFor, euclidChartGeom, projectEuclid, defaultRiemannView, RING_KAPPA } from '../src/euclid-chart.js';
+import { flatFit, modelOfEuclid, rosetteWhole, ROSETTE_WHOLE, ROSETTE_VIEW } from '../src/euclidean.js';
+import { createPlayController, PLAY } from '../src/play-controller.js';
+import { apply, mul, tx, ORIGIN } from '../src/hyp.js';
+import { rodrigues, apply3 } from '../src/gl-math.js';
+import { DEVICES } from '../tools/lib/devices.mjs';
+
+const WEAVE = { W0: 0.055, CUT: 2.2, FADE0: 2.1, simple: true };
+
+function cellScaleOf(m) {
+  if (m.kind === 'E' && m.euclid && !m.st.rosette && !m.st.frieze) {
+    const em = modelOfEuclid(m.st);
+    if (em && em.det > 4.01) return 2 / Math.sqrt(em.det);
+  }
+  return 1;
+}
+
+function makePaceRig(sig, chart, { W = 1705, H = 1026, zoom = 1, fluidy = false } = {}) {
+  const m = makeModel(parseSignature(sig));
+  const isRosette = !!(m.st && m.st.rosette);
+  const isFrieze = !!(m.st && m.st.frieze);
+  const uhpAngle = m.kind === 'H' ? defaultUhpAngle(m) : 0;
+  const cellScale = cellScaleOf(m);
+  const opensWhole = isRosette && rosetteWhole(m.st.rosette);
+  const whole = opensWhole ? ROSETTE_WHOLE : 0;
+  const cover = isRosette && !opensWhole ? ROSETTE_VIEW : 0;
+  const RpxBase = Math.max(10, (0.94 * Math.min(W, H)) / 2);
+  let curZoom = zoom;
+  const sub = m.kind === 'E' ? (euclidSubtype(m) || 'wallpaper') : 'wallpaper';
+  const riemannView = defaultRiemannView(sub);
+
+  const geoms = () => {
+    const scaleE = flatFit(W, H, { whole, cover, cellScale, disc: RpxBase }) * curZoom;
+    const Rpx = RpxBase * curZoom;
+    const G_H = m.kind === 'H' ? chartGeom(chart, W, H, uhpAngle, curZoom) : null;
+    const G_S = m.kind === 'S' ? (() => {
+      const g = sphereChartGeom(chart, W, H, [0, 0], curZoom);
+      if (g.chartId === 0 && (chart === 'projdisc' || chart === 'lambert')) {
+        return { ...g, chart, chartId: chart === 'projdisc' ? 3 : 4, originScale: g.Rpx * 0.5 };
+      }
+      return g;
+    })() : null;
+    const G_E = m.kind === 'E' && chart !== 'plane'
+      ? euclidChartGeom(chart, W, H, { subtype: sub, zoom: curZoom, scaleE, cellScale, riemannView, lpPanY: 0 })
+      : null;
+    return { scaleE, Rpx, G_H, G_S, G_E };
+  };
+
+  const ctrl = createPlayController({
+    getModel: () => m,
+    getChartKind: () => (m.kind === 'H' ? chart : 'disc'),
+    getSphereChart: () => (m.kind === 'S' ? chart : 'globe'),
+    activeEuclidChart: () => (m.kind === 'E' ? chart : 'plane'),
+    getUhpAngle: () => uhpAngle,
+    getWeave: () => null,
+    getWeaveOpts: () => WEAVE,
+    isFluidy: () => fluidy,
+    isRosette: (mod) => !!(mod && mod.st && mod.st.rosette),
+    isFrieze: (mod) => !!(mod && mod.st && mod.st.frieze),
+    isShown2: () => true,
+    isDecomposing: () => false,
+    isStill: () => false,
+    isInTick: () => false,
+    getDisc: () => ({
+      stop() {},
+      hasHand: () => false,
+      moving: () => false,
+      paintView: () => {
+        const { scaleE, Rpx, G_H, G_S, G_E } = geoms();
+        return {
+          kind: m.kind,
+          chart,
+          W,
+          H,
+          zoom: curZoom,
+          originScale: G_H ? G_H.originScale : G_S ? G_S.originScale : G_E ? G_E.originScale : scaleE,
+          scaleE,
+          Rpx,
+          cx: W / 2,
+          cy: H / 2,
+          geom: G_H,
+          sphereGeom: G_S,
+          euclidGeom: G_E,
+        };
+      },
+    }),
+    getPaneState: () => ({ paneOn: false, paneB: null, setPaneB() {} }),
+    getSlideUntil: () => 0,
+    getGone: () => [1, 0, 0, 0, 1, 0, 0, 0, 1],
+    resetGone: () => {},
+    resetHome: () => {},
+    getSkipLog: () => null,
+    getGoBtn: () => null,
+    orderAt: (f) => (m.st && m.st.orders && m.st.orders[f]) || 0,
+    playable: () => null,
+    moveStep: () => {},
+    movePattern: () => {},
+    turnPattern: () => {},
+    fenceFlat: () => false,
+    settleAll: () => {},
+    panePush: () => {},
+    refreshPreview: () => {},
+    fluidMarkDirty: () => {},
+    markDirty2: () => {},
+    request: () => {},
+    address: () => {},
+    clearGlide: () => {},
+    unslide: () => {},
+    finishMoves: () => {},
+    looseWeave: () => ({ classes: [], lmin: 0 }),
+  });
+
+  const measurePxPerSec = () => {
+    const { scaleE, Rpx, G_H, G_S, G_E } = geoms();
+    const line = ctrl.goLine();
+    const v = ctrl.goSpeed(line);
+    const dt = 0.01;
+    const by = v * dt;
+    if (m.kind === 'H') {
+      if (chart === 'uhp') return v * G_H.originScale;
+      const F = line && line.F ? line.F : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      const Fi = line && line.Fi ? line.Fi : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+      const S = mul(F, mul(tx(by), Fi));
+      const s0 = project(G_H, ORIGIN);
+      const s1 = project(G_H, apply(S, ORIGIN));
+      return Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) / dt;
+    }
+    if (m.kind === 'S') {
+      if (chart === 'peirce') return v * G_S.S;
+      const axis = (line && line.axis) || [0, -1, 0];
+      const R = rodrigues(axis[0] * by, axis[1] * by, axis[2] * by);
+      const proj = (p) => (G_S.chartId === 3 || G_S.chartId === 4 ? projectSphereCompat(G_S, p, [0, 0, 0]) : projectSphere(G_S, p));
+      const s0 = proj([0, 0, 1]), s1 = proj(apply3(R, [0, 0, 1]));
+      return { center: Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) / dt, equatorial: v * G_S.originScale };
+    }
+    if (chart === 'plane') return isRosette ? v * 0.5 * Rpx : v * scaleE;
+    if (chart === 'proj') {
+      const t = (line && line.t) || [-1, 0];
+      const s0 = projectEuclid(G_E, [0, 0, 1]);
+      const s1 = projectEuclid(G_E, [t[0] * by, t[1] * by, 1]);
+      return Math.hypot(s1[0] - s0[0], s1[1] - s0[1]) / dt;
+    }
+    if (chart === 'riemann') return isRosette ? v * 0.55 * G_E.Rpx : v * G_E.Rpx;
+    if (chart === 'ring') return (v / RING_KAPPA) * G_E.ringMid;
+    if (chart === 'logpolar') return v * G_E.lpScale;
+    return NaN;
+  };
+
+  return { m, ctrl, geoms, setZoom: (z) => { curZoom = z; }, measurePxPerSec };
+}
+
+test('n-1214-204449 catalogue sweep: starting Play pace at x1 matches 2222 screen CSS px/s across all surfaces, charts, prints, and devices', () => {
+  const devs = DEVICES.filter((d) => ['laptop', 'ipad-chrome', 'pixel-10'].includes(d.id));
+  assert.equal(devs.length, 3);
+  assert.equal(PLAY.PX_PER_SEC, 100);
+
+  let totalChecked = 0;
+  for (const dev of devs) {
+    const W = dev.viewport.width;
+    const H = Math.max(200, dev.viewport.height - 56);
+    const ref2222 = makePaceRig('2222', 'plane', { W, H, fluidy: false }).measurePxPerSec();
+    assert.ok(Math.abs(ref2222 - PLAY.PX_PER_SEC) < 0.05, `${dev.id} 2222 plane ref: ${ref2222}`);
+
+    for (const entry of FAMOUS.entries) {
+      const sig = entry.ascii || entry.sig;
+      let m;
+      try { m = makeModel(parseSignature(sig)); } catch { continue; }
+      if (!m || m.kind === 'B') continue;
+      const charts = m.kind === 'H' ? CHARTS
+        : m.kind === 'S' ? sphereChartsFor(sphereSubtype(m))
+        : euclidChartsFor(euclidSubtype(m));
+      for (const chart of charts) {
+        for (const fluidy of [false, true]) {
+          const rig = makePaceRig(sig, chart, { W, H, fluidy });
+          const res = rig.measurePxPerSec();
+          const eqPx = typeof res === 'object' ? res.equatorial : res;
+          assert.ok(
+            Math.abs(eqPx - ref2222) < 0.5,
+            `${dev.id} ${sig} ${chart} fluidy=${fluidy}: got ${eqPx.toFixed(2)} px/s, expected ${ref2222.toFixed(2)}`,
+          );
+          if (typeof res === 'object') {
+            assert.ok(
+              res.center >= 0.58 * ref2222 && res.center <= 1.01 * ref2222,
+              `${dev.id} ${sig} ${chart} center px/s=${res.center.toFixed(1)} out of [0.58, 1.01]x ref`,
+            );
+          }
+          totalChecked++;
+        }
+      }
+    }
+  }
+  assert.ok(totalChecked >= 2000, `swept ${totalChecked} (device x surface x chart x print) cells`);
+});
+
+test('n-1214-204449: Play pace holds constant screen CSS px/s across zoom levels, print switches, and rate multiples', () => {
+  for (const [sig, chart] of [['442', 'plane'], ['*632', 'plane'], ['3333', 'disc'], ['3333', 'klein'], ['532', 'globe'], ['532', 'peirce'], ['22i', 'ring'], ['5.', 'logpolar']]) {
+    const rig = makePaceRig(sig, chart, { W: 443, H: 715, zoom: 1, fluidy: false });
+    const v1 = rig.ctrl.goSpeed(rig.ctrl.goLine());
+    rig.ctrl.goOn(true);
+    assert.ok(Math.abs(rig.ctrl.getPlay().v - v1) < 1e-12);
+
+    // Zooming in 2x halves model-unit speed so screen CSS px/s stays constant.
+    rig.setZoom(2);
+    rig.ctrl.stepPlay(1016, 16.67);
+    const v2 = rig.ctrl.getPlay().v;
+    assert.ok(Math.abs(v2 / v1 - 0.5) < 1e-9, `${sig} ${chart}: 2x zoom should halve model speed (${v1} -> ${v2})`);
+
+    // Setting rate=16 multiplies speed by exact 16x.
+    rig.ctrl.setPath({ rate: 16, dir: null }, true);
+    assert.ok(Math.abs(rig.ctrl.getPlay().v / v2 - 16) < 1e-9, `${sig} ${chart}: rate=16 ratio`);
+    rig.ctrl.stopPlay();
+  }
+});
