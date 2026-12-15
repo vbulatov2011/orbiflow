@@ -515,7 +515,7 @@ test('the WebKit view is given no host through which a page could reach the coll
 
 // ------------------------------------------------------------------------------------- the door, over a stand-in
 const STAND_IN = `
-export const seen = { launches: [], routes: [] };
+export const seen = { launches: [], routes: [], contexts: [] };
 function cdpSession() {                                              // the debugging protocol: what it is sent
   const s = { sent: [], async send(method, params) { s.sent.push([method, params]); return { ok: method }; }, on() {}, async detach() {} };
   return s;
@@ -549,12 +549,12 @@ function type(name) {
     executablePath: () => '/stand-in/' + name,
     async launch(opts) {
       seen.launches.push({ engine: name, how: 'launch', opts });
-      const browser = { browserType: () => t, async newContext() { return context(browser); }, async newPage(o) { return (await this.newContext(o)).newPage(); }, newBrowserCDPSession: async () => cdpSession() };
+      const browser = { browserType: () => t, async newContext(o) { seen.contexts.push(o); return context(browser); }, async newPage(o) { return (await this.newContext(o)).newPage(); }, newBrowserCDPSession: async () => cdpSession() };
       return browser;
     },
     async launchPersistentContext(dir, opts) {
       seen.launches.push({ engine: name, how: 'persistent', dir, opts });
-      const browser = { browserType: () => t, async newContext() { return context(browser); }, newBrowserCDPSession: async () => cdpSession() };   // (Playwright 1.62 gives it one)
+      const browser = { browserType: () => t, async newContext(o) { seen.contexts.push(o); return context(browser); }, newBrowserCDPSession: async () => cdpSession() };   // (Playwright 1.62 gives it one)
       const ctx = context(browser);
       await ctx.newPage();                                            // a kept profile opens with a page
       return ctx;
@@ -709,6 +709,37 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
       await pw.chromium.launch({ ignoreDefaultArgs: ignore });
       assert.deepEqual([last().opts.ignoreDefaultArgs, last().opts.args], [ignore, [RULE]], `ignoreDefaultArgs: ${JSON.stringify(ignore)} is the caller's, as it was given`);
     }
+    // Each value the door judges it reads once, and Playwright is handed what it read (the third review's notes, Tue 15
+    // Dec 2026: a getter that answered nothing to the door and a proxy to Playwright, a String whose text was harmless and
+    // whose value was what the door refuses, in a launch's args, its ignoreDefaultArgs or a command's name, each took a
+    // guarded browser's post past the check: Playwright takes a String by its value, and JSON.stringify reads a getter again)
+    const two = (text, value) => new (class extends String { valueOf() { return value; } })(text);
+    const twice = (first, then) => { let n = 0; return () => (n++ ? then : first); };
+    await assert.rejects(async () => pw.chromium.launch({ args: [two('--mute-audio', '--proxy-server=http://127.0.0.1:1')] }), /past the guard/, 'an argument whose value is a proxy');
+    await assert.rejects(async () => pw.chromium.launch({ args: [two('--mute-audio', '-remote-debugging-port=0')] }), /past the guard/, 'an argument whose value opens a debugging port');
+    await assert.rejects(async () => pw.chromium.launchPersistentContext('/kept', { ignoreDefaultArgs: [two('--mute-audio', '--no-proxy-server')] }), /ignoreDefaultArgs/, 'an ignored argument whose value is a kept profile\'s --no-proxy-server');
+    await pw.chromium.launch({ args: [two('--proxy-server=http://127.0.0.1:1', '--mute-audio')], ignoreDefaultArgs: [two('--no-proxy-server', '--hide-scrollbars')] });
+    assert.deepEqual([last().opts.args, last().opts.ignoreDefaultArgs], [['--mute-audio', RULE], ['--hide-scrollbars']], 'a value the door lets through goes to Playwright as the text it read');
+    assert.ok([...last().opts.args, ...last().opts.ignoreDefaultArgs].every((a) => typeof a === 'string'), 'each as a primitive');
+    const proxyLater = twice(undefined, { server: 'http://127.0.0.1:1' });
+    await pw.chromium.launch({ get proxy() { return proxyLater(); } });
+    assert.equal(last().opts.proxy, undefined, 'a launch\'s proxy read once: none to the door, none to Playwright');
+    const contextProxy = twice(undefined, { server: 'http://127.0.0.1:1' }), baseLater = twice('http://127.0.0.1:8771/', 'https://fn-telemetry.mathornament.workers.dev/');
+    let lengths = 0;
+    const certsLater = new Proxy([{ origin: 'https://example.invalid', cert: Buffer.from('a stand-in'), key: Buffer.from('a stand-in') }], { get: (t, k) => (k === 'length' ? (lengths++ ? t.length : 0) : t[k]) });
+    await (await pw.chromium.launch({})).newContext({ get proxy() { return contextProxy(); }, get baseURL() { return baseLater(); }, clientCertificates: certsLater });
+    assert.equal(JSON.stringify(stand.seen.contexts.at(-1)), '{"baseURL":"http://127.0.0.1:8771/","clientCertificates":[]}', 'a context\'s options read once: Playwright is handed what the door read (its request API judges against that baseURL)');
+    const cdp = await (await pw.chromium.launch({})).newBrowserCDPSession();
+    await assert.rejects(cdp.send(two('Browser.getVersion', 'Target.createBrowserContext'), { proxyServer: 'http://127.0.0.1:1' }), /past the guard/, 'a command whose value is the refused one');
+    const serverLater = twice(undefined, 'http://127.0.0.1:1');
+    await cdp.send('Target.createBrowserContext', { get proxyServer() { return serverLater(); } });
+    await cdp.send(two('Performance.getMetrics', 'Performance.enable'));
+    assert.equal(JSON.stringify(cdp.sent), '[["Target.createBrowserContext",{}],["Performance.enable",null]]', 'a command and its parameters go to the browser as the door read them, once');
+    const asked = (await (await pw.chromium.launch({})).newContext()).request;
+    await assert.rejects(asked.fetch(two('http://127.0.0.1:8771/x', 'https://fn-telemetry.mathornament.workers.dev/api/ingest')), /from Node/, 'an address whose value is the collector\'s');
+    await asked.fetch(two('https://fn-telemetry.mathornament.workers.dev/api/ingest', 'http://127.0.0.1:8771/x'));
+    assert.equal(asked.sent.at(-1).url, 'http://127.0.0.1:8771/x', 'and one whose value is another goes as the door read it');
+
     assert.equal(pw.default.chromium, pw.chromium, 'the module\'s default comes through the door too');
     assert.deepEqual(Object.keys(pw.devices), ['Stand-in'], 'the rest of the module is as it was');
 

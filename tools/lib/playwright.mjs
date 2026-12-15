@@ -33,7 +33,10 @@
 // answer it, refuse it or hand it on to the route before, and its continue() is the launch's way, since in WebKit and
 // Firefox a route added after the guard's runs before it; its fetch() is refused, since Playwright makes it from Node,
 // past every rule of the browser, and for that reason a context's request API, which its pages share, refuses an address
-// of the collector (holdRequest). A browser's browserType() is the guarded type.
+// of the collector (holdRequest). A browser's browserType() is the guarded type. What the door judges (a launch's or a
+// context's options, an argument, a command and its parameters, an address) it reads once, as Playwright reads it, and
+// hands Playwright what it read (optionsOnce, paramsOnce): a getter or a String that answers otherwise the second time
+// is not asked twice.
 // Not held here: what a tool sends from Node by its own means (Node's fetch, Playwright's own request.newContext(), as
 // curl would), a request a route was given among them: a reader's or a writer's, not what Playwright sends for what the
 // door hands out; a redirect that Playwright follows from Node to the collector, from an address a tool chose (deliberate
@@ -174,6 +177,29 @@ const NO_PROXY = '--no-proxy-server';
 // value but a list is refused, and so is a list naming one of the three; a list naming another of Playwright's own
 // arguments is the caller's (tools/telemetry-hosts.mjs names --enable-automation).
 const KEPT_ARGS = /^--?(?:host-resolver-rules|no-proxy-server|disable-extensions)(?:=|$)/;
+// (what the door judges it reads once, and what it read is what Playwright is handed: a getter that answered nothing to
+// the door and a proxy to Playwright, a String whose text was harmless and whose value was what the door refuses, in a
+// launch's args, its ignoreDefaultArgs or a command's name, each took a guarded browser's post past the door's check, the
+// third review's notes, Tue 15 Dec 2026; Playwright takes a String by its value, and writes a command's parameters with
+// JSON.stringify, which reads a getter again)
+/** A value as Playwright takes it, read once: a String by its value, anything else as it is. */
+const once = (v) => (v instanceof String ? String(v.valueOf()) : v);
+/** A tool's options read once into a plain object, each of its own fields by its getter, as Playwright's own copy reads
+ *  them; the lists the door judges copied, their text read once. */
+function optionsOnce(opts) {
+  if (!opts || typeof opts !== 'object') return opts;
+  const o = { ...opts };
+  for (const k of ['args', 'ignoreDefaultArgs', 'clientCertificates']) if (Array.isArray(o[k])) o[k] = Array.from(o[k], once);
+  if (o.baseURL instanceof String) o.baseURL = once(o.baseURL);
+  return o;
+}
+/** A command's parameters as the browser is sent them, read once (Playwright writes them with JSON.stringify). */
+function paramsOnce(params) {
+  if (params === undefined) return params;
+  const text = JSON.stringify(params);
+  return text === undefined ? undefined : JSON.parse(text);
+}
+
 function refuseIgnoredArgs(ignore, where) {
   if (!ignore) return;
   if (!Array.isArray(ignore)) throw new Error(`${where}: ignoreDefaultArgs: ${JSON.stringify(ignore)} takes every argument off the launch, the guard's too (tools/lib/playwright.mjs)`);
@@ -211,9 +237,10 @@ function guardSession(session) {
   GUARDED_SESSIONS.add(session);
   const send = session.send.bind(session);
   session.send = async (method, params, ...more) => {
-    const why = Object.hasOwn(REFUSED_COMMANDS, method) ? REFUSED_COMMANDS[method](params) : '';
-    if (why) throw new Error(`${method}: ${why} (tools/lib/playwright.mjs)`);
-    return send(method, params, ...more);
+    const m = once(method), p = paramsOnce(params);
+    const why = Object.hasOwn(REFUSED_COMMANDS, m) ? REFUSED_COMMANDS[m](p) : '';
+    if (why) throw new Error(`${m}: ${why} (tools/lib/playwright.mjs)`);
+    return send(m, p, ...more);
   };
   return session;
 }
@@ -358,7 +385,8 @@ function guardBrowser(browser, mode, hosts, route, type) {
   }
   if (typeof browser.newContext === 'function') {
     const newContext = browser.newContext.bind(browser);
-    browser.newContext = async (opts, ...more) => {
+    browser.newContext = async (given, ...more) => {
+      const opts = optionsOnce(given);
       refuseAroundTheRules(opts, 'newContext');
       const ctx = await newContext(opts, ...more);
       if (route) await guardContext(ctx, mode, hosts);
@@ -367,7 +395,8 @@ function guardBrowser(browser, mode, hosts, route, type) {
   }
   if (typeof browser.newPage === 'function') {
     const newPage = browser.newPage.bind(browser);
-    browser.newPage = async (opts, ...more) => {
+    browser.newPage = async (given, ...more) => {
+      const opts = optionsOnce(given);
       refuseAroundTheRules(opts, 'newPage');
       const page = await newPage(opts, ...more);
       if (route) await guardContext(page.context(), mode, hosts);
@@ -385,7 +414,7 @@ export function guardBrowserType(type, { hosts = COLLECTOR_HOSTS, engine = typeo
   if (!type || typeof type !== 'object') return type;
   const chromium = engine === 'chromium';
   const take = (opts, where, kept = false) => {
-    const { collector, ...rest } = opts ?? {};
+    const { collector, ...rest } = optionsOnce(opts) ?? {};
     const mode = collectorMode(collector);
     refuseAroundTheRules(rest, where);
     refuseIgnoredArgs(rest.ignoreDefaultArgs, where);
