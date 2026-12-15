@@ -1252,7 +1252,7 @@
       color: var(--muted);
     }
 
-    #inspector-load, #inspector-pan, #inspector-cadence {
+    #inspector-load, #inspector-pan, #inspector-cadence, #inspector-gpu-estimate {
       font-size: 12px;
       overflow-wrap: anywhere;
     }
@@ -3282,6 +3282,22 @@
       return `<div aria-hidden="true" class="cadence-track" style="--tick:${100 * tick / duration}%">${marks.join('')}</div>`;
     }
 
+    function renderGpuEstimate(ep, detail = false) {
+      const all = ep.gpuAttributedOnly === true;
+      const n = ep.gpuEstimatedSkips;
+      const mixed = Number.isSafeInteger(n) && n > 0 && n < ep.skips;
+      if (!all && !mixed) return '';
+      if (!detail) {
+        const label = all ? 'GPU estimate' : `${fmtNum(n)} GPU estimate${n === 1 ? '' : 's'}`;
+        return `<div class="cadence-key">${label}</div>`;
+      }
+      const count = all ? 'All skips were' : `${fmtNum(n)} of ${fmtNum(ep.skips)} skips ${n === 1 ? 'was' : 'were'}`;
+      return `<section id="inspector-gpu-estimate" class="drawer-section">
+        <h4>GPU estimate</h4>
+        <div>${count} attributed to GPU work. Browser presentation times are unavailable, so visible skips are unconfirmed.</div>
+      </section>`;
+    }
+
     function cadenceKey(ep) {
       const c = cadenceOf(ep);
       if (!c) return '';
@@ -3467,7 +3483,11 @@
             </td>
             <td style="max-width:160px;">${esc(actions)}</td>
             <td class="num">${fmtNum(ep.frames)}</td>
-            <td class="num"><span class="badge ${badgeClass(sev)}">${skips === 0 ? '0 skips' : fmtNum(skips)}</span>${cadenceKey(ep)}</td>
+            <td class="num">
+              <span class="badge ${badgeClass(sev)}">${skips === 0 ? '0 skips' : fmtNum(skips)}</span>
+              ${renderGpuEstimate(ep)}
+              ${cadenceKey(ep)}
+            </td>
             <td class="num">
               ${pops > 0 ? `<span class="badge badge-pop">${fmtNum(pops)}</span>` : '<span style="color:var(--muted);">0</span>'}
               ${maxPop > 0 ? `<div class="mono" style="font-size:11px; color:var(--muted);">${maxPop.toFixed(2)}</div>` : ''}
@@ -4406,6 +4426,7 @@
         : '';
 
       $('inspector-body').innerHTML = `
+        ${renderGpuEstimate(ep, true)}
         <div class="drawer-section">
           <h4>One-Click Reproduction</h4>
           ${diag.transportTrim || ep.transportTrim ? `<p class="warning">Partial recording. Some details were omitted to fit the size limit. Replay may differ. The episode totals are unchanged.</p>` : ''}

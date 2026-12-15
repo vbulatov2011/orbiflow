@@ -25,6 +25,10 @@ export function judgements(note) {
   if (c.symptoms.some(k => ['asks-for-a-test', 'retracted', 'meter-ui'].includes(k))) return [];
   const out = [];
   for (const [meter, { words, tags }] of Object.entries(METERS)) {
+    if (c.overcount === meter && !c.meterMissedClaim) {
+      out.push({ meter, expected: true, explicit: true, overcount: true });
+      continue;
+    }
     let saw = false, quiet = false, flagged = false, clear = false;
     for (const m of text.matchAll(new RegExp(words.source, 'gi'))) {
       const before = text.slice(0, m.index).split(/[.!?]|\b(?:but|though|yet|however|whereas|and (?=I\b|the (?:picture|cent(?:er|re)|screen|pattern)\b))\b/i).at(-1);
@@ -54,7 +58,7 @@ export function judgements(note) {
   }
   // An unqualified statement about the meter cannot decide several
   // independent symptoms. Never mark the other counters wrong by analogy.
-  if (out.length === 1 && out[0].expected) {
+  if (out.length === 1 && out[0].expected && !c.symptoms.includes('simulation-speed')) {
     // The line can show a positive count and still miss most of a burst.
     // A delayed update explicitly acknowledged in the note stays partial.
     if (/\b(?:oh )?now (?:it's|it is|they're) (?:reflected|registered|counted|reported)\b/i.test(text)) return [];
@@ -105,12 +109,12 @@ export function dayVerdicts(date, notes, episodes, config) {
     const view = [parts.sig, parts.print, parts.chart].map(viewField).filter(Boolean).join(' · ') || 'unknown';
     const device = config.devices.find(d => d.key === n.devKey)?.short ?? 'unknown';
     const build = /^[0-9a-f]{7,40}$/.test(n.build) ? n.build : null;
-    for (const { meter, expected, explicit } of labels) {
+    for (const { meter, expected, explicit, overcount } of labels) {
       const value = measured?.[meter];
       const read = value == null ? null : meter === 'blur' ? value !== 'sharp' : value > 0;
       const observed = explicit ?? read;
       const basis = explicit != null ? 'explicit' : read == null ? 'unmeasured' : 'telemetry';
-      const outcome = observed == null ? 'unknown' : expected ? observed ? 'hit' : 'miss' : observed ? 'false-alarm' : 'quiet';
+      const outcome = overcount ? 'overcount' : observed == null ? 'unknown' : expected ? observed ? 'hit' : 'miss' : observed ? 'false-alarm' : 'quiet';
       rows.set(n.id + '/' + meter, { id: n.id, date, device, view, print, build, meter, expected, observed,
         outcome, basis, episodeId: count(n.episodeId), readings: measured });
     }
@@ -118,7 +122,7 @@ export function dayVerdicts(date, notes, episodes, config) {
   return [...rows.values()];
 }
 
-const outcomeKeys = { hit: 'hits', miss: 'misses', 'false-alarm': 'falseAlarms', quiet: 'correctQuiet', unknown: 'unknown' };
+const outcomeKeys = { hit: 'hits', miss: 'misses', overcount: 'overcounts', 'false-alarm': 'falseAlarms', quiet: 'correctQuiet', unknown: 'unknown' };
 export function verdictSummary(from, to, daily) {
   const rows = [], groups = new Map(), missingDays = [], missingTelemetryDays = [];
   let days = 0;
@@ -131,7 +135,7 @@ export function verdictSummary(from, to, daily) {
       rows.push(row);
       const key = row.meter + '/' + row.print;
       if (!groups.has(key)) groups.set(key, { meter: row.meter, print: row.print,
-        hits: 0, misses: 0, falseAlarms: 0, correctQuiet: 0, unknown: 0 });
+        hits: 0, misses: 0, overcounts: 0, falseAlarms: 0, correctQuiet: 0, unknown: 0 });
       groups.get(key)[outcomeKeys[row.outcome]]++;
     }
   }

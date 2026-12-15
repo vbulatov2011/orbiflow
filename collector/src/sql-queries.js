@@ -2513,7 +2513,7 @@ export async function queryAgentTopEpisodesFromDb(db, filters, { topN = 10, rece
       COALESCE(NULLIF(device_name, ''), CASE WHEN json_valid(device_json) THEN json_extract(device_json, '$.autoName') END) AS device_name,
       origin, app, build_id, sig, print, chart,
       primary_action, frames, skips, pops, by_method, fps, hz, draw_hz, pacer_div, slow_frames,
-      frame_work_max_ms, handover_max_ms, interval_worst_ms, max_shown_late_ms,
+      frame_work_max_ms, handover_max_ms, interval_worst_ms, shown_latency_ms, max_shown_late_ms, causes_json,
       top_stages_json, diagnostics_json, anomaly_count, anomalies_json, blank_frames, pop_events_json,
       fidelity_json`;
     const lim = Math.min(recentN, 10);

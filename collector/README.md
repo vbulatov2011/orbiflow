@@ -127,6 +127,16 @@ episode lists expose `loadContext` on the episode itself. `kpis.cpuPressure` cou
 are a subset of observed episodes. Their skips remain in all raw totals. These counts reuse the session
 query. No additional table or device identifier is needed.
 
+### GPU estimates
+
+The list, inspector and Markdown label GPU estimates. In JSON, `gpuEstimatedSkips` is
+the number of skips attributed to the GPU in both `causes` and `skipBreakdown`. Each
+breakdown must account for every skip. When every skip qualifies, `gpuAttributedOnly`
+is true. This applies to handover timing without browser presentation measurements.
+An even submission grid cannot establish that all frames reached the screen. A missing
+flag leaves the question open. CPU pressure is independent of this label and the skip
+totals include these estimates. The server derives the flag on read for older builds too.
+
 ## Pan drift
 
 The episode inspector shows the largest distance in CSS pixels from the requested position to the

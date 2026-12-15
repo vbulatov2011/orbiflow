@@ -11848,6 +11848,19 @@ With a long hyperbolic walk, normalizing a distant matrix can amplify rounding e
 
 **An actual MacBook comparison.** On e59a3cd [episode 17052 on 3333 Drops](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&buildId=e59a3cd&around=1797292467805&padSec=8) recorded 3 skips in 140 frames. All three were work overruns. Maximum frame work was 26.9 ms, CPU pressure peaked at fair and ended nominal, and the longest timer delay was 2 ms. Investigate the individual frames even though no task lasted 50 ms. [Episode 17073 on ∗642 Drops](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&buildId=e59a3cd&around=1797292545021&padSec=8) peaked at serious and recorded zero skips in 1,305 frames, with two pops. Different gestures and views make this an illustration of the two signals, not an estimate of the cost of CPU load.
 
+**GPU estimates, Hub #172.** In [episode 18881](https://fn-telemetry.mathornament.workers.dev/api/episodes/18881?format=md)
+on e887fc9, M5 Chrome reported 51 skips in 303 frames of ∗248 Jets in the upper half-plane
+during Play. All 303 intervals on the submission grid were two 120 Hz steps. All 51 skips
+were GPU estimates. The CPU peak was nominal, the longest timer delay was 3.2 ms and no
+long task was recorded. Neither that grid nor the GPU time tells us what reached the display.
+The tracker identifies the estimate without reducing the count.
+
+Principle 0 checked missing, mixed and conflicting causes, a missing timing grid, browser
+presentations and different CPU states. Principle 1 checked the episode list and inspector
+in Chromium at laptop and Pixel 9 sizes. Principle 10 checked the same classification in the
+compact list, full detail, JSON brief and Markdown. Principle 11 leaves the original episode
+available for comparison. No physical display timing or performance improvement was verified.
+
 **Build comparison.** On M4 iPad Chrome at 1376 × 894, ∗2233 Jets on the disc at 1× with the same recorded action (`tc`), build 06002d6 had 9 skips and 0 pops in 735 frames across two attended episodes (12.2 skips per thousand). Build e59a3cd had 14 skips and 0 pops in 1,385 frames across four (10.1 per thousand). The samples are small and pressure unknown. This cannot establish a speedup.
 
 **Waiting for his look** at [Device & load in the tracker](https://fn-telemetry.mathornament.workers.dev/) and [the daily comparison](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily). Safari or a restricted frame can lack a pressure reading. The device lab requires his renewed approval for changed device code.
@@ -13543,3 +13556,123 @@ with the shutter, and is not measured.
 let the shutter take its moments by the refresh and not by the picture. The page's level (tier) does not reach those
 moments: the five worst episodes were at level 1 with 14 to 19 of them. The fluid's files are in the refactor's
 take-out lane (`takeout/fluid-2`) until it lands; a mend there waits for it or for its owner's word.
+
+## Mon 14 Dec 2026, 22:34, spoken · n-1214-223409 · More skips counted than seen
+
+> Okay, I'm back for OrbiFlow. I'm looking at 248, zooming in, and I'm seeing occasional skips. The counter is
+> seeing a lot of skips, but actually I'm only seeing a skip every couple of seconds.
+
+**Telemetry**, 22:30 to 22:38 (74 episodes):
+
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `248` · jets · uhp, zoom 1, picture
+  3572x2948; 22 episodes, 540 skips, 3 pops, ghost 0.49, blurry, 59.4 fps (min1s 58)@60Hz, i95=17.6/iWorst=33.33ms,
+  workMax=16.2ms, hoMax=15.6ms, gpuQ=16.6ms, slowFrames=16,
+  anomalies=19(uhp-top-blur,moderate-ghosting,wheel-cadence-jerk); ambient, views-note, tc, wheel, play-rate
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `248` · draw · uhp, zoom 1, picture
+  3572x2948; 3 episodes, 12 skips, 0 pops, 58.7 fps (min1s 51)@60Hz, i95=17.3/iWorst=33.8ms, workMax=19.17ms,
+  hoMax=11.87ms, slowFrames=15; paint, draw-solve, play-rate
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `22∞` · draw · plane, zoom 1, picture
+  3572x2948; 12 episodes, 45 skips, 2 pops, ghost 0.46, 57.9 fps (min1s 54)@60Hz, i95=17.5/iWorst=50ms,
+  workMax=37.7ms, hoMax=36.9ms, gpuQ=16.5ms, slowFrames=56, onsetSkips=10,
+  anomalies=3(cold-start-hitch,moderate-ghosting,wheel-cadence-jerk); paint, draw, draw-solve, tc, wheel
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `25∞` · jets · uhp, zoom 1, picture
+  3572x2948; 4 episodes, 24 skips, 4 pops, ghost 0.47, blurry, 59.5 fps (min1s 58)@60Hz, i95=17.3/iWorst=33.33ms,
+  workMax=16.3ms, hoMax=15.7ms, gpuQ=15ms, slowFrames=2,
+  anomalies=6(uhp-top-blur,moderate-ghosting,wheel-cadence-jerk); ambient, wheel, catalog
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `***` · jets · uhp, zoom 1, picture
+  3572x2948; 2 episodes, 1 skip, 0 pops, blurry, 59.5 fps (min1s 58)@60Hz, i95=17.2/iWorst=33.33ms, workMax=3.14ms,
+  hoMax=2.6ms, slowFrames=1; ambient, catalog
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `*248` · jets · uhp, zoom 1, picture
+  3572x2948; 19 episodes, 487 skips, 1 pop, ghost 0.47, blurry, 58.2 fps (min1s 56)@60Hz, i95=17.6/iWorst=50ms,
+  workMax=16.5ms, hoMax=15.9ms, gpuQ=16.6ms, slowFrames=18,
+  anomalies=13(uhp-top-blur,moderate-ghosting,wheel-cadence-jerk); play, play-rate, wheel, ambient, zoom
+- and 3 more views
+- nearest to the note: episode 18901 on macOS 26 · Chrome 159 · M5 Max, ended 22:33:48, `248` · jets · uhp, 18 skips
+  and 1 pop in 246 frames, 60 fps (min1s 59.9)@60Hz, i95=17.6/iWorst=17.7ms, workMax=16.2ms, hoMax=15.6ms,
+  gpuQ=15.3ms, slowFrames=1, anomalies=3(moderate-ghosting,uhp-top-blur,wheel-cadence-jerk). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=248&p=012&c=&chart=uhp&print=jets&visc=1&tc=c2.0.1_t2.0.1&v=0_2.0797346463_0.6837735806_-1.1878054583&eye=-0.057_-0.037_1_2.498
+  . Replay: `node tools/repro-episode.mjs 18901`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797316449000&padSec=240&compact=1&limit=200&_fresh=1`
+
+**Class.** He sees occasional skips. The count is too high. The first pass labelled any
+nonzero count a hit. That also misses the difference between a rate disagreement and
+a meter that fired over a completely clean picture.
+
+**Built for the tracker and daily report, Hub #172.** On e887fc9 the nearest 248 wheel
+episode has 18 skips in 246 frames. Both cause records attribute 17 to the GPU. The other
+one was a late handover. The peak CPU pressure was nominal across four updates. The longest
+timer delay was 0.8 ms. There were no browser presentation times to test against his eye.
+Nearby ∗248 Play is a different view and action. The inspector now shows the GPU portion
+of mixed counts. The private report records an overcount and keeps it out of the hits.
+
+**Checks.** Principle 0 covered full, mixed, inconsistent and missing timing evidence, and
+matching and unrelated symptoms in reports of skips, ghosts and pops. Principle 1 checked
+the report at laptop and Pixel 10 frame widths and the inspector at laptop and Pixel 9
+widths, in Chromium on Intel. Principle 10 checked 18901 against both attribution counts.
+Principle 11 leaves correction of the live meter open. No threshold was changed and no
+repeat on the physical display was attempted.
+
+**Waiting for his look.** [248 Jets, M5 Chrome](https://yaroslavvb.github.io/orbiflow/#k=248&p=012&c=&chart=uhp&print=jets&visc=1&tc=c2.0.1_t2.0.1&v=0_2.0797346463_0.6837735806_-1.1878054583&eye=-0.057_-0.037_1_2.498)
+and [episode 18901](https://fn-telemetry.mathornament.workers.dev/api/episodes/18901?format=md).
+
+## Mon 14 Dec 2026, 22:26, spoken · n-1214-222628 · Slow Jets motion on the projective plane
+
+> Back to OrbiFlow. The jets look kind of weird for the— for the X, the projective plane. Um, I think the jets
+> should be normalized to the area on screen under default view. Yeah, they look weird. They're very slow, and the
+> slowness doesn't seem to be reflected in the telemetry. Uh, the skip— the scrolling is fast. There's something
+> weird about the jet simulation in X, the projective plane. This needs to be debugged.
+
+**Telemetry**, 22:22 to 22:30 (92 episodes):
+
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `×` · jets · projdisc, zoom 0.93 to
+  1, picture 3572x2948; 19 episodes, 61 skips, 5 pops, ghost 0.9, blurry, 57.9 fps (min1s 48)@60Hz,
+  i95=17.6/iWorst=200ms, workMax=228.8ms, hoMax=212.3ms, gpuQ=264.8ms, slowFrames=25, onsetSkips=4,
+  anomalies=27(center-pixelated,moderate-ghosting,content-vanished); ambient, drag, tc, wheel, zoom
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `×` · clocks · projdisc, zoom 1,
+  picture 3572x2948; 2 episodes, 2 skips, 0 pops, 59 fps (min1s 56.1)@60Hz, i95=17.5/iWorst=33.33ms, workMax=8.83ms,
+  hoMax=7.77ms, slowFrames=2, onsetSkips=1; print-menu
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `2*2` · clocks · lambert, zoom 1,
+  picture 3572x2948; 2 episodes, 4 skips, 3 pops, ghost 0.46, 58.6 fps (min1s 56)@60Hz, i95=17.4/iWorst=33.4ms,
+  workMax=13.87ms, hoMax=13.37ms, slowFrames=6, onsetSkips=2, anomalies=1(moderate-ghosting); wheel, views-note
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `2*2` · clocks · globe, zoom 1,
+  picture 3572x2948; 3 episodes, 3 skips, 4 pops, ghost 0.45, soft, 59 fps (min1s 56)@60Hz, i95=17.5/iWorst=50ms,
+  workMax=19.9ms, hoMax=6.24ms, slowFrames=5, onsetSkips=3, anomalies=2(moderate-ghosting,wheel-cadence-jerk);
+  wheel, views-note, view
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `2222` · clocks · riemann, zoom 0.35
+  to 4.93, picture 3572x2948; 4 episodes, 19 skips, 4 pops, ghost 0.55, 57.1 fps (min1s 54.7)@60Hz,
+  i95=33/iWorst=33.6ms, workMax=27ms, hoMax=11.03ms, gpuQ=1.4ms, slowFrames=24, onsetSkips=4,
+  anomalies=2(moderate-ghosting,wheel-cadence-jerk); wheel, tc
+- macOS 26 · Chrome 159 · M5 Max, build `e887fc9` (Orbiflow), on GitHub Pages: `2222` · clocks · plane, zoom 0.35 to
+  1, picture 3572x2948; 7 episodes, 22 skips, 1 pop, ghost 1.2, 58.7 fps (min1s 56)@60Hz, i95=17.6/iWorst=50ms,
+  workMax=22.8ms, hoMax=22.5ms, slowFrames=18, onsetSkips=1, anomalies=2(severe-ghosting,zoom-cadence-jerk);
+  ambient, tc, zoom, views-note
+- and 13 more views
+- nearest to the note: episode 18824 on macOS 26 · Chrome 159 · M5 Max, ended 22:26:21, `×` · jets · projdisc, 5
+  skips and 2 pops in 342 frames, 59.5 fps (min1s 57.9)@60Hz, i95=17.3/iWorst=33.33ms, workMax=12.11ms,
+  hoMax=11.31ms, gpuQ=1.4ms, slowFrames=3, anomalies=3(center-pixelated,drs-thrash,wheel-cadence-jerk). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=jets&visc=1&tc=c2.1_t2.1&v=0.2487456_0.5199442_0.8109169_0.1009821&eye=-0.057_-0.037_1_2.498
+  . Replay: `node tools/repro-episode.mjs 18824`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797315988000&padSec=240&compact=1&limit=200&_fresh=1`
+
+**Class.** The camera can respond quickly while fluid moves slowly inside the picture.
+The interrupted word “skip” led to a skip comparison in the daily table. Removing that
+word alone let the request about defaults hide the missing measurement. The original
+note now keeps the speed issue in the detector queue.
+
+**Measured.** In 18824 on e887fc9 the M5 recorded five skips and two pops across 342
+frames. CPU pressure was nominal at all six updates. The longest timer delay was 1.7 ms.
+Viscosity was 1, simulation resolution 192 and dye resolution 1024. The wheel warning
+describes camera movement. The recording cannot tell how quickly the solver advanced or
+how far the fluid moved in the picture.
+
+**Built, Hub #173.** The queue asks for simulated time per wall second and dye displacement
+in CSS pixels at a fixed camera. The note stays open and does not become a skip disagreement.
+Principle 0 checked fluid, dye, camera, loading and mixed reports. Principle 10 checked the
+missing measurement against the selected episode. Principle 11 keeps its browser, view,
+build and recording for another look. No device run or simulation change. The new
+measurement and the request to normalize speed by visible area remain open.
+
+**Waiting for his look.** [× Jets in M5 Chrome](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=jets&visc=1&tc=c2.1_t2.1&v=0.2487456_0.5199442_0.8109169_0.1009821&eye=-0.057_-0.037_1_2.498)
+and [episode 18824](https://fn-telemetry.mathornament.workers.dev/api/episodes/18824?format=md).

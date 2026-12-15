@@ -40,14 +40,16 @@ export async function collect({ from, to, config, readMissing = false }) {
 // cannot improve its result by dropping hard cases or changing a label.
 export function comparePredictions(reference, predictions, meter) {
   const comparable = reference.rows.filter(r => r.meter === meter && r.observed != null);
-  const known = comparable.filter(r => r.episodeId != null && r.build);
+  const linked = comparable.filter(r => r.episodeId != null && r.build);
+  // A yes/no prediction cannot decide whether a count was too high.
+  const known = linked.filter(r => r.outcome !== 'overcount');
   const byId = new Map();
   for (const p of predictions.filter(p => p.meter === meter)) {
     if (byId.has(p.id)) throw new Error('Duplicate prediction for ' + p.id);
     byId.set(p.id, p);
   }
   const result = { misses: 0, falseAlarms: 0, previousMisses: 0, previousFalseAlarms: 0,
-    faults: 0, clean: 0, missing: 0, unlinked: comparable.length - known.length };
+    faults: 0, clean: 0, missing: 0, unlinked: comparable.length - linked.length, overcounts: linked.length - known.length };
   for (const r of known) {
     const p = byId.get(r.id);
     result[r.expected ? 'faults' : 'clean']++;

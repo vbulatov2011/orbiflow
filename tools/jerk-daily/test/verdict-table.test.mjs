@@ -1,5 +1,6 @@
 // Sweep all meters and outcomes, direct and matched readings, unrecorded
-// telemetry, missing notes, incomplete coverage, and empty windows.
+// telemetry, missing notes, incomplete coverage, and empty windows. Include
+// explicit overcounts alongside groups saved before that outcome existed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { verdictTable } from '../lib/verdict-table.mjs';
@@ -52,6 +53,23 @@ test('agreement excludes unknown readings and counts explicitly quiet observatio
   assert.match(rows[3], /Pops Absent Quiet Matched episode Both quiet/);
   assert.match(rows[4], /Build unknown Blur Seen Unknown Unrecorded Unknown/);
   assert.doesNotMatch(rows[4], /Episode|Quiet/);
+});
+
+test('explicit overcounts are separate disagreements even when both saw the fault', () => {
+  const overcount = { ...note, id: 'n-1213-080006', device: 'M5', view: '248', meter: 'skips',
+    expected: true, observed: true, outcome: 'overcount', basis: 'explicit', readings: { skips: 12 } };
+  const html = verdictTable({ ...summary, count: 6, rows: [...summary.rows, overcount],
+    groups: [...summary.groups, { ...group, meter: 'skips', print: 'unknown', overcounts: 1 }] });
+  const [top, details] = html.split('<details class="more">').map(words);
+  assert.match(top, /2 of 5 comparisons/);
+  assert.match(top, /Meter and print Hits Misses Overcounts False alarms Both quiet Unknown/);
+  assert.match(top, /Ghosts Scrolls 1 0 0 1 0 0/);
+  assert.match(top, /Skips unknown 0 0 1 0 0 0/);
+  assert.match(top, /Total 1 1 1 1 1 1/);
+  assert.match(top, /An overcount means you saw the fault less often than the meter reported/);
+  assert.match(details, /M5 248 .*Skips Seen Counted too many Your note Episode · 12 skips Overcount/);
+  assert.equal(verdictTable({ ...summary, groups: summary.groups.map(g => ({ ...g, overcounts: 0 })) }),
+    verdictTable(summary));
 });
 
 test('no notes, no readings and an unmeasured note are distinct', () => {

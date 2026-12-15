@@ -7,24 +7,21 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c =>
 const meters = new Map([['ghosts', 'Ghosts'], ['skips', 'Skips'], ['pops', 'Pops'], ['blur', 'Blur']]);
 const meterName = meter => meters.get(meter) || esc(meter);
 const outcomes = [
-  ['hits', 'Hits', 'green'], ['misses', 'Misses', 'red'], ['falseAlarms', 'False alarms', 'amber'],
+  ['hits', 'Hits', 'green'], ['misses', 'Misses', 'red'], ['overcounts', 'Overcounts', 'amber'],
+  ['falseAlarms', 'False alarms', 'amber'],
   ['correctQuiet', 'Both quiet', 'green'], ['unknown', 'Unknown', 'few'],
 ];
 const results = new Map([
-  ['hit', 'Hit'], ['miss', 'Miss'], ['false-alarm', 'False alarm'], ['quiet', 'Both quiet'],
+  ['hit', 'Hit'], ['miss', 'Miss'], ['overcount', 'Overcount'], ['false-alarm', 'False alarm'], ['quiet', 'Both quiet'],
 ]);
 const dates = days => days.map(d => esc(shortDate(d))).join(', ');
 const plural = (n, word) => `${fmtInt(n)} ${word}${n === 1 ? '' : 's'}`;
 
-function counts(group) {
-  return outcomes.map(([key, , color]) =>
-    `<td class="c-${group[key] ? color : 'few'}">${fmtInt(group[key])}</td>`).join('');
-}
-
 function observation(row, unrecorded) {
   const source = row.basis === 'explicit' ? 'Your note' : row.basis === 'telemetry' ? 'Matched episode'
     : unrecorded.has(row.date) ? 'Unrecorded' : 'Unmeasured';
-  const reading = row.observed === true ? 'Flagged' : row.observed !== false ? 'Unknown' :
+  const reading = row.outcome === 'overcount' ? 'Counted too many' :
+    row.observed === true ? 'Flagged' : row.observed !== false ? 'Unknown' :
     row.basis === 'explicit' && row.expected ? 'Missed in whole or part' : 'Quiet';
   const raw = row.readings?.[row.meter];
   const units = row.meter === 'ghosts' ? 'ghost frames' : row.meter === 'blur' ? '' : row.meter;
@@ -52,10 +49,14 @@ export function verdictTable(summary) {
   const period = `<p class="lede">${coverage}</p>`;
   if (!groups.length) return `${period}<p class="empty">No observations to compare in this period.</p>`;
 
-  // An unavailable reading is neither a miss nor evidence of a quiet meter.
-  const totals = Object.fromEntries(outcomes.map(([key]) => [key, groups.reduce((sum, g) => sum + g[key], 0)]));
+  // Older summaries have no overcount column. Only show it when used.
+  const totals = Object.fromEntries(outcomes.map(([key]) => [key, groups.reduce((sum, g) => sum + (g[key] ?? 0), 0)]));
+  const columns = outcomes.filter(([key]) => key !== 'overcounts' || totals.overcounts);
+  const counts = group => columns.map(([key, , color]) =>
+    `<td class="c-${group[key] ? color : 'few'}">${fmtInt(group[key] ?? 0)}</td>`).join('');
   const agreed = totals.hits + totals.correctQuiet;
-  const known = agreed + totals.misses + totals.falseAlarms;
+  const known = agreed + totals.misses + totals.overcounts + totals.falseAlarms;
+  const overcountNote = totals.overcounts ? ' An overcount means you saw the fault less often than the meter reported.' : '';
   const headline = known
     ? `Notes and meters agreed in ${fmtInt(agreed)} of ${plural(known, 'comparison')}.`
     : 'No meter readings available for comparison.';
@@ -68,9 +69,9 @@ export function verdictTable(summary) {
   return `<p class="headline">${headline}</p>
 ${period}
 <div class="scroll" tabindex="0" role="region" aria-label="By meter and print"><table class="grid" aria-label="Agreement by meter and print">
-<thead><tr><th scope="col">Meter and print</th>${outcomes.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
+<thead><tr><th scope="col">Meter and print</th>${columns.map(([, label]) => `<th scope="col">${label}</th>`).join('')}</tr></thead>
 <tbody>${groups.map(g => `<tr><th scope="row">${meterName(g.meter)}<br><span class="meta" style="overflow-wrap:anywhere">${esc(g.print)}</span></th>${counts(g)}</tr>`).join('\n')}</tbody>
 <tfoot><tr><th scope="row">Total</th>${counts(totals)}</tr></tfoot></table></div>
-<p class="note-why">These comparisons use an automatic reading of your notes. Your description of the meter takes priority, including undercounts. Otherwise the table uses the matched episode. A count there may come from a different moment in the gesture. False alarms require a report of a clean picture. Unknown readings stay out of the agreement count. These notes mostly describe faults, so the counts cannot estimate overall accuracy. The report leaves ghost and pop thresholds unchanged.</p>
+<p class="note-why">These comparisons use an automatic reading of your notes. Your description of the meter takes priority, including undercounts. Otherwise the table uses the matched episode. A count there may come from a different moment in the gesture.${overcountNote} False alarms require a report of a clean picture. Unknown readings stay out of the agreement count. These notes mostly describe faults, so the counts cannot estimate overall accuracy. The report leaves ghost and pop thresholds unchanged.</p>
 ${details}`;
 }

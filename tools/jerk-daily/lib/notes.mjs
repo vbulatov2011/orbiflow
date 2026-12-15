@@ -523,6 +523,21 @@ function missedAt(t) {
 const MISSED_SOME = /\bsome (?:\w+ )?(?:are|is|get|were|was) (?:not |being )?(?:counted|registered|detected|recorded|reported)\b[^.!?]{0,40}\bsome\b|\bhalf (?:of )?the time\b|\bsometimes (?:it's |it is |it )?(?:saying|says|shows|showing|reports|reporting|reads)\b|\bnot always\b/i;
 const FALSE_ALARM = /\b(?:regist\w*|count\w*|report\w*|show\w*|says?)\s+(?:a lot of\s+|lots of\s+|many\s+|so many\s+|some\s+)?(?:skips|pops)\b[^.!?]{0,60}?(?:\bnot\b|n't\b|\bnever\b)[^.!?]{0,25}?\b(?:see|seeing|notice|noticing)\b/i;
 const AGREES = /\b(?:correctly|properly)\s+(?:regist|record|detect|count|report)\w*|\b(?:they're|they are|it's|it is|are|is|were|was)\s+(?:actually\s+|being\s+)?(?:registering|registered|recorded|detected|counted|reported)(?:\s+correctly)?\b(?!\s+(?:not|in the telemetry,? but))|\bsee them reflect\w*|\bthe pops registered\b/i;
+// A comparison of rates requires a positive observation of the same
+// symptom. "I only see skips when scrolling" is a condition, not a rate.
+function overcountOf(text) {
+  for (const clause of text.split(/[.!?]/)) {
+    const high = /\b(?:counter|meter|telemetry) (?:is |was )?(?:see(?:s|ing)|report(?:s|ing)|show(?:s|ing)|register(?:s|ing)|count(?:s|ing)) (?:a lot of|lots of|(?:so |too )?many) (skip|pop|ghost)s\b/i.exec(clause);
+    if (!high) continue;
+    const contrast = clause.slice(high.index + high[0].length).trim();
+    const low = /^(?:but|though|although|yet|whereas|while) (?:actually )?I(?:'m| am)? (?:only |just )?(?:see|saw|seeing|notice|noticing) (?:only |just )?(?:a |an |one )?(few |occasional )?(skip|pop|ghost)s?\b(.*)$/i.exec(contrast);
+    if (!low || low[2].toLowerCase() !== high[1].toLowerCase()) continue;
+    if (low[1] || /^ (?:every (?:few|couple of|several|\d+)|occasionally|once in a while)\b/i.test(low[3]))
+      return high[1].toLowerCase() + 's';
+  }
+  return null;
+}
+
 // Praise of what he sees now ("it looks sharp", "keep that"); preferring an older build is a complaint, so neither
 // "like" nor "better" is praise here, and praise followed by "but" does not count.
 const PRAISE = /\b(?:looks?|looking|feels?|works?|working|is|it's) (?:really |quite |very |actually |pretty |so |super )?(?:great|nice|good|fine|sharp|smooth|perfect|beautiful)\b(?![^.!?]{0,30}\b(?:but|however|except)\b)|\bkeep (?:that|it|this)\b|\bthat was good\b/i;
@@ -840,22 +855,43 @@ const ACT_RULES = [
 const ACT_MATCH = { zoom: /zoom|wheel|pinch/, play: /play/, draw: /paint/, twist: /slide/, rotate: /\bturn\b|drag/, scroll: /drag|wheel/, unfold: /unfold|zip/, cut: /\bcut\b/,
   pointer: /\b(?:turn|drag|wheel)\b/, drag: /\bdrag\b/, wheel: /\bwheel\b/ };
 
+// Motion inside the picture can be slow while the camera moves freely.
+// "Scrolling on Jets is slow" alone is still about the gesture.
+function slowSimulation(t) {
+  if (/\b(?:jet|fluid|flow|dye|simulation)\w*(?: simulation| motion| flow)? (?:itself )?(?:moves?|flows?|runs?|advances?|is moving|are moving|is flowing|are flowing) (?:way |too |very |really |quite )*slow(?:ly)?\b/i.test(t)) return true;
+  if (/\b(?:fluid |jet )?simulation (?:itself )?(?:is|looks|feels) (?:too |very |really |quite )*slow\b/i.test(t)) return true;
+  return /\b(?:jets?|fluid|simulation|dye)\b/i.test(t) &&
+    /\b(?:slow|slowness|slowly)\b/i.test(t) &&
+    /\b(?:scrolling|panning|dragging|the camera) (?:itself )?(?:is|feels|moves) (?:very |quite )?(?:fast|quickly|smooth|fine)\b/i.test(t);
+}
+
 // classify(text) -> {category, symptoms, deviceHint, viewHint} (CONTRACT.md), plus deviceHints (every device his words
 // allow, the likeliest first: "my phone" allows both Pixels), deviceSure (he named one device), actHint (what he was
 // doing: zoom, play, draw, twist, rotate, scroll, unfold), viewParts ({sig, print, chart} of viewHint) and
 // meterMissedClaim (his words say the meter missed what he saw, all of it or some: symptom 'missed-by-meter' or
 // 'meter-missed-some').
 export function classify(text) {
-  const t = typeof text === 'string' ? unComma(text.replace(/[’‘]/g, "'")) : '';
+  const t = typeof text === 'string' ? unComma(text.replace(/[’‘]/g, "'")
+    .replace(/\b(?:the )?skip\s*[—–-]\s*(?=(?:the )?(?:scrolling|panning|dragging)\b)/gi, '')) : '';
   const { score, tags } = scoreText(t);
   let category = topCategory(score);
   const extra = [];
+  const simulation = slowSimulation(t);
+  if (simulation) {
+    extra.push(['simulation-speed', t.search(/\b(?:slow|slowly|slowness)\b/i)]);
+    if (category === 'other') category = 'jerk';
+  }
   for (const [tag, re] of QUALIFIERS) if (re.test(t)) extra.push([tag, t.search(re)]);
 
   const falseAlarm = FALSE_ALARM.test(t);
+  const overcount = !falseAlarm && overcountOf(t);
+  if (overcount) extra.push(['meter-overcount', t.search(METER)]);
   const missedIndex = falseAlarm ? -1 : missedAt(t);
   const missed = missedIndex >= 0;
-  const agrees = !falseAlarm && !missed && AGREES.test(t);
+  // An accompanying request about defaults can otherwise win on points
+  // and hide a report that the speed measurement is missing.
+  if (simulation && missed) category = 'jerk';
+  const agrees = !falseAlarm && !overcount && !missed && AGREES.test(t);
   if (falseAlarm) extra.push(['meter-false-alarm', t.search(FALSE_ALARM)]);
   if (missed) extra.push([MISSED_SOME.test(t) ? 'meter-missed-some' : 'missed-by-meter', missedIndex]);
   if (agrees) extra.push(['meter-agrees', t.search(AGREES)]);
@@ -919,6 +955,7 @@ export function classify(text) {
   return {
     category, symptoms, deviceHint: dev.keys[0] ?? null, viewHint: joinView(viewParts),
     deviceHints: dev.keys, deviceSure: dev.sure, viewParts, meterMissedClaim: missed,
+    ...(overcount && { overcount }),
     ...(surfaceView && { surfaceView }),
     actHint,
     ...(panSource && { panSource }),
@@ -1625,6 +1662,30 @@ function judge(c, ctx) {
   const sym = new Set(c.symptoms);
   const ctx2 = { ...ctx, bar: barAtNote(pool, ctx.t), parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint };
 
+  if (sym.has('simulation-speed')) {
+    const e = ctx.best;
+    const why = ['The report concerns motion inside the simulation.'];
+    if (e && active(e)) {
+      why.push('Episode ' + e.id + ' recorded ' + plural(countedOf(e), 'skip') + ' in ' + plural(framesOf(e), 'frame') + '.');
+      const load = e.loadContext;
+      if (load?.cpuStatus === 'observed' && load.cpuPeak) why.push('Peak CPU pressure was ' + load.cpuPeak + '.');
+    }
+    why.push('Frame and input timing cannot establish how fast the fluid moved. The recording lacks simulated time and dye displacement.');
+    return { caught: 'no', why: why.join(' ') };
+  }
+  if (c.overcount && !c.meterMissedClaim) {
+    const best = ctx.best;
+    const parts = ['He saw ' + c.overcount + ' less often than the meter reported.'];
+    if (c.overcount === 'skips' && best && active(best)) {
+      parts.push('Episode ' + best.id + ' recorded ' + plural(countedOf(best), 'skip') + ' in ' + plural(framesOf(best), 'frame') + '.');
+      const gpu = best.causes?.gpu;
+      if (gpu > 0 && gpu <= countedOf(best) && gpu === best.skipBy?.gpuBackpressure) {
+        parts.push('The tracker attributed ' + gpu + ' to GPU work.');
+      }
+      if (best.by === 'handover') parts.push('Handover timing cannot confirm what appeared on screen.');
+    }
+    return { caught: 'partly', why: parts.join(' ') };
+  }
   if (sym.has('meter-false-alarm')) {
     const counted = sumOf(pool, countedOf);
     if (counted > 0) {

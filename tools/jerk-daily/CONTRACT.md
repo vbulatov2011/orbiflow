@@ -851,7 +851,10 @@ Two reviews (safety, correctness) of stage two; what changed:
 The score step writes `summary.verdicts`. The page at `#verdicts` groups it by meter and
 print. Its rows are one (note id, meter) each. The two booleans are the reported visual
 fault (`expected`) and whether the meter caught it (`observed`, null for unknown). A
-reported undercount is a miss even if the episode has a nonzero count. The source is
+reported undercount is a miss even if the episode has a nonzero count. A reported
+overcount of a visible fault has two true values and `outcome: "overcount"`. It is
+a disagreement, separate from a false alarm. A binary prediction cannot test a rate,
+so the comparison tool counts overcounts separately from its pass criteria. The source is
 `explicit` for a statement about the meter, `telemetry` for a matched reading and
 `unmeasured` otherwise. The selected episode must be attended and overlap the 30 seconds
 on either side of the note, with matching device, build, known browser, view and requested

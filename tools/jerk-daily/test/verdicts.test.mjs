@@ -23,7 +23,7 @@ test('both the note reader and the archived replays retain the three contrasting
   assert.equal(baseline.rows.find(r => r.id === 'n-1213-091017').readings.skips, 6);
   assert.equal(new Set(baseline.rows.map(r => r.id + r.meter)).size, baseline.count);
   assert.equal(baseline.count, baseline.groups.reduce((s, g) =>
-    s + g.hits + g.misses + g.falseAlarms + g.correctQuiet + g.unknown, 0));
+    s + g.hits + g.misses + (g.overcounts || 0) + g.falseAlarms + g.correctQuiet + g.unknown, 0));
   assert.doesNotMatch(JSON.stringify(baseline), /"text":|https?:|@|sessionId|locat|ipAddress|clipId|\.local\b/i);
 });
 
@@ -45,6 +45,20 @@ const n = { id: 'n-1213-112233', ts: 100000, text: 'I see ghosting.', devKey: 'm
   viewParts: { sig: 'oo', print: 'clocks', chart: 'disc' }, build: 'abcdef1', browser: 'Chrome' };
 const e = { ...n.viewParts, id: 2, ts: n.ts, build: n.build, attended: true, devKey: 'm5', frames: 123, ghostFrames: 2,
   ghostSamples: 6, browser: 'Chrome', skips: 4, pops: 0, fidGrade: 'sharp' };
+test('an interrupted word during a slow simulation report is not a skip verdict', () => {
+  const text = "The jets are very slow. The slowness doesn't seem to be reflected in the telemetry. The skip— the scrolling is fast.";
+  assert.deepEqual(judgements({ text }), []);
+  assert.deepEqual(judgements({ text: text + ' I also see skips.' }), [{ meter: 'skips', expected: true, explicit: null }]);
+});
+
+test('a positive sighting with an explicit overcount is a disagreement even when the episode counted skips', () => {
+  const text = "I'm seeing occasional skips. The counter is seeing a lot of skips, but actually I'm only seeing a skip every couple of seconds.";
+  const rows = dayVerdicts(date, [{ ...n, text }], [{ ...e, skips: 18 }], config);
+  assert.deepEqual(rows.map(r => [r.expected, r.observed, r.outcome, r.basis, r.readings.skips]),
+    [[true, true, 'overcount', 'explicit', 18]]);
+  assert.equal(comparePredictions({ rows }, [], 'skips').overcounts, 1);
+});
+
 test('only the matched measurement compares, even if other alerts fired', () => {
   const row = (text, changes) => dayVerdicts(date, [{ ...n, text }], [{ ...e, ...changes }], config)[0];
   for (const change of [{ devKey: 'ipad' }, { browser: 'Safari' }, { build: '1234567' }, { chart: 'plane' },

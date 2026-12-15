@@ -4247,6 +4247,56 @@ test('Shared additive schema: paid-plan /api/usage, nullable GPU timerSupported,
   assert.match(expMd, /^# Orbiflow Telemetry Perf Brief/);
 });
 
+test('GPU attribution needs two complete counts and no presentation evidence on every read', async () => {
+  const now = 1797316314543;
+  const { worker, env } = makeTestEnv(now);
+  // M5 Chrome 18881. A steady submission grid can coexist with a large
+  // GPU count. Neither is evidence that the viewer saw all 51 skips.
+  const base = { host: 'github-pages', app: 'orbiflow', buildId: 'e887fc9', sig: '*248', kind: 'H',
+    print: 'jets', chart: 'uhp', primaryAction: 'play', deviceId: 'test', frames: 303, durationMs: 5049,
+    by: 'handover', skips: 51, causes: { gpu: 51 }, skipBreakdown: { gpuBackpressure: 51 },
+    stood: { hz: 120, by: [0, 0, 303, 0, 0], ms: 5050 },
+    diagnostics: { loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'nominal' } } };
+  const variants = [
+    {}, { stood: undefined, diagnostics: { loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious' } } },
+    { sig: '248', frames: 246, primaryAction: 'wheel', skips: 18, causes: { gpu: 17, handover: 1 },
+      skipBreakdown: { gpuBackpressure: 17, cpuJs: 1 }, stood: { hz: 120, by: [1, 0, 244, 0, 1], ms: 4100 } },
+    { causes: { gpu: 50, 'shown-held': 1 }, skipBreakdown: { gpuBackpressure: 50, cpuJs: 1 } },
+    { by: 'shown' }, { by: '' }, { causes: { gpu: 50, clock: 1 } }, { causes: undefined },
+    { skipBreakdown: { gpuBackpressure: 50, unknown: 1 } }, { skipBreakdown: { gpuBackpressure: 51, cpuJs: 1 } },
+    { shownLatencyMs: 8 }, { maxShownLateMs: 7 }, { inputToShownMs: 10 },
+    { stood: { ...base.stood, presentation: { pairs: 300, ms: 5025, held: 1, lost: 0 } } },
+    { skips: 0, causes: { gpu: 0 }, skipBreakdown: { gpuBackpressure: 0 } },
+  ];
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST',
+    body: JSON.stringify({ episodes: variants.map((v, i) => ({ ...base, ...v, ts: now - 1000 * (i + 1) })) }) })).json();
+  assert.equal(ids.length, variants.length);
+  const get = async path => (await callApi(worker, env, path)).json();
+  for (const path of ['/api/episodes', '/api/episodes?compact=1']) {
+    const rows = (await get(path)).episodes;
+    assert.deepEqual(rows.filter(r => r.gpuAttributedOnly).map(r => r.id), ids.slice(0, 2), path);
+    assert.deepEqual(rows.filter(r => r.gpuEstimatedSkips).map(r => r.gpuEstimatedSkips), [51, 51, 17], path);
+    assert.equal(rows[2].skips, 18);
+    assert.equal(rows[0].skips, 51);
+    assert.equal(rows[1].loadContext.cpuPeak, 'serious');
+  }
+  const brief = await get('/agent.json?app=orbiflow');
+  assert.equal(brief.recentSkippedEpisodes.find(r => r.id === ids[2]).gpuEstimatedSkips, 17);
+  assert.match(await (await callApi(worker, env, '/api/episodes/' + ids[2] + '?format=md')).text(),
+    /17 of 18 attributed to GPU work/);
+  assert.deepEqual(brief.recentSkippedEpisodes.filter(r => r.gpuAttributedOnly).map(r => r.id), ids.slice(0, 2));
+  for (const path of ['/api/episodes/' + ids[0] + '?format=md', '/agent.md?app=orbiflow', '/api/export?format=md&app=orbiflow']) {
+    const md = await (await callApi(worker, env, path)).text();
+    assert.match(md, /GPU estimate, visible skips unconfirmed/, path);
+    assert.match(md, /51 skips/, path);
+    if (path.startsWith('/agent')) {
+      assert.equal(md.match(/GPU estimate/g).length, 2);
+      assert.match(md, /17 of 18 attributed to GPU work/);
+      assert.match(md, /GPU estimate.*high CPU pressure/);
+    }
+  }
+});
+
 test('Pixel presentation evidence retains each half skip, bounded times and coverage on every read', async () => {
   const now = 1797268500000;
   const { worker, env } = makeTestEnv(now);
