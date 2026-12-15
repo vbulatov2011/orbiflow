@@ -83,10 +83,12 @@ export function pressureBase(dev, s) {
   return PRESSURE_ITERS;
 }
 
-/** How many surfaces' baked fold tables the engine keeps (about 4 MB each). */
+// caches' row: how many surfaces' baked fold tables the engine keeps (about 4 MB each), a phone's and any other's.
+const FOLD_CACHE_ROW = Object.freeze([Object.freeze(['phone', 2]), Object.freeze(['any', 4])]);
+
+/** How many surfaces' baked fold tables the engine keeps (about 4 MB each; FOLD_CACHE_ROW). */
 export function caches(dev) {
-  const { isPhone } = dev;
-  const MAX_FOLD_CACHE = isPhone ? 2 : 4;
+  const MAX_FOLD_CACHE = rowOf(dev, FOLD_CACHE_ROW);
   return MAX_FOLD_CACHE;
 }
 
