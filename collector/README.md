@@ -536,33 +536,46 @@ exclusions and includes all their shares.
 
 **How it is kept so.** The page reports by itself only from a live host (`yaroslavvb.github.io`, Spacesheep) in a
 browser that does not say it is driven, or where its address (`skiplog=`) or its storage names an endpoint
-(`src/skip-log-capture.js`). A driven browser is kept from the collector where it is launched. `tools/lib/playwright.mjs`
-is the one door (`loadPlaywright()`): Chromium comes out of it with `--host-resolver-rules` giving
-`fn-telemetry.mathornament.workers.dev` and a version's name (`*-fn-telemetry…`) no address, each also with its final
-dot, which holds for a beacon as a page closes, a worker and a service worker; WebKit and Firefox with a route on every
-context. A launch may name `collector: 'answered'` (every request to the collector answered inside the browser with an
-empty OK), and otherwise it is refused; a browser launched elsewhere (`connectOverCDP`, or a Selenium hub that
-`SELENIUM_REMOTE_URL` names), a proxy (at launch, in a
-context, in a context the debugging protocol makes, or the one Playwright puts before a context for client
-certificates: each looks the name up itself), `--host-rules`, an `EXCLUDE` among a launch's own rules, an extension (it
-can set a proxy, and its settings stand above every switch), an `ignoreDefaultArgs` that would take the door's own
-arguments off (any value but a list, or a list naming its rule, `--no-proxy-server` or `--disable-extensions`) and
-Playwright's `_android` and `_electron` are refused, each switch in either spelling Chromium takes (`-proxy-server` is
-`--proxy-server` to it); a session of the debugging protocol the door hands out also refuses a command sent inside
-another and the protocol handed to a page, the ways past its check of each command; a kept profile is launched with
-`--no-proxy-server`, which stands above the proxy its own preferences may name. A tool's own route on what
-the door hands out may read a request to the collector, answer it or refuse it, but not send it on: its `continue()` is
-the launch's way and its `route.fetch()` is refused; a browser's `browserType()` is the guarded type. What a tool asks
-from Node itself (Playwright's request API, like `curl`) is not a driven browser's and is not held there. The WebKit view
+(`src/skip-log-capture.js`). A driven browser is kept from the collector where it is launched.
+`tools/lib/playwright.mjs` is the one door (`loadPlaywright()`): Chromium comes out of it with `--host-resolver-rules`
+giving `fn-telemetry.mathornament.workers.dev` and a version's name (`*-fn-telemetry…`) no address, each also with its
+final dot, which holds for a beacon as a page closes, a worker and a service worker; WebKit and Firefox with a route on
+every context. A launch may name `collector: 'answered'` (every request to the collector answered inside the browser
+with an empty OK), and otherwise it is refused; a browser launched elsewhere (`connectOverCDP`, or a Selenium hub that
+`SELENIUM_REMOTE_URL` or Playwright's test hook names), any option of Playwright's test hooks (`__testHook…`), a server
+a launch opens (`launchServer`) or a browser the door launched opens for other clients (`bind`, by a WebSocket or a
+socket's path) and a debugging port (`--remote-debugging-port` or `-address`), where a client of a tool's own makes
+contexts the door never hands out, a proxy (at launch, in a context, in a context the debugging
+protocol makes, or the one Playwright puts before a context for client certificates: each looks the name up itself),
+`--host-rules`, an `EXCLUDE` among a launch's own rules, an extension (it can set a proxy, and its settings stand above
+every switch), an `ignoreDefaultArgs` that would take the door's own arguments off (any value but a list, or a list
+naming its rule, `--no-proxy-server` or `--disable-extensions`) and Playwright's `_android` and `_electron` are
+refused, each switch in either spelling Chromium takes (`-proxy-server` is `--proxy-server` to it); a session of the
+debugging protocol the door hands out also refuses a command sent inside another and the protocol handed to a page, the
+ways past its check of each command; a kept profile is launched with `--no-proxy-server`, which stands above the proxy
+its own preferences may name. A tool's own route on what the door hands out may read a request to the collector, answer
+it or refuse it, but not send it on: its `continue()` is the launch's way and its `route.fetch()` is refused, and so
+are another request's sent on to an address of the collector's (its own, or its request's, which the tool's own
+`fallback({ url })` may have moved); a context's request API, which its pages share, refuses an address of the
+collector against the context's `baseURL` (`ctx.request.fetch(route.request())`, Playwright's way before
+`route.fetch()`, took a page's post on from Node). Both guarded fetch APIs return the first response to the caller.
+They set `maxRedirects` to zero even when a tool asks to follow redirects, so Node cannot follow a redirect to an
+unchecked destination. Send any follow-up through the guarded API as well. A browser's `browserType()` is the guarded type. What the door
+judges it reads once and hands Playwright as it read it (a getter or a `String` that answers otherwise the second time
+took a post past its check), and a list it judges that is no list (`args`, client certificates) or an address it reads
+as anything but text it refuses (one read one way by the door and another by Playwright took a post past it). What a
+tool sends from Node by its own means (Node's `fetch`, Playwright's own
+`request.newContext()`, like `curl`) is not a driven browser's and is not held there. The WebKit view
 (`tools/lib/webkit.mjs`) lets a page reach every address that begins with a host it is given and nothing else, and is
 given no host that names the collector or that the collector's name begins with. `test/collector-guard.test.js` sweeps
-every file of `tools/`, `test/` and `collector/test/` but data, documents and pictures (TypeScript, Python, Swift, a zsh
-script, a script with no extension, a package's scripts and a launchd job among them; a file's comments taken out a
+every file of `tools/`, `test/` and `collector/test/` but data, documents and pictures (TypeScript, Python, Swift, a
+zsh script, a script with no extension, a package's scripts and a launchd job among them; a file's comments taken out a
 line at a time) and fails on a file whose text shows a way around those doors, unless it is named there with its
-reason: Playwright or another driver of browsers taken by its package or a path of it, its command line or Python's
-import (Puppeteer, Selenium and WebDriver's drivers, Lighthouse and its CI, sitespeed.io among them), a browser launched
-or attached, a Chrome started by hand, his own browser opened by the system (`open`, `xdg-open`, NSWorkspace, Python's
-`webbrowser`, the npm package `open`, `$BROWSER`) or told by AppleScript or JavaScript for Automation, the Simulator's
+reason: Playwright or another driver of browsers taken by its package or a path of it, its command line, its Docker
+image or Python's import (Puppeteer, Selenium and WebDriver's drivers, Lighthouse and its CI, sitespeed.io among them),
+a browser launched, attached or bound for other clients, a Chrome started by hand, his own browser opened by the system
+(`open`, `xdg-open`, NSWorkspace, Python's `webbrowser`, the npm package `open`, `$BROWSER`, with its braces where no
+template of JavaScript's can have written it) or told by AppleScript or JavaScript for Automation, the Simulator's
 Safari, or a device (adb, `devicectl`, Safari's driver). It sees what a file's text shows and no more: a program, a
 browser or a host named at run time, and a driver or a way of opening a browser that is not among its signs, are not
 seen. It holds the doors in a real Chromium (and Playwright's WebKit) against a stand-in collector.

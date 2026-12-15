@@ -12,33 +12,43 @@
 // is launched: tools/lib/playwright.mjs is the one door (loadPlaywright), and the WebKit view (tools/lib/webkit.mjs) has
 // its own. Held here:
 //   1. the sweep: every file of tools/, test/ and collector/test/ but data, documents and pictures (a TypeScript, zsh,
-//      Python or Swift file, a script with no extension, a package's scripts and a launchd job read too) comes through a
-//      door, or is named in NAMED with its reason and what is checked of it instead, when its text shows one of the signs
-//      (SIGNS): Playwright taken (its packages or a path of them, the path a variable holds, its command line or its
-//      script's path, Python's import) or a browser launched or attached through it; another driver of browsers taken by
-//      its package, its command line or Python's import (Puppeteer, Selenium and WebDriver's drivers, WebdriverIO, a
-//      client of the debugging protocol, Cypress, TestCafe, Nightwatch, Lighthouse and its CI, sitespeed.io); a browser's
-//      debugging protocol; a Chrome started by hand (spawned by the name that holds it, or given its switches); his own
-//      browser opened by the system (open or xdg-open at an address, `open -a`, open spawned or run by its path,
-//      NSWorkspace, Launch Services, Python's webbrowser, the npm package open, $BROWSER), told by AppleScript or by
-//      JavaScript for Automation (by its name or its id), or AppleScript's open location; the Simulator's Safari; a device
-//      (adb by its name, its path, the name that holds it or a command; devicectl; Safari's driver). It reads text, and
-//      sees what the text shows: a program, a browser or a host named at run time (a path passed in, a name built of
-//      parts, a Chrome held under another name and given no switch), a browser type reached by a path it cannot read, and
-//      a driver or a way of opening a browser that is not among the signs are not seen;
+//      Python or Swift file, a script with no extension, a package's scripts and a launchd job read too) comes through
+//      a door, or is named in NAMED with its reason and what is checked of it instead, when its text shows one of the
+//      signs (SIGNS): Playwright taken (its packages or a path of them, the path a variable holds, its command line or
+//      its script's path, Python's import) or a browser launched or attached through it; another driver of browsers
+//      taken by its package, its command line, its Docker image or Python's import (Puppeteer and its wrappers,
+//      Selenium and WebDriver's drivers, WebdriverIO, a client of the debugging protocol, Cypress, TestCafe,
+//      Nightwatch, Lighthouse and its CI, sitespeed.io); a browser's debugging protocol (its switch, its port's file,
+//      its addresses), or a browser bound for other clients (Playwright's bind); a Chrome started by hand (spawned by
+//      the name that holds it, or given its switches); his own browser opened by the system (open or xdg-open at an
+//      address, `open -a`, open spawned or run by its path, NSWorkspace, Launch Services, Python's webbrowser, the npm
+//      package open, $BROWSER, with its braces where no template of JavaScript's can have written it), told by
+//      AppleScript or by JavaScript for Automation (by its name or its id), or AppleScript's open location; the
+//      Simulator's Safari; a device (adb by its name, its path, the name that holds it or a command; devicectl;
+//      Safari's driver). It reads text, and sees what the text shows: a program, a browser or a host named
+//      at run time (a path passed in, a name built of parts, a Chrome held under another name and given no switch), a
+//      browser type reached by a path it cannot read, and a driver or a way of opening a browser that is not among the
+//      signs are not seen;
 //   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways, what is refused
-//      (a switch in either spelling Chromium takes, two dashes or one), the tools' own routes held, and the debugging
-//      protocol's sessions it hands out, which refuse a context with a proxy and the ways past their check; the WebKit
-//      view given no host through which a page could reach the collector;
+//      (a switch in either spelling Chromium takes, two dashes or one, a debugging port's among them; a server, at the
+//      launch or bound after it; a list that is no list), the tools' own routes held, a context's request API refusing
+//      the collector, each address read once as Playwright reads it (a route's fetch() with no url of its own, a
+//      request's url(), a path against the context's baseURL, which is read by its value), and the debugging protocol's
+//      sessions it hands out, which refuse a context with a proxy and the ways past their check; the WebKit view given
+//      no host through which a page could reach the collector;
 //   3. the door in a real Chromium (and Playwright's WebKit where it is installed), against a stand-in collector on
 //      127.0.0.1 under a made-up name: a guarded browser does not reach it by a post, a beacon, a worker, a service
 //      worker, a beacon as the page goes or the name with its final dot, nor does a second browser launched from its
-//      browserType(), a tool's own route that sends the request on (route.fetch() from Node; continue() in WebKit) or a
-//      page in a context the debugging protocol makes with a proxy (the stand-in), and a browser launched around the
-//      door does, by each of them; and a kept profile whose own preferences name a proxy sends a guarded browser's post
-//      to no proxy, though it does around the door (each profile's proxy a stand-in of the test's own that answers
-//      nothing: what reached the guarded profile's, and the error, tell which way the post went).
-// Nothing here asks the collector itself: every address a browser is given is 127.0.0.1 or the made-up name.
+//      browserType(), a tool's own route that sends the request on (route.fetch() from Node, its context's request API
+//      from Node, another request's route.fetch() to the collector's address; continue() in WebKit) or a page in a
+//      context the debugging protocol makes with a proxy (the stand-in), and a browser launched around the door does, by
+//      each of them; and a kept profile whose own preferences name a proxy sends a guarded browser's post to no proxy,
+//      though it does around the door (each profile's proxy a stand-in of the test's own that answers nothing: what
+//      reached the guarded profile's, and the error, tell which way the post went).
+// Nothing here asks the collector itself: every address a browser is given is 127.0.0.1, localhost or the made-up name;
+// and every real Chromium here is given every other name at 127.0.0.1 (LOOPBACK), so what it asks by itself stays on this
+// machine too (until Tue 15 Dec 2026 its sign-in service and its start page reached port 443 beyond it, the third round's
+// fix and second look). Playwright's WebKit takes no such rule: what it asks by itself was not looked at.
 // collector/README.md, "What may reach this database", has the table of every launcher and reader.
 
 import test from 'node:test';
@@ -56,6 +66,12 @@ import { DEFAULT_API_ORIGIN } from '../src/repro.js';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SWEPT = ['tools', 'test', 'collector/test'];
 const MADE_UP = 'collector.guard.invalid';
+// Every other name, given to every real Chromium here after the guard's own rules (the first MAP that matches a name is
+// the one that holds): Chromium's own asks by name, its sign-in service's for accounts.google.com and its start page's for
+// www.google.com among them, which go out by themselves, find 127.0.0.1 and nothing beyond. (Measured Tue 15 Dec 2026,
+// lsof on each browser's processes: without it a fresh launch held two or three connections to port 443 beyond this
+// machine, around the door or through it, and a kept profile through the door two; with it none, each of the four.)
+const LOOPBACK = 'MAP * 127.0.0.1';
 // The Playwright the real-browser tests launch, read before any test runs: the test of the door over a stand-in points
 // PLAYWRIGHT_MJS at its stand-in while it runs, and it runs while this module still awaits below, so a later reading
 // found the stand-in (on Sun 13 Dec 2026 the WebKit test then skipped itself as "not installed" in a filtered run).
@@ -93,14 +109,18 @@ const code = (f, src = read(f)) => {
 // Playwright's packages, and the other drivers of browsers, by the names a file takes them by: among them those that
 // start a Chrome of their own to measure a page (Lighthouse, its CI, sitespeed.io and its browsertime) and WebDriver's
 // drivers (the second review's S-2, Mon 14 Dec 2026)
-const PW_NAMES = String.raw`playwright(?:-core|-chromium|-webkit|-firefox)?|@playwright\/test`;
-const DRIVER_NAMES = String.raw`puppeteer(?:-core)?|@puppeteer\/browsers|selenium-webdriver|webdriverio|@wdio\/[\w-]+|chrome-remote-interface|chrome-launcher|cypress|testcafe|nightwatch|lighthouse|@lhci\/cli|sitespeed\.io|browsertime|chromedriver|geckodriver|msedgedriver`;
+const PW_NAMES = String.raw`playwright(?:-core|-chromium|-webkit|-firefox|-extra)?|@playwright\/[\w-]+`;
+const DRIVER_NAMES = String.raw`puppeteer(?:-[\w-]+)?|@puppeteer\/browsers|selenium-webdriver|webdriverio|@wdio\/[\w-]+|chrome-remote-interface|chrome-launcher|cypress|testcafe|nightwatch|lighthouse|@lhci\/cli|sitespeed\.io|browsertime|chromedriver|geckodriver|msedgedriver`;
 const PACKAGE_NAMED = (names) => String.raw`['"\`](?:${names})(?:\/[^'"\`\s]*)?['"\`]`;          // the package, or a path of it
 // a package whose name is a word of other code too (the page's own 'webdriver'; 'open'): only as an import or a require
 const TAKEN_AS = (names) => String.raw`(?:\bfrom\s*|\b(?:import|require)\s*\(\s*|\bimport\s+)${PACKAGE_NAMED(names)}`;
 const COMMAND_LINE = (names) => String.raw`\b(?:npx|bunx|pnpx)\s+(?:-[\w-]+(?:[ =]\S+)?\s+)*(?:${names})\b`;
 // the command line of one installed on the machine (lighthouse "$URL", lhci autorun, chromedriver --port=9515)
 const INSTALLED = String.raw`(?:^|[\s;&|(\/'"\`])(?:lighthouse|sitespeed\.io|browsertime|chromedriver|geckodriver|msedgedriver)(?:\s+(?:-|["'$]|https?:\/\/)|[ \t]*&)|\blhci\s+(?:autorun|collect|assert|upload|healthcheck|open|server|wizard)\b`;
+// a driver by its Docker image, which starts a browser of its own in a container (docker run sitespeedio/sitespeed.io
+// <url>: the third review's D8), Playwright's, Selenium's (and its images for an Apple chip, seleniarm's), Puppeteer's,
+// sitespeed.io's, Cypress's and Lighthouse's (the fourth review's notes)
+const DOCKER_IMAGE = String.raw`\b(?:sitespeedio\/(?:sitespeed\.io|browsertime)|mcr\.microsoft\.com\/playwright|(?:selenium|seleniarm)\/(?:standalone|node)-(?:chrome|chromium|firefox|edge)|ghcr\.io\/puppeteer\/puppeteer|cypress\/(?:included|browsers|factory)|femtopixel\/google-lighthouse)\b`;
 // Python's import, which names a package with no quotes (from playwright.sync_api import …; import selenium); a line of
 // JavaScript's (import x from '…') is not one
 const PY_IMPORT = (names) => String.raw`(?:^|\n)[ \t]*(?:from[ \t]+(?:${names})\b[\w.]*[ \t]+import\b|import[ \t]+(?:${names})\b(?![ \t]*(?:from\b|,|\{)))`;
@@ -123,7 +143,7 @@ const SIGNS = {
   // screenshot <url>; one installed on the machine; Playwright's by the path of its script), or in Python (an import of
   // Playwright, Selenium or pyppeteer; Selenium's browsers)
   around: anyOf(
-    PACKAGE_NAMED(`${PW_NAMES}|${DRIVER_NAMES}`), TAKEN_AS('webdriver'),
+    PACKAGE_NAMED(`${PW_NAMES}|${DRIVER_NAMES}`), TAKEN_AS('webdriver'), DOCKER_IMAGE,
     String.raw`playwright\/index\.mjs|codex-primary-runtime|\bPLAYWRIGHT_MJS\b|\bJD_PLAYWRIGHT\b|\bresolvePlaywrightPath\b`, PW_CLI,
     COMMAND_LINE(`${PW_NAMES}|${DRIVER_NAMES}`), INSTALLED,
     String.raw`\b(?:pnpm|yarn)\s+(?:exec\s+|dlx\s+)?(?:${PW_NAMES})\b|\.bin\/(?:playwright|puppeteer|cypress|testcafe|nightwatch|wdio)\b|\bplaywright\s+(?:screenshot|pdf|open|codegen|test|cr|wk|ff|show-trace|run-server|launch-server)\b`,
@@ -142,21 +162,59 @@ const SIGNS = {
     // openLocation), and his default browser opened by AppleScript's own open location (the second review's S-2)
     String.raw`\bdevicectl\b|\bsafaridriver\b|\bsimctl\s+(?:openurl|launch|spawn)\b|\bopen\s+location\b|\bopenLocation\s*\(`,
     String.raw`(?:\btell\s+app(?:lication)?\s+(?:id\s+)?|\bApplication\s*\(\s*)\\?["'\`](?:${BROWSERS})`,
-    // a browser's debugging protocol, a web view of our own
-    String.raw`chrome_devtools_remote|webSocketDebuggerUrl|:(?:\d+|\$\{[^}]+\})\/json\/(?:version|new|list)\b|--remote-debugging-(?:port|pipe)|\bWKWebView\b`,
+    // a browser's debugging protocol (its switch in either spelling, and the file a kept profile names its port in: the
+    // third review's S-a; its target list at /json with no tail: the fourth review's notes), a browser bound for other
+    // clients (Playwright's bind, by its title: the fourth review's S1, refused by the door too), a web view of our own
+    String.raw`\.\s*bind\s*\(\s*['"\`]`,
+    String.raw`chrome_devtools_remote|webSocketDebuggerUrl|(?::(?:\d+|\$\{[^}]+\})|['"\`])\/json\/(?:version|new|list|protocol|activate|close)\b|(?::(?:\d+|\$\{[^}]+\})|['"\`])\/json(?=['"\`?#])|\/devtools\/(?:browser|page)\/|-remote-debugging-(?:port|pipe|address)|\bDevToolsActivePort\b|\bWKWebView\b`,
     // a Chrome started by hand: spawned by the name that holds it, given its one-shot switches, run in a script with them
     String.raw`${SPAWN}${CHROME_NAME}\s*[,)]|['"\`]--(?:dump-dom|print-to-pdf)\b|\b(?:spawn|spawnSync|execFile|execFileSync)\s*\([^;]{0,600}?['"\`]--headless\b`,
     String.raw`(?:^|[\s;&|(])--(?:headless|dump-dom|print-to-pdf|screenshot)\b|(?:Google\\? Chrome(?:\\? for\\? Testing)?|\bChromium|\bgoogle-chrome(?:-stable)?|\bchromium(?:-browser)?)['"]?\s+--?[a-z]`,
     // his own browser opened by the system: `open -a "Google Chrome" <url>` (S4), open or xdg-open at an address or run
     // by its path; macOS's own ways (NSWorkspace, Launch Services), Python's webbrowser, the npm package open, and
-    // $BROWSER, a shell's name for his browser (the second review's S-2)
+    // $BROWSER, a shell's name for his browser (the second review's S-2), here as no language but a shell reads it (with
+    // its braces it is a sign where no template of JavaScript's can have written it: bracedBrowser, below)
     String.raw`\bxdg-open\b|\bopen\s+(?:-[A-Za-z]+\s+)*(?:-[A-Za-z]*[ab][A-Za-z]*\s|['"]?https?:\/\/|["']?\$\{?\w*(?:url|URL|Url|addr|ADDR|Addr|page|PAGE|Page|live|LIVE|Live|host|HOST|Host)\b)|${SPAWN}['"\`](?:\/usr\/bin\/)?(?:open|xdg-open)(?:['"\`]|\s)|['"\`]\/usr\/bin\/(?:open|xdg-open)['"\`]`,
-    String.raw`\b(?:NSWorkspace|UIApplication)\b[^;\n]{0,60}\bopen(?:URLs?|Application|File)?\s*[(:]|\bLSOpen\w*\s*\(`,
-    String.raw`\bwebbrowser\s*\.\s*(?:open(?:_new(?:_tab)?)?|get)\s*\(`, PY_IMPORT('webbrowser'), TAKEN_AS('open'), String.raw`\$\{?BROWSER\}?["']?\s`,
+    String.raw`\b(?:NSWorkspace|UIApplication)\b[^;\n]{0,60}\bopen(?:URLs?|Application|File)?(?:_\w*)?\s*[(:]|\bLSOpen\w*\s*\(`,
+    String.raw`\b(?<workspace>[A-Za-z_]\w*)\s*=\s*\[?\s*NSWorkspace\b[^;\n]{0,30}?\bshared(?:Workspace)?\b[\s\S]*?\b\k<workspace>\s*(?:\.\s*|\s+)open(?:URLs?|Application|File)?(?:_\w*)?\s*[(:]`,
+    String.raw`\b(?:__import__|import_module)\s*\(\s*['"]webbrowser['"]|\bwebbrowser\s*\.\s*(?:open(?:_new(?:_tab)?)?|get)\s*\(|(?:^|\s)-m\s*webbrowser\b|['"\`]-m['"\`]\s*,\s*['"\`]webbrowser\b`, PY_IMPORT('webbrowser'), TAKEN_AS('open'), String.raw`\$BROWSER\b["']?\s`,
   ),
   // the WebKit view, through its door
   view: /\bopenWebKit\s*\(/,
 };
+// $BROWSER with its braces (${BROWSER}, ${BROWSER:-open}) is a sign wherever no template of JavaScript's can have
+// written it: in every file not of JavaScript's kind (a script of a shell, a package's scripts, a launchd job, Python's
+// os.system('${BROWSER} …')), and in one of JavaScript's kind inside plain quotes (on its line, or carried on by a \ at
+// the end of the line before), after a backslash, or with a shell's :-, :=, :? or :+ after the name
+// (execSync('${BROWSER} ' + url) is a string a shell runs). In a template of its own (`${BROWSER} ready`) it is a name
+// of the script's own, and is not (the third review's C1); until Tue 15 Dec 2026 the braces were read in a script of a
+// shell alone, which missed two strings a shell runs that the sweep before it saw (the fourth review's J1 and J2).
+const JS_KIND = /\.[cm]?[jt]sx?$/i, JS_FIRST_LINE = /^#!.*\b(?:node|deno|bun|tsx|ts-node)\b/;
+const isJs = (f, src) => JS_KIND.test(kindOf(f)) || (!/\.[^./]+$/.test(kindOf(f)) && JS_FIRST_LINE.test(src));
+/** The quote open after `text`, from `open`, its escaped marks taken out. */
+const openAfter = (text, open = '') => {
+  for (const ch of text.replace(/\\[\s\S]/g, '')) if (open ? ch === open : '\'"`'.includes(ch)) open = open ? '' : ch;
+  return open;
+};
+function bracedBrowser(f, src, c) {
+  const js = isJs(f, src);
+  let carried = '';                                       // a plain string a \ at the end of the line before carries on
+  for (const line of c.split('\n')) {
+    const from = carried;
+    for (const m of line.matchAll(/\$\{BROWSER\b/g)) {
+      if (!js) return true;
+      const before = line.slice(0, m.index);
+      if (before.endsWith('\\') || /^:[-=?+]/.test(line.slice(m.index + m[0].length))) return true;
+      if (/^['"]$/.test(openAfter(before, from))) return true;    // in a plain quote on its line, and no template's
+    }
+    const open = openAfter(line, from);
+    carried = /^['"]$/.test(open) && /\\$/.test(line.replace(/\\\\/g, '')) ? open : '';
+  }
+  return false;
+}
+/** The signs a file's code shows, by its kind. */
+const signsOf = (f, src, c = code(f, src)) => Object.fromEntries(Object.entries(SIGNS)
+  .map(([k, re]) => [k, re.test(c) || (k === 'device' && bracedBrowser(f, src, c))]));
 /** Playwright taken by a file: through the door, by an import or a require of its package or a path of it, by the path a
  *  variable holds, by its command line or the path of its script, or by Python's import. */
 const PLAYWRIGHT_TAKEN = anyOf(
@@ -308,7 +366,7 @@ const HIDES_THE_FLAG = {
 // the flag hidden: by Chromium's switches (Selenium's way too: excludeSwitches('enable-automation'), the second review's
 // S-2), by a getter or a value that says false or nothing, by taking it away, or through the debugging protocol (the
 // second look's S8: Emulation.setAutomationOverride)
-const HIDES = /AutomationControlled|['"`]--enable-automation['"`]|excludeSwitches\b[^;\n]{0,80}enable-automation|webdriver['"`]?\s*,\s*\{[^}]{0,80}?\b(?:false|undefined|null)\b|\bdelete\s+[\w$.()]*\.webdriver\b|setAutomationOverride/;
+const HIDES = /AutomationControlled|['"`]--enable-automation['"`]|excludeSwitches\b[^;\n]{0,80}enable-automation|webdriver['"`]?\s*,\s*\{[^}]{0,80}?\b(?:false|undefined|null)\b|__defineGetter__\s*\(\s*['"`]webdriver['"`]\s*,[^;\n]{0,80}?\b(?:false|undefined|null)\b|\bwebdriver['"`]?\s*:\s*\{[^}]{0,80}?\b(?:get|value)\b[^}]{0,40}?\b(?:false|undefined|null)\b|\bdelete\s+[\w$.()]*\.webdriver\b|setAutomationOverride/;
 // a launch's collector named as anything but the default 'refused': a word in quotes, or a name, a member or an index
 // (the review's R9: collector: COLLECTOR_MODES[1]); prose such as `reached the collector: ${n}` is not a launch's
 const ANSWERS = /\bcollector\s*:\s*(?!['"`]refused['"`])(?:['"`][\w-]+['"`]|[A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*|\s*\[[^\]\n]*\])*)\s*[,})\n]/;
@@ -328,7 +386,7 @@ function sweep() {
   const rows = [];
   for (const f of sweptFiles()) {
     const src = read(f), c = code(f, src);
-    const s = Object.fromEntries(Object.entries(SIGNS).map(([k, re]) => [k, re.test(c)]));
+    const s = signsOf(f, src, c);
     const drives = s.launch || s.around || s.device || s.view;
     const door = drives && !s.around && !s.device
       && (!s.launch || (importsFrom(f, src, 'tools/lib/playwright.mjs', 'loadPlaywright') && /\bloadPlaywright\s*\(/.test(c)))
@@ -431,6 +489,51 @@ const SEEN = [
   ['around', 'tools/_a.py', 'from selenium import webdriver'],                                                          // P3
   ['around', 'tools/_a.py', 'from x import webdriver\ndriver = webdriver.Chrome(options=o)'],
   ['around', 'tools/_a.mjs', "spawn(process.execPath, ['node_modules/playwright/cli.js', 'screenshot', url, 'x.png']);"],   // P4
+  // the third review's S-a (Tue 15 Dec 2026): a debugging port a launch opens, by the switch with one dash, and a kept
+  // profile's port read from its DevToolsActivePort by a client of the tool's own
+  ['device', 'tools/_a.mjs', "const b = await pw.chromium.launch({ args: ['-remote-debugging-port=9333'] });"],               // W2
+  ['device', 'tools/_a.mjs', "const [port, at] = fs.readFileSync(path.join(dir, 'DevToolsActivePort'), 'utf8').split('\\n');\nconst ws = new WebSocket(`ws://127.0.0.1:${port}${at}`);"],   // W3
+  // the third review's notes: spellings inside families the words name, none seen at 8ac5eda
+  ['device', 'tools/_a.mjs', "const v = await (await fetch('http://127.0.0.1:' + port + '/json/version')).json();"],   // W4
+  ['device', 'tools/_a.mjs', 'const ws = new WebSocket(`ws://127.0.0.1:${p}/devtools/browser/${id}`);'],
+  ['device', 'tools/_a.sh', 'python3 -m webbrowser -t "$URL"'],                                                         // B1
+  ['device', 'tools/_a.mjs', "spawnSync('python3', ['-m', 'webbrowser', url]);"],
+  ['device', 'tools/_a.py', 'from AppKit import NSWorkspace, NSURL\nNSWorkspace.sharedWorkspace().openURL_(NSURL.URLWithString_(URL))'],   // B2
+  ['around', 'tools/_a.sh', `docker run --rm sitespeedio/sitespeed.io:38.0.0 "${SOMEWHERE}"`],                         // D8
+  ['around', 'tools/_a.sh', 'docker run -d -p 4444:4444 selenium/standalone-chrome:latest'],
+  ['around', 'tools/_a.mjs', "import puppeteer from 'puppeteer-extra';"],                                              // D10
+  ['around', 'tools/_a.mjs', "const { chromium } = require('playwright-extra');"],
+  ['around', 'tools/_a.mjs', "import { test } from '@playwright/experimental-ct-react';"],
+  // the fourth review's notes: more spellings inside those families, none seen at cac5467
+  ['device', 'tools/_a.py', "__import__('webbrowser').open(URL)"],                                                    // B3
+  ['device', 'tools/_a.py', "importlib.import_module('webbrowser').open_new(URL)"],                                    // B4
+  ['device', 'tools/_a.swift', 'let ws = NSWorkspace.shared\nws.open(URL(string: url)!)'],                              // B5
+  ['device', 'tools/_a.py', 'ws = NSWorkspace.sharedWorkspace()\nws.openURL_(NSURL.URLWithString_(URL))'],
+  ['device', 'tools/_a.m', 'NSWorkspace *ws = [NSWorkspace sharedWorkspace];\n[ws openURL:url];'],
+  ['around', 'tools/_a.sh', 'docker run --rm -v "$PWD:/e2e" -w /e2e cypress/included:13.6.0'],                        // D11
+  ['around', 'tools/_a.sh', 'docker run -d -p 4444:4444 seleniarm/standalone-chromium:latest'],                       // D13
+  ['around', 'tools/_a.sh', 'docker run --rm femtopixel/google-lighthouse "$URL"'],                                   // D14
+  ['device', 'tools/_a.mjs', "const t = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((x) => x.type === 'page');"],   // W5
+  ['device', 'tools/_a.mjs', "const list = await (await fetch('http://127.0.0.1:' + port + '/json')).json();"],
+  ['device', 'tools/_a.mjs', "import { loadPlaywright } from './lib/playwright.mjs';\nconst b = await (await loadPlaywright()).chromium.launch();\nconst { endpoint } = await b.bind('a tool', { host: '127.0.0.1', port: 0 });"],   // W7
+  // $BROWSER (the third review's C1): as no language but a shell reads it, and with its braces where no template of
+  // JavaScript's can have written it (the fourth review's J1 to J5): in a file of another kind, and in one of
+  // JavaScript's kind inside plain quotes (on its line, or carried on by a \ at the end of the line before), after a
+  // backslash or with a shell's :- after the name, each part alone
+  ['device', 'tools/_a.mjs', "execSync('$BROWSER ' + url);"],
+  ['device', 'tools/_a.sh', '${BROWSER:-open} "$URL"'],
+  ['device', 'tools/_a', '#!/bin/sh\n${BROWSER} "$1"'],
+  ['device', 'tools/_a/package.json', '{ "scripts": { "look": "${BROWSER:-open} http://127.0.0.1:8771/" } }'],
+  ['device', 'tools/_a.mjs', "execSync('${BROWSER} ' + url);"],                                                      // J1
+  ['device', 'tools/_a.py', "os.system('${BROWSER} \"' + url + '\"')"],                                                // J2
+  ['device', 'tools/_a.mjs', 'execSync(`\\${BROWSER} ${url}`);'],                                                     // J3
+  ['device', 'tools/_a.mjs', "spawn('sh', ['-c', '${BROWSER:-open} \"$0\"', url]);"],                                 // J4
+  ['device', 'tools/_a.plist', '<array><string>/bin/sh</string><string>-c</string><string>${BROWSER:-open} http://127.0.0.1:8771/</string></array>'],   // J5
+  ['device', 'tools/_a.plist', '<array><string>/bin/sh</string><string>-c</string><string>${BROWSER} http://127.0.0.1:8771/</string></array>'],
+  ['device', 'tools/_a.py', 'script = """\n${BROWSER} "$URL"\n"""\nos.system(script)'],
+  ['device', 'tools/_a.mjs', "execSync(\"it's \\\"${BROWSER}\\\" \" + url);"],
+  ['device', 'tools/_a.mjs', "execSync('exec \\\n${BROWSER} \"' + url + '\"');"],
+  ['device', 'tools/_a.mjs', 'const t = `one\n${BROWSER:-open} x`;'],
 ];
 const NOT_SEEN = [
   ['tools/_a.mjs', "await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--headless=new'] });"],
@@ -442,17 +545,32 @@ const NOT_SEEN = [
   ['tools/_a.mjs', "import playwright, { loadPlaywright } from '../lib/door.mjs';\nimport selenium from './notes.mjs';"],
   ['tools/_a.mjs', "const busy = [{ name: 'a driver', re: /chromedriver|geckodriver/ }, { re: /lighthouse/ }];"],
   ['tools/_a.sh', `osascript -e 'tell application "Finder" to activate'`],
+  ['tools/_a.mjs', "const report = 'playwright-report/index.html', api = base + '/api/json/version', tools = 'puppeteer and playwright';"],
+  ['tools/_a.py', "subprocess.run(['python3', '-m', 'http.server', '8771'])\nws.url = f'{base}/devtools-notes/'"],
+  ['tools/_a.mjs', "const BROWSER = 'chromium';\nconsole.log(`${BROWSER} ready`);"],                                   // C1
+  ['tools/_a', '#!/usr/bin/env node\nconsole.log(`${BROWSER} ready`);'],
+  ['tools/_a.ts', "const a = 'x', b = `\"${BROWSER}\" is ready: it's ${BROWSER}, \\` ${BROWSER}`;"],
+  ['tools/_a.mjs', 'const t = `one\n${BROWSER} ready`;'],
+  ['tools/_a.swift', 'let ws = NSWorkspace.shared\nlet app = ws.frontmostApplication'],
+  ['tools/_a.mjs', "const type = 'application/json', f = handler.bind(this), g = send.bind(session, 'x');"],
 ];
 
 test('the sweep reads every file but data and documents, each by its kind, and sees each way around the door its second look and second review found', () => {
-  for (const f of ['tools/a.ts', 'tools/a.mts', 'tools/a.zsh', 'tools/a', 'tools/a/package.json', 'tools/a.plist.in', 'tools/a.sh.in', 'tools/a.unknown']) assert.ok(isRead(f), `read: ${f}`);
+  for (const f of ['tools/a.ts', 'tools/a.mts', 'tools/a.zsh', 'tools/a', 'tools/a/package.json', 'tools/a.plist.in', 'tools/a.sh.in', 'tools/a.unknown', 'tools/a.py', 'tools/a.swift']) assert.ok(isRead(f), `read: ${f}`);
   for (const f of ['tools/a/README.md', 'tools/a.json', 'test/fixtures/a.jsonl', 'tools/a.html', 'tools/a.png', 'tools/a.csv']) assert.ok(!isRead(f), `not read: ${f}`);
-  for (const [sign, f, text] of SEEN) assert.ok(SIGNS[sign].test(code(f, text)), `seen as ${sign}: ${f}: ${text}`);
-  for (const [f, text] of NOT_SEEN) assert.ok(!SIGNS.around.test(code(f, text)) && !SIGNS.device.test(code(f, text)), `not a way around: ${f}: ${text}`);
+  // and the file of every shape below is one the sweep reads (the third review's S-c, Tue 15 Dec 2026: with .py among the
+  // kinds not read, every test passed, for the tree holds no Python file and this test read each shape's code alone)
+  for (const [, f] of SEEN) assert.ok(isRead(f), `read, so a shape of its kind is seen in the tree: ${f}`);
+  for (const [sign, f, text] of SEEN) assert.ok(signsOf(f, text)[sign], `seen as ${sign}: ${f}: ${text}`);
+  for (const [f, text] of NOT_SEEN) assert.ok(!signsOf(f, text).around && !signsOf(f, text).device, `not a way around: ${f}: ${text}`);
   // S8: the flag hidden through the debugging protocol, or taken away; a view that says it is driven hides nothing
   assert.match("await cdp.send('Emulation.setAutomationOverride', { enabled: false });", HIDES);
   assert.match('delete Object.getPrototypeOf(navigator).webdriver;', HIDES);
   assert.doesNotMatch("Object.defineProperty(Navigator.prototype, 'webdriver', { get: () => true, configurable: true });", HIDES);
+  // H1 (the third review's notes): by __defineGetter__, and by defineProperties' own field
+  assert.match("navigator.__defineGetter__('webdriver', () => false);", HIDES);
+  assert.match('Object.defineProperties(navigator, { webdriver: { get: () => undefined } });', HIDES);
+  assert.doesNotMatch("navigator.__defineGetter__('webdriver', () => true);", HIDES);
   // Selenium's way, in JavaScript and in Python (the second review's S-2)
   assert.match("options.excludeSwitches('enable-automation');", HIDES);
   assert.match("options.add_experimental_option('excludeSwitches', ['enable-automation'])", HIDES);
@@ -505,7 +623,11 @@ test('the WebKit view is given no host through which a page could reach the coll
 
 // ------------------------------------------------------------------------------------- the door, over a stand-in
 const STAND_IN = `
-export const seen = { launches: [], routes: [] };
+export const seen = { launches: [], routes: [], contexts: [], binds: [] };
+function bindable(name, browser) {                                  // a browser bound for other clients: what it was asked
+  browser.bind = async (title, o) => { seen.binds.push({ engine: name, title, o }); return { endpoint: 'ws://127.0.0.1:1/' }; };
+  return browser;
+}
 function cdpSession() {                                              // the debugging protocol: what it is sent
   const s = { sent: [], async send(method, params) { s.sent.push([method, params]); return { ok: method }; }, on() {}, async detach() {} };
   return s;
@@ -517,9 +639,14 @@ function routable(o) {
   o.unrouteAll = async () => { o.routes = []; };
   return o;
 }
+function requestApi() {                                             // a context's request API: what it would send
+  const q = { sent: [], async fetch(u, o) { q.sent.push({ given: typeof u === 'string' ? u : u?.url?.(), ...o }); return { ok: true }; } };
+  for (const m of ['get', 'post', 'put', 'patch', 'delete', 'head']) q[m] = async function (u, o) { return this.fetch(u, { ...o, method: m.toUpperCase() }); };
+  return q;
+}
 function context(browser) {
-  const ctx = routable({ made: [], listeners: [] });
-  const page = () => { const p = routable({ context: () => ctx }); ctx.made.push(p); for (const f of ctx.listeners) f(p); return p; };
+  const ctx = routable({ made: [], listeners: [], request: requestApi() });
+  const page = () => { const p = routable({ context: () => ctx, request: ctx.request }); ctx.made.push(p); for (const f of ctx.listeners) f(p); return p; };
   ctx.newPage = async () => page();
   ctx.popup = page;                                                   // a page the page itself opens (window.open)
   ctx.pages = () => ctx.made.slice();
@@ -534,12 +661,12 @@ function type(name) {
     executablePath: () => '/stand-in/' + name,
     async launch(opts) {
       seen.launches.push({ engine: name, how: 'launch', opts });
-      const browser = { browserType: () => t, async newContext() { return context(browser); }, async newPage(o) { return (await this.newContext(o)).newPage(); }, newBrowserCDPSession: async () => cdpSession() };
+      const browser = bindable(name, { browserType: () => t, async newContext(o) { seen.contexts.push(o); return context(browser); }, async newPage(o) { return (await this.newContext(o)).newPage(); }, newBrowserCDPSession: async () => cdpSession() });
       return browser;
     },
     async launchPersistentContext(dir, opts) {
       seen.launches.push({ engine: name, how: 'persistent', dir, opts });
-      const browser = { browserType: () => t, async newContext() { return context(browser); }, newBrowserCDPSession: async () => cdpSession() };   // (Playwright 1.62 gives it one)
+      const browser = bindable(name, { browserType: () => t, async newContext(o) { seen.contexts.push(o); return context(browser); }, newBrowserCDPSession: async () => cdpSession() });   // (Playwright 1.62 gives it one)
       const ctx = context(browser);
       await ctx.newPage();                                            // a kept profile opens with a page
       return ctx;
@@ -584,8 +711,26 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     assert.deepEqual(last().opts.args, [RULE, '--no-proxy-server'], 'a kept profile too, and with no proxy: its own preferences may name one (the second look\'s N2)');
     await pw.chromium.launchPersistentContext('/kept/profile', { args: ['--no-proxy-server'] });
     assert.deepEqual(last().opts.args, ['--no-proxy-server', RULE], 'once');
-    await pw.chromium.launchServer({});
-    assert.deepEqual(last().opts.args, [RULE]);
+    // a server, in every engine and both ways: its browser is reached by a client the door does not hand out, which
+    // makes its contexts past the guard (through a server the door had launched, Playwright's own client made a context
+    // with a proxy that took a guarded browser's post to a stand-in proxy, Tue 15 Dec 2026)
+    const launched = stand.seen.launches.length;
+    for (const engine of ['chromium', 'webkit', 'firefox']) {
+      for (const collector of [undefined, 'answered']) await assert.rejects(async () => pw[engine].launchServer({ collector }), /client the door does not hand out/, `${engine} server, ${collector ?? 'refused'}`);
+    }
+    assert.equal(stand.seen.launches.length, launched, 'and no server reached Playwright');
+    // and the same server opened after the launch: bind() on a browser the door launched or a kept profile's, in every
+    // engine and both ways, by a WebSocket or a socket's path (the fourth review's S1, Tue 15 Dec 2026: Playwright's own
+    // connect() there, around the door, made a context with a proxy that took a guarded browser's post to a stand-in proxy)
+    for (const engine of ['chromium', 'webkit', 'firefox']) {
+      for (const collector of [undefined, 'answered']) {
+        const how = `${engine}, ${collector ?? 'refused'}`;
+        await assert.rejects(async () => (await pw[engine].launch({ collector })).bind('a tool', { host: '127.0.0.1', port: 0 }), /client the door does not hand out/, `${how}: a launched browser bound by a WebSocket`);
+        await assert.rejects(async () => (await pw[engine].launch({ collector })).bind('a tool'), /client the door does not hand out/, `${how}: and by a socket's path`);
+        await assert.rejects(async () => (await pw[engine].launchPersistentContext('/kept', { collector })).browser().bind('a tool'), /client the door does not hand out/, `${how}: a kept profile's browser bound`);
+      }
+    }
+    assert.deepEqual(stand.seen.binds, [], 'and no bind reached Playwright');
 
     // 'refused' in Chromium puts no route (interception and the cache stay as they were); 'answered' answers
     const refused = await (await pw.chromium.launch({})).newContext();
@@ -661,17 +806,34 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     } finally {
       if (hubWas === undefined) delete process.env.SELENIUM_REMOTE_URL; else process.env.SELENIUM_REMOTE_URL = hubWas;
     }
+    // Playwright's test hooks (options named __testHook…), which pass its checks when PWTEST_UNDER_TEST was set as it
+    // loaded (the third review's note, Tue 15 Dec 2026: __testHookSeleniumRemoteURL asked a Selenium hub for a browser
+    // past the refusal of SELENIUM_REMOTE_URL, and a guarded launch's post reached a stand-in), wherever options are judged
+    const hooked = stand.seen.launches.length;
+    for (const [where, f] of Object.entries({ 'a launch': () => pw.chromium.launch({ __testHookSeleniumRemoteURL: 'http://127.0.0.1:1/' }), 'a kept profile': () => pw.chromium.launchPersistentContext('/kept', { __testHookBeforeCreateBrowser: () => {} }), 'a WebKit launch': () => pw.webkit.launch({ __testHookGracefullyClose: () => {} }) })) {
+      await assert.rejects(async () => f(), /test hooks/, `${where}: a test hook`);
+    }
+    assert.equal(stand.seen.launches.length, hooked, 'and no launch with a test hook reached Playwright');
+    const hookless = await pw.chromium.launch({});
+    await assert.rejects(hookless.newContext({ __testHookBeforeSetStorageState: () => {} }), /test hooks/, 'a context with a test hook');
+    await assert.rejects(hookless.newPage({ __testHookBeforeSetStorageState: () => {} }), /test hooks/, 'a page with a test hook');
+    await assert.rejects((await hookless.newContext()).request.fetch('http://127.0.0.1:8771/', { __testHookLookup: () => {} }), /test hooks/, 'a request with a test hook');
     assert.equal((await (await pw.chromium.launch({})).newContext({ clientCertificates: [] })).routes.length, 0, 'an empty list of client certificates puts no proxy, and is let through');
     // each switch that takes a name past the rule, in either spelling Chromium takes, at every kind of launch (the second
     // look's N1, Sun 13 Dec 2026: -proxy-server=… with one dash took a guarded browser's post to a proxy); an extension
     // among them, which can set a proxy that stands above every switch (in a kept profile it took the post past
-    // --no-proxy-server, Mon 14 Dec 2026)
+    // --no-proxy-server, Mon 14 Dec 2026); and a debugging port, where a client of a tool's own has the protocol in a
+    // session the door never hands out (the third review's S-a, Tue 15 Dec 2026: its context with a proxy took a guarded
+    // browser's post to a stand-in proxy, by either spelling, and by a kept profile's port read from its DevToolsActivePort)
     const launches = { 'a launch': (args) => pw.chromium.launch({ args }), 'a kept profile': (args) => pw.chromium.launchPersistentContext('/kept', { args }), 'a server': (args) => pw.chromium.launchServer({ args }) };
-    for (const sw of ['proxy-server=http://127.0.0.1:1', 'proxy-pac-url=http://127.0.0.1:1/p', 'proxy-auto-detect', 'host-rules=MAP * 127.0.0.1', 'load-extension=/an/extension', 'disable-extensions-except=/an/extension']) {
+    const before = stand.seen.launches.length;
+    for (const sw of ['proxy-server=http://127.0.0.1:1', 'proxy-pac-url=http://127.0.0.1:1/p', 'proxy-auto-detect', 'host-rules=MAP * 127.0.0.1', 'load-extension=/an/extension', 'disable-extensions-except=/an/extension',
+      'remote-debugging-port=0', 'remote-debugging-port=9333', 'remote-debugging-address=127.0.0.1']) {
       for (const dashes of ['--', '-']) {
         for (const [how, f] of Object.entries(launches)) await assert.rejects(async () => f([dashes + sw]), /past the guard/, `${dashes}${sw.split('=')[0]}, ${how}`);
       }
     }
+    assert.equal(stand.seen.launches.length, before, 'and none of them reached Playwright');
     // ignoreDefaultArgs (the second review's D-2, Mon 14 Dec 2026): Playwright filters it over every argument it builds,
     // the door's among them, so a list naming the rule, --no-proxy-server or --disable-extensions took each off, and any
     // value but a list takes them all (a fresh launch then reached a kept profile with no --no-proxy-server, Tue 15 Dec)
@@ -683,6 +845,53 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
       await pw.chromium.launch({ ignoreDefaultArgs: ignore });
       assert.deepEqual([last().opts.ignoreDefaultArgs, last().opts.args], [ignore, [RULE]], `ignoreDefaultArgs: ${JSON.stringify(ignore)} is the caller's, as it was given`);
     }
+    // Each value the door judges it reads once, and Playwright is handed what it read (the third review's notes, Tue 15
+    // Dec 2026: a getter that answered nothing to the door and a proxy to Playwright, a String whose text was harmless and
+    // whose value was what the door refuses, in a launch's args, its ignoreDefaultArgs or a command's name, each took a
+    // guarded browser's post past the check: Playwright takes a String by its value, and JSON.stringify reads a getter again)
+    const two = (text, value) => new (class extends String { valueOf() { return value; } })(text);
+    const twice = (first, then) => { let n = 0; return () => (n++ ? then : first); };
+    await assert.rejects(async () => pw.chromium.launch({ args: [two('--mute-audio', '--proxy-server=http://127.0.0.1:1')] }), /past the guard/, 'an argument whose value is a proxy');
+    await assert.rejects(async () => pw.chromium.launch({ args: [two('--mute-audio', '-remote-debugging-port=0')] }), /past the guard/, 'an argument whose value opens a debugging port');
+    await assert.rejects(async () => pw.chromium.launchPersistentContext('/kept', { ignoreDefaultArgs: [two('--mute-audio', '--no-proxy-server')] }), /ignoreDefaultArgs/, 'an ignored argument whose value is a kept profile\'s --no-proxy-server');
+    await pw.chromium.launch({ args: [two('--proxy-server=http://127.0.0.1:1', '--mute-audio')], ignoreDefaultArgs: [two('--no-proxy-server', '--hide-scrollbars')] });
+    assert.deepEqual([last().opts.args, last().opts.ignoreDefaultArgs], [['--mute-audio', RULE], ['--hide-scrollbars']], 'a value the door lets through goes to Playwright as the text it read');
+    assert.ok([...last().opts.args, ...last().opts.ignoreDefaultArgs].every((a) => typeof a === 'string'), 'each as a primitive');
+    const proxyLater = twice(undefined, { server: 'http://127.0.0.1:1' });
+    await pw.chromium.launch({ get proxy() { return proxyLater(); } });
+    assert.equal(last().opts.proxy, undefined, 'a launch\'s proxy read once: none to the door, none to Playwright');
+    const contextProxy = twice(undefined, { server: 'http://127.0.0.1:1' }), baseLater = twice('http://127.0.0.1:8771/', 'https://fn-telemetry.mathornament.workers.dev/');
+    let lengths = 0;
+    const certsLater = new Proxy([{ origin: 'https://example.invalid', cert: Buffer.from('a stand-in'), key: Buffer.from('a stand-in') }], { get: (t, k) => (k === 'length' ? (lengths++ ? t.length : 0) : t[k]) });
+    await (await pw.chromium.launch({})).newContext({ get proxy() { return contextProxy(); }, get baseURL() { return baseLater(); }, clientCertificates: certsLater });
+    assert.equal(JSON.stringify(stand.seen.contexts.at(-1)), '{"baseURL":"http://127.0.0.1:8771/","clientCertificates":[]}', 'a context\'s options read once: Playwright is handed what the door read (its request API judges against that baseURL)');
+    // and a list the door judges that is no list is refused (the fourth review's notes, Tue 15 Dec 2026: args whose find()
+    // answered nothing to the door's checks while their iteration gave the rule's own step a proxy, and client
+    // certificates with a map() and no length, each took a guarded browser's post past the door in a real Chromium)
+    const listLike = (list) => ({ find: () => undefined, some: () => false, includes: () => false, map: (f) => list.map(f), [Symbol.iterator]: function* () { yield* list; } });
+    const launchedLists = stand.seen.launches.length;
+    for (const [what, f] of Object.entries({
+      'a launch\'s args': () => pw.chromium.launch({ args: listLike(['--proxy-server=http://127.0.0.1:1']) }),
+      'a kept profile\'s args': () => pw.chromium.launchPersistentContext('/kept', { args: listLike(['--proxy-server=http://127.0.0.1:1']) }),
+      'a WebKit launch\'s args': () => pw.webkit.launch({ args: listLike(['--proxy-server=http://127.0.0.1:1']) }),
+      'a kept profile\'s client certificates': () => pw.chromium.launchPersistentContext('/kept', { clientCertificates: listLike(CERTS) }),
+    })) await assert.rejects(async () => f(), /no list/, `${what} that are no list`);
+    assert.equal(stand.seen.launches.length, launchedLists, 'and no launch given one reached Playwright');
+    const listless = await pw.chromium.launch({}), madeLists = stand.seen.contexts.length;
+    await assert.rejects(listless.newContext({ clientCertificates: listLike(CERTS) }), /no list/, 'a context\'s client certificates that are no list');
+    await assert.rejects(listless.newPage({ clientCertificates: listLike(CERTS) }), /no list/, 'a page\'s');
+    assert.equal(stand.seen.contexts.length, madeLists, 'and no context given them reached Playwright');
+    const cdp = await (await pw.chromium.launch({})).newBrowserCDPSession();
+    await assert.rejects(cdp.send(two('Browser.getVersion', 'Target.createBrowserContext'), { proxyServer: 'http://127.0.0.1:1' }), /past the guard/, 'a command whose value is the refused one');
+    const serverLater = twice(undefined, 'http://127.0.0.1:1');
+    await cdp.send('Target.createBrowserContext', { get proxyServer() { return serverLater(); } });
+    await cdp.send(two('Performance.getMetrics', 'Performance.enable'));
+    assert.equal(JSON.stringify(cdp.sent), '[["Target.createBrowserContext",{}],["Performance.enable",null]]', 'a command and its parameters go to the browser as the door read them, once');
+    const asked = (await (await pw.chromium.launch({})).newContext()).request;
+    await assert.rejects(asked.fetch(two('http://127.0.0.1:8771/x', 'https://fn-telemetry.mathornament.workers.dev/api/ingest')), /from Node/, 'an address whose value is the collector\'s');
+    await asked.fetch(two('https://fn-telemetry.mathornament.workers.dev/api/ingest', 'http://127.0.0.1:8771/x'));
+    assert.equal(asked.sent.at(-1).url, 'http://127.0.0.1:8771/x', 'and one whose value is another goes as the door read it');
+
     assert.equal(pw.default.chromium, pw.chromium, 'the module\'s default comes through the door too');
     assert.deepEqual(Object.keys(pw.devices), ['Stand-in'], 'the rest of the module is as it was');
 
@@ -727,9 +936,13 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     // launch's way and its fetch() is refused. Any other request is handed the route itself, and unroute() finds the
     // handler as the tool gave it. (In WebKit and Firefox a route added after the guard's runs first: the review's G2.)
     const AT = 'https://fn-telemetry.mathornament.workers.dev/api/ingest', ELSE = 'http://127.0.0.1:8771/index.html';
-    const fake = (url) => {
-      const did = [];
-      return { did, request: () => ({ url: () => url }), continue: async () => { did.push(['continue']); }, fallback: async () => { did.push(['fallback']); }, fulfill: async (o) => { did.push(['fulfill', o?.status]); }, abort: async (e) => { did.push(['abort', e]); }, fetch: async () => { did.push(['fetch']); } };
+    // (a route as Playwright's: a fallback({ url }) moves its request's address, and a fetch() given no url goes to the
+    // url() of its request, the one in its options before its own)
+    const fake = (first) => {
+      let url = first;
+      const did = [], request = () => ({ url: () => url });
+      return { did, request, continue: async (o) => { did.push(['continue', o?.url]); }, fallback: async (o) => { if (o?.url) url = o.url; did.push(['fallback']); }, fulfill: async (o) => { did.push(['fulfill', o?.status]); }, abort: async (e) => { did.push(['abort', e]); },
+        fetch: async (o) => { did.push(['fetch', o?.url !== undefined ? o.url : (Object.hasOwn(o ?? {}, 'request') ? o.request : request())?.url?.()]); } };
     };
     for (const [engine, mode, way] of [['chromium', 'refused', ['abort', 'namenotresolved']], ['chromium', 'answered', ['fulfill', 200]], ['webkit', 'refused', ['abort', 'namenotresolved']], ['firefox', 'answered', ['fulfill', 200]]]) {
       const ctx = await (await pw[engine].launch({ collector: mode })).newContext();
@@ -752,10 +965,86 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
         const other = fake(ELSE);
         await handler(other);
         assert.equal(given, other, `${what}: any other request is handed the route itself`);
+        // which, sent on to an address of the tool's own, is held where that address is the collector's: its fetch() is
+        // refused (Playwright sends it from Node) and its continue() is the launch's way (in WebKit and Firefox it would
+        // end the routes before the guard's); to any other address each goes as given
+        await assert.rejects(given.fetch({ url: AT }), /from Node/, `${what}: another request's fetch() to the collector is refused`);
+        await given.continue({ url: 'HTTPS://FN-TELEMETRY.mathornament.workers.dev./api/ingest' });
+        assert.deepEqual(other.did, [way], `${what}: and its continue() to the collector is the launch's way`);
+        await assert.rejects(given.fetch({ url: `${ELSE}?h`, __testHookLookup: () => {} }), /test hooks/, `${what}: another request's fetch() with a test hook`);
+        await given.fetch({ url: `${ELSE}?b` }); await given.continue({ url: `${ELSE}?c` }); await given.continue();
+        assert.deepEqual(other.did.slice(1), [['fetch', `${ELSE}?b`], ['continue', `${ELSE}?c`], ['continue', undefined]], `${what}: to any other address each goes as given`);
+        // a fetch() given no url goes to the url() of its request, the one in its options before its own, which the tool's
+        // own fallback({ url }) may have moved (the fourth review's FB-fetch, Tue 15 Dec 2026: a handler's fallback() to the
+        // collector's address, then its own fetch(), took the page's post there from Node): read once and refused where it
+        // is the collector's or is not text, and with no move it goes to the request's own address, as Playwright's would
+        await assert.rejects(given.fetch({ request: { url: () => AT } }), /from Node/, `${what}: a fetch() given a request whose url() is the collector's`);
+        await assert.rejects(given.fetch({ request: { url: twice(undefined, AT) } }), /not text/, `${what}: and one whose url() answers nothing, then the collector's`);
+        await given.fetch({ request: { url: twice(`${ELSE}?t`, AT) } });
+        await given.fetch();
+        assert.deepEqual(other.did.slice(4), [['fetch', `${ELSE}?t`], ['fetch', ELSE]], `${what}: one whose url() answers another address first goes there, as the door read it; and a fetch() with no url, to its request's own address`);
+        const moved = fake(ELSE);
+        await handler(moved);
+        await given.fallback({ url: AT });
+        await assert.rejects(given.fetch(), /from Node/, `${what}: a fetch() after its own fallback() to the collector's address is refused`);
+        assert.ok(!moved.did.some(([d]) => d === 'fetch'), `${what}: and it was not sent`);
         await target.unroute('**/*', mine);
         assert.ok(!target.routes.some((x) => x.handler === handler), `${what}: unroute() finds the handler as the tool gave it`);
       }
     }
+    // A context's request API, which its pages share (the third review's S-b, Tue 15 Dec 2026: a tool's route that
+    // answered the page's post with ctx.request.fetch(route.request()), Playwright's way before route.fetch() came, took
+    // the page's own body to a stand-in collector from Node): its fetch(), and its get(), post(), put(), patch(), delete()
+    // and head() through it, refuses an address of the collector however it is given, against the context's baseURL; any
+    // other goes to Playwright as it was read, once.
+    const asRequest = (u) => ({ url: () => u, method: () => 'POST', headers: () => ({}), postDataBuffer: () => Buffer.from('x') });
+    const toCollector = {
+      'fetch(an address)': (q) => q.fetch(AT), 'post(an address, data)': (q) => q.post(AT, { data: 'x' }), 'fetch(a request)': (q) => q.fetch(asRequest(AT)),
+      'fetch(another address, { url })': (q) => q.fetch(ELSE, { url: AT }), 'fetch(a String)': (q) => q.fetch(new String(AT)),
+      'get(the name in capitals, with its final dot)': (q) => q.get('HTTPS://FN-TELEMETRY.mathornament.workers.dev./api/episodes'),
+      'put, patch, delete, head': async (q) => { for (const m of ['put', 'patch', 'delete', 'head']) await assert.rejects(q[m]('https://1a2b-fn-telemetry.mathornament.workers.dev/x'), /from Node/, m); throw new Error('from Node: each refused'); },
+    };
+    const COLLECTOR_BASE = 'https://fn-telemetry.mathornament.workers.dev/';
+    const requests = {
+      'a context\'s': async () => (await (await pw.chromium.launch({})).newContext()).request,
+      'a context\'s whose baseURL is the collector': async () => (await (await pw.chromium.launch({})).newContext({ baseURL: COLLECTOR_BASE })).request,
+      'a page\'s, whose baseURL is the collector': async () => (await (await pw.chromium.launch({})).newPage({ baseURL: COLLECTOR_BASE })).request,
+      'a kept profile\'s, whose baseURL is the collector': async () => (await pw.chromium.launchPersistentContext('/kept', { baseURL: COLLECTOR_BASE })).request,
+      'a kept profile\'s page\'s': async () => (await pw.chromium.launchPersistentContext('/kept', {})).pages()[0].request,
+      'a kept profile\'s browser\'s context\'s': async () => (await (await pw.chromium.launchPersistentContext('/kept', {})).browser().newContext()).request,
+      'a WebKit context\'s, answering': async () => (await (await pw.webkit.launch({ collector: 'answered' })).newContext()).request,
+    };
+    for (const [whose, make] of Object.entries(requests)) {
+      const q = await make();
+      for (const [how, f] of Object.entries(toCollector)) await assert.rejects(async () => f(q), /from Node/, `${whose} request API: ${how}`);
+      if (/baseURL is the collector/.test(whose)) await assert.rejects(q.post('/api/ingest', { data: 'x' }), /from Node/, `${whose} request API: a path, against its baseURL`);
+      // a request's url() read once: one that answers nothing, then the collector's, is refused (Playwright would ask it
+      // again: the fourth review's REQ-two), and the request in the options is the one read, as Playwright reads it
+      await assert.rejects(q.fetch({ ...asRequest(ELSE), url: twice(undefined, AT) }), /not text/, `${whose} request API: a request whose url() answers nothing, then the collector's`);
+      await assert.rejects(q.fetch(asRequest(ELSE), { request: asRequest(AT) }), /from Node/, `${whose} request API: a request in the options whose url() is the collector's`);
+      assert.deepEqual(q.sent, [], `${whose} request API: and none of them reached Playwright`);
+      await q.fetch(ELSE); await q.post(ELSE, { data: 'x' }); await q.fetch(asRequest(`${ELSE}?r`)); await q.get(new String(`${ELSE}?s`));
+      assert.deepEqual(q.sent, [{ given: ELSE, url: ELSE }, { given: ELSE, data: 'x', method: 'POST', url: ELSE }, { given: `${ELSE}?r`, url: `${ELSE}?r` }, { given: undefined, method: 'GET', url: `${ELSE}?s` }].map(o => ({ ...o, maxRedirects: 0 })),
+        `${whose} request API: any other address goes to Playwright, as it was read`);
+    }
+    // Two readings of a context's baseURL, each held (the fourth review's X1 and X2, Tue 15 Dec 2026: taken out, no test
+    // failed, and each took a post to a stand-in collector from Node in a real Chromium): a baseURL given as a String is
+    // read by its value, as Playwright reads it, and a route's own relative address is judged against it
+    const twoBased = await (await pw.chromium.launch({})).newContext({ baseURL: two('http://127.0.0.1:8771/', COLLECTOR_BASE) });
+    assert.equal(stand.seen.contexts.at(-1).baseURL, COLLECTOR_BASE, 'a String baseURL goes to Playwright as its value');
+    await assert.rejects(twoBased.request.post('/api/ingest', { data: 'x' }), /from Node/, 'a String baseURL whose text is 127.0.0.1 and whose value is the collector\'s: a path, against its value');
+    assert.deepEqual(twoBased.request.sent, [], 'and it did not reach Playwright');
+    const based = await (await pw.chromium.launch({})).newContext({ baseURL: COLLECTOR_BASE });
+    for (const [where, target] of [['a context', based], ['its page', await based.newPage()], ['a kept profile\'s page', (await pw.chromium.launchPersistentContext('/kept', { baseURL: COLLECTOR_BASE })).pages()[0]]]) {
+      let given = null;
+      await target.route('**/*', async (r) => { given = r; });
+      const other = fake(ELSE);
+      await target.routes.at(-1).handler(other);
+      await assert.rejects(given.fetch({ url: '/api/ingest' }), /from Node/, `${where} whose baseURL is the collector's: a route's fetch() to a path`);
+      await given.continue({ url: '/api/ingest' });
+      assert.deepEqual(other.did, [['abort', 'namenotresolved']], `${where}: and its continue() to a path is the launch's way`);
+    }
+
     // where the guard's own route is on a context (WebKit, Firefox, 'answered'), unrouteAll() puts it back
     const wk = await (await pw.webkit.launch({})).newContext();
     await wk.route('**/*', async () => {});
@@ -846,7 +1135,7 @@ test('in a real Chromium, a guarded browser reaches the stand-in collector by no
   const raw = await import(PW);          // (around the door, on purpose: the browser it is held against)
   const S = await standIn(), opened = [];
   // (the caller maps the made-up name, and the name with its final dot, to the stand-in; the guard's own rules come first)
-  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true, args: [`--host-resolver-rules=MAP ${MADE_UP} 127.0.0.1, MAP ${MADE_UP}. 127.0.0.1`] };
+  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true, args: [`--host-resolver-rules=MAP ${MADE_UP} 127.0.0.1, MAP ${MADE_UP}. 127.0.0.1, ${LOOPBACK}`] };
   const guarded = DOOR.guardBrowserType(raw.chromium, { hosts: [MADE_UP], engine: 'chromium' });
   try {
     const around = await raw.chromium.launch(opts); opened.push(around);
@@ -902,6 +1191,74 @@ test('in a real Chromium, a guarded browser reaches the stand-in collector by no
   }
 });
 
+test('in a real Chromium, a tool\'s route that sends the page\'s post on from Node does not take it to the stand-in collector through the door, and does around it', { skip: pwWhy || false, timeout: 120_000 }, async () => {
+  // The third review's S-b (Tue 15 Dec 2026): route.fulfill({ response: await ctx.request.fetch(route.request()) }),
+  // Playwright's way before route.fetch() came, took the page's own body to the stand-in from Node; and a route of another
+  // request, sent on by route.fetch({ url }) to an address of the tool's own, goes from Node too. Here the collector's name
+  // is localhost, which the door's rule gives no address in the browser and Node finds on this machine, where the
+  // stand-in listens (on 127.0.0.1, and on ::1 where it can), so only Node reaches it.
+  const raw = await import(PW);          // (around the door, on purpose: the browser it is held against)
+  const NAME = 'localhost', reached = [], opened = [];
+  const serve = (q, r) => {
+    const u = new URL(q.url, 'http://x');
+    if (u.pathname === '/redirect') {
+      r.writeHead(307, { location: '/after-redirect' }); r.end();
+      return;
+    }
+    if (u.pathname === '/api/ingest') {
+      let body = '';
+      q.on('data', (c) => { body += c; });
+      q.on('end', () => reached.push({ b: u.searchParams.get('b'), body }));
+      r.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }); r.end('the stand-in');
+      return;
+    }
+    r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); r.end(PAGE);
+  };
+  const four = http.createServer(serve), six = http.createServer(serve);
+  await new Promise((res) => four.listen(0, '127.0.0.1', res));
+  const port = four.address().port;
+  await new Promise((res) => { six.once('error', () => res()); six.listen(port, '::1', res); });
+  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true, args: [`--host-resolver-rules=${LOOPBACK}`] };
+  const guarded = DOOR.guardBrowserType(raw.chromium, { hosts: [NAME], engine: 'chromium' });
+  const out = {};
+  try {
+    // (around the door the door's own rule is given too, so that the browser itself reaches the name by no way)
+    const around = await raw.chromium.launch({ ...opts, args: [`--host-resolver-rules=${DOOR.collectorRules([NAME])}, ${LOOPBACK}`] }); opened.push(around);
+    const through = await guarded.launch(opts); opened.push(through);
+    // A successful local request through each API distinguishes a guard refusal from a broken route.
+    // Even an explicit redirect allowance must leave the next destination for another guard check.
+    const control = await through.newContext();
+    const origin = `http://127.0.0.1:${port}`;
+    assert.equal((await control.request.get(origin)).status(), 200);
+    assert.equal((await control.request.get(origin + '/redirect', { maxRedirects: 2 })).status(), 307);
+    await control.route('**/redirect', async route => {
+      const first = await route.fetch({ maxRedirects: 2 });
+      await route.fulfill({ status: 200, body: String(first.status()) });
+    });
+    const probe = await control.newPage();
+    assert.equal(await (await probe.goto(origin + '/redirect')).text(), '307');
+    await control.close();
+    for (const [side, b] of [['around', around], ['through', through]]) {
+      const ctx = await b.newContext();
+      await ctx.route((u) => u.hostname === NAME, async (r) => { try { await r.fulfill({ response: await ctx.request.fetch(r.request()) }); } catch { await r.abort(); } });
+      await ctx.route((u) => u.pathname === '/elsewhere', async (r) => { try { await r.fulfill({ response: await r.fetch({ url: `http://${NAME}:${port}/api/ingest?b=${side}-override` }) }); } catch { await r.abort(); } });
+      const page = await ctx.newPage();
+      await page.goto(`http://127.0.0.1:${port}/`);
+      out[`${side}-request`] = await page.evaluate((u) => window.post(u), `http://${NAME}:${port}/api/ingest?b=${side}-request`);
+      out[`${side}-override`] = await page.evaluate((u) => window.post(u), `http://127.0.0.1:${port}/elsewhere`);
+      await ctx.close();
+    }
+    await until(() => reached.length >= 2, 4000);
+    const by = (b) => reached.filter((x) => x.b === b).map((x) => x.body);
+    assert.deepEqual([by('around-request'), by('around-override')], [['x'], ['x']], `around the door each takes the page's post to it from Node (else this proves nothing): ${JSON.stringify(out)}`);
+    assert.deepEqual([by('through-request'), by('through-override')], [[], []], 'through the door neither does');
+    assert.ok(out['through-request'].error && out['through-override'].error, `and the page's posts fail: ${JSON.stringify(out)}`);
+  } finally {
+    for (const b of opened) await b.close().catch(() => {});
+    for (const s of [four, six]) { s.closeAllConnections?.(); s.close(); }
+  }
+});
+
 /** A stand-in proxy on 127.0.0.1 that the test holds for its whole run, so that no other process can take its port (as
  *  one could a port taken and let go): it writes down what reached it, and answers nothing (it closes the connection). */
 async function standInProxy() {
@@ -923,7 +1280,8 @@ test('in a real Chromium, a kept profile whose own preferences name a proxy does
   // does Chromium's sign-in service in it: it asks for accounts.google.com as it starts, and again about a second later,
   // the stand-in having answered nothing. Until Tue 15 Dec 2026 the two profiles named one proxy and the browser around
   // the door stayed open, so on a loaded machine its second ask was counted as the guarded browser's (the fifteenth
-  // landing's gate: CONNECT accounts.google.com:443).
+  // landing's gate: CONNECT accounts.google.com:443). The guarded browser's own asks go to no proxy (--no-proxy-server)
+  // and, given LOOPBACK, find 127.0.0.1: until Tue 15 Dec 2026 they reached port 443 beyond this machine.
   const raw = await import(PW);          // (around the door, on purpose: the profile it is held against)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-guard-kept-'));
   const proxies = { around: await standInProxy(), through: await standInProxy() }, opened = [];
@@ -942,11 +1300,11 @@ test('in a real Chromium, a kept profile whose own preferences name a proxy does
     ]);
     return req.failure()?.errorText;
   };
-  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true };
+  const opts = { executablePath: DOOR.resolveChromeBin(), headless: true, args: [`--host-resolver-rules=${LOOPBACK}`] };
   const guarded = DOOR.guardBrowserType(raw.chromium, { hosts: [MADE_UP], engine: 'chromium' });
   try {
     // (around the door the door's own rule is given too, so that no DNS is asked for the name: only a proxy passes it)
-    const around = await raw.chromium.launchPersistentContext(kept('around'), { ...opts, args: [`--host-resolver-rules=${DOOR.collectorRules([MADE_UP])}`] });
+    const around = await raw.chromium.launchPersistentContext(kept('around'), { ...opts, args: [`--host-resolver-rules=${DOOR.collectorRules([MADE_UP])}, ${LOOPBACK}`] });
     opened.push(around);
     const aroundFailed = await failure(around);
     assert.ok(proxies.around.reached.includes(`POST ${url}`), `around the door the kept profile's proxy is taken (else this proves nothing): ${aroundFailed}, ${JSON.stringify(proxies.around.reached)}`);
