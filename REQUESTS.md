@@ -18588,8 +18588,29 @@ episode because it ended hidden. The same thing can happen on navigation.
   intervals include 11 at 25 ms, one at 33 ms or longer and three at 0 ms.
   They cannot establish event spacing. Visibility during the switch is
   uncertain. Its CPU pressure remains unknown.
-- 11. No full gate, hardware, Safari or M5 evaluation. New approval is
-  needed for nightly hardware runs of changed daily code.
+- 11. The report checks used simulated widths. See the separate phone
+  replay below. No full gate, iPad, Safari or M5 evaluation. New approval
+  is needed for nightly hardware runs of changed daily code.
+
+**Device follow-up, Tue 15 Dec, 11:22 Pacific.** One manual replay of
+n-1214-204726 on the unlocked Pixel 10 Pro XL. The Intel served build
+`f1dc4f2` locally and drove a swipe over the original 442 Scrolls address
+with Play at ×16. The existing wireless connection carried the commands.
+No nightly job or live collector was involved. The phone was returned
+to Home and both test ports were released.
+
+- 10. In 8.83 seconds the page drew 517 frames. Four lacked a timestamp.
+  Eight browser timestamps could not be matched to Android's record.
+  Among 505 comparisons, all 26 late pictures had a page event within
+  one frame of the event's range. The match can cover adjacent pictures.
+  The page recorded 25 hold events charging 40 skip units. All 25 had
+  Android timing evidence. One hold can cost several frame intervals.
+  The longest measured hold was 60 ms. The page also recorded one
+  sharpness change and a moderate ghosting warning. No script errors.
+- 11. The replay confirms detection for the comparable frames in this
+  swipe. It cannot establish what the older build missed, what caused
+  this delay, or whether a gap between samples was visible. It does
+  not supply an attended return or close the original note.
 
 **Waiting for his look** in [the private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts)
 and on [Pixel 10, 442 Scrolls](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1).
