@@ -187,6 +187,12 @@ Side by side: T with everything; P1 with C; then P2, P3, R in turn. No lever lan
 Take-out `disc-painters` runs after P2 and reads its lines again; its `disc-02` deletes `D.setDomainGLPass`, which
 the tape no longer uses by then.
 
+**What happened (Mon 14 Dec 2026, the twelfth landing).** The take-out lane `disc-painters` ran before P1, not after
+P2. Its `disc-02` deleted `D.setDomainGLPass`, so from that landing the pane tape's `pass` steps hand nothing ("pass
+not handed"). A tape across that commit parts there by design. The tape's list of spoilings that change nothing
+(`CHANGES_NOTHING`) now skips itself, because `D.draw`'s text changed. P1, or the pane tape's owner, rebuilds that
+list with `node tools/pane-tape.mjs --spoil` and gives the scripted painter its seam through `painters.add`.
+
 ## 5. What stays where it is
 
 - Every engine's insides (`createChainGL`, 1,784 lines; `createClocksView`, 1,230), the shaders, the charts'

@@ -123,6 +123,8 @@ Inside every cut `setVisible`, `resetBaseCtx` and the writes of `c2RimKey` keep 
 - **A record made every frame.** `view`, `plan` and `out` are kept and filled; counted on the ruler's stepped clock.
 - **Tests hand `D.draw` part of a bag.** `D.view` takes what they give; the unit suite says.
 - **Take-out disc-02 removes `setDomainGLPass`**, the twin's only seam for a scripted painter: it waits for `painters.add`.
+  (It did not wait: the take-out lane `disc-painters` landed it before P1, in the twelfth landing of Mon 14 Dec 2026.
+  `spec-painters.md`, section 4, says what follows from that.)
 
 ## 9. Seen, left as it is
 
