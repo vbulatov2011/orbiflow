@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 import { formatHostLoad, startHostLoad } from './lib/host-load.mjs';
 import { sanitizeLoadContext } from '../collector/src/load-context.js';
+import { sanitizeTransportTrim } from '../collector/src/stats-ingest.js';
+import { replayParity } from '../src/repro.js';
 import { serveFolder } from './lib/serve.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -36,7 +38,8 @@ export function sanitizeEpisodeFixture(ep) {
     const out = {};
     for (const [k, v] of Object.entries(val)) {
       if (PII_KEYS.has(k.toLowerCase().replace(/[-_ ]/g, ''))) continue;
-      out[k] = k === 'loadContext' ? sanitizeLoadContext(v) : scrub(v, depth + 1);
+      if (k === 'transportTrim') out[k] = sanitizeTransportTrim(v);
+      else out[k] = k === 'loadContext' ? sanitizeLoadContext(v) : scrub(v, depth + 1);
     }
     return out;
   };
@@ -138,7 +141,14 @@ function recordedLoadLine(load) {
   return `Recorded browser · ${fields.join(' · ')}`;
 }
 
-export function formatReproReport(runIdx, totalRuns, ep, res, { replayBuildId = null } = {}) {
+// Older bundles may say "full" even when only a subset was recorded.
+export function recordingResult(ep, result) {
+  const trim = sanitizeTransportTrim(ep?.diagnostics?.transportTrim) ?? sanitizeTransportTrim(ep?.transportTrim);
+  return trim ? { ...result, ...replayParity(result, trim), transportTrim: trim } : result;
+}
+
+export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId = null } = {}) {
+  const res = recordingResult(ep, result);
   const o = res?.original || {};
   const r = res?.replay || {};
   const lines = [];
@@ -180,6 +190,10 @@ export function formatReproReport(runIdx, totalRuns, ep, res, { replayBuildId = 
   if (res?.hostLoad) lines.push(`Replay host · ${formatHostLoad(res.hostLoad)}`);
   if (res?.status === 'unsupported') {
     lines.push(`UNSUPPORTED: missingOp=${res.missingOp || '?'} (${(res.unsupportedOps || []).join(', ')}) — evidence gap, does NOT pass`);
+  }
+  if (res?.transportTrim) {
+    const t = res.transportTrim;
+    lines.push(`Original recording · ${t.originalBytes} bytes · omitted rows by kind · trace ${t.traceDropped}, swipes ${t.swipesDropped}, anomalies ${t.anomaliesDropped}, pops ${t.popsDropped}, skips ${t.skipsDropped}`);
   }
   if (res?.partial) {
     lines.push(`PARTIAL REPLAY: replayed ${repDur ?? '?'} ms (${repFrames} frames) of recorded ${origDur ?? '?'} ms (${origFrames} frames) — ${res.partialReason || 'shortened'} (does NOT clear device report)`);
@@ -304,9 +318,9 @@ async function main() {
           deadline = setTimeout(() => reject(new Error(`Replay timed out after ${timeoutMs} ms`)), timeoutMs);
         }),
       ]).finally(() => clearTimeout(deadline));
-      const annotated = { ...res, replayBuildId, hostLoad: finishLoad() };
+      const annotated = recordingResult(ep, { ...res, replayBuildId, hostLoad: finishLoad() });
       runResults.push(annotated);
-      if (res?.status === 'unsupported' || res?.status === 'error') hadGapOrError = true;
+      if (annotated.transportTrim || res?.status === 'unsupported' || res?.status === 'error') hadGapOrError = true;
       if (!opts.json) printResult(i, opts.runs, ep, annotated, { replayBuildId });
     }
 
@@ -331,7 +345,7 @@ async function main() {
       await new Promise((resolve) => srv.server.close(resolve));
     }
   }
-  if (hadGapOrError) process.exit(2);
+  if (hadGapOrError) process.exitCode = 2; // Let a piped JSON report finish writing.
 }
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

@@ -641,7 +641,9 @@ export function createPageMeter(deps) {
     if (loop.isInTick() || deps.isInTick() || isFrameHandoverPending()) return false;
     const now = performance.now();
     const gradeBefore = fidelity.grade();
-    const res = fidelity.pollReadback(now, { flush: flushStale, flushStale });
+    // A short gesture can stop before the batch fills. Let a quiet batch
+    // submit asynchronously even on a poll that cannot force a GL flush.
+    const res = fidelity.pollReadback(now, { flush: flushStale, flushStale: true });
     lastFidelityPollAt = now;
     const gradeChanged = fidelity.grade() !== gradeBefore;
     if (res.popsDelta > 0 || gradeChanged) {

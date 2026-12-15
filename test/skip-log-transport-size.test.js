@@ -1,0 +1,171 @@
+// The same sealed record can be a direct POST, a batch member, an in-memory
+// retry, or a JSON string in the smaller persistent outbox.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createTelemetryTransport } from '../src/skip-log-capture.js';
+import { SKIP_LOG_OUTBOX_KEY } from '../src/skip-log-format.js';
+
+const bytes = str => Buffer.byteLength(str, 'utf8');
+const settle = () => new Promise(resolve => setImmediate(resolve));
+const entry = id => ({
+  episodeId: id, sealId: id, ts: 1800000000000, deviceId: 'test', app: 'orbiflow',
+  sig: '3333', print: 'scrolls', frames: 97, skips: 9, pops: 2, anomalyCount: 2,
+  diagnostics: { skipBreakdown: { cpuJs: 9 }, panDrift: { v: 1, samples: 7, flagged: 1 } },
+  anomalies: [
+    { kind: 'pan-drift', source: 'wheel', dxPx: -6, dyPx: 8, driftPx: 10 },
+    { kind: 'surface-faceting', handleErrorPx: 4.2, handleSegments: 30 },
+  ],
+  popEvents: [{ kind: 'scrolls-copies', copies: 2 }],
+});
+function setup(opts = {}) {
+  const values = new Map();
+  const storage = {
+    getItem: k => values.get(k) ?? null,
+    setItem: (k, v) => values.set(k, v),
+    removeItem: k => values.delete(k),
+  };
+  return createTelemetryTransport({ searchStr: '?skiplog=https://telemetry.test/api/ingest', storage,
+    batchDelayMs: 0, random: () => 0.5, backoffBaseMs: 60000, ...opts });
+}
+
+test('escaped outbox overflow retains smaller reports and exact in-memory retry, and drains after reboot', async () => {
+  const items = new Map();
+  const storage = { getItem: k => items.get(k), setItem: (k, v) => items.set(k, v), removeItem: k => items.delete(k) };
+  const bodies = [];
+  const transport = setup({ storage, batchMaxBytes: 65536, fetchFn: async (_, { body }) => {
+    bodies.push(body);
+    return { ok: bodies.length > 1, status: bodies.length > 1 ? 200 : 503 };
+  } });
+  const old = entry('old');
+  transport.sendToCollector(old);
+  await settle();
+  const latest = entry('latest');
+  latest.trace = Array.from({ length: 40 }, (_, i) => ({ op: 'mark', t: i, note: '"'.repeat(240) + '雪'.repeat(20) }));
+  const sealed = JSON.stringify(latest);
+  assert.ok(bytes(sealed) < 32768 && bytes(JSON.stringify([sealed])) > 32768);
+  transport.sendToCollector(latest, 'auto', sealed);
+  latest.trace[0].note = 'changed since sealing';
+  const raw = storage.getItem(SKIP_LOG_OUTBOX_KEY);
+  assert.ok(bytes(raw) <= 32768);
+  const saved = JSON.parse(raw).map(s => JSON.parse(s));
+  assert.deepEqual(saved.map(s => s.episodeId), ['old', 'latest']);
+  assert.deepEqual(saved[0], old);
+  const trim = saved[1].diagnostics.transportTrim;
+  assert.equal(trim.reason, 'outbox');
+  assert.equal(trim.originalBytes, bytes(sealed));
+  assert.equal(trim.traceDropped, 40 - saved[1].trace.length);
+  assert.ok(trim.traceDropped > 0);
+  assert.deepEqual(saved[1].anomalies, latest.anomalies);
+  assert.deepEqual(saved[1].diagnostics.panDrift, latest.diagnostics.panDrift);
+  assert.ok(transport.retryNow({ resetBackoff: true }));
+  await settle();
+  assert.equal(bodies[1], `{"episodes":[${JSON.stringify(old)},${sealed}]}`);
+  assert.equal(storage.getItem(SKIP_LOG_OUTBOX_KEY), undefined);
+  transport.close();
+
+  storage.setItem(SKIP_LOG_OUTBOX_KEY, raw);
+  const reloaded = [];
+  const boot = setup({ storage, batchMaxBytes: 65536, fetchFn: async (_, { body }) => {
+    reloaded.push(...JSON.parse(body).episodes);
+    return { ok: true, status: 200 };
+  } });
+  boot.retryNow();
+  await settle();
+  assert.deepEqual(reloaded, saved);
+  assert.equal(storage.getItem(SKIP_LOG_OUTBOX_KEY), undefined);
+  boot.close();
+});
+
+test('UTF-8 byte limit applies to a lone report, and keeps totals and distinct detector evidence', async () => {
+  const bodies = [];
+  const transport = setup({ fetchFn: async (_, { body }) => {
+    bodies.push(body);
+    return { ok: bodies.length > 1, status: bodies.length === 1 ? 500 : 200 };
+  } });
+  const ep = entry('huge');
+  ep.trace = Array.from({ length: 48 }, (_, i) => ({ op: 'mark', t: i, note: '🐏'.repeat(400) }));
+  ep.skipEvents = Array.from({ length: 9 }, (_, i) => ({ t: i, kind: 'cpuJs' }));
+  const full = JSON.stringify(ep);
+  assert.ok(full.length < 65536 && bytes(full) > 65536);
+  transport.sendToCollector(ep);
+  await settle();
+  assert.ok(bytes(bodies[0]) <= 65536);
+  const out = JSON.parse(bodies[0]);
+  for (const k of ['sealId', 'frames', 'skips', 'pops', 'anomalyCount', 'anomalies', 'popEvents']) assert.deepEqual(out[k], ep[k]);
+  const trim = out.diagnostics.transportTrim;
+  assert.equal(trim.reason, 'request');
+  assert.equal(trim.originalBytes, bytes(full));
+  assert.equal(trim.traceDropped, ep.trace.length - out.trace.length);
+  assert.equal(trim.skipsDropped, ep.skipEvents.length - out.skipEvents.length);
+  assert.equal(trim.anomaliesDropped, 0);
+  assert.equal(JSON.stringify(ep), full);
+  transport.retryNow({ resetBackoff: true });
+  await settle();
+  assert.equal(bodies[1], bodies[0]);
+  transport.close();
+});
+
+test('UTF-8 batches respect the configured target and the server maximum while fitting lone entries stay exact', async () => {
+  for (const [target, size] of [[1024, 130], [100000, 11000]]) {
+    const sent = [];
+    const t = setup({ batchDelayMs: 60000, batchMaxBytes: target, customSend: (_, body) => sent.push(body) });
+    const one = { skips: 1, episodeId: 'a', text: '雪'.repeat(size + 50) };
+    const two = { ...one, episodeId: 'b' };
+    t.sendToCollector(one);
+    t.sendToCollector(two);
+    t.flushSendQueue();
+    assert.deepEqual(sent, [JSON.stringify(one), JSON.stringify(two)]);
+    assert.ok(sent.every(s => bytes(s) <= Math.min(65536, target)));
+    t.close();
+  }
+  const sent = [];
+  const t = setup({ batchDelayMs: 60000, batchMaxBytes: 1024, customSend: (_, body) => sent.push(body) });
+  const larger = { text: 'x'.repeat(4096), skips: 0 };
+  t.sendToCollector(larger);
+  assert.deepEqual(sent, [JSON.stringify(larger)]);
+  t.close();
+});
+
+test('the exact 64 KiB boundary includes every byte of the batch envelope', () => {
+  for (const extra of [0, 1]) {
+    const sent = [];
+    const t = setup({ batchDelayMs: 60000, batchMaxBytes: 100000, customSend: (_, body) => sent.push(body) });
+    const a = { skips: 0, note: '測'.repeat(9000) }, b = { skips: 0, note: '' };
+    b.note = 'x'.repeat(65536 - bytes(JSON.stringify({ episodes: [a, b] })) + extra);
+    t.sendToCollector(a);
+    t.sendToCollector(b);
+    t.flushSendQueue();
+    assert.deepEqual(sent, extra ? [JSON.stringify(a), JSON.stringify(b)] : [JSON.stringify({ episodes: [a, b] })]);
+    t.close();
+  }
+});
+
+test('legacy outbox damage cannot mask distinct visual alerts or disrupt the next healthy item', async () => {
+  const episode = entry('crowded');
+  const noise = { kind: 'visual-stall', source: 'play', detail: '雪'.repeat(1640) };
+  episode.anomalies = [...Array(14).fill(noise), ...episode.anomalies];
+  episode.anomalyCount = episode.anomalies.length;
+  episode.trace = [null, { op: 'pointer-motion', events: 2, kind: 'drag', target: 'pattern' }];
+  episode.skipEvents = 'bad row';
+  const first = JSON.stringify(episode);
+  // A pre-upgrade item could pass the UTF-16 length check but need >64 KiB.
+  assert.ok(first.length < 32768 && bytes(first) > 65536);
+  const tail = entry('small');
+  const storage = {
+    getItem: k => k === SKIP_LOG_OUTBOX_KEY && JSON.stringify(['{', 'null', '[]', '{}', first, JSON.stringify(tail)]),
+    setItem() {}, removeItem() {},
+  };
+  const sent = [];
+  const t = setup({ storage, customSend: (_, body) => sent.push(JSON.parse(body)) });
+  t.retryNow();
+  t.flushSendQueue();
+  assert.equal(sent.length, 2);
+  const [trimmed, healthy] = sent;
+  assert.deepEqual(healthy, tail);
+  assert.equal(trimmed.anomalyCount, 16);
+  assert.deepEqual(trimmed.anomalies.slice(-2), episode.anomalies.slice(-2));
+  assert.ok(trimmed.anomalies.some(a => a.kind === 'visual-stall'));
+  assert.equal(trimmed.diagnostics.transportTrim.anomaliesDropped, 16 - trimmed.anomalies.length);
+  assert.ok(trimmed.diagnostics.transportTrim.anomaliesDropped > 0);
+  t.close();
+});

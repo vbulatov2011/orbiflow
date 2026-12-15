@@ -1,8 +1,9 @@
-// fidelity.js — GPU perceptual pop detector (async 2-slot PBO, zero stall) + sharpness/fidelity tracker.
+// fidelity.js — asynchronous GPU perceptual pop detector and sharpness tracker.
 
 import { clampVal, computePerceptualGhosting, analyzePixelGrid } from './fidelity-math.js';
 import { usesScrollLayout } from './motifs.js';
 import { createFidelityGL } from './fidelity-gl.js';
+import { appendSample } from './visual-samples.js';
 
 export { FIDELITY_SHADERS, computePerceptualGhosting, analyzePixelGrid, computeCameraFidelityMotion } from './fidelity-math.js';
 
@@ -75,6 +76,15 @@ export function createFidelityTracker({
 
   let generation = 0, pops = 0, popSeq = 0, nearSeq = 0, anomalySeq = 0, lastPopAt = -Infinity;
   const events = [], nearMisses = [], anomalies = [], lastAnomalyAt = new Map();
+  let reportedPop = 0, reportedAnomaly = 0, reportWorstPpt = null;
+  let reportedDrops = 0;
+
+  function resetReportWindow() {
+    reportedPop = popSeq;
+    reportedAnomaly = anomalySeq;
+    reportedDrops = glPipe.getDroppedComparisons();
+    reportWorstPpt = null;
+  }
 
   let grade = 'sharp', empiricalBlurGrade = null, ppt = null, pptEma = null, worstPpt = null, curWorstPpt = null, simPpt = null;
   let canvasUpscale = 1, hadValidPpt = false, simRes = 0, dyeRes = 0, drsScale = 1, canvasW = 0, canvasH = 0;
@@ -116,14 +126,15 @@ export function createFidelityTracker({
     const entry = { seq: ++popSeq, ...ev };
     pops += 1;
     lastPopAt = Math.max(lastPopAt, entry.t);
-    if (maxLog > 0) { events.push(entry); if (events.length > maxLog) events.shift(); }
+    appendSample(events, entry, maxLog, reportedPop);
     if (onPopCb) try { onPopCb(entry); } catch { /* ignore */ }
     return entry;
   }
 
   function emitOrNearMiss(t, kind, score, thresh, fields, { refT = lastPopAt, refWindow = REFRACTORY_MS, popExtra = null, suppressedReason = null } = {}) {
     const supByTime = t < suppressUntil;
-    const supByRef = !supByTime && (t - refT) < refWindow;
+    // A GPU result can arrive after a later, independent CPU event.
+    const supByRef = !supByTime && Math.abs(t - refT) < refWindow;
     if (!supByTime && !supByRef && !suppressedReason) {
       return recordPop({ t, kind, score, thresh, ...fields, ...popExtra });
     }
@@ -140,9 +151,10 @@ export function createFidelityTracker({
     if (!k) return null;
     const t = Number.isFinite(detail.t) ? detail.t : nowFn();
     const cooldown = Number.isFinite(detail.cooldownMs) ? detail.cooldownMs : ANOMALY_COOLDOWN_MS;
-    const prevAt = lastAnomalyAt.get(k);
-    if (prevAt !== undefined && t - prevAt < cooldown) return null;
-    lastAnomalyAt.set(k, t);
+    const key = k === 'viewport-clip' ? [k, detail.pane, detail.edge].join('/') : k;
+    const prevAt = lastAnomalyAt.get(key);
+    if (prevAt !== undefined && Math.abs(t - prevAt) < cooldown) return null;
+    lastAnomalyAt.set(key, t);
     const entry = {
       seq: ++anomalySeq, t, kind: k,
       severity: detail.severity || (k === 'blank-screen' || k === 'content-vanished' || k === 'gl-error' ? 'high' : 'medium'),
@@ -150,8 +162,7 @@ export function createFidelityTracker({
     };
     delete entry.cooldownMs;
     anomalyCount += 1;
-    anomalies.push(entry);
-    if (anomalies.length > ANOMALY_CAP) anomalies.shift();
+    appendSample(anomalies, entry, ANOMALY_CAP, reportedAnomaly);
     if (onAnomalyCb) try { onAnomalyCb(entry); } catch { /* ignore */ }
     return entry;
   }
@@ -215,7 +226,11 @@ export function createFidelityTracker({
       }
     }
     if (score > thresh) emitOrNearMiss(nowT, kind, score, thresh, fields);
-    else if (score >= thresh * 0.55 || isQualityHint) pushNearMiss({ t: nowT, kind, score, thresh, ...fields, suppressed: nowT < suppressUntil || (nowT - lastPopAt) < REFRACTORY_MS, reason: nowT < suppressUntil ? 'suppress-window' : ((nowT - lastPopAt) < REFRACTORY_MS ? 'refractory' : 'below-threshold') });
+    else if (score >= thresh * 0.55 || isQualityHint) {
+      const refractory = Math.abs(nowT - lastPopAt) < REFRACTORY_MS;
+      pushNearMiss({ t: nowT, kind, score, thresh, ...fields, suppressed: nowT < suppressUntil || refractory,
+        reason: nowT < suppressUntil ? 'suppress-window' : (refractory ? 'refractory' : 'below-threshold') });
+    }
   }
 
   const glPipe = createFidelityGL({
@@ -649,6 +664,7 @@ export function createFidelityTracker({
       ppt = rawPpt;
       pptEma = pptEma === null ? rawPpt : pptEma + PPT_EMA_ALPHA * (rawPpt - pptEma);
       curWorstPpt = effWorst;
+      reportWorstPpt = reportWorstPpt === null ? effWorst : Math.max(reportWorstPpt, effWorst);
       worstPpt = worstPpt === null ? effWorst : Math.max(worstPpt, effWorst);
       grade = gradeWithHysteresis(grade, effWorst, hadValidPpt);
       hadValidPpt = true;
@@ -1094,6 +1110,11 @@ export function createFidelityTracker({
   function reset() {
     generation += 1;
     canvasGeneration++;
+    // A tap resets the counters on the same picture. Ignore pre-reset
+    // fences but keep the downsample as the next comparison's baseline.
+    suppressEpoch++;
+    glPipe.clearBatch();
+    resetReportWindow();
     pops = 0; lastPopAt = -Infinity;
     events.length = 0; nearMisses.length = 0; anomalies.length = 0; lastAnomalyAt.clear();
     anomalyCount = blankFrames = blankProbes = blankStreak = partialBlankStreak = uhpTopBlurStreak = whiteSwathStreak = centerBlurStreak = seamStreak = 0;
@@ -1109,6 +1130,8 @@ export function createFidelityTracker({
 
   function resetMetrics() {
     canvasGeneration++;
+    glPipe.onSuppress(++suppressEpoch);
+    reportWorstPpt = null;
     ppt = pptEma = worstPpt = curWorstPpt = simPpt = empiricalBlurGrade = null;
     grade = 'sharp'; hadValidPpt = hadValidFrame = false;
     exposurePx = 0; motionSoft = false;
@@ -1119,15 +1142,17 @@ export function createFidelityTracker({
     resetGhostState();
   }
 
-  function get() {
+  function get(options) {
     return {
       generation, ghostGeneration, ghostSerial,
-      pops, grade: effectiveGrade(), ppt, pptEma, worstPpt, simPpt, exposurePx, motionSoft,
+      pops, grade: effectiveGrade(), ppt, pptEma,
+      worstPpt: options?.episode ? reportWorstPpt ?? curWorstPpt : worstPpt, simPpt, exposurePx, motionSoft,
       canvasUpscale, simRes, dyeRes, drsScale, canvasW, canvasH, displayFilter, bloomLevels,
       childActive, childSpan, childBlend, filamentSharpness, source, readbacks,
       lastScore, maxScore, maxDL, maxDHF, maxDFine,
       events: events.slice(), nearMisses: nearMisses.slice(), anomalies: anomalies.slice(),
       anomalyCount, blankFrames, blankProbes,
+      droppedComparisons: glPipe.getDroppedComparisons() - (options?.episode ? reportedDrops : 0),
       ghost: {
         generation: ghostGeneration, serial: ghostSerial, samples: ghostSerial,
         score: ghostScore, maxScore: ghostMax, grade: ghostGrade, stepPx: ghostStepPx, copies: ghostCopies,
@@ -1152,7 +1177,7 @@ export function createFidelityTracker({
       noteLocalFigurePop: detail => noteVisualFault('local-figure-pop', detail),
       noteLabelJump: detail => noteVisualFault('feature-label-jump', detail),
       noteViewportFault: detail => noteVisualFault('viewport-clip', detail),
-      noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, dispose: () => glPipe.detachGL(), get,
+      noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, resetReportWindow, dispose: () => glPipe.detachGL(), get,
     };
 }
 

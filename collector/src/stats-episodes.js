@@ -685,6 +685,8 @@ export function formatEpisodeMarkdown(ep) {
     `- **Actions:** primary=\`${ep.primaryAction || '-'}\`, all=[${(ep.actions || []).join(', ')}]`,
     '',
     '## Fidelity, Pops & Quality',
+    ...(ep.fidelity?.droppedComparisons ? [`- **Incomplete GPU coverage.** ${ep.fidelity.droppedComparisons} comparisons were lost.`] : []),
+    ...(ep.fidelity?.blankProbes > 0 ? [`- Blank readings in ${ep.blankFrames} of ${ep.fidelity.blankProbes} probes.`] : []),
     ...(trim ? [`- **Partial recording.** The ${trim.reason} size limit shortened a ${trim.originalBytes} byte report. Omitted ${trim.traceDropped} trace steps, ${trim.swipesDropped} swipes, ${trim.anomaliesDropped} alerts, ${trim.popsDropped} pops and ${trim.skipsDropped} skips from the detail. Totals are preserved.`] : []),
     '',
     `- **Visual Pops:** **${ep.pops || 0}** (maxScore=${ep.maxPopScore || 0}, readbacks=${ep.popReadbacks || 0}, session total=${ep.totalPops || 0})`,

@@ -26,6 +26,93 @@ import {
   formatSwipeEntry,
 } from './skip-log-format.js';
 
+// The collector's hard limit applies to the whole UTF-8 body. The outbox
+// stores those bodies as JSON strings, so account for escaping separately.
+const HTTP_LIMIT = 64 * 1024;
+const BATCH_OVERHEAD = '{"episodes":[]}'.length - 1; // queue counts a comma per item
+const encoder = new TextEncoder();
+const byteLength = s => /[^\x00-\x7f]/.test(s) ? encoder.encode(s).length : s.length;
+const escapedBytes = s => byteLength(JSON.stringify(s)) - 2; // no wrapper quotes
+
+// Only called if a single sealed record cannot fit on its own. Recover
+// from the sealed string, never the possibly mutated live report. Budget
+// event rows as whole objects; a partial wheel path cannot be replayed.
+function trimEpisode(json, limit, reason) {
+  const raw = JSON.parse(json);
+  const size = reason === 'outbox' ? escapedBytes : byteLength;
+  const previous = raw.diagnostics?.transportTrim;
+  const prior = k => Number.isSafeInteger(previous?.[k]) && previous[k] >= 0 ? previous[k] : 0;
+  const trim = { v: 1, reason, originalBytes: prior('originalBytes') || byteLength(json) };
+  const lists = { anomalies: 'anomaliesDropped', popEvents: 'popsDropped', trace: 'traceDropped',
+    swipes: 'swipesDropped', skipEvents: 'skipsDropped' };
+  let out = { ...raw, diagnostics: { ...raw.diagnostics, transportTrim: trim } };
+  for (const [key, dropped] of Object.entries(lists)) {
+    // Older persisted reports may contain missing or malformed detail.
+    if (!Array.isArray(raw[key])) { delete raw[key]; delete out[key]; }
+    const rows = raw[key] || [];
+    trim[dropped] = prior(dropped) + rows.length;
+    if (rows.length) out[key] = [];
+  }
+  if (raw.anomalies?.length) out.anomalyCount ??= raw.anomalies.length;
+  // Prefer the complete metadata. On a crowded report drop duplicate
+  // fidelity/GPU data and verbose details before dropping detector evidence.
+  if (size(JSON.stringify(out)) > limit * 0.75) {
+    const scalars = obj => Object.fromEntries(Object.entries(obj).filter(([, v]) =>
+      typeof v === 'string' ? v.length <= 1024 : v == null || typeof v !== 'object'));
+    const d = out.diagnostics;
+    out = { ...scalars(out), actions: out.actions, causes: out.causes, device: out.device,
+      diagnostics: { ...scalars(d), skipBreakdown: d.skipBreakdown, loadContext: d.loadContext,
+        panDrift: d.panDrift, ui: d.ui, transportTrim: trim } };
+    if (size(JSON.stringify(out)) > limit * 0.75) {
+      out = { diagnostics: { transportTrim: trim } };
+      for (const k of ['episodeId', 'sealId', 'sessionId', 'deviceId', 'app', 'host', 'buildId',
+        'sig', 'kind', 'print', 'chart', 'mode', 'reason', 'metricVersion', 'primaryAction',
+        'ts', 'episodeStartTs', 'durationMs', 'frames', 'skips', 'totalSkips', 'pops', 'totalPops',
+        'blankFrames', 'anomalyCount', 'tierChanges', 'ghostFrames', 'ghostSamples']) out[k] = raw[k];
+      if (raw.anomalies?.length) out.anomalyCount ??= raw.anomalies.length;
+    }
+    for (const key of Object.keys(lists)) if (raw[key]?.length) out[key] = [];
+  }
+
+  let remaining = limit - size(JSON.stringify(out));
+  if (remaining < 0) return null;
+  for (const [key, dropped] of Object.entries(lists)) {
+    const rows = raw[key]?.filter(row => row && typeof row === 'object' && !Array.isArray(row));
+    if (!rows?.length) continue;
+    const keep = new Set();
+    const take = i => {
+      const n = size(JSON.stringify(rows[i])) + (keep.size ? 1 : 0);
+      if (n > remaining) return;
+      remaining -= n;
+      keep.add(i);
+    };
+    // A burst of one fault cannot crowd out a later, different detector.
+    if (key === 'anomalies' || key === 'popEvents') {
+      const distinct = new Map();
+      rows.forEach((e, i) => distinct.set(e.kind + '/' + (e.source || ''), i));
+      for (const i of distinct.values()) take(i);
+    } else if (key === 'trace') {
+      rows.forEach((e, i) => { if (e.op === 'pointer-motion') take(i); });
+    }
+    for (let i = 0; i < rows.length; i++) if (!keep.has(i)) take(i);
+    out[key] = rows.filter((_, i) => keep.has(i));
+    trim[dropped] -= keep.size;
+  }
+  return JSON.stringify(out);
+}
+
+function wireItem(entry, json) {
+  let bytes = byteLength(json);
+  if (bytes > HTTP_LIMIT) {
+    json = trimEpisode(json, HTTP_LIMIT, 'request');
+    if (!json) return null;
+    entry = JSON.parse(json);
+    bytes = byteLength(json);
+    if (bytes > HTTP_LIMIT) return null;
+  }
+  return { entry, json, bytes };
+}
+
 /** Create the localStorage ring-buffer persistence & batched HTTP/beacon collector queue. */
 export function createTelemetryTransport({
   storage = null, maxEntries = 40, defaultEndpoint = '', searchStr = '', hashStr = '',
@@ -79,6 +166,7 @@ export function createTelemetryTransport({
   let deferredFlush = false, hasPendingRetry = false;
   const queueCap = Math.max(1, Math.round(maxQueueItems) || 16);
   const outboxCapBytes = Math.max(1024, Math.round(outboxMaxBytes) || 32768);
+  const batchLimit = Math.min(HTTP_LIMIT, batchMaxBytes);
 
   function clearRetryTimer() {
     if (retryTimer !== null) { clearTimeout(retryTimer); retryTimer = null; }
@@ -107,13 +195,19 @@ export function createTelemetryTransport({
     const kept = [];
     let bytes = 2; // '[]'
     for (let i = sendQueue.length - 1; i >= 0 && kept.length < queueCap; i--) {
-      const js = sendQueue[i]?.json;
-      if (typeof js !== 'string' || !js) continue;
-      // JSON string inside an array adds quotes + escaping overhead; measure conservatively.
-      const encoded = JSON.stringify(js);
-      const addBytes = encoded.length + (kept.length > 0 ? 1 : 0);
-      if (bytes + addBytes > outboxCapBytes) break;
-      kept.push(js);
+      const item = sendQueue[i];
+      if (item.stored === undefined) {
+        // Never replace the in-memory retry with the smaller persisted copy.
+        // Leave room for older records if the newest is oversized on its own.
+        const full = escapedBytes(item.json) + 4 <= outboxCapBytes;
+        const budget = i ? Math.max(1024, Math.floor(outboxCapBytes / 2)) : outboxCapBytes;
+        try { item.stored = full ? item.json : trimEpisode(item.json, budget - 4, 'outbox'); }
+        catch { item.stored = null; }
+        item.storageBytes = item.stored ? escapedBytes(item.stored) + 2 : 0;
+      }
+      const addBytes = item.storageBytes + (kept.length > 0 ? 1 : 0);
+      if (!item.stored || bytes + addBytes > outboxCapBytes) continue;
+      kept.push(item.stored);
       bytes += addBytes;
     }
     kept.reverse();
@@ -123,7 +217,7 @@ export function createTelemetryTransport({
 
   function recomputeQueueBytes() {
     let total = 0;
-    for (let i = 0; i < sendQueue.length; i++) total += (sendQueue[i]?.json?.length || 0) + 1;
+    for (const item of sendQueue) total += item.bytes + 1;
     sendQueueBytes = total;
   }
 
@@ -135,9 +229,9 @@ export function createTelemetryTransport({
     recomputeQueueBytes();
   }
 
-  function enqueueItem(entry, json) {
-    sendQueue.push({ entry, json });
-    sendQueueBytes += json.length + 1;
+  function enqueueItem(item) {
+    sendQueue.push(item);
+    sendQueueBytes += item.bytes + 1;
     trimQueueToCap();
   }
 
@@ -180,10 +274,14 @@ export function createTelemetryTransport({
         if (typeof item !== 'string' || !item || item.length > outboxCapBytes) continue;
         let entry = null;
         try { entry = JSON.parse(item); } catch { continue; }
-        if (!entry || typeof entry !== 'object') continue;
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry) || !Number.isFinite(entry.skips)
+          || entry.skips < 0 || 'episodes' in entry) continue;
         if (entry.episodeId && seenIds.has(entry.episodeId)) continue;
+        let restored;
+        try { restored = wireItem(entry, item); } catch { continue; }
+        if (!restored) continue;
         if (entry.episodeId) seenIds.add(entry.episodeId);
-        enqueueItem(entry, item);
+        enqueueItem(restored);
         loaded += 1;
       }
       return loaded;
@@ -286,12 +384,7 @@ export function createTelemetryTransport({
     if (persistTimer && typeof persistTimer.unref === 'function') persistTimer.unref();
   }
 
-  function dispatchPayload(body, entryOrBatch, { preferBeacon = false, items = null } = {}) {
-    const batchItems = Array.isArray(items) && items.length > 0
-      ? items
-      : (Array.isArray(entryOrBatch)
-        ? entryOrBatch.map((e) => ({ entry: e, json: JSON.stringify(e) }))
-        : [{ entry: entryOrBatch, json: body }]);
+  function dispatchPayload(body, entryOrBatch, { preferBeacon, items: batchItems }) {
     if (isTransportDisabled()) { droppedCount += batchItems.length; return; }
     if (isInBackoff()) {
       hasPendingRetry = true;
@@ -387,8 +480,8 @@ export function createTelemetryTransport({
     let bytes = 0;
     while (sendQueue.length > 0 && batch.length < batchMaxItems) {
       const next = sendQueue[0];
-      const nextBytes = (next?.json?.length || 0) + 1;
-      if (batch.length > 0 && bytes + nextBytes + 32 > batchMaxBytes) break;
+      const nextBytes = next.bytes + 1;
+      if (batch.length > 0 && bytes + nextBytes + BATCH_OVERHEAD > batchLimit) break;
       batch.push(sendQueue.shift());
       bytes += nextBytes;
     }
@@ -436,10 +529,11 @@ export function createTelemetryTransport({
     if (isTransportDisabled()) { droppedCount += 1; clearSendQueue(); return; }
     if (reason !== 'marker' && sampleRate < 1 && random() >= sampleRate) { droppedCount += 1; return; }
     const preferBeacon = reason === 'hidden' || reason === 'pagehide';
-    const body = typeof preSerializedJson === 'string' ? preSerializedJson : JSON.stringify(entry);
+    const item = wireItem(entry, typeof preSerializedJson === 'string' ? preSerializedJson : JSON.stringify(entry));
+    if (!item) { droppedCount++; return; }
     if (isInBackoff()) {
       hasPendingRetry = true;
-      enqueueItem(entry, body);
+      enqueueItem(item);
       saveOutbox();
       if (!preferBeacon) scheduleRetryTimer();
       return;
@@ -447,17 +541,17 @@ export function createTelemetryTransport({
     const immediate = batchDelayMs <= 0 || preferBeacon || reason === 'idle-sleep' || reason === 'marker' || reason === 'visit';
     if (immediate) {
       if (sendQueue.length > 0 || (!preferBeacon && typeof customSend !== 'function' && inFlight > 0)) {
-        enqueueItem(entry, body);
+        enqueueItem(item);
         if (preferBeacon) saveOutbox();
         flushSendQueue({ preferBeacon });
         return;
       }
-      dispatchPayload(body, entry, { preferBeacon, items: [{ entry, json: body }] });
+      dispatchPayload(item.json, item.entry, { preferBeacon, items: [item] });
       return;
     }
-    if (sendQueue.length > 0 && (sendQueueBytes + body.length + 32 > batchMaxBytes || sendQueue.length >= batchMaxItems)) flushSendQueue({ preferBeacon: false });
-    enqueueItem(entry, body);
-    if (sendQueue.length >= batchMaxItems || sendQueueBytes >= batchMaxBytes) { flushSendQueue({ preferBeacon: false }); return; }
+    if (sendQueue.length > 0 && (sendQueueBytes + item.bytes + 1 + BATCH_OVERHEAD > batchLimit || sendQueue.length >= batchMaxItems)) flushSendQueue({ preferBeacon: false });
+    enqueueItem(item);
+    if (sendQueue.length >= batchMaxItems || sendQueueBytes >= batchLimit) { flushSendQueue({ preferBeacon: false }); return; }
     if (batchTimer === null) {
       batchTimer = setTimeout(() => { batchTimer = null; flushSendQueue({ preferBeacon: false }); }, batchDelayMs);
       if (batchTimer && typeof batchTimer.unref === 'function') batchTimer.unref();
@@ -556,6 +650,16 @@ export function createGestureCaptureController({
     return steps;
   }
   function splitPointers() {
+    // On lift a complete drag acquires its op and joins the trace. Once
+    // sealed it must not be patched by the next draw. Keep the timing
+    // clock, and report a late response without claiming another move.
+    if (pendingCamera?.trace.op) {
+      const { op, trace } = pendingCamera;
+      pendingCamera.trace = {};
+      if (op === 'drag') pendingCamera.released = {
+        op, target: 'pattern', inputKind: trace.ptr, camera: pendingCamera.trace, windowMoves: 0,
+      };
+    }
     for (const p of activePointers.values()) {
       p.split = true;
       p.windowMoves = 0;

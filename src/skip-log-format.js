@@ -1,6 +1,7 @@
 // skip-log-format.js — Pure storage, URL/host, UA/GPU, cause, swipe, and episode formatting helpers.
 
 import { inferDeviceModelHint } from './device-profile.js';
+import { sampleKey } from './visual-samples.js';
 
 export const DEFAULT_TELEMETRY_ENDPOINT = 'https://fn-telemetry.mathornament.workers.dev/api/ingest';
 export const DEFAULT_DASHBOARD_URL = 'https://fn-telemetry.mathornament.workers.dev/';
@@ -773,7 +774,7 @@ function sampleKinds(events, cap) {
   const last = new Map();
   for (let i = 0; i < events.length; i++) {
     const event = events[i];
-    if (event) last.set(event.kind === 'pan-drift' ? event.kind + '/' + event.source : event.kind, i);
+    if (event) last.set(sampleKey(event), i);
   }
   const keep = new Set([...last.values()].sort((a, b) => b - a).slice(0, cap));
   for (let i = 0; i < events.length && keep.size < cap; i++) if (events[i]) keep.add(i);
@@ -840,7 +841,7 @@ export function formatAnomaliesBatch(newAnomsRaw, tierEventsOut, durationMsNow, 
 export function formatFidelityAndDiagnostics({
   fid, st, gw, gov, pacer, episodeWorstGrade, episodeWorstPpt, deltaReadbacks,
   maxPopScore, maxPopDL, maxPopDHF, maxPopDFine, nearMissPops, tierEventsOut, tierMin, tierMax, deltaPops,
-  anomaliesOut, episodeViewSwitchMs, episodeLongTasks, episodeMaxLongTaskMs, episodeJsErrors, jsErrorMsgs,
+  anomaliesOut, anomalyTotal = 0, episodeViewSwitchMs, episodeLongTasks, episodeMaxLongTaskMs, episodeJsErrors, jsErrorMsgs,
   uiState, prevView, zoomRange, playSummary, lastPaint, addSlowNote, skipBreakdown: rawSkipBreakdown,
   gpuMetrics: rawGpuMetrics, firstInteractionMs = null, firstInteractionToHandoffMs = null,
   firstInteractionToShownMs = null, firstInteractionMissingReason = null,
@@ -896,11 +897,12 @@ export function formatFidelityAndDiagnostics({
     flatFrac: spVal('flatFrac'), whiteFrac: spVal('whiteFrac'), blackFrac: spVal('blackFrac'), seamScore: spVal('seamScore'),
     blankFrames: fid && Number.isFinite(fid.blankFrames) ? Math.round(fid.blankFrames) : 0,
     ...(blankProbes !== null && Number.isFinite(blankProbes) ? { blankProbes: Math.max(0, Math.round(blankProbes)) } : {}),
+    ...(fid?.droppedComparisons > 0 ? { droppedComparisons: fid.droppedComparisons } : {}),
     viewSwitchMs: round1(episodeViewSwitchMs),
   };
   const canvasPx = fid && fid.canvasW > 0 && fid.canvasH > 0 ? `${fid.canvasW}x${fid.canvasH}` : '';
   const fidSource = fid?.source ? String(fid.source).slice(0, 32) : '';
-  const anomalyCount = anomaliesOut.length;
+  const anomalyCount = Math.max(anomalyTotal, anomaliesOut.length);
 
   const fidelitySummary = {
     grade: fidGrade, topbarGrade, worstGrade: fidWorstGrade, ppt: fidPpt,

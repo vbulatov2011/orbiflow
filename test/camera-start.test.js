@@ -160,3 +160,85 @@ test('first change survives an early lift and measures wheel and Play independen
     assert.equal(steps.find(s => s.op === 'play').actualMs, 20);
   }
 });
+
+test('a first camera response after lift and seal belongs only to the receiving report', t => {
+  for (const ptr of ['mouse', 'touch', 'pen', '']) {
+    const { event, draw, log } = cameraRig(t, 'disc', 'H', '642');
+    event('pointerdown', 2300, 300, ptr);
+    event('pointermove', 2330, 240, ptr, 10);
+    draw(2350, 0);
+    event('pointerup', 2360, 240, ptr);
+    const before = log.flush('marker');
+    assert.deepEqual(before.trace.map(s => s.op), ['drag']);
+    assert.equal(before.trace[0].actualMs, undefined);
+    const sealed = JSON.stringify(before);
+    draw(2420, 10);
+    draw(2430, 10);
+    const after = log.flush('marker');
+    assert.equal(JSON.stringify(before), sealed, 'the completed drag stays sealed');
+    assert.deepEqual(after.trace, [{ op: 'pointer-motion', kind: 'drag', target: 'pattern',
+      ...(ptr ? { ptr } : {}), t: 60, dt: 0, events: 0, ms: 10, actualMs: 90 }]);
+    assert.equal(after.swipes.length, 0);
+    assert.deepEqual(log.flush('marker').trace, []);
+  }
+});
+
+test('late wheel and Play responses leave sealed actions untouched and never invent a drag', t => {
+  for (const op of ['wheel', 'play']) {
+    const { event, draw, log } = cameraRig(t);
+    if (op === 'wheel') event('wheel', 2300);
+    else log.recordEvent('play', { to: 'on', startedAt: 2200 });
+    const before = log.flush('marker');
+    assert.equal(before.trace[0].op, op);
+    const sealed = JSON.stringify(before);
+    draw(2400, 10);
+    assert.equal(JSON.stringify(before), sealed);
+    assert.equal(log.api().cameraStart().op, op);
+    assert.deepEqual(log.flush('marker').trace, []);
+  }
+});
+
+test('a full 48-step trace retains the open and released portions of the same contact', t => {
+  const { event, draw, log } = cameraRig(t, 'disc', 'H', '642');
+  for (let part = 0; part < 2; part++) {
+    for (let i = 0; i < 48; i++) log.recordEvent('mark', { note: String(i) });
+    if (!part) event('pointerdown', 2300, 300, 'mouse');
+    event('pointermove', 2330 + 100 * part, 240 - 10 * part, 'mouse');
+    draw(2350 + 100 * part, 10);
+    if (part) event('pointerup', 2460, 230, 'mouse');
+    const { trace, swipes } = log.flush('marker');
+    assert.equal(trace.filter(s => s.op === 'mark').length, 48);
+    const motions = trace.filter(s => s.op === 'pointer-motion');
+    assert.equal(motions.length, 1);
+    assert.equal(motions[0].events, 1);
+    assert.equal(motions[0].actualMs, part ? undefined : 20);
+    assert.equal(swipes.length, 0);
+  }
+  assert.deepEqual(log.flush('marker').trace, []);
+});
+
+test('a quick completed drag is recorded on its original view before switching', t => {
+  const { event, draw, log, switchView } = cameraRig(t, 'disc', 'H', '642');
+  event('pointerdown', 2250, 300, 'mouse');
+  event('pointermove', 2260, 240, 'mouse');
+  draw(2275, 10);
+  event('pointerup', 2280, 240, 'mouse');
+  switchView('433');
+  const original = log.list().find(e => e.sig === '642');
+  assert.ok(original);
+  assert.equal(original.trace.find(s => s.op === 'drag')?.actualMs, 15);
+  draw(2290, 12);
+  assert.ok(!log.flush('marker').trace.some(s => s.op === 'drag' || s.op === 'pointer-motion'));
+});
+
+test('a measured camera submission survives a switch before the first counted frame', t => {
+  const { event, log, switchView } = cameraRig(t, 'disc', 'H', '642');
+  event('pointerdown', 2250, 300, 'touch');
+  event('pointermove', 2260, 220, 'touch');
+  log.noteCameraFrame(8, 0);
+  switchView('433');
+  const ep = log.list().find(e => e.sig === '642');
+  assert.equal(ep?.frames, 0);
+  assert.equal(ep.trace.find(step => step.op === 'pointer-motion')?.actualMs, 0);
+  assert.equal(ep.swipes.length, 0);
+});

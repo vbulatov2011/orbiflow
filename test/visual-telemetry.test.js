@@ -17,7 +17,8 @@ function visit() {
     now: () => 1797272834000 + now, perfNow: () => now,
     search: '?skiplog=https://collector.test/ingest', attachLifecycle: false,
     batchDelayMs: 0, idleFlushDelayMs: 0, flushDelayMs: 1000,
-    getFidelity: () => tracker.get(), getSync: () => sync.stats(),
+    getFidelity: () => tracker.get({ episode: true }), getSync: () => sync.stats(),
+    resetFidelityWindow: () => tracker.resetReportWindow(),
     getView: () => ({ sig: '2*32', kind: 'H', print: 'jets', chart, zoom: 1, tier: 0, url: '#k=2*32' }),
     send: (_endpoint, body) => sent.push(JSON.parse(body)),
   });
@@ -31,6 +32,96 @@ function throughCollector(episode, compact = false) {
   assert.ok(result.ok, result.error);
   return rowToEpisode(result.items[0].episode, null, { compact });
 }
+
+test('the first fault survives more than one ring of a different kind, even across multiple seals', () => {
+  const { tracker, logger, tick } = visit();
+  for (const reset of [false, false, true]) {
+    if (reset) tracker.reset();
+    const edge = reset ? 'left' : 'right';
+    tracker.noteViewportFault({ t: tick(2000), pane: 'surface', edge, offsetPx: 35 });
+    for (let i = 0; i < 45; ++i) {
+      tracker.recordAnomaly('moderate-ghosting', { t: tick(40), cooldownMs: 0 });
+      tracker.noteTransition('scrolls-copies', { t: tick(1), abrupt: true, copies: 3 });
+    }
+    const report = logger.flush('burst');
+    assert.equal(report.anomalyCount, 46);
+    assert.equal(report.fidelity.anomalyCount, 46);
+    assert.equal(report.pops, 46);
+    const ep = throughCollector(report);
+    assert.equal(ep.anomalyCount, 46);
+    for (const list of [ep.anomalies, ep.popEvents]) {
+      assert.equal(list.length, 16);
+      assert.equal(list[0].kind, 'viewport-clip');
+      assert.equal(list[0].edge, edge);
+      assert.equal(list.filter(a => a.kind === 'viewport-clip').length, 1);
+    }
+    assert.equal(logger.flush('burst'), null);
+    tracker.recordAnomaly('shown-freeze', { t: tick(2000) });
+    const clean = logger.flush('burst');
+    assert.equal(clean.anomalyCount, 1);
+    assert.equal(clean.pops, 0);
+    assert.deepEqual(clean.anomalies.map(e => e.kind), ['shown-freeze']);
+  }
+  logger.close();
+});
+
+test('rare panes, edges and motion sources survive both sampling limits independently', () => {
+  const { tracker, logger, tick } = visit();
+  const rare = [{kind: 'pan-drift', source: 'wheel'}, {kind: 'pan-drift', source: 'drag'},
+    {kind: 'viewport-clip', pane: 'pattern', edge: 'right'}, {kind: 'viewport-clip', pane: 'pattern', edge: 'top'},
+    {kind: 'viewport-clip', pane: 'surface', edge: 'top'}, {kind: 'motion-cadence-jerk', mode: 'coast'},
+    {kind: 'motion-cadence-jerk', mode: 'slide'}];
+  const record = ({kind, ...fields}) => tracker.recordAnomaly(kind, { t: tick(15), cooldownMs: 0, ...fields });
+  for (let i = 0; i < 40; i++) record({kind:'moderate-ghosting'});
+  rare.forEach(record);
+  for (let i = 0; i < 40; i++) record({kind:'moderate-ghosting'});
+  const ep = throughCollector(logger.flush('burst'), true);
+  assert.equal(ep.anomalyCount, 87);
+  for (const expected of rare) assert.ok(ep.anomalies.some(a => Object.keys(expected).every(k => a[k] === expected[k])));
+  logger.close();
+});
+
+test('a single blank sample survives a zero-frame switch or hide without confirming a blank screen', () => {
+  for (const reason of ['hidden', 'pagehide', 'chart']) {
+    const { tracker, logger, tick, change, sent } = visit();
+    tracker.sampleCanvasPixels(new Uint8Array(64 * 64 * 4), 64, 64, { t: tick() });
+    assert.equal(tracker.get().blankFrames, 1);
+    if (reason === 'chart') change();
+    else logger.flush(reason);
+    const record = sent.at(-1)?.episodes?.at(-1) ?? sent.at(-1);
+    assert.equal(record?.chart, 'disc');
+    const ep = throughCollector(record);
+    assert.equal(ep.blankFrames, 1);
+    assert.equal(ep.fidelity.blankProbes, 1);
+    assert.equal(ep.anomalyCount, 0);
+    assert.equal(logger.flush('burst'), null);
+    logger.close();
+  }
+});
+
+test('an earlier low resolution peak cannot leak into a later sharp window', () => {
+  const { tracker, logger, tick } = visit();
+  for (const peak of [4, 1, 2.5, 1]) {
+    tracker.sampleMetrics({ ppt: 1, worstPpt: peak, t: tick() });
+    tracker.sampleMetrics({ ppt: 1, worstPpt: 1, t: tick() });
+    const ep = logger.flush('marker');
+    assert.equal(ep.fidWorstPpt, peak);
+    assert.equal(ep.fidelity.worstPpt, peak);
+    assert.equal(tracker.get().worstPpt, 4, 'top bar keeps its original reset lifetime');
+  }
+  logger.close();
+});
+
+test('concurrent clips on different edges have independent cooldowns', () => {
+  const { tracker, logger } = visit();
+  for (const [pane, edge] of [['pattern','top'], ['surface','top'], ['surface','left'], ['surface','top']]) {
+    tracker.noteViewportFault({ pane, edge, offsetPx: 8 });
+  }
+  const ep = throughCollector(logger.flush('burst'));
+  assert.deepEqual(ep.anomalies.map(e => e.pane + '/' + e.edge), ['pattern/top', 'surface/top', 'surface/left']);
+  assert.equal(ep.pops, 3);
+  logger.close();
+});
 
 test('a resting viewport and an interior figure change reach full and compact collector reads', () => {
   const { tracker, logger, tick } = visit();

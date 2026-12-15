@@ -1,4 +1,4 @@
-// fidelity-gl.js — WebGL2 2-pass downsample/reduce + async 2-slot PBO readback pipeline for fidelity.js.
+// fidelity-gl.js — WebGL2 downsample/reduce with ordered, asynchronous readback.
 
 import { QUAD_VS, DOWNSAMPLE_FS, REDUCE_FS, STATS_FS } from './fidelity-math.js';
 import { linkProgram } from './gl-utils.js';
@@ -6,6 +6,7 @@ import { linkProgram } from './gl-utils.js';
 const DS_SIZE = 64;
 const BLK_SIZE = 4;
 const PBO_BYTES = BLK_SIZE * (BLK_SIZE + 1) * 4; // UHP uses one extra row for changes at the two edges
+const NORMAL_SLOTS = 2;
 
 const safeGetParam = (gl, pname) => { try { return gl.getParameter(pname); } catch { return undefined; } };
 
@@ -50,20 +51,25 @@ export function createFidelityGL({
   let statsProg = null, statsLocCurr = null;
   const dsSlots = [null, null];
   let redTarget = null, statsTarget = null;
-  const mkPair = () => ({ pbos: [null, null], syncs: [null, null], pending: [false, false], meta: [null, null], seq: [0, 0], writeSlot: 0 });
-  const redQ = mkPair(), statsQ = mkPair();
-  let nextPboSeq = 1, redKickCount = 0, dsWriteSlot = 0, prevValid = false, hasMaxBlend = false, lastSampleAt = -Infinity;
+  // One fence covers a comparison and its optional stats. Reserve a third
+  // slot for a change that would otherwise overwrite the reduced texture.
+  const slots = Array.from({ length: NORMAL_SLOTS + 1 }, () => ({ red: null, stats: null, sync: null, meta: null }));
+  let head = 0, queued = 0, droppedComparisons = 0;
+  let redKickCount = 0, dsWriteSlot = 0, prevValid = false, hasMaxBlend = false;
   const readBuf = new Uint8Array(PBO_BYTES), statsReadBuf = new Uint8Array(PBO_BYTES);
 
-  const batch = { count: 0, epoch: 0, speedPx: 0, flowPx: 0, zooming: false, moving: false, sliding: false, shuttering: false, hint: '', ppt: null, discMask: null, aspect: 1, isHyperbolicDisc: false, isUhPlane: false };
+  const batch = { count: 0, epoch: 0, capturedAt: 0, ready: false, skipStats: false, flush: false, speedPx: 0, flowPx: 0, zooming: false, moving: false, sliding: false, shuttering: false, hint: '', ppt: null, discMask: null, aspect: 1, isHyperbolicDisc: false, isUhPlane: false };
 
   function resetBatch(epoch = getEpoch()) {
-    batch.count = 0; batch.epoch = epoch; batch.speedPx = 0; batch.flowPx = 0;
+    batch.count = 0; batch.ready = false; batch.epoch = epoch; batch.speedPx = 0; batch.flowPx = 0;
     batch.zooming = false; batch.moving = false; batch.sliding = false; batch.shuttering = false;
     batch.hint = ''; batch.ppt = null; batch.discMask = null; batch.aspect = 1; batch.isHyperbolicDisc = false; batch.isUhPlane = false;
   }
 
+  // A MAX reduction only locates a change within its batch. Use the last
+  // contributing sample as its timestamp, never the time a poll happened.
   const snapshotBatchMeta = () => ({
+    capturedAt: batch.capturedAt, count: batch.count, skipStats: batch.skipStats,
     epoch: batch.epoch, speedPx: batch.speedPx, flowPx: batch.flowPx,
     zooming: batch.zooming, moving: batch.moving, sliding: batch.sliding, shuttering: batch.shuttering,
     causeHint: batch.hint || 'visual-jump', ppt: batch.ppt, discMask: batch.discMask,
@@ -77,19 +83,15 @@ export function createFidelityGL({
     return null;
   }
 
-  function clearPair(g, q) {
-    for (let i = 0; i < 2; i++) {
-      if (g && q.syncs[i]) { try { g.deleteSync(q.syncs[i]); } catch {} }
-      if (g && q.pbos[i]) { try { g.deleteBuffer(q.pbos[i]); } catch {} }
-      q.syncs[i] = null; q.pbos[i] = null; q.pending[i] = false; q.meta[i] = null; q.seq[i] = 0;
-    }
-    q.writeSlot = 0;
-  }
-
   function disposeGL() {
     const g = glCtx;
-    clearPair(g, redQ);
-    clearPair(g, statsQ);
+    for (const slot of slots) {
+      if (slot.sync) { try { g.deleteSync(slot.sync); } catch {} }
+      if (slot.red) { try { g.deleteBuffer(slot.red); } catch {} }
+      if (slot.stats) { try { g.deleteBuffer(slot.stats); } catch {} }
+      slot.sync = slot.meta = slot.red = slot.stats = null;
+    }
+    head = queued = 0;
     if (g) {
       dsSlots[0] = deleteTarget(g, dsSlots[0]);
       dsSlots[1] = deleteTarget(g, dsSlots[1]);
@@ -106,16 +108,12 @@ export function createFidelityGL({
     dsLocSrc = dsLocTexel = redLocCurr = redLocPrev = redLocShift = redLocZoom = redLocDiscMask = redLocRot = redLocAspect = statsLocCurr = null;
   }
 
-  function allocPboPair(g, q) {
-    for (let i = 0; i < 2; i++) {
-      const buf = g.createBuffer();
-      if (!buf) return false;
-      q.pbos[i] = buf;
-      g.bindBuffer(g.PIXEL_PACK_BUFFER, buf);
-      g.bufferData(g.PIXEL_PACK_BUFFER, PBO_BYTES, g.STREAM_COPY || g.STREAM_READ);
-      q.pending[i] = false; q.meta[i] = null; q.seq[i] = 0; q.syncs[i] = null;
-    }
-    return true;
+  function allocPbo(g) {
+    const buf = g.createBuffer();
+    if (!buf) return null;
+    g.bindBuffer(g.PIXEL_PACK_BUFFER, buf);
+    g.bufferData(g.PIXEL_PACK_BUFFER, PBO_BYTES, g.STREAM_COPY || g.STREAM_READ);
+    return buf;
   }
 
   function attachGL(gl, emptyVao) {
@@ -156,8 +154,12 @@ export function createFidelityGL({
     dsSlots[0] = makeTexFbo(gl, DS_SIZE); dsSlots[1] = makeTexFbo(gl, DS_SIZE);
     redTarget = makeTexFbo(gl, BLK_SIZE, BLK_SIZE + 1);
     if (statsProg) statsTarget = makeTexFbo(gl, BLK_SIZE);
+    for (const slot of slots) {
+      slot.red = allocPbo(gl);
+      if (statsProg) slot.stats = allocPbo(gl);
+    }
     if (!dsSlots[0] || !dsSlots[1] || !redTarget || (statsProg && !statsTarget)
-      || !allocPboPair(gl, redQ) || (statsProg && !allocPboPair(gl, statsQ))) {
+      || slots.some(slot => !slot.red || (statsProg && !slot.stats))) {
       disposeGL();
       return false;
     }
@@ -173,74 +175,74 @@ export function createFidelityGL({
 
   const gBufferTarget = (gl) => gl.PIXEL_PACK_BUFFER;
 
-  function pushPboReadback(g, q, fbo, meta) {
-    const slot = q.writeSlot;
-    if (q.pending[slot]) return false;
+  function readInto(g, pbo, fbo, height) {
     g.bindFramebuffer(g.FRAMEBUFFER, fbo);
-    g.bindBuffer(g.PIXEL_PACK_BUFFER, q.pbos[slot]);
-    g.readPixels(0, 0, BLK_SIZE, q === redQ && meta.isUhPlane ? BLK_SIZE + 1 : BLK_SIZE, g.RGBA, g.UNSIGNED_BYTE, 0);
+    g.bindBuffer(g.PIXEL_PACK_BUFFER, pbo);
+    g.readPixels(0, 0, BLK_SIZE, height, g.RGBA, g.UNSIGNED_BYTE, 0);
     g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
-    q.syncs[slot] = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    q.pending[slot] = true;
-    q.seq[slot] = nextPboSeq++;
-    q.meta[slot] = meta;
-    q.writeSlot = 1 - slot;
-    return true;
   }
 
-  function submitStatsToPbo(g, currSlotIdx, meta) {
-    if (!statsProg || !statsTarget || statsQ.pending[statsQ.writeSlot]) return false;
-    const src = dsSlots[currSlotIdx];
-    if (!src) return false;
-    g.bindFramebuffer(g.FRAMEBUFFER, statsTarget.fbo);
-    g.viewport(0, 0, BLK_SIZE, BLK_SIZE);
-    g.useProgram(statsProg);
-    g.activeTexture(g.TEXTURE0);
-    g.bindTexture(g.TEXTURE_2D, src.tex);
-    if (statsLocCurr !== null) g.uniform1i(statsLocCurr, 0);
-    g.bindVertexArray(vao);
-    g.drawArrays(g.TRIANGLES, 0, 3);
-    return pushPboReadback(g, statsQ, statsTarget.fbo, meta);
+  function submitRedToPbo(g, meta, currIdx, flush = true) {
+    const slot = slots[(head + queued) % slots.length];
+    readInto(g, slot.red, redTarget.fbo, meta.isUhPlane ? BLK_SIZE + 1 : BLK_SIZE);
+    if (slot.stats && !meta.skipStats) {
+      g.bindFramebuffer(g.FRAMEBUFFER, statsTarget.fbo);
+      g.viewport(0, 0, BLK_SIZE, BLK_SIZE);
+      g.useProgram(statsProg);
+      g.activeTexture(g.TEXTURE0);
+      g.bindTexture(g.TEXTURE_2D, dsSlots[currIdx].tex);
+      if (statsLocCurr !== null) g.uniform1i(statsLocCurr, 0);
+      g.bindVertexArray(vao);
+      g.drawArrays(g.TRIANGLES, 0, 3);
+      readInto(g, slot.stats, statsTarget.fbo, BLK_SIZE);
+    }
+    slot.sync = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!slot.sync) { droppedComparisons += meta.count; return; }
+    slot.meta = meta;
+    queued++;
+    redKickCount++;
+    if (flush && typeof g.flush === 'function') g.flush();
   }
 
-  function submitRedToPbo(g, meta, statsCurrIdx = -1, pboOpts = null) {
-    if (!pushPboReadback(g, redQ, redTarget.fbo, meta)) return false;
-    redKickCount += 1;
-    if (statsCurrIdx >= 0 && !(pboOpts && pboOpts.skipStats)) submitStatsToPbo(g, statsCurrIdx, meta);
-    if (!(pboOpts && pboOpts.flush === false) && typeof g.flush === 'function') g.flush();
-    return true;
+  function finishBatch(g, currIdx, flush = batch.flush) {
+    if (batch.count > 0 && batch.epoch === getEpoch()) {
+      if (queued < slots.length) submitRedToPbo(g, snapshotBatchMeta(), currIdx, flush);
+      else droppedComparisons += batch.count;
+    }
+    resetBatch();
   }
 
-  function pollPair(g, q, buf, curEpoch, onBytes) {
-    const order = q.seq[0] <= q.seq[1] ? [0, 1] : [1, 0];
-    for (const slot of order) {
-      if (!q.pending[slot] || !q.syncs[slot]) continue;
-      const status = g.clientWaitSync(q.syncs[slot], 0, 0);
-      if (status === g.TIMEOUT_EXPIRED) continue;
-      g.deleteSync(q.syncs[slot]);
-      q.syncs[slot] = null;
-      q.pending[slot] = false;
-      const meta = q.meta[slot];
-      q.meta[slot] = null;
-      if (status !== g.ALREADY_SIGNALED && status !== g.CONDITION_SATISFIED) continue;
-      g.bindBuffer(g.PIXEL_PACK_BUFFER, q.pbos[slot]);
-      g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, buf);
+  function pollPendingPBOs() {
+    if (!gpuReady || !glCtx) return;
+    const g = glCtx;
+    while (queued > 0) {
+      const slot = slots[head], meta = slot.meta;
+      const status = g.clientWaitSync(slot.sync, 0, 0);
+      // Never let a newer reading start a refractory window ahead of this one.
+      if (status === g.TIMEOUT_EXPIRED) break;
+      g.deleteSync(slot.sync);
+      slot.sync = slot.meta = null;
+      head = (head + 1) % slots.length;
+      queued--;
+      if (status !== g.ALREADY_SIGNALED && status !== g.CONDITION_SATISFIED) {
+        if (meta.epoch === getEpoch()) droppedComparisons += meta.count;
+        continue;
+      }
+      g.bindBuffer(g.PIXEL_PACK_BUFFER, slot.red);
+      g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, readBuf);
+      if (slot.stats && !meta.skipStats) {
+        g.bindBuffer(g.PIXEL_PACK_BUFFER, slot.stats);
+        g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, statsReadBuf);
+      }
       g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
-      if (meta && meta.epoch === curEpoch) onBytes(buf, meta);
+      if (meta.epoch === getEpoch()) onRedBytes(readBuf, meta, meta.capturedAt);
+      if (slot.stats && !meta.skipStats && meta.epoch === getEpoch()) onStatsBytes(statsReadBuf, meta.capturedAt, meta);
     }
   }
 
-  function pollPendingPBOs(nowT) {
-    if (!gpuReady || !glCtx) return;
-    const curEpoch = getEpoch();
-    pollPair(glCtx, redQ, readBuf, curEpoch, (b, m) => onRedBytes(b, m, nowT));
-    if (statsProg) pollPair(glCtx, statsQ, statsReadBuf, curEpoch, (b, m) => onStatsBytes(b, nowT, m));
-  }
-
   function sampleFrame(srcTex, wPx, hPx, opts, nowT, activeHint) {
-    lastSampleAt = nowT;
     const deferReadback = Boolean(opts.deferReadback);
-    if (!deferReadback) pollPendingPBOs(nowT);
+    if (!deferReadback) pollPendingPBOs();
     if (!gpuReady || !glCtx || !srcTex || !(wPx > 0) || !(hPx > 0)) return;
     const g = glCtx;
     if (typeof g.isContextLost === 'function' && g.isContextLost()) { gpuReady = false; return; }
@@ -261,9 +263,12 @@ export function createFidelityGL({
 
     const curEpoch = getEpoch(), curPpt = getPpt();
     let didMaxBlend = false;
-    if (opts.skipCompare) {
-      resetBatch(curEpoch);
-    } else if (prevValid && (deferReadback || !redQ.pending[redQ.writeSlot])) {
+    // Refreshing a stale baseline must not erase a short gesture made
+    // before the idle gap, or measure a new change across the gap.
+    if (batch.count && (opts.skipCompare || !deferReadback)) finishBatch(g, prevIdx);
+    if (prevValid && !opts.skipCompare && !deferReadback && queued >= NORMAL_SLOTS) {
+      droppedComparisons++;
+    } else if (prevValid && !opts.skipCompare) {
       const [sx, sy] = parseShiftUv(opts.shiftUv);
       const zoomRatio = Number.isFinite(opts.zoomRatio) && opts.zoomRatio > 0.05 && opts.zoomRatio < 20 ? opts.zoomRatio : 1.0;
       const warpZoom = Number.isFinite(opts.warpZoom) && opts.warpZoom > 0.05 && opts.warpZoom < 20 ? opts.warpZoom : zoomRatio;
@@ -272,14 +277,12 @@ export function createFidelityGL({
       const curZooming = Boolean(opts.zooming), curMoving = Boolean(opts.moving), curSliding = Boolean(opts.sliding), curShuttering = Boolean(opts.shuttering);
       const isUhPlane = !!opts.isUhPlane;
       const maxBatchFrames = Number.isFinite(opts.maxBatchFrames) ? Math.max(1, Math.min(32, Math.round(opts.maxBatchFrames))) : 4;
-      const pboOpts = { flush: opts.flushReadback ? true : (opts.flushPbo !== false), skipStats: Boolean(opts.skipStats) };
 
       if (deferReadback && batch.count > 0 && (
-        isUhPlane !== batch.isUhPlane || curMoving !== batch.moving || curSliding !== batch.sliding || curShuttering !== batch.shuttering || curZooming !== batch.zooming
+        !hasMaxBlend || isUhPlane !== batch.isUhPlane || curMoving !== batch.moving || curSliding !== batch.sliding || curShuttering !== batch.shuttering || curZooming !== batch.zooming
         || (Math.abs(curSpeed - batch.speedPx) > 64 && batch.count >= 4) || Boolean(activeHint) || batch.epoch !== curEpoch
       )) {
-        if (batch.epoch === curEpoch && !redQ.pending[redQ.writeSlot]) submitRedToPbo(g, snapshotBatchMeta(), prevIdx, pboOpts);
-        resetBatch(curEpoch);
+        finishBatch(g, prevIdx);
       }
 
       const curDiscMask = Array.isArray(opts.discMask) ? opts.discMask : null;
@@ -299,6 +302,9 @@ export function createFidelityGL({
           batch.zooming = curZooming; batch.moving = curMoving; batch.sliding = curSliding; batch.shuttering = curShuttering;
           batch.hint = activeHint;
         }
+        batch.capturedAt = nowT;
+        batch.skipStats = Boolean(opts.skipStats);
+        batch.flush = Boolean(opts.flushReadback) || opts.flushPbo !== false;
         batch.ppt = curPpt; batch.discMask = curDiscMask; batch.aspect = curAspect; batch.isHyperbolicDisc = curIsHypDisc; batch.isUhPlane = isUhPlane;
       }
 
@@ -326,15 +332,14 @@ export function createFidelityGL({
 
       if (!deferReadback) {
         submitRedToPbo(g, {
+          capturedAt: nowT, count: 1, skipStats: Boolean(opts.skipStats),
           epoch: curEpoch, speedPx: curSpeed, flowPx: curFlowPx, zooming: curZooming, moving: curMoving,
           sliding: curSliding, shuttering: curShuttering, causeHint: activeHint || 'visual-jump',
           ppt: curPpt, discMask: curDiscMask, aspect: curAspect, isHyperbolicDisc: curIsHypDisc, isUhPlane,
         }, currIdx);
       } else {
-        const shouldKick = !hasMaxBlend || (!opts.deferKick && (batch.count >= maxBatchFrames || Boolean(activeHint))) || Boolean(opts.flushReadback);
-        if (shouldKick && !redQ.pending[redQ.writeSlot] && submitRedToPbo(g, snapshotBatchMeta(), currIdx, pboOpts)) {
-          resetBatch(curEpoch);
-        }
+        batch.ready ||= !hasMaxBlend || (!opts.deferKick && (batch.count >= maxBatchFrames || Boolean(activeHint))) || Boolean(opts.flushReadback);
+        if (batch.ready && queued < NORMAL_SLOTS) finishBatch(g, currIdx);
       }
     }
 
@@ -345,12 +350,12 @@ export function createFidelityGL({
   }
 
   function pollReadback(t, opts = {}) {
-    pollPendingPBOs(t);
-    if (gpuReady && glCtx && batch.count > 0 && !redQ.pending[redQ.writeSlot]
-      && (opts.flush || (opts.flushStale && t - lastSampleAt >= 32))) {
+    pollPendingPBOs();
+    if (gpuReady && glCtx && batch.count > 0 && queued < NORMAL_SLOTS
+      && (batch.ready || opts.flush || (opts.flushStale && t - batch.capturedAt >= 32))) {
       const g = glCtx;
       if (!(typeof g.isContextLost === 'function' && g.isContextLost())) {
-        if (submitRedToPbo(g, snapshotBatchMeta(), 1 - dsWriteSlot)) resetBatch(getEpoch());
+        finishBatch(g, 1 - dsWriteSlot, opts.flush || batch.flush);
         g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
         g.bindFramebuffer(g.FRAMEBUFFER, null);
       }
@@ -363,7 +368,8 @@ export function createFidelityGL({
     clearBatch() { resetBatch(getEpoch()); },
     isGpuReady: () => gpuReady,
     getKickCount: () => redKickCount,
-    hasPendingReadback: () => Boolean(redQ.pending[0] || redQ.pending[1] || statsQ.pending[0] || statsQ.pending[1] || batch.count > 0),
-    hasPendingPbo: () => Boolean(redQ.pending[0] || redQ.pending[1] || statsQ.pending[0] || statsQ.pending[1]),
+    getDroppedComparisons: () => droppedComparisons,
+    hasPendingReadback: () => queued > 0 || batch.count > 0,
+    hasPendingPbo: () => queued > 0,
   };
 }

@@ -1076,6 +1076,11 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     raw.viewSwitchMs ?? raw.view_switch_ms ?? fidRaw.viewSwitchMs ?? 0,
     0, 600000, 0
   ));
+  // An older client sent blankProbes alone as an alias for blankFrames.
+  const hasBlankCount = (raw.blankFrames ?? raw.blank_frames ?? fidRaw.blankFrames) != null;
+  const blankProbes = hasBlankCount ? raw.blankProbes ?? fidRaw.blankProbes : null;
+  const dropped = raw.droppedComparisons ?? fidRaw.droppedComparisons;
+  const droppedComparisons = Number.isSafeInteger(dropped) && dropped > 0 ? Math.min(dropped, 10000000) : 0;
   const anomalies = sanitizeAnomalies(raw.anomalies ?? fidRaw.anomalies);
   const anomalyCount = Math.max(
     anomalies.length,
@@ -1122,6 +1127,8 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     blackFrac,
     seamScore,
     blankFrames,
+    ...(Number.isSafeInteger(blankProbes) && blankProbes >= 0 ? { blankProbes: Math.min(blankProbes, 10000000) } : {}),
+    ...(droppedComparisons ? { droppedComparisons } : {}),
     viewSwitchMs,
     anomalyCount,
   };
@@ -1666,6 +1673,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
       device_json: JSON.stringify(cleanDevice),
       ghost_max: ghostMax,
       ghost_frames: ghostWindow.ghostFrames ?? 0,
+      dropped_comparisons: droppedComparisons,
       ghost_grade: ghostGrade,
       ghost_step_px: ghostStepPx,
       ghost_copies: ghostCopies,

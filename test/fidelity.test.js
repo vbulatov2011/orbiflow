@@ -14,6 +14,7 @@ import { chartGeom, unproject, projectInto, toUhp, uhpBorelMotion } from '../src
 import { apply } from '../src/hyp.js';
 import { so21StepToPSU } from '../src/vendor/motion/motion-60hz.js';
 import { createChainGpuTimer } from '../src/chain-gl.js';
+import { createFidelityGL } from '../src/fidelity-gl.js';
 import { computeMeshSanity } from '../src/gl3.js';
 
 function checkBalanced(src, name) {
@@ -359,14 +360,14 @@ test('attachGL handles missing WebGL2 / PBO gracefully and disposes cleanly', ()
   assert.equal(gl.stats.programsCreated, 2);
   assert.equal(gl.stats.texturesCreated, 3);
   assert.equal(gl.stats.fbosCreated, 3);
-  assert.equal(gl.stats.buffersCreated, 2);
+  assert.equal(gl.stats.buffersCreated, 3, 'two ordinary comparisons plus a boundary reserve');
 
   t.dispose();
   assert.equal(t.get().gpuReady, false);
   assert.equal(gl.stats.programsDeleted, 2);
   assert.equal(gl.stats.texturesDeleted, 3);
   assert.equal(gl.stats.fbosDeleted, 3);
-  assert.equal(gl.stats.buffersDeleted, 2);
+  assert.equal(gl.stats.buffersDeleted, 3);
 });
 
 test('async PBO pipeline: zero sync readPixels, motion-dampened pop scoring, refractory debounce, and causeHint', () => {
@@ -818,6 +819,173 @@ test('deferReadback decouples getBufferSubData from sampleFrame, accumulates 4-f
   assert.equal(t.get().pops, 3);
 });
 
+// A short gesture, slow fence or change of render state can separate the
+// time a sample was taken from the time the page can read its bytes.
+function delayedReadbacks() {
+  const gl = createMockWebGL2({ maxBlend: true }), samples = [];
+  gl.stats.flushes = 0;
+  gl.flush = () => gl.stats.flushes++;
+  const pipe = createFidelityGL({
+    useSpatialStats: true,
+    onRedBytes: (bytes, meta, t) => samples.push(['red', t, bytes[0], meta.count]),
+    onStatsBytes: (_, t) => samples.push(['stats', t]),
+  });
+  assert.ok(pipe.attachGL(gl, {}));
+  const frame = (t, value = 0, opts = {}) => {
+    if (t && !opts.skipCompare) gl.pushPboPayload(makeFakePboBytes({ l: value }));
+    pipe.sampleFrame({}, 512, 512, { deferReadback: true, maxBatchFrames: 1, flushPbo: false, ...opts }, t, opts.causeHint);
+  };
+  frame(0);
+  return { gl, pipe, samples, frame };
+}
+
+test('the oldest fence controls delivery, with each spatial reading next to its own comparison', () => {
+  const { gl, pipe, samples, frame } = delayedReadbacks();
+  frame(20, 31);
+  frame(360, 51);
+  const wait = gl.clientWaitSync;
+  let blocked;
+  gl.clientWaitSync = (sync, ...args) => {
+    blocked ||= sync;
+    return sync === blocked ? gl.TIMEOUT_EXPIRED : wait(sync, ...args);
+  };
+  pipe.pollReadback(800);
+  assert.equal(gl.stats.getBufferSubDataCalls, 0);
+  assert.deepEqual(samples, []);
+  gl.clientWaitSync = wait;
+  pipe.pollReadback(850);
+  assert.deepEqual(samples, [['red', 20, 31, 1], ['stats', 20], ['red', 360, 51, 1], ['stats', 360]]);
+});
+
+test('capture times govern pop suppression even when two fences drain in one poll', () => {
+  for (const [second, expected] of [[90, [20]], [360, [20, 360]]]) {
+    const gl = createMockWebGL2({ maxBlend: true });
+    const tracker = createFidelityTracker();
+    tracker.attachGL(gl, {});
+    for (const t of [0, 20, second]) {
+      if (t) gl.pushPboPayload(makeFakePboBytes({ l: 40 }));
+      tracker.sampleFrame({}, 512, 512, { t, deferReadback: true, maxBatchFrames: 1 });
+    }
+    tracker.pollReadback(900);
+    assert.deepEqual(tracker.get().events.map(ev => ev.t), expected);
+  }
+});
+
+test('a newer CPU event suppresses only nearby delayed GPU measurements', () => {
+  for (const [cpuTime, expected] of [[80, 1], [550, 2]]) {
+    const gl = createMockWebGL2({ maxBlend: true });
+    const tracker = createFidelityTracker();
+    tracker.attachGL(gl, {});
+    tracker.sampleFrame({}, 512, 512, { t: 0, deferReadback: true });
+    gl.pushPboPayload(makeFakePboBytes({ l: 40 }));
+    tracker.sampleFrame({}, 512, 512, { t: 20, deferReadback: true, maxBatchFrames: 1 });
+    tracker.injectPop({ t: cpuTime, kind: 'local-figure-pop' });
+    tracker.pollReadback(900);
+    const result = tracker.get();
+    assert.equal(result.pops, expected);
+    assert.equal(result.lastPopAt, cpuTime);
+    if (expected === 2) assert.equal(result.events.at(-1).t, 20);
+  }
+});
+
+test('one extra slot protects a comparison only at a boundary, with bounded loss beyond it', () => {
+  for (const change of [{ moving: true }, { zooming: true }, { sliding: true }, { shuttering: true },
+    { isUhPlane: true }, { causeHint: 'tier-change' }, { skipCompare: true }]) {
+    const { gl, pipe, frame, samples } = delayedReadbacks();
+    frame(10, 1);
+    frame(20, 2);
+    frame(30, 82);
+    frame(40, 3);
+    assert.equal(pipe.getKickCount(), 2, 'compatible samples stay in the MAX batch');
+    frame(50, 4, { ...change, skipStats: true });
+    assert.equal(pipe.getKickCount(), 3);
+    assert.equal(pipe.getDroppedComparisons(), 0);
+    assert.equal(gl.stats.flushes, 0);
+    assert.equal(gl.stats.getBufferSubDataCalls, 0);
+    assert.equal(gl.stats.waitCalls.length, 0);
+    gl.setSyncStatus(gl.TIMEOUT_EXPIRED);
+    pipe.pollReadback(60);
+    assert.equal(gl.stats.getBufferSubDataCalls, 0);
+    gl.setSyncStatus(gl.ALREADY_SIGNALED);
+    pipe.pollReadback(70);
+    assert.deepEqual(samples.slice(-2), [['red', 40, 82, 2], ['stats', 40]], JSON.stringify(change));
+    pipe.pollReadback(80);
+    assert.equal(samples.length, change.skipCompare ? 6 : 7);
+    assert.equal(gl.stats.flushes, 0);
+    if (!change.skipCompare) assert.deepEqual(samples.at(-1), ['red', 50, 4, 1]);
+    assert.equal(pipe.hasPendingReadback(), false);
+  }
+  const { pipe, frame } = delayedReadbacks();
+  frame(10); frame(20); frame(30);
+  frame(40, 0, { moving: true });
+  frame(50, 0, { moving: true });
+  frame(60);
+  assert.equal(pipe.getKickCount(), 3);
+  assert.equal(pipe.getDroppedComparisons(), 2, 'two contributing samples in the unretained batch');
+});
+
+test('a short mobile gesture survives idle, without comparing across an idle gap', () => {
+  for (const mode of ['wake', 'quiet', 'stopped']) {
+    const { gl, pipe, samples, frame } = delayedReadbacks();
+    frame(10, 57, { maxBatchFrames: 24 });
+    pipe.pollReadback(41, { flushStale: true });
+    assert.equal(pipe.getKickCount(), 0);
+    if (mode === 'wake') frame(1210, 0, { skipCompare: true });
+    else if (mode === 'stopped') pipe.pollReadback(41, { flush: true });
+    else pipe.pollReadback(42, { flushStale: true });
+    assert.equal(gl.stats.flushes, mode === 'stopped' ? 1 : 0);
+    assert.equal(gl.stats.getBufferSubDataCalls, 0);
+    pipe.pollReadback(1250);
+    assert.deepEqual(samples, [['red', 10, 57, 1], ['stats', 10]]);
+    assert.equal(pipe.getDroppedComparisons(), 0);
+  }
+});
+
+test('failed fences release their slots and count lost comparisons without reading unready bytes', () => {
+  const { gl, pipe, samples, frame } = delayedReadbacks();
+  const fence = gl.fenceSync;
+  gl.fenceSync = () => null;
+  frame(10);
+  gl.fenceSync = fence;
+  frame(20);
+  gl.setSyncStatus(gl.WAIT_FAILED);
+  pipe.pollReadback(40);
+  assert.equal(pipe.getDroppedComparisons(), 2);
+  assert.equal(pipe.hasPendingReadback(), false);
+  assert.equal(gl.stats.getBufferSubDataCalls, 0);
+  gl.setSyncStatus(gl.CONDITION_SATISFIED);
+  frame(50, 31);
+  pipe.pollReadback(60);
+  assert.deepEqual(samples, [['red', 50, 31, 1], ['stats', 50]]);
+});
+
+test('suppression and both resets invalidate old GPU results, only a counter reset retains the same picture', () => {
+  for (const boundary of ['suppress', 'reset', 'resetMetrics']) {
+    const gl = createMockWebGL2({ maxBlend: true }), tracker = createFidelityTracker({ nowFn: () => 100 });
+    tracker.attachGL(gl, {});
+    const frame = (t, maxBatchFrames = 1) => tracker.sampleFrame({}, 512, 512, { t, maxBatchFrames, deferReadback: true });
+    frame(1);
+    gl.pushPboPayload(makeFakePboBytes({ l: 99 }));
+    frame(10);
+    frame(30, 24);
+    tracker[boundary]();
+    tracker.pollReadback(600, { flush: true });
+    assert.equal(tracker.hasPendingReadback(), false, boundary);
+    assert.equal(tracker.pops(), 0);
+    // A counter reset has no visual transition. Its first new frame can
+    // still measure the existing picture, as in the spherical blur check.
+    if (boundary === 'reset') gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0, c: 0 }));
+    frame(700);
+    assert.equal(tracker.hasPendingReadback(), boundary === 'reset');
+    tracker.pollReadback(710);
+    assert.equal(tracker.pops(), 0);
+    gl.pushPboPayload(makeFakePboBytes({ l: 60 }));
+    frame(720);
+    tracker.pollReadback(800);
+    assert.deepEqual(tracker.get().events.map(ev => ev.t), [720]);
+  }
+});
+
 test('a spinning conformal ring reports travel at the visible edge of its translated strip', async () => {
   const { pick } = await import('../tools/lib/devices.mjs');
   const { euclidChartGeom, projectEuclidInto } = await import('../src/euclid-chart.js');
@@ -1173,7 +1341,7 @@ test('spatialStats PBO pipeline, discMask corner exclusion, d2 zoom pops, and gh
   const gl = createMockWebGL2();
   assert.equal(t.attachGL(gl, { id: 1 }), true);
   assert.equal(gl.stats.programsCreated, 3, 'DS + REDUCE + STATS programs compiled');
-  assert.equal(gl.stats.buffersCreated, 4, '2 pop PBOs + 2 stats PBOs');
+  assert.equal(gl.stats.buffersCreated, 6, 'two ordinary slots and one boundary reserve, each with a pop and stats PBO');
 
   const tex = { id: 88 };
   const tex2 = { id: 89 };

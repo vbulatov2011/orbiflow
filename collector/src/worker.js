@@ -660,6 +660,7 @@ async function handleIngest(
       && ep.anomaly_count === 0
       && ep.blank_frames === 0
       && ep.ghost_frames === 0
+      && ep.dropped_comparisons === 0
       && ep.ghost_max < 0.40
       && swipes.length === 0
       && ep.actions_json === '[]'

@@ -28,6 +28,18 @@ function defaultDtForOp(op) {
   return 0;
 }
 
+// Completing the remaining inputs says nothing about inputs or evidence
+// omitted in transit. Also used by the CLI when replaying on older builds.
+export function replayParity({ status, partial, partialReason }, trim) {
+  if (trim?.v === 1 && (trim.reason === 'request' || trim.reason === 'outbox')) {
+    partial = true;
+    const reason = `recording trimmed (${trim.reason})`;
+    if (!partialReason?.includes(reason)) partialReason = [partialReason, reason].filter(Boolean).join(', ');
+  }
+  const parity = status && status !== 'done' ? status : (partial ? 'partial' : 'full');
+  return { partial, ...(partialReason ? { partialReason } : {}), parity };
+}
+
 function resolveRecordedDurationMs(ep) {
   if (!ep || typeof ep !== 'object') return null;
   if (hasNum(ep.durationMs) && Number(ep.durationMs) > 0) return Math.round(Number(ep.durationMs));
@@ -1154,9 +1166,8 @@ export function createReproRunner(deps = {}) {
           unsupportedOps: traceOutcome.unsupportedOps,
           unsupportedDetails: traceOutcome.unsupportedDetails,
         } : {}),
-        partial: traceOutcome.partial,
-        ...(traceOutcome.partialReason ? { partialReason: traceOutcome.partialReason } : {}),
-        parity: finalStatus === 'unsupported' ? 'unsupported' : (aborted ? 'aborted' : (traceOutcome.partial ? 'partial' : 'full')),
+        ...replayParity({ status: finalStatus, partial: traceOutcome.partial, partialReason: traceOutcome.partialReason },
+          ep.diagnostics?.transportTrim ?? ep.transportTrim),
         cancelled: aborted,
         recordedDurationMs: traceOutcome.recordedDurationMs,
         replayedDurationMs: traceOutcome.replayedDurationMs,

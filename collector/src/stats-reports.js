@@ -1336,6 +1336,8 @@ function formatAgentEpisode(ep, baseUrl) {
       pops: ep.pops ?? 0,
       totalPops: ep.totalPops ?? 0,
       popReadbacks: ep.popReadbacks ?? 0,
+      ...(ep.fidelity?.droppedComparisons > 0 ? { droppedComparisons: ep.fidelity.droppedComparisons } : {}),
+      ...(Number.isInteger(ep.fidelity?.blankProbes) ? { blankProbes: ep.fidelity.blankProbes } : {}),
       maxPopScore: ep.maxPopScore ?? 0,
       fidGrade: ep.fidGrade || '',
       fidWorstGrade: ep.fidWorstGrade || '',

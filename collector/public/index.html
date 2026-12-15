@@ -4223,6 +4223,7 @@
 
         <div class="drawer-section">
           <h4>Fidelity, Visual Pops &amp; Quality</h4>
+          ${ep.fidelity?.droppedComparisons > 0 ? `<p class="sev-warn">Incomplete GPU coverage. ${fmtNum(ep.fidelity.droppedComparisons)} comparisons were lost.</p>` : ''}
           <div class="metric-grid">
             <div class="metric-mini"><div class="m-k">Pops (ep / session)</div><div class="m-v num ${pops > 0 ? 'sev-pop' : ''}">${fmtNum(pops)} / ${fmtNum(ep.totalPops ?? pops)}</div></div>
             <div class="metric-mini"><div class="m-k">Max Score / Readbacks</div><div class="m-v num">${num(ep.maxPopScore ?? ep.fidelity?.maxScore).toFixed(3)} / ${fmtNum(ep.popReadbacks ?? ep.fidelity?.readbacks ?? 0)}</div></div>

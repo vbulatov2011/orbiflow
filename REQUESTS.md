@@ -12213,3 +12213,28 @@ problems. Settled clip alerts can answer layout notes after the last frame. They
 
 **Waiting for his look.** [Detector events](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&anomalyKind=viewport-clip)
 on the M5 and [the daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily) for his devices.
+
+## Mon 14 Dec 2026, typed follow-up — preserve short and delayed evidence in the browser (Hub #134)
+
+> The goal is to make sure the telemetry includes all the information necessary to fix things.
+
+**Class.** A fault can arrive early in a long burst, later than its input or after a short gesture, then encounter
+a full buffer or a failed upload. The same evidence must reach the meter, a sealed report and the collector.
+The spoken cases and original telemetry are in the Dec 14 records above. These new cases are local reproductions.
+
+- **0.** Swept full logs, resets, hidden and switched views, multiple panes and edges, and different input types.
+- **2.** A drag can finish on the old view in fewer than ten frames. A first camera response after lift can
+  arrive after sealing. Its timing appears once, with no invented swipe or edit to the earlier report.
+- **7.** Simulated slow GPU fences and idle wakeups. Reductions keep their capture order. A deliberate view reset
+  invalidates old measurements. Resetting just the counter still lets the next frame use the current picture.
+- **8.** Two normal GPU slots share a fence per batch across the comparison and optional stats. A third slot
+  saves a batch before a boundary would overwrite it. The mock checks that steady drawing adds no waits or flushes.
+- **10.** Six failing cases now pass. A burst of 87 events had reported 16. It now reports all 87 with 16 samples
+  covering the different detectors and inputs. A single blank and its probe count survive a switch. Two sharp
+  episodes no longer inherit an earlier 4 px/texel worst reading. Saturated GPU reads count lost comparisons.
+  UTF-8 wire and escaped storage sizes are bounded. A shortened recording is explicitly partial in replay.
+- **11.** Tested on the mini in Node and Chromium. No new run on physical iPad, Pixel or Safari. MAX reduction
+  timestamps identify the end of a batch, not the exact frame. Storage can still evict older reports when full.
+
+**Waiting for his look.** [The telemetry tracker](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow)
+after using [Orbiflow](https://yaroslavvb.github.io/orbiflow/) on the M5, iPad or Pixel 10.

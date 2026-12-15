@@ -121,6 +121,7 @@ export function createSkipLogger(deps = {}) {
   let lastReportedSyncSerial = -1, lastReportedSyncEventSeq = 0, lastReportedCounts = null;
   let lastReportedCauseCounts = {};
   let lastReportedFidGen = null, lastReportedPops = 0, lastReportedBlankFrames = 0, lastReportedBlankProbes = 0, lastReportedReadbacks = 0;
+  let lastReportedAnomalies = 0;
   let lastReportedGhostGen = null, lastReportedGhostSerial = -1, lastReportedGhostFidFrames = 0, lastReportedGhostFidGen = null;
   const eventCursor = { idx: 0, serial: -1, idSerial: 0, key: 'first' }, slowCursor = { idx: 0, serial: -1, idSerial: 0, key: 'frame' };
   const popCursor = { idx: 0, serial: -1, idSerial: 0, key: 'seq' }, nearCursor = { idx: 0, serial: -1, idSerial: 0, key: 'seq' }, anomCursor = { idx: 0, serial: -1, idSerial: 0, key: 'seq' };
@@ -446,10 +447,25 @@ export function createSkipLogger(deps = {}) {
     try { return normalizeViewSnapshot(deps.getView()); } catch { return { ...EMPTY_VIEW }; }
   }
 
+  // Observations never replay as input. Reserve their own slots so that
+  // a full gesture trace cannot silently consume an open contact on seal.
+  const maxPointerObservations = 16;
+  let pointerObservations = 0;
   function pushTrace(step) {
-    if (!step || episodeTrace.length >= MAX_TRACE_STEPS) return;
+    if (!step) return;
+    if (step.op === 'pointer-motion') {
+      if (pointerObservations >= maxPointerObservations) return;
+      pointerObservations++;
+    } else if (episodeTrace.length - pointerObservations >= MAX_TRACE_STEPS) return;
     if (step.op !== 'dead-click') eventSeq++;
     episodeTrace.push(step);
+  }
+
+  // A camera submission can be observed before a frame reaches the
+  // sync counter. A contact without a submission stays open on a peek.
+  function measuredMovement(openMotions) {
+    return episodeTrace.some(step => step.op === 'pointer-motion' || (step.op === 'drag' && Number.isFinite(step.actualMs)))
+      || openMotions.some(step => Number.isFinite(step.actualMs));
   }
 
   const readCurrentGhostSerial = () => {
@@ -571,6 +587,11 @@ export function createSkipLogger(deps = {}) {
   // can change while its length stays constant, even with zero new draws.
   function hasPendingAnomaly(fid, reset = false) {
     if (episodeExtraAnomalies.length) return true;
+    // Preserve the raw probe even when the detector has not yet seen
+    // enough consecutive blanks to classify a blank screen.
+    if (fid?.blankFrames > (reset ? 0 : lastReportedBlankFrames)) return true;
+    if (fid?.anomalyCount > (reset ? 0 : lastReportedAnomalies)) return true;
+    if (fid?.droppedComparisons > 0) return true;
     const list = fid?.anomalies;
     if (!Array.isArray(list) || !list.length) return false;
     const last = list[list.length - 1];
@@ -1073,6 +1094,7 @@ export function createSkipLogger(deps = {}) {
       if (Number.isFinite(fid.generation)) lastReportedFidGen = fid.generation;
       lastReportedPops = Number(fid.pops) || 0; lastReportedReadbacks = Number(fid.readbacks) || 0;
       lastReportedBlankFrames = Number(fid.blankFrames) || 0;
+      lastReportedAnomalies = Number(fid.anomalyCount) || 0;
       lastReportedBlankProbes = Number.isFinite(fid.blankProbes) ? fid.blankProbes : 0;
       syncRingCursor(popCursor, fid.events); syncRingCursor(nearCursor, fid.nearMisses); syncRingCursor(anomCursor, fid.anomalies);
       lastReportedGhostFidFrames = Math.max(0, Math.round(Number(fid.ghost?.ghostFrames) || 0));
@@ -1094,6 +1116,8 @@ export function createSkipLogger(deps = {}) {
 
   function resetEpisodeWindow(nextHash = '') {
     gestureCapture.splitPointers();
+    pointerObservations = 0;
+    deps.resetFidelityWindow?.();
     episodeStartMs = now(); episodeStartPerfMs = perfNow(); episodeStartHash = nextHash || safeGetAddressHash();
     loadContext.reset(episodeStartPerfMs);
     deps.panDrift?.reset();
@@ -1248,17 +1272,20 @@ export function createSkipLogger(deps = {}) {
     const totalPops = Number(fid?.pops) || 0;
     const totalReadbacks = Number(fid?.readbacks) || 0;
     const totalBlankFrames = Number(fid?.blankFrames) || 0;
+    const totalAnomalies = Number(fid?.anomalyCount) || 0;
     const hasBlankProbes = Boolean(fid && Number.isFinite(fid.blankProbes));
     const totalBlankProbes = hasBlankProbes ? Math.max(0, Math.round(fid.blankProbes)) : 0;
     const fidGenNow = Number.isFinite(fid?.generation) ? fid.generation : null;
     const fidGenReset = Boolean(fid && fidGenNow !== null && lastReportedFidGen !== null && fidGenNow !== lastReportedFidGen);
     if (fidGenReset) {
       lastReportedPops = lastReportedReadbacks = lastReportedBlankFrames = lastReportedBlankProbes = 0;
+      lastReportedAnomalies = 0;
       resetRingCursor(popCursor); resetRingCursor(nearCursor); resetRingCursor(anomCursor);
     } else if (fid) {
       if (totalPops < lastReportedPops) { lastReportedPops = 0; resetRingCursor(popCursor); resetRingCursor(nearCursor); }
       if (totalReadbacks < lastReportedReadbacks) lastReportedReadbacks = 0;
       if (totalBlankFrames < lastReportedBlankFrames) lastReportedBlankFrames = 0;
+      if (totalAnomalies < lastReportedAnomalies) lastReportedAnomalies = 0;
       if (hasBlankProbes && totalBlankProbes < lastReportedBlankProbes) lastReportedBlankProbes = 0;
     }
     const fidFromPops = lastReportedPops, fidFromBlanks = lastReportedBlankFrames, fidFromBlankProbes = lastReportedBlankProbes;
@@ -1280,7 +1307,8 @@ export function createSkipLogger(deps = {}) {
     for (const step of openMotions) if (!actions.includes(step.kind)) actions.push(step.kind);
     const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
     const hasNewAnom = hasPendingAnomaly(fid);
-    const hasAnyIssueOrSwipeBase = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom || episodeSwipes.length > 0 || hasGhosting;
+    const hasAnyIssueOrSwipeBase = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom
+      || episodeSwipes.length > 0 || hasGhosting || measuredMovement(openMotions);
     const allowStaticVisit = reason === 'visit' || hasUiEventInEpisode || episodeJsErrors > 0 || ((reason === 'hidden' || reason === 'pagehide') && !visitLoggedForView && Math.max(0, tNow - episodeStartMs) >= 1200);
     let hasShortSlowSignal = episodeViewSwitchMs >= 150 || episodeLongTasks > 0;
     const needsShortSlowPeek = !hasAnyIssueOrSwipeBase && !hasShortSlowSignal && reason !== 'marker' && !allowStaticVisit && (deltaFrames === 0 || (deltaFrames < 10 && !hasActionsOrTrace));
@@ -1499,6 +1527,11 @@ export function createSkipLogger(deps = {}) {
       }
     }
     const anomaliesOut = formatAnomaliesBatch(mergedAnomsRaw, tierEventsOut, durationMsNow, tNow, episodeStartMs, episodeStartPerfMs);
+    // Counters include records beyond either sample cap. Add only new
+    // extras from this logger, including a generated tier-thrash alert.
+    const synthetic = Math.max(0, anomaliesOut.length - mergedAnomsRaw.length);
+    const anomalyTotal = Math.max(totalAnomalies - lastReportedAnomalies, fidAnomsSlice.length)
+      + mergedAnomsRaw.length - fidAnomsSlice.length + synthetic;
 
     samplePendingLatencies();
     const firstIntMissingOut = (episodeFirstInteractionMs === null && firstInteractionStartPerf > 0)
@@ -1526,7 +1559,7 @@ export function createSkipLogger(deps = {}) {
     const { fidelitySummary, diagnostics, ...fdFields } = formatFidelityAndDiagnostics({
       fid: fidForEpisode, st, gw: gwEffective, gov, pacer, episodeWorstGrade, episodeWorstPpt, deltaReadbacks,
       maxPopScore, maxPopDL, maxPopDHF, maxPopDFine, nearMissPops, tierEventsOut, tierMin, tierMax, deltaPops,
-      anomaliesOut, episodeViewSwitchMs, episodeLongTasks, episodeMaxLongTaskMs, episodeJsErrors, jsErrorMsgs: episodeJsErrorMsgs,
+      anomaliesOut, anomalyTotal, episodeViewSwitchMs, episodeLongTasks, episodeMaxLongTaskMs, episodeJsErrors, jsErrorMsgs: episodeJsErrorMsgs,
       uiState: snapshotUiState(), prevView: prevViewSnapshot, zoomRange, playSummary: snapshotPlaySummary(view, actions),
       lastPaint: snapshotPaintState(actions.includes('paint')), addSlowNote, skipBreakdown, gpuMetrics: gpuMetricsSummary,
       firstInteractionMs: episodeFirstInteractionMs,
@@ -1558,8 +1591,8 @@ export function createSkipLogger(deps = {}) {
     };
 
     if (account.note) slowNotes.push(account.note);      // (one more than the notes' own number, so that it pushes none of them out)
-    const traceOut = episodeTrace.slice(0, MAX_TRACE_STEPS), swipesOut = episodeSwipes.slice(0, MAX_SWIPES_PER_EPISODE);
-    for (const step of openMotions) if (traceOut.length < MAX_TRACE_STEPS) traceOut.push(step);
+    const traceOut = episodeTrace.concat(openMotions.slice(0, maxPointerObservations - pointerObservations));
+    const swipesOut = episodeSwipes.slice(0, MAX_SWIPES_PER_EPISODE);
     limitWheelPaths(traceOut);
     const primaryAction = resolvePrimaryAction({
       actions, swipes: swipesOut, view, framePhase: fpFlush, fid, prevView: prevViewSnapshot, frames: deltaFrames, reason,
@@ -1587,6 +1620,7 @@ export function createSkipLogger(deps = {}) {
     lastReportedPops = totalPops;
     lastReportedReadbacks = totalReadbacks;
     lastReportedBlankFrames = totalBlankFrames;
+    lastReportedAnomalies = totalAnomalies;
     if (hasBlankProbes) lastReportedBlankProbes = totalBlankProbes;
 
     const ghostToSerial = gw && Number.isFinite(gw.serial) ? gw.serial : lastReportedGhostSerial;
@@ -1829,7 +1863,7 @@ export function createSkipLogger(deps = {}) {
   // A diagnostic next to the gesture. It mustn't count as another gesture, affect dead-click
   // detection, or replace Play/drag as the action that started this episode.
   function recordPlayMotion({ kind, v, ms, frames, maxSide, maxSpeed, maxAccel, maxJerk }) {
-    if (episodeTrace.length >= MAX_TRACE_STEPS) return;
+    if (episodeTrace.length - pointerObservations >= MAX_TRACE_STEPS) return;
     episodeTrace.push({ op: 'play-motion', kind, t: Math.max(0, Math.round(now() - episodeStartMs)), dt: Math.round(ms),
       frames, v: round3(v), maxSide: round3(maxSide), maxSpeed: round3(maxSpeed), maxAccel: round3(maxAccel), maxJerk: round3(maxJerk) });
   }
@@ -1890,7 +1924,7 @@ export function createSkipLogger(deps = {}) {
       const deltaPops = fidGenReset ? (Number(fid?.pops) || 0) : Math.max(0, (Number(fid?.pops) || 0) - lastReportedPops);
       const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0 || currentView.playing || hasUiEventInEpisode;
       // A short drag can change the picture before the usual visit threshold.
-      const moved = gestureCapture.openPointerMotions().some(step => Number.isFinite(step.actualMs));
+      const moved = openSwipe || episodeSwipes.length || measuredMovement(gestureCapture.openPointerMotions());
       if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingAnomaly(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace)) {
         flush(reason, { ...currentView, tier: next.tier ?? currentView.tier });
       } else { clearTimers(); syncCursors(st, fid); }
@@ -1927,6 +1961,7 @@ export function createSkipLogger(deps = {}) {
 
   function onSyncReset() {
     flush('reset');
+    lastReportedAnomalies = 0;
     lastReportedSkips = lastReportedFrames = lastReportedLostRefreshes = lastReportedSlowFrames = lastReportedOnsetSkips = lastReportedWebkitBegunLate = lastReportedPops = lastReportedBlankFrames = lastReportedBlankProbes = lastReportedReadbacks = 0;
     lastReportedGhostFidFrames = sameViewAnomOnlyBursts = sameViewGhostOnlyBursts = lastCapturedEventIdx = lastCapturedEventId = 0;
     lastReportedCounts = null;

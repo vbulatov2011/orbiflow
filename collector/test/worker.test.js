@@ -4612,13 +4612,23 @@ test('window ghost counts and lost detail round trip, including sampled zero and
 test('hidden and pagehide zero-draw windows carrying a blank probe or ghost evidence are not empty', async () => {
   const { worker, now, env } = makeTestEnv();
   const episodes = ['hidden', 'pagehide'].flatMap(reason =>
-    [{ blankFrames: 1, blankFramesMode: 'window-delta' }, { ghostFrames: 1, ghostSamples: 2 }, {}]
+    [{ blankFrames: 1, blankProbes: 5, blankFramesMode: 'window-delta' },
+      { ghostFrames: 1, ghostSamples: 2 }, { droppedComparisons: 3 }, {}]
       .map(fields => ({ ts: now, reason, deviceId: 'display', frames: 0, skips: 0, ...fields })));
   const result = await (await callApi(worker, env, '/api/ingest', {
     method: 'POST', body: JSON.stringify({ episodes }),
   })).json();
-  assert.equal(result.inserted, 4);
+  assert.equal(result.inserted, 6);
   assert.equal(result.droppedEmpty, 2);
+  const detail = async id => (await callApi(worker, env, '/api/episodes/' + id)).json();
+  const blank = await detail(result.ids[0]);
+  assert.equal(blank.fidelity.blankProbes, 5);
+  assert.equal(blank.blankFrames, 1);
+  const gap = await detail(result.ids[2]);
+  assert.equal(gap.fidelity.droppedComparisons, 3);
+  assert.equal(gap.pops, 0);
+  assert.equal(gap.anomalyCount, 0);
+  assert.match(await (await callApi(worker, env, '/api/episodes/' + gap.id + '?format=md')).text(), /3 comparisons were lost/);
 });
 
 test('detector queries select exact episodes in list, summaries, agent briefs and export, even from cache', async () => {
