@@ -307,7 +307,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-7">
 <td>7</td>
 <td>The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out</td>
-<td>all seven lanes <strong>on main</strong>: 124 levers in <code>src/plan-fluid.js</code>, <code>plan-fluid-step.js</code>, <code>plan-fluid-render.js</code>, <code>plan-fluid-sphere.js</code>, <code>plan-fluid-parts.js</code>, <code>plan-fluid-loop.js</code>, <code>plan-governor.js</code>. Lane Z is <strong>on main</strong> too (the ninth landing): the child engines take the parent's view, and the census allows 304 after the painter changes; the four old fields stay while a test reads them. Its wave 3a is <strong>on main</strong> too (the seventeenth landing): one name for the class, and rows by trait and level, in six plan files, no cell moved. Left: the render's share of 3a after Hub #140, and wave 3's later items: item 1's second half (its test converted, <strong>on main</strong> in the eighteenth landing; then the four old fields out), item 2 (one plan call an entry) and item 4 (the dead cells out)</td>
+<td>all seven lanes <strong>on main</strong>: 124 levers in <code>src/plan-fluid.js</code>, <code>plan-fluid-step.js</code>, <code>plan-fluid-render.js</code>, <code>plan-fluid-sphere.js</code>, <code>plan-fluid-parts.js</code>, <code>plan-fluid-loop.js</code>, <code>plan-governor.js</code>. Lane Z is <strong>on main</strong> too (the ninth landing): the child engines take the parent's view, and the twentieth batch removed four redundant fields and reduced the count of decisions outside the plans to 302. Its wave 3a is <strong>on main</strong> too (the seventeenth landing): one name for the class, and rows by trait and level, in six plan files, no cell moved. Left: the render's share of 3a after Hub #140, and wave 3's later items: item 2 (one plan call an entry) and item 4 (the dead cells out)</td>
 <td><a href="design/levers-spec.md"><code>design/levers-spec.md</code></a></td>
 </tr>
 <tr id="row-8">
@@ -325,7 +325,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 <tr id="row-10">
 <td>10</td>
 <td>Telemetry and the meters: one report of each frame (<code>frame-report.js</code>), the host's feed of the meters as a module that runs in Node (<code>meters.js</code>), one row for each field of an episode (<code>episode-fields.js</code>)</td>
-<td><strong>specified</strong>: ten lanes in five waves. The first wave, which changes no line of <code>src/</code>, is <strong>on main</strong>: the episode pinned byte for byte, and the meters' tape (<code>tools/meter-tape.mjs</code>, the seventh landing)</td>
+<td><strong>specified</strong>: ten lanes in five waves. The first wave, which changes no line of <code>src/</code>, is <strong>on main</strong>: the episode pinned byte for byte, and the meters' tape (<code>tools/meter-tape.mjs</code>, the seventh landing). The twentieth batch moved GPU sampling, cumulative counters and per-episode summaries into a separate module. The remaining episode fields and the frame readers are next.</td>
 <td><a href="design/spec-meters.md"><code>design/spec-meters.md</code></a></td>
 </tr>
 <tr id="row-11">
@@ -397,17 +397,21 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 <li>Land in batches: several proven lanes onto the integration branch, one gate, one build, one stamp.</li>
 </ol>
 <h2 id="last-true">Last true</h2>
-<p>Tue 15 Dec 2026, afternoon: steps 1 to 6, 8, 9 and 14 on main (14 through its fourth round); of step 7 its seven lanes,
-lane Z (the census at 304), its wave 3a (its render lane after Hub #140) and the seam's test converted (the four old
-fields out next); of step 11 the mover of state, lane G and lane F, the façade; of step 12 P1, the Clocks' row and P2 through step 3; of
-step 13 its first wave, the split, whether <code>npm run t</code> chooses enough, and the shared DOM stand-in; the tools of steps
-10 to 12, both tapes mended. The nineteenth batch matched all five pane recordings, 46 GL cases and 2,000
-sampled frames across five Chromium classes on the mini. The generator checks cover both sphere frames and the
-2D fallback. Still open are the refusal history, the registry test fixture and the shared Clocks and Draw hooks.
-Other work includes the four
-old fields out of the fluid's engine, the state's readers (wave 2, one page part a lane), the levers' render lane and
-wave 3's later items, and the meters' lanes once their tapes are recorded again. Every landing is reserved in the
-Hub's Discussion, and its full gate runs once a batch, on the mini (his words of 16:19 and 21:41).</p>
+<p>As of Tuesday afternoon, 15 December 2026, steps 1–6, 8, 9 and 14 are on main. Step 14 includes the fourth round
+of collector checks. Step 7 includes all seven device plans, the shared device views and the removal of four redundant
+fields. The count of device, chart and print decisions outside the plans has fallen to 302.</p>
+<p>Step 10 now separates GPU measurements from the logger. Step 11 has the state migration and the shared page interface.
+Step 12 includes the four rendering paths, the Clocks painter and the registry through P2 step 3. Step 13 includes the
+test selector, its coverage check, the split browser suite and the shared DOM test fixture.</p>
+<p>The nineteenth batch matched all five pane recordings, 46 GL cases and 2,000 sampled frames across five Chromium
+classes on the mini. The generator checks cover both sphere coordinate systems and the 2D fallback.</p>
+<p>The twentieth batch matched 30 fresh browser recordings byte for byte across the same five classes.
+All 3,567 graphics cases and 2,000 sampled frames matched the previous build. The GPU tests
+compare both implementations after every sample and reset, including changes of source and delayed results.</p>
+<p>The next telemetry tasks are the frame readers and the remaining episode fields. The next painter tasks are recording
+why a renderer declined a frame, using the registry in the test fixture and coordinating the Clocks and Draw callbacks.
+The remaining state readers and device plans can proceed independently. Reserve releases in Hub Discussion and share
+a full test run on the mini across each batch.</p>
 </main>
 </div>
 

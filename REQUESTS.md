@@ -19373,3 +19373,34 @@ overnight device job ran for this batch. The changed daily tool needs renewed de
 
 **Waiting for his look** in [the daily visual review](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
 
+
+## Tue 15 Dec 2026 · Hub #125 and #179 · GPU episode fields and pan warnings
+
+> Continue on the refactoring board, continue fixing telemetry and refactoring code to make it easier to maintain
+
+The class is measurements shared between rendering, the episode logger, saved history and daily review.
+The logger now delegates GPU samples, source changes, counters, late results and resets to
+[episode-fields](src/episode-fields.js). The Fluid engine uses the shared device view. Removing one unused
+import alone changed two identifiers in the minified bundle, so the byte-preserving cleanup left it in place.
+The build now tracks six more shared dependencies and runs staged generators through the real temporary
+directory on macOS. A clean build recovered a missing worker in a disposable tree.
+
+A pan could have measured drift and no skips or pops. Trimming the event list then lost its warning.
+History and daily review now use the same validator, retain the measured alert and check pane visibility
+for drift, repeated images and brightness pulses. A peak alone cannot trigger a warning. The regression
+is covered by constructed episodes including two saves. Replaying all 4,047 rows from 14 December
+left the published report data unchanged. No release of that daily page was needed.
+
+- Principle 0. Covered wheel, drag and mixed inputs, visible, covered and uncertain panes, missing and zero counts.
+- Principle 3. Checked the rendering decisions across 3,567 GL cases and compared shutter state in the frame recordings.
+- Principle 7. All 2,000 sampled frames matched 59d80f4f across five Chromium device classes.
+- Principle 8. Four redundant fields were removed. The branch count outside device plans fell from 304 to 302. No speed claim.
+- Principle 10. All 30 fresh browser recordings matched byte for byte. Unknown evidence remains separate from a confirmed warning.
+- Principle 11. The archived report was unchanged. The next real pan warning still needs review on the device that saw it.
+
+The mini passed the focused device, logging, history and build checks. Of 50 browser checks, 47 passed
+on the first run. Both iPad-sized Fluid failures also occurred on unchanged main. The zoom check passed
+on rerun. No thresholds changed. No full gate, physical Pixel 9 or 10, M1 or M4 iPad, Safari or overnight
+device run was attempted. Changes to daily code require renewed approval for overnight device runs.
+
+**Waiting for his look** in [the daily visual review](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
