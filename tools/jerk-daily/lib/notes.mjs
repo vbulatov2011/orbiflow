@@ -562,6 +562,11 @@ function scoreText(raw) {
       if (m[0] === '') { rule.re.lastIndex++; continue; }
       const neg = !rule.noNeg && (rule.cat === 'jerk' || rule.cat === 'visual') && negated(text, m.index);
       if (neg) continue;
+      // "Click to jump directly to that pace" describes the intended action.
+      // Skip only that verb. The next clause can still report a real jump.
+      if (tag === 'jumps' && /^jump$/i.test(m[0]) &&
+          /\b(?:(?:click|tap|press|select|use)(?:\s+(?:on\s+)?(?:(?:a|the|that)\s+)?(?:tick(?: mark)?|button|arrow(?: key)?|key|slider|label))?\s+to|(?:I|we|you) (?:can|could|want to))\s+$/i.test(text.slice(Math.max(0, m.index - 80), m.index)) &&
+          /^(?:\s+(?:directly|right|straight|immediately|quickly))?\s+(?:to|back|between|ahead|forward)\b/i.test(text.slice(m.index + 4))) continue;
       // Spatial colour choices ask for a palette rule. A single flash or
       // a change in brightness when motion stops cannot answer that request.
       if (tag === 'colour' && /^same colou?r$/i.test(m[0]) &&

@@ -13035,3 +13035,45 @@ were recorded in the four samples.
 
 **Waiting for his look.** [442 Scrolls at ×16 on the Pixel 10 in Chrome](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1)
 and [the tracker](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&sig=442&print=scrolls&chart=plane).
+
+## Mon 14 Dec 2026, 21:59, spoken — Play pace ticks, n-1214-215905 (control request open)
+
+> Getting back to OrbiFlow. Uh, when I long-hold on the play button and select the pace, I want 1, 4, 8 to be
+> snappable, and also to have a little tick marks below the scroll bar where I can click to jump directly to that
+> kind of pace.
+
+**Telemetry**, 21:55 to 22:03 (76 episodes):
+
+- macOS 26 · Chrome 159 · M5 Max, build `2bf2075` (Orbiflow), on GitHub Pages: `*3•` · jets · plane, zoom 1, picture
+  3572x2948; 11 episodes, 23 skips, 1 pop, ghost 0.42, blurry, 57.3 fps (min1s 57)@60Hz, i95=17.5/iWorst=50ms,
+  workMax=25.6ms, hoMax=16.44ms, gpuQ=17.5ms, slowFrames=15, onsetSkips=1,
+  anomalies=5(center-pixelated,moderate-ghosting,wheel-cadence-jerk); wheel, play-rate, play, tab, surface-views
+- macOS 26 · Chrome 159 · M5 Max, build `2bf2075` (Orbiflow), on GitHub Pages: `*•` · jets · plane, zoom 1, picture
+  3572x2948; 4 episodes, 2 skips, 0 pops, blurry, 59.5 fps (min1s 58.1)@60Hz, i95=17.4/iWorst=33.33ms,
+  workMax=24.67ms, hoMax=8.33ms, gpuQ=15.6ms, slowFrames=3, onsetSkips=1, anomalies=1(center-pixelated); catalog,
+  surface-views
+- macOS 26 · Chrome 159 · M5 Max, build `2bf2075` (Orbiflow), on GitHub Pages: `*532` · jets · globe, zoom 1,
+  picture 2852x2948 and 3572x2948; 10 episodes, 81 skips, 8 pops, ghost 0.48, blurry, 49.9 fps (min1s 24)@60Hz,
+  i95=17.8/iWorst=298.01ms, workMax=298.01ms, hoMax=38.6ms, gpuQ=72.4ms, slowFrames=57, onsetSkips=3,
+  maxStall=298ms, anomalies=19(center-pixelated,cold-start-hitch,feature-label-jump); wheel, decompose, tc, ambient
+- macOS 26 · Chrome 159 · M5 Max, build `2bf2075` (Orbiflow), on GitHub Pages: `2*2` · jets · globe, zoom 1, picture
+  3572x2948; 3 episodes, 1 skip, 0 pops, soft, 60 fps (min1s 60)@60Hz, i95=17.3/iWorst=17.6ms, workMax=17.17ms,
+  hoMax=16.57ms, gpuQ=2.4ms, slowFrames=2; play, surface-views, catalog
+- macOS 26 · Chrome 159 · M5 Max, build `2bf2075` (Orbiflow), on GitHub Pages: `*222` · jets · globe, zoom 1,
+  picture 3572x2948; 2 episodes, 0 skips, 0 pops, 60Hz, workMax=14.87ms, hoMax=0.6ms; surface-views, catalog
+- macOS 26 · Chrome 159 · M5 Max, build `2bf2075` (Orbiflow), on GitHub Pages: `222` · jets · globe, zoom 1, picture
+  3572x2948; 2 episodes, 0 skips, 0 pops, 60Hz, workMax=3.67ms, hoMax=0.5ms; surface-views, catalog
+- and 9 more views
+- nearest to the note: episode 18532 on macOS 26 · Chrome 159 · M5 Max, ended 21:59:07, `*3•` · jets · plane, 4
+  skips and 0 pops in 679 frames, 59.7 fps (min1s 57.9)@60Hz, i95=17.4/iWorst=50ms, workMax=6.54ms, hoMax=5.74ms,
+  gpuQ=15.8ms, slowFrames=2. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*3.&print=jets&v=-0.7782631_-4.4580608_0.6125655&eye=0.069_-0.269_1_0.032&play=1
+  . Replay: `node tools/repro-episode.mjs 18532`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797314345000&padSec=240&compact=1&limit=200&_fresh=1`
+
+**Class.** Direct selection on a scale. "Jump directly to" describes an intentional action.
+**Telemetry routing only (Hub #154).** The daily report had called this an unreported pop.
+A request to navigate by clicking, tapping or pressing a key should stay with the controls.
+A separate visible jump in the same note must still be tested against the meter.
+**Still open.** No snapping, labels or tick marks built for the Play control by this change.

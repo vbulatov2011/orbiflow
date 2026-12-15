@@ -381,6 +381,28 @@ test('classify: a request for a test names faults as what to look for, so it is 
   }
 });
 
+test('a jump requested as a control is separate from a jump he saw (n-1214-215905)', () => {
+  for (const request of [
+    'When I long-hold on the play button and select the pace, I want 1, 4, 8 to be snappable, and also to have a little tick marks below the scroll bar where I can click to jump directly to that kind of pace.',
+    'I want to tap a tick to jump straight to a higher speed.',
+    'Add a button so I can jump quickly between views.',
+    'Press the arrow key to jump ahead.',
+  ]) {
+    const c = classify(request);
+    assert.ok(!c.symptoms.includes('jumps'), request);
+    assert.notEqual(c.category, 'visual');
+    assert.ok(classify(request + ' But the picture jumps when I let go.').symptoms.includes('jumps'));
+  }
+  for (const complaint of [
+    'I click and the picture jumps.',
+    'I see a jump immediately after I press Play.',
+    'The pattern seems to jump directly to the next tile.',
+    'When I click the picture seems to jump directly to the next tile.',
+  ]) {
+    assert.ok(classify(complaint).symptoms.includes('jumps'), complaint);
+  }
+});
+
 test('classify: meterMissedClaim when his words say the meter missed what he saw', () => {
   for (const s of [
     'I can see it skip, yet the counter has not registered a single one',
