@@ -453,6 +453,22 @@ export function sessionKeyOf(sessionId) {
   return s ? `s${createHash('sha256').update(s).digest('hex').slice(0, 12)}` : '';
 }
 
+// Discard coordinates and pointer ids. A click also has a drag trace, so
+// require displacement or a measured camera response before counting it.
+function dragInputs(r) {
+  const inputs = new Set();
+  const add = p => { if (p === 'mouse' || p === 'pen' || p === 'touch') inputs.add(p); };
+  if (Array.isArray(r.trace)) {
+    for (const step of r.trace) {
+      if (step?.op !== 'drag' || step.cancelled) continue;
+      if ((Number.isFinite(step.actualMs) && step.actualMs >= 0) ||
+          ([step.x0, step.y0, step.x1, step.y1].every(Number.isFinite) &&
+            (step.x0 !== step.x1 || step.y0 !== step.y1))) add(step.ptr);
+    }
+  } else if (Array.isArray(r.dragInputs)) r.dragInputs.forEach(add);
+  return inputs.size ? { dragInputs: [...inputs] } : {};
+}
+
 /**
  * A raw export episode, slimmed to what the day's scoring needs (SlimEpisode in CONTRACT.md), plus the evidence
  * countedSkips() reads, so a saved telemetry.jsonl can be counted again: `vp` (the viewport, for deviceKey),
@@ -507,6 +523,7 @@ export function slim(raw, config) {
     browser: browserOf(r),
     ...(loadContext ? { loadContext } : {}),
     ...panFields(r),
+    ...dragInputs(r),
     vp: viewportOf(r),
     dpr: dprOf(r),
     gpu: gpuTextOf(r),

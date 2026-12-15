@@ -283,7 +283,7 @@ function barWords(x) {
  * on 44; so do baselines over the whole export.
  */
 const LIFECYCLE_NEAR_MS = 90_000;
-const ONGOING_ACTS = new Set(['scroll', 'rotate', 'play', 'zoom', 'draw']);
+const ONGOING_ACTS = new Set(['scroll', 'rotate', 'play', 'zoom', 'draw', 'pointer', 'drag', 'wheel']);
 
 export function caughtJerk(episodesInWindow, devKey, baselines, {
   slow = false, config = null, viewParts = null, noteTs = null, symptoms = null, actHint = null,
@@ -311,6 +311,8 @@ export function caughtJerk(episodesInWindow, devKey, baselines, {
       // Play can share an episode with a hand gesture. A cadence error
       // specific to that gesture does not establish a hitch in Play.
       if (actHint === 'play' && /^(?:wheel|drag|zoom)-cadence-jerk$/.test(k)) continue;
+      if ((actHint === 'drag' || actHint === 'wheel') &&
+          /^(?:wheel|drag|zoom)-cadence-jerk$/.test(k) && !k.startsWith(actHint + '-')) continue;
       if (LIFECYCLE_JERK_ANOMALIES.has(k) && hasNoteTs && !startupNote) {
         // When the note names a view and no episode matched that view, do not blame a lifecycle hitch on another view.
         if (hasView && epViewMatch(e, viewParts) === 0) continue;

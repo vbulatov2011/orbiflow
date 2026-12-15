@@ -387,7 +387,7 @@ const RULES = [
   R('visual', 'drift', 3, /\bdrift(?:s|ed|ing)?\b/gi),
   R('jerk', 'low-fps', 2, /\bframe ?rates?\b|\bframes? (?:per|a) second\b|\bfps\b|\bworst(?:[- ]case)? frames?\b|\b\d{1,3} ?frames\b/gi),
   R('jerk', 'sluggish', 3, /\bsluggish\w*|\blagg(?:y|ing)\b|\blags\b/gi),
-  R('jerk', 'slow', 2, /\bslowness\b|\b(?:quite|so|very|really|pretty|too|a bit|a little|kind of|felt|feels|feel|is|was|it's|looks|rendering) slow\b(?!\s*(?:down|motion)\b)/gi),
+  R('jerk', 'slow', 2, /\bslowness\b|\b(?:obviously|noticeably|clearly|visibly|extremely|quite|so|very|really|pretty|too|a bit|a little|kind of|felt|feels|feel|is|was|it's|looks|rendering) slow\b(?![\s-]*(?:down|motion)\b)/gi),
   R('jerk', 'pause', 2, /(?<!\b(?:button|key|space|spacebar|bar|tap|click|toggle|shortcut|control)\s+)\bpauses\b(?!\s+(?:the\s+)?(?:play|animation|playback|motion|flow|video|rotation|spinning)\b)|\bpause (?:a little|briefly|for a)\b|\bhangs\b|\bhanging\b/gi),
   R('jerk', 'hitch', 2, /\bhitch\w*|\bstall(?:s|ed|ing)?\b|\b(?:a|some|noticeable) delay\b/gi),
   R('jerk', 'not-smooth', 2, /\b(?:not|isn't|wasn't|aren't|never|doesn't|don't|didn't|does not|do not) (?:(?:look|feel|seem|looking|feeling)s? )?(?:very |really |quite |that |at all )?smooth\b/gi, { noNeg: true }),
@@ -591,6 +591,9 @@ function scoreText(raw) {
     if (!had) tags.set(tag, { cat: rule.cat, w: rule.w, at });
     else { had.w = Math.max(had.w, rule.w); had.at = Math.min(had.at, at); }
   }
+  // In a speed complaint, "mouse" describes the input. It should not combine
+  // with "swipe" to turn a slowdown into a request for a new control.
+  if (tags.has('pointer') && (tags.has('slow') || tags.has('sluggish'))) tags.get('pointer').w = 0;
   for (const t of tags.values()) score[t.cat] += t.w;
   return { score, tags };
 }
@@ -788,7 +791,8 @@ const ACT_RULES = [
   ['scroll', /\bscroll\w*|\bdrag\w*|\bswip\w*|\bpan(?:ning)?\b|\bflick(?:s|ed|ing)?\b/i],
   ['unfold', /\bunfold\w*|\bzip it up\b|\btiling\b/i],
 ];
-const ACT_MATCH = { zoom: /zoom|wheel|pinch/, play: /play/, draw: /paint/, twist: /slide/, rotate: /\bturn\b|drag/, scroll: /drag|wheel/, unfold: /unfold|zip/, cut: /\bcut\b/ };
+const ACT_MATCH = { zoom: /zoom|wheel|pinch/, play: /play/, draw: /paint/, twist: /slide/, rotate: /\bturn\b|drag/, scroll: /drag|wheel/, unfold: /unfold|zip/, cut: /\bcut\b/,
+  pointer: /\b(?:turn|drag|wheel)\b/, drag: /\bdrag\b/, wheel: /\bwheel\b/ };
 
 // classify(text) -> {category, symptoms, deviceHint, viewHint} (CONTRACT.md), plus deviceHints (every device his words
 // allow, the likeliest first: "my phone" allows both Pixels), deviceSure (he named one device), actHint (what he was
@@ -854,10 +858,18 @@ export function classify(text) {
   const dev = deviceHintsOf(t);
   const viewParts = viewHintParts(t);
   const panSource = panHint(t, tags.get('drift')?.at);
+  let actHint = panSource ? 'scroll' : firstOf(ACT_RULES, t) ?? (symptoms.includes('cut-band') ? 'cut' : null);
+  // Moving the picture with a mouse does not tell us which gesture it was.
+  // Require a recording of actual movement on the named view. An episode
+  // carrying a drag flag alone cannot establish physical pointer type.
+  if (category === 'jerk' && !panSource && tags.has('pointer') && (!actHint || actHint === 'scroll') &&
+      /\b(?:mov(?:e|ing)|drag\w*|swip\w*|flick\w*|scroll\w*|wheel|pan(?:ning)?)\b/i.test(t)) {
+    actHint = /\bdrag\w*/i.test(t) ? 'drag' : /\bwheel\b/i.test(t) ? 'wheel' : 'pointer';
+  }
   return {
     category, symptoms, deviceHint: dev.keys[0] ?? null, viewHint: joinView(viewParts),
     deviceHints: dev.keys, deviceSure: dev.sure, viewParts, meterMissedClaim: missed,
-    actHint: panSource ? 'scroll' : firstOf(ACT_RULES, t) ?? (symptoms.includes('cut-band') ? 'cut' : null),
+    actHint,
     ...(panSource && { panSource }),
   };
 }
@@ -1531,9 +1543,10 @@ function sphericalTriple(sig) {
 
 function namedViewEpisodes(episodes, c) {
   const { sig, print, chart } = c.viewParts;
-  if (c.panSource) {
+  const pointer = ['pointer', 'drag', 'wheel'].includes(c.actHint);
+  if (c.panSource || pointer) {
     const required = Object.values(c.viewParts).filter(Boolean).length;
-    episodes = episodes.filter(e => viewMatch(e, c.viewParts) === required && matchesAction(e, c));
+    episodes = episodes.filter(e => (!pointer || active(e)) && viewMatch(e, c.viewParts) === required && matchesAction(e, c));
   }
   if (c.symptoms.includes('disc-rim-gap')) {
     // Motion can occupy only part of a menu or multi-gesture episode.
@@ -1827,9 +1840,14 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // A measured wheel step can also occur in a mixed recording.
     const primary = matchesAction(best, c, true) && !rimGap && !c.panSource;
     const exactTurn = c.actHint === 'rotate' && recordedTurn(best);
-    const onAction = problem && c.actHint ? onView.filter(e => exactTurn ?
-      recordedTurn(e, recordedTurn(best, true) && !rimGap) : matchesAction(e, c, primary)) : [];
-    const evidence = tentative ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
+    const pointer = c.actHint === 'pointer';
+    const onAction = problem && c.actHint ? onView.filter(e => {
+      if (exactTurn) return recordedTurn(e, recordedTurn(best, true) && !rimGap);
+      return matchesAction(e, c, primary);
+    }) : [];
+    // When the words allow several gestures, a warning in another one
+    // cannot answer for this one. The closest gesture is context only.
+    const evidence = tentative || pointer ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     // Replay the largest matching alert, even on a mixed input, only
     // after fixing the browser, page, view, build and attendance.
     if (c.panSource && !tentative) {
@@ -1838,7 +1856,13 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     }
     const name = devName(dev, best, config);
     const devKey = dev.startsWith('other:') ? 'other' : dev;
-    const verdict0 = judge(c, { ...ctx0, devEps: evidence, dev, devKey, name, t: n.ts, tentative: !!tentative });
+    const judged = pointer && primary && ['drag', 'wheel'].includes(best.act) ? { ...c, actHint: best.act } : c;
+    const verdict0 = judge(judged, { ...ctx0, devEps: evidence, dev, devKey, name, t: n.ts, tentative: !!tentative });
+    if ((pointer || c.actHint === 'drag') && best.act === 'drag') {
+      verdict0.why += best.dragInputs?.length
+        ? '. The browser labelled this drag ' + best.dragInputs.join(' or ') + '.'
+        : '. This episode records a drag without a trace identifying the pointer.';
+    }
     if (tentative) {
       if (verdict0.caught === 'yes') verdict0.caught = 'partly';
       verdict0.why = 'A matching gesture was recorded in a visible window without focus. This replay is excluded from attended rates. ' +

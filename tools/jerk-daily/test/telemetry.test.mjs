@@ -24,6 +24,23 @@ const fixture = JSON.parse(readFileSync(join(ROOT, 'fixtures', 'telemetry-sample
 const DATE = '2026-12-10';
 const rawById = (id) => fixture.episodes.find((e) => e.id === id);
 const slims = () => fixture.episodes.map((e) => slim(e, config)).sort((a, b) => a.ts - b.ts);
+
+test('retain only browser input types attached to moving drags', () => {
+  const trace = [
+    { op: 'drag', ptr: 'pen', x0: 0, x1: 0.2, y0: 0, y1: 0 },
+    { op: 'drag', ptr: 'mouse', actualMs: 15 },
+    { op: 'drag', ptr: 'pen', actualMs: 25 },
+    { op: 'drag', ptr: 'touch', x0: 0, x1: 0, y0: 0, y1: 0 },
+    { op: 'drag', ptr: 'touch', cancelled: true, actualMs: 2 },
+    { op: 'wheel', ptr: 'touch', actualMs: 6 },
+    { op: 'drag', ptr: 'unknown value', actualMs: 1 },
+  ];
+  const s = slim({ trace }, config);
+  assert.deepEqual(s.dragInputs, ['pen', 'mouse']);
+  assert.equal('trace' in s, false);
+  assert.deepEqual(slim(s, config).dragInputs, s.dragInputs);
+  assert.equal('dragInputs' in slim({ trace: [] }, config), false);
+});
 const withPageSize = (n) => ({ ...config, telemetry: { ...config.telemetry, pageSize: n } });
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -317,7 +317,8 @@ export function devicesNamed(text) {
     }
   };
   const namesIpad = / (i ?pad|pencil|tablet) /.test(t);
-  const namesMac = / (laptop|macbook|mac|m5|trackpad|mouse|desktop) /.test(t);
+  // A mouse or trackpad can be attached to the device he named.
+  const namesMac = / (laptop|macbook|mac|m5|desktop) /.test(t);
   if (/ (?:i ?pad(?: pro)? m ?4|m ?4 i ?pad|m ?4 tablet) /.test(t) || (namesIpad && / m ?4 /.test(t)) || (!namesMac && / m ?4 /.test(t))) {
     add('ipad-m4', 'the M4 iPad', (hay) => /ipad/i.test(hay) && (/\bm ?4\b/i.test(hay) || /(?:^|\D)(?:1376|1032)(?:\D|$)/.test(hay)));
   }
@@ -328,7 +329,9 @@ export function devicesNamed(text) {
   if (/ pixel (10|ten) /.test(t)) add('pixel-10', 'the Pixel 10', /pixel 10|powervr/i);
   if (/ pixel (9|nine) /.test(t)) add('pixel-9', 'the Pixel 9', /pixel 9|mali-g715/i);
   if (!out.some((d) => d.kind.startsWith('pixel')) && / (pixel|phone|android) /.test(t)) add('phone', 'the phone', /pixel|android|iphone|mali-g715|powervr/i);
-  if (namesMac) add('laptop', 'the laptop', /macos|macbook|\bmac\b|\bm5\b/i);
+  if (namesMac || (!out.length && / (track ?pad|mouse) /.test(t))) {
+    add('laptop', 'the laptop', /macos|macbook|\bmac\b|\bm5\b/i);
+  }
   return out;
 }
 

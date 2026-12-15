@@ -11988,3 +11988,53 @@ the Jets', "Checked on the page that goes out").
 **Principle 11.** Original Safari episode 16281 has no point measurements. Its three old wheel totals replayed with 136 measured steps and zero residual on Chromium. That leaves the original complaint open. No motion fix claimed.
 
 **Waiting for his look** on [∗732 Jets in MacBook Safari](https://yaroslavvb.github.io/orbiflow/#k=*732&p=k0-k1-k2&c=&print=jets&tc=g1_c2.1.0_t2.1.0&v=0_-0.4812665692_0.1022500657_0.2738842831&z=1.071&eye=-0.394_0.354_1_0.151) after a fresh fast scroll.
+
+## Mon 14 Dec 2026, 14:32, spoken · n-1214-143224
+
+> Feedback to OrbiFlow: I'm in 642 on the iPad, and when I'm moving it with my mouse, it's— it's obviously slow on
+> my Chrome, but it's not showing up in the telemetry. so this part should be improved.
+
+**Telemetry**, 14:28 to 14:36 (77 episodes):
+
+- his words name the iPad: its views come first
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `642` · jets · disc, zoom 1, picture
+  2237x1453; 15 episodes, 33 skips, 0 pops, ghost 0.55, 58.6 fps (min1s 57.3)@120Hz(d2), i95=29.54/iWorst=39.16ms,
+  workMax=18.48ms, hoMax=14.42ms, gpuQ=6.84ms, slowFrames=56, webkitLate=50,
+  anomalies=5(moderate-ghosting,drag-cadence-jerk); views-note, drag, ambient, tc, catalog
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `23∞` · jets · disc, zoom 1, picture
+  2237x1453; 1 episode, 4 skips, 0 pops, soft, 59.9 fps (min1s 58.6)@120Hz(d2), i95=16.88/iWorst=32.4ms,
+  workMax=8.82ms, hoMax=6.1ms, slowFrames=4, onsetSkips=2, webkitLate=5; catalog
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*642` · jets · disc, zoom 1, picture
+  2237x1453; 3 episodes, 13 skips, 0 pops, soft, 59.2 fps (min1s 53.5)@120Hz(d2), i95=17.18/iWorst=78.42ms,
+  workMax=6.66ms, hoMax=5.7ms, slowFrames=8, webkitLate=11; tc, catalog
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `237` · jets · disc, zoom 1, picture
+  2237x1453 and 2752x1788; 5 episodes, 5 skips, 0 pops, 59.7 fps (min1s 58.6)@120Hz(d2), i95=17.78/iWorst=30.66ms,
+  workMax=18.1ms, hoMax=13.36ms, slowFrames=8, onsetSkips=1, webkitLate=9, anomalies=1(noop-click); catalog,
+  surface-turn, drag, tc
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `∞∞` · jets · plane, zoom 1, picture
+  2237x1453; 1 episode, 4 skips, 0 pops, soft, 59.5 fps (min1s 58.3)@120Hz(d2), i95=17.98/iWorst=29.26ms,
+  workMax=6.1ms, hoMax=8.08ms, slowFrames=4, webkitLate=2; catalog
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*237` · jets · disc, zoom 1, picture
+  2752x1788 and 2237x1453; 11 episodes, 14 skips, 0 pops, 59.6 fps (min1s 58)@120Hz(d2), i95=17.4/iWorst=38.78ms,
+  workMax=30.42ms, hoMax=17.26ms, gpuQ=6.16ms, slowFrames=28, webkitLate=31; catalog, paint, drag, tc, ambient
+- and 10 more views
+- nearest to the note: episode 16440 on iPad (M4) · Chrome 159 · GPU, ended 14:32:26, `642` · jets · disc, 2 skips
+  and 0 pops in 1463 frames, 60 fps (min1s 59.3)@120Hz(d2), i95=17.12/iWorst=29.34ms, workMax=16.98ms,
+  hoMax=11.46ms, slowFrames=2, webkitLate=1, anomalies=1(drag-cadence-jerk). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593
+  . Replay: `node tools/repro-episode.mjs 16440`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797287544000&padSec=240&compact=1&limit=200`
+
+
+**Before the checks.** Unqualified pointer words are weak evidence about the device. A mouse or trackpad can be used with an iPad or phone. The daily matcher called this UI and left it out of the queue. Keep 642 distinct from ∗642. Check adverbs, negation, intentional slow motion, requests to change controls, Chrome and Safari on different devices, mixed gestures, hidden views, missing traces, and a measured slowdown with zero skips. A cadence warning near the note cannot overturn what he said about the meter.
+
+**Built.** The daily pass now treats an observed slowdown while moving the picture with a mouse or trackpad as performance feedback. It requires an attended movement on the named view and browser. For an ambiguous gesture it looks at the nearest matching recording alone. The note reader no longer adds a laptop when he names a tablet or phone and its pointing device. The daily record retains only mouse, touch or pen from completed moving drag traces. A missing trace stays unknown.
+
+**Principle 0.** 124 tests passed on the mini across the note reader, classifier, timing and telemetry. Covered explicit wheels and drags, adjacent pen input, weak qualifiers, intentional gestures, new and old evidence, selected browser and signature, and a worst second at 43.2 fps with zero skips. The private device jobs need renewed approval.
+
+**Principle 10.** The exact words now enter the detector queue. The note stays missed even with a cadence anomaly. Neither that warning nor 60 fps alone can establish how the movement felt or the cause.
+
+**Principle 11.** Episode 16440 ended two seconds after the note on build 06002d6. Two skips, 1,463 frames and ten steps in a drag cadence warning. The saved trace has no steps, so there is no faithful mouse replay. The next recording, 16441, includes pen drags. It cannot supply a missing pointer type in 16440. No physical iPad retest or change to motion here.
+
+**Waiting for his look** on [642 Jets in M4 iPad Chrome](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593).

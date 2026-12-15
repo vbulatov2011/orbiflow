@@ -130,6 +130,8 @@ annotated.
   positive right and down. The unit is CSS pixels. `panDriftEvents` keeps the largest `pan-drift` anomaly
   per source (`wheel`, `drag`) with `driftPx`, signed `dxPx`, `dyPx` and `samples` when reported.
   A missing reading stays unknown. These counts have no effect on skips or pops.
+- Optional `dragInputs` lists the browser's pointer types (mouse, touch, pen) for drag traces
+  that moved or changed the camera. It contains no coordinates or identifiers.
 - Optional `loadContext` holds the collector's v1 fields from `diagnostics.loadContext` or a compact row's
   `loadContext`. The matching episode supplies the same fields to a complaint. Only an observed `cpuPeak`
   of serious or critical shows high system CPU pressure, even if the last sample was lower. The page can
@@ -184,6 +186,10 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
   - *no*: none.
 
 ## lib/notes.mjs
+- A pointer motion complaint matches attended movement on the named view and browser. A mouse alone
+  cannot distinguish turning, dragging and scrolling. An explicit drag or wheel narrows the action.
+  The movement flag does not identify the physical pointer. A reported meter miss stays a miss even
+  if a nearby matching episode contains a cadence warning.
 - `async readNotes({date, config, spawnImpl}) -> RawNote[]`:
   - runs `<recentCheckins> --date <date> --json --max-bytes 0`, and the same for the next date;
   - keeps clips inside the day, as `{id, ts (ms), pt, text}`;

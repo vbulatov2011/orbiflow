@@ -196,6 +196,15 @@ test('caughtJerk: no baseline (or another basis) is judged against the floor of 
   assert.equal(shown.caught, 'yes', '12 per 1000 on shown is not held to a handover p75 of 30');
 });
 
+test('a mixed input only confirms the cadence of the named movement', () => {
+  for (const actHint of ['wheel', 'drag']) {
+    const other = actHint === 'wheel' ? 'drag' : 'wheel';
+    const verdict = kind => caughtJerk([mk({ act: actHint, skips: 0, anom: [kind + '-cadence-jerk'] })], 'm5', BL, { actHint });
+    assert.equal(verdict(other).caught, 'no');
+    assert.equal(verdict(actHint).caught, 'yes');
+  }
+});
+
 test('caughtJerk with slow: an episode of 2 s or more under 50 frames a second, his hand on it or Play running', () => {
   const slowEp = mk({ act: 'drag', skips: 0, frames: 120, dur: 3000 }); // 40 fps
   assert.equal(caughtJerk([slowEp], 'm5', BL).caught, 'no');

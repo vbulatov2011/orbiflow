@@ -196,6 +196,11 @@ test('the device his words name comes first, before the one the telemetry would 
   // what counts as naming a device, in the recogniser's spellings
   const kinds = (t) => devicesNamed(t).map((d) => d.kind);
   assert.deepEqual(kinds('looking at 23 infinity on my iPad with the pencil'), ['ipad']);
+  assert.deepEqual(kinds('on the iPad moving it with my mouse'), ['ipad']);
+  assert.deepEqual(kinds('moving it on my M4 iPad with my trackpad'), ['ipad-m4']);
+  assert.deepEqual(kinds('Pixel ten with a mouse'), ['pixel-10']);
+  assert.deepEqual(kinds('my iPad and MacBook trackpad'), ['ipad', 'laptop']);
+  assert.deepEqual(kinds('on the trackpad'), ['laptop']);
   assert.deepEqual(kinds('[on the|under] Pixel nine, and then the laptop trackpad'), ['pixel-9', 'laptop']);
   assert.deepEqual(kinds('my M5 Chrome still does not turn with two fingers'), ['laptop']);
   assert.deepEqual(kinds('the picture is blurry when I zoom'), []);

@@ -57,6 +57,56 @@ const join1 = (text, eps, ts = T(12, 0), cfg = config, opts = {}) => {
 };
 const YES = () => ({ caught: 'yes', why: 'stub' });
 
+test('pointing while the picture is slow is performance feedback, including an explicit miss', () => {
+  const words = "Feedback to OrbiFlow: I'm in 642 on the iPad, and when I'm moving it with my mouse, it's— it's obviously slow on my Chrome, but it's not showing up in the telemetry. so this part should be improved.";
+  const c = classify(words);
+  assert.deepEqual([c.category, c.actHint, c.deviceHint, c.viewParts.sig, c.meterMissedClaim],
+    ['jerk', 'pointer', 'ipad', '642', true]);
+  const t = T(14, 32, 24);
+  const onView = { sig: '642', act: 'drag', browser: 'Chrome', dur: 24_408, frames: 1463,
+    skips: 2, counted: 2, anom: ['drag-cadence-jerk'] };
+  const actual = ep('ipad', t + 2000, { ...onView, id: 16440 });
+  const wrong = [
+    ep('ipad', t, { ...onView, sig: '*642' }),
+    ep('ipad', t, { ...onView, browser: 'Safari' }),
+    ep('ipad', t, { ...onView, act: 'catalog' }),
+    ep('ipad', t, { ...onView, act: 'play' }),
+    ep('ipad', t, { ...onView, attended: false, focused: false }),
+    ep('m5', t, onView),
+  ];
+  const pen = ep('ipad', t + 9000, { ...onView, dragInputs: ['pen'] });
+  const [r] = joinNotes([note(words, t)], [...wrong, pen, actual], config, { baselines: {}, visualBaselines: VIS });
+  assert.deepEqual([r.devKey, r.episodeId, r.detectorBug, r.caught], ['ipad', 16440, true, 'no']);
+  assert.match(r.why, /drag-cadence-jerk/);
+  assert.deepEqual(r.evidenceEpisodes, [16440]);
+  assert.match(r.why, /without a trace identifying the pointer/);
+  assert.match(join1(words, [pen], t).why, /labelled this drag pen/);
+  const missing = join1(words, wrong, t);
+  assert.equal(missing.episodeId, undefined);
+  assert.equal(missing.detectorBug, true);
+});
+
+test('pointer qualifiers keep real slow motion evidence separate from sensitivity and control requests', () => {
+  for (const adverb of ['visibly', 'clearly', 'noticeably', 'obviously', 'extremely']) {
+    const msg = 'Feedback for Orbiflow on my iPad, the swipe with my trackpad is ' + adverb + ' slow';
+    const e = ep('ipad', T(12, 9), { act: 'drag', skips: 0, frames: 600, dur: 10_000, min1sFps: 43.2, fps: 60 });
+    const [r] = joinNotes([note(msg, T(12, 10))], [e], config, { baselines: {}, visualBaselines: VIS });
+    assert.equal(r.caught, 'yes', r.why);
+    assert.match(r.why, /43\.2 fps/);
+    assert.notEqual(classify('moving with a mouse is not ' + adverb + ' slow').category, 'jerk');
+  }
+  for (const text of ['I want a slow swipe with my mouse', 'the mouse button should slow down Play',
+    'the trackpad should control slow motion', 'please reverse my mouse wheel']) {
+    assert.notEqual(classify(text).category, 'jerk', text);
+  }
+  for (const [input, act] of [['drag with a mouse', 'drag'], ['move with a mouse wheel', 'wheel']]) {
+    const text = 'On the iPad when I ' + input + ' it is noticeably slow';
+    const other = ep('ipad', T(12, 0), { act: act === 'wheel' ? 'drag' : 'wheel' });
+    const match = ep('ipad', T(11, 59), { act });
+    assert.equal(join1(text, [other, match]).episodeId, match.id);
+  }
+});
+
 // ------------------------------------------------------------------------------------------------------------------
 // cleanNote, checkinMs
 
