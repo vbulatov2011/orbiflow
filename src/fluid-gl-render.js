@@ -2093,7 +2093,12 @@ function renderHyperbolicShutterComposite(
     const fPasses = plan.flowPasses(ctx.dev, sPasses, flowPassesOut);
     let n0 = fPasses.n0, n1 = fPasses.n1, n2 = fPasses.n2;
     const soft = softEndOf(ctx, frame, tentTravel), reachT = tentT * (1 + soft);
-    if (soft > 0) ({ n0, n1, n2 } = softFlowPlan({ n1, n2 }, tentTravel * (1 + soft), shortPasses));
+    // After rest there is no previous step to expose. Keep the shutter
+    // inside this step but give it the same sample spacing as a soft end.
+    // Short passes already subdivide the first step in flowPasses.
+    if (soft > 0 || (!shortPasses && tentTravel > n1 * n2 * TAP_PITCH_PX)) {
+      ({ n0, n1, n2 } = softFlowPlan({ n1, n2 }, tentTravel * (1 + soft), shortPasses));
+    }
     const passes = n0 > 1 ? 3 : 2;
     ctx.lastFlowTaps = {
       // Density is per camera step. A partial exposure packs the same

@@ -1915,7 +1915,7 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
   }
 });
 
-test('FLOW_FLUID_H_FS tentTravel >= 60 selects 41-tap coprime pair (20 + 21) on desktop/tablet and 27-tap (13 + 14) on lowBlur', () => {
+test('FLOW_FLUID_H_FS keeps the coprime pair and subdivides only a sparse first step on lowBlur', () => {
   assert.ok(FLUID_SHADERS.FLOW_FLUID_H_FS.includes('uTapsMat[24]'), 'FLOW_FLUID_H_FS supports up to 24 taps per pass');
   assert.ok(FLUID_SHADERS.FLOW_FLUID_H_FS.includes('uniform vec2 uSrcScale;'), 'FLOW_FLUID_H_FS supports uSrcScale sub-rect sampling');
 
@@ -1957,10 +1957,18 @@ test('FLOW_FLUID_H_FS tentTravel >= 60 selects 41-tap coprime pair (20 + 21) on 
     assert.ok(uTapsWrites.includes(20) && uTapsWrites.includes(21), `expected uTaps 20 and 21, got ${JSON.stringify(uTapsWrites)}`);
     assert.deepEqual(uSrcScaleWrites[uSrcScaleWrites.length - 1], [1, 1]);
 
-    // Low-blur (bilinear displayFilter) at tentTravel >= 60 picks 13 + 14 = 27 taps
+    // A 13 by 14 pass pair leaves gaps at this speed. The first pass
+    // splits the intervals without making the exposure longer.
     setKnob('fluid.displayFilter', 'bilinear');
     uTapsWrites.length = 0;
     assert.equal(f.render({ W: 1200, H: 1000, dpr: 2, chart: 'disc', Rpx: 450, picToDom: M1, before: M0, open: 2.0, taps: 8, dark: true }), true);
+    const fast = f.stats().flowTaps;
+    assert.deepEqual([fast.n0, fast.n1, fast.n2, fast.total, fast.effective], [2, 13, 14, 29, 364]);
+    assert.deepEqual(uTapsWrites.slice(-3), [2, 13, 14]);
+
+    const Mshort = { kind: 'H', M: [Math.cosh(.4), 0, Math.sinh(.4), 0, 1, 0, Math.sinh(.4), 0, Math.cosh(.4)], flip: false };
+    uTapsWrites.length = 0;
+    assert.equal(f.render({ W: 1200, H: 1000, dpr: 2, chart: 'disc', Rpx: 450, picToDom: Mshort, before: M0, open: 2.0, taps: 8, dark: true }), true);
     assert.deepEqual(f.stats().flowTaps ? { n1: f.stats().flowTaps.n1, n2: f.stats().flowTaps.n2, total: f.stats().flowTaps.total } : null, { n1: 13, n2: 14, total: 27 });
     assert.ok(uTapsWrites.includes(13) && uTapsWrites.includes(14));
 

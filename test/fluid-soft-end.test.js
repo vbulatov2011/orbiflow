@@ -25,6 +25,7 @@ import { makeModel, parseSignature } from '../src/model.js';
 import { defaultRiemannView, euclidChartGeom } from '../src/euclid-chart.js';
 import { genLog, so21StepToPSU } from '../src/vendor/motion/motion-60hz.js';
 import { resetFlags, setFlags } from '../src/flags.js';
+import { knob } from '../src/knobs.js';
 import { sheetNodes } from '../src/riemann-sheet.js';
 
 // (The moments of the sphere's two passes as the engine takes them: the plan's even ones, by device and level
@@ -227,7 +228,7 @@ function recordingGL({ halfFloats = true } = {}) {
  * moves it: the engine takes a tenth of a second without a frame for rest, and a busy machine's pause between two frames
  * here read as one (Sun 13 Dec 2026, at a load of 134).
  */
-function flatEngine(device) {
+function flatEngine(device, getKnob) {
   const { gl, draws } = recordingGL();
   let clock = 1000;
   Object.defineProperty(performance, 'now', { value: () => clock, configurable: true, writable: true });
@@ -238,7 +239,7 @@ function flatEngine(device) {
   globalThis.document = { createElement: () => canvas };
   globalThis.screen = { width: size[0], height: size[1] };
   globalThis.window = { devicePixelRatio: 2, innerWidth: size[0], innerHeight: size[1], matchMedia: () => ({ matches: touch }) };
-  const f = createFluidGL({ parentElement: canvas.parentElement, setAttribute() {}, addEventListener() {} }, { gpuClass: { phone: 'mobile_mid', tablet: 'tablet_high', desktop: 'desktop_high' }[device] });
+  const f = createFluidGL({ parentElement: canvas.parentElement, setAttribute() {}, addEventListener() {} }, { getKnob, gpuClass: { phone: 'mobile_mid', tablet: 'tablet_high', desktop: 'desktop_high' }[device] });
   f.setVisible(true);
   return { f, draws, size, wait(ms) { clock += ms; }, restore() { delete performance.now; for (const [k, v] of Object.entries(was)) if (v === undefined) delete globalThis[k]; else globalThis[k] = v; } };
 }
@@ -275,7 +276,9 @@ const weightsOf = (u, n) => Array.from({ length: n }, (_, j) => (u.uShaped > 0.5
 
 test('the hyperbolic charts: the passes\' moments and the last one\'s weights make the step and its soft end, on every device', () => {
   for (const device of ['phone', 'tablet', 'desktop']) for (const chart of ['disc', 'klein', 'uhp']) {
-    const { f, draws, size: [W, H], wait, restore } = flatEngine(device);
+    let cap;
+    const { f, draws, size: [W, H], wait, restore } = flatEngine(device,
+      device === 'desktop' ? name => name === 'fluid.shutterTaps' ? cap : knob(name) : undefined);
     try {
       resetFlags();
       f.setDomain(buildFluidDomain(makeModel(parseSignature('3333'))), { preserve: false, burst: false });
@@ -318,6 +321,32 @@ test('the hyperbolic charts: the passes\' moments and the last one\'s weights ma
       assert.equal(fallback.effective, Math.floor(fallback.total / 0.6));
       resetFlags();
       const slowly = chart === 'uhp' ? 0.002 : 0.012;
+      // 15764: a fast wheel pan starts with no soft end. Check the
+      // actual passes, including their matrices and weights, on both
+      // desktop budgets and all H charts in both directions.
+      if (device === 'desktop') {
+        for (const taps of [4, 8]) for (const direction of [-1, 1]) {
+          cap = taps;
+          for (const motion of [a => spin(a), a => boost(a, .3)]) {
+            let lo = 0, hi = 2.5;
+            for (let i = 0; i < 15; i++) {
+              const a = (lo + hi) / 2;
+              rest();
+              if (draw(motion(direction * a), { taps }).tentTravel < 390) lo = a;
+              else hi = a;
+            }
+            rest();
+            const S = motion(direction * hi), first = draw(S, { taps });
+            const label = `${chart}, ${taps} taps, direction ${direction}, after rest`;
+            assert.ok(first.tentTravel >= 389 && first.tentTravel <= 400, `${label}: ${shown(first)}`);
+            held(S, first, 0, label);
+            assert.equal(first.n1, taps === 4 ? 13 : 20, label);
+            assert.ok(first.tentTravel / first.effective <= TAP_PITCH_PX, `${label}: ${shown(first)}`);
+            if (first.n1 * first.n2 * TAP_PITCH_PX >= first.tentTravel) assert.equal(first.n0, 1);
+          }
+        }
+        cap = undefined;
+      }
       // One physical step must cover the same distance at either setting.
       // A desktop used to halve a two-step chord, nearly zero at a half turn.
       for (const S of [spin(Math.PI - 1e-5), spin(1e-5 - Math.PI), boost(1.1, 2)]) {

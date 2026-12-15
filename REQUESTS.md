@@ -16885,3 +16885,20 @@ His original rates were 11.4 skips and 5.7 pops per thousand frames. The matchin
 **Meter first.** In guarded Chromium on the mini, the published c27abdd reached 385.94 CSS pixels per frame. Its soft end still left estimated risk in 7 of 276 samples. The tool called this full even though only the nine totals survived. Replay now identifies the missing wheel or zoom paths in the page and CLI, and the inspector distinguishes totals from a single tick. Positive legacy peaks survive without a fabricated sample count. A second replay (31.6% host CPU) reached 427.32 pixels with 7 of 273 samples at risk and reported partial. Neither run recovers his actual direction changes.
 
 A first moving frame after rest or a gap over 180 ms previously lost its peak travel and ignored distinct copies within an exposure. With 182 samples over a 400 pixel step the model scored 1.072 but the window showed zero movement and no alert. The window now records 400 and one risk sample. At 420 samples over the same distance it records 400 without an alert. The test sweeps 360, 400 and 482 pixels, one and two passes, pauses and suppressed transitions. This is a model of visible risk. His note that it looked fine afterward cannot tell us the timing of every bad frame.
+
+**Rendering change after the meter (8d1cd25).** The hyperbolic Jets and Fluid shutter now reuses the soft-end sampling plan on a sparse first exposure. It leaves the exposure inside the current step. The low setting on a 390 CSS pixel pan used 182 samples, about 2.14 px apart. An extra pass brings that to 364, about 1.07 px apart, for 29 reads per pixel instead of 27. The ordinary 420-sample pass pair and a shorter low-budget pan retain their previous cost. No new buffers or shader variants.
+
+Replaying 15764 on the mini after the change reached 391.61 CSS px, with estimated risk in 6 of 277 samples, a 0.507 peak, 190 skips and 0 pops in 750 frames, host CPU 30.7%. The peak did not improve versus the earlier approximate replay. The controlled improvement is the sample spacing on the first frame. Changing frame times on another GPU and replaying summed deltas cannot establish an overall reduction in ghosting or skips on his MacBook.
+
+- 0. Tested both directions of pan and turn after rest on disc, Klein and half-plane, at low and full quality.
+- 1. Inspected ten Chromium stills of this Jets view at the five screen sizes in both themes. No clipping. Other prints were not swept.
+- 2. Recorded stage and pattern pan or zoom totals stay usable with the missing path labelled. Gesture handling is unchanged.
+- 3. Checked the actual sequence of pass matrices, weights and duration in the renderer with a recording GL context.
+- 4. Sample spacing uses the exposed distance in CSS pixels.
+- 7. A pause starts with one step of exposure, without a fabricated preceding step.
+- 8. Checked that dense steps skip the extra pass and measured tap counts. No device GPU timing.
+- 9. The trace says “totals only” and the inspector still fits the mobile window.
+- 10. New first-step test failed before the change and passed after. Old recordings give partial evidence.
+- 11. No M5, Safari, iPads or Pixels used. Still waiting for a new matching human episode to compare.
+
+**Waiting for his look** in Chrome on the M5, [∗22222 Jets](https://yaroslavvb.github.io/orbiflow/#k=*22222&p=k0-k1-c1.c1-k2-c2.c2-k3-k4&c=2.12255_0_1_a0/2.12255_0_2_a0&print=jets&tc=c2.1.0.0.0.0&v=1_0.8539793492_1.0268848821_-2.1684156904&dec=0).
