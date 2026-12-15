@@ -19108,3 +19108,22 @@ show through between the streams in day mode.
   Scheduled device runs require renewed approval for the daily changes.
 
 **Waiting for his look** in [the original Spacesheep view](<https://spacesheep.dev/@yaroslavvb/orbiflow#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-1.0500363749_1.2537067821_1.402609975>) on M5 Chrome and the [private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-125122-1).
+
+## Tue 15 Dec 2026 · Default landing view: `∗642` Jets with `tc=c2.0.0.1` (session `b192d7ef`)
+
+*"Can you make it so that `https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1` is the default view you land on when you go to `https://yaroslavvb.github.io/orbiflow`"*
+
+**Class.** Bare-URL landing state across both hosts (GitHub Pages and Spacesheep), device classes (`laptop`, `ipad-chrome`, `pixel-10`), light/dark themes, and the no-WebGL2 fallback (`chain`), plus preserving `printExplicit = false` for Cut/Fenchel-Nielsen Pebbles default and leaving explicit `#k=*642` addresses without `tc=`.
+
+**Built.**
+- `src/page.js`: added `const HOME_HASH = 'k=*642&p=k0-k1-k2&c=&tc=c2.0.0.1';` (keeping `const HOME_PRINT = 'jets';` verbatim and omitting `print=` from `HOME_HASH` so `printExplicit` remains `false` on default boot), and updated the bare-boot fallback (`if (!loaded)`) to decode and `openLook(homeModel, HOME_HASH)` instead of `load(makeModel([3, 3, 3, 3]))`.
+- `tools/check/ui/*.mjs`: updated the 7 bare-open UI check files that assumed `3333` on no-hash load (`a-desktop-dragging-the-pattern-slides-the-surface-turns`, `the-picture-first-phone`, `the-picture-first-widths-desktop`, `the-page-opens-in-the-jets-the-jets-head-the-list-the-fluid`, `the-print-stays-with-the-next-surface-a-rosettes-centre-is`, `the-famous-ones-desktop-phone-toy-dark`, `the-toy-links-viewer-band-wide-screen`).
+- `test/default-view.test.js`: added static and headless Chromium checks across `laptop`, `ipad-chrome` (dark + light), and `pixel-10`, verifying bare landing, non-blank Jets ink, `printExplicit = false` preservation (`33x` and `3333` `#dec`), `tc=` cleanup on surface switch, and explicit `#k=*642` without `tc=`.
+
+- 0. Handled the bare-boot fallback in one place (`HOME_HASH` + `openLook`), preserving no-WebGL2 `chain` fallback and `printExplicit` semantics across all surfaces.
+- 4. Centered canonical `∗642` disc view in `jets` with `tc=c2.0.0.1` across phone, tablet, and desktop sizes.
+- 5. Kept `printExplicit = false` and left explicit URL hashes (`#k=*642`) untouched; `tc=` clears automatically on switching to another surface.
+- 11. Added regression coverage in `test/default-view.test.js` and updated the bare-open UI checks; live-verified both GitHub Pages and Spacesheep. Real M4 iPad, Pixel 9, and Mac Safari hardware were not tried.
+
+**Waiting for his look** on [GitHub Pages](https://yaroslavvb.github.io/orbiflow/) and [Spacesheep](https://spacesheep.dev/@yaroslavvb/orbiflow) (opened bare with no hash).
+

@@ -32,8 +32,8 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
   await P.evaluate(() => window.orbiflow.jetsStep(240)); await waitFrames(P, 2);
   const ink = await coloured(P);
   const keys = await P.evaluate(() => { const shown = (id) => { const el = document.getElementById(id); return !!el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden'; }; return { marks: window.orbiflow.state().marksOn, pencil: shown('draw-btn'), main: window.orbiflow.state().main }; });
-  ok(up && st.sig === '3333' && st.print === 'jets' && l0.ticked === 'jets' && ink > 1 && keys.pencil && st.main === 'pattern', 'the page with no address opens in the Jets: 3333 with its features streaming at once, nothing pressed, "Jets" ticked in the list and the pencil in the picture\'s corner (his note of 16:31: "when I open the app, it opens in jets right away")', `(print ${st.print}, ${ink.toFixed(1)} % of the picture coloured after 240 steps, the marks shown: ${keys.marks})`);
-  ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+&print=jets$/.test(st.address), 'its address names the Jets: an address with no print in it is a page in the chainmail, as every one written before this day is', `(${st.address})`);
+  ok(up && st.sig === '*642' && st.print === 'jets' && l0.ticked === 'jets' && ink > 1 && keys.pencil && st.main === 'pattern', 'the page with no address opens in the Jets: *642 with its features streaming at once, nothing pressed, "Jets" ticked in the list and the pencil in the picture\'s corner (his note of 16:31: "when I open the app, it opens in jets right away")', `(print ${st.print}, ${ink.toFixed(1)} % of the picture coloured after 240 steps, the marks shown: ${keys.marks})`);
+  ok(st.address === 'k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1', 'its address names the Jets and default Time + Color assignment: an address with no print in it is a page in the chainmail, as every one written before this day is', `(${st.address})`);
 
   // -- the list: the Jets at its head, no Fluid
   {
@@ -142,7 +142,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
     const came = await N.waitForFunction(() => window.orbiflow && window.orbiflow.state && window.orbiflow.state().sig, null, { timeout: 15000 }).then(() => true, () => false);
     let s = {}, l = {}, paint = 0, t = {};
     if (came) { await rest(N); s = await state(N); l = await listOf(N); paint = await inked(N, 'c2'); t = await type(N, '237', '237'); }
-    ok(came && s.sig === '3333' && s.print === 'chain' && l.ticked === 'chain' && /(^|&)print=chain(&|$)/.test(s.address) && paint > 12 && t.print === 'chain', 'with no WebGL2 the page comes up (it stopped while opening before: a stage that cannot draw had no setTheme), and in the chainmail, which needs none: no fluid can run there', came ? `(print ${s.print}, ${paint} colours in the picture; typed 237: ${t.print})` : '(the page did not come up)');
+    ok(came && s.sig === '*642' && s.print === 'chain' && l.ticked === 'chain' && /(^|&)print=chain(&|$)/.test(s.address) && paint > 12 && t.print === 'chain', 'with no WebGL2 the page comes up (it stopped while opening before: a stage that cannot draw had no setTheme), and in the chainmail, which needs none: no fluid can run there', came ? `(print ${s.print}, ${paint} colours in the picture; typed 237: ${t.print})` : '(the page did not come up)');
     await nctx.close();
   }
 

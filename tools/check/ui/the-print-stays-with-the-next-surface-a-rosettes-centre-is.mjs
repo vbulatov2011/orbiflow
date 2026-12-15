@@ -75,8 +75,8 @@ section('his notes of Sat 5 Dec 2026, 17:19 to 17:30: the print stays with the n
     const { ctx: c6, page: R } = await openBare(desk, '');
     await R.waitForFunction(() => window.orbiflow.state().print === 'jets', null, { timeout: 15000 }).catch(() => null);
     const g = await up(R);
-    ok(e.sig === '26∞' && e.print === 'chain' && g.sig === '3333' && g.print === 'jets',
-      'the address the page wrote for the chainmail opens anew in the chainmail; and the page opened on no address at all is in the Jets, as it was', `(${c3.bar}: ${e.print}; no address: ${g.sig} in ${g.print})`);
+    ok(e.sig === '26∞' && e.print === 'chain' && g.sig === '*642' && g.print === 'jets' && g.address === 'k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1',
+      'the address the page wrote for the chainmail opens anew in the chainmail; and the page opened on no address at all is in the Jets on *642 with tc=c2.0.0.1', `(${c3.bar}: ${e.print}; no address: ${g.sig} in ${g.print}, ${g.address})`);
     await c5.close(); await c6.close();
   }
 

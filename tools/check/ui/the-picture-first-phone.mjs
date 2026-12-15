@@ -19,7 +19,7 @@ section('the picture first: phone', async () => {
   // can be removed. So have just one instance of the icon")
   ok(g.head === 'h1' && g.gone === '' && g.scissors === 1, 'the title\'s row holds the title and no more: the two faint arrows through the famous orbifolds, of Sun 6 Dec 2026, went at his later word (his note of Fri 11 Dec 2026, 18:10: "The two left and right arrows and the question mark in the main interface should be removed"); no word toy and no night mode beside it (his notes of Fri 4 Dec 2026, 20:13: "I don\'t need the light dark ... it can go away", "toy does nothing, so you can remove that"), no "?" and no paragraph for it to open, and no pair of scissors there (one pair on the page)', `(the title's row: ${g.head}; ${g.scissors} pair of scissors)`);
   ok(!g.dec && !(await seen('#feats')) && !(await seen('#cut')) && !(await seen('#cards')) && !(await seen('#status')) && !(await seen('#startover')), 'and so is what cuts the surface: no row of features, no Cut, no line of the page\'s, no cards');
-  ok(/^k=3333&p=[0-9a-z.]+&c=[0-9._]+&print=jets$/.test(g.address), 'its address is as short as it was, but for the print it opens in since Sat 5 Dec 2026, the Jets', `(${g.address})`);
+  ok(g.address === 'k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1', 'its address is as short as it was, with the default surface, print, and Time + Color assignment', `(${g.address})`);
   g = await P.evaluate(() => {
     const r = (q) => document.querySelector(q).getBoundingClientRect(), m = r('#slot-main'), bar = r('.win-bar');
     const tabs = [...document.querySelectorAll('.tab')].map((b) => ({ t: b.getAttribute('aria-label') || '', r: b.getBoundingClientRect(), on: b.getAttribute('aria-selected') })), dec = r('#dec'), info = r('#info-btn'), icon = r('#print-pick');
@@ -34,6 +34,7 @@ section('the picture first: phone', async () => {
   });
   ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.decGone && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, at the left of one bar; at its far end the print and the ⓘ, each large enough to tap; the scissors are not in it while the pattern is up (his ask, Fri 4 Dec 2026)', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
   ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Ripples|Clocks|Draw', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
+  await pick(P, '3333'); await rest(P);
   await pickWeave(P); await waitFrames(P, 2);
   st = await state(P);
   ok(st.print === 'kagome' && /&print=kagome&marks=0$/.test(st.address) && (await checkedPrint(P)) === 'weave', 'and what is chosen there is drawn, and written in the address: "Weave" on 3333 is the Kagome weave, and the address names it (with marks=0: the page opened in the Jets, bare, and the key stays as it is)', `(${st.address})`);
@@ -147,7 +148,7 @@ section('the picture first: phone', async () => {
   ok(st.dec && st.sel.length === 2 && (await seenOn(P, '#cut')), 'and one whose address has two features chosen has Decompose pressed, with the two chosen', `(${st.address})`);
   await xc.close();
   // (600 px tall: without the row of presets, which left the page on Fri 4 Dec 2026, a screen 700 px tall holds it all)
-  ({ ctx: xc, page: P } = await open({ viewport: { width: 390, height: 600 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
+  ({ ctx: xc, page: P } = await open({ viewport: { width: 390, height: 600 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=3333', true, true));
   await P.tap('#tab-surface'); await rest(P);
   await P.tap('#dec'); await P.waitForFunction(() => window.orbiflow.state().dec === true); await waitFrames(P, 2);
   g = await P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return { y: window.scrollY, bench: r('#bench').bottom, top: r('#slot-main').top, vh: window.innerHeight, toy: window.orbiflow.state().toy, h: r('#slot-main').height, page: document.documentElement.scrollHeight }; });

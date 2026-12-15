@@ -8,7 +8,7 @@ section('the picture first: widths, desktop', async () => {
   {
     const got = [];
     for (const w of [448, 430, 412, 393, 390, 375, 360, 320]) {
-      ({ ctx: xc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, '', true, true));
+      ({ ctx: xc, page: P } = await open({ viewport: { width: w, height: 800 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=3333', true, true));
       // (the key of Time + Color, beside the print's where the print takes an assignment, is left out of the order here and
       // in the sections below: the section of his note of Sat 12 Dec 2026, 21:31, has it)
       // (the bar of the pattern: the print, the views' key (since Mon 7 Dec 2026) and the ⓘ; the bar of the Surface:
@@ -25,7 +25,7 @@ section('the picture first: widths, desktop', async () => {
     ok(got.length === 24 && got.every((x) => (x.line || x.w < 360) && x.inside && x.flow && x.words && x.least >= 30 && x.end >= 0 && x.end <= 8 && x.has === { pattern: 'tabs print-pick views-key info-btn', surface: 'tabs dec info-btn', cutting: 'tabs print-pick views-key dec info-btn' }[x.tab]), 'from 448 px down to 360 the bar is one line that ends at the window\'s edge: with the print, the views\' key and the ⓘ while the pattern is up, with the scissors and the ⓘ while the Surface is, and with all four while the pattern is up and the cutting on (the ⓘ the last each time); its words are whole, with room round them, and everything in it is inside the window (at 320 px the icons take a line of their own)', `(${got.map((x) => x.w + x.tab[0] + (x.inside && x.flow && x.words ? '' : '!') + (x.line ? '' : ' in two lines') + ':' + x.least).join(' ')}: the narrowest thing to tap, px; p the pattern's bar, s the Surface's, c the pattern's with the cutting on)`);
   }
   const desk = { viewport: { width: 1440, height: 900 } };
-  ({ ctx: xc, page: P } = await open(desk, '', true, true));
+  ({ ctx: xc, page: P } = await open(desk, 'k=3333&print=jets', true, true));
   const lay = () => P.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), vis = (q) => { const el = document.querySelector(q), b = el.getBoundingClientRect(), cs = getComputedStyle(el); return b.width > 0 && b.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && b.right > 0; }; const m = r('#slot-main'), w = r('#win'), app = r('.app'); const vw = document.documentElement.clientWidth, vh = window.innerHeight, b = r('.win-bar'), low = Math.max(0, ...['#win', '.win-bar', '#feats', '.status-row', '#slot-small', '#cards'].filter(vis).map((q) => r(q).bottom)); return { all: Math.abs(m.left) < 1 && Math.abs(m.top) < 1 && Math.abs(m.right - vw) < 1 && Math.abs(m.bottom - vh) < 1, mw: m.width, mh: m.height, left: m.left, right: m.right, col: app.left, low, vh, c3: vis('#c3'), c2: vis('#c2'), small: r('#slot-small'), cards: vis('#cards'), feats: vis('#feats'), cut: vis('#cut'), lede: !!document.querySelector('#about:not(dialog)'), corner: b.left >= app.left && b.right <= vw && b.top >= r('#ctrl-bar').bottom && b.bottom < 0.3 * vh }; });
   // (the picture stood in the middle of the page with the bar under it until Sat 12 Dec 2026. His notes of Fri 11 Dec,
   // 16:38 and 18:24: a wide screen's picture is the whole window, and the controls stand over its top right corner)

@@ -228,6 +228,7 @@ const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'je
 const noPrintOn = (model, kind) => isRosette(model) && kind !== 'scrolls' && !isDrawPrint(kind) &&
   !figured(kind) && (!(kind === 'fluid' || jetsLike(kind) || isClocksPrint(kind)) || !rosetteFlows(model));
 const HOME_PRINT = 'jets';
+const HOME_HASH = 'k=*642&p=k0-k1-k2&c=&tc=c2.0.0.1';
 const FN_PRINT = 'pebbles';
 let printWant = HOME_PRINT;
 let printExplicit = false;
@@ -2337,7 +2338,11 @@ if (jetsLike(printWant) && !chainGl) printWant = 'chain';
   try { d = decode(location.hash); } catch { d = null; }
   let loaded = false;
   if (d) { try { openLook(d, location.hash); loaded = true; } catch { loaded = false; } }
-  if (!loaded) load(makeModel([3, 3, 3, 3]));
+  if (!loaded) {
+    const homeModel = decode(HOME_HASH);
+    if (homeModel) openLook(homeModel, HOME_HASH);
+    else load(makeModel(parseSignature('*642')));
+  }
 }
 sizeLatencyCanvas(); fitMain(); theme(); coiCtrl.init();
 if (!stage.ok) { $('hint3').hidden = false; $('hint3').textContent = 'This browser has no WebGL2: the surface cannot be drawn here.'; }
