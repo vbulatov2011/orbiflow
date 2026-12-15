@@ -13,7 +13,7 @@ import {
 import { chartGeom, unproject, projectInto, toUhp, uhpBorelMotion } from '../src/chart.js';
 import { apply } from '../src/hyp.js';
 import { so21StepToPSU } from '../src/vendor/motion/motion-60hz.js';
-import { createChainGpuTimer } from '../src/chain-gl.js';
+import { createChainGpuTimer } from '../src/gpu-monitor.js';
 import { createFidelityGL } from '../src/fidelity-gl.js';
 import { computeMeshSanity } from '../src/gl3.js';
 

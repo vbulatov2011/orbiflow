@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import {
   createGpuFenceTracker,
   createGpuFrameMonitor,
-  createChainGpuTimer as createChainGpuTimerUnified,
+  createChainGpuTimer,
 } from '../src/gpu-monitor.js';
-import { createChainGpuTimer } from '../src/chain-gl.js';
 
 function makeMockGl({ hasTimer = true } = {}) {
   let nextSyncId = 1;
@@ -365,7 +364,7 @@ test('createChainGpuTimer (gpu-monitor.js): everyNthMoving cadence, 2-slot ring,
   gl.endQuery = () => {};
   gl.getQueryParameter = (q, p) => (p === gl.QUERY_RESULT_AVAILABLE ? q.ready : q.ns);
 
-  const timer = createChainGpuTimerUnified(gl, {
+  const timer = createChainGpuTimer(gl, {
     everyNthMoving: 4,
     ringSize: 2,
     historySize: 16,

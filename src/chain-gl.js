@@ -8,7 +8,7 @@ import { chartGeom } from './chart.js';
 import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob } from './knobs.js';
 import { createSphereCubemapPass } from './sphere-gl.js';
-import { createChainGpuTimer as createMonitorChainGpuTimer } from './gpu-monitor.js';
+import { createChainGpuTimer } from './gpu-monitor.js';
 import { SRGB_GLSL, QUAD_VS, compileProgramBatch, createGlBuffer, createTex2D, probeFormat } from './gl-utils.js';
 import {
   GROUND_VS, GROUND_FS, RIBBON_VS, RIBBON_FS, DOT_VS, DOT_FS, BAND_FIELD_VS, BAND_FIELD_DOT_VS, BAND_FIELD_FS, LINE_FIELD_FS,
@@ -40,11 +40,6 @@ defineKnob('chain.blurTaps', [12, 8, 6], 12);
 defineKnob('chain.blurPasses', [2, 1], 2);
 /** Whether the governor has taken the quality down: the globe then holds its picture at a smaller size (sphere-gl.js). */
 const lowTierNow = () => (knob('chain.blurTaps') || 12) < 12;
-
-/** Lightweight async WebGL2 GPU timer + compile/FBO counter tracker for non-fluid WebGL2 renderers. */
-export function createChainGpuTimer(gl, opts = {}) {
-  return createMonitorChainGpuTimer(gl, opts);
-}
 
 export function createChainGL(overlayCanvas) {
   if (typeof document === 'undefined' || !overlayCanvas) return null;
