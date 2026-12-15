@@ -8,6 +8,7 @@ import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
 import { readTcTabs, describeTcTabs } from './tc-tabs.mjs';
+import { panFields, panReading } from './pan-drift.mjs';
 import { groundReading } from './jets-background.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe } from './fringe.mjs';
 import { GROUND_LIMIT, readGround } from './jet-ground.mjs';
@@ -91,6 +92,15 @@ function signals(e) {
   const kinds = new Set((e.anom ?? []).filter(k => alerts.has(k)));
   const readings = [], details = new Map();
   popEvidence(e, kinds, details);
+  // The count of emitted alerts can outlive the event list. Read just
+  // the meter here, then apply pane visibility to both paths together.
+  if (e.panDrift || e.panDriftEvents?.length) {
+    const pan = panReading(panFields(e), 'pan');
+    if (pan?.signal) {
+      kinds.add('pan-drift');
+      details.set('pan-drift', pan.detail);
+    }
+  }
   // Mixed visits can contain genuine warnings. Keep the episode for
   // inspection without crediting the warning to the pane at flush.
   const uncertain = new Set();

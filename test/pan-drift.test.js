@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPanDrift } from '../src/pan-drift.js';
-import { formatAnomaliesBatch } from '../src/skip-log-format.js';
+import { compactReportForStorage, formatAnomaliesBatch, summarizeSkipReports } from '../src/skip-log-format.js';
 import { fromDisc, I3, ORIGIN, straightStep, toDisc } from '../src/hyp.js';
 import { chartGeom, project, uhpBorelMotion } from '../src/chart.js';
 import { makeModel, parseSignature, pan, settle, shift } from '../src/model.js';
@@ -29,6 +29,32 @@ function hyper(chart, device, zoom = 1) {
   const g = chartGeom(chart, width, height, 0.4, zoom);
   return { kind: 'H', chart, hypGeom: () => g, toScreen: p => project(g, p) };
 }
+
+test('a measured pan alert stays discoverable through two saves with no retained event or skip', () => {
+  const pan = { v: 1, samples: 3, wheelSamples: 1, skipped: 2, flagged: 1, maxErrorPx: 9, maxDxPx: -9, maxDyPx: 0 };
+  const save = row => JSON.parse(JSON.stringify(compactReportForStorage(row)));
+  const check = (diagnostics, listed, anomalies = []) => {
+    const input = { frames: 12, skips: 0, pops: 0, anomalies, diagnostics };
+    const stored = save(save(input));
+    for (const row of [input, stored]) {
+      const summary = summarizeSkipReports([row]);
+      assert.equal(summary.byView.length, Number(listed));
+      assert.equal(summary.totalSkips, 0);
+      assert.equal(summary.totalDragCadenceJerks, 0);
+    }
+    return stored;
+  };
+  for (const visiblePanes of [undefined, 'pattern', 'both', 'surface', 'covered', 'mixed', 'unknown', null, 'bad']) {
+    const shown = visiblePanes === undefined || visiblePanes === 'pattern' || visiblePanes === 'both';
+    const stored = check({ visiblePanes, panDrift: pan }, shown);
+    assert.deepEqual(stored.panDrift, pan);
+    check({ visiblePanes }, shown, [{ kind: 'pan-drift', source: 'drag' }]);
+  }
+  for (const delta of [{ v: 2 }, { samples: 0 }, { samples: 0.5 }, { flagged: 0 }, { flagged: -1 },
+    { flagged: undefined }, { flagged: '1' }, { flagged: 4 }, { flagged: 0.5 }]) {
+    check({ panDrift: { ...pan, ...delta } }, false);
+  }
+});
 
 test('real compact hyperbolic steps survive root changes, camera rebases and reversed curves at multiple scales', () => {
   for (const [chart, device, zoom] of [['disc', 'laptop', 1.3], ['klein', 'ipad-chrome', 2], ['uhp', 'pixel-10', 1]]) {

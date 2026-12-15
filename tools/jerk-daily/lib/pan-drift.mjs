@@ -1,14 +1,22 @@
 // The camera meter checks one mapped point in CSS pixels. Keep these readings
 // separate from frame timing, display quality and the skip/pop counters.
+import { allowsSignal } from './surface-view.mjs';
+
+// Only the Pattern camera reports anchor error. A wheel event alone
+// could just as easily have moved the Surface.
+const visiblePan = e => allowsSignal(e, 'pan-drift');
 const count = n => Number.isInteger(n) && n >= 0 && n <= 1e7;
 const px = n => Number.isFinite(n) && Math.abs(n) <= 1e6;
 const sources = ['wheel', 'drag'];
 
-function diagnostics(d) {
+// Shared by fresh episodes, local history and the daily review. Each
+// measured step can emit at most one alert. A missing count is unknown.
+export function readPanDrift(d) {
   if (d?.v !== 1 || !count(d.samples)) return null;
   const out = { v: 1, samples: d.samples };
   if (count(d.wheelSamples) && d.wheelSamples <= d.samples) out.wheelSamples = d.wheelSamples;
-  for (const k of ['skipped', 'flagged']) if (count(d[k])) out[k] = d[k];
+  if (count(d.skipped)) out.skipped = d.skipped;
+  if (count(d.flagged) && d.flagged <= d.samples) out.flagged = d.flagged;
   if (d.samples && px(d.maxErrorPx) && d.maxErrorPx >= 0) {
     out.maxErrorPx = d.maxErrorPx;
     for (const k of ['maxDxPx', 'maxDyPx']) if (px(d[k])) out[k] = d[k];
@@ -17,7 +25,7 @@ function diagnostics(d) {
 }
 
 export function panFields(raw) {
-  const panDrift = diagnostics(raw.diagnostics?.panDrift) ?? diagnostics(raw.panDrift);
+  const panDrift = readPanDrift(raw.diagnostics?.panDrift) ?? readPanDrift(raw.panDrift);
   // The largest wheel error and the largest drag error may be different
   // events. The generic list of anomaly names loses both magnitudes.
   const peaks = new Map();
@@ -59,6 +67,7 @@ export function panHint(text, at) {
 }
 
 export function matchesPan(e, source, primary) {
+  if (!visiblePan(e)) return false;
   const matches = s => sources.includes(s) && (source === 'pan' || source === s);
   if (primary) return matches(e.act);
   return [e.act, ...(e.acts || [])].some(matches) || steps(e.panDrift, source) > 0 ||
@@ -92,6 +101,7 @@ const describe = p => p.source + ' anchor error' + (p.driftPx == null ? ' alert'
 export function strongestPanAlert(episodes, source) {
   let peak = null;
   for (const e of episodes) {
+    if (!visiblePan(e)) continue;
     const p = peakOf(e, source, true);
     if (p && (!peak || p.driftPx > (peak.driftPx ?? -1))) peak = p;
   }
@@ -101,6 +111,7 @@ export function strongestPanAlert(episodes, source) {
 // Mixed gestures share an aggregate maximum. Only a retained event can
 // attribute that peak to one input. A skipped step gives no observation.
 export function panReading(e, source) {
+  if (!visiblePan(e)) return;
   const alert = peakOf(e, source, true);
   if (alert) return { detail: describe(alert), signal: true };
   const d = e.panDrift;
@@ -115,6 +126,7 @@ export function panCheck(episodes, source) {
   const peak = strongestPanAlert(episodes, source);
   let samples = 0, ambiguous = false;
   for (const e of episodes) {
+    if (!visiblePan(e)) continue;
     samples += steps(e.panDrift, source);
     if (e.panDrift?.flagged > 0 && !sampleSource(e.panDrift)) ambiguous = true;
   }

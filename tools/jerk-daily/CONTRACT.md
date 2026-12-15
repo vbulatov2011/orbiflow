@@ -187,6 +187,8 @@ annotated.
   previous inference rules, including `fullPattern` for fullscreen.
   Mixed and unknown recordings retain pane warnings for inspection under
   “Pane visibility unconfirmed” without adding a confirmed alert.
+  The Pattern owns the sampled-image repeat and brightness pulse detectors
+  in Jets and Fluid, and the camera anchor check for wheels and drags.
 - Optional `wheelTiming` summarizes at most 128 retained trace steps in at most four
   groups, one per `target` (pattern or surface) and `route` (pan or zoom).
   Full traces and compact answers use the same reader in `lib/wheel.mjs`. Each
@@ -226,6 +228,12 @@ annotated.
   positive right and down. The unit is CSS pixels. `panDriftEvents` keeps the largest `pan-drift` anomaly
   per source (`wheel`, `drag`) with `driftPx`, signed `dxPx`, `dyPx` and `samples` when reported.
   A missing reading stays unknown. These counts have no effect on skips or pops.
+  In the daily visual list, a retained pan event or a positive `flagged` count
+  with measured steps supplies one warning per episode, even after trimming.
+  A peak without an alert does not qualify. The list labels a mixed or
+  unattributed peak as a pan. Only a matching visible pane can support a
+  directional drift verdict or return. Raw device totals still cover all
+  attended camera measurements.
 - Optional `cutBands` retains a single settled inner-join sample from the cut drawing.
   `jagged` of `checked` counts all sampled joins with jagged overlap. `jaggedEnds` of
   `handleEnds` counts the handle subset. `maxPx` measures the largest projection in CSS pixels.

@@ -12,6 +12,8 @@ import { readPlayBoundary } from '../tools/jerk-daily/lib/play-boundary.mjs';
 import { slimJetMotion } from '../tools/jerk-daily/lib/jet-motion.mjs';
 import { sanitizeGeneratorMarks } from './generator-marks.js';
 import { sanitizeVisiblePanes } from '../tools/jerk-daily/lib/visible-panes.mjs';
+import { allowsSignal } from '../tools/jerk-daily/lib/surface-view.mjs';
+import { readPanDrift } from '../tools/jerk-daily/lib/pan-drift.mjs';
 
 // Keep in step with the named picture alerts in the daily report. The
 // anomaly stream also includes slow startup, no-op clicks and GL errors.
@@ -44,8 +46,11 @@ export function presentationCounts(r) {
 // Use the same measured-only warnings as the daily visual report. A
 // slow timer or high CPU pressure on its own is not a picture fault.
 export function hasVisualWarning(r) {
-  if (r.pops > 0 || (Array.isArray(r.anomalies) && r.anomalies.some(isPictureAlert))) return true;
   const d = r.diagnostics ?? r;
+  if (r.pops > 0 || (Array.isArray(r.anomalies) && r.anomalies.some(a => isPictureAlert(a) && allowsSignal(d, a.kind)))) return true;
+  // Pan steps are measured at input. A later draw or a retained event
+  // is not required when the meter itself counted the warning.
+  if (readPanDrift(d.panDrift)?.flagged && allowsSignal(d, 'pan-drift')) return true;
   if (readTcTabs(d.tcTabs)?.jumps || readCutBands(d.cutBands)?.jagged || surfaceAliasCounts(d).surfaceAliasRisks ||
       (blankWindow(r) && r.blankFrames)) return true;
   if (!(r.frames > 0)) return false;
@@ -54,16 +59,6 @@ export function hasVisualWarning(r) {
   return (validGhostScore(r.ghostMax) && r.ghostMax >= 0.4)
     || [r.fidGrade, r.fidWorstGrade].some(g => g === 'soft' || g === 'blurry')
     || !!sanitizeGeneratorMarks(r.generatorMarks, r)?.empty;
-}
-
-function panReading(raw) {
-  if (raw?.v !== 1 || !count(raw.samples)) return null;
-  const out = { v: 1, samples: raw.samples };
-  if (count(raw.wheelSamples) && raw.wheelSamples <= raw.samples) out.wheelSamples = raw.wheelSamples;
-  for (const k of ['skipped', 'flagged']) if (count(raw[k])) out[k] = raw[k];
-  if (within(raw.maxErrorPx, 1e6)) out.maxErrorPx = raw.maxErrorPx;
-  for (const k of ['maxDxPx', 'maxDyPx']) if (Number.isFinite(raw[k]) && Math.abs(raw[k]) <= 1e6) out[k] = raw[k];
-  return out;
 }
 
 export function historyReadings(r) {
@@ -75,7 +70,7 @@ export function historyReadings(r) {
   keep('cutBands', readCutBands(d.cutBands));
   keep('tcTabs', readTcTabs(d.tcTabs));
   keep('jetMotion', slimJetMotion(d.jetMotion));
-  keep('panDrift', panReading(d.panDrift));
+  keep('panDrift', readPanDrift(d.panDrift));
   keep('generatorMarks', sanitizeGeneratorMarks(r.generatorMarks, r));
   if (typeof d.surfaceView === 'string' && /^[a-z][a-z0-9-]{0,23}$/.test(d.surfaceView)) out.surfaceView = d.surfaceView;
   if (d.visiblePanes !== undefined) out.visiblePanes = sanitizeVisiblePanes(d.visiblePanes);

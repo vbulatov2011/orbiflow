@@ -32,7 +32,8 @@ export function allowsObservation(e, symptoms) {
 // A single warning may arrive as an anomaly, a pop or a retained
 // detector sample. Apply the same ownership rule to all three.
 const patternSignals = new Set(['local-figure-pop', 'clocks-copies', 'scrolls-copies',
-  'disc-rim-gap', 'sampled-scene-fringe', 'sampled-scene-raised-ground']);
+  'disc-rim-gap', 'pan-drift', 'sampled-scene-repeat', 'sampled-scene-pulse',
+  'sampled-scene-fringe', 'sampled-scene-raised-ground']);
 const surfaceSignals = new Set(['surface-faceting', 'cut-band-jagged', 'surface-alias-risk']);
 export function allowsSignal(e, kind) {
   if (e.visiblePanes === undefined) return true;

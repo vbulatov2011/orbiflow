@@ -138,6 +138,21 @@ test('an outgoing snapshot survives archive reads and outranks the tab at flush'
   }
 });
 
+test('scene repeat and pulse follow the Pattern pane on Jets and Fluid', () => {
+  for (const print of ['jets', 'fluid']) for (const visiblePanes of [undefined, ...panes]) {
+    const sample = ep(34, { print, visiblePanes,
+      anomalies: [{ kind: 'sampled-scene-repeat' }, { kind: 'sampled-scene-pulse' }] });
+    const seen = visiblePanes === undefined || ['pattern', 'both'].includes(visiblePanes);
+    const uncertain = ['mixed', 'unknown'].includes(visiblePanes);
+    const summary = alert(sample);
+    assert.equal(summary.flagged, Number(seen));
+    assert.equal(summary.measuredOnly, Number(uncertain));
+    assert.deepEqual(summary.groups.filter(g => g.alert).map(g => g.label),
+      seen ? ['Brightness pulse in sampled images', 'Repeated image samples'] : []);
+    if (uncertain) assert.match(summary.groups[0].rows[0].detail, /Repeated image samples.*Brightness pulse|Brightness pulse.*Repeated image samples/);
+  }
+});
+
 test('only a visible Pattern can report Scrolls and Clocks changes or a moving rim gap', () => {
   for (const print of ['scrolls', 'clocks']) for (const visiblePanes of panes) {
     const shown = ['pattern', 'both'].includes(visiblePanes);
