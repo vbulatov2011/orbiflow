@@ -7,8 +7,12 @@
 // is no grid: a ring is as fine at any zoom, in any chart.
 //
 // The chart maps here are the fluid's, written out again: the fluid's engine is not asked for anything (it does not
-// run under this print), and its shaders can change without this picture changing. tools/check.mjs compares what
-// is drawn with waves.js's own sum at points the page itself places (window.orbiflow.waves().at).
+// run under this print), and its shaders can change without this picture changing, but for the step over a wall of
+// the hyperbolic ground, which is the same text in both and is taken from fluid-shaders-common.js (overWallXYGLSL).
+// The search for that wall (the Ripples' block holds 48 walls, the fluid's 72) and the screen's map (it reads this
+// shader's uniforms, and at the rim lets fromDisc measure the point again) are not the fluid's text, so they stay
+// written out here (sw-33). tools/check.mjs compares what is drawn with waves.js's own sum at points the page itself
+// places (window.orbiflow.waves().at).
 //
 // The canvas is this file's own, put in beside the fluid's, under the page's marks.
 //
@@ -21,6 +25,7 @@ import { JET_INKS } from './jets.js';
 import { inv3, mul3, toColMajor3 } from './gl-math.js';
 import { GLSL_HEAD, QUAD_VS, compileProgramWithUniforms, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms, createGlBuffer, createTex2D } from './gl-utils.js';
 import { createGpuFenceTracker } from './gpu-monitor.js';
+import { overWallXYGLSL } from './fluid-shaders-common.js';
 
 const MAX_WALLS = 48;
 const INKS = JET_INKS.length;
@@ -201,11 +206,7 @@ int worstWall(vec3 q) {
     }
   }
   return best;
-}
-vec3 overWall(vec3 q, int i) {
-  vec2 qxy = uWallInv0[i].xy * q.x + uWallInv1[i].xy * q.y + uWallInv2[i].xy * q.z;
-  return vec3(qxy, sqrt(1.0 + dot(qxy, qxy)));
-}
+}` + overWallXYGLSL('overWall') + `
 ` + ringsOf(
     '0.5 * (dot(x.xy - A.xy, x.xy - A.xy) - (dot(x.xy - A.xy, x.xy + A.xy) / (x.z + A.z)) * (dot(x.xy - A.xy, x.xy + A.xy) / (x.z + A.z)))',
     '2.0 * asinh(sqrt(max(0.0, 0.5 * h)))',

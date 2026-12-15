@@ -19,6 +19,7 @@ import { fullAddress, lookOf } from '../src/page-address.js';
 import { build } from '../src/figure.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
 import { createWavesGL } from '../src/waves-gl.js';
+import { overWallXYGLSL } from '../src/fluid-shaders-common.js';
 import { resetFlags, setFlags } from '../src/flags.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -601,11 +602,12 @@ function ripplesInTheLoop() {
 }
 
 /**
- * The blur shaders the Ripples' renderer hands to WebGL, by geometry (`{ H, E, S }`), as the card is given them. The
- * renderer is made on a stand-in context that writes down every source; it offers no parallel compile, so nothing is
- * staged and prewarm(kind) builds that geometry's programs there and then, its blur among them.
+ * The fragment shaders the Ripples' renderer hands to WebGL, by geometry (`{ H, E, S }`, each `{ main, blur }`), as
+ * the card is given them. The renderer is made on a stand-in context that writes down every source; it offers no
+ * parallel compile, so nothing is staged and prewarm(kind) builds that geometry's programs there and then, its blur
+ * among them.
  */
-function builtBlurShaders() {
+function builtShaders() {
   const sources = [], names = new Map(), known = {
     getExtension: () => null, shaderSource: (sh, src) => { sources.push(String(src)); },
     getProgramParameter: (p, what) => (what === gl.ACTIVE_UNIFORMS ? 0 : true),
@@ -625,9 +627,12 @@ function builtBlurShaders() {
     for (const kind of ['H', 'E', 'S']) {
       const from = sources.length;
       assert.ok(w.prewarm(kind), `${kind}: prewarmed`);
-      const blur = sources.slice(from).filter((s) => s.includes('uniform sampler2D uShutTex;'));
+      const frags = sources.slice(from).filter((s) => /\bout vec4 o;/.test(s));
+      const blur = frags.filter((s) => s.includes('uniform sampler2D uShutTex;'));
+      const main = frags.filter((s) => !s.includes('uniform sampler2D uShutTex;'));
       assert.equal(blur.length, 1, `${kind}: one blur shader`);
-      out[kind] = blur[0];
+      assert.equal(main.length, 1, `${kind}: one shader of the rings`);
+      out[kind] = { main: main[0], blur: blur[0] };
     }
     return out;
   } finally {
@@ -672,7 +677,7 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
 
   // Blur shaders must mask by base.a, preserve alpha, and compute UHP with uhp.y (not uUhp.y)
   // (the three are built from one skeleton: so it is the built shaders that are read, each as the card is given it)
-  for (const [kind, blur] of Object.entries(builtBlurShaders())) {
+  for (const [kind, { blur }] of Object.entries(builtShaders())) {
     assert.equal((blur.match(/if \(base\.a <= 0\.002\) discard;/g) || []).length, 1, `all 3 blur shaders discard transparent background pixels (${kind})`);
     assert.equal((blur.match(/o = vec4\(acc \* base\.a, base\.a\);/g) || []).length, 1, `all 3 blur shaders preserve disc/globe alpha (${kind})`);
   }
@@ -709,4 +714,13 @@ test('the page lists Ripples, the fluid\'s loop runs it as a programme with a re
   assert.ok((gl.match(/uSphereChart == 3/g) || []).length >= 3 && (gl.match(/uSphereChart == 4/g) || []).length >= 3, 'waves-gl FS_S and BLUR_S handle projdisc (3) and lambert (4)');
   assert.ok(gl.includes('vec3 pa = ps.z < 0.0 ? -ps : ps;'), 'waves-gl BLUR_S uses antipodal wrap for projective disc');
   assert.ok(gl.includes('Gs.chartId === 3 || Gs.chartId === 4 ? 0.5 * Gs.Rpx : Gs.S'), 'waves-gl travelPx uses 0.5 * Rpx origin scale for projdisc & lambert');
+});
+
+// The step over a wall of the hyperbolic ground is the fluid's own text (fluid-shaders-common.js overWallXYGLSL), in
+// the shader the card is handed, character for character (sw-33). The search for the wall and the screen's map are
+// not the same text as the fluid's, and stay the Ripples' own (the head of src/waves-gl.js says why).
+test('the Ripples\' hyperbolic shader steps over a wall with the fluid\'s own text', () => {
+  const { H } = builtShaders();
+  assert.equal((H.main.match(/\nvec3 overWall\(/g) || []).length, 1, 'one step over a wall');
+  assert.equal(H.main.split(overWallXYGLSL('overWall')).length - 1, 1, 'and it is the fluid\'s overWallXYGLSL, character for character');
 });
