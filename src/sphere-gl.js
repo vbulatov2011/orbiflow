@@ -15,7 +15,7 @@
 
 import { markShape, markBadge, marked, isRingOrder, MARK_FADE, MARK_UNIT, MARK_BADGE_R, markRadius, mirrorInk } from './marks.js';
 import { PEIRCE_GLSL, PEIRCE_LUT_GLSL, createPeirceLut, sphereChartGeom, peirceToS2, peirceConformalScale } from './sphere-chart.js';
-import { det3, mul3, parseHexRgb, rgbToLin, toColMajor3 } from './gl-math.js';
+import { apply3, det3, mul3, parseHexRgb, rgbToLin, rodrigues, toColMajor3, transpose3 } from './gl-math.js';
 import { GLSL_HEAD, QUAD_VS, SRGB_GLSL, compileProgramBatch, createTex2D, createGlBuffer } from './gl-utils.js';
 import { cross as cross3, dot as dot3, norm as norm3 } from './gl3-mesh.js';
 import { earClip2D, exposureSpan, TAP_PITCH_PX } from './chain-gl-geom.js';
@@ -37,27 +37,9 @@ const I3_F32 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]);
 // ---- Pure SO(3) & Shutter Helpers (exported for unit tests) ----
 
 export const mulSO3 = (A, B) => mul3(A, B);
-
-export function transpSO3(M) {
-  return [
-    M[0], M[3], M[6],
-    M[1], M[4], M[7],
-    M[2], M[5], M[8],
-  ];
-}
-
-/** Rodrigues SO(3) matrix exp([w]_x) for angular vector w = [wx, wy, wz] (radians). */
-export function rodriguesSO3(wx, wy, wz) {
-  const th = Math.hypot(wx, wy, wz);
-  if (!(th > 1e-12)) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  const kx = wx / th, ky = wy / th, kz = wz / th;
-  const c = Math.cos(th), s = Math.sin(th), t = 1 - c;
-  return [
-    c + kx * kx * t,      kx * ky * t - kz * s, kx * kz * t + ky * s,
-    ky * kx * t + kz * s, c + ky * ky * t,      ky * kz * t - kx * s,
-    kz * kx * t - ky * s, kz * ky * t + kx * s, c + kz * kz * t,
-  ];
-}
+// (the transpose and Rodrigues' exp([w]_x) of w in radians are gl-math.js's, under the names this file's tests and
+// tools/globe-detail.mjs use)
+export { transpose3 as transpSO3, rodrigues as rodriguesSO3 };
 
 /** Exact logarithm log(R) -> [wx, wy, wz] in radians for R in SO(3). */
 export function logSO3(R) {
@@ -83,7 +65,7 @@ export function logSO3(R) {
  */
 export function sphereDeltaOmega(prevView, curView, stepSec) {
   if (!prevView || !curView || !(stepSec > 1e-6)) return null;
-  const Rd = mulSO3(curView, transpSO3(prevView));
+  const Rd = mulSO3(curView, transpose3(prevView));
   const w = logSO3(Rd);
   const mag = Math.hypot(w[0], w[1], w[2]);
   if (!(mag > 1e-9) || !Number.isFinite(mag)) return null;
@@ -143,14 +125,14 @@ export function directSphereTaps(travelPx, dpr) {
 // successive views carries rounding noise, especially on a short turn.
 // Compare to the original sample (never accumulate that tolerance) within
 // 1e-13 radian, well below a pixel even at the highest zoom.
-const atAngle = (slot, omega, t) => rodriguesSO3(omega.wx * t, omega.wy * t, omega.wz * t);
+const atAngle = (slot, omega, t) => rodrigues(omega.wx * t, omega.wy * t, omega.wz * t);
 export function sphereTurnBank() {
   const turns = [];
   return (slot, omega, t) => {
     const x = omega.wx * t, y = omega.wy * t, z = omega.wz * t;
     const last = turns[slot];
     if (last && Math.abs(x - last.x) + Math.abs(y - last.y) + Math.abs(z - last.z) < 1e-13) return last.matrix;
-    const matrix = rodriguesSO3(x, y, z);
+    const matrix = rodrigues(x, y, z);
     turns[slot] = { x, y, z, matrix };
     return matrix;
   };
@@ -268,12 +250,6 @@ const CUBE_FACES = [
   { key: '-Y', F: [0, -1, 0], R: [1, 0, 0],  D: [0, 0, -1] },
   { key: '+Z', F: [0, 0, 1],  R: [1, 0, 0],  D: [0, -1, 0] },
   { key: '-Z', F: [0, 0, -1], R: [-1, 0, 0], D: [0, -1, 0] },
-];
-
-const xform3 = (M, q) => [
-  M[0] * q[0] + M[1] * q[1] + M[2] * q[2],
-  M[3] * q[0] + M[4] * q[1] + M[5] * q[2],
-  M[6] * q[0] + M[7] * q[1] + M[8] * q[2],
 ];
 
 // ---- Reusable typed scratch buffers for zero-GC cubemap baking ----
@@ -960,7 +936,7 @@ function emitSpherePolyTris(arr, pts, M, col4) {
   let sx = 0, sy = 0, sz = 0;
   for (let i = 0; i < nRaw; i++) {
     const q = pts[i];
-    const p = M ? xform3(M, q) : q;
+    const p = M ? apply3(M, q) : q;
     const prev = wPts.length ? wPts[wPts.length - 1] : null;
     if (prev && Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]) < 1e-6) continue;
     wPts.push(p);
@@ -2709,7 +2685,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const softNow = blurActiveNow ? (chartId === 0 ? globePlan.soft : softWant) : 0;
     const reachT = effTentT * (1 + softNow);
     const cyUp = H - cy;
-    const viewT = transpSO3(viewS);
+    const viewT = transpose3(viewS);
     toColMajor3(viewT, viewTMat);
 
     // Determine whether hardware gnomonic zoom patch (zoomTex) engages to keep deep zoom <= 1.0 ppt
@@ -2817,7 +2793,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
 
     zoomActiveNow = false;
     if (wantZoomPatch && meshEntry && meshEntry.zoomVbo && meshEntry.zoomVertCount > 0) {
-      const Fnow = norm3(xform3(viewT, pCenterSc));
+      const Fnow = norm3(apply3(viewT, pCenterSc));
       const maxTanForSharp = Math.max(tanCorner * 1.06, (0.94 * wantZoomSize) / Math.max(1, pxDiam));
       const targetTan = Math.min(1.20, Math.max(0.025, Math.min(maxTanForSharp, tanCorner * 1.28)));
       const wantZoomMarks = marksInTex && o.marks !== false;
