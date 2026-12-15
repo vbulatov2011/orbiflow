@@ -239,6 +239,7 @@ export const FILES = [
   'scrolls/his-note-of-sun-13-dec-2026-on-extreme-zoom.mjs',
   'scrolls/his-note-of-mon-14-dec-2026-on-the-disc-rim-dust.mjs',
   'scrolls/his-notes-on-clocks-shutter-black-x-pops-and-uhp-play.mjs',
+  'scrolls/his-note-of-sat-12-dec-2026-on-scrolls-safari-fps-and-marks.mjs',
   'ui/dark.mjs',
   'meters/fidelity-tracking-zoom-sharpness-bloom-and-peirce.mjs',
   'motion/safari-trackpad-two-finger-inertia-matches-ipad.mjs',

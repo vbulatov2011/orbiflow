@@ -811,6 +811,18 @@ export const TELEMETRY_TRACES = [
     frames: 180, warmup: 90, oracleFrames: [0, 20, 90, 179],
     actions: [play ? { kind: 'play', startFrame: 0 } : { kind: 'pointer', target: 'pattern', mode: 'pan', strokes: PAN_STROKES_2 }],
   })),
+  // Sat 12 Dec 2026 Safari M5 laptop Scrolls globe regressions (n-1212-195231 / ep 13649, 13650, 13656, 13662).
+  ...[
+    ['*532', 's532', 'marks=1&v=-0.1662525_-0.8014687_0.552114_0.1586761&z=0.92&eye=2.855_-0.429_1_-2.475&rate=8'],
+    ['532', '532', 'marks=1&z=1&rate=8'],
+  ].map(([sig, key, view]) => ({
+    id: `scrolls-${key}-globe-drag`,
+    priority: 1, group: 'telemetry', sig, chart: 'globe', print: 'scrolls', tab: 'pattern', dec: 0,
+    label: `${sig} Scrolls on globe, drag and glide (laptop Safari; n-1212-195231)`,
+    hash: `k=${sig}&chart=globe&print=scrolls&dec=0&${view}`,
+    frames: 180, warmup: 90, oracleFrames: [0, 20, 90, 179],
+    actions: [{ kind: 'pointer', target: 'pattern', mode: 'pan', strokes: PAN_STROKES_2 }],
+  })),
   {
     id: '3333-chain-play',
     priority: 1,
