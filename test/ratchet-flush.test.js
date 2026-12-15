@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { VERDICT_MARKER, parseRun, firstBaseline, baselineText } from '../tools/lib/ratchet.mjs';
 
@@ -22,6 +23,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.join(HERE, '..');
 const MEGABYTE = 1 << 20;
 const PAUSE_MS = 2;   // after each piece the reader takes
+const GRACE_MS = 500;   // what a held reader gives the ratchet to end after its last word
 
 // A stand-in for tools/check.mjs: --list names the sections of the run in FLUSH_RUN, and a run prints them as
 // check.mjs prints its lines (only those a --filter asks for, when one does). It ends without process.exit(), so that
@@ -99,26 +101,39 @@ function aPlace(t) {
 
 /**
  * The ratchet's print and exit: to a file (a file is written at once, so nothing can be lost), or through a pipe read
- * slowly, or through a pipe whose reader goes away after its first piece.
+ * slowly, or through a pipe whose reader goes away after its first piece. A slow reader that holds ('stderr', or the
+ * name of a file the ratchet writes at its end) stops after its first piece until the ratchet has said its last word
+ * there, gives it GRACE_MS more to end, and only then reads on: a ratchet that ends without waiting for its reader
+ * has ended by then, with its print cut, however long its work took.
  */
-function ratchet({ dir, env }, args, { slow = false, gone = false, runFile = 'run.json' } = {}) {
+function ratchet({ dir, env }, args, { slow = false, gone = false, hold = '', runFile = 'run.json' } = {}) {
   return new Promise((resolve, reject) => {
     const file = path.join(dir, 'print.txt');
     const piped = slow || gone;
     const fd = piped ? null : fs.openSync(file, 'w');
+    if (hold && hold !== 'stderr') fs.rmSync(path.join(dir, hold), { force: true });
     const child = spawn(process.execPath, [path.join(dir, 'tools/ratchet.mjs'), ...args], {
       cwd: dir, env: { ...env, FLUSH_RUN: path.join(dir, runFile) }, stdio: ['ignore', piped ? 'pipe' : fd, 'pipe'],
     });
     if (fd !== null) fs.closeSync(fd);
     const limit = setTimeout(() => child.kill('SIGKILL'), 120_000);   // a ratchet that never ends fails here, by its signal
     const pieces = [];
-    let err = '';
+    let err = '', ended = false;
     child.stderr.setEncoding('utf8').on('data', (d) => { err += d; });
+    child.on('exit', () => { ended = true; });
+    const said = () => (hold === 'stderr' ? err.length > 0 : fs.existsSync(path.join(dir, hold)));
+    const held = async () => {
+      while (!ended && !said()) await sleep(5);
+      for (let t = 0; t < GRACE_MS && !ended; t += 5) await sleep(5);
+    };
     if (slow) {
+      let first = true;
       child.stdout.on('data', (d) => {
         pieces.push(d);
         child.stdout.pause();
-        setTimeout(() => child.stdout.resume(), PAUSE_MS);
+        if (first && hold) held().then(() => child.stdout.resume());
+        else setTimeout(() => child.stdout.resume(), PAUSE_MS);
+        first = false;
       });
     }
     if (gone) child.stdout.once('data', (d) => { pieces.push(d); child.stdout.destroy(); });
@@ -138,7 +153,10 @@ function verdictOf(text) {
 }
 
 // Each exit of tools/ratchet.mjs that follows a run's print (of a saved run with --log, or of a run of the stand-in),
-// and what it ends with: its exit code, the verdict's, its last line, its words on stderr.
+// and what it ends with: its exit code, the verdict's, its last line, its words on stderr. Most end with a verdict of
+// more than a megabyte, written at once, which no reader takes in the instant before an exit that does not wait. The
+// three of --init end with a line or none: the run's lines before it are what such an exit would cut, so their reader
+// holds (above) until the ratchet has said its last word, the baseline it writes or its words on stderr.
 const CASES = [
   { name: '--log, every failure named', args: ['--log', 'run.log', '--baseline', 'all.json'], code: 0, verdict: 0 },
   { name: '--log, new failures', args: ['--log', 'run.log', '--baseline', 'most.json'], code: 1, verdict: 1 },
@@ -150,9 +168,9 @@ const CASES = [
   { name: 'a run cut before its footer', args: ['--baseline', 'all.json'], runFile: 'cut.json', code: 2, verdict: 2 },
   { name: 'a run --tighten, refused for new failures', args: ['--baseline', 'most.json', '--tighten'], code: 1, verdict: 1, stderr: /^--tighten disabled/ },
   { name: 'a run --tighten, refused for a part of the run', args: ['--baseline', 'all.json', '--tighten', '--filter', 'section '], code: 2, verdict: 0, stderr: /^--tighten disabled/ },
-  { name: 'a run --init', args: ['--init', '--baseline', 'init.json'], code: 0, last: /^init\.json: 1203 failing checks named \(0 of them flaky\), of 3610 in 401 sections$/ },
-  { name: 'a run --init, refused for a run cut before its footer', args: ['--init', '--baseline', 'init.json'], runFile: 'cut.json', code: 2, stderr: /^cannot --init from invalid run: / },
-  { name: 'a run --init --also, refused for an --also cut before its footer', args: ['--init', '--also', 'cut.log', '--baseline', 'init.json'], code: 2, stderr: /^cannot --init with invalid --also run: / },
+  { name: 'a run --init', args: ['--init', '--baseline', 'init.json'], hold: 'init.json', code: 0, last: /^init\.json: 1203 failing checks named \(0 of them flaky\), of 3610 in 401 sections$/ },
+  { name: 'a run --init, refused for a run cut before its footer', args: ['--init', '--baseline', 'init.json'], runFile: 'cut.json', hold: 'stderr', code: 2, stderr: /^cannot --init from invalid run: / },
+  { name: 'a run --init --also, refused for an --also cut before its footer', args: ['--init', '--also', 'cut.log', '--baseline', 'init.json'], hold: 'stderr', code: 2, stderr: /^cannot --init with invalid --also run: / },
 ];
 
 test('the ratchet exits only once a slow reader has its whole print: each exit after a run, with its exit code', async (t) => {
@@ -166,8 +184,9 @@ test('the ratchet exits only once a slow reader has its whole print: each exit a
       if (c.verdict !== undefined) assert.equal(verdictOf(file.out)?.exitCode, c.verdict, `to a file the last line is the verdict record, exit ${c.verdict}`);
       if (c.last) assert.match(lastLine(file.out), c.last, 'its last line');
       if (c.stderr) assert.match(file.err, c.stderr, 'its words on stderr');
+      else assert.equal(file.err, '', 'nothing on stderr');
 
-      const slow = await ratchet(place, c.args, { ...opts, slow: true });
+      const slow = await ratchet(place, c.args, { ...opts, slow: true, hold: c.hold });
       assert.ok(slow.out === file.out, `through a slow pipe the print stops at byte ${slow.out.length} of ${file.out.length}; its last line begins ${JSON.stringify(lastLine(slow.out).slice(0, 60))}`);
       assert.equal(slow.code, file.code, 'the same exit code through a slow pipe');
       assert.equal(slow.signal, null, 'no signal');
