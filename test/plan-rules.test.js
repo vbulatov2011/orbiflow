@@ -8,21 +8,31 @@
 //
 // 1. THE SEAM (src/fluid-gl.js). A plan function is handed the device as a view of src/device-profile.js. The engine
 //    holds its class under three names, and step 0 put a view beside each: `ctx.dev` beside the class the engine goes
-//    by, `ctx.devGl` beside the class of its GL context, `renderFrame.devNow` beside the class of one frame. Nothing
-//    reads them yet. They must be the views of those three names at every moment: before there is a GL context, once
-//    there is one, when a class is handed to the engine at its making, when a render names a class of its own, and
-//    when a context is lost and comes back under another card. And the views the page tells a lane to make where no
-//    field holds one (the head of tools/lib/plan-proof.mjs, step 3) are the right ones: in render, beside
-//    `gpuClassNow`, `withClass(devView, args.gpuClass)` is the frame's own view at every render (the frame's record
-//    holds the render before's there, so render's decisions may not read it); in a step,
+//    by, `ctx.devGl` beside the class of its GL context, `renderFrame.devNow` beside the class of one frame. The
+//    levers are handed them. They must be the views of those three names at every moment: before there is a GL
+//    context, once there is one, when a class is handed to the engine at its making, when a render names a class of
+//    its own, and when a context is lost and comes back under another card; and each carries the detector's two
+//    flags. And the views the page tells a lane to make where no field holds one (the head of
+//    tools/lib/plan-proof.mjs, step 3) are the right ones: in render, `withClass(devView, args.gpuClass)`, which
+//    render makes at its head (its `devNow`), is the frame's own view at every render (the frame's record holds the
+//    render before's there, so render's decisions may not read it); in a step,
 //    `withClass(ctx.devGl, stepOpts && stepOpts.gpuClass)` is the view of the step's class, over every name a step
 //    may be given.
+//    THROUGH THE VIEWS ALONE (the levers' wave 3, item 1, its second half: lane Z's finding 1). Each name is asked of
+//    its view: the class of the GL context is `ctx.devGl.gpuClass`, a frame's class `frame.devNow.gpuClass`, and the
+//    detector's two flags are those that `ctx.dev` and `ctx.devGl` carry; the class the engine goes by is the one
+//    `stats()` says, as before. The test reads none of the four old fields that stood beside the views: ctx's two
+//    flags `isPhone` and `isTouch` (the detector's answer, of which the engine makes its views), ctx's getter
+//    `glGpuClass` (the class of the GL context) and the frame record's `gpuClassNow` (its class). No module of the
+//    page reads them, so a later lane may take them out of src/fluid-gl.js under this test as it stands: the test
+//    changes first and the code after, never the two together (docs/reports/refactor/tests/spec-tests.md, section 0).
 //    HOW THE TEST REACHES THEM. The engine hands neither record out, and nothing was added to it for this test. `ctx`
-//    is caught where the engine passes it to Object.defineProperties, which is wrapped while the engine is made. The
-//    frame record is caught at its first render: it has no field `devNow` of its own until then, so the first
-//    assignment goes to an accessor that the test puts on Object.prototype under that one name for the length of that
-//    render. Both are put back in a `finally`. If the engine stops making `ctx` that way, or names the field in the
-//    record's first form, the test says that it reached nothing, and the reach must be written anew.
+//    is caught where the engine passes it to Object.defineProperties, which is wrapped while the engine is made: it is
+//    the record given a getter `devGl`, the one such record. The frame record is caught at its first render: it has no
+//    field `devNow` of its own until then, so the first assignment goes to an accessor that the test puts on
+//    Object.prototype under that one name for the length of that render. Both are put back in a `finally`. If the
+//    engine stops making `ctx` that way, or names the field in the record's first form, the test says that it reached
+//    nothing, and the reach must be written anew.
 //
 // 2. THE MODULES (src/plan-*.js). Each is pure: it imports './device-profile.js' and './plan-*.js' and nothing else,
 //    and names no window, document, navigator, screen, clock, random, GL, `flag(` or `knob(`. Where it has LEVERS,
@@ -114,7 +124,7 @@ function engineWithCtx(overlay, opts) {
   const real = Object.defineProperties;
   let ctx = null;
   Object.defineProperties = function defineProperties(target, descriptors) {
-    if (descriptors && 'devGl' in descriptors && 'glGpuClass' in descriptors) ctx = target;
+    if (descriptors && 'devGl' in descriptors) ctx = target;
     return real.call(Object, target, descriptors);
   };
   try {
@@ -163,16 +173,19 @@ test('the seam: ctx.dev, ctx.devGl and the frame\'s devNow are the views of the 
       const { f, ctx } = engineWithCtx(env.overlay, handed ? { gpuClass: handed } : undefined);
       const flags = { isPhone: d.isPhone, isTouch: d.isTouch };
       const classOf = (card) => classifyGpu(card.renderer, { ...flags, maxTextureSize: card.limit }).gpuClass;
-      /** The two views of `ctx` are those of the names the engine holds now: `stats()` says the first, `ctx.glGpuClass` the second. */
+      /**
+       * The two views of `ctx` are those of the names the engine holds now: `stats()` says the first, and the second,
+       * the class of its GL context, is asked of its view. Both views carry the detector's two flags.
+       */
       const held = (when, first, second) => {
         assert.equal(f.stats().gpuClass, first, `${what}, ${when}: the class the engine goes by`);
-        assert.equal(ctx.glGpuClass, second, `${what}, ${when}: the class of the GL context`);
+        assert.equal(ctx.devGl.gpuClass, second, `${what}, ${when}: the class of the GL context`);
         assert.equal(ctx.dev, deviceView(flags, first), `${what}, ${when}: ctx.dev is ${ctx.dev && ctx.dev.formFactor}:${ctx.dev && ctx.dev.gpuClass}`);
         assert.equal(ctx.devGl, deviceView(flags, second), `${what}, ${when}: ctx.devGl is ${ctx.devGl && ctx.devGl.formFactor}:${ctx.devGl && ctx.devGl.gpuClass}`);
         assert.equal(ctx.dev, ctx.dev, 'asked again, the same object');
         assert.equal(ctx.devGl, ctx.devGl, 'asked again, the same object');
         assert.deepEqual([ctx.dev.isPhone, ctx.dev.isTouch], [!!f.stats().isPhone, !!f.stats().isMobile], `${what}, ${when}: the flags are the engine's`);
-        assert.deepEqual([ctx.isPhone, ctx.isTouch], [d.isPhone, d.isTouch], `${what}: the detector's answer`);
+        assert.deepEqual([ctx.dev.isPhone, ctx.dev.isTouch, ctx.devGl.isPhone, ctx.devGl.isTouch], [d.isPhone, d.isTouch, d.isPhone, d.isTouch], `${what}: the detector's answer, as each view carries it`);
       };
 
       // Before there is a GL context: the class handed to it, or one by the touch flag alone; "of the context", a desk's.
@@ -183,32 +196,34 @@ test('the seam: ctx.dev, ctx.devGl and the frame\'s devNow are the views of the 
       f.setVisible(true);
       assert.equal(f.isReady(), true, what);
       held('with a GL context', handed || classOf(env.card), classOf(env.card));
-      // A step's class (src/fluid-gl-step.js: `(stepOpts && stepOpts.gpuClass) || ctx.glGpuClass`, under the names
-      // gpuClassS and gpuClassNow) is the view the page names for it (the head of tools/lib/plan-proof.mjs, step 3).
+      // A step's class (the class the step names, and else that of the GL context: the old lines' gpuClassS and
+      // gpuClassNow of src/fluid-gl-step.js) has the view the page names for it, `withClass(ctx.devGl, stepOpts &&
+      // stepOpts.gpuClass)` (the head of tools/lib/plan-proof.mjs, step 3).
       for (const stepOpts of [undefined, null, {}, ...[...GPU_CLASSES, 'unknown', '', null, undefined, 0].map((gpuClass) => ({ gpuClass }))]) {
-        assert.equal(withClass(ctx.devGl, stepOpts && stepOpts.gpuClass), deviceView(flags, (stepOpts && stepOpts.gpuClass) || ctx.glGpuClass), `${what}: a step handed ${JSON.stringify(stepOpts)}`);
+        assert.equal(withClass(ctx.devGl, stepOpts && stepOpts.gpuClass), deviceView(flags, (stepOpts && stepOpts.gpuClass) || ctx.devGl.gpuClass), `${what}: a step handed ${JSON.stringify(stepOpts)}`);
       }
 
-      // A frame: its class is the render's own where it names one, and else the engine's.
+      // A frame: its class is the render's own where it names one, and else the engine's; asked of the frame's view.
       f.setDomain(H_DOMAIN, { preserve: false, burst: false });
       f.step(1 / 60);
       const frame = renderAndCatchFrame(f, FRAME);
       const frameIs = (when, name) => {
-        assert.equal(frame.gpuClassNow, name, `${what}, ${when}: the frame's class`);
+        assert.equal(frame.devNow.gpuClass, name, `${what}, ${when}: the frame's class`);
         assert.equal(frame.devNow, deviceView(flags, name), `${what}, ${when}: devNow is ${frame.devNow && frame.devNow.formFactor}:${frame.devNow && frame.devNow.gpuClass}`);
       };
       frameIs('a render that names no class', f.stats().gpuClass);
       assert.equal(frame.devNow, ctx.dev, `${what}: with no class of its own a frame's view is the engine's, the same object`);
       /**
        * A render, with the view a lane hands render's own decisions (the head of tools/lib/plan-proof.mjs, step 3):
-       * made beside `gpuClassNow` as `withClass(devView, args.gpuClass)`, it is the very object the frame's record gets.
-       * (Nothing sets devView between a render's start and its line of gpuClassNow, so ctx.dev taken before the call
-       * is that line's devView.) The record is not it at that moment: it holds the render before's view, counted here.
+       * made at the head of render as `withClass(devView, args.gpuClass)` (its `devNow`), it is the very object the
+       * frame's record gets. (Nothing sets devView between a render's start and that line, so ctx.dev taken before the
+       * call is that line's devView.) The record is not it at that moment: it holds the render before's view, counted
+       * here.
        */
       const renderAs = (args, when) => {
         const made = withClass(ctx.dev, args.gpuClass), last = frame.devNow;
         assert.equal(f.render(args), true, `${what}: ${when}`);
-        assert.equal(frame.devNow, made, `${what}, ${when}: the view made beside gpuClassNow is ${made && made.formFactor}:${made && made.gpuClass}, the frame's own ${frame.devNow && frame.devNow.formFactor}:${frame.devNow && frame.devNow.gpuClass}`);
+        assert.equal(frame.devNow, made, `${what}, ${when}: the view render makes at its head is ${made && made.formFactor}:${made && made.gpuClass}, the frame's own ${frame.devNow && frame.devNow.formFactor}:${frame.devNow && frame.devNow.gpuClass}`);
         renders++;
         if (last !== made) stale++;
       };
@@ -257,7 +272,7 @@ test('the seam: ctx.dev, ctx.devGl and the frame\'s devNow are the views of the 
     } finally { env.restore(); }
   }
   assert.equal(cases, DEVICES_OF_THE_SEAM.length * (GPU_CLASSES.length + 2));
-  t.diagnostic(`${renders} renders made by the test: at each, the view made beside gpuClassNow was the frame's own; ${stale} of them began with the frame's record holding another view (the render before's), which is why render's own decisions may not read renderFrame.devNow`);
+  t.diagnostic(`${renders} renders made by the test: at each, the view render made at its head was the frame's own; ${stale} of them began with the frame's record holding another view (the render before's), which is why render's own decisions may not read renderFrame.devNow`);
 });
 
 test('the seam: the cards of the stand-in reach every class, so each view was seen under a name that changed', () => {
