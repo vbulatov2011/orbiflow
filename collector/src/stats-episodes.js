@@ -724,7 +724,7 @@ export function buildReproSteps(ep) {
           s.firstFrameMs !== undefined ? `1stFr=${s.firstFrameMs}ms` : '',
           s.events !== undefined ? `${s.events} ev` : '',
           s.wheelPath?.length ? `${s.wheelPath.length} path samples${s.wheelTruncated ? ' (combined)' : ''}`
-            : s.wheelTruncated ? 'path omitted' : '',
+            : s.wheelTruncated ? 'path omitted' : s.events > 1 ? 'totals only' : '',
           s.maxGapMs !== undefined ? `maxGap=${s.maxGapMs}ms` : '',
         ].filter(Boolean).join(', ');
         steps.push(

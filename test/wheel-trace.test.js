@@ -125,6 +125,18 @@ test('episode budget leaves 48 short paths intact and limits a full trace of lon
   }
 });
 
+test('legacy pan and zoom totals replay as partial in either pane, single ticks and scripted controls stay exact', async () => {
+  for (const op of ['wheel', 'zoom']) for (const target of ['pattern', 'surface']) {
+    const step = { op, target, t: 0, dt: 12, dx: 6, dy: 0 };
+    const out = await replay([{ ...step, events: 3 }]);
+    assert.equal(out.parity, 'partial');
+    assert.match(out.partialReason, /wheel path unavailable/);
+    assert.deepEqual(out.sent.map(([t, x]) => [t, x]), [[4, 2], [8, 2], [12, 2]]);
+    assert.equal((await replay([{ ...step, dt: 0, events: 1 }])).parity, 'full');
+    assert.equal((await replay([step])).parity, 'full');
+  }
+});
+
 test('malformed or dropped paths use legacy totals and report partial replay', async () => {
   const step = { op: 'wheel', t: 0, dt: 12, dx: 6, dy: 0, events: 3 };
   const legacy = await replay([step]);

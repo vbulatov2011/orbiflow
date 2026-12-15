@@ -16841,3 +16841,47 @@ His original rates were 11.4 skips and 5.7 pops per thousand frames. The matchin
 - 11. Neither iPad, Safari, nor either Pixel was used during the overnight device reservation.
 
 **Waiting for his look** on iPad M4 in Chrome, [238 Jets with the original camera](https://yaroslavvb.github.io/orbiflow/#k=238&p=012&c=&print=jets&tc=c2.1.0&v=0_-2.5236499353_0.726080137_-1.2794780214&eye=-0.32_-0.484_1_0.008).
+
+## Mon 14 Dec 2026, 11:54, spoken · n-1212-175146 · n-1214-115417 · Hub #17 · Fast scrolling in ∗22222 Jets
+
+> [If|Feedback] we [go|∅] [back|∅] to [OrbiFlow,|Orbi Flow,] I'm looking at the color symmetries of the star
+> [22-222,|22, 222,] and after scrolling fast I saw some [artifacts—okay,|artifacts, okay,] but now it looks fine.
+
+**Telemetry**, 11:50 to 11:58 (29 episodes):
+
+- macOS 26 · Chrome 159 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `*22222` · jets · disc, zoom 1,
+  picture 3682x2948; 10 episodes, 165 skips, 11 pops, ghost 1.2, blurry, 34.9 fps@60Hz, i95=17.7/iWorst=121.8ms,
+  workMax=33.3ms, hoMax=32.8ms, gpuQ=30.4ms, slowFrames=44,
+  anomalies=44(tab-return,moderate-ghosting,severe-ghosting); drag, ambient, tc
+- macOS 26 · Chrome 159 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `*22222` · pebbles · disc, zoom 1,
+  picture 3682x2948; 2 episodes, 2 skips, 5 pops, soft, 58 fps@60Hz, i95=17.6/iWorst=33.37ms, workMax=13.8ms,
+  hoMax=6.8ms, gpuQ=20.4ms, slowFrames=3; print-menu
+- macOS 26 · Chrome 159 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `*` · pebbles · globe, zoom 1,
+  picture 3682x2948; 3 episodes, 0 skips, 3 pops, soft, 60 fps@60Hz, i95=17.6/iWorst=50.07ms, workMax=27.81ms,
+  hoMax=11.64ms, gpuQ=2.6ms, slowFrames=2, anomalies=1(wheel-cadence-jerk); tab, drag
+- macOS 26 · Chrome 159 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `3333` · pebbles · disc, zoom 1,
+  picture 3682x2948; 1 episode, 0 skips, 4 pops, 60 fps@60Hz, i95=17.6/iWorst=50.07ms, workMax=13.28ms, hoMax=0.8ms,
+  gpuQ=16.1ms, slowFrames=1; drag
+- macOS 26 · Chrome 159 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `3333` · chain · disc, zoom 1,
+  picture 3682x2948; 2 episodes, 4 skips, 9 pops, ghost 0.5, 57.1 fps@60Hz, i95=17.6/iWorst=50.07ms,
+  workMax=11.27ms, hoMax=8.1ms, gpuQ=17.4ms, slowFrames=3, anomalies=3(moderate-ghosting,wheel-cadence-jerk);
+  print-menu, drag
+- macOS 26 · Chrome 159 · M5 Max, build `8fc19bd` (Orbiflow), on GitHub Pages: `2*` · jets · globe, zoom 1, picture
+  3682x2948; 2 episodes, 9 skips, 2 pops, ghost 1.04, blurry, 60 fps@60Hz, i95=17.6/iWorst=17.8ms, workMax=15.6ms,
+  hoMax=15.1ms, gpuQ=16.5ms, slowFrames=10, anomalies=17(center-pixelated,moderate-ghosting,wheel-cadence-jerk);
+  drag
+- and 2 more views
+- nearest to the note: episode 15764 on macOS 26 · Chrome 159 · M5 Max, ended 11:54:22, `*22222` · jets · disc, 16
+  skips and 1 pop in 744 frames, 59.1 fps@60Hz, i95=17.5/iWorst=33.33ms, workMax=17.23ms, hoMax=16.8ms, gpuQ=3.2ms,
+  slowFrames=5, anomalies=9(moderate-ghosting,severe-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*22222&p=k0-k1-c1.c1-k2-c2.c2-k3-k4&c=2.12255_0_1_a0/2.12255_0_2_a0&print=jets&tc=c2.1.0.0.0.0&v=1_1.534197378_0.4659235679_-1.6925459634&dec=0
+  . Replay: `node tools/repro-episode.mjs 15764`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797278057000&padSec=240&compact=1&limit=200`
+
+
+**Class.** A transient artifact during a fast trackpad pan can disappear as soon as the hand slows. In 15764 the nine batches were pans in Chrome on the M5. The original had 21.51 skips and 1.34 pops per thousand frames. Two severe ghost alerts coincided with steps of 360.18 and 363.15 CSS pixels. The 481.96 pixel maximum and the 1.2 peak score need not be the same frame. A reported 100% shutter coverage gives no sample count for this recording.
+
+**Meter first.** In guarded Chromium on the mini, the published c27abdd reached 385.94 CSS pixels per frame. Its soft end still left estimated risk in 7 of 276 samples. The tool called this full even though only the nine totals survived. Replay now identifies the missing wheel or zoom paths in the page and CLI, and the inspector distinguishes totals from a single tick. Positive legacy peaks survive without a fabricated sample count. A second replay (31.6% host CPU) reached 427.32 pixels with 7 of 273 samples at risk and reported partial. Neither run recovers his actual direction changes.
+
+A first moving frame after rest or a gap over 180 ms previously lost its peak travel and ignored distinct copies within an exposure. With 182 samples over a 400 pixel step the model scored 1.072 but the window showed zero movement and no alert. The window now records 400 and one risk sample. At 420 samples over the same distance it records 400 without an alert. The test sweeps 360, 400 and 482 pixels, one and two passes, pauses and suppressed transitions. This is a model of visible risk. His note that it looked fine afterward cannot tell us the timing of every bad frame.

@@ -307,6 +307,7 @@ function makeMockStore() {
         { op: 'drag', t: 3870, dt: 80, ptr: 'touch', touchPair: 7, touchSlot: 0, ms: 0, actualMs: 16.25,
           touchPath: [[0, 0.3, 0.45], [37, 0.21, 0.48], [80, 0.1, 0.5]] },
         { op: 'drag', t: 4000, dt: 88, ptr: 'touch', touchPair: 8, touchSlot: 0 },
+        { op: 'wheel', t: 4110, dt: 699, events: 42, dx: -53, dy: -7684 },
         { op: 'zoom', t: 2950, dt: 220, dx: 0, dy: -140, x: 0.5, y: 0.5, kind: 'mouse', routed: 'zoom', from: 1.0, to: 2.1, firstFrameMs: 42.5, events: 6, maxGapMs: 51.0 },
       ],
       reproSteps: [
@@ -1363,6 +1364,7 @@ async function run() {
     assert.match(panText, /3 excluded · 1 alert/);
     assert.match(panText, /5 CSS px.*Δx -3 · Δy \+4/s);
     assert.match(await page.textContent('#inspector-body'), /3 path samples \(combined\)/);
+    assert.match(await page.textContent('#inspector-body'), /totals only/);
     const loadText = await page.textContent('#inspector-load');
     assert.match(loadText, /High CPU pressure during this episode/);
     assert.match(loadText, /All skips remain in the totals/);

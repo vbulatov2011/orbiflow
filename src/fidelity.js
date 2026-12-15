@@ -5,6 +5,7 @@ import { usesScrollLayout } from './motifs.js';
 import { createFidelityGL } from './fidelity-gl.js';
 import { appendSample, sampleKey } from './visual-samples.js';
 import { createScaleReversalTracker } from './scale-reversals.js';
+import { GAP_SEEN_PX } from './ghost-model.js';
 
 export { FIDELITY_SHADERS, computePerceptualGhosting, analyzePixelGrid, computeCameraFidelityMotion } from './fidelity-math.js';
 
@@ -780,15 +781,22 @@ export function createFidelityTracker({
     const step = Number.isFinite(opts.stepPx) && opts.stepPx > 0 ? opts.stepPx : 0;
     const defaultContrast = spatial.valid ? clampVal(Math.max(spatial.meanEdge * 6.0, spatial.lumaStd * 3.5, 0.65), 0.65, 1.0) : 0.85;
     const g = computePerceptualGhosting({ ...opts, edgeContrast: opts.edgeContrast !== undefined ? opts.edgeContrast : defaultContrast });
-    const register = (step >= 1.5 && prevGhostStep >= 1.5) || ((!opts.blurActive || !!opts.unblurredMarks) && step >= 18);
+    // Repeated-frame strobing needs two steps. Distinct samples within
+    // one exposure can leave copies on the very first frame (15764).
+    // Require known spacing, and retain the existing score threshold.
+    const sparse = opts.blurActive && Number.isFinite(opts.blurTaps) && opts.blurTaps >= 2
+      && step > GAP_SEEN_PX * opts.blurTaps;
+    const register = (step >= 1.5 && prevGhostStep >= 1.5) || ((!opts.blurActive || !!opts.unblurredMarks || sparse) && step >= 18);
     const activeGhost = register && ghostT >= suppressUntil;
+    // A densely exposed first step also contributes to peak travel.
+    const measuredStep = ghostT >= suppressUntil ? step : 0;
     prevGhostStep = step; lastGhostSampleAt = ghostT;
 
     const effScore = activeGhost ? g.score : Math.min(g.score, 0.25), effGrade = ghostGradeOf(effScore), counted = activeGhost && effScore >= 0.40;
     if (ghostT >= suppressUntil) ghostScore += 0.25 * (effScore - ghostScore);
+    if (measuredStep > ghostStepPx) ghostStepPx = measuredStep;
     if (activeGhost) {
       if (effScore > ghostMax) { ghostMax = effScore; ghostGrade = effGrade; }
-      if (g.stepPx > ghostStepPx) ghostStepPx = g.stepPx;
       if (g.copies > ghostCopies) ghostCopies = g.copies;
       if (g.mprtBlurPx > mprtBlurPx) mprtBlurPx = g.mprtBlurPx;
       if (g.velPxPerSec > scrollVelPx) scrollVelPx = g.velPxPerSec;
@@ -802,9 +810,9 @@ export function createFidelityTracker({
     for (const cp of ghostCheckpoints.values()) {
       if (gen) addGeneratorSample(cp.generators, gen);
       cp.samples += 1;
+      if (measuredStep > cp.maxStep) cp.maxStep = measuredStep;
       if (activeGhost) {
         if (effScore > cp.maxScore) cp.maxScore = effScore;
-        if (g.stepPx > cp.maxStep) cp.maxStep = g.stepPx;
         if (g.copies > cp.maxCopies) cp.maxCopies = g.copies;
         if (g.mprtBlurPx > cp.maxMprt) cp.maxMprt = g.mprtBlurPx;
         if (g.velPxPerSec > cp.maxVel) cp.maxVel = g.velPxPerSec;
@@ -815,7 +823,7 @@ export function createFidelityTracker({
     const gSlot = ghostRingPos;
     ghostRingPos = (ghostRingPos + 1) % GHOST_RING;
     gSerialBuf[gSlot] = ++ghostSerial;
-    gScoreBuf[gSlot] = activeGhost ? effScore : 0; gStepBuf[gSlot] = activeGhost ? g.stepPx : 0;
+    gScoreBuf[gSlot] = activeGhost ? effScore : 0; gStepBuf[gSlot] = measuredStep;
     gCopiesBuf[gSlot] = activeGhost ? g.copies : 1; gMprtBuf[gSlot] = activeGhost ? g.mprtBlurPx : 0;
     gVelBuf[gSlot] = activeGhost ? g.velPxPerSec : 0;
     gShutBuf[gSlot] = gen | (step >= 3.0 ? 1 : 0) | (step >= 3.0 && opts.blurActive ? 2 : 0);

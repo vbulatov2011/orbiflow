@@ -87,6 +87,10 @@ export function replayParity({ status, partial, partialReason, timeline }, trim,
     if (!pairs.size && (turn || multi)) qualify(turn ? 'turn path unavailable' : 'multi-touch path unavailable');
     if (trace.some(s => s?.op === 'zoom-pinch')) qualify('pinch endpoints only');
     else if (!pairs.size && action('zoom-pinch')) qualify('pinch path unavailable');
+    for (const step of trace) {
+      const gap = wheelPathGap(step);
+      if (gap) qualify(gap === 'coalesced' ? 'wheel inputs coalesced' : 'wheel path unavailable, using totals');
+    }
     // A pre-pair runner can report success after serializing both drags.
     for (const index of pairs.keys()) {
       if (!Array.isArray(timeline?.steps) || !timeline.steps.some(s =>
@@ -169,6 +173,15 @@ function recordedWheelPath(step) {
     x += sx; y += sy;
   }
   return path[0][0] === 0 && last === dt && Math.abs(x - dx) <= 0.010001 && Math.abs(y - dy) <= 0.010001 ? path : null;
+}
+
+// Only a recorded batch needs a path. A single tick or a scripted
+// control with just a delta and duration can be replayed as supplied.
+export function wheelPathGap(step) {
+  if (step?.op !== 'wheel' && step?.op !== 'zoom') return null;
+  if (step.wheelPath === undefined && !step.wheelTruncated && !(step.events > 1)) return null;
+  if (!recordedWheelPath(step)) return 'missing';
+  return step.wheelTruncated ? 'coalesced' : null;
 }
 
 /** Resolve a wheel replay step preserving exact 0, sign, unit, target, modifiers, and anchor. */
@@ -280,10 +293,22 @@ function summarizeStages(perfSum) {
 
 // A recording can put the episode window at top level or under fidelity.
 // Its older nested ghost object holds lifetime counts and is never a window.
-function ghostReadings(data) {
+function ghostReadings(data, recorded = false) {
   const read = key => data[key] ?? data.fidelity?.[key];
   const count = n => Number.isSafeInteger(n) && n >= 0 && n <= 10000000;
   const samples = read('ghostSamples'), frames = read('ghostFrames');
+  // Early episodes saved peaks before they counted samples. The reader
+  // supplies defaults of 0, 0 and 100 even for unmeasured records.
+  if (recorded && samples == null && frames == null) {
+    const out = {};
+    const peak = read('ghostMax'), step = read('ghostStepPx');
+    if (Number.isFinite(peak) && peak > 0 && peak <= 2) out.ghostMax = +peak.toFixed(3);
+    if (Number.isFinite(step) && step > 0) out.ghostStepPx = round2(step);
+    const pct = data.fidelity?.shutterCoveredPct ?? data.shutterCoveredPct;
+    if (out.ghostStepPx >= 3 && Number.isFinite(pct) && pct >= 0 &&
+        (pct < 100 || data.fidelity?.shutterCoveredPct === 100)) out.shutterCoveredPct = pct;
+    return out;
+  }
   if (!count(samples) || !count(frames) || frames > samples) return {};
   if (!samples) return { ghostSamples: 0 };
   const out = { ghostSamples: samples, ghostFrames: frames };
@@ -329,7 +354,7 @@ export function visualReadings(data, baseline = null) {
   if (comparable && data.generation !== baseline.generation) out.resetDuringRun = true;
   // The final UI flags can already be off. Use only the recorded episode
   // counters, or the replay's own freshly reset meter before settling.
-  if (!baseline) Object.assign(out, ghostReadings(data));
+  if (!baseline) Object.assign(out, ghostReadings(data, true));
   else if (comparable && baseline.ghost && data.ghost && !out.resetDuringRun) {
     const start = baseline.ghost, ghost = data.ghost;
     // A chart change can reset just the ghost meter. Maxima cannot be
@@ -1183,9 +1208,6 @@ export function createReproRunner(deps = {}) {
           if (stepRes.sampled && stepDt > limitMs) {
             partial = true;
             partialReason ||= `capped at ${explicitCapMs} ms`;
-          } else if (step.wheelTruncated || (step.wheelPath !== undefined && !stepRes.sampled)) {
-            partial = true;
-            partialReason ||= stepRes.sampled ? 'wheel inputs coalesced' : 'wheel path unavailable, using totals';
           }
         } else if (op === 'zoom-pinch') {
           stepRes = await replayZoomPinch(step);

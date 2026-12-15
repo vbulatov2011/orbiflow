@@ -4414,7 +4414,7 @@
             tr.routed ? `routed=${tr.routed}` : '',
             tr.deltaMode ? `dm=${tr.deltaMode}` : '',
             tr.wheelPath?.length ? `${tr.wheelPath.length} path samples${tr.wheelTruncated ? ' (combined)' : ''}`
-              : tr.wheelTruncated ? 'path omitted' : '',
+              : tr.wheelTruncated ? 'path omitted' : tr.events > 1 ? 'totals only' : '',
             tr.from !== undefined && tr.to !== undefined ? `zoom ${tr.from}→${tr.to}` : '',
             tr.firstFrameMs !== undefined ? `1stFr=${num(tr.firstFrameMs).toFixed(1)}ms` : '',
             tr.events !== undefined ? `${Math.round(num(tr.events))} ev` : '',

@@ -5123,6 +5123,18 @@ test('pan-drift distinguishes measured, excluded and unknown coverage on compact
   assert.match(md, /Peak projection error 5 CSS px \(Δx -3, Δy 4\)/);
 });
 
+test('wheel and zoom summaries identify legacy totals without treating a single tick as missing', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const trace = ['wheel', 'zoom'].flatMap(op => [1, 42].map(events =>
+    ({ op, t: 300, dt: events === 1 ? 0 : 699, events, dx: -53, dy: -7684 })));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST',
+    body: JSON.stringify({ ts: now, app: 'orbiflow', deviceId: 'legacy', frames: 744, skips: 16, trace }),
+  })).json();
+  const md = await (await callApi(worker, env, '/api/episodes/' + ids[0] + '?format=md')).text();
+  assert.equal(md.match(/42 ev, totals only/g)?.length, 2);
+  assert.doesNotMatch(md, /1 ev, totals only/);
+});
+
 test('pan-drift wheel and zoom paths retain ordered signed deltas and totals or fall back to the step', async () => {
   const now = 1796700000000;
   const { worker, env } = makeTestEnv(now);

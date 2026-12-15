@@ -12,7 +12,7 @@ import { formatHostLoad, startHostLoad } from './lib/host-load.mjs';
 import { cpuPressureCode, sanitizeLoadContext } from '../collector/src/load-context.js';
 import { jetMotionSummary, sanitizeJetMotion } from '../collector/src/jet-motion.js';
 import { sanitizeSurfaceView, sanitizeTransportTrim } from '../collector/src/stats-ingest.js';
-import { replayParity, visualReadings } from '../src/repro.js';
+import { replayParity, visualReadings, wheelPathGap } from '../src/repro.js';
 import { usesClockCopies } from '../src/motifs.js';
 import { serveFolder } from './lib/serve.mjs';
 
@@ -174,6 +174,10 @@ function hasMotionFields(data) {
   return data && typeof data === 'object' && ('jetMotion' in data || 'sceneAlerts' in data || 'drawGap' in data);
 }
 
+function hasGhostReadings(data) {
+  return data?.ghostSamples != null || data?.ghostMax > 0 || data?.ghostStepPx > 0;
+}
+
 // Older bundles may say "full" even when only a subset was recorded.
 export function recordingResult(ep, result) {
   const trim = sanitizeTransportTrim(ep?.diagnostics?.transportTrim) ?? sanitizeTransportTrim(ep?.transportTrim);
@@ -187,7 +191,7 @@ export function recordingResult(ep, result) {
   const starts = ep?.webkitBegunLate ?? ep?.diagnostics?.webkitBegunLate;
   if (Number.isSafeInteger(starts) && starts >= 0) recorded.webkitBegunLate = starts;
   const visual = visualReadings(ep).visual;
-  if (visual?.ghostSamples != null) recorded.visual = { ...out?.original?.visual, ...visual };
+  if (hasGhostReadings(visual)) recorded.visual = { ...out?.original?.visual, ...visual };
   if (Object.keys(recorded).length || hasMotionFields(out?.original)) {
     const { jetMotion, sceneAlerts, drawGap, ...other } = out?.original ?? {};
     out = { ...out, original: { ...other, ...recorded } };
@@ -212,9 +216,10 @@ export function recordingResult(ep, result) {
 
 function ghostSummary(data) {
   if (data?.ghostResetDuringRun || data?.resetDuringRun) return 'unavailable after meter reset';
-  if (data?.ghostSamples == null) return 'unavailable';
-  if (!data.ghostSamples) return '0 samples · risk unavailable';
-  const fields = [`${data.ghostFrames} of ${data.ghostSamples} samples at risk${data.ghostLostDetail ? ' (partial)' : ''}`];
+  if (!hasGhostReadings(data)) return 'unavailable';
+  if (data.ghostSamples === 0) return '0 samples · risk unavailable';
+  const fields = [data.ghostSamples == null ? 'sample count unknown'
+    : `${data.ghostFrames} of ${data.ghostSamples} samples at risk${data.ghostLostDetail ? ' (partial)' : ''}`];
   // The fastest step and highest score can come from different frames.
   if (data.ghostMax != null) fields.push('peak score ' + data.ghostMax);
   if (data.ghostStepPx != null) fields.push(`largest step ${data.ghostStepPx} CSS px`);
@@ -256,8 +261,8 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
       ? `${p.maxErrorPx} CSS px peak in ${p.samples} steps`
       : (p?.skipped ? 'no eligible steps' : 'unknown');
     lines.push(`Pan error · recorded ${describe(pan)} · replay ${describe(r.panDrift)}`);
-    const summed = steps.filter(s => s.events !== 1 && !s.wheelPath?.length).length;
-    if (summed) lines.push(`Wheel path unavailable in ${summed} batches. Replaying totals cannot recover their direction changes.`);
+    const summed = steps.filter(s => wheelPathGap(s) === 'missing').length;
+    if (summed) lines.push(`Wheel path unavailable in ${summed} ${summed === 1 ? 'batch' : 'batches'}. Replaying totals cannot recover the direction changes.`);
   }
   const origDur = res?.recordedDurationMs ?? o.durationMs ?? ep?.durationMs ?? null;
   const repDur = res?.replayedDurationMs ?? null;
@@ -298,7 +303,7 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
       if (data?.anomalyKinds?.length) fields.push('anomaly samples ' + data.anomalyKinds.join(', '));
       if (data?.resetDuringRun) fields.push('partial counts after meter reset');
       lines.push(`${label} visual checks · ${fields.join(' · ') || 'unavailable'}`);
-      if (originalVisual?.ghostSamples != null || r.visual?.ghostSamples != null || r.visual?.ghostResetDuringRun) {
+      if (hasGhostReadings(originalVisual) || hasGhostReadings(r.visual) || r.visual?.ghostResetDuringRun) {
         lines.push(`${label} estimated ghosting · ${ghostSummary(data)}`);
       }
       if (originalVisual?.generatorMarks || r.visual?.generatorMarks) {

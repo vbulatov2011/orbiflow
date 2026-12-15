@@ -1868,6 +1868,43 @@ test('spherical fluid empirical blur detection upgrades *432 and 2*2 views promp
   meter.fidelity.dispose();
 });
 
+test('15764: a sparse shutter can show separate copies on the very first step, including after a long pause', () => {
+  // Sweep the fast-gesture range and both density budgets. At 60 Hz
+  // poor sampling within a frame is visible even without a preceding
+  // step. Repeated-frame ghosts still require evidence of repetition.
+  for (const stepPx of [360, 400, 482]) for (const blurTaps of [8, 182, 420]) {
+    let t = 1000;
+    const alerts = [];
+    const f = createFidelityTracker({ nowFn: () => t, onAnomaly: ev => alerts.push(ev) });
+    const step = () => f.sampleGhosting({ stepPx, blurTaps, blurPasses: blurTaps === 8 ? 1 : 2,
+      t, dtMs: 1000 / 60, drawHz: 60, edgeContrast: .85, blurActive: true, blurSteps: 1,
+      prevTravel: 0, tentTravel: stepPx });
+    const sparse = blurTaps !== 420;
+    for (const pause of [0, 2200]) {
+      t += pause;
+      const before = f.ghostWindowMax(Infinity);
+      assert.equal(step().counted, sparse);
+      const window = f.ghostWindowMax(before);
+      assert.equal(window.stepPx, stepPx);
+      assert.equal(window.ghostFrames, +sparse);
+      assert.equal(f.ghostWindowMax(-1).stepPx, stepPx);
+      assert.equal(f.get().ghost.stepPx, stepPx);
+    }
+    assert.equal(alerts.length, sparse ? 2 : 0);
+    for (const event of alerts) {
+      assert.equal(event.stepPx, stepPx);
+      assert.equal(event.prevTravel, 0);
+      assert.equal(event.blurTaps, blurTaps);
+    }
+    f.reset();
+    f.suppress(500);
+    t += 10;
+    assert.equal(step().counted, false);
+    assert.equal(f.ghostWindowMax(-1).stepPx, 0);
+    f.dispose();
+  }
+});
+
 test('zoom/wheel ghosting: 180ms gap reset, unblurred single-step >= 18px jump, cooldown anomalies, and page-meter surface/reset', async () => {
   let now = 2000;
   const anoms = [];

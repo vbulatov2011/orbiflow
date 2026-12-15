@@ -504,6 +504,41 @@ test('replay compares estimated ghosting across all samples without requiring ge
   assert.doesNotMatch(text, /generator marks/);
 });
 
+test('15764 shape on an older runner preserves ghost peaks and marks all nine missing wheel paths', () => {
+  const old = { status: 'done', parity: 'full', partial: false, original: { visual: { pops: 1 } } };
+  const fidelity = { ghostMax: 1.2, ghostStepPx: 481.96, shutterCoveredPct: 100 };
+  const trace = Array.from({ length: 9 }, (_, i) => ({ op: 'wheel', t: i * 100, dt: 40, events: 3, dx: 0, dy: 120 }));
+  const record = { print: 'jets', trace, fidelity };
+  const result = recordingResult(record, old);
+  assert.deepEqual(result.original.visual, { pops: 1, ...fidelity });
+  assert.equal(result.parity, 'partial');
+  assert.equal(result.partialReason, 'wheel path unavailable, using totals');
+  const report = formatReproReport(1, 1, record, old);
+  assert.match(report, /done\/partial/);
+  assert.match(report, /Wheel path unavailable in 9 batches/);
+  assert.match(report, /Recorded estimated ghosting · sample count unknown · peak score 1.2 · largest step 481.96 CSS px · reported shutter coverage 100% \(count unknown\)/);
+  assert.doesNotMatch(report, /0 of .* samples at risk/);
+  assert.deepEqual(visualReadings({ ghostMax: 0, ghostStepPx: 0, shutterCoveredPct: 100 }), {});
+  assert.deepEqual(visualReadings({ ghostMax: 0, ghostStepPx: 50, shutterCoveredPct: 100 }), { visual: { ghostStepPx: 50 } });
+  assert.deepEqual(visualReadings({ ghostMax: 1.2, ghostStepPx: -1 }), { visual: { ghostMax: 1.2 } });
+  assert.deepEqual(visualReadings({ fidelity: { ghostMax: 9, ghostStepPx: Infinity } }), {});
+});
+
+test('the CLI qualifies missing and combined wheel paths even if an older bundle said full', () => {
+  const old = { status: 'done', parity: 'full', partial: false };
+  for (const op of ['wheel', 'zoom']) {
+    const step = { op, t: 0, dt: 12, dx: 0, dy: 6 };
+    const wheelPath = [[0, 0, 4], [12, 0, 2]];
+    const combined = { ...step, events: 3, wheelPath, wheelTruncated: true };
+    assert.equal(recordingResult({ trace: [combined] }, old).partialReason, 'wheel inputs coalesced');
+    const invalid = { ...combined, dy: 10 };
+    assert.match(formatReproReport(1, 1, { trace: [invalid] }, old), /done\/partial[\s\S]*Wheel path unavailable in 1 batch\./);
+    const exact = { trace: [step, { ...step, events: 1 }, { ...step, events: 2, wheelPath }] };
+    assert.equal(recordingResult(exact, old).parity, 'full');
+    assert.doesNotMatch(formatReproReport(1, 1, exact, old), /Wheel path unavailable/);
+  }
+});
+
 test('older replay bundles can recover the recorded ghost window without inventing motion coverage', () => {
   const old = { status: 'done', original: { visual: { pops: 2 } }, replay: { skips: 0 } };
   const measured = { ghostSamples: 5, ghostFrames: 0, ghostMax: 0, ghostStepPx: 14, shutterCoveredPct: 100 };
