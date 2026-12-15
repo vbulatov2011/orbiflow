@@ -33,6 +33,28 @@ export function dispatchUiNoop(control, sig = '', reason = 'noop') {
   window.dispatchEvent(new CustomEvent('orbiflow:ui-noop', { detail: { control: String(control || ''), sig: String(sig || ''), reason: String(reason || 'noop') } }));
 }
 
+let sharedKeyNoteEl = null, sharedKeyNoteTimer = 0;
+function showKeyNote(btn, text, ms = 2200) {
+  if (!btn || typeof document === 'undefined') return;
+  if (!sharedKeyNoteEl || !sharedKeyNoteEl.isConnected) {
+    sharedKeyNoteEl = document.createElement('div');
+    sharedKeyNoteEl.className = 'key-note';
+    sharedKeyNoteEl.id = 'key-note';
+    sharedKeyNoteEl.setAttribute('role', 'status');
+    sharedKeyNoteEl.setAttribute('aria-live', 'polite');
+    document.body.append(sharedKeyNoteEl);
+  }
+  sharedKeyNoteEl.textContent = text;
+  const b = btn.getBoundingClientRect(), at = noteSpot({ key: { l: b.left, t: b.top, r: b.right, b: b.bottom }, w: sharedKeyNoteEl.offsetWidth, h: sharedKeyNoteEl.offsetHeight, win: roomOf(document), keys: keysInSight(document) });
+  sharedKeyNoteEl.style.left = `${Math.round(at.left)}px`;
+  sharedKeyNoteEl.style.top = `${Math.round(at.top)}px`;
+  sharedKeyNoteEl.dataset.on = '0';
+  void sharedKeyNoteEl.offsetWidth;
+  sharedKeyNoteEl.dataset.on = '1';
+  clearTimeout(sharedKeyNoteTimer);
+  sharedKeyNoteTimer = setTimeout(() => { if (sharedKeyNoteEl) sharedKeyNoteEl.dataset.on = '0'; }, ms);
+}
+
 /**
  * Parameterized Apple Pencil tap normalizer for UI buttons and dialog backdrops.
  * Synthesizes crisp clicks on pen-up within `maxTapPx` when not scrolled, and drops
@@ -382,7 +404,7 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
   const touchy = () => !!pad && !!coarse && coarse.matches;
   const setArmed = (on) => { armed = !!on; if (armed) field.dataset.armed = '1'; else delete field.dataset.armed; };
   const syncKeys = () => { if (pad) field.setAttribute('inputmode', touchy() && !sysKeys ? 'none' : 'text'); };
-  const showPad = (on) => { if (!pad || pad.hidden === !on) return; if (on) hostFoot(); pad.hidden = !on; barMoved(); };
+  const showPad = (on) => { if (!pad || (on && document.activeElement !== field) || pad.hidden === !on) return; if (on) hostFoot(); pad.hidden = !on; barMoved(); };
   const refocus = () => { passing = true; try { field.focus({ preventScroll: true }); } catch { field.focus(); } passing = false; };
   const endPad = () => { showPad(false); setArmed(false); if (sysKeys) { sysKeys = false; syncKeys(); } };
   const leaveField = () => { padDown = -Infinity; if (document.activeElement === field) field.blur(); else endPad(); };
@@ -433,23 +455,37 @@ export function installSigFieldAndPad({ $, getModel, load, surfaceForBad, playCt
     });
     field.addEventListener('pointerdown', () => { if (document.activeElement === field) { setArmed(false); offered = false; } });
     field.addEventListener('click', () => { if (touchy() && !sysKeys && document.activeElement === field) showPad(true); });
-    let padTap = null;
+    // The pad shows only while the signature field has focus (his note of Mon 14 Dec 2026, 20:55): any press, drag,
+    // pinch or scroll outside the field and pad blurs the field and dismisses the pad while letting the action proceed.
+    // Only a press on a key directly below a static column pad waits for its click so the key does not jump away first.
     document.addEventListener('pointerdown', (ev) => {
-      padTap = null;
-      if (pad.hidden || !(ev.target instanceof Element)) return;
-      if (ev.target.closest('#sig-pad') || ev.target.closest('.custom-field')) return;
-      padTap = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
-      if (onKey(ev.target) && getComputedStyle(pad).position === 'static') { clearTimeout(padWaits); padWaits = setTimeout(padGoes, 4000); }
+      if (!(ev.target instanceof Element)) return;
+      const inField = ev.target === field || (!!ev.target.closest('.custom-field') && !ev.target.closest('#famous-key'));
+      if (ev.target.closest('#sig-pad') || inField) { clearTimeout(padWaits); padWaits = 0; padOwed = false; return; }
+      if (pad.hidden) {
+        if (document.activeElement === field) leaveField();
+        return;
+      }
+      if (onKey(ev.target) && getComputedStyle(pad).position === 'static') {
+        padOwed = true;
+        clearTimeout(padWaits); padWaits = setTimeout(padGoes, 4000);
+        return;
+      }
+      clearTimeout(padWaits); padWaits = 0; padOwed = false;
+      leaveField();
     }, true);
-    document.addEventListener('pointerup', (ev) => {
-      const t = padTap; padTap = null;
-      const tap = !!t && !pad.hidden && ev.pointerId === t.id && Math.hypot(ev.clientX - t.x, ev.clientY - t.y) < 8;
-      if (tap) padOwed = true;
-      if (!padWaits) { if (tap) padGoes(); return; }
+    document.addEventListener('pointerup', () => {
+      if (!padWaits) return;
       clearTimeout(padWaits); padWaits = setTimeout(padGoes, 400);   // (its click comes after this, and may not come)
     }, true);
     document.addEventListener('click', () => { if (padWaits) { clearTimeout(padWaits); padWaits = setTimeout(padGoes, 0); } }, true);
-    document.addEventListener('pointercancel', () => { padTap = null; if (padWaits) padGoes(); }, true);
+    document.addEventListener('pointercancel', () => { if (padWaits) padGoes(); }, true);
+    document.addEventListener('wheel', (ev) => {
+      if (pad.hidden && document.activeElement !== field) return;
+      if (ev.target instanceof Element && (ev.target.closest('#sig-pad') || ev.target === field)) return;
+      clearTimeout(padWaits); padWaits = 0; padOwed = false;
+      leaveField();
+    }, { capture: true, passive: true });
     if (coarse) { try { coarse.addEventListener('change', () => { if (!touchy()) { showPad(false); setArmed(false); } syncKeys(); }); } catch { /* an older browser */ } }
     syncKeys();
   }
@@ -909,8 +945,16 @@ export function createPrintMenuUI(deps) {
    */
   function syncTimeColorKey() {
     if (!printTcEl) return;
-    const kind = getPrint().kind, m = getModel(), still = kind === 'scrolls', on = tcSummary(undefined, !still), name = (still ? 'Color' : 'Time + Color') + (on ? ': ' + on : '');
+    const kind = getPrint().kind, m = getModel(), still = kind === 'scrolls', on = tcSummary(undefined, !still);
     printTcEl.hidden = (!!m && m.kind === 'B') || !takesTc(kind);
+    const why = !printTcEl.hidden && typeof deps.getTcKeyOff === 'function' ? (deps.getTcKeyOff(still) || '') : '';
+    const isOpen = typeof deps.isTimeColorOpen === 'function' && !!deps.isTimeColorOpen();
+    const off = !!why && !isOpen;
+    printTcEl.dataset.none = why ? '1' : '0';
+    if (why) printTcEl.dataset.why = why; else delete printTcEl.dataset.why;
+    const dis = String(off);
+    if (printTcEl.getAttribute('aria-disabled') !== dis) printTcEl.setAttribute('aria-disabled', dis);
+    const name = (still ? 'Color' : 'Time + Color') + (on ? ': ' + on : why ? ': ' + why : '');
     if (printTcEl.getAttribute('aria-label') !== name) { printTcEl.setAttribute('aria-label', name); printTcEl.title = name; }
   }
 
@@ -1078,7 +1122,17 @@ export function createPrintMenuUI(deps) {
   }
 
   const dispatchPrint = (k) => (onSetPrint ? onSetPrint(k) : applyPrint(k));
-  if (printTcEl) printTcEl.addEventListener('click', () => { closePrintMenu(false); closeViewsNote(false); if (deps.toggleTimeColor) deps.toggleTimeColor(); });
+  if (printTcEl) printTcEl.addEventListener('click', () => {
+    closePrintMenu(false); closeViewsNote(false);
+    const isOpen = typeof deps.isTimeColorOpen === 'function' && !!deps.isTimeColorOpen();
+    if (!isOpen && printTcEl.dataset.none === '1') {
+      showKeyNote(printTcEl, printTcEl.dataset.why || 'No offsets here');
+      const m = getModel();
+      dispatchUiNoop('print-tc', m ? sigText(m) : '', 'none');
+      return;
+    }
+    if (deps.toggleTimeColor) deps.toggleTimeColor();
+  });
   if (printPickBtn && printMenuEl) {
     printPickBtn.addEventListener('click', (ev) => {
       ev.stopPropagation();
@@ -1399,26 +1453,12 @@ export function installPageInputListeners(deps) {
   const emitNoop = (control, reason) => dispatchUiNoop(control, curSigText(), reason);
 
   // A few words beside a key, for the two seconds they take to read: why a press did nothing. Over the key where there
-  // is room, and never on another one (float-place.js: they stood on the catalogue's key on the iPad, on Unfold's on
-  // the phone).
-  let noteEl = null, noteTimer = 0;
-  const keyNote = (btn, text, ms = 2200) => {
-    if (!btn) return;
-    if (!noteEl) { noteEl = document.createElement('div'); noteEl.className = 'key-note'; noteEl.id = 'key-note'; noteEl.setAttribute('role', 'status'); noteEl.setAttribute('aria-live', 'polite'); document.body.append(noteEl); }
-    noteEl.textContent = text;
-    const b = btn.getBoundingClientRect(), at = noteSpot({ key: { l: b.left, t: b.top, r: b.right, b: b.bottom }, w: noteEl.offsetWidth, h: noteEl.offsetHeight, win: roomOf(document), keys: keysInSight(document) });
-    noteEl.style.left = `${Math.round(at.left)}px`;
-    noteEl.style.top = `${Math.round(at.top)}px`;
-    noteEl.dataset.on = '0';
-    void noteEl.offsetWidth;
-    noteEl.dataset.on = '1';
-    clearTimeout(noteTimer);
-    noteTimer = setTimeout(() => { if (noteEl) noteEl.dataset.on = '0'; }, ms);
-  };
+  // is room, and never on another one (float-place.js).
+  const keyNote = showKeyNote;
 
   // Detect clicks/taps on disabled action controls (browsers suppress native 'click' on <button disabled>)
   if (typeof document !== 'undefined') {
-    const ACTION_BTN_SEL = '#cut, #unf-open, #unf-kind, #zip-kind, #go2, #dec, #views-key, #unf-fold, #unf-next, #zip-next';
+    const ACTION_BTN_SEL = '#cut, #unf-open, #unf-kind, #zip-kind, #go2, #dec, #print-tc, #views-key, #unf-fold, #unf-next, #zip-next';
     let disabledDown = null;
     document.addEventListener('pointerdown', (ev) => {
       disabledDown = null;

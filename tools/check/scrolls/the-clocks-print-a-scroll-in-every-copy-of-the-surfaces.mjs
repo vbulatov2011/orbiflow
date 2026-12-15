@@ -95,11 +95,11 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
   await press(D, '#print-tc', 8);
   await press(D, '#tc-tab-time', 4);
   await press(D, '[data-act="time"][data-gen="0"][data-val="1"]', 8);
-  await D.waitForFunction(() => window.orbiflow.clocks().index === 2 && /kinds of copy/.test(document.getElementById('tc-note').textContent), null, { timeout: 6000 }).catch(() => null);
+  await D.waitForFunction(() => window.orbiflow.clocks().index === 2, null, { timeout: 6000 }).catch(() => null);
   const b = await clk(D);
   const dph = b.classes.length === 2 ? Math.abs(((b.classes[1].ph - b.classes[0].ph) % 1 + 1) % 1 - 0.5) : 9;
-  ok(b0.key && b.text === 't2.1.0.1' && b.index === 2 && b.classes.length === 2 && dph < 1e-6 && /(^|&)tc=t2\.1\.0\.1(&|$)/.test(b.address) && /Index 2: 2 kinds of copy/.test(b.note) && !/fluid/.test(b.note) && b.tcProblem === '',
-    'the key Time + Color is in the bar under the Clocks as under the Jets; ½ for the mirror a (and c with it) gives two kinds of copy, half a period apart, and the card says so with no word of a fluid',
+  ok(b0.key && b.text === 't2.1.0.1' && b.index === 2 && b.classes.length === 2 && dph < 1e-6 && /(^|&)tc=t2\.1\.0\.1(&|$)/.test(b.address) && b.note === '' && b.tcProblem === '',
+    'the key Time + Color is in the bar under the Clocks as under the Jets; ½ for the mirror a (and c with it) gives two kinds of copy, half a period apart, with no Index footer text',
     `(${b.text}; ${b.classes.length} kinds, ${R(dph + 0.5)} of a period apart; "${b.note}"; ${b.address})`);
   await D.hover('.tc-gen[data-gen="0"] .tc-name'); await waitFrames(D, 6);
   const lawT = await lawOnScreen(D, 0, 9);
@@ -128,7 +128,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
   const j1 = await D.evaluate(() => ({ print: window.orbiflow.state().print, index: window.orbiflow.tc().index, note: (document.getElementById('tc-note') || {}).textContent || '', clocks: window.orbiflow.clocks().on }));
   await D.evaluate(() => window.orbiflow.setPrint('clocks')); await D.waitForFunction(() => window.orbiflow.clocks().on && window.orbiflow.clocks().drawn > 0, null, { timeout: 8000 }).catch(() => null);
   const m2 = (await clk(D)).mid;
-  ok(j1.print === 'jets' && j1.index === 4 && !j1.clocks && /the fluid runs on 4 copies/.test(j1.note) && m1 && m2 && m1.vi === m2.vi && Math.hypot(m1.x - m2.x, m1.y - m2.y) < 1,
+  ok(j1.print === 'jets' && j1.index === 4 && !j1.clocks && j1.note === '' && m1 && m2 && m1.vi === m2.vi && Math.hypot(m1.x - m2.x, m1.y - m2.y) < 1,
     'the same assignment under the Jets (their fluid runs on four copies; the scrolls are gone) and back under the Clocks: the scroll in the middle is of the kind it was',
     `(under the Jets: index ${j1.index}, "${j1.note}"; the middle scroll's kind ${m1 ? m1.vi : '-'} before and ${m2 ? m2.vi : '-'} after)`);
   await ctx.close();
@@ -175,7 +175,7 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
     const k2 = await K.evaluate(() => ({ note: (document.getElementById('tc-note') || {}).textContent || '', index: window.orbiflow.tc().index, text: window.orbiflow.tc().text, jets: window.orbiflow.jets().jets.length }));
     // (the Jets ran without it, and the card said "Not yet on a surface with a cusp or a funnel.", until his note of Fri 11 Dec 2026, 22:46)
     ok(k0.on && k0.drawn > 20 && !/cusp/.test(k0.note) && open1.length > 0 && k1.index === 2 && k1.classes.length === 2 && k1.tcProblem === '' && k1.text !== ''
-        && /the fluid runs on 2 copies/.test(k2.note) && k2.index === 2 && k2.text === k1.text && k2.jets > 1,
+        && k2.note === '' && k2.index === 2 && k2.text === k1.text && k2.jets > 1,
       'on a surface with a cusp (23∞) the Clocks take an offset in time (two kinds of copy), and under the Jets it is on as well: their fluid runs on two copies',
       `(the Clocks: ${k0.drawn} scrolls; offsets open for the generators ${open1.join(' ')}; then ${k1.text}, ${k1.index} kinds; under the Jets: ${k2.text}, index ${k2.index}, "${k2.note}", ${k2.jets} jets)`);
     await c4.close();

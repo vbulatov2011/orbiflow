@@ -7,18 +7,18 @@ export const PAD_MAX = 32;
 const sign = (id, say, show = id) => ({ id, kind: 'sign', put: id, show, say });
 
 /** The keys, row by row. id: the key; kind: 'sign' types `put`, 'back' deletes, 'kbd' hands the field to the
- *  system's keyboard, 'done' puts the pad away; show: what is printed on it; say: its name for a reader. The first
- *  two rows are the signs he names (numbers, o, f, dot, star) and the two of their kind that he does not (a
- *  crosscap, a cusp); the third is what an order of ten or more and a half-funnel need. */
+ *  system's keyboard, 'done' puts the pad away; show: what is printed on it; say: its name for a reader. Row 0 holds
+ *  all ten digits in standard keyboard order 1..9 0 (his notes of Mon 14 Dec 2026, 21:01); row 1 holds the orbifold
+ *  marks with Delete; row 2 holds parentheses, bar, system keyboard and Done. */
 export const PAD_ROWS = [
-  ['2', '3', '4', '5', '6', '7', '8', '9'].map((d) => sign(d, d)),
+  ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) => sign(d, d)),
   [
     sign('o', 'o: a handle'), sign('f', 'f: a funnel'), sign('∗', 'star: a mirror'), sign('•', 'dot: a rosette, the plane about one point'),
     sign('×', 'x: a crosscap'), sign('∞', 'infinity: a cusp'),
     { id: 'back', kind: 'back', put: '', show: '⌫', say: 'Delete' },
   ],
   [
-    sign('(', 'open parenthesis: an order of ten or more is written (12)'), sign('0', '0'), sign('1', '1'), sign(')', 'close parenthesis'),
+    sign('(', 'open parenthesis: an order of ten or more is written (12)'), sign(')', 'close parenthesis'),
     sign('|', 'bar: a half-funnel'),
     { id: 'kbd', kind: 'kbd', put: '', show: '', say: 'The keyboard, for anything else' },
     { id: 'done', kind: 'done', put: '', show: '', say: 'Done' },

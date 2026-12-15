@@ -10,7 +10,7 @@ const run = (state, ids) => ids.reduce((s, id) => { const r = padPress({ text: s
 test('the keys: the signs he names stand in the first two rows, each once, and every sign is one the page reads', () => {
   const all = PAD_ROWS.flat(), ids = all.map((k) => k.id);
   assert.equal(new Set(ids).size, ids.length, 'no key twice');
-  assert.deepEqual(PAD_ROWS[0].map((k) => k.id), ['2', '3', '4', '5', '6', '7', '8', '9']);
+  assert.deepEqual(PAD_ROWS[0].map((k) => k.id), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0']);
   const two = [...PAD_ROWS[0], ...PAD_ROWS[1]].map((k) => k.id);
   for (const s of ['o', 'f', '•', '∗']) assert.ok(two.includes(s), `"${s}" is among the first two rows (his words: "Numbers, O, F, dot, and star")`);
   for (const k of all) { assert.ok(k.say && typeof k.say === 'string', k.id + ' has a name for a reader'); assert.equal(padKey(k.id), k); }

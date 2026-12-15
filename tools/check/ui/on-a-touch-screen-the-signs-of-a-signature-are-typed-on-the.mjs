@@ -40,10 +40,10 @@ section('his note of Sun 6 Dec 2026, 16:48: on a touch screen the signs of a sig
     ok(b.shown && b.pos === 'fixed' && b.box.x === 0 && b.box.r === b.vw && b.box.b === b.vh && b.box.h <= 0.25 * b.vh, 'and the page\'s own pad is up, across the foot of the screen, a quarter of its height at most', b.box ? `(${b.box.w} by ${b.box.h} px at ${b.box.y} of ${b.vh})` : '(not shown)');
     const want = PAD_ROWS.map((r) => r.map((k) => k.id));
     const got = b.rows.reduce((acc, n) => { acc.rows.push(b.keys.slice(acc.at, acc.at + n).map((k) => k.id)); acc.at += n; return acc; }, { rows: [], at: 0 }).rows;
-    ok(JSON.stringify(got) === JSON.stringify(want) && b.keys.length === 22, 'its keys, row by row: the numbers 2 to 9; o, f, the star, the dot, the crosscap, ∞ and Delete; then the parentheses with 0 and 1, the bar, the keyboard and Done (his words: "Numbers, O, F, dot, and star")', `(${got.map((r) => r.join(' ')).join(' / ')})`);
-    const small = b.keys.filter((k) => k.w < 38 || k.h < 40), out = b.keys.filter((k) => k.x < 0 || k.r > b.vw || k.y < b.box.y || k.b > b.vh);
+    ok(JSON.stringify(got) === JSON.stringify(want) && b.keys.length === 22, 'its keys, row by row: the numbers 1 to 9 and 0 (keyboard order, Mon 14 Dec, 21:01); o, f, the star, the dot, the crosscap, ∞ and Delete; then the parentheses, the bar, the keyboard and Done', `(${got.map((r) => r.join(' ')).join(' / ')})`);
+    const small = b.keys.filter((k) => k.w < 34 || k.h < 40), out = b.keys.filter((k) => k.x < 0 || k.r > b.vw || k.y < b.box.y || k.b > b.vh);
     const lap = b.keys.filter((k, i) => b.keys.some((q, j) => j > i && k.x < q.r - 0.5 && q.x < k.r - 0.5 && k.y < q.b - 0.5 && q.y < k.b - 0.5));
-    ok(!small.length && !out.length && !lap.length, 'every key is at least 38 px wide and 40 px tall, in the pad, and none lies over another', `(narrowest ${Math.min(...b.keys.map((k) => k.w))} px, lowest ${Math.min(...b.keys.map((k) => k.h))} px)`);
+    ok(!small.length && !out.length && !lap.length, 'every key is at least 34 px wide (10-key top row on 390 px) and 40 px tall, in the pad, and none lies over another', `(narrowest ${Math.min(...b.keys.map((k) => k.w))} px, lowest ${Math.min(...b.keys.map((k) => k.h))} px)`);
     ok(b.role === 'group' && b.label === 'The signs of a signature' && b.keys.every((k) => k.say && k.tab === -1 && (k.art || k.text.trim())) && b.keys.filter((k) => k.art).map((k) => k.id).join() === 'back,kbd,done', 'for a reader the pad is a group with a name, every key has a name and a sign or a drawing on it, and none is a stop of the Tab key (the keyboard\'s focus stays in the field)');
     ok(b.pic && b.pic.b <= b.box.y + 1 && b.field.b < b.box.y, 'the picture and the field are in sight over the pad, whole', b.pic ? `(the picture ends at ${b.pic.b}, the pad begins at ${b.box.y})` : '');
     // typing
@@ -87,20 +87,22 @@ section('his note of Sun 6 Dec 2026, 16:48: on a touch screen the signs of a sig
     await press(P, 'o'); await rest(P);
     const g2 = await padOf(P);
     ok(g0.armed && !g1.armed && g1.sel[0] === g1.sel[1] && g1.shown && g2.value.length === g0.value.length + 1 && g2.value.includes('o'), 'a second tap in the field puts a caret there and the text is armed no more: a sign is then added to it', `("${g2.value}")`);
-    // a tap elsewhere; a drag
+    // a drag on the picture takes focus away, puts the pad away, and still moves the picture (his note of Mon 14 Dec, 20:55); a tap elsewhere also puts it away
     await press(P, 'done'); await rest(P);
     await P.tap('#custom-in'); await waitFrames(P, 3);
     const cdp = await P.context().newCDPSession(P);
     const pt = { x: 195, y: Math.round(g1.pic.y + g1.pic.h / 2) };
+    const cam0 = await P.evaluate(() => window.orbiflow.state().address);
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: pt.x, y: pt.y, id: 1 }] });
     for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: pt.x + 10 * i, y: pt.y, id: 1 }] });
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-    await waitFrames(P, 3);
-    const h1 = await padOf(P);
-    ok(h1.shown, 'a drag on the picture leaves the pad up: the pattern can be slid while a signature is typed');
+    await waitFrames(P, 4);
+    const h1 = await padOf(P), cam1 = await P.evaluate(() => window.orbiflow.state().address);
+    ok(!h1.shown && !h1.focus && !h1.armed && cam1 !== cam0, 'a drag on the picture blurs the field, puts the pad away, and still moves the picture (Mon 14 Dec, 20:55)', `(shown ${h1.shown}, focus ${h1.focus}, moved ${cam1 !== cam0})`);
+    await P.tap('#custom-in'); await waitFrames(P, 3);
     await P.touchscreen.tap(pt.x, pt.y); await waitFrames(P, 3); await rest(P);
     const h2 = await padOf(P);
-    ok(!h2.shown && !h2.armed, 'a tap elsewhere puts it away');
+    ok(!h2.shown && !h2.focus && !h2.armed, 'a tap elsewhere also puts it away');
     // the keyboard's key
     await P.tap('#custom-in'); await waitFrames(P, 3);
     await press(P, 'kbd');
@@ -153,8 +155,8 @@ section('his note of Sun 6 Dec 2026, 16:48: on a touch screen the signs of a sig
     await rest(T);
     await T.tap('#custom-in'); await waitFrames(T, 3);
     const t = await padOf(T);
-    const small = t.keys.filter((k) => k.w < 36 || k.h < 40), out = t.keys.filter((k) => k.x < 0 || k.r > t.vw || k.b > t.vh);
-    ok(t.shown && t.pos === 'fixed' && t.box.b === t.vh && !small.length && !out.length && t.field.b < t.box.y, 'a phone of 360 by 640 with the scissors on, where the page keeps to one screen: the pad is across the foot, every key at least 36 px wide and in the screen, the field in sight over it', t.box ? `(narrowest ${Math.min(...t.keys.map((k) => k.w))} px; the pad from ${t.box.y})` : '');
+    const small = t.keys.filter((k) => k.w < 31 || k.h < 40), out = t.keys.filter((k) => k.x < 0 || k.r > t.vw || k.b > t.vh);
+    ok(t.shown && t.pos === 'fixed' && t.box.b === t.vh && !small.length && !out.length && t.field.b < t.box.y, 'a phone of 360 by 640 with the scissors on, where the page keeps to one screen: the pad is across the foot, every key at least 31 px wide (10-key top row) and in the screen, the field in sight over it', t.box ? `(narrowest ${Math.min(...t.keys.map((k) => k.w))} px; the pad from ${t.box.y})` : '');
     await press(T, '2'); await press(T, '3'); await press(T, '7'); await rest(T);
     ok((await state(T)).sig === '237', 'and it types there: 237');
     await T.context().close();

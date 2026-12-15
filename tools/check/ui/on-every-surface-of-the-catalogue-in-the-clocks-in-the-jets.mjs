@@ -32,10 +32,9 @@ section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 
   /** What is wrong with a half that has nothing on, by the solver: '' if nothing. */
   const wrong = (s, t) => {
     const has = t.tab === 'time' ? s.time : s.color;
-    // (under Color the subgroups are there all the same: the cosets of one can be colored with no offset among them, as the
-    //  five cubes of 532 are; his note of Wed 9 Dec 2026, 17:18)
-    const only = t.tab === 'time' ? t.panel === '' : /^GroupSubgroups of \S+…$/.test(t.panel);
-    if (!has) return t.note === NONE && only && !t.gens && !t.box && !t.clear && !t.counts.length && t.all === t.tabs + t.panel + NONE ? '' : `the group has none, and the card says "${t.note}" over ${t.counts.length} counts (${t.gray.length} gray) and ${t.gens} generators${t.box ? ', with the box' : ''}`;
+    // (the Group/Subgroup row was removed per his notes of Sun 13 Dec 09:13 & Mon 14 Dec 14:33/21:11, so both bare halves have an empty panel)
+    const only = t.panel === '';
+    if (!has) return t.note === NONE && only && !t.gens && !t.box && !t.clear && !t.counts.length && t.all === t.tabs + NONE ? '' : `the group has none, and the card says "${t.note}" over ${t.counts.length} counts (${t.gray.length} gray) and ${t.gens} generators${t.box ? ', with the box' : ''}`;
     const gray = t.counts.filter((n) => n !== t.on && (t.tab === 'time' ? !s.open(n) : n < 5 && ![2, 3, 4].some((c) => c <= n && s.open(c))));
     const why = [];
     if (t.note !== '') why.push(`it says "${t.note}"`);
@@ -89,18 +88,29 @@ section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 
       const { ctx: xc, page: P } = await openBare(contextOf(device), 'k=532&marks=0&print=' + print);
       await rest(P);
       const bad = (what) => rows.push(`${device.id}, ${print}: ${what}`);
-      await openCard(P, device);
-      const c = await read(P); await tap(P, device, '#tc-tab-time');
-      const t = await read(P); await tap(P, device, '#tc-tab-color');
-      for (const x of [c, t]) { const w = x.open ? wrong(has.get('532'), x) : 'the card is shut'; if (w) bad(`532, ${x.tab}: ${w}`); else if (!x.inside || x.h > (x.tab === 'color' ? 190 : 130)) bad(`532, ${x.tab}: the card is ${x.h} px high${x.inside ? '' : ', and not whole in the window'}`); }
-      // (five colors by permutations, as an address can say them, are sixty kinds of copy: the Clocks have them, in the Jets
-      //  the card says why they are not on the picture, and Clear leaves the half with nothing again)
+      // On 532 with no offsets available, #print-tc is greyed out (his note of Mon 14 Dec, 21:17) and pressing it says why without opening an empty card
+      await P.evaluate(() => { window.__noops = []; window.addEventListener('orbiflow:ui-noop', (e) => window.__noops.push(e.detail.control + ':' + e.detail.reason)); });
+      const btnOff = await P.evaluate(() => { const b = document.getElementById('print-tc'), r = b.getBoundingClientRect(); return { none: b.dataset.none, dis: b.getAttribute('aria-disabled'), op: Number(getComputedStyle(b).opacity), x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+      if (device.touch) await P.touchscreen.tap(btnOff.x, btnOff.y); else await P.mouse.click(btnOff.x, btnOff.y);
+      await waitFrames(P, 6);
+      const afterOff = await P.evaluate(() => ({ open: !document.getElementById('tc-pop').hidden, note: (document.getElementById('key-note') || {}).textContent || '', noops: window.__noops.slice() }));
+      if (!(btnOff.none === '1' && btnOff.dis === 'true' && btnOff.op < 0.6 && !afterOff.open && afterOff.note === 'No offsets here' && afterOff.noops.includes('print-tc:none'))) {
+        bad(`532 grey #print-tc: ${JSON.stringify({ btnOff, afterOff })}`);
+      }
+      // (five colors by permutations, as an address can say them, unlock #print-tc so the user can view or Clear; in Jets the card says why they are not on the picture, in Clocks no Index footer text)
       await P.evaluate(() => window.orbiflow.tc('p5.12340.30214'));
-      const five = print === 'clocks' ? '^Index 60: 60 kinds of copy' : '^Too many different copies';
-      await P.waitForFunction((t) => new RegExp(t).test(document.getElementById('tc-note').textContent), five, { timeout: 6000 }).catch(() => null);   // (the card looks at what the plan's builder said a few times a second)
+      await waitFrames(P, 4);
+      await openCard(P, device);
+      if (print === 'jets') {
+        await P.waitForFunction(() => /^Too many different copies/.test((document.getElementById('tc-note') || {}).textContent || ''), null, { timeout: 6000 }).catch(() => null);
+      } else {
+        await P.waitForFunction(() => window.orbiflow.clocks().index === 60, null, { timeout: 6000 }).catch(() => null);
+      }
       const p = await read(P);
-      if (!(p.gens === 2 && p.box && p.clear === 'on' && new RegExp(five).test(p.note))) bad(`532 with five colors on: "${p.note}", ${p.gens} generators, Clear ${p.clear || 'away'}`);
+      const okFive = print === 'clocks' ? (p.index === 60 && p.note === '') : /^Too many different copies/.test(p.note);
+      if (!(p.open && p.gens === 2 && p.box && p.clear === 'on' && okFive)) bad(`532 with five colors on: open ${p.open}, index ${p.index}, "${p.note}", ${p.gens} generators, Clear ${p.clear || 'away'}`);
       else { await tap(P, device, '#tc-pop [data-act="none"]'); await waitFrames(P, 6); const q = await read(P), w = wrong(has.get('532'), q); if (w || q.text) bad(`532 after Clear: ${w} ${q.text}`); }
+      const t = await read(P);
       // (7•: a seventh of a turn, and a press on it is taken)
       await P.evaluate(() => window.orbiflow.tcCard(false)); await P.fill('#custom-in', '7.'); await P.waitForFunction(() => /^7/.test(window.orbiflow.state().sig), null, { timeout: 6000 }).catch(() => null); await rest(P);
       await openCard(P, device); await tap(P, device, '#tc-tab-time');
@@ -117,7 +127,7 @@ section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 
       await openCard(P, device); await tap(P, device, '#tc-tab-color');
       const n0 = await read(P), w333 = wrong(has.get('333'), n0);
       if (w333) bad(`333: ${w333}`);
-      await P.evaluate(() => { window.__noops = []; window.addEventListener('orbiflow:ui-noop', (e) => window.__noops.push(e.detail.control + ':' + e.detail.reason)); });
+      await P.evaluate(() => { window.__noops = []; });
       const two = await P.evaluate(() => { const r = document.querySelector('#tc-pop .tc-chip[data-act="n"][data-val="2"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
       if (device.touch) await P.touchscreen.tap(two.x, two.y); else await P.mouse.click(two.x, two.y);
       await waitFrames(P, 6);

@@ -14,10 +14,9 @@
 // when one is chosen moves the others as little as the group's relations ask (offsetsWith). A set of permutations
 // that does not fit the relations is kept in the card and not put on the picture until it does.
 
-import { tcGet, tcSet, tcClear, tcListen, tcImages, tcIsPlain, tcInfo, tcFresh, TC_PERIOD } from './tc-store.js';
+import { tcGet, tcSet, tcClear, tcListen, tcImages, tcIsPlain, tcInfo, tcFresh } from './tc-store.js';
 import { tcGroup, tcGenSets, tcRows, tcCheck, tcMend, valueOfWord } from './tc-kernel.js';
 import { offsetsWith, offsetsOpen, offsetsFit, countOpen, permId, permShift, permCycles, wordText, gcd } from './tc-group.js';
-import { subgroupSearch, cosetOrder, paletteOrders, recolor, subgroupWords } from './tc-subgroups.js';
 import { tcSigOf } from './fluid-domain.js';
 import { sigText } from './model.js';
 import { tcInk } from './jets.js';
@@ -138,6 +137,35 @@ export function tcSummary(a = tcGet(), timed = true) {
   return out.join(' · ');
 }
 
+const keyOffMemo = { base: null, still: false, off: '' };
+/**
+ * Why the bar's Time + Color key has nothing to set on this surface and print, or '' when something can be set
+ * (or an assignment is already active and can be viewed or cleared). His note of Mon 14 Dec 2026, 21:17:
+ * "In two three seven, if you click on time and color, it says no offsets here. So maybe gray out this button
+ * when there's no offsets available, similar to the scissors button."
+ */
+export function tcKeyOff(m, base, { still = false, a = tcGet() } = {}) {
+  if (!m || m.kind === 'B') return '';
+  if (m.st && m.st.colorSym) return 'This surface has a coloring of its own';
+  const sig = tcSigOf(m);
+  if (a && a.sig === sig && !tcIsPlain(a)) {
+    const plainCol = a.generic ? !(a.perms || []).some((q) => Array.isArray(q) && q.some((x, c) => x !== c)) : !a.col.some((x) => x % a.n);
+    const plainTime = !a.time.some((x) => x % a.m);
+    if (!plainCol || (!still && !plainTime)) return '';
+  }
+  if (!base) return '';
+  if (keyOffMemo.base === base && keyOffMemo.still === still) return keyOffMemo.off;
+  const grp = tcGroup(base), sets = grp ? tcGenSets(base) : [], gens = sets[0] || [];
+  let off = '';
+  if (!grp || !gens.length) off = 'No offsets here';
+  else {
+    const o = openingOf(tcRows(base, 0), gens.length, sets.some((s) => s.length < 2));
+    if (still ? !o.turn : (!o.part && !o.turn)) off = 'No offsets here';
+  }
+  keyOffMemo.base = base; keyOffMemo.still = still; keyOffMemo.off = off;
+  return off;
+}
+
 /**
  * The card. deps:
  *   pop        the card's element (the page's template has it empty)
@@ -155,6 +183,7 @@ export function createTcDialog(deps) {
   if (!pop) return none;
   let open = false, tab = 'color', draft = null, armed = null, hover = -1, pinned = -1, lastKey = '', watch = 0, keptPerms = null, drag = null, moving = null;
   let pressing = false, owed = false, soon = [];   // (a pointer is down in the card; a look that waits for it to be let go; looks to come)
+  let sheetKey = '', sheetSurfKey = '';            // (bottom-sheet height lock on narrow screens so Color/Time tabs never jump vertically)
   let view = null;      // what the card shows now: { sig, base, grp, sets, gens, rows, a, k, off (why nothing can be set, or ''), and openingOf's }
   const openMemo = { key: '', at: new Map() };   // (which counts have anything to set, for the surface and set that are up)
   let opening = { sig: '', of: null };           // (openingOf, kept by the surface)
@@ -239,79 +268,89 @@ export function createTcDialog(deps) {
     return s + '</svg>';
   }
 
-  // The selected surface supplies the group. Only search when asked. The
-  // chosen colouring lives in the usual generator fields and in the URL.
-  let catalog = null;
-  const groupKey = v => JSON.stringify([v.sig, v.set, v.gens.map(g => [g.word, g.what.type, g.what.order]), noFluid(),
-    v.a.time.some(t => t % v.a.m) ? [v.a.m, v.a.time] : null]);
-
-  function findSubgroups() {
-    const v = view;
-    if (!v || v.off || v.wait) return;
-    const query = subgroupSearch(v.base, v.set, { time: v.a.time, m: v.a.m, fluid: !noFluid() });
-    const job = catalog = { key: groupKey(v), busy: true };
-    render(true);
-    function batch() {
-      if (job !== catalog) return;
-      if (!open || tab !== 'color') { catalog = null; return; }
-      const start = performance.now();
-      do {
-        const step = query.next();
-        if (!step.done) continue;
-        const names = v.gens.map(g => nameOf(g, v.set));
-        job.items = step.value.list.map(({ n, perms }) => ({ n, perms, words: subgroupWords(perms, names) }));
-        job.limited = step.value.limited;
-        job.busy = false;
-        render(true);
-        return;
-      } while (performance.now() - start < 5);
-      setTimeout(batch, 0);
+  /** Build the body HTML for one tab ('color' or 'time') so render() and sheet-height measurement stay identical. */
+  function panelHtml(v, which, { dis, hasSet, shownPerms, plainTime, plainColor }) {
+    const a = v.a, n = v.n, m = v.m;
+    const plainHere = which === 'time' ? plainTime : plainColor, waits = !!draft && which === 'color';
+    const half = dis || !plainHere || waits ? null : plainHalf(which, { ...v, here: hasSet(which === 'time' ? m : n), generic: a.generic });
+    const bare = !!half && half.bare;
+    let h = '';
+    if (!bare && which === 'time') {
+      const list = dis || !v.parts.length ? TIME_PARTS : v.parts, parts = list.includes(m) ? list : list.concat([m]).sort((x, y) => x - y);
+      h += `<div class="tc-row"><span class="tc-lab" id="tc-m-lab">Period ÷</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-m-lab">${chipsHtml('m', -1, parts, m, String, (x) => `Offsets in ${partWord(x)} of the period`, dis, null, (x) => (hasSet(x) ? '' : `No offsets in ${partWord(x)} of the period on this surface`))}</span></div>`;
+    } else if (!bare) {
+      // (a count that no generator can turn on by an offset can still be set with "Any permutation"; one that has no
+      //  coloring of either sort, as two colors have none on 333, is gray, as a part of the period is that no offset fits)
+      h += `<div class="tc-row"><span class="tc-lab" id="tc-n-lab">Colors</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-n-lab">${chipsHtml('n', -1, COLOR_COUNTS, n, String, (x) => `${x} colors`, dis, null, (x) => (v.empty.includes(x) ? `No coloring of this surface in ${x} colors` : ''))}</span></div>`;
     }
-    setTimeout(batch, 0);
+    if (v.sets.length > 1 && !bare) {
+      h += `<div class="tc-row tc-sets"><span class="tc-lab" id="tc-sets-lab">Generators</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-sets-lab">`
+        + v.sets.map((s, i) => `<button type="button" class="tc-chip tc-setchip" role="radio" aria-checked="${i === v.set}" tabindex="${i === v.set ? 0 : -1}" data-act="set" data-val="${i}"${dis ? ' disabled' : ''} title="${i ? 'A smaller set that gives the same group' : 'The standard set'}">${esc(setLabel(s))}</button>`).join('')
+        + `</span></div>`;
+    }
+    if (!bare) h += `<div class="tc-gens" role="group" aria-label="The generators">`;
+    if (!bare) v.gens.forEach((g, i) => {
+      const name = nameOf(g, v.set), lab = genLabel(g.what);
+      const head = `<span class="tc-name">${esc(name)}</span><span class="tc-what">${esc(lab)}</span>`;
+      const cls = `tc-gen${i === pinned ? ' pinned' : ''}`;
+      if (which === 'time') {
+        const openVals = !dis ? offsetsOpen(v.rows, v.k, m, i) : [0], cur = a.m === m ? (a.time[i] || 0) % m : 0;
+        h += `<div class="${cls}" data-gen="${i}">${head}<span class="tc-chips" role="radiogroup" aria-label="The offset in time of ${esc(name)}">${chipsHtml('time', i, openVals, cur, (x) => fracText(x, m), (x) => (x ? `${name}: ${fracText(x, m)} of a period later` : `${name}: at the same time`), dis || openVals.length < 2)}</span></div>`;
+      } else if (!a.generic) {
+        const openVals = !dis ? offsetsOpen(v.rows, v.k, n, i) : [0], cur = a.n === n ? (a.col[i] || 0) % n : 0;
+        h += `<div class="${cls}" data-gen="${i}">${head}<span class="tc-chips" role="radiogroup" aria-label="The color offset of ${esc(name)}">${chipsHtml('col', i, openVals, cur, (x) => (x ? '+' + x : '0'), (x) => (x ? `${name}: every color ${x} on` : `${name}: every color stays`), dis || openVals.length < 2, (x) => inkCss(n, x))}</span></div>`;
+      } else {
+        const p = shownPerms && Array.isArray(shownPerms[i]) && shownPerms[i].length === n ? shownPerms[i] : permId(n);
+        h += `<div class="${cls} tc-gen-perm" data-gen="${i}">${head}<input class="tc-cyc" type="text" data-act="cyc" data-gen="${i}" value="${esc(permCycles(p))}" spellcheck="false" autocomplete="off" autocapitalize="none" aria-label="The permutation of ${esc(name)}, in cycles"${dis ? ' disabled' : ''}>${wiresHtml(i, p, n, name)}</div>`;
+      }
+    });
+    if (!bare) h += `</div>`;
+    if (which === 'color' && !bare) h += `<label class="tc-any"><input type="checkbox" id="tc-generic" data-act="generic"${a.generic ? ' checked' : ''}${dis ? ' disabled' : ''}><span>Any permutation</span></label>`;
+    return { html: h, half, bare, plainHere, waits };
   }
 
-  function subgroupHtml(v) {
-    const group = esc(sigText(deps.getModel()));
-    if (catalog && catalog.key !== groupKey(v)) catalog = null;
-    if (!catalog || catalog.busy) {
-      return `<div class="tc-row"><span class="tc-lab">Group</span><button type="button" class="tc-key tc-find" id="tc-find" data-act="find"${catalog ? ' aria-busy="true" disabled' : ''}>${catalog ? 'Finding subgroups…' : 'Subgroups of ' + group + '…'}</button></div>`;
+  /**
+   * On narrow screens (<= 700 px) where the card is a bottom sheet, match its height to the taller of Color and Time
+   * so switching between the two tabs leaves the tabs completely still vertically (his note of Mon 14 Dec 2026, 20:36).
+   */
+  function lockSheetHeight(v, ctx) {
+    if (!open || typeof window === 'undefined' || window.innerWidth > 700 || !v) {
+      pop.style.minHeight = '';
+      sheetKey = '';
+      sheetSurfKey = '';
+      return;
     }
-    if (!catalog.items.length) {
-      const reason = noFluid() ? 'No subgroup found with 2–8 colors.' : 'No match with 2–8 colors and up to 24 copies. Try Clocks.';
-      return `<p class="tc-note" role="status">${group} · ${reason}</p>`;
+    const noTime = still();
+    const surfKey = `${v.sig}|${v.set || 0}|${noTime ? 1 : 0}|${window.innerWidth}x${window.innerHeight}`;
+    const key = `${surfKey}|${v.a.generic ? 1 : 0}|${v.n}|${v.m}|${!!v.off}|${!!v.wait}`;
+    if (key === sheetKey && pop.style.minHeight) return;
+    const prev = surfKey === sheetSurfKey ? parseFloat(pop.style.minHeight) || 0 : 0;
+    pop.style.minHeight = '';
+    let tall = pop.getBoundingClientRect().height;
+    if (!noTime && ctx) {
+      const other = tab === 'color' ? 'time' : 'color';
+      const panel = pop.querySelector('#tc-panel');
+      if (panel) {
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:absolute;left:0;right:0;visibility:hidden;pointer-events:none;';
+        probe.innerHTML = panelHtml(v, other, ctx).html;
+        panel.style.position = 'relative';
+        panel.append(probe);
+        const delta = probe.getBoundingClientRect().height - panel.getBoundingClientRect().height;
+        probe.remove();
+        panel.style.position = '';
+        if (delta > 0) tall += delta;
+      }
     }
-    const active = tcImages(v.a, v.k).map(x => x.p);
-    let chosen = null, order = null;
-    const options = catalog.items.map((item, i) => {
-      const found = !draft && cosetOrder(item.perms, active);
-      if (found) { chosen = item; order = found; }
-      const words = item.words.slice(0, 3).join(', ') + (item.words.length > 3 ? ', …' : '');
-      return `<option value="${i}"${found ? ' selected' : ''}>${item.n} cosets · H${i + 1} · ⟨${esc(words)}⟩</option>`;
-    }).join('');
-    const title = chosen ? 'Words fixing color 1 · ⟨' + chosen.words.join(', ') + '⟩' : 'Each coset gets a color';
-    let h = `<label class="tc-row"><span class="tc-lab">Subgroup</span><select class="tc-choice" id="tc-subgroup" data-act="subgroup" title="${esc(title)}"><option value="" disabled${chosen ? '' : ' selected'}>Choose in ${group}…</option>${options}</select></label>`;
-    if (catalog.limited) h += '<div class="tc-limit">Partial list · 2–8 colors</div>';
-    if (!chosen) return h;
-    const orders = paletteOrders(chosen.n, order);
-    const colors = order.map(c => `<i style="background:${inkCss(chosen.n, c)}"></i>`).join('');
-    const entries = orders.map(a => `<option value="${a.join('')}"${a.join() === order.join() ? ' selected' : ''}>${a.map(c => c + 1).join(' · ')}</option>`).join('');
-    return h + `<label class="tc-row"><span class="tc-lab">Coloring</span><select class="tc-choice" id="tc-coloring" data-act="coloring" title="Color of each coset"${orders.length === 1 ? ' disabled' : ''}>${entries}</select><span aria-hidden="true" class="tc-swatches">${colors}</span></label>`;
+    const maxH = parseFloat(getComputedStyle(pop).maxHeight);
+    if (Number.isFinite(maxH) && maxH > 0) tall = Math.min(tall, maxH);
+    if (prev > tall) tall = prev;
+    sheetSurfKey = surfKey;
+    sheetKey = key;
+    pop.style.minHeight = tall > 0 ? `${Math.ceil(tall)}px` : '';
   }
 
-  function chooseSubgroup() {
-    if (!catalog || catalog.busy || !view || catalog.key !== groupKey(view)) return;
-    const field = pop.querySelector('#tc-subgroup');
-    if (!field || !field.value) return;
-    const item = catalog.items[Number(field.value)];
-    if (!item) return;
-    const palette = pop.querySelector('#tc-coloring');
-    const perms = palette && palette.value.length === item.n ? recolor(item.perms, Array.from(palette.value, Number)) : item.perms;
-    const col = perms.map(p => p[0]);
-    const generic = perms.some(p => p.some((c, i) => c !== (i + p[0]) % item.n));
-    draft = armed = keptPerms = null;
-    put({ n: item.n, col, generic, perms: generic ? perms : [] });
-    render(true);
-  }
+  let lastPanelCtx = null;
 
   function render(force = false) {
     if (!open) return;
@@ -320,7 +359,7 @@ export function createTcDialog(deps) {
     // the fluid waits)
     if (!force) {
       const ae = document.activeElement;
-      if (pressing || (ae instanceof Element && pop.contains(ae) && ae.matches('.tc-cyc, .tc-choice'))) { owed = true; return; }
+      if (pressing || (ae instanceof Element && pop.contains(ae) && ae.matches('.tc-cyc'))) { owed = true; return; }
     }
     owed = false;
     const noTime = still();
@@ -341,55 +380,19 @@ export function createTcDialog(deps) {
     if (openMemo.key !== setKey) { openMemo.key = setKey; openMemo.at = new Map(); }
     const hasSet = (cnt) => { if (dis || !v.k) return true; if (!openMemo.at.has(cnt)) openMemo.at.set(cnt, countOpen(v.rows, v.k, cnt)); return openMemo.at.get(cnt); };
     const plainTime = !a.time.some((x) => x % a.m), plainColor = a.generic ? !(a.perms || []).some((q) => Array.isArray(q) && q.some((x, c) => x !== c)) : !a.col.some((x) => x % a.n);
-    // (the half that is open, while nothing is on there: a surface on which nothing can be set says so, and shows
-    //  nothing to set. What an address has put on all the same is shown as ever, and can be cleared.)
-    const plainHere = tab === 'time' ? plainTime : plainColor, waits = !!draft && tab === 'color';
-    const half = dis || !plainHere || waits ? null : plainHalf(tab, { ...v, here: hasSet(tab === 'time' ? m : n), generic: a.generic });
-    const bare = !!half && half.bare;
+    const pCtx = { dis, hasSet, shownPerms, plainTime, plainColor };
+    lastPanelCtx = pCtx;
+    const curPanel = panelHtml(v, tab, pCtx);
+    const { half, bare, plainHere, waits } = curPanel;
     let h = '';
     // (Color first, Time second: his note of Mon 14 Dec 2026, 14:25, "maybe the color should be the first choice, and time the second")
     h += `<div class="tc-head"><span class="tc-grip" aria-hidden="true" title="Drag to move the card"></span><div class="tc-tabs${noTime ? ' one' : ''}" role="tablist" aria-label="${noTime ? 'Color' : 'Color or time'}">`
       + `<button type="button" class="tc-tab" role="tab" id="tc-tab-color" data-act="tab" data-tab="color" aria-selected="${tab === 'color'}" aria-controls="tc-panel" tabindex="${tab === 'color' ? 0 : -1}">Color${plainColor ? '' : '<i class="tc-on" aria-hidden="true"></i>'}</button>`
       + (noTime ? '' : `<button type="button" class="tc-tab" role="tab" id="tc-tab-time" data-act="tab" data-tab="time" aria-selected="${tab === 'time'}" aria-controls="tc-panel" tabindex="${tab === 'time' ? 0 : -1}">Time${plainTime ? '' : '<i class="tc-on" aria-hidden="true"></i>'}</button>`) + `</div>`
       + `<button class="btn-icon tc-shut" type="button" id="tc-close" data-act="close" aria-label="Close"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg></button></div>`;
-    h += `<div class="tc-panel" id="tc-panel" role="tabpanel" aria-labelledby="tc-tab-${tab}">`;
-    // (no count to choose, and no generator to set. In colors a subgroup may be there all the same: 532 has one for five
-    //  colors, whose cosets its turns permute with no offset among them)
-    if (bare) { if (tab === 'color' && !dis) h += subgroupHtml(v); } else if (tab === 'time') {
-      const list = dis || !v.parts.length ? TIME_PARTS : v.parts, parts = list.includes(m) ? list : list.concat([m]).sort((x, y) => x - y);
-      h += `<div class="tc-row"><span class="tc-lab" id="tc-m-lab">Period ÷</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-m-lab">${chipsHtml('m', -1, parts, m, String, (x) => `Offsets in ${partWord(x)} of the period`, dis, null, (x) => (hasSet(x) ? '' : `No offsets in ${partWord(x)} of the period on this surface`))}</span></div>`;
-    } else {
-      if (!dis) h += subgroupHtml(v);
-      // (a count that no generator can turn on by an offset can still be set with "Any permutation"; one that has no
-      //  coloring of either sort, as two colors have none on 333, is gray, as a part of the period is that no offset fits)
-      h += `<div class="tc-row"><span class="tc-lab" id="tc-n-lab">Colors</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-n-lab">${chipsHtml('n', -1, COLOR_COUNTS, n, String, (x) => `${x} colors`, dis, null, (x) => (v.empty.includes(x) ? `No coloring of this surface in ${x} colors` : ''))}</span></div>`;
-    }
-    if (v.sets.length > 1 && !bare) {
-      h += `<div class="tc-row tc-sets"><span class="tc-lab" id="tc-sets-lab">Generators</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-sets-lab">`
-        + v.sets.map((s, i) => `<button type="button" class="tc-chip tc-setchip" role="radio" aria-checked="${i === v.set}" tabindex="${i === v.set ? 0 : -1}" data-act="set" data-val="${i}"${dis ? ' disabled' : ''} title="${i ? 'A smaller set that gives the same group' : 'The standard set'}">${esc(setLabel(s))}</button>`).join('')
-        + `</span></div>`;
-    }
-    if (!bare) h += `<div class="tc-gens" role="group" aria-label="The generators">`;
-    if (!bare) v.gens.forEach((g, i) => {
-      const name = nameOf(g, v.set), lab = genLabel(g.what);
-      const head = `<span class="tc-name">${esc(name)}</span><span class="tc-what">${esc(lab)}</span>`;
-      const cls = `tc-gen${i === pinned ? ' pinned' : ''}`;
-      if (tab === 'time') {
-        const openVals = !dis ? offsetsOpen(v.rows, v.k, m, i) : [0], cur = a.m === m ? (a.time[i] || 0) % m : 0;
-        h += `<div class="${cls}" data-gen="${i}">${head}<span class="tc-chips" role="radiogroup" aria-label="The offset in time of ${esc(name)}">${chipsHtml('time', i, openVals, cur, (x) => fracText(x, m), (x) => (x ? `${name}: ${fracText(x, m)} of a period later` : `${name}: at the same time`), dis || openVals.length < 2)}</span></div>`;
-      } else if (!a.generic) {
-        const openVals = !dis ? offsetsOpen(v.rows, v.k, n, i) : [0], cur = a.n === n ? (a.col[i] || 0) % n : 0;
-        h += `<div class="${cls}" data-gen="${i}">${head}<span class="tc-chips" role="radiogroup" aria-label="The color offset of ${esc(name)}">${chipsHtml('col', i, openVals, cur, (x) => (x ? '+' + x : '0'), (x) => (x ? `${name}: every color ${x} on` : `${name}: every color stays`), dis || openVals.length < 2, (x) => inkCss(n, x))}</span></div>`;
-      } else {
-        const p = shownPerms && Array.isArray(shownPerms[i]) && shownPerms[i].length === n ? shownPerms[i] : permId(n);
-        h += `<div class="${cls} tc-gen-perm" data-gen="${i}">${head}<input class="tc-cyc" type="text" data-act="cyc" data-gen="${i}" value="${esc(permCycles(p))}" spellcheck="false" autocomplete="off" autocapitalize="none" aria-label="The permutation of ${esc(name)}, in cycles"${dis ? ' disabled' : ''}>${wiresHtml(i, p, n, name)}</div>`;
-      }
-    });
-    if (!bare) h += `</div>`;
-    if (tab === 'color' && !bare) h += `<label class="tc-any"><input type="checkbox" id="tc-generic" data-act="generic"${a.generic ? ' checked' : ''}${dis ? ' disabled' : ''}><span>Any permutation</span></label>`;
-    h += `</div>`;
-    // what the card has to say: why nothing can be set; a set of permutations that does not fit yet; what the fluid's
-    // builder said; and, where nothing is on, what the rows are for
+    h += `<div class="tc-panel" id="tc-panel" role="tabpanel" aria-labelledby="tc-tab-${tab}">${curPanel.html}</div>`;
+    // what the card has to say: why nothing can be set; a gray count's reason; a draft/limit problem.
+    // (No "Index N: ..." footer line: his note of Mon 14 Dec 2026, 21:11, "get rid of the group row and the text below that says index something".)
     let note = '', tone = '';
     if (v.wait) note = 'One moment: the Jets are getting ready.';
     else if (v.off) { note = v.off; tone = 'warn'; }
@@ -398,15 +401,10 @@ export function createTcDialog(deps) {
     else if (draft && tab === 'color') { note = 'Not on the picture yet: ' + draft.bad + '.'; tone = 'warn'; }
     else if (info.sig === v.sig && info.problem && !tcIsPlain(a)) { note = info.problem; tone = 'warn'; }
     else if (half) note = half.note;
-    else if (noTime) note = info.sig === v.sig && info.index > 1 && plainTime ? `Index ${info.index}: ${info.index} kinds of copy of the surface’s piece.` : '';
-    else if (info.sig === v.sig && info.index > 1) {
-      note = noFluid()
-        ? `Index ${info.index}: ${info.index} kinds of copy of the surface’s piece. One period is ${TC_PERIOD} s.`
-        : `Index ${info.index}: the fluid runs on ${info.index} copies of the surface’s piece. One period is ${TC_PERIOD} s.`;
-    }
     h += `<div class="tc-foot"><p class="tc-note${tone ? ' ' + tone : ''}" id="tc-note" role="status">${esc(note)}</p>`
       + (bare ? '' : `<button type="button" class="tc-key" data-act="none"${plainHere && !waits ? ' disabled' : ''} title="${tab === 'time' ? 'No offsets in time' : 'No coloring'}">Clear</button>`) + `</div>`;
     pop.innerHTML = h;
+    lockSheetHeight(v, pCtx);
     if (keep) {
       let el = null;
       if (keep.id) el = pop.querySelector('#' + keep.id);
@@ -571,8 +569,7 @@ export function createTcDialog(deps) {
     }
     const actName = t.dataset.act, val = Number(t.dataset.val), gen = Number(t.dataset.gen);
     if (actName === 'close') { close(true); return; }
-    if (actName === 'tab') { tab = t.dataset.tab === 'color' ? 'color' : 'time'; armed = null; render(true); const el = pop.querySelector('#tc-tab-' + tab); if (el) el.focus({ preventScroll: true }); return; }
-    if (actName === 'find') { findSubgroups(); return; }
+    if (actName === 'tab') { tab = t.dataset.tab === 'color' ? 'color' : 'time'; armed = null; pop.scrollTop = 0; render(true); const el = pop.querySelector('#tc-tab-' + tab); if (el) el.focus({ preventScroll: true }); return; }
     if (actName === 'set') setSet(val);
     else if (actName === 'n' || actName === 'm') setCount(actName, val);
     else if (actName === 'col' || actName === 'time') setOffset(actName, gen, val);
@@ -585,7 +582,6 @@ export function createTcDialog(deps) {
   pop.addEventListener('change', (ev) => {
     const t = ev.target;
     if (!(t instanceof Element)) return;
-    if (t.dataset.act === 'subgroup' || t.dataset.act === 'coloring') { chooseSubgroup(); return; }
     if (t.dataset.act === 'generic') { setGeneric(!!t.checked); render(true); }
     else if (t.dataset.act === 'cyc') {
       const gen = Number(t.dataset.gen), p = parseCycles(t.value, view.n);
@@ -629,7 +625,7 @@ export function createTcDialog(deps) {
   pop.addEventListener('pointerdown', () => { pressing = true; }, true);
   const letGo = () => { if (!pressing) return; pressing = false; if (owed) setTimeout(() => render(), 0); };
   if (typeof window !== 'undefined') { window.addEventListener('pointerup', letGo, true); window.addEventListener('pointercancel', letGo, true); }
-  pop.addEventListener('focusout', (ev) => { if (owed && ev.target instanceof Element && ev.target.matches('.tc-cyc, .tc-choice')) setTimeout(() => render(), 0); });
+  pop.addEventListener('focusout', (ev) => { if (owed && ev.target instanceof Element && ev.target.matches('.tc-cyc')) setTimeout(() => render(), 0); });
   // (until a hand moves it the card stands under the bar of keys, and over none of them: it stood 84 px from the top
   //  whatever was there, which was that bar wherever the bar is at the top. A narrow screen has it as a sheet at its
   //  foot, by its styles.)
@@ -637,7 +633,8 @@ export function createTcDialog(deps) {
   const stand = () => {
     if (!open || handed) return;
     for (const k of ['left', 'top', 'right', 'maxHeight']) pop.style[k] = '';
-    if (window.innerWidth <= 700) return;
+    if (window.innerWidth <= 700) { lockSheetHeight(view, lastPanelCtx); return; }
+    pop.style.minHeight = ''; sheetKey = ''; sheetSurfKey = '';
     const p = placeUnderBar(pop);
     pop.style.left = Math.round(p.left) + 'px'; pop.style.top = Math.round(p.top) + 'px'; pop.style.right = 'auto';
     pop.style.maxHeight = Math.max(120, Math.floor(p.room)) + 'px';
@@ -759,11 +756,12 @@ export function createTcDialog(deps) {
   const stopListen = tcListen((a, how) => { if (open && !(how && how.rewrite)) render(); });
 
   function openPop(which) {
+    const prevTab = tab;
     if (which === 'time' || which === 'color') tab = which;
     if (still()) tab = 'color';
-    if (open) { render(true); return; }
-    open = true; pop.hidden = false;
-    lastKey = '';
+    if (open) { if (tab !== prevTab) pop.scrollTop = 0; render(true); return; }
+    open = true; pop.hidden = false; pop.scrollTop = 0;
+    lastKey = ''; sheetKey = ''; sheetSurfKey = '';
     render(true);
     // (a card that was moved stays inside the window, whatever the window has become since)
     if (handed) { const b = pop.getBoundingClientRect(); place(b.left, b.top); } else stand();
@@ -789,6 +787,7 @@ export function createTcDialog(deps) {
   function close(back = false) {
     if (!open) return;
     open = false; pop.hidden = true;
+    pop.style.minHeight = ''; sheetKey = ''; sheetSurfKey = ''; lastPanelCtx = null;
     if (typeof document !== 'undefined') document.removeEventListener('pointerdown', outside, true);
     clearTimeout(lineTimer); clearTimeout(pinTimer);
     hoverBy = ''; hover = -1; pinned = -1; armed = null; drag = null; moving = null; pressing = false; owed = false;

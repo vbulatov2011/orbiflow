@@ -15750,3 +15750,107 @@ across stop / `NAME_REST` handoffs back to the autonomous tick loop at 60/120/24
 - **Not tried:** physical M5 Max Chrome/Safari trackpad hardware; full test suite / `npm run gate` (isolated checks only).
 
 **Waiting for his look** on M5 Max Chrome: [442 Clocks on Riemann's sphere (his episode 18318 view)](https://yaroslavvb.github.io/orbiflow/#k=442&chart=riemann&print=clocks&marks=0&tc=c4.1.1_t4.1.1&v=2.3576165_-0.2764798_0&ball=0.6963037_0.6166644_0.3249628_0.1711295&z=0.732&eye=-0.13_-0.165_1_0.054&rate=16&dir=0&play=1) and [5• Rosette on Riemann's sphere](https://yaroslavvb.github.io/orbiflow/#k=5.&chart=riemann&print=scrolls&marks=0&play=1).
+
+## Sun 13 Dec 2026, 09:13 & Mon 14 Dec, 14:33 / 21:11 — Color tab: drop Group/Subgroup selector and Index footer line (`n-1213-091312`, `n-1213-091442`, `n-1214-143304`, `n-1214-211150`)
+
+> "get rid of the subgroup ... view and the coloring choice" / "need to get rid of the coloring drop down" / "where color has a group and I do subgroups … get rid of that thing" / "still has this useless group selector … That writing is irrelevant; remove it"
+
+**Class:** Unrequested technical chrome inside the Time + Color dialog (Group/Subgroup search button, Subgroup/Coloring dropdowns, instructional filler text, and `Index N: ...` copy-count footer prose) across every surface and print that opens `#tc-pop`.
+
+**What was built:**
+- Removed `subgroupHtml`, `findSubgroups`, `chooseSubgroup`, the `tc-subgroups.js` UI import, and `.tc-find`/`.tc-choice`/`.tc-limit`/`.tc-swatches` CSS from `src/tc-ui.js` and `src/page.css` (keeping `src/tc-subgroups.js` math module & `test/tc-subgroups.test.js` intact).
+- Removed the `Index N: ... One period is 6 s.` footer text from `#tc-note` in `src/tc-ui.js` while retaining honest warnings (gray counts, impossible permutations, fluid copy-limit messages, `"No offsets here"`).
+
+**Principles checked:**
+- Principle 0: Swept all 153 catalogue surfaces across Clocks, Jets, and Scrolls in Chromium (`on-every-surface-of-the-catalogue`) plus `4*2` Jets on `pixel-10` in Chromium and macOS WebKit.
+- Principle 6: Kept honest warnings on disabled/impossible choices and clearable URL assignments.
+- Principle 9: Removed unrequested subgroup chrome and `Index N` prose; verified zero remaining `"A generator can move every color by an offset"` text.
+- Principle 11: Verified via isolated unit tests (`test/ui-wave4.test.js`, `test/tc-ui.test.js`), Chromium ratchet (`Time + Color`, `Clocks`, `Scrolls`, `on-every-surface-of-the-catalogue`, `a-permutation-that-the-group-does-not-allow`), live macOS WebKit, and full-window BEFORE/AFTER screenshots on `pixel-10`. Physical Pixel 10 / M4 iPad not tried.
+
+**Waiting for his look** on his Pixel 10 / iPad in [`*2222` Scrolls](https://yaroslavvb.github.io/orbiflow/#k=*2222&e=1.41421&chart=riemann&print=scrolls&marks=0&tc=c2.1.1.1.1) and [`4*2` Jets](https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets).
+
+## Mon 14 Dec 2026, 20:36 — Keep Time + Color tabs vertically still on phone and iPad (`n-1214-203659`)
+
+> "switch between time and color, and the tabs stay at the same height vertically"
+
+**Class:** Vertical shift of `#tc-tab-color` / `#tc-tab-time` when switching tabs in a bottom-anchored narrow-screen sheet (`<= 700 px`) or scrolled card across surfaces whose Color and Time panels differ in height (e.g. `.tc-any` checkbox row, wrapping chip rows, `Any permutation` wirings, or single-half `bare` states).
+
+**What was built:**
+- Extracted `panelHtml(v, which, ctx)` and added `lockSheetHeight(v, ctx)` in `src/tc-ui.js` to measure both Color and Time panels synchronously on `<= 700 px` and lock `pop.style.minHeight` to the taller tab (clamped to `maxHeight`, reset on close or surface/window change), paired with `display: flex; flex-direction: column` and `min-height: 40px` on `.tc-foot` (`pointer: coarse`) in `src/page.css`.
+- Reset `pop.scrollTop = 0` on tab switches so `.tc-head` / `.tc-tabs` stays anchored at the exact same vertical coordinate on phones, iPads, and desktops.
+
+**Principles checked:**
+- Principle 0: Swept 48 device × theme × surface combinations (`pixel-10`, `pixel-9`, `pixel-10-frame`, `ipad-chrome` × dark & light × `4*2`, `442`, `632`, `3333`, `2223`, `o33`) plus `Any permutation` checked -> `0.00 px` worst-case vertical delta (down from `92.7 px` on `pixel-10` `4*2` Jets).
+- Principle 4 & 7: Checked at all `tools/lib/devices.mjs` phone & iPad sizes; card remains whole inside viewport without shifting adjacent controls.
+- Principle 11: Verified in isolated Chromium sweep, macOS WebKit (`pixel-10` `443×771`: `0 px` delta), and unit tests (`test/ui-wave4.test.js`). Physical Pixel 10 not tried.
+
+**Waiting for his look** on his Pixel 10 in [`4*2` Jets](https://yaroslavvb.github.io/orbiflow/#k=4*2&print=jets&v=-3.8207204_-1.1878404_0&eye=-0.312_0.174_1_0.151).
+
+## Mon 14 Dec 2026, 20:55 — Orbifold keypad shows only while signature box has focus (`n-1214-205507`)
+
+> "the OrbiFold keyboard should only be active when the box has focus"
+
+**Class:** Touch signature keypad (`#sig-pad`) staying open and `#custom-in` keeping focus when the user drags, pinches, scrolls, or presses elsewhere on the screen.
+
+**What was built:**
+- Guarded `showPad(on)` in `src/page-ui-input.js` so `#sig-pad` can only open while `document.activeElement === field`.
+- Replaced the `< 8 px` `pointerup`-only dismiss with immediate `leaveField()` on any `pointerdown` or `wheel` outside `#sig-pad` and `#custom-in`, preserving the static-column `padWaits` / `padOwed` deferral exclusively for buttons directly below a static column pad on wide touch screens so tapping a bar key under the column pad never loses its click (Principle 6) and still reflows `#tc-pop` / `#path-pop` upward.
+
+**Principles checked:**
+- Principle 0: Swept finger tap, finger drag, two-finger pinch, Apple Pencil drag, and wheel outside `#custom-in` across `pixel-10`, `pixel-9`, `pixel-10-frame`, `390×844`, and `ipad-chrome` — every gesture dismisses `#sig-pad`, blurs `#custom-in`, and still completes its picture/button action.
+- Principle 6: Verified `no press is lost` ratchet section (`107` presses across phones & iPads: `0` lost, `0` stayed open, `#tc-pop` slides up under `.win-foot`).
+- Principle 11: Verified via `on-a-touch-screen` (`30/30`), `no-press-is-lost` (`6/6`), live Chromium drag/pinch/pen/wheel sweep, and live macOS WebKit (`ipad-chrome`). Physical Pixel 10 / M4 iPad not tried.
+
+**Waiting for his look** on his Pixel 10 / iPad in [`444` Jets](https://yaroslavvb.github.io/orbiflow/#k=444&p=012&c=&print=jets&v=0_1.3608959547_0.1717230382_-1.6348030512&eye=-2.331_-0.115_1_0.376) and [`333` Clocks](https://yaroslavvb.github.io/orbiflow/#k=333&print=clocks&marks=0).
+
+## Mon 14 Dec 2026, 21:01 — Orbifold keypad digits in real keyboard order `1..9 0` (`n-1214-210106`, `n-1214-210127`)
+
+> "I want the placement of numbers to be more like the placement of real keyboard" / "1 or 0 could be valid numbers, so just use the regular, uh, regular keypad"
+
+**Class:** Digit row ordering and touch key sizing in `#sig-pad` across all touch viewports (phones, compact frames, and tablet columns).
+
+**What was built:**
+- Reordered `PAD_ROWS` in `src/sig-pad.js` so row 0 is `1 2 3 4 5 6 7 8 9 0`, row 1 is `o f ∗ • × ∞ ⌫`, and row 2 is `( ) | ⌨ Done` (all 22 keys preserved).
+- Tuned `.sig-pad` inline padding and `.sig-row[data-row="0"]` gap/font size in `src/page.css` so all 10 top-row digits sit with zero overflow or overlap (`40.8 px` wide on `pixel-10`, `35.5 px` on `390 px`, `32.5 px` on `360 px`, crisp in the iPad column).
+
+**Principles checked:**
+- Principle 0 & 4: Verified across `360×640`, `390×844`, `pixel-10`, `ipad-chrome` (landscape & portrait), typing two-digit signatures like `2(12)∞` and `(10)23`.
+- Principle 7: Zero horizontal overflow (`scrollWidth <= innerWidth`), zero overlap, every key >= `40 px` tall on phones.
+- Principle 11: Verified via `test/sig-pad.test.js`, `test/ui-wave4.test.js`, Chromium ratchet `on-a-touch-screen`, live macOS WebKit, and full-window BEFORE/AFTER screenshots on `pixel-10`. Physical Pixel 10 not tried.
+
+**Waiting for his look** on his Pixel 10 in [`333` Clocks](https://yaroslavvb.github.io/orbiflow/#k=333&print=clocks&marks=0&eye=-2.331_-0.115_1_0.376).
+
+## Mon 14 Dec 2026, 21:17 — Grey out Time + Color key where nothing can be set (`n-1214-211751`)
+
+> "237 … which doesn't have any symmetry subgroups … button should be greyed out"
+
+**Class:** Any surface + print combination under a Time + Color-capable print (`jets`, `clocks`, `scrolls`, `draw`) where no offset can be set (`openingOf` has `part === 0 && turn === 0`, or `turn === 0` on still `scrolls`, or `m.st.colorSym`, or 0 generators) and no active URL assignment needs clearing.
+
+**What was built:**
+- Exported `tcKeyOff(m, base, { still, a })` in `src/tc-ui.js` (memoized per `base` + `still`) returning `'No offsets here'` or `'This surface has a coloring of its own'` whenever nothing can be set and no active assignment needs clearing.
+- Wired `syncTimeColorKey()` and the `#print-tc` click handler in `src/page-ui-input.js` + `src/page.js` using the `#dec` scissors convention (`data-none="1"`, `aria-disabled="true"`, `opacity: 0.4`, monochromatic grey arcs in `src/page.css`); pressing a grey `#print-tc` opens no empty card, displays the reason via shared `#key-note` (`showKeyNote`), and emits `orbiflow:ui-noop` (`print-tc:none`).
+
+**Principles checked:**
+- Principle 0: Swept all 153 catalogue surfaces across `jets`, `clocks`, and `scrolls` (`237`, `532`, `1`, `•`, `*238c` greyed; 146–148 enabled) plus custom `(11)•` (enabled on timed prints, greyed on still Scrolls), `(13)•` (greyed on all), and URL-loaded `532&tc=p5.12340.30214` (unlocked to allow Clear).
+- Principle 6: No dead press — tapping grey `#print-tc` explains why beside the key without covering other buttons and records `orbiflow:ui-noop`.
+- Principle 7: `#print-tc` keeps its bar slot and exact dimensions; zero shift of neighboring keys.
+- Principle 11: Verified via `test/ui-wave4.test.js`, `test/tc-ui.test.js`, Chromium ratchet (`on-every-surface-of-the-catalogue`, `the-key-of-time-color-stands-in-the-bar`), live macOS WebKit (`ipad-chrome` `237` Jets), and BEFORE/AFTER full-window screenshots on `ipad-chrome`. Physical M4 iPad not tried.
+
+**Waiting for his look** on his M4 iPad in [`237` Jets](https://yaroslavvb.github.io/orbiflow/#k=237&p=012&c=&print=jets&eye=-2.331_-0.115_1_0.376).
+
+## Mon 14 Dec 2026, 21:59 — Play pace slider snaps at ×1, ×4, ×8 with clickable ticks below (`n-1214-215905`)
+
+> "I want 1, 4, 8 to be snappable … tick marks below the scroll bar"
+
+**Class:** Play's pace slider (`#path-rate`) detents and direct preset ticks across mouse, touch, pen, and trackpad on every device profile and geometry.
+
+**What was built:**
+- Exported `RATE_DETENTS = Object.freeze([1, 4, 8])` in `src/play-path.js` and updated `rateOfSlider(x)` to snap within `PATH.detent` (`0.07`) of `×1` (`u = 0`), `×4` (`u = 1`), and `×8` (`u = 1.5`).
+- Added `<option>` markers and three clickable `.path-detent` buttons (`×1`, `×4`, `×8`) below `#path-rate` in `src/page.template.html`, `src/path-pop.js`, and `src/page.css` aligned to the exact thumb centers (`33.33%`, `66.67%`, `83.33%`), jumping directly to each pace (preserving reverse sign) with active highlight, pointer-release thumb settling, and `40 px` touch height on coarse pointers.
+
+**Principles checked:**
+- Principle 0 & 4: Swept `laptop`, `ipad-chrome`, and `pixel-10` across clicking/tapping `×1`/`×4`/`×8`, slider snapping near `u = 0.05`, `0.95`, `1.45`, full 61-step monotonic sweep (`rate[i] / rate[i-1] < 1.16`), and keyboard arrows (never trapped on a detent).
+- Principle 7: Tick alignment within `0.01 px` of slider thumb centers, zero overlap between `×4` and `×8`, card/slider width completely steady across all 61 steps, focus ring clear of tick marks.
+- Principle 11: Verified via `test/play-path.test.js`, `test/ui-wave4.test.js`, `test/wheel-slide.test.js`, Chromium ratchet (`the-play-key-held`, `plays-pace-goes-up-to-sixteen-times`, `an-unfoldings-sheet`, `take-another-pass`), live macOS WebKit (`ipad-chrome`), and BEFORE/AFTER full-window screenshots on `laptop`. Physical devices not tried.
+
+**Waiting for his look** on his laptop / iPad in [`*3•` Jets](https://yaroslavvb.github.io/orbiflow/#k=*3.&print=jets&v=-0.7782631_-4.4580608_0.6125655&eye=0.069_-0.269_1_0.032&play=1).

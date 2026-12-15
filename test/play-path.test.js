@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PATH, PATH0, RATE_SLIDER, normPath, isOwnPath, pathTokens, pathOf, rateOfSlider, sliderOfRate, pathCan, pickDir, dirTicks, applyPath } from '../src/play-path.js';
+import { PATH, PATH0, RATE_SLIDER, RATE_DETENTS, normPath, isOwnPath, pathTokens, pathOf, rateOfSlider, sliderOfRate, pathCan, pickDir, dirTicks, applyPath } from '../src/play-path.js';
 
 const mul = (A, B) => { const C = new Array(9).fill(0); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) C[i * 3 + j] += A[i * 3 + k] * B[k * 3 + j]; return C; };
 const tx = (s) => [Math.cosh(s), 0, Math.sinh(s), 0, 1, 0, Math.sinh(s), 0, Math.cosh(s)];
@@ -40,6 +40,16 @@ test('the pace slider: a quarter to sixteen times, the page\'s own held at nough
   assert.equal(rateOfSlider(0.05), 1);
   assert.equal(rateOfSlider(-0.05), 1);
   assert.notEqual(rateOfSlider(0.1), 1);
+  // Snaps at ×1 (u=0), ×4 (u=1), and ×8 (u=1.5): his note of Mon 14 Dec 2026, 21:59
+  assert.deepEqual([...RATE_DETENTS], [1, 4, 8]);
+  assert.equal(rateOfSlider(0.95), 4);
+  assert.equal(rateOfSlider(1.05), 4);
+  assert.notEqual(rateOfSlider(0.9), 4);
+  assert.notEqual(rateOfSlider(1.1), 4);
+  assert.equal(rateOfSlider(1.45), 8);
+  assert.equal(rateOfSlider(1.55), 8);
+  assert.notEqual(rateOfSlider(1.4), 8);
+  assert.notEqual(rateOfSlider(1.6), 8);
   assert.equal(rateOfSlider(7), 16);
   assert.equal(rateOfSlider(-7), 0.25);
   for (const r of [0.25, 0.5, 1, 2, 4, 8, 16]) assert.ok(Math.abs(rateOfSlider(sliderOfRate(r)) - r) < 1e-9);

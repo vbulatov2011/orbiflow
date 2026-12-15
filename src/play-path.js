@@ -36,11 +36,16 @@ export const pathOf = (get) => normPath({ rate: get('rate'), dir: get('dir') });
  * 1, and an address's rate= means what it meant); its track goes on from there to 2.
  */
 export const RATE_SLIDER = Object.freeze({ min: Math.log2(PATH.min) / 2, max: Math.log2(PATH.max) / 2 });
+/** Paces the slider snaps to and marks with clickable ticks below (his note of Mon 14 Dec 2026, 21:59). */
+export const RATE_DETENTS = Object.freeze([1, 4, 8]);
+export const sliderOfRate = (rate) => Math.min(RATE_SLIDER.max, Math.max(RATE_SLIDER.min, Math.log2(Math.abs(rate) || 1) / 2));
 export function rateOfSlider(x) {
   const u = Math.min(RATE_SLIDER.max, Math.max(RATE_SLIDER.min, Number(x) || 0));
-  return Math.abs(u) < PATH.detent ? 1 : r2(2 ** (2 * u));
+  for (const r of RATE_DETENTS) {
+    if (Math.abs(u - sliderOfRate(r)) < PATH.detent) return r;
+  }
+  return r2(2 ** (2 * u));
 }
-export const sliderOfRate = (rate) => Math.min(RATE_SLIDER.max, Math.max(RATE_SLIDER.min, Math.log2(Math.abs(rate) || 1) / 2));
 
 /**
  * What a path may set for the picture in front. ctx: { kind: 'H' | 'E' | 'S', uhp, rosette, frieze }.

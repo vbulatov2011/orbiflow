@@ -31,7 +31,7 @@ section('his note of Sun 6 Dec 2026, 18:41: the Play key held opens the card of 
     //  speed ... keep that selector. maybe get rid of the other way ... it's too wordy". No key "The other way", no
     //  link to copy, no key "The page's own", no head.)
     const goneKeys = await P.evaluate(() => ['path-rev', 'path-copy', 'path-link', 'path-own'].filter((id) => document.getElementById(id)).join(' '));
-    ok(s.dirShown && s.words === 'Pace×1' && goneKeys === '' && s.ticks.length >= 6 && s.ticks.every((t) => s.ticks.some((u) => Math.abs(((u - t - 180 + 540) % 360) - 180) <= 1)) && s.focus === 'path-rate', 'on a wallpaper it has the pace and a dial of the closed lines, each to be taken both ways, and nothing else', `(${s.ticks.length} directions: ${s.ticks.join(' ')}; its words "${s.words}"; still there: ${goneKeys || 'none'})`);
+    ok(s.dirShown && s.words === 'Pace×1 ×1×4×8' && goneKeys === '' && s.ticks.length >= 6 && s.ticks.every((t) => s.ticks.some((u) => Math.abs(((u - t - 180 + 540) % 360) - 180) <= 1)) && s.focus === 'path-rate', 'on a wallpaper it has the pace, clickable ×1/×4/×8 ticks below it, and a dial of the closed lines, each to be taken both ways, and nothing else', `(${s.ticks.length} directions: ${s.ticks.join(' ')}; its words "${s.words}"; still there: ${goneKeys || 'none'})`);
     // -- the pace
     await slide(P, 0.5);
     s = await P.evaluate(P0);
@@ -109,7 +109,7 @@ section('his note of Sun 6 Dec 2026, 18:41: the Play key held opens the card of 
       await P.evaluate(() => { window.orbiflow.path.set({ rate: -2 }); window.orbiflow.goOn(true); }); await waitFrames(P, 30);
       const b = await P.evaluate(P0), v1 = await view(P);
       const moved = v0.some((x, i) => Math.abs(x - v1[i]) > 1e-6) || what === 'the half-plane';
-      ok(s.open && s.words === 'Pace×1' && s.dirShown === dir && s.can.reverse === way && b.play && b.play.kind === 'go' && moved && /rate=-2/.test(b.addr), `${what}: the pace alone, no dial; Play runs with the path, a pace below nought${way ? ' the other way' : ' too'}`, `(${JSON.stringify(s.can)})`);
+      ok(s.open && s.words === 'Pace×1 ×1×4×8' && s.dirShown === dir && s.can.reverse === way && b.play && b.play.kind === 'go' && moved && /rate=-2/.test(b.addr), `${what}: the pace with ×1/×4/×8 ticks, no dial; Play runs with the path, a pace below nought${way ? ' the other way' : ' too'}`, `(${JSON.stringify(s.can)})`);
       await xc.close();
     }
     // (the disc: the other way is the same line backwards)

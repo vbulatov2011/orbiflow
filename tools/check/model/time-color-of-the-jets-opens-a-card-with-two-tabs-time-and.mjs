@@ -61,10 +61,10 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
   // -- Time: an offset for a generator, and the others follow where the group asks it
   await press(D, '#tc-tab-time', 3);
   await press(D, '[data-act="time"][data-gen="0"][data-val="1"]', 8);
-  await D.waitForFunction(() => window.orbiflow.tc().index === 2 && /Index 2/.test(document.getElementById('tc-note').textContent), null, { timeout: 6000 }).catch(() => null);
+  await D.waitForFunction(() => window.orbiflow.tc().index === 2, null, { timeout: 6000 }).catch(() => null);
   const c = await look(D);
-  ok(c.text === 't2.1.0.1' && c.index === 2 && c.jets === 6 && !c.problem && hasTc(c, 't2.1.0.1') && c.card.gens.map((g) => g.time).join('') === '101' && /Index 2/.test(c.note),
-    'Time: a press on ½ in the row of the mirror a plays the picture half a period later across a, and across c with it, which the corner of order 3 between them asks; the fluid runs on two copies of the surface\'s piece, each jet laid in both, and the address says tc=t2.1.0.1',
+  ok(c.text === 't2.1.0.1' && c.index === 2 && c.jets === 6 && !c.problem && hasTc(c, 't2.1.0.1') && c.card.gens.map((g) => g.time).join('') === '101' && c.note === '',
+    'Time: a press on ½ in the row of the mirror a plays the picture half a period later across a, and across c with it, which the corner of order 3 between them asks; the fluid runs on two copies of the surface\'s piece, each jet laid in both, the address says tc=t2.1.0.1, and no "Index N" line clutters the footer (Mon 14 Dec, 21:11)',
     `(${c.text}; index ${c.index}; ${c.jets} jets; offsets in time ${c.card.gens.map((g) => g.time + '/' + c.card.m).join(' ')}; "${c.note}"; ${c.address})`);
 
   // -- the hand on the flow (fluid-hold-gl.js): on a flat surface whose assignment costs time, the flow is drawn towards
@@ -169,9 +169,9 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
   // the time plus color modifications for the two three infinity, and it says not yet implemented. implement this
   // functionality"; the section on that note has the rest)
   if (j1.chips.some((x) => !x.off)) await press(D, '[data-act="time"][data-gen="1"][data-val="1"]', 8);
-  await D.waitForFunction(() => window.orbiflow.tc().index === 2 && /copies/.test(document.getElementById('tc-note').textContent), null, { timeout: 8000 }).catch(() => null);   // (the card looks at the builder's word a few times a second)
+  await D.waitForFunction(() => window.orbiflow.tc().index === 2, null, { timeout: 8000 }).catch(() => null);
   const j2 = await look(D);
-  ok(j1.card.open && !/cusp|yet/.test(j1.note) && j1.text === '' && j2.text === 't2.0.1' && j2.index === 2 && !j2.problem && /the fluid runs on 2 copies/.test(j2.note),
+  ok(j1.card.open && !/cusp|yet/.test(j1.note) && j1.text === '' && j2.text === 't2.0.1' && j2.index === 2 && !j2.problem && j2.note === '',
     'on a surface with a cusp (23∞) the card takes an offset as on any other: half a period on the turn of two, and the fluid runs on two copies',
     `("${j1.note}"; ${j1.chips.filter((x) => !x.off).length} of ${j1.chips.length} offsets open; pressed: "${j2.text}", "${j2.note}")`);
   await ctx.close();

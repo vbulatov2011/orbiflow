@@ -47,7 +47,7 @@ import { tcSigOf, tcAddressText, baseFluidDomain, scrollLayoutDomain, domainShap
 import { tcGet, tcSet, tcClear, tcParse, tcListen, tcSetLiveTest, tcUid } from './tc-store.js';
 import { scrollFrameAfter, scrollToPiece } from './scroll-frame.js';
 import { tcGroup } from './tc-kernel.js';
-import { createTcDialog } from './tc-ui.js';
+import { createTcDialog, tcKeyOff } from './tc-ui.js';
 import { createTcOverlay } from './tc-over.js';
 import { createClocksView } from './clocks-view.js';
 import { createDrawView } from './draw-view.js';
@@ -1983,6 +1983,8 @@ const printMenuUI = createPrintMenuUI({
   setCollarFor: (v) => { collarFor = v; }, setScStale: (v) => { scStale = v; }, setDirty2: (v) => { dirty2 = v; }, request,
   onSetPrint: (kind, exact) => setPrint(kind, exact),
   toggleTimeColor: () => tcDialog.toggle(),
+  isTimeColorOpen: () => tcDialog.isOpen(),
+  getTcKeyOff: (still) => tcKeyOff(m, tcCardBase(), { still }),
 });
 const { getViscosity, setViscosity, getMultiscale, listed, syncPrintUI, closePrintMenu } = printMenuUI;
 
@@ -2020,6 +2022,8 @@ const tcDialog = createTcDialog({
   // (the Scrolls are the Clocks standing still: they take the colours and no times. His note of Sat 12 Dec 2026,
   // 22:00, "the scrolls view should have the color offset editor, just like I have in Clockwork")
   still: () => print.kind === 'scrolls',
+  onOpen: () => printMenuUI.syncTimeColorKey(),
+  onClose: () => printMenuUI.syncTimeColorKey(),
 });
 // (the Clocks print, clocks-view.js: the assignment's plan on the surface's own piece. Where the Jets' fluid holds a
 // piece of this very assignment the plan is the fluid's own, so that both prints count the copies alike.)

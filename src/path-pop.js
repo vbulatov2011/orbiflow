@@ -8,7 +8,7 @@
 // direction, so keep that selector. maybe get rid of the other way ... but can select the pace and direction ...
 // it's too wordy." The address still carries the path (rate=, dir=), and a pace below nought there is the other
 // way, as before: a link is the address itself.
-import { PATH, RATE_SLIDER, rateOfSlider, sliderOfRate } from './play-path.js';
+import { PATH, RATE_SLIDER, RATE_DETENTS, rateOfSlider, sliderOfRate } from './play-path.js';
 import { outsideOf, placeUnderBar, watchBar } from './float-place.js';
 import { wheelSlide } from './wheel-slide.js';
 
@@ -23,7 +23,8 @@ export function createPathPop(deps) {
   const pop = deps.pop;
   if (!pop) return { open() {}, close() {}, isOpen: () => false, sync() {}, state: () => ({ open: false }) };
   const q = (id) => pop.querySelector('#' + id);
-  const rate = q('path-rate'), rateOut = q('path-rate-out');
+  const rate = q('path-rate'), rateOut = q('path-rate-out'), tickRow = q('path-ticks');
+  const detentBtns = tickRow ? [...tickRow.querySelectorAll('.path-detent')] : [];
   const dirRow = q('path-dir-row'), dial = q('path-dial');
   let open = false, ticks = [], watch = 0, stopBar = null;
   // (the slider's ends are the pace's: a quarter of the page's own, to sixteen times it)
@@ -57,13 +58,34 @@ export function createPathPop(deps) {
     //  page's own over a stretch, and a step of the keyboard must be able to leave it)
     if (rateOfSlider(rate.value) !== Math.abs(p.rate)) rate.value = String(sliderOfRate(p.rate));
     rate.disabled = !can.rate;
-    rateOut.textContent = '×' + Math.abs(p.rate);
+    const absRate = Math.abs(p.rate);
+    rateOut.textContent = '×' + absRate;
+    for (const b of detentBtns) {
+      b.disabled = !can.rate;
+      b.setAttribute('aria-pressed', String(absRate === Number(b.dataset.rate)));
+    }
     dirRow.hidden = !can.dir;
     if (can.dir) { ticks = deps.ticks(); drawDial(); }
   }
 
   const set = (next) => { deps.setPath({ ...deps.getPath(), ...next }); sync(); };
   rate.addEventListener('input', () => { const p = deps.getPath(); set({ rate: Math.sign(p.rate) * rateOfSlider(rate.value) }); });
+  // (after a pointer drag ends inside a detent's band, settle the thumb squarely on the tick; keyboard steps are left free)
+  const snapThumb = () => {
+    const absRate = Math.abs(deps.getPath().rate);
+    if (RATE_DETENTS.includes(absRate)) rate.value = String(sliderOfRate(absRate));
+  };
+  rate.addEventListener('pointerup', snapThumb);
+  rate.addEventListener('pointercancel', snapThumb);
+  if (tickRow) tickRow.addEventListener('click', (ev) => {
+    const b = ev.target instanceof Element ? ev.target.closest('.path-detent') : null;
+    if (!b || b.disabled) return;
+    const r = Number(b.dataset.rate);
+    if (!Number.isFinite(r) || r <= 0) return;
+    const p = deps.getPath();
+    rate.value = String(sliderOfRate(r));
+    set({ rate: (p.rate < 0 ? -1 : 1) * r });
+  });
   wheelSlide(rate, { over: rate.parentElement || rate });
   const dialTo = (ev) => {
     const b = dial.getBoundingClientRect(), x = ev.clientX - (b.left + b.width / 2), y = ev.clientY - (b.top + b.height / 2);

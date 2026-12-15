@@ -44,7 +44,7 @@ section('his notes of Fri 11 Dec 2026, 21:55 to 23:02, from the iPad: a permutat
     await xc.close();
     const { ctx: xd, page: D } = await open(desk, 'k=*632&print=clocks', true, true);
     await settled(D);
-    const cardD = () => D.evaluate(() => ({ ...window.orbiflow.tcCard(), text: window.orbiflow.tc().text, index: window.orbiflow.tc().index }));
+    const cardD = () => D.evaluate(() => ({ ...window.orbiflow.tcCard(), text: window.orbiflow.tc().text, index: window.orbiflow.clocks().index }));
     await D.evaluate(() => window.orbiflow.tcCard('color')); await waitFrames(D, 6);
     await D.click('[data-act="n"][data-val="3"]'); await waitFrames(D, 6);
     await D.check('#tc-generic'); await waitFrames(D, 8);
@@ -52,11 +52,11 @@ section('his notes of Fri 11 Dec 2026, 21:55 to 23:02, from the iPad: a permutat
     await D.click('.tc-wires[data-gen="0"] [data-top="1"]'); await waitFrames(D, 4);
     await D.click('.tc-wires[data-gen="0"] [data-bot="2"]'); await waitFrames(D, 8);
     const d1 = await cardD();
-    // (the card's line says who followed for a moment, and then what the coloring is)
-    await D.waitForFunction(() => /Index 2: 2 kinds of copy/.test((document.getElementById('tc-note') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => null);
+    // (the card's line says who followed for a moment, and then clears cleanly — no Index footer line since Mon 14 Dec, 21:11)
+    await D.waitForFunction(() => (document.getElementById('tc-note') || {}).textContent === '', null, { timeout: 8000 }).catch(() => null);
     const d2 = await cardD();
-    ok(perms(d1) === '(2 3) e (2 3)' && !d1.draft && /^c follows, to fit the group/.test(d1.note) && d1.text === 'p3.021.012.021' && /Index 2: 2 kinds of copy/.test(d2.note),
-      '∗632 with three colours: a mirror wired to swap two colours is followed by the mirror that has to swap the same two, the simplest coloring that fits (two kinds of copy, where a swap of two others would make six)', `(${perms(d1)}, "${d1.note}", ${d1.text}; then "${d2.note}")`);
+    ok(perms(d1) === '(2 3) e (2 3)' && !d1.draft && /^c follows, to fit the group/.test(d1.note) && d1.text === 'p3.021.012.021' && d2.index === 2 && d2.note === '',
+      '∗632 with three colours: a mirror wired to swap two colours is followed by the mirror that has to swap the same two, the simplest coloring that fits (two kinds of copy, where a swap of two others would make six)', `(${perms(d1)}, "${d1.note}", ${d1.text}; then "${d2.note}", index ${d2.index})`);
     await xd.close();
   }
 

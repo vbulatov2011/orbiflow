@@ -183,7 +183,8 @@
 
 </main>
 <div class="path-pop" id="path-pop" role="dialog" aria-label="Play's pace and direction" hidden>
-  <label class="path-row"><span class="path-lab">Pace</span><input type="range" id="path-rate" min="-1" max="2" step="0.05" value="0" list="path-rate-own" aria-label="Play's pace, from a quarter of the page's own to sixteen times it"><output class="path-out" id="path-rate-out">&times;1</output><datalist id="path-rate-own"><option value="0"></option></datalist></label>
+  <label class="path-row"><span class="path-lab">Pace</span><input type="range" id="path-rate" min="-1" max="2" step="0.05" value="0" list="path-rate-own" aria-label="Play's pace, from a quarter of the page's own to sixteen times it"><output class="path-out" id="path-rate-out">&times;1</output><datalist id="path-rate-own"><option value="0"></option><option value="1"></option><option value="1.5"></option></datalist></label>
+  <div class="path-ticks" id="path-ticks" role="group" aria-label="Pace presets"><button class="path-detent" type="button" data-rate="1" aria-label="Pace ×1" aria-pressed="true" style="--at:0.333333">&times;1</button><button class="path-detent" type="button" data-rate="4" aria-label="Pace ×4" aria-pressed="false" style="--at:0.666667">&times;4</button><button class="path-detent" type="button" data-rate="8" aria-label="Pace ×8" aria-pressed="false" style="--at:0.833333">&times;8</button></div>
   <div class="path-row path-dir" id="path-dir-row" hidden><svg class="path-dial" id="path-dial" viewBox="-50 -50 100 100" width="112" height="112" role="slider" tabindex="0" aria-label="The way Play goes: the closed line it follows, by its direction" aria-valuemin="0" aria-valuemax="359" aria-valuenow="0"></svg></div>
 </div>
 <div class="tc-pop" id="tc-pop" role="dialog" aria-label="Time + Color" hidden></div>
