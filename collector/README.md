@@ -124,6 +124,13 @@ measurements inside 45 seconds can coalesce. The 45 seconds applies to capture a
 When `diagnostics.transportTrim` is present, the report exceeded a recording, delivery or
 persistence limit. With `reason: "capture"`, `traceDropped` counts steps omitted by the
 recorder before serialization. Any later size trim adds those omissions to its own count.
+When a single episode exceeds the 64 KiB request limit or cannot fit in the
+32 KiB outbox after JSON escaping, the page budgets whole observations across
+anomalies, pops, input traces, swipes and skips before filling in repeats.
+A shared outbox can reserve half its space for the previous reports.
+The reduced metadata retains the skip meter, device and load context, zoom
+range, timing samples and visual probe counts when they fit. A missing
+reading is unknown. The in-memory retry keeps its original request body.
 The original counters remain valid but a replay may be partial. Full JSON carries
 the episode's `fidelity.ghostFrames`, `ghostSamples` and any `ghostLostDetail` flag.
 Zero samples or lost detail cannot establish a clean interval.

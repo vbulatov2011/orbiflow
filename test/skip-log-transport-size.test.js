@@ -2,6 +2,12 @@
 // retry, or a JSON string in the smaller persistent outbox.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { normalizeIngestPayload } from '../collector/src/stats-ingest.js';
+import { rowToEpisode } from '../collector/src/stats-episodes.js';
+import { slim } from '../tools/jerk-daily/lib/telemetry.mjs';
+import { loadConfig } from '../tools/jerk-daily/lib/day.mjs';
 import { createTelemetryTransport } from '../src/skip-log-capture.js';
 import { SKIP_LOG_OUTBOX_KEY, formatUiEventStep } from '../src/skip-log-format.js';
 
@@ -84,7 +90,47 @@ test('escaped outbox overflow retains smaller reports and exact in-memory retry,
   boot.close();
 });
 
-test('zero-skip timing evidence survives both metadata fallbacks for upload and outbox replay', async () => {
+const dailyFile = path => fileURLToPath(new URL('../tools/jerk-daily/' + path, import.meta.url));
+const config = loadConfig(dailyFile('config.json'), dailyFile('fixtures/no-such-private-config.json'));
+const coverage = {
+  skipMeter: { mode: 'on', account: 15, writes: 3, canvas: 13, pendingMs: 40, maxWaitMs: 80 },
+  jetMotion: JSON.parse(readFileSync(dailyFile('fixtures/jet-motion.json'), 'utf8')),
+  zoomRange: { start: 1, min: 1, max: 2, end: 2 }, ui: { focused: false },
+  loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious', longTaskSupported: true, longTaskTotalMs: 320 },
+  surfaceView: 'figure', patternViewportFits: 8, surfaceViewportFits: 4,
+  surfaceAliasQueued: 5, surfaceAliasChecks: 3, surfaceAliasRisks: 2,
+  copyChecks: 10, unalignedChecks: 0, layoutChecks: 3, figureChecks: 1,
+};
+
+test('a full swipe and tier window in a shared outbox keeps the detector readings', async () => {
+  const entries = readFileSync(new URL('./fixtures/episode-entry/page.sent.jsonl', import.meta.url), 'utf8')
+    .trim().split('\n').map(s => JSON.parse(s));
+  const ep = entries[1];
+  ep.swipes = Array(24).fill(entries[5].swipes[0]);
+  ep.tierEvents = Array(24).fill(ep.tierEvents[0]);
+  ep.tierChanges = ep.tierEvents.length;
+  Object.assign(ep.diagnostics, coverage);
+  const body = JSON.stringify(ep);
+  assert.ok(bytes(body) < 65536 && bytes(JSON.stringify([body])) > 32768);
+  const items = new Map();
+  const storage = { getItem: k => items.get(k), setItem: (k, v) => items.set(k, v), removeItem: k => items.delete(k) };
+  const t = setup({ storage, fetchFn: async () => ({ ok: false, status: 503 }) });
+  t.sendToCollector(entry('old'));
+  await settle();
+  t.sendToCollector(ep);
+  const raw = items.get(SKIP_LOG_OUTBOX_KEY);
+  t.close();
+  assert.ok(bytes(raw) <= 32768);
+  const [old, saved] = JSON.parse(raw).map(s => JSON.parse(s));
+  assert.deepEqual(old, entry('old'));
+  assert.equal(saved.diagnostics.transportTrim.reason, 'outbox');
+  for (const [k, v] of Object.entries(coverage)) assert.deepEqual(saved.diagnostics[k], v, k);
+  assert.deepEqual(saved.diagnostics.play, ep.diagnostics.play);
+  assert.deepEqual(saved.device, ep.device);
+  assert.ok(saved.swipes.length);
+});
+
+test('timing and visual coverage survive both metadata fallbacks for upload and outbox replay', async () => {
   for (const reason of ['request', 'outbox']) for (const bulky of ['extra', 'device']) {
     const ep = { ...entry('timed'), skips: 0, pops: 0, anomalies: [], popEvents: [], anomalyCount: 0,
       by: 'shown', drawHz: 60, skipRule: 2, skipRuns: 1, lostPictures: 0.5, fpsMotion: 59.6,
@@ -93,6 +139,11 @@ test('zero-skip timing evidence survives both metadata fallbacks for upload and 
           spacing: { intervals: 1, within1s: 1, maxMs: 800 },
           samples: [167, 967].map(tRelMs => ({ kind: 'held', tRelMs, dtMs: 25, dueMs: 16.67 })) } },
       [bulky]: { padding: 'x'.repeat(reason === 'request' ? 68000 : 35000) } };
+    Object.assign(ep, { print: bulky === 'extra' ? 'jets' : 'scrolls', zoom: 2, jetsLook: 'glow',
+      startUrlHash: '#k=3333&z=1', url: '#k=3333&z=2', playing: true, actions: ['play'], ghostSamples: 2, ghostFrames: 1,
+      generatorMarks: { samples: 2, drawn: 1, empty: 1, sharp: 1, exposed: 0, ghostFrames: 1 } });
+    ep.device = { ...ep.device, vp: '900x600', dpr: 2 };
+    Object.assign(ep.diagnostics, coverage);
     const items = new Map(), bodies = [];
     const storage = { getItem: k => items.get(k), setItem: (k, v) => items.set(k, v), removeItem: k => items.delete(k) };
     const transport = setup({ storage, fetchFn: async (_, { body }) => { bodies.push(body); return { ok: false, status: 503 }; } });
@@ -110,10 +161,66 @@ test('zero-skip timing evidence survives both metadata fallbacks for upload and 
     for (const raw of bodies.slice(reason === 'request' ? 0 : 1)) {
       const payload = JSON.parse(raw), out = payload.episodes?.[0] ?? payload;
       assert.equal(out.diagnostics.transportTrim.reason, reason);
-      for (const k of ['skips', 'by', 'drawHz', 'skipRule', 'skipRuns', 'lostPictures', 'fpsMotion', 'stood'])
+      assert.equal(out.device.vp, ep.device.vp);
+      for (const [k, v] of Object.entries(ep.diagnostics)) assert.deepEqual(out.diagnostics[k], v, k);
+      for (const k of ['skips', 'by', 'drawHz', 'skipRule', 'skipRuns', 'lostPictures', 'fpsMotion', 'stood',
+        'zoom', 'jetsLook', 'playing', 'actions', 'generatorMarks', 'startUrlHash', 'url'])
         assert.deepEqual(out[k], ep[k]);
+      const result = normalizeIngestPayload(raw);
+      assert.ok(result.ok, result.error);
+      const full = rowToEpisode(result.items[0].episode, null, { compact: false });
+      const daily = slim(full, config);
+      assert.deepEqual(full.fidelity.generatorMarks, ep.generatorMarks);
+      for (const key of ['skipMeter', 'jetMotion', 'patternViewportFits', 'surfaceViewportFits',
+        'surfaceAliasQueued', 'surfaceAliasChecks', 'surfaceAliasRisks']) assert.deepEqual(daily[key], coverage[key], key);
+      assert.equal(daily.loadContext.cpuPeak, 'serious');
+      assert.equal(daily.focused, false);
+      if (ep.print === 'jets') assert.equal(daily.jetsZoomChanged, true);
+      else assert.equal(daily.figureChecks, 1);
     }
     assert.equal(bodies.length, 2);
+  }
+});
+
+test('bursts cannot spend the upload or retry budget on repeats before other evidence', async () => {
+  const ep = entry('burst');
+  ep.diagnostics.transportTrim = { v: 1, reason: 'capture', traceDropped: 3 };
+  ep.anomalies = Array.from({ length: 16 }, (_, t) =>
+    ({ kind: 'visual-stall', mode: 'play', t, detail: '雪'.repeat(1490) }));
+  ep.anomalyCount = 16;
+  ep.popEvents = [...Array(15).fill(ep.popEvents[0]), { kind: 'cadence-jerk-pop', mode: 'play' }];
+  ep.pops = 16;
+  const motion = { op: 'pointer-motion', target: 'pattern', kind: 'drag', events: 2, ptr: 'touch' };
+  ep.trace = [...Array.from({ length: 42 }, (_, t) => ({ op: 'wheel', t, note: '"'.repeat(700) })),
+    { ...motion, actualMs: 310 }, { ...motion, actualMs: 12 }, { ...motion, events: 0, actualMs: 56 },
+    { ...motion, ptr: 'mouse', actualMs: 25 }, { op: 'play', to: 'on', t: 640 }];
+  ep.swipes = [{ op: 'drag', ptr: 'touch', target: 'pattern', t: 1 }];
+  ep.skipEvents = [{ primaryCause: 'cpuJs', n: 8 }, { primaryCause: 'clock', n: 1 }];
+  const sealed = JSON.stringify(ep), items = new Map(), sent = [];
+  const storage = { getItem: k => items.get(k), setItem: (k, v) => items.set(k, v), removeItem: k => items.delete(k) };
+  const t = setup({ storage, fetchFn: async (_, { body }) => { sent.push(body); return { ok: false, status: 503 }; } });
+  t.sendToCollector(ep);
+  await settle();
+  const saved = items.get(SKIP_LOG_OUTBOX_KEY);
+  t.close();
+  assert.ok(bytes(sent[0]) <= 65536 && bytes(saved) <= 32768);
+  assert.equal(JSON.stringify(ep), sealed);
+  for (const json of [sent[0], JSON.parse(saved)[0]]) {
+    const out = JSON.parse(json), trim = out.diagnostics.transportTrim;
+    assert.equal(trim.originalBytes, bytes(sealed));
+    assert.ok(out.anomalies.length && out.anomalies.length < ep.anomalies.length);
+    assert.deepEqual(new Set(out.popEvents.map(p => p.kind)), new Set(ep.popEvents.map(p => p.kind)));
+    for (const step of [ep.trace[0], ep.trace.at(-5), ...ep.trace.slice(-3)])
+      assert.ok(out.trace.some(s => JSON.stringify(s) === JSON.stringify(step)), step.op);
+    assert.deepEqual(out.swipes, ep.swipes);
+    assert.deepEqual(out.skipEvents, ep.skipEvents);
+    for (const [key, dropped] of Object.entries({ anomalies: 'anomaliesDropped', popEvents: 'popsDropped',
+      trace: 'traceDropped', swipes: 'swipesDropped', skipEvents: 'skipsDropped' })) {
+      assert.equal(trim[dropped], ep[key].length - out[key].length + (key === 'trace' ? 3 : 0), key);
+      let i = 0;
+      for (const row of ep[key]) if (JSON.stringify(row) === JSON.stringify(out[key][i])) i++;
+      assert.equal(i, out[key].length, key);
+    }
   }
 });
 

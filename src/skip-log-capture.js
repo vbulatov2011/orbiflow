@@ -37,6 +37,15 @@ const encoder = new TextEncoder();
 const byteLength = s => /[^\x00-\x7f]/.test(s) ? encoder.encode(s).length : s.length;
 const escapedBytes = s => byteLength(JSON.stringify(s)) - 2; // no wrapper quotes
 
+// Keep at least one example of each observation before spending space on
+// repeats. A late camera response (zero moves) is not a second drag.
+function evidenceKey(list, e) {
+  if (list === 'anomalies' || list === 'popEvents') return sampleKey(e);
+  if (list === 'skipEvents') return e.primaryCause ?? e.kind;
+  return [e.op, e.target, e.ptr, e.op === 'play' ? e.to : e.kind,
+    e.op === 'pointer-motion' && e.events === 0, !!e.cancelled].join('/');
+}
+
 // Only called if a single sealed record cannot fit on its own. Recover
 // from the sealed string, never the possibly mutated live report. Budget
 // event rows as whole objects; a partial wheel path cannot be replayed.
@@ -65,46 +74,79 @@ function trimEpisode(json, limit, reason) {
     const d = out.diagnostics;
     // The five timing bins and twelve pair samples survive either metadata
     // budget. Otherwise a held picture with zero skips looks smooth on retry.
-    out = { ...scalars(out), stood: raw.stood, actions: out.actions, causes: out.causes, device: out.device,
-      diagnostics: { ...scalars(d), skipBreakdown: d.skipBreakdown, loadContext: d.loadContext,
-        panDrift: d.panDrift, jetMotion: d.jetMotion, ui: d.ui, transportTrim: trim } };
+    const readings = { skipMeter: d.skipMeter, zoomRange: d.zoomRange, loadContext: d.loadContext,
+      panDrift: d.panDrift, jetMotion: d.jetMotion, skipBreakdown: d.skipBreakdown, ui: d.ui,
+      play: d.play, surface: d.surface };
+    out = { ...scalars(out), stood: raw.stood, generatorMarks: raw.generatorMarks,
+      actions: raw.actions, causes: raw.causes, device: raw.device,
+      diagnostics: { ...scalars(d), ...readings, transportTrim: trim } };
     if (size(JSON.stringify(out)) > limit * 0.75) {
-      out = { diagnostics: { transportTrim: trim, surfaceView: d.surfaceView, jetMotion: d.jetMotion } };
+      out = { diagnostics: { transportTrim: trim } };
       for (const k of ['episodeId', 'sealId', 'producer', 'sessionId', 'deviceId', 'app', 'host', 'buildId',
-        'sig', 'kind', 'print', 'chart', 'mode', 'reason', 'metricVersion', 'primaryAction',
+        'sig', 'kind', 'print', 'chart', 'mode', 'reason', 'metricVersion', 'primaryAction', 'zoom', 'jetsLook', 'playing',
         'ts', 'episodeStartTs', 'durationMs', 'frames', 'skips', 'totalSkips', 'pops', 'totalPops',
         'blankFramesMode', 'blankFrames', 'blankProbes', 'popReadbacks', 'droppedComparisons',
         'by', 'drawHz', 'stood', 'skipRule', 'skipRuns', 'lostPictures', 'fpsMotion',
-        'anomalyCount', 'tierChanges', 'ghostFrames', 'ghostSamples', 'ghostLostDetail', 'generatorMarks']) out[k] = raw[k];
+        'anomalyCount', 'tierChanges', 'ghostFrames', 'ghostSamples', 'ghostLostDetail', 'generatorMarks',
+        'ghostMovingFrames', 'ghostShutterFrames', 'ghostMax', 'ghostGrade', 'fidWorstGrade']) out[k] = raw[k];
       if (raw.anomalies?.length) out.anomalyCount ??= raw.anomalies.length;
+      for (const k of ['surfaceView', 'patternViewportFits', 'surfaceViewportFits',
+        'surfaceAliasQueued', 'surfaceAliasChecks', 'surfaceAliasRisks', 'copyChecks',
+        'unalignedChecks', 'layoutChecks', 'figureChecks', 'longTasks', 'maxLongTaskMs']) out.diagnostics[k] = d[k];
+      // One oversized legacy field must not discard the other meters. Only
+      // restore complete readings and leave room for individual events.
+      let space = limit * 0.75 - size(JSON.stringify(out));
+      const restore = (obj, fields) => {
+        const json = JSON.stringify(fields);
+        if (json === '{}') return;
+        const bytes = size(json) - 1; // comma instead of braces
+        if (bytes > space) return;
+        Object.assign(obj, fields);
+        space -= bytes;
+      };
+      for (const [k, v] of Object.entries(readings)) restore(out.diagnostics, { [k]: v });
+      if (raw.device && typeof raw.device === 'object') restore(out, { device: scalars(raw.device) });
+      restore(out, { actions: raw.actions });
+      restore(out, { causes: raw.causes });
+      // A lone ending address is interpreted as the starting camera.
+      restore(out, { startUrlHash: raw.startUrlHash, url: raw.url });
     }
     for (const key of Object.keys(lists)) if (raw[key]?.length) out[key] = [];
   }
 
   let remaining = limit - size(JSON.stringify(out));
   if (remaining < 0) return null;
+  const first = [], all = [];
   for (const [key, dropped] of Object.entries(lists)) {
-    const rows = raw[key]?.filter(row => row && typeof row === 'object' && !Array.isArray(row));
-    if (!rows?.length) continue;
-    const keep = new Set();
-    const take = i => {
-      const n = size(JSON.stringify(rows[i])) + (keep.size ? 1 : 0);
-      if (n > remaining) return;
-      remaining -= n;
-      keep.add(i);
-    };
-    // A burst of one fault cannot crowd out a later, different detector.
-    if (key === 'anomalies' || key === 'popEvents') {
-      const distinct = new Map();
-      rows.forEach((e, i) => distinct.set(sampleKey(e), i));
-      for (const i of distinct.values()) take(i);
-    } else if (key === 'trace') {
-      rows.forEach((e, i) => { if (e.op === 'pointer-motion') take(i); });
+    const distinct = new Map();
+    for (const row of raw[key] || []) {
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      const id = evidenceKey(key, row), prev = distinct.get(id);
+      const ms = key === 'trace' && Number.isFinite(row.actualMs) ? row.actualMs : -1;
+      const item = { key, dropped, row, ms, bytes: size(JSON.stringify(row)) };
+      all.push(item);
+      // Preserve the slowest measured submission. Otherwise choose the
+      // smallest complete example, preferring recent visual alerts on ties.
+      const visual = key === 'anomalies' || key === 'popEvents';
+      if (!prev || ms > prev.ms || (ms === prev.ms &&
+          (visual ? item.bytes <= prev.bytes : item.bytes < prev.bytes))) distinct.set(id, item);
     }
-    for (let i = 0; i < rows.length; i++) if (!keep.has(i)) take(i);
-    out[key] = rows.filter((_, i) => keep.has(i));
-    trim[dropped] -= keep.size;
+    first.push(...distinct.values());
   }
+  // A long replay path or a repeated alert must not displace all evidence
+  // in a later list. Budget across lists, then emit in original order.
+  const started = new Set();
+  const take = item => {
+    const n = item.bytes + (started.has(item.key) ? 1 : 0);
+    if (item.kept || n > remaining) return;
+    remaining -= n;
+    started.add(item.key);
+    item.kept = true;
+    trim[item.dropped]--;
+  };
+  first.sort((a, b) => a.bytes - b.bytes).forEach(take);
+  all.forEach(take);
+  for (const item of all) if (item.kept) out[item.key].push(item.row);
   return JSON.stringify(out);
 }
 

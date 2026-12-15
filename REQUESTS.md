@@ -17288,3 +17288,26 @@ for overnight device runs. No speed or starting view was changed.
 - 11. Chromium at these sizes only. No Safari, physical device, full suite or in-use M5 evaluation for this change.
 
 **Waiting for his look** at [× Jets on the M5, Chrome](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=jets&visc=1&tc=c2.1_t2.1&v=0.2487456_0.5199442_0.8109169_0.1009821&eye=-0.057_-0.037_1_2.498).
+
+## Tue 15 Dec 2026 · visual reports under the upload and retry limits (Hub Discussion #216)
+
+His typed goal, “fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.”
+The class here is evidence already captured in the browser that could go missing before the tracker saw it.
+The daily queue includes skip counts, Jets motion, Scrolls, clipping and Surface. A failed send with 24 tier
+events and 24 swipes reproduced the loss of the skip meter in an outbox already holding another episode.
+A large burst could also spend the upload on repeats before reaching the gesture that caused it.
+
+Both reductions now budget whole observations across lists before repeating them, keeping the slowest
+measured response for each kind of gesture. A response after the gesture ended stays separate. The reduced
+metadata keeps the readings and their denominators, zoom range, device, focus and pressure context as
+space permits. Dropped counts include prior omissions. No recovery of evidence absent from old reports.
+
+- 0. Tested upload, shared outbox, reboot and a second reduction on the same episode.
+- 1. Checked the five event lists, both metadata reductions and original order.
+- 7. Checked the original sealed bytes, unmodified retries and both ends of the replay address. No rendering changes.
+- 8. Kept the 64 KiB upload and 32 KiB escaped outbox limits, with no extra probes or sends.
+- 10. Three failing tests before the change. The offline collector and daily reader retain the counter, CPU pressure,
+  focus, changing zoom, Jets sample, viewport checks, alias checks and figure coverage. Pressure alone cannot identify a cause.
+- 11. Focused checks on the mini only. No physical device, M5 evaluation, Safari or full gate. A real failed delivery has yet to be observed.
+
+**Waiting for his look** at the [telemetry tracker](https://fn-telemetry.mathornament.workers.dev/) after a retry on the reporting device.
