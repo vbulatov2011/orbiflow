@@ -1319,3 +1319,9 @@ test('the iPad line runs nothing on the iPad, whatever browser he used there; a 
   assert.match(f.prompt, /names no device of the five/);
   assert.doesNotMatch(f.prompt, /Rules for his devices/);
 });
+
+test('Clocks carries counts independently of its capped list of examples', () => {
+  const clocksSweep = { ran: true, line: null, timedOut: true, cases: 43, failed: 42, fails: ['FAIL test'] };
+  const panel = play4xPanel(null, config, { mini: { target: 'mini', clocksSweep } });
+  assert.deepEqual(panel.sweep, clocksSweep);
+});

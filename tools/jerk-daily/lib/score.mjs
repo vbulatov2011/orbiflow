@@ -1193,6 +1193,9 @@ export function play4xPanel(night, config, labs = null) {
   const sw = n?.sweep ?? n?.clocksSweep ?? mini?.clocksSweep ?? mini?.sweep ?? null;
   const sweep = sw && typeof sw === 'object'
     ? { line: typeof sw.line === 'string' ? sw.line : typeof sw.last === 'string' ? sw.last : null, fails: (Array.isArray(sw.fails) ? sw.fails : []).map(String), ran: sw.ran !== false,
+      ...(Number.isSafeInteger(sw.cases) && sw.cases >= 0 && { cases: sw.cases }),
+      ...(Number.isSafeInteger(sw.failed) && sw.failed >= 0 && { failed: sw.failed }),
+      ...(sw.timedOut === true && { timedOut: true }),
       ...(typeof sw.why === 'string' && sw.why ? { why: sw.why } : {}) }
     : null;
   const out = { key: n?.key ?? n?.date ?? mini?.night ?? null, columns, rows: list, sweep };

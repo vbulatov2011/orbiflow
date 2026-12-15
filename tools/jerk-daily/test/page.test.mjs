@@ -1286,3 +1286,29 @@ test('tiles and views surface slowness metrics, zero-skip slow badges, and M4/M1
   assert.match(viewsSec, /<span class="scell"[^>]*>slow<\/span>/, 'zero-skip slow view gets slow badge');
   assert.match(viewsSec, /WebKit late 2/);
 });
+
+test('Clocks retains measured failures on interrupted nights and never awards a pass for missing evidence', () => {
+  const show = sweep => {
+    const s = clone(sample);
+    s.play4x.sweep = sweep;
+    return sectionOf(renderPage({ summary: s, history: sampleHistory, config }), 'play4x');
+  };
+  const color = sec => sec.match(/<p class="sweep[^"]*">[\s\S]*?<\/p>/)[0];
+  const fail = 'FAIL ii-ring-play: fast drag · 10 ghosts counted | Play ×4 · 150/150 shutter frames · 0 ghosts | <b>slow drag</b>';
+  const partial = show({ ran: true, line: null, fails: [fail], failed: 3, timedOut: true, why: 'ended early' });
+  assert.match(color(partial), SHAPE.red);
+  assert.match(text(partial), /ended early.*Failure details missing for 2 cases/);
+  assert.match(partial, /<details><summary><code>ii-ring-play<\/code> · fast drag · 10 ghosts counted<\/summary>/);
+  assert.match(text(partial), /Play ×4 · 150\/150 shutter frames · 0 ghosts/);
+  assert.doesNotMatch(partial, /<b>slow drag<\/b>/);
+  for (const line of ['22 of 27 cases as they should be; 5 FAILED', '22 of 27 cases as they should be']) {
+    const missing = show({ ran: true, line, fails: [] });
+    assert.match(color(missing), SHAPE.red);
+    assert.match(text(missing), /Failure details missing for 5 cases/);
+  }
+  const line = '2 of 2 cases as they should be';
+  assert.match(color(show({ ran: true, line })), SHAPE.green);
+  assert.match(color(show({ ran: true, line, timedOut: true })), SHAPE.gray);
+  assert.match(color(show({ ran: true, line: '0 of 0 cases as they should be' })), SHAPE.gray);
+  assert.match(text(show({ ran: true, line: null, fails: ['FAIL ii-ring: at rest 8 scrolls…'] })), /Failure reason missing/);
+});

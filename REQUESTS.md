@@ -17993,3 +17993,35 @@ They cannot supply a count of fresh images or prove a particular pixel was black
 
 **Waiting for his look** — [Jets](https://yaroslavvb.github.io/orbiflow/#k=336&print=jets)
 on the reporting Mac and [the inspector](https://fn-telemetry.mathornament.workers.dev/).
+
+## Tue 15 Dec 2026 · Hub #224 · Which Clocks action failed?
+
+His typed goal, “/goal fix all the telemetry issues so that the visual problems
+are always reported in the telemetry tracker.” A daily lab failure needs its
+action and reason. The report for Mon 14 Dec saved the first 400 characters
+of each line. All five reasons fell beyond that limit.
+
+Matched all five clipped lines to the original mini run of 15 Dec on
+1b499b8. Fast drags counted 10 ghosts in ii-ring, 6 in 4_-plane, 3 in
+433-uhp-play and 10 in ii-ring-play. Both Play segments recorded 150 of
+150 shutter frames with no ghosts, copy changes or meter pops. The fifth
+failure was a ground brightness change during a slow drag in s237-disc.
+Its old score and threshold both read 0.01. The margin cannot be recovered.
+
+- 0. Covered drag, Play, interrupted and empty runs, old logs, withheld
+  browser errors and more failures than fit in the list.
+- 1. Checked the 22 passing and five failing cases against the saved counts.
+- 6. Opened a case at all three widths. Each summary had a 44 px or taller target.
+- 7. Preserved the grade, thresholds, counts, original timestamp and lab files.
+- 8. Read saved output without rerunning the sweep. Fourteen focused checks
+  passed on the mini. No full gate.
+- 9. Inspected the expanded report at Pixel 10 width. Also checked Pixel 9
+  and laptop widths for overflow in Chromium on the mini.
+- 10. Failures keep their reason before timings. Missing details are marked.
+  Future sweeps keep the score and threshold at the precision supplied by
+  the meter. The case name alone cannot establish which action failed.
+- 11. These are lab observations. No physical Pixels, iPads, Safari or M5
+  evaluation. The daily reader falls under nightly device approval. No
+  approval was changed and no device job ran.
+
+**Waiting for his look** — [the private daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#play4x).

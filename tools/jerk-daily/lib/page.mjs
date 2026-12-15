@@ -957,9 +957,34 @@ const paceText = (r) => String(Math.round(Number(r) * 100) / 100).replace('-', '
 
 function sweepLines(sw) {
   if (!sw) return '';
-  if (!sw.ran || !sw.line) return `<p class="sweep gray">${icon('gray', 14)} clocks-sweep on the mini: ${esc(sw.why || 'it gave no last line')}.</p>`;
   const fails = sw.fails ?? [];
-  return `<p class="sweep">${icon(fails.length ? 'red' : 'green', 14)} clocks-sweep on the mini: <b>${esc(sw.line)}</b>${fails.length ? `; ${esc(plural(fails.length, 'FAIL line'))}:` : ''}</p>${fails.length ? `<ul class="fails" data-ss-id="sweep-fails">${fails.map((f) => `<li><code>${esc(f)}</code></li>`).join('')}</ul>` : ''}`;
+  // Older summaries kept just the last line. No details, no selected
+  // cases and an interrupted run are three different situations.
+  const footer = /^(\d+) of (\d+) cases as they should be(?:; (\d+) FAILED)?/.exec(sw.line || '');
+  const failed = Math.max(fails.length, sw.failed ?? 0, footer ? +footer[2] - +footer[1] : 0, Number(footer?.[3]) || 0);
+  const missing = failed - fails.length;
+  const empty = sw.cases === 0 || footer?.[2] === '0';
+  const endedEarly = !sw.ran || !sw.line || sw.timedOut;
+  const color = failed ? 'red' : endedEarly || empty || !footer ? 'gray' : 'green';
+  const status = sw.line ? `<b>${esc(sw.line)}</b>` : esc(sw.why || 'it gave no last line') + '.';
+  const notes = [
+    sw.timedOut && sw.line && 'Run timed out',
+    empty && !failed && 'No cases measured',
+    missing && `Failure details missing for ${plural(missing, 'case')}`,
+  ].filter(Boolean).map(esc).join(' · ');
+  const list = fails.map(f => {
+    const [headline, ...context] = f.split(' | ');
+    const measured = /^FAIL ([\w.#*-]+): (.+)$/.exec(headline);
+    if (measured && context.length) {
+      return `<li class="sweep-case"><details><summary><code>${esc(measured[1])}</code> · ${esc(measured[2])}</summary>` +
+        context.map(line => `<div>${esc(line)}</div>`).join('') + '</details></li>';
+    }
+    const clipped = f.endsWith('…') && f.includes(': at rest ') && !f.includes(' — ');
+    return `<li><code>${esc(f)}</code>${clipped ? ' Failure reason missing from this saved record.' : ''}</li>`;
+  }).join('');
+  return `<p class="sweep${color === 'gray' ? ' gray' : ''}">${icon(color, 14)} clocks-sweep on the mini: ${status}` +
+    (notes ? ' · ' + notes : '') + (fails.length ? `; ${esc(plural(fails.length, 'FAIL line'))}:` : '') +
+    '</p>' + (list ? `<ul class="fails" data-ss-id="sweep-fails">${list}</ul>` : '');
 }
 
 // The night's record (lib/night.mjs night.json): main's device code moved on from the commit he approved, the lab's own
@@ -1301,6 +1326,10 @@ p.set{margin:4px 0 0}
 .sweep,.nightrec,.leak{font-size:13.5px;margin:10px 0 4px}
 .sweep .ic,.nightrec .ic,.leak .ic{vertical-align:-2px;margin-right:3px}
 .fails{margin:0 0 6px;padding-left:20px;font-size:12.5px}
+.fails .sweep-case{list-style:none;margin-left:-20px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.sweep-case summary{cursor:pointer;font-size:14px;min-height:44px;line-height:1.5;padding:11px 4px}
+.sweep-case details div{padding:1px 4px 5px 20px;font-variant-numeric:tabular-nums}
+.sweep-case details div:last-child{padding-bottom:12px}
 .leak.bad{background:var(--bad-wash);border:1px solid var(--border);border-radius:8px;padding:8px 10px}
 .notes,.fixes{list-style:none;margin:0;padding:0}
 .note,.fix,.recheck{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin:0 0 8px}

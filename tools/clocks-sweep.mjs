@@ -115,7 +115,7 @@ for (const s of cases) {
       // (what each frame of a drag says: the Clocks' own state, the pane's blur, the page's meters)
       const read = () => page.evaluate(() => { const c = window.orbiflow.clocks(), b = window.orbiflow.motion.blurInfo() || {}, f = window.orbiflow.fidelity.get(), face = (window.orbiflow.fidelity.mark() || {}).ghostText || ''; return { ms: c.ms || 0, parts: c.parts || [0, 0, 0], baked: !!c.baked, own: c.shutter === 'own', pops: c.pops || 0, lost: c.lost || 0, blur: !!b.blurActive, ghosts: parseInt(face, 10) || 0, fpops: f.pops || 0, drawn: (c.drawn || 0) + (c.dots || 0) }; });
       // (what the page's meter of pops last counted, each by its kind and how far over its bound it was)
-      const popsSaid = (n) => page.evaluate(({ n }) => { const f = window.orbiflow.fidelity.get(); return (f.events || f.popEvents || []).slice(-n).map((e) => `${e.kind}${e.channel ? ':' + e.channel : ''} ${(+e.score).toFixed(2)} over ${(+e.thresh).toFixed(2)}${e.renderPathFrom || e.renderPathTo ? ` ${e.renderPathFrom || '-'}>${e.renderPathTo || '-'}` : ''}`).join(', '); }, { n }).catch(() => '');
+      const popsSaid = (n) => page.evaluate(({ n }) => { const f = window.orbiflow.fidelity.get(); return (f.events || f.popEvents || []).slice(-n).map((e) => `${e.kind}${e.channel ? ':' + e.channel : ''} ${+e.score} over ${+e.thresh}${e.renderPathFrom || e.renderPathTo ? ` ${e.renderPathFrom || '-'}>${e.renderPathTo || '-'}` : ''}`).join(', '); }, { n }).catch(() => '');
       const drag = async (step, frames, shot) => {
         const before = await read(), seen = [];
         // (to and fro: as many steps one way as keep the hand within a third of the picture's lesser side)
@@ -147,7 +147,7 @@ for (const s of cases) {
       line += `; fast drag: ${fast.blurred} of ${fast.frames} frames through the shutter (${fast.baked} with the scrolls in the pane's picture), ${fast.ghosts} ghosts, ${fast.pops} copies came or went and ${fast.fpops} pops on the meter, ${fast.med.toFixed(1)} ms (95th: ${fast.p95.toFixed(1)}; the slowest frame: ${fast.worst} ms finding the copies / their places / drawing); slow drag: ${slow.pops} copies and ${slow.fpops} pops, ${slow.med.toFixed(1)} ms (95th: ${slow.p95.toFixed(1)})${fast.lost + slow.lost ? `; ${fast.lost + slow.lost} walks could not be laid over one another` : ''}; let go: ${back.baked ? 'still in the pane\'s picture' : 'sharp again'}`;
       if (shutter && fast.blurred < 0.8 * fast.frames) bad.push(`the shutter was on in ${fast.blurred} of ${fast.frames} fast frames`);
       if (shutter && fast.baked < 0.8 * fast.frames) bad.push(`the scrolls were in the pane's picture in ${fast.baked} of ${fast.frames} fast frames`);
-      if (shutter && fast.ghosts > 2) bad.push(`${fast.ghosts} ghosts counted`);
+      if (shutter && fast.ghosts > 2) bad.push(`${fast.ghosts} ghosts counted in the fast drag`);
       if (!shutter) line += ' (no shutter in this chart)';
       if (fast.pops + slow.pops > 0) bad.push(`${fast.pops + slow.pops} copies came or went at once`);
       if (slow.fpops > 0) bad.push(`${slow.fpops} pops on the page's meter in the slow drag (${slowPops})`);

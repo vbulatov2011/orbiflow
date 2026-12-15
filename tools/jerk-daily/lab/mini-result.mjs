@@ -336,10 +336,66 @@ export function ratchetOf({ text, code = null, cap = null, seconds = null, skip 
 // ------------------------------------------------------------------------------------------------ clocks-sweep
 const CLOCKS_LAST_RE = /^(\d+) of (\d+) cases as they should be(?:; (\d+) FAILED)?/;
 
+// Old logs rounded both readings to two decimal places. If the values
+// coincide the recorded event still counts, but its margin is unknown.
+function formatClockSample(sample) {
+  return sample.replace(/ (\S+) over (\S+)/, (_, score, threshold) =>
+    ' · score ' + score + ' · threshold ' + threshold + (score === threshold ? ' · margin unknown' : ''));
+}
+
+// A normal Play line reaches 600 characters before the failing assertion.
+// Preserve the reasons first and summarize the measurements by action.
+// The case name can end in "-play" even when only its drag failed.
+function clockFailure(line) {
+  const m = /^FAIL ([\w.#*-]{1,100}): (.*)$/.exec(line);
+  if (!m) return 'FAIL unrecognized case · see the local lab log';
+  const [, name, detail] = m;
+  const prefix = `FAIL ${name}: `;
+  const split = detail.indexOf(' — ');
+  if (split < 0) {
+    // An exception can include URLs, paths and arbitrary browser text.
+    // Only keep the older short numeric format verbatim.
+    if (/^(?:a )?(?:fast drag|slow drag|Play): \d+ (?:ghosts|pops)$/.test(detail)) return line;
+    return prefix + 'case stopped · see the local lab log';
+  }
+  const measurements = detail.slice(0, split);
+  const reasons = detail.slice(split + 3).split(/; (?=errors:)/, 1)[0];
+  const failure = reasons.startsWith('errors:') ? '' : reasons;
+  const summary = failure.split('; ').filter(Boolean).map(reason => {
+    const ghosts = /^(\d+) ghosts counted( under Play| in the fast drag)?$/.exec(reason);
+    if (ghosts) return (ghosts[2] === ' under Play' ? 'Play' : 'fast drag') + ` · ${ghosts[1]} ghosts counted`;
+    if (/^\d+ copies came or went at once(?: under Play)?$/.test(reason) ||
+        /^(?:the shutter was on|the scrolls were in the pane's picture) in \d+ of \d+ fast frames$/.test(reason) ||
+        /^a frame of (?:the drag|Play) drew nothing$/.test(reason) ||
+        /^the sharp picture did not come back(?: after Play)?$/.test(reason) ||
+        /^(?:Play did not start|the Clocks are not up|nothing drawn of \d+ copies|the print is [\w-]+)$/.test(reason))
+      return reason;
+    const alert = /^(\d+) pops on the page's meter (in the slow drag|under Play) \((.*)\)$/.exec(reason);
+    if (alert) {
+      const samples = alert[3].split(', ').filter(s =>
+        /^[\w-]+(?::[\w-]+)? [\d.e+-]+ over [\d.e+-]+(?: [\w-]+>[\w-]+)?$/.test(s));
+      return `${alert[2] === 'under Play' ? 'Play' : 'slow drag'} · ${alert[1]} meter pop${alert[1] === '1' ? '' : 's'}` +
+        (samples.length ? ' (' + cut(samples.map(formatClockSample).join(', '), 135) + ')' : '');
+    }
+    return 'other failure · see the local lab log';
+  });
+  if (/(?:^|; )errors:/.test(detail.slice(split + 3))) summary.push('browser error · see the local lab log');
+  const context = [];
+  const count = (n, what) => n + ' ' + what + (n === '1' ? '' : 's');
+  const play = /; Play at ×([\d.]+): (\d+) of (\d+) frames through the shutter, (\d+) ghosts, (\d+) copies came or went and (\d+) pops on the meter/.exec(measurements);
+  if (play) context.push(`Play ×${play[1]} · ${play[2]}/${play[3]} shutter frames · ${count(play[4], 'ghost')} · ${count(play[5], 'copy change')} · ${count(play[6], 'meter pop')}`);
+  const fast = /; fast drag: (\d+) of (\d+) frames through the shutter .*?, (\d+) ghosts, (\d+) copies came or went and (\d+) pops on the meter/.exec(measurements);
+  if (fast) context.push(`Fast drag · ${fast[1]}/${fast[2]} shutter frames · ${count(fast[3], 'ghost')} · ${count(fast[4], 'copy change')} · ${count(fast[5], 'meter pop')}`);
+  const slow = /; slow drag: (\d+) copies and (\d+) pops/.exec(measurements);
+  if (slow) context.push(`Slow drag · ${count(slow[1], 'copy change')} · ${count(slow[2], 'meter pop')}`);
+  const issue = summary.join(' · ') || 'missing failure reason';
+  return cut(prefix + [issue, ...context].join(' | '), 400);
+}
+
 /** tools/clocks-sweep.mjs's output: its lines, its last line ("N of M cases as they should be[; K FAILED]"), its FAIL
  *  lines. Its exit 1 is not the lab's error: its FAIL lines go on the page. `posts`: the page's telemetry posts its
  *  browser answered (play4x.mjs as its Playwright). */
-export function clocksOf({ text, err = null, code = null, seconds = null, cap = null, posts = null } = {}) {
+export function clocksOf({ text, code = null, seconds = null, cap = null, posts = null } = {}) {
   if (text == null && code == null) return null;
   const lines = String(text ?? '').split('\n').map((l) => l.replace(/\r$/, ''));
   const ok = lines.filter((l) => l.startsWith('ok   ')).length;
@@ -349,16 +405,16 @@ export function clocksOf({ text, err = null, code = null, seconds = null, cap = 
   const timedOut = timedOutCode(code);
   const out = {
     ran: true, code, seconds, cap, timedOut,
-    line: m ? last.trim() : null,
+    line: m ? m[0] : null,
     cases: m ? +m[2] : ok + failLines.length,
     ok: m ? +m[1] : ok,
     failed: m ? (m[3] ? +m[3] : +m[2] - +m[1]) : failLines.length,
-    fails: failLines.map((l) => cut(l, 400)).slice(0, 40),
+    fails: failLines.slice(0, 40).map(clockFailure),
     posts: num(posts),
     why: null,
   };
   if (!m) out.why = timedOut ? `clocks-sweep ran past its ${Math.round((cap ?? 0) / 60)} min and was stopped after ${ok + failLines.length} cases`
-    : `clocks-sweep gave no last line (exit ${code ?? '?'})${tail(err, 1) ? `: ${tail(err, 1)}` : ''}`;
+    : `clocks-sweep gave no last line (exit ${code ?? '?'})`;
   return out;
 }
 

@@ -633,3 +633,44 @@ test('the Play cases: named first, then the most used by rank, at most maxCells,
   assert.equal(M.profileOf({}, {}), 'laptop');
   assert.equal(M.profileOf({ screen: 'bad screen!' }, {}), 'laptop');
 });
+
+test('Clocks preserves the failure after long timing output and attributes drag and Play separately', () => {
+  const drag = 'fast drag: 42 of 42 frames through the shutter (42 baked), 10 ghosts, 0 copies came or went and 0 pops on the meter';
+  const play = 'Play at ×4: 150 of 150 frames through the shutter, 0 ghosts, 0 copies came or went and 0 pops on the meter';
+  const line = 'FAIL ii-ring-play#3: at rest 8 scrolls; ' + drag + '; ' + 'timing '.repeat(64) +
+    '; slow drag: 0 copies and 1 pops; ' + play + '; stopped: sharp again — ';
+  const slow = "1 pops on the page's meter in the slow drag (luma-pop:ground-luma 0.01433 over 0.01352 2d>2d-blur)";
+  for (const reason of ['10 ghosts counted', '10 ghosts counted in the fast drag', '10 ghosts counted under Play', slow]) {
+    const text = [line + reason, '0 of 1 cases as they should be; 1 FAILED'].join('\r\n');
+    const c = R.clocksOf({ text, code: 1 });
+    assert.equal(c.failed, 1);
+    const [saved] = c.fails;
+    assert.ok(saved.length <= 400);
+    assert.ok(saved.startsWith('FAIL ii-ring-play#3: '));
+    if (reason === slow) assert.match(saved, /slow drag · 1 meter pop .*luma-pop:ground-luma · score 0\.01433 · threshold 0\.01352 2d>2d-blur/);
+    else if (reason.endsWith('under Play')) assert.match(saved, /Play · 10 ghosts counted/);
+    else assert.match(saved, /fast drag · 10 ghosts counted/);
+    assert.match(saved, /Play ×4 · 150\/150 shutter frames · 0 ghosts/);
+    assert.doesNotMatch(saved, /timing/);
+  }
+  const rounded = R.clocksOf({ text: line + slow.replace('0.01433 over 0.01352', '0.01 over 0.01') });
+  assert.match(rounded.fails[0], /score 0\.01 · threshold 0\.01 · margin unknown/);
+  const many = Array.from({ length: 42 }, (_, i) => line.replace('#3', '#' + i) + '3 ghosts counted; 4 ghosts counted under Play');
+  const partial = R.clocksOf({ text: many.join('\n'), code: 124, cap: 60 });
+  assert.equal(partial.failed, 42);
+  assert.equal(partial.fails.length, 40);
+  assert.ok(partial.timedOut);
+  assert.match(partial.fails[0], /fast drag · 3 ghosts counted · Play · 4 ghosts counted/);
+});
+
+test('Clocks excludes arbitrary browser errors, footer suffixes and stderr from the saved diagnostics', () => {
+  const detail = 'https://example.invalid/unrelated?token=omitThis';
+  const text = ['FAIL drag: at rest 0 scrolls — nothing drawn of 10 copies; errors: ' + detail,
+    'FAIL beta: ' + detail, 'FAIL gamma: at rest 0 scrolls — "' + detail + '"'].join('\n');
+  for (const input of [text, text + '\n0 of 3 cases as they should be; 3 FAILED ' + detail]) {
+    const out = R.clocksOf({ text: input, code: 1, err: detail });
+    assert.equal(out.failed, 3);
+    assert.match(out.fails[0], /nothing drawn of 10 copies.*browser error/);
+    assert.doesNotMatch(JSON.stringify(out), /omitThis|example\.invalid/);
+  }
+});

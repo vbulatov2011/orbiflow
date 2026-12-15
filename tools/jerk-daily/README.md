@@ -343,8 +343,12 @@ The headline at the top is the day in one line, for example
   - Its columns are the laptop, the Pixel 9, the Pixel 10 and the mini (headless).
   - Each cell shows ghost frames out of frames, pops, skips (devices only), the shutter's share and the cost of a frame.
   - A device that was not reached shows its gate's words.
-  - Under the panel are clocks-sweep's last line ("N of 27 cases as they should be") and its FAIL lines, the leak check,
-    and, when main's device code has moved on since the approved commit, a line that says so.
+  - Below the panel, Clocks shows which action failed. Open a case to compare fast drag, slow drag and Play.
+    A case named for Play can fail during a drag. The report keeps up to 40 examples of 400 characters each,
+    starting with the failed check. Counts include failures beyond that limit. A timeout keeps measured failures.
+    An empty or incomplete sweep earns no pass. An older clipped line may have lost its failure reason, and rounded
+    scores can hide the margin over a threshold. The original log and browser errors stay on the lab machine.
+  - The panel also reports leaks and any change to the device code since its approved commit.
 - **Waiting for your look.** The fixes of the last 14 days that answer a note of his made on one of the five devices
   in a named view. Each has the note, the commit, when the fix went live, and a link that opens that view. The status:
   - *waiting*: no attended episode of his has run that view on that device since, with a build that holds the fix;
