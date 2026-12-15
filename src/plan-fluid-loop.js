@@ -25,8 +25,20 @@
 // The view a lever is handed. The loop holds one flag of the device, the engine's own (fluidGL.stats().isPhone), and
 // no class: its levers are handed deviceView(glInitStats), the view of that flag alone (no touch, no class: the stats
 // carry no isTouch). On a phone that is a phone with no touch, so the proof adds DRESSED_ROWS.
+//
+// Since the move, the levers' wave 3 has made the text simpler only where no value of any lever moved (node
+// tools/plan-space.mjs --diff <commit>): one rule of the lowest level for the three levers that ask it (lowestLevel).
 
 export const BASE = 'df5c945';
+
+/**
+ * The lowest level of quality: where the loop can ask the page's level at all (hasTier) and it is 2 or more. One rule
+ * for the three levers that ask it, specksOn, sparkOff and brushSparksOff (the loop wrote it three times); each reads
+ * hasTier and tier of s and hands them here, and keeps its own answer around it.
+ */
+function lowestLevel(hasTier, tier) {
+  return hasTier && tier >= 2;
+}
 
 /**
  * The engine's numbers when the page's viscosity or multiscale changes (applyEngineTuning): the Jets' own, or the
@@ -64,7 +76,7 @@ export function jetsSlice(dev, s) {
 /** The specks afloat in the Jets (feedSpecks): on where the Jets run and the print has specks, and none at the lowest level. */
 export function specksOn(dev, s) {
   const { jetsOn, JET_TUNE, hasTier, tier } = s;
-    const on = jetsOn && JET_TUNE.specks > 0 && !(hasTier && tier >= 2);
+    const on = jetsOn && JET_TUNE.specks > 0 && !lowestLevel(hasTier, tier);
   return on;
 }
 
@@ -74,7 +86,7 @@ export function specksOn(dev, s) {
  */
 export function sparkOff(dev, s) {
   const { hasTier, tier } = s;
-      return hasTier && tier >= 2 ? 1 : 0;   // (none at the lowest level of quality: there every pass counts)
+      return lowestLevel(hasTier, tier) ? 1 : 0;   // (none at the lowest level of quality: there every pass counts)
 }
 
 /**
@@ -200,7 +212,7 @@ export function enterBurst(dev, s) {
 /** No sparks from the pencil at the lowest level (attachBrushSparks): where it holds, the loop returns before it adds them. */
 export function brushSparksOff(dev, s) {
   const { hasTier, tier } = s;
-    if (hasTier && tier >= 2) return true;
+    if (lowestLevel(hasTier, tier)) return true;
   return false;
 }
 
@@ -252,7 +264,7 @@ export const LEVERS = Object.freeze({
     when: 'frame',
     reads: ['hasTier', 'tier'],
     edges: { hasTier: [false, true], tier: [0, 1, 2, 3] },
-    odd: 'the lowest level is asked by the same test three times in the loop, each in its own words: here, for the specks (740, specksOn), and for the pencil\'s sparks (1265, brushSparksOff); and this answer reaches the jets by a field of a module record (jets.js TUNE) written every step',
+    odd: 'the lowest level is asked by the same test three times in the loop, each in its own words: here, for the specks (740, specksOn), and for the pencil\'s sparks (1265, brushSparksOff); and this answer reaches the jets by a field of a module record (jets.js TUNE) written every step. In this module the three ask one rule since the levers\' wave 3, lowestLevel',
   },
   shutterMostNext: {
     from: 'src/fluid-loop.js:895-910',
@@ -345,6 +357,6 @@ export const LEVERS = Object.freeze({
     when: 'event',
     reads: ['hasTier', 'tier'],
     edges: { hasTier: [false, true], tier: [0, 1, 2, 3] },
-    odd: 'the same test of the lowest level as sparkOff (830) and specksOn (740), in its own words',
+    odd: 'the same test of the lowest level as sparkOff (830) and specksOn (740), in its own words (in this module one rule for the three since the levers\' wave 3, lowestLevel)',
   },
 });
