@@ -423,9 +423,13 @@ function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
 
 test('3• Riemann and the other projected Euclidean charts prepare the shutter before the first scroll', () => {
   const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  for (const [sig, chart] of [['3•', 'riemann'], ['3•', 'logpolar'], ['2222', 'proj'], ['2222', 'riemann'], ['∞×', 'ring'], ['2222', 'plane']]) {
+  // (Riemann's sphere twice: with the sheet of a turning sphere, src/riemann-sheet.js, whose four programs are warmed
+  //  beside the one pass's, and with its flag off, where the one pass has every frame)
+  for (const [sig, chart, sheet] of [['3•', 'riemann', true], ['3•', 'riemann', false], ['3•', 'logpolar'], ['2222', 'proj'], ['2222', 'riemann', true], ['2222', 'riemann', false], ['∞×', 'ring'], ['2222', 'plane']]) {
     const env = createMockWebGL2Env();
     try {
+      resetFlags();
+      if (sheet === false) setFlags({ 'fluid.riemannSheet': false });
       const gl = env.gl, f = createFluidGL(env.overlayCanvas);
       let clipped = false, shutter = false;
       const draws = [], use = gl.useProgram, draw = gl.drawArrays;
@@ -438,7 +442,8 @@ test('3• Riemann and the other projected Euclidean charts prepare the shutter 
       f.setDomain(buildFluidDomain(makeModel(parseSignature(sig))), { preserve: false, burst: false });
       const args = { W: 936, H: 864, dpr: 2, chart, picToDom: { kind: 'E', Vi: I }, riemannView: I, dark: true };
       for (let n = 0; n < 4; n++) assert.ok(f.render(args));
-      assert.deepEqual(draws, chart === 'plane' ? [] : [true], sig + ' ' + chart + ' warms only one clipped draw');
+      const warmed = chart === 'plane' ? [] : sheet ? [true, true, true, true, true] : [true];
+      assert.deepEqual(draws, warmed, sig + ' ' + chart + (sheet ? ' with the sheet' : '') + ' warms each program of its shutter with one clipped draw, once');
       assert.equal(clipped, false);
       assert.equal(f.stats().flowTaps, null, 'warmup leaves the frame sharp');
       if (chart === 'riemann') {
@@ -446,17 +451,25 @@ test('3• Riemann and the other projected Euclidean charts prepare the shutter 
         const c = Math.cos(0.08), s = Math.sin(0.08);
         assert.ok(f.render({ ...args, before: { Vi: I, riemannView: [c, 0, s, 0, 1, 0, -s, 0, c] }, taps: 8, open: 2, movingTouch: true }));
         assert.equal(env.events.programsCompiled, programs, 'no linking under the first touch');
-        assert.deepEqual(draws, [true, false], 'the real exposure uses the same program on the entire picture');
+        // (the one pass draws the entire picture; the sheet paints its boxes, clipped to them, and then the entire picture)
+        const real = draws.slice(warmed.length);
+        assert.ok(real.length >= (sheet ? 2 : 1) && real.length <= (sheet ? 3 : 1) && real.at(-1) === false && real.slice(0, -1).every(Boolean), 'the real exposure uses the warmed programs, the last on the entire picture: ' + JSON.stringify(real));
         assert.ok(f.stats().flowTaps?.effective >= 8);
+        assert.equal(f.stats().flowTaps.sheet > 0, !!sheet, 'the sheet has the frame where its flag is on, and the one pass where it is off');
       }
-    } finally { env.restore(); }
+    } finally { resetFlags(); env.restore(); }
   }
 });
 
 test('an early drag uses the existing exposure while the projected shutter links asynchronously', () => {
+  // (with the sheet of a turning Riemann sphere, whose four programs link the same way after the one pass's, and without)
+  for (const sheet of [true, false]) {
   const env = createMockWebGL2Env();
   try {
+    resetFlags();
+    if (!sheet) setFlags({ 'fluid.riemannSheet': false });
     const gl = env.gl, f = createFluidGL(env.overlayCanvas);
+    gl.scissor = () => {};
     f.setVisible(true);
     f.setDomain(buildFluidDomain(makeModel(parseSignature('3•'))), { preserve: false, burst: false });
     let complete = false, polls = 0, waits = 0, links = 0;
@@ -478,10 +491,16 @@ test('an early drag uses the existing exposure while the projected shutter links
     assert.ok(polls > 0 && f.stats().flowTaps?.effective >= 2);
     complete = true;
     assert.ok(f.render(drag));
+    assert.equal(links, 1, 'the one pass is asked once whether it linked, and has the frame');
+    assert.ok(f.stats().flowTaps?.effective > 8 && !(f.stats().flowTaps.sheet > 0));
     assert.ok(f.render(drag));
-    assert.equal(links, 1);
+    assert.equal(waits, 0);
+    // (then the sheet's four, each asked once, and the sheet has the frames from there on)
+    assert.equal(links, sheet ? 5 : 1);
     assert.ok(f.stats().flowTaps?.effective > 8);
-  } finally { env.restore(); }
+    assert.equal(f.stats().flowTaps.sheet > 0, sheet);
+  } finally { resetFlags(); env.restore(); }
+  }
 });
 
 test('lazy WebGL2 setup, domain baking, simulation step, render, and context loss with mock DOM/GL', () => {

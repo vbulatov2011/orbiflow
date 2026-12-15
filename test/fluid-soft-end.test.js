@@ -24,7 +24,8 @@ import { buildFluidDomain, starterSplats } from '../src/fluid-domain.js';
 import { makeModel, parseSignature } from '../src/model.js';
 import { defaultRiemannView, euclidChartGeom } from '../src/euclid-chart.js';
 import { genLog, so21StepToPSU } from '../src/vendor/motion/motion-60hz.js';
-import { resetFlags } from '../src/flags.js';
+import { resetFlags, setFlags } from '../src/flags.js';
+import { sheetNodes } from '../src/riemann-sheet.js';
 
 // (The moments of the sphere's two passes as the engine takes them: the plan's even ones, by device and level
 // (src/plan-fluid-sphere.js, shutterMoments: `low` is a phone, or a level under the full one), carried over the soft end
@@ -393,6 +394,9 @@ test('the one-pass charts (Riemann\'s sphere, the projective disc, a rosette\'s 
     const { f, draws, size: [W, H], restore } = flatEngine(device);
     try {
       resetFlags();
+      // (the one pass: it has Riemann's sphere where the plane moves under it, in a turn wider than the sheet reaches, and
+      //  with the sheet's flag off, as here; the sheet of a sphere that only turned has the test after the next)
+      setFlags({ 'fluid.riemannSheet': false });
       for (const [sig, subtype, chart] of [['2222', 'wallpaper', 'riemann'], ['2222', 'wallpaper', 'proj'], ['6•', 'rosette', 'logpolar']]) for (const [way, a] of [['a drag', 0.25], ['a slow drag', 0.02]]) {
         f.setDomain(buildFluidDomain(makeModel(parseSignature(sig))), { preserve: false, burst: false });
         const V0 = defaultRiemannView('wallpaper'), now = chart === 'riemann' ? mul(V0, yaw(a)) : null, Ge = euclidChartGeom(chart, W, H, { subtype, zoom: 1, ...(now ? { riemannView: now } : null) });
@@ -573,6 +577,7 @@ test('the one-pass charts on a touch screen: from half a step of soft end on, as
     const { f, size: [W, H], restore } = flatEngine(device), cap = device === 'phone' ? 28 : 72;
     try {
       resetFlags();
+      setFlags({ 'fluid.riemannSheet': false });       // (the one pass's own count; the sheet's is the next test)
       f.setDomain(buildFluidDomain(makeModel(parseSignature('2222'))), { preserve: false, burst: false });
       for (const chart of ['riemann', 'proj']) for (const a of [0.02, 0.05, 0.1, 0.25]) {
         const V0 = defaultRiemannView('wallpaper'), now = chart === 'riemann' ? mul(V0, yaw(a)) : null, Ge = euclidChartGeom(chart, W, H, { subtype: 'wallpaper', zoom: 1, ...(now ? { riemannView: now } : null) });
@@ -594,6 +599,52 @@ test('the one-pass charts on a touch screen: from half a step of soft end on, as
   //  A touch screen has two moments there for a desktop's three or more; a desktop has the exposure's own count)
   for (const device of ['phone', 'tablet']) assert.ok((seen[device] || []).some((r) => r >= 1.5), `${device}: ${JSON.stringify(seen[device])}`);
   assert.ok((seen.desktop || []).length > 0 && seen.desktop.every((r) => r === 1), `desktop: ${JSON.stringify(seen.desktop)}`);
+});
+
+test('Riemann\'s sphere turned over a standing plane: the sheet is painted once, and its readers are handed the step, the strides and the soft end the rule asks', () => {
+  // His note of Mon 14 Dec 2026, 09:36, from the iPad ("the scrolling is quite slow"): such a frame is read from one
+  // sharp sheet of the sphere (src/riemann-sheet.js), a long exposure in two passes. What the card is handed must make
+  // the exposure the rule asks: the turn of one step cut into the plan's moments, the soft end in strides, as light.
+  const still = [1, 0, 0, 0, 1, 0], angleOf = (M) => Math.acos(Math.max(-1, Math.min(1, (M[0] + M[4] + M[8] - 1) / 2)));
+  const is = { bake: 'o = sheetStored(sheetLight(pSheet, pSheet.z));', span: 'o = sheetStored(sheetSpan(mid, mid.z));', sum: 'uniform mat3 uSpanStride;', read: 'for (int j = 0; j < 96; j++)' };
+  const seen = { 1: 0, 2: 0 };
+  for (const device of ['phone', 'tablet', 'desktop']) {
+    const { f, draws, size: [W, H], restore } = flatEngine(device);
+    try {
+      resetFlags();
+      f.setDomain(buildFluidDomain(makeModel(parseSignature('2222'))), { preserve: false, burst: false });
+      for (const a of [0.02, 0.05, 0.1, 0.25]) {
+        const V0 = defaultRiemannView('wallpaper'), now = mul(V0, yaw(a)), Ge = euclidChartGeom('riemann', W, H, { subtype: 'wallpaper', zoom: 1, riemannView: now });
+        const draw = () => { draws.length = 0; assert.equal(f.render({ W, H, dpr: 2, chart: 'riemann', subtype: 'wallpaper', zoom: 1, scaleE: Ge.scaleE || 100, riemannView: now, picToDom: { kind: 'E', Vi: still }, before: { kind: 'E', Vi: still, riemannView: V0, lpPanY: 0 }, open: 2, exposed: 1, taps: 8, shutter: 2 }), true); return f.stats().flowTaps; };
+        draw(); const first = draw(), ft = draw(), label = `${device}, a turn of ${a}: ${shown(ft)}`;
+        const soft = softEnd(ft.tentTravel, 2, first.tentTravel, Math.min(W, H)), of = (k) => draws.filter((d) => d.src.includes(is[k]));
+        assert.ok(ft.sheet > 0 && Math.abs(ft.steps - 1 - soft) < 1e-6, `${label}: from the sheet, over the rule's ${1 + soft} steps`);
+        assert.ok(of('bake').length === 1 && of('bake')[0].clip, `${label}: the sharp picture is painted once, in its box`);
+        seen[ft.passes]++;
+        if (ft.passes === 2) {
+          const n1 = ft.n1, nodes = ft.n2, n = ft.effective / n1, [span] = of('span'), [sum] = of('sum');
+          assert.ok(of('span').length === 1 && span.clip && of('sum').length === 1 && !sum.clip && of('read').length === 0, `${label}: a pass into the second sheet, in its box, and one over the frame`);
+          assert.ok(Number.isInteger(n) && nodes === sheetNodes(n, soft) && ft.total === (nodes + 1) * n1 - 1 && ft.reads === 2 * n1 - 1 + nodes, label);
+          assert.ok(span.u.uSpanN === n1 && sum.u.uSpanN === n1 && sum.u.uTaps === nodes, label);
+          assert.ok(Math.abs(sum.u.uSpanSteps[0] - n) < 1e-9 && Math.abs(sum.u.uSpanSteps[1] - soft * n) < 1e-6, `${label}: the strides of a step and of the soft end, ${sum.u.uSpanSteps}`);
+          // (a moment's turn is the step's, cut into its moments; a stride is n1 of them)
+          for (const d of [of('bake')[0], span, sum]) assert.ok(Math.abs(d.u.uSheetStepAngle * n * n1 - a) < 1e-9, `${label}: ${d.u.uSheetStepAngle} a moment`);
+          assert.ok(Math.abs(angleOf(sum.u.uSpanStride) - n1 * sum.u.uSheetStepAngle) < 1e-7, `${label}: a stride of ${angleOf(sum.u.uSpanStride)}`);
+          assert.ok(Math.abs(sum.u.uSoft - soft) < 1e-6 && Math.abs(sum.u.uOpen - 1 - soft) < 1e-6 && sum.u.uLinearLight === 1, label);
+          assert.ok(ft.tentTravel / ft.effective <= TAP_PITCH_PX + 1e-9, `${label}: the moments of a step stand ${ft.tentTravel / ft.effective} px apart`);
+          assert.equal(ft.jitter, ft.tentTravel / ft.effective > 1.8, label);
+        } else {
+          const [read] = of('read');
+          assert.ok(of('read').length === 1 && !read.clip && of('span').length === 0 && of('sum').length === 0, `${label}: one pass over the frame`);
+          assert.ok(read.u.uTaps === ft.total && ft.reads === ft.total && ft.effective === Math.floor(ft.total / (1 + soft) + 1e-9), label);
+          assert.ok(Math.abs(read.u.uSheetStepAngle * ft.total - a * (1 + soft)) < 1e-9, `${label}: the whole exposure in its moments`);
+          assert.ok(Math.abs(read.u.uSoft - soft) < 1e-6 && Math.abs(read.u.uOpen - 1 - soft) < 1e-6 && read.u.uLinearLight === 1, label);
+          assert.equal(ft.jitter, ft.tentTravel * ft.steps / ft.total > 1.8, label);
+        }
+      }
+    } finally { resetFlags(); restore(); }
+  }
+  assert.ok(seen[1] >= 3 && seen[2] >= 3, `frames read in one pass and frames laid in two: ${shown(seen)}`);
 });
 
 test('Peirce\'s chart on a touch screen: from half a step of soft end on, the slide\'s own moments over the whole exposure; a desktop counts by the exposure', () => {

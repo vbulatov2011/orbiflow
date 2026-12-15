@@ -5,12 +5,12 @@
 import { unproject as unprojectHyp } from './chart.js';
 import { sphereChartGeom } from './sphere-chart.js';
 import { defaultRiemannView, clampLpPanY, unprojectEuclid, projectEuclidInto, euclidScaleAt } from './euclid-chart.js';
-import { flag } from './flags.js';
+import { defineFlag, flag } from './flags.js';
 import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc } from './hyp.js';
 import { MAX_FLUID_WALLS } from './fluid-shaders-sim.js';
 import { GLSL_HDR, E_SYM_UNIFORMS_GLSL, TAP_PHASE_GLSL, SOFT_LIGHT_GLSL } from './fluid-shaders-common.js';
 import { DISPLAY_VS, SHADE_FLUID_GLSL } from './fluid-shaders-display.js';
-import { SRGB_GLSL, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms } from './gl-utils.js';
+import { SRGB_GLSL, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms, deleteFbo } from './gl-utils.js';
 import {
   CHILD_PPT_THRESHOLD,
   SPHERE_CHILD_PPT_THRESHOLD,
@@ -39,6 +39,8 @@ import {
 // (the decisions by device and level of these passes: each lever is the run of lines that stood where it is called,
 //  word for word, and its facts are gathered into a record of its own below, filled before each call)
 import * as plan from './plan-fluid-render.js';
+import { planeStood, sheetTurn, turnAbout, sheetMargin, sheetZMin, sheetSpanRim, sheetReach, sheetLayout, sheetShutterTaps, SHEET_MAX_TURN, SHEET_MIN_RADIUS_PX } from './riemann-sheet.js';
+import { readMaxTexSize } from './device-profile.js';
 
 const COS_PI_12 = 0.9659258262890683;
 const IDENTITY_MAT3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -83,7 +85,7 @@ const _euclidProbes = [
   [0, 0.45], [0, -0.45],
 ];
 
-const E_CHART_SHUT_FS = GLSL_HDR + `
+const E_CHART_SHUT_HEAD = GLSL_HDR + `
 uniform sampler2D uDye;
 uniform vec2 uCenter;
 uniform vec2 uSize;
@@ -217,7 +219,8 @@ vec4 shadeEuclidInkOver(vec4 dye, vec3 base, vec3 ground, float globeShade, floa
   col = mix(groundShaded, col, rimSoft);
   return vec4(col * rimCov, rimCov);
 }
-void main() {
+`;
+const E_CHART_SHUT_FS = E_CHART_SHUT_HEAD + `void main() {
   float rimCov = 1.0, rimSoft = 1.0, globeShade = 1.0, specMask = 1.0, localScale = max(1.0, uScaleE), infFade = 1.0, thetaLp = 0.0;
   vec2 pos = screenPosE();
   vec2 wp = vec2(0.0), dLp = vec2(0.0);
@@ -338,6 +341,295 @@ void main() {
   vec3 base = lit ? linToSrgb(light / max(1e-5, wSum)) : euclidInkBase(dye, groundS);
   o = shadeEuclidInkOver(dye, base, ground, globeShade, specMask, rimSoft, rimCov);
 }`;
+
+// The sheet of a turning Riemann sphere (riemann-sheet.js). Where a flat pattern's sphere turned and the plane under
+// it stood, the picture on the sphere is one picture carried rigidly. E_RIEM_SHEET_FS paints the frame's sharp picture
+// once, as the screen shows it and a margin past the screen's sides (a texel to a pixel), and the frame's moments are
+// read from it along the turn: by E_RIEM_READ_FS in one pass, or, a long exposure with a soft end, in two:
+// E_RIEM_SPAN_FS lays short exposures of the sheet into a second sheet, and E_RIEM_SUM_FS adds those a stride apart.
+// What the one pass above does at every moment of every pixel (the fold into the piece, the mip, the fades at the far
+// point and at a strip's edges) is done once a texel. A moment the sheet does not hold (it stood behind the rim, or
+// near it, or past the sheet's side) is painted where it is asked for, as the one pass would. The sheet holds light and
+// not ink: the picture's colour over the plain ground, with the ink's share beside it, as the sphere's own sheet does
+// (TENT_PASS1_FS); the globe's shade of the ground and the shine come last, once a pixel.
+defineFlag('fluid.riemannSheet', true, { desc: 'On Riemann\'s sphere of a flat pattern, expose a frame in which only the sphere turned from one sharp picture of it (a sheet) and not by folding every moment into the piece' });
+const E_RIEM_SHEET_HEAD = E_CHART_SHUT_HEAD + `
+uniform sampler2D uSheet;
+uniform vec4 uSheetMap;
+uniform vec4 uSheetBox;
+uniform float uSheetZMin;
+uniform float uSheetLinear;
+uniform vec3 uSheetAxis;
+uniform float uSheetStepAngle;
+uniform mat3 uSheetStep;
+uniform vec2 uSheetOff;
+// A point of the screen's sphere as the sheet holds it: its light over the plain ground, and the ink's share beside it.
+// zPix is the height of the pixel that asks: the one pass takes a moment's mip by its own pixel's.
+vec4 sheetLight(vec3 s, float zPix) {
+  vec3 q = uRiemannT * s;
+  float denom = max(1e-4, 1.0 + q.z);
+  vec2 wp = uEuclidParam.x * q.xy / denom;
+  float locScale = (uRpx / max(1e-3, uEuclidParam.x)) * denom * (0.82 + 0.18 * zPix);
+  float fade = (uFrieze == 0 && uRosette.x <= 0.0 && denom < 0.025) ? smoothstep(0.002, 0.025, denom) : 1.0;
+  float lod = 0.0;
+  if (uUseMip > 0.5) {
+    float tpp = float(uDyeRes) * min(length(uInv.xy), length(uInv.zw)) / max(1e-4, locScale * max(1.0, uDpr));
+    if (tpp > 1.28) lod = clamp(log2(tpp), 0.0, 4.0) * smoothstep(1.28, 2.38, tpp);
+  }
+  vec2 xm = xmOf(uVi0, uVi1, wp, 1.0);
+  if (uFrieze != 0) {
+    float pxFade = 1.5 / max(1.0, locScale);
+    fade *= smoothstep(pxFade, -0.5 * pxFade, abs(xm.y) - uStripHalf);
+  }
+  vec4 d = evalTapEShut(xm, uFrieze, lod) * fade;
+  vec3 ground = uDark > 0.5 ? vec3(0.035, 0.055, 0.062) : vec3(0.953, 0.980, 0.973);
+  return vec4(srgbToLin(clamp(euclidInkBase(d, ground), vec3(0.0), vec3(1.0))), clamp(d.a, 0.0, 1.0));
+}
+// The same from the sheet where the sheet holds the point; behind the rim, near it, or past the sheet's side it is
+// painted here.
+vec4 sheetAt(vec3 s, float zPix) {
+  vec2 uv = uSheetMap.xy + s.xy * uSheetMap.zw;
+  if (s.z >= uSheetZMin && uv.x >= uSheetBox.x && uv.y >= uSheetBox.y && uv.x <= uSheetBox.z && uv.y <= uSheetBox.w) {
+    vec4 d = textureLod(uSheet, uv, 0.0);
+    if (uSheetLinear < 0.5) d.rgb = srgbToLin(d.rgb);
+    return d;
+  }
+  return sheetLight(s, zPix);
+}
+// (a turn of the screen's sphere about the frame's axis)
+vec3 turnBy(vec3 p, float a) {
+  float c = cos(a), s = sin(a);
+  return p * c + cross(uSheetAxis, p) * s + uSheetAxis * (dot(uSheetAxis, p) * (1.0 - c));
+}
+// (the point of the screen's sphere a texel of a sheet is: the sheet begins a margin before the picture's corner)
+vec2 sheetTexelU() {
+  vec2 fc = gl_FragCoord.xy - uSheetOff;
+  vec2 pos = vec2(fc.x * uInvPxScale.x, uSize.y - fc.y * uInvPxScale.y);
+  return vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+}
+vec4 sheetStored(vec4 t) { return vec4(uSheetLinear > 0.5 ? t.rgb : linToSrgb(t.rgb), t.a); }
+// A pixel of the frame: its point of the screen's sphere, and what the rim and the globe's light make of it.
+bool sheetPixel(out vec3 pScreen, out float rimCov, out float rimSoft, out float globeShade, out float specMask) {
+  vec2 pos = screenPosE();
+  float distRim = length(pos - uCenter) - uRpx;
+  rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
+  rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
+  specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
+  vec2 u = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
+  float r2 = dot(u, u);
+  if (r2 >= 1.0) { u *= inversesqrt(r2) * 0.9999; r2 = dot(u, u); }
+  pScreen = vec3(u, sqrt(max(0.0, 1.0 - r2)));
+  globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
+  if (rimCov <= 0.002) return false;
+  if (uFrieze != 0) {
+    vec3 qRiem = uRiemannT * pScreen;
+    float denom = max(1e-4, 1.0 + qRiem.z);
+    vec2 xm = xmOf(uVi0, uVi1, uEuclidParam.x * qRiem.xy / denom, 1.0);
+    float localScale = (uRpx / max(1e-3, uEuclidParam.x)) * denom * (0.82 + 0.18 * pScreen.z);
+    applyFriezeRimE(abs(xm.y), localScale, false, true, rimCov, rimSoft);
+  }
+  return true;
+}
+// The frame's pixel from the mean light of its moments.
+vec4 sheetFinish(vec4 light, float globeShade, float specMask, float rimSoft, float rimCov) {
+  vec4 dye = clamp(light, vec4(0.0), vec4(1.0));
+  vec3 ground = uDark > 0.5 ? vec3(0.035, 0.055, 0.062) : vec3(0.953, 0.980, 0.973);
+  vec3 groundS = ground * globeShade;
+  // (the light stood on the plain ground; where the ink lets it through, the globe's shade of it goes in here. Then the
+  //  ink by itself, which the shine is read from: TENT_PASS2_FS)
+  vec3 base = linToSrgb(dye.rgb) + (groundS - ground) * (1.0 - dye.a);
+  vec3 ink = clamp((base - groundS * (1.0 - dye.a)) / max(1e-4, dye.a), 0.0, 1.0);
+  ink = uDark > 0.5 ? ink / (1.0 + 0.18 * smoothstep(0.15, 0.75, dot(ink, vec3(0.299, 0.587, 0.114)))) : pow(ink / 0.90, vec3(1.0 / 1.18));
+  dye.rgb = min(ink, vec3(1.0)) * dye.a;
+  return shadeEuclidInkOver(dye, base, ground, globeShade, specMask, rimSoft, rimCov);
+}
+`;
+const E_RIEM_SHEET_FS = E_RIEM_SHEET_HEAD + `void main() {
+  vec2 u = sheetTexelU();
+  float r2 = dot(u, u);
+  // (nothing is read at the rim or past it: riemann-sheet.js, sheetZMin)
+  if (r2 >= 1.0) discard;
+  vec3 pSheet = vec3(u, sqrt(1.0 - r2));
+  o = sheetStored(sheetLight(pSheet, pSheet.z));
+}`;
+const E_RIEM_READ_FS = E_RIEM_SHEET_HEAD + `void main() {
+  vec3 pScreen;
+  float rimCov, rimSoft, globeShade, specMask;
+  if (!sheetPixel(pScreen, rimCov, rimSoft, globeShade, specMask)) discard;
+  int taps = clamp(uTaps, 1, 96);
+  float ph = taps > 1 ? (uNoJit > 0.5 ? 0.5 : tapPhase()) : 0.0;
+  // (a moment stands where the turn has carried the pixel's spot: the first by the pixel's own share of a step, then
+  //  a step on for each)
+  vec3 pj = turnBy(pScreen, ph * uSheetStepAngle);
+  vec4 acc = vec4(0.0);
+  float wSum = 0.0;
+  for (int j = 0; j < 96; j++) {
+    if (j >= taps) break;
+    float wJ = softLight((float(j) + ph) / float(taps));
+    acc += wJ * sheetAt(pj, pScreen.z);
+    wSum += wJ;
+    pj = uSheetStep * pj;
+  }
+  o = sheetFinish(acc / max(1e-5, wSum), globeShade, specMask, rimSoft, rimCov);
+}`;
+// The two passes of a long exposure (riemann-sheet.js, sheetSpanWeights). A short exposure at a texel: 2·uSpanN − 1
+// moments of the sheet about the texel's own, a step of the turn apart, weighed uSpanN at the middle and one less for
+// each step away. It is laid where the second pass may read it, uSheetRim of the radius from the middle.
+const E_RIEM_SPAN_GLSL = `
+uniform int uSpanN;
+vec4 sheetSpan(vec3 mid, float zPix) {
+  int n1 = clamp(uSpanN, 1, 16);
+  vec3 q = turnBy(mid, -float(n1 - 1) * uSheetStepAngle);
+  vec4 acc = vec4(0.0);
+  float wSum = 0.0;
+  for (int i = 0; i < 31; i++) {
+    if (i >= 2 * n1 - 1) break;
+    float wI = float(n1 - abs(i - (n1 - 1)));
+    acc += wI * sheetAt(q, zPix);
+    wSum += wI;
+    q = uSheetStep * q;
+  }
+  return acc / wSum;
+}
+`;
+const E_RIEM_SPAN_FS = E_RIEM_SHEET_HEAD + E_RIEM_SPAN_GLSL + `uniform float uSheetRim;
+void main() {
+  vec2 u = sheetTexelU();
+  float r2 = dot(u, u);
+  if (r2 >= uSheetRim * uSheetRim) discard;
+  vec3 mid = vec3(u, sqrt(1.0 - r2));
+  o = sheetStored(sheetSpan(mid, mid.z));
+}`;
+// The frame: the short exposures a stride apart along the turn, at the strides 1 to uTaps, each weighed as a step's
+// worth of ones spread over the soft end (uSpanSteps: the strides in a step, and in the soft end; riemann-sheet.js,
+// sheetNodeWeight). One the second sheet does not hold (it stands behind the rim or past the sheet's side) is laid
+// here: whole, or by uSpanFew of its moments, evenly over its two strides, each pixel at its own places and the odd
+// strides' between the even ones' (riemann-sheet.js, sheetShutterTaps).
+const E_RIEM_SUM_FS = E_RIEM_SHEET_HEAD + E_RIEM_SPAN_GLSL + `uniform sampler2D uSpan;
+uniform vec4 uSpanBox;
+uniform mat3 uSpanStride;
+uniform vec2 uSpanSteps;
+uniform int uSpanFew;
+vec4 sheetSpanFew(vec3 mid, float zPix, float ph) {
+  int k = clamp(uSpanFew, 2, 8);
+  float n1 = float(clamp(uSpanN, 1, 16)), apart = 2.0 * n1 / float(k);
+  vec4 acc = vec4(0.0);
+  float wSum = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (i >= k) break;
+    float x = (float(i) + ph) * apart - n1;
+    float wI = 1.0 - abs(x) / n1;
+    acc += wI * sheetAt(turnBy(mid, x * uSheetStepAngle), zPix);
+    wSum += wI;
+  }
+  return acc / max(1e-5, wSum);
+}
+void main() {
+  vec3 pScreen;
+  float rimCov, rimSoft, globeShade, specMask;
+  if (!sheetPixel(pScreen, rimCov, rimSoft, globeShade, specMask)) discard;
+  int nodes = clamp(uTaps, 1, 31);
+  float ph = uNoJit > 0.5 ? 0.0 : tapPhase() - 0.5;
+  vec3 pj = turnBy(pScreen, (float(clamp(uSpanN, 1, 16)) + ph) * uSheetStepAngle);
+  vec4 acc = vec4(0.0);
+  float wSum = 0.0;
+  for (int j = 1; j < 32; j++) {
+    if (j > nodes) break;
+    float fj = float(j);
+    float wJ = min(fj, uSpanSteps.y) - min(max(0.0, fj - uSpanSteps.x), uSpanSteps.y);
+    vec2 uv = uSheetMap.xy + pj.xy * uSheetMap.zw;
+    vec4 d;
+    if (pj.z >= uSheetZMin && uv.x >= uSpanBox.x && uv.y >= uSpanBox.y && uv.x <= uSpanBox.z && uv.y <= uSpanBox.w) {
+      d = textureLod(uSpan, uv, 0.0);
+      if (uSheetLinear < 0.5) d.rgb = srgbToLin(d.rgb);
+    } else if (uSpanFew > 0) {
+      d = sheetSpanFew(pj, pScreen.z, fract(tapPhase() + 0.5 * float(j & 1)));
+    } else {
+      d = sheetSpan(pj, pScreen.z);
+    }
+    acc += wJ * d;
+    wSum += wJ;
+    pj = uSpanStride * pj;
+  }
+  o = sheetFinish(acc / max(1e-5, wSum), globeShade, specMask, rimSoft, rimCov);
+}`;
+
+// The sheet's four programs, by the display program as the one pass's is. They are compiled as the chart opens and
+// handed over only when all are linked: a frame never waits for them, the one pass has it until then.
+const riemannSheetCache = new WeakMap();
+const RIEM_SHEET_PROGRAMS = [['bake', E_RIEM_SHEET_FS], ['read', E_RIEM_READ_FS], ['span', E_RIEM_SPAN_FS], ['sum', E_RIEM_SUM_FS]];
+function ensureRiemannSheetP(gl, display) {
+  let item = riemannSheetCache.get(display);
+  if (item === null || item?.bake) return item;
+  try {
+    if (!item) {
+      const ready = gl.getExtension('KHR_parallel_shader_compile')?.COMPLETION_STATUS_KHR;
+      item = { stages: RIEM_SHEET_PROGRAMS.map(([, fs]) => stageProgramSpec(gl, [DISPLAY_VS, fs, false])), ready };
+      riemannSheetCache.set(display, item);
+      return null;
+    }
+    if (item.ready != null && !item.stages.every((st) => gl.getProgramParameter(st.prog, item.ready))) return null;
+    const made = { drawn: false, fbo: null, fbo2: null, maxSide: 0, noW: 0, noH: 0 };
+    RIEM_SHEET_PROGRAMS.forEach(([name], i) => { made[name] = finalizeStagedProgram(gl, item.stages[i]); });
+    riemannSheetCache.set(display, made);
+    return made;
+  } catch {
+    if (item?.stages) cleanupStagedPrograms(gl, item.stages);
+    riemannSheetCache.set(display, null);
+    return null;
+  }
+}
+// The sheets themselves: two targets, the picture's size and two margins each way (riemann-sheet.js, sheetMargin; a
+// frame lays the picture in them so that the room is where its moments come from), kept while they are large enough: the sharp picture's, and the short exposures' of a frame laid in two passes. A
+// frame at rest makes them, so that nothing is made under a hand, and makes smaller ones where the picture has shrunk.
+// They take light where the card renders to an sRGB target (eight bits then hold the dark ground's light), and the
+// colour as shown where it does not.
+function ensureRiemannSheetFbo(ctx, item, wPx, hPx, atRest) {
+  const gl = ctx.gl;
+  if (!item.maxSide) item.maxSide = readMaxTexSize(gl) || 2048;
+  const margin = sheetMargin(wPx, hPx, item.maxSide);
+  if (!margin) return null;
+  const needW = wPx + 2 * margin, needH = hPx + 2 * margin, have = item.fbo;
+  if (have && item.fbo2 && have.w >= needW && have.h >= needH && !(atRest && have.w * have.h > 1.5 * needW * needH)) return have;
+  // (a size the card refused is not asked for again, frame after frame)
+  if (item.noW === needW && item.noH === needH) return null;
+  releaseRiemannSheetFbos(gl, item);
+  const make = () => {
+    let fbo = null, srgb = item.noSrgb !== true;
+    for (let turn = 0; turn < 2 && !fbo; turn++) {
+      const f = ctx.createFbo(needW, needH, srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f.fbo);
+      const whole = typeof gl.checkFramebufferStatus !== 'function' || gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (whole) fbo = f;
+      else { deleteFbo(gl, f); if (!srgb) break; srgb = false; item.noSrgb = true; }
+    }
+    if (fbo) fbo.srgb = srgb;
+    return fbo;
+  };
+  const a = make(), b = a ? make() : null;
+  if (!a || !b || a.srgb !== b.srgb) { deleteFbo(gl, a); deleteFbo(gl, b); item.noW = needW; item.noH = needH; return null; }
+  item.noW = item.noH = 0;
+  item.fbo = a;
+  item.fbo2 = b;
+  return a;
+}
+function releaseRiemannSheetFbos(gl, item) {
+  if (item.fbo) { deleteFbo(gl, item.fbo); item.fbo = null; }
+  if (item.fbo2) { deleteFbo(gl, item.fbo2); item.fbo2 = null; }
+}
+// (another chart has no use for them)
+function releaseRiemannSheet(gl, display) {
+  const item = riemannSheetCache.get(display);
+  if (item && (item.fbo || item.fbo2)) releaseRiemannSheetFbos(gl, item);
+}
+const sheetTurnOut = { D: new Array(9).fill(0), axis: [0, 0, 1], angle: 0 };
+const sheetStepMat = new Array(9).fill(0);
+const sheetStrideMat = new Array(9).fill(0);
+const sheetShutterTapsOut = { cTaps: 0, cNoJit: false, n1: 0, n: 0, nodes: 0, few: 0, soft: 0, reads: 0 };
+const sheetReachOut = [0, 0, 0, 0];
+const sheetGrowOut = [0, 0, 0, 0];
+const sheetLayoutOut = { ox: 0, oy: 0, x0: 0, y0: 0, w: 0, h: 0, ax0: 0, ay0: 0, aw: 0, ah: 0, cu: 0, cv: 0, ku: 0, kv: 0, ulo: 0, vlo: 0, uhi: 0, vhi: 0, aulo: 0, avlo: 0, auhi: 0, avhi: 0 };
 
 // A restored context gets a new display program even if the WebGL object
 // survives. All projected Euclidean charts share one shutter per display.
@@ -1408,7 +1700,11 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const needsExposure = chartTravelPx >= 0.35 && nTaps > 1;
       const shutChartP = euclidChartId !== 0 && frame.useFastShutter && frame.tapCap > 1
         ? ensureEuclidChartShutP(gl, displayEP, needsExposure) : null;
-      const warm = shutChartP && !shutChartP.drawn && !shut && !zooming && !activeMovingTouch;
+      // (the sheet's four programs, compiled as the chart opens; null until all are linked, and with its flag off)
+      const sheetOn = euclidChartId === 2 && flag('fluid.riemannSheet');
+      const sheetP = shutChartP && sheetOn ? ensureRiemannSheetP(gl, displayEP) : null;
+      if (!sheetOn) releaseRiemannSheet(gl, displayEP);
+      const warm = shutChartP && (!shutChartP.drawn || (sheetP && !sheetP.drawn)) && !shut && !zooming && !activeMovingTouch;
       const expose = shutChartP && needsExposure;
       if (warm || expose) {
         // (the soft end of a fast frame, as on the plane; its moments go on along the same map beyond the step before.
@@ -1420,51 +1716,163 @@ export function renderEuclideanBranch(ctx, frame, out) {
         sChart.tapCap = frame.tapCap; sChart.tierR = frame.tierR; sChart.displayFilterKnob = ctx.readKnob('fluid.displayFilter'); sChart.lowTierE = lowTierE;
         sChart.warm = warm; sChart.nTaps = nTaps; sChart.chartTravelPx = cReachPx; sChart.stepPx = chartTravelPx;
         const { cTaps, cNoJit } = plan.chartShutterTaps(ctx.dev, sChart, chartShutterTapsOut);
-        const su = shutChartP.u;
-        gl.useProgram(shutChartP.prog);
-        setMeshUniforms(gl, su, cx, cy, W, H, 0, 0, H);
-        bindEuclidChartUniforms(ctx, frame, su);
-        if (su.uDye != null) gl.uniform1i(su.uDye, shownDyeObjE.attach(0));
-        ctx.setDomainModeUniforms(su, skipSymFold);
-        if (su.uDyeRes != null) gl.uniform1i(su.uDyeRes, DYE_RES);
-        if (su.uInvPxScale != null) gl.uniform2f(su.uInvPxScale, invPxX, invPxY);
-        if (su.uDark != null) gl.uniform1f(su.uDark, dark ? 1.0 : 0.0);
-        if (su.uDyeOnly != null) gl.uniform1i(su.uDyeOnly, ctx.dyeOnly ? 1 : 0);
-        if (su.uScaleE != null) gl.uniform1f(su.uScaleE, scaleE);
-        if (su.uVi0 != null) gl.uniform4f(su.uVi0, Vi[0], Vi[1], Vi[2], 0);
-        if (su.uVi1 != null) gl.uniform4f(su.uVi1, Vi[3], Vi[4], Vi[5], 0);
-        const Vp = before?.Vi || Vi;
-        if (su.uVi0p != null) gl.uniform4f(su.uVi0p, Vp[0], Vp[1], Vp[2], 0);
-        if (su.uVi1p != null) gl.uniform4f(su.uVi1p, Vp[3], Vp[4], Vp[5], 0);
-        if (su.uSkipSymFold != null) gl.uniform1i(su.uSkipSymFold, skipSymFold ? 1 : 0);
-        if (su.uTaps != null) gl.uniform1i(su.uTaps, cTaps);
-        if (su.uOpen != null) gl.uniform1f(su.uOpen, fbOpenE * (1 + cSoft));
-        if (su.uSoft != null) gl.uniform1f(su.uSoft, cSoft);
-        if (su.uTurn != null) gl.uniform1f(su.uTurn, turnVal);
-        if (su.uLpSpin != null) gl.uniform1f(su.uLpSpin, lpSpin);
-        // (as light on either ground and on every device: the averaged dye came out up to a fifth too dark, and on the
-        //  light ground 5 % of white away. The plan's lever by device and theme, shutterLinearLight, went with the
-        //  choice, Sun 13 Dec 2026)
-        if (su.uLinearLight != null) gl.uniform1f(su.uLinearLight, 1.0);
-        if (su.uNoJit != null) gl.uniform1f(su.uNoJit, cNoJit ? 1.0 : 0.0);
-        if (su.uUseMip != null) gl.uniform1f(su.uUseMip, didMipE ? 1.0 : 0.0);
-        const zoomGL = ctx.zoomGL;
-        if (su.uChildRect != null) {
-          const childOn = zoomChildOn && zoomGL && zoomGL.isActive(), rc = childOn ? zoomGL.rect() : null;
-          if (su.uChildDye != null) gl.uniform1i(su.uChildDye, childOn ? zoomGL.dyeTex().attach(1) : 0);
-          gl.uniform4f(su.uChildRect, childOn ? rc.originX : 0, childOn ? rc.originY : 0, childOn ? rc.invSpan : 0, childOn ? zoomGL.blendWeight() : 0);
-          if (su.uChildDyeRes != null) gl.uniform1f(su.uChildDyeRes, childOn ? zoomGL.dyeRes : 0);
-        }
-        gl.bindVertexArray(ctx.emptyVao);
-        if (warm) {
+        // (one binding for the one pass and for the sheet's two: the chart, the dye, the piece and the exposure)
+        const bindShut = (P, taps, open, soft, noJit) => {
+          const su = P.u;
+          gl.useProgram(P.prog);
+          setMeshUniforms(gl, su, cx, cy, W, H, 0, 0, H);
+          bindEuclidChartUniforms(ctx, frame, su);
+          if (su.uDye != null) gl.uniform1i(su.uDye, shownDyeObjE.attach(0));
+          ctx.setDomainModeUniforms(su, skipSymFold);
+          if (su.uDyeRes != null) gl.uniform1i(su.uDyeRes, DYE_RES);
+          if (su.uInvPxScale != null) gl.uniform2f(su.uInvPxScale, invPxX, invPxY);
+          if (su.uDark != null) gl.uniform1f(su.uDark, dark ? 1.0 : 0.0);
+          if (su.uDyeOnly != null) gl.uniform1i(su.uDyeOnly, ctx.dyeOnly ? 1 : 0);
+          if (su.uScaleE != null) gl.uniform1f(su.uScaleE, scaleE);
+          if (su.uVi0 != null) gl.uniform4f(su.uVi0, Vi[0], Vi[1], Vi[2], 0);
+          if (su.uVi1 != null) gl.uniform4f(su.uVi1, Vi[3], Vi[4], Vi[5], 0);
+          const Vp = before?.Vi || Vi;
+          if (su.uVi0p != null) gl.uniform4f(su.uVi0p, Vp[0], Vp[1], Vp[2], 0);
+          if (su.uVi1p != null) gl.uniform4f(su.uVi1p, Vp[3], Vp[4], Vp[5], 0);
+          if (su.uSkipSymFold != null) gl.uniform1i(su.uSkipSymFold, skipSymFold ? 1 : 0);
+          if (su.uTaps != null) gl.uniform1i(su.uTaps, taps);
+          if (su.uOpen != null) gl.uniform1f(su.uOpen, open);
+          if (su.uSoft != null) gl.uniform1f(su.uSoft, soft);
+          if (su.uTurn != null) gl.uniform1f(su.uTurn, turnVal);
+          if (su.uLpSpin != null) gl.uniform1f(su.uLpSpin, lpSpin);
+          // (as light on either ground and on every device: the averaged dye came out up to a fifth too dark, and on the
+          //  light ground 5 % of white away. The plan's lever by device and theme, shutterLinearLight, went with the
+          //  choice, Sun 13 Dec 2026)
+          if (su.uLinearLight != null) gl.uniform1f(su.uLinearLight, 1.0);
+          if (su.uNoJit != null) gl.uniform1f(su.uNoJit, noJit ? 1.0 : 0.0);
+          if (su.uUseMip != null) gl.uniform1f(su.uUseMip, didMipE ? 1.0 : 0.0);
+          const zoomGL = ctx.zoomGL;
+          if (su.uChildRect != null) {
+            const childOn = zoomChildOn && zoomGL && zoomGL.isActive(), rc = childOn ? zoomGL.rect() : null;
+            if (su.uChildDye != null) gl.uniform1i(su.uChildDye, childOn ? zoomGL.dyeTex().attach(1) : 0);
+            gl.uniform4f(su.uChildRect, childOn ? rc.originX : 0, childOn ? rc.originY : 0, childOn ? rc.invSpan : 0, childOn ? zoomGL.blendWeight() : 0);
+            if (su.uChildDyeRes != null) gl.uniform1f(su.uChildDyeRes, childOn ? zoomGL.dyeRes : 0);
+          }
+          gl.bindVertexArray(ctx.emptyVao);
+          return su;
+        };
+        const drawClipped = () => {
           gl.enable(gl.SCISSOR_TEST);
           try { gl.scissor(0, 0, 1, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); }
           finally { gl.disable(gl.SCISSOR_TEST); }
-        } else {
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
-          ctx.lastFlowTaps = { n1: cTaps, n2: 0, total: cTaps, effective: Math.floor(cTaps / (1 + cSoft) + 1e-9), passes: 1, jitter: !cNoJit, tentTravel: chartTravelPx, steps: 1 + cSoft };
+        };
+        const openAll = fbOpenE * (1 + cSoft);
+        // (the sheet of a turning Riemann sphere, riemann-sheet.js: where the sphere turned and the plane under it stood,
+        //  the frame's sharp picture is painted once, as the screen shows it and as far past the screen's sides as the
+        //  frame reaches, and the moments are read from it along the turn, in one pass or in two. A frame at rest warms
+        //  the four programs in the targets they will draw to, as the one pass's is warmed, and makes the sheets)
+        let sheetDrew = false;
+        const Rnow = Ge && Ge.riemannView, Rwas = before && before.riemannView;
+        const turned = !warm && Array.isArray(Rwas) && Rwas.length === 9 && planeStood(Vi, before.Vi);
+        const backToFrame = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, mainOutFbo); ctx.setVp(0, 0); ctx.syncViewport(wPx, hPx); };
+        if (sheetP && Rnow && (warm ? !sheetP.drawn : turned)) {
+          const th = warm ? 0 : sheetTurn(Rnow, Rwas, sheetTurnOut);
+          const kx = wPx / W, ky = hPx / H, rCss = Ge.Rpx || Rpx, had = sheetP.fbo;
+          // (the sheet's own count, beside the one pass's for this frame, which is the plan's by device and level. In
+          //  one pass the moments share the whole exposure. In two a step of the picture is sN strides of sN1 moments,
+          //  and the exposure the strides that carry light and one more: riemann-sheet.js, sheetSpanWeights)
+          const { cTaps: sTaps, cNoJit: sNoJit, n1: sN1, n: sN, nodes: sNodes, few: sFew, soft: sSoft } = sheetShutterTaps(cReachPx, chartTravelPx, nTaps, cTaps, sheetShutterTapsOut);
+          const two = sNodes > 0, axis = sheetTurnOut.axis;
+          const stepAngle = two ? (th * fbOpenE) / (sN * sN1) : (th * openAll) / sTaps;
+          const whole = two ? stepAngle * sN1 * (sNodes + 1) : th * openAll;
+          const sheet = whole <= SHEET_MAX_TURN && rCss * kx >= SHEET_MIN_RADIUS_PX ? ensureRiemannSheetFbo(ctx, sheetP, wPx, hPx, warm) : null;
+          // (how far from its pixel a moment of this exposure can stand, towards each side: a drag reaches to one; and
+          //  how far from its middle a moment of a short exposure stands, either way)
+          const reach = sheetReach(axis, whole, rCss * kx, rCss * ky, sheetReachOut);
+          const grow = two ? Math.max(...sheetReach(axis, (sN1 - 1) * stepAngle, rCss * kx, rCss * ky, sheetGrowOut)) + 1 : 0;
+          const L = sheet ? sheetLayout(wPx, hPx, Ge.cx * kx, (H - Ge.cy) * ky, rCss * kx, rCss * ky, reach, grow, sheet.w, sheet.h, sheetLayoutOut) : null;
+          // (making a target leaves the frame's own unbound: it is bound again here, and below once the sheets are painted)
+          if (!L && sheetP.fbo !== had) backToFrame();
+          if (L) {
+            const rMin = rCss * Math.min(kx, ky), zMin = sheetZMin(rMin);
+            // (what every one of the four is told of the sheet and of the turn)
+            const bindSheet = (P, taps, noJit) => {
+              const u = bindShut(P, taps, openAll, cSoft, noJit);
+              if (u.uSheet != null) gl.uniform1i(u.uSheet, sheet.attach(2));
+              if (u.uSheetMap != null) gl.uniform4f(u.uSheetMap, L.cu, L.cv, L.ku, L.kv);
+              if (u.uSheetBox != null) gl.uniform4f(u.uSheetBox, L.ulo, L.vlo, L.uhi, L.vhi);
+              if (u.uSheetZMin != null) gl.uniform1f(u.uSheetZMin, zMin);
+              if (u.uSheetLinear != null) gl.uniform1f(u.uSheetLinear, sheet.srgb ? 1.0 : 0.0);
+              if (u.uSheetAxis != null) gl.uniform3f(u.uSheetAxis, axis[0], axis[1], axis[2]);
+              if (u.uSheetStepAngle != null) gl.uniform1f(u.uSheetStepAngle, stepAngle);
+              if (u.uSheetStep != null) gl.uniformMatrix3fv(u.uSheetStep, false, turnAbout(axis, stepAngle, sheetStepMat));
+              if (u.uSheetOff != null) gl.uniform2f(u.uSheetOff, L.ox, L.oy);
+              if (u.uSpanN != null) gl.uniform1i(u.uSpanN, Math.max(1, sN1));
+              return u;
+            };
+            const drawBox = (x, y, w, h) => {
+              gl.enable(gl.SCISSOR_TEST);
+              try { gl.scissor(x, y, w, h); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+              finally { gl.disable(gl.SCISSOR_TEST); }
+            };
+            // the sharp picture
+            gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.fbo);
+            ctx.syncViewport(sheet.w, sheet.h);
+            bindSheet(sheetP.bake, 1, true);
+            if (warm) drawClipped(); else drawBox(L.x0, L.y0, L.w, L.h);
+            // the short exposures of a frame laid in two passes
+            if (warm || two) {
+              gl.bindFramebuffer(gl.FRAMEBUFFER, sheetP.fbo2.fbo);
+              const su = bindSheet(sheetP.span, 1, true);
+              if (su.uSheetRim != null) gl.uniform1f(su.uSheetRim, sheetSpanRim(rMin));
+              if (warm) drawClipped(); else drawBox(L.ax0, L.ay0, L.aw, L.ah);
+            }
+            if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', two ? 2 : 1);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, mainOutFbo);
+            ctx.syncViewport(wPx, hPx);
+            // the frame
+            if (warm || two) {
+              const mu = bindSheet(sheetP.sum, Math.max(1, sNodes), sNoJit);
+              if (mu.uSpan != null) gl.uniform1i(mu.uSpan, sheetP.fbo2.attach(3));
+              if (mu.uSpanBox != null) gl.uniform4f(mu.uSpanBox, L.aulo, L.avlo, L.auhi, L.avhi);
+              if (mu.uSpanSteps != null) gl.uniform2f(mu.uSpanSteps, Math.max(1, sN), sSoft * Math.max(1, sN));
+              if (mu.uSpanFew != null) gl.uniform1i(mu.uSpanFew, warm ? 2 : sFew);
+              if (mu.uSpanStride != null) gl.uniformMatrix3fv(mu.uSpanStride, false, turnAbout(axis, Math.max(1, sN1) * stepAngle, sheetStrideMat));
+              if (warm) drawClipped(); else gl.drawArrays(gl.TRIANGLES, 0, 3);
+            }
+            if (warm || !two) {
+              bindSheet(sheetP.read, sTaps, sNoJit);
+              if (warm) drawClipped(); else gl.drawArrays(gl.TRIANGLES, 0, 3);
+            }
+            if (!warm) {
+              // (what the meter is told: the moments of one step, and the exposure's length in steps, which is the
+              //  rule's in two passes too: the soft end's last stride takes the part of a stride that is left of it.
+              //  `reads` is what a pixel of the frame costs, `sheet` the texels painted)
+              ctx.lastFlowTaps = two
+                ? { n1: sN1, n2: sNodes, total: sTaps, effective: sN * sN1, passes: 2, jitter: !sNoJit, tentTravel: chartTravelPx, steps: 1 + sSoft, sheet: L.w * L.h, reads: 2 * sN1 - 1 + sNodes }
+                : { n1: sTaps, n2: 0, total: sTaps, effective: Math.floor(sTaps / (1 + cSoft) + 1e-9), passes: 1, jitter: !sNoJit, tentTravel: chartTravelPx, steps: 1 + cSoft, sheet: L.w * L.h, reads: sTaps };
+              sheetDrew = true;
+            }
+            sheetP.drawn = true;
+          }
         }
-        shutChartP.drawn = true;
+        // (the one pass: every frame the sheet did not draw, and its own first draw at rest, once)
+        if (!sheetDrew && !(warm && shutChartP.drawn)) {
+          bindShut(shutChartP, cTaps, openAll, cSoft, cNoJit);
+          if (warm) drawClipped();
+          else {
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            ctx.lastFlowTaps = { n1: cTaps, n2: 0, total: cTaps, effective: Math.floor(cTaps / (1 + cSoft) + 1e-9), passes: 1, jitter: !cNoJit, tentTravel: chartTravelPx, steps: 1 + cSoft };
+          }
+          shutChartP.drawn = true;
+        }
+        // (a warm frame has warmed what it could: a picture no sheet can be made for leaves the one pass its frames)
+        if (warm && sheetP) sheetP.drawn = true;
+      }
+      // (a picture that changed its size at rest has its sheets made again at rest, and not under the next hand)
+      if (sheetP && sheetP.drawn && !warm && !expose && !shut && !zooming && !activeMovingTouch) {
+        const had = sheetP.fbo;
+        ensureRiemannSheetFbo(ctx, sheetP, wPx, hPx, true);
+        if (sheetP.fbo !== had) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, mainOutFbo); ctx.setVp(0, 0); ctx.syncViewport(wPx, hPx);
+          // (the first sheets this picture could have: the next frame at rest warms the four in them)
+          if (!had) sheetP.drawn = false;
+        }
       }
       if (!expose) {
         ctx.lastFlowTaps = shut ? { n1: nTaps, n2: 0, total: nTaps, effective: nTaps, passes: 1, jitter: true, ...(chartTravelPx > 0 ? { tentTravel: chartTravelPx } : null) } : null;
