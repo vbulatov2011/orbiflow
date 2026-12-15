@@ -307,7 +307,14 @@ test('a played cell is judged: the class the page and its fluid took against the
     const lower = { ...ok, ...(floor < most ? { floor: floor + 1 } : floor > 0 ? { floor: floor - 1 } : { floor: floor + 1, most: most + 1 }) };
     assert.deepEqual(judgeCell({ cell, env: e, view: higher, up: up(e), played: frames({}) }).problems, takes(higher), `${klass}: its highest level one more`);
     assert.deepEqual(judgeCell({ cell, env: e, view: lower, up: up(e), played: frames({}) }).problems, takes(lower), `${klass}: another lowest level`);
+    // and the highest one less, where the class has two levels (the lane's review, S2: a check of the highest level
+    // upward alone, `most > levels[1]`, passed every case above; s13 the other way, a tablet held to level 0)
+    if (floor < most) {
+      const fewer = { ...ok, most: most - 1 };
+      assert.deepEqual(judgeCell({ cell, env: e, view: fewer, up: up(e), played: frames({}) }).problems, takes(fewer), `${klass}: its highest level one less`);
+    }
   }
+  assert.deepEqual(Object.keys(CLASSES).filter((k) => CLASSES[k].levels[0] < CLASSES[k].levels[1]), ['tablet', 'phone', 'phone-mid'], 'the classes of two levels, whose highest is held both ways');
   assert.deepEqual(judgeCell({ cell, env: env('tablet'), view: { gpuClass: 'tablet_high', floor: 0, most: 2, print: 'jets', chart: 'uhp', said: [] }, up: up(env('tablet')), played: frames({}) }).problems,
     ['the page\'s governor takes levels 0 to 2, not 0 to 1 (--class tablet)'], 's13: the tablet\'s highest level 1 made 2');
   const e = env('desktop'), view = { gpuClass: 'desktop_high', floor: 0, most: 0, print: 'jets', chart: 'uhp', said: ['Play did not start here'] };
