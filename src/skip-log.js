@@ -558,7 +558,7 @@ export function createSkipLogger(deps = {}) {
     const hasRealTrace = episodeTrace.some((step) => !entryTraceSteps.has(step));
     const hasRealPendingData = deltaSk > 0 || deltaPo > 0 || hasLateStart(st) || recentActions.length > 0 || hasRealTrace
       || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0
-      || fid?.cutBands?.checked > 0 || episodeExtraAnomalies.length > 0 || hasUiEventInEpisode || episodeJsErrors > 0 || episodeLongTasks > 0;
+      || hasPendingVisualEvidence(fid) || hasUiEventInEpisode || episodeJsErrors > 0 || episodeLongTasks > 0;
     const canDropStrayFrames = allowDropSubThresholdFrames && deltaF > 0 && deltaF < 10;
     if (!hasRealPendingData && (deltaF === 0 || canDropStrayFrames) && !hasDrawGap(deltaF) && !pendingPresentationIssue() && !hasCounterCompletion()) {
       if (canDropStrayFrames) {
@@ -570,6 +570,8 @@ export function createSkipLogger(deps = {}) {
       episodeStartMs = tNow;
       episodeStartPerfMs = perfNow();
       loadContext.reset(episodeStartPerfMs);
+      // Quiet frames before this new start cannot supply the next image.
+      deps.resetImageWindow?.();
       deps.resetSkipMeterWindow?.();
       deps.panDrift?.reset();
       deps.jetMotion?.reset();
@@ -632,7 +634,7 @@ export function createSkipLogger(deps = {}) {
   // can change while its length stays constant, even with zero new draws.
   function hasPendingVisualEvidence(fid, reset = false) {
     // The delayed mesh check can arrive after the last draw and input.
-    if (fid?.cutBands?.checked > 0) return true;
+    if (fid?.cutBands?.checked > 0 || fid?.surfaceAliasRisks > 0) return true;
     if (episodeExtraAnomalies.length) return true;
     // Preserve the raw probe even when the detector has not yet seen
     // enough consecutive blanks to classify a blank screen.

@@ -2574,6 +2574,11 @@ test('ghostWindowMax preserves earlier ghostFrames on >1024-frame episodes and i
   now += 16;
   t.pollReadback(now);
   const sp = t.get().spatial;
+  assert.equal(t.get({ episode: true }).imageSamples, 1);
+  assert.equal(t.get({ episode: true }).imageSource, 'gpu');
+  t.resetReportWindow();
+  assert.equal(t.get({ episode: true }).imageSamples, 0);
+  assert.equal(t.hasValidSpatial(), true);
   assert.ok(sp.rimLuma > 0);
   assert.ok(sp.coreLuma > 0);
   assert.ok(sp.rimEdge > 0);

@@ -475,12 +475,21 @@ function compactAnomaly(a) {
     for (const key of ['ghostMax', 'stepPx', 'blurSteps', 'blurTaps', 'blurPasses', 'tentTravel', 'prevTravel', 'leakScore']) {
       if (Number.isFinite(a[key])) item[key] = a[key];
     }
+  } else if (a.kind === 'edge-color-band') {
+    // Match the collector's bounds even when re-saving a previous visit.
+    if (['top', 'bottom', 'left', 'right'].includes(a.edge)) item.edge = a.edge;
+    for (const key of ['flipCssPx', 'excessCssPx', 'travelCssPx']) {
+      if (Number.isFinite(a[key]) && a[key] >= 0 && a[key] <= 1000000) item[key] = round3(a[key]);
+    }
+    if (item.excessCssPx > item.flipCssPx) delete item.excessCssPx;
+    if (Number.isFinite(a.flipShare) && a.flipShare >= 0 && a.flipShare <= 1) item.flipShare = round3(a.flipShare);
   }
   return item;
 }
 
 export function compactReportForStorage(entry) {
   if (!entry || typeof entry !== 'object') return entry;
+  const d = entry.diagnostics ?? entry;
   return {
     ...(entry.episodeId ? { episodeId: entry.episodeId } : {}),
     ...(entry.producer ? { producer: entry.producer } : {}),
@@ -502,9 +511,20 @@ export function compactReportForStorage(entry) {
     ...(entry.buildTs ? { buildTs: entry.buildTs } : {}),
     ...(entry.buildMark ? { buildMark: entry.buildMark } : {}),
     ...(entry.diagnostics?.topbarGrade ? { topbarGrade: entry.diagnostics.topbarGrade } : {}),
+    ...(Number.isSafeInteger(entry.imageSamples) && {
+      imageSamples: entry.imageSamples, imageSource: entry.imageSource,
+      ...(entry.imageSamples > 0 && { imgSharpness: entry.imgSharpness, centerBlurRatio: entry.centerBlurRatio,
+        lumaMean: entry.lumaMean, lumaStd: entry.lumaStd, blackFrac: entry.blackFrac }),
+    }),
+    ...(d.cutBands && { cutBands: d.cutBands }),
+    ...(d.surfaceAliasQueued > 0 && {
+      surfaceAliasQueued: d.surfaceAliasQueued,
+      surfaceAliasChecks: d.surfaceAliasChecks,
+      surfaceAliasRisks: d.surfaceAliasRisks,
+    }),
     ...(entry.gpuMetrics ? { gpuMetrics: entry.gpuMetrics } : {}),
     ...(entry.diagnostics?.skipBreakdown ? { skipBreakdown: entry.diagnostics.skipBreakdown } : {}),
-    ...(Array.isArray(entry.anomalies) && entry.anomalies.length ? { anomalies: entry.anomalies.slice(0, 8).map(compactAnomaly) } : {}),
+    ...(Array.isArray(entry.anomalies) && entry.anomalies.length ? { anomalies: sampleKinds(entry.anomalies, 8).map(compactAnomaly) } : {}),
     ...(Number.isSafeInteger(entry.ghostMovingFrames) ? {
       ghostFrames: entry.ghostFrames, ghostSamples: entry.ghostSamples,
       ghostMovingFrames: entry.ghostMovingFrames, ghostShutterFrames: entry.ghostShutterFrames,
@@ -997,6 +1017,10 @@ export function formatFidelityAndDiagnostics({
     mprtBlurPx: useGhost ? round2(useGhost.mprtBlurPx ?? 0) : 0,
     scrollVelPx: useGhost ? round1(useGhost.scrollVelPx ?? 0) : 0,
     shutterCoveredPct: useGhost && Number.isFinite(useGhost.shutterCoveredPct) ? useGhost.shutterCoveredPct : null,
+    ...(Number.isSafeInteger(fid?.imageSamples) && fid.imageSamples >= 0 && {
+      imageSamples: fid.imageSamples,
+      ...(fid.imageSamples > 0 && { imageSource: fid.imageSource }),
+    }),
     imgSharpness: spVal('imgSharpness'), centerSharpness: spVal('centerSharpness'), edgeSharpness: spVal('edgeSharpness'),
     centerBlurRatio: spVal('centerBlurRatio', 1), lumaMean: spVal('lumaMean'), lumaStd: spVal('lumaStd'),
     flatFrac: spVal('flatFrac'), whiteFrac: spVal('whiteFrac'), blackFrac: spVal('blackFrac'), seamScore: spVal('seamScore'),

@@ -96,6 +96,12 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...quiet, id: 225, metricVersion: 2, blankFrames: 1, anomalyCount: 3, anomalies: [
       { kind: 'generator-ghosting' }, { kind: 'center-pixelated' }, { kind: 'partial-blank' },
     ] },
+    // Independent of blank probes, test stale fields, a completed default
+    // snapshot and multiple reads. Rows 221 and 222 predate the count.
+    { ...quiet, id: 226, imageSamples: 0, lumaMean: 0.95, imgSharpness: 0.6, seamScore: 0.8, viewSwitchMs: 117 },
+    { ...quiet, id: 227, fidelity: { imageSamples: 1, imgSharpness: 0, centerBlurRatio: 1, lumaMean: 0, lumaStd: 0 } },
+    { ...quiet, id: 228, imageSamples: 3, lumaMean: 0.25, imgSharpness: 0.45,
+      blankFramesMode: 'window-delta', blankFrames: 0, blankProbes: 0 },
     { ...base, id: 217, skips: 0, verySlowFrames: 1, intervalWorstMs: 42, longDrawGap: true,
       anomalyCount: 1, anomalies: [{ tRelMs: 500, kind: 'draw-gap', severity: 'low',
         durationMs: 42, score: 42, thresh: 33.333, source: 'pane' }] },
@@ -146,6 +152,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       assert.ok((await row(225).textContent()).includes('1 ' + label));
     assert.match(await row(221).textContent(), /soft/);
     await open(222);
+    assert.match(await page.textContent('#inspector-body'), /Pixel sample\s*Age and coverage unknown/);
     assert.match(await page.textContent('#inspector-body'), /Luma Mean \/ Std\s*0.050 \/ 0.000/);
     assert.match(await page.textContent('#inspector-blank'), /1 blank reading in 8 probes/);
     await close();
@@ -211,6 +218,23 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       assert.doesNotMatch(await image.textContent(), /Img Sharpness/);
       assert.deepEqual(await image.locator('.sample-badge').allTextContents(), risks);
       await image.screenshot({ path: path.join(screenshotDir, 'visual-readings-' + profile.id + '.png') });
+      await close();
+      await open(226);
+      await checkFits(image);
+      assert.match(await image.textContent(), /Pixel sample\s*No reading\s*View switch\s*117ms/);
+      assert.doesNotMatch(await image.textContent(), /Sharpness|Luma Mean|Seam|Flat \/ White|Center \/ Edge/);
+      await image.screenshot({ path: path.join(screenshotDir, 'pixel-empty-' + profile.id + '.png') });
+      await close();
+      await open(227);
+      await checkFits(image);
+      assert.match(await image.textContent(), /Pixel sample\s*1 read\s*Img Sharpness\s*0\.000/);
+      assert.match(await image.textContent(), /Luma Mean \/ Std\s*0\.000 \/ 0\.000/);
+      await close();
+      await open(228);
+      await checkFits(image);
+      assert.match(await image.textContent(), /Pixel sample\s*Latest of 3 reads\s*Img Sharpness\s*0\.450/);
+      assert.match(await image.textContent(), /Luma Mean \/ Std\s*0\.250 \/ 0\.000/);
+      await image.screenshot({ path: path.join(screenshotDir, 'pixel-latest-' + profile.id + '.png') });
       await close();
       await open(211);
       const marks = page.locator('#inspector-generator-marks');

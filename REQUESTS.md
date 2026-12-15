@@ -17958,3 +17958,38 @@ tracker, without attributing a new fault to either historical visit.
 
 **Waiting for his look** — [Telemetry tracker](https://fn-telemetry.mathornament.workers.dev/),
 Issues, after a Surface turn or handle highlight on his Mac.
+
+## Tue 15 Dec 2026 · Hub #223 · Which picture did the tracker measure?
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+**Class.** The last picture helps the detector compare two frames. The logger
+could also report that picture in a later window without a new sample. See
+n-1214-224156 (his Jets note at 22:41 on Mon 14 Dec) and the telemetry for
+episode 18968 above. Its 76 blank checks are evidence from the older format.
+They cannot supply a count of fresh images or prove a particular pixel was black.
+
+- 0. Covered canvas and GPU statistics, no sample, measured zeros, discarding
+  a quiet window on wake, a pending alert, resets, seals, storage and both
+  size limits. Swept all four edges and both full and compact collector reads.
+- 1. The inspector, JSON, CSV, episode Markdown and Jets reader separate
+  missing coverage from an explicit zero. Kept existing CSV image fields together.
+- 4. Color reversals keep their edge and measurements in CSS pixels. One
+  edge no longer suppresses another. Eight local slots favor distinct readings.
+- 7. No rendering or comparison baseline changes. A second aliasing hit during
+  cooldown can seal the window with no new frame, without adding an alert.
+- 8. One count per completed sample, no new readbacks or polling. An ordinary
+  image alone does not force a post. Production cost was not benchmarked.
+- 9. Inspected the no-reading and latest-sample panels at Pixel 9 width in
+  Chromium. The same checks ran at laptop width.
+- 10. Checked a two-read image with zero blank probes and a later window
+  with no image. The new host check validates the outgoing count and source
+  without sending a test episode. The two affected browser sections passed
+  28 checks. Focused tests ran on the mini. No second full gate.
+- 11. Physical Pixels, iPads, Safari and the M5 were not used for evaluation.
+  The latest sample can still miss a brief fault between samples. The daily
+  reader changes the code covered by nightly device approval. No approval
+  was changed or device job run.
+
+**Waiting for his look** — [Jets](https://yaroslavvb.github.io/orbiflow/#k=336&print=jets)
+on the reporting Mac and [the inspector](https://fn-telemetry.mathornament.workers.dev/).

@@ -105,6 +105,14 @@ function trimEpisode(json, limit, reason) {
         Object.assign(obj, fields);
         space -= bytes;
       };
+      if (Number.isSafeInteger(raw.imageSamples)) {
+        // The count must never survive without its last measured values.
+        const image = { imageSamples: raw.imageSamples };
+        if (raw.imageSamples > 0) for (const k of ['imageSource', 'imgSharpness', 'centerSharpness',
+          'edgeSharpness', 'centerBlurRatio', 'lumaMean', 'lumaStd', 'flatFrac', 'whiteFrac', 'blackFrac',
+          'seamScore']) image[k] = raw[k];
+        restore(out, image);
+      }
       for (const [k, v] of Object.entries(readings)) restore(out.diagnostics, { [k]: v });
       if (raw.device && typeof raw.device === 'object') restore(out, { device: scalars(raw.device) });
       restore(out, { actions: raw.actions });

@@ -1,6 +1,7 @@
 // telemetry-hosts.mjs — what tools/telemetry-hosts.mjs judges, apart from the browser: the page's two live
 // addresses, the episodes in a posted body, and the verdict on what one address posted.
 
+import { reportedImage } from '../../collector/src/stats-ingest.js';
 import { sanitizeLoadContext } from '../../collector/src/load-context.js';
 import { sanitizePanDrift } from '../../collector/src/stats-ingest.js';
 import { skipMeterReading } from '../jerk-daily/lib/skip-meter.mjs';
@@ -54,7 +55,7 @@ export function episodesOfBody(text) {
  *            asks for news (src/build-watch.js)
  * Returns the lines to print, each { ok, what }.
  */
-export function verdict(target, seen, { build = '', requireLoad = false, requirePan = false, requireCounter = false } = {}) {
+export function verdict(target, seen, { build = '', requireLoad = false, requirePan = false, requireCounter = false, requireImage = false } = {}) {
   const lines = [];
   const say = (ok, what) => lines.push({ ok: !!ok, what });
   const st = seen.state;
@@ -72,6 +73,12 @@ export function verdict(target, seen, { build = '', requireLoad = false, require
     eps.length ? `it posted ${eps.length} episode${eps.length === 1 ? '' : 's'}${seen.asked ? ', but only when asked' : ' unasked'}: ${eps.map((e) => `${e.reason || '?'} (${e.primaryAction || '?'})`).join(', ')}`
       : 'it posted nothing');
   if (eps.length) {
+    if (requireImage) {
+      const images = eps.map(e => reportedImage(e));
+      say(images.every(({ imageSamples, imageSource }) => imageSamples === 0 || (imageSamples > 0 && imageSource)),
+        'completed image reads (' + images.map(x => x.imageSamples == null ? 'missing' :
+          x.imageSamples + (x.imageSource ? ' ' + x.imageSource : '')).join(', ') + ')');
+    }
     if (requireCounter) {
       const meters = eps.map(e => skipMeterReading(e.diagnostics?.skipMeter));
       say(meters.every((m, i) => m && m.account === eps[i].totalSkips && (m.mode !== 'on' || m.canvas != null)),

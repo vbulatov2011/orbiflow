@@ -7,6 +7,7 @@ import { readPlayBoundary } from '../../tools/jerk-daily/lib/play-boundary.mjs';
 import { readCutBands, describeCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
+  IMAGE_FIELDS, imageCoverage,
   DEFAULT_LIMIT,
   MAX_LIMIT,
   WINDOW_MS,
@@ -268,7 +269,7 @@ export const COMPACT_EPISODE_SELECT = `
     ELSE NULL END AS pop_causes_json,
   CASE WHEN json_valid(fidelity_json) THEN
     json_extract(fidelity_json, '$.ghostFrames', '$.ghostSamples', '$.ghostLostDetail', '$.generatorMarks',
-      '$.ghostMovingFrames', '$.ghostShutterFrames')
+      '$.ghostMovingFrames', '$.ghostShutterFrames', '$.imageSamples', '$.imageSource', '$.blankProbes')
     ELSE NULL END AS ghost_window_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json)
        THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
@@ -548,8 +549,15 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   // The older nested ghost object contains a cumulative count.
   const ghostWindow = compact ? safeJsonParse(row.ghost_window_json, null)
     : [parsedFidelity.ghostFrames, parsedFidelity.ghostSamples, parsedFidelity.ghostLostDetail, parsedFidelity.generatorMarks,
-      parsedFidelity.ghostMovingFrames, parsedFidelity.ghostShutterFrames];
+      parsedFidelity.ghostMovingFrames, parsedFidelity.ghostShutterFrames,
+      parsedFidelity.imageSamples, parsedFidelity.imageSource, parsedFidelity.blankProbes];
   if (Array.isArray(ghostWindow)) {
+    Object.assign(base, imageCoverage(ghostWindow[6], ghostWindow[7]));
+    if (Number.isSafeInteger(ghostWindow[8]) && ghostWindow[8] >= 0) base.blankProbes = ghostWindow[8];
+    if (base.imageSamples === 0) {
+      // SQL keeps its numeric defaults for old aggregate queries.
+      for (const k of IMAGE_FIELDS) base[k] = parsedFidelity[k] = null;
+    }
     if (Number.isSafeInteger(ghostWindow[0]) && ghostWindow[0] >= 0) base.ghostFrames = ghostWindow[0];
     if (Number.isSafeInteger(ghostWindow[1]) && ghostWindow[1] >= 0) base.ghostSamples = ghostWindow[1];
     if (ghostWindow[2] === true) base.ghostLostDetail = true;
@@ -1022,7 +1030,11 @@ export function formatEpisodeMarkdown(ep) {
     `- **Scroll Ghosting (Watson):** score=${ep.ghostMax ?? 0} (\`${ep.ghostGrade || 'none'}\`), step=${ep.ghostStepPx ?? 0}px, copies=${ep.ghostCopies ?? 1}x, MPRT=${ep.mprtBlurPx ?? 0}px, vel=${ep.scrollVelPx ?? 0}px/s, shutter=${shutterSummary(ep)}`,
     ...(ep.anomalies || []).filter(a => [a.blurSteps, a.blurTaps, a.blurPasses, a.tentTravel].some(Number.isFinite))
       .map(a => `  - +${a.tRelMs}ms ${detectorTag(a.kind)} · ${observationDetails(a)}`),
-    `- **Empirical Quality / Anomalies:** imgSharp=${ep.imgSharpness ?? 0}, centerBlurRatio=${ep.centerBlurRatio ?? 1} (c=${ep.centerSharpness ?? 0}/e=${ep.edgeSharpness ?? 0}), luma=${ep.lumaMean ?? 0}±${ep.lumaStd ?? 0}, white=${ep.whiteFrac ?? 0}, black=${ep.blackFrac ?? 0}, seam=${ep.seamScore ?? 0}, blanks=${ep.blankFrames || 0}, viewSwitch=${ep.viewSwitchMs || 0}ms, **anomalies=${ep.anomalyCount || 0}**${ep.anomalies?.length ? ' [' + ep.anomalies.map((a) => `+${a.tRelMs}ms ${a.kind}`).join(', ') + ']' : ''}`,
+    `- **Empirical Quality / Anomalies:** ` +
+      (ep.imageSamples === 0 ? 'no image sample' :
+        (ep.imageSamples == null ? 'sample age unknown' : `${ep.imageSamples} image sample(s), last via ${ep.imageSource ?? 'unknown'}`) +
+        `, imgSharp=${ep.imgSharpness ?? 0}, centerBlurRatio=${ep.centerBlurRatio ?? 1} (c=${ep.centerSharpness ?? 0}/e=${ep.edgeSharpness ?? 0}), luma=${ep.lumaMean ?? 0}±${ep.lumaStd ?? 0}, white=${ep.whiteFrac ?? 0}, black=${ep.blackFrac ?? 0}, seam=${ep.seamScore ?? 0}`) +
+      `, blanks=${ep.blankFrames || 0}, viewSwitch=${ep.viewSwitchMs || 0}ms, **anomalies=${ep.anomalyCount || 0}**${ep.anomalies?.length ? ' [' + ep.anomalies.map((a) => `+${a.tRelMs}ms ${a.kind}`).join(', ') + ']' : ''}`,
     ...(ep.anomalies || []).filter(a => a?.kind === 'edge-color-band' && observationDetails(a))
       .map(a => `  - +${a.tRelMs}ms edge-color-band · ${observationDetails(a)}`),
     `- **Tier / Quality Changes:** ${ep.tierChanges || 0}${ep.tierEvents?.length ? ' — ' + ep.tierEvents.map((t) => `+${t.tRelMs}ms ${t.kind} T${t.fromTier ?? '?'}->T${t.toTier ?? '?'}${t.detail ? ` (${t.detail})` : ''}${t.reason ? ` [${t.reason}]` : ''}`).join('; ') : ''}`,

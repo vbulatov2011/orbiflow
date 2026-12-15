@@ -119,6 +119,23 @@ test('each way of not reporting is named', () => {
   assert.deepEqual(fails(verdict(t, { state: null, episodes: [], asked: false }, {})), [`the page never came up at ${t.url}`]);
 });
 
+test('both hosts can report no spatial read without substituting a stale image', () => {
+  for (const t of HOSTS) {
+    const sample = good(t);
+    const check = () => fails(verdict(t, sample, { requireImage: true }));
+    assert.match(check().join(' '), /missing/);
+    for (const e of sample.episodes) e.imageSamples = 0;
+    assert.deepEqual(check(), []);
+    const first = sample.episodes[0];
+    Object.assign(first, { imageSamples: 1, imageSource: 'gpu', imgSharpness: 0, centerSharpness: 0,
+      edgeSharpness: 0, centerBlurRatio: 1, lumaMean: 0, lumaStd: 0, flatFrac: 1,
+      whiteFrac: 0, blackFrac: 1, seamScore: 0 });
+    assert.deepEqual(check(), []);
+    delete first.seamScore;
+    assert.match(check().join(' '), /missing/);
+  }
+});
+
 test('both hosts report the skip total since reset and allow a pending or hidden bar', () => {
   for (const t of HOSTS) {
     const sample = good(t);

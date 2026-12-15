@@ -4658,9 +4658,14 @@
       const wFrac = num(ep.whiteFrac ?? ep.fidelity?.whiteFrac);
       const bFrac = num(ep.blackFrac ?? ep.fidelity?.blackFrac);
       const seamSc = num(ep.seamScore ?? ep.fidelity?.seamScore);
-      // Older loggers sent the same defaults both before the first pixel
-      // read and for an uninformative snapshot. Never imply measured zeros.
-      const hasImage = [imgSharp, cSharp, eSharp, lMean, lStd, fFrac, wFrac, bFrac, seamSc].some(v => v !== 0) || cBlurRatio !== 1;
+      // Blank probes may be skipped independently. A completed image read
+      // can contain only defaults, and an older sample can survive a reset.
+      const reads = ep.imageSamples ?? ep.fidelity?.imageSamples;
+      const counted = Number.isSafeInteger(reads) && reads >= 0;
+      const hasImage = counted ? reads > 0 :
+        [imgSharp, cSharp, eSharp, lMean, lStd, fFrac, wFrac, bFrac, seamSc].some(v => v !== 0) || cBlurRatio !== 1;
+      const pixelSample = !counted ? (hasImage ? 'Age and coverage unknown' : 'Coverage unknown')
+        : reads === 0 ? 'No reading' : reads === 1 ? '1 read' : `Latest of ${fmtNum(reads)} reads`;
       const blank = blankReading(ep);
       const vSwitchMs = num(ep.viewSwitchMs ?? ep.fidelity?.viewSwitchMs);
       const anomChipsHtml = epAnomalies.length
@@ -4869,13 +4874,13 @@
         <div class="drawer-section">
           <h4>Image quality &amp; detector events</h4>
           <div class="metric-grid">
+            <div class="metric-mini"><div class="m-k">Pixel sample</div><div class="m-v" style="font-size:13px;">${pixelSample}</div></div>
             ${hasImage ? `<div class="metric-mini"><div class="m-k">Img Sharpness</div><div class="m-v num">${imgSharp.toFixed(3)}</div></div>
             <div class="metric-mini"><div class="m-k">Center / Edge / Ratio</div><div class="m-v num" style="font-size:13px;">${cSharp.toFixed(3)} / ${eSharp.toFixed(3)} / <span class="${cBlurRatio > 0 && cBlurRatio < 0.55 ? 'sev-crit' : ''}">${cBlurRatio.toFixed(2)}</span></div></div>
             <div class="metric-mini"><div class="m-k">Luma Mean / Std</div><div class="m-v num">${lMean.toFixed(3)} / ${lStd.toFixed(3)}</div></div>
             <div class="metric-mini"><div class="m-k">Flat / White / Black</div><div class="m-v num" style="font-size:13px;">${(fFrac * 100).toFixed(0)}% / ${(wFrac * 100).toFixed(0)}% / ${(bFrac * 100).toFixed(0)}%</div></div>
             <div class="metric-mini"><div class="m-k">Seam / Switch</div><div class="m-v num" style="font-size:13px;">${seamSc.toFixed(3)} / ${vSwitchMs.toFixed(0)}ms</div></div>`
-              : `<div class="metric-mini"><div class="m-k">Pixel sample</div><div class="m-v" style="font-size:13px;">Coverage unknown</div></div>
-                ${vSwitchMs > 0 ? `<div class="metric-mini"><div class="m-k">View switch</div><div class="m-v num">${vSwitchMs.toFixed(0)}ms</div></div>` : ''}`}
+              : vSwitchMs > 0 ? `<div class="metric-mini"><div class="m-k">View switch</div><div class="m-v num">${vSwitchMs.toFixed(0)}ms</div></div>` : ''}
             <div class="metric-mini" id="inspector-blank"><div class="m-k">Blank probes</div><div class="m-v ${blank?.count ? 'sev-warn' : ''}" style="font-size:13px;">${esc(blank?.text ?? 'Coverage unknown')}</div></div>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;">${sampleBadges(ep, false)} ${anomChipsHtml}</div>

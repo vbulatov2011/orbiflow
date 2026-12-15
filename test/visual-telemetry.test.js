@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFidelityTracker } from '../src/fidelity.js';
+import { compactReportForStorage } from '../src/skip-log-format.js';
 import { createSkipLogger } from '../src/skip-log.js';
 import { createSkipMeterAudit } from '../src/skip-meter-audit.js';
 import { createSyncMonitor } from '../src/vsync.js';
@@ -21,6 +22,7 @@ function visit(view = {}, extra = {}) {
     batchDelayMs: 0, idleFlushDelayMs: 0, flushDelayMs: 1000,
     getFidelity: () => tracker.get({ episode: true }), getSync: () => sync.stats(),
     resetFidelityWindow: () => tracker.resetReportWindow(),
+    resetImageWindow: tracker.resetImageWindow,
     getView: () => ({ sig: '2*32', kind: 'H', print: 'jets', chart, zoom: 1, tier: 0, url: '#k=2*32', ...view }),
     getAddressHash: () => view.url || '',
     send: (_endpoint, body) => sent.push(JSON.parse(body)),
@@ -683,4 +685,79 @@ test('motion, cut and label evidence survive both forms of collector read in one
     assert.deepEqual([spin.kind, spin.aliasTeeth, spin.aliasPeriodPx, spin.aliasContrast], ['surface-alias-risk', 6, 23.97, 13]);
   }
   v.logger.close();
+});
+
+test('image reads belong to one view and episode even when blank checking is disabled', () => {
+  const { tracker, logger, tick } = visit();
+  const bytes = new Uint8Array(32 * 32 * 4);
+  for (let i = 0; i < bytes.length; i += 4) bytes.fill((i >> 2) % 2 ? 115 : 228, i, i + 4);
+  const sample = () => tracker.sampleCanvasPixels(bytes, 32, 32, { t: tick(), skipBlank: true });
+  try {
+    assert.equal(tracker.sampleCanvasPixels(null, 0, 0), null);
+    assert.equal(tracker.get({ episode: true }).imageSamples, 0);
+    sample();
+    assert.equal(logger.flush('burst'), null, 'a quiet reading by itself does not force a report');
+    sample();
+    const record = logger.flush('marker');
+    assert.equal(record.imageSamples, 2);
+    assert.equal(record.imageSource, 'canvas');
+    assert.equal(record.blankProbes, 0);
+    assert.ok(record.lumaMean > 0);
+    const ep = throughCollector(record);
+    for (const item of [ep, ep.fidelity, compactReportForStorage(record)]) {
+      assert.equal(item.imageSamples, 2);
+      assert.equal(item.imageSource, 'canvas');
+      assert.equal(item.lumaMean, record.lumaMean);
+    }
+    assert.ok(tracker.get().spatial.valid, 'keep the detector baseline');
+    for (const reset of ['resetReportWindow', 'reset', 'resetMetrics']) {
+      sample();
+      tracker[reset]();
+      const empty = logger.flush('marker');
+      assert.equal(empty.imageSamples, 0, reset);
+      assert.equal(empty.imageSource, undefined);
+      assert.equal(empty.lumaMean, 0);
+      assert.equal(throughCollector(empty).lumaMean, null);
+      assert.equal(throughCollector(empty).fidelity.imageSamples, 0);
+    }
+  } finally { logger.close(); }
+});
+
+test('a completed surface warning in cooldown survives with zero frames and no alert', () => {
+  for (const reason of ['pagehide', 'manual', 'hidden']) {
+    const { tracker, tick, logger } = visit({ mode: 'surface', surfaceView: 'figure' });
+    const hit = () => tracker.observeSurfaceAlias({
+      probeAlias(_t, done) { done({ aliasTeeth: 6, aliasPeriodPx: 13, aliasContrast: 8 }); return true; },
+    }, tick(250), false, () => true);
+    try {
+      hit();
+      assert.equal(logger.flush('manual').anomalyCount, 1);
+      hit();
+      const second = logger.flush(reason);
+      assert.ok(second, reason);
+      const ep = throughCollector(second);
+      assert.equal(ep.frames, 0);
+      assert.equal(ep.anomalyCount, 0);
+      assert.equal(ep.diagnostics.surfaceAliasRisks, 1);
+      const saved = compactReportForStorage(compactReportForStorage(second));
+      assert.equal(saved.surfaceAliasRisks, 1);
+      assert.equal(saved.surfaceAliasChecks, 1);
+      assert.equal(logger.flush('manual'), null);
+    } finally { logger.close(); }
+  }
+});
+
+test('an idle restart retires a quiet image but keeps pending visual evidence', () => {
+  for (const alert of [false, true]) {
+    const { tracker, logger, tick } = visit();
+    try {
+      tracker.sampleCanvasPixels(new Uint8Array(32 * 32 * 4), 32, 32, { t: tick(), skipBlank: true });
+      if (alert) tracker.recordAnomaly('edge-color-band', { edge: 'top', t: tick() });
+      tick(65000);
+      logger.recordEvent('idle-wake');
+      const record = logger.flush('marker');
+      assert.equal(record.imageSamples, alert ? 1 : 0);
+      assert.equal(record.anomalyCount, alert ? 1 : 0);
+    } finally { logger.close(); }
+  }
 });

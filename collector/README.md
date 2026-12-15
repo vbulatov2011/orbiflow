@@ -120,6 +120,26 @@ When an `edge-color-band` alert includes them, the inspector shows the edge,
 the span that reversed color, the excess over the interior, the fraction of
 foreground affected and the distance traveled. Distances are in CSS pixels.
 
+### Was the picture sampled?
+
+`imageSamples` counts completed spatial reads in this episode since the last
+view reset. `imageSource` identifies the latest read as a canvas grid
+(`canvas`) or GPU statistics (`gpu`). The scalar values, including brightness,
+fractions and sharpness, describe that last image. They are not averages
+over all the reads. A GPU batch can provide a single reading for many draws.
+
+| Count | How to read the image fields |
+| --- | --- |
+| Positive | A measured value can be zero. |
+| Zero | No new sample. Episode and agent JSON return nulls. The CSV leaves image values empty. |
+| Absent | Legacy or incomplete record. An available snapshot may be older than this episode. |
+
+The blank detector can skip a sample. Neither its probe count nor the number
+of pop comparisons establishes that the current picture was sampled. Run
+`node tools/telemetry-hosts.mjs --require-image` from the repository root to
+check coverage on the outgoing messages from both live hosts. The browser
+answers the POST locally.
+
 For Clocks and Scrolls, `copies` counts visible copies that changed in either
 direction. `gained` and `lost` give the split and `px` is the largest radius in
 CSS pixels. Earlier reports may lack the split. In the episode diagnostics,

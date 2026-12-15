@@ -799,6 +799,29 @@ function sanitizeGrade(val, fallback = '') {
   return fallback;
 }
 
+// A count describes completed reads supplying this snapshot, independent
+// of the optional blank detector and the red comparison channel.
+const IMAGE_LIMITS = {
+  imgSharpness: 100, centerSharpness: 100, edgeSharpness: 100, centerBlurRatio: 100,
+  lumaMean: 1, lumaStd: 1, flatFrac: 1, whiteFrac: 1, blackFrac: 1, seamScore: 10,
+};
+export const IMAGE_FIELDS = Object.keys(IMAGE_LIMITS);
+
+export function imageCoverage(imageSamples, imageSource) {
+  if (!Number.isSafeInteger(imageSamples) || imageSamples < 0 || imageSamples > 10000000) return {};
+  return { imageSamples, ...(imageSamples && ['canvas', 'gpu'].includes(imageSource) && { imageSource }) };
+}
+
+export function reportedImage(raw, fidelity = raw.fidelity ?? {}, spatial = fidelity.spatial ?? {}) {
+  const image = imageCoverage(raw.imageSamples ?? fidelity.imageSamples, raw.imageSource ?? fidelity.imageSource);
+  // Never synthesize a measured zero from an incomplete snapshot.
+  if (image.imageSamples > 0 && !IMAGE_FIELDS.every(key => {
+    const n = raw[key] ?? fidelity[key] ?? spatial[key];
+    return Number.isFinite(n) && n >= 0 && n <= IMAGE_LIMITS[key];
+  })) return {};
+  return image;
+}
+
 function sanitizeGhostGrade(val, ghostMax = 0) {
   const s = sanitizeStr(val || '', 16).toLowerCase();
   if (s === 'none' || s === 'mild' || s === 'moderate' || s === 'severe') return s;
@@ -1201,6 +1224,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const shutter = sanitizeGhostShutter(counts.ghostMovingFrames, counts.ghostShutterFrames, ghostWindow.ghostSamples);
   if (shutter) Object.assign(ghostWindow, shutter);
   const fidSpatialRaw = isPlainObject(fidRaw.spatial) ? fidRaw.spatial : {};
+  const image = reportedImage(raw, fidRaw, fidSpatialRaw);
   const ghostMax = round3(clampNum(
     raw.ghostMax ?? raw.ghost_max ?? fidRaw.ghostMax ?? fidGhostRaw.maxScore ?? 0,
     0, 10, 0
@@ -1317,6 +1341,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     mprtBlurPx,
     scrollVelPx,
     shutterCoveredPct,
+    ...image,
     imgSharpness,
     centerSharpness,
     edgeSharpness,

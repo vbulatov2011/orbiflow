@@ -7,7 +7,7 @@ import { cpuPressureCode } from './load-context.js';
 import { JET_MOTION_FIELDS, TC_INK_FIELDS, jetMotionSummary } from './jet-motion.js';
 import { interactionFromEpisodes, worstGrade } from './interaction.js';
 import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown } from './skip-breakdown.js';
-import { GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3, sanitizeGeneratorMarks, sanitizeGhostShutter } from './stats-ingest.js';
+import { IMAGE_FIELDS, imageCoverage, GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3, sanitizeGeneratorMarks, sanitizeGhostShutter } from './stats-ingest.js';
 import { lookupApproxLocation } from './stats-geo.js';
 import {
   GH_BASE_CUT,
@@ -1151,7 +1151,7 @@ export function episodesToCsv(episodes) {
     ...JET_MOTION_FIELDS.map(k => 'jetMotion.' + k),
     ...TC_INK_FIELDS.map(k => 'jetMotion.tcInk.' + k),
     ...GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k),
-    'ghostMovingFrames', 'ghostShutterFrames', 'producer', 'clientIp', 'clientLocation',
+    'ghostMovingFrames', 'ghostShutterFrames', 'imageSamples', 'imageSource', 'producer', 'clientIp', 'clientLocation',
   ];
   const lines = [headers.join(',')];
   for (const ep of episodes) {
@@ -1216,8 +1216,8 @@ export function episodesToCsv(episodes) {
       ep.ghostGrade || '',
       ep.ghostStepPx ?? 0,
       ep.ghostCopies ?? 1,
-      ep.imgSharpness ?? 0,
-      ep.centerBlurRatio ?? 1,
+      ep.imageSamples === 0 ? '' : ep.imgSharpness ?? 0,
+      ep.imageSamples === 0 ? '' : ep.centerBlurRatio ?? 1,
       ep.blankFrames ?? 0,
       ep.viewSwitchMs ?? 0,
       ep.anomalyCount ?? 0,
@@ -1226,6 +1226,7 @@ export function episodesToCsv(episodes) {
       ...TC_INK_FIELDS.map(k => ep.jetMotion?.tcInk?.[k] ?? ''),
       ...GENERATOR_MARK_FIELDS.map(k => (ep.generatorMarks ?? ep.fidelity?.generatorMarks)?.[k] ?? ''),
       ep.ghostMovingFrames ?? '', ep.ghostShutterFrames ?? '',
+      ep.imageSamples ?? '', ep.imageSource ?? '',
       ep.producer || '',
       ep.clientIp || '',
       ep.clientLocation || '',
@@ -1374,16 +1375,9 @@ function formatAgentEpisode(ep, baseUrl) {
       mprtBlurPx: ep.mprtBlurPx ?? 0,
       scrollVelPx: ep.scrollVelPx ?? 0,
       ...(shutter || { shutterCoveredPct: ep.shutterCoveredPct < 100 ? ep.shutterCoveredPct : null }),
-      imgSharpness: ep.imgSharpness ?? 0,
-      centerSharpness: ep.centerSharpness ?? 0,
-      edgeSharpness: ep.edgeSharpness ?? 0,
-      centerBlurRatio: ep.centerBlurRatio ?? 1,
-      lumaMean: ep.lumaMean ?? 0,
-      lumaStd: ep.lumaStd ?? 0,
-      flatFrac: ep.flatFrac ?? 0,
-      whiteFrac: ep.whiteFrac ?? 0,
-      blackFrac: ep.blackFrac ?? 0,
-      seamScore: ep.seamScore ?? 0,
+      ...imageCoverage(ep.imageSamples, ep.imageSource),
+      ...Object.fromEntries(IMAGE_FIELDS.map(key => [key,
+        ep.imageSamples === 0 ? null : ep[key] ?? (key === 'centerBlurRatio' ? 1 : 0)])),
       blankFrames: ep.blankFrames ?? 0,
       viewSwitchMs: ep.viewSwitchMs ?? 0,
       anomalyCount: ep.anomalyCount ?? 0,
@@ -1588,6 +1582,8 @@ export function buildAgentReport({
         blurSteps: 'Exposure length in steps on a flagged ghost sample. blurTaps gives effective samples per step, blurPasses the pass count and tentTravel the measured travel in CSS pixels when available. Zero steps, taps and passes indicate no exposure. Missing measurements are unknown.',
         prevTravel: 'Travel in CSS pixels available to soften the shutter from the previous draw. Zero after rest.',
         leakScore: 'Estimated ghost risk left by the exposure shape and sample spacing on this frame.',
+        imageSamples: 'Completed spatial reads in this episode since the last view reset. Zero means no sample. Older episodes have no count.',
+        imageSource: 'Source of the last completed spatial read, either a canvas grid or GPU statistics.',
         imgSharpness: 'Empirical fine-gradient to macro-edge sharpness ratio measured from rendered pixels.',
         centerBlurRatio: 'Center-to-outer fine-sharpness ratio (<0.52 indicates pixelated center relative to corners).',
         blankFrames: 'Window-scoped sampled blank probes (metricVersion >= 2 / window-delta only in totals; legacy v1 cumulative blank_frames rows are kept untouched and reported separately in legacyBlankFrameRows / legacyBlankFramesRawSum).',

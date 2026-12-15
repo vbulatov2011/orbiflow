@@ -243,3 +243,32 @@ test('empty samples cannot manufacture pops or crowd out a measured legacy event
   const filtered = await request('episodes?popKind=visual-jump');
   assert.deepEqual(filtered.episodes.map(e => e.id), [ids[1]]);
 });
+
+test('fresh, empty, unknown and incomplete spatial reads stay distinct on every episode route', async t => {
+  const request = api(t);
+  const image = { imageSamples: 2, imageSource: 'canvas', imgSharpness: 1.5, centerSharpness: 0.34,
+    edgeSharpness: 0.2, centerBlurRatio: 1.7, lumaMean: 0.4, lumaStd: 0.07, flatFrac: 0,
+    whiteFrac: 0, blackFrac: 0, seamScore: 0 };
+  const cases = [
+    image, { fidelity: { ...image, imageSource: 'gpu' } }, { ...image, imageSamples: 0 },
+    {}, { imageSamples: 5 }, { ...image, imageSamples: -1 }, { ...image, imageSamples: '1' },
+    { ...image, whiteFrac: 1.3 }, { ...image, imageSource: 'private' },
+  ];
+  const { ids } = await request('ingest', { episodes: cases.map((fields, i) => ({
+    ...episode, ...fields, ts: now - 10 - i, blankFrames: 0, blankProbes: 0, metricVersion: 2, skips: 1,
+  })) });
+  const lists = [(await request('episodes?compact=1')).episodes, (await request('episodes')).episodes,
+    (await request('export?format=json')).episodes, (await request('agent?recent=10')).recentSkippedEpisodes.map(e => e.metrics)];
+  for (const rows of lists) {
+    assert.equal(rows.length, cases.length);
+    check(rows[0], image);
+    check(rows[1], { ...image, imageSource: 'gpu' });
+    check(rows[2], { imageSamples: 0, imageSource: undefined, lumaMean: null, imgSharpness: null });
+    for (const row of rows.slice(3, 8)) check(row, { imageSamples: undefined, imageSource: undefined });
+    check(rows[8], { imageSamples: 2, imageSource: undefined });
+  }
+  assert.match(await request('episodes/' + ids[1] + '?format=md'), /2 image sample.*gpu/);
+  const empty = await request('episodes/' + ids[2] + '?format=md');
+  assert.match(empty, /no image sample/);
+  assert.doesNotMatch(empty, /luma=0\.4/);
+});

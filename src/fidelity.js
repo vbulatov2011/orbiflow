@@ -150,7 +150,13 @@ export function createFidelityTracker({
     }, dark)) aliasQueued++;
   }
 
+  // A comparison can use the preceding picture as its baseline. Only
+  // a completed spatial read in this window can supply its image metrics.
+  let imageSamples = 0, imageSource = null;
+  function resetImageWindow() { imageSamples = 0; imageSource = null; }
+
   function resetReportWindow() {
+    resetImageWindow();
     aliasWindow++;
     cutBands = null;
     reportedQueued = aliasQueued;
@@ -688,6 +694,8 @@ export function createFidelityTracker({
     }
     spatial.centerBlurRatio = st.centerBlurRatio;
     spatial.topBlurRatio = Number.isFinite(st.topBlurRatio) ? st.topBlurRatio : 1;
+    imageSamples++;
+    imageSource = opts.isPixelProbe ? 'canvas' : 'gpu';
 
     fineHist[0] = fineHist[1]; fineHist[1] = fineHist[2]; fineHist[2] = st.meanFine; fineHistCount += 1;
     if (fineHistCount >= 3 && !opts.skipZoomPop) {
@@ -1346,6 +1354,7 @@ export function createFidelityTracker({
     exposurePx = 0; motionSoft = false;
     centerBlurStreak = partialBlankStreak = uhpTopBlurStreak = prevValidLumaStd = fineHistCount = 0;
     fineHist[0] = fineHist[1] = fineHist[2] = 0;
+    resetImageWindow();
     Object.assign(spatial, makeDefaultSpatial());
     prevApp = prevApp2 = lastAppPop = null;
     resetGhostState();
@@ -1380,7 +1389,8 @@ export function createFidelityTracker({
         score: ghostScore, maxScore: ghostMax, grade: ghostGrade, stepPx: ghostStepPx, copies: ghostCopies,
         mprtBlurPx, scrollVelPx, ghostFrames, ...shutterWindow(movingFrames, shutterCoveredFrames), lastGhostAt,
       },
-      spatial: { ...spatial },
+      ...(options?.episode && { imageSamples, ...(imageSamples > 0 && { imageSource }) }),
+      spatial: options?.episode && imageSamples === 0 ? makeDefaultSpatial() : { ...spatial },
       dragCadence: { jerks: cadJerks, worstCv: +cadWorstCv.toFixed(3), worstZeroFrac: +cadWorstZeroFrac.toFixed(3) },
       lastPopAt, gpuReady: glPipe.isGpuReady(),
     };
@@ -1406,7 +1416,7 @@ export function createFidelityTracker({
       },
       noteCopyCheck(aligned) { copyChecks++; if (!aligned) unalignedChecks++; },
       noteLayoutCheck(checked) { layoutChecks++; figureChecks += checked; },
-      noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, resetReportWindow, dispose: () => glPipe.detachGL(), get,
+      noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, resetReportWindow, resetImageWindow, dispose: () => glPipe.detachGL(), get,
     };
 }
 

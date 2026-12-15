@@ -1,19 +1,26 @@
-// The collector defaults missing spatial scalars to zero. Require
-// evidence of a probe in this episode and a populated spatial snapshot.
+// New reports count completed image samples, including those that
+// skipped blank detection. Older reports default missing scalars to zero.
 // The fraction is a weighted dark-area estimate, never a count of exact
 // black RGB pixels. Only the final snapshot is available here.
 import { param } from './surface-view.mjs';
 
 export function jetsBackground(raw, coverage) {
-  if (!['jets', 'fluid'].includes(raw.print) || coverage.blankFramesMode !== 'window-delta' ||
-      !(coverage.blankProbes > 0)) return;
+  if (!['jets', 'fluid'].includes(raw.print)) return;
   const s = raw.jetsBackground ?? raw.fidelity ?? raw;
   const theme = raw.jetsBackground?.theme ?? raw.ui?.theme ?? raw.diagnostics?.ui?.theme;
   const { lumaMean, lumaStd, blackFrac } = s;
   if (!['dark', 'light'].includes(theme) ||
-      ![lumaMean, lumaStd, blackFrac].every(x => Number.isFinite(x) && x >= 0 && x <= 1) ||
-      !(lumaMean || lumaStd || blackFrac)) return;
-  return { theme, lumaMean, lumaStd, blackFrac };
+      ![lumaMean, lumaStd, blackFrac].every(x => Number.isFinite(x) && x >= 0 && x <= 1)) return;
+  const scene = { theme, lumaMean, lumaStd, blackFrac };
+  const imageSamples = raw.imageSamples !== undefined ? raw.imageSamples : s.imageSamples;
+  if (imageSamples === undefined) {
+    if (coverage.blankFramesMode === 'window-delta' && coverage.blankProbes > 0 &&
+        (lumaMean || lumaStd || blackFrac)) return scene;
+    return;
+  }
+  if (!Number.isSafeInteger(imageSamples) || imageSamples <= 0 || imageSamples > 10_000_000) return;
+  const imageSource = raw.imageSource ?? s.imageSource;
+  return { ...scene, imageSamples, ...(['canvas', 'gpu'].includes(imageSource) && { imageSource }) };
 }
 
 function stableScene(e) {
@@ -25,7 +32,13 @@ function stableScene(e) {
 export function backgroundReading(e) {
   if (!stableScene(e)) return;
   const s = e.jetsBackground;
-  return `${s.theme} theme · last scene sample · mean luma ${s.lumaMean} on a 0–1 scale · ` +
+  let sample = 'last scene sample';
+  if (s.imageSamples) {
+    sample = s.imageSamples === 1 ? '1 image sample' : `last of ${s.imageSamples} image samples`;
+    if (s.imageSource === 'gpu') sample += ' (GPU)';
+    if (s.imageSource === 'canvas') sample += ' (canvas)';
+  }
+  return `${s.theme} theme · ${sample} · mean luma ${s.lumaMean} on a 0–1 scale · ` +
     `near-black area ${+(100 * s.blackFrac).toFixed(1)}% (rounded). This cannot identify exact black pixels, ` +
     'separate dye from the background or establish a solver fault';
 }

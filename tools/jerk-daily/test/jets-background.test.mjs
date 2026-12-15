@@ -38,12 +38,51 @@ test('require fresh spatial evidence and preserve a measured zero without export
   const expected = { ...summary, theme: 'dark' };
   assert.deepEqual(scene({ fidelity: { ...summary, extra: 'private' } }).jetsBackground, expected);
   assert.deepEqual(slim(scene(), config).jetsBackground, expected);
+  assert.match(note(scene()).why, /last scene sample/);
+  assert.deepEqual(scene({ imageSource: 'gpu' }).jetsBackground, expected);
   assert.deepEqual(scene({ fidelity: undefined, ...summary, ui: null, diagnostics: { ui: raw.ui } }).jetsBackground, expected);
   for (const patch of [{ print: 'clocks' }, { blankProbes: 0 }, { blankProbes: null },
     { blankFramesMode: 'lifetime' }, { ui: null }, { ui: { theme: 'unknown' } },
     { fidelity: { ...summary, lumaMean: 0, lumaStd: 0 } },
     ...[null, undefined, '0', Infinity, -1, 1.01].map(blackFrac => ({ fidelity: { ...summary, blackFrac } }))])
     assert.equal(scene(patch).jetsBackground, undefined, JSON.stringify(patch));
+});
+
+test('completed image samples survive compact, full and cached reads independently of blank checks', () => {
+  const zero = { lumaMean: 0, lumaStd: 0, blackFrac: 0 };
+  for (const print of ['jets', 'fluid']) {
+    for (const imageSource of ['gpu', 'canvas']) {
+      const reading = { ...zero, imageSamples: 3, imageSource };
+      const cases = [
+        { ...reading, fidelity: undefined, blankFramesMode: undefined, blankProbes: undefined },
+        { fidelity: { ...reading, extra: 'private' }, blankProbes: 0 },
+        { fidelity: zero, imageSamples: 3, imageSource, blankFramesMode: 'lifetime' },
+      ];
+      for (const fields of cases) {
+        const e = scene({ print, ...fields });
+        assert.deepEqual(e.jetsBackground, { theme: 'dark', ...reading });
+        assert.deepEqual(slim(e, config).jetsBackground, e.jetsBackground);
+        assert.ok(!('imageSamples' in e) && !('imageSource' in e));
+      }
+    }
+  }
+  const gpu = scene({ imageSamples: 3, imageSource: 'gpu', blankProbes: 0 });
+  const n = note(gpu);
+  assert.match(n.why, /last of 3 image samples \(GPU\).*mean luma 0\.275/);
+  const later = scene({ id: 18969, fidelity: { ...summary, imageSamples: 1, imageSource: 'canvas' } });
+  assert.match(returnMeasurement(n, gpu, [later], null).detail, /1 image sample \(canvas\)/);
+});
+
+test('missing image samples cannot be inferred from blank checks when the image count is explicit', () => {
+  for (const imageSamples of [0, -1, 0.5, 10_000_001, Infinity, '2', true, null]) {
+    assert.equal(scene({ imageSamples }).jetsBackground, undefined);
+    assert.equal(scene({ fidelity: { ...summary, imageSamples } }).jetsBackground, undefined);
+  }
+  assert.equal(scene({ imageSamples: 1, fidelity: {} }).jetsBackground, undefined);
+  const e = scene({ imageSamples: 10_000_000, imageSource: 'private' });
+  assert.deepEqual(e.jetsBackground, { theme: 'dark', ...summary, imageSamples: 10_000_000 });
+  assert.deepEqual(slim(e, config).jetsBackground, e.jetsBackground);
+  assert.doesNotMatch(note(e).why, /private/);
 });
 
 test('nominal load and unrelated visual anomalies cannot answer a background report', () => {
