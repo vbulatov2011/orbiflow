@@ -1215,7 +1215,6 @@ uniform float uDpr;
 uniform float uDark;
 uniform vec3 uHiTintLin;
 uniform vec3 uRimColLin;
-uniform float uInvSpan;
 out vec4 o;
 ${GLOBE_SHADE_GLSL}
 ${SPHERE_SAMPLE_GLSL}
@@ -1269,7 +1268,7 @@ uniform vec2 uDstInv;
 uniform float uDpr;
 uniform vec3 uRimColLin;
 out vec4 o;
-${GLOBE_SHADE_GLSL}
+${SRGB_GLSL}
 ${SPHERE_SAMPLE_GLSL}
 ${PEIRCE_GLSL}
 ${PEIRCE_LUT_GLSL}
@@ -1450,7 +1449,7 @@ uniform vec2 uDstInv;
 uniform float uDpr;
 uniform vec3 uRimColLin;
 out vec4 o;
-${GLOBE_SHADE_GLSL}
+${SRGB_GLSL}
 ${SPHERE_SAMPLE_GLSL}
 ${PEIRCE_GLSL}
 ${PEIRCE_LUT_GLSL}
