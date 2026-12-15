@@ -192,6 +192,12 @@ test('a private preview leaves earlier totals untouched and disappears when the 
   const preview = reports => renderPage({ summary, config, recentReports: reports });
   const embedded = html => html.match(/id="jerk-data">([\s\S]*?)<\/script>/)[1];
   const prior = preview([]);
+  for (const [visit, status] of [[join([e]), 'Episode linked'], [join([]), 'No verified episode yet']]) {
+    const draft = preview([visit]);
+    assert.ok(draft.includes(status));
+    assert.doesNotMatch(draft, /recording/i);
+    assert.equal(embedded(draft), embedded(prior));
+  }
   const linked = text => preview([{ ...row, text: text + '#' + url }]);
   assert.match(linked('https://yaroslavvb.github.io/orbiflow/?debug=1'), /this view at ×3\.706<\/a>/);
   assert.match(linked('https://spacesheep.dev/@yaroslavvb/orbiflow'), /this view at ×3\.706<\/a>/);

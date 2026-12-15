@@ -857,8 +857,8 @@ function recentSection(rows, summary, config) {
     const pointer = n.inspection ?? { id: n.episodeId, ts: n.episodeTs, build: n.build };
     const link = n.pin && n.pin.id === pointer.id && n.pin.build === pointer.build &&
       episodeLink(pointer.id, pointer.ts, pointer.build, config);
-    const status = !link ? 'No verified recording yet' : n.inspection
-      ? 'Unfocused window · for inspection only' : 'Linked recording · awaiting the daily check';
+    const status = !link ? 'No verified episode yet' : n.inspection
+      ? 'Unfocused window · for inspection only' : 'Episode linked · awaiting the daily check';
     const fix = n.recheck;
     const change = link && fix?.noteId === n.id && fix.source === 'typed' &&
       fix.fixTs >= n.ts && /^[a-f0-9]{40}$/.test(fix.fixSha)
