@@ -91,6 +91,7 @@
     "src/fluid-cusp-gl.js": "fluid",
     "src/fluid-domain-splats.js": "fluid",
     "src/fluid-domain.js": "fluid",
+    "src/fluid-flags.js": "fluid",
     "src/fluid-gl-cusps.js": "fluid",
     "src/fluid-gl-ink.js": "fluid",
     "src/fluid-gl-programs.js": "fluid",
