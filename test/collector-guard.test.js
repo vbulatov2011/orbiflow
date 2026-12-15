@@ -36,8 +36,8 @@
 //      browserType(), a tool's own route that sends the request on (route.fetch() from Node; continue() in WebKit) or a
 //      page in a context the debugging protocol makes with a proxy (the stand-in), and a browser launched around the
 //      door does, by each of them; and a kept profile whose own preferences name a proxy sends a guarded browser's post
-//      to no proxy, though it does around the door (a stand-in proxy of the test's own that answers nothing: what reached
-//      it, and the error, tell which way the post went).
+//      to no proxy, though it does around the door (each profile's proxy a stand-in of the test's own that answers
+//      nothing: what reached the guarded profile's, and the error, tell which way the post went).
 // Nothing here asks the collector itself: every address a browser is given is 127.0.0.1 or the made-up name.
 // collector/README.md, "What may reach this database", has the table of every launcher and reader.
 
@@ -918,14 +918,20 @@ test('in a real Chromium, a kept profile whose own preferences name a proxy does
   // about:blank: around the door the post reaches the stand-in proxy and fails there; through the door it reaches nothing
   // and fails as a name's (ERR_NAME_NOT_RESOLVED). (Until Tue 15 Dec 2026 the proxy was a port taken and let go, which
   // another process could take before Chromium dialled it: the second review's note.)
+  // Each profile names a proxy of its own, so what reaches the guarded profile's is the guarded browser's alone, and the
+  // browser around the door is closed before the guarded one is launched. That browser takes its proxy on purpose, and so
+  // does Chromium's sign-in service in it: it asks for accounts.google.com as it starts, and again about a second later,
+  // the stand-in having answered nothing. Until Tue 15 Dec 2026 the two profiles named one proxy and the browser around
+  // the door stayed open, so on a loaded machine its second ask was counted as the guarded browser's (the fifteenth
+  // landing's gate: CONNECT accounts.google.com:443).
   const raw = await import(PW);          // (around the door, on purpose: the profile it is held against)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-guard-kept-'));
-  const proxy = await standInProxy(), opened = [];
-  const url = `http://${MADE_UP}:${proxy.port}/api/ingest`;
+  const proxies = { around: await standInProxy(), through: await standInProxy() }, opened = [];
+  const url = `http://${MADE_UP}:${proxies.through.port}/api/ingest`;  // (any port: a proxy looks the name up itself)
   const kept = (name) => {
     const d = path.join(dir, name);
     fs.mkdirSync(path.join(d, 'Default'), { recursive: true });
-    fs.writeFileSync(path.join(d, 'Default', 'Preferences'), JSON.stringify({ proxy: { mode: 'fixed_servers', server: `127.0.0.1:${proxy.port}` } }));
+    fs.writeFileSync(path.join(d, 'Default', 'Preferences'), JSON.stringify({ proxy: { mode: 'fixed_servers', server: `127.0.0.1:${proxies[name].port}` } }));
     return d;
   };
   const failure = async (ctx) => {
@@ -943,16 +949,16 @@ test('in a real Chromium, a kept profile whose own preferences name a proxy does
     const around = await raw.chromium.launchPersistentContext(kept('around'), { ...opts, args: [`--host-resolver-rules=${DOOR.collectorRules([MADE_UP])}`] });
     opened.push(around);
     const aroundFailed = await failure(around);
-    assert.ok(proxy.reached.includes(`POST ${url}`), `around the door the kept profile's proxy is taken (else this proves nothing): ${aroundFailed}, ${JSON.stringify(proxy.reached)}`);
-    const before = proxy.reached.length;
+    assert.ok(proxies.around.reached.includes(`POST ${url}`), `around the door the kept profile's proxy is taken (else this proves nothing): ${aroundFailed}, ${JSON.stringify(proxies.around.reached)}`);
+    await around.close();
     const through = await guarded.launchPersistentContext(kept('through'), opts);
     opened.push(through);
     assert.equal(await failure(through), 'net::ERR_NAME_NOT_RESOLVED', 'through the door it is not, and the rule holds');
-    assert.deepEqual(proxy.reached.slice(before), [], 'and nothing reached the proxy');
+    assert.deepEqual(proxies.through.reached, [], 'and nothing reached its proxy');
   } finally {
     for (const c of opened) await c.close().catch(() => {});
     fs.rmSync(dir, { recursive: true, force: true });
-    await proxy.close();
+    for (const p of Object.values(proxies)) await p.close();
   }
 });
 
