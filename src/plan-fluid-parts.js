@@ -40,21 +40,32 @@ function rowOf(dev, row) {
   }
 }
 
+// hypZoomBase's row: the hyperbolic zoom window's sizes by the device, a phone's and any other device's: its velocity
+// and ink grids where the caller names none large enough, its most pressure iterations, and how many folds bring a
+// point home in its shaders. A tablet's grids (144 and 768) are the rule isTabletHigh's, which reads the caller's word
+// (a fact of `s`, so no group): it stands around the row as it was written, and since it holds on no phone (it begins
+// with `!isPhone`), asking it before the row's phone gives what the old order gave on every device.
+const HYP_ZOOM_BASE_ROW = Object.freeze([
+  Object.freeze(['phone', Object.freeze({ SIM_RES: 128, BASE_DYE_RES: 512, PRESSURE_ITERS: 8, MAX_FOLD_STEPS: 28 })]),
+  Object.freeze(['any', Object.freeze({ SIM_RES: 192, BASE_DYE_RES: 1024, PRESSURE_ITERS: 10, MAX_FOLD_STEPS: 40 })]),
+]);
+
 /**
  * The hyperbolic zoom window's sizes, made once with the window: whether it takes a tablet's sizes, its velocity and
  * ink grids (the caller's own where it gives one), its most pressure iterations, how many folds bring a point home in
- * its shaders, and the size of the copy of the parent's ink that its ink is anchored to. `tabletHigh` is the caller's
- * word that this is a tablet; `simRes` and `dyeRes` the caller's sizes, or null.
+ * its shaders (HYP_ZOOM_BASE_ROW), and the size of the copy of the parent's ink that its ink is anchored to.
+ * `tabletHigh` is the caller's word that this is a tablet; `simRes` and `dyeRes` the caller's sizes, or null.
  */
 export function hypZoomBase(dev, s, out) {
   const { isPhone, gpuClass } = dev;
   const { tabletHigh, simRes, dyeRes } = s;
   const isTabletHigh = !isPhone && (tabletHigh || gpuClass === 'tablet_high');
-  const SIM_RES = Number.isFinite(simRes) && simRes >= 64 ? Math.round(simRes) : (isPhone ? 128 : (isTabletHigh ? 144 : 192));
-  const BASE_DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isPhone ? 512 : (isTabletHigh ? 768 : 1024));
+  const sizes = rowOf(dev, HYP_ZOOM_BASE_ROW);
+  const SIM_RES = Number.isFinite(simRes) && simRes >= 64 ? Math.round(simRes) : (isTabletHigh ? 144 : sizes.SIM_RES);
+  const BASE_DYE_RES = Number.isFinite(dyeRes) && dyeRes >= 256 ? Math.round(dyeRes) : (isTabletHigh ? 768 : sizes.BASE_DYE_RES);
   let DYE_RES = BASE_DYE_RES;
-  const PRESSURE_ITERS = isPhone ? 8 : 10;
-  const MAX_FOLD_STEPS = isPhone ? 28 : 40;
+  const PRESSURE_ITERS = sizes.PRESSURE_ITERS;
+  const MAX_FOLD_STEPS = sizes.MAX_FOLD_STEPS;
   const anchorRes = isPhone ? SIM_RES : Math.min(isTabletHigh ? 256 : 512, BASE_DYE_RES);
   out.isTabletHigh = isTabletHigh;
   out.SIM_RES = SIM_RES;
