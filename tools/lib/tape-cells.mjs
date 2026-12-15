@@ -28,8 +28,15 @@
 //              how often, on each side of sample()'s rates), and a calm of 22 s after a step down, where it steps up
 //   levels     every device row at each level its class reaches by itself, on every chart, with the Jets and the Fluid
 //   heat-ramp  the card's readings through 10 to 16 ms, the timer apart from the queue, where the Fluid's heat latch turns
-//   shutter    a long drag with two late pictures and then 520 on time: the shutter's taps down, and up again
+//   shutter    a long drag with two late pictures and then 520 on time: the shutter's taps down, and up again; and
+//              three late pictures (one left over at the step down), 500 on time, then late again: the late count is
+//              set back at the step up, or the next step down comes a picture sooner (the GL tape's second look, G7)
 //   zoom-play  Play at a held zoom, where the windows' rules under Play are read
+//   edge       a target of exactly each area the fluid family compares with, where whole CSS pixels at the row's
+//              pixel ratio give it: a comparison's own value, where `>` and `>=` part (the second look, G6). The other
+//              families play a picture just under a threshold and just over it, never on it; no other kind of
+//              threshold (a side, a zoom, a rate, a velocity) is played at its value, so an edge is not claimed from
+//              the tape (the levers' proof 1, tools/lib/plan-proof.mjs, holds every edge of a plan)
 //
 // A cell at a level its row's class never reaches by itself (only the address's `?tier=` puts it there) says so:
 // `reach: 'held only'` (levelsReached below); `--list` counts them.
@@ -260,6 +267,9 @@ export const MOTIONS = Object.freeze({
   'govern-rest': [{ n: 100 }, { n: 30, v: 1300, dir: 0.3, hand: 'touch' }, { n: 60 }],
   // (the Fluid's shutter: two late pictures take two of its taps away and double its wait; 480 on time give one back)
   'shutter-long': [{ n: 8 }, { n: 30, v: 600, dir: 0.5, hand: 'mouse' }, { n: 7, v: 600, dir: 0.5, hand: 'mouse', late: 3 }, { n: 520, v: 600, dir: 0.5, hand: 'mouse' }, { n: 10 }],
+  // (three late pictures: down at the second, one left over; 500 on time: up, where the late count is set back; then
+  // late again: down at the second new late picture, not at the first. The GL tape's second look, G7)
+  'shutter-odd': [{ n: 8 }, { n: 30, v: 600, dir: 0.5, hand: 'mouse' }, { n: 10, v: 600, dir: 0.5, hand: 'mouse', late: 3 }, { n: 500, v: 600, dir: 0.5, hand: 'mouse' }, { n: 6, v: 600, dir: 0.5, hand: 'mouse', late: 3 }, { n: 10 }],
   // (the card's heat, reading by reading on each side of the Fluid's latch: on above 13.0 ms or a queue above 14.5, a
   // cool frame below 10.5 ms with a queue below 10.0, off after 30 of them; the timer's readings apart from the queue.
   // A queue one picture deep reads one picture's time: 16.7 ms at 60 Hz, 13.9 at 144 Hz, where it neither turns the
@@ -420,6 +430,23 @@ const pictureOfArea = (row, px) => {
   return [Math.round(w / row.dpr), Math.round(h / row.dpr)];
 };
 const pictureOfSides = (row, w, h) => [Math.round(w / row.dpr), Math.round(h / row.dpr)];
+/**
+ * A picture of exactly `px` device pixels in all, in whole CSS pixels at the row's pixel ratio, its sides as near 16 to
+ * 10 as whole sides come: [w, h], or null where no whole sides give it (a ratio of 3, and an area that 9 does not
+ * divide). The fluid's engines take the picture's area as round(W * dpr) * round(H * dpr) at level 0.
+ */
+export function pictureAtArea(row, px) {
+  const n = Math.round(px), r2 = row.dpr * row.dpr;
+  if (!Number.isInteger(row.dpr) || n % r2) return null;
+  const css = n / r2;
+  let best = null;
+  for (let h = 100; h * h <= css; h++) {
+    if (css % h) continue;
+    const w = css / h, off = Math.abs(Math.log(w / h / 1.6));
+    if (!best || off < best.off) best = { w, h, off };
+  }
+  return best ? [best.w, best.h] : null;
+}
 
 /** Megapixels of a target the fluid family compares with (src/fluid-gl.js, fluid-gl-render.js, fluid-gl-step.js, fluid-bloom-gl.js, fluid-sphere-gl.js; the render-area caps of fluid-gl-programs.js). */
 export const AREA_THRESHOLDS = Object.freeze([0.6, 1.0, 1.2, 1.35, 1.45, 1.65, 1.8, 1.85, 2.0, 2.2, 3.2, 3.25, 6.0, 12.0]);
@@ -621,6 +648,9 @@ function fluidCells() {
   for (const device of ['desk-desktop_high', 'tablet-tablet_high', 'phone-mobile_mid']) {
     for (const view of ['H-uhp', 'E-wide']) for (const print of ['jets', 'fluid']) { add({ device, view, motion: 'shutter-long', print, ...(first ? { quick: true } : null) }, 'shutter: its taps down after late pictures, and up after calm ones'); first = false; }
   }
+  for (const device of ['desk-desktop_high', 'tablet-tablet_high', 'phone-mobile_mid']) {
+    for (const view of ['H-uhp', 'E-wide']) for (const print of ['jets', 'fluid']) add({ device, view, motion: 'shutter-odd', print }, 'shutter: a late picture left over at a step down, then up, then late again (the late count set back at the step up)');
+  }
 
   // Play at a held zoom, where the windows' rules under Play are read (the review's r03b: the zoom family held a zoom
   // only at rest and in a slow drag)
@@ -652,6 +682,18 @@ function fluidCells() {
   for (const r of pairSchedule(LEVEL_AXES, () => true)) {
     const [device, lv] = r.at.split('@');
     add({ device, level: Number(lv), view: r.view, print: r.print, motion: DEVICE_ROWS[device].coarse ? 'finger' : 'drag', ...(first ? { quick: true } : null) }, 'levels: every row at each level its class reaches, on every chart'); first = false;
+  }
+
+  // a target of exactly each area the fluid family compares with, on the rows and the views of the threshold family,
+  // where whole CSS pixels at the row's pixel ratio give it: a comparison's own value, where a `>` written `>=` parts
+  // (the GL tape's second look, G6: no cell sat on one, and such a spoiling lived in every cell)
+  first = true;
+  for (const T of AREA_THRESHOLDS) {
+    for (const [device, motion] of [...tRows, ['tablet-desktop_high', 'finger'], ['tablet-mobile_mid', 'finger']]) {
+      const size = pictureAtArea(DEVICE_ROWS[device], T * 1e6);
+      if (!size) continue;
+      for (const view of ['H-uhp', 'S-globe', 'E-frieze-ring']) { add({ device, view, motion, size, ...(first ? { quick: true } : null) }, `edge: a target of exactly ${T} Mpx`); first = false; }
+    }
   }
   return cells;
 }

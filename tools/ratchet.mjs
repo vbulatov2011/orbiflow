@@ -280,6 +280,18 @@ function runChecks(args) {
   });
 }
 
+// The ratchet leaves only once what it wrote has gone out, as tools/check.mjs does. process.exit() straight after a long
+// print to a pipe dropped what the reader had not taken yet: over ssh on Mon 14 Dec 2026, 15:58, the M5's whole run
+// printed 186 of its 229 section records, no count and no verdict line, though it exited 0. stderr is waited for too:
+// the words that say why --tighten or --init was refused are written there last. The promise never settles: the
+// process ends when both writes' callbacks have come, each after everything written to its stream before it (with an
+// error when the reader has gone away, and then at once).
+const leave = (code) => new Promise(() => {
+  process.exitCode = code;
+  let open = 2;
+  for (const stream of [process.stdout, process.stderr]) stream.write('', () => { if (--open === 0) process.exit(code); });
+});
+
 function emitVerdict(verdict) {
   console.log(`${VERDICT_MARKER}${JSON.stringify(verdict)}`);
   if (opt.jsonOut) {
@@ -380,7 +392,7 @@ try {
     if (opt.tighten) {
       if (!verdict.tightenAllowed) {
         console.error(`--tighten disabled: requires a valid, complete, whole run with zero new failures (valid=${verdict.valid}, whole=${verdict.whole}, fresh=${verdict.fresh.length})`);
-        process.exit(verdict.exitCode || 2);
+        await leave(verdict.exitCode || 2);
       }
       if (verdict.mended.length) {
         baseline = tighten(baseline, verdict);
@@ -388,7 +400,7 @@ try {
         console.log(`${path.relative(repo, BASELINE)}: ${verdict.mended.length} mended taken out, ${baseline.failing.length} left${verdict.gone.length ? ` (${verdict.gone.length} gone left in for review)` : ''}`);
       }
     }
-    process.exit(verdict.exitCode);
+    await leave(verdict.exitCode);
   }
 
   // ------------------------------------------------------------------ live mode: G2 prepare build once
@@ -474,7 +486,7 @@ try {
     for (const l of report({ total: 0, sections: [], failed: 0, build: invalidVerdict.build }, invalidVerdict, { baselinePath: path.relative(repo, BASELINE) })) console.log(l);
     emitVerdict(invalidVerdict);
     cleanup();
-    process.exit(2);
+    await leave(2);
   }
 
   if (opt.buildOnly) {
@@ -498,14 +510,14 @@ try {
 
   if (opt.init) {
     const v1Check = validatePass(pass1, { exitCode: r1.code, signal: r1.signal, expectedManifest, requireManifest });
-    if (!v1Check.valid) { console.error(`cannot --init from invalid run: ${v1Check.invalidReasons.join('; ')}`); cleanup(); process.exit(2); }
+    if (!v1Check.valid) { console.error(`cannot --init from invalid run: ${v1Check.invalidReasons.join('; ')}`); cleanup(); await leave(2); }
     const also = opt.also ? parseRun(fs.readFileSync(opt.also, 'utf8')) : null;
-    if (also && !also.valid) { console.error(`cannot --init with invalid --also run: ${also.invalidReasons.join('; ')}`); cleanup(); process.exit(2); }
+    if (also && !also.valid) { console.error(`cannot --init with invalid --also run: ${also.invalidReasons.join('; ')}`); cleanup(); await leave(2); }
     const b = firstBaseline(pass1, { at: today(), build: buildOf(), on: opt.on || 'headless Chrome', also });
     fs.writeFileSync(BASELINE, baselineText(b));
     console.log(`${path.relative(repo, BASELINE)}: ${b.failing.length} failing checks named (${b.failing.filter((e) => e.flaky).length} of them flaky), of ${pass1.total} in ${pass1.sections.length} sections`);
     cleanup();
-    process.exit(0);
+    await leave(0);
   }
 
   let baseline = JSON.parse(fs.readFileSync(BASELINE, 'utf8'));
@@ -564,7 +576,7 @@ try {
     if (!verdict.tightenAllowed) {
       console.error(`--tighten disabled: requires a valid, complete, whole run with zero new failures (valid=${verdict.valid}, whole=${verdict.whole}, fresh=${verdict.fresh.length})`);
       cleanup();
-      process.exit(verdict.exitCode || 2);
+      await leave(verdict.exitCode || 2);
     }
     if (verdict.mended.length) {
       baseline = tighten(baseline, verdict);
@@ -574,7 +586,7 @@ try {
   }
 
   cleanup();
-  process.exit(verdict.exitCode);
+  await leave(verdict.exitCode);
 } finally {
   cleanup();
 }

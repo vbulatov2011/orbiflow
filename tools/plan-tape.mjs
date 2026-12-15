@@ -17,7 +17,7 @@
 //   --keep x,/re/    keep these cells' tapes whole     --root <dir>       play another tree's src/ than this one's
 //   --cells quick    the quick set (about forty cells, for edits; the whole list is the proof)
 //   --cells why:triples   one family (pairs, threshold, flag, knob, card, zoom, sweep, triples, lost, governor,
-//                    heat-ramp, shutter, zoom-play, levels, clocks pairs, clocks governor)
+//                    heat-ramp, shutter, zoom-play, levels, edge, clocks pairs, clocks governor)
 //   --show n         differing cells shown in full (default 3)
 //
 // Exit: 0 the same (or done), 1 they differ, 2 it could not run (a cell threw, a tree could not be had).
@@ -34,6 +34,11 @@
 // on the tape; the print is never paused, decomposed or changed in a run, nor the surface but by the slider; the
 // governor's skip meter is the script's, and its other calls on the page (a chart, a print or a tab changed, a wake)
 // have no cell. Incomplete targets, missing extensions, a slow compile and a lost context are played.
+// A comparison's own value is played only by the family `edge`: a target of exactly each area the fluid family
+// compares with, on the desk and tablet rows (and the phone where whole pixels give it). No other kind of threshold (a
+// canvas's side, a zoom, a rate, a velocity, a count) is played at its value, so a `>` written `>=` there lives in
+// every cell: a lane does not claim an edge from the tape. The levers' proof 1 (tools/lib/plan-proof.mjs: each number
+// a plan's text compares with, below, at and above) holds those (the GL tape's second look, Sun 13 Dec 2026, G6).
 //
 // A lane's proof, in one line: with its change in the working tree, `node tools/plan-tape.mjs --base <the commit it
 // started from> --jobs 8` on the M5 (one process on the mini); exit 0 is the same tape in every cell. Read it beside
@@ -164,8 +169,13 @@ function checkoutBase(rev) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-tape-base-'));
   takenOut.add(dir);
   try {
-    const tar = execFileSync('git', ['-C', REPO, 'archive', '--format=tar', full, 'src', 'package.json'], { maxBuffer: 1 << 30 });
-    execFileSync('tar', ['-x', '-C', dir], { input: tar });
+    // (the archive goes through a file in the tree's own folder, never tar's stdin: bsdtar stops reading at the
+    // archive's end marker, and the zeros git archive pads its last record with, written after that, met a closed pipe:
+    // "spawnSync tar EPIPE" now and then under load, Mon 14 Dec 2026; test/take-tree.test.js makes it certain)
+    const tarFile = path.join(dir, '.plan-tape-src.tar');
+    execFileSync('git', ['-C', REPO, 'archive', '--format=tar', '-o', tarFile, full, 'src', 'package.json']);
+    execFileSync('tar', ['-x', '-f', tarFile, '-C', dir]);
+    fs.rmSync(tarFile, { force: true });
   } catch (e) {
     fs.rmSync(dir, { recursive: true, force: true });
     fail(`the tree of ${rev} could not be taken out: ${String(e.message).split('\n')[0]}`);

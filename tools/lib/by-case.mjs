@@ -219,6 +219,44 @@ export function deal(baseline, c, within = baseline) {
 }
 
 /**
+ * A baseline set against an earlier one (a commit's, for --since): what in it was raised. The command lowers a number
+ * (--tighten), and raises one only in a deal, which gives a file what it holds today and leaves no kind's sum higher.
+ * So a hand is seen by:
+ *   sums    a kind of which the baseline allows more in all its files than the earlier one did: { kind, allowed, then }
+ *   files   a number above the earlier one's (a file it did not name had none) that is also above what its file holds
+ *           today: room that no deal gave. { file, kind, allowed, then, named, holds }
+ * `c` is the census of the tree the baseline stands in. Both lists are empty where nothing was raised.
+ */
+export function raisedSince(baseline, then, c) {
+  const allowed = sumsOf(baseline), was = sumsOf(then), old = (then && then.files) || {};
+  const sums = KINDS.filter((kind) => allowed[kind] > was[kind]).map((kind) => ({ kind, allowed: allowed[kind], then: was[kind] })), files = [];
+  for (const file of Object.keys((baseline && baseline.files) || {}).sort()) {
+    const holds = countsOf(isPlan(file) ? null : c.files[file]);
+    for (const kind of KINDS) {
+      const a = most(baseline.files[file], kind), b = most(old[file], kind);
+      if (a > b && a > holds[kind]) files.push({ file, kind, allowed: a, then: b, named: !!old[file], holds: holds[kind] });
+    }
+  }
+  return { sums, files };
+}
+
+/**
+ * What --since found, in words. `since`: { commit, asked, at, why, raised }: the commit named; whether its baseline
+ * could be read; the commit it was read at (the one this tree and the named commit both come from); why not; and what
+ * raisedSince gave.
+ */
+export function sinceWords(since, { baselinePath = 'test/by-case-baseline.json', tool = 'node tools/by-case.mjs' } = {}) {
+  const name = `since ${since.commit}${since.at && since.at !== since.commit ? ` (read at ${since.at}, the commit this tree and it both come from)` : ''}`;
+  if (!since.asked) return [`${name}: not asked: ${since.why}`];
+  const { sums, files } = since.raised;
+  if (!sums.length && !files.length) return [`${name}: no number of ${baselinePath} was raised`];
+  const lines = [`RAISED ${name}: ${baselinePath} allows more than it did there. It is written by ${tool} alone, which lowers a number (--tighten) and raises one only in a deal of places that moved (--deal): to what the file holds today, and with no kind's sum higher. A number that stands above what its file holds only because the file lost places after a deal is lowered by --tighten. Anything else was written by a hand: take that commit's baseline again (git checkout ${since.at || since.commit} -- ${baselinePath}) and let the command write it.`];
+  for (const x of sums) lines.push(`  - ${x.kind}: ${x.allowed} in all its files, and ${x.then} there`);
+  for (const x of files) lines.push(`  - ${x.file}, ${x.kind}: ${x.allowed}, and ${x.named ? x.then : 'the file not named'} there; the file holds ${x.holds}`);
+  return lines;
+}
+
+/**
  * A baseline that a merge left with its marks, as its two sides: { ours, theirs }, each the whole text as that side
  * had it. Null when the text holds no such marks, or holds them out of their order.
  */

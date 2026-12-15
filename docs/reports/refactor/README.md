@@ -153,10 +153,10 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 
 ## Last true
 
-Mon 14 Dec 2026, late afternoon: steps 1 to 6, 8 and 14 on main; of step 7 its seven lanes and lane Z (the census at
-310; its wave 3 is left); of step 9 three lanes (the tenth landing); of step 13 its first wave, the split of the
-browser checks' file and its proof; and the first tools of steps 10 to 12. The feature session landed Draw and the
-Jets' soft end at 16:19, and its next lane (Riemann's sheet) goes first in the fluid's render file. Being built: the
-second wave's other five lanes; the mover of state's mend on the new main; the mends of what the proof tools' reviews
-left (golden frames, the GL tape, the census, the pattern test, the pane's tape); the count of whether `npm run t` is
-enough; and two small mends of the tools' pipes (the tapes' tar, the ratchet's print).
+Mon 14 Dec 2026, evening: steps 1 to 6, 8 and 14 on main; of step 7 its seven lanes and lane Z (the census at 310; its
+wave 3 is left); of step 9 three lanes (the tenth landing); of step 13 its first wave, the split of the browser
+checks' file and its proof, and whether `npm run t` chooses enough (the eleventh landing); the first tools of steps 10
+to 12, with what their reviews left (the eleventh landing). Being built: the second wave's other five lanes (the pacer
+lands with a mend of the page's tape); the mover of state (a last round so that its census never holds up a feature: a
+change that adds state records the new baseline with one command). Since 16:19 every landing is reserved in the Hub's
+Discussion.

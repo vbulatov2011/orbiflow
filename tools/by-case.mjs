@@ -19,6 +19,11 @@
 //                                              count for every file. Refused where a kind's sum would rise, and
 //                                              where a place stands over that was not found leaving another file
 //                                              (--deal --all deals those too, on the keeper's word that they moved)
+//   node tools/by-case.mjs --since <commit>    also set the baseline against that commit's (read where this tree
+//                                              and it both come from; HEAD: the last commit): a kind's sum that is
+//                                              higher, or a number that is higher and above what its file holds,
+//                                              was raised by a hand, and ends 1. A deal names a file at its count
+//                                              of today and raises no sum, so it is not "raised"
 //   node tools/by-case.mjs --at <commit>       count that commit instead, read from git; nothing is judged
 //   node tools/by-case.mjs --root <folder>     another tree than this one (a checkout, or a scratch copy)
 //   node tools/by-case.mjs --baseline <file>   another list than test/by-case-baseline.json (a trial)
@@ -52,18 +57,24 @@
 //   names, the sum that is left allows no deal, and its line is written again by hand.
 // A deal raises the line of the file that places went to, so a number raised in the baseline's diff is a deal's or a
 // hand's: where a deal wrote it, every line stands at its count of that commit, and --deal run there changes nothing.
-// The test stops a number raised by hand only where a kind's sum would pass the first count, which "recorded" keeps.
+// A number raised by hand: --since <commit> reads the baseline of the commit that this tree and <commit> both come
+// from (for HEAD, the last commit), and refuses a kind's sum that is higher than there, and a number that is higher
+// and above what its file holds, for the command raises a number only in a deal and only to that (the review of Sun
+// 13 Dec 2026, S2). test/by-case.test.js asks it of HEAD on every run, so a hand's edit fails before it is committed;
+// the gate of a landing asks it of the commit the landing stands on. Where git, the commit or its baseline is not
+// there, it says so and judges nothing by it. The first count, which "recorded" keeps, is pinned in that test.
 //
-// Exit 0: no file holds more than the baseline allows. 1: one does. 2: a wrong call.
+// Exit 0: no file holds more than the baseline allows, and --since found nothing raised. 1: otherwise. 2: a wrong
+// call.
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { RULES, isCounted, isGenerated, placesOf, countsOf, census, compare, newPlaces, movedOf, overSums, byLine, sumsOf, tighten, deal, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
+import { RULES, isCounted, isGenerated, placesOf, countsOf, census, compare, newPlaces, movedOf, overSums, byLine, sumsOf, tighten, deal, raisedSince, sinceWords, sidesOf, lowerOf, firstBaseline, baselineText, table, report, why } from './lib/by-case.mjs';
 
 const self = fileURLToPath(import.meta.url);
 let root = path.join(path.dirname(self), '..'), baselineFile = '';
-const opt = { json: false, why: [], tighten: false, deal: false, all: false, init: false, at: '' };
+const opt = { json: false, why: [], tighten: false, deal: false, all: false, init: false, at: '', since: '' };
 const stop = (words) => { console.error(words); process.exit(2); };
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
@@ -76,6 +87,7 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '--all') opt.all = true;
   else if (a === '--init') opt.init = true;
   else if (a === '--at') opt.at = value();
+  else if (a === '--since') opt.since = value();
   else if (a === '--root') root = path.resolve(value());
   else if (a === '--baseline') baselineFile = path.resolve(value());
   else if (a === '-h' || a === '--help') {
@@ -85,7 +97,8 @@ for (let i = 0; i < argv.length; i++) {
   } else stop(`unknown argument ${a} (node tools/by-case.mjs --help)`);
 }
 if (!baselineFile) baselineFile = path.join(root, 'test', 'by-case-baseline.json');
-if (opt.at && (opt.tighten || opt.deal || opt.init)) stop('--at only counts: a baseline is made, tightened and dealt from the files of a tree');
+if (opt.at && (opt.tighten || opt.deal || opt.init || opt.since)) stop('--at only counts: a baseline is made, tightened, dealt and set against an earlier one from the files of a tree');
+if (opt.since && opt.init) stop('--init makes the first baseline: there is no earlier one to set it against');
 if (opt.tighten + opt.deal + opt.init > 1) stop('--init makes the first baseline, --tighten lowers one and --deal deals one again: one of them at a time');
 if (opt.all && !opt.deal) stop('--all goes with --deal: it deals the places that were not found leaving another file too (node tools/by-case.mjs --help)');
 const fromRoot = (p) => { const r = path.relative(root, p); return r && !r.startsWith('..') && !path.isAbsolute(r) ? r.split(path.sep).join('/') : p; };
@@ -187,6 +200,31 @@ function moves(v, c) {
   }
 }
 
+/**
+ * The baseline as an earlier commit holds it, for --since: read at the commit that this tree and the named one both
+ * come from, so that a branch which has not yet taken that commit's newer, lower baseline is not said to have raised
+ * anything. For HEAD that is the last commit itself. { commit, asked: true, at, baseline }, or { commit, asked: false,
+ * why } where git, the commit or the file is not there. A name that git does not know is a wrong call.
+ */
+function baselineSince(commit) {
+  const no = (why) => ({ commit, asked: false, why }), head = () => git(['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']) !== null;
+  if (path.isAbsolute(baselinePath)) return no(`${baselinePath} is not a file of this tree`);
+  if (!head()) return no('there is no git, or no commit of this tree, to ask');
+  let at = 'HEAD';
+  if (commit !== 'HEAD') {
+    const sha = git(['rev-parse', '--verify', '--quiet', `${commit}^{commit}`]);
+    if (sha === null) stop(`git knows no commit "${commit}" in ${root}`);
+    at = (git(['merge-base', sha.trim(), 'HEAD']) || '').trim().slice(0, 7);
+    if (!at) return no(`git knows no commit that this tree and ${commit} both come from`);
+  }
+  const text = git(['show', `${at}:./${baselinePath}`]);
+  if (text === null) return no(`the commit ${at} holds no ${baselinePath}`);
+  let b = null;
+  try { b = JSON.parse(text); } catch { /* (said below) */ }
+  if (!b || typeof b.files !== 'object' || !b.files || Array.isArray(b.files)) return no(`${baselinePath} of the commit ${at} does not read as a baseline`);
+  return { commit, asked: true, at, baseline: b };
+}
+
 /** JSON that also reads: a key to a line, and each entry of a long list or table on a line of its own. */
 function jsonText(o) {
   const one = (x) => JSON.stringify(x);
@@ -268,6 +306,11 @@ function main() {
     }
   }
   const words = report(v, { baselinePath });
+  // (--since: the baseline as it stands now, after a --tighten or a --deal of this run, against that commit's)
+  const since = opt.since ? baselineSince(opt.since) : null;
+  if (since && since.asked) since.raised = raisedSince(baseline, since.baseline, c);
+  const raised = !!since && since.asked && since.raised.sums.length + since.raised.files.length > 0;
+  if (since) words.push(...sinceWords(since, { baselinePath }));
 
   if (opt.json) {
     const counts = (plan) => Object.fromEntries(v.rows.filter((r) => r.plan === plan && r.all).map((r) => [r.file, { print: r.print, device: r.device, chart: r.chart }]));
@@ -290,6 +333,7 @@ function main() {
       ...(tightened ? { tightened } : {}),
       ...(dealt ? { dealt } : {}),
       ...(before ? { before } : {}),
+      ...(since ? { since: (({ baseline: b, ...rest }) => rest)(since) } : {}),
       ...(whyFiles.length ? { places: Object.fromEntries(whyFiles.map((f) => [f, c.files[f]])) } : {}),
       report: words,
     }));
@@ -297,6 +341,7 @@ function main() {
     const allowedOf = (file) => (v.rows.find((r) => r.file === file) || {}).allowed || null;
     for (const f of whyFiles) for (const l of why(f, c.files[f], { allowed: allowedOf(f), judged: v.judged })) console.log(l);
     console.log(`\n${words[0]}`);
+    if (since) for (const l of sinceWords(since, { baselinePath })) console.log(l);
   } else {
     for (const l of table(v)) console.log(l);
     console.log('');
@@ -304,7 +349,7 @@ function main() {
     for (const l of words) console.log(l);
   }
   if ((tightened || dealt) && !opt.json) console.log(tightened || dealt);
-  return v.over.length ? 1 : 0;
+  return v.over.length || raised ? 1 : 0;
 }
 
 // (the code is set and the command left to end by itself, so that a long answer into a pipe is not cut short)

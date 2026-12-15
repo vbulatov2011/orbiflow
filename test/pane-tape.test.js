@@ -1173,6 +1173,32 @@ function command(args) {
   });
 }
 
+// The length of every run a lane's proof plays, with neither --runs nor --steps (the fifth look of Mon 14 Dec 2026,
+// R5-S2): the tours are written here, not read from tools/lib/pane-cells.mjs, so that runs cut in the cells (its RB5)
+// or a command that cuts them (its RB2) is seen. Each run plays its pane's probes after its tour. 2,900 of the 5,300
+// tour steps could go with every other test of this file green.
+const WHOLE_TOURS = Object.freeze({ 'desk-1': 1400, 'phone-2': 1100, 'tablet-3': 1100, 'desk-4': 1100, 'nogl-5': 600 });
+test('the command plays every whole run at its whole length when it is given neither --runs nor --steps: --list says each run\'s steps, its tour and its pane\'s probes, and each run played as the command plays it leaves a mark for every step, the last its pane\'s last probe', async () => {
+  const list = await command(['--list']);
+  assert.equal(list.code, 0, list.out);
+  const said = Object.fromEntries([...list.out.matchAll(/^([\w-]+): seed \d+, the (\w+) pane .*?, (\d+) steps: /gm)].map((m) => [m[1], { pane: m[2], steps: Number(m[3]) }]));
+  assert.deepEqual(Object.keys(said), Object.keys(WHOLE_TOURS), list.out);
+  for (const [id, tour] of Object.entries(WHOLE_TOURS)) assert.equal(said[id].steps, tour + probeSteps(PANES[said[id].pane]).length, `${id}: ${said[id].steps} steps, where its tour is ${tour} with its pane's probes after it`);
+  assert.deepEqual(Object.values(said).map((s) => s.steps), [1836, 1536, 1536, 1536, 1036]);
+  // (and what is played, not only what is listed: the lane's review of Mon 14 Dec 2026, S6. A player that stopped after
+  // 1000 steps of any run, its R5S2-b, passed every test of this file while a lane's proof of the five whole runs lost
+  // 2,480 of their 7,480 steps. The five, played as the command plays them with no --runs: about 7 s on the mini)
+  const played = await recordTree(ROOT, { runs: runsOf(), jobs: 4, quiet: true });
+  assert.deepEqual(played.runs.map((r) => r.id), Object.keys(WHOLE_TOURS));
+  for (const r of played.runs) {
+    assert.ok(r.ok, `${r.id}: could not be played: ${r.error}`);
+    const marks = r.lines.filter((l) => /^# \d+ /.test(l)), want = said[r.id].steps, probes = probeSteps(PANES[said[r.id].pane]), last = probes[probes.length - 1];
+    assert.equal(marks.length, want, `${r.id}: ${marks.length} steps played of ${want}`);
+    assert.ok(marks.every((m, i) => m.startsWith(`# ${i} `)), `${r.id}: its steps were not played one after another from the first`);
+    assert.equal(marks[want - 1], `# ${want - 1} ${last.label || last.op}`, `${r.id}: its tape does not end with its pane's last probe`);
+  }
+});
+
 test('the command, as a lane runs it: --disc of a spoiled copy ends 1 at the first difference, of the tree\'s own disc.js 0; --base against another tree ends 1; --twice of a tree that does not repeat itself ends 1; --compare of two records of them ends 1', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pane-tape-test-'));
   try {
@@ -1277,6 +1303,12 @@ test('the corpus through the command, as a lane runs it: --base of a commit that
     const base = await command(['--base', commit, '--head', tree.full, '--runs', run, '--jobs', '2']);
     assert.equal(base.code, 1, `--base of a commit that holds ${id} (${what}), --head ${tree.full.slice(0, 9)}: ${base.out}`);
     assert.ok(stepOf(base.out) <= step, `--base of a commit that holds ${id}: seen after its step ${step}: ${base.out}`);
+    // (and the lanes' own call, --base and nothing else, this tree the head (the fifth look's R5-S1: a command that
+    // recorded the base on both sides passed every test of the file). Where the two tapes part depends on this tree;
+    // that they part at all does not: no tree holds the entry's edits but the spoiled commit)
+    const own = await command(['--base', commit, '--runs', run, '--jobs', '2']);
+    assert.equal(own.code, 1, `--base of a commit that holds ${id} (${what}), this tree the head: ${own.out}`);
+    assert.match(own.out, /the head: this tree \(/, own.out);
     // (--record of that commit by --base, --record of the corpus's commit by --base, --compare of the two)
     const recA = path.join(dir, 'rec-spoiled'), recB = path.join(dir, 'rec-corpus');
     const ra = await command(['--record', recA, '--base', commit, '--runs', run, '--jobs', '2']);

@@ -124,6 +124,90 @@ test('each kind of edge reaches what it should, and nothing else, on a small tre
   assert.equal(whyReached(g, 'test/scans.test.js', 'src/new.js'), 'lists src/');
 });
 
+// The lane enough's trace of the whole unit suite (Mon 14 Dec 2026: every module each unit file loaded and every file
+// it read or listed, put to the graph) found two reaches it did not follow. test/plan-rules.test.js lists src/ by a
+// function of another file, planFilesOf(path.join(ROOT, 'src')) of tools/lib/plan-proof.mjs, and loads each plan file:
+// a change of src/plan-fluid-loop.js did not bring it. test/episode-entry.test.js reads its fixtures by
+// path.join(FIXTURES, `${name}.sent.jsonl`): a fixture changed did not bring it. Here on a small tree of its own.
+test("a listing whose folder another file's caller hands it; a file read by a name put together and an ending", (t) => {
+  const dir = treeWith(t, {
+    'src/a.js': 'export const a = 1;\n',
+    'src/plan-x.js': 'export const x = 1;\n',
+    'cards/c.json': '{}\n',
+    // a function that lists what its parameter hands it, as an arrow with an expression for its body, and one written out
+    'tools/lister.mjs': "import fs from 'node:fs';\nexport const filesOf = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir) : []);\nexport function namesOf(dir) { return fs.readdirSync(dir); }\nexport function second(label, dir) { return fs.readdirSync(dir).map((f) => `${label}${f}`); }\n",
+    'test/lists-by-helper.test.js': `${HEAD}import { filesOf } from '../tools/lister.mjs';\nfilesOf(path.join(ROOT, 'src'));\n`,
+    'test/lists-renamed.test.js': `${HEAD}import { namesOf as names } from '../tools/lister.mjs';\nnames(path.join(ROOT, 'cards'));\n`,
+    // (the folder its second parameter hands it, and not the one its first does)
+    'data/d.json': '{}\n',
+    'test/lists-second.test.js': `${HEAD}import { second } from '../tools/lister.mjs';\nsecond(path.join(ROOT, 'cards'), path.join(ROOT, 'data'));\n`,
+    // a folder that is not there (found by ROOT alone: the top) and a temporary one hand over nothing of the tree
+    'test/lists-nothing-there.test.js': `${HEAD}import { filesOf } from '../tools/lister.mjs';\nfilesOf(path.join(ROOT, 'no-such-folder'));\nfilesOf(fs.mkdtempSync(path.join(os.tmpdir(), 'x-')));\n`,
+    'test/fixtures/out/one.out.json': '{}\n', 'test/fixtures/out/two.out.json': '{}\n', 'test/fixtures/out/three.in.json': '{}\n',
+    'test/reads-by-ending.test.js': `${HEAD}const FIX = path.join(ROOT, 'test', 'fixtures', 'out');\nfor (const n of ['one', 'two']) fs.readFileSync(path.join(FIX, \`\${n}.out.json\`), 'utf8');\n`,
+  });
+  const g = graphOf(dir);
+  const reached = (file) => [...unitsFor(g, [file]).keys()].sort();
+  assert.deepEqual(reached('src/plan-x.js'), ['test/lists-by-helper.test.js'], 'the caller lists the folder it hands over');
+  assert.deepEqual(reached('src/plan-new.js'), ['test/lists-by-helper.test.js'], 'a file not there yet, in that folder');
+  assert.equal(whyReached(g, 'test/lists-by-helper.test.js', 'src/a.js'), 'lists src/');
+  assert.deepEqual(reached('cards/c.json'), ['test/lists-renamed.test.js'], 'a name taken with `as`, of a function written out; not the folder of a parameter that is not listed');
+  assert.deepEqual(reached('data/d.json'), ['test/lists-second.test.js'], 'the folder of the parameter that is listed, the second');
+  assert.deepEqual(reached('test/another.test.js'), [], 'a folder that is not there, and a temporary one: no folder of the tree');
+  assert.deepEqual(reached('test/fixtures/out/one.out.json'), ['test/reads-by-ending.test.js']);
+  assert.equal(whyReached(g, 'test/reads-by-ending.test.js', 'test/fixtures/out/two.out.json'), 'reads test/fixtures/out/two.out.json');
+  assert.deepEqual(reached('test/fixtures/out/three.in.json'), [], 'another ending');
+});
+
+// The review of the lane enough (Mon 14 Dec 2026, S2): reading an arrow with an expression for its body as a function
+// (08fdb97) made a listing of what its parameter hands it list only the folders its calls in its own file hand over.
+// Where the file exports the arrow, or hands it about, a caller the graph does not follow may hand it any folder: by a
+// namespace (`L.filesOf(dir)`), through a re-export, as a member of an object it is handed in. Such a listing lists each
+// folder its file names too, as before the lane; one that never leaves its file is read by its calls; and a function
+// written with braces keeps what its calls and its default hand it (opened alike, it would bring test/cards.test.js to
+// every file of data/).
+test('an arrow that lists what its parameter hands it, which its file exports or hands about, lists each folder its file names too', (t) => {
+  const named = "export const SRC_NAME = 'src';\n";
+  const dir = treeWith(t, {
+    'src/a.js': 'export const a = 1;\n',
+    'data/d.json': '{}\n',
+    'cards/c.json': '{}\n',
+    // exported, and called in its own file with data/ alone
+    'tools/lister.mjs': `${HEAD}export const filesOf = (dir) => fs.readdirSync(dir);\nexport const DATA = filesOf(path.join(ROOT, 'data'));\n${named}`,
+    'test/ns.test.js': `${HEAD}import * as L from '../tools/lister.mjs';\nL.filesOf(path.join(ROOT, 'src'));\n`,
+    'test/named.test.js': `${HEAD}import { filesOf } from '../tools/lister.mjs';\nfilesOf(path.join(ROOT, 'cards'));\n`,
+    'tools/again.mjs': "export { filesOf } from './lister.mjs';\n",
+    'test/re.test.js': `${HEAD}import { filesOf } from '../tools/again.mjs';\nfilesOf(path.join(ROOT, 'src'));\n`,
+    // exported, handing its parameter on to a lister that never leaves the file
+    'tools/passes.mjs': `${HEAD}const own = (d) => fs.readdirSync(d);\nexport const filesOf = (dir) => own(dir);\nexport const DATA = filesOf(path.join(ROOT, 'data'));\n${named}`,
+    'test/passes.test.js': `${HEAD}import * as P from '../tools/passes.mjs';\nP.filesOf(path.join(ROOT, 'src'));\n`,
+    // not exported, but handed about in an object that is
+    'tools/handed.mjs': `${HEAD}const own = (dir) => fs.readdirSync(dir);\nown(path.join(ROOT, 'data'));\nexport const api = { own };\n${named}`,
+    'test/handed.test.js': `${HEAD}import { api } from '../tools/handed.mjs';\napi.own(path.join(ROOT, 'src'));\n`,
+    // never leaves its file: what its one call hands it, data/
+    'tools/local.mjs': `${HEAD}const own = (dir) => fs.readdirSync(dir);\nexport const DATA = own(path.join(ROOT, 'data'));\n${named}`,
+    'test/local.test.js': "import { DATA } from '../tools/local.mjs';\nexport { DATA };\n",
+    // a function written with braces, exported, read by its default (cards/) as before
+    'tools/braces.mjs': `${HEAD}export function cardsOf(dir = path.join(ROOT, 'cards')) { return fs.readdirSync(dir); }\n${named}`,
+    'test/braces.test.js': "import { cardsOf } from '../tools/braces.mjs';\ncardsOf();\n",
+  });
+  const g = graphOf(dir);
+  const reached = (file) => [...unitsFor(g, [file]).keys()].sort();
+  assert.deepEqual(reached('src/a.js'), ['test/handed.test.js', 'test/named.test.js', 'test/ns.test.js', 'test/passes.test.js', 'test/re.test.js'], 'a namespace, a re-export, an object it is handed in, one that hands its parameter on, and any file that imports it: each folder the file names');
+  assert.equal(whyReached(g, 'test/ns.test.js', 'src/a.js'), 'imports tools/lister.mjs, which lists src/');
+  assert.deepEqual(reached('data/d.json'), ['test/handed.test.js', 'test/local.test.js', 'test/named.test.js', 'test/ns.test.js', 'test/passes.test.js', 'test/re.test.js'], 'what its own calls hand it');
+  assert.deepEqual(reached('cards/c.json'), ['test/braces.test.js', 'test/named.test.js'], 'a caller by name, and the default of a function written with braces');
+  assert.deepEqual([...g.facts.get('tools/local.mjs').scans], ['data'], 'an arrow that never leaves its file: what its calls hand it');
+  assert.deepEqual([...g.facts.get('tools/braces.mjs').scans], ['cards'], 'a function written with braces: its default, as before');
+});
+
+test("on this tree: plan-rules.test.js lists src/ by planFilesOf, and episode-entry.test.js reads its fixtures by a name and an ending", () => {
+  const g = treeGraph();
+  assert.equal(whyReached(g, 'test/plan-rules.test.js', 'src/plan-fluid-loop.js'), 'lists src/');
+  assert.equal(whyReached(g, 'test/episode-entry.test.js', 'test/fixtures/episode-entry/page.sent.jsonl'), 'reads test/fixtures/episode-entry/page.sent.jsonl');
+  assert.equal(whyReached(g, 'test/episode-entry.test.js', 'test/fixtures/episode-entry/bare.stored.json'), 'reads test/fixtures/episode-entry/bare.stored.json');
+});
+
 // The second look's finding D1 (Sun 13 Dec 2026): a file the change took away brought none of what ran it, read it or
 // imported it by a path put together (`rm tools/main-check.mjs` left out test/main-check.test.js, which runs it), as the
 // graph counted a named file only while it was there. withGone keeps the names a change takes away: the change chooses
@@ -864,6 +948,136 @@ test('the default path: the change since the base, committed or not, files not y
   assert.equal(area.sections.ids.find((s) => s.id === idOf(NAMES.two)).why, 'area two');
   // (the selector's own two files, unit files by their names, list the tree's folders and come too)
   assert.deepEqual(sorted(area.units.files.map((u) => u.file)).filter((f) => !f.startsWith('tools/')), ['test/scan.test.js'], "--area: the unit files that reach the area's files, and the scanners");
+});
+
+// ------------------------------------------------------------------------------------------------ a commit replayed
+// The lane `enough` of the tests' spec (Mon 14 Dec 2026): a commit that broke a check, replayed through the selector,
+// says whether `npm run t` would have run what caught it. On a repository of its own whose history goes as this one's
+// went: first one tools/check.mjs with its sections in it, which knew --list and no --list-json (and, as the old one
+// did, ran every section on an option it did not know: here it writes that down); then the split, a map with `also`.
+// The replay must read the commit's own tree (today a.test.js no longer imports src/a.js), list that tree's sections by
+// what its tools/check.mjs answers, give a section still in it the home its id has today, take the commit's own change
+// (to its first parent), and say a catcher left out, or not yet there. The review of Mon 14 Dec 2026 (F1, F2) found two
+// of its verdicts held by nothing: a unit file of that tree that the change does not reach (a copy that called every
+// unit catcher caught passed), and a section of a commit that changed the old tools/check.mjs, whose lines are read one
+// by one (a copy that took everything for such a commit, and so called every catcher of it caught, passed). Both are
+// here, and a commit that takes a file away, which a unit file runs (its note on withGone).
+test('--replay: a commit that broke a check, its own change in its own tree; what the selector chose, and whether the catcher was among it', (t) => {
+  const OLD_CHECK = [
+    "import fs from 'node:fs';",
+    'const SECTIONS = [];',
+    'const section = (name, fn) => SECTIONS.push({ name, fn });',
+    SECTIONS_START,
+    "section('one: of a', async () => 1);",
+    "section('two: of b', async () => 2);",
+    "section('three: taken out since', async () => 3);",
+    SECTIONS_END,
+    "if (process.argv.includes('--list')) { for (const s of SECTIONS) console.log(s.name); process.exit(0); }",
+    "fs.writeFileSync(process.env.FIXTURE_RAN_ALL, 'every section ran, on an option it did not know');",
+  ].join('\n') + '\n';
+  const unit = (name, what) => `import test from 'node:test';\n${what}\ntest('${name}', () => {});\n`;
+  const idOf = (name) => `sec:${crypto.createHash('sha256').update(name).digest('hex').slice(0, 12)}`;
+  // (the map of that day kept homes: a home it gave a section that is registered today loses to today's, the folder of
+  // its file; the home of one taken out since is the only one there is)
+  const oldMap = { about: 'the map of that day', areas: ['one', 'two'], spine: ['package.json'], src: { 'src/a.js': 'one', 'src/b.js': 'two' }, noPage: ['test/**'], sections: { [idOf('one: of a')]: ['two'], [idOf('two: of b')]: ['two'], [idOf('three: taken out since')]: ['one'] }, retired: {}, smoke: { sections: [], units: [] }, always: [] };
+  const dir = treeWith(t, {
+    'package.json': '{"name":"orbiflow-fixture","type":"module"}\n',
+    'src/a.js': 'export const a = 1;\n', 'src/b.js': 'export const b = 1;\n',
+    'test/a.test.js': unit('a', "import { a } from '../src/a.js';"),
+    'test/b.test.js': unit('b', "import { b } from '../src/b.js';"),
+    // (a tool that a later commit takes away, and a unit file that runs it by a path put together, in code it does not
+    // call: the edge stands only while the tool is there, or the change that took it away keeps its name, withGone)
+    'tools/gone.mjs': "console.log('a tool a later commit takes away');\n",
+    'test/runs-gone.test.js': unit('runs gone', "import path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..');\nexport const later = () => spawnSync(process.execPath, [path.join(ROOT, 'tools', 'gone.mjs')]);"),
+    'tools/check.mjs': OLD_CHECK,
+    'tools/test-areas.json': `${JSON.stringify(oldMap, null, 1)}\n`,
+  });
+  for (const rel of ['tools/test-for.mjs', 'tools/lib/test-graph.mjs']) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.copyFileSync(path.join(ROOT, rel), path.join(dir, rel));
+  }
+  const ranAll = path.join(path.dirname(dir), `${path.basename(dir)}-ran-all.txt`);
+  t.after(() => fs.rmSync(ranAll, { force: true }));
+  const env = { ...process.env, FIXTURE_RAN_ALL: ranAll, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+  delete env.NODE_TEST_CONTEXT;
+  const git = (...a) => { const r = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-C', dir, ...a], { encoding: 'utf8', env }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  git('init', '-q', '-b', 'main'); git('add', '-A'); git('commit', '-q', '-m', 'one tools/check.mjs, --list alone');
+  // the culprit: a change of src/a.js, of area one
+  fs.writeFileSync(path.join(dir, 'src', 'a.js'), 'export const a = 2;\n');
+  git('commit', '-q', '-am', 'the culprit'); const culprit = git('rev-parse', 'HEAD');
+  // a culprit of the old tools/check.mjs: the line of the section `two: of b` changed, and nothing else (before the
+  // split, a commit that touched a check touched that file, and its lines are read one by one: the review's F2)
+  const twoLine = OLD_CHECK.split('\n').findIndex((l) => l.startsWith("section('two: of b'")) + 1;
+  fs.writeFileSync(path.join(dir, 'tools', 'check.mjs'), OLD_CHECK.replace("section('two: of b', async () => 2);", "section('two: of b', async () => 22);"));
+  git('commit', '-q', '-am', 'a culprit in the old tools/check.mjs'); const checkCulprit = git('rev-parse', 'HEAD');
+  // a culprit that takes a tool away, which a unit file runs
+  git('rm', '-q', 'tools/gone.mjs'); git('commit', '-q', '-m', 'a culprit that takes a tool away'); const goneCulprit = git('rev-parse', 'HEAD');
+  // then the split, the map with `also` (no homes), the section `three` taken out, a unit file that no longer imports
+  // src/a.js, and a new one
+  const write = (rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+  write('tools/check.mjs', [
+    "import { SECTIONS } from './check/harness.mjs';", SECTIONS_START, "await import('./check/sections.mjs');", SECTIONS_END,
+    "if (process.argv.includes('--list-json')) console.log(JSON.stringify(SECTIONS.map(({ id, name }) => ({ id, name }))));",
+  ].join('\n') + '\n');
+  write('tools/check/harness.mjs', "import crypto from 'node:crypto';\nexport const SECTIONS = [];\nexport const section = (name, fn) => SECTIONS.push({ id: 'sec:' + crypto.createHash('sha256').update(name).digest('hex').slice(0, 12), name, fn });\n");
+  write('tools/check/sections.mjs', "for (const f of ['one/s1.mjs', 'two/s2.mjs']) await import(new URL(f, import.meta.url).href);\n");
+  write('tools/check/one/s1.mjs', "import { section } from '../harness.mjs';\nsection('one: of a', async () => 1);\n");
+  write('tools/check/two/s2.mjs', "import { section } from '../harness.mjs';\nsection('two: of b', async () => 2);\n");
+  write('tools/test-areas.json', `${JSON.stringify({ about: 'a fixture', areas: ['one', 'two'], spine: ['package.json', 'tools/check/harness.mjs', 'tools/check/sections.mjs'], src: { 'src/a.js': 'one', 'src/b.js': 'two' }, noPage: ['test/**'], also: {}, retired: {}, smoke: { sections: [], units: [] }, always: [] }, null, 1)}\n`);
+  write('test/a.test.js', unit('a, which no longer imports src/a.js', ''));
+  write('test/new.test.js', unit('new', "import { a } from '../src/a.js';"));
+  git('add', '-A'); git('commit', '-q', '-m', 'the split, and the map with also');
+  const replay = (...a) => spawnSync(process.execPath, [path.join(dir, 'tools', 'test-for.mjs'), ...a], { cwd: dir, encoding: 'utf8', env, maxBuffer: 1 << 26 });
+  const caught = replay('--replay', culprit.slice(0, 7), '--caught-by', 'test/a.test.js', '--caught-by', 'one: of a', '--caught-by', 'three: taken out since', '--caught-by', 'test/new.test.js', '--caught-by', 'test/b.test.js', '--json');
+  // (exit 1 for the one unit file of that tree left out, and for nothing else: the review's F1)
+  assert.equal(caught.status, 1, `${caught.stdout}\n${caught.stderr}`);
+  const got = JSON.parse(caught.stdout), row = got.rows[0];
+  assert.equal(row.commit, culprit.slice(0, 7));
+  assert.deepEqual(row.files, ['src/a.js'], "the commit's own change, to its first parent");
+  assert.equal(row.whole, false);
+  assert.deepEqual(row.areas, ['one']);
+  assert.equal(row.sections.listedBy, '--list', 'its tools/check.mjs knew --list alone, and was asked that');
+  assert.ok(!fs.existsSync(ranAll), 'an older tools/check.mjs is never handed an option it does not know');
+  const [unitA, sectionOne, sectionThree, unitNew, unitB] = row.catchers;
+  assert.deepEqual([unitA.caught, unitA.why], [true, 'imports src/a.js'], "the unit file, by the commit's own tree (today it imports nothing)");
+  assert.deepEqual([sectionOne.caught, sectionOne.why, sectionOne.ids], [true, 'area one', [idOf('one: of a')]], 'a section still in its tools/check.mjs, by the home its id has today (its map then said two)');
+  assert.deepEqual([sectionThree.caught, sectionThree.why], [true, 'area one'], 'a section taken out since, by the home its own map gave it');
+  assert.deepEqual([unitNew.there, unitNew.caught], [false, false], 'a unit file the commit did not have');
+  assert.deepEqual([unitB.kind, unitB.there, unitB.caught, unitB.why], ['unit', true, false, 'its run reaches none of the changed files, by the graph'], 'a unit file of that tree that the change does not reach: left out, though another unit file was chosen and the change is of an area');
+  assert.equal(row.homeless, 0);
+  assert.deepEqual(got.summary, { commits: 1, catchers: 5, caught: 3, leftOut: 1, notThere: 1, whole: 0 });
+  // a catcher left out: exit 1, and the words say the areas apart; a list of commits and catchers by a file
+  const list = path.join(path.dirname(dir), `${path.basename(dir)}-culprits.txt`);
+  t.after(() => fs.rmSync(list, { force: true }));
+  // (and words that match two sections: `of` the first area's and the second's, one chosen and one not, left out; `e` the
+  // first area's two, both chosen, caught: the review's S3, where one chosen had made them all caught)
+  fs.writeFileSync(list, `# a comment\n${culprit.slice(0, 7)}\ttest/a.test.js\n${culprit}\ttwo: of b\tof\te\n${culprit}\ttest/b.test.js\n`);
+  const missed = replay('--replay', list);
+  assert.equal(missed.status, 1, `${missed.stdout}\n${missed.stderr}`);
+  assert.match(missed.stdout, /^ {2}two: of b: LEFT OUT \(its areas two; the change's one; no section's code in node reaches a changed file of it\)$/m);
+  assert.match(missed.stdout, /^ {2}test\/a\.test\.js: caught \(imports src\/a\.js\)$/m);
+  assert.match(missed.stdout, /^ {2}test\/b\.test\.js: LEFT OUT \(its run reaches none of the changed files, by the graph\)$/m);
+  const [idOne, idTwo, idThree] = ['one: of a', 'two: of b', 'three: taken out since'].map(idOf);
+  assert.ok(missed.stdout.split('\n').includes(`  of: LEFT OUT (2 sections match its words, 1 left out: ${idTwo} "two: of b" (its areas two; the change's one; no section's code in node reaches a changed file of it); a section's id, or more of its words, judges the one that caught it)`), missed.stdout);
+  assert.ok(missed.stdout.split('\n').includes(`  e: caught (2 sections match its words, each chosen: ${idOne} by area one; ${idThree} by area one)`), missed.stdout);
+  assert.match(missed.stdout, /^in all: 2 of 5 catchers chosen; 3 left out; 0 not in their commit's tree; 0 of 3 commits chose everything$/m);
+  // a commit that changed one line of the old tools/check.mjs: the section that line stands in, and no other (the
+  // review's F2: taken whole, the change would call every section caught); and a commit that took a tool away: the unit
+  // file that runs it, as for a change of it
+  const lines = replay('--replay', checkCulprit, '--caught-by', 'two: of b', '--caught-by', 'one: of a', '--replay', goneCulprit, '--caught-by', 'test/runs-gone.test.js', '--json');
+  assert.equal(lines.status, 1, `${lines.stdout}\n${lines.stderr}`);
+  const byLines = JSON.parse(lines.stdout), [checkRow, goneRow] = byLines.rows;
+  assert.ok(!fs.existsSync(ranAll), 'an older tools/check.mjs is never handed an option it does not know');
+  assert.deepEqual([checkRow.commit, checkRow.files, checkRow.whole, checkRow.areas], [checkCulprit.slice(0, 7), ['tools/check.mjs'], false, []]);
+  assert.deepEqual([checkRow.sections.chosen, checkRow.sections.of], [1, 3], 'the one section whose line changed, of the three of that tree');
+  const [two, one] = checkRow.catchers;
+  assert.deepEqual([two.caught, two.why], [true, `its lines changed (tools/check.mjs:${twoLine})`]);
+  assert.deepEqual([one.there, one.caught, one.why], [true, false, "its areas one; the change's none; no section's code in node reaches a changed file of it"]);
+  assert.deepEqual([goneRow.commit, goneRow.files, goneRow.whole], [goneCulprit.slice(0, 7), ['tools/gone.mjs'], false]);
+  assert.deepEqual([goneRow.catchers[0].caught, goneRow.catchers[0].why], [true, 'runs tools/gone.mjs'], 'a tool taken away brings the unit file that runs it');
+  assert.deepEqual(byLines.summary, { commits: 2, catchers: 3, caught: 2, leftOut: 1, notThere: 0, whole: 0 });
+  const wrong = replay('--replay', culprit, '--run');
+  assert.equal(wrong.status, 2, '--replay runs nothing');
 });
 
 // ------------------------------------------------------------------------------------------------ the ratchet's build

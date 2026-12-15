@@ -1286,8 +1286,13 @@ export function takeTree(repo, rev) {
   const full = execFileSync('git', ['-C', repo, 'rev-parse', '--verify', rev + '^{commit}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-page-tape-'));
   try {
-    const tar = execFileSync('git', ['-C', repo, 'archive', '--format=tar', full, 'src', 'package.json'], { maxBuffer: 1 << 30 });
-    execFileSync('tar', ['-x', '-C', dir], { input: tar });
+    // (the archive goes through a file in the tree's own folder, never tar's stdin: bsdtar stops reading at the
+    // archive's end marker, and the zeros git archive pads its last record with, written after that, met a closed pipe:
+    // "spawnSync tar EPIPE" now and then under load, Mon 14 Dec 2026; test/take-tree.test.js makes it certain)
+    const tarFile = path.join(dir, '.page-tape-src.tar');
+    execFileSync('git', ['-C', repo, 'archive', '--format=tar', '-o', tarFile, full, 'src', 'package.json']);
+    execFileSync('tar', ['-x', '-f', tarFile, '-C', dir]);
+    fs.rmSync(tarFile, { force: true });
   } catch (e) {
     fs.rmSync(dir, { recursive: true, force: true });
     throw e;

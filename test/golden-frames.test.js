@@ -297,6 +297,26 @@ test('a played cell is judged: the class the page and its fluid took against the
   assert.deepEqual(judgeCell({ cell, env: env('phone'), view: ten, up: up(env('phone')), played: frames({}) }).problems, []);
   // (a page whose governor does not say its levels is held to its class alone)
   assert.deepEqual(judgeCell({ cell, env: mid, view: { ...ten, floor: undefined, most: undefined }, up: up(mid), played: frames({}) }).problems, []);
+  // both ends of the levels, in every class: the highest one more, and another lowest (the second review of Sun 13 Dec
+  // 2026, R1: s13, a tablet's highest level 1 made 2, is seen by the highest level where the lowest is 0; a check of the
+  // lowest alone, or one skipped where the lowest is 0, as on the desk, the iPad and the Pixel 9, passed every case here)
+  for (const klass of Object.keys(CLASSES)) {
+    const e = env(klass), [floor, most] = e.levels, ok = { gpuClass: e.gpu, floor, most, print: 'jets', chart: 'uhp', said: [] };
+    const takes = (v) => [`the page's governor takes levels ${v.floor} to ${v.most}, not ${floor} to ${most} (--class ${klass})`];
+    const higher = { ...ok, most: most + 1 };
+    const lower = { ...ok, ...(floor < most ? { floor: floor + 1 } : floor > 0 ? { floor: floor - 1 } : { floor: floor + 1, most: most + 1 }) };
+    assert.deepEqual(judgeCell({ cell, env: e, view: higher, up: up(e), played: frames({}) }).problems, takes(higher), `${klass}: its highest level one more`);
+    assert.deepEqual(judgeCell({ cell, env: e, view: lower, up: up(e), played: frames({}) }).problems, takes(lower), `${klass}: another lowest level`);
+    // and the highest one less, where the class has two levels (the lane's review, S2: a check of the highest level
+    // upward alone, `most > levels[1]`, passed every case above; s13 the other way, a tablet held to level 0)
+    if (floor < most) {
+      const fewer = { ...ok, most: most - 1 };
+      assert.deepEqual(judgeCell({ cell, env: e, view: fewer, up: up(e), played: frames({}) }).problems, takes(fewer), `${klass}: its highest level one less`);
+    }
+  }
+  assert.deepEqual(Object.keys(CLASSES).filter((k) => CLASSES[k].levels[0] < CLASSES[k].levels[1]), ['tablet', 'phone', 'phone-mid'], 'the classes of two levels, whose highest is held both ways');
+  assert.deepEqual(judgeCell({ cell, env: env('tablet'), view: { gpuClass: 'tablet_high', floor: 0, most: 2, print: 'jets', chart: 'uhp', said: [] }, up: up(env('tablet')), played: frames({}) }).problems,
+    ['the page\'s governor takes levels 0 to 2, not 0 to 1 (--class tablet)'], 's13: the tablet\'s highest level 1 made 2');
   const e = env('desktop'), view = { gpuClass: 'desktop_high', floor: 0, most: 0, print: 'jets', chart: 'uhp', said: ['Play did not start here'] };
   assert.deepEqual(judgeCell({ cell, env: e, view: { ...view, late: 2 }, up: up(e), played: frames({}) }).problems, ['a worker gave no answer within 5 s, 2 times: its answer may land in another frame on another run']);
   assert.deepEqual(judgeCell({ cell, env: e, view, up: up(e), played: [] }).problems, ['no frame was kept']);
@@ -815,8 +835,60 @@ test('the command compares two folders: the table in the order the cells were as
   assert.equal(planned.code, 1);
   assert.match(planned.out, /^THE TWO PAGES DO NOT OFFER THE SAME \(their _plan\.json\):\n  the prints the page lists: weave before only$/m);
   assert.match(planned.last, /every frame has the same pixels; the two pages do not offer the same \(the prints the page lists: weave before only\)\. NOT THE SAME: what the pages offer$/);
-  assert.equal(command('--compare', P1, folder('plan-same', whole(), { plan: JSON.parse(JSON.stringify(PLAN)) })).code, 0);
-  assert.equal(command('--compare', P1, A).code, 0);
+  const bothPlanned = command('--compare', P1, folder('plan-same', whole(), { plan: JSON.parse(JSON.stringify(PLAN)) }));
+  assert.equal(bothPlanned.code, 0);
+  assert.doesNotMatch(bothPlanned.out, /the plans were not compared/);
+  // (and it says so, the second review's R2: a folder made with --cells, or topped up with --record --cells, has no _plan.json)
+  const halfPlanned = command('--compare', P1, A);
+  assert.equal(halfPlanned.code, 0);
+  assert.ok(halfPlanned.out.split('\n').includes(`note: the plans were not compared: ${A} does not say what its page offered (no _plan.json); the cells alone are judged`), halfPlanned.out);
+  assert.ok(command('--compare', A, P1).out.split('\n').includes(`note: the plans were not compared: ${A} does not say what its page offered (no _plan.json); the cells alone are judged`));
+  assert.ok(same.out.split('\n').includes('note: the plans were not compared: neither folder says what its page offered (no _plan.json); the cells alone are judged'), same.out);
+
+  // each side's own checks, and each folder's own list, are read for that side (the second review's t03 and t10): a
+  // record before that failed its checks proves nothing either; a cell the record after asked for and could not play,
+  // which the record before played, is named with the after's own reason
+  const failedBefore = command('--compare', folder('failed-before', whole().map((r) => (r.id === '3333-disc-chain-zoom' ? { ...r, problems: ['the page says its class is mobile_low, not desktop_high (--class desktop)'] } : r))), A);
+  assert.equal(failedBefore.code, 1);
+  assert.match(failedBefore.out, /^DIFF\s+3333-disc-chain-zoom .*the record before failed: the page says its class is mobile_low, not desktop_high/m);
+  const lostAfter = command('--compare', A, lost('lost-after-only'));
+  assert.equal(lostAfter.code, 1);
+  assert.match(lostAfter.out, /^DIFF\s+632-plane-jets-rest\s.*\(only in the record before; asked in the record after and not played there: the cell 632-plane-jets-rest did not end in 240\.0 s\)$/m);
+  // what the page said of itself after the cell, its levels among it (the second review's R2): a page that stops saying
+  // its levels turns the levels check off on its side, and is not the same page; the machine's counts are not its word,
+  // and a record made with no view is not judged by it
+  const V = { sig: '632', kind: 'E', chart: 'plane', print: 'jets', zoom: 1, quality: 'q1', gpuClass: 'desktop_high', tier: 0, floor: 0, most: 0, said: [], workers: 3, late: 0, noFrame: 0 };
+  const viewed = (name, v) => folder(name, whole({ '632-plane-jets-rest': { rest: { view: v } } }));
+  const VA = viewed('view-before', V);
+  assert.equal(command('--compare', VA, viewed('view-same', JSON.parse(JSON.stringify(V)))).code, 0);
+  assert.equal(command('--compare', VA, viewed('view-machine', { ...V, workers: 5, late: 1, noFrame: 2 })).code, 0);
+  const unsaid = command('--compare', VA, viewed('view-unsaid', { ...V, floor: undefined, most: undefined }));
+  assert.equal(unsaid.code, 1);
+  assert.match(unsaid.out, /^DIFF\s+632-plane-jets-rest\s.*the page said of itself floor 0, then nothing, most 0, then nothing/m);
+  assert.match(unsaid.last, /NOT THE SAME: 632-plane-jets-rest$/);
+  assert.match(command('--compare', VA, viewed('view-tier', { ...V, tier: 1 })).out, /^DIFF\s+632-plane-jets-rest\s.*the page said of itself tier 0, then 1/m);
+  assert.equal(command('--compare', A, viewed('view-after-only', V)).code, 0);
+  // the words the hand's acts drew from the page are part of it (the lane's review, S1: the tool had taken them out of
+  // the view before the record, so no compare read them): Play that no longer starts is not the same page; a view that
+  // does not keep them, as every record of the tool before Mon 14 Dec 2026, is not judged by them
+  const noPlay = command('--compare', VA, viewed('view-said', { ...V, said: ['Play did not start here'] }));
+  assert.equal(noPlay.code, 1);
+  assert.match(noPlay.out, /^DIFF\s+632-plane-jets-rest\s.*the page said of itself said \[\], then \["Play did not start here"\]/m);
+  const { said: _said, ...older } = V;
+  assert.equal(command('--compare', viewed('view-older', older), viewed('view-newer', { ...V, said: ['no slider here'] })).code, 0);
+  // every key it holds the page to, and none of the machine's counts or the card's names (the review's S1: a test of
+  // three keys let any other be dropped): each changed at once, and each named, the before and the after
+  const SAID = ['sig', 'kind', 'chart', 'print', 'zoom', 'main', 'dec', 'dark', 'pane', 'quality', 'fluid', 'moving', 'address', 'gpuClass', 'tier', 'floor', 'most', 'said'];
+  const MACHINE = ['workers', 'late', 'noFrame', 'card', 'cardOwn'];
+  const W = { sig: '633', kind: 'H', chart: 'disc', print: 'chain', zoom: 2, main: 1, dec: 1, dark: true, pane: true, quality: 'q2', fluid: true, moving: true, address: '#k=633', gpuClass: 'tablet_high', tier: 1, floor: 1, most: 1, said: ['no slider here'], workers: 9, late: 2, noFrame: 3, card: 'another', cardOwn: 'another' };
+  assert.deepEqual(Object.keys(W).sort(), [...SAID, ...MACHINE].sort());
+  const shown = (v) => (v === undefined ? 'nothing' : JSON.stringify(v));
+  const told = (k) => `${k} ${shown(V[k])}, then ${shown(W[k])}`;
+  const all = command('--compare', VA, viewed('view-all', W));
+  const row = all.out.split('\n').find((l) => /^DIFF\s+632-plane-jets-rest\s/.test(l)) || '';
+  assert.equal(all.code, 1);
+  for (const k of SAID) assert.ok(row.includes(told(k)), `the view's ${k} is compared: ${row}`);
+  for (const k of MACHINE) assert.ok(!row.includes(told(k)), `the view's ${k} is the machine's, not compared: ${row}`);
 
   // what cannot run: 2, with the reason
   for (const [args, why] of [

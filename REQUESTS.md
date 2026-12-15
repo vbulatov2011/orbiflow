@@ -10707,6 +10707,57 @@ session.**
 
 **Not tried.** His iPads, phones and Safari; bench-ios and bench-safari, which need a device.
 
+**The eleventh landing, Mon 14 Dec, evening: four lanes of the tools the refactor is proven by, by the second
+session.**
+
+- **The tapes take a commit's tree through a file** (`tools/plan-tape.mjs` and `tools/lib/page-tape.mjs`). Before,
+  they handed `git archive`'s bytes to `tar` on its stdin, and now and then that failed under load with "spawnSync tar
+  EPIPE": macOS's tar stops reading at the archive's end marker. `test/take-tree.test.js` makes the race certain with
+  a stand-in tar.
+- **The ratchet's print reaches a slow reader whole** (`tools/ratchet.mjs`). It used to exit right after writing about
+  3 MB, so over ssh its tail (the count and the verdict) was lost. It now leaves once its print has gone out, and its
+  exit codes are unchanged. `test/ratchet-flush.test.js` reads it through a slow pipe.
+- **The selector chooses enough** (`tools/test-for.mjs --replay`, `tools/lib/test-graph.mjs`).
+  - `--replay` puts a commit that broke a check through today's selector and map, and says whether what caught it was
+    chosen. Five known culprits and their seven catchers: all chosen.
+  - A trace of the whole unit suite found two reaches the graph did not follow; both are mended, and the selector
+    chooses more, never fewer.
+  - Four sections caught a spoiled file of an area that does not choose them, and the map now names them
+    (`tools/test-areas.json`, `also`).
+- **What the proof tools' reviews left** (`review-leftovers`, fifteen commits, `tools/` and `test/` only):
+  - golden frames: the unit test holds both ends of the levels check in every class; the compare says when the plans
+    were not compared, and holds what the page says of itself and the hand's words;
+  - the census: `node tools/by-case.mjs --since <commit>` refuses a number of the baseline that a hand raised;
+  - the GL tape: its copy of the page's hard-motion rule reads the surface and is held to the page's text; an edge
+    family plays each area threshold at its exact value; a shutter motion plays the late count's reset. 186 new cells,
+    3,567 in all;
+  - the pattern test: every number of the plan is walked a hair inside and outside it, and frames of one kind follow
+    frames of another;
+  - the pane tape: the test holds the length each whole run is played at, and the lanes' own call.
+- **Not yet:** the collector guard's three findings. They touch `tools/lib/playwright.mjs`, which the tools lane held
+  until the tenth landing; they can go now.
+
+**Checks for it.**
+- **Each lane:** built, then reviewed independently with spoilings of its own; where a review found a fault, mended
+  and looked at again. No must is left.
+- **At the landing, on main `288a625`:**
+  - the unit suite: 3,453 tests, one failing: the census's own test, which main fails at `288a625` (below);
+  - the whole browser ratchet: 2,780 checks in 231 sections, 34 failing, each named in `test/check-baseline.json`;
+    five failed once and passed on their retry (exit 0);
+  - the GL tape with this landing's tools against `288a625`: 3,567 cells (186 of them new), every one the same;
+  - golden frames' sample against `288a625` in desktop and tablet, with the changed compare: 42 cells and 2,777 frames
+    in each, every frame the same, no false note;
+  - the census's new check, `--since 288a625`: nothing raised.
+- **After Codex's collector batch landed beside it (`a3d834e`):** the unit suite again on that tree: 3,469 tests, two
+  failing: the census's test (main's, as above) and the collector's scale test, a time bound under load that passed
+  alone twice.
+
+**Found on the way.** Main at `288a625` fails `test/by-case.test.js`: a session's push of the Clocks' and Scrolls'
+speed added a place by chart to `src/clocks-view.js` (21 where the baseline allows 20). It was raised with that
+session in the Hub's Discussion (#132); this landing does not touch it.
+
+**Nothing to look at.** No file of the page changes.
+
 ## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
 
 > evaluate Mapbox Earcut
@@ -12287,8 +12338,12 @@ one's detector is cooling down. An unrelated nearby episode must not verify the 
   comparisons and omitted detail are disclosed. Re-read 78 notes against 2,545 private episodes. All 31 selected
   episode IDs still match, including the uniquely recorded cut for “O star-style” (15946, n-1214-131537 above).
   The 31 priorities and 20 named replays agree. The full historical misses stay in the report.
-- **11.** No new physical run of this follow-up, scheduled device approval or contact with the production
-  ingest endpoint for synthetic trials. Abrupt termination without a hide signal, unavailable storage, eviction
+- **11.** On the Pixel 9 Pro XL, Chrome 158, combined preview 5c2e4a2, one physical adb swipe gave 133 motion
+  samples in 182 frames with seven readbacks. It reported eight logical cores and unsupported CPU pressure.
+  A loopback server then deliberately returned 503 to the pagehide upload for 34 injected jumps. A reload
+  retried the identical seal once, kept the 34 count and 16 samples, then cleared the outbox on 204. No
+  production ingestion of test data or scheduled device run. Pixel 10 and iPads unavailable on this pass.
+  Abrupt termination without a hide signal, unavailable storage, eviction
   and simultaneous writes by tabs can still lose evidence. A check cannot establish what his eyes saw.
 
 **Waiting for his look.** [The tracker](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow) and the

@@ -10,10 +10,14 @@
 //   run     a script outside src/ named by a file that starts processes (spawn, execFile, fork, new Worker) or by a
 //           test: the script is run, so what it imports and runs is reached too: followed
 //   read    any other file named in a string ('src/page.js'; 'src', 'page.js' side by side as path.join takes them;
-//           a name beside a folder the same file names): the file is read as text: not followed
+//           a name beside a folder the same file names; a name put together and an ending, `${name}.sent.jsonl`, in a
+//           folder the file names: each file of it that begins and ends so): the file is read as text: not followed
 //   scan    a folder of the tree that a listing call lists (readdirSync, glob, git ls-files): what the call lists is
 //           found in its arguments, in what the file declares them to be, and for a parameter at the calls of its
-//           function; a listing whose folder is found nowhere and is not a temporary one counts as the whole tree
+//           function, in its own file and in each file that imports it by name (planFilesOf(path.join(ROOT, 'src'))
+//           lists src/ for the file that calls it); a listing whose folder is found nowhere and is not a temporary one
+//           counts as every folder its file names, and so, besides, does one handed by a parameter of an arrow with an
+//           expression for its body that its file exports or hands about (a call elsewhere may hand it any folder)
 // A page module (src/) is only imported from: it reads no file and starts no process. A file the change takes away
 // (deleted, or the old name of one renamed) still counts as there (withGone): every edge that names it stands. A file of
 // the split browser checks (tools/check/: the harness, a helper, a file of sections) makes its paths from the harness's
@@ -210,14 +214,18 @@ function stringsIn(toks, a, b, joinedFirst = false) {
 const PAGE_IMPORT = /(?:\bimport\s+(?:[^'"();]*?\s+from\s+)?|\bimport\s*\(\s*|\bexport\s+(?:\*|\{[^'"}]*\})\s*(?:as\s+[\w$]+\s+)?from\s+)['"]([^'"\n]+)['"]/g;
 
 /**
- * What one file holds of the graph: { imports, runs, reads, scans }. Imports keep a path that is not there (a module
- * taken away still selects the unit files that import it); a named file or folder counts only when it is there, or
- * when the change took it away (the tree's `gone`, withGone).
+ * What one file holds of the graph: { imports, runs, reads, scans, lists, takes, calls }. Imports keep a path that is
+ * not there (a module taken away still selects the unit files that import it); a named file or folder counts only when
+ * it is there, or when the change took it away (the tree's `gone`, withGone).
  * `{ names: true }` for a text as short as one statement (a section of tools/check.mjs): where it imports by a path
  * put together and holds an ending ('.js', `${f}.js`), each bare name it holds, with that ending, beside a folder it
  * names, is imported too (['clocks', 'model'].map((f) => imp(f + '.js'))). A whole file holds too many words for it.
+ * `lists`: the functions this file declares that list the folder a parameter hands them (name -> the parameters'
+ * places); `takes`: what it imports by name (local name -> { module, name }); `calls`, with `{ listers }` (a Set of
+ * `${module}\u0000${name}`, the lists of the tree's files): its calls of the listers it takes, with the folders each
+ * argument names (graphOf's second pass: only the calls of a lister are worth resolving).
  */
-export function factsOf(text, rel, tree, { names = false } = {}) {
+export function factsOf(text, rel, tree, { names = false, listers = null } = {}) {
   const dir = posix.dirname(rel) === '.' ? '' : posix.dirname(rel);
   // (a file of tools/check/ builds its paths from `here`, tools/, as tools/check.mjs did: a name it holds is looked for
   // from there too; the registry's, from where it stands)
@@ -245,7 +253,8 @@ export function factsOf(text, rel, tree, { names = false } = {}) {
   const loads = [];             // where an import() with a path put together stands
   const listings = [];          // [from, to]: the arguments of a listing call
   const decls = new Map();      // name -> [from, to] of what it is set to (every `const|let|var name = ...`)
-  const fns = [];               // { name, params, body: [from, to] }
+  const fns = [];               // { name, at (its name's token), params, body: [from, to] }
+  const takes = new Map();      // a name this file imports by name from a file of the tree -> { module, name }
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k];
     if (t.t === 'str' && t.v === 'ls-files') {
@@ -275,7 +284,22 @@ export function factsOf(text, rel, tree, { names = false } = {}) {
       } else if (after.t === 'str') importOf(after.v);             // import 'x'
       else if (!(after.t === 'p' && after.v === '.')) {            // import ... from 'x'
         for (let j = k + 1; j < toks.length && j < k + 400; j++) {
-          if (toks[j].t === 'id' && toks[j].v === 'from' && toks[j + 1] && toks[j + 1].t === 'str') { importOf(toks[j + 1].v); break; }
+          if (toks[j].t === 'id' && toks[j].v === 'from' && toks[j + 1] && toks[j + 1].t === 'str') {
+            importOf(toks[j + 1].v);
+            // (the names it takes by name, `import { a, b as c } from './x.mjs'`: a call of one of them is followed into
+            // that file, where a function may list the folder its caller hands it)
+            const spec = toks[j + 1].v, open = toks.slice(k + 1, j).findIndex((x) => x.t === 'p' && x.v === '{');
+            if ((spec.startsWith('./') || spec.startsWith('../')) && open >= 0) {
+              const module = posix.normalize(posix.join(dir, spec));
+              for (let q = k + 2 + open; q < j && !(toks[q].t === 'p' && toks[q].v === '}'); q++) {
+                if (toks[q].t !== 'id') continue;
+                const as = toks[q + 1] && toks[q + 1].t === 'id' && toks[q + 1].v === 'as' && toks[q + 2] && toks[q + 2].t === 'id';
+                takes.set(as ? toks[q + 2].v : toks[q].v, { module, name: toks[q].v });
+                if (as) q += 2;
+              }
+            }
+            break;
+          }
           if (toks[j].t === 'p' && toks[j].v === ';') break;
         }
       }
@@ -291,33 +315,26 @@ export function factsOf(text, rel, tree, { names = false } = {}) {
     else if (call && LISTERS.has(t.v)) listings.push([k + 2, closerOf(toks, k + 1) - 1]);
     else if ((t.v === 'const' || t.v === 'let' || t.v === 'var') && after && after.t === 'id' && toks[k + 2] && toks[k + 2].t === 'p' && toks[k + 2].v === '=') {
       // what the name is set to: up to the ',' or ';' at its own depth, or the line's end at that depth
-      let depth = 0, j = k + 3;
-      for (; j < toks.length; j++) {
-        const p = toks[j];
-        if (depth === 0 && j > k + 3 && p.nl && !(p.t === 'p' && '.?:+-*/&|,)]}'.includes(p.v))) break;
-        if (p.t !== 'p') continue;
-        if (p.v === '(' || p.v === '[' || p.v === '{') depth++;
-        else if (p.v === ')' || p.v === ']' || p.v === '}') { if (depth === 0) break; depth--; }
-        else if (depth === 0 && (p.v === ',' || p.v === ';')) break;
-      }
       const list = decls.get(after.v) || [];
-      list.push([k + 3, j - 1]);
+      list.push([k + 3, endOfValue(toks, k + 3)]);
       decls.set(after.v, list);
     }
     if (t.v === 'function' && after) {                             // function name(params) { body }
       const named = after.t === 'id' ? after.v : null, open = named ? k + 2 : k + 1;
       if (toks[open] && toks[open].t === 'p' && toks[open].v === '(') {
         const close = closerOf(toks, open), body = toks[close + 1];
-        if (named && body && body.t === 'p' && body.v === '{') fns.push({ name: named, params: paramsOf(toks, open, close), body: [close + 1, closerOf(toks, close + 1)] });
+        if (named && body && body.t === 'p' && body.v === '{') fns.push({ name: named, at: k + 1, params: paramsOf(toks, open, close), body: [close + 1, closerOf(toks, close + 1)] });
       }
     } else if (after && after.t === 'p' && after.v === '=' && before && before.t === 'id' && (before.v === 'const' || before.v === 'let')) {
-      // const name = (params) => { body }   (or async (params) =>, or one parameter without brackets)
+      // const name = (params) => { body }   (or async (params) =>, or one parameter without brackets; or an expression
+      // for its body, `const filesOf = (dir) => fs.readdirSync(dir)`, up to where the declaration ends)
       let j = k + 2;
       if (toks[j] && toks[j].t === 'id' && toks[j].v === 'async') j++;
       let params = null, arrow = -1;
       if (toks[j] && toks[j].t === 'p' && toks[j].v === '(') { const close = closerOf(toks, j); if (toks[close + 1] && toks[close + 1].v === '=' && toks[close + 2] && toks[close + 2].v === '>') { params = paramsOf(toks, j, close); arrow = close + 3; } }
       else if (toks[j] && toks[j].t === 'id' && toks[j + 1] && toks[j + 1].v === '=' && toks[j + 2] && toks[j + 2].v === '>') { params = { names: [toks[j].v], defaults: new Map() }; arrow = j + 3; }
-      if (params && toks[arrow] && toks[arrow].t === 'p' && toks[arrow].v === '{') fns.push({ name: t.v, params, body: [arrow, closerOf(toks, arrow)] });
+      if (params && toks[arrow] && toks[arrow].t === 'p' && toks[arrow].v === '{') fns.push({ name: t.v, at: k, params, body: [arrow, closerOf(toks, arrow)] });
+      else if (params && toks[arrow]) fns.push({ name: t.v, at: k, expr: true, params, body: [arrow, endOfValue(toks, k + 2)] });
     }
   }
   const strings = stringsIn(toks, 0, toks.length - 1);
@@ -362,16 +379,115 @@ export function factsOf(text, rel, tree, { names = false } = {}) {
       else reads.add(p);
     }
   }
+  // a file named by a name put together and an ending, in a folder the file names (`path.join(FIXTURES,
+  // `${name}.sent.jsonl`)`): every file of that folder that begins and ends so is read (code is imported by the rules
+  // above). The lane enough's trace of the whole unit suite, Mon 14 Dec 2026: test/episode-entry.test.js read its four
+  // fixtures so, and a fixture changed brought it not.
+  for (const tp of toks) {
+    if (tp.t !== 'tpl' || !tp.dyn) continue;
+    const first = tp.parts[0], last = tp.parts[tp.parts.length - 1];
+    if (!/^[\w.-]*\.[A-Za-z]\w{0,7}$/.test(last) || /\.[cm]?js$/.test(last) || first.startsWith('/')) continue;
+    for (const b of bases) {
+      const folder = first.includes('/') ? posix.join(b, posix.dirname(first)) : b, begins = first.includes('/') ? posix.basename(first) : first;
+      for (const f of filesIn(tree, folder)) {
+        if (f === rel || imports.has(f)) continue;
+        const base = posix.basename(f);
+        if (base.length > begins.length + last.length && base.startsWith(begins) && base.endsWith(last)) reads.add(f);
+      }
+    }
+  }
   // what each listing lists; one whose folder is found nowhere (handed in from another file) is taken to list each
-  // folder of the tree the file names, other than the top
+  // folder of the tree the file names, other than the top. So is one whose folder a parameter of an arrow with an
+  // expression for its body hands it, where the file exports that arrow or hands it about by its name (`open`), besides
+  // the folders its calls in the file hand over: a caller elsewhere may hand it any folder, by a way graphOf does not
+  // follow (a namespace, `L.filesOf(dir)`; a re-export; an object it is handed in). Such an arrow was no function to the
+  // graph before the lane enough (08fdb97), and its listing counted so; one that never leaves its file is read by its
+  // calls. The review of that lane, Mon 14 Dec 2026 (S2): `export const filesOf = (dir) => fs.readdirSync(dir)`, called
+  // in its own file with data/, had come to list data/ alone, and a unit file that listed src/ through it by a namespace
+  // was left out of a change of src/. (A function written with braces is read by its calls and its default, as it was
+  // before: opened alike, it brought 9,571 more unit files to 676 files of this tree, test/cards.test.js to every file of
+  // data/; a caller of it by a namespace is not followed, the gap the review found older than the lane.)
   const scans = new Set();
-  const ctx = { toks, decls, fns, tree, where };
+  const ctx = { toks, decls, fns, tree, where, escapes: (fn) => escapes(toks, fn) };
   for (const [a, b] of listings) {
     const got = foldersIn(ctx, a, b, new Set(), 0);
-    if (got.dirs.size) for (const d of got.dirs) scans.add(d);
-    else if (!got.elsewhere) for (const d of dirs) if (d !== '') scans.add(d);
+    for (const d of got.dirs) scans.add(d);
+    if (got.open || (!got.dirs.size && !got.elsewhere)) for (const d of dirs) if (d !== '') scans.add(d);
   }
-  return { imports, runs, reads, scans };
+  // a function that lists the folder a parameter hands it (`export const planFilesOf = (dir) => fs.readdirSync(dir)`):
+  // its name and the parameter's place, for the files that import it by name (`lists`); and this file's calls of what it
+  // imports by name, with the folders each argument names (`calls`): graphOf joins the two, so that the caller lists
+  // the folder it hands over. The lane enough's trace, Mon 14 Dec 2026: test/plan-rules.test.js lists src/ by
+  // tools/lib/plan-proof.mjs's planFilesOf(path.join(ROOT, 'src')), and src/plan-fluid-loop.js changed brought it not.
+  const lists = new Map();
+  for (const [a, b] of listings) {
+    const fn = fns.filter((f) => f.body[0] < a && b <= f.body[1]).sort((x, y) => y.body[0] - x.body[0])[0];
+    if (!fn) continue;
+    for (let j = a; j <= b; j++) {
+      const at = toks[j].t === 'id' && !isMember(toks, j) ? fn.params.names.indexOf(toks[j].v) : -1;
+      if (at >= 0) lists.set(fn.name, [...new Set([...(lists.get(fn.name) || []), at])]);
+    }
+  }
+  // (an argument that comes to the top of the tree alone hands over no folder: `path.join(ROOT, 'no-such-folder')` is
+  // found by its ROOT, the string being no folder, and would make the caller list the whole tree)
+  const calls = [];
+  const lister = (local) => { const n = takes.get(local); return Boolean(n && listers && listers.has(`${n.module}\u0000${n.name}`)); };
+  if (listers && [...takes.keys()].some(lister)) {
+    for (let k = 0; k < toks.length; k++) {
+      const t = toks[k], nx = toks[k + 1];
+      if (t.t !== 'id' || !lister(t.v) || !nx || nx.t !== 'p' || nx.v !== '(' || isMember(toks, k)) continue;
+      const args = argsOf(toks, k + 1).map(([a, b]) => { const got = foldersIn(ctx, a, b, new Set(), 0); return got.elsewhere ? [] : [...got.dirs].filter((d) => d !== ''); });
+      if (args.some((l) => l.length)) calls.push({ ...takes.get(t.v), args });
+    }
+  }
+  return { imports, runs, reads, scans, lists, takes, calls };
+}
+
+/** The lists of a graph's files, as factsOf's `listers` takes them: a Set of `${module}\u0000${name}`. */
+function listersOf(facts) {
+  const out = new Set();
+  for (const [f, fx] of facts) for (const name of (fx.lists && fx.lists.keys()) || []) out.add(`${f}\u0000${name}`);
+  return out;
+}
+const takesLister = (fx, listers) => Boolean(fx && fx.takes && [...fx.takes.values()].some((n) => listers.has(`${n.module}\u0000${n.name}`)));
+
+/**
+ * The folders a file lists by the calls it makes of another file's functions that list what they are handed (factsOf's
+ * `calls` against that file's `lists`), for graphOf and for the statements sectionReachOf reads.
+ */
+function listedByCalls(fx, facts) {
+  const out = [];
+  for (const c of (fx && fx.calls) || []) {
+    const at = facts.get(c.module)?.lists?.get(c.name);
+    if (at) for (const i of at) for (const d of c.args[i] || []) out.push(d);
+  }
+  return out;
+}
+
+/** The files that stand right in a folder of the tree (none for a folder it has not), found once a tree. */
+const byFolder = new WeakMap();
+function filesIn(tree, folder) {
+  let m = byFolder.get(tree);
+  if (!m) {
+    m = new Map();
+    for (const f of tree.files) { const d = posix.dirname(f) === '.' ? '' : posix.dirname(f); const l = m.get(d); if (l) l.push(f); else m.set(d, [f]); }
+    byFolder.set(tree, m);
+  }
+  return m.get(folder) || [];
+}
+
+/** The last token of a value that begins at `from`: up to the ',' or ';' at its own depth, or the line's end at that depth. */
+function endOfValue(toks, from) {
+  let depth = 0, j = from;
+  for (; j < toks.length; j++) {
+    const p = toks[j];
+    if (depth === 0 && j > from && p.nl && !(p.t === 'p' && '.?:+-*/&|,)]}'.includes(p.v))) break;
+    if (p.t !== 'p') continue;
+    if (p.v === '(' || p.v === '[' || p.v === '{') depth++;
+    else if (p.v === ')' || p.v === ']' || p.v === '}') { if (depth === 0) break; depth--; }
+    else if (depth === 0 && (p.v === ',' || p.v === ';')) break;
+  }
+  return j - 1;
 }
 
 /**
@@ -451,11 +567,29 @@ function foldersIn(ctx, a, b, seen, depth) {
         const arg = argsOf(toks, k + 1)[at];
         if (arg) merge(out, foldersIn(ctx, arg[0], arg[1], new Set(seen), depth + 1));
       }
+      // (and an arrow with an expression for its body that the file may not show every call of: what it is handed is
+      // open, as before such an arrow was a function to the graph: factsOf's scans)
+      if (fn.expr && ctx.escapes && ctx.escapes(fn)) out.open = true;
     }
   }
   return out;
 }
-const merge = (into, got) => { for (const d of got.dirs) into.dirs.add(d); if (got.elsewhere) into.elsewhere = true; };
+const merge = (into, got) => { for (const d of got.dirs) into.dirs.add(d); if (got.elsewhere) into.elsewhere = true; if (got.open) into.open = true; };
+
+/**
+ * Whether a function of factsOf's `fns` may be called where its file does not show it: its file exports it (`export
+ * const|function|async function|default function name`), or names it other than in a call of it (`export { name }`,
+ * `{ name }`, `list.map(name)`, `name.call(...)`, or a name it shadows: on the side of more).
+ */
+const DECLARING = new Set(['const', 'let', 'var', 'function', 'async', 'default']);
+function escapes(toks, fn) {
+  if (fn.escapes !== undefined) return fn.escapes;
+  let j = fn.at - 1;
+  while (j >= 0 && ((toks[j].t === 'id' && DECLARING.has(toks[j].v)) || (toks[j].t === 'p' && toks[j].v === '*'))) j--;
+  const exported = j >= 0 && j < fn.at - 1 && toks[j].t === 'id' && toks[j].v === 'export';
+  fn.escapes = exported || toks.some((x, q) => q !== fn.at && x.t === 'id' && x.v === fn.name && !isMember(toks, q) && !(toks[q + 1] && toks[q + 1].t === 'p' && toks[q + 1].v === '('));
+  return fn.escapes;
+}
 
 // ------------------------------------------------------------------------------------------------ the tree's graph
 /** The files of the tree (relative, with '/'), without node_modules, .git and .claude; and its folders ('' is the top). */
@@ -503,8 +637,16 @@ export function graphOf(root, { tree = treeOf(root), read = (rel) => fs.readFile
     try { text = read(f); } catch { continue; }
     facts.set(f, factsOf(text, f, tree, { names: f.startsWith(`${CHECK_DIR}/`) }));
   }
+  // (a file that hands a folder to another file's function that lists it, lists it: factsOf's calls and lists)
+  // (the second pass reads again only the files that take a lister: a call's arguments are worth resolving there alone)
+  const listers = listersOf(facts);
+  for (const [f, fx] of facts) {
+    if (!takesLister(fx, listers)) continue;
+    const again = factsOf(read(f), f, tree, { names: f.startsWith(`${CHECK_DIR}/`), listers });
+    for (const d of listedByCalls(again, facts)) fx.scans.add(d);
+  }
   const units = [...tree.files].filter(isUnitFile).sort();
-  return { root, tree, facts, units, reach: new Map(), read };
+  return { root, tree, facts, units, reach: new Map(), read, listers };
 }
 
 /**
@@ -928,7 +1070,11 @@ export function sectionReachOf(text, graph, outline = outlineOfCheck(text)) {
 function statementReachOf(text, graph, outline) {
   const lines = text.split('\n'), facts = new Map();
   const factsAt = (j) => {
-    if (!facts.has(j)) { const st = outline.statements[j]; facts.set(j, factsOf(lines.slice(st.from - 1, st.to).join('\n'), 'tools/check.mjs', graph.tree, { names: true })); }
+    if (!facts.has(j)) {
+      const st = outline.statements[j], fx = factsOf(lines.slice(st.from - 1, st.to).join('\n'), 'tools/check.mjs', graph.tree, { names: true, listers: graph.listers || null });
+      for (const d of listedByCalls(fx, graph.facts)) fx.scans.add(d);
+      facts.set(j, fx);
+    }
     return facts.get(j);
   };
   const of = new Map(), files = new Map(), dirs = new Map();
@@ -1037,9 +1183,11 @@ export function checkChange({ outline, ids, before, hunks }) {
  * The selection for a change. ctx: { map, graph, listed (node tools/check.mjs --list-json), sections: { reach
  * (sectionReachOf of tools/check.mjs as it is, or null when it could not be read section by section), ids (statement
  * index or file of sections -> ids: idsOfSections) }, check: { outline, ids, before, hunks } when tools/check.mjs
- * changed }. changed: the files changed (a renamed file by both its names). Returns { whole, units: { all, files:
- * Map(file -> why) }, sections: { all, ids: Map(id -> why) }, areas: Set, notes: [[file, what it is, what it brings]],
- * why (when whole) }. A file of sections brings the sections it registers and the smoke, not its whole area.
+ * changed, homes: Map(id -> area), the home of a section whose file does not give one (tools/test-for.mjs --replay:
+ * a section still in the tools/check.mjs of an older tree takes the home its id has today) }. changed: the files
+ * changed (a renamed file by both its names). Returns { whole, units: { all, files: Map(file -> why) }, sections: {
+ * all, ids: Map(id -> why) }, areas: Set, notes: [[file, what it is, what it brings]], why (when whole) }. A file of
+ * sections brings the sections it registers and the smoke, not its whole area.
  */
 export function selectFor(ctx, changed) {
   const { map, graph, listed } = ctx;
@@ -1090,6 +1238,7 @@ export function selectFor(ctx, changed) {
   const sections = { all: Boolean(all), ids: new Map() };
   if (!all) {
     const homes = homesOf(nodeIds);
+    if (ctx.homes) for (const [id, area] of ctx.homes) if (!homes.has(id)) homes.set(id, area);
     for (const s of listed) {
       const of = areasOfSection(map, s.id, homes.get(s.id));
       const hit = of.find((a) => areas.has(a));
