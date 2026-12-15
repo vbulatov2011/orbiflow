@@ -19,28 +19,36 @@
 //                        parentheses go (the one change a line may see: the page's step 3)
 // The old names stand in test/legacy/plan-governor.mjs. Since the move, the levers' wave 3 has made the text simpler
 // only where no value of any lever moved (node tools/plan-space.mjs --diff <commit>): the class's one name, above;
-// tierPreset's knobs written once each, by the level; and a row for the base of the solver's turns (BASE_ITERS).
+// tierPreset's knobs written once each, by the level; a row for the base of the solver's turns (BASE_ITERS); and a
+// row for the reason of a release, by class (RELEASE_REASONS).
 
 export const BASE = 'df5c945';
 
 /**
  * A row: a value that the device alone decides, made once. It is a list of pairs, [group, value]; the row's value is
- * the value of the first group that holds, and its last group is 'any', which always holds. The governor's group: the
- * phone, by its flag (rowOf, below, reads them).
+ * the value of the first group that holds, and its last group is 'any', which always holds. The governor's groups:
+ * the phone, by its flag, and a class, by its name (rowOf, below, reads them).
  *
  * BASE_ITERS: the base of the pressure solver's turns where nothing else gives one, fewer on a phone. The lever
  * baseIters and tierPreset's own fallback ask it: the governor wrote this rule in both places.
+ * RELEASE_REASONS: the reason a release of a held level gives, by class (the lever releaseReason).
  */
 const BASE_ITERS = Object.freeze([Object.freeze(['phone', 10]), Object.freeze(['any', 14])]);
+const RELEASE_REASONS = Object.freeze([
+  Object.freeze(['mobile_mid', 'auto-reset']),
+  Object.freeze(['desktop_igpu', 'auto-reset']),
+  Object.freeze(['any', null]),
+]);
 
 /**
- * The value a row gives a device, by its phone flag (tierPreset holds the flag alone, and no view). It makes nothing
- * at a call, and it reads no bound of the row: past the row's end `row[i]` is undefined, and reading its group throws.
+ * The value a row gives a device, by its phone flag and its class (tierPreset holds the flag alone, and no view: it
+ * hands no class, and its row names none). It makes nothing at a call, and it reads no bound of the row: past the
+ * row's end `row[i]` is undefined, and reading its group throws.
  */
-function rowOf(row, isPhone) {
+function rowOf(row, isPhone, gpuClass) {
   for (let i = 0; ; i++) {
     const group = row[i][0];
-    if (group === 'any' || (group === 'phone' && isPhone)) return row[i][1];
+    if (group === 'any' || (group === 'phone' ? isPhone : group === gpuClass)) return row[i][1];
   }
 }
 
@@ -123,12 +131,11 @@ export function learnedTier(dev, s) {
 /**
  * The reason a release of a held level gives (setTier('auto'): the address's or the debug bar's level let go), by class:
  * 'auto-reset' for two classes, none for the others, which then take the reason of the state they start in (the lever
- * reasons). It reads nothing of s.
+ * reasons): the row RELEASE_REASONS. It reads nothing of s.
  */
 export function releaseReason(dev, s) {
-  const { gpuClass } = dev;
-      const autoReason = (gpuClass === 'mobile_mid' || gpuClass === 'desktop_igpu') ? 'auto-reset' : null;
-  return autoReason;
+  const { isPhone, gpuClass } = dev;
+  return rowOf(RELEASE_REASONS, isPhone, gpuClass);
 }
 
 /**
