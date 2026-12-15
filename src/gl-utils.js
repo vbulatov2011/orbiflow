@@ -247,6 +247,15 @@ export function createTex2D(gl, w, h, internalFormat, format, type, filter = gl.
 /**
  * Probe whether a 2D texture internalFormat/format/type/filter is FBO-complete.
  */
+/** One full-screen pass into `fbo`, w x h, counted as an 'fboPasses' (the cusps', the zoom children's; fluid-gl.js's
+ *  own funnel leaves a viewport it has set alone). */
+export function drawFullscreen(gl, fbo, w, h, perfHooks) {
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.viewport(0, 0, w, h);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
+}
+
 export function probeFormat(gl, internalFormat, format, type, filter = gl.LINEAR) {
   const tex = createTex2D(gl, 4, 4, internalFormat, format, type, filter);
   const fbo = gl.createFramebuffer();

@@ -10,6 +10,7 @@ import {
   createDoubleFbo as glCreateDoubleFbo,
   deleteFbo,
   deleteDoubleFbo,
+  drawFullscreen,
 } from './gl-utils.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
 import { GLSL_HDR, clampVelGLSL, buildCatmull5TapGLSL, setPassStateGl } from './fluid-shaders-common.js';
@@ -530,11 +531,8 @@ export function createZoomRuntime(gl, {
     linkCompiledItem,
     setPassState() { setPassStateGl(gl, vao); },
     blit(fbo, size) {
-      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-      gl.viewport(0, 0, size, size);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      drawFullscreen(gl, fbo, size, size, perfHooks);
       lastFbo = fbo;
-      if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
     },
     /** A draw that was not a blit: the picture it wrote, and one pass more. */
     noteDraw(fbo) {

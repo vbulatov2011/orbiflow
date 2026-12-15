@@ -18,6 +18,7 @@ import {
   createDoubleFbo as glCreateDoubleFbo,
   deleteFbo,
   deleteDoubleFbo,
+  drawFullscreen,
 } from './gl-utils.js';
 import {
   GLSL_HDR, WALL_UBO_GLSL, HYP_MINKOWSKI_GLSL, clampVelGLSL,
@@ -524,11 +525,8 @@ export function createFluidCuspGL(gl, { dev: devGiven = null, isPhone = false, g
   const splatXSBuf = new Float32Array(MAX_CUSP_DYE_HITS * 2);
 
   function blit(targetFbo, w, h) {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, targetFbo);
-    gl.viewport(0, 0, w, h);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    drawFullscreen(gl, targetFbo, w, h, perfHooks);
     lastFbo = targetFbo;
-    if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);
   }
 
   function clearSlot(sl) {
