@@ -761,7 +761,10 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
     const isScreen = causeKey === 'screen' || (!!kindsArr?.includes('screen') && causeKey !== 'work-overrun' && causeKey !== 'handover' && causeKey !== 'clock' && causeKey !== 'gpu' && causeKey !== 'drag-cadence');
     const isGpu = causeKey === 'gpu' || !!kindsArr?.includes('gpu');
     const isWork = causeKey === 'work-overrun' || !!kindsArr?.includes('work') || !!kindsArr?.includes('work-overrun');
-    const slowMatch = matchesSlowFrame(ev, newSlowFrames, episodeStartMs, episodeStartPerfMs);
+    // Clock gaps are known at the beginning of the new draw. Its eventual work,
+    // a nearby slow draw or a recent GPU timer cannot explain the gap by itself.
+    const clockOnly = causeKey === 'clock' && !isGpu && !isWork;
+    const slowMatch = !clockOnly && matchesSlowFrame(ev, newSlowFrames, episodeStartMs, episodeStartPerfMs);
     const isHeldOrLate = causeKey === 'shown-held' || causeKey === 'shown-lost' || causeKey === 'handover' || causeKey === 'clock'
       || !!kindsArr?.some((k) => k === 'held' || k === 'late');
     const isCadence = causeKey === 'drag-cadence' || causeKey.endsWith('-cadence') || (!isScreen && !isGpu && !isWork && !isHeldOrLate && !!kindsArr?.includes('cadence'));
@@ -770,6 +773,7 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
     if (weight > 0) {
       if (isScreen) skipBreakdown.displayExternal += weight;
       else if (isCadence) skipBreakdown.inputCadence += weight;
+      else if (clockOnly) skipBreakdown.unknown += weight;
       else if (compiled === true) skipBreakdown.shaderCompile += weight;
       else if (fboAlloc === true) skipBreakdown.fboAlloc += weight;
       else if (isGpu) skipBreakdown.gpuBackpressure += weight;
@@ -793,6 +797,17 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
         cause: ev.cause ? String(ev.cause).slice(0, 140) : causeKey,
       };
       if (ev.n !== undefined) { formatted.n = weight; formatted.lost = round2(Number(ev.lost) || 0); }
+      if (cm > 0 && ev.clockTiming) {
+        const { at, drawGapMs, beatMs, every, callback, betweenMs, prevWorkMs, startLagMs } = ev.clockTiming;
+        const timing = formatted.clockTiming = {
+          tRelMs: relMsFromEventTime(at, episodeStartMs, episodeStartPerfMs),
+          drawGapMs: round2(drawGapMs), beatMs: round2(beatMs), every,
+        };
+        if (callback) timing.callback = callback;
+        if (betweenMs > 0) timing.betweenMs = round2(betweenMs);
+        if (prevWorkMs > 0) timing.prevWorkMs = round2(prevWorkMs);
+        if (Number.isFinite(startLagMs)) timing.startLagMs = round2(startLagMs);
+      }
       if (phase) formatted.phase = phase;
       if (Number.isFinite(jsMs)) formatted.jsMs = round2(jsMs);
       if (stage) formatted.stage = stage;

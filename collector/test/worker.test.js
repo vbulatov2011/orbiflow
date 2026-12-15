@@ -4449,6 +4449,40 @@ test('Shared additive schema: paid-plan /api/usage, nullable GPU timerSupported,
   assert.match(expMd, /^# Orbiflow Telemetry Perf Brief/);
 });
 
+test('clock samples retain only measured timing, with no invented callback or load for older skips', async () => {
+  const now = 1797000000000, { worker, env } = makeTestEnv(now);
+  const base = { drawGapMs: 33.336, beatMs: 16.666, every: 2 };
+  const timings = [
+    { ...base, tRelMs: 105, callback: 'paced', betweenMs: 8.335, prevWorkMs: 2, startLagMs: 0, extra: 'discard' },
+    { ...base, callback: 'still', betweenMs: 16.7 },
+    { ...base, callback: 'undrawn', betweenMs: 8.3 },
+    { ...base, callback: 'none' }, undefined, { ...base, callback: 'paced', betweenMs: 45, startLagMs: false },
+    { ...base, callback: 'none', betweenMs: 9 }, { ...base, every: false }, { ...base, callback: '<bad>' },
+  ];
+  const skipEvents = timings.map((clockTiming, i) => ({ tRelMs: 100 + i * 100, primaryCause: 'clock', n: 1, lost: 1,
+    clockMs: i === 1 ? 16.64 : 33.34, clockTiming }));
+  const ep = { ts: now - 1000, host: 'github-pages', app: 'orbiflow', buildId: '06002d6', sig: '*642', kind: 'H',
+    print: 'jets', chart: 'disc', primaryAction: 'drag', deviceId: 'test', frames: 439, durationMs: 7564,
+    by: 'clock', skips: timings.length, causes: { clock: timings.length }, skipBreakdown: { unknown: timings.length }, skipEvents };
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes: [ep] }) })).json();
+  const url = '/api/episodes/' + ids[0];
+  const saved = await (await callApi(worker, env, url)).json();
+  const samples = saved.skipEvents.map(e => e.clockTiming);
+  assert.deepEqual(samples[0], { tRelMs: 105, drawGapMs: 33.34, beatMs: 16.67, every: 2,
+    callback: 'paced', betweenMs: 8.34, prevWorkMs: 2, startLagMs: 0 });
+  assert.deepEqual(samples.slice(1).map(t => t?.callback), ['still', 'undrawn', 'none', undefined, undefined, undefined, undefined, undefined]);
+  assert.equal(samples[4], undefined);
+  assert.equal(samples[5].startLagMs, undefined);
+  assert.equal(samples[7], undefined);
+  assert.equal(saved.skipBreakdown.unknown, timings.length);
+  const md = await (await callApi(worker, env, url + '?format=md')).text();
+  assert.match(md, /A gap alone cannot identify device load/);
+  assert.match(md, /paced at \+8.34 ms \| 2 \| 0 \|/);
+  assert.match(md, /none observed/);
+  assert.match(md, /unrecorded/);
+  assert.doesNotMatch(md, /<bad>/);
+});
+
 test('skipBreakdown conserves each episode before grouping and leaves ambiguous skips unknown', async () => {
   const { now, worker, env, sqlite } = makeTestEnv();
   const zero = { cpuJs: 0, shaderCompile: 0, fboAlloc: 0, gpuBackpressure: 0, inputCadence: 0, displayExternal: 0 };

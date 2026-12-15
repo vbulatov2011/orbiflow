@@ -960,6 +960,22 @@ export function formatEpisodeMarkdown(ep) {
     `- **Slow Notes / Culprits:** ${(ep.slowNotes || []).length ? ep.slowNotes.join('; ') : 'none'}`,
   ];
 
+  const clockRows = (ep.skipEvents || []).filter(e => e.clockMs > 0 && (e.clockTiming || e.primaryCause === 'clock'));
+  if (ep.causes?.clock || clockRows.length) {
+    lines.push('', '## Frame clock', '',
+      'Clock gaps describe when a picture was late. The work breakdown covers the same skips. A gap alone cannot identify device load.',
+      'Each sample shows the longest gap retained in a run. The callback offset is measured from the previous draw. An idle callback can shorten the counted gap.');
+    if (clockRows.length) {
+      lines.push('', '| Run +ms | Skips | Gap ms | Gap ends +ms | Draw interval ms | Target ms | Every N refreshes | Last intervening callback | Previous work ms | Estimated start lag ms |',
+        '|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|');
+      for (const row of clockRows) {
+        const c = row.clockTiming || {};
+        const callback = c.callback === 'none' ? 'none observed' : c.callback ? `${c.callback} at +${c.betweenMs} ms` : 'unrecorded';
+        lines.push(`| +${row.tRelMs} | ${row.n ?? '-'} | ${row.clockMs} | ${c.tRelMs ?? '-'} | ${c.drawGapMs ?? '-'} | ${c.beatMs ?? '-'} | ${c.every ?? '-'} | ${callback} | ${c.prevWorkMs ?? '-'} | ${c.startLagMs ?? '-'} |`);
+      }
+    }
+  }
+
   if (ep.popEvents && ep.popEvents.length) {
     lines.push('', '## Pop Events', '', '| +ms | Kind | Score | Thresh | dL / dHF / dFine | Speed | ppt | Measurements |', '|---:|---|---:|---:|---|---:|---:|---|');
     for (const p of ep.popEvents) {

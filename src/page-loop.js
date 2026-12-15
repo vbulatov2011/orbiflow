@@ -1241,6 +1241,7 @@ export function createPageLoop(deps) {
       const p = motionPacer.step(t, { policy: isAutonomous ? 'step' : 'catch' });
       const lastActiveAt = pageFidelity.getLastActiveAt();
       if (!p.draw) {
+        if (hasRealWork) pageFidelity.syncMon.paced(t);
         const patGrace = lastActiveAt > 0 && t - lastActiveAt < 45;
         if (hasRealWork || patGrace || (surfWant && st3.grace)) {
           return { run: false, keepGoing: true };

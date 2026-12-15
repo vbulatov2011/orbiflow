@@ -335,10 +335,29 @@ function sanitizeTopStages(raw) {
   return out;
 }
 
-function parseNullableGpuMs(val) {
+function parseDurationMs(val) {
   if (typeof val !== 'number' && (typeof val !== 'string' || !val.trim())) return null;
   const n = Number(val);
   return Number.isFinite(n) && n >= 0 ? round2(Math.min(n, 60000)) : null;
+}
+
+function sanitizeClockTiming(raw) {
+  if (!isPlainObject(raw)) return;
+  const drawGapMs = parseDurationMs(raw.drawGapMs), beatMs = parseDurationMs(raw.beatMs);
+  if (!(drawGapMs > 0 && beatMs > 0 && Number.isInteger(raw.every) && raw.every >= 1 && raw.every <= 120)) return;
+  const timing = { drawGapMs, beatMs, every: raw.every };
+  if (Number.isFinite(raw.tRelMs) && raw.tRelMs >= 0) timing.tRelMs = clampInt(raw.tRelMs, 0, 86400000, 0);
+  for (const key of ['prevWorkMs', 'startLagMs']) {
+    const value = parseDurationMs(raw[key]);
+    if (value !== null) timing[key] = value;
+  }
+  const between = parseDurationMs(raw.betweenMs);
+  if (raw.callback === 'none' && raw.betweenMs == null) timing.callback = 'none';
+  if (['paced', 'still', 'undrawn'].includes(raw.callback) && between > 0 && between < drawGapMs) {
+    timing.callback = raw.callback;
+    timing.betweenMs = between;
+  }
+  return timing;
 }
 
 function sanitizeSkipEvents(raw) {
@@ -355,6 +374,8 @@ function sanitizeSkipEvents(raw) {
       clockMs: round2(clampNum(ev.clockMs ?? ev.ms ?? 0, 0, 60000, 0)),
       refreshes: clampInt(ev.refreshes ?? ev.n ?? 1, 0, 1000, 1),
     };
+    const timing = entry.clockMs > 0 && sanitizeClockTiming(ev.clockTiming);
+    if (timing) entry.clockTiming = timing;
     if (Array.isArray(ev.kinds)) {
       entry.kinds = sanitizeStringArray(ev.kinds, 8, 32);
     } else if (ev.kind) {
@@ -371,7 +392,7 @@ function sanitizeSkipEvents(raw) {
       const stg = sanitizeStr(ev.stage, 48);
       if (stg) entry.stage = stg;
     }
-    const timer = parseNullableGpuMs(ev.gpuMs), queue = parseNullableGpuMs(ev.gpuQueueMs);
+    const timer = parseDurationMs(ev.gpuMs), queue = parseDurationMs(ev.gpuQueueMs);
     if (timer !== null) {
       entry.gpuMs = timer;
       if (['event', 'frame', 'snapshot'].includes(ev.gpuMsSource)) entry.gpuMsSource = ev.gpuMsSource;
@@ -1310,9 +1331,9 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(gmRaw.gpuTimerSamples !== undefined && gmRaw.gpuTimerSamples !== null && typeof gmRaw.gpuTimerSamples !== 'boolean' && Number.isFinite(Number(gmRaw.gpuTimerSamples))
       ? { gpuTimerSamples: clampInt(gmRaw.gpuTimerSamples, 0, 1000000, 0) }
       : {}),
-    gpuMsP50: gmTimerOff ? null : parseNullableGpuMs(gmRaw.gpuMsP50 ?? gmRaw.gpuMs),
-    gpuMsP95: gmTimerOff ? null : parseNullableGpuMs(gmRaw.gpuMsP95 ?? gmRaw.gpuMs),
-    gpuMsMax: gmTimerOff ? null : parseNullableGpuMs(gmRaw.gpuMsMax ?? gmRaw.gpuMs),
+    gpuMsP50: gmTimerOff ? null : parseDurationMs(gmRaw.gpuMsP50 ?? gmRaw.gpuMs),
+    gpuMsP95: gmTimerOff ? null : parseDurationMs(gmRaw.gpuMsP95 ?? gmRaw.gpuMs),
+    gpuMsMax: gmTimerOff ? null : parseDurationMs(gmRaw.gpuMsMax ?? gmRaw.gpuMs),
     gpuQueueMsMax: round2(clampNum(gmRaw.gpuQueueMsMax ?? gmRaw.gpuQueueMs ?? 0, 0, 60000, 0)),
     gpuInFlightMax: clampInt(gmRaw.gpuInFlightMax ?? gmRaw.gpuInFlight ?? 0, 0, 128, 0),
     fboPassesMax: clampInt(gmRaw.fboPassesMax ?? gmRaw.fboPasses ?? 0, 0, 100000, 0),

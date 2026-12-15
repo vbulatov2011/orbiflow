@@ -818,6 +818,67 @@ test('E2 separates observer (by) from primary cause: work-overrun vs handover vs
   assert.equal(batch.skipEvents[0].workMs, 22);
 });
 
+test('clock gaps distinguish pending work, stillness and missing callbacks across refresh rates', () => {
+  for (const [hz, div] of [[60, 1], [120, 2]]) for (const late of [false, true]) {
+    for (const callback of ['paced', 'still', 'undrawn', 'none']) {
+      const m = createSyncMonitor({ targetHz: 60, trust: false, late });
+      const step = 1000 / hz, beat = step * div;
+      const draw = t => { m.clock(t); m.ended(m.frame('pattern', t, hz, div), t + 2); };
+      let t = 1000;
+      draw(t);
+      for (let j = 0; j < 40; j++) {
+        if (div === 2) { m.clock(t + step); m.paced(t + step); }
+        draw(t += beat);
+      }
+      assert.equal(m.skips(), 0);
+      if (callback !== 'none') m.clock(t + step);
+      if (callback === 'paced') m.paced(t + step);
+      if (callback === 'still') m.idle(t + step);
+      const gap = 2 * beat + (callback === 'still' ? step : 0);
+      draw(t + gap);
+      const events = m.stats().events;
+      const { skipEvents: [row], skipBreakdown } = formatSkipEventsBatch(events, [], 'clock', 0, 1000, () => {});
+      const c = row.clockTiming;
+      assert.equal(c.callback, callback);
+      assert.equal(c.every, div);
+      assert.equal(c.tRelMs, Math.round(t + gap - 1000));
+      assert.equal(c.prevWorkMs, 2);
+      assert.equal(c.beatMs, 16.67);
+      assert.equal(c.drawGapMs, +gap.toFixed(2));
+      assert.equal(c.betweenMs, callback === 'none' ? undefined : +step.toFixed(2));
+      assert.equal(c.startLagMs !== undefined, late);
+      assert.equal(row.clockMs, 33.33);
+      assert.equal(skipBreakdown.unknown, m.skips());
+      events[0].clockTiming.callback = 'overwritten';
+      assert.equal(m.lastEvent().clockTiming.callback, callback);
+    }
+  }
+});
+
+test('merged skips retain the longest interval with its own timestamp and last callback', () => {
+  const m = createSyncMonitor({ targetHz: 60, trust: false, late: false });
+  function draw(t) { m.clock(t); m.frame('surface', t, 120, 2); }
+  for (let i = 0; i <= 30; i++) draw(1000 + i * 1000 / 60);
+  draw(1525);
+  m.clock(1533); m.paced(1533);
+  draw(1575);
+  const { skipEvents } = formatSkipEventsBatch(m.stats().events, [], 'clock', 0, 1000, () => {});
+  assert.equal(skipEvents.length, 1);
+  assert.equal(skipEvents[0].tRelMs, 525);
+  assert.deepEqual(skipEvents[0].clockTiming, {
+    tRelMs: 575, beatMs: 16.67, drawGapMs: 50, every: 2, callback: 'paced', betweenMs: 8,
+  });
+});
+
+test('a callback gap alone never diagnoses a CPU or GPU bottleneck', () => {
+  const events = [{ jsMs: 2, gpuMs: 0.1 }, { jsMs: 10 }, { cause: 'frame clock; adjacent frame' },
+    { kinds: ['late', 'gpu'] }, { kinds: ['work', 'late'] }].map((o, i) =>
+    ({ at: 100 + i * 80, first: 10 * i + 1, kinds: ['late'], clockMs: 25, ...o }));
+  const { skipBreakdown: b, causes } = formatSkipEventsBatch(events,
+    [{ frame: 23, ms: 11 }], 'clock', 0, 0, () => {});
+  assert.deepEqual([causes.clock, b.unknown, b.gpuBackpressure, b.cpuJs], [3, 3, 1, 1]);
+});
+
 test('E2 exact cause conservation across ring wraps (0, 1, 24, 25, 256, 257, 512, 513, 1024), delayed flushes, view switches, and resets', () => {
   for (const targetCount of [0, 1, 24, 25, 256, 257, 512, 513, 1024]) {
     const m = createSyncMonitor({ targetHz: 60, trust: false });

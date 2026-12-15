@@ -136,7 +136,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   const acc = createSkipAccount({ ring }), wait = new Float64Array(ring);
   let small = [], newest = null, nth = 0, lostAt = -Infinity, onlyScreen = 0, waited = -1, stretchFrom = 0, unasked = false;
   let met60 = false, slowHz = 0, knownHz = 0, handT = 0;      // (knownHz: the clock's rate where it is one that screens have)
-  let beatA = 0, beatB = 0, stillBeat = 0;       // (the last two beats of the clock, and the last in which nothing had moved)
+  let beatA = 0, beatB = 0, stillBeat = 0, pacedBeat = 0;
   // (the refresh that the frame of time `t` is for. The account goes by it, and the clock's rate: a frame that WebKit began
   // late and that the next one follows in its time has lost nothing, and the two are no sign of a faster clock. `late`: the
   // kind of browser, rhythm.js; a test says which)
@@ -218,7 +218,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   const blank = (s) => ({
     id: 0, at: tRaf[s % ring], anchor: s, first: s, last: s, kinds: [], refreshes: 0, cause: '', note: '', whys: [],
     handedMs: 0, shownMs: 0, clockMs: 0, beatMs: 0, workMs: 0, budgetMs: 0, gpuMs: 0, gpuQueueMs: 0, handMs: -1,
-    shown: false, open: false, n: 0, lost: 0, own: 0, nth: 0, between: '',
+    shown: false, open: false, n: 0, lost: 0, own: 0, nth: 0, clockTiming: null,
     _fromClock: false, _isRun: false, _isSmall: false, _inTime: 0, _clockCounted: 0, _gpuShown: 0,
     _primaryCause: null, _countedN: 0, _countedRefreshes: 0,
   });
@@ -353,7 +353,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     const parts = [];
     if (e.shown && e.shownMs > 0) parts.push(`${Math.round(e.shownMs)} ms late`);
     if (e.handedMs > 0) parts.push(`handed over ${e.handedMs.toFixed(1)} ms after the frame's time`);
-    else if (e._fromClock && e.clockMs > 0) parts.push(`the frame clock came ${e.clockMs.toFixed(1)} ms after the frame before, where ${e.beatMs.toFixed(1)} is the beat${e.between || ''}`);
+    else if (e._fromClock && e.clockMs > 0) parts.push(`the frame clock came ${e.clockMs.toFixed(1)} ms after the ${e.clockTiming?.drawGapMs > e.clockMs ? 'last idle beat' : 'frame before'}, where ${e.beatMs.toFixed(1)} is the beat${beatDescription(e.clockTiming)}`);
     else if (e.shown && !e.kinds.includes('late') && !e.kinds.includes('work')) parts.push(e.handMs >= 0 ? `the page handed it over in time, ${e.handMs.toFixed(1)} ms after the frame's time` : 'the page was in time');
     if (e.workMs > 0) parts.push(`frame work took ${e.workMs.toFixed(1)} ms${e.budgetMs > 0 ? ` (budget ${e.budgetMs.toFixed(1)} ms)` : ''}`);
     if (e.gpuMs > 0) parts.push(`GPU ${e.gpuMs.toFixed(1)} ms`);
@@ -366,7 +366,11 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (!info) return;
     if (info.handedMs > e.handedMs) e.handedMs = info.handedMs;
     if (info.shownMs > e.shownMs) e.shownMs = info.shownMs;
-    if (info.clockMs > e.clockMs) { e.clockMs = info.clockMs; e.beatMs = info.beatMs; e.between = info.between || ''; }
+    if (info.clockMs > e.clockMs) {
+      e.clockMs = info.clockMs; e.beatMs = info.beatMs;
+      // One run may span several intervals. Keep the observations of the largest gap together.
+      e.clockTiming = info.clockTiming || null;
+    }
     if (info.fromClock || info._fromClock) e._fromClock = true;
     if (info.workMs > e.workMs) { e.workMs = info.workMs; if (info.budgetMs > 0) e.budgetMs = info.budgetMs; }
     if (info.gpuMs > e.gpuMs) e.gpuMs = info.gpuMs;
@@ -626,7 +630,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     hz = displayHz > 0 ? displayHz : 60; div = d;
     wait[i] = 0;
     paceAccount(T, d);
-    const fresh = !follows || unasked, lostMs = fresh ? 0 : acc.frame(serial, refreshOf(t));
+    const fresh = !follows || unasked, refresh = fresh ? t : refreshOf(t), lostMs = fresh ? 0 : acc.frame(serial, refresh);
     unasked = false;
     if (fresh) { acc.start(serial, refreshOf(t)); stretchFrom = serial; }
     if (freezeGap > 0) recordFreezeStall(t, freezeGap, 'freeze-stall');
@@ -638,7 +642,17 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       const clockGap = t - seen;
       const clockLimit = Math.max(1.4 * floorMs, (d + (d > 1 ? 0.55 : 0.4)) * T) + coarseTimerMs;
       if (pos[i] > GRACE_FRAMES) {
-        const info = { clockMs: clockGap, beatMs: effBeat, between: beatBetween(lastT, t), fromClock: true };
+        const info = { clockMs: clockGap, beatMs: effBeat, fromClock: true };
+        if (clockGap >= clockLimit || lostMs > 0) {
+          const b = beatA < t ? beatA : beatB, prevWork = work[(serial - 1) % ring];
+          const timing = info.clockTiming = { at: t, drawGapMs: dt, beatMs: effBeat, every: d };
+          if (prevWork > 0) timing.prevWorkMs = prevWork;
+          if (byBeginning) timing.startLagMs = Math.max(0, t - refresh);
+          if (b > lastT && b < t) {
+            timing.betweenMs = b - lastT;
+            timing.callback = b === pacedBeat ? 'paced' : b === stillBeat ? 'still' : 'undrawn';
+          } else if (beatA === t) timing.callback = 'none';
+        }
         if (clockGap >= clockLimit) slip('late', serial, Math.max(1, Math.round(clockGap / Math.max(T, floorMs)) - (floorMs > d * T ? 1 : d)), info);
         lose('late', serial, lostMs, info);
         if (!trust && pos[i] > GRACE_FRAMES + 1 && serial - stretchFrom > GRACE_FRAMES + 1) acc.stand(acc.stoodMs(serial - 1));
@@ -673,11 +687,13 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     acc.still(refreshOf(t)); stillBeat = t;
   }
 
-  /** What became of the clock's last beat between the pictures of two times, for a picture that came late: was there one, and why was nothing drawn. */
-  function beatBetween(from, t) {
-    const b = beatA < t ? beatA : beatB;
-    if (!(b > from && b < t)) return '';
-    return `, a beat ${(b - from).toFixed(1)} ms in ${b === stillBeat ? 'found nothing moved' : 'not drawn'}`;
+  // Deliberately waiting with work pending is different from idle(). It changes no deadline.
+  function paced(t) { pacedBeat = t; }
+
+  function beatDescription(timing) {
+    if (!timing?.betweenMs) return '';
+    const what = timing.callback === 'paced' ? 'deferred by the pacer' : timing.callback === 'still' ? 'found nothing moved' : 'not drawn';
+    return `, a beat ${timing.betweenMs.toFixed(1)} ms in ${what}`;
   }
 
   const snapClockHz = (estRaw, hasFastBeats = false) => {
@@ -1141,6 +1157,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (e.handedMs > 0) o.handedMs = e.handedMs;
     if (e.shownMs > 0) o.shownMs = e.shownMs;
     if (e.clockMs > 0) o.clockMs = e.clockMs;
+    if (e.clockTiming) o.clockTiming = { ...e.clockTiming };
     if (e.workMs > 0) o.workMs = e.workMs;
     if (e.budgetMs > 0) o.budgetMs = e.budgetMs;
     if (e.gpuMs > 0) o.gpuMs = e.gpuMs;
@@ -1314,7 +1331,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   }
 
   return {
-    frame, idle, clock, clockHz: () => tickHz, drawHz, drawSerial, cursor, lastEvent, rest, presented, handed, away,
+    frame, idle, paced, clock, clockHz: () => tickHz, drawHz, drawSerial, cursor, lastEvent, rest, presented, handed, away,
     noteGpuOverrun, noteGpuQueue, noteDragFrame, screen, ended, reset, setTrust, setTargetHz, trace, windowMax,
     stats, runStats, fpsLine, skips: acc.skips, lostAt: () => lostAt, frames: () => n, generation: () => generation,
     getPresentation: (startMs = 0) => presentation.read(serial, startMs),

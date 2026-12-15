@@ -16921,3 +16921,67 @@ On the mini, e38895f replayed the old gesture totals in guarded Chromium with 30
 - 11. The mini ran the checks. No Safari, M5, iPad or Pixel was used.
 
 **Waiting for his look** in Safari on the M5, [2∗32 Jets](<https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=2.4_0.25_1_a0&print=jets&tc=g1_c2.0.1&v=0_0.5371458199_0.1239224205_1.560077113&z=1.039&dec=0>).
+
+## Mon 14 Dec 2026, 14:37, spoken · n-1205-164909 · n-1214-143752 · Hub #214 · ∗642 Jets
+
+> Feedback to [OrbiFlow:|Orbi] [∅|Flow,] the Star 642 is quite jerky.
+
+**Telemetry**, 14:33 to 14:41 (84 episodes):
+
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*642` · jets · disc, zoom 0.35 to
+  4.25, picture 2237x1453 and 2752x1788; 56 episodes, 153 skips, 16 pops, ghost 1.2, blurry, 56.4 fps (min1s
+  50.5)@120Hz(d2), i95=21.16/iWorst=121.82ms, workMax=36.7ms, hoMax=17.76ms, gpuQ=16.46ms, slowFrames=352,
+  onsetSkips=7, webkitLate=242, anomalies=33(moderate-ghosting,tab-return-reload,tab-return); tc, ambient, drag,
+  print-menu, paint
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `238` · jets · disc, zoom 0.72 to 1,
+  picture 2237x1453 and 2752x1788; 14 episodes, 23 skips, 13 pops, ghost 1.2, 59.3 fps (min1s 57.5)@120Hz(d2),
+  i95=17.42/iWorst=37.82ms, workMax=24.88ms, hoMax=7.62ms, gpuQ=6.34ms, slowFrames=44, onsetSkips=3, webkitLate=73,
+  anomalies=9(moderate-ghosting,severe-ghosting); catalog, drag, info, turn, tc
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*237` · jets · disc, zoom 1, picture
+  2752x1788 and 2237x1453; 11 episodes, 14 skips, 0 pops, 59.6 fps (min1s 58)@120Hz(d2), i95=17.4/iWorst=38.78ms,
+  workMax=30.42ms, hoMax=17.26ms, gpuQ=6.16ms, slowFrames=28, webkitLate=31; catalog, paint, drag, tc, ambient
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `237` · jets · disc, zoom 1, picture
+  2237x1453 and 2752x1788; 3 episodes, 2 skips, 0 pops, 59.7 fps (min1s 59.2)@120Hz(d2), i95=17.78/iWorst=26.44ms,
+  workMax=18.1ms, hoMax=13.36ms, slowFrames=4, onsetSkips=1, webkitLate=4, anomalies=1(noop-click); catalog,
+  surface-turn, drag
+- nearest to the note: episode 16491 on iPad (M4) · Chrome 159 · GPU, ended 14:37:53, `*642` · jets · disc, 13 skips
+  and 1 pop in 439 frames, 58.1 fps (min1s 52.6)@120Hz(d2), i95=19.88/iWorst=30.78ms, workMax=10.54ms, hoMax=9.18ms,
+  slowFrames=11, webkitLate=21, anomalies=2(moderate-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1&v=0_-0.130804552_0.5032842021_0.0350109492&z=0.955&eye=-0.32_-0.484_1_0.008
+  . Replay: `node tools/repro-episode.mjs 16491`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797287872000&padSec=240&compact=1&limit=200`
+
+
+**Class.** Jerky motion on a fast display. The board joins this to the Sat 5 Dec 16:49 report of skips
+scrolling ∗642 on iPad. This is the starred surface, separate from the mouse report on 642.
+At 06002d6, all 13 skips in 16491 came from the frame clock (29.61 per thousand frames,
+one pop or 2.28 per thousand). The work breakdown attributed one to script and left 12 unknown.
+These are the same 13 skips. Twelve captured runs include one worth two skips. Each recorded an
+undrawn beat. At 120 Hz, drawing every other refresh is normal. Nothing there establishes *why*
+the page waited. The 21 WebKit late starts do not represent another 21 skips.
+
+**Built.** The main loop marks only a deliberate wait with work pending. A run keeps the
+longest counted interval with its own end time, full draw interval, target, divisor, previous
+frame work when known, WebKit's estimated start lag and the last callback between draws.
+Distinguish paced, still, undrawn for an unknown reason, none observed and missing evidence.
+The inspector and episode Markdown retain the distinction. A clock gap by itself no longer
+attributes a skip to a nearby slow frame, a small GPU timer or a later snapshot. Keep direct
+work and GPU witnesses. No timing policy, skip count, drawing or physical input changed.
+
+**Checks.** Guarded mini Chromium replay of 16491 before this change found one pop and two
+shutter-risk samples in 207. It counted 97 skips in 455 frames on a 60 Hz headless clock at
+26.2% host CPU busy. This does not reproduce the iPad's timing or establish the cause.
+126 focused unit checks and 4 local Worker checks passed. Inspected the two dashboard
+screenshots at Pixel 9 and laptop widths, with fixture data. No hardware, Safari or full suite.
+A matching live return and rates on the new build are outstanding.
+
+- 0. Clock loss across streams and refresh rates, including the iPad's 120 Hz divided by two.
+- 1. Swept 60 and 120 Hz with both timestamp conventions and all four observed callback states.
+- 7. Normal pacing still gives zero skips. The observation changes no pacing decision.
+- 8. Reused the existing clock. Extra timing is bounded by the retained skip samples.
+- 9. Inspected the callback label and timing at phone and laptop widths in Chromium.
+- 10. Tested merged intervals, idle credit, missing evidence and false CPU and GPU attribution.
+- 11. The drag remains open for a fresh M4 iPad report. No smoother motion claimed.
+
+**Waiting for his look** on [∗642 Jets in M4 iPad Chrome](<https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1&v=0_-1.1782546696_0.5259086148_0.0335920075&z=0.955&eye=-0.32_-0.484_1_0.008>).

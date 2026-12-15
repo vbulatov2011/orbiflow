@@ -4230,10 +4230,19 @@
         if (entry.type === 'skip') {
           const ev = entry.item;
           const cause = ev.cause || (Array.isArray(ev.kinds) ? ev.kinds.join('+') : 'skip');
+          const timing = ev.clockTiming;
+          const callbackLabel = { paced: 'pacer deferred work', still: 'no change', undrawn: 'reason unknown' }[timing?.callback];
           const detail = [
+            ev.n > 1 ? `${ev.n} skips in this run` : '',
             ev.handedMs ? `handed ${num(ev.handedMs).toFixed(1)}ms` : '',
             ev.shownMs ? `shown ${num(ev.shownMs).toFixed(1)}ms` : '',
             ev.clockMs ? `clock ${num(ev.clockMs).toFixed(1)}ms` : '',
+            timing ? `draw interval ${timing.drawGapMs} ms (target ${timing.beatMs} ms, ${timing.every} refresh${timing.every === 1 ? '' : 'es'})` : '',
+            timing?.tRelMs != null ? `gap ended at +${timing.tRelMs} ms` : '',
+            timing?.callback === 'none' ? 'no intervening callback observed' :
+              callbackLabel ? `last intervening callback ${timing.betweenMs} ms after prior draw (${callbackLabel})` : '',
+            timing?.prevWorkMs != null ? `previous work ${timing.prevWorkMs} ms` : '',
+            timing?.startLagMs != null ? `estimated start lag ${timing.startLagMs} ms` : '',
             ev.refreshes ? `${ev.refreshes} refreshes` : '',
             ev.phase ? `phase=${ev.phase}` : '',
             ev.jsMs !== undefined ? `js=${num(ev.jsMs).toFixed(1)}ms` : '',
@@ -4741,7 +4750,7 @@
         </div>
 
         <div class="drawer-section">
-          <h4>GPU Metrics &amp; Skip Root-Cause</h4>
+          <h4>GPU metrics and skip attribution</h4>
           ${epGpu ? `
             <div class="metric-grid">
               <div class="metric-mini"><div class="m-k">GPU ms (p50 / p95 / max)</div><div class="m-v num">${num(epGpu.gpuMsP50).toFixed(1)} / ${num(epGpu.gpuMsP95).toFixed(1)} / ${num(epGpu.gpuMsMax).toFixed(1)} ms</div></div>
@@ -4754,6 +4763,7 @@
           ` : '<div style="color:var(--muted); font-size:12.5px;">No per-episode GPU metrics captured.</div>'}
           <div style="font-size:12px; color:var(--ink-2);">
             <strong>Skip Breakdown:</strong> <span class="mono">${esc(epSbStr)}</span>
+            ${num(ep.causes?.clock) > 0 ? '<div>Clock gaps describe when a picture was late. The breakdown covers the same skips. A gap alone cannot identify device load.</div>' : ''}
           </div>
         </div>
 

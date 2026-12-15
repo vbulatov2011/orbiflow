@@ -279,7 +279,7 @@ function makeMockStore() {
       maxDelayMs: 33.4,
       primaryAction: 'drag',
       actions: ['drag', 'flick', 'zoom'],
-      causes: { 'shown-held': 5, 'shown-lost': 2 },
+      causes: { 'shown-held': 3, 'shown-lost': 2, clock: 2 },
       slowNotes: ['fluid-advect 11.2ms', 'texSubImage 4.1ms'],
       topStages: [
         { name: 'fluid-advect', ms: 11.2 },
@@ -288,6 +288,8 @@ function makeMockStore() {
         { name: 'commit', ms: 1.1 },
       ],
       skipEvents: [
+        { tRelMs: 850, n: 2, kinds: ['late'], clockMs: 26, primaryCause: 'clock', cause: 'frame clock',
+          clockTiming: { tRelMs: 875, drawGapMs: 26, beatMs: 16.67, every: 2, callback: 'paced', betweenMs: 8.4, prevWorkMs: 3, startLagMs: 0 } },
         { tRelMs: 1420, kinds: ['shown-held'], handedMs: 6.4, shownMs: 19.8, clockMs: 16.7, refreshes: 2, cause: 'shown-held', phase: 'play', jsMs: 2.1, stage: 'fluid.advect', gpuMs: 14.2, fboPasses: 44, compiled: false, resChanged: false, tier: 2 },
         { tRelMs: 3180, kinds: ['shown-lost'], handedMs: 14.6, shownMs: 22.8, clockMs: 33.4, refreshes: 2, cause: 'shown-lost', phase: 'drag', jsMs: 11.4, stage: 'fluid.step', gpuMs: 9.8, fboPasses: 38, compiled: false, resChanged: true, tier: 2 },
       ],
@@ -1356,7 +1358,10 @@ async function run() {
     assert.ok((await page.textContent('#inspector-body')).includes('Image quality & detector events'));
     assert.ok((await page.textContent('#inspector-body')).includes('ANOMALY (white-swath'));
     assert.ok((await page.textContent('#inspector-body')).includes('ANOMALY (drag-cadence-jerk'));
-    assert.ok((await page.textContent('#inspector-body')).includes('GPU Metrics & Skip Root-Cause'));
+    const inspector = await page.textContent('#inspector-body');
+    assert.match(inspector, /GPU metrics and skip attribution/);
+    assert.match(inspector, /A gap alone cannot identify device load/);
+    assert.match(inspector, /2 skips in this run.*target 16\.67 ms.*gap ended at \+875 ms.*callback 8\.4 ms after prior draw \(pacer deferred work\).*estimated start lag 0 ms/s);
     assert.ok((await page.textContent('#inspector-body')).includes('44 / 68'));
     assert.ok((await page.textContent('#inspector-body')).includes('phase=play'));
     assert.ok((await page.textContent('#inspector-subtitle')).includes('testbuild@20261207'));
@@ -1453,6 +1458,9 @@ async function run() {
       await pan.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-pan-${profile.id}.png`) });
       await event.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-pan-event-${profile.id}.png`) });
       const pointer = page.locator('#inspector-body .trace-item', { hasText: 'pointer-motion' });
+      const clock = page.locator('#inspector-body .trace-item', { hasText: 'pacer deferred work' });
+      assert.ok(await clock.evaluate(el => el.scrollWidth <= el.clientWidth), `Clock evidence fits ${profile.id}`);
+      await clock.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-clock-${profile.id}.png`) });
       assert.match(await pointer.textContent(), /dt=110ms.*mouse drag on pattern · 6 moves · first move to dispatch 0 ms · first move to camera submission 17.5 ms · partial gesture, no replay/s);
       assert.ok(await pointer.evaluate(el => el.scrollWidth <= el.clientWidth), `Pointer observation fits ${profile.id}`);
       const wheel = page.locator('#inspector-body .trace-item', { hasText: 'first event to dispatch' });
