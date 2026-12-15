@@ -467,8 +467,9 @@ final dot, which holds for a beacon as a page closes, a worker and a service wor
 every context. A launch may name `collector: 'answered'` (every request to the collector answered inside the browser
 with an empty OK), and otherwise it is refused; a browser launched elsewhere (`connectOverCDP`, or a Selenium hub that
 `SELENIUM_REMOTE_URL` or Playwright's test hook names), any option of Playwright's test hooks (`__testHook…`), a server
-a launch opens (`launchServer`) and a debugging port (`--remote-debugging-port` or `-address`), where a client of a
-tool's own makes contexts the door never hands out, a proxy (at launch, in a context, in a context the debugging
+a launch opens (`launchServer`) or a browser the door launched opens for other clients (`bind`, by a WebSocket or a
+socket's path) and a debugging port (`--remote-debugging-port` or `-address`), where a client of a tool's own makes
+contexts the door never hands out, a proxy (at launch, in a context, in a context the debugging
 protocol makes, or the one Playwright puts before a context for client certificates: each looks the name up itself),
 `--host-rules`, an `EXCLUDE` among a launch's own rules, an extension (it can set a proxy, and its settings stand above
 every switch), an `ignoreDefaultArgs` that would take the door's own arguments off (any value but a list, or a list

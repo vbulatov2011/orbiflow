@@ -565,7 +565,11 @@ test('the WebKit view is given no host through which a page could reach the coll
 
 // ------------------------------------------------------------------------------------- the door, over a stand-in
 const STAND_IN = `
-export const seen = { launches: [], routes: [], contexts: [] };
+export const seen = { launches: [], routes: [], contexts: [], binds: [] };
+function bindable(name, browser) {                                  // a browser bound for other clients: what it was asked
+  browser.bind = async (title, o) => { seen.binds.push({ engine: name, title, o }); return { endpoint: 'ws://127.0.0.1:1/' }; };
+  return browser;
+}
 function cdpSession() {                                              // the debugging protocol: what it is sent
   const s = { sent: [], async send(method, params) { s.sent.push([method, params]); return { ok: method }; }, on() {}, async detach() {} };
   return s;
@@ -599,12 +603,12 @@ function type(name) {
     executablePath: () => '/stand-in/' + name,
     async launch(opts) {
       seen.launches.push({ engine: name, how: 'launch', opts });
-      const browser = { browserType: () => t, async newContext(o) { seen.contexts.push(o); return context(browser); }, async newPage(o) { return (await this.newContext(o)).newPage(); }, newBrowserCDPSession: async () => cdpSession() };
+      const browser = bindable(name, { browserType: () => t, async newContext(o) { seen.contexts.push(o); return context(browser); }, async newPage(o) { return (await this.newContext(o)).newPage(); }, newBrowserCDPSession: async () => cdpSession() });
       return browser;
     },
     async launchPersistentContext(dir, opts) {
       seen.launches.push({ engine: name, how: 'persistent', dir, opts });
-      const browser = { browserType: () => t, async newContext(o) { seen.contexts.push(o); return context(browser); }, newBrowserCDPSession: async () => cdpSession() };   // (Playwright 1.62 gives it one)
+      const browser = bindable(name, { browserType: () => t, async newContext(o) { seen.contexts.push(o); return context(browser); }, newBrowserCDPSession: async () => cdpSession() });   // (Playwright 1.62 gives it one)
       const ctx = context(browser);
       await ctx.newPage();                                            // a kept profile opens with a page
       return ctx;
@@ -657,6 +661,18 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
       for (const collector of [undefined, 'answered']) await assert.rejects(async () => pw[engine].launchServer({ collector }), /client the door does not hand out/, `${engine} server, ${collector ?? 'refused'}`);
     }
     assert.equal(stand.seen.launches.length, launched, 'and no server reached Playwright');
+    // and the same server opened after the launch: bind() on a browser the door launched or a kept profile's, in every
+    // engine and both ways, by a WebSocket or a socket's path (the fourth review's S1, Tue 15 Dec 2026: Playwright's own
+    // connect() there, around the door, made a context with a proxy that took a guarded browser's post to a stand-in proxy)
+    for (const engine of ['chromium', 'webkit', 'firefox']) {
+      for (const collector of [undefined, 'answered']) {
+        const how = `${engine}, ${collector ?? 'refused'}`;
+        await assert.rejects(async () => (await pw[engine].launch({ collector })).bind('a tool', { host: '127.0.0.1', port: 0 }), /client the door does not hand out/, `${how}: a launched browser bound by a WebSocket`);
+        await assert.rejects(async () => (await pw[engine].launch({ collector })).bind('a tool'), /client the door does not hand out/, `${how}: and by a socket's path`);
+        await assert.rejects(async () => (await pw[engine].launchPersistentContext('/kept', { collector })).browser().bind('a tool'), /client the door does not hand out/, `${how}: a kept profile's browser bound`);
+      }
+    }
+    assert.deepEqual(stand.seen.binds, [], 'and no bind reached Playwright');
 
     // 'refused' in Chromium puts no route (interception and the cache stay as they were); 'answered' answers
     const refused = await (await pw.chromium.launch({})).newContext();

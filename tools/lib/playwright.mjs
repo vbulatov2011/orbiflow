@@ -21,9 +21,10 @@
 // and turns the cache off. WebKit and Firefox take a route on every context instead. What would get around the rule is
 // refused: a browser launched elsewhere (connect, connectOverCDP, a Selenium hub that SELENIUM_REMOTE_URL or
 // Playwright's test hook names), Playwright's _android and _electron, and any option of its test hooks (__testHook…); a
-// server a launch opens (launchServer) and a debugging port (--remote-debugging-port or -address): a client of a tool's
-// own there makes contexts the door never hands out; a proxy, at launch, in a context, in a context the debugging
-// protocol makes, or the one Playwright puts before a context for its client certificates (each looks the name up
+// server a launch opens (launchServer) or a browser the door launched opens for other clients (bind, by a WebSocket or a
+// socket's path), and a debugging port (--remote-debugging-port or -address): a client of a tool's own there makes
+// contexts the door never hands out; a proxy, at launch, in a context, in a context the debugging protocol makes, or
+// the one Playwright puts before a context for its client certificates (each looks the name up
 // itself); --host-rules; an extension (it can set a proxy, and its settings stand above every switch); an EXCLUDE among
 // a launch's own rules (it undoes the MAP); each switch in either spelling Chromium takes, two dashes or one
 // (-proxy-server is --proxy-server to it); Playwright's ignoreDefaultArgs where it would take the door's arguments off
@@ -387,10 +388,18 @@ function holdContext(ctx, how, hosts, guarded, base) {
 }
 
 /** Every context of the browser refuses a proxy and holds its tools' routes; when `route`, it takes the guard's route;
- *  its debugging protocol's sessions are guarded (guardSession); and the browser's browserType() is `type`, the guarded
- *  one, not Playwright's own. */
+ *  its debugging protocol's sessions are guarded (guardSession); its bind() is refused; and the browser's browserType()
+ *  is `type`, the guarded one, not Playwright's own. */
 function guardBrowser(browser, mode, hosts, route, type) {
   if (!browser || typeof browser !== 'object') return browser;
+  // (bind() opens a server on a browser the door launched, a WebSocket or a socket's path, for other clients: Playwright's
+  // own connect() there, around the door, made a context with a proxy that took a guarded browser's post to a stand-in
+  // proxy, by either kind of server, Tue 15 Dec 2026, the fourth review's S1: launchServer's class, after the launch)
+  if (typeof browser.bind === 'function') {
+    browser.bind = async () => {
+      throw new Error('browser.bind(): its server is reached by a client the door does not hand out, which makes its contexts past the guard (tools/lib/playwright.mjs)');
+    };
+  }
   if (typeof browser.newBrowserCDPSession === 'function') {
     const newBrowserCDPSession = browser.newBrowserCDPSession.bind(browser);
     browser.newBrowserCDPSession = async (...a) => guardSession(await newBrowserCDPSession(...a));
