@@ -20,7 +20,7 @@ import { describeCutBands, matchesCutSelection } from './cut-bands.mjs';
 import { generatorReading } from './generator-marks.mjs';
 import { hasLongDrawGap } from './interaction.mjs';
 import { LIFECYCLE_JERK_ANOMALIES } from './baselines.mjs';
-import { slimPresentation, timingEvidence } from './presentation.mjs';
+import { describeProbe, slimPresentation, timingEvidence } from './presentation.mjs';
 import { tcParse } from '../../../src/tc-store.js';
 
 export const HANDLE_CHECK = 'handle outline measurement';
@@ -426,10 +426,13 @@ function* probesFor(n, original, gesture) {
   // A recording without a complete pair cannot fill the reading above
   // or stand in for a comparison on a quieter visit.
   yield {
-    label: 'browser timestamp coverage', optional: true,
+    label: 'browser timestamp coverage', optional: true, wholeVisit: true,
     read(e) {
       const p = slimPresentation(e);
-      if (!p?.pairs && (p?.gaps || p?.pending)) return { detail: timingEvidence(p) };
+      if (p?.pairs) return;
+      const mode = describeProbe(e);
+      if (p?.gaps || p?.pending) return { detail: [mode, timingEvidence(p)].filter(Boolean).join(' · ') };
+      if (mode) return { detail: mode + ' · No timed pairs available · display timing unknown' };
     },
   };
   // Keep older grids and the page's drawing intervals as context only.

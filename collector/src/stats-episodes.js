@@ -15,7 +15,7 @@ import { dragEvidence } from '../../tools/jerk-daily/lib/drag.mjs';
 import { wheelEvidence } from '../../tools/jerk-daily/lib/wheel.mjs';
 import { frameClockOf } from '../../tools/jerk-daily/lib/frame-clock.mjs';
 import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.mjs';
-import { describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
+import { describeProbe, describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
   IMAGE_FIELDS, imageCoverage,
   DEFAULT_LIMIT,
@@ -1068,7 +1068,7 @@ export function presentationSummary(ep) {
   }
   // Historical records have a duration histogram but no ordered pair samples.
   const m = ep.metrics || ep;
-  if (!ep.stood?.by || !ep.stood.ms || !(ep.stood.hz > 0) || m.by !== 'shown') return '';
+  if (!ep.stood?.by || !ep.stood.ms || !(ep.stood.hz > 0) || m.by !== 'shown') return describeProbe(ep);
   return `browser timing, ${ep.stood.hz} steps/s, 0/1/2/3/4+ steps: ${ep.stood.by.join('/')}, ${m.lostPictures ?? '?'} pictures lost in ${m.skipRuns ?? '?'} runs`;
 }
 

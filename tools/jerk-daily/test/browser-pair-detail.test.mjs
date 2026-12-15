@@ -81,3 +81,72 @@ test('a longer measured hold stays with its own visit and CPU reading', () => {
   assert.equal(pairs.longestWait.load, 'pressure');
   assert.match(pairs.longestWait.detail, /longest hold 59 ms/);
 });
+
+test('reported probe settings explain missing pairs without supplying a pair, a verdict or a pressure comparison', () => {
+  for (const compact of [false, true]) {
+    for (const [probe, message] of [['off', /switched off/], ['unavailable', /unavailable/],
+      ['diagnostic', /diagnostics only/], ['counted', /pairing enabled/]]) {
+      const wire = { skips: 0, frames: 62, by: 'handover', drawHz: 60,
+        stood: { hz: 120, by: [0, 0, 62, 0, 0], ms: 1033, probe } };
+      const e = slim(throughCollector(wire, compact), config);
+      assert.equal(slim(e, config).presentationProbe, probe);
+      const [pairs, coverage] = read({ presentationProbe: e.presentationProbe });
+      assert.equal(pairs.episodeId, null);
+      assert.equal(coverage.label, 'browser timestamp coverage');
+      assert.match(coverage.detail, message);
+      assert.match(coverage.detail, /display timing unknown/);
+      assert.equal(read({ presentationProbe: probe, presentation: timed }).length, 1);
+      const bad = throughCollector({ ...wire, stood: { ...wire.stood, probe: 'secret@example.invalid' } }, compact);
+      assert.equal(bad.stood.probe, undefined);
+    }
+  }
+});
+
+test('matched samples keep the observed and expected interval with their own draw across both projections', () => {
+  const samples = [...timed.samples, { tRelMs: 343, kind: 'lost', dtMs: 0, dueMs: 16.67 },
+    { tRelMs: 400, kind: 'held', dtMs: 0, dueMs: 16.67 },
+    { tRelMs: 410, kind: 'lost', dtMs: 0, dueMs: 16.67 }];
+  for (const compact of [false, true]) {
+    const wire = { skips: 0, frames: 62, by: 'shown', drawHz: 60,
+      stood: { hz: 120, by: [1, 0, 57, 1, 1], ms: 1000, probe: 'counted', presentation: { ...timed, samples } } };
+    const e = slim(throughCollector(wire, compact), config);
+    const p = slim(e, config).presentation;
+    assert.deepEqual(p, e.presentation);
+    assert.deepEqual(p.examples, [{ tRelMs: 115, kind: 'held', dtMs: 25, dueMs: 16.67 }, samples[1]]);
+    assert.equal(p.ms, 1000);
+    const [pairs] = read({ presentation: p });
+    assert.match(pairs.detail, /1000 ms of paired timing.*longest hold 43.75 ms.*draw \+115 ms · held · 25 ms observed, 16.67 ms expected/);
+    assert.match(pairs.detail, /draw \+343 ms · co-presented · 0 ms observed/);
+    assert.doesNotMatch(pairs.detail, /omit|410 ms/);
+  }
+});
+
+test('out-of-range durations cannot become valid by rounding or clipping', () => {
+  const presentation = { ...timed, maxHeldMs: 1001, ms: 60001,
+    samples: [{ kind: 'lost', dtMs: -0.001, dueMs: 16, tRelMs: 17 },
+      { kind: 'held', dtMs: 1000.001, dueMs: 16, tRelMs: 37 }] };
+  const stood = { hz: 120, by: [0, 0, 62, 0, 0], ms: 1000, presentation };
+  for (const row of [{ stood }, ...[false, true].map(compact => throughCollector({ frames: 62, skips: 0, stood }, compact))]) {
+    const p = slimPresentation(row);
+    assert.equal(p.held, 2);
+    assert.equal(p.ms, undefined);
+    assert.equal(p.examples, undefined);
+    assert.equal(p.maxHeldMs, undefined);
+  }
+});
+
+test('contradictory pair counts cannot become valid holds at ingestion or on reread', () => {
+  for (const bad of [{ pairs: 2, held: 2, lost: 1 }, { pairs: 1, held: -1 }, { pairs: 1, lost: 0.5 }]) {
+    const stood = { hz: 120, by: [0, 0, 0, 0, 0], ms: 0, presentation: bad };
+    assert.equal(slimPresentation({ stood }), null);
+    for (const compact of [false, true]) {
+      const row = throughCollector({ frames: 8, skips: 0, stood }, compact);
+      assert.equal(row.stood.presentation, undefined);
+    }
+    const p = slimPresentation({ presentation: { ...timed, ...bad } });
+    assert.equal(p.pairs, 0);
+    assert.equal(p.maxHeldMs, undefined);
+    assert.equal(p.examples, undefined);
+    assert.match(timingEvidence(p), /No timed pairs.*pending/);
+  }
+});

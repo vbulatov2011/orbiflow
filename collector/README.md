@@ -626,6 +626,11 @@ Mac's login Keychain (`orbiflow-telemetry-write-key`, `orbiflow-telemetry`), pri
 
 ## Frame timing
 
+`stood.probe` reports the timestamp policy at flush. The browser may lack support
+(`unavailable`), have reporting disabled (`off`), collect diagnostics only (`diagnostic`)
+or enable pairing (`counted`). Missing values on older builds stay unknown. Only measured
+pairs demonstrate coverage. Contradictory counts never become holds by clipping them to fit.
+
 On browsers with trusted presentation timestamps, `stood.presentation` gives the number of adjacent
 pairs measured after startup, elapsed time summed over those pairs, hold and loss counts, longest hold,
 and the first 12 events with draw time relative to episode start, measured separation and time due.

@@ -1,6 +1,7 @@
 // telemetry-hosts.mjs — what tools/telemetry-hosts.mjs judges, apart from the browser: the page's two live
 // addresses, the episodes in a posted body, and the verdict on what one address posted.
 
+import { probeMode } from '../jerk-daily/lib/presentation.mjs';
 import { reportedImage } from '../../collector/src/stats-ingest.js';
 import { sanitizeLoadContext } from '../../collector/src/load-context.js';
 import { sanitizePanDrift } from '../../collector/src/stats-ingest.js';
@@ -55,7 +56,7 @@ export function episodesOfBody(text) {
  *            asks for news (src/build-watch.js)
  * Returns the lines to print, each { ok, what }.
  */
-export function verdict(target, seen, { build = '', requireLoad = false, requirePan = false, requireCounter = false, requireImage = false } = {}) {
+export function verdict(target, seen, { build = '', requireLoad = false, requirePan = false, requireCounter = false, requireImage = false, requireProbe = false } = {}) {
   const lines = [];
   const say = (ok, what) => lines.push({ ok: !!ok, what });
   const st = seen.state;
@@ -78,6 +79,10 @@ export function verdict(target, seen, { build = '', requireLoad = false, require
       say(images.every(({ imageSamples, imageSource }) => imageSamples === 0 || (imageSamples > 0 && imageSource)),
         'completed image reads (' + images.map(x => x.imageSamples == null ? 'missing' :
           x.imageSamples + (x.imageSource ? ' ' + x.imageSource : '')).join(', ') + ')');
+    }
+    if (requireProbe) {
+      const modes = eps.map(e => probeMode({ stood: e.stood }) ?? 'missing');
+      say(!modes.includes('missing'), 'each episode reports browser timestamp mode (' + modes.join(', ') + ')');
     }
     if (requireCounter) {
       const meters = eps.map(e => skipMeterReading(e.diagnostics?.skipMeter));

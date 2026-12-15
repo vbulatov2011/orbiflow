@@ -19428,3 +19428,28 @@ run was tried. This daily tool change needs renewed approval for overnight runs 
 No application or collector change was needed.
 
 **Waiting for his look** in [the private visual review](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
+
+## Tue 15 Dec 2026 · Hub #179 · Which frames the browser timed
+
+> The goal is to make sure the telemetry includes all the information necessary to fix things.
+
+**The class.** A late, repeated or out-of-order callback could consume a receipt, invent a lost
+picture or overwrite a good timestamp. The page accepts each draw once and compares times in draw
+order, even across missing callbacks. Equal timestamps still count. A reset retires pending tags.
+
+The full and compact collector reads and the daily review share validation. The review keeps the
+measured and expected intervals of a retained example together and labels its offset as draw time.
+It distinguishes unsupported, off, diagnostic and enabled timing from an actual measurement.
+A pending callback cannot establish display timing. The page cannot recover missing observations
+from an old histogram. An overloaded device can still delay a frame.
+
+- Principle 0. Checked warm-up, resets, gaps, pending reports, reversals and both callback orders.
+- Principle 7. No change to the requested motion or rendering. The four state readers were checked independently.
+- Principle 8. The daily record caps examples at 12. The search for neighboring reports stops at the recording ring or a break in motion.
+- Principle 10. Three timing regressions reproduced. Replaying 4,047 archived episodes added details to ten warnings, with every group and count unchanged.
+- Principle 11. The first new visit with a measured interval still needs review beside the device report.
+
+The mini ran focused timing, collector and daily checks, plus five browser sections. No full gate,
+Safari, physical device or overnight run. The changed daily code needs fresh approval for device runs.
+
+**Waiting for his look** in the [private visual review](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).

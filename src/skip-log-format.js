@@ -754,7 +754,8 @@ export function formatSkipAccount(st, before = null, deltaFrames = null) {
   return {
     fields: {
       skipRule: Math.round(Number(st.skipRule) || 2), skipRuns: runs, lostPictures: lost,
-      fpsMotion: (deltaFrames === 0 || ms <= 0) ? null : round1((1000 * came) / ms), stood: { hz, by: stood, ms },
+      fpsMotion: (deltaFrames === 0 || ms <= 0) ? null : round1((1000 * came) / ms),
+      stood: { hz, by: stood, ms, ...(st.stood.probe && { probe: st.stood.probe }) },
     },
     note: lost > 0 || runs > 0 ? `stood (steps of ${hz} a second) ${table || 'none'}; lost ${round1(lost)}; runs ${runs}`.slice(0, 96) : '',
     counts,

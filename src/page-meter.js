@@ -793,10 +793,10 @@ export function createPageMeter(deps) {
     notePaneStage(log, 'surface', surfaceDrawPerf[i], at, stage);
   }
 
+  function acceptShown(n, at) { noteFrameStage(n, at, SHOWN); }
   const syncProbe = createPresentationProbe((n, at) => {
     if (!syncProbeOn) return;
-    noteFrameStage(n, at, SHOWN);
-    if (syncMon.presented(n, at)) syncChanged();
+    if (syncMon.presented(n, at, acceptShown)) syncChanged();
   });      // (a time that comes back after it was switched off is let go)
   if (syncProbe) syncProbe.set(syncProbeOn);
   /** Are the browser's times the count? Where it can be asked, is asked, and its times are trusted. */
@@ -811,6 +811,9 @@ export function createPageMeter(deps) {
   /** The monitor's numbers, with what the helper says of the screen beside them (what the mark and its note are made from). */
   function syncStats() {
     const st = syncMon.stats();
+    // Configuration at flush explains missing timestamps. It cannot
+    // establish whether any two eligible reports actually arrived.
+    st.stood.probe = !syncProbe ? 'unavailable' : !syncProbeOn ? 'off' : syncTrust ? 'counted' : 'diagnostic';
     st.screen = screenLink.stats();
     return st;
   }

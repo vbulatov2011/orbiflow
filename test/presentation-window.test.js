@@ -17,7 +17,8 @@ function run({ trust = true, ring = 32, targetHz = 60, ...rest } = {}) {
     p += steps * step;
     const s = mon.frame('pattern', t, hz, targetHz && hz === 120 ? 2 : 1);
     if (report) mon.presented(s, p);
-    return () => mon.presented(s, p);
+    const timestamp = p; // A late callback carries the time of its own draw.
+    return () => mon.presented(s, timestamp);
   }
   for (let i = 0; i < 10; i++) draw();
   mon.resetPresentation();
@@ -124,6 +125,69 @@ test('spacing uses browser times through full coverage only, split on a hole, re
     const w = mon.getPresentation();
     assert.deepEqual(w.spacing, { intervals: 2, within1s: 2, maxMs: 1000 });
     assert.deepEqual(mon.getPresentation(), w);
+  }
+});
+
+// Both receipt paths must agree through warm-up, steady motion, gaps and
+// resets. Browser callbacks can arrive in a different order from the draws.
+test('invalid and repeated callbacks cannot spend a frame receipt or rewrite a measured pair', () => {
+  const start = createSyncMonitor({ trust: true });
+  start.presented(start.frame('pattern', 0), 0, () => assert.fail('zero is a missing timestamp'));
+  const { mon, draw, shown, time } = run();
+  const previous = shown();
+  draw(2, 60, false);
+  const { serial } = mon.cursor(), receipts = [];
+  const accept = (s, t) => receipts.push([s, t]);
+  const before = mon.stats();
+  for (const t of [null, 0, NaN, Infinity, String(shown()), time() - 1, previous - 1]) {
+    assert.equal(mon.presented(serial, t, accept), false);
+  }
+  for (const s of [serial - 0.5, String(serial), serial + 1]) mon.presented(s, shown(), accept);
+  assert.deepEqual(receipts, []);
+  assert.deepEqual(mon.stats(), before);
+  assert.equal(mon.getPresentation().pending, 1);
+  mon.presented(serial, shown(), accept);
+  const measured = mon.getPresentation();
+  assert.equal(measured.pairs, 1);
+  for (const t of [shown(), shown() + 50]) mon.presented(serial, t, accept);
+  assert.deepEqual(receipts, [[serial, shown()]]);
+  assert.deepEqual(mon.getPresentation(), measured);
+  draw();
+  assert.equal(mon.stats().skips, 0);
+  assert.equal(mon.getPresentation().pairs, 2);
+});
+
+test('late reports fit between their neighbours even across holes and a wrapped ring', () => {
+  const { mon, draw, shown } = run({ ring: 12 });
+  const previous = shown();
+  const first = draw(2, 60, false), a = mon.cursor().serial;
+  const second = draw(2, 60, false), b = mon.cursor().serial;
+  const third = draw(2, 60, false);
+  const reject = () => assert.fail('a reversed pair cannot supply a receipt');
+  mon.presented(b, previous - 1, reject); // the preceding report is two frames back
+  third();
+  mon.presented(a, shown() + 1, reject); // the following report is two frames ahead
+  assert.equal(mon.getPresentation().missing, 2);
+  second();
+  first();
+  const w = mon.getPresentation();
+  assert.deepEqual([w.pairs, w.held, w.lost, w.gaps, w.pending], [3, 0, 0, 0, 0]);
+  assert.equal(mon.stats().skips, 0);
+  draw(0); // two distinct frames really did share the same timestamp
+  assert.equal(mon.getPresentation().lost, 1);
+  assert.equal(mon.stats().skips, 1);
+});
+
+test('a reversed timestamp during warm-up is not an onset skip, and a reset retires outstanding tags', () => {
+  for (const trust of [false, true]) {
+    const mon = createSyncMonitor({ trust });
+    mon.presented(mon.frame('pattern', 1000), 1050);
+    const s = mon.frame('pattern', 1017);
+    mon.presented(s, 1049);
+    assert.equal(mon.stats().onsetSkips, 0);
+    mon.reset();
+    mon.presented(s, 1050, () => assert.fail('a previous generation reported after reset'));
+    assert.equal(mon.stats().shown, 0);
   }
 });
 

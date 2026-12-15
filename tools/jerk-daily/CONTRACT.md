@@ -104,7 +104,11 @@ disk, not from the worker, whose daily read budget other sessions share.
   (first device in `config.devices` whose `match.dev` regex matches the label and, if `match.vpAny` is set, one of the
   viewport's two numbers is in the list).
   - When available, `presentation` keeps measured pair counts, held and lost pairs, gaps, missing and pending
-    timestamps, and up to 12 draw offsets in milliseconds. Optional `spacing` keeps the count of intervals
+    timestamps, and up to 12 draw offsets in milliseconds. `ms` sums measured intervals. Each retained
+    example pairs a draw offset with the observed and expected interval in milliseconds. Inconsistent
+    counts invalidate the pairs but keep independent gaps and pending reports. `presentationProbe`
+    describes timestamp support and policy at flush. It cannot establish that any frame was timed.
+    Optional `spacing` keeps the count of intervals
     between consecutive held or lost pairs under continuous browser timing, how many lasted at most a
     second and the longest in milliseconds. Draw offsets cannot reconstruct it.
     Older records with the 120-step timing grid and a

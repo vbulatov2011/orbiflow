@@ -180,3 +180,15 @@ test('with no build named, the build is not judged', () => {
   assert.deepEqual(fails(lines), []);
   assert.ok(!lines.some((l) => /(shows|says) build/.test(l.what)));
 });
+
+test('browser timing coverage is explicit on both hosts, including an unavailable clock', () => {
+  for (const t of HOSTS) {
+    const sample = good(t);
+    const check = () => fails(verdict(t, sample, { requireProbe: true }));
+    assert.match(check().join(' '), /missing/);
+    for (const e of sample.episodes) e.stood = { probe: 'unavailable' };
+    assert.deepEqual(check(), []);
+    sample.episodes[0].stood.probe = 'unknown mode';
+    assert.match(check().join(' '), /missing/);
+  }
+});

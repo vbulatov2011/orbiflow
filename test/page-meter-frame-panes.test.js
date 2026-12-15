@@ -5,7 +5,7 @@ import { loop } from '../src/loop.js';
 
 // Drive the actual Element Timing observer and the handover hook independently.
 // A split frame has just one tag, even when each pane draws at a different time.
-function frames(t) {
+function frames(t, supportsTiming = true) {
   const tags = [], shown = [], handed = [];
   let now = 1000, observer, handover, visibility;
   for (const key of ['document', 'PerformanceObserver']) {
@@ -21,7 +21,7 @@ function frames(t) {
     addEventListener(k, cb) { if (k === 'visibilitychange') visibility = cb; },
   };
   globalThis.PerformanceObserver = class {
-    static supportedEntryTypes = ['element'];
+    static supportedEntryTypes = supportsTiming ? ['element'] : [];
     constructor(cb) { observer = cb; }
     observe() {}
   };
@@ -41,7 +41,7 @@ function frames(t) {
   const sync = meter.syncApi();
   sync.set({ probe: true });
   return {
-    shown, handed, tags, sync, handover, hide: () => visibility(),
+    shown, handed, tags, sync, handover, stats: meter.syncStats, hide: () => visibility(),
     draw(pane, beat, at = beat + 1) {
       now = at;
       meter.recordFrame(pane, beat, { hz: 60, div: 1 });
@@ -121,4 +121,20 @@ test('reset, probe changes and visibility boundaries retire pending pane receipt
   f.present(3, 1068);
   assert.equal(f.shown.length, 1);
   assert.equal(f.handed.length, 1);
+});
+
+test('the clock distinguishes a disabled, diagnostic and counted browser probe at flush', t => {
+  const f = frames(t);
+  for (const [probe, trust, mode] of [[false, true, 'off'], [true, false, 'diagnostic'], [true, true, 'counted']]) {
+    f.sync.set({ probe, trust });
+    assert.equal(f.stats().stood.probe, mode);
+    assert.equal(f.stats().shown, 0);
+  }
+});
+
+test('requesting timing cannot substitute for a browser without Element Timing', t => {
+  const f = frames(t, false);
+  f.sync.set({ probe: true, trust: true });
+  assert.equal(f.stats().stood.probe, 'unavailable');
+  assert.equal(f.stats().shown, 0);
 });

@@ -9,7 +9,7 @@ import { readCameraResponse } from '../../tools/jerk-daily/lib/camera-response.m
 import { readTcTabs } from '../../tools/jerk-daily/lib/tc-tabs.mjs';
 import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.mjs';
 import { readCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
-import { eventSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
+import { eventSpacing, measuredHold, measuredSpan, pairCounts, pairSamples, probeMode } from '../../tools/jerk-daily/lib/presentation.mjs';
 import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
@@ -464,32 +464,18 @@ function sanitizeSkipEvents(raw) {
 // fill the other half of a skip and still belongs in this timeline.
 function sanitizePresentation(p) {
   if (!isPlainObject(p)) return null;
-  const pairs = clampInt(p.pairs, 0, 10000000);
-  const held = clampInt(p.held, 0, pairs);
-  const lost = clampInt(p.lost, 0, pairs - held);
+  const { pairs, held, lost } = pairCounts(p);
   const spacing = eventSpacing(p.spacing, held + lost);
   const missing = clampInt(p.missing, 0, 10000000);
   const gaps = clampInt(p.gaps, 0, missing);
   const pending = clampInt(p.pending, 0, 10000000);
   if (!pairs && !gaps && !pending) return null;
-  const samples = [];
-  let nHeld = 0, nLost = 0;
-  for (const s of Array.isArray(p.samples) ? p.samples.slice(0, 12) : []) {
-    if (!isPlainObject(s)) continue;
-    const tRelMs = clampInt(s.tRelMs, 0, 86400000, -1);
-    const dtMs = round2(clampNum(s.dtMs, 0, 1000, -1));
-    const dueMs = round2(clampNum(s.dueMs, 0, 1000));
-    if (tRelMs < 0 || dtMs < 0 || !dueMs) continue;
-    if (s.kind === 'held' && dtMs > dueMs && nHeld < held) nHeld++;
-    else if (s.kind === 'lost' && dtMs <= 1 && nLost < lost) nLost++;
-    else continue;
-    samples.push({ tRelMs, kind: s.kind, dtMs, dueMs });
-  }
+  const samples = pairSamples(p.samples, held, lost);
   return {
-    pairs, ms: pairs ? round2(clampNum(p.ms, 0, 86400000)) : 0,
+    pairs, ms: round2(measuredSpan(p.ms, pairs) ?? 0),
     held, lost, gaps, missing, pending,
     ...(spacing && { spacing }),
-    maxHeldMs: held ? round2(clampNum(p.maxHeldMs, 0, 1000)) : 0, samples,
+    maxHeldMs: round2(measuredHold(p) ?? 0), samples,
   };
 }
 
@@ -516,6 +502,8 @@ function sanitizeSkipAccount(raw, diagRaw = {}) {
       ms: clampInt(rawStood.ms, 0, 86400000, 0),
     };
     if (out.stood.ms && isFinNum(srcVal('fpsMotion'))) out.fpsMotion = round1(clampNum(srcVal('fpsMotion'), 0, 1000));
+    const mode = probeMode({ stood: rawStood });
+    if (mode) out.stood.probe = mode;
     const presentation = sanitizePresentation(rawStood.presentation);
     if (presentation) out.stood.presentation = presentation;
   } else {

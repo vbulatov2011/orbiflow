@@ -125,7 +125,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   let generation = 0, eventSeq = 0, lostRefreshes = 0;
   let n = 0, shown = 0, runs = 0, slow = 0, clockSkips = 0, lastSlowAt = -Infinity, worstWork = 0;
   let onsetSkips = 0, onsetWorstMs = 0, webkitBegunLate = 0, freezeStalls = 0, freezeMaxMs = 0;
-  let inTime = 0, gpuShown = 0, screenReset = -1;
+  let inTime = 0, gpuShown = 0, resetSerial = -1;
   let causeCounts = emptyCauseCounts();
   let genHasHandover = false, genHandoverMaxMs = 0, genHasWork = false, genWorkMaxMs = 0;
   let totalDraws = 0, lastStream = '';
@@ -829,11 +829,28 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     }
   }
 
-  function presented(s, t) {
-    if (!has(s) || !(t > 0)) return false;
+  function presented(s, t, onAccepted) {
+    if (!Number.isSafeInteger(s) || !has(s) || s <= resetSerial || !Number.isFinite(t) || t <= 0) return false;
+    const i = s % ring;
+    if (t < tRaf[i] || tPres[i] > 0) return false;
+    // Delivery order is arbitrary. Compare the nearest reported frames in
+    // draw order, stopping at a rest. Equal times can be a real lost frame.
+    // Rejecting a reversal leaves the slot free for a valid late report.
+    for (let a = s - 1; has(a) && linked[(a + 1) % ring]; a--) {
+      const prev = tPres[a % ring];
+      if (prev > t) return false;
+      if (prev) break;
+    }
+    for (let b = s + 1; b <= lastShown && linked[b % ring]; b++) {
+      const next = tPres[b % ring];
+      if (!next) continue;
+      if (next < t) return false;
+      break;
+    }
+    onAccepted?.(s, t);
     recordPresCoarseSample(t);
     presentation.presented(s, SHOWN_LATE_MS + coarsePresMs);
-    const i = s % ring, was = acc.places();
+    const was = acc.places();
     tPres[i] = t;
     if (s > lastShown) lastShown = s;
     const lat = t - tRaf[i];
@@ -1020,7 +1037,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       const d = Math.abs(tRaf[s % ring] - (t - SCREEN_LAG * T));
       if (d < bd) { bd = d; best = s; bestBeat = T; }
     }
-    if (best <= screenReset || bd > SCREEN_REACH * bestBeat) return false;
+    if (best <= resetSerial || bd > SCREEN_REACH * bestBeat) return false;
     const i = best % ring;
     if (!linked[i] || pos[i] <= GRACE_FRAMES) return false;
     const k = Math.max(1, Math.round(refreshes) || 1);
@@ -1119,7 +1136,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     events = []; beside = []; besideN = 0; slowFrames = []; notes.clear(); heavy.fill(0);
     onsetSeen.fill(0); begunLateSeen.fill(0);
     coldStartHitches = 0; coldStartEvents = [];
-    inTime = 0; gpuShown = 0; screenReset = serial;
+    inTime = 0; gpuShown = 0; resetSerial = serial;
     causeCounts = emptyCauseCounts();
     genHasHandover = false; genHandoverMaxMs = 0; genHasWork = false; genWorkMaxMs = 0;
     windowCheckpoints.clear();
