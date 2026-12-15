@@ -220,6 +220,7 @@ export const FILES = [
   'scrolls/the-same-two-notes-what-else-his-view-of-them-showed-with.mjs',
   'pane/dashed-mirror-and-glide-lines-on-the-sphere-are-painted-on.mjs',
   'fluid/a-moving-picture-of-the-jets-is-the-mean-as-light-of-the.mjs',
+  'meters/a-view-that-is-set-while-nothing-moves-is-no-travel-to-the.mjs',
   'ui/dark.mjs',
   'meters/fidelity-tracking-zoom-sharpness-bloom-and-peirce.mjs',
 ];
