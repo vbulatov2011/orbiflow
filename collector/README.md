@@ -121,8 +121,10 @@ It does not establish how many frames reached the display.
 A sealed episode is retried under its device, timestamp and exact seal ID.
 Distinct seals are kept even when alerts match. Only legacy idle bursts with the same
 measurements inside 45 seconds can coalesce. The 45 seconds applies to capture and receipt.
-When `diagnostics.transportTrim` is present, the report exceeded a delivery or persistence
-limit. The original counters remain valid but a replay may be partial. Full JSON carries
+When `diagnostics.transportTrim` is present, the report exceeded a recording, delivery or
+persistence limit. With `reason: "capture"`, `traceDropped` counts steps omitted by the
+recorder before serialization. Any later size trim adds those omissions to its own count.
+The original counters remain valid but a replay may be partial. Full JSON carries
 the episode's `fidelity.ghostFrames`, `ghostSamples` and any `ghostLostDetail` flag.
 Zero samples or lost detail cannot establish a clean interval.
 

@@ -134,20 +134,85 @@ async function acrossReports(browser, html) {
   } finally { await context.close(); }
 }
 
-if (process.argv[2] === '--probe') {
+// Episode 16471 had five turns, each saved as two independent drags
+// and a zoom. Verify simultaneous delivery on a fresh page, including
+// the actual onZoom callback and capture listeners on the window.
+async function pairedTurn(browser, html, device) {
+  const context = await browser.newContext({ ...contextOf(pick(device)[0]), offline: true, serviceWorkers: 'block' });
+  try {
+    const errors = [];
+    async function open() {
+      const page = await context.newPage();
+      page.on('pageerror', e => errors.push(e.message));
+      await page.goto(html + '#k=238&print=jets');
+      await page.waitForFunction(() => !!window.orbiflow?.skipLog);
+      await page.waitForTimeout(400);
+      return page;
+    }
+    const page = await open();
+    const trace = await page.evaluate(async () => {
+      const api = window.orbiflow, c = document.querySelector('#c2'), b = c.getBoundingClientRect();
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const send = (type, finger, u, v) => c.dispatchEvent(new PointerEvent('pointer' + type, {
+        pointerId: 51 + finger, pointerType: 'touch', isPrimary: finger === 0,
+        bubbles: true, cancelable: true, button: type === 'move' ? -1 : 0, buttons: type === 'up' ? 0 : 1,
+        clientX: b.left + u * b.width, clientY: b.top + v * b.height,
+      }));
+      api.skipLog.flush('manual');
+      send('down', 0, 0.35, 0.5);
+      send('down', 1, 0.65, 0.5);
+      for (let n = 1; n <= 5; n++) {
+        await frame();
+        send('move', 0, 0.35 - 0.01 * n, 0.5 + 0.012 * n);
+        send('move', 1, 0.65 + 0.02 * n, 0.5 - 0.012 * n);
+      }
+      await frame();
+      send('up', 1, 0.75, 0.44);
+      await frame();
+      send('up', 0, 0.3, 0.56);
+      await frame();
+      return api.skipLog.flush('marker').trace;
+    });
+    const contacts = trace.filter(s => s.touchSlot !== undefined);
+    assert.deepEqual(contacts.map(s => s.touchPath?.length), [7, 7]);
+    const zoom = trace.find(s => s.op === 'zoom-pinch');
+    assert.equal(zoom?.touchPair, contacts[0].touchPair);
+    assert.ok(zoom.x >= 0.49 && zoom.x < 0.55 && Math.abs(zoom.y - 0.5) < 0.01);
+    await page.close();
+    const replay = await open();
+    const out = await replay.evaluate(async trace => {
+      const held = new Set(), canvas = document.querySelector('#c2');
+      let moves = 0, presses = 0;
+      canvas.addEventListener('pointerdown', e => { held.add(e.pointerId); presses++; });
+      canvas.addEventListener('pointermove', () => { if (held.size === 2) moves++; });
+      canvas.addEventListener('pointerup', e => held.delete(e.pointerId));
+      const result = await window.orbiflow.repro.run({ trace, primaryAction: 'turn' }, { mount: false, settleAfterMs: 0 });
+      return { parity: result.parity, presses, moves, held: held.size };
+    }, trace);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(out, { parity: 'full', presses: 2, moves: 10, held: 0 });
+    console.log(device, 'two contacts, ten overlapping moves, one zoom summary, no extra gesture');
+  } finally { await context.close(); }
+}
+
+if (['--probe', '--paired'].includes(process.argv[2])) {
   const { chromium } = await loadPlaywright();
   const browser = await chromium.launch({ executablePath: resolveChromeBin(), headless: true });
   try {
     const html = pathToFileURL(process.argv[3] || 'docs/index.html').href;
-    await acrossReports(browser, html);
-    for (const spec of [
-      ['laptop','k=*732&print=jets','wheel'],
-      ['laptop','k=*732&print=jets','wheel',true],
-      ['laptop','k=*732&print=jets','drag',true],
-      ['ipad-chrome','k=*642&chart=klein&print=clocks','drag'],
-      ['pixel-10','k=*732&chart=uhp&print=chain','drag'],
-      ['laptop','k=333&print=jets','wheel'],
-      ['laptop','k=432&print=chain&chart=globe','wheel'],
-    ]) await probe(browser, html, ...spec);
+    if (process.argv[2] === '--paired') {
+      for (const device of ['ipad-chrome', 'pixel-10']) await pairedTurn(browser, html, device);
+    } else {
+      await acrossReports(browser, html);
+      for (const spec of [
+        ['laptop','k=*732&print=jets','wheel'],
+        ['laptop','k=*732&print=jets','wheel',true],
+        ['laptop','k=*732&print=jets','drag',true],
+        ['ipad-chrome','k=*642&chart=klein&print=clocks','drag'],
+        ['pixel-10','k=*732&chart=uhp&print=chain','drag'],
+        ['laptop','k=333&print=jets','wheel'],
+        ['laptop','k=432&print=chain&chart=globe','wheel'],
+      ]) await probe(browser, html, ...spec);
+    }
   } finally { await browser.close(); }
 }

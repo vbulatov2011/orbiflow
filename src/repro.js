@@ -3,6 +3,7 @@
 import { formatSkipAccount, MAX_WHEEL_SAMPLES } from './skip-log-format.js';
 import { tcParse, tcText } from './tc-store.js';
 import { sanitizeGeneratorMarks } from './generator-marks.js';
+import { validTouchPair, validTouchPath } from '../collector/src/touch-path.js';
 
 export const DEFAULT_API_ORIGIN = 'https://fn-telemetry.mathornament.workers.dev';
 
@@ -37,13 +38,68 @@ function defaultDtForOp(op) {
   return 0;
 }
 
+// Contacts are written on lift. The first record may belong to the
+// second finger, or even be the zoom it produced. Keep the other indexes.
+function pairTouches(raw) {
+  const trace = Array.isArray(raw) ? raw.slice() : [];
+  const groups = new Map(), pairs = new Map();
+  let incomplete = false;
+  for (const [index, step] of trace.entries()) {
+    if (step?.touchPair === undefined && step?.touchPath === undefined && step?.touchSlot === undefined) continue;
+    trace[index] = null;
+    const id = step.touchPair;
+    if (!validTouchPair(id)) { incomplete = true; continue; }
+    if (!groups.has(id)) groups.set(id, { index, contacts: [] });
+    if (step.op !== 'zoom-pinch') groups.get(id).contacts.push(step);
+  }
+  for (const { index, contacts } of groups.values()) {
+    const [a, b] = contacts;
+    if (contacts.length !== 2 || !contacts.every(validTouchPath) ||
+        a.touchSlot === b.touchSlot || Math.max(a.t, b.t) >= Math.min(a.t + a.dt, b.t + b.dt)) {
+      incomplete = true;
+      continue;
+    }
+    // Stored order breaks ties between lifts, slot order between presses.
+    const t = Math.min(a.t, b.t);
+    trace[index] = { op: 'drag', target: 'pattern', touchPair: a.touchPair, t, dt: Math.max(a.t + a.dt, b.t + b.dt) - t };
+    pairs.set(index, contacts);
+  }
+  return { trace, pairs, incomplete };
+}
+
 // Completing the remaining inputs says nothing about inputs or evidence
 // omitted in transit. Also used by the CLI when replaying on older builds.
-export function replayParity({ status, partial, partialReason }, trim) {
-  if (trim?.v === 1 && (trim.reason === 'request' || trim.reason === 'outbox')) {
+export function replayParity({ status, partial, partialReason, timeline }, trim, ep) {
+  const qualify = reason => {
     partial = true;
-    const reason = `recording trimmed (${trim.reason})`;
     if (!partialReason?.includes(reason)) partialReason = [partialReason, reason].filter(Boolean).join(', ');
+  };
+  if (trim?.v === 1 && (trim.reason === 'request' || trim.reason === 'outbox' ||
+      (trim.reason === 'capture' && Number.isSafeInteger(trim.traceDropped) && trim.traceDropped > 0))) {
+    qualify(`recording trimmed (${trim.reason})`);
+  }
+  if (ep) {
+    const { trace, pairs, incomplete } = pairTouches(ep.trace);
+    const action = op => ep.primaryAction === op || (Array.isArray(ep.actions) && ep.actions.includes(op));
+    const turn = action('turn');
+    const multi = Array.isArray(ep.swipes) && ep.swipes.some(s => s?.op === 'drag' && s.fingers > 1);
+    if (incomplete) qualify('incomplete paired touch path');
+    if (!pairs.size && (turn || multi)) qualify(turn ? 'turn path unavailable' : 'multi-touch path unavailable');
+    if (trace.some(s => s?.op === 'zoom-pinch')) qualify('pinch endpoints only');
+    else if (!pairs.size && action('zoom-pinch')) qualify('pinch path unavailable');
+    // A pre-pair runner can report success after serializing both drags.
+    for (const index of pairs.keys()) {
+      if (!Array.isArray(timeline?.steps) || !timeline.steps.some(s =>
+        s?.index === index && s.touchPair === trace[index].touchPair && s.status === 'executed')) {
+        qualify('paired touch path not completed');
+      }
+    }
+    const pointers = trace.filter(s => POINTER_OPS.has(s?.op)).sort((a, b) => a.t - b.t);
+    let end = -1;
+    for (const step of pointers) {
+      if (step.t < end) { qualify('overlapping pointers replayed in sequence'); break; }
+      end = Number(step.t) + Number(step.dt ?? defaultDtForOp(step.op));
+    }
   }
   const parity = status && status !== 'done' ? status : (partial ? 'partial' : 'full');
   return { partial, ...(partialReason ? { partialReason } : {}), parity };
@@ -663,6 +719,50 @@ export function createReproRunner(deps = {}) {
     return { ok: true, op: step.op, target };
   }
 
+  async function replayTouchPair(contacts, deadline) {
+    const { target, el, reason } = resolveTargetEl('pattern');
+    if (!el || typeof el.dispatchEvent !== 'function') {
+      return { unsupported: true, reason: reason || 'missing-target:pattern', target };
+    }
+    if (el.dataset?.pinchSupported === 'false' || deps.supportsPinch?.(target) === false) {
+      return { unsupported: true, reason: 'pinch-unsupported:pattern', target };
+    }
+    const box = getBox(el), held = new Map();
+    // The first contact is primary. At a shared timestamp, establish the
+    // pair before motion, and deliver every move before either finger lifts.
+    const events = contacts.flatMap(s => s.touchPath.map(([ms, x, y], i, path) => ({
+      at: s.t + ms, finger: s.touchSlot, x: box.left + x * box.w, y: box.top + y * box.h,
+      phase: i === 0 ? 0 : i === path.length - 1 ? 2 : 1, cancel: s.cancelled === true,
+    }))).sort((a, b) => a.at - b.at || a.phase - b.phase || (a.phase === 2 ? 0 : a.finger - b.finger));
+    const send = (type, point, buttons) => el.dispatchEvent(makeEvent('pointer', type, {
+      bubbles: true, cancelable: true, pointerType: 'touch', pointerId: point.finger + 1,
+      isPrimary: point.finger === 0, button: type === 'pointermove' ? -1 : 0, buttons,
+      clientX: point.x, clientY: point.y,
+    }));
+    // Keep relative spacing even after a late start. The overall cap is
+    // still absolute so a delayed pair cannot extend a capped run.
+    const origin = clockNow() - events[0].at;
+    try {
+      for (const point of events) {
+        const due = origin + point.at;
+        const wait = Math.min(deadline, due) - clockNow();
+        if (wait > 0) await sleep(wait);
+        if (aborted) return { cancelled: true, target };
+        if (due > deadline || clockNow() > deadline) return { capped: true, target };
+        if (point.phase === 2) {
+          held.delete(point.finger);
+          send(point.cancel ? 'pointercancel' : 'pointerup', point, 0);
+        } else {
+          held.set(point.finger, point);
+          send(point.phase === 0 ? 'pointerdown' : 'pointermove', point, 1);
+        }
+      }
+      return { ok: true, target };
+    } finally {
+      for (const point of held.values()) send('pointercancel', point, 0);
+    }
+  }
+
   async function replayZoomPinch(step) {
     const { target, el, reason } = resolveTargetEl(step.target || 'pattern');
     if (reason) return { unsupported: true, reason, op: step.op, target };
@@ -673,8 +773,12 @@ export function createReproRunner(deps = {}) {
       return { ok: false, unsupported: true, reason: `pinch-unsupported:${target}`, op: 'zoom-pinch', target };
     }
     const b = getBox(el);
-    const cx = hasNum(step.clientX) ? Number(step.clientX) : b.left + (hasNum(step.x) ? Number(step.x) : 0.5) * b.w;
-    const cy = hasNum(step.clientY) ? Number(step.clientY) : b.top + (hasNum(step.y) ? Number(step.y) : 0.5) * b.h;
+    // Legacy recordZoom supplied a canvas-local CSS pixel pair. Explicit
+    // normalized fixtures also use x/y. Interpret both axes together.
+    const pixels = [step.x, step.y].some(v => hasNum(v) && (v < 0 || v > 1));
+    const offset = (v, size) => !hasNum(v) ? size / 2 : pixels ? Math.max(0, Math.min(size, v)) : v * size;
+    const cx = hasNum(step.clientX) ? Number(step.clientX) : b.left + offset(step.x, b.w);
+    const cy = hasNum(step.clientY) ? Number(step.clientY) : b.top + offset(step.y, b.h);
     const fromZ = hasNum(step.from) && Number(step.from) > 0 ? Number(step.from) : null;
     const toZ = hasNum(step.to) && Number(step.to) > 0 ? Number(step.to) : null;
     let scale = (fromZ !== null && toZ !== null)
@@ -977,10 +1081,11 @@ export function createReproRunner(deps = {}) {
     // A contact spanning reports has no matching down/up pair here. Retain
     // the other steps' indexes and timing, even when observations overlap.
     let incompletePointer = false;
-    const trace = Array.isArray(ep.trace) ? ep.trace.map(s => {
+    const { trace: grouped, pairs, incomplete } = pairTouches(ep.trace);
+    const trace = grouped.map(s => {
       if (s?.op === 'pointer-motion') { incompletePointer = true; return null; }
       return PLAY_OBSERVATIONS.has(s?.op) ? null : s;
-    }) : [];
+    });
     const t0 = clockNow();
     const expectedActions = [];
     const executedActions = [];
@@ -1004,7 +1109,7 @@ export function createReproRunner(deps = {}) {
       steps.push({ index: idx, op, target, ...timing, status: 'unsupported', reason });
     };
 
-    if (incompletePointer || trace.some(s => s?.op)) {
+    if (incomplete || incompletePointer || trace.some(s => s?.op)) {
       // Menus are absent from the URL. A leading close tells us which was
       // already open at entry, including when the episode starts mid-visit.
       const firstMenu = trace.find(s => menuButton(s?.op));
@@ -1068,7 +1173,9 @@ export function createReproRunner(deps = {}) {
         if (latenessMs > maxLatenessMs) maxLatenessMs = latenessMs;
 
         let stepRes;
-        if (POINTER_OPS.has(op)) {
+        if (pairs.has(i)) {
+          stepRes = await replayTouchPair(pairs.get(i), t0 + (explicitCapMs ?? Infinity));
+        } else if (POINTER_OPS.has(op)) {
           stepRes = await replayPointer(step, nextSchedStart);
         } else if (op === 'wheel' || op === 'zoom') {
           const limitMs = (explicitCapMs ?? Infinity) - stepT;
@@ -1151,6 +1258,7 @@ export function createReproRunner(deps = {}) {
 
         const actualEnd = clockNow();
         const timing = {
+          ...(pairs.has(i) && { touchPair: step.touchPair }),
           scheduledStartMs: round2(stepT),
           scheduledEndMs: round2(stepT + stepDt),
           actualStartMs: round2(actualStart - t0),
@@ -1162,6 +1270,10 @@ export function createReproRunner(deps = {}) {
           recordUnsupported(op, stepRes.reason || `unsupported op: ${op}`, i, stepRes.target || step.target || null, timing);
         } else if (stepRes.cancelled || aborted) {
           steps.push({ index: i, op, target: stepRes.target || step.target || null, ...timing, status: 'cancelled' });
+        } else if (pairs.has(i) && stepRes.capped) {
+          partial = true;
+          partialReason ||= `capped at ${explicitCapMs} ms`;
+          steps.push({ index: i, op, target: stepRes.target, ...timing, status: 'capped' });
         } else {
           executedActions.push(op);
           steps.push({ index: i, op, target: stepRes.target || step.target || null, ...timing, status: 'executed' });
@@ -1400,8 +1512,8 @@ export function createReproRunner(deps = {}) {
           unsupportedOps: traceOutcome.unsupportedOps,
           unsupportedDetails: traceOutcome.unsupportedDetails,
         } : {}),
-        ...replayParity({ status: finalStatus, partial: traceOutcome.partial, partialReason: traceOutcome.partialReason },
-          ep.diagnostics?.transportTrim ?? ep.transportTrim),
+        ...replayParity({ status: finalStatus, partial: traceOutcome.partial, partialReason: traceOutcome.partialReason,
+          timeline: traceOutcome.timeline }, ep.diagnostics?.transportTrim ?? ep.transportTrim, ep),
         cancelled: aborted,
         recordedDurationMs: traceOutcome.recordedDurationMs,
         replayedDurationMs: traceOutcome.replayedDurationMs,

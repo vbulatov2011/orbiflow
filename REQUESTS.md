@@ -16785,3 +16785,59 @@ His original rates were 11.4 skips and 5.7 pops per thousand frames. The matchin
 - 11. Physical M5, both Pixels, both iPads and Safari untried in this pass.
 
 **Waiting for his look** on M5 Chrome, [∗238 Jets with Time and Color](https://yaroslavvb.github.io/orbiflow/#k=*238&p=k0-k1-k2&c=&print=jets&visc=1&tc=g1_c2.1.0_t4.2.0&v=0_2.9183771042_0.7114181495_-1.2905042803&eye=-0.511_0.374_1_2.406).
+
+## Mon 14 Dec 2026, 14:35, spoken · n-1214-143546 · Hub #212 · Two-finger turns in 238 Jets
+
+> [If|Feedback] [you're|∅] in the [back|∅] to OrbiFlow on my iPad, the rotation is a little clunky, and I see it in
+> skips.
+
+**Telemetry**, 14:31 to 14:39 (75 episodes):
+
+- his words name the iPad: its views come first
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `238` · jets · disc, zoom 0.72 to 1,
+  picture 2237x1453 and 2752x1788; 14 episodes, 23 skips, 13 pops, ghost 1.2, 59.3 fps (min1s 57.5)@120Hz(d2),
+  i95=17.42/iWorst=37.82ms, workMax=24.88ms, hoMax=7.62ms, gpuQ=6.34ms, slowFrames=44, onsetSkips=3, webkitLate=73,
+  anomalies=9(moderate-ghosting,severe-ghosting); catalog, drag, info, turn, tc
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*237` · jets · disc, zoom 1, picture
+  2752x1788 and 2237x1453; 11 episodes, 14 skips, 0 pops, 59.6 fps (min1s 58)@120Hz(d2), i95=17.4/iWorst=38.78ms,
+  workMax=30.42ms, hoMax=17.26ms, gpuQ=6.16ms, slowFrames=28, webkitLate=31; catalog, paint, drag, tc, ambient
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `*642` · jets · disc, zoom 0.35 to 1,
+  picture 2237x1453 and 2752x1788; 34 episodes, 84 skips, 10 pops, ghost 1.2, 58.1 fps (min1s 52.6)@120Hz(d2),
+  i95=19.88/iWorst=35.9ms, workMax=36.7ms, hoMax=17.76ms, gpuQ=16.46ms, slowFrames=246, onsetSkips=2,
+  webkitLate=134, anomalies=17(moderate-ghosting,generator-ghosting,severe-ghosting); ambient, tc, tab,
+  surface-turn, drag
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `237` · jets · disc, zoom 1, picture
+  2237x1453 and 2752x1788; 5 episodes, 5 skips, 0 pops, 59.7 fps (min1s 58.6)@120Hz(d2), i95=17.78/iWorst=30.66ms,
+  workMax=18.1ms, hoMax=13.36ms, slowFrames=8, onsetSkips=1, webkitLate=9, anomalies=1(noop-click); catalog,
+  surface-turn, drag, tc
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `23∞` · jets · disc, zoom 1, picture
+  2237x1453; 1 episode, 4 skips, 0 pops, soft, 59.9 fps (min1s 58.6)@120Hz(d2), i95=16.88/iWorst=32.4ms,
+  workMax=8.82ms, hoMax=6.1ms, slowFrames=4, onsetSkips=2, webkitLate=5; catalog
+- iPad (M4) · Chrome 159 · GPU, build `06002d6` (Orbiflow), on GitHub Pages: `642` · jets · disc, zoom 1, picture
+  2237x1453; 10 episodes, 22 skips, 0 pops, ghost 0.55, 58.6 fps (min1s 57.3)@120Hz(d2), i95=29.54/iWorst=31.54ms,
+  workMax=16.98ms, hoMax=14.42ms, slowFrames=26, webkitLate=25, anomalies=5(moderate-ghosting,drag-cadence-jerk);
+  views-note, drag, ambient, tc
+- nearest to the note: episode 16471 on iPad (M4) · Chrome 159 · GPU, ended 14:35:46, `238` · jets · disc, 2 skips
+  and 7 pops in 697 frames, 59.9 fps (min1s 59.2)@120Hz(d2), i95=16.84/iWorst=30.1ms, workMax=5.24ms, hoMax=2.44ms,
+  slowFrames=2, webkitLate=4, anomalies=3(moderate-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=238&p=012&c=&print=jets&tc=c2.1.0&v=0_-2.5236499353_0.726080137_-1.2794780214&eye=-0.32_-0.484_1_0.008
+  . Replay: `node tools/repro-episode.mjs 16471`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797287746000&padSec=240&compact=1&limit=200`
+
+
+**Class.** Turning and pinching the pattern with two fingers. Episode 16471 had 2.87 skips and 10.04 pops per thousand frames. Five were zoom blur and two were zoom sharpening. The three ghost alerts came at steps of 44.84, 49.83 and 75.54 CSS pixels. Four late WebKit frames and 5.24 ms peak work give no cause on their own. The record described five simultaneous drag pairs and five pinch summaries. Replay serialised the drags and added another pinch. That lost the hand's turn.
+
+**Meter first.** New recordings keep both timed paths with local contact numbers and their release or cancellation. The reader and inspector distinguish a complete pair from a summary. Replay interleaves the two fingers and lets them drive the zoom once. A path missing from an earlier recording cannot be recovered. Replaying 16471 in guarded Chromium now says which gestures are partial. The mini reached 100% CPU during the follow-up. At 26.5% CPU another replay still reported a partial turn, with 180 skips and 3 pops in 698 frames. Neither run establishes any change in iPad performance. Once the 48 trace slots fill, the recorder reports omitted steps even when an entire pair goes missing. The daily reader preserves that warning. Its device jobs need fresh approval. No rendering or gesture physics change here. A new recording of this turn on the same iPad and a comparison on that device are still needed.
+
+- 0. Checked paired pattern touches including a stationary finger, either lift order, interruption and split reports.
+- 1. Exercised both tablet and phone profiles. The transport is shared across prints. No sweep of every print.
+- 2. Offline Chromium saw two presses, ten overlapping moves and two releases without a second pinch.
+- 4. Checked the off-centre pinch anchor and the same fractional contact paths across screen sizes.
+- 7. Replay cancels held touches on interruption. Only summaries survive an incomplete pair.
+- 8. Paths use the cached pane bounds and share a 224-point limit across pairs per report.
+- 9. Checked the inspector on desktop and mobile with no sideways overflow.
+- 10. Legacy and clipped turns state the missing evidence. Real iPad playback remains unverified.
+- 11. Neither iPad, Safari, nor either Pixel was used during the overnight device reservation.
+
+**Waiting for his look** on iPad M4 in Chrome, [238 Jets with the original camera](https://yaroslavvb.github.io/orbiflow/#k=238&p=012&c=&print=jets&tc=c2.1.0&v=0_-2.5236499353_0.726080137_-1.2794780214&eye=-0.32_-0.484_1_0.008).

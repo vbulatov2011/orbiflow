@@ -5168,6 +5168,74 @@ test('pan-drift wheel and zoom paths retain ordered signed deltas and totals or 
   assert.deepEqual(await send(bursts, now - 3000), bursts);
 });
 
+test('paired touch traces preserve one timed gesture in the episode, reader and export, without raw pointer IDs', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const left = { op: 'drag', ptr: 'touch', t: 100, dt: 80, touchPair: 7, touchSlot: 0, ms: 0, actualMs: 16.25,
+    x0: 0.3, y0: 0.45, x1: 0.1, y1: 0.5, touchPath: [[0, 0.3, 0.45], [37, 0.21, 0.48], [80, 0.1, 0.5]] };
+  const right = { op: 'drag', ptr: 'touch', target: 'pattern', t: 120, dt: 45, touchPair: 7, touchSlot: 1,
+    x0: 0.7, y0: 0.45, x1: 0.92, y1: 0.5, touchPath: [[0, 0.7, 0.45], [45, 0.92, 0.5]], cancelled: true };
+  const zoom = { op: 'zoom-pinch', t: 132, dt: 30, touchPair: 7, from: 1, to: 2, x: 0.5, y: 0.5 };
+  const trace = [
+    { ...zoom, touchSlot: 0, touchPath: left.touchPath, cancelled: true },
+    { ...right, pointerId: 98765, id: 'private', note: 'private', tiltX: 45 },
+    { ...left, pressure: 1, label: 'private', deviceId: 'private' },
+  ];
+  const response = await callApi(worker, env, '/api/ingest', { method: 'POST',
+    body: JSON.stringify({ ts: now - 1000, deviceId: 'touch-test', app: 'orbiflow', sig: '*238',
+      chart: 'disc', print: 'jets', frames: 60, skips: 1, primaryAction: 'drag', trace }) });
+  assert.equal(response.status, 200);
+  const { ids: [id] } = await response.json();
+  const read = async path => (await callApi(worker, env, path)).json();
+  const ep = await read('/api/episodes/' + id);
+  assert.deepEqual(ep.trace, [zoom, right, left]);
+  assert.equal((await read('/api/swipes')).total, 0);
+  assert.deepEqual((await read('/api/export?format=json')).episodes[0].trace, ep.trace);
+  const steps = ep.reproSteps.filter(s => s.includes('Touch pair'));
+  assert.equal(steps.length, 1);
+  assert.match(steps[0], /Touch pair 7.*finger 1.*3 path samples.*dispatch 0 ms.*camera submission 16\.25 ms.*finger 2.*2 path samples, cancelled.*zoom-pinch summary/);
+  assert.doesNotMatch(ep.reproSteps.join(' '), /Drag pattern|incomplete pair|private/);
+  const brief = await (await callApi(worker, env, '/api/episodes/' + id + '?format=md')).text();
+  assert.ok(brief.includes(steps[0]));
+  const agent = await read('/agent.json');
+  assert.match(agent.service.metricDefinitions['trace.touchPath'], /cancellation/);
+  assert.deepEqual(agent.recentSkippedEpisodes[0].trace, ep.trace);
+});
+
+test('paired touch paths require two overlapping complete contacts and share the 224 point episode limit', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const contact = (touchPair, touchSlot, n = 3) => ({
+    op: 'drag', ptr: 'touch', touchPair, touchSlot, t: 10, dt: n - 1,
+    touchPath: Array.from({ length: n }, (_, i) => [i, touchSlot, 0.5]),
+  });
+  let ts = now;
+  const send = async trace => {
+    const res = await callApi(worker, env, '/api/ingest', { method: 'POST',
+      body: JSON.stringify({ ts: ts -= 1000, deviceId: 'touch-test', app: 'orbiflow',
+        sig: '238', chart: 'disc', print: 'jets', frames: 60, skips: 0, primaryAction: 'turn', trace }) });
+    assert.equal(res.status, 200, res.ok ? '' : await res.clone().text());
+    const { ids: [id] } = await res.json();
+    return (await callApi(worker, env, '/api/episodes/' + id)).json();
+  };
+  const malformed = [
+    { touchPath: [[0, 0, 0], [1, 0, 0]] }, { touchPath: [[0, 0, 0], [2, 1, 1, 99]] },
+    { touchPath: [[0, 0, 0], [2, 0, 1], [1, 0, 0], [2, 0, 0]] },
+    { touchPath: [[0, 0, 0], [2, 1.1, 1]] }, { touchPath: [[0, 0, 0], [2, '1', 1]] },
+    { touchPath: undefined }, { t: '10' }, { t: 12 }, { touchSlot: 0 }, { touchSlot: 3 },
+  ];
+  const pairs = malformed.flatMap((bad, i) => [contact(i + 1, 0), { ...contact(i + 1, 1), ...bad }]);
+  const partial = await send([...pairs, contact(55, 1)]);
+  assert.ok(partial.trace.every(s => s.touchPair && !s.touchPath));
+  assert.equal(partial.trace.at(-2).touchSlot, undefined);
+  assert.match(partial.reproSteps.join(' '), /Touch pair 55.*missing path.*1\/2 contacts recorded.*incomplete pair, no replay/);
+  const invalid = await send([{ ptr: 'pen' }, { target: 'surface' }, { op: 'paint' }, { touchPair: 0 },
+    { touchPair: '1' }, { touchPair: 1.1 }, { touchPair: 1000001 }].map(bad => ({ ...contact(1, 1), ...bad })));
+  for (const s of invalid.trace) assert.ok(!('touchPair' in s || 'touchSlot' in s || 'touchPath' in s));
+  const over = await send([contact(1, 0, 110), contact(1, 1, 110), contact(2, 0), contact(2, 1),
+    contact(1000000, 0, 2), contact(1000000, 1, 2)]);
+  assert.deepEqual(over.trace.map(s => s.touchPath?.length), [110, 110, undefined, undefined, 2, 2]);
+  assert.deepEqual(over.trace.map(s => s.touchPair), [1, 1, 2, 2, 1000000, 1000000]);
+});
+
 test('pointer-motion observations retain report timing without creating replay steps or swipes', async () => {
   const now = 1796700000000;
   const { worker, env } = makeTestEnv(now);
@@ -5609,7 +5677,8 @@ test('limited recordings keep original totals and mark partial evidence without 
   const { worker, env, now } = makeTestEnv();
   const marker = { v: 1, reason: 'outbox', originalBytes: 78124, traceDropped: 2, swipesDropped: 4,
     anomaliesDropped: 3, popsDropped: 0, skipsDropped: 0 };
-  const episodes = [marker, { ...marker, reason: 'request' }, { ...marker, v: 2 }, { ...marker, traceDropped: -1 }]
+  const capture = { v: 1, reason: 'capture', traceDropped: 2 };
+  const episodes = [marker, { ...marker, reason: 'request' }, { ...marker, v: 2 }, { ...marker, traceDropped: -1 }, capture]
     .map((trim, i) => ({
       ts: now - i, deviceId: 'display', app: 'orbiflow', frames: 80, skips: 0, anomalyCount: 4,
       anomalies: [{ kind: 'viewport-clip', edge: 'right' }],
@@ -5619,16 +5688,17 @@ test('limited recordings keep original totals and mark partial evidence without 
   const result = await (await callApi(worker, env, '/api/ingest', {
     method: 'POST', body: JSON.stringify({ episodes }),
   })).json();
-  assert.equal(result.inserted, 4);
-  assert.equal(result.swipesInserted, 2, 'only legacy fallback rows can be backfilled');
+  assert.equal(result.inserted, 5);
+  assert.equal(result.swipesInserted, 3, 'only rows without omitted swipes can be backfilled');
   const compact = await (await callApi(worker, env, '/api/episodes?compact=1')).json();
   for (const [i, id] of result.ids.entries()) {
     const detail = await (await callApi(worker, env, '/api/episodes/' + id)).json();
-    const expected = i < 2 ? { ...marker, reason: i ? 'request' : 'outbox' } : undefined;
+    const expected = i === 4 ? capture : i < 2 ? { ...marker, reason: i ? 'request' : 'outbox' } : undefined;
     assert.deepEqual(detail.diagnostics.transportTrim, expected);
     assert.equal(detail.anomalyCount, 4);
     assert.deepEqual(compact.episodes.find(e => e.id === id).transportTrim, expected);
     const md = await (await callApi(worker, env, '/api/episodes/' + id + '?format=md')).text();
     assert.equal(md.includes('Partial recording'), !!expected);
+    if (i === 4) assert.match(md, /Omitted trace steps: 2/);
   }
 });

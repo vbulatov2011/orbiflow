@@ -12,6 +12,7 @@ import {
   formatAnomaliesBatch, resolutionWindow, formatFidelityAndDiagnostics, summarizeSkipReports, limitWheelPaths,
 } from './skip-log-format.js';
 import { createTelemetryTransport, createGestureCaptureController } from './skip-log-capture.js';
+import { limitTouchPaths } from '../collector/src/touch-path.js';
 import { createLoadContext } from './load-context.js';
 import { usesClockCopies } from './motifs.js';
 
@@ -460,13 +461,13 @@ export function createSkipLogger(deps = {}) {
   // Observations never replay as input. Reserve their own slots so that
   // a full gesture trace cannot silently consume an open contact on seal.
   const maxPointerObservations = 16;
-  let pointerObservations = 0;
+  let pointerObservations = 0, traceDropped = 0;
   function pushTrace(step) {
     if (!step) return;
     if (step.op === 'pointer-motion') {
-      if (pointerObservations >= maxPointerObservations) return;
+      if (pointerObservations >= maxPointerObservations) { traceDropped++; return; }
       pointerObservations++;
-    } else if (episodeTrace.length - pointerObservations >= MAX_TRACE_STEPS) return;
+    } else if (episodeTrace.length - pointerObservations >= MAX_TRACE_STEPS) { traceDropped++; return; }
     if (step.op !== 'dead-click') eventSeq++;
     episodeTrace.push(step);
   }
@@ -495,7 +496,11 @@ export function createSkipLogger(deps = {}) {
     if (!zoomBatch) return;
     const b = zoomBatch; zoomBatch = null;
     if (!Number.isFinite(b.from) || !Number.isFinite(b.to) || Math.abs(b.to - b.from) < 1e-3) return;
-    pushTrace(formatUiEventStep('zoom-pinch', { from: round2(b.from), to: round2(b.to), dt: Math.max(0, Math.round(b.lastAt - b.t0)), x: b.x, y: b.y }, b.t0, episodeStartMs));
+    const step = formatUiEventStep('zoom-pinch', { from: round2(b.from), to: round2(b.to), dt: Math.max(0, Math.round(b.lastAt - b.t0)), x: b.x, y: b.y }, b.t0, episodeStartMs);
+    // The paired inputs themselves cause this zoom, including inertia.
+    // Keep the summary but never drive the gesture twice on replay.
+    if (b.touchPair) step.touchPair = b.touchPair;
+    pushTrace(step);
   }
 
   function flushViscBatch() {
@@ -1139,7 +1144,7 @@ export function createSkipLogger(deps = {}) {
 
   function resetEpisodeWindow(nextHash = '') {
     gestureCapture.splitPointers();
-    pointerObservations = 0;
+    pointerObservations = traceDropped = 0;
     deps.resetFidelityWindow?.();
     deps.resetPresentation?.();
     episodeStartMs = now(); episodeStartPerfMs = perfNow(); episodeStartHash = nextHash || safeGetAddressHash();
@@ -1637,8 +1642,13 @@ export function createSkipLogger(deps = {}) {
 
     if (account.note) slowNotes.push(account.note);      // (one more than the notes' own number, so that it pushes none of them out)
     const traceOut = episodeTrace.concat(openMotions.slice(0, maxPointerObservations - pointerObservations));
+    // An entire later gesture can fall outside the cap. No unmatched
+    // contact remains in that case to tell the reader what is missing.
+    const omitted = traceDropped + Math.max(0, openMotions.length + pointerObservations - maxPointerObservations);
+    if (omitted) diagnostics.transportTrim = { v: 1, reason: 'capture', traceDropped: omitted };
     const swipesOut = episodeSwipes.slice(0, MAX_SWIPES_PER_EPISODE);
     limitWheelPaths(traceOut);
+    limitTouchPaths(traceOut);
     const primaryAction = resolvePrimaryAction({
       actions, swipes: swipesOut, view, framePhase: fpFlush, fid, prevView: prevViewSnapshot, frames: deltaFrames, reason,
     });
@@ -1910,19 +1920,21 @@ export function createSkipLogger(deps = {}) {
   // A diagnostic next to the gesture. It mustn't count as another gesture, affect dead-click
   // detection, or replace Play/drag as the action that started this episode.
   function recordPlayMotion({ kind, v, ms, frames, maxSide, maxSpeed, maxAccel, maxJerk }) {
-    if (episodeTrace.length - pointerObservations >= MAX_TRACE_STEPS) return;
+    if (episodeTrace.length - pointerObservations >= MAX_TRACE_STEPS) { traceDropped++; return; }
     episodeTrace.push({ op: 'play-motion', kind, t: Math.max(0, Math.round(now() - episodeStartMs)), dt: Math.round(ms),
       frames, v: round3(v), maxSide: round3(maxSide), maxSpeed: round3(maxSpeed), maxAccel: round3(maxAccel), maxJerk: round3(maxJerk) });
   }
-  function recordZoom(zoomVal, x = null, y = null) {
+  function recordZoom(zoomVal, x = null, y = null, fromTwin = false) {
     const z = Number(zoomVal);
     if (!Number.isFinite(z) || z <= 0) return;
     const tNow = now(), prevZ = episodeZoomEnd !== null ? episodeZoomEnd : readCurrentZoom(z);
     noteZoomSample(z); noteActivity(tNow);
-    if (gestureCapture.isWheelRecentlyActive(tNow)) return;
-    if (!zoomBatch || tNow - zoomBatch.lastAt > 280) {
+    const touchPair = fromTwin ? gestureCapture.lastTouchPair() : null;
+    if (!touchPair && gestureCapture.isWheelRecentlyActive(tNow)) return;
+    if (!zoomBatch || zoomBatch.touchPair !== touchPair || tNow - zoomBatch.lastAt > 280) {
       if (zoomBatch) flushZoomBatch();
-      zoomBatch = { t0: tNow, lastAt: tNow, from: prevZ ?? z, to: z, x: Number.isFinite(Number(x)) ? round3(Number(x)) : undefined, y: Number.isFinite(Number(y)) ? round3(Number(y)) : undefined };
+      zoomBatch = { t0: tNow, lastAt: tNow, from: prevZ ?? z, to: z, touchPair,
+        x: Number.isFinite(x) ? round3(x) : undefined, y: Number.isFinite(y) ? round3(y) : undefined };
     } else { zoomBatch.to = z; zoomBatch.lastAt = tNow; }
     if (zoomBatchTimer !== null) clearTimeout(zoomBatchTimer);
     zoomBatchTimer = setTimeout(flushZoomBatch, 280);

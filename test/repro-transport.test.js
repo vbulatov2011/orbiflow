@@ -18,6 +18,112 @@ const replay = (episode, options = {}) => {
   }).run(episode, { mount: false, settleAfterMs: 0, ...options });
 };
 
+// Lift order differs from press order. The zoom summary can arrive
+// before both and must never start two extra contacts.
+const first = { op: 'drag', ptr: 'touch', t: 10, dt: 70, touchPair: 5, touchSlot: 0,
+  touchPath: [[0, .25, .5], [10, .3, .4], [50, .4, .2], [70, .4, .2]] };
+const second = { op: 'drag', ptr: 'touch', t: 20, dt: 40, touchPair: 5, touchSlot: 1,
+  touchPath: [[0, .75, .5], [0, .7, .6], [25, .6, .8], [40, .6, .8]] };
+const zoom = { op: 'zoom-pinch', t: 25, dt: 25, from: 1, to: 2, x: 240, y: 1 };
+const turn = { ...ep, actions: ['drag', 'turn', 'zoom-pinch'], trace: [{ ...zoom, touchPair: 5 }, second, first] };
+
+async function runContacts(record, options = {}, stopAfter = Infinity) {
+  let now = 0;
+  const events = [];
+  const runner = createReproRunner({
+    now: () => now, requestAnimationFrame: cb => cb(now += 16),
+    setTimeout: (cb, ms) => { now += ms; cb(); },
+    getPatternEl: () => ({
+      getBoundingClientRect: () => ({ left: 31, top: 19, width: 400, height: 200 }),
+      dispatchEvent(e) {
+        events.push([now, e.type, e.pointerId, e.clientX, e.clientY, e.isPrimary, e.buttons]);
+        if (events.length === stopAfter) runner.stop();
+      },
+    }),
+  });
+  const result = await runner.run(record, { mount: false, settleAfterMs: 0, ...options });
+  for (const row of events) row[0] -= result.timeline.originMs;
+  return { events, result };
+}
+
+test('two touch paths replay one timed turn on an offset canvas without doubling the zoom', async () => {
+  const { events, result } = await runContacts(turn);
+  assert.equal(result.parity, 'full');
+  assert.deepEqual(result.expectedActions, ['drag']);
+  assert.deepEqual(result.executedActions, ['drag']);
+  assert.equal(result.timeline.steps[0].index, 0);
+  assert.equal(result.timeline.steps[0].touchPair, 5);
+  assert.equal(result.timeline.steps[0].scheduledEndMs, 80);
+  assert.deepEqual(events, [
+    [10, 'pointerdown', 1, 131, 119, true, 1],
+    [20, 'pointerdown', 2, 331, 119, false, 1],
+    [20, 'pointermove', 1, 151, 99, true, 1],
+    [20, 'pointermove', 2, 311, 139, false, 1],
+    [45, 'pointermove', 2, 271, 179, false, 1],
+    [60, 'pointermove', 1, 191, 59, true, 1],
+    [60, 'pointerup', 2, 271, 179, false, 0],
+    [80, 'pointerup', 1, 191, 59, true, 0],
+  ]);
+  assert.equal(recordingResult(turn, result).parity, 'full');
+  const legacy = recordingResult(turn, { status: 'done', parity: 'full' });
+  assert.equal(legacy.parity, 'partial', 'older runners lack evidence of simultaneous dispatch');
+  const cancel = await runContacts({ ...turn, trace: [first, { ...second, cancelled: true }] });
+  assert.equal(cancel.events.at(-2)[1], 'pointercancel');
+  assert.equal(cancel.events.at(-1)[1], 'pointerup');
+  assert.equal(cancel.result.parity, 'full');
+});
+
+test('a tied release keeps recorded order even after reordering presses', async () => {
+  const lift = { ...second, dt: 60, cancelled: true, touchPath: [[0, .7, .6], [60, .6, .8]] };
+  for (const trace of [[first, lift], [lift, first]]) {
+    const { events } = await runContacts({ ...turn, trace });
+    assert.deepEqual(events.slice(-2).map(e => e[2]), trace.map(s => s.touchSlot + 1));
+  }
+});
+
+test('a cap, late start or stop cannot leave either finger down', async () => {
+  const late = { ...turn, trace: [{ op: 'idle', t: 0, dt: 25 }, ...turn.trace] };
+  for (const [record, opts, stop, at] of [
+    [turn, { maxDurationMs: 34 }, Infinity, 34],
+    [late, { maxDurationMs: 49 }, Infinity, 49],
+    [turn, {}, 2, 20],
+  ]) {
+    const { events, result } = await runContacts(record, opts, stop);
+    assert.equal(result.parity, stop === Infinity ? 'partial' : 'aborted');
+    assert.deepEqual(events.slice(-2).map(row => row.slice(0, 3)), [[at, 'pointercancel', 1], [at, 'pointercancel', 2]]);
+    assert.equal(events.some(row => row[1] === 'pointerup'), false);
+    if (record === late) {
+      assert.equal(events[1][0] - events[0][0], 10);
+      assert.equal(events.some(row => row[3] === 271), false, 'late start cannot compress movement');
+    }
+  }
+});
+
+test('missing, ambiguous or malformed pairs cannot produce a synthetic completed turn', async () => {
+  for (const trace of [[first], [first, first, second], [first, { ...second, touchPair: 6 }],
+    [first, { ...second, touchSlot: 0 }], [first, { ...second, t: 80 }],
+    [first, { ...second, touchPath: undefined }], [first, { ...second, touchPath: [[0, .3, .4], [40, 10, .3]] }],
+    [first, { ...second, touchPath: [[0, .3, .4], [39, .2, .3]] }], [{ ...zoom, touchPair: 5 }]]) {
+    const { result, events } = await runContacts({ ...turn, trace });
+    assert.equal(result.parity, 'partial');
+    assert.match(result.partialReason, /incomplete paired touch path/);
+    assert.deepEqual(events, []);
+  }
+});
+
+test('legacy turns and multi-touch approximations stay partial, with CSS pixel anchors in bounds', async () => {
+  const oldDrag = { op: 'drag', t: 0, dt: 50, ptr: 'touch' };
+  const single = await runContacts({ ...ep, primaryAction: 'turn', trace: [oldDrag] });
+  assert.equal(single.result.parity, 'partial');
+  assert.match(single.result.partialReason, /turn path unavailable/);
+  const legacy = { ...ep, trace: [oldDrag, { ...oldDrag, t: 10 }] };
+  assert.equal(recordingResult(legacy, { parity: 'full', status: 'done' }).parity, 'partial');
+  assert.equal((await runContacts(legacy)).result.parity, 'partial');
+  const { result, events } = await runContacts({ ...ep, trace: [zoom] });
+  assert.equal(result.parity, 'partial');
+  assert.deepEqual([3, 4].map(i => (events[0][i] + events[1][i]) / 2), [271, 20]);
+});
+
 // Fullscreen is absent from the address. Cover a recording begun inside
 // it, both transition directions, and incomplete or blocked controls.
 test('fullscreen exit preserves the touch layout and observes the rest of Play', async () => {

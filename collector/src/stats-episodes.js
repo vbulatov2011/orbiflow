@@ -23,6 +23,7 @@ import {
 } from './stats-ingest.js';
 import { sanitizeLoadContext, cpuPressureCode } from './load-context.js';
 import { sanitizeJetMotion, jetMotionSummary } from './jet-motion.js';
+import { validTouchPair, validTouchPath } from './touch-path.js';
 import { episodeBreakdown, episodeCauses } from './skip-breakdown.js';
 import { lookupApproxLocation } from './stats-geo.js';
 import { hasLongDrawGap } from '../../tools/jerk-daily/lib/interaction.mjs';
@@ -647,6 +648,28 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   };
 }
 
+// Contacts are logged on release. A zoom summary may precede either
+// contact, but all three records describe a single gesture.
+function describeTouchPair(id, trace) {
+  const pair = trace.filter(s => s.touchPair === id);
+  const fingers = pair.filter(s => s.op === 'drag').sort((a, b) => a.touchSlot - b.touchSlot);
+  const [a, b] = fingers;
+  const complete = fingers.length === 2 && fingers.every(validTouchPath) && a.touchSlot !== b.touchSlot
+    && Math.max(a.t, b.t) < Math.min(a.t + a.dt, b.t + b.dt);
+  const parts = [`Touch pair ${id}`];
+  for (const finger of fingers) {
+    const n = Number.isInteger(finger.touchSlot) ? finger.touchSlot + 1 : '?';
+    const samples = validTouchPath(finger) ? `${finger.touchPath.length} path samples` : 'missing path';
+    parts.push(`finger ${n} at +${finger.t}ms over ${finger.dt}ms, ${samples}${finger.cancelled ? ', cancelled' : ''}` +
+      (finger.ms != null ? `, first move to dispatch ${finger.ms} ms` : '') +
+      (finger.actualMs != null ? `, first move to camera submission ${finger.actualMs} ms` : ''));
+  }
+  if (pair.some(s => s.op === 'zoom-pinch')) parts.push('zoom-pinch summary');
+  if (fingers.length < 2) parts.push(`${fingers.length}/2 contacts recorded`);
+  if (!complete) parts.push('incomplete pair, no replay');
+  return parts.join(' · ');
+}
+
 export function buildReproSteps(ep) {
   const steps = [];
   const viewParts = [
@@ -672,8 +695,14 @@ export function buildReproSteps(ep) {
   );
 
   if (Array.isArray(ep.trace) && ep.trace.length > 0) {
+    const seenPairs = new Set();
     for (const s of ep.trace) {
       if (s.op === 'pointer-motion') continue;
+      if (validTouchPair(s.touchPair)) {
+        if (!seenPairs.has(s.touchPair)) steps.push(describeTouchPair(s.touchPair, ep.trace));
+        seenPairs.add(s.touchPair);
+        continue;
+      }
       const tLabel = `t+${s.t || 0}ms`;
       if (s.op === 'drag' || s.op === 'paint' || s.op === 'surface-drag') {
         const label = s.op === 'paint'
@@ -876,7 +905,8 @@ export function formatEpisodeMarkdown(ep) {
     '## Fidelity, Pops & Quality',
     ...(ep.fidelity?.droppedComparisons ? [`- **Incomplete GPU coverage.** ${ep.fidelity.droppedComparisons} comparisons were lost.`] : []),
     ...(ep.fidelity?.blankProbes > 0 ? [`- Blank readings in ${ep.blankFrames} of ${ep.fidelity.blankProbes} probes.`] : []),
-    ...(trim ? [`- **Partial recording.** The ${trim.reason} size limit shortened a ${trim.originalBytes} byte report. Omitted ${trim.traceDropped} trace steps, ${trim.swipesDropped} swipes, ${trim.anomaliesDropped} alerts, ${trim.popsDropped} pops and ${trim.skipsDropped} skips from the detail. Totals are preserved.`] : []),
+    ...(trim?.reason === 'capture' ? [`- **Partial recording.** The recorder reached its trace limit. Omitted trace steps: ${trim.traceDropped}.`]
+      : trim ? [`- **Partial recording.** The ${trim.reason} size limit shortened a ${trim.originalBytes} byte report. Omitted ${trim.traceDropped} trace steps, ${trim.swipesDropped} swipes, ${trim.anomaliesDropped} alerts, ${trim.popsDropped} pops and ${trim.skipsDropped} skips from the detail. Totals are preserved.`] : []),
     '',
     `- **Visual Pops:** **${ep.pops || 0}** (maxScore=${ep.maxPopScore || 0}, readbacks=${ep.popReadbacks || 0}, session total=${ep.totalPops || 0})`,
     `- **Sharpness / Buffers:** grade=\`${ep.fidGrade || '-'}\` (worst \`${ep.fidWorstGrade || '-'}\`), ppt=${ep.fidPpt ?? '-'} (worst ${ep.fidWorstPpt ?? '-'}${ep.simPpt ? `, simPpt=${ep.simPpt}` : ''}), sim/dye=${ep.simRes || '-'}/${ep.dyeRes || '-'}, canvas=${ep.canvasPx || '-'}, drs=${ep.drsScale ?? 1}, child=${ep.childActive ? 'on' : 'off'}, filter=${ep.displayFilter || '-'}, bloom=${ep.bloomLevels || 0}`,

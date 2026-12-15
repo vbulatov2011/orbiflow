@@ -2,6 +2,7 @@
 
 import { wheelIsPinch, wheelModHeld } from './wheel-route.js';
 import { sampleKey } from './visual-samples.js';
+import { MAX_TOUCH_POINTS } from '../collector/src/touch-path.js';
 
 import {
   SKIP_LOG_STORAGE_KEY,
@@ -732,6 +733,18 @@ export function createGestureCaptureController({
   }
   let boundNoopWin = null, boundNoopHandler = null;
   const activePointers = new Map();
+  let nextPair = 0, lastPair = null;
+  function trackTouch(p, ev, ms) {
+    if (!p.touchPath) return;
+    const r = p.rect, x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+    // Clamping a contact outside its pane would manufacture an arc
+    // along the edge. Keep only the summary when the path is uncertain.
+    if (p.touchPath.length >= MAX_TOUCH_POINTS || !(x >= 0 && x <= 1 && y >= 0 && y <= 1)) {
+      p.touchPath = null;
+      return;
+    }
+    p.touchPath.push([Math.max(0, Math.round(ms)), Math.round(x * 10000) / 10000, Math.round(y * 10000) / 10000]);
+  }
   // A contact can outlive its episode. Only movement in this window
   // belongs here. Never invent another pointerdown or duplicate a swipe.
   function pointerMotion(p) {
@@ -768,6 +781,7 @@ export function createGestureCaptureController({
     }
     for (const p of activePointers.values()) {
       p.split = true;
+      p.touchPath = null;
       p.windowMoves = 0;
       if (Number.isFinite(p.camera?.actualMs)) p.cameraReported = true;
     }
@@ -969,6 +983,27 @@ export function createGestureCaptureController({
           inputKind: ['mouse', 'pen', 'touch'].includes(ev.pointerType) ? ev.pointerType : null,
           windowMoves: 0, split: false, cameraReported: false,
         });
+        lastPair = null;
+        if (isPrimary && op === 'drag' && ev.pointerType === 'touch') {
+          const p = activePointers.get(ev.pointerId);
+          // Buffer from the first press, but export only paired gestures.
+          p.touchPath = [];
+          trackTouch(p, ev, 0);
+          if (fingersNow === 2) {
+            const other = activePointers.values().next().value;
+            if (other.ownerEl === el && other.inputKind === 'touch' && other.op === 'drag'
+                && !other.touchPair && !other.split) {
+              nextPair = nextPair % 1000000 + 1;
+              lastPair = p.touchPair = other.touchPair = nextPair;
+              other.touchSlot = 0;
+              p.touchSlot = 1;
+              p.pairStart = other.pairStart = { armed: false };
+            } else {
+              other.touchPath = p.touchPath = null;
+            }
+          }
+        }
+        if (fingersNow > 2) for (const p of activePointers.values()) p.touchPath = null;
         recordAction(op); noteInteractionStart(op, targetKind, pt, inputSeq, st0 ? (Number(st0.frames) || 0) : 0);
       };
       const onMove = (ev) => {
@@ -977,6 +1012,7 @@ export function createGestureCaptureController({
         noteActivity();
         const w = Math.max(1, p.rect.width || 1), h = Math.max(1, p.rect.height || 1);
         const nx = clamp01((ev.clientX - p.rect.left) / w), ny = clamp01((ev.clientY - p.rect.top) / h), pt = perfNow();
+        if (p.touchPath) trackTouch(p, ev, pt - p.startPerfT);
         const dxNorm = nx - p.x1, dyNorm = ny - p.y1;
         p.pathLen += Math.hypot(dxNorm, dyNorm);
         const stepPx = Math.hypot(dxNorm * w, dyNorm * h);
@@ -984,6 +1020,16 @@ export function createGestureCaptureController({
           if (!p.windowMoves) p.windowFirst = pt;
           p.windowLast = pt;
           p.windowMoves++;
+          // One camera clock per pair, starting with the first move
+          // while both contacts are down. The other finger may be still.
+          if (p.pairStart && !p.pairStart.armed && activePointers.size === 2 && p.touchPair === lastPair) {
+            p.pairStart.armed = true;
+            // The second press starts the pair. Keep the pair's response
+            // on that trace row even if the first finger moves first. Its
+            // earlier single-finger response stays on the first row.
+            const second = p.touchSlot === 1 ? p : [...activePointers.values()].find(q => q.touchSlot === 1);
+            second.camera = startCamera('drag', ev.timeStamp, {}, pt);
+          }
         }
         if (p.op === 'drag' && stepPx > 0 && !p.camera && p.maxFingers === 1) {
           // Keep the first sample, but arm only once the hand has crossed the
@@ -1042,6 +1088,17 @@ export function createGestureCaptureController({
         if (p.op === 'paint') {
           const ps = snapshotPaintState(true);
           if (ps) { if (Number.isFinite(ps.radius)) traceStep.brushPx = ps.radius; if (ps.ink) traceStep.ink = ps.ink; }
+        }
+        if (p.touchPair) {
+          traceStep.touchPair = p.touchPair;
+          traceStep.touchSlot = p.touchSlot;
+          trackTouch(p, ev, dt);
+          if (p.touchPath) {
+            // Wall and monotonic clocks can round the last move to
+            // adjacent milliseconds. The release still comes last.
+            for (const point of p.touchPath) point[0] = Math.min(point[0], dt);
+            traceStep.touchPath = p.touchPath;
+          }
         }
         pushTrace(Object.assign(p.camera || {}, traceStep));
         if (swiped) {
@@ -1403,6 +1460,7 @@ export function createGestureCaptureController({
   return {
     attachGestureCapture, bindWindowNoop, flushWheelBatch, flushSlideBatch,
     startCamera, noteCameraFrame, openPointerMotions, splitPointers,
+    lastTouchPair: () => lastPair,
     resetCameraStart() { pendingCamera = lastCamera = null; },
     cameraStart: () => lastCamera && { ...lastCamera },
     hasPendingWheel: () => Boolean(wheelBatch),
@@ -1443,6 +1501,7 @@ export function createGestureCaptureController({
     close() {
       unbindWindowNoop();
       activePointers.clear();
+      lastPair = null;
       if (wheelBatchTimer !== null) { clearTimeout(wheelBatchTimer); wheelBatchTimer = null; }
       if (slideBatchTimer !== null) { clearTimeout(slideBatchTimer); slideBatchTimer = null; }
       for (const fn of [...deadClickCleanups]) fn();

@@ -4148,8 +4148,13 @@
 
       // Chronological merge. Keep both histories intact, but show paired records once.
       const merged = [];
+      const touchPairs = new Map();
       if (Array.isArray(ep.trace)) {
         for (const item of ep.trace) {
+          if (item.op === 'drag' && Number.isInteger(item.touchPair)) {
+            if (!touchPairs.has(item.touchPair)) touchPairs.set(item.touchPair, []);
+            touchPairs.get(item.touchPair).push(item);
+          }
           const t = num(item.t ?? item.tRelMs, 0);
           merged.push({ type: 'trace', t, item });
         }
@@ -4363,7 +4368,29 @@
         const tr = entry.item;
         const op = tr.op || tr.action || 'event';
         let descHtml = '';
-        if (op === 'pointer-motion') {
+        if (Number.isInteger(tr.touchPair)) {
+          const fingers = touchPairs.get(tr.touchPair) || [];
+          const [a, b] = fingers;
+          const complete = fingers.length === 2 && a.touchSlot !== b.touchSlot
+            && fingers.every(s => s.touchPath?.length) && Math.max(a.t, b.t) < Math.min(a.t + a.dt, b.t + b.dt);
+          const parts = [`Touch pair ${tr.touchPair}`];
+          if (op === 'zoom-pinch') {
+            parts.push('zoom summary');
+            if (tr.from != null && tr.to != null) parts.push(`${tr.from} → ${tr.to}`);
+          } else {
+            parts.push(`finger ${tr.touchSlot == null ? '?' : tr.touchSlot + 1}`,
+              tr.touchPath?.length ? `${tr.touchPath.length} path samples` : 'missing path');
+            if (tr.cancelled) parts.push('cancelled');
+            if (tr.ms != null) parts.push(`first move to dispatch ${tr.ms} ms`);
+            if (tr.actualMs != null) parts.push(`first move to camera submission ${tr.actualMs} ms`);
+            if ([tr.x0, tr.y0, tr.x1, tr.y1].every(Number.isFinite)) {
+              parts.push(`(${tr.x0.toFixed(2)}, ${tr.y0.toFixed(2)}) → (${tr.x1.toFixed(2)}, ${tr.y1.toFixed(2)})`);
+            }
+          }
+          if (fingers.length < 2) parts.push(`${fingers.length}/2 contacts recorded`);
+          if (!complete) parts.push('incomplete pair, no replay');
+          descHtml = esc(parts.join(' · '));
+        } else if (op === 'pointer-motion') {
           descHtml = esc([
             `${tr.ptr || 'unknown pointer'} ${tr.kind} on ${tr.target}`,
             `${tr.events} move${tr.events === 1 ? '' : 's'}`,
@@ -4601,7 +4628,9 @@
         ${renderGpuEstimate(ep, true)}
         <div class="drawer-section">
           <h4>One-Click Reproduction</h4>
-          ${diag.transportTrim || ep.transportTrim ? `<p class="warning">Partial recording. Some details were omitted to fit the size limit. Replay may differ. The episode totals are unchanged.</p>` : ''}
+          ${(diag.transportTrim || ep.transportTrim)?.reason === 'capture'
+            ? '<p class="warning">Partial recording. The trace filled up. Replay may miss later gestures.</p>'
+            : diag.transportTrim || ep.transportTrim ? `<p class="warning">Partial recording. Some details were omitted to fit the size limit. Replay may differ. The episode totals are unchanged.</p>` : ''}
           <div class="repro-cta-row">
             <a id="repro-gh-link" class="btn btn-accent" href="${esc(githubPages)}" target="_blank" rel="noopener">▶ Replay on GitHub Pages</a>
             <a id="repro-ss-link" class="btn" href="${esc(spacesheep)}" target="_blank" rel="noopener">▶ Replay on Spacesheep</a>

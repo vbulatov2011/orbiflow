@@ -177,7 +177,9 @@ function hasMotionFields(data) {
 // Older bundles may say "full" even when only a subset was recorded.
 export function recordingResult(ep, result) {
   const trim = sanitizeTransportTrim(ep?.diagnostics?.transportTrim) ?? sanitizeTransportTrim(ep?.transportTrim);
-  let out = trim ? { ...result, ...replayParity(result, trim), transportTrim: trim } : result;
+  const parity = replayParity(result ?? {}, trim, ep);
+  let out = trim || parity.partialReason !== result?.partialReason
+    ? { ...result, ...parity, ...(trim && { transportTrim: trim }) } : result;
   // Recover the original even when replaying against a pre-meter bundle.
   const events = Array.isArray(ep?.anomalies) ? ep.anomalies : [];
   const recorded = motionEvidence(sanitizeJetMotion(ep?.diagnostics?.jetMotion) ?? sanitizeJetMotion(ep?.jetMotion),
@@ -314,7 +316,8 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
   }
   if (res?.transportTrim) {
     const t = res.transportTrim;
-    lines.push(`Original recording · ${t.originalBytes} bytes · omitted rows by kind · trace ${t.traceDropped}, swipes ${t.swipesDropped}, anomalies ${t.anomaliesDropped}, pops ${t.popsDropped}, skips ${t.skipsDropped}`);
+    if (t.reason === 'capture') lines.push(`Trace limit reached · ${t.traceDropped} steps omitted at capture`);
+    else lines.push(`Original recording · ${t.originalBytes} bytes · omitted rows by kind · trace ${t.traceDropped}, swipes ${t.swipesDropped}, anomalies ${t.anomaliesDropped}, pops ${t.popsDropped}, skips ${t.skipsDropped}`);
   }
   if (res?.partial) {
     lines.push(`PARTIAL REPLAY: replayed ${repDur ?? '?'} ms (${repFrames} frames) of recorded ${origDur ?? '?'} ms (${origFrames} frames) — ${res.partialReason || 'shortened'} (does NOT clear device report)`);

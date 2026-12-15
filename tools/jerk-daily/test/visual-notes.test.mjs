@@ -790,6 +790,9 @@ test('missing GPU comparisons and sampled or trimmed alerts qualify an absence w
     fidelity: { droppedComparisons: 3 } });
   assert.deepEqual(partial.transportTrim, trim);
   assert.deepEqual(slim(partial, cfg).transportTrim, trim);
+  const capture = { v: 1, reason: 'capture', traceDropped: 3 };
+  const capped = ep(3, { diagnostics: { transportTrim: { ...capture, extra: 'discard' } } });
+  assert.deepEqual(slim(capped, cfg).transportTrim, capture);
   assert.equal(slim(partial, cfg).anomaliesOmitted, 3);
   const note = join('There is a black screen.', [partial]);
   assert.equal(note.caught, 'no');

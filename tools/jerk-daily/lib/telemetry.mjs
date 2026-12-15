@@ -581,7 +581,9 @@ function visualCoverage(raw, out) {
   // totals with the original lists, before deduplicating by detector kind.
   const trim = diag?.transportTrim ?? raw.transportTrim;
   const keys = ['originalBytes', 'traceDropped', 'swipesDropped', 'anomaliesDropped', 'popsDropped', 'skipsDropped'];
-  if (trim?.v === 1 && ['request', 'outbox'].includes(trim.reason) && trim.originalBytes > 0 &&
+  if (trim?.v === 1 && trim.reason === 'capture' && count(trim.traceDropped) && trim.traceDropped > 0) {
+    out.transportTrim = { v: 1, reason: 'capture', traceDropped: trim.traceDropped };
+  } else if (trim?.v === 1 && ['request', 'outbox'].includes(trim.reason) && trim.originalBytes > 0 &&
       keys.every(k => count(trim[k]))) {
     out.transportTrim = { v: 1, reason: trim.reason, ...Object.fromEntries(keys.map(k => [k, trim[k]])) };
   }

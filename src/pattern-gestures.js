@@ -550,7 +550,7 @@ export function attachPatternGestures(
           const sp = pair.spin || { w: 0, cx: 0, cy: 0, r: 0, reach: 0 }, zm = pair.zoom || { z: 0, zx: 0, zy: 0, zr: 0, zreach: 0 };
           const zmZ = zm.z && zoomWall && zm.z * zoomWall > 0 ? 0 : zm.z;
           if (sp.w || zmZ) {
-            run = { vx: 0, vy: 0, prev: 0, direct: true, turn: true, w: sp.w, cx: sp.cx, cy: sp.cy, r: sp.r, reach: sp.reach, z: zmZ, zx: zm.zx, zy: zm.zy, zr: zm.zr, zreach: zm.zreach };
+            run = { vx: 0, vy: 0, prev: 0, direct: true, turn: true, fromTwin: true, w: sp.w, cx: sp.cx, cy: sp.cy, r: sp.r, reach: sp.reach, z: zmZ, zx: zm.zx, zy: zm.zy, zr: zm.zr, zreach: zm.zreach };
             onMotion();
           } else {
             onPanEnd();
@@ -1229,7 +1229,7 @@ export function attachPatternGestures(
       }
       if (run.z) {
         const zoom = travel(Math.abs(run.z) * run.zreach, dt, ZOOM_RUN_TAU, 'zoomTail');
-        const took = onZoom(Math.exp(run.z * zoom.far), run.zx, run.zy);
+        const took = onZoom(Math.exp(run.z * zoom.far), run.zx, run.zy, !!run.fromTwin);
         run.z = took === false ? 0 : run.z * zoom.k;
       }
       if (!run.w && !run.z) { run = null; onPanEnd(); return false; }
@@ -1323,7 +1323,7 @@ export function attachPatternGestures(
     if (D.kind !== 'B' && (dx || dy)) { wayEnds(); slideBy(dx, dy); }
     const r = getRect();
     const mx = (now[0][0] + now[1][0]) / 2 - r.left, my = D.lockY ? getCy() : (now[0][1] + now[1][1]) / 2 - r.top;
-    if (dLogZ) { wayEnds(); const took = onZoom(Math.exp(dLogZ), mx, my) !== false; zoomWall = took ? 0 : (dLogZ > 0 ? 1 : -1); }
+    if (dLogZ) { wayEnds(); const took = onZoom(Math.exp(dLogZ), mx, my, true) !== false; zoomWall = took ? 0 : (dLogZ > 0 ? 1 : -1); }
     if (D.kind !== 'B' && !D.lockY && turn) {
       const at = D.toPoint(mx, my);
       if (at) onTurn(at.p, turn);

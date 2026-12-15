@@ -301,6 +301,12 @@ function makeMockStore() {
           ptr: 'mouse', events: 6, ms: 0, actualMs: 17.5 },
         { op: 'wheel', t: 3740, dt: 120, dx: -6, dy: 4, events: 6,
           wheelPath: [[0, -4, 0], [60, -2, 2], [120, 0, 2]], wheelTruncated: true },
+        { op: 'zoom-pinch', t: 3890, dt: 30, touchPair: 7, from: 1, to: 2 },
+        { op: 'drag', t: 3880, dt: 45, ptr: 'touch', touchPair: 7, touchSlot: 1, cancelled: true,
+          touchPath: [[0, 0.7, 0.45], [45, 0.92, 0.5]] },
+        { op: 'drag', t: 3870, dt: 80, ptr: 'touch', touchPair: 7, touchSlot: 0, ms: 0, actualMs: 16.25,
+          touchPath: [[0, 0.3, 0.45], [37, 0.21, 0.48], [80, 0.1, 0.5]] },
+        { op: 'drag', t: 4000, dt: 88, ptr: 'touch', touchPair: 8, touchSlot: 0 },
         { op: 'zoom', t: 2950, dt: 220, dx: 0, dy: -140, x: 0.5, y: 0.5, kind: 'mouse', routed: 'zoom', from: 1.0, to: 2.1, firstFrameMs: 42.5, events: 6, maxGapMs: 51.0 },
       ],
       reproSteps: [
@@ -1441,6 +1447,15 @@ async function run() {
       const pointer = page.locator('#inspector-body .trace-item', { hasText: 'pointer-motion' });
       assert.match(await pointer.textContent(), /dt=110ms.*mouse drag on pattern · 6 moves · first move to dispatch 0 ms · first move to camera submission 17.5 ms · partial gesture, no replay/s);
       assert.ok(await pointer.evaluate(el => el.scrollWidth <= el.clientWidth), `Pointer observation fits ${profile.id}`);
+      const contacts = page.locator('#inspector-body .trace-item', { hasText: 'Touch pair' });
+      const rows = await contacts.allTextContents();
+      assert.equal(rows.length, 4);
+      assert.match(rows[0], /Touch pair 7 · finger 1 · 3 path samples · first move to dispatch 0 ms · first move to camera submission 16\.25 ms/);
+      assert.match(rows[1], /Touch pair 7 · finger 2 · 2 path samples · cancelled/);
+      assert.match(rows[2], /Touch pair 7 · zoom summary · 1 → 2/);
+      assert.match(rows[3], /Touch pair 8 · finger 1 · missing path · 1\/2 contacts recorded · incomplete pair, no replay/);
+      assert.ok(await contacts.evaluateAll(els => els.every(el => el.scrollWidth <= el.clientWidth)),
+        `Paired touch evidence fits ${profile.id}`);
       await pointer.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-pointer-${profile.id}.png`) });
       const rim = page.locator('#inspector-body .trace-item', { hasText: 'disc-rim-gap' });
       assert.ok(await rim.evaluate(el => el.scrollWidth <= el.clientWidth), `Disc gap fits ${profile.id}`);

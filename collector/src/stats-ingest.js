@@ -5,6 +5,7 @@ import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
 import { sanitizeJetMotion } from './jet-motion.js';
+import { limitTouchPaths, validTouchPair, validTouchPath } from './touch-path.js';
 import { episodeBreakdown, episodeCauses } from './skip-breakdown.js';
 
 export const MAX_BODY_BYTES = 64 * 1024;
@@ -550,6 +551,32 @@ function sanitizeTrace(raw) {
       if (clean.events || clean.actualMs !== undefined) out.push(clean);
       continue;
     }
+    // Keep the two contacts associated even when a path was omitted.
+    // A pinch records the zoom produced by the pair, never a third path.
+    const pair = validTouchPair(step.touchPair) && (step.target == null || step.target === 'pattern');
+    const contact = step.op === 'drag' && step.ptr === 'touch';
+    if (pair && (contact || step.op === 'zoom-pinch')) {
+      clean.touchPair = step.touchPair;
+      if (step.target === 'pattern') clean.target = 'pattern';
+      const keys = contact ? ['x0', 'y0', 'x1', 'y1'] : ['x', 'y', 'from', 'to'];
+      for (const key of keys) {
+        if (Number.isFinite(step[key]) && Math.abs(step[key]) <= 100000) clean[key] = step[key];
+      }
+      if (contact) {
+        clean.ptr = 'touch';
+        if (step.touchSlot === 0 || step.touchSlot === 1) clean.touchSlot = step.touchSlot;
+        if (step.cancelled === true) clean.cancelled = true;
+        if (typeof step.flick === 'boolean') clean.flick = !clean.cancelled && step.flick;
+        for (const key of ['ms', 'actualMs']) {
+          if (Number.isFinite(step[key]) && step[key] >= 0) clean[key] = round2(Math.min(step[key], 600000));
+        }
+        if (validTouchPath(step)) {
+          clean.touchPath = step.touchPath.map(([ms, x, y]) => [ms, x, y]);
+        }
+      }
+      out.push(clean);
+      continue;
+    }
     for (const numKey of [
       'x0', 'y0', 'x1', 'y1', 'x', 'y', 'dx', 'dy', 'ghostMax', 'ghostFrames', 'dir', 'v', 'ms',
       'brushPx', 'deltaMode', 'maxDeltaPx',
@@ -609,6 +636,7 @@ function sanitizeTrace(raw) {
     }
     out.push(clean);
   }
+  limitTouchPaths(out);
   return out;
 }
 
@@ -724,7 +752,12 @@ function sanitizeGhostGrade(val, ghostMax = 0) {
 }
 
 export function sanitizeTransportTrim(raw) {
-  if (!isPlainObject(raw) || raw.v !== 1 || !['request', 'outbox'].includes(raw.reason)) return null;
+  if (!isPlainObject(raw) || raw.v !== 1) return null;
+  if (raw.reason === 'capture') {
+    return Number.isSafeInteger(raw.traceDropped) && raw.traceDropped > 0 && raw.traceDropped <= 100000000
+      ? { v: 1, reason: 'capture', traceDropped: raw.traceDropped } : null;
+  }
+  if (!['request', 'outbox'].includes(raw.reason)) return null;
   const out = { v: 1, reason: raw.reason };
   for (const key of ['originalBytes', 'traceDropped', 'swipesDropped', 'anomaliesDropped', 'popsDropped', 'skipsDropped']) {
     if (!Number.isSafeInteger(raw[key]) || raw[key] < 0 || raw[key] > 100000000) return null;
@@ -951,6 +984,8 @@ export function sanitizeSwipes(rawSwipes, rawTrace = [], epCtx = {}) {
   for (let i = 0; i < rawTrace.length && drags.length < 24; i++) {
     const st = rawTrace[i];
     if (!isPlainObject(st) || !LEGACY_DRAG_OPS.has(String(st.op || ''))) continue;
+    // A finger in a two-contact gesture is not an independent swipe.
+    if (validTouchPair(st.touchPair)) continue;
     const x0 = round3(clampNum(st.x0 ?? 0, 0, 1, 0));
     const y0 = round3(clampNum(st.y0 ?? 0, 0, 1, 0));
     const x1 = round3(clampNum(st.x1 ?? x0, 0, 1, x0));
