@@ -36,22 +36,25 @@ function makePaceRig(sig, chart, { W = 1705, H = 1026, zoom = 1, fluidy = false 
   const cover = isRosette && !opensWhole ? ROSETTE_VIEW : 0;
   const RpxBase = Math.max(10, (0.94 * Math.min(W, H)) / 2);
   let curZoom = zoom;
+  let shown = true;
+  let curW = W, curH = H;
   const sub = m.kind === 'E' ? (euclidSubtype(m) || 'wallpaper') : 'wallpaper';
   const riemannView = defaultRiemannView(sub);
 
   const geoms = () => {
-    const scaleE = flatFit(W, H, { whole, cover, cellScale, disc: RpxBase }) * curZoom;
-    const Rpx = RpxBase * curZoom;
-    const G_H = m.kind === 'H' ? chartGeom(chart, W, H, uhpAngle, curZoom) : null;
+    const rBase = Math.max(10, (0.94 * Math.min(curW, curH)) / 2);
+    const scaleE = flatFit(curW, curH, { whole, cover, cellScale, disc: rBase }) * curZoom;
+    const Rpx = rBase * curZoom;
+    const G_H = m.kind === 'H' ? chartGeom(chart, curW, curH, uhpAngle, curZoom) : null;
     const G_S = m.kind === 'S' ? (() => {
-      const g = sphereChartGeom(chart, W, H, [0, 0], curZoom);
+      const g = sphereChartGeom(chart, curW, curH, [0, 0], curZoom);
       if (g.chartId === 0 && (chart === 'projdisc' || chart === 'lambert')) {
         return { ...g, chart, chartId: chart === 'projdisc' ? 3 : 4, originScale: g.Rpx * 0.5 };
       }
       return g;
     })() : null;
     const G_E = m.kind === 'E' && chart !== 'plane'
-      ? euclidChartGeom(chart, W, H, { subtype: sub, zoom: curZoom, scaleE, cellScale, riemannView, lpPanY: 0 })
+      ? euclidChartGeom(chart, curW, curH, { subtype: sub, zoom: curZoom, scaleE, cellScale, riemannView, lpPanY: 0 })
       : null;
     return { scaleE, Rpx, G_H, G_S, G_E };
   };
@@ -67,7 +70,7 @@ function makePaceRig(sig, chart, { W = 1705, H = 1026, zoom = 1, fluidy = false 
     isFluidy: () => fluidy,
     isRosette: (mod) => !!(mod && mod.st && mod.st.rosette),
     isFrieze: (mod) => !!(mod && mod.st && mod.st.frieze),
-    isShown2: () => true,
+    isShown2: () => shown,
     isDecomposing: () => false,
     isStill: () => false,
     isInTick: () => false,
@@ -156,7 +159,13 @@ function makePaceRig(sig, chart, { W = 1705, H = 1026, zoom = 1, fluidy = false 
     return NaN;
   };
 
-  return { m, ctrl, geoms, setZoom: (z) => { curZoom = z; }, measurePxPerSec };
+  return {
+    m, ctrl, geoms,
+    setZoom: (z) => { curZoom = z; },
+    setShown: (v) => { shown = v; },
+    setSize: (w, h) => { curW = w; curH = h; },
+    measurePxPerSec,
+  };
 }
 
 test('n-1214-204449 catalogue sweep: starting Play pace at x1 matches 2222 screen CSS px/s across all surfaces, charts, prints, and devices', () => {
@@ -220,4 +229,31 @@ test('n-1214-204449: Play pace holds constant screen CSS px/s across zoom levels
     assert.ok(Math.abs(rig.ctrl.getPlay().v / v2 - 16) < 1e-9, `${sig} ${chart}: rate=16 ratio`);
     rig.ctrl.stopPlay();
   }
+});
+
+test('n-1214-204449: refreshSpeed and setPath while pattern is hidden do not corrupt waiting Play pace from hidden canvas size', () => {
+  const rig = makePaceRig('3333', 'disc', { W: 1705, H: 1026 });
+  rig.ctrl.goOn(true);
+  const vFull = rig.ctrl.getPlay().v;
+  // Switch to Surface tab: pattern hidden and shrunk to 320x320 while waiting
+  rig.setShown(false);
+  rig.ctrl.sightChanged();
+  assert.equal(rig.ctrl.isWaiting(), true);
+  rig.setSize(320, 320);
+  // Choosing another print calls refreshSpeed() while hidden -> must preserve full-screen pace!
+  rig.ctrl.refreshSpeed();
+  rig.setShown(true);
+  rig.setSize(1705, 1026);
+  rig.ctrl.sightChanged();
+  assert.equal(rig.ctrl.getPlay().v, vFull, 'returning from hidden tab preserves exact full-screen speed');
+  // Changing rate while hidden scales waiting speed by rate ratio instead of reading hidden 320x320 canvas
+  rig.setShown(false);
+  rig.ctrl.sightChanged();
+  rig.setSize(320, 320);
+  rig.ctrl.setPath({ rate: 4, dir: null }, true);
+  rig.setShown(true);
+  rig.setSize(1705, 1026);
+  rig.ctrl.sightChanged();
+  assert.ok(Math.abs(rig.ctrl.getPlay().v / vFull - 4) < 1e-9, 'rate change while hidden scales cleanly');
+  rig.ctrl.stopPlay();
 });

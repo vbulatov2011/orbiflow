@@ -15711,8 +15711,42 @@ across stop / `NAME_REST` handoffs back to the autonomous tick loop at 60/120/24
 - **11** — Verified with pure-Node catalogue sweep + live Chromium ratchet on Pixel 10 (`421×421` canvas) and Laptop (`1705×1082` canvas).
 
 **Checks.** Isolated tests on `agy/play-pace-axis`:
-- Unit + guards + by-case: `node --test test/by-case.test.js test/collector-guard.test.js test/play-pace.test.js test/play-controller.test.js test/play-keep.test.js test/play-swipe-meter.test.js` — 70/70 pass, 0 fail (`collector-guard` 8/8, `by-case` 306 <= 310 with 0 new hits in `src/play-controller.js`).
-- Browser (Chromium ratchet, `nice -n 10 --jobs 2`): `n-1214-204449` + `the flat charts' icons` — 29/30 pass (`valid: true`, 0 fresh, 1 pre-existing known `*532 projdisc` icon box baseline; `n-1214-204449` 4/4 at exact `100.0 px/s` across Pixel 10 421×421 and Laptop 1705×1082; `2∗∞` ring 26.3 deg/s = `0.459 rad/s`, matching strip `100.0 px/s`).
+- Unit + guards + by-case: `node --test test/by-case.test.js test/collector-guard.test.js test/play-pace.test.js test/play-riemann-axis.test.js test/play-controller.test.js test/play-keep.test.js test/play-swipe-meter.test.js` — 75/75 pass, 0 fail (`collector-guard` 8/8, `by-case` 306 <= 310 with 0 new hits in `src/play-controller.js`, including hidden-canvas `refreshSpeed`/`setPath` guard).
+- Browser (Chromium ratchet, `nice -n 10 --jobs 2`): 9 sections (`n-1214-204449`, `n-1214-213820`, `n-1214-155443`, `Euclidean & Rosette 3-view charts`, `the flat charts' icons`, `on the Peirce map`, `the Play key held opens the card`, `Play's pace goes up to sixteen times`, `whatever puts the pattern out of sight` [all 108/108 hidden/wait/resume cases]) — 135/136 pass (`valid: true`, 0 fresh, 0 flaky, 1 pre-existing known `*532 projdisc` icon box baseline; `n-1214-204449` 4/4 at exact `100.0 px/s` across Pixel 10 421×421 and Laptop 1705×1082; `2∗∞` ring 26.3 deg/s = `0.459 rad/s`, matching strip `100.0 px/s`).
 - **Not tried:** physical Pixel 10 Pro XL / iPad / Safari hardware; full test suite / `npm run gate` (isolated checks only).
 
 **Waiting for his look** on Pixel 10 Pro XL: [442 Scrolls on the plane (his view)](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=-113.6904303_-97.6810588_-2.4204934&z=1.01&eye=0.246_0.224_1_0.252) and [2222 plane](https://yaroslavvb.github.io/orbiflow/#k=2222&print=scrolls&marks=0) after reload.
+
+## Mon 14 Dec 2026, 21:38, spoken (`n-1214-213820`): On Riemann's sphere, Play spins about an axis fixed in the sphere, carried by hand turns and picked by the dial
+
+> "maybe for the Riemann sphere, the direction of spin I give should be relative to the axis of the sphere, so I should be able to put it on a spin and then manually rotate it up, and to have it rotate around the same axis but by shifting, I can just shift the axis. So change, change how rotation, how this play button works on Riemann sphere. It should, it should set the direction relative to some axis of the, of the— yeah, it should change the— set the direction relative to the axis of the Riemann sphere, and maybe the control below can let me pick the axis."
+
+- **Telemetry.** M5 Max (Chrome 159), build `637b75e`, `442` Clocks on Riemann's sphere at `z=0.732`, `rate=16`, `dir=0`, `play=1` (episodes `18318`–`18331`; episode `18320`: 5 skips and 6 pops in 338 frames; he set Play with the dial at 0, then dragged and wheeled the sphere under Play).
+  View: https://yaroslavvb.github.io/orbiflow/#k=442&chart=riemann&print=clocks&marks=0&tc=c4.1.1_t4.1.1&v=2.3576165_-0.2764798_0&ball=0.6963037_0.6166644_0.3249628_0.1711295&z=0.732&eye=-0.13_-0.165_1_0.054&rate=16&dir=0&play=1 .
+  Replay: `node tools/repro-episode.mjs 18320`.
+
+**The class.** Every Euclidean pattern rendered on Riemann's sphere (`chart=riemann`, `chartId === 2`): all 17 wallpapers (`442`, `2222`, `*632`, `333`, `o`, …) and all rosettes (`5•`, `∗3•`, `2•`, `•`, `8•`, …), under Play start, reload from `ball=`/`dir=`/`rate=`, manual drags, trackpad wheel turns, two-finger twists, and Play-path dial / rate changes.
+
+**Built.**
+
+- `src/play-controller.js`:
+  - Added `riemannViewOf()` (reading `disc.euclidGeom()` / `disc.paintView().euclidGeom` with `chartId === 2`, 0 new `by-case` hits), `riemannAxisStep(axis, by)` (exact S² vector pair `(from, to)` so existing `stepRiemannView(R, from, to)` applies `rodrigues(axis, by) * R`), and `riemannizeLine(line, m)` (mapping wallpaper directions `t` from `goLine()`/`applyPath()` to sphere-fixed equatorial axes `R * [-t[1], t[0], 0]` and rosettes to the sphere's polar axis `R * [0, 0, 1]`).
+  - `playStep` and `preparedStep` now rotate `riemannView` about `q.axis` for both wallpapers and rosettes on Riemann's sphere (updating `riemannView` directly for shutter blur and `ball=` persistence instead of turning in the screen frame or mutating flat `m.st.view`).
+  - `carryPlay` now tracks `q.riemannWas` and carries `q.axis` across every hand drag, wheel turn, and two-finger twist via `g = R_now * R_was^T`, `q.axis = norm(g * q.axis)` (exact mirror of globe `m.kind === 'S'`), keeping the sphere-fixed axis `R^T * q.axis` invariant.
+  - Suppressed trackpad-swipe screen-plane overwrite and false `hand-swipe` dir-flips on Riemann's sphere so manual wheel turns tilt the sphere's axis rather than resetting it; preserved tilted `q.axis` across rate-only slider changes without resync; updated `computePlayDirDeg`, `playPoseSig`, and lap handling for Riemann `q.axis`.
+  - Also guarded `refreshSpeed()` and `setPath()` when `!seen()` (hidden/shrunk `#c2` while Play waits on another tab) so `whatever puts the pattern out of sight` preserves exact full-screen speed across print/rate switches.
+- Added `test/play-riemann-axis.test.js` (exact `riemannAxisStep` SO(3) identity across all octants/signs, wallpaper class sweep `442`/`2222`/`*632`/`333`/`o` drag+twist+wheel+dial+reverse, rosette class sweep `5.`/`*3.`/`2.`/`.`/`8.` polar-axis drag+twist, and episode `18318` tilted `ball=` check) and browser check `tools/check/motion/play-on-riemann-sphere-spins-about-sphere-axis.mjs` (registered in `tools/check/sections.mjs`).
+
+- **0** — Swept wallpapers (`442`, `2222`, `*632`, `333`, `o`) and rosettes (`5•`, `∗3•`, `2•`, `•`, `8•`) on Riemann's sphere across mouse drags, trackpad wheel turns, two-finger twists, dial direction picks, reverse rate, and tilted `ball=` URL reload.
+- **2** — Unified Riemann's sphere axis carrying (`carryPlay`) with the 3D globe's model (`m.kind === 'S'`).
+- **4** — Checked at canonical `laptop` (`1705×1082`) from `tools/lib/devices.mjs`; integrates seamlessly with `PLAY.PX_PER_SEC = 100`.
+- **5** — `ball=`, `dir=`, and `rate=` reload into the exact sphere-fixed axis `R_ball * [-sin(dir), cos(dir), 0]`; rate-only changes keep the tilted axis.
+- **7** — Pure SO(3) rigid steps through `stepRiemannView` feed `fidelity-math.js`'s `so3StepCenter(riemannView, prevRiemannView)` cleanly with 0 `dirFlips` and 0 `m.st.view` drift.
+- **11** — Verified in Node unit tests + live Chromium ratchet across 9 Play/Riemann/flat-chart sections.
+
+**Checks.** Isolated tests on `agy/play-pace-axis`:
+- Unit + guards + by-case: `node --test test/by-case.test.js test/collector-guard.test.js test/play-riemann-axis.test.js test/play-pace.test.js test/play-controller.test.js test/play-keep.test.js test/play-swipe-meter.test.js` — 75/75 pass, 0 fail (`collector-guard` 8/8, `by-case` 306 <= 310 with 0 new hits).
+- Browser (Chromium ratchet, `nice -n 10 --jobs 2`): 9 sections (`n-1214-213820`, `n-1214-204449`, `n-1214-155443`, `Euclidean & Rosette 3-view charts`, `the flat charts' icons`, `on the Peirce map`, `the Play key held opens the card`, `Play's pace goes up to sixteen times`, `whatever puts the pattern out of sight`) — 135/136 pass (`valid: true`, 0 fresh, 0 flaky, 1 pre-existing known `*532 projdisc` icon box baseline; `n-1214-213820` 7/7: episode `18318` `sphereErr=0.00°`, `vsScreenY=100.4°`, drag `viewTilt=29.0°` with `sphereErr=0.00°`, wheel `wheelTilt=11.2°` with `sphereErr=0.00°`, dial `dir=90` `errDir90=0.00°` / `angleFromDir0=90.0°`, `*632` `viewTilt=25.5°` / `drift=0.00°`, rosettes `5•`/`∗3•` `initErr=0.00°` / `viewTilt=30.7°–33.8°` / `postErr=0.00°`, `0` dir flips).
+- **Not tried:** physical M5 Max Chrome/Safari trackpad hardware; full test suite / `npm run gate` (isolated checks only).
+
+**Waiting for his look** on M5 Max Chrome: [442 Clocks on Riemann's sphere (his episode 18318 view)](https://yaroslavvb.github.io/orbiflow/#k=442&chart=riemann&print=clocks&marks=0&tc=c4.1.1_t4.1.1&v=2.3576165_-0.2764798_0&ball=0.6963037_0.6166644_0.3249628_0.1711295&z=0.732&eye=-0.13_-0.165_1_0.054&rate=16&dir=0&play=1) and [5• Rosette on Riemann's sphere](https://yaroslavvb.github.io/orbiflow/#k=5.&chart=riemann&print=scrolls&marks=0&play=1).

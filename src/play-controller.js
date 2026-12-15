@@ -307,6 +307,38 @@ export function orthonormalize3(V) {
   V[6] = c0; V[7] = c1; V[8] = c2;
 }
 
+function applyMat3(M, v) {
+  return [
+    M[0] * v[0] + M[1] * v[1] + M[2] * v[2],
+    M[3] * v[0] + M[4] * v[1] + M[5] * v[2],
+    M[6] * v[0] + M[7] * v[1] + M[8] * v[2],
+  ];
+}
+
+function normVec3(v) {
+  const l = Math.hypot(v[0], v[1], v[2]);
+  return l > 1e-9 && Number.isFinite(l) ? [v[0] / l, v[1] / l, v[2] / l] : [0, 0, 1];
+}
+
+/** Pair of S^2 unit vectors (from, to) such that stepRiemannView(R, from, to) = rodrigues(axis, by) * R. */
+export function riemannAxisStep(axis, by) {
+  if (!axis || !Number.isFinite(by) || Math.abs(by) < 1e-12) return null;
+  const al = Math.hypot(axis[0], axis[1], axis[2]);
+  if (!(al > 1e-9)) return null;
+  const ux = axis[0] / al, uy = axis[1] / al, uz = axis[2] / al;
+  let rx = 0, ry = 0, rz = 1;
+  if (Math.abs(uz) >= 0.9) { rx = 1; ry = 0; rz = 0; }
+  let e1x = ry * uz - rz * uy, e1y = rz * ux - rx * uz, e1z = rx * uy - ry * ux;
+  const e1l = Math.hypot(e1x, e1y, e1z) || 1;
+  e1x /= e1l; e1y /= e1l; e1z /= e1l;
+  const e2x = uy * e1z - uz * e1y, e2y = uz * e1x - ux * e1z, e2z = ux * e1y - uy * e1x;
+  const c = Math.cos(by), s = Math.sin(by);
+  return {
+    from: [e1x, e1y, e1z],
+    to: [c * e1x + s * e2x, c * e1y + s * e2y, c * e1z + s * e2z],
+  };
+}
+
 const round9 = (v) => {
   const r = Math.round(v * 1e9) / 1e9;
   return r === 0 ? 0 : r;
@@ -327,8 +359,14 @@ export function computePlayDirDeg(q, kind = '') {
     if (!fl || !Number.isFinite(fl[0]) || !Number.isFinite(fl[1])) return null;
     fx = fl[0]; fy = fl[1];
   } else if (kind === 'E') {
-    if (q.spin || !q.t) return null;
-    fx = q.t[0]; fy = q.t[1];
+    if (q.spin) return null;
+    if (q.axis) {
+      fx = q.axis[1]; fy = -q.axis[0];
+    } else if (q.t) {
+      fx = q.t[0]; fy = q.t[1];
+    } else {
+      return null;
+    }
   } else if (kind === 'S') {
     if (q.pan && q.t) {
       fx = q.t[0]; fy = q.t[1];
@@ -399,10 +437,28 @@ export function createPlayController(deps) {
     const ua = m.kind === 'H' && ck === 'uhp' && typeof deps.getUhpAngle === 'function' ? round9(deps.getUhpAngle()) : 0;
     return `${m.kind}|${encode(m)}|${ck}|${sc}|${ec}|${ua}`;
   };
+  const riemannViewOf = () => {
+    const disc = deps.getDisc();
+    if (!disc) return null;
+    if (typeof disc.euclidGeom === 'function') {
+      const ge = disc.euclidGeom();
+      if (ge && ge.chartId === 2 && Array.isArray(ge.riemannView) && ge.riemannView.length === 9) return ge.riemannView;
+    }
+    if (typeof disc.paintView === 'function') {
+      const pv = disc.paintView();
+      const ge = pv && pv.euclidGeom;
+      if (ge && ge.chartId === 2 && Array.isArray(ge.riemannView) && ge.riemannView.length === 9) return ge.riemannView;
+    }
+    return null;
+  };
   const playPoseSig = (m) => {
     const base = playViewSig(m);
     if (m && m.kind === 'S' && m.st && Array.isArray(m.st.peircePan)) {
       return `${base}|${round9(m.st.peircePan[0])},${round9(m.st.peircePan[1])}`;
+    }
+    if (m && m.kind === 'E') {
+      const rv = riemannViewOf();
+      if (rv) return `${base}|${rv.map(round9).join(',')}`;
     }
     return base;
   };
@@ -548,7 +604,24 @@ export function createPlayController(deps) {
     }
     return out;
   }
-  const lineNow = (opts = null) => { const line = goLine(opts); return isOwnPath(path) ? line : applyPath(line, path, pathCtx()); };
+  /** Convert a flat Play line into a sphere-fixed 3D rotation axis in view space on Riemann's sphere (n-1214-213820). */
+  function riemannizeLine(line, m) {
+    if (!line || !m || m.kind !== 'E') return line;
+    const R = riemannViewOf();
+    if (!R) return line;
+    if (line.spin) {
+      return { ...line, axis: normVec3(applyMat3(R, [0, 0, 1])), len: line.len || 2 * Math.PI };
+    }
+    if (line.t) {
+      return { ...line, axis: normVec3(applyMat3(R, [-line.t[1], line.t[0], 0])), len: 2 * Math.PI };
+    }
+    return line;
+  }
+  const lineNow = (opts = null) => {
+    const line = goLine(opts);
+    const applied = isOwnPath(path) ? line : applyPath(line, path, pathCtx());
+    return riemannizeLine(applied, deps.getModel());
+  };
   /** A hyperbolic line turned round: the same line, gone along the other way (play-path.js, applyPath). */
   const turnedRound = (line) => applyPath({ F: line.F, Fi: line.Fi || inv(line.F), len: line.len }, { rate: -1, dir: null }, { kind: 'H' });
   const getPath = () => ({ rate: path.rate, dir: path.dir });
@@ -559,6 +632,7 @@ export function createPlayController(deps) {
     // (what of a path changes the line itself: its sense, where the picture can be turned round, and on a wallpaper
     // its direction. A pace alone is the same line gone along faster or slower.)
     const can = pathCan(pathCtx(false));
+    const prevRate = path.rate;
     const turned = can.reverse && (next.rate < 0) !== (path.rate < 0), aimed = can.dir && next.dir !== path.dir;
     path = next;
     // The line of a stop (a hyperbolic surface's) is kept: turned round where the path now goes the other way.
@@ -570,7 +644,10 @@ export function createPlayController(deps) {
     if (lastPlayHeading && (turned || aimed)) lastPlayHeading.dirDeg = null;
     const q = play && play.kind === 'go' ? play : held ? held.q : null;       // (a slide that waits takes it too)
     if (q) {
-      if (!q.customV) q.v = goSpeed(q);
+      if (!q.customV) {
+        if (seen()) q.v = goSpeed(q);
+        else if (Math.abs(prevRate) > 0 && q.v > 0) q.v = q.v * (Math.abs(next.rate) / Math.abs(prevRate));
+      }
       const m = deps.getModel();
       if (m && m.kind === 'H' && q.F && q.len > 0 && !q.lead && !q.blend && !q.resync) {
         // (a hyperbolic slide that goes on keeps its line too: it looked for one anew at every change, which on 433
@@ -581,6 +658,8 @@ export function createPlayController(deps) {
           q.dirDeg = computePlayDirDeg(q, m.kind);
           lapFrom(q);
         }
+      } else if (m && m.kind === 'E' && q.axis && !turned && !aimed) {
+        q.plan = null;
       } else {
         q.lap = null;
         q.resync = true;
@@ -820,6 +899,8 @@ export function createPlayController(deps) {
             steps.set(d, { S, psu: so21StepToPSU(S) });
           } else if (m.kind === 'S' && !pan) {
             steps.set(d, { rotation: rodrigues(axis[0] * d, axis[1] * d, axis[2] * d) });
+          } else if (m.kind === 'E' && axis) {
+            steps.set(d, { riemann: riemannAxisStep(axis, d) });
           } else if (spin) steps.set(d, { rotation: [Math.cos(d), Math.sin(d)] });
           else steps.set(d, { to: ring ? [(t[0] * d) / RING_KAPPA, 0] : [t[0] * d, t[1] * d] });
         };
@@ -844,7 +925,10 @@ export function createPlayController(deps) {
     }
     if (m.kind === 'E') {
       if (q.kind === 'turn') deps.turnPattern(q.p, by, true);
-      else if (q.spin) {
+      else if (q.kind === 'go' && q.axis) {
+        const step = ready?.riemann || riemannAxisStep(q.axis, by);
+        if (step) deps.movePattern(step.from, step.to, true);
+      } else if (q.spin) {
         const c = 0.5 * ROSETTE_CELL;
         const V = m.st.view;
         deps.turnPattern([V[0] * c + V[1] * c + V[2], V[3] * c + V[4] * c + V[5], 1], by, true, false, ready?.rotation);
@@ -1334,6 +1418,21 @@ export function createPlayController(deps) {
 
   function carryPlay(q) {
     const m = deps.getModel();
+    if (m && m.kind === 'E' && q.axis) {
+      const W = q.riemannWas;
+      const V = riemannViewOf();
+      if (!W || !V || W.length !== 9 || V.length !== 9) return;
+      let same = true;
+      for (let i = 0; i < 9; i++) if (V[i] !== W[i]) { same = false; break; }
+      if (same) return;
+      const g = mul(V, [W[0], W[3], W[6], W[1], W[4], W[7], W[2], W[5], W[8]]);
+      const b = applyMat3(g, q.axis);
+      const n = Math.hypot(b[0], b[1], b[2]);
+      if (n > 0.5 && Number.isFinite(n)) q.axis = [b[0] / n, b[1] / n, b[2] / n];
+      q.riemannWas = V.slice();
+      q.plan = null;
+      return;
+    }
     const W = q.viewWas;
     const V = m && m.st && m.st.view;
     if (!W || !V || W.length !== 9 || V.length !== 9) return;
@@ -1474,7 +1573,7 @@ export function createPlayController(deps) {
       };
     }
     lastStoppedLine = null;
-    if (!line) line = lineNow() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : { t: [-1, 0], len: 0 });
+    if (!line) line = lineNow() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : riemannizeLine({ t: [-1, 0], len: 0 }, m));
     const chartKind = deps.getChartKind();
     const uhpAngle = deps.getUhpAngle();
     if (m.kind === 'H' && chartKind !== 'uhp' && cusped(m.st) && line.F) {
@@ -1511,6 +1610,8 @@ export function createPlayController(deps) {
       laps: 0,
       resync: false,
       blocked: 0,
+      viewWas: m.st && Array.isArray(m.st.view) ? m.st.view.slice() : null,
+      riemannWas: m.kind === 'E' && line.axis ? (riemannViewOf()?.slice() || null) : null,
     };
     if (m.kind === 'H') applyUhpLeadToPlay(play, line.F, line.len, chartKind, uhpAngle);
     watchMotion(play, 'start', chartKind === 'uhp' ? uhpAngle : 0);
@@ -1631,7 +1732,7 @@ export function createPlayController(deps) {
           q.swipeSeq = swInfo.seq;
           q.swipeDir = swInfo.dir.slice();
           q.plan = null;
-        } else if (m.kind === 'E' && !q.spin) {
+        } else if (m.kind === 'E' && !q.spin && !q.axis) {
           if (deps.isFrieze(m)) {
             if (Math.abs(swInfo.dir[0]) >= 0.4) {
               q.t = [swInfo.dir[0] >= 0 ? 1 : -1, 0];
@@ -1752,6 +1853,11 @@ export function createPlayController(deps) {
           } else if (!blended && line) {
             q.anew = (q.anew || 0) + 1;
             q.F = line.F; q.Fi = line.Fi; q.t = line.t; q.axis = line.axis; q.spin = !!line.spin; q.pan = !!line.pan; q.len = line.len;
+            if (m.kind === 'E' && q.axis) {
+              const rv = riemannViewOf();
+              q.riemannWas = rv ? rv.slice() : null;
+              q.plan = null;
+            }
             if (m.kind === 'H') applyUhpLeadToPlay(q, line.F, line.len, chartKind, uhpAngle, why === 'hand' || why === 'descent');
           }
         }
@@ -1840,7 +1946,7 @@ export function createPlayController(deps) {
         const swNow = q.activeSwipe;
         q.measuredSwipeSeq = swNow.seq;
         q.activeSwipe = null;
-        if (!q.spin) {
+        if (!q.spin && !(m.kind === 'E' && q.axis)) {
           const handDirDeg = swipeDirDegFor(m, { ...swNow, steering: true });
           const nextDirDeg = computePlayDirDeg(q, m.kind);
           recordDirFlip(q, handDirDeg, nextDirDeg, 'hand-swipe', { swipeKind: swNow.kind });
@@ -1923,6 +2029,8 @@ export function createPlayController(deps) {
       if (m.kind === 'S' && q.len > 0 && q.done >= (q.laps + 1) * q.len) {
         q.laps = Math.floor(q.done / q.len);
         orthonormalize3(m.st.view);
+      } else if (m.kind === 'E' && q.axis) {
+        if (q.len > 0 && q.done >= (q.laps + 1) * q.len) q.laps = Math.floor(q.done / q.len);
       } else if (m.kind === 'E' && q.spin && q.len > 0 && q.done >= (q.laps + 1) * q.len) {
         q.laps = Math.floor(q.done / q.len);
         const V = m.st.view;
@@ -1964,6 +2072,10 @@ export function createPlayController(deps) {
           }
         }
       }
+      if (m.kind === 'E' && q.axis) {
+        const rv = riemannViewOf();
+        if (rv) q.riemannWas = rv.slice();
+      }
       if (q.axis || (q.t && !q.pan)) q.viewWas = m.st.view.slice();
       if (q.done >= q.until) { stopPlay(); return false; }
       if (!(Math.abs(deps.getGone()[8]) < 1e9)) deps.resetGone();
@@ -1994,6 +2106,7 @@ export function createPlayController(deps) {
     sightChanged,
     takeUp,
     refreshSpeed: () => {
+      if (!seen()) return;
       const q = play && play.kind === 'go' ? play : held ? held.q : null;
       if (q && !q.customV) q.v = goSpeed(q);
     },

@@ -250,5 +250,6 @@ export const FILES = [
   'motion/pen-and-finger-keep-the-point-under-them.mjs',
   'motion/clocks-keep-animating-while-zooming.mjs',
   'motion/play-starting-pace-in-screen-pixels.mjs',
+  'motion/play-on-riemann-sphere-spins-about-sphere-axis.mjs',
 ];
 for (const f of FILES) await import(new URL(f, import.meta.url).href);
