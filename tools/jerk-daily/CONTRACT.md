@@ -406,6 +406,13 @@ can therefore be at most `partly` caught.
     It can predate the browser meter when the earliest citation changed the report. For a named
     gesture, `followUp` separately identifies a visible matching action with drawn frames.
     Prefer the first such visit at nominal or fair CPU pressure, otherwise the first match.
+  - Optional `returnLoads` keeps one filtered v1 load context per cited `episodeId`
+    across the visit, gesture, measurements, comparisons and late responses.
+    The peak must be observed in that episode. A blocked, unsupported, stale,
+    pending, failed or incomplete reading stays unknown. Late timers and long
+    tasks describe the tab only. A timer ratio requires both counts, with late
+    timers at most the number sampled. Older rows retain their recorded load
+    group. The mere presence of a comparison says nothing about its pressure.
   - `measurement` describes a return with the relevant reading. It requires a known print, chart,
     browser and, for iPads, model. A null episode id leaves the reading unresolved. Other report
     types omit the field. Optional `measurement.also` lists the other readings in the same format.

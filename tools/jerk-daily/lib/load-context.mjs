@@ -31,6 +31,7 @@ export function loadGroup(ctx) {
 }
 
 const bucket = () => ({ episodes: 0, frames: 0, skips: 0, pops: 0 });
+const timed = c => c.lagSamples > 0 && Number.isSafeInteger(c.lagLate) && c.lagLate >= 0 && c.lagLate <= c.lagSamples;
 
 // Mirror the attended sample and counted skips exactly, including unknowns
 // that preceded the first episode with this field. Keep no raw device IDs.
@@ -50,10 +51,12 @@ export function countLoad(acc, ep, frames, skips, pops) {
   for (const k of ['logicalCores', 'memoryGiB']) {
     if (ctx[k] > 0) (load[k] ??= new Set()).add(ctx[k]);
   }
-  for (const k of ['lagSamples', 'lagLate', 'longTaskTotalMs']) {
-    if (Number.isFinite(ctx[k])) load[k] = (load[k] ?? 0) + ctx[k];
+  if (timed(ctx)) {
+    load.lagSamples = (load.lagSamples ?? 0) + ctx.lagSamples;
+    load.lagLate = (load.lagLate ?? 0) + ctx.lagLate;
+    if (Number.isFinite(ctx.lagMaxMs)) load.lagMaxMs = Math.max(load.lagMaxMs ?? 0, ctx.lagMaxMs);
   }
-  if (Number.isFinite(ctx.lagMaxMs)) load.lagMaxMs = Math.max(load.lagMaxMs ?? 0, ctx.lagMaxMs);
+  if (Number.isFinite(ctx.longTaskTotalMs)) load.longTaskTotalMs = (load.longTaskTotalMs ?? 0) + ctx.longTaskTotalMs;
 }
 
 export function loadFields(acc, per1k) {
@@ -65,19 +68,42 @@ export function loadFields(acc, per1k) {
   return { load };
 }
 
+function tabDetails(c, stallsOnly = false) {
+  return [
+    timed(c) && (!stallsOnly || c.lagLate > 0) && c.lagLate + '/' + c.lagSamples + ' timers late' +
+      (c.lagMaxMs != null ? ' (max ' + Math.round(c.lagMaxMs) + ' ms)' : ''),
+    c.longTaskTotalMs != null && (!stallsOnly || c.longTaskTotalMs > 0) && Math.round(c.longTaskTotalMs) + ' ms in long tasks',
+  ].filter(Boolean);
+}
+
 export function deviceLoadDetails(c) {
   if (!c) return [];
   return [
     c.logicalCores && c.logicalCores + ' logical cores',
     c.memoryGiB && c.memoryGiB + ' GiB reported',
-    c.lagSamples && (c.lagLate ?? 0) + '/' + c.lagSamples + ' timers late' +
-      (c.lagMaxMs != null ? ' (max ' + Math.round(c.lagMaxMs) + ' ms)' : ''),
-    c.longTaskTotalMs != null ? Math.round(c.longTaskTotalMs) + ' ms in long tasks' : null,
+    ...tabDetails(c),
   ].filter(Boolean);
 }
 
+function pressureDetail(c) {
+  if (c?.cpuStatus !== 'observed') return c?.cpuStatus ?? 'unreported';
+  return peak.includes(c.cpuPeak) ? 'peak ' + c.cpuPeak : 'missing peak';
+}
+
+// Reuse the old group only for saved reports without a corresponding
+// context. A stall in the tab cannot supply a missing pressure reading.
+export function returnLoad(row, episodeId, fallback) {
+  const saved = row.returnLoads?.find(v => v.episodeId === episodeId);
+  const c = slimLoad(saved);
+  if (!c) return { group: saved ? 'unknown' : fallback, detail: '' };
+  const group = loadGroup(c);
+  const detail = tabDetails(c, true);
+  if (group === 'unknown') detail.unshift(pressureDetail(c));
+  return { group, peak: c.cpuPeak, detail: detail.join(' · ') };
+}
+
 export function episodeLoad(c) {
-  const state = loadGroup(c) === 'unknown' ? 'unknown (' + (c?.cpuStatus ?? 'unreported') + ')' : 'peak ' + c.cpuPeak;
+  const state = loadGroup(c) === 'unknown' ? 'unknown (' + pressureDetail(c) + ')' : pressureDetail(c);
   return ['System CPU pressure ' + state, ...deviceLoadDetails(c)].join(' · ');
 }
 

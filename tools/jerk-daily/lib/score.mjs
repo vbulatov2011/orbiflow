@@ -9,7 +9,7 @@ import { posix } from 'node:path';
 import { isUserEpisode } from './interaction.mjs';
 import { timingEvidence } from './presentation.mjs';
 import { hasJetMeasurements, jetNoteEvidence } from './jet-motion.mjs';
-import { episodeLoad, loadBreakdown } from './load-context.mjs';
+import { episodeLoad, loadBreakdown, returnLoad } from './load-context.mjs';
 import { sameSurface, surfaceGroup, surfaceLabel } from './surface-view.mjs';
 import { dirtyBuild } from './builds.mjs';
 import { addDays, dayBounds, dayOf, pacific, TITLE } from './day.mjs';
@@ -1347,36 +1347,50 @@ function noteUrl(n, summary) {
   return cell?.url && sameSurface(cell, n) ? cell.url : null;
 }
 
-export function returnPressure(r) {
-  const f = r.followUp;
-  if (r.status !== 're-seen') return '';
-  const load = f?.episodeId != null ? f.load : r.reSeenLoad;
-  if (!load && !r.reSeenLoad) return '';
-  const where = f?.episodeId != null ? 'Episode ' + f.episodeId : 'The return visit';
-  const first = r.reSeenLoad === 'pressure' && f?.episodeId != null && f.episodeId !== r.reSeenEpisodeId
-    ? 'The first visit had high CPU pressure. ' : '';
-  if (load === 'pressure') return where + ' had high CPU pressure. Repeat at lower pressure before attributing a slowdown to the build.';
-  if (load === 'lower') return first + where + ' had nominal or fair CPU pressure.';
-  return first + 'CPU pressure was unknown for ' + (f?.episodeId != null ? 'episode ' + f.episodeId : 'the return visit') + '.';
+function pressureLabel({ group, peak }) {
+  if (peak) return peak + ' CPU pressure';
+  if (group === 'pressure') return 'high CPU pressure';
+  if (group === 'lower') return 'nominal or fair CPU pressure';
+  return 'CPU pressure unknown';
 }
 
-function describeReading(m) {
-  const pressure = load => load === 'lower' ? 'nominal or fair CPU pressure' :
-    load === 'pressure' ? 'high CPU pressure' : 'CPU pressure unknown';
+export function returnPressure(r) {
+  if (r.status !== 're-seen') return '';
+  const f = r.followUp?.episodeId != null ? r.followUp : null;
+  const first = returnLoad(r, r.reSeenEpisodeId, r.reSeenLoad);
+  const selected = f ? returnLoad(r, f.episodeId, f.load) : first;
+  if (!selected.group && !first.group) return '';
+  function describe(id, load) {
+    const where = id != null ? 'Episode ' + id : 'The return visit';
+    const extra = load.detail ? ' (' + load.detail + ')' : '';
+    if (load.group === 'pressure' || load.group === 'lower') return where + ' had ' + pressureLabel(load) + extra + '.';
+    return 'CPU pressure was unknown for ' + (id != null ? 'episode ' + id : 'the return visit') + extra + '.';
+  }
+  const prefix = f && f.episodeId !== r.reSeenEpisodeId && first.group
+    ? describe(r.reSeenEpisodeId, first) + ' ' : '';
+  const advice = selected.group === 'pressure' ? ' Repeat at lower pressure before attributing a slowdown to the build.' : '';
+  return prefix + describe(f?.episodeId ?? r.reSeenEpisodeId, selected) + advice;
+}
+
+function describeReading(m, pressure) {
   const s = m.responseOnly;
-  const separate = s ? ` In episode ${s.episodeId} on ${s.build} (${pressure(s.load)}), Orbiflow submitted a changed frame` +
+  const separate = s ? ` In episode ${s.episodeId} on ${s.build} (${pressure(s)}), Orbiflow submitted a changed frame` +
     ` ${s.ms} ms after ${s.input} input. The trace shows no new movement on that contact. The gesture and display time are unknown.` : '';
   if (m.episodeId == null) return `No matching return measurement for ${m.label} yet.${separate}`;
   const c = m.comparison;
-  const other = c ? ` Compare episode ${c.episodeId} on ${c.build} (nominal or fair CPU pressure) · ${c.detail}.` : '';
-  return `Return measurement for ${m.label} in episode ${m.episodeId} on ${m.build} (${pressure(m.load)}) · ${m.detail}.${other}${separate}`;
+  const other = c ? ` Compare episode ${c.episodeId} on ${c.build} (${pressure(c)}) · ${c.detail}.` : '';
+  return `Return measurement for ${m.label} in episode ${m.episodeId} on ${m.build} (${pressure(m)}) · ${m.detail}.${other}${separate}`;
 }
 
 export function returnReading(r, separator = ' ') {
   const m = r.measurement;
   if (!m) return '';
   const rows = [m, ...(m.also || [])];
-  return rows.map(describeReading).join(separator) +
+  const pressure = sample => {
+    const load = returnLoad(r, sample.episodeId, sample.load);
+    return pressureLabel(load) + (load.detail ? ', ' + load.detail : '');
+  };
+  return rows.map(row => describeReading(row, pressure)).join(separator) +
     (rows.some(row => row.episodeId != null) ? ' Visual result unverified.' : '');
 }
 

@@ -16,7 +16,7 @@
 // Git is read through the spawnImpl it is given (lib/builds.mjs), so the tests run offline.
 import { pacific } from './day.mjs';
 import { ancestry, buildIdOf, dirtyBuild, fetchMain, git, MAIN_REF, repoDirOf, repoOf, resolveIds } from './builds.mjs';
-import { loadGroup } from './load-context.mjs';
+import { loadGroup, slimLoad } from './load-context.mjs';
 import { classify, deviceHintsOf, matchesAction, matchesNamedView, NOTE_NAME_WORDS, recordedTurn, visibleReading } from './notes.mjs';
 import { returnMeasurement } from './return-reading.mjs';
 import { appCounted, primaryPage } from './pages.mjs';
@@ -656,6 +656,24 @@ function gestureFollowUp({ action, matches }, visits) {
     ...(match?.loadContext && { load: loadGroup(match.loadContext) }) };
 }
 
+// A single recording may support several measurements. Keep its context
+// once, and only for the episodes cited in this row, never a device average.
+function returnLoads(visits, followUp, measurement) {
+  const ids = new Set([visits[0]?.id, followUp?.episodeId]);
+  if (measurement) for (const m of [measurement, ...(measurement.also ?? [])]) {
+    ids.add(m.episodeId);
+    ids.add(m.comparison?.episodeId);
+    ids.add(m.responseOnly?.episodeId);
+  }
+  const loads = [];
+  for (const e of visits) {
+    if (e?.id == null || !ids.delete(e.id)) continue;
+    const load = slimLoad(e.loadContext);
+    if (load) loads.push({ episodeId: e.id, ...load });
+  }
+  return loads;
+}
+
 // ------------------------------------------------------------------------------------------------ the queue
 const STATUS_ORDER = { waiting: 0, reopened: 1, 're-seen': 2 };
 const nowOf = (now) => {
@@ -829,6 +847,7 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     if (followUp) why += followUp.episodeId == null
       ? `. No matching ${followUp.action} action recorded on a build with the change.`
       : `. Recorded ${followUp.action} in episode ${followUp.episodeId} on ${followUp.build}. Detector accuracy still needs verification.`;
+    const loads = returnLoads(returns, followUp, measurement);
     items.push({
       noteId: n.id, noteTs: n.ts, notePt: n.pt || pacific(n.ts, config), text: n.text ?? '', category: n.category ?? null,
       devKey: dev, view, sig: v.sig, print: v.print, chart: v.chart || null, browser: v.browser || null,
@@ -841,6 +860,7 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
       status, seeable, reSeenTs: seen ? seen.ts : null, reSeenBuild: seen ? seen.build : null,
       ...(seen?.id != null && { reSeenEpisodeId: seen.id, reSeenAction: seen.act || null }),
       ...(seen?.loadContext && { reSeenLoad: loadGroup(seen.loadContext) }),
+      ...(loads.length && { returnLoads: loads }),
       ...(followUp && { followUp }),
       ...(measurement && { measurement }),
       reopenedBy: reopener ? { noteId: reopener.id, ts: reopener.ts, pt: reopener.pt || pacific(reopener.ts, config), words: reopenWords } : null,

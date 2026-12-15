@@ -351,6 +351,26 @@ test('a return shows the model and pressure of the gesture chosen for comparison
   assert.match(body, /mouse drag timing in episode 85 on 123abcd .*nominal or fair CPU pressure.*first changed picture 25 ms.*Visual result unverified/);
 });
 
+test('blocked, stale, lower and unsupported readings stay with their own return episodes', () => {
+  const r = { ...sample.recheck.find(r => r.status === 're-seen'), reSeenEpisodeId: 81, reSeenLoad: 'unknown',
+    followUp: { episodeId: 82, load: 'lower' }, measurement: {
+      label: 'mouse drag timing', episodeId: 83, build: '123abcd', load: 'unknown', detail: 'camera hold',
+      comparison: { episodeId: 82, build: '123abcd', load: 'lower', detail: 'two skips' },
+      responseOnly: { episodeId: 84, build: '123abcd', load: 'unknown', ms: 90, input: 'mouse' } },
+    returnLoads: [
+      { episodeId: 81, v: 1, cpuStatus: 'blocked', lagSamples: 5, lagLate: 2, lagMaxMs: 150 },
+      { episodeId: 82, v: 1, cpuStatus: 'observed', cpuPeak: 'fair' },
+      { episodeId: 83, v: 1, cpuStatus: 'stale', longTaskSupported: true, longTaskTotalMs: 107 },
+      { episodeId: 84, v: 1, cpuStatus: 'unsupported', lagSamples: 3 },
+    ] };
+  const body = sectionOf(renderPage({ summary: { ...sample, recheck: [r] }, history: sampleHistory, config }), 'recheck');
+  assert.match(body, /81[^.]*blocked[^.]*2\/5 timers late[^.]*150 ms.*Episode 82 had fair CPU pressure/);
+  assert.match(body, /83 on 123abcd \(CPU pressure unknown.*stale.*107 ms in long tasks.*camera hold/);
+  assert.match(body, /Compare episode 82 on 123abcd \(fair CPU pressure.*two skips/);
+  assert.match(body, /episode 84 on 123abcd \(CPU pressure unknown.*unsupported.*90 ms/);
+  assert.doesNotMatch(body, /0\/3 timers late|high CPU pressure/);
+});
+
 test('each return reading gets a separate line and only one visual caveat', () => {
   const r = { ...sample.recheck.find(r => r.status === 're-seen'), measurement: {
     label: 'visible skip counter', episodeId: null, also: [

@@ -553,6 +553,7 @@ test('recheckQueue: a return to 642 on iPad Chrome needs the reported mouse drag
   assert.equal(only.followUp.episodeId, null);
   assert.equal(only.measurement.episodeId, null);
   assert.deepEqual(only.measurement.responseOnly, { episodeId: 22, build: short('f2'), load: 'pressure', input: 'mouse', ms: 90 });
+  assert.deepEqual(only.returnLoads, [{ episodeId: 22, ...response.loadContext }]);
   const both = await compare('M4', { dragResponseOnlyMs: { mouse: 0 } });
   assert.equal(both.measurement.episodeId, 22);
   assert.match(both.measurement.detail, /28 ms/);
@@ -639,6 +640,8 @@ test('recheckQueue: first visit, gesture and usable meter readings are three dis
       assert.equal(compared.measurement.episodeId, 20);
       assert.equal(compared.measurement.comparison.episodeId, 21);
       assert.equal(compared.measurement.load, 'pressure');
+      assert.deepEqual(compared.returnLoads.map(c => [c.episodeId, c.cpuPeak]),
+        [[1, 'nominal'], [20, 'critical'], [21, 'nominal']]);
     }
     if (text === 'Scrolls') {
       const pop = await check(row(21, measured), row(22, { popKinds: { 'scrolls-copies': 3 } }));
@@ -741,6 +744,12 @@ test('recheckQueue: keep a high-pressure visit visible and prefer measured lower
   assert.equal(r.followUp.episodeId, 3);
   assert.equal(r.followUp.load, 'lower');
   assert.equal(r.reSeenLoad, 'pressure');
+  const first = { v: 1, cpuStatus: 'blocked', lagSamples: 4, lagLate: 1, lagMaxMs: 128 };
+  const blocked = await check(later(1, { ...first, cpuPeak: 'nominal', privateValue: 'never copy' }),
+    stale, later(3, observed('fair')), later(4, observed('critical')));
+  assert.equal(blocked.reSeenLoad, 'unknown');
+  assert.equal(blocked.followUp.episodeId, 3);
+  assert.deepEqual(blocked.returnLoads, [{ episodeId: 1, ...first }, { episodeId: 3, ...observed('fair') }]);
 });
 
 test('recheckQueue: the same print on a different pane cannot verify the reported view', async () => {

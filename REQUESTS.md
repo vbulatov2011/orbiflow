@@ -17518,3 +17518,29 @@ from the new recording's own writes, gestures and CPU pressure.
   Updated overnight device code requires renewed approval.
 
 **Waiting for his look** at [332 Jets in M5 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=332&chart=stereo&print=jets&v=0.4518356_0.2962523_-0.7122352_0.4481075>) and [2∗32 Jets playing in Safari](<https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=1.34_0.25_1_a0&print=jets&tc=c2.0.0.1&v=0_0.70094336_0.2530556095_1.0537982671&z=1.03&dec=0&play=1>).
+
+## Tue 15 Dec 2026 · Hub #159 · CPU pressure on each recorded return
+
+> I may have a bad bug report. I'm reporting something slow because the computer is overloaded, so this would create a false positive, so I want to avoid that.
+
+**Class.** The first visit, matching gesture, measured fault, comparison and late
+response can come from different recordings. The framed page reported blocked
+pressure on both intercepted episodes in a live host check. The daily report
+collapsed missing and blocked pressure together and assumed a comparison had
+lower pressure even when its saved reading was absent.
+
+- 0. Checked all four observed peaks, each unavailable state, missing peaks,
+  malformed timer counts and older reports without the new fields.
+- 1. Each cited recording supplies its own pressure and tab delays to the
+  return list and fix prompts. A visit and a later gesture stay separate.
+- 7. Preserved the original meter verdict and selection rules. A timer delay
+  can show tab contention but cannot identify another program or its load.
+- 8. Reused saved observations. No new sensor, upload or database query.
+- 9. Checked the return card in Chromium at framed Pixel 10, iPad Chrome and
+  laptop widths. The load line starts below the build and visit.
+- 10. Reproduced the missing context and incorrect comparison label first.
+  An incomplete timer count cannot dilute the measured share of late timers.
+- 11. No physical device, Safari or full gate. Updated daily code needs
+  renewed approval for scheduled device runs.
+
+**Waiting for his look** in the [private daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily).

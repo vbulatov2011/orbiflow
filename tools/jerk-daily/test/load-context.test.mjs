@@ -8,7 +8,7 @@ import { aggregate, slim, isZeroSkipSlow } from '../lib/telemetry.mjs';
 import { joinNotes } from '../lib/notes.mjs';
 import { score, rollHistory } from '../lib/score.mjs';
 import { renderPage } from '../lib/page.mjs';
-import { loadGroup } from '../lib/load-context.mjs';
+import { episodeLoad, loadGroup, returnLoad } from '../lib/load-context.mjs';
 import { DEVICES } from '../../lib/devices.mjs';
 
 const config = JSON.parse(readFileSync(new URL('../config.json', import.meta.url)));
@@ -58,6 +58,37 @@ test('only an observed peak identifies CPU pressure, including a fresh reading w
     assert.equal(loadGroup(c), !c.cpuPeak ? 'unknown' : ['nominal', 'fair'].includes(cpuPeak) ? 'lower' : 'pressure');
   }
   assert.equal(loadGroup(null), 'unknown');
+});
+
+test('return pressure keeps the exact measured peak or a reason for uncertainty on the cited episode', () => {
+  const check = context => returnLoad({ returnLoads: [{ episodeId: 7, ...context }] }, 7, 'lower');
+  for (const cpuStatus of ['pending', 'stale', 'unsupported', 'blocked', 'error']) {
+    const sample = check({ ...high, cpuStatus });
+    assert.equal(sample.group, 'unknown');
+    assert.equal(sample.peak, undefined);
+    assert.ok(sample.detail.startsWith(cpuStatus));
+    assert.match(sample.detail, /2\/10 timers late.*210 ms.*65 ms in long tasks/);
+  }
+  for (const cpuPeak of ['nominal', 'fair', 'serious', 'critical']) {
+    const sample = check({ ...high, cpuPeak });
+    assert.equal(sample.peak, cpuPeak);
+    assert.equal(sample.group, ['serious', 'critical'].includes(cpuPeak) ? 'pressure' : 'lower');
+  }
+  assert.equal(check({ ...high, v: 2 }).group, 'unknown');
+  assert.match(check({ ...high, cpuPeak: undefined }).detail, /^missing peak/);
+  assert.equal(returnLoad({}, 7, 'pressure').group, 'pressure');
+});
+
+test('incomplete timer counts cannot dilute the proportion late or inflate its maximum', () => {
+  const rows = [episode(0, high)];
+  for (const lagLate of [undefined, 11, -2]) {
+    const e = episode(rows.length, { ...high, lagLate, lagMaxMs: 700 });
+    assert.doesNotMatch(episodeLoad(e.loadContext), /timers late/);
+    rows.push(e);
+  }
+  const { frames, live: { load } } = daily(rows).devices.m5;
+  assert.equal(frames, 4 * 4800);
+  assert.deepEqual([load.lagSamples, load.lagLate, load.lagMaxMs], [10, 2, 210]);
 });
 
 test('device and view load buckets partition attended frames and counted skips without mixing views', () => {
