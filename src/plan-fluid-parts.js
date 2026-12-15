@@ -14,6 +14,8 @@
 //                                             deviceView({ <the flag> }, <the class>), made on the factory's first line
 //   createFluidZoomGL                         the phone's flag alone: deviceView({ <the flag> })
 //   createFluidBloomPass, readCuspCadence     the two flags they are given, and no class
+// A lever binds what it reads of its view under one set of names: `const { isPhone, isTouch, gpuClass } = dev;`, or
+// the part of it that it reads (the levers' wave 3).
 // A factory given the phone's flag and no touch makes, on a phone, a phone that is no touch device: the proof tries
 // every lever on DRESSED_ROWS as well as on the eighteen rows.
 
@@ -26,7 +28,7 @@ export const BASE = 'df5c945';
  * word that this is a tablet; `simRes` and `dyeRes` the caller's sizes, or null.
  */
 export function hypZoomBase(dev, s, out) {
-  const { isPhone } = dev, gpuClass = dev.gpuClass;
+  const { isPhone, gpuClass } = dev;
   const { tabletHigh, simRes, dyeRes } = s;
   const isTabletHigh = !isPhone && (tabletHigh || gpuClass === 'tablet_high');
   const SIM_RES = Number.isFinite(simRes) && simRes >= 64 ? Math.round(simRes) : (isPhone ? 128 : (isTabletHigh ? 144 : 192));
@@ -163,7 +165,7 @@ export function flatZoomBase(dev, s, out) {
  * its most pressure iterations. It reads nothing but the device.
  */
 export function cuspBase(dev, s, out) {
-  const { isPhone } = dev, gpuClass = dev.gpuClass;
+  const { isPhone, gpuClass } = dev;
   // Isotropic velocity grid: dx = 1/SIM_W === (Y_MAX - Y_MIN)/SIM_H = dy
   const SIM_W = isPhone ? 32 : 64;
   const SIM_H = isPhone ? 128 : 256;
