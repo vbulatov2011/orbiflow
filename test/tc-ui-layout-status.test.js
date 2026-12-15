@@ -128,6 +128,10 @@ test('n-1213-140445 & n-1213-144642: status bar omits (page) and holds script si
   meter.sizeLatencyCanvas();
   assert.equal(meter.getMeterFit().px, 11, 'resizing to iPad width restores 11 px');
   meter.fidelity.dispose();
+
+  // Hub #194.1 regression guard: .fps-hide::after must have 0 downward overhang so it never covers #new-build below .fps-row
+  const css = read('src/page.css');
+  assert.match(css, /\.fps-hide::after\s*\{[^}]*inset:\s*-6px\s+-4px\s+0\s+-2px;/);
 });
 
 test('n-1214-144244: page.css sets touch-action: manipulation globally via zero-specificity rule while preserving none and pan-y', () => {

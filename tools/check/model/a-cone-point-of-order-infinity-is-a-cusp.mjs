@@ -40,7 +40,8 @@ section('∞ (his ask, Tue 1 Dec 2026: "implement the "infinity" symbol (maybe w
       await waitFrames(C, 2);
       tried.push(`${ex} ${got ? 'opens ' + (await C.inputValue('#custom-in')) : 'opens nothing'}`);
     }
-    ok(!!list && /\b\d+i\b/.test(list[1]) && /\b\d+s\b/.test(list[1]) && tried.length >= 3 && tried.every((t) => / opens [^n]/.test(t)) && tried.some((t) => /∞$/.test(t)) && tried.some((t) => /∗$/.test(t)) && tried.some((t) => /^5\. opens 5\.$/.test(t)), 'the gray examples of an emptied field: one is written with the letter i, one with the letter s and one with a dot at its end, and each, typed as it stands there, opens the surface it names (the i an ∞, the s a ∗, the dot a rosette)', `("${hint}": ${tried.join('; ')})`);
+    // (since his note of Sun 13 Dec 2026, 11:59, n-1213-115904, typing '.' for a rosette turns it into '•' in #custom-in too)
+    ok(!!list && /\b\d+i\b/.test(list[1]) && /\b\d+s\b/.test(list[1]) && tried.length >= 3 && tried.every((t) => / opens [^n]/.test(t)) && tried.some((t) => /∞$/.test(t)) && tried.some((t) => /∗$/.test(t)) && tried.some((t) => /^5\. opens 5•$/.test(t)), 'the gray examples of an emptied field: one is written with the letter i, one with the letter s and one with a dot at its end, and each, typed as it stands there, opens the surface it names (the i an ∞, the s a ∗, the dot a rosette)', `("${hint}": ${tried.join('; ')})`);
   }
   // four cusps: choose one in the pattern (a tap inside its horocycle), one on the surface (its horn), and cut
   await pick(C, '∞∞∞∞'); await C.waitForFunction(() => window.orbiflow.state().sig === '∞∞∞∞'); await settled(C);

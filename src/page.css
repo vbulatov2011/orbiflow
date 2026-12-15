@@ -39,7 +39,8 @@ a { color: var(--accent); text-underline-offset: 2px; }
   .fps-row { container-type: inline-size; }
   .fps-hide { left: 0; transform: translateX(min(calc(100cqw - 16px), var(--fps-tab, 320px))); }
 }
-.fps-hide::after { content: ""; position: absolute; inset: -6px 0 -6px -2px; }
+/* Keep the close hit-pad clear of the title/#new-build row directly beneath .fps-row (0 bottom overhang). */
+.fps-hide::after { content: ""; position: absolute; inset: -6px -4px 0 -2px; }
 .fps-hide:focus-visible, .fps-hide:active { opacity: 1; color: var(--ink); }
 @media (hover: hover) { .fps-hide:hover { opacity: 1; color: var(--ink); background: var(--card); } }
 html.full .fps-hide { display: none; }
