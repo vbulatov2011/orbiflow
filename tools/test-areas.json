@@ -179,6 +179,7 @@
     "src/play-motion.js": "motion",
     "src/play-path.js": "motion",
     "src/play.js": "motion",
+    "src/presentation-window.js": "meters",
     "src/prints.js": "model",
     "src/release.js": "motion",
     "src/repro.js": "meters",
