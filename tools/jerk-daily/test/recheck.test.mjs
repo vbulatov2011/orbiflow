@@ -433,6 +433,108 @@ test('recheckQueue: a visit and a matching gesture can be different episodes', a
   assert.match(result.why, /wheel in episode 11/);
 });
 
+test('recheckQueue: the same iPad model must return, including for a repeat complaint', async () => {
+  const w = world(), note = { ...w.notes.B, episodeId: 'epB', text: 'The brass labels collide.' };
+  const origin = { ...w.episodes.find(e => e.id === 'epB'), browser: 'Chrome', attended: true };
+  const later = { ...origin, id: 20, ts: T(THU, 13, 0), build: short('f2') };
+  const repeat = { ...note, id: 'again', ts: T(THU, 13, 2), episodeId: 20, build: later.build };
+  for (const devModel of ['M4', 'M1']) {
+    const first = { ...origin, devModel };
+    const check = async (...rows) => (await run({ notes: [note, repeat], episodes: [first, ...rows] })).items[0];
+    const wrong = { ...later, devModel: devModel === 'M4' ? 'M1' : 'M4' };
+    for (const other of [wrong, later, { ...later, devModel: 'Split View' }]) {
+      const r = await check(other);
+      assert.equal(r.status, 'waiting', r.why);
+      assert.equal(r.devModel, devModel);
+      assert.equal(r.liveTs, later.ts);
+    }
+    const right = { ...later, devModel };
+    assert.equal((await check(right)).status, 'reopened');
+    const seen = await check(wrong, { ...right, id: 21, ts: later.ts + 1000 });
+    assert.equal(seen.status, 're-seen');
+    assert.equal(seen.reSeenEpisodeId, 21);
+    assert.ok(seen.why.includes('the ' + devModel + ' iPad at'));
+    // A stored model on the note wins even when the recording disagrees.
+    const named = await run({ notes: [{ ...note, devModel: wrong.devModel }], episodes: [first, right] });
+    assert.equal(named.items[0].status, 'waiting');
+    assert.equal(named.items[0].devModel, wrong.devModel);
+  }
+  const legacy = await run({ notes: [note], episodes: [origin, { ...later, devModel: 'M1' }] });
+  assert.equal(legacy.items[0].status, 're-seen');
+  assert.equal(legacy.items[0].devModel, undefined);
+});
+
+test('recheckQueue: a nearby original outside the named view cannot be verified by returning there', async () => {
+  const w = world(), origin = w.episodes.find(e => e.id === 'epA');
+  const later = { ...origin, id: 23, ts: T(THU, 12, 0), build: short('f1') };
+  const check = async namedViewParts => (await run({ notes: [{ ...w.notes.A, episodeId: 'epA', namedViewParts }],
+    episodes: [origin, later] })).items;
+  for (const parts of [{ sig: '642' }, { chart: 'stereo' }, { print: 'scrolls' }]) {
+    const items = await check(parts);
+    assert.equal(items.length, 0);
+    assert.equal(items.stats.unplaceable.noView, 1);
+  }
+  assert.equal((await check({ sig: '3333', print: 'jets' }))[0].status, 're-seen');
+});
+
+test('recheckQueue: a return to 642 on iPad Chrome needs the reported mouse drag to check timing', async () => {
+  const w = world(), note = { ...w.notes.B, episodeId: 'epB', category: 'jerk', hints: { act: 'pointer' },
+    view: '642 · jets', text: 'On my iPad in Chrome moving 642 with my mouse is obviously slow.' };
+  // The named mouse predates the trace identifying the input on the original drag.
+  const original = ep('ipad', T(THU, 10, 44), note.build, note.view,
+    { id: 'epB', attended: true, browser: 'Chrome', devModel: 'M4' });
+  const later = { ...original, id: 21, ts: T(THU, 13, 0), build: short('f2') };
+  const check = async (...rows) => (await run({ notes: [note], episodes: [original, ...rows] })).items[0];
+  const mouse = { ...later, id: 22, ts: later.ts + 1000, dragInputs: ['mouse'] };
+  for (const alt of [{}, { dragInputs: ['touch'] }, { dragInputs: ['pen'] }, { act: 'wheel' },
+    { act: 'turn' }, { frames: 0, dragInputs: ['mouse'] }]) {
+    const r = await check({ ...later, ...alt }, { ...mouse, devModel: 'M1' });
+    assert.equal(r.status, 're-seen');
+    assert.equal(r.followUp.action, 'mouse drag');
+    assert.equal(r.followUp.episodeId, null);
+  }
+  const r = await check(later, mouse);
+  assert.equal(r.reSeenEpisodeId, 21);
+  assert.equal(r.followUp.episodeId, 22);
+});
+
+test('recheckQueue: preserve a recorded turn and a known drag input without guessing on old recordings', async () => {
+  const w = world(), origin = { ...w.episodes.find(e => e.id === 'epA'), attended: true };
+  const later = { ...origin, id: 30, ts: T(THU, 12, 0), build: short('f1') };
+  const check = async (act, source, candidate) => {
+    const note = { ...w.notes.A, episodeId: 'epA', hints: { act }, text: 'The picture stutters.' };
+    const episodes = [{ ...origin, ...source }, { ...later, ...candidate }];
+    return (await run({ notes: [note], episodes })).items[0].followUp;
+  };
+  for (const alt of [{ act: 'drag' }, { act: 'return' }, { act: 'drag', acts: ['turn'] }]) {
+    assert.equal((await check('rotate', { act: 'turn' }, alt)).episodeId, null);
+  }
+  assert.equal((await check('rotate', { act: 'turn' }, { act: 'turn' })).episodeId, 30);
+  assert.equal((await check('rotate', {}, {})).episodeId, 30);
+  assert.equal((await check('drag', { dragInputs: ['pen'] }, { dragInputs: ['touch'] })).episodeId, null);
+  assert.equal((await check('drag', {}, {})).episodeId, 30);
+});
+
+test('recheckQueue: keep a high-pressure visit visible and prefer measured lower pressure for the gesture', async () => {
+  const w = world(), note = { ...w.notes.A, episodeId: 'epA', hints: { act: 'drag' } };
+  const observed = cpuPeak => ({ v: 1, cpuStatus: 'observed', cpuPeak });
+  const original = { ...w.episodes.find(e => e.id === 'epA'), attended: true, loadContext: observed('nominal') };
+  const later = (id, loadContext) => ({ ...original, id, ts: T(THU, 12, id), build: short('f1'), loadContext });
+  const check = async (...rows) => (await run({ notes: [note], episodes: [original, ...rows] })).items[0];
+  const busy = later(1, observed('critical')), stale = later(2, { ...observed('nominal'), cpuStatus: 'stale' });
+  const only = await check(busy, stale, later(3, undefined), { ...later(4, observed('fair')), act: 'play' });
+  assert.equal(only.status, 're-seen');
+  assert.equal(only.reSeenLoad, 'pressure');
+  assert.equal(only.followUp.episodeId, 1);
+  assert.equal(only.followUp.load, 'pressure');
+  assert.equal((await check(stale)).followUp.load, 'unknown');
+  const r = await check(busy, stale, later(3, observed('fair')), later(4, observed('nominal')));
+  assert.equal(r.reSeenEpisodeId, 1);
+  assert.equal(r.followUp.episodeId, 3);
+  assert.equal(r.followUp.load, 'lower');
+  assert.equal(r.reSeenLoad, 'pressure');
+});
+
 test('recheckQueue: the same print on a different pane cannot verify the reported view', async () => {
   const w = world(), note = { ...w.notes.A, episodeId: 'epA' };
   for (const mode of ['pattern', 'surface', 'unfold', 'zip', 'draw', 'pan', 'full']) {

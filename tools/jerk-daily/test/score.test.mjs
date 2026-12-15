@@ -642,6 +642,34 @@ test('Time + Color requires visual comparison in the queue and leaves the jerk v
   assert.doesNotMatch(it.prompt, /trace the sync mark|measure dye displacement/);
 });
 
+test('a shared Jets view does not substitute a jerk episode for delayed dye or solver speed', () => {
+  const group = (id, symptom, episodeId) => note({ id, symptoms: [symptom], episodeId, caught: 'no' });
+  const merged = dye => run({ devices: { m5: live(0) }, notes: [
+    group('jerk', 'missed-by-meter', 51), group('slow', 'simulation-speed', 52),
+    group('dye', 'tc-discrepancy', dye), group('repeat', 'tc-discrepancy', dye),
+  ] }).fixQueue[0].prompt.split('\n');
+  const prompt = merged(53);
+  const dye = prompt.find(x => x.includes('Restore the Time + Color'));
+  const slow = prompt.find(x => x.includes('Restore the view and viscosity'));
+  assert.deepEqual(dye.match(/repro-episode.mjs \d+/g), ['repro-episode.mjs 53']);
+  assert.deepEqual(slow.match(/repro-episode.mjs \d+/g), ['repro-episode.mjs 52']);
+  assert.match(merged(null).find(x => x.includes('Restore the Time + Color')), /Find a matching episode first/);
+});
+
+test('different iPads have separate note evidence and follow-ups in the same view', () => {
+  const notes = ['M1', 'M4'].map((devModel, i) => note({ id: devModel, devKey: 'ipad', devModel,
+    episodeId: i + 11, evidenceEpisodes: [i + 11], caught: 'no' }));
+  const q = fixQueue({ date: '2026-12-10', devices: {}, notes: { items: notes } }, config);
+  assert.equal(q.length, 2);
+  for (const [i, model] of ['M1', 'M4'].entries()) {
+    const row = q.find(r => r.devModel === model);
+    assert.deepEqual(row.noteIds, [model]);
+    assert.deepEqual(row.episodes, [i + 11]);
+    assert.match(row.prompt, new RegExp(model + ' iPad Pro'));
+    assert.doesNotMatch(row.prompt, new RegExp((i ? 'M1' : 'M4') + ' iPad Pro'));
+  }
+});
+
 test('slow simulation prompts ask for a stationary camera and fluid measurements', () => {
   const n = note({ view: '× · jets · projdisc', symptoms: ['simulation-speed', 'missed-by-meter'], caught: 'no', episodeId: 18824 });
   const it = run({ devices: { m5: live(0) }, notes: [n] }).fixQueue[0];
@@ -699,6 +727,9 @@ test('the fix queue keeps original evidence apart from a linked change and a lat
     [{ status: 're-seen', reSeenBuild: 'decade0', reSeenEpisodeId: 84, reSeenAction: 'drag' }, /episode 84 on decade0 \(drag\)/],
     [{ status: 're-seen', followUp: { action: 'wheel', episodeId: null } }, /No matching wheel/],
     [{ status: 're-seen', followUp: { action: 'wheel', episodeId: 85, build: 'decade0' } }, /wheel in episode 85/],
+    [{ status: 're-seen', reSeenLoad: 'pressure' }, /high CPU pressure.*Repeat at lower/],
+    [{ status: 're-seen', reSeenLoad: 'pressure', followUp: { action: 'wheel', episodeId: 85, build: 'decade0', load: 'lower' } }, /Episode 85 had nominal or fair/],
+    [{ status: 're-seen', reSeenLoad: 'lower', followUp: { action: 'wheel', episodeId: 85, build: 'decade0', load: 'unknown' } }, /pressure was unknown for episode 85/],
     [{ status: 'reopened', reopenedBy: { noteId: 'n-later' } }, /similar complaint followed in n-later/],
   ]) {
     const q = item(status);

@@ -40,7 +40,10 @@ export async function collect({ from, to, config, readMissing = false }) {
 // cannot improve its result by dropping hard cases or changing a label.
 export function comparePredictions(reference, predictions, meter) {
   const comparable = reference.rows.filter(r => r.meter === meter && r.observed != null);
-  const linked = comparable.filter(r => r.episodeId != null && r.build);
+  // Older snapshots retained the candidate ID even when the join rejected
+  // it. An explicit human verdict is still useful, but cannot calibrate a
+  // detector against an unrelated episode.
+  const linked = comparable.filter(r => r.episodeId != null && r.build && r.readings !== null);
   // A yes/no prediction cannot decide whether a count was too high.
   const known = linked.filter(r => r.outcome !== 'overcount');
   const byId = new Map();

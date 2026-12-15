@@ -13423,6 +13423,32 @@ his review. No new physical iPad test. No change to the ghost or pop thresholds.
 only one clean ghost observation and no clean pop observation, and the old episodes lack
 the per-frame evidence to rescore every candidate limit. Calibration stays open.
 
+**15 Dec follow-up, Hub #159 and #208.** A daily note could borrow the selected
+episode's print and then count a detection in that print as agreement. A return on
+either iPad could stand in for the other. The daily report now carries the named
+view separately. A mismatch leaves the comparison unmeasured. An explicit verdict
+still stands, but an unverified episode cannot help calibrate a detector. The
+original dated observations stay intact. The 13:12 Surface turn with a repeated
+digit lost in dictation is shown as a possible replay only, outside calibration.
+
+Known iPad models must match. The first attended visit remains visible. A later
+gesture with the same action and recorded pointer type under nominal or fair CPU
+pressure is preferred for comparison. High pressure warrants another look and
+may include this page's own work. Missing readings remain unknown. The report
+labels a return “revisited” in gray. It leaves the result for his review.
+When jerk, slow motion and Time + Color share a view, the latter two get their
+own replay instructions. The generator complaint below now asks for the visible
+marks beside the draw counts, including empty and unverified samples.
+
+**Checks.** Principle 0 covered both iPads, actions and pointers, the four meters,
+missing readings and the eight current queue descriptions. Principle 1 checked
+the changed row at Pixel 10, iPad and laptop frame widths on mini Chromium.
+Principle 10 kept unrelated marks, pops and ghosts out of the comparison.
+Principle 11 kept a return distinct from his verdict. Across the affected daily
+checks 299 passed and the private configuration scan skipped on the mini. No
+physical hardware, Safari, overnight job or full gate. No thresholds changed.
+Changes to the daily libraries require renewed device approval.
+
 ## Sun 13 Dec 2026, 09:10, spoken · n-1213-091017 · iPad Play undercounts
 
 > Feedback for Orbiflow. The, scrolls for green are actually quite, quite jerky around the center. I have two
@@ -16390,6 +16416,12 @@ No nightly device run. The daily library changes need fresh device approval.
 
 **His to decide.** Asked 15 Dec whether the marks should remain visible and blur with
 the picture, stay sharp, or turn off deliberately in a fast spin. No globe appearance change.
+
+**Daily report follow-up, 15 Dec.** “The generators turn off” now opens a visual
+complaint. A motion sample with no draw can mean every mark faced away. The queue
+asks for an image comparison and keeps the report open even when a ghost alert fired.
+Checked complete, empty, mixed, unverified and missing samples plus requests to hide
+the marks deliberately. No change to the globe or to the decision above.
 
 **Waiting for his look** on iPad Chrome, [∗432 Jets](https://yaroslavvb.github.io/orbiflow/#k=*432&print=jets&marks=1&eye=-2.794_-0.889_1.264_-0.137).
 

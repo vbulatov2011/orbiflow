@@ -1,7 +1,7 @@
 // One visible judgement per note and named meter. No text, links, session
 // keys, network details or device ids cross into the shareable table.
 import { addDays } from './day.mjs';
-import { classify, faceGhostCount, joinNotes, matchesAction, withGhosts } from './notes.mjs';
+import { classify, faceGhostCount, joinNotes, matchesAction, matchesNamedView, withGhosts } from './notes.mjs';
 
 const METERS = {
   skips: { words: /\b(?:skip(?:s|ped|ping)?|jerk(?:s|y|iness)?|stutter\w*|jitter\w*)\b/i,
@@ -69,14 +69,14 @@ export function judgements(note) {
 }
 
 const count = x => Number.isSafeInteger(x) && x >= 0 ? x : null;
-function readings(n, e) {
+function readings(n, e, c, named) {
   if (!e || !e.attended || !(e.frames > 0) || e.sleep || e.surfaceMixed || n.surfaceMixed ||
       (n.devKey !== e.devKey && !n.inferred) || n.build !== e.build ||
+      (n.devKey === 'ipad' && n.devModel && n.devModel !== e.devModel) ||
       ['sig', 'print', 'chart'].some(k => n.viewParts?.[k] && n.viewParts[k] !== e[k]) ||
       (n.browser && e.browser && n.browser !== e.browser) || n.afterReach ||
       e.ts < n.ts - 30000 || e.ts - (e.dur || 0) > n.ts + 30000) return null;
-  const c = classify(n.text);
-  if (c.actHint && !matchesAction(e, c)) return null;
+  if (!matchesNamedView(e, named, c.deviceSure) || (c.actHint && !matchesAction(e, c))) return null;
   return {
     frames: count(e.frames), skips: count(e.counted ?? e.skips), pops: count(e.pops),
     ghosts: e.ghostLostDetail || !(e.ghostSamples > 0 || e.legacyDelta) ? null : count(e.ghostFrames),
@@ -103,12 +103,14 @@ export function dayVerdicts(date, notes, episodes, config) {
     const labels = judgements(n);
     if (!labels.length) continue;
     const e = index.get(n.episodeId);
-    const measured = readings(n, e);
-    const parts = n.viewParts ?? {};
+    const c = classify(n.text);
+    const named = n.namedViewParts ?? c.viewParts;
+    const measured = readings(n, e, c, named);
+    const parts = !measured && Object.values(named).some(Boolean) ? named : n.viewParts ?? {};
     const print = viewField(parts.print) || 'unknown';
     const view = [parts.sig, parts.print, parts.chart].map(viewField).filter(Boolean).join(' · ') || 'unknown';
     const device = config.devices.find(d => d.key === n.devKey)?.short ?? 'unknown';
-    const build = /^[0-9a-f]{7,40}$/.test(n.build) ? n.build : null;
+    const build = measured && /^[0-9a-f]{7,40}$/.test(n.build) ? n.build : null;
     for (const { meter, expected, explicit, overcount } of labels) {
       const value = measured?.[meter];
       const read = value == null ? null : meter === 'blur' ? value !== 'sharp' : value > 0;
@@ -116,7 +118,7 @@ export function dayVerdicts(date, notes, episodes, config) {
       const basis = explicit != null ? 'explicit' : read == null ? 'unmeasured' : 'telemetry';
       const outcome = overcount ? 'overcount' : observed == null ? 'unknown' : expected ? observed ? 'hit' : 'miss' : observed ? 'false-alarm' : 'quiet';
       rows.set(n.id + '/' + meter, { id: n.id, date, device, view, print, build, meter, expected, observed,
-        outcome, basis, episodeId: count(n.episodeId), readings: measured });
+        outcome, basis, episodeId: measured ? count(n.episodeId) : null, readings: measured });
     }
   }
   return [...rows.values()];
@@ -162,8 +164,11 @@ export function updateVerdicts({ date, baseline, previous, notes, episodes, conf
       if (!saved.missingDays.includes(d)) daily.set(d, { rows: [], telemetry: !saved.missingTelemetryDays.includes(d) });
     }
     for (const row of saved.rows) {
-      if (row.date >= saved.from && row.date <= saved.to && !saved.missingDays.includes(row.date))
-        daily.get(row.date)?.rows.push(row);
+      if (row.date >= saved.from && row.date <= saved.to && !saved.missingDays.includes(row.date)) {
+        // Historical rows retained a provisional replay even after it
+        // failed matching. Preserve the user's independent meter verdict.
+        daily.get(row.date)?.rows.push(row.readings === null ? { ...row, episodeId: null, build: null } : row);
+      }
     }
   }
   if (notes) daily.set(date, { telemetry: episodes.length > 0, rows: observations(date, notes, episodes, config) });

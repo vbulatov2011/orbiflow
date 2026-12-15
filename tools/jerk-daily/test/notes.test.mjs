@@ -58,6 +58,31 @@ const join1 = (text, eps, ts = T(12, 0), cfg = config, opts = {}) => {
 };
 const YES = () => ({ caught: 'yes', why: 'stub' });
 
+test('a named iPad model owns the replay and the surrounding evidence', () => {
+  for (const [model, other] of [['M1', 'M4'], ['M4', 'M1']]) {
+    const wrong = ep('ipad', T(12, 0), { devModel: other, id: 101, pops: 15 });
+    const right = ep('ipad', T(11, 59, 53), { devModel: model, id: 102 });
+    for (const label of [model + ' iPad', 'iPad Pro (' + model + ')']) {
+      const text = 'Feedback for Orbiflow. On the ' + label + ' I see pops on Jets.';
+      const n = join1(text, [wrong, right]);
+      assert.deepEqual([n.devModel, n.episodeId, n.evidenceEpisodes], [model, 102, [102]]);
+      const absent = join1(text, [wrong, { ...right, devModel: '' }]);
+      assert.deepEqual([absent.caught, absent.devModel, absent.episodeId], ['no-telemetry', model, undefined]);
+    }
+  }
+});
+
+test('a wrong picture cannot confirm a visual complaint even if its detector fired', () => {
+  for (const patch of [{ print: 'clocks' }, { sig: '444' }, { chart: 'uhp' }]) {
+    const e = ep('m5', T(12, 0), { ...patch, pops: 15 });
+    const text = 'Feedback for Orbiflow. I see pops on 3333 Jets in the Poincare disk.';
+    const n = join1(text, [e]);
+    assert.deepEqual([n.caught, n.episodeId, n.build, n.episodes], ['no-telemetry', undefined, null, []]);
+    const miss = join1(text + ' The meter missed it.', [e]);
+    assert.deepEqual([miss.caught, miss.episodeId, miss.detectorBug], ['no', undefined, true]);
+  }
+});
+
 test('long draw gaps preserve the draw clock and measured zeros in an iPad Clocks note', () => {
   const row = ep('ipad', T(12, 0), { id: 14950, sig: '*432', print: 'clocks', chart: 'globe', frames: 648,
     act: 'drag', hz: 120, pacerDiv: 2, drawHz: 60, intMax: 42, slowF: 2, verySlowF: null, anom: ['draw-gap'] });

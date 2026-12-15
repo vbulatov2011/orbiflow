@@ -13,7 +13,7 @@ import {
   faceGhostCount, withGhosts, ghostPer1k, ghostSummary, MIN_GHOST_FRAMES, visualBaselines, joinNotes, classify,
   ruleCaughtJerk, VISUAL_FAMILIES,
 } from '../lib/notes.mjs';
-import { noteState, isMissed, isDetectorNote } from '../lib/score.mjs';
+import { noteState, isMissed, isDetectorNote, fixQueue } from '../lib/score.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(readFileSync(join(ROOT, 'config.json'), 'utf8')); // public config only, never ~/.config
@@ -112,6 +112,32 @@ test('generator draw counts accompany the matching note without changing the gho
   const older = join1(note, [{ ...match, generatorMarks: undefined }], t);
   assert.doesNotMatch(older.why, /Generator marks in episode/);
   assert.equal(older.caught, result.caught);
+});
+
+test('a generator visibility complaint stays open across draws, culling, missing samples and unrelated ghost alerts', () => {
+  const t = T(12, 20);
+  const row = ep('ipad', t, { id: 123, act: 'turn', acts: ['turn'], print: 'jets', chart: 'globe',
+    sig: '*432', ghostSamples: 20, ghostFrames: 8, anom: ['generator-ghosting'], pops: 13 });
+  const text = "Feedback for Orbiflow. When I'm spinning, sometimes we feel the generators turn off.";
+  for (const [drawn, empty] of [[20, 0], [0, 20], [18, 1], [0, 0]]) {
+    const generatorMarks = { samples: 20, drawn, empty, exposed: 0, sharp: 0, ghostFrames: 0 };
+    const n = join1(text, [{ ...row, generatorMarks }], t);
+    assert.deepEqual([n.category, n.hints.act, n.caught], ['visual', 'rotate', 'no']);
+    assert.ok(n.why.includes(drawn + ' draws, ' + empty + ' empty, ' + (20 - drawn - empty) + ' unverified'));
+    const q = fixQueue({ date: '2026-12-10', devices: {}, notes: { items: [n] } }, config)[0];
+    assert.match(q.prompt, /Compare visible generator marks.*repro-episode.mjs 123/);
+    assert.doesNotMatch(q.prompt, /trace the sync mark/);
+  }
+  for (const change of [{}, { act: 'play', acts: ['play'], generatorMarks: {
+    samples: 20, drawn: 20, empty: 0, exposed: 0, sharp: 0, ghostFrames: 0 } }]) {
+    const n = join1(text, [{ ...row, ...change }], t);
+    assert.match(n.why, /No generator draw samples for this gesture/);
+  }
+  assert.equal(classify('The generators turn off.').actHint, null);
+  for (const s of ['Please turn off the generators.', 'Can the generators turn off when spinning?',
+    'I want the generators to disappear.', 'The generators do not disappear.', 'Turning off generators made it smooth.']) {
+    assert.ok(!classify(s).symptoms.includes('generator-visibility'), s);
+  }
 });
 
 test('the export preserves exact ghost coverage and positive alerts without reviving old totals', () => {
@@ -264,7 +290,8 @@ test('one moderate episode at the device\'s usual share never reads caught; on a
   // ... but only on the view he named
   const elsewhere = [ep('pixel9', T(12, 9), { sess: 'e', sig: '2223', print: 'pebbles', chart: 'plane', ghostGrade: 'severe', markFace: face(0) })];
   const p9b = join1(p9text, elsewhere, T(12, 10), [...ordinary('pixel9', 30, { ghosts: 0, grade: (i) => (i === 0 ? 'moderate' : 'none') }), ...elsewhere]);
-  assert.equal(p9b.caught, 'no', p9b.why);
+  assert.equal(p9b.caught, 'no-telemetry', p9b.why);
+  assert.equal(p9b.episodeId, undefined);
 });
 
 test('"the ghosts didn\'t show it" and "the ghost count didn\'t show it", with ghosts in the window: missed, a detector bug', () => {

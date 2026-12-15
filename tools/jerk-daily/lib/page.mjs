@@ -14,7 +14,7 @@ import { pagesOf, primaryPage } from './pages.mjs';
 import {
   fmtRate, fmtInt, fmtPct, fmtHours, shortDate, longDate, displayView, pageAddress, noteState, noteClock, unseen,
   labTotals, labCost, labDevKey, labMode, settings, rate, targetWords, fmtMs, lagOf, lagWords, leftRunningWords, BASIS_WORDS, withUse,
-  recheckCounts, recheckNotLive, recheckUnseeable, whenText, isDetectorNote, costChange, costChanges,
+  recheckCounts, recheckNotLive, recheckUnseeable, whenText, isDetectorNote, costChange, costChanges, tabletLabel, returnPressure,
   isRequest, labNeeds, ghostBand, ghostTargetOf, requestFor, requestUrl, sameSkipRule,
 } from './score.mjs';
 import { withPace, rateOf, FAST } from './lab/cells.mjs';
@@ -119,7 +119,7 @@ const STATE = {
 const RECHECK_STATE = {
   waiting: { v: 'amber', word: 'waiting' },
   reopened: { v: 'red', word: 'reopened' },
-  're-seen': { v: 'green', word: 're-seen, quiet' },
+  're-seen': { v: 'gray', word: 'revisited' },
 };
 const BASIS_SHORT = { handover: 'at hand-over', shown: 'as shown', mixed: 'mixed count' };
 const WHERE_NAME = { pages: 'GitHub Pages', spacesheep: 'spacesheep' };
@@ -463,11 +463,12 @@ function recheckItem(r, summary, config) {
       : r.status === 'reopened' ? `a later note${reopenAt ? ` (${reopenAt})` : ''} named the view again`
         : r.status === 'waiting' ? `${live ? `live since ${live}; ` : 'not live yet; '}not opened again in that view on that device since` : null;
   const addr = pageAddress(config, r.link);
-  const dev = devShort(summary, config, r.devKey);
+  const dev = tabletLabel(r) ?? devShort(summary, config, r.devKey);
+  const pressure = returnPressure(r);
   return `<li class="recheck" data-ss-id="recheck-${safeId(r.noteId)}">
 <div class="note-head"><span class="chip st-${st.v}">${icon(st.v, 14)}${esc(st.word)}</span><span class="time">${esc(whenText(r.notePt ?? r.noteTs, config) ?? '–')}</span><span class="meta">${esc(dev)} · ${esc(view)}</span></div>
 <blockquote>${esc(r.text)}</blockquote>
-<div class="meta">${fix}${status ? ` · ${esc(status)}` : ''}</div>
+<div class="meta">${fix}${status ? ` · ${esc(status)}` : ''}${pressure ? ' ' + esc(pressure) : ''}</div>
 ${addr ? `<div class="meta"><a href="${esc(addr)}" target="_blank" rel="noopener">open this view${r.devKey && r.devKey !== 'other' ? ` (on the ${esc(dev)}, to re-check it there)` : ''}</a></div>` : ''}
 </li>`;
 }
@@ -480,11 +481,11 @@ function recheckSection(summary, config) {
   const c = recheckCounts(list);
   const notLive = recheckNotLive(list);
   const unseeable = recheckUnseeable(list);
-  const chips = [['waiting', 'waiting'], ['reopened', 'reopened'], ['re-seen', 're-seen, quiet']]
+  const chips = [['waiting', 'waiting'], ['reopened', 'reopened'], ['re-seen', 'revisited']]
     .map(([s, w]) => `<span class="chip st-${RECHECK_STATE[s].v}">${icon(RECHECK_STATE[s].v, 14)}${fmtInt(c[s])} ${w}</span>`).join('')
     + (notLive ? `<span class="chip st-gray">${icon('gray', 14)}${fmtInt(notLive)} not live yet</span>` : '')
     + (unseeable ? `<span class="chip st-gray">${icon('gray', 14)}${fmtInt(unseeable)} cannot be re-seen</span>` : '');
-  return `<p class="lede">Fixes of the last 14 days for notes of yours. Waiting: the fix is live and you have not opened the view since on the device you spoke from. Re-seen: you have, and said nothing more. Reopened: a later note of the same kind named the view again, in words of the first. Not live yet: no build with the fix has run on your devices. Cannot be re-seen: the fix is live, but no episode names the note's view (the page names its views otherwise), so only your look closes it. Each link opens the note's own view; opening it on that device records an episode on the fixed build.</p>
+  return `<p class="lede">These changes address notes from the last 14 days. Waiting means the change is live and the tracker has yet to see a return on the same device and view. Revisited means the tracker saw the view again. The gesture and result can still be unknown. A similar later complaint reopens the issue. A build counts as live once one of your devices has used it. If no episode identifies the view, only you can verify the change.</p>
 <div class="chips" data-ss-id="recheck-counts">${chips}</div>
 ${recheckLists(list, summary, config)}`;
 }
@@ -507,7 +508,7 @@ function recheckLists(list, summary, config) {
     fold(waiting.slice(RECHECK_OPEN), `${plural(waiting.length - RECHECK_OPEN, 'older fix', 'older fixes')} waiting`),
     fold(notLive, `${plural(notLive.length, 'fix', 'fixes')} not live yet`),
     fold(unseeable, `${plural(unseeable.length, 'fix', 'fixes')} no episode can re-see (the view's name is not one the page reports)`),
-    fold(seen, `${plural(seen.length, 'fix', 'fixes')} re-seen, quiet`)].filter(Boolean).join('\n');
+    fold(seen, `${plural(seen.length, 'view', 'views')} revisited`)].filter(Boolean).join('\n');
 }
 
 // ---------- what you noticed ----------
@@ -518,7 +519,7 @@ function noteItem(n, summary, config) {
   const lw = lag ? lagWords(lag) : null;
   const meta = [
     CATEGORY_WORD[n.category] ?? n.category ?? 'other',
-    devLabel(summary, config, n.devKey),
+    tabletLabel(n) ?? devLabel(summary, config, n.devKey),
     n.view ? displayView(n.view) : 'view unknown',
     n.build ? `build ${n.build}${lw ? `, ${lw}${lag.stale === true ? ' (stale)' : ''}` : ''}` : 'build unknown',
     n.episodes?.length ? plural(n.episodes.length, 'episode') : null,
@@ -667,7 +668,7 @@ function fixItem(f, summary, config) {
     : f.kind === 'detector' ? `<span class="chip">${icon('gray', 14)}detector: make the instrument see it</span>` : '';
   return `<li class="fix" data-ss-id="fix-${f.rank}">
 <div class="fix-head"><span class="rank" aria-label="rank ${f.rank}">${f.rank}</span><b>${esc(f.title)}</b></div>
-<div class="meta">${kind}${esc(devLabel(summary, config, f.devKey))} · ${esc(f.view ? displayView(f.view) : 'view unknown')}${addr ? ` · <a href="${esc(addr)}" target="_blank" rel="noopener">open this view</a>` : ''}${answers ? ` · ${answers}` : ''}</div>
+<div class="meta">${kind}${esc(tabletLabel(f) ?? devLabel(summary, config, f.devKey))} · ${esc(f.view ? displayView(f.view) : 'view unknown')}${addr ? ` · <a href="${esc(addr)}" target="_blank" rel="noopener">open this view</a>` : ''}${answers ? ` · ${answers}` : ''}</div>
 <ul class="evidence">${(f.evidence ?? []).map((e) => `<li>${esc(e)}</li>`).join('')}</ul>
 <div class="fix-actions"><button type="button" class="copy" data-copy="prompt-${f.rank}">Copy prompt</button><span class="copy-status" role="status" aria-live="polite"></span></div>
 <details><summary>Show the prompt</summary><pre class="prompt" id="prompt-${f.rank}">${esc(f.prompt)}</pre></details>

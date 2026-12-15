@@ -1325,8 +1325,13 @@ const noteWhyLine = (n) => (!n.why ? null : n.caught === 'no' ? `Why the instrum
   : n.caught === 'partly' ? `What the instruments caught of it: ${n.why}` : `What the instruments saw: ${n.why}`);
 
 // A note's device in words: one of the five by its names; 'other' (a device outside the five) and none, plainly.
-function noteDevice(config, key) {
+// The device tile describes a family. An individual return can identify
+// a different iPad from the one named in the default lab configuration.
+const tabletModel = n => n?.devKey === 'ipad' && ['M1', 'M4'].includes(n.devModel) ? n.devModel : null;
+export const tabletLabel = n => tabletModel(n) ? tabletModel(n) + ' iPad Pro' : null;
+function noteDevice(config, key, n) {
   const dev = deviceConf(config, key);
+  if (tabletModel(n)) return { dev, short: 'iPad ' + n.devModel, label: tabletLabel(n) };
   if (dev) return { dev, short: dev.short ?? dev.label ?? key, label: dev.label ?? key };
   if (key === 'other') return { dev: null, short: 'Another device', label: 'a device outside the five' };
   return { dev: null, short: key ? String(key) : 'Unknown device', label: key ? String(key) : 'an unknown device' };
@@ -1340,6 +1345,19 @@ function noteUrl(n, summary) {
   if (r) return r.link;
   const cell = viewCell(summary, n?.view, n?.devKey);
   return cell?.url && sameSurface(cell, n) ? cell.url : null;
+}
+
+export function returnPressure(r) {
+  const f = r.followUp;
+  if (r.status !== 're-seen') return '';
+  const load = f?.episodeId != null ? f.load : r.reSeenLoad;
+  if (!load && !r.reSeenLoad) return '';
+  const where = f?.episodeId != null ? 'Episode ' + f.episodeId : 'The return visit';
+  const first = r.reSeenLoad === 'pressure' && f?.episodeId != null && f.episodeId !== r.reSeenEpisodeId
+    ? 'The first visit had high CPU pressure. ' : '';
+  if (load === 'pressure') return where + ' had high CPU pressure. Repeat at lower pressure before attributing a slowdown to the build.';
+  if (load === 'lower') return first + where + ' had nominal or fair CPU pressure.';
+  return first + 'CPU pressure was unknown for ' + (f?.episodeId != null ? 'episode ' + f.episodeId : 'the return visit') + '.';
 }
 
 // The original meter verdict belongs to the original episode. A commit
@@ -1359,7 +1377,8 @@ function linkedChange(n, summary) {
     const episode = r.reSeenEpisodeId == null ? 'a later visit' : `episode ${r.reSeenEpisodeId}`;
     const build = r.reSeenBuild ? ' on ' + r.reSeenBuild : '';
     const action = r.reSeenAction ? ' (' + r.reSeenAction + ')' : '';
-    const visit = lead + `Same device and view in ${episode}${build}${action}. `;
+    const pressure = returnPressure(r);
+    const visit = lead + `Same device and view in ${episode}${build}${action}. ` + (pressure ? pressure + ' ' : '');
     if (!r.followUp) return visit + 'Verify the gesture and detector before closing.';
     const f = r.followUp;
     return visit + (f.episodeId == null ? `No matching ${f.action} action recorded yet.` :
@@ -1372,7 +1391,7 @@ function linkedChange(n, summary) {
 }
 
 function noteCandidate(n, summary, config, kind) {
-  const { short, label } = noteDevice(config, n.devKey);
+  const { short, label } = noteDevice(config, n.devKey, n);
   const at = noteClock(n, config);
   const discrepancy = n.symptoms?.includes('tc-discrepancy');
   const simulation = n.symptoms?.includes('simulation-speed');
@@ -1381,11 +1400,12 @@ function noteCandidate(n, summary, config, kind) {
   const ev = [noteLine(n, summary, config), linked, noteWhyLine(n)].filter(Boolean);
   const episodes = n.evidenceEpisodes ?? n.episodes ?? [];
   if (episodes.length) ev.push(`Telemetry episodes around the note${n.browser ? ' in ' + n.browser : ''}: ${idList(episodes)}.`);
-  const vl = !surfaceGroup(n) && viewLine(summary, n.devKey, n.view, label);
+  const vl = !surfaceGroup(n) && !tabletModel(n) && viewLine(summary, n.devKey, n.view, label);
   if (vl) ev.push(vl);
   const where = n.view ? ` in ${displayView(n.view)}` : '';
   return {
     kind, devKey: n.devKey ?? null, view: n.view ?? null,
+    ...(tabletModel(n) && { devModel: n.devModel }),
     url: noteUrl(n, summary),
     title: discrepancy ? `${short} · verify Time + Color dye discrepancy${where} (${at || 'time unknown'})`
       : simulation ? `${short} · ${hasJetMeasurements(n.jetMotion) ? 'compare' : 'measure'} fluid motion${where} (${at || 'time unknown'})`
@@ -1468,7 +1488,7 @@ function earlierFor(it, summary) {
   const browser = source.browser;
   return summary.recheck.filter((r) => {
     if (!r || r.devKey !== it.devKey || it.noteIds.includes(r.noteId) || (r.category && !PROBLEM.has(r.category))) return false;
-    if (!sameSurface(source, r)) return false;
+    if (!sameSurface(source, r) || tabletModel(source) !== tabletModel(r)) return false;
     const priorChart = r.chart || r.view?.split(' · ')[2];
     if ((chart && priorChart && chart !== priorChart) || (browser && r.browser && browser !== r.browser)) return false;
     return (r.sig && r.print ? sigPrintOf(`${r.sig} · ${r.print}`) : sigPrintOf(r.view)) === want;
@@ -1629,7 +1649,8 @@ function promptFor(it, rank, summary, config) {
   const repoName = repo ? repo.replace(/^https:\/\//, '') : `the ${name} repository`;
   const codeAt = dir ? `${dir} in ${repoName}` : repoName;
   const dev = deviceConf(config, it.devKey);
-  const d = summary.devices?.[it.devKey];
+  const device = summary.devices?.[it.devKey];
+  const d = tabletModel(it) ? { ...device, label: tabletLabel(it) } : device;
   const label = d?.label ?? noteDevice(config, it.devKey).label;
   const t = d?.target ?? dev?.target ?? {};
   const addr = pageAddress(config, it.url);
@@ -1639,7 +1660,9 @@ function promptFor(it, rank, summary, config) {
   const earlier = it.earlier ?? [];
   const kinds = [it.kind, ...it.also];
   const detector = kinds.includes('detector');
-  const discrepancy = notes.some(n => n.symptoms?.includes('tc-discrepancy'));
+  const dyeNotes = notes.filter(n => n.symptoms?.includes('tc-discrepancy'));
+  const generatorNotes = notes.filter(n => n.symptoms?.includes('generator-visibility'));
+  const discrepancy = dyeNotes.length > 0;
   const simulationNotes = notes.filter(n => n.symptoms?.includes('simulation-speed'));
   const simulation = simulationNotes.length > 0;
   const measured = simulation && simulationNotes.every(n => hasJetMeasurements(n.jetMotion));
@@ -1649,7 +1672,8 @@ function promptFor(it, rank, summary, config) {
   const hash = hashOf(it.url);
   const act = androidAct(notes[0]);
   const index = Array.isArray(summary.requests) ? summary.requests : null;
-  const linked = missed && notes[0] && linkedChange(notes[0], summary);
+  const primary = dyeNotes[0] ?? simulationNotes[0] ?? generatorNotes[0] ?? notes[0];
+  const linked = missed && primary && linkedChange(primary, summary);
   const what = discrepancy ? `Verify the Time + Color dye discrepancy in ${view} on the ${label}. ${linked || ''}`.trim() :
     simulation ? `${measured ? 'Compare' : 'Measure'} the motion of the fluid in ${view} on the ${label}. ${linked || ''}`.trim() :
     linked ? `Verify the reported ${cat} on the ${label} in ${view}. ${linked}` :
@@ -1671,8 +1695,8 @@ function promptFor(it, rank, summary, config) {
   for (const n of notes) {
     const b = noteBuildWords(n, summary);
     const na = pageAddress(config, noteUrl(n, summary)) ?? addr;
-    L.push(`- His note of ${noteWhen(n, config) || 'an unknown time'}, on the ${noteDevice(config, n.devKey).label}${b ? `, ${b}` : ''}: "${n.text ?? ''}" (note ${n.id}). His view: ${na ?? 'none recorded'}`);
-    if (n.episodeId != null) L.push(`  Matching episode${n.browser ? ' in ' + n.browser : ''} — ${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${n.episodeId}`);
+    L.push(`- His note of ${noteWhen(n, config) || 'an unknown time'}, on the ${noteDevice(config, n.devKey, n).label}${b ? `, ${b}` : ''}: "${n.text ?? ''}" (note ${n.id}). His view: ${na ?? 'none recorded'}`);
+    if (n.episodeId != null) L.push(`  ${n.possibleTurn ? 'Possible Surface turn' : 'Matching episode'}${n.browser ? ' in ' + n.browser : ''} — ${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${n.episodeId}`);
     const e = index ? requestFor(n, index, config) : null;
     const url = requestUrl(app, e);
     if (e) L.push(`  Its entry in REQUESTS.md: "## ${e.heading}"${url ? ` ${url}` : ''}. Add what you build, and what you did not try, to that entry.`);
@@ -1708,7 +1732,14 @@ function promptFor(it, rank, summary, config) {
   // predate episodeId, so preserve their existing replay when there is no selection.
   const ep = notes.find(n => n.episodeId != null)?.episodeId ??
     (it.episodes.length ? it.episodes[Math.floor((it.episodes.length - 1) / 2)] : null);
-  const replay = `${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${ep ?? '<id of one of those episodes>'} replays that episode headless on the mini (its default; never on the laptop, and never headed)`;
+  const replayFor = id => `${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${id ?? '<id of one of those episodes>'} replays that episode headless on the mini (its default; never on the laptop, and never headed)`;
+  const replay = replayFor(ep);
+  // A merged item may include a separate jerk, slow flow and a delayed
+  // color complaint. A replay for one cannot supply evidence for another.
+  const matchingReplay = group => {
+    const ids = [...new Set(group.map(n => n.episodeId).filter(id => id != null))];
+    return ids.length ? ids.map(replayFor).join('. ') : 'Find a matching episode first. No episode was selected for this symptom';
+  };
   const gate = `Run focused unit checks. For src/ changes, check affected sections before pushing with node ${toolPath(dir, 'ratchet.mjs')} --filter '<section name>' on the mini. Reuse matching results. Coordinate one shared npm run gate across several changes at the integration checkpoint in Hub Discussion. Commit with a Checks: line listing counts, devices and gaps and an Answers: line naming his note or its REQUESTS.md entry.`;
   const telemetryEnds = `Performance work begins and ends in the telemetry (AGENTS.md): once your build is live and he has used it, set its skips and pops per 1000 frames beside those of the build he spoke on, on the same device and view, and write both numbers in the REQUESTS.md entry.`;
   if (it.kind === 'load-check') {
@@ -1720,13 +1751,17 @@ function promptFor(it, rank, summary, config) {
   if (linked) {
     steps.push('Inspect the linked commit and subsequent changes before editing. Compare the original recording with an attended run of the same gesture, browser, device and view on a build containing the change. A later visit alone cannot verify a detector. If it already covers the case, record the evidence and any remaining uncertainty.');
   }
+  if (generatorNotes.length) {
+    steps.push('Compare visible generator marks before, during and after the gesture. ' + matchingReplay(generatorNotes) + '.');
+    steps.push('Check whether each mark faced the camera. Keep empty draws separate from unverified samples. A ghost alert cannot show that a mark disappeared.');
+  }
   if (discrepancy) {
-    steps.push('Restore the Time + Color settings. Compare the same view with the camera still and during the reported gesture. ' + replay + '.');
+    steps.push('Restore the Time + Color settings. Compare the same view with the camera still and during the reported gesture. ' + matchingReplay(dyeNotes) + '.');
     steps.push('Compare images of corresponding dye samples at the assigned delay on the Jets clock. Apply the generator’s color permutation to the earlier sample. Keep missing delayed samples unmeasured.');
     steps.push('Check the approximate dye error against those images before changing the solver. Mixed colors can affect the estimate. Frame skips and aggregate errors alone cannot establish a visible discrepancy.');
   }
   if (simulation) {
-    steps.push('Restore the view and viscosity. Hold the camera still, then repeat the gesture. ' + replay + '.');
+    steps.push('Restore the view and viscosity. Hold the camera still, then repeat the gesture. ' + matchingReplay(simulationNotes) + '.');
     steps.push(measured
       ? 'Compare the recorded solver and fixed-camera dye rates against a reference run. Check how much time each reading covers. Compare one solver at a time and keep zoom solver readings separate.'
       : 'Record simulated time advanced per wall second and measure dye displacement in CSS pixels per second with the camera fixed. Keep gaps unmeasured and report the zoom solver separately.');
@@ -1735,6 +1770,8 @@ function promptFor(it, rank, summary, config) {
     steps.push(telemetryEnds);
   } else if (discrepancy) {
     steps.push('Record the visual evidence and the delayed dye comparisons before and after any fix. ' + gate);
+  } else if (generatorNotes.length) {
+    steps.push('Record the visible marks alongside the draw counts. Check the intended behavior in DESIGN_PRINCIPLES.md before changing the rendering. ' + gate);
   } else if (detector) {
     steps.push(`Count it from outside the page on that device, the way he saw it: ${outsideCounterLine(dev, d, dir, hash)} To compare with what the page counted: ${replay}.`);
     steps.push(`If the miss persists, trace the sync mark in src/vsync.js, the skip log in src/skip-log.js and the fidelity grades in src/fidelity.js and src/page-fidelity.js. Correct the detector in ${codeAt}. Never make a meter less sensitive anywhere to do it. Build with npm run build. ${gate}`);
@@ -1772,7 +1809,7 @@ export function fixQueue(summary, config) {
   const add = (c) => {
     if (!c) return;
     const drawing = surfaceGroup(source(c));
-    const key = `${c.devKey ?? '?'}|${c.view ?? ''}|${drawing === 'mixed' ? 'mixed:' + c.noteIds[0] : drawing}`;
+    const key = `${c.devKey ?? '?'}|${tabletModel(c) ?? ''}|${c.view ?? ''}|${drawing === 'mixed' ? 'mixed:' + c.noteIds[0] : drawing}`;
     const have = byKey.get(key);
     if (!have) { const it = { ...c, also: [] }; byKey.set(key, it); items.push(it); return; }
     for (const e of c.evidence) if (!have.evidence.includes(e)) have.evidence.push(e);
@@ -1810,7 +1847,7 @@ export function fixQueue(summary, config) {
   // instruments made of it, and its episodes (something to replay) join the item.
   for (const it of items) {
     if (!it.view) continue;
-    const same = all.filter((n) => n.devKey === it.devKey && n.view === it.view && sameSurface(source(it), n)
+    const same = all.filter((n) => n.devKey === it.devKey && tabletModel(n) === tabletModel(it) && n.view === it.view && sameSurface(source(it), n)
       && PROBLEM.has(n.category) && n.caught !== 'no-telemetry' && !it.noteIds.includes(n.id));
     for (const n of same) {
       it.noteIds.push(n.id);
@@ -1847,6 +1884,7 @@ export function fixQueue(summary, config) {
     rank: i + 1,
     title: it.title + (surfaceLabel(source(it)) ? ' · ' + surfaceLabel(source(it)) : ''),
     devKey: it.devKey,
+    ...(tabletModel(it) && { devModel: it.devModel }),
     view: it.view,
     evidence: it.evidence,
     prompt: promptFor({ ...it, earlier: it.earlier ?? [] }, i + 1, summary, config),

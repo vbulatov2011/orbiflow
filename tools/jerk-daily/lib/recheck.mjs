@@ -16,9 +16,10 @@
 // Git is read through the spawnImpl it is given (lib/builds.mjs), so the tests run offline.
 import { pacific } from './day.mjs';
 import { ancestry, buildIdOf, dirtyBuild, fetchMain, git, MAIN_REF, repoDirOf, repoOf, resolveIds } from './builds.mjs';
-import { classify, matchesAction, NOTE_NAME_WORDS } from './notes.mjs';
+import { loadGroup } from './load-context.mjs';
+import { classify, deviceHintsOf, matchesAction, matchesNamedView, NOTE_NAME_WORDS, recordedTurn } from './notes.mjs';
 import { appCounted, primaryPage } from './pages.mjs';
-import { annotateAttended, browserOf, hasHand, isUserEpisode, watched } from './telemetry.mjs';
+import { annotateAttended, browserOf, deviceModelOf, hasHand, isUserEpisode, watched } from './telemetry.mjs';
 import { sameSurface, surfaceOf } from './surface-view.mjs';
 
 export const KEEP_DAYS = 14;
@@ -605,6 +606,52 @@ function liveEpisode(e, config) {
   return !dirtyBuild(e.build) && config.devices.some(d => d.key === e.devKey) && appCounted(e.app, config);
 }
 
+// Both iPads share a device key. Split View describes a window, not a model.
+function ipadModel(e) {
+  if (e?.devKey !== 'ipad') return null;
+  const model = e.devModel || deviceModelOf(e);
+  return model === 'M1' || model === 'M4' ? model : null;
+}
+
+// Keep the distinctions made when the episode was joined to the note. A
+// drag can suggest rotation only when the original has no recorded turn.
+function gestureOf(n, original) {
+  const actHint = n.hints.act;
+  const panSource = classify(n.text).panSource;
+  if (original && ((actHint === 'rotate' && recordedTurn(original)) ||
+      (actHint === 'pointer' && recordedTurn(original, true)))) {
+    const primary = recordedTurn(original, true);
+    return { action: 'turn', matches: e => recordedTurn(e, primary) };
+  }
+  const specific = ['pointer', 'scroll'].includes(actHint) && ['drag', 'wheel'].includes(original?.act);
+  const mouse = /\b(?:mouse|track ?pad)\b/i.test(n.text);
+  const action = panSource || (specific ? original.act : actHint === 'pointer' && mouse ? 'drag' : actHint);
+  const c = { actHint: action, panSource };
+  const primary = !panSource && original && matchesAction(original, c, true);
+  // A named mouse takes precedence even when the original predates pointer
+  // traces. A drag with no recorded input cannot confirm a mouse gesture.
+  const input = action === 'drag' && (mouse ? 'mouse'
+    : original?.dragInputs?.length === 1 ? original.dragInputs[0] : null);
+  return {
+    action: input ? input + ' drag' : action,
+    matches: e => matchesAction(e, c, primary) && (!input || e.dragInputs?.includes(input)),
+  };
+}
+
+// The first visit stays in the record. For checking the gesture prefer
+// an observed lower-pressure sample. Unknown load never counts as lower.
+function gestureFollowUp(n, original, visits, returned) {
+  const { action, matches } = gestureOf(n, original);
+  let match;
+  for (const e of visits) {
+    if (e.id == null || e.frames === 0 || !matches(e) || !returned(e)) continue;
+    match ??= e;
+    if (loadGroup(e.loadContext) === 'lower') { match = e; break; }
+  }
+  return { action, episodeId: match?.id ?? null, build: match?.build ?? null,
+    ...(match?.loadContext && { load: loadGroup(match.loadContext) }) };
+}
+
 // ------------------------------------------------------------------------------------------------ the queue
 const STATUS_ORDER = { waiting: 0, reopened: 1, 're-seen': 2 };
 const nowOf = (now) => {
@@ -697,24 +744,30 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
   // the views the telemetry names (any device, the whole window): a note's view outside them ("4∗2∞" and "of•" of 6 Dec,
   // which no episode of 6–11 Dec names) is never re-seen by an episode, however often he opens it
   const shownSigs = new Set(eps.map((e) => sigKey(e.sig)).filter(Boolean));
-  const viewOfNote = (n) => {
-    const e = noteEpisode(n, byId);
+  const viewOfNote = (n, e = noteEpisode(n, byId)) => {
     const p = n.viewParts ?? viewParts(n.view, prints);
+    // A nearby episode is useful context but cannot stand in for the
+    // picture he named, either as the original or as a repeat complaint.
+    if (n.namedViewParts && !matchesNamedView(e ?? p, n.namedViewParts, deviceHintsOf(n.text).sure)) return {};
     return { sig: e?.sig || p.sig, print: e?.print || p.print, chart: e?.chart || p.chart,
+      devKey: n.devKey, devModel: ipadModel(n) || (n.episodeId != null && isAttended(e) && e.frames !== 0 ? ipadModel(e) : null),
       mode: e?.mode || n.mode || p.mode || null, browser: n.browser || browserOf(e), url: e?.url || n.url || null,
       surfaceView: e?.surfaceView || n.surfaceView, surfaceMixed: e?.surfaceMixed || n.surfaceMixed,
       decomposing: e?.decomposing || n.decomposing };
   };
   const sameView = (a, b) => Boolean(a.sig && b.sig) && sigKey(a.sig) === sigKey(b.sig)
+    && (!b.devModel || ipadModel(a) === b.devModel)
     && (!b.print || printKey(a.print) === printKey(b.print)) && (!b.chart || a.chart === b.chart)
     && (!b.mode || a.mode === b.mode) && (!b.browser || browserOf(a) === b.browser) && sameSurface(a, b);
   const pageUrl = primaryPage(config).pageUrl ?? '';
-  const label = (k) => (config?.devices ?? []).find((d) => d.key === k)?.short ?? k ?? 'an unknown device';
+  const label = (k, model) => k === 'ipad' ? (model ? model + ' iPad' : 'iPad')
+    : (config?.devices ?? []).find((d) => d.key === k)?.short ?? k ?? 'an unknown device';
   const hhmm = (ms) => pacific(ms, config).slice(5);
 
   const items = [];
   for (const n of fixed) {
-    const v = viewOfNote(n);
+    const original = noteEpisode(n, byId);
+    const v = viewOfNote(n, original);
     const dev = devKeys.has(n.devKey) ? n.devKey : null;
     if (!dev || !v.sig) {
       unplaceable.notes++;
@@ -734,9 +787,7 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     // A later action can be evidence even if the first visit was idle.
     let followUp;
     if (seen && n.hints?.act && ['visual', 'jerk'].includes(n.category)) {
-      const c = { actHint: n.hints.act, panSource: classify(n.text).panSource };
-      const match = visits.find(e => matchesAction(e, c) && returned(e));
-      followUp = { action: c.panSource || c.actHint, episodeId: match?.id ?? null, build: match?.build ?? null };
+      followUp = gestureFollowUp(n, original, visits, returned);
     }
     // reopened: a later complaint on the same device and view, about the same thing, once the fix had reached him
     const topic = topicWords(n.text);
@@ -757,18 +808,20 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     const address = v.url ? safeAddress(v.url) : `k=${encSig(v.sig)}${v.print ? `&print=${encodeURIComponent(v.print)}` : ''}${v.chart ? `&chart=${encodeURIComponent(v.chart)}` : ''}${tab}`;
     // a live fix in a view no episode names: it waits for his look, and no episode can end the wait
     const seeable = !(status === 'waiting' && live && !shownSigs.has(sigKey(v.sig)));
+    const device = label(dev, v.devModel);
     let why;
-    if (status === 'reopened') why = `his note of ${hhmm(reopener.ts)} on the ${label(dev)} asks again about ${view} (${reopenWords.join(', ')}), after the fix reached him`;
-    else if (status === 're-seen') why = `opened again on the ${label(dev)} at ${hhmm(seen.ts)} in ${view}, on ${seen.build}, which holds the fix`;
+    if (status === 'reopened') why = `his note of ${hhmm(reopener.ts)} on the ${device} asks again about ${view} (${reopenWords.join(', ')}), after the fix reached him`;
+    else if (status === 're-seen') why = `opened again on the ${device} at ${hhmm(seen.ts)} in ${view}, on ${seen.build}, which holds the fix`;
     else if (!live) why = 'the fix is not live yet: no episode on any device ran a build that holds it';
     else if (!seeable) why = `live since ${hhmm(live.ts)}; cannot be re-seen: no episode of the last ${days} days, on any device, names the view ${v.sig} (the page names its views otherwise), so only your look can close it`;
-    else why = `live since ${hhmm(live.ts)} (first on the ${label(live.devKey)}); no attended episode in ${view} on the ${label(dev)} on a build that holds it`;
+    else why = `live since ${hhmm(live.ts)} (first on the ${label(live.devKey, ipadModel(live))}); no attended episode in ${view} on the ${device} on a build that holds it`;
     if (followUp) why += followUp.episodeId == null
       ? `. No matching ${followUp.action} action recorded on a build with the change.`
       : `. Recorded ${followUp.action} in episode ${followUp.episodeId} on ${followUp.build}. Detector accuracy still needs verification.`;
     items.push({
       noteId: n.id, noteTs: n.ts, notePt: n.pt || pacific(n.ts, config), text: n.text ?? '', category: n.category ?? null,
       devKey: dev, view, sig: v.sig, print: v.print, chart: v.chart || null, browser: v.browser || null,
+      ...(v.devModel && { devModel: v.devModel }),
       ...(v.mode && { mode: v.mode }), ...(v.decomposing && { decomposing: true }),
       ...(v.surfaceMixed ? { surfaceMixed: true } : drawing && { surfaceView: drawing }),
       fixCommit: fix.sha.slice(0, 8), fixSha: fix.sha, fixTs: fix.ts, fixSubject: fix.subject,
@@ -776,6 +829,7 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
       liveTs: live ? live.ts : null, liveDev: live ? live.devKey : null,
       status, seeable, reSeenTs: seen ? seen.ts : null, reSeenBuild: seen ? seen.build : null,
       ...(seen?.id != null && { reSeenEpisodeId: seen.id, reSeenAction: seen.act || null }),
+      ...(seen?.loadContext && { reSeenLoad: loadGroup(seen.loadContext) }),
       ...(followUp && { followUp }),
       reopenedBy: reopener ? { noteId: reopener.id, ts: reopener.ts, pt: reopener.pt || pacific(reopener.ts, config), words: reopenWords } : null,
       link: v.surfaceMixed ? null : `${pageUrl}#${address}`, why,

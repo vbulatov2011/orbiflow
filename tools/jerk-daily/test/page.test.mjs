@@ -253,7 +253,7 @@ test('the fixes waiting for your look count only live ones; those not live yet h
   s.recheck = [...s.recheck, { ...s.recheck.find((r) => r.status === 'waiting'), noteId: 'n-not-live', liveTs: null }];
   assert.match(headline(s), /· 5 fixes wait for your look ·/);
   const sec = sectionOf(renderPage({ summary: s, history: sampleHistory, config }), 'recheck');
-  has(text(sec), ['5 waiting', '1 not live yet', 'Fixes of the last 14 days'], 'the chips');
+  has(text(sec), ['5 waiting', '1 not live yet', 'notes from the last 14 days', 'The gesture and result can still be unknown'], 'the chips');
 });
 
 test('the live tile gives graded episodes as the denominator and distinguishes unreported sharpness', () => {
@@ -327,10 +327,19 @@ test('trendDirection: up is worse, a small move is steady, no rate is none', () 
 
 // ---------- waiting for your look ----------
 
+test('a return shows the model and pressure of the gesture chosen for comparison', () => {
+  const r = { ...sample.recheck.find(r => r.status === 're-seen'), devKey: 'ipad', devModel: 'M1', reSeenLoad: 'lower',
+    followUp: { episodeId: 84, load: 'pressure' } };
+  const html = renderPage({ summary: { ...sample, recheck: [r] }, history: sampleHistory, config });
+  const body = sectionOf(html, 'recheck');
+  assert.match(body, /M1 iPad Pro/);
+  assert.match(body, /Episode 84 had high CPU pressure. Repeat at lower pressure/);
+});
+
 test('waiting for your look: chips with the counts; each fix with his note\'s time and words, device, view, fix commit and a link to the view', () => {
   const s = sectionOf(html, 'recheck');
   assert.deepEqual([...s.matchAll(/<span class="chip st-(\w+)"><svg[\s\S]*?<\/svg>(\d+ [^<]+)<\/span>/g)].map((m) => [m[1], m[2]]),
-    [['amber', '5 waiting'], ['red', '1 reopened'], ['green', '1 re-seen, quiet']]);
+    [['amber', '5 waiting'], ['red', '1 reopened'], ['gray', '1 revisited']]);
   const items = [...s.matchAll(/<li class="recheck" data-ss-id="recheck-([\w-]+)">([\s\S]*?)<\/li>/g)];
   // the order: what was reopened, then the live fixes still waiting, newest note first; the re-seen ones folded at the end
   const byNew = (a, b) => b.noteTs - a.noteTs;
@@ -339,8 +348,8 @@ test('waiting for your look: chips with the counts; each fix with his note\'s ti
     ...sample.recheck.filter((r) => r.status === 're-seen').sort(byNew)];
   assert.deepEqual(items.map((m) => m[1]), want.map((r) => r.noteId));
   assert.deepEqual(items.map((m) => m[2].match(/<span class="chip st-\w+"><svg[\s\S]*?<\/svg>([^<]+)<\/span>/)[1]),
-    ['reopened', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 're-seen, quiet']);
-  assert.match(s, /<details class="more"><summary>1 fix re-seen, quiet<\/summary><ol class="notes"><li class="recheck" data-ss-id="recheck-/);
+    ['reopened', 'waiting', 'waiting', 'waiting', 'waiting', 'waiting', 'revisited']);
+  assert.match(s, /<details class="more"><summary>1 view revisited<\/summary><ol class="notes"><li class="recheck" data-ss-id="recheck-/);
   const itemOf = (r) => items.find((m) => m[1] === r.noteId)[2];
   for (const r of sample.recheck) {
     const li = itemOf(r);

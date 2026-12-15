@@ -161,7 +161,7 @@ test('same device, different browsers, builds, prints, charts or surfaces do not
 
 test('figure loss and clipping require the corresponding detector, unrelated pops cannot hide them', () => {
   const base = visualBaselines(Array.from({length: 25}, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
-  const hit = (text, event) => join(text, [ep(1, event)], { visualBaselines: base });
+  const hit = (text, event) => join(text, [ep(1, { print: 'scrolls', ...event })], { visualBaselines: base });
   const pop = kind => ({ popEvents: [{ kind }], pops: 1 });
   const anomaly = kind => ({ anomalies: [{ kind }] });
   for (const [text, yes, no] of [
@@ -449,6 +449,26 @@ test('cut edges, feature names and moving surfaces require their own evidence', 
   assert.equal(joinAt('There is moiré on a flat pattern.', [risk]).caught, 'no');
 });
 
+test('a repeated digit lost in speech permits only an unambiguous, provisional Surface turn', () => {
+  for (const sig of ['333', '444']) {
+    const words = 'When quickly spinning the ' + sig + ' sheep I see artifacts or moire at the top of the bowl.';
+    const turn = ep(15930, { sig: sig + sig[0], mode: 'surface', primaryAction: 'surface-turn' });
+    const n = join(words, [turn]);
+    assert.equal(n.possibleTurn, true);
+    assert.equal(n.episodeId, turn.id);
+    assert.equal(n.namedViewParts.sig, sig);
+    assert.notEqual(n.caught, 'yes');
+    assert.match(n.why, /Possible match only/);
+    assert.match(queue([n])[0].prompt, /Possible Surface turn/);
+    const exact = { ...turn, id: 12, sig };
+    assert.equal(join(words, [turn, exact]).episodeId, 12);
+    assert.equal(join(words, [turn, { ...exact, sig: '523' }]).episodeId, undefined);
+    for (const patch of [{ attended: false }, { frames: 0 }, { act: 'drag', acts: [] }, { surfaceView: 'roman' }]) {
+      assert.equal(join(words, [{ ...turn, ...patch }]).episodeId, undefined);
+    }
+  }
+});
+
 test('a garbled repeated star requires the actual cut, never an unrelated signature or a choice between cuts', () => {
   const words = 'I just did a cut of the O star-style on my computer. The yellow band marking the cut is jagged.';
   const cut = ep(52, { primaryAction: 'cut', mode: 'surface', sig: 'o**' });
@@ -567,10 +587,10 @@ test('both walk audits report missing or gained copies to the figure and pop fam
       assert.ok(n.why.includes(kind));
     }
     const other = print === 'clocks' ? 'scrolls' : 'clocks';
-    assert.equal(join('The ' + other + ' keep disappearing.', [e], { visualBaselines: visualBaselines0 }).caught, 'no');
+    assert.equal(join('The ' + other + ' keep disappearing.', [e], { visualBaselines: visualBaselines0 }).caught, 'no-telemetry');
     const switched = { ...e, print: other };
     assert.equal(join('The ' + other + ' keep disappearing.', [switched], { visualBaselines: visualBaselines0 }).caught, 'no');
-    assert.equal(join('In the half plane the ' + print + ' keep disappearing.', [e], { visualBaselines: visualBaselines0 }).caught, 'no');
+    assert.equal(join('In the half plane the ' + print + ' keep disappearing.', [e], { visualBaselines: visualBaselines0 }).caught, 'no-telemetry');
     for (const complaint of ['The image is clipped.', 'Names of features jump when scrolling.']) {
       assert.equal(join(complaint, [e], { visualBaselines: visualBaselines0 }).caught, 'no');
     }
@@ -696,7 +716,8 @@ test('window blank probes are weak evidence only for the matching blank complain
   assert.match(report([seen]).why, /1 blank reading in 7 probes/);
   assert.equal(visualBaselines([seen], cfg).m5.families.blank.p75, 0);
   assert.equal(report([seen], 'The picture pops.').caught, 'no');
-  assert.equal(report([seen], 'The scrolls keep appearing and disappearing.').caught, 'no');
+  assert.equal(report([seen], 'The scrolls keep appearing and disappearing.').caught, 'no-telemetry');
+  assert.equal(report([{ ...seen, print: 'scrolls' }], 'The scrolls keep appearing and disappearing.').caught, 'no');
   assert.equal(report([seen], 'During Play there is a black screen.').caught, 'no');
   assert.equal(report([seen], 'There is a black screen in the half plane.').caught, 'no-telemetry');
   assert.equal(report([seen], 'The black screen is not registered by the meter.').caught, 'no');

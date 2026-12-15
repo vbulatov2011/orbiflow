@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { comparePredictions } from '../../verdicts.mjs';
-import { dayVerdicts, judgements, updateVerdicts } from '../lib/verdicts.mjs';
+import { joinNotes } from '../lib/notes.mjs';
+import { dayVerdicts, judgements, observations, updateVerdicts } from '../lib/verdicts.mjs';
 import { loadConfig } from '../lib/day.mjs';
 
 const config = loadConfig(undefined, null);
@@ -80,6 +81,58 @@ test('only the matched measurement compares, even if other alerts fired', () => 
   assert.equal(dayVerdicts(date, [n], [earlier, legacy], config)[0].readings.ghosts, 3);
 });
 
+test('a nearby replay cannot substitute its own print, signature or chart for a named one', () => {
+  const ts = Date.parse('2026-12-13T19:22:33Z');
+  const raw = (text, dt = 0) => ({ id: dt ? 'n-1213-112249' : n.id, ts: ts + dt, text: 'Feedback for Orbiflow. ' + text });
+  const recording = { ...e, ts, app: 'orbiflow', host: 'github-pages', act: 'drag', dur: 1000, focused: true };
+  const report = text => observations(date, [raw(text)], [recording], config)[0];
+  for (const text of ['I see ghosting on Jets.', 'I see ghosting on 444.', 'I see ghosting in the half plane.',
+    'I see no ghosts on Jets.', 'I see pops on Jets.', 'The Jets look blurry.', 'I see skips on Jets.']) {
+    const r = report(text);
+    assert.deepEqual([r.outcome, r.episodeId, r.build, r.readings], ['unknown', null, null, null], text);
+  }
+  const explicit = report('I see ghosting on Jets. The meter missed it.');
+  assert.deepEqual([explicit.print, explicit.basis, explicit.outcome, explicit.episodeId, explicit.build],
+    ['jets', 'explicit', 'miss', null, null]);
+  assert.equal(report('I see ghosting.').episodeId, e.id);
+  assert.equal(report('I see ghosting on Clocks.').outcome, 'hit');
+
+  const corrected = observations(date,
+    [raw('I see ghosting on the Riemann sphere.'), raw('Scratch that. That was projective disk.', 16000)],
+    [{ ...recording, chart: 'riemann' }, { ...recording, id: 3, chart: 'proj', ts: ts - 5000 }], config)[0];
+  assert.deepEqual([corrected.outcome, corrected.episodeId], ['hit', 3]);
+  const reordered = observations(date, [raw('On my MacBook I see ghosting in star 2-4-3 Jets stereographic.')],
+    [{ ...recording, sig: '*432', print: 'jets', chart: 'stereo' }], config)[0];
+  assert.deepEqual([reordered.outcome, reordered.episodeId], ['hit', e.id]);
+});
+
+test('only a recognized model of the selected attended iPad follows the note', () => {
+  const raw = { id: n.id, ts: n.ts, text: 'Feedback for Orbiflow. On my iPad I see ghosting on Clocks.' };
+  const ipad = { ...e, devKey: 'ipad', devModel: 'M4' };
+  const joined = patch => joinNotes([raw], [{ ...ipad, ...patch }], config, { block: false })[0];
+  for (const devModel of ['M1', 'M4']) assert.equal(joined({ devModel }).devModel, devModel);
+  for (const patch of [{ devModel: 'split' }, { devModel: 'other' }, { attended: false }, { print: 'jets' }]) {
+    assert.equal(joined(patch).devModel, undefined);
+  }
+  const [r] = dayVerdicts(date, [joined({ devModel: 'M1' })], [ipad], config);
+  assert.equal(r.episodeId, null);
+});
+
+test('an explicit verdict survives a rejected replay, including a frozen link with no readings', () => {
+  const named = { ...n, text: 'I see ghosting while scrolling. The meter missed it.' };
+  for (const change of [{ act: 'play' }, { act: 'wheel', ts: n.ts - 30001 }, { act: 'wheel', attended: false }]) {
+    const [r] = dayVerdicts(date, [named], [{ ...e, ...change }], config);
+    assert.deepEqual([r.basis, r.outcome, r.episodeId, r.build, r.readings], ['explicit', 'miss', null, null, null]);
+  }
+  const [partial] = dayVerdicts(date, [named], [{ ...e, act: 'wheel', ghostLostDetail: true }], config);
+  assert.deepEqual([partial.episodeId, partial.readings.ghosts], [e.id, null]);
+  const old = { ...partial, readings: null };
+  const saved = { from: date, to: date, rows: [old], missingDays: [], missingTelemetryDays: [] };
+  const result = updateVerdicts({ date: '2026-12-14', baseline: saved, notes: [], episodes: [], config });
+  assert.deepEqual(result.rows, [{ ...old, episodeId: null, build: null }]);
+  assert.equal(old.episodeId, e.id);
+});
+
 test('daily history replaces the current day and separates missing notes from missing readings', () => {
   const row = { ...baseline.rows[0], date };
   const stats = { from: date, to: date, rows: [row], missingDays: [], missingTelemetryDays: [date] };
@@ -102,6 +155,8 @@ test('proposed predictions cannot trade missed faults for false alarms or lose c
   assert.equal(evaluate(same.slice(1)), false);
   const missingBuild = comparePredictions({ rows: [rows[0], { ...rows[1], build: null }] }, same, 'ghosts');
   assert.deepEqual([missingBuild.accept, missingBuild.unlinked, missingBuild.clean], [false, 1, 0]);
+  const stale = comparePredictions({ rows: [rows[0], { ...rows[1], readings: null }] }, same, 'ghosts');
+  assert.deepEqual([stale.accept, stale.unlinked, stale.clean], [false, 1, 0]);
   for (const r of same) {
     for (const delta of [{ predicted: !r.predicted }, { episodeId: 0 }, { build: null }])
       assert.equal(evaluate(same.map(p => p === r ? { ...p, ...delta } : p)), false);

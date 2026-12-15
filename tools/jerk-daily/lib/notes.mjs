@@ -400,6 +400,7 @@ const RULES = [
   R('jerk', 'not-smooth', 2, /\b(?:not|isn't|wasn't|aren't|never|doesn't|don't|didn't|does not|do not) (?:(?:look|feel|seem|looking|feeling)s? )?(?:very |really |quite |that |at all )?smooth\b/gi, { noNeg: true }),
   R('jerk', 'perf', 1, /\bperformance\b|\binefficien\w*|\bfast enough\b|\brendering speed\b/gi),
   // visual: what each frame looks like
+  R('visual', 'generator-visibility', 3, /\bgenerator(?:s| (?:marks?|lines?|dots?)) (?:sometimes |keep |briefly |suddenly )?(?:turn(?:s|ed)? off|disappear(?:s|ed|ing)?|vanish(?:es|ed|ing)?|(?:are|go|went) missing)\b/gi),
   R('visual', 'blurry', 3, /(?<!motion[- ])\bblur(?:ry|riness|red|ring|s)?\b|\bsmear\w*/gi),
   R('visual', 'blurry', 3, /\bnot (?:very |really |quite |that |actually |completely )?(?:sharp|crisp)\b|\bshould be (?:completely |super |really )?sharp\b/gi, { noNeg: true }),
   R('visual', 'pixelated', 3, /\bpixelat\w*|\bpixel boundaries\b|\bspeckl\w*/gi),
@@ -595,6 +596,8 @@ function scoreText(raw) {
       if (m[0] === '') { rule.re.lastIndex++; continue; }
       const neg = !rule.noNeg && (rule.cat === 'jerk' || rule.cat === 'visual') && negated(text, m.index);
       if (neg) continue;
+      if (tag === 'generator-visibility' &&
+          /\b(?:can|could|should|please (?:make|have)|i want|i would like|i made|make|let) (?:the )?$/i.test(text.slice(0, m.index))) continue;
       // "Click to jump directly to that pace" describes the intended action.
       // Skip only that verb. The next clause can still report a real jump.
       if (tag === 'jumps' && /^jump$/i.test(m[0]) &&
@@ -831,6 +834,15 @@ const DEVICE_GENERIC = [
   [['pixel10', 'pixel9'], /\bphones?\b|\bandroid\b|\bpixel\b/i], // the Pixel 10 is his main phone
   [['m5', 'mini'], /\bcomputer\b|\bmac\b|\bmacos\b/i],
 ];
+// Only attach a model to a named iPad. A Mac mini or another device in
+// the sentence can also be an M4.
+function namedTablet(text) {
+  const mentions = new Set();
+  for (const m of text.matchAll(/\b(?:m[ -]?([14])\s+i-?pad|i-?pad(?:\s+pro)?\s+\(?m[ -]?([14])(?!\s+mini))\b/gi)) {
+    mentions.add('M' + (m[1] || m[2]));
+  }
+  return mentions.size === 1 ? [...mentions][0] : null;
+}
 export function deviceHintsOf(text) {
   const named = [];
   for (const [key, re] of DEVICE_RULES) {
@@ -956,7 +968,8 @@ export function classify(text) {
   const clip = tags.has('clipped') && clipHint(t, viewParts);
   const handles = tags.has('faceting') && /\b(one|two|three|four|five|six|seven|eight|nine|\d+)[- ]handle(?:s|d)?\b/i.exec(t);
   const handleCount = handles && Number(({ one: '1', ...NUMWORD })[handles[1].toLowerCase()] ?? handles[1]);
-  let actHint = panSource ? 'scroll' : firstOf(ACT_RULES, t) ?? (symptoms.includes('cut-band') ? 'cut' : null);
+  const actionText = tags.has('generator-visibility') ? t.replace(/\bturn(?:s|ed)? off\b/gi, '') : t;
+  let actHint = panSource ? 'scroll' : firstOf(ACT_RULES, actionText) ?? (symptoms.includes('cut-band') ? 'cut' : null);
   // Moving the picture with a mouse does not tell us which gesture it was.
   // Require a recording of actual movement on the named view. An episode
   // carrying a drag flag alone cannot establish physical pointer type.
@@ -1707,6 +1720,14 @@ function judge(c, ctx) {
   const sym = new Set(c.symptoms);
   const ctx2 = { ...ctx, bar: barAtNote(pool, ctx.t), parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint };
 
+  if (sym.has('generator-visibility')) {
+    const e = ctx.best;
+    const evidence = active(e) && (!c.actHint || matchesAction(e, c)) && generatorReading(e);
+    // A paint command is not proof a mark reached the display. Zero
+    // commands is legitimate when every generator faces away.
+    return { caught: 'no', why: (evidence || 'No generator draw samples for this gesture.') +
+      ' Check which marks faced the camera and compare with the visible image. Empty draws and ghost alerts cannot establish disappearance.' };
+  }
   if (sym.has('tc-discrepancy')) {
     const e = ctx.best;
     const ink = jetReadingVisible(e) && e.jetMotion?.tcInk;
@@ -1827,7 +1848,7 @@ function byRank(t, c) {
 
 // A turn is stronger evidence of rotation than a drag. The word
 // "return" in a tab lifecycle event is unrelated to rotation.
-function recordedTurn(e, primary = false) {
+export function recordedTurn(e, primary = false) {
   return [e.act, ...(primary ? [] : e.acts || [])].some(a => /\bturn\b/.test(a));
 }
 
@@ -1889,8 +1910,36 @@ function sphericalTriple(sig) {
   return group?.kind === 'S' ? group.family + '/' + (group.n ?? '') : null;
 }
 
+function namedSphere({ sig, chart }, deviceSure) {
+  return deviceSure && ['globe', 'stereo', 'peirce', 'projdisc', 'lambert'].includes(chart)
+    ? sphericalTriple(sig) : null;
+}
+
+// Dictation can drop one of several repeated digits, as in the 13:12
+// Surface turn on 14 Dec. Keep a unique nearby turn as a lead only.
+// Its signature must still fail the exact comparison in dayVerdicts.
+function possibleSurfaceTurns(pool, c) {
+  const sig = sigKey(c.viewParts.sig);
+  if (c.actHint !== 'rotate' || !/^([2-9])\1{2,}$/.test(sig)) return [];
+  const turns = pool.filter(e => active(e) && recordedTurn(e) && surfaceOf(e) === 'figure');
+  const first = turns[0];
+  if (!first || sigKey(first.sig) !== sig + sig[0]) return [];
+  if (turns.some(e => e.sig !== first.sig || e.chart !== first.chart || e.print !== first.print ||
+      e.devModel !== first.devModel || telemetry.browserOf(e) !== telemetry.browserOf(first))) return [];
+  return matchesNamedView(first, { ...c.viewParts, sig: first.sig }, c.deviceSure) ? turns : [];
+}
+
+// A nearby replay can help diagnose a complaint even if its view differs.
+// A meter comparison must satisfy every named part, including a correction.
+export function matchesNamedView(e, parts, deviceSure) {
+  if (viewMatch(e, parts) === Object.values(parts).filter(Boolean).length) return true;
+  const family = namedSphere(parts, deviceSure);
+  return !!family && active(e) && e.chart === parts.chart && (!parts.print || e.print === parts.print)
+    && sphericalTriple(e.sig) === family;
+}
+
 function namedViewEpisodes(episodes, c) {
-  const { sig, print, chart } = c.viewParts;
+  const { sig, print } = c.viewParts;
   const pointer = ['pointer', 'drag', 'wheel'].includes(c.actHint);
   if (c.settled.length) {
     const required = Object.values(c.viewParts).filter(Boolean).length;
@@ -1909,18 +1958,18 @@ function namedViewEpisodes(episodes, c) {
       && (e.playing || anomKinds(e).includes('disc-rim-gap') ||
         [e.act, ...(e.acts || [])].some(a => /^(?:turn|drag|wheel|coast|fling|pinch|zoom|zoom-pinch|play)$/.test(a))));
   }
-  if (!c.deviceSure || !['globe', 'stereo', 'peirce', 'projdisc', 'lambert'].includes(chart)) return episodes;
-  const family = sphericalTriple(sig);
-  if (!family) return episodes;
-  return episodes.filter(e => e.chart === chart && (!print || e.print === print)
-    && (sigKey(e.sig) === sigKey(sig) || (active(e) && sphericalTriple(e.sig) === family)));
+  if (!namedSphere(c.viewParts, c.deviceSure)) return episodes;
+  return episodes.filter(e => matchesNamedView(e, c.viewParts, c.deviceSure));
 }
 
 function viewMatch(e, parts) {
   let n = 0;
   if (parts.sig && sigKey(parts.sig) === sigKey(e.sig)) n++;
   if (parts.print && parts.print === e.print) n++;
-  if (parts.chart && (parts.chart === e.chart || (parts.chart === '3D' && surfaceOf(e)))) n++;
+  // "Projective" names proj on the plane and projdisc on a sphere.
+  // The slow × Jets report named the chart without a signature.
+  if (parts.chart && (parts.chart === e.chart || (parts.chart === '3D' && surfaceOf(e)) ||
+      (parts.chart === 'proj' && e.chart === 'projdisc' && e.sig && SIGNATURE?.classifySignature(e.sig)?.kind === 'S'))) n++;
   return n;
 }
 
@@ -2097,8 +2146,10 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       c.viewParts.chart = chart === 'proj' && sphericalTriple(c.viewParts.sig) ? 'projdisc' : chart;
       c.viewHint = joinView(c.viewParts);
     }
+    const model = problem && c.deviceHint === 'ipad' && namedTablet(n.text);
     const base = {
       id: n.id, ts: n.ts, pt: n.pt || pacific(n.ts, config), text: n.text, category: c.category, symptoms: c.symptoms,
+      ...(model && { devModel: model }),
       hints: { device: c.deviceHint, view: c.viewHint, act: c.actHint },
       ...(c.surfaceView && { surfaceView: c.surfaceView }),
     };
@@ -2205,9 +2256,17 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     }
     if (!dev) dev = pickDevice(byDev, n.ts, c);
     const devEps = byDev.get(dev);
-    const named = namedViewEpisodes(devEps, c);
+    if (problem && c.viewHint) base.namedViewParts = { ...c.viewParts, sig: teleSig(c.viewParts.sig) };
+    const candidates = namedViewEpisodes(devEps, c).filter(e => !model || e.devModel === model);
+    const exact = candidates.filter(e => !problem || !c.viewHint || matchesNamedView(e, c.viewParts, c.deviceSure));
+    const named = exact.length ? exact : possibleSurfaceTurns(candidates, c);
     if (!named.length) {
-      out.push(withBlock(unseen(`no attended episode of ${c.viewHint || 'the shape'} on ${devName(dev, devEps[0], config)} ${window}`)));
+      const device = model ? 'the ' + model + ' iPad' : devName(dev, devEps[0], config);
+      const missing = unseen(`no attended episode of ${c.viewHint || 'the shape'} on ${device} ${window}`);
+      // Keep the attended device as context even if its recording was
+      // of a different picture. It supplies no build, replay or verdict.
+      if (!missing.devKey && candidates.some(active)) missing.devKey = dev.startsWith('other:') ? 'other' : dev;
+      out.push(withBlock(missing));
       continue;
     }
     const attended = named.filter(active);
@@ -2219,6 +2278,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // Keep the whole device window for context. Which detections can answer a complaint,
     // which build it names and which episode to replay must all refer to the same picture.
     const onView = problem ? devEps.filter(e => e === best || (e.sig === best.sig && e.print === best.print &&
+      (best.devKey !== 'ipad' || e.devModel === best.devModel) &&
       e.chart === best.chart && e.build === best.build && sameSurface(e, best) &&
       telemetry.browserOf(e) === engine && e.mode === best.mode && e.pageKey === best.pageKey)) : devEps;
     // A secondary action can be a single control hit while he did something
@@ -2258,6 +2318,11 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const devKey = dev.startsWith('other:') ? 'other' : dev;
     const judged = pointer && primary && ['drag', 'wheel'].includes(best.act) ? { ...c, actHint: best.act } : c;
     const verdict0 = judge(judged, { ...ctx0, best, devEps: evidence, readings, dev, devKey, name, t: n.ts, tentative: !!tentative });
+    if (!exact.length) {
+      base.possibleTurn = true;
+      if (verdict0.caught === 'yes') verdict0.caught = 'partly';
+      verdict0.why = `Possible match only. The note says ${c.viewParts.sig} and the Surface turn shows ${best.sig}. Check the view before using the counts. ` + verdict0.why;
+    }
     if (best.surfaceMixed) {
       if (verdict0.caught === 'yes') verdict0.caught = 'partly';
       verdict0.why = 'Multiple Surface drawings in this recording. The measurements cannot identify which one. ' + verdict0.why;
@@ -2278,6 +2343,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ? { caught: 'no-telemetry', why: `${lateWhy}; so far: ${verdict0.why}`, afterReach: true } : verdict0;
     out.push(withBlock({
       ...base, devKey, view: viewOf(best) || c.viewHint,
+      ...(devKey === 'ipad' && active(best) && ['M1', 'M4'].includes(best.devModel) &&
+        matchesNamedView(best, c.viewParts, c.deviceSure) && { devModel: best.devModel }),
       ...(surfaceOf(best) && best.mode && { mode: best.mode }),
       ...(best.decomposing && { decomposing: true }),
       ...(best.surfaceMixed ? { surfaceMixed: true } : surfaceOf(best) && { surfaceView: surfaceOf(best) }),
