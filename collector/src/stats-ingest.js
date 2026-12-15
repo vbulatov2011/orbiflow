@@ -1,6 +1,7 @@
 // stats-ingest.js — primitive sanitizers, UA/device/host/app classification,
 // and episode/swipe ingest payload normalization.
 
+import { surfaceAliasCounts } from '../../tools/jerk-daily/lib/surface-alias.mjs';
 import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
@@ -1599,6 +1600,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
   const copyChecks = clampInt(diagRaw.copyChecks, 0, 1000000, 0);
   const cleanDiagnostics = {
+    ...surfaceAliasCounts(diagRaw),
     ...(Number.isSafeInteger(diagRaw.patternViewportFits) && diagRaw.patternViewportFits >= 0
       ? { patternViewportFits: Math.min(diagRaw.patternViewportFits, 1000000) } : {}),
     ...(Number.isSafeInteger(diagRaw.surfaceViewportFits) && diagRaw.surfaceViewportFits >= 0

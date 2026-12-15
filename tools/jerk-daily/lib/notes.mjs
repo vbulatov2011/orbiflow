@@ -16,6 +16,7 @@
 // The rules were built from what he really says (the corpus of his notes about the page, 26 Nov – 11 Dec 2026, read on
 // the Intel and never copied here): dictation garbles names ("Finchel Nielsen", "client disk" = Klein disc, "freeze
 // groups" = frieze groups, "star" = ∗, "infinity" = ∞), and one note often mixes a complaint, a wish and a question.
+import { describeAliasCrops } from './surface-alias.mjs';
 import { spawnSync } from 'node:child_process';
 import { addDays, dayBounds, expandHome, pacific, zonedMs } from './day.mjs';
 import * as telemetry from './telemetry.mjs';
@@ -1439,6 +1440,9 @@ const rimProbe = e => rimView(e) && (e.print === 'clocks' || e.print === 'scroll
 // Some transitions arrive as both an event and an anomaly. Count and describe each only once.
 function anomalyHits(e, fam) {
   const kinds = anomKinds(e);
+  // A second hit can be inside the alert cooldown, or the history trimmed.
+  // Keep the existing unit of one firing per episode for this family.
+  if (fam === VISUAL_FAMILIES.surfaceAlias && e.surfaceAliasRisks > 0) return ['surface-alias-risk'];
   return fam.anom.filter(k => kinds.includes(k) && !(fam.pops.includes(k) && e.popKinds?.[k] > 0)
     && (k !== 'disc-rim-gap' || rimProbe(e)));
 }
@@ -1516,6 +1520,7 @@ export function visualBaselines(slimEpisodes = [], config) {
       for (const [k, fam] of Object.entries(FAMILIES_WITH_GRADE)) {
         if (!active(r) && !settledAlert(r, k)) continue;
         if (k === 'ghost' && !drawing.some(e => (e.ghostSamples !== 0 && !e.ghostLostDetail) || anomalyHits(e, fam).length)) continue;
+        if (k === 'surfaceAlias' && !drawing.some(e => e.surfaceAliasChecks > 0 || anomalyHits(e, fam).length)) continue;
         const eligible = k === 'clip' || geometry[k] ? drawing.filter(e => settledAlert(e, k)) : drawing;
         const extra = still.filter(e => settledAlert(e, k));
         counts[k].push(round1(sumOf(eligible, e => firings(e, fam)) + sumOf(extra, e => firings(e, fam))));
@@ -1668,8 +1673,13 @@ function visualCheck(key, pool, ctx) {
       .sort((a, b) => b.facetPeakPx - a.facetPeakPx)[0];
     if (peak) text += `. Handle outline short by ${peak.facetPeakPx} CSS px in episode ${peak.id}.`;
   }
-  if (key === 'surfaceAlias' && n > 0) {
-    return { caught: 'partly', text: text + '. Repeated teeth on a moving outline indicate aliasing risk. The image needs review.' };
+  if (key === 'surfaceAlias') {
+    const e = ctx.best;
+    if (e && visibleReading(e) && recordedTurn(e) && surfaceOf(e) === 'figure' && e.surfaceAliasQueued != null) {
+      text += `. Upper outline in episode ${e.id} · ${describeAliasCrops(e)}.`;
+      text += e.surfaceAliasChecks ? ' Each read samples one projected path.' : ' No completed sample for this turn.';
+    } else if (!n) text += '. No confirmed upper-outline reading for this turn.';
+    if (n > 0) return { caught: 'partly', text: text + ' Repeated teeth on a moving outline indicate aliasing risk. The image needs review.' };
   }
   if (key === 'ghost' && caught === 'no') {
     const covered = pool.filter(e => e.ghostSamples !== 0 && !e.ghostLostDetail);

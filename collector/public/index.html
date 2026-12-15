@@ -4598,6 +4598,9 @@
 
       const uiTabTheme = [
         ep.surfaceView ? `drawing=${ep.surfaceView}` : '',
+        diag.surfaceAliasQueued == null ? '' : !diag.surfaceAliasQueued ? 'upper outline · no crops queued'
+          : `upper outline · ${diag.surfaceAliasChecks}/${diag.surfaceAliasQueued} crops read` +
+            (diag.surfaceAliasChecks ? ` · ${diag.surfaceAliasRisks} with aliasing risk` : ''),
         diag.copyChecks != null ? `copy comparisons=${diag.copyChecks} (${diag.unalignedChecks} unaligned)` : '',
         diag.layoutChecks != null ? `layout pairs=${diag.layoutChecks}, figure checks=${diag.figureChecks}` : '',
         diag.patternViewportFits != null || diag.surfaceViewportFits != null

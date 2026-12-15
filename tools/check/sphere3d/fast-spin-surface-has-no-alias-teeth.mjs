@@ -8,6 +8,16 @@ import { section, errors, ok, openBare, rest } from '../harness.mjs';
 section('his note of Mon 14 Dec 2026, 13:12 (n-1214-131207): spinning a 3D surface fast shows a smooth arc with no sawtooth teeth or stepped flank bands', async () => {
   const err0 = errors.length;
   const ready3 = (P) => P.waitForFunction(() => !!(window.orbiflow?.stage?.pose && window.orbiflow?.stage?.blurInfo), null, { timeout: 15000 });
+  // probeAlias returns immediately. Only the callback means that the GPU
+  // supplied the crop. Its own deadline is 240 ms, before this safety timer.
+  const installReader = P => P.evaluate(() => {
+    window.__readAlias = (tick, dark) => new Promise(resolve => {
+      const timeout = setTimeout(() => resolve({ completed: false }), 500);
+      const finish = result => { clearTimeout(timeout); resolve(result); };
+      const queued = window.orbiflow.stage.probeAlias(tick, risk => finish({ completed: true, risk }), dark);
+      if (!queued) finish({ completed: false });
+    });
+  });
   const HASH_3333 = 'k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=0_2.7682030894_0.6110204499_-2.37970828&eye=2.532_0.748_1_-2.614&tab=surface';
 
   // 1. Exact reported 3333 view across speeds (0.25..1.00 rad), axes (az, el, diag), dark & light themes,
@@ -19,6 +29,7 @@ section('his note of Mon 14 Dec 2026, 13:12 (n-1214-131207): spinning a 3D surfa
     const { ctx, page: P } = await openBare(contextOf(pickDevices('laptop')[0], { colorScheme: scheme }), HASH_3333);
     await ready3(P);
     await rest(P);
+    await installReader(P);
     const res = await P.evaluate(async ([isDark, wantTruth]) => {
       const S = window.orbiflow.stage;
       const v0 = { ...S.view };
@@ -33,13 +44,8 @@ section('his note of Mon 14 Dec 2026, 13:12 (n-1214-131207): spinning a 3D surfa
         ]) {
           S.expose(v1, v0);
           tick += 500;
-          const got = await new Promise((resolve) => {
-            let risk = null;
-            const started = S.probeAlias(tick, (r) => { risk = r; }, isDark);
-            if (!started) { resolve({ started: false, risk: null }); return; }
-            setTimeout(() => resolve({ started: true, risk }), 140);
-          });
-          if (got.started) probed++;
+          const got = await window.__readAlias(tick, isDark);
+          if (got.completed) probed++;
           if (got.risk) hits.push({ dAz, axis, ...got.risk });
         }
       }
@@ -99,6 +105,7 @@ section('his note of Mon 14 Dec 2026, 13:12 (n-1214-131207): spinning a 3D surfa
       await P.waitForTimeout(250);
       await ready3(P);
       await rest(P);
+      await installReader(P);
       const r = await P.evaluate(async () => {
         const S = window.orbiflow.stage;
         const v0 = { ...S.view };
@@ -111,13 +118,8 @@ section('his note of Mon 14 Dec 2026, 13:12 (n-1214-131207): spinning a 3D surfa
           if (bi.moments > maxMoments) maxMoments = bi.moments;
           if (bi.taps > maxTaps) maxTaps = bi.taps;
           tick += 500;
-          const got = await new Promise((resolve) => {
-            let risk = null;
-            const started = S.probeAlias(tick, (x) => { risk = x; }, true);
-            if (!started) { resolve({ started: false, risk: null }); return; }
-            setTimeout(() => resolve({ started: true, risk }), 140);
-          });
-          if (got.started) probed++;
+          const got = await window.__readAlias(tick, true);
+          if (got.completed) probed++;
           if (got.risk) hits.push({ d, ...got.risk });
         }
         window.__aliasTick = tick;
@@ -136,51 +138,62 @@ section('his note of Mon 14 Dec 2026, 13:12 (n-1214-131207): spinning a 3D surfa
 
   // 3. Canonical device sweep (ipad-chrome and pixel-10) + real pointer fast fling anomaly check on 3333
   const devResults = [];
-  for (const devId of ['ipad-chrome', 'pixel-10']) {
+  // Keep the horizontal control. On narrow screens its projected tooth
+  // spacing can stay below 6 CSS px. Require a completed reading on the
+  // steep diagonal as well as on the direct exposure for each size.
+  for (const devId of ['ipad-chrome', 'pixel-10']) for (const diagonal of [false, true]) {
     const { ctx, page: P } = await openBare(contextOf(pickDevices(devId)[0]), HASH_3333);
     await ready3(P);
     await rest(P);
-    const r = await P.evaluate(async () => {
+    await installReader(P);
+    const r = await P.evaluate(async diagonal => {
       const S = window.orbiflow.stage;
       const v0 = { ...S.view };
       S.expose({ ...v0, az: v0.az + 0.65 }, v0);
       const bi = S.blurInfo();
-      const got = await new Promise((resolve) => {
-        let risk = null;
-        const started = S.probeAlias(performance.now() + 1000, (x) => { risk = x; }, true);
-        if (!started) { resolve({ started: false, risk: null }); return; }
-        setTimeout(() => resolve({ started: true, risk }), 150);
-      });
+      const got = await window.__readAlias(performance.now(), true);
       S.expose(v0);
+      // Let the direct exposure's 350 ms cooldown expire before the
+      // gesture. Use the real clock for both in this browser context.
+      await new Promise(resolve => setTimeout(resolve, 370));
       // Real pointer fast drag + fling on #c3
       const c3 = document.getElementById('c3'), box = c3.getBoundingClientRect();
       const cx = box.left + box.width / 2, cy = box.top + box.height / 2;
-      window.orbiflow.fidelity?.reset?.();
-      const ev = (type, x, ts) => {
-        const e = new PointerEvent(type, { pointerId: 91, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: x, clientY: cy });
+      window.orbiflow.fidelity.reset();
+      const before = window.orbiflow.fidelity.get();
+      const steps = diagonal ? 5 : 10;
+      const ev = (type, step, ts) => {
+        const pos = step - Math.floor(steps / 2);
+        const e = new PointerEvent(type, { pointerId: 91, pointerType: 'mouse', isPrimary: true, bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+          clientX: cx + pos * (diagonal ? 14 : 36), clientY: cy + pos * (diagonal ? 72 : 0) });
         Object.defineProperty(e, 'timeStamp', { value: ts });
         c3.dispatchEvent(e);
       };
       const t0 = performance.now();
-      ev('pointerdown', cx - 180, t0);
+      ev('pointerdown', 0, t0);
       let sawSmear = false;
-      for (let i = 1; i <= 10; i++) {
-        ev('pointermove', cx - 180 + i * 36, t0 + i * 16);
+      for (let i = 1; i <= steps; i++) {
+        ev('pointermove', i, t0 + i * 16);
         await new Promise((res) => requestAnimationFrame(res));
         if (S.blurInfo().blurActive && S.blurInfo().moments >= 4) sawSmear = true;
       }
-      ev('pointerup', cx + 180, t0 + 165);
+      ev('pointerup', steps, t0 + steps * 16 + 5);
       await new Promise((res) => setTimeout(res, 250));
-      const anoms = (window.orbiflow.fidelity?.get?.()?.anomalies || []).filter((a) => a.kind === 'surface-alias-risk');
-      return { moments: bi.moments, taps: bi.taps, ...got, sawSmear, flingAliasAnoms: anoms.length };
-    });
-    devResults.push({ devId, ...r });
+      const after = window.orbiflow.fidelity.get();
+      const flingReads = after.surfaceAliasChecks - before.surfaceAliasChecks;
+      const flingQueued = after.surfaceAliasQueued - before.surfaceAliasQueued;
+      const flingRisks = after.surfaceAliasRisks - before.surfaceAliasRisks;
+      const anoms = (after.anomalies || []).filter((a) => a.kind === 'surface-alias-risk');
+      return { moments: bi.moments, taps: bi.taps, ...got, sawSmear, flingReads, flingQueued, flingRisks, flingAliasAnoms: anoms.length };
+    }, diagonal);
+    devResults.push({ devId: devId + (diagonal ? '/diagonal' : '/horizontal'), diagonal, ...r });
     await ctx.close();
   }
   ok(
-    devResults.every((r) => r.moments >= 6 && r.risk === null && r.sawSmear && r.flingAliasAnoms === 0),
-    'at iPad and Pixel 10 sizes, both fast exposures and real pointer flings smear cleanly with zero surface-alias-risk anomalies',
-    `(${devResults.map((r) => `${r.devId}: K=${r.moments} taps=${r.taps} probed=${r.started} risk=${r.risk ? 'HIT' : 'null'} flingSmear=${r.sawSmear} anoms=${r.flingAliasAnoms}`).join('; ')})`,
+    devResults.every((r) => r.moments >= 6 && r.completed && r.risk === null && (!r.diagonal || r.flingReads > 0) &&
+      r.flingRisks === 0 && r.sawSmear && r.flingAliasAnoms === 0),
+    'at iPad and Pixel 10 sizes, direct and diagonal reads complete and neither fling produces a risk alert',
+    `(${devResults.map((r) => `${r.devId}: K=${r.moments} taps=${r.taps} completed=${r.completed} flingReads=${r.flingReads}/${r.flingQueued} risk=${r.risk ? 'HIT' : 'null'} flingSmear=${r.sawSmear} anoms=${r.flingAliasAnoms}`).join('; ')})`,
   );
 
   ok(errors.length === err0, 'no page error through the fast-spin surface sweep', errors.slice(err0).join('; '));

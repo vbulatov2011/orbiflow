@@ -1632,6 +1632,11 @@ export function createSkipLogger(deps = {}) {
     // ui is the live UI at flush. The measurements belong to the view
     // being left, which can differ from that UI on a tab or guest change.
     if (view.surfaceView) diagnostics.surfaceView = view.surfaceView;
+    if (view.surfaceView === 'figure' || view.mode === 'surface' || fid?.surfaceAliasQueued > 0) {
+      for (const key of ['surfaceAliasQueued', 'surfaceAliasChecks', 'surfaceAliasRisks']) {
+        if (Number.isSafeInteger(fid?.[key])) diagnostics[key] = fid[key];
+      }
+    }
     for (const key of ['patternViewportFits', 'surfaceViewportFits']) {
       if (Number.isSafeInteger(fid?.[key])) diagnostics[key] = fid[key];
     }

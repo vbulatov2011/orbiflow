@@ -196,6 +196,7 @@ function makeMockStore() {
       ],
       diagnostics: {
         patternViewportFits: 3, surfaceViewportFits: 0,
+        surfaceAliasQueued: 4, surfaceAliasChecks: 2, surfaceAliasRisks: 1,
         copyChecks: 0, unalignedChecks: 0, layoutChecks: 9, figureChecks: 173,
         panDrift: { v: 1, samples: 12, wheelSamples: 8, skipped: 3, flagged: 1,
           maxErrorPx: 5, maxDxPx: -3, maxDyPx: 4 },
@@ -1449,6 +1450,7 @@ async function run() {
       assert.ok(events.some(row => fields.every(field => row.includes(field))), `Missing ${kind} evidence ${fields.join(' ')}`);
     }
     assert.match(inspector, /confirmed viewport fits · Pattern 3 · Surface 0/);
+    assert.match(inspector, /upper outline · 2\/4 crops read · 1 with aliasing risk/);
     const clips = rows.filter(r => r.includes('viewport-clip'));
     assert.ok(clips.some(r => r.includes('top gap 24 CSS px') && r.includes('source=canvas') && !r.includes('bottom overflow')));
     assert.ok(clips.some(r => r.includes('top gap 52 CSS px') && r.includes('bottom overflow 52 CSS px') && r.includes('pane=pattern')));
@@ -1464,6 +1466,9 @@ async function run() {
       const pointer = page.locator('#inspector-body .trace-item', { hasText: 'pointer-motion' });
       const clock = page.locator('#inspector-body .trace-item', { hasText: 'pacer deferred work' });
       const offset = page.locator('#inspector-body .trace-item', { hasText: 'bottom overflow 52 CSS px' });
+      const outline = page.locator('#inspector-body .metric-mini', { hasText: 'upper outline · 2/4 crops read' });
+      assert.ok(await outline.evaluate(el => el.scrollWidth <= el.clientWidth), `Surface readings fit ${profile.id}`);
+      await outline.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-alias-${profile.id}.png`) });
       assert.ok(await offset.evaluate(el => el.scrollWidth <= el.clientWidth), `Viewport evidence fits ${profile.id}`);
       await offset.screenshot({ path: path.join(SCREENSHOT_DIR, `dashboard-offset-${profile.id}.png`) });
       assert.ok(await clock.evaluate(el => el.scrollWidth <= el.clientWidth), `Clock evidence fits ${profile.id}`);

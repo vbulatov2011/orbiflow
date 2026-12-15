@@ -413,9 +413,11 @@ test('zero-skip replay reports visual observations separately from unmeasured or
     now: () => t, requestAnimationFrame: cb => cb(t += 16),
     setTimeout: (cb, ms) => { t += ms; cb(); },
     getFidelity: () => (n++ % 2 === 0
-      ? { generation: n, readbacks: 18, droppedComparisons: 9, copyChecks: 8, unalignedChecks: 3, patternViewportFits: 4, surfaceViewportFits: 1 }
+      ? { generation: n, readbacks: 18, droppedComparisons: 9, copyChecks: 8, unalignedChecks: 3, patternViewportFits: 4, surfaceViewportFits: 1,
+        surfaceAliasQueued: 2, surfaceAliasChecks: 1, surfaceAliasRisks: 1 }
       : { generation: n === 2 ? 1 : 4, readbacks: 24, droppedComparisons: 11, blankProbes: 1,
         patternViewportFits: 6, surfaceViewportFits: 1,
+        surfaceAliasQueued: 5, surfaceAliasChecks: 3, surfaceAliasRisks: 1,
         copyChecks: 25, unalignedChecks: 5, pops: 3, events: [{ kind: 'flicker-pop' }, { kind: 'flicker-pop' }], anomalyCount: 0, anomalies: [] }),
   });
   const record = { ...ep, skips: 0, pops: 42, popEvents: [{ kind: 'scrolls-copies' }],
@@ -424,11 +426,13 @@ test('zero-skip replay reports visual observations separately from unmeasured or
   const first = await go();
   assert.deepEqual(first.original.visual, { pops: 42, popKinds: ['scrolls-copies'], blankProbes: 0 });
   assert.deepEqual(first.replay.visual, { pops: 3, popKinds: ['flicker-pop'], anomalyCount: 0, blankProbes: 1,
-    popReadbacks: 6, droppedComparisons: 2, copyChecks: 17, unalignedChecks: 2, patternViewportFits: 2, surfaceViewportFits: 0 });
+    popReadbacks: 6, droppedComparisons: 2, copyChecks: 17, unalignedChecks: 2, patternViewportFits: 2, surfaceViewportFits: 0,
+    surfaceAliasQueued: 3, surfaceAliasChecks: 2, surfaceAliasRisks: 0 });
   assert.equal((await go()).replay.visual.resetDuringRun, true);
   const text = formatReproReport(1, 1, record, first);
   assert.match(text, /Recorded visual checks .*42 pops.*scrolls-copies/);
   assert.ok(text.includes('17 copy comparisons (2 unaligned)'));
+  assert.ok(text.includes('upper outline · 2/3 crops read · 0 with aliasing risk'));
   assert.match(text, /Replay visual checks .*confirmed viewport fits · Pattern 2 · Surface 0/);
   assert.match(text, /Replay visual checks .*3 pops.*2 comparisons dropped.*flicker-pop/);
   assert.doesNotMatch(text, /ignored/);

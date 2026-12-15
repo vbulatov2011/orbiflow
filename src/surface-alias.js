@@ -89,7 +89,8 @@ export function surfaceAliasRisk(bytes, track, dark) {
 }
 
 // One crop in flight. Read only after a zero-timeout poll says the
-// pack buffer is ready. On an unsupported or busy card, skip the probe.
+// pack buffer is ready. True means queued. Call done exactly once for a
+// completed crop (null when no teeth), never for an abandoned readback.
 export function createSurfaceAliasProbe(gl) {
   let busy = false, last = -Infinity;
   const ready = t => !busy && t - last >= 350;
@@ -121,8 +122,7 @@ export function createSurfaceAliasProbe(gl) {
         if (status !== gl.ALREADY_SIGNALED && status !== gl.CONDITION_SATISFIED) return;
         const bytes = new Uint8Array(w * h * 4);
         bind(() => gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, bytes));
-        const risk = surfaceAliasRisk(bytes, track, dark);
-        if (risk) done(risk);
+        if (!gl.isContextLost()) done(surfaceAliasRisk(bytes, track, dark));
       } finally { gl.deleteSync(fence); gl.deleteBuffer(buffer); }
     };
     requestAnimationFrame(poll);

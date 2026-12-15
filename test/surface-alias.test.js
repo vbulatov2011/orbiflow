@@ -89,9 +89,19 @@ test('one fenced crop at a time, no synchronous fallback, stale and unavailable 
   live = false;
   pending.shift()();
   live = true;
+  // A signalled crop with no teeth is still a completed measurement.
+  pixels.fill(0);
+  let result;
+  assert.ok(probe.sample(1000, track, false, () => live, risk => { result = risk; }));
+  assert.equal(result, undefined);
+  pending.shift()();
+  assert.equal(result, null);
+  status = -1; // WAIT_FAILED
+  assert.ok(ask(1500));
+  pending.shift()();
   gl.fenceSync = null;
-  assert.equal(ask(1000), false);
+  assert.equal(ask(2000), false);
   assert.equal(reports, 1);
-  assert.equal(crops, 2);
-  assert.equal(reads, 1);
+  assert.equal(crops, 4);
+  assert.equal(reads, 2);
 });

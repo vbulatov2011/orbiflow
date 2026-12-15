@@ -116,8 +116,27 @@ export function createFidelityTracker({
   let copyChecks = 0, unalignedChecks = 0, reportedCopies = 0, reportedUnaligned = 0;
   let layoutChecks = 0, figureChecks = 0, reportedLayouts = 0, reportedFigures = 0;
   let patternFits = 0, surfaceFits = 0, reportedPatternFits = 0, reportedSurfaceFits = 0;
+  let aliasWindow = 0, aliasQueued = 0, aliasChecks = 0, aliasRisks = 0;
+  let reportedQueued = 0, reportedChecks = 0, reportedRisks = 0;
+
+  // Fence completion can outlive a view or its episode. Count samples
+  // before alert cooldown so a quiet alert history cannot erase a hit.
+  function observeSurfaceAlias(stage, t, dark, valid) {
+    const epoch = aliasWindow;
+    if (stage?.probeAlias?.(t, sample => {
+      if (epoch !== aliasWindow || !valid()) return;
+      aliasChecks++;
+      if (!sample) return;
+      aliasRisks++;
+      recordAnomaly('surface-alias-risk', { ...sample, source: 'surface', cooldownMs: 2000 });
+    }, dark)) aliasQueued++;
+  }
 
   function resetReportWindow() {
+    aliasWindow++;
+    reportedQueued = aliasQueued;
+    reportedChecks = aliasChecks;
+    reportedRisks = aliasRisks;
     reportedPop = popSeq;
     reportedAnomaly = anomalySeq;
     reportedDrops = glPipe.getDroppedComparisons();
@@ -1277,6 +1296,7 @@ export function createFidelityTracker({
   }
 
   function resetMetrics() {
+    aliasWindow++;
     canvasGeneration++;
     pendingHint = ''; pendingHintFrames = 0; drsSnaps.reset();
     glPipe.onSuppress(++suppressEpoch);
@@ -1311,6 +1331,9 @@ export function createFidelityTracker({
       figureChecks: figureChecks - (options?.episode ? reportedFigures : 0),
       patternViewportFits: patternFits - (options?.episode ? reportedPatternFits : 0),
       surfaceViewportFits: surfaceFits - (options?.episode ? reportedSurfaceFits : 0),
+      surfaceAliasQueued: aliasQueued - (options?.episode ? reportedQueued : 0),
+      surfaceAliasChecks: aliasChecks - (options?.episode ? reportedChecks : 0),
+      surfaceAliasRisks: aliasRisks - (options?.episode ? reportedRisks : 0),
       droppedComparisons: glPipe.getDroppedComparisons() - (options?.episode ? reportedDrops : 0),
       ghost: {
         generation: ghostGeneration, serial: ghostSerial, samples: ghostSerial,
@@ -1337,6 +1360,7 @@ export function createFidelityTracker({
       noteLocalFigurePop: detail => noteVisualFault('local-figure-pop', detail),
       noteLabelJump: detail => noteVisualFault('feature-label-jump', detail),
       noteViewportFault: detail => noteVisualFault('viewport-clip', detail),
+      observeSurfaceAlias,
       noteViewportFit(pane) {
         if (pane === 'pattern') patternFits++;
         if (pane === 'surface') surfaceFits++;

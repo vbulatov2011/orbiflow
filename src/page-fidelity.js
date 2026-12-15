@@ -967,13 +967,8 @@ export function createPageFidelity(deps) {
         if (!st3Now?.animating && (stage?.handleStats || stage?.cutBandInfo) && handleTimer === null) {
           handleTimer = setTimeout(checkHandles, 100);
         }
-        stage?.probeAlias?.(t, sample => {
-          // The GPU returns a crop asynchronously. A switch in between
-          // must not attach it to the incoming view.
-          if (!sample || stage !== getStage() || m !== getModel() || !isShown3()
-              || surfaceGuestActiveNow() || isPageHiddenNow()) return;
-          fidelity.recordAnomaly('surface-alias-risk', { ...sample, source: 'surface', cooldownMs: 2000 });
-        }, isDark());
+        fidelity.observeSurfaceAlias(stage, t, isDark(), () =>
+          stage === getStage() && m === getModel() && isShown3() && !surfaceGuestActiveNow() && !isPageHiddenNow());
         if (!shown2Now) maybeScheduleSurfaceProbe({ moving: !!st3Now?.animating, drawn: true, t });
       }
     }

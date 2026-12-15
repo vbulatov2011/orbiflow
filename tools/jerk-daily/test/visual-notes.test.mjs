@@ -489,6 +489,36 @@ test('cut edges, feature names and moving surfaces require their own evidence', 
   assert.equal(joinAt('There is moiré on a flat pattern.', [risk]).caught, 'no');
 });
 
+test('upper-outline coverage belongs to the selected turn and requires a completed GPU read', () => {
+  const words = 'When spinning the surface there are artifacts or moire at the top of the bowl.';
+  const turn = { sig: '3333', mode: 'surface', primaryAction: 'surface-turn', urlHash: 'k=3333&tab=surface' };
+  const counts = (q, c, r) => ({ surfaceAliasQueued: q, surfaceAliasChecks: c, surfaceAliasRisks: r });
+  const read = ep(31, { ...turn, diagnostics: counts(4, 3, 0) });
+  const noRead = ep(32, { ...turn, ...counts(2, 0, 0) });
+  const hit = ep(33, { ...turn, diagnostics: counts(3, 2, 1) });
+  const legacy = ep(34, turn);
+  const report = join(words, [read]);
+  assert.match(report.why, /episode 31 · 3\/4 crops read · 0 with aliasing risk/);
+  assert.equal(report.caught, 'no');
+  assert.match(join(words, [noRead]).why, /No completed sample/);
+  const skipped = join(words, [ep(37, { ...turn, ...counts(0, 0, 0) })]);
+  assert.match(skipped.why, /no crops queued/);
+  assert.doesNotMatch(skipped.why, /0 with aliasing risk/);
+  assert.match(join(words, [legacy]).why, /No confirmed upper-outline reading/);
+  assert.equal(join(words, [hit]).caught, 'partly');
+  for (const patch of [{ surfaceMixed: true }, { act: 'drag', acts: [] }, { surfaceView: 'roman' }, { hidden: true }]) {
+    assert.doesNotMatch(join(words, [{ ...read, ...patch }]).why, /3\/4 crops read/);
+  }
+  const levels = list => visualBaselines(list, cfg)[read.devKey].families.surfaceAlias;
+  assert.equal(levels([legacy, noRead]).n, 0);
+  assert.equal(levels([read]).share, 0);
+  assert.equal(levels([hit]).share, 1);
+  assert.equal(levels([ep(35, { ...turn, anomalies: [{ kind: 'surface-alias-risk' }] })]).n, 1);
+  for (const bad of [counts(3, 4, 0), counts(1, 0, 1), counts(4, '2', 0), counts(1, 1, -1)]) {
+    assert.equal(ep(36, bad).surfaceAliasQueued, undefined);
+  }
+});
+
 test('a repeated digit lost in speech permits only an unambiguous, provisional Surface turn', () => {
   for (const sig of ['333', '444']) {
     const words = 'When quickly spinning the ' + sig + ' sheep I see artifacts or moire at the top of the bowl.';

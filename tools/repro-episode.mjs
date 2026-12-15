@@ -4,6 +4,7 @@
 // Usage:
 //   node tools/repro-episode.mjs <episodeId> [--api https://fn-telemetry.mathornament.workers.dev] [--url <pageUrl>] [--live] [--headed] [--runs 1] [--max-duration <ms>] [--fixture <path>] [--save-fixture <path>] [--json]
 
+import { describeAliasCrops } from './jerk-daily/lib/surface-alias.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -306,6 +307,9 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
       if (data?.copyChecks || (data?.copyChecks === 0 && usesClockCopies(ep?.print))) {
         fields.push(`${data.copyChecks} copy comparisons (${data.unalignedChecks ?? '?'} unaligned)`);
         if (data.layoutChecks != null) fields.push(`${data.layoutChecks} layout pairs, ${data.figureChecks} figure checks`);
+      }
+      if (data?.surfaceAliasQueued != null) {
+        fields.push(`upper outline · ${describeAliasCrops(data)}`);
       }
       if (data?.patternViewportFits != null || data?.surfaceViewportFits != null) {
         fields.push(`confirmed viewport fits · Pattern ${data.patternViewportFits ?? '?'} · Surface ${data.surfaceViewportFits ?? '?'}`);

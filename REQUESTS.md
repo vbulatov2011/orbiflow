@@ -17038,3 +17038,34 @@ No rendering change. Daily tool changes require renewed approval for overnight d
 - 11. The reported clipping remains unconfirmed on the M5. No physical hardware or Safari run.
 
 **Waiting for his look** at [∞∗∞ Jets in M5 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=i*i&p=f0-f0t-k0&c=&chart=uhp&print=jets&tc=c2.0.1&v=0_1.2072920356_0.1619317627_0.3690893508&z=1.09&eye=-0.247_0.3_1_-2.81>).
+
+## Tue 15 Dec 2026 · Hub #113 · n-1214-131207 · Surface turns and completed reads
+
+> there's artifacts, strange artifact, or moire at the very top of the bowl.
+
+**Class.** During a fast turn, a queued GPU read may never complete. The original test
+counted every queued crop as checked, including timed-out and stale ones. It also advanced
+the clock past the subsequent fling. The tracker now keeps three counts for each episode.
+They record queued reads, completed crops from that view and crops with repeated teeth,
+including hits suppressed by the alert cooldown. The dashboard, replay, collector briefs and
+daily comparison distinguish these. Daily frequencies exclude windows without completed
+reads or a prior detector alert. A crop covers one path along the upper outline.
+
+**Telemetry.** See the full note at Mon 14 Dec 13:12 and the rendering work in #193.
+Episode 15930 on `9e24c1c` had 18 skips and 0 pops in 257 frames (70.04 and 0 per thousand).
+Its partial mini replay used wheel totals. Nine of nine crops completed, none showed teeth,
+and severe ghosting fired separately. No conclusion about the original M5 or about every
+kind of moiré. New same-view rates await a human return. No change to rendering or exposure.
+The daily tool change requires renewed approval for overnight hardware runs.
+
+- 0. Positive and quiet samples across axes, device scales, both themes and four to six shutter moments.
+- 1. Direct exposures and horizontal and steep diagonal gestures at iPad and Pixel 10 sizes in Chromium.
+- 3. Kept the existing exposure and checked against a 32-frame reference.
+- 4. A 5.5 CSS px path at Pixel 10 size stays below the 6 px threshold and gives no evidence.
+- 7. A hidden, reset, switched or expired crop cannot count in the incoming view.
+- 8. Same bounded asynchronous crop and 350 ms interval. No synchronous fallback.
+- 9. Inspected the completed and queued counts at laptop and Pixel 9 widths with dashboard fixtures.
+- 10. Verified both missed reads and repeated hits in cooldown, including missing historical counts.
+- 11. The spoken 333 remains a provisional match to 3333. No hardware, Safari or full gate.
+
+**Waiting for his look** at [3333 Jets on Surface in M5 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=0_2.7682030894_0.6110204499_-2.37970828&eye=2.532_0.748_1_-2.614&tab=surface>).

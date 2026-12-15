@@ -4,6 +4,7 @@
 //
 // Nothing here touches the network except through the `fetchImpl` it is given, and nothing waits except through
 // `sleepImpl`, so the tests run offline and instantly.
+import { surfaceAliasCounts } from './surface-alias.mjs';
 import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, hasLongDrawGap, isUserEpisode, newQuality, producerOf, sessionKey } from './interaction.mjs';
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, isUserEpisode, sessionKey, watched } from './interaction.mjs';
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
@@ -509,6 +510,7 @@ function detectorFields(raw) {
     const n = raw.diagnostics?.[key] ?? raw[key];
     if (Number.isSafeInteger(n) && n >= 0) out[key] = n;
   }
+  Object.assign(out, surfaceAliasCounts(raw.diagnostics?.surfaceAliasQueued != null ? raw.diagnostics : raw));
   function addMode(kind, mode) {
     if (modeKinds.has(kind) && modes.has(mode)) (motionModes[kind] ??= []).push(mode);
   }

@@ -1,5 +1,6 @@
 // stats-reports.js — summary aggregation, CSV/Markdown exports, and AI agent reports.
 
+import { describeAliasCrops } from '../../tools/jerk-daily/lib/surface-alias.mjs';
 import { cpuPressureCode } from './load-context.js';
 import { JET_MOTION_FIELDS, TC_INK_FIELDS, jetMotionSummary } from './jet-motion.js';
 import { interactionFromEpisodes } from './interaction.js';
@@ -1895,6 +1896,9 @@ function appendObservations(lines, episodes, pops) {
     const d = ep.diagnostics;
     if (d?.copyChecks != null) details.push(`${d.copyChecks} copy comparisons (${d.unalignedChecks} unaligned)`);
     if (d?.layoutChecks != null) details.push(`${d.layoutChecks} layout pairs, ${d.figureChecks} figure checks`);
+    if (d?.surfaceAliasQueued != null) {
+      details.push(`upper outline · ${describeAliasCrops(d)}`);
+    }
     if (d?.patternViewportFits != null || d?.surfaceViewportFits != null) {
       details.push(`confirmed viewport fits · Pattern ${d.patternViewportFits ?? '?'} · Surface ${d.surfaceViewportFits ?? '?'}`);
     }

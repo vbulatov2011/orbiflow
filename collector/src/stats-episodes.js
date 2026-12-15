@@ -1,5 +1,6 @@
 // stats-episodes.js — episode row decoding, repro URL/step formatting, and query filters.
 
+import { surfaceAliasCounts, describeAliasCrops } from '../../tools/jerk-daily/lib/surface-alias.mjs';
 import {
   DEFAULT_LIMIT,
   MAX_LIMIT,
@@ -242,7 +243,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"panDrift"%' OR diagnostics_json LIKE '%"transportTrim"%'
          OR diagnostics_json LIKE '%"surfaceView"%' OR diagnostics_json LIKE '%"jetMotion"%'
          OR diagnostics_json LIKE '%"producer"%' OR diagnostics_json LIKE '%"causeCounts"%'
-         OR diagnostics_json LIKE '%ViewportFits"%'
+         OR diagnostics_json LIKE '%ViewportFits"%' OR diagnostics_json LIKE '%"surfaceAliasQueued"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -275,7 +276,10 @@ export const COMPACT_EPISODE_SELECT = `
            '$.producer',
            '$.causeCounts',
            '$.patternViewportFits',
-           '$.surfaceViewportFits'
+           '$.surfaceViewportFits',
+           '$.surfaceAliasQueued',
+           '$.surfaceAliasChecks',
+           '$.surfaceAliasRisks'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -554,6 +558,7 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (d[25] != null) base.causeCounts = episodeCauses(d[25], base.skips);
         if (Number.isSafeInteger(d[26]) && d[26] >= 0) base.patternViewportFits = d[26];
         if (Number.isSafeInteger(d[27]) && d[27] >= 0) base.surfaceViewportFits = d[27];
+        Object.assign(base, surfaceAliasCounts({ surfaceAliasQueued: d[28], surfaceAliasChecks: d[29], surfaceAliasRisks: d[30] }));
       }
     }
     const breakdown = episodeBreakdown(base.skipBreakdown, base.skips, base.causes?.screen);
@@ -913,6 +918,8 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.diagnostics?.patternViewportFits != null || ep.diagnostics?.surfaceViewportFits != null
       ? [`- **Confirmed viewport fits** · Pattern ${ep.diagnostics.patternViewportFits ?? 'unknown'} · Surface ${ep.diagnostics.surfaceViewportFits ?? 'unknown'}. Each observation covers visible CSS boxes at that instant. Positive edge offsets mean overflow and negative offsets mean gaps.`] : []),
     ...(ep.surfaceView ? [`- **Surface drawing** · ${ep.surfaceView}`] : []),
+    ...(ep.diagnostics?.surfaceAliasQueued != null
+      ? [`- **Upper outline** · ${describeAliasCrops(ep.diagnostics)}. A read covers one projected path during a turn.`] : []),
     ...(ep.diagnostics?.copyChecks != null ? [`- **Copy comparisons** · ${ep.diagnostics.copyChecks} attempted, ${ep.diagnostics.unalignedChecks} unaligned`] : []),
     ...(ep.diagnostics?.layoutChecks != null ? [`- **Layout pairs** · ${ep.diagnostics.layoutChecks} compared, ${ep.diagnostics.figureChecks} figure checks`] : []),
     ...(ep.diagnostics?.surface ? [`- **Surface 3D Mesh:** ${Object.entries(ep.diagnostics.surface).map(([k, v]) => `${k}=${v}`).join(', ')}`] : []),

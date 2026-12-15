@@ -464,6 +464,44 @@ test('a sharp Surface retains its independent geometry measurement in the collec
   v.logger.close();
 });
 
+test('Surface crops require a completed read in the same visible view and reporting window', () => {
+  const { tracker, tick, logger } = visit({ mode: 'surface', surfaceView: 'figure' });
+  const risk = { aliasTeeth: 6, aliasPeriodPx: 13, aliasContrast: 8 };
+  const counts = d => [d.surfaceAliasQueued, d.surfaceAliasChecks, d.surfaceAliasRisks];
+  const sample = (valid = true) => {
+    let finish;
+    const stage = { probeAlias(t, done) { finish = done; return true; } };
+    tracker.observeSurfaceAlias(stage, tick(400), false, () => valid);
+    return finish;
+  };
+  try {
+    tracker.observeSurfaceAlias({ probeAlias: () => false }, tick(), false, () => true);
+    assert.deepEqual(counts(tracker.get()), [0, 0, 0]);
+    sample(false)(risk);
+    sample()(null);
+    sample()(risk);
+    sample()(risk); // The second hit is inside the two-second cooldown.
+    const late = sample();
+    const first = throughCollector(logger.flush('manual'));
+    assert.deepEqual(counts(first.diagnostics), [5, 3, 2]);
+    assert.deepEqual(first.anomalies.map(a => a.kind), ['surface-alias-risk']);
+    late(risk);
+    assert.deepEqual(counts(tracker.get({ episode: true })), [0, 0, 0]);
+    for (const reset of ['reset', 'resetMetrics', 'resetReportWindow']) {
+      const stale = sample();
+      tracker[reset]();
+      const before = counts(tracker.get());
+      stale(risk);
+      assert.deepEqual(counts(tracker.get()), before);
+    }
+    sample()(null);
+    logger.recordEvent('surface-turn', {});
+    const next = throughCollector(logger.flush('manual'));
+    assert.deepEqual(counts(next.diagnostics), [1, 1, 0]);
+    assert.equal(next.anomalies?.length ?? 0, 0);
+  } finally { logger.close(); }
+});
+
 test('motion, cut and label evidence survive both forms of collector read in one visit', () => {
   const v = visit();
   v.tick(2200);
