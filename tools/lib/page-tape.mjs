@@ -1408,7 +1408,8 @@ function lose(S) {
 /** A tree of src/ at a commit, in a scratch folder of its own (git archive: never a checkout of a worktree). */
 export function takeTree(repo, rev) {
   const full = execFileSync('git', ['-C', repo, 'rev-parse', '--verify', rev + '^{commit}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-page-tape-'));
+  // (by its full path: git is run in the repository, -C, and would take a relative TMPDIR's folder for one of its own)
+  const dir = path.resolve(fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-page-tape-')));
   try {
     // (the archive goes through a file in the tree's own folder, never tar's stdin: bsdtar stops reading at the
     // archive's end marker, and the zeros git archive pads its last record with, written after that, met a closed pipe:

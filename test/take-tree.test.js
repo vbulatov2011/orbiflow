@@ -17,7 +17,8 @@
 // each tool must take the commit's tree whole and leave nothing behind, and a tar that fails must leave nothing behind
 // either. Each call of the stand-in is written down, so that a tool that never reached it cannot pass here by proving
 // nothing. The scratch folders are made under a TMPDIR of the test's own, so that what a tool leaves is seen, beside
-// nobody else's runs.
+// nobody else's runs; and a TMPDIR named relative to the folder a tool is run in, outside the repository, is a TMPDIR
+// like any other (the same review's note: git, run in the repository, took such a folder for the repository's).
 //
 // The selector (tools/lib/test-graph.mjs) reads what this file lists from the names in each listing's argument: every
 // folder listed here is reached through `TMPDIR` or a temporary folder made here, never through the tree taken out
@@ -98,6 +99,13 @@ function withEnv(vars, fn) {
   const was = new Map(Object.keys(vars).map((k) => [k, process.env[k]]));
   for (const [k, v] of Object.entries(vars)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   try { return fn(); } finally { for (const [k, v] of was) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+}
+
+/** `fn()` with this process standing in `dir` (a relative TMPDIR is named from there). */
+function withCwd(dir, fn) {
+  const was = process.cwd();
+  process.chdir(dir);
+  try { return fn(); } finally { process.chdir(was); }
 }
 
 /** That `dir` holds the commit's src/ and package.json and nothing else: every path, and each file's blob id. */
@@ -198,3 +206,25 @@ test('plan-tape --base HEAD --head HEAD: both trees taken through a tar that sto
   } finally { gone(s.home); }
 });
 
+test('a relative TMPDIR, from a folder outside the repository: takeTree takes the tree whole into it by its full path, and plan-tape plays a cell and leaves nothing (the review of tools-tar-pipe, its note)', () => {
+  const s = standIn();
+  // (one cell, quick to play, as above)
+  const cell = pickCells('quick', 'clocks')[0] || pickCells('quick')[0];
+  try {
+    // the TMPDIR is `tmp`, named from the stand-in's folder, where this process stands: s.TMPDIR itself
+    const t = withEnv({ PATH: s.env.PATH, TMPDIR: 'tmp' }, () => withCwd(s.home, () => takeTree(REPO, 'HEAD')));
+    assert.ok(s.calls().length >= 1, 'the stand-in was the tar the tool ran (else this test proves nothing)');
+    assert.ok(path.isAbsolute(t.dir), `the tree's folder by its full path: ${t.dir}`);
+    const left = fs.readdirSync(s.TMPDIR);
+    assert.deepEqual(left, [path.basename(t.dir)], 'a folder of its own under the relative TMPDIR, and nothing else beside it');
+    assert.equal(fs.realpathSync(t.dir), fs.realpathSync(path.join(s.TMPDIR, left[0])));
+    assertSameAsCommit(path.join(s.TMPDIR, left[0]), t.full);
+    gone(t.dir);
+    const before = s.calls().length;
+    const r = spawnSync(process.execPath, [PLAN_TAPE, '--base', 'HEAD', '--head', 'HEAD', '--cells', cell.id, '--quiet'], { cwd: s.home, env: { ...s.env, TMPDIR: 'tmp' }, encoding: 'utf8', maxBuffer: 1 << 26 });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.match(r.stdout, /^(\d+) cells against HEAD: \1 the same, 0 differ/m);
+    assert.ok(s.calls().length > before, 'plan-tape ran the stand-in');
+    assert.deepEqual(fs.readdirSync(s.TMPDIR), [], 'both trees removed at the end');
+  } finally { gone(s.home); }
+});
