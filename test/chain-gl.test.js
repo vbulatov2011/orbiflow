@@ -81,8 +81,8 @@ function makeChainMock() {
     uniform4f: (loc, x, y, z, w) => { if (loc) passUniforms[loc.name] = [x, y, z, w]; },
     uniform4fv: (loc, v) => { if (loc) passUniforms[loc.name] = Array.from(v); },
   };
-  const canvas = fakeCanvas({ gl, width: 1800, height: 1400 });
-  const overlayCanvas = fakeCanvas({ width: 1800, height: 1400 });
+  const canvas = fakeCanvas({ gl, width: 1800, height: 1400, className: 'chain-gl' });
+  const overlayCanvas = fakeCanvas({ width: 1800, height: 1400, parentElement: canvas.parentElement, without: ['style', 'remove'] });
   return { canvas, overlayCanvas, recordedPasses };
 }
 
