@@ -399,11 +399,12 @@ test('the plane\'s 2D shutter: planShutter against the old condition, over the f
       chainReady: !!(c.chainGL && c.chainGL.isReady()), kind: c.kind, chartScale: c.isUhp ? 100 : 50 };
     const heard = [];
     const p = plan_.settle(plan_.planShutter(v), { travelE: c.travelE, travelPsu: c.travelPsu }, (q) => heard.push(q));
-    assert.ok(Object.is(p.wants2DBlur, old), `${show(c)}: ${show(p.wants2DBlur)} against ${show(old)}`);
+    assert.ok(Object.is(p.wants2DBlur, old.wants2DBlur), `${show(c)}: ${show(p.wants2DBlur)} against ${show(old.wants2DBlur)}`);
+    assert.equal(p.twoD, old.twoD, `${show(c)}: the row 2d`);
     assert.deepEqual(heard, asked, `${show(c)}: the travel asked where the old lines read it`);
-    seen.add(String(old));
+    seen.add(`${old.wants2DBlur} ${old.twoD}`);
   }
-  assert.deepEqual([...seen].sort(), ['false', 'true', 'undefined']);
+  assert.deepEqual([...seen].sort(), ['false false', 'false true', 'true false', 'undefined false', 'undefined true']);
 });
 
 test('planPlane, planStrands and planShutter read the facts they are said to read, and no others; they write none', () => {

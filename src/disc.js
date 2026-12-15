@@ -1187,8 +1187,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const chartScale = isUhp ? G.S : Rpx;
     // the picture through chain-gl's 2D shutter, or on #c2 (src/plan-pane.js planShutter)
     view.exposeGenerators = o.exposeGenerators; view.usedGL = usedGL; view.motion = o.motion; view.chartScale = chartScale;
-    const { wants2DBlur } = ask(planShutter(view), questions);
-    if (!usedGL && !wants2DBlur) {
+    const { wants2DBlur, twoD } = ask(planShutter(view), questions);
+    if (twoD) {
       P.get('2d').draw(o, f);
     }
     let patScale = 1.0;

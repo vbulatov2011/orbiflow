@@ -158,9 +158,9 @@ export function* planStrands(v) {
 planStrands.asks = done(['collarGL', 'outlineOnly', 'effTravelE', 'effTravelPsu']);
 
 /**
- * Whether the plane's picture, where no GL row drew it, is painted on the pool for chain-gl's 2D shutter (the row
- * '2d-blur'; the row 'pool' shows it as it is where the shutter could not take it), or on #c2 (the row '2d')
- * (src/disc.js:1068-1074 at BASE). A step.
+ * Whether the plane's picture, where no GL row drew it, is painted on the pool for chain-gl's 2D shutter (wants2DBlur:
+ * the row '2d-blur'; the row 'pool' shows it as it is where the shutter could not take it), or on #c2 (twoD: the row
+ * '2d') (src/disc.js:1068-1075 at BASE). A step.
  * Facts (v): isFluid, underPaint, exposeGenerators (as the page hands it), usedGL (a GL row drew), over, motion (the
  * page's), chainReady, kind, chartScale. Questions: travelE (the motion's travel on a flat plane, px), travelPsu (on the
  * hyperbolic plane, in the chart's unit).
@@ -173,7 +173,7 @@ export function* planShutter(v) {
       ? (yield 'travelE') >= 1.5
       : (yield 'travelPsu') * v.chartScale >= 1.5
   );
-  return done({ wants2DBlur });
+  return done({ wants2DBlur, twoD: !v.usedGL && !wants2DBlur });
 }
 planShutter.asks = done(['travelE', 'travelPsu']);
 

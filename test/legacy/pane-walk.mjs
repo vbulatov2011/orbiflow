@@ -19,7 +19,7 @@ export const CUTS = Object.freeze({
   planeGLOld: { from: 'src/disc.js:888,899-903,908-909,918-934,943-947' },
   planeMeshOld: { from: 'src/disc.js:951-952,956-959,969' },
   planeKeepsOld: { from: 'src/disc.js:1015-1033,1049-1050' },
-  planeShutterOld: { from: 'src/disc.js:1067,1070-1074' },
+  planeShutterOld: { from: 'src/disc.js:1067,1070-1074,1075,1081' },
 });
 
 /**
@@ -255,7 +255,7 @@ export function planeKeepsOld({ usedGL, glDrewCones, marksOff, conesShown, glInf
   return keeps;
 }
 
-/** Whether the plane's picture went through chain-gl's 2D shutter where no GL row drew it (drawPlane2D). */
+/** Whether the plane's picture went through chain-gl's 2D shutter where no GL row drew it, or was painted on #c2 (drawPlane2D). */
 export function planeShutterOld({ isUhp, G, Rpx, isFluid, underPaint, o, usedGL, over, chainGL, eMaxTravelPx, psuMaxTravel, W, H, cx, cy, D }) {
   //<<< src/disc.js:1067
     const chartScale = isUhp ? G.S : Rpx;
@@ -267,5 +267,13 @@ export function planeShutterOld({ isUhp, G, Rpx, isFluid, underPaint, o, usedGL,
         : psuMaxTravel(o.motion.X, o.motion.open) * chartScale >= 1.5
     );
   //>>>
-  return wants2DBlur;
+  let twoD = false;
+  //<<< src/disc.js:1075
+    if (!usedGL && !wants2DBlur) {
+  //>>>
+      twoD = true;
+  //<<< src/disc.js:1081
+    }
+  //>>>
+  return { wants2DBlur, twoD };
 }
