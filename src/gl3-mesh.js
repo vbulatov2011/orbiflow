@@ -35,7 +35,14 @@ const smooth01 = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b -
 const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 export const CROSSCAP_ANGLE_POWER = 0.72;
 const crossProfile = (th) => 1 - 2 * Math.pow(Math.abs(Math.sin(th)), 3.2);
-const OVER_EXT = 0.006;
+// Ends overlap the ball by OVER_EXT radians past the analytic hole so no crack shows.
+// Seat that foot strictly inside the icosphere's minimum face plane radius
+// (icosphere(4) >= 0.998862, icosphere(3) >= 0.995472) so polygonal sector chords never
+// cross in and out of the ball mesh and chew teeth into highlighted rings (n-1214-131537).
+export const BALL_FOOT_OVER = 0.008;
+export function ballFootScale(coarseMesh = false) {
+  return coarseMesh ? 0.9945 : 0.9982;
+}
 
 function triGrid(G, base, rows, cols, closedU = false, closedV = false, flip = false) {
   const maxI = closedU ? rows : rows - 1;
@@ -307,11 +314,19 @@ export function emitCrosscap(G, p, e, deco, th, beads, sel, coarseMesh = false) 
   G.room(rings * N, (rings - 1) * N * 6);
   const base = G.pn();
   const dt = 0.015, dth = 0.025;
+  const foot = ballFootScale(coarseMesh);
+  const over = coarseMesh ? BALL_FOOT_OVER * 1.75 : BALL_FOOT_OVER;
   for (let i = 0; i < rings; i++) {
-    const t = i <= M ? i / M : 1 + OVER_EXT / Math.max(0.05, thB);
+    const t = i <= M ? i / M : 1 + over / Math.max(0.05, thB);
     const tn = Math.max(0.03, Math.min(1, t));
+    const rScale = 1 + (foot - 1) * smooth01(0.5, 1, Math.min(1, t));
     for (let j = 0; j < N; j++) {
       const thA = (TAU2 * j) / N, pt = posAt(t, thA);
+      if (rScale !== 1) {
+        pt[0] = p.c[0] + (pt[0] - p.c[0]) * rScale;
+        pt[1] = p.c[1] + (pt[1] - p.c[1]) * rScale;
+        pt[2] = p.c[2] + (pt[2] - p.c[2]) * rScale;
+      }
       const p1 = posAt(tn + dt, thA), p0 = posAt(Math.max(0.005, tn - dt), thA);
       const q1 = posAt(tn, thA + dth), q0 = posAt(tn, thA - dth);
       const nrm = safeNorm(cross(sub(p1, p0), sub(q1, q0)), dir);

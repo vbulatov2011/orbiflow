@@ -26,7 +26,7 @@ import { perf as defaultPerf } from './perf.js';
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { defineKnob, knob, onKnobsChange } from './knobs.js';
 import { HOME_EYE } from './round-plate.js';
-import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitCrown, emitCornerBeads, emitPlate, emitTube, shadeOf, BELL_IN, CORNER_BEAD, BEAD_SEEN } from './gl3-mesh.js';
+import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitCrown, emitCornerBeads, emitPlate, emitTube, shadeOf, BELL_IN, CORNER_BEAD, BEAD_SEEN, BALL_FOOT_OVER, ballFootScale } from './gl3-mesh.js';
 import { cornerFeats, cornerSpots, funnelSpots } from './rim.js';
 import { emitModel } from './gl3-model.js';
 import { hiddenBehind } from './vendor/zipper/render3d.js';
@@ -74,10 +74,12 @@ void main() {
     if (c > dc.w) { hole = true; break; }
     float band = uRing[i].w;
     if (band > 0.0) {
-      // a band round the end's foot, in the end's colour: from the foot out to band radians beyond it
+      // a band round the end's foot, in the end's colour: from the foot out to band radians beyond it.
+      // Smooth the inner edge from the analytic hole rim too so both edges of the band anti-alias cleanly.
       float a = acos(clamp(c, -1.0, 1.0)), a0 = acos(clamp(dc.w, -1.0, 1.0));
       float w = fw / max(0.08, sqrt(max(0.0, 1.0 - c * c)));
-      float k = smoothstep(a0 + band + w, a0 + band, a);
+      float wi = min(w, band * 0.35);
+      float k = smoothstep(a0, a0 + wi, a) * smoothstep(a0 + band + w, a0 + band, a);
       base = mix(base, uRing[i].rgb, k);
     }
   }
@@ -602,21 +604,25 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       else { pidx[pi++] = p0; pidx[pi++] = q0; pidx[pi++] = p1; pidx[pi++] = p1; pidx[pi++] = q0; pidx[pi++] = q1; }
     }
   }
-  const OVER = 0.006;      // the ends' surfaces run this far (radians) onto the ball past the hole's rim, so that no crack shows
+  const OVER = BALL_FOOT_OVER; // the ends' surfaces run this far (radians) behind the ball past the hole's rim, so no crack shows
   const mkRings = (n) => Array.from({ length: n }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0 }));
   const _hornBuf = mkRings(32), _hornBufCoarse = mkRings(18);
   const _spikeBuf = mkRings(18), _spikeBufCoarse = mkRings(12);
   const _neckBuf = mkRings(20), _neckBufCoarse = mkRings(12);
   const _glassBuf = [{ A: 0, B: 0, nA: 1, nB: 0, t: 0.5 }, { A: 0, B: 1e-4, nA: 1, nB: 0, t: 0.5 }];
   const _col4 = new Float32Array(4);
+  const footOver = (coarseMesh) => (coarseMesh ? OVER * 1.75 : OVER);
   /**
    * A cusp's horn: its foot leaves the ball as a spike's does, and from there its radius falls off as e^(-s) while
    * its height rises as s^1.5 (s from 0 at the foot to 1 at the top), down to a twentieth of the foot's: a hair, left open.
    */
   function hornRings(R, th0, h, coarseMesh = false) {
     const m = coarseMesh ? 16 : 30, buf = coarseMesh ? _hornBufCoarse : _hornBuf, T0 = 0.05, L = Math.log(1 / T0);
+    const foot = ballFootScale(coarseMesh), over = footOver(coarseMesh);
     for (let i = 0; i <= m + 1; i++) {
-      const s = i <= m ? 1 - i / m : 0, t = i <= m ? Math.exp(-L * s) : 1 + OVER / th0, th = th0 * t, z = i <= m ? h * Math.pow(s, 1.5) : 0, rad = R + z;
+      const s = i <= m ? 1 - i / m : 0, t = i <= m ? Math.exp(-L * s) : 1 + over / th0, th = th0 * t, z = i <= m ? h * Math.pow(s, 1.5) : 0;
+      const u = Math.max(0, Math.min(1, (0.5 - s) * 2)), sFoot = u * u * (3 - 2 * u);
+      const rad = R * (1 + (foot - 1) * sFoot) + z;
       // (d z / d t, t the angle from the axis in units of the foot's: s = ln(1 / t) / L)
       const dz = i <= m ? (-1.5 * h * Math.sqrt(s)) / (t * L) : 0;
       const dA = dz * Math.cos(th) - rad * Math.sin(th) * th0, dB = dz * Math.sin(th) + rad * Math.cos(th) * th0, l = Math.hypot(dA, dB) || 1;
@@ -628,8 +634,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   function spikeRings(R, th0, h, cusp = false, coarseMesh = false) {
     if (cusp) return hornRings(R, th0, h, coarseMesh);
     const m = coarseMesh ? 10 : 16, buf = coarseMesh ? _spikeBufCoarse : _spikeBuf;
+    const foot = ballFootScale(coarseMesh), over = footOver(coarseMesh);
     for (let i = 0; i <= m + 1; i++) {
-      const t = i <= m ? i / m : 1 + OVER / th0, tt = Math.min(1, t), th = th0 * t, z = h * Math.pow(1 - tt, 1.5), rad = R + z;
+      const t = i <= m ? i / m : 1 + over / th0, tt = Math.min(1, t), th = th0 * t, z = h * Math.pow(1 - tt, 1.5);
+      const u = Math.max(0, Math.min(1, (tt - 0.5) * 2)), sFoot = u * u * (3 - 2 * u);
+      const rad = R * (1 + (foot - 1) * sFoot) + z;
       const dz = i <= m ? -1.5 * h * Math.sqrt(Math.max(0, 1 - tt)) : 0;
       const dA = dz * Math.cos(th) - rad * Math.sin(th) * th0, dB = dz * Math.sin(th) + rad * Math.cos(th) * th0, l = Math.hypot(dA, dB) || 1;
       const rg = buf[i];
@@ -638,16 +647,17 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     return buf;
   }
   function neckRings(R, e, coarseMesh = false) {
-    // from the ball (a little past the foot's circle) along a smooth profile to the rim
+    // from the ball (a little past the foot's circle, seated behind the icosphere faces) along a smooth profile to the rim
     const thB = e.thB, m = coarseMesh ? 10 : 18, buf = coarseMesh ? _neckBufCoarse : _neckBuf;
-    const p0x = R * Math.cos(thB), p0y = R * Math.sin(thB), p1x = e.rimH, p1y = e.rimR;
+    const r0 = R * ballFootScale(coarseMesh), over = footOver(coarseMesh);
+    const p0x = r0 * Math.cos(thB), p0y = r0 * Math.sin(thB), p1x = e.rimH, p1y = e.rimR;
     const t0x = Math.sin(thB), t0y = -Math.cos(thB);
     const chx = p1x - p0x, chy = p1y - p0y, L = Math.hypot(chx, chy);
     let t1x = L > 1e-6 ? chx / L : t0x, t1y = L > 1e-6 ? chy / L : t0y;
     t1x = t1x + (1 - t1x) * e.blend; t1y = t1y * (1 - e.blend);
     const l1 = Math.hypot(t1x, t1y) || 1; t1x /= l1; t1y /= l1;
     const rg0 = buf[0];
-    rg0.A = R * Math.cos(thB + OVER); rg0.B = R * Math.sin(thB + OVER); rg0.nA = Math.cos(thB + OVER); rg0.nB = Math.sin(thB + OVER); rg0.t = 1;
+    rg0.A = r0 * Math.cos(thB + over); rg0.B = r0 * Math.sin(thB + over); rg0.nA = Math.cos(thB + over); rg0.nB = Math.sin(thB + over); rg0.t = 1;
     for (let i = 0; i <= m; i++) {
       const t = i / m, h00 = 2 * t * t * t - 3 * t * t + 1, h10 = t * t * t - 2 * t * t + t, h01 = -2 * t * t * t + 3 * t * t, h11 = t * t * t - t * t;
       const d00 = 6 * t * t - 6 * t, d10 = 3 * t * t - 4 * t + 1, d01 = -6 * t * t + 6 * t, d11 = 3 * t * t - 2 * t;
