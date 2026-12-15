@@ -263,6 +263,14 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
     lines.push(`Pan error · recorded ${describe(pan)} · replay ${describe(r.panDrift)}`);
     const summed = steps.filter(s => wheelPathGap(s) === 'missing').length;
     if (summed) lines.push(`Wheel path unavailable in ${summed} ${summed === 1 ? 'batch' : 'batches'}. Replaying totals cannot recover the direction changes.`);
+    const longest = steps.reduce((best, step) => Number.isFinite(step.maxGapMs) && step.maxGapMs > (best?.maxGapMs ?? 0) ? step : best, null);
+    if (longest) {
+      const at = Number.isFinite(longest.gapAtMs) && Number.isFinite(longest.t) ? ` at episode +${longest.t + longest.gapAtMs} ms` : '';
+      const timing = Number.isFinite(longest.gapEventMs) && Number.isFinite(longest.gapDispatchMs)
+        ? `browser events ${longest.gapEventMs} ms apart · later event waited ${longest.gapDispatchMs} ms`
+        : 'event timing unknown';
+      lines.push(`Recorded wheel dispatch gap · ${longest.maxGapMs} ms${at} · ${timing}`);
+    }
   }
   const origDur = res?.recordedDurationMs ?? o.durationMs ?? ep?.durationMs ?? null;
   const repDur = res?.replayedDurationMs ?? null;

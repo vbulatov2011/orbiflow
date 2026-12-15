@@ -243,6 +243,26 @@ Only the first identifies the event's own timer reading. A later snapshot cannot
 establish the cause of a delay. Unavailable readings are omitted. Older rows
 can have a timer without provenance, including zero for a missing reading.
 
+## Wheel and trackpad timing
+
+Wheel and zoom traces separate a gap between callbacks from the delay
+before an event reaches the page. For the longest gap between callbacks
+(`maxGapMs`), `gapAtMs` marks the end relative to the gesture start. Add
+the trace's `t` to compare it with a pop or skip in the episode.
+`gapEventMs` is the distance between those same two browser timestamps.
+`gapDispatchMs` is how long the later event waited until the page handled it.
+The recorder takes these measurements before merging path samples. Missing
+or incompatible timestamps leave both fields unknown. Neither a long wait
+nor a long event interval proves that another application was responsible.
+
+`firstEventDrawMs` and `lastEventDrawMs` run from the first and last
+dispatches to their respective draws. When the first draw consumes several
+events, `firstDrawLastEventMs` starts at the latest of those dispatches.
+Missing draws remain null. For the first movement, `ms` measures the wait
+for dispatch and `actualMs` runs through submission of a changed camera
+frame. Without a usable event clock, the latter starts at dispatch. None
+of these times measures presentation on the display.
+
 ## Pan drift
 
 The episode inspector shows the largest distance in CSS pixels from the requested position to the

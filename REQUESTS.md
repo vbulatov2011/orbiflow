@@ -16902,3 +16902,22 @@ Replaying 15764 on the mini after the change reached 391.61 CSS px, with estimat
 - 11. No M5, Safari, iPads or Pixels used. Still waiting for a new matching human episode to compare.
 
 **Waiting for his look** in Chrome on the M5, [∗22222 Jets](https://yaroslavvb.github.io/orbiflow/#k=*22222&p=k0-k1-c1.c1-k2-c2.c2-k3-k4&c=2.12255_0_1_a0/2.12255_0_2_a0&print=jets&tc=c2.1.0.0.0.0&v=1_0.8539793492_1.0268848821_-2.1684156904&dec=0).
+
+## Tue 15 Dec 2026 · Hub #213 · n-1214-102640 · Safari wheel timing
+
+His words and telemetry are above under Mon 14 Dec 10:26. In episode 15612 on 2∗32, M5 Safari counted 5 skips and 6 pops in 763 frames (6.55 and 7.86 per thousand). Four pops followed uneven wheel movement. The last 298 dispatches spanned 5063 ms. The longest gap was 60 ms. The first event took 7 ms to dispatch and 59 ms to submit a changed camera frame. Neither tells us when the 60 ms gap fell or whether the browser events were already far apart. Work peaked at 9 ms and the old episode has no CPU pressure reading. No attribution to host overload.
+
+**Class.** Trackpad pan and zoom in either pane. Keep the browser interval and the later event's wait at the largest dispatch gap, even if the trace combines wheel deltas. The inspector, agent report and replay identify that interval. Preserve the first and last draw times and the latest event that fed the first draw. An unmeasured draw no longer displays as zero. A spike confirmed by the next frame keeps the step before the spike, independently of the recent maximum. Confirmation time still controls the alert cooldown.
+
+On the mini, e38895f replayed the old gesture totals in guarded Chromium with 30.3% host CPU. Seven missing paths and a pinch with only endpoints made it partial. Its largest step was 59.16 CSS px against 303.89 in the original. No inference about Safari smoothness from its 189 skips and 4 pops in 766 frames. No change to wheel physics. A fresh Safari recording is needed.
+
+- 0. Checked 298 events in pan and zoom on both panes, including the case where path samples are merged.
+- 2. Both delayed and immediate jumps retain the step before the spike. The activation rule stays the same.
+- 4. The detector keeps the actual jump size in CSS pixels separately from the window maximum.
+- 7. Rejected future, backwards and missing timestamps instead of filling in a wait of zero.
+- 8. Three relative numbers per batch, no extra timer or layout read. No device GPU timing.
+- 9. Checked the desktop and mobile inspector, including missing, zero and late draws, with no overflow.
+- 10. Offline Chromium at laptop width, deliberately holding a wheel event before dispatch, measured 58.7 ms wait on 2∗32 and 58.6 ms for zoom on ∗732. Both timed reports were rejected by the local automated-producer guard as intended. Synthetic fixtures verified the stored fields separately.
+- 11. The mini ran the checks. No Safari, M5, iPad or Pixel was used.
+
+**Waiting for his look** in Safari on the M5, [2∗32 Jets](<https://yaroslavvb.github.io/orbiflow/#k=2*32&p=k0-k1-c1.f0-f0t-c1&c=2.4_0.25_1_a0&print=jets&tc=g1_c2.0.1&v=0_0.5371458199_0.1239224205_1.560077113&z=1.039&dec=0>).

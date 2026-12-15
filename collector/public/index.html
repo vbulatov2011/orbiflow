@@ -4408,6 +4408,7 @@
         } else if (tr.param) {
           descHtml = esc(`${tr.cutId ? tr.cutId + ' ' : ''}${tr.param}: ${tr.from} → ${tr.to}`);
         } else if (tr.dx !== undefined || tr.dy !== undefined) {
+          const firstDraw = tr.firstEventDrawMs ?? tr.firstFrameMs;
           const wParts = [
             `dx=${num(tr.dx).toFixed(1)}, dy=${num(tr.dy).toFixed(1)}`,
             tr.kind ? tr.kind : '',
@@ -4416,9 +4417,17 @@
             tr.wheelPath?.length ? `${tr.wheelPath.length} path samples${tr.wheelTruncated ? ' (combined)' : ''}`
               : tr.wheelTruncated ? 'path omitted' : tr.events > 1 ? 'totals only' : '',
             tr.from !== undefined && tr.to !== undefined ? `zoom ${tr.from}→${tr.to}` : '',
-            tr.firstFrameMs !== undefined ? `1stFr=${num(tr.firstFrameMs).toFixed(1)}ms` : '',
+            tr.ms != null ? `first event to dispatch ${tr.ms} ms` : '',
+            tr.actualMs != null ? `${tr.ms != null ? 'first event' : 'first dispatch'} to camera submission ${tr.actualMs} ms` : '',
+            firstDraw != null ? `first dispatch to draw ${firstDraw} ms`
+              : tr.firstEventDrawMs === null || tr.firstFrameMs === null ? tr.firstDrawMissingReason || 'first draw unmeasured' : '',
+            tr.firstDrawLastEventMs != null ? `latest dispatch to first draw ${tr.firstDrawLastEventMs} ms` : '',
+            tr.lastEventDrawMs != null ? `final dispatch to draw ${tr.lastEventDrawMs} ms`
+              : tr.lastEventDrawMs === null ? 'final draw unmeasured' : '',
             tr.events !== undefined ? `${Math.round(num(tr.events))} ev` : '',
             tr.maxGapMs !== undefined ? `maxGap=${num(tr.maxGapMs).toFixed(1)}ms` : '',
+            tr.gapAtMs != null ? `at +${tr.gapAtMs} ms into gesture` : '',
+            tr.gapEventMs != null ? `browser events ${tr.gapEventMs} ms apart · later event waited ${tr.gapDispatchMs} ms` : '',
             num(tr.ghostMax) >= 0.40 ? `ghost=${num(tr.ghostMax).toFixed(2)}` : '',
           ].filter(Boolean);
           descHtml = esc(wParts.join(' · '));

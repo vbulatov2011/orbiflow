@@ -1084,28 +1084,29 @@ export function createFidelityTracker({
         const zeroWheelStutter = kinCount >= 6 && kMean >= 2.0 && kZeroFrac >= 0.25 && kMax >= 10 && kCv >= 0.80;
         const sawtoothStutter = kinCount >= 6 && kMean >= 3.0 && kCv >= 0.65 && kMax >= 12 && signFlips >= 3;
         kinStreak = (zeroWheelStutter || sawtoothStutter) ? kinStreak + 1 : 0;
-        let confirmedPending = false, impulseStep = step, impulseEma = kinEma;
-        if (kinPendingImpulse) {
-          if (step < kinPendingImpulse.step * 0.75) { confirmedPending = true; impulseStep = kinPendingImpulse.step; impulseEma = kinPendingImpulse.ema; }
-          kinPendingImpulse = null;
-        }
+        const pending = kinPendingImpulse;
+        kinPendingImpulse = null;
         const wheelFreeze = kinWarmFrames >= 4 && kinEma >= 2.5 && kinZeroRun >= 1 && kinZeroRun <= 3 && step >= Math.max(10, 2.2 * kinEma);
         const monotonicRamp = kZeroFrac === 0 && prevStepForLog > 1.2 * kinEma && step >= prevStepForLog && step < 2.2 * prevStepForLog;
         const rawImp = kinWarmFrames >= 4 && kinEma >= 2.0 && step >= Math.max(10, 2.4 * kinEma) && Math.abs(step - prevStepForLog) >= Math.max(8, 1.8 * kinEma);
         const immediateImp = rawImp && (kZeroFrac > 0 || (step >= 4.2 * kinEma && step >= 3.2 * prevStepForLog));
         if (!immediateImp && rawImp && !monotonicRamp && kZeroFrac === 0) kinPendingImpulse = { step, ema: kinEma, prev: prevStepForLog };
-        const wheelImp = immediateImp || confirmedPending;
+        const confirmed = !immediateImp && pending && step < pending.step * 0.75 ? pending : null;
+        const wheelImp = immediateImp || confirmed !== null;
         updateKinEma(step, wheelFreeze, immediateImp);
         const wheelJerk = kinStreak >= 4 || wheelFreeze || wheelImp;
         if (wheelJerk && nowT >= suppressUntil) {
-          const logStep = confirmedPending && !immediateImp ? impulseStep : step;
-          const logEma = confirmedPending && !immediateImp ? impulseEma : kinEma;
+          // The drop confirms the impulse now, so keep the detection time
+          // for cooldowns. Take all three measurements from the spike.
+          const logStep = confirmed?.step ?? step;
+          const logEma = confirmed?.ema ?? kinEma;
+          const logPrev = confirmed?.prev ?? prevStepForLog;
           const anomKind = kinMode === 'zoom' ? 'zoom-cadence-jerk' : 'wheel-cadence-jerk';
           const popKind = kinMode === 'zoom' ? 'cadence-jerk-pop' : 'wheel-jerk-pop';
-          recordAnomaly(anomKind, { t: nowT, mode: kinMode, cv: +kCv.toFixed(3), zeroFrac: +kZeroFrac.toFixed(3), maxStepPx: +kMax.toFixed(2), meanStepPx: +kMean.toFixed(2), stepPx: +logStep.toFixed(2), emaPx: +logEma.toFixed(2), streak: kinStreak, impulseJump: wheelImp, sawtooth: sawtoothStutter });
+          recordAnomaly(anomKind, { t: nowT, mode: kinMode, cv: +kCv.toFixed(3), zeroFrac: +kZeroFrac.toFixed(3), maxStepPx: +kMax.toFixed(2), meanStepPx: +kMean.toFixed(2), stepPx: +logStep.toFixed(2), prevStepPx: +logPrev.toFixed(2), emaPx: +logEma.toFixed(2), streak: kinStreak, impulseJump: wheelImp, sawtooth: sawtoothStutter });
           if (nowT - lastPopAt >= REFRACTORY_MS) {
-            recordPop({ t: nowT, kind: popKind, mode: kinMode, score: clampVal((wheelFreeze || wheelImp) ? logStep / Math.max(1, logEma) : kCv, 0.5, 3.0), thresh: wheelImp ? 2.4 : (wheelFreeze ? 2.2 : (sawtoothStutter && !zeroWheelStutter ? 0.65 : 0.80)), speedPx: Math.max(logStep, kMax), cv: kCv, zeroFrac: kZeroFrac, ppt,
-              freezeJump: wheelFreeze, impulseJump: wheelImp, sawtooth: sawtoothStutter, prevStepPx: prevStepForLog, emaPx: logEma });
+            recordPop({ t: nowT, kind: popKind, mode: kinMode, score: clampVal((wheelFreeze || wheelImp) ? logStep / Math.max(1, logEma) : kCv, 0.5, 3.0), thresh: wheelImp ? 2.4 : (wheelFreeze ? 2.2 : (sawtoothStutter && !zeroWheelStutter ? 0.65 : 0.80)), speedPx: wheelImp ? logStep : Math.max(logStep, kMax), cv: kCv, zeroFrac: kZeroFrac, ppt,
+              freezeJump: wheelFreeze, impulseJump: wheelImp, sawtooth: sawtoothStutter, prevStepPx: logPrev, emaPx: logEma });
           }
         }
         return { active: true, jerk: wheelJerk, stall, cv: kCv, zeroFrac: kZeroFrac, meanStepPx: kMean, maxStepPx: kMax, streak: kinStreak };

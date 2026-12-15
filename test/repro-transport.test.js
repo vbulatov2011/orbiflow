@@ -596,6 +596,15 @@ test('a marks toggle before flush keeps the original and replay draw windows sep
   assert.match(text, /Replay generator marks .*0 sharp over blur · 8 exposed · 0 at risk/);
 });
 
+test('wheel summary relates a slow dispatch to the event pair for that gap, or says timing is unknown', () => {
+  const batch = { op: 'wheel', events: 298, dt: 5063, t: 7701, maxGapMs: 60 };
+  const other = { op: 'zoom', events: 8, t: 300, dt: 500, maxGapMs: 30, gapAtMs: 70, gapEventMs: 30, gapDispatchMs: 0 };
+  const report = step => formatReproReport(1, 1, { ...ep, trace: [other, step] }, { status: 'done', parity: 'full' });
+  assert.match(report(batch), /Recorded wheel dispatch gap · 60 ms · event timing unknown/);
+  assert.match(report({ ...batch, gapAtMs: 2444, gapEventMs: 16, gapDispatchMs: 45 }),
+    /60 ms at episode \+10145 ms · browser events 16 ms apart · later event waited 45 ms/);
+});
+
 test('CPU pressure is a caution about timing, independent of action parity and visual observations', async () => {
   const clean = { status: 'done', parity: 'full', replay: { visual: { pops: 8 } } };
   const pressure = { diagnostics: { loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious' } } };

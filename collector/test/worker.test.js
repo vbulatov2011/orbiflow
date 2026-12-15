@@ -5135,6 +5135,66 @@ test('wheel and zoom summaries identify legacy totals without treating a single 
   assert.doesNotMatch(md, /1 ev, totals only/);
 });
 
+test('wheel and zoom keep the largest dispatch gap with only its own valid, relative event timing', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const trace = ['wheel', 'zoom'].flatMap(op => {
+    const batch = { op, events: 298, dt: 5063, t: 7701, maxGapMs: 60, gapAtMs: 2444, gapEventMs: 16, gapDispatchMs: 45 };
+    return [batch, { ...batch, gapEventMs: 61, gapDispatchMs: 0 },
+      { ...batch, gapDispatchMs: 1 }, { ...batch, gapDispatchMs: null }, { ...batch, gapEventMs: '16' },
+      { ...batch, gapAtMs: 5064 }, { ...batch, events: 1 }];
+  });
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST',
+    body: JSON.stringify({ ts: now, app: 'orbiflow', deviceId: 'wheel', frames: 763, skips: 5, trace }),
+  })).json();
+  const url = '/api/episodes/' + ids[0];
+  const { trace: saved } = await (await callApi(worker, env, url)).json();
+  for (const op of ['wheel', 'zoom']) {
+    const [queued, immediate, ...invalid] = saved.filter(s => s.op === op);
+    assert.deepEqual([queued.gapAtMs, queued.gapEventMs, queued.gapDispatchMs], [2444, 16, 45]);
+    assert.equal(immediate.gapDispatchMs, 0);
+    for (const step of invalid) {
+      assert.equal(step.gapEventMs, undefined);
+      assert.equal(step.gapDispatchMs, undefined);
+    }
+    assert.ok(invalid.slice(-2).every(s => s.gapAtMs === undefined));
+  }
+  const md = await (await callApi(worker, env, url + '?format=md')).text();
+  assert.equal(md.match(/browser events 16 ms apart, later event waited 45 ms/g)?.length, 2);
+});
+
+test('wheel and zoom preserve first and final draw timing, including zero, missing and invalid samples', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const trace = ['wheel', 'zoom'].flatMap(op => [
+    { op, events: 298, dt: 5063, maxGapMs: 60, ms: 7, actualMs: 59, firstFrameMs: 7,
+      firstEventDrawMs: 7, firstDrawLastEventMs: 0, lastEventDrawMs: 12.5, firstDrawMissingReason: 'no-draw-before-flush' },
+    { op, events: 2, firstEventDrawMs: 0, lastEventDrawMs: null },
+    { op, firstEventDrawMs: null, firstFrameMs: null, firstDrawMissingReason: 'backgrounded-before-draw' },
+    { op, firstFrameMs: null, firstDrawMissingReason: 'no-draw-before-flush' },
+    { op, firstFrameMs: null, firstDrawMissingReason: 'discard-me', firstEventDrawMs: false, lastEventDrawMs: -1, firstDrawLastEventMs: '1' },
+  ]);
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST',
+    body: JSON.stringify({ ts: now, app: 'orbiflow', deviceId: 'wheel', frames: 763, skips: 5, trace }),
+  })).json();
+  const url = '/api/episodes/' + ids[0];
+  const { trace: saved } = await (await callApi(worker, env, url)).json();
+  for (const op of ['wheel', 'zoom']) {
+    const [full, late, hidden, early, invalid] = saved.filter(s => s.op === op);
+    assert.deepEqual([full.ms, full.actualMs, full.firstEventDrawMs, full.firstDrawLastEventMs, full.lastEventDrawMs], [7, 59, 7, 0, 12.5]);
+    assert.equal(full.firstDrawMissingReason, undefined);
+    assert.equal(late.firstEventDrawMs, 0);
+    assert.equal(late.lastEventDrawMs, null);
+    assert.equal(hidden.firstEventDrawMs, null);
+    assert.equal(hidden.firstDrawMissingReason, 'backgrounded-before-draw');
+    assert.equal(early.firstDrawMissingReason, 'no-draw-before-flush');
+    for (const k of ['firstDrawMissingReason', 'lastEventDrawMs', 'firstDrawLastEventMs', 'firstEventDrawMs']) assert.equal(invalid[k], undefined);
+  }
+  const md = await (await callApi(worker, env, url + '?format=md')).text();
+  assert.equal(md.match(/first event to dispatch 7 ms, first event to camera submission 59 ms, first dispatch to draw 7 ms, latest dispatch to first draw 0 ms, final dispatch to draw 12\.5 ms/g)?.length, 2);
+  assert.match(md, /first dispatch to draw 0 ms, final draw unmeasured/);
+  assert.match(md, /first draw unmeasured/);
+  assert.doesNotMatch(md, /null ?ms|discard-me/);
+});
+
 test('pan-drift wheel and zoom paths retain ordered signed deltas and totals or fall back to the step', async () => {
   const now = 1796700000000;
   const { worker, env } = makeTestEnv(now);

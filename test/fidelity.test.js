@@ -2738,6 +2738,33 @@ test('drs-flicker cannot borrow changes across a reset or a suppressed view swit
   }
 });
 
+test('wheel and zoom impulses report the step before the spike, even when confirmed one frame later', () => {
+  for (const zooming of [false, true]) for (const [spike, delayed] of [[24, true], [40, false]]) {
+    let now = 1000;
+    const meter = createFidelityTracker({ nowFn: () => now });
+    const sample = stepPx => meter.sampleDragCadence({
+      wheeling: true, wheelKind: 'pad', moving: true, zooming, stepPx, dtMs: 16, t: now += 16,
+    });
+    // Keep an older, larger peak in the cadence window. The preceding
+    // step, the average, the spike and the confirming step are distinct.
+    for (const step of [26, ...Array(11).fill(8), 6]) assert.equal(sample(step).jerk, false);
+    assert.equal(sample(spike).jerk, !delayed);
+    if (delayed) assert.equal(sample(8).jerk, true);
+    const { events: [pop], anomalies: [alert] } = meter.get();
+    assert.equal(pop.kind, zooming ? 'cadence-jerk-pop' : 'wheel-jerk-pop');
+    assert.equal(alert.kind, zooming ? 'zoom-cadence-jerk' : 'wheel-cadence-jerk');
+    for (const record of [pop, alert]) {
+      assert.equal(record.t, now);
+      assert.equal(record.impulseJump, true);
+      assert.equal(record.prevStepPx, 6);
+      assert.ok(Math.abs(record.emaPx - 8.07) < .01);
+    }
+    assert.equal(alert.stepPx, spike);
+    assert.equal(alert.maxStepPx, Math.max(26, spike));
+    assert.equal(pop.speedPx, spike);
+  }
+});
+
 test('T1.5: wheel impulse jump and non-zero sawtooth surges fire wheel-cadence-jerk without zero frames', () => {
   // 1. Impulse jump during wheeling (0 zero frames)
   let now = 1000;

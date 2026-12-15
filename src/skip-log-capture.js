@@ -711,20 +711,25 @@ export function createGestureCaptureController({
   // Start at the first nonzero movement sample (or the start of Play).
   // Keep the same trace object through an early lift so a later draw can fill it.
   let pendingCamera = null, lastCamera = null;
+  function eventStamp(stamp, seen) {
+    // DOMHighResTimeStamp shares the performance clock. A zero, a
+    // timestamp from another origin or a future time is not a zero wait.
+    return Number.isFinite(stamp) && stamp > 0 && stamp <= seen ? stamp : null;
+  }
   function startCamera(op, stamp, trace = {}, seen = perfNow()) {
-    const at = stamp > 0 && stamp <= seen ? stamp : seen;
-    pendingCamera = { op, at, seen, trace };
+    const eventAt = eventStamp(stamp, seen);
+    pendingCamera = { op, at: eventAt ?? seen, seen, trace, hasStamp: eventAt !== null };
     return trace;
   }
   function noteCameraFrame(px, turn = 0) {
     if (!pendingCamera || !(px > 0.1 || Math.abs(turn) > 1e-9)) return;
-    const { op, at, seen, trace, released } = pendingCamera;
+    const { op, at, seen, trace, released, hasStamp } = pendingCamera;
     pendingCamera = null;
-    const firstFrameMs = round1(perfNow() - at), dispatchMs = round1(seen - at);
+    const firstFrameMs = round1(perfNow() - at), dispatchMs = hasStamp ? round1(seen - at) : null;
     // These two numbers survive the collector's trace filter. actualMs runs
     // through submission of the changed picture, not its arrival on screen.
     trace.actualMs = firstFrameMs;
-    if (op !== 'play') trace.ms = dispatchMs;
+    if (op !== 'play' && hasStamp) trace.ms = dispatchMs;
     if (released) {
       const observation = pointerMotion(released);
       if (observation) pushTrace(observation);
@@ -1164,9 +1169,20 @@ export function createGestureCaptureController({
           };
           noteInteractionStart(op, targetKind, pt, seq, st0 ? (Number(st0.frames) || 0) : 0);
         }
+        const stamp = eventStamp(ev.timeStamp, pt);
         if (wheelBatch.events > 0) {
-          const gapMs = Math.max(0, tNow - wheelBatch.lastAt);
-          if (gapMs > wheelBatch.maxGapMs) wheelBatch.maxGapMs = gapMs;
+          // Keep the two clocks for the same interval, before any path
+          // coalescing. A long gap between callbacks can also arise when
+          // regularly spaced browser events wait for dispatch.
+          const gapMs = pt - wheelBatch.lastEventPerfT;
+          if (gapMs > wheelBatch.maxGapMs) {
+            wheelBatch.maxGapMs = gapMs;
+            wheelBatch.gapAtMs = tNow - wheelBatch.t0;
+            const prev = wheelBatch.lastStamp;
+            const comparable = stamp !== null && prev !== null && stamp >= prev;
+            wheelBatch.gapEventMs = comparable ? stamp - prev : null;
+            wheelBatch.gapDispatchMs = comparable ? pt - stamp : null;
+          }
           wheelBatch.lastEventPerfT = pt;
           wheelBatch.lastInputSeq = seq;
           wheelBatch.lastEventDrawMs = null;
@@ -1175,13 +1191,14 @@ export function createGestureCaptureController({
             if (cNow) wheelBatch.lastEventStartFrames = Number(cNow.frames) || 0;
           }
         }
+        wheelBatch.lastStamp = stamp;
         addWheelSample(wheelBatch, tNow, evDx, evDy);
         wheelBatch.absX += Math.abs(evDx);
         wheelBatch.absY += Math.abs(evDy);
         wheelBatch.pathLen += Math.hypot(evDx / wheelBatch.rectW, evDy / wheelBatch.rectH);
         const dMag = Math.hypot(evDx, evDy);
         wheelBatch.travel += dMag;
-        if (targetKind === 'pattern' && dMag > 0 && !wheelBatch.camera) wheelBatch.camera = startCamera(op, ev.timeStamp);
+        if (targetKind === 'pattern' && dMag > 0 && !wheelBatch.camera) wheelBatch.camera = startCamera(op, stamp, {}, pt);
         if (dMag > wheelBatch.maxDeltaPx) wheelBatch.maxDeltaPx = dMag;
         wheelBatch.lastAt = tNow;
         if (!startedBatch && !(typeof getTotalDrawSerial === 'function' && getTotalDrawSerial() > 0) && wheelBatch.firstEventDrawMs === null) {

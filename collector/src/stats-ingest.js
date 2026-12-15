@@ -595,7 +595,35 @@ function sanitizeTrace(raw) {
         clean[numKey] = Math.round(clampNum(step[numKey], -100000, 100000, 0) * 10000) / 10000;
       }
     }
+    if (op === 'wheel' || op === 'zoom') {
+      // The batch may have more than one dispatch before its first draw,
+      // and may end before the last dispatch has a draw of its own.
+      for (const key of ['firstEventDrawMs', 'lastEventDrawMs', 'firstDrawLastEventMs']) {
+        const value = step[key];
+        if (value === null) clean[key] = null;
+        else if (Number.isFinite(value) && value >= 0 && value <= 600000) clean[key] = round2(value);
+      }
+      const firstDraw = clean.firstEventDrawMs ?? clean.firstFrameMs;
+      if (firstDraw == null && (clean.firstEventDrawMs === null || clean.firstFrameMs === null)
+          && ['backgrounded-before-draw', 'no-draw-before-flush'].includes(step.firstDrawMissingReason)) {
+        clean.firstDrawMissingReason = step.firstDrawMissingReason;
+      }
+    }
     if ((op === 'wheel' || op === 'zoom') && clean.events > 1) {
+      // These measure the same interval as maxGapMs. Do not combine a
+      // wait from one event with the largest event gap in another pair.
+      if (clean.maxGapMs > 0 && Number.isInteger(step.gapAtMs) && step.gapAtMs >= 0 && step.gapAtMs <= clean.dt) {
+        clean.gapAtMs = step.gapAtMs;
+        const { gapEventMs, gapDispatchMs } = step;
+        // A negative wait at the preceding event implies incompatible
+        // clocks. Allow the sender's three roundings to tenths of a ms.
+        if (Number.isFinite(gapEventMs) && gapEventMs >= 0 && gapEventMs <= 600000 &&
+            Number.isFinite(gapDispatchMs) && gapDispatchMs >= 0 && gapDispatchMs <= 600000 &&
+            gapEventMs + gapDispatchMs + 0.2 >= clean.maxGapMs) {
+          clean.gapEventMs = round2(gapEventMs);
+          clean.gapDispatchMs = round2(gapDispatchMs);
+        }
+      }
       const path = wheelPathOf(step, clean);
       if (path && pathsLeft > 0 && path.length <= pointsLeft) {
         clean.wheelPath = path;

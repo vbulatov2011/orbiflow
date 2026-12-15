@@ -307,7 +307,11 @@ function makeMockStore() {
         { op: 'drag', t: 3870, dt: 80, ptr: 'touch', touchPair: 7, touchSlot: 0, ms: 0, actualMs: 16.25,
           touchPath: [[0, 0.3, 0.45], [37, 0.21, 0.48], [80, 0.1, 0.5]] },
         { op: 'drag', t: 4000, dt: 88, ptr: 'touch', touchPair: 8, touchSlot: 0 },
-        { op: 'wheel', t: 4110, dt: 699, events: 42, dx: -53, dy: -7684 },
+        { op: 'wheel', t: 4110, dt: 699, events: 42, dx: -53, dy: -7684, ms: 7, actualMs: 59,
+          maxGapMs: 60, gapAtMs: 361, gapEventMs: 16, gapDispatchMs: 45,
+          firstEventDrawMs: 7, firstDrawLastEventMs: 0, lastEventDrawMs: 12.5 },
+        { op: 'zoom', t: 4900, dt: 10, events: 2, dx: 0, dy: 18, firstFrameMs: null,
+          firstEventDrawMs: null, lastEventDrawMs: null, firstDrawMissingReason: 'no-draw-before-flush' },
         { op: 'zoom', t: 2950, dt: 220, dx: 0, dy: -140, x: 0.5, y: 0.5, kind: 'mouse', routed: 'zoom', from: 1.0, to: 2.1, firstFrameMs: 42.5, events: 6, maxGapMs: 51.0 },
       ],
       reproSteps: [
@@ -1391,7 +1395,9 @@ async function run() {
     assert.ok(inspBodyText.includes('GPU Queue Max / In-Flight (chain-gl)') && inspBodyText.includes('72.9 ms / 3f'), 'Inspector must display GPU Queue Max / In-Flight');
     assert.ok(inspBodyText.includes('friezes → wallpapers'), 'Timeline must display catalog swipe');
     assert.ok(inspBodyText.includes('glide-done') && inspBodyText.includes('9 fr') && inspBodyText.includes('actual=248.4ms') && inspBodyText.includes('h1/h2 maxDt=16.9/64.2ms') && inspBodyText.includes('dearTripped'), 'Timeline must display catalog glide-done details');
-    assert.ok(inspBodyText.includes('routed=zoom') && inspBodyText.includes('1stFr=42.5ms') && inspBodyText.includes('6 ev') && inspBodyText.includes('maxGap=51.0ms'), 'Timeline must display wheel firstFrameMs/events/maxGapMs');
+    assert.ok(inspBodyText.includes('routed=zoom') && inspBodyText.includes('first dispatch to draw 42.5 ms') && inspBodyText.includes('6 ev') && inspBodyText.includes('maxGap=51.0ms'), 'Timeline must display wheel firstFrameMs/events/maxGapMs');
+    assert.match(inspBodyText, /no-draw-before-flush · final draw unmeasured/);
+    assert.doesNotMatch(inspBodyText, /first dispatch to draw (?:null|0(?:\.0)?) ms/);
     assert.ok(inspBodyText.includes('dir=-42.5°'), 'Timeline must display play dirDeg');
     for (const [cls, label] of [
       ['.badge-flicker', 'drs-flicker'],
@@ -1449,6 +1455,10 @@ async function run() {
       const pointer = page.locator('#inspector-body .trace-item', { hasText: 'pointer-motion' });
       assert.match(await pointer.textContent(), /dt=110ms.*mouse drag on pattern · 6 moves · first move to dispatch 0 ms · first move to camera submission 17.5 ms · partial gesture, no replay/s);
       assert.ok(await pointer.evaluate(el => el.scrollWidth <= el.clientWidth), `Pointer observation fits ${profile.id}`);
+      const wheel = page.locator('#inspector-body .trace-item', { hasText: 'first event to dispatch' });
+      assert.match(await wheel.textContent(), /at \+361 ms into gesture · browser events 16 ms apart · later event waited 45 ms/);
+      assert.match(await wheel.textContent(), /first event to dispatch 7 ms · first event to camera submission 59 ms · first dispatch to draw 7 ms · latest dispatch to first draw 0 ms · final dispatch to draw 12\.5 ms/);
+      assert.ok(await wheel.evaluate(el => el.scrollWidth <= el.clientWidth), `Wheel times fit ${profile.id}`);
       const contacts = page.locator('#inspector-body .trace-item', { hasText: 'Touch pair' });
       const rows = await contacts.allTextContents();
       assert.equal(rows.length, 4);

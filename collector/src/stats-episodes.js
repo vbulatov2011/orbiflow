@@ -717,15 +717,24 @@ export function buildReproSteps(ep) {
           `${tLabel}: ${label} from (${s.x0 ?? 0.5}, ${s.y0 ?? 0.5}) to (${s.x1 ?? 0.5}, ${s.y1 ?? 0.5}) over ${s.dt || 0}ms${s.flick ? ' (flick)' : ''}${extra}`
         );
       } else if (s.op === 'wheel' || s.op === 'zoom') {
+        const firstDraw = s.firstEventDrawMs ?? s.firstFrameMs;
         const wMeta = [
           s.kind ? s.kind : '',
           s.routed ? `routed=${s.routed}` : '',
           s.from !== undefined && s.to !== undefined ? `zoom ${s.from}->${s.to}` : '',
-          s.firstFrameMs !== undefined ? `1stFr=${s.firstFrameMs}ms` : '',
+          s.ms != null ? `first event to dispatch ${s.ms} ms` : '',
+          s.actualMs != null ? `${s.ms != null ? 'first event' : 'first dispatch'} to camera submission ${s.actualMs} ms` : '',
+          firstDraw != null ? `first dispatch to draw ${firstDraw} ms`
+            : s.firstEventDrawMs === null || s.firstFrameMs === null ? s.firstDrawMissingReason || 'first draw unmeasured' : '',
+          s.firstDrawLastEventMs != null ? `latest dispatch to first draw ${s.firstDrawLastEventMs} ms` : '',
+          s.lastEventDrawMs != null ? `final dispatch to draw ${s.lastEventDrawMs} ms`
+            : s.lastEventDrawMs === null ? 'final draw unmeasured' : '',
           s.events !== undefined ? `${s.events} ev` : '',
           s.wheelPath?.length ? `${s.wheelPath.length} path samples${s.wheelTruncated ? ' (combined)' : ''}`
             : s.wheelTruncated ? 'path omitted' : s.events > 1 ? 'totals only' : '',
           s.maxGapMs !== undefined ? `maxGap=${s.maxGapMs}ms` : '',
+          s.gapAtMs != null ? `longest dispatch gap ended +${s.gapAtMs} ms into gesture` : '',
+          s.gapEventMs != null ? `browser events ${s.gapEventMs} ms apart, later event waited ${s.gapDispatchMs} ms` : '',
         ].filter(Boolean).join(', ');
         steps.push(
           `${tLabel}: ${s.op === 'zoom' ? 'Zoom' : 'Wheel scroll'}${wMeta ? ` [${wMeta}]` : ''} (dx=${s.dx ?? 0}, dy=${s.dy ?? 0}) at (${s.x ?? 0.5}, ${s.y ?? 0.5}) over ${s.dt || 0}ms`

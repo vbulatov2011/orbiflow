@@ -404,7 +404,14 @@ export function formatWheelStep(b, episodeStartMs) {
   if (Number.isFinite(b.deltaMode) && b.deltaMode > 0) step.deltaMode = Math.round(b.deltaMode);
   if (Number.isFinite(b.maxDeltaPx) && b.maxDeltaPx > 0) step.maxDeltaPx = round1(b.maxDeltaPx);
   if (Number.isFinite(b.events) && b.events > 0) step.events = Math.round(b.events);
-  if (Number.isFinite(b.maxGapMs) && b.maxGapMs > 0) step.maxGapMs = round1(b.maxGapMs);
+  if (Number.isFinite(b.maxGapMs) && round1(b.maxGapMs) > 0) {
+    step.maxGapMs = round1(b.maxGapMs);
+    if (Number.isFinite(b.gapAtMs)) step.gapAtMs = Math.round(b.gapAtMs);
+    if (Number.isFinite(b.gapEventMs) && Number.isFinite(b.gapDispatchMs)) {
+      step.gapEventMs = round1(b.gapEventMs);
+      step.gapDispatchMs = round1(b.gapDispatchMs);
+    }
+  }
   const firstDraw = round1OrNull(b.firstEventDrawMs ?? b.firstFrameMs);
   if (firstDraw !== null) {
     step.firstFrameMs = firstDraw;

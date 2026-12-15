@@ -22,10 +22,10 @@ function capture(input) {
   logger.attachGestureCapture({ patternEl, surfaceEl });
   logger.onViewChange('init');
   try {
-    for (const [ms, deltaX, deltaY, deltaMode = 0, ctrlKey = false, target = 'pattern'] of input) {
+    for (const [ms, deltaX, deltaY, deltaMode = 0, ctrlKey = false, target = 'pattern', timeStamp] of input) {
       clock = 1000 + ms;
       (target === 'surface' ? surfaceEl : patternEl).fire({
-        deltaX, deltaY, deltaMode, ctrlKey, clientX: rect.width / 4, clientY: rect.height / 2,
+        deltaX, deltaY, deltaMode, ctrlKey, timeStamp, clientX: rect.width / 4, clientY: rect.height / 2,
       });
     }
     skips++;
@@ -49,6 +49,39 @@ async function replay(trace, opts = {}) {
   assert.equal(result.status, 'done', result.error);
   return { ...result, sent };
 }
+
+test('15612: preserve the two browser event times behind the longest dispatch gap even when the wheel path is merged', () => {
+  for (const target of ['pattern', 'surface']) for (const ctrl of [false, true]) {
+    const events = Array.from({ length: 298 }, (_, i) => {
+      const t = 16 * i + (i >= 150 ? 44 : 0);
+      const wait = i === 150 ? 45 : i === 10 ? 8 : 1;
+      return [t, 0, -2, 0, ctrl, target, 1000 + t - wait];
+    });
+    const [step] = capture(events).trace;
+    assert.equal(step.wheelTruncated, true);
+    assert.equal(step.events, 298);
+    assert.equal(step.maxGapMs, 60);
+    assert.equal(step.gapAtMs, 2444);
+    assert.equal(step.gapEventMs, 16);
+    assert.equal(step.gapDispatchMs, 45);
+    assert.equal(step.lastStamp, undefined);
+  }
+});
+
+test('a long interval in the event timestamps differs from a long wait, and clocks must agree', () => {
+  const events = last => capture([999, 1006, last].map((stamp, i) =>
+    [[0, 12, 72][i], 0, 3, 0, false, 'pattern', stamp])).trace[0];
+  const onTime = events(1072);
+  assert.equal(onTime.gapEventMs, 66);
+  assert.equal(onTime.gapDispatchMs, 0);
+  for (const stamp of [0, null, undefined, 1073, 990, 1797287740000, NaN]) {
+    const step = events(stamp);
+    assert.equal(step.maxGapMs, 60);
+    assert.equal(step.gapAtMs, 72);
+    assert.equal(step.gapEventMs, undefined);
+    assert.equal(step.gapDispatchMs, undefined);
+  }
+});
 
 test('closed wheel paths retain opposing deltas, same-tick dispatches and pauses in both panes', async () => {
   const path = [[0, 0, -3.5], [4, 18.25, 0], [4, -18.25, 0], [61, 0, 3.5]];
