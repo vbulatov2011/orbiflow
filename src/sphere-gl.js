@@ -1733,8 +1733,6 @@ export function createSphereCubemapPass(gl, emptyVao) {
 
   let faceCanvas = null;
   let faceCtx = null;
-  let bakeCount = 0;
-  let cacheHits = 0;
   let lastFaceSize = 0;
   // the travel of the frame drawn before, in CSS px, and when it was drawn: what a soft end may reach back over
   let lastTravelPx = 0, lastTravelAt = -1e9;
@@ -2540,7 +2538,6 @@ export function createSphereCubemapPass(gl, emptyVao) {
 
     gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
     gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
-    bakeCount++;
 
     // Build canonical 3D S^2 pattern mesh ONCE per cubemap bake so deep zoom (z = 1.4..8) renders
     // directly on the GPU with 4x MSAA into zoomTex at < 1.0 ppt with zero 2D canvas uploads!
@@ -2811,9 +2808,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const acq = acquireCubeTex(key, faceSize, maxCache);
     const cubeTex = acq.tex;
     const cubeEntry = acq.entry;
-    if (acq.hit) {
-      cacheHits++;
-    } else {
+    if (!acq.hit) {
       const meshMeta = bakeCubemap(cubeTex, o, canonScene, faceSize, rBucket, key !== m0Key);
       if (meshMeta && cubeEntry) {
         cubeEntry.zoomVbo = meshMeta.zoomVbo;
@@ -2940,13 +2935,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
           blurSteps: plan.steps,
           blurJitter: false,
           marksInTex,
-          bakeCount,
-          cacheHits,
           faceSize,
           effectiveFaceSize: blurEffFace,
           ppt: +(pxDiam / Math.max(1, blurEffFace)).toFixed(3),
-          zoomActive: zoomActiveNow,
-          chartId,
         };
       }
 
@@ -2992,13 +2983,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
         effectiveTaps: taps || 4,
         blurJitter: false,
         marksInTex,
-        bakeCount,
-        cacheHits,
         faceSize,
         effectiveFaceSize,
         ppt: effPpt,
-        zoomActive: zoomActiveNow,
-        chartId,
       };
     }
 
@@ -3040,13 +3027,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
       blurSteps: wantChartBlur ? 1 + softNow : 0,
       blurJitter: wantChartBlur,
       marksInTex,
-      bakeCount,
-      cacheHits,
       faceSize,
       effectiveFaceSize,
       ppt: effPpt,
-      zoomActive: zoomActiveNow,
-      chartId,
     };
   }
 
@@ -3114,9 +3097,6 @@ export function createSphereCubemapPass(gl, emptyVao) {
     warmMarks,
     invalidate,
     dispose,
-    get bakeCount() { return bakeCount; },
-    get cacheHits() { return cacheHits; },
-    get cacheSize() { return cubeCache.size; },
     get faceSize() { return lastFaceSize; },
   };
 }
