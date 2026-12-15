@@ -413,7 +413,11 @@ can therefore be at most `partly` caught.
     frame timing can have three different readings. A missing reading stays missing even when
     another detector has evidence. Browser timestamps alone cannot identify a camera hold.
   - Motion requires a visible recording with frames and the named gesture, when given. Play
-    in the background of a drag does not qualify. A matching viewport alert or settled cut
+    in the background of a drag and changes to the Play speed control do not qualify.
+    Rounded browser timing grids and draw intervals can appear alongside missing paired
+    timestamps. They supply neither event spacing nor proof of display time. Draw warnings
+    exclude startup and tab or view transitions and use the same long-gap rule as daily scores.
+    A matching viewport alert or settled cut
     measurement can arrive after motion ends, even without new frames. A viewport fit still
     needs a drawn sample. For slow fluid, compare a stationary camera at the same recorded zoom,
     look and viscosity parameter even when the original gesture was a scroll.

@@ -70,3 +70,32 @@ test('pop readings respect the event source, print and requested detector', () =
   assert.equal(check(['quality-switch', 'pops'], [{ popKinds: { 'structure-pop': 1 } }]).episodeId, null);
   assert.match(check(['quality-switch'], [{ popKinds: { 'drs-snap': 2 }, droppedComparisons: 4 }]).detail, /drs-snap ×2.*4 GPU comparisons lost/);
 });
+
+test('legacy timing bins and page draw intervals remain separate from browser frame pairs', () => {
+  const timing = (...data) => {
+    const m = check(['jitter'], data);
+    return [m, ...(m.also || [])];
+  };
+  const grid = { by: 'shown', drawHz: 60, presentation: { bins: [2, 1, 41, 34, 5] } };
+  const pressure = cpuPeak => ({ v: 1, cpuStatus: 'observed', cpuPeak });
+  const slow = { intMax: 346.45, verySlowF: 6, drawHz: 60, by: 'handover', counted: 0, loadContext: pressure('serious') };
+  const quiet = { ...slow, verySlowF: 0, intMax: 16.7, loadContext: pressure('nominal') };
+  const [pairs, bins, draw] = timing(grid, slow, quiet);
+  assert.equal(pairs.episodeId, null);
+  assert.equal(bins.episodeId, 1);
+  assert.match(bins.detail, /34 at 25 ms, 5 at 33 ms or longer.*rounded.*spacing unknown/);
+  assert.equal(draw.episodeId, 2);
+  assert.equal(draw.load, 'pressure');
+  assert.equal(draw.comparison.episodeId, 3);
+  assert.match(draw.detail, /346\.45 ms.*6 very slow.*0 counted skips.*handover.*display time/i);
+  assert.match(draw.comparison.detail, /0 very slow/);
+  for (const change of [{ by: 'handover' }, { drawHz: 120 }, { presentation: { bins: [0, 0, 0, 0, 0] } }])
+    assert.equal(timing({ ...grid, ...change }).length, 1);
+  for (const change of [{ frames: 0 }, { hidden: true }, { focused: false }, { anom: ['view-switch-stall'] },
+    { anom: ['tab-return'] }, { anom: ['cold-start-hitch'] }]) assert.equal(timing({ ...slow, ...change }).length, 1);
+  const legacy = { intMax: 44, slowF: 2, drawHz: 60 };
+  assert.equal(timing(quiet, legacy)[1].episodeId, 2);
+  assert.equal(timing(quiet, { ...legacy, verySlowF: 0 })[1].episodeId, 1);
+  assert.equal(timing(quiet, { ...legacy, frames: 12 })[1].episodeId, 1);
+  assert.equal(timing(quiet, { ...legacy, hz: 120, drawHz: null })[1].episodeId, 1);
+});

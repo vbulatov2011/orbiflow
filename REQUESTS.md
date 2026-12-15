@@ -17471,3 +17471,23 @@ it looks quite fuzzy”.
   approval for overnight device tests.
 
 **Waiting for his look** at the ∗532 globe in Chrome on the M4 iPad.
+
+## Tue 15 Dec 2026 · timing on earlier builds, Hub #159
+
+Follow-up to “make sure the telemetry includes all the information necessary to fix things” and
+“I'm reporting something slow because the computer is overloaded”. The 14 Dec report found no
+paired browser timestamps for 20 motion rechecks. Some visits still recorded draw intervals or
+a rounded timing grid. A visit to the Play speed control also matched a Play request.
+
+- 0. Covered paired timestamps, rounded grids, handover, absent clocks, reported zeros, inferred
+  gaps, startup and view changes, and a rate adjustment while Play was running.
+- 1. Displayed each source with its own recording, pressure and build. A control change alone
+  can no longer supply a Play replay.
+- 7. No reconstruction of presentation times or order from bins. No changes to measured skip totals.
+- 8. Used existing readings in the report. No extra upload, query or device work.
+- 10. Reproduced the lost context and incorrect Play match first. Kept an overloaded recording
+  beside a lower-pressure comparison without assigning cause.
+- 11. Focused tests on the mini. No device, Safari or full gate. Overnight device jobs need fresh
+  approval to run changed daily code.
+
+**Waiting for his look** in the [daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily).

@@ -672,12 +672,12 @@ test('a Play complaint can have separate counter, camera and browser readings un
   const delayed = row(5, 'critical', { skipMeter: { mode: 'on', account: 9, canvas: 8, pendingMs: 76, writes: 0 } });
   const result = await readings(n, counter, hold, frames, compare, delayed);
   assert.deepEqual(result.map(m => [m.label, m.episodeId, m.load, m.comparison?.episodeId]), [
-    ['visible skip counter', 5, 'pressure', 1], ['Play timing', 2, 'pressure', 4], ['browser frame timing', 3, 'unknown', undefined],
+    ['visible skip counter', 5, 'pressure', 1], ['Play timing', 2, 'pressure', 4], ['paired browser timestamps', 3, 'unknown', undefined],
   ]);
   assert.match(result[1].detail, /123 ms.*1 skip.*before/);
   assert.match(result[2].detail, /2 held.*2 missing.*3 pending/);
   const drag = { ...hold, act: 'drag', playing: true, acts: ['play', 'drag'] };
-  const partial = await readings(n, frames, drag);
+  const partial = await readings(n, frames, drag, { ...hold, id: 9, act: 'play-rate', playing: true });
   assert.deepEqual(partial.map(m => m.episodeId), [null, null, 3], 'browser timing cannot fill either other reading');
   for (const symptoms of [['skips'], ['jitter', 'skips'], ['jerk'], ['jumps']]) {
     const r = await readings({ ...n, symptoms, category: symptoms.includes('jumps') ? 'visual' : 'jerk' }, frames, counter, hold);

@@ -618,7 +618,9 @@ function ipadModel(e) {
 // drag can suggest rotation only when the original has no recorded turn.
 function gestureOf(n, original) {
   const actHint = n.hints.act;
-  const { panSource, ringPlay } = classify(n.text);
+  const { panSource } = classify(n.text);
+  // The speed control (play-rate) can change while the camera is still.
+  if (actHint === 'play') return { action: 'play', matches: e => e.act === 'play' || (!e.act && e.playing === true) };
   if (original && ((actHint === 'rotate' && recordedTurn(original)) ||
       (actHint === 'pointer' && recordedTurn(original, true)))) {
     const primary = recordedTurn(original, true);
@@ -627,10 +629,8 @@ function gestureOf(n, original) {
   const specific = ['pointer', 'scroll'].includes(actHint) && ['drag', 'wheel'].includes(original?.act);
   const mouse = /\b(?:mouse|track ?pad)\b/i.test(n.text);
   const action = panSource || (specific ? original.act : actHint === 'pointer' && mouse ? 'drag' : actHint);
-  const c = { actHint: action, panSource, ringPlay };
-  // A drag with Play in the background cannot verify a Play report,
-  // even after the original has left the window.
-  const primary = action === 'play' || (!panSource && original && matchesAction(original, c, true));
+  const c = { actHint: action, panSource };
+  const primary = !panSource && original && matchesAction(original, c, true);
   // A named mouse takes precedence even when the original predates pointer
   // traces. A drag with no recorded input cannot confirm a mouse gesture.
   const input = action === 'drag' && (mouse ? 'mouse'

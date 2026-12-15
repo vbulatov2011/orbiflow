@@ -12,6 +12,9 @@ import { describeAliasCrops } from './surface-alias.mjs';
 import { param, surfaceOf, surfaceGroup } from './surface-view.mjs';
 import { describeCutBands } from './cut-bands.mjs';
 import { generatorReading } from './generator-marks.mjs';
+import { hasLongDrawGap } from './interaction.mjs';
+import { LIFECYCLE_JERK_ANOMALIES } from './baselines.mjs';
+import { slimPresentation, timingEvidence } from './presentation.mjs';
 
 // The selected view is already matched by recheck. A sharpness comparison
 // also needs the recorded scale. The worst grade can be from another instant.
@@ -164,8 +167,9 @@ function* probesFor(n, original, gesture) {
       if (Number.isFinite(ms)) return { detail: `longest wait to submit the first changed picture ${ms} ms` };
     },
   };
-  if (jerk || playJump) yield {
-    label: 'browser frame timing',
+  if (!jerk && !playJump) return;
+  yield {
+    label: 'paired browser timestamps',
     read(e) {
       const p = e.presentation;
       if (p?.pairs > 0) return {
@@ -176,12 +180,39 @@ function* probesFor(n, original, gesture) {
       };
     },
   };
+  // Keep older grids and the page's drawing intervals as context only.
+  // Neither can fill a missing pair or identify the time of a jump.
+  yield {
+    label: 'rounded browser intervals', optional: true,
+    read(e) {
+      const p = slimPresentation(e);
+      if (!p?.bins) return;
+      const [zero, , , three, longer] = p.bins;
+      return { detail: timingEvidence(p).replace(/\.$/, ''), signal: zero + three + longer > 0 };
+    },
+  };
+  yield {
+    label: 'page draw intervals', optional: true,
+    read(e) {
+      if (has('cold-start') || e.anom?.some(k => LIFECYCLE_JERK_ANOMALIES.has(k))) return;
+      const parts = [];
+      if (Number.isFinite(e.intMax) && e.intMax > 0) parts.push(`longest interval ${e.intMax} ms`);
+      if (Number.isSafeInteger(e.verySlowF) && e.verySlowF >= 0)
+        parts.push(`${e.verySlowF} very slow frame${e.verySlowF === 1 ? '' : 's'}`);
+      if (!parts.length) return;
+      if (Number.isFinite(e.drawHz) && e.drawHz > 0) parts.push(`${e.drawHz} Hz draw target`);
+      const source = ['shown', 'handover', 'clock'].includes(e.by) ? ` (${e.by})` : '';
+      if (Number.isSafeInteger(e.counted)) parts.push(`${e.counted} counted skip${e.counted === 1 ? '' : 's'}${source}`);
+      return { detail: parts.join(' · ') + ` over ${e.frames} frames. Draw intervals do not establish display time`,
+        signal: (e.verySlowF > 0 || e.frames >= 30) && hasLongDrawGap(e) };
+    },
+  };
 }
 
 export function returnMeasurement(n, original, returns, gesture) {
   // Preserve the original single-reading shape for saved days. Each
   // additional question has its own sample, warning and comparison.
-  const [first, ...also] = Array.from(probesFor(n, original, gesture), p => selectReading(p, returns, gesture));
+  const [first, ...also] = Array.from(probesFor(n, original, gesture), p => selectReading(p, returns, gesture)).filter(Boolean);
   if (!first) return null;
   return also.length ? { ...first, also } : first;
 }
@@ -208,6 +239,7 @@ function selectReading(probe, returns, gesture) {
       if (load === 'lower') break;
     } else if (!sample || (sample.load !== 'lower' && load === 'lower')) sample = row;
   }
+  if (probe.optional && !signal && !sample) return null;
   const comparison = signal && signal.load !== 'lower' && sample?.load === 'lower' ? sample : null;
   return { label: probe.label, episodeId: null, ...(signal ?? sample), ...(comparison && { comparison }),
     ...(responseOnly && { responseOnly }) };
