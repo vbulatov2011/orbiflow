@@ -27,16 +27,18 @@
 //
 // THE ROWS (the levers' wave 3). What the device alone decides is a row: a list of [group, value] pairs, made once at
 // load and frozen, in which the first group that holds the device gives the value, and 'any', which holds every device,
-// ends the list. This module's rows use the group 'phone', the view's phone flag. A fact of `s` is never a group: where
-// a rule reads one, it stands around the row's value as it was written. rowOf reads a row and makes nothing.
+// ends the list. This module's rows use the groups 'phone' and 'touch', the view's two flags. A fact of `s` is never a
+// group: where a rule reads one, it stands around the row's value as it was written. rowOf reads a row and makes
+// nothing.
 
 import { POWERVR_D_RE } from './device-profile.js';
 
 export const BASE = 'df5c945';
 
-/** Whether a group of this module's rows holds the device: 'phone', the phone's flag. */
+/** Whether a group of this module's rows holds the device: 'phone', the phone's flag; 'touch', the touch flag. */
 function holds(dev, group) {
-  return group === 'phone' && dev.isPhone;
+  if (group === 'phone') return dev.isPhone;
+  return group === 'touch' && dev.isTouch;
 }
 
 /** The value a row gives the device: that of its first pair whose group holds the device ('any' holds every one). */
@@ -74,15 +76,18 @@ export function base(dev, s, out) {
   return out;
 }
 
+// classBeforeGl's row: the class the engine goes by before a GL context is read, where the caller names none: mobile_mid
+// on a touch device, desktop_high on any other.
+const CLASS_BEFORE_GL_ROW = Object.freeze([Object.freeze(['touch', 'mobile_mid']), Object.freeze(['any', 'desktop_high'])]);
+
 /**
  * The class the engine goes by until a GL context has been read: the caller's (tests name one; the page names none),
- * else mobile_mid on a touch device and desktop_high elsewhere. `opts` is the factory's own option record: only its
- * `gpuClass` is read.
+ * else mobile_mid on a touch device and desktop_high elsewhere (CLASS_BEFORE_GL_ROW). `opts` is the factory's own
+ * option record: only its `gpuClass` is read.
  */
 export function classBeforeGl(dev, s) {
-  const { isTouch } = dev;
   const { opts } = s;
-  let gpuClass = opts && opts.gpuClass ? opts.gpuClass : (isTouch ? 'mobile_mid' : 'desktop_high');
+  let gpuClass = opts && opts.gpuClass ? opts.gpuClass : rowOf(dev, CLASS_BEFORE_GL_ROW);
   return gpuClass;
 }
 
