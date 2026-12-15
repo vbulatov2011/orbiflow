@@ -18560,3 +18560,36 @@ response without a new movement gets a separate line.
 on [iPad, oooo Scrolls](https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8243916748_0.7416255448_-2.9318342775&eye=3.113_0.282_0.91_1.063),
 [iPad, 642 Jets](https://yaroslavvb.github.io/orbiflow/#k=642&p=012&c=&print=jets&tc=c2.1.0_t2.1.0&v=0_2.1869467422_0.3876765407_-0.0314958593) and
 [M5, ∞*∞ Jets](https://yaroslavvb.github.io/orbiflow/#k=i*i&p=f0-f0t-k0&c=&chart=uhp&print=jets&tc=c2.0.1&v=0_1.2072920356_0.1619317627_0.3690893508&z=1.09&eye=-0.247_0.3_1_-2.81).
+
+## Tue 15 Dec 2026 · Hub #179 · Keep the measurements saved when a tab closes
+
+> Yeah, there were significant jerks, at least once every second, and I think they might not be caught by the telemetry on my phone.
+
+See n-1214-204726, Mon 14 Dec 20:47, and the telemetry above. On the
+Pixel 10, the page saved episode 17894 on hide after 224 frames of drag.
+The queue had its timing grid. The visual warning list excluded the whole
+episode because it ended hidden. The same thing can happen on navigation.
+
+- 0. Covered both exit reasons, earlier and later visibility flags, lab,
+  local, sleeping, empty, duplicate and unattended episodes. The new test
+  failed on `aba359d` before the change. The mini passed 65 focused tests.
+- 1. Among 84 directly operated episodes ending on hide or navigation,
+  36 had alerts, nine more had measured warnings and 11 more had timing
+  evidence. The original two populations are unchanged.
+- 4. Inspected the report at the framed Pixel 10 size. Checked both that
+  width and iPad Chrome in simulated Chromium on the mini.
+- 6. Filtered by Pixel 10 and unknown CPU pressure, opened the timing group,
+  checked the original link, switched to high pressure and reset both filters.
+- 7. Kept the active exits separate. No change to scores, verdicts, history
+  or the rules for a matching return visit.
+- 8. Used the same saved episodes. No extra probes or collector calls.
+- 9. “Page hidden or closed” shows how many skips the score excluded at exit.
+- 10. Episode 17894 has eight raw skips with one excluded. Its rounded
+  intervals include 11 at 25 ms, one at 33 ms or longer and three at 0 ms.
+  They cannot establish event spacing. Visibility during the switch is
+  uncertain. Its CPU pressure remains unknown.
+- 11. No full gate, hardware, Safari or M5 evaluation. New approval is
+  needed for nightly hardware runs of changed daily code.
+
+**Waiting for his look** in [the private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts)
+and on [Pixel 10, 442 Scrolls](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1).

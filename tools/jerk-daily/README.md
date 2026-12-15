@@ -343,14 +343,18 @@ The headline at the top is the day in one line, for example
   A skip later excluded from the rate still counts as a recorded skip here.
   Choose a device or a CPU pressure range to count distinct episodes with warnings.
   An unknown peak stays separate. High pressure cannot tell us which app caused it.
+  **Page hidden or closed** lists active visits that ended on a tab switch or
+  navigation separately. The page can save earlier measurements at this point.
+  The final samples can also include effects of the switch. The raw skip count
+  includes any skips marked as excluded at exit. These visits require direct
+  interaction and at least one drawn frame.
   Each recording counts once in the headline and has an inspector link under each matching
   check. Each list also keeps measurements with no corresponding alert, including a blank
   probe, a peak ghosting score of at least 0.4, a soft or blurry grade, missing generator
   marks, or a surface or cut warning. Uneven movement during a drag, wheel gesture,
   zoom or animation appears under detector alerts even when the draw clock is regular.
   A separate timing section shows pending skip counter updates, updates completed in
-  a later episode, held or
-  co-presented pairs, long gaps in presentation timestamps and unusual rounded
+  a later episode, held or co-presented pairs, long gaps in presentation timestamps and unusual rounded
   intervals from the older timing grid. The grid cannot date an event. Late timers,
   pressure alone and missing timestamps do not qualify. A sample cannot establish
   what was on the display between readings.

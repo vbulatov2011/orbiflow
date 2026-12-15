@@ -593,28 +593,31 @@ ${nearbyNote(n, config)}
 function visualAlertsSection(summary, config) {
   const a = summary.visualAlerts;
   if (!a || a.date !== summary.date) return '';
-  const counted = a.withCounters;
   const devices = new Set();
-  for (const group of [...a.groups, ...(counted?.groups ?? [])]) for (const row of group.rows) devices.add(row.device);
+  for (const totals of [a, a.withCounters, a.atExit]) {
+    for (const group of totals?.groups ?? []) for (const row of group.rows) devices.add(row.device);
+  }
   const filters = '<div id="visual-filters" hidden><label>Device<select id="visual-device">' +
     '<option value="">All devices</option>' + [...devices].sort().map(k =>
       `<option value="${esc(k)}">${esc(devShort(summary, config, k))}</option>`).join('') +
     '</select></label><label>CPU pressure<select id="visual-load"><option value="">All readings</option>' +
     '<option value="pressure">Serious or critical</option><option value="lower">Nominal or fair</option>' +
     '<option value="unknown">Unknown</option></select></label></div>';
-  const category = (title, totals, withCounters) =>
+  const category = (title, totals, which) => !totals ? '' :
     `<details class="visual-scope"><summary><strong>${title}</strong>` +
     `<span aria-live="polite">${fmtInt(totals.flagged)} of ${plural(totals.checked, 'episode')} with detector alerts</span></summary>` +
-    visualBreakdown(totals, summary, config, withCounters) + '</details>';
+    (totals === a.atExit ? '<p class="meta">These episodes include input and drawn frames. A tab switch or navigation can affect the final samples. Skip totals include any skips excluded from the score at exit.</p>' : '') +
+    visualBreakdown(totals, summary, config, which) + '</details>';
   return section('visual-alerts', 'Visual warnings',
     '<p class="lede">A picture fault can also trigger a pop. Each episode counts once, using the original counters. Filters apply to listed warnings only. CPU pressure can coincide with a fault without explaining it.</p>' +
     (devices.size ? filters : '') +
-    category('Zero skips and pops', a, false) + (counted ? category('With skips or pops', counted, true) : ''));
+    category('Zero skips and pops', a, 'with both counters at zero') +
+    category('With skips or pops', a.withCounters, 'with skips or pops') +
+    category('Page hidden or closed', a.atExit, 'ending on hide or navigation'));
 }
 
-function visualBreakdown(a, summary, config, withCounters) {
+function visualBreakdown(a, summary, config, which) {
   if (!a.checked) return '<p class="empty">No attended episodes with both counters at zero.</p>';
-  const which = withCounters ? 'with skips or pops' : 'with both counters at zero';
   const lead = `<p class="lede">Of ${plural(a.checked, 'attended episode')} ${which}, ` +
     `<strong>${fmtInt(a.flagged)} had a visual alert</strong> and ${fmtInt(a.measuredOnly)} more had a warning in the measurements. ` +
     (a.timingOnly ? `Browser timing alone identified ${plural(a.timingOnly, 'additional episode')} for review. ` : '') +
@@ -626,7 +629,8 @@ function visualBreakdown(a, summary, config, withCounters) {
     return `<div class="visual-category"><h3>${heading}</h3>` + list.map(g => {
       const rows = g.rows.map(e => {
         const fields = [when(e.ts, summary, config), devShort(summary, config, e.device), displayView(e.view),
-          withCounters && plural(e.skips, 'skip'), withCounters && plural(e.pops, 'pop'), e.detail];
+          e.skips != null && plural(e.skips, 'skip'), e.excludedAtExit > 0 && fmtInt(e.excludedAtExit) + ' excluded at exit',
+          e.pops != null && plural(e.pops, 'pop'), e.detail];
         const cpu = loadGroup({ v: 1, cpuStatus: 'observed', cpuPeak: e.pressure });
         return `<li data-id="${esc(e.id)}" data-dev="${esc(e.device)}" data-cpu="${cpu}">` +
           `${episodeLink(e.id, e.ts, e.build, config)} · ${fields.filter(Boolean).map(esc).join(' · ')}` +

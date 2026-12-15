@@ -36,6 +36,36 @@ test('only eligible recordings from this day with both raw counters at zero qual
   assert.equal(tally.groups.length, 0);
 });
 
+test('a tab switch can end a real gesture, but its samples stay separate from visible warnings', () => {
+  const exit = { act: 'drag', hand: true, focused: false, hidden: true, reason: 'hidden',
+    by: 'shown', drawHz: 60, devKey: 'pixel10', frames: 224, skips: 8, pops: 1, tailSkips: 1,
+    presentation: { bins: [3, 10, 198, 11, 1] }, anom: [] };
+  const navigation = { reason: 'pagehide', hand: true, act: 'wheel', hidden: false, focused: false };
+  const mixed = report([exit, { ...exit, id: 1 }, navigation,
+    { ...exit, hidden: false, reason: 'pagehide', skips: 1, tailSkips: 2, anom: ['severe-ghosting'] },
+    ...[{ attended: false }, { hand: false }, { hand: undefined }, { frames: 0 }, { frames: 0.5 },
+      { reason: 'idle' }, { reason: 'idle-sleep' }, { sleep: true }, { producer: 'agent' },
+      { host: 'local' }, { pageKey: 'cut' }, { ts: toMs }, { skips: null }].map(e => ({ ...exit, ...e }))]);
+  const a = mixed.atExit;
+  assert.equal(mixed.checked, 0);
+  assert.equal(mixed.withCounters, undefined);
+  assert.deepEqual([a.checked, a.flagged, a.measuredOnly, a.timingOnly], [3, 2, 0, 1]);
+  const rows = a.groups.flatMap(g => g.rows);
+  const row = id => rows.find(e => e.id === id);
+  assert.deepEqual([row(1).skips, row(1).pops, row(1).excludedAtExit], [8, 1, 1]);
+  assert.match(row(1).detail, /11 at 25 ms, 1 at 33 ms or longer, 3 at 0 ms.*spacing unknown/);
+  assert.deepEqual([row(3).skips, row(3).pops, row(3).excludedAtExit], [0, 0, 0]);
+  assert.equal(row(4).excludedAtExit, 1);
+  const summary = JSON.parse(readFileSync(new URL('../fixtures/summary-sample.json', import.meta.url)));
+  summary.visualAlerts = { ...mixed, date: summary.date };
+  const html = renderPage({ summary, config }).split(' id="visual-alerts"')[1].split('</section>')[0];
+  assert.match(html, /Page hidden or closed/);
+  assert.match(html, /episode=1\b.*8 skips · 1 excluded at exit · 1 pop.*11 at 25 ms/);
+  assert.match(html, /episode=3\b.*0 skips · 0 pops/);
+  assert.match(html, /option value="pixel10"/);
+  assert.doesNotMatch(html, /undefined|With skips or pops/);
+});
+
 test('measurements without matching alerts retain their own units, validated samples and settled zero-frame reads', () => {
   const cutBands = { checked: 3, jagged: 2, handleEnds: 1, jaggedEnds: 1, maxPx: 4 };
   const crops = { surfaceAliasQueued: 4, surfaceAliasChecks: 3, surfaceAliasRisks: 1 };

@@ -148,7 +148,7 @@ function replay(e, config) {
     device, view, pressure: loadGroup(e.loadContext) === 'unknown' ? null : e.loadContext.cpuPeak };
 }
 
-function summarize(episodes, config) {
+function summarize(episodes, config, atExit = false) {
   const groups = new Map();
   let checked = 0, omitted = 0, flagged = 0, measuredOnly = 0, timingOnly = 0;
   for (const e of episodes) {
@@ -158,7 +158,8 @@ function summarize(episodes, config) {
     const timing = browserTiming(e);
     if (!kinds.size && !readings.length && !timing.length) continue;
     const row = replay(e, config);
-    if (e.skips || e.pops) Object.assign(row, { skips: e.skips, pops: e.pops });
+    if (atExit || e.skips || e.pops) Object.assign(row, { skips: e.skips, pops: e.pops });
+    if (atExit) row.excludedAtExit = countedSkips(e, config).apart.hiding ?? 0;
     const put = (key, label, detail, isTiming = false) => {
       if (!groups.has(key)) groups.set(key, { label, alert: alerts.has(key), ...(isTiming && { timing: true }), rows: [] });
       groups.get(key).rows.push(detail ? { ...row, detail } : row);
@@ -179,16 +180,25 @@ function summarize(episodes, config) {
 export function visualAlerts(date, episodes, config) {
   const { fromMs, toMs } = dayBounds(date, config);
   const page = splitOf(config) === 'page' ? primaryPage(config).key : null;
-  const seen = new Set(), zero = [], withCounters = [];
+  const seen = new Set(), zero = [], withCounters = [], atExit = [];
   for (const e of episodes) {
     if (!Number.isSafeInteger(e?.id) || e.id < 1 || seen.has(e.id) || !Number.isSafeInteger(e.ts) ||
-        e.ts < fromMs || e.ts >= toMs || countedSkips(e, config).whole || !visibleReading(e) ||
+        e.ts < fromMs || e.ts >= toMs || countedSkips(e, config).whole ||
         !count(e.skips) || !count(e.pops) || (page && (e.pageKey || pageOfEpisode(e, config)) !== page)) continue;
+    // A navigation can flush before document.hidden changes. Keep only
+    // direct input with frames on these exits, never inferred attendance
+    // alone. This does not make a hidden episode a visible measurement.
+    const exit = e.reason === 'hidden' || e.reason === 'pagehide';
+    if (exit) {
+      if (!e.attended || e.hand !== true || !count(e.frames) || !e.frames) continue;
+    } else if (!visibleReading(e)) continue;
     seen.add(e.id);
     // Compare the raw counters before any tail exclusions. The original
     // zero-counter series stays comparable with earlier days.
-    (e.skips || e.pops ? withCounters : zero).push(e);
+    if (exit) atExit.push(e);
+    else (e.skips || e.pops ? withCounters : zero).push(e);
   }
   return { date, ...summarize(zero, config),
-    ...(withCounters.length && { withCounters: summarize(withCounters, config) }) };
+    ...(withCounters.length && { withCounters: summarize(withCounters, config) }),
+    ...(atExit.length && { atExit: summarize(atExit, config, true) }) };
 }

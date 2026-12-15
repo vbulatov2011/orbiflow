@@ -698,6 +698,13 @@ Summary: `{date, generatedAt, episodes, builds, devices: {<devKey>: DeviceSummar
   anomaly was omitted. Count each episode once per group. A bare pop count cannot
   identify a detector. Device and pressure filters count unique listed episodes in
   each population, keeping unknown CPU peaks separate. They leave the scores alone.
+  A third, disjoint population, `visualAlerts.atExit`, keeps diagnostic evidence
+  from attended episodes with direct input, positive whole frames and an explicit
+  `hidden` or `pagehide` reason. Navigation can flush before the hidden flag changes.
+  The flag by itself is insufficient. Rows keep raw `skips`, `pops` and the number
+  of those skips set aside by the score at exit (`excludedAtExit`). Sampled events
+  cannot precisely date the remaining skips. Keep these episodes outside the
+  visible lists. This group supplies no verdict or evidence of a matching return.
   Each episode counts once in the first matching category, in order of explicit detector
   alert (including uneven movement), measured warning, browser timing evidence. A group
   links every matching episode, including overlaps. A timing group has `timing: true`.
