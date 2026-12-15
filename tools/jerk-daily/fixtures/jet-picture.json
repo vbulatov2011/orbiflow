@@ -1,0 +1,13 @@
+{
+  "motion": {
+    "v": 1, "solver": "sphere", "frames": 240, "wallMs": 4000,
+    "clockFrames": 239, "clockMs": 4000, "simMs": 3000, "steps": 360,
+    "childFrames": 0, "childClockMs": 0, "childSimMs": 0, "childSteps": 0,
+    "fixedFrames": 160, "pairs": 3, "unmatchedPairs": 1, "observedMs": 300, "travelPx": 3.75, "patches": 12
+  },
+  "picture": {
+    "picturePairs": 30, "pictureHeld": 6, "pictureMs": 500, "pictureMaxRun": 3, "pictureUnclear": 2,
+    "pictureFixedPairs": 20, "pictureFixedHeld": 4, "pictureFixedMs": 320
+  },
+  "delta": { "pictureDeltaRuns": 2, "pictureDeltaMedian": 0.25, "pictureDeltaPeak": 2 }
+}

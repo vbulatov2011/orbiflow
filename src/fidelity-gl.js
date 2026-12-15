@@ -2,13 +2,15 @@
 
 import { QUAD_VS, DOWNSAMPLE_FS, REDUCE_FS, STATS_FS } from './fidelity-math.js';
 import { linkProgram } from './gl-utils.js';
-import { LOOK_BYTES } from './jet-motion.js';
+import { LOOK_BYTES, PICTURE_COUNT, PICTURE_BYTES } from './jet-motion.js';
 
 const DS_SIZE = 64;
 const BLK_SIZE = 4;
 const PBO_BYTES = BLK_SIZE * (BLK_SIZE + 1) * 4; // UHP uses one extra row for changes at the two edges
 const NORMAL_SLOTS = 2;
 const DYE_ROWS = LOOK_BYTES / (4 * BLK_SIZE);
+const PICTURE_ROWS = PICTURE_BYTES / (4 * BLK_SIZE);
+const SAMPLE_BYTES = Math.max(LOOK_BYTES, PICTURE_COUNT * PICTURE_BYTES);
 
 const safeGetParam = (gl, pname) => { try { return gl.getParameter(pname); } catch { return undefined; } };
 
@@ -53,6 +55,7 @@ export function createFidelityGL({
   let statsProg = null, statsLocCurr = null;
   let dyeScale = null, dyeBytes = null;
   const dyeSlots = [], dyePending = [];
+  let strip = null;
   const dsSlots = [null, null];
   let redTarget = null, statsTarget = null;
   // One fence covers a comparison and its optional stats. Reserve a third
@@ -94,6 +97,7 @@ export function createFidelityGL({
       try { g.deleteBuffer(s.pbo); } catch {}
     }
     dyePending.length = dyeSlots.length = 0;
+    strip = null;
     dyeScale = dyeBytes = null;
     for (const slot of slots) {
       if (slot.sync) { try { g.deleteSync(slot.sync); } catch {} }
@@ -166,7 +170,7 @@ export function createFidelityGL({
 
     dsSlots[0] = makeTexFbo(gl, DS_SIZE); dsSlots[1] = makeTexFbo(gl, DS_SIZE);
     redTarget = makeTexFbo(gl, BLK_SIZE, BLK_SIZE + 1);
-    if (statsProg) statsTarget = makeTexFbo(gl, BLK_SIZE, BLK_SIZE + DYE_ROWS);
+    if (statsProg) statsTarget = makeTexFbo(gl, BLK_SIZE, BLK_SIZE + DYE_ROWS + PICTURE_COUNT * PICTURE_ROWS);
     for (const slot of slots) {
       slot.red = allocPbo(gl);
       if (statsProg) slot.stats = allocPbo(gl);
@@ -362,32 +366,57 @@ export function createFidelityGL({
     g.bindVertexArray(null); g.useProgram(null);
   }
 
-  // Two looks at a fixed view. Phones may only poll once a second, so
-  // queue both independently of pop comparisons. Never wait for a slot.
+  // Two looks at a fixed view or a strip of adjacent renders. A strip
+  // fills one viewport per frame but issues only one asynchronous read.
+  // Queue independently of the pop comparisons. Never wait for a slot.
   function sampleDye(tex, wPx, hPx, request) {
     const g = glCtx;
-    if (!gpuReady || !statsTarget || dyeScale == null || !tex || dyePending.length >= 2) return false;
-    let s = dyeSlots.find(x => !x.sync);
-    if (!s) {
-      const pbo = allocPbo(g, LOOK_BYTES);
-      if (!pbo) return false;
-      dyeSlots.push(s = { pbo });
+    if (!gpuReady || !statsTarget || dyeScale == null || !tex) return false;
+    const { index, sequence } = request;
+    const read = !sequence || index + 1 === PICTURE_COUNT;
+    if (sequence) {
+      if (index === 0) strip = { sequence, epoch: getEpoch(), next: 0 };
+      if (strip?.sequence !== sequence || strip.next !== index || strip.epoch !== getEpoch()) return false;
+      strip.next++;
+      if (read) strip = null;
     }
-    const { w, h, pitch } = request, spacing = Math.min(w, h) * 0.18;
+    let s;
+    if (read) {
+      if (dyePending.length >= 2) return false;
+      s = dyeSlots.find(x => !x.sync);
+      if (!s) {
+        const pbo = allocPbo(g, SAMPLE_BYTES);
+        if (!pbo) return false;
+        dyeSlots.push(s = { pbo });
+      }
+    }
+    const start = sequence ? BLK_SIZE + DYE_ROWS : BLK_SIZE;
+    const y = sequence ? start + index * PICTURE_ROWS : start;
     g.disable(g.SCISSOR_TEST); g.disable(g.BLEND); g.disable(g.DEPTH_TEST); g.disable(g.CULL_FACE);
     g.bindFramebuffer(g.FRAMEBUFFER, statsTarget.fbo);
-    g.viewport(0, BLK_SIZE, BLK_SIZE, DYE_ROWS);
+    g.viewport(0, y, BLK_SIZE, sequence ? PICTURE_ROWS : DYE_ROWS);
     g.useProgram(statsProg);
     g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, tex);
-    g.uniform1i(statsLocCurr, 0); g.uniform4f(dyeScale, pitch / w, pitch / h, spacing / w, spacing / h);
+    g.uniform1i(statsLocCurr, 0);
+    if (sequence) {
+      const side = Math.min(wPx, hPx) * 0.9;
+      g.uniform4f(dyeScale, -1, y, side / wPx, side / hPx);
+    } else {
+      const { w, h, pitch } = request, spacing = Math.min(w, h) * 0.18;
+      g.uniform4f(dyeScale, pitch / w, pitch / h, spacing / w, spacing / h);
+    }
     g.bindVertexArray(vao);
     g.drawArrays(g.TRIANGLES, 0, 3);
-    g.bindBuffer(g.PIXEL_PACK_BUFFER, s.pbo);
-    g.readPixels(0, BLK_SIZE, BLK_SIZE, DYE_ROWS, g.RGBA, g.UNSIGNED_BYTE, 0);
-    s.sync = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    g.bindBuffer(g.PIXEL_PACK_BUFFER, null); g.bindFramebuffer(g.FRAMEBUFFER, null);
+    if (read) {
+      g.bindBuffer(g.PIXEL_PACK_BUFFER, s.pbo);
+      g.readPixels(0, start, BLK_SIZE, sequence ? PICTURE_COUNT * PICTURE_ROWS : DYE_ROWS, g.RGBA, g.UNSIGNED_BYTE, 0);
+      s.sync = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      s.size = sequence ? PICTURE_COUNT * PICTURE_BYTES : LOOK_BYTES;
+      g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
+    }
+    g.bindFramebuffer(g.FRAMEBUFFER, null);
     g.viewport(0, 0, wPx, hPx); g.bindVertexArray(null); g.useProgram(null);
-    if (!s.sync) return false;
+    if (!read || !s.sync) return false;
     s.receive = request.receive; s.epoch = getEpoch();
     dyePending.push(s);
     return true;
@@ -402,11 +431,12 @@ export function createFidelityGL({
       const receive = s.receive;
       s.receive = null;
       if (s.epoch !== getEpoch() || (status !== g.ALREADY_SIGNALED && status !== g.CONDITION_SATISFIED)) continue;
-      dyeBytes ??= new Uint8Array(LOOK_BYTES);
+      dyeBytes ??= new Uint8Array(SAMPLE_BYTES);
       g.bindBuffer(g.PIXEL_PACK_BUFFER, s.pbo);
-      g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, dyeBytes);
+      const bytes = dyeBytes.subarray(0, s.size);
+      g.getBufferSubData(g.PIXEL_PACK_BUFFER, 0, bytes);
       g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
-      receive(dyeBytes);
+      receive(bytes);
     }
   }
 

@@ -1,7 +1,123 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createJetMotion, dyeShift, LOOK_BYTES, SIDE, PATCH_COUNT } from '../src/jet-motion.js';
+import { createJetMotion, dyeShift, LOOK_BYTES, SIDE, PATCH_COUNT, PICTURE_BYTES, PICTURE_COUNT } from '../src/jet-motion.js';
 import { sanitizeJetMotion } from '../collector/src/jet-motion.js';
+
+function burst(m, { start = 0, stride = 1, skip = -1, change = -1, solver = 'sphere', moving = 0 } = {}) {
+  const bytes = new Uint8Array(PICTURE_BYTES * PICTURE_COUNT);
+  let last;
+  for (let i = 0; i < PICTURE_COUNT; i++) {
+    const t = start + i * 1000 / 60, fixed = i >= moving, width = i === change ? 810 : 800;
+    m.frame(t, solver, fixed, width, 500, true);
+    if (i === skip) continue;
+    last = m.picture(t, fixed, width, 500);
+    if (!last) continue;
+    assert.equal(last.index, i);
+    // Colour changes without a luminance ramp. Alpha varies every draw.
+    const k = i * PICTURE_BYTES;
+    if (stride) bytes[k + 5] = 80 + Math.floor(i / stride);
+    bytes[k + 3] = i;
+  }
+  return () => { if (last?.index === PICTURE_COUNT - 1) last.receive(bytes); };
+}
+
+test('adjacent scene samples distinguish 60, 30 and 15 changes/s, a still picture and a blank one', () => {
+  for (const solver of ['sphere', 'flat', 'hyperbolic']) {
+    for (const [stride, held, streak, hz] of [[1, 0, 0, 60], [2, 4, 1, 30], [4, 6, 3, 15], [99, 8, 8, 0]]) {
+      const m = createJetMotion();
+      burst(m, { stride, solver, moving: 4 })();
+      const r = m.snapshot();
+      assert.equal(r.picturePairs, 8);
+      assert.equal(r.pictureHeld, held);
+      assert.equal(r.pictureMaxRun, streak);
+      assert.equal(r.pictureFixedPairs, 4);
+      assert.equal(r.pictureFixedHeld, held / 2);
+      assert.equal(r.pictureUnclear, 0);
+      assert.equal(Math.round(1000 * (r.picturePairs - held) / r.pictureMs), hz);
+      assert.deepEqual(sanitizeJetMotion(r), r);
+    }
+  }
+  const m = createJetMotion();
+  burst(m, { stride: 0 })();
+  assert.equal(m.snapshot().pictureUnclear, 8);
+  assert.equal(m.snapshot().picturePairs, 0);
+  assert.equal(m.snapshot().pictureHeld, 0);
+});
+
+test('incomplete runs, late reads and resizes never bridge a gap or spend a second burst in one second', () => {
+  for (const options of [{ skip: 3 }, { change: 2 }]) {
+    const m = createJetMotion();
+    burst(m, options)();
+    burst(m, { start: 200 })();
+    assert.equal(m.snapshot().picturePairs, undefined);
+    const old = burst(m, { start: 1100, stride: 2 });
+    m.reset();
+    burst(m, { start: 1300 })();
+    old();
+    assert.equal(m.snapshot().picturePairs, undefined);
+    burst(m, { start: 2200, stride: 4 })();
+    burst(m, { start: 3300, stride: 2 })();
+    const r = m.snapshot();
+    assert.equal(r.picturePairs, 16);
+    assert.equal(r.pictureHeld, 10);
+    assert.equal(r.pictureMaxRun, 3);
+    assert.equal(r.pictureFixedMs, r.pictureMs);
+    assert.equal(r.pictureMs, 266.667);
+  }
+});
+
+test('scene repeats reach the anomaly stream once per episode, independent of the skip count', () => {
+  const events = [];
+  const m = createJetMotion({ emit: (kind, detail) => events.push({ kind, ...detail }) });
+  burst(m, { stride: 0 })();
+  burst(m, { start: 1100, stride: 1 })();
+  burst(m, { start: 2200, stride: 99 })();
+  assert.equal(events.length, 0);
+  burst(m, { start: 3300, stride: 4 })();
+  burst(m, { start: 4400, stride: 4 })();
+  assert.deepEqual(events, [{ kind: 'sampled-scene-repeat', severity: 'low', source: 'scene',
+    t: 3300 + 8000 / 60, zeroFrac: 0.75, streak: 3 }]);
+  m.reset();
+  burst(m, { start: 5500, stride: 2 })();
+  assert.equal(events.length, 2);
+  assert.equal(events[1].zeroFrac, 0.5);
+});
+
+test('a large sixth change among even draws is distinct from a camera move, a long frame or weak noise', () => {
+  for (const mode of ['pulse', 'even', 'camera', 'slow frame', 'noise']) {
+    const events = [];
+    const m = createJetMotion({ emit: (kind, detail) => events.push({ kind, ...detail }) });
+    for (const start of [0, 1100]) {
+      const pixels = new Uint8Array(PICTURE_COUNT * PICTURE_BYTES);
+      for (let i = 0; i < PICTURE_COUNT; i++) {
+        const t = start + i * 16 + (mode === 'slow frame' && i >= 6 ? 32 : 0);
+        const fixed = mode !== 'camera' || i !== 6;
+        m.frame(t, 'sphere', fixed, 800, 600, true);
+        const request = m.picture(t, fixed, 800, 600);
+        const value = i + (i >= 6 && mode !== 'even' ? 9 : 0);
+        const offset = i * PICTURE_BYTES;
+        for (let k = 0; k < PICTURE_BYTES; k += 4) {
+          const rgb = (k % 8 ? 100 : 20) + (mode === 'noise' && k > 0 ? 0 : value);
+          pixels.fill(rgb, offset + k, offset + k + 3);
+        }
+        if (i === PICTURE_COUNT - 1) request.receive(pixels);
+      }
+    }
+    const r = m.snapshot();
+    assert.equal(r.pictureHeld, 0);
+    assert.equal(r.picturePairs, 16);
+    assert.equal(events.length, mode === 'pulse' ? 1 : 0, mode);
+    if (mode === 'pulse') {
+      assert.equal(events[0].kind, 'sampled-scene-pulse');
+      assert.equal(events[0].score, 10);
+      assert.equal(r.pictureDeltaRuns, 2);
+      assert.equal(r.pictureDeltaMedian, 1);
+      assert.equal(r.pictureDeltaPeak, 10);
+    }
+    if (mode === 'camera' || mode === 'slow frame') assert.equal(r.pictureDeltaRuns, undefined);
+    assert.deepEqual(sanitizeJetMotion(r), r);
+  }
+});
 
 // A known translation of a two-dimensional luminance field. No motion
 // vectors from the renderer or solver enter the measurement.

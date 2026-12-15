@@ -49,10 +49,20 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...base, id: 211, ghostFrames: 3, ghostSamples: 10, ghostLostDetail: true, ghostMax: 0.75, pops: 1 },
     { ...base, id: 212, ghostFrames: 2 },
     { ...jets, id: 18824 }, // The original report had only wheel and frame timing.
-    { ...jets, id: 213, producer: 'human', diagnostics: { jetMotion: motion } },
+    { ...jets, id: 213, producer: 'human', diagnostics: { jetMotion: { ...motion,
+      picturePairs: 60, pictureHeld: 12, pictureMaxRun: 4, pictureUnclear: 7, pictureMs: 1000,
+      pictureFixedPairs: 15, pictureFixedHeld: 10, pictureFixedMs: 250 } } },
     { ...jets, id: 214, jetMotion: { ...motion, clockMs: 0, simMs: 0, childClockMs: 0,
       childSimMs: 0, observedMs: 0, travelPx: 0, pairs: 0, patches: 0 } },
-    { ...jets, id: 215, jetMotion: { ...motion, simMs: 0, travelPx: 0 } },
+    { ...jets, id: 215, jetMotion: { ...motion, simMs: 0, travelPx: 0,
+      picturePairs: 3, pictureHeld: 3, pictureMaxRun: 3, pictureUnclear: 0, pictureMs: 50,
+      pictureFixedPairs: 0, pictureFixedHeld: 0, pictureFixedMs: 0 } },
+    { ...jets, id: 216, skips: 0, anomalyCount: 1,
+      anomalies: [{ tRelMs: 500, kind: 'sampled-scene-pulse', severity: 'low', score: 8, thresh: 4 }],
+      jetMotion: { ...motion,
+        picturePairs: 16, pictureHeld: 0, pictureMaxRun: 0, pictureUnclear: 0, pictureMs: 266.667,
+        pictureFixedPairs: 16, pictureFixedHeld: 0, pictureFixedMs: 266.667,
+        pictureDeltaRuns: 2, pictureDeltaMedian: 0.25, pictureDeltaPeak: 2 } },
     { ...base, id: 18901, sig: '248', print: 'jets', chart: 'uhp', primaryAction: 'wheel', by: 'handover',
       durationMs: 4100, frames: 246, skips: 18, skipRuns: 1, lostPictures: 1, gpuEstimatedSkips: 17,
       stood: { hz: 120, by: [1, 0, 244, 0, 1], ms: 4100 } },
@@ -100,10 +110,20 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await close();
     await open(214);
     assert.equal((await jetPanel.textContent()).match(/Unmeasured/g)?.length, 3);
+    assert.match(await jetPanel.textContent(), /Rendered scene unmeasured/);
     await close();
     await open(215);
     assert.match(await jetPanel.textContent(), /Simulation · 0 simulated s\/s/);
     assert.match(await jetPanel.textContent(), /Fixed-camera dye · 0 CSS px\/s/);
+    assert.match(await jetPanel.textContent(), /Sampled scene before bloom · 0 changes\/s/);
+    assert.match(await jetPanel.textContent(), /Fixed-camera subset · Unmeasured/);
+    assert.doesNotMatch(await jetPanel.textContent(), /RGB levels per draw/);
+    await close();
+    assert.match(await row(216).textContent(), /Uneven scene updates/);
+    await open(216);
+    await checkFits(jetPanel);
+    assert.match(await jetPanel.textContent(), /0\.25 median, 2 peak RGB levels per draw\s+2 qualifying runs/);
+    assert.match(await page.textContent('#inspector-body'), /at least four times the median/);
     await close();
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
@@ -119,6 +139,9 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       assert.match(summary, /Zoom solver · 0\.5 simulated s\/s/);
       assert.match(summary, /Fixed-camera dye · 20 CSS px\/s/);
       assert.match(summary, /3 pairs over 250 ms · 2 unmatched/);
+      assert.match(summary, /Sampled scene before bloom · 48 changes\/s\s+12\/60 held over 1000 ms/);
+      assert.match(summary, /Longest hold · 4 intervals ·\s+7 unclear/);
+      assert.match(summary, /Fixed-camera subset · 20 changes\/s\s+10\/15 held over 250 ms/);
       await jetPanel.screenshot({ path: path.join(screenshotDir, 'jet-motion-' + profile.id + '.png') });
       await close();
       await risk(211).screenshot({ path: path.join(screenshotDir, 'ghost-risk-' + profile.id + '.png') });

@@ -3,6 +3,76 @@
 // Two looks at the same sixteen patches, separated by about 100 ms, use
 // one coordinate system (CSS pixels). No pixel data leaves the page.
 export const PATCH_COUNT = 16, SIDE = 16, LOOK_BYTES = PATCH_COUNT * SIDE * SIDE;
+// A burst spans two whole cycles when the picture advances only on
+// every fourth draw. Nine 16 by 16 RGB samples share one async read.
+export const PICTURE_COUNT = 9, PICTURE_BYTES = 16 * 16 * 4;
+
+function comparePictures(m, frames, pixels) {
+  if (pixels.length < PICTURE_COUNT * PICTURE_BYTES) return;
+  if (m.picturePairs == null) Object.assign(m, {
+    picturePairs: 0, pictureHeld: 0, pictureMaxRun: 0, pictureMs: 0, pictureUnclear: 0,
+    pictureFixedPairs: 0, pictureFixedHeld: 0, pictureFixedMs: 0,
+  });
+  // A flat or unseeded patch cannot show motion. Ignore alpha. Hold
+  // means identical sampled RGB values, with no perceptual threshold.
+  const before = m.pictureHeld, unclear = m.pictureUnclear, fixed = m.pictureFixedPairs;
+  const changes = [];
+  let shortest = Infinity, longestMs = 0;
+  let streak = 0, longest = 0, previousDetailed = false;
+  for (let i = 0; i < PICTURE_COUNT; i++) {
+    const base = i * PICTURE_BYTES;
+    let detailed = false, difference = 0;
+    for (let j = base; j < base + PICTURE_BYTES; j += 4) {
+      for (let c = 0; c < 3; c++) {
+        const v = pixels[j + c];
+        if (Math.abs(v - pixels[base + c]) >= 8) detailed = true;
+        if (i) difference += Math.abs(v - pixels[j + c - PICTURE_BYTES]);
+      }
+    }
+    if (i > 0) {
+      if (detailed && previousDetailed) {
+        const dt = frames[i].t - frames[i - 1].t;
+        const identical = difference === 0;
+        m.picturePairs++; m.pictureMs += dt;
+        streak = identical ? streak + 1 : 0;
+        if (identical) m.pictureHeld++;
+        longest = Math.max(longest, streak);
+        if (frames[i].fixed && frames[i - 1].fixed) {
+          m.pictureFixedPairs++; m.pictureFixedMs += dt;
+          if (identical) m.pictureFixedHeld++;
+          shortest = Math.min(shortest, dt);
+          longestMs = Math.max(longestMs, dt);
+          changes.push(difference / (PICTURE_BYTES * 0.75));
+        }
+      } else {
+        m.pictureUnclear++; streak = 0;
+      }
+    }
+    previousDetailed = detailed;
+  }
+  m.pictureMaxRun = Math.max(m.pictureMaxRun, longest);
+  // Flag the reported half/quarter-rate pattern only in a complete
+  // run with evidence of change. A perfectly still scene and a blank
+  // one both retain their measurements without a motion verdict.
+  const held = m.pictureHeld - before, pairs = PICTURE_COUNT - 1;
+  if (unclear === m.pictureUnclear && held >= pairs / 2 && held < pairs) {
+    return { kind: 'sampled-scene-repeat', t: frames[pairs].t, zeroFrac: held / pairs, streak: longest };
+  }
+  // At 532 every scene changed. Every sixth update was much larger.
+  // Only compare equal-cadence draws with the camera at rest. A long
+  // browser interval is itself sufficient to produce a larger delta.
+  if (!held && m.pictureFixedPairs - fixed === pairs && longestMs <= shortest * 1.25) {
+    const typical = median(changes), peak = changes[pairs - 1];
+    m.pictureDeltaRuns = (m.pictureDeltaRuns || 0) + 1;
+    if (m.pictureDeltaRuns === 1 || peak - typical > m.pictureDeltaPeak - m.pictureDeltaMedian) {
+      m.pictureDeltaMedian = typical;
+      m.pictureDeltaPeak = peak;
+    }
+    if (peak >= 1 && peak >= 4 * typical) {
+      return { kind: 'sampled-scene-pulse', t: frames[pairs].t, score: +(peak / typical).toFixed(2), thresh: 4 };
+    }
+  }
+}
 const median = a => {
   a.sort((x, y) => x - y);
   return (a[(a.length - 1) >> 1] + a[a.length >> 1]) / 2;
@@ -69,13 +139,15 @@ export function dyeShift(a, b, pitch) {
   return shifts.length < 3 ? null : { travelPx: pitch * median(shifts), patches: shifts.length };
 }
 
-export function createJetMotion() {
+export function createJetMotion({ emit } = {}) {
   let window = null, last = null, first = null, due = 0, fixedSince = null;
+  let burst = null, nextBurst = 0;
+  const reported = new Set();
   function interrupt() {
-    first = last = fixedSince = null;
+    burst = first = last = fixedSince = null;
   }
   // Keep the GPU budget across window boundaries, including rapid view changes.
-  function reset() { interrupt(); window = null; }
+  function reset() { interrupt(); window = null; reported.clear(); }
   function frame(t, solver, fixed, w, h, child, clock) {
     if (!Number.isFinite(t)) { interrupt(); return null; }
     const m = window ??= {
@@ -124,13 +196,47 @@ export function createJetMotion() {
       m.pairs++; m.observedMs += t - a.t; m.travelPx += match.travelPx; m.patches += match.patches;
     } };
   }
+  // Unlike the dye measurement this also observes a moving camera. A
+  // missed draw, resize, context loss or reset invalidates the sequence.
+  function picture(t, fixed, w, h) {
+    const m = window;
+    if (!m || t !== last || !(Math.min(w, h) >= 96)) { burst = null; return null; }
+    if (burst && (burst.w !== w || burst.h !== h || burst.frame + 1 !== m.frames ||
+        t <= burst.t || t - burst.t > 250)) burst = null;
+    if (!burst) {
+      if (t < nextBurst) return null;
+      burst = { w, h, frames: [] };
+      nextBurst = t + 1000;
+    }
+    const b = burst, index = b.frames.length;
+    b.t = t; b.frame = m.frames;
+    b.frames.push({ t, fixed: !!fixed });
+    if (index + 1 === PICTURE_COUNT) burst = null;
+    return { index, sequence: b, receive(pixels) {
+      if (window !== m || index + 1 !== PICTURE_COUNT) return;
+      const event = comparePictures(m, b.frames, pixels);
+      if (event && !reported.has(event.kind)) {
+        const { kind, ...detail } = event;
+        reported.add(kind);
+        emit?.(kind, { ...detail, severity: 'low', source: 'scene' });
+      }
+    } };
+  }
   function snapshot() {
     if (!window) return null;
     const m = { ...window };
     for (const k of ['wallMs', 'clockMs', 'simMs', 'childClockMs', 'childSimMs', 'observedMs', 'travelPx']) {
       m[k] = Math.round(m[k] * 1000) / 1000;
     }
+    if (m.picturePairs != null) {
+      m.pictureMs = Math.round(m.pictureMs * 1000) / 1000;
+      m.pictureFixedMs = Math.round(m.pictureFixedMs * 1000) / 1000;
+    }
+    if (m.pictureDeltaRuns) {
+      m.pictureDeltaMedian = +m.pictureDeltaMedian.toFixed(4);
+      m.pictureDeltaPeak = +m.pictureDeltaPeak.toFixed(4);
+    }
     return m;
   }
-  return { frame, reset, interrupt, snapshot };
+  return { frame, picture, reset, interrupt, snapshot };
 }

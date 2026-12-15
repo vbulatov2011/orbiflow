@@ -880,7 +880,9 @@ export function classify(text) {
   const simulation = slowSimulation(t);
   if (simulation) {
     extra.push(['simulation-speed', t.search(/\b(?:slow|slowly|slowness)\b/i)]);
-    if (category === 'other') category = 'jerk';
+    // The general "too slowly" speed tag alone used to move a report
+    // about the fluid into features, dropping the episode and its motion.
+    if (category === 'other' || (category === 'feature' && tags.get('speed')?.w === score.feature)) category = 'jerk';
   }
   for (const [tag, re] of QUALIFIERS) if (re.test(t)) extra.push([tag, t.search(re)]);
 

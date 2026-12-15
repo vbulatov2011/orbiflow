@@ -143,6 +143,29 @@ as `jetMotion` on compact rows. The print can be slow even at a steady 60 Hz.
   search range can leave too few usable patches. `unmatchedPairs` counts
   those comparisons. Only a matched pair can show a measured standstill.
   Compare similar views, viscosity and zoom before judging the speed.
+- An optional group of eight fields describes adjacent rendered scenes
+  sampled before bloom. `pictureHeld` counts exact RGB matches among
+  `picturePairs` valid comparisons. `pictureMaxRun` counts consecutive
+  held intervals in the longest run. `pictureUnclear` counts excluded
+  comparisons with too little detail. Observed changes per second are
+  `1000 × (picturePairs − pictureHeld) / pictureMs`, using only the elapsed
+  time of valid pairs. Apply the same calculation to `pictureFixedPairs`,
+  `pictureFixedHeld` and `pictureFixedMs` while the camera was still.
+  Missing or zero pairs give no rate. Matching samples can miss motion
+  elsewhere. Display FPS and freezes need separate evidence.
+- A complete sequence with at least four held intervals in eight and
+  at least one change produces a low-severity `sampled-scene-repeat`
+  observation. It enters recent issues even with zero skips. `zeroFrac`
+  and `streak` describe that sequence. The totals cover the whole episode.
+  The logger reports it at most once per episode. A flat or completely
+  static sequence alone leaves the observation unset.
+- `pictureDeltaRuns` counts fixed-camera bursts with eight changing pairs
+  and a longest interval at most 1.25× the shortest. For each draw the
+  page averages absolute changes in 8-bit RGB channels. `pictureDeltaMedian`
+  and `pictureDeltaPeak` describe the burst with the largest peak minus
+  median, in RGB levels per draw. A peak of at least one level and at least
+  four times its median triggers one low-severity `sampled-scene-pulse`
+  per episode. Uneven updates leave visibility and cause unresolved.
 
 ## During use
 

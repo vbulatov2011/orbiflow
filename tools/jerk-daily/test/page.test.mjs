@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { renderPage, headline, trendDirection } from '../lib/page.mjs';
 import { aggregate, slim } from '../lib/telemetry.mjs';
+import { joinNotes, ruleCaughtJerk } from '../lib/notes.mjs';
 import { score, play4xPanel, labTotals, leakCheck, nightRuns } from '../lib/score.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -399,6 +400,32 @@ test('long lists fold: notes no instrument measures under their count, cells pas
   assert.match(rest, /^<summary>3 more cells, ranked lower<\/summary>/);
   assert.ok(text(rest).includes('cell-13') && !text(top).includes('cell-13'));
   assert.match(rest, /<tr><td>13<\/td>/, 'the folded rows keep their rank');
+});
+
+test('Jets picture evidence reaches jerk, choppiness and simulation notes without changing their verdicts', () => {
+  const { motion, picture, delta } = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-picture.json'), 'utf8'));
+  const ts = Date.parse('2026-12-10T20:00:00Z');
+  const episode = slim({ id: 11, ts, app: 'orbiflow', host: 'github-pages', deviceLabel: 'macOS 26 · Chrome 158 · M5 Max',
+    sig: '3333', print: 'jets', chart: 'disc', primaryAction: 'drag', frames: motion.frames, skips: 0, jetMotion: motion }, config);
+  const agg = aggregate([episode], config);
+  for (const symptom of ['The Jets look jerky.', 'The Jets look choppy.', 'The fluid moves too slowly.']) {
+    const input = [{ id: 'n-test', ts, text: 'Feedback for Orbiflow. ' + symptom }];
+    const joined = patch => joinNotes(input, [{ ...episode, jetMotion: { ...motion, ...patch } }], config,
+      { caughtJerk: ruleCaughtJerk, baselines: {}, block: false });
+    const notes = joined({ ...picture, ...delta });
+    assert.equal(notes[0].episodeId, 11);
+    assert.equal(notes[0].caught, 'no');
+    assert.equal(notes[0].why, joined({})[0].why);
+    const summary = score({ date: '2026-12-10', agg, notes, labs: [], history: null, config, now: NOW });
+    const card = text(sectionOf(renderPage({ summary, config }), 'noticed'));
+    for (const evidence of [card, summary.fixQueue[0].prompt]) {
+      has(evidence, ['solver 0.75 simulated s/s', 'sampled scene before bloom 48 changes/s (6/30 held over 500 of 4000 ms)',
+        'longest hold 3 intervals, 2 unclear', 'fixed-camera subset 50 changes/s (4/20 held over 320 ms)',
+        'fixed-camera change 0.25 median, 2 peak RGB levels per draw (2 qualifying runs)',
+        'Display FPS and freezes require separate evidence.'], symptom);
+      assert.doesNotMatch(evidence, /sampled-scene-pulse/);
+    }
+  }
 });
 
 test('what you noticed: each note with its time, his words, device, view, build and its lag behind main, caught or missed with why', () => {

@@ -2105,6 +2105,8 @@
       ['surface-faceting', 'Faceted handle'],
       ['surface-alias-risk', 'Surface aliasing risk'],
       ['disc-rim-gap', 'Disc rim gap'],
+      ['sampled-scene-repeat', 'Repeated scene samples'],
+      ['sampled-scene-pulse', 'Uneven scene updates'],
       ['pan-drift', 'Pan drift'],
       ['cut-band-jagged', 'Jagged cut band'],
       ['feature-label-jump', 'Label jump'],
@@ -2134,7 +2136,7 @@
 
     function anomalyBadgeClass(kind) {
       const k = String(kind || '');
-      if (CADENCE_JERK_KINDS.includes(k)) return 'badge-cadence';
+      if (CADENCE_JERK_KINDS.includes(k) || k === 'sampled-scene-repeat' || k === 'sampled-scene-pulse') return 'badge-cadence';
       if (k === 'drs-flicker' || k === 'drs-thrash') return 'badge-flicker';
       if (k === 'cold-start-hitch' || k === 'view-switch-stall' || k === 'visual-stall') return 'badge-hitch';
       if (k === 'tab-return-reload' || k === 'tab-return') return 'badge-reload';
@@ -3394,6 +3396,17 @@
       const solver = (label, frames, ms, sim, steps) => `
         <div><strong>${label}</strong> · ${rate(sim, ms, frames, 'simulated s/s')}
           <div class="muted">${esc(frames)} frames · ${esc(ms)} ms observed · ${esc(steps)} steps</div></div>`;
+      const scene = (label, pairs, held, ms) => `
+        <div><strong>${label}</strong> · ${rate((pairs - held) * 1000, ms, pairs, 'changes/s')}
+          ${pairs > 0 ? `<div class="muted">${esc(held)}/${esc(pairs)} held over ${esc(ms)} ms</div>` : ''}</div>`;
+      const pictures = m.picturePairs == null ? '<div>Rendered scene unmeasured.</div>' : `
+        ${scene('Sampled scene before bloom', m.picturePairs, m.pictureHeld, m.pictureMs)}
+        <div>${m.picturePairs ? `Longest hold · ${esc(m.pictureMaxRun)} interval${m.pictureMaxRun === 1 ? '' : 's'} · ` : ''}
+          ${esc(m.pictureUnclear)} unclear</div>
+        ${scene('Fixed-camera subset', m.pictureFixedPairs, m.pictureFixedHeld, m.pictureFixedMs)}
+        ${m.pictureDeltaRuns ? `<div><strong>Fixed-camera change</strong> · ${esc(m.pictureDeltaMedian)} median, ${esc(m.pictureDeltaPeak)} peak RGB levels per draw
+          <div class="muted">${esc(m.pictureDeltaRuns)} qualifying run${m.pictureDeltaRuns === 1 ? '' : 's'} · Showing the run with the largest gap between peak and median. Visibility and cause are unknown.</div></div>` : ''}
+        <div class="muted">Held samples match exactly in RGB. Display FPS and freezes require separate evidence.</div>`;
       return `<section id="inspector-jet-motion" class="drawer-section">
         <h4>Jets motion · ${esc(m.solver)}</h4>
         <div>${esc(m.frames)} active frames over ${esc(m.wallMs)} ms</div>
@@ -3401,6 +3414,7 @@
         ${m.childFrames > 0 ? solver('Zoom solver', m.childFrames, m.childClockMs, m.childSimMs, m.childSteps) : ''}
         <div><strong>Fixed-camera dye</strong> · ${rate(m.travelPx, m.observedMs / 1000, m.pairs, 'CSS px/s')}
           <div class="muted">${esc(m.fixedFrames)} fixed frames · ${esc(m.pairs)} pairs over ${esc(m.observedMs)} ms · ${esc(m.unmatchedPairs)} unmatched · ${esc(m.patches)} patches</div></div>
+        ${pictures}
       </section>`;
     }
 
@@ -4141,6 +4155,8 @@
           const label = VISUAL_LABELS.get(kind);
           const parts = [];
           if (kind === 'visual-stall') parts.push('The camera stopped while frame callbacks continued');
+          if (kind === 'sampled-scene-repeat') parts.push('At least four of eight intervals repeated the sampled RGB values');
+          if (kind === 'sampled-scene-pulse') parts.push('Fixed-camera change peaked at one RGB level or more and at least four times the median');
           if (pop && pop.kind !== kind) parts.push(`pop=${pop.kind}`);
           for (const [ak, av] of Object.entries({ ...pop, ...an })) {
             if (['tRelMs', 'ts', 't', 'seq', 'kind', 'severity'].includes(ak)) continue;

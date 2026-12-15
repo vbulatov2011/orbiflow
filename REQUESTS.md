@@ -14455,6 +14455,48 @@ Frieze/Ring) and Surface/Unfold (`#c3`), keeping the grabbed pattern point locke
 
 **Waiting for his look** on M4 iPad Chrome (Apple Pencil & finger): [552 Jets in the disc (his view)](https://yaroslavvb.github.io/orbiflow/#k=552&p=012&c=&print=jets&v=0_1.2977993095_0.0631538776_-0.3496183979&eye=-0.004_0.042_1_0.037).
 
+## Fri 11 Dec 2026, 20:30, spoken · n-1211-203052 · Hub #196 · How often the zoomed picture changes
+
+> I just zoomed in on 532 and things are super jerky, but it's also not reflected in the, telemetry, So the telemetry needs to be fixed
+
+**Telemetry.** The 20:30 entry in the 21:38 swarm record above links the iPad Safari 27.2 report to
+`23d8473`, 532 Jets on the globe at 2.281×. The nearest episode, 12445, recorded 4 skips in 145 frames.
+Replay with `node tools/repro-episode.mjs 12445`. The Hub's later examples 15993–15996 belong to another
+view, 222 Jets on the globe at 2.399× in `9e24c1c`. Episode 15995 counted 1 skip in 444 frames over
+7,398 ms. Both views used the zoom solver. Neither recording measured the changes between renders.
+
+**Class.** A healthy delivery rate can hide held scenes or an occasional large jump among tiny changes.
+The meter now samples a 16 × 16 grid of RGB values before bloom on nine adjacent draws of a running dye
+scene. It reads the sequence back together, asynchronously, at most once a second. Only counts and
+measurements leave the device. A flat sample is inconclusive. A missing scene texture, interrupted run,
+changed dimensions or stale readback leaves a gap. Movement outside the grid can go undetected.
+
+- Four or more repeats among eight valid comparisons alongside at least one change raise
+  `sampled-scene-repeat`. Completely still scenes retain their readings without an alert.
+- At a fixed camera, for eight changing intervals whose durations vary by at most 25% from the shortest,
+  compare the mean absolute RGB change per draw. A peak of at least one channel level and at least four
+  times the median raises `sampled-scene-pulse`. The threshold flags a pattern for review. It does not
+  establish a perceptual limit, a display fault or a missed refresh. Neither observation adds a skip.
+- The tracker can find both even with zero skips. The daily report keeps this evidence for a note about
+  jerk or simulation speed. A direct report that the fluid moves too slowly had been put among features.
+
+**Checks, Tue 15 Dec.** In local Chromium on the mini, at the laptop size, 222 changed on 6 of 24
+intervals in 399.9 ms. An independent downsample of the final canvas showed 5 changes in 20 draws while
+the outer step counter advanced 20 times. At the iPad size on 532, every draw changed. Every sixth draw
+changed about 19,000 pixels of a 256 × 176 canvas sample beside roughly 4,000 on its neighbours. The
+instrument found a peak of 2.2552 beside a median of 0.0436 RGB levels per draw. Neither alert fired in
+the 532 Peirce and 237 disc controls. These are local readings. No claim about speed on the original
+devices. No solver policy change in this meter commit. Renew nightly device approval for the daily library.
+
+- Principle 0. Covered the shared dye path, spherical, flat and hyperbolic, with and without camera motion.
+- Principle 1. Checked both observations through the tracker, compact reads and agent output. Checked the daily report with fixtures.
+- Principle 7. A resize, camera motion or late callback cannot provide a fixed-camera pulse across the boundary.
+- Principle 8. One extra asynchronous read per complete sequence. No wait on the GPU. Cost on his iPad remains unmeasured.
+- Principle 9. Checked the inspector at laptop and Pixel 9 widths in Chromium.
+- Principle 10. WebGL controls distinguished 60, 30 and 15 changes/s, an unchanged scene and a flat scene. A delayed frame alone raised no pulse.
+- Principle 11. **Waiting for his look** on [532 in iPad Safari](https://yaroslavvb.github.io/orbiflow/#k=532&print=jets&v=-0.1150629_-0.8998239_0.270005_0.3227611&rate=16&z=2.281)
+  and [222 in M5 Chrome](https://yaroslavvb.github.io/orbiflow/#k=222&print=jets&v=-0.5390438_-0.5367968_0.4400841_0.4770817&z=2.399).
+
 ## Sun 13 Dec 2026, 10:46 · p-2aaa7589-1213-1046-r12 · Hub #195 · An episode's counts are its own
 
 > Turn this into requests that are free to claim for other sessions

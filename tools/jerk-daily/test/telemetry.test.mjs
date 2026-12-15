@@ -14,6 +14,7 @@ import {
   otherWindowStats, attendedPart, hostClass, HOSTS, drawingMs, LONG_SPAN_MS, isZeroSkipSlow,
 } from '../lib/telemetry.mjs';
 import { sanitizeJetMotion } from '../../../collector/src/jet-motion.js';
+import { jetMotionEvidence } from '../lib/jet-motion.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
@@ -45,6 +46,46 @@ test('Jets v1 survives export, compact and stored rows with only the collector f
     assert.equal(sanitizeJetMotion(jetMotion), null);
     assert.equal(slim({ jetMotion }, config).jetMotion, undefined);
   }
+});
+
+test('Jets picture samples travel together through full, compact and stored rows or leave v1 intact', () => {
+  const { motion: base, picture, delta } = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-picture.json'), 'utf8'));
+  const check = (patch, expected) => {
+    const jetMotion = { ...base, ...picture, ...patch };
+    const clean = { ...base, ...expected };
+    assert.deepEqual(sanitizeJetMotion(jetMotion), clean);
+    const stored = slim({ diagnostics: { jetMotion } }, config);
+    assert.deepEqual(stored.jetMotion, clean);
+    assert.deepEqual(slim({ jetMotion }, config).jetMotion, clean);
+    assert.deepEqual(slim(stored, config).jetMotion, clean);
+    return jetMotionEvidence(clean);
+  };
+  check({ pictureMs: 499.9999, pictureFixedMs: 320.0004, extra: 1 }, picture);
+  for (const invalid of [
+    ...Object.keys(picture).map(k => ({ [k]: undefined })),
+    { picturePairs: 30.5 }, { pictureUnclear: -1 }, { pictureUnclear: 211 }, { pictureHeld: 31 },
+    { pictureMaxRun: 7 }, { pictureMaxRun: 0 }, { pictureMs: 0 }, { pictureMs: 4001 },
+    { pictureFixedMs: Infinity }, { pictureFixedMs: 501 }, { pictureFixedMs: 0 },
+    { pictureFixedPairs: 30, pictureFixedHeld: 6 }, { pictureFixedPairs: 3 },
+    { pictureFixedHeld: 7 }, { pictureFixedPairs: 29, pictureFixedHeld: 4 },
+  ]) check({ ...invalid, ...delta }, {});
+  assert.doesNotMatch(check({}, picture), /qualifying run/);
+  check({ ...delta, pictureDeltaMedian: 0.25004, pictureDeltaPeak: 1.99999 }, { ...picture, ...delta });
+  for (const invalid of [
+    ...Object.keys(delta).map(k => ({ [k]: undefined })),
+    { pictureDeltaRuns: 0 }, { pictureDeltaRuns: 1.5 }, { pictureDeltaRuns: 3 },
+    { pictureDeltaMedian: 0 }, { pictureDeltaMedian: 0.00001 }, { pictureDeltaMedian: 2.00001 },
+    { pictureDeltaPeak: Infinity }, { pictureDeltaPeak: 255.00001 }, { pictureDeltaMedian: '0.25' },
+  ]) check({ ...delta, ...invalid }, picture);
+  const one = { ...picture, pictureFixedPairs: 19, ...delta, pictureDeltaRuns: 1, pictureDeltaPeak: 255 };
+  assert.match(check(one, one), /255 peak RGB levels per draw \(1 qualifying run\)/);
+  check({ ...one, pictureDeltaRuns: 2 }, { ...picture, pictureFixedPairs: 19 });
+  const unclear = { picturePairs: 0, pictureHeld: 0, pictureMs: 0, pictureMaxRun: 0,
+    pictureUnclear: 8, pictureFixedPairs: 0, pictureFixedHeld: 0, pictureFixedMs: 0 };
+  assert.match(check(unclear, unclear), /scene before bloom unmeasured, 8 unclear.*fixed-camera subset unmeasured/);
+  const held = { ...picture, pictureHeld: 30, pictureMaxRun: 8, pictureFixedHeld: 20 };
+  assert.match(check(held, held), /scene before bloom 0 changes\/s.*fixed-camera subset 0 changes\/s/);
+  assert.match(jetMotionEvidence(base), /rendered scene unmeasured/);
 });
 
 test('retain only browser input types attached to moving drags', () => {

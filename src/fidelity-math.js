@@ -126,6 +126,14 @@ void main() {
   // separate viewport packs four luminance samples per RGBA texel, from
   // the fluid scene before labels, controls and overlays.
   if (gl_FragCoord.y >= 4.0) {
+    // Short runs of consecutive pictures use a different part of the
+    // same framebuffer. Each strip holds the same 16 x 16 RGB grid.
+    if (uDyeScale.x < 0.0) {
+      int k = (int(gl_FragCoord.y) - int(uDyeScale.y)) * 4 + int(gl_FragCoord.x);
+      vec2 grid = (vec2(k % 16, k / 16) - 7.5) / 16.0;
+      o = vec4(textureLod(uCurr, 0.5 + grid * uDyeScale.zw, 0.0).rgb, 1.0);
+      return;
+    }
     int y = int(gl_FragCoord.y) - 4, patchId = y / 16;
     vec2 center = 0.5 + (vec2(patchId % 4, patchId / 4) - 1.5) * uDyeScale.zw;
     vec4 luma;

@@ -156,6 +156,23 @@ annotated.
   `1000 * travelPx / observedMs` in CSS pixels per second over matched frame pairs only.
   Each rate needs samples and positive elapsed time. A zero advance in such a window is measured.
   The matching attended episode provides evidence for comparison without a speed verdict.
+  Eight optional fields describe adjacent render samples before bloom. `picturePairs` counts valid
+  comparisons, `pictureHeld` counts exact RGB matches, `pictureMaxRun` is the longest consecutive
+  run of matching intervals and `pictureUnclear` counts comparisons with insufficient detail.
+  Valid and unclear pairs together cannot exceed `frames`. `pictureMs` sums valid intervals only.
+  Changes per second are `1000 * (picturePairs - pictureHeld) / pictureMs`. The fixed-camera
+  subset uses its own `pictureFixedPairs`, `pictureFixedHeld` and `pictureFixedMs`. Counts are
+  nonnegative integers. Durations round to 0.001 ms and are positive exactly when pairs exist.
+  An incomplete or invalid group leaves the solver and dye evidence intact. Missing or unclear
+  samples stay unmeasured. Jerk, choppiness and simulation notes show the same evidence in the
+  daily report and fix queue. Sampled RGB matches alone establish neither display FPS nor a freeze.
+  Within these samples, `pictureDeltaRuns` counts runs of eight changing fixed-camera pairs where
+  the longest interval is at most 1.25 times the shortest. Each draw's change is the mean absolute
+  difference across sampled 8-bit RGB channels. `pictureDeltaMedian` and `pictureDeltaPeak` are
+  from the run with the largest peak minus median, in RGB levels per draw. Both are positive,
+  at most 255 and rounded to four decimal places. The three fields are optional together. The
+  page can report `sampled-scene-pulse` once per episode when a peak reaches one level and four
+  times its median. The daily report never infers a pulse or a verdict from rounded summaries.
 - Optional `loadContext` holds the collector's v1 fields from `diagnostics.loadContext` or a compact row's
   `loadContext`. The matching episode supplies the same fields to a complaint. Only an observed `cpuPeak`
   of serious or critical shows high system CPU pressure, even if the last sample was lower. The page can

@@ -3,6 +3,36 @@
 const counts = ['frames', 'clockFrames', 'steps', 'childFrames', 'childSteps',
   'fixedFrames', 'pairs', 'unmatchedPairs', 'patches'];
 const totals = ['wallMs', 'clockMs', 'simMs', 'childClockMs', 'childSimMs', 'observedMs', 'travelPx'];
+const pictureCounts = ['picturePairs', 'pictureHeld', 'pictureMaxRun', 'pictureUnclear',
+  'pictureFixedPairs', 'pictureFixedHeld'];
+
+// Each qualifying run uses eight changing fixed-camera pairs. A missing
+// or invalid run summary leaves the adjacent scene comparisons intact.
+function pictureDeltas(m) {
+  const { pictureDeltaRuns: runs, pictureDeltaMedian: median, pictureDeltaPeak: peak } = m;
+  if (!Number.isSafeInteger(runs) || runs < 1 || runs > Math.floor((m.pictureFixedPairs - m.pictureFixedHeld) / 8) ||
+      !Number.isFinite(median) || !Number.isFinite(peak) || median <= 0 || peak < median || peak > 255) return null;
+  const rounded = Math.round(median * 10000) / 10000;
+  if (!rounded) return null;
+  return { pictureDeltaRuns: runs, pictureDeltaMedian: rounded, pictureDeltaPeak: Math.round(peak * 10000) / 10000 };
+}
+
+// These adjacent draws have a separate sampling window from the dye patches.
+// Preserve the original clocks and dye evidence if any picture field is missing.
+function pictureSamples(m) {
+  for (const k of pictureCounts) if (!Number.isSafeInteger(m[k]) || m[k] < 0) return null;
+  for (const k of ['pictureMs', 'pictureFixedMs']) if (!Number.isFinite(m[k]) || m[k] < 0) return null;
+  const { picturePairs: pairs, pictureHeld: held, pictureMaxRun: run,
+    pictureFixedPairs: fixed, pictureFixedHeld: fixedHeld } = m;
+  const ms = Math.round(m.pictureMs * 1000) / 1000;
+  const fixedMs = Math.round(m.pictureFixedMs * 1000) / 1000;
+  if (pairs + m.pictureUnclear > m.frames || held > pairs || run > held || (run > 0) !== (held > 0) ||
+      fixed > pairs || fixedHeld > fixed || fixedHeld > held || fixed - fixedHeld > pairs - held ||
+      (ms > 0) !== (pairs > 0) || (fixedMs > 0) !== (fixed > 0) ||
+      ms > m.wallMs || fixedMs > ms || (fixed === pairs && fixedMs !== ms)) return null;
+  return { ...Object.fromEntries(pictureCounts.map(k => [k, m[k]])), pictureMs: ms, pictureFixedMs: fixedMs,
+    ...pictureDeltas(m) };
+}
 
 export function slimJetMotion(m) {
   if (m?.v !== 1 || !['sphere', 'flat', 'hyperbolic', 'mixed'].includes(m.solver)) return null;
@@ -10,7 +40,7 @@ export function slimJetMotion(m) {
   for (const k of totals) if (!Number.isFinite(m[k]) || m[k] < 0 || m[k] > 1000000000) return null;
   if (m.clockFrames > m.frames || m.childFrames > m.frames || m.fixedFrames > m.frames ||
       m.clockMs > m.wallMs || m.childClockMs > m.wallMs || m.pairs + m.unmatchedPairs > m.fixedFrames) return null;
-  return Object.fromEntries(['v', 'solver', ...counts, ...totals].map(k => [k, m[k]]));
+  return { ...Object.fromEntries(['v', 'solver', ...counts, ...totals].map(k => [k, m[k]])), ...pictureSamples(m) };
 }
 
 function rate(amount, elapsed, samples) {
@@ -43,5 +73,26 @@ export function jetMotionEvidence(m) {
   if (m.childFrames) parts.push('zoom solver ' + solver(zoom, m.childFrames, m.childClockMs, m.childSteps));
   parts.push('fixed-camera dye ' + (dye == null ? 'unmeasured' : dye + ' CSS px/s') +
     ` (${m.fixedFrames} fixed frames, ${m.pairs} pairs over ${m.observedMs} ms, ${m.unmatchedPairs} unmatched, ${m.patches} patches)`);
+  const changes = (pairs, held, ms, wallMs) => {
+    const observed = rate((pairs - held) * 1000, ms, pairs);
+    const coverage = wallMs ? `${ms} of ${wallMs} ms` : `${ms} ms`;
+    return observed == null ? 'unmeasured' : `${observed} changes/s (${held}/${pairs} held over ${coverage})`;
+  };
+  const picture = pictureSamples(m);
+  if (!picture) parts.push('rendered scene unmeasured');
+  else {
+    const { picturePairs, pictureHeld, pictureMs, pictureMaxRun, pictureUnclear,
+      pictureFixedPairs, pictureFixedHeld, pictureFixedMs } = picture;
+    parts.push('sampled scene before bloom ' + changes(picturePairs, pictureHeld, pictureMs, m.wallMs) +
+      (picturePairs ? `, longest hold ${pictureMaxRun} interval${pictureMaxRun === 1 ? '' : 's'}` : '') +
+      `, ${pictureUnclear} unclear`);
+    parts.push('fixed-camera subset ' + changes(pictureFixedPairs, pictureFixedHeld, pictureFixedMs));
+    const { pictureDeltaRuns, pictureDeltaMedian, pictureDeltaPeak } = picture;
+    if (pictureDeltaRuns) {
+      parts.push(`fixed-camera change ${pictureDeltaMedian} median, ${pictureDeltaPeak} peak RGB levels per draw ` +
+        `(${pictureDeltaRuns} qualifying run${pictureDeltaRuns === 1 ? '' : 's'})`);
+    }
+    parts.push('Held samples match exactly in RGB. Display FPS and freezes require separate evidence.');
+  }
   return parts.join(' · ');
 }

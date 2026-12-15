@@ -8,9 +8,12 @@ import { fileURLToPath } from 'node:url';
 
 import { createWorkerHandler } from '../src/worker.js';
 import { createSkipLogger } from '../../src/skip-log.js';
+import { createFidelityTracker } from '../../src/fidelity.js';
+import { createJetMotion, PICTURE_BYTES, PICTURE_COUNT } from '../../src/jet-motion.js';
 import { aggregate, slim } from '../../tools/jerk-daily/lib/telemetry.mjs';
 import { buildSummary, buildSwipeCorpus, buildSwipesReport } from '../src/stats.js';
 import { COMPACT_EPISODE_SELECT } from '../src/stats-episodes.js';
+import { sanitizeJetMotion } from '../src/jet-motion.js';
 import { querySummaryFromDb, querySwipesFromDb } from '../src/sql-queries.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -4871,6 +4874,110 @@ test('Jets motion keeps solver, zoom and matched dye time separate across compac
     assert.match(report, /## Jets motion/);
     assert.equal(report.match(/fixed-camera dye 20 CSS px\/s/g)?.length, 1);
   }
+});
+
+test('Jets motion surfaces a quarter-rate scene in recent issues even with zero frame skips', async () => {
+  const { worker, env, now } = makeTestEnv();
+  let elapsed = 0;
+  const sent = [], sync = { frames: 0, skips: 0, clockHz: 60, events: [] };
+  const fid = createFidelityTracker({ nowFn: () => elapsed });
+  const jetMotion = createJetMotion({ emit: fid.recordAnomaly });
+  const logger = createSkipLogger({
+    now: () => now - 1000 + elapsed, perfNow: () => elapsed, attachLifecycle: false,
+    hostname: 'yaroslavvb.github.io', defaultEndpoint: 'https://fn-telemetry.test/api/ingest',
+    getView: () => ({ sig: '222', kind: 'S', chart: 'globe', print: 'jets', zoom: 2.4 }),
+    getSync: () => sync, getFidelity: () => fid.get(), jetMotion,
+    send: (_, body) => sent.push(body),
+  });
+  try {
+    const pixels = new Uint8Array(PICTURE_BYTES * PICTURE_COUNT);
+    for (let i = 0; i < PICTURE_COUNT; i++) {
+      elapsed = i * 1000 / 60;
+      sync.frames++;
+      jetMotion.frame(elapsed, 'sphere', true, 800, 600, true);
+      const req = jetMotion.picture(elapsed, true, 800, 600);
+      pixels[PICTURE_BYTES * i + 4] = 100 + Math.floor(i / 4);
+      if (i + 1 === PICTURE_COUNT) req.receive(pixels);
+    }
+    logger.flush('manual');
+  } finally { logger.close(); }
+  assert.equal(sent.length, 1);
+  const response = await callApi(worker, env, '/api/ingest', { method: 'POST', body: sent[0] });
+  assert.equal((await response.json()).inserted, 1);
+  const report = await (await callApi(worker, env, '/agent.json')).json();
+  assert.equal(report.kpis.totalSkips, 0);
+  const [row] = report.recentIssueEpisodes;
+  assert.equal(row.diagnostics.jetMotion.pictureHeld, 6);
+  assert.equal(row.diagnostics.jetMotion.picturePairs, 8);
+  const [event] = row.anomalies;
+  assert.equal(event.kind, 'sampled-scene-repeat');
+  assert.equal(event.zeroFrac, 0.75);
+  assert.equal(event.streak, 3);
+  assert.equal(slim(row, {}).jetMotion.pictureHeld, 6);
+});
+
+test('Jets motion keeps adjacent scene samples separate from solver, dye and display timing', async () => {
+  const { worker, env, now } = makeTestEnv();
+  const base = { v: 1, solver: 'flat', frames: 120, wallMs: 2000,
+    clockFrames: 60, clockMs: 1000, simMs: 250, steps: 128,
+    childFrames: 0, childClockMs: 0, childSimMs: 0, childSteps: 0,
+    fixedFrames: 22, pairs: 3, unmatchedPairs: 2, observedMs: 250, travelPx: 5, patches: 36 };
+  const picture = { picturePairs: 60, pictureHeld: 12, pictureMaxRun: 4, pictureUnclear: 7,
+    pictureFixedPairs: 15, pictureFixedHeld: 10, pictureMs: 1000, pictureFixedMs: 250 };
+  const measured = { ...base, ...picture };
+  const fixed = { ...measured, pictureFixedPairs: 24, pictureFixedMs: 400 };
+  const pulse = { ...fixed, pictureDeltaRuns: 1, pictureDeltaMedian: 0.25, pictureDeltaPeak: 2 };
+  assert.deepEqual(sanitizeJetMotion(pulse), pulse);
+  for (const patch of [{ pictureDeltaPeak: 256 }, { pictureDeltaMedian: 0 },
+    { pictureDeltaPeak: 0.1 }, { pictureDeltaRuns: 2 }, { pictureDeltaMedian: undefined }]) {
+    assert.deepEqual(sanitizeJetMotion({ ...pulse, ...patch }), fixed);
+  }
+  for (const field of Object.keys(picture)) {
+    assert.deepEqual(sanitizeJetMotion({ ...measured, [field]: undefined }), base, field);
+  }
+  for (const invalid of [
+    { picturePairs: 1.5 }, { pictureUnclear: -1 }, { pictureUnclear: 61 }, { pictureHeld: 61 },
+    { pictureMaxRun: 0 }, { pictureMaxRun: 13 }, { pictureMs: 0 }, { pictureMs: 2001 },
+    { pictureFixedHeld: 13 }, { pictureFixedPairs: 9 }, { pictureFixedMs: '250' },
+    { pictureFixedMs: 0 }, { pictureFixedMs: 1001 }, { pictureFixedPairs: 59 },
+    { pictureFixedPairs: 60, pictureFixedHeld: 12 }, { pictureFixedPairs: 0, pictureFixedHeld: 0 },
+  ]) assert.deepEqual(sanitizeJetMotion({ ...measured, ...invalid }), base, JSON.stringify(invalid));
+  const unclear = { ...base, picturePairs: 0, pictureHeld: 0, pictureMaxRun: 0, pictureUnclear: 3,
+    pictureFixedPairs: 0, pictureFixedHeld: 0, pictureMs: 0, pictureFixedMs: 0 };
+  const held = { ...unclear, picturePairs: 3, pictureHeld: 3, pictureMaxRun: 3, pictureMs: 50 };
+  const reports = [{ ...measured, pictureMs: 1000.0001, pictureFixedMs: 249.9999 }, unclear, held,
+    { ...measured, pictureHeld: -1 }, pulse];
+  const { ids } = await (await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes: reports.map((jetMotion, i) => ({
+      app: 'orbiflow', deviceId: 'jets-browser', ts: now - 1000 * (i + 1), print: 'jets', sig: 'x',
+      chart: 'projdisc', frames: 120, skips: i ? 0 : 1, diagnostics: { jetMotion },
+      ...(jetMotion === pulse ? { anomalies: [{ kind: 'sampled-scene-pulse', severity: 'low', score: 8, thresh: 4 }] } : {}),
+    })) }),
+  })).json();
+  const read = async path => (await callApi(worker, env, path)).json();
+  const text = async path => (await callApi(worker, env, path)).text();
+  const compact = (await read('/api/episodes?compact=1')).episodes;
+  for (const [i, expected] of [measured, unclear, held, base, pulse].entries()) {
+    assert.deepEqual(compact.find(ep => ep.id === ids[i]).jetMotion, expected);
+    assert.deepEqual((await read('/api/episodes/' + ids[i])).diagnostics.jetMotion, expected);
+  }
+  assert.deepEqual((await read('/agent.json')).recentSkippedEpisodes[0].diagnostics.jetMotion, measured);
+  const csv = await text('/api/export?format=csv');
+  for (const field of Object.keys(picture)) assert.ok(csv.includes('jetMotion.' + field));
+  assert.match(csv, /,60,12,4,7,15,10,1000,250,/);
+  const markdown = i => text('/api/episodes/' + ids[i] + '?format=md');
+  for (const brief of [await markdown(0), await text('/agent.md'), await text('/api/export?format=md')]) {
+    assert.match(brief, /sampled scene before bloom 48 changes\/s \(12\/60 held over 1000 ms\), longest hold 4 intervals, 7 unclear/);
+    assert.match(brief, /fixed-camera subset 20 changes\/s \(10\/15 held over 250 ms\)/);
+  }
+  assert.match(await markdown(1), /sampled scene before bloom unmeasured, 3 unclear/);
+  assert.match(await markdown(2), /sampled scene before bloom 0 changes\/s .*fixed-camera subset unmeasured/);
+  assert.match(await markdown(3), /rendered scene unmeasured/);
+  assert.match(await markdown(4), /fixed-camera change 0.25 median, 2 peak RGB levels per draw/);
+  const issue = (await read('/agent.json')).recentIssueEpisodes.find(e => e.id === ids[4]);
+  assert.equal(issue.metrics.skips, 0);
+  assert.equal(issue.anomalies[0].score, 8);
+  assert.equal(issue.diagnostics.jetMotion.pictureDeltaRuns, 1);
 });
 
 test('pan-drift distinguishes measured, excluded and unknown coverage on compact, detail and report reads', async () => {
