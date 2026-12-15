@@ -36,8 +36,8 @@
 //      browserType(), a tool's own route that sends the request on (route.fetch() from Node; continue() in WebKit) or a
 //      page in a context the debugging protocol makes with a proxy (the stand-in), and a browser launched around the
 //      door does, by each of them; and a kept profile whose own preferences name a
-//      proxy sends a guarded browser's post to no proxy, though it does around the door (a proxy at a port nothing
-//      listens on, so that nothing is reached: the error tells which way the post went).
+//      proxy sends a guarded browser's post to no proxy, though it does around the door (a stand-in proxy of the test's
+//      own that answers nothing: what reached it, and the error, tell which way the post went).
 // Nothing here asks the collector itself: every address a browser is given is 127.0.0.1 or the made-up name.
 // collector/README.md, "What may reach this database", has the table of every launcher and reader.
 
@@ -887,32 +887,34 @@ test('in a real Chromium, a guarded browser reaches the stand-in collector by no
   }
 });
 
-/** A port of 127.0.0.1 that nothing listens on (taken, then let go). */
-async function deadPort() {
-  const s = http.createServer();
-  await new Promise((res) => s.listen(0, '127.0.0.1', res));
-  const { port } = s.address();
-  await new Promise((res) => s.close(res));
-  return port;
+/** A stand-in proxy on 127.0.0.1 that the test holds for its whole run, so that no other process can take its port (as
+ *  one could a port taken and let go): it writes down what reached it, and answers nothing (it closes the connection). */
+async function standInProxy() {
+  const reached = [];
+  const server = http.createServer((q) => { reached.push(`${q.method} ${q.url}`); q.socket.destroy(); });
+  server.on('connect', (q, socket) => { reached.push(`CONNECT ${q.url}`); socket.destroy(); });
+  await new Promise((res) => server.listen(0, '127.0.0.1', res));
+  return { reached, port: server.address().port, close: () => new Promise((res) => { server.closeAllConnections?.(); server.close(res); }) };
 }
 
 test('in a real Chromium, a kept profile whose own preferences name a proxy does not take a guarded browser past the rule', { skip: pwWhy || false, timeout: 120_000 }, async () => {
   // The second look's N2 (Sun 13 Dec 2026): through the door, a kept profile's own proxy took the page's post to the
-  // collector's name, which a proxy looks up itself. Here the proxy is a port nothing listens on, and the page is
-  // about:blank, so nothing is reached: a post sent to the proxy fails as a proxy's (ERR_PROXY_CONNECTION_FAILED), one the
-  // rule refuses fails as a name's (ERR_NAME_NOT_RESOLVED).
+  // collector's name, which a proxy looks up itself. Here the proxy is a stand-in that answers nothing, and the page is
+  // about:blank: around the door the post reaches the stand-in proxy and fails there; through the door it reaches nothing
+  // and fails as a name's (ERR_NAME_NOT_RESOLVED). (Until Tue 15 Dec 2026 the proxy was a port taken and let go, which
+  // another process could take before Chromium dialled it: the second review's note.)
   const raw = await import(PW);          // (around the door, on purpose: the profile it is held against)
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'collector-guard-kept-'));
-  const port = await deadPort(), opened = [];
+  const proxy = await standInProxy(), opened = [];
+  const url = `http://${MADE_UP}:${proxy.port}/api/ingest`;
   const kept = (name) => {
     const d = path.join(dir, name);
     fs.mkdirSync(path.join(d, 'Default'), { recursive: true });
-    fs.writeFileSync(path.join(d, 'Default', 'Preferences'), JSON.stringify({ proxy: { mode: 'fixed_servers', server: `127.0.0.1:${port}` } }));
+    fs.writeFileSync(path.join(d, 'Default', 'Preferences'), JSON.stringify({ proxy: { mode: 'fixed_servers', server: `127.0.0.1:${proxy.port}` } }));
     return d;
   };
   const failure = async (ctx) => {
     const page = ctx.pages()[0] ?? await ctx.newPage();
-    const url = `http://${MADE_UP}:${port}/api/ingest`;
     const [req] = await Promise.all([
       page.waitForEvent('requestfailed', { predicate: (r) => r.url() === url, timeout: 30_000 }),
       page.evaluate((u) => fetch(u, { method: 'POST', body: 'x' }).catch(() => null), url),
@@ -925,13 +927,17 @@ test('in a real Chromium, a kept profile whose own preferences name a proxy does
     // (around the door the door's own rule is given too, so that no DNS is asked for the name: only a proxy passes it)
     const around = await raw.chromium.launchPersistentContext(kept('around'), { ...opts, args: [`--host-resolver-rules=${DOOR.collectorRules([MADE_UP])}`] });
     opened.push(around);
-    assert.equal(await failure(around), 'net::ERR_PROXY_CONNECTION_FAILED', 'around the door the kept profile\'s proxy is taken (else this proves nothing)');
+    const aroundFailed = await failure(around);
+    assert.ok(proxy.reached.includes(`POST ${url}`), `around the door the kept profile's proxy is taken (else this proves nothing): ${aroundFailed}, ${JSON.stringify(proxy.reached)}`);
+    const before = proxy.reached.length;
     const through = await guarded.launchPersistentContext(kept('through'), opts);
     opened.push(through);
     assert.equal(await failure(through), 'net::ERR_NAME_NOT_RESOLVED', 'through the door it is not, and the rule holds');
+    assert.deepEqual(proxy.reached.slice(before), [], 'and nothing reached the proxy');
   } finally {
     for (const c of opened) await c.close().catch(() => {});
     fs.rmSync(dir, { recursive: true, force: true });
+    await proxy.close();
   }
 });
 
