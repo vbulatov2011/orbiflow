@@ -1,7 +1,9 @@
 // Clocks shutter dark-ground meter (n-1212-194952, Principle 10) and continuous blurred travel pop guard (n-1213-090452).
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createFidelityTracker } from '../src/fidelity.js';
+import { lightIn, lightOut } from '../src/gl-math.js';
 
 function makeCanvasFrame(w, h, bg, scrollRects, scrollRgb = [40, 175, 251]) {
   const buf = new Uint8Array(w * h * 4);
@@ -119,5 +121,18 @@ test('Continuous blurred Clocks/Scrolls motion across large inter-probe travel d
     });
     assert.equal(tr.get().pops, 1, 'abrupt blank frame still fires during fast blurred motion');
     assert.equal(tr.get().events[0].kind, 'blank-pop');
+  }
+});
+
+test('clocks-shutter-gl uses exact inverse SHUTTER_LIGHT_GLSL (lightIn/lightOut) with 0-LSB round-trip across 0..255 in 1-pass and 2-pass (n-1212-194952)', () => {
+  const src = readFileSync(new URL('../src/clocks-shutter-gl.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('SHUTTER_LIGHT_GLSL'), 'imports and embeds SHUTTER_LIGHT_GLSL from gl-utils.js');
+  assert.ok(src.includes('lightIn(c.rgb)') && src.includes('lightOut(c.rgb)'), 'light()/stored() use the matched inverse pair');
+  assert.ok(!src.includes('1.055 * pow('), 'no mismatched power-without-toe decode remains');
+  for (let b = 0; b <= 255; b++) {
+    const p1 = Math.round(255 * Math.max(0, Math.min(1, lightOut(lightIn(b / 255)))));
+    const p2 = Math.round(255 * Math.max(0, Math.min(1, lightOut(lightIn(p1 / 255)))));
+    assert.equal(p1, b, `1-pass sRGB byte ${b} round-trips bit-exact (got ${p1})`);
+    assert.equal(p2, b, `2-pass sRGB byte ${b} round-trips bit-exact (got ${p2})`);
   }
 });

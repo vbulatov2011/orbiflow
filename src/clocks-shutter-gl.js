@@ -26,6 +26,7 @@
 
 import { warmClockMesh } from './clocks-mesh-gl.js';
 import { createGpuFenceTracker } from './gpu-monitor.js';
+import { SHUTTER_LIGHT_GLSL } from './gl-utils.js';
 
 const VERT = `
 attribute vec2 aPos;
@@ -49,15 +50,10 @@ varying vec2 vUv;
 // the exposure's light at u steps back from the frame's own moment: it rises over uSoft, holds to 1, falls to 1 + uSoft
 float shutW(float u) { return uSoft > 1e-4 ? clamp(min(u, 1.0 + uSoft - u) / uSoft, 0.0, 1.0) : 1.0; }
 vec3 turned(vec3 p, float a) { float c = cos(a), s = sin(a); return p * c + cross(uAxis, p) * s + uAxis * dot(uAxis, p) * (1.0 - c); }
-// (light for the average, and back: fast IEC polynomial inside the loop, exact gamma once on output)
-vec4 light(vec4 c) {
-  vec3 x = max(c.rgb, vec3(0.0));
-  return vec4(x * (x * (0.305306011 * x + 0.682171111) + 0.012522878), c.a);
-}
-vec4 stored(vec4 c) {
-  vec3 x = max(c.rgb, vec3(0.0));
-  return vec4(max(1.055 * pow(x, vec3(1.0 / 2.4)) - 0.055, vec3(0.0)), c.a);
-}
+// (light for the average, and back: exact inverse cubic pair from gl-utils.js so dark ground and tones round-trip to the last bit across 1-pass and 2-pass turns; n-1212-194952)
+${SHUTTER_LIGHT_GLSL}
+vec4 light(vec4 c) { return vec4(lightIn(c.rgb), c.a); }
+vec4 stored(vec4 c) { return vec4(clamp(lightOut(c.rgb), 0.0, 1.0), c.a); }
 void main() {
   // Draw the transparent layer once into the mesh texture. Texture row
   // zero is the top of the canvas and the bottom row of the framebuffer.
