@@ -29,9 +29,10 @@
 // load and frozen, in which the first group that holds the device gives the value, and 'any', which holds every device,
 // ends the list. This module's rows use the groups 'phone' and 'touch', the view's two flags, and a class's name. A
 // fact of `s` is never a group: where a rule reads one, it stands around the row's value as it was written. rowOf reads
-// a row and makes nothing.
+// a row and makes nothing. Where the device alone decides only whether a rule applies, its test is a named form of
+// DEVICE_PREDICATES (src/device-profile.js), read through the view's three facts.
 
-import { POWERVR_D_RE } from './device-profile.js';
+import { POWERVR_D_RE, DEVICE_PREDICATES } from './device-profile.js';
 
 export const BASE = 'df5c945';
 
@@ -343,13 +344,13 @@ export function lowSparks(dev, s) {
 
 /**
  * The size of the finer ink window a zoom opens (ensureChildZoom, the flat and the hyperbolic windows): the caller's
- * desktop size (2048 flat; 2560, or the card's largest texture, hyperbolic) on a desk of the class desktop_high, and
- * none elsewhere, so that the window's engine takes its own default. Of the GL context's class: `dev` is ctx.devGl.
+ * desktop size (2048 flat; 2560, or the card's largest texture, hyperbolic) on a desk of the class desktop_high (the
+ * named form desktopHighNoTouch), and none elsewhere, so that the window's engine takes its own default. Of the GL
+ * context's class: `dev` is ctx.devGl.
  */
 export function zoomChildDyeRes(dev, s) {
-  const { isPhone, isTouch, gpuClass } = dev;
   const { desktopRes } = s;
-    const childDyeRes = (gpuClass === 'desktop_high' && !isPhone && !isTouch) ? desktopRes : undefined;
+    const childDyeRes = DEVICE_PREDICATES.desktopHighNoTouch(dev) ? desktopRes : undefined;
   return childDyeRes;
 }
 
