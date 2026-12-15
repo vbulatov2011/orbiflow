@@ -4,6 +4,7 @@
   "spine": [
     "src/page.js",
     "src/page-loop.js",
+    "src/frame-state.js",
     "src/plan-pattern.js",
     "src/page.css",
     "src/page.template.html",
@@ -115,6 +116,7 @@
     "src/fluid-zoom-core.js": "fluid",
     "src/fluid-zoom-gl.js": "fluid",
     "src/frame-clock.js": "motion",
+    "src/frame-state.js": "motion",
     "src/generator-marks.js": "meters",
     "src/geo-worker-client.js": "sphere3d",
     "src/geo-worker-data.js": "sphere3d",
@@ -195,6 +197,7 @@
     "src/riemann-sheet.js": "fluid",
     "src/rim.js": "scrolls",
     "src/round-plate.js": "scrolls",
+    "src/scale-reversals.js": "meters",
     "src/screen.js": "ui",
     "src/scroll-frame.js": "scrolls",
     "src/self-cross.js": "unfold",
