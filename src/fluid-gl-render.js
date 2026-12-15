@@ -8,7 +8,7 @@ import { defaultRiemannView, clampLpPanY, unprojectEuclid, projectEuclidInto, eu
 import { defineFlag, flag } from './flags.js';
 import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc } from './hyp.js';
 import { MAX_FLUID_WALLS } from './fluid-shaders-sim.js';
-import { GLSL_HDR, TAP_PHASE_GLSL, SOFT_LIGHT_GLSL } from './fluid-shaders-common.js';
+import { GLSL_HDR, TAP_PHASE_GLSL, SOFT_LIGHT_GLSL, inkBaseGLSL, inkOverGLSL } from './fluid-shaders-common.js';
 import { DISPLAY_VS, SHADE_FLUID_GLSL, E_CHART_UNIFORMS_GLSL, E_CHART_SCREEN_GLSL, E_CHART_UNPROJECT_GLSL } from './fluid-shaders-display.js';
 import { SRGB_GLSL, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms, deleteFbo } from './gl-utils.js';
 import {
@@ -163,41 +163,7 @@ vec4 evalTapEShut(vec2 xmPos, int frieze, float lod) {
   vec4 tc = sampleDyeBilinear(uDye, baseUv, float(uDyeRes), frieze, lod);
   return uChildRect.w > 0.001 ? applyChildBilinear(tc, xmPos) : tc;
 }
-` + E_CHART_SCREEN_GLSL + `vec3 euclidInkBase(vec4 dye, vec3 groundShaded) {
-  float inkAmt = clamp(dye.a, 0.0, 1.0);
-  if (inkAmt <= 1e-4) return groundShaded;
-  vec3 inkCol = clamp(dye.rgb / inkAmt, 0.0, 1.0);
-  if (uDark > 0.5) {
-    float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
-    vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum));
-    return mix(groundShaded, litInk, inkAmt);
-  }
-  vec3 jewel = pow(inkCol, vec3(1.18)) * 0.90;
-  return mix(groundShaded, jewel, inkAmt);
-}
-vec4 shadeEuclidInkOver(vec4 dye, vec3 base, vec3 ground, float globeShade, float specMask, float rimSoft, float rimCov) {
-  float inkAmt = clamp(dye.a, 0.0, 1.0);
-  float relief = max(dot(dye.rgb, vec3(0.299, 0.587, 0.114)), inkAmt * 0.35);
-  float dx = dFdx(relief), dy = dFdy(relief);
-  vec3 groundShaded = ground * globeShade;
-  vec3 col = groundShaded;
-  if (inkAmt > 1e-4) {
-    vec3 inkCol = clamp(dye.rgb / inkAmt, 0.0, 1.0);
-    float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
-    float reliefOn = uDyeOnly != 0 ? 0.0 : 1.0;
-    vec3 nrm = normalize(vec3(-dx * 18.0 * reliefOn, dy * 18.0 * reliefOn, 1.0));
-    float ndl = max(0.0, dot(nrm, vec3(0.38832158, 0.56090895, 0.73349632)));
-    float s2 = ndl * ndl, s4 = s2 * s2, s8 = s4 * s4;
-    float spec = s8 * s8 * s2 * specMask * reliefOn;
-    col = base;
-    if (uDark > 0.5) col += vec3(0.16, 0.20, 0.22) * spec * smoothstep(0.08, 0.45, lum) * inkAmt;
-    else col += vec3(0.12) * spec * smoothstep(0.06, 0.4, inkAmt);
-    col = clamp(col, 0.0, 1.0);
-  }
-  col = mix(groundShaded, col, rimSoft);
-  return vec4(col * rimCov, rimCov);
-}
-`;
+` + E_CHART_SCREEN_GLSL + inkBaseGLSL('euclidInkBase') + inkOverGLSL('shadeEuclidInkOver', true);
 const E_CHART_SHUT_FS = E_CHART_SHUT_HEAD + `void main() {
   float rimCov = 1.0, rimSoft = 1.0, globeShade = 1.0, specMask = 1.0, localScale = max(1.0, uScaleE), infFade = 1.0, thetaLp = 0.0;
   vec2 pos = screenPosE();

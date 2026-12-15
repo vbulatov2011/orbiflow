@@ -64,6 +64,56 @@ float softLight(float part) {
   return clamp(min(x, 1.0 + uSoft - x) / uSoft, 0.0, 1.0);
 }`;
 
+/**
+ * The ink over its ground in two calls, so that a frame can colour its moments one by one and average their light:
+ * inkBaseGLSL(fn) writes `vec3 fn(vec4 dye, vec3 groundShaded)`, the ink's colour over the shaded ground, and
+ * inkOverGLSL(fn, dyeOnly) writes `vec4 fn(vec4 dye, vec3 base, vec3 ground, float globeShade, float specMask,
+ * float rimSoft, float rimCov)`, the shine laid over such a colour, then the rim's soft edge and its coverage. The
+ * sphere's shaders (fluid-sphere-shaders.js: sphereInkBase, shadeSphereInkOver) and the Euclidean charts' shutter
+ * (fluid-gl-render.js: euclidInkBase, shadeEuclidInkOver) take them under names of their own, each text as it was
+ * written before, character for character. With `dyeOnly` the shine is off where uDyeOnly says so (the shutter, whose
+ * SHADE_FLUID_GLSL declares it); the sphere's has no such switch. The still frames' shading, shadeFluidLod
+ * (fluid-shaders-display.js), has relief terms of its own by magnification and level (mag, lod) and stays apart.
+ */
+export const inkBaseGLSL = (fn) => `vec3 ${fn}(vec4 dye, vec3 groundShaded) {
+  float inkAmt = clamp(dye.a, 0.0, 1.0);
+  if (inkAmt <= 1e-4) return groundShaded;
+  vec3 inkCol = clamp(dye.rgb / inkAmt, 0.0, 1.0);
+  if (uDark > 0.5) {
+    float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
+    vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum));
+    return mix(groundShaded, litInk, inkAmt);
+  }
+  vec3 jewel = pow(inkCol, vec3(1.18)) * 0.90;
+  return mix(groundShaded, jewel, inkAmt);
+}
+`;
+export function inkOverGLSL(fn, dyeOnly) {
+  const off = dyeOnly ? ' * reliefOn' : '';
+  return `vec4 ${fn}(vec4 dye, vec3 base, vec3 ground, float globeShade, float specMask, float rimSoft, float rimCov) {
+  float inkAmt = clamp(dye.a, 0.0, 1.0);
+  float relief = max(dot(dye.rgb, vec3(0.299, 0.587, 0.114)), inkAmt * 0.35);
+  float dx = dFdx(relief), dy = dFdy(relief);
+  vec3 groundShaded = ground * globeShade;
+  vec3 col = groundShaded;
+  if (inkAmt > 1e-4) {
+    vec3 inkCol = clamp(dye.rgb / inkAmt, 0.0, 1.0);
+    float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
+${dyeOnly ? '    float reliefOn = uDyeOnly != 0 ? 0.0 : 1.0;\n' : ''}    vec3 nrm = normalize(vec3(-dx * 18.0${off}, dy * 18.0${off}, 1.0));
+    float ndl = max(0.0, dot(nrm, vec3(0.38832158, 0.56090895, 0.73349632)));
+    float s2 = ndl * ndl, s4 = s2 * s2, s8 = s4 * s4;
+    float spec = s8 * s8 * s2 * specMask${off};
+    col = base;
+    if (uDark > 0.5) col += vec3(0.16, 0.20, 0.22) * spec * smoothstep(0.08, 0.45, lum) * inkAmt;
+    else col += vec3(0.12) * spec * smoothstep(0.06, 0.4, inkAmt);
+    col = clamp(col, 0.0, 1.0);
+  }
+  col = mix(groundShaded, col, rimSoft);
+  return vec4(col * rimCov, rimCov);
+}
+`;
+}
+
 export function clampVelGLSL(v = 'vel') {
   return `  float sp = length(${v});
   if (!(sp >= 0.0)) ${v} = vec2(0.0);

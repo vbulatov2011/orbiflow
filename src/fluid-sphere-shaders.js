@@ -3,7 +3,7 @@
 
 import { PEIRCE_GLSL, PEIRCE_LUT_GLSL } from './sphere-chart.js';
 import { QUAD_VS, SRGB_GLSL } from './gl-utils.js';
-import { GLSL_HDR, TAP_PHASE_GLSL, SOFT_LIGHT_GLSL, buildCatmull5TapGLSL, buildSeep8TapGLSL, blendInkIntoCurGLSL } from './fluid-shaders-common.js';
+import { GLSL_HDR, TAP_PHASE_GLSL, SOFT_LIGHT_GLSL, buildCatmull5TapGLSL, buildSeep8TapGLSL, blendInkIntoCurGLSL, inkBaseGLSL, inkOverGLSL } from './fluid-shaders-common.js';
 
 export const MAX_SPHERE_SPLAT_COPIES = 12;
 export const MAX_SPHERE_SPLAT_BATCH = 8;
@@ -631,46 +631,14 @@ export const SEEP_DYE_FS = buildFaceShader(SEEP_DYE_SPEC, 1);
 // jet at Play x16 on the globe kept 83 % of its light, by the exposure fit of Sat 12 Dec 2026). So a moving frame
 // colours each moment (sphereInkBase), averages those in linear light, and lays the shine over the result
 // (shadeSphereInkOver), which a still frame does in one call (shadeSphereInk).
-const SPHERE_SHADE_GLSL = SRGB_GLSL + `
-vec3 sphereInkBase(vec4 dye, vec3 groundShaded) {
-  float inkAmt = clamp(dye.a, 0.0, 1.0);
-  if (inkAmt <= 1e-4) return groundShaded;
-  vec3 inkCol = clamp(dye.rgb / inkAmt, 0.0, 1.0);
-  if (uDark > 0.5) {
-    float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
-    vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum));
-    return mix(groundShaded, litInk, inkAmt);
-  }
-  vec3 jewel = pow(inkCol, vec3(1.18)) * 0.90;
-  return mix(groundShaded, jewel, inkAmt);
-}
-// One moment's light: its colour as a still frame would show it (the dye and the colour held to 0..1, as the screen
+// (the pair is written once, fluid-shaders-common.js inkBaseGLSL and inkOverGLSL; the sphere's shine has no dye-only
+//  switch)
+const SPHERE_SHADE_GLSL = SRGB_GLSL + '\n' + inkBaseGLSL('sphereInkBase') + `// One moment's light: its colour as a still frame would show it (the dye and the colour held to 0..1, as the screen
 // holds them: a lit ink reaches 1.18 and the globe's bright side 1.02 before that), in linear light.
 vec3 sphereInkLight(vec4 dye, vec3 groundShaded) {
   return srgbToLin(clamp(sphereInkBase(clamp(dye, vec4(0.0), vec4(1.0)), groundShaded), vec3(0.0), vec3(1.0)));
 }
-vec4 shadeSphereInkOver(vec4 dye, vec3 base, vec3 ground, float globeShade, float specMask, float rimSoft, float rimCov) {
-  float inkAmt = clamp(dye.a, 0.0, 1.0);
-  float relief = max(dot(dye.rgb, vec3(0.299, 0.587, 0.114)), inkAmt * 0.35);
-  float dx = dFdx(relief), dy = dFdy(relief);
-  vec3 groundShaded = ground * globeShade;
-  vec3 col = groundShaded;
-  if (inkAmt > 1e-4) {
-    vec3 inkCol = clamp(dye.rgb / inkAmt, 0.0, 1.0);
-    float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
-    vec3 nrm = normalize(vec3(-dx * 18.0, dy * 18.0, 1.0));
-    float ndl = max(0.0, dot(nrm, vec3(0.38832158, 0.56090895, 0.73349632)));
-    float s2 = ndl * ndl, s4 = s2 * s2, s8 = s4 * s4;
-    float spec = s8 * s8 * s2 * specMask;
-    col = base;
-    if (uDark > 0.5) col += vec3(0.16, 0.20, 0.22) * spec * smoothstep(0.08, 0.45, lum) * inkAmt;
-    else col += vec3(0.12) * spec * smoothstep(0.06, 0.4, inkAmt);
-    col = clamp(col, 0.0, 1.0);
-  }
-  col = mix(groundShaded, col, rimSoft);
-  return vec4(col * rimCov, rimCov);
-}
-vec4 shadeSphereInk(vec4 dye, vec3 ground, float globeShade, float specMask, float rimSoft, float rimCov) {
+` + inkOverGLSL('shadeSphereInkOver', false) + `vec4 shadeSphereInk(vec4 dye, vec3 ground, float globeShade, float specMask, float rimSoft, float rimCov) {
   return shadeSphereInkOver(dye, sphereInkBase(dye, ground * globeShade), ground, globeShade, specMask, rimSoft, rimCov);
 }`;
 
