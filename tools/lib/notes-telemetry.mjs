@@ -9,6 +9,7 @@
 // test/notes-telemetry.test.js. Nothing here prints what the collector knows of a visitor (address, place, ids).
 
 import { generatorReading } from '../jerk-daily/lib/generator-marks.mjs';
+import { describeTc, slimJetMotion } from '../jerk-daily/lib/jet-motion.mjs';
 
 export const DEFAULT_API = 'https://fn-telemetry.mathornament.workers.dev';
 export const DEFAULT_TZ = 'America/Los_Angeles';   // his notes are stamped in Pacific time
@@ -553,6 +554,8 @@ export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PA
   if (n) {
     const marks = generatorReading(n);
     if (marks) lines.push(fold('- ' + marks, width));
+    const ink = slimJetMotion(n.diagnostics?.jetMotion ?? n.jetMotion)?.tcInk;
+    if (ink) lines.push(fold(`- Episode ${n.id} · ${describeTc(ink)}`, width));
     const nearPerf = formatSlownessMetrics({
       fpsMin: Number(n.fps) > 0 ? Number(n.fps) : Infinity,
       min1sFps: optMetric(n, 'min1sFps') ?? Infinity,

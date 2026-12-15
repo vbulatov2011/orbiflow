@@ -1711,6 +1711,7 @@ export function createFluidLoop(deps) {
     getGpuMetrics: () => glCall('getGpuMetrics'),
     resetGpuMonitor: () => glCall('resetGpuMonitor', undefined),
     getSceneTex: () => glCall('getSceneTex'),
+    getTcDye: () => glCall('getTcDye'),
     getGlContext: () => glCall('getGlContext'),
     consumeTransitions: () => glCall('consumeTransitions', []),
     jetsState, jetsTune, jetsStep, fluidShutter: readShutLog, painted: paintedState,

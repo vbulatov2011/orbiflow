@@ -89,6 +89,32 @@ test('producer marks exclude machine episodes from note matches and saved replay
   assert.equal(telemetryBlock(note(text), [real, ...machine], config), telemetryBlock(note(text), [real], config));
 });
 
+test('Time + Color solver reports need visual evidence even with skips and a large aggregate dye error', () => {
+  const spin = 'Feedback for Orbiflow. 444 Jets. I spin things hard and see a mixed background. With +1/2 time something is wrong with the solver. There should be less discrepancy. Please measure and display discrepancy.';
+  const scroll = 'The time delay solver has a bug. If I scroll fast in the clean disk I see a discrepancy in the solution.';
+  const motion = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-motion.json'), 'utf8'));
+  const ink = { samples: 4, pairs: 24, error: 80, peak: 120, moving: 16, moveError: 100, stillError: 40,
+    delayed: 12, delayError: 79, maxLag: 3 };
+  for (const [text, act] of [[spin, 'turn'], [scroll, 'wheel']]) {
+    const row = ep('m5', T(12, 0), { id: 13, sig: '444', chart: 'disc', act, skips: 100, counted: 100, pops: 100,
+      anom: ['sampled-scene-repeat'], jetMotion: { ...motion, solver: 'hyperbolic', tcInk: ink } });
+    const n = join1(text, [row], T(12, 0), config, { caughtJerk: YES });
+    assert.deepEqual([n.category, n.episodeId, n.caught], ['visual', 13, 'no']);
+    assert.ok(n.symptoms.includes('tc-discrepancy'));
+    assert.ok(!n.symptoms.includes('simulation-speed'));
+    assert.deepEqual(n.jetMotion.tcInk, ink);
+    assert.match(n.why, /delayed dye comparisons are approximate/);
+    assert.match(join1(text, [{ ...row, jetMotion: null }]).why, /no Time \+ Color dye comparisons/);
+    const now = { ...row.jetMotion, tcInk: { ...ink, delayed: 0 } };
+    assert.match(join1(text, [{ ...row, jetMotion: now }]).why, /no delayed dye comparisons/);
+  }
+  assert.equal(classify(scroll).viewParts.chart, 'disc');
+  for (const text of ['The solver has a bug.', 'Time + Color needs a discrepancy meter.',
+    'The time delay solver has no bug. I see no discrepancy in the solution.', 'Jets move too slowly when I spin.']) {
+    assert.ok(!classify(text).symptoms.includes('tc-discrepancy'), text);
+  }
+});
+
 test('slow simulation and fast camera motion are separate from a wheel or frame anomaly', () => {
   const text = "Feedback for Orbiflow. The Jets look weird on the projective plane. I think the jets should be normalized to the area on screen under default view. They're very slow, and the slowness doesn't seem to be reflected in the telemetry. Uh, the skip— the scrolling is fast.";
   const row = ep('m5', T(12, 0), { id: 18824, sig: '×', chart: 'projdisc', act: 'wheel', acts: ['wheel'],

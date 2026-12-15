@@ -16365,3 +16365,120 @@ No nightly device run. The daily library changes need fresh device approval.
 the picture, stay sharp, or turn off deliberately in a fast spin. No globe appearance change.
 
 **Waiting for his look** on iPad Chrome, [∗432 Jets](https://yaroslavvb.github.io/orbiflow/#k=*432&print=jets&marks=1&eye=-2.794_-0.889_1.264_-0.137).
+
+## Mon 14 Dec 2026, 20:57, spoken · n-1214-205733 · Hub #209
+
+> Feedback to OrbitFlow: I'm looking at jets at 444, and when I spin things hard, the background— I kind of get mixed background, and then it dissipates over time, so I used an unusual combination: I had the color, the fourfold rotation had +1, the second fourfold rotation had +2, and the second fourfold rotation had +1/2 time, so, um, I think there's something wrong with the solver. Feedback for OrbitFlow: improve the solver so that there's less discrepancy, and maybe if I'm viewing it with debug mode, also measure and display discrepancy, as long as it doesn't slow down the rendering.
+
+**Telemetry**, 20:53 to 21:01 (76 episodes):
+
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `444` ·
+  jets · disc, zoom 1, picture 775x775; 41 episodes, 195 skips, 26 pops, ghost 0.51, blurry, 45.8 fps (min1s
+  0.5)@120Hz(d2), i95=17/iWorst=1860ms, workMax=570.7ms, hoMax=27.6ms, gpuQ=38ms, slowFrames=384, onsetSkips=15,
+  maxStall=1860ms, anomalies=25(tab-return,shown-freeze,moderate-ghosting); ambient, tab-return, drag,
+  tab-return-reload, tc
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `444` ·
+  jets · uhp, zoom 1, picture 775x775; 14 episodes, 48 skips, 0 pops, blurry, 59 fps (min1s 0.4)@120Hz(d2),
+  i95=16.8/iWorst=2456ms, workMax=58.2ms, hoMax=55.5ms, gpuQ=31.8ms, slowFrames=69, onsetSkips=5, maxStall=2456ms,
+  anomalies=6(tab-return,shown-freeze); print-menu, ambient, play, tab-return, play-rate
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `44` ·
+  jets · globe, zoom 1, picture 775x775; 1 episode, 4 skips, 0 pops, soft, 59.1 fps (min1s 59.5)@120Hz(d2),
+  i95=16.8/iWorst=83.33ms, workMax=89.4ms, hoMax=13.5ms, gpuQ=16.7ms, slowFrames=10, onsetSkips=2,
+  anomalies=1(cold-start-hitch); views-note
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `442` ·
+  jets · riemann, zoom 1, picture 775x775; 2 episodes, 8 skips, 1 pop, soft, 47.6 fps (min1s 6)@60Hz,
+  i95=16.9/iWorst=475.34ms, workMax=475.34ms, hoMax=51.4ms, gpuQ=55.7ms, slowFrames=32, onsetSkips=4,
+  maxStall=475.3ms, anomalies=2(tab-return-reload,cold-start-hitch); print-menu, tab-return-reload
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `e9a1531` (Orbiflow), on GitHub Pages: `442` ·
+  jets · riemann, zoom 1, picture 775x775; 2 episodes, 10 skips, 0 pops, soft, 55.4 fps (min1s 0.9)@120Hz(d2),
+  i95=24.9/iWorst=1128ms, workMax=42.2ms, hoMax=39.5ms, gpuQ=36ms, slowFrames=15, onsetSkips=6, maxStall=1128ms,
+  anomalies=2(shown-freeze,cold-start-hitch); ambient, catalog
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `442` ·
+  jets · plane, zoom 1.01, picture 775x775; 2 episodes, 9 skips, 1 pop, soft, 59.2 fps (min1s 58.5)@120Hz(d2),
+  i95=16.9/iWorst=27.3ms, workMax=29.2ms, hoMax=14.4ms, gpuQ=20ms, slowFrames=10, onsetSkips=6,
+  anomalies=2(moderate-ghosting); drag, zip
+- and 4 more views
+- nearest to the note: episode 17982 on Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, ended 20:57:33,
+  `444` · jets · disc, 5 skips and 1 pop in 162 frames, 59.6 fps (min1s 58.8)@60Hz, i95=16.8/iWorst=25ms,
+  workMax=37.9ms, hoMax=11.1ms, gpuQ=16.1ms, slowFrames=8, anomalies=1(moderate-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=444&p=012&c=&print=jets&tc=c4.1.2_t2.0.1&v=0_-0.7568329877_0.5325081154_-1.6359479306&eye=-2.331_-0.115_1_0.376
+  . Replay: `node tools/repro-episode.mjs 17982`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797310653000&padSec=240&compact=1&limit=200`
+
+**Class.** Visual disagreement between related copies when the camera turns. The
+two notes share the measurement and comparison below.
+
+## Mon 14 Dec 2026, 20:59, spoken · n-1214-205909 · Hub #209
+
+> Feedback to OrbiFlow: I took a picture of a couple of these solutions, so I think my time delay solver has a bug where if I scroll fast in the clean disk, when it comes back it's not satisfying. There's a discrepancy in the solution.
+
+**Telemetry**, 20:55 to 21:03 (72 episodes):
+
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `444` ·
+  jets · disc, zoom 1, picture 775x775; 38 episodes, 183 skips, 26 pops, ghost 0.51, blurry, 45.8 fps (min1s
+  0.5)@120Hz(d2), i95=17/iWorst=1860ms, workMax=570.7ms, hoMax=25.1ms, gpuQ=38ms, slowFrames=343, onsetSkips=12,
+  maxStall=1860ms, anomalies=24(tab-return,shown-freeze,moderate-ghosting); ambient, tab-return, drag,
+  tab-return-reload, tc
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `444` ·
+  jets · uhp, zoom 1, picture 775x775; 14 episodes, 48 skips, 0 pops, blurry, 59 fps (min1s 0.4)@120Hz(d2),
+  i95=16.8/iWorst=2456ms, workMax=58.2ms, hoMax=55.5ms, gpuQ=31.8ms, slowFrames=69, onsetSkips=5, maxStall=2456ms,
+  anomalies=6(tab-return,shown-freeze); print-menu, ambient, play, tab-return, play-rate
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `444` ·
+  clocks · uhp, zoom 1, picture 843x843; 3 episodes, 11 skips, 0 pops, soft, 58.9 fps (min1s 56)@120Hz(d2),
+  i95=16.9/iWorst=33.5ms, workMax=36.8ms, hoMax=11.2ms, gpuQ=16ms, slowFrames=114, onsetSkips=5,
+  anomalies=4(uhp-top-blur,cold-start-hitch); play
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `333` ·
+  clocks · plane, zoom 1, picture 843x843; 8 episodes, 34 skips, 0 pops, 57.5 fps (min1s 57.3)@120Hz(d1),
+  i95=16.9/iWorst=66.6ms, workMax=57.5ms, hoMax=28.1ms, gpuQ=10.2ms, slowFrames=31, onsetSkips=12,
+  anomalies=2(cold-start-hitch); views-note, drag, tc, view
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `333` ·
+  clocks · riemann, zoom 3.22 to 3.45, picture 886x1973; 9 episodes, 39 skips, 0 pops, ghost 0.48, 56.3 fps (min1s
+  0.2)@120Hz(d2), i95=18.9/iWorst=4628ms, workMax=146.4ms, hoMax=23.5ms, gpuQ=81.8ms, slowFrames=40, onsetSkips=6,
+  maxStall=4628ms, anomalies=5(center-pixelated,tab-return,shown-freeze); drag, view, zoom-pinch
+- nearest to the note: episode 18000 on Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, ended 20:59:10,
+  `444` · jets · disc, 7 skips and 2 pops in 268 frames, 59.7 fps (min1s 59.2)@60Hz, i95=16.8/iWorst=25ms,
+  workMax=18.6ms, hoMax=13.2ms, gpuQ=17.2ms, slowFrames=7, anomalies=1(moderate-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=444&p=012&c=&print=jets&tc=c4.1.2_t2.0.1&v=0_0.5960929377_0.7393561019_1.7570961999&eye=-2.331_-0.115_1_0.376
+  . Replay: `node tools/repro-episode.mjs 18000`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797310749000&padSec=240&compact=1&limit=200`
+
+**Class and measurement, 15 Dec.** Both notes concern Time + Color. Three Pixel
+pictures at 20:59 show a sharp view, movement and a mixed background. The matching
+recordings say disc. I did not assume a different chart from “clean disk”.
+A skip does not say whether two copies agree after the assigned time and color shifts.
+
+The debug bar now gives an estimate in compressed dye levels (0–255) as TC.
+Compare up to 32 points on the main simulation grid with their copies under
+up to three generators. Apply the forward color change after looking up the
+earlier ink on the Jets clock. A half period here is three simulated seconds.
+The comparison stays in solver coordinates while the camera moves. The hue of
+mixed dye is approximate. It cannot establish a solver bug or a visible fault.
+
+The grid is sampled at most four times a second through the existing asynchronous
+GPU queue. Keep at most 32 KiB of dye readings in memory. Blank fields, missing
+history, late reads across a reset and unsupported domains give no estimate.
+Only aggregate comparisons reach the tracker, replay, exports and daily notes.
+Report camera motion separately from the still camera and show the delayed subset.
+The daily queue asks for the image comparison. A high value settles no verdict.
+
+**Scope and checks.** Hyperbolic 444 and three flat assignments, coverage,
+invalid and missing measurements, a deliberate discrepancy and a correct match,
+report reads and two tracker sizes. Guarded mini Chromium at Pixel 10 frame size
+showed a changing reading without overflow. Across two runs per condition
+(steady, Play and recovery), each condition had 1,080 frame callbacks and none
+of the measured intervals exceeded 24 ms. The submission averaged 0.059–0.070 ms
+and comparison 0.100–0.102 ms per look. This is a browser check on the mini.
+Neither the cost on the Pixel nor physical presentation is established.
+No sphere, frieze, rosette or child grid estimate. No real Pixel, iPad, M5 or
+Safari check here. The daily library changes require renewed device approval.
+
+**Diagnosis.** Using episode 18000's four actions with 7.8 seconds of extra
+warm-up and 4.8 seconds of extra recovery, the delayed sample mean at 10.25–12.8
+simulation seconds was 9.73 with the flicks and 7.12 omitting the flicks. During
+the next window the two readings were 7.12 and 6.69. These are controlled runs,
+not readings from the original phone. Improving the solver remains separate.
+
+**Waiting for his look** on Pixel 10 Chrome,
+[444 Jets with the debug bar](https://yaroslavvb.github.io/orbiflow/?debug=1#k=444&p=012&c=&print=jets&tc=c4.1.2_t2.0.1&v=0_0.5307394313_0.6583644119_-0.1392823963&eye=-2.331_-0.115_1_0.376).

@@ -50,12 +50,17 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       generatorMarks: { samples: 10, drawn: 6, empty: 2, sharp: 3, exposed: 2, ghostFrames: 1 } },
     { ...base, id: 212, ghostFrames: 2 },
     { ...jets, id: 18824 }, // The original report had only wheel and frame timing.
-    { ...jets, id: 213, producer: 'human', diagnostics: { jetMotion: { ...motion,
+    // Time + Color coverage across moving and still samples, delayed and
+    // instantaneous comparisons, and legacy episodes with no observations.
+    { ...jets, id: 213, sig: '442', chart: 'plane', producer: 'human', diagnostics: { jetMotion: { ...motion, solver: 'flat',
+      tcInk: { samples: 4, pairs: 20, error: 6.4, peak: 10.5, moving: 12, moveError: 8, stillError: 4,
+        delayed: 12, delayError: 7, maxLag: 1.5 },
       picturePairs: 60, pictureHeld: 12, pictureMaxRun: 4, pictureUnclear: 7, pictureMs: 1000,
       pictureFixedPairs: 15, pictureFixedHeld: 10, pictureFixedMs: 250 } } },
     { ...jets, id: 214, jetMotion: { ...motion, clockMs: 0, simMs: 0, childClockMs: 0,
       childSimMs: 0, observedMs: 0, travelPx: 0, pairs: 0, patches: 0 } },
-    { ...jets, id: 215, jetMotion: { ...motion, simMs: 0, travelPx: 0,
+    { ...jets, id: 215, sig: '442', chart: 'plane', jetMotion: { ...motion, solver: 'flat', simMs: 0, travelPx: 0,
+      tcInk: { samples: 1, pairs: 8, error: 0, peak: 0, moving: 0, stillError: 0, delayed: 0 },
       picturePairs: 3, pictureHeld: 3, pictureMaxRun: 3, pictureUnclear: 0, pictureMs: 50,
       pictureFixedPairs: 0, pictureFixedHeld: 0, pictureFixedMs: 0 } },
     { ...jets, id: 216, skips: 0, anomalyCount: 1,
@@ -123,14 +128,18 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     assert.match(await risk(211).textContent(), /3 \/ 10Partial · peak 0\.75/);
     assert.equal(await risk(211).evaluate(el => el.previousElementSibling.textContent.trim()), '1');
     const jetPanel = page.locator('#inspector-jet-motion');
+    const ink = jetPanel.locator('#inspector-tc-ink');
     await open(18824);
     assert.match(await jetPanel.textContent(), /Unmeasured in this episode/);
     await close();
     await open(214);
+    assert.equal(await ink.count(), 0);
     assert.equal((await jetPanel.textContent()).match(/Unmeasured/g)?.length, 3);
     assert.match(await jetPanel.textContent(), /Rendered scene unmeasured/);
     await close();
     await open(215);
+    assert.match(await ink.textContent(), /mean error 0 · peak sample mean 0[\s\S]*Still view · 0 \(8 pairs\)/);
+    assert.doesNotMatch(await ink.textContent(), /Moving view|Delayed subset|max lag/);
     assert.match(await jetPanel.textContent(), /Simulation · 0 simulated s\/s/);
     assert.match(await jetPanel.textContent(), /Fixed-camera dye · 0 CSS px\/s/);
     assert.match(await jetPanel.textContent(), /Sampled scene before bloom · 0 changes\/s/);
@@ -177,6 +186,12 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       assert.match(await page.textContent('#inspector-subtitle'), /Producer · human/);
       await checkFits(jetPanel);
       const summary = await jetPanel.textContent();
+      const tc = await ink.textContent();
+      assert.match(tc, /mean error 6\.4 · peak sample mean 10\.5/);
+      assert.match(tc, /Approximate absolute RGB difference.*0–255/);
+      assert.match(tc, /4 samples · 20 pairs/);
+      assert.match(tc, /Moving view · 8 \(12 pairs\) · Still view · 4 \(8 pairs\)/);
+      assert.match(tc, /Delayed subset · 7 \(12 pairs\) · max lag 1\.5 s/);
       assert.match(summary, /Simulation · 0\.25 simulated s\/s/);
       assert.match(summary, /Zoom solver · 0\.5 simulated s\/s/);
       assert.match(summary, /Fixed-camera dye · 20 CSS px\/s/);

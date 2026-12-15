@@ -624,6 +624,24 @@ test('fix queue: detector notes, missed notes, red views, regressions, amber vie
   }
 });
 
+test('Time + Color requires visual comparison in the queue and leaves the jerk verdict alone', () => {
+  const motion = JSON.parse(readFileSync(join(ROOT, 'fixtures/jet-motion.json'), 'utf8'));
+  const tcInk = { samples: 4, pairs: 24, error: 8, peak: 12, moving: 16, moveError: 10,
+    stillError: 4, delayed: 12, delayError: 7.9, maxLag: 3 };
+  const n = note({ category: 'visual', view: '444 · jets · disc', symptoms: ['tc-discrepancy'],
+    caught: 'no', episodeId: 11, jetMotion: { ...motion, solver: 'hyperbolic', tcInk } });
+  const summary = run({ devices: { m5: live(0) }, notes: [n] });
+  const it = summary.fixQueue[0];
+  assert.equal(summary.devices.m5.verdict, 'green');
+  assert.equal(it.kind, 'missed-note');
+  assert.match(it.title, /verify Time \+ Color dye discrepancy/);
+  assert.match(it.prompt, /repro-episode.mjs 11/);
+  assert.match(it.prompt, /approximate dye error 8\/255.*delayed subset 7.9/);
+  assert.match(it.prompt, /assigned delay on the Jets clock/);
+  assert.match(it.prompt, /color permutation to the earlier sample/);
+  assert.doesNotMatch(it.prompt, /trace the sync mark|measure dye displacement/);
+});
+
 test('slow simulation prompts ask for a stationary camera and fluid measurements', () => {
   const n = note({ view: '× · jets · projdisc', symptoms: ['simulation-speed', 'missed-by-meter'], caught: 'no', episodeId: 18824 });
   const it = run({ devices: { m5: live(0) }, notes: [n] }).fixQueue[0];

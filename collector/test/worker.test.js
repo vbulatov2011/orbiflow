@@ -5029,8 +5029,11 @@ test('Jets motion keeps adjacent scene samples separate from solver, dye and dis
   const unclear = { ...base, picturePairs: 0, pictureHeld: 0, pictureMaxRun: 0, pictureUnclear: 3,
     pictureFixedPairs: 0, pictureFixedHeld: 0, pictureMs: 0, pictureFixedMs: 0 };
   const held = { ...unclear, picturePairs: 3, pictureHeld: 3, pictureMaxRun: 3, pictureMs: 50 };
+  const tcInk = { samples: 10, pairs: 640, error: 6, peak: 10, moving: 384, moveError: 8,
+    stillError: 3, delayed: 320, delayError: 7, maxLag: 3 };
+  const observed = { ...base, tcInk };
   const reports = [{ ...measured, pictureMs: 1000.0001, pictureFixedMs: 249.9999 }, unclear, held,
-    { ...measured, pictureHeld: -1 }, pulse];
+    { ...measured, pictureHeld: -1 }, pulse, { ...base, tcInk: { ...tcInk, bytes: [1, 2, 3] } }];
   const { ids } = await (await callApi(worker, env, '/api/ingest', {
     method: 'POST', body: JSON.stringify({ episodes: reports.map((jetMotion, i) => ({
       app: 'orbiflow', deviceId: 'jets-browser', ts: now - 1000 * (i + 1), print: 'jets', sig: 'x',
@@ -5041,7 +5044,7 @@ test('Jets motion keeps adjacent scene samples separate from solver, dye and dis
   const read = async path => (await callApi(worker, env, path)).json();
   const text = async path => (await callApi(worker, env, path)).text();
   const compact = (await read('/api/episodes?compact=1')).episodes;
-  for (const [i, expected] of [measured, unclear, held, base, pulse].entries()) {
+  for (const [i, expected] of [measured, unclear, held, base, pulse, observed].entries()) {
     assert.deepEqual(compact.find(ep => ep.id === ids[i]).jetMotion, expected);
     assert.deepEqual((await read('/api/episodes/' + ids[i])).diagnostics.jetMotion, expected);
   }
@@ -5058,6 +5061,9 @@ test('Jets motion keeps adjacent scene samples separate from solver, dye and dis
   assert.match(await markdown(2), /sampled scene before bloom 0 changes\/s .*fixed-camera subset unmeasured/);
   assert.match(await markdown(3), /rendered scene unmeasured/);
   assert.match(await markdown(4), /fixed-camera change 0.25 median, 2 peak RGB levels per draw/);
+  assert.match(await markdown(5), /Time \+ Color · approximate dye error 6\/255.*turning 8.*stationary camera 3.*delayed subset 7/);
+  assert.match(csv, /jetMotion\.tcInk\.samples,jetMotion\.tcInk\.pairs/);
+  assert.match(csv, /,10,640,6,10,384,8,3,320,7,3,/);
   const issue = (await read('/agent.json')).recentIssueEpisodes.find(e => e.id === ids[4]);
   assert.equal(issue.metrics.skips, 0);
   assert.equal(issue.anomalies[0].score, 8);
