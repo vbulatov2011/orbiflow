@@ -9,6 +9,7 @@ import { makeModel, shift, settle } from '../src/model.js';
 import { mul, tx, rot, apply } from '../src/hyp.js';
 import { resetFlags } from '../src/flags.js';
 import { tcSet, tcClear, tcParse } from '../src/tc-store.js';
+import { fakeCanvas, swapGlobals } from './_dom.js';
 
 /** A WebGL2 context that draws nothing: every call answers, and a 3 x 3 matrix given to a shader is told to `heard(name, rows)`. */
 function fakePage(heard) {
@@ -30,10 +31,9 @@ function fakePage(heard) {
       return k.startsWith('create') ? () => ({ id: id++ }) : () => {};
     },
   });
-  const canvas = { style: {}, width: 0, height: 0, setAttribute() {}, getAttribute() {}, addEventListener() {}, getContext: (kind) => (kind === 'webgl2' ? gl : null) };
-  const before = globalThis.document, overlay = { parentElement: { insertBefore() {} }, setAttribute() {} };
-  globalThis.document = { createElement: () => canvas };
-  return { overlay, restore() { if (before === undefined) delete globalThis.document; else globalThis.document = before; } };
+  const canvas = fakeCanvas({ gl }), overlay = fakeCanvas();
+  const swap = swapGlobals({ document: { createElement: () => canvas } });
+  return { overlay, restore: swap.restore };
 }
 
 test('at a press the ink goes into the new piece of surface through the picture, whatever middle that piece has and whichever copy the view stands on', () => {
