@@ -2,7 +2,7 @@
 // extracted from disc.js. Attaches all input handlers and motion stepping methods directly onto the disc object `D`.
 
 import { dist } from './hyp.js';
-import { flingVelocity, stampOf } from './release.js';
+import { flingVelocity, gestureReleaseVelocity, GEST_R, stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { createWheelRoute, wheelIsPinch, ctrlHeld, wheelModHeld } from './wheel-route.js';
 
@@ -932,33 +932,95 @@ export function attachPatternGestures(
   // one. seamZm, seamRo: a second run has begun, or one of two has ended, with the fingers still on the pad; Safari
   // may count its two numbers on from where they stood or begin them again from rest (that part of WebKit is not
   // public), so the next number is read against both and the nearer is taken (gl3.js has the same, and the reasons).
-  const gest = { runs: 0, rot: 0, scale: 1, turn: 0, seamZm: false, seamRo: false, x: 0, y: 0, made: false, over: false };
+  const gest = {
+    runs: 0, rot: 0, scale: 1, rotAcc: 0, zoomAcc: 0,
+    rotTrail: [], zoomTrail: [],
+    turn: 0, seamZm: false, seamRo: false,
+    x: 0, y: 0, ax: 0, ay: 0, hasPos: false,
+    made: false, over: false,
+  };
+  const gReset = () => {
+    gest.runs = 0; gest.rot = 0; gest.scale = 1; gest.rotAcc = 0; gest.zoomAcc = 0;
+    gest.rotTrail.length = 0; gest.zoomTrail.length = 0;
+    gest.seamZm = false; gest.seamRo = false; gest.hasPos = false;
+  };
   const gForget = () => {
-    gest.runs = 0; gest.rot = 0; gest.scale = 1; gest.seamZm = false; gest.seamRo = false;
+    gReset();
     if ((gest.made || gest.turn) && !gest.over) { gest.over = true; onMotion(); }
+  };
+  const flushGestureTurn = () => {
+    if (!gest.turn) return false;
+    const a = gest.turn, at = D.toPoint(gest.x, gest.y);
+    gest.turn = 0;
+    if (at && D.kind !== 'B' && !D.lockY) { run = null; clearSwipeTrack(); wayEnds(); handWas = { x: gest.x, y: gest.y, r: 0 }; onTurn(at.p, a); gest.made = true; return true; }
+    return false;
   };
   /** A gesture event of Safari's over the picture: true if it was taken (the page then keeps it from the pane). */
   D.gesture = (ev) => {
     const r = getRect(), has = Number.isFinite(ev.clientX) && Number.isFinite(ev.clientY) && (ev.clientX || ev.clientY);
+    const inRect = has && ev.clientX >= r.left && ev.clientX <= r.left + r.width && ev.clientY >= r.top && ev.clientY <= r.top + r.height;
+    if (ev.type === 'gestureend' && gest.runs > 0) {
+      ev.preventDefault();
+      if (pts.size) return true;
+      gest.runs = Math.max(0, gest.runs - 1);
+      if (gest.runs > 0) { gest.seamZm = true; gest.seamRo = true; return true; }
+      flushGestureTurn();
+      const canSpin = D.kind !== 'B' && !D.lockY;
+      const canZoom = D.kind !== 'B';
+      const gv = !calm && D.kind !== 'B'
+        ? gestureReleaseVelocity(gest.rotTrail, gest.zoomTrail, stampOf(ev), {
+            min: RUN_MIN, far: GEST_R, mix: TWIN_MIX, maxSpin: SPIN_MAX, maxZoom: ZOOM_RUN_MAX, allowSpin: canSpin, allowZoom: canZoom,
+          })
+        : null;
+      let w = gv ? gv.w : 0, z = gv ? gv.z : 0;
+      let cx = gest.hasPos ? gest.x : getCx(), cy = gest.hasPos ? gest.y : getCy();
+      if (w && !D.toPoint(cx, cy)) { cx = getCx(); cy = getCy(); if (!D.toPoint(cx, cy)) w = 0; }
+      let zx = gest.hasPos ? gest.ax : getCx(), zy = D.lockY ? getCy() : (gest.hasPos ? gest.ay : getCy());
+      if (z && !D.toPoint(zx, zy)) { zx = getCx(); zy = getCy(); if (!D.toPoint(zx, zy)) z = 0; }
+      gReset();
+      if (w || z) {
+        // Hand off smoothly to iPad-matched spin/zoom inertia (n-1214-141808); clear smoother buffer on zoom handoff.
+        if (z) { zRem = zLead = zm0 = zm1 = zm2 = 0; zooming = false; zPrev = 0; zAnchor = null; }
+        gest.made = false; gest.over = false;
+        run = {
+          vx: 0, vy: 0, prev: 0, direct: true, turn: true,
+          w, cx, cy, r: w ? gv.r : 0, reach: w ? reachFrom(cx, cy) : 0,
+          z, zx, zy, zr: z ? gv.r : 0, zreach: z ? reachFrom(zx, zy) : 0,
+        };
+        handWas = { x: w ? cx : zx, y: w ? cy : zy, r: 0 };
+        onMotion();
+      } else if (gest.made && !gest.over) {
+        gest.over = true;
+        onMotion();
+      }
+      return true;
+    }
     const x = has ? ev.clientX - r.left : getCx(), y = has ? ev.clientY - r.top : getCy();
     if (x < 0 || x > r.width || y < 0 || y > r.height) return false;
     ev.preventDefault();
     if (pts.size) return true;                                             // (fingers on the glass: the twin's)
     if (ev.type === 'gesturestart') {
-      if (gest.runs <= 0) { gest.runs = 0; gest.rot = 0; gest.scale = 1; gest.seamZm = false; gest.seamRo = false; }
-      else { gest.seamZm = true; gest.seamRo = true; }
+      if (gest.runs <= 0) {
+        const endDirect = !!(run && run.direct) && !wheeling;
+        if (run) { run = null; if (endDirect) onPanEnd(); }
+        gReset();
+        const atPt = D.toPoint(x, y);
+        gest.x = x; gest.y = y; gest.ax = atPt ? x : getCx(); gest.ay = D.lockY ? getCy() : (atPt ? y : getCy()); gest.hasPos = true;
+      } else {
+        gest.seamZm = true; gest.seamRo = true;
+      }
       gest.runs++;
       return true;
     }
-    if (ev.type === 'gestureend') {
-      gest.runs = Math.max(0, gest.runs - 1);
-      if (gest.runs <= 0) gForget(); else { gest.seamZm = true; gest.seamRo = true; }
-      return true;
-    }
+    if (ev.type === 'gestureend') return true;
     const sc = Number.isFinite(ev.scale) && ev.scale > 0 && ev.scale !== 1 ? ev.scale : null;
     const ro = Number.isFinite(ev.rotation) && ev.rotation !== 0 ? ev.rotation : null;
+    const atPt = D.toPoint(x, y);
+    const ax = atPt ? x : getCx(), ay = D.lockY ? getCy() : (atPt ? y : getCy());
     if (gest.runs <= 0) {
-      gest.runs = 1; gest.rot = ro || 0; gest.scale = sc || 1; gest.seamZm = false; gest.seamRo = false;
+      gReset();
+      gest.runs = 1; gest.rot = ro || 0; gest.scale = sc || 1;
+      gest.x = x; gest.y = y; gest.ax = ax; gest.ay = ay; gest.hasPos = true;
       return true;
     }
     let dZm = 0, dRo = 0;
@@ -970,23 +1032,28 @@ export function attachPatternGestures(
       if (gest.seamRo) { gest.seamRo = false; if (Math.abs(ro) < Math.abs(ro - gest.rot)) gest.rot = 0; }
       const d = ro - gest.rot; gest.rot = ro; if (Math.abs(d) < TWIST_LEAP) dRo = d;
     }
-    const atPt = D.toPoint(x, y);
     if (D.kind === 'B' || D.lockY || !atPt) dRo = 0;
-    const ax = atPt ? x : getCx(), ay = D.lockY ? getCy() : (atPt ? y : getCy());
+    if (inRect || !gest.hasPos) { gest.x = x; gest.y = y; gest.ax = ax; gest.ay = ay; gest.hasPos = true; }
+    const t = performance.now(), s = stampOf(ev);
     let any = false;
-    if (dZm) { run = null; queueZoom(dZm, ax, ay); any = true; }
-    if (dRo) { gest.turn -= dRo * DEG; gest.x = x; gest.y = y; any = true; }
+    if (dZm) {
+      gest.zoomAcc += dZm;
+      gest.zoomTrail.push({ x: gest.zoomAcc * GEST_R, y: 0, t, s });
+      while (gest.zoomTrail.length > 2 && t - gest.zoomTrail[0].t > 140) gest.zoomTrail.shift();
+      run = null; queueZoom(dZm, ax, ay); any = true;
+    }
+    if (dRo) {
+      gest.rotAcc += dRo * DEG;
+      gest.rotTrail.push({ x: gest.rotAcc * GEST_R, y: 0, t, s });
+      while (gest.rotTrail.length > 2 && t - gest.rotTrail[0].t > 140) gest.rotTrail.shift();
+      gest.turn -= dRo * DEG; gest.x = x; gest.y = y; any = true;
+    }
     if (any) onMotion();
     return true;
   };
   /** The turn two fingers on a trackpad have made since the page was last told, made as one. True if anything was made. */
   const stepGesture = () => {
-    let any = false;
-    if (gest.turn) {
-      const a = gest.turn, at = D.toPoint(gest.x, gest.y);
-      gest.turn = 0;
-      if (at && D.kind !== 'B' && !D.lockY) { run = null; clearSwipeTrack(); wayEnds(); handWas = { x: gest.x, y: gest.y, r: 0 }; onTurn(at.p, a); gest.made = true; any = true; }
-    }
+    const any = flushGestureTurn();
     if (gest.over) { gest.over = false; if (gest.made) { gest.made = false; onPanEnd(); } }
     return any;
   };
@@ -1177,7 +1244,7 @@ export function attachPatternGestures(
   /** Is the picture still on its way (a swipe being played out, a zoom, a run, a move of the finger not yet made)? */
   D.moving = () => wheeling || zooming || !!pend || !!run || !!(twin && twin.dirty) || !!gest.turn || gest.over || !!softPend.dx || !!softPend.dy || softCarry.left > 0;
   D.holding = () => (pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS;
-  D.hasHand = () => pts.size > 0;
+  D.hasHand = () => pts.size > 0 || gest.runs > 0;
   /**
    * Where the hand is that moves the picture, or last was (a run, a swipe being played out): { x, y, r }, px of the
    * picture's frame; r is half of how far two fingers are apart, 0 for one finger, a mouse, a wheel (whose hand is
@@ -1324,7 +1391,7 @@ export function attachPatternGestures(
     return g || w || z || tw || gs || hd || !!pend || softCarry.left > 0 || ((pts.size === 1 || !!twin) && performance.now() - heldAt < HOLD_MS);
   };
   /** Drop every move still on its way (the page shows another pattern, or the same one from its opening place). */
-  D.stop = () => { pend = null; resetHardDrag(); last = null; run = null; twinGo = null; wheeling = false; resetWheelCadence(); clearPan(); acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); clearSwipeTrack(); if (twin) twin.dirty = false; gest.turn = 0; gest.seamZm = false; gest.seamRo = false; gest.made = false; gest.over = false; wayEnds(); };
+  D.stop = () => { pend = null; resetHardDrag(); last = null; run = null; twinGo = null; wheeling = false; resetWheelCadence(); clearPan(); acc = [0, 0]; wPrev = 0; zooming = false; zRem = 0; zLead = 0; zm0 = 0; zm1 = 0; zm2 = 0; zPrev = 0; zAnchor = null; resetSoftDrag(); clearSwipeTrack(); if (twin) twin.dirty = false; gReset(); gest.turn = 0; gest.made = false; gest.over = false; wayEnds(); };
   /** For the checks: are two fingers holding the picture? */
   D.twin = () => !!twin;
   canvas.addEventListener('wheel', D.wheel, { passive: false });

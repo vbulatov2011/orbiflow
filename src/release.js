@@ -100,3 +100,56 @@ export function penThrowFrom(trail, from, up, runMin = 0) {
   if (!(dt >= 4) || Math.hypot(dx, dy) / dt < runMin) return -1;
   return (end.x - first.x) * dx + (end.y - first.y) * dy > 0 ? w : -1;
 }
+
+/** Virtual half-span (css px) for Safari trackpad gesture release, matching a typical 140 px two-finger touch span on iPad. */
+export const GEST_R = 70;
+
+function axisGestureVelocity(trail, up, windowMs, far) {
+  if (!trail || trail.length < 2) return 0;
+  const when = (q) => (Number.isFinite(q.s) ? q.s : q.t);
+  const n = trail.length, end = trail[n - 1], tEnd = when(end);
+  let from = n - 1;
+  for (let i = n - 2; i >= 0 && tEnd - when(trail[i]) <= windowMs; i--) from = i;
+  if (from === n - 1) from = n - 2;
+  const first = trail[from], dt = tEnd - when(first);
+  if (!(dt >= 8)) return 0;
+  const keep = releaseKeep(trail, from, up).keep;
+  if (!(keep > 0)) return 0;
+  const v = (keep * (end.x - first.x)) / (dt * far);
+  return Number.isFinite(v) ? v : 0;
+}
+
+/**
+ * Release velocities for Safari two-finger trackpad gestures (rotation in CW+ rad/ms and log-scale zoom in 1/ms),
+ * matching iPad two-finger twist/pinch release (`twinSpin`/`twinZoom` thresholds, `TWIN_MIX`, caps, and `releaseKeep`
+ * rest/deceleration attenuation). Shared by Pattern (`pattern-gestures.js`) and Surface (`gl3.js`).
+ *   rotTrail:  cumulative CW+ angle samples `{ x: rotRad * far, y: 0, t, s }` (only pushed when rotation changes)
+ *   zoomTrail: cumulative log-scale samples `{ x: logScale * far, y: 0, t, s }` (only pushed when scale changes)
+ *   up:        `gestureend` timestamp (ms)
+ * → `{ w, z, r }` or `null` when both axes are at rest / below threshold.
+ */
+export function gestureReleaseVelocity(
+  rotTrail,
+  zoomTrail,
+  up = NaN,
+  {
+    windowMs = 90,
+    min = 0.08,
+    far = GEST_R,
+    mix = 0.5,
+    maxSpin = (2 * Math.PI) / 500,
+    maxZoom = Math.LN2 / 250,
+    allowSpin = true,
+    allowZoom = true,
+  } = {},
+) {
+  const wRaw = allowSpin ? axisGestureVelocity(rotTrail, up, windowMs, far) : 0;
+  const zRaw = allowZoom ? axisGestureVelocity(zoomTrail, up, windowMs, far) : 0;
+  const spinSp = Math.abs(wRaw) * far, zoomSp = Math.abs(zRaw) * far;
+  let w = spinSp >= min && spinSp >= mix * zoomSp ? wRaw : 0;
+  let z = zoomSp >= min && zoomSp >= mix * spinSp ? zRaw : 0;
+  if (Math.abs(w) > maxSpin) w = Math.sign(w) * maxSpin;
+  if (Math.abs(z) > maxZoom) z = Math.sign(z) * maxZoom;
+  if (!w && !z) return null;
+  return { w, z, r: far };
+}

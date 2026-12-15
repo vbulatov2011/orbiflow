@@ -1964,3 +1964,188 @@ test('a held finger keeps its speed through missed, uneven and paired deliveries
     }
   }
 });
+
+test('Safari trackpad two-finger twist and pinch release inertia matches iPad across E, H, S, lockY, B, seams, catch, and rest (n-1214-141808)', (t) => {
+  let now = 2000;
+  t.mock.method(globalThis.performance, 'now', () => now);
+  const DEG = Math.PI / 180;
+
+  // 1. Pure twist CW & CCW across E, H, S: coasts smoothly with C2 tail around off-center pointer, matches RUN_TAU=500ms
+  for (const kind of ['E', 'H', 'S']) {
+    for (const sign of [1, -1]) {
+      const rig = makeGestureRig({
+        kind,
+        toPoint: (x, y) => ({ z: [0, 0], p: [x, y, 1] }),
+      });
+      const { D, turns, zooms } = rig;
+      const px = 260, py = 270; // local (250, 250) — off-center from (200, 200)
+      D.gesture({ type: 'gesturestart', clientX: px, clientY: py, timeStamp: now, preventDefault() {} });
+      for (let i = 1; i <= 6; i++) {
+        now += 16;
+        D.gesture({ type: 'gesturechange', clientX: px, clientY: py, scale: 1, rotation: sign * i * 4, timeStamp: now, preventDefault() {} });
+        D.step(now, 16);
+      }
+      const turnsUnderHand = turns.length;
+      const underHandRad = turns.reduce((s, r) => s + r.angle, 0);
+      assert.ok(Math.abs(underHandRad + sign * 24 * DEG) < 1e-6, `${kind} ${sign}: exact 24 deg under hand`);
+      now += 16;
+      // gestureend with clientX=0, clientY=0 (Safari edge case) must preserve off-center anchor (250, 250)
+      D.gesture({ type: 'gestureend', clientX: 0, clientY: 0, scale: 1, rotation: sign * 24, timeStamp: now, preventDefault() {} });
+      assert.equal(D.hasHand(), false, `${kind} ${sign}: hand released`);
+      assert.equal(D.isAutonomous(), true, `${kind} ${sign}: autonomous spin inertia running`);
+      assert.equal(rig.panEnds, 0, `${kind} ${sign}: onPanEnd waits until coast finishes`);
+      const coastAngles = [];
+      for (let i = 0; i < 400 && D.moving(); i++) {
+        now += 16;
+        const n0 = turns.length;
+        D.step(now, 16);
+        for (let j = n0; j < turns.length; j++) {
+          assert.equal(turns[j].p[0], 250, `${kind}: off-center anchor x preserved`);
+          assert.equal(turns[j].p[1], 250, `${kind}: off-center anchor y preserved`);
+          coastAngles.push(turns[j].angle);
+        }
+      }
+      assert.equal(D.moving(), false, `${kind} ${sign}: coast settles cleanly`);
+      assert.equal(rig.panEnds, 1, `${kind} ${sign}: single onPanEnd after coast`);
+      assert.equal(zooms.length, 0, `${kind} ${sign}: no spurious zoom`);
+      assert.ok(coastAngles.length > 12, `${kind} ${sign}: multi-frame coast (${coastAngles.length})`);
+      const coastTotal = coastAngles.reduce((s, a) => s + a, 0);
+      const wantTotal = -sign * ((4 * DEG) / 16) * 500; // w * RUN_TAU ≈ 2.18 rad
+      assert.ok(Math.sign(coastTotal) === -sign && Math.abs(coastTotal - wantTotal) < 0.15, `${kind} ${sign}: coast=${coastTotal.toFixed(3)} want≈${wantTotal.toFixed(3)}`);
+      const mags = coastAngles.map((a) => Math.abs(a));
+      assert.ok(mags.every((m, i) => i === 0 || m <= mags[i - 1] + 1e-12), `${kind} ${sign}: monotonic decay`);
+      assert.ok(mags.at(-1) * 400 < 0.002, `${kind} ${sign}: C2 vanishing final step`);
+      assert.ok(turns.length > turnsUnderHand);
+    }
+  }
+
+  // 2. Pure pinch in & out across E, H, S + frieze lockY (zoom inertia without spin, centered vertically on lockY)
+  for (const [kind, lockY] of [['E', false], ['H', false], ['S', false], ['E', true]]) {
+    for (const sign of [1, -1]) {
+      const rig = makeGestureRig({ kind, lockY });
+      const { D, zooms, turns } = rig;
+      const px = 260, py = 140; // local (250, 120)
+      D.gesture({ type: 'gesturestart', clientX: px, clientY: py, timeStamp: now, preventDefault() {} });
+      for (let i = 1; i <= 6; i++) {
+        now += 16;
+        D.gesture({ type: 'gesturechange', clientX: px, clientY: py, scale: Math.exp(sign * i * 0.032), rotation: lockY ? i * 5 : 0, timeStamp: now, preventDefault() {} });
+        D.step(now, 16);
+      }
+      const zoomCountBefore = zooms.length;
+      now += 16;
+      D.gesture({ type: 'gestureend', clientX: px, clientY: py, timeStamp: now, preventDefault() {} });
+      assert.equal(D.isAutonomous(), true, `${kind} lockY=${lockY} ${sign}: zoom coast running`);
+      const coastLogs = [];
+      for (let i = 0; i < 300 && D.moving(); i++) {
+        now += 16;
+        const n0 = zooms.length;
+        D.step(now, 16);
+        for (let j = n0; j < zooms.length; j++) {
+          assert.equal(zooms[j].x, 250);
+          assert.equal(zooms[j].y, lockY ? 200 : 120);
+          coastLogs.push(Math.log(zooms[j].factor));
+        }
+      }
+      assert.equal(turns.length, 0, `${kind} lockY=${lockY}: no spin on pure pinch / lockY`);
+      assert.ok(coastLogs.length > 8, `${kind} lockY=${lockY}: multi-frame zoom coast`);
+      const coastTotal = coastLogs.reduce((s, v) => s + v, 0);
+      const wantTotal = sign * (0.032 / 16) * 250; // z * ZOOM_RUN_TAU = ±0.5
+      assert.ok(Math.sign(coastTotal) === sign && Math.abs(coastTotal - wantTotal) < 0.08, `${kind} lockY=${lockY}: zoom coast=${coastTotal.toFixed(3)} want≈${wantTotal.toFixed(3)}`);
+      assert.equal(rig.panEnds, 1, `${kind} lockY=${lockY}: single onPanEnd`);
+      assert.ok(zooms.length > zoomCountBefore);
+    }
+  }
+
+  // 3. Simultaneous twist + pinch (including overlapping Safari runs across a seam): both coast together
+  {
+    const { D, turns, zooms } = makeGestureRig({ kind: 'H' });
+    D.gesture({ type: 'gesturestart', clientX: 210, clientY: 220, timeStamp: now, preventDefault() {} });
+    now += 16; D.gesture({ type: 'gesturechange', clientX: 210, clientY: 220, scale: 1.04, rotation: 0, timeStamp: now, preventDefault() {} }); D.step(now, 16);
+    D.gesture({ type: 'gesturestart', clientX: 210, clientY: 220, timeStamp: now, preventDefault() {} }); // overlapping second run
+    for (let i = 1; i <= 5; i++) {
+      now += 16;
+      D.gesture({ type: 'gesturechange', clientX: 210, clientY: 220, scale: 1.04 * Math.exp(i * 0.035), rotation: i * 3, timeStamp: now, preventDefault() {} });
+      D.step(now, 16);
+    }
+    now += 16; D.gesture({ type: 'gestureend', clientX: 210, clientY: 220, timeStamp: now, preventDefault() {} }); // first run ends (runs: 2 -> 1)
+    assert.equal(D.hasHand(), true, 'still holding after first of overlapping runs ends');
+    now += 16; D.gesture({ type: 'gesturechange', clientX: 210, clientY: 220, scale: 1.04 * Math.exp(6 * 0.035), rotation: 18, timeStamp: now, preventDefault() {} }); D.step(now, 16);
+    const t0 = turns.length, z0 = zooms.length;
+    now += 16; D.gesture({ type: 'gestureend', clientX: 210, clientY: 220, timeStamp: now, preventDefault() {} }); // second run ends (runs: 1 -> 0)
+    assert.equal(D.isAutonomous(), true, 'both axes launch inertia at final gestureend');
+    for (let i = 0; i < 400 && D.moving(); i++) { now += 16; D.step(now, 16); }
+    assert.ok(turns.length > t0 + 8 && zooms.length > z0 + 6, `simultaneous coast: turns=${turns.length - t0}, zooms=${zooms.length - z0}`);
+  }
+
+  // 4. Rest before lift, B kind, pointerleave/blur: NO inertia
+  {
+    const rig = makeGestureRig({ kind: 'H' });
+    const { D, turns } = rig;
+    D.gesture({ type: 'gesturestart', clientX: 210, clientY: 220, timeStamp: now, preventDefault() {} });
+    for (let i = 1; i <= 5; i++) {
+      now += 16;
+      D.gesture({ type: 'gesturechange', clientX: 210, clientY: 220, scale: 1, rotation: i * 4, timeStamp: now, preventDefault() {} });
+      D.step(now, 16);
+    }
+    now += 80; // fingers rest 80 ms before lifting
+    const nBefore = turns.length;
+    D.gesture({ type: 'gestureend', clientX: 210, clientY: 220, scale: 1, rotation: 20, timeStamp: now, preventDefault() {} });
+    assert.equal(D.isAutonomous(), false, 'rested gesture launches no inertia');
+    for (let i = 0; i < 20; i++) { now += 16; D.step(now, 16); }
+    assert.equal(turns.length, nBefore, 'zero extra turns after rested release');
+    assert.equal(rig.panEnds, 1);
+  }
+  {
+    const { canvas, D, turns } = makeGestureRig({ kind: 'H' });
+    D.gesture({ type: 'gesturestart', clientX: 210, clientY: 220, timeStamp: now, preventDefault() {} });
+    for (let i = 1; i <= 4; i++) {
+      now += 16;
+      D.gesture({ type: 'gesturechange', clientX: 210, clientY: 220, scale: 1, rotation: i * 5, timeStamp: now, preventDefault() {} });
+      D.step(now, 16);
+    }
+    const nBefore = turns.length;
+    canvas.emit('pointerleave', { type: 'pointerleave' });
+    assert.equal(D.isAutonomous(), false, 'pointerleave ends gesture without inertia');
+    for (let i = 0; i < 20; i++) { now += 16; D.step(now, 16); }
+    assert.equal(turns.length, nBefore);
+  }
+  {
+    const { D, zooms } = makeGestureRig({ kind: 'B' });
+    D.gesture({ type: 'gesturestart', clientX: 210, clientY: 220, timeStamp: now, preventDefault() {} });
+    for (let i = 1; i <= 5; i++) {
+      now += 16;
+      D.gesture({ type: 'gesturechange', clientX: 210, clientY: 220, scale: Math.exp(i * 0.04), rotation: i * 5, timeStamp: now, preventDefault() {} });
+      D.step(now, 16);
+    }
+    now += 16;
+    D.gesture({ type: 'gestureend', clientX: 210, clientY: 220, timeStamp: now, preventDefault() {} });
+    assert.equal(D.isAutonomous(), false, 'B kind launches no gesture inertia');
+    for (let i = 0; i < 40; i++) { now += 16; D.step(now, 16); }
+    assert.ok(Math.abs(zooms.reduce((p, z) => p * z.factor, 1) - Math.exp(0.2)) < 1e-3);
+  }
+
+  // 5. Catching an active gesture inertia run via gesturestart or pointerdown stops it immediately
+  for (const catchBy of ['gesturestart', 'pointerdown']) {
+    const rig = makeGestureRig({ kind: 'H' });
+    const { canvas, D, turns } = rig;
+    D.gesture({ type: 'gesturestart', clientX: 210, clientY: 220, timeStamp: now, preventDefault() {} });
+    for (let i = 1; i <= 5; i++) {
+      now += 16;
+      D.gesture({ type: 'gesturechange', clientX: 210, clientY: 220, scale: 1, rotation: i * 5, timeStamp: now, preventDefault() {} });
+      D.step(now, 16);
+    }
+    now += 16; D.gesture({ type: 'gestureend', clientX: 210, clientY: 220, timeStamp: now, preventDefault() {} });
+    now += 16; D.step(now, 16);
+    assert.equal(D.isAutonomous(), true, `${catchBy}: coasting before catch`);
+    const nAtCatch = turns.length;
+    if (catchBy === 'gesturestart') {
+      D.gesture({ type: 'gesturestart', clientX: 210, clientY: 220, timeStamp: now, preventDefault() {} });
+    } else {
+      canvas.emit('pointerdown', { type: 'pointerdown', pointerId: 1, pointerType: 'mouse', button: 0, clientX: 210, clientY: 220, timeStamp: now, target: canvas });
+    }
+    assert.equal(D.isAutonomous(), false, `${catchBy}: stopped immediately`);
+    assert.equal(rig.panEnds, 1, `${catchBy}: settled via onPanEnd`);
+    for (let i = 0; i < 10; i++) { now += 16; D.step(now, 16); }
+    assert.equal(turns.length, nAtCatch, `${catchBy}: zero drift after catch`);
+  }
+});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { releaseKeep, penThrowFrom, flingVelocity, stampOf, REST_SLACK, REST_RAMP, SLOW_SLACK, STEP_MAX, PEN_LIFT, PEN_SPAN } from '../src/release.js';
+import { releaseKeep, penThrowFrom, flingVelocity, gestureReleaseVelocity, GEST_R, stampOf, REST_SLACK, REST_RAMP, SLOW_SLACK, STEP_MAX, PEN_LIFT, PEN_SPAN } from '../src/release.js';
 
 // His note of Sun 6 Dec 2026, 13:03, of a drag let go on 22∞: "When I drag and release, there is a little jerk, so
 // it basically stops and then starts going again. So this jerk is kind of noticeable, so I need to get rid of it".
@@ -221,4 +221,51 @@ test('an event\'s own time is taken where it tells one', () => {
   const now = stampOf({ timeStamp: 0 });
   assert.ok(Number.isFinite(now) && now >= 0);
   assert.ok(Number.isFinite(stampOf(null)));
+});
+
+test('gestureReleaseVelocity (n-1214-141808): matches iPad twist/pinch thresholds, TWIN_MIX, rest decay, deceleration, and caps', () => {
+  const mk = (rate, n = 6, step = 16, t0 = 1000) =>
+    Array.from({ length: n }, (_, i) => ({ x: rate * i * step * GEST_R, y: 0, t: t0 + i * step, s: t0 + i * step }));
+
+  // Pure twist CW and CCW
+  for (const sign of [1, -1]) {
+    const rot = mk(sign * 0.004);
+    const gv = gestureReleaseVelocity(rot, [], 1080 + 16);
+    assert.ok(gv && Math.abs(gv.w - sign * 0.004) < 1e-9 && gv.z === 0 && gv.r === GEST_R, `pure twist ${sign}`);
+  }
+  // Pure pinch in and out
+  for (const sign of [1, -1]) {
+    const zm = mk(sign * 0.002);
+    const gv = gestureReleaseVelocity([], zm, 1080 + 16);
+    assert.ok(gv && gv.w === 0 && Math.abs(gv.z - sign * 0.002) < 1e-9, `pure pinch ${sign}`);
+  }
+  // Simultaneous twist + pinch above TWIN_MIX (0.5): both coast together
+  const both = gestureReleaseVelocity(mk(0.003), mk(0.002), 1080 + 16);
+  assert.ok(both && Math.abs(both.w - 0.003) < 1e-9 && Math.abs(both.z - 0.002) < 1e-9, 'both axes run together');
+  // Minor axis below TWIN_MIX (0.5) is suppressed, matching iPad twinSpin/twinZoom
+  const mostlySpin = gestureReleaseVelocity(mk(0.006), mk(0.002), 1080 + 16);
+  assert.ok(mostlySpin && Math.abs(mostlySpin.w - 0.006) < 1e-9 && mostlySpin.z === 0, 'minor pinch suppressed');
+  const mostlyZoom = gestureReleaseVelocity(mk(0.0015), mk(0.004), 1080 + 16);
+  assert.ok(mostlyZoom && mostlyZoom.w === 0 && Math.abs(mostlyZoom.z - Math.LN2 / 250) < 1e-9, 'minor spin suppressed + zoom capped');
+  // Independent-axis rest: stopped twisting 80 ms ago while continuing to pinch -> only zoom coasts
+  const oldRot = mk(0.004, 6, 16, 920);
+  const liveZm = mk(0.002, 6, 16, 1000);
+  const split = gestureReleaseVelocity(oldRot, liveZm, 1080 + 16);
+  assert.ok(split && split.w === 0 && Math.abs(split.z - 0.002) < 1e-9, 'stale rotation does not coast or block zoom');
+  // Rest before lift (70 ms pause) -> null
+  assert.equal(gestureReleaseVelocity(mk(0.005), [], 1080 + 70), null, 'rested twist stops cleanly');
+  // Decelerating to stop -> null
+  const decel = [0, 14, 24, 30, 33, 33.4, 33.5].map((deg, i) => ({ x: (deg * Math.PI / 180) * GEST_R, y: 0, t: 1000 + i * 16, s: 1000 + i * 16 }));
+  assert.equal(gestureReleaseVelocity(decel, [], 1096 + 16), null, 'decelerated twist stops cleanly');
+  // Below minimum speed -> null
+  assert.equal(gestureReleaseVelocity(mk(0.0008), [], 1080 + 16), null, 'slow twist below RUN_MIN');
+  // Caps: at most 1 full turn spin and 2x zoom coast
+  const fastSpin = gestureReleaseVelocity(mk(0.05), [], 1080 + 16);
+  assert.ok(fastSpin && Math.abs(fastSpin.w - (2 * Math.PI) / 500) < 1e-12, 'spin capped at 2pi/500');
+  // allowSpin: false suppresses spin while allowing zoom
+  const noSpin = gestureReleaseVelocity(mk(0.004), mk(0.002), 1080 + 16, { allowSpin: false });
+  assert.ok(noSpin && noSpin.w === 0 && Math.abs(noSpin.z - 0.002) < 1e-9, 'allowSpin:false leaves zoom');
+  // Too few samples or dt < 8 ms -> null
+  assert.equal(gestureReleaseVelocity([{ x: 10, y: 0, t: 1000, s: 1000 }], [], 1016), null);
+  assert.equal(gestureReleaseVelocity([{ x: 0, y: 0, t: 1000, s: 1000 }, { x: 40, y: 0, t: 1004, s: 1004 }], [], 1008), null);
 });

@@ -30,7 +30,7 @@ import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCr
 import { cornerFeats, cornerSpots, funnelSpots } from './rim.js';
 import { emitModel } from './gl3-model.js';
 import { hiddenBehind } from './vendor/zipper/render3d.js';
-import { stampOf } from './release.js';
+import { stampOf, gestureReleaseVelocity, GEST_R } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { createWheelRoute, wheelIsPinch, ctrlHeld, wheelModHeld } from './wheel-route.js';
 import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
@@ -1908,6 +1908,23 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // a tap/click on a figure that looks still chooses normally. None where motion is to be reduced.
   const pts = new Map();
   const TURN = SPIN_TURN, RUN_TAU = SPIN_TAU, RUN_MIN = SPIN_MIN, RUN_MAX = SPIN_MAX, RUN_END = SPIN_END, CATCH_SPEED = SPIN_CATCH, CATCH_LEFT = 12, TWIST_SLACK = 0.12, TWIST_APART = 48, PINCH_SLACK = 0.045, PINCH_SLACK_TWIST = 0.08;
+  const ZOOM_RUN_TAU = 250, SPIN_MAX_W = (2 * Math.PI) / RUN_TAU, ZOOM_RUN_MAX = Math.LN2 / ZOOM_RUN_TAU, TWIN_MIX = 0.5;
+  const TAIL_V = 3 * RUN_END;
+  const sTailInt = (u) => u - u * u + (u * u * u) / 3;
+  const sTailVel = (u) => { const w = 1 - u; return w * w; };
+  function stepTail(speed, dt, tau, key) {
+    const k = Math.exp(-dt / tau);
+    if (!run[key] && speed * k > TAIL_V) return { k, far: tau * (1 - k) };
+    const first = !run[key] && speed > TAIL_V ? Math.min(dt, tau * Math.log(speed / TAIL_V)) : 0;
+    const u0 = run[key] || 0, duration = 2 * tau;
+    const u1 = Math.min(1, u0 + (dt - first) / duration);
+    const end = Math.exp(-first / tau), gain = end / sTailVel(u0);
+    run[key] = u1;
+    return {
+      far: tau * (1 - end) + gain * duration * (sTailInt(u1) - sTailInt(u0)),
+      k: gain * sTailVel(u1),
+    };
+  }
   const calm = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let moved = 0, crossed = false, lastDeadPt = null, pinch0 = 0, downAt = null, run = null, trail = [], caught = false, pinchD = 0, pinchA = null, twistGone = 0, twistOn = false, pinchGone = 0, pinchOn = false;
   const kick = () => { if (!wheeling) { wheeling = true; wPrev = 0; } request(); };
@@ -1915,7 +1932,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   canvas.addEventListener('pointerdown', (ev) => {
     try { canvas.setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
     const soft = ev.pointerType === 'touch', busy = !!run || wheeling;
-    const fast = (run ? Math.hypot(run.vx, run.vy) : 0) > CATCH_SPEED || (Math.abs(wRemH) + Math.abs(wRemV) + Math.abs(wLeadH) + Math.abs(wLeadV)) / TURN > CATCH_LEFT || Math.abs(wRemRo) + Math.abs(wLeadRo) > 0.05 || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
+    const runSpeed = run ? (run.turn ? Math.max(Math.abs(run.w) * run.r, Math.abs(run.z) * run.r) : Math.hypot(run.vx, run.vy)) : 0;
+    const fast = runSpeed > CATCH_SPEED || (Math.abs(wRemH) + Math.abs(wRemV) + Math.abs(wLeadH) + Math.abs(wLeadV)) / TURN > CATCH_LEFT || Math.abs(wRemRo) + Math.abs(wLeadRo) > 0.05 || Math.abs(wRemZm) + Math.abs(wLeadZm) > 0.05;
     if (busy) { lastPoseAt = 0; poseIdleTicks = 0; run = null; wStop(); if (onIdle) onIdle(); request(); }   // (it stops where it is)
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, pen: ev.pointerType === 'pen', x0: ev.clientX, y0: ev.clientY });
     // (a hand that comes down begins its stroke anew: turn.js)
@@ -1999,6 +2017,21 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       ? Math.min(50, Math.max(2, dtOverrideMs))
       : (run.prev ? Math.min(50, Math.max(2, t - run.prev)) : wFrameMs);
     run.prev = t;
+    if (run.turn) {
+      if (run.w) {
+        const spin = stepTail(Math.abs(run.w) * run.reach, dt, RUN_TAU, 'spinTail');
+        turner.roll(-run.w * spin.far);
+        run.w *= spin.k;
+      }
+      if (run.z) {
+        const zm = stepTail(Math.abs(run.z) * run.reach, dt, ZOOM_RUN_TAU, 'zoomTail');
+        const nextZ = clampZoom(zoom * Math.exp(run.z * zm.far));
+        run.z = nextZ === zoom ? 0 : run.z * zm.k;
+        zoom = nextZ;
+      }
+      if (!run.w && !run.z) run = null;
+      return;
+    }
     const k = Math.exp(-dt / RUN_TAU), far = RUN_TAU * (1 - k);
     if (run.direct) {
       // (a mouse's or a pencil's run turns the figure at once, as its drag did: there is no smoother to start up.
@@ -2084,14 +2117,22 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // m_gestureLastRotation), made up from what each trackpad event adds; whether it counts on across such a seam or
   // begins again from rest is in the part of it that is not public. So the next number is read against both, where
   // the count stood and rest, and the nearer is what Safari did: nothing leaps either way.
-  let gRuns = 0, gScale = 1, gRot = 0, gSeamZm = false, gSeamRo = false;
-  const gForget = () => { gRuns = 0; gScale = 1; gRot = 0; gSeamZm = false; gSeamRo = false; };
-  canvas.addEventListener('gesturestart', (ev) => { ev.preventDefault(); if (gRuns <= 0) gForget(); else { gSeamZm = true; gSeamRo = true; } gRuns++; }, { passive: false });
+  let gRuns = 0, gScale = 1, gRot = 0, gRotAcc = 0, gZoomAcc = 0, gSeamZm = false, gSeamRo = false;
+  const gRotTrail = [], gZoomTrail = [];
+  const gForget = () => { gRuns = 0; gScale = 1; gRot = 0; gRotAcc = 0; gZoomAcc = 0; gRotTrail.length = 0; gZoomTrail.length = 0; gSeamZm = false; gSeamRo = false; };
+  canvas.addEventListener('gesturestart', (ev) => {
+    ev.preventDefault();
+    if (gRuns <= 0) {
+      if (run) { run = null; if (onIdle) onIdle(); request(); }
+      gForget();
+    } else { gSeamZm = true; gSeamRo = true; }
+    gRuns++;
+  }, { passive: false });
   canvas.addEventListener('gesturechange', (ev) => {
     ev.preventDefault();
     if (pts.size >= 2) return;
     const sc = Number.isFinite(ev.scale) && ev.scale > 0 && ev.scale !== 1 ? ev.scale : null, ro = Number.isFinite(ev.rotation) && ev.rotation !== 0 ? ev.rotation : null;
-    if (gRuns <= 0) { gRuns = 1; gScale = sc || 1; gRot = ro || 0; gSeamZm = false; gSeamRo = false; return; }
+    if (gRuns <= 0) { gForget(); gRuns = 1; gScale = sc || 1; gRot = ro || 0; return; }
     let dZm = 0, dRo = 0;
     if (sc !== null) {
       if (gSeamZm) { gSeamZm = false; if (Math.abs(Math.log(sc)) < Math.abs(Math.log(sc / gScale))) gScale = 1; }
@@ -2102,13 +2143,42 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       const d = ro - gRot; gRot = ro; if (Math.abs(d) < TWIST_LEAP) dRo = d;
     }
     if (!dZm && !dRo) return;
-    wRemZm += dZm;
-    wRemRo -= dRo * DEG;
+    const t = performance.now(), s = stampOf(ev);
+    if (dZm) {
+      gZoomAcc += dZm;
+      gZoomTrail.push({ x: gZoomAcc * GEST_R, y: 0, t, s });
+      while (gZoomTrail.length > 2 && t - gZoomTrail[0].t > 140) gZoomTrail.shift();
+      wRemZm += dZm;
+    }
+    if (dRo) {
+      gRotAcc += dRo * DEG;
+      gRotTrail.push({ x: gRotAcc * GEST_R, y: 0, t, s });
+      while (gRotTrail.length > 2 && t - gRotTrail[0].t > 140) gRotTrail.shift();
+      wRemRo -= dRo * DEG;
+    }
     run = null;
     if (!wheeling) { wheeling = true; wPrev = 0; }
     request();
   }, { passive: false });
-  canvas.addEventListener('gestureend', (ev) => { ev.preventDefault(); gRuns = Math.max(0, gRuns - 1); if (gRuns <= 0) gForget(); else { gSeamZm = true; gSeamRo = true; } }, { passive: false });
+  canvas.addEventListener('gestureend', (ev) => {
+    ev.preventDefault();
+    gRuns = Math.max(0, gRuns - 1);
+    if (gRuns > 0) { gSeamZm = true; gSeamRo = true; return; }
+    const gv = !calm && pts.size < 2
+      ? gestureReleaseVelocity(gRotTrail, gZoomTrail, stampOf(ev), {
+          min: RUN_MIN, far: GEST_R, mix: TWIN_MIX, maxSpin: SPIN_MAX_W, maxZoom: ZOOM_RUN_MAX,
+        })
+      : null;
+    gForget();
+    if (gv) {
+      if (gv.w) { wRemRo = 0; wLeadRo = 0; }
+      if (gv.z) { wRemZm = 0; wLeadZm = 0; }
+      if (!wRemH && !wRemV && !wRemRo && !wRemZm && !wLeadH && !wLeadV && !wLeadRo && !wLeadZm) { wheeling = false; wPrev = 0; }
+      const reach = Math.max(GEST_R, 0.5 * Math.hypot(rectW || 400, rectH || 400));
+      run = { vx: 0, vy: 0, prev: 0, direct: true, turn: true, w: gv.w, z: gv.z, r: gv.r, reach };
+      request();
+    }
+  }, { passive: false });
   // (a run whose end never came here is not waited for: the pointer gone from the figure, or the window from the front, ends it)
   canvas.addEventListener('pointerleave', gForget);
   if (typeof window !== 'undefined') window.addEventListener('blur', gForget);
