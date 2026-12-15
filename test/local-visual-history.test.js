@@ -136,18 +136,38 @@ test('visual-only views appear before and after storage without adding a skip or
   }
 });
 
+test('high-contrast ghost peaks survive two history writes without an accompanying alert', () => {
+  for (const [drawHz, expected] of [[60, 1.2], [20, 2]]) {
+    const tracker = createFidelityTracker();
+    tracker.sampleGhosting({ t: 1000, stepPx: 20, drawHz, edgeContrast: 1 });
+    const ghostMax = tracker.get().ghost.maxScore;
+    assert.equal(ghostMax, expected);
+    const report = { frames: 1, skips: 0, pops: 0, ghostMax };
+    for (const row of [report, persist(persist(report))]) {
+      assert.equal(row.ghostMax, ghostMax);
+      assert.equal(summarizeSkipReports([row]).byView.length, 1);
+    }
+  }
+  assert.equal(summarizeSkipReports([{ frames: 1, ghostMax: 2.001 }]).byView.length, 0);
+});
+
 test('a view keeps its only picture alert when later timing warnings fill the sample', () => {
-  const anomalies = [{ kind: 'blank-screen' }, ...Array.from({ length: 9 }, (_, i) => ({ kind: 'other-' + i }))];
-  const saved = persist(persist({ anomalies, skips: 0 }));
-  assert.equal(saved.anomalies.length, 8);
-  assert.equal(summarizeSkipReports([saved]).byView[0].anomalyKinds['blank-screen'], 1);
+  const later = ['shown-gap', 'shown-freeze', 'cold-start-hitch', 'tab-return', 'tab-return-reload',
+    'freeze-stall', 'work-freeze', 'gl-error', 'noop-click'].map(kind => ({ kind }));
+  for (const kind of ['blank-screen', 'drag-cadence-jerk', 'wheel-cadence-jerk', 'zoom-cadence-jerk', 'motion-cadence-jerk']) {
+    const saved = persist(persist({ anomalies: [{ kind }, ...later], skips: 0, pops: 0 }));
+    assert.equal(saved.anomalies.length, 8);
+    const summary = summarizeSkipReports([saved]);
+    assert.equal(summary.byView[0]?.anomalyKinds[kind], 1, kind);
+    assert.equal(summary.totalDragCadenceJerks, kind === 'blank-screen' ? 0 : 1);
+  }
 });
 
 test('history rejects invalid measurements, preserves unknown grades and caps distinct detail', () => {
   const stored = persist({ diagnostics: { loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'no' },
     cutBands: { ...diagnostics.cutBands, jagged: 10 }, skipMeter: { mode: 'on' }, surfaceAliasRisks: 2,
     zoomRange: { start: 1, end: 2, min: 2, max: 0 }, patternViewportFits: -1 },
-    blankFramesMode: 'window-delta', blankFrames: 4, blankProbes: 1, ghostMax: 1.1,
+    blankFramesMode: 'window-delta', blankFrames: 4, blankProbes: 1, ghostMax: 2.001,
     anomalies: [null, { kind: 'viewport-clip', pane: 'private', offsetPx: 1e10, edge: ['right'] }],
     popEvents: Array.from({ length: 32 }, (_, i) => ({ kind: 'pop-' + i, score: 1 })) });
   for (const key of ['loadContext', 'cutBands', 'surfaceAliasRisks', 'skipMeter', 'zoomRange', 'patternViewportFits',

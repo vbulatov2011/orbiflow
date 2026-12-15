@@ -103,7 +103,11 @@ error. `surface-alias-risk` is a warning about sampling.
 
 **Issues** (`onlyIssues=1`) also finds a positive jagged cut count, a completed
 crop with aliasing risk, a soft or blurry grade in either grade field, or a
-ghost score of at least 0.40. A repeat can fall inside the alert cooldown.
+ghost score of at least 0.40. It also finds missing generator draw commands
+when a motion sample explicitly reports them in a window with draws. A sample
+whose drawing status is unknown cannot establish absence. Commands alone
+cannot establish what appeared on the screen. A repeat can fall inside the
+alert cooldown.
 The inspector shows the reading even then. Its image section marks coverage
 unknown when all values match the logger's pre-sample defaults. A missing
 blank-probe count cannot establish a clean screen.
@@ -112,10 +116,16 @@ The agent JSON keeps `recentIssueEpisodes` chronological. A separate list,
 `recentVisualEpisodes`, and the **Visual measurements** section of both
 Markdown reports keep up to ten examples with no skips, pops, alerts or
 window blank readings, subject to the agent's `recent` limit. Checked surface
-warnings come first, then grade and ghost warnings, newest first within each
+warnings and missing generator draws come first, then grade and ghost warnings, newest first within each
 group. Use the paged Issues list for the whole set. These measurements do
 not add to the event totals or create matches for `anomalyKind`. Replay
 selection gives a quiet warning priority over small timing differences.
+A short `hidden` or `pagehide` report with no new draws may still contain a
+completed outline check, a held picture, co-presentation, a gap in timestamps,
+a counter completion or a late start. These readings survive even when the
+client omits the action label. A pending timestamp alone does not qualify.
+A gap in coverage or a completed clean check does not create an alert.
+
 When an `edge-color-band` alert includes them, the inspector shows the edge,
 the span that reversed color, the excess over the interior, the fraction of
 foreground affected and the distance traveled. Distances are in CSS pixels.
@@ -334,6 +344,16 @@ hidden page or counter reset cancels an unfinished wait. Older recordings lack
 these optional fields.
 
 ### GPU estimates
+
+GPU hotspots open the recording with the largest of the measured p95 and
+the queue delay. A tie goes to the latest recording, then the higher id.
+Other peaks in that row can come from different recordings. Timer values
+in aggregates are nullable. A measured zero stays zero. An unsupported
+timer or an explicit `gpuTimerSamples: 0` supplies no timing measurement,
+even when the raw recording retains a running p95 hint. Older recordings
+without a count retain their numeric timer readings. Queue measurements
+and in-flight counts remain independent. The agent brief marks high CPU
+pressure on slow recordings with zero skips as well as on skipped frames.
 
 The list, inspector and Markdown label GPU estimates. In JSON, `gpuEstimatedSkips` is
 the number of skips attributed to the GPU in both `causes` and `skipBreakdown`. Each

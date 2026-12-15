@@ -25,6 +25,7 @@ import {
 } from './stats.js';
 import {
   buildEpisodePredicate,
+  isSlowOrStalledEpisode,
   parseMetricVersionFilter,
 } from './stats-episodes.js';
 import {
@@ -592,6 +593,21 @@ async function handleHealth(db, now, readCfUsage = null) {
   });
 }
 
+// An action label (including the current logger's fallback "load" or
+// "view") is optional on the wire. A delayed result can finish after the
+// last draw. Inspect only short exit candidates, after normalization, so
+// pending work, old grades and ambient load alone stay empty.
+function hasExitEvidence(ep) {
+  const d = JSON.parse(ep.diagnostics_json);
+  return d.cutBands?.checked > 0 || d.surfaceAliasChecks > 0
+    || d.stood?.presentation?.gaps > 0 || d.skipMeter?.carriedWaitMs != null
+    || d.longTasks > 0 || d.jsErrors > 0 || ep.view_switch_ms >= 150
+    || isSlowOrStalledEpisode({
+      frames: ep.frames, intervalWorstMs: ep.interval_worst_ms,
+      frameWorkMaxMs: ep.frame_work_max_ms, slowFrames: ep.slow_frames, diagnostics: d,
+    });
+}
+
 // Old tabs without immutable seals can repeat the same idle alert for hours.
 // Match the actual measurements, not just the detector name. Never coalesce
 // separate gestures, builds or sealed windows even when they look identical.
@@ -681,6 +697,7 @@ async function handleIngest(
       && ep.actions_json === '[]'
       && ep.trace_json === '[]'
       && ep.duration_ms < 1200
+      && !hasExitEvidence(ep)
     ) {
       droppedEmpty++;
       continue;

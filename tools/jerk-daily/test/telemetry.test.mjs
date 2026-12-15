@@ -1191,6 +1191,17 @@ test('long draw gaps use the measured count or the actual draw clock across raw,
   assert.equal(d.slowness.lostRefreshes, 0);
 });
 
+test('slim distinguishes no timer samples from a measured zero without hiding the GPU queue', () => {
+  for (const [gpuTimerSamples, gpuMsP95, expected] of [[0, 99, null], [1, 0, 0], [undefined, 12, 12]]) {
+    const gpuMetrics = { timerSupported: true, gpuQueueMsMax: 80, gpuTimerSamples, gpuMsP95 };
+    for (const input of [{ gpuMetrics }, { diagnostics: { gpuMetrics } }, gpuMetrics]) {
+      const r = slim({ ...input, frames: 12, skips: 0 }, config);
+      assert.equal(r.gpuQMax, 80);
+      assert.equal(r.gpuP95, expected);
+    }
+  }
+});
+
 test('slim retains all shared slowness/stall/onset/WebKit fields, guards f=0 bleed, and aggregate surfaces slowness and byModel', () => {
   const raw = {
     ...rawById(900102),

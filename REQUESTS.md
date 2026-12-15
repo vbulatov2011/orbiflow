@@ -18286,3 +18286,45 @@ The new controls use Node's SQLite support, as the Worker tests do.
 
 **Waiting for his look** — [daily warnings](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts)
 and the 642 Jets drag in Chrome on his M4 iPad.
+
+## Tue 15 Dec 2026 · Hub #222 · Recovering measurements and opening the right recording
+
+> The goal is to make sure the telemetry includes all the information necessary to fix things.
+> I may have a bad bug report. I'm reporting something slow because the computer is overloaded,
+> so this would create a false positive, so I want to avoid that.
+
+**Class.** Direct request to keep visual evidence in the tracker. The spoken
+cases and their original telemetry are under n-1214-221217 (ghosting),
+n-1214-131207 and n-1214-131537 (outlines), n-1214-125927 (late counter)
+and n-1214-204726 (held pictures). An absent draw command can help explain
+missing generator marks. It cannot prove a particular pixel disappeared.
+
+- 0. Swept hidden and pagehide exits, both with zero new frames. The old
+  Worker dropped all 13 actionless fixtures on the first path. Today's
+  logger supplies a fallback action that normally protects its reports.
+  Tested both formats, warnings during cooldown and empty controls.
+- 1. Checked local history and daily reporting through ghost score 2.
+  Four cadence warnings retain priority under sample pressure. Validated
+  generator windows across full and compact reads, Issues, summary, agent
+  and export. The inspector retains compact measurements on detail failure.
+- 4. Looked at the mobile GPU and screen context sections. The mock dashboard
+  fits in Chromium at the Pixel 9 size. No change to the Orbiflow layout.
+- 7. Restored peak values for nine of Monday's 31 severe ghost warnings in
+  the saved day. Same 661 eligible reports, 116 with alerts, 65 with other
+  readings alone and two with timing alone. No new events or changed verdicts.
+- 8. No new frame probe, database column or collector round trip. Inspect
+  exit diagnostics only for a possible empty report. Register the history
+  module under meters so a change there no longer selects the entire suite.
+- 9. The dashboard distinguishes unsupported timers, no samples and measured
+  zero. A missing zoom range stays unknown. A slow recording can show high
+  CPU pressure even when its skip counter reads zero.
+- 10. In the two-recording control the GPU link opens the 80 ms queue
+  instead of the newer 1 ms queue. Queue delays and timer readings keep
+  separate units of evidence. Checked on the mini with in-memory SQLite,
+  a mock dashboard and the focused Chromium visual meter checks.
+- 11. Nothing here recovers a discarded payload or proves a user's visual
+  fault is fixed. No hardware replay, Safari, full gate or M5 evaluation
+  this pass. The Pixel 10 was absent through the Intel and the iPads could
+  not be reached there. Nightly device approval remains unchanged.
+
+**Waiting for his look** on M5 Chrome, [∗238 Jets with Time and Color](https://yaroslavvb.github.io/orbiflow/#k=*238&p=k0-k1-k2&c=&print=jets&visc=1&tc=g1_c2.1.0_t4.2.0&v=0_2.9183771042_0.7114181495_-1.2905042803&eye=-0.511_0.374_1_2.406).

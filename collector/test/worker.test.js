@@ -3362,6 +3362,61 @@ test('T1.2 Hz/drawHz/pacerDiv, T1.5 wheel/motion cadence-jerk, and T1.7-T1.9 ing
   assert.ok(hdr.endsWith(',clientIp,clientLocation'));
 });
 
+test('GPU hotspots open the episode behind the larger of queue delay and p95, preserving measured zero', async () => {
+  const { worker, env, now, sqlite } = makeTestEnv();
+  const queued = gpuQueueMsMax => ({ timerSupported: false, gpuTimerSamples: 0, gpuQueueMsMax, gpuInFlightMax: 3 });
+  const timed = (gpuMsP95, gpuQueueMsMax = 0) => ({ timerSupported: true, gpuTimerSamples: 1,
+    gpuMsP50: gpuMsP95, gpuMsP95, gpuMsMax: gpuMsP95, gpuQueueMsMax });
+  const episode = (sig, age, gpuMetrics, action = 'drag') => ({
+    ts: now - age * 1000, deviceId: 'gpu-test', deviceName: 'Test device', app: 'orbiflow',
+    host: 'github-pages', sig, print: 'jets', chart: 'disc', buildId: 'build-' + sig,
+    frames: 60, skips: 0, durationMs: 1000, actions: [action], primaryAction: action,
+    diagnostics: { gpuMetrics },
+  });
+  const episodes = [
+    episode('642', 18, queued(80)), episode('642', 16, queued(1)),
+    // Different actions split the SQL grouping, but share a hotspot.
+    episode('332', 14, queued(60)), episode('332', 12, timed(12), 'wheel'),
+    episode('532', 10, timed(45)), episode('532', 8, queued(30)),
+    episode('442', 6, timed(0)),
+    // A supported timer without any results cannot supply this episode's duration.
+    episode('442', 4, { ...timed(99, 5), gpuTimerSamples: 0 }),
+    episode('3333', 2, timed(20)), episode('3333', 2, timed(0, 20)),
+  ];
+  const res = await callApi(worker, env, '/api/ingest', {
+    method: 'POST', body: JSON.stringify({ episodes }),
+  });
+  const { ids } = await res.json();
+  assert.equal(ids.length, episodes.length);
+  const sql = await (await callApi(worker, env, '/api/summary?window=24h')).json();
+  const ref = buildSummary({
+    window: '24h', windowStartTs: now - 86400_000, windowEndTs: now,
+    episodeRows: sqlite.prepare('SELECT * FROM episodes ORDER BY ts DESC, id DESC').all(),
+    deviceRows: sqlite.prepare('SELECT * FROM devices').all(),
+  });
+  assert.deepEqual(sql.gpuHotspots, ref.gpuHotspots);
+  assert.deepEqual(sql.gpuHotspots.map(h => [h.sig, h.sampleEpisodeId, h.gpuMsP50, h.gpuMsP95, h.gpuMsMax, h.gpuQueueMsMax]), [
+    ['642', ids[0], null, null, null, 80],
+    ['332', ids[2], 12, 12, 12, 60],
+    ['532', ids[4], 45, 45, 45, 30],
+    ['3333', ids[9], 10, 20, 20, 20],
+    ['442', ids[7], 0, 0, 0, 5],
+  ]);
+  for (const summary of [sql, ref]) {
+    for (const [sig, expected] of [['642', null], ['442', 0]]) {
+      assert.equal(summary.byCombo.find(c => c.sig === sig).gpuMsP95, expected);
+      assert.equal(summary.byBuildId.find(b => b.buildId === 'build-' + sig).gpuMsP95Max, expected);
+    }
+  }
+  const md = await (await callApi(worker, env, '/agent.md?window=24h')).text();
+  assert.match(md, /Unmeasured \(q=80ms\/3f\)/);
+  assert.match(md, /0 \/ 0 ms \(q=5ms/);
+  const brief = async i => (await callApi(worker, env, '/api/episodes/' + ids[i] + '?format=md')).text();
+  assert.match(await brief(0), /timer unsupported.*queueMax=80 ms/);
+  assert.match(await brief(6), /gpuMs p50=0 \/ p95=0 \/ max=0 ms/);
+  assert.match(await brief(7), /no timer samples.*queueMax=5 ms/);
+});
+
 test('gpuQueueMsMax, gpuInFlightMax, gpuMetrics.source, and ui focus/hidden/idleSleep preserve SQL/JS parity and surface in reports', async () => {
   const now = 1796700000000;
   const { sqlite, worker, env } = makeTestEnv(now);
@@ -5523,6 +5578,27 @@ test('generator marks require a complete, bounded subset of episode ghost sample
   assert.deepEqual(sanitizeGeneratorMarks(limit, { ghostSamples: limit.samples, ghostFrames: 0 }), limit);
 });
 
+test('only measured empty generator commands surface in Issues, even on old rows', async () => {
+  const { worker, env, now, sqlite } = makeTestEnv();
+  const marks = { samples: 4, drawn: 1, empty: 1, sharp: 0, exposed: 1, ghostFrames: 0 };
+  const counters = { ghostFrames: 0, ghostSamples: 4 };
+  const readings = [{}, { empty: 0 }, { empty: 4 }, { sharp: 1 }, { ghostFrames: 1 },
+    { samples: 5 }, { empty: '1' }, { empty: true }, { empty: -1 }, {}];
+  const episodes = readings.map((_, i) => ({ ts: now - i, deviceId: 'generator', skips: 0, frames: i === readings.length - 1 ? 0 : 4 }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) })).json();
+  const update = sqlite.prepare('UPDATE episodes SET fidelity_json = ? WHERE id = ?');
+  readings.forEach((m, i) => update.run(JSON.stringify({ ...counters, generatorMarks: { ...marks, ...m } }), ids[i]));
+  const read = async path => (await callApi(worker, env, path)).json();
+  const { episodes: list } = await read('/api/episodes?onlyIssues=1');
+  assert.deepEqual(list.map(e => e.id), [ids[0]]);
+  const report = await read('/agent.json');
+  assert.deepEqual(report.recentIssueEpisodes.map(e => e.id), [ids[0]]);
+  assert.deepEqual(report.recentVisualEpisodes.map(e => e.id), [ids[0]]);
+  assert.equal(report.recentAnomalyEpisodes.length, 0);
+  const md = await (await callApi(worker, env, '/api/export?format=md')).text();
+  assert.equal(md.match(/motion samples without generator draw commands/g)?.length, 1);
+});
+
 test('generator marks keep sharp, exposed, empty and unknown samples separate across collector reads and reports', async () => {
   const { worker, env, now } = makeTestEnv();
   const marks = { samples: 12, drawn: 8, empty: 2, sharp: 4, exposed: 3, ghostFrames: 2 };
@@ -5557,6 +5633,12 @@ test('generator marks keep sharp, exposed, empty and unknown samples separate ac
   }
   const agent = await read('/agent.json');
   assert.deepEqual(agent.recentSkippedEpisodes[0].metrics.generatorMarks, marks);
+  const issues = (await read('/api/episodes?onlyIssues=1&compact=1')).episodes;
+  assert.deepEqual(issues.find(e => e.id === ids[1])?.generatorMarks, empty);
+  assert.ok(!issues.some(e => e.id === ids[2] || e.id === ids[3]));
+  assert.deepEqual(agent.recentVisualEpisodes.map(e => e.id), [ids[1]]);
+  assert.deepEqual(agent.recentVisualEpisodes[0].metrics.generatorMarks, empty);
+  assert.match(await text('/agent.md'), /7 of 7 motion samples without generator draw commands/);
   assert.match(agent.service.metricDefinitions.generatorMarks, /draw commands/);
   for (const path of ['/api/episodes/' + ids[0] + '?format=md', '/agent.md', '/api/export?format=md']) {
     const report = await text(path);
@@ -5645,6 +5727,51 @@ test('ghost alerts retain the flagged exposure while exact shutter counts distin
   assert.match(await brief(2), /shutter=unknown/);
   assert.match(await brief(5), /shutter=8\/8 qualifying frames/);
   assert.match(await text('/api/export?format=csv'), /ghostMovingFrames,ghostShutterFrames/);
+});
+
+test('brief exits preserve late measurements without turning empty windows or pending work into incidents', async () => {
+  const { worker, now, env } = makeTestEnv();
+  const timing = presentation => ({ stood: { by: [0, 0, 0, 0, 0], hz: 120, presentation } });
+  const meter = { mode: 'on', account: 1, writes: 0 };
+  const cut = { checked: 1, jagged: 1, handleEnds: 1, jaggedEnds: 1, maxPx: 1.3 };
+  const loadContext = { v: 1, cpuStatus: 'observed', cpuPeak: 'serious' };
+  const issues = [
+    { diagnostics: { cutBands: cut } },
+    { ...timing({ pairs: 1, held: 1 }), diagnostics: { loadContext } },
+    timing({ pairs: 1, lost: 1 }),
+    { diagnostics: { webkitBegunLate: 1 } },
+    { diagnostics: { maxStallMs: 250 } },
+    { frameWorkMaxMs: 60 },
+  ];
+  const measurements = [
+    { diagnostics: { cutBands: { ...cut, jagged: 0, jaggedEnds: 0 } } },
+    { diagnostics: { skipMeter: { ...meter, carriedWaitMs: 0 } } },
+    { diagnostics: { skipMeter: { ...meter, carriedWaitMs: 145 } } },
+    timing({ missing: 1, gaps: 1 }),
+    { diagnostics: { longTasks: 1 } }, { diagnostics: { jsErrors: 1 } }, { viewSwitchMs: 150 },
+  ];
+  const empty = [
+    {}, { diagnostics: { skipMeter: { ...meter, pendingMs: 45 } } }, timing({ pending: 1 }),
+    { diagnostics: { cutBands: { ...cut, checked: 0 }, surfaceAliasQueued: 1, surfaceAliasChecks: 0,
+      surfaceAliasRisks: 1, loadContext } }, { diagnostics: { longTasks: 0, maxStallMs: 249 } },
+  ];
+  for (const reason of ['hidden', 'pagehide']) {
+    const episodes = [...issues, ...measurements, ...empty].map((fields, i) => ({
+      ts: now - i, deviceId: reason, sig: 'exit' + i, frames: 0, skips: 0, reason, durationMs: 250, ...fields,
+    }));
+    const result = await (await callApi(worker, env, '/api/ingest', {
+      method: 'POST', body: JSON.stringify({ episodes }),
+    })).json();
+    assert.equal(result.inserted, issues.length + measurements.length, reason);
+    assert.equal(result.droppedEmpty, empty.length);
+    const read = async path => (await callApi(worker, env, path)).json();
+    const list = (await read('/api/episodes?onlyIssues=1&device=' + reason)).episodes;
+    assert.deepEqual(list.map(e => e.id), result.ids.slice(0, issues.length));
+    assert.ok(list.every(e => !e.skips && !e.pops && !e.anomalyCount));
+    const md = await (await callApi(worker, env, '/agent.md')).text();
+    assert.ok(md.split('## Recent Slow / Stalled Episodes')[1].split('\n').some(line =>
+      line.includes('#' + result.ids[1] + '**') && line.includes('high CPU pressure')));
+  }
 });
 
 test('hidden and pagehide zero-draw windows carrying a blank probe or ghost evidence are not empty', async () => {
@@ -5788,9 +5915,11 @@ test('a quiet visual issue beats a clean replay of the same view in SQL and expo
     { fidGrade: 'soft', fidWorstGrade: 'sharp' },
     { ghostMax: 0.42 },
     { metricVersion: 2, blankFrames: 1 },
+    { ghostFrames: 0, ghostSamples: 2,
+      generatorMarks: { samples: 2, drawn: 0, empty: 1, sharp: 0, exposed: 0, ghostFrames: 0 } },
   ];
   const episodes = signals.flatMap((reading, i) => {
-    const base = { deviceId: 'fixture', app: 'orbiflow', sig: ['o**', '532', '442', '3333', '222'][i],
+    const base = { deviceId: 'fixture', app: 'orbiflow', sig: ['o**', '532', '442', '3333', '222', '432'][i],
       chart: 'disc', print: 'chain', primaryAction: 'drag', frames: 47, skips: 0, pops: 0 };
     return [{ ...base, ...reading, ts: now - 2000 - i }, { ...base, maxShownLateMs: 22, ts: now - 1000 - i }];
   });

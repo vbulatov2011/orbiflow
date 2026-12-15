@@ -55,6 +55,14 @@ test('measurements without matching alerts retain their own units, validated sam
   assert.equal(invalid.groups.length, 0);
 });
 
+test('the daily report lists ghost peaks up to 2 once, with or without a matching alert', () => {
+  const tally = report([{ anom: [], ghost: 1.12 }, { anom: [], ghost: 2 },
+    { anom: ['severe-ghosting'], ghost: 1.93 }, { anom: [], ghost: 2.001 }, { anom: [], ghost: '1.2' }]);
+  assert.deepEqual([tally.measuredOnly, tally.flagged], [2, 1]);
+  const rows = tally.groups.flatMap(g => g.rows).sort((a, b) => a.id - b.id);
+  assert.deepEqual(rows.map(r => [r.id, r.detail]), [[1, 'peak score 1.12'], [2, 'peak score 2'], [3, 'peak score 1.93']]);
+});
+
 test('inspector links and pressure use only the selected recording, without copying raw metadata into the page', () => {
   const secret = 'private@example.invalid';
   const a = report([{ dev: secret, devId: secret, url: secret, sess: secret, view: secret, sig: secret,

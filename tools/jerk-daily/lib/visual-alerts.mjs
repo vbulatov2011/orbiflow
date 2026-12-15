@@ -56,7 +56,8 @@ function signals(e) {
   if (e.frames > 0) {
     const marks = slimGeneratorMarks(e.generatorMarks, e);
     if (marks?.empty) add('Empty generator marks', marks.empty + ' of ' + marks.samples + ' motion samples');
-    if (Number.isFinite(e.ghost) && e.ghost >= 0.4 && e.ghost <= 1)
+    // computePerceptualGhosting can reach 2 on high-contrast motion.
+    if (Number.isFinite(e.ghost) && e.ghost >= 0.4 && e.ghost <= 2)
       add('Ghosting risk', 'peak score ' + e.ghost, 'severe-ghosting', 'moderate-ghosting');
     const grade = ['blurry', 'soft'].find(g => e.fid === g || e.fidGrade === g);
     if (grade) add('Reduced sharpness', e.fidGrade === grade ? 'final grade ' + grade : 'worst grade ' + grade,

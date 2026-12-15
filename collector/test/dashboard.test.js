@@ -330,6 +330,8 @@ function makeMockStore() {
     },
     {
       id: 102,
+      gpuMetrics: { timerSupported: false, gpuTimerSamples: 0, gpuMsP50: null, gpuMsP95: null, gpuMsMax: null,
+        gpuQueueMsMax: 80, gpuInFlightMax: 3 },
       ts: now - 14 * 60_000,
       receivedAt: now - 13.9 * 60_000,
       durationMs: 8200,
@@ -402,6 +404,8 @@ function makeMockStore() {
     },
     {
       id: 103,
+      gpuMetrics: { timerSupported: true, gpuTimerSamples: 0, gpuMsP50: null, gpuMsP95: null, gpuMsMax: null,
+        fboPassesMax: 2 },
       skipBreakdown: { unknown: 2 },
       diagnostics: { panDrift: { v: 1, samples: 0, wheelSamples: 0, skipped: 3, flagged: 0 } },
       ts: now - 38 * 60_000,
@@ -476,6 +480,7 @@ function makeMockStore() {
     },
     {
       id: 104,
+      gpuMetrics: { timerSupported: true, gpuTimerSamples: 1, gpuMsP50: 0, gpuMsP95: 0, gpuMsMax: 0 },
       ts: now - 95 * 60_000,
       receivedAt: now - 94.9 * 60_000,
       durationMs: 7000,
@@ -691,6 +696,7 @@ function makeMockStore() {
         gpuHotspots.push({
           deviceId: ep.deviceId, deviceLabel: ep.deviceLabel, sig: ep.sig, print: ep.print, chart: ep.chart,
           gpuMsP95: ep.gpuMetrics.gpuMsP95, gpuMsMax: ep.gpuMetrics.gpuMsMax,
+          gpuQueueMsMax: ep.gpuMetrics.gpuQueueMsMax, gpuInFlightMax: ep.gpuMetrics.gpuInFlightMax,
           fboPassesMax: ep.gpuMetrics.fboPassesMax, drawCallsMax: ep.gpuMetrics.drawCallsMax,
           compiles: ep.gpuMetrics.compilesInEpisode || 0, fboAllocs: ep.gpuMetrics.fboAllocsInEpisode || 0,
           sampleEpisodeId: ep.id,
@@ -1154,6 +1160,16 @@ async function run() {
       const episodes = u.searchParams.get('compact') === '1'
         ? list.map(({ diagnostics: d, popEvents, ...ep }) => ({ ...ep, ui: d?.ui, loadContext: d?.loadContext, panDrift: d?.panDrift,
           popCauses: popCausesOf([{ popEvents }]), transportTrim: d?.transportTrim,
+          // Mirror rowToEpisode's flat compact fields. It retains the final
+          // zoom, plus a change flag on Jets and Fluid, without the range.
+          ...(['jets', 'fluid'].includes(ep.print) && d?.zoomRange && d.zoomRange.min !== d.zoomRange.max
+            ? { jetsZoomChanged: true } : {}),
+          skipMeter: d?.skipMeter, playBoundary: d?.playBoundary, cutBands: d?.cutBands,
+          surfaceAliasQueued: d?.surfaceAliasQueued, surfaceAliasChecks: d?.surfaceAliasChecks,
+          surfaceAliasRisks: d?.surfaceAliasRisks, firstInteractionMs: d?.firstInteractionMs,
+          copyChecks: d?.copyChecks, unalignedChecks: d?.unalignedChecks,
+          layoutChecks: d?.layoutChecks, figureChecks: d?.figureChecks,
+          patternViewportFits: d?.patternViewportFits, surfaceViewportFits: d?.surfaceViewportFits,
           longTasks: d?.longTaskCount, maxLongTaskMs: d?.maxLongTaskMs }))
         : list;
       res.end(JSON.stringify({ total: list.length, limit: 100, offset: 0, episodes }));
@@ -1385,6 +1401,12 @@ async function run() {
     assert.ok(breakdownsText.includes('120 Hz (div2)') && breakdownsText.includes('60 Hz') && breakdownsText.includes('Other Hz'), 'By Display Hz table must show 60/120/Other buckets');
     assert.ok(breakdownsText.includes('By Build SHA'));
     assert.ok(breakdownsText.includes('Top GPU Hotspots'));
+    const hotspot = id => page.locator(`#tab-panel-breakdowns tr[data-inspect-id="${id}"]`);
+    assert.match(await hotspot(102).textContent(), /Unmeasured.*q 80\.0 ms \(3f\)/s);
+    assert.match(await hotspot(104).textContent(), /0\.0 \/ 0\.0 ms/);
+    await hotspot(104).click();
+    assert.equal(await page.textContent('#inspector-gpu-timing'), '0.0 / 0.0 / 0.0 ms');
+    await page.click('#inspector-close-btn');
     assert.ok(breakdownsText.includes('Portland, OR, US'), 'By Device breakdown must display last location');
     assert.ok(breakdownsText.includes('23.93.89.85'), 'By Device breakdown must display last IP');
 
@@ -1579,6 +1601,8 @@ async function run() {
     const freeze = page.locator('#inspector-body .trace-item', { hasText: 'visual-stall' });
     await freeze.waitFor();
     assert.match(await page.textContent('#inspector-load'), /CPU pressure unknown/);
+    assert.equal(await page.textContent('#inspector-gpu-timing'), 'GPU timer unsupported');
+    assert.match(await page.textContent('#inspector-body'), /80\.0 ms \/ 3f/);
     assert.match(await page.textContent('#inspector-pan'), /Unknown.*no pan coverage/);
     assert.match(await page.textContent('#inspector-badge'), /0 skips/);
     assert.match(await freeze.textContent(), /Play freeze.*frame callbacks continued.*67 ms.*4 held frames/s);
@@ -1586,6 +1610,7 @@ async function run() {
     await page.click('#tab-panel-operations tr[data-inspect-id="103"]');
     await page.waitForSelector('#inspector-pan');
     assert.match(await page.textContent('#inspector-pan'), /0 measured.*3 excluded.*Unavailable/s);
+    assert.equal(await page.textContent('#inspector-gpu-timing'), 'No GPU timer samples');
     await page.click('#inspector-close-btn');
     // 5. Verify Scope filters (Only Skips, Only Pops, Tier Changed, Issues)
     await page.click('[data-only-skips="1"]');
@@ -1743,20 +1768,40 @@ async function run() {
     const mobileShot = path.join(SCREENSHOT_DIR, 'dashboard-mobile.png');
     await page.screenshot({ path: mobileShot, fullPage: true });
 
-    // A broken detail response must leave the compact row's load context
-    // intact. Exercise the real compact lookup on a phone-sized viewport.
+    // Exercise the compact fallback with and without evidence of a zoom change.
     await page.click('[data-tab="operations"]');
-    await page.route('**/api/episodes/101', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{' }), { times: 1 });
-    await page.click('#tab-panel-operations tr[data-inspect-id="101"]');
-    await page.waitForSelector('#inspector-backdrop.open #inspector-load');
-    assert.match(await page.textContent('#inspector-body'), /Full trace unavailable/);
+    async function openCompact(id) {
+      await page.route('**/api/episodes/' + id, r => r.fulfill({ status: 200, contentType: 'application/json', body: '{' }), { times: 1 });
+      await page.click(`#tab-panel-operations tr[data-inspect-id="${id}"]`);
+      await page.waitForSelector('#inspector-backdrop.open #inspector-load');
+      assert.match(await page.textContent('#inspector-body'), /Full trace unavailable/);
+      assert.doesNotMatch(await page.textContent('#inspector-voice-context'), /steady/i);
+    }
+    async function captureCompact(selector, name) {
+      const panel = page.locator(selector);
+      assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth), name);
+      await panel.screenshot({ path: path.join(SCREENSHOT_DIR, name) });
+    }
+    await openCompact(102);
+    assert.match(await page.textContent('#inspector-voice-context'), /Range unknown · final 1\.00×/);
+    assert.equal(await page.textContent('#inspector-gpu-timing'), 'GPU timer unsupported');
+    assert.match(await page.textContent('#inspector-gpu'), /80\.0 ms \/ 3f/);
+    await captureCompact('#inspector-gpu', 'dashboard-gpu-mobile.png');
+    await page.click('#inspector-close-btn');
+
+    await openCompact(101);
+    const compactContext = await page.textContent('#inspector-voice-context');
+    for (const reading of ['upper outline · 2/4 crops read · 1 with aliasing risk', 'copy comparisons=0 (0 unaligned)',
+      'layout pairs=9, figure checks=173', 'confirmed viewport fits · Pattern 3 · Surface 0',
+      'Zoom changed · final 1.40×', '64.2 ms', 'Pending 61 ms', '6 before', '1/3 sampled joins']) {
+      assert.ok(compactContext.includes(reading), reading);
+    }
+    await captureCompact('#inspector-voice-context', 'dashboard-compact-mobile.png');
     assert.match(await page.textContent('#inspector-body'), /Clocks copy change/);
     assert.equal(await page.textContent('#inspector-load'), loadText);
     assert.equal(await page.textContent('#inspector-pan'), panText);
     assert.match(await page.textContent('#inspector-body'), /motion gap 3.25 CSS px.*at rest 0.5 CSS px/);
-    const loadPanel = page.locator('#inspector-load');
-    assert.ok(await loadPanel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
-    await loadPanel.screenshot({ path: path.join(SCREENSHOT_DIR, 'dashboard-load-mobile.png') });
+    await captureCompact('#inspector-load', 'dashboard-load-mobile.png');
     await page.click('#inspector-close-btn');
 
     // 11. Verify ?hz= and ?api= query parameter wiring on boot

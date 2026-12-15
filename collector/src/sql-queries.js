@@ -450,10 +450,14 @@ export async function querySummaryFromDb(db, filters, options = {}) {
 
   const djMetricVersion = `(CASE WHEN COALESCE(json_extract(dj, '$[0]'), json_extract(dj, '$[1]')) IS NOT NULL THEN CAST(COALESCE(json_extract(dj, '$[0]'), json_extract(dj, '$[1]')) AS INTEGER) ELSE 1 END)`;
   const djIsDeltaBlank = `(COALESCE(CAST(COALESCE(json_extract(dj, '$[0]'), json_extract(dj, '$[1]')) AS INTEGER), 1) >= 2 OR COALESCE(json_extract(dj, '$[2]'), '') IN ('delta', 'window-delta'))`;
+  // Older timers reported durations without sample counts. A missing
+  // timer or an explicit zero samples must not contribute a zero duration.
+  const gpuTime = key => `CASE WHEN json_type(dj, '$[4].${key}') IN ('integer', 'real')
+      AND json_extract(dj, '$[4].timerSupported') IS NOT 0
+      AND json_extract(dj, '$[4].gpuTimerSamples') IS NOT 0
+      THEN json_extract(dj, '$[4].${key}') END`;
   const djHasGpuMetrics = `(json_type(dj, '$[4]') = 'object' AND (
-    COALESCE(CAST(json_extract(dj, '$[4].gpuMsP95') AS REAL), 0) > 0
-    OR COALESCE(CAST(json_extract(dj, '$[4].gpuMsMax') AS REAL), 0) > 0
-    OR COALESCE(CAST(json_extract(dj, '$[4].gpuQueueMsMax') AS REAL), 0) > 0
+    gpu_p50 IS NOT NULL OR gpu_p95 IS NOT NULL OR gpu_max IS NOT NULL OR gpu_queue > 0
     OR COALESCE(CAST(json_extract(dj, '$[4].gpuInFlightMax') AS INTEGER), 0) > 0
     OR COALESCE(CAST(json_extract(dj, '$[4].fboPassesMax') AS INTEGER), 0) > 0
     OR COALESCE(CAST(json_extract(dj, '$[4].drawCallsMax') AS INTEGER), 0) > 0
@@ -557,7 +561,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     ), counted AS (
       -- LIMIT -1 prevents flattening into the outer aggregate. The JSONB
       -- fields are decoded once per row without a second materialized table.
-      SELECT base.*, ${bucketColumns}, CASE WHEN ${longDrawGapSql('', true)} THEN 1 ELSE 0 END AS long_gap
+      SELECT base.*, ${bucketColumns}, CASE WHEN ${longDrawGapSql('', true)} THEN 1 ELSE 0 END AS long_gap,
+        ${gpuTime('gpuMsP50')} AS gpu_p50, ${gpuTime('gpuMsP95')} AS gpu_p95, ${gpuTime('gpuMsMax')} AS gpu_max,
+        COALESCE(CAST(json_extract(dj, '$[4].gpuQueueMsMax') AS REAL), 0) AS gpu_queue
       FROM base LIMIT -1
     )
     SELECT
@@ -614,17 +620,17 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       ${packSampleWithSlowSql} AS sp,
       ${PACK_FIRST_KIND_SQL} AS fk,
       ${bucketSums},
-      MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuMsP95') AS REAL), 0)) AS gm_p95,
-      MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuMsMax') AS REAL), 0)) AS gm_max,
-      MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuQueueMsMax') AS REAL), 0)) AS gm_q_max,
+      MAX(gpu_p95) AS gm_p95,
+      MAX(gpu_max) AS gm_max,
+      MAX(gpu_queue) AS gm_q_max,
       MAX(COALESCE(CAST(json_extract(dj, '$[4].gpuInFlightMax') AS INTEGER), 0)) AS gm_inflight_max,
       MAX(COALESCE(CAST(json_extract(dj, '$[4].fboPassesMax') AS INTEGER), 0)) AS gm_fbo,
       MAX(COALESCE(CAST(json_extract(dj, '$[4].drawCallsMax') AS INTEGER), 0)) AS gm_draws,
       SUM(CASE WHEN ${djHasGpuMetrics} THEN 1 ELSE 0 END) AS gm_ep,
       SUM(CASE WHEN ${djHasGpuMetrics} THEN skips ELSE 0 END) AS gm_skips,
       SUM(CASE WHEN ${djHasGpuMetrics} THEN frames ELSE 0 END) AS gm_frames,
-      SUM(CASE WHEN COALESCE(CAST(json_extract(dj, '$[4].gpuMsP50') AS REAL), 0) > 0 THEN CAST(json_extract(dj, '$[4].gpuMsP50') AS REAL) ELSE 0 END) AS gm_p50_sum,
-      SUM(CASE WHEN COALESCE(CAST(json_extract(dj, '$[4].gpuMsP50') AS REAL), 0) > 0 THEN 1 ELSE 0 END) AS gm_p50_cnt,
+      SUM(gpu_p50) AS gm_p50_sum,
+      COUNT(gpu_p50) AS gm_p50_cnt,
       SUM(COALESCE(CAST(json_extract(dj, '$[4].compilesInEpisode') AS INTEGER), 0)) AS gm_comp,
       SUM(COALESCE(CAST(json_extract(dj, '$[4].fboAllocsInEpisode') AS INTEGER), 0)) AS gm_alloc,
       MAX(COALESCE(CAST(json_extract(dj, '$[4].simRes') AS INTEGER), 0)) AS gm_sim_max,
@@ -636,7 +642,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       MAX(COALESCE(CAST(json_extract(dj, '$[4].shutTaps') AS INTEGER), 0)) AS gm_shut,
       MAX(COALESCE(CAST(json_extract(dj, '$[4].renderW') AS INTEGER), 0)) AS gm_rw_max,
       MAX(COALESCE(CAST(json_extract(dj, '$[4].renderH') AS INTEGER), 0)) AS gm_rh_max,
-      MAX(CASE WHEN json_type(dj, '$[4]') = 'object' THEN printf('%010.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d', COALESCE(CAST(json_extract(dj, '$[4].gpuMsP95') AS REAL), 0), ts, id, id) END) AS gp,
+      -- Link to the episode behind the hotspot's ranking, newest first on a tie.
+      MAX(CASE WHEN ${djHasGpuMetrics} THEN printf('%010.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d',
+        MAX(COALESCE(gpu_p95, 0), gpu_queue), ts, id, id) END) AS gp,
       MAX(CASE WHEN json_type(dj, '$[4]') = 'object' THEN printf('%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s', ts, id, COALESCE(CAST(json_extract(dj, '$[4].simRes') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].dyeRes') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].childRes') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].renderW') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].renderH') AS INTEGER), 0), kind, device_name) END) AS gl
     FROM counted
     GROUP BY sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket, metric_version
@@ -1010,7 +1018,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       bld = {
         buildId, episodes: 0, skippedEpisodes: 0, smoothEpisodes: 0, poppedEpisodes: 0,
         anomalyEpisodes: 0, skips: 0, pops: 0, frames: 0, totalAnomalies: 0,
-        maxDelayMs: 0, maxHandoverMs: 0, maxWorkMs: 0, gpuMsP95Max: 0, fboPassesMax: 0,
+        maxDelayMs: 0, maxHandoverMs: 0, maxWorkMs: 0, gpuMsP95Max: null, fboPassesMax: 0,
         devSet: new Set(), skipBreakdown: emptySkipBreakdown(), firstTs: Infinity, lastTs: 0,
       };
       buildMap.set(buildId, bld);
@@ -1028,7 +1036,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     if (Number(r.max_delay || 0) > bld.maxDelayMs) bld.maxDelayMs = Number(r.max_delay || 0);
     if (Number(r.max_ho || 0) > bld.maxHandoverMs) bld.maxHandoverMs = Number(r.max_ho || 0);
     if (Number(r.max_wk || 0) > bld.maxWorkMs) bld.maxWorkMs = Number(r.max_wk || 0);
-    if (Number(r.gm_p95 || 0) > bld.gpuMsP95Max) bld.gpuMsP95Max = Number(r.gm_p95 || 0);
+    if (r.gm_p95 != null) bld.gpuMsP95Max = Math.max(bld.gpuMsP95Max ?? 0, r.gm_p95);
     if (Number(r.gm_fbo || 0) > bld.fboPassesMax) bld.fboPassesMax = Number(r.gm_fbo || 0);
     if (deviceId) bld.devSet.add(deviceId);
     bld.skipBreakdown.cpuJs += sbCpu;
@@ -1067,7 +1075,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         primaryAction: primaryAction || '-', deviceId,
         ...makeSlotAcc(),
         skipBreakdown: emptySkipBreakdown(),
-        gpuMsP95: 0, gpuMsMax: 0, gpuQueueMsMax: 0, gpuInFlightMax: 0, fboPassesMax: 0, drawCallsMax: 0,
+        gpuMsP95: null, gpuMsMax: null, gpuQueueMsMax: 0, gpuInFlightMax: 0, fboPassesMax: 0, drawCallsMax: 0,
       };
       comboMap.set(ckey, cb);
     }
@@ -1079,8 +1087,8 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     cb.skipBreakdown.inputCadence += sbCad;
     cb.skipBreakdown.displayExternal += sbDisp;
     cb.skipBreakdown.unknown += sbUnk;
-    if (Number(r.gm_p95 || 0) > cb.gpuMsP95) cb.gpuMsP95 = Number(r.gm_p95 || 0);
-    if (Number(r.gm_max || 0) > cb.gpuMsMax) cb.gpuMsMax = Number(r.gm_max || 0);
+    if (r.gm_p95 != null) cb.gpuMsP95 = Math.max(cb.gpuMsP95 ?? 0, r.gm_p95);
+    if (r.gm_max != null) cb.gpuMsMax = Math.max(cb.gpuMsMax ?? 0, r.gm_max);
     if (Number(r.gm_q_max || 0) > cb.gpuQueueMsMax) cb.gpuQueueMsMax = Number(r.gm_q_max || 0);
     if (Number(r.gm_inflight_max || 0) > cb.gpuInFlightMax) cb.gpuInFlightMax = Number(r.gm_inflight_max || 0);
     if (Number(r.gm_fbo || 0) > cb.fboPassesMax) cb.fboPassesMax = Number(r.gm_fbo || 0);
@@ -1104,7 +1112,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         g = {
           deviceId, sig, print, chart,
           episodes: 0, skips: 0, frames: 0,
-          gpuMsP50Sum: 0, gpuMsP50Cnt: 0, gpuMsP95: 0, gpuMsMax: 0,
+          gpuMsP50Sum: 0, gpuMsP50Cnt: 0, gpuMsP95: null, gpuMsMax: null,
           gpuQueueMsMax: 0, gpuInFlightMax: 0,
           fboPassesMax: 0, drawCallsMax: 0, compiles: 0, fboAllocs: 0,
           simResMax: 0, dyeResMax: 0, childActive: 0, childResMax: 0,
@@ -1118,8 +1126,8 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       g.frames += Number(r.gm_frames || 0);
       g.gpuMsP50Sum += Number(r.gm_p50_sum || 0);
       g.gpuMsP50Cnt += Number(r.gm_p50_cnt || 0);
-      if (Number(r.gm_p95 || 0) > g.gpuMsP95) g.gpuMsP95 = Number(r.gm_p95 || 0);
-      if (Number(r.gm_max || 0) > g.gpuMsMax) g.gpuMsMax = Number(r.gm_max || 0);
+      if (r.gm_p95 != null) g.gpuMsP95 = Math.max(g.gpuMsP95 ?? 0, r.gm_p95);
+      if (r.gm_max != null) g.gpuMsMax = Math.max(g.gpuMsMax ?? 0, r.gm_max);
       if (Number(r.gm_q_max || 0) > g.gpuQueueMsMax) g.gpuQueueMsMax = Number(r.gm_q_max || 0);
       if (Number(r.gm_inflight_max || 0) > g.gpuInFlightMax) g.gpuInFlightMax = Number(r.gm_inflight_max || 0);
       if (Number(r.gm_fbo || 0) > g.fboPassesMax) g.fboPassesMax = Number(r.gm_fbo || 0);
@@ -1496,8 +1504,8 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       topStages: det.topStages,
       causes: episodeCauses(det.causes, obj.skips),
       skipBreakdown: finalizeSkipBreakdown(obj.skipBreakdown),
-      gpuMsP95: round2(obj.gpuMsP95 || 0),
-      gpuMsMax: round2(obj.gpuMsMax || 0),
+      gpuMsP95: obj.gpuMsP95 == null ? null : round2(obj.gpuMsP95),
+      gpuMsMax: obj.gpuMsMax == null ? null : round2(obj.gpuMsMax),
       gpuQueueMsMax: round2(obj.gpuQueueMsMax || 0),
       gpuInFlightMax: Math.round(Number(obj.gpuInFlightMax || 0)),
       fboPassesMax: Math.round(Number(obj.fboPassesMax || 0)),
@@ -1581,9 +1589,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         episodes: obj.episodes,
         skips: obj.skips,
         frames: obj.frames,
-        gpuMsP50: obj.gpuMsP50Cnt > 0 ? round2(obj.gpuMsP50Sum / obj.gpuMsP50Cnt) : 0,
-        gpuMsP95: round2(obj.gpuMsP95),
-        gpuMsMax: round2(obj.gpuMsMax),
+        gpuMsP50: obj.gpuMsP50Cnt > 0 ? round2(obj.gpuMsP50Sum / obj.gpuMsP50Cnt) : null,
+        gpuMsP95: obj.gpuMsP95 == null ? null : round2(obj.gpuMsP95),
+        gpuMsMax: obj.gpuMsMax == null ? null : round2(obj.gpuMsMax),
         gpuQueueMsMax: round2(obj.gpuQueueMsMax || 0),
         gpuInFlightMax: Math.round(Number(obj.gpuInFlightMax || 0)),
         fboPassesMax: Math.round(obj.fboPassesMax),
@@ -1621,7 +1629,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
       maxDelayMs: round2(obj.maxDelayMs),
       maxHandoverMs: round2(obj.maxHandoverMs),
       maxWorkMs: round2(obj.maxWorkMs),
-      gpuMsP95Max: round2(obj.gpuMsP95Max),
+      gpuMsP95Max: obj.gpuMsP95Max == null ? null : round2(obj.gpuMsP95Max),
       fboPassesMax: Math.round(obj.fboPassesMax),
       activeDevices: obj.devSet.size,
       skipBreakdown: finalizeSkipBreakdown(obj.skipBreakdown),

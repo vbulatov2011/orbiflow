@@ -1264,6 +1264,7 @@
       color: var(--muted);
     }
 
+    #inspector-voice-context, #inspector-gpu { overflow-wrap: anywhere; }
     #inspector-load, #inspector-pan, #inspector-cadence, #inspector-gpu-estimate, #inspector-jet-motion, #inspector-generator-marks {
       font-size: 12px;
       overflow-wrap: anywhere;
@@ -1961,6 +1962,19 @@
     function num(v, fallback = 0) {
       const n = Number(v);
       return Number.isFinite(n) ? n : fallback;
+    }
+
+    function gpuTime(gm, key) {
+      if (!gm || gm.timerSupported === false || gm.gpuTimerSamples === 0) return null;
+      return Number.isFinite(gm[key]) ? gm[key] : null;
+    }
+
+    function gpuTimes(gm, keys) {
+      if (gm.timerSupported === false) return 'GPU timer unsupported';
+      if (gm.gpuTimerSamples === 0) return 'No GPU timer samples';
+      const times = keys.map(key => gpuTime(gm, key));
+      if (times.every(t => t == null)) return 'Unmeasured';
+      return times.map(t => t == null ? '—' : t.toFixed(1)).join(' / ') + ' ms';
     }
 
     function fmtMs(v, digits = 1) {
@@ -3230,12 +3244,12 @@
         if (num(g.maxGhostScore) >= 0.40) qualParts.push(`<span class="badge badge-ghost">ghost ${num(g.maxGhostScore).toFixed(2)}</span>`);
         const lateStarts = webkitLateBadge(g);
         if (lateStarts) qualParts.push(lateStarts);
-        const gP95 = num(g.gpuMsP95);
+        const gP95 = gpuTime(g, 'gpuMsP95');
         const gQueue = num(g.gpuQueueMsMax);
         const gFbo = num(g.fboPassesMax);
         const gDraws = num(g.drawCallsMax);
-        const gpuCell = (gP95 > 0 || gQueue > 0 || gFbo > 0 || gDraws > 0)
-          ? `<div class="mono" style="font-size:11.5px;">${gP95 > 0 ? gP95.toFixed(1) + ' ms' : '—'}${gQueue > 0 ? ` <span style="color:${gQueue >= 25 ? 'var(--warn)' : 'var(--muted)'};">· q ${gQueue.toFixed(0)}ms</span>` : ''}</div><div class="mono" style="font-size:11px; color:var(--muted);">${gFbo > 0 ? gFbo + ' fbo' : ''}${gDraws > 0 ? (gFbo > 0 ? ' · ' : '') + gDraws + ' dr' : ''}</div>`
+        const gpuCell = (gP95 != null || gQueue > 0 || gFbo > 0 || gDraws > 0)
+          ? `<div class="mono" style="font-size:11.5px;">${gP95 != null ? gP95.toFixed(1) + ' ms' : '—'}${gQueue > 0 ? ` <span style="color:${gQueue >= 25 ? 'var(--warn)' : 'var(--muted)'};">· q ${gQueue.toFixed(0)}ms</span>` : ''}</div><div class="mono" style="font-size:11px; color:var(--muted);">${gFbo > 0 ? gFbo + ' fbo' : ''}${gDraws > 0 ? (gFbo > 0 ? ' · ' : '') + gDraws + ' dr' : ''}</div>`
           : `<span style="color:var(--muted);">—</span>`;
 
         return `
@@ -3680,15 +3694,15 @@
         const hzMismatch = epDrawHz > 0 && (epDrawHz > 65 || Math.abs(epHz - epDrawHz * epDiv) > 6);
         const drawSubLabel = `draw ${epDrawHz > 0 ? Math.round(epDrawHz) : '?'} · d${Math.round(epDiv)}`;
         const gm = ep.gpuMetrics || ep.diagnostics?.gpuMetrics || null;
-        const gmP95 = gm ? num(gm.gpuMsP95) : 0;
+        const gmP95 = gpuTime(gm, 'gpuMsP95');
         const gmQueue = gm ? num(gm.gpuQueueMsMax ?? gm.gpuQueueMs) : 0;
         const gmInFlight = gm ? num(gm.gpuInFlightMax ?? gm.gpuInFlight) : 0;
         const gmSrc = gm && gm.source ? String(gm.source) : '';
         const gmFbo = gm ? num(gm.fboPassesMax) : 0;
         const gmComp = gm ? num(gm.compilesInEpisode) : 0;
         const gmAlloc = gm ? num(gm.fboAllocsInEpisode) : 0;
-        const gmCell = gm && (gmP95 > 0 || gmQueue > 0 || gmInFlight > 0 || gmFbo > 0 || gmComp > 0 || gmAlloc > 0)
-          ? `<div class="mono" style="font-size:11.5px;">${gmP95 > 0 ? gmP95.toFixed(1) + 'ms' : '—'}${gmFbo > 0 ? ' · ' + gmFbo + 'p' : ''}</div>${(gmQueue > 0 || gmInFlight > 0) ? `<div class="mono" style="font-size:10.5px; color:${gmQueue >= 25 ? 'var(--warn)' : 'var(--muted)'};">q ${gmQueue.toFixed(0)}ms (${gmInFlight}f)${gmSrc ? ' · ' + esc(gmSrc) : ''}</div>` : ''}${(gmComp > 0 || gmAlloc > 0) ? `<div class="mono" style="font-size:10.5px; color:var(--warn);">${gmComp > 0 ? '+' + gmComp + 'comp ' : ''}${gmAlloc > 0 ? '+' + gmAlloc + 'alloc' : ''}</div>` : ''}`
+        const gmCell = gm && (gmP95 != null || gmQueue > 0 || gmInFlight > 0 || gmFbo > 0 || gmComp > 0 || gmAlloc > 0)
+          ? `<div class="mono" style="font-size:11.5px;">${gmP95 != null ? gmP95.toFixed(1) + 'ms' : '—'}${gmFbo > 0 ? ' · ' + gmFbo + 'p' : ''}</div>${(gmQueue > 0 || gmInFlight > 0) ? `<div class="mono" style="font-size:10.5px; color:${gmQueue >= 25 ? 'var(--warn)' : 'var(--muted)'};">q ${gmQueue.toFixed(0)}ms (${gmInFlight}f)${gmSrc ? ' · ' + esc(gmSrc) : ''}</div>` : ''}${(gmComp > 0 || gmAlloc > 0) ? `<div class="mono" style="font-size:10.5px; color:var(--warn);">${gmComp > 0 ? '+' + gmComp + 'comp ' : ''}${gmAlloc > 0 ? '+' + gmAlloc + 'alloc' : ''}</div>` : ''}`
           : '<span style="color:var(--muted);">—</span>';
 
         const epIp = ep.clientIp || ep.device?.ip || '';
@@ -4075,7 +4089,7 @@
           <td class="num">${fmtNum(b.episodes)}</td>
           <td class="num"><span class="badge ${badgeClass(sevFromSkipsAndDelay(b.skips, b.maxDelayMs))}">${fmtNum(b.skips)}</span> (${num(b.skipRatePer1kFrames).toFixed(2)}/1k)</td>
           <td class="num">${num(b.pops) > 0 ? `<span class="badge badge-pop">${fmtNum(b.pops)}</span>` : '0'} (${num(b.popRatePer1kFrames).toFixed(2)}/1k)</td>
-          <td class="num mono">${num(b.gpuMsP95Max) > 0 ? num(b.gpuMsP95Max).toFixed(1) + ' ms' : '—'}</td>
+          <td class="num mono">${Number.isFinite(b.gpuMsP95Max) ? b.gpuMsP95Max.toFixed(1) + ' ms' : '—'}</td>
         </tr>
       `).join('') : `<tr><td colspan="5" class="empty-state">No build stats</td></tr>`;
 
@@ -4084,7 +4098,7 @@
           <td><span class="code-tag">${esc(gh.sig || '?')}</span> <span class="mono">${esc(gh.print || '?')}</span> · ${esc(gh.chart || '?')}</td>
           <td>${esc(gh.deviceLabel || gh.deviceId || '—')}</td>
           <td class="num mono">
-            <div>${num(gh.gpuMsP95).toFixed(1)} / ${num(gh.gpuMsMax).toFixed(1)} ms</div>
+            <div>${gpuTimes(gh, ['gpuMsP95', 'gpuMsMax'])}</div>
             ${num(gh.gpuQueueMsMax) > 0 ? `<div style="font-size:10.5px; color:${num(gh.gpuQueueMsMax) >= 25 ? 'var(--warn)' : 'var(--muted)'};">q ${num(gh.gpuQueueMsMax).toFixed(1)} ms (${fmtNum(gh.gpuInFlightMax)}f)</div>` : ''}
           </td>
           <td class="num mono">${fmtNum(gh.fboPassesMax)} / ${fmtNum(gh.drawCallsMax)}</td>
@@ -4145,6 +4159,7 @@
           </div>
           <div class="breakdown-box">
             <h3>Top GPU Hotspots (device × view)</h3>
+            <div class="muted">Each row opens the recording with the highest GPU p95 or queue delay. Other peaks can come from different recordings.</div>
             <div class="table-wrap">
               <table>
                 <thead><tr><th>View</th><th>Device</th><th class="num">GPU p95 / Max</th><th class="num">FBO / Draws</th><th class="num">Comp / Alloc</th></tr></thead>
@@ -4677,7 +4692,8 @@
         : num(ep.anomalyCount) > 0
           ? `<span class="warning">Anomalies reported (${fmtNum(ep.anomalyCount)}) without retained samples.</span>`
           : '<span style="color:var(--muted); font-size:12px;">No anomaly events reported</span>';
-      const diag = ep.diagnostics || {};
+      // The compact decoder flattens retained measurements onto the episode.
+      const diag = compact ? ep : (ep.diagnostics || {});
       const epGpu = ep.gpuMetrics || diag.gpuMetrics || null;
       const epSb = ep.skipBreakdown || diag.skipBreakdown || null;
       const epSbStr = epSb
@@ -4685,7 +4701,7 @@
         : '—';
       const longTaskCnt = loadOf(ep)?.longTaskSupported === false ? 'unsupported' : num(diag.longTaskCount ?? diag.longTasks ?? ep.longTasks);
       const longTaskMax = num(diag.maxLongTaskMs ?? diag.longTaskMaxMs ?? ep.maxLongTaskMs);
-      const errCnt = num(diag.jsErrors ?? diag.errorCount);
+      const errCnt = compact ? 'unknown' : num(diag.jsErrors ?? diag.errorCount);
       const epHz = num(ep.hz, 60);
       const pacerPace = num(ep.drawHz ?? diag.drawHz ?? diag.pacer?.paceHz, 60);
       const pacerDiv = num(ep.pacerDiv ?? diag.pacerDiv ?? diag.pacer?.div, 1);
@@ -4763,9 +4779,11 @@
       const prevViewStr = prevView
         ? [prevView.sig, prevView.print, prevView.chart, prevView.mainTab, prevView.surfaceView, prevView.zoom !== undefined && prevView.zoom !== 1 ? `z=${prevView.zoom}` : '', prevView.reason ? `via ${prevView.reason}` : ''].filter(Boolean).join(' · ')
         : '—';
+      // A final zoom alone cannot distinguish a steady view from a round trip.
+      const finalZoom = Number.isFinite(ep.zoom) ? ` · final ${ep.zoom.toFixed(2)}×` : '';
       const zoomRangeStr = zoomRange
         ? `${num(zoomRange.start).toFixed(2)} → [${num(zoomRange.min).toFixed(2)}..${num(zoomRange.max).toFixed(2)}] → ${num(zoomRange.end).toFixed(2)}`
-        : `${num(ep.zoom, 1).toFixed(2)}× (steady)`;
+        : (ep.jetsZoomChanged === true ? 'Zoom changed' : 'Range unknown') + finalZoom;
       const playCtxStr = playCtx
         ? [
             playCtx.kind || 'go',
@@ -4911,11 +4929,11 @@
           </div>
         </div>
 
-        <div class="drawer-section">
+        <div id="inspector-gpu" class="drawer-section">
           <h4>GPU metrics and skip attribution</h4>
           ${epGpu ? `
             <div class="metric-grid">
-              <div class="metric-mini"><div class="m-k">GPU ms (p50 / p95 / max)</div><div class="m-v num">${num(epGpu.gpuMsP50).toFixed(1)} / ${num(epGpu.gpuMsP95).toFixed(1)} / ${num(epGpu.gpuMsMax).toFixed(1)} ms</div></div>
+              <div class="metric-mini"><div class="m-k">GPU ms (p50 / p95 / max)</div><div id="inspector-gpu-timing" class="m-v num">${gpuTimes(epGpu, ['gpuMsP50', 'gpuMsP95', 'gpuMsMax'])}</div></div>
               <div class="metric-mini"><div class="m-k">GPU Queue Max / In-Flight${epGpu.source ? ` (${esc(epGpu.source)})` : ''}</div><div class="m-v num ${num(epGpu.gpuQueueMsMax ?? epGpu.gpuQueueMs) >= 25 ? 'sev-warn' : ''}">${(num(epGpu.gpuQueueMsMax ?? epGpu.gpuQueueMs) > 0 || num(epGpu.gpuInFlightMax ?? epGpu.gpuInFlight) > 0) ? `${num(epGpu.gpuQueueMsMax ?? epGpu.gpuQueueMs).toFixed(1)} ms / ${fmtNum(epGpu.gpuInFlightMax ?? epGpu.gpuInFlight)}f` : '—'}</div></div>
               <div class="metric-mini"><div class="m-k">FBO Passes / Draw Calls Max</div><div class="m-v num">${fmtNum(epGpu.fboPassesMax)} / ${fmtNum(epGpu.drawCallsMax)}</div></div>
               <div class="metric-mini"><div class="m-k">Render / Sim / Dye</div><div class="m-v num" style="font-size:13px;">${fmtNum(epGpu.renderW)}×${fmtNum(epGpu.renderH)} · ${fmtNum(epGpu.simRes)} / ${fmtNum(epGpu.dyeRes)}</div></div>

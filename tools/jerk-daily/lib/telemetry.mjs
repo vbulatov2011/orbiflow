@@ -749,7 +749,9 @@ export function slim(raw, config) {
   const timerSupported = typeof timerRaw === 'boolean' ? timerRaw : null;
   const gpuQMax = round(r.gpuQueueMsMax ?? r.gpuQMax ?? gpuM.gpuQueueMsMax, 2);
   const gpuP95Raw = round(r.gpuMsP95 ?? r.gpuP95 ?? gpuM.gpuMsP95, 2);
-  const gpuP95 = timerSupported === false ? null : gpuP95Raw;
+  // A renderer can supply a running p95 hint before this window has
+  // received a single timer result. The queue has its own clock.
+  const gpuP95 = timerSupported === false || (r.gpuTimerSamples ?? gpuM.gpuTimerSamples) === 0 ? null : gpuP95Raw;
   const devKey = deviceKey(r, config);
   const popKinds = {};
   if (Array.isArray(r.popEvents) && r.popEvents.length) {

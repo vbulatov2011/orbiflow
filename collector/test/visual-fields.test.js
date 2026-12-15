@@ -272,3 +272,33 @@ test('fresh, empty, unknown and incomplete spatial reads stay distinct on every 
   assert.match(empty, /no image sample/);
   assert.doesNotMatch(empty, /luma=0\.4/);
 });
+
+test('a repeat surface warning after the last draw survives the real exit filter, even during cooldown', async t => {
+  const { visit } = await import('../../test/support/visual-report.js');
+  const request = api(t);
+  for (const reason of ['hidden', 'pagehide']) {
+    const { tracker, logger, tick, sent } = visit({ mode: 'surface', surfaceView: 'figure' });
+    const hit = () => tracker.observeSurfaceAlias({
+      probeAlias(_t, done) { done({ aliasTeeth: 6, aliasPeriodPx: 13, aliasContrast: 8 }); return true; },
+    }, tick(250), false, () => true);
+    try {
+      hit();
+      logger.flush('manual');
+      hit();
+      logger.flush(reason);
+      const second = sent.at(-1);
+      assert.equal(second.reason, reason);
+      assert.equal(second.frames, 0);
+      assert.equal(second.anomalyCount, 0);
+      // Today's logger adds a fallback action. Exercise the same evidence
+      // both with that label and without it, as allowed by the wire format.
+      const result = await request('ingest', { ...second, ts: now - sent.length, deviceId: reason,
+        ...(reason === 'hidden' ? { actions: [], primaryAction: '' } : {}) });
+      assert.equal(result.inserted, 1, reason);
+      const row = await request('episodes/' + result.ids[0]);
+      assert.equal(row.diagnostics.surfaceAliasRisks, 1);
+      assert.equal(row.skips + row.pops + row.anomalyCount, 0);
+    } finally { logger.close(); }
+  }
+  assert.equal((await request('episodes?onlyIssues=1&compact=1')).episodes.length, 2);
+});

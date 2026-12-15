@@ -20,7 +20,7 @@ import {
   round2,
   round3,
   safeJsonParse,
-  sanitizeGeneratorMarks,
+  GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks,
   sanitizeGhostShutter,
   sanitizeHash,
   sanitizeSurfaceView,
@@ -133,11 +133,28 @@ export function softGradeSql(alias = '') {
   return `(${p}fid_worst_grade IN ('soft', 'blurry') OR ${p}fid_grade IN ('soft', 'blurry'))`;
 }
 
+// Match sanitizeGeneratorMarks even for data predating today's ingest.
+// Only a sampled draw window can demonstrate missing commands. Do not
+// treat unknown samples as empty or infer anything about visible pixels.
+function emptyGeneratorSql(p) {
+  const f = p + 'fidelity_json';
+  const get = k => `json_extract(${f}, '$.${k}')`;
+  const valid = k => `json_type(${f}, '$.${k}') = 'integer' AND ${get(k)} BETWEEN 0 AND 10000000`;
+  const marks = GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k);
+  const [samples, drawn, empty, sharp, exposed, ghosts] = marks.map(get);
+  return `(CASE WHEN ${p}frames > 0 AND instr(${f}, '"generatorMarks"') AND json_valid(${f}) THEN
+    ${empty} > 0 AND ${['ghostFrames', 'ghostSamples', ...marks].map(valid).join(' AND ')}
+    AND ${samples} <= ${get('ghostSamples')} AND ${drawn} + ${empty} <= ${samples}
+    AND ${sharp} + ${exposed} <= ${drawn} AND ${ghosts} <= ${sharp}
+    AND ${ghosts} <= ${get('ghostFrames')}
+    ELSE 0 END)`;
+}
+
 // Preserve the diagnostic measurements ahead of routine grade flags in
 // the brief. Zero is the sole negative result, including missing fields.
 export function visualPrioritySql(alias = '') {
   const p = alias ? alias + '.' : '';
-  return `(CASE WHEN ${surfaceRiskSql(alias)} THEN 2
+  return `(CASE WHEN ${surfaceRiskSql(alias)} OR ${emptyGeneratorSql(p)} THEN 2
     WHEN ${softGradeSql(alias)} OR ${p}ghost_max >= 0.40 THEN 1 ELSE 0 END)`;
 }
 
@@ -1065,9 +1082,9 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.skipBreakdown ? [`- **Skip Breakdown:** ${Object.entries(ep.skipBreakdown).filter(([, v]) => Number(v) > 0).map(([k, v]) => `${k}=${v}`).join(', ') || 'none'}`] : []),
     ...(ep.gpuMetrics ? [(() => {
       const gm = ep.gpuMetrics;
-      const timerOff = gm.timerSupported === false || (gm.gpuMsP50 === null && gm.gpuMsP95 === null && gm.gpuMsMax === null);
-      const timerStr = timerOff
-        ? 'gpuMs=n/a (timer unsupported)'
+      const timerStr = gm.timerSupported === false ? 'gpuMs=n/a (timer unsupported)'
+        : gm.gpuTimerSamples === 0 ? 'gpuMs=n/a (no timer samples)'
+        : ![gm.gpuMsP50, gm.gpuMsP95, gm.gpuMsMax].some(Number.isFinite) ? 'gpuMs=n/a (unmeasured)'
         : `gpuMs p50=${gm.gpuMsP50 ?? 'n/a'} / p95=${gm.gpuMsP95 ?? 'n/a'} / max=${gm.gpuMsMax ?? 'n/a'} ms`;
       return `- **GPU Metrics:**${gm.source ? ` source=\`${gm.source}\`,` : ''} ${timerStr}${(gm.gpuQueueMsMax > 0 || gm.gpuInFlightMax > 0) ? `, queueMax=${gm.gpuQueueMsMax || 0} ms (${gm.gpuInFlightMax || 0}f)` : ''}, fboMax=${gm.fboPassesMax}, drawsMax=${gm.drawCallsMax}, res=${gm.renderW}x${gm.renderH}, compiles=${gm.compilesInEpisode}, fboAllocs=${gm.fboAllocsInEpisode}`;
     })()] : []),
