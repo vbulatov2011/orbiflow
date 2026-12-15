@@ -24,8 +24,9 @@
 // client certificates (each looks the name up itself), --host-rules, an
 // extension (it can set a proxy, and its settings stand above every switch), and an EXCLUDE among a launch's own rules
 // (it undoes the MAP); a switch in either spelling Chromium takes, two dashes or one (-proxy-server is --proxy-server to
-// it); in a session of the debugging protocol the door hands out, a command sent inside another and the protocol handed
-// to a page, each a way past its check of every command (guardSession). A kept profile is launched with
+// it); Playwright's ignoreDefaultArgs where it would take the door's arguments off (refuseIgnoredArgs); in a session of the
+// debugging protocol the door hands out, a command sent inside another and the protocol handed to a page, each a way
+// past its check of every command (guardSession). A kept profile is launched with
 // --no-proxy-server, which stands above the proxy its own preferences may name. A tool's own routes on what the door
 // hands out are held (holdRoutes): given a request to the collector, a handler may read it, answer it, refuse it or hand
 // it on to the route before, and its continue() is the launch's way, since in WebKit and Firefox a route added after the
@@ -151,6 +152,20 @@ const AROUND_THE_RULES = /^--?(?:proxy-server|proxy-pac-url|proxy-auto-detect|ho
 // collector's name, the second look's N2). The command line stands above a profile's own preferences, so a kept profile
 // is launched with no proxy. A fresh one names none, and its launch is left to follow the machine's own settings.
 const NO_PROXY = '--no-proxy-server';
+// Playwright's ignoreDefaultArgs takes arguments off a launch, and it filters every one it builds, the caller's args and
+// so the door's among them: a list naming the door's rule took the rule off (the second look's N5), one naming
+// --no-proxy-server let a kept profile's own proxy take the post, and one naming --disable-extensions let an extension
+// load and set one (the second review's D-2). Any value but a list takes them all, and with them Playwright's own checks of
+// args: a fresh launch then reached a kept profile (--user-data-dir among its args) that has no --no-proxy-server. So any
+// value but a list is refused, and so is a list naming one of the three; a list naming another of Playwright's own
+// arguments is the caller's (tools/telemetry-hosts.mjs names --enable-automation).
+const KEPT_ARGS = /^--?(?:host-resolver-rules|no-proxy-server|disable-extensions)(?:=|$)/;
+function refuseIgnoredArgs(ignore, where) {
+  if (!ignore) return;
+  if (!Array.isArray(ignore)) throw new Error(`${where}: ignoreDefaultArgs: ${JSON.stringify(ignore)} takes every argument off the launch, the guard's too (tools/lib/playwright.mjs)`);
+  const bad = ignore.find((a) => KEPT_ARGS.test(String(a)));
+  if (bad) throw new Error(`${where}: ignoreDefaultArgs naming ${String(bad).split('=')[0]} takes off what keeps the collector's name from the browser (tools/lib/playwright.mjs)`);
+}
 function refuseAroundTheRules(opts, where) {
   if (opts && opts.proxy) throw new Error(`${where}: a proxy looks the collector's name up itself, past the guard (tools/lib/playwright.mjs)`);
   // (for client certificates Playwright puts a proxy of its own, in Node, before the context: it looks every name up
@@ -302,6 +317,7 @@ export function guardBrowserType(type, { hosts = COLLECTOR_HOSTS, engine = typeo
     const { collector, ...rest } = opts ?? {};
     const mode = collectorMode(collector);
     refuseAroundTheRules(rest, where);
+    refuseIgnoredArgs(rest.ignoreDefaultArgs, where);
     if (!chromium) return { mode, opts: rest, route: true };
     const args = withCollectorRules(rest.args, hosts);
     if (kept && !args.includes(NO_PROXY)) args.push(NO_PROXY);

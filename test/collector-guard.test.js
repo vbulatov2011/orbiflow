@@ -582,6 +582,17 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
         for (const [how, f] of Object.entries(launches)) await assert.rejects(async () => f([dashes + sw]), /past the guard/, `${dashes}${sw.split('=')[0]}, ${how}`);
       }
     }
+    // ignoreDefaultArgs (the second review's D-2, Mon 14 Dec 2026): Playwright filters it over every argument it builds,
+    // the door's among them, so a list naming the rule, --no-proxy-server or --disable-extensions took each off, and any
+    // value but a list takes them all (a fresh launch then reached a kept profile with no --no-proxy-server, Tue 15 Dec)
+    const ignoring = { 'a launch': (ignoreDefaultArgs) => pw.chromium.launch({ ignoreDefaultArgs }), 'a kept profile': (ignoreDefaultArgs) => pw.chromium.launchPersistentContext('/kept', { ignoreDefaultArgs }), 'a server': (ignoreDefaultArgs) => pw.chromium.launchServer({ ignoreDefaultArgs }), 'a WebKit launch': (ignoreDefaultArgs) => pw.webkit.launch({ ignoreDefaultArgs }) };
+    for (const ignore of [true, 1, 'all', [RULE], ['--host-resolver-rules=MAP * ~NOTFOUND'], ['--no-proxy-server'], ['-no-proxy-server'], ['--disable-extensions'], ['--enable-automation', '--disable-extensions']]) {
+      for (const [how, f] of Object.entries(ignoring)) await assert.rejects(async () => f(ignore), /ignoreDefaultArgs/, `ignoreDefaultArgs: ${JSON.stringify(ignore)}, ${how}`);
+    }
+    for (const ignore of [undefined, false, [], ['--enable-automation'], ['--hide-scrollbars', '--mute-audio']]) {
+      await pw.chromium.launch({ ignoreDefaultArgs: ignore });
+      assert.deepEqual([last().opts.ignoreDefaultArgs, last().opts.args], [ignore, [RULE]], `ignoreDefaultArgs: ${JSON.stringify(ignore)} is the caller's, as it was given`);
+    }
     assert.equal(pw.default.chromium, pw.chromium, 'the module\'s default comes through the door too');
     assert.deepEqual(Object.keys(pw.devices), ['Stand-in'], 'the rest of the module is as it was');
 
