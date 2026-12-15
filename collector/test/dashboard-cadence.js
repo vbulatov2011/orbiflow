@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+
+// Same rate, different cadence. Cover the 442 Scrolls histogram reported
+// in #17894, timed and missing adjacent pairs, a capped log, and no timing.
+export async function checkCadence({ page, phone, laptop, screenshotDir }) {
+  const grid = { hz: 120, by: [3, 10, 198, 11, 1], ms: 3692 };
+  const base = { app: 'orbiflow', sig: '442', print: 'scrolls', chart: 'plane', primaryAction: 'play',
+    ts: Date.now(), durationMs: 4000, deviceLabel: 'Phone', by: 'shown', drawHz: 60, hz: 60,
+    pacerDiv: 1, fps: 59.7, frames: 224, skips: 8, lostPictures: 7.5, skipRuns: 11 };
+  const times = [250, 1250, 1970, 2250, 3250].map((tRelMs, i) => ({
+    tRelMs, kind: i === 2 ? 'lost' : 'held', dtMs: i === 2 ? 0 : 25, dueMs: 16.67,
+  }));
+  const browser = { pairs: 220, ms: 3667, held: 4, lost: 1, maxHeldMs: 25, gaps: 2, missing: 3, pending: 1, samples: times };
+  const timed = { ...base, hz: 120, pacerDiv: 2, stood: { hz: 120, by: [1, 2, 213, 4, 0], ms: 3667, presentation: browser } };
+  const episodes = [
+    { ...base, id: 17894, stood: grid },
+    { ...timed, id: 201 },
+    { ...timed, id: 202, stood: { ...grid, presentation: { ...browser, held: 13, lost: 1,
+      samples: Array.from({ length: 12 }, (_, i) => ({ ...times[0], tRelMs: 140 + 195 * i })) } } },
+    { ...base, id: 203, stood: { hz: 120, by: [0, 0, 0, 0, 0], ms: 0,
+      presentation: { pairs: 0, ms: 0, held: 0, lost: 0, gaps: 2, missing: 6, samples: [] } } },
+    { ...base, id: 204, stood: { hz: 0, by: [0, 1], presentation: { pairs: null } } },
+    { ...timed, id: 205, stood: { ...timed.stood, presentation: { ...browser, samples: [] } } },
+    { ...timed, id: 206, skips: 0, skipRuns: 0, lostPictures: 0,
+      stood: { hz: 120, by: [0, 0, 220, 0, 0], ms: 3667,
+        presentation: { pairs: 220, ms: 3667, held: 0, lost: 0, gaps: 0, missing: 0, samples: [] } } },
+  ];
+  const match = /\/api\/episodes(?:\?|\/\d+)/;
+  const handler = route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/api/episodes') return route.fulfill({ json: { episodes, total: episodes.length } });
+    if (pathname === '/api/episodes/202') return route.fulfill({ status: 200, contentType: 'application/json', body: '{' });
+    const ep = episodes.find(x => pathname === '/api/episodes/' + x.id);
+    return ep ? route.fulfill({ json: ep }) : route.continue();
+  };
+  const row = id => page.locator('#tab-panel-operations tr[data-inspect-id="' + id + '"]');
+  const panel = page.locator('#inspector-cadence');
+  const close = () => page.click('#inspector-close-btn');
+  const open = async id => {
+    await row(id).click();
+    await page.waitForSelector('#inspector-backdrop.open #inspector-load');
+  };
+  const checkFits = async () => {
+    assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
+    assert.doesNotMatch(await panel.textContent(), /NaN|undefined|Infinity/);
+  };
+  await page.route(match, handler);
+  try {
+    await page.click('#refresh-now-btn');
+    await row(17894).waitFor();
+    assert.match(await row(17894).textContent(), /12 at ≈25 ms\+/);
+    assert.equal(await row(17894).locator('.cadence-track').count(), 0);
+    assert.match(await row(201).textContent(), /4 held · 1 lost/);
+    for (const profile of [phone, laptop]) {
+      await page.setViewportSize(profile.viewport);
+      await row(201).locator('.cadence-key').screenshot({ path: path.join(screenshotDir, 'cadence-key-' + profile.id + '.png') });
+      await open(17894);
+      assert.match(await panel.textContent(), /223 pictures over 3\.69 s/);
+      assert.match(await panel.textContent(), /Event spacing is unknown/);
+      assert.match(await panel.textContent(), /8 skips · 7\.5 picture periods lost · 11 late runs/);
+      assert.deepEqual(await panel.locator('.cadence-bins b').allTextContents(), grid.by.map(String));
+      assert.equal(await panel.locator('.cadence-track').count(), 0);
+      await checkFits();
+      await panel.screenshot({ path: path.join(screenshotDir, 'cadence-bins-' + profile.id + '.png') });
+      await close();
+
+      await open(201);
+      const text = await panel.textContent();
+      assert.match(text, /220 adjacent pairs · 3\.67 s measured · longest hold 25 ms/);
+      assert.match(text, /Excluded 2 timing gaps · 3 missing reports/);
+      assert.match(text, /1 report still pending at capture/);
+      assert.equal(await panel.locator('.cadence-track .lost').count(), 1);
+      assert.deepEqual(await panel.locator('.cadence-track .held').evaluateAll(els => els.map(el => parseFloat(el.style.left))),
+        [6.25, 31.25, 56.25, 81.25], 'Samples positioned within the entire episode');
+      await panel.locator('summary').click();
+      assert.match(await panel.innerText(), /\+1970 ms · lost\s*0 \/ 16\.67 ms/);
+      await checkFits();
+      await panel.screenshot({ path: path.join(screenshotDir, 'cadence-pairs-' + profile.id + '.png') });
+      await close();
+    }
+    await open(202);
+    assert.match(await page.textContent('#inspector-body'), /Full trace unavailable/);
+    assert.match(await panel.textContent(), /First 12 of 14 events/);
+    assert.equal(await panel.locator('.cadence-track i').count(), 12);
+    await close();
+    await open(203);
+    assert.match(await panel.textContent(), /No adjacent browser timings/);
+    assert.doesNotMatch(await panel.textContent(), /0 held/);
+    await close();
+    await open(204);
+    assert.equal(await panel.count(), 0);
+    await close();
+    await open(205);
+    assert.match(await panel.textContent(), /No individual event times retained/);
+    await close();
+    await open(206);
+    assert.match(await panel.textContent(), /0 held past due/);
+    assert.equal(await panel.locator('.cadence-track').count(), 0);
+    await close();
+  } finally {
+    await page.unroute(match, handler);
+    await page.setViewportSize(laptop.viewport);
+  }
+}

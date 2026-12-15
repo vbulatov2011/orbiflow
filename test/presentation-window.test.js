@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createSyncMonitor } from '../src/vsync.js';
+import { createSkipLogger } from '../src/skip-log.js';
+import { compactReportForStorage } from '../src/skip-log-format.js';
+
+// n-1214-204726, episode 17894. Play at ×16, a 60 fps target and
+// durations in steps of 1/120 s. Check both clocks and both sides of a
+// change, including a burst in which the second half starts no new skip.
+function run({ trust = true, ring = 32, targetHz = 60, ...rest } = {}) {
+  const mon = createSyncMonitor({ trust, targetHz, ring, ...rest });
+  const step = 1000 / 120;
+  let t = 1000, p = 1053;
+  function draw(steps = 2, hz = 60, report = true, tick = 2) {
+    t += tick * step;
+    p += steps * step;
+    const s = mon.frame('pattern', t, hz, targetHz && hz === 120 ? 2 : 1);
+    if (report) mon.presented(s, p);
+    return () => mon.presented(s, p);
+  }
+  for (let i = 0; i < 10; i++) draw();
+  mon.resetPresentation();
+  return { mon, draw, time: () => t, shown: () => p };
+}
+
+for (const [before, after] of [[60, 60], [120, 120], [60, 120], [120, 60]]) {
+  test('Pixel 10 Scrolls Play: preserve separate holds on ' + before + ' → ' + after + ' while counting one skip', () => {
+    const { mon, draw, time } = run();
+    const sent = [];
+    const log = createSkipLogger({
+      now: () => 100000 + time(), perfNow: time, flushDelayMs: 0, attachLifecycle: false,
+      getSync: mon.stats, getPresentation: mon.getPresentation, resetPresentation: mon.resetPresentation,
+      getView: () => ({ sig: '442', kind: 'E', print: 'scrolls', chart: 'plane', playing: true, url: '#k=442&print=scrolls&rate=16&dir=270&play=1' }),
+      search: '?skiplog=https://collector.test/ingest', send: (_, body) => sent.push(JSON.parse(body)),
+    });
+    try {
+      log.onViewChange('init');
+      for (let i = 1; i <= 72; i++) draw(i === 10 || i === 58 ? 3 : i === 11 || i === 59 ? 1 : 2, i <= 36 ? before : after);
+      const a = log.flush('manual'), window = a.stood.presentation;
+      assert.equal(a.skips, 1);
+      assert.equal(a.lostPictures, 1);
+      assert.deepEqual(window, {
+        pairs: 72, ms: 1200, held: 2, lost: 0, gaps: 0, pending: 0, missing: 0, maxHeldMs: 25,
+        samples: [167, 967].map(tRelMs => ({ tRelMs, kind: 'held', dtMs: 25, dueMs: 16.67 })),
+      });
+      assert.deepEqual(sent.at(-1).stood.presentation, window);
+      assert.deepEqual(compactReportForStorage(a).stood.presentation, window);
+      for (let i = 0; i < 20; i++) draw(2, after);
+      const next = log.flush('manual').stood.presentation;
+      assert.deepEqual([next.pairs, next.held, next.samples.length, next.maxHeldMs], [20, 0, 0, 0]);
+    } finally { log.close(); }
+  });
+}
+
+test('short and long timing gaps, missing tail and a report arriving out of order', () => {
+  const gaps = [];
+  const { mon, draw, shown } = run({ onShownGap: e => gaps.push(e) });
+  draw();
+  const s = mon.cursor().serial + 1;
+  draw(2, 60, false);
+  const stamp = shown();
+  assert.equal(mon.getPresentation().pending, 1);
+  draw();
+  assert.equal(mon.getPresentation().missing, 1);
+  mon.presented(s, stamp);
+  assert.equal(mon.getPresentation().missing, 0);
+  for (const n of [1, 2, 3, 5]) {
+    for (let i = 0; i < n; i++) draw(2, 60, false);
+    draw();
+  }
+  draw(2, 60, false);
+  const w = mon.getPresentation();
+  assert.deepEqual([w.pairs, w.held, w.lost, w.gaps, w.missing, w.pending], [3, 0, 0, 4, 11, 1]);
+  assert.deepEqual(gaps.map(e => e.missedFrames), [3, 5]);
+  assert.deepEqual(mon.getPresentation(), w);
+  mon.reset();
+  assert.equal(mon.getPresentation(), null);
+});
+
+test('held and co-presented pairs survive ring eviction, samples capped, worst duration from the full window', () => {
+  const { mon, draw } = run();
+  for (let i = 0; i < 70; i++) draw(i % 2 ? 1 : 3);
+  draw(0); draw(4);
+  const w = mon.getPresentation();
+  assert.deepEqual([w.pairs, w.held, w.lost, w.samples.length, w.maxHeldMs], [72, 36, 1, 12, 33.33]);
+  assert.equal(w.samples[0].dtMs, 25);
+  assert.equal(w.samples[11].dtMs, 25);
+});
+
+test('do not infer losses from rest, untrusted clocks, 120 Hz touch bursts, or a native 120 Hz stream', () => {
+  const a = run({ trust: false });
+  a.draw(5);
+  assert.equal(a.mon.getPresentation(), null);
+  const b = run();
+  b.draw(0, 120, true, 1);
+  b.mon.rest();
+  b.draw(120);
+  b.draw(30);
+  assert.equal(b.mon.getPresentation(), null);
+  const c = run({ targetHz: 0 });
+  for (let i = 0; i < 12; i++) c.draw(1, 120, true, 1);
+  c.draw(0, 120, true, 1);
+  const native = c.mon.getPresentation();
+  assert.deepEqual([native.pairs, native.held, native.lost, native.samples[0].dueMs], [13, 0, 1, 8.33]);
+});

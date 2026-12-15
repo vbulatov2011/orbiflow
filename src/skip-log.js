@@ -1122,6 +1122,7 @@ export function createSkipLogger(deps = {}) {
     gestureCapture.splitPointers();
     pointerObservations = 0;
     deps.resetFidelityWindow?.();
+    deps.resetPresentation?.();
     episodeStartMs = now(); episodeStartPerfMs = perfNow(); episodeStartHash = nextHash || safeGetAddressHash();
     loadContext.reset(episodeStartPerfMs);
     deps.panDrift?.reset();
@@ -1311,8 +1312,10 @@ export function createSkipLogger(deps = {}) {
     for (const step of openMotions) if (!actions.includes(step.kind)) actions.push(step.kind);
     const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
     const hasNewAnom = hasPendingAnomaly(fid);
+    const presentation = deps.getPresentation?.(episodeStartPerfMs);
     const hasAnyIssueOrSwipeBase = deltaSkips > 0 || deltaPops > 0 || episodeTierEvents.length > 0 || hasNewAnom
-      || episodeSwipes.length > 0 || hasGhosting || measuredMovement(openMotions);
+      || episodeSwipes.length > 0 || hasGhosting || measuredMovement(openMotions)
+      || presentation?.held > 0 || presentation?.lost > 0 || presentation?.gaps > 0;
     const allowStaticVisit = reason === 'visit' || hasUiEventInEpisode || episodeJsErrors > 0 || ((reason === 'hidden' || reason === 'pagehide') && !visitLoggedForView && Math.max(0, tNow - episodeStartMs) >= 1200);
     let hasShortSlowSignal = episodeViewSwitchMs >= 150 || episodeLongTasks > 0;
     const needsShortSlowPeek = !hasAnyIssueOrSwipeBase && !hasShortSlowSignal && reason !== 'marker' && !allowStaticVisit && (deltaFrames === 0 || (deltaFrames < 10 && !hasActionsOrTrace));
@@ -1346,6 +1349,7 @@ export function createSkipLogger(deps = {}) {
     const newSlowFrames = epPendingSlowFrames.length ? [...epPendingSlowFrames, ...tailSlow] : tailSlow;
     epPendingSkipEvents.length = epPendingSlowFrames.length = 0;
     const { slowNotes, addSlowNote } = createSlowNotesCollector(), account = formatSkipAccount(st, lastReportedCounts, hasExplicitFrames ? deltaFrames : null);
+    if (presentation && account.fields.stood) account.fields.stood.presentation = presentation;
     lastReportedCounts = account.counts;
     const {
       causes: batchCauses, skipBreakdown, maxHandoverMs: rawMaxHandoverMs,

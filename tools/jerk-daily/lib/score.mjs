@@ -6,6 +6,7 @@
 // copies against main's head; main's failing checks; the ranked cells; and a fix queue whose prompts each name the note
 // they answer. Pure functions: the clock comes in as `now`, nothing is read or written.
 import { posix } from 'node:path';
+import { timingEvidence } from './presentation.mjs';
 import { episodeLoad, loadBreakdown } from './load-context.mjs';
 import { sameSurface, surfaceGroup, surfaceLabel } from './surface-view.mjs';
 import { dirtyBuild } from './builds.mjs';
@@ -1767,6 +1768,7 @@ export function fixQueue(summary, config) {
     }
     for (const id of it.noteIds) {
       const n = noteById(summary, id);
+      if (n?.presentation) it.evidence.push(`Episode ${n.episodeId}. ${timingEvidence(n.presentation)}`);
       if (n?.loadContext) it.evidence.push(`Episode ${n.episodeId}. ${episodeLoad(n.loadContext)}`);
     }
     for (const e of [buildsLine(d, d?.label ?? it.devKey), offMainLine(d, d?.label ?? it.devKey)]) if (e && !it.evidence.includes(e)) it.evidence.push(e);

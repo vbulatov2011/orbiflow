@@ -7,6 +7,7 @@
 import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, newQuality, sessionKey } from './interaction.mjs';
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, sessionKey, watched } from './interaction.mjs';
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
+import { slimPresentation } from './presentation.mjs';
 import { panFields, countPan } from './pan-drift.mjs';
 import { drawingId, param, surfaceOf } from './surface-view.mjs';
 import { createHash } from 'node:crypto';
@@ -608,6 +609,7 @@ function dragInputs(r) {
 export function slim(raw, config) {
   const r = raw || {};
   const diag = r.diagnostics && typeof r.diagnostics === 'object' ? r.diagnostics : {};
+  const presentation = slimPresentation(r);
   const loadContext = slimLoad(diag.loadContext) ?? slimLoad(r.loadContext);
   const gpuM = (r.gpuMetrics && typeof r.gpuMetrics === 'object' ? r.gpuMetrics : null)
     || (diag.gpuMetrics && typeof diag.gpuMetrics === 'object' ? diag.gpuMetrics : null) || {};
@@ -651,6 +653,7 @@ export function slim(raw, config) {
     devModel: str(r.devModel) || deviceModelOf(r, devKey),
     browser: browserOf(r),
     ...(loadContext ? { loadContext } : {}),
+    ...(presentation ? { presentation } : {}),
     ...panFields(r),
     ...detectorFields(r),
     ...dragInputs(r),
@@ -701,7 +704,7 @@ export function slim(raw, config) {
     switchMs: round(r.viewSwitchMs ?? r.switchMs ?? diag.viewSwitchMs, 1),
     lostRef: int(r.lostRefreshes ?? r.lostRef ?? diag.lostRefreshes),
     skipRuns: int(r.skipRuns ?? diag.skipRuns),
-    lostPics: int(r.lostPictures ?? r.lostPics ?? diag.lostPictures),
+    lostPics: Math.max(0, round(r.lostPictures ?? r.lostPics ?? diag.lostPictures) ?? 0),
     stallCount: int(r.stallCount ?? diag.stallCount),
     maxStallMs,
     onsetSkips: int(r.onsetSkips ?? diag.onsetSkips),
@@ -902,6 +905,8 @@ export function isZeroSkipSlow(ep, config = null) {
   const wbLate = int(ep.webkitBegunLate);
   const onset = int(ep.onsetSkips);
   const runs = int(ep.skipRuns);
+  const timing = ep.presentation ?? ep.stood?.presentation;
+  if (f && (timing?.held > 0 || timing?.lost > 0)) return true;
   if (maxStall !== null && maxStall >= 250) return true;
   if (int(ep.stallCount) > 0) return true;
   if (f < 30) return false;
@@ -930,6 +935,11 @@ function addSlowness(acc, ep, config) {
   acc.webkitBegunLate += int(ep.webkitBegunLate);
   acc.onsetSkips += int(ep.onsetSkips);
   acc.lostRefreshes += int(ep.lostRef ?? ep.lostRefreshes);
+  const timing = ep.presentation;
+  if (f && timing?.pairs) {
+    const totals = acc.presentation ??= { pairs: 0, held: 0, lost: 0 };
+    for (const k of ['pairs', 'held', 'lost']) totals[k] += int(timing[k]);
+  }
   if (isZeroSkipSlow(ep, config)) acc.zeroSkipSlowEpisodes++;
   if (f > 0) {
     acc.worstIntervalMs = maxOpt(acc.worstIntervalMs, finiteOrNull(ep.intMax ?? ep.intervalWorstMs));
@@ -958,8 +968,9 @@ function hasSlownessSignal(s) {
 }
 
 function slownessOut(s) {
-  if (!hasSlownessSignal(s)) return null;
+  if (!s.presentation && !hasSlownessSignal(s)) return null;
   return {
+    ...(s.presentation && { presentation: s.presentation }),
     slowFrames: s.slowFrames,
     slowFramesPer1k: per1k(s.slowFrames, s.frames),
     verySlowFrames: s.verySlowFrames,

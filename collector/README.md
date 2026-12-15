@@ -229,6 +229,20 @@ Reporting (`POST /api/ingest`) and reading take no key. The dashboard's password
 Mac's login Keychain (`orbiflow-telemetry-write-key`, `orbiflow-telemetry`), print it nowhere, and set the secret;
 `--dry-run` tries every step that stays on the Mac.
 
+## Frame timing
+
+On browsers with trusted presentation timestamps, `stood.presentation` gives the number of adjacent
+pairs measured after startup, elapsed time summed over those pairs, hold and loss counts, longest hold,
+and the first 12 events with draw time relative to episode start, measured separation and time due.
+`gaps` and `missing` describe missing reports inside a stretch. `pending` describes timestamps still
+outstanding when the episode closed. No pair across a gap contributes a hold. Long freezes retain
+their separate anomaly. An old `stood.by` histogram has no time order.
+
+Two short holds can use one skip. Never add the timing counts to skip totals. Episode 17894, for
+instance, has 7.5 picture periods lost, 8 skips and 11 late runs. On a new episode the timing plot
+also shows where the holds fell. An episode with a measured hold or co-presented pair reaches the
+issue list even when its skip increment is zero. A missing timestamp alone does not prove a fault.
+
 ## Local Testing
 
 ```bash

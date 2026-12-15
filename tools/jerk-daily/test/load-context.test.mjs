@@ -178,3 +178,25 @@ test('high pressure cannot clear a visual complaint, reroute a detector or chang
   assert.match(q.prompt, /Episode 7. System CPU pressure peak critical/);
   assert.match(q.prompt, /Make the instrument see it/);
 });
+
+test('the daily queue separates observed holds from billed skips and missing data, even under load', () => {
+  const timing = { pairs: 557, held: 3, lost: 0, missing: 0, gaps: 0, pending: 4,
+    samples: [5102, 6019, 8602].map(tRelMs => ({ tRelMs, kind: 'held', dtMs: 24, extra: 'omit' })) };
+  const ep = episode(7, high, { skips: 0, pops: 0, skipRuns: 0, lostPictures: 0.5, by: 'shown', drawHz: 60,
+    stood: { by: [0, 0, 554, 3, 0], ms: 9284, hz: 120, presentation: timing } });
+  const text = 'Feedback for Orbiflow. Play is jerky on my laptop and the meter missed it.';
+  const notes = joinNotes([{ id: 'n-test', text, ts }], [ep], config);
+  assert.equal(ep.lostPics, 0.5);
+  assert.deepEqual(slim(ep, config).presentation, ep.presentation);
+  assert.deepEqual(notes[0].presentation.times, [5102, 6019, 8602]);
+  assert.ok(!JSON.stringify(notes[0].presentation).includes('omit'));
+  const s = daily([ep], { notes });
+  assert.equal(s.devices.m5.slowness.zeroSkipSlowEpisodes, 1);
+  assert.equal(s.fixQueue[0].kind, 'detector');
+  assert.match(s.fixQueue[0].prompt, /3 held, 0 lost over 557 timed pairs.*\+5102, \+6019, \+8602 ms/);
+  assert.match(renderPage({ summary: s, config }), /3 held, 0 lost in 557 browser pairs/);
+  const old = episode(8, low, { by: 'shown', drawHz: 60, diagnostics: { stood: { hz: 120, ms: 3692, by: [3, 10, 198, 11, 1] } } });
+  const matched = joinNotes([{ id: 'n-test', text, ts }], [old], config);
+  assert.deepEqual(matched[0].presentation, { bins: [3, 10, 198, 11, 1] });
+  assert.match(daily([old], { notes: matched }).fixQueue[0].prompt, /11 at 25 ms, 1 at 33 ms or longer.*Event spacing unknown/);
+});

@@ -12952,3 +12952,86 @@ app bundle, including all 27 combinations of device, surface and guest.
 
 **Not tried.** No further full run for the test correction or this guidance. No other agent's job
 was stopped. The change in load on his own machine was not measured in isolation.
+
+## Mon 14 Dec 2026, 20:47, spoken — n-1214-204726, 442 Scrolls on the Pixel 10 (Hub #154)
+
+> Feedback for UrbuFlow: I just did the regular wallpaper group, 4x4 too, and I see some jerkiness in things. Okay,
+> so more immediate feedback: you've done it perfectly. You said you'll see a 1-round, but in the last hour there
+> were— Yeah, there were significant jerks, at least once every second, and I think they might not be caught by the
+> telemetry on my phone.
+
+**Telemetry**, 20:43 to 20:51 (88 episodes):
+
+- his words name the phone: its views come first
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `442` ·
+  scrolls · plane, zoom 1 to 1.01, picture 843x843 and 886x1973; 42 episodes, 213 skips, 19 pops, ghost 0.48, 58.2
+  fps (min1s 0.5)@120Hz(d2), i95=25/iWorst=2024ms, workMax=58ms, hoMax=41ms, gpuQ=23.7ms, slowFrames=276,
+  onsetSkips=10, maxStall=2024ms, anomalies=13(moderate-ghosting,tab-return,shown-freeze); drag, play, tab-return,
+  centre, play-dir
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `442` ·
+  weave · plane, zoom 1, picture 843x843; 2 episodes, 0 skips, 0 pops, 120Hz(d2); print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `442` ·
+  drops · plane, zoom 1, picture 843x843; 1 episode, 0 skips, 0 pops, 120Hz(d2); view
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `442` ·
+  drops · riemann, zoom 0.64 to 5.07, picture 843x843; 14 episodes, 76 skips, 64 pops, ghost 0.9, 58.8 fps (min1s
+  0.5)@120Hz(d2), i95=16.9/iWorst=2048ms, workMax=22.1ms, hoMax=13.83ms, gpuQ=34.1ms, slowFrames=73, onsetSkips=4,
+  maxStall=2048ms, anomalies=22(moderate-ghosting,severe-ghosting,shown-freeze); drag, play, tab-return, zoom-pinch
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `44*` ·
+  drops · disc, zoom 1, picture 843x843; 1 episode, 5 skips, 1 pop, 56.8 fps (min1s 0.7)@120Hz(d1),
+  i95=16.9/iWorst=1364ms, workMax=243.8ms, hoMax=25.3ms, gpuQ=34ms, slowFrames=8, onsetSkips=6, maxStall=1364ms,
+  anomalies=5(cold-start-hitch,severe-ghosting,shown-freeze); play
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `*` ·
+  drops · globe, zoom 1, picture 843x843; 1 episode, 9 skips, 0 pops, 58.8 fps (min1s 56)@120Hz(d1),
+  i95=16.9/iWorst=41.7ms, workMax=52.1ms, hoMax=11ms, gpuQ=31.5ms, slowFrames=8, onsetSkips=4,
+  anomalies=1(cold-start-hitch); play
+- and 7 more views
+- nearest to the note: episode 17894 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 20:47:27,
+  `442` · scrolls · plane, 8 skips and 1 pop in 224 frames, 59.7 fps (min1s 59)@60Hz, i95=16.8/iWorst=33.33ms,
+  workMax=34.6ms, hoMax=13.1ms, gpuQ=17.5ms, slowFrames=7. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1
+  . Replay: `node tools/repro-episode.mjs 17894`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797310046000&padSec=240&compact=1&limit=200`
+
+**Class.** A count of lost picture periods can hide the number and spacing of visible holds.
+During Play two separate 25 ms holds at a 16.67 ms target can together cost one picture.
+The second could have zero new skips and no row in the old event list. The reported phone
+episode ran on `bb85d91`. It has 11 late runs, 7.5 pictures lost, eight charged skips,
+one luma pop and 12 durations in the rounded 25 ms or longer bins. The spacing of those
+durations is unrecoverable. CPU pressure was unsupported. No long tasks or late timers
+were recorded in the four samples.
+
+**Built and checked.**
+
+- **0.** Swept 60 Hz, 120 Hz, changes in each direction, native 120 Hz, short touch bursts,
+  rest, delayed and absent timestamps, and more frames than the meter retains. Tested both
+  Chromium meter sections on the mini, one job, 62 passed and 17 timing cases unjudged.
+- **1.** The tracker shows timings on the episode list and in the inspector. A held or lost
+  pair can appear under Issues and in both agent reports with zero new skips. Checked
+  the compact and full reads, direct Markdown, SQL totals against JavaScript, and seven
+  tracker fixtures at Pixel 9 and laptop widths in Chromium. Inspected both layouts.
+- **5.** Replay of 17894 stopped on the exit from fullscreen after 1.12 s of 3.832 s.
+  With the app layout restored before both drags and the exit replayed, it ran 3.835 s.
+  Native fullscreen remains unverified. The replay on the busy mini is not speed evidence.
+- **8.** Read the existing ring when an episode is sealed and save pairs before eviction.
+  A normal draw allocates no per-frame object for this observation. Keep 12 sample times,
+  totals and the longest hold. No new polling, readback, rendering or pacing change.
+- **10.** Preserve adjacent browser presentation times separately from skip units. Show
+  missing and pending reports separately. The private daily queue retains that evidence,
+  fractional losses and direct claims that the meter missed something. The Android check
+  now collects all sealed reports, checks late callbacks against pre-reset context and
+  keeps the refresh reading from each poll. It cannot date the exact switch between polls.
+  Changing this tool requires renewed approval for scheduled device runs. None ran.
+- **11.** On the physical Pixel 10 Pro XL in Chrome 158, opened his address locally under
+  Play at ×16. In the previous build 2bf2075, 646 drawn frames, 3 skips (4.64/1k) and 0
+  pops. All three late Android pictures matched, but an extra event straddled reset and
+  could not be checked. In the candidate, 561 frames, 2 skips (3.57/1k) and 0 pops.
+  Android and the new report independently found three holds. The report recorded 24 ms
+  against 16.67 ms due at +5102, +6019 and +8602 ms. The middle event began no new skip.
+  Of 557 browser timestamps, seven could not be matched to a display time and four more
+  frames were pending at capture. All three holds were in the matched set. Neither short
+  sample establishes a speed change or repeats the original hand movement. No test rows
+  were uploaded. The same-view comparison in real use still needs a later recording.
+
+**Waiting for his look.** [442 Scrolls at ×16 on the Pixel 10 in Chrome](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1)
+and [the tracker](https://fn-telemetry.mathornament.workers.dev/?app=orbiflow&sig=442&print=scrolls&chart=plane).

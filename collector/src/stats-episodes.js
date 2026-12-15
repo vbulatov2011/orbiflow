@@ -67,9 +67,11 @@ export function episodeIsDeltaBlankSql(alias = '') {
  */
 export function episodeSlowOrStalledSql(alias = '') {
   const p = alias ? `${alias}.` : '';
-  const hasSlowDiagKey = `(${p}diagnostics_json LIKE '%"min1sFps"%' OR ${p}diagnostics_json LIKE '%"maxStallMs"%' OR ${p}diagnostics_json LIKE '%"webkitBegunLate"%' OR ${p}diagnostics_json LIKE '%"onsetSkips"%' OR ${p}diagnostics_json LIKE '%"gpuQueueMsMax"%')`;
+  const hasSlowDiagKey = `(${p}diagnostics_json LIKE '%"presentation"%' OR ${p}diagnostics_json LIKE '%"min1sFps"%' OR ${p}diagnostics_json LIKE '%"maxStallMs"%' OR ${p}diagnostics_json LIKE '%"webkitBegunLate"%' OR ${p}diagnostics_json LIKE '%"onsetSkips"%' OR ${p}diagnostics_json LIKE '%"gpuQueueMsMax"%')`;
   const validDiag = `LENGTH(COALESCE(${p}diagnostics_json, '')) > 2 AND ${hasSlowDiagKey} AND json_valid(${p}diagnostics_json)`;
-  return `(COALESCE(${p}interval_worst_ms, 0) >= 45 OR COALESCE(${p}frame_work_max_ms, 0) >= 40 OR COALESCE(${p}slow_frames, 0) >= 15 OR (${validDiag} AND ((COALESCE(${p}frames, 0) > 0 AND json_type(${p}diagnostics_json, '$.min1sFps') IN ('integer', 'real') AND CAST(json_extract(${p}diagnostics_json, '$.min1sFps') AS REAL) < 45) OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.maxStallMs') AS REAL), 0) >= 250 OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.webkitBegunLate') AS INTEGER), 0) > 0 OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.onsetSkips') AS INTEGER), 0) > 0 OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.gpuMetrics.gpuQueueMsMax') AS REAL), 0) >= 30)))`;
+  return `(COALESCE(${p}interval_worst_ms, 0) >= 45 OR COALESCE(${p}frame_work_max_ms, 0) >= 40 OR COALESCE(${p}slow_frames, 0) >= 15 OR (${validDiag} AND ((COALESCE(${p}frames, 0) > 0 AND json_type(${p}diagnostics_json, '$.min1sFps') IN ('integer', 'real') AND CAST(json_extract(${p}diagnostics_json, '$.min1sFps') AS REAL) < 45) OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.maxStallMs') AS REAL), 0) >= 250 OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.webkitBegunLate') AS INTEGER), 0) > 0 OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.onsetSkips') AS INTEGER), 0) > 0 OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.gpuMetrics.gpuQueueMsMax') AS REAL), 0) >= 30
+    OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.stood.presentation.held') AS INTEGER), 0) > 0
+    OR COALESCE(CAST(json_extract(${p}diagnostics_json, '$.stood.presentation.lost') AS INTEGER), 0) > 0)))`;
 }
 
 /** JS mirror of `episodeSlowOrStalledSql` for summary parity and report filtering. */
@@ -79,6 +81,8 @@ export function isSlowOrStalledEpisode(ep) {
   if ((Number(ep.frameWorkMaxMs) || 0) >= 40) return true;
   if ((Number(ep.slowFrames) || 0) >= 15) return true;
   const diag = ep.diagnostics && typeof ep.diagnostics === 'object' ? ep.diagnostics : {};
+  const presentation = (ep.stood || diag.stood)?.presentation;
+  if (presentation?.held > 0 || presentation?.lost > 0) return true;
   const min1s = ep.min1sFps !== undefined ? ep.min1sFps : diag.min1sFps;
   if ((Number(ep.frames) || 0) > 0 && typeof min1s === 'number' && Number.isFinite(min1s) && min1s < 45) return true;
   const maxStall = ep.maxStallMs !== undefined ? ep.maxStallMs : diag.maxStallMs;
@@ -692,7 +696,23 @@ export function observationDetails(an) {
   return parts.join(' ');
 }
 
+export function presentationSummary(ep) {
+  const w = ep.stood?.presentation;
+  if (w) {
+    const gaps = w.missing ? `, ${w.missing} missing across ${w.gaps} gaps` : '';
+    const pending = w.pending ? `, ${w.pending} pending` : '';
+    const worst = w.held ? `, longest hold ${w.maxHeldMs} ms` : '';
+    return `${w.held} held, ${w.lost} lost in ${w.pairs} timed browser pairs (${w.ms} ms)${worst}${gaps}${pending}`;
+  }
+  // Historical records have a duration histogram but no ordered pair samples.
+  const m = ep.metrics || ep;
+  if (!ep.stood?.by || !ep.stood.ms || !(ep.stood.hz > 0) || m.by !== 'shown') return '';
+  return `browser timing, ${ep.stood.hz} steps/s, 0/1/2/3/4+ steps: ${ep.stood.by.join('/')}, ${m.lostPictures ?? '?'} pictures lost in ${m.skipRuns ?? '?'} runs`;
+}
+
 export function formatEpisodeMarkdown(ep) {
+  const timing = presentationSummary(ep);
+  const samples = ep.stood?.presentation?.samples || [];
   const iso = new Date(ep.ts).toISOString();
   const startIso = ep.episodeStartTs ? new Date(ep.episodeStartTs).toISOString() : '';
   const load = ep.diagnostics?.loadContext || ep.loadContext;
@@ -756,6 +776,8 @@ export function formatEpisodeMarkdown(ep) {
     `- **Handover:** usual ${ep.handoverUsualMs} ms, max **${ep.handoverMaxMs} ms**`,
     `- **Frame Work:** usual ${ep.frameWorkUsualMs} ms, max **${ep.frameWorkMaxMs} ms**`,
     `- **Frame Intervals:** p50=${ep.intervalP50Ms} ms, p95=${ep.intervalP95Ms} ms, p99=${ep.intervalP99Ms} ms, worst=**${ep.intervalWorstMs} ms**`,
+    ...(timing ? [`- **Presentation** · ${timing}`] : []),
+    ...(samples.length ? [`- **First ${samples.length} changes** · time from start, elapsed / due · ${samples.map(s => `+${s.tRelMs} ms ${s.kind} ${s.dtMs}/${s.dueMs} ms`).join(' · ')}`] : []),
     `- **Android Shown Latency:** usual ${ep.shownLatencyMs} ms, max late **${ep.maxShownLateMs} ms**`,
     `- **Causes:** ${Object.keys(ep.causes || {}).length ? Object.entries(ep.causes).map(([k, v]) => `\`${k}\`: ${v}`).join(', ') : 'none'}`,
     ...(() => {

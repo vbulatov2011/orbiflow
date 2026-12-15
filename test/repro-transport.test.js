@@ -18,6 +18,68 @@ const replay = (episode, options = {}) => {
   }).run(episode, { mount: false, settleAfterMs: 0, ...options });
 };
 
+// Fullscreen is absent from the address. Cover a recording begun inside
+// it, both transition directions, and incomplete or blocked controls.
+test('fullscreen exit preserves the touch layout and observes the rest of Play', async () => {
+  let now = 0, full = false;
+  const changes = [], presses = [];
+  const runner = createReproRunner({
+    now: () => now, requestAnimationFrame: cb => cb(now += 16),
+    setTimeout: (cb, ms) => { now += ms; cb(); },
+    isFull: () => full,
+    setFull(on, opts) { changes.push([now, on, opts.screen]); full = on; },
+    getPatternEl: () => ({ dispatchEvent(e) {
+      if (e.type === 'pointerdown') presses.push([now, e.pointerType, full]);
+    } }),
+    getView: () => ({ playing: true }),
+    setPlay: () => assert.fail('Play is already running from the address'),
+    getFidelity: () => ({ pops: now >= 3500 ? 1 : 0 }),
+  });
+  const result = await runner.run({ durationMs: 3832, playing: true, mode: 'pattern',
+    startUrlHash: 'k=442&print=scrolls&rate=16&dir=270&play=1', trace: [
+      { op: 'drag', t: 227, dt: 77, ptr: 'touch' },
+      { op: 'drag', t: 983, dt: 31, ptr: 'touch' },
+      { op: 'fullscreen', t: 1116, dt: 0, to: 'off' },
+    ] }, { mount: false, settleAfterMs: 0 });
+  assert.equal(result.status, 'done');
+  assert.equal(result.parity, 'partial');
+  assert.match(result.partialReason, /native viewport unverified/);
+  assert.deepEqual(result.executedActions, ['drag', 'drag', 'fullscreen']);
+  const t = result.timeline.originMs;
+  assert.deepEqual(presses, [[t + 227, 'touch', true], [t + 983, 'touch', true]]);
+  assert.deepEqual(changes, [[0, true, false], [t + 1116, false, false]]);
+  assert.equal(result.replayedDurationMs, 3832);
+  assert.equal(result.replay.visual.pops, 1);
+});
+
+test('fullscreen controls respect native sessions, unavailable layouts and partial recordings', async () => {
+  const edge = (to, t = 0) => ({ op: 'fullscreen', to, t, dt: 0 });
+  let now = 0, full = false;
+  const states = [];
+  const run = (trace, extra = {}, data = {}) => createReproRunner({
+    now: () => now, requestAnimationFrame: cb => cb(now += 16),
+    setTimeout: (cb, ms) => { now += ms; cb(); },
+    isFull: () => full, setFull(on, { screen }) { states.push([on, screen]); full = on; },
+    ...extra,
+  }).run({ ...ep, trace, ...data }, { mount: false, settleAfterMs: 0, maxDurationMs: 90 });
+  const capped = await run([edge('on', 10), edge('off', 50)]);
+  assert.equal(capped.parity, 'partial');
+  assert.match(capped.partialReason, /native viewport unverified.*capped/);
+  assert.deepEqual(states, [[true, false], [false, false]]);
+  states.length = 0;
+  const trimmed = await run([edge('off')], {}, { diagnostics: { transportTrim: trim } });
+  assert.match(trimmed.partialReason, /recording trimmed/);
+  assert.deepEqual(states, [], 'missing trace steps preclude inferring the starting layout');
+  assert.equal((await run([edge('unknown')])).status, 'unsupported');
+  assert.equal((await run([edge('on')], { setFull() {} })).status, 'unsupported');
+  assert.equal((await replay({ ...ep, trace: [edge('off')] })).status, 'unsupported');
+  full = true;
+  for (const key of ['fullscreenElement', 'webkitFullscreenElement']) {
+    assert.equal((await run([edge('off')], { document: { [key]: {} } })).status, 'unsupported');
+  }
+  assert.deepEqual(states, []);
+});
+
 test('replay restores the pane, drawing and guest states without rewinding an open guest', async () => {
   let now = 0, tab = 'pattern', drawing = 'figure', decomposing = false;
   const guest = () => {

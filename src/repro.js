@@ -21,7 +21,7 @@ const menuButton = op => MENU_BUTTONS.get(op);
 export const SUPPORTED_REPRO_OPS = Object.freeze([
   ...SURFACE_CONTROLS,
   ...VIEW_ENTRY,
-  'cut-select', 'cut',
+  'cut-select', 'cut', 'fullscreen',
   'drag', 'paint', 'surface-drag', 'surface-turn', 'wheel', 'zoom', 'zoom-pinch', 'slide', 'play', ...MENU_BUTTONS.keys(), 'idle', 'rest', 'ambient',
 ]);
 
@@ -738,6 +738,14 @@ export function createReproRunner(deps = {}) {
     };
   }
 
+  // Replay the page's layout only. Never ask for native fullscreen or
+  // leave a browser session the user already owns (even on an off step).
+  function applyFullscreen(on) {
+    if (!deps.isFull || !deps.setFull || doc?.fullscreenElement || doc?.webkitFullscreenElement) return false;
+    if (deps.isFull() !== on) deps.setFull(on, { screen: false });
+    return deps.isFull() === on;
+  }
+
   function replayMenu(op, to) {
     const target = menuButton(op);
     const button = doc?.getElementById?.(target);
@@ -893,7 +901,7 @@ export function createReproRunner(deps = {}) {
       ? { ok: true, target, partialReason: 'restored final Cut highlight, selection taps unavailable' } : unsupported;
   }
 
-  async function executeTrace(ep, opts = {}) {
+  async function executeTrace(ep, opts = {}, fullscreenReady = true) {
     // A contact spanning reports has no matching down/up pair here. Retain
     // the other steps' indexes and timing, even when observations overlap.
     let incompletePointer = false;
@@ -1019,6 +1027,10 @@ export function createReproRunner(deps = {}) {
           if (stepRes.partialReason) { partial = true; partialReason ||= stepRes.partialReason; }
         } else if (SURFACE_CONTROLS.has(op)) {
           stepRes = replaySurfaceControl(step);
+        } else if (op === 'fullscreen') {
+          stepRes = fullscreenReady && ['on', 'off'].includes(step.to) && applyFullscreen(step.to === 'on')
+            ? { ok: true, target: 'page' }
+            : { unsupported: true, target: 'page', reason: 'unavailable:fullscreen' };
         } else if (menuButton(op)) {
           stepRes = replayMenu(op, step.to);
         } else if (edge) {
@@ -1097,6 +1109,10 @@ export function createReproRunner(deps = {}) {
       if (aborted && recordedDurationMs !== null && totalElapsedMs < recordedDurationMs) {
         partial = true;
         partialReason = partialReason || `aborted at ${totalElapsedMs} ms (recorded ${recordedDurationMs} ms)`;
+      }
+      if (executedActions.includes('fullscreen')) {
+        partial = true;
+        partialReason = ['app fullscreen layout only, native viewport unverified', partialReason].filter(Boolean).join(', ');
       }
       if (incompletePointer) {
         partial = true;
@@ -1255,11 +1271,18 @@ export function createReproRunner(deps = {}) {
         pauseSkipLogIfUnforced(parseReproParams(deps.search !== undefined ? deps.search : (loc?.search || ''), deps.hash !== undefined ? deps.hash : (loc?.hash || '')));
       }
       status = 'running'; updateBar();
+      // The address omits fullscreen. setFull logs only actual changes,
+      // so a first exit means earlier gestures used the enlarged layout.
+      // Set it before the warm-up frames. Never rewind an ongoing Play.
+      const firstFull = Array.isArray(ep.trace) && ep.trace.find(s => s?.op === 'fullscreen');
+      const trim = ep.diagnostics?.transportTrim ?? ep.transportTrim;
+      const fullscreenReady = !firstFull || !['on', 'off'].includes(firstFull.to) || trim?.traceDropped > 0 ||
+        applyFullscreen(firstFull.to === 'off');
       deps.resetMetrics?.();
       const baseline = deps.getFidelity?.();
       await nextRaf(); await nextRaf();
       panMeter = deps.beginPanReplay?.();
-      const traceOutcome = await executeTrace(ep, opts);
+      const traceOutcome = await executeTrace(ep, opts, fullscreenReady);
       const visual = visualReadings(deps.getFidelity?.(), baseline);
       if (!aborted && traceOutcome.unsupportedOps.length === 0) {
         await sleep(Number.isFinite(opts.settleAfterMs) ? opts.settleAfterMs : 600);

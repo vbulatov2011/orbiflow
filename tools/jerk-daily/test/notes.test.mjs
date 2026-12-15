@@ -384,6 +384,8 @@ test('classify: a request for a test names faults as what to look for, so it is 
 test('classify: meterMissedClaim when his words say the meter missed what he saw', () => {
   for (const s of [
     'I can see it skip, yet the counter has not registered a single one',
+    'The wheel jumps and the meter missed it',
+    'I see stutters and telemetry misses them',
     'the pops are not being registered',
     "it's not reflected in the telemetry",
     'the ghosting is not detected',
@@ -400,6 +402,8 @@ test('classify: meterMissedClaim when his words say the meter missed what he saw
     'the skips are registered correctly',
     'the button is not registering my taps', // nothing the meter shows
     'it stutters when I scroll',
+    'the meter did not miss it',
+    'I missed the counter when I looked at the time',
   ]) assert.equal(classify(s).meterMissedClaim, false, s);
   assert.deepEqual(classify('the pops are not being registered').symptoms, ['pops', 'missed-by-meter']);
   assert.ok(classify('every flick stutters as it slows, and half the time the stutters are not detected').symptoms.includes('meter-missed-some'));

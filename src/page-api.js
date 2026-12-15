@@ -371,6 +371,7 @@ export function installPageApi(deps) {
     },
     setDecompose: (on) => setDecompose(on),
     setMain: (tab) => setMain(tab),
+    isFull, setFull,
     getMainTab,
     isShown2, isShown3: deps.isShown3,
     surfaceViews: deps.surfaceViews,

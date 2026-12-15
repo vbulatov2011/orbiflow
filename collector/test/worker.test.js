@@ -4247,6 +4247,45 @@ test('Shared additive schema: paid-plan /api/usage, nullable GPU timerSupported,
   assert.match(expMd, /^# Orbiflow Telemetry Perf Brief/);
 });
 
+test('Pixel presentation evidence retains each half skip, bounded times and coverage on every read', async () => {
+  const now = 1797268500000;
+  const { worker, env } = makeTestEnv(now);
+  const base = {
+    host: 'github-pages', app: 'orbiflow', buildId: 'bbb1111', sig: '442', kind: 'E', print: 'scrolls', chart: 'plane',
+    deviceId: 'dev_play', deviceName: 'Pixel 10 Pro XL', frames: 224, fps: 59.7, hz: 60, by: 'shown',
+    primaryAction: 'play', actions: ['play'], skips: 0, skipRuns: 1, lostPictures: 0.5,
+  };
+  const samples = Array.from({ length: 14 }, (_, i) => ({ tRelMs: 50 + i * 250, kind: 'held', dtMs: 25, dueMs: 16.67 }));
+  const presentation = { pairs: 218, ms: 3632, held: 14, lost: 1, gaps: 1, missing: 2, pending: 3, maxHeldMs: 25, samples };
+  const grid = { hz: 120, by: [3, 10, 198, 11, 1], ms: 3692 };
+  const ing = await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes: [
+    { ...base, ts: now - 4000, skips: 8, lostPictures: 7.5, skipRuns: 11, stood: grid },
+    { ...base, ts: now - 3000, skips: 8, stood: { ...grid, presentation } },
+    { ...base, ts: now - 2000, stood: { ...grid, presentation: { ...presentation, held: 1, lost: 0,
+      samples: [null, { kind: 'no' }, { ...samples[0], extra: 'omit' }, samples[1]] } } },
+    { ...base, ts: now - 1000, fpsMotion: null, stood: { hz: 120, by: [0, 0, 0, 0, 0], ms: 0,
+      presentation: { pairs: 0, held: 10, lost: 10, missing: 3, gaps: 1, samples } } },
+  ] }) });
+  assert.equal(ing.status, 200);
+  const { ids } = await ing.json();
+  const read = async url => (await callApi(worker, env, url)).json();
+  const compact = (await read('/api/episodes?compact=1')).episodes;
+  const expected = { ...presentation, samples: samples.slice(0, 12) };
+  assert.deepEqual((await read('/api/episodes/' + ids[1])).stood.presentation, expected);
+  assert.deepEqual(compact.find(e => e.id === ids[1]).stood.presentation, expected);
+  assert.deepEqual(compact.find(e => e.id === ids[2]).stood.presentation.samples, [samples[0]]);
+  const empty = compact.find(e => e.id === ids[3]);
+  assert.equal(empty.fpsMotion, undefined);
+  assert.deepEqual([empty.stood.presentation.held, empty.stood.presentation.lost], [0, 0]);
+  assert.deepEqual((await read('/api/episodes?onlyIssues=1')).episodes.map(e => e.id), [ids[2], ids[1], ids[0]]);
+  const brief = await read('/agent.json?app=orbiflow');
+  assert.deepEqual(brief.recentSlowEpisodes.map(e => e.id), [ids[2]]);
+  const md = async id => (await callApi(worker, env, '/api/episodes/' + id + '?format=md')).text();
+  assert.match(await md(ids[0]), /3\/10\/198\/11\/1, 7.5 pictures lost in 11 runs/);
+  assert.match(await md(ids[1]), /\+2800 ms held 25\/16.67 ms/);
+  assert.match(await (await callApi(worker, env, '/agent.md?app=orbiflow')).text(), /1 held, 0 lost in 218 timed browser pairs/);
+});
+
 test('Zero-skip slowness triggers each independently match onlyIssues, recentSlowEpisodes, and SQL/JS summary parity', async () => {
   const now = 1797268500000;
   const { worker, env, sqlite } = makeTestEnv(now);
@@ -4263,6 +4302,8 @@ test('Zero-skip slowness triggers each independently match onlyIssues, recentSlo
     ['onsetSkips>0', { diagnostics: { onsetSkips: 1 } }],
     ['gpuQueueMsMax>=30', { diagnostics: { gpuMetrics: { timerSupported: false, gpuMsP50: null, gpuMsP95: null, gpuMsMax: null, gpuQueueMsMax: 30 } } }],
     ['slowFrames>=15', { slowFrames: 15 }],
+    ['held even if no new skip', { stood: { by: [0, 0, 119, 1, 0], ms: 2000, hz: 120, presentation: { pairs: 120, held: 1, ms: 2000 } } }],
+    ['shown together', { stood: { by: [1, 0, 119, 0, 0], ms: 1983, hz: 120, presentation: { pairs: 120, lost: 1, ms: 1983 } } }],
   ];
   const episodes = [
     ...cases.map(([, patch], i) => ({ ...base, ts: now - (cases.length + 2 - i) * 1000, sig: `case_${i}`, ...patch })),

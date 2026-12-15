@@ -1252,10 +1252,67 @@
       color: var(--muted);
     }
 
-    #inspector-load, #inspector-pan {
+    #inspector-load, #inspector-pan, #inspector-cadence {
       font-size: 12px;
       overflow-wrap: anywhere;
     }
+    .cadence-key {
+      font-size: 11px;
+      color: var(--ink-2);
+      margin-top: 4px;
+    }
+    .cadence-axis {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px;
+      color: var(--ink-2);
+    }
+    .cadence-track {
+      position: relative;
+      background: var(--bg-elev) linear-gradient(90deg, var(--border-strong) 1px, transparent 1px) left / var(--tick) 100%;
+      border-block: 1px solid var(--border);
+      margin: 4px 3px;
+      height: 30px;
+    }
+    .cadence-track > i {
+      position: absolute;
+      transform: translateX(-50%);
+      width: 3px;
+      height: 55%;
+      top: 5%;
+      background: var(--warn);
+    }
+    .cadence-track > i.lost {
+      height: 7px;
+      width: 7px;
+      border-radius: 50%;
+      top: auto;
+      bottom: 5%;
+      background: var(--info);
+    }
+    .cadence-key .cadence-track { height: 17px; }
+    .cadence-key .cadence-track > i.lost { height: 5px; width: 5px; }
+    #inspector-cadence summary { cursor: pointer; color: var(--ink-2); padding-block: 4px; }
+    .cadence-bins {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      align-items: end;
+      text-align: center;
+      gap: 4px;
+      color: var(--ink-2);
+      font-variant-numeric: tabular-nums;
+      font-size: 11px;
+    }
+    .cadence-bins b { display: block; color: var(--ink); font-size: 13px; }
+    .cadence-bins i {
+      display: block;
+      margin-block: 3px;
+      background: var(--accent);
+      border-radius: 3px 3px 0 0;
+      border-bottom: 1px solid var(--border-strong);
+    }
+    .cadence-bins .long i { background: var(--warn); }
     #inspector-load .m-v, #inspector-pan .m-v { font-size: 13px; }
     .repro-cta-row {
       display: flex;
@@ -3197,6 +3254,97 @@
       </section>`;
     }
 
+    // The timing grid can have two steps per picture even when the browser
+    // clock says 60 Hz. Its bins cannot reconstruct when a hitch occurred.
+    function cadenceOf(ep) {
+      const grid = ep.stood || ep.diagnostics?.stood;
+      if (!grid) return null;
+      const count = n => Number.isSafeInteger(n) && n >= 0;
+      const bins = Number.isFinite(grid.hz) && grid.hz > 0 && Array.isArray(grid.by)
+        && grid.by.length === 5 && grid.by.every(count) && grid.by.some(Boolean) ? grid.by : null;
+      const p = grid.presentation;
+      const timing = p && [p.pairs, p.held, p.lost, p.gaps, p.missing].every(count)
+        && p.held + p.lost <= p.pairs && Number.isFinite(p.ms) && p.ms >= 0 ? p : null;
+      if (!bins && !timing) return null;
+      const times = Array.isArray(timing?.samples) ? timing.samples.slice(0, Math.min(12, p.held + p.lost))
+        .filter(s => ['held', 'lost'].includes(s?.kind) && Number.isFinite(s.tRelMs) && s.tRelMs >= 0
+          && Number.isFinite(s.dtMs) && s.dtMs >= 0 && Number.isFinite(s.dueMs) && s.dueMs > 0) : [];
+      return { grid, bins, timing, times };
+    }
+
+    // Position marks against the full episode, not the shorter sum of
+    // observed intervals. Gaps have no known individual timestamps.
+    function cadenceTrack(times, duration) {
+      if (!times.length || !Number.isFinite(duration) || duration <= 0 || times.some(s => s.tRelMs > duration)) return '';
+      const tick = 1000 * Math.ceil(duration / 12000);
+      const marks = times.map(s =>
+        `<i class="${s.kind}" style="left:${100 * s.tRelMs / duration}%" title="+${s.tRelMs} ms · ${s.kind === 'held' ? 'held' : 'co-presented'} · ${s.dtMs} ms"></i>`);
+      return `<div aria-hidden="true" class="cadence-track" style="--tick:${100 * tick / duration}%">${marks.join('')}</div>`;
+    }
+
+    function cadenceKey(ep) {
+      const c = cadenceOf(ep);
+      if (!c) return '';
+      const { timing: p, bins, grid, times } = c;
+      if (p?.pairs || p?.gaps || p?.pending) {
+        const caption = p.pairs ? `${fmtNum(p.held)} held · ${fmtNum(p.lost)} lost` : p.gaps ? 'Timing gaps only' : 'Timings pending';
+        const track = cadenceTrack(times, ep.durationMs);
+        const total = p.held + p.lost;
+        return `<div class="cadence-key" title="Browser timing · ${fmtNum(p.pairs)} adjacent pairs · ${fmtNum(p.missing)} missing reports · ${fmtNum(p.pending)} pending">${caption}${track}${track && times.length < total ? `First ${times.length} of ${fmtNum(total)}` : ''}</div>`;
+      }
+      if (!bins) return '';
+      const label = bins[3] + bins[4];
+      if (!label) return '';
+      return `<div class="cadence-key" title="Timing grid · three or more steps per picture. Event spacing unknown.">${fmtNum(label)} at ≈${+(3000 / grid.hz).toFixed(1)} ms+</div>`;
+    }
+
+    function renderCadence(ep) {
+      const c = cadenceOf(ep);
+      if (!c) return '';
+      const { timing: p, bins, grid, times } = c;
+      const parts = [];
+      if (p?.pairs) {
+        const longest = p.held && Number.isFinite(p.maxHeldMs) && p.maxHeldMs > 0 ? ` · longest hold ${p.maxHeldMs} ms` : '';
+        parts.push(`<div><strong>Browser presentation</strong> · ${fmtNum(p.pairs)} adjacent pairs · ${(p.ms / 1000).toFixed(2)} s measured${longest}</div>
+          <div><strong class="sev-warn">▏</strong> ${fmtNum(p.held)} held past due &nbsp; <span style="color:var(--info)">●</span> ${fmtNum(p.lost)} lost (presented together)</div>`);
+      } else if (p) {
+        parts.push('<div>No adjacent browser timings.</div>');
+      }
+      if (p?.gaps || p?.missing) {
+        parts.push(`<div>Excluded ${fmtNum(p.gaps)} timing gap${p.gaps === 1 ? '' : 's'} · ${fmtNum(p.missing)} missing reports.</div>`);
+      }
+      if (p?.pending > 0) parts.push(`<div>${fmtNum(p.pending)} report${p.pending === 1 ? '' : 's'} still pending at capture.</div>`);
+      if (p && p.held + p.lost) {
+        const total = p.held + p.lost;
+        const track = cadenceTrack(times, ep.durationMs);
+        const caption = times.length < total ? `First ${times.length} of ${fmtNum(total)} events` : `${times.length} timed event${times.length === 1 ? '' : 's'}`;
+        parts.push(times.length ? `<div>
+          ${track ? `${track}<div class="cadence-axis"><span>0 s</span><span>${Math.ceil(ep.durationMs / 12000)} s grid</span><span>${(ep.durationMs / 1000).toFixed(2)} s</span></div>` : ''}
+          <details><summary>${caption} · elapsed / due</summary>
+            ${times.map(s => `<div class="cadence-axis mono"><span>+${s.tRelMs} ms · ${s.kind === 'held' ? 'held' : 'lost'}</span><span>${s.dtMs} / ${s.dueMs} ms</span></div>`).join('')}
+          </details></div>` : '<div>No individual event times retained.</div>');
+      }
+      if (bins) {
+        const max = Math.max(...bins);
+        const duration = Number.isFinite(grid.ms) && grid.ms > 0 ? ` over ${(grid.ms / 1000).toFixed(2)} s` : '';
+        const bars = bins.map((n, i) => {
+          const label = `${+(1000 * i / grid.hz).toFixed(1)}${i === 4 ? '+' : ''} ms`;
+          const height = n ? Math.max(3, Math.round(34 * n / max)) : 0;
+          return `<div class="${i >= 3 && grid.hz === 120 && ep.drawHz === 60 ? 'long' : ''}"><b>${fmtNum(n)}</b><i style="height:${height}px"></i>${label}</div>`;
+        });
+        parts.push(`<div><strong>Estimated picture durations</strong> · ${fmtNum(bins.reduce((a, b) => a + b, 0))} pictures${duration}</div>
+          <div class="cadence-bins">${bars.join('')}</div>
+          <div>Rounded to a ${grid.hz} Hz timing grid.${!p ? ' Event spacing is unknown.' : ''}</div>`);
+      }
+      const counts = [`${fmtNum(ep.skips)} skips`];
+      if (Number.isFinite(ep.lostPictures)) counts.push(`${fmtNum(ep.lostPictures)} picture periods lost`);
+      if (Number.isFinite(ep.skipRuns)) counts.push(`${fmtNum(ep.skipRuns)} late runs`);
+      return `<section id="inspector-cadence" class="drawer-section">
+        <h4>Frame timing</h4>${parts.join('')}
+        <div>${counts.join(' · ')}.${counts.length > 1 ? ' These measures overlap.' : ''}</div>
+      </section>`;
+    }
+
     function signedPanValue(x) {
       return Number.isFinite(x) ? (x > 0 ? '+' : '') + x : '?';
     }
@@ -3319,7 +3467,7 @@
             </td>
             <td style="max-width:160px;">${esc(actions)}</td>
             <td class="num">${fmtNum(ep.frames)}</td>
-            <td class="num"><span class="badge ${badgeClass(sev)}">${skips === 0 ? '0 skips' : fmtNum(skips)}</span></td>
+            <td class="num"><span class="badge ${badgeClass(sev)}">${skips === 0 ? '0 skips' : fmtNum(skips)}</span>${cadenceKey(ep)}</td>
             <td class="num">
               ${pops > 0 ? `<span class="badge badge-pop">${fmtNum(pops)}</span>` : '<span style="color:var(--muted);">0</span>'}
               ${maxPop > 0 ? `<div class="mono" style="font-size:11px; color:var(--muted);">${maxPop.toFixed(2)}</div>` : ''}
@@ -4273,6 +4421,7 @@
         </div>
 
         ${compact ? `<div class="sev-warn">Full trace unavailable. Showing the episode summary.</div>${popBadges(ep.popCauses)}` : ''}
+        ${renderCadence(ep)}
         ${renderLoad(ep)}
         ${renderPan(ep)}
         <div id="inspector-voice-context" class="drawer-section">

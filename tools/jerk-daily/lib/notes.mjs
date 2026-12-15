@@ -501,6 +501,8 @@ function missedAt(t) {
   if (count && /\b(?:jump(?:s|ing)?|jerk(?:s|ing)?|disappear(?:s|ing)?|flicker(?:s|ing)?|stutter(?:s|ing)?)\b/i.test(t)) at.push(count.index);
   const m = MISSED.exec(t);
   if (m) at.push(m.index);
+  const direct = /\b(?:the |my )?(?:meter|telemetry|counter|detectors?|instruments?) (?:missed|misses|is missing) (?:it|that|those|them|these|the (?:jerks?|skips?|pops?|stutters?))\b/i.exec(t);
+  if (direct) at.push(direct.index);
   const ms = METER_SUBJECT_MISSED.exec(t);
   if (ms) at.push(ms.index);
   const sentences = [...t.matchAll(/[^.!?]+(?:[.!?]+|$)/g)];
@@ -2100,6 +2102,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...(problem ? { episodeId: best.id, evidenceEpisodes: [...new Set([...evidence, ...Object.values(readings).flat()].map(e => e.id))], browser: engine || null } : {}),
       ...(problem && best.inferred === true ? { inferred: true } : {}),
       ...(problem && best.loadContext ? { loadContext: best.loadContext } : {}),
+      ...(problem && best.presentation ? { presentation: best.presentation } : {}),
       caught: verdict.caught, why: best.inferred ? `Mac inferred from the active Safari session and his words. ${verdict.why}` : verdict.why,
       ...(verdict.afterReach ? { afterReach: true } : {}), ...flags,
     }));

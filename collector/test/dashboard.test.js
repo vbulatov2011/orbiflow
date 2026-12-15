@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { checkDetectorFilters } from './dashboard-detectors.js';
+import { checkCadence } from './dashboard-cadence.js';
 import { interactionFromEpisodes } from '../src/interaction.js';
 import { pick } from '../../tools/lib/devices.mjs';
 import assert from 'node:assert/strict';
@@ -1175,6 +1176,14 @@ async function run() {
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await checkCadence({ page, phone, laptop, screenshotDir: SCREENSHOT_DIR });
+    assert.deepEqual(consoleErrors, []);
+    assert.deepEqual(pageErrors, []);
+    if (process.argv.includes('--cadence')) {
+      console.log(`PASS: frame timing on ${phone.id} and ${laptop.id}. Screenshots in ${SCREENSHOT_DIR}`);
+      return;
+    }
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
 
     // 1. Verify KPIs, Cloudflare quota strip, Operations Log default view, IP/Location column, and Device dropdown

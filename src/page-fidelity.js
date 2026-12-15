@@ -982,6 +982,7 @@ export function createPageFidelity(deps) {
       app, defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT, search, hash,
       getSync: () => syncStats(), getSyncCursor: () => syncMon.cursor(),
       getSyncWindowMax: (since, opts) => syncMon.windowMax(since, opts),
+      getPresentation: syncMon.getPresentation, resetPresentation: syncMon.resetPresentation,
       getLatency: () => latencyMeter.stats(),
       getEpisodeLatency: (opts) => latencyMeter.episodeStats(opts),
       getPerfStages: () => perf.summary(180).stages,

@@ -412,6 +412,37 @@ function sanitizeSkipEvents(raw) {
   return out;
 }
 
+// Presentation counts are adjacent browser observations. A delayed pair may
+// fill the other half of a skip and still belongs in this timeline.
+function sanitizePresentation(p) {
+  if (!isPlainObject(p)) return null;
+  const pairs = clampInt(p.pairs, 0, 10000000);
+  const held = clampInt(p.held, 0, pairs);
+  const lost = clampInt(p.lost, 0, pairs - held);
+  const missing = clampInt(p.missing, 0, 10000000);
+  const gaps = clampInt(p.gaps, 0, missing);
+  const pending = clampInt(p.pending, 0, 10000000);
+  if (!pairs && !gaps && !pending) return null;
+  const samples = [];
+  let nHeld = 0, nLost = 0;
+  for (const s of Array.isArray(p.samples) ? p.samples.slice(0, 12) : []) {
+    if (!isPlainObject(s)) continue;
+    const tRelMs = clampInt(s.tRelMs, 0, 86400000, -1);
+    const dtMs = round2(clampNum(s.dtMs, 0, 1000, -1));
+    const dueMs = round2(clampNum(s.dueMs, 0, 1000));
+    if (tRelMs < 0 || dtMs < 0 || !dueMs) continue;
+    if (s.kind === 'held' && dtMs > dueMs && nHeld < held) nHeld++;
+    else if (s.kind === 'lost' && dtMs <= 1 && nLost < lost) nLost++;
+    else continue;
+    samples.push({ tRelMs, kind: s.kind, dtMs, dueMs });
+  }
+  return {
+    pairs, ms: pairs ? round2(clampNum(p.ms, 0, 86400000)) : 0,
+    held, lost, gaps, missing, pending,
+    maxHeldMs: held ? round2(clampNum(p.maxHeldMs, 0, 1000)) : 0, samples,
+  };
+}
+
 /**
  * What an episode's count of skips rests on, and what its build says of the tree it was made from (Orbiflow's builds
  * from Sat 12 Dec 2026 on: src/skip-log-format.js, formatSkipAccount, and tools/build.mjs). `skipRule` 2: a skip is one
@@ -429,12 +460,14 @@ function sanitizeSkipAccount(raw, diagRaw = {}) {
     out.skipRule = clampInt(srcVal('skipRule'), 1, 99, 2);
     out.skipRuns = clampInt(srcVal('skipRuns'), 0, 1000000, 0);
     out.lostPictures = round2(clampNum(srcVal('lostPictures'), 0, 1000000, 0));
-    out.fpsMotion = round1(clampNum(srcVal('fpsMotion'), 0, 1000, 0));
     out.stood = {
       hz: clampInt(rawStood.hz, 0, 1000, 0),
       by: Array.from({ length: 5 }, (_, i) => clampInt(rawStood.by[i], 0, 100000000, 0)),
       ms: clampInt(rawStood.ms, 0, 86400000, 0),
     };
+    if (out.stood.ms && isFinNum(srcVal('fpsMotion'))) out.fpsMotion = round1(clampNum(srcVal('fpsMotion'), 0, 1000));
+    const presentation = sanitizePresentation(rawStood.presentation);
+    if (presentation) out.stood.presentation = presentation;
   } else {
     if (isFinNum(srcVal('skipRuns'))) out.skipRuns = clampInt(srcVal('skipRuns'), 0, 1000000, 0);
     if (isFinNum(srcVal('lostPictures'))) out.lostPictures = round2(clampNum(srcVal('lostPictures'), 0, 1000000, 0));

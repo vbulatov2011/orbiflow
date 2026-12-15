@@ -46,7 +46,8 @@
 // a third and three quarters it is listed apart and not held against the count.
 //
 // Exit code 0: every late picture in Android's record was counted and no skip stands without one.
-// An event in a gap in the record is unverified and fails the comparison too.
+// An event in a gap in the record is unverified and fails the comparison too. Missing browser
+// times between measured frames make the comparison incomplete, without inventing skips.
 import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -208,7 +209,7 @@ const PRE_PAGE_ERROR_HOOK = `(() => {
 
 // what runs in the page beside it: the mark's frames and skips gathered once a second (the mark keeps the last 512
 // frames and 24 skips), the frame clock itself, a frame held up on purpose now and then, and where a finger landed
-const inPage = (stall, faces = false) => `(() => {
+export const inPage = (stall, faces = false) => `(() => {
   const S = window.__syncTool = { frames: new Map(), events: new Map(), late: new Map(), top: -1, from: -1, on: true, clock: [], held: [], touches: [], hz: [], faces: [] };
   // (the count starts here: the frames drawn before this are not looked at)
   S.start = () => {
@@ -216,12 +217,42 @@ const inPage = (stall, faces = false) => `(() => {
     window.orbiflow.sync.reset(); window.orbiflow.latency.reset();
     if (window.orbiflow.fidelity && typeof window.orbiflow.fidelity.reset === 'function') window.orbiflow.fidelity.reset();
     if (window.orbiflow.skipLog && typeof window.orbiflow.skipLog.flush === 'function') { try { window.orbiflow.skipLog.flush('manual'); } catch {} }
+    S.oldReports = new Set(window.orbiflow.skipLog?.list?.() || []);
     const f = window.orbiflow.sync.frames(); S.from = S.top = f.length ? f[f.length - 1][0] : -1;
+    S.before = new Map();
     S.frames.clear(); S.events.clear(); S.late.clear(); S.clock.length = 0; S.held.length = 0; S.touches.length = 0; S.hz.length = 0; S.faces.length = 0;
   };
   S.start();
+  // An automatic seal during a trial leaves only the tail for manual flush.
+  // list() returns the same sealed objects. Keep timing fields only, and
+  // exclude saved entries, warm-up and reports from an earlier S.start().
+  S.timing = last => {
+    const reports = new Set(window.orbiflow.skipLog?.list?.() || []);
+    if (last) reports.add(last);
+    const result = { windows: 0, pairs: 0, ms: 0, held: 0, lost: 0, gaps: 0, missing: 0,
+      pending: 0, maxHeldMs: 0, samples: [] };
+    let start;
+    for (const ep of reports) {
+      const p = ep?.stood?.presentation;
+      if (!p || S.oldReports.has(ep)) continue;
+      if (start === undefined) start = ep.episodeStartTs;
+      result.windows++;
+      for (const k of ['pairs', 'ms', 'held', 'lost', 'gaps', 'missing', 'pending']) result[k] += p[k] || 0;
+      result.maxHeldMs = Math.max(result.maxHeldMs, p.maxHeldMs || 0);
+      for (const sample of p.samples || []) {
+        if (result.samples.length >= 12) break;
+        result.samples.push({ ...sample, tRelMs: sample.tRelMs + (ep.episodeStartTs - start) });
+      }
+    }
+    return result.windows ? result : undefined;
+  };
   S.pull = () => {
-    for (const r of window.orbiflow.sync.frames(Math.max(S.from, S.top - 80))) { S.frames.set(r[0], r); if (r[0] > S.top) S.top = r[0]; }
+    // With Play already on, a mark drawn before reset can arrive afterwards.
+    // Keep that mark and its neighbours for those events only.
+    for (const r of window.orbiflow.sync.frames(Math.max(S.from - 33, S.top - 80))) {
+      (r[0] <= S.from ? S.before : S.frames).set(r[0], r);
+      if (r[0] > S.top) S.top = r[0];
+    }
     const g = window.orbiflow.sync.get();
     for (const e of g.events) S.events.set(e.at, e);
     if (g.pageLate) for (const e of g.pageLate.events) S.late.set(e.at, e);
@@ -429,9 +460,10 @@ async function runOneScenario({ scenarioId, scWhat, scHash, scOutDir, baseUrl, m
       const gpuQueueMsMax = (ep && ep.gpuMetrics && Number.isFinite(ep.gpuMetrics.gpuQueueMsMax))
         ? +Number(ep.gpuMetrics.gpuQueueMsMax).toFixed(2)
         : (discGm && Number.isFinite(discGm.gpuQueueMsMax) ? +Number(discGm.gpuQueueMsMax).toFixed(2) : null);
-      return { frames: [...S.frames.values()], events: [...S.events.values()], late: [...S.late.values()], clock: S.clock, held: S.held, touches: S.touches, hz: S.hz, faces: S.faces,
+      return { frames: [...S.frames.values()], before: [...S.before.values()], events: [...S.events.values()], late: [...S.late.values()], clock: S.clock, held: S.held, touches: S.touches, hz: S.hz, faces: S.faces,
         sync: { face: g.mark.face, skips: g.skips, frames: g.frames, by: g.by, byShown: g.byShown, hz: g.displayHz, every: g.every, inTimeSkips: g.inTimeSkips, pageLate: g.pageLate ? g.pageLate.frames : null, title: b.title },
         telemetry: {
+          presentation: S.timing(ep),
           dyeRes: (fid && fid.dyeRes) || (fl && fl.dyeRes) || (ep && ep.dyeRes) || 0,
           ppt,
           worstPpt,
@@ -596,42 +628,79 @@ async function main() {
 export function compare({ got, dumps, nav }) {
   let period = 1000 / 60;
   const rows = new Map();
-  for (const d of dumps) {
+  // SurfaceFlinger repeats a moving window. The header describes the panel
+  // at the poll, so a later refresh change cannot re-time old presents.
+  for (const [poll, d] of dumps.entries()) {
     const lines = d.split('\n').filter((l) => l.trim());
     if (!lines.length) continue;
-    if (/^\d+$/.test(lines[0].trim())) period = Number(lines[0]) / 1e6;
-    for (const l of lines.slice(1)) { const q = l.trim().split(/\s+/); if (q.length === 3 && q[0] !== '0' && q[1].length < 19 && q[1] !== '0') rows.set(q[0], Number(q[1]) / 1e6 - nav); }
+    if (/^\d+$/.test(lines[0].trim()) && Number(lines[0]) > 0) period = Number(lines[0]) / 1e6;
+    for (const l of lines.slice(1)) {
+      const q = l.trim().split(/\s+/);
+      if (q.length !== 3 || q[0] === '0' || q[1].length >= 19 || !(Number(q[1]) > 0)) continue;
+      const old = rows.get(q[0]);
+      if (old) old.last = poll;
+      else rows.set(q[0], { t: Number(q[1]) / 1e6 - nav, period, first: poll, last: poll });
+    }
   }
-  const pres = [...rows.values()].sort((a, b) => a - b);
+  const pres = [...rows.values()].sort((a, b) => a.t - b.t);
   const presentOf = (P) => {                         // (the present the browser's time P belongs to: at most 4.5 ms before it)
     let lo = 0, hi = pres.length - 1, k = -1;
-    while (lo <= hi) { const mid = (lo + hi) >> 1; if (pres[mid] <= P + 0.5) { k = mid; lo = mid + 1; } else hi = mid - 1; }
-    return k >= 0 && P - pres[k] <= 4.5 ? k : -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (pres[mid].t <= P + 0.5) { k = mid; lo = mid + 1; } else hi = mid - 1; }
+    return k >= 0 && P - pres[k].t <= 4.5 ? k : -1;
   };
   const frames = got.frames.slice().sort((a, b) => a[0] - b[0]);
+  const first = frames[0]?.[0] ?? Infinity;
+  const before = (got.before || []).filter(r => r[0] < first).sort((a, b) => a[0] - b[0]);
   const late = [], lost = [], partial = [], early = [];
-  let compared = 0, timed = 0, unmatched = 0, prev = null, acc = 0, broke = true, pos = 0;
+  const priorEvidence = [], gaps = [], transitions = [];
+  let compared = 0, timed = 0, unmatched = 0, prev = null, acc = 0, pos = 0;
   // A held picture is reported on the later frame, a lost one on the earlier.
   // A pair needs both endpoints, even at a gap inside a long otherwise good run.
   const toFrame = new Set(), fromFrame = new Set();
-  for (const [s, , due, P] of frames) {
-    if (!(due > 0)) { prev = null; acc = 0; broke = true; pos = 0; } else { acc += due; pos++; }
+  for (const [s, , due, P] of before.concat(frames)) {
+    if (!(due > 0)) { prev = null; acc = 0; pos = 0; } else { acc += due; pos++; }
     if (!(P > 0)) continue;
-    timed++;
     const k = presentOf(P);
-    if (k < 0) { unmatched++; prev = null; acc = 0; continue; }
-    if (prev && due > 0 && !broke) {
-      compared++;
+    if (s >= first) { timed++; if (k < 0) unmatched++; }
+    if (prev && s > prev.s + 1) {
+      // Summing the dues across an absent mark used to erase the entire
+      // hold. Distinguish an intervening buffer from two adjacent presents
+      // in the same dump. Neither identifies which page picture was shown.
+      if (s > first) {
+        const from = pres[prev.k], to = pres[k];
+        const gap = { first: Math.max(first, prev.s + 1), last: s - 1, evidence: 'unknown' };
+        if (from && to && to.t >= from.t) {
+          gap.stood = to.t - from.t; gap.due = acc;
+          if (k === prev.k) gap.evidence = 'same-present';
+          else if (k > prev.k + 1 && pres[k - 1].t > from.t) gap.evidence = 'intervening';
+          else if (from.last >= to.first) gap.evidence = 'no-update';
+        }
+        gaps.push(gap);
+      }
+    } else if (prev && prev.k >= 0 && k >= 0) {
+      const a = pres[prev.k], b = pres[k], stood = b.t - a.t, over = stood - acc;
+      const row = { frame: s, stood, due: acc, over, at: b.t };
+      // Where the two observed refresh rates give different verdicts the
+      // switch cannot be dated exactly. Neither assume a miss nor pass it.
+      const slower = Math.max(a.period, b.period), faster = Math.min(a.period, b.period);
+      if (over > 0.75 * faster && over <= 0.75 * slower) {
+        if (s >= first) transitions.push(row);
+        prev = { s, k }; acc = 0;
+        continue;
+      }
       toFrame.add(s);
       fromFrame.add(prev.s);
-      const stood = pres[k] - pres[prev.k], over = stood - acc;
-      const row = { frame: s, stood, due: acc, over, at: pres[k] };
-      if (pos <= 3) { if (k === prev.k || over > 0.75 * period) early.push(row); }      // (the mark does not judge the first three frames of a stretch)
-      else if (k === prev.k) lost.push({ ...row, frame: prev.s });
-      else if (over > 0.75 * period) late.push(row);
-      else if (over > 0.3 * period) partial.push(row);
+      if (s < first || (k === prev.k && prev.s < first)) {
+        if (k === prev.k || over > 0.3 * slower) priorEvidence.push(k === prev.k ? prev.s : s);
+      } else {
+        compared++;
+        if (pos <= 3) { if (k === prev.k || over > 0.75 * slower) early.push(row); }
+        else if (k === prev.k) lost.push({ ...row, frame: prev.s });
+        else if (over > 0.75 * slower) late.push(row);
+        else if (over > 0.3 * slower) partial.push(row);
+      }
     }
-    prev = { s, k }; acc = 0; broke = false;
+    prev = { s, k }; acc = 0;
   }
   const events = got.events.slice().sort((a, b) => a.at - b.at);
   const kind = (e, k) => e.kinds.includes(k) || e.kinds.includes('shown-' + k);
@@ -643,13 +712,22 @@ export function compare({ got, dumps, nav }) {
     }
     return false;
   };
-  const near = (e, f) => f >= e.first - 1 && f <= e.last + 1;
+  const near = (e, f) => e.last >= first && f >= e.first - 1 && f <= e.last + 1;
   const bad = late.concat(lost);
-  const counted = bad.filter((b) => events.some((e) => near(e, b.frame)));
+  const counted = bad.filter((b) => events.some((e) => covered(e) && near(e, b.frame)));
   const evidence = bad.concat(partial, early);
-  const backed = events.filter((e) => covered(e) && evidence.some((b) => near(e, b.frame)));
-  const cadence = {};
-  for (let i = 1; i < got.clock.length; i++) { const k = Math.round((got.clock[i] - got.clock[i - 1]) / period); cadence[k] = (cadence[k] || 0) + 1; }
+  const beforeReset = events.filter(e => covered(e) && priorEvidence.some(f => f >= e.first && f <= e.last));
+  const backed = events.filter(e => beforeReset.includes(e) || (covered(e) && evidence.some(b => near(e, b.frame))));
+  const cadence = {}, cadenceByHz = {};
+  let p = 0;
+  for (let i = 1; i < got.clock.length; i++) {
+    while (p + 1 < pres.length && pres[p + 1].t <= got.clock[i]) p++;
+    const beat = pres[p]?.period || period;
+    const k = Math.round((got.clock[i] - got.clock[i - 1]) / beat);
+    cadence[k] = (cadence[k] || 0) + 1;
+    const counts = cadenceByHz[Math.round(1000 / beat)] ??= {};
+    counts[k] = (counts[k] || 0) + 1;
+  }
   // The Hertz in the line beside the frame clock itself. This tool's own loop is called in every frame the browser
   // gives, so the usual interval of its times over the half second before a look IS the clock's beat then. The line
   // shows the fastest beat the clock kept in its last sixty calls of the page (a second at 60 Hz): so a look agrees
@@ -712,10 +790,15 @@ export function compare({ got, dumps, nav }) {
   const loggedSkips = sum(events), skips = got.sync.skips ?? loggedSkips;
   const shownHeld = sum(events.filter((e) => kind(e, 'held')));
   const shownLost = sum(events.filter((e) => kind(e, 'lost')));
+  const untimed = frames.length - timed;
+  const incomplete = gaps.length > 0 || transitions.length > 0 || untimed > 0.2 * frames.length ||
+    unmatched > 0.2 * timed || unverified.length > 0 || loggedSkips !== skips;
   return {
-    ok: compared > 30 && unmatched <= 0.2 * timed && missed.length === 0 && bare.length === 0 && loggedSkips === skips,
+    ok: compared > 30 && !incomplete && missed.length === 0 && bare.length === 0,
     seconds: secs, period, panelHz: 1000 / period, face: got.sync.face, by: got.sync.by, sync: got.sync, meter: got.meter, view: got.view, scroll: got.scroll, touches: got.touches,
-    frames: frames.length, timed, compared, unmatched, cadence, hertz,
+    frames: frames.length, timed, compared, unmatched, cadence, hertz, cadenceByHz,
+    incomplete, untimed, gapCount: gaps.length, gaps: gaps.slice(0, 12),
+    uncertainChanges: transitions.length, beforeResetEvents: beforeReset.length,
     late: late.length, lost: lost.length, counted: counted.length, partial: partial.length, early: early.length,
     skips, loggedSkips, shownHeld, shownLost, backed: sum(backed), pageLateFrames: got.sync.pageLate, heldRows,
     skipEvents: events.length, backedEvents: backed.length, unverifiedEvents: unverified.length,
@@ -743,12 +826,14 @@ function report(r) {
     if (r.errorCount > 0) console.error(`FAIL [zero-error-gate]: ${r.errorCount} JS/WebGL error(s) detected`);
     return;
   }
-  const ms = (x) => `${(x * r.period).toFixed(1)} ms`;
-  console.log(`${r.device}; panel ${r.panelHz.toFixed(0)} Hz`);
+  console.log(`${r.device}; last panel reading ${r.panelHz.toFixed(0)} Hz`);
   console.log(`${r.what}${stall ? `, a frame held up every ${stall.split(':')[0]} ms for ${stall.split(':')[1]} ms` : ''}, ${r.seconds.toFixed(1)} s: the mark says "${r.face}" (counted by ${r.by === 'shown' ? 'the browser\'s times for the pictures' : r.by === 'handover' ? 'the page\'s own handovers: the browser gave no times' : 'the frame clock alone'})`);
   console.log(`  the meter on the phone: at ${r.meter[0]}, ${r.meter[1]} (${r.meter[2]} x ${r.meter[3]}) of a ${r.view[0]} x ${r.view[1]} screen${r.scroll ? `, the page scrolled ${r.scroll} px` : ''}`);
   if (r.touches.length) console.log(`  the finger came down on: ${[...new Set(r.touches.map((t) => t[2]))].join(', ')} (first at ${r.touches[0][0]}, ${r.touches[0][1]})`);
-  console.log(`  the frame clock came ${Object.entries(r.cadence).sort((a, b) => a[0] - b[0]).map(([k, n]) => `${n} times after ${ms(Number(k))}`).join(', ')}`);
+  for (const [hz, bins] of Object.entries(r.cadenceByHz)) {
+    const intervals = Object.entries(bins).map(([k, n]) => `${n} times after ${(1000 * k / hz).toFixed(1)} ms`);
+    console.log(`  with the panel at ${hz} Hz the frame clock came ${intervals.join(', ')}`);
+  }
   if (r.hertz && r.hertz.line.length) {
     const said = (list) => list.map(([at, v]) => `${v} Hz from ${at.toFixed(1)} s`).join(', ');
     console.log(`  the Hertz in the line: ${said(r.hertz.line)}`);
@@ -759,6 +844,14 @@ function report(r) {
     if (r.hertz.fast.length) console.log(`  the page drew more than 75 frames a second in ${r.hertz.fast.length} quarter second${r.hertz.fast.length === 1 ? '' : 's'}: ${r.hertz.fast.slice(0, 8).map(([at, v]) => `${v} a second at ${at.toFixed(2)} s`).join(', ')}${r.hertz.fast.length > 8 ? ', …' : ''}`);
   }
   console.log(`  frames of the page: ${r.frames}; with a time from the browser: ${r.timed}; found in Android's record and compared: ${r.compared}${r.unmatched ? `; not found there: ${r.unmatched}` : ''}`);
+  if (r.presentation) {
+    const p = r.presentation;
+    console.log(`  across ${p.windows} reports, telemetry measured ${p.pairs} pairs, ${p.held} held and ${p.lost} lost, with ${p.gaps} gaps and ${p.pending} pending frames at sealing`);
+  }
+  if (r.beforeResetEvents) console.log(`  ${r.beforeResetEvents} late reports verified with frames captured before reset`);
+  if (r.untimed) console.log(`  ${r.untimed} frames had no browser time, with ${r.gapCount} gaps between timed frames`);
+  for (const g of r.gaps) console.log(`  UNVERIFIED frames ${g.first}–${g.last} (${g.evidence})`);
+  if (r.uncertainChanges) console.log(`  ${r.uncertainChanges} intervals straddled a refresh change with an uncertain verdict`);
   console.log(`  pictures Android presented late: ${r.late}, never alone on the screen: ${r.lost}; of these at a counted skip: ${r.counted} of ${r.late + r.lost}`);
   console.log(`  The page counted ${r.skips} skips. Android recorded a late or lost picture near ${r.backedEvents} of ${r.skipEvents} events (${r.backed} of the page's skips).${Object.keys(r.skipKinds).length ? `  (${Object.entries(r.skipKinds).map(([k, n]) => `${k} ${n}`).join(', ')})` : ''}`);
   if (r.loggedSkips !== r.skips) console.log(`  The captured events account for ${r.loggedSkips} skips. The page reported ${r.skips}.`);
@@ -771,7 +864,7 @@ function report(r) {
   if (hk.length) { console.log('  Induced holds (ms, attempts, nearby Android delays, nearby page events)'); for (const k of hk) console.log(`    ${String(k).padStart(4)} ms: ${r.heldRows[k].n}  ${r.heldRows[k].late}  ${r.heldRows[k].counted}`); }
   for (const m of r.missed) console.log(`  NOT COUNTED: frame ${m.frame} stood ${m.stood.toFixed(1)} ms where ${m.due.toFixed(1)} was due`);
   for (const e of r.bare) {
-    const status = e.unverified ? 'UNVERIFIED (missing Android timing)' : 'COUNTED, NO LATE PICTURE';
+    const status = e.unverified ? 'UNVERIFIED (incomplete timing)' : 'COUNTED, NO LATE PICTURE';
     console.log(`  ${status} for frames ${e.first}-${e.last} ${e.kinds.join('+')} (${e.cause})`);
   }
   for (const l of r.lastSkips) console.log(`  a skip: ${l}`);
@@ -779,7 +872,7 @@ function report(r) {
   if (r.ok) console.log('  agrees with Android\'s record');
   else if (r.errorCount > 0) console.log('  FAIL: JS/WebGL errors detected');
   else if (r.compared <= 30) console.log('  too few frames to compare');
-  else if (r.unverifiedEvents || r.unmatched > 0.2 * r.timed || r.loggedSkips !== r.skips) console.log('  FAIL — timing record incomplete');
+  else if (r.incomplete) console.log('  FAIL — timing record incomplete');
   else console.log('  DOES NOT AGREE with Android\'s record');
 }
 

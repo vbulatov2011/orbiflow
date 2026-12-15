@@ -449,11 +449,13 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     OR COALESCE(CAST(json_extract(dj, '$[6]') AS REAL), 0) >= 250
     OR COALESCE(CAST(json_extract(dj, '$[7]') AS INTEGER), 0) > 0
     OR COALESCE(CAST(json_extract(dj, '$[8]') AS INTEGER), 0) > 0
+    OR COALESCE(CAST(json_extract(dj, '$[9]') AS INTEGER), 0) > 0
+    OR COALESCE(CAST(json_extract(dj, '$[10]') AS INTEGER), 0) > 0
     OR COALESCE(CAST(json_extract(dj, '$[4].gpuQueueMsMax') AS REAL), 0) >= 30
   )`;
   const packSampleWithSlowSql = `MAX(printf('%014.2f' || char(31) || '%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s' || char(31) || '%s', base_score + CASE WHEN ${djIsSlow} THEN 250.0 ELSE 0.0 END, 9999999999999999 - ts, 9999999999 - id, id, host, app, start_url_hash))`;
 
-  // Single-pass GROUP BY over episodes: parse diagnostics_json at most once per row into a compact 5-element JSONB array
+  // Single-pass GROUP BY over episodes: parse diagnostics_json at most once per row into a compact JSONB array
   // so SQLite avoids re-parsing ~10 MB of diagnostics_json dozens of times per row in the outer aggregates.
   const rollupSql = `
     WITH base AS MATERIALIZED (
@@ -523,7 +525,9 @@ export async function querySummaryFromDb(db, filters, options = {}) {
             '$.min1sFps',
             '$.maxStallMs',
             '$.webkitBegunLate',
-            '$.onsetSkips'
+            '$.onsetSkips',
+            '$.stood.presentation.held',
+            '$.stood.presentation.lost'
           )
         END AS dj,
         e.causes_json,

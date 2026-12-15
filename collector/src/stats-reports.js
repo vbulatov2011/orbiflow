@@ -16,7 +16,7 @@ import {
   buildReproUrls,
   isDeltaBlankEpisode,
   detectorTag, observationDetails,
-  isSlowOrStalledEpisode,
+  isSlowOrStalledEpisode, presentationSummary,
   resolveEpisodeMetricVersion,
   rowToEpisode,
 } from './stats-episodes.js';
@@ -1944,7 +1944,8 @@ export function buildAgentMarkdown(report) {
         cpuPressureCode(ep.diagnostics?.loadContext) === 2 ? 'high CPU pressure' : '',
       ].filter(Boolean);
       const qMs = Number(ep.gpuMetrics?.gpuQueueMsMax || 0);
-      lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — **${m.skips} skips**/${m.frames}f, fps=${m.fps}/${m.drawHz ?? 60}@${m.hz}Hz (d${m.pacerDiv ?? 1}), maxDelay=${m.maxDelayMs}ms${qMs > 0 ? `, q=${qMs}ms` : ''}${uiFlags.length ? ` [${uiFlags.join(',')}]` : ''}${stages ? ` [${stages}]` : ''} → \`${ep.repro.cli}\``);
+      const timing = presentationSummary(ep);
+      lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — **${m.skips} skips**/${m.frames}f, fps=${m.fps}/${m.drawHz ?? 60}@${m.hz}Hz (d${m.pacerDiv ?? 1}), maxDelay=${m.maxDelayMs}ms${timing ? `, ${timing}` : ''}${qMs > 0 ? `, q=${qMs}ms` : ''}${uiFlags.length ? ` [${uiFlags.join(',')}]` : ''}${stages ? ` [${stages}]` : ''} → \`${ep.repro.cli}\``);
     }
   }
 
@@ -1961,6 +1962,7 @@ export function buildAgentMarkdown(report) {
         m.onsetSkips > 0 ? `onsetSkips=${m.onsetSkips}` : '',
         m.webkitBegunLate > 0 ? `webkitLate=${m.webkitBegunLate}` : '',
         qMs >= 30 ? `q=${qMs}ms` : '',
+        presentationSummary(ep),
         m.slowFrames >= 15 ? `slowFrames=${m.slowFrames}` : '',
       ].filter(Boolean);
       lines.push(`- **#${ep.id}** (${ep.tsIso}): \`${ep.view.sig}\` · ${ep.view.print} · ${ep.view.chart} · ${ep.device.label} — 0 skips/${m.frames}f, fps=${m.fps}/${m.drawHz ?? 60}@${m.hz}Hz (d${m.pacerDiv ?? 1})${flags.length ? `, ${flags.join(', ')}` : ''} → \`${ep.repro.cli}\``);

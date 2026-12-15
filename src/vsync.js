@@ -7,6 +7,7 @@
 // are still what the governor lowers the level of detail by (governor.js), so nothing is drawn otherwise than before.
 
 import { createSkipAccount, wholeRate } from './skip-account.js';
+import { createPresentationWindow } from './presentation-window.js';
 import { begunLate, createRhythm } from './rhythm.js';
 import { RESCUE_INPUT_TYPES } from './ahead.js';
 
@@ -110,6 +111,7 @@ export function classifySyncCause(e) {
 /** Monitor frames drawn on rAF: handover lateness, presentation timing, clock beat, screen helper, GPU overruns. */
 export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false, absSlowShare = 0, maxClockHz, targetHz: targetHz0 = 0, slowScreens = defaultSlowScreens(), onColdStartHitch = null, onFreezeStall = null, onShownGap = null, isFrameClockActive = null, late } = {}) {
   const tRaf = new Float64Array(ring), tPres = new Float64Array(ring), work = new Float64Array(ring), beat = new Float64Array(ring), due = new Float64Array(ring);
+  const presentation = createPresentationWindow({ tRaf, tPres, due, breakMs: BREAK_MS });
   const handMs = new Float32Array(ring).fill(-1);
   const linked = new Uint8Array(ring), judged = new Uint8Array(ring), heavy = new Uint8Array(ring), pos = new Uint8Array(ring);
   const onsetSeen = new Uint8Array(ring), begunLateSeen = new Uint8Array(ring);
@@ -541,7 +543,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     }
     let shownGap = false;
     if (a < b - 3) {
-      // Four or more linked frames went without an Element Timing report: scan farther back in the same streak
+      // Three or more linked frames went without an Element Timing report: scan farther back in the same streak
       // so Pixel/Android Chrome cannot silently drop multi-frame freezes or Element Timing stalls.
       shownGap = true;
       for (; a >= b - SHOWN_GAP_SCAN && has(a) && !(tPres[a % ring] > 0); a--) {
@@ -551,7 +553,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       if (!has(a) || !(tPres[a % ring] > 0)) {
         if (pos[ib] > GRACE_FRAMES) {
           if (typeof onShownGap === 'function') {
-            try { onShownGap({ at: tRaf[ib], frame: b, missedFrames: Math.max(4, b - a), dP: null, over: null }); } catch { /* ignore */ }
+            try { onShownGap({ at: tRaf[ib], frame: b, missedFrames: b - a - 1, dP: null, over: null }); } catch { /* ignore */ }
           }
           if (trust) bookWaiting(a + 1, b - 1);
         }
@@ -564,7 +566,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     shown++;
     const dP = tPres[ib] - tPres[a % ring], over = dP - want;
     if (shownGap && pos[ib] > GRACE_FRAMES && typeof onShownGap === 'function') {
-      try { onShownGap({ at: tRaf[ib], frame: b, missedFrames: Math.max(4, b - a - 1), dP, over }); } catch { /* ignore */ }
+      try { onShownGap({ at: tRaf[ib], frame: b, missedFrames: b - a - 1, dP, over }); } catch { /* ignore */ }
     }
     if (pos[ib] <= GRACE_FRAMES) {
       if (dP <= BREAK_MS) {
@@ -615,6 +617,8 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     const i = serial % ring;
     pos[i] = follows ? Math.min(255, before + 1) : 0;
     if (!follows) streakFrom = serial;
+    const eligible = trust && !unasked && pos[i] > GRACE_FRAMES && serial - stretchFrom > GRACE_FRAMES;
+    presentation.draw(serial, eligible, floorMs > 0 && dt < 0.75 * floorMs);
     tRaf[i] = t; tPres[i] = 0; work[i] = 0; beat[i] = T; linked[i] = follows ? 1 : 0; judged[i] = 0; heavy[i] = 0; handMs[i] = -1;
     onsetSeen[i] = 0; begunLateSeen[i] = 0;
     due[i] = follows ? still + Math.max(floorMs, Math.min(d * T, t - seen)) : 0;
@@ -812,6 +816,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   function presented(s, t) {
     if (!has(s) || !(t > 0)) return false;
     recordPresCoarseSample(t);
+    presentation.presented(s, SHOWN_LATE_MS + coarsePresMs);
     const i = s % ring, was = acc.places();
     tPres[i] = t;
     if (s > lastShown) lastShown = s;
@@ -1085,6 +1090,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
 
   function reset() {
     generation += 1; eventSeq = 0; lostRefreshes = 0;
+    presentation.reset(serial);
     n = 0; shown = 0; runs = 0; slow = 0; clockSkips = 0; lastSlowAt = -Infinity; worstWork = 0;
     onsetSkips = 0; onsetWorstMs = 0; webkitBegunLate = 0; freezeStalls = 0; freezeMaxMs = 0;
     events = []; beside = []; besideN = 0; slowFrames = []; notes.clear(); heavy.fill(0);
@@ -1304,6 +1310,8 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     frame, idle, clock, clockHz: () => tickHz, drawHz, drawSerial, cursor, lastEvent, rest, presented, handed, away,
     noteGpuOverrun, noteGpuQueue, noteDragFrame, screen, ended, reset, setTrust, setTargetHz, trace, windowMax,
     stats, runStats, fpsLine, skips: acc.skips, lostAt: () => lostAt, frames: () => n, generation: () => generation,
+    getPresentation: (startMs = 0) => presentation.read(serial, startMs),
+    resetPresentation: () => presentation.reset(serial),
   };
 }
 

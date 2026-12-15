@@ -4,6 +4,7 @@
 // stripe on one side; colour never says anything alone (each verdict is also a word or a number, and each mark also
 // has a shape).
 import { episodeLoad, loadBreakdown, deviceLoadDetails } from './load-context.mjs';
+import { timingEvidence } from './presentation.mjs';
 import { panSummary } from './pan-drift.mjs';
 import { homedir } from 'node:os';
 import { addDays, pacific, TITLE } from './day.mjs';
@@ -366,6 +367,10 @@ function slownessFact(d) {
   const s = d?.slowness;
   if (!s || typeof s !== 'object' || d.source !== 'live') return null;
   const parts = [];
+  if (s.presentation?.pairs && (s.presentation.held || s.presentation.lost)) {
+    const t = s.presentation;
+    parts.push(`${fmtInt(t.held)} held, ${fmtInt(t.lost)} lost in ${fmtInt(t.pairs)} browser pairs`);
+  }
   if (Number.isFinite(s.slowFramesPer1k) && s.slowFramesPer1k > 0) parts.push(`${fmtRate(s.slowFramesPer1k)} slow/1k`);
   if ((s.zeroSkipSlowEpisodes ?? 0) > 0) parts.push(`${fmtInt(s.zeroSkipSlowEpisodes)} zero-skip slow ${s.zeroSkipSlowEpisodes === 1 ? 'ep' : 'eps'}`);
   if (Number.isFinite(s.min1sFps) && s.min1sFps > 0 && s.min1sFps < 50) parts.push(`min ${fmtRate(s.min1sFps)} fps`);
@@ -506,6 +511,7 @@ function noteItem(n, summary, config) {
     n.build ? `build ${n.build}${lw ? `, ${lw}${lag.stale === true ? ' (stale)' : ''}` : ''}` : 'build unknown',
     n.episodes?.length ? plural(n.episodes.length, 'episode') : null,
     n.loadContext && episodeLoad(n.loadContext),
+    timingEvidence(n.presentation),
   ].filter(Boolean);
   const meter = isDetectorNote(n) ? `<span class="chip">${icon('gray', 14)}you said the meter missed it</span>` : '';
   // its entry in the page's REQUESTS.md (orbiflow's AGENTS.md: every note of his is recorded there), when it was read

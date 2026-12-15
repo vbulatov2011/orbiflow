@@ -101,6 +101,10 @@ disk, not from the worker, whose daily read budget other sessions share.
 - `slim(raw, config) -> SlimEpisode` and `deviceKey(raw, config) -> 'm5'|'mini'|'ipad'|'pixel10'|'pixel9'|'other'`
   (first device in `config.devices` whose `match.dev` regex matches the label and, if `match.vpAny` is set, one of the
   viewport's two numbers is in the list).
+  - When available, `presentation` keeps measured pair counts, held and lost pairs, gaps, missing and pending
+    timestamps, and up to 12 event offsets in milliseconds. Older records with the 120-step timing grid and a
+    60 fps target can give five rounded duration bins instead. These have no event order. `lostPics` may be
+    fractional. No hold is added to skip totals. A timed hold or loss can flag a zero-skip episode.
 - `viewKey(ep) -> string`: `"<sig> · <print> · <chart>"`, missing parts left out (`"23∞ · chain · disc"`).
 - `annotateAttended(slimEpisodes, config) -> the same array`, with `ep.attended` and `ep.hand` set.
   - Attended means a hand action in the episode, or in an episode of the same page session that ended less than 60
