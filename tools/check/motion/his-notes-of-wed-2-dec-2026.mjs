@@ -32,7 +32,12 @@ section('his notes of Wed 2 Dec 2026', async () => {
   const gesture = (events) => J.evaluate(async (events) => {
     const c = document.getElementById('c3');
     let stopped = true;
-    for (const [type, scale, rotation] of events) { const e = new Event(type, { bubbles: true, cancelable: true }); e.scale = scale; e.rotation = rotation; c.dispatchEvent(e); if (!e.defaultPrevented) stopped = false; if (type === 'gesturechange') await new Promise((f) => requestAnimationFrame(f)); }
+    for (let i = 0; i < events.length; i++) {
+      const [type, scale, rotation] = events[i];
+      // Rest briefly before final gestureend so this exact-placement check measures under-hand turn/zoom without Safari release inertia (n-1214-141808).
+      if (i === events.length - 1 && type === 'gestureend') await new Promise((f) => setTimeout(f, 120));
+      const e = new Event(type, { bubbles: true, cancelable: true }); e.scale = scale; e.rotation = rotation; c.dispatchEvent(e); if (!e.defaultPrevented) stopped = false; if (type === 'gesturechange') await new Promise((f) => requestAnimationFrame(f));
+    }
     return stopped;
   }, events);
   const DEG = Math.PI / 180;

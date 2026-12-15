@@ -186,7 +186,12 @@ section('his notes of Fri 4 Dec 2026: hands', async () => {
     const trackpad = (pg, mid, events) => pg.evaluate(async ([x, y, events]) => {
       const el = document.elementFromPoint(x, y), fr = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
       let taken = 0;
-      for (const [type, rotation, scale] of events) { const ev = new Event(type, { bubbles: true, cancelable: true }); Object.assign(ev, { rotation, scale, clientX: x, clientY: y }); el.dispatchEvent(ev); if (ev.defaultPrevented) taken++; await fr(); }
+      for (let i = 0; i < events.length; i++) {
+        const [type, rotation, scale] = events[i];
+        // Rest briefly before final gestureend so this exact-placement check tests under-hand placement without Safari release inertia (n-1214-141808).
+        if (i === events.length - 1 && type === 'gestureend') await new Promise((res) => setTimeout(res, 120));
+        const ev = new Event(type, { bubbles: true, cancelable: true }); Object.assign(ev, { rotation, scale, clientX: x, clientY: y }); el.dispatchEvent(ev); if (ev.defaultPrevented) taken++; await fr();
+      }
       return { taken, of: events.length };
     }, [mid[0], mid[1], events]);
     const twist30 = [['gesturestart', 0, 1], ...Array.from({ length: 10 }, (_, i) => ['gesturechange', -3 * (i + 1), 1 + 0.02 * (i + 1)]), ['gestureend', -30, 1.2]];

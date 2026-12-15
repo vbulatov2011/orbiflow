@@ -237,5 +237,7 @@ export const FILES = [
   'scrolls/his-notes-on-clocks-shutter-black-x-pops-and-uhp-play.mjs',
   'ui/dark.mjs',
   'meters/fidelity-tracking-zoom-sharpness-bloom-and-peirce.mjs',
+  'motion/safari-trackpad-two-finger-inertia-matches-ipad.mjs',
+  'motion/play-keeps-a-trackpad-swipes-direction.mjs',
 ];
 for (const f of FILES) await import(new URL(f, import.meta.url).href);

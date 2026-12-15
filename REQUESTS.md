@@ -14103,3 +14103,114 @@ The collector and the page's own counters were untouched. No lab approval change
 - **11** — Verified in headless Chromium at `ipad-chrome` size; **not tried** on physical M4 iPad hardware (where GPU 24-tap shutter blur in `chain-gl.js` still needs profiling/follow-up).
 
 **Waiting for his look** on M4 iPad Chrome, [3333 UHP Scrolls Play ×16](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&chart=uhp&print=scrolls&marks=0&v=1_3.1263878672_1.782230099_0.6662809863&rate=16&play=1).
+
+---
+
+## Mon 14 Dec 2026, 14:18, spoken (`n-1214-141808`): Safari's two-finger rotation on the M5 trackpad should match the iPad's, inertia after release included
+
+> "there is no inertia … the two-fingered functionality matches the iPad as close as possible"
+
+**Telemetry**, 14:14 to 14:22:
+
+- Safari 26.6 on M5 MacBook Pro, build `06002d6` (Orbiflow): `∗732` · jets · disc, zoom 0.894; Safari's episodes hold
+  turns and pinches. Nearest episode: `16324` (0 skips, 3 pops in 11 frames). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*732&p=k0-k1-k2&c=&print=jets&tc=g1_c2.1.0_t2.1.0&v=0_2.6357349633_0.0929709595_1.9870271893&z=0.894&eye=-0.394_0.354_1_0.151&paused=1 .
+  Replay: `node tools/repro-episode.mjs 16324`.
+
+**The class.** Safari trackpad two-finger `gesturestart` / `gesturechange` / `gestureend` release across both panes
+(Pattern `src/pattern-gestures.js` and Surface `src/gl3.js`), all Pattern geometries and charts (hyperbolic Disc/Klein/UHP,
+flat Plane/Frieze, spherical Globe, and bare `B` kind), twist alone, pinch alone, simultaneous twist + pinch (including
+overlapping Safari runs across seams), off-center pointer anchoring, rest/deceleration before lift, catch via
+`gesturestart` or `pointerdown`, `pointerleave`/`blur`, and `prefers-reduced-motion: reduce`.
+
+**Built.**
+
+- Shared pure release helper `gestureReleaseVelocity` and virtual half-span `GEST_R = 70` px in `src/release.js`
+  (Principle 2), using `releaseKeep` rest-time and quadratic-slope attenuation per axis so resting or decelerating to a
+  stop launches no drift, `TWIN_MIX = 0.5` minor-axis suppression, `RUN_MIN = 0.08`, `SPIN_MAX = 2π / 500`, and
+  `ZOOM_RUN_MAX = ln(2) / 250` — matching iPad `twinSpin` / `twinZoom`.
+- Pattern (`src/pattern-gestures.js`): tracks cumulative rotation and log-scale trails across `gesturechange` (preserved
+  across Safari overlapping-run seams), remembers the last valid pointer anchor even when `gestureend` reports `(0, 0)`,
+  flushes any pending turn on final `gestureend`, clears the `stepZoom` smoother buffer on zoom handoff to avoid double
+  surge or premature `onPanEnd`, and launches the existing iPad `run.turn` C2 minimum-jerk coast (`RUN_TAU = 500 ms`,
+  `ZOOM_RUN_TAU = 250 ms`). `D.hasHand()` includes active `gest.runs > 0`; `gesturestart` and `pointerdown` catch and
+  stop any active coast immediately; friezes (`lockY`) coast in zoom only; `B` kind, `pointerleave`, `blur`, and
+  `prefers-reduced-motion` launch no coast.
+- Surface (`src/gl3.js`): shares `gestureReleaseVelocity` for Safari trackpad twist (roll about line of sight) and pinch
+  (zoom) release with matching C2 minimum-jerk tail (`RUN_TAU = 500 ms`, `ZOOM_RUN_TAU = 250 ms`), smoother handoff,
+  overlapping seams, rest stop, and `gesturestart` / `pointerdown` catch.
+- Updated the two pre-inertia exact-placement synthetic helpers in `tools/check/motion/hands.mjs` and
+  `tools/check/motion/his-notes-of-wed-2-dec-2026.mjs` to rest 120 ms before final `gestureend` so their under-hand
+  placement assertions keep testing exact under-hand geometry, and added
+  `tools/check/motion/safari-trackpad-two-finger-inertia-matches-ipad.mjs`.
+
+- **0** — Swept both panes (Pattern and Surface), all geometries (`E`, `H`, `S`, `lockY` frieze, `B` kind), Disc/UHP/Plane/Globe, CW/CCW twist, zoom-in/out pinch, simultaneous twist+pinch + overlapping seams, off-center anchors, rest/deceleration, `pointerleave`, and `gesturestart`/`pointerdown` catch.
+- **2** — One hand: Pattern and Surface share `gestureReleaseVelocity` (`src/release.js`) with the same `releaseKeep`, `TWIN_MIX`, caps, and `RUN_TAU`/`ZOOM_RUN_TAU` C2 landing as iPad two-finger touch.
+- **4** — Tested at `laptop` (`1705×1082`, dpr 2) from `tools/lib/devices.mjs` in both headless Chromium and macOS WebKit.
+- **7** — Preserved exact under-hand simultaneous pinch+twist (`hands.mjs`, `his-notes-of-wed-2-dec-2026.mjs`) and iPad two-finger inertia (`Sat 5 Dec 2026, 22:46`, 20/20).
+- **11** — Checked in Node unit tests, headless Chromium ratchet, and real macOS WebKit (`tools/lib/webkit.mjs`).
+
+**Checks.** Isolated tests on `agy/gestures`:
+- Unit: `node --test test/release.test.js test/pattern-gestures.test.js test/play-swipe-meter.test.js test/play-controller.test.js test/play-keep.test.js test/turn.test.js test/wheel-*.test.js` — 176/176 pass; `test/collector-guard.test.js` — 8/8 pass.
+- Browser (Chromium ratchet, `--jobs 2`): `n-1214-141808`, `n-1214-155443`, `Fri 4 Dec 2026: hands`, `his notes of Wed 2 Dec 2026` — 82/82 pass across 4 sections (`valid: true`); `Sat 5 Dec 2026, 22:46` (iPad two-finger touch inertia) — 20/20 pass.
+- macOS WebKit (`tools/lib/webkit.mjs`, `laptop` 1705×1082 dpr 2, Safari 26.6 UA): Pattern `∗732` Jets (`cw: -1.741 rad`, `pinch: 1.641×`, `both: [-1.490 rad, 0.641×]`, `rested: 0`, `caught: [-0.518, -0.518]`) and Surface `∗732` (`twistAfter: 1.707 rad`, `pinchAfter: 1.614×`, `restAfter: 0.0038 rad`) all pass with 0 JS errors.
+- **Not tried:** physical M5 MacBook Pro Safari trackpad hardware and physical M4 iPad; full test suite / `npm run gate` (isolated checks only per swarm rule).
+
+**Waiting for his look** on M5 MacBook Pro Safari: [∗732 Jets (his view)](https://yaroslavvb.github.io/orbiflow/#k=*732&p=k0-k1-k2&c=&print=jets&tc=g1_c2.1.0_t2.1.0&v=0_2.6357349633_0.0929709595_1.9870271893&z=0.894&eye=-0.394_0.354_1_0.151&paused=1) and [∗732 Surface](https://yaroslavvb.github.io/orbiflow/#k=*732&p=k0-k1-k2&c=&print=jets&tc=g1_c2.1.0_t2.1.0&v=0_2.6357349633_0.0929709595_1.9870271893&z=0.894&eye=-0.394_0.354_1_0.151&paused=1&tab=surface).
+
+## Mon 14 Dec 2026, 15:54, spoken (`n-1214-155443`): Under Play, a trackpad swipe's new direction should stay, not turn abruptly half a second later
+
+> "If I use my trackpad to move the direction … it abruptly changes direction"
+
+**Telemetry**, 15:54 to 15:55:
+
+- M5 Max MacBook Pro · Chrome 158, build `e59a3cd` (Orbiflow): `3333` · drops/commas · disc with Play at ×16 (`rate=16`).
+  Episodes `17052`–`17067` (nearest `17056`: 6 skips, 0 pops in 857 frames, ghost 0.377; no `play-dir-flip` logged because
+  the meter only fired on Play restart with no drag). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=drops&marks=0&v=1_2.4030578977_1.4909779401_1.4179155326&rate=16&play=1 .
+  Replay: `node tools/repro-episode.mjs 17056`.
+
+**The class.** Deliberate directional swipes and flings while Play is running, across all charts (hyperbolic Disc and
+Klein at ×1 to ×16, cusped hyperbolic surfaces, UHP staying upright, spherical Globe/Stereo/Projdisc/Lambert/Peirce,
+Euclidean Wallpapers and Friezes) and all directional pointers (trackpad two-finger wheel swipe, touch flick, Apple Pencil
+flick, mouse flick), while preserving Mon 7 Dec 19:46 and Sun 6 Dec 16:01 line-keeping for zooms, tiny pre-pinch slides
+(< 52 px), pure rotations, and held positioning drags.
+
+**Built.**
+
+- **Meter first (Principle 10, commit `bae7807`):** Added read-only `D.swipeInfo()` in `src/pattern-gestures.js` to
+  distinguish deliberate trackpad swipes (`netPx >= 52`, `dirCoh >= 35`, exponential heading decay `120 px`) and flings
+  from zooms, tiny pre-pinch slides, turns, and held drags; extended `src/play-controller.js` (`recordDirFlip` ->
+  `sl.recordEvent('play-dir-flip', ...)` + `deps.onPlayDirFlip`, plus `dirFlips`/`lastDirFlip` in `playSummary()`) to
+  catch post-swipe heading contradictions (> 35°) and unblended hand-resync jumps (> 20°). Verified on the unfixed Play
+  controller that the meter caught `3333` Disc ×16 (`88.1°`), `3333` Disc ×1 (`126.6°`), `3333` Klein ×16 (`48.9°`),
+  `532` Globe (`90.1°`), and `2222` Plane (`90.0°`) with 0 false alarms on Mon 7 Dec gestures (`test/play-swipe-meter.test.js`).
+- **Fix (commit `f25309b`):** In `src/play-controller.js`, live-steered Play smoothly (`STEER_TAU = 65 ms`) into the
+  deliberate swipe/flick heading during motion and coast so Play neither fights the hand nor reverts during wheel drain:
+  - Hyperbolic Disc/Klein: `pickDirectedLine(m, dir)` selects a cusp-safe closed geodesic near ORIGIN (expanding to
+    `widerWeave(3.5)` / `widerWeave(4.5)` when needed, preferring `d <= 0.4`, falling back to the exact geodesic through
+    ORIGIN when no closed line lies within 22°), snapping directly within 6° and bounding `startBlend` duration to travel
+    `<= 0.18` hyp units so high-rate (×16) blends never diverge off-line.
+  - Spherical Globe/Stereo/Projdisc/Lambert: smoothly steers `q.axis` to `[-uy, ux, 0]` (`len = 2π`); Peirce steers `q.t`.
+  - Euclidean Wallpapers: steers `q.t` cleanly and wraps arbitrary-angle long runs by exact primitive lattice vectors from
+    `modelOfEuclid` (`src/euclidean.js`) / `modelOfFlat` (`src/flat.js`); Friezes flip `q.t` to `[±1, 0]` while keeping
+    their exact period.
+  - UHP: stays upright along `uhpAngle` with 0 `play-dir-flip`s.
+- Added browser check section `tools/check/motion/play-keeps-a-trackpad-swipes-direction.mjs`.
+
+- **0** — Swept Disc ×16/×1, Klein ×16, cusped `24i`/`23i`, UHP, Globe/Stereo/Projdisc/Lambert/Peirce, `2222`/`∗632`/`22×` Plane, `∗22∞` Frieze; trackpad wheel, touch, Apple Pencil, and mouse flicks, plus held drags, pinches, 17 px pre-pinch slides, and pure turns.
+- **2** — One directional steering contract (`D.swipeInfo()` + `stepPlay`) across trackpad wheel, touch, pen, and mouse.
+- **4** — Tested at `laptop` (`1705×1082`, dpr 2) and `ipad-safari` (`1376×900`, dpr 2) from `tools/lib/devices.mjs`.
+- **7** — Preserved Mon 7 Dec 19:46 (`a-hand-on-the-picture-does-not-send-a-slide-that-goes-on.mjs`), Sun 6 Dec 16:01, Tue 8 Dec 13:35, and Fri 4 Dec Play checks (54/54 pass, 0 regressions).
+- **10** — Meter landed first (`bae7807`), verified reproducing on unfixed `3333` ×16/×1/Klein/Globe/Plane, and now reports `dirFlips === 0` across every check.
+- **11** — Verified in unit tests, Chromium ratchet, and macOS WebKit.
+
+**Checks.** Isolated tests on `agy/gestures`:
+- Unit: `node --test test/play-swipe-meter.test.js test/play-controller.test.js test/play-keep.test.js test/pattern-gestures.test.js test/skip-log.test.js` — 143/143 pass; `test/collector-guard.test.js` — 8/8 pass.
+- Browser (Chromium ratchet, `--jobs 2`):
+  - Existing Play sections (`Mon 7 Dec 2026, 19:46`, `Sun 6 Dec 2026, 16:01`, `Tue 8 Dec 2026, 13:35`, `Fri 4 Dec 2026: what the page plays`) — 54/54 pass (`valid: true`).
+  - New `n-1214-155443` section (within 4-section run) — 11/11 pass (`3333` Drops ×16 first swipe err `1.2°`, reverse err `1.3°`, maxJump `0.0°`, flips `0`; Klein ×16 `0.7°`; cusped `24i` `2.8°`; Globe/Peirce/Plane/Frieze/UHP/iPad touch/mouse all `0` flips).
+- macOS WebKit (`tools/lib/webkit.mjs`, `laptop` 1705×1082 dpr 2): `3333` Drops ×16 `swipe+90` (`err 1.6°`, `flips 0`) and `reverse180` (`err 1.2°`, `flips 0`), 0 JS errors.
+- **Not tried:** physical M5 Max MacBook trackpad Chrome hardware and physical iPad; full test suite / `npm run gate` (isolated checks only).
+
+**Waiting for his look** on M5 Max MacBook Pro Chrome: [3333 Drops ×16 with Play on (his view)](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=drops&marks=0&v=1_2.4030578977_1.4909779401_1.4179155326&rate=16&play=1).
