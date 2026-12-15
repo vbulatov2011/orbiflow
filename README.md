@@ -36,7 +36,7 @@ orbiflow/
 │   ├── orbiflow-coi-sw.js    # Optional ?coi=1 COOP/COEP service worker for iPadOS CriOS
 │   └── vendor/               # Self-contained vendored math, motion, sym, zipper & folding modules
 ├── tools/                    # Build pipeline, browser checks, perceptual audit, and perf harnesses
-│   ├── build.mjs             # Unified single-file HTML bundler (esbuild, no MathJax)
+│   ├── build.mjs             # The page's bundler (esbuild, no MathJax): one HTML file, its script inline until it is split (AGENTS.md, "Website delivery")
 │   ├── lib/                  # Shared esbuild & Playwright resolvers; devices.mjs, the one table of his screens
 │   ├── check.mjs             # Full headless Chrome end-to-end verification suite
 │   ├── ratchet.mjs           # The same, held: a failure that test/check-baseline.json does not name is refused
@@ -78,7 +78,7 @@ orbiflow/
 # Build canonical docs/{index.html,orbiflow-coi-sw.js}
 npm run build
 
-# Fast incremental single-file build for perf branches (default: /tmp/orbiflow-app.html)
+# Fast incremental build of the page for perf branches (default: /tmp/orbiflow-app.html)
 npm run build:app -- --out /tmp/orbiflow-app.html
 
 # Unit tests (pure Node, no browser needed)

@@ -1,0 +1,69 @@
+{
+  "area": "the cusp's neck: the band where the cusp's grid follows the surface's",
+  "readAt": "1518f47",
+  "decided": "his word of Mon 14 Dec 2026, \"make an intelligent choice\": option (a), cb-1",
+  "ran": "a CPU copy of the bake over the page's lists of surfaces (precoded(), data/supported-surfaces.json, data/famous-orbifolds.json), at the default shapes and over the sliders; reading the code",
+  "notTried": "no browser, no device, no build; nothing changed in src/",
+  "findings": [
+    {
+      "id": "cb-1",
+      "rank": 1,
+      "title": "Bake the coupling tables over the whole band their passes read",
+      "status": "on main, unchanged since the cusp's solver came (animated-groups-fable `6a250d71`, Sat 5 Dec 2026). Decided: option (a) below.",
+      "where": "src/fluid-cusp-gl.js: the bake `CUSP_BAKE_COUPLE_FS` (:108-151) writes `vec4(0)` above y = 1.25 for the velocity's table (:123) and above s = ln y = 0.20 for the ink's (:126); the passes `CUSP_COUPLE_VEL_FS` (:153-169) and `CUSP_COUPLE_DYE_FS` (:171-179) blend toward the surface's grid with w = 1 − smoothstep(lo, hi, ·) up to `CUSP_Y_COUPLE_HI` = 1.75 and `CUSP_S_COUPLE_HI` = 0.56 (:44, :47); `bakeCoupleLuts` (:561-579) bakes the two tables at each domain build.",
+      "evidence": "In y from 1.25 to 1.75 the cusp's velocity is mixed toward zero (the weight is still 0.54 at 1.25), a drain no one designed; in s from 0.20 to 0.56 its ink is mixed, with weight up to 0.44, toward one unrelated texel, the surface's ink at uv (0, 0). The display draws the surface's ink alone up to s = 0.60 and hands over to the cusp's from 0.60 to 0.95 (src/fluid-shaders-display.js:110, :117), so the whole band is on screen from the surface's grid, and the cusp's own advection carries the drained neck up into the handover; zoomed out, the display reads the cusp's ink through its mips, which reach below s = 0.56. In a parcel model of the coupling pass alone, flow entering the neck at 0.5 to 8 units a second stalls before y = 1.75, and ink reaches s = 0.60 holding 57 to 100% of the corner texel's colour. His note of Sat 5 Dec, 17:02, on the cusps of 26∞ in the Jets (*\"a black ball with a green one inside\"*) may be this; that is a likely link, not a proof.",
+      "choice": "",
+      "change": "in `CUSP_BAKE_COUPLE_FS`, declare `uniform float uCoupleHi;` and replace the two cuts at the literals with one at the band's top plus one row: `float t = mix(uRange.x, uRange.y, uv.y); if (t >= uCoupleHi + (uRange.y - uRange.x) / uSize.y) { o = vec4(0.0); return; } float x = uv.x, y = uIsVel != 0 ? t : exp(t);`; the fold, the rotation and the sign after it stay. In `bakeCoupleLuts`, set `uCoupleHi` to `CUSP_Y_COUPLE_HI` for the velocity's bake and to `CUSP_S_COUPLE_HI` for the ink's. Rows below the old cuts come out unchanged; the bake gains 32 of 256 velocity rows and 54 of 1,024 ink rows (16 of 128 and 13 of 256 on a phone). Nothing else changes: the passes, the constants, the display, the box.",
+      "readFirst": "the fluid take-out lane's branch `takeout/fluid-2` (head `fb40eae7`, Mon 14 Dec, not on main when this was written) edits this file and its test: the two constants lose their export (`0f74cc45`), `CUSP_SEEP_DYE_FS` goes (`f09c270f`, so the test's counts become 17 shaders, 38 programs and 16), `blit` becomes `drawFullscreen`, and the test's own WebGL stand-in becomes `test/_gl-mock.js`. Build on what that lane lands, after its owner says so (one owner to a group of files).",
+      "measure": "",
+      "changesPicture": "yes, on all 37 cusped surfaces in the Jets and the Fluid: ink and motion run on up each cusp across the handover, where today the neck thins, takes one tint, or stands still. Up a cusp the cusp may look livelier. Where the surface's grid in the neck is coarse (velocity cells up to 37 times the cusp's on the far corners), the handover may look softer. Under the governor's tier 2 an unzoomed view does not show the cusp's grid at all, and tier 1 runs its coupling half as often, so his look holds tier 0 or the entry records the tier the top line showed.",
+      "lookAt": "on the iPad in Chrome first, then the laptop: [22∗∞ in the half-plane, playing](https://yaroslavvb.github.io/orbiflow/#k=22*i&print=jets&chart=uhp&play=1&tier=0), [∗23∞](https://yaroslavvb.github.io/orbiflow/#k=*23i&print=jets&tier=0), and [26∞, his view of 5 Dec](https://yaroslavvb.github.io/orbiflow/#k=26i&print=jets&tier=0). Look where each cusp's own ink takes over.",
+      "effort": "S for the change, M with its checks. **Files:** src/fluid-cusp-gl.js, test/fluid-cusp-gl.test.js, a check in tools/check/fluid/"
+    },
+    {
+      "id": "cb-2",
+      "rank": 2,
+      "title": "Where no float target can be drawn to, the coupling table is wrong on every row",
+      "status": "on main, older than cb-1 and apart from it.",
+      "where": "src/fluid-gl.js:1018-1022 (the table falls back to RGBA8)",
+      "evidence": "RGBA8 holds no negative value, so the table's signed entries (the mirror's sign, the rotation) are lost on every row, not only in the band. None of his devices takes this path.",
+      "choice": "",
+      "change": "refuse the cusp's grid where the table cannot be stored, as for any target that cannot be drawn to, or store the sign and the rotation in a form RGBA8 holds.",
+      "readFirst": "",
+      "measure": "",
+      "changesPicture": "only where the fallback runs. **Effort:** S. **Files:** src/fluid-gl.js, src/fluid-cusp-gl.js",
+      "lookAt": "",
+      "effort": ""
+    },
+    {
+      "id": "cb-3",
+      "rank": 3,
+      "title": "At short Lengths the cusp's neck leaves the surface's box",
+      "status": "on main, older than cb-1: the display's surface ink in those necks is clamped the same way (src/fluid-shaders-display.js:1049).",
+      "where": "src/fluid-domain.js:716 and :1866-1934 (tightenCuspedCoreBox, `CORE_S_MAX` = 1.25); src/fluid-shaders-common.js:42-44 (zToUv clamps)",
+      "evidence": "At Length 0.6 on o∗∞, 234∗∞, 33∗2∞, 33∗∞∞, o∗2∞, 2222∗∞ and oo∗∞, nearly every band texel of each cusp folds to |z|² up to 0.99, outside the box by up to about 5 of 512 ink texels, so its read is clamped to the box's edge; on most of these surfaces the rows baked today fall outside too. On o∗2∞ with its first cut at Length 7, 1,390 band texels leave the box where today's rows stay inside. A drag across such a state moves those reads by a few texels between two rebuilds (principle 7, under a slider).",
+      "choice": "",
+      "change": "size the box from the shape: cover the neck up to the handover's top at every Length and Twist the sliders reach.",
+      "readFirst": "",
+      "measure": "",
+      "changesPicture": "in those necks, at those lengths. **Effort:** M. **Files:** src/fluid-domain.js",
+      "lookAt": "",
+      "effort": ""
+    },
+    {
+      "id": "cb-4",
+      "rank": 4,
+      "title": "Time + Color's veil assumes no ink reaches a cusp",
+      "status": "on main; it becomes visible once cb-1 is built.",
+      "where": "src/fluid-veil.js:4-9 (its comment: the piece hands over to a cusp grid \"which no ink reaches\") and :21 (`TIP_INK`, [0.60, 0.95], copied onto the pieces Time + Color copies, which have no cusp grids: src/fluid-domain.js:954)",
+      "evidence": "After cb-1 the surface's own piece can show ink and motion above s = 0.60 while a copy of it under Time + Color still ends them there, so one surface would look different up its cusps with Time + Color on and off.",
+      "choice": "",
+      "change": "build with cb-1 and decide the veil with it: end the copies' ink where the own piece's now runs on, or say on purpose why a copy ends sooner.",
+      "readFirst": "",
+      "measure": "",
+      "changesPicture": "yes, with Time + Color on a cusped surface. **Effort:** S to M. **Files:** src/fluid-veil.js",
+      "lookAt": "",
+      "effort": ""
+    }
+  ]
+}

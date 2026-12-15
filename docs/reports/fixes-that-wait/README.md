@@ -18,6 +18,7 @@ line numbers are of the day they were read.
 | [meters-readbacks.md](meters-readbacks.md) | what the meters cost and what they miss | mr-01 to mr-12 | in WebKit a picture whose frame began late is never counted |
 | [fluid-tablet-phone.md](fluid-tablet-phone.md) | the fluid on the tablet and the phone | FTP-01 to FTP-13 | one step plan for both solvers: the globe's flow ignores the tablet's and the phone's limits |
 | [compile-warm-boot.md](compile-warm-boot.md) | programs compiled in a gesture, the first frames, the load | cw-01 to cw-15 | one warm(view), run by frames from the plan, in place of five warm-ups run by timers |
+| [cusp-band.md](cusp-band.md) | the cusp's neck: the band where its grid follows the surface's | cb-1 to cb-4 | decided: bake the coupling tables over the whole band their passes read |
 | [gpu-targets-pools.md](gpu-targets-pools.md) | targets made and freed in motion, and the hand-made pools | T1 to T12 | the meter's "fboAlloc" is three things under one name, and sees no texture |
 | [integrator-probes.md](integrator-probes.md) | what the session's own probes on the M5 showed, with what it withdrew | | on a phone or tablet the pop meter counts fast steady motion as pops |
 
@@ -33,3 +34,16 @@ The counting scripts were the session's own and are not kept.
 the iPad), `n-1213-085638` (the half-plane falls to 45; its pops are the meter's count of motion: `integrator-probes.md`),
 `n-1213-091017` (the skip count stands still under Play on the iPad: mr-01, mr-02, mr-03, mr-08), and the audit's
 fix 3 (qc-1).
+
+## Decided by him since
+
+His answers of Mon 14 Dec 2026 to the three questions of the audit ([`../faster-and-leaner/`](../faster-and-leaner/)),
+typed as *"1. sure 2. make an intelligent choice 3. yes, modify the doctrine to allow this and can do this in the
+future"*. They decide three fixes here; none is built, and each waits, like the rest, for the refactor's last landing.
+
+- **cw-11, the boot on the iPad:** at the page's own rate the boot flip stops; `?rate=native` still flips. The change,
+  its checks and what to read on his iPad are under cw-11 in [compile-warm-boot.md](compile-warm-boot.md).
+- **cb-1, the cusp's neck:** his choice was left to the agent, and the choice is to bake the coupling tables over the
+  whole band their passes read ([cusp-band.md](cusp-band.md), with three older faults found beside it, cb-2 to cb-4).
+- **cw-16, the script as a file of its own:** allowed; `AGENTS.md`, "Website delivery", says what the change must
+  keep, and cw-16 in [compile-warm-boot.md](compile-warm-boot.md) is the plan.

@@ -8568,6 +8568,9 @@ Pixel 10's GPU time was not measured. The telemetry collector's source (`collect
 covers the band its passes read (section 6 of the report). (3) Whether the page may ship its script as a second,
 cached file, which the build forbids: about 70 ms of compile at every visit (section 4).
 
+**His answers, Mon 14 Dec 2026:** *"1. sure 2. make an intelligent choice 3. yes, modify the doctrine to allow this and can
+do this in the future"*; what each became is in that day's entry, below.
+
 ## The ghost meter counts what an exposure leaves, and a fast turn fades at both ends
 
 **Class.** Not the Voronoi of `∗532`, and not ×16. Two lists. *The meter:* what the top line and the telemetry
@@ -13676,3 +13679,46 @@ measurement and the request to normalize speed by visible area remain open.
 
 **Waiting for his look.** [× Jets in M5 Chrome](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=jets&visc=1&tc=c2.1_t2.1&v=0.2487456_0.5199442_0.8109169_0.1009821&eye=-0.057_-0.037_1_2.498)
 and [episode 18824](https://fn-telemetry.mathornament.workers.dev/api/episodes/18824?format=md).
+
+## Mon 14 Dec 2026, about 21:30, typed in a session: his answers to the audit's three questions
+
+> 1. sure 2. make an intelligent choice 3. yes, modify the doctrine to allow this and can do this in the future.
+
+The questions, from the audit's entry of Sat 12 Dec above and the report's "Yours to say": (1) should the 120 Hz
+reload at boot stop on the iPad, now that the page holds 60 Hz; (2) how should the cusp's neck look once its
+coupling table covers the band its passes read; (3) may the page ship its script as a second, cached file, which
+the build forbids.
+
+**The class.** (1) every fresh visit of Chrome on the iPad to the GitHub Pages copy (the Spacesheep copy never
+flips, and Safari does not take the flip); (2) every surface with a cusp, in both the Jets and the Fluid, on every
+chart; (3) how the page is built and delivered, on both hosts, and every tool and copy that loads the built page.
+
+**Done.** (3) `AGENTS.md`, "Website delivery", now allows the page's script as a file of its own, cached by the
+browser, and says what the change that splits it must keep; the README no longer calls the page single-file; the
+plan is cw-16 of
+[`docs/reports/fixes-that-wait/compile-warm-boot.md`](docs/reports/fixes-that-wait/compile-warm-boot.md). (1) and
+(2) are written into [`docs/reports/fixes-that-wait/`](docs/reports/fixes-that-wait/README.md) as decided, with the
+exact change, its checks and what to measure on his iPad: cw-11 for the boot, cb-1 of
+[`cusp-band.md`](docs/reports/fixes-that-wait/cusp-band.md) for the cusp.
+
+**(1), as decided.** At the page's own rate the boot flip stops; `?rate=native` still flips, the rule the
+tab-return relock already follows. The boot is metered first (an episode field: its time, whether it flipped,
+isolation, the clock read at rest), and the two are compared inside one build, `?coi=1` loads beside plain ones,
+not one build against the next. On his iPad, Play at ×4 is read first, since views that play may read worse at a 60
+Hz clock. The full change and its checks are cw-11.
+
+**(2), the choice made.** Bake the coupling tables over the whole band their passes read (option (a) of three). The
+cusp's grid then follows the surface's wherever the weights say it should, and the two agree where the display
+hands over from one to the other, the one place a second way of drawing must not show (principle 7). Today the flow
+is drained toward zero over the upper part of the band and the ink is pulled toward one unrelated texel. The others
+were (b), treating an empty texel as no coupling, which leaves a step in the weight, and (c), ending the band where
+the table ends, which leaves the two grids to drift apart before the handover. It changes the picture on all 37
+cusped surfaces, and it waits also for the fluid take-out lane, which edits the same file. Three older faults found
+beside it are cb-2 to cb-4.
+
+**Not built, and why.** The refactor is landing (`docs/reports/refactor/README.md`), and its rule is his word of
+Sun 13 Dec, 13:07: *"the main focus here is to refactor things without changing functionality … Anything that can
+be done after refactoring should be put away, should be paused."* Both (1) and (2) change what the page does, and
+the refactor holds their files (the fluid family, `page.js`; the Hub's Discussion, #125). (3) he set for later
+himself: *"can do this in the future"*. So nothing on the page changed, and nothing waits for his look yet. The
+work was announced in the Hub's Discussion, #143.
