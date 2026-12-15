@@ -11002,6 +11002,86 @@ second session.**
 
 **Nothing to look at.** The page must be as it was on every device.
 
+**The fifteenth landing, Tue 15 Dec, morning: the state lane G, sw-33 and the tapes' mend, by the second session.**
+
+- **The state lane G (step 11; 4 commits).** `fstate`'s 22 fields (the spec's 21, and `generatorDraw`, which `d894423`
+  added) come from `createFrameState()` in the new `src/frame-state.js`, which imports nothing. The frame's four
+  stages (the gate, `afterStep`, `drawn` and `keep`) hold their old lines word for word and write their answers into
+  the sub-records `gate`, `step` and `end`, made once per loop (`afterStep` writes `keepMoving` and `restSnap` into
+  `fstate` itself, as before); `src/page-loop.js` keeps no field of `fstate` of its own.
+- **sw-33, the Ripples' step 3 (step 9; 1 commit).** `src/waves-gl.js` takes `overWallXYGLSL` from the fluid's shader
+  modules, whose text is its copy's character for character. `worstWallGLSL` and `SCREEN_TO_QPIC_GLSL` stay copies,
+  for their texts differ: the fluid caps the walls at 72 where the Ripples cap them at 48, and the fluid's
+  unprojection takes as arguments what the Ripples read from uniforms.
+- **The tapes' mend (the proof tools of steps 10 and 11; 3 commits).** Two feature commits had broken the refactor's
+  tapes on main:
+  - the page tape's fidelity stand-in gains the sync monitor the loop now tells (`2c8e1f0`), as a part the tape writes
+    down like its others, so that a tree from before that commit tapes as it did;
+  - the meter tape's copies of the tree carry what the page imports from outside `src/` (`collector/src/touch-path.js`
+    since `c27abddf`), found by following imports;
+  - and, found by the mend's own proof, the meter tape owns the CPU pressure context's readings, which since
+    `0032d7e2` made two recordings of one build differ.
+  - On main `test/page-tape.test.js` failed 4 and `test/meter-tape.test.js` 18; with the mend both pass whole. In the
+    two classes recorded twice (the desktop and phone samples), one phone cell still parts between two recordings,
+    most likely by the page's own viewport watch (`ad809ef5`), which the tape does not own: left for the lead.
+- **The lander's:** the page tape's test follows the gate into `src/frame-state.js` (lane G's builder's tried edit:
+  five tests pinned the gate's text in `src/page-loop.js`); the selector's map places `src/frame-state.js` in the
+  spine and the motion area, and `src/scale-reversals.js` and `src/skip-log-history.js`, which came to main in
+  `093ae8bf` and `146472d1` with no row, in the meters'.
+
+**Checks for it.**
+- **Each lane:** built, then reviewed independently with spoilings of its own; none of the three reviews found a must.
+  - **G,** by its builder: the page tape at each stage the same; the twins of the four stages (the gate's 40,320
+    cells, `afterStep`'s 816, `drawn`'s 26, `keep`'s 198); `plan-mutate` 205 of 205 spoilings caught; golden frames,
+    the full set in five classes (2,160 cells, 144,130 frames), the same; the GL tape the same.
+  - **sw-33,** by its builder: the nine shader texts `src/waves-gl.js` hands the browser byte for byte the same; the
+    GL tape the same.
+  - **The mend,** by its builder: both tapes' tests whole; and, by its review, the page tape of a tree from before
+    `2c8e1f0` one tape with the tool before and after the mend.
+- **At the landing, on main `6a504b7`:**
+  - the unit suite: 4,010 of 4,027 pass and 15 skip; of its two failures, one is the collector guard's test of a kept
+    profile (its third round's own, which then left the landing: below), and the other the pattern plan's copy of
+    `draw2`, main's own;
+  - the whole browser ratchet: 2,966 checks in 252 sections, 16 not judged on the mini; 36 failed in the first pass:
+    28 named before, 3 that passed when run again alone, four of main's own named now (below), and one, a Scrolls
+    section new on main since `df086a66`, whose screenshot timed out in the first pass and which passed in the gate's
+    own retry and in all four attempts on both trees, most likely the machine's load;
+  - golden frames' sample in five classes: the same (42 cells and 2,777 frames in each);
+  - the GL tape: 3,567 cells, every one the same;
+  - the page tape against `6a504b7`, with the mended tool: one tape, 20 runs, 158,856 lines; the focused tests of the
+    map, the census, the lanes and both tapes: 117 of 118, one skipped; the mover's 54 tests with the flag.
+- **Rebased onto main `670b386` (Codex's reports and meters, 29 commits), and checked again there:** the build, the
+  census (306), the focused tests of the map, the census, the lanes and both tapes (117 of 118, one skipped, once the
+  map had a row for `src/skip-log-history.js`, which came to main in `146472d1` without one), the mover's 54 tests
+  with the flag, the page tape against `670b386` (one tape, 20 runs, 158,856 lines) and the unit suite (4,103 of 4,119
+  and 15 skipped, its one failure that same row); main gained no browser section since `6a504b7`.
+- **Held back:** the collector guard's third round (step 14) went into the gate and came out of the landing. In the
+  gate's whole unit run its test of a kept profile failed at "and nothing reached the proxy" (`CONNECT
+  accounts.google.com:443`): the browser it launches around the door, which takes the profile's proxy on purpose,
+  stays open while the guarded one is counted, and its own background traffic lands in the count. The guarded
+  browser's post failed as it must; the test is being mended, and the round lands in the next batch. Its door was in
+  the gate's ratchet; the door that lands is main's.
+- **Not tried:** the iPads, the Pixels, Safari and WebKit. Golden frames and the ratchet ran in headless Chromium on
+  the mini; the GL tape and the page tape in Node on recording stand-ins; the meter tape recorded in headless Chromium
+  on the mini and replayed in Node.
+
+**Main's own failures, met on the way.**
+- Four browser checks fail on main `6a504b7` as on the landing, in every attempt of two runs on each tree. Three of
+  them most likely come from `90e547ee` (Antigravity's Play pace in screen pixels, Hub #190): the half-plane's and the
+  disc's slides (0.338 and 0.387 units a second, where the check pins the old pace, 0.2025 and 0.45); #177's shutter
+  light on 442's Drops on Riemann's sphere (8.88%, the bound 2%; whether the page or the check is at fault near the
+  far point is not traced); and Scrolls' walks under Play at x16 (31 of 90, the bound 24), back at their level before
+  `a1b0d065`'s mend (30 of 90), a return of the walk cost. The fourth most likely comes from `7c1d5114` (Codex's Time
+  + Color ink, made at the first offset): an offset put on a generator now makes a program, where none is allowed.
+  They are named in `test/check-baseline.json`, and their owners were told (Hub #221).
+- `test/test-areas.test.js`: `src/scale-reversals.js` (`093ae8bf`) and `src/skip-log-history.js` (`146472d1`) had no
+  row; this landing gives them theirs.
+- `test/plan-pattern.test.js`'s copy of `draw2` lacked the line `d8944238` gave `draw2`; Codex mended it on main
+  (`0f93e4d6`).
+- The page tape and the meter tape, which `2c8e1f0` and `c27abddf` broke: this landing mends them.
+
+**Nothing to look at.** The page must be as it was on every device.
+
 ## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
 
 > evaluate Mapbox Earcut
