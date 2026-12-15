@@ -2,6 +2,7 @@
 
 import { surfaceAliasCounts, describeAliasCrops } from '../../tools/jerk-daily/lib/surface-alias.mjs';
 import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
+import { skipMeterReading, describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import {
   DEFAULT_LIMIT,
   MAX_LIMIT,
@@ -246,6 +247,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"producer"%' OR diagnostics_json LIKE '%"causeCounts"%'
          OR diagnostics_json LIKE '%ViewportFits"%' OR diagnostics_json LIKE '%"surfaceAliasQueued"%'
          OR diagnostics_json LIKE '%"copyChecks"%' OR diagnostics_json LIKE '%"layoutChecks"%'
+         OR diagnostics_json LIKE '%"skipMeter"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -285,7 +287,8 @@ export const COMPACT_EPISODE_SELECT = `
            '$.copyChecks',
            '$.unalignedChecks',
            '$.layoutChecks',
-           '$.figureChecks'
+           '$.figureChecks',
+           '$.skipMeter'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -566,6 +569,8 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (Number.isSafeInteger(d[27]) && d[27] >= 0) base.surfaceViewportFits = d[27];
         Object.assign(base, surfaceAliasCounts({ surfaceAliasQueued: d[28], surfaceAliasChecks: d[29], surfaceAliasRisks: d[30] }));
         Object.assign(base, figureCounts({ copyChecks: d[31], unalignedChecks: d[32], layoutChecks: d[33], figureChecks: d[34] }));
+        const skipMeter = skipMeterReading(d[35]);
+        if (skipMeter) base.skipMeter = skipMeter;
       }
     }
     const breakdown = episodeBreakdown(base.skipBreakdown, base.skips, base.causes?.screen);
@@ -900,7 +905,8 @@ export function formatEpisodeMarkdown(ep) {
     ] : []),
     `- **Host / App:** ${ep.host} / \`${ep.app}\` (session \`${ep.sessionId || '-'}\`)`,
     `- **View:** sig=\`${ep.sig || '-'}\`, kind=\`${ep.kind || '-'}\`, print=\`${ep.print || '-'}\`, chart=\`${ep.chart || '-'}\`, mode=\`${ep.mode || '-'}\`, jetsLook=\`${ep.jetsLook || '-'}\`, zoom=${ep.zoom}, tier=${tierLabel}, toy=${ep.toy ? 1 : 0}, decomposing=${ep.decomposing ? 1 : 0}, playing=${ep.playing ? 1 : 0}`,
-    ...(ep.markFace ? [`- **Top Bar:** \`${ep.markFace}\``] : []),
+    ...(ep.markFace ? [`- **Calculated top bar** · \`${ep.markFace}\``] : []),
+    ...(ep.diagnostics?.skipMeter ? [`- **Counter at flush** · ${describeSkipMeter(ep.diagnostics.skipMeter)}. Counts accumulate since reset. Canvas timing ends at text submission. Display timing is separate.`] : []),
     ...(ep.trace || []).filter(s => s.op === 'pointer-motion').map(s =>
       `- **Partial pointer motion** (no replay) · t+${s.t} ms · ${s.ptr || 'unknown pointer'} ${s.kind} on ${s.target} · ${s.events} move${s.events === 1 ? '' : 's'} over ${s.dt} ms` +
       (s.ms != null ? ` · first move to dispatch ${s.ms} ms` : '') +

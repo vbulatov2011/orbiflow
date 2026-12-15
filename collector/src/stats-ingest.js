@@ -3,6 +3,7 @@
 
 import { surfaceAliasCounts } from '../../tools/jerk-daily/lib/surface-alias.mjs';
 import { figureCounts } from '../../tools/jerk-daily/lib/figure-checks.mjs';
+import { skipMeterReading } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
@@ -1599,7 +1600,9 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const jetMotion = sanitizeJetMotion(diagRaw.jetMotion);
   const transportTrim = sanitizeTransportTrim(diagRaw.transportTrim);
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
+  const skipMeter = skipMeterReading(diagRaw.skipMeter);
   const cleanDiagnostics = {
+    ...(skipMeter && { skipMeter }),
     ...surfaceAliasCounts(diagRaw),
     ...(Number.isSafeInteger(diagRaw.patternViewportFits) && diagRaw.patternViewportFits >= 0
       ? { patternViewportFits: Math.min(diagRaw.patternViewportFits, 1000000) } : {}),

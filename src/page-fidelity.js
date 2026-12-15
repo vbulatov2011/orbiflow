@@ -1069,6 +1069,7 @@ export function createPageFidelity(deps) {
       resetFidelityWindow() { fidelity.resetReportWindow(); viewportWatch?.check(); },
       getGhostWindowMax: (since, opts) => fidelity.ghostWindowMax(since, opts),
       getGovernor: () => governor?.snapshot() || null, getMarkFace: () => meterFace().text,
+      getSkipMeter: meter.getSkipMeter, resetSkipMeterWindow: meter.resetSkipMeterWindow,
       getPacer: () => getMotionPacer()?.snapshot() || null, getFluidStats: () => getFluid()?.stats?.() || null,
       getZoom: () => getPatZoom(), getWheelKind: () => getDisc()?.wheelKind?.() || '',
       getPlaySummary: () => getPlayCtrl()?.playSummary?.() || null, getPaintState: () => getFluid()?.painted?.() || null,

@@ -9,7 +9,7 @@ import { normalizeIngestPayload } from '../collector/src/stats-ingest.js';
 import { rowToEpisode } from '../collector/src/stats-episodes.js';
 import { listed } from '../src/surface-views.js';
 
-function visit(view = {}) {
+function visit(view = {}, extra = {}) {
   let now = 1000, chart = 'disc';
   const sent = [], sync = createSyncMonitor({ targetHz: 60 });
   const tracker = createFidelityTracker({ nowFn: () => now,
@@ -23,6 +23,7 @@ function visit(view = {}) {
     getView: () => ({ sig: '2*32', kind: 'H', print: 'jets', chart, zoom: 1, tier: 0, url: '#k=2*32', ...view }),
     getAddressHash: () => view.url || '',
     send: (_endpoint, body) => sent.push(JSON.parse(body)),
+    ...extra,
   });
   logger.onViewChange('init');
   return { tracker, logger, sent, sync, tick: (ms = 1000 / 60) => now += ms,
@@ -34,6 +35,26 @@ function throughCollector(episode, compact = false) {
   assert.ok(result.ok, result.error);
   return rowToEpisode(result.items[0].episode, null, { compact });
 }
+
+test('flush takes the submitted counter before starting the next measurement window', () => {
+  const before = { mode: 'on', account: 12, canvas: 10, pendingMs: 57, writes: 1, maxWaitMs: 3 };
+  const after = { mode: 'on', account: 12, canvas: 12, writes: 0 };
+  let meter;
+  const { logger, tick } = visit({}, {
+    getMarkFace: () => '60 fps · 12 skips', getSkipMeter: () => meter,
+    resetSkipMeterWindow: () => { meter = after; },
+  });
+  try {
+    for (const expected of [before, after]) {
+      if (expected === before) meter = before;
+      tick(500);
+      logger.recordEvent('zoom', { from: 1, to: 1.5 });
+      const report = throughCollector(logger.flush('manual'));
+      assert.deepEqual(report.diagnostics.skipMeter, expected);
+      assert.match(report.markFace, /12 skips/);
+    }
+  } finally { logger.close(); }
+});
 
 test('the two selected ends survive ingest even when their address is a leading-zero pair', () => {
   const { logger, tick } = visit({ decomposing: true });

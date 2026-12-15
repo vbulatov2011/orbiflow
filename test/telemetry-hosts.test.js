@@ -119,6 +119,27 @@ test('each way of not reporting is named', () => {
   assert.deepEqual(fails(verdict(t, { state: null, episodes: [], asked: false }, {})), [`the page never came up at ${t.url}`]);
 });
 
+test('both hosts report the skip total since reset and allow a pending or hidden bar', () => {
+  for (const t of HOSTS) {
+    const sample = good(t);
+    const check = () => fails(verdict(t, sample, { requireCounter: true }));
+    assert.match(check().join(' '), /missing/);
+    for (const e of sample.episodes) {
+      e.skips = 1;
+      e.totalSkips = 13;
+      e.diagnostics = { skipMeter: { mode: 'on', account: 13, canvas: 12, writes: 0, pendingMs: 55 } };
+    }
+    assert.deepEqual(check(), []);
+    const m = sample.episodes[0].diagnostics.skipMeter;
+    delete m.canvas;
+    assert.ok(check().length);
+    m.mode = 'off';
+    assert.deepEqual(check(), []);
+    m.account = 1;
+    assert.ok(check().length);
+  }
+});
+
 test('both hosts include context on every episode even without CPU access', () => {
   for (const t of HOSTS) {
     const sample = good(t);

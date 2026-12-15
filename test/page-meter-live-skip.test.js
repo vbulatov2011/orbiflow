@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loop } from '../src/loop.js';
 import { createPageMeter } from '../src/page-meter.js';
+import { createSkipMeterAudit } from '../src/skip-meter-audit.js';
 
 function play(t, hz, stream) {
   const pace = { hz, div: hz / 60 }, pacer = { hz: () => hz, div: () => pace.div };
@@ -60,6 +61,12 @@ function play(t, hz, stream) {
     assert.equal(loop.isActive(), !opts.last);
     assert.match(paints.at(-1), new RegExp(' · ' + (n + 1) + ' skips? '));
     assert.equal(paints.length, before + 1, 'one update by the end of the measured frame');
+    const m = meter.getSkipMeter();
+    assert.equal(m.mode, 'on');
+    assert.equal(m.canvas, n + 1);
+    assert.equal(m.account, m.canvas);
+    assert.ok(m.writes > 0 && m.maxWaitMs >= 0);
+    assert.equal(m.pendingMs, undefined);
   }
   return { meter, frame, expectOneMore, paints };
 }
@@ -91,5 +98,47 @@ for (const hz of [60, 120]) {
     frame({ beats: 2, last: true });
     assert.equal(meter.syncMon.skips(), 22);
     assert.match(paints.at(-1), / · 22 skips /);
+    const m = meter.getSkipMeter();
+    assert.equal(m.canvas, 22);
+    assert.ok(m.writes > 0 && m.writes < 22);
+    assert.ok(m.maxWaitMs >= 90 && m.maxWaitMs < 250);
+    meter.paintLatency(true, performance.now(), { skips: '91 skips' });
+    assert.deepEqual(meter.getSkipMeter(), m, 'a synthetic preview is not a counter observation');
+    meter.resetSkipMeterWindow();
+    assert.deepEqual(meter.getSkipMeter(), { mode: 'on', account: 22, canvas: 22, writes: 0 });
+    meter.resetReproMetrics();
+    assert.deepEqual(meter.getSkipMeter(), { mode: 'on', account: 0, canvas: 0, writes: 0 });
   });
 }
+
+test('measure from the oldest pending loss and keep hidden or reset writes out of the new window', () => {
+  let state = 'on';
+  const a = createSkipMeterAudit(() => state);
+  a.submitted(5, 100);
+  a.changed(5, 6, 110);
+  a.changed(6, 7, 140);
+  assert.deepEqual(a.snapshot(7, 201), { mode: 'on', account: 7, canvas: 5, writes: 0, pendingMs: 91 });
+  a.submitted(7, 250);
+  a.submitted(7, 750);
+  assert.deepEqual(a.snapshot(7, 751), { mode: 'on', account: 7, canvas: 7, writes: 1, maxWaitMs: 140 });
+  a.changed(7, 8, 755);
+  a.cancelPending();
+  a.submitted(8, 790);
+  assert.deepEqual(a.snapshot(8, 795), { mode: 'on', account: 8, canvas: 8, writes: 1, maxWaitMs: 140 });
+  a.changed(8, 0, 800);
+  assert.deepEqual(a.snapshot(0, 810), { mode: 'on', account: 0, writes: 0 });
+  for (const hidden of ['off', 'hidden', 'fullscreen', 'unavailable']) {
+    a.changed(0, 1, 1000);
+    state = hidden;
+    assert.deepEqual(a.snapshot(1, 1010), { mode: hidden, account: 1, writes: 0 });
+    a.changed(1, 2, 1040);
+    state = 'on';
+    a.submitted(2, 6000);
+    assert.deepEqual(a.snapshot(2, 6010), { mode: 'on', account: 2, canvas: 2, writes: 0 });
+    a.reset();
+  }
+  a.changed(0, 1, 7000);
+  a.resetWindow();
+  a.submitted(1, 7010);
+  assert.equal(a.snapshot(1, 7020).writes, 0);
+});

@@ -3,6 +3,7 @@
 
 import { sanitizeLoadContext } from '../../collector/src/load-context.js';
 import { sanitizePanDrift } from '../../collector/src/stats-ingest.js';
+import { skipMeterReading } from '../jerk-daily/lib/skip-meter.mjs';
 
 /** Orbiflow's two hosts, as a visitor opens them, and the name the page gives each to the collector. */
 export const HOSTS = [
@@ -53,7 +54,7 @@ export function episodesOfBody(text) {
  *            asks for news (src/build-watch.js)
  * Returns the lines to print, each { ok, what }.
  */
-export function verdict(target, seen, { build = '', requireLoad = false, requirePan = false } = {}) {
+export function verdict(target, seen, { build = '', requireLoad = false, requirePan = false, requireCounter = false } = {}) {
   const lines = [];
   const say = (ok, what) => lines.push({ ok: !!ok, what });
   const st = seen.state;
@@ -71,6 +72,11 @@ export function verdict(target, seen, { build = '', requireLoad = false, require
     eps.length ? `it posted ${eps.length} episode${eps.length === 1 ? '' : 's'}${seen.asked ? ', but only when asked' : ' unasked'}: ${eps.map((e) => `${e.reason || '?'} (${e.primaryAction || '?'})`).join(', ')}`
       : 'it posted nothing');
   if (eps.length) {
+    if (requireCounter) {
+      const meters = eps.map(e => skipMeterReading(e.diagnostics?.skipMeter));
+      say(meters.every((m, i) => m && m.account === eps[i].totalSkips && (m.mode !== 'on' || m.canvas != null)),
+        'each episode reports the cumulative skip counter and bar state (' + meters.map(m => m?.mode ?? 'missing').join(', ') + ')');
+    }
     if (requireLoad) {
       // Check the wire payload with the collector's allowlist. An explicit
       // lack of measurements is valid on a restricted browser or frame.

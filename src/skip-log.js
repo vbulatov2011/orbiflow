@@ -554,6 +554,7 @@ export function createSkipLogger(deps = {}) {
       episodeStartMs = tNow;
       episodeStartPerfMs = perfNow();
       loadContext.reset(episodeStartPerfMs);
+      deps.resetSkipMeterWindow?.();
       deps.panDrift?.reset();
       deps.jetMotion?.reset();
       longTaskTotalMs = 0;
@@ -1146,6 +1147,7 @@ export function createSkipLogger(deps = {}) {
     gestureCapture.splitPointers();
     pointerObservations = traceDropped = 0;
     deps.resetFidelityWindow?.();
+    deps.resetSkipMeterWindow?.();
     deps.resetPresentation?.();
     episodeStartMs = now(); episodeStartPerfMs = perfNow(); episodeStartHash = nextHash || safeGetAddressHash();
     loadContext.reset(episodeStartPerfMs);
@@ -1632,6 +1634,8 @@ export function createSkipLogger(deps = {}) {
     // ui is the live UI at flush. The measurements belong to the view
     // being left, which can differ from that UI on a tab or guest change.
     if (view.surfaceView) diagnostics.surfaceView = view.surfaceView;
+    const skipMeter = tryCall(deps.getSkipMeter);
+    if (skipMeter) diagnostics.skipMeter = skipMeter;
     if (view.surfaceView === 'figure' || view.mode === 'surface' || fid?.surfaceAliasQueued > 0) {
       for (const key of ['surfaceAliasQueued', 'surfaceAliasChecks', 'surfaceAliasRisks']) {
         if (Number.isSafeInteger(fid?.[key])) diagnostics[key] = fid[key];

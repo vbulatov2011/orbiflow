@@ -17,6 +17,7 @@
 // the Intel and never copied here): dictation garbles names ("Finchel Nielsen", "client disk" = Klein disc, "freeze
 // groups" = frieze groups, "star" = ∗, "infinity" = ∞), and one note often mixes a complaint, a wish and a question.
 import { describeAliasCrops } from './surface-alias.mjs';
+import { describeSkipMeter } from './skip-meter.mjs';
 import { spawnSync } from 'node:child_process';
 import { addDays, dayBounds, expandHome, pacific, zonedMs } from './day.mjs';
 import * as telemetry from './telemetry.mjs';
@@ -1868,6 +1869,10 @@ function judge(c, ctx) {
       viewMatch(best, c.viewParts) === Object.values(c.viewParts).filter(Boolean).length &&
       (!c.actHint || matchesAction(best, c)) ? figureCoverage(best) : '';
     if (coverage) texts.push(coverage);
+    const counter = jerk && active(best) && visibleReading(best) && best.skipMeter &&
+      (!c.actHint || matchesAction(best, c)) && (c.meterMissedClaim || best.skipMeter.writes || best.skipMeter.pendingMs != null)
+      ? `Episode ${best.id} at flush · ${describeSkipMeter(best.skipMeter)}. Canvas timing ends at submission.` : '';
+    if (counter) texts.push(counter);
     // what the window held, after a miss (caughtJerk's words already give the frames)
     const tail = jerk ? where : frames;
     // His word that the meter missed it stands, whatever the window holds: the window spans minutes of other moments,
@@ -1876,6 +1881,7 @@ function judge(c, ctx) {
       const said = `he says the meter ${sym.has('meter-missed-some') ? 'caught only some of it' : 'did not show it'}: a detector bug`;
       const seen = checks.filter((x) => x.caught !== 'no').map((x) => x.text);
       if (coverage && seen.length) seen.push(coverage);
+      if (counter && seen.length) seen.push(counter);
       return { caught: 'no', why: seen.length ? `${said}; around it: ${unattended}${seen.join('; ')}` : `${said}, and the telemetry agrees: ${unattended}${texts.join('; ')}; ${tail}` };
     }
     if (checks.length && checks.every((x) => x.caught === 'yes')) return { caught: 'yes', why: `${unattended}${texts.join('; ')}` };

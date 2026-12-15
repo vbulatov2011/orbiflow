@@ -205,6 +205,7 @@
     "src/skip-log-capture.js": "meters",
     "src/skip-log-format.js": "meters",
     "src/skip-log.js": "meters",
+    "src/skip-meter-audit.js": "meters",
     "src/slide.js": "motion",
     "src/smooth.js": "motion",
     "src/sphere-chart.js": "sphere3d",

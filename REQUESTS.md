@@ -17098,3 +17098,33 @@ approval before overnight device runs.
 - 11. No physical device or Safari run. A matching human return is still outstanding.
 
 **Waiting for his look** at [oooo Scrolls in M4 iPad Chrome](<https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8243916748_0.7416255448_-2.9318342775&eye=3.113_0.282_0.91_1.063>).
+
+## Tue 15 Dec 2026 · Hub #111 · n-1214-125927 · How long the skip count waited for the top line
+
+> I'm seeing obvious skips, but it's not reflected in the— It's not reflected in the skips, telemetry in real time.
+
+**Class.** With one count per skipped picture, several increments can share a bar update.
+The logger used to recompute the line at flush. That string cannot tell us what the canvas
+had received. Alongside it the page now records the count actually written, the current
+total since reset, the oldest outstanding wait, the number of counter updates and the
+longest completed wait in this episode. The interval starts at the first unpainted change,
+ends after the canvas text commands and says nothing about compositor presentation.
+The collector, inspector and daily notes keep hidden, disabled and unavailable states
+apart. A synthetic preview and a duplicate refresh supply no evidence.
+
+**Telemetry.** Full note and match at Mon 14 Dec 12:59. Re-read episode 15851,
+`9e24c1c`, 332 Jets stereo on M5 Chrome. Six skips and one pop in 371 frames (16.17
+and 2.70 per thousand). The calculated line said 63 skips, the total since reset.
+The bar was enabled. No submitted count or delay survives from that recording.
+Fresh same-device timing and rates are outstanding. Daily tool changes require renewed
+approval before overnight device runs.
+
+- 0. Covered the Pattern and Surface counter, solitary skips, bursts and the last frame.
+- 1. Checked coalescing, reset and the line written at simulated 60 and 120 Hz.
+- 7. Hidden time cannot carry a pending write across visibility changes or account reset.
+- 8. Observed existing canvas commands. No layout read or additional repaint.
+- 9. Read the inspector at Pixel 9 and laptop widths with a pending update fixture.
+- 10. A pending write and the longest completed wait are independent. No skip added.
+- 11. No physical device, Safari or full gate. No claim that the original delay was measured.
+
+**Waiting for his look** at [332 Jets in stereographic view on M5 Chrome](<https://yaroslavvb.github.io/orbiflow/#k=332&chart=stereo&print=jets&v=0.4518356_0.2962523_-0.7122352_0.4481075>).

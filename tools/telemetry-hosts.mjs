@@ -17,6 +17,7 @@
 //   node tools/telemetry-hosts.mjs --host spacesheep
 //   node tools/telemetry-hosts.mjs --require-load  check episode context even if pressure is blocked
 //   node tools/telemetry-hosts.mjs --require-pan   check camera samples on the actual drag
+//   node tools/telemetry-hosts.mjs --require-counter  check the bar state and cumulative count
 //   node tools/telemetry-hosts.mjs --read          also: how many episodes of that build the collector holds
 //                                                  from each host (two narrow questions; it limits its reads)
 // Run it after every publish. Exit 0 when both hosts report; 1 when one does not; 2 for a wrong call.
@@ -39,7 +40,8 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === '--read') opt.read = true;
   else if (a === '--require-load') opt.requireLoad = true;
   else if (a === '--require-pan') opt.requirePan = true;
-  else { console.error(`unknown argument ${a}\nusage: node tools/telemetry-hosts.mjs [--build <sha>|any] [--host github-pages|spacesheep] [--read] [--require-load] [--require-pan]`); process.exit(2); }
+  else if (a === '--require-counter') opt.requireCounter = true;
+  else { console.error(`unknown argument ${a}\nusage: node tools/telemetry-hosts.mjs [--build <sha>|any] [--host github-pages|spacesheep] [--read] [--require-load] [--require-pan] [--require-counter]`); process.exit(2); }
 }
 if (!opt.build) {
   const built = path.join(here, '..', 'docs', 'index.html');
@@ -146,7 +148,7 @@ let bad = 0;
 for (const t of targets) {
   const seen = await visitPublishedBuild(deadline => visit(browser, t, deadline), build, { sleep });
   console.log(`${t.host}  ${t.url}`);
-  for (const l of verdict(t, seen, { build, requireLoad: opt.requireLoad, requirePan: opt.requirePan })) { if (!l.ok) bad += 1; console.log(`  ${l.ok ? 'ok  ' : 'FAIL'} ${l.what}`); }
+  for (const l of verdict(t, seen, { build, requireLoad: opt.requireLoad, requirePan: opt.requirePan, requireCounter: opt.requireCounter })) { if (!l.ok) bad += 1; console.log(`  ${l.ok ? 'ok  ' : 'FAIL'} ${l.what}`); }
   for (const e of seen.errors) console.log(`  note: ${e}`);
   if (opt.read && !seen.skippedBuild) {
     try { console.log(`  held by the collector${build ? ` for build ${build}` : ''}: ${await held(t)}`); } catch (e) { console.log(`  the collector could not be asked: ${e.message}`); }

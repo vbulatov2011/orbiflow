@@ -5761,6 +5761,29 @@ test('pane fits and signed CSS offsets survive HTTP ingest, narrow queries and a
   }
 });
 
+test('skip meter distinguishes cumulative account, submitted count and episode skips through compact and full queries', async () => {
+  const now = 1797000000000, { worker, env } = makeTestEnv(now);
+  const meter = { mode: 'on', account: 35, canvas: 33, writes: 3, maxWaitMs: 112.4, pendingMs: 33 };
+  const episode = { deviceId: 'counter-test', app: 'orbiflow', sig: '332', chart: 'stereo', print: 'jets',
+    frames: 371, skips: 6, totalSkips: 35, pops: 0, primaryAction: 'drag', markFace: '59 fps · 60 Hz · 35 skips' };
+  const episodes = [{ ...meter, extra: 'discard' }, { ...meter, mode: 'off' }, { ...meter, account: '35' }, null]
+    .map((skipMeter, i) => ({ ...episode, diagnostics: { skipMeter }, ts: now - 1000 * (i + 1) }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) })).json();
+  assert.equal(ids.length, 4);
+  for (const compact of [true, false]) {
+    const rows = (await (await callApi(worker, env, '/api/episodes' + (compact ? '?compact=1' : ''))).json()).episodes;
+    assert.equal(rows[0].skips, 6);
+    const get = i => (compact ? rows[i] : rows[i].diagnostics).skipMeter;
+    assert.deepEqual(get(0), meter);
+    assert.deepEqual(get(1), { mode: 'off', account: 35, writes: 3, maxWaitMs: 112.4 });
+    assert.equal(get(2), undefined);
+    assert.equal(get(3), undefined);
+  }
+  const md = await (await callApi(worker, env, '/api/episodes/' + ids[0] + '?format=md')).text();
+  assert.match(md, /Calculated top bar.*35 skips/);
+  assert.match(md, /skip total 35 · canvas 33 · pending 33 ms · 3 counter updates, longest wait 112.4 ms/);
+});
+
 test('compact figure coverage keeps layout checks with reused walks and rejects impossible comparisons', async () => {
   const now = 1797000000000, { worker, env } = makeTestEnv(now);
   const episode = { deviceId: 'figure-test', app: 'orbiflow', sig: 'oooo', chart: 'disc', print: 'scrolls',

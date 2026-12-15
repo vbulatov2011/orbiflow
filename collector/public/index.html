@@ -4127,7 +4127,7 @@
         <span>Producer · ${esc(ep.producer || 'unmarked')}</span> ·
         <span>${esc(ep.chart || '?')}${ep.mode ? ' / ' + esc(ep.mode) : ''}</span>
         ${ep.buildId ? ` · <span class="code-tag">build ${esc(ep.buildId)}</span>` : ''}
-        ${ep.markFace ? ` · <span class="code-tag">${esc(ep.markFace)}</span>` : ''}
+        ${ep.markFace ? ` · Calculated <span class="code-tag">${esc(ep.markFace)}</span>` : ''}
       `;
 
       // Stage bar chart
@@ -4580,6 +4580,14 @@
       const playCtx = diag.play || null;
       const paintCtx = diag.lastPaint || null;
       const surfCtx = diag.surface && typeof diag.surface === 'object' ? diag.surface : null;
+      const meter = diag.skipMeter ?? ep.skipMeter;
+      const counter = meter ? [
+        `Total since reset ${meter.account}`,
+        meter.mode === 'on' ? `Canvas ${meter.canvas ?? 'unknown'}`
+          : meter.mode === 'fullscreen' ? 'Bar hidden in full screen' : `Bar ${meter.mode}`,
+        meter.pendingMs != null ? `Pending ${meter.pendingMs} ms` : '',
+        meter.writes ? `${meter.writes} update${meter.writes === 1 ? '' : 's'} · Longest wait ${meter.maxWaitMs} ms` : '',
+      ].filter(Boolean) : [];
       const firstIntMs = diag.firstInteractionMs !== undefined && diag.firstInteractionMs !== null && Number.isFinite(Number(diag.firstInteractionMs))
         ? Number(diag.firstInteractionMs) : null;
       const tabRetMs = diag.tabReturnMs !== undefined && diag.tabReturnMs !== null && Number.isFinite(Number(diag.tabReturnMs))
@@ -4685,6 +4693,7 @@
           <h4>Exact Screen Context (Voice-Note Triage)</h4>
           <div class="metric-grid">
             <div class="metric-mini"><div class="m-k">UI &amp; Theme</div><div class="m-v mono" style="font-size:12px;">${esc(uiTabTheme)}</div></div>
+            ${counter.length ? `<div class="metric-mini" id="inspector-counter"><div class="m-k">Skip counter at flush</div><div class="m-v mono" style="font-size:12px;">${counter.map(s => esc(s)).join('<br>')}</div><div class="m-k">Timing ends at canvas submission</div></div>` : ''}
             <div class="metric-mini"><div class="m-k">Render / Visc / Reason</div><div class="m-v mono" style="font-size:12px;">${esc(uiRenderMeta)}</div></div>
             <div class="metric-mini"><div class="m-k">Open Sheets / Modes</div><div class="m-v mono" style="font-size:12px;">${esc(openSheets.length ? openSheets.join(', ') : 'none')}</div></div>
             <div class="metric-mini"><div class="m-k">Came From (prevView)</div><div class="m-v mono" style="font-size:12px;">${esc(prevViewStr)}</div></div>

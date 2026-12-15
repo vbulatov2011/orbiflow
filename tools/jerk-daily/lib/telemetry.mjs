@@ -6,6 +6,7 @@
 // `sleepImpl`, so the tests run offline and instantly.
 import { surfaceAliasCounts } from './surface-alias.mjs';
 import { figureCounts } from './figure-checks.mjs';
+import { skipMeterReading } from './skip-meter.mjs';
 import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, hasLongDrawGap, isUserEpisode, newQuality, producerOf, sessionKey } from './interaction.mjs';
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, isUserEpisode, sessionKey, watched } from './interaction.mjs';
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
@@ -512,6 +513,8 @@ function detectorFields(raw) {
     if (Number.isSafeInteger(n) && n >= 0) out[key] = n;
   }
   Object.assign(out, surfaceAliasCounts(raw.diagnostics?.surfaceAliasQueued != null ? raw.diagnostics : raw));
+  const meter = skipMeterReading(raw.diagnostics?.skipMeter ?? raw.skipMeter);
+  if (meter) out.skipMeter = meter;
   if (raw.print === 'clocks' || raw.print === 'scrolls') Object.assign(out, figureCounts(raw.diagnostics ?? raw));
   function addMode(kind, mode) {
     if (modeKinds.has(kind) && modes.has(mode)) (motionModes[kind] ??= []).push(mode);

@@ -228,6 +228,22 @@ test('figure loss and clipping require the corresponding detector, unrelated pop
   assert.notEqual(classify('The menu label is cut off.').category, 'visual');
 });
 
+test('counter delay is measured on the selected episode and does not certify display or override a miss', () => {
+  const words = "It stutters but the skip count isn't updating.";
+  const m = { mode: 'on', account: 22, canvas: 19, writes: 3, maxWaitMs: 121, pendingMs: 74 };
+  const recorded = ep(11, { skips: 4, diagnostics: { skipMeter: { ...m, raw: 'discard' } } });
+  assert.deepEqual(recorded.skipMeter, m);
+  const n = join(words, [recorded]);
+  assert.match(n.why, /skip total 22 · canvas 19 · pending 74 ms · 3 counter updates, longest wait 121 ms/);
+  assert.equal(n.caught, 'no');
+  assert.doesNotMatch(join(words, [ep(12, { markFace: '6 skips' })]).why, /canvas/);
+  assert.doesNotMatch(join(words, [{ ...recorded, hidden: true }]).why, /canvas 19/);
+  assert.match(join(words, [ep(13, { skipMeter: { ...m, mode: 'fullscreen' } })]).why, /bar hidden in full screen/);
+  for (const patch of [{ mode: 'private' }, { account: -1 }, { writes: 0.4 }, { maxWaitMs: false }]) {
+    assert.equal(ep(14, { skipMeter: { ...m, ...patch } }).skipMeter, undefined);
+  }
+});
+
 test('what he said the meter missed outranks detections, including counters stuck and missing local jumps', () => {
   for (const text of [
     'Things are jerking and the skips is not being updated.',

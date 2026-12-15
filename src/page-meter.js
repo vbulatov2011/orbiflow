@@ -6,6 +6,7 @@ import { loop, later } from './loop.js';
 import { perf } from './perf.js';
 import { protoStats as sceneStats } from './pattern.js';
 import { QUALITY_MARKS, COUNT_DIGITS, countParts, placeLine } from './meter-line.js';
+import { createSkipMeterAudit } from './skip-meter-audit.js';
 import { createLooker } from './canvas-probe.js';
 import { createDiscRimTracker, paintRim, rimRegion } from './disc-rim-gap.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
@@ -104,6 +105,13 @@ export function createPageMeter(deps) {
   const initialToplineOn = resolveToplineDefault({ search: locSearch, hash: locHash, deviceId: deviceIdNow, host: locHost, protocol: locProto, stored: storedTopline });
 
   let toplineOff = !initialToplineOn;
+  const skipMeter = createSkipMeterAudit(() => {
+    if (!fpsCtx) return 'unavailable';
+    if (toplineOff) return 'off';
+    if (typeof document !== 'undefined' && document.hidden) return 'hidden';
+    if (rootEl?.classList?.contains?.('full') && rootEl.dataset?.fullSeen !== '1') return 'fullscreen';
+    return 'on';
+  });
   // (metaDirty from the start: the note is written at the first hover or focus, with what the mark counts and how the
   // screen itself can be watched; until then it is the template's short one)
   let fpsDpr = 1, fpsW = FPS_W, lastMeterRefresh = 0, lastMeterKey = '', metaDirty = true, fpsTabW = 0, meterMinPx = 11;
@@ -752,6 +760,7 @@ export function createPageMeter(deps) {
       const at = performance.now();
       if (syncSkipsSeen === 0 || at - lastSkipAt >= METER_MAX_AGE_MS) isolatedSkip = true;
       lastSkipAt = at;
+      if (more) skipMeter.changed(syncSkipsSeen, skips, at);
       syncSkipsSeen = skips; syncLostSeen = lostAt;
       const skipLog = deps.getSkipLog();
       if (more && skipLog) skipLog.onSkipsChanged();
@@ -1029,6 +1038,7 @@ export function createPageMeter(deps) {
       ctx.fillStyle = g[2];
       ctx.fillText(g[0], line.at[i].x, y);
     }
+    if (!as) skipMeter.submitted(Number(skipN), performance.now());
     // (the line stays at the top of the screen over whatever the page scrolls under it: the ground behind it is only
     // as wide as what is written, page.css; avoid style invalidation mid-motion unless width grows > 4 px)
     const tab = Math.min(fpsW, Math.ceil(line.width) + 10);
@@ -1124,6 +1134,7 @@ export function createPageMeter(deps) {
   }
 
   function setTopline(on, keep = true) {
+    if (toplineOff !== !on) skipMeter.cancelPending();
     toplineOff = !on;
     rootEl.classList.toggle('no-topline', toplineOff);
     if (keep) {
@@ -1151,6 +1162,7 @@ export function createPageMeter(deps) {
     }
     if (resetLatency) latencyMeter.reset();
     syncMon.reset();
+    skipMeter.reset();
     fidelity.reset();
     screenLink.reset();
     if (resetPerf) perf.reset();
@@ -1193,7 +1205,10 @@ export function createPageMeter(deps) {
     }
   }
 
-  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', () => syncMon.away());
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') document.addEventListener('visibilitychange', () => {
+    skipMeter.cancelPending();
+    syncMon.away();
+  });
 
   // (the line's Hertz stands on that probe until something moves: written once it is done, and once more for a slow start)
   const paintAfterProbe = () => { for (const ms of [450, 1500]) setTimeout(() => { metaDirty = true; paintLatency(true); }, ms); };
@@ -1272,7 +1287,7 @@ export function createPageMeter(deps) {
         if (cfg.probe !== undefined) { syncProbeOn = !!cfg.probe; if (syncProbe) syncProbe.set(syncProbeOn); changed = true; }
         /* (trust: the browser's times are the count, as in Chrome on Android) */
         if (cfg.trust !== undefined) { syncTrust = !!cfg.trust; changed = true; }
-        if (changed) { syncMon.setTrust(syncByShown()); syncMon.reset(); syncSkipsSeen = 0; syncLostSeen = -Infinity; perfSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }
+        if (changed) { syncMon.setTrust(syncByShown()); syncMon.reset(); skipMeter.reset(); syncSkipsSeen = 0; syncLostSeen = -Infinity; perfSkipsSeen = 0; paintLatency(true); syncLatencyMeta(); }
         /* (screen: true or false, or a helper's own port or address on this computer, which is not kept) */
         if (cfg.screen !== undefined) setScreenWatch(!!cfg.screen, { url: typeof cfg.screen === 'string' || typeof cfg.screen === 'number' ? cfg.screen : null, keep: cfg.keep !== false });
         return { ahead: framesAhead(), probe: syncProbeOn, byShown: syncByShown(), canSee: !!syncProbe, screen: screenLink.stats().asked };
@@ -1317,6 +1332,8 @@ export function createPageMeter(deps) {
     screenHz,
     setTcDiscrepancy,
     meterFace,
+    getSkipMeter: () => skipMeter.snapshot(syncMon.skips(), performance.now()),
+    resetSkipMeterWindow: skipMeter.resetWindow,
     paintLatency,
     qualityNote,
     syncLatencyMeta,
