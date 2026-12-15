@@ -21,7 +21,7 @@ import {
 } from './gl-utils.js';
 import {
   GLSL_HDR, WALL_UBO_GLSL, HYP_MINKOWSKI_GLSL, clampVelGLSL,
-  buildCatmull5TapGLSL, buildSeep8TapGLSL, worstWallGLSL,
+  buildCatmull5TapGLSL, worstWallGLSL,
 } from './fluid-shaders-common.js';
 
 defineFlag('fluid.batchSplat', true, { desc: 'Batch multi-jet velocity and dye splats into 1 vel + 1 dye pass with fused symmetry sync' });
@@ -360,14 +360,13 @@ vec2 cuspTraceUv(vec2 uv, float s, float sSpan, float dir) {
 }
 `;
 
-const CUSP_DYE_ADVECT_UNIFORMS = 'uniform sampler2D uVelocity;\nuniform sampler2D uDye;\nuniform vec2 uYRange;\nuniform vec2 uSRange;\nuniform float uDt;\nuniform float uDissip;\nuniform float uTime;\nuniform float uSeepRate;\nuniform float uSeepCap;\nuniform int uSeepReach;\n';
+const CUSP_DYE_ADVECT_UNIFORMS = 'uniform sampler2D uVelocity;\nuniform sampler2D uDye;\nuniform vec2 uYRange;\nuniform vec2 uSRange;\nuniform float uDt;\nuniform float uDissip;\nuniform float uTime;\n';
 
 const CUSP_ADVECT_DYE_FS = buildCuspMirrorFS(false, CUSP_DYE_ADVECT_UNIFORMS,
   `  vec2 uv = (vec2(ij) + 0.5) / uSize;
   float sSpan = uSRange.y - uSRange.x, s = uSRange.x + uv.y * sSpan;
   vec2 uvPrev = cuspTraceUv(uv, s, sSpan, -1.0);
   vec4 cur = clamp(uDissip * texture(uDye, uvPrev), vec4(0.0), vec4(1.0));
-` + buildSeep8TapGLSL({ outVar: 'cur', tapFn: (off) => `texelFetch(uDye, wrapIdx(ij + ${off}, sz), 0)` }) + `
   o = cur * smoothstep(uSRange.y, uSRange.y - 0.65, s);`,
   CUSP_WRAP_IDX_GLSL + CUSP_EDDY_GLSL);
 
@@ -381,16 +380,8 @@ const CUSP_MACCORMACK_DYE_FS = buildCuspMirrorFS(false, 'uniform sampler2D uDyeH
   vec4 s00 = texelFetch(uDye, wrapIdx(b0, sz), 0), s10 = texelFetch(uDye, wrapIdx(b0 + ivec2(1, 0), sz), 0);
   vec4 s01 = texelFetch(uDye, wrapIdx(b0 + ivec2(0, 1), sz), 0), s11 = texelFetch(uDye, wrapIdx(b0 + ivec2(1, 1), sz), 0);
   vec4 cur = clamp(uDissip * clamp(phiCorr, min(min(s00, s10), min(s01, s11)), max(max(s00, s10), max(s01, s11))), vec4(0.0), vec4(1.0));
-` + buildSeep8TapGLSL({ outVar: 'cur', tapFn: (off) => `texelFetch(uDyeHat, wrapIdx(ij + ${off}, sz), 0)` }) + `
   o = cur * smoothstep(uSRange.y, uSRange.y - 0.65, s);`,
   CUSP_WRAP_IDX_GLSL + CUSP_EDDY_GLSL);
-
-const CUSP_SEEP_DYE_FS = buildCuspMirrorFS(false,
-  'uniform sampler2D uDye;\nuniform float uRate;\nuniform float uCap;\nuniform int uReach;\n',
-  `  vec4 cur = texelFetch(uDye, ij, 0);
-` + buildSeep8TapGLSL({ outVar: 'cur', reachVar: 'uReach', rateVar: 'uRate', capVar: 'uCap', guard: false, tapFn: (off) => `texelFetch(uDye, wrapIdx(ij + ${off}, sz), 0)` }) + `
-  o = cur;`,
-  CUSP_WRAP_IDX_GLSL);
 
 export const CUSP_SHADERS = Object.freeze({
   QUAD_VS,
@@ -410,7 +401,6 @@ export const CUSP_SHADERS = Object.freeze({
   CUSP_ADVECT_VEL_FS,
   CUSP_ADVECT_DYE_FS,
   CUSP_MACCORMACK_DYE_FS,
-  CUSP_SEEP_DYE_FS,
 });
 
 /** Pure math helpers (exported for unit tests). */
@@ -483,13 +473,13 @@ export function createFluidCuspGL(gl, { dev: devGiven = null, isPhone = false, g
     [CUSP_BAKE_COUPLE_FS, true], [CUSP_COUPLE_VEL_FS], [CUSP_COUPLE_DYE_FS], [CUSP_SHIFT_FS],
     [CUSP_SPLAT_VEL_FS], [CUSP_SPLAT_DYE_FS], [CUSP_SYNC_VEL_FS], [CUSP_SYNC_DYE_FS],
     [CUSP_CURL_FS], [CUSP_VORTICITY_FS], [CUSP_DIV_FS], [CUSP_PRESSURE_FS], [CUSP_GRAD_SUB_FS],
-    [CUSP_ADVECT_VEL_FS], [CUSP_ADVECT_DYE_FS], [CUSP_MACCORMACK_DYE_FS], [CUSP_SEEP_DYE_FS],
+    [CUSP_ADVECT_VEL_FS], [CUSP_ADVECT_DYE_FS], [CUSP_MACCORMACK_DYE_FS],
   ];
   const allPrograms = progSpecs.map(([fs, wall]) => compileProgramWithUniforms(gl, QUAD_VS, fs, !!wall));
   const [
     bakeCoupleP, coupleVelP, coupleDyeP, shiftP, splatVelP, splatDyeP,
     syncVelP, syncDyeP, curlP, vorticityP, divP, pressureP, gradSubP,
-    advectVelP, advectDyeP, macCormackDyeP, seepDyeP,
+    advectVelP, advectDyeP, macCormackDyeP,
   ] = allPrograms;
 
   const createFbo = (w, h, fmt, filterOverride = null) =>
@@ -525,9 +515,6 @@ export function createFluidCuspGL(gl, { dev: devGiven = null, isPhone = false, g
   let dyeFade = 0.9975;
   let curlStrength = 28.0;
   let viscosity = 0.5;
-  let seepRate = 0;
-  let seepCap = 0.7;
-  let seepReach = 2;
   const mat3Scratch = new Float32Array(9);
   const invMatsBuf = new Float32Array(MAX_CUSP_PATCHES * 9);
   const idealBuf = new Float32Array(MAX_CUSP_PATCHES);
@@ -695,9 +682,6 @@ export function createFluidCuspGL(gl, { dev: devGiven = null, isPhone = false, g
       if (Number.isFinite(t.dyeFade)) dyeFade = t.dyeFade;
       if (Number.isFinite(t.curl)) curlStrength = t.curl;
       if (Number.isFinite(t.viscosity)) viscosity = Math.max(0, Math.min(1, t.viscosity));
-      if (Number.isFinite(t.seep)) seepRate = t.seep;
-      if (Number.isFinite(t.seepCap)) seepCap = t.seepCap;
-      if (Number.isFinite(t.seepReach)) seepReach = t.seepReach;
     },
 
     clear() {
@@ -854,7 +838,6 @@ export function createFluidCuspGL(gl, { dev: devGiven = null, isPhone = false, g
         ? Math.min(PRESSURE_ITERS, Math.round(pressureIters))
         : PRESSURE_ITERS;
       const globalAdvMode = dyeAdvect === 'semilag' ? 'semilag' : 'maccormack';
-      const reachScaled = Math.max(1, Math.round((seepReach * DYE_W) / 256));
       const vt = resolveViscosityTuning({ velFade, curl: curlStrength, viscosity, simRes: Math.max(SIM_W, SIM_H) });
 
       for (let ci = 0; ci < activeCount; ci++) {
@@ -919,7 +902,6 @@ export function createFluidCuspGL(gl, { dev: devGiven = null, isPhone = false, g
         if (doDye) {
           sl.mipDirty = true;
           const dyeDissip = Math.pow(dyeFade, dtDye * 60.0);
-          const seepRateStep = 0.0;
           const swapDye = () => { blit(sl.dye.write.fbo, DYE_W, DYE_H); sl.dye.swap(); };
 
           const uc = bindCuspProg(coupleDyeP, DYE_W, DYE_H, sl, fuseFlag);
@@ -931,7 +913,7 @@ export function createFluidCuspGL(gl, { dev: devGiven = null, isPhone = false, g
           gl.uniform1f(uc.uMainDyeRes, mainDyeRes);
           swapDye();
 
-          const bindAdvDyeCommon = (p, dissip, seep) => {
+          const bindAdvDyeCommon = (p, dissip) => {
             const ua = bindCuspProg(p, DYE_W, DYE_H, sl, fuseFlag);
             gl.uniform1i(ua.uVelocity, sl.vel.read.attach(0));
             gl.uniform1i(ua.uDye, sl.dye.read.attach(1));
@@ -940,33 +922,20 @@ export function createFluidCuspGL(gl, { dev: devGiven = null, isPhone = false, g
             gl.uniform1f(ua.uDt, dtDye);
             gl.uniform1f(ua.uDissip, dissip);
             if (ua.uTime != null) gl.uniform1f(ua.uTime, simTime);
-            gl.uniform1f(ua.uSeepRate, seep);
-            gl.uniform1f(ua.uSeepCap, seepCap);
-            gl.uniform1i(ua.uSeepReach, reachScaled);
           };
 
           if (slotAdvMode === 'semilag') {
-            bindAdvDyeCommon(advectDyeP, dyeDissip, fuse ? seepRateStep : 0.0);
+            bindAdvDyeCommon(advectDyeP, dyeDissip);
             swapDye();
           } else {
-            bindAdvDyeCommon(advectDyeP, 1.0, 0.0);
+            bindAdvDyeCommon(advectDyeP, 1.0);
             blit(dyeTmpFbo.fbo, DYE_W, DYE_H);
-            bindAdvDyeCommon(macCormackDyeP, dyeDissip, fuse ? seepRateStep : 0.0);
+            bindAdvDyeCommon(macCormackDyeP, dyeDissip);
             gl.uniform1i(macCormackDyeP.u.uDyeHat, dyeTmpFbo.attach(2));
             swapDye();
           }
 
-          if (!fuse) {
-            if (seepRateStep > 0) {
-              const us = bindCuspProg(seepDyeP, DYE_W, DYE_H, sl, 0);
-              gl.uniform1i(us.uDye, sl.dye.read.attach(0));
-              gl.uniform1f(us.uRate, seepRateStep);
-              gl.uniform1f(us.uCap, seepCap);
-              gl.uniform1i(us.uReach, reachScaled);
-              swapDye();
-            }
-            runSyncDye(sl);
-          }
+          if (!fuse) runSyncDye(sl);
         }
       }
     },

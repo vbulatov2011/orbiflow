@@ -1262,7 +1262,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         maxFoldSteps: MAX_FOLD_STEPS,
         perf: perfHooks,
       });
-      cuspGL.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity, seep: seepRate, seepCap, seepReach });
+      cuspGL.setTuning({ velFade, dyeFade, curl: curlStrength, viscosity });
       curVpW = 0;
       curVpH = 0;
     } catch {

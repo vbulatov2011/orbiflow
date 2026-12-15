@@ -40,7 +40,7 @@ function checkBalanced(src, name) {
 
 test('CUSP_SHADERS are valid GLSL ES 3.00 with balanced delimiters and zero WebGL1 tokens', () => {
   const entries = Object.entries(CUSP_SHADERS).filter(([k]) => k.endsWith('_VS') || k.endsWith('_FS'));
-  assert.equal(entries.length, 18);
+  assert.equal(entries.length, 17);
   for (const [name, src] of entries) {
     assert.ok(src.startsWith('#version 300 es\n'), `${name}: must start with #version 300 es`);
     assert.ok(src.includes('precision highp float;'), `${name}: missing precision highp float`);
@@ -160,11 +160,11 @@ test('createFluidGL lazily initializes cusp solver on cusped domains and handles
     assert.equal(env.events.programsCompiled, 22);
     assert.equal(f.stats().cuspCount, 0);
 
-    // Cusped domain (25i) lazily compiles the 17 cusp programs and activates 1 cusp patch
+    // Cusped domain (25i) lazily compiles the 16 cusp programs and activates 1 cusp patch
     const m25i = makeModel(parseSignature('25i'));
     const d25i = buildFluidDomain(m25i);
     f.setDomain(d25i, { preserve: false, burst: false });
-    assert.equal(env.events.programsCompiled, 39);
+    assert.equal(env.events.programsCompiled, 38);
     assert.equal(f.stats().cuspCount, 1);
 
     // Feed real Jets packets (jets + deep wells) and step + render across all charts
@@ -214,7 +214,7 @@ test('createFluidGL lazily initializes cusp solver on cusped domains and handles
   }
 });
 
-test('cusp solver fuses mirror sync + seep, batches splats, reports perfHooks/knobs, caches static displayUvFbo, and paces peripheral cusps', () => {
+test('cusp solver fuses mirror sync, batches splats, reports perfHooks/knobs, caches static displayUvFbo, and paces peripheral cusps', () => {
   const env = createMockWebGL2();
   try {
     let fboPasses = 0;
@@ -229,7 +229,8 @@ test('cusp solver fuses mirror sync + seep, batches splats, reports perfHooks/kn
     const f = createFluidGL(env.overlayCanvas, { perf });
     f.setVisible(true);
 
-    // 1. Ideal corner (*23i): fused mirror symmetry + fused seep eliminate all CUSP_SYNC_* and CUSP_SEEP_DYE_FS draws
+    // 1. Ideal corner (*23i): fused mirror symmetry eliminates all CUSP_SYNC_* draws (the cusp has no seep: its rate was
+    // always 0, and its program and its uniforms are gone)
     const mStar = makeModel(parseSignature('*23i'));
     const dStar = buildFluidDomain(mStar);
     f.setDomain(dStar, { preserve: false, burst: false });
@@ -241,18 +242,17 @@ test('cusp solver fuses mirror sync + seep, batches splats, reports perfHooks/kn
     assert.equal(f.step(1 / 60), true);
     assert.equal(env.events.drawsByTag.get('CUSP_SYNC_VEL_FS') || 0, 0, 'fused *23i must skip CUSP_SYNC_VEL_FS');
     assert.equal(env.events.drawsByTag.get('CUSP_SYNC_DYE_FS') || 0, 0, 'fused *23i must skip CUSP_SYNC_DYE_FS');
-    assert.equal(env.events.drawsByTag.get('CUSP_SEEP_DYE_FS') || 0, 0, 'fused *23i must fuse CUSP_SEEP_DYE_FS');
+    assert.equal(CUSP_SHADERS.CUSP_SEEP_DYE_FS, undefined, 'the cusp has no seep program');
     assert.ok((env.events.drawsByTag.get('CUSP_SPLAT_DYE_FS') || 0) <= 1, 'batched cusp splats collapse to <=1 dye pass');
     assert.ok(fboPasses > 30, `perfHooks must include cusp FBO passes, got ${fboPasses}`);
 
-    // Unfused fallback restores explicit vel/dye sync passes and keeps cusp seep disabled
+    // Unfused fallback restores explicit vel/dye sync passes
     setFlags({ 'fluid.fusePasses': false });
     try {
       env.events.drawsByTag.clear();
       assert.equal(f.step(1 / 60), true);
       assert.ok((env.events.drawsByTag.get('CUSP_SYNC_VEL_FS') || 0) >= 4);
       assert.ok((env.events.drawsByTag.get('CUSP_SYNC_DYE_FS') || 0) >= 1);
-      assert.equal(env.events.drawsByTag.get('CUSP_SEEP_DYE_FS') || 0, 0);
     } finally {
       setFlags({ 'fluid.fusePasses': true });
     }
@@ -336,7 +336,7 @@ test('createFluidCuspGL dispose releases all GL programs, textures, and FBOs', (
     assert.equal(cg.count(), 1);
     cg.dispose();
     assert.equal(cg.count(), 0);
-    assert.equal(env.events.deletedPrograms, 17);
+    assert.equal(env.events.deletedPrograms, 16);
     assert.ok(env.events.deletedFbos >= 11);
     assert.ok(env.events.deletedTextures >= 11);
   } finally {
@@ -364,7 +364,7 @@ test('fluid.cuspCadence knob supports auto, half (round-robin <=1 cusp/frame), z
     const f = createFluidGL(env.overlayCanvas);
     f.setVisible(true);
 
-    // 1. 'half' on prominent 23i (1 cusp): velocity+pressure steps every 2nd frame, dye every frame via semilag+seep
+    // 1. 'half' on prominent 23i (1 cusp): velocity+pressure steps every 2nd frame, dye every frame via semilag
     const m23i = makeModel(parseSignature('23i'));
     f.setDomain(buildFluidDomain(m23i), { preserve: false, burst: false });
     const discArgs = { W: 800, H: 800, dpr: 2, chart: 'disc', picToDom: { kind: 'H', M: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, dark: true };
@@ -382,7 +382,7 @@ test('fluid.cuspCadence knob supports auto, half (round-robin <=1 cusp/frame), z
       assert.equal(env.events.drawsByTag.get('CUSP_MACCORMACK_DYE_FS') || 0, 0);
     }
     assert.equal(velFrames23i, 3, '23i half cadence steps velocity on exactly 3 of 6 frames');
-    assert.equal(dyeFrames23i, 6, '23i half cadence steps semilag+seep dye on all 6 frames');
+    assert.equal(dyeFrames23i, 6, '23i half cadence steps semilag dye on all 6 frames');
 
     // 2. 'half' on multi-cusp iii (3 cusps): round-robin strictly steps AT MOST 1 cusp per frame (zero spikes!)
     const m3i = makeModel(parseSignature('iii'));
