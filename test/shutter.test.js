@@ -13,6 +13,7 @@ import { stepSphere, panPeirce } from '../src/sphere.js';
 import { resetFlags } from '../src/flags.js';
 import { so21StepToPSU, eMul, eI } from '../src/vendor/motion/motion-60hz.js';
 import { psuMul } from '../src/vendor/psu.js';
+import { fakeCanvas, swapGlobals } from './_dom.js';
 
 test('the moments of an exposure are added up, whatever blend was used to draw one of them', () => {
   // (a stand-in for the card that keeps the blend it is told: at each moment the figure is drawn with a blend of its own,
@@ -266,26 +267,12 @@ function createShutterMockEnv() {
     uniform1i: () => {}, uniform1f: () => {}, uniform2f: () => {}, uniform3f: () => {}, uniform4f: () => {},
     uniform1fv: () => {}, uniform2fv: () => {}, uniform3fv: () => {}, uniform4fv: () => {}, uniformMatrix3fv: () => {},
   };
-  const canvas = {
-    width: 0, height: 0, className: 'fluid-gl', style: {},
-    parentElement: { insertBefore: () => {} },
-    getContext: (type) => (type === 'webgl2' ? gl : null),
-    addEventListener: () => {}, setAttribute: () => {},
-  };
-  const overlayCanvas = {
-    parentElement: canvas.parentElement,
-    getContext: () => null,
-    addEventListener: () => {}, setAttribute: () => {},
-  };
-  const prevDoc = globalThis.document;
-  const prevWin = globalThis.window;
-  globalThis.document = { createElement: () => canvas };
-  globalThis.window = { devicePixelRatio: 2, innerWidth: 1024, innerHeight: 1366, matchMedia: () => ({ matches: true }) };
-  const restore = () => {
-    if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
-    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
-  };
-  return { overlayCanvas, restore };
+  const canvas = fakeCanvas({ gl }), overlayCanvas = fakeCanvas();
+  const swap = swapGlobals({
+    document: { createElement: () => canvas },
+    window: { devicePixelRatio: 2, innerWidth: 1024, innerHeight: 1366, matchMedia: () => ({ matches: true }) },
+  });
+  return { overlayCanvas, restore: swap.restore };
 }
 
 test('picToDomBeforeExact matches picToDomBefore (< 1e-10) on small steps across H, E, and S', () => {
@@ -476,9 +463,8 @@ test('fluid-loop stepAndRender(stepSec, pace, frameMotion) eliminates apart drop
 
 test('fluid-loop engages fluidShutter from frame 1 and across >200 ms warmup gaps when exact deltaH is supplied', () => {
   const env = createShutterMockEnv();
-  const prevPerf = globalThis.performance;
   let fakeNow = 100;
-  globalThis.performance = { now: () => fakeNow };
+  const perf = swapGlobals({ performance: { now: () => fakeNow } });
   try {
     resetFlags();
     const m = makeModel(parseSignature('o33'));
@@ -525,7 +511,7 @@ test('fluid-loop engages fluidShutter from frame 1 and across >200 ms warmup gap
     assert.equal(fl.wasShut(), true, 'frame 2 after >200ms warmup gap must stay blurred with exact deltaH');
     assert.equal(fl.fluidShutter().shut, 2);
   } finally {
-    globalThis.performance = prevPerf;
+    perf.restore();
     resetFlags();
     env.restore();
   }
@@ -536,9 +522,8 @@ test('fluid-loop engages fluidShutter from frame 1 and across >200 ms warmup gap
 // frame was exposed over two thirds of its way, the last third left bare between its smear and the frame before's.
 for (const [distance, passes] of [[0.025, 2], [0.16, 3]]) test(`fluidShutter: a frame a tick late is exposed over its whole step, as one on time is (${passes} passes)`, () => {
   const env = createShutterMockEnv();
-  const prevPerf = globalThis.performance;
   let fakeNow = 500;
-  globalThis.performance = { now: () => fakeNow };
+  const perf = swapGlobals({ performance: { now: () => fakeNow } });
   try {
     resetFlags();
     const m = makeModel(parseSignature('3333'));
@@ -569,7 +554,7 @@ for (const [distance, passes] of [[0.025, 2], [0.16, 3]]) test(`fluidShutter: a 
     assert.ok(Math.abs(late / onTime - 1) < 0.03, `a tick late: ${(late / onTime).toFixed(3)} of the step's way, not two thirds`);
     assert.ok(Math.abs(veryLate / onTime - 1) < 0.03, `a frame late: ${(veryLate / onTime).toFixed(3)} of the step's way`);
   } finally {
-    globalThis.performance = prevPerf;
+    perf.restore();
     resetFlags();
     env.restore();
   }
@@ -577,9 +562,8 @@ for (const [distance, passes] of [[0.025, 2], [0.16, 3]]) test(`fluidShutter: a 
 
 for (const [distance, passes] of [[0.025, 2], [0.16, 3]]) test(`fluidShutter carries forward decayed shutter blur across <=2 empty polling beats while holding (${passes} passes)`, () => {
   const env = createShutterMockEnv();
-  const prevPerf = globalThis.performance;
   let fakeNow = 500;
-  globalThis.performance = { now: () => fakeNow };
+  const perf = swapGlobals({ performance: { now: () => fakeNow } });
   try {
     resetFlags();
     const m = makeModel(parseSignature('3333'));
@@ -663,7 +647,7 @@ for (const [distance, passes] of [[0.025, 2], [0.16, 3]]) test(`fluidShutter car
     const gm = fl.getGpuMetrics();
     assert.ok(gm && gm.fboPasses > 0 && gm.drawCalls >= gm.fboPasses, 'fluidLoop.getGpuMetrics forwards fluidGL metrics');
   } finally {
-    globalThis.performance = prevPerf;
+    perf.restore();
     resetFlags();
     env.restore();
   }
