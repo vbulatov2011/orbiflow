@@ -13,8 +13,8 @@
 // What is left of The Folding's prints (Sun 13 Dec 2026): Paisley, the SHAPE print (src/shapes.js) of the motif of
 // src/patterns/paisley.js, the one print src/unfold.js asks for. The checkerboard and the rings, the registry of shape
 // patterns, the selector's list and fillPrint (the plane view's canvas fill) were never reached from the page and are
-// gone; render3d.js's modes 1 and 2 (the checkerboard's and the rings' formulas in its shader) wait for the renderer's
-// own lane.
+// gone; render3d.js's modes 1 and 2 (the checkerboard's and the rings' formulas in its shader) went with them on Mon 14
+// Dec 2026 (the take-out lane hands).
 //
 //   DEFAULT_PATTERN          'paisley': the five judges of the round all asked for a new default, and Paisley had their
 //                            best mean score (notes/patterns-round.md)
