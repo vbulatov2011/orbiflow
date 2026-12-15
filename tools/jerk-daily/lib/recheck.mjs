@@ -17,8 +17,8 @@
 import { pacific } from './day.mjs';
 import { ancestry, buildIdOf, dirtyBuild, fetchMain, git, MAIN_REF, repoDirOf, repoOf, resolveIds } from './builds.mjs';
 import { loadGroup, slimLoad } from './load-context.mjs';
-import { classify, deviceHintsOf, matchesAction, matchesNamedView, NOTE_NAME_WORDS, recordedTurn, visibleReading } from './notes.mjs';
-import { returnMeasurement } from './return-reading.mjs';
+import { deviceHintsOf, matchesNamedView, NOTE_NAME_WORDS, visibleReading } from './notes.mjs';
+import { gestureOf, returnMeasurement } from './return-reading.mjs';
 import { appCounted, primaryPage } from './pages.mjs';
 import { annotateAttended, browserOf, deviceModelOf, hasHand, isUserEpisode, watched } from './telemetry.mjs';
 import { sameSurface, surfaceOf } from './surface-view.mjs';
@@ -612,35 +612,6 @@ function ipadModel(e) {
   if (e?.devKey !== 'ipad') return null;
   const model = e.devModel || deviceModelOf(e);
   return model === 'M1' || model === 'M4' ? model : null;
-}
-
-// Keep the distinctions made when the episode was joined to the note. A
-// drag can suggest rotation only when the original has no recorded turn.
-function gestureOf(n, original) {
-  const actHint = n.hints.act;
-  const { panSource } = classify(n.text);
-  // The speed control (play-rate) can change while the camera is still.
-  if (actHint === 'play') return { action: 'play', matches: e => e.act === 'play' || (!e.act && e.playing === true) };
-  if (original && ((actHint === 'rotate' && recordedTurn(original)) ||
-      (actHint === 'pointer' && recordedTurn(original, true)))) {
-    const primary = recordedTurn(original, true);
-    return { action: 'turn', matches: e => recordedTurn(e, primary) };
-  }
-  const specific = ['pointer', 'scroll'].includes(actHint) && ['drag', 'wheel'].includes(original?.act);
-  const mouse = /\b(?:mouse|track ?pad)\b/i.test(n.text);
-  const action = panSource || (specific ? original.act : actHint === 'pointer' && mouse ? 'drag' : actHint);
-  const c = { actHint: action, panSource };
-  const primary = !panSource && original && matchesAction(original, c, true);
-  // A named mouse takes precedence even when the original predates pointer
-  // traces. A drag with no recorded input cannot confirm a mouse gesture.
-  const input = action === 'drag' && (mouse ? 'mouse'
-    : original?.dragInputs?.length === 1 ? original.dragInputs[0] : null);
-  return {
-    input,
-    action: input ? input + ' drag' : action,
-    matches: e => matchesAction(e, c, primary) && (!input || e.dragInputs?.includes(input)) &&
-      !(action === 'drag' && e.dragResponseOnlyMs && !e.dragInputs?.length),
-  };
 }
 
 // The first visit stays in the record. For checking the gesture prefer

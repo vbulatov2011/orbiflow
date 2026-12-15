@@ -1057,6 +1057,17 @@ Two reviews (safety, correctness) of stage two; what changed:
 
 ## Meter comparisons on the daily page
 
+The private `summary.reportCoverage` counts each visual or motion report from
+that day once, including reports without a named meter. A row for any meter,
+even an unknown result, counts as representation. The page lists the remaining
+reports and brings forward any reported miss without an explicit miss verdict.
+These entries link to the original note. Their checks use the same probes as
+later visits, applied only to the selected episode. A rejected visit supplies
+a reason, no readings and no CPU pressure. A drawn frame or an actual settled
+measurement is required. A drag with no input type cannot establish mouse
+response time. A sample by itself supplies no additional verdict. This section
+does not enter the historical comparison file or the agreement score.
+
 The score step writes `summary.verdicts`. The page at `#verdicts` groups it by meter and
 print. Its rows are one (note id, meter) each. The two booleans are the reported visual
 fault (`expected`) and whether the meter caught it (`observed`, null for unknown). A

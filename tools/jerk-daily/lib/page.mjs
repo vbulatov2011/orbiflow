@@ -580,7 +580,7 @@ function noteItem(n, summary, config) {
   const rec = url ? ` · <a href="${esc(url)}" target="_blank" rel="noopener">its entry in REQUESTS.md</a>`
     : Array.isArray(summary.requests) && summary.requests.length ? ' · not in REQUESTS.md yet' : '';
   return `<li class="note" data-ss-id="note-${safeId(n.id)}">
-<div class="note-head"><span class="time">${esc(noteClock(n, config) || '–')}</span><span class="chip st-${st.v}">${icon(st.v, 14)}${st.word}</span>${meter}</div>
+<div class="note-head" id="report-${safeId(n.id)}"><span class="time">${esc(noteClock(n, config) || '–')}</span><span class="chip st-${st.v}">${icon(st.v, 14)}${st.word}</span>${meter}</div>
 <blockquote>${esc(n.text)}</blockquote>
 <div class="meta">${meta.map(esc).join(' · ')}${selected ? ' · ' + selected : ''}${rec}</div>
 ${popReadings(n, config)}
@@ -588,6 +588,32 @@ ${n.why ? `<p class="note-why"><b>${st.why}:</b> ${esc(n.why)}</p>` : ''}
 ${otherGesture(n, config)}
 ${nearbyNote(n, config)}
 </li>`;
+}
+
+function coverageSection(summary, config) {
+  const c = summary.reportCoverage;
+  if (!c?.total || c.date !== summary.date) return '';
+  const notes = new Map(summary.notes.items.map(n => [n.id, n]));
+  const list = rows => '<ol class="notes">' + rows.map(row => {
+    const n = notes.get(row.id);
+    const device = tabletLabel(n) ?? devLabel(summary, config, n.devKey);
+    const meta = [device + (n.inferred ? ' (inferred)' : ''), n.browser, n.view && displayView(n.view)].filter(Boolean);
+    const link = episodeLink(row.episodeId, row.episodeTs, n.build, config);
+    const context = link ? link + ' · CPU pressure ' + esc(row.cpuPeak || 'unknown') : esc(row.reason || 'No matching episode');
+    const missing = row.checks.filter(m => !m.detail).map(m => m.label);
+    const saved = row.checks.filter(m => m.detail).map(m =>
+      `<p class="note-why"><b>${esc(m.label)}</b> · ${esc(m.detail)}</p>`).join('');
+    const gap = missing.length ? 'Missing ' + listWords(missing) : !saved ? 'No specific check for this report' : '';
+    return `<li class="note"><div class="note-head"><a href="#report-${safeId(n.id)}">Note at ${esc(noteClock(n, config) || 'unknown time')}</a>${row.covered ? '<span class="chip">Also in the meter table</span>' : ''}</div>
+<div class="meta">${meta.map(esc).join(' · ')} · ${context}</div>
+${gap ? '<p class="note-why"><b>' + esc(gap) + '</b></p>' : ''}${saved}</li>`;
+  }).join('') + '</ol>';
+  const reports = c.rows.filter(r => r.reported);
+  const other = c.rows.filter(r => !r.reported);
+  return `<h3>Report coverage on ${esc(shortDate(c.date))}</h3>
+<p class="lede">${c.represented} of ${plural(c.total, 'visual or motion report')} had a row for skips, pops, ghosts or blur. ${c.unscored} had no row. Each report counts once here. A saved measurement alone cannot establish what appeared on screen.</p>
+${reports.length ? '<h3>' + plural(reports.length, 'reported miss', 'reported misses') + ' without a matching meter verdict</h3>' + list(reports) : ''}
+${other.length ? '<details class="more"><summary>' + plural(other.length, reports.length ? 'other report' : 'report') + ' outside the meter table</summary>' + list(other) + '</details>' : ''}`;
 }
 
 function notesSection(summary, config) {
@@ -1450,7 +1476,7 @@ ${section('devices', 'Devices', `${pressure}<div class="tiles">${devs.map((o) =>
 ${section('play4x', 'Play at 4x', play4xSection(summary, config))}
 ${section('recheck', 'Waiting for your look', recheckSection(summary, config))}
 ${section('noticed', 'What you noticed', notesSection(summary, config))}
-${summary.verdicts ? section('verdicts', 'How the meters matched your notes', verdictTable(summary.verdicts)) : ''}
+${summary.verdicts ? section('verdicts', 'How the meters matched your notes', coverageSection(summary, config) + verdictTable(summary.verdicts)) : ''}
 ${section('fixes', 'Fix queue', fixSection(summary, config))}
 ${section('builds', 'Builds and copies', buildsSection(summary, config))}
 ${section('main', "Main's health", mainSection(summary, config))}

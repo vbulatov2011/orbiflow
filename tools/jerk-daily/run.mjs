@@ -859,6 +859,10 @@ async function runDay(env, { date, steps, mode }) {
         : readJsonl(join(dayDir, 'telemetry.jsonl'));
       summary.verdicts = V.updateVerdicts({ date, baseline, previous,
         notes: failed('notes') ? null : notes, episodes, config });
+      if (!failed('notes') && summary.notes?.items) {
+        const C = await part('report-coverage');
+        summary.reportCoverage = C.reportCoverage(date, summary.notes.items, episodes, summary.verdicts, config);
+      }
       summary.telemetry = telemetryWords();
       summary.run = run;
       ctx.summary = summary;

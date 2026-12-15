@@ -18,10 +18,13 @@ const meterOnly = /\b(?:says?|saying|show(?:s|ing)?|reads?|reports?|reporting|de
 const missed = /\b(?:undercount\w*|(?:counter|meter|telemetry) (?:is |was )?(?:not|never|isn't|doesn't|didn't) (?:updat\w*|increment\w*|count\w*|show\w*))\b/i;
 const agrees = /\b(?:also (?:reported|registered|shown|counted|recorded) in (?:the )?(?:telemetry|meter)|(?:counter|meter|telemetry) (?:also )?(?:agrees|shows it|caught it|counts it))\b/i;
 
+const meterText = note => String(note.text || '').replace(/[’‘]/g, "'").replace(/,/g, ' ').replace(/\s+/g, ' ');
+export const acknowledgedDelay = note => /\b(?:oh )?now (?:it's|it is|they're) (?:reflected|registered|counted|reported)\b/i.test(meterText(note));
+
 // A reported counter is not itself evidence of a visible defect. "Smooth"
 // alone says nothing about ghosts. It can contradict an explicit ghost count.
 export function judgements(note) {
-  const text = String(note.text || '').replace(/[’‘]/g, "'").replace(/,/g, ' ').replace(/\s+/g, ' ');
+  const text = meterText(note);
   const c = classify(text);
   if (c.symptoms.some(k => ['asks-for-a-test', 'retracted', 'meter-ui'].includes(k))) return [];
   const out = [];
@@ -66,7 +69,7 @@ export function judgements(note) {
   if (out.length === 1 && out[0].expected && !c.symptoms.includes('simulation-speed')) {
     // The line can show a positive count and still miss most of a burst.
     // A delayed update explicitly acknowledged in the note stays partial.
-    if (/\b(?:oh )?now (?:it's|it is|they're) (?:reflected|registered|counted|reported)\b/i.test(text)) return [];
+    if (acknowledgedDelay(note)) return [];
     if (c.meterMissedClaim || missed.test(text)) out[0].explicit = false;
     else if (c.symptoms.includes('meter-agrees') || agrees.test(text)) out[0].explicit = true;
   }
@@ -74,14 +77,23 @@ export function judgements(note) {
 }
 
 const count = x => Number.isSafeInteger(x) && x >= 0 ? x : null;
+// A linked replay can be useful to inspect even when it cannot support
+// a meter reading. Tell the daily reader which comparison ruled it out.
+export function observationGap(n, e, c, named) {
+  if (!e || !e.attended || e.sleep) return 'No attended visit';
+  if (e.surfaceMixed || n.surfaceMixed) return 'Several surface drawings in one episode';
+  if ((n.devKey !== e.devKey && !n.inferred) ||
+      (n.devKey === 'ipad' && n.devModel && n.devModel !== e.devModel)) return 'Device mismatch';
+  if (n.build !== e.build) return 'Build mismatch';
+  if (n.browser && e.browser && n.browser !== e.browser) return 'Browser mismatch';
+  if (n.afterReach || e.ts < n.ts - 30000 || e.ts - (e.dur || 0) > n.ts + 30000) return 'Outside the 30-second window';
+  if (['sig', 'print', 'chart'].some(k => n.viewParts?.[k] && n.viewParts[k] !== e[k]) ||
+      !matchesNamedView(e, named, c.deviceSure)) return 'View mismatch';
+  if (c.actHint && !matchesAction(e, c)) return 'Gesture mismatch';
+  return null;
+}
 function readings(n, e, c, named) {
-  if (!e || !e.attended || !(e.frames > 0) || e.sleep || e.surfaceMixed || n.surfaceMixed ||
-      (n.devKey !== e.devKey && !n.inferred) || n.build !== e.build ||
-      (n.devKey === 'ipad' && n.devModel && n.devModel !== e.devModel) ||
-      ['sig', 'print', 'chart'].some(k => n.viewParts?.[k] && n.viewParts[k] !== e[k]) ||
-      (n.browser && e.browser && n.browser !== e.browser) || n.afterReach ||
-      e.ts < n.ts - 30000 || e.ts - (e.dur || 0) > n.ts + 30000) return null;
-  if (!matchesNamedView(e, named, c.deviceSure) || (c.actHint && !matchesAction(e, c))) return null;
+  if (!(e?.frames > 0) || observationGap(n, e, c, named)) return null;
   return {
     frames: count(e.frames), skips: count(e.counted ?? e.skips), pops: count(e.pops),
     ghosts: e.ghostLostDetail || !(e.ghostSamples > 0 || e.legacyDelta) ? null : count(e.ghostFrames),

@@ -17783,3 +17783,39 @@ Zero saved figure alerts with no confirmed comparison stays unknown.
 
 **Waiting for his look** at [the daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#noticed)
 and [the second view on M4 iPad Chrome](<https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8872128504_0.5421167242_-2.8803586558&eye=3.113_0.282_0.91_1.063>).
+
+## Tue 15 Dec 2026 · daily coverage of visual complaints (Hub #159)
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+A report can name a visible failure without specifying which of the four
+meters should have seen it. The private daily comparison now counts each
+report once and links back to its note. It lists the checks available on
+the original visit and the measurements still missing. Rejected visits
+get a reason. The four-meter comparison keeps its original denominator.
+
+The telemetry blocks are in the entries above for Mon 14 Dec. Of 49 motion
+or visual reports, 26 had meter rows. The other 23 included three explicit
+reports of missed events. At 10:27 (n-1214-102714, 15616), six of seven
+skips preceded the recorded Play start. At 14:32 (n-1214-143224, 16440)
+the iPad drag lacked mouse timing. At 22:26 (n-1214-222628, 18824) CPU
+pressure was nominal but wheel activity gave no fixed-camera dye sample.
+The 10:07 crop (n-1214-100751, 15552) and 13:15 highlighted handle
+(n-1214-131537, 15946) likewise lacked a viewport or handle check. Neither
+was described as an explicit miss by the reporter.
+
+- 0. Swept both report classes, multiple meters, missing readings, delayed
+  acknowledgments, competing views, gestures, devices and build mismatches.
+- 1. The original visit and later visits now share gesture and sample rules.
+- 7. Kept private coverage separate from the historical comparison file.
+- 8. Reused the saved day without a collector request or additional frame work.
+- 9. Checked the expanded list and note targets in Chromium on the mini at
+  framed Pixel 10, iPad Chrome and laptop widths. Inspected the phone view.
+- 10. Reproduced the omissions. A measured draw interval alone proves
+  neither a displayed frame nor the cause of a visual fault.
+- 11. No hardware, Safari or full gate. This changes the report only. The
+  underlying visual faults still need confirmation on the named devices.
+  Scheduled device runs with the changed daily code need renewed approval.
+
+**Waiting for his look** at [the daily comparison](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)
+for the M5 Safari, M4 iPad Chrome and M5 Chrome reports.

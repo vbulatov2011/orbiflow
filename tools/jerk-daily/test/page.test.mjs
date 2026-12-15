@@ -62,6 +62,32 @@ const sectionOf = (h, id) => {
   return m[0];
 };
 const css = (h) => h.match(/<style>([\s\S]*?)<\/style>/)[1];
+
+test('coverage links the original notes and accepted visits even with no meter groups', () => {
+  const s = structuredClone(sample);
+  const [a, b] = s.notes.items;
+  Object.assign(a, { text: 'private note text', category: 'visual', inferred: true, build: 'abc1234' });
+  Object.assign(b, { category: 'jerk' });
+  s.verdicts = { from: s.date, to: s.date, days: 1, count: 0, rows: [] };
+  s.reportCoverage = { date: s.date, total: 2, represented: 0, unscored: 2, rows: [
+    { id: a.id, reported: true, episodeId: 120, episodeTs: 1797000000000, cpuPeak: 'serious',
+      checks: [{ label: 'Play timing', detail: '1 at or after <start>' }, { label: 'visible skip counter' }] },
+    { id: b.id, reported: false, checks: [] },
+  ] };
+  const page = renderPage({ summary: s, history: sampleHistory, config });
+  const v = sectionOf(page, 'verdicts');
+  assert.match(v, /0 of 2 visual or motion reports/);
+  assert.match(v, /1 reported miss without a matching meter verdict/);
+  assert.match(v, /Missing visible skip counter/);
+  assert.match(v, /1 at or after &lt;start&gt;/);
+  assert.match(v, /inferred.*episode=120.*CPU pressure serious/);
+  assert.match(v, /1 other report outside the meter table[\s\S]*No matching episode/);
+  assert.doesNotMatch(v, /private note text/);
+  for (const x of [a, b]) {
+    assert.ok(v.includes('href="#report-' + x.id + '"'));
+    assert.ok(sectionOf(page, 'noticed').includes('id="report-' + x.id + '"'));
+  }
+});
 // What he can read: the page without its style, its scripts and its embedded data.
 const readable = (h) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<script\b[\s\S]*?<\/script>/g, '');
 const text = (h) => unesc(readable(h).replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ');

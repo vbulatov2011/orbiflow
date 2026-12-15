@@ -2,7 +2,7 @@
 // Look for actual readings on the eligible visits, independently of the
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
-  classify, figureComparisons, figureCompared, figureReading, firedText, jetReadingVisible, matchingClips, motionChecks, playEvidence,
+  classify, figureComparisons, figureCompared, figureReading, firedText, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
   barGrade, matchingPops, missingEvidence, recordedTurn, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
 import { hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
@@ -15,6 +15,35 @@ import { generatorReading } from './generator-marks.mjs';
 import { hasLongDrawGap } from './interaction.mjs';
 import { LIFECYCLE_JERK_ANOMALIES } from './baselines.mjs';
 import { slimPresentation, timingEvidence } from './presentation.mjs';
+
+// Keep the distinctions made when the episode was joined to the note. A
+// drag can suggest rotation only when the original has no recorded turn.
+export function gestureOf(n, original) {
+  const actHint = n.hints.act;
+  const { panSource } = classify(n.text);
+  // The speed control (play-rate) can change while the camera is still.
+  if (actHint === 'play') return { action: 'play', matches: e => e.act === 'play' || (!e.act && e.playing === true) };
+  if (original && ((actHint === 'rotate' && recordedTurn(original)) ||
+      (actHint === 'pointer' && recordedTurn(original, true)))) {
+    const primary = recordedTurn(original, true);
+    return { action: 'turn', matches: e => recordedTurn(e, primary) };
+  }
+  const specific = ['pointer', 'scroll'].includes(actHint) && ['drag', 'wheel'].includes(original?.act);
+  const mouse = /\b(?:mouse|track ?pad)\b/i.test(n.text);
+  const action = panSource || (specific ? original.act : actHint === 'pointer' && mouse ? 'drag' : actHint);
+  const c = { actHint: action, panSource };
+  const primary = !panSource && original && matchesAction(original, c, true);
+  // A named mouse takes precedence even when the original predates pointer
+  // traces. A drag with no recorded input cannot confirm a mouse gesture.
+  const input = action === 'drag' && (mouse ? 'mouse'
+    : original?.dragInputs?.length === 1 ? original.dragInputs[0] : null);
+  return {
+    input,
+    action: input ? input + ' drag' : action,
+    matches: e => matchesAction(e, c, primary) && (!input || e.dragInputs?.includes(input)) &&
+      !(action === 'drag' && e.dragResponseOnlyMs && !e.dragInputs?.length),
+  };
+}
 
 // The selected view is already matched by recheck. A sharpness comparison
 // also needs the recorded scale. The worst grade can be from another instant.

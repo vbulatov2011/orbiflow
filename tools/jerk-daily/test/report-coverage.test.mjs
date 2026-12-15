@@ -1,0 +1,80 @@
+// Sweep the report classes, the named-meter boundary and the selected
+// episode constraints independently of whether a visit fired any alert.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { reportCoverage } from '../lib/report-coverage.mjs';
+import { loadConfig } from '../lib/day.mjs';
+
+const config = loadConfig(undefined, null);
+const date = '2026-12-14', ts = Date.parse(date + 'T18:00:00Z');
+const view = { sig: '642', print: 'jets', chart: 'disc' };
+const e = { ...view, id: 1, ts, build: '010203a', devKey: 'ipad', devModel: 'M4', browser: 'Chrome',
+  frames: 50, app: 'orbiflow', attended: true, act: 'drag', skips: 7, sess: 'private-session',
+  url: 'https://example.com/private-link', loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious' } };
+const n = { id: 'n-1214-143224', ts, devKey: 'ipad', devModel: 'M4', browser: 'Chrome', viewParts: view,
+  build: e.build, hints: { act: 'pointer' }, episodeId: 1, episodeTs: ts, category: 'jerk', caught: 'no',
+  symptoms: ['pointer', 'slow', 'request', 'missed-by-meter'], text: "My mouse is slow. Telemetry isn't showing it." };
+const coverage = (notes, episodes = [e], rows = []) => reportCoverage(date, notes, episodes, { rows }, config);
+const row = (change = {}, note = {}) => coverage([{ ...n, ...note }], [{ ...e, ...change }]).rows[0];
+
+test('one report per ID across dates, multiple meters, unknowns and separate reports of missed events', () => {
+  const second = { ...n, id: 'n-1214-143225', category: 'visual', symptoms: ['ghosting'] };
+  const third = { ...n, id: 'n-1214-143226' };
+  const rows = [{ id: n.id, date, basis: 'explicit', outcome: 'miss' },
+    { id: n.id, date, basis: 'telemetry', outcome: 'hit' },
+    { id: second.id, date, outcome: 'unknown' }, { id: third.id, date: '2026-12-13' }];
+  const c = coverage([n, n, second, third], [e], rows);
+  assert.deepEqual([c.total, c.represented, c.unscored, c.rows.length], [3, 2, 1, 1]);
+  assert.equal(c.rows[0].id, third.id);
+  assert.equal(c.rows[0].reported, true);
+  const [separate] = coverage([n], [e], rows.slice(1)).rows;
+  assert.equal(separate.covered && separate.reported, true);
+  for (const patch of [{ category: 'ui' }, { category: 'feature' }, { request: true },
+    { symptoms: ['retracted'] }, { symptoms: ['asks-for-a-test'] }])
+    assert.equal(coverage([{ ...n, ...patch }]).total, 0);
+  for (const patch of [{ text: 'Oh, now it’s reflected' }, { symptoms: ['meter-ui'] },
+    { symptoms: ['meter-false-alarm'] }]) assert.equal(row({}, { ...patch, detectorBug: true }).reported, false);
+});
+
+test('mouse input, Play boundary and fixed-camera motion each need their own evidence', () => {
+  const drag = { dragSubmitMs: { mouse: 190 } };
+  const mouse = r => r.checks.find(c => c.label === 'mouse drag timing').detail;
+  const missing = row(drag);
+  assert.equal(missing.episodeId, 1);
+  assert.equal(missing.cpuPeak, 'serious');
+  assert.equal(mouse(missing), null);
+  assert.equal(mouse(row({ ...drag, dragInputs: ['touch'] })), null);
+  assert.equal(mouse(row({ ...drag, dragResponseOnlyMs: { mouse: 35 } })), null);
+  assert.match(mouse(row({ ...drag, dragInputs: ['mouse'] })), /190 ms/);
+  const play = row({ act: 'play', devKey: 'other', browser: 'Safari', playBoundary: { before: 6, atMs: 44 } },
+    { text: 'The first Play jumps', category: 'visual', hints: { act: 'play' }, symptoms: ['jumps', 'missed-by-meter'],
+      inferred: true, devKey: 'm5', browser: 'Safari' });
+  assert.match(play.checks.find(m => m.label === 'Play timing').detail, /6 skips before.*1 at or after/);
+  assert.equal(play.checks.find(m => m.label === 'visible skip counter').detail, null);
+  const fluid = row({ act: 'wheel' }, { text: 'The fluid is very slow', hints: { act: 'scroll' },
+    symptoms: ['simulation-speed', 'slow', 'missed-by-meter'] });
+  assert.deepEqual(fluid.checks, [{ label: 'fixed-camera Jets motion', detail: null }]);
+  assert.doesNotMatch(JSON.stringify([missing, play, fluid]), /private-|My mouse|example\.com|fluid is/);
+});
+
+test('missing or mismatched evidence cannot carry another episode or its pressure', () => {
+  for (const change of [{ id: 2 }, { sig: '222' }, { print: 'scrolls' }, { chart: 'uhp' }, { hidden: true },
+    { sleep: true }, { focused: false }, { attended: false }, { frames: 0 }, { surfaceMixed: true },
+    { devModel: 'M1' }, { devKey: 'other' }, { browser: 'Safari' }, { build: 'abcdefa' }, { ts: ts + 1 },
+    { host: 'local' }, { app: 'unrelated' }, { reason: 'pagehide' }, { producer: 'lab' }]) {
+    const r = row(change);
+    assert.ok(r.reason);
+    assert.equal(r.episodeId, undefined, JSON.stringify(change));
+    assert.equal(r.cpuPeak, undefined);
+    assert.ok(r.checks.every(m => m.detail === null));
+  }
+  for (const patch of [{ ts: ts + 30001 }, { afterReach: true }, { devModel: null }, { surfaceMixed: true },
+    { caught: 'no-telemetry' }, { viewParts: {} }, { episodeId: null, nearbyEpisode: e }])
+    assert.equal(row({}, patch).episodeId, undefined);
+  assert.equal(row({ loadContext: { cpuPeak: 'critical' } }).cpuPeak, null);
+  assert.equal(row({ loadContext: { ...e.loadContext, cpuPeak: 'nominal' } }).cpuPeak, 'nominal');
+  assert.equal(row({}, { ts: ts + 30001 }).reason, 'Outside the 30-second window');
+  assert.equal(row({}, { episodeId: null, nearbyEpisode: e }).reason, 'Only a nearby visit');
+  assert.equal(row({ act: 'play' }, { text: 'It is slow when I drag the picture' }).reason, 'Gesture mismatch');
+  assert.equal(row({ focused: false, framed: true }).episodeId, 1);
+});
