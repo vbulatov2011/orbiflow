@@ -367,6 +367,9 @@ html.no-topline .fps-row { display: none; }
 .chain-gl, .fluid-gl, .waves-gl { z-index: 1; pointer-events: none; }
 .stage:not([data-programme="waves"]) > .waves-gl, .stage:not([data-print="jets"]) > .waves-gl { visibility: hidden; pointer-events: none; }
 .stage[data-programme="waves"] > .fluid-gl { visibility: hidden; pointer-events: none; }
+/* The transparent exposure belongs above the fluid canvas. #c2 comes
+   last at this level, keeping the rim and selection on top. */
+.stage[data-print="fluid"] > .chain-gl, .stage[data-print="jets"] > .chain-gl,
 #c2 { z-index: 2; }
 .stage[data-pane="1"] > #c2 { pointer-events: none; }
 .stage[data-pane="1"] > .chain-gl { visibility: hidden; pointer-events: none; }

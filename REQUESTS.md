@@ -16312,6 +16312,21 @@ replayed all 12 actions over 30.46 seconds and 1,822 draws. On the original pain
 886 of 904 measured samples put sharp marks over blur and 873 crossed the ghost
 threshold. The run also counted eight pops. A replay does not measure M5 timing.
 
+**Painter, 15 Dec.** When the fluid print takes its shutter, expose the moving
+generator marks in a transparent layer above it. Use the existing plane and
+hyperbolic shutter and draw the stationary rim last. Repaint sharp marks on
+the first frame back at rest. Keep sharp fallback marks when no exposure was
+possible. A mixed pass with unexposed cusp dots is counted conservatively.
+This does not change globe generators, cached tiles or projected planar charts.
+
+The same replay now reported 885 shared exposures, two sharp overlays and
+zero generator risk frames out of 904 samples. Eight pops and other ghost
+warnings remain. Six moving ink checks at Pixel 10 frame size covered Jets
+on the plane, disc, Klein and UHP and the Fluid and Ripples UHP cases.
+Ink spread during travel, returned at rest and disappeared with marks off.
+Four sphere controls at iPad size covered the existing Clocks and Voronoi
+paths. All used mini Chromium, with no M5, real Pixel, iPad or Safari run.
+
 **Waiting for his look** on M5 Chrome, [∗237 Jets](https://yaroslavvb.github.io/orbiflow/#k=*237&p=k0-k1-k2&c=&chart=uhp&print=jets&marks=1&tc=g1_c2.1.0_t2.1.0&v=0_0.9082768888_0.0140590065_-2.4174919006).
 
 ## Fri 11 Dec 2026, 15:55, spoken · n-1211-155507 · Hub #208

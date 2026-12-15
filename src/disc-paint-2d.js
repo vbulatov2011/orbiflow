@@ -1635,7 +1635,13 @@ export function createDiscPaint2D() {
         cuspInk.moveTo(x + r, y); cuspInk.arc(x, y, r, 0, TAU); hasCuspInk = true;
       }
       if (hasCuspHi) { ctx.fillStyle = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)'; ctx.fill(cuspHi); }
-      if (hasCuspInk) { ctx.fillStyle = ink; ctx.fill(cuspInk); p.generatorStroke = true; }
+      if (hasCuspInk) {
+        ctx.fillStyle = ink; ctx.fill(cuspInk);
+        // Cusp dots are added after the shutter on the stationary rim.
+        // Keep a mixed pass in the sharp count while any escape it.
+        p.generatorStroke = true;
+        p.marksExposed = false;
+      }
     }
   }
 
@@ -1676,7 +1682,7 @@ export function createDiscPaint2D() {
     paintRimAndCusps(ctx, p, ideal);
     if (p.o.onGeneratorDraw && !p.usedGL && !p.over) {
       const marks = p.markStats;
-      p.o.onGeneratorDraw(!!p.generatorStroke || marks.dots > 0 || Object.keys(marks.n).length > 0);
+      p.o.onGeneratorDraw(!!p.generatorStroke || marks.dots > 0 || Object.keys(marks.n).length > 0, p.marksExposed);
     }
   }
 

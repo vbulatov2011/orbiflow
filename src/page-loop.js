@@ -1018,6 +1018,9 @@ export function createPageLoop(deps) {
       lod: drawPlan.lod,
       drsTier: drawPlan.drsTier, fluid: fluidOn, fluidOverlaySkip: false, marks: marksOn(), zoom: patZoom, sceneR,
       onGeneratorDraw: fluidyPrint && marksOn() ? onGeneratorDraw : null,
+      // Only a moving print whose own camera shutter ran needs a second,
+      // transparent pass for the marks on top.
+      exposeGenerators: fluidyPrint && marksOn() && fstate.fluidShutNow,
       captureSharp,
       model: m, theta: thetaNow, domain: fluidDomainNow, print: print.kind, st: m.st,
       useDomainGL: drawPlan.useDomainGL,
@@ -1535,7 +1538,8 @@ export function createPageLoop(deps) {
         } else if (fstate.didMove || fstate.hadSlide) {
           setScStale(true);
         }
-      } else if (shown2() && (fluid.getOverlayDirty() || fstate.didMove || fstate.zoomChanged || fstate.hadSlide || disc.fading() || !fluid.hasDomain())) {
+      } else if (shown2() && (fluid.getOverlayDirty() || fstate.didMove || fstate.zoomChanged ||
+          (fstate.restSnap && marksOn()) || fstate.hadSlide || disc.fading() || !fluid.hasDomain())) {
         const nowT = performance.now();
         // (may draw2 be left out of this frame: plan-pattern.js, planFluidSkip, which asks each of these when it comes to it)
         const { canSkipFluidDraw2 } = ask(planFluidSkip({ inLodStill, now: nowT, restAfter: NAME_REST, hadSlide: fstate.hadSlide, didMove: fstate.didMove, zoomChanged: fstate.zoomChanged }), {

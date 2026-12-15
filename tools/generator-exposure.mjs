@@ -2,8 +2,9 @@
 // Does a moving sphere carry its marks through the exposure, or are
 // sharp marks stacked over an exposed picture? Check the actual top
 // canvas as well as the renderer, while a drag is still in progress.
+// --fluid checks the transparent layer over Jets, Fluid and Ripples.
 import { resolve } from 'node:path';
-import { build } from 'esbuild';
+import { runEsbuild } from './lib/esbuild.mjs';
 import { pathToFileURL } from 'node:url';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 import { contextOf, pick } from './lib/devices.mjs';
@@ -15,16 +16,13 @@ const url = pathToFileURL(resolve(process.argv.slice(2).find(a => !a.startsWith(
 const pw = await loadPlaywright();
 const browser = await pw.chromium.launch({ executablePath: resolveChromeBin() });
 let failed = 0, count = 0;
-try {
+async function checkSpheres() {
   // An empty top canvas alone also passes if the marks were lost. Put an
   // asymmetric white mark above a black mesh and measure its exposure:
   // it must spread in the direction of travel, on the original row.
   const testPage = await browser.newPage(contextOf(pick('pixel-10')[0]));
-  const { outputFiles } = await build({
-    entryPoints: ['src/clocks-shutter-gl.js'], globalName: 'shutterTest', bundle: true,
-    format: 'iife', write: false,
-  });
-  await testPage.addScriptTag({ content: outputFiles[0].text });
+  const { stdout } = await runEsbuild(['src/clocks-shutter-gl.js', '--global-name=shutterTest', '--bundle', '--format=iife']);
+  await testPage.addScriptTag({ content: stdout });
   const samples = await testPage.evaluate(() => {
     const canvas = () => {
       const cv = document.createElement('canvas');
@@ -109,6 +107,78 @@ try {
     }
     await ctx.close();
   }
+}
+
+// Read both canvases inside the same animation frame, before the WebGL
+// drawing buffer is discarded. Exclude the stationary rim and controls.
+async function readOverlay() {
+  const o = window.orbiflow;
+  const overlay = document.querySelector('.chain-gl'), top = document.querySelector('#c2');
+  const base = document.querySelector(o.state().print === 'waves' ? '.waves-gl' : '.fluid-gl');
+  const tmp = document.createElement('canvas');
+  tmp.width = tmp.height = 192;
+  const g = tmp.getContext('2d', { willReadFrequently: true });
+  function ink(canvas) {
+    g.clearRect(0, 0, 192, 192);
+    g.drawImage(canvas, 0, 0, 192, 192);
+    const pixels = g.getImageData(56, 56, 80, 80).data;
+    let area = 0;
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i] > 4) area++;
+    return area;
+  }
+  function read() {
+    const css = getComputedStyle(overlay);
+    return { visible: css.visibility === 'visible', above: Number(css.zIndex) > Number(getComputedStyle(base).zIndex),
+      top: ink(top), overlay: ink(overlay) };
+  }
+  async function tick(n) {
+    while (n-- > 0) await new Promise(requestAnimationFrame);
+  }
+  await tick(3);
+  const still = read();
+  o.skipLog.flush('manual');
+  o.goOn(true);
+  await tick(15);
+  const moving = [read()];
+  await tick(2);
+  moving.push(read());
+  const marks = o.skipLog.flush('manual')?.generatorMarks;
+  o.goOn(false);
+  await tick(5);
+  const stopped = read();
+  o.setMarks(false);
+  o.goOn(true);
+  await tick(8);
+  return { still, moving, marks, stopped, off: read() };
+}
+
+async function checkFluid() {
+  const charts = ['plane', 'disc', 'klein', 'uhp'];
+  for (const dev of pick(quick ? 'pixel-10-frame' : 'pixel-10-frame,ipad-frame,laptop')) {
+    const page = await browser.newPage(contextOf(dev));
+    page.on('pageerror', e => { console.error(e.message); failed++; });
+    for (const chart of charts) for (const print of ['jets', 'waves', 'fluid']) {
+      if (quick && chart !== 'uhp' && print !== 'jets') continue;
+      const sig = chart === 'plane' ? '442' : '*237';
+      await page.goto('about:blank');
+      await page.goto(url + '#k=' + sig + '&chart=' + chart + '&print=' + print + '&marks=1&rate=8');
+      await page.waitForFunction(() => window.orbiflow?.state().marksOn);
+      const result = await page.evaluate(readOverlay);
+      const { still, moving, stopped, off, marks } = result;
+      const ok = still.top > 0 && !still.visible && stopped.top > 0 && !stopped.visible &&
+        !off.top && !off.visible && marks?.exposed > 0 && !marks.ghostFrames &&
+        moving.every(f => !f.top && f.visible && f.above && f.overlay > still.top);
+      console.log(ok ? 'ok' : 'FAIL', dev.id, sig, chart, print, ok ? marks.exposed + ' exposures' : JSON.stringify(result));
+      if (!ok) failed++;
+      count++;
+    }
+    await page.close();
+  }
+}
+
+try {
+  if (process.argv.includes('--fluid')) await checkFluid();
+  else await checkSpheres();
 } finally { await browser.close(); }
 console.log(count, 'views,', failed, 'failures');
 if (failed) process.exitCode = 1;

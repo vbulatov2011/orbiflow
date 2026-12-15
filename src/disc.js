@@ -1044,7 +1044,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     ctx = baseCtx;
 
     const chartScale = isUhp ? G.S : Rpx;
-    const wants2DBlur = (!isFluid || !!underPaint) && !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
+    // Fluid has its own shutter below this transparent canvas. Only
+    // expose its separate 2D marks when that shutter is in use.
+    const wants2DBlur = (!isFluid || !!underPaint || o.exposeGenerators) && !usedGL && !over && !!(o.motion && o.motion.open > 0 && chainGL && chainGL.isReady()) && (
       o.kind === 'E'
         ? eMaxTravelPx(o.motion.X, o.motion.open, W, H, cx, cy, D.scaleE) >= 1.5
         : psuMaxTravel(o.motion.X, o.motion.open) * chartScale >= 1.5
@@ -1083,7 +1085,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       ctx.restore();
       const blurred2D = chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, chart, uhpAngle, motion: o.motion, patScale });
       ctx = baseCtx;
-      if (blurred2D) {
+      if (blurred2D && (!o.exposeGenerators || chainGL.blurInfo()?.blurActive)) {
+        p2d.marksExposed = true;
         drew.renderPath = '2d-blur';
       } else {
         drew.renderPath = '2d';
