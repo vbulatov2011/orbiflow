@@ -11082,6 +11082,37 @@ second session.**
 
 **Nothing to look at.** The page must be as it was on every device.
 
+**The sixteenth landing, Tue 15 Dec, morning: the collector guard's third round, by the second session.**
+
+- **The collector guard's third round (step 14; 10 commits on `450754f`).** The door now refuses a proxied context
+  made through a debugging-protocol session it hands out (D-1); client certificates, for which Playwright puts its own
+  proxy before a context; an `ignoreDefaultArgs` that would take its own arguments off a launch (D-2); and a Chromium
+  launch while `SELENIUM_REMOTE_URL` names a hub. The sweep sees the launchers its second review listed, and its words
+  claim no more than what a file's text shows (S-2). The holes of the door were each seen open at the base, with
+  stand-ins on this machine, and closed at their commits; nothing reached the real collector.
+- **Held back from the fifteenth landing, and why.** In that gate's whole unit run the guard's test of a kept profile
+  failed at "and nothing reached the proxy" (`CONNECT accounts.google.com:443`): the browser it launches around the
+  door, which takes the profile's proxy on purpose, stayed open while the guarded one was counted, and its own sign-in
+  traffic landed in the count. A fixer gave each profile a stand-in proxy of its own and closes the around browser
+  before the guarded launch. The fault, made on demand on the old test (2 of 2, and 3 of 3), is gone on the new (60 of
+  60 runs: alone, under load and beside the whole unit suite), and the test still fails when the door's
+  `--no-proxy-server` is taken out. A second look agreed.
+- Its reviews' shoulds are the lane collector-guard-4, with one more note: the guarded browser of that test opens
+  connections beyond this machine (most likely Chromium's own start-up asks to Google, not the collector).
+
+**Checks for it.**
+- **The lane:** built, reviewed independently (no must); its test mended and looked at again (no must).
+- **The door, in the fifteenth landing's gate:** the whole browser ratchet ran with this door, byte for byte, on
+  `6a504b7` with that landing: no failure of the landing's own.
+- **At this landing, on main `2ee6ca6`:** the guard's test five times (9 of 10 each, its WebKit test skipped), the map
+  and the launchers' browser test (31 of 31), the unit suite (4,111 of 4,126, none failing, 15 skipped), and the
+  door's sections by its builders' nine filters (14 sections, 135 checks; the two that fail are named in
+  `test/check-baseline.json`).
+- **Not tried:** WebKit (not installed on the mini, so the guard's WebKit test skips), Firefox, the lab box, the
+  devices, the live hosts and the real collector.
+
+**Nothing to look at.** Tools and tests only; the page is as it was.
+
 ## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
 
 > evaluate Mapbox Earcut

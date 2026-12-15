@@ -105,7 +105,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 | 11 | The page's state as six sealed records built from one table (`page-state.js`), the frame's state in `frame-state.js`; a module is handed a record, not 109 names | **specified**: the tape of the loop (`tools/page-tape.mjs`) is **on main** (the seventh landing), and so is the mover of state (`tools/state-move.mjs`, `tools/state-census.mjs`; the thirteenth landing), its tests of today's page asked for with `ORBIFLOW_STATE_TREE=1`; lane G, the frame's state in `src/frame-state.js`, is **on main** (the fifteenth landing); then a facade, the readers one file a lane, the bags, the storage last | [`design/spec-state.md`](design/spec-state.md) |
 | 12 | The painters: `D.draw` cut into its four worlds, the painters as rows of one table, every choosing condition in `plan-pane.js` | **P1 on main** (the fourteenth landing, Tue 15 Dec): `D.draw` is its head and four calls, and the record of what was drawn is `src/pane-report.js`; the pane's tape (`tools/pane-tape.mjs`) is on main (the eighth landing); P2, the pane's walk, may follow | [`design/spec-painters.md`](design/spec-painters.md) |
 | 13 | The tests: one map of areas, a selector that runs what a change touches (`npm run t`), `tools/check.mjs` split into area folders, then the cuts | **inventoried and specified**; the first wave is **on main**: `npm run t`, permanent section ids, the text tests of the fluid's engines turned into tests of behaviour, the episode pinned byte for byte, 23 unit files merged, 4 slow ones split. Of the second wave, **the split is on main** (the fifth landing, by the second session): `tools/check.mjs` is a 1,025-line entry, and `tools/check/` holds its harness, 40 helpers, 217 section files in 11 area folders and the registry; `tools/check-split.mjs` makes the split from any `tools/check.mjs` of that form; the selector reads it. Its proof, `check-split --verify`, is on main (the eighth landing), with the steps for a paused branch that edits the old file: [`tests/split-a-paused-branch.md`](tests/split-a-paused-branch.md). The shared stand-ins and the count of whether `t` was enough are not begun | [`tests/spec-tests.md`](tests/spec-tests.md) |
-| 14 | The telemetry database is for what people did (his word of 16:05 the same day): no driven browser may reach the collector | **on main**, its three holes closed (the fourteenth landing); its third round built and reviewed, held back at the fifteenth landing while its test of a kept profile is mended | `tools/lib/playwright.mjs`, `test/collector-guard.test.js`, `collector/README.md`; `AGENTS.md`, "His notes and the telemetry"; `REQUESTS.md`, the entry of 16:05 |
+| 14 | The telemetry database is for what people did (his word of 16:05 the same day): no driven browser may reach the collector | **on main**, its three holes closed (the fourteenth landing); and its third round (the sixteenth landing); a fourth, from that round's reviews, is free | `tools/lib/playwright.mjs`, `test/collector-guard.test.js`, `collector/README.md`; `AGENTS.md`, "His notes and the telemetry"; `REQUESTS.md`, the entry of 16:05 |
 
 The readers' inventories of every decision site (1,102 sites in ten groups: what each decides, when, from which
 inputs) are in `inventory/` beside this page (ten JSON files): a lane's sites are its files' rows there.
@@ -153,11 +153,10 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 
 ## Last true
 
-Tue 15 Dec 2026, morning: steps 1 to 6, 8, 9 and 14 on main (14's third round held back while a test is mended); of
-step 7 its seven lanes and lane Z (the census at 306), and its wave 3a being built in two lanes (its brief written and
-reviewed; its render lane after Hub #140); of step 11 the mover of state and lane G, and lane F is free; of step 12
-P1, `D.draw` cut into its four worlds; of step 13 its first wave, the split and whether `npm run t` chooses enough;
-the tools of steps 10 to 12, both tapes mended. Being built: the levers' wave 3a. Next: the state lane F, P2 (the
-pane's walk), the collector guard's third round and then its fourth, and the meters' lanes once their tapes are
-recorded again. Every landing is reserved in the Hub's Discussion, and its full gate runs once a batch, on the mini
-(his words of 16:19 and 21:41).
+Tue 15 Dec 2026, morning: steps 1 to 6, 8, 9 and 14 on main (14 with its third round); of step 7 its seven lanes and
+lane Z (the census at 306), and its wave 3a being built in two lanes (its brief written and reviewed; its render lane
+after Hub #140); of step 11 the mover of state and lane G, and lane F is free; of step 12 P1, `D.draw` cut into its
+four worlds; of step 13 its first wave, the split and whether `npm run t` chooses enough; the tools of steps 10 to 12,
+both tapes mended. Being built: the levers' wave 3a. Next: the state lane F, P2 (the pane's walk), the collector
+guard's fourth round, and the meters' lanes once their tapes are recorded again. Every landing is reserved in the
+Hub's Discussion, and its full gate runs once a batch, on the mini (his words of 16:19 and 21:41).
