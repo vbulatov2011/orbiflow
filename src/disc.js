@@ -23,17 +23,14 @@ import { createEuclidDrawer } from './euclid-draw.js';
 import { createChainGL } from './chain-gl.js';
 import { createDomainGLPass } from './domain-gl.js';
 import { isRingOrder, mirrorInk } from './marks.js';
-import { subdivideE2 } from './smooth.js';
 import { psuMaxTravel, eMaxTravelPx } from './vendor/motion/motion-60hz.js';
 import { attachPatternGestures } from './pattern-gestures.js';
 import { setUhpViewport, setUhpCollarForTiles } from './pattern.js';
 import { flag } from './flags.js';
 import { createFeatureLabelTracker } from './feature-label-jump.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
-import { createDiscPaint2D, computeMarkStatsFromArgs, COMMA_ROUND_PX, roundKeep, roundOutline, BAND_MIN } from './disc-paint-2d.js';
+import { createDiscPaint2D, computeMarkStatsFromArgs, BAND_MIN } from './disc-paint-2d.js';
 import { isOutlineOnlyCollar } from './prints.js';
-
-export { COMMA_ROUND_PX, roundKeep, roundOutline };
 
 const TAU = 2 * Math.PI;
 
@@ -691,7 +688,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         names: o.names || null, over,
         preview: o.preview || null, cutInk: o.cutInk || null,
         levelGap: o.levelGap || 0, lod,
-        subdivideE2, roundKeep, roundOutline, COMMA_ROUND_PX,
         markStats, commaStats,
       };
       let drewProjGL = false;
