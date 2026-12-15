@@ -167,7 +167,7 @@ export function createGovernor(opts = {}) {
 
   const hardWorkloads = new Map();
   let curWorkloadKey = '';
-  let lastMotionAt = -Infinity, lastCalmRecoveryAt = -Infinity, suppressLearnedUntil = -Infinity;
+  let lastMotionAt = -Infinity, suppressLearnedUntil = -Infinity;
   let motionFlipWindowStart = -Infinity, motionFlipCount = 0;
   const recentAutoTransitions = [];
   let anticipatedDuringMotion = false, motionOnlyDrop = false;
@@ -310,7 +310,7 @@ export function createGovernor(opts = {}) {
       mode = 'manual'; tier = parsed.tier; reason = 'manual';
     } else {
       dropCount = 0; latched = false; cooldownUntil = 0; suppressUntil = -Infinity;
-      hardWorkloads.clear(); lastCalmRecoveryAt = -Infinity; suppressLearnedUntil = -Infinity;
+      hardWorkloads.clear(); suppressLearnedUntil = -Infinity;
       motionFlipWindowStart = -Infinity; motionFlipCount = 0; anticipatedDuringMotion = false;
       recentAutoTransitions.length = 0;
       const autoReason = releaseReason(devView, NO_FACTS);
@@ -459,7 +459,6 @@ export function createGovernor(opts = {}) {
         tier -= 1;
         transitions++;
         reason = 'calm-recovery';
-        lastCalmRecoveryAt = ts;
         suppressLearnedUntil = Math.max(suppressLearnedUntil, ts + 8000);
         if (tier <= gpuInfo.floorTier && curWorkloadKey) hardWorkloads.delete(curWorkloadKey);
         noteAutoTransition(ts);
@@ -506,14 +505,11 @@ export function createGovernor(opts = {}) {
     if (mode === 'manual' || mode === 'locked' || flag('perf.governor') !== true || ts < suppressUntil) return false;
 
     const hardHint = !!ctx?.hardMotion;
-    const isSteadyPlay = !!ctx?.playing;
     if (ts < suppressLearnedUntil && !hardHint) return false;
-    if (isSteadyPlay && lastCalmRecoveryAt > -Infinity && ts - lastCalmRecoveryAt < 10000 && !hardHint) return false;
     if (motionFlipWindowStart <= -Infinity || ts - motionFlipWindowStart > 30000) {
       motionFlipWindowStart = ts;
       motionFlipCount = 0;
     }
-    if (isSteadyPlay && motionFlipCount >= 6) return false;
 
     motionCeilingIn.ctx = ctx;
     motionCeilingIn.gpuInfo = gpuInfo;
