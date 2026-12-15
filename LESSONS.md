@@ -446,6 +446,23 @@ What the ghosting investigation of Sat 12 Dec 2026 cost
   ways on the same fluid against the same sharp pictures: the difference left was the shutters' own, 0.12 % at the
   most. A first guess had blamed the new shutter's eight-bit target; sixteen bits changed nothing. Measure the
   measure against itself before reading a difference off it.
+- **A sum of differences does not see a blur.** The total variation of a picture, its pixel-to-pixel differences
+  added up, is the same for an edge spread over n pixels as for the sharp edge. On Mon 14 Dec 2026 a check of the new
+  shutter on Riemann's sphere read 100 % of the sharp frame's with the shutter plainly on. Squared, the differences
+  fall by 1/n. And read them along the motion and across it apart: an edge that lies along the motion stays as sharp
+  as it was (his view of `442`: 57 % along the motion, up the screen, and 84 % across).
+- **On Riemann's sphere a slide turns the sphere, not the plane.** Play's slide and the hand there change the
+  sphere's view (`stepRiemannView`), and the plane stands. A frame's motion made from the plane's step alone had
+  none, so no shutter ran, while the ghost meter, which measures between two views, counted every ghost (Mon 14 Dec
+  2026, n-1214-204840). A chart that moves by a view of its own carries that view's change into the frame's motion
+  (`buildFrameMotion`, `motion.omega`).
+- **Two passes need their moments past the screen's edge.** The second pass fills between the first's moments only
+  where it has all of its own. Near the edge the picture moves toward, a pixel's trail lies past the edge, and a
+  shutter that left those moments out, in both passes, drew an outline there in copies a first pass's pitch apart, a
+  comb (the shutter on Riemann's sphere as first written, his view of `442` at zoom 5 and ×16, Tue 15 Dec 2026). The
+  page's meter graded those frames "mild", like the mended ones. The frames themselves showed it: look at a moving
+  frame at the screen's own pixels, near each edge, before a shutter ships. Such a moment is taken at the edge, as the
+  plane's pass takes it.
 
 ## 4. Numbers on the hyperbolic plane
 

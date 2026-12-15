@@ -14957,3 +14957,182 @@ note](https://yaroslavvb.github.io/orbiflow/#k=x&print=scrolls&marks=0&v=-0.9228
 then Unfold at the lower right; [22×](https://yaroslavvb.github.io/orbiflow/#k=22x&tab=surface) and [the Klein
 bottle](https://yaroslavvb.github.io/orbiflow/#k=xx&tab=surface) likewise; and [× in Zip it
 up](https://yaroslavvb.github.io/orbiflow/#k=x&tab=surface&zip=0), where the key at the lower left plays it.
+
+## Mon 14 Dec 2026, 20:48, 20:49 and 21:06, spoken at the Pixel 10 · n-1214-204840 · Hub #177 · No shutter for a flat pattern on Riemann's sphere and the projective chart
+
+> Feedback to OrbiFlow: I'm playing this 4-4-2 in the Riemann sphere, highly zoomed in, and I'm seeing a lot of
+> ghosting, which is actually reported correctly. This needs to be blurred much better.
+
+> Yeah, feedback for OrbiFlow. Uh, the Riemann sphere rotations—there's, there's—the motion blur is not there.
+
+> Feedback to OrbiFlow: I'm looking at the Riemann sphere and the Voronoi visualization, so I just switched from the
+> clocks to Voronoi and I'm seeing significant ghosting, so something— the motion blur— appears to be not applied
+> properly. This is feedback for OrbiFlow.
+
+**Class.** Principle 3, one shutter: every print, in every chart, under every motion. The case is 442's Drops and
+333's Voronoi on Riemann's sphere under Play at ×16. The class is every print the domain painter draws (the Voronoi,
+the Drops, the Pebbles), on both of the flat surface's charts that are a disc (the projective chart and Riemann's
+sphere), under Play and the hand.
+
+**Telemetry**, 20:44 to 20:53 (86 episodes):
+
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `442` ·
+  drops · riemann, zoom 0.64 to 5.07, picture 843x843; 14 episodes, 76 skips, 64 pops, ghost 0.9, 58.8 fps (min1s
+  0.5)@120Hz(d2), i95=16.9/iWorst=2048ms, workMax=22.1ms, hoMax=13.83ms, gpuQ=34.1ms, slowFrames=73, onsetSkips=4,
+  maxStall=2048ms, anomalies=44(severe-ghosting,tab-return,shown-freeze); play, tab-return, zoom-pinch, drag
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `442` ·
+  drops · plane, zoom 1, picture 843x843; 1 episode, 0 skips, 0 pops, 120Hz(d2); view
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `442` ·
+  weave · plane, zoom 1, picture 843x843; 2 episodes, 0 skips, 0 pops, 120Hz(d2); print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `442` ·
+  scrolls · plane, zoom 1 to 1.01, picture 843x843 and 886x1973; 42 episodes, 213 skips, 19 pops, ghost 0.48, 58.2
+  fps (min1s 0.5)@120Hz(d2), i95=25/iWorst=2024ms, workMax=58ms, hoMax=41ms, gpuQ=23.7ms, slowFrames=276,
+  onsetSkips=10, maxStall=2024ms, anomalies=15(tab-return,shown-freeze,moderate-ghosting); tc, tab-return, play,
+  drag, fullscreen
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `44*` ·
+  drops · disc, zoom 1, picture 843x843; 1 episode, 5 skips, 1 pop, 56.8 fps (min1s 0.7)@120Hz(d1),
+  i95=16.9/iWorst=1364ms, workMax=243.8ms, hoMax=25.3ms, gpuQ=34ms, slowFrames=8, onsetSkips=6, maxStall=1364ms,
+  anomalies=6(tab-return,shown-freeze,severe-ghosting); play
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `*` ·
+  drops · globe, zoom 1, picture 843x843; 1 episode, 9 skips, 0 pops, 58.8 fps (min1s 56)@120Hz(d1),
+  i95=16.9/iWorst=41.7ms, workMax=52.1ms, hoMax=11ms, gpuQ=31.5ms, slowFrames=8, onsetSkips=4,
+  anomalies=1(cold-start-hitch); play
+- and 6 more views
+- nearest to the note: episode 17908 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 20:48:28,
+  `442` · drops · riemann, 7 skips and 5 pops in 238 frames, 58.8 fps (min1s 58)@120Hz(d2), i95=16.8/iWorst=33.4ms,
+  workMax=8.5ms, hoMax=10.7ms, gpuQ=17.1ms, slowFrames=9, anomalies=5(moderate-ghosting,severe-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=442&chart=riemann&print=drops&marks=0&v=27.8800447_-6.7858385_0&ball=-0.9326068_0.3522933_-0.0741175_0.025311&z=5.067&eye=0.246_0.224_1_0.252&rate=16&dir=270
+  . Replay: `node tools/repro-episode.mjs 17908`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797310110000&padSec=270&compact=1&limit=200`
+
+For the note of 20:49 the views of those minutes are the same, and the episode nearest it is the one after he left
+Riemann's sphere: 17922, `*` · drops · globe, 9 skips and 0 pops in 251 frames. Replay: `node tools/repro-episode.mjs
+17922`; the record: `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797310170000&padSec=270&compact=1&limit=200`.
+
+**Telemetry**, 21:02 to 21:11 (98 episodes):
+
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `333` ·
+  chain · riemann, zoom 0.77, picture 843x843; 8 episodes, 26 skips, 42 pops, ghost 0.96, 59 fps (min1s
+  0.5)@120Hz(d2), i95=17/iWorst=2208ms, workMax=53.5ms, hoMax=15.5ms, gpuQ=18.1ms, slowFrames=54, onsetSkips=4,
+  maxStall=2208ms, anomalies=24(tab-return,shown-freeze,severe-ghosting); print-menu, play, tab-return
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `333` ·
+  weave · riemann, zoom 0.66 to 8, picture 843x843; 8 episodes, 86 skips, 15 pops, ghost 0.9, 58.6 fps (min1s
+  56.3)@120Hz(d2), i95=17/iWorst=50ms, workMax=18.9ms, hoMax=8.9ms, slowFrames=140, onsetSkips=4,
+  anomalies=18(severe-ghosting,tab-return,moderate-ghosting); tc, drag, tab-return, zoom-pinch, play
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `333` ·
+  scrolls · riemann, zoom 0.77 to 8, picture 843x843; 8 episodes, 28 skips, 56 pops, ghost 0.52, 59 fps (min1s
+  57)@120Hz(d2), i95=16.9/iWorst=49.9ms, workMax=26.3ms, hoMax=25.4ms, gpuQ=25.5ms, slowFrames=59, onsetSkips=2,
+  anomalies=2(moderate-ghosting); tc, zoom-pinch, play, play-rate, drag
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `bb85d91` (Orbiflow), on GitHub Pages: `333` ·
+  clocks · riemann, zoom 0.85 to 8, picture 843x843 and 886x1973; 33 episodes, 118 skips, 3 pops, ghost 0.6, 56.3
+  fps (min1s 0.2)@120Hz(d2), i95=25/iWorst=4628ms, workMax=146.4ms, hoMax=24ms, gpuQ=81.8ms, slowFrames=164,
+  onsetSkips=14, maxStall=4628ms, anomalies=11(center-pixelated,moderate-ghosting,tab-return); view, drag, tc,
+  zoom-pinch
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `333` ·
+  clocks · riemann, zoom 1.25, picture 843x843; 5 episodes, 28 skips, 0 pops, ghost 0.42, 55.9 fps (min1s
+  44)@120Hz(d2), i95=17/iWorst=133.7ms, workMax=142.9ms, hoMax=32.6ms, gpuQ=27.6ms, slowFrames=25, onsetSkips=11,
+  anomalies=3(moderate-ghosting,tab-return-reload,cold-start-hitch); drag, view, tab-return-reload
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `442` ·
+  clocks · riemann, zoom 1, picture 843x843; 1 episode, 10 skips, 0 pops, 58.8 fps (min1s 56.9)@60Hz,
+  i95=16.8/iWorst=50.1ms, workMax=13.5ms, hoMax=27.8ms, gpuQ=32.4ms, slowFrames=37, onsetSkips=3; catalog
+- and 7 more views
+- nearest to the note: episode 18072 on Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, ended 21:06:27,
+  `333` · chain · riemann, 1 skip and 4 pops in 108 frames, 59.9 fps (min1s 59.9)@60Hz, i95=17/iWorst=18.83ms,
+  workMax=9.1ms, hoMax=5.9ms, slowFrames=1, anomalies=1(severe-ghosting). His view:
+  https://yaroslavvb.github.io/orbiflow/#k=333&chart=riemann&print=chain&marks=0&v=-0.5643979_-0.2895844_0&ball=0.9146725_0.0940106_0.1071058_0.3782389&z=0.765&eye=-2.331_-0.115_1_0.376&rate=16&play=1
+  . Replay: `node tools/repro-episode.mjs 18072`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797311190000&padSec=270&compact=1&limit=200`
+
+**The build he spoke at**, `bb85d91`, had no shutter on these charts, and neither had main until this change.
+
+**What the page counted.** He said so himself: the ghosts were "reported correctly". On `442` · drops · riemann the
+page graded the frames up to "severe" (0.9) in those minutes, with 44 anomalies, and on `333` · chain · riemann up to
+0.96. The meter was right and the picture was wrong (principle 10).
+
+**Why.** Two things kept the shutter off:
+
+- **The domain painter's shutter served the plane chart alone** (`src/domain-gl.js`): on the projective chart and on
+  Riemann's sphere it did not run, whatever the motion.
+- **On Riemann's sphere Play's slide and the hand turn the sphere and leave the plane where it was**
+  (`stepRiemannView`), and the frame's motion (`buildFrameMotion` of `src/page-loop.js`) was made from the plane's
+  step alone: such a frame had no motion at all. The ghost meter measures the sphere's travel between two views, and
+  counted every ghost.
+
+**Built**, in `af37cb04`:
+
+- **The map of a moment back** (`src/e-chart-motion.js`, new): a point of the picture a moment τ back is found through
+  the chart on the plane, moved by the plane's step, and taken back through the chart, after the sphere's turn on
+  Riemann's sphere. It is exact for a steady step and a steady turn. Beside it, the travel in CSS px, which says
+  whether a frame needs the shutter (0.75 px, as on the plane).
+- **That map in the shutter** (`FLOW_ECHART_FS` of `src/chain-gl-shaders.js`, run by `src/chain-gl.js`): moments
+  evenly spaced behind the picture, averaged as light. A moment that falls off the screen or behind the sphere is
+  taken from the lattice's copy of the same point nearest the screen's centre. Where that copy is off the screen too,
+  a moment still on the sphere's front and inside the disc is taken at the screen's edge, as the plane's pass takes
+  it, and one behind the sphere or past the disc is left out. The disc keeps its own soft edge. The soft end and the two passes
+  are the plane's own (`runPlannedBlur`). The shutter is compiled when first asked for, and a device that refuses it
+  draws those frames sharp, as before.
+- **The frame's motion** (`src/page-loop.js`): on Riemann's sphere it carries the sphere's turn
+  (`sphereDeltaOmega` of the view before and the view now), as the sphere's own charts do.
+
+**One line for each principle it touches.**
+
+- **0, the class.** Swept: both charts × the three prints × `442` and `333` under Play at ×16 at the Pixel 10's size
+  (the new section), a finger's drag on both charts, and by a scratch sweep at the iPad's size `4.`, `∗5.`, `∗∗`,
+  `ii`, `2222`, `∗2222`, `o` and `xx`. The plane and the ring: unchanged, at 100 % of moving frames.
+- **1, every list.** The prints are the domain painter's three. The Weave, the Commas (unless their flag
+  `commas.gl` is on), Draw and a rosette's log-polar strip are drawn by the pane on a canvas, and are not in it: "Not
+  built".
+- **2, one hand.** Play and a finger's drag, on both charts. A pinch on these charts was not tried: a frame whose zoom
+  changes by 5 % or more has no motion, here as everywhere (the entry "Under a pinch most prints have no exposure").
+- **3, one shutter.** Behind the picture, along the path it took, at evenly spaced moments, averaged as light. Read
+  by the frame reader on Riemann's sphere at zoom 1, the exposure is a tent two frames wide behind the picture, as on
+  the plane: its centre 0.90 frames back, the light kept (1.00 to 1.02). At his view the moving frame keeps the light
+  of its own pose drawn sharp to within 0.8 %, and is smoothed along the motion, up the screen (its pixel-to-pixel
+  change, squared, falls to 57 %), more than across it (84 %). Not everywhere: near the edge the picture moves toward,
+  the trail of what has already left the screen is drawn from the edge's own colours, for the sharp picture holds
+  nothing past its edge. Zoomed in past a lattice cell, at ×16, that band is most of a step deep. Leaving those
+  moments out, as this was first written, drew a drop's outline there in copies a first pass's pitch apart (5 CSS
+  px), a comb: seen in the frame reader's frames of his view, and mended before the push.
+- **7, no change he did not make.** At rest nothing is drawn differently: the shutter runs only on a frame that
+  travels 0.75 px or more. The plane, the ring and the log-polar strip take the paths they took.
+- **8, a simple picture is cheap.** One pass of 24 moments on a moving frame of these charts, as on the plane. Its
+  cost on his phone was not measured.
+- **10, the meter.** It saw the fault before: his words. At his view, frame by frame, it grades the moving frame
+  "mild" (0.18) with the shutter and "severe" (0.90) without it.
+- **11.** Waiting for his look, below.
+
+**Checked.** `test/e-chart-motion.test.js`, 9 of 9: the map against `projectEuclidInto` and
+`sphereDeltaOmega`, the frame before's content where the tap says on both charts, two passes composing, the travel.
+The unit files `tools/test-for.mjs` picks for the changed modules, with every test that reads `src/page-loop.js`:
+on the tree this landed on (`42afef7`), 140 files, 1,760 tests, 1,755 passed, 4 skipped, 1 failed: `test/by-case.test.js`,
+main's own since `5693073` (two new places that ask the print, in `src/page-fidelity.js` and `src/skip-log.js`).
+Browser, Chromium on the mini, stepped clock: the new section, "on the projective chart and Riemann's
+sphere, the prints the domain painter draws go through a shutter under Play and the hand", 5 of 5 at the Pixel 10's
+size (Play at ×16 over `442` and `333`, the three prints on both charts: 100 % of moving frames under the shutter,
+ghost none; a finger's drag of 8 px a frame on both charts: 100 %, ghost none and mild; his view, above). With the two
+sections nearest it, on the tree this landed on: 47 of 47 checks. Before the push, on main of the evening: 137 checks
+in 15 sections, one failing, which main fails the same way at `553d5d0` and `0134e27` (the stroke over the Jets of
+3333 at his phone's size, 40 px a frame: 1 ghost in 18 frames). Swept by Play at ×16 in a scratch probe on the real
+clock: `442` and `333` at the Pixel 10's size, and `4.`, `∗5.`, `∗∗`, `ii`, `2222`, `∗2222`, `o` and `xx` at the
+iPad's: the Voronoi, the Drops and the Pebbles on both charts went from 0 % of moving frames under a shutter, ghost
+moderate to severe, to 100 % and none or mild; the plane and the ring stayed at 100 %. The frame reader
+(`tools/perf/motion-naturalness.mjs`) gave no score of his zoomed view that holds: its sharp reference pass came out
+at about zoom 1 while the page's frames stood at 5, so it set two different pictures side by side. Noted for that
+tool, not mended here.
+
+**Not built.** A margin past the screen's edge for the shutter to draw from: the band near the edge the picture moves
+toward stays a smear of the edge's colours. The Weave, the Commas (without their flag), Draw and a rosette's log-polar
+strip on these charts: the pane draws them on a canvas (`src/disc.js`), with no shutter on these charts. That file is in the refactor's disc-cut
+lane; the lane was asked on the refactor board whether the canvas may go through the same pass once its cut is in.
+His note of 21:06:51 asks for the Weave on Riemann's sphere for another reason, an infinite weave when he zooms in:
+it is a request of its own.
+
+**Not tried.** The Pixel 10 he spoke from, both iPads, Safari, WebKit, a real hand: Chromium on the mini at his
+screens' sizes, on a stepped clock and on the real one.
+
+**Waiting for his look**, on the Pixel 10 in Chrome, at
+[his view of 20:48](https://yaroslavvb.github.io/orbiflow/#k=442&chart=riemann&print=drops&marks=0&v=27.8800447_-6.7858385_0&ball=-0.9326068_0.3522933_-0.0741175_0.025311&z=5.067&eye=0.246_0.224_1_0.252&rate=16&dir=270):
+press Play. The Drops are smeared along the way they move, with no copies, and the ghost count stays low. And at [his view of 21:06](https://yaroslavvb.github.io/orbiflow/#k=333&chart=riemann&print=chain&marks=0&v=-0.5643979_-0.2895844_0&ball=0.9146725_0.0940106_0.1071058_0.3782389&z=0.765&eye=-2.331_-0.115_1_0.376&rate=16&play=1),
+333's Voronoi on Riemann's sphere, playing as it opens: the same.
