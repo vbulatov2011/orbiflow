@@ -500,10 +500,6 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, dev: devGiven
     },
     isMultiscale: () => multiscale,
     rect: () => ({ originX, originY, span, invSpan: span > 0 ? 1 / span : 0 }),
-    effectivePpt(scaleE, dpr = 1) {
-      if (!rt.isReady() || !st.active || !st.valid || !(span > 0) || !(scaleE > 0) || !(dpr > 0)) return 0;
-      return (span / DYE_RES) * scaleE * dpr;
-    },
 
     applySplatBatch(queue, opts = null) {
       if (!rt.isReady() || !st.active || !st.valid || !Array.isArray(queue) || queue.length === 0) return false;

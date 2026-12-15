@@ -271,7 +271,7 @@ test('fluid-zoom-gl preserves blendAlpha and seeds from previous child on half-o
   }
 });
 
-test('fluid-zoom-gl supports Friezes (22i) and Rosettes (. / *3.) including 1x viewport-fitted dot and computes effectivePpt', () => {
+test('fluid-zoom-gl supports Friezes (22i) and Rosettes (. / *3.) including 1x viewport-fitted dot', () => {
   const env = createMockWebGL2();
   try {
     const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
@@ -289,9 +289,6 @@ test('fluid-zoom-gl supports Friezes (22i) and Rosettes (. / *3.) including 1x v
     assert.deepEqual(uDot.uDomCenter, [0.5, 0.5]);
     assert.ok(Math.abs(uDot.uRosette[0] - 0.5 * dDot.rosette.rim) < 1e-6);
     assert.ok(Math.abs(uDot.uRosette[1] - 0.5 * dDot.rosette.fade) < 1e-6);
-
-    const expectedPpt = (zg.rect().span / zg.dyeRes) * 240 * 2;
-    assert.ok(Math.abs(zg.effectivePpt(240, 2) - expectedPpt) < 1e-9);
 
     // 2. Dihedral rosette `*3.` keeps off-mirror domCenter for symmetry folding
     const dStar3Dot = buildFluidDomain(makeModel(parseSignature('*3.')));
@@ -316,7 +313,6 @@ test('fluid-zoom-gl supports Friezes (22i) and Rosettes (. / *3.) including 1x v
     const d42 = buildFluidDomain(makeModel(parseSignature('4*2')));
     assert.equal(zg.syncWindow(d42, { camX: 0, camY: 0, wantSpan: 5.0, zoom: 1.0, parentVelTex: tex, parentDyeTex: tex, parentDyeRes: 1024 }), false);
     assert.equal(zg.isActive(), false);
-    assert.equal(zg.effectivePpt(240, 2), 0);
 
     zg.dispose();
   } finally {

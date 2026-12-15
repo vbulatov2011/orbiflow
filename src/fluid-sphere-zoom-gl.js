@@ -626,10 +626,6 @@ export function createFluidSphereZoomGL(
     effectiveBlendWeight: () => (rt.isReady() && st.active && st.valid ? lastEffBlend : 0),
     halfR: () => curHalfR,
     basis: () => curB,
-    effectivePpt(originScale, dpr = 1) {
-      if (!rt.isReady() || !st.active || !st.valid || !(curHalfR > 0) || !(originScale > 0)) return 0;
-      return ((2 * curHalfR) / DYE_RES) * (2 * originScale) * Math.max(0.5, dpr);
-    },
 
     applySplatBatch(queue, opts = null) {
       if (!rt.isReady() || !st.active || !st.valid || !Array.isArray(queue) || queue.length === 0) return false;

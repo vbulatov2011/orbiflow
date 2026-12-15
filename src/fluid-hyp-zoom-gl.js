@@ -674,10 +674,6 @@ export function createFluidHypZoomGL(
     /** The least radius that a texel of the window gives a spot, at the window's corner. */
     leastInk: () => (curHalfR > 0 ? 0.85 * (2 * curHalfR / DYE_RES) * (2 / Math.max(0.08, 1 - 2 * curHalfR * curHalfR)) : 0),
     childInvC: () => curCinv,
-    effectivePpt(Rpx, dpr = 1) {
-      if (!rt.isReady() || !st.active || !st.valid || !(curHalfR > 0) || !(Rpx > 0)) return 0;
-      return ((2 * curHalfR) / DYE_RES) * Rpx * Math.max(0.5, dpr);
-    },
 
     applySplatBatch(queue, opts = null) {
       if (!rt.isReady() || !st.active || !st.valid || !Array.isArray(queue) || queue.length === 0) return false;

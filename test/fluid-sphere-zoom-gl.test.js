@@ -112,9 +112,6 @@ test('createFluidSphereZoomGL activates on *532 zoom, bakes O(1) fold LUT, ramps
   assert.equal(sz.step({ dt: 1 / 60, parentDyeTex: cubeTex }), true);
   assert.equal(sz.composite({ wPx: 1280, hPx: 800, W: 1280, H: 800, cx: 640, cy: 400, Rpx: 1504, zoom: 4 }), true);
 
-  const ppt = sz.effectivePpt(1504, 1);
-  assert.ok(ppt > 0 && ppt < 1.5, `sharp spherical effectivePpt=${ppt}`);
-
   // Flag off disables
   setFlags({ 'fluid.sphereZoom': false });
   assert.equal(sz.syncWindow(d532, { zoom: 4.0, parentPpt: 4.5 }), false);

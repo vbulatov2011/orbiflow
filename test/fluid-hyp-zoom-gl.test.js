@@ -192,9 +192,6 @@ test('createFluidHypZoomGL activates on 23i zoom & 22-wall oof at 1x, ramps blen
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_ADVECT_DYE_FS'), 1);
   assert.equal(env.events.drawsByTag.get('HYP_ZOOM_MACCORMACK_DYE_FS'), 1);
 
-  const ppt = hz.effectivePpt(1128, 2);
-  assert.ok(ppt > 0 && ppt < 2.2, `sharp effectivePpt=${ppt}`);
-
   // Smooth fade-out when dropping below threshold
   const wBeforeFade = hz.blendWeight();
   assert.equal(hz.syncWindow(d23i, {
