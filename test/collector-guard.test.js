@@ -29,10 +29,12 @@
 //      browser type reached by a path it cannot read, and a driver or a way of opening a browser that is not among the
 //      signs are not seen;
 //   2. the door over a stand-in Playwright: what every launch is given, in each engine and both ways, what is refused
-//      (a switch in either spelling Chromium takes, two dashes or one, a debugging port's among them), the tools' own
-//      routes held, a context's request API refusing the collector, and the debugging protocol's sessions it hands out,
-//      which refuse a context with a proxy and the ways past their check; the WebKit view given no host through which a
-//      page could reach the collector;
+//      (a switch in either spelling Chromium takes, two dashes or one, a debugging port's among them; a server, at the
+//      launch or bound after it; a list that is no list), the tools' own routes held, a context's request API refusing
+//      the collector, each address read once as Playwright reads it (a route's fetch() with no url of its own, a request's
+//      url(), a path against the context's baseURL, which is read by its value), and the debugging protocol's sessions it
+//      hands out, which refuse a context with a proxy and the ways past their check; the WebKit view given no host
+//      through which a page could reach the collector;
 //   3. the door in a real Chromium (and Playwright's WebKit where it is installed), against a stand-in collector on
 //      127.0.0.1 under a made-up name: a guarded browser does not reach it by a post, a beacon, a worker, a service
 //      worker, a beacon as the page goes or the name with its final dot, nor does a second browser launched from its
@@ -968,6 +970,23 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
       await q.fetch(ELSE); await q.post(ELSE, { data: 'x' }); await q.fetch(asRequest(`${ELSE}?r`)); await q.get(new String(`${ELSE}?s`));
       assert.deepEqual(q.sent, [{ given: ELSE, url: ELSE }, { given: ELSE, data: 'x', method: 'POST', url: ELSE }, { given: `${ELSE}?r`, url: `${ELSE}?r` }, { given: undefined, method: 'GET', url: `${ELSE}?s` }],
         `${whose} request API: any other address goes to Playwright, as it was read`);
+    }
+    // Two readings of a context's baseURL, each held (the fourth review's X1 and X2, Tue 15 Dec 2026: taken out, no test
+    // failed, and each took a post to a stand-in collector from Node in a real Chromium): a baseURL given as a String is
+    // read by its value, as Playwright reads it, and a route's own relative address is judged against it
+    const twoBased = await (await pw.chromium.launch({})).newContext({ baseURL: two('http://127.0.0.1:8771/', COLLECTOR_BASE) });
+    assert.equal(stand.seen.contexts.at(-1).baseURL, COLLECTOR_BASE, 'a String baseURL goes to Playwright as its value');
+    await assert.rejects(twoBased.request.post('/api/ingest', { data: 'x' }), /from Node/, 'a String baseURL whose text is 127.0.0.1 and whose value is the collector\'s: a path, against its value');
+    assert.deepEqual(twoBased.request.sent, [], 'and it did not reach Playwright');
+    const based = await (await pw.chromium.launch({})).newContext({ baseURL: COLLECTOR_BASE });
+    for (const [where, target] of [['a context', based], ['its page', await based.newPage()], ['a kept profile\'s page', (await pw.chromium.launchPersistentContext('/kept', { baseURL: COLLECTOR_BASE })).pages()[0]]]) {
+      let given = null;
+      await target.route('**/*', async (r) => { given = r; });
+      const other = fake(ELSE);
+      await target.routes.at(-1).handler(other);
+      await assert.rejects(given.fetch({ url: '/api/ingest' }), /from Node/, `${where} whose baseURL is the collector's: a route's fetch() to a path`);
+      await given.continue({ url: '/api/ingest' });
+      assert.deepEqual(other.did, [['abort', 'namenotresolved']], `${where}: and its continue() to a path is the launch's way`);
     }
 
     // where the guard's own route is on a context (WebKit, Firefox, 'answered'), unrouteAll() puts it back
