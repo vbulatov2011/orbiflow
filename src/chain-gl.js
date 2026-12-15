@@ -4,11 +4,12 @@
 import { rimRects } from './disc-rim-gap.js';
 import { createFlowBlurPass, psuMaxTravel, eMaxTravelPx, genDelta } from './vendor/motion/motion-60hz.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
-import { chartGeom } from './chart.js';
+import { chartGeom, chartGeomAt } from './chart.js';
 import { defineFlag, flag } from './flags.js';
 import { defineKnob, knob } from './knobs.js';
 import { createSphereCubemapPass } from './sphere-gl.js';
-import { createChainGpuTimer as createMonitorChainGpuTimer } from './gpu-monitor.js';
+import { createChainGpuTimer } from './gpu-monitor.js';
+import { createKagomeCells } from './kagome-geom.js';
 import { SRGB_GLSL, QUAD_VS, compileProgramBatch, createGlBuffer, createTex2D, probeFormat } from './gl-utils.js';
 import {
   GROUND_VS, GROUND_FS, RIBBON_VS, RIBBON_FS, DOT_VS, DOT_FS, BAND_FIELD_VS, BAND_FIELD_DOT_VS, BAND_FIELD_FS, LINE_FIELD_FS,
@@ -20,7 +21,7 @@ import {
 import {
   resolveBlurPlan, exposureSpan, rampedMotion, psuMul4, genExp4, uhpMob4, uhpMaxTravelPx, fillPlaneTapMats,
   decimateClosedPoly, ID3, buildCommaMeshData, buildHypFillMeshData, isCollapsedPoly, buildStripData,
-  clampPatZoom, DRS_TIERS,
+  DRS_TIERS,
   blurCapOf, tier0BlurCapOf, blurOnsetRamp, tierScaleOf,
 } from './chain-gl-geom.js';
 import {
@@ -40,11 +41,6 @@ defineKnob('chain.blurTaps', [12, 8, 6], 12);
 defineKnob('chain.blurPasses', [2, 1], 2);
 /** Whether the governor has taken the quality down: the globe then holds its picture at a smaller size (sphere-gl.js). */
 const lowTierNow = () => (knob('chain.blurTaps') || 12) < 12;
-
-/** Lightweight async WebGL2 GPU timer + compile/FBO counter tracker for non-fluid WebGL2 renderers. */
-export function createChainGpuTimer(gl, opts = {}) {
-  return createMonitorChainGpuTimer(gl, opts);
-}
 
 export function createChainGL(overlayCanvas) {
   if (typeof document === 'undefined' || !overlayCanvas) return null;
@@ -340,7 +336,7 @@ export function createChainGL(overlayCanvas) {
   let instBuf = new Float32Array(256 * 9), loInstBuf = new Float32Array(256 * 9), midInstBuf = new Float32Array(256 * 9), tinyInstBuf = new Float32Array(256 * 9);
   let coneBuf = new Float32Array(256 * CONE_FLOATS), funnelBuf = new Float32Array(64 * 16), lineBuf = new Float32Array(128 * LINE_FLOATS);
   let flatBuf = new Float32Array(24), weaveBuf = new Float32Array(256 * WEAVE_FLOATS), kagomeVtxBuf = new Float32Array(4096 * 3);
-  const kagBuf = new Float64Array(400), kagY3 = [0, 0, 0], kagPB = [], kagKB = new Float64Array(24), kagEnx = new Float64Array(200), kagEny = new Float64Array(200);
+  const kagEnx = new Float64Array(200), kagEny = new Float64Array(200), kagCells = createKagomeCells();
   const kagCellPool = new Map(), tapsMatBuf = new Float32Array(FLOW_MAX_TAPS * 4);
   const planeJitStep = new Float64Array(4);   // (the plane pass's uJitStep, as fillPlaneTapMats leaves it)
   const polyCache = new Map(), fillPolyCache = new Map(), stripPool = [];
@@ -376,10 +372,10 @@ export function createChainGL(overlayCanvas) {
   const layerCtx = {
     gl,
     instBuf, loInstBuf, midInstBuf, tinyInstBuf, coneBuf, funnelBuf, lineBuf, flatBuf, weaveBuf, kagomeVtxBuf,
-    kagBuf, kagY3, kagPB, kagKB, kagEnx, kagEny, kagCellPool, _p3, _pA, _pB,
+    kagEnx, kagEny, kagCellPool, kagCells, _p3, _pA, _pB,
     _frame: {}, _sceneRes: { drewCones: false, drewLines: false, drewSegs: false, drewIdeal: false },
     _rimByF: [], _activeStrands: [], _fillStrands: [], _batches: [],
-    _kagPc: { side: 1, ends: 1 }, _strandCounts: { tinyCount: 0, midCount: 0, loCount: 0, hiCount: 0 },
+    _strandCounts: { tinyCount: 0, midCount: 0, loCount: 0, hiCount: 0 },
     setChartUniforms,
     ensureInstCap, ensureWeaveCap, ensureConeCap, ensureFunnelCap, ensureLineCap, ensureFlatCap, ensureKagomeCap,
     getPolyEntry, getFillPolyEntry, getCommaEntry,
@@ -1187,20 +1183,6 @@ export function createChainGL(overlayCanvas) {
     return entry;
   }
 
-  function resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1) {
-    let G = chartGeom(chart, W, H, uhpAngle, zoom);
-    if (G.zoom === undefined) {
-      const zm = clampPatZoom(zoom);
-      if (zm !== 1) {
-        const RpxBase = G.Rpx, y0Base = G.y0, SBase = G.S, S = SBase * zm, y0 = (y0Base - SBase) + S, zRpx = RpxBase * zm;
-        G = { ...G, Rpx: zRpx, RpxBase, y0, y0Base, S, SBase, originScale: G.chartId === 1 ? S : G.chartId === 2 ? zRpx : zRpx / 2, zoom: zm };
-      }
-    }
-    return (cx !== undefined || cy !== undefined || Rpx !== undefined)
-      ? { ...G, cx: cx ?? G.cx, cy: cy ?? G.cy, Rpx: Rpx ?? G.Rpx }
-      : G;
-  }
-
   function computeMotionTravel(kind, G, W, H, scalePx, motion) {
     if (!motion || !(motion.open > 0)) return 0;
     const isEuclid = kind === 'E';
@@ -1225,7 +1207,7 @@ export function createChainGL(overlayCanvas) {
       chart = 'disc', uhpAngle = 0, zoom = 1, magnify = false, lod = 0, drsTier = 0, sceneR = 0,
     } = args;
     const isEuclid = kind === 'E';
-    const G = resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom);
+    const G = chartGeomAt(chart, W, H, uhpAngle, cx, cy, Rpx, zoom);
     const wPx = Math.max(2, Math.round(W * dpr)), hPx = Math.max(2, Math.round(H * dpr));
     ensureCanvasActive(wPx, hPx);
     ensureDrsPools(wPx, hPx, dpr);
@@ -1358,7 +1340,7 @@ export function createChainGL(overlayCanvas) {
     const H = Number.isFinite(opts.H) && opts.H > 0 ? opts.H : rh;
     const fboDpr = Number.isFinite(opts.dpr) && opts.dpr > 0 ? opts.dpr * (rw / Math.max(1e-6, W * opts.dpr)) : rw / W;
     const kind = opts.kind || 'H', isEuclid = kind === 'E', zoom = opts.zoom ?? 1, scaleE = opts.scaleE ?? 1;
-    const G = resolveChartGeom(opts.chart || 'disc', W, H, opts.uhpAngle || 0, opts.cx, opts.cy, opts.Rpx, zoom);
+    const G = chartGeomAt(opts.chart || 'disc', W, H, opts.uhpAngle || 0, opts.cx, opts.cy, opts.Rpx, zoom);
     const scOpt = opts.scene || null, colors = opts.colors || [], collar = opts.collar || NONE;
     const n = Number.isFinite(opts.n) ? opts.n : (collar.length || colors.length);
     let byF = opts.byF || null;
@@ -1420,7 +1402,7 @@ export function createChainGL(overlayCanvas) {
     const W = Number.isFinite(opts.W) && opts.W > 0 ? opts.W : dstW / dpr;
     const H = Number.isFinite(opts.H) && opts.H > 0 ? opts.H : dstH / dpr;
     const kind = opts.kind || 'H', isEuclid = kind === 'E', scaleE = opts.scaleE ?? 1;
-    const G = resolveChartGeom(opts.chart || 'disc', W, H, opts.uhpAngle || 0, opts.cx, opts.cy, opts.Rpx, opts.zoom ?? 1);
+    const G = chartGeomAt(opts.chart || 'disc', W, H, opts.uhpAngle || 0, opts.cx, opts.cy, opts.Rpx, opts.zoom ?? 1);
     const useChartBlur = !isEuclid && G.chartId !== 0;
     if (useChartBlur ? !flowChartP : !(flowDiscFastP && flowPlaneFastP)) return false;
 
@@ -1569,7 +1551,7 @@ export function createChainGL(overlayCanvas) {
   function blurCanvas2D({ sourceCanvas, paintMesh, marks = null, W, H, dpr, cx, cy, Rpx, scaleE, kind = 'H', chart = 'disc', uhpAngle = 0, zoom = 1, motion = null, travelPx = null, patScale = 1.0 }) {
     clearAnchor();
     const failBlur2D = (resetMarks = false) => { resetBlurMeta(); resetDrewMeta(resetMarks || lastMarksInTex); return false; };
-    const G = resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom);
+    const G = chartGeomAt(chart, W, H, uhpAngle, cx, cy, Rpx, zoom);
     const useFastBlur = !motion || !(motion.gate > 0), useChartBlur = kind === 'H' && G.chartId !== 0;
     const blurCapable = useChartBlur ? !!flowChartP : (useFastBlur ? !!(flowDiscFastP && flowPlaneFastP) : !!(flowBlur && flowBlur.isReady()));
     if (!ready || lost || !blurCapable || (!sourceCanvas && !paintMesh) || !motion || !(motion.open > 0) || !W || !H) return failBlur2D();
@@ -1682,7 +1664,7 @@ export function createChainGL(overlayCanvas) {
       if (!ready || lost || !sharpAnchorSlot || !sharpAnchorSlot.sharpTex || !sharpAnchorMeta || !reprojPsu || !W || !H) return false;
       const meta = sharpAnchorMeta;
       if (meta.W !== W || meta.H !== H || meta.dpr !== dpr) return false;
-      const G = resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom);
+      const G = chartGeomAt(chart, W, H, uhpAngle, cx, cy, Rpx, zoom);
       if (G.chartId !== meta.chartId || (G.chartId !== 0 && G.chartId !== 2)) return false;
       if (G.chartId === 0 ? !flowDiscFastP : !flowChartP) return false;
       const wPx = Math.max(2, Math.round(W * dpr)), hPx = Math.max(2, Math.round(H * dpr));

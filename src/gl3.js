@@ -26,7 +26,7 @@ import { perf as defaultPerf } from './perf.js';
 import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { defineKnob, knob, onKnobsChange } from './knobs.js';
 import { HOME_EYE } from './round-plate.js';
-import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitCrown, emitCornerBeads, emitPlate, emitTube, buildExtendedMesh, shadeOf, BELL_IN, CORNER_BEAD, BEAD_SEEN } from './gl3-mesh.js';
+import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitCrown, emitCornerBeads, emitPlate, emitTube, shadeOf, BELL_IN, CORNER_BEAD, BEAD_SEEN } from './gl3-mesh.js';
 import { cornerFeats, cornerSpots, funnelSpots } from './rim.js';
 import { emitModel } from './gl3-model.js';
 import { hiddenBehind } from './vendor/zipper/render3d.js';
@@ -137,8 +137,6 @@ void main() { vDir = aPos; vWorld = uC + uR * aPos; gl_Position = uVP * vec4(vWo
 const FS_BEAD = `${GLSL_HEAD}in vec3 vDir; in vec3 vWorld; out vec4 o; uniform vec3 uCol;
 ${FS_COMMON}
 void main() { o = vec4(shade(uCol, normalize(vDir), vWorld), 1.0); }`;
-
-const hex3 = (h) => { const n = parseInt(h.slice(1), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
 
 /** How long a handle's cuffs take to come or go, ms (createStage3, S.setCuff). */
 const CUFF_MS = 360;
@@ -418,6 +416,9 @@ export function pickFeature(x, y, { pose, cam, rectW, rectH, fov = 0.5, tubeLine
   return best ? best.end : null;
 }
 
+/** The stage's view at home (its first view, S.resetView, the 0 and Home keys): round-plate.js's eye, at zoom 1. */
+export const EYE0 = { az: HOME_EYE.az, el: HOME_EYE.el, zoom: 1 };
+
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer = null, loop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false, sideKeysShift = () => false } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
   const stage3GpuClass = gl ? classifyGpu(readGlRenderer(gl), detectGovernorDevice(typeof window !== 'undefined' ? window : undefined, gl)).gpuClass : 'desktop_high';
@@ -428,7 +429,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // S.view tells it in the numbers the page's address holds: the eye's azimuth and elevation, the zoom, and how far
   // the picture is turned about the line of sight (`roll`, counter-clockwise; 0 for every view the page could show
   // before). It is read whole and set whole: S.view = { az, el, zoom, roll }.
-  const EYE0 = { az: HOME_EYE.az, el: HOME_EYE.el, zoom: 1 }, clampZoom = (x) => Math.max(0.45, Math.min(3.5, x));
+  const clampZoom = (x) => Math.max(0.45, Math.min(3.5, x));
   const turner = createTurner(viewOf(EYE0.az, EYE0.el));
   // (viewSet: the view was set from outside, not turned by a hand: the next frame is drawn sharp, with no smear from where the eye was)
   // (setting it draws nothing, as before: the page asks for the frame when the rest of what it shows is ready)
@@ -2124,7 +2125,5 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     ev.preventDefault(); ev.stopPropagation(); request();
   });
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => { sizeDirty = true; rectDirty = true; request(); }).observe(canvas);
-  S.hex3 = hex3;
   return S;
 }
-export { buildExtendedMesh, hex3 };

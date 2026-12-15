@@ -7,7 +7,7 @@ import { defineFlag, flag } from './flags.js';
 import { I3 } from './hyp.js';
 import { geometry } from './tree.js';
 import { featuresOf } from './model.js';
-import { chartGeom } from './chart.js';
+import { chartGeomAt } from './chart.js';
 import { euclidChartGeom, euclidSubtype, defaultRiemannView } from './euclid-chart.js';
 import { scene } from './pattern.js';
 import { framesOf } from './commas.js';
@@ -463,14 +463,6 @@ void main() {
 }`;
 
 // ---- Pure Helper Functions ----
-
-function resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1) {
-  const G = chartGeom(chart || 'disc', W, H, uhpAngle || 0, zoom || 1);
-  if (cx !== undefined) G.cx = cx;
-  if (cy !== undefined) G.cy = cy;
-  if (Rpx !== undefined) G.Rpx = Rpx;
-  return G;
-}
 
 /**
  * 8-slot (default) LRU cache for baked fundamental-domain WebGL atlas textures/FBOs.
@@ -1490,7 +1482,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     if (!opts || !opts.W || !opts.H) return false;
     const dpr = opts.dpr || (typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1);
     const bakeSize = resolvedBakeSize(opts);
-    const G = resolveChartGeom(opts.chart || 'disc', opts.W, opts.H, opts.uhpAngle || 0, opts.cx, opts.cy, opts.Rpx, opts.zoom || 1);
+    const G = chartGeomAt(opts.chart || 'disc', opts.W, opts.H, opts.uhpAngle || 0, opts.cx, opts.cy, opts.Rpx, opts.zoom || 1);
     if (opts.kind === 'H') {
       if (G.chartId === 1) return false; // UHP top can magnify arbitrarily
       const dom = resolveDomain(opts);
@@ -1705,7 +1697,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     const dpr = opts.dpr || 1;
     const wPx = Math.max(2, Math.round(W * dpr));
     const hPx = Math.max(2, Math.round(H * dpr));
-    const G = resolveChartGeom(opts.chart || 'disc', W, H, opts.uhpAngle || 0, opts.cx, opts.cy, opts.Rpx, opts.zoom || 1);
+    const G = chartGeomAt(opts.chart || 'disc', W, H, opts.uhpAngle || 0, opts.cx, opts.cy, opts.Rpx, opts.zoom || 1);
     const scaleE = opts.scaleE || 1;
     const subE = domain.kind === 'E'
       ? (opts.euclidSubtype || (opts.model ? euclidSubtype(opts.model) : null) || 'wallpaper')
@@ -1991,7 +1983,6 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     isCoarse,
     warm,
     render,
-    invalidateCache: () => { cache.clear(); domainMemo.clear(); wallDomain = null; },
     cacheStats: () => cache.stats(),
     getMetrics: () => ({ totalCompiles, totalFboAllocs, wallUploads }),
     destroy() {

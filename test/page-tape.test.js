@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { RUNS, FSTATE_FIELDS, recordTree, firstDifference, countKinds, bagLiteralOf, pageRecordOf, closingBracket, createShow, linesRun, notRun, ranInOne } from '../tools/lib/page-tape.mjs';
+import { RUNS, FSTATE_FIELDS, recordTree, firstDifference, countKinds, bagLiteralOf, pageRecordOf, closingBracket, createShow, linesRun, notRun, ranInOne, createPacerStandIn } from '../tools/lib/page-tape.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOOL = path.join(REPO, 'tools', 'page-tape.mjs');
@@ -429,6 +429,178 @@ test('older commits: 5aa81b8 and 089ab9f differ where loop.js stopped handing th
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /- \d+ {2}fidelity\.afterFrameFidelity\(@\d+\{dtMs:[^}]*frame:0,handoverMs:NaN,keepGoing:false,meta:null,pace:@\d+,plan:@\d+\{keepGoing:false,pace:@\d+,resetCadence:true,run:true\},reason:"",t:1016\.6666666666666\}/);
   assert.match(r.stdout, /\+ \d+ {2}fidelity\.afterFrameFidelity\(@\d+\{dtMs:[^}]*,handoverMs:NaN,keepGoing:false,pace:@\d+,t:1016\.6666666666666\}/);
+});
+
+// The pacer as the page's loop sees it (the board's lane tools-page-tape-stepup, Mon 14 Dec 2026). Since the pacer's
+// take-out (ae5f55e) the quicker witness of the clock's rate is the pacer's own (createMotionPacer's stepUp), which
+// loop.js switches on, and loop.js asks the pacer whether it refused the beat (wasDeferred) when a frame was asked for,
+// to give that frame the next beat. The stand-in carries both (createPacerStandIn); before the take-out loop.js put the
+// same witness on the stand-in as a wrapper of its own. Under either loop.js the tape plays the witness's verdict (the
+// rate each beat is judged by, in the pacer's answer) and the reschedule, and sees each spoiling of them below.
+const LOOP_ASKS = "    const deferredByPacer = !!(\n      pendingExternalRequest && pacer && typeof pacer.wasDeferred === 'function' && pacer.wasDeferred()\n    );\n";
+const RESCHEDULE_SPOILINGS = {
+  // (the pacer's review, s4b) the tick asks before the page has stepped the pacer, and hears of the beat before
+  'asked before the page steps the pacer': [
+    ['loop.js', '    let plan = null;\n    try {\n      plan = beforeFrame', "    const deferredEarly = !!(pendingExternalRequest && pacer && typeof pacer.wasDeferred === 'function' && pacer.wasDeferred());\n    let plan = null;\n    try {\n      plan = beforeFrame"],
+    ['loop.js', LOOP_ASKS, '    const deferredByPacer = deferredEarly;\n'],
+  ],
+  'the reschedule dropped': [['loop.js', '      if ((plan && plan.keepGoing) || requested || deferredByPacer) {', '      if ((plan && plan.keepGoing) || requested) {']],
+  'asked with no frame asked for': [['loop.js', LOOP_ASKS, "    const deferredByPacer = !!(\n      pacer && typeof pacer.wasDeferred === 'function' && pacer.wasDeferred()\n    );\n"]],
+};
+const ASKED_ON_REFUSED = '══ surface: the surface\'s stage wants its turns at 120 Hz with nothing to draw';
+
+/** The beats the pacer refused in the last motion of `surface`: for each, whether the loop asked for the next frame. */
+function refusedBeats(lines) {
+  const from = lines.findIndex((l) => l.startsWith(ASKED_ON_REFUSED));
+  assert.ok(from > 0, 'the motion that asks on refused beats is on the tape');
+  const out = [];
+  for (let i = from; i < lines.length; i++) {
+    if (!/^pacer\.step\(.*\) → @\d+\{.*draw:false/.test(lines[i])) continue;
+    const beat = { gate: '', asked: false, reset: false };
+    for (let j = i + 1; j < lines.length && !lines[j].startsWith('── frame '); j++) {
+      if (lines[j].startsWith('gate → ')) beat.gate = lines[j];
+      else if (lines[j] === 'frame asked') beat.asked = true;
+      else if (lines[j] === 'pacer.resetCadence()') beat.reset = true;
+    }
+    out.push(beat);
+  }
+  return { from, beats: out };
+}
+/** The rate each beat of the motion that begins with `says` was judged by, in the pacer's answers: [{ t, hz, div }]. */
+function judgedIn(lines, says) {
+  const from = lines.findIndex((l) => l.startsWith(says));
+  assert.ok(from > 0, `${says} is on the tape`);
+  const out = [];
+  for (let i = from + 1; i < lines.length && !lines[i].startsWith('══ '); i++) {
+    const m = /^pacer\.step\(([\d.]+), .*\) → @\d+\{div:(\d+),draw:(true|false),.*hz:(\d+),/.exec(lines[i]);
+    if (m) out.push({ t: Number(m[1]), div: Number(m[2]), hz: Number(m[4]) });
+  }
+  return out;
+}
+const COAST = '══ gl: the finger lifts';
+
+test('the pacer: a frame asked for on a beat it refuses is given the next beat, and its answers say the rate its witness holds', async () => {
+  const [gl, surface] = await tapeOf(REPO, ['gl', 'surface']);
+  // the reschedule (loop.js's tick): each beat refused in the motion, a frame asked for before it, is given the next
+  const { beats } = refusedBeats(surface.lines);
+  assert.equal(beats.length, 4, 'four beats refused');
+  for (const b of beats) {
+    assert.equal(b.gate, 'gate → {keepGoing:false,resetCadence:true,run:false}', 'nothing to draw, nothing that keeps the loop going');
+    assert.ok(b.asked && !b.reset, 'the loop asked for the next frame, and the cadence stood');
+  }
+  // the witness: the drag at 120 Hz is judged at 120; after it, on a clock of 60 Hz (beats 16.7 ms apart), the rate in
+  // force stays 120 until twenty-four slow beats have said otherwise
+  const coast = judgedIn(gl.lines, COAST);
+  assert.ok(coast.length >= 6, `${coast.length} beats in the coast`);
+  assert.ok(Math.abs(coast[1].t - coast[0].t - 1000 / 60) < 1e-6, 'a clock of 60 Hz');
+  for (const b of coast) assert.deepEqual([b.hz, b.div], [120, 2], `the beat at ${b.t}: judged at ${b.hz} Hz`);
+});
+
+for (const [name, edits] of Object.entries(RESCHEDULE_SPOILINGS)) {
+  test(`the pacer: a spoiled reschedule is seen: ${name}`, async () => {
+    const clean = (await tapeOf(REPO, ['surface']))[0];
+    const dir = treeWith(edits);
+    try {
+      const spoiled = (await tapeOf(dir, ['surface']))[0];
+      const i = firstDifference(clean.lines, spoiled.lines);
+      assert.ok(i >= 0, 'the tapes differ');
+      const { from, beats } = refusedBeats(spoiled.lines);
+      if (name === 'asked with no frame asked for') {
+        // (the pacer is asked, or a refused beat given the next one, where no frame was asked for: before the motion)
+        assert.ok(i < from, `the first difference (line ${i + 1}) comes before the motion (line ${from + 1})`);
+        assert.match(`${clean.lines[i]} | ${spoiled.lines[i]}`, /frame asked|pacer\.wasDeferred\(\)|pacer\.resetCadence\(\)/);
+      } else {
+        // the loop drops the frame asked for on each refused beat: it stops, and the cadence is begun again
+        assert.ok(beats.length > 0);
+        for (const b of beats) assert.ok(!b.asked && b.reset, `a refused beat: ${JSON.stringify(b)}`);
+      }
+    } finally { gone(dir); }
+  });
+}
+
+test('the pacer: the witness\'s flag off is seen, at the first beat it would have judged otherwise', async () => {
+  const clean = (await tapeOf(REPO, ['gl']))[0];
+  const dir = treeWith([['loop.js', "defineFlag('pacer.fastStepUp', true, {", "defineFlag('pacer.fastStepUp', false, {"]]);
+  try {
+    const spoiled = (await tapeOf(dir, ['gl']))[0];
+    assert.ok(firstDifference(clean.lines, spoiled.lines) >= 0, 'the tapes differ');
+    // (under either loop.js the coast's beats are judged by the clock's own rate)
+    for (const b of judgedIn(spoiled.lines, COAST)) assert.equal(b.hz, 60, `the beat at ${b.t}`);
+  } finally { gone(dir); }
+});
+
+test('the pacer: loop.js puts the witness on the pacer it is given (stepUp), and a switch left out or never heeded is seen', async (t) => {
+  const loopJs = fs.readFileSync(path.join(REPO, 'src', 'loop.js'), 'utf8');
+  const SWITCH = "pacer.stepUp(() => flag('pacer.fastStepUp'),";
+  if (!loopJs.includes(SWITCH)) { t.skip('this loop.js wraps the pacer itself (before the pacer\'s take-out, ae5f55e): no switch to spoil'); return; }
+  const clean = (await tapeOf(REPO, ['gl']))[0];
+  const switchLine = loopJs.split('\n').find((l) => l.includes(SWITCH)) + '\n';
+  for (const edits of [[['loop.js', switchLine, '']], [['loop.js', SWITCH, 'pacer.stepUp(() => false,']]]) {
+    const dir = treeWith(edits);
+    try {
+      const spoiled = (await tapeOf(dir, ['gl']))[0];
+      const i = firstDifference(clean.lines, spoiled.lines);
+      assert.ok(i >= 0, 'the tapes differ');
+      assert.match(clean.lines[i], /^pacer\.step\(.*hz:120,/); assert.match(spoiled.lines[i], /^pacer\.step\(.*hz:60,/);
+      assert.match(spoiled.places[i], /^src\/page-loop\.js:\d+$/);
+    } finally { gone(dir); }
+  }
+});
+
+test('the pacer\'s stand-in: its witness locks on three fast beats and lets go on twenty-four slow ones, once put on; it says a beat refused only then', () => {
+  let clock = 120;
+  const p = createPacerStandIn(() => clock);
+  // (off: judged by the clock, and never a beat refused, as loop.js asks it)
+  let a = p.step(1000);
+  assert.deepEqual([a.draw, a.hz, a.div], [true, 120, 2]);
+  a = p.step(1000 + 1000 / 120);
+  assert.deepEqual([a.draw, p.wasDeferred()], [false, false]);
+  // (as the old loop.js's wrapper handed it: the rate it tells is the rate a beat is judged by)
+  assert.equal(p.step(2000, { told: 144 }).hz, 144);
+  // on, heeded, with no highest rate: a first beat, then three of 8.3 ms lock it at 120; it holds on a clock of 60
+  const q = createPacerStandIn(() => clock);
+  q.stepUp(() => true, Infinity);
+  q.stepUp(() => false, 100);                         // (a second switch changes nothing)
+  let t = 5000;
+  q.step(t);
+  for (let i = 0; i < 2; i++) { t += 1000 / 120; q.step(t); }
+  assert.deepEqual([q.hz(), q.div()], [120, 2], 'two fast beats: the clock\'s own rate');
+  clock = 60;
+  assert.deepEqual([q.hz(), q.div()], [60, 1], 'two fast beats: not yet locked');
+  clock = 120;
+  t += 1000 / 120;
+  assert.equal(q.step(t).draw, false);
+  assert.equal(q.wasDeferred(), true, 'the beat 8.3 ms after a picture, refused');
+  clock = 60;
+  assert.deepEqual([q.hz(), q.div()], [120, 2], 'the third fast beat locks it at 120, on a clock of 60 too');
+  for (let i = 0; i < 23; i++) { t += 1000 / 60; assert.equal(q.step(t).hz, 120, `slow beat ${i + 1}`); }
+  assert.equal(q.wasDeferred(), false);
+  t += 1000 / 60;
+  assert.deepEqual([q.step(t).hz, q.hz(), q.div()], [60, 60, 1], 'let go at the twenty-fourth slow beat');
+  // the flag turned off once it is locked: the rate is the clock's own again, at once (the flag is read at every beat)
+  clock = 120;
+  let heeded = true;
+  const u = createPacerStandIn(() => clock);
+  u.stepUp(() => heeded, Infinity);
+  t = 7000;
+  u.step(t);
+  for (let i = 0; i < 3; i++) { t += 1000 / 120; u.step(t); }
+  clock = 60;
+  assert.equal(u.hz(), 120);
+  heeded = false;
+  assert.deepEqual([u.hz(), u.step(t + 1000 / 60).hz], [60, 60], 'the flag off: the clock\'s own rate');
+  // a highest rate below the clock's, and a witness not heeded
+  clock = 120;
+  const r = createPacerStandIn(() => clock);
+  r.stepUp(() => true, 100);
+  assert.equal(r.step(9000).hz, 100);
+  const s = createPacerStandIn(() => clock);
+  s.stepUp(() => false, Infinity);
+  t = 9000;
+  s.step(t);
+  for (let i = 0; i < 3; i++) { t += 1000 / 120; s.step(t); }
+  clock = 60;
+  assert.equal(s.hz(), 60, 'not heeded: the clock\'s own');
 });
 
 test('coverage: V8\'s block counts become lines that ran, did not, or hold no code; over runs, lines no run ran and lines one run alone ran', () => {

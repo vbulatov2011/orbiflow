@@ -9,9 +9,13 @@ import { sceneEuclid } from '../src/euclidean.js';
 import { printOf } from '../src/prints.js';
 import { createDiscPaint2D } from '../src/disc-paint-2d.js';
 import { drawRibbonsLayer } from '../src/chain-gl-layers.js';
-import { buildDomainBakeKey } from '../src/domain-gl.js';
+import { buildDomainBakeKey, createDomainGLPass } from '../src/domain-gl.js';
+import { createChainGL } from '../src/chain-gl.js';
+import { chartGeom } from '../src/chart.js';
+import { resetFlags } from '../src/flags.js';
 import { parseHexRgb } from '../src/gl-math.js';
 import { rims } from '../src/collars-h.js';
+import { createTape, createTapeGL, fnum } from '../tools/lib/gl-tape.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -259,7 +263,6 @@ test('domain-gl bake key reflects flipColor and source contracts across page.js,
     .map((f) => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n');
   const meterSrc = fs.readFileSync(path.join(ROOT, 'src/page-meter.js'), 'utf8');
   const chainGlSrc = fs.readFileSync(path.join(ROOT, 'src/chain-gl.js'), 'utf8');
-  const domainGlSrc = fs.readFileSync(path.join(ROOT, 'src/domain-gl.js'), 'utf8');
 
   // Task 1 & 2 wiring checks
   assert.ok(pageSrc.includes("const playingNow = !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go');"));
@@ -274,7 +277,6 @@ test('domain-gl bake key reflects flipColor and source contracts across page.js,
   assert.ok(pageSrc.includes('getFramePhase:'));
   assert.ok(pageSrc.includes('fidelity.sampleDragCadence('));
   assert.ok(meterSrc.includes('FIDELITY_IDLE_POLL_MIN_MS'));
-  assert.ok(domainGlSrc.includes('chainGL.getBlurTarget(wPx, hPx, opts.drsTier || 0, dpr, travel)'));
   assert.ok(!chainGlSrc.includes('if (lastCollarRef !== collar || lastKind !== kind) {\n      recyclePolyCache();'));
 
   // Preserved verbatim source contracts
@@ -286,13 +288,102 @@ test('domain-gl bake key reflects flipColor and source contracts across page.js,
     assert.ok(pageSrc.includes(s), `page.js preserves verbatim contract: ${s}`);
   }
   for (const s of [
-    'function resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1)',
-    'chartGeom(chart, W, H, uhpAngle, zoom)',
     '(poly.wmax || 11.0) * zWmax',
     '(poly.wmax || 11) * zWmax',
   ]) {
     assert.ok(chainGlSrc.includes(s), `chain-gl.js preserves verbatim contract: ${s}`);
   }
+});
+
+// Until Mon 14 Dec 2026 the test above also held two lines of domain-gl.js and chain-gl.js as text (take-out item
+// disc-14): the folding pass's call `chainGL.getBlurTarget(wPx, hPx, opts.drsTier || 0, dpr, travel)`, and chain-gl's
+// `function resolveChartGeom(chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1)` with its `chartGeom(chart, W, H, uhpAngle,
+// zoom)`. The two tests below hold what those lines do, on the GL tape's recording context (tools/lib/gl-tape.mjs):
+// a line may move, or be written another way, and the test still holds.
+
+/** A WebGL2 that records every call (the GL tape's), and a canvas for it. */
+function tapeContext() {
+  const tape = createTape({ keep: true });
+  const canvas = { width: 2, height: 2, style: {}, className: '', parentElement: null, setAttribute() {}, addEventListener() {}, remove() {} };
+  const gl = createTapeGL({ tape, canvas });
+  canvas.getContext = (t) => (t === 'webgl2' ? gl : null);
+  return { tape, gl, canvas };
+}
+
+test('the folding pass lays a moving frame into the shutter\'s target that chain-gl gives for the page\'s tier and its dpr', () => {
+  resetFlags();
+  const { tape, gl } = tapeContext();
+  const asked = [];
+  // (chain-gl's own targets are smaller at a higher tier: here a half at tier 2, as the stand-in's own rule)
+  const scaleOf = (tier) => (tier === 2 ? 0.5 : tier === 1 ? 0.75 : 1);
+  const chain = {
+    isReady: () => true,
+    setVisible: () => {},
+    noteSharpFrame: () => {},
+    renderToFbo: () => true,
+    getBlurTarget: (wPx, hPx, tier, dpr, travel) => {
+      asked.push({ wPx, hPx, tier, dpr, travel });
+      const s = scaleOf(tier);
+      return { w: Math.round(wPx * s), h: Math.round(hPx * s), sharpFbo: gl.createFramebuffer(), sharpTex: gl.createTexture(), sharpSrgb: true, tmpFbo: gl.createFramebuffer(), tmpTex: gl.createTexture(), tmpSrgb: true };
+    },
+    applyBlurToFbo: () => ({ blurred: true, passes: 2, taps: 12, effectiveTaps: 24, jitter: false, steps: 1 }),
+  };
+  const pass = createDomainGLPass(gl, gl.createVertexArray(), chain);
+  const m = makeModel(parseSignature('*238'));
+  const motion = { kind: 'H', X: { k: 0.2, br: 0.3, bi: 0.1 }, open: 1 / 60, frameT: 1 / 60, passes: 2, taps: 12 };
+  const frame = (extra) => pass.render({ kind: 'H', model: m, W: 800, H: 600, dpr: 2, chart: 'disc', dark: true, colors: [COLORS[0], COLORS[1], COLORS[2]], motion, ...extra });
+  for (const [extra, tier, scale] of [[{ drsTier: 2 }, 2, 0.5], [{ drsTier: 1 }, 1, 0.75], [{}, 0, 1]]) {
+    asked.length = 0;
+    const res = frame(extra);
+    assert.equal(res.rendered, true, JSON.stringify(extra));
+    assert.equal(asked.length, 1, 'one target asked for a moving frame');
+    const a = asked[0];
+    assert.deepEqual([a.wPx, a.hPx, a.tier, a.dpr], [1600, 1200, tier, 2], `the target asked for ${JSON.stringify(extra)}`);
+    assert.ok(a.travel >= 0.75, `the frame's travel is handed with it (${a.travel})`);
+    assert.equal(res.drsScale, scale, 'the frame is laid at the target\'s scale');
+    assert.equal(res.pxPerCss, 2 * scale);
+  }
+  // (a frame at rest asks for no target)
+  asked.length = 0;
+  assert.equal(frame({ motion: null, drsTier: 2 }).rendered, true);
+  assert.equal(asked.length, 0);
+  assert.deepEqual(tape.refusals, []);
+});
+
+test('chain-gl\'s shutter lays the picture by the chart the frame is in: its size, its turn and its zoom, or the place and radius handed to it', () => {
+  resetFlags();
+  const { tape, canvas } = tapeContext();
+  const prevDoc = globalThis.document;
+  globalThis.document = { createElement: () => canvas };
+  let chain;
+  try { chain = createChainGL({ parentElement: null }); } finally { if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc; }
+  assert.ok(chain && chain.isReady(), 'chain-gl on the recording context');
+  const W = 900, H = 700, motion = { kind: 'H', X: { k: 0.05, br: 0.4, bi: 0.2 }, open: 1 / 60, frameT: 1 / 60, passes: 2, taps: 12 };
+  // (the blur pass of a chart: uRect is [cx, H - cy, Rpx, 0] of the geometry it lays the picture by, and the
+  // half-plane's and Klein's pass also has uUhp, [H - y0, S, cos, sin]; the disc's fast pass has none)
+  const laid = (opts) => {
+    const from = tape.lines.length;
+    assert.equal(chain.blurCanvas2D({ paintMesh: () => true, W, H, dpr: 2, kind: 'H', motion, ...opts }), true, JSON.stringify(opts));
+    const of = (name) => {
+      const line = tape.lines.slice(from).find((l) => l.includes(`uniform4f(${name}@`));
+      return line ? line.replace(/^.*?, /, '').replace(/\)$/, '').split(', ') : null;
+    };
+    return { rect: of('uRect'), uhp: of('uUhp') };
+  };
+  for (const [chart, a, zoom] of [['uhp', 0.4, 1], ['uhp', 0.4, 2.5], ['uhp', 0, 0.5], ['klein', 0, 3], ['disc', 0, 1.7]]) {
+    const G = chartGeom(chart, W, H, a, zoom);
+    const got = laid({ chart, uhpAngle: a, zoom });
+    assert.deepEqual(got.rect, [G.cx, H - G.cy, G.Rpx, 0].map(fnum), `${chart} at zoom ${zoom}: the picture's place and radius`);
+    if (chart === 'disc') assert.equal(got.uhp, null);
+    else assert.deepEqual(got.uhp, [H - G.y0, G.S, G.cosA, G.sinA].map(fnum), `${chart} at zoom ${zoom}: the half-plane's foot and scale`);
+  }
+  assert.notDeepEqual(laid({ chart: 'uhp', uhpAngle: 0, zoom: 2 }).uhp, laid({ chart: 'uhp', uhpAngle: 0, zoom: 1 }).uhp, 'the zoom moves the half-plane');
+  // (a place and a radius handed stand in place of the chart's own; the rest is the chart's, at the zoom)
+  const G = chartGeom('klein', W, H, 0, 2);
+  const got = laid({ chart: 'klein', uhpAngle: 0, zoom: 2, cx: 400, cy: 300, Rpx: 250 });
+  assert.deepEqual(got.rect, ['400', String(H - 300), '250', '0']);
+  assert.deepEqual(got.uhp, [H - G.y0, G.S, G.cosA, G.sinA].map(fnum));
+  assert.deepEqual(tape.refusals, []);
 });
 
 test('ff elementary band rims preserve floor === deep > 0 so pebbles keep separated strands', () => {

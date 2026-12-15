@@ -6,15 +6,17 @@
 // are held to it: their tape against their BASE, line for line.
 //
 // WHAT IS REAL. The tree's src/page-loop.js and everything it imports (src/model.js, src/plan-pattern.js, ...),
-// driven by the tree's own src/loop.js: its tick, its stages in their order, its slack queue, the pacer wrapper it puts
-// on the pacer it is given (loop.setPacer, as src/page.js does). The flags as the page defines them (the tree's
-// domain-gl.js and chain-gl.js are loaded for 'domain.gl', 'sphere.gl' and 'commas.glRest', which the loop reads and
-// its own imports do not define). And the bag createPageLoop is handed: the text of that call in the tree's
-// src/page.js, evaluated over a scope that stands in for page.js's own names, so that `getModel: () => m` reads the
-// field m, `setDirty2: (v) => { dirty2 = v; }` writes the field dirty2, `clearProbe: () => { probe = null; }` writes
-// probe, and `getSphereChart: () => activeSphereChart()` asks the page's function. Only the language's globals and a
-// few of the browser's go past that scope (JS_GLOBALS); every other free name is page.js's. A read through a key and a
-// read through the record are one line. THE RECORD is made as page.js makes it, from page.js's own text: its
+// driven by the tree's own src/loop.js: its tick, its stages in their order, its slack queue, and the quicker witness
+// of the clock's rate it puts on the pacer it is given (loop.setPacer, as src/page.js does): before the pacer's
+// take-out (ae5f55e) a wrapper of loop.js's own over the stand-in, since then the stand-in's own `stepUp`, which
+// loop.js switches on (createPacerStandIn, below). The flags as the page defines them (the tree's domain-gl.js and
+// chain-gl.js are loaded for 'domain.gl', 'sphere.gl' and 'commas.glRest', which the loop reads and its own imports do
+// not define). And the bag createPageLoop is handed: the text of that call in the tree's src/page.js, evaluated over a
+// scope that stands in for page.js's own names, so that `getModel: () => m` reads the field m,
+// `setDirty2: (v) => { dirty2 = v; }` writes the field dirty2, `clearProbe: () => { probe = null; }` writes probe, and
+// `getSphereChart: () => activeSphereChart()` asks the page's function. Only the language's globals and a few of the
+// browser's go past that scope (JS_GLOBALS); every other free name is page.js's. A read through a key and a read
+// through the record are one line. THE RECORD is made as page.js makes it, from page.js's own text: its
 // `<name> = createPageState(<args>)` (spec-state, sections 1 and 3, F step 2). With a façade there (lane F on:
 // `createPageState({ get glide() { return glide; }, set glide(v) { glide = v; }, … })`) that call is evaluated as it
 // stands, over the same scope as the bag, by the tree's own createPageState: so a read or a write through the record
@@ -25,7 +27,8 @@
 // without one is a name page.js does not have.
 //
 // WHAT STANDS IN, and writes down what it is asked and what it answers: the parts the bag hands over (disc, fluid,
-// playCtrl, stage, pane, paneBridge, sceneCtrl, pageFidelity with its meter and governor, the motion pacer, stage2);
+// playCtrl, stage, pane, paneBridge, sceneCtrl, pageFidelity with its meter and governor, the motion pacer, stage2; the
+// pacer's rule is a model of the page's, its witness of the clock's rate the page's: createPacerStandIn);
 // the page's functions it hands over (shown2, fluidy, flushSlide, stepPlay, ...); the two singletons the loop imports
 // for itself, perf (src/perf.js) and the geometry worker (src/geo-worker-client.js), whose methods are replaced on the
 // object; and the browser: frames asked for and given, the frame-end task, setTimeout and clearTimeout, reportError,
@@ -66,8 +69,10 @@
 // reads of a part's methods' existence (`if (disc.setRiemannView)`: a method of the stand-in is there, untold);
 // window.devicePixelRatio (2); reads into a state object's members (m.st.view, print.kind: the field is told, its
 // members are not) except writes into `times`, which are; the meters' own feeds (onHandover, onClock, onFrameEnd: the
-// meters' tape, tools/meter-tape.mjs, has them). What of src/page-loop.js and src/loop.js no run reaches, --coverage
-// says (tools/page-tape.mjs). Two machines, or two versions of Node, are not promised one tape.
+// meters' tape, tools/meter-tape.mjs, has them); the page's pacer itself (motion-60hz.js: its rule, its ring, its
+// rhythm, and since the take-out its witness, whose numbers test/loop.test.js and tools/pacer-beats.mjs hold), for the
+// pacer here is this tool's. What of src/page-loop.js and src/loop.js no run reaches, --coverage says
+// (tools/page-tape.mjs). Two machines, or two versions of Node, are not promised one tape.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -78,7 +83,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
 /** The tape's format: two tapes are compared only when one format made both. */
-export const PAGE_TAPE_FORMAT = 1;
+export const PAGE_TAPE_FORMAT = 2;   // (2 since 14 Dec 2026: the pacer's answers say their rate; `surface` asks more)
 const HERE = fileURLToPath(import.meta.url);
 
 /** The globals a closure of page.js's bag may use as globals (every other free name is page.js's own). */
@@ -727,6 +732,118 @@ const turnY = (a, v) => {          // a sphere's view turned about the y axis
 };
 
 /**
+ * The stand-in for the page's motion pacer (createMotionPacer, src/vendor/motion/motion-60hz.js), as page.js hands it
+ * to the loop. Its rule is a model of the page's: a beat is a picture's turn when 13 ms have gone by since the last
+ * picture, by the frame's time. Its clock is the script's (`clockHz()`: 60, or 120 while a motion says so).
+ *
+ * It carries the quicker witness of the clock's rate that the page's pacer carries since the pacer's take-out
+ * (ae5f55e): `stepUp(isHeeded, maxHz)`, which the tree's loop.js puts on in setPacer (attachFastStepUpPacer). Three
+ * beats of 6.5 to 10.5 ms on end say that the clock is fast, twenty-four of 14 to 20 ms that it is 60 again; once it is
+ * on, `step` heeds each beat first and judges it by the rate in force, `hz()` and `div()` say that rate, and
+ * `wasDeferred()` says whether the last beat was refused (loop.js's tick asks it when a frame was asked for, and gives
+ * a refused one the next beat). Before the take-out, loop.js put the same witness on any pacer as a wrapper of its own:
+ * it patched step, hz, div and wasDeferred onto this stand-in and handed `told` to its step, and `stepUp` is never
+ * called. The witness here is the page's, over this stand-in as that wrapper saw it: a beat's place is its time (no
+ * rhythm), there is no ring to relearn, the rate is '60hz', and the clock's highest rate is what loop.js gives. Each
+ * step's answer says the rate the beat was judged by (`hz`, `div`), as the page's pacer's answer does, so that the
+ * witness's verdict, beat by beat, is on the tape under either loop.js. `every` is the tree's pictureEvery
+ * (motion-60hz.js), as the witness has it.
+ */
+export function createPacerStandIn(clockHz, every = (hz) => Math.max(1, Math.ceil((0.78 * hz) / 60 - 1e-6))) {
+  const ownHz = () => clockHz() || 60;
+  let lastDrawT = -1, prevDrawT = -1;
+  // the witness (motion-60hz.js, the pacer's stepUp): off until the loop puts it on
+  let heeded = null, capHz = Infinity;
+  let prev = 0;                                   // the place of the beat before (here: its time)
+  let fastStreak = 0, slowStreak = 0;
+  const fastDts = new Float64Array(8);            // the last fast beats, all of one streak
+  let fastDtCount = 0, fastDtHead = 0;
+  let fastHz = 0;                                 // the rate in force, 0: the clock's own
+  let lastStepRejected = false;
+  const clearStreaks = () => { fastStreak = slowStreak = fastDtCount = fastDtHead = 0; };
+  const isOverrideLive = () => {
+    if (!heeded()) { if (fastHz > 0) { fastHz = 0; clearStreaks(); } return false; }
+    return fastHz > 0;                            // (and not the native rate: this stand-in's is '60hz')
+  };
+  const told = () => (isOverrideLive() ? fastHz : ownHz() > capHz ? capHz : 0);
+  const rateNow = () => told() || ownHz();
+  const meanFastDt = () => {
+    let sum = 0;
+    for (let i = 0; i < fastDtCount; i++) sum += fastDts[i];
+    return fastDtCount > 0 ? sum / fastDtCount : 1000 / 120;
+  };
+  const snapHighHz = (estHz, cap) => {
+    const est = estHz > cap ? cap : estHz, snaps = [100, 120, 144];
+    let best = snaps[0], bestDiff = Math.abs(best - est);
+    for (let i = 1; i < snaps.length; i++) {
+      if (snaps[i] > cap) break;
+      const d = Math.abs(snaps[i] - est);
+      if (d < bestDiff) { best = snaps[i]; bestDiff = d; }
+    }
+    const got = bestDiff / best <= 0.08 ? best : Math.round(est);
+    return got > cap ? cap : got;
+  };
+  /** A beat, for the rate alone. */
+  const heed = (ts) => {
+    const dt = ts - prev;
+    if (prev > 0 && dt >= 0 && dt < 2) return;
+    const first = !(prev > 0) || dt < 0 || dt > 100;      // (the first beat, one after a rest, or a clock set back)
+    prev = ts;
+    if (first) { clearStreaks(); return; }
+    if (dt >= 6.5 && dt <= 10.5) {
+      fastStreak++;
+      slowStreak = 0;
+      fastDts[fastDtHead] = dt;
+      fastDtHead = (fastDtHead + 1) & 7;
+      if (fastDtCount < 8) fastDtCount++;
+      if (fastStreak >= 3 && (!(fastHz > 0) || fastDtCount === 8)) {
+        const alike = fastDtCount === 8 || Math.max(fastDts[0], fastDts[1], fastDts[2]) - Math.min(fastDts[0], fastDts[1], fastDts[2]) < 1.1;
+        fastHz = Math.min(capHz, alike ? snapHighHz(1000 / meanFastDt(), capHz) : 120);
+      }
+    } else if (dt >= 14.0 && dt <= 20.0) {
+      slowStreak++;
+      fastStreak = fastDtCount = fastDtHead = 0;
+      if (slowStreak >= 24) fastHz = 0;            // (the page's pacer relearns its ring then: none here)
+    } else {
+      clearStreaks();
+    }
+  };
+  const curRate = () => {
+    const hz = rateNow();
+    return { hz, div: told() ? every(hz) : every(ownHz()) };
+  };
+  return {
+    step(t, { told: toldGiven = 0 } = {}) {
+      let toldNow = toldGiven;
+      if (heeded) {
+        if (heeded() && Number.isFinite(t) && t > 0) heed(t);
+        toldNow = told();
+      }
+      const hz = toldNow > 0 ? toldNow : ownHz(), div = every(hz);
+      const draw = lastDrawT < 0 || t - lastDrawT >= 13.0;
+      if (draw) { prevDrawT = lastDrawT; lastDrawT = t; }
+      if (heeded) lastStepRejected = !draw;
+      const stepSec = draw && prevDrawT >= 0 ? Math.min(0.1, (t - prevDrawT) / 1000) : 1 / 60;
+      return draw ? { draw: true, stepSec, openSec: stepSec, taps: 8, frameT: t, hz, div } : { draw: false, stepSec: 0, openSec: 0, taps: 0, frameT: t, hz, div };
+    },
+    stepUp(isHeeded, maxHz) {
+      if (heeded) return;
+      heeded = isHeeded;
+      capHz = maxHz;
+    },
+    wasDeferred: () => lastStepRejected,
+    getConfig: () => ({ shutter: 1, gate: 0, rate: '60hz' }),
+    resetCadence: () => { lastDrawT = -1; prevDrawT = -1; },
+    resetDisplayRate() {
+      if (heeded) { fastHz = 0; prev = 0; lastStepRejected = false; clearStreaks(); }
+      lastDrawT = -1; prevDrawT = -1;
+    },
+    hz: () => (heeded ? curRate().hz : ownHz()),
+    div: () => (heeded ? curRate().div : every(ownHz())),
+  };
+}
+
+/**
  * The stage of one run: the world (page.js's state), the hand, the parts' and the page's answers, and the driver that
  * plays the run's script. All of it is this tool's, the same for both trees.
  */
@@ -805,7 +922,7 @@ function makeStage(run, { model, figure, motion, psu, tree, vnowOf, line, hush, 
   self.rimsFor = () => Object.fromEntries(feats.map((f) => [f.key, { pts: [[0, 0, 1], [0.1, 0, 1.005]], open: false, reach: 0, h: 0.5, i0: 0, prev: null, next: null, room: 0 }]));
   const viewport = { left: 0, top: 0, width: 1024, height: 700 };
   const full = (k) => ({ kind: k, cones: feats.map((f) => ({ f: f.i, p: [0, 0, 1] })), lines: [], segs: [], glides: [], ideal: [], funnels: [], rims: [], rungs: [] });
-  let lastActiveAt = 0, idleTicks = 0, lastDragMoveAt = -1e9, lastDrawT = -1, prevDrawT = -1;
+  let lastActiveAt = 0, idleTicks = 0, lastDragMoveAt = -1e9;
   const st3 = { wantTick: false, dirty: false, animating: false, smeared: false, autonomous: false, grace: false };
   self.st3 = st3;
   self.parts = (part) => {
@@ -879,19 +996,8 @@ function makeStage(run, { model, figure, motion, psu, tree, vnowOf, line, hush, 
       },
     });
     const tiler = part('tiler', { update: (geo, r, a, b, o) => { if (o && typeof o.defer === 'function') o.defer(() => { self.work(0.5); }); } });
-    const motionPacer = part('pacer', {
-      // (a picture's turn when 13 ms have gone since the last picture: motion-60hz.js's rule, by the frame's time)
-      step: (t) => {
-        const draw = lastDrawT < 0 || t - lastDrawT >= 13.0;
-        if (draw) { prevDrawT = lastDrawT; lastDrawT = t; }
-        const stepSec = draw && prevDrawT >= 0 ? Math.min(0.1, (t - prevDrawT) / 1000) : 1 / 60;
-        return draw ? { draw: true, stepSec, openSec: stepSec, taps: 8, frameT: t } : { draw: false, stepSec: 0, openSec: 0, taps: 0, frameT: t };
-      },
-      getConfig: () => ({ shutter: 1, gate: 0, rate: '60hz' }),
-      resetCadence: () => { lastDrawT = -1; prevDrawT = -1; },
-      hz: () => self.hz || 60,
-      div: () => ((self.hz || 60) > 90 ? 2 : 1),
-    });
+    // (the page's pacer, its rule a model and its quicker witness the page's: createPacerStandIn)
+    const motionPacer = part('pacer', createPacerStandIn(() => self.hz, typeof motion.pictureEvery === 'function' ? motion.pictureEvery : undefined));
     const stage2 = part('stage2', { getBoundingClientRect: () => viewport, querySelectorAll: () => self.canvases || [] });
     // (the drawings of the surface, page-surface-views.js: in every run the page's own figure is in front)
     const surfaceViews = part('surfaceViews', { drawing: () => null });
@@ -1121,9 +1227,9 @@ export const RUNS = [
   },
   {
     id: 'surface',
-    says: 'the hyperbolic 222x, both panes: a cut\'s layout moving, two features chosen and the surface turned by hand at 120 Hz, then the pattern\'s motions; a finger held still',
+    says: 'the hyperbolic 222x, both panes: a cut\'s layout moving, two features chosen and the surface turned by hand at 120 Hz, then the pattern\'s motions; a finger held still; frames asked for on beats the pacer refuses',
     page: { print: 'chain', chart: 'disc', shown3: true },
-    script: (S) => { rest(S); cut(S); choose(S, 2); turn(S); choose(S, 0); drag(S); coast(S); play(S); slider(S); zoom(S); hold(S); },
+    script: (S) => { rest(S); cut(S); choose(S, 2); turn(S); choose(S, 0); drag(S); coast(S); play(S); slider(S); zoom(S); hold(S); askedOnRefused(S); },
   },
   {
     id: 'bad',
@@ -1264,6 +1370,22 @@ function turn(S) {
   S.wait(600);
 }
 
+// (a frame asked for on a beat the pacer refuses: loop.js's tick asks the pacer whether it refused the beat
+//  (wasDeferred) when a frame was asked for since the last frame that ran, and then gives it the next beat. At 120 Hz
+//  the pacer takes every other beat; the surface's stage, wanting its turns with nothing to draw, keeps the loop going
+//  on a beat taken and stops it on a beat refused, unless a frame was asked for. No other motion asks on a refused beat
+//  with nothing to draw: without this one no run reaches that reschedule)
+function askedOnRefused(S) {
+  S.say('the surface\'s stage wants its turns at 120 Hz with nothing to draw, and a frame is asked for before every other refresh: each one lands on a beat the pacer refuses, and the loop gives it the next beat');
+  S.hz(120);
+  S.st3.wantTick = true;
+  S.request();
+  S.frames(8, (i) => { if (i % 2 === 1) S.request(); });
+  S.st3.wantTick = false;
+  S.hz(60);
+  S.wait(300);
+}
+
 function choose(S, n) {
   S.say(n ? `${n} features chosen` : 'the choice let go');
   S.choose(n);
@@ -1286,7 +1408,8 @@ function lose(S) {
 /** A tree of src/ at a commit, in a scratch folder of its own (git archive: never a checkout of a worktree). */
 export function takeTree(repo, rev) {
   const full = execFileSync('git', ['-C', repo, 'rev-parse', '--verify', rev + '^{commit}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-page-tape-'));
+  // (by its full path: git is run in the repository, -C, and would take a relative TMPDIR's folder for one of its own)
+  const dir = path.resolve(fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-page-tape-')));
   try {
     // (the archive goes through a file in the tree's own folder, never tar's stdin: bsdtar stops reading at the
     // archive's end marker, and the zeros git archive pads its last record with, written after that, met a closed pipe:

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build, planCut, planJoin, retarget, mix, pose, layoutToken, layoutFrom, bodyR, rhoOf, crossOf, V } from '../src/figure.js';
-import { MAXE, buildExtendedMesh } from '../src/gl3.js';
+import { MAXE } from '../src/gl3.js';
+import { buildExtendedMesh } from '../src/gl3-mesh.js';
 import { patchOf, linkOf, sayStart, sayZip, sayDone, whatOf, countsFor } from '../src/zipword.js';
 import { piecesOf, layoutOf, centreOf, sayPieces, sayJoin, whatJoin } from '../src/zippieces.js';
 import { stepsOf } from '../src/zipview.js';

@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { createDisc } from '../src/disc.js';
 import { createFluidGL } from '../src/fluid-gl.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
-import { chartGeom, cornerRadius, defaultUhpAngle, projectInto, uhpBorelMotion, viewRadius } from '../src/chart.js';
+import { chartGeom, chartGeomAt, cornerRadius, defaultUhpAngle, projectInto, uhpBorelMotion, viewRadius } from '../src/chart.js';
+import { clampPatZoom } from '../src/chain-gl-geom.js';
 import { createSceneHelper, rimsMapToCollar } from '../src/page-scene.js';
 import { decByDefault } from '../src/page-address.js';
 import { decode, featuresOf, fence, makeModel, parseSignature, shift } from '../src/model.js';
@@ -569,4 +570,49 @@ test('zoomed in on the disc and on Klein\'s chart, every band in sight is in the
   const G = chartGeom('disc', 688, 894, 0, 3), helper = (over) => createSceneHelper({ getModel: () => ({ kind: 'H' }), getDisc: () => ({ radius: () => viewRadius(G), cornerAt: () => cornerRadius(G), hasChainGL: () => true }), getPrint: () => ({ kind: 'commas', size: [0.4, 1], cornerSize: [0.3] }), getCollar: () => [], getChartKind: () => 'disc', strandy: no, figured: no, getGovernor: none, ...over }).sceneRadius();
   assert.ok(Math.abs(helper({ figured: () => true }) - (cornerRadius(G) + 0.83 + 0.65)) < 1e-9);
   assert.equal(helper({}), viewRadius(G));
+});
+
+// Until Mon 14 Dec 2026 domain-gl.js and chain-gl.js each laid their pictures by a resolveChartGeom of their own (take-out
+// item disc-15): chart.js's chartGeomAt is the one now. The two stand below as they stood at 7fe34ba, and chartGeomAt is
+// held to each, number for number (Object.is: +0 is not -0, NaN is NaN), over what each was handed: the folding pass's
+// callers hand a turn, a chart and a zoom already made sound (opts.uhpAngle || 0, opts.chart || 'disc', opts.zoom || 1),
+// chain-gl's callers whatever they have. Neither is ever handed a null place: there the two did not agree (the folding
+// pass's laid the picture at null, chain-gl's kept the chart's own), and chartGeomAt does as the folding pass's did.
+test('chartGeomAt gives the numbers of both resolveChartGeom it replaced, over what each was handed', () => {
+  const domainWas = (chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1) => {
+    const G = chartGeom(chart || 'disc', W, H, uhpAngle || 0, zoom || 1);
+    if (cx !== undefined) G.cx = cx;
+    if (cy !== undefined) G.cy = cy;
+    if (Rpx !== undefined) G.Rpx = Rpx;
+    return G;
+  };
+  const chainWas = (chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1) => {
+    let G = chartGeom(chart, W, H, uhpAngle, zoom);
+    if (G.zoom === undefined) {
+      const zm = clampPatZoom(zoom);
+      if (zm !== 1) {
+        const RpxBase = G.Rpx, y0Base = G.y0, SBase = G.S, S = SBase * zm, y0 = (y0Base - SBase) + S, zRpx = RpxBase * zm;
+        G = { ...G, Rpx: zRpx, RpxBase, y0, y0Base, S, SBase, originScale: G.chartId === 1 ? S : G.chartId === 2 ? zRpx : zRpx / 2, zoom: zm };
+      }
+    }
+    return (cx !== undefined || cy !== undefined || Rpx !== undefined) ? { ...G, cx: cx ?? G.cx, cy: cy ?? G.cy, Rpx: Rpx ?? G.Rpx } : G;
+  };
+  const differs = (a, b) => {
+    if (Object.keys(a).join() !== Object.keys(b).join()) return 'its fields';
+    return Object.keys(a).find((k) => !Object.is(a[k], b[k])) || null;
+  };
+  let n = 0;
+  for (const chart of [undefined, null, '', 0, 1, 2, 'disc', 'uhp', 'klein', 'plane']) for (const [W, H] of [[2, 2], [412, 640], [900, 700], [1376.5, 931.25], [0, 0], [5000, 40]])
+    for (const a of [undefined, 0, -0, 0.3, -1.2, Math.PI, 1e-300, null, NaN]) for (const zoom of [undefined, 0, -1, 0.35, 1, 1.0000000000000002, 2.5, 32, 100, NaN, null, Infinity, -0])
+      for (const [cx, cy, Rpx] of [[undefined, undefined, undefined], [450, 350, 329], [0, -0, 1e9], [NaN, 1.5, undefined], [undefined, 7, undefined]]) {
+        const raw = [chart, W, H, a, cx, cy, Rpx, zoom], sound = [chart || 'disc', W, H, a || 0, cx, cy, Rpx, zoom || 1];
+        const c = differs(chartGeomAt(...raw), chainWas(...raw)), d = differs(chartGeomAt(...sound), domainWas(...sound));
+        assert.equal(c, null, `chain-gl's, at ${String(raw)}: ${c}`);
+        assert.equal(d, null, `the folding pass's, at ${String(sound)}: ${d}`);
+        n++;
+      }
+  assert.equal(n, 10 * 6 * 9 * 13 * 5);
+  // (a place and a radius handed stand in for the chart's own; the rest is the chart's at the zoom)
+  const G = chartGeomAt('uhp', 900, 700, 0.4, 400, 300, 250, 2), C = chartGeom('uhp', 900, 700, 0.4, 2);
+  assert.deepEqual([G.cx, G.cy, G.Rpx, G.y0, G.S, G.zoom], [400, 300, 250, C.y0, C.S, 2]);
 });

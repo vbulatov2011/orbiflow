@@ -1,8 +1,8 @@
 // Desktop horizontal swipe (two-finger trackpad wheel + mouse drag) for open famous category boards.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFamous, sigTextOf, SWIPE, WHEEL } from '../src/famous.js';
-import { parseSignature } from '../src/signature.js';
+import { createFamous, SWIPE, WHEEL } from '../src/famous.js';
+import { parseSignature, sigTextOf } from '../src/signature.js';
 
 const read = (ascii) => {
   const r = parseSignature(ascii);

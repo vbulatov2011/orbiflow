@@ -9,9 +9,9 @@ import { rippleStep } from './prints.js';
 import { weave } from './weave.js';
 import { fixedEuclidFigures, commasSphere, CORNER_SIZE, usesRimsFor } from './commas.js';
 import { pose, capOf, retarget, mix } from './figure.js';
-import { PEIRCE_TILE, PEIRCE_PERIOD, isSphereDiscChart } from './sphere-chart.js';
+import { wrapPeirceDelta, isSphereDiscChart } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
-import { I3, apply } from './hyp.js';
+import { I3 } from './hyp.js';
 import { keyOf, areaOfState } from './tree.js';
 import { genLog, genIsZero, psuMaxTravel, buildPlaneLattice, eI, eMul, eLog, eIsId } from './vendor/motion/motion-60hz.js';
 import { psuI, psuMul, psuInv } from './vendor/psu.js';
@@ -142,7 +142,6 @@ export function createPageLoop(deps) {
     clearProbe,
     getMoves,
     getMovedAt,
-    getMainTab,
     getChartKind,
     getSphereChart,
     getUhpAngle,
@@ -169,7 +168,6 @@ export function createPageLoop(deps) {
     setCollarFast,
     getSc,
     setSc,
-    getScStale,
     setScStale,
     getTagsSeeded,
     setTagsSeeded,
@@ -178,7 +176,6 @@ export function createPageLoop(deps) {
     getDirty3,
     setDirty3,
     getTwisting,
-    getEyeAt,
     setEyeAt,
     getGuestFrame,
     getGuestFigure,
@@ -193,7 +190,6 @@ export function createPageLoop(deps) {
     ensureGeoFresh,
     ensureLayoutFresh,
     ensureCommas,
-    layCorners,
     figureTheta,
     viewOf,
     activeChart,
@@ -219,8 +215,6 @@ export function createPageLoop(deps) {
     stepPlay,
     paneBuild,
     panePush,
-    settleAll,
-    refreshPreview,
     touch,
     setInTick,
     getTimes,
@@ -1172,12 +1166,8 @@ export function createPageLoop(deps) {
       const omega = fr.prevSphereView && m.st && m.st.view ? sphereDeltaOmega(fr.prevSphereView, m.st.view, p.stepSec) : null;
       let peirceVel = null;
       if (getSphereChart() === 'peirce' && fr.prevPeircePan && m.st && m.st.peircePan) {
-        let dx = m.st.peircePan[0] - fr.prevPeircePan[0];
-        let dy = m.st.peircePan[1] - fr.prevPeircePan[1];
-        if (dx > PEIRCE_TILE) dx -= PEIRCE_PERIOD;
-        else if (dx < -PEIRCE_TILE) dx += PEIRCE_PERIOD;
-        if (dy > PEIRCE_TILE) dy -= PEIRCE_PERIOD;
-        else if (dy < -PEIRCE_TILE) dy += PEIRCE_PERIOD;
+        const dx = wrapPeirceDelta(m.st.peircePan[0] - fr.prevPeircePan[0]);
+        const dy = wrapPeirceDelta(m.st.peircePan[1] - fr.prevPeircePan[1]);
         if (Math.hypot(dx, dy) > 1e-7) peirceVel = [dx / p.stepSec, dy / p.stepSec];
       }
       if (!omega && !peirceVel) return null;
@@ -1537,18 +1527,10 @@ export function createPageLoop(deps) {
     protoStats,
     lodGov,
     fstate,
-    stepLodDrsTier,
-    resetLodGov,
-    scheduleDrsSnap,
-    scheduleGovRest,
-    buildFrameMotion,
     isFluidBare,
     isBareFluidRimCurrent: () => bareFluidRimKey === bareFluidRimKeyFor(),
     fluidHasStructuralOverlay,
-    bareFluidRimKeyFor,
-    draw2BareFluid,
     draw2,
-    draw3,
     shot,
     invalidateBareFluidRimKey: () => { bareFluidRimKey = ''; },
     invalidateMarkUnits: () => { markUnitsFor = ''; markUnitsCached = null; },

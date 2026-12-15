@@ -19,7 +19,7 @@ import { sizesFor, polysFor, framesOf, commasEuclid, commasSphere } from '../src
 import { describe } from '../src/describe.js';
 import { famousTree } from '../src/famous.js';
 import { build, pose, retarget } from '../src/figure.js';
-import { buildExtendedMesh } from '../src/gl3.js';
+import { buildExtendedMesh } from '../src/gl3-mesh.js';
 import { buildFluidDomain, domainShapeKey } from '../src/fluid-domain.js';
 import { patchOf } from '../src/zipword.js';
 import { SOURCE } from '../tools/build-famous.mjs';

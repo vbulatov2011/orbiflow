@@ -2,6 +2,7 @@
 // Zero per-frame allocations in `sample()` (500 ms throttled sampling, preallocated 6-bucket ring).
 
 import { defineFlag, flag, onFlagsChange } from './flags.js';
+import { readLocationPart } from './perf.js';
 import { setKnob, setKnobs, knobDefs } from './knobs.js';
 import { detectGovernorDevice, readGlRenderer, readMaxTexSize, classifyGpu, deviceView } from './device-profile.js';
 import {
@@ -48,13 +49,6 @@ export const GOVERNOR_CONSTANTS = Object.freeze({
 const NO_FACTS = Object.freeze({});
 
 const defaultNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now());
-
-function readLocationPart(part) {
-  try {
-    if (typeof location !== 'undefined' && location && typeof location[part] === 'string') return location[part];
-  } catch { /* plain Node or restricted context */ }
-  return '';
-}
 
 /** Parse `?tier=auto|0|1|2` from `search` and `hash` (hash overrides search, matching flags.js/knobs.js). */
 export function parseTierConfig(search = readLocationPart('search'), hash = readLocationPart('hash')) {
@@ -167,7 +161,7 @@ export function createGovernor(opts = {}) {
 
   const hardWorkloads = new Map();
   let curWorkloadKey = '';
-  let lastMotionAt = -Infinity, lastCalmRecoveryAt = -Infinity, suppressLearnedUntil = -Infinity;
+  let lastMotionAt = -Infinity, suppressLearnedUntil = -Infinity;
   let motionFlipWindowStart = -Infinity, motionFlipCount = 0;
   const recentAutoTransitions = [];
   let anticipatedDuringMotion = false, motionOnlyDrop = false;
@@ -310,7 +304,7 @@ export function createGovernor(opts = {}) {
       mode = 'manual'; tier = parsed.tier; reason = 'manual';
     } else {
       dropCount = 0; latched = false; cooldownUntil = 0; suppressUntil = -Infinity;
-      hardWorkloads.clear(); lastCalmRecoveryAt = -Infinity; suppressLearnedUntil = -Infinity;
+      hardWorkloads.clear(); suppressLearnedUntil = -Infinity;
       motionFlipWindowStart = -Infinity; motionFlipCount = 0; anticipatedDuringMotion = false;
       recentAutoTransitions.length = 0;
       const autoReason = releaseReason(devView, NO_FACTS);
@@ -459,7 +453,6 @@ export function createGovernor(opts = {}) {
         tier -= 1;
         transitions++;
         reason = 'calm-recovery';
-        lastCalmRecoveryAt = ts;
         suppressLearnedUntil = Math.max(suppressLearnedUntil, ts + 8000);
         if (tier <= gpuInfo.floorTier && curWorkloadKey) hardWorkloads.delete(curWorkloadKey);
         noteAutoTransition(ts);
@@ -506,14 +499,11 @@ export function createGovernor(opts = {}) {
     if (mode === 'manual' || mode === 'locked' || flag('perf.governor') !== true || ts < suppressUntil) return false;
 
     const hardHint = !!ctx?.hardMotion;
-    const isSteadyPlay = !!ctx?.playing;
     if (ts < suppressLearnedUntil && !hardHint) return false;
-    if (isSteadyPlay && lastCalmRecoveryAt > -Infinity && ts - lastCalmRecoveryAt < 10000 && !hardHint) return false;
     if (motionFlipWindowStart <= -Infinity || ts - motionFlipWindowStart > 30000) {
       motionFlipWindowStart = ts;
       motionFlipCount = 0;
     }
-    if (isSteadyPlay && motionFlipCount >= 6) return false;
 
     motionCeilingIn.ctx = ctx;
     motionCeilingIn.gpuInfo = gpuInfo;

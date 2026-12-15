@@ -419,7 +419,6 @@ export const isCross = (st, c) => !!st.cuts[c] && st.cuts[c].cross !== undefined
 export const isArc = (st, c) => !!st.cuts[c] && st.cuts[c].arc !== undefined;
 export const isHalfFunnel = (st, c) => !!st.cuts[c] && st.cuts[c].halfFunnel !== undefined;
 export const isElementary = (st) => !!st.elementary;
-export const isMirrorDouble = (st) => !!st.mirrorDouble;
 /** Is the cut c a crown's neck? */
 const isCrown = (st, c) => !!st.cuts[c] && st.cuts[c].crown !== undefined;
 /** Is the cut c an open funnel's cuff (a mirror that reflects nothing)? Has the surface a funnel? */

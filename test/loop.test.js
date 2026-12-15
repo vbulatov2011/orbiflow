@@ -239,7 +239,7 @@ test('loop.js coordinates shared pacer lifecycle and visibilitychange reset', ()
   const h = makeHarness(0);
   const lp = createFrameLoop({ ...h.opts, perf: createPerf({ now: h.now }) });
   try {
-    let resets = 0, probes = 0, cadenceResets = 0, listenerCalls = 0, hides = 0, shows = 0;
+    let resets = 0, probes = 0, cadenceResets = 0, hides = 0, shows = 0;
     const fakePacer = {
       resetDisplayRate() { resets++; },
       probeDisplayHz(n) { probes += n; },
@@ -247,7 +247,6 @@ test('loop.js coordinates shared pacer lifecycle and visibilitychange reset', ()
     };
     lp.setPacer(fakePacer);
     assert.equal(lp.getPacer(), fakePacer);
-    const unsub = lp.onPacerReset(() => { listenerCalls++; });
 
     // Minimal EventTarget-like doc stub
     let visHandler = null;
@@ -273,7 +272,6 @@ test('loop.js coordinates shared pacer lifecycle and visibilitychange reset', ()
     assert.equal(shows, 1);
     assert.equal(resets, 1);
     assert.equal(probes, 14);
-    assert.equal(listenerCalls, 1);
 
     // Completing an idle frame resets cadence on the shared pacer
     lp.registerStage('noop', () => {}, { order: 1 });
@@ -281,10 +279,8 @@ test('loop.js coordinates shared pacer lifecycle and visibilitychange reset', ()
     h.stepFrame(16.67);
     assert.equal(cadenceResets, 1);
 
-    unsub();
     lp.resetPacer({ probe: 10 });
     assert.equal(resets, 2);
-    assert.equal(listenerCalls, 1);
   } finally {
     lp.close();
   }

@@ -166,7 +166,8 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 function checkoutBase(rev) {
   let full;
   try { full = execFileSync('git', ['-C', REPO, 'rev-parse', '--verify', rev + '^{commit}'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch (e) { fail(`no such commit here: ${rev}`); }
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-tape-base-'));
+  // (by its full path: git is run in the repository, -C, and would take a relative TMPDIR's folder for one of its own)
+  const dir = path.resolve(fs.mkdtempSync(path.join(os.tmpdir(), 'orbiflow-tape-base-')));
   takenOut.add(dir);
   try {
     // (the archive goes through a file in the tree's own folder, never tar's stdin: bsdtar stops reading at the

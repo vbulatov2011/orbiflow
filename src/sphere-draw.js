@@ -10,10 +10,11 @@ import {
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R } from './marks.js';
 import { sphereMarkAxes, rotatedAxes, appendSphereMark } from './sphere-marks.js';
 import { sphereDashBucket, sphereDashSpec, traceSphereProjectedDashes, sliceLiftedPeirceDashes, stampPeirceDashes } from './sphere-dashes.js';
-import { mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
+import { mixHex, drawNamePill, recordMarkStat, EDGE_MIN, strokeRim } from './disc-paint-2d.js';
 import { apply3, norm3 } from './gl-math.js';
 
-// (euclid-draw.js takes apply3 from here, as xform3, until it imports it from gl-math.js: the levers' wave)
+// (no file of src/ takes xform3 from here since Mon 14 Dec 2026: euclid-draw.js calls gl-math.js's apply3. Only
+// test/gl-math.test.js still imports the name, to hold that it is apply3; this line goes with that import)
 export { apply3 as xform3 };
 
 /**
@@ -33,11 +34,7 @@ export function drawSphereDiscRim(ctx, cx, cy, Rpx, dark, antipodalArrows = fals
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.arc(cx, cy, Rpx, 0, TAU);
-  ctx.lineWidth = 1.3;
-  ctx.strokeStyle = dark ? '#5d6b68' : '#7d8a87';
-  ctx.stroke();
+  strokeRim(ctx, cx, cy, Rpx, 1.3, dark);
   if (antipodalArrows) {
     const tip = 3.0;
     const back = 2.0;

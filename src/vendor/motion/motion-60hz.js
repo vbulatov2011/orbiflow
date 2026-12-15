@@ -239,6 +239,33 @@ const SOONEST_IN_A_RUN = 0.9;
  */
 export const pictureEvery = (hz) => Math.max(1, Math.ceil((SOONEST * hz) / 60 - 1e-6));
 
+// THE QUICKER WITNESS of the clock's rate (the pacer's stepUp, below). Android raises the clock from 60 to 120 Hz under a
+// finger, and an iPad's frame does at its first tap; the pacer's own ring takes 0.8 to 1.1 s to follow. Three beats of a
+// fast clock on end say that it is fast, twenty-four of 60 Hz that it is 60 again (that many, so that an iPad with a slow
+// frame now and then does not swing between the two). It says which rate the pacer goes by, and nothing else: which beats
+// are drawn in is the pacer's one rule.
+const FAST_DT_MIN = 6.5;
+const FAST_DT_MAX = 10.5;
+const SLOW_DT_MIN = 14.0;
+const SLOW_DT_MAX = 20.0;
+const FAST_LOCK_STREAK = 3;
+const SLOW_RELEASE_STREAK = 24;
+const FAST_SNAP_HZ = [100, 120, 144];
+
+function snapHighHz(estHz, capHz = Infinity) {
+  const est = estHz > capHz ? capHz : estHz;
+  let best = FAST_SNAP_HZ[0];
+  let bestDiff = Math.abs(best - est);
+  for (let i = 1; i < FAST_SNAP_HZ.length; i++) {
+    const r = FAST_SNAP_HZ[i];
+    if (r > capHz) break;
+    const d = Math.abs(r - est);
+    if (d < bestDiff) { best = r; bestDiff = d; }
+  }
+  const got = bestDiff / best <= 0.08 ? best : Math.round(est);
+  return got > capHz ? capHz : got;
+}
+
 /**
  * The pacer: which frames of the browser's are drawn in. Sixty a second on every screen (or as near as its refreshes
  * allow, pictureEvery), each refresh in the native rate.
@@ -279,6 +306,15 @@ export function createMotionPacer(initialCfg = {}) {
   const placeOf = createRhythm(typeof initialCfg.late === 'boolean' ? { late: initialCfg.late } : undefined);   // (`late`: the kind of browser, rhythm.js; a test says which)
   let drawnAt = 0, drawnGone = 0;          // the last picture: the time of its frame, and how far the rhythm had gone on by then
   let asked = null;                        // the beat last asked about, and what it was told
+  // the quicker witness (stepUp): off until the page's loop puts it on (loop.js, attachFastStepUpPacer)
+  let heeded = null, capHz = Infinity;     // once on: whether it is heeded now (the flag 'pacer.fastStepUp'), and the clock's highest rate
+  let prev = 0;                            // the place of the beat before
+  let fastStreak = 0, slowStreak = 0;
+  const fastDts = new Float64Array(8);     // the last fast beats, all of one streak
+  let fastDtCount = 0, fastDtHead = 0;
+  const slowTs = [];
+  let fastHz = 0;                          // the rate in force, 0: the ring's own
+  let lastStepRejected = false;
 
   const native = () => rate === 'native' || (rate === 'auto120' && auto120Ready && hz >= 100);
   const everyOf = (v) => (native() ? 1 : pictureEvery(v));
@@ -385,13 +421,77 @@ export function createMotionPacer(initialCfg = {}) {
     return { ts, due, gap, fresh, ticks, hz: beatHz, div, P };
   }
 
+  const isNativeRate = () => rate === 'native';
+  const clearStreaks = () => { fastStreak = slowStreak = fastDtCount = fastDtHead = 0; slowTs.length = 0; };
+  const isOverrideLive = () => {
+    if (!heeded()) { if (fastHz > 0) { fastHz = 0; clearStreaks(); } return false; }
+    return fastHz > 0 && !isNativeRate();
+  };
+  /** The rate that the pacer is to go by, where it is not the ring's own (0: it is). */
+  const told = () => (isOverrideLive() ? fastHz : hz > capHz ? capHz : 0);
+  const rateNow = () => told() || hz;
+
+  function meanFastDt() {
+    let sum = 0;
+    for (let i = 0; i < fastDtCount; i++) sum += fastDts[i];
+    return fastDtCount > 0 ? sum / fastDtCount : 1000 / 120;
+  }
+
+  /** A beat, for the rate alone: by its place, so that frames begun late do not break a streak. */
+  function heed(ts) {
+    const place = placeOf(ts, 1000 / rateNow()), dt = place - prev;
+    if (prev > 0 && dt >= 0 && dt < 2) return;
+    const first = !(prev > 0) || dt < 0 || dt > 100;      // (the first beat, one after a rest, or a clock set back)
+    prev = place;
+    if (first) { clearStreaks(); return; }
+    if (dt >= FAST_DT_MIN && dt <= FAST_DT_MAX) {
+      fastStreak++;
+      slowStreak = 0;
+      slowTs.length = 0;
+      fastDts[fastDtHead] = dt;
+      fastDtHead = (fastDtHead + 1) & 7;
+      if (fastDtCount < 8) fastDtCount++;
+      // (three beats say that the clock is fast, and how fast if they are alike; three that are not, for WebKit began them
+      // late, are 120 Hz, as a screen that goes faster is. Eight on end say it again)
+      if (fastStreak >= FAST_LOCK_STREAK && !isNativeRate() && (!(fastHz > 0) || fastDtCount === 8)) {
+        const alike = fastDtCount === 8 || Math.max(fastDts[0], fastDts[1], fastDts[2]) - Math.min(fastDts[0], fastDts[1], fastDts[2]) < 1.1;
+        fastHz = Math.min(capHz, alike ? snapHighHz(1000 / meanFastDt(), capHz) : 120);
+      }
+    } else if (dt >= SLOW_DT_MIN && dt <= SLOW_DT_MAX) {
+      slowStreak++;
+      fastStreak = fastDtCount = fastDtHead = 0;
+      if (slowTs.length === 0) slowTs.push(place - dt);
+      if (slowStreak >= SLOW_RELEASE_STREAK) {
+        fastHz = 0;
+        if (pictureEvery(hz) > 1) relearn(slowTs);
+      }
+      slowTs.push(place);
+      if (slowTs.length > 8) slowTs.shift();
+    } else {
+      // Single jitter/hiccup outside both bands: break streak, preserve active state (hysteresis).
+      clearStreaks();
+    }
+  }
+
+  /** The rate in force and what follows from it, once the witness is on. */
+  const curRate = () => {
+    const r = rateNow(), div = isNativeRate() ? 1 : told() ? pictureEvery(r) : baseDiv(), nominal = 1000 / r;
+    return { hz: r, div, drawHz: r / div, nominalMs: nominal, frameMs: div * nominal };
+  };
+
   /**
-   * Is the beat of time `ts` a picture's turn, and how far has motion gone since the last one? `told`: the clock's rate in
-   * Hz as a quicker witness has it than the ring (loop.js, attachFastStepUpPacer).
+   * Is the beat of time `ts` a picture's turn, and how far has motion gone since the last one? With the witness on, the beat
+   * is heeded first and the rate in force is the one the beat is judged by; with it off, `told`: the clock's rate in Hz as
+   * another, quicker witness has it than the ring.
    */
-  function step(ts, { policy = 'catch', shutterFrames = shutter, told = 0 } = {}) {
-    if (!asked || !(ts === asked.ts)) asked = judge(ts, told > 0 ? told : hz);
+  function step(ts, { policy = 'catch', shutterFrames = shutter, told: toldNow = 0 } = {}) {
+    if (heeded) {
+      if (heeded() && Number.isFinite(ts) && ts > 0) heed(ts);
+      toldNow = told();
+    }
+    if (!asked || !(ts === asked.ts)) asked = judge(ts, toldNow > 0 ? toldNow : hz);
     const { due, gap, fresh, ticks, hz: beatHz, div, P } = asked, frameT = ((due && gap < 1 ? gap : div) * P) / 1000;
+    if (heeded) lastStepRejected = !due;
     let stepSec = 0, openSec = 0;
     if (due) {
       if (policy === 'step') {
@@ -420,6 +520,7 @@ export function createMotionPacer(initialCfg = {}) {
 
   /** Reset display-rate samples (e.g. on visibilitychange when window may have moved monitors). */
   function resetDisplayRate() {
+    if (heeded) { fastHz = 0; prev = 0; lastStepRejected = false; clearStreaks(); }
     ring.length = 0;
     known = false;
     sinceEst = 0;
@@ -450,23 +551,55 @@ export function createMotionPacer(initialCfg = {}) {
     probeRaf = requestAnimationFrame(loop);
   }
 
+  /**
+   * Put the quicker witness on, once (the page's loop does: loop.js, attachFastStepUpPacer; a second call changes nothing).
+   * `isHeeded()` says whether it is heeded now (the flag 'pacer.fastStepUp'), `maxHz` is the clock's highest rate. From then
+   * on step() goes by the rate in force, and hz(), div(), drawHz(), nominalMs(), frameMs(), snapshot() and info() say it.
+   */
+  function stepUp(isHeeded, maxHz) {
+    if (heeded) return;
+    heeded = isHeeded;
+    capHz = maxHz;
+  }
+
+  const ownSnapshot = () => ({
+    rate,
+    auto120Ready,
+    shutter,
+    gate,
+    hz,
+    drawHz: hz / baseDiv(),
+    div: baseDiv(),
+    nominalMs,
+    frameMs: baseDiv() * nominalMs,
+    known,
+    lateRefreshes,
+  });
+  const snapshot = () => (heeded ? { ...ownSnapshot(), ...curRate() } : ownSnapshot());
+
   return {
     step,
+    stepUp,
     observeTs,
     placeOf,
     relearn,
     resetCadence,
     resetDisplayRate,
     probeDisplayHz,
-    div: baseDiv,
-    hz: () => hz,
-    drawHz: () => hz / baseDiv(),
-    nominalMs: () => nominalMs,
-    frameMs: () => baseDiv() * nominalMs,
+    div: () => (heeded ? curRate().div : baseDiv()),
+    hz: () => (heeded ? curRate().hz : hz),
+    drawHz: () => (heeded ? curRate().drawHz : hz / baseDiv()),
+    nominalMs: () => (heeded ? curRate().nominalMs : nominalMs),
+    frameMs: () => (heeded ? curRate().frameMs : baseDiv() * nominalMs),
     known: () => known,
     lateRefreshes: () => lateRefreshes,
     getConfig: () => ({ rate, shutter, gate }),
     setConfig(next = {}) {
+      if (heeded) {
+        prev = 0;
+        clearStreaks();
+        if (next && (next.rate === 'native' || next.rate === 'full' || next.rate === '120hz' || next.rate === 'auto120' || next.rate === 'auto')) fastHz = 0;
+      }
       if (next.rate === '60hz' || next.rate === '60' || next.rate === 'base') rate = '60hz';
       else if (next.rate === 'native' || next.rate === 'full' || next.rate === '120hz') rate = 'native';
       else if (next.rate === 'auto120' || next.rate === 'auto') rate = 'auto120';
@@ -478,19 +611,9 @@ export function createMotionPacer(initialCfg = {}) {
     setAuto120Ready(v) {
       auto120Ready = !!v;
     },
-    snapshot: () => ({
-      rate,
-      auto120Ready,
-      shutter,
-      gate,
-      hz,
-      drawHz: hz / baseDiv(),
-      div: baseDiv(),
-      nominalMs,
-      frameMs: baseDiv() * nominalMs,
-      known,
-      lateRefreshes,
-    }),
+    snapshot,
+    info: () => { const s = snapshot(); return { ...s, every: s.div, paceHz: s.hz, fastStepUp: !!heeded && isOverrideLive() }; },
+    wasDeferred: () => lastStepRejected,
   };
 }
 

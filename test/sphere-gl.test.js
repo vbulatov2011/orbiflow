@@ -13,15 +13,107 @@ import {
   sphereTurnBank,
   traceSphereRibbonOnFace,
   buildDashedRibbons,
+  createSphereCubemapPass,
+  globeMapWindow,
+  chooseChartBlurTaps,
+  sphereShutterMoments,
+  SPHERE_MAX_TAPS,
+  SPHERE_CHART_MAX_TAPS,
 } from '../src/sphere-gl.js';
 import { makeModel, parseSignature } from '../src/model.js';
 import { collarsSphere, sceneSphere } from '../src/sphere.js';
+import { sphereChartGeom } from '../src/sphere-chart.js';
+import { exposureSpan } from '../src/chain-gl-geom.js';
+import { softEnd } from '../src/exposure.js';
+import { parseHexRgb, rgbToLin, toColMajor3 } from '../src/gl-math.js';
+import { createTape, createTapeGL, readShaderInterface } from '../tools/lib/gl-tape.mjs';
 
 function gcd(a, b) {
   let x = Math.abs(a), y = Math.abs(b);
   while (y) { const t = x % y; x = y; y = t; }
   return x;
 }
+
+// ---- the pass, as the card is asked ----
+// createSphereCubemapPass played in Node on the GL tape's recording WebGL2 (tools/lib/gl-tape.mjs: it compiles nothing
+// and draws nothing, and writes down every call), with a face canvas and paths that paint nothing and a clock of the
+// test's own. A frame gives what render() said and what it handed the card: each draw, with the uniforms its program
+// held then and where it landed; each clear; and how many of the cube's faces it painted. Each program's fragment
+// shader is kept as it was compiled. (Until Mon 14 Dec 2026 the tests below read lines of src/sphere-gl.js as text,
+// so that a rename failed them and a wrong number did not: the take-outs' row g3d-14.)
+const NOOP = () => {};
+const PAINTS_NOTHING = { get: (t, k) => (k in t ? t[k] : NOOP), set: (t, k, v) => { t[k] = v; return true; } };
+globalThis.document ??= {
+  createElement: () => ({ width: 0, height: 0, getContext: () => new Proxy({}, PAINTS_NOTHING), __tapeSource() { return `canvas[${this.width}x${this.height}]`; } }),
+};
+globalThis.Path2D ??= function Path2D() { return new Proxy({}, PAINTS_NOTHING); };
+
+const STAR532 = makeModel(parseSignature('*532'));
+const SCENE = sceneSphere(STAR532.st);
+const PRINT = { collar: collarsSphere(STAR532.st) };
+const VIEW = rodriguesSO3(0.3, -0.2, 0.1);
+// his laptop's window: the ball at zoom 1 has a radius of 0.94 of the shorter side, halved (sphereChartGeom)
+const LAPTOP = { W: 1280, H: 900, dpr: 2, cx: 640, cy: 450, Rpx: 423, RpxBase: 423 };
+// a program by a uniform it alone declares (the zoom window's by its vertex shader, the Peirce table's by none)
+const KINDS = [['pass2', 'uTmp'], ['pass1', 'uStartCan'], ['rest', 'uFirstCan'], ['chartBlur', 'uSoft'], ['chartRest', 'uSphereChart'], ['zoomPatch', 'uZoomBasis']];
+const MAP_RMAX = 1.61;   // (GLOBE_MAP_RMAX: how far the first pass's map reaches, 107 degrees)
+
+function cardPass(caps = {}) {
+  const tape = createTape({ keep: true });
+  const gl = createTapeGL({ tape, caps });
+  const programs = new Map(), held = new Map();
+  const faceTargets = new Set([0, 1, 2, 3, 4, 5].map((i) => gl.TEXTURE_CUBE_MAP_POSITIVE_X + i));
+  let events = [], prog = null, color = [0, 0, 0, 0];
+  const wrap = (name, after) => {
+    const f = gl[name];
+    gl[name] = function (...a) { const r = f.apply(this, a); after(a); return r; };
+  };
+  // where the call just written down landed: the screen, or a target and its side; the viewport; a 1 x 1 scissor (a warm-up)
+  const landing = () => {
+    const line = tape.lines[tape.lines.length - 1], at = line.slice(line.indexOf(' => ') + 4), [target] = at.split(' vp ');
+    const side = /(\d+)x\d+/.exec(target), vp = /vp (\d+)x(\d+)/.exec(at), sc = / scissor \d+,\d+,(\d+),(\d+)/.exec(at);
+    return { screen: target.startsWith('screen'), side: side ? Number(side[1]) : 0, vp: [Number(vp[1]), Number(vp[2])], warm: !!sc && sc[1] === '1' && sc[2] === '1' };
+  };
+  wrap('linkProgram', ([p]) => {
+    const names = new Set(p.shaders.flatMap((s) => readShaderInterface(s.src).uniforms.map((u) => u.name)));
+    const fs = p.shaders.find((s) => s.type === gl.FRAGMENT_SHADER);
+    programs.set(p, { kind: (KINDS.find(([, u]) => names.has(u)) || ['other'])[0], fs: fs ? fs.src : '' });
+  });
+  wrap('useProgram', ([p]) => { prog = p; });
+  wrap('clearColor', (a) => { color = a; });
+  wrap('clear', () => events.push({ clear: color, ...landing() }));
+  wrap('drawArrays', () => events.push({ kind: programs.get(prog).kind, u: new Map(held.get(prog)), ...landing() }));
+  wrap('texImage2D', ([target]) => { if (faceTargets.has(target)) events.push({ face: true }); });
+  for (const k of Object.keys(gl)) {
+    if (!/^uniform(Matrix)?[1-4]/.test(k)) continue;
+    wrap(k, ([loc, ...a]) => {
+      if (!loc) return;
+      if (!held.has(loc.prog)) held.set(loc.prog, new Map());
+      held.get(loc.prog).set(loc.name, /Matrix/.test(k) ? Array.from(a[1]) : /v$/.test(k) ? Array.from(a[0]) : a.length === 1 ? a[0] : a);
+    });
+  }
+  const pass = createSphereCubemapPass(gl, gl.createVertexArray());
+  const args = (more) => ({ o: PRINT, canonScene: SCENE, viewS: VIEW, ...LAPTOP, ...more });
+  const at = (ms, fn) => {
+    events = [];
+    performance.now = () => ms;
+    try { return fn(); } finally { delete performance.now; }
+  };
+  return {
+    pass,
+    /** A program's fragment shader as it was compiled (the flat charts' are compiled when a chart is first drawn). */
+    fragment: (kind) => [...programs.values()].find((p) => p.kind === kind)?.fs ?? '',
+    /** One frame at `ms` on the test's clock: what render() said, the draws (no warm-up), the clears, the faces painted. */
+    frame: (more = {}, ms = 1000) => at(ms, () => {
+      const info = pass.render(args(more));
+      return { info, events, draws: events.filter((e) => e.kind && !e.warm), faces: events.filter((e) => e.face).length };
+    }),
+    warmMarks: (more = {}, ms = 1000) => at(ms, () => pass.warmMarks(args(more))),
+  };
+}
+const turnOf = (wx, wy, wz) => ({ wx, wy, wz, radPerSec: Math.hypot(wx, wy, wz) });
+const colMajor = (M) => Array.from(toColMajor3(M, new Float32Array(9)));
+const padded = (w, n) => { const out = new Float32Array(n); out.set(w); return Array.from(out); };
 
 test('sphere-gl: rodriguesSO3 / logSO3 round-trip across axes and angles', () => {
   const vectors = [
@@ -68,8 +160,7 @@ test('sphere-gl: sphereDeltaOmega recovers exact screen-space angular velocity a
 // The exposure of a moving frame (Sat 12 Dec 2026): the even average of the picture along the step, from the pose of
 // the frame before to this one. Until then pass 1 ran over the whole step centred on this pose and pass 2 over the
 // whole step behind it: a tent over [-0.5T, 1.5T], half a step of it ahead of the picture, its ends in clusters.
-test('sphere-gl: the moving globe\'s two passes lay n1 * n2 moments at equal distances over exactly the one step back', async () => {
-  const { sphereShutterMoments } = await import('../src/sphere-gl.js');
+test('sphere-gl: the moving globe\'s two passes lay n1 * n2 moments at equal distances over exactly the one step back', () => {
   const T = 1 / 60;
   for (const lowTier of [false, true]) {
     for (const travel of [0.8, 3, 5, 12, 25, 60, 400]) {
@@ -87,19 +178,42 @@ test('sphere-gl: the moving globe\'s two passes lay n1 * n2 moments at equal dis
       }
     }
   }
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
-  assert.ok(src.includes('sphereShutterMoments(T, plan.n1, plan.n2, plan.soft)'), 'the globe\'s two passes take their moments from it');
   // the step is the real one (omega was taken over motion.step), not half of what the pacer calls `open`: the pane's
   // own rule, which a late frame's whole way and a shutter of two frames both read as one step
-  assert.ok(src.includes('const tentT = hasMotion ? exposureSpan(motion) : 0;'), 'the exposure is the step the pose made');
-  const { exposureSpan } = await import('../src/chain-gl-geom.js');
   assert.equal(exposureSpan({ open: 2 / 60, step: 1 / 60, frameT: 1 / 60 }), 1 / 60, 'Play: a shutter of two frames is the one step');
   assert.equal(exposureSpan({ open: 2 / 60, step: 2 / 60, frameT: 1 / 60 }), 2 / 60, 'a late frame: the whole of its real step');
   assert.equal(exposureSpan({ open: 3 / 60, step: 1 / 60, frameT: 1 / 60 }), 1 / 60, 'and never beyond the pose it came from');
-  // the stereographic and Peirce views' one pass: a moment in each of uTaps equal parts of the step, none ahead of it
-  assert.ok(src.includes('float u = (float(j) + ph) * invT;'), 'the one-pass views lay their moments over [0, 1] of the step');
-  assert.ok(!src.includes('float u = -0.5 + 2.0 * s;') && !src.includes('1.0 - abs(u - 0.5)'), 'and no longer a tent over [-0.5, 1.5]');
+
+  // and the globe's two passes are handed those moments: the plan's n1 and n2, the light of each of pass 2's, and the
+  // turns to the first moment and between moments, over exactly the step the pose made
+  const omega = turnOf(0.5, 2.4, -0.8), viewT = transpSO3(VIEW);
+  const turnBy = (t) => rodriguesSO3(omega.wx * t, omega.wy * t, omega.wz * t);
+  for (const lowTier of [false, true]) {
+    for (const [open, step, span] of [[2 / 60, 1 / 60, 1 / 60], [2 / 60, 2 / 60, 2 / 60], [3 / 60, 1 / 60, 1 / 60], [1 / 120, 1 / 60, 1 / 120]]) {
+      const label = `a shutter of ${open * 60} frames over a step of ${step * 60}${lowTier ? ', low tier' : ''}`;
+      const { info, draws } = cardPass().frame({ lowTier, motion: { kind: 'S', omega, open, step, frameT: 1 / 60, shutter: 1 } });
+      const p = chooseSphereBlurPlan(omega.radPerSec * span * LAPTOP.Rpx, { lowTier });
+      const m = sphereShutterMoments(span, p.n1, p.n2, p.soft);
+      const one = draws.find((d) => d.kind === 'pass1'), two = draws.find((d) => d.kind === 'pass2');
+      assert.ok(one && two, `${label}: the globe's two passes drew`);
+      assert.deepEqual([one.u.get('uTaps'), two.u.get('uTaps')], [p.n1, p.n2], `${label}: the plan's moments`);
+      assert.deepEqual(two.u.get('uW'), padded(m.w2, SPHERE_MAX_TAPS), `${label}: pass 2's light`);
+      assert.deepEqual(two.u.get('uStartRot'), colMajor(turnBy(m.tau0_2)), `${label}: pass 2 begins half its pitch back`);
+      assert.deepEqual(two.u.get('uStepRot'), colMajor(turnBy(m.dt2)), `${label}: and steps a pitch of the exposure`);
+      assert.deepEqual(one.u.get('uStartCan'), colMajor(mulSO3(viewT, turnBy(m.tau0_1))), `${label}: pass 1 begins at its first moment`);
+      assert.deepEqual(one.u.get('uStepCan'), colMajor(mulSO3(mulSO3(viewT, turnBy(m.dt1)), VIEW)), `${label}: and steps its own`);
+      assert.deepEqual([info.blurPasses, info.blurTaps, info.effectiveTaps, info.blurSteps], [2, p.n2, p.effective, p.steps], label);
+    }
+  }
+  // the stereographic and Peirce views' one pass: a moment in each of uTaps equal parts of the step, none ahead of it;
+  // and no shader keeps the tent over [-0.5, 1.5]
+  const card = cardPass();
+  card.frame({ sphereChart: 'stereo' });
+  assert.equal(card.fragment('chartBlur').split('float u = (float(j) + ph) * invT;').length - 1, 3, 'the one-pass views lay their moments over [0, 1] of the step, in every chart\'s loop');
+  for (const kind of ['rest', 'pass1', 'pass2', 'chartRest', 'chartBlur']) {
+    const fs = card.fragment(kind);
+    assert.ok(fs && !fs.includes('float u = -0.5 + 2.0 * s;') && !fs.includes('1.0 - abs(u - 0.5)'), `${kind}: no longer a tent over [-0.5, 1.5]`);
+  }
 });
 
 test('the shutter reuses angular steps without reusing a pose or accumulating roundoff', () => {
@@ -157,7 +271,6 @@ test('sphere-gl: a direct turn covers the step at half-pixel pitch with all four
 // detail too fast for the frame rate, an ideal even step 12.3, a tent of two steps 2.2), and the globe's shutter had
 // no soft end: the pane's alone had one.
 test('sphere-gl: a fast globe frame gets its soft end: the moments stand evenly over 1 + e steps behind the pose and weigh as the trapezoid does', async () => {
-  const { sphereShutterMoments, SPHERE_MAX_TAPS } = await import('../src/sphere-gl.js');
   const { TAP_PITCH_PX } = await import('../src/chain-gl-geom.js');
   const T = 1 / 60;
   // the light of the exposure from this pose back to x steps: the even step averaged once more over e of a step
@@ -249,17 +362,34 @@ test('sphere-gl: a fast globe frame gets its soft end: the moments stand evenly 
   assert.equal(chooseSphereBlurPlan(150).effective, 13 * 14);
   assert.equal(chooseSphereBlurPlan(220).effective, 15 * 16);
 
-  // the shaders: pass 2 weighs each of its moments by the light it is given; the page hands the rule's soft end on
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
-  assert.ok(src.includes('uniform float uW[${SPHERE_MAX_TAPS}];') && src.includes('acc += uW[j] * got;'), 'pass 2 weighs its moments');
-  assert.ok(src.includes('softEnd(blurTravel, shutterFrames, prevTravelPx, Math.min(W, H))'), 'the soft end is the rule\'s, by this step, the shutter, the step before and the picture\'s shorter side');
-  assert.ok(src.includes('chooseSphereBlurPlan(globeTravelPx, { lowTier, soft: softWant, phone: isPhone })'));
-  assert.ok(src.includes('blurSteps: plan.steps,'), 'the globe says how many steps its frame was exposed over');
+  // the shader and the page: pass 2 weighs each of its moments by the light it is handed, and the frame's soft end is
+  // the rule's (softEnd: by this step, the shutter, the step of the frame before if it came within 60 ms, and the
+  // picture's shorter side), handed to the plan with the tier and whether the screen is a phone's
+  const first = cardPass();
+  assert.ok(first.fragment('pass2').includes(`uniform float uW[${SPHERE_MAX_TAPS}];`) && first.fragment('pass2').includes('acc += uW[j] * got;'), 'pass 2 weighs its moments');
+  for (const [lowTier, isPhone] of [[false, false], [true, false], [true, true]]) {
+    const card = cardPass();
+    let prev = 0, t = 1000, softs = 0;
+    // (radians a second about the view's x axis; ms since the frame before; the shutter, in frames, or none said: open
+    // over the frame's time)
+    for (const [rad, gap, shutter] of [[4, 0, 2], [10, 16, 2], [10, 16, undefined], [7, 90, 2], [7, 16, 2], [12, 16, 1], [2.55, 16, 2]]) {
+      t += gap;
+      const omega = turnOf(rad, 0, 0), motion = { kind: 'S', omega, open: 2 / 60, step: 1 / 60, frameT: 1 / 60, ...(shutter === undefined ? {} : { shutter }) };
+      const { info, draws } = card.frame({ lowTier, isPhone, motion }, t);
+      const travel = omega.radPerSec * exposureSpan(motion) * LAPTOP.Rpx;
+      const soft = softEnd(travel, shutter === undefined ? 2 : shutter, gap <= 60 ? prev : 0, Math.min(LAPTOP.W, LAPTOP.H));
+      const p = chooseSphereBlurPlan(travel, { lowTier, soft, phone: isPhone });
+      const label = `${travel.toFixed(1)} px after ${gap} ms, shutter ${shutter}${lowTier ? ', low tier' : ''}${isPhone ? ', a phone' : ''}`;
+      assert.deepEqual([info.blurTaps, info.effectiveTaps, info.blurSteps], [p.n2, p.effective, p.steps], `${label}: the plan of the rule's soft end (${soft})`);
+      assert.deepEqual(draws.find((d) => d.kind === 'pass2').u.get('uW'), padded(sphereShutterMoments(exposureSpan(motion), p.n1, p.n2, p.soft).w2, SPHERE_MAX_TAPS), `${label}: and its light`);
+      if (p.soft > 0) softs++;
+      prev = travel;
+    }
+    assert.ok(softs >= 3, 'frames with a soft end, to be handed on');
+  }
 });
 
-test('sphere-gl: the flat sphere charts\' one pass takes the soft end too: weighed moments over 1 + e steps, as many in a step as before', async () => {
-  const { chooseChartBlurTaps, SPHERE_CHART_MAX_TAPS } = await import('../src/sphere-gl.js');
+test('sphere-gl: the flat sphere charts\' one pass takes the soft end too: weighed moments over 1 + e steps, as many in a step as before', () => {
   for (const lowTier of [false, true]) {
     for (const travel of [0.8, 3, 6, 10, 16, 30, 48.73, 100, 400]) {
       const even = chooseChartBlurTaps(travel, { lowTier });
@@ -276,19 +406,41 @@ test('sphere-gl: the flat sphere charts\' one pass takes the soft end too: weigh
     }
   }
   assert.deepEqual(chooseChartBlurTaps(48.73, { soft: 1 }), { taps: 20, effective: 10, steps: 2 });
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
-  const fs = src.slice(src.indexOf('const SPHERE_CHART_BLUR_FS'), src.indexOf('// ---- WebGL2 Spherical Cubemap Pass Factory'));
+  // the page: each chart's one pass is handed the taps and the soft end of its own travel (the turn at the chart's
+  // scale, and on Peirce's square the slide too), and the frame tells them
+  for (const sphereChart of ['stereo', 'peirce', 'projdisc', 'lambert']) {
+    const card = cardPass(), G = sphereChartGeom(sphereChart, LAPTOP.W, LAPTOP.H, null, 1);
+    let prev = 0, t = 1000, softs = 0;
+    for (const [rad, gap] of [[3, 0], [9, 16], [9, 16], [6, 120], [5, 16]]) {
+      t += gap;
+      const omega = turnOf(0.2 * rad, rad, 0), peirceVel = sphereChart === 'peirce' ? [0.4 * rad, -0.1 * rad] : null;
+      const motion = { kind: 'S', omega, peirceVel, open: 2 / 60, step: 1 / 60, frameT: 1 / 60, shutter: 2 };
+      const { info, draws } = card.frame({ sphereChart, motion }, t);
+      const span = exposureSpan(motion);
+      const travel = omega.radPerSec * span * (G.originScale || 0.5 * LAPTOP.Rpx) + (peirceVel ? Math.hypot(peirceVel[0], peirceVel[1]) * span * G.S : 0);
+      const soft = softEnd(travel, 2, gap <= 60 ? prev : 0, Math.min(LAPTOP.W, LAPTOP.H)), c = chooseChartBlurTaps(travel, { soft });
+      const d = draws.find((e) => e.kind === 'chartBlur'), label = `${sphereChart}, ${travel.toFixed(1)} px after ${gap} ms`;
+      assert.ok(d, `${label}: the one pass drew`);
+      assert.deepEqual([d.u.get('uTaps'), d.u.get('uSoft')], [c.taps, soft], `${label}: its taps and its soft end`);
+      assert.deepEqual([info.blurTaps, info.effectiveTaps, info.blurSteps], [c.taps, c.effective, 1 + soft], label);
+      if (soft > 0) softs++;
+      prev = travel;
+    }
+    assert.ok(softs >= 2, `${sphereChart}: frames with a soft end`);
+  }
+  // the shader, as compiled: the moments lie over 1 + uSoft steps, weighed by the exposure's shape, in every chart's loop
+  const card = cardPass();
+  card.frame({ sphereChart: 'stereo' });
+  const fs = card.fragment('chartBlur');
   assert.ok(fs.includes('uniform float uSoft;'));
   assert.ok(fs.includes('float invT = (1.0 + uSoft) / float(uTaps);'), 'the moments lie over 1 + uSoft steps');
   assert.ok(fs.includes('return uSoft > 1e-4 ? clamp(min(u, 1.0 + uSoft - u) / uSoft, 0.0, 1.0) : 1.0;'), 'weighed by the exposure\'s shape');
   // every chart's loop: the stereographic, Peirce's, and the two discs (one loop for both)
-  assert.equal(fs.split('for (int j = 0; j < ${SPHERE_CHART_MAX_TAPS}; j++) {').length - 1, 3);
+  assert.equal(fs.split(`for (int j = 0; j < ${SPHERE_CHART_MAX_TAPS}; j++) {`).length - 1, 3);
   assert.equal(fs.split('float w = shutW(u);').length - 1, 3);
   assert.equal(fs.split('acc += w * sampleSphere(uViewT * pRot);').length - 1, 3);
   assert.equal(fs.split('wSum += w;').length - 1, 3);
   assert.ok(!/for \(int j = 0; j < 12; j\+\+\)/.test(fs), 'no loop is left that stops at twelve');
-  assert.ok(src.includes('chooseChartBlurTaps(chartTravel, { lowTier, soft: softNow }).taps'));
 });
 
 test('sphere-gl: chooseSphereBlurPlan always produces coprime 2-pass tap pairs (n1, n1 + 1) with 30..132 effective moments', () => {
@@ -311,8 +463,7 @@ test('sphere-gl: chooseSphereBlurPlan always produces coprime 2-pass tap pairs (
 // His note of Fri 11 Dec 2026, 11:24, of ∗532 on the iPad: "I rotated and there was some jitteriness in the beginning".
 // The first pass painted a stereographic map, four times as fine at the rim as in the middle, into a texture made anew
 // at each frame's own size. The map keeps areas now, and the texture is kept.
-test('sphere-gl: the moving globe\'s map holds every point the view shows and where it was a step before, as fine as the screen in the middle of the ball, and takes under half the points it took', async () => {
-  const { globeMapWindow } = await import('../src/sphere-gl.js');
+test('sphere-gl: the moving globe\'s map holds every point the view shows and where it was a step before, as fine as the screen in the middle of the ball, and takes under half the points it took', () => {
   const at = (x, y, z) => { const m = Math.sqrt(2 / (1 + z)); return [x * m, y * m]; };
   const R = 400, dpr = 2;
   let views = 0;
@@ -345,10 +496,33 @@ test('sphere-gl: the moving globe\'s map holds every point the view shows and wh
   const now = globeMapWindow({ qx0: -1, qx1: 1, qy0: -1, qy1: 1, turn: 0.04, across: 1600, most: 4096 }), was = 2 * (1 + 0.7 * 0.04 + 0.03) * 1600 * 1.12;
   const share = Math.PI * (now.reach / now.half * now.side / 2) ** 2 / was ** 2;
   assert.ok(share < 0.45, `the first pass works out ${(100 * share).toFixed(0)} % of the points it worked out`);
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
-  assert.ok(src.includes('vec3 pScreen = vec3(s * sqrt(max(0.0, 1.0 - 0.25 * r2)), 1.0 - 0.5 * r2);'), 'pass 1 reads the map back to the ball');
-  assert.ok(src.includes('vec2 s = pj.xy * sqrt(2.0 / den);'), 'and pass 2 the ball to the same map');
+
+  // the shaders, as compiled: pass 1 reads the map back to the ball, pass 2 the ball to the same map
+  const shaders = cardPass();
+  assert.ok(shaders.fragment('pass1').includes('vec3 pScreen = vec3(s * sqrt(max(0.0, 1.0 - 0.25 * r2)), 1.0 - 0.5 * r2);'), 'pass 1 reads the map back to the ball');
+  assert.ok(shaders.fragment('pass2').includes('vec2 s = pj.xy * sqrt(2.0 / den);'), 'and pass 2 the ball to the same map');
+  // and the page hands both passes the window this view and this turn need, over the whole exposure (its soft end
+  // too): pass 1 paints that window, as large as it says, and works out nothing past what pass 2 reads; pass 2 reads it
+  // back. (Views where no deep zoom's window is drawn: across is then the larger of the faces and the ball.)
+  for (const [Rpx, cx, cy] of [[423, 640, 450], [423, 300, 640], [254, 640, 450], [254, 1100, 200]]) {
+    const card = cardPass();
+    let prev = 0, t = 1000;
+    for (const [rad, gap] of [[1.5, 0], [6, 16], [3, 16]]) {
+      t += gap;
+      const omega = turnOf(0.6 * rad, rad, 0.2 * rad), motion = { kind: 'S', omega, open: 2 / 60, step: 1 / 60, frameT: 1 / 60, shutter: 2 };
+      const { info, draws } = card.frame({ Rpx, cx, cy, motion }, t);
+      const span = exposureSpan(motion), travel = omega.radPerSec * span * Rpx;
+      const p = chooseSphereBlurPlan(travel, { soft: softEnd(travel, 2, gap <= 60 ? prev : 0, Math.min(LAPTOP.W, LAPTOP.H)) });
+      const r = Math.max(1, Rpx), cyUp = LAPTOP.H - cy;
+      const w = globeMapWindow({ qx0: Math.max(-1, -cx / r), qx1: Math.min(1, (LAPTOP.W - cx) / r), qy0: Math.max(-1, -cyUp / r), qy1: Math.min(1, (LAPTOP.H - cyUp) / r), turn: omega.radPerSec * (span * (1 + p.soft)), across: Math.max(info.faceSize, 2 * Rpx * LAPTOP.dpr), most: 4096 });
+      const one = draws.find((d) => d.kind === 'pass1'), two = draws.find((d) => d.kind === 'pass2'), label = `a ball of ${Rpx} px at ${cx}, ${cy}, ${travel.toFixed(1)} px a step`;
+      assert.deepEqual([one.u.get('uBox'), one.u.get('uReach'), one.u.get('uRmax')], [[w.x, w.y, w.half, w.half], w.reach, MAP_RMAX], `${label}: pass 1 paints the window`);
+      assert.deepEqual(one.vp, [w.side, w.side], `${label}: as large as it says`);
+      assert.deepEqual([two.u.get('uInvBox'), two.u.get('uInvSpan')], [[w.x, w.y, 0.5 / w.half, 0.5 / w.half], 0.5 / MAP_RMAX], `${label}: pass 2 reads it back`);
+      assert.equal(info.effectiveFaceSize, Math.min(info.faceSize, Math.round(w.side / w.half)), `${label}: and the frame is as fine as the map that took it`);
+      prev = travel;
+    }
+  }
 });
 
 test('sphere-gl: straddling cubemap ribbons never clobber scratch buffers and preserve winding under reflections', () => {
@@ -459,28 +633,94 @@ test('sphere-gl: buildDashedRibbons emits open mirror dashes without wraparound 
   assert.ok(drewAny, 'open mirror arc traced onto at least one cubemap face');
 });
 
-test('A3: sphere-gl raises non-phone faceSize >= 1024, removes 768 tmpFbo cap, and exposes marksInTex deferral & warmMarks', async () => {
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
-  assert.ok(!src.includes('Math.min(768, Math.round(side))'), '768 tmpFbo hard clamp removed');
-  assert.ok(src.includes('uniform float uRmax;'), 'SPHERE_TENT_PASS1_FS uses uRmax');
-  assert.ok(src.includes('uniform float uInvSpan;'), 'SPHERE_TENT_PASS2_FS uses uInvSpan');
-  assert.ok(src.includes('function warmMarks('), 'sphere-gl exposes off-tick warmMarks');
-  assert.ok(src.includes('marksInTex,'), 'sphere-gl returns marksInTex flag for m0 fallback frame');
-  assert.ok(src.includes('renderZoomPatch('), 'sphere-gl renders 4x-MSAA GPU gnomonic zoom-window FBO at deep zoom');
-  assert.ok(src.includes('uniform vec4 uBox;') && src.includes('uniform vec4 uInvBox;'), 'SPHERE_TENT passes use view-centered stereographic blur window at deep zoom');
-  assert.ok(src.includes('effectiveFaceSize') && src.includes('ppt: effPpt'), 'sphere-gl reports accurate effectiveFaceSize and ppt at deep zoom');
+// (A3 of the audit of Fri 11 Dec 2026, and the sizes that followed it: the faces at least 1024 away from a phone at
+// any tier, the first pass's map no longer held under 768, the marked texture made off the frame.)
+test('sphere-gl: the cube\'s faces are as fine as the ball is large on the screen, by device, and the first pass\'s map as large as a turn asks, under its tier\'s most', () => {
+  const face = (more, caps) => cardPass(caps).frame(more).info.faceSize;
+  // the faces: 512 on a phone; elsewhere 1536 above 960 px across (the ball's own size, or at zoom 1 where the view is
+  // zoomed out: a zoom out bakes nothing in the gesture) and 1024 up to it, at either tier; never over the card's most
+  assert.equal(face({ isPhone: true }), 512);
+  assert.equal(face({ isPhone: true, lowTier: true }), 512);
+  for (const lowTier of [false, true]) {
+    assert.equal(face({ lowTier }), 1536, '2 x 423 x 2 = 1692 px across');
+    assert.equal(face({ lowTier, dpr: 1, Rpx: 481, RpxBase: 481 }), 1536, '962 px across');
+    assert.equal(face({ lowTier, dpr: 1, Rpx: 480, RpxBase: 480 }), 1024, '960: not above');
+    assert.equal(face({ lowTier, dpr: 1, Rpx: 200, RpxBase: 481 }), 1536, 'zoomed out: the ball at zoom 1');
+    assert.equal(face({ lowTier, dpr: 1, Rpx: 600, RpxBase: 400 }), 1536, 'zoomed in: the ball on the screen');
+  }
+  assert.equal(face({}, { maxTextureSize: 1024, maxCubeMapTextureSize: 1024 }), 1024);
+
+  // the first pass's map: as large as the turn's window asks, under the tier's most (4096, the lower tier's 3072, a
+  // phone's 1536) and the card's; and it is no longer held under 768 (a fast turn at zoom 4, and a slow one at zoom 1)
+  const fast = { kind: 'S', omega: turnOf(0, 30, 0), open: 1 / 60, step: 1 / 60, frameT: 1 / 60, shutter: 1 };
+  const map = (more, caps) => cardPass(caps).frame({ Rpx: 423 * 4, motion: fast, ...more }).draws.find((d) => d.kind === 'pass1').vp[0];
+  assert.equal(map({}), 4096);
+  assert.equal(map({ lowTier: true }), 3072);
+  assert.equal(map({ isPhone: true }), 1536);
+  assert.equal(map({}, { maxTextureSize: 2048 }), 2048);
+  const slow = cardPass().frame({ motion: { ...fast, omega: turnOf(0, 1.2, 0) } }).draws.find((d) => d.kind === 'pass1');
+  assert.ok(slow.vp[0] > 768 && slow.side >= slow.vp[0], `a turn at zoom 1 paints a map of ${slow.vp[0]} in a texture of ${slow.side}`);
 });
 
-test('sphere-gl: non-phone keeps >= 1024/1536 cubemap on lowTier, tmpFbo allows 3072/4096, 4-corner tanCorner, and zoomPatch gated to globe', async () => {
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
-  assert.ok(src.includes('const s = Math.max(64, Math.min(Math.min(4096, maxTexSize), Math.round(side)));'), 'ensureTmpFbo raises cap to 4096');
-  // (above 960 px across on the screen or at zoom 1, whichever is more: a zoom out bakes nothing in the gesture)
-  assert.ok(src.includes('const wantFace = isPhone ? 512 : ((2 * Math.max(Rpx, refBase) * dpr > 960) ? 1536 : 1024);'), 'non-phone cubemap ignores lowTier 512 collapse and uses 1536 above 960px');
-  assert.ok(src.includes('const wantZoomPatch = !!(chartId === 0 && zoomPatchP && pxDiam > 1.05 * faceSize && tanCorner < 1.15);'), 'zoomPatch gated to globe (chartId === 0) so peirce/stereo report honest ppt');
-  assert.ok(src.includes('isPhone\n      ? Math.min(1536, maxTexSize)\n      : (lowTier ? Math.min(3072, maxTexSize) : Math.min(4096, maxTexSize))'), 'tmpFbo blur ceiling scales to 3072/4096 on non-phones');
-  assert.ok(src.includes('for (const cxQ of [qx0, qx1]) {') && src.includes('for (const cyQ of [qy0, qy1]) {'), '4-corner gnomonic projection bound checks exact minDot');
+test('sphere-gl: a turn\'s marked texture is made at rest, off the frame (warmMarks), so that the first moving frame paints no face; the frame says whether its marks were in the texture', () => {
+  const turning = { kind: 'S', omega: turnOf(0, 2, 0), open: 1 / 60, step: 1 / 60, frameT: 1 / 60, shutter: 1 };
+  const warm = cardPass();
+  assert.equal(warm.frame().faces, 6, 'at rest: the bare texture, painted once');
+  assert.equal(warm.frame().faces, 0, 'and kept');
+  assert.equal(warm.warmMarks(), true);
+  const moved = warm.frame({ motion: turning });
+  assert.equal(moved.faces, 0, 'the turn finds its marked texture made');
+  assert.equal(moved.info.marksInTex, true);
+  const cold = cardPass();
+  cold.frame();
+  const first = cold.frame({ motion: turning });
+  assert.equal(first.faces, 6, 'without the warm-up the first moving frame paints the six faces itself');
+  assert.equal(first.info.marksInTex, true);
+  // at rest the marks are drawn over the picture, and with no marks there is nothing to put in it
+  assert.equal(cold.frame().info.marksInTex, false);
+  const bare = cardPass();
+  bare.frame({ o: { ...PRINT, marks: false } });
+  const plain = bare.frame({ o: { ...PRINT, marks: false }, motion: turning });
+  assert.deepEqual([plain.info.marksInTex, plain.faces], [false, 0]);
+});
+
+test('sphere-gl: deep in a globe the picture comes from a window of its own, cut to the view\'s four corners; the flat charts never take one, and every frame says how fine it is', () => {
+  const { W, H, dpr } = LAPTOP;
+  // zoom 1: the cube alone, as fine as its faces
+  const one = cardPass().frame();
+  assert.ok(!one.draws.some((d) => d.kind === 'zoomPatch'));
+  assert.equal(one.draws.find((d) => d.kind === 'rest').u.get('uZoomOn'), 0);
+  assert.equal(one.info.effectiveFaceSize, one.info.faceSize);
+  assert.equal(one.info.ppt, +(2 * LAPTOP.Rpx * dpr / one.info.faceSize).toFixed(3));
+  // zoom 6: a window of 2560 (1536 on the lower tier and on a phone) drawn from the pattern's own triangles, which the
+  // globe reads, and the frame tells the finer sharpness
+  for (const [more, side] of [[{}, 2560], [{ lowTier: true }, 1536], [{ isPhone: true }, 1536]]) {
+    const Rpx = LAPTOP.Rpx * 6, f = cardPass().frame({ Rpx, ...more });
+    const zp = f.draws.find((d) => d.kind === 'zoomPatch');
+    assert.ok(zp && zp.side === side, `${JSON.stringify(more)}: a window of ${zp && zp.side}`);
+    assert.equal(f.draws.find((d) => d.kind === 'rest').u.get('uZoomOn'), 1);
+    assert.ok(f.info.effectiveFaceSize > f.info.faceSize);
+    assert.equal(f.info.ppt, +(2 * Rpx * dpr / f.info.effectiveFaceSize).toFixed(3));
+  }
+  // the window is cut to the farthest of the view's four corners from its middle, on the ball, and 6 % more (as fine as
+  // the window's side allows): whichever corner that is. (Its middle is the third row of its basis.)
+  for (const [cx, cy] of [[640 + 250, 450 + 200], [640 - 250, 450 + 200], [640 + 250, 450 - 200], [640 - 250, 450 - 200]]) {
+    const Rpx = LAPTOP.Rpx * 4, rest = cardPass().frame({ Rpx, cx, cy }).draws.find((d) => d.kind === 'rest');
+    const b = rest.u.get('uZoomBasis'), mid = [b[2], b[5], b[8]], viewT = transpSO3(VIEW), cyUp = H - cy;
+    let far = 0;
+    for (const qx of [-cx / Rpx, (W - cx) / Rpx]) for (const qy of [-cyUp / Rpx, (H - cyUp) / Rpx]) {
+      const p = [qx, qy, Math.sqrt(1 - qx * qx - qy * qy)], q = [0, 1, 2].map((k) => viewT[3 * k] * p[0] + viewT[3 * k + 1] * p[1] + viewT[3 * k + 2] * p[2]);
+      far = Math.max(far, Math.acos(Math.min(1, q[0] * mid[0] + q[1] * mid[1] + q[2] * mid[2])));
+    }
+    const tan = 1 / rest.u.get('uZoomInvTan');
+    assert.ok(Math.abs(tan / (1.06 * Math.tan(far)) - 1) < 1e-5, `the ball at ${cx}, ${cy}: a window of ${tan.toFixed(5)}, its farthest corner ${(1.06 * Math.tan(far)).toFixed(5)}`);
+  }
+  // the flat charts at the same zoom: the cube alone, and their sharpness is told as it is
+  for (const sphereChart of ['stereo', 'peirce', 'projdisc', 'lambert']) {
+    const f = cardPass().frame({ sphereChart, zoom: 6, Rpx: LAPTOP.Rpx * 6 });
+    assert.ok(!f.draws.some((d) => d.kind === 'zoomPatch'), sphereChart);
+    assert.equal(f.info.effectiveFaceSize, f.info.faceSize, sphereChart);
+  }
 });
 
 test('Peirce chart Play pan preserves finite S^2 mapping and conformal scale across all spherical orbifolds', async () => {
@@ -501,12 +741,34 @@ test('Peirce chart Play pan preserves finite S^2 mapping and conformal scale acr
   }
 });
 
-test('sphere-gl: SPHERE_CHART_REST_FS, SPHERE_CHART_BLUR_FS, and render() support projdisc (3) and lambert (4)', async () => {
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('../src/sphere-gl.js', import.meta.url), 'utf8');
-  assert.ok(src.includes('uniform vec3 uRimColLin;'), 'chart shaders declare uRimColLin');
-  assert.ok(src.includes('sampleProjDiscAt(') && src.includes('sampleLambertAt('), 'SPHERE_CHART_REST_FS defines RGSSAA samplers for projdisc & lambert');
-  assert.ok(src.includes('uSphereChart == 3 || uSphereChart == 4'), 'chart shaders handle chartId 3 and 4 with AA rimCov/rimLine');
-  assert.ok(src.includes('else if (chartId === 3)') && src.includes('else if (chartId === 4)'), 'render() explicitly handles chartId 3 and 4 without falling through to Peirce');
-  assert.ok(src.includes('if (chartId === 3 || chartId === 4) {\n      gl.clearColor(0, 0, 0, 0);'), 'render() clears transparent before drawChartQuad for disc charts 3 and 4');
+test('sphere-gl: the projective (3) and equal-area (4) discs are drawn as discs of their own, on a cleared ground, with the rim\'s ink', () => {
+  const turning = { kind: 'S', omega: turnOf(0.4, 3, 0), open: 1 / 60, step: 1 / 60, frameT: 1 / 60, shutter: 1 };
+  for (const [sphereChart, id] of [['projdisc', 3], ['lambert', 4]]) {
+    for (const dark of [false, true]) {
+      const card = cardPass();
+      for (const motion of [null, turning]) {
+        const { info, events, draws } = card.frame({ o: { ...PRINT, dark }, sphereChart, motion });
+        const label = `${sphereChart}${dark ? ', dark' : ''}${motion ? ', turning' : ''}`;
+        const d = draws.find((e) => e.kind === (motion ? 'chartBlur' : 'chartRest'));
+        assert.ok(d && d.screen, `${label}: drawn`);
+        assert.equal(d.u.get('uSphereChart'), id, label);
+        assert.deepEqual(d.u.get('uRimColLin'), rgbToLin(parseHexRgb(dark ? '#5d6b68' : '#7d8a87')), `${label}: the rim's ink`);
+        // a disc of its own: its radius is the ball's, and so is the sharpness the frame tells (not Peirce's square's)
+        assert.equal(d.u.get('uSphereScale'), sphereChartGeom(sphereChart, LAPTOP.W, LAPTOP.H, null, 1).S, label);
+        assert.equal(info.ppt, +(2 * (0.5 * LAPTOP.Rpx) * LAPTOP.dpr / info.effectiveFaceSize).toFixed(3), label);
+        // and the ground round the disc is cleared to nothing before it is drawn
+        const before = events.slice(0, events.indexOf(d)).reverse(), clear = before.findIndex((e) => e.clear && e.screen);
+        assert.ok(clear >= 0 && before[clear].clear.every((x) => x === 0) && !before.slice(0, clear).some((e) => e.kind && e.screen && !e.warm), `${label}: on a cleared ground`);
+      }
+    }
+  }
+  // the shaders, as compiled: both of the charts' programs cut the discs with an anti-aliased rim in the rim's ink, the
+  // still one by samplers of their own
+  const card = cardPass();
+  card.frame({ sphereChart: 'projdisc' });
+  for (const kind of ['chartRest', 'chartBlur']) {
+    const fs = card.fragment(kind);
+    assert.ok(fs.includes('uniform vec3 uRimColLin;') && fs.includes('uSphereChart == 3 || uSphereChart == 4'), kind);
+  }
+  assert.ok(card.fragment('chartRest').includes('sampleProjDiscAt(') && card.fragment('chartRest').includes('sampleLambertAt('));
 });
