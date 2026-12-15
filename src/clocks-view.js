@@ -62,6 +62,7 @@ const AUDIT_PX = 2.5;       // a copy this large that one walk has and the next 
 const DISC_REWALK_Z = Math.cosh(0.5 * Math.log(AUDIT_PX / (WALK_LEAST * LEAST_PX)));
 const TAU = 2 * Math.PI;
 const css = (c, a = 1) => `rgba(${Math.round(255 * c[0])},${Math.round(255 * c[1])},${Math.round(255 * c[2])},${a})`;
+const FULL_RUNS = SCROLLS.map((M) => Object.freeze([0, M.rl.length - 1]));
 const onH = (q) => [q[0], q[1], Math.sqrt(1 + q[0] * q[0] + q[1] * q[1])];
 const fix0 = (kind, q) => (kind === 'H' ? onH(q) : q);
 
@@ -107,7 +108,41 @@ export function carrier(disc, kind) {
       const far = k * (Math.exp(r) - 1);
       return G.chartId === 2 ? far * Math.sqrt(Math.max(1, P[6] * x[0] + P[7] * x[1] + P[8] * x[2])) : far;
     };
-    return { ...base, uhp: G.chartId === 1, reach, put: (P, x, out) => { at(P, x); t[2] = Math.sqrt(1 + t[0] * t[0] + t[1] * t[1]); projectInto(G, t, out); out[3] = 1; return fine(out) ? 1 : 0; } };
+    let put;
+    if (G.chartId === 1) {
+      const { cosA, sinA, S, cx, y0 } = G;
+      put = (P, x, out) => {
+        const x0 = x[0], x1 = x[1], x2 = x[2];
+        const px = P[0] * x0 + P[1] * x1 + P[2] * x2, py = P[3] * x0 + P[4] * x1 + P[5] * x2;
+        const pz = Math.sqrt(1 + px * px + py * py);
+        const rx = cosA * px - sinA * py, ry = sinA * px + cosA * py;
+        const d = pz - ry, k = S / (d > 1e-9 ? d : 1e-9);
+        const ox = cx + k * rx, oy = y0 - k;
+        out[0] = ox; out[1] = oy; out[2] = k; out[3] = 1;
+        return ox > -1e7 && ox < 1e7 && oy > -1e7 && oy < 1e7 ? 1 : 0;
+      };
+    } else if (G.chartId === 2) {
+      const { cx, cy, Rpx } = G;
+      put = (P, x, out) => {
+        const x0 = x[0], x1 = x[1], x2 = x[2];
+        const px = P[0] * x0 + P[1] * x1 + P[2] * x2, py = P[3] * x0 + P[4] * x1 + P[5] * x2;
+        const z = Math.sqrt(1 + px * px + py * py), invZ = 1 / (z > 1 ? z : 1);
+        const ox = cx + Rpx * px * invZ, oy = cy - Rpx * py * invZ;
+        out[0] = ox; out[1] = oy; out[2] = (Rpx * invZ) / Math.sqrt(z > 1 ? z : 1); out[3] = 1;
+        return ox > -1e7 && ox < 1e7 && oy > -1e7 && oy < 1e7 ? 1 : 0;
+      };
+    } else {
+      const { cx, cy, Rpx } = G;
+      put = (P, x, out) => {
+        const x0 = x[0], x1 = x[1], x2 = x[2];
+        const px = P[0] * x0 + P[1] * x1 + P[2] * x2, py = P[3] * x0 + P[4] * x1 + P[5] * x2;
+        const k = Rpx / (1 + Math.sqrt(1 + px * px + py * py));
+        const ox = cx + k * px, oy = cy - k * py;
+        out[0] = ox; out[1] = oy; out[2] = k; out[3] = 1;
+        return ox > -1e7 && ox < 1e7 && oy > -1e7 && oy < 1e7 ? 1 : 0;
+      };
+    }
+    return { ...base, uhp: G.chartId === 1, reach, put };
   }
   if (kind === 'S' && typeof disc.sphereGeom === 'function') {
     const G = disc.sphereGeom(), chart = disc.sphereChart;
@@ -382,8 +417,23 @@ export function createClocksView(deps) {
   if (!canvas || typeof canvas.getContext !== 'function') return none;
   const ctx = canvas.getContext('2d');
   let on = false, still = false, raf = 0, t0 = 0, held = null;
-  let set = null, setFor = null, copies = [], copyView = null, copiesKey = '', last = { copies: 0, drawn: 0, dots: 0, ms: 0, classes: [] };
-  let laid = null, laidKey = '', laidSet = null;         // (the scrolls' places on the screen, for the view that is up)
+  let set = null, setFor = null, copies = [], copyView = null, last = { copies: 0, drawn: 0, dots: 0, ms: 0, classes: [] }, lastCls = null;
+  let laid = null, laidSet = null;         // (the scrolls' places on the screen, for the view that is up)
+  let copiesPose = null, laidPose = null;
+  const fScratch = new Float64Array(14), coScratch = new Float64Array(12), w3Scratch = [0, 0, 0, 0], o4Scratch = [0, 0, 0, 0], q3Scratch = [0, 0, 0], zbScratch = [0, 0], pmScratch = new Float64Array(9);
+  const sameViewPose = (p, W, H, zoom, chartKey, T, ox, oy) => {
+    if (!p || p.W !== W || p.H !== H || p.zoom !== zoom || p.chartKey !== chartKey) return false;
+    if (Math.abs(p.ox - ox) >= 5e-5 || Math.abs(p.oy - oy) >= 5e-5) return false;
+    const m = p.T;
+    for (let i = 0; i < 9; i++) if (Math.abs(m[i] - T[i]) >= 5e-6) return false;
+    return true;
+  };
+  const saveViewPose = (p, W, H, zoom, chartKey, T, ox, oy) => {
+    const out = p || { W: 0, H: 0, zoom: 0, chartKey: '', T: new Float64Array(9), ox: 0, oy: 0 };
+    out.W = W; out.H = H; out.zoom = zoom; out.chartKey = chartKey; out.ox = ox; out.oy = oy;
+    for (let i = 0; i < 9; i++) out.T[i] = T[i];
+    return out;
+  };
   const spare = new Map(), take = (len) => { const b = spare.get(len); return b && b.length ? b.pop() : new Float32Array(len); };
   let stamps = 0, pops = 0, popLast = null, lost = 0;         // (lost: audits that could not lay two walks over one another)
   const neighbourhood = {};
@@ -450,7 +500,7 @@ export function createClocksView(deps) {
     const plan = deps.getPlan(m, base), tc = plan && plan.tc ? plan.tc : null;
     if (!set || setFor !== base || set.tc !== (tc || set.tc) || (!!tc) !== set.on) {
       const flat = base.kind === 'E' && !base.rosette ? { e1: base.e1, e2: base.e2, inv: base.inv, frieze: !!base.frieze, stripHalf: base.stripHalf || 0, scrollAngle: base.scrollAngle } : null;
-      set = buildClocks(grp, tc, flat, !!(base.rosette || base.hasFunnel)); setFor = base; copiesKey = '';
+      set = buildClocks(grp, tc, flat, !!(base.rosette || base.hasFunnel)); setFor = base; copiesPose = null; laidPose = null;
     }
     if (!set) { last.problem = 'no room'; return null; }
     const F = frames(m, base, tc);
@@ -481,15 +531,15 @@ export function createClocksView(deps) {
     const projection = kind === 'H' && disc.chart === 'uhp' ? disc.uhpAngle
       : kind === 'E' && disc.euclidChart === 'riemann' ? disc.riemannView
       : kind === 'E' && disc.euclidChart === 'logpolar' ? disc.lpPanY : '';
-    const chartKey = [disc.chart || '', disc.sphereChart || '', disc.euclidChart || '', projection].join('|');
-    const key = [W, H, disc.zoom || 1, chartKey, F.toPicM.map((x) => x.toFixed(5)).join(','), peirce ? peirce.ox.toFixed(4) + ',' + peirce.oy.toFixed(4) : ''].join('|');
-    const stand = [W, H, disc.zoom || 1, chartKey].join('|');
-    const w3 = [0, 0, 0, 0], PM = new Array(9), T = F.toPicM;
+    const chartKey = (disc.chart || '') + '|' + (disc.sphereChart || '') + '|' + (disc.euclidChart || '') + '|' + projection;
+    const zoom = disc.zoom || 1, ox = peirce ? peirce.ox : 0, oy = peirce ? peirce.oy : 0;
+    const w3 = w3Scratch, PM = pmScratch, T = F.toPicM;
     // (a copy's matrix in the picture: the picture's matrix times the copy's, with nothing made on the way)
     const inPic = (M) => { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) PM[3 * i + j] = T[3 * i] * M[j] + T[3 * i + 1] * M[3 + j] + T[3 * i + 2] * M[6 + j]; return PM; };
     const travelBefore = kind === 'H' && deps.cameraTravel ? deps.cameraTravel() : null, popsBefore = pops;
-    if (key !== copiesKey) {
-      copiesKey = key;
+    if (!sameViewPose(copiesPose, W, H, zoom, chartKey, T, ox, oy)) {
+      copiesPose = saveViewPose(copiesPose, W, H, zoom, chartKey, T, ox, oy);
+      const stand = W + '|' + H + '|' + zoom + '|' + chartKey;
       let again = !walked || walked.stand !== stand || walked.set !== set;
       if (!again && walked.ref) {
         const s0 = disc.toScreen(fix0(kind, F.toPic(walked.ref)));
@@ -525,6 +575,8 @@ export function createClocksView(deps) {
       }
       if (again) {
         const taken = new Set(), side = Math.max(W, H);
+        const eNegR = Math.exp(-set.r), uhpDownK = 1 - eNegR, uhpUpK = Math.exp(set.r) - 1, uhpXK = Math.sinh(set.r);
+        const uhpStepDownK = eNegR * (1 - Math.exp(-(set.span || 0))), span2 = 2 * (set.span || 0);
         // how large a copy is drawn (its reach, css pixels), or 0 where the picture has no use for it
         const wanted = (M, centre) => {
           if (kind === 'S') return 1;
@@ -540,14 +592,14 @@ export function createClocksView(deps) {
           if (C.uhp) {
             // In UHP a hyperbolic ball of radius r at height k above the horizon reaches k*(1-e^-r) down,
             // k*(e^r-1) up, and k*sinh(r) sideways. Using the exact downward bound prevents runaway walks upward.
-            const k = w3[2], er = Math.exp(-set.r), dDown = k * (1 - er), dUp = k * (Math.exp(set.r) - 1), dX = k * Math.sinh(set.r);
-            const padDown = dDown + WALK_PAD + Math.min(1.5 * side, k * er * (1 - Math.exp(-(set.span || 0))));
-            const padUp = dUp + WALK_PAD + Math.min(Math.max(1.5 * side, 2 * dUp), 2 * (set.span || 0) * k);
-            const padX = dX + WALK_PAD + Math.min(Math.max(1.5 * side, 2 * dX), 2 * (set.span || 0) * k);
+            const k = w3[2], dDown = k * uhpDownK, dUp = k * uhpUpK, dX = k * uhpXK;
+            const padDown = dDown + WALK_PAD + Math.min(1.5 * side, k * uhpStepDownK);
+            const padUp = dUp + WALK_PAD + Math.min(Math.max(1.5 * side, 2 * dUp), span2 * k);
+            const padX = dX + WALK_PAD + Math.min(Math.max(1.5 * side, 2 * dX), span2 * k);
             if (!(sx > -padX && sx < W + padX && sy > -padDown && sy < H + padUp)) return 0;
           } else {
             const far = Math.max(px, C.reach(T, centre, set.r, w3[2]));
-            const pad = far + WALK_PAD + Math.min(Math.max(1.5 * side, 2 * far), 2 * (set.span || 0) * w3[2]);
+            const pad = far + WALK_PAD + Math.min(Math.max(1.5 * side, 2 * far), span2 * w3[2]);
             if (C.period) { if (!(sy > -pad && sy < H + pad)) return 0; } else if (!(sx > -pad && sx < W + pad && sy > -pad && sy < H + pad)) return 0;
           }
           // (a chart that winds the plane round, as a frieze's ring does, shows many copies at one place: one of them is drawn)
@@ -658,8 +710,8 @@ export function createClocksView(deps) {
 
     const tWalk = now();
     // -- where the scrolls stand on the screen: worked out once for a view, since they do not move while it stands
-    if (!laid || laidKey !== key || laidSet !== set || laid.mesh !== mesh) {
-      laidKey = key; laidSet = set;
+    if (!laid || !sameViewPose(laidPose, W, H, zoom, chartKey, T, ox, oy) || laidSet !== set || laid.mesh !== mesh) {
+      laidPose = saveViewPose(laidPose, W, H, zoom, chartKey, T, ox, oy); laidSet = set;
       const audit = figures && !rehearsing && !C.pieces && !C.period && (kind === 'E' || travelBefore);
       if (figures && !rehearsing && !audit) figures.reset();
       // (the last layout's arrays of points are used again: while the picture is dragged a layout is made at every
@@ -682,7 +734,8 @@ export function createClocksView(deps) {
         dots: Array.from({ length: N0 }, () => []), drawn: 0, dotted: 0, fitted: 0, parts: 0,
         frames: 0, stamp: ++stamps, leastPx,
       };
-      const f = new Float64Array(14), o4 = [0, 0, 0, 0], q3 = [0, 0, 0], zb = [0, 0], canon = canonPaths(), co = new Float64Array(12);
+      const f = fScratch, o4 = o4Scratch, q3 = q3Scratch, zb = zbScratch, canon = canonPaths(), co = coScratch;
+      const uhpDownL = C.uhp ? 1 - Math.exp(-set.r) : 0, uhpUpL = C.uhp ? Math.exp(set.r) - 1 : 0, uhpXL = C.uhp ? Math.sinh(set.r) : 0;
       const tiles = peirce ? peirceVisibleTiles(peirce, 3.2 * (PEIRCE_TILE / 2)) : null;
       // (Peirce's square: the outlines in the square's own plane stay while the sphere is not turned; a drag there slides the tiles)
       const liftKey = peirce ? F.toPicM.map((x) => x.toFixed(6)).join(',') : '';
@@ -716,7 +769,7 @@ export function createClocksView(deps) {
         if (!(px >= leastPx)) continue;
         if (!C.pieces && !C.period && (sx < 0 || sx > W || sy < 0 || sy > H)) {
           if (C.uhp) {
-            const k = o4[2], dDown = k * (1 - Math.exp(-set.r)), dUp = k * (Math.exp(set.r) - 1), dX = k * Math.sinh(set.r);
+            const k = o4[2], dDown = k * uhpDownL, dUp = k * uhpUpL, dX = k * uhpXL;
             if (sx < -dX || sx > W + dX || sy < -dDown || sy > H + dUp) continue;
           } else {
             const far = C.reach(T, c.p, set.r, o4[2]);
@@ -818,13 +871,8 @@ export function createClocksView(deps) {
           }
           if (!ok) { const b = spare.get(2 * n); if (b) b.push(pts); else spare.set(2 * n, [pts]); continue; }
           if (audit) figures.add(ci, sx, sy, px);
-          const flat = px < FLAT_PX;
-          const lay = (q) => {
-            const path = laidIn(px).both;
-            if (path) { if (flat) flatAll(path, q, n); else smoothAll(path, q, n); }
-            (flat ? laid.flats : laid.items)[c.vi].push({ lod, px, pts: q, runs: [0, SCROLLS[lod].rl.length - 1], flat });
-            laid.drawn++;
-          };
+          const flat = px < FLAT_PX, runs0 = FULL_RUNS[lod], targetList = (flat ? laid.flats : laid.items)[c.vi];
+          const path0 = P2 ? laidIn(px).both : null;
           if (C.period) {
             // (the unrolled rosette shows the plane over and over along x: the scroll in every one of its places that the picture holds)
             let x0 = Infinity, x1 = -Infinity;
@@ -832,9 +880,15 @@ export function createClocksView(deps) {
             for (let k = Math.ceil((-x1) / C.period); x0 + k * C.period < W; k++) {
               const q = take(2 * n);
               for (let i = 0; i < n; i++) { q[2 * i] = pts[2 * i] + k * C.period; q[2 * i + 1] = pts[2 * i + 1]; }
-              lay(q);
+              if (path0) { if (flat) flatAll(path0, q, n); else smoothAll(path0, q, n); }
+              targetList.push({ lod, px, pts: q, runs: runs0, flat });
+              laid.drawn++;
             }
-          } else lay(pts);
+          } else {
+            if (path0) { if (flat) flatAll(path0, pts, n); else smoothAll(path0, pts, n); }
+            targetList.push({ lod, px, pts, runs: runs0, flat });
+            laid.drawn++;
+          }
           continue;
         }
         // ---- a scroll drawn in pieces: every point where the chart puts it, with what is hidden told apart. One
@@ -1306,19 +1360,16 @@ export function createClocksView(deps) {
   }
   function finishPaint(pr, cls, t, tLay, kept) {
     const { kind } = pr;
+    lastCls = cls;
     last = {
-      ...last, mesh: laid.mesh, copies: pr.copies, drawn: laid.drawn, dots: laid.dotted, fitted: laid.fitted, ms: now() - pr.t1, kind, problem: '', t, period: CLOCK_PERIOD, n: set.n, m: set.m, index: set.N, reach: set.r,
+      ...last, mesh: laid.mesh, ball: false, copies: pr.copies, drawn: laid.drawn, dots: laid.dotted, fitted: laid.fitted, ms: now() - pr.t1, kind, problem: '', t, period: CLOCK_PERIOD, n: set.n, m: set.m, index: set.N, reach: set.r,
       least: laid.leastPx, cut: walked ? walked.cut : 0, pops, popLast, lost, baked: baked > 0, kept,
-      // (how the scrolls were laid: stretched copies of the one outline, straight-sided point by point, curved)
-      laidAs: [laid.slid, laid.flats, [...laid.items, ...laid.faint.flat()]].map((lists) => lists.reduce((a, l) => a + (l ? l.length : 0), 0)),
-      // (where a frame's time goes: finding the copies, their places on the screen, the drawing)
       parts: [pr.tWalk - pr.t1, pr.tLay - pr.tWalk, now() - tLay],
-      classes: cls.map((k, v) => ({ vi: v, colour: k.colour, phase: k.ph, ink: k.ink.map((x) => Math.round(255 * x)) })),
     };
   }
 
   /** The colour that shows behind this canvas (the stage's own ground), found once for each of the two themes. */
-  const grounds = {};
+  const grounds = {}, groundRgbs = {};
   function groundBehind(dark) {
     const k = dark ? 'd' : 'l';
     if (grounds[k] === undefined) {
@@ -1330,17 +1381,20 @@ export function createClocksView(deps) {
         }
       }
       grounds[k] = c;
+      const m = c.match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
+      groundRgbs[k] = m ? [+m[1], +m[2], +m[3]] : null;
     }
     return grounds[k];
   }
+  function groundRgb(dark) { groundBehind(dark); return groundRgbs[dark ? 'd' : 'l']; }
   // A native source has the same opaque stage and full resolution as
   // paintInto. Canvas remains the fallback for other charts and contexts.
   function meshOnto(size, gl, dst, w, h, flip) {
     if (!on || !gl.createVertexArray) return false;
     const pr = prepare(size, true);
     if (!pr) return false;
-    const bg = groundBehind(pr.dark).match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/);
-    return !!bg && paint(null, pr, false, { gl, dst, w, h, flip, bg: bg.slice(1).map(Number) });
+    const bg = groundRgb(pr.dark);
+    return !!bg && paint(null, pr, false, { gl, dst, w, h, flip, bg });
   }
   function paintMesh(gl, dst, w, h, flip = false) {
     const size = paneSize();
@@ -1373,15 +1427,16 @@ export function createClocksView(deps) {
   function drawBall(size) {
     const m = deps.getModel(), disc = deps.getDisc();
     if (!m || m.kind !== 'E' || !disc || (disc.euclidChart !== 'riemann' && disc.euclidChart !== 'proj') || typeof disc.euclidGeom !== 'function') return false;
-    const t1 = now(), dark = deps.dark ? !!deps.dark() : true, bg = groundBehind(dark).match(/^rgb\((\d+),\s*(\d+),\s*(\d+)\)$/), at = bg && scene(size);
+    const t1 = now(), dark = deps.dark ? !!deps.dark() : true, bg = groundRgb(dark), at = bg && scene(size);
     if (!at) return false;
     const t = still ? CLOCK_PERIOD / 2 : time(), cls = kindsAt(t), tLay = now();
     const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
-    if (!ball.draw({ set, W: size.W, H: size.H, dpr, G: disc.euclidGeom(), V: at.F.toPicM, kinds: cls, still, dark, ground: bg.slice(1).map(Number), shutter: deps.shutterFrames ? deps.shutterFrames() : 0, at: t1, tier: deps.getTier ? deps.getTier() : 0 })) return false;
+    if (!ball.draw({ set, W: size.W, H: size.H, dpr, G: disc.euclidGeom(), V: at.F.toPicM, kinds: cls, still, dark, ground: bg, shutter: deps.shutterFrames ? deps.shutterFrames() : 0, at: t1, tier: deps.getTier ? deps.getTier() : 0 })) return false;
     const b = ball.stats();
+    lastCls = cls;
     last = {
       ...last, mesh: true, ball: true, moments: b.moments, scale: b.scale, copies: b.copies, drawn: b.copies, fitted: 0, ms: now() - t1, t, period: CLOCK_PERIOD, n: set.n, m: set.m, index: set.N, reach: set.r, least: 0, cut: 0, popLast, lost, kept: false,
-      laidAs: [0, 0, 0], parts: [0, tLay - t1, now() - tLay], classes: cls.map((k, v) => ({ vi: v, colour: k.colour, phase: k.ph, ink: k.ink.map((x) => Math.round(255 * x)) })),
+      parts: [0, tLay - t1, now() - tLay],
     };
     return true;
   }
@@ -1391,7 +1446,7 @@ export function createClocksView(deps) {
     lastDrawAt = clock();
     const size = paneSize(), had = ball.isShown();
     if (drawBall(size)) {
-      if (!had) { clear(size); copies = []; copiesKey = ''; }          // (nothing stands under the ball's canvas)
+      if (!had) { clear(size); copies = []; copiesPose = null; laidPose = null; }          // (nothing stands under the ball's canvas)
       baked = 0; own = false;
       shutter.hide();
       return;
@@ -1490,9 +1545,9 @@ export function createClocksView(deps) {
   let warmTimer = 0, rehearsed = {};
   /** The mesh of the picture as it stands, onto a picture nobody sees. What stands on the canvases, and its layout, stay. */
   function rehearse(gl, dst, w, h) {
-    const keep = [laid, laidKey, laidSet, last];
-    laid = null; rehearsing = true;
-    try { return meshOnto(paneSize(), gl, dst, w, h, false); } finally { rehearsing = false; giveBack(laid); [laid, laidKey, laidSet, last] = keep; }
+    const keep = [laid, laidPose, laidSet, last, lastCls];
+    laid = null; laidPose = null; rehearsing = true;
+    try { return meshOnto(paneSize(), gl, dst, w, h, false); } finally { rehearsing = false; giveBack(laid); [laid, laidPose, laidSet, last, lastCls] = keep; }
   }
   function cancelWarm() {
     if (warmTimer) { clearTimeout(warmTimer); warmTimer = 0; }
@@ -1577,7 +1632,7 @@ export function createClocksView(deps) {
     shutter.hide(); ball.hide();
     if (on) {
       lastDrawAt = -Infinity;
-      copiesKey = laidKey = '';
+      copiesPose = laidPose = null;
       if (!still) {
         if (!t0) t0 = clock();
         if (!raf) raf = reqTick(tick);
@@ -1651,12 +1706,16 @@ export function createClocksView(deps) {
      */
     /** The colour behind the canvas, for whoever compares this canvas with the pane's own picture (the page's probe). */
     ground: () => groundBehind(deps.dark ? !!deps.dark() : true),
-    state: (most = 400) => ({
-      on, still, held: !still && held !== null, ...last, baked: baked > 0, shutter: baked > 0 ? (own ? 'own' : 'pane') : '', why,
-      at: on && set ? copies.slice(0, most).map((c) => {
-        const disc = deps.getDisc(), p = (set.kind === 'H' ? onH : (x) => x)(apply3(mul3(copyView, c.M), set.q)), s = disc ? disc.toScreen(p) : null;
-        return s ? { x: s[0], y: s[1], px: disc.unitAt ? set.r / disc.unitAt(p) : 0, vi: c.vi } : null;
-      }).filter(Boolean) : [],
-    }),
+    state: (most = 400) => {
+      const laidAs = !last.ball && laid ? [laid.slid, laid.flats, [...laid.items, ...laid.faint.flat()]].map((lists) => lists.reduce((a, l) => a + (l ? l.length : 0), 0)) : [0, 0, 0];
+      const classes = lastCls ? lastCls.map((k, v) => ({ vi: v, colour: k.colour, phase: k.ph, ink: k.ink.map((x) => Math.round(255 * x)) })) : [];
+      return {
+        on, still, held: !still && held !== null, ...last, laidAs, classes, baked: baked > 0, shutter: baked > 0 ? (own ? 'own' : 'pane') : '', why,
+        at: on && set ? copies.slice(0, most).map((c) => {
+          const disc = deps.getDisc(), p = (set.kind === 'H' ? onH : (x) => x)(apply3(mul3(copyView, c.M), set.q)), s = disc ? disc.toScreen(p) : null;
+          return s ? { x: s[0], y: s[1], px: disc.unitAt ? set.r / disc.unitAt(p) : 0, vi: c.vi } : null;
+        }).filter(Boolean) : [],
+      };
+    },
   };
 }
