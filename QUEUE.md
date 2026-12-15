@@ -247,8 +247,14 @@ resting eye sees of the page and of the motion; `REQUESTS.md`, the entry of Fri 
   Mon 14 Dec 2026, 09:36, is this on the iPad (*"the scrolling is quite slow. I'm looking at, Star X on my iPad"*): the
   Jets of `∗×` on Riemann's sphere, 50 pictures a second with up to 72 moments a frame (`REQUESTS.md`, that entry).
   Since that day a phone and a tablet count the one pass's moments by the frame's own way once the soft end is half a
-  step, so the soft end does not double them; the pace itself is as it was. **Done when** his view scrolls at 60
-  pictures a second on the iPad by its own count, with no more ghosts than it has now.
+  step, so the soft end does not double them. **Built since, for a turn of the sphere** (that entry, "Built for the
+  pace itself"): the frame's sharp picture is painted once as the screen shows the sphere, its moments are read from
+  that sheet, and a long exposure is laid in two passes (`src/riemann-sheet.js`). On the mini's M4 the shutter of his
+  view takes 6.2 ms at 100 px a frame for the one pass's 20.0, with 153 moments for 72; on the Pixel 9 the two are
+  level, with twice the moments under the sheet. **Still open:** the projective disc, the ring and the log-polar strip,
+  which no turn carries and which keep the one pass; a plane that moves under the sphere (Play); and his iPad's own
+  count. **Done when** his view scrolls at 60 pictures a second on the iPad by its own count, with no more ghosts than
+  it has now.
 - **The lower tiers' soft end has not been timed on a device.** Since Sun 13 Dec 2026 a lower quality takes
   the full quality's soft end in the fewest moments that carry it, in the pane (`resolveBlurPlan` in
   `chain-gl-geom.js`: at his iPad's ×16 two passes of 14 and 11, 25 lookups a pixel where the even step took

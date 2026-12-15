@@ -11013,23 +11013,127 @@ pace from 4 to 130 px a frame at picture spans of 421, 744, 864 and 1,376 px: fr
 0.07 to the score at most (at the phone's span; 0.04 at the others), under it up to 0.25 (0.39 at 13 px a frame at a
 span of 744, where a ghost is counted from 0.40). The first table's "now" was read with the fewer moments.
 
-**Not mended: the pace itself.** This keeps the soft end from making his view slower. It does not make it faster than
-it was that morning. The mend is a shutter of several passes for the one-pass charts, as the globe has, which is not
-built (`QUEUE.md`, item 17).
+**Not mended by that: the pace itself.** It kept the soft end from making his view slower, and did not make it faster
+than it was that morning.
+
+**Built for the pace itself, in the build after (the same evening): a turning sphere is painted once.**
+
+*The class.* Every frame of the Jets on Riemann's sphere of a flat pattern in which the sphere turned and the plane
+under it stood: a drag, its coast and a twist, on the wallpapers and the rosettes, at his sizes. Not in it, and drawn
+in the one pass as before: a frame in which the plane moves under the sphere (Play), a turn of more than 60° within one
+exposure, a sphere of less than 64 px in radius, and the other one-pass charts (the projective disc, the ring, the
+log-polar strip).
+
+*How.* A turn carries the whole picture over the sphere as one piece, so every moment of the exposure is the frame's
+own sharp picture, turned back by a part of the frame's turn. That picture is painted once, as the screen shows the
+sphere and a margin past the screen's sides (a sheet: `src/riemann-sheet.js`), and a moment is one read of the sheet,
+where the one pass took the point through the sphere, the plane, the fold into the piece, the dye and its ink. A moment
+the sheet does not hold (behind the rim, past the margin) is folded as before. A long exposure is laid in two passes,
+as the globe's is: short exposures of the sheet go into a second sheet, and the frame sums those a stride apart,
+weighed for the soft end. A step of the picture is a whole number of strides, so the exposures of successive frames
+still tile, and the rule of the shutter is the one the other charts have. The moments stay 1.35 px apart at every pace
+of the table, where the one pass stopped at 72 of them on a tablet and 28 on a phone. `opt=fluid.riemannSheet:0` in the
+address draws the one pass.
+
+What the shutter costs the card by itself, in a picture of 2237x1453 (the Jets' engine on a still fluid, Chromium on
+the mini's M4 through Metal, the least of the frames; a frame at rest takes 1.2 ms):
+
+| CSS px a frame | 4 | 9 | 14 | 20 | 36 | 60 | 100 | 160 |
+|---|---|---|---|---|---|---|---|---|
+| the one pass: moments | 6 | 7 | 12 | 15 | 27 | 45 | 72 | 72 |
+| ms a frame | 2.5 | 2.8 | 4.2 | 5.0 | 8.1 | 13.3 | 20.0 | 20.5 |
+| the sheet: moments | 6 | 7 | 12 | 26 | 55 | 89 | 153 | 239 |
+| reads a pixel | 6 | 7 | 12 | 13 | 20 | 26 | 34 | 42 |
+| ms a frame | 2.6 | 2.6 | 3.1 | 3.4 | 4.4 | 5.3 | 6.2 | 7.8 |
+
+Measured again on the tree that was built, while another session's checks shared the card: the same moments and
+reads at every pace, and 21.8 ms for the one pass and 6.9 for the sheet at 100 px a frame.
+
+The whole frame of the page in his view, under strokes (`tools/perf/frame-passes.mjs`, the same card): 12.6 ms of the
+card at its best with the one pass and 7.1 with the sheet (95 % of the frames under 14.3 and under 8.2); over the
+frames the page counted as moving, 14.6 and 8.2 (17.4 and 11.0).
+
+What the page draws in his view at the iPad's size, in strokes at an even pace (Chromium on the mini, a stepped clock;
+the moments are a frame's once the stroke is at speed, and a stroke of 30 px a frame and more is laid in two passes
+from its third or fourth frame):
+
+| CSS px a frame | 9 | 30 | 60 | 100 |
+|---|---|---|---|---|
+| moments a frame, the one pass | 7 | 23 | 45 | 72 |
+| moments a frame, the sheet | 7 | 47 | 89 | 153 |
+| moving frames counted as ghosts, either way | 0 of 12 | 0 of 16 | 0 of 18 | 1 of 18 |
+| the worst frame, either way | 0.32 | 0.35 | 0.35 | 0.42 |
+
+No pop either way.
+
+*As near the truth.* The engine by itself, a moving frame against the mean of the 72 sharp pictures that go by while
+the shutter is open, drawn both ways on one fluid: turns of 4 to 80 px a frame on five surfaces (`∗×`, `2222`,
+`∗632`, `6•`, `∗5•`), in the middle of the sphere, at 0.8 of its radius and at the screen's side, at the iPad's, the
+phone's and the laptop's size, in the dark and in the light (14 turns at each in the check, 25 in a probe by hand).
+The sheet's frame is as bright as the mean within 3.4 %
+and stands 1.75 % of white from it at the most (the phone, in the dark). In the middle it is as near the mean as the one
+pass or nearer: `∗×` at 80 px a frame in the light stands 0.35 % of white off with 119 moments, the one pass 0.45 %
+with 60. At the rim it is a little farther in the light, by 0.12 % of white at the most (the laptop's size, 80 px a
+frame), a third of one step of the display, and by 0.05 % at the most in the dark. The likely reason, not followed
+further: a moment read from the sheet has the fineness of the place it is read from, where the one pass folds it with
+the pixel's own. Sixteen bits in the sheet in place of eight changed none of these numbers (tried once). Stills of
+moving frames were looked at beside the one pass's: no seam at the rim, none at the margin.
+
+*In WebKit*, which draws his iPad's page: the same question asked of the engine in this Mac's own WebKit at the iPad's
+size, 13 turns of 4 to 80 px a frame: the sheet is drawn, in two passes from 36 px a frame, and is as near the mean as
+the one pass or nearer in each. The first moving frame of the first page was the one pass's, while the sheet's programs
+were still being made, which is the fall-back meant for that; asked again, it was the sheet's. The built page's Jets on
+seven surfaces in each of their charts (`tools/webkit-sweep.mjs`): all drawn, nothing logged.
+
+*On the slowest device he holds*, the Pixel 9 Pro XL through the Intel (Android 17, Chrome 158, the build served from
+the lab machine, adb's own finger on the Jets of `∗×` on Riemann's sphere, about 10 s a run; every picture Android
+presented late stood at a skip the page had counted):
+
+| | the sheet: frames, skips, pops | the one pass: frames, skips, pops |
+|---|---|---|
+| fast swipes, about 30 px a frame | 610, 15, 2 | 614, 10, 3 |
+| the same, the one pass run first | 613, 10, 2 | 619, 16, 1 |
+| the same, the sheet first again | 605, 11, 3 | 611, 16, 1 |
+| a slow drag, 4 px a frame | 693, 7, 0 | 672, 8, 0 |
+
+No ghost frame in any of the eight. The page said what it drew there: two passes at the fast swipes (47 moments for 18
+reads at 32 px a frame, 55 for 20 at 37), where the phone's one pass is held to 28 moments. So on the phone the sheet is
+not shown faster. It is level, with about twice the moments.
+
+**The telemetry, begin and end.** Begin, the morning's build `b55130d` on the iPad: ten episodes of this view, 143
+skips, 50.5 pictures a second, the card's queue up to 55.9 ms, 72 moments a frame at the most. End: the same view from
+the iPad once this build has been used there, by the same numbers; it is not read yet.
+
+**Checked** (the sheet). The whole ratchet on the M5 (the mini stood at a load of 30 to 50): 2,802 checks in 232
+sections, none new and none flaky (28 fail, each named in the baseline; 16 are not judged on that machine). Main moved
+on meanwhile with no file of `src/` changed, and on the two together, on the mini: the unit suite, 3,477 of 3,482
+pass, 3 are skipped, and neither of the 2 that fail is this change's (one is main's own, `test/by-case.test.js` for
+`src/clocks-view.js`; the other is the collector's timing, which failed at a load of 50 and passes alone on the same
+tree). Its own section, "While Riemann's sphere turns, the Jets are read from one sheet", and the older one on a moving
+picture's light: 36 checks, at his iPad's, the Pixel 10's and the laptop's sizes, in the dark and in the light.
+`test/riemann-sheet.test.js` holds the plan and the sheet's geometry, twelve tests. No golden frames: a feature (his
+word of that afternoon).
+
+**Not built.** The other one-pass charts, the projective disc, the ring and the log-polar strip: no turn carries their
+picture, so a sheet for them would be of the plane (`QUEUE.md`, item 17). A plane that moves under the sphere (Play). A
+sheet that holds what stands behind the rim, which is folded as before.
 
 **Checked.** The plans of both levers against their twins on every cell (`test/plan-fluid-render.test.js`,
 `test/plan-fluid-sphere.test.js`: 646,272 cells of `peirceTaps`), with two tests more of a phone, a tablet and a
 desktop on both sides of half a step (`test/fluid-soft-end.test.js`); every spoiling of the two levers fails a test
 (`tools/plan-mutate.mjs`: 746 and 459, none lived); the strokes of the table.
 
-**Not tried.** His iPad: no frame count from it since the note, and no milliseconds from any device. Safari.
+**Not tried.** His iPads, both: no frame count from either since the note, and the milliseconds above are the mini's
+card under Chromium, not an iPad's under WebKit, where no time was read. The Pixel 10. The laptop's own screen. Safari.
+A real finger on a tablet. What two more targets of the picture's size cost a phone's memory.
 
 **Waiting for his look**, on the iPad in Chrome: a scroll over
 [his view of `∗∞∞∞`](https://yaroslavvb.github.io/orbiflow/#k=*iii&p=k0-k1-k2&c=&print=jets&v=0_3.0967218387_1.1501287204_-0.2085237874&eye=-0.128_-0.029_0.91_0.835)
 and over
 [his view of `∗×` on Riemann's sphere](https://yaroslavvb.github.io/orbiflow/#k=*x&e=2&chart=riemann&print=jets&tc=c2.1.0_t2.1.0&v=-2.7009853_-4.0635364_0&ball=-0.4630974_0.745521_0.3902657_0.2782661&z=1.506&eye=1.82_-0.106_0.91_-0.145).
-The ghosts in the top line should stay at 0 in both. The second should scroll no slower than it did; it is not yet
-faster.
+The ghosts in the top line should stay at 0 in both. The second, turned with a finger at any pace, should now hold 60
+pictures a second by the top line, where it gave 50 that morning. If it does not, the telemetry of that minute says
+how it was drawn: an episode of that view whose `shutTaps` is above 96 was laid in two passes.
 
 ## Mon 14 Dec 2026, 09:54 Pacific, typed in a session — Telemetry findability, Pixel & iPad slowness capture, and The State of Jerk
 
@@ -11292,7 +11396,8 @@ info, surface-turn, drag, centre
 slowFrames=39, anomalies=1(moderate-ghosting). [His view](<https://yaroslavvb.github.io/orbiflow/#k=*x&e=2&chart=riemann&print=jets&tc=c2.1.0_t2.1.0&v=-2.7009853_-4.0635364_0&ball=-0.4630974_0.745521_0.3902657_0.2782661&z=1.506&eye=1.82_-0.106_0.91_-0.145>). Replay: `node tools/repro-episode.mjs 15388`
 
 **Answered** for the pace in the entry of Mon 14 Dec 2026, 09:34 and 09:36, above ("The Jets ghost on `∗∞∞∞`, and `∗×` on
-Riemann's sphere scrolls slowly"): the Jets' one pass on a phone and a tablet, with the view that waits for his look.
+Riemann's sphere scrolls slowly"): the Jets' one pass on a phone and a tablet, and, in the build after, the sheet a
+turning sphere is read from ("Built for the pace itself"), with the view that waits for his look.
 
 ## Mon 14 Dec 2026, 08:03, spoken — [n-1214-080312](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1214-080312)
 
