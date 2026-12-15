@@ -2,6 +2,7 @@
 
 import { inferDeviceModelHint } from './device-profile.js';
 import { sampleKey } from './visual-samples.js';
+import { createScaleReversalTracker } from './scale-reversals.js';
 
 export const DEFAULT_TELEMETRY_ENDPOINT = 'https://fn-telemetry.mathornament.workers.dev/api/ingest';
 export const DEFAULT_DASHBOARD_URL = 'https://fn-telemetry.mathornament.workers.dev/';
@@ -867,8 +868,7 @@ export function formatPopAndNearMissBatch(newPopEventsRaw, newNearMissRaw, viewT
 // rendered scale count. A requested tier, a dye grid or a same-size path
 // switch can explain other symptoms but cannot establish an oscillation.
 export function resolutionWindow() {
-  const times = [];
-  let lastDirection = 0, lastSource = '';
+  const changes = createScaleReversalTracker(6000);
   return {
     count: 0, burst: null,
     record(ev, t) {
@@ -876,15 +876,9 @@ export function resolutionWindow() {
       if (this.burst) return;
       const fluid = ev.kind === 'render-res';
       const from = fluid ? 1 : ev.fromDrs, to = fluid ? ev.areaRatio : ev.toDrs;
-      if (!Number.isFinite(from) || !Number.isFinite(to) || from <= 0 || to <= 0 || from === to) return;
-      const source = fluid ? 'render-res' : 'drs', direction = Math.sign(to - from);
-      if (source !== lastSource || direction === lastDirection || t < times.at(-1)) times.length = 0;
-      lastSource = source;
-      lastDirection = direction;
-      times.push(t);
-      if (times.length > 4) times.shift();
-      if (times.length === 4 && t - times[0] <= 6000) {
-        this.burst = { kind: 'drs-thrash', severity: 'medium', t, tierChanges: 4, durationMs: Math.round(t - times[0]) };
+      const burst = changes.record(from, to, t, fluid ? 'render-res' : 'drs');
+      if (burst) {
+        this.burst = { kind: 'drs-thrash', severity: 'medium', t, tierChanges: burst.count, durationMs: burst.durationMs };
       }
     },
   };

@@ -16629,3 +16629,25 @@ change even in a longer episode. Equal-scale quality updates and governor
 hints still count as events. The counter keeps working after 24 detail slots
 fill. The daily code change needs renewed device approval before a nightly
 hardware run.
+
+**Built.** The live 2.5-second flicker check and the six-second episode
+check now use the same rule for a reversal. A canvas probe names the scale
+change on its own frame. A later sample no longer reuses it. This leaves
+the cause of the pop at +132 ms in the original episode uncertain.
+
+With no overlay, the ring takes the full-size Draw, Clocks or Scrolls
+picture straight from the GPU. Marks, selections, previews and names
+keep the painted path, as does a device that declines the mesh. For
+an upright linear texture with no lattice, jitter or weighting, the
+rotation shader drops samples outside the view without trying to find
+wrapped copies. The shutter still covers the full angular step.
+
+- Principle 0. Swept all seven friezes with Draw plus Clocks and Scrolls on 22∞.
+- Principle 1. Checked the ten moving Draw stills in Chromium at five screen profiles in both themes. No overflows. Reused the all-print sheet from #207 for unchanged layout.
+- Principle 3. Compared the fast shader with the general pass using equal weights. All 4,142,016 bytes matched over 72 cases, including rotations, off-screen samples and both output colour spaces.
+- Principle 7. Checked the same ink by both painters, Play ×16 and the sharp return. Re-enabled generators and forced the canvas fallback.
+- Principle 8. Two 132-frame Chromium runs per build on the mini at laptop size. The old path spent 260 of 264 frames at 0.55, the new one held 1 throughout. Intervals over 24 ms went from zero to one. WebKit held 1 too, still at 42 ms p95. The first GPU attempt had nine late intervals per 120 and was discarded.
+- Principle 10. Locally replayed all three actions from 18930 in guarded Chromium. Draw stage p95 fell from 2.9 to 1.4 ms, skips were 33/120 then 30/119, pops zero on both. CPU busy was 20% then 54%. This does not establish smoother motion on his screen. The runs had different loads and there is no live matched return yet.
+- Principle 11. No physical M5, Safari, Pixel or iPad evaluation for this change.
+
+**Waiting for his look** on the M5 in Chrome, [22∞ in Draw, Play ×16](https://yaroslavvb.github.io/orbiflow/#k=22i&chart=ring&print=draw&marks=0&tc=t2.1.1&v=-6.6747822_0_0&eye=-0.057_-0.037_1_2.498&rate=16&play=1).

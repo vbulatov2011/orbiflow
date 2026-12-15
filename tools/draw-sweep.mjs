@@ -39,7 +39,7 @@
 //   Play         the page carries the picture along a generator: the drawing goes through a shutter where the chart
 //                has one, and the page's meters count no ghost and no pop; "by chip" or "by canvas", how many of
 //                the frames each laid. In the charts whose moving picture the pane itself makes on a canvas (a
-//                wallpaper in the projective plane and in Riemann's view, a frieze's ring, a rosette's log-polar
+//                wallpaper in the projective plane and in Riemann's view, a rosette's log-polar
 //                strip) the canvas lays them, and elsewhere none is the canvas's
 //   an address   (the first chart) an address opened in the tab that is open: the drawing is there, and the view it
 //                set, with nothing moving, is no travel to the meter: the next chart's Play counts no ghost for it
@@ -83,7 +83,7 @@ if (shots) fs.mkdirSync(shots, { recursive: true });
 let failed = 0, ran = 0;
 const fails = [];
 // (the charts whose moving picture the pane paints on its own canvas, whatever the print: disc.js, drawEuclidProjected)
-const PANE_CANVAS = new Set(['proj', 'riemann', 'ring', 'logpolar']);
+const PANE_CANVAS = new Set(['proj', 'riemann', 'logpolar']);
 try {
   for (const sig of SIGS) {
     const ctx = await browser.newContext(contextOf(device));

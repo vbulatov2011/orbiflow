@@ -2669,24 +2669,36 @@ test('T1.4: 1-pass jittered blur floor >= 0.55, 60 Hz stroboscopic combTerm on f
   assert.ok(fast442.score >= 0.50, `fast 60 Hz high-contrast drag must exceed mild 0.265 floor, got ${fast442.score}`);
   assert.ok(fast442.grade === 'moderate' || fast442.grade === 'severe');
 
-  // 3. drs-flicker fires on >= 4 drs-snap transitions in <= 2500 ms, and stays silent when spread out
-  let now = 1000;
-  const td = createFidelityTracker({ nowFn: () => now });
-  for (let i = 0; i < 4; i++) {
-    now += 400;
-    td.noteTransition('drs-snap', { fromScale: 1, toScale: 0.75, t: now });
-  }
-  const flicker = td.get().anomalies.find((a) => a.kind === 'drs-flicker');
-  assert.ok(flicker, '4 drs-snaps in 1600 ms must emit drs-flicker');
+  // 3. The live warning has a shorter window than the episode's six seconds.
+  const down = [1, 0.75], up = [0.75, 1];
+  const snaps = (changes, times = changes.map((_, i) => 1000 + i * 400)) => {
+    const meter = createFidelityTracker();
+    changes.forEach(([fromScale, toScale], i) => meter.noteTransition('drs-snap', { fromScale, toScale, t: times[i] }));
+    assert.equal(meter.pops(), 0, 'scale changes alone do not establish a visible pop');
+    return meter.get().anomalies.filter(a => a.kind === 'drs-flicker');
+  };
+  const [flicker] = snaps([down, up, down, up, down], [1000, 2000, 2900, 3900, 4500]);
+  assert.equal(flicker.t, 4500);
   assert.equal(flicker.snapCount, 4);
+  assert.equal(flicker.windowMs, 2500);
+  assert.deepEqual(snaps([up, down, up, down], [1000, 2000, 3000, 3501]), []);
+  for (const changes of [
+    [down, down, down, down], [down, [0.75, 0.55], [0.55, 0.35], [0.35, 0.15]],
+    [down, up, down, [0.75, 0.75]], [down, up, down, [undefined, 1]], [down, up, down, [0.75, 0.5]],
+  ]) assert.deepEqual(snaps(changes), []);
+});
 
-  const tdSlow = createFidelityTracker({ nowFn: () => now });
-  now = 10000;
-  for (let i = 0; i < 4; i++) {
-    now += 1500;
-    tdSlow.noteTransition('drs-snap', { fromScale: 1, toScale: 0.75, t: now });
+test('drs-flicker cannot borrow changes across a reset or a suppressed view switch', () => {
+  for (const reset of ['reset', 'resetMetrics', 'suppress']) {
+    let now = 1000;
+    const meter = createFidelityTracker({ nowFn: () => now });
+    for (let i = 0; i < 4; i++) {
+      if (i === 2) meter[reset]();
+      now += 400;
+      meter.noteTransition('drs-snap', { fromScale: i % 2 ? 0.75 : 1, toScale: i % 2 ? 1 : 0.75 });
+    }
+    assert.equal(meter.get().anomalies.some(a => a.kind === 'drs-flicker'), false, reset);
   }
-  assert.equal(tdSlow.get().anomalies.some((a) => a.kind === 'drs-flicker'), false, 'slow drs-snaps (>2500ms window) must not emit drs-flicker');
 });
 
 test('T1.5: wheel impulse jump and non-zero sawtooth surges fire wheel-cadence-jerk without zero frames', () => {
@@ -3249,6 +3261,29 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
     }
   }
 
+  // The resolution switch belongs to the picture that changed scale.
+  // A pixel read can arrive late or after the next request was issued.
+  for (const [tag, probeT, changeT, causeHint, expected] of [
+    ['explicit same frame', null, 5100, 'drs-snap', true],
+    ['older readback before switch', 5080, 5100, '', true],
+    ['already consumed', 5100, 5150, '', false],
+    ['regular sample after gap', null, 5232, '', false],
+    ['unrelated earlier frame', null, 5080, '', false],
+  ]) {
+    const meter = createFidelityTracker({ nowFn: () => 5400 });
+    const sample = (bytes, t, causeHint = '') => meter.sampleCanvasPixels(bytes, w, h,
+      { source: 'draw', renderPath: '2d-blur', t, causeHint, lodChanged: !!causeHint });
+    // Two stable looks distinguish a jump from Draw's own animation.
+    sample(sharpVoronoi, 4900);
+    sample(sharpVoronoi, 5000);
+    meter.noteTransition('drs-snap', { fromScale: 1, toScale: 0.55, t: 5100 });
+    if (probeT) sample(sharpVoronoi, probeT, probeT === 5100 ? 'drs-snap' : '');
+    sample(coarseVoronoi, changeT, causeHint);
+    const events = meter.get().events;
+    assert.ok(events.length, tag + ' still reports the visible change');
+    assert.equal(events.some(e => e.kind === 'drs-snap'), expected, tag);
+  }
+
   // 1. Non-fluid regular -> reduced LOD transition records kind: 'lod-switch' pop
   let now = 5_000;
   const fidLod = createFidelityTracker({ nowFn: () => now });
@@ -3450,7 +3485,7 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
     );
     assert.equal(sceneReads, beforeDirect, 'a frame without bloom has no fresh scene texture');
 
-    // Non-fluid view populates both fidPpt and simPpt from disc.lodState() and notes lod-switch transition
+    // Keep a measured scale jump distinct from a tier-only change.
     fluidMode = false;
     lodStateNow = { reduced: false, scale: 1.0, ppt: 1.15, source: 'full', renderPath: 'sphere-gl' };
     pf.sampleNonFluidFidelity({ slidingNow: false });
@@ -3458,8 +3493,10 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
     assert.equal(pf.fidelity.get().simPpt, 1.15);
     lodStateNow = { reduced: true, scale: 0.72, ppt: 1.65, source: 'drs', renderPath: 'sphere-gl' };
     const trInfo = pf.sampleNonFluidFidelity({ slidingNow: true });
-    assert.equal(trInfo.transitionKind, 'lod-switch');
+    assert.equal(trInfo.transitionKind, 'drs-snap');
     assert.equal(pf.fidelity.get().simPpt, 1.65);
+    lodStateNow = { ...lodStateNow, reduced: false };
+    assert.equal(pf.sampleNonFluidFidelity({ slidingNow: true }).transitionKind, 'lod-switch');
 
     pf.meter.clearFidelityReadbackTimer();
   } finally {

@@ -562,7 +562,7 @@ export function createPageFidelity(deps) {
     return { ppt: wPpt, simPpt: wPpt, drsScale: wScale };
   }
 
-  function sampleNonFluidFidelity({ slidingNow = false, exposurePx = 0 } = {}) {
+  function sampleNonFluidFidelity({ slidingNow = false, exposurePx = 0, t } = {}) {
     const disc = getDisc(), m = getModel(), print = getPrint(), fstate = getFstate(), lodGov = getLodGov();
     const ls = disc?.lodState ? disc.lodState() : null;
     const li = disc?.lodInfo ? disc.lodInfo() : { drsScale: 1, patScale: 1 };
@@ -607,7 +607,7 @@ export function createPageFidelity(deps) {
       prevLodReduced = reducedNow; prevFastCollar = fastCollarNow; prevInLodStill = inLodStillNow; prevNonFluidSliding = slidingNow;
     } else {
       if (pathNow && prevNonFluidPath && pathNow !== prevNonFluidPath) {
-        fidelity.noteTransition('render-path-switch', { fromPath: prevNonFluidPath, toPath: pathNow });
+        fidelity.noteTransition('render-path-switch', { t, fromPath: prevNonFluidPath, toPath: pathNow });
         lastNonFluidTransitionKind = 'render-path-switch';
       }
       prevNonFluidPath = pathNow;
@@ -623,15 +623,15 @@ export function createPageFidelity(deps) {
         const fromDrs = +prevNonFluidDrs.toFixed(2), toDrs = +sc.toFixed(2);
         const lastFrameBlurred = getLastFrameBlurred();
         const duringMotion = !!(fstate.didMove || fstate.keepMoving || fstate.animating || fstate.restSnap || lastFrameBlurred);
-        fidelity.noteTransition('drs-snap', { fromScale: fromDrs, toScale: toDrs, abrupt: false, duringMotion });
+        fidelity.noteTransition('drs-snap', { t, fromScale: fromDrs, toScale: toDrs, abrupt: false, duringMotion });
         skipLog?.recordTierChange?.({ kind: 'drs-snap', fromDrs, toDrs, reason: (fstate.restSnap || lodGov.justRestored) ? 'rest-snap' : 'lod-drs' });
-        lastNonFluidTransitionKind = 'lod-switch';
+        lastNonFluidTransitionKind = 'drs-snap';
       } else if (reducedChanged || collarChanged || lodStillChanged || slidingChanged || scaleOrPptJump) {
         const trKind = (reducedChanged || collarChanged || lodStillChanged || slidingChanged) ? 'lod-switch' : 'quality-switch';
         const fromDrs = +prevNonFluidDrs.toFixed(2), toDrs = +sc.toFixed(2);
         const duringMotion = !!(fstate.didMove || fstate.keepMoving || fstate.animating || slidingNow);
         fidelity.noteTransition(trKind, {
-          fromReduced: prevLodReduced, toReduced: reducedNow, fromScale: fromDrs, toScale: toDrs,
+          t, fromReduced: prevLodReduced, toReduced: reducedNow, fromScale: fromDrs, toScale: toDrs,
           fromPpt: +prevNonFluidPpt.toFixed(2), toPpt: +ppt.toFixed(2), lodSource: lodSourceNow, renderPath: pathNow, duringMotion,
         });
         skipLog?.recordTierChange?.({ kind: trKind, fromDrs, toDrs, reason: lodSourceNow });
@@ -830,7 +830,7 @@ export function createPageFidelity(deps) {
       const fm = !isWavesNow ? fluid.getFidelityMetrics() : null;
       if (fm) fidelity.sampleMetrics(fm, exposurePx);
       else if (isWavesNow) sampleWavesFidelity(exposurePx);
-      else sampleNonFluidFidelity({ slidingNow, exposurePx });
+      else sampleNonFluidFidelity({ slidingNow, exposurePx, t });
       let hadQualityTransition = false;
       for (const tr of fluid.consumeTransitions()) {
         if (!slidingNow || tr.abrupt || tr.kind !== 'init') fidelity.noteTransition(tr.kind, tr);
@@ -914,7 +914,7 @@ export function createPageFidelity(deps) {
       schedulePaintLatency(false);
     } else if (shown2Now && (activeDraw || fstate.drewNonFluid2)) {
       if (gpuMFrame) noteGpuMetrics(gpuMFrame, t);
-      sampleNonFluidFidelity({ slidingNow, exposurePx });
+      sampleNonFluidFidelity({ slidingNow, exposurePx, t });
       schedulePaintLatency(false);
     } else if (shown3Now && !shown2Now && (activeDraw || fstate.drewSurface3 || fidelity.ppt() === null)) {
       if (gpuMFrame) noteGpuMetrics(gpuMFrame, t);

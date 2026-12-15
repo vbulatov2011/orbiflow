@@ -731,6 +731,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (!drewProjGL) {
       forgetDomain();
       drew.renderPath = '2d';
+      const emptyRingOverlay = c2RimKey === 'ring-empty';
       c2RimKey = '';
       let patScale = 1.0;
       // (underPaint: a print on a canvas of its own under this one, the Clocks, goes through the ring's blur with the marks)
@@ -738,10 +739,30 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       // The arc through which the strip actually turns, including a whole turn whose chord would vanish.
       const ringTravel = ringCanBlur ? Math.abs(2 * o.motion.X.k) * o.motion.open * ringOuterPx(Ge, viewE?.[5]) : 0;
       if (ringTravel >= 1.5) {
+        // The source is already projected into the ring. Turn it about
+        // the screen centre using the same angular shutter on either path.
+        // The 2D pool is capped at 1.1 px/CSS px on a wide screen even
+        // at tier zero. A plain moving print can draw straight into the
+        // full-size shutter texture instead. Keep the projected painter
+        // for band tint, marks, selections, names and cut previews.
+        const blur = { W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane',
+          uhpAngle: 0, motion: o.motion, travelPx: ringTravel };
+        if (underPaint && o.underMesh && marksOff && !f.chosen && !o.preview && !o.names?.some(Boolean) &&
+            chainGL.blurCanvas2D({ ...blur, paintMesh: o.underMesh })) {
+          drew.pendingMarkStats = null;
+          drew.markStats = { n: {}, big: {}, dots: 0 };
+          // Clearing a transparent full-screen layer every tick causes
+          // compositor work even when the drawing is entirely in GL.
+          if (!emptyRingOverlay) resetBaseCtx();
+          c2RimKey = 'ring-empty';
+          chainGL.setVisible?.(true);
+          drew.renderPath = '2d-blur'; drew.patScale = 1;
+          return;
+        }
         patScale = underPaint ? prep2DPool(0, 0) : prep2DPool(lod, drsTier);
         if (underPaint) underPaint(pat2dCtx);
         drawEuclidProjected(pat2dCtx, { ...euclidBaseOpts, isFluid: !!underPaint, overlayOnly: false });
-        if (chainGL.blurCanvas2D({ sourceCanvas: pat2d, W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane', uhpAngle: 0, motion: o.motion, travelPx: ringTravel, patScale })) {
+        if (chainGL.blurCanvas2D({ ...blur, sourceCanvas: pat2d, patScale })) {
           resetBaseCtx();
           if (chainGL.setVisible) chainGL.setVisible(true);
           drew.renderPath = '2d-blur'; drew.patScale = patScale;

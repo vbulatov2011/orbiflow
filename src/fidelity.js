@@ -4,6 +4,7 @@ import { clampVal, computePerceptualGhosting, analyzePixelGrid } from './fidelit
 import { usesScrollLayout } from './motifs.js';
 import { createFidelityGL } from './fidelity-gl.js';
 import { appendSample, sampleKey } from './visual-samples.js';
+import { createScaleReversalTracker } from './scale-reversals.js';
 
 export { FIDELITY_SHADERS, computePerceptualGhosting, analyzePixelGrid, computeCameraFidelityMotion } from './fidelity-math.js';
 
@@ -15,6 +16,9 @@ const PPT_EMA_ALPHA = 0.2;
 const REFRACTORY_MS = 250;
 const RECENT_MARK_MS = 2500;
 const HINT_TTL_FRAMES = 2;
+// The next regular canvas sample can be 90–500 ms away, even seconds
+// at rest. Only allow a fallback for a probe close to the transition.
+const CANVAS_HINT_MS = 80;
 const QUALITY_HINT_RE = /^(?:tier-change|child-drop|child-init|child-blend|dye-res|render-res|drs-snap|res-snap|lod-switch|render-path-switch|quality-switch|bloom-levels|octave|zoom-quality-pop)$/;
 const NEAR_MISS_CAP = 16;
 const ANOMALY_CAP = 24;
@@ -148,7 +152,8 @@ export function createFidelityTracker({
   let kinMode = '', kinEma = 0, kinWarmFrames = 0, kinZeroRun = 0, prevKinStep = 0, kinPendingImpulse = null;
   let canvasGeneration = 0;
   let suppressUntil = -Infinity, suppressEpoch = 0, keepBlankWatchActive = false, pendingHint = '', pendingHintFrames = 0;
-  const drsSnapTimes = [];
+  let pendingHintAt = -Infinity;
+  const drsSnaps = createScaleReversalTracker(2500);
 
   function pushNearMiss(item) {
     nearMisses.push({ seq: ++nearSeq, ...item });
@@ -439,7 +444,9 @@ export function createFidelityTracker({
       if (bgGroundPop) emitBgGroundPop();
       prevApp2 = null; prevApp = curApp; return;
     }
-    const hintStr = String(meta?.causeHint || pendingHint || ''), isQualityHint = QUALITY_HINT_RE.test(hintStr);
+    // Readbacks carry the cause captured with the frame. A pending
+    // transition at delivery time can belong to a newer frame.
+    const hintStr = String(meta?.causeHint || ''), isQualityHint = QUALITY_HINT_RE.test(hintStr);
     const lodOrZoomSnap = Boolean(meta?.lodChanged || meta?.zoomSettled || hintStr === 'lod-switch' || hintStr === 'quality-switch');
     const pathOrSnap = renderPathChanged || lodOrZoomSnap || Boolean(meta?.restSnap || meta?.motionOnset || meta?.blurChanged || meta?.drsChanged || isQualityHint);
     const hasFluidHint = Boolean(hintStr && hintStr !== 'visual-jump') || pathOrSnap;
@@ -600,7 +607,7 @@ export function createFidelityTracker({
       if (isOpposite && dtLastPop <= 800) prevRevs.push(nowT);
       const flicker = Boolean((isOpposite && dtLastPop <= 320 && !meta?.restSnap) || prevRevs.length >= 2);
       const midMotion = Boolean(meta?.moving || meta?.sliding || meta?.zooming || speedVal > 0);
-      const explicitSwitchKind = (hintStr === 'lod-switch' || hintStr === 'quality-switch') ? hintStr : (meta?.lodChanged ? 'lod-switch' : (meta?.zoomSettled ? 'quality-switch' : ''));
+      const explicitSwitchKind = (hintStr === 'drs-snap' || hintStr === 'lod-switch' || hintStr === 'quality-switch') ? hintStr : (meta?.lodChanged ? 'lod-switch' : (meta?.zoomSettled ? 'quality-switch' : ''));
       const popKind = (flicker && midMotion && !meta?.restSnap) ? 'flicker-pop' : (explicitSwitchKind || best.kind);
       const emitted = emitOrNearMiss(nowT, popKind, best.score, best.thresh, appFields, {
         refT: lastAppPop ? Math.max(lastAppPop.t, lastPopAt) : lastPopAt,
@@ -1148,8 +1155,11 @@ export function createFidelityTracker({
       if (nextSrc !== source) { prevApp = null; prevApp2 = null; lastAppPop = null; }
       source = nextSrc;
     }
-    const activeHint = opts.causeHint ? String(opts.causeHint) : (pendingHint || '');
-    if (!opts.causeHint && pendingHintFrames > 0 && --pendingHintFrames === 0) pendingHint = '';
+    const age = nowT - pendingHintAt;
+    const activeHint = opts.causeHint ? String(opts.causeHint) : (age >= 0 && age <= CANVAS_HINT_MS ? pendingHint : '');
+    // An explicit hint also consumes the transition. An older probe
+    // returning out of order must neither use nor consume a newer one.
+    if (age >= 0) { pendingHint = ''; pendingHintFrames = 0; }
     const lodChanged = Boolean(opts.lodChanged);
     const zoomSettled = Boolean(opts.zoomSettled);
     if (opts.zooming || zoomSettled) lastZoomAt = nowT;
@@ -1169,10 +1179,8 @@ export function createFidelityTracker({
   function noteTransition(kind, detail = {}) {
     const t = Number.isFinite(detail.t) ? detail.t : nowFn(), kStr = String(kind || '');
     if (kStr === 'drs-snap') {
-      drsSnapTimes.push(t);
-      const cutoff = t - 2500;
-      while (drsSnapTimes.length > 0 && drsSnapTimes[0] < cutoff) drsSnapTimes.shift();
-      if (drsSnapTimes.length >= 4 && t >= suppressUntil) recordAnomaly('drs-flicker', { t, snapCount: drsSnapTimes.length, windowMs: Math.round(t - drsSnapTimes[0]), source });
+      const burst = drsSnaps.record(detail.fromScale, detail.toScale, t, source);
+      if (burst && t >= suppressUntil) recordAnomaly('drs-flicker', { t, snapCount: burst.count, windowMs: burst.durationMs, source });
     }
     if (detail && detail.abrupt === true) {
       const score = Number.isFinite(detail.score) ? detail.score : 0.5;
@@ -1181,7 +1189,7 @@ export function createFidelityTracker({
       return;
     }
     if (pendingHint && QUALITY_HINT_RE.test(pendingHint) && !QUALITY_HINT_RE.test(kStr) && pendingHintFrames > 0) return;
-    pendingHint = kStr; pendingHintFrames = HINT_TTL_FRAMES;
+    pendingHint = kStr; pendingHintFrames = HINT_TTL_FRAMES; pendingHintAt = t;
   }
 
   function suppress(ms = 350, opts = null) {
@@ -1190,7 +1198,7 @@ export function createFidelityTracker({
     suppressUntil = Math.max(suppressUntil, t + Math.max(0, Number.isFinite(ms) ? ms : 350));
     suppressEpoch += 1; keepBlankWatchActive = keepBlankWatch;
     glPipe.onSuppress(suppressEpoch);
-    pendingHint = ''; pendingHintFrames = 0; drsSnapTimes.length = 0;
+    pendingHint = ''; pendingHintFrames = 0; drsSnaps.reset();
     fineHist[0] = fineHist[1] = fineHist[2] = 0; fineHistCount = 0;
     if (!keepBlankWatch) { prevValidLumaStd = 0; hadValidFrame = false; }
     empiricalBlurGrade = null;
@@ -1237,13 +1245,14 @@ export function createFidelityTracker({
     prevApp2 = lastAppPop = null;
     resetGhostState();
     lastScore = maxScore = maxDL = maxDHF = maxDFine = 0;
-    pendingHint = ''; pendingHintFrames = 0; drsSnapTimes.length = 0; keepBlankWatchActive = false;
+    pendingHint = ''; pendingHintFrames = 0; drsSnaps.reset(); keepBlankWatchActive = false;
     resetDragCadenceWindow(); resetKinCadenceWindow();
     cadJerks = cadWorstCv = cadWorstZeroFrac = 0;
   }
 
   function resetMetrics() {
     canvasGeneration++;
+    pendingHint = ''; pendingHintFrames = 0; drsSnaps.reset();
     glPipe.onSuppress(++suppressEpoch);
     // A different chart, print, pane or model has its own settled checks.
     // A recent alert on the old view cannot suppress the first one here.

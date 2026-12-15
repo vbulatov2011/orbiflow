@@ -1103,6 +1103,22 @@ void main() {
   vec4 acc = vec4(0.0);
   float wSum = 0.0;
   vec2 w = (cssPos - uRect.xy) / uRect.z;
+  // A spinning ring has no lattice. With a linear upright texture,
+  // uniform weights and no jitter we can sample all the taps together.
+  // Mask out the samples that left the viewport, keeping the same edge
+  // normalization and exposure as the general plane pass below.
+  if (mode == 0.0 && uPureTrans == 0 && uShaped == 0.0 && uJit.x == 0.0 && uSrcLinear > 0.5 && uSrcFlipY < 0.5) {
+    for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
+      if (j >= uTaps) break;
+      vec4 m = uTapsMat[j];
+      vec2 pos = uRect.xy + vec2(m.x * w.x - m.y * w.y + m.z, m.y * w.x + m.x * w.y + m.w) * uRect.z;
+      float valid = float(all(greaterThanEqual(pos, vec2(0.0))) && all(lessThanEqual(pos, uCssSize)));
+      acc += valid * texture(uSrc, clamp(pos * invCss, vec2(0.0), vec2(1.0)));
+      wSum += valid;
+    }
+    o = encodeOut(wSum > 0.0 ? acc / wSum : texture(uSrc, uv0));
+    return;
+  }
   vec2 basePos = cssPos + ph * uJitStep.xy;
   if (uPureTrans == 0 && uJit.x > 0.5) {
     float tau = ph * uJitStep.w, th = ph * uJitStep.x, c = cos(th), s = sin(th);

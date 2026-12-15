@@ -1,4 +1,5 @@
 import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
+import { EUCLID_FRIEZES } from '../../../src/euclidean.js';
 import { section, errors, ok, waitFrames, openBare, rest } from '../harness.mjs';
 
 // ---- Draw's moving picture, laid by the graphics chip (Sun 13 Dec 2026) ----
@@ -209,3 +210,76 @@ section('Draw in motion (his note of Sat 12 Dec 2026, 19:51: "It should support 
   ok(told.length === 1, 'where the chip is not asked, the canvas lays the frame as before, through the same shutter, and the page says why', told.join('; '));
   ok(errors.length === err0, 'and nothing is logged', errors.slice(err0, err0 + 3).join(' | '));
 }, 34);
+
+// n-1214-223634. The pane blurs a ring by a rotation about its centre.
+// The source is already in ring coordinates. Check all friezes, the
+// other prints using the same shutter, and both routes back to canvas.
+section('Frieze ring in motion keeps the full Draw picture through Play and back to rest', async () => {
+  const err0 = errors.length;
+  const device = pickDevices('laptop')[0];
+  const play = async (page, print) => {
+    const result = await page.evaluate(async (print) => {
+      const o = window.orbiflow, draw = print === 'draw';
+      const view = () => draw ? o.draw() : o.clocks();
+      const first = view().mesh, scales = new Set();
+      o.goOn(true);
+      for (let i = 0; i < 14; i++) {
+        await new Promise(requestAnimationFrame);
+        if (view().baked) scales.add(o.fidelity.get().drsScale);
+      }
+      const v = view(), m = v.mesh;
+      const mid = {
+        print: o.state().print, chart: o.state().chart, shutter: v.shutter, drawn: v.drawn, scales: [...scales],
+        chip: draw ? m.frames - first.frames : m,
+        canvas: draw ? m.byCanvas - first.byCanvas : 0,
+        marks: o.marksShown(), counts: o.marks()?.n,
+      };
+      o.goOn(false);
+      return mid;
+    }, print);
+    await rest(page);
+    await waitFrames(page, 3);
+    return { ...result, sharp: await page.evaluate((p) => {
+      const o = window.orbiflow, d = p === 'draw' ? o.draw() : o.clocks();
+      return !d.baked && d.drawn > 0;
+    }, print) };
+  };
+  const full = r => r.shutter === 'pane' && r.drawn > 0 && r.sharp &&
+    r.scales.length === 1 && r.scales[0] === 1 && r.chip && !r.canvas;
+  for (const [print, ids] of [['draw', EUCLID_FRIEZES], ['clocks', ['22i']], ['scrolls', ['22i']]]) {
+    for (const id of ids) {
+      const hash = `k=${encodeURIComponent(id)}&chart=ring&print=${print}&marks=0&rate=16&tc=t2.1.1&v=-6.6747822_0_0`;
+      const { ctx, page } = await openBare(contextOf(device), hash);
+      try {
+        await rest(page);
+        if (print === 'draw') {
+          const b = await page.evaluate(() => {
+            const b = window.orbiflow.drawDo('beside');
+            return b && { ok: b.ok, mean: b.mean, over: b.over, block: b.block?.most };
+          });
+          ok(b?.ok && b.mean < 2.5 && b.over < 0.03 && b.block < 40,
+            `${id} ring has the same ink on the chip and canvas`, JSON.stringify(b));
+        }
+        const r = await play(page, print);
+        ok(r.print === print && r.chart === 'ring' && !!full(r),
+          `${id} ${print} keeps full resolution under the shutter and returns sharp`, JSON.stringify(r));
+        if (id !== '22i' || print !== 'draw') continue;
+        await page.evaluate(() => window.orbiflow.setMarks(true));
+        await waitFrames(page, 3);
+        const marked = await play(page, print);
+        ok(!marked.marks.off && marked.marks.cones > 0 && marked.counts?.[2] > 0 &&
+          marked.canvas >= 6 && !marked.chip && marked.sharp,
+          'the painted overlay returns with the generators', JSON.stringify(marked));
+        await page.evaluate(() => {
+          window.orbiflow.setMarks(false);
+          window.orbiflow.drawDo('mesh', 'off');
+        });
+        await waitFrames(page, 3);
+        const off = await play(page, print);
+        ok(off.marks.off && off.canvas >= 6 && !off.chip && off.shutter === 'pane' && off.sharp,
+          'the canvas fallback still turns and comes to rest', JSON.stringify(off));
+      } finally { await ctx.close(); }
+    }
+  }
+  ok(errors.length === err0, 'the ring checks have no browser errors', errors.slice(err0, err0 + 3).join(' | '));
+}, 14);
