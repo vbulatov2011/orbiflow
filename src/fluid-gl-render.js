@@ -8,8 +8,8 @@ import { defaultRiemannView, clampLpPanY, unprojectEuclid, projectEuclidInto, eu
 import { defineFlag, flag } from './flags.js';
 import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc } from './hyp.js';
 import { MAX_FLUID_WALLS } from './fluid-shaders-sim.js';
-import { GLSL_HDR, E_SYM_UNIFORMS_GLSL, TAP_PHASE_GLSL, SOFT_LIGHT_GLSL } from './fluid-shaders-common.js';
-import { DISPLAY_VS, SHADE_FLUID_GLSL } from './fluid-shaders-display.js';
+import { GLSL_HDR, TAP_PHASE_GLSL, SOFT_LIGHT_GLSL } from './fluid-shaders-common.js';
+import { DISPLAY_VS, SHADE_FLUID_GLSL, E_CHART_UNIFORMS_GLSL, E_CHART_SCREEN_GLSL, E_CHART_UNPROJECT_GLSL } from './fluid-shaders-display.js';
 import { SRGB_GLSL, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms, deleteFbo } from './gl-utils.js';
 import {
   CHILD_PPT_THRESHOLD,
@@ -86,22 +86,9 @@ const _euclidProbes = [
   [0, 0.45], [0, -0.45],
 ];
 
-const E_CHART_SHUT_HEAD = GLSL_HDR + `
-uniform sampler2D uDye;
-uniform vec2 uCenter;
-uniform vec2 uSize;
-uniform vec2 uInvPxScale;
-uniform float uDark;
-uniform vec2 uDomCenter;
-uniform int uDyeRes;
-uniform float uScaleE;
-uniform vec4 uVi0;
-uniform vec4 uVi1;
-uniform vec4 uVi0p;
-uniform vec4 uVi1p;
-` + E_SYM_UNIFORMS_GLSL.replace('uniform vec4 uSymA[12];\n', '') + `uniform int uFrieze;
-uniform float uStripHalf;
-uniform int uSkipSymFold;
+// (its uniforms, its screen and the point of the chart under a pixel are DISPLAY_E_FS's own words:
+//  fluid-shaders-display.js, E_CHART_UNIFORMS_GLSL, E_CHART_SCREEN_GLSL, E_CHART_UNPROJECT_GLSL)
+const E_CHART_SHUT_HEAD = GLSL_HDR + E_CHART_UNIFORMS_GLSL + `uniform int uSkipSymFold;
 uniform float uOpen;
 uniform int uTaps;
 uniform float uTurn;
@@ -175,18 +162,7 @@ vec4 evalTapEShut(vec2 xmPos, int frieze, float lod) {
   vec4 tc = sampleDyeBilinear(uDye, baseUv, float(uDyeRes), frieze, lod);
   return uChildRect.w > 0.001 ? applyChildBilinear(tc, xmPos) : tc;
 }
-vec2 screenPosE() { return vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y); }
-vec2 xmOf(vec4 r0, vec4 r1, vec2 wp, float tr) { return vec2(r0.x * wp.x + r0.y * wp.y + tr * r0.z, r1.x * wp.x + r1.y * wp.y + tr * r1.z); }
-bool applyFriezeRimE(float absY, float scale, bool allowDiscard, bool minSoft, inout float rimCov, inout float rimSoft) {
-  float stripDist = absY - uStripHalf;
-  float pxFade = max(0.03 * uStripHalf, 2.5 / max(1.0, scale));
-  rimCov *= smoothstep(pxFade, -0.5 * pxFade, stripDist);
-  if (allowDiscard && rimCov <= 0.002) return false;
-  float sfF = smoothstep(0.0, 2.0 * pxFade, -stripDist);
-  rimSoft = minSoft ? min(rimSoft, sfF) : sfF;
-  return true;
-}
-vec3 euclidInkBase(vec4 dye, vec3 groundShaded) {
+` + E_CHART_SCREEN_GLSL + `vec3 euclidInkBase(vec4 dye, vec3 groundShaded) {
   float inkAmt = clamp(dye.a, 0.0, 1.0);
   if (inkAmt <= 1e-4) return groundShaded;
   vec3 inkCol = clamp(dye.rgb / inkAmt, 0.0, 1.0);
@@ -224,51 +200,7 @@ vec4 shadeEuclidInkOver(vec4 dye, vec3 base, vec3 ground, float globeShade, floa
 const E_CHART_SHUT_FS = E_CHART_SHUT_HEAD + `void main() {
   float rimCov = 1.0, rimSoft = 1.0, globeShade = 1.0, specMask = 1.0, localScale = max(1.0, uScaleE), infFade = 1.0, thetaLp = 0.0;
   vec2 pos = screenPosE();
-  vec2 wp = vec2(0.0), dLp = vec2(0.0);
-  vec3 pScreen = vec3(0.0, 0.0, 1.0), qRiem = vec3(0.0, 0.0, 1.0);
-  if (uEuclidChart == 1 || uEuclidChart == 2) {
-    float distRim = length(pos - uCenter) - uRpx;
-    rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
-    if (rimCov <= 0.002) discard;
-    rimSoft = smoothstep(0.0, 2.0, -distRim * uDpr);
-    specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
-    vec2 u = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
-    float r2 = dot(u, u);
-    if (uEuclidChart == 1) {
-      if (r2 > 0.9994) { u *= inversesqrt(r2) * sqrt(0.9994); r2 = 0.9994; }
-      float oneMinusR2 = max(6e-4, 1.0 - r2);
-      wp = uEuclidParam.x * u * inversesqrt(oneMinusR2);
-      localScale = (uRpx / max(1e-3, uEuclidParam.x)) * oneMinusR2;
-      if (oneMinusR2 < 0.03) infFade = smoothstep(0.002, 0.030, oneMinusR2);
-    } else {
-      if (r2 >= 1.0) { u *= inversesqrt(r2) * 0.9999; r2 = dot(u, u); }
-      pScreen = vec3(u, sqrt(max(0.0, 1.0 - r2)));
-      globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
-      qRiem = uRiemannT * pScreen;
-      float denom = max(1e-4, 1.0 + qRiem.z);
-      wp = uEuclidParam.x * qRiem.xy / denom;
-      localScale = (uRpx / max(1e-3, uEuclidParam.x)) * denom * (0.82 + 0.18 * pScreen.z);
-      if (uFrieze == 0 && uRosette.x <= 0.0 && denom < 0.025) infFade = smoothstep(0.002, 0.025, denom);
-    }
-  } else if (uEuclidChart == 3) {
-    vec2 d = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
-    float r = length(d);
-    if (r < 2.0) discard;
-    rimCov *= smoothstep(1.5, 3.0, r);
-    float ringKappa = uEuclidParam.x;
-    wp = vec2(ringKappa * atan(d.x, d.y), ringKappa * log(r / uEuclidParam.y));
-    localScale = r / max(1e-3, ringKappa);
-  } else {
-    dLp = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
-    float lpScale = uEuclidParam.x;
-    thetaLp = dLp.x / lpScale;
-    float r = exp(clamp(uEuclidParam.y + dLp.y / lpScale, -10.0, 6.0));
-    wp = vec2(r * sin(thetaLp), r * cos(thetaLp));
-    localScale = lpScale / max(1e-4, r);
-  }
-  vec2 roCenter = uRosette.x > 0.0 ? 0.5 * (uE1 + uE2) : vec2(0.0);
-  vec2 xm = xmOf(uVi0, uVi1, wp, uEuclidChart == 4 ? 0.0 : 1.0) + (uEuclidChart == 4 ? roCenter : vec2(0.0));
-  if (uFrieze != 0 && !applyFriezeRimE(abs(xm.y), localScale, uEuclidChart != 2, uEuclidChart == 2, rimCov, rimSoft)) discard;
+` + E_CHART_UNPROJECT_GLSL + `
   int taps = clamp(uTaps, 1, 72);
   float ph = taps > 1 ? (uNoJit > 0.5 ? 0.5 : tapPhase()) : 0.0;
   bool lit = uLinearLight > 0.5;
