@@ -21,8 +21,8 @@
 //      Nightwatch, Lighthouse and its CI, sitespeed.io); a browser's debugging protocol (its switch, its port's file,
 //      its addresses); a Chrome started by hand (spawned by the name that holds it, or given its switches); his own
 //      browser opened by the system (open or xdg-open at an address, `open -a`, open spawned or run by its path,
-//      NSWorkspace, Launch Services, Python's webbrowser, the npm package open, $BROWSER, its braces read in a script
-//      of a shell alone), told by AppleScript or by JavaScript for Automation (by its name or its id), or AppleScript's
+//      NSWorkspace, Launch Services, Python's webbrowser, the npm package open, $BROWSER, with its braces where no
+//      template of JavaScript's can have written it), told by AppleScript or by JavaScript for Automation (by its name or its id), or AppleScript's
 //      open location; the Simulator's Safari; a device (adb by its name, its path, the name that holds it or a command;
 //      devicectl; Safari's driver). It reads text, and sees what the text shows: a program, a browser or a host named
 //      at run time (a path passed in, a name built of parts, a Chrome held under another name and given no switch), a
@@ -169,7 +169,7 @@ const SIGNS = {
     // his own browser opened by the system: `open -a "Google Chrome" <url>` (S4), open or xdg-open at an address or run
     // by its path; macOS's own ways (NSWorkspace, Launch Services), Python's webbrowser, the npm package open, and
     // $BROWSER, a shell's name for his browser (the second review's S-2), here as no language but a shell reads it (with
-    // its braces it is a sign in a script of a shell alone: SHELL_SIGNS)
+    // its braces it is a sign where no template of JavaScript's can have written it: bracedBrowser, below)
     String.raw`\bxdg-open\b|\bopen\s+(?:-[A-Za-z]+\s+)*(?:-[A-Za-z]*[ab][A-Za-z]*\s|['"]?https?:\/\/|["']?\$\{?\w*(?:url|URL|Url|addr|ADDR|Addr|page|PAGE|Page|live|LIVE|Live|host|HOST|Host)\b)|${SPAWN}['"\`](?:\/usr\/bin\/)?(?:open|xdg-open)(?:['"\`]|\s)|['"\`]\/usr\/bin\/(?:open|xdg-open)['"\`]`,
     String.raw`\b(?:NSWorkspace|UIApplication)\b[^;\n]{0,60}\bopen(?:URLs?|Application|File)?(?:_\w*)?\s*[(:]|\bLSOpen\w*\s*\(`,
     String.raw`\bwebbrowser\s*\.\s*(?:open(?:_new(?:_tab)?)?|get)\s*\(|(?:^|\s)-m\s*webbrowser\b|['"\`]-m['"\`]\s*,\s*['"\`]webbrowser\b`, PY_IMPORT('webbrowser'), TAKEN_AS('open'), String.raw`\$BROWSER\b["']?\s`,
@@ -177,17 +177,39 @@ const SIGNS = {
   // the WebKit view, through its door
   view: /\bopenWebKit\s*\(/,
 };
-// The signs read in a script of a shell alone (by its name, its first line or a package's scripts): $BROWSER with its
-// braces (${BROWSER}, ${BROWSER:-open}), which in JavaScript is a name of the script's own (the third review's C1:
-// `${BROWSER} ready` was taken for his browser)
-const SHELL_SIGNS = { device: /\$\{BROWSER\b/ };
-const isShell = (f, src) => {
-  const k = kindOf(f);
-  return /\.(?:sh|bash|zsh|ksh|command)$/i.test(k) || PACKAGE.test(k) || (!JS_LIKE.test(k) && !/\.(?:py|rb|pl|plist)$/i.test(k) && /^#!.*\b(?:sh|bash|zsh|ksh|dash)\b/.test(src));
+// $BROWSER with its braces (${BROWSER}, ${BROWSER:-open}) is a sign wherever no template of JavaScript's can have
+// written it: in every file not of JavaScript's kind (a script of a shell, a package's scripts, a launchd job, Python's
+// os.system('${BROWSER} …')), and in one of JavaScript's kind inside plain quotes (on its line, or carried on by a \ at
+// the end of the line before), after a backslash, or with a shell's :-, :=, :? or :+ after the name
+// (execSync('${BROWSER} ' + url) is a string a shell runs). In a template of its own (`${BROWSER} ready`) it is a name
+// of the script's own, and is not (the third review's C1); until Tue 15 Dec 2026 the braces were read in a script of a
+// shell alone, which missed two strings a shell runs that the sweep before it saw (the fourth review's J1 and J2).
+const JS_KIND = /\.[cm]?[jt]sx?$/i, JS_FIRST_LINE = /^#!.*\b(?:node|deno|bun|tsx|ts-node)\b/;
+const isJs = (f, src) => JS_KIND.test(kindOf(f)) || (!/\.[^./]+$/.test(kindOf(f)) && JS_FIRST_LINE.test(src));
+/** The quote open after `text`, from `open`, its escaped marks taken out. */
+const openAfter = (text, open = '') => {
+  for (const ch of text.replace(/\\[\s\S]/g, '')) if (open ? ch === open : '\'"`'.includes(ch)) open = open ? '' : ch;
+  return open;
 };
+function bracedBrowser(f, src, c) {
+  const js = isJs(f, src);
+  let carried = '';                                       // a plain string a \ at the end of the line before carries on
+  for (const line of c.split('\n')) {
+    const from = carried;
+    for (const m of line.matchAll(/\$\{BROWSER\b/g)) {
+      if (!js) return true;
+      const before = line.slice(0, m.index);
+      if (before.endsWith('\\') || /^:[-=?+]/.test(line.slice(m.index + m[0].length))) return true;
+      if (/^['"]$/.test(openAfter(before, from))) return true;    // in a plain quote on its line, and no template's
+    }
+    const open = openAfter(line, from);
+    carried = /^['"]$/.test(open) && /\\$/.test(line.replace(/\\\\/g, '')) ? open : '';
+  }
+  return false;
+}
 /** The signs a file's code shows, by its kind. */
 const signsOf = (f, src, c = code(f, src)) => Object.fromEntries(Object.entries(SIGNS)
-  .map(([k, re]) => [k, re.test(c) || (Object.hasOwn(SHELL_SIGNS, k) && isShell(f, src) && SHELL_SIGNS[k].test(c))]));
+  .map(([k, re]) => [k, re.test(c) || (k === 'device' && bracedBrowser(f, src, c))]));
 /** Playwright taken by a file: through the door, by an import or a require of its package or a path of it, by the path a
  *  variable holds, by its command line or the path of its script, or by Python's import. */
 const PLAYWRIGHT_TAKEN = anyOf(
@@ -477,11 +499,24 @@ const SEEN = [
   ['around', 'tools/_a.mjs', "import puppeteer from 'puppeteer-extra';"],                                              // D10
   ['around', 'tools/_a.mjs', "const { chromium } = require('playwright-extra');"],
   ['around', 'tools/_a.mjs', "import { test } from '@playwright/experimental-ct-react';"],
-  // $BROWSER (the third review's C1): as no language but a shell reads it, and with its braces in a script of a shell
+  // $BROWSER (the third review's C1): as no language but a shell reads it, and with its braces where no template of
+  // JavaScript's can have written it (the fourth review's J1 to J5): in a file of another kind, and in one of
+  // JavaScript's kind inside plain quotes (on its line, or carried on by a \ at the end of the line before), after a
+  // backslash or with a shell's :- after the name, each part alone
   ['device', 'tools/_a.mjs', "execSync('$BROWSER ' + url);"],
   ['device', 'tools/_a.sh', '${BROWSER:-open} "$URL"'],
   ['device', 'tools/_a', '#!/bin/sh\n${BROWSER} "$1"'],
   ['device', 'tools/_a/package.json', '{ "scripts": { "look": "${BROWSER:-open} http://127.0.0.1:8771/" } }'],
+  ['device', 'tools/_a.mjs', "execSync('${BROWSER} ' + url);"],                                                      // J1
+  ['device', 'tools/_a.py', "os.system('${BROWSER} \"' + url + '\"')"],                                                // J2
+  ['device', 'tools/_a.mjs', 'execSync(`\\${BROWSER} ${url}`);'],                                                     // J3
+  ['device', 'tools/_a.mjs', "spawn('sh', ['-c', '${BROWSER:-open} \"$0\"', url]);"],                                 // J4
+  ['device', 'tools/_a.plist', '<array><string>/bin/sh</string><string>-c</string><string>${BROWSER:-open} http://127.0.0.1:8771/</string></array>'],   // J5
+  ['device', 'tools/_a.plist', '<array><string>/bin/sh</string><string>-c</string><string>${BROWSER} http://127.0.0.1:8771/</string></array>'],
+  ['device', 'tools/_a.py', 'script = """\n${BROWSER} "$URL"\n"""\nos.system(script)'],
+  ['device', 'tools/_a.mjs', "execSync(\"it's \\\"${BROWSER}\\\" \" + url);"],
+  ['device', 'tools/_a.mjs', "execSync('exec \\\n${BROWSER} \"' + url + '\"');"],
+  ['device', 'tools/_a.mjs', 'const t = `one\n${BROWSER:-open} x`;'],
 ];
 const NOT_SEEN = [
   ['tools/_a.mjs', "await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', args: ['--headless=new'] });"],
@@ -497,6 +532,8 @@ const NOT_SEEN = [
   ['tools/_a.py', "subprocess.run(['python3', '-m', 'http.server', '8771'])\nws.url = f'{base}/devtools-notes/'"],
   ['tools/_a.mjs', "const BROWSER = 'chromium';\nconsole.log(`${BROWSER} ready`);"],                                   // C1
   ['tools/_a', '#!/usr/bin/env node\nconsole.log(`${BROWSER} ready`);'],
+  ['tools/_a.ts', "const a = 'x', b = `\"${BROWSER}\" is ready: it's ${BROWSER}, \\` ${BROWSER}`;"],
+  ['tools/_a.mjs', 'const t = `one\n${BROWSER} ready`;'],
 ];
 
 test('the sweep reads every file but data and documents, each by its kind, and sees each way around the door its second look and second review found', () => {
