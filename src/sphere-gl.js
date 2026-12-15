@@ -21,6 +21,7 @@ import { cross as cross3, dot as dot3, norm as norm3 } from './gl3-mesh.js';
 import { earClip2D, exposureSpan, TAP_PITCH_PX } from './chain-gl-geom.js';
 import { softEnd, exposureWeights } from './exposure.js';
 import { sphereDashSpec, buildCircleDashArcs } from './sphere-dashes.js';
+import { sampleArcS2 } from './sphere-draw.js';
 
 const TAU = 2 * Math.PI;
 const EDGE_MIN = 0.85;
@@ -2132,15 +2133,6 @@ export function createSphereCubemapPass(gl, emptyVao) {
         }
         const crossings = o.sphereWeave.crossings || [];
         const vertexDone = [];
-        const sampleArc = (q, tVec, angHalf) => {
-          const N = 8, pts = new Array(N + 1);
-          for (let i = 0; i <= N; i++) {
-            const a = -angHalf + (2 * angHalf * i) / N;
-            const ca = Math.cos(a), sa = Math.sin(a);
-            pts[i] = [ca * q[0] + sa * tVec[0], ca * q[1] + sa * tVec[1], ca * q[2] + sa * tVec[2]];
-          }
-          return pts;
-        };
         const pushPatch = (band, q, angHalf) => {
           const tRaw = cross3(band.n, q);
           const tl = Math.hypot(tRaw[0], tRaw[1], tRaw[2]);
@@ -2149,9 +2141,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
           const w = bandW(band);
           const edgeW = w + Math.max(1.4, w * 0.36);
           const haloW = edgeW + Math.max(2.2, w * 0.65);
-          const bH = buildBaseRibbon(sampleArc(q, tVec, angHalf), false);
-          const bE = buildBaseRibbon(sampleArc(q, tVec, angHalf * 1.04), false);
-          const bB = buildBaseRibbon(sampleArc(q, tVec, angHalf * 1.08), false);
+          const bH = buildBaseRibbon(sampleArcS2(q, tVec, angHalf, 8), false);
+          const bE = buildBaseRibbon(sampleArcS2(q, tVec, angHalf * 1.04, 8), false);
+          const bB = buildBaseRibbon(sampleArcS2(q, tVec, angHalf * 1.08, 8), false);
           if (bH && bE && bB) {
             kagomePatchesPre.push({
               q,
