@@ -1007,13 +1007,18 @@ test('--replay: a commit that broke a check, its own change in its own tree; wha
   // a catcher left out: exit 1, and the words say the areas apart; a list of commits and catchers by a file
   const list = path.join(path.dirname(dir), `${path.basename(dir)}-culprits.txt`);
   t.after(() => fs.rmSync(list, { force: true }));
-  fs.writeFileSync(list, `# a comment\n${culprit.slice(0, 7)}\ttest/a.test.js\n${culprit}\ttwo: of b\n${culprit}\ttest/b.test.js\n`);
+  // (and words that match two sections: `of` the first area's and the second's, one chosen and one not, left out; `e` the
+  // first area's two, both chosen, caught: the review's S3, where one chosen had made them all caught)
+  fs.writeFileSync(list, `# a comment\n${culprit.slice(0, 7)}\ttest/a.test.js\n${culprit}\ttwo: of b\tof\te\n${culprit}\ttest/b.test.js\n`);
   const missed = replay('--replay', list);
   assert.equal(missed.status, 1, `${missed.stdout}\n${missed.stderr}`);
   assert.match(missed.stdout, /^ {2}two: of b: LEFT OUT \(its areas two; the change's one; no section's code in node reaches a changed file of it\)$/m);
   assert.match(missed.stdout, /^ {2}test\/a\.test\.js: caught \(imports src\/a\.js\)$/m);
   assert.match(missed.stdout, /^ {2}test\/b\.test\.js: LEFT OUT \(its run reaches none of the changed files, by the graph\)$/m);
-  assert.match(missed.stdout, /^in all: 1 of 3 catchers chosen; 2 left out; 0 not in their commit's tree; 0 of 3 commits chose everything$/m);
+  const [idOne, idTwo, idThree] = ['one: of a', 'two: of b', 'three: taken out since'].map(idOf);
+  assert.ok(missed.stdout.split('\n').includes(`  of: LEFT OUT (2 sections match its words, 1 left out: ${idTwo} "two: of b" (its areas two; the change's one; no section's code in node reaches a changed file of it); a section's id, or more of its words, judges the one that caught it)`), missed.stdout);
+  assert.ok(missed.stdout.split('\n').includes(`  e: caught (2 sections match its words, each chosen: ${idOne} by area one; ${idThree} by area one)`), missed.stdout);
+  assert.match(missed.stdout, /^in all: 2 of 5 catchers chosen; 3 left out; 0 not in their commit's tree; 0 of 3 commits chose everything$/m);
   // a commit that changed one line of the old tools/check.mjs: the section that line stands in, and no other (the
   // review's F2: taken whole, the change would call every section caught); and a commit that took a tool away: the unit
   // file that runs it, as for a change of it

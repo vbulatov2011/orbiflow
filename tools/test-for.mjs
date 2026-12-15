@@ -25,7 +25,8 @@
 //   node tools/test-for.mjs --replay <commit> --caught-by <what> ...    a commit that broke a check, its own change (to
 //                                            its first parent) in its own tree, through this selector and today's map:
 //                                            what it would have chosen, and whether what caught the fault was among it.
-//                                            <what>: a unit file, a section's id (sec:...), or words of a section's name;
+//                                            <what>: a unit file, a section's id (sec:...), or words of a section's name
+//                                            (words that match several sections are caught only when each was chosen);
 //                                            --caught-by again for each catcher, --replay again for each commit
 //   node tools/test-for.mjs --replay <file>  the same for a list: a line each, the commit and its catchers, apart by
 //                                            tabs (or by spaces where no catcher holds one); a line that begins with
@@ -244,11 +245,19 @@ function replayOne({ commit, parent, files, catchers, dir, map, homesToday }) {
     if (!listed) return { catcher: c, kind: 'section', there: null, caught: sel.sections.all, why: sel.sections.all ? `everything: ${sel.why}` : 'its tools/check.mjs could not list its sections' };
     const like = listed.filter((s) => (c.startsWith('sec:') ? s.id === c : s.name.includes(c)));
     if (!like.length) return { catcher: c, kind: 'section', there: false, caught: false, why: 'no such section in that tree' };
-    const chosen = like.filter((s) => sel.sections.all || sel.sections.ids.has(s.id));
-    const areas = [...new Set(like.flatMap((s) => areasOf(s.id)))];
-    const why = chosen.length ? (sel.sections.all ? `everything: ${sel.why}` : sel.sections.ids.get(chosen[0].id))
-      : `its areas ${areas.join(', ') || 'none (no home)'}; the change's ${[...sel.areas].join(', ') || 'none'}; no section's code in node reaches a changed file of it`;
-    return { catcher: c, kind: 'section', ids: like.map((s) => s.id), names: like.map((s) => s.name), areas, there: true, caught: chosen.length > 0, why };
+    // (words may match several sections, and the one that caught the fault may be any of them: each is judged, and the
+    // catcher is caught only when every one was chosen; the words say how many matched and which were left out. The
+    // review of Mon 14 Dec 2026, S3: one chosen had made them all caught)
+    const matches = like.map((s) => {
+      const chosen = sel.sections.all || sel.sections.ids.has(s.id), areas = areasOf(s.id);
+      return { id: s.id, name: s.name, areas, chosen, why: chosen ? (sel.sections.all ? `everything: ${sel.why}` : sel.sections.ids.get(s.id)) : `its areas ${areas.join(', ') || 'none (no home)'}; the change's ${[...sel.areas].join(', ') || 'none'}; no section's code in node reaches a changed file of it` };
+    });
+    const left = matches.filter((m) => !m.chosen), areas = [...new Set(matches.flatMap((m) => m.areas))];
+    const short = (name) => (name.length > 60 ? `${name.slice(0, 60)}...` : name);
+    const why = matches.length === 1 || sel.sections.all ? matches[0].why
+      : !left.length ? `${matches.length} sections match its words, each chosen: ${matches.map((m) => `${m.id} by ${m.why}`).join('; ')}`
+        : `${matches.length} sections match its words, ${left.length} left out: ${left.map((m) => `${m.id} "${short(m.name)}" (${m.why})`).join('; ')}; a section's id, or more of its words, judges the one that caught it`;
+    return { catcher: c, kind: 'section', ids: like.map((s) => s.id), names: like.map((s) => s.name), areas, there: true, caught: !left.length, why, matches };
   });
   return {
     files, whole: sel.whole, why: sel.why, areas: [...sel.areas].sort(), notes: sel.notes,
