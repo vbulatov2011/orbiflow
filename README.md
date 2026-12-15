@@ -4,10 +4,12 @@ Explore surfaces using Conway's Orbifold notation.
 - **GitHub Pages:** https://yaroslavvb.github.io/orbiflow/ (Spacesheep [mirror](https://spacesheep.dev/@yaroslavvb/orbiflow))
 - **How it was made:** https://yaroslavvb.github.io/orbiflow/making-of/
 
-(todo: add unfolding of x)
-(todo: add Dehn twist/Fenchel-Nielsen decomposition)
 
 # For agents
+
+(todo: add picture of unfolding of x)
+(todo: add picture of Dehn twist/Fenchel-Nielsen decomposition)
+
 - **Historical surfaces** on [GitHub Pages](https://yaroslavvb.github.io/orbiflow/historical-surfaces/) and [Spacesheep](https://spacesheep.dev/@yaroslavvb/historical-surfaces) traces twelve milestones from Euclid to Costa, with illustrated orbifold symbols and links into the app.
 - **Telemetry:** https://fn-telemetry.mathornament.workers.dev/
 - **Reports:** [Why you find the problems before the checks do](https://yaroslavvb.github.io/orbiflow/reports/why-you-find-problems-first/) (a meta-analysis, Fri 11 Dec 2026); [Why 60 Hz ghosts, and what a natural blur is](https://yaroslavvb.github.io/orbiflow/reports/ghosting-at-60hz/) (an investigation of the ghosting, Sat 12 Dec 2026); [What to make faster, and what to take out](https://yaroslavvb.github.io/orbiflow/reports/faster-and-leaner/) (an audit of the code for speed and for what can go, Sat 12 to Sun 13 Dec 2026)
