@@ -29,7 +29,7 @@ import { setUhpViewport, setUhpCollarForTiles } from './pattern.js';
 import { uhpCollarInfo } from './disc-uhp-collar.js';
 import { createDrew, blurInfoOf, lodStateOf } from './pane-report.js';
 import { createPainters } from './pane-painters.js';
-import { ROWS, planPane, planOverlay } from './plan-pane.js';
+import { ROWS, ask, planPane, planFlat, planOverlay } from './plan-pane.js';
 import { flag } from './flags.js';
 import { createFeatureLabelTracker } from './feature-label-jump.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
@@ -526,10 +526,25 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     euclidBaseOpts: null, usedGL: false, glWeave: false, glCommas: false, funnels: null, showRungs: false,
     hasRingOrder: false, glInfo: null, glDrewCones: false, glDrewLines: false, glDrewSegs: false, glDrewIdeal: false,
     world: '', scS: null, viewS: null, nS: 0, setSphereShown: null, blur: null, emptyRingOverlay: false, patScale: 1,
-    p2d: null, commonGLOpts: null, glChain: false, glKagome: false,
+    p2d: null, commonGLOpts: null, glChain: false, glKagome: false, o: null, Ge: null, viewE: null,
   };
   /** What the pane's plan is told of a frame (src/plan-pane.js planPane): plain facts, filled by each draw. */
-  const view = { kind: '', euclidChart: '', isFluid: false, sphereCanonScene: false, chainReady: false, rendersSphere: false };
+  const view = {
+    kind: '', euclidChart: '', isFluid: false, sphereCanonScene: false, chainReady: false, rendersSphere: false,
+    over: false, hasAnyWeaveE: false, hasAnyCollarE: false, useDomainGL: undefined, underPaint: false, underMesh: false,
+    motion: null, marksOff: false, chosen: false, preview: false, hasNames: false,
+  };
+  /**
+   * The questions the pane's plan asks (src/plan-pane.js), each answered of the frame in hand where the old lines asked
+   * it: whether chain-gl can draw the collar's strands (canUseChainGL walks it); the folding pass made, the first time it
+   * is asked for; whether it can be asked and render; the ring's outer radius.
+   */
+  const questions = {
+    collarGL: () => canUseChainGL(f.o.collar),
+    'folding.pass': () => { ensureDomainGLPass(); },
+    'folding.asks': () => !!(domainGLPass && domainGLPass.canRender && domainGLPass.render),
+    ringOuter: () => ringOuterPx(f.Ge, f.viewE?.[5]),
+  };
   /** The pane's painters, one row each (src/pane-painters.js; their rows are added at the end of createDisc). */
   const P = createPainters();
   D.painters = P;
@@ -571,7 +586,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const effMotion = withZoomStep(o.motion || null, zoomShuts, o.kind, activeChartKey, o.model || null);
     f.G = G; f.lod = lod; f.drsTier = drsTier; f.fastLod = fastLod; f.chart = chart; f.uhpAngle = uhpAngle;
     f.isUhp = isUhp; f.isKlein = isKlein; f.isDisc = isDisc; f.dark = dark; f.ground = ground; f.ink = ink;
-    f.edge = edge; f.isFluid = isFluid; f.marksOff = marksOff; f.effMotion = effMotion;
+    f.edge = edge; f.isFluid = isFluid; f.marksOff = marksOff; f.effMotion = effMotion; f.o = o;
     // which world draws, and the bad orbifold's and the sphere's painters in turn (src/plan-pane.js planPane)
     view.kind = o.kind; view.euclidChart = D.euclidChart; view.isFluid = isFluid; view.sphereCanonScene = !!o.sphereCanonScene;
     view.chainReady = !!(chainGL && chainGL.isReady()); view.rendersSphere = !!(chainGL && typeof chainGL.renderSphere === 'function');
@@ -757,12 +772,12 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   }
 
   /**
-   * D.draw's world of a flat surface in a chart other than the plane ('E'): the folding pass where it can draw it;
-   * else, in the ring while it turns, the print's own mesh, then the 2D shutter (the row '2d-blur') and the picture
-   * made for it (the row 'pool'); else the row 'flat-2d'.
+   * D.draw's world of a flat surface in a chart other than the plane ('E'): what its rows share, and its rows as the plan
+   * has them (src/plan-pane.js planFlat): the folding pass where it can draw the chart; else, in the ring while it
+   * turns, the print's own mesh, then the picture made on the pool, through chain-gl's shutter; else the plan's last row.
    */
   function drawProjected(o, f) {
-    const { lod, drsTier, dark, ground, ink, edge, isFluid, marksOff, underPaint, over, sc, n, selC, selK, byF } = f;
+    const { lod, drsTier, dark, ground, ink, edge, marksOff, underPaint, over, sc, n, selC, selK, byF } = f;
     const { conesShown, linesShown, segsShown, glidesShown, RIB } = f;
     clearTags();
     const Ge = D.euclidGeom();
@@ -783,69 +798,41 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       markStats: drew.markStats, commaStats: drew.commaStats,
     };
     f.hasAnyWeaveE = hasAnyWeaveE; f.hasAnyCollarE = hasAnyCollarE; f.euclidBaseOpts = euclidBaseOpts;
-    const drewProjGL = tryProjectedGL(o, f);
-    if (!drewProjGL) {
-      forgetDomain();
-      drew.renderPath = ROWS['flat-2d'].path;
-      const emptyRingOverlay = c2RimKey === 'ring-empty';
-      c2RimKey = '';
-      let patScale = 1.0;
-      // (underPaint: a print on a canvas of its own under this one, the Clocks, goes through the ring's blur with the marks)
-      const ringCanBlur = !!(D.euclidChart === 'ring' && (!isFluid || underPaint) && !over && o.motion && o.motion.open > 0 && chainGL && chainGL.isReady());
-      // The arc through which the strip actually turns, including a whole turn whose chord would vanish.
-      const ringTravel = ringCanBlur ? Math.abs(2 * o.motion.X.k) * o.motion.open * ringOuterPx(Ge, viewE?.[5]) : 0;
-      if (ringTravel >= 1.5) {
-        // The source is already projected into the ring. Turn it about
-        // the screen centre using the same angular shutter on either path.
-        // The 2D pool is capped at 1.1 px/CSS px on a wide screen even
-        // at tier zero. A plain moving print can draw straight into the
-        // full-size shutter texture instead. Keep the projected painter
-        // for band tint, marks, selections, names and cut previews.
-        const blur = { W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane',
-          uhpAngle: 0, motion: o.motion, travelPx: ringTravel };
-        f.blur = blur; f.emptyRingOverlay = emptyRingOverlay;
-        if (underPaint && o.underMesh && marksOff && !f.chosen && !o.preview && !o.names?.some(Boolean) &&
-            P.get('mesh').draw(o, f)) {
-          return;
-        }
-        patScale = underPaint ? prep2DPool(0, 0) : prep2DPool(lod, drsTier);
-        if (underPaint) underPaint(pat2dCtx);
-        drawEuclidProjected(pat2dCtx, { ...euclidBaseOpts, isFluid: !!underPaint, overlayOnly: false });
-        f.patScale = patScale;
-        if (P.get('2d-blur').draw(o, f)) {
-          return;
-        }
-        if (underPaint) {
-          // (no blur after all: the picture that was made for it, the print in it, as it is)
-          P.get('pool').draw(o, f);
-          return;
-        }
-      }
-      P.get('flat-2d').draw(o, f);
-      return;
+    f.Ge = Ge; f.viewE = viewE;
+    view.over = over; view.hasAnyWeaveE = hasAnyWeaveE; view.hasAnyCollarE = hasAnyCollarE; view.useDomainGL = o.useDomainGL;
+    view.underPaint = !!underPaint; view.underMesh = !!o.underMesh; view.motion = o.motion; view.marksOff = marksOff;
+    view.chosen = f.chosen; view.preview = !!o.preview; view.hasNames = !!o.names?.some(Boolean);
+    const plan = ask(planFlat(view), questions);
+    if (plan.folding && P.get('folding').draw(o, f)) return;
+    forgetDomain();
+    drew.renderPath = ROWS['flat-2d'].path;
+    const emptyRingOverlay = c2RimKey === 'ring-empty';
+    c2RimKey = '';
+    let patScale = 1.0;
+    if (plan.ring) {
+      // The source is already projected into the ring. Turn it about
+      // the screen centre using the same angular shutter on either path.
+      // The 2D pool is capped at 1.1 px/CSS px on a wide screen even
+      // at tier zero. A plain moving print can draw straight into the
+      // full-size shutter texture instead. Keep the projected painter
+      // for band tint, marks, selections, names and cut previews.
+      const blur = { W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', chart: 'plane',
+        uhpAngle: 0, motion: o.motion, travelPx: plan.ringTravel };
+      f.blur = blur; f.emptyRingOverlay = emptyRingOverlay;
+      if (plan.mesh && P.get('mesh').draw(o, f)) return;
+      patScale = underPaint ? prep2DPool(0, 0) : prep2DPool(lod, drsTier);
+      if (underPaint) underPaint(pat2dCtx);
+      drawEuclidProjected(pat2dCtx, { ...euclidBaseOpts, isFluid: !!underPaint, overlayOnly: false });
+      f.patScale = patScale;
+      if (P.get('2d-blur').draw(o, f)) return;
     }
-  }
-
-  /**
-   * The projected world's GL try (drawProjected): the row 'folding', where the folding pass is there to be asked. Its
-   * lines as they stood in D.draw; it answers drewProjGL, whether the folding pass drew (where D.draw returned).
-   */
-  function tryProjectedGL(o, f) {
-    const { isFluid, over, hasAnyWeaveE, hasAnyCollarE } = f;
-    let drewProjGL = false;
-    if (!isFluid && !over && !hasAnyWeaveE && (!hasAnyCollarE || canUseChainGL(o.collar)) && o.useDomainGL !== false) {
-      ensureDomainGLPass();
-      if (domainGLPass && domainGLPass.canRender && domainGLPass.render) {
-        drewProjGL = P.get('folding').draw(o, f);
-      }
-    }
-    return drewProjGL;
+    P.get(plan.last).draw(o, f);
   }
 
   /**
    * The row 'folding' in the projected world: the folding pass is asked whether it can draw the flat surface in its
-   * chart, and draws it; #c2 is laid over it, its rim kept or the overlay drawn. tryProjectedGL's lines as they stood;
-   * true where the folding pass drew.
+   * chart, and draws it; #c2 is laid over it, its rim kept or the overlay drawn (src/plan-pane.js planOverlay). The lines
+   * of D.draw's GL try for this world as they stood; true where the folding pass drew.
    */
   function foldingProjected(o, f) {
     const { lod, drsTier, dark, ground, ink, edge, marksOff, sc, n, selC, selK, byF, chosen } = f;
@@ -880,7 +867,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const hasRing = !!(o.orders && o.orders.some(isRingOrder)) && conesShown.length > 0;
         const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
         const needRim = D.euclidChart === 'proj' || D.euclidChart === 'riemann';
-        if (glCones && glLines && glSegs && !hasNames && !hasPreview && !hasRing && !hasSelOverlay && !(marksOff && chosen)) {
+        if (planOverlay('projected', { glCones, glLines, glSegs, hasNames, hasPreview, hasRing, hasSelOverlay, marksOff, chosen }) === 'rim') {
           const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${dark}|${D.zoom.toFixed(4)}`;
           if (c2RimKey !== rimKey) {
             resetBaseCtx();
@@ -934,7 +921,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return false;
   }
 
-  /** The row 'pool' in the projected world: the picture made for the shutter, the print in it, shown as it is. */
+  /**
+   * The row 'pool' in the projected world: no blur after all, the picture that was made for it, the print in it, as it
+   * is. drawProjected's lines as they stood.
+   */
   function poolProjected(o, f) {
     if (chainGL) chainGL.setVisible(false);
     drew.patScale = 1.0;

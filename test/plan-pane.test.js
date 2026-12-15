@@ -131,3 +131,96 @@ test('planPane reads the facts it is said to read, and no others; it writes none
   }
   assert.deepEqual([...read].sort(), ['chainReady', 'euclidChart', 'isFluid', 'kind', 'rendersSphere', 'sphereCanonScene']);
 });
+
+// ---------------------------------------------------------------------------------------------- the projected charts
+
+// (the questions with an effect, or on the tape, whose order is held: the collar walked, the folding pass made. The
+// others are reads with no effect, asked where the plan needs them: whether the pass can be asked, the ring's radius)
+const IN_ORDER = new Set(['collarGL', 'folding.pass']);
+const COLLAR = [Object.assign([Object.assign([], { look: 'mail' })], { strands: true })];
+/** The projected world's facts, as drawProjected makes them (src/disc.js): the folding pass's and the ring's. */
+function flatViewOf(c) {
+  const o = c.o || {};
+  return {
+    ...viewOf({ kind: 'E', euclidChart: c.euclidChart, isFluid: c.isFluid, chainGL: c.chainGL }),
+    over: !!c.over, hasAnyWeaveE: !!c.hasAnyWeaveE, hasAnyCollarE: !!c.hasAnyCollarE, useDomainGL: o.useDomainGL,
+    underPaint: !!c.underPaint, underMesh: !!o.underMesh, motion: o.motion, marksOff: !!c.marksOff, chosen: !!c.chosen,
+    preview: !!o.preview, hasNames: !!o.names?.some(Boolean),
+  };
+}
+
+test('the projected chart\'s folding pass: planFlat against the old GL try, over its facts, the collar\'s answer and the pass, the questions in order', () => {
+  const passes = [null, {}, { canRender() {} }, { render() {} }, { canRender() {}, render() {} }];
+  const cells = grid({ isFluid: [false, true], over: [false, true], hasAnyWeaveE: [false, true], hasAnyCollarE: [false, true],
+    collarGL: [false, true], useDomainGL: [undefined, true, false, 0, null, 'no'], pass: passes });
+  const seen = new Set();
+  for (const c of cells) {
+    const asked = [];
+    const o = { useDomainGL: c.useDomainGL, collar: COLLAR };
+    const tried = legacy.flatFoldingOld({
+      isFluid: c.isFluid, over: c.over, hasAnyWeaveE: c.hasAnyWeaveE, hasAnyCollarE: c.hasAnyCollarE, o,
+      canUseChainGL: (collar) => { assert.equal(collar, COLLAR); asked.push('collarGL'); return c.collarGL; },
+      makePass: () => { asked.push('folding.pass'); return c.pass; },
+    });
+    const heard = [];
+    const v = flatViewOf({ ...c, euclidChart: 'proj', o });
+    const p = plan.settle(plan.planFlat(v), { collarGL: c.collarGL, 'folding.pass': undefined, 'folding.asks': !!(c.pass && c.pass.canRender && c.pass.render), ringOuter: 0 }, (q) => heard.push(q));
+    assert.equal(p.folding, tried, show(c));
+    assert.deepEqual(heard.filter((q) => IN_ORDER.has(q)), asked, `${show(c)}: the questions`);
+    assert.equal(p.ring, false);
+    assert.equal(p.last, 'flat-2d');
+    seen.add(`${tried} ${asked.join(',')}`);
+  }
+  assert.deepEqual([...seen].sort(), ['false ', 'false collarGL', 'false collarGL,folding.pass', 'false folding.pass', 'true collarGL,folding.pass', 'true folding.pass']);
+});
+
+test('the ring\'s rows in turn where the folding pass did not draw: planFlat against the old lines, over the chart, the fluid, the print under the pane, the motion, chain-gl and the marks', () => {
+  const chains = [null, { isReady: () => false }, { isReady: () => true }];
+  const motions = [null, { open: 0, X: { k: 1 } }, { open: 1 / 30, X: { k: 0 } }, { open: 1 / 30, X: { k: 0.5 } }, { open: 1 / 30, X: { k: -0.5 } }, { open: 1 / 30, X: { k: 2 } }];
+  // (a ring 45 px out, turned 0.5 at an exposure of 1/30, travels 1.5 px: the onset, and a hair either side of it)
+  const cells = grid({ euclidChart: ['ring', 'proj', 'riemann'], isFluid: [false, true], underPaint: [false, true], over: [false, true],
+    motion: motions, chainGL: chains, outer: [0, 44.99, 45, 45.01, 400], underMesh: [false, true], marksOff: [false, true],
+    chosen: [false, true], preview: [null, {}], names: [null, [null], ['P₂']] });
+  const seen = new Set();
+  for (const c of cells) {
+    const o = { motion: c.motion, underMesh: c.underMesh ? () => true : null, preview: c.preview, names: c.names, useDomainGL: false };
+    const radii = [];
+    const old = legacy.flatRingOld({
+      D: { euclidChart: c.euclidChart }, isFluid: c.isFluid, underPaint: c.underPaint ? () => {} : null, over: c.over, o, chainGL: c.chainGL,
+      marksOff: c.marksOff, f: { chosen: c.chosen }, ringOuterPx: (G, y) => { radii.push(y); return c.outer; }, Ge: {}, viewE: null,
+    });
+    const heard = [];
+    const p = plan.settle(plan.planFlat(flatViewOf({ ...c, o })), { ringOuter: c.outer }, (q) => heard.push(q));
+    const tries = [...(p.ring && p.mesh ? ['mesh'] : []), ...(p.ring ? ['2d-blur'] : [])];
+    assert.ok(sameValue(tries, old.tries), `${show(c)}: ${show(tries)} against ${show(old.tries)}`);
+    assert.equal(p.last, old.last, show(c));
+    assert.ok(Object.is(p.ringTravel, old.ringTravel), `${show(c)}: travel ${p.ringTravel} against ${old.ringTravel}`);
+    assert.equal(p.folding, false);
+    assert.deepEqual(heard, radii.map(() => 'ringOuter'), 'the radius asked where the old lines asked it');
+    seen.add(`${old.tries.join('+') || '-'} ${old.last}`);
+  }
+  assert.deepEqual([...seen].sort(), ['- flat-2d', '2d-blur flat-2d', '2d-blur pool', 'mesh+2d-blur pool']);
+});
+
+test('what #c2 keeps over the flat chart the folding pass drew: planOverlay against the old condition, over all of its facts', () => {
+  const names = ['glCones', 'glLines', 'glSegs', 'hasNames', 'hasPreview', 'hasRing', 'hasSelOverlay', 'marksOff', 'chosen'];
+  const seen = new Set();
+  for (let bits = 0; bits < 1 << names.length; bits++) {
+    const d = Object.fromEntries(names.map((k, i) => [k, !!(bits & (1 << i))]));
+    const old = legacy.flatKeepsOld(d);
+    assert.equal(plan.planOverlay('projected', d), old, show(d));
+    seen.add(old);
+  }
+  assert.deepEqual([...seen].sort(), ['full', 'rim']);
+});
+
+test('planFlat reads the facts it is said to read, and no others; it writes none', () => {
+  const read = new Set();
+  const watch = (v) => new Proxy(v, { get(t, k) { read.add(k); return t[k]; }, set() { throw new Error('the plan wrote a fact'); } });
+  for (const c of grid({ euclidChart: ['ring', 'proj'], isFluid: [false, true], underPaint: [false, true], hasAnyCollarE: [false, true], marksOff: [false, true] })) {
+    const o = { motion: { open: 1 / 30, X: { k: 2 } }, underMesh: () => true, useDomainGL: true };
+    plan.settle(plan.planFlat(watch(flatViewOf({ ...c, o, chainGL: { isReady: () => true } }))), { collarGL: true, 'folding.pass': undefined, 'folding.asks': true, ringOuter: 400 });
+  }
+  assert.deepEqual([...read].sort(), ['chainReady', 'chosen', 'euclidChart', 'hasAnyCollarE', 'hasAnyWeaveE', 'hasNames', 'isFluid', 'marksOff', 'motion', 'over', 'preview', 'underMesh', 'underPaint', 'useDomainGL']);
+  assert.deepEqual([...plan.planFlat.asks], ['collarGL', 'folding.pass', 'folding.asks', 'ringOuter']);
+});
