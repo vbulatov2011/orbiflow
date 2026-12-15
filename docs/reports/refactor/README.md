@@ -100,7 +100,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 | 6 | The GL tape: the engines in Node on a recording stand-in for WebGL2, the same commands before and after | **on main** | `tools/plan-tape.mjs`, `tools/lib/tape-*.mjs` |
 | 7 | The levers: the fluid family's and the governor's decisions by device and level, seven lanes side by side, then the old fields out | all seven lanes **on main**: 124 levers in `src/plan-fluid.js`, `plan-fluid-step.js`, `plan-fluid-render.js`, `plan-fluid-sphere.js`, `plan-fluid-parts.js`, `plan-fluid-loop.js`, `plan-governor.js`. Lane Z is **on main** too (the ninth landing): the child engines take the parent's view, and the census allows 310; the four old fields stay while a test reads them. Left: wave 3 (that test converted, then the fields out) | [`design/levers-spec.md`](design/levers-spec.md) |
 | 8 | Take-outs, first wave: twelve lanes of code nothing reaches or written twice | **on main**, all twelve | [`take-outs/lanes.md`](take-outs/lanes.md) |
-| 9 | Take-outs, second wave: eight lanes, about 2,200 lines, after the levers | **begun** (Mon 14 Dec, after lane Z): four of its eight lanes are being built (the pacer, the hands, the Ripples' shaders, the tools); the other four (the fluid, the globe, the disc's painters, the leftovers) wait for the feature session's landing, which holds their files | the same file, section 4; the wave's brief, `tasks/takeout2.task.md` in the campaign's folder |
+| 9 | Take-outs, second wave: eight lanes, about 2,200 lines, after the levers | **three lanes on main** (the tenth landing, Mon 14 Dec): the Ripples' blur shaders, the hands, the tools; the pacer is being built, and the other four (the fluid, the globe, the disc's painters, the leftovers of the loop and the governor) since the feature session's landing; the Ripples' step 3 waits for the fluid lane | the same file, section 4; the wave's brief, `tasks/takeout2.task.md` in the campaign's folder |
 | 10 | Telemetry and the meters: one report of each frame (`frame-report.js`), the host's feed of the meters as a module that runs in Node (`meters.js`), one row for each field of an episode (`episode-fields.js`) | **specified**: ten lanes in five waves. The first wave, which changes no line of `src/`, is **on main**: the episode pinned byte for byte, and the meters' tape (`tools/meter-tape.mjs`, the seventh landing) | [`design/spec-meters.md`](design/spec-meters.md) |
 | 11 | The page's state as six sealed records built from one table (`page-state.js`), the frame's state in `frame-state.js`; a module is handed a record, not 109 names | **specified**: the tape of the loop (`tools/page-tape.mjs`) is **on main** (the seventh landing); the mover of state is being built; then a facade, the readers one file a lane, the bags, the storage last | [`design/spec-state.md`](design/spec-state.md) |
 | 12 | The painters: `D.draw` cut into its four worlds, the painters as rows of one table, every choosing condition in `plan-pane.js` | **specified**; the pane's tape (`tools/pane-tape.mjs`) is **on main** (the eighth landing); no engine file is edited | [`design/spec-painters.md`](design/spec-painters.md) |
@@ -153,11 +153,10 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 
 ## Last true
 
-Mon 14 Dec 2026, early afternoon: steps 1 to 6, 8 and 14 on main; of step 7 its seven lanes and lane Z (the census at
-310; its wave 3 is left); of step 13 its first wave, the split of the browser checks' file and its proof; and the
-first tools of steps 10 to 12 (the meters', the page's and the pane's tapes). Next: the feature session lands Draw and
-the Jets' soft end. Of step 9, the take-outs' second wave, the four lanes that hold none of their files (the pacer,
-the hands, the Ripples' shaders, the tools) are being built; the other four (the fluid, the globe, the disc's
-painters, the leftovers of the loop and the governor) start once those have landed. The second session carries the
-campaign on alone since the first stopped taking work at 05:55. The mover of state waits for its mend on the new main
-(its second look found main had moved under it); the count of whether `npm run t` is enough is being built.
+Mon 14 Dec 2026, late afternoon: steps 1 to 6, 8 and 14 on main; of step 7 its seven lanes and lane Z (the census at
+310; its wave 3 is left); of step 9 three lanes (the tenth landing); of step 13 its first wave, the split of the
+browser checks' file and its proof; and the first tools of steps 10 to 12. The feature session landed Draw and the
+Jets' soft end at 16:19, and its next lane (Riemann's sheet) goes first in the fluid's render file. Being built: the
+second wave's other five lanes; the mover of state's mend on the new main; the mends of what the proof tools' reviews
+left (golden frames, the GL tape, the census, the pattern test, the pane's tape); the count of whether `npm run t` is
+enough; and two small mends of the tools' pipes (the tapes' tar, the ratchet's print).

@@ -10638,6 +10638,75 @@ window handed the plain view in place of the GL context's (one row: a desk with 
 
 **Not tried.** His iPads, phones and Safari. Golden frames are Chromium at his devices' sizes and card names.
 
+**The tenth landing, Mon 14 Dec, late afternoon: three lanes of the take-outs' second wave (step 9), by the second
+session.**
+
+- **The Ripples' blur shaders (lane waves-shaders, CC-6b).**
+  - The three blur shaders of `src/waves-gl.js` are built from one skeleton.
+  - The nine shader texts the file hands to WebGL are the same as before, character for character.
+  - Its step 1 (fluid-99) had been done on main by the tests' lane pins-first. Its step 3 (sw-33) waits for the fluid
+    lane.
+- **The hands (lane hands).**
+  - uv-05: the Unfold's surface shader (`src/vendor/zipper/render3d.js`) loses print modes 1 and 2, which no print has
+    set since wave 1.
+  - shell-01, step A: the speed a hand lets go with is one function, `release.js` `flingVelocity`, for the Pattern and
+    the 3D views. Each caller passes today's rule.
+  - Step B (the Pencil's rule on the Pattern) changes what a hand does, so it waits with the fixes.
+- **The tools (lane tools).**
+  - sw-19: one PNG decoder, in `tools/lib/png.mjs`, where there were three.
+  - sw-36, in part: `tools/lib/serve.mjs` serves the pages of eleven tools.
+  - Left, each with its reason:
+    - sw-18: `tools/perf/probe.mjs` is device code, and a device runs only the commit he approved.
+    - sw-17: the six stepped clocks are not copies of one another.
+    - sw-36's launches: each tool keeps its own flags, and moving them would drop the collector guard's sweep under
+      its floor.
+- **The built page is 2.4 KB smaller.**
+
+**Checks for it.**
+- **Each lane's own, by its builder, on the M5:**
+  - the Ripples:
+    - golden frames, the full set in the five classes: 127,440 frames, every one the same;
+    - the GL tape: 3,381 cells, every one the same;
+  - the hands:
+    - golden frames, the full set in the five classes: every frame the same;
+    - the Unfold, which no golden cell opens, by a script of its own on golden frames' machinery: 15 surfaces in five
+      classes, every frame the same;
+    - the fling over 20,000 calls and 4,000 gestures: none differs, compared with `Object.is`;
+  - the tools:
+    - the decoders compared over 1,909 pictures;
+    - the servers compared over 924 answers;
+    - each changed tool's numbers, before and after.
+- **An independent review of each,** with spoilings of its own. No must. The reviewers also ran:
+  - the Ripples: the shader texts, by another method;
+  - the hands: the fling over 40,000 trails;
+  - the tools: 1,976 pictures and 1,568 requests.
+- **At the landing, on main `92931a0`:**
+  - **Main moved during the first gate.** The landing was first taken onto `7fe34ba`. Main then took a session's
+    rule for coordinating in the Hub's Discussion, and its meter of the disc's rim. The landing was rebased onto
+    that and gated again.
+  - **One conflict.** `tools/repro-episode.mjs`'s imports: main had added two where the lane put its own, and all
+    three are kept.
+  - **The lander's words.** A comment in `src/vendor/folding/pattern.js` still said the modes wait; it now says they
+    are gone. A note was added under the harness's inventory of copies.
+  - **The gate:**
+    - the unit suite: 3,384 tests, none failing (3 skipped);
+    - the whole browser ratchet: 2,771 checks in 229 sections, 31 failing, each named in `test/check-baseline.json`
+      (exit 0);
+    - golden frames' sample in the five classes against `92931a0`: 42 cells and 2,777 frames in each, every frame the
+      same;
+    - the GL tape against `92931a0`: 3,381 cells, every one the same.
+
+**Nothing to look at.** The page must be as it was on every device.
+
+**Found on the way, and left.**
+- The folder server's check of a path lets through a sibling folder whose name begins with the served folder's. It is
+  inherited from two tools, local only.
+- The one decoder is about a fifth slower on a full-size picture than the audit's own was.
+- `turn.js`'s rule for the Pencil is not monotonic near 35 to 40 ms. Mending it changes behaviour, so it waits with
+  the fixes.
+
+**Not tried.** His iPads, phones and Safari; bench-ios and bench-safari, which need a device.
+
 ## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
 
 > evaluate Mapbox Earcut
