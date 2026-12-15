@@ -26,6 +26,14 @@ const within = (value, max) => Number.isFinite(value) && value >= 0 && value <= 
 const blankWindow = r => r.blankFramesMode === 'window-delta' && count(r.blankFrames)
   && count(r.blankProbes) && r.blankFrames <= r.blankProbes;
 
+// A full pair count is independent of the bounded event sample. Never
+// infer a late picture from a missing or still-pending timestamp.
+export function presentationCounts(r) {
+  const p = r.stood?.presentation;
+  if (!p || !count(p.pairs) || !p.pairs || !count(p.held) || !count(p.lost) || p.held + p.lost > p.pairs) return null;
+  return p;
+}
+
 // Use the same measured-only warnings as the daily visual report. A
 // slow timer or high CPU pressure on its own is not a picture fault.
 export function hasVisualWarning(r) {

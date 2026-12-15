@@ -18138,3 +18138,24 @@ on `9e24c1c` predates the handle measurement. Its missing detail stays unknown.
 
 **Waiting for his look** — [Cut handle](https://yaroslavvb.github.io/orbiflow/#k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=chain&marks=0&v=0_0.3863447319_0.5149846874_1.746038839&eye=-0.288_0.341_1_0.108&s=aA&tab=surface)
 on his M5 in Chrome.
+
+## Tue 15 Dec 2026 · Hub #222 · Local counts for the Pixel 10 timing case
+
+> Yeah, there were significant jerks, at least once every second, and I think they might not be caught by the telemetry on my phone.
+
+**Class.** See n-1214-204726 at 20:47 on Mon 14 Dec, the original telemetry
+for episode 17894 and the zero-skip follow-up above. Its old timing grid
+cannot supply exact event spacing. New timed pairs already reached storage,
+but the local view summary could leave out all the pairs from a short visit.
+
+- 0. Tested holds, co-presentation, missing timestamps, contradictory counts,
+  stale samples, a normal draw, a view change and both 60 and 120 Hz.
+- 1. The live and reloaded summaries both retain the outgoing print.
+- 7. Held and co-presented pairs keep their own totals. Neither adds a skip.
+- 8. Read three existing counts during summarization. No extra storage or probes.
+- 10. Reproduced two failures on `bf9626f`. Passed 63 focused units and seven
+  browser checks in Chromium at simulated Pixel 10 size on the mini.
+- 11. Counts cover only the listed episodes. No new attended return, hardware
+  run, Safari or full gate. The physical cause remains open.
+
+**Waiting for his look** at [442 Scrolls at ×16 on Pixel 10 Chrome](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=27.8800447_-10.7521239_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1).

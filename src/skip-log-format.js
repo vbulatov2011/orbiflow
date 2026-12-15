@@ -1,7 +1,7 @@
 // skip-log-format.js — Pure storage, URL/host, UA/GPU, cause, swipe, and episode formatting helpers.
 
 import { inferDeviceModelHint } from './device-profile.js';
-import { hasVisualWarning, historyReadings, isPictureAlert } from './skip-log-history.js';
+import { hasVisualWarning, historyReadings, isPictureAlert, presentationCounts } from './skip-log-history.js';
 import { sampleKey } from './visual-samples.js';
 import { createScaleReversalTracker } from './scale-reversals.js';
 
@@ -276,7 +276,8 @@ export function summarizeSkipReports(reports) {
       if (rJerks === 0 && (Number(rSb.inputCadence) || 0) > 0) rJerks = Number(rSb.inputCadence) || 0;
     }
     totalDragCadenceJerks += rJerks;
-    if (!(skips > 0) && !(rJerks > 0) && !hasVisualWarning(r)) continue;
+    const timing = presentationCounts(r);
+    if (!(skips > 0) && !(rJerks > 0) && !timing?.held && !timing?.lost && !hasVisualWarning(r)) continue;
     totalSkips += skips;
     const sig = r.sig || '?', print = r.print || '?', chart = r.chart || '?';
     const dev = r.device?.gpuClass || r.device?.deviceClass || r.deviceClass || 'unknown';
@@ -287,6 +288,13 @@ export function summarizeSkipReports(reports) {
       groups.set(key, g);
     }
     g.skips += skips; g.dragCadenceJerks += rJerks; g.episodes++;
+    // Like the other per-view totals, these cover only the listed episodes.
+    if (timing) {
+      g.presentation ??= { pairs: 0, held: 0, lost: 0 };
+      g.presentation.pairs += timing.pairs;
+      g.presentation.held += timing.held;
+      g.presentation.lost += timing.lost;
+    }
     const hm = Number(r.handoverMaxMs ?? r.maxHandoverMs ?? 0);
     if (Number.isFinite(hm) && hm > g.maxHandoverMs) g.maxHandoverMs = hm;
     if (Number.isFinite(r.ts) && r.ts > g.lastTs) g.lastTs = r.ts;

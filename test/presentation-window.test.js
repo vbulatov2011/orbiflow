@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSyncMonitor } from '../src/vsync.js';
 import { createSkipLogger } from '../src/skip-log.js';
-import { compactReportForStorage } from '../src/skip-log-format.js';
+import { compactReportForStorage, summarizeSkipReports } from '../src/skip-log-format.js';
 
 // n-1214-204726, episode 17894. Play at ×16, a 60 fps target and
 // durations in steps of 1/120 s. Check both clocks and both sides of a
@@ -149,10 +149,35 @@ test('a short zero-skip view keeps holds, losses and closed gaps with the outgoi
         assert.equal(sent[0].frames, kind === 'gaps' ? 2 : 1);
         assert.equal(sent[0].skips, 0);
         assert.equal(sent[0].stood.presentation[kind], 1);
+        const stored = JSON.parse(JSON.stringify(compactReportForStorage(sent[0])));
+        for (const summary of [log.summary(), summarizeSkipReports([stored])]) {
+          assert.equal(summary.totalSkips, 0);
+          if (kind === 'gaps') assert.deepEqual(summary.byView, []);
+          else {
+            assert.equal(summary.byView.length, 1, kind);
+            const row = summary.byView[0];
+            assert.equal(row.print, 'scrolls');
+            assert.deepEqual(row.presentation, { pairs: 1, held: +(kind === 'held'), lost: +(kind === 'lost') });
+          }
+        }
       }
       assert.equal(mon.getPresentation(), null);
     } finally { log.close(); }
   }
+});
+
+test('local timing totals use complete pair counts, never samples, gaps or contradictory values', () => {
+  const row = presentation => ({ sig: '442', print: 'scrolls', skips: 0, stood: { presentation } });
+  const reports = [
+    row({ pairs: 1, held: 1, lost: 1 }), row({ pairs: 1, held: '1', lost: 0 }),
+    row({ pairs: 0, held: 0, lost: 0, gaps: 2, missing: 4, pending: 1 }),
+    row({ pairs: 5, held: 0, lost: 0, samples: [{ kind: 'held' }] }),
+    row({ pairs: 3, held: 1, lost: 2 }), row({ pairs: 30, held: 15, lost: 0 }),
+  ];
+  const summary = summarizeSkipReports(reports);
+  assert.equal(summary.byView[0].episodes, 2);
+  assert.equal(summary.totalSkips, 0);
+  assert.deepEqual(summary.byView[0].presentation, { pairs: 33, held: 16, lost: 2 });
 });
 
 test('idle wake keeps the original hold time and Play reports it before the smooth heartbeat', async () => {
