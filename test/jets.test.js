@@ -794,7 +794,10 @@ test('the two looks: the even one is the module\'s own; the flashes set a fading
     const half = Math.log(0.5) / Math.log(JET_ENGINE.dyeFade) / 60;
     assert.ok(JET_ENGINE.dyeFade < 1 && half > 1.5 && half < 5, `half of the ink is gone in ${half.toFixed(2)} s`);
     // (the seep leaves the ground dim: far under a stream's ink, so that the dark is not flat black)
-    assert.ok(JET_ENGINE.seepCap > 0 && JET_ENGINE.seepCap <= 0.15 && JET_ENGINE.seepCap < JET_LOOKS.fill.seepCap / 4);
+    // Even at maximum lit ink (1.18), the replenished quiet ground
+    // should pick up no more than three 8-bit levels of its colour.
+    assert.ok(JET_ENGINE.seepCap > 0 && JET_ENGINE.seepCap * (1.18 - 0.035) * 255 <= 3);
+    assert.ok(JET_ENGINE.seepCap < JET_LOOKS.fill.seepCap / 4);
     // (the flow is the even look's)
     for (const key of ['velFade', 'curl', 'seep', 'seepReach']) assert.equal(JET_ENGINE[key], JET_LOOKS.fill[key], key);
     assert.equal(setJetLook('anything else'), 'glow');                      // (only 'fill' names the even look)

@@ -19056,3 +19056,35 @@ only complete bursts over the interior. The 15th percentile must reach
 22/255 with distinct bright ink in eight frames. Two such bursts raise
 a warning. Naturally dense ink can do that too. The old visit has no
 such reading, so the screenshot remains the evidence.
+
+**Change.** Glow kept replenishing thin dye to 10% opacity. That can
+leave a blue-green tint after the stream has faded. Lower the cap to
+1% on the base and zoom grids. This keeps a hint of the surrounding ink
+and leaves the velocity solver, stream brightness, fade rate, Fill look,
+shutter, light and background RGB alone. It also lets the light ground
+show through between the streams in day mode.
+
+- 0. Tested Glow at a shared setting across hyperbolic, flat, spherical
+  and mirrored views. The new alert is limited to dark hyperbolic discs
+  that cover the sample region. It cannot label every kind of haze.
+- 1. Verified both collector projections, a saved row, dashboard, daily
+  join, replay and the two themes.
+- 2. The saved wheel trace replayed with full path coverage.
+- 3. In a separate seeded comparison at the recorded 1371 × 716 CSS
+  size and 512 dye grid, 450 steps and six wheel inputs, the central
+  area at or below luma 19/255 rose from 6.3% to 24.1%. Bright
+  98th-percentile luma stayed at 194/255.
+- 7. The same view without wheel input went from 10.2% to 32.7%
+  near the ground. The turn can reveal the tint, but is not necessary.
+- 8. Reused the RGB samples before bloom. No added GPU read or pixel
+  upload. The mini was heavily loaded, so no timing comparison.
+- 9. Checked the dashboard at laptop and Pixel 9 widths.
+- 10. With 450 warm-up steps, the recorded pan raised the warning in
+  5 of 6 bursts before the change and 0 of 6 after. On a fresh
+  simulation the old setting gave 0 of 4. This is one controlled
+  reproduction, not a reconstruction of the original pixels.
+- 11. Inspected 18 focused Chromium stills at the nine screen and frame
+  profiles. No physical handset, Safari, M5 evaluation or full gate.
+  Scheduled device runs require renewed approval for the daily changes.
+
+**Waiting for his look** in [the original Spacesheep view](<https://spacesheep.dev/@yaroslavvb/orbiflow#k=3333&p=01a.a23&c=2.63392_0_0&print=jets&v=1_-1.0500363749_1.2537067821_1.402609975>) on M5 Chrome and the [private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-125122-1).

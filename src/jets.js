@@ -79,7 +79,11 @@ export const TUNE = {
  */
 export const JET_LOOKS = {
   fill: { velFade: 0.992, dyeFade: 1, curl: 6, viscosity: JETS_VISCOSITY, seep: 0.1, seepCap: 0.7, seepReach: 2 },
-  glow: { velFade: 0.992, dyeFade: 0.9955, curl: 6, viscosity: JETS_VISCOSITY, seep: 0.1, seepCap: 0.1, seepReach: 2 },
+  // Repeated seep replenishes even untouched ground. At 10% the
+  // neighbours' colour stayed visible long after a flash had faded.
+  // Keep the shared base and zoom floor within ~3 display levels of
+  // the ground before lighting, without damping the streams themselves.
+  glow: { velFade: 0.992, dyeFade: 0.9955, curl: 6, viscosity: JETS_VISCOSITY, seep: 0.1, seepCap: 0.01, seepReach: 2 },
 };
 /** The engine's numbers as they stand (the look that is on; tools may change them: fluid-loop.js, jetsTune). This module opens with `fill`, the look its own tests measure; the page opens with `glow` (fluid-loop.js). */
 export const JET_ENGINE = { ...JET_LOOKS.fill };
