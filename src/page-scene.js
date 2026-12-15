@@ -83,8 +83,8 @@ export function createSceneHelper(deps) {
   let kagomeSaid = '';
 
   function kagomeKinds(wit, lit = null) {
-    const m = deps.getModel();
-    const featAt = deps.getFeatAt();
+    const m = deps.page.view.m;
+    const featAt = deps.page.view.featAt;
     return {
       colors: wv.colors,
       // (a polygon of mirrors with no cone point inside it: a run of sides that ends at two right angles is the band that
@@ -101,7 +101,7 @@ export function createSceneHelper(deps) {
           if (x) return x.color;
         }
         if (q.arc !== undefined) {
-          const fLen = deps.getFeats().length;
+          const fLen = deps.page.view.feats.length;
           return COLORS[(fLen + q.arc) % COLORS.length];
         }
         return null;
@@ -136,7 +136,7 @@ export function createSceneHelper(deps) {
   }
 
   function evalKagomeStatus(quiet = true) {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     if (!m) return { ok: false, staticInfeasible: true, reason: 'no-geometry', bands: 0, crossings: 0, wAdapt: 0 };
     deps.ensureGeoFresh();
     const key = encode(m);
@@ -170,18 +170,18 @@ export function createSceneHelper(deps) {
    * wide), or pieces of rim near the edge would come and go as the picture moves.
    */
   function sceneRadius() {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     const disc = deps.getDisc();
     const print = deps.getPrint();
     if (m.kind === 'E') return Math.min(20 / (disc.cellScale || 1), disc.radius());
     let reach = 0;
-    const collar = deps.getCollar();
+    const collar = deps.page.pane.collar;
     if (deps.strandy() && collar && m.kind === 'H') for (const p of collar) if (p && p.reach > reach) reach = p.reach;
     // On Disc/Klein with WebGL2 chainGL, include a slight outer pad so the smooth boundary fade band sits
     // right at the rim and outer Voronoi collars never pop in or out under Twist/Length sliders.
     // Use static capability (hasChainGL) + print kind rather than transient isActive() so sceneRadius
     // never toggles ±0.35 between rest and motion on 2D-rest prints (Kagome/Weave/Pebbles/Commas).
-    const glPad = print.kind === 'chain' && disc.hasChainGL() && deps.getChartKind() !== 'uhp' ? 0.35 : 0;
+    const glPad = print.kind === 'chain' && disc.hasChainGL() && deps.page.view.chartKind !== 'uhp' ? 0.35 : 0;
     // (a band, or a figure, comes into a corner of the picture from a copy whose middle is further out by its reach; and
     // the copies fade over the scene's last 0.65, chain-gl-layers.js, setFadeZUniform. While the corners lie outside the
     // disc all that happens at its rim. Zoomed in until they lie inside, it happened in the picture: on 3333 at zoom 2.5,
@@ -193,10 +193,10 @@ export function createSceneHelper(deps) {
   }
 
   function weaveOf(raw, lit) {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     const print = deps.getPrint();
     const disc = deps.getDisc();
-    const feats = deps.getFeats();
+    const feats = deps.page.view.feats;
     const times = deps.getTimes();
     if (m.kind === 'B' || m.kind === 'S') {
       emptyKagome(print, encode(m), kagomeStaticStatus(m, null));
@@ -271,9 +271,9 @@ export function createSceneHelper(deps) {
   }
 
   function chainOf(opts = {}) {
-    const m = deps.getModel();
+    const m = deps.page.view.m;
     const print = deps.getPrint();
-    const feats = deps.getFeats();
+    const feats = deps.page.view.feats;
     if (m.kind === 'B') return [];
     const kind = opts.outlines ? 'outlines' : (deps.fluidy() ? 'chain' : print.kind);
     if (m.kind === 'S') {
@@ -298,8 +298,8 @@ export function createSceneHelper(deps) {
   // walked while nothing moves, so that the first frame of a drag finds them, and nothing that stands is touched.)
   function buildSceneForCurrent(preRaw = null, sliding = false, moving = false, allowOnlyLines = false, marksAlone = false) {
     deps.ensureGeoFresh();
-    const m = deps.getModel();
-    const moves = deps.getMoves();
+    const m = deps.page.view.m;
+    const moves = deps.page.view.moves;
     if (!m || m.kind === 'B') {
       const sc = { kind: 'B', cones: [], lines: [] };
       deps.setSceneState(sc, false, false, moves, m ? encode(m) : '');
@@ -310,8 +310,8 @@ export function createSceneHelper(deps) {
       deps.setSceneState(sc, false, false, moves, encode(m));
       return { raw: sc, frames: [], euclidCommas: null, onlyLines: false };
     }
-    const feats = deps.getFeats();
-    const featAt = deps.getFeatAt();
+    const feats = deps.page.view.feats;
+    const featAt = deps.page.view.featAt;
     const disc = deps.getDisc();
     const fluid = deps.getFluid();
     const print = deps.getPrint();
@@ -319,23 +319,23 @@ export function createSceneHelper(deps) {
     const governor = deps.getGovernor();
     const paneOn = deps.isPaneOn();
     const inLodStill = deps.isInLodStill();
-    const chartKind = deps.getChartKind();
-    const uhpAngle = deps.getUhpAngle();
-    const patZoom = deps.getPatZoom();
-    const collar = deps.getCollar();
+    const chartKind = deps.page.view.chartKind;
+    const uhpAngle = deps.page.view.uhpAngle;
+    const patZoom = deps.page.view.patZoom;
+    const collar = deps.page.pane.collar;
     const nF = feats.length;
     const isMD = m.kind === 'H' && !!m.st.mirrorDouble;
     const extraCorners = m.kind === 'H' && !isMD ? m.st.corners || [] : [];
     let rBase = sceneRadius();
-    if (deps.both() && deps.getMainTab() === 'surface') rBase = Math.min(rBase, 3.6);
+    if (deps.both() && deps.page.layout.mainTab === 'surface') rBase = Math.min(rBase, 3.6);
     const fluidOn = deps.fluidy() && fluid.hasDomain();
     const slimFluid = !!(
       !inLodStill &&
       fluidOn &&
       !deps.marksOn() &&
-      !deps.getSel().length &&
-      deps.getActive() === null &&
-      !deps.getPv() &&
+      !deps.page.choice.sel.length &&
+      deps.page.choice.active === null &&
+      !deps.page.choice.pv &&
       !(m.kind === 'H' && (m.st.elementary || (m.st.F || 0) > 0 || (m.st.halfFunnels || 0) > 0)) &&
       !(m.kind === 'E' && m.euclid && m.st && (m.st.frieze || m.st.rosette))
     );
@@ -492,8 +492,8 @@ export function createSceneHelper(deps) {
     kgProbe,
     getKagomeState: () => kagomeState,
     resetKagome: () => { kagomeState = null; kagomeStateKey = ''; kgProbe.W = null; kgProbe.at = ''; },
-    looseWeave: () => looseWeave(deps.getModel()),
-    throughOf: (c) => throughOf(deps.getModel(), c),
+    looseWeave: () => looseWeave(deps.page.view.m),
+    throughOf: (c) => throughOf(deps.page.view.m, c),
     kagomeKinds,
     setKagomeState,
     evalKagomeStatus,

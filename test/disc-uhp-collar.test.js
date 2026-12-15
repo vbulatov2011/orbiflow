@@ -95,11 +95,14 @@ function sceneOf(s, [W, H], { angle, zoom, R }) {
   let got = null;
   const disc = { chainGL: () => true, rect: () => ({ width: W, height: H }), Rpx: () => 0.5 * Math.min(W, H) * zoom, radius: () => R, cornerAt: () => Infinity, hasChainGL: () => true, cellScale: 1 };
   const deps = {
-    ensureGeoFresh() {}, getModel: () => m, getMoves: () => 0, setSceneState: (sc) => { got = sc; }, getFeats: () => feats, getFeatAt: () => featAt,
+    page: {
+      view: { m, moves: 0, feats, featAt, chartKind: 'uhp', uhpAngle: angle, patZoom: zoom },
+      choice: { sel: [], active: null, pv: null }, layout: { mainTab: 'surface' }, pane: { collar: s.collars.chain },
+    },
+    ensureGeoFresh() {}, setSceneState: (sc) => { got = sc; },
     getDisc: () => disc, getFluid: () => ({ hasDomain: () => false }), getPrint: () => ({ kind: 'chain', corner: [], size: [], cornerSize: [] }),
     getLodGov: () => ({ jsEma: 0, lod: 0, hasDir: false }), getGovernor: () => null, isPaneOn: () => false, isInLodStill: () => false,
-    getChartKind: () => 'uhp', getUhpAngle: () => angle, getPatZoom: () => zoom, getCollar: () => s.collars.chain, both: () => false,
-    getMainTab: () => 'surface', fluidy: () => false, marksOn: () => true, getSel: () => [], getActive: () => null, getPv: () => null,
+    both: () => false, fluidy: () => false, marksOn: () => true,
     strandy: () => true, fluidHasStructuralOverlay: () => false, figured: () => false, figureTheta: () => feats.map(() => 0),
     ensureCommas() {}, layCorners() {}, activeEuclidChart: () => 'plane', isFrieze: () => false, isRosette: () => false, styleOf: () => 'commas', say() {},
   };

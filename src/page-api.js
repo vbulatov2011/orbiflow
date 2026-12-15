@@ -22,14 +22,13 @@ export function installPageApi(deps) {
   const {
     $, INITIAL_SEARCH, INITIAL_HASH, PRINTS, stage, disc, fluid, paneBridge, pane, paneGap,
     motionPacer, playCtrl, viewsUI, sceneCtrl, pageFidelity, pageLoop, printMenuUI, catalogUI,
-    chromeUI, pathUI, getPenTaps, getPenHover, getAbout, getZipView, getUnfView, getModel,
-    getFeats, getPrint, getSel, getCollar, getHome, getGone, getTrip, getPhases, getGlide,
-    getPatZoom, getUhpAngle, getMainTab, getOpenCut, getToy, getDecomposing, isDark, isShown2,
+    chromeUI, pathUI, getPenTaps, getPenHover, getAbout, getZipView, getUnfView, getPrint, getMainTab, isDark, isShown2,
     isShown3, activeChart, figured, styleOf, figureTheta, marksOn, fullAddress, ensureGeoFresh,
-    ensureLayoutFresh, getLayout, ensureScene, evalKagomeStatus, unfoldKey, unfoldWhy, aim, aims, aimLook,
+    ensureLayoutFresh, ensureScene, evalKagomeStatus, unfoldKey, unfoldWhy, aim, aims, aimLook,
     playable, goOn, goLine, choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme,
-    setMarks, setPrint, stepView, cutNow, joinNow, showCut, zipUp, unfoldUp, setToyAsked, hitKey,
-    toyDue, setToy, setDirty2, request, coiCtrl, getTimes,
+    setMarks, setPrint, stepView, cutNow, joinNow, showCut, zipUp, unfoldUp, hitKey,
+    toyDue, setToy, request, coiCtrl, getTimes,
+    page,
   } = deps;
 
   const { meter, governor, holdTier, latencyMeter, syncStats, setTopline, getSkipLog, getIdleSleepCtrl } = pageFidelity;
@@ -44,7 +43,7 @@ export function installPageApi(deps) {
 
   /** Draw the pattern once at a fixed motion LOD/tier for test inspection. */
   function lodStill(lod = 0, tier = 0, motion = null) {
-    if (!getModel() || !isShown2() || paneBridge.on) return false;
+    if (!page.view.m || !isShown2() || paneBridge.on) return false;
     const was = [lodGov.lod, lodGov.drsTier, lodGov.hasDir, lodGov.jsEma];
     lodGov.lod = Math.max(0, Math.min(1, Number(lod) || 0));
     lodGov.drsTier = tier === 2 ? 2 : tier === 1 ? 1 : 0;
@@ -55,7 +54,7 @@ export function installPageApi(deps) {
       setInLodStill(false);
       lodGov.lod = was[0]; lodGov.drsTier = was[1]; lodGov.hasDir = was[2]; lodGov.jsEma = was[3];
     }
-    setDirty2(true); request();
+    page.pane.dirty2 = true; request();
     return true;
   }
 
@@ -111,7 +110,7 @@ export function installPageApi(deps) {
   // copies of the surface's piece the fluid's piece holds.)
   const { tc } = registerApi({
     tc: (text) => {
-      const m = getModel();
+      const m = page.view.m;
       if (text !== undefined && m) { const a = text ? tcParse(String(text)) : null; if (a) tcSet({ ...a, sig: tcSigOf(m) }); else tcClear(); }
       const a = tcGet(), d = fluid.getDomain();
       return {
@@ -284,8 +283,8 @@ export function installPageApi(deps) {
     penTaps: getPenTaps,
     penHover: getPenHover,
     state: () => {
-      const m = getModel();
-      const feats = getFeats();
+      const m = page.view.m;
+      const feats = page.view.feats;
       const print = getPrint();
       const ks = evalKagomeStatus(true);
       const ab = getAbout();
@@ -293,21 +292,21 @@ export function installPageApi(deps) {
         sig: sigText(m),
         kind: m.kind,
         chart: activeChart(),
-        uhpAngle: getUhpAngle(),
-        zoom: getPatZoom(),
+        uhpAngle: page.view.uhpAngle,
+        zoom: page.view.patZoom,
         feats: feats.map((x) => x.key),
         cuts: cutsOf(m),
         pieces: piecesOf(m),
-        sel: getSel().map(keyOf),
-        moving: getPhases().length > 0 || !!getGlide() || !!playCtrl.getPlay() || disc.moving() || (isShown3() && stage.wheeling()),
+        sel: page.choice.sel.map(keyOf),
+        moving: page.figure.phases.length > 0 || !!page.hand.glide || !!playCtrl.getPlay() || disc.moving() || (isShown3() && stage.wheeling()),
         playWaits: playCtrl.isWaiting(),                                     // (Play is on and the pattern is out of sight)
         address: fullAddress(),
         printPaused: playCtrl.isPrintPaused(),
-        gliding: getGlide() ? getGlide().id : null,
+        gliding: page.hand.glide ? page.hand.glide.id : null,
         pane: paneBridge.on,
         chainGL: disc.chainGL(),
         print: print.kind,
-        zipSteps: deps.getZipSteps(),
+        zipSteps: page.figure.zipSteps,
         guest: typeof deps.getGuest === 'function' ? deps.getGuest() : null,
         unfold: unfoldKey(),
         unfoldWhy: unfoldWhy ? unfoldWhy() : '',
@@ -324,14 +323,14 @@ export function installPageApi(deps) {
         quality: meter.qualityName(),
         meterFit: meter.getMeterFit(),
         fluidActive: fluid.isActive(),
-        main: getMainTab(),
-        dec: getDecomposing(),
+        main: page.layout.mainTab,
+        dec: page.layout.decomposing,
         marksOn: marksOn(),
         info: !!(ab && ab.isOpen()),
         infoAt: ab ? ab.token() : '',
-        toy: getToy(),
+        toy: page.layout.toy,
         full: isFull(),
-        open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })() ?? getOpenCut(),
+        open: (() => { const c = document.querySelector('#cards .card[data-open="1"]'); return c ? Number(c.dataset.cut) : null; })() ?? page.choice.openCut,
         dark: isDark(),
         settling: isShown2() && !isFluidBare() && disc.namesPending(),
         theta: print.theta.slice(),
@@ -340,7 +339,7 @@ export function installPageApi(deps) {
     },
     motion: {
       get: () => ({ ...motionPacer.snapshot(), draws: getFrameDrawCount(), blurredDraws: getBlurredDrawCount(), lastBlur: getLastFrameBlurred() }),
-      set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); setDirty2(true); request(); return motionPacer.snapshot(); },
+      set: (cfg) => { motionPacer.setConfig(cfg); if (stage.setMotion) stage.setMotion(cfg); page.pane.dirty2 = true; request(); return motionPacer.snapshot(); },
       blurInfo: () => (paneBridge.on && pane && pane.state().glInfo ? pane.state().glInfo : disc.blurInfo()),
       lod: () => ({
         ...protoStats,
@@ -368,28 +367,28 @@ export function installPageApi(deps) {
     getLatency: () => latencyMeter.episodeStats(),
     getPerfSummary: (n) => perf.summary(n),
     getView: () => {
-      const m = getModel();
+      const m = page.view.m;
       return {
         sig: m ? sigText(m) : '',
         print: getPrint().kind,
         chart: activeChart(),
         playing: !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go'),
-        decomposing: !!getDecomposing(),
+        decomposing: !!page.layout.decomposing,
       };
     },
     setDecompose: (on) => setDecompose(on),
     marksOn,
     setMarks: (on) => setMarks(on, true),
-    tc: text => tcLive() && tcSigOf(getModel()) ? tc(text).text : null,
+    tc: text => tcLive() && tcSigOf(page.view.m) ? tc(text).text : null,
     setMain: (tab) => setMain(tab),
     isFull, setFull,
     getMainTab,
     isShown2, isShown3: deps.isShown3,
     surfaceViews: deps.surfaceViews,
-    cutSelection: () => getSel().map(endTokens(getModel()).of).join(''),
+    cutSelection: () => page.choice.sel.map(endTokens(page.view.m).of).join(''),
     chooseEnd: token => {
       if (token === 'clear') { choose(null); return true; }
-      const end = endTokens(getModel()).end(token);
+      const end = endTokens(page.view.m).end(token);
       if (!end) return false;
       choose(end);
       return true;
@@ -397,7 +396,7 @@ export function installPageApi(deps) {
     applyCut: () => {
       if ($('cut').disabled || getZipView()?.isOpen() || getUnfView()?.isOpen()) return false;
       cutNow();
-      return getSel().length === 0;
+      return page.choice.sel.length === 0;
     },
     guests: {
       zip: { open: () => zipUp(), close: () => getZipView()?.close(), isOpen: () => !!getZipView()?.isOpen() },
@@ -434,10 +433,10 @@ export function installPageApi(deps) {
     setMain,
     setDecompose,
     setInfo,
-    setToy: (on) => { setToyAsked(!!on); setToy(toyDue()); },
+    setToy: (on) => { page.layout.toyAsked = !!on; setToy(toyDue()); },
     setFull: (on, screen = false) => setFull(on, { screen }),
     setJetsLook: (name) => fluid.setJetsLook(name),
-    describe: () => describe(sigOf(getModel())),
+    describe: () => describe(sigOf(page.view.m)),
     setTheme,
     theme: (want) => { if (want === 'dark' || want === 'light') setTheme(want); return isDark() ? 'dark' : 'light'; },
     setMarks: (on) => setMarks(on),
@@ -448,9 +447,9 @@ export function installPageApi(deps) {
     marksShown: () => disc.marksShown(),
     commaStats: () => disc.commaStats(),
     figures: () => {
-      const m = getModel();
+      const m = page.view.m;
       const print = getPrint();
-      const feats = getFeats();
+      const feats = page.view.feats;
       if (!m || !figured(print.kind)) return null;
       ensureGeoFresh();
       const hyp = m.kind === 'H' && !m.st.elementary;
@@ -462,16 +461,16 @@ export function installPageApi(deps) {
     show: showCut,
     shot,
     pane: () => (pane && paneBridge.on ? pane.state() : null),
-    usePane: (on) => { paneBridge.want = !!on; deps.paneBuild(false, true); setDirty2(true); request(); },
+    usePane: (on) => { paneBridge.want = !!on; deps.paneBuild(false, true); page.pane.dirty2 = true; request(); },
     paneApi: () => pane,
-    layout: () => (ensureLayoutFresh(), getLayout()),
+    layout: () => (ensureLayoutFresh(), page.figure.L),
     stage,
     disc,
     scene: () => ensureScene(),
     aim: () => ({ aims: aims(), top: aim.top, bot: aim.bot, loose: aim.loose, turns: aim.turns, off: aims() ? aimLook() : null }),
-    model: () => getModel(),
-    collar: () => getCollar(),
-    home: () => getHome().slice(),
+    model: () => page.view.m,
+    collar: () => page.pane.collar,
+    home: () => page.view.home.slice(),
     play: () => playCtrl.playSummary(),
     playable: (x, y) => {
       const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null;
@@ -485,9 +484,9 @@ export function installPageApi(deps) {
       const l = goLine();
       return l ? { len: l.len, F: l.F || null, t: l.t || null, axis: l.axis || null, spin: !!l.spin, pan: !!l.pan } : null;
     },
-    gone: () => getGone().slice(),
-    trip: () => getTrip(),
-    place: () => apply(getGone(), ORIGIN),
+    gone: () => page.view.gone.slice(),
+    trip: () => page.view.trip,
+    place: () => apply(page.view.gone, ORIGIN),
     paneGap,
     times: getTimes(),
     coi: () => coiCtrl.getState(),

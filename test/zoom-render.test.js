@@ -484,14 +484,16 @@ test('222× UHP Clocks carries the same visible labels as the full walk, even on
   assert.ok(decByDefault(model, false));
   const control = createDisc(canvas), fast = createDisc(canvas);
   for (const d of [control, fast]) d.setChart('uhp', angle);
-  const noop = () => {}, no = () => false, zero = () => 0, empty = () => [];
+  const noop = () => {}, no = () => false, empty = () => [];
   let full;
   const scene = createSceneHelper({
-    ensureGeoFresh: noop, getModel: () => model, getMoves: zero, getFeats: () => feats,
-    getFeatAt: () => new Map(feats.map((f) => [f.key, f])), getDisc: () => control,
+    page: {
+      view: { m: model, moves: 0, feats, featAt: new Map(feats.map((f) => [f.key, f])), chartKind: 'uhp', uhpAngle: angle, patZoom: 1 },
+      pane: { collar: [] },
+    },
+    ensureGeoFresh: noop, getDisc: () => control,
     getFluid: noop, getPrint: () => ({ kind: 'clocks' }), getLodGov: () => ({ jsEma: 0, lod: 0 }),
-    getGovernor: noop, isPaneOn: no, isInLodStill: no, getChartKind: () => 'uhp', getUhpAngle: () => angle,
-    getPatZoom: () => 1, getCollar: empty, strandy: no, both: no, fluidy: no, marksOn: no,
+    getGovernor: noop, isPaneOn: no, isInLodStill: no, strandy: no, both: no, fluidy: no, marksOn: no,
     figureTheta: empty, figured: no, setSceneState: (sc) => { full = sc; },
   });
   const opts = {
@@ -552,7 +554,11 @@ test('zoomed in on the disc and on Klein\'s chart, every band in sight is in the
       const m = makeModel(parseSignature(sig)); shift(m, mul(rot(0.7 * k), tx(0.23 * k))); fence(m);
       const feats = featuresOf(m), collar = rimsMapToCollar(rims(m, Object.fromEntries(feats.map((f) => [f.key, 0]))), feats), of = new Map(feats.map((f, i) => [f.key, i])), reach = Math.max(...collar.map((c) => (c && c.reach) || 0));
       const G = chartGeom(chart, v.width > 900 ? v.width / 2 : v.width, v.height, 0, zoom), disc = { radius: () => viewRadius(G), cornerAt: () => cornerRadius(G), hasChainGL: () => true };
-      const { sceneRadius } = createSceneHelper({ getModel: () => m, getDisc: () => disc, getPrint: () => ({ kind: 'chain', size: [], cornerSize: [] }), getCollar: () => collar, getChartKind: () => chart, strandy: () => true, figured: no, getFeats: () => feats, getGovernor: none });
+      const { sceneRadius } = createSceneHelper({
+        page: { view: { m, chartKind: chart, feats }, pane: { collar } },
+        getDisc: () => disc, getPrint: () => ({ kind: 'chain', size: [], cornerSize: [] }),
+        strandy: () => true, figured: no, getGovernor: none,
+      });
       const R = sceneRadius(), whole = R > 2.5 ? Math.cosh(R - 0.65) : Infinity, corner = cornerRadius(G); if (!Number.isFinite(corner)) continue;
       const copies = (r) => { const sc = scene(m, r, { cache: false }); return [...sc.cones.map((c) => [c.f, c.T]), ...sc.rows.map((r) => [of.get('c' + r.c + (r.s === 0 ? '-' : r.s === 1 ? '+' : '')), r.F])].filter(([f, T]) => T && collar[f]); };
       const key = ([f, T]) => f + '|' + T.map((v) => Math.round(v * 50)).join(), have = new Set(copies(R).map(key));
@@ -567,7 +573,12 @@ test('zoomed in on the disc and on Klein\'s chart, every band in sight is in the
     assert.equal(lacking.length, 0, `${id}, ${chart}, ${sig}: ${lacking.length} of the ${seen} bands in sight are gone or pale (${lacking.slice(0, 4).join('; ')})`);
   }
   // (a figure reaches 0.83 of its size from its place, and the prints that draw neither keep the scene they had)
-  const G = chartGeom('disc', 688, 894, 0, 3), helper = (over) => createSceneHelper({ getModel: () => ({ kind: 'H' }), getDisc: () => ({ radius: () => viewRadius(G), cornerAt: () => cornerRadius(G), hasChainGL: () => true }), getPrint: () => ({ kind: 'commas', size: [0.4, 1], cornerSize: [0.3] }), getCollar: () => [], getChartKind: () => 'disc', strandy: no, figured: no, getGovernor: none, ...over }).sceneRadius();
+  const G = chartGeom('disc', 688, 894, 0, 3), helper = (over) => createSceneHelper({
+    page: { view: { m: { kind: 'H' }, chartKind: 'disc' }, pane: { collar: [] } },
+    getDisc: () => ({ radius: () => viewRadius(G), cornerAt: () => cornerRadius(G), hasChainGL: () => true }),
+    getPrint: () => ({ kind: 'commas', size: [0.4, 1], cornerSize: [0.3] }),
+    strandy: no, figured: no, getGovernor: none, ...over,
+  }).sceneRadius();
   assert.ok(Math.abs(helper({ figured: () => true }) - (cornerRadius(G) + 0.83 + 0.65)) < 1e-9);
   assert.equal(helper({}), viewRadius(G));
 });
