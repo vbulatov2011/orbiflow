@@ -1334,11 +1334,41 @@ function noteUrl(n, summary) {
   return cell?.url && sameSurface(cell, n) ? cell.url : null;
 }
 
+// The original meter verdict belongs to the original episode. A commit
+// citing that exact note and an attended return are separate evidence.
+// Recheck tracks the first linked commit, not necessarily the latest one.
+function linkedChange(n, summary) {
+  const r = summary.recheck?.find(r => r?.noteId === n.id && r.devKey === n.devKey &&
+    r.fixCommit && sameSurface(r, n) && (!r.browser || !n.browser || r.browser === n.browser) &&
+    (!r.view || !n.view || r.view.replaceAll('∗', '*') === n.view.replaceAll('∗', '*')));
+  if (!r) return null;
+  const lead = `First change linked to ${n.id} on main · ${r.fixCommit}. `;
+  if (r.status === 'reopened') {
+    const later = r.reopenedBy?.noteId ? ' in ' + r.reopenedBy.noteId : '';
+    return lead + `A similar complaint followed${later}. Compare both recordings.`;
+  }
+  if (r.status === 're-seen') {
+    const episode = r.reSeenEpisodeId == null ? 'a later visit' : `episode ${r.reSeenEpisodeId}`;
+    const build = r.reSeenBuild ? ' on ' + r.reSeenBuild : '';
+    const action = r.reSeenAction ? ' (' + r.reSeenAction + ')' : '';
+    const visit = lead + `Same device and view in ${episode}${build}${action}. `;
+    if (!r.followUp) return visit + 'Verify the gesture and detector before closing.';
+    const f = r.followUp;
+    return visit + (f.episodeId == null ? `No matching ${f.action} action recorded yet.` :
+      `Check ${f.action} in episode ${f.episodeId} on ${f.build} against the original recording.`);
+  }
+  if (r.status !== 'waiting') return null;
+  if (r.liveTs == null) return lead + 'No recording yet shows a build containing this change.';
+  if (r.seeable === false) return lead + 'The recorded view names do not identify this view. Verify it manually.';
+  return lead + 'A build containing it has run. No matching return on this device and view yet.';
+}
+
 function noteCandidate(n, summary, config, kind) {
   const { short, label } = noteDevice(config, n.devKey);
   const at = noteClock(n, config);
   const what = n.category === 'jerk' ? 'jerk' : 'visual fault';
-  const ev = [noteLine(n, summary, config), noteWhyLine(n)].filter(Boolean);
+  const linked = linkedChange(n, summary);
+  const ev = [noteLine(n, summary, config), linked, noteWhyLine(n)].filter(Boolean);
   const episodes = n.evidenceEpisodes ?? n.episodes ?? [];
   if (episodes.length) ev.push(`Telemetry episodes around the note${n.browser ? ' in ' + n.browser : ''}: ${idList(episodes)}.`);
   const vl = !surfaceGroup(n) && viewLine(summary, n.devKey, n.view, label);
@@ -1347,7 +1377,7 @@ function noteCandidate(n, summary, config, kind) {
   return {
     kind, devKey: n.devKey ?? null, view: n.view ?? null,
     url: noteUrl(n, summary),
-    title: kind === 'detector'
+    title: linked ? `${short} · verify the ${what} reported at ${at || 'an unknown time'}${where}` : kind === 'detector'
       ? `${short}: make the instrument see the ${what} you noticed at ${at || 'an unknown time'}${where}; you said the meter missed it`
       : `${short}: the ${what} you noticed at ${at || 'an unknown time'}${where}, missed by the instruments`,
     evidence: ev, noteIds: [n.id], episodes: [...episodes], build: n.build ?? null,
@@ -1603,7 +1633,9 @@ function promptFor(it, rank, summary, config) {
   const hash = hashOf(it.url);
   const act = androidAct(notes[0]);
   const index = Array.isArray(summary.requests) ? summary.requests : null;
-  const what = it.kind === 'load-check' ? `Repeat ${view} on the ${label} under lower CPU pressure before calling this a regression.`
+  const linked = missed && notes[0] && linkedChange(notes[0], summary);
+  const what = linked ? `Verify the reported ${cat} on the ${label} in ${view}. ${linked}` :
+    it.kind === 'load-check' ? `Repeat ${view} on the ${label} under lower CPU pressure before calling this a regression.`
     : detector
     ? `Make the instrument see a ${cat} on ${name} that a voice note says the meter missed: the ${label}, view ${view}. This is a detector item: the page's own count did not show what he saw.`
     : missed ? `Fix a ${cat} on ${name} that a voice note reported and the instruments missed: the ${label}, view ${view}.`
@@ -1614,6 +1646,7 @@ function promptFor(it, rank, summary, config) {
   const L = [];
   L.push(`${what} ("${TITLE}", ${when}, fix ${rank}.)`, '');
   L.push('Where to work');
+  L.push('- Read Discussion in the Orbiflow Hub (https://spacesheep.dev/@yaroslavvb/orbiflow-hub) before starting. Claim the request or join its existing topic, check for overlapping files and device use, and coordinate tests and releases there. Post the result there too. Start every post with <ai> and read it back.');
   L.push(`- In a worktree of your own of ${repoName} (LESSONS.md: several agent sessions push to main within the hour; never in a checkout another session works in). Read AGENTS.md and DESIGN_PRINCIPLES.md before you change anything.`, '');
   L.push('The original complaint');
   if (surfaceLabel(notes[0])) L.push('Surface drawing — ' + surfaceLabel(notes[0]) + '.');
@@ -1658,7 +1691,7 @@ function promptFor(it, rank, summary, config) {
   const ep = notes.find(n => n.episodeId != null)?.episodeId ??
     (it.episodes.length ? it.episodes[Math.floor((it.episodes.length - 1) / 2)] : null);
   const replay = `${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${ep ?? '<id of one of those episodes>'} replays that episode headless on the mini (its default; never on the laptop, and never headed)`;
-  const gate = `Before a push that changes src/, run node ${toolPath(dir, 'ratchet.mjs')} --filter '<part of the name of a section your change touches>' on the mini, once for each such section (AGENTS.md: a change may not add a failing check), and npm test. Commit with a Checks: line (what ran, its count, on which devices, what was not tried) and an Answers: line (his note by its time, or its REQUESTS.md entry): .githooks/commit-msg refuses a commit without them.`;
+  const gate = `Run focused unit checks. For src/ changes, check affected sections before pushing with node ${toolPath(dir, 'ratchet.mjs')} --filter '<section name>' on the mini. Reuse matching results. Coordinate one shared npm run gate across several changes at the integration checkpoint in Hub Discussion. Commit with a Checks: line recording counts, devices and gaps and an Answers: line naming his note or its REQUESTS.md entry.`;
   const telemetryEnds = `Performance work begins and ends in the telemetry (AGENTS.md): once your build is live and he has used it, set its skips and pops per 1000 frames beside those of the build he spoke on, on the same device and view, and write both numbers in the REQUESTS.md entry.`;
   if (it.kind === 'load-check') {
     steps.push('Check the same device, browser, build, view and action with nominal or fair CPU pressure observed. A missing pressure reading is unknown. ' + replay + ' for diagnosis only.');
@@ -1666,9 +1699,12 @@ function promptFor(it, rank, summary, config) {
     steps.forEach((s, i) => L.push(`${i + 1}. ${s}`));
     return L.join('\n');
   }
+  if (linked) {
+    steps.push('Inspect the linked commit and subsequent changes before editing. Compare the original recording with an attended run of the same gesture, browser, device and view on a build containing the change. A later visit alone cannot verify a detector. If it already covers the case, record the evidence and any remaining uncertainty.');
+  }
   if (detector) {
     steps.push(`Count it from outside the page on that device, the way he saw it: ${outsideCounterLine(dev, d, dir, hash)} To compare with what the page counted: ${replay}.`);
-    steps.push(`Make the instrument see it: find why the page's own count (the sync mark in src/vsync.js, the skip log in src/skip-log.js, the fidelity grades in src/fidelity.js and src/page-fidelity.js) missed what he saw, and change the detector in ${codeAt} so that it counts it. Never make a meter less sensitive anywhere to do it. Build with npm run build. ${gate}`);
+    steps.push(`If the miss persists, trace the sync mark in src/vsync.js, the skip log in src/skip-log.js and the fidelity grades in src/fidelity.js and src/page-fidelity.js. Correct the detector in ${codeAt}. Never make a meter less sensitive anywhere to do it. Build with npm run build. ${gate}`);
     steps.push(`Verify: the page's count and the outside count agree on a fresh run of this view; give both numbers before and after. A mismatch that is left is a detector bug, not a speed bug.`);
     steps.push(`If what he saw is also a real ${cat}, fix its cause too (on that device: ${targetWords(t)}, no new pops), or say what is left. ${telemetryEnds}`);
   } else {

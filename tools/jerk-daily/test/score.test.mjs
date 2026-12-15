@@ -587,6 +587,9 @@ test('fix queue: detector notes, missed notes, red views, regressions, amber vie
     assert.ok(f.prompt.includes(`${PAGE_URL}#k=${f.view}`), `fix ${f.rank} names its page address`);
     assert.match(f.prompt, /^- In a worktree of your own of github\.com\/yaroslavvb\/orbiflow .*Read AGENTS\.md and DESIGN_PRINCIPLES\.md/m);
     assert.match(f.prompt, /node tools\/ratchet\.mjs --filter '</);
+    assert.match(f.prompt, /Discussion in the Orbiflow Hub/);
+    assert.match(f.prompt, /one shared npm run gate across several changes/);
+    assert.doesNotMatch(f.prompt, /npm test\b/);
     assert.match(f.prompt, /a Checks: line .* and an Answers: line/);
     assert.ok(f.evidence.length > 0);
   }
@@ -627,6 +630,39 @@ test('detector items on the laptop and the iPad name their outside counter, or s
   const ipad = run({ devices: { ipad: live(0) }, notes: [note({ id: 'ni', devKey: 'ipad', caught: 'partly', symptoms: ['meter-missed-some'], view: 'B' })] }).fixQueue[0];
   assert.equal(ipad.kind, 'detector');
   assert.match(ipad.prompt, /The M4 iPad Pro has no counter outside the page that a session may run from this prompt: say so in your reply/);
+});
+
+// Historical misses remain in the queue after a reference in a commit.
+// A return does not transfer between notes, devices, drawings or browsers.
+test('the fix queue keeps original evidence apart from a linked change and a later visit', () => {
+  const n = note({ caught: 'no', symptoms: ['missed-by-meter'], browser: 'Safari', episodeId: 11, episodes: [11] });
+  const follow = { noteId: n.id, view: n.view, devKey: n.devKey, browser: n.browser,
+    fixCommit: 'ca11ab1e', status: 'waiting', liveTs: n.ts + 60000 };
+  const item = extra => fixQueue({ date: '2026-12-10', devices: {}, notes: { items: [n] },
+    recheck: [{ ...follow, ...extra }] }, config)[0];
+  for (const [status, words] of [
+    [{ liveTs: null }, /No recording yet/],
+    [{ seeable: false }, /Verify it manually/],
+    [{}, /No matching return/],
+    [{ status: 're-seen', reSeenBuild: 'decade0', reSeenEpisodeId: 84, reSeenAction: 'drag' }, /episode 84 on decade0 \(drag\)/],
+    [{ status: 're-seen', followUp: { action: 'wheel', episodeId: null } }, /No matching wheel/],
+    [{ status: 're-seen', followUp: { action: 'wheel', episodeId: 85, build: 'decade0' } }, /wheel in episode 85/],
+    [{ status: 'reopened', reopenedBy: { noteId: 'n-later' } }, /similar complaint followed in n-later/],
+  ]) {
+    const q = item(status);
+    assert.equal(q.kind, 'detector');
+    assert.deepEqual(q.episodes, [11]);
+    assert.match(q.title, /verify/);
+    assert.match(q.evidence.join(' '), words);
+    assert.match(q.prompt, words);
+    assert.match(q.prompt, /ca11ab1e/);
+    assert.match(q.prompt, /repro-episode\.mjs 11/);
+    assert.doesNotMatch(q.prompt, /repro-episode\.mjs 84/);
+  }
+  for (const other of [{ noteId: 'unrelated', devKey: 'ipad' }, { devKey: 'ipad' }, { browser: 'Chrome' },
+    { view: '3333 · jets · uhp' }, { mode: 'surface', surfaceView: 'figure' }]) {
+    assert.doesNotMatch(item(other).prompt, /ca11ab1e/);
+  }
 });
 
 test('distinct Surface drawings get separate fix items, addresses, and earlier complaints', () => {

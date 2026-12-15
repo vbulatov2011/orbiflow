@@ -16,7 +16,7 @@
 // Git is read through the spawnImpl it is given (lib/builds.mjs), so the tests run offline.
 import { pacific } from './day.mjs';
 import { ancestry, buildIdOf, dirtyBuild, fetchMain, git, MAIN_REF, repoDirOf, repoOf, resolveIds } from './builds.mjs';
-import { NOTE_NAME_WORDS } from './notes.mjs';
+import { classify, matchesAction, NOTE_NAME_WORDS } from './notes.mjs';
 import { appCounted, primaryPage } from './pages.mjs';
 import { annotateAttended, browserOf, hasHand, watched } from './telemetry.mjs';
 import { sameSurface, surfaceOf } from './surface-view.mjs';
@@ -727,7 +727,17 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     const fix = fixList[0];
     const live = eps.find((e) => holds(e.build, fix.sha)) ?? null;
     // re-seen: the note's device, attended, the note's view, a build holding the fix
-    const seen = (epsByDev.get(dev) ?? []).find((e) => e.ts > n.ts && isAttended(e) && sameView(e, v) && holds(e.build, fix.sha)) ?? null;
+    const returned = e => e.ts > n.ts && isAttended(e) && sameView(e, v) && holds(e.build, fix.sha);
+    const visits = epsByDev.get(dev) ?? [];
+    const seen = visits.find(returned) ?? null;
+    // Reopening an idle tab counts as a return. It cannot test a scroll.
+    // A later action can be evidence even if the first visit was idle.
+    let followUp;
+    if (seen && n.hints?.act && ['visual', 'jerk'].includes(n.category)) {
+      const c = { actHint: n.hints.act, panSource: classify(n.text).panSource };
+      const match = visits.find(e => matchesAction(e, c) && returned(e));
+      followUp = { action: c.panSource || c.actHint, episodeId: match?.id ?? null, build: match?.build ?? null };
+    }
     // reopened: a later complaint on the same device and view, about the same thing, once the fix had reached him
     const topic = topicWords(n.text);
     let reopenWords = [];
@@ -753,6 +763,9 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     else if (!live) why = 'the fix is not live yet: no episode on any device ran a build that holds it';
     else if (!seeable) why = `live since ${hhmm(live.ts)}; cannot be re-seen: no episode of the last ${days} days, on any device, names the view ${v.sig} (the page names its views otherwise), so only your look can close it`;
     else why = `live since ${hhmm(live.ts)} (first on the ${label(live.devKey)}); no attended episode in ${view} on the ${label(dev)} on a build that holds it`;
+    if (followUp) why += followUp.episodeId == null
+      ? `. No matching ${followUp.action} action recorded on a build with the change.`
+      : `. Recorded ${followUp.action} in episode ${followUp.episodeId} on ${followUp.build}. Detector accuracy still needs verification.`;
     items.push({
       noteId: n.id, noteTs: n.ts, notePt: n.pt || pacific(n.ts, config), text: n.text ?? '', category: n.category ?? null,
       devKey: dev, view, sig: v.sig, print: v.print, chart: v.chart || null, browser: v.browser || null,
@@ -762,6 +775,8 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
       fixCommits: fixList.map((l) => ({ commit: l.sha.slice(0, 8), ts: l.ts, subject: l.subject, how: l.how })),
       liveTs: live ? live.ts : null, liveDev: live ? live.devKey : null,
       status, seeable, reSeenTs: seen ? seen.ts : null, reSeenBuild: seen ? seen.build : null,
+      ...(seen?.id != null && { reSeenEpisodeId: seen.id, reSeenAction: seen.act || null }),
+      ...(followUp && { followUp }),
       reopenedBy: reopener ? { noteId: reopener.id, ts: reopener.ts, pt: reopener.pt || pacific(reopener.ts, config), words: reopenWords } : null,
       link: v.surfaceMixed ? null : `${pageUrl}#${address}`, why,
     });

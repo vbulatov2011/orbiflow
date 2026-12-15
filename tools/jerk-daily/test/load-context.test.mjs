@@ -92,6 +92,7 @@ test('a pressure-dependent rise asks for a comparable replay while the raw rates
     assert.equal(s.fixQueue.length, 1);
     const q = s.fixQueue[0];
     assert.equal(q.kind, 'load-check');
+    assert.match(q.prompt, /Discussion in the Orbiflow Hub/);
     assert.deepEqual(q.episodes, [1]);
     assert.match(q.prompt, /repro-episode\.mjs 1\b/);
     assert.match(q.prompt, /same device, browser, build, view and action/);

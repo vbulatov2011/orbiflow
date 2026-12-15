@@ -1701,7 +1701,7 @@ function recordedTurn(e, primary = false) {
   return [e.act, ...(primary ? [] : e.acts || [])].some(a => /\bturn\b/.test(a));
 }
 
-function matchesAction(e, c, primary = false) {
+export function matchesAction(e, c, primary = false) {
   if (c.panSource) return matchesPan(e, c.panSource, primary);
   if (!c.actHint) return false;
   const acts = primary ? e.act : [e.act, ...(e.acts || [])].join(' ');

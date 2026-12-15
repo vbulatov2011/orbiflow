@@ -12953,6 +12953,14 @@ app bundle, including all 27 combinations of device, surface and guest.
 **Not tried.** No further full run for the test correction or this guidance. No other agent's job
 was stopped. The change in load on his own machine was not measured in isolation.
 
+**Follow-up in the daily report (Hub #158).** The generated instructions still told each agent
+to run the unit suite for every change. They now direct agents to coordinate in Hub Discussion,
+use focused checks and share one full run across a batch. The queue keeps a miss on its original
+build, identifies the first linked commit on main and reports whether the same device and view
+have returned. A return carries the build, episode and action when available. It cannot stand
+in for his verdict. Checked the queue rules for waiting, unseen, reopened and revisited cases
+and mismatched devices, browsers, charts and Surface drawings. No device run or full suite.
+
 ## Mon 14 Dec 2026, 20:47, spoken — n-1214-204726, 442 Scrolls on the Pixel 10 (Hub #154)
 
 > Feedback for UrbuFlow: I just did the regular wallpaper group, 4x4 too, and I see some jerkiness in things. Okay,

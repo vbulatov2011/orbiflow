@@ -286,6 +286,10 @@ can therefore be at most `partly` caught.
   - `seeable` is false for a live fix still waiting whose view no episode of the window names, on any device: only his
     look can close it. `stats.unseeable` counts them; the headline's count leaves them out.
   - `liveTs` is the first episode, on any device, whose build holds the fix; null means not live yet.
+  - When an attended return has an episode id, `reSeenEpisodeId` and `reSeenAction` identify the
+    visit on the build in `reSeenBuild`. When a complaint names a gesture, `followUp` separately
+    names the action, the first matching attended episode and its build. A null id means the
+    return lacks matching action evidence. The original complaint still requires verification.
   - `link` drops `device=` and `skiplog=`.
   - Non-enumerable `stats` gives the counts, `unplaceable` and `not-live`.
 
@@ -440,6 +444,9 @@ Play at ×4 in headless Chrome, read on the page's own meters (DESIGN-v3 §6c, �
 - `fixQueue(summary, config) -> FixItem[]`: `{rank, title, devKey, view, evidence, prompt}`. The `prompt` is a
   paste-ready instruction for an agent session: what, where, the exact page address, the evidence, how to verify on
   the device, and a link back to the note it answers.
+  For the original complaint, include its first linked change on main and the status of a
+  matching return. Keep the original detector verdict and replay. Coordinate through Orbiflow
+  Hub Discussion, with focused checks for individual changes and a shared full run per batch.
 - `rollHistory(history, summary) -> history` (keep 60 days). The aggregate, summary and history day carry
   `attendedWindowMs`. Live trends and regressions compare days with the same window. Unstamped attended
   days used five minutes. Older results remain in the daily table.

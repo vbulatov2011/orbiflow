@@ -351,12 +351,15 @@ test('recheckQueue: waiting, reopened and re-seen, in that order, each with its 
   assert.deepEqual(a.fixCommits, [{ commit: H('f1').slice(0, 8), ts: T(THU, 11, 0), subject: 'Page: the arrows glide under a drag', how: 'note-clause' }]);
   assert.deepEqual([a.liveTs, a.liveDev], [T(THU, 11, 30), 'pixel10']);
   assert.deepEqual([a.reSeenTs, a.reSeenBuild, a.reopenedBy], [T(THU, 12, 0), short('f1'), null]);
+  assert.match(a.reSeenEpisodeId, /^ep-/);
+  assert.equal(a.reSeenAction, 'drag');
   assert.equal(a.link, `${pageUrl}#k=3333&print=jets&z=1.5`);
   assert.match(a.why, /^opened again on the M5 at 12-10 12:00 in 3333 · jets/);
 
   const b = by[N.B.id];
   assert.equal(b.status, 'waiting');
   assert.deepEqual([b.liveTs, b.liveDev, b.reSeenTs], [T(THU, 13, 0), 'ipad', null]);
+  assert.equal(b.reSeenEpisodeId, undefined);
   assert.equal(b.link, `${pageUrl}#k=2223&print=chain&z=2`);
   assert.equal(b.why, 'live since 12-10 13:00 (first on the iPad); no attended episode in 2223 · chain on the iPad on a build that holds it');
 
@@ -408,6 +411,26 @@ test('recheckQueue: the caller\'s own attended marks are used as they are', asyn
   const plain = world().episodes;
   await run({ episodes: plain });
   assert.ok(plain.every((e) => !('attended' in e)));
+});
+
+test('recheckQueue: a visit and a matching gesture can be different episodes', async () => {
+  const w = world(), note = { ...w.notes.A, category: 'visual', text: 'Scrolling quickly, I see drift.',
+    episodeId: 'epA', hints: { act: 'scroll' } };
+  const origin = { ...w.episodes.find(e => e.id === 'epA'), browser: 'Safari', act: 'wheel', attended: true };
+  const idle = { ...origin, id: 10, build: short('f1'), ts: T(THU, 12, 0), act: 'ambient' };
+  const next = { ...idle, id: 11, ts: T(THU, 12, 1), act: 'drag', acts: ['drag', 'wheel'] };
+  const check = async (...rows) => (await run({ notes: [note], episodes: [origin, idle, ...rows] })).items[0];
+  for (const alt of [{ acts: ['drag'] }, { attended: false }, { browser: 'Chrome' }, { build: origin.build },
+    { sig: '2223' }, { devKey: 'ipad' }]) {
+    const r = await check({ ...next, ...alt });
+    assert.equal(r.status, 're-seen');
+    assert.equal(r.followUp.episodeId, null);
+    assert.match(r.why, /No matching wheel/);
+  }
+  const result = await check(next);
+  assert.equal(result.reSeenEpisodeId, 10);
+  assert.deepEqual(result.followUp, { action: 'wheel', episodeId: 11, build: next.build });
+  assert.match(result.why, /wheel in episode 11/);
 });
 
 test('recheckQueue: the same print on a different pane cannot verify the reported view', async () => {
