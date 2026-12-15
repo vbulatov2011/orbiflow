@@ -35,10 +35,12 @@
 // or hand it on to the route before, and its continue() is the launch's way, since in WebKit and Firefox a route added
 // after the guard's runs before it; its fetch() is refused, since Playwright makes it from Node, past every rule of the
 // browser, and for that reason a context's request API, which its pages share, refuses an address of the collector
-// (holdRequest). A browser's browserType() is the guarded type. What the door judges (a launch's or a context's
-// options, an argument, a command and its parameters, an address) it reads once, as Playwright reads it, and hands
-// Playwright what it read (optionsOnce, paramsOnce): a getter or a String that answers otherwise the second time is not
-// asked twice, and a list it judges that is no list (args, client certificates) is refused.
+// (holdRequest), and so does the fetch() of a route of any other request, to the address it goes to: its own, or its
+// request's, which a fallback() may have moved (holdOverrides). A browser's browserType() is the guarded type. What the
+// door judges (a launch's or a context's options, an argument, a command and its parameters, an address) it reads once,
+// as Playwright reads it, and hands Playwright what it read (optionsOnce, paramsOnce): a getter or a String that answers
+// otherwise the second time is not asked twice; a list it judges that is no list (args, client certificates) and an
+// address it reads as anything but text are refused.
 // Not held here: what a tool sends from Node by its own means (Node's fetch, Playwright's own request.newContext(), as
 // curl would), a request a route was given among them: a reader's or a writer's, not what Playwright sends for what the
 // door hands out; a redirect that Playwright follows from Node to the collector, from an address a tool chose
@@ -298,13 +300,20 @@ function addressOf(url, base, hosts) {
   try { abs = new URL(at, base || undefined).href; } catch { /* Playwright sends it as it is given */ }
   return { at, collector: at !== undefined && isCollectorUrl(abs, hosts) };
 }
+/** An address the door read that is not text: handed on as read, Playwright would send to an address it reads itself. */
+const notText = (where, at) => new Error(`${where}: its address, read as ${at === undefined ? 'nothing' : at === null ? 'null' : typeof at}, is not text, so where Playwright sends it is not what the door judged, past the guard (tools/lib/playwright.mjs)`);
 
 // (Playwright sends a route's fetch() from Node, to the address of its own the tool gives it, past every rule of the
-// browser; and a route's continue() to such an address ends the routes in WebKit and Firefox before the guard's own)
+// browser; and a route's continue() to such an address ends the routes in WebKit and Firefox before the guard's own. A
+// fetch() given no address of its own goes to its request's, which the tool's own fallback({ url }) may have moved to the
+// collector's, or to the url() of a request in its options: a fallback's so moved took the page's post there from Node,
+// the fourth review's FB-fetch, Tue 15 Dec 2026)
 const HELD_OVERRIDES = new WeakSet();
-/** The route itself, which a tool's handler is given for any other request, held where a tool sends it on to an address
- *  of its own (`url`, read once): its fetch() to the collector's is refused, as a context's request API's is, and its
- *  continue() to it is the launch's way. */
+/** The route itself, which a tool's handler is given for any other request, held where a tool sends it on: its fetch()
+ *  is refused where the address it goes to is the collector's or is not text (its `url`, else the url() of its request,
+ *  the one in its options before the route's own, read once as Playwright reads it and handed on as read), as a
+ *  context's request API's is; its continue() to an address of the tool's own (`url`, read once) that is the
+ *  collector's is the launch's way (a handler's fallback() before its own continue() Playwright refuses itself). */
 function holdOverrides(route, how, hosts, base) {
   if (!route || typeof route !== 'object' || HELD_OVERRIDES.has(route)) return route;
   HELD_OVERRIDES.add(route);
@@ -315,8 +324,11 @@ function holdOverrides(route, how, hosts, base) {
     route[name] = async (options, ...more) => {
       const o = { ...(options ?? {}) };
       refuseTestHooks(o, `route.${name}()`);
-      const { at, collector } = addressOf(o.url, base, hosts);
+      const fetches = name === 'fetch';
+      const own = o.url !== undefined || !fetches ? o.url : (Object.hasOwn(o, 'request') ? o.request : route.request())?.url?.();
+      const { at, collector } = addressOf(own, base, hosts);
       if (collector) return toCollector();
+      if (fetches && typeof at !== 'string') throw notText(`route.${name}()`, at);
       return given(at === undefined ? o : { ...o, url: at }, ...more);
     };
   }
@@ -348,8 +360,10 @@ function holdRoutes(target, how, hosts, base) {
 const HELD_REQUESTS = new WeakSet();
 /** A context's request API (a page's is its context's): its fetch(), which its get(), post(), put(), patch(), delete()
  *  and head() go through, refuses an address of the collector. The address is read once, as Playwright reads it (the
- *  url in the options, else the text given, else the url() of the request given; a String by its value), against the
- *  context's baseURL, and that address is what Playwright is handed. */
+ *  url in the options, else the text given, else the url() of the request, the one in the options before the one given;
+ *  a String by its value), against the context's baseURL, and that address is what Playwright is handed; one read as
+ *  anything but text is refused (a request whose url() answered nothing to the door, and the collector's to Playwright
+ *  when it read it again, took a post there: the fourth review's REQ-two, Tue 15 Dec 2026). */
 function holdRequest(request, base, hosts) {
   if (!request || typeof request.fetch !== 'function' || HELD_REQUESTS.has(request)) return;
   HELD_REQUESTS.add(request);
@@ -357,10 +371,12 @@ function holdRequest(request, base, hosts) {
   request.fetch = async (urlOrRequest, options, ...more) => {
     const o = { ...(options ?? {}) };
     refuseTestHooks(o, 'request.fetch()');
-    const given = o.url !== undefined ? o.url : (typeof urlOrRequest === 'string' || urlOrRequest instanceof String ? urlOrRequest : urlOrRequest?.url?.());
+    const text = typeof urlOrRequest === 'string' || urlOrRequest instanceof String;
+    const given = o.url !== undefined ? o.url : (text ? urlOrRequest : (Object.hasOwn(o, 'request') ? o.request : urlOrRequest)?.url?.());
     const { at, collector } = addressOf(given, base, hosts);
     if (collector) throw new Error('request.fetch(): Playwright would send it to the collector from Node, past the guard (tools/lib/playwright.mjs)');
-    return fetch(urlOrRequest, at === undefined ? o : { ...o, url: at }, ...more);
+    if (typeof at !== 'string') throw notText('request.fetch()', at);
+    return fetch(urlOrRequest, { ...o, url: at }, ...more);
   };
 }
 

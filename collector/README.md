@@ -479,12 +479,14 @@ debugging protocol the door hands out also refuses a command sent inside another
 ways past its check of each command; a kept profile is launched with `--no-proxy-server`, which stands above the proxy
 its own preferences may name. A tool's own route on what the door hands out may read a request to the collector, answer
 it or refuse it, but not send it on: its `continue()` is the launch's way and its `route.fetch()` is refused, and so
-are another request's sent on to an address of the collector's; a context's request API, which its pages share, refuses
-an address of the collector against the context's `baseURL` (`ctx.request.fetch(route.request())`, Playwright's way
-before `route.fetch()`, took a page's post on from Node); a browser's `browserType()` is the guarded type; and what the
-door judges it reads once and hands Playwright as it read it (a getter or a `String` that answers otherwise the second
-time took a post past its check), and a list it judges that is no list (`args`, client certificates) it refuses (one
-read one way by its check and another by Playwright took a post past it). What a tool sends from Node by its own means (Node's `fetch`, Playwright's own
+are another request's sent on to an address of the collector's (its own, or its request's, which the tool's own
+`fallback({ url })` may have moved); a context's request API, which its pages share, refuses an address of the
+collector against the context's `baseURL` (`ctx.request.fetch(route.request())`, Playwright's way before
+`route.fetch()`, took a page's post on from Node); a browser's `browserType()` is the guarded type; and what the door
+judges it reads once and hands Playwright as it read it (a getter or a `String` that answers otherwise the second time
+took a post past its check), and a list it judges that is no list (`args`, client certificates) or an address it reads
+as anything but text it refuses (one read one way by the door and another by Playwright took a post past it). What a
+tool sends from Node by its own means (Node's `fetch`, Playwright's own
 `request.newContext()`, like `curl`) is not a driven browser's and is not held there. The WebKit view
 (`tools/lib/webkit.mjs`) lets a page reach every address that begins with a host it is given and nothing else, and is
 given no host that names the collector or that the collector's name begins with. `test/collector-guard.test.js` sweeps

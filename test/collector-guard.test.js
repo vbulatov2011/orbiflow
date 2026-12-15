@@ -878,9 +878,13 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     // launch's way and its fetch() is refused. Any other request is handed the route itself, and unroute() finds the
     // handler as the tool gave it. (In WebKit and Firefox a route added after the guard's runs first: the review's G2.)
     const AT = 'https://fn-telemetry.mathornament.workers.dev/api/ingest', ELSE = 'http://127.0.0.1:8771/index.html';
-    const fake = (url) => {
-      const did = [];
-      return { did, request: () => ({ url: () => url }), continue: async (o) => { did.push(['continue', o?.url]); }, fallback: async () => { did.push(['fallback']); }, fulfill: async (o) => { did.push(['fulfill', o?.status]); }, abort: async (e) => { did.push(['abort', e]); }, fetch: async (o) => { did.push(['fetch', o?.url]); } };
+    // (a route as Playwright's: a fallback({ url }) moves its request's address, and a fetch() given no url goes to the
+    // url() of its request, the one in its options before its own)
+    const fake = (first) => {
+      let url = first;
+      const did = [], request = () => ({ url: () => url });
+      return { did, request, continue: async (o) => { did.push(['continue', o?.url]); }, fallback: async (o) => { if (o?.url) url = o.url; did.push(['fallback']); }, fulfill: async (o) => { did.push(['fulfill', o?.status]); }, abort: async (e) => { did.push(['abort', e]); },
+        fetch: async (o) => { did.push(['fetch', o?.url !== undefined ? o.url : (Object.hasOwn(o ?? {}, 'request') ? o.request : request())?.url?.()]); } };
     };
     for (const [engine, mode, way] of [['chromium', 'refused', ['abort', 'namenotresolved']], ['chromium', 'answered', ['fulfill', 200]], ['webkit', 'refused', ['abort', 'namenotresolved']], ['firefox', 'answered', ['fulfill', 200]]]) {
       const ctx = await (await pw[engine].launch({ collector: mode })).newContext();
@@ -912,6 +916,20 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
         await assert.rejects(given.fetch({ url: `${ELSE}?h`, __testHookLookup: () => {} }), /test hooks/, `${what}: another request's fetch() with a test hook`);
         await given.fetch({ url: `${ELSE}?b` }); await given.continue({ url: `${ELSE}?c` }); await given.continue();
         assert.deepEqual(other.did.slice(1), [['fetch', `${ELSE}?b`], ['continue', `${ELSE}?c`], ['continue', undefined]], `${what}: to any other address each goes as given`);
+        // a fetch() given no url goes to the url() of its request, the one in its options before its own, which the tool's
+        // own fallback({ url }) may have moved (the fourth review's FB-fetch, Tue 15 Dec 2026: a handler's fallback() to the
+        // collector's address, then its own fetch(), took the page's post there from Node): read once and refused where it
+        // is the collector's or is not text, and with no move it goes to the request's own address, as Playwright's would
+        await assert.rejects(given.fetch({ request: { url: () => AT } }), /from Node/, `${what}: a fetch() given a request whose url() is the collector's`);
+        await assert.rejects(given.fetch({ request: { url: twice(undefined, AT) } }), /not text/, `${what}: and one whose url() answers nothing, then the collector's`);
+        await given.fetch({ request: { url: twice(`${ELSE}?t`, AT) } });
+        await given.fetch();
+        assert.deepEqual(other.did.slice(4), [['fetch', `${ELSE}?t`], ['fetch', ELSE]], `${what}: one whose url() answers another address first goes there, as the door read it; and a fetch() with no url, to its request's own address`);
+        const moved = fake(ELSE);
+        await handler(moved);
+        await given.fallback({ url: AT });
+        await assert.rejects(given.fetch(), /from Node/, `${what}: a fetch() after its own fallback() to the collector's address is refused`);
+        assert.ok(!moved.did.some(([d]) => d === 'fetch'), `${what}: and it was not sent`);
         await target.unroute('**/*', mine);
         assert.ok(!target.routes.some((x) => x.handler === handler), `${what}: unroute() finds the handler as the tool gave it`);
       }
@@ -942,6 +960,10 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
       const q = await make();
       for (const [how, f] of Object.entries(toCollector)) await assert.rejects(async () => f(q), /from Node/, `${whose} request API: ${how}`);
       if (/baseURL is the collector/.test(whose)) await assert.rejects(q.post('/api/ingest', { data: 'x' }), /from Node/, `${whose} request API: a path, against its baseURL`);
+      // a request's url() read once: one that answers nothing, then the collector's, is refused (Playwright would ask it
+      // again: the fourth review's REQ-two), and the request in the options is the one read, as Playwright reads it
+      await assert.rejects(q.fetch({ ...asRequest(ELSE), url: twice(undefined, AT) }), /not text/, `${whose} request API: a request whose url() answers nothing, then the collector's`);
+      await assert.rejects(q.fetch(asRequest(ELSE), { request: asRequest(AT) }), /from Node/, `${whose} request API: a request in the options whose url() is the collector's`);
       assert.deepEqual(q.sent, [], `${whose} request API: and none of them reached Playwright`);
       await q.fetch(ELSE); await q.post(ELSE, { data: 'x' }); await q.fetch(asRequest(`${ELSE}?r`)); await q.get(new String(`${ELSE}?s`));
       assert.deepEqual(q.sent, [{ given: ELSE, url: ELSE }, { given: ELSE, data: 'x', method: 'POST', url: ELSE }, { given: `${ELSE}?r`, url: `${ELSE}?r` }, { given: undefined, method: 'GET', url: `${ELSE}?s` }],
