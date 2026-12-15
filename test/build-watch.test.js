@@ -6,13 +6,15 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { createBuildWatch, mountBuildWatch, readStamp, stampOf, isNewer, servedAt, STAMP_FILE, LOOK_EVERY_MS, FIRST_LOOK_MS } from '../src/build-watch.js';
 import { isLocalDevHost } from '../src/page-meter.js';
 import { createSkipLogger } from '../src/skip-log.js';
 import { compactReportForStorage } from '../src/skip-log-format.js';
-import { buildNameOf, nameInWords, stampCode } from '../tools/build.mjs';
+import { BUILD_INPUTS, buildNameOf, nameInWords, stampCode } from '../tools/build.mjs';
+import { outsideFiles } from '../tools/lib/meter-tape.mjs';
 import { readStamp as readStampDaily } from '../tools/jerk-daily/lib/live.mjs';
 import { buildIdOf } from '../tools/jerk-daily/lib/builds.mjs';
 
@@ -21,6 +23,13 @@ const T1 = '2026-12-12T17:36:49.290Z', T2 = '2026-12-12T21:05:07.000Z';
 const A = stampOf('aaaaaaa', T1), B = stampOf('bbbbbbb', T2);
 
 // ---------------------------------------------------------------- what a build says of itself
+
+test('isolated builds and the cache include every shared module the page imports, even indirectly', () => {
+  const shared = outsideFiles(fileURLToPath(new URL('../', import.meta.url)));
+  assert.ok(shared.length, 'the page imports shared readers');
+  const missing = shared.filter(file => !BUILD_INPUTS.some(input => file === input || file.startsWith(input + '/')));
+  assert.deepEqual(missing, [], 'add these dependencies to READS in tools/build.mjs');
+});
 
 test('the stamp tools/build.mjs writes is read by the page, by the daily tool and by the check after a publish, and it is script', () => {
   for (const mark of ['', 'dirty.behind']) for (const on of ['window', 'self']) {

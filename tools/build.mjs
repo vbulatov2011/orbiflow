@@ -60,8 +60,11 @@ const GENERATORS = [
 // What a build is made of, and what the generators write of it themselves (a change there alone is nobody's work)
 const READS = ['src', 'cards', 'data', 'tools/build.mjs', 'tools/lib/esbuild.mjs', ...GENERATORS, 'package.json', 'package-lock.json',
   'collector/src/touch-path.js', 'collector/src/load-context.js', 'tools/jerk-daily/lib/cut-bands.mjs',
-  'tools/jerk-daily/lib/figure-checks.mjs', 'tools/jerk-daily/lib/jet-motion.mjs', 'tools/jerk-daily/lib/play-boundary.mjs',
-  'tools/jerk-daily/lib/skip-meter.mjs', 'tools/jerk-daily/lib/surface-alias.mjs'];
+  'tools/jerk-daily/lib/figure-checks.mjs', 'tools/jerk-daily/lib/fringe.mjs', 'tools/jerk-daily/lib/jet-ground.mjs',
+  'tools/jerk-daily/lib/jet-motion.mjs', 'tools/jerk-daily/lib/pan-drift.mjs', 'tools/jerk-daily/lib/play-boundary.mjs',
+  'tools/jerk-daily/lib/skip-meter.mjs', 'tools/jerk-daily/lib/surface-alias.mjs', 'tools/jerk-daily/lib/surface-view.mjs',
+  'tools/jerk-daily/lib/tc-tabs.mjs', 'tools/jerk-daily/lib/visible-panes.mjs'];
+export { READS as BUILD_INPUTS };
 const GENERATED = new Set(['src/famous-data.js', 'src/cards-data.js', 'cards/links.json', 'src/geo-worker-data.js', 'src/play-cache-data.js']);
 const MAIN = 'origin/main';
 
