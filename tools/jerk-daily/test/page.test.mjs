@@ -506,6 +506,29 @@ test('scene alerts and nearby dye stay with their own episode in the daily page 
   }
 });
 
+test('recordings open by ID at their own time and possible leads remain distinct on both lists', () => {
+  const s = clone(sample);
+  const possible = s.notes.items.find(n => n.caught === 'no-telemetry');
+  const matched = s.notes.items.find(n => n.caught === 'yes');
+  Object.assign(matched, { episodeId: 25, episodeTs: matched.ts - 10000, build: 'abcdef1', episodes: [24, 25] });
+  const near = possible.nearbyEpisode = { id: 28, ts: possible.ts + 1000, sig: '2223', print: 'jets',
+    chart: 'disc', act: 'drag', build: '1234abc', browser: 'Chrome', reason: 'more repeated digits in the episode' };
+  const render = () => renderPage({ summary: s, history: sampleHistory, config });
+  const body = render();
+  const href = (id, t, b) => `href="${config.telemetry.base}/?episode=${id}&amp;around=${t}&amp;padSec=30&amp;buildId=${b}"`;
+  const notes = sectionOf(body, 'noticed');
+  assert.ok(notes.includes(href(25, matched.episodeTs, matched.build)));
+  assert.match(notes, /2 episodes in the time window/);
+  for (const section of [notes, sectionOf(body, 'unseen')]) {
+    assert.ok(section.includes(href(28, near.ts, near.build)));
+    assert.match(text(section), /Nearby only · Episode 28 · 1 s after · 2223 · jets · disc.*more repeated digits in the episode.*Excluded from the meter verdict/);
+  }
+  possible.afterReach = true;
+  matched.episodeId = '25&device=private';
+  const hidden = render();
+  assert.doesNotMatch(hidden, /href="[^"]*(?:episode=28&amp;|episode=25|device=private)/);
+});
+
 test('what you noticed: each note with its time, his words, device, view, build and its lag behind main, caught or missed with why', () => {
   const s = sectionOf(html, 'noticed');
   const notes = [...s.matchAll(/<li class="note" data-ss-id="note-([\w-]+)">([\s\S]*?)<\/li>/g)];
@@ -519,7 +542,7 @@ test('what you noticed: each note with its time, his words, device, view, build 
     assert.ok(li.includes(esc(n.why)), `note ${n.id}: why`);
   }
   assert.deepEqual([...s.matchAll(/<span class="chip st-\w+"><svg[\s\S]*?<\/svg>([^<]+)<\/span>/g)].map((m) => m[1]),
-    ['caught', 'missed', 'partly caught', 'missed', 'no telemetry', 'caught', 'caught', 'a request for a test']);
+    ['caught', 'missed', 'partly caught', 'missed', 'no match', 'caught', 'caught', 'a request for a test']);
   const req = s.match(/<h3>Requests for a test<\/h3><ol class="notes" data-ss-id="requests">([\s\S]*?)<\/ol>/);
   assert.ok(req, 'the requests have a list of their own, under the notes');
   assert.deepEqual([...req[1].matchAll(/data-ss-id="note-([\w-]+)"/g)].map((m) => m[1]), ['n-1210-201244']);
@@ -536,7 +559,7 @@ test('what you noticed: each note with its time, his words, device, view, build 
     'visual · M5 Max laptop · 3333 · jets · disc · build fb3a91d, not on main · 3 episodes',
     'jerk · Pixel 9 Pro XL · view unknown · build unknown',
     'jerk · Pixel 9 Pro XL · 4∗2 · jets · plane · build e5d2c07, rebased onto main as a3c9e1f, 6 commits / 3.1 h behind main (stale) · 2 episodes',
-    '7 notes about the page: 3 caught, 1 partly caught, 2 missed by the instruments and 1 with no telemetry; in 1 note you said the meter missed it. 1 request for a test to be built is listed apart, under the notes'], 'notes');
+    '7 notes about the page: 3 caught, 1 partly caught, 2 missed by the instruments and 1 without a matching episode; in 1 note you said the meter missed it. 1 request for a test to be built is listed apart, under the notes'], 'notes');
 });
 
 // ---------- fix queue ----------
@@ -818,7 +841,7 @@ test('what it could not see today: devices not scored from his use, notes withou
   const t = text(sectionOf(html, 'unseen'));
   has(t, [
     'Devices not scored from your use', 'M4 mini : Orbiflow sent no telemetry from it today and the lab measures its cost per frame, not skips (7.4 ms a frame, median of 6 traces)',
-    'Notes with no telemetry', '19:22 “Tried the zoom pinch on the Pixel 9 just now',
+    'Notes without a matching episode', '19:22 “Tried the zoom pinch on the Pixel 9 just now',
     'Lab targets not reached', 'M4 iPad Pro : not run at night: no lock check that fails closed exists yet', 'Pixel 10 Pro XL : on demand only; nights if you set labs.pixel10',
     'Pixel 9 Pro XL : screen off since 05:10: the lab never wakes a phone',
     'Set aside, not counted', '142 skips in 37 episodes (M5 88, iPad 31, Pixel 10 23): the last second before the page was hidden',

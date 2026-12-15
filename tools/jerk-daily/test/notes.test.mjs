@@ -580,6 +580,9 @@ test('classify: meterMissedClaim when his words say the meter missed what he saw
     'I can see it skip, yet the counter has not registered a single one',
     'The wheel jumps and the meter missed it',
     'I see stutters and telemetry misses them',
+    'I see skips on the globe. The meter is not showing the skips.',
+    "The counter isn't catching these jumps.",
+    'Telemetry did not count those pops.',
     'the pops are not being registered',
     "it's not reflected in the telemetry",
     'the ghosting is not detected',
@@ -597,6 +600,9 @@ test('classify: meterMissedClaim when his words say the meter missed what he saw
     'the button is not registering my taps', // nothing the meter shows
     'it stutters when I scroll',
     'the meter did not miss it',
+    'The bar is not showing the skip count.',
+    'The counter does not show the skips chart.',
+    'The meter is not showing the current build.',
     'I missed the counter when I looked at the time',
   ]) assert.equal(classify(s).meterMissedClaim, false, s);
   assert.deepEqual(classify('the pops are not being registered').symptoms, ['pops', 'missed-by-meter']);
@@ -689,7 +695,7 @@ test('joinNotes: the device he named when it sent an episode, else the nearest h
   assert.equal(named.why, 'he named the Pixel 10; it sent nothing from 11:54 to 12:03 (the Pixel 9 sent 1 episode, the M5 sent 1 episode)');
   const stranger = join1('Fenchel Nielsen, it stutters', [ep('other', t, { counted: 30, skips: 30 })], t);
   assert.equal(stranger.caught, 'no-telemetry');
-  assert.equal(stranger.why, 'no telemetry from your devices from 11:54 to 12:03 (1 episode from other devices)');
+  assert.equal(stranger.why, 'no telemetry from your devices from 11:54 to 12:03 (1 episode could not be linked to your devices)');
   assert.deepEqual(stranger.episodes, []);
 });
 

@@ -302,6 +302,20 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
 Note: `{id, ts, pt, text, category, symptoms, hints, devKey, view, viewParts, url, build, buildLag, episodes: [ids],
 caught: 'yes'|'partly'|'no'|'no-telemetry', why, meterMissedClaim, detectorBug}`.
 
+An inspector link opens the selected `episodeId`. Its `episodeTs` and build
+restrict the surrounding list. `episodes` counts the whole time window.
+A missing match can mean a different browser, gesture or signature.
+
+**Nearby only.** After an exact view lookup fails, an optional `nearbyEpisode`
+can identify one related view worth inspecting. A repeated digit, spoken
+two after a star, additional leading mirror or equivalent spherical triple
+may suggest it. Require a single visible, attended view, browser, build and
+session on an eligible device, with the gesture or hand activity. The episode
+must end within 30 seconds and include time within five seconds of the note.
+An incomplete window gives no lead. Keep its numeric ID and display fields
+separate. Never use it for a meter verdict, return, pressure reading, URL of
+the reported view or queue ranking. The user's explicit meter claim stands.
+
 **Sharpness comparisons.** When the note contrasts two different named surfaces, prints or charts,
 use the selected recording of the affected view for the grade and blur alerts. The surrounding
 device window remains available for context. Other complaints retain their own evidence.

@@ -1257,7 +1257,7 @@
     "night": "2026-12-11"
    },
    "verdict": "amber",
-   "why": "Amber: 5.3 skips per 1000 frames while you used it, above the target of 5 and under the red line of 8; your notes at 19:22 and 23:05 say it jerked (1 caught, 1 with no telemetry).",
+   "why": "Amber: 5.3 skips per 1000 frames while you used it, above the target of 5 and under the red line of 8; your notes at 19:22 and 23:05 say it jerked (1 caught, 1 without a matching episode).",
    "per1k": 5.3,
    "frames": 210000,
    "skips": 1113,

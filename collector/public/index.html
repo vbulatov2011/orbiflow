@@ -4083,7 +4083,11 @@
       }
     }
 
+    // A linked trace can arrive after the reader has closed it or picked a different row.
+    let inspectorSeq = 0;
     async function openInspector(episodeId) {
+      const seq = ++inspectorSeq;
+      state.inspectorEpisode = null;
       const backdrop = $('inspector-backdrop');
       backdrop.classList.add('open');
       $('inspector-title').textContent = `Episode #${episodeId}`;
@@ -4092,16 +4096,20 @@
       $('inspector-subtitle').textContent = '';
       $('inspector-body').innerHTML = `<div class="empty-state">Fetching full episode trace and repro brief…</div>`;
 
-      const fallbackEp = (state.episodesRes?.episodes || []).find((e) => String(e.id) === String(episodeId));
       try {
         const ep = await apiFetch(`/api/episodes/${encodeURIComponent(episodeId)}`);
+        if (seq !== inspectorSeq) return;
+        if (String(ep?.id) !== String(episodeId)) throw new Error('Unexpected episode in response');
         state.inspectorEpisode = ep;
         renderInspector(ep);
       } catch (err) {
+        if (seq !== inspectorSeq) return;
+        const fallbackEp = state.episodesRes?.episodes?.find(e => String(e.id) === String(episodeId));
         if (fallbackEp) {
           state.inspectorEpisode = fallbackEp;
           renderInspector(fallbackEp, true);
         } else {
+          $('inspector-badge').textContent = 'Unavailable';
           $('inspector-body').innerHTML = `<div class="empty-state sev-crit">Failed to load episode #${esc(episodeId)}: ${esc(err.message)}</div>`;
         }
       }
@@ -4843,6 +4851,8 @@
     }
 
     function closeInspector() {
+      inspectorSeq++;
+      state.inspectorEpisode = null;
       $('inspector-backdrop').classList.remove('open');
     }
 
@@ -5333,8 +5343,13 @@
     }
 
     // Boot
+    let linkedEpisode;
     try {
       const qsBoot = new URLSearchParams(location.search);
+      const ids = qsBoot.getAll('episode');
+      if (ids.length === 1 && /^[1-9]\d*$/.test(ids[0]) && Number.isSafeInteger(Number(ids[0]))) {
+        linkedEpisode = ids[0];
+      }
       const qApp = (qsBoot.get('app') || '').trim().toLowerCase();
       if (qApp) state.app = qApp;
       const qHost = (qsBoot.get('host') || '').trim().toLowerCase();
@@ -5373,6 +5388,7 @@
     }
     bindEvents();
     refreshAll();
+    if (linkedEpisode) openInspector(linkedEpisode);
     setInterval(() => {
       if (state.autoRefresh && !document.hidden && !refreshInFlight) refreshAll();
     }, 30000);

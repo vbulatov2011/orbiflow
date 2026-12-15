@@ -17544,3 +17544,103 @@ lower pressure even when its saved reading was absent.
   renewed approval for scheduled device runs.
 
 **Waiting for his look** in the [private daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily).
+
+## Mon 14 Dec 2026, 09:09, spoken · n-1214-090952
+
+> Feedback for Orbi Flow. I'm seeing significant jerkiness when working on this. Three star to jets on my, iPad
+
+**Telemetry**, 09:05 to 09:13 (34 episodes):
+
+- his words name the iPad: its views come first
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `3*22` · jets · disc, zoom 0.92 to 1,
+  picture 2237x1453 and 2082x1561; 14 episodes, 108 skips, 2 pops, ghost 0.55, soft, 59.5 fps@120Hz(d2),
+  i95=17/iWorst=34.44ms, workMax=20.62ms, hoMax=13.9ms, gpuQ=21.26ms, slowFrames=118,
+  anomalies=3(moderate-ghosting); ambient, tc, drag, fullscreen, paint
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `3*3` · jets · plane, zoom 1, picture
+  2237x1453; 3 episodes, 9 skips, 0 pops, 60 fps@120Hz(d2), i95=17.04/iWorst=32.22ms, workMax=16.6ms, hoMax=9.96ms,
+  gpuQ=3.6ms, slowFrames=13; drag, tc
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `3*22` · scrolls · disc, zoom 0.92, picture
+  2237x1453; 2 episodes, 0 skips, 0 pops, 120Hz(d2); tc
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `3*22` · drops · disc, zoom 0.92, picture
+  2752x1788; 2 episodes, 0 skips, 2 pops, ghost 0.48, 58.5 fps@120Hz(d2), i95=16.88/iWorst=41.58ms, workMax=34.62ms,
+  hoMax=4.96ms, slowFrames=2, anomalies=1(moderate-ghosting); drag, print-menu
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `3*22` · pebbles · disc, zoom 0.92 to 1,
+  picture 2752x1788; 3 episodes, 4 skips, 14 pops, soft, 59 fps@120Hz(d2), i95=17.06/iWorst=48.52ms,
+  workMax=100.9ms, hoMax=13.74ms, gpuQ=2.98ms, slowFrames=4, anomalies=2(cold-start-hitch,uhp-top-blur); drag
+- iPad · Chrome 159 · GPU, build `b55130d` (Orbiflow), on GitHub Pages: `*533` · jets · disc, zoom 1, picture
+  2237x1453; 4 episodes, 12 skips, 3 pops, ghost 0.55, 58.1 fps@120Hz(d2), i95=17.38/iWorst=32.72ms, workMax=27.3ms,
+  hoMax=12.46ms, gpuQ=4.9ms, slowFrames=37, anomalies=1(moderate-ghosting); tc, ambient
+- and 3 more views
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797268192000&padSec=240&compact=1&limit=200`
+
+**Link to telemetry.** The signature as spoken is uncertain. A nearby drag on 3∗22 Jets in episode 15259 overlapped the note. This is a lead for investigation only. The motion still needs verification.
+
+## Mon 14 Dec 2026, 21:09, spoken · n-1214-210921
+
+> Feeding back to OrbiFlow. When I'm adjusting the twist on the 777, it's actually jumping significantly, like it's
+> very jittery. Uh, I need to make sure it's more smooth.
+
+**Telemetry**, 21:05 to 21:13 (89 episodes):
+
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages:
+  `77777777` · clocks · disc, zoom 1, picture 843x756; 13 episodes, 217 skips, 88 pops, 47.3 fps (min1s
+  0.8)@120Hz(d2), i95=75.4/iWorst=1200ms, workMax=71.1ms, hoMax=67.4ms, gpuQ=18.1ms, slowFrames=1457, onsetSkips=62,
+  maxStall=1200ms, anomalies=17(cold-start-hitch,local-figure-pop,shown-freeze); decompose, slide, tab, view
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `444` ·
+  jets · disc, zoom 1, picture 775x775; 3 episodes, 15 skips, 1 pop, blurry, 57 fps (min1s 0.6)@120Hz(d2),
+  i95=16.9/iWorst=1660ms, workMax=260.4ms, hoMax=16.03ms, gpuQ=18.4ms, slowFrames=53, onsetSkips=5, maxStall=1660ms,
+  anomalies=3(cold-start-hitch,shown-freeze,tab-return); drag, print-menu
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `444` ·
+  clocks · disc, zoom 1, picture 843x843; 4 episodes, 174 skips, 0 pops, 51.8 fps (min1s 47.2)@120Hz(d2),
+  i95=33.4/iWorst=116.66ms, workMax=113.3ms, hoMax=112ms, gpuQ=15.3ms, slowFrames=77, onsetSkips=9,
+  anomalies=1(cold-start-hitch); drag, centre, view, catalog
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `442` ·
+  clocks · plane, zoom 1, picture 843x843; 4 episodes, 6 skips, 0 pops, ghost 0.6, 57.9 fps (min1s 57.4)@120Hz(d2),
+  i95=24.9/iWorst=33.3ms, workMax=31.1ms, hoMax=14.7ms, gpuQ=5.3ms, slowFrames=6, onsetSkips=4,
+  anomalies=1(moderate-ghosting); views-note, surface-turn
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `22∞` ·
+  clocks · plane, zoom 1, picture 843x843; 1 episode, 45 skips, 0 pops, 59.3 fps (min1s 58.5)@120Hz(d2),
+  i95=16.8/iWorst=41.67ms, workMax=19.4ms, hoMax=23ms, slowFrames=6, onsetSkips=2; catalog
+- Pixel 10 Pro XL · Chrome 158 · PowerVR D-Series DXT-48-1536, build `637b75e` (Orbiflow), on GitHub Pages: `442` ·
+  clocks · riemann, zoom 1, picture 843x843; 1 episode, 10 skips, 0 pops, 58.8 fps (min1s 56.9)@60Hz,
+  i95=16.8/iWorst=50.1ms, workMax=13.5ms, hoMax=27.8ms, gpuQ=32.4ms, slowFrames=37, onsetSkips=3; catalog
+- and 7 more views
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797311361000&padSec=240&compact=1&limit=200`
+
+**Link to telemetry.** The signature as spoken is uncertain. A nearby slide on 77777777 Clocks in episode 18105 ended about three seconds before the note. This is a lead for investigation only. The motion still needs verification.
+
+## Tue 15 Dec 2026 · Hub #158 · Open the episode behind a visual note
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+**Class.** The daily report could say a note had no telemetry when a related
+gesture had been captured. Worse, a nearby Surface turn on a different
+signature could count as a detector miss. The report now distinguishes a
+selected episode from an unconfirmed lead. The inspector opens by episode
+ID and keeps the build and surrounding time available when it closes.
+
+**Evidence.** On the saved day, the two notes above and the entries for
+13:12, 13:17, 14:12 and 16:39 have possible leads. The episode IDs in time
+order are 15259, 15930, 15950, 16274, 17494 and 18105. The 10:41 clip
+has no confidently identified device. Its surrounding activity stays unlinked.
+
+- 0. Checked all six cases, repeated digits and spherical orderings, unrelated
+  signatures, competing views, builds and gestures, and hidden or stale rows.
+- 1. Compared the note list and the unmatched list. Tested direct inspector
+  links with filters, missing data, conflicting and malformed IDs.
+- 6. Checked that a late inspector reply cannot replace a newer selection.
+- 7. The spoken view remains unchanged. The candidate supplies no detector
+  result, replay of the original view, load verdict or queue assignment.
+- 8. Used the existing store. A link requests a single episode on opening
+  the dashboard. The daily page loads no trace on its own.
+- 9. Checked the nearby label at framed Pixel 10, iPad Chrome and laptop
+  widths in Chromium, and checked the dashboard at phone and desktop widths.
+- 10. Reproduced the missing link and unearned verdict. Explicitly reported
+  meter misses still stand, including “the meter is not showing the skips”.
+- 11. No hardware, Safari or full gate. Scheduled device runs on updated daily
+  code require renewed approval. No claim of a fix for the original motion.
+
+**Waiting for his look** at [the daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily)
+and [the inspector](https://fn-telemetry.mathornament.workers.dev/).

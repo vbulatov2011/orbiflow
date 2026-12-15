@@ -8,6 +8,7 @@ import { classify, joinNotes, visualBaselines } from '../lib/notes.mjs';
 import { deviceKey, slim } from '../lib/telemetry.mjs';
 import { fixQueue, isDetectorNote, requestFor, requestsIndex } from '../lib/score.mjs';
 import { noteEpisode } from '../lib/recheck.mjs';
+import { dayVerdicts } from '../lib/verdicts.mjs';
 
 const cfg = JSON.parse(readFileSync(new URL('../config.json', import.meta.url)));
 const ts = Date.parse('2026-12-14T18:27:00Z');
@@ -629,22 +630,93 @@ test('upper-outline coverage belongs to the selected turn and requires a complet
   }
 });
 
+// Sweep changed repetitions, a missing mirror or spoken digit and a reordered
+// spherical triple. No near match may become evidence of a hit or a miss.
+test('a nearby recording is a lead only, even with skips, a high CPU reading and a matching gesture', () => {
+  for (const [words, sig, opts] of [
+    ['Three star to Jets is jerky on my iPad.', '3*22', { deviceLabel: ipad, vp: '1376x894' }],
+    ['After zooming 732 I see jerks.', '*732', { primaryAction: 'zoom-pinch' }],
+    ['Looking at 22/3 after coloring, the rotation is quite janky, seeing a lot of skips.', '2223', {}],
+    ['When adjusting the twist on the 777, things are jumping and jittery.', '77777777', { primaryAction: 'slide' }],
+    ['On 2, 3, 4 in the cut menu when scrolling the names of features are jumping unpleasantly.', '432',
+      { chart: 'globe', decomposing: true, urlHash: 'k=432&dec=1' }],
+  ]) {
+    const row = { ...ep(53, { sig, skips: 7, ...opts }), sess: 'raw-session', hand: true,
+      loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'critical' } };
+    const note = { ...join(words, [row]), id: 'n-1214-102700' };
+    assert.equal(note.nearbyEpisode?.id, 53, words);
+    assert.equal(note.nearbyEpisode.sig, sig);
+    assert.equal(note.caught, 'no-telemetry');
+    assert.equal(note.episodeId, undefined);
+    assert.deepEqual(note.episodes, []);
+    assert.equal(note.build, null);
+    assert.equal(note.url, null);
+    assert.equal(noteEpisode(note, new Map([[row.id, row]])), null);
+    assert.doesNotMatch(JSON.stringify(note.nearbyEpisode), /raw-session|critical|urlHash/);
+    assert.deepEqual(queue([note]), []);
+    for (const v of dayVerdicts('2026-12-14', [note], [row], cfg)) {
+      assert.equal(v.episodeId, null);
+      assert.equal(v.readings, null);
+      assert.equal(v.cpuPeak, undefined);
+    }
+    const conflict = { ...row, id: 54, build: 'defabc2' };
+    assert.equal(join(words, [row, conflict]).nearbyEpisode, undefined);
+    for (const patch of [{ ts: ts + 31000 }, { ts: ts - 31000 }, { hidden: true }, { focused: false },
+      { sleep: true }, { producer: 'lab' }, { attended: false }, { frames: 0 }, { surfaceMixed: true },
+      { id: 'bad' }, { devKey: 'other', dev: 'unrelated' }, { act: 'ambient', acts: [], hand: false }]) {
+      assert.equal(join(words, [{ ...row, ...patch }]).nearbyEpisode, undefined, words + JSON.stringify(patch));
+    }
+    assert.equal(join(words, [row], { reach: ts }).nearbyEpisode, undefined);
+  }
+});
+
+test('nearby activity cannot override exact views, named devices, browsers, other digits or visible panes', () => {
+  const words = 'On my MacBook in Chrome I see skips on 223 Jets, rotating it.';
+  const row = { ...ep(42, { sig: '2223', skips: 2 }), hand: true };
+  const found = join(words, [row, { ...row, id: 43, ts: ts - 1000, sig: '223' }]);
+  assert.equal(found.episodeId, 43);
+  assert.equal(found.nearbyEpisode, undefined);
+  for (const patch of [{ devKey: 'ipad' }, { print: 'clocks' }, { browser: 'Safari' }, { sig: '2233' },
+    { sig: '2*23' }, { sig: '233' }, { sig: '3222' }, { act: 'play', acts: [] }]) {
+    assert.equal(join(words, [{ ...row, ...patch }]).nearbyEpisode, undefined, JSON.stringify(patch));
+  }
+  const cut = 'On 234 in the cut menu when scrolling the names of features are jumping unpleasantly.';
+  assert.equal(join(cut, [{ ...row, sig: '432', chart: 'globe', decomposing: false }]).nearbyEpisode, undefined);
+  assert.equal(join(cut, [{ ...row, sig: '432', chart: 'disc', decomposing: true }]).nearbyEpisode, undefined);
+  const mismatch = join('In Safari, 223 Jets is skipping.', [{ ...row, sig: '223' }]);
+  assert.match(mismatch.why, /other browser|another browser/i);
+  assert.doesNotMatch(mismatch.why, /other devices/);
+  const gesture = join('On 223 Jets when I drag with my mouse things are slow and jerky.',
+    [{ ...row, sig: '223', act: 'play', acts: [] }, row]);
+  assert.equal(gesture.hints.act, 'drag');
+  assert.match(gesture.why, /was recorded.*without a matching drag/);
+  assert.equal(gesture.nearbyEpisode, undefined);
+  assert.equal(gesture.episodeId, undefined);
+  const claim = join(words + ' The meter is not showing the skips.', [row]);
+  assert.equal(claim.detectorBug, true);
+  assert.equal(claim.caught, 'no');
+  assert.equal(claim.nearbyEpisode.id, 42);
+  const task = queue([claim])[0];
+  assert.deepEqual(task.episodes, []);
+  assert.match(task.prompt, /Nearby only.*repro-episode\.mjs 42/);
+});
+
 test('a repeated digit lost in speech permits only an unambiguous, provisional Surface turn', () => {
   for (const sig of ['333', '444']) {
     const words = 'When quickly spinning the ' + sig + ' sheep I see artifacts or moire at the top of the bowl.';
     const turn = ep(15930, { sig: sig + sig[0], mode: 'surface', primaryAction: 'surface-turn' });
     const n = join(words, [turn]);
-    assert.equal(n.possibleTurn, true);
-    assert.equal(n.episodeId, turn.id);
+    assert.equal(n.nearbyEpisode?.id, turn.id);
+    assert.equal(n.episodeId, undefined);
     assert.equal(n.namedViewParts.sig, sig);
-    assert.notEqual(n.caught, 'yes');
-    assert.match(n.why, /Possible match only/);
-    assert.match(queue([n])[0].prompt, /Possible Surface turn/);
+    assert.equal(n.caught, 'no-telemetry');
+    assert.deepEqual(queue([n]), []);
     const exact = { ...turn, id: 12, sig };
     assert.equal(join(words, [turn, exact]).episodeId, 12);
-    assert.equal(join(words, [turn, { ...exact, sig: '523' }]).episodeId, undefined);
+    assert.equal(join(words, [turn, { ...exact, sig: '523' }]).nearbyEpisode, undefined);
+    assert.equal(join(words, [turn, { ...exact, sig: '523', ts: ts - 120000 }]).nearbyEpisode?.id, turn.id);
     for (const patch of [{ attended: false }, { frames: 0 }, { act: 'drag', acts: [] }, { surfaceView: 'roman' }]) {
-      assert.equal(join(words, [{ ...turn, ...patch }]).episodeId, undefined);
+      assert.equal(join(words, [{ ...turn, ...patch }]).nearbyEpisode, undefined);
     }
   }
 });

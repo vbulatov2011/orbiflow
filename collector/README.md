@@ -43,6 +43,15 @@ decision of the same day (*"The API should keep addresses and locations"*).
 - `DELETE /api/episodes?confirm=1` — delete all or filtered (`id`, `device`, `deviceName`, `beforeTs`) episodes and prune orphaned devices; takes the key (below)
 
 
+## Open a recording
+
+Use [the dashboard](https://fn-telemetry.mathornament.workers.dev/) with
+`?episode=105` to open episode 105 in the inspector. Supply one positive
+decimal ID. The inspector loads the recording directly, even if it falls
+outside the current list. Use `app`, `buildId`, `around` (Unix milliseconds)
+and `padSec` alongside it to set the list shown when the inspector closes.
+Invalid or repeated IDs leave the dashboard on the list.
+
 ## When the collector is busy
 
 Both POST routes expose `Retry-After` to the page. A 2xx response acknowledges

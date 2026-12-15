@@ -589,11 +589,11 @@ function scoreDevice(dev, { agg, notes, lab, prior, config, resolved, S, scopeTo
         const [yes, partly, none] = [n('yes'), n('partly'), n('no-telemetry')];
         const late = jerk.filter((x) => x.afterReach).length;
         let how;
-        if (jerk.length === 1) how = yes ? 'the instruments caught it' : partly ? 'the instruments caught part of it' : late ? "after the store's reach, not judged yet" : 'with no telemetry to check it against';
+        if (jerk.length === 1) how = yes ? 'the instruments caught it' : partly ? 'the instruments caught part of it' : late ? "after the store's reach, not judged yet" : 'no matching episode';
         else if (yes === jerk.length) how = 'the instruments caught them';
-        else if (none === jerk.length) how = 'with no telemetry to check them against';
+        else if (none === jerk.length) how = 'no matching episodes';
         else if (late === jerk.length) how = "after the store's reach, not judged yet";
-        else how = [yes ? `${yes} caught` : null, partly ? `${partly} partly caught` : null, none ? `${none} with no telemetry` : null, late ? `${late} after the store's reach` : null].filter(Boolean).join(', ');
+        else how = [yes ? `${yes} caught` : null, partly ? `${partly} partly caught` : null, none ? `${none} without a matching episode` : null, late ? `${late} after the store's reach` : null].filter(Boolean).join(', ');
         parts.push(`${per1k > green ? '' : 'but '}${notesAt(jerk, config)} ${jerk.length > 1 ? 'say' : 'says'} it jerked (${how})`);
       }
       why = `Amber: ${parts.join('; ')}.`;
@@ -1739,6 +1739,9 @@ function promptFor(it, rank, summary, config) {
     const na = pageAddress(config, noteUrl(n, summary)) ?? addr;
     L.push(`- His note of ${noteWhen(n, config) || 'an unknown time'}, on the ${noteDevice(config, n.devKey, n).label}${b ? `, ${b}` : ''}: "${n.text ?? ''}" (note ${n.id}). His view: ${na ?? 'none recorded'}`);
     if (n.episodeId != null) L.push(`  ${n.possibleTurn ? 'Possible Surface turn' : 'Matching episode'}${n.browser ? ' in ' + n.browser : ''} — ${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${n.episodeId}`);
+    const near = n.nearbyEpisode;
+    if (near && !n.afterReach && n.episodeId == null && Number.isSafeInteger(near.id) && near.id > 0)
+      L.push(`  Nearby only · ${near.sig} · ${near.print} · ${near.chart} · ${near.reason}. Verify the view before using its counts. ${ON_MINI} node ${toolPath(dir, 'repro-episode.mjs')} ${near.id}`);
     const e = index ? requestFor(n, index, config) : null;
     const url = requestUrl(app, e);
     if (e) L.push(`  Its entry in REQUESTS.md: "## ${e.heading}"${url ? ` ${url}` : ''}. Add what you build, and what you did not try, to that entry.`);

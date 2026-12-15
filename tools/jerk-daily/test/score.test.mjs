@@ -233,7 +233,7 @@ test('a missed jerk note makes the device red, a caught one keeps it from green;
   assert.equal(caught.verdict, 'amber');
   assert.match(caught.why, /the instruments caught it/);
   const two = run({ devices: { pixel9: live(5.3) }, notes: [note({ id: 'a', devKey: 'pixel9', caught: 'yes' }), note({ id: 'b', devKey: 'pixel9', caught: 'no-telemetry', episodes: [], pt: '2026-12-10 19:22' })] }).devices.pixel9;
-  assert.match(two.why, /your notes at 12:00 and 19:22 say it jerked \(1 caught, 1 with no telemetry\)/);
+  assert.match(two.why, /your notes at 12:00 and 19:22 say it jerked \(1 caught, 1 without a matching episode\)/);
   // A visual note, or a note about another device, does not move the verdict.
   assert.equal(run({ devices: { m5: live(0) }, notes: [note({ category: 'visual', caught: 'no' })] }).devices.m5.verdict, 'green');
   assert.equal(run({ devices: { m5: live(0) }, notes: [note({ devKey: 'ipad', caught: 'no' })] }).devices.m5.verdict, 'green');

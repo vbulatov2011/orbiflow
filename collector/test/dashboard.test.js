@@ -974,6 +974,51 @@ function makeMockStore() {
   };
 }
 
+async function checkEpisodeLinks(page, baseUrl, store, requests, phone) {
+  const go = query => page.goto(baseUrl + '/?' + query, { waitUntil: 'domcontentloaded' });
+  const open = '#inspector-backdrop.open';
+  const trace = open + ' #repro-gh-link';
+  const around = String(store.getOrbiflowEpisodes()[0].ts);
+  // The selected recording need not be on the first page of the filtered list.
+  const filters = { app: 'orbiflow', buildId: 'abcdef1', around, padSec: '45' };
+  await page.setViewportSize(phone.viewport);
+  const start = requests.length;
+  await go(new URLSearchParams({ ...filters, episode: '105' }));
+  await page.waitForSelector(trace);
+  assert.match(await page.textContent('#inspector-title'), /^Episode #105 · 3333 · jets$/);
+  assert.equal(await page.getAttribute('#copy-cli-repro-btn', 'data-cli'), 'node tools/repro-episode.mjs 105');
+  const query = new URLSearchParams(requests.slice(start).find(r => r.path === '/api/episodes').query);
+  for (const [key, value] of Object.entries(filters)) assert.equal(query.get(key), value);
+  assert.equal(query.has('episode'), false);
+  assert.equal(requests.slice(start).filter(r => r.path === '/api/episodes/105').length, 1);
+
+  const beforeInvalid = requests.length;
+  for (const invalid of ['', '0', '-1', '10.5', '1e2', '9007199254740992', '101&episode=105']) {
+    await go('episode=' + invalid);
+    await page.waitForSelector('[data-inspect-id="101"]');
+    assert.equal(await page.locator(open).count(), 0, invalid);
+  }
+  assert.ok(!requests.slice(beforeInvalid).some(r => r.path.startsWith('/api/episodes/')));
+
+  // A different trace must never stand in for an unavailable recording.
+  await page.route('**/api/episodes/999', r => r.fulfill({ json: { id: 101 } }), { times: 1 });
+  await go('episode=999');
+  await page.waitForSelector(open + ' .sev-crit');
+  assert.match(await page.textContent('#inspector-body'), /Failed to load episode #999/);
+
+  // Hold a linked response until the reader has closed it and selected a row.
+  let release;
+  const delay = new Promise(resolve => { release = resolve; });
+  await page.route('**/api/episodes/105', async route => { await delay; await route.continue(); }, { times: 1 });
+  await go('episode=105');
+  await page.click('#inspector-close-btn');
+  await page.click('[data-inspect-id="101"]');
+  await page.waitForSelector(trace);
+  release();
+  await page.waitForLoadState('networkidle');
+  assert.match(await page.textContent('#inspector-title'), /^Episode #101 ·/);
+}
+
 async function run() {
   const html = fs.readFileSync(htmlPath, 'utf8');
   // Verify self-contained single HTML: no external CDN <script src=...> or <link rel=stylesheet href=https://...>
@@ -1199,6 +1244,14 @@ async function run() {
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    if (!process.argv.includes('--quota') && !process.argv.includes('--cadence')) {
+      await checkEpisodeLinks(page, baseUrl, store, requests, phone);
+      assert.deepEqual(pageErrors, []);
+      assert.deepEqual(consoleErrors, []);
+      console.log('PASS: direct episode links, filters, invalid IDs and late replies');
+      if (process.argv.includes('--episode')) return;
+      await page.setViewportSize(laptop.viewport);
+    }
     await page.goto(baseUrl, { waitUntil: 'networkidle' });
     const quota = page.locator('#cf-quota-strip');
     await page.waitForSelector('#cf-quota-items [data-quota="rowsRead"]');

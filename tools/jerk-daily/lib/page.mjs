@@ -109,7 +109,7 @@ const STATE = {
   partly: { v: 'amber', word: 'partly caught', why: 'What was caught' },
   missed: { v: 'red', word: 'missed', why: 'Why it was missed' },
   'not-measured': { v: 'gray', word: 'not measured', why: 'Not measured' },
-  'no-telemetry': { v: 'gray', word: 'no telemetry', why: 'Why there is no telemetry' },
+  'no-telemetry': { v: 'gray', word: 'no match', why: 'Why the match is uncertain' },
   // after the store's reach: what came later is not judged yet (review F2)
   'not-yet': { v: 'gray', word: 'not judged yet', why: 'Not judged yet' },
   unknown: { v: 'gray', word: 'unknown', why: 'Why' },
@@ -514,6 +514,31 @@ function recheckLists(list, summary, config) {
 
 // ---------- what you noticed ----------
 
+// Link the inspector by recording ID. Build and time just narrow the
+// surrounding list. Never put the note, device or session in this URL.
+function episodeLink(id, ts, build, config) {
+  if (!Number.isSafeInteger(id) || id <= 0) return '';
+  const label = 'Episode ' + id;
+  if (!Number.isSafeInteger(ts) || ts <= 0 || !config.telemetry?.base) return label;
+  const url = new URL('/', config.telemetry.base);
+  if (url.protocol !== 'https:') return label;
+  url.searchParams.set('episode', id);
+  url.searchParams.set('around', ts);
+  url.searchParams.set('padSec', 30);
+  if (/^[a-f0-9]{7,40}$/i.test(build)) url.searchParams.set('buildId', build);
+  return `<a href="${esc(url.href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+}
+
+function nearbyNote(n, config) {
+  const e = n.nearbyEpisode;
+  if (!e || n.afterReach || n.episodeId != null) return '';
+  const delta = Math.round((e.ts - n.ts) / 1000);
+  const when = delta ? Math.abs(delta) + ' s ' + (delta < 0 ? 'before' : 'after') : 'same second';
+  const view = displayView([e.sig, e.print, e.chart].join(' · '));
+  const details = [when, view, e.browser, e.act, 'build ' + e.build, e.reason].filter(Boolean);
+  return `<p class="note-why"><b>Nearby only</b> · ${episodeLink(e.id, e.ts, e.build, config)} · ${details.map(esc).join(' · ')}. Excluded from the meter verdict.</p>`;
+}
+
 function noteItem(n, summary, config) {
   const st = STATE[noteState(n)] ?? STATE.unknown;
   const lag = n.build ? withUse(lagFor(n.build, summary), n.useLag) : null;
@@ -523,12 +548,13 @@ function noteItem(n, summary, config) {
     tabletLabel(n) ?? devLabel(summary, config, n.devKey),
     n.view ? displayView(n.view) : 'view unknown',
     n.build ? `build ${n.build}${lw ? `, ${lw}${lag.stale === true ? ' (stale)' : ''}` : ''}` : 'build unknown',
-    n.episodes?.length ? plural(n.episodes.length, 'episode') : null,
+    n.episodes?.length ? plural(n.episodes.length, 'episode') + ' in the time window' : null,
     n.loadContext && episodeLoad(n.loadContext),
     timingEvidence(n.presentation),
     ...jetNoteEvidence(n),
   ].filter(Boolean);
   const meter = isDetectorNote(n) ? `<span class="chip">${icon('gray', 14)}you said the meter missed it</span>` : '';
+  const selected = episodeLink(n.episodeId, n.episodeTs ?? n.ts, n.build, config);
   // its entry in the page's REQUESTS.md (orbiflow's AGENTS.md: every note of his is recorded there), when it was read
   const entry = Array.isArray(summary.requests) ? requestFor(n, summary.requests, config) : null;
   const url = entry ? requestUrl(primaryPage(config), entry) : null;
@@ -537,8 +563,9 @@ function noteItem(n, summary, config) {
   return `<li class="note" data-ss-id="note-${safeId(n.id)}">
 <div class="note-head"><span class="time">${esc(noteClock(n, config) || '–')}</span><span class="chip st-${st.v}">${icon(st.v, 14)}${st.word}</span>${meter}</div>
 <blockquote>${esc(n.text)}</blockquote>
-<div class="meta">${meta.map(esc).join(' · ')}${rec}</div>
+<div class="meta">${meta.map(esc).join(' · ')}${selected ? ' · ' + selected : ''}${rec}</div>
 ${n.why ? `<p class="note-why"><b>${st.why}:</b> ${esc(n.why)}</p>` : ''}
+${nearbyNote(n, config)}
 </li>`;
 }
 
@@ -551,7 +578,7 @@ function notesSection(summary, config) {
   const requests = all.filter(isRequest);
   const counts = {};
   for (const n of items) { const s = noteState(n); counts[s] = (counts[s] ?? 0) + 1; }
-  const say = { missed: 'missed by the instruments', 'no-telemetry': 'with no telemetry', 'not-yet': "after the store's reach, not judged yet" };
+  const say = { missed: 'missed by the instruments', 'no-telemetry': 'without a matching episode', 'not-yet': "after the store's reach, not judged yet" };
   const words = Object.entries(STATE).filter(([s]) => counts[s]).map(([s, x]) => `${counts[s]} ${say[s] ?? x.word}`);
   const det = items.filter(isDetectorNote).length;
   const head = items.length ? `${plural(items.length, 'note')} about the page: ${esc(listWords(words))}${det ? `; in ${plural(det, 'note')} you said the meter missed it` : ''}.` : 'No note about a fault in the page today.';
@@ -1134,7 +1161,7 @@ function unseenSection(summary, config) {
     parts.push(`<h3>Notes after the store's reach</h3><ul><li>${icon('gray', 14)}${esc(plural(u.afterReach, 'note'))} came after the store's reach${u.storeStops ? ` (${esc(u.storeStops)})` : ''}: not judged yet, and judged on the run after the store syncs.</li></ul>`);
   }
   if (u.notes.length) {
-    parts.push(`<h3>Notes with no telemetry</h3><ul>${u.notes.map((n) => `<li><b>${esc(noteClock(n, config) || '–')}</b> “${esc(n.text)}” ${n.why ? `<span class="gray">(${esc(n.why)})</span>` : ''}</li>`).join('')}</ul>`);
+    parts.push(`<h3>Notes without a matching episode</h3><ul>${u.notes.map((n) => `<li><b>${esc(noteClock(n, config) || '–')}</b> “${esc(n.text)}” ${n.why ? `<span class="gray">(${esc(n.why)})</span>` : ''}${nearbyNote(n, config)}</li>`).join('')}</ul>`);
   }
   if (u.labs.length) {
     parts.push(`<h3>Lab targets not reached</h3><ul>${u.labs.map((l) => `<li><b>${esc(l.label)}</b>: ${esc(l.why)}</li>`).join('')}</ul>`);

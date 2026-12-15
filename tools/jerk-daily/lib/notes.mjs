@@ -518,6 +518,10 @@ function missedAt(t) {
   if (direct) at.push(direct.index);
   const ms = METER_SUBJECT_MISSED.exec(t);
   if (ms) at.push(ms.index);
+  // A named loss can be the direct object ("the meter isn't showing
+  // these skips"). A hidden counter, field or chart is a UI issue.
+  const missingEvents = /\b(?:meter|telemetry|counter|detector|bar)\s+(?:(?:(?:is|was) not|isn't|wasn't) (?:showing|counting|catching)|(?:did not|didn't|does not|doesn't|never) (?:show|count|catch))\s+(?:the|those|these) (?:jerks?|skips?|pops?|stutters?|jumps?|ghosting)\b(?!\s+(?:count\w*|field|bar|chart|label|button|history|column|graph|panel|number|rate|total|tab|indicator)\b)/i.exec(t);
+  if (missingEvents) at.push(missingEvents.index);
   // A relative clause already has an object, e.g. "artifacts that
   // the meter didn't show". Don't infer a miss from a missing UI field.
   const relative = /\b(?:art[ie]facts?|glitches|glitch|skips?|jerks?|jumps?|pops?|stutters?|ghosting|flicker) (?:that |which )?(?:the )?(?:meter|telemetry|counter|detector) (?:did not|didn't|does not|doesn't|never) (?:show(?:ed|s)?|catch(?:es)?|caught|count(?:ed|s)?)\b/i.exec(t);
@@ -2116,18 +2120,50 @@ function namedSphere({ sig, chart }, deviceSure) {
     ? sphericalTriple(sig) : null;
 }
 
-// Dictation can drop one of several repeated digits, as in the 13:12
-// Surface turn on 14 Dec. Keep a unique nearby turn as a lead only.
-// Its signature must still fail the exact comparison in dayVerdicts.
-function possibleSurfaceTurns(pool, c) {
-  const sig = sigKey(c.viewParts.sig);
-  if (c.actHint !== 'rotate' || !/^([2-9])\1{2,}$/.test(sig)) return [];
-  const turns = pool.filter(e => active(e) && recordedTurn(e) && surfaceOf(e) === 'figure');
-  const first = turns[0];
-  if (!first || sigKey(first.sig) !== sig + sig[0]) return [];
-  if (turns.some(e => e.sig !== first.sig || e.chart !== first.chart || e.print !== first.print ||
-      e.devModel !== first.devModel || telemetry.browserOf(e) !== telemetry.browserOf(first))) return [];
-  return matchesNamedView(first, { ...c.viewParts, sig: first.sig }, c.deviceSure) ? turns : [];
+// These similarities suggest a recording to inspect. They never change the
+// dictated signature or let a different picture supply the meter verdict.
+function signatureClue(e, c, text) {
+  const heard = sigKey(c.viewParts.sig), actual = sigKey(e.sig);
+  if (!heard || heard === actual) return null;
+  if (/^[2-9]{3,}$/.test(heard) && actual === '*' + heard) return 'extra mirror in the episode';
+  const afterStar = /\bstar\s+to\s+(\w+)/i.exec(text);
+  if (c.viewParts.print && /^[2-9]+\*$/.test(heard) && afterStar && firstOf(PRINT_RULES, afterStar[1]) === c.viewParts.print &&
+      (actual === heard + '2' || actual === heard + '22')) return 'possible spoken two after star';
+  // One already repeated digit may have been shortened. All other
+  // positions, including the side of the mirror, must agree exactly.
+  if (/^[2-9*]+$/.test(heard) && actual.length > heard.length) {
+    for (const run of heard.matchAll(/([2-9])\1+/g)) {
+      const i = run.index;
+      if (actual === heard.slice(0, i) + run[1].repeat(actual.length - heard.length) + heard.slice(i))
+        return 'more repeated digits in the episode';
+    }
+  }
+  const family = namedSphere({ sig: heard, chart: e.chart }, true);
+  if (family && sphericalTriple(actual) === family) return 'same spherical group, different order';
+  return null;
+}
+
+// Use a narrower window than the note join. Require a single attended
+// view and session close to speech. Ignore idle tabs and unrelated turns.
+function nearbyEpisode(pool, c, n, config, model) {
+  if (!c.viewParts.sig || c.settled.length || c.qualityComparison) return null;
+  const turn = c.symptoms.includes('surface-alias');
+  const cut = c.symptoms.includes('label-jump') && /\bcut\b/i.test(n.text);
+  const eligible = pool.filter(e => active(e) && visibleReading(e) && !e.surfaceMixed && !e.inferred &&
+    prep(config).keys.has(e.devKey) && (!c.deviceHints.length || c.deviceHints.includes(e.devKey)) &&
+    (!model || e.devModel === model) && Math.abs(e.ts - n.ts) <= 30000 && distance(e, n.ts, config) <= 5000 &&
+    /^[a-f0-9]{7,40}$/i.test(e.build) && e.print && e.chart && telemetry.browserOf(e) && Number.isSafeInteger(e.id) && e.id > 0 &&
+    (turn ? recordedTurn(e) && surfaceOf(e) === 'figure' : c.actHint ? matchesAction(e, c) : e.hand === true) &&
+    (!cut || e.decomposing) && matchesNamedView(e, { ...c.viewParts, sig: null }, false));
+  const near = eligible.filter(e => signatureClue(e, c, n.text));
+  const first = near.sort((a, b) => Math.abs(a.ts - n.ts) - Math.abs(b.ts - n.ts) || a.id - b.id)[0];
+  if (!first || (turn ? eligible : near).some(e => e.devKey !== first.devKey || e.devModel !== first.devModel ||
+    telemetry.browserOf(e) !== telemetry.browserOf(first) || e.sess !== first.sess || e.pageKey !== first.pageKey ||
+    e.build !== first.build || e.sig !== first.sig || e.print !== first.print || e.chart !== first.chart ||
+    e.mode !== first.mode || !sameSurface(e, first))) return null;
+  const { id, ts, sig, print, chart, build, act, frames, skips, pops, devKey } = first;
+  return { id, ts, sig, print, chart, build, act, frames, skips, pops, devKey,
+    browser: telemetry.browserOf(first), reason: signatureClue(first, c, n.text) };
 }
 
 // A nearby replay can help diagnose a complaint even if its view differs.
@@ -2444,7 +2480,9 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     }
     const window = `from ${hhmm(a, config)} to ${hhmm(b, config)}`;
     if (!pool.length) {
-      const others = joined.length ? ` (${plural(joined.length, 'episode')} from other devices)` : '';
+      const excluded = views.filter(e => isHis(e, config)).length;
+      const others = browser && excluded ? ` (${plural(excluded, 'episode')} in another browser or with no browser recorded)`
+        : joined.length ? ` (${plural(joined.length, 'episode')} could not be linked to your devices)` : '';
       out.push(withBlock(unseen(`no telemetry from your devices${browser ? ' in ' + browser : ''} ${window}${others}`)));
       continue;
     }
@@ -2464,14 +2502,22 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const devEps = byDev.get(dev);
     if (problem && c.viewHint) base.namedViewParts = { ...c.viewParts, sig: teleSig(c.viewParts.sig) };
     const candidates = namedViewEpisodes(devEps, c).filter(e => !model || e.devModel === model);
-    const exact = candidates.filter(e => !problem || !c.viewHint || matchesNamedView(e, c.viewParts, c.deviceSure));
-    const named = exact.length ? exact : possibleSurfaceTurns(candidates, c);
+    const named = candidates.filter(e => !problem || !c.viewHint || matchesNamedView(e, c.viewParts, c.deviceSure));
     if (!named.length) {
       const device = model ? 'the ' + model + ' iPad' : devName(dev, devEps[0], config);
-      const missing = unseen(`no attended episode of ${c.viewHint || 'the shape'} on ${device} ${window}`);
+      const recorded = devEps.some(e => active(e) && visibleReading(e) && (!model || e.devModel === model) &&
+        matchesNamedView(e, c.viewParts, c.deviceSure));
+      const missing = unseen(recorded
+        ? `${c.viewHint || 'the view'} was recorded on ${device} ${window}, without a matching ${c.actHint || 'measurement'}`
+        : `no attended episode of ${c.viewHint || 'the shape'} on ${device} ${window}`);
+      if (problem && !recorded && !late && !correction) {
+        const nearby = nearbyEpisode(pool, c, n, config, model);
+        if (nearby && nearby.devKey === dev) missing.nearbyEpisode = nearby;
+      }
       // Keep the attended device as context even if its recording was
       // of a different picture. It supplies no build, replay or verdict.
-      if (!missing.devKey && candidates.some(active)) missing.devKey = dev.startsWith('other:') ? 'other' : dev;
+      if (!missing.devKey && (recorded || missing.nearbyEpisode || candidates.some(active)))
+        missing.devKey = dev.startsWith('other:') ? 'other' : dev;
       out.push(withBlock(missing));
       continue;
     }
@@ -2531,11 +2577,6 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const devKey = dev.startsWith('other:') ? 'other' : dev;
     const judged = pointer && primary && ['drag', 'wheel'].includes(best.act) ? { ...c, actHint: best.act } : c;
     const verdict0 = judge(judged, { ...ctx0, best, devEps: evidence, readings, dev, devKey, name, t: n.ts, tentative: !!tentative });
-    if (!exact.length) {
-      base.possibleTurn = true;
-      if (verdict0.caught === 'yes') verdict0.caught = 'partly';
-      verdict0.why = `Possible match only. The note says ${c.viewParts.sig} and the Surface turn shows ${best.sig}. Check the view before using the counts. ` + verdict0.why;
-    }
     if (best.surfaceMixed) {
       if (verdict0.caught === 'yes') verdict0.caught = 'partly';
       verdict0.why = 'Multiple Surface drawings in this recording. The measurements cannot identify which one. ' + verdict0.why;
@@ -2568,7 +2609,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ...(best.surfaceMixed ? { surfaceMixed: true } : surfaceOf(best) && { surfaceView: surfaceOf(best) }),
       viewParts: { sig: best.sig || null, print: best.print || null, chart: best.chart || null }, url: best.url || null,
       build: best.build || null, buildLag: buildLagOf(best.build, opts.builds), episodes: devEps.map((e) => e.id),
-      ...(problem ? { episodeId: best.id, evidenceEpisodes: [...new Set([...evidence, ...Object.values(readings).flat()].map(e => e.id))], browser: engine || null } : {}),
+      ...(problem ? { episodeId: best.id, episodeTs: best.ts, evidenceEpisodes: [...new Set([...evidence, ...Object.values(readings).flat()].map(e => e.id))], browser: engine || null } : {}),
       ...(problem && best.inferred === true ? { inferred: true } : {}),
       ...(problem && best.loadContext ? { loadContext: best.loadContext } : {}),
       ...(problem && best.presentation ? { presentation: best.presentation } : {}),
