@@ -18,8 +18,27 @@
 // the part of it that it reads (the levers' wave 3).
 // A factory given the phone's flag and no touch makes, on a phone, a phone that is no touch device: the proof tries
 // every lever on DRESSED_ROWS as well as on the eighteen rows.
+//
+// THE ROWS (the levers' wave 3). What the device alone decides is a row: a list of [group, value] pairs, made once at
+// load and frozen, in which the first group that holds the device gives the value, and 'any', which holds every device,
+// ends the list. This module's groups are 'phone', the view's phone flag, and a class's name. A fact of `s` is never a
+// group: where a rule reads one, it stands around the row's value as it was written. rowOf reads a row and makes
+// nothing.
 
 export const BASE = 'df5c945';
+
+/** Whether a group of this module's rows holds the device: 'phone', the phone's flag; any other, a class's name. */
+function holds(dev, group) {
+  return group === 'phone' ? dev.isPhone : dev.gpuClass === group;
+}
+
+/** The value a row gives the device: that of its first pair whose group holds the device ('any' holds every one). */
+function rowOf(dev, row) {
+  for (let i = 0; ; i++) {
+    const group = row[i][0];   // (past the row's end row[i] is undefined, and this throws: every row ends in 'any')
+    if (group === 'any' || holds(dev, group)) return row[i][1];
+  }
+}
 
 /**
  * The hyperbolic zoom window's sizes, made once with the window: whether it takes a tablet's sizes, its velocity and
@@ -160,18 +179,21 @@ export function flatZoomBase(dev, s, out) {
   return out;
 }
 
+// cuspBase's row: each cusp's solver's sizes, its velocity grid (SIM_W by SIM_H), its ink grid (DYE_W by DYE_H) and its
+// most pressure iterations: a phone's; desktop_high's, whose ink grid has twice the side; and any other device's.
+// Isotropic velocity grid: dx = 1/SIM_W === (Y_MAX - Y_MIN)/SIM_H = dy
+const CUSP_BASE_ROW = Object.freeze([
+  Object.freeze(['phone', Object.freeze({ SIM_W: 32, SIM_H: 128, DYE_W: 128, DYE_H: 256, PRESSURE_ITERS: 6 })]),
+  Object.freeze(['desktop_high', Object.freeze({ SIM_W: 64, SIM_H: 256, DYE_W: 512, DYE_H: 1024, PRESSURE_ITERS: 8 })]),
+  Object.freeze(['any', Object.freeze({ SIM_W: 64, SIM_H: 256, DYE_W: 256, DYE_H: 512, PRESSURE_ITERS: 8 })]),
+]);
+
 /**
  * The sizes of each cusp's solver, made once with the solver (createFluidCuspGL): its velocity grid, its ink grid and
- * its most pressure iterations. It reads nothing but the device.
+ * its most pressure iterations (CUSP_BASE_ROW). It reads nothing but the device.
  */
 export function cuspBase(dev, s, out) {
-  const { isPhone, gpuClass } = dev;
-  // Isotropic velocity grid: dx = 1/SIM_W === (Y_MAX - Y_MIN)/SIM_H = dy
-  const SIM_W = isPhone ? 32 : 64;
-  const SIM_H = isPhone ? 128 : 256;
-  const DYE_W = isPhone ? 128 : (gpuClass === 'desktop_high' ? 512 : 256);
-  const DYE_H = isPhone ? 256 : (gpuClass === 'desktop_high' ? 1024 : 512);
-  const PRESSURE_ITERS = isPhone ? 6 : 8;
+  const { SIM_W, SIM_H, DYE_W, DYE_H, PRESSURE_ITERS } = rowOf(dev, CUSP_BASE_ROW);
   out.SIM_W = SIM_W;
   out.SIM_H = SIM_H;
   out.DYE_W = DYE_W;
