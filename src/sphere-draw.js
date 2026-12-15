@@ -13,7 +13,8 @@ import { sphereDashBucket, sphereDashSpec, traceSphereProjectedDashes, sliceLift
 import { mixHex, drawNamePill, recordMarkStat, EDGE_MIN } from './disc-paint-2d.js';
 import { apply3, norm3 } from './gl-math.js';
 
-// (euclid-draw.js takes apply3 from here, as xform3, until it imports it from gl-math.js: the levers' wave)
+// (no file of src/ takes xform3 from here since Mon 14 Dec 2026: euclid-draw.js calls gl-math.js's apply3. Only
+// test/gl-math.test.js still imports the name, to hold that it is apply3; this line goes with that import)
 export { apply3 as xform3 };
 
 /**

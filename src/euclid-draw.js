@@ -7,7 +7,8 @@
 import { projectEuclidInto, euclidScaleAt, euclidMarkAngle } from './euclid-chart.js';
 import { BAND, ROSETTE_VIEW } from './euclidean.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
-import { xform3, clipS2Runs } from './sphere-draw.js';
+import { clipS2Runs } from './sphere-draw.js';
+import { apply3 } from './gl-math.js';
 import { mixHex, roundKeep, roundOutline, COMMA_ROUND_PX, drawNamePill, recordMarkStat, bucketInMap, paintCollarTierPaths, EDGE_FLOOR } from './disc-paint-2d.js';
 import { subdivideE2 } from './smooth.js';
 
@@ -47,7 +48,7 @@ function signedArea2D(pts) {
  */
 function euclidToS2View(G, x, y) {
   const ax = x / G.stereoR, ay = y / G.stereoR, inv = 1 / (1 + ax * ax + ay * ay);
-  return xform3(G.riemannView, [2 * ax * inv, 2 * ay * inv, (1 - (ax * ax + ay * ay)) * inv]);
+  return apply3(G.riemannView, [2 * ax * inv, 2 * ay * inv, (1 - (ax * ax + ay * ay)) * inv]);
 }
 
 function traceS2Runs(path, runs, cx, cy, Rpx, closeRuns = false) {
@@ -200,7 +201,7 @@ function sampleLineRiemannS2(p, t, G, N = 56) {
   const r0 = Math.hypot(px0, py0) / G.stereoR;
   const sScale = G.stereoR * Math.sqrt(1 + r0 * r0);
   const pts = new Array(N + 1);
-  const south = xform3(G.riemannView, [0, 0, -1]);
+  const south = apply3(G.riemannView, [0, 0, -1]);
   pts[0] = south;
   for (let i = 1; i < N; i++) {
     const u = -Math.PI + (TAU * i) / N;
@@ -570,7 +571,7 @@ export function createEuclidDrawer(labelTracker) {
         const px0 = l.p[0] - dot * ux, py0 = l.p[1] - dot * uy;
         const r0 = Math.hypot(px0, py0) / G.stereoR;
         const sScale = G.stereoR * Math.sqrt(1 + r0 * r0);
-        const N = 40, south = xform3(G.riemannView, [0, 0, -1]);
+        const N = 40, south = apply3(G.riemannView, [0, 0, -1]);
         const sPts = [south];
         for (let i = 1; i < N; i++) {
           const s = sScale * Math.tan(0.5 * (-Math.PI + (TAU * i) / N));
