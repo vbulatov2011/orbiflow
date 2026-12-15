@@ -33,8 +33,13 @@
 // guard's runs before it; its fetch() is refused, since Playwright makes it from Node, past every rule of the browser. A
 // browser's browserType() is the guarded type.
 // Not held here: what a tool asks from Node itself (Playwright's request API, as curl would: a reader's or a writer's,
-// not a driven browser's), and a proxy the Mac itself is set to use, which a fresh profile follows: the mini has none,
-// and the M5's own script sends only names of a private network through one (read Sun 13 Dec 2026, `scutil --proxy`).
+// not a driven browser's); a proxy the Mac itself is set to use, which a fresh profile follows: the mini has none, and the
+// M5's own script sends only names of a private network through one (read Sun 13 Dec 2026, `scutil --proxy`); on Linux
+// (the lab box), a proxy in the environment (http_proxy, https_proxy, all_proxy, auto_proxy, given in a launch's env or
+// the machine's own), which Chromium there takes and a Mac's does not (a launch's env tried on the mini, Mon 14 Dec 2026;
+// the lab box's own environment not read); and Playwright's own objects reached past the door's wrappers, by an object's
+// prototype (Object.getPrototypeOf(browser).newContext took a proxy, the second review's F) or a private member
+// (request._playwright is Playwright's own module): deliberate only, and the sweep does not see them.
 // test/collector-guard.test.js holds this: every file that launches a browser or drives a device comes through here, or
 // is named there with its reason.
 
