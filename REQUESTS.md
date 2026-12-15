@@ -10829,6 +10829,103 @@ tape with the head, in all 20 runs.
 
 **Not tried.** His iPads, phones and Safari. The pacer's numbers were not tried on a device.
 
+**The thirteenth landing, Tue 15 Dec, after midnight: the fluid's take-out and the mover of state, by the second
+session.**
+
+- **The fluid's take-out (lane fluid, step 9; 25 commits, two rounds).** Twenty-four of its 27 items, some in part:
+  - one stand-in WebGL2 for the fluid's tests (`test/_gl-mock.js`);
+  - re-exports, export words, imports, bindings and members nothing reads;
+  - the cusp's seep, whose rate was 0 since its first commit;
+  - the flags defined once (`src/fluid-flags.js`);
+  - helpers written twice made one: the zoom children's shutter step and splat chunks, `hyp.js`'s `tidyInto` and
+    `invInto`, `perf.js`'s `readRealNow`, `gl-math.js`'s small matrices, `wrapPeirceDelta`, the plane's tap matrices,
+    the globe's screen chain, the charts' two shaders from one set of blocks, the ink's two-call shading,
+    `drawFullscreen` and `createLruPool`.
+  - Left with their reasons: sw-34 (`psu.js` does not normalise where the copies do), and fluid-13 (eight compile
+    pumps with eight timing policies). fluid-99 went to the tests' lane pins-first, which landed it.
+  - The built page is 13 KB smaller.
+- **The mover of state (lane T2, step 11; squashed).** `tools/state-move.mjs` and `tools/state-census.mjs` move
+  page.js's state as a program and count it (each mode proven on the old text).
+  - Its tests of the tool run in every unit run whose tree has acorn and acorn-walk, the devDependencies `npm install`
+    puts in place. The gate's tree had neither, so there 47 of the 54 tests of `test/state-move.test.js` skipped; they
+    ran apart.
+  - Its tests of today's page run only when a state lane asks (`ORBIFLOW_STATE_TREE=1`), so a feature session never
+    meets them. That follows his word of Mon 14 Dec, about 14:10, that golden frames are a refactor's proof and in
+    feature work "just slow things down". A test holds that gate against a test that reads the tree itself.
+  - A state lane runs them first, on the main it branches from, and absorbs what features changed.
+- **At the landing, that absorbing.**
+  - Draw's one new key (`getPickedCopy`) went into the census's baseline with one `--init`.
+  - The signature field's controller, `sigFieldCtrl`, became one of the table's parts, as `about` is.
+- **Also:**
+  - the census tightened to 306: a session's push took four places by chart out of `src/play-controller.js`;
+  - a row of the selector's map for `src/fluid-flags.js` (the row for `src/presentation-window.js`, which main lacked
+    at `553d5d0`, reached main first in Codex's `a5988cf`, and the rebase kept one copy);
+  - the geo worker's bundle built again from the landing's sources.
+
+**Checks for it.**
+- **Each lane:** built, then reviewed independently with spoilings of its own; where a review found a must, mended and
+  looked at again. No must is left. One should from the mover's last look is (S7-1): a test that reads the tree
+  through a child process passes the gate, and a tree test that skips and then fails prints its failure in a feature's
+  run.
+  - **The fluid,** by its builder and reviewer:
+    - golden frames, the full set in five classes, the same: 144,130 frames;
+    - the GL tape the same once the plan's designed shader changes are mapped (2,428 cells the same as they stand,
+      1,139 once mapped, 0 differ);
+    - every shader string of `src/` the same where no change was planned.
+  - **The mover:** its done-when on 791c7f8 (68 fields moved with identity, un-moving gives the old text) and on main
+    (the store, the façade, the ten readers with esbuild's witness). A feature's eight forms of new state, played
+    without the flag, fail nothing.
+- **At the landing, on main `553d5d0`:**
+  - the unit suite: 3,666 of 3,719 pass and 51 skip, 47 of them the mover's own tests (the gate's tree lacked acorn;
+    apart they pass, 54 of 54); neither failure is the landing's: a check of CPU pressure in the daily tool that main
+    has since mended (`d9ea37b`), and the collector's 3,000-episode test, which took 11.03 ms of JS time where 10 is
+    its limit, under the mini's load, and passed in the next three runs;
+  - the whole browser ratchet: 2,888 checks in 240 sections, 15 not judged on the mini; 38 failed in the first pass:
+    30 named before, 3 that passed when run again alone, and five new that main's own tree fails too (below);
+  - golden frames' sample in five classes: the same (42 cells and 2,777 frames in each);
+  - the GL tape, normalised as the fluid's reviews ran it: 3,567 cells, 2,428 the same as they stand and 1,139 once
+    the plan's designed shader changes are mapped, 0 differ;
+  - the mover's tests of today's tree, with the flag and the parser beside the tree: 54 of 54.
+- **Rebased onto main `8be10e3` (the releases of Codex, of #139 and #155, and of #177), and checked again there.** The
+  one file in common, `tools/test-areas.json`, took rows in different places and merged without conflict. On it the
+  build, the census (306), the map (30 of 30), the mover's 54 tree tests, the unit suite (3,781 of 3,796, none
+  failing, 15 skipped) and the browser section #177 added (5 of 5) passed; on the way, the three browser sections main
+  had gained by `a5988cf` passed (23 of 23), and the five new failures' sections ran again (below).
+- **Not tried:** the iPads, the Pixels, Safari and WebKit. Golden frames and the tape ran in headless Chromium on the
+  mini.
+
+**Five checks main's own tree fails, named in the ratchet's baseline.** The gate's whole ratchet failed five checks
+that no landing had failed before. Their sections ran on clean copies of origin/main beside the landing's own tree, on
+the mini: twice on `a5988cf`, and once more on `8be10e3`, the main it lands on.
+- Four failed in every attempt on both trees, with the same numbers.
+- The two fingers that let go while they slide failed on main in four attempts of six, and on the landing in three of
+  four. It now passes or fails by a hair, so its entry is marked flaky.
+- Each is named in `test/check-baseline.json` with the commit most likely behind it. Five read-only traces named the
+  commits from the code and the gates' logs, and a skeptic checked each. No section ran on a commit and on its parent,
+  so only the first cause below is sure:
+  - the ∞ section's gray examples: `aff218a6` (Hub #161) turns a typed dot into •, at his word, and the check still
+    expects "5.";
+  - the flick of inertial scrolling (76.7 degrees of turn, its limit 1.5), and the two fingers (1.34 to 1.37 beyond
+    the hand, where at least 1.369 is due): they entered main between `fca71449` and `553d5d08`, most likely with
+    `3e06c457` (Hub #170), which sends one finger on touch through the screen-space smoother;
+  - the "New version" mark clear of the keys: it entered main in the same window, most likely with `0b65fe46`, which
+    takes " (page)" off the debug line, so that its close key's tap area reaches over the mark's edge;
+  - a stroke over the Jets of 3333 at 40 px a frame counts a ghost: it entered main in the same window, most likely
+    with `3e06c457`.
+- Antigravity, whose sessions made those commits, was told in Hub #194 and took all five for its next release. When
+  one of the four steady checks passes again, `--tighten` takes it out; the flaky one is taken out by hand.
+- Two failures of main's own came and went while the landing waited, both from Codex's `5693073d`, and Codex mended
+  both: two places that ask the print, which `test/by-case.test.js` refused (`15f1d0b`, carried by #177's release),
+  and an episode pin of `test/episode-entry.test.js` (`8be10e3`).
+
+**His note of Mon 14 Dec, 16:39 (#140).** Lane Z, landed early that afternoon (the ninth landing), was measured two
+ways in headless Chromium on the mini, at the address of his coloured 2223 Jets. It adds no CPU time and no garbage
+per frame, and its own lines are cheaper. Nothing ran on his iPad, and nothing at 120 Hz. The comparison #140 opened
+with (5 against 26 skips in a thousand frames, builds `b55130d` and `c6f74fa`) is of two meters: `504503a` changed the
+iPad's skip meter between them.
+
+**Nothing to look at.** The page must be as it was on every device.
+
 ## Sun 13 Dec 2026, typed · Evaluate Mapbox Earcut
 
 > evaluate Mapbox Earcut
