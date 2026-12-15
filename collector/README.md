@@ -474,13 +474,16 @@ the launch's way and its `route.fetch()` is refused; a browser's `browserType()`
 from Node itself (Playwright's request API, like `curl`) is not a driven browser's and is not held there. The WebKit view
 (`tools/lib/webkit.mjs`) lets a page reach every address that begins with a host it is given and nothing else, and is
 given no host that names the collector or that the collector's name begins with. `test/collector-guard.test.js` sweeps
-every file of `tools/`, `test/` and `collector/test/` but data, documents and pictures (TypeScript, a zsh script, a
-script with no extension, a package's scripts and a launchd job among them; a file's comments taken out a line at a
-time) and fails on a file that takes Playwright or another driver of browsers around those doors (by its package or a
-path of it, or its command line), attaches to a browser, starts one that is not driven (a Chrome by hand, `open -a`,
-AppleScript, the Simulator's Safari) or drives a device (adb by its name, its path or a command), unless it is named
-there with its reason; it reads text, so a name or a host built at run time is not seen. It holds the doors in a real
-Chromium (and Playwright's WebKit) against a stand-in collector.
+every file of `tools/`, `test/` and `collector/test/` but data, documents and pictures (TypeScript, Python, Swift, a zsh
+script, a script with no extension, a package's scripts and a launchd job among them; a file's comments taken out a
+line at a time) and fails on a file whose text shows a way around those doors, unless it is named there with its
+reason: Playwright or another driver of browsers taken by its package or a path of it, its command line or Python's
+import (Puppeteer, Selenium and WebDriver's drivers, Lighthouse and its CI, sitespeed.io among them), a browser launched
+or attached, a Chrome started by hand, his own browser opened by the system (`open`, `xdg-open`, NSWorkspace, Python's
+`webbrowser`, the npm package `open`, `$BROWSER`) or told by AppleScript or JavaScript for Automation, the Simulator's
+Safari, or a device (adb, `devicectl`, Safari's driver). It sees what a file's text shows and no more: a program, a
+browser or a host named at run time, and a driver or a way of opening a browser that is not among its signs, are not
+seen. It holds the doors in a real Chromium (and Playwright's WebKit) against a stand-in collector.
 
 **Who drives a browser or a device, and can an episode of the run reach the collector** (swept Sun 13 Dec 2026):
 
