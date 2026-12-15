@@ -546,6 +546,7 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
     }
 
     // nothing else is taken, and nothing gets around
+    const CERTS = [{ origin: 'https://example.invalid', cert: Buffer.from('a stand-in'), key: Buffer.from('a stand-in') }];
     const refusals = {
       'a third way': () => pw.chromium.launch({ collector: 'allowed' }),
       'connect': () => pw.chromium.connect('ws://127.0.0.1:1'),
@@ -554,6 +555,13 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
       'a proxy in a context': async () => (await pw.webkit.launch({})).newContext({ proxy: { server: 'http://127.0.0.1:1' } }),
       'a proxy in a Chromium context': async () => (await pw.chromium.launch({})).newContext({ proxy: { server: 'http://127.0.0.1:1' } }),
       'a proxy in a Chromium page': async () => (await pw.chromium.launch({})).newPage({ proxy: { server: 'http://127.0.0.1:1' } }),
+      // (client certificates put Playwright's own proxy, in Node, before a context: one took a guarded browser's post to
+      // a stand-in by a name the rule refuses, Tue 15 Dec 2026)
+      'client certificates in a context': async () => (await pw.chromium.launch({})).newContext({ clientCertificates: CERTS }),
+      'client certificates in a page': async () => (await pw.chromium.launch({})).newPage({ clientCertificates: CERTS }),
+      'client certificates in a kept profile': () => pw.chromium.launchPersistentContext('/kept', { clientCertificates: CERTS }),
+      'client certificates in a WebKit context': async () => (await pw.webkit.launch({})).newContext({ clientCertificates: CERTS }),
+      'client certificates in a kept profile\'s browser\'s context': async () => (await pw.chromium.launchPersistentContext('/kept', {})).browser().newContext({ clientCertificates: CERTS }),
       'an EXCLUDE among the launch\'s own rules': () => pw.chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE *.workers.dev'] }),
       'an EXCLUDE among rules spelt with one dash': () => pw.chromium.launch({ args: ['-host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE *.workers.dev'] }),
       'an exclude, in any case, through a kept profile': () => pw.chromium.launchPersistentContext('/kept', { args: ['--host-resolver-rules=exclude fn-telemetry.mathornament.workers.dev'] }),
@@ -563,6 +571,7 @@ test('the door, over a stand-in Playwright: every launch is given the guard, in 
       '_electron': async () => pw._electron.launch({}),
     };
     for (const [what, f] of Object.entries(refusals)) await assert.rejects(async () => f(), /collector|guard|elsewhere/, what);
+    assert.equal((await (await pw.chromium.launch({})).newContext({ clientCertificates: [] })).routes.length, 0, 'an empty list of client certificates puts no proxy, and is let through');
     // each switch that takes a name past the rule, in either spelling Chromium takes, at every kind of launch (the second
     // look's N1, Sun 13 Dec 2026: -proxy-server=… with one dash took a guarded browser's post to a proxy); an extension
     // among them, which can set a proxy that stands above every switch (in a kept profile it took the post past
