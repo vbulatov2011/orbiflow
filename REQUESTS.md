@@ -13257,3 +13257,289 @@ live counter and the motion still need an iPad check.
 
 **Waiting for his look.** [The iPad episode](https://fn-telemetry.mathornament.workers.dev/api/episodes/14115?format=md)
 and the [daily comparison](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts).
+
+## Mon 14 Dec 2026, 16:26, spoken at the iPad · n-1214-162615 · In Draw, a thing that stands is taken in the hand
+
+> Feedback for OrbiFlow. Um, in the draw panel I need to have a way— I need to have editing for the wheels, like
+> selecting a wheel. I should be able to, to move it around.
+
+**Telemetry**, 16:22 to 16:31 (111 episodes):
+
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `2222` · draw · plane, zoom 0.77 to 1,
+  picture 2752x1788; 11 episodes, 36 skips, 1 pop, ghost 0.9, 56.3 fps (min1s 55)@120Hz(d2),
+  i95=22.04/iWorst=54.56ms, workMax=49.78ms, hoMax=49.18ms, gpuQ=14.8ms, slowFrames=39, onsetSkips=3, webkitLate=16,
+  anomalies=1(severe-ghosting); drag, view, draw-clear, draw-erase, draw-pulse
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `22` · draw · globe, zoom 1, picture
+  2752x1788; 1 episode, 7 skips, 0 pops, 59.8 fps (min1s 57)@120Hz(d2), i95=16.84/iWorst=53.64ms, workMax=16.44ms,
+  hoMax=15.26ms, slowFrames=4, webkitLate=1; draw-wheel
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `222` · draw · globe, zoom 1, picture
+  2752x1788; 1 episode, 6 skips, 0 pops, soft, 58.5 fps (min1s 57.3)@120Hz(d2), i95=17.28/iWorst=48.36ms,
+  workMax=13.76ms, hoMax=5.74ms, slowFrames=4, webkitLate=6; drag
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `2` · draw · disc, zoom 1, picture
+  2752x1788; 1 episode, 4 skips, 0 pops, 59.3 fps (min1s 57.7)@120Hz(d2), i95=17.34/iWorst=54.56ms, workMax=20.4ms,
+  hoMax=14.52ms, slowFrames=3, webkitLate=1; draw-wheel
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `22222` · draw · disc, zoom 1, picture
+  2752x1788; 2 episodes, 4 skips, 0 pops, 59.4 fps (min1s 57.6)@120Hz(d2), i95=17.58/iWorst=40.6ms, workMax=19.46ms,
+  hoMax=13.82ms, slowFrames=16, onsetSkips=2, webkitLate=10; drag, view
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `632` · draw · plane, zoom 1, picture
+  2752x1788; 1 episode, 3 skips, 0 pops, 59.6 fps (min1s 58.1)@120Hz(d2), i95=16.88/iWorst=39.52ms, workMax=8.86ms,
+  hoMax=6.26ms, slowFrames=3; view
+- and 19 more views
+- nearest to the note: episode 17370 on iPad (M4) · Chrome 159 · GPU, ended 16:26:13, `2222` · draw · plane, 6 skips
+  and 0 pops in 310 frames, 59.1 fps (min1s 55.9)@120Hz(d2), i95=17.48/iWorst=54.56ms, workMax=5.98ms, hoMax=8.98ms,
+  slowFrames=4, onsetSkips=1, webkitLate=3. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=2222&e=01.32_2_0_0&print=draw&marks=0&v=-0.7628635_0.0928412_0 . Replay:
+  `node tools/repro-episode.mjs 17370`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797294390000&padSec=270&compact=1&limit=200`
+
+**The build he spoke at**, `c6f74fa`, is the one Draw came out in that afternoon. In it a wheel could be chosen, by a
+tap on it with the wheel's tool in hand, and its counts and its ink were then the bar's; the eraser took it away. It
+could not be moved: a drag that began on it stood another wheel on top of it. His telemetry of those minutes has him
+standing wheels and pulses on six surfaces, clearing and erasing.
+
+**Class.** Every thing that stands: a wheel, a cannon, a pulse. Under every hand: a mouse, a finger, a pencil. On
+every surface, in every chart the page lists for it, at his screens. "Editing" is choosing the thing, moving it, and
+giving it its size and its heading again; its counts and its ink could be edited already. A line is not in the class
+(see "Not built").
+
+**Built.** A thing that stands was made by one stroke of the hand, from its middle to where the hand let go. The
+chosen thing now shows those two places, and a hand takes it by them.
+
+- **The marks.** A dot at its middle and a small ring at its end: a wheel's rim, a quarter of a cannon ball's way, a
+  pulse's widest ring. They show while the thing is chosen and its own tool is in hand, on one copy of it: the one the
+  hand last touched (where he stood it, tapped it or left it). They are as large on the screen in every chart (5.5 px
+  and 7 px).
+- **A drag from the dot carries it.** The copy under the hand goes with the hand, by the surface's own slide: a shift
+  of the plane, a turn of the sphere, a slide along a line of the hyperbolic plane. Every other copy goes with it as
+  the pattern has it. No copy changes its colour or its time, so with a time offset or a change of colours on, the
+  copy he holds is the one it was.
+- **A drag from the ring sizes it and aims it.** The middle stays and the end goes where the hand puts it, within
+  what a cannon and a pulse may be.
+- **One step of undo each.** What the hand holds is drawn as it moves, and is kept when the hand lets go. A second
+  finger that comes down takes the picture, as in every print, and the thing is where it was.
+- **A tap chooses and lets go.** A tap goes to the copy whose middle is nearest it. A tap on a thing chooses it,
+  with its marks on the copy tapped; a tap on another copy of the chosen thing brings the marks there; a tap on the
+  copy that has them lets the thing go, so its ring and its two marks leave the picture.
+- **Anywhere else a press stands a new thing**, as it did, however many copies the pattern has. A wheel can still be
+  stood inside a wheel, and a pattern covered with wheels is no trap.
+- **With the scissors on, a tap on a thing is the thing's.** The cut view takes a tap within reach of its marks: on
+  ∗2222's opening view that is about a quarter of the picture (26 % of its places at the laptop and the Pixel 10, 29 %
+  on the iPad) and up to a sixth of a thing, so a thing was chosen by one tap and not by the next. A tap on a thing of
+  the tool in hand, or on the chosen thing's two places, now chooses or lets go of the thing; with another tool in
+  hand the same tap chooses the cut view's mark, as before. The check "Draw with the scissors on" had tapped a mark
+  that lay on the opening drawing's cannon at four of his nine screens, and so pinned the old answer by chance: it
+  now taps a mark off the things of the tool in hand, and a tap on a thing over a mark is a check of its own.
+- **A press reaches 22 px round each mark, on the screen.** The hand asks the picture where the press and each mark
+  stand, so the reach is the same in every chart: at the rim of a disc and at a plane's horizon, where a pixel is a long
+  way of the surface, as in the middle.
+
+For some hours of that day every copy showed the marks and was taken by them. The whole ratchet found the fault: on a
+pattern of many copies a stroke meant to stand a second thing landed on some copy's mark and carried the first (the
+pencil's check stood one wheel where three were asked), and on a phone, where the copies crowd, no copy had the room
+to show them. So one copy shows them.
+- **The telemetry** says `draw-move` and `draw-size` for the two.
+
+The rules are in `src/draw-model.js` (`gripOn`, `sameCopy`, `copyNear`, `movedItem`, `sizedItem`, with no browser)
+and `src/draw-geom.js` (`slide`); the hand in `src/draw-ui.js`, which keeps the copy that has the marks; the marks in
+`src/draw-view.js`, whose frame tells the hand where the picture shows each point (`screenAt`), so the picture and the
+hand go by one rule. For the checks the page says what a press would take the chosen thing by (`drawDo('grip', …)`),
+which things it would be on (`'hit'`) and where the copy stands that a tap would mark (`'copy'`).
+
+**By the principles.**
+
+- **0, the class.** Swept: the three things that stand, under a mouse, a finger and a pencil, in every chart the
+  page lists for 21 surfaces (`tools/draw-sweep.mjs`, the step "in the hand"), and at the phone's size. Not in the
+  class, and not built: a line.
+- **1, every list.** The section and the sweep take the charts from the page's own list of views, and the things
+  from the bar's tools: a chart or a thing added later is tried without a change to either.
+- **2, one hand.** The same two places under a mouse, a finger and a pencil. A second finger takes the picture, as
+  in every print. With the hand's tool, or another thing's, a press means what it meant.
+- **3, one shutter.** The two marks are drawn with the drawing, so they go through its exposure when the picture
+  moves; the chip that lays a moving frame draws them as the canvas does (the sweep holds the two within 40 of
+  255 on every chart, with a thing chosen).
+- **4, screen units.** 22 px to take a place, measured on the screen between where the picture shows the press and
+  the place; a dot of 5.5 px and a ring of 7 px; 10 px of slop under a finger and 4 under a mouse or a pencil: the same
+  in every chart and at every zoom. Read in pixels on a flat chart and on the globe at a screen of twice the pixels
+  (a press 21 or 22 px either side of the middle takes it, and none farther), and by asking the whole picture every
+  11 px which places take the thing (only those within 44 px of its middle and its end do).
+- **5, a choice is sticky.** Nothing new is stored: which thing is chosen was never in the address, and is not now.
+- **6, no dead press.** A mark is shown only where a press on it takes the thing, and every press on the picture
+  does something: it takes a place, chooses, lets go, or stands a new thing.
+- **7, no change he did not make.** Five things do change under his hand, each for the note: a drag that begins on
+  the chosen thing's middle or end no longer stands a new thing there; a tap on the chosen thing lets it go; a tap on
+  another copy of it moves its marks there; a finger's tap may drift 10 px where it could drift 4; and with the
+  scissors on, a tap on a thing of the tool in hand chooses the thing where it chose the cut view's mark under it. Where copies
+  overlap, a tap goes to the copy whose middle is nearest it: on the globe of ∗532 a tap near a wheel's rim can be
+  nearer a mirrored copy's middle than its own, and marks that copy.
+- **9, names.** No word was added to the page.
+- **10, the meter.** His session of those minutes has one frame the page graded "severe" for ghosts, in this print.
+  It is a finding of its own, with its own entry: under two fingers that pinch, the Clocks and Draw have no
+  exposure, and the Voronoi has one.
+- **11.** Waiting for his look, below.
+
+**Checked.** At the combined source (main `3457198` and this change), by the batch rule's focused checks (`AGENTS.md`, "Batch the
+full tests"): Draw's 27 unit files by `tools/test-for.mjs --area draw`, 287 tests, 284 passed, 2 skipped and one
+failed, `test/test-areas.test.js`, which main's own tree fails (`src/presentation-window.js`, added in `ebfd8f8`, has no
+line in `tools/test-areas.json`; its owner was told in the hub); its 24 sections and the smoke through the ratchet, 292
+checks, none failing. On the way, at main `9d22a8a`: 291 checks, one failing, this note's own section on the Pixel 10's
+disc of `∗237`, where every place of a wheel off its middle is nearer another copy's middle (the check asked for a tap
+off the middle that marks the copy he made; it now lets go on whichever copy the tap marked); and the three Draw
+sections that tap, 32 checks, one failing, the scissors section's tap on a mark, which lay on the opening drawing's
+cannon at four of nine screens: made off the things of the tool in hand, with a check of its own for a tap on a thing
+over a mark (9 such taps at 9 screens), 13 of 13. `tools/draw-sweep.mjs` at build `11f612c` with the tap rule:
+a mouse at the laptop's size, a finger and a pencil at the iPad's and a finger at the Pixel 10's, each over 65
+charts of 21 surfaces, none failing. This Mac's WebKit at the iPad's size, a finger made inside the page, on `2222`'s plane, `∗532`'s globe and
+`∗237`'s disc: every thing stood, carried, undone and sized, 48 of 48. Read in pixels at a screen of twice the pixels:
+a press 21 or 22 px either side of the middle takes the thing and none farther; on the globe a tap at 0.8 of the
+radius towards the end marks a mirrored copy 50 px away, and towards the other side the copy he made. On `∗2222`'s
+opening view a mark of the cut view is within a tap's reach of 26 % of the picture at the laptop and the Pixel 10 and
+29 % on the iPad, and of 12 to 17 % of the opening cannon. Earlier, at `45e410c` on the M5, the whole unit suite (3,499
+tests, the 4 that fail there by the machine) and the whole ratchet (2,812 checks, one new failure, the pencil's,
+mended by this change). The batch's one whole run is owed (`AGENTS.md`, "Share one full run").
+
+**Not built.** Moving a line: a line has no middle and no end of its own, and the eraser and undo are what it has.
+A constraint between two things (`DESIGN_PRINCIPLES.md`, "His to decide").
+
+**Not tried.** Both iPads, the Pixel 10, the Pixel 9, the laptop's own screen, Safari, and a real Pencil: the hands
+above are Chromium's at his sizes, and the pencil is a pointer that says it is a pen. In this Mac's own WebKit the
+pointer is made inside the page.
+
+**Waiting for his look**, on the iPad in Chrome, at
+[his view](https://yaroslavvb.github.io/orbiflow/#k=2222&e=01.32_2_0_0&print=draw&marks=0&v=-0.7628635_0.0928412_0):
+stand a wheel; it shows a white dot at its middle and a small ring on its rim, on the copy he stood. Drag the dot
+and the wheel goes with the finger; drag the ring and it grows and turns. Undo takes each back. A tap on another
+copy of the wheel brings the dot and the ring there; a tap on the copy that has them lets the wheel go. And at
+[`∗2222`](https://yaroslavvb.github.io/orbiflow/#k=*2222&print=draw&marks=0), which opens with the scissors on, a
+tap on a wheel that stands across a mirror chooses the wheel; with the pen in hand the same tap chooses the mirror.
+
+## Mon 14 Dec 2026, found in his telemetry · Under a pinch most prints have no exposure (n-1211-202306)
+
+No note of his names it. It was found in the telemetry of his session with Draw that afternoon, while the entry
+above was checked (principle 10). The complaint it belongs to is his ask of Fri 11 Dec 2026
+([n-1211-202306](https://spacesheep.dev/@yaroslavvb/orbiflow-hub#req-n-1211-202306)):
+
+> I want things to look smooth at 60 Hz no matter what the speed is.
+
+**What the telemetry had.** Episode 17356, the iPad (M4) in Chrome, build `c6f74fa`, `2222` · draw · plane: the page
+graded one frame "severe" for ghosts (0.90, at a step of 28 px) while two fingers pinched and turned the picture,
+and its top line stood at 13 ghosts. Of the 112 episodes of those nine minutes it is the only one with a pinch, and
+the only one above "mild".
+
+**How wide.** The collector, asked once for the three days to Mon 14 Dec, 20:05: 254 episodes in which a hand
+pinched, on his iPads, the Pixel 10 and two Macs. The page graded 150 of them "severe" and 65 "moderate". By
+print: Jets 133 (63 severe, 46 moderate), Clocks 49 (40, 4), Scrolls 46 (27, 11), Weave 15 (12, 3), Commas 5 (3, 0),
+Voronoi 3 (2, 1), Pebbles 2 (2, 0), Draw 1 (1, 0). An episode's grade is its worst frame, whatever the hand did in
+it, so this says where to look and not how much of it is the pinch's.
+
+**Reproduced**, Chromium at the iPad's size, two fingers that part by 6 px a frame each and come back: by the
+page's own reading the picture's rim moves 44 px a frame at its fastest, where his pinch of that episode read 28
+and 46. In each cell, the frames the page counted as ghosts of the frames that moved; "none" where no shutter ran
+on most of them:
+
+| | Voronoi | Commas | Weave | Pebbles | Scrolls | Clocks | Draw | Jets | Ripples |
+|---|---|---|---|---|---|---|---|---|---|
+| `2222` · plane | 2 of 24 | 2 of 24 | 2 of 24 | 1 of 24 | 20 of 24, none | 20 of 24, none | 20 of 24, none | 19 of 24 | 0 of 24 |
+| `2222` · proj | 24 of 24, none | 24 of 24, none | 24 of 24, none | 24 of 24, none | 0 of 24 | 19 of 24 | 24 of 24, none | 23 of 24 | 0 of 24 |
+| `2222` · riemann | 24 of 24, none | 24 of 24, none | 24 of 24, none | 24 of 24, none | 0 of 24 | 19 of 24 | 24 of 24, none | 24 of 24, none | 24 of 24, none |
+| `*237` · disc | 3 of 24 | 3 of 24 | 3 of 24 | 2 of 24 | 20 of 24, none | 20 of 24, none | 20 of 24, none | 19 of 24 | 0 of 24 |
+| `*237` · uhp | 2 of 20 | 4 of 20 | 2 of 20 | 1 of 20 | 20 of 20, none | 20 of 20, none | 20 of 20, none | 19 of 20, none | 11 of 20, none |
+| `*237` · klein | 3 of 24 | 3 of 24 | 3 of 25 | 2 of 24 | 20 of 24, none | 20 of 24, none | 20 of 24, none | 19 of 24 | 0 of 20 |
+| `*532` · globe | 20 of 24, none | 20 of 24, none | 20 of 24, none | 20 of 24, none | 24 of 24, none | 24 of 24, none | 24 of 24, none | 23 of 24 | 1 of 24 |
+| `*532` · stereo | 24 of 24, none | 24 of 24, none | 23 of 24, none | 23 of 24, none | 20 of 24, none | 20 of 24, none | 20 of 24, none | 19 of 25 | 0 of 24 |
+| `*532` · peirce | 23 of 24, none | 22 of 24, none | 24 of 24, none | 24 of 24, none | 24 of 24, none | 24 of 24, none | 24 of 24, none | 23 of 24 | 0 of 24 |
+| `*532` · projdisc | 24 of 24, none | 24 of 24, none | 23 of 24, none | 24 of 24, none | 23 of 24, none | 23 of 24, none | 22 of 24, none | 19 of 24 | 0 of 24 |
+
+Of the 90 views, 54 have no shutter on most frames of a pinch, and in 64 the page counts half the frames or more.
+A slide of two fingers at the same pace, and a one-finger drag, are covered in every print tried (`2222` · plane:
+Voronoi, Clocks, Draw, Jets).
+
+**Why**, as far as the code was read:
+
+- **A zoom has a shutter only in the hyperbolic charts and on the flat plane, and only for a print the pane paints
+  itself** (`src/disc.js`, `zoomShuts`). A print on a canvas of its own under the pane (the Clocks, the Scrolls,
+  Draw) is left out, and its two ways to the shutter are handed the frame's slide without its zoom.
+- **On the sphere's charts, and on the flat surface's other charts, no shutter lays a zoom** for the prints the pane
+  paints.
+- **A frame whose zoom changed by 5 % or more is given no motion at all** (`src/page-loop.js`), so the slide the
+  same two fingers made in that frame has no exposure either.
+- **The first frame of a zoom after a rest may have none**: the zoom's step is taken only from a frame drawn within
+  the last 90 ms. Read in the code and not tried apart; it would be the one frame in 24 that the covered prints
+  show without a shutter.
+- **The Jets' shutter runs, and the page counts its frames by the length of the step**: 0.48 at 44 px a frame under
+  a turn as under a pinch, 0.38 at 31 px under a slide. Whether its exposure holds the zoom was not read.
+
+**Not known: whether his eye sees it.** The step the meter takes for a zoom is the one of the picture's rim, and
+under the two fingers nothing moves. The frames have not been read: the tool that reads them
+(`tools/perf/motion-naturalness.mjs`) drives Play, a drag and a tap, and no pinch. So this may be the picture's
+fault, the meter's, or some of each, and the frames come first.
+
+**Not built.** Nothing yet. The order proposed: a pinch for the frame reader, and the frames read; then the zoom's
+exposure where the shutter can lay one already (the Clocks, the Scrolls and Draw on the plane and in the
+hyperbolic charts); then the sphere's charts and the flat surface's others; then the Jets. `QUEUE.md` has it.
+
+## Mon 14 Dec 2026, 16:39, spoken at the iPad · n-1214-163957 · The Jets of 2223 skip under a turn after colouring
+
+> Feedback to OrbiFlow: I'm looking at 22/3 after coloring, and the rotation is quite janky, seeing a lot of skips.
+
+**Telemetry**, 16:36 to 16:45 (81 episodes):
+
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `2223` · jets · disc, zoom 1 to 1.07,
+  picture 2237x1453; 23 episodes, 179 skips, 5 pops, ghost 0.53, 51.4 fps (min1s 40)@120Hz(d2),
+  i95=25.96/iWorst=55.3ms, workMax=38.72ms, hoMax=10.48ms, gpuQ=22.68ms, slowFrames=165, onsetSkips=3,
+  webkitLate=156, anomalies=18(moderate-ghosting,tab-return,cold-start-hitch); tc, drag, ambient
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `3333` · jets · disc, zoom 0.85 to
+  1.01, picture 2237x1453; 4 episodes, 8 skips, 3 pops, ghost 1.2, soft, 59.3 fps (min1s 58)@120Hz(d2),
+  i95=18.48/iWorst=36.94ms, workMax=29.4ms, hoMax=4.86ms, gpuQ=23.36ms, slowFrames=14, onsetSkips=2, webkitLate=8,
+  anomalies=6(moderate-ghosting,severe-ghosting); drag, turn
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `2223` · chain · disc, zoom 1.07,
+  picture 2752x1788; 3 episodes, 3 skips, 7 pops, ghost 0.51, 59.2 fps (min1s 57.9)@60Hz, i95=17.24/iWorst=32.16ms,
+  workMax=32.9ms, hoMax=5.96ms, gpuQ=29.46ms, slowFrames=5, onsetSkips=3, webkitLate=7,
+  anomalies=2(moderate-ghosting); catalog, play-rate, drag
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `*6•` · chain · plane, zoom 1, picture
+  2752x1788; 1 episode, 0 skips, 0 pops, 60Hz; cut
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `*6•` · jets · plane, zoom 1, picture
+  2237x1453; 2 episodes, 3 skips, 0 pops, 59.3 fps (min1s 58.9)@60Hz, i95=17.7/iWorst=32.36ms, workMax=8.72ms,
+  hoMax=6.14ms, gpuQ=5.86ms, slowFrames=5, webkitLate=4; print-menu, play
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `*6•` · scrolls · plane, zoom 1.42 to
+  2.16, picture 2752x1788; 6 episodes, 8 skips, 2 pops, ghost 0.91, 54.6 fps (min1s 54.6)@60Hz,
+  i95=17.04/iWorst=66.3ms, workMax=8.22ms, hoMax=5.86ms, gpuQ=18.5ms, slowFrames=57, webkitLate=6,
+  anomalies=21(center-pixelated,moderate-ghosting,severe-ghosting); print-menu, play, turn, drag
+- and 7 more views
+- nearest to the note: episode 17498 on iPad (M4) · Chrome 159 · GPU, ended 16:40:14, `2223` · jets · disc, 3 skips
+  and 0 pops in 95 frames, 57.9 fps (min1s 56.5)@120Hz(d2), i95=21.34/iWorst=44.38ms, workMax=3.28ms, hoMax=1.98ms,
+  slowFrames=3, webkitLate=3. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=2223&p=01a.a23&c=1.31696_0_0&print=jets&tc=g1_c2.1.0_t2.0.1&v=1_-2.3711917719_0.4869469295_-2.244111062
+  . Replay: `node tools/repro-episode.mjs 17498`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797295230000&padSec=270&compact=1&limit=200`
+
+**The build he spoke at**, `c6f74fa`, had the Jets' soft end (since `a4ff9b2`, Sun 13 Dec 2026).
+
+**What his telemetry says.** His 23 episodes of `2223` · jets · disc in those minutes were at 120 Hz with a picture
+every second refresh: 179 skips, the worst second at 40 pictures. In the five worst (16 to 43 skips in 212 to 306
+frames) the picture moved 73 to 168 px a frame under his finger, the page's own work was 2.3 ms a frame as usual, and
+the skips were the browser's clock: its frames came three refreshes apart, about one picture in ten (in one of them
+15 of the 16 skips). Minutes later, at 60 Hz, the same view moving 240 to 270 px a frame, with more of the shutter's
+moments (22 to 23 against 14 to 19), skipped none.
+
+**How wide.** His iPad (M4)'s episodes of the Jets at 120 Hz with a picture every second refresh, Fri 11 Dec 18:18
+to Mon 14 Dec 16:41 (522 of them, kept from one question to the collector): 17 skips per 1000 frames while the
+picture moved 50 px a frame or more, against 6 at rest, and 1,441 of those 1,526 skips were the browser's clock. In
+the hyperbolic charts in motion, 23 per 1000 with the shutter's moments on (115 episodes), and 6 without them (9
+episodes, moving faster). On the sphere 5, on the flat surface 9. Builds before the soft end skipped there too: 18 per
+1000 in 202 coloured episodes of `06002d6` that afternoon, mostly ∗642. The builds with it skipped 30 per 1000 coloured,
+but in 18 episodes over twenty minutes, mostly his 2223 at 16:39: too few to tell the soft end from the view. The soft
+end adds moments to a fast touch, so it may add to the skips; it is not their only cause.
+
+**A reading, not tried.** At 120 Hz the iPad's browser (WebKit, under Chrome too) may begin a refresh's update only
+once the last picture is shown, so a picture whose work on the graphics chip takes longer than one refresh (8.3 ms)
+holds the next refresh back, and the next picture comes a refresh late; at 60 Hz the same work fits. The chip's time
+cannot be read on the iPad (its browser has no timer queries): this is read from the clock's lateness, which goes
+with the shutter, and is not measured.
+
+**Not built.** Nothing yet. Proposed: measure the hyperbolic shutter's cost at the iPad's size against one refresh
+(on the mini's Chromium, as a ratio between settings and builds); then, at 120 Hz where the browser's clock comes late,
+let the shutter take its moments by the refresh and not by the picture. The page's level (tier) does not reach those
+moments: the five worst episodes were at level 1 with 14 to 19 of them. The fluid's files are in the refactor's
+take-out lane (`takeout/fluid-2`) until it lands; a mend there waits for it or for its owner's word.

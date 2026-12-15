@@ -275,6 +275,13 @@ resting eye sees of the page and of the motion; `REQUESTS.md`, the entry of Fri 
 - **What the Clocks' longer exposure costs on his devices** is not measured: on the sphere at ×16 it takes 12
   short exposures of 8 moments, 20 lookups a pixel where the even step took 17.
 
+- **A pinch.** Under two fingers that pinch, most prints have no exposure: of 90 views at the iPad's size (ten
+  charts, nine prints), 54 have no shutter on most frames of a pinch (`REQUESTS.md`, "Under a pinch most prints have
+  no exposure", Mon 14 Dec 2026; one episode of his iPad that afternoon graded "severe" at 28 px a frame). Wanted, in
+  order: a pinch for the frame reader, and the frames read; then the zoom's exposure where a shutter can lay one
+  already (the Clocks, the Scrolls and Draw on the plane and in the hyperbolic charts); then the sphere's charts and
+  the flat surface's others; then the Jets.
+
 **Done when** each of these stands at its yardstick in the night's table (item 16), or has a line here that
 says why it cannot.
 

@@ -561,6 +561,29 @@ Principle 1 says what a new print must pass. These bit each time one was added.
   the pixel. A limit on a number that grows with something of the screen (edge to the pixel, pixels to a frame,
   copies in sight) goes by that thing. It was found on Mon 14 Dec 2026 only because the sweep ran at all five sizes
   before the landing (`tools/draw-sweep.mjs`, "the chip").
+- **A size on the screen is asked at the place, not of the copy.** The chosen thing's two marks were first sized by a
+  copy's own scale, and were specks on a sphere, whose copies have no one size: the sweep's check of the chip beside
+  the canvas said so (105 of 255, where 40 is allowed). They are sized by the chart's scale at the mark's own place.
+- **A reach of so many pixels is measured on the screen.** Turned into a length of the surface at the press, a reach of
+  22 px took the chosen thing from 560 px away at the rim of the disc, and from 630 at the horizon of a plane's
+  projective chart: there a pixel is a long way of the surface. Turned at both ends, and kept within a share of the
+  piece's room, it left a phone's small copies no place that took them. The hand asks the picture where the press and
+  the place stand, and measures between the two; the section asks the whole picture, every 11 px, which places take
+  the thing.
+- **A check's tap is on the copy it means only where the page says so.** Copies of a pattern overlap, and a tap goes
+  to the copy whose middle is nearest it: on the globe of ∗532 the section's tap at 0.8 of a wheel's radius marked a
+  mirrored copy 50 px away, and its next tap, meant to let the wheel go, chose it again. The page says where the copy
+  stands that a tap would mark (`drawDo('copy', …)`), and the checks tap where it says the copy they mean.
+- **A handle on every copy is a trap on a pattern of many copies.** With the chosen thing's two places on every copy,
+  a stroke meant to stand a second thing landed on some copy's handle and carried the first (the pencil's check, by the
+  whole ratchet: one wheel where three were asked), and on a phone no copy had the room to show them. One copy shows
+  them: the one the hand last touched. A check that pins one view, or one copy, would not have seen either.
+- **With the scissors on, a tap belongs to the cut view first.** The cut view takes a tap within reach of its marks,
+  about a quarter of ∗2222's opening picture: a tap on a wheel near a mirror chose the mirror. The section's views had
+  no surface with the scissors on, and the sweep's first tap on a thing found it on the four of them it had reached.
+  A tap on a thing of the tool in hand is the thing's now. A new tap of a print is tried where another print's marks
+  lie under it, and a check that taps a place knows what else answers a tap there: the scissors check's mark lay on
+  the opening drawing's cannon at four of nine screens, and pinned which of the two won without saying so.
 - **Sweep the sliders before the print ships.** The Clocks' scroll was turned about its place to the best of
   twelve turns. At a step of a slider another turn won, and every scroll of the picture turned over at once. No
   note of his said so; `tools/clocks-slide.mjs`, written a day late, found it in its first run (11 Dec). Whatever
