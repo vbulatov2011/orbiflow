@@ -482,7 +482,7 @@
   },
   "createPageLoop": {
    "file": "page-loop.js",
-   "handed": 104,
+   "handed": 105,
    "getters": 38,
    "setters": 16,
    "keys": [
@@ -526,6 +526,7 @@
     "getMovedAt",
     "getMoves",
     "getNow3",
+    "getOmitGen",
     "getPatZoom",
     "getPendingSlide",
     "getPhaseAt",
@@ -739,7 +740,7 @@
   },
   "createTcOverlay": {
    "file": "tc-over.js",
-   "handed": 6,
+   "handed": 7,
    "getters": 1,
    "setters": 0,
    "keys": [
@@ -748,6 +749,7 @@
     "getDomain",
     "getGroup",
     "getModel",
+    "onChange",
     "picToDom"
    ],
    "of": {
@@ -756,7 +758,7 @@
   },
   "createTcDialog": {
    "file": "tc-ui.js",
-   "handed": 10,
+   "handed": 11,
    "getters": 1,
    "setters": 0,
    "keys": [
@@ -767,6 +769,7 @@
     "noFluid",
     "onClose",
     "onOpen",
+    "onTabSwitch",
     "overlay",
     "pop",
     "still"
@@ -1474,7 +1477,8 @@
    "page-scene.js",
    "page-ui-input.js",
    "page.js",
-   "play-controller.js"
+   "play-controller.js",
+   "tc-over.js"
   ],
   "dirty3": [
    "gl3.js",
@@ -1540,7 +1544,7 @@
  },
  "unseen": [],
  "totals": {
-  "handed": 792,
+  "handed": 795,
   "getters": 122,
   "setters": 36
  }
