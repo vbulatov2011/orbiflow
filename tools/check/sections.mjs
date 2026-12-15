@@ -179,6 +179,7 @@ export const FILES = [
   'ui/a-generator-under-the-pointer-is-lit-with-every-copy-of-it.mjs',
   'fluid/under-colours-alone-a-stroke-of-the-pencil-is-laid-once-with.mjs',
   'scrolls/the-scrolls-take-the-colours-of-time-color-and-no-time.mjs',
+  'scrolls/plane-shutter-preserves-tc-colors-at-edges.mjs',
   'unfold/the-rail-of-zip-it-up-goes-anywhere-on-the-way-of-a-zip.mjs',
   'motion/two-fingers-on-a-trackpad-slide-every-slider-of-the-page.mjs',
   'ui/a-pencils-tap-goes-as-a-fingers-does-and-a-mouse-that-leaves.mjs',

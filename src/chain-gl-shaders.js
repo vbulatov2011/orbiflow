@@ -1116,7 +1116,10 @@ void main() {
     vec2 pos = uPureTrans == 1
       ? (basePos + m.zw)
       : (uRect.xy + vec2(m.x * w.x - m.y * w.y + m.z, m.y * w.x + m.x * w.y + m.w) * uRect.z);
-    if (pos.x < 1.0 || pos.x > uCssSize.x - 1.0 || pos.y < 1.0 || pos.y > uCssSize.y - 1.0) pos = wrapPos(pos, mode);
+    if (pos.x < 1.0 || pos.x > uCssSize.x - 1.0 || pos.y < 1.0 || pos.y > uCssSize.y - 1.0) {
+      vec2 wp = wrapPos(pos, mode);
+      if (wp.x >= 0.0 && wp.x <= uCssSize.x && wp.y >= 0.0 && wp.y <= uCssSize.y) pos = wp;
+    }
     if (mode > 0.5 || (pos.x >= 0.0 && pos.x <= uCssSize.x && pos.y >= 0.0 && pos.y <= uCssSize.y)) {
       float light = uShaped > 0.5 ? uTapW[j] : 1.0;
       acc += light * sampleLin(clamp(pos * invCss, vec2(0.0), vec2(1.0)));

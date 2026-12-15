@@ -25,6 +25,7 @@ import { isMotif, usesScrollLayout } from './motifs.js';
 import { geoWorker, serializeModel } from './geo-worker-client.js';
 import { rimsMapToCollar } from './page-scene.js';
 import { createEdgeBandProbe, leadingEdgeOfMotion } from './edge-color-band.js';
+import { planeSublatticeVectors } from './plane-sublattice.js';
 import { ask, planCanvas, planBase, planCollar, planSphere, planSphereRest, planSphereWarm, planPhase, planPainter, planReproject, planLines, planScene, planTiler, planDraw, planFallback, planRedraw, planAnchor, planLoad, planWarm, planWarmDue, planPlayWarm, planFluidSkip } from './plan-pattern.js';
 
 export const DRS_REST_MS = 120;
@@ -1198,8 +1199,9 @@ export function createPageLoop(deps) {
         return { kind: 'E', X: { k: -0.5 * X.br / rk, br: 0, bi: 0 }, open: p.openSec, step: p.stepSec, shutter: cfg.shutter, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice: null, tent: true };
       }
       const V = m.st.view, scE = disc.scaleE;
-      const v1 = fm.v1 ? [scE * (V[0] * fm.v1[0] + V[1] * fm.v1[1]), scE * (V[3] * fm.v1[0] + V[4] * fm.v1[1])] : null;
-      const v2 = (fm.v1 && fm.v2) ? [scE * (V[0] * fm.v2[0] + V[1] * fm.v2[1]), scE * (V[3] * fm.v2[0] + V[4] * fm.v2[1])] : null;
+      const [lv1, lv2] = planeSublatticeVectors(m, fm, getPrint()?.kind);
+      const v1 = lv1 ? [scE * (V[0] * lv1[0] + V[1] * lv1[1]), scE * (V[3] * lv1[0] + V[4] * lv1[1])] : null;
+      const v2 = (lv1 && lv2) ? [scE * (V[0] * lv2[0] + V[1] * lv2[1]), scE * (V[3] * lv2[0] + V[4] * lv2[1])] : null;
       const lattice = (fm.rosette || !v1) ? null : buildPlaneLattice(v1, v2);
       return { kind: 'E', X, omega, open: p.openSec, step: p.stepSec, shutter: cfg.shutter, frameT: p.frameT, gate: cfg.gate, taps: p.taps, lattice, tent: true };
     }

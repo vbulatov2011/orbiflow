@@ -16067,3 +16067,37 @@ across stop / `NAME_REST` handoffs back to the autonomous tick loop at 60/120/24
 - Principle 11: Verified via `test/ui-wave5.test.js`, `test/layout-bleed.test.js`, Chromium ratchet (`on-a-wide-window` pages + frame, `a-touch-screen-on-its-side`), live Playwright WebKit (`ipad-chrome` `∗2222` Scrolls), and full-window BEFORE/AFTER screenshots on `ipad-chrome`. Physical M4 iPad WebKit not tried.
 
 **Waiting for his look** on his M4 iPad in [`∗2222` Scrolls](https://yaroslavvb.github.io/orbiflow/#k=*2222&e=1.41421&print=scrolls&v=-15.4867943_-12.9403642_0.1475162&z=0.35&eye=-0.036_0.079_1_-3.066&dec=0).
+
+## Mon 14 Dec 2026, 20:46 (spoken, `n-1214-204632`): under Play, `442`'s two-colour Scrolls show a band of swapped colours along the bottom edge
+
+*"the strip at the very bottom … it's like the colors are inverted"*
+
+**Telemetry.** Pixel 10 Pro XL (`pixel-10`, dark), build `bb85d91` (applies through `62cf79b`), `442` Scrolls on the plane with `tc=c2.1.0`, Play at ×16 heading `dir=270`, episode `17884` (`2` skips, `0` pops in `348` frames, `renderPath: 2d-blur`, `seamScore: 0`, `ghostMax: 0.046`, `scaleE ≈ 59.54`, `7.15 px/frame`), screenshot `2026-12-14 20.46.51.png` (`38 CSS px` of columns, `~7.4 CSS px` deep swapped-colour strip along the bottom edge). View:
+`https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=26.9040046_-0.7071068_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1`
+(`node tools/repro-episode.mjs 17884`). The page recorded zero anomalies for the swapped edge band (`seamScore` inspects only the centre).
+
+**The class.** Every flat (wallpaper or frieze) print that takes Time + Color (`takesTc`: Scrolls, Clocks, motifs, Jets) and is blurred through the plane/e-chart 2D shutter (`FLOW_PLANE_FAST_FS` / `FLOW_ECHART_FS`) under any colouring or time offset where a base lattice translation permutes colour or time, in every heading and pace of Play or hand drag/coast, and at high zoom where a sublattice cell exceeds the viewport.
+
+**Cause.** `computeFrameMotion` in `src/page-loop.js` built `motion.lattice` via `buildPlaneLattice(v1, v2)` from the uncoloured surface lattice `(fm.v1, fm.v2)`. On `442` `tc=c2.1.0`, horizontal/vertical translations swap colours, so `wrapPos()` in `FLOW_PLANE_FAST_FS` (`src/chain-gl-shaders.js`) wrapped off-edge shutter taps onto the opposite colour along the leading edge. Additionally, `FLOW_PLANE_FAST_FS` applied `wrapPos(pos, mode)` without checking whether the wrapped position landed inside `[0, uCssSize]`, which could clamp a large/zoomed sublattice wrap to the opposite edge.
+
+**Built.**
+- **Commit 1 — Principle 10 meter (`165a344`):** Added `src/edge-color-band.js` (`detectEdgeColorBand`, `detectEdgeStripPair`, `leadingEdgeOfMotion`, and non-blocking WebGL2 PBO + `fenceSync` `createEdgeBandProbe`) and hooked it into `src/page-loop.js` `afterFrame` to record `'edge-color-band'` anomalies through `pageFidelity.fidelity.recordAnomaly`. Uses a multi-phase interior control block spanning a full wallpaper phase (`104 CSS px`, stepped every `4 CSS px`) so normal interior neighbour-to-neighbour smear at fast normalized Play speeds (`rate=16`, `53.3 CSS px/frame`) never false-fires while edge-only colour swaps stand out cleanly. Verified live on `pixel-10` dark before the fix (with normalized `100 px/s` Play): fires across `rate=2` (`bottom 22.5px`/37%), `rate=4` (`dir=270` bottom `24.5px`/39%, `dir=90` top `18px`/49%, `dir=0` right `37px`/39%, `dir=180` left `36.5px`/40%), `rate=8` (`bottom 25.5px`/39%), and `rate=16` (`bottom 23.5px`/39%), and logs `0` on `play=0` and plain `442`.
+- **Commit 2 — Sublattice fix & edge guard:** Added `src/plane-sublattice.js` (`computeFlatTcSublattice`, `planeSublatticeVectors`), computing the exact colour- and time-preserving kernel sublattice via Hermite normal form + Lagrange reduction (`buildPlaneLattice`) purely without mutating `tc-kernel`'s carry-over state or `tcInfo()`, memoized by intrinsic shape + active assignment for zero 60 Hz overhead (`e2 = null` for 1D friezes; uncoloured fallback for non-`takesTc` prints). Wired `planeSublatticeVectors(m, fm, getPrint()?.kind)` into `computeFrameMotion` in `src/page-loop.js` (also feeding `FLOW_ECHART_FS` automatically), and added the inside-screen guard `wp.x >= 0.0 && wp.x <= uCssSize.x && wp.y >= 0.0 && wp.y <= uCssSize.y` in `FLOW_PLANE_FAST_FS` (`src/chain-gl-shaders.js`), matching `FLOW_ECHART_FS`.
+
+**Principles.**
+- **0 (class, not case):** Swept all 17 wallpaper groups and all 7 frieze groups across cyclic (`c2`, `c3`, `c4`), permutation (`p3`), time (`t2`, `t3`), and combined (`c2+t3`) assignments + skewed `2222`/`o` in `test/plane-sublattice.test.js`, and swept 4 headings at both `rate=4` and `rate=16`, dark/light, `z=2.5`, 4 coloured wallpapers + frieze `22i`, Scrolls/Clocks/Pinwheels, and hand flick coast in `tools/check/scrolls/plane-shutter-preserves-tc-colors-at-edges.mjs`.
+- **1 (every list, every time):** Keyed on `takesTc(printKind)` and `model.kind === 'E'` with `0` new `by-case` hits (`306 <= 306`).
+- **3 (one shutter):** Plane and e-chart shutters now wrap off-edge taps exclusively onto colour- and time-identical copies (or clamp locally when zoomed past a sublattice cell, avoiding combing or opposite-edge teleports).
+- **4 (canonical screens):** Verified at `pixel-10` (`443x771 @ 2.44x`) from `tools/lib/devices.mjs` in dark and light themes.
+- **7 (no unasked change):** Uncoloured surfaces, paused views, and non-`takesTc` prints keep the exact uncoloured lattice with zero change at rest.
+- **8 (cheap):** Sublattice basis is memoized per `(shapeKey, tcText)` (zero per-frame work at 60 Hz); edge-band probe uses async WebGL2 PBO + `fenceSync` every 450 ms (zero pipeline stalls).
+- **10 (meter first):** Landed multi-phase `edge-color-band` meter in Commit 1 (`165a344`), verified catching live `442` `tc=c2.1.0` across `rate=2/4/8/16` and all 4 headings before landing the fix in Commit 2, with `0` false positives at steady-state `rate=16` (`53.3 px/frame`) after the fix.
+- **11 (closed where he saw it):** Verified BEFORE (`24.5px` / 39% bottom swap) → AFTER (`0px`, `0` anomalies across all 17 live browser cases at `rate=4` and `rate=16`) + BEFORE/AFTER full-window stills; waiting for his look on Pixel 10 below.
+
+**Checked.** Unit + guard + by-case (`test/edge-color-band.test.js`, `test/plane-sublattice.test.js`, `test/by-case.test.js`, `test/collector-guard.test.js`, `test/tc-kernel.test.js`): 27/27 pass (`by-case` 306 <= 306, 0 new hits; `collector-guard` 8/8). Targeted Chromium ratchet on `origin/main` `62cf79b` (`tools/ratchet.mjs --jobs 2`): `n-1214-204632` + Scrolls Time+Color sections pass (`7/7`, `valid: true`, 0 fail, 0 fresh, 0 errors; all 17 views at `rate=4` and `rate=16` report `anom=0` and `detected=false`). Inspected BEFORE/AFTER full-window Pixel 10 dark screenshots visually: every blue/orange scroll touching the bottom edge keeps its true colour to the edge pixel.
+
+**Not tried.** Physical Pixel 10 Pro XL hardware, iPad / Safari WebKit, full test suite / `npm run gate` (held for batch landing).
+
+**Waiting for his look**, on the Pixel 10 in Chrome, at
+[his view of 20:46](https://yaroslavvb.github.io/orbiflow/#k=442&print=scrolls&marks=0&tc=c2.1.0&v=26.9040046_-0.7071068_0&eye=0.246_0.224_1_0.252&rate=16&dir=270&play=1):
+every blue and orange scroll stays its own colour right down to the bottom edge (and along the top, left, and right edges under any Play direction, speed, or hand flick, and at high zoom).
