@@ -17453,3 +17453,21 @@ job saves the note classification for later days, so the 14 Dec report needs its
 
 **Waiting for his look** on the M4 iPad, ∗532 Jets in Chrome, and in the
 [private daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily).
+
+### Same globe, different scales · n-1214-151447
+
+The 14 Dec report preview recovered the ∗532 globe but still awarded partial credit from 13 soft or
+blurry grades in the nine-minute window. The selected recording, 16796, ended sharp at about 1.22×.
+That window included 4.98× and later visits. Contrast this with the earlier note above about “STAR 532
+it looks quite fuzzy”.
+
+- 0. Replayed the timing pattern with two signatures and with two chart names. Both use the affected side.
+- 1. Other symptoms retain their own evidence. The full device window stays available as context.
+- 7. A soft worst grade on the selected recording remains weak evidence, separate from its grade at flush.
+- 8. No new query or device work. Used saved episodes for the report.
+- 10. Reproduced the incorrect partial credit before restricting a comparison's blur evidence to the
+  affected replay. Tested sharp, soft and blurry readings there.
+- 11. Focused checks on the mini. No Safari, device run or full gate. Daily code changes need renewed
+  approval for overnight device tests.
+
+**Waiting for his look** at the ∗532 globe in Chrome on the M4 iPad.

@@ -45,6 +45,27 @@ test('a sharpness comparison is about the fuzzy view even when the sharper one i
   assert.equal(classify('The Jets are not fuzzy.').category, 'other');
 });
 
+test('a sharpness comparison cannot borrow blur from other zooms or visits to the same globe', () => {
+  const view = { sig: '*532', chart: 'globe', zoom: 1.216 };
+  const selected = ep(16796, { ...view, ts: ts - 5700, fidGrade: 'sharp', fidWorstGrade: 'sharp' });
+  const disc = ep(16797, { sig: '*642', chart: 'disc', ts: ts - 400, fidGrade: 'sharp' });
+  const blurry = { ...view, fidGrade: 'blurry', fidWorstGrade: 'blurry', anomalies: [{ kind: 'center-pixelated' }] };
+  const earlier = ep(16791, { ...blurry, zoom: 4.98, ts: ts - 33300 });
+  const drag = ep(16795, { ...view, ts: ts - 9800, fidGrade: 'sharp', fidWorstGrade: 'soft' });
+  const later = ep(16800, { ...blurry, ts: ts + 22400 });
+  for (const text of ['The STAR 642 diffusion looks sharp whereas STAR 532 looks fuzzy.',
+    'The globe looks blurry but the disc looks sharp.']) {
+    const n = join(text, [earlier, drag, selected, disc, later]);
+    assert.equal(n.episodeId, selected.id);
+    assert.equal(n.caught, 'no', n.why);
+    assert.match(n.why, /episode 16796.*sharp/);
+    assert.deepEqual(n.evidenceEpisodes, [selected.id]);
+    assert.ok(n.episodes.includes(earlier.id) && n.episodes.includes(later.id));
+    assert.equal(join(text, [earlier, drag, { ...selected, fidGrade: 'blurry' }, disc, later]).caught, 'yes');
+    assert.equal(join(text, [earlier, drag, { ...selected, fid: 'soft' }, disc, later]).caught, 'partly');
+  }
+});
+
 test('comparison order and repeated chart names keep the faulty side of the comparison', () => {
   for (const text of [
     'The disc is sharp but the globe looks blurry.',

@@ -302,6 +302,10 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
 Note: `{id, ts, pt, text, category, symptoms, hints, devKey, view, viewParts, url, build, buildLag, episodes: [ids],
 caught: 'yes'|'partly'|'no'|'no-telemetry', why, meterMissedClaim, detectorBug}`.
 
+**Sharpness comparisons.** When the note contrasts two different named surfaces, prints or charts,
+use the selected recording of the affected view for the grade and blur alerts. The surrounding
+device window remains available for context. Other complaints retain their own evidence.
+
 **Motion in Jets and Fluid.** A note's `sceneAlerts` lists only explicit `sampled-scene-repeat`
 and `sampled-scene-pulse` observations from its selected visible, attended episode. When a simulation
 speed complaint has no fixed-camera dye reading there, `nearbyDye` can give one other episode's

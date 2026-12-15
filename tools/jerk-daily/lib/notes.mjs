@@ -903,17 +903,18 @@ function slowSimulation(t) {
 function qualityView(text, tags) {
   const whole = viewHintParts(text);
   const fault = tags.get('blurry') ?? tags.get('pixelated') ?? tags.get('low-quality');
-  if (!fault || !/\b(?:sharp|sharper|crisp|clear|fine|good|better)\b/i.test(text)) return whole;
+  if (!fault || !/\b(?:sharp|sharper|crisp|clear|fine|good|better)\b/i.test(text)) return { viewParts: whole };
   let start = 0, end = text.length;
   for (const m of text.matchAll(/\b(?:but|whereas|while|however|compared (?:to|with))\b|[.!?](?=\s|$)/gi)) {
     if (m.index > fault.at) { end = m.index; break; }
     start = m.index + m[0].length;
   }
-  if (!start && end === text.length) return whole;
+  if (!start && end === text.length) return { viewParts: whole };
   const side = viewHintParts(text.slice(start, end));
-  const otherSig = side.sig && (sigHint(text.slice(0, start)) || sigHint(text.slice(end)));
-  return { sig: side.sig ?? whole.sig, print: side.print ?? whole.print,
-    chart: otherSig && otherSig !== side.sig ? side.chart : side.chart ?? whole.chart };
+  const other = viewHintParts(text.slice(0, start) + ' ' + text.slice(end));
+  const comparison = ['sig', 'print', 'chart'].some(k => side[k] && other[k] && side[k] !== other[k]);
+  return { comparison, viewParts: { sig: side.sig ?? whole.sig, print: side.print ?? whole.print,
+    chart: side.sig && other.sig && other.sig !== side.sig ? side.chart : side.chart ?? whole.chart } };
 }
 
 // classify(text) -> {category, symptoms, deviceHint, viewHint} (CONTRACT.md), plus deviceHints (every device his words
@@ -994,7 +995,7 @@ export function classify(text) {
   const symptoms = [...[...tags.entries()].map(([tag, v]) => [tag, v.at]), ...extra]
     .sort((a, b) => a[1] - b[1]).map(([tag]) => tag).filter((x, i, a) => a.indexOf(x) === i);
   const dev = deviceHintsOf(t);
-  const viewParts = qualityView(t, tags);
+  const { viewParts, comparison } = qualityView(t, tags);
   const surfaceView = drawingHint(t, viewParts);
   const panSource = panHint(t, tags.get('drift')?.at);
   const clip = tags.has('clipped') && clipHint(t, viewParts);
@@ -1019,6 +1020,7 @@ export function classify(text) {
   return {
     category, symptoms, deviceHint: dev.keys[0] ?? null, viewHint: joinView(viewParts),
     deviceHints: dev.keys, deviceSure: dev.sure, viewParts, meterMissedClaim: missed,
+    ...(comparison && { qualityComparison: true }),
     ...(overcount && { overcount }),
     ...(surfaceView && { surfaceView }),
     actHint,
@@ -1662,13 +1664,16 @@ function visualCheck(key, pool, ctx) {
   const fam = FAMILIES_WITH_GRADE[key];
   const W = (prep(config).before + prep(config).after) / MIN;
   const n = round1(sumOf(pool, (e) => firings(e, fam)));
+  const selected = ctx.readings?.blur && (key === 'blur' || key === 'grade');
+  if (selected && !pool.length) return { caught: 'no', text: 'No visible frame for the sharpness comparison' };
+  const where = selected ? `episode ${ctx.best.id}` : `the ${W} minutes around the note`;
   const base = vis?.[dev]?.families?.[key];
   const known = base && base.n >= MIN_WINDOWS && Number.isFinite(base.p75) && Number.isFinite(base.share);
   const p75 = known ? round1(base.p75) : null;
   const anyway = known ? `; a ${fam.noun} fires in ${pct(base.share)} of ${W}-minute windows on ${name} anyway` : '';
   let caught = 'no', text;
   if (n > 0) {
-    const fired = `${firedText(pool, fam)} in the ${W} minutes around the note`;
+    const fired = `${firedText(pool, fam)} in ${where}`;
     if (!known) { caught = 'partly'; text = `${fired} (too few windows on ${name} to know its usual rate)`; }
     else if (n > p75 && key !== 'grade') { caught = 'yes'; text = `${fired}: ${fmtNum(n)}, more than ${name}'s 75th percentile of ${fmtNum(p75)}${anyway}`; }
     // the worst grade of an episode is weak evidence however often it fell (visual-quality.md §4): partly at most
@@ -1696,7 +1701,7 @@ function visualCheck(key, pool, ctx) {
     const probes = key === 'blank' && blankReadings(pool, ctx);
     if (probes) return { caught: probes.caught, text: probes.text + missing };
     text = missing ? `no matching ${fam.noun} in the retained details${missing}`
-      : `no ${fam.noun} fired in the ${W} minutes around the note${known ? ` (one fires in ${pct(base.share)} of ${W}-minute windows on ${name})` : ''}`;
+      : `no ${fam.noun} fired in ${where}${known ? ` (one fires in ${pct(base.share)} of ${W}-minute windows on ${name})` : ''}`;
   }
   if (key === 'clip' && !n) {
     const pane = ctx.clip?.pane;
@@ -1884,7 +1889,7 @@ function judge(c, ctx) {
   const where = `${plural(devEps.length, 'episode')} on ${name}${views ? ` (${views})` : ''} ${from === to ? `at ${to}` : `from ${from} to ${to}`}`;
   const frames = `${plural(sumOf(pool, framesOf), 'frame')} over ${where}`;
   const sym = new Set(c.symptoms);
-  const ctx2 = { ...ctx, bar: barAtNote(pool, ctx.t), parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint, clip: c.clip };
+  const ctx2 = { ...ctx, bar: barAtNote(ctx.readings.blur ?? pool, ctx.t), parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint, clip: c.clip };
 
   if (sym.has('generator-visibility')) {
     const e = ctx.best;
@@ -2498,6 +2503,13 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // cannot answer for this one. The closest gesture is context only.
     let evidence = tentative || pointer ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     const readings = {};
+    if (c.qualityComparison) {
+      // A comparison names a particular visit to each side. Even the
+      // same globe can go from sharp to blurry after another pinch.
+      const { jerk, fams, blind } = motionChecks(c);
+      readings.blur = active(best) && visibleReading(best) ? [best] : [];
+      if (!jerk && fams.length === 1 && !blind.length) evidence = [best];
+    }
     if (c.settled.length) {
       // Delayed observations belong to this same page session only.
       const sameSession = e => e === best || (best.sess && e.sess === best.sess && e.decomposing === best.decomposing);
