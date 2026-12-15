@@ -26,7 +26,7 @@ import { geoWorker, serializeModel } from './geo-worker-client.js';
 import { rimsMapToCollar } from './page-scene.js';
 import { createEdgeBandProbe, leadingEdgeOfMotion } from './edge-color-band.js';
 import { planeSublatticeVectors } from './plane-sublattice.js';
-import { createFrameState, afterStep as frameAfterStep, drawn as frameDrawn, keep as frameKeep } from './frame-state.js';
+import { createFrameState, gate as frameGate, afterStep as frameAfterStep, drawn as frameDrawn, keep as frameKeep } from './frame-state.js';
 import { ask, planCanvas, planBase, planCollar, planSphere, planSphereRest, planSphereWarm, planPhase, planPainter, planReproject, planLines, planScene, planTiler, planDraw, planFallback, planRedraw, planAnchor, planLoad, planWarm, planWarmDue, planPlayWarm, planFluidSkip } from './plan-pattern.js';
 
 export const DRS_REST_MS = 120;
@@ -324,6 +324,8 @@ export function createPageLoop(deps) {
   // (the frame's state: one record for the loop's life, its fields and where each came from in src/frame-state.js)
   const fstate = createFrameState();
   // (what each of its stages reads and asks, made once with the loop: a frame fills the values and allocates nothing)
+  const gateIn = { t: 0, lastFrameBlurred: false, lastFrameReproj: false, lodGov };
+  const gateAsk = { fluid, getPhases, getGlide, playCtrl, disc, getPendingSlide, fluidy, getDirty2, getDirty3, shown2, shown3, stage };
   const stepIn = { fstate, phases: null, gliding: false, swiping: false, playing: false, didMove: false, lastFrameBlurred: false, lastFrameReproj: false, lodGov };
   const stepAsk = { disc, performance, getMovedAt };
   const drawnIn = { fstate, animatedScrollFallback: false, lodGov };
@@ -1212,18 +1214,10 @@ export function createPageLoop(deps) {
       fstate.notifiedSurface3 = false;
       fstate.hasConsumedInputSeq = false;
       meter.noteFrameLag(performance.now() - t, t);
-      const fluidRunning = fluid.isRunning();
-      const patAnim = getPhases().length > 0 || !!getGlide() || !!playCtrl.getPlay() || disc.moving() || disc.holding() || !!getPendingSlide() || fluidRunning;
-      const fluidDirty = fluidy() && fluid.getNeedsRender();
-      const dirty2 = getDirty2(), dirty3 = getDirty3();
-      const patDirty = ((dirty2 || fluidDirty || lodGov.justRestored) && shown2()) || (dirty3 && shown3());
-      const needRestSnap = !patAnim && (lastFrameBlurred || lastFrameReproj);
-      // (under Unfold's opaque sheet the stage still has its turns: its eye is the sheet's. It draws nothing there: gl3.js, S.veil)
-      const st3 = shown3() ? stage.loopState(t) : null;
-      const surfActive = !!(st3 && st3.wantTick && (st3.dirty || st3.animating || st3.smeared));
-      const surfWant = !!(st3 && st3.wantTick);
-      const isAutonomous = !getPendingSlide() && (!!getGlide() || !!playCtrl.getPlay() || disc.isAutonomous() || (surfActive && st3.autonomous)) && !disc.hasHand();
-      const hasRealWork = patAnim || patDirty || needRestSnap || surfActive;
+      // (is there work for this frame, and of what kind: src/frame-state.js, gate)
+      gateIn.t = t; gateIn.lastFrameBlurred = lastFrameBlurred; gateIn.lastFrameReproj = lastFrameReproj;
+      frameGate(gateIn, gateAsk, fstate.gate);
+      const { fluidRunning, patAnim, st3, surfWant, isAutonomous, hasRealWork } = fstate.gate;
       const p = motionPacer.step(t, { policy: isAutonomous ? 'step' : 'catch' });
       const lastActiveAt = pageFidelity.getLastActiveAt();
       if (!p.draw) {

@@ -35,6 +35,25 @@ export function fields() {
   return fstate;
 }
 
+/** beforeFrame, as the frame begins: is there work for this frame, and of what kind. */
+export function gate({ t, lastFrameBlurred, lastFrameReproj, lodGov, fluid, getPhases, getGlide, playCtrl, disc, getPendingSlide, fluidy, getDirty2, getDirty3, shown2, shown3, stage }) {
+  //<<< src/page-loop.js:1229-1240
+      const fluidRunning = fluid.isRunning();
+      const patAnim = getPhases().length > 0 || !!getGlide() || !!playCtrl.getPlay() || disc.moving() || disc.holding() || !!getPendingSlide() || fluidRunning;
+      const fluidDirty = fluidy() && fluid.getNeedsRender();
+      const dirty2 = getDirty2(), dirty3 = getDirty3();
+      const patDirty = ((dirty2 || fluidDirty || lodGov.justRestored) && shown2()) || (dirty3 && shown3());
+      const needRestSnap = !patAnim && (lastFrameBlurred || lastFrameReproj);
+      // (under Unfold's opaque sheet the stage still has its turns: its eye is the sheet's. It draws nothing there: gl3.js, S.veil)
+      const st3 = shown3() ? stage.loopState(t) : null;
+      const surfActive = !!(st3 && st3.wantTick && (st3.dirty || st3.animating || st3.smeared));
+      const surfWant = !!(st3 && st3.wantTick);
+      const isAutonomous = !getPendingSlide() && (!!getGlide() || !!playCtrl.getPlay() || disc.isAutonomous() || (surfActive && st3.autonomous)) && !disc.hasHand();
+      const hasRealWork = patAnim || patDirty || needRestSnap || surfActive;
+  //>>>
+  return { fluidRunning, patAnim, fluidDirty, patDirty, needRestSnap, st3, surfActive, surfWant, isAutonomous, hasRealWork };
+}
+
 /** input.step, after the step: does the picture keep moving, and is the frame a rest. */
 export function afterStep({ fstate, phases, gliding, swiping, playing, disc, performance, getMovedAt, didMove, lastFrameBlurred, lastFrameReproj, lodGov }) {
   //<<< src/page-loop.js:1454-1456

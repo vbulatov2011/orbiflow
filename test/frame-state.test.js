@@ -176,6 +176,27 @@ function twin(name, { values = {}, records = {}, ask = {}, legacyOut = null }) {
 
 const PHASES = [named('[]', []), named('[phase]', [{}])];
 
+test('gate is its old lines on every cell: the same questions in order and as often, the same answers', (t) => {
+  // (the surface's state: one record whatever the time it is asked at; a field read twice is one question)
+  const st3 = record('st3', { wantTick: BOOL, dirty: BOOL, animating: BOOL, smeared: BOOL, autonomous: BOOL });
+  const r = twin('gate', {
+    values: { t: [1000], lastFrameBlurred: BOOL, lastFrameReproj: BOOL },
+    records: { lodGov: { justRestored: BOOL } },
+    ask: {
+      fluid: { isRunning: asked('fluid.isRunning', BOOL), getNeedsRender: asked('fluid.getNeedsRender', BOOL) },
+      getPhases: asked('getPhases', PHASES),
+      getGlide: asked('getGlide', [null, named('glide', {})]),
+      playCtrl: { getPlay: asked('playCtrl.getPlay', [null, named('play', {})]) },
+      disc: { moving: asked('disc.moving', BOOL), holding: asked('disc.holding', BOOL), isAutonomous: asked('disc.isAutonomous', BOOL), hasHand: asked('disc.hasHand', BOOL) },
+      getPendingSlide: asked('getPendingSlide', [null, named('slide', {})]),
+      fluidy: asked('fluidy', BOOL), getDirty2: asked('getDirty2', BOOL), getDirty3: asked('getDirty3', BOOL),
+      shown2: asked('shown2', BOOL), shown3: asked('shown3', BOOL),
+      stage: { loopState: asked('stage.loopState', [st3]) },
+    },
+  });
+  t.diagnostic(`${r.cells} cells, every one; heard: ${r.heard.join(', ')}`);
+});
+
 test('afterStep is its old lines on every cell: the same questions in order, the same writes, the same answers', (t) => {
   const r = twin('afterStep', {
     values: { phases: PHASES, gliding: BOOL, swiping: BOOL, playing: BOOL, didMove: BOOL, lastFrameBlurred: BOOL, lastFrameReproj: BOOL },
