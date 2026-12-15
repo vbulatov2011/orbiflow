@@ -15967,6 +15967,10 @@ across stop / `NAME_REST` handoffs back to the autonomous tick loop at 60/120/24
 - **0** — Audited and normalized the entire catalogue (146 valid surfaces), all 3 geometries, all 13 charts, fluidy & solid prints, zooms, and 3 canonical devices (`laptop`, `ipad-chrome`, `pixel-10`).
 - **1** — Sweeps pull directly from `FAMOUS.entries`, `CHARTS`, `sphereChartsFor`, `euclidChartsFor`, and `DEVICES`.
 - **4** — Play's starting pace is now defined in screen CSS pixels/second (`PLAY.PX_PER_SEC = 100`), matching `2222`'s first view across every surface, chart, zoom, and device.
+- **Follow-up, 15 Dec.** The Jets section still expected the Dec 4 twofold boost
+  in model coordinates. Use the Play audit's screen reader for the same three
+  cases. At Pixel 10 size on mini Chromium the torus in Jets and chainmail and
+  the 3333 disc in Jets each started at 100 CSS px/s. No Play change.
 - **7** — Zooming during Play smoothly rescales model speed to hold constant screen px/s; `q.v` stays untouched during steady Play (`q.plan` preserved).
 - **11** — Verified with pure-Node catalogue sweep + live Chromium ratchet on Pixel 10 (`421×421` canvas) and Laptop (`1705×1082` canvas).
 

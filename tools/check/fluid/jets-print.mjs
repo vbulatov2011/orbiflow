@@ -1,3 +1,4 @@
+import { readPace } from '../helpers/play-pace.mjs';
 import {
   section, errors, ok, waitFrames, open, state, pickPrint, inkTo, checkedPrint, rest, pick, snap, diff, inked,
   setRange,
@@ -235,17 +236,21 @@ section('Jets print', async () => {
     if (!((shutter ? r.shut >= 5 : r.shut === 0) && r.apart === 0 && r.glErr === 0)) shutBad += ` ${hash}: ${r.shut} of ${r.frames} frames exposed (${shutter ? 'five or more' : 'none'} asked), ${r.apart} apart, glErr ${r.glErr}`;
   }
   ok(!shutBad, 'a drag is drawn with the shutter open in the half-plane, on the small domains of 237 and ∗732, on the flat 2222 and on the sphere 532, with no frame set down apart from the one before; and with the shutter turned off no frame is exposed', shutBad || `(frames exposed:${shutList})`);
-  // the slide that goes on: a flat surface in ink goes twice as fast (his note of Fri 4 Dec 2026, 17:03, of o in the
-  // Jets: "it's moving but very slowly. So it should maybe move twice as fast there")
-  const vOf = async (hash) => {
-    await J.evaluate(([h]) => { location.hash = h; }, [hash]);
-    await J.waitForFunction((h) => { const s = window.orbiflow.state(); return s.address.includes(h.split('&')[0].slice(2)) && !s.moving; }, hash);
+  // The earlier twofold boost on the torus was in model units. Since
+  // n-1214-204449 compare both prints in screen pixels, as on the disc.
+  const speeds = [];
+  for (const [sig, print] of [['o', 'jets'], ['o', 'chain'], ['3333', 'jets']]) {
+    await J.evaluate(h => { location.hash = h; }, 'k=' + sig + '&print=' + print);
+    await J.waitForFunction(([k, kind]) => {
+      const s = window.orbiflow.state();
+      return s.sig === k && s.print === kind && !s.moving;
+    }, [sig, print]);
     await waitFrames(J, 3);
-    const v = await J.evaluate(() => { window.orbiflow.goOn(true); const p = window.orbiflow.play(); const v = p ? p.v : 0; window.orbiflow.goOn(false); return v; });
-    return v;
-  };
-  const vJetsO = await vOf('k=o&print=jets'), vChainO = await vOf('k=o&print=chain'), vJetsH = await vOf('k=3333&print=jets');
-  ok(Math.abs(vJetsO - 0.9) < 1e-9 && Math.abs(vChainO - 0.45) < 1e-9 && Math.abs(vJetsH - 0.45) < 1e-9, 'the slide that goes on is twice as fast on the torus o in the Jets as in the chainmail, and on the disc it is as it was', `(o in the Jets ${vJetsO} of a unit a second, o in the chainmail ${vChainO}, 3333 in the Jets ${vJetsH})`);
+    speeds.push(await readPace(J));
+  }
+  ok(speeds.every(p => Math.abs(p.pxPerSec - 100) < 1.5),
+    'Play starts at 100 CSS px/s on the torus o in Jets and chainmail, and on the disc in 3333 Jets',
+    speeds.map(p => p.sig + ' ' + p.print + ' ' + p.pxPerSec.toFixed(1) + ' px/s').join(', '));
   await J.evaluate(() => { location.hash = 'k=3333&print=jets&jets=fill'; });
   await up(J, '3333');
   // a frieze typed into the field opens in the commas when the print he wants cannot show a strip truly (his note of
