@@ -29,7 +29,7 @@ import { setUhpViewport, setUhpCollarForTiles } from './pattern.js';
 import { uhpCollarInfo } from './disc-uhp-collar.js';
 import { createDrew, blurInfoOf, lodStateOf } from './pane-report.js';
 import { createPainters } from './pane-painters.js';
-import { ROWS } from './plan-pane.js';
+import { ROWS, planPane, planOverlay } from './plan-pane.js';
 import { flag } from './flags.js';
 import { createFeatureLabelTracker } from './feature-label-jump.js';
 import { createSpherePainter } from './disc-paint-sphere.js';
@@ -528,6 +528,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     world: '', scS: null, viewS: null, nS: 0, setSphereShown: null, blur: null, emptyRingOverlay: false, patScale: 1,
     p2d: null, commonGLOpts: null, glChain: false, glKagome: false,
   };
+  /** What the pane's plan is told of a frame (src/plan-pane.js planPane): plain facts, filled by each draw. */
+  const view = { kind: '', euclidChart: '', isFluid: false, sphereCanonScene: false, chainReady: false, rendersSphere: false };
   /** The pane's painters, one row each (src/pane-painters.js; their rows are added at the end of createDisc). */
   const P = createPainters();
   D.painters = P;
@@ -570,12 +572,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     f.G = G; f.lod = lod; f.drsTier = drsTier; f.fastLod = fastLod; f.chart = chart; f.uhpAngle = uhpAngle;
     f.isUhp = isUhp; f.isKlein = isKlein; f.isDisc = isDisc; f.dark = dark; f.ground = ground; f.ink = ink;
     f.edge = edge; f.isFluid = isFluid; f.marksOff = marksOff; f.effMotion = effMotion;
+    // which world draws, and the bad orbifold's and the sphere's painters in turn (src/plan-pane.js planPane)
+    view.kind = o.kind; view.euclidChart = D.euclidChart; view.isFluid = isFluid; view.sphereCanonScene = !!o.sphereCanonScene;
+    view.chainReady = !!(chainGL && chainGL.isReady()); view.rendersSphere = !!(chainGL && typeof chainGL.renderSphere === 'function');
+    const plan = planPane(view);
+    f.world = plan.world;
 
     // ---- Thurston bad orbifolds ('B'): lifted-cover holonomy obstruction diagram
-    if (o.kind === 'B') return drawBad(o, f);
+    if (plan.world === 'bad') return drawBad(o, f);
 
     // ---- Spherical orbifolds ('S'): 3D globe (orthographic), Stereographic, or Peirce Quincuncial
-    if (o.kind === 'S') return drawSphere(o, f);
+    if (plan.world === 'sphere') return drawSphere(o, f, plan);
 
     // o.underPaint(ctx): a print that has a canvas of its own under this one, and no fluid (the Clocks,
     // clocks-view.js). While the picture moves it is asked to draw itself onto the pattern's canvas here, so that it
@@ -611,7 +618,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     f.chosen = chosen; f.conesShown = conesShown; f.linesShown = linesShown; f.segsShown = segsShown;
     f.glidesShown = glidesShown; f.idealShown = idealShown; f.RIB = RIB;
 
-    if (o.kind === 'E' && D.euclidChart !== 'plane') return drawProjected(o, f);
+    if (plan.world === 'projected') return drawProjected(o, f);
     return drawPlane(o, f);
   };
 
@@ -619,6 +626,18 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   function drawBad(o, f) {
     P.get('bad').draw(o, f);
   }
+
+  /**
+   * The globe's phone rules, one for each choice it controls (src/plan-pane.js leaves them here: they read the screen).
+   * phoneForGlobeDraw: whether chain-gl's renderSphere is told it draws on a phone, a small screen, or a coarse pointer
+   * in a small window. phoneForGlobeWarm: the same for its warmSphereMarks, a small window. Not one rule (spec-painters.md,
+   * section 8): his to decide (disc-13). Each is the old expression, word for word.
+   */
+  const phoneForGlobeDraw = () => typeof window !== 'undefined' && (
+    (typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500) ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500)
+  );
+  const phoneForGlobeWarm = () => typeof window !== 'undefined' && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500;
 
   /** The row 'bad': a bad orbifold's diagram on #c2. drawBad's lines as they stood. */
   function rowBad(o, f) {
@@ -637,11 +656,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
 
   /**
    * D.draw's world of a spherical orbifold ('S'): the globe, the stereographic and Peirce's charts, the projective
-   * and equal-area discs. What its two painters share; then the row 'sphere-gl' where chain-gl can draw the sphere,
-   * and the row 'sphere-2d' where it did not.
+   * and equal-area discs. What its two painters share; then its walk: the rows the plan tries in turn (sphere-gl, where
+   * chain-gl can draw the sphere), the first that draws ending it, and its last row (sphere-2d) where none did.
    */
-  function drawSphere(o, f) {
-    const { isFluid, marksOff } = f;
+  function drawSphere(o, f, plan) {
+    const { marksOff } = f;
     forgetDomain();
     clearTags();
     const scS = o.scene, viewS = o.sphereView || (scS && scS.view) || [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -653,11 +672,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     };
     f.scS = scS; f.viewS = viewS; f.nS = nS; f.setSphereShown = setSphereShown;
 
-    if (!isFluid && o.sphereCanonScene && chainGL && chainGL.isReady() && typeof chainGL.renderSphere === 'function') {
-      if (P.get('sphere-gl').draw(o, f)) return;
-    }
-
-    P.get('sphere-2d').draw(o, f);
+    for (const name of plan.tries) if (P.get(name).draw(o, f)) return;
+    P.get(plan.last).draw(o, f);
   }
 
   /**
@@ -666,15 +682,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    */
   function rowSphereGL(o, f) {
     const { dark, ground, ink, edge, marksOff, scS, viewS, nS, setSphereShown } = f;
-    const isPhoneS = typeof window !== 'undefined' && (
-      (typeof screen !== 'undefined' && Math.min(screen.width || 9999, screen.height || 9999) <= 500) ||
-      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500)
-    );
     const drewSphereGL = chainGL.renderSphere({
       o: { ...o, ground, edge, ink, mirrorInk: o.mirrorInk || mirrorInk(dark, false) },
       canonScene: o.sphereCanonScene, viewS, W, H, dpr, cx, cy, Rpx, RpxBase,
       sphereChart: D.sphereChart, peircePan: o.peircePan || D.peircePan, zoom: o.zoom || D.zoom,
-      motion: o.motion || null, isPhone: isPhoneS,
+      motion: o.motion || null, isPhone: phoneForGlobeDraw(),
     });
     if (drewSphereGL) {
       drew.renderPath = ROWS['sphere-gl'].path;
@@ -690,7 +702,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const sphereBlurActive = !!(sphereInfo && sphereInfo.blurActive && sphereInfo.marksInTex !== false);
       const skipMarksDraw = marksOff || sphereBlurActive;
       drew.unblurredMarks = !!(!skipMarksDraw && sphereInfo && sphereInfo.blurActive);
-      if (skipMarksDraw && !hasNamesS) {
+      if (planOverlay('sphere', { skipMarksDraw, hasNamesS }) === 'rim') {
         const needRim = D.sphereChart === 'projdisc' || D.sphereChart === 'lambert';
         const sRimKey = needRim ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : `SGL|${W}|${H}|${dpr}`;
         if (c2RimKey !== sRimKey) {
@@ -748,7 +760,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   function drawProjected(o, f) {
     const { lod, drsTier, dark, ground, ink, edge, isFluid, marksOff, underPaint, over, sc, n, selC, selK, byF } = f;
     const { conesShown, linesShown, segsShown, glidesShown, RIB } = f;
-    f.world = 'projected';
     clearTags();
     const Ge = D.euclidGeom();
     const hasAnyWeaveE = !!(o.weave && o.weave.length);
@@ -945,7 +956,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    */
   function drawPlane(o, f) {
     const { isUhp, over, sc, n, byF, RIB } = f;
-    f.world = 'plane';
     tryPlaneGL(o, f);
     const { usedGL } = f;
 
@@ -1359,7 +1369,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       sphereChart: D.sphereChart,
       peircePan: o.peircePan || D.peircePan,
       zoom: o.zoom || D.zoom,
-      isPhone: typeof window !== 'undefined' && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) <= 500,
+      isPhone: phoneForGlobeWarm(),
     });
   };
   D.resetGpuMonitor = () => { if (chainGL && typeof chainGL.resetGpuMonitor === 'function') chainGL.resetGpuMonitor(); };

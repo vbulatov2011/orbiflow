@@ -38,3 +38,37 @@ export const ROWS = done({
   '2d-blur': done({ name: '2d-blur', path: '2d-blur', layer: 'gl' }),
   reproject: done({ name: 'reproject', path: 'reproj', layer: 'gl' }),
 });
+
+const NONE = done([]);
+const SPHERE_GL = done(['sphere-gl']);
+
+/**
+ * Which world draws a frame, and, for the bad orbifold and the sphere, the rows its walk asks in turn (`tries`: the
+ * first that draws ends it) and the row that draws when none of them could (`last`); `under` is the row of a print
+ * that paints under the pane, none yet. The two planes' rows are planned once D.draw has shown their scene: here they
+ * have their world alone (tries and last null).
+ * Facts (v): kind ('H', 'E', 'S', 'B'); euclidChart (D's); isFluid (a fluid's canvas is under the pane);
+ * sphereCanonScene (the sphere's scene for chain-gl is in hand); chainReady (chain-gl is there and ready);
+ * rendersSphere (chain-gl draws spheres).
+ */
+export function planPane(v) {
+  // ---- Thurston bad orbifolds ('B'): lifted-cover holonomy obstruction diagram (src/disc.js:565 at BASE)
+  if (v.kind === 'B') return done({ world: 'bad', tries: NONE, last: 'bad', under: null });
+  // ---- Spherical orbifolds ('S'): 3D globe (orthographic), Stereographic, or Peirce Quincuncial (:568): drawn by
+  // chain-gl where it can, and no fluid's canvas is under the pane (:639); else painted in 2D
+  if (v.kind === 'S') return done({ world: 'sphere', tries: !v.isFluid && v.sphereCanonScene && v.chainReady && v.rendersSphere ? SPHERE_GL : NONE, last: 'sphere-2d', under: null });
+  // ---- a flat surface in a chart other than the plane (:604); else the hyperbolic plane, or the flat one
+  if (v.kind === 'E' && v.euclidChart !== 'plane') return done({ world: 'projected', tries: null, last: null, under: null });
+  return done({ world: 'plane', tries: null, last: null, under: null });
+}
+
+/**
+ * What #c2 keeps over the picture a GL row drew: 'rim', its rim alone (kept from the frame before where its key is the
+ * same), or 'full', the marks, names and the rest laid over the picture.
+ * The sphere (d): skipMarksDraw (the marks are off, or in chain-gl's shutter with the picture), hasNamesS (a name is
+ * shown) (src/disc.js:664 at BASE).
+ */
+export function planOverlay(world, d) {
+  if (world === 'sphere') return d.skipMarksDraw && !d.hasNamesS ? 'rim' : 'full';
+  throw new Error(`plan-pane: no overlay is planned for the world ${world}`);
+}
