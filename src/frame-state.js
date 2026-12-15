@@ -20,7 +20,9 @@ export const BASE = '0a3b838';
 /**
  * The frame's state, as a table.
  *   fields     each field of the record, and the line of the loop's old `fstate` literal at BASE it was (`from`)
- *   stages     (empty: the stages that work out the frame's answers come one at a time)
+ *   stages     each stage of this file: the old lines it is (`from`, at BASE), the record of its answers (`record`, a
+ *              sub-record of the frame's state, made once with it), and every answer it writes, in order (`writes`:
+ *              `<record>.<name>`, or a field of the frame's state itself where the old line wrote fstate's)
  *   elsewhere  every other form of "is the picture moving?", each in its home (spec-state, section 5): `form` is the
  *              name it goes by there (a constant, a function, or the call it guards), `home` the lines at BASE
  */
@@ -49,7 +51,11 @@ export const FRAME_STATE = Object.freeze({
     fastCollar: Object.freeze({ from: 'src/page-loop.js:344' }),
     inLodStill: Object.freeze({ from: 'src/page-loop.js:345' }),
   }),
-  stages: Object.freeze({}),
+  stages: Object.freeze({
+    // input.step, after the hand, the glide and Play have stepped: does the picture keep moving; is the frame a rest
+    // that sharpens the last blurred picture (a hand held still within 48 ms of its last move is not yet at rest)
+    afterStep: Object.freeze({ from: 'src/page-loop.js:1454-1456', record: 'step', writes: Object.freeze(['keepMoving', 'restSnap', 'step.heldGrace']) }),
+  }),
   elsewhere: Object.freeze([
     // the loop's own, until their stages come here: the gate's (beforeFrame), and the frame's end's (afterFrame)
     Object.freeze({ form: 'patAnim', home: 'src/page-loop.js:1230' }),
@@ -112,5 +118,33 @@ export function createFrameState() {
     hasConsumedInputSeq: false,
     fastCollar: false,
     inLodStill: false,
+    // the stages' answers, each worked out once a frame at its old moment, under the name of that moment (null until
+    // the stage has run)
+    step: { heldGrace: null },
   };
+}
+
+// The stages. Each is its old lines of src/page-loop.js word for word (FRAME_STATE.stages names them at BASE), in the
+// levers' form (tools/lib/plan-proof.mjs): a preamble that binds the names the lines leave free and nothing else, the
+// lines in their order, then its answers into its record.
+//   s    the loop's own values the lines read, filled by the loop before the call (a record the loop keeps: a frame
+//        allocates nothing), and the records the lines read and write (the frame's state, lodGov)
+//   ask  the questions the lines ask, made once with the loop: the page's functions and the parts, so that each
+//        question is asked where it was asked before, as often, and in the same order
+//   out  the stage's record in the frame's state (FRAME_STATE.stages: `record`)
+
+/**
+ * After the step (input.step, once the hand, the glide and Play have stepped the picture): does the picture keep
+ * moving, and is this frame the rest that sharpens the last blurred or reprojected picture. A hand held still within
+ * 48 ms of its last move is not yet at rest. Writes keepMoving and restSnap into the frame's state, as the old lines
+ * did, and heldGrace into `step`.
+ */
+export function afterStep(s, ask, out) {
+  const { fstate, phases, gliding, swiping, playing, didMove, lastFrameBlurred, lastFrameReproj, lodGov } = s;
+  // (`performance` is the clock the loop hands: it is read where the old line read it)
+  const { disc, performance, getMovedAt } = ask;
+  fstate.keepMoving = phases.length > 0 || gliding || swiping || playing;
+  const heldGrace = disc.holding() && (performance.now() - getMovedAt() < 48);
+  fstate.restSnap = !didMove && !fstate.zoomChanged && !heldGrace && (lastFrameBlurred || lastFrameReproj || lodGov.justRestored);
+  out.heldGrace = heldGrace;
 }

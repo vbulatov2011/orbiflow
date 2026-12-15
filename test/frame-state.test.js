@@ -55,7 +55,135 @@ function frozenThrough(v, at = 'FRAME_STATE') {
 test('frame-state.js imports nothing, and names no window, document, clock or GL', () => {
   const text = fs.readFileSync(MODULE, 'utf8'), code = codeOf(text);
   assert.doesNotMatch(code, /(?<![\w$.])import(?![\w$])|\brequire\s*\(/, 'it imports nothing');
-  assert.deepEqual(purityFaults(text), []);
+  // (one name of the browser stands in it, `performance`, and only as a name a stage is handed in `ask`: afterStep's
+  //  clock, read where the old line read it. Any other `performance` would be the global's)
+  assert.deepEqual(purityFaults(text).filter((f) => !/: names performance$/.test(f)), []);
+  const from = code.indexOf('export function afterStep('), to = code.indexOf('export function', from + 1);
+  const body = from < 0 ? '' : code.slice(from, to < 0 ? code.length : to);
+  for (const m of code.matchAll(/(?<![\w$.])performance(?![\w$])/g)) assert.ok(m.index > from && from >= 0 && (to < 0 || m.index < to), `performance outside afterStep, at ${m.index}`);
+  if (/(?<![\w$.])performance(?![\w$])/.test(code)) assert.match(body, /const\s*\{[^}]*(?<![\w$.])performance(?![\w$])[^}]*\}\s*=\s*ask\s*;/, 'afterStep takes performance from ask');
+});
+
+// ------------------------------------------------------------------------------------------------- the twins
+//
+// Each stage beside its old lines (test/legacy/frame-state.mjs, cut from git at BASE), over every answer its questions
+// can be given (spec-state, section 3, "twin": booleans both ways; phases 0, 1; now - movedAt 47, 48, 49; lastActiveAt
+// 0 and recent; idleTicks 1, 2, 3). A question is a call of a function or a part the lines are handed (by its name
+// and its arguments), or a read of a field of a record they are handed (the frame's state, lodGov, the surface's
+// state, the meters' answer). The walk is depth first over the old lines' questions in the order they ask them: the
+// first time a question is heard on a path each of its edges is tried in turn, and heard again it gets the same answer
+// (a cell is one answer a question). Every cell of the product of the edges is thereby reached, for a question that
+// is not asked cannot tell two cells apart. The stage is then run on the same cell, and must ask the same questions in
+// the same order and as often, write the same fields of the records with the same values, and give the same answers.
+
+const BOOL = [false, true];
+let run = null;                            // the run being made: { log, answers, choose, written, unheard }
+const shown = new Map();
+const showArg = (v) => (v !== null && typeof v === 'object' ? (shown.get(v) || '{…}') : typeof v === 'string' ? JSON.stringify(v) : String(v));
+/** An object an answer may be, by its name on the log. */
+const named = (name, o) => { shown.set(o, name); return o; };
+function heard(key, edges) {
+  run.log.push(key);
+  if (!run.answers.has(key)) run.answers.set(key, run.choose(key, edges));
+  return run.answers.get(key);
+}
+/** A function the lines are handed: each call is heard, by its arguments, and answered from the cell. */
+const asked = (name, edges) => (...args) => heard(`${name}(${args.map(showArg).join(', ')})`, edges);
+/** A record the lines are handed: a read is a question; a write is told, and the field is read as written after it. */
+function record(name, edges) {
+  return named(name, new Proxy({}, {
+    get(_, k) {
+      if (typeof k === 'symbol') return undefined;
+      const key = `${name}.${k}`;
+      if (run.written.has(key)) { run.log.push(key); return run.written.get(key); }
+      if (!Object.hasOwn(edges, k)) { run.log.push(`${key} (a field with no edges)`); return undefined; }
+      return heard(key, edges[k]);
+    },
+    set(_, k, v) {
+      const key = `${name}.${k}`;
+      run.log.push(`${key} ← ${showArg(v)}`);
+      run.written.set(key, v);
+      return true;
+    },
+  }));
+}
+function outcome(fn) {
+  try { return { value: fn() }; } catch (e) { return { error: e }; }
+}
+
+/**
+ * A stage's twin. `values`: the loop's own values it is handed in s, each with its edges; `records`: the records it is
+ * handed in s ({ name: { field: edges } }; `fstate` is the frame's state); `ask`: the questions it is handed (made
+ * with `asked` and `record`); `legacyOut`: the names the old lines leave in a record of the loop's own rather than in
+ * a constant (keep's `_endInfo`). Returns { cells, heard }: how many cells, and every question heard.
+ */
+function twin(name, { values = {}, records = {}, ask = {}, legacyOut = null }) {
+  const st = FS.FRAME_STATE.stages[name];
+  const outNames = st.writes.filter((w) => w.startsWith(`${st.record}.`)).map((w) => w.slice(st.record.length + 1));
+  const ownNames = st.writes.filter((w) => !w.includes('.'));
+  const recs = Object.fromEntries(Object.entries(records).map(([r, e]) => [r, record(r, e)]));
+  const stack = [];
+  let cells = 0;
+  const everHeard = new Set();
+  for (;;) {
+    let depth = 0;
+    const choose = (key, edges) => {
+      if (depth < stack.length) {
+        const c = stack[depth++];
+        assert.equal(c.key, key, 'the walk asks its questions in one order');
+        return c.edges[c.i];
+      }
+      assert.ok(Array.isArray(edges) && edges.length > 0, `${key}: no edges`);
+      stack.push({ key, edges, i: 0 });
+      depth++;
+      return edges[0];
+    };
+    // the cell's values of the loop's own, then the old lines, then the stage on the same answers
+    const v = {};
+    for (const [k, edges] of Object.entries(values)) v[k] = choose(`s.${k}`, edges);
+    run = { log: [], answers: new Map(), choose, written: new Map(), unheard: [] };
+    const legacyIn = { ...v, ...recs, ...ask }, lout = legacyOut ? { [legacyOut]: {} } : {};
+    const old = outcome(() => legacy[name]({ ...legacyIn, ...lout }));
+    const oldRun = run;
+    run = { log: [], answers: oldRun.answers, choose: (key, edges) => { run.unheard.push(key); return edges[0]; }, written: new Map(), unheard: [] };
+    const out = {};
+    const now = outcome(() => FS[name]({ ...v, ...recs }, ask, out));
+    const newRun = run;
+    run = null;
+    cells++;
+    for (const k of oldRun.answers.keys()) everHeard.add(k.replace(/\(.*\)$/, '()'));
+    const cell = () => [...Object.entries(v).map(([k, x]) => `${k}=${showArg(x)}`), ...[...oldRun.answers].map(([k, x]) => `${k}→${showArg(x)}`)].join(', ');
+    assert.deepEqual(newRun.unheard, [], `${name}: it asks what the old lines did not, on the cell ${cell()}`);
+    assert.deepEqual(newRun.log, oldRun.log, `${name}: its questions and writes, in order, on the cell ${cell()}`);
+    assert.equal(!!now.error, !!old.error, `${name}: one throws and the other does not, on the cell ${cell()}: ${now.error || old.error}`);
+    if (old.error) {
+      assert.equal(now.error.constructor, old.error.constructor);
+      assert.equal(now.error.message, old.error.message);
+    } else {
+      const answers = { ...old.value, ...(legacyOut ? lout[legacyOut] : {}) };
+      assert.deepEqual(Object.keys(out), outNames, `${name}: it writes ${st.record}'s answers, ${outNames.join(', ')}, in their order`);
+      for (const k of outNames) assert.ok(sameValue(out[k], answers[k]), `${name}: ${st.record}.${k} is ${showArg(out[k])}, the old lines ${showArg(answers[k])}, on the cell ${cell()}`);
+      const wrote = [...new Set(newRun.log.filter((l) => l.startsWith('fstate.') && l.includes(' ← ')).map((l) => l.slice(7, l.indexOf(' '))))];
+      assert.deepEqual(wrote, ownNames, `${name}: the frame state's own fields it writes, in their order`);
+    }
+    // the next cell: the last question with an edge left takes its next one
+    while (stack.length && stack[stack.length - 1].i === stack[stack.length - 1].edges.length - 1) stack.pop();
+    if (!stack.length) break;
+    stack[stack.length - 1].i++;
+  }
+  return { cells, heard: [...everHeard].sort() };
+}
+
+const PHASES = [named('[]', []), named('[phase]', [{}])];
+
+test('afterStep is its old lines on every cell: the same questions in order, the same writes, the same answers', (t) => {
+  const r = twin('afterStep', {
+    values: { phases: PHASES, gliding: BOOL, swiping: BOOL, playing: BOOL, didMove: BOOL, lastFrameBlurred: BOOL, lastFrameReproj: BOOL },
+    records: { fstate: { zoomChanged: BOOL }, lodGov: { justRestored: BOOL } },
+    // (now - movedAt: 49, 48, 47 ms)
+    ask: { disc: { holding: asked('disc.holding', BOOL) }, performance: { now: asked('performance.now', [1000]) }, getMovedAt: asked('getMovedAt', [951, 952, 953]) },
+  });
+  t.diagnostic(`${r.cells} cells, every one; heard: ${r.heard.join(', ')}`);
 });
 
 test('the record is the loop\'s old fstate: its fields in their order with their first values, and a new record at each call', () => {

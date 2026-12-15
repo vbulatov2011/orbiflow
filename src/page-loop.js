@@ -26,7 +26,7 @@ import { geoWorker, serializeModel } from './geo-worker-client.js';
 import { rimsMapToCollar } from './page-scene.js';
 import { createEdgeBandProbe, leadingEdgeOfMotion } from './edge-color-band.js';
 import { planeSublatticeVectors } from './plane-sublattice.js';
-import { createFrameState } from './frame-state.js';
+import { createFrameState, afterStep as frameAfterStep } from './frame-state.js';
 import { ask, planCanvas, planBase, planCollar, planSphere, planSphereRest, planSphereWarm, planPhase, planPainter, planReproject, planLines, planScene, planTiler, planDraw, planFallback, planRedraw, planAnchor, planLoad, planWarm, planWarmDue, planPlayWarm, planFluidSkip } from './plan-pattern.js';
 
 export const DRS_REST_MS = 120;
@@ -323,6 +323,9 @@ export function createPageLoop(deps) {
 
   // (the frame's state: one record for the loop's life, its fields and where each came from in src/frame-state.js)
   const fstate = createFrameState();
+  // (what each of its stages reads and asks, made once with the loop: a frame fills the values and allocates nothing)
+  const stepIn = { fstate, phases: null, gliding: false, swiping: false, playing: false, didMove: false, lastFrameBlurred: false, lastFrameReproj: false, lodGov };
+  const stepAsk = { disc, performance, getMovedAt };
 
   const _endInfo = {
     keepGoing: false,
@@ -1431,9 +1434,10 @@ export function createPageLoop(deps) {
 
     fstate.didMove = didMove;
     fstate.motion = motion;
-    fstate.keepMoving = phases.length > 0 || gliding || swiping || playing;
-    const heldGrace = disc.holding() && (performance.now() - getMovedAt() < 48);
-    fstate.restSnap = !didMove && !fstate.zoomChanged && !heldGrace && (lastFrameBlurred || lastFrameReproj || lodGov.justRestored);
+    // (does the picture keep moving, and is this frame the rest that sharpens it: src/frame-state.js, afterStep)
+    stepIn.phases = phases; stepIn.gliding = gliding; stepIn.swiping = swiping; stepIn.playing = playing;
+    stepIn.didMove = didMove; stepIn.lastFrameBlurred = lastFrameBlurred; stepIn.lastFrameReproj = lastFrameReproj;
+    frameAfterStep(stepIn, stepAsk, fstate.step);
     if (fstate.restSnap) resetLodGov();
     if (playExposure && !playing) {
       const age = (t - playExposure.t) / 100;

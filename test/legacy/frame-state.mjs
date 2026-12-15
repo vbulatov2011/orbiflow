@@ -34,3 +34,13 @@ export function fields() {
   //>>>
   return fstate;
 }
+
+/** input.step, after the step: does the picture keep moving, and is the frame a rest. */
+export function afterStep({ fstate, phases, gliding, swiping, playing, disc, performance, getMovedAt, didMove, lastFrameBlurred, lastFrameReproj, lodGov }) {
+  //<<< src/page-loop.js:1454-1456
+    fstate.keepMoving = phases.length > 0 || gliding || swiping || playing;
+    const heldGrace = disc.holding() && (performance.now() - getMovedAt() < 48);
+    fstate.restSnap = !didMove && !fstate.zoomChanged && !heldGrace && (lastFrameBlurred || lastFrameReproj || lodGov.justRestored);
+  //>>>
+  return { heldGrace };
+}
