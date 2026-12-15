@@ -143,6 +143,20 @@ export function chartGeom(chart, W, H, uhpAngle = 0, zoom = 1) {
 }
 
 /**
+ * chartGeom laid where a painter lays its picture: a centre (cx, cy) or a radius handed in stands in for the chart's own
+ * (undefined keeps it). The turn is taken as given (undefined is 0); a chart or a zoom that is not one is the disc and 1,
+ * as chartGeom reads them. The folding pass (domain-gl.js) and chain-gl.js lay their pictures by it: until Mon 14 Dec
+ * 2026 each had a resolveChartGeom of its own, giving the same numbers to what each of them is handed.
+ */
+export function chartGeomAt(chart, W, H, uhpAngle, cx, cy, Rpx, zoom = 1) {
+  const G = chartGeom(chart || 'disc', W, H, uhpAngle, zoom || 1);
+  if (cx !== undefined) G.cx = cx;
+  if (cy !== undefined) G.cy = cy;
+  if (Rpx !== undefined) G.Rpx = Rpx;
+  return G;
+}
+
+/**
  * Project a hyperboloid point p into an existing [sx, sy, k] array `out` (zero-allocation hot path).
  */
 export function projectInto(G, p, out) {
