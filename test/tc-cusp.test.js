@@ -102,8 +102,9 @@ function checkPiece(base, d, label, rnd) {
   // the veil goes by the height in the surface's own cusp, the same on every copy; and the grid's box holds what is shown
   const [cx, cy] = d.domCenter, [hx, hy] = d.domHalf, map = N <= 4 ? veilMap(d, 256) : null;
   for (const c of base.allCusps || []) {
-    for (let k = 0; k < 6; k++) {
-      const s = 0.3 + 0.9 * rnd(), y = Math.exp(s), x = rnd(), p = apply(c.F, [x / y, (1 - x * x - y * y) / (2 * y), (1 + x * x + y * y) / (2 * y)]);
+    for (let k = 0; k < 8; k++) {
+      const s = k < 6 ? 0.3 + 0.9 * rnd() : TIP_INK[k - 6];
+      const y = Math.exp(s), x = k < 6 ? rnd() : 0.5, p = apply(c.F, [x / y, (1 - x * x - y * y) / (2 * y), (1 + x * x + y * y) / (2 * y)]);
       const want = 1 - smooth(TIP_INK[0], TIP_INK[1], s);
       for (const R of tc.reps) {
         const q = foldPoint(d, apply(into(R), p), 400).q, z = toDisc(q), u = (z[0] - cx) / hx, v = (z[1] - cy) / hy;

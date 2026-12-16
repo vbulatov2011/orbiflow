@@ -20442,6 +20442,21 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 
 **Waiting for his look** · [M5 Chrome, scroll quickly on this view](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&v=0_-2.2051584284_0.2587302591_-0.4523156227&z=1.053)
 
+### Wed 16 Dec 2026 · Four-copy cusp fit found during the scrolling checks · Hub #321
+
+The existing time-and-colour slider sweep failed before the first camera step, both on 9b5aa1ea and on ae1ca2d7. With the longer fade introduced for the cusp clipping report (n-1214-221617), the domain builder required even the fading part to fit the radius for full-strength dye. It retried the centre, gave up and silently reduced the four-copy o∞ assignment to one copy. This is separate from the M5 skip report.
+
+- Principle 0. Kept the slider sweep across cusp and funnel surfaces. Added checks at both fade endpoints on every sampled copy.
+- Principle 1. Checked the 148 catalogue entries, including o∗∗. The existing two rosette exclusions remain.
+- Principle 3. The Unfold browser check now selects Figure, reads each phase boundary on the ruler and checks the intermediate tile counts added by the stagger in n-1214-160818. No change to unfolding or its clock.
+- Principle 4. The full-strength limit remains 0.945 (0.957 with funnels). The fading part must fit the existing 0.97 grid and the box still extends to height 1.25.
+- Principle 5. Two colours and two times survive the full slider sweep.
+- Principle 7. Checked 144 short-settle Chromium layout stills across standalone and embedded sizes and both themes. Used separate settled Jet views at laptop and Pixel 10 dimensions for the affected drawing.
+- Principle 8. No additional simulation passes, grid size increase or extra search for a centre.
+- Principle 10. The same address on unchanged ae1ca2d7 showed one copy and four jets. The new build showed four copies and 16 jets in both browser sizes. No physical phone or iPad check.
+- Principle 11. **Waiting for his look** at [o∞ with two colours and two times](https://yaroslavvb.github.io/orbiflow/#k=oi&p=aA0&c=1_-0.5_1_o0&print=jets&tc=c2.1.0_t2.0.1).
+
+
 ## Sun 13 to Tue 15 Dec 2026 · Riemann sphere at infinity · Hub #265
 
 **n-1213-094926** · Sun 13 Dec 09:49:26
