@@ -21501,3 +21501,23 @@ Two M5 visits had the exact hash before the report. A later one also had the cut
 - Principle 11. 175 focused unit tests and 42 browser checks passed. Inspected both links at desktop and mobile width. Full gate, hardware phones, iPads and Safari not tried. Await matched live use.
 
 **Waiting for his look** · M5 [∗2223 with the four-colour assignment](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_p4.0123.0132.1230_t2.0.1.1).
+
+## Wed 16 Dec 2026 · Skips and ghosting on a fast disc pan and in band Play (Hub #267)
+
+> continue working to reduce skips
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Why here.** Four M5 ∗2223 Scrolls disc wheel episodes (26554, 26571–26573 on 8845ee4) had 14 skips, 51 pops and 28 ghost flags in 3,069 frames, or 4.6, 16.6 and 9.1 per thousand. Of 36 retained pop events, 26 reported new copies. On 09faf03 nine M5 ∞∞f Jets band Play episodes had 148 skips and no pops in 2,629 frames (56.3 and 0 per thousand). In 26664 the GPU accounted for 36 of 36 skips, median 17.69 ms against a 16.67 ms frame. No shader compiles or buffer allocations were recorded. These rates describe separate views.
+
+**Class and change.** Conformal disc and Klein copies now start at the fitted centre, and renew a capped walk once the omitted dots can reach the drawing threshold. The audit projects newly visible copies back to the last displayed pose before an expensive search. It still checks losses and previously drawable gains. Circular brightness and rim probes use the same fitted centre. Band Jets use the supplied soft end of a fast exposure. A horizontal inner pass spanning at most one source texel averages each side of the centre with one bilinear read. The outer exposure and the solver keep their full samples.
+
+- Principle 0. Tested both disc projections, panes, three screen sizes, both time laws, multiple directions and walks on both sides of the cap. Band checks included all fourteen prints on 3333 and of.
+- Principle 3. Verified all 3–24 sample counts with both signs and clamped edges. The fast outer pass consumes the planned weights. Five and two ghost flags remained in the two Scrolls replays. No change to ghost thresholds.
+- Principle 4. Tested the fitted centre on H, E and S and the rim strips from half to 2.25 backing pixels per CSS pixel. On the 1376 × 894 iPad layout, sampling at x = 688 instead of 508 had included transparent pixels beside the disc.
+- Principle 7. On the 3322 × 2372 M5 replay a readback of the band inner pass differed by at most one 8-bit level. The final pass kept all eight taps.
+- Principle 8. The inner pass used two reads down from seven. In two alternating draw probes its median fell from about 0.18 to 0.13 ms and 0.22 to 0.17 ms. Whole-frame timings varied. At the recorded size the median synchronized Scrolls frame fell from 6.9 to 5.6 ms on 26572 and 5.7 to 4.6 on 26573. The first view's 90th percentile rose from 14.3 to 14.6 ms.
+- Principle 10. At 60 stepped frames per second on the M5, 26572 went from 941 unmatched copies in 12 bursts to zero, and total pop events from 13 to 6. In 26573 both had zero unmatched copies. Brightness and rim events went from 1 to 4 there with the corrected sample area. The ∗642 Clocks ground probe on disc and Klein went from one false event each to zero. An injected ground change still registers.
+- Principle 11. 199 focused unit checks passed. Mini Chromium passed 32 of 33 final checks and seven additional band checks. The existing 3333 UHP ×16 budget misses on clean 121a60f2 too (31 rebuilds in 90 frames, zero copy losses or pops). A single 10-cut iPad-size ghost warning did not repeat alone or on the final build. Inspected 80 Chromium stills at five sizes in two themes and ten targeted stills. Chain, Pebbles and Weave were empty in the mini captures. At 190 stepped frames in M5 Chromium at phone size they had the same nonzero ink counts before and after. No full gate, Safari, physical iPad or Pixel runs. Matched live use remains to be measured. Riemann Scrolls wheel and pinch flags are separate.
+
+**Waiting for his look** · M5 [∗2223 Scrolls with Play](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=scrolls&marks=0&tc=g1_p3.021.102.021_t2.0.1.0&v=1_1.0889610794_0.2619244696_-2.4075768014&dec=0&play=1) and [∞∞f Jets band Play](https://yaroslavvb.github.io/orbiflow/#k=iif&p=01a&c=2.4_0_1_m0&chart=band&print=jets&v=0_-2.026785443_2.1944809341_2.2045969891&dir=0&play=1).

@@ -1104,6 +1104,7 @@ void main() {
         posj = uRect.xy + vec2(0.5 * log(max(1e-20, dot(wj, wj))), atan(-wj.x, wj.y)) * uUhp.y;
       }
       float weight = visibleTap(posj, prev, j, vec2(0.0));
+      if (uShaped > 0.5) weight *= uTapW[j];
       prev = posj;
       if (weight > 0.0) {
         acc += weight * sampleLin(clamp((clamp(posj, vec2(0.0), uCssSize) * invCss) * srcScale, halfSrcPx, uvSrcMax));

@@ -27,6 +27,7 @@ import { softEnd, exposureWeights } from './exposure.js';
 import {
   toColMajor3,
   invO21Mul,
+  bandInnerSpan,
   fillFlowTapMatsH,
   hypFlowTravelPx,
 } from './fluid-gl-programs.js';
@@ -2213,6 +2214,17 @@ function renderHyperbolicShutterComposite(
     gl.uniform1f(fu.uSrcFlipY, 0.0);
 
     const runFlowPass = (outFbo, w, h, srcFbo, srcLin, dstLin, rim, tapsCount, tau0, tau1, softNow = 0) => {
+      if (G.chartId === BAND_ID && !rim && !softNow && tau0 === -tau1) {
+        const span = bandInnerSpan(flowX, tau1 - tau0, tapsCount, G.S * shutW / W);
+        if (span) {
+          // Report actual texture reads, keeping the equivalent exposure
+          // density and the outer pass's interval spacing unchanged.
+          ctx.lastFlowTaps.total -= tapsCount - 2;
+          tapsCount = 2;
+          tau0 = -span / 2;
+          tau1 = span / 2;
+        }
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
       if (outFbo === mainOutFbo) ctx.syncViewport(w, h);
       else if (boundDisc) gl.clear(gl.COLOR_BUFFER_BIT); // No stale corners on reused targets.

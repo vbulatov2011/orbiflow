@@ -110,6 +110,17 @@ export function invO21Mul(M, B, out = null) {
   return dst;
 }
 
+// An inner band pass starts on texel centres. In a horizontal slide of
+// at most one texel the whole interval lies inside the active rectangle,
+// even at an edge. Bilinear light is affine on either side of the centre.
+// Replace each half by its mean position, splitting an odd middle sample
+// equally. Two midpoint samples of this shorter interval are those means.
+export function bandInnerSpan(X, span, taps, texelsPerUnit) {
+  if (taps <= 2 || Math.abs(X.bi) + Math.abs(X.k) > 1e-12 ||
+      !(2 * Math.abs(X.br) * span * texelsPerUnit <= 1)) return 0;
+  return taps % 2 ? span * (1 - 1 / (taps * taps)) : span;
+}
+
 export function fillFlowTapMatsH(outBuf, X, tau0, tau1, taps, isUhp, cosA, sinA) {
   const dt = (tau1 - tau0) / taps;
   const k = X.k || 0, br = X.br || 0, bi = X.bi || 0;

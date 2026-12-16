@@ -63,6 +63,11 @@ const AUDIT_PX = 2.5;       // a copy this large that one walk has and the next 
 // Spend half the margin between the walk's smallest dot and a visible
 // jump, leaving room for the next swipe frame. M[8] is cosh(d).
 const DISC_REWALK_Z = Math.cosh(0.5 * Math.log(AUDIT_PX / (WALK_LEAST * LEAST_PX)));
+// A walk stopped by MOST has only CUT_ROOM between its smallest retained
+// centre and the drawing threshold. Refresh before an omitted dot can
+// grow through it. For the Klein projection put() scales as z^(-3/2).
+const CAPPED_DISC_Z = Math.cosh(Math.log(CUT_ROOM));
+const CAPPED_KLEIN_Z = Math.cosh(Math.log(CUT_ROOM) * 2 / 3);
 const TAU = 2 * Math.PI;
 const css = (c, a = 1) => `rgba(${Math.round(255 * c[0])},${Math.round(255 * c[1])},${Math.round(255 * c[2])},${a})`;
 const FULL_RUNS = SCROLLS.map((M) => Object.freeze([0, M.rl.length - 1]));
@@ -630,7 +635,8 @@ export function createClocksView(deps) {
       // Refresh the walk before their travel exhausts the off-screen margin.
       if (!again && kind === 'H' && walked.ref && deps.cameraTravel) {
         const travel = travelBefore;
-        again = disc.chart === 'disc' && travel[8] >= DISC_REWALK_Z;
+        if (C.rim && walked.cut) again = travel[8] >= (C.rim.klein ? CAPPED_KLEIN_Z : CAPPED_DISC_Z);
+        else again = disc.chart === 'disc' && travel[8] >= DISC_REWALK_Z;
         // In the half-plane a drag translates and scales the picture.
         // A short trip of the centre can bring in an entire strip at one
         // edge. Map the new viewport back to the previous walk. Its
@@ -700,6 +706,9 @@ export function createClocksView(deps) {
         let ref = null;
         if (kind !== 'S') {
           const places = walkPlaces(W, H, limb);
+          // The controls can leave the disc well to one side. Start at
+          // the same centre used to measure travel, even with a pane open.
+          if (C.rim) places[0] = [midX, midY];
           // At strong zoom a single tile can exceed the viewport; also seed the viewport corners
           // so any neighbouring scroll intruding at an edge is reached directly without vanishing.
           if (!limb && (disc.zoom || 1) >= 4) {
@@ -760,10 +769,16 @@ export function createClocksView(deps) {
           const least = Math.max(walked.cut, was.cut || 0);
           // clockCopies.has() tests coordinates. At large z a small hyperbolic
           // distance can span many coordinate cells, so test distance too.
-          const hasMatch = (lst, q, node) => {
+          const oldCut = kind === 'H' && C.rim && was.stand === stand && copyView ? Math.max(LEAST_PX, was.cut) : 0;
+          const accountedFor = (lst, q, node) => {
             if (sameFrame && node && lst.hasNode && lst.hasNode(node)) return true;
             if (lst.has(q)) return true;
             if (kind !== 'H') return false;
+            // A fast pan can bring hundreds of dots up from below the rim's
+            // drawing cutoff. Test a candidate gain in the last displayed
+            // pose (a walk can span several frames) before the linear search.
+            // Even a perfect match there would not have drawn this copy.
+            if (lst === was.list && oldCut && C.put(copyView, q, w3) === 1 && set.r * w3[2] <= oldCut) return true;
             const lim = 0.02 * Math.max(1, q[2]);
             for (let i = 0; i < lst.length; i++) {
               const p = lst[i].p, dx = p[0] - q[0], dy = p[1] - q[1], dz = p[2] - q[2];
@@ -775,7 +790,7 @@ export function createClocksView(deps) {
             const px = seenAt(c.p);
             if (!(px > least)) continue;
             looked++;
-            if (!hasMatch(was.list, sameFrame ? c.p : carriedInto(there, c.p, auditQScratch), c.e)) { gone++; most = Math.max(most, px); }
+            if (!accountedFor(was.list, sameFrame ? c.p : carriedInto(there, c.p, auditQScratch), c.e)) { gone++; most = Math.max(most, px); }
           }
           const gained = gone;
           // An empty walk can align without checking a single visible copy.
@@ -787,7 +802,7 @@ export function createClocksView(deps) {
             const px = seenAt(p);
             if (!(px > least)) continue;
             eligible = true;
-            if (!hasMatch(list, p, c.e)) { gone++; most = Math.max(most, px); }
+            if (!accountedFor(list, p, c.e)) { gone++; most = Math.max(most, px); }
           }
           // Many unmatched copies suggest a failed alignment. Count that gap in
           // coverage separately, without claiming every copy on screen jumped.
