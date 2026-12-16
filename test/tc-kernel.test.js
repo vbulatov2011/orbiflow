@@ -139,6 +139,24 @@ test('large colour groups keep every corner, with and without the time shift', (
   } finally { tcClear(); }
 });
 
+test('∗2223 keeps every corner for all half-period shifts of the four-colour permutation group', () => {
+  try {
+    const law = 'g1_p4.1032.0213.2310';
+    for (const bits of ['000', '001', '010', '011', '100', '101', '110', '111']) {
+      const text = law + '_t2.' + [...bits].join('.');
+      const L = lay('*2223', text), { d, js } = L;
+      const copies = bits === '000' || bits === '011' ? 24 : 48;
+      assertCarried(L, text);
+      assert.equal(d.tc.N, copies);
+      assert.deepEqual(js.tc.coverage, { sources: 4, copies, expected: 4 * copies, placed: 4 * copies });
+      for (const src of [0, 1, 2, 3]) {
+        assert.equal(new Set(js.jets.filter(j => j.src === src).map(j => j.tcv)).size, copies);
+      }
+      assert.equal(jetPackets(js, 1.234).length, d.tc.jetPacketsPerStep);
+    }
+  } finally { tcClear(); }
+});
+
 test('Clocks to Jets on ** keeps a complete orbit of six permutations at six times', () => {
   try {
     for (const parts of [6, 7]) {

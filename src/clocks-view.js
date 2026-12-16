@@ -31,6 +31,7 @@ import { projectSphereCompat, drawSphereDiscRim } from './sphere-draw.js';
 import { projectEuclidInto } from './euclid-chart.js';
 import { buildClocks, clockCopies, walkPlaces, clockPhase, clockColour, fillRungs, fillShare, SCROLLS, CLOCK_NODES, CLOCK_PERIOD, CLOCK_DOT, CLOCK_WHOLE, CLOCK_EDGED, clockBody, clockEdge, clockRimRing, clockRimColor } from './clocks.js';
 import { drawClockMesh, warmClockMesh, CLOCK_DOT_BATCH } from './clocks-mesh-gl.js';
+import { isRingOrder } from './marks.js';
 import { createClocksShutter } from './clocks-shutter-gl.js';
 import { createBallPainter } from './clocks-ball-gl.js';
 import { exposureSpan } from './chain-gl-geom.js';
@@ -573,7 +574,9 @@ export function createClocksView(deps) {
         if (!b) spare.set(a.length, (b = []));
         if (b.length < 4000) b.push(a);
       }
-      if (!it.pts3 && !it.cells && itemPool.length < 4000) { it.pts = null; it.runs = null; itemPool.push(it); }
+      // Recycle only records made by the plain path. Some clipped globe records
+      // also have no pts3, but carry a limb or a back mask into the next chart.
+      if (typeof it.flat === 'boolean' && itemPool.length < 4000) { it.pts = null; it.runs = null; itemPool.push(it); }
     }
   }
 
@@ -1326,10 +1329,18 @@ export function createClocksView(deps) {
    * stands there, whatever offset in time its copy has.
    */
   function kindsAt(t, spans = false) {
-    const cls = [];
+    const cls = [], phases = [], inks = [];
     for (let v = 0; v < set.N; v++) {
-      const ph = still ? 0.5 : clockPhase(set, v, t);
-      cls.push({ ph, ink: clockInk(set.n, clockColour(set, v)), part: fillShare(ph), colour: clockColour(set, v), span: spans ? SCROLLS.map((M) => fillRungs(ph, M)) : null });
+      // Several group elements can have the same offset or show the same colour.
+      // Only the offset moves the fill front. Keep the class order for painting.
+      const offset = still || !set.m ? 0 : set.vals[v].t, colour = clockColour(set, v);
+      if (!phases[offset]) {
+        const ph = still ? 0.5 : clockPhase(set, v, t);
+        phases[offset] = { ph, part: fillShare(ph), span: spans ? SCROLLS.map((M) => fillRungs(ph, M)) : null };
+      }
+      const { ph, part, span } = phases[offset];
+      const ink = inks[colour] ??= clockInk(set.n, colour);
+      cls.push({ ph, ink, part, colour, span });
     }
     return cls;
   }
@@ -1700,7 +1711,9 @@ export function createClocksView(deps) {
     const disc = deps.getDisc(), chain = disc?.getChainGL?.();
     if (!chain?.isReady()) return;
     const sphere = o.kind === 'S';
-    if (!sphere && ((o.kind !== 'H' && o.chart !== 'plane') || o.over || o.marks || o.preview ||
+    // The disc can draw ordinary marks in the mesh pass. Ring badges need the overlay.
+    const marksOverlay = o.marks && (o.kind !== 'H' || o.orders?.some(isRingOrder));
+    if (!sphere && ((o.kind !== 'H' && o.chart !== 'plane') || o.over || marksOverlay || o.preview ||
         (o.kind !== 'H' && o.names?.some(Boolean)) || o.sel?.cones?.size || o.sel?.cuts?.size || o.mark?.size || o.scene?.funnels?.length)) return;
     const source = sphere ? canvas : disc.canvas;
     const { width, height } = source;
@@ -1720,7 +1733,7 @@ export function createClocksView(deps) {
         if (sphere) {
           if (!shutter.warm(width, height, step > 0, !mesh && disc.sphereChart === 'globe') && !step) return;
         } else {
-          const warmDots = set.N === 1 && last.dots >= CLOCK_DOT_BATCH;
+          const warmDots = last.dots >= CLOCK_DOT_BATCH;
           chain.prepareMeshTarget(width, height, step ? (gl, target, w, h) => warmClockMesh(gl, target, w, h, warmDots) : null);
         }
         if (mesh && (!step || rehearsed.set !== set || rehearsed.scene !== scene)) warmTimer = setTimeout(() => warm(step + 1), 32);

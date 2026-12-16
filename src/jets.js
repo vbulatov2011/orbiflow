@@ -1032,9 +1032,10 @@ export function buildJets(model, domain, sc = null) {
   const sources = jetNozzles(model, tc ? tc.base : domain, sc, tc);
   // A cone or mirror corner needs its own orbit. Apply the ordinary source
   // budget per piece, before copying. Coincident wells merge after colouring.
-  // Free flows without such centres keep their existing packet budget.
+  // Free flows need space for at least one complete orbit. Otherwise the
+  // emission loop could stop partway through the copies of its first jet.
   const centres = tc && sources.some(s => s.kind === 'corner' || s.kind === 'cone');
-  const maxJets = !tc ? MAX_JETS : centres ? Math.max(TC_MAX_JETS, MAX_JETS * tc.N) : TC_MAX_JETS;
+  const maxJets = !tc ? MAX_JETS : Math.max(TC_MAX_JETS, (centres ? MAX_JETS : 1) * tc.N);
   const maxWells = !tc ? MAX_WELLS : centres ? Math.max(TC_MAX_WELLS, MAX_WELLS * tc.N) : TC_MAX_WELLS;
   const nozzles = tc ? tcNozzles(tc, sources, domain.mid, maxJets) : sources;
   const lost = [];

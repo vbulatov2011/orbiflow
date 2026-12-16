@@ -21667,3 +21667,37 @@ Two M5 visits had the exact hash before the report. A later one also had the cut
 - Principle 11. Mini passed 301 focused units. Eight browser sections across the batch left one known failure, a first-turn shader link on five non-Jets Riemann prints. The surface-switch check now measured one program each way under Play. The first time offset uses the ink probe prepared during a fixed-view sample. Its previously failing check passed, ready to retire in the next full gate. Inspected 80 layout stills in both themes, with three non-Jets prints blank at capture on both revisions. No full gate, physical phones, iPads or Safari in this pass. Await matching visits on the new build. The next separate hotspot is the ∗2223 Clocks wheel with Time + Color.
 
 **Waiting for his look** · M5 [∗442 Jets](https://yaroslavvb.github.io/orbiflow/#k=*442&print=jets&tc=p4.1032.2301.0321_t2.1.1.1) and [∗632 Jets](https://yaroslavvb.github.io/orbiflow/#k=*632&print=jets&tc=g1_p4.1032.2301_t2.0.1).
+
+## Wed 16 Dec 2026 · Fast Clocks and Scrolls on the disc (Hub #267)
+
+> /goal continue working to reduce skips
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Class.** Fast motion of the scroll layouts when the page is already busy. Nine M5 ∗2223 Clocks wheel episodes on dcb2282 recorded 129 skips, 124 pops and 147 ghost warnings in 2,749 frames (46.93, 45.11 and 53.47 per thousand). In episode 26857 the shutter stayed on across all 285 moving frames, yet only twelve moments covered a 936 px step. The busy-frame fallback asked for one pass, but thin outlines always got two, with just three samples times four.
+
+- Principle 0. Kept the travel-based plan on hyperbolic Clocks, Scrolls and Draw. Checked three speeds at three quality settings, plus other geometries and prints.
+- Principle 1. Shared calculations for equal colours and phases. The mesh omits only whole intervals covered by opaque ink. Verified identical visible triangles at all five detail levels and retained the fractional front, fading copies, clipped bands and globe pieces.
+- Principle 3. The two passes still cover the motion. The planner can now choose sample counts by travel. No threshold changed.
+- Principle 7. Switching from the globe could leave its clipping mask in pooled records. Reproduced on 3370099e and fixed by reusing only plain records. The comparison of full Clocks with Scrolls now passes across 27 views at both iPad Chrome and Pixel 10 sizes.
+- Principle 8. Warm ordinary hyperbolic marks and the combined dot batch at rest. Median large uploads in the M5 replay fell from about 1.62 to 1.43 MB. In three guarded Chromium replay pairs of 26857 and 26862, skip counts changed from 34, 25 and 59 to 35, 11 and 26. Wheel events coalesce, so those are directional results only.
+- Principle 10. All ten retained severe ghost events used twelve samples. Replay warnings fell from 47, 30 and 62 to 2, 8 and 7. None were severe after the change. Await matched real use.
+- Principle 11. 141 focused unit checks passed. The four browser sections passed 60 of 61 checks after the chart fix. The known 3333 upper half-plane Play ×16 rewalk check still missed its budget (31/90, no lost copies or pops). Inspected 80 Chromium stills. Unrelated Chain, Pebbles and Weave stills had just the rim as on the previous build. No full gate, Safari, physical phones or iPads.
+
+**Waiting for his look** · M5 [∗2223 Clocks](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=clocks&tc=g1_p4.1032.0213.2310_t2.1.1.1&v=1_-0.0556039433_0.162545766_-0.3788285957&dec=0) during rapid scrolling.
+
+## Wed 16 Dec 2026 · n-1216-124048-1 · ∗2223 Jets with four colours and independent timing (Hub #340)
+
+<!-- orbiflow-report visual 2026-12-16T12:40:48-08:00 -->
+> this one says "too many different copies, more than 24" https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_p4.1032.0213.2310_t2.1.1.0&v=1_1.698585733_1.1531954316_-2.7243886367&dec=0&dir=orbit.3&play=1, check if this is a reasonable error message, and if yes, fix it.
+
+**Class.** Colour permutations and time shifts can be independent. Nine M5 episodes on 2c725a2 opened this exact link, including 27142 on the Time + Color tab. No single episode pinned. They had 4 skips and 0 pops in 6,629 frames (0.60 and 0 per thousand) while the page fell back to four jets without the assignment. That workload differs from the corrected picture.
+
+- Principle 0. Compact hyperbolic pieces can attempt up to 48 copies, with the existing closure, wall and radius checks. The reported piece uses 30 of 72 walls and reaches 0.899 of the disc radius, below 0.93. Open pieces and other geometries retain their limits.
+- Principle 1. All eight half-period combinations of these three generators pass. Two use 24 copies, six use 48. Checked that every generator preserves each jet's location, colour and offset, and that the subgroup list offers the reported case.
+- Principle 5. The supplied time, colour and Orbit 3 Play link stays in effect. The four sources each have all 48 copies, plus 44 wells in total. Reserved room for a whole orbit on flows without centres too. Decorative sparks still have a separate finite budget.
+- Principle 8. The 236 packets reached the mock WebGL dye batches on each timed step. An M5 Chromium run showed skips on startup. After warming up it presented 218 animation callbacks in 3.6 seconds with no interval over 25 ms. This is a short local check only.
+- Principle 9. The card reports the required count up to 192, the current limit and how to simplify. Checked a 120-copy refusal at both laptop and phone widths.
+- Principle 10. The existing placement readout reports 192 of 192 and the simulation clock advances. No automation reached the collector.
+- Principle 11. 80 focused unit checks and 11 browser checks passed. Inspected the exact animation at laptop and Pixel 10 sizes in Chromium. No full gate, Safari, physical phones or iPads.
+
+**Waiting for his look** · M5 [∗2223 Jets with Orbit 3](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_p4.1032.0213.2310_t2.1.1.0&v=1_1.698585733_1.1531954316_-2.7243886367&dec=0&dir=orbit.3&play=1).

@@ -804,7 +804,14 @@ export function createClockMesh() {
             }
             if (doRest && drawn > 0) edgeRuns(pts, M.n, M.tip, last, runs, it.back, half, line, smooth, viewW, viewH);
           } else {
-            if (needEmpty) band(pts, M.n, M.tip, 0, last, empty, it.back, smooth, viewW, viewH);
+            if (needEmpty) {
+              // A filling or draining clock covers whole rungs from one end.
+              // Keep the entire interval at the fractional front underneath it.
+              const trim = skipCoveredEmpty && body === 1 && !it.back && !it.limb && range;
+              const lo = trim && range[0] === 0 ? Math.floor(range[1]) : 0;
+              const hi = trim && range[1] === last ? Math.ceil(range[0]) : last;
+              band(pts, M.n, M.tip, lo, hi, empty, it.back, smooth, viewW, viewH);
+            }
             if (doRest && range) band(pts, M.n, M.tip, range[0], range[1], fill, it.back, smooth, viewW, viewH);
             if (doRest && drawn > 0) edge(pts, M.n, it.back, half, line, smooth, viewW, viewH);
           }

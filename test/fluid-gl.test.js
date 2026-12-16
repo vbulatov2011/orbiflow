@@ -2484,7 +2484,10 @@ test('a large colour orbit reaches the GPU intact, including a deferred swipe st
   try {
     setFlags({ 'fluid.swipeSurrogate': true, 'fluid.motionSurrogate': true,
       'fluid.batchSplat': true, 'fluid.inkTiles': false });
-    for (const [sig, law] of [['*632', 'g1_p6.103254.120453'], ['*2223', 'g1_p4.0123.0132.1230']]) {
+    for (const [sig, law] of [
+      ['*632', 'g1_p6.103254.120453'], ['*2223', 'g1_p4.0123.0132.1230'],
+      ['*2223', 'g1_p4.1032.0213.2310_t2.1.1.0'],
+    ]) {
       tcClear();
       const m = makeModel(sig);
       tcSet({ ...tcParse(law), sig: tcSigOf(m) });
@@ -2503,7 +2506,8 @@ test('a large colour orbit reaches the GPU intact, including a deferred swipe st
         queued += packets.length;
         assert.equal(f.stats().queueLen, queued);
         f.step(1 / 60, { tier: 1, motionAlpha: 0.85, swipeFast: true, px60: 24, gpuClass: 'mobile_mid' });
-        const held = i === 1;
+        // Delayed copies advance every tick. Only the untimed laws can defer.
+        const held = i === 1 && dom.tc.m === 1;
         assert.equal(dye, held ? 0 : queued, sig);
         if (!held) queued = 0;
         assert.equal(f.stats().queueLen, queued);

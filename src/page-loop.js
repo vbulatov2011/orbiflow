@@ -40,6 +40,14 @@ const EMPTY_COMMAS = { polys: [], frames: [], size: [], usesRims: [] };
 const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const TILER_SYNC_COSH = Math.cosh(0.12);
 
+// Scroll layouts already keep two passes for thin edges. Forcing one on the
+// hyperbolic pane still runs both, but freezes the exposure at 3 × 4 moments
+// even across hundreds of pixels. Let its planner use the measured travel.
+export function limitBusyMotion(motion, print) {
+  if (motion.kind !== 'H' || !usesScrollLayout(print)) motion.passes = 1;
+  motion.taps = 8;
+}
+
 /**
  * Unified per-frame and per-fidelity-window camera-delta accumulator.
  * Keeps `inTick` frame deltas and continuous fidelity deltas in sync from a single mutation point.
@@ -1428,8 +1436,7 @@ export function createPageLoop(deps) {
       const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
       lodGov.lod = Math.max(0, Math.min(1, Math.max(lodGov.velEma, jsLod)));
       if (motion && lodGov.jsEma > (lockDrs ? 15.0 : 13.5)) {
-        motion.passes = 1;
-        motion.taps = 8;
+        limitBusyMotion(motion, getPrint().kind);
       }
       const chartKind = getChartKind();
       const workloadKey = `${sigText(m)}|${activeChart()}|${getPrint().kind}`;
