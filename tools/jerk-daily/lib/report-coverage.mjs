@@ -1,6 +1,6 @@
 // Private, one day at a time. A report may have several named meters or
 // none at all. The unit of coverage is the report, never the meter row.
-import { classifyReport, handleAlert, visibleReading } from './notes.mjs';
+import { barGrade, classifyReport, handleAlert, visibleReading } from './notes.mjs';
 import { isDetectorNote, isRequest } from './score.mjs';
 import { acknowledgedDelay, isNoteId, observationGap } from './verdicts.mjs';
 import { browserOf, countedSkips, dragSubmission } from './telemetry.mjs';
@@ -117,14 +117,30 @@ function evidence(n, e, config) {
     return { reason, checks };
   }
   if (!(visit.frames > 0) && !checks.some(m => m.detail)) return { reason: 'No frames or settled measurement', checks };
+  // Keep the original instrument reading beside a missing comparison.
+  // Neither a final grade during zoom nor a skip total can establish
+  // what was visible at a particular scale or time.
+  if (visit.frames > 0 && visit.jetsZoomChanged && n.symptoms?.includes('blurry') && barGrade(visit)) {
+    checks.push({ label: 'Sharpness at the end of the recording',
+      detail: `The bar read ${barGrade(visit)}. Zoom changed during this recording. No fixed-scale comparison.` });
+  }
+  if (visit.frames > 0 && n.symptoms?.includes('meter-overcount') && n.symptoms.includes('skips') &&
+      Number.isSafeInteger(visit.skips) && visit.skips >= 0) {
+    const { counted } = countedSkips(visit, config);
+    checks.push({ label: 'Skip count for the whole recording',
+      detail: `${counted} counted in ${visit.frames} frames. The number of visible skips is unknown.` });
+  }
   const cpuPeak = loadGroup(visit.loadContext) === 'unknown' ? null : visit.loadContext.cpuPeak;
   return { episodeId: visit.id, episodeTs: visit.ts, cpuPeak, checks };
 }
 
 export function reportCoverage(date, notes, episodes, verdicts, config, queue = []) {
-  const index = new Map(episodes.map(e => [e.id, e]));
+  // A second record with the same ID makes the reading ambiguous. A
+  // nearby visit cannot repair this or supply a pressure reading.
+  const index = new Map();
+  for (const e of episodes) index.set(e.id, index.has(e.id) ? null : e);
   const wanted = new Set(queue.flatMap(f => f.noteIds ?? []));
-  const queueOnly = [];
+  const queueOnly = [], meterRows = [];
   const today = verdicts.rows.filter(r => r.date === date);
   const scored = new Set(today.map(r => r.id));
   const explicit = new Set(today.filter(r => r.basis === 'explicit' && r.outcome === 'miss').map(r => r.id));
@@ -142,13 +158,15 @@ export function reportCoverage(date, notes, episodes, verdicts, config, queue = 
     const reported = isDetectorNote(n) && !explicit.has(n.id) &&
       !n.symptoms?.some(k => ['meter-ui', 'meter-false-alarm'].includes(k)) &&
       !acknowledgedDelay(n);
-    // An explicit meter judgement can already be in the agreement table
-    // while the original episode lacks the measurement needed to debug it.
-    // Retain those checks for the queue without changing coverage totals.
-    const extra = covered && !reported;
-    if (extra && !wanted.has(n.id)) continue;
-    (extra ? queueOnly : rows).push({ id: n.id, covered, reported, ...evidence(n, index.get(n.episodeId), config) });
+    // A verdict can be unknown, or about just one symptom. Keep the
+    // selected visit's checks regardless of ranking or agreement. Each
+    // note appears in exactly one list, including on days with no queue.
+    const list = !covered || reported ? rows : wanted.has(n.id) ? queueOnly : meterRows;
+    const visit = index.get(n.episodeId);
+    const receipt = evidence(n, visit, config);
+    if (visit === null && n.episodeId != null) receipt.reason = 'Several recordings share the episode ID';
+    list.push({ id: n.id, covered, reported, ...receipt });
   }
   return { date, total: seen.size, represented, unscored: seen.size - represented, rows,
-    ...(queueOnly.length && { queueOnly }) };
+    ...(queueOnly.length && { queueOnly }), ...(meterRows.length && { meterRows }) };
 }

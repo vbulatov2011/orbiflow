@@ -1309,11 +1309,19 @@ Two reviews (safety, correctness) of stage two; what changed:
 
 The private `summary.reportCoverage` counts each visual or motion report from
 that day once, including reports without a named meter. A row for any meter,
-even an unknown result, counts as representation. The page lists the remaining
-reports and brings forward any reported miss without an explicit miss verdict.
-These entries link to the original note. Their checks use the same probes as
+even an unknown result, counts as representation. Each report appears once.
+`rows` holds reports outside the meter table and reported misses without an
+explicit miss verdict. For the rest, `queueOnly` holds ranked reports and
+`meterRows` holds all others. Each entry links to the original note. The page
+highlights unknown results even when another meter answered the same note.
+It counts reports with all, some or no listed readings only when the full
+set of distinct reports is available. Older summaries may omit the last group.
+No count here confirms whether the user saw the fault.
+
+Checks use the same probes as
 later visits, applied only to the selected episode. A rejected visit supplies
-a reason and no CPU pressure. If only the gesture is missing, a visible zero-frame
+a reason and no CPU pressure. A duplicate episode ID is ambiguous. If only
+the gesture is missing, a visible zero-frame
 sample can still supply its settled Cut or named pane measurement. A mouse response
 without movement has its own label and cannot time a new drag. A drawn frame or an actual settled
 measurement is required. A drag with no input type cannot establish mouse
@@ -1325,6 +1333,15 @@ selected episode as timing only. The receiving device and build must still
 match. With no matching mouse gesture, a single zero-frame response on
 the named device and view within five seconds can be mentioned in the
 explanation. It never supplies a replay or pressure reading.
+
+An identified Pattern wheel pan or zoom submission can also arrive after
+the wheel trace has ended. Keep that timing only for the selected receiving
+episode on the explicitly identified device, with a matching route. It
+cannot qualify a later visit. Check fringing alongside any independent
+complaints about blur, seams, ghosting or motion. Keep the final sharpness
+grade when zoom changed and the whole recording's skip count for a reported
+overcount. Leave the fixed-scale comparison and visible skip count unknown
+when those measurements are missing.
 
 When only the gesture differs, a visible fixed-camera Jets sample can supply
 its own measurement if the zoom and viscosity were stable. This does not verify

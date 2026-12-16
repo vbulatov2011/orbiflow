@@ -18,7 +18,7 @@ import { inputStages, inputWait, inputDetail } from './input-latency.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
 import { describeClock, frameClockOf, lateStarts, onsetTiming } from './frame-clock.mjs';
 import { describeAliasCrops } from './surface-alias.mjs';
-import { allowsPane, param, surfaceOf, surfaceGroup } from './surface-view.mjs';
+import { allowsPane, param, patternPane, surfaceOf, surfaceGroup } from './surface-view.mjs';
 import { describeCutBands, matchesCutSelection } from './cut-bands.mjs';
 import { generatorReading } from './generator-marks.mjs';
 import { hasLongDrawGap } from './interaction.mjs';
@@ -175,7 +175,7 @@ function cameraReceipt(kind, label) {
   };
 }
 
-function* probesFor(n, original, gesture) {
+function* probesFor(n, original, gesture, receiver) {
   const has = s => n.symptoms?.includes(s);
   if (has('tc-tab-jump')) {
     yield { label: 'Time + Color tab position', settled: true, read: tabReading };
@@ -197,7 +197,6 @@ function* probesFor(n, original, gesture) {
         return sample(e);
       },
     };
-    return;
   }
   if (has('jets-background')) yield {
     label: 'Jets background brightness',
@@ -293,7 +292,15 @@ function* probesFor(n, original, gesture) {
   };
   // A slow simulation with a fast scroll is about dye, not frame rate.
   if (has('simulation-speed')) return;
-  const { jerk, playJump, fams, artifact } = motionChecks({ ...n, actHint: gesture?.action });
+  const other = { ...n, actHint: gesture?.action };
+  if (has('jets-fringe')) {
+    // Fringing already names the artifact. Skip weak visual fallbacks
+    // like "edges", but keep an explicit seam, blur or timing complaint.
+    if (other.category === 'visual') delete other.category;
+    if (has('artifacts') && (!n.text || classifyReport(n).genericArtifact))
+      other.symptoms = n.symptoms.filter(s => s !== 'artifacts');
+  }
+  const { jerk, playJump, fams, artifact } = motionChecks(other);
   // A trace can contain wheel scrolling even when a drag led the episode.
   // Match that route and pane on their own. A drag, touch pinch or Play
   // cannot provide this observation on a return visit.
@@ -314,6 +321,17 @@ function* probesFor(n, original, gesture) {
       };
       if (w.target === 'pattern') yield cameraReceipt('wheel-' + w.route, wheelLabel(w));
     }
+  }
+  // A flush can receive an earlier camera submission without a wheel
+  // batch of its own. Its kind identifies the Pattern route for this
+  // report only. It cannot establish a gesture for comparison visits.
+  if (receiver && jerk && ['scroll', 'wheel', 'zoom'].includes(action) &&
+      !/\b(?:drag\w*|pinch\w*|swip\w*|flick\w*|touch|finger\w*)\b/i.test(n.text) &&
+      patternPane(receiver) && !wheelEvidence(receiver).wheelTiming) {
+    const response = readCameraResponse(receiver);
+    const route = response?.kind === 'wheel-pan' ? 'pan' : response?.kind === 'wheel-zoom' ? 'zoom' : null;
+    if (route && (action === 'wheel' || route === (action === 'zoom' ? 'zoom' : 'pan')))
+      yield cameraReceipt(response.kind, wheelLabel({ target: 'pattern', route }));
   }
   if (has('generator-visibility')) yield {
     label: 'generator marks',
@@ -515,7 +533,9 @@ function* probesFor(n, original, gesture) {
 export function returnMeasurement(n, original, returns, gesture, { carriedOnly = false } = {}) {
   // Preserve the original single-reading shape for saved days. Each
   // additional question has its own sample, warning and comparison.
-  const [first, ...also] = Array.from(probesFor(n, original, gesture))
+  const receiver = carriedOnly && returns.length === 1 && returns[0].id === n.episodeId &&
+    !n.inferred && n.devKey && n.devKey === returns[0].devKey ? returns[0] : null;
+  const [first, ...also] = Array.from(probesFor(n, original, gesture, receiver))
     .flatMap(p => selectReadings(p, returns, gesture, carriedOnly));
   if (!first) return null;
   return also.length ? { ...first, also } : first;

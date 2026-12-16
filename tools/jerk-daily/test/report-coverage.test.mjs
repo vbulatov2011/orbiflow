@@ -344,3 +344,61 @@ test('a general artifact keeps the selected Pixel zoom alert with its own blank 
     { ts: ts - 60_000 }, { print: 'jets' }, { focused: false }])
     assert.equal(report(change).checks[0].detail, null);
 });
+
+test('a meter result keeps original checks even outside the ranked queue', () => {
+  const ids = ['090952', '141228', '155443', '163957', '210921'].map(t => 'n-1214-' + t);
+  const notes = ids.map((id, i) => ({ ...n, id, hints: {}, symptoms: ['jerk'], text: 'Seeing jitter.',
+    ...(i === 0 && { episodeId: null, caught: 'no-telemetry', nearbyEpisode: e }) }));
+  const rows = notes.map(({ id }, i) => ({ date, id, meter: 'skips', outcome: ['unknown', 'miss', 'hit', 'quiet', 'overcount'][i] }));
+  rows.push({ ...rows[2], meter: 'ghosts', outcome: 'unknown' });
+  const c = reportCoverage(date, [...notes, notes[0]], [e], { rows }, config, [{ noteIds: [ids[1]] }]);
+  assert.deepEqual([c.total, c.represented, c.unscored, c.rows.length], [5, 5, 0, 0]);
+  assert.deepEqual(c.queueOnly.map(r => r.id), [ids[1]]);
+  assert.deepEqual(c.meterRows.map(r => r.id), [ids[0], ...ids.slice(2)]);
+  const [unmatched, matched] = c.meterRows;
+  assert.equal(unmatched.reason, 'Only a nearby visit');
+  assert.equal(unmatched.episodeId, undefined);
+  assert.equal(unmatched.cpuPeak, undefined);
+  assert.ok(unmatched.checks.some(x => !x.detail));
+  assert.equal(matched.episodeId, e.id);
+  assert.equal(matched.cpuPeak, 'serious');
+  assert.equal(queueReadings({ date, notes: { items: notes }, reportCoverage: c }, { noteIds: [matched.id] })[0].episodeId, e.id);
+  assert.doesNotMatch(JSON.stringify(c), /private-link|private-session/);
+});
+
+test('a repeated episode ID cannot supply a reading even when one copy fits', () => {
+  const bad = { ...e, sig: '333' };
+  for (const eps of [[bad, e], [e, bad]]) {
+    const [r] = coverage([n], eps).rows;
+    assert.equal(r.reason, 'Several recordings share the episode ID');
+    assert.equal(r.episodeId, undefined);
+    assert.equal(r.cpuPeak, undefined);
+    assert.ok(r.checks.every(m => !m.detail));
+  }
+});
+
+test('the final grade in a changing zoom is distinct from a same-scale blur comparison', () => {
+  const note = { text: 'The middle looks blurry.', category: 'visual', hints: {}, symptoms: ['blurry'] };
+  const sample = { zoom: 2.59, jetsZoomChanged: true };
+  for (const fidGrade of ['sharp', 'soft', 'blurry']) {
+    const r = row({ ...sample, fidGrade }, note);
+    assert.equal(r.checks.find(m => m.label === 'blur detector').detail, null);
+    assert.ok(r.checks.some(m => m.detail?.includes('bar read ' + fidGrade + '. Zoom changed')));
+    const stable = row({ zoom: 2.59, fidGrade }, note);
+    assert.equal(stable.checks.some(m => m.label.startsWith('Sharpness at')), false);
+  }
+  for (const patch of [{ fidWorst: 'blurry' }, { focused: false, fidGrade: 'blurry' },
+    { frames: 0, fidGrade: 'blurry' }, { build: 'bbcc001', fidGrade: 'sharp' }]) {
+    assert.ok(row({ ...sample, ...patch }, note).checks.every(m => !m.detail));
+  }
+});
+
+test('a reported overcount keeps the counted total separate from browser timestamp coverage', () => {
+  const note = { text: 'The meter counted too many skips.', symptoms: ['meter-overcount', 'skips'], hints: {} };
+  const count = patch => row(patch, note).checks.find(m => m.label === 'Skip count for the whole recording');
+  assert.match(count({ skips: 18, frames: 246 }).detail, /18 counted in 246 frames.*unknown/);
+  assert.match(count({ skips: 7, tailSkips: 3 }).detail, /4 counted/);
+  assert.match(count({ skips: 0 }).detail, /0 counted/);
+  for (const patch of [{ hidden: true }, { frames: 0 }, { skips: null }, { skips: -1 }, { skips: 2.1 }])
+    assert.equal(count(patch), undefined);
+});

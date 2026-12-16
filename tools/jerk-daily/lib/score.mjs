@@ -1442,7 +1442,7 @@ function linkedChange(n, summary) {
 function originalRow(summary, id) {
   const c = summary.reportCoverage;
   if (!c || c.date !== summary.date) return null;
-  return c.rows.find(r => r.id === id) ?? c.queueOnly?.find(r => r.id === id);
+  return c.rows.find(r => r.id === id) ?? c.queueOnly?.find(r => r.id === id) ?? c.meterRows?.find(r => r.id === id);
 }
 
 export function queueReadings(summary, item) {

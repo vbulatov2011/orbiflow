@@ -20192,3 +20192,18 @@ Episode 18994 in macOS Chrome on build `e887fc9` (`222∞` Disc, Pebbles). `scen
 - Principle 4. Inspected before/after laptop + Pixel 10 screenshots and contact-sheet stills (`laptop/dark`, `pixel-10/light`); 0 page errors.
 - Principle 5 & 7. Saved `#print=scrolls` and `#print=clocks` URLs work identically; explicit `Print` state, `Cut` Pebbles default, and Viscosity row remain intact.
 - Principle 11. Unit checks (`3384/3451` total with 17 pre-existing `HEAD` failures and 0 new failures), `248/248` across 18 browser ratchet sections, and `80/80` contact-sheet stills passed on the mini in Chromium. No physical hardware or Safari run. **Waiting for his look** on [Scrolls and Clocks menu](https://yaroslavvb.github.io/orbiflow/#k=3333&print=scrolls) and [237 Pebbles](https://yaroslavvb.github.io/orbiflow/#k=237&print=pebbles).
+
+## Tue 15 Dec 2026 · Hub #179 · Original measurements for every visual and motion report
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+The daily tracker omitted the original check breakdown for reports that already had a meter row and were outside the ranked queue. This included unknown meter results. Keep every report linked to its note, identify missing readings separately from the verdict and refuse duplicate recording IDs. Multiple complaints in a fringing report now retain their independent checks. A verified wheel submission received later can explain timing without establishing a new gesture or CPU load.
+
+- Principle 0. Used all 50 reports and 4,047 archived episodes from Mon 14 Dec. Twenty reports gained a breakdown. Of the 50, 11 had readings for every listed check, 16 for some, 23 for none. A reading alone cannot confirm what appeared on screen.
+- Principle 1. Checked every note anchor and retained every original link. Older incomplete summaries omit the split.
+- Principle 4. Expanded all reports in Chromium on the mini at Pixel 10 frame and laptop sizes. Neither the page nor a report overflowed.
+- Principle 7. Kept the previous scores, verdicts, history and eight ranked items unchanged.
+- Principle 10. Separate the final sharpness reading after changing zoom (n-1214-224006) from a fixed-scale sample and the whole recording's count (n-1214-223409) from visible skips. Check typed and spoken Jets fringing alongside other symptoms. No reconstructed samples or additional collector reads.
+- Principle 11. 367 focused checks passed on the mini. No physical Pixel, iPad, M5 or Safari run. Device runs of changed daily code require renewed approval. Comparable recordings and his verdicts remain open.
+
+**Waiting for his look** · [Daily report coverage](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)

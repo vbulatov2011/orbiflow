@@ -207,6 +207,39 @@ test('a camera response from an earlier Pattern wheel batch has its own route, t
   }
 });
 
+test('a pinned receipt can time earlier Pattern wheel input without a new gesture or wheel trace', () => {
+  for (const route of ['pan', 'zoom']) for (const frames of [0, 40]) {
+    const note = route === 'pan' ? n : { ...n, hints: { act: 'zoom' }, text: n.text.replace('Scrolling', 'Zooming') };
+    const receipt = { ...e, act: 'ambient', acts: [], frames, visiblePanes: 'pattern', wheelTiming: undefined,
+      cameraResponse: { kind: 'wheel-' + route, actualMs: 97, ms: 12 },
+      loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'critical' } };
+    const coverage = (episodes, report = note) => reportCoverage(date, [report], episodes, { rows: [] }, config).rows[0];
+    const result = coverage([receipt]);
+    assert.equal(result.reason, 'Response timing only. Gesture unconfirmed');
+    assert.equal(result.episodeId, undefined);
+    assert.equal(result.cpuPeak, undefined);
+    const details = result.checks.filter(c => c.detail);
+    assert.equal(details.length, 1);
+    assert.equal(details[0].label, 'Pattern wheel ' + route + ' submission across recordings');
+    assert.match(details[0].detail, /earlier episode.*97 ms.*12 ms to dispatch, 85 ms after dispatch.*Display time unknown/);
+    const other = route === 'pan' ? 'zoom' : 'pan';
+    for (const patch of [{ id: 2 }, { ts: ts + 1 }, { build: 'abc1234' }, { devKey: 'ipad' }, { browser: 'Chrome' },
+      { sig: '3333' }, { focused: false }, { hidden: true }, { attended: false }, { surfaceMixed: true },
+      { visiblePanes: 'surface' }, { visiblePanes: 'mixed' }, { visiblePanes: 'unknown' },
+      { cameraResponse: { kind: 'play', actualMs: 97 } }, { cameraResponse: { kind: 'wheel-' + other, actualMs: 97 } },
+      { cameraResponse: { ...receipt.cameraResponse, actualMs: -1 } },
+      wheelEvidence({ trace: [{ ...step, target: 'surface', routed: route }] }),
+      wheelEvidence({ trace: [{ ...step, target: 'pattern', routed: other }] })])
+      assert.ok(coverage([{ ...receipt, ...patch }]).checks.every(c => !c.detail));
+    assert.ok(coverage([receipt, receipt]).checks.every(c => !c.detail));
+    assert.ok(coverage([{ ...receipt, devKey: 'other' }], { ...note, inferred: true }).checks.every(c => !c.detail));
+    const text = note.text.replace(/Scrolling|Zooming/, route === 'pan' ? 'Dragging' : 'Pinching');
+    assert.ok(coverage([receipt], { ...note, text }).checks.every(c => !c.detail));
+    const next = returnMeasurement(note, receipt, [{ ...receipt, id: 2 }], gestureOf(note, receipt));
+    assert.ok([next, ...(next?.also ?? [])].every(m => !m?.label.includes('submission across recordings')));
+  }
+});
+
 test('independent wheel measurements require the same pane and route, never a substitute for mouse drag or Play', () => {
   const read = (note, next) => {
     const r = returnMeasurement(note, e, [{ ...e, id: 2, ...next }], gestureOf(note, e));

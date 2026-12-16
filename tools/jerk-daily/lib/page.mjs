@@ -690,26 +690,53 @@ function measurementText(checks) {
   return (gap ? '<p class="note-why"><b>' + esc(gap) + '</b></p>' : '') + saved;
 }
 
-function coverageSection(summary, config) {
+export function coverageSection(summary, config) {
   const c = summary.reportCoverage;
   if (!c?.total || c.date !== summary.date) return '';
   const notes = new Map(summary.notes.items.map(n => [n.id, n]));
+  const meters = new Map();
+  for (const v of summary.verdicts?.rows ?? []) {
+    if (v.date !== c.date || !v.meter || !v.outcome) continue;
+    if (!meters.has(v.id)) meters.set(v.id, []);
+    meters.get(v.id).push(v);
+  }
   const list = rows => '<ol class="notes">' + rows.map(row => {
     const n = notes.get(row.id);
     const device = tabletLabel(n) ?? devLabel(summary, config, n.devKey);
     const meta = [device + (n.inferred ? ' (inferred)' : ''), n.browser, n.view && displayView(n.view)].filter(Boolean);
     const link = episodeLink(row.episodeId, row.episodeTs, n.build, config);
     const context = link ? link + ' · CPU pressure ' + esc(row.cpuPeak || 'unknown') : esc(row.reason || 'No matching episode');
+    const results = (meters.get(row.id) ?? []).map(v =>
+      esc(v.meter) + ' · ' + esc(v.outcome.replace(/-/g, ' ')) + (v.basis === 'explicit' ? ' (reported)' : ''));
     return `<li class="note"><div class="note-head"><a href="#report-${safeId(n.id)}">Note at ${esc(noteClock(n, config) || 'unknown time')}</a>${row.covered ? '<span class="chip">Also in the meter table</span>' : ''}</div>
 <div class="meta">${meta.map(esc).join(' · ')} · ${context}</div>
+${results.length ? '<div class="meta">' + results.join(' &nbsp; / &nbsp; ') + '</div>' : ''}
 ${measurementText(row.checks)}</li>`;
   }).join('') + '</ol>';
   const reports = c.rows.filter(r => r.reported);
   const other = c.rows.filter(r => !r.reported);
+  // Reports outside the shortlist still need a link to their checks.
+  // Highlight any unknown result even if another meter did respond.
+  const extra = [...(c.queueOnly ?? []), ...(c.meterRows ?? [])].filter(r => notes.has(r.id));
+  const all = [...c.rows, ...extra];
+  const measured = all.filter(r => r.checks.some(m => m.detail));
+  const full = measured.filter(r => r.checks.every(m => m.detail)).length;
+  // A previously saved day may have recorded checks only for the shortlist.
+  // Do not turn those absent report entries into failed measurements.
+  const counts = all.length === c.total && new Set(all.map(r => r.id)).size === c.total
+    ? `<p class="lede"><b>Original readings</b> · ${plural(full, 'report')} had readings for every listed check, ${fmtInt(measured.length - full)} had some and ${fmtInt(c.total - measured.length)} had none.</p>` : '';
+  const unknown = r => meters.get(r.id)?.some(v => v.outcome === 'unknown');
+  const uncertain = extra.filter(unknown);
+  const rest = extra.filter(r => !unknown(r));
+  const group = (rows, label) => rows.length
+    ? '<details class="more"><summary>' + plural(rows.length, 'report') + label + '</summary>' + list(rows) + '</details>' : '';
   return `<h3>Report coverage on ${esc(shortDate(c.date))}</h3>
 <p class="lede">${c.represented} of ${plural(c.total, 'visual or motion report')} had a row for skips, pops, ghosts or blur. ${c.unscored} had no row. Each report counts once here. A saved measurement alone cannot establish what appeared on screen.</p>
+${counts}
 ${reports.length ? '<h3>' + plural(reports.length, 'reported miss', 'reported misses') + ' without a matching meter verdict</h3>' + list(reports) : ''}
-${other.length ? '<details class="more"><summary>' + plural(other.length, reports.length ? 'other report' : 'report') + ' outside the meter table</summary>' + list(other) + '</details>' : ''}`;
+${group(uncertain, ' with an unknown meter result')}
+${other.length ? '<details class="more"><summary>' + plural(other.length, reports.length ? 'other report' : 'report') + ' outside the meter table</summary>' + list(other) + '</details>' : ''}
+${group(rest, ' with meter results and original checks')}`;
 }
 
 function notesSection(summary, config) {

@@ -118,6 +118,41 @@ test('a later comparison needs the original zoom, look, color settings and gestu
   assert.equal(n.caught, 'no');
 });
 
+test('spoken and pinned fringing reports keep independent blur and ghost observations', () => {
+  const row = { ...e, hand: true, barGrade: 'blurry', regionPpt: { center: 2.25 },
+    ghostFrames: 2, ghostSamples: 30, jetMotion: { ...motion, fringe, bands: wide } };
+  const words = 'I see fringing artifacts in the Jets. The center is blurry and I see ghosting.';
+  const [typed] = joinNotes([{ id: 'n-1215-100000-1', ts, source: 'typed', reportKind: 'visual',
+    text: words + ' [Jets](https://yaroslavvb.github.io/orbiflow/#' + url + ')',
+    pin: { id: row.id, build: row.build } }], [row], config);
+  for (const n of [join([row], 'Feedback for Orbiflow. ' + words), typed]) {
+    assert.equal(n.episodeId, row.id, n.why);
+    const { checks } = report(n, [row]).rows[0];
+    assert.equal(checks.length, 4);
+    assert.match(checks[0].detail, /2\/18 patches/);
+    assert.match(checks[1].detail, /3\/16 profiles/);
+    assert.match(checks.find(m => m.label === 'blur detector').detail, /bar read blurry.*center 2\.25/);
+    assert.match(checks.find(m => m.label === 'ghosting detector').detail, /2 ghost frames/);
+    const later = { ...row, id: 8, jetsZoomChanged: true };
+    const m = returnMeasurement(n, row, [later], null);
+    assert.equal(m.episodeId, later.id);
+    assert.equal(m.also.find(x => x.label === 'blur detector').episodeId, null);
+    assert.equal(m.also.find(x => x.label === 'ghosting detector').episodeId, later.id);
+  }
+});
+
+test('fringing alone cannot borrow another warning, but an explicit seam or jerk gets its own check', () => {
+  const row = { ...e, anom: ['center-seam', 'blank-screen'], intMax: 166 };
+  const checks = words => report(join([row], 'Feedback for Orbiflow. The Jets have ' + words), [row]).rows[0].checks;
+  for (const words of ['fringing.', 'fringing artifacts.', 'fringing along the edges.'])
+    assert.equal(checks(words).length, 2, words);
+  assert.match(checks('fringing and a seam.').find(m => m.label === 'seam or stray-ink detector').detail, /center-seam/);
+  const mixed = checks('fringing artifacts and obvious skips.');
+  assert.ok(mixed.some(m => m.label === 'paired browser timestamps' && m.detail === null));
+  assert.ok(mixed.some(m => m.label === 'page draw intervals' && m.detail.includes('166 ms')));
+  assert.ok(!mixed.some(m => /artifact|seam/.test(m.label)));
+});
+
 test('wide contours survive full, compact and saved telemetry without filling absent or invalid samples', () => {
   for (const solver of ['sphere', 'flat', 'hyperbolic', 'mixed']) {
     const base = { ...motion, solver, fringe };

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { renderPage, headline, trendDirection } from '../lib/page.mjs';
+import { coverageSection, renderPage, headline, trendDirection } from '../lib/page.mjs';
 import { aggregate, slim } from '../lib/telemetry.mjs';
 import { joinNotes, ruleCaughtJerk } from '../lib/notes.mjs';
 import { score, play4xPanel, labTotals, leakCheck, nightRuns } from '../lib/score.mjs';
@@ -108,6 +108,31 @@ test('coverage links the original notes and accepted visits even with no meter g
     assert.ok(sectionOf(page, 'noticed').includes('id="report-' + x.id + '"'));
   }
 });
+test('report coverage separates meter decisions from complete, partial and absent original readings', () => {
+  const s = structuredClone(sample);
+  const [a,b,c] = s.notes.items;
+  s.verdicts = { rows: [
+    { date: s.date, id: a.id, meter: 'skips', outcome: 'unknown' },
+    { date: s.date, id: a.id, meter: 'pops', outcome: 'hit' },
+    { date: s.date, id: b.id, meter: 'blur', outcome: 'miss', basis: 'explicit' },
+    { date: '2026-01-05', id: b.id, meter: 'skips', outcome: 'unknown' },
+  ] };
+  const missing = { label: 'paired browser timestamps' }, saved = { label: 'measured', detail: 'two samples' };
+  s.reportCoverage = { date: s.date, total: 3, represented: 2, unscored: 1,
+    rows: [{ id: c.id, checks: [saved, missing] }],
+    queueOnly: [{ id: b.id, covered: true, checks: [saved] }],
+    meterRows: [{ id: a.id, covered: true, checks: [missing], reason: 'Only a nearby visit' }] };
+  const v = coverageSection(s, config);
+  assert.match(v, /1 report had readings for every listed check, 1 had some and 1 had none/);
+  assert.match(v, /1 report with an unknown meter result/);
+  assert.match(v, /Only a nearby visit/);
+  assert.match(v, /blur · miss \(reported\)/);
+  assert.equal(v.split('skips · unknown').length, 2);
+  for (const x of [a,b,c]) assert.equal(v.split('href="#report-' + x.id + '"').length, 2);
+  delete s.reportCoverage.meterRows;
+  assert.doesNotMatch(coverageSection(s, config), /Original readings|with an unknown meter result/);
+});
+
 // What he can read: the page without its style, its scripts and its embedded data.
 const readable = (h) => h.replace(/<style>[\s\S]*?<\/style>/g, '').replace(/<script\b[\s\S]*?<\/script>/g, '');
 const text = (h) => unesc(readable(h).replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ');
