@@ -74,6 +74,47 @@ section('Scrolls use the Clocks layout and stay full (Sat 12 Dec, 16:33)', async
       const a = await p.evaluate(() => window.orbiflow.clocks());
       ok(a.still && a.drawn === 14 && (await inked(p, 'c2')) > 6, `${device.id} – ${sig} has all fourteen scrolls without a fluid domain`, `(${a.drawn} drawn)`);
     }
+    // n-1213-082653: 10-cut 2222222222222 and peer multi-pants orbifolds across Cut <-> Surface and drags keep unique non-overlapping Scrolls and clean Surface meshes.
+    {
+      const n1213Hash = 'k=2222222222222&p=f0-f1-c1.f8-f9-c2.c2-f10-c3.f11-f12-c4.c3-c4-c5.f4-f3-c6.c5-c7-c8.c1-c8-f2.f6-f5-c9.c7-c9-c10.c10-f7-c6&c=3.35609_0.5_0/3.35609_0_0/5.17261_0_0/3.35609_0_0/6.69945_0.5_0/3.35609_-0.009_1/6.69945_0.18933_0/5.17261_0_0/3.35609_0.006_2/8.36479_-0.22498_0&print=scrolls&marks=0&sf=14.0924968347_21.2606713387_-2.5434336086_1&a=0_0_-1.5708_-1.5708_-1.5708_1.5708_-1.5708_0.5527_0_0_0_0_0&v=4_2.9373632859_1.3094741918_0.9119942115&eye=2.966_0.151_1_2.031&g=0127Z89YX';
+      const cutBad = [];
+      for (const [label, h] of [['2222222222222(n-1213-082653)', n1213Hash], ['222222', 'k=222222&print=scrolls&marks=0'], ['22222', 'k=22222&print=scrolls&marks=0'], ['3333', 'k=3333&print=scrolls&marks=0'], ['oo', 'k=oo&print=scrolls&marks=0']]) {
+        await p.evaluate(hash => { location.hash = hash; }, h + '&tab=surface');
+        await waitFrames(p, 3);
+        await p.evaluate(() => window.orbiflow.setDecompose(true));
+        await waitFrames(p, 2);
+        await p.evaluate(() => window.orbiflow.setMain('pattern'));
+        await waitFrames(p, 2);
+        await rest(p);
+        const box = await p.locator('#c2').boundingBox();
+        if (box && box.width > 20) {
+          await p.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+          await p.mouse.down();
+          for (let i = 1; i <= 6; i++) {
+            await p.mouse.move(box.x + box.width * 0.5, box.y + box.height * (0.5 + 0.03 * i));
+            await waitFrames(p, 1);
+          }
+          await p.mouse.up();
+          await waitFrames(p, 2);
+        }
+        await p.evaluate(() => window.orbiflow.setDecompose(false));
+        await waitFrames(p, 3);
+        await rest(p);
+        const st = await p.evaluate(() => {
+          const cl = window.orbiflow.clocks(), fg = window.orbiflow.fidelity?.get?.(), m3 = window.orbiflow.stage3?.meshStats?.();
+          const at = (cl.at || []).filter(v => v.px >= 12);
+          let overlap = 0;
+          for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) {
+            if (Math.hypot(at[i].x - at[j].x, at[i].y - at[j].y) <= 0.55 * Math.sqrt(at[i].px * at[j].px)) overlap++;
+          }
+          return { drawn: cl.drawn, lost: cl.lost, pops: cl.pops, ghosts: fg?.ghost?.ghostFrames || 0, overlap, m3 };
+        });
+        if (!(st.drawn > 0 && st.lost === 0 && st.pops === 0 && st.ghosts === 0 && st.overlap === 0 && (!st.m3 || (st.m3.nonFiniteVerts === 0 && st.m3.zeroAreaTris === 0)))) {
+          cutBad.push(`${label}: drawn=${st.drawn} lost=${st.lost} pops=${st.pops} ghosts=${st.ghosts} overlap=${st.overlap}`);
+        }
+      }
+      ok(!cutBad.length, `${device.id} – Cut to Surface and drag on 10-cut 2222222222222 and multi-pants peers keep unique non-overlapping Scrolls (n-1213-082653)`, cutBad.join(', '));
+    }
     await ctx.close();
   }
 }, 20);
