@@ -8,7 +8,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeModel, parseSignature, featuresOf, setLen, setTw } from '../src/model.js';
-import { buildFluidDomain, foldPoint, picToDomMatrix, MAX_SPLAT_COPIES } from '../src/fluid-domain.js';
+import { buildFluidDomain, foldPoint, picToDomMatrix, tcSigOf, MAX_SPLAT_COPIES } from '../src/fluid-domain.js';
+import { tcSet, tcClear, tcParse } from '../src/tc-store.js';
 import { scene } from '../src/pattern.js';
 import { apply, inv, mul, mdot } from '../src/hyp.js';
 import * as hypMod from '../src/hyp.js';
@@ -859,17 +860,25 @@ test('in the flashes a jet pushes harder, wider and whiter at its peak than betw
     assert.ok(day.color.every((c, i) => Math.abs(c - ownHi[i]) < 1e-12), 'by day the ink of a flash is the jet\'s own colour');
     assert.ok(Math.abs(pushOf(day) - pushOf(hi)) < 1e-12 * (1 + pushOf(hi)), 'and it pushes as hard as by night');
     TUNE.hot = hot;
-    // a well: ink while its round is in its first part (WELL_ON of it), none after: no spot that stays
+    // a well: bright ink in its first part (WELL_ON), fades in the gap, then black ink in the dark half (0.42..0.94)
     const w = set.wells[0], wper = WELL_FLASH_SEC + 0.37 * (w.index % 7);
-    let on = 0, off = 0, gave = 0, first = null, last = null;
+    let on = 0, gap = 0, dark = 0, gave = 0, gaveDark = 0, first = null, last = null;
     for (let f = 0; f < Math.round(wper * 60) * 3; f++) {
-      const t = f / 60, mine = jetPackets(set, t, 1 / 60).slice(set.jets.length).find((p) => p.copies === w.copies);
-      if (wellPhase(w.index, t) < WELL_ON) { on++; if (mine) { gave++; if (!first || wellPhase(w.index, t) < first.ph) first = { ph: wellPhase(w.index, t), white: Math.min(...mine.color) }; if (!last || wellPhase(w.index, t) > last.ph) last = { ph: wellPhase(w.index, t), white: Math.min(...mine.color) }; } }
-      else { off++; assert.ok(!mine, `a well gave ink ${t.toFixed(2)} s in, in the dark part of its round`); }
+      const t = f / 60, ph = wellPhase(w.index, t), mine = jetPackets(set, t, 1 / 60).slice(set.jets.length).find((p) => p.copies === w.copies);
+      if (ph < WELL_ON) { on++; if (mine) { gave++; if (!first || ph < first.ph) first = { ph, white: Math.min(...mine.color) }; if (!last || ph > last.ph) last = { ph, white: Math.min(...mine.color) }; } }
+      else if (ph >= 0.42 && ph < 0.94) { dark++; if (mine) { gaveDark++; assert.ok(Math.max(...mine.color) < 0.05, `well dark phase is black (${mine.color})`); } }
+      else { gap++; assert.ok(!mine, `a well gave ink ${t.toFixed(2)} s in, in the quiet part of its round (ph=${ph.toFixed(2)})`); }
     }
-    assert.ok(gave >= 3 && off > 3 * on, `it gave ink ${gave} times in three rounds; lit for ${on} frames, dark for ${off}`);
+    assert.ok(gave >= 3 && gaveDark >= 3 && gap > on && dark > 2 * on, `it gave bright ink ${gave} times, black ink ${gaveDark} times in three rounds; lit ${on}, gap ${gap}, dark ${dark} frames`);
     assert.ok(first.white > last.white + 0.15, `its ink is whitest as the flash begins (${first.white.toFixed(2)}, then ${last.white.toFixed(2)})`);
     assert.ok(WELL_ON > 0.05 && WELL_ON < 0.3 && WELL_FLASH_SEC > 3 && WELL_FLASH_SEC < 12);
+    // by day (hot = 0) a well gives no black ink either
+    TUNE.hot = 0;
+    for (let f = 0; f < Math.round(wper * 60); f++) {
+      const t = f / 60, ph = wellPhase(w.index, t), mine = jetPackets(set, t, 1 / 60).slice(set.jets.length).find((p) => p.copies === w.copies);
+      if (ph >= WELL_ON) assert.ok(!mine, 'by day a well emits no dark ink');
+    }
+    TUNE.hot = hot;
     // (and in the even look every well gives ink all the time, as before)
     setJetLook('fill');
     const even = buildJets(m, d);
@@ -970,7 +979,21 @@ test('out-of-sync dark contrast plumes alternate with colored plumes in glow loo
     const pkPeak = jetPackets(set, FLASH_UP * FLASH_SEC, 1 / 60)[0];
     const maxDark = Math.max(...pkDark.color);
     const maxPeak = Math.max(...pkPeak.color);
-    assert.ok(maxDark < 0.16 && maxPeak > 0.75, `dark plume (${maxDark.toFixed(2)}) contrasts with bright peak (${maxPeak.toFixed(2)})`);
+    assert.ok(maxDark < 0.08 && maxPeak > 0.75, `dark plume (${maxDark.toFixed(2)}) is truly black and contrasts with bright peak (${maxPeak.toFixed(2)})`);
+
+    // Equal black / non-black cycling in time, push, and dyeRadius across the cycle
+    let darkTime = 0, darkPush = 0, allPush = 0, darkArea = 0, allArea = 0;
+    const per = FLASH_SEC, N = 2000;
+    for (let i = 0; i < N; i++) {
+      const t = (i / N) * per;
+      const d = jetDarkMix(0, t), pk = jetPackets(set, t, 1 / 60)[0], push = Math.hypot(...pk.copies[0].v);
+      darkTime += d;
+      allPush += push; darkPush += d * push;
+      allArea += pk.dyeRadius; darkArea += d * pk.dyeRadius;
+    }
+    assert.ok(Math.abs(darkTime / N - 0.44) < 0.03, `dark duty cycle ${(darkTime / N).toFixed(3)} ≈ 0.44`);
+    assert.ok(Math.abs(darkPush / allPush - 0.43) < 0.06, `dark push share ${(darkPush / allPush).toFixed(3)} balanced`);
+    assert.ok(Math.abs(darkArea / allArea - 0.47) < 0.06, `dark width share ${(darkArea / allArea).toFixed(3)} balanced`);
 
     // Jets enter dark phase out of sync with one another
     let allDark = 0, someDark = 0;
@@ -980,8 +1003,8 @@ test('out-of-sync dark contrast plumes alternate with colored plumes in glow loo
       if (ds.every((v) => v > 0.5)) allDark++;
       if (ds.some((v) => v > 0.5)) someDark++;
     }
-    assert.ok(allDark / 4000 < 0.05, 'all 4 jets rarely dark simultaneously');
-    assert.ok(someDark / 4000 > 0.4, 'some jet carries a dark contrast ribbon frequently');
+    assert.ok(allDark / 4000 < 0.08, `all 4 jets rarely dark simultaneously (${(100 * allDark / 4000).toFixed(1)}%)`);
+    assert.ok(someDark / 4000 > 0.7, 'some jet carries a dark contrast ribbon frequently');
 
     // Light ground (TUNE.hot = 0) and even look ('fill') disable dark plumes
     TUNE.hot = 0;
@@ -1058,5 +1081,83 @@ test('handle jets on oo and multi-handle peers stand inside the pants body so se
         assert.ok(dd > 4 * set.jets[i].radius, `oo cut ${cut}=${len}: jets ${i},${k} separated (${(dd / set.jets[i].radius).toFixed(1)}r)`);
       }
     }
+  }
+});
+
+test('336 with colorings (c6.2.2, c3.1.2) and peer cone-point orbifolds deduplicate overlapping wells and cycle black and color equally', () => {
+  const keep = { hot: TUNE.hot, darkPlume: TUNE.darkPlume };
+  try {
+    setJetLook('glow');
+    tcClear();
+    // 1. Overlapping tc wells on shared fixed cone points are deduplicated and marked mixedTc when colors differ
+    for (const [sig, text, wantWells, wantMixed] of [
+      ['336', 'c6.2.2', 3, 3],
+      ['336', 'c3.1.2', 5, 2],
+      ['632', 'c3.2.1', 5, 2],
+      ['444', 'c2.1.0', 4, 2],
+      ['333', 'c3.1.1', 3, 3],
+    ]) {
+      const m = makeModel(parseSignature(sig));
+      tcSet({ ...tcParse(text), sig: tcSigOf(m) });
+      const d = buildFluidDomain(m), set = buildJets(m, d);
+      assert.equal(set.wells.length, wantWells, `${sig} ${text}: deduplicated wells (${set.wells.length})`);
+      const mixed = set.wells.filter((w) => w.mixedTc);
+      assert.equal(mixed.length, wantMixed, `${sig} ${text}: ${mixed.length} color-permuting fixed-point wells`);
+      // Color-permuting fixed-point wells never emit bright multi-color mud in glow mode, only black in the dark half
+      const T = set.tc.period;
+      for (const w of mixed) {
+        let sawBright = false, sawBlack = false;
+        for (let f = 0; f < Math.round(T * 60); f++) {
+          const p = jetPackets(set, f / 60, 1 / 60).slice(set.jets.length).find((pk) => (w.uv ? pk.uv === w.uv : pk.copies === w.copies));
+          if (!p) continue;
+          if (Math.max(...p.color) < 0.05) sawBlack = true;
+          else sawBright = true;
+        }
+        assert.ok(!sawBright && sawBlack, `${sig} ${text} ${w.name}: emits black without multi-color blend`);
+      }
+      // Separated single-color wells (e.g. cone:1 on 336 c3.1.2) still cycle both bright flash and black
+      for (const w of set.wells.filter((x) => !x.mixedTc)) {
+        let sawBright = false, sawBlack = false;
+        for (let f = 0; f < Math.round(T * 60); f++) {
+          const p = jetPackets(set, f / 60, 1 / 60).slice(set.jets.length).find((pk) => (w.uv ? pk.uv === w.uv : pk.copies === w.copies));
+          if (!p) continue;
+          if (Math.max(...p.color) < 0.05) sawBlack = true;
+          else sawBright = true;
+        }
+        assert.ok(sawBright && sawBlack, `${sig} ${text} ${w.name}: cycles both bright and black`);
+      }
+      tcClear();
+    }
+
+    // 2. Peer cone-point orbifolds (336, 444, 632, 248, 237, 3333, 432, 6.) all cycle black and color equally
+    for (const sig of ['336', '444', '632', '248', '237', '3333', '432', '6.']) {
+      const m = makeModel(parseSignature(sig)), d = buildFluidDomain(m), set = buildJets(m, d);
+      for (const j of set.jets) {
+        const per = FLASH_SEC + 0.43 * (j.index % 5);
+        let darkTime = 0, darkPush = 0, allPush = 0;
+        for (let i = 0; i < 600; i++) {
+          const t = (i / 600) * per, dm = jetDarkMix(j.index, t), pk = jetPackets(set, t, 1 / 60)[j.index];
+          const v = pk.v ? Math.hypot(...pk.v) : Math.hypot(...(pk.copies[0].v));
+          darkTime += dm; allPush += v; darkPush += dm * v;
+        }
+        assert.ok(Math.abs(darkTime / 600 - 0.44) < 0.03, `${sig} jet ${j.index}: dark duty ${(darkTime / 600).toFixed(3)}`);
+        assert.ok(Math.abs(darkPush / allPush - 0.43) < 0.06, `${sig} jet ${j.index}: dark push share ${(darkPush / allPush).toFixed(3)}`);
+      }
+      for (const w of set.wells) {
+        const wper = WELL_FLASH_SEC + 0.37 * (w.index % 7);
+        let sawBright = false, sawBlack = false;
+        for (let f = 0; f < Math.round(wper * 60); f++) {
+          const pk = jetPackets(set, f / 60, 1 / 60).slice(set.jets.length).find((p) => (w.uv ? p.uv === w.uv : p.copies === w.copies));
+          if (!pk) continue;
+          if (Math.max(...pk.color) < 0.05) sawBlack = true;
+          else sawBright = true;
+        }
+        assert.ok(sawBright && sawBlack, `${sig} ${w.name}: well cycles bright and black`);
+      }
+    }
+  } finally {
+    tcClear();
+    Object.assign(TUNE, keep);
+    setJetLook('fill');
   }
 });

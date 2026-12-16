@@ -260,5 +260,6 @@ export const FILES = [
   'ui/highlighted-generator-replaces-its-mark.mjs',
   'ui/visible-panes.mjs',
   'unfold/zip-cone-points.mjs',
+  'fluid/jets-black-color-cycle-and-cone-disc.mjs',
 ];
 for (const f of FILES) await import(new URL(f, import.meta.url).href);

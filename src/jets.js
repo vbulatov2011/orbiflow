@@ -71,7 +71,7 @@ export const TUNE = {
   specks: 5,      // specks afloat in the ink (his note of Sat 5 Dec 2026, 17:22): this many to a unit of the area of the piece of surface the ink is kept on, never more than the engine keeps (0: none)
   speckSize: 0.2, // a speck's radius, as a part of a nozzle's (held between a least and a most, in the surface's units: fluid-loop.js)
   speckLife: 40,  // how long one stays before it comes up at another place (seconds; more or less from one to the next)
-  darkPlume: 0.9, // out-of-sync dark-ink contrast plume strength in the quiet valley between bright flashes (Hi-Q 2026-12-05 15:49)
+  darkPlume: 0.95, // out-of-sync dark-ink contrast plume strength in the dark half of each cycle (Hi-Q 2026-12-05 15:49)
 };
 /**
  * What the fluid runs on under the jets (fluid-gl.js, setTuning), for each of the two looks. `fill`: the ink does not
@@ -1192,7 +1192,36 @@ export function buildJets(model, domain, sc = null) {
       o.tph = ((tc.vals[o.tcv].t + (o.tct || 0)) % tc.m) / tc.m;
       if (colored) { o.tccNow = tcColorOf(tc, o.tcv, o.tcc); o.hue = tcInk(tc.n, o.tccNow); }
     }
-    return { kind: K, key: domain.key || '', radius: jetRadius(tc.base), jets, wells, tc: { period: tc.period, n: tc.n, m: tc.m, N: tc.N, text: tc.text } };
+    // Deduplicate tc wells that fold onto the same point in the tc domain (e.g. shared cone points like 336 c6.2.2 / c3.1.2).
+    // When multiple copies with different colors land on one fixed point, mark `mixedTc` so glow mode does not blend them into gray mud.
+    const keptWells = [];
+    const wellSamePlace = (a, b) => {
+      if (Math.abs(a.radius - b.radius) > 1e-6) return false;
+      const tol = 0.25 * a.radius;
+      if (K === 'H') {
+        const qa = a.copies[0]?.q, qb = b.copies[0]?.q;
+        return !!(qa && qb && Math.acosh(Math.max(1, qa[2] * qb[2] - qa[0] * qb[0] - qa[1] * qb[1])) < tol);
+      }
+      if (K === 'S') {
+        const pa = a.copies[0]?.p, pb = b.copies[0]?.p;
+        return !!(pa && pb && Math.acos(Math.max(-1, Math.min(1, pa[0] * pb[0] + pa[1] * pb[1] + pa[2] * pb[2]))) < tol);
+      }
+      if (a.uv && b.uv) {
+        const syms = domain.syms && domain.syms.length ? domain.syms : [{ M: [1, 0, 0, 1], t: [0, 0] }];
+        return syms.some((s) => euclidSymDist(domain, a.uv, b.uv, s) < tol);
+      }
+      return false;
+    };
+    for (const w of wells) {
+      const prev = keptWells.find((o) => o.key === w.key && wellSamePlace(o, w));
+      if (prev) {
+        if (colored && prev.tccNow !== w.tccNow) prev.mixedTc = true;
+      } else {
+        keptWells.push(w);
+      }
+    }
+    keptWells.forEach((w, i) => { w.index = i; });
+    return { kind: K, key: domain.key || '', radius: jetRadius(tc.base), jets, wells: keptWells, tc: { period: tc.period, n: tc.n, m: tc.m, N: tc.N, text: tc.text } };
   }
   return { kind: K, key: domain.key || '', radius: jetRadius(domain), jets, wells };
 }
@@ -1372,19 +1401,18 @@ export function jetFlash(k, t) {
   return flashAt(frac(t / (FLASH_SEC + 0.43 * (k % 5)) + GOLD * k));
 }
 /**
- * Out-of-sync dark-ink contrast phase in [0, 1] for jet `k` at time `t` (Hi-Q 2026-12-05 15:49).
- * Active in the quiet mid-valley between bright flashes (ph in [0.54, 0.80]), so neighboring jets
- * weave colored glowing plumes and dark negative-space swirls out of sync for crisp contrast,
- * while leaving both the bright flash peak (ph = 0.07) and the pre-flash tail (ph -> 1.0) untouched.
+ * Out-of-sync dark-ink contrast phase in [0, 1] for jet `k` at time `t`.
+ * Cycles black and non-black fluid in balanced proportions (ph in [0.46, 0.94],
+ * integral 0.44; avoiding sub-texel stereo edge clipping on S while clearing H/E ponds).
  */
 export function jetDarkMix(k, t) {
   return darkAt(frac(t / (FLASH_SEC + 0.43 * (k % 5)) + GOLD * k));
 }
 /** The same, by how far through its round the jet is (0 to 1). */
 function darkAt(ph) {
-  if (ph <= 0.54 || ph >= 0.80) return 0;
-  if (ph < 0.60) return smooth((ph - 0.54) / 0.06);
-  if (ph > 0.74) return smooth((0.80 - ph) / 0.06);
+  if (ph <= 0.46 || ph >= 0.94) return 0;
+  if (ph < 0.50) return smooth((ph - 0.46) / 0.04);
+  if (ph > 0.90) return smooth((0.94 - ph) / 0.04);
   return 1;
 }
 
@@ -1439,16 +1467,16 @@ export function jetPackets(set, t, dt = 1 / 60) {
     if (tcT > 0) {
       const s = j.src || 0, ck = tcClock(tcT, j.tph, t), fph = frac(ck.ph + GOLD * s);
       fl = flashing ? flashAt(fph) : 0;
-      wave = flashing ? 0.58 + 1.05 * fl : 0.78 + 0.22 * Math.sin(ck.a + 1.7 * s);
+      dark = flashing ? darkAt(fph) : 0;
+      wave = flashing ? 0.58 + 1.05 * fl + 0.18 * dark : 0.78 + 0.22 * Math.sin(ck.a + 1.7 * s);
       ang = swayTune * j.sway * Math.sin(ck.a + 2.4 * s) + (j.turn ? 0.25 * j.turn * Math.sin(2 * ck.a + s) : 0);
       ph = frac(0.5 * (tcBands * ck.ph + 0.37 * s)) * 2;
-      dark = flashing ? darkAt(fph) : 0;
     } else {
       fl = flashing ? jetFlash(k, t) : 0;
-      wave = flashing ? 0.58 + 1.05 * fl : 0.78 + 0.22 * Math.sin(tauT / (WAVE_SEC + 0.61 * k) + 1.7 * k);
+      dark = flashing ? jetDarkMix(k, t) : 0;
+      wave = flashing ? 0.58 + 1.05 * fl + 0.18 * dark : 0.78 + 0.22 * Math.sin(tauT / (WAVE_SEC + 0.61 * k) + 1.7 * k);
       ang = swayTune * j.sway * Math.sin(tauT / (SWAY_SEC + 0.83 * k) + 2.4 * k) + (j.turn ? 0.25 * j.turn * Math.sin(tauT * invSway26 + k) : 0);
       ph = (t * invBand + 0.37 * k) % 2;
-      dark = flashing ? jetDarkMix(k, t) : 0;
     }
     const push = ((u * u) / (2 * r)) * step * wave * live;
     const ca = push * Math.cos(ang), sa = push * Math.sin(ang);
@@ -1458,7 +1486,7 @@ export function jetPackets(set, t, dt = 1 / 60) {
     const darkMix = (flashing && hot > 0 && TUNE.darkPlume > 0) ? clamp(TUNE.darkPlume, 0, 1) * dark : 0;
     if (darkMix > 0) mixTo(color, DARK_PLUME_INK, darkMix);
     else if (hot > 0 && fl > 0) mixWhite(color, hot * fl * fl);
-    const dyeRadius = inkTune * r * (0.34 + 0.66 * live) * (flashing ? (darkMix > 0 ? 0.72 + 0.14 * darkMix : 0.8 + 0.45 * fl) : 1);
+    const dyeRadius = inkTune * r * (0.34 + 0.66 * live) * (flashing ? (darkMix > 0 ? 0.84 + 0.26 * darkMix : 0.8 + 0.45 * fl) : 1);
     if (kind === 'E') {
       out[ji] = { kind: 'E', uv: j.uv, v: [ca * j.ahead[0] + sa * j.left[0], ca * j.ahead[1] + sa * j.left[1]], color, radius: r, dyeRadius };
     } else {
@@ -1484,15 +1512,18 @@ export function jetPackets(set, t, dt = 1 / 60) {
     const live = wl.live === undefined ? 1 : smooth(clamp(wl.live, 0, 1));
     const wck = tcT > 0 ? tcClock(tcT, wl.tph, t) : null;
     const wph = !flashing ? 0 : wck ? frac(wck.ph + GOLD * (wl.src || 0) + 0.31) : wellPhase(wl.index, t);
-    if (!(live > 0) || (flashing && wph >= WELL_ON)) continue;
-    const R = wl.radius * (0.2 + 0.8 * live), color = wck ? wellColor(wl, wck.tl, tcT) : wellColor(wl, t);
-    if (hot > 0) mixWhite(color, hot * (wl.deep > 0 ? 0.25 : 1) * 0.9 * (1 - wph / WELL_ON));
+    const darkWell = flashing && hot > 0 && TUNE.darkPlume > 0 && !wl.deep && wph >= 0.46 && wph < 0.88;
+    const brightWell = !flashing || (wph < WELL_ON && !(flashing && hot > 0 && wl.mixedTc));
+    if (!(live > 0) || !(brightWell || darkWell)) continue;
+    const R = wl.radius * (0.2 + 0.8 * live);
+    const color = darkWell ? DARK_PLUME_INK.slice() : (wck ? wellColor(wl, wck.tl, tcT) : wellColor(wl, t));
+    if (!darkWell && hot > 0) mixWhite(color, hot * (wl.deep > 0 ? 0.25 : 1) * 0.9 * (1 - wph / WELL_ON));
     const pkt = set.kind === 'E'
       ? { kind: 'E', uv: wl.uv, v: [0, 0], color, radius: R, dyeRadius: R, inkOnly: true }
       : set.kind === 'H'
         ? { kind: 'H', copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true, deep: wl.deep || 0 }
         : { kind: 'S', splats: wl.copies, copies: wl.copies, color, radius: R, dyeRadius: R, inkOnly: true };
-    if (sparkWell > 0 && set.kind !== 'S' && !wl.deep && live > 0.5 && wph < SPARK_WELL_ON * WELL_ON && wellSlot0 + wl.index < sparkSlots) {
+    if (!darkWell && sparkWell > 0 && set.kind !== 'S' && !wl.deep && live > 0.5 && wph < SPARK_WELL_ON * WELL_ON && wellSlot0 + wl.index < sparkSlots) {
       const n = Math.floor((wl.sparkAcc = (wl.sparkAcc || 0) + sparkWell * step * every));
       if (n > 0) {
         wl.sparkAcc -= n;
